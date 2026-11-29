@@ -7,7 +7,11 @@
  * - Umbuchbar je Satz = Saldo des Kontos „nicht fällig“ aus Rechnungsbuchung und allen Zeilen, die sie ausgleichen
  *   (Zahlungen inkl. Skonto-Steuerkorrektur, frühere Umbuchungen, verknüpfte Gutschriften), einschließlich der neuen Zahlung.
  * - Forderung der Rechnung danach 0 -> der gesamte Rest (Steuer) und die offene Bemessungsgrundlage.
- * - Sonst Anteil = `allocateProportional(Zahlungsbetrag, Brutto je Gruppe)`, Steuer per `mulDivRoundHalfUp`, höchstens der Rest.
+ * - Sonst kumulativ: Anteil = `allocateProportional(Summe aller Zahlungen, Brutto je Gruppe)`, Soll-Stand Steuer per
+ *   `mulDivRoundHalfUp`, Basis = Anteil − Steuer; umgebucht wird Soll-Stand minus bereits umgebuchter Stand (Steuer höchstens
+ *   der Rest). Die Umbuchung, die den Steuerrest aufbraucht, trägt die ganze offene Bemessungsgrundlage. Damit gilt nach
+ *   Vollzahlung je Gruppe exakt: Σ Steuer = Steuer, Σ Basis = Netto (abzüglich Skonto und verknüpfter Gutschriften).
+ * - Brutto je Gruppe = Rechnungsbuchung plus verknüpfte Gutschriften.
  * - Gegenbuchung: anteilige Rückumbuchung, höchstens die (noch nicht zurückgebuchte) Umbuchung der Originalzahlung;
  *   die Gegenbuchung, die die Originalzahlung vollständig aufhebt, bucht exakt deren verbleibende Umbuchung zurück.
  * - Betrag 0 -> keine Buchung (null).
@@ -22,7 +26,7 @@ import {
   blocked,
   creditSigned,
   debitSigned,
-  invoiceGroups,
+  effectiveGroups,
   isBlocked,
   isSkipped,
   journalText,
@@ -38,8 +42,8 @@ import { journalPaymentEntry, type PaymentJournalInput } from "./journal-payment
 
 export interface TaxTransferInput extends PaymentJournalInput {
   /**
-   * Nur Gegenbuchung: frühere, bereits gebuchte Gegenbuchungen derselben Originalzahlung (Zahlungs-Id, Betrag positiv).
-   * Ohne Angabe gilt die Gegenbuchung als erste.
+   * Pflicht bei Gegenbuchungen (leer, wenn es die erste ist): frühere, bereits gebuchte Gegenbuchungen derselben
+   * Originalzahlung (Zahlungs-Id, Betrag positiv). Fehlt die Angabe oder `payment.reversedOriginal`, wird blockiert.
    */
   priorReversals?: readonly { paymentId: string; cents: number }[];
 }
@@ -64,7 +68,7 @@ export function journalTaxTransfer(input: TaxTransferInput, paymentEntry: Journa
   const ledger = input.invoice.ledger;
   if (plan.kind !== "BOOK" || ledger === null) return null;
 
-  const groups = invoiceGroups(ledger, accounts);
+  const groups = effectiveGroups(ledger, accounts);
   if (typeof groups === "string") return blocked("MANUAL_REQUIRED", `${groups}, Umbuchung der Umsatzsteuer von Hand buchen`);
   const notDue = new Set<number>();
   for (const rate of [1900, 700]) {
@@ -93,12 +97,25 @@ export function journalTaxTransfer(input: TaxTransferInput, paymentEntry: Journa
   const taxAccounts = outputTaxAccounts(accounts);
 
   const weights = groups.map((g) => g.gross);
-  const weightsValid = weights.every((w) => w >= 0) && sum(weights) > 0;
+  const weightSum = sum(weights);
+  const weightsValid = weights.every((w) => w >= 0) && weightSum > 0;
   const shareOf = (cents: number): number[] | PostingBlocked =>
-    weightsValid ? allocateProportional(cents, weights) : blocked("MANUAL_REQUIRED", "Rechnung mit negativen Steuergruppen, Umbuchung der Umsatzsteuer von Hand buchen");
+    weightsValid
+      ? allocateProportional(Math.min(Math.max(cents, 0), weightSum), weights)
+      : blocked("MANUAL_REQUIRED", "Rechnung mit negativen Steuergruppen, Umbuchung der Umsatzsteuer von Hand buchen");
 
-  const transferFlows = (g: LedgerGroup, vatOut: number, ids: ReadonlySet<string>): Flow[] =>
-    settling.filter((f) => f.origin === "TAX_TRANSFER" && f.originId !== null && ids.has(f.originId) && f.accountNumber === vatOut && f.taxCode === g.code.code);
+  /** Umbuchungszeilen (auf `VAT_OUT_<satz>`) der Gruppe, optional nur bestimmter Zahlungen. */
+  const transferFlows = (g: LedgerGroup, vatOut: number, ids?: ReadonlySet<string>): Flow[] =>
+    settling.filter(
+      (f) =>
+        f.origin === "TAX_TRANSFER" &&
+        (ids === undefined || (f.originId !== null && ids.has(f.originId))) &&
+        f.accountNumber === vatOut &&
+        f.taxCode === g.code.code,
+    );
+  const sumTax = (flows: readonly Flow[]): number => sum(flows.map(creditSigned));
+  const sumBase = (flows: readonly Flow[]): number => sum(flows.map((f) => f.vatBaseCents ?? 0));
+  const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi);
 
   const lines: JournalLineDraft[] = [];
   const push = (g: LedgerGroup, vatOut: number, tax: number, base: number, reverse: boolean): void => {
@@ -132,54 +149,64 @@ export function journalTaxTransfer(input: TaxTransferInput, paymentEntry: Journa
   if (plan.reversal) {
     const originalId = payment.reversesPaymentId;
     if (originalId === null) return blocked("MANUAL_REQUIRED", "Gegenbuchung ohne Originalzahlung, Umbuchung der Umsatzsteuer von Hand buchen");
+    // Ohne Originalbetrag und frühere Gegenbuchungen ist „vollständig aufgehoben“ nicht feststellbar: nie raten.
+    if (!payment.reversedOriginal || input.priorReversals === undefined) {
+      return blocked("MANUAL_REQUIRED", "Gegenbuchung ohne Angaben zur Originalzahlung, Rückumbuchung der Umsatzsteuer von Hand buchen");
+    }
     if (!ledger.settling.some((l) => l.origin === "PAYMENT" && l.originId === originalId)) {
       return blocked("DEPENDENCY", "Die Originalzahlung ist noch nicht gebucht");
     }
-    const prior = input.priorReversals ?? [];
-    const originalIds = new Set([originalId]);
-    const priorIds = new Set(prior.map((p) => p.paymentId));
-    const original = payment.reversedOriginal ? Math.abs(payment.reversedOriginal.amountCents) : null;
-    const full = original !== null && plan.cents + sum(prior.map((p) => p.cents)) === original;
+    const prior = input.priorReversals;
+    const ids = new Set([originalId, ...prior.map((p) => p.paymentId)]);
+    const full = plan.cents + sum(prior.map((p) => p.cents)) === Math.abs(payment.reversedOriginal.amountCents);
     const shares = full ? null : shareOf(plan.cents);
     if (shares !== null && !Array.isArray(shares)) return shares;
     for (const g of istGroups) {
       const vatOut = vatOutOf(g);
       if (typeof vatOut !== "number") return vatOut;
-      const flows = [...transferFlows(g, vatOut, originalIds), ...transferFlows(g, vatOut, priorIds)];
-      const remainingTax = sum(flows.map(creditSigned));
-      const remainingBase = sum(flows.map((f) => f.vatBaseCents ?? 0));
+      const flows = transferFlows(g, vatOut, ids);
+      const remainingTax = sumTax(flows);
+      const remainingBase = Math.max(0, sumBase(flows));
       if (remainingTax <= 0) continue;
-      if (full || shares === null) {
-        push(g, vatOut, remainingTax, Math.max(0, remainingBase), true);
+      if (shares === null) {
+        push(g, vatOut, remainingTax, remainingBase, true);
         continue;
       }
       const share = shares[groups.indexOf(g)];
       const computed = g.gross === 0 ? 0 : mulDivRoundHalfUp(share, g.tax, g.gross);
-      const tax = Math.min(computed, remainingTax);
-      const base = Math.max(0, Math.min(share - computed, remainingBase));
+      const tax = clamp(computed, 0, remainingTax);
+      // Wer die verbleibende Umbuchung aufbraucht, nimmt auch deren ganze Bemessungsgrundlage mit.
+      const base = tax === remainingTax ? remainingBase : clamp(share - computed, 0, remainingBase);
       push(g, vatOut, tax, base, true);
     }
   } else {
     const receivable = sum(after.filter((f) => f.accountNumber === plan.debtor).map(debitSigned));
     const settled = receivable <= 0;
-    const shares = settled ? null : shareOf(plan.cents);
+    // Kumulativ: Summe der Geldzeilen aller Zahlungen auf die Rechnung (Gegenbuchungen mindern), ohne Skonto.
+    const paid = sum(
+      [...settling, ...fresh].filter((f) => f.origin === "PAYMENT" && f.taxCode === null && f.accountNumber !== plan.debtor).map(debitSigned),
+    );
+    const shares = settled ? null : shareOf(paid);
     if (shares !== null && !Array.isArray(shares)) return shares;
     for (const g of istGroups) {
       const vatOut = vatOutOf(g);
       if (typeof vatOut !== "number") return vatOut;
-      const rest = sum(after.filter((f) => f.accountNumber === g.taxAccount && f.taxCode === g.code.code).map(creditSigned));
+      const rest = sumTax(after.filter((f) => f.accountNumber === g.taxAccount && f.taxCode === g.code.code));
       if (rest <= 0) continue;
-      if (settled || shares === null) {
-        const netOpen = sum(after.filter((f) => f.taxCode === g.code.code && !taxAccounts.has(f.accountNumber)).map(creditSigned));
-        const transferredBase = sum(
-          settling.filter((f) => f.origin === "TAX_TRANSFER" && f.accountNumber === vatOut && f.taxCode === g.code.code).map((f) => f.vatBaseCents ?? 0),
-        );
-        push(g, vatOut, rest, Math.max(0, netOpen - transferredBase), false);
+      const done = transferFlows(g, vatOut);
+      const netOpen = sumTax(after.filter((f) => f.taxCode === g.code.code && !taxAccounts.has(f.accountNumber)));
+      const openBase = Math.max(0, netOpen - sumBase(done));
+      if (shares === null) {
+        push(g, vatOut, rest, openBase, false);
         continue;
       }
+      // Soll-Stand nach dieser Zahlung minus bereits umgebuchter Stand, Steuer höchstens der Rest.
       const share = shares[groups.indexOf(g)];
-      const computed = g.gross === 0 ? 0 : mulDivRoundHalfUp(share, g.tax, g.gross);
-      push(g, vatOut, Math.min(computed, rest), Math.max(0, share - computed), false);
+      const targetTax = g.gross === 0 ? 0 : mulDivRoundHalfUp(share, g.tax, g.gross);
+      const tax = clamp(targetTax - sumTax(done), 0, rest);
+      // Wer den Steuerrest aufbraucht, trägt die ganze offene Bemessungsgrundlage.
+      const base = tax === rest ? openBase : clamp(share - targetTax - sumBase(done), 0, openBase);
+      push(g, vatOut, tax, base, false);
     }
   }
 

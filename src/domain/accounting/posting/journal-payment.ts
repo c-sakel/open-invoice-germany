@@ -4,7 +4,7 @@
  *
  * - Zahlung: Geldkonto an Forderungen; alle Zeilen gleichen die Rechnungsbuchung aus (`settlesEntryId`).
  * - Skonto (gefaltet aus der Skontozeile): Bruttobetrag per `allocateProportional` auf die Steuergruppen der
- *   Rechnungsbuchung (Gewicht = Brutto je Gruppe, Abzüge verrechnet), Steuer je Gruppe per `mulDivRoundHalfUp`;
+ *   Rechnungsbuchung (Gewicht = Brutto je Gruppe, Abzüge und verknüpfte Gutschriften verrechnet), Steuer je Gruppe per `mulDivRoundHalfUp`;
  *   Skontokonto je Satz (netto) und Steuerkorrektur an Forderungen. Die Steuerkorrektur spiegelt die Rechnungsbuchung:
  *   gleiches Steuerkonto (fällig bei Soll, nicht fällig bei Ist), Kennzahl nur dort, wo die Rechnung sie trug
  *   (Bemessungsgrundlage dann negativ).
@@ -21,7 +21,7 @@ import {
   blocked,
   compact,
   flipLine,
-  invoiceGroups,
+  effectiveGroups,
   journalText,
   signedLine,
   skipped,
@@ -55,7 +55,7 @@ function skontoLines(
   customerId: string,
   accounts: SystemAccounts,
 ): JournalLineDraft[] | PostingBlocked {
-  const groups = invoiceGroups(ledger, accounts);
+  const groups = effectiveGroups(ledger, accounts);
   if (typeof groups === "string") return blocked("MANUAL_REQUIRED", `${groups}, Skonto von Hand buchen`);
   const weights = groups.map((g) => g.gross);
   if (weights.length === 0 || weights.some((w) => w < 0) || weights.reduce((s, w) => s + w, 0) <= 0) {

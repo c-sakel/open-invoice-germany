@@ -180,6 +180,14 @@ export function invoiceGroups(ledger: Pick<InvoiceLedger, "lines">, accounts: Sy
   return out;
 }
 
+/**
+ * Steuergruppen der offenen Rechnung: Rechnungsbuchung plus verknüpfte Gutschriften (ausgleichende Zeilen mit
+ * Herkunft INVOICE, nur bei Ist). Grundlage der Gewichte für Skonto und Umbuchung.
+ */
+export function effectiveGroups(ledger: InvoiceLedger, accounts: SystemAccounts): LedgerGroup[] | string {
+  return invoiceGroups({ lines: [...ledger.lines, ...ledger.settling.filter((l) => l.origin === "INVOICE")] }, accounts);
+}
+
 /** Zeile mit Betrag 0 entfällt; Seite aus dem Vorzeichen (`creditPositive`: positiver Wert = Haben). */
 export function signedLine(
   value: number,

@@ -205,8 +205,8 @@ describe.each<[Taxation]>([["SOLL"], ["IST"]])("Rechnungsbuchung (%s)", (taxatio
     const d = doc({ breakdown: [{ taxCategory: "S", taxRate: 19, netCents: 2, taxCents: 0 }] });
     const e = expectValid(asDraft(invoiceEntry(d, taxation)));
     expect(e.lines).toHaveLength(2);
-    // Soll: ohne Steuerzeile trägt die Erlöszeile die Bemessungsgrundlage.
-    expect(e.lines[1]).toMatchObject({ vatKz: kz("81"), vatBaseCents: taxation === "SOLL" ? 2 : null });
+    // Ohne Steuerzeile trägt die Erlöszeile die Bemessungsgrundlage (auch bei Ist: keine Umbuchung möglich).
+    expect(e.lines[1]).toMatchObject({ vatKz: "81", vatBaseCents: 2 });
   });
 });
 

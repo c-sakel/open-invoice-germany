@@ -96,11 +96,12 @@ export function hasTransferredTax(ledger: InvoiceLedger): boolean {
 }
 
 /**
- * Kennzahl an der Nettozeile: steuerfreie Umsätze immer, steuerpflichtige nur bei Soll ohne Steuerbetrag
- * (sonst trägt die Steuerzeile die Kennzahl bzw. bei Ist die Umbuchung).
+ * Kennzahl an der Nettozeile: steuerfreie Umsätze immer, steuerpflichtige ohne Steuerbetrag (Kleinstbeträge) ebenfalls,
+ * auch bei Ist: ohne Steuer gibt es keine Umbuchung, die sie tragen könnte (Zeilen mit Betrag 0 gibt es nicht).
+ * Sonst trägt die Steuerzeile (Soll) bzw. die Umbuchung bei Zahlung (Ist) die Kennzahl.
  */
-function kzOnNet(code: TaxCode, taxEur: number, taxation: Taxation): boolean {
-  return code.rateBasisPoints === 0 || (taxation === "SOLL" && taxEur === 0);
+function kzOnNet(code: TaxCode, taxEur: number): boolean {
+  return code.rateBasisPoints === 0 || taxEur === 0;
 }
 
 /** Journal-Entwurf einer festgeschriebenen Ausgangsrechnung (auch Gutschrift, Storno, Abschlag, Schluss). */
@@ -133,7 +134,7 @@ export function journalInvoiceEntry(input: InvoiceJournalInput): JournalEntryDra
     const r = resolveTax(plan.taxScheme, g.taxCategory, g.taxRate, g.taxEur, taxation, accounts);
     if (!isResolved(r)) return r;
     const kz = baseKz(r.code);
-    const netKz = kzOnNet(r.code, g.taxEur, taxation) ? kz : null;
+    const netKz = kzOnNet(r.code, g.taxEur) ? kz : null;
     const taxKz = taxation === "SOLL" ? kz : null;
     lines.push(signedLine(g.grossEur, false, { accountNumber: plan.debtor, customerId: doc.customerId, settlesEntryId: settles }));
     lines.push(
@@ -165,7 +166,7 @@ export function journalInvoiceEntry(input: InvoiceJournalInput): JournalEntryDra
     const r = resolveTax(plan.taxScheme, d.taxCategory, d.taxRate, d.taxEur, taxation, accounts);
     if (!isResolved(r)) return r;
     const kz = baseKz(r.code);
-    const netKz = kzOnNet(r.code, d.taxEur, taxation) ? kz : null;
+    const netKz = kzOnNet(r.code, d.taxEur) ? kz : null;
     const taxKz = taxation === "SOLL" ? kz : null;
     lines.push(
       signedLine(d.netEur, false, {
