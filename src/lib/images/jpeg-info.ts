@@ -12,12 +12,43 @@ function isStartOfFrameMarker(marker: number): boolean {
   return marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
 }
 
+export interface JpegInfo {
+  width: number;
+  height: number;
+  components: number;
+  /** SOF2 (progressiv); SOF0/SOF1 sind Baseline bzw. erweitert sequenziell. */
+  progressive: boolean;
+}
+
+/**
+ * Liest den ersten SOF0/SOF1/SOF2-Marker (Huffman, 8/12 Bit): Abmessungen, Komponentenzahl, Progressiv.
+ * `null` bei fehlendem SOI-Header, fehlendem oder anderem SOF-Marker (Arithmetik, verlustfrei) oder
+ * strukturell defekter Datei.
+ */
+export function jpegInfo(buf: Buffer): JpegInfo | null {
+  const sof = findFrame(buf);
+  if (sof === null) return null;
+  if (sof.marker > 0xc2) return null;
+  return { width: sof.width, height: sof.height, components: sof.components, progressive: sof.marker === 0xc2 };
+}
+
 /**
  * Liefert die Anzahl Farbkomponenten (typischerweise 1, 3 oder 4) aus dem ersten
  * SOFn-Marker, `null` bei fehlendem SOI-Header, fehlendem SOF-Marker oder einer
  * strukturell defekten Datei.
  */
 export function jpegComponents(buf: Buffer): number | null {
+  return findFrame(buf)?.components ?? null;
+}
+
+interface Frame {
+  marker: number;
+  width: number;
+  height: number;
+  components: number;
+}
+
+function findFrame(buf: Buffer): Frame | null {
   if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null; // kein JPEG (SOI fehlt)
 
   let offset = 2;
@@ -44,7 +75,7 @@ export function jpegComponents(buf: Buffer): number | null {
       // Segmentaufbau: Laenge(2) Praezision(1) Hoehe(2) Breite(2) Komponentenzahl(1) ...
       const componentsOffset = offset + 7;
       if (componentsOffset >= buf.length) return null;
-      return buf[componentsOffset];
+      return { marker, height: buf.readUInt16BE(offset + 3), width: buf.readUInt16BE(offset + 5), components: buf[componentsOffset] };
     }
 
     offset += segmentLength;
