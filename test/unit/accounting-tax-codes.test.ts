@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import { datevTemplateRows } from "@/domain/export/datev/templates";
+import { SYSTEM_KEYS } from "@/domain/accounting/chart/system-keys";
+import { TAX_CODE_LIST, TAX_CODES, taxCodeByValue } from "@/domain/accounting/tax-code/codes";
+import { outgoingTaxCode } from "@/domain/accounting/tax-code/outgoing";
+
+describe("Steuerschlüssel", () => {
+  it("Liste deckt alle Codes genau einmal ab", () => {
+    expect(TAX_CODE_LIST.map((t) => t.code).sort()).toEqual([...TAX_CODES].sort());
+  });
+
+  it("Steuer- und Gegenkonto existieren in system-keys", () => {
+    for (const t of TAX_CODE_LIST) {
+      if (t.taxAccountKey) expect(SYSTEM_KEYS).toContain(t.taxAccountKey);
+      if (t.counterAccountKey) expect(SYSTEM_KEYS).toContain(t.counterAccountKey);
+    }
+  });
+
+  it("Kennzahlen sind je Code eindeutig und kein Code teilt Basis-Kennzahl mit einem anderen", () => {
+    const bases = TAX_CODE_LIST.flatMap((t) => (t.vatKzBase === null ? [] : [t.vatKzBase]));
+    expect(new Set(bases).size).toBe(bases.length);
+    for (const t of TAX_CODE_LIST) {
+      const own = [t.vatKzBase, t.vatKzTax, t.vatKzInput].filter((v): v is number => v !== null);
+      expect(new Set(own).size, t.code).toBe(own.length);
+    }
+  });
+
+  it("Kennzahlen laut Brief", () => {
+    const kz = (c: string) => {
+      const t = taxCodeByValue(c);
+      return [t?.vatKzBase, t?.vatKzTax, t?.vatKzInput];
+    };
+    expect(kz("UST19")).toEqual([81, null, null]);
+    expect(kz("UST7")).toEqual([86, null, null]);
+    expect(kz("UST0_AUSFUHR")).toEqual([43, null, null]);
+    expect(kz("UST0_IGL")).toEqual([41, null, null]);
+    expect(kz("UST0_IG_LEISTUNG")).toEqual([21, null, null]);
+    expect(kz("UST0_13B")).toEqual([60, null, null]);
+    expect(kz("UST0_NICHT_STEUERBAR")).toEqual([45, null, null]);
+    expect(kz("UST0_KU")).toEqual([null, null, null]);
+    expect(kz("VST19")).toEqual([null, null, 66]);
+    expect(kz("VST7")).toEqual([null, null, 66]);
+    expect(kz("RC13B_EU")).toEqual([46, 47, 67]);
+    expect(kz("RC13B_OTHER")).toEqual([84, 85, 67]);
+    expect(kz("IGE19")).toEqual([89, null, 61]);
+    expect(kz("IGE7")).toEqual([93, null, 61]);
+    expect(kz("EUST")).toEqual([null, null, 62]);
+  });
+
+  it("ZM nur bei ig. Lieferung und ig. Leistung; Reverse Charge und ig. Erwerb mit Gegenkonto", () => {
+    expect(TAX_CODE_LIST.filter((t) => t.zm).map((t) => t.code).sort()).toEqual(["UST0_IGL", "UST0_IG_LEISTUNG"]);
+    for (const c of ["RC13B_EU", "RC13B_OTHER", "IGE19", "IGE7"]) {
+      const t = taxCodeByValue(c);
+      expect(t?.reverseCharge, c).toBe(true);
+      expect(t?.counterAccountKey, c).not.toBeNull();
+    }
+  });
+
+  it("Seite und Satz", () => {
+    expect(taxCodeByValue("UST19")).toMatchObject({ side: "OUT", rateBasisPoints: 1900 });
+    expect(taxCodeByValue("VST7")).toMatchObject({ side: "IN", rateBasisPoints: 700 });
+    expect(taxCodeByValue("gibt-es-nicht")).toBeNull();
+  });
+});
+
+describe("outgoingTaxCode", () => {
+  it("bildet alle Schlüssel der DATEV-Vorlage ab, außer REGULAR Z 0", () => {
+    for (const t of datevTemplateRows("SKR03")) {
+      if (t.kind !== "REVENUE") continue;
+      const [scheme, cat, rate] = t.key.split("|");
+      const code = outgoingTaxCode(scheme, cat, Number(rate));
+      if (t.key === "REGULAR|Z|0") expect(code).toBeNull();
+      else expect(code, t.key).not.toBeNull();
+    }
+  });
+
+  it("Zuordnung", () => {
+    expect(outgoingTaxCode("REGULAR", "S", 19)?.code).toBe("UST19");
+    expect(outgoingTaxCode("REGULAR", "S", 7)?.code).toBe("UST7");
+    expect(outgoingTaxCode("AUSFUHR", "G", 0)?.code).toBe("UST0_AUSFUHR");
+    expect(outgoingTaxCode("IG_LIEFERUNG", "K", 0)?.code).toBe("UST0_IGL");
+    expect(outgoingTaxCode("IG_LEISTUNG", "AE", 0)?.code).toBe("UST0_IG_LEISTUNG");
+    expect(outgoingTaxCode("REVERSE_CHARGE", "AE", 0)?.code).toBe("UST0_13B");
+    expect(outgoingTaxCode("NICHT_STEUERBAR", "O", 0)?.code).toBe("UST0_NICHT_STEUERBAR");
+    expect(outgoingTaxCode("KLEINUNTERNEHMER", "E", 0)?.code).toBe("UST0_KU");
+  });
+
+  it("nicht automatisch buchbar: Differenzbesteuerung, REGULAR Z 0, unbekannte Sätze", () => {
+    expect(outgoingTaxCode("DIFFERENZ", "S", 19)).toBeNull();
+    expect(outgoingTaxCode("DIFFERENZ", "S", 0)).toBeNull();
+    expect(outgoingTaxCode("REGULAR", "Z", 0)).toBeNull();
+    expect(outgoingTaxCode("REGULAR", "S", 5)).toBeNull();
+    expect(outgoingTaxCode("REGULAR", "S", 0)).toBeNull();
+    expect(outgoingTaxCode("AUSFUHR", "G", 19)).toBeNull();
+    expect(outgoingTaxCode("UNBEKANNT", "S", 19)).toBeNull();
+  });
+});
