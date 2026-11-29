@@ -1,7 +1,8 @@
 /**
  * Kindprozess: Textebene eines fremden PDFs (Belegauslesung). Reines ESM-JavaScript ohne Projekt-Importe.
- * Gestartet von src/lib/worker/child.ts mit eigener leerer Umgebung, Heap-Grenze und Speicherwaechter (RSS dieses
- * Prozesses, SIGKILL bei Ueberschreitung) — DAS ist die Grenze gegen Dekompressionsbomben. Die Vorpruefung unten ist
+ * Gestartet von src/lib/worker/child.ts mit eigener leerer Umgebung, Heap-Grenze und Speicherwaechtern (RSS dieses
+ * Prozesses, SIGKILL bei Ueberschreitung: ein Selbstwaechter im Kind, src/workers/child-guard.mjs, und einer im
+ * Elternprozess) — DAS ist die Grenze gegen Dekompressionsbomben. Die Vorpruefung unten ist
  * nur eine erste, billige Schicht, die Offensichtliches ablehnt.
  * Die Bibliothek wird nur hier geladen. Es wird nichts ausgefuehrt und nichts nachgeladen:
  * keine Skripte (isEvalSupported false), keine XFA-Formulare, keine Schriftdateien/CMaps ueber Netz oder
@@ -9,6 +10,7 @@
  * Ausgabe: genau eine JSON-Zeile ueber stdout (Zeilen je Seite oder fester Fehlercode).
  */
 import { inflateSync } from "node:zlib";
+import { startGuard } from "./child-guard.mjs";
 
 // Keine Ausgabe ausser dem Ergebnis (Bibliotheksmeldungen wuerden stdout verunreinigen).
 const silent = () => undefined;
@@ -412,7 +414,11 @@ async function readInput() {
   return Buffer.concat(chunks);
 }
 
-function reply(msg) {
+let guard = null;
+
+async function reply(msg) {
+  // Waechter zuerst geordnet beenden: ein laufendes Waechter-Isolate kann process.exit blockieren.
+  if (guard !== null) await guard.stop().catch(() => undefined);
   process.stdout.write(JSON.stringify(msg), () => process.exit(0));
 }
 
@@ -420,8 +426,12 @@ try {
   for (const v of [MAX_PAGES, MAX_CHARS, MAX_DECODED, MAX_INPUT]) {
     if (!Number.isSafeInteger(v) || v <= 0) throw new JobError("BAD_PARAMS");
   }
+  // Erst mit laufendem Selbstwaechter werden fremde Bytes gelesen.
+  guard = await startGuard(PARAMS.guardMaxRssMb, PARAMS.guardDeadlineMs).catch(() => {
+    throw new JobError("GUARD");
+  });
   const input = await readInput();
-  reply({ ok: true, value: await run(new Uint8Array(input.buffer, input.byteOffset, input.byteLength)) });
+  await reply({ ok: true, value: await run(new Uint8Array(input.buffer, input.byteOffset, input.byteLength)) });
 } catch (err) {
-  reply({ ok: false, code: err instanceof JobError ? err.code : "FAILED" });
+  await reply({ ok: false, code: err instanceof JobError ? err.code : "FAILED" });
 }

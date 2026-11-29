@@ -87,12 +87,13 @@ export const MAX_PDF_IMAGES = 5;
  */
 export const PDF_TEXT_MAX_DECODED_BYTES = 64 * MB;
 /**
- * Verbindliche Grenze gegen Dekompressionsbomben: absoluter RSS des Kindprozesses (MiB). Der Waechter liest den RSS
- * dieses PIDs alle 10 ms (Linux, /proc) bzw. 50 ms (sonst, ps) und beendet das Kind per SIGKILL (Ergebnis MEMORY).
+ * Verbindliche Grenze gegen Dekompressionsbomben: absoluter RSS des Kindprozesses (MiB). Zwei Waechter beenden das
+ * Kind per SIGKILL (Ergebnis MEMORY): der Selbstwaechter im Kind (eigener Thread, alle 10 ms, unabhaengig von der
+ * Event-Loop des Elternprozesses) und der Elternwaechter (RSS dieses PIDs alle 10 ms ueber /proc bzw. 50 ms ueber ps).
  * Externe ArrayBuffer-Speicher begrenzt --max-old-space-size nicht, der RSS schon. Budget im Pod (Limit 1536 Mi):
- * App + 384 MiB + Ueberschiessen bis zum naechsten Takt; es laeuft hoechstens ein Kind gleichzeitig.
+ * App + 256 MiB + Ueberschiessen bis zum naechsten Takt (gemessen bis ~60 MiB je 10 ms); hoechstens ein Kind gleichzeitig.
  */
-export const PDF_TEXT_MAX_RSS_MB = 384;
+export const PDF_TEXT_MAX_RSS_MB = 256;
 /** Obergrenze der Ergebnisausgabe des Kindprozesses (JSON-Bytes). */
 export const PDF_TEXT_MAX_OUTPUT_BYTES = 1 * MB;
 /** Auslesungen je Minute und Firma. */

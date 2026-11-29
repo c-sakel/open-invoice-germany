@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { createDeflate, deflateSync } from "node:zlib";
 import { MAX_TEXT_PAGES, PDF_TEXT_MAX_DECODED_BYTES } from "@/domain/incoming/limits";
 import { makePdf } from "../helpers/belege-pdf";
+import { runChild, type ChildJob } from "@/lib/worker/child";
 
 const LINES = ["Beispiel Dienste GmbH", "Rechnungsnummer: RE-2026-0042", "Rechnungsdatum: 12.03.2026", "Gesamtbetrag 1.190,00 EUR"];
 
@@ -254,6 +255,13 @@ describe("extractPdfText: Kindprozess mit harter Speichergrenze", () => {
     }
   }, 30_000);
 
+  it("Berechtigungsmodell: keine Dateien ausserhalb, keine Prozesse, kein Schreiben", async () => {
+    const r = await extractPdfText(new Uint8Array([1]), { scriptPath: path.resolve(__dirname, "../helpers/perm-child.mjs") });
+    expect(r.status).toBe("OK");
+    if (r.status !== "OK") return;
+    expect(r.pages[0][0]).toContain("lesen=GESPERRT paket=GESPERRT prozess=GESPERRT schreiben=GESPERRT");
+  }, 30_000);
+
   it("zu grosse Ausgabe des Kindes wird verworfen (BROKEN)", async () => {
     const r = await extractPdfText(new Uint8Array([1]), { scriptPath: path.resolve(__dirname, "../helpers/flood-child.mjs") });
     expect(r).toEqual({ status: "UNREADABLE", reason: "BROKEN" });
@@ -314,5 +322,68 @@ describe("extractPdfText: erste Schicht (Vorpruefung) Ergaenzungen", () => {
     expect(ok).not.toEqual({ status: "UNREADABLE", reason: "UNSUPPORTED_FILTER" });
     const noPred = await extractPdfText(obj(`/Filter /FlateDecode /DecodeParms << /Predictor 1 /Columns 999999 >> /Length ${d.length}`, d));
     expect(noPred).not.toEqual({ status: "UNREADABLE", reason: "UNSUPPORTED_FILTER" });
+  }, 30_000);
+});
+
+/** Blockiert die Event-Loop dieses Prozesses synchron (wie eine lange synchrone Arbeit im App-Prozess). */
+function blockEventLoop(ms: number): void {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    // absichtlich leer
+  }
+}
+
+describe("Kindprozess: Selbstwaechter und Elternwaechter", () => {
+  const job = (over: Partial<ChildJob>): ChildJob => ({
+    script: "pdf-text",
+    input: new Uint8Array([1]),
+    params: { maxPages: 5, maxChars: 20_000, maxDecodedBytes: PDF_TEXT_MAX_DECODED_BYTES, maxInputBytes: 15 * 1024 * 1024 },
+    timeoutMs: 15_000,
+    maxHeapMb: 256,
+    maxRssMb: 256,
+    maxOutputBytes: 1024 * 1024,
+    ...over,
+  });
+
+  it("Selbstwaechter toetet die Bombe, waehrend die Event-Loop des Elternprozesses blockiert ist (MEMORY/GUARD)", async () => {
+    const once = await deflateZeros(1024 * 1024 * 1024);
+    const twice = deflateSync(once, { level: 9 });
+    const pdf = pagePdf(Buffer.concat([Buffer.from(`<< /Length ${twice.length} /Filter [/FlateDecode /FlateDecode] >> %versteckt\nstream\n`, "latin1"), twice, Buffer.from("\nendstream", "latin1")]));
+    // Elternwaechter blind (meldet immer 0): nur der Selbstwaechter im Kind kann die Bombe beenden.
+    const pending = runChild<unknown>(job({ input: pdf, rssReader: async () => 0 }));
+    await new Promise((r) => setTimeout(r, 300)); // Eingabe samt EOF zustellen, das Kind entpackt
+    blockEventLoop(6_000); // Event-Loop des Elternprozesses steht in dieser Zeit
+    expect(await pending).toEqual({ ok: false, reason: "MEMORY", code: "GUARD" });
+  }, 60_000);
+
+  it("Selbstwaechter beendet das Kind nach eigener Frist, auch ohne Elternprozess (TIMEOUT/GUARD)", async () => {
+    const pending = runChild<unknown>(job({ scriptPath: path.resolve(__dirname, "../helpers/guard-hang-child.mjs"), timeoutMs: 200 }));
+    blockEventLoop(3_500); // Frist im Kind = 200 ms + 1 s Rand
+    expect(await pending).toEqual({ ok: false, reason: "TIMEOUT", code: "GUARD" });
+  }, 30_000);
+
+  it("Elternwaechter fail-closed: dreimal unlesbarer RSS -> Abbruch (MEMORY/RSS_UNREADABLE)", async () => {
+    const r = await runChild<unknown>(job({ scriptPath: path.resolve(__dirname, "../helpers/hang-worker.mjs"), rssReader: async () => null }));
+    expect(r).toEqual({ ok: false, reason: "MEMORY", code: "RSS_UNREADABLE" });
+  }, 30_000);
+
+  it("Elternwaechter misst nach dem exit nicht mehr (PID-Wiederverwendung): spaete Riesenwerte zaehlen nicht", async () => {
+    // Die Messung kommt erst nach dem Ende des Kindes zurueck und meldet einen fremden, riesigen Prozess.
+    const late = () => new Promise<number>((resolve) => setTimeout(() => resolve(64 * 1024 * 1024 * 1024), 400));
+    const r = await runChild<{ pages: string[][] }>(job({ scriptPath: path.resolve(__dirname, "../helpers/env-child.mjs"), rssReader: late }));
+    expect(r.ok).toBe(true);
+  }, 30_000);
+
+  it("parallele Auslesungen laufen strikt nacheinander (hoechstens ein Kind)", async () => {
+    const opts = { scriptPath: path.resolve(__dirname, "../helpers/slow-child.mjs") };
+    const [a, b] = await Promise.all([extractPdfText(new Uint8Array([1]), opts), extractPdfText(new Uint8Array([2]), opts)]);
+    const times = [a, b].map((r) => {
+      if (r.status !== "OK") throw new Error(r.status);
+      const m = /RUN (\d+) (\d+)/.exec(r.pages[0][0]);
+      if (!m) throw new Error("Zeile");
+      return { start: Number(m[1]), end: Number(m[2]) };
+    });
+    times.sort((x, y) => x.start - y.start);
+    expect(times[0].end).toBeLessThanOrEqual(times[1].start);
   }, 30_000);
 });

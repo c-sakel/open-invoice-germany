@@ -4,10 +4,16 @@
  * Kind-PIDs und beendet das Kind bei Ueberschreitung per SIGKILL; der Speicher ist danach sicher frei.
  *
  * - Node-Flags werden explizit gesetzt; execArgv/NODE_OPTIONS des Elternprozesses werden nicht vererbt
- *   (spawn statt fork, eigene leere Umgebung: keine Geheimnisse wie DATABASE_URL oder AUTH_SECRET im Kind).
+ *   (spawn statt fork, eigene leere Umgebung: keine Geheimnisse wie DATABASE_URL oder AUTH_SECRET in der Umgebung).
+ *   Das Kind laeuft unter derselben uid; das Berechtigungsmodell (--permission, nur lesend auf wenige Verzeichnisse)
+ *   sperrt zusaetzlich Dateizugriffe ausserhalb, Kindprozesse und Schreiben.
  * - Eingabe: Bytes ueber stdin. Ergebnis: eine JSON-Zeile ueber stdout, Groesse begrenzt. stderr wird verworfen.
  * - Der Lauf gilt erst nach dem Ende des Kindes als beendet ("close" folgt auf "exit"), damit eine Warteschlange
  *   nie zwei Kinder gleichzeitig laufen laesst.
+ * - Zwei Waechter: der Selbstwaechter im Kind (src/workers/child-guard.mjs, eigener Thread, gleiche Grenze, Frist =
+ *   Zeitgrenze + GUARD_GRACE_MS) haengt nicht an der Event-Loop des Elternprozesses; der Waechter hier ist die zweite
+ *   Schicht. Er arbeitet fail-closed (wiederholt unlesbarer RSS -> Abbruch) und endet mit dem "exit" des Kindes
+ *   (eine wiederverwendete PID wird nie gemessen).
  */
 import { execFile, spawn, type ChildProcessByStdio } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
@@ -17,6 +23,12 @@ import path from "node:path";
 /** Abfrageintervall des Speicherwaechters: Linux liest /proc (billig), andere Plattformen rufen `ps` auf. */
 const RSS_POLL_MS_LINUX = 10;
 const RSS_POLL_MS_OTHER = 50;
+/** Unlesbarer RSS so oft hintereinander -> Abbruch (fail-closed). */
+const MAX_RSS_READ_FAILURES = 3;
+/** Eigene Frist des Selbstwaechters im Kind: Zeitgrenze plus dieser Rand. */
+const GUARD_GRACE_MS = 1000;
+/** Marke des Selbstwaechters auf stdout (gleich GUARD_MARK in src/workers/child-guard.mjs). */
+const GUARD_MARK = "\n#OIG-GUARD:";
 const KIB = 1024;
 /** Einzige Umgebung des Kindes (und des ps-Aufrufs): keine Geheimnisse, kein NODE_OPTIONS, kein PATH. */
 const CHILD_ENV: NodeJS.ProcessEnv = { NODE_ENV: "production" };
@@ -26,7 +38,10 @@ export type ChildScript = "pdf-text";
 
 export interface ChildJob {
   input: Uint8Array;
-  /** Zahlengrenzen fuer das Skript (das Skript hat keine Projekt-Importe); werden als JSON-Argument uebergeben. */
+  /**
+   * Zahlengrenzen fuer das Skript (das Skript hat keine Projekt-Importe); werden als JSON-Argument uebergeben, ergaenzt
+   * um guardMaxRssMb und guardDeadlineMs fuer den Selbstwaechter.
+   */
   params: Record<string, number>;
   timeoutMs: number;
   /** V8-Heap des Kindes (--max-old-space-size). */
@@ -38,14 +53,34 @@ export interface ChildJob {
   script: ChildScript;
   /** Nur fuer Tests: anderes Skript. */
   scriptPath?: string;
+  /** Nur fuer Tests: andere RSS-Messung des Elternwaechters. */
+  rssReader?: (pid: number) => Promise<number | null>;
 }
 
+/** Fehler-`code`: GUARD = Selbstwaechter im Kind, RSS_UNREADABLE = Elternwaechter konnte nicht messen, OUTPUT_TOO_LARGE. */
 export type ChildResult<O> =
   | { ok: true; value: O }
   | { ok: false; reason: "TIMEOUT" | "MEMORY" | "OUT_OF_MEMORY" | "CRASHED" | "ERROR"; code?: string };
 
 /** Pfad des Kind-Skripts, relativ zum Arbeitsverzeichnis (auch im Standalone-Output aufloesbar). */
 const CHILD_FILES: Record<ChildScript, string> = { "pdf-text": "pdf-text-worker.mjs" };
+/** Zusaetzlich lesbare Verzeichnisse je Skript (relativ zum Arbeitsverzeichnis); sonst nur src/workers und das Skript. */
+const CHILD_READ_DIRS: Record<ChildScript, string[]> = { "pdf-text": ["node_modules/pdfjs-dist"] };
+
+/**
+ * Berechtigungsmodell von Node: Dateizugriff nur lesend auf die genannten Verzeichnisse, keine Kindprozesse, kein
+ * Schreiben, keine Addons. Worker nur fuer den Selbstwaechter (--allow-worker). Liest pdfjs durch eine Luecke Code
+ * aus, kommt er so weder an /proc/<eltern>/environ noch an Dateien der App.
+ */
+function permissionArgs(script: ChildScript, scriptFile: string): string[] {
+  const cwd = process.cwd();
+  const dirs = new Set([
+    path.resolve(/*turbopackIgnore: true*/ cwd, "src", "workers"),
+    path.dirname(scriptFile),
+    ...CHILD_READ_DIRS[script].map((d) => path.resolve(/*turbopackIgnore: true*/ cwd, d)),
+  ]);
+  return ["--permission", "--allow-worker", ...[...dirs].map((d) => `--allow-fs-read=${d}${path.sep}`)];
+}
 
 export function childScriptPath(script: ChildScript): string {
   return path.resolve(/*turbopackIgnore: true*/ process.cwd(), "src", "workers", CHILD_FILES[script]);
@@ -77,12 +112,14 @@ function isChildMessage(m: unknown): m is { ok: boolean; value?: unknown; code?:
 
 export function runChild<O>(spec: ChildJob): Promise<ChildResult<O>> {
   return new Promise((resolve) => {
+    const scriptFile = spec.scriptPath ?? childScriptPath(spec.script);
     const args = [
+      ...permissionArgs(spec.script, scriptFile),
       `--max-old-space-size=${spec.maxHeapMb}`,
       "--max-semi-space-size=16",
       "--disallow-code-generation-from-strings",
-      spec.scriptPath ?? childScriptPath(spec.script),
-      JSON.stringify(spec.params),
+      scriptFile,
+      JSON.stringify({ ...spec.params, guardMaxRssMb: spec.maxRssMb, guardDeadlineMs: spec.timeoutMs + GUARD_GRACE_MS }),
     ];
     let child: ChildProcessByStdio<Writable, Readable, null>;
     try {
@@ -93,13 +130,13 @@ export function runChild<O>(spec: ChildJob): Promise<ChildResult<O>> {
       return;
     }
     const pid = child.pid;
-    let killReason: "TIMEOUT" | "MEMORY" | "OUTPUT" | null = null;
+    let killReason: "TIMEOUT" | "MEMORY" | "RSS_UNREADABLE" | "OUTPUT" | null = null;
     let spawnFailed = false;
     let done = false;
     const chunks: Buffer[] = [];
     let outBytes = 0;
 
-    const kill = (why: "TIMEOUT" | "MEMORY" | "OUTPUT") => {
+    const kill = (why: "TIMEOUT" | "MEMORY" | "RSS_UNREADABLE" | "OUTPUT") => {
       if (killReason !== null) return;
       killReason = why;
       child.kill("SIGKILL");
@@ -107,16 +144,29 @@ export function runChild<O>(spec: ChildJob): Promise<ChildResult<O>> {
 
     const timer = setTimeout(() => kill("TIMEOUT"), spec.timeoutMs);
     let watcher: ReturnType<typeof setInterval> | undefined;
+    let exited = false;
+    const stopWatcher = () => {
+      exited = true;
+      if (watcher !== undefined) clearInterval(watcher);
+      watcher = undefined;
+    };
     if (pid !== undefined) {
       const limit = spec.maxRssMb * MIB;
       let reading = false;
+      let failures = 0;
       watcher = setInterval(
         () => {
-          if (reading || killReason !== null) return;
+          if (reading || killReason !== null || exited) return;
           reading = true;
-          void readRss(pid).then((rss) => {
+          void (spec.rssReader ?? readRss)(pid).then((rss) => {
             reading = false;
-            if (rss !== null && rss > limit) kill("MEMORY");
+            if (exited) return; // Kind schon beendet: die PID koennte bereits einem anderen Prozess gehoeren
+            if (rss === null) {
+              if (++failures >= MAX_RSS_READ_FAILURES) kill("RSS_UNREADABLE");
+              return;
+            }
+            failures = 0;
+            if (rss > limit) kill("MEMORY");
           });
         },
         process.platform === "linux" ? RSS_POLL_MS_LINUX : RSS_POLL_MS_OTHER,
@@ -127,7 +177,7 @@ export function runChild<O>(spec: ChildJob): Promise<ChildResult<O>> {
       if (done) return;
       done = true;
       clearTimeout(timer);
-      if (watcher !== undefined) clearInterval(watcher);
+      stopWatcher();
       resolve(r);
     };
 
@@ -147,22 +197,37 @@ export function runChild<O>(spec: ChildJob): Promise<ChildResult<O>> {
       }
       chunks.push(b);
     });
+    child.on("exit", stopWatcher);
     child.on("close", (code, signal) => {
       if (spawnFailed) return;
-      if (killReason === "TIMEOUT") return finish({ ok: false, reason: "TIMEOUT" });
-      if (killReason === "MEMORY") return finish({ ok: false, reason: "MEMORY" });
+      const out = Buffer.concat(chunks).toString("utf8");
+      // Vollstaendiges Ergebnis zuerst: es gilt, auch wenn das Kind danach (beim Beenden) getoetet wurde.
+      if (killReason !== "OUTPUT") {
+        let msg: unknown;
+        try {
+          msg = JSON.parse(out);
+        } catch {
+          msg = undefined;
+        }
+        if (isChildMessage(msg)) {
+          if (msg.ok) return finish({ ok: true, value: msg.value as O });
+          return finish({ ok: false, reason: "ERROR", code: typeof msg.code === "string" ? msg.code : undefined });
+        }
+      }
+      // Selbstwaechter: hat er das Kind beendet, war ein spaeteres kill() hier wirkungslos.
+      const mark = out.lastIndexOf(GUARD_MARK);
+      if (signal === "SIGKILL" && mark >= 0) {
+        const why = out.slice(mark + GUARD_MARK.length).trim();
+        return finish({ ok: false, reason: why === "TIMEOUT" ? "TIMEOUT" : "MEMORY", code: "GUARD" });
+      }
       if (killReason === "OUTPUT") return finish({ ok: false, reason: "ERROR", code: "OUTPUT_TOO_LARGE" });
+      // Eigene Abbrueche nur werten, wenn sie gewirkt haben (SIGKILL).
+      if (signal === "SIGKILL" && killReason === "TIMEOUT") return finish({ ok: false, reason: "TIMEOUT" });
+      if (signal === "SIGKILL" && killReason === "MEMORY") return finish({ ok: false, reason: "MEMORY" });
+      if (signal === "SIGKILL" && killReason === "RSS_UNREADABLE") return finish({ ok: false, reason: "MEMORY", code: "RSS_UNREADABLE" });
       // V8-Heap-Grenze: der Prozess bricht mit SIGABRT bzw. Code 134 ab.
       if (signal === "SIGABRT" || code === 134) return finish({ ok: false, reason: "OUT_OF_MEMORY" });
-      let msg: unknown;
-      try {
-        msg = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-      } catch {
-        return finish({ ok: false, reason: "CRASHED" });
-      }
-      if (!isChildMessage(msg)) return finish({ ok: false, reason: "CRASHED" });
-      if (msg.ok) return finish({ ok: true, value: msg.value as O });
-      finish({ ok: false, reason: "ERROR", code: typeof msg.code === "string" ? msg.code : undefined });
+      finish({ ok: false, reason: "CRASHED" });
     });
 
     child.stdin.end(Buffer.from(spec.input.buffer, spec.input.byteOffset, spec.input.byteLength));
