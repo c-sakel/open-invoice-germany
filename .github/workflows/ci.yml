@@ -121,7 +121,7 @@ jobs:
     steps:
       - name: Ergebnisse der Teil-Jobs pruefen
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          RESULTS: ${{ needs.build-check.result }} ${{ needs.test.result }} ${{ needs.unit-berlin.result }} ${{ needs.erechnung-schematron.result }}
         run: |
           echo "Ergebnisse: $RESULTS"
           for r in $RESULTS; do
