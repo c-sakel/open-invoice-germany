@@ -42,6 +42,7 @@
     "lib-fints": "1.5.3",
     "next": "^16.4.6",
     "nodemailer": "^10.3.1",
+    "pdfjs-dist": "6.5.438",
     "pdfkit": "^0.19.0",
     "postal-mime": "4.2.1",
     "qrcode": "^1.5.4",

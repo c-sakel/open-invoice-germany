@@ -30,6 +30,9 @@ const nextConfig: NextConfig = {
       "./node_modules/path-expression-matcher/**/*",
       "./node_modules/strnum/**/*",
       "./node_modules/xml-naming/**/*",
+      // Der Worker fuer die PDF-Textebene importiert die Bibliothek selbst (Legacy-Build fuer Node, ohne Canvas).
+      "./node_modules/pdfjs-dist/legacy/**/*",
+      "./node_modules/pdfjs-dist/package.json",
     ],
   },
   // Sicherheitsheader fuer alle Antworten; die CSP setzt src/proxy.ts (zur Laufzeit per SECURITY_CSP schaltbar).
