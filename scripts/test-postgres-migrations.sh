@@ -14,7 +14,7 @@ cleanup
 
 fail() { echo "FEHLGESCHLAGEN: $1" >&2; exit 1; }
 TABLES_BASE=71  # Tabellenstand vor Zahlungsanbieter
-TABLES_EXPECTED=$((TABLES_BASE + 5 + 4 + 2 + 3 + 4 + 1 + 2))  # Zahlungsanbieter: PaymentProviderSettings, PaymentProviderAccount, InvoicePayLink, PaymentProviderAttempt, PaymentProviderEvent (76; Stripe: nur Spalten); DATEV: 4 Tabellen (80); Eingangsrechnungen: IncomingInvoice, IncomingInvoiceValidation (82); Postfach-Abruf: InboundMailboxSettings, InboundMailMessage, InboundMailAttachment (85); Kontoabruf: BankFetchSettings, BankConnection, BankConnectionAccount, BankFetchRun (89); Zustellung: InvoiceAutoSend (90); Belege: IncomingExtraction, ExtractionSettings (92)
+TABLES_EXPECTED=$((TABLES_BASE + 5 + 4 + 2 + 3 + 4 + 1 + 2 + 8))  # Zahlungsanbieter: PaymentProviderSettings, PaymentProviderAccount, InvoicePayLink, PaymentProviderAttempt, PaymentProviderEvent (76; Stripe: nur Spalten); DATEV: 4 Tabellen (80); Eingangsrechnungen: IncomingInvoice, IncomingInvoiceValidation (82); Postfach-Abruf: InboundMailboxSettings, InboundMailMessage, InboundMailAttachment (85); Kontoabruf: BankFetchSettings, BankConnection, BankConnectionAccount, BankFetchRun (89); Zustellung: InvoiceAutoSend (90); Belege: IncomingExtraction, ExtractionSettings (92); Buchhaltung: AccountingSettings, FiscalYear, LedgerAccount, BookingCategory, JournalEntry, JournalLine, PostingTask, JournalExportItem (100)
 
 # Portabel: macOS hat kein timeout(1). Beendet den Befehl nach N Sekunden.
 run_with_timeout() {
@@ -60,7 +60,7 @@ run_with_timeout 120 ./scripts/db-prepare.sh >/dev/null
 COUNT=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc \
   "select count(*) from information_schema.tables where table_schema='public'")
 [ "$COUNT" = "$TABLES_EXPECTED" ] || fail "erwartet ${TABLES_EXPECTED} Tabellen, gefunden $COUNT"
-echo "    ok — ${TABLES_EXPECTED} Tabellen angelegt (inkl. _prisma_migrations; Phase 7: BrandingSettings, PrintSettings; Phase 8a: CustomFieldDefinition; Phase 8b: ActivityLog, Notification, NotificationSettings; Phase 10: ApiKey, ApiIdempotency, WebhookEndpoint, WebhookDelivery; Phase 12d: ApiRequestLog, ApiSettings; Phase 13d: DocumentTemplate, Tag, DocumentTag; Phase 14a: BaseInterestRate; Phase 16a: ArchivedDocument, ChainVerification, SystemMarker; Phase 16b: ExchangeRate; Phase 17a: VatIdCheck; Phase 17d: RecoveryCode, PasswordResetToken; Phase 16d: PostalSettings, PostalJob, PostalJobEvent; Phase 18f: RecurringUsage; Kundenportal: CustomerPortalSettings, CustomerPortalLink, CustomerPortalEvent; Bankabgleich: BankStatementImport, BankTransaction, BankMatch, BankCounterpartyHint; Zahlungsaktionen: PaymentRule, PaymentRuleRun; Zahlungsanbieter: PaymentProviderSettings, PaymentProviderAccount, InvoicePayLink, PaymentProviderAttempt, PaymentProviderEvent; DATEV: DatevSettings, DatevAccountMapping, DatevExport, DatevExportItem; Eingangsrechnungen: IncomingInvoice, IncomingInvoiceValidation; Postfach-Abruf: InboundMailboxSettings, InboundMailMessage, InboundMailAttachment; Kontoabruf: BankFetchSettings, BankConnection, BankConnectionAccount, BankFetchRun; Zustellung: InvoiceAutoSend; Belege: IncomingExtraction, ExtractionSettings)"
+echo "    ok — ${TABLES_EXPECTED} Tabellen angelegt (inkl. _prisma_migrations; Phase 7: BrandingSettings, PrintSettings; Phase 8a: CustomFieldDefinition; Phase 8b: ActivityLog, Notification, NotificationSettings; Phase 10: ApiKey, ApiIdempotency, WebhookEndpoint, WebhookDelivery; Phase 12d: ApiRequestLog, ApiSettings; Phase 13d: DocumentTemplate, Tag, DocumentTag; Phase 14a: BaseInterestRate; Phase 16a: ArchivedDocument, ChainVerification, SystemMarker; Phase 16b: ExchangeRate; Phase 17a: VatIdCheck; Phase 17d: RecoveryCode, PasswordResetToken; Phase 16d: PostalSettings, PostalJob, PostalJobEvent; Phase 18f: RecurringUsage; Kundenportal: CustomerPortalSettings, CustomerPortalLink, CustomerPortalEvent; Bankabgleich: BankStatementImport, BankTransaction, BankMatch, BankCounterpartyHint; Zahlungsaktionen: PaymentRule, PaymentRuleRun; Zahlungsanbieter: PaymentProviderSettings, PaymentProviderAccount, InvoicePayLink, PaymentProviderAttempt, PaymentProviderEvent; DATEV: DatevSettings, DatevAccountMapping, DatevExport, DatevExportItem; Eingangsrechnungen: IncomingInvoice, IncomingInvoiceValidation; Postfach-Abruf: InboundMailboxSettings, InboundMailMessage, InboundMailAttachment; Kontoabruf: BankFetchSettings, BankConnection, BankConnectionAccount, BankFetchRun; Zustellung: InvoiceAutoSend; Belege: IncomingExtraction, ExtractionSettings; Buchhaltung: AccountingSettings, FiscalYear, LedgerAccount, BookingCategory, JournalEntry, JournalLine, PostingTask, JournalExportItem)"
 
 echo "==> Datenbank leeren und Bestandslage herstellen"
 docker exec "$CONTAINER" psql -U oig -d openinvoice \
@@ -2391,5 +2391,53 @@ fi
 COUNT53=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from information_schema.tables where table_schema='public'")
 [ "$COUNT53" = "$TABLES_EXPECTED" ] || fail "erwartet $TABLES_EXPECTED Tabellen nach Belegen, gefunden $COUNT53"
 echo "    ok — docType INVOICE auf Bestand, E-Rechnungs-Gutschrift CREDIT_NOTE, Spaltentypen und drei Indizes, ExtractionSettings-Standardwerte false|false|50|3, zweite Zeile je Organisation scheitert, ${TABLES_EXPECTED} Tabellen"
+
+echo "==> Fall 54: Buchhaltungskern — acht neue Tabellen, Bestand unveraendert, Spaltentypen, Eindeutigkeiten"
+# Praeambel wie Fall 53, Ausschluss nur der neuen Migration. Bestand: Organisation, Kunde, Rechnung, Zahlung und DATEV-Export (fiktiv).
+docker exec "$CONTAINER" psql -U oig -d openinvoice \
+  -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' >/dev/null
+npx prisma db execute --url "$DATABASE_URL" \
+  --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
+npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261216090100_buchhaltung_kern)$' | sort); do
+  apply_and_mark "$MIG"
+done
+docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
+INSERT INTO "Organization" ("id","legalName","addressLine1","postalCode","city","updatedAt")
+  VALUES ('org54','Bestand Vierundfuenfzig GmbH','Weg 54','99954','Bestadt',NOW());
+INSERT INTO "Customer" ("id","orgId","name","addressLine1","postalCode","city","updatedAt")
+  VALUES ('cust54','org54','Bestandskunde Vierundfuenfzig','Weg 54','99954','Bestadt',NOW());
+INSERT INTO "Invoice" ("id","orgId","customerId","number","type","status","grossTotalCents","issueDate","updatedAt")
+  VALUES ('inv54','org54','cust54','RE-54-0001','INVOICE','FINALIZED',1190000,'2026-03-05',NOW());
+INSERT INTO "Payment" ("id","invoiceId","amountCents","method")
+  VALUES ('pay54','inv54',1190000,'TRANSFER');
+INSERT INTO "DatevExport" ("id","orgId","mode","fromMonth","toMonth","lineCount","itemCount","manualCount","debtorCount","sha256","archivePath","filesJson","settingsJson","createdBy")
+  VALUES ('dx54','org54','PERIOD','2026-03','2026-03',1,1,0,0,'5454545454545454545454545454545454545454545454545454545454545454','datev/org54/dx54.zip','[]','{}','tester');
+SQL
+npx prisma migrate deploy --config prisma.postgres.config.ts >/dev/null \
+  || fail "Migration Buchhaltungskern ist auf der Bestands-DB fehlgeschlagen"
+C54=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select (select name from \"Customer\" where id='cust54') || '|' || (select number || '/' || \"grossTotalCents\" from \"Invoice\" where id='inv54') || '|' || (select \"amountCents\" from \"Payment\" where id='pay54') || '|' || (select sha256 from \"DatevExport\" where id='dx54')")
+[ "$C54" = "Bestandskunde Vierundfuenfzig|RE-54-0001/1190000|1190000|5454545454545454545454545454545454545454545454545454545454545454" ] || fail "Bestandsdaten nach Buchhaltungskern veraendert ('$C54')"
+for COL54 in "AccountingSettings|enabled|boolean|NO" "JournalLine|amountCents|integer|NO" "JournalLine|vatBaseCents|integer|YES" "JournalEntry|reversesEntryId|text|YES" "FiscalYear|year|integer|NO"; do
+  IFS='|' read -r TBL54 CN54 DT54 NL54 <<<"$COL54"
+  T54=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select data_type || '|' || is_nullable from information_schema.columns where table_schema='public' and table_name='$TBL54' and column_name='$CN54'")
+  [ "$T54" = "$DT54|$NL54" ] || fail "$TBL54.$CN54 hat '$T54', erwartet $DT54|$NL54"
+done
+for IDX54 in JournalEntry_orgId_originKey_key JournalEntry_orgId_fiscalYear_seq_key PostingTask_orgId_origin_originId_key JournalEntry_reversesEntryId_key; do
+  [ "$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from pg_indexes where schemaname='public' and indexname='$IDX54'")" = "1" ] || fail "Index $IDX54 fehlt"
+done
+docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
+INSERT INTO "JournalEntry" ("id","orgId","fiscalYear","seq","documentDate","bookingDate","text","origin","originKey","contentSha256","actor")
+  VALUES ('je54','org54',2026,1,'2026-03-05','2026-03-05','Bestand','INVOICE','INVOICE:inv54','5454545454545454545454545454545454545454545454545454545454545454','tester');
+SQL
+if docker exec "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q \
+  -c "INSERT INTO \"JournalEntry\" (\"id\",\"orgId\",\"fiscalYear\",\"seq\",\"documentDate\",\"bookingDate\",\"text\",\"origin\",\"originKey\",\"contentSha256\",\"actor\") VALUES ('je54b','org54',2026,2,'2026-03-05','2026-03-05','Doppelt','INVOICE','INVOICE:inv54','5454545454545454545454545454545454545454545454545454545454545454','tester')" >/dev/null 2>&1; then
+  fail "zweite Buchung mit gleichem originKey wurde angenommen"
+fi
+S54=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -tAc "INSERT INTO \"AccountingSettings\" (\"id\",\"orgId\",\"updatedAt\") VALUES ('as54','org54',NOW()) RETURNING enabled::text || '|' || \"vatPeriod\" || '|' || \"creditorMode\"" | head -n1)
+[ "$S54" = "false|QUARTER|COLLECTIVE" ] || fail "Standardwerte von AccountingSettings '$S54'"
+COUNT54=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from information_schema.tables where table_schema='public'")
+[ "$COUNT54" = "$TABLES_EXPECTED" ] || fail "erwartet $TABLES_EXPECTED Tabellen nach Buchhaltungskern, gefunden $COUNT54"
+echo "    ok — Bestand unveraendert, Spaltentypen und vier Indizes, doppelter originKey scheitert, AccountingSettings-Standardwerte false|QUARTER|COLLECTIVE, ${TABLES_EXPECTED} Tabellen"
 
 echo "ALLE TESTS BESTANDEN"

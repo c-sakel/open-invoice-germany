@@ -9,6 +9,7 @@
  */
 import { IncomingExtractionImmutableError } from "@/domain/incoming/errors";
 import { QUOTE_TRANSITIONS, DELIVERY_TRANSITIONS } from "@/domain/document/status-transitions";
+import { JournalImmutableError } from "@/domain/accounting/errors";
 import path from "node:path";
 import { PrismaClient, type Prisma } from "@/generated/prisma/client";
 
@@ -930,6 +931,93 @@ class PaymentImmutabilityError extends Error {
   }
 }
 
+/**
+ * Buchhaltungskern: Das Journal (`JournalEntry`, `JournalLine`, `JournalExportItem`) ist append-only. Auch
+ * `create` ist ueber den geschuetzten Client gesperrt; geschrieben wird ausschliesslich in
+ * `src/domain/accounting/journal/write.ts` ueber `dbInternal` (dort Summen-, Perioden- und Kontenpruefung).
+ */
+export class PostingTaskImmutableError extends Error {
+  constructor(detail: string) {
+    super(`GoBD: Buchungsaufgabe nicht änderbar (${detail}).`);
+    this.name = "PostingTaskImmutableError";
+  }
+}
+
+export class AccountingMasterImmutableError extends Error {
+  constructor(detail: string) {
+    super(`GoBD: Stammdaten der Buchhaltung gesperrt (${detail}).`);
+    this.name = "AccountingMasterImmutableError";
+  }
+}
+
+const POSTING_TASK_MUTABLE_KEYS: ReadonlySet<string> = new Set([
+  "status",
+  "reasonCode",
+  "reasonText",
+  "attempts",
+  "journalEntryId",
+  "postedAt",
+  "updatedAt",
+]);
+
+function journalBlocked(detail: string): () => Promise<never> {
+  return async () => {
+    throw new JournalImmutableError(detail);
+  };
+}
+
+/** POSTED ist endgueltig: ein Statuswechsel weg von POSTED wird abgelehnt. */
+async function guardPostingTaskUpdate(where: unknown, data: unknown): Promise<void> {
+  assertOnlyKeys(data, POSTING_TASK_MUTABLE_KEYS, (d) => new PostingTaskImmutableError(d));
+  const record = (data ?? {}) as Record<string, unknown>;
+  if (!("status" in record)) return;
+  if (updateFieldValue(record.status) === "POSTED") return;
+  const filter = { AND: [(where ?? {}) as never, { status: "POSTED" }] } as never;
+  const row = await base.postingTask.findFirst({ where: filter, select: { id: true } });
+  if (row) throw new PostingTaskImmutableError("POSTED ist endgültig");
+}
+
+function touchesAnyKey(data: unknown, keys: readonly string[]): boolean {
+  if (typeof data !== "object" || data === null) return false;
+  return keys.some((k) => k in data);
+}
+
+/** Konto: Nummer, Art und Systemschluessel sind gesperrt, sobald eine Journalzeile darauf verweist. */
+async function guardLedgerAccountUpdate(where: unknown, data: unknown): Promise<void> {
+  if (!touchesAnyKey(data, ["number", "kind", "systemKey"])) return;
+  const line = await base.journalLine.findFirst({
+    where: { ledgerAccount: { is: (where ?? {}) as never } },
+    select: { id: true },
+  });
+  if (line) throw new AccountingMasterImmutableError("Konto mit Buchungen: Nummer/Art/Schlüssel gesperrt");
+}
+
+/** Versteuerungsart: gesperrt, sobald im Jahr eine Buchung existiert. */
+async function guardFiscalYearUpdate(where: unknown, data: unknown): Promise<void> {
+  if (!touchesAnyKey(data, ["taxation"])) return;
+  const years = await base.fiscalYear.findMany({ where: (where ?? {}) as never, select: { orgId: true, year: true } });
+  for (const y of years) {
+    const hit = await base.journalEntry.findFirst({ where: { orgId: y.orgId, fiscalYear: y.year }, select: { id: true } });
+    if (hit) throw new AccountingMasterImmutableError("Jahr mit Buchungen: Versteuerungsart gesperrt");
+  }
+}
+
+/** Kontenrahmen und Buchfuehrungsbeginn: gesperrt, sobald die Firma eine Buchung hat. */
+async function guardAccountingSettingsUpdate(where: unknown, data: unknown): Promise<void> {
+  if (!touchesAnyKey(data, ["chart", "bookkeepingStart"])) return;
+  const rows = await base.accountingSettings.findMany({ where: (where ?? {}) as never, select: { orgId: true } });
+  for (const r of rows) {
+    const hit = await base.journalEntry.findFirst({ where: { orgId: r.orgId }, select: { id: true } });
+    if (hit) throw new AccountingMasterImmutableError("Firma mit Buchungen: Kontenrahmen/Beginn gesperrt");
+  }
+}
+
+function masterDeleteBlocked(model: string): () => Promise<never> {
+  return async () => {
+    throw new AccountingMasterImmutableError(`${model}: Löschen nicht erlaubt`);
+  };
+}
+
 export const prisma = base.$extends({
   query: {
     invoice: {
@@ -1732,6 +1820,127 @@ export const prisma = base.$extends({
       async deleteMany() {
         throw new PaymentRuleRunImmutabilityError("deleteMany");
       },
+    },
+    journalEntry: {
+      create: journalBlocked("create"),
+      createMany: journalBlocked("createMany"),
+      createManyAndReturn: journalBlocked("createManyAndReturn"),
+      update: journalBlocked("update"),
+      updateMany: journalBlocked("updateMany"),
+      updateManyAndReturn: journalBlocked("updateManyAndReturn"),
+      upsert: journalBlocked("upsert"),
+      delete: journalBlocked("delete"),
+      deleteMany: journalBlocked("deleteMany"),
+    },
+    journalLine: {
+      create: journalBlocked("create"),
+      createMany: journalBlocked("createMany"),
+      createManyAndReturn: journalBlocked("createManyAndReturn"),
+      update: journalBlocked("update"),
+      updateMany: journalBlocked("updateMany"),
+      updateManyAndReturn: journalBlocked("updateManyAndReturn"),
+      upsert: journalBlocked("upsert"),
+      delete: journalBlocked("delete"),
+      deleteMany: journalBlocked("deleteMany"),
+    },
+    journalExportItem: {
+      create: journalBlocked("create"),
+      createMany: journalBlocked("createMany"),
+      createManyAndReturn: journalBlocked("createManyAndReturn"),
+      update: journalBlocked("update"),
+      updateMany: journalBlocked("updateMany"),
+      updateManyAndReturn: journalBlocked("updateManyAndReturn"),
+      upsert: journalBlocked("upsert"),
+      delete: journalBlocked("delete"),
+      deleteMany: journalBlocked("deleteMany"),
+    },
+    postingTask: {
+      async update({ args, query }) {
+        await guardPostingTaskUpdate(args.where, args.data);
+        return query(args);
+      },
+      async updateMany({ args, query }) {
+        await guardPostingTaskUpdate(args.where, args.data);
+        return query(args);
+      },
+      async updateManyAndReturn({ args, query }) {
+        await guardPostingTaskUpdate(args.where, args.data);
+        return query(args);
+      },
+      async upsert({ args, query }) {
+        await guardPostingTaskUpdate(args.where, args.update);
+        return query(args);
+      },
+      async delete() {
+        throw new PostingTaskImmutableError("delete");
+      },
+      async deleteMany() {
+        throw new PostingTaskImmutableError("deleteMany");
+      },
+    },
+    ledgerAccount: {
+      async update({ args, query }) {
+        await guardLedgerAccountUpdate(args.where, args.data);
+        return query(args);
+      },
+      async updateMany({ args, query }) {
+        await guardLedgerAccountUpdate(args.where, args.data);
+        return query(args);
+      },
+      async updateManyAndReturn({ args, query }) {
+        await guardLedgerAccountUpdate(args.where, args.data);
+        return query(args);
+      },
+      async upsert({ args, query }) {
+        await guardLedgerAccountUpdate(args.where, args.update);
+        return query(args);
+      },
+      delete: masterDeleteBlocked("Konto"),
+      deleteMany: masterDeleteBlocked("Konto"),
+    },
+    bookingCategory: {
+      delete: masterDeleteBlocked("Kategorie"),
+      deleteMany: masterDeleteBlocked("Kategorie"),
+    },
+    fiscalYear: {
+      async update({ args, query }) {
+        await guardFiscalYearUpdate(args.where, args.data);
+        return query(args);
+      },
+      async updateMany({ args, query }) {
+        await guardFiscalYearUpdate(args.where, args.data);
+        return query(args);
+      },
+      async updateManyAndReturn({ args, query }) {
+        await guardFiscalYearUpdate(args.where, args.data);
+        return query(args);
+      },
+      async upsert({ args, query }) {
+        await guardFiscalYearUpdate(args.where, args.update);
+        return query(args);
+      },
+      delete: masterDeleteBlocked("Geschäftsjahr"),
+      deleteMany: masterDeleteBlocked("Geschäftsjahr"),
+    },
+    accountingSettings: {
+      async update({ args, query }) {
+        await guardAccountingSettingsUpdate(args.where, args.data);
+        return query(args);
+      },
+      async updateMany({ args, query }) {
+        await guardAccountingSettingsUpdate(args.where, args.data);
+        return query(args);
+      },
+      async updateManyAndReturn({ args, query }) {
+        await guardAccountingSettingsUpdate(args.where, args.data);
+        return query(args);
+      },
+      async upsert({ args, query }) {
+        await guardAccountingSettingsUpdate(args.where, args.update);
+        return query(args);
+      },
+      delete: masterDeleteBlocked("Einstellungen"),
+      deleteMany: masterDeleteBlocked("Einstellungen"),
     },
     dunning: {
       async update({ args, query }) {
