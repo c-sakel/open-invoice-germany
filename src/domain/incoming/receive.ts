@@ -20,6 +20,7 @@ import { INCOMING_RECEIVE_PER_MINUTE, MAX_INCOMING_BYTES } from "./limits";
 import { parseIncomingXml } from "./parse";
 import { extractPdfInvoiceXml } from "./pdf-attachments";
 import type { IncomingChannel, IncomingKind } from "./types";
+import { queueIncomingExtraction } from "./extract/queue";
 import { queueIncomingValidation } from "./validate";
 
 export type { IncomingChannel, IncomingKind } from "./types";
@@ -397,6 +398,11 @@ export async function receiveIncomingInvoice(orgId: string, bytes: Uint8Array, o
     queueIncomingValidation(created.id);
   } catch (e) {
     console.error("Eingangsrechnung: Pruefung konnte nicht eingereiht werden", e instanceof Error ? e.message : "unbekannt");
+  }
+  try {
+    queueIncomingExtraction(created.id);
+  } catch (e) {
+    console.error("Eingangsrechnung: Auslesen konnte nicht eingereiht werden", e instanceof Error ? e.message : "unbekannt");
   }
 
   const allHints = created.duplicateOfId ? [...new Set([...hints, "POSSIBLE_DUPLICATE"])] : hints;
