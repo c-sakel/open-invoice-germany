@@ -369,7 +369,8 @@ describe("MCP: Verbrauch", () => {
     const r = await callTool("create_recurring", {
       customer: "Verbrauch Kunde AG",
       title: "V18F7-MCP-Abo",
-      startDate: "heute",
+      // "heute" scheitert an den Tagen 29-31 (nachtraeglich: Leistungsbeginn 1.-28.) -> Datum auf <= 28 begrenzen.
+      startDate: `${new Date().toISOString().slice(0, 8)}${String(Math.min(new Date().getUTCDate(), 28)).padStart(2, "0")}`,
       lines: [
         { description: "Grundgebühr", quantity: 1, unitPriceEuro: 29, taxRatePercent: 19 },
         { description: "API-Aufrufe", billing: "USAGE", usageUnitLabel: "Aufrufe", unitPriceEuro: 0.002, taxRatePercent: 19 },
