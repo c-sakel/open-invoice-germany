@@ -1,11 +1,12 @@
 import "../openapi-zod-init";
 import { z } from "zod";
-import { incomingManualSchema, incomingViewSchema, INCOMING_ACTIONS, INCOMING_KINDS, INCOMING_STATUSES, INCOMING_VALIDATION_STATUSES } from "@/schemas/incoming";
+import { incomingDocTypeSchema, incomingManualSchema, incomingViewSchema, INCOMING_ACTIONS, INCOMING_KINDS, INCOMING_STATUSES, INCOMING_VALIDATION_STATUSES } from "@/schemas/incoming";
 import type { ReceiveResult } from "@/domain/incoming/receive";
 import { parseManual } from "@/domain/incoming/update";
 import { hintCodesOf, hasInvoiceXml, type IncomingDetail, type IncomingFinding, type IncomingHeaderRow, type IncomingValidationHead } from "@/domain/incoming/list";
 import { incomingHintText, incomingReasonText } from "@/domain/incoming/view";
 import type { IncomingValidationResult } from "@/domain/incoming/validate";
+import { asDocType } from "@/domain/incoming/doc-type";
 import { iso } from "./common";
 
 /** Kalendertag (date-only-Konvention: UTC-Mitternacht) als YYYY-MM-DD. */
@@ -29,6 +30,7 @@ export function serializeIncomingHeader(r: IncomingHeaderRow) {
     originalSha256: r.originalSha256,
     hasXml: hasInvoiceXml(r),
     kind: r.kind,
+    docType: asDocType(r.docType),
     syntax: r.syntax,
     profile: r.profile,
     isEInvoice: r.isEInvoice,
@@ -169,6 +171,7 @@ export const incomingHeaderSchema = z.object({
   originalSha256: z.string(),
   hasXml: z.boolean().describe("Es gibt eine Rechnungs-XML (Download mit kind=xml)"),
   kind: z.enum(INCOMING_KINDS),
+  docType: incomingDocTypeSchema.describe("Belegtyp (Rechnung, Quittung, Gutschrift, Eigenbeleg, Sonstiges)"),
   syntax: z.string().nullable(),
   profile: z.string().nullable(),
   isEInvoice: z.boolean().describe("EN-16931-Format; keine Aussage ueber inhaltliche Richtigkeit"),
