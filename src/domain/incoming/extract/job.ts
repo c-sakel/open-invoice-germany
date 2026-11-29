@@ -34,6 +34,7 @@ export async function runExtractionJob(now: Date, opts: { transport?: Extraction
   const to = new Date(now.getTime() - MIN_AGE_MS);
   // Gesamtzeitgrenze der KI-Auslesung: der Job laeuft vor anderen Scheduler-Jobs und darf sie nie aufhalten.
   const deadline = Date.now() + (opts.maxRunMs ?? AUTO_EXTRACT_RUN_MS);
+  let timedOut = false;
   const window = { receivedAt: { gte: from, lte: to }, status: { in: ["NEW", "CHECKED"] } };
 
   // 1. Lokal nachholen (aelteste zuerst, seitenweise). Ausgelastete Belege (BUSY) verbrauchen kein Budget.
@@ -68,6 +69,7 @@ export async function runExtractionJob(now: Date, opts: { transport?: Extraction
   // Zeile) bleiben Kandidaten; deshalb wird seitenweise weitergeblaettert, damit sie neuere Belege nie verdraengen.
   const orgs = await dbInternal.extractionSettings.findMany({ where: { enabled: true, autoExtract: true }, select: { orgId: true }, orderBy: { orgId: "asc" } });
   for (const { orgId } of orgs) {
+    if (timedOut) break;
     if (Date.now() >= deadline) {
       summary.stopped++;
       break;
@@ -86,6 +88,7 @@ export async function runExtractionJob(now: Date, opts: { transport?: Extraction
         if (budget <= 0) break;
         if (Date.now() >= deadline) {
           summary.stopped++;
+          timedOut = true;
           stop = true;
           break;
         }

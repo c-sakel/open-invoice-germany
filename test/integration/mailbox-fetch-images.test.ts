@@ -114,6 +114,18 @@ describe("Bildanlagen im Postfach", () => {
     expect(rows.map((x) => [x.status, x.skipReason])).toEqual([["INBOX", null], ["INBOX", null]]);
   });
 
+  it("Content-ID wird exakt verglichen: ein HTML-Verweis auf eine laengere ID macht das Foto nicht zum Inline-Bild", async () => {
+    const orgId = await mkOrg("CidExakt");
+    const c = new FakeMailboxClient({
+      mails: [mail("1", [
+        { name: "IMG_1.jpg", type: "image/jpeg", data: img(JPG_HEAD, 20 * 1024, 31), disposition: "inline", contentId: "ii_abc" },
+        { name: "logo.png", type: "image/png", data: img(PNG_HEAD, 20 * 1024, 32), disposition: "inline", contentId: "Logo@X.example" },
+      ], '<img src="cid:ii_abc123"><img src="cid:LOGO%40x.example">')],
+    });
+    await fetchMailboxForOrg(orgId, NOW, c);
+    expect((await rowsOf(orgId)).map((x) => [x.status, x.skipReason])).toEqual([["INBOX", null], ["SKIPPED", "INLINE"]]);
+  });
+
   it("Kleinstbild (2 KB) wird uebersprungen (SMALL_IMAGE), GIF bleibt TYPE", async () => {
     const orgId = await mkOrg("Klein");
     const c = new FakeMailboxClient({

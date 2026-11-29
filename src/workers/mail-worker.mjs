@@ -165,7 +165,22 @@ function isInlineImage(att, html) {
   if (!isImageType(type) || att.disposition === "attachment") return false;
   const id = cleanContentId(att);
   if (id === "" || typeof html !== "string") return false;
-  return html.toLowerCase().includes(`cid:${id}`);
+  return referencedCids(html).has(id);
+}
+
+/** Alle per `cid:` im HTML referenzierten Content-IDs, normalisiert (exakter Vergleich, kein Praefix). */
+function referencedCids(html) {
+  const out = new Set();
+  for (const m of html.matchAll(/cid:([^"'\s<>()]+)/gi)) {
+    let ref = m[1];
+    try {
+      ref = decodeURIComponent(ref);
+    } catch {
+      // unveraendert vergleichen
+    }
+    out.add(ref.trim().replace(/^<|>$/g, "").toLowerCase());
+  }
+  return out;
 }
 
 async function parseMail(input) {
