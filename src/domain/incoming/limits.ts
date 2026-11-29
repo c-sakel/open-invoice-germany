@@ -73,6 +73,13 @@ export const AUDIT_EXPORT_PER_MINUTE = 10;
 export const MAX_CAPTURE_PAGES = 20;
 export const MAX_CAPTURE_PAGE_BYTES = 4 * MB;
 export const MAX_IMAGE_DIMENSION = 10_000;
+/**
+ * Lange Kante der im Browser verkleinerten Seite: A4 bei etwa 300 dpi; fuer hohe Formate (Kassenbons, Seitenverhaeltnis
+ * ueber 2:1) bis 4.000 px, damit die Schrift lesbar bleibt. Beide Werte liegen unter MAX_IMAGE_DIMENSION, der Server nimmt sie an.
+ */
+export const CAPTURE_LONG_EDGE_PX = 2_480;
+export const CAPTURE_TALL_EDGE_PX = 4_000;
+export const CAPTURE_TALL_RATIO = 2;
 
 /** Auslesen aus dem PDF-Text (eigener Kindprozess): Laufzeit, V8-Heap des Kindes, Seiten, Zeichen, Mindestlaenge, Bilder je PDF. */
 export const PDF_TEXT_TIMEOUT_MS = 15_000;
@@ -110,4 +117,6 @@ export const MAX_AI_RESPONSE_BYTES = 256 * 1024;
 export const MAX_AI_CONTENT_CHARS = 32_000;
 /** Automatische Auslesung: Belege je Lauf; kleinste Bildgroesse eines Mail-Bildes (kleinere sind Dekoration). */
 export const AUTO_EXTRACT_BATCH = 20;
+/** Gesamtzeit der automatischen KI-Auslesung je Lauf des Scheduler-Jobs; danach endet der Lauf, damit andere Jobs nie darauf warten. */
+export const AUTO_EXTRACT_RUN_MS = 2 * 60_000;
 export const MIN_MAIL_IMAGE_BYTES = 8 * 1024;

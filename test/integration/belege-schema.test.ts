@@ -3,7 +3,10 @@
  * Eindeutigkeit je Firma, Fremdschluessel. Testjahr 2410.
  */
 import { beforeAll, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 import { dbInternal } from "@/lib/db";
+import { CREDIT_TYPE_CODES } from "@/domain/incoming/payment-instruction";
 
 let orgId = "";
 let incomingId = "";
@@ -56,5 +59,37 @@ describe("Schema der Belege", () => {
         select: { id: true },
       }),
     ).rejects.toThrow();
+  });
+
+  it("Bestandsumstellung der Migration: E-Rechnungs-Gutschriften werden CREDIT_NOTE, der Rest bleibt INVOICE (SQLite = Postgres)", async () => {
+    const dir = path.resolve(__dirname, "../..");
+    const sqlite = fs.readFileSync(path.join(dir, "prisma/migrations/20261214090000_belege/migration.sql"), "utf8");
+    const pg = fs.readFileSync(path.join(dir, "prisma/migrations-postgres/20261214090100_belege/migration.sql"), "utf8");
+    const stmt = (sql: string): string => /UPDATE "IncomingInvoice"[^;]*;/.exec(sql)?.[0].replace(/\s+/g, " ") ?? "";
+    expect(stmt(sqlite)).not.toBe("");
+    expect(stmt(sqlite)).toBe(stmt(pg));
+    // Codes der Migration = Codes der Anwendung.
+    const codes = [...stmt(sqlite).matchAll(/'(\d{3})'/g)].map((m) => m[1]);
+    expect(new Set(codes)).toEqual(CREDIT_TYPE_CODES);
+    const mk = (id: string, kind: string, typeCode: string | null, n: number) =>
+      dbInternal.incomingInvoice.create({
+        data: {
+          id, orgId, receivedAt: new Date("2410-02-04T10:00:00.000Z"), channel: "UPLOAD", originalFileName: `${id}.xml`, originalMime: "application/xml", originalSize: 10,
+          originalSha256: String(n).repeat(64).slice(0, 64), originalPath: `incoming/x/2410/${id}`, kind, typeCode, createdBy: "tester",
+        },
+        select: { id: true },
+      });
+    await mk("mig-gu", "EINVOICE", "381", 1);
+    await mk("mig-re", "EINVOICE", "380", 2);
+    await mk("mig-hy", "HYBRID", "396", 3);
+    await mk("mig-so", "OTHER", "381", 4);
+    await dbInternal.$executeRawUnsafe(stmt(sqlite));
+    const rows = await dbInternal.incomingInvoice.findMany({ where: { id: { in: ["mig-gu", "mig-re", "mig-hy", "mig-so"] } }, select: { id: true, docType: true }, orderBy: { id: "asc" } });
+    expect(rows).toEqual([
+      { id: "mig-gu", docType: "CREDIT_NOTE" },
+      { id: "mig-hy", docType: "CREDIT_NOTE" },
+      { id: "mig-re", docType: "INVOICE" },
+      { id: "mig-so", docType: "INVOICE" },
+    ]);
   });
 });

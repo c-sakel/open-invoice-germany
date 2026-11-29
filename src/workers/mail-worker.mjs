@@ -150,10 +150,22 @@ function isImageType(type) {
   return type === "image/jpeg" || type === "image/png";
 }
 
-/** Eingebettetes Bild des Mailtexts (Logo, Signatur): Content-ID und nicht ausdruecklich als Anhang gesetzt. */
-function isInlineImage(att) {
+/** Content-ID ohne spitze Klammern, klein geschrieben; leer bei fehlender Angabe. */
+function cleanContentId(att) {
+  return typeof att.contentId === "string" ? att.contentId.trim().replace(/^<|>$/g, "").toLowerCase() : "";
+}
+
+/**
+ * Eingebettetes Bild des Mailtexts (Logo, Signatur): Content-ID, nicht ausdruecklich als Anhang gesetzt UND vom HTML-Teil
+ * der Mail mit `cid:` referenziert. Fotos aus Handy-Mail-Apps tragen oft eine Content-ID, werden aber nirgends im Text
+ * verwendet; sie gelten als Bildanlage.
+ */
+function isInlineImage(att, html) {
   const type = String(att.mimeType ?? "").toLowerCase();
-  return isImageType(type) && typeof att.contentId === "string" && att.contentId.length > 0 && att.disposition !== "attachment";
+  if (!isImageType(type) || att.disposition === "attachment") return false;
+  const id = cleanContentId(att);
+  if (id === "" || typeof html !== "string") return false;
+  return html.toLowerCase().includes(`cid:${id}`);
 }
 
 async function parseMail(input) {
@@ -192,7 +204,7 @@ async function parseMail(input) {
       skipped.push({ index: i, reason: "NESTED" });
       continue;
     }
-    if (isInlineImage(att)) {
+    if (isInlineImage(att, mail.html)) {
       skipped.push({ index: i, reason: "INLINE" });
       continue;
     }

@@ -223,8 +223,11 @@ export function formatReceivedAt(iso: string | null): string {
   return new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium", timeStyle: "short" }).format(d);
 }
 
-export function formatLabel(row: { kind: string; syntax: string | null; profile: string | null }): string {
-  if (row.kind === "OTHER") return "PDF/Bild (sonstige Rechnung)";
+/** Bezeichnung einer Datei ohne E-Rechnung je Belegtyp (wie `otherFileLabel` der Domain; hier getrennt, damit der Browser-Code keine Servermodule laedt). */
+const OTHER_FILE_LABELS: Record<string, string> = { RECEIPT: "Quittung/Kassenbon", OWN_RECEIPT: "Eigenbeleg", OTHER: "sonstiger Beleg" };
+
+export function formatLabel(row: { kind: string; syntax: string | null; profile: string | null; docType?: string }): string {
+  if (row.kind === "OTHER") return `PDF/Bild (${OTHER_FILE_LABELS[row.docType ?? ""] ?? "sonstige Rechnung"})`;
   const syntax = row.syntax === "UBL" ? "UBL" : row.syntax === "CII" ? "CII" : row.syntax === "FERD1" ? "ZUGFeRD 1.0" : "XML";
   const base = row.kind === "HYBRID" ? `PDF mit ${syntax}` : syntax;
   return row.profile && row.syntax !== "FERD1" ? `${base} · ${row.profile}` : base;

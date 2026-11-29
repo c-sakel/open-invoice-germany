@@ -2345,7 +2345,7 @@ COUNT52=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count
 [ "$COUNT52" = "$TABLES_EXPECTED" ] || fail "erwartet $TABLES_EXPECTED Tabellen nach Listenindizes, gefunden $COUNT52"
 echo "    ok — beide Indizes vorhanden, Bestandskunde und Bestandsrechnung unveraendert, ${TABLES_EXPECTED} Tabellen"
 
-echo "==> Fall 53: Belege — Belegtyp mit Standard INVOICE, Ausleseprotokoll, KI-Einstellungen, Eindeutigkeit, Fremdschluessel"
+echo "==> Fall 53: Belege — Belegtyp mit Standard INVOICE (E-Rechnungs-Gutschriften CREDIT_NOTE), Ausleseprotokoll, KI-Einstellungen, Eindeutigkeit"
 # Praeambel wie Fall 52, Ausschluss nur der neuen Migration. Bestand: eine Organisation und eine Eingangsrechnung (kind OTHER) ohne Belegtyp.
 docker exec "$CONTAINER" psql -U oig -d openinvoice \
   -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' >/dev/null
@@ -2360,11 +2360,18 @@ INSERT INTO "Organization" ("id","legalName","addressLine1","postalCode","city",
   VALUES ('org53','Bestand Dreiundfuenfzig GmbH','Weg 53','99953','Bestadt',NOW());
 INSERT INTO "IncomingInvoice" ("id","orgId","receivedAt","channel","originalFileName","originalMime","originalSize","originalSha256","originalPath","kind","createdBy","updatedAt")
   VALUES ('in53','org53','2026-03-05 10:00:00','UPLOAD','bestand53.pdf','application/pdf',10,'5353535353535353535353535353535353535353535353535353535353535353','incoming/org53/2026/5353.pdf','OTHER','tester',NOW());
+-- E-Rechnungen im Bestand: Gutschrift (381), Rechnung (380) und eine Datei vom Typ OTHER mit Typcode 381 (bleibt Rechnung).
+INSERT INTO "IncomingInvoice" ("id","orgId","receivedAt","channel","originalFileName","originalMime","originalSize","originalSha256","originalPath","kind","typeCode","createdBy","updatedAt")
+  VALUES ('in53g','org53','2026-03-06 10:00:00','UPLOAD','gu53.xml','application/xml',10,'5353535353535353535353535353535353535353535353535353535353535354','incoming/org53/2026/5354.xml','EINVOICE','381','tester',NOW()),
+         ('in53r','org53','2026-03-07 10:00:00','UPLOAD','re53.xml','application/xml',10,'5353535353535353535353535353535353535353535353535353535353535355','incoming/org53/2026/5355.xml','EINVOICE','380','tester',NOW()),
+         ('in53o','org53','2026-03-08 10:00:00','UPLOAD','so53.pdf','application/pdf',10,'5353535353535353535353535353535353535353535353535353535353535356','incoming/org53/2026/5356.pdf','OTHER','381','tester',NOW());
 SQL
 npx prisma migrate deploy --config prisma.postgres.config.ts >/dev/null \
   || fail "Migration Belege ist auf der Bestands-DB fehlgeschlagen"
 D53=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select \"docType\" from \"IncomingInvoice\" where id='in53'")
 [ "$D53" = "INVOICE" ] || fail "docType der Bestandsrechnung ist '$D53', erwartet INVOICE"
+G53=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select string_agg(\"id\" || '=' || \"docType\", ',' order by \"id\") from \"IncomingInvoice\" where \"orgId\"='org53'")
+[ "$G53" = "in53=INVOICE,in53g=CREDIT_NOTE,in53o=INVOICE,in53r=INVOICE" ] || fail "docType der Bestands-E-Rechnungen '$G53' (Gutschrift 381 muss CREDIT_NOTE sein, Rechnung und Typ OTHER bleiben INVOICE)"
 for COL53 in "IncomingInvoice|docType|text|NO" "ExtractionSettings|enabled|boolean|NO" "ExtractionSettings|dailyLimit|integer|NO" "IncomingExtraction|suggestionJson|text|YES"; do
   IFS='|' read -r TBL53 CN53 DT53 NL53 <<<"$COL53"
   T53=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select data_type || '|' || is_nullable from information_schema.columns where table_schema='public' and table_name='$TBL53' and column_name='$CN53'")
@@ -2383,6 +2390,6 @@ if docker exec "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q \
 fi
 COUNT53=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from information_schema.tables where table_schema='public'")
 [ "$COUNT53" = "$TABLES_EXPECTED" ] || fail "erwartet $TABLES_EXPECTED Tabellen nach Belegen, gefunden $COUNT53"
-echo "    ok — docType INVOICE auf Bestand, Spaltentypen und drei Indizes, ExtractionSettings-Standardwerte false|false|50|3, zweite Zeile je Organisation scheitert, ${TABLES_EXPECTED} Tabellen"
+echo "    ok — docType INVOICE auf Bestand, E-Rechnungs-Gutschrift CREDIT_NOTE, Spaltentypen und drei Indizes, ExtractionSettings-Standardwerte false|false|50|3, zweite Zeile je Organisation scheitert, ${TABLES_EXPECTED} Tabellen"
 
 echo "ALLE TESTS BESTANDEN"

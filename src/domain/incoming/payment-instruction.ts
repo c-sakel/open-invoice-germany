@@ -65,7 +65,9 @@ export function buildPaymentInstruction(input: {
   todayBerlin: string;
 }): PaymentInstruction {
   const transfer = pickTransferMeans(input.means);
-  const useManual = transfer === null && input.manualIban != null;
+  // Lastschrift/Karte laut Datei gehen vor einer von Hand erfassten IBAN: sonst droht eine Doppelzahlung.
+  const directOrCard = input.means.some((m) => m.code === "59" || (m.code !== null && CARD_CODES.has(m.code)));
+  const useManual = transfer === null && input.manualIban != null && !directOrCard;
   const iban = transfer?.iban != null ? normalizeIban(transfer.iban) : useManual && input.manualIban ? normalizeIban(input.manualIban.iban) : null;
   const ibanValid = iban !== null && isValidIban(iban);
   const recipient = clip(transfer?.accountName ?? input.payeeName ?? input.sellerName, MAX_EPC_NAME_LENGTH);

@@ -11,7 +11,7 @@ import { nextSyncCursor, resolveSyncWindow, syncWhere, SYNC_ORDER_BY } from "@/d
 import { incomingListQuerySchema, parsedIncomingInvoiceSchema, type IncomingManual, type IncomingView, type ParsedIncomingInvoice } from "@/schemas/incoming";
 import type { Prisma } from "@/generated/prisma/client";
 import { incomingHistory, type IncomingHistoryEntry } from "./history";
-import { ibanWarning, previousSupplierIban, type IbanWarning } from "./payment-check";
+import { ibanWarning, previousSupplierIban, withManualSupplier, type IbanWarning } from "./payment-check";
 import { asDocType } from "./doc-type";
 import { buildPaymentInstruction, type PaymentInstruction } from "./payment-instruction";
 import { parseSkontoTerms, skontoSchedule, type SkontoTerm } from "./skonto";
@@ -273,7 +273,7 @@ export async function getIncomingInvoiceDetail(
 
   const editable = EDITABLE_STATUSES.includes(header.status);
   const [previous, contact, suggestions] = await Promise.all([
-    currentIban !== null ? previousSupplierIban(orgId, header) : Promise.resolve(null),
+    currentIban !== null ? previousSupplierIban(orgId, withManualSupplier(header, header.manualJson)) : Promise.resolve(null),
     header.supplierContactId !== null
       ? dbInternal.customer.findFirst({ where: { id: header.supplierContactId, orgId }, select: { id: true, name: true, customerNumber: true } })
       : Promise.resolve(null),

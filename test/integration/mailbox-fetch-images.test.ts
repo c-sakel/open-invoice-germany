@@ -10,7 +10,7 @@ import { dbInternal } from "@/lib/db";
 import { resetRateLimits } from "@/lib/rate-limit";
 import { saveMailboxSettings } from "@/domain/mailbox/settings";
 import { fetchMailboxForOrg } from "@/domain/mailbox/fetch";
-import { acceptInboundAttachment } from "@/domain/mailbox/decide";
+import { acceptInboundAttachment, acceptInboundAttachments } from "@/domain/mailbox/decide";
 import { readStagingFile } from "@/domain/mailbox/staging";
 import { sha256Hex } from "@/lib/archive/storage";
 import { buildMail, type FixtureAttachment } from "../helpers/mail-fixtures";
@@ -41,9 +41,9 @@ async function mkOrg(name: string): Promise<string> {
   await dbInternal.inboundMailboxSettings.update({ where: { orgId }, data: { enabled: true, lastTestOk: true, lastTestAt: NOW }, select: { id: true } });
   return orgId;
 }
-const mail = (uid: string, attachments: FixtureAttachment[]): FakeMail => ({
+const mail = (uid: string, attachments: FixtureAttachment[], html?: string): FakeMail => ({
   uid,
-  raw: buildMail({ messageId: `<m-${uid}-${Math.random()}@lieferant.example.org>`, attachments }),
+  raw: buildMail({ messageId: `<m-${uid}-${Math.random()}@lieferant.example.org>`, attachments, ...(html !== undefined ? { html } : {}) }),
 });
 const rowsOf = (orgId: string) => dbInternal.inboundMailAttachment.findMany({ where: { orgId }, orderBy: { partIndex: "asc" } });
 
@@ -88,7 +88,7 @@ describe("Bildanlagen im Postfach", () => {
     expect(c.markedSeen).toEqual(["1"]);
   });
 
-  it("Inline-Logo mit Content-ID wird uebersprungen (INLINE), ein angehaengtes Bild mit Content-ID nicht", async () => {
+  it("Inline-Logo mit Content-ID, im HTML referenziert, wird uebersprungen (INLINE), ein angehaengtes Bild mit Content-ID nicht", async () => {
     const orgId = await mkOrg("Inline");
     const logo = img(PNG_HEAD, 20 * 1024, 3);
     const real = img(JPG_HEAD, 20 * 1024, 4);
@@ -96,11 +96,22 @@ describe("Bildanlagen im Postfach", () => {
       mails: [mail("1", [
         { name: "logo.png", type: "image/png", data: logo, disposition: "inline", contentId: "logo@lieferant.example.org" },
         { name: "foto.jpg", type: "image/jpeg", data: real, disposition: "attachment", contentId: "foto@lieferant.example.org" },
-      ])],
+      ], '<p>Gruss</p><img src="cid:logo@lieferant.example.org">')],
     });
     await fetchMailboxForOrg(orgId, NOW, c);
     const rows = await rowsOf(orgId);
     expect(rows.map((x) => [x.status, x.skipReason])).toEqual([["SKIPPED", "INLINE"], ["INBOX", null]]);
+  });
+
+  it("Handy-Foto mit Content-ID und Dateiname, im Text nicht referenziert (auch ohne HTML-Teil), wird als Bildanlage angeboten", async () => {
+    const orgId = await mkOrg("Handyfoto");
+    const photo = (seed: number) => img(JPG_HEAD, 20 * 1024, seed);
+    const withHtml = mail("1", [{ name: "IMG_0001.jpg", type: "image/jpeg", data: photo(7), disposition: "inline", contentId: "ii_abc123" }], "<div>Kassenbon anbei</div>");
+    const noHtml = mail("2", [{ name: "IMG_0002.jpg", type: "image/jpeg", data: photo(8), disposition: "inline", contentId: "ii_def456" }]);
+    const c = new FakeMailboxClient({ mails: [withHtml, noHtml] });
+    await fetchMailboxForOrg(orgId, NOW, c);
+    const rows = await rowsOf(orgId);
+    expect(rows.map((x) => [x.status, x.skipReason])).toEqual([["INBOX", null], ["INBOX", null]]);
   });
 
   it("Kleinstbild (2 KB) wird uebersprungen (SMALL_IMAGE), GIF bleibt TYPE", async () => {
@@ -134,6 +145,30 @@ describe("Bildanlagen im Postfach", () => {
     const inc = await dbInternal.incomingInvoice.findFirstOrThrow({ where: { id: r.incomingInvoiceId, orgId }, select: { kind: true, docType: true, originalSha256: true, originalMime: true, channel: true } });
     expect(inc).toEqual({ kind: "OTHER", docType: "RECEIPT", originalSha256: sha256Hex(data), originalMime: "image/jpeg", channel: "MAILBOX" });
     expect((await dbInternal.inboundMailAttachment.findUniqueOrThrow({ where: { id: a!.id } })).status).toBe("ACCEPTED");
+  });
+
+  it("Sammel-Uebernahme mit Belegtyp gilt fuer alle Bilder; ohne Angabe INVOICE", async () => {
+    const orgId = await mkOrg("Sammel");
+    const mails = [mail("1", [{ name: "a.jpg", type: "image/jpeg", data: img(JPG_HEAD, 20 * 1024, 21) }]), mail("2", [{ name: "b.png", type: "image/png", data: img(PNG_HEAD, 20 * 1024, 22) }]), mail("3", [{ name: "c.jpg", type: "image/jpeg", data: img(JPG_HEAD, 20 * 1024, 23) }])];
+    await fetchMailboxForOrg(orgId, NOW, new FakeMailboxClient({ mails }));
+    const [a, b, c] = await rowsOf(orgId);
+    const res = await acceptInboundAttachments(orgId, [a!.id, b!.id], "tester", { docType: "OWN_RECEIPT" });
+    expect(res.every((r) => r.ok)).toBe(true);
+    const rest = await acceptInboundAttachments(orgId, [c!.id], "tester");
+    const types = await dbInternal.incomingInvoice.findMany({ where: { id: { in: [...res, ...rest].map((r) => r.incomingInvoiceId as string) } }, select: { id: true, docType: true } });
+    const byId = new Map(types.map((t) => [t.id, t.docType]));
+    expect([...res, ...rest].map((r) => byId.get(r.incomingInvoiceId as string))).toEqual(["OWN_RECEIPT", "OWN_RECEIPT", "INVOICE"]);
+  });
+
+  it("Tageslimit je Absenderdomain gilt auch fuer Mails mit Bildanlagen", async () => {
+    const orgId = await mkOrg("Limit");
+    await dbInternal.inboundMailMessage.createMany({
+      data: Array.from({ length: 50 }, (_, i) => ({ orgId, accountKey: "i".repeat(32), uidValidity: "1", uid: `s${i}`, fetchedAt: new Date(NOW.getTime() - 3600_000), size: 1, result: "STAGED", senderDomain: "lieferant.example.org" })),
+    });
+    const photo = mail("1", [{ name: "bon.jpg", type: "image/jpeg", data: img(JPG_HEAD, 20 * 1024, 24) }]);
+    await fetchMailboxForOrg(orgId, NOW, new FakeMailboxClient({ mails: [photo] }));
+    expect(await rowsOf(orgId)).toHaveLength(0);
+    expect(await dbInternal.inboundMailMessage.count({ where: { orgId, uid: "1" } })).toBe(0);
   });
 
   it("Uebernahme ohne docType ergibt INVOICE; ungueltiger docType wird abgelehnt", async () => {

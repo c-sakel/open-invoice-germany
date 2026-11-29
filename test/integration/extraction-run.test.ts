@@ -8,6 +8,7 @@ import path from "node:path";
 import { dbInternal, prisma } from "@/lib/db";
 import { receiveIncomingInvoice } from "@/domain/incoming/receive";
 import { extractIncoming } from "@/domain/incoming/extract/run";
+import { getIncomingFile } from "@/domain/incoming/files";
 import { getIncomingExtractions } from "@/domain/incoming/extract/read";
 import { waitForIncomingExtractionQueue } from "@/domain/incoming/extract/queue";
 import { RateLimitError } from "@/lib/rate-limit";
@@ -231,6 +232,46 @@ describe("Auslesen mit KI", () => {
     const after = await dbInternal.incomingInvoice.findUniqueOrThrow({ where: { id } });
     expect(after).toEqual(before);
     expect(after.manualJson).toBeNull();
+  });
+
+  it("Bild-Originale gehen ohne EXIF/XMP/Textchunks an den Dienst; das Original im Archiv bleibt unveraendert", async () => {
+    await enableAi();
+    const calls: ExtractionTransportRequest[] = [];
+    const t = transportOf(calls);
+    const secret = "GPS-52.4N-10.7E-Kamera-X";
+    // JPEG mit APP1 (EXIF) und COM direkt hinter dem SOI.
+    seq++;
+    const jpg = tinyJpeg(seq);
+    const app1 = Buffer.from(`Exif\0\0${secret}`, "latin1");
+    const head = Buffer.alloc(4);
+    head.writeUInt16BE(0xffe1, 0);
+    head.writeUInt16BE(app1.length + 2, 2);
+    const com = Buffer.concat([Buffer.from([0xff, 0xfe, 0x00, 0x0c]), Buffer.from(secret.slice(0, 10), "latin1")]);
+    const withExif = Buffer.concat([jpg.subarray(0, 2), head, app1, com, jpg.subarray(2)]);
+    const jpgId = (await receiveIncomingInvoice(orgId, withExif, { fileName: "foto.jpg", channel: "UPLOAD", actor: "t", now: NOW })).id;
+    await extractIncoming(orgId, jpgId, { mode: "AI", trigger: "AUTO", actor: "t", transport: t });
+    // PNG mit tEXt-Chunk vor IDAT.
+    seq++;
+    const png = tinyPng();
+    const textBody = Buffer.from(`Comment\0${secret}${seq}`, "latin1");
+    const th = Buffer.alloc(8);
+    th.writeUInt32BE(textBody.length, 0);
+    th.write("tEXt", 4, "latin1");
+    const textChunk = Buffer.concat([th, textBody, Buffer.alloc(4)]);
+    const withText = Buffer.concat([png.subarray(0, 33), textChunk, png.subarray(33)]);
+    const pngId = (await receiveIncomingInvoice(orgId, withText, { fileName: "foto.png", channel: "UPLOAD", actor: "t", now: NOW })).id;
+    await extractIncoming(orgId, pngId, { mode: "AI", trigger: "AUTO", actor: "t", transport: t });
+    expect(calls).toHaveLength(2);
+    for (const c of calls) {
+      const b64 = /base64,([A-Za-z0-9+/=]+)/.exec(c.body)?.[1] ?? "";
+      const sent = Buffer.from(b64, "base64");
+      expect(sent.length).toBeGreaterThan(8);
+      expect(sent.toString("latin1")).not.toContain("GPS-52");
+      expect(sent.toString("latin1")).not.toContain("Exif");
+    }
+    // Archiv: Original unveraendert (EXIF noch enthalten).
+    const kept = await getIncomingFile(orgId, jpgId, "original");
+    expect(kept.bytes.equals(withExif)).toBe(true);
   });
 
   it("PDF mit Text: Textblock; PDF ohne Text mit JPEG: Bilder; PDF ohne beides: NO_CONTENT", async () => {

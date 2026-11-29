@@ -78,6 +78,18 @@ function acceptedFields(manual: IncomingManual, docType: DocType, sug: Extractio
   return out;
 }
 
+const ACCEPTED_ORDER = ["supplierName", "supplierVatId", "number", "issueDate", "dueDate", "currency", "grossCents", "netCents", "taxCents", "taxes", "iban", "docType"];
+
+function parseSuggestion(json: string | null): ExtractionSuggestion | null {
+  if (json === null) return null;
+  try {
+    const r = extractionSuggestionSchema.safeParse(JSON.parse(json));
+    return r.success ? r.data : null;
+  } catch {
+    return null;
+  }
+}
+
 const isoToDate = (v: string): Date => new Date(`${v}T00:00:00.000Z`);
 
 export async function updateIncomingInvoice(orgId: string, id: string, raw: unknown, actor: string, now: Date = new Date()): Promise<IncomingHeaderRow> {
@@ -147,14 +159,30 @@ export async function updateIncomingInvoice(orgId: string, id: string, raw: unkn
     });
     if (!ex) throw new IncomingWorkflowError("Das Ausleseergebnis gehoert nicht zu dieser Rechnung.", "EXTRACTION_NOT_FOUND");
     if ((diff.manual !== undefined || diff.docType !== undefined) && effectiveManual !== null) {
-      let sug: ExtractionSuggestion | null = null;
-      try {
-        const r = extractionSuggestionSchema.safeParse(ex.suggestionJson === null ? null : JSON.parse(ex.suggestionJson));
-        sug = r.success ? r.data : null;
-      } catch {
-        sug = null;
+      // Der Vorschlag in der Maske ist je Feld aus mehreren Ergebnissen zusammengesetzt (E-Rechnung > KI > PDF-Text):
+      // ausgewertet werden das angegebene und das neueste brauchbare Ergebnis je Quelle.
+      const others = await dbInternal.incomingExtraction.findMany({
+        where: { orgId, incomingInvoiceId: id, id: { not: ex.id }, status: { in: ["OK", "IMPLAUSIBLE"] }, suggestionJson: { not: null } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 20,
+        select: { id: true, source: true, suggestionJson: true },
+      });
+      const newestPerSource = new Map<string, (typeof others)[number]>();
+      for (const o of others) if (o.source !== ex.source && !newestPerSource.has(o.source)) newestPerSource.set(o.source, o);
+      const accepted = new Set<string>();
+      const contributing: string[] = [];
+      for (const e of [ex, ...newestPerSource.values()]) {
+        const sug = parseSuggestion(e.suggestionJson);
+        const fields = sug === null ? [] : acceptedFields(effectiveManual, docType, sug);
+        for (const f of fields) accepted.add(f);
+        if (fields.length > 0 && e.id !== ex.id) contributing.push(e.id);
       }
-      diff.suggestion = { extractionId: ex.id, source: ex.source, acceptedFields: sug === null ? [] : acceptedFields(effectiveManual, docType, sug) };
+      diff.suggestion = {
+        extractionId: ex.id,
+        source: ex.source,
+        acceptedFields: ACCEPTED_ORDER.filter((f) => accepted.has(f)),
+        ...(contributing.length > 0 ? { alsoFromExtractionIds: contributing } : {}),
+      };
     }
   }
 

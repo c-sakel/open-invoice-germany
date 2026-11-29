@@ -3,6 +3,10 @@
 -- AlterTable
 ALTER TABLE "IncomingInvoice" ADD COLUMN "docType" TEXT NOT NULL DEFAULT 'INVOICE';
 
+-- Bestehende E-Rechnungen mit Gutschrift-Dokumenttyp (BT-3) erhalten den Belegtyp CREDIT_NOTE, wie bei einer Neuannahme derselben Datei.
+UPDATE "IncomingInvoice" SET "docType" = 'CREDIT_NOTE'
+ WHERE "kind" IN ('EINVOICE', 'HYBRID') AND "typeCode" IN ('381', '261', '262', '296', '308', '396', '420', '458', '532');
+
 -- CreateTable
 CREATE TABLE "IncomingExtraction" (
     "id" TEXT NOT NULL PRIMARY KEY,
