@@ -15,6 +15,7 @@ import { sanitizeFileName } from "@/domain/import/types";
 import type { ParsedIncomingInvoice } from "@/schemas/incoming";
 import { detectContainer } from "./detect";
 import { IncomingBusyError, IncomingDuplicateError, IncomingFormatError } from "./errors";
+import { docTypeFromTypeCode, type DocType } from "./doc-type";
 import { INCOMING_RECEIVE_PER_MINUTE, MAX_INCOMING_BYTES } from "./limits";
 import { parseIncomingXml } from "./parse";
 import { extractPdfInvoiceXml } from "./pdf-attachments";
@@ -41,6 +42,10 @@ export interface ReceiveOptions {
   channel: IncomingChannel;
   actor: string;
   now?: Date;
+  /** Belegtyp bei Dateien ohne E-Rechnung (Standard INVOICE); bei einer E-Rechnung gilt der Typ der Datei. */
+  docType?: DocType;
+  /** Seitenaufnahme (Kamera/Scan): Seitenzahl und Pruefsummen der Einzelseiten, nur fuer das Aenderungsprotokoll. */
+  capture?: { pages: number; pageSha256: string[] };
   /** Herkunft bei Kanal MAILBOX; erscheint im Aenderungsprotokoll (ohne Betreff und Absenderadresse). */
   source?: { inboundAttachmentId: string; mailInternalDate: Date | null; fetchedAt: Date; senderDomain: string | null };
   /** Weitere Schreibvorgaenge in derselben Transaktion (nach dem Anlegen, vor dem Aenderungsprotokoll). */
@@ -252,6 +257,7 @@ export async function receiveIncomingInvoice(orgId: string, bytes: Uint8Array, o
   const notApplicable = !tooMany && (cls.kind === "OTHER" || p === null || !p.isEInvoice);
   const notChecked = tooMany || (p !== null && p.linesTruncated);
   const validationStatus = notApplicable ? "NOT_APPLICABLE" : notChecked ? "NOT_CHECKED" : "PENDING";
+  const docType: DocType = p !== null ? docTypeFromTypeCode(p.typeCode) : (opts.docType ?? "INVOICE");
   const fileName = sanitizeFileName(opts.fileName) ?? `rechnung.${cls.ext}`;
 
   let created: { id: string; duplicateOfId: string | null };
@@ -319,6 +325,7 @@ export async function receiveIncomingInvoice(orgId: string, bytes: Uint8Array, o
             validationStatus,
             duplicateOfId,
             status: "NEW",
+            docType,
             createdBy: opts.actor,
           },
           select: { id: true, duplicateOfId: true },
@@ -343,6 +350,8 @@ export async function receiveIncomingInvoice(orgId: string, bytes: Uint8Array, o
             size: bytes.byteLength,
             channel: opts.channel,
             kind: cls.kind,
+            docType,
+            ...(opts.capture ? { capture: { pages: opts.capture.pages, pageSha256: opts.capture.pageSha256 } } : {}),
             ...(opts.source
               ? {
                   source: {

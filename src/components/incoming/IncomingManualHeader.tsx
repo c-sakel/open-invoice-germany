@@ -10,7 +10,7 @@ import { formatIncomingMoney, formatIsoDay } from "./incoming-ui";
 
 export interface ManualView {
   supplierName: string;
-  number: string;
+  number?: string;
   issueDate: string;
   grossCents: number;
   currency: string;
@@ -68,7 +68,7 @@ export function IncomingManualHeader({ id, manual, editable }: Props) {
           <p className="text-xs text-ink-muted">Gesperrt — zuerst zurücksetzen.</p>
           {manual ? (
             <p className="break-words">
-              {manual.supplierName} · Nr. {manual.number} · {formatIsoDay(manual.issueDate)} · {formatIncomingMoney(manual.grossCents, manual.currency)}
+              {manual.supplierName} · {manual.number ? `Nr. ${manual.number} · ` : ""}{formatIsoDay(manual.issueDate)} · {formatIncomingMoney(manual.grossCents, manual.currency)}
               {manual.dueDate ? ` · fällig ${formatIsoDay(manual.dueDate)}` : ""} <span className="text-ink-muted">(von Hand)</span>
             </p>
           ) : (

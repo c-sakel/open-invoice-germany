@@ -1,0 +1,25 @@
+/**
+ * Belegtyp einer Eingangsrechnung bzw. eines erfassten Belegs. Bei einer E-Rechnung bestimmt der
+ * Dokumenttyp (BT-3) der Datei den Typ, sonst die Angabe beim Erfassen.
+ */
+import { CREDIT_TYPE_CODES } from "./payment-instruction";
+
+export const DOC_TYPES = ["INVOICE", "RECEIPT", "CREDIT_NOTE", "OWN_RECEIPT", "OTHER"] as const;
+export type DocType = (typeof DOC_TYPES)[number];
+
+const LABELS: Record<DocType, string> = {
+  INVOICE: "Rechnung",
+  RECEIPT: "Quittung/Kassenbon",
+  CREDIT_NOTE: "Gutschrift",
+  OWN_RECEIPT: "Eigenbeleg",
+  OTHER: "Sonstiger Beleg",
+};
+
+export function docTypeLabel(t: DocType): string {
+  return LABELS[t];
+}
+
+/** Gutschrift-Codes (BT-3) ergeben CREDIT_NOTE, alles andere (auch fehlend) INVOICE. */
+export function docTypeFromTypeCode(typeCode: string | null): DocType {
+  return typeCode !== null && CREDIT_TYPE_CODES.has(typeCode) ? "CREDIT_NOTE" : "INVOICE";
+}

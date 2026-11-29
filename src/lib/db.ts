@@ -7,6 +7,7 @@
  *                 (finalize, cancel, recordPayment) verwenden, die kontrollierte
  *                 Statuswechsel vornehmen.
  */
+import { IncomingExtractionImmutableError } from "@/domain/incoming/errors";
 import { QUOTE_TRANSITIONS, DELIVERY_TRANSITIONS } from "@/domain/document/status-transitions";
 import path from "node:path";
 import { PrismaClient, type Prisma } from "@/generated/prisma/client";
@@ -644,6 +645,7 @@ const INCOMING_INVOICE_MUTABLE_KEYS: ReadonlySet<string> = new Set([
   "rejectReason",
   "paidMarkedAt",
   "paidNote",
+  "docType",
 ]);
 
 function assertIncomingInvoiceUpdateAllowed(data: unknown): void {
@@ -1074,6 +1076,26 @@ export const prisma = base.$extends({
       },
       async deleteMany() {
         throw new VatIdCheckImmutableError();
+      },
+    },
+    incomingExtraction: {
+      async update() {
+        throw new IncomingExtractionImmutableError();
+      },
+      async updateMany() {
+        throw new IncomingExtractionImmutableError();
+      },
+      async updateManyAndReturn() {
+        throw new IncomingExtractionImmutableError();
+      },
+      async upsert() {
+        throw new IncomingExtractionImmutableError();
+      },
+      async delete() {
+        throw new IncomingExtractionImmutableError();
+      },
+      async deleteMany() {
+        throw new IncomingExtractionImmutableError();
       },
     },
     customerPortalEvent: {
