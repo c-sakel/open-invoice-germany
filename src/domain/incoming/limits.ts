@@ -74,7 +74,7 @@ export const MAX_CAPTURE_PAGES = 20;
 export const MAX_CAPTURE_PAGE_BYTES = 4 * MB;
 export const MAX_IMAGE_DIMENSION = 10_000;
 
-/** Auslesen aus dem PDF-Text: Laufzeit, Heap des Workers, Seiten, Zeichen, Mindestlaenge, Bilder je PDF. */
+/** Auslesen aus dem PDF-Text (eigener Kindprozess): Laufzeit, V8-Heap des Kindes, Seiten, Zeichen, Mindestlaenge, Bilder je PDF. */
 export const PDF_TEXT_TIMEOUT_MS = 15_000;
 export const PDF_TEXT_HEAP_MB = 256;
 export const MAX_TEXT_PAGES = 5;
@@ -82,12 +82,19 @@ export const MAX_TEXT_CHARS = 20_000;
 export const MIN_TEXT_CHARS = 40;
 export const MAX_PDF_IMAGES = 5;
 /**
- * Obergrenze aller entpackten Stream-Bytes (Flate) eines PDFs, geprueft VOR der Textextraktion im Worker:
- * resourceLimits begrenzen nur den V8-Heap, nicht ArrayBuffer-Speicher; eine PDF-Bombe wuerde sonst den Pod ausser Speicher bringen.
+ * Erste, billige Schicht im Kindprozess: Obergrenze aller entpackten Stream-Bytes (Flate) eines PDFs, geprueft VOR der
+ * Textextraktion. Nicht die Garantie (ein Byte-Scanner liest PDFs nie genau wie der Parser), siehe PDF_TEXT_MAX_RSS_MB.
  */
 export const PDF_TEXT_MAX_DECODED_BYTES = 64 * MB;
-/** Zweite Verteidigungslinie: Wachstum des Prozess-RSS (MiB) waehrend der PDF-Textextraktion; RSS ist prozessweit, daher grosszuegig. */
-export const PDF_TEXT_MAX_RSS_GROWTH_MB = 256;
+/**
+ * Verbindliche Grenze gegen Dekompressionsbomben: absoluter RSS des Kindprozesses (MiB). Der Waechter liest den RSS
+ * dieses PIDs alle 10 ms (Linux, /proc) bzw. 50 ms (sonst, ps) und beendet das Kind per SIGKILL (Ergebnis MEMORY).
+ * Externe ArrayBuffer-Speicher begrenzt --max-old-space-size nicht, der RSS schon. Budget im Pod (Limit 1536 Mi):
+ * App + 384 MiB + Ueberschiessen bis zum naechsten Takt; es laeuft hoechstens ein Kind gleichzeitig.
+ */
+export const PDF_TEXT_MAX_RSS_MB = 384;
+/** Obergrenze der Ergebnisausgabe des Kindprozesses (JSON-Bytes). */
+export const PDF_TEXT_MAX_OUTPUT_BYTES = 1 * MB;
 /** Auslesungen je Minute und Firma. */
 export const INCOMING_EXTRACT_PER_MINUTE = 10;
 

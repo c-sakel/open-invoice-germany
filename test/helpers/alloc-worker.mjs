@@ -1,7 +1,7 @@
-// Test-Worker, der staendig grosse ArrayBuffer anlegt (ausserhalb des V8-Heaps) und nie antwortet.
+// Test-Kindprozess, der staendig ArrayBuffer-Speicher belegt (ausserhalb des V8-Heaps, beschrieben -> im RSS) und nie antwortet.
 const keep = [];
 setInterval(() => {
-  const b = new Uint8Array(32 * 1024 * 1024);
+  const b = new Uint8Array(8 * 1024 * 1024);
   b.fill(1);
   keep.push(b);
-}, 5);
+}, 10);

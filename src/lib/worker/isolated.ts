@@ -6,9 +6,6 @@
 import path from "node:path";
 import { Worker } from "node:worker_threads";
 
-/** Abfrageintervall des Speicherwaechters. */
-const RSS_POLL_MS = 25;
-
 export interface IsolatedJob<I> {
   /** Auftragsname; das Produktivskript kennt "pdf-attachments". */
   job: string;
@@ -17,34 +14,21 @@ export interface IsolatedJob<I> {
   params?: Record<string, number>;
   timeoutMs: number;
   maxHeapMb: number;
-  /**
-   * Speicherwaechter unabhaengig vom Parser: Wachstum des Prozess-RSS (MiB) seit dem Start des Auftrags; bei
-   * Ueberschreitung wird der Worker beendet (Ergebnis MEMORY). RSS ist prozessweit, der Wert muss grosszuegig sein.
-   * Faengt ArrayBuffer-Speicher, den `resourceLimits` nicht begrenzt.
-   */
-  maxRssGrowthMb?: number;
   /** Welches Produktivskript laeuft; Standard "incoming". */
   script?: WorkerScript;
   /** Nur fuer Tests: anderes Worker-Skript. */
   scriptPath?: string;
 }
 
-export type WorkerScript = "incoming" | "mail" | "fints" | "pdf-text";
+export type WorkerScript = "incoming" | "mail" | "fints";
 
 export type IsolatedResult<O> =
   | { ok: true; value: O }
-  | { ok: false; reason: "TIMEOUT" | "OUT_OF_MEMORY" | "MEMORY" | "CRASHED" | "ERROR"; code?: string };
+  | { ok: false; reason: "TIMEOUT" | "OUT_OF_MEMORY" | "CRASHED" | "ERROR"; code?: string };
 
 /** Pfad des Worker-Skripts, relativ zum Arbeitsverzeichnis (auch im Standalone-Output aufloesbar). */
 export function workerScriptPath(script: WorkerScript = "incoming"): string {
-  const file =
-    script === "mail"
-      ? "mail-worker.mjs"
-      : script === "fints"
-        ? "fints-worker.mjs"
-        : script === "pdf-text"
-          ? "pdf-text-worker.mjs"
-          : "incoming-worker.mjs";
+  const file = script === "mail" ? "mail-worker.mjs" : script === "fints" ? "fints-worker.mjs" : "incoming-worker.mjs";
   return path.resolve(/*turbopackIgnore: true*/ process.cwd(), "src", "workers", file);
 }
 
@@ -62,12 +46,10 @@ export function runIsolated<I, O>(spec: IsolatedJob<I>): Promise<IsolatedResult<
   return new Promise((resolve) => {
     let settled = false;
     let worker: Worker;
-    let watcher: ReturnType<typeof setInterval> | undefined;
     const finish = (r: IsolatedResult<O>) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      if (watcher !== undefined) clearInterval(watcher);
       void worker.terminate().catch(() => undefined);
       resolve(r);
     };
@@ -88,13 +70,6 @@ export function runIsolated<I, O>(spec: IsolatedJob<I>): Promise<IsolatedResult<
     // Ausgaben des Workers verwerfen.
     worker.stdout.resume();
     worker.stderr.resume();
-    if (spec.maxRssGrowthMb !== undefined) {
-      const limit = spec.maxRssGrowthMb * 1024 * 1024;
-      const base = process.memoryUsage.rss();
-      watcher = setInterval(() => {
-        if (process.memoryUsage.rss() - base > limit) finish({ ok: false, reason: "MEMORY" });
-      }, RSS_POLL_MS);
-    }
     const timer = setTimeout(() => finish({ ok: false, reason: "TIMEOUT" }), spec.timeoutMs);
     worker.on("message", (m: unknown) => {
       if (!isWorkerMessage(m)) return finish({ ok: false, reason: "CRASHED" });
