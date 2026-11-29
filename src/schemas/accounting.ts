@@ -66,14 +66,16 @@ const fiscalYearInputSchema = z.object({
   completeness: z.enum(FISCAL_COMPLETENESS),
 });
 
-/** Fehlendes Konto der Vorlage (Schluessel) oder eigenes Konto (Nummer); genau eines von beiden. */
-const missingAccountSchema = z
-  .object({
-    systemKey: z.string().trim().min(1).max(60).optional(),
-    number: accountNumber.optional(),
-    name: accountName,
-  })
-  .refine((v) => (v.systemKey === undefined) !== (v.number === undefined), "Konto: entweder Schlüssel oder Nummer angeben");
+/**
+ * Fehlendes Konto, das der Bediener nennt: Nummer und Bezeichnung immer; `systemKey` bindet es an ein Systemkonto der Vorlage
+ * (Nummer dort nicht belegt), `kind` nur fuer eigene Konten ohne Schluessel (sonst aus Vorlage bzw. DATEV-Zuordnung).
+ */
+const missingAccountSchema = z.object({
+  systemKey: z.string().trim().min(1).max(60).optional(),
+  number: accountNumber,
+  name: accountName,
+  kind: z.enum(LEDGER_KINDS).optional(),
+});
 
 const openingBalanceSchema = z.object({
   accountNumber,
