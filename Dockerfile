@@ -47,6 +47,10 @@ RUN set -eu; cd .next/standalone; \
              src/workers/incoming-worker.mjs \
              src/workers/mail-worker.mjs \
              src/workers/fints-worker.mjs \
+             src/workers/pdf-text-worker.mjs \
+             src/workers/child-guard.mjs \
+             node_modules/pdfjs-dist/legacy/build/pdf.mjs \
+             node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs \
              node_modules/lib-fints/package.json \
              node_modules/lib-fints/dist/index.js \
              node_modules/postal-mime/package.json \
