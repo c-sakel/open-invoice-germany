@@ -111,6 +111,8 @@ beforeAll(async () => {
 
   const today = new Date();
   today.setUTCHours(10, 0, 0, 0);
+  // Nachtraegliche Abrechnung verlangt Leistungsbeginn am 1.-28.: sonst bricht der Test an den Tagen 29-31.
+  if (today.getUTCDate() > 28) today.setUTCDate(28);
   const mk = (cust: string, title: string) =>
     createRecurring(cust === customerId ? orgId : otherOrgId, createRecurringSchema.parse({ customerId: cust, title, startDate: today, lines: [fixedLine, usageLine] }));
   const rec = await mk(customerId, "V18F7-Abo");
@@ -367,7 +369,8 @@ describe("MCP: Verbrauch", () => {
     const r = await callTool("create_recurring", {
       customer: "Verbrauch Kunde AG",
       title: "V18F7-MCP-Abo",
-      startDate: "heute",
+      // "heute" scheitert an den Tagen 29-31 (nachtraeglich: Leistungsbeginn 1.-28.) -> Datum auf <= 28 begrenzen.
+      startDate: `${new Date().toISOString().slice(0, 8)}${String(Math.min(new Date().getUTCDate(), 28)).padStart(2, "0")}`,
       lines: [
         { description: "Grundgebühr", quantity: 1, unitPriceEuro: 29, taxRatePercent: 19 },
         { description: "API-Aufrufe", billing: "USAGE", usageUnitLabel: "Aufrufe", unitPriceEuro: 0.002, taxRatePercent: 19 },
