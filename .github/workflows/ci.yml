@@ -80,6 +80,16 @@ jobs:
           cache: npm
       - run: npm install --no-audit --no-fund
       - run: npx prisma generate
+      # incoming-engine-net braucht Java und den Validator (in CI Pflicht, kein stilles Skip).
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/cache@v4
+        with:
+          path: validation/.cache/einvoice-validator
+          key: einvoice-validator-${{ hashFiles('scripts/fetch-einvoice-validator.sh') }}
+      - run: scripts/fetch-einvoice-validator.sh validation/.cache/einvoice-validator
       - name: Unit-Tests in Europe/Berlin
         run: TZ=Europe/Berlin npx vitest run test/unit --coverage --coverage.reporter=text-summary --coverage.reporter=html
       - name: Coverage-Bericht hochladen

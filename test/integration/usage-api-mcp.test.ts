@@ -111,6 +111,8 @@ beforeAll(async () => {
 
   const today = new Date();
   today.setUTCHours(10, 0, 0, 0);
+  // Nachtraegliche Abrechnung verlangt Leistungsbeginn am 1.-28.: sonst bricht der Test an den Tagen 29-31.
+  if (today.getUTCDate() > 28) today.setUTCDate(28);
   const mk = (cust: string, title: string) =>
     createRecurring(cust === customerId ? orgId : otherOrgId, createRecurringSchema.parse({ customerId: cust, title, startDate: today, lines: [fixedLine, usageLine] }));
   const rec = await mk(customerId, "V18F7-Abo");
