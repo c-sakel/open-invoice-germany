@@ -8,8 +8,7 @@
 import { berlinMonthKey } from "@/lib/berlin-time";
 import { normalizeVatId, vatIdFormatProblem } from "@/lib/vat-id";
 import { toEurCents } from "@/domain/fx/convert";
-// Gleiche Regel wie der Textschutz der Exporte (inkl. Zeichenabbildung), damit Plan und Datei uebereinstimmen.
-import { startsWithFormula } from "@/domain/export/datev/format";
+import { startsWithFormula } from "@/lib/formula-guard";
 import type { DatevMappingKind } from "@/schemas/datev";
 import { isMoneyIssue, isMoneyManual, moneyAccount } from "./money";
 
@@ -135,6 +134,8 @@ export type OutgoingDocPlan =
       key: string;
       month: string;
       debtor: number;
+      /** Steuerschema des Belegs (REGULAR, IG_LIEFERUNG, KLEINUNTERNEHMER, DIFFERENZ, ...). */
+      taxScheme: string;
       label: string;
       bookingText: string;
       info: [string, string][];
@@ -359,6 +360,7 @@ export function planOutgoingDocument(doc: DocInput, ctx: PostingContext): Outgoi
     key,
     month,
     debtor,
+    taxScheme: doc.taxScheme,
     label,
     bookingText: `${label} ${doc.number} ${doc.buyerName}`,
     info,

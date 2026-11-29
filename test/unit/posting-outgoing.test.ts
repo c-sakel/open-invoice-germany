@@ -95,6 +95,7 @@ describe("planOutgoingDocument", () => {
       key: "doc:d1",
       month: "2424-05",
       debtor: 10001,
+      taxScheme: "REGULAR",
       label: "Rechnung",
       bookingText: "Rechnung RE-2424-1 Muster GmbH",
       info: [
@@ -257,6 +258,7 @@ describe("planOutgoingDocument", () => {
     expect(book(planOutgoingDocument(doc({ ...base, buyerVatId: "gr 123.456.789" }), ctx())).ig).toEqual({ vatId: "EL123456789", problem: null });
     expect(book(planOutgoingDocument(doc({ ...base, buyerVatId: "  " }), ctx())).ig).toEqual({ vatId: null, problem: null });
     const ch = book(planOutgoingDocument(doc({ ...base, buyerVatId: "CH123456789" }), ctx()));
+    expect(ch.taxScheme).toBe("IG_LIEFERUNG");
     expect(ch.ig?.vatId).toBe("CH123456789");
     expect(ch.ig?.problem).toMatch(/CH/);
     expect(ch.groups[0]).toMatchObject({ account: 8125, grossEur: 50000, netEur: 50000, taxEur: 0 });

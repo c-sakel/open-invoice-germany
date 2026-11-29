@@ -245,8 +245,9 @@ export function bookDocument(doc: DocInput, ctx: BookingContext): ItemResult | D
  */
 export function bookPayments(payments: PaymentInput[], ctx: BookingContext): (ItemResult | DatevIssue[])[] {
   const out: (ItemResult | DatevIssue[])[] = [];
-  // Der Kern liefert genau einen Plan je Zahlung in Eingabereihenfolge.
+  // Der Kern liefert genau einen Plan je Zahlung in Eingabereihenfolge (Zuordnung ueber den Index).
   const plans = planOutgoingPayments(payments, postingContext(ctx));
+  if (plans.length !== payments.length) throw new Error("Buchungskern: Anzahl der Zahlungsplaene passt nicht zu den Zahlungen");
   plans.forEach((plan, i) => {
     const p = payments[i];
     switch (plan.kind) {
