@@ -11,7 +11,7 @@ import { createNotification } from "@/domain/notifications/create";
 import { logActivity } from "@/domain/activity/log";
 import { IncomingBusyError, IncomingDuplicateError, IncomingFormatError } from "@/domain/incoming/errors";
 import { receiveIncomingInvoice, type ReceiveResult } from "@/domain/incoming/receive";
-import { inboundAcceptBatchSchema, inboundDiscardInputSchema } from "@/schemas/mailbox";
+import { inboundAcceptBatchSchema, inboundAcceptInputSchema, inboundDiscardInputSchema } from "@/schemas/mailbox";
 import { InboundMailError, StagingTamperedError } from "./errors";
 import { getInboundAttachment, type InboundAttachmentRow } from "./list";
 import { readStagingFile, removeStagingFile } from "./staging";
@@ -34,7 +34,9 @@ export async function acceptInboundAttachment(
   id: string,
   actor: string,
   now: Date = new Date(),
+  rawInput: unknown = {},
 ): Promise<{ incomingInvoiceId: string; result: ReceiveResult }> {
+  const input = inboundAcceptInputSchema.parse(rawInput ?? {});
   const row =
     id.length <= 64
       ? await dbInternal.inboundMailAttachment.findFirst({
@@ -62,6 +64,7 @@ export async function acceptInboundAttachment(
       fileName: row.fileName,
       actor,
       now,
+      ...(input.docType !== undefined ? { docType: input.docType } : {}),
       source: { inboundAttachmentId: row.id, mailInternalDate: row.message.internalDate, fetchedAt: row.message.fetchedAt, senderDomain: row.message.senderDomain },
       withinTx: async (tx, incomingInvoiceId) => {
         const upd = await tx.inboundMailAttachment.updateMany({

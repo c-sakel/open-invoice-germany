@@ -143,7 +143,17 @@ function isCandidate(att) {
   const type = String(att.mimeType ?? "").toLowerCase();
   if (att.filename) return true;
   if (att.disposition === "attachment") return true;
-  return type === "application/xml" || type === "application/pdf" || type === "application/octet-stream" || type === "text/xml";
+  return type === "application/xml" || type === "application/pdf" || type === "application/octet-stream" || type === "text/xml" || isImageType(type);
+}
+
+function isImageType(type) {
+  return type === "image/jpeg" || type === "image/png";
+}
+
+/** Eingebettetes Bild des Mailtexts (Logo, Signatur): Content-ID und nicht ausdruecklich als Anhang gesetzt. */
+function isInlineImage(att) {
+  const type = String(att.mimeType ?? "").toLowerCase();
+  return isImageType(type) && typeof att.contentId === "string" && att.contentId.length > 0 && att.disposition !== "attachment";
 }
 
 async function parseMail(input) {
@@ -180,6 +190,10 @@ async function parseMail(input) {
     if (att.rfc822DepthExceeded) {
       // Verschachtelte Mail nicht ausgewertet: nicht still verwerfen.
       skipped.push({ index: i, reason: "NESTED" });
+      continue;
+    }
+    if (isInlineImage(att)) {
+      skipped.push({ index: i, reason: "INLINE" });
       continue;
     }
     if (!isCandidate(att)) continue;

@@ -33,7 +33,7 @@ export interface ParsedMail {
   /** Zustellbericht nach RFC 3464 (nur Ergebnis, nie Adressen/Texte); sonst null. */
   dsn: ParsedDsn | null;
   attachments: { index: number; fileName: string; declaredType: string; bytes: Uint8Array }[];
-  skipped: { index: number; reason: "TOO_LARGE" | "TOO_MANY" | "NESTED" }[];
+  skipped: { index: number; reason: "TOO_LARGE" | "TOO_MANY" | "NESTED" | "INLINE" }[];
 }
 
 export type ParseMailResult =
@@ -64,7 +64,7 @@ const workerSchema = z.object({
       }),
     )
     .max(MAX_MAIL_ATTACHMENTS),
-  skipped: z.array(z.object({ index: z.number().int().min(0), reason: z.enum(["TOO_LARGE", "TOO_MANY", "NESTED"]) })).max(10_000),
+  skipped: z.array(z.object({ index: z.number().int().min(0), reason: z.enum(["TOO_LARGE", "TOO_MANY", "NESTED", "INLINE"]) })).max(10_000),
 });
 
 export async function parseMailIsolated(raw: Uint8Array): Promise<ParseMailResult> {

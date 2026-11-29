@@ -232,7 +232,7 @@ describe("Abruf", () => {
     expect(c2.markedSeen).toEqual([row.uid]);
   });
 
-  it("Bilder, ZIP und andere Typen werden uebersprungen", async () => {
+  it("Kleinstbilder, ZIP und andere Typen werden uebersprungen", async () => {
     const orgId = await mkActiveOrg("Typen");
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==", "base64");
     const zip = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(40)]);
@@ -241,8 +241,8 @@ describe("Abruf", () => {
     ]);
     const r = await fetchMailboxForOrg(orgId, NOW, c);
     expect(r.staged).toBe(0);
-    const atts = await attachments(orgId);
-    expect(atts.map((a) => [a.status, a.skipReason, a.stagingPath])).toEqual([["SKIPPED", "TYPE", null], ["SKIPPED", "TYPE", null]]);
+    const atts = (await attachments(orgId)).sort((x, y) => x.partIndex - y.partIndex);
+    expect(atts.map((a) => [a.status, a.skipReason, a.stagingPath])).toEqual([["SKIPPED", "SMALL_IMAGE", null], ["SKIPPED", "TYPE", null]]);
     const msg = await dbInternal.inboundMailMessage.findFirstOrThrow({ where: { orgId } });
     expect(msg.result).toBe("NO_ATTACHMENT");
     expect(fs.existsSync(path.join(stagingRoot(), orgId))).toBe(false);

@@ -105,6 +105,18 @@ describe("Uebernehmen", () => {
     expect(act.map((x) => x.type)).toContain("INBOUND_MAIL_ACCEPTED");
   });
 
+  it("Uebernahme mit Belegtyp: docType wird gespeichert, ungueltiger Wert abgelehnt, bei E-Rechnung gilt der Typ der Datei", async () => {
+    const orgId = await mkOrg("Belegtyp");
+    const [a, b] = await stage(orgId, [ubl(20), ubl(21)]);
+    await expect(acceptInboundAttachment(orgId, a.id, "tester", NOW, { docType: "EGAL" })).rejects.toThrow();
+    expect((await getInboundAttachment(orgId, a.id)).status).toBe("INBOX");
+    const r = await acceptInboundAttachment(orgId, a.id, "tester", NOW, { docType: "RECEIPT" });
+    // Die Datei ist eine E-Rechnung (Rechnung): der Typ der Datei gewinnt.
+    expect((await dbInternal.incomingInvoice.findFirstOrThrow({ where: { id: r.incomingInvoiceId, orgId }, select: { docType: true } })).docType).toBe("INVOICE");
+    const r2 = await acceptInboundAttachment(orgId, b.id, "tester", NOW);
+    expect((await dbInternal.incomingInvoice.findFirstOrThrow({ where: { id: r2.incomingInvoiceId, orgId }, select: { docType: true } })).docType).toBe("INVOICE");
+  });
+
   it("zwei gleichzeitige Uebernahmen ergeben genau eine Eingangsrechnung", async () => {
     const orgId = await mkOrg("Parallel");
     const [a] = await stage(orgId, [ubl(2)]);
