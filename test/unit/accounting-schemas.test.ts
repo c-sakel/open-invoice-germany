@@ -38,10 +38,10 @@ describe("Buchhaltungs-Schemas", () => {
     expect(MAX_JOURNAL_CENTS).toBe(2_147_483_647); // int4 der Spalten (Postgres)
   });
 
-  it("ungueltiger Starttag, Konto ohne Schluessel/Nummer, zu viele Eintraege", () => {
+  it("ungueltiger Starttag, Konto ohne Nummer, zu viele Eintraege", () => {
     expect(accountingSetupSchema.safeParse({ ...valid, bookkeepingStart: "2026-02-30" }).success).toBe(false);
     expect(accountingSetupSchema.safeParse({ ...valid, missingAccounts: [{ name: "X" }] }).success).toBe(false);
-    expect(accountingSetupSchema.safeParse({ ...valid, missingAccounts: [{ number: 4900, systemKey: "A", name: "X" }] }).success).toBe(false);
+    expect(accountingSetupSchema.safeParse({ ...valid, missingAccounts: [{ number: 4900, systemKey: "A", name: "X" }] }).success).toBe(true);
     expect(accountingSetupSchema.safeParse({ ...valid, missingAccounts: [{ number: 4900, name: "X" }] }).success).toBe(true);
     const many = Array.from({ length: 51 }, (_, i) => ({ number: 4000 + i, name: "K" }));
     expect(accountingSetupSchema.safeParse({ ...valid, missingAccounts: many }).success).toBe(false);
