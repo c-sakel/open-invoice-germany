@@ -45,6 +45,8 @@ export interface JournalEntryView {
 export interface JournalListResult {
   items: JournalEntryView[];
   nextCursor: string | null;
+  /** Anzahl aller Treffer des Filters (ohne Cursor). */
+  total: number;
 }
 
 export interface AccountBalance {
@@ -139,6 +141,7 @@ export async function listJournalEntries(orgId: string, input: JournalListInput)
     if (!anchor) throw new AccountingError("VALIDATION");
   }
 
+  const total = await prisma.journalEntry.count({ where });
   const rows = await prisma.journalEntry.findMany({
     where,
     orderBy: [{ fiscalYear: "desc" }, { seq: "desc" }, { id: "desc" }],
@@ -150,6 +153,7 @@ export async function listJournalEntries(orgId: string, input: JournalListInput)
   return {
     items: page.map(toView),
     nextCursor: rows.length > q.limit ? (page[page.length - 1]?.id ?? null) : null,
+    total,
   };
 }
 
