@@ -5,7 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import { berlinDateKey } from "@/lib/berlin-time";
-import { jpegInfo } from "@/lib/images/jpeg-info";
+import { jpegSanitize } from "@/lib/images/jpeg-info";
 import { jpegsToPdf } from "@/lib/images/jpeg-pdf";
 import { detectContainer } from "./detect";
 import type { DocType } from "./doc-type";
@@ -32,8 +32,8 @@ function buildCapturePdf(pages: Buffer[]): Buffer {
   for (const page of pages) {
     const container = detectContainer(page);
     if (container.type !== "IMAGE" || container.mime !== "image/jpeg") throw new CaptureError("NOT_JPEG");
-    const info = jpegInfo(page);
-    if (info === null) throw new CaptureError("NOT_JPEG");
+    const info = jpegSanitize(page)?.info;
+    if (info === undefined) throw new CaptureError("NOT_JPEG");
     if (info.width < 1 || info.height < 1 || info.width > MAX_IMAGE_DIMENSION || info.height > MAX_IMAGE_DIMENSION) {
       throw new CaptureError("DIMENSION");
     }

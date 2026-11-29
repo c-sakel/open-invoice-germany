@@ -26,11 +26,11 @@ import { countPdfPages } from "@/lib/pdf/page-count";
 import { receiveIncomingCapture } from "@/domain/incoming/capture";
 import { CaptureError, IncomingDuplicateError } from "@/domain/incoming/errors";
 import { POST as capturePost } from "@/app/api/incoming-invoices/capture/route";
-import { testJpegBuffer } from "../helpers/pdf-theme";
+import { craftJpeg } from "../helpers/jpeg-craft";
 
 const NOW = new Date("2413-03-01T23:30:00.000Z"); // 02.03. Berliner Zeit
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
-const jpeg = (tag: string, comps = 3) => Buffer.concat([testJpegBuffer(comps), Buffer.from(tag)]);
+const jpeg = (tag: string, comps = 3) => craftJpeg({ components: comps, tag });
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAHnOcQAAAAABJRU5ErkJggg==", "base64");
 
 let tmp = "";
@@ -75,13 +75,21 @@ describe("Annahme", () => {
     const stored = fs.readFileSync(path.join(archiveRoot(), row.originalPath));
     expect(sha(stored)).toBe(row.originalSha256);
     expect(countPdfPages(stored)).toBe(2);
-    expect(stored.indexOf(a)).toBeGreaterThan(0);
+    expect(stored.indexOf(a)).toBeGreaterThan(0); // Bytes ohne EXIF/Anhang unveraendert
     const log = await dbInternal.changeLog.findFirstOrThrow({ where: { orgId, entity: "INCOMING_INVOICE", entityId: res.id } });
     const diff = JSON.parse(log.diffJson) as { capture: { pages: number; pageSha256: string[] }; docType: string };
     expect(diff.docType).toBe("RECEIPT");
     expect(diff.capture).toEqual({ pages: 2, pageSha256: [sha(a), sha(b)] });
-    // Die Datei ist schreibgeschuetzt abgelegt bzw. unveraendert: erneutes Lesen liefert dieselben Bytes.
+    // Erneutes Lesen liefert dieselben Bytes (Hash = DB-Hash).
     expect(sha(fs.readFileSync(path.join(archiveRoot(), row.originalPath)))).toBe(row.originalSha256);
+  });
+
+  it("EXIF/GPS und Anhang im Foto landen nicht im archivierten Original", async () => {
+    const dirty = craftJpeg({ tag: "exif-test", exif: true, comment: "kommentar-geheim", trailer: Buffer.from("angehaengte-daten") });
+    const res = await receiveIncomingCapture(orgId, [dirty], { actor: "tester", now: NOW });
+    const row = await dbInternal.incomingInvoice.findUniqueOrThrow({ where: { id: res.id } });
+    const stored = fs.readFileSync(path.join(archiveRoot(), row.originalPath)).toString("latin1");
+    for (const needle of ["GPSLatitude", "kommentar-geheim", "angehaengte-daten"]) expect(stored).not.toContain(needle);
   });
 
   it("gleiche Fotos zweimal -> Dublette", async () => {
@@ -99,10 +107,9 @@ describe("Annahme", () => {
   });
 
   it("Seite zu gross -> PAGE_TOO_LARGE, Kante zu gross -> DIMENSION", async () => {
-    const big = Buffer.concat([testJpegBuffer(3), Buffer.alloc(4 * 1024 * 1024)]);
+    const big = craftJpeg({ entropy: Buffer.alloc(4 * 1024 * 1024, 0x20) });
     await expect(receiveIncomingCapture(orgId, [big], { actor: "tester", now: NOW })).rejects.toMatchObject({ code: "PAGE_TOO_LARGE" });
-    const wide = Buffer.from(testJpegBuffer(3));
-    wide.writeUInt16BE(10_001, 9);
+    const wide = craftJpeg({ width: 10_001 });
     await expect(receiveIncomingCapture(orgId, [wide], { actor: "tester", now: NOW })).rejects.toMatchObject({ code: "DIMENSION" });
   });
 });

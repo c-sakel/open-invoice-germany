@@ -82,3 +82,89 @@ function findFrame(buf: Buffer): Frame | null {
   }
   return null;
 }
+
+/** Ergebnis von `jpegSanitize`: bereinigte Bytes und die Kopfdaten des Bildrahmens. */
+export interface SanitizedJpeg {
+  bytes: Buffer;
+  info: JpegInfo;
+}
+
+/** Marker, die unveraendert bleiben: Quantisierung, Huffman, Restart-Intervall, JFIF (APP0) und Adobe (APP14, Farbumrechnung). */
+function isKeptMarker(m: number): boolean {
+  return m === 0xdb || m === 0xc4 || m === 0xdd || m === 0xe0 || m === 0xee;
+}
+
+/** Marker, die ohne Dekodieren entfernt werden: EXIF/XMP/ICC u. a. (APP1-APP13, APP15) und Kommentar (COM). */
+function isDroppedMarker(m: number): boolean {
+  return (m >= 0xe1 && m <= 0xed && m !== 0xee) || m === 0xef || m === 0xfe;
+}
+
+/**
+ * Prueft ein JPEG strukturell ohne Dekodierung und liefert eine bereinigte Kopie: alle Segmente bis zum
+ * letzten SOS mit konsistenten Laengen, nur bekannte Marker, Praezision 8, Entropiedaten bis zum ersten echten
+ * EOI. Bytes nach dem EOI werden abgeschnitten; APPn (ausser JFIF/Adobe) und COM werden weggelassen.
+ * `null` bei jedem Strukturfehler, fehlendem EOI, Arithmetik/verlustfrei/hierarchisch oder Praezision != 8.
+ */
+export function jpegSanitize(buf: Buffer): SanitizedJpeg | null {
+  if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+  const out: Buffer[] = [buf.subarray(0, 2)];
+  let info: JpegInfo | null = null;
+  let scans = 0;
+  let offset = 2;
+  while (offset < buf.length) {
+    if (buf[offset] !== 0xff) return null;
+    let marker = buf[offset + 1];
+    offset += 2;
+    while (marker === 0xff && offset < buf.length) marker = buf[offset++];
+    if (marker === undefined) return null;
+    if (marker === 0xd9) {
+      if (info === null || scans === 0) return null;
+      out.push(Buffer.from([0xff, 0xd9]));
+      return { bytes: Buffer.concat(out), info };
+    }
+    if (offset + 2 > buf.length) return null;
+    const length = buf.readUInt16BE(offset);
+    const end = offset + length;
+    if (length < 2 || end > buf.length) return null;
+    const segment = buf.subarray(offset - 2, end);
+    if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) {
+      if (info !== null || length < 8) return null;
+      const components = buf[offset + 7];
+      if (buf[offset + 2] !== 8 || components < 1 || length !== 8 + 3 * components) return null;
+      const width = buf.readUInt16BE(offset + 5);
+      const height = buf.readUInt16BE(offset + 3);
+      if (width < 1 || height < 1) return null;
+      info = { width, height, components, progressive: marker === 0xc2 };
+      out.push(segment);
+      offset = end;
+    } else if (marker === 0xda) {
+      if (info === null) return null;
+      out.push(segment);
+      offset = end;
+      // Entropiedaten: bis zu einem Marker, der weder Stuffing (FF00), RSTn noch Fuellbyte (FFFF) ist.
+      const start = offset;
+      while (offset < buf.length) {
+        if (buf[offset] !== 0xff) {
+          offset += 1;
+          continue;
+        }
+        const next = buf[offset + 1];
+        if (next === undefined) return null;
+        if (next === 0x00 || (next >= 0xd0 && next <= 0xd7)) offset += 2;
+        else if (next === 0xff) offset += 1;
+        else break;
+      }
+      if (offset >= buf.length) return null;
+      out.push(buf.subarray(start, offset));
+      scans += 1;
+    } else if (isKeptMarker(marker)) {
+      out.push(segment);
+      offset = end;
+    } else if (isDroppedMarker(marker)) {
+      offset = end;
+    } else {
+      return null; // unbekannt, Arithmetik (SOF9+, DAC), verlustfrei, DNL, DHP, EXP, TEM, RSTn ausserhalb der Daten
+    }
+  }
+  return null;
+}

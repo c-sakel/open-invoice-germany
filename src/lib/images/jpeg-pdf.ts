@@ -5,7 +5,7 @@
  * Deterministisch: kein Erstellungsdatum, keine Zufallswerte; gleiche Eingabe gibt gleiche Bytes.
  */
 import { CaptureError } from "@/domain/incoming/errors";
-import { jpegInfo } from "./jpeg-info";
+import { jpegSanitize } from "./jpeg-info";
 
 const A4_LONG = 842;
 const A4_SHORT = 595;
@@ -17,12 +17,14 @@ function num(n: number): string {
 /** Baut ein PDF aus JPEG-Seiten (Reihenfolge = Seitenfolge). Graustufen und YCbCr/RGB; CMYK wird abgelehnt. */
 export function jpegsToPdf(pages: Buffer[]): Buffer {
   if (pages.length === 0) throw new CaptureError("NOT_JPEG");
-  const infos = pages.map((jpeg) => {
-    const info = jpegInfo(jpeg);
-    if (info === null || info.width < 1 || info.height < 1) throw new CaptureError("NOT_JPEG");
-    if (info.components !== 1 && info.components !== 3) throw new CaptureError("UNSUPPORTED_COLOR");
-    return info;
+  // Bereinigte Bytes (ohne EXIF/XMP/Kommentar, ohne Daten nach EOI) kommen ins PDF, nicht die Rohdatei.
+  const clean = pages.map((jpeg) => {
+    const res = jpegSanitize(jpeg);
+    if (res === null) throw new CaptureError("NOT_JPEG");
+    if (res.info.components !== 1 && res.info.components !== 3) throw new CaptureError("UNSUPPORTED_COLOR");
+    return res;
   });
+  const infos = clean.map((c) => c.info);
 
   // Objektnummern: 1 Katalog, 2 Seitenbaum, 3 Info, danach je Seite Page, Contents, Image.
   const pageObj = (i: number) => 4 + i * 3;
@@ -34,7 +36,7 @@ export function jpegsToPdf(pages: Buffer[]): Buffer {
   objects.push([text(`<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`)]);
   objects.push([text("<< /Producer (OpenInvoice Germany) >>")]);
 
-  pages.forEach((jpeg, i) => {
+  clean.forEach(({ bytes: jpeg }, i) => {
     const info = infos[i]!;
     const landscape = info.width > info.height;
     const pw = landscape ? A4_LONG : A4_SHORT;
