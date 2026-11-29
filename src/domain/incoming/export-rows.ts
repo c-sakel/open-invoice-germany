@@ -18,6 +18,7 @@ export const INCOMING_EXPORT_SELECT = {
   xmlPath: true,
   xmlSha256: true,
   kind: true,
+  docType: true,
   syntax: true,
   profile: true,
   isEInvoice: true,

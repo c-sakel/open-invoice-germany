@@ -4,10 +4,13 @@
  * aus der Datei bleiben Text (kein Markup, keine Links). Massgeblich ist immer die Originaldatei.
  */
 import { maskIban } from "@/lib/iban";
+import { docTypeLabel, type DocType } from "./doc-type";
 import type { IncomingView, IncomingViewHint, ParsedIncomingInvoice } from "@/schemas/incoming";
 
 export interface IncomingViewRow {
   kind: string;
+  /** Belegtyp; ohne Angabe gilt INVOICE. */
+  docType?: DocType;
   isEInvoice: boolean;
   syntax: string | null;
   profile: string | null;
@@ -107,6 +110,7 @@ export function buildIncomingView(row: IncomingViewRow, parsed: ParsedIncomingIn
         ? `keine vollständige E-Rechnung (Profil ${profileLabel(parsed, row)})`
         : "keine E-Rechnung (sonstige Rechnung)";
   const typeCode = parsed?.typeCode ?? row.typeCode;
+  const docType = row.docType ?? "INVOICE";
 
   const hints: IncomingViewHint[] = [];
   const seen = new Set<string>();
@@ -134,6 +138,8 @@ export function buildIncomingView(row: IncomingViewRow, parsed: ParsedIncomingIn
   return {
     designation,
     designationText,
+    docType,
+    docTypeLabel: docTypeLabel(docType),
     typeCode,
     typeText: incomingTypeText(typeCode),
     selfBilled: typeCode === "389",

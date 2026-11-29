@@ -104,7 +104,7 @@ const INCOMING_COLUMNS: readonly CsvColumn[] = [
   t("art"), t("syntax"), t("profil"), t("e_rechnung"), t("typcode"), t("nummer"), date("rechnungsdatum"), date("faellig"), t("waehrung"), amount("netto"), amount("steuer"), amount("brutto"),
   amount("zahlbetrag"), t("lieferant"), t("lieferant_ust_id"), t("lieferant_steuernummer"), t("pruefstatus"), t("status"), t("kontakt_id"), t("hand_kopfdaten"),
   { name: "geprueft_am", type: "datetime" }, t("geprueft_von"), { name: "freigegeben_am", type: "datetime" }, t("freigegeben_von"), { name: "abgelehnt_am", type: "datetime" }, t("abgelehnt_von"),
-  t("ablehnungsgrund"), { name: "bezahlt_markiert_am", type: "datetime" }, t("dublette_von"),
+  t("ablehnungsgrund"), { name: "bezahlt_markiert_am", type: "datetime" }, t("dublette_von"), t("belegtyp"),
 ];
 
 const TABLES: ReadonlyArray<{ file: string; name: string; description: string; columns: readonly CsvColumn[] }> = [
@@ -186,6 +186,7 @@ const README = [
   "Zeitraum, Berliner Kalendertage); eingangsrechnungen.csv nennt Datei, SHA-256 und Kopfdaten. Bei",
   "Hybrid-Rechnungen liegt die ausgelesene XML daneben (gleicher Name wie die Originaldatei, Endung",
   ".xml; heisst die Originaldatei selbst .xml, endet der Name auf .einvoice.xml). Die Werte in eingangsrechnungen.csv sind unveraendert uebernommen (ohne Formelschutz).",
+  "Die letzte Spalte belegtyp nennt den Belegtyp (INVOICE, RECEIPT, CREDIT_NOTE, OWN_RECEIPT, OTHER).",
   "Interne Notizen sind nie enthalten.",
   "",
   "Die amtliche GDPdU-DTD (Version 01.09.2004) ist mitgeliefert (gdpdu-01-09-2004.dtd).",
@@ -384,7 +385,7 @@ export async function buildAuditExport(
         head.supplierName, r.supplierVatId, r.supplierTaxNumber, r.validationStatus, r.status, r.supplierContactId, head.manual ? "ja" : "nein",
         r.checkedAt ? formatDateTimeDe(r.checkedAt) : null, r.checkedBy, r.approvedAt ? formatDateTimeDe(r.approvedAt) : null, r.approvedBy,
         r.rejectedAt ? formatDateTimeDe(r.rejectedAt) : null, r.rejectedBy, r.rejectReason, r.paidMarkedAt ? formatDateTimeDe(r.paidMarkedAt) : null,
-        r.duplicateOf ? (r.duplicateOf.number ?? r.duplicateOf.id) : null,
+        r.duplicateOf ? (r.duplicateOf.number ?? r.duplicateOf.id) : null, r.docType,
       ]);
     }
     if (page.length < 200) break;

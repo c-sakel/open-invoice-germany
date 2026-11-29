@@ -200,6 +200,8 @@ const viewPartySchema = incomingPartySchema;
 export const incomingViewSchema = z.object({
   designation: z.enum(["EINVOICE", "INCOMPLETE", "OTHER"]).describe("EINVOICE = EN-16931-Format, INCOMPLETE = Profil ohne vollstaendige EN 16931, OTHER = sonstige Rechnung"),
   designationText: z.string(),
+  docType: incomingDocTypeSchema.describe("Belegtyp"),
+  docTypeLabel: z.string(),
   typeCode: z.string().nullable(),
   typeText: z.string().nullable(),
   selfBilled: z.boolean().describe("Typ 389: vom Kunden ueber Ihre Leistung ausgestellt"),

@@ -12,6 +12,7 @@ import { incomingListQuerySchema, parsedIncomingInvoiceSchema, type IncomingManu
 import type { Prisma } from "@/generated/prisma/client";
 import { incomingHistory, type IncomingHistoryEntry } from "./history";
 import { ibanWarning, previousSupplierIban, type IbanWarning } from "./payment-check";
+import { asDocType } from "./doc-type";
 import { buildPaymentInstruction, type PaymentInstruction } from "./payment-instruction";
 import { parseSkontoTerms, skontoSchedule, type SkontoTerm } from "./skonto";
 import { suggestSupplierContacts, type SupplierSuggestion } from "./supplier";
@@ -68,6 +69,7 @@ export async function listIncomingInvoices(orgId: string, rawFilter: unknown, no
     ...(filter.status ? { status: filter.status } : {}),
     ...(filter.validationStatus ? { validationStatus: filter.validationStatus } : {}),
     ...(filter.kind ? { kind: filter.kind } : {}),
+    ...(filter.docType ? { docType: filter.docType } : {}),
     ...(received ? { receivedAt: received } : {}),
     ...(filter.supplierContactId ? { supplierContactId: filter.supplierContactId } : {}),
     ...(filter.due ? { AND: [dueWhere(filter.due, now)] } : {}),
@@ -236,7 +238,7 @@ export async function getIncomingInvoiceDetail(
       ? dbInternal.inboundMailAttachment.findFirst({ where: { incomingInvoiceId: id, orgId }, select: { message: { select: { internalDate: true, fetchedAt: true, senderDomain: true } } } })
       : Promise.resolve(null),
   ]);
-  const view = buildIncomingView({ ...header, hintCodes: hintCodesOf(header.hintsJson) }, parsed, { ...opts, ownVatId: org?.vatId ?? null });
+  const view = buildIncomingView({ ...header, docType: asDocType(header.docType), hintCodes: hintCodesOf(header.hintsJson) }, parsed, { ...opts, ownVatId: org?.vatId ?? null });
   const validation: IncomingValidationDetail | null = latest
     ? { ...pickHead(latest), findings: groupFindings(latest.findingsJson) }
     : null;
@@ -249,16 +251,18 @@ export async function getIncomingInvoiceDetail(
 
   let payment: PaymentInstruction | null = null;
   let currentIban: string | null = null;
-  if (parsed) {
+  if (parsed || manual?.iban !== undefined) {
     const full = buildPaymentInstruction({
-      currency: header.currency,
-      payableCents: header.payableCents,
+      currency: header.currency ?? manual?.currency ?? null,
+      payableCents: header.payableCents ?? manual?.grossCents ?? null,
       typeCode: header.typeCode,
-      means: parsed.payment.means,
-      remittance: parsed.payment.remittance,
-      number: header.number,
-      sellerName: parsed.seller.name,
-      payeeName: parsed.payee?.name ?? null,
+      docType: header.docType,
+      means: parsed?.payment.means ?? [],
+      remittance: parsed?.payment.remittance ?? null,
+      number: header.number ?? manual?.number ?? null,
+      sellerName: parsed?.seller.name ?? manual?.supplierName ?? null,
+      payeeName: parsed?.payee?.name ?? null,
+      manualIban: manual?.iban !== undefined ? { iban: manual.iban, confirmed: manual.ibanConfirmed } : null,
       skonto: schedule,
       todayBerlin,
     });

@@ -9,6 +9,8 @@ import { NOTE_HMAC_PURPOSE, purposeHmacHex } from "@/lib/crypto/secrets";
 import { appendChangeLog } from "@/domain/audit";
 import { NotFoundError } from "@/domain/errors";
 import { incomingManualSchema, incomingPatchSchema, type IncomingManual } from "@/schemas/incoming";
+import { extractionSuggestionSchema, type ExtractionSuggestion } from "@/schemas/extraction";
+import { asDocType, docTypeFromTypeCode, type DocType } from "./doc-type";
 import { IncomingWorkflowError } from "./errors";
 import { INCOMING_HEADER_SELECT, type IncomingHeaderRow } from "./header";
 
@@ -29,6 +31,53 @@ export function parseManual(json: string | null): IncomingManual | null {
   }
 }
 
+/** Belegtypen, bei denen die Nummer Pflicht ist; bei Quittung, Eigenbeleg und Sonstigem ist sie optional. */
+const NUMBER_REQUIRED_TYPES: ReadonlySet<DocType> = new Set<DocType>(["INVOICE", "CREDIT_NOTE"]);
+
+/** Pflichtangaben und Summenprobe der Kopfdaten von Hand (Cent exakt, keine Rundung). */
+export function validateManualHeader(manual: IncomingManual, docType: DocType): void {
+  if (NUMBER_REQUIRED_TYPES.has(docType) && manual.number === undefined) {
+    throw new IncomingWorkflowError("Fuer diesen Belegtyp ist die Belegnummer Pflicht.", "NUMBER_REQUIRED");
+  }
+  const bad = (): never => {
+    throw new IncomingWorkflowError("Netto, Steuer und Brutto gehen nicht auf.", "MANUAL_SUM_MISMATCH");
+  };
+  const { netCents: net, taxCents: tax, grossCents: gross, taxes } = manual;
+  if (net !== undefined && tax !== undefined && net + tax !== gross) bad();
+  if (net !== undefined && tax === undefined && net > gross) bad();
+  if (tax !== undefined && net === undefined && tax > gross) bad();
+  if (taxes !== undefined && taxes.length > 0) {
+    const sumNet = taxes.reduce((a, x) => a + x.netCents, 0);
+    const sumTax = taxes.reduce((a, x) => a + x.taxCents, 0);
+    if (sumNet + sumTax !== gross) bad();
+    if (net !== undefined && sumNet !== net) bad();
+    if (tax !== undefined && sumTax !== tax) bad();
+  }
+}
+
+const normId = (v: string): string => v.toUpperCase().replace(/[\s.-]+/g, "");
+
+/** Felder, deren gespeicherter Wert dem Vorschlag gleicht (nur Auswertung, nichts wird uebernommen). */
+function acceptedFields(manual: IncomingManual, docType: DocType, sug: ExtractionSuggestion): string[] {
+  const out: string[] = [];
+  const same = <T>(name: string, mine: T | undefined, theirs: T | null, eq: (a: T, b: T) => boolean = (a, b) => a === b): void => {
+    if (mine !== undefined && theirs !== null && eq(mine, theirs)) out.push(name);
+  };
+  same("supplierName", manual.supplierName, sug.supplierName);
+  same("supplierVatId", manual.supplierVatId, sug.supplierVatId, (a, b) => normId(a) === normId(b));
+  same("number", manual.number, sug.number);
+  same("issueDate", manual.issueDate, sug.issueDate);
+  same("dueDate", manual.dueDate, sug.dueDate);
+  same("currency", manual.currency, sug.currency);
+  same("grossCents", manual.grossCents, sug.grossCents);
+  same("netCents", manual.netCents, sug.netCents);
+  same("taxCents", manual.taxCents, sug.taxCents);
+  if (manual.taxes !== undefined && sug.taxes.length > 0 && JSON.stringify(manual.taxes) === JSON.stringify(sug.taxes)) out.push("taxes");
+  same("iban", manual.iban, sug.iban, (a, b) => normId(a) === normId(b));
+  same("docType", docType, sug.docType);
+  return out;
+}
+
 const isoToDate = (v: string): Date => new Date(`${v}T00:00:00.000Z`);
 
 export async function updateIncomingInvoice(orgId: string, id: string, raw: unknown, actor: string, now: Date = new Date()): Promise<IncomingHeaderRow> {
@@ -37,14 +86,23 @@ export async function updateIncomingInvoice(orgId: string, id: string, raw: unkn
     id.length <= 64
       ? await dbInternal.incomingInvoice.findFirst({
           where: { id, orgId },
-          select: { status: true, kind: true, number: true, payableCents: true, dueDate: true, supplierContactId: true, internalNote: true, manualJson: true },
+          select: { status: true, kind: true, docType: true, typeCode: true, number: true, payableCents: true, dueDate: true, supplierContactId: true, internalNote: true, manualJson: true },
         })
       : null;
   if (!row) throw new NotFoundError("Eingangsrechnung nicht gefunden.");
   const editable = EDITABLE_STATUSES.includes(row.status);
 
-  const data: { supplierContactId?: string | null; internalNote?: string | null; manualJson?: string | null; dueAt?: Date | null } = {};
+  const data: { docType?: string; supplierContactId?: string | null; internalNote?: string | null; manualJson?: string | null; dueAt?: Date | null } = {};
   const diff: Record<string, unknown> = {};
+
+  if (input.docType !== undefined && input.docType !== row.docType) {
+    if (!editable) throw new IncomingWorkflowError("Der Belegtyp ist in diesem Status gesperrt.", "STATUS_LOCKED");
+    if ((row.kind === "EINVOICE" || row.kind === "HYBRID") && input.docType !== docTypeFromTypeCode(row.typeCode)) {
+      throw new IncomingWorkflowError("Bei einer E-Rechnung folgt der Belegtyp aus der Datei.", "DOC_TYPE_FROM_FILE");
+    }
+    data.docType = input.docType;
+    diff.docType = { from: row.docType, to: input.docType };
+  }
 
   if (input.supplierContactId !== undefined && input.supplierContactId !== row.supplierContactId) {
     if (!editable) throw new IncomingWorkflowError("Die Zuordnung ist in diesem Status gesperrt.", "STATUS_LOCKED");
@@ -75,6 +133,28 @@ export async function updateIncomingInvoice(orgId: string, id: string, raw: unkn
       data.manualJson = nextJson;
       if (row.dueDate === null) data.dueAt = input.manual?.dueDate ? isoToDate(input.manual.dueDate) : null;
       diff.manual = { from: parseManual(row.manualJson), to: input.manual };
+    }
+  }
+
+  const docType = input.docType ?? asDocType(row.docType);
+  const effectiveManual = input.manual !== undefined ? input.manual : parseManual(row.manualJson);
+  if (effectiveManual !== null && (diff.manual !== undefined || diff.docType !== undefined)) validateManualHeader(effectiveManual, docType);
+
+  if (input.extractionId !== undefined) {
+    const ex = await dbInternal.incomingExtraction.findFirst({
+      where: { id: input.extractionId, orgId, incomingInvoiceId: id },
+      select: { id: true, source: true, suggestionJson: true },
+    });
+    if (!ex) throw new IncomingWorkflowError("Das Ausleseergebnis gehoert nicht zu dieser Rechnung.", "EXTRACTION_NOT_FOUND");
+    if ((diff.manual !== undefined || diff.docType !== undefined) && effectiveManual !== null) {
+      let sug: ExtractionSuggestion | null = null;
+      try {
+        const r = extractionSuggestionSchema.safeParse(ex.suggestionJson === null ? null : JSON.parse(ex.suggestionJson));
+        sug = r.success ? r.data : null;
+      } catch {
+        sug = null;
+      }
+      diff.suggestion = { extractionId: ex.id, source: ex.source, acceptedFields: sug === null ? [] : acceptedFields(effectiveManual, docType, sug) };
     }
   }
 

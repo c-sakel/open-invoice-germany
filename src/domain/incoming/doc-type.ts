@@ -23,3 +23,8 @@ export function docTypeLabel(t: DocType): string {
 export function docTypeFromTypeCode(typeCode: string | null): DocType {
   return typeCode !== null && CREDIT_TYPE_CODES.has(typeCode) ? "CREDIT_NOTE" : "INVOICE";
 }
+
+/** Gespeicherte Zeichenkette als Belegtyp; Unbekanntes gilt als INVOICE. */
+export function asDocType(v: string): DocType {
+  return (DOC_TYPES as readonly string[]).includes(v) ? (v as DocType) : "INVOICE";
+}

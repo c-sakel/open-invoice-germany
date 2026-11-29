@@ -65,6 +65,10 @@ const WORKFLOW_TEXT: Record<IncomingWorkflowCode, string> = {
   CONTACT_NOT_FOUND: "Kontakt nicht gefunden.",
   ALREADY_ASSIGNED: "Die Rechnung ist bereits einem Kontakt zugeordnet.",
   CONTACT_INCOMPLETE: "Für den Kontakt fehlen Angaben.",
+  DOC_TYPE_FROM_FILE: "Bei einer E-Rechnung folgt der Belegtyp aus der Datei.",
+  NUMBER_REQUIRED: "Für diesen Belegtyp ist die Belegnummer Pflicht.",
+  MANUAL_SUM_MISMATCH: "Netto, Steuer und Brutto gehen nicht auf.",
+  EXTRACTION_NOT_FOUND: "Das Ausleseergebnis gehört nicht zu dieser Rechnung.",
 };
 
 async function guard(): Promise<{ orgId: string; actor: string }> {
