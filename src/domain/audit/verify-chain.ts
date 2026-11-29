@@ -52,6 +52,28 @@ function sha(diffJson: string): string | null {
   return typeof v === "string" ? v : null;
 }
 
+/**
+ * Storno-Paar: das Original existiert in derselben Organisation, ist selbst kein Storno, und die Zeilen sind
+ * gespiegelt (gleiche Konten und Betraege, Seiten vertauscht). Ein zweites Storno je Buchung verhindert der
+ * Unique-Index auf `reversesEntryId`.
+ */
+async function isMirroredReversal(
+  db: Db,
+  orgId: string,
+  originalId: string,
+  lines: readonly { lineNo: number; ledgerAccountId: string; accountNumber: number; side: string; amountCents: number }[],
+): Promise<boolean> {
+  const orig = await db.journalEntry.findFirst({
+    where: { id: originalId, orgId },
+    select: { reversesEntryId: true, lines: { orderBy: { lineNo: "asc" }, select: { lineNo: true, ledgerAccountId: true, accountNumber: true, side: true, amountCents: true } } },
+  });
+  if (!orig || orig.reversesEntryId !== null || orig.lines.length !== lines.length) return false;
+  return orig.lines.every((o, i) => {
+    const r = lines[i];
+    return r.lineNo === o.lineNo && r.ledgerAccountId === o.ledgerAccountId && r.accountNumber === o.accountNumber && r.amountCents === o.amountCents && r.side === (o.side === "D" ? "C" : "D");
+  });
+}
+
 type JournalCursor = { fiscalYear: number; seq: number } | null;
 
 function readJournalBlock(db: Db, orgId: string, after: JournalCursor) {
@@ -105,6 +127,7 @@ async function verifyJournal(db: Db, orgId: string): Promise<{ journalEntryId: s
       }
       if (debit !== credit) return fail;
       if (journalContentSha256(e, e.lines) !== e.contentSha256) return fail;
+      if (e.reversesEntryId && !(await isMirroredReversal(db, orgId, e.reversesEntryId, e.lines))) return fail;
     }
     const last = block[block.length - 1];
     after = { fiscalYear: last.fiscalYear, seq: last.seq };

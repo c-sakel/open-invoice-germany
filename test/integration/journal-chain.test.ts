@@ -7,6 +7,8 @@ import { berlinMidnight } from "@/lib/berlin-time";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import type { JournalEntryDraft } from "@/domain/accounting/journal/draft";
 import { writeJournalEntryWithinTx, reverseJournalEntryWithinTx } from "@/domain/accounting/journal/write";
+import { appendChangeLog } from "@/domain/audit";
+import { journalContentSha256 } from "@/domain/accounting/journal/content";
 import { verifyOrgChain } from "@/domain/audit/verify-chain";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -171,5 +173,43 @@ describe("Kettenpruefung ueber das Journal", () => {
     await dbInternal.$executeRawUnsafe(`UPDATE "JournalEntry" SET "reason" = 'x' WHERE "id" = '${last.id}'`);
     const r = await verifyOrgChain(orgId, "UI");
     expect(r).toMatchObject({ valid: false, journalEntryId: last.id });
+  });
+
+  it("reine Nummernluecke bei intaktem Hash und Protokoll wird erkannt", async () => {
+    const { orgId } = await bookedOrg("Reine Luecke GmbH", 1);
+    const acc = await dbInternal.ledgerAccount.findMany({ where: { orgId, number: { in: [1400, 8400] } }, select: { id: true, number: true } });
+    const id = (n: number) => acc.find((a) => a.number === n)!.id;
+    const head = {
+      orgId, fiscalYear: 2427, seq: 3, documentDate: D(3, 11), bookingDate: D(3, 11), text: "Luecke", origin: "INVOICE",
+      originId: "luecke", originKey: "INVOICE:luecke#0", reversesEntryId: null, reason: null, actor: "tester",
+    };
+    const lines = [
+      { lineNo: 1, ledgerAccountId: id(1400), accountNumber: 1400, side: "D", amountCents: 500, deductibleBasisPoints: 10000 },
+      { lineNo: 2, ledgerAccountId: id(8400), accountNumber: 8400, side: "C", amountCents: 500, deductibleBasisPoints: 10000 },
+    ];
+    const contentSha256 = journalContentSha256(head, lines);
+    await withChangeLogRetry(() =>
+      dbInternal.$transaction(async (tx) => {
+        const e = await tx.journalEntry.create({ data: { ...head, contentSha256, createdAt: NOW }, select: { id: true } });
+        await tx.journalLine.createMany({ data: lines.map((l) => ({ ...l, orgId, entryId: e.id })) });
+        await appendChangeLog(tx, { orgId, entity: "JOURNAL_ENTRY", entityId: e.id, action: "POST", actor: "tester", at: NOW, diff: { contentSha256 } });
+      }),
+    );
+    const r = await verifyOrgChain(orgId, "UI");
+    expect(r).toMatchObject({ valid: false, reason: "JOURNAL_MISMATCH" });
+  });
+
+  it("Storno-Paar: Zeilen nicht gespiegelt oder Storno eines Stornos -> ungueltig", async () => {
+    const { orgId, ids } = await bookedOrg("Storno GmbH", 2);
+    const rev = await withChangeLogRetry(() =>
+      dbInternal.$transaction((tx) => reverseJournalEntryWithinTx(tx, orgId, ids[0], { actor: "tester", now: NOW, reason: "Fehlbuchung" })),
+    );
+    expect((await verifyOrgChain(orgId, "UI")).valid).toBe(true);
+    // Original wird selbst zum "Storno" der anderen Buchung gemacht: kein Storno eines Stornos.
+    await dbInternal.$executeRawUnsafe(`UPDATE "JournalEntry" SET "reversesEntryId" = '${ids[1]}' WHERE "id" = '${ids[0]}'`);
+    const r = await verifyOrgChain(orgId, "UI");
+    expect(r.valid).toBe(false);
+    expect(r.reason).toBe("JOURNAL_MISMATCH");
+    expect([ids[0], rev.id]).toContain(r.journalEntryId);
   });
 });
