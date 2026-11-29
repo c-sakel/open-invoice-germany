@@ -245,7 +245,7 @@ describe("IBAN-Wechsel bei Hand- und KI-IBANs", () => {
   it("zwei Handbelege desselben Lieferanten (Name) mit verschiedener IBAN: IBAN_CHANGED mit Vorgaenger", async () => {
     const org = await mkOrg("IbanName");
     const a = await receiveManual(org, 1, { supplierName: "Wechsel Kiosk", iban: IBAN, ibanConfirmed: true });
-    const b = await receiveManual(org, 2, { supplierName: "Wechsel Kiosk", iban: IBAN_OTHER });
+    const b = await receiveManual(org, 2, { supplierName: "Wechsel Kiosk", iban: IBAN_OTHER, ibanConfirmed: true });
     const c = await receiveManual(org, 3, { supplierName: "Wechsel Kiosk", iban: IBAN_OTHER });
     expect((await warning(org, a))?.code).toBe("FIRST_IBAN");
     const w = await warning(org, b);
@@ -255,6 +255,20 @@ describe("IBAN-Wechsel bei Hand- und KI-IBANs", () => {
     // Anderer Lieferant: kein Vergleich.
     const other = await receiveManual(org, 4, { supplierName: "Voellig Anders", iban: IBAN_OTHER });
     expect((await warning(org, other))?.code).toBe("FIRST_IBAN");
+  });
+
+  it("unbestaetigte fruehere IBAN ist keine Referenz: die naechste abweichende IBAN gilt als erste bekannte", async () => {
+    const org = await mkOrg("IbanUnbest");
+    const a = await receiveManual(org, 1, { supplierName: "Fremd Kiosk", iban: IBAN });
+    const b = await receiveManual(org, 2, { supplierName: "Fremd Kiosk", iban: IBAN_OTHER, ibanConfirmed: true });
+    const c = await receiveManual(org, 3, { supplierName: "Fremd Kiosk", iban: IBAN });
+    expect((await warning(org, a))?.code).toBe("FIRST_IBAN");
+    expect((await warning(org, b))?.code).toBe("FIRST_IBAN");
+    expect((await warning(org, b))?.previous).toBeNull();
+    // Die bestaetigte IBAN B ist Referenz: der Wechsel zurueck auf A wird gewarnt.
+    const w = await warning(org, c);
+    expect(w?.code).toBe("IBAN_CHANGED");
+    expect(w?.previous?.id).toBe(b);
   });
 
   it("Schluessel USt-IdNr. aus der Erfassung: gleiche USt-IdNr. bei anderem Namen und anderer IBAN", async () => {

@@ -30,12 +30,13 @@ export type IbanWarning = { code: "IBAN_CHANGED" | "FIRST_IBAN"; previous: Previ
 const PAGE_SIZE = 200;
 const MAX_PAGES = 50;
 
-/** IBAN aus den Zahlungsdaten der Datei, sonst die von Hand (oder aus der KI-Auslesung) erfasste IBAN. */
+/** IBAN aus den Zahlungsdaten der Datei, sonst die von Hand (oder aus der KI-Auslesung) erfasste und bestaetigte IBAN. */
 export function ibanOfPayment(paymentJson: string | null, manualJson: string | null = null): string | null {
   const fromFile = ibanOfFile(paymentJson);
   if (fromFile !== null) return fromFile;
   const manual = parseManual(manualJson);
-  return manual?.iban !== undefined ? normalizeIban(manual.iban) : null;
+  // Nur bestaetigte Hand-/KI-IBANs sind Referenz: eine untergeschobene, unbestaetigte IBAN macht spaetere nie "normal".
+  return manual?.iban !== undefined && manual.ibanConfirmed ? normalizeIban(manual.iban) : null;
 }
 
 /**

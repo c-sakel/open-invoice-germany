@@ -187,7 +187,7 @@ describe("Job extraction", () => {
     const s = await runExtractionJob(day(1), { transport: slow, maxRunMs: 30 });
     expect(n).toBe(1);
     expect(s.ai).toBe(1);
-    expect(s.stopped).toBe(1);
+    expect(s.stopped).toBe(1); // genau einmal, auch wenn weitere Firmen mit Automatik folgen
   });
 
   it("Je Lauf hoechstens AUTO_EXTRACT_BATCH Belege (hier ueber batch)", async () => {
