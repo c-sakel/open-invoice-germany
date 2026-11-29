@@ -6,6 +6,7 @@ import net from "node:net";
 import { z } from "zod";
 import { syncFilterShape } from "@/domain/sync/updated-since";
 import { isBlockedAddress } from "@/lib/mailbox/net-guard";
+import { incomingDocTypeSchema } from "@/schemas/incoming";
 
 export const MAX_SENDER_DOMAINS = 50;
 
@@ -85,3 +86,7 @@ export const inboundDiscardInputSchema = z
   .strict();
 
 export const inboundAcceptBatchSchema = z.array(z.string().min(1).max(64)).min(1).max(MAX_ACCEPT_BATCH);
+
+/** Uebernahme einer Anlage: Belegtyp nur fuer Dateien ohne E-Rechnung wirksam (sonst gilt der Typ der Datei). */
+export const inboundAcceptInputSchema = z.object({ docType: incomingDocTypeSchema.optional() }).strict();
+export type InboundAcceptInput = z.infer<typeof inboundAcceptInputSchema>;

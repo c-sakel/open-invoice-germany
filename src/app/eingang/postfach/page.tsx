@@ -17,6 +17,7 @@ function toView(r: InboundAttachmentRow): InboundRowView {
     id: r.id,
     status: r.status,
     fileName: r.fileName,
+    mime: r.mime,
     size: r.size,
     mailDate: r.receivedByMail.internalDate?.toISOString() ?? null,
     fetchedAt: r.receivedByMail.fetchedAt.toISOString(),

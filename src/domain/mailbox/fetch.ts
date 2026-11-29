@@ -1,6 +1,6 @@
 /**
  * Abruf des Rechnungs-Postfachs je Firma. Mails werden nur gelesen und als gelesen markiert, nie geloescht oder
- * verschoben. Anlagen (XML/PDF) landen in der Zwischenablage zur Sichtung; das Archiv bleibt unberuehrt, es gibt
+ * verschoben. Anlagen (XML/PDF/JPEG/PNG) landen in der Zwischenablage zur Sichtung; das Archiv bleibt unberuehrt, es gibt
  * weder Eingangsrechnung noch Aenderungsprotokoll-Eintrag. Server-Texte werden nie gespeichert, nur feste Codes.
  */
 import { createHash } from "node:crypto";
@@ -16,7 +16,7 @@ import { createNotification } from "@/domain/notifications/create";
 import { loadNotificationSettings } from "@/domain/notifications/settings";
 import { sanitizeFileName } from "@/domain/import/types";
 import { detectContainer } from "@/domain/incoming/detect";
-import { MAX_INCOMING_BYTES } from "@/domain/incoming/limits";
+import { MAX_INCOMING_BYTES, MIN_MAIL_IMAGE_BYTES } from "@/domain/incoming/limits";
 import { previewIncomingFile } from "@/domain/incoming/receive";
 import { sha256Hex } from "@/lib/archive/storage";
 import {
@@ -439,7 +439,8 @@ export async function fetchMailboxForOrg(
       const buf = Buffer.from(att.bytes.buffer, att.bytes.byteOffset, att.bytes.byteLength);
       const sha256 = sha256Hex(buf);
       const skip = (reason: string): AttachmentRow => ({ partIndex: att.index, fileName, mime: att.declaredType.slice(0, 255), size: buf.length, sha256, stagingPath: null, status: "SKIPPED", skipReason: reason, previewJson: null, duplicateOfIncomingId: null, duplicateOfAttachmentId: null });
-      let ext: "xml" | "pdf";
+      let ext: "xml" | "pdf" | "png" | "jpg";
+      let mime: string;
       try {
         if (buf.length > MAX_INCOMING_BYTES) {
           rows.push(skip("TOO_LARGE"));
@@ -447,15 +448,21 @@ export async function fetchMailboxForOrg(
         }
         const c = detectContainer(buf);
         if (c.type === "IMAGE") {
-          rows.push(skip("TYPE"));
-          continue;
+          // Kleine Bilder sind Dekoration (Logos, Zaehlpixel), keine Belege.
+          if (buf.length < MIN_MAIL_IMAGE_BYTES) {
+            rows.push(skip("SMALL_IMAGE"));
+            continue;
+          }
+          ext = c.mime === "image/png" ? "png" : "jpg";
+          mime = c.mime;
+        } else {
+          ext = c.type === "XML" ? "xml" : "pdf";
+          mime = c.type === "XML" ? "application/xml" : "application/pdf";
         }
-        ext = c.type === "XML" ? "xml" : "pdf";
       } catch {
         rows.push(skip("TYPE"));
         continue;
       }
-      const mime = ext === "xml" ? "application/xml" : "application/pdf";
       const common = { partIndex: att.index, fileName, mime, size: buf.length, sha256, skipReason: null, stagingPath: null, previewJson: null };
       const incoming = await dbInternal.incomingInvoice.findUnique({ where: { orgId_originalSha256: { orgId, originalSha256: sha256 } }, select: { id: true } });
       if (incoming) {
@@ -478,7 +485,7 @@ export async function fetchMailboxForOrg(
       let previewJson: string | null = null;
       try {
         // Grosse XML-Dateien werden ohne Nutzeraktion nicht im Hauptprozess ausgewertet; die Vorschau entfaellt.
-        if (ext === "pdf" || buf.length <= MAX_PREVIEW_XML_BYTES) previewJson = JSON.stringify(await previewIncomingFile(buf));
+        if (ext !== "xml" || buf.length <= MAX_PREVIEW_XML_BYTES) previewJson = JSON.stringify(await previewIncomingFile(buf));
       } catch {
         previewJson = null;
       }

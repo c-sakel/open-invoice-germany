@@ -127,9 +127,9 @@ export async function fetchMailboxNowCore(orgId: string, client?: MailboxClient)
   }
 }
 
-export async function acceptAttachmentCore(orgId: string, actor: string, id: string): Promise<UiResult<{ incomingInvoiceId: string }>> {
+export async function acceptAttachmentCore(orgId: string, actor: string, id: string, docType?: string): Promise<UiResult<{ incomingInvoiceId: string }>> {
   try {
-    const r = await acceptInboundAttachment(orgId, id, actor);
+    const r = await acceptInboundAttachment(orgId, id, actor, new Date(), docType === undefined ? {} : { docType });
     return { ok: true, data: { incomingInvoiceId: r.incomingInvoiceId } };
   } catch (e) {
     if (e instanceof InboundMailError && e.code === "ALREADY_RECEIVED") return { ok: false, error: mailboxErrorText("ALREADY_RECEIVED") };
