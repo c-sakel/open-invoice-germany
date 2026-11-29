@@ -86,8 +86,24 @@ describe("mergeSuggestions", () => {
     expect(mergeSuggestions([row("p", "PDF_TEXT", 1, { number: "X" }, { status: "IMPLAUSIBLE" }), row("a", "AI", 2, { number: "Y" })]).plausible).toBe(true);
   });
 
+  it("Summen aus mehreren Quellen: Brutto aus der KI, Netto und Steuer aus dem Text, stimmig oder nicht", () => {
+    const ok = mergeSuggestions([row("p", "PDF_TEXT", 1, { netCents: 1000, taxCents: 190 }), row("a", "AI", 2, { grossCents: 1190 })]);
+    expect(ok.plausible).toBe(true);
+    expect(ok.hints).not.toContain("SUM_MISMATCH");
+    const bad = mergeSuggestions([row("p", "PDF_TEXT", 1, { netCents: 1000, taxCents: 190 }), row("a", "AI", 2, { grossCents: 1195 })]);
+    expect(bad.plausible).toBe(false);
+    expect(bad.hints).toContain("SUM_MISMATCH");
+  });
+
+  it("IBAN aus der KI gilt als unbestaetigt, aus Datei oder Text nicht", () => {
+    expect(mergeSuggestions([row("a", "AI", 1, { iban: "DE89370400440532013000" })]).ibanUnconfirmed).toBe(true);
+    expect(mergeSuggestions([row("p", "PDF_TEXT", 1, { iban: "DE89370400440532013000" })]).ibanUnconfirmed).toBe(false);
+    expect(mergeSuggestions([row("e", "EINVOICE", 1, { iban: "DE89370400440532013000" }), row("a", "AI", 2, { iban: "DE02120300000000202051" })]).ibanUnconfirmed).toBe(false);
+    expect(mergeSuggestions([row("a", "AI", 1, { number: "1" })]).ibanUnconfirmed).toBe(false);
+  });
+
   it("ohne Zeilen: nichts, plausibel", () => {
-    expect(mergeSuggestions([])).toEqual({ fields: {}, hints: [], plausible: true });
+    expect(mergeSuggestions([])).toEqual({ fields: {}, hints: [], plausible: true, ibanUnconfirmed: false });
   });
 
   it("unvollstaendig, wenn Lieferant, Datum oder Brutto fehlt", () => {

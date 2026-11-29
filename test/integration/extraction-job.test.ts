@@ -9,6 +9,7 @@ import { runExtractionJob } from "@/domain/incoming/extract/job";
 import { queueIncomingExtraction, waitForIncomingExtractionQueue } from "@/domain/incoming/extract/queue";
 import { runScheduledJobs } from "@/domain/scheduler/runner";
 import type { ExtractionTransport, ExtractionTransportRequest } from "@/lib/extraction/types";
+import { resetRateLimits } from "@/lib/rate-limit";
 import { tinyPng } from "../helpers/belege-pdf";
 
 const T0 = new Date("2416-08-10T10:00:00.000Z");
@@ -32,6 +33,7 @@ const transport: ExtractionTransport = async (req) => {
 };
 
 async function receiveImage(at: Date, org = orgId): Promise<string> {
+  if (seq % 20 === 0) resetRateLimits(); // Annahme-Limit (30/min) ist hier nicht Gegenstand
   seq++;
   const png = Buffer.concat([tinyPng(), Buffer.from(`job${seq}`)]);
   return (await receiveIncomingInvoice(org, png, { fileName: `b${seq}.png`, channel: "UPLOAD", actor: "tester", now: at })).id;
@@ -142,6 +144,21 @@ describe("Job extraction", () => {
     await runExtractionJob(day(1), { transport });
     expect(calls).toHaveLength(0);
   });
+
+  it("mehr als 100 lokal vollstaendige Altbelege verdraengen einen neuen Beleg nicht", async () => {
+    await settings({ autoExtract: true });
+    const full = JSON.stringify({ supplierName: "A GmbH", supplierVatId: null, number: "1", issueDate: "2416-08-01", dueDate: null, currency: "EUR", grossCents: 100, netCents: null, taxCents: null, taxes: [], iban: null, docType: null });
+    const olds: string[] = [];
+    for (let i = 0; i < 105; i++) olds.push(await receiveImage(day(0)));
+    await dbInternal.incomingExtraction.createMany({
+      data: olds.map((id) => ({ orgId, incomingInvoiceId: id, source: "PDF_TEXT", status: "OK", suggestionJson: full, trigger: "RECEIVE", createdBy: "t" })),
+    });
+    const fresh = await receiveImage(day(1));
+    const s = await runExtractionJob(day(2), { transport });
+    expect(s.ai).toBe(1);
+    expect(calls).toHaveLength(1);
+    expect(await count({ incomingInvoiceId: fresh, source: "AI" })).toBe(1);
+  }, 60_000);
 
   it("Je Lauf hoechstens AUTO_EXTRACT_BATCH Belege (hier ueber batch)", async () => {
     await settings({ autoExtract: false });

@@ -14,8 +14,9 @@ import { extractIncomingOnce } from "./run";
 const WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 /** Frische Belege gehoeren der Warteschlange der Annahme; der Nachlauf fasst sie erst nach dieser Zeit an. */
 const MIN_AGE_MS = 2 * 60_000;
-/** Hoechstens so viele Kandidaten je Firma werden fuer die KI-Pruefung angesehen. */
-const AI_SCAN = 100;
+/** Seitengroesse und Obergrenze der angesehenen Kandidaten je Lauf (bzw. je Firma fuer die KI). */
+const PAGE = 100;
+const MAX_SCAN = 2_000;
 const ACTOR = "scheduler";
 
 export interface ExtractionJobSummary {
@@ -33,53 +34,70 @@ export async function runExtractionJob(now: Date, opts: { transport?: Extraction
   const to = new Date(now.getTime() - MIN_AGE_MS);
   const window = { receivedAt: { gte: from, lte: to }, status: { in: ["NEW", "CHECKED"] } };
 
-  // 1. Lokal nachholen (aelteste zuerst).
-  const missing = await dbInternal.incomingInvoice.findMany({
-    where: { ...window, extractions: { none: { source: { in: ["EINVOICE", "PDF_TEXT"] } } } },
-    orderBy: [{ receivedAt: "asc" }, { id: "asc" }],
-    take: budget,
-    select: { id: true, orgId: true },
-  });
-  for (const m of missing) {
-    if (budget <= 0) break;
-    budget--;
-    try {
-      const r = await extractIncomingOnce(m.orgId, m.id, { mode: "LOCAL", trigger: "AUTO", actor: ACTOR });
-      if (r !== null) summary.local++;
-    } catch (e) {
-      if (e instanceof ExtractionError || e instanceof IncomingBusyError) continue;
-      summary.failed++;
-      console.error("Eingangsrechnung: Nachlauf Auslesen fehlgeschlagen", m.id, describeError(e));
-    }
-  }
-
-  // 2. KI automatisch, je Firma mit eingeschalteter Automatik, im Tageslimit.
-  const orgs = await dbInternal.extractionSettings.findMany({ where: { enabled: true, autoExtract: true }, select: { orgId: true }, orderBy: { orgId: "asc" } });
-  for (const { orgId } of orgs) {
-    if (budget <= 0) break;
-    const candidates = await dbInternal.incomingInvoice.findMany({
-      where: { ...window, orgId, kind: "OTHER", extractions: { none: { source: "AI" } } },
+  // 1. Lokal nachholen (aelteste zuerst, seitenweise). Ausgelastete Belege (BUSY) verbrauchen kein Budget.
+  let cursor: string | undefined;
+  for (let scanned = 0; budget > 0 && scanned < MAX_SCAN; scanned += PAGE) {
+    const page = await dbInternal.incomingInvoice.findMany({
+      where: { ...window, extractions: { none: { source: { in: ["EINVOICE", "PDF_TEXT"] } } } },
       orderBy: [{ receivedAt: "asc" }, { id: "asc" }],
-      take: AI_SCAN,
-      select: { id: true },
+      take: PAGE,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      select: { id: true, orgId: true },
     });
-    for (const c of candidates) {
+    for (const m of page) {
       if (budget <= 0) break;
       try {
-        const r = await autoExtractAi(orgId, c.id, ACTOR, "AUTO", { transport: opts.transport });
-        if (r === "STOP") {
-          summary.stopped++;
-          break;
-        }
-        if (r === "RAN") {
-          summary.ai++;
-          budget--;
-        }
+        const r = await extractIncomingOnce(m.orgId, m.id, { mode: "LOCAL", trigger: "AUTO", actor: ACTOR });
+        budget--;
+        if (r !== null) summary.local++;
       } catch (e) {
         if (e instanceof IncomingBusyError) continue;
+        budget--;
+        if (e instanceof ExtractionError) continue;
         summary.failed++;
-        console.error("Eingangsrechnung: automatische KI-Auslesung fehlgeschlagen", c.id, describeError(e));
+        console.error("Eingangsrechnung: Nachlauf Auslesen fehlgeschlagen", m.id, describeError(e));
       }
+    }
+    if (page.length < PAGE) break;
+    cursor = page[page.length - 1].id;
+  }
+
+  // 2. KI automatisch, je Firma mit eingeschalteter Automatik, im Tageslimit. Lokal vollstaendige Belege (SKIPPED, keine
+  // Zeile) bleiben Kandidaten; deshalb wird seitenweise weitergeblaettert, damit sie neuere Belege nie verdraengen.
+  const orgs = await dbInternal.extractionSettings.findMany({ where: { enabled: true, autoExtract: true }, select: { orgId: true }, orderBy: { orgId: "asc" } });
+  for (const { orgId } of orgs) {
+    let aiCursor: string | undefined;
+    let stop = false;
+    for (let scanned = 0; !stop && budget > 0 && scanned < MAX_SCAN; scanned += PAGE) {
+      const candidates = await dbInternal.incomingInvoice.findMany({
+        where: { ...window, orgId, kind: "OTHER", extractions: { none: { source: "AI" } } },
+        orderBy: [{ receivedAt: "asc" }, { id: "asc" }],
+        take: PAGE,
+        ...(aiCursor ? { cursor: { id: aiCursor }, skip: 1 } : {}),
+        select: { id: true },
+      });
+      for (const c of candidates) {
+        if (budget <= 0) break;
+        try {
+          const r = await autoExtractAi(orgId, c.id, ACTOR, "AUTO", { transport: opts.transport });
+          if (r === "STOP") {
+            summary.stopped++;
+            stop = true;
+            break;
+          }
+          if (r === "RAN") {
+            summary.ai++;
+            budget--;
+          }
+        } catch (e) {
+          if (e instanceof IncomingBusyError) continue;
+          budget--;
+          summary.failed++;
+          console.error("Eingangsrechnung: automatische KI-Auslesung fehlgeschlagen", c.id, describeError(e));
+        }
+      }
+      if (candidates.length < PAGE) break;
+      aiCursor = candidates[candidates.length - 1].id;
     }
   }
   return summary;

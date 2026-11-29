@@ -182,7 +182,11 @@ async function buildAiInput(orgId: string, inv: InvoiceRow, maxPages: number): P
   };
 }
 
-/** Der KI-Lauf selbst; laeuft je Firma seriell, damit die Limitpruefung und das Schreiben der Zeile nicht auseinanderlaufen. */
+/**
+ * Der KI-Lauf selbst; laeuft je Firma seriell, damit die Limitpruefung und das Schreiben der Zeile nicht auseinanderlaufen.
+ * Bewusste Grenze: Serie und Tageslimit gelten je Prozess. Die Anwendung ist ein Ein-Instanz-Betrieb (In-App-Scheduler,
+ * Rate-Limits im Speicher); bei mehreren Instanzen oder einem Absturz waehrend des Aufrufs kann das Limit knapp ueberschritten werden.
+ */
 async function runAi(orgId: string, inv: InvoiceRow, ctx: HeuristicContext, opts: ExtractOptions): Promise<Outcome> {
   // Host und Freigabe bei JEDEM Lauf neu: eine geaenderte Freigabeliste wirkt sofort.
   const status = await getExtractionStatus(orgId);

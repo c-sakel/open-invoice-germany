@@ -30,6 +30,11 @@ export interface MergedSuggestion {
   hints: ExtractionHintCode[];
   /** false, wenn eine beteiligte Zeile unplausibel ist oder die zusammengesetzten Summen nicht aufgehen. */
   plausible: boolean;
+  /**
+   * true, wenn die IBAN aus der KI stammt: sie gilt als unbestaetigt (Zahlungsdatei und GiroCode bleiben gesperrt, bis der
+   * Bediener sie in der Maske bestaetigt, `ibanConfirmed`). Ohne IBAN false.
+   */
+  ibanUnconfirmed: boolean;
 }
 
 const FIELDS: readonly (keyof ExtractionSuggestion)[] = [
@@ -104,7 +109,7 @@ export function mergeSuggestions(rows: readonly MergeRow[]): MergedSuggestion {
     plausible = false;
     if (!hints.includes("SUM_MISMATCH")) hints.push("SUM_MISMATCH");
   }
-  return { fields: fields as MergedFields, hints, plausible };
+  return { fields: fields as MergedFields, hints, plausible, ibanUnconfirmed: fields.iban?.origin === "AI" };
 }
 
 /** Unvollstaendig im Sinne der automatischen KI-Auslesung: Lieferant, Datum oder Brutto fehlt. */
