@@ -14,6 +14,7 @@ export const INCOMING_HEADER_SELECT = {
   originalSha256: true,
   xmlPath: true,
   kind: true,
+  docType: true,
   syntax: true,
   profile: true,
   isEInvoice: true,

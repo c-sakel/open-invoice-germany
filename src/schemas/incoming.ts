@@ -11,6 +11,8 @@ import {
   MAX_LIST_ITEMS,
   MAX_NOTE_TEXT,
 } from "@/domain/incoming/limits";
+import { DOC_TYPES } from "@/domain/incoming/doc-type";
+import { isValidIban, normalizeIban } from "@/lib/iban";
 
 const text = z.string().max(MAX_DISPLAY_TEXT);
 const cents = z.number().int().min(-MAX_AMOUNT_CENTS).max(MAX_AMOUNT_CENTS).nullable();
@@ -146,10 +148,14 @@ export type ParsedIncomingInvoice = z.infer<typeof parsedIncomingInvoiceSchema>;
 
 // ── Eingabe und Abfrage (REST, MCP) ─────────────────────────────────────────────
 
+/** Belegtyp: Rechnung, Quittung/Kassenbon, Gutschrift, Eigenbeleg, Sonstiger Beleg. */
+export const incomingDocTypeSchema = z.enum(DOC_TYPES);
+
 /** Die Groessenpruefung der Datei (413) macht die Annahme; das Schema begrenzt nur den Text. */
 export const incomingReceiveInputSchema = z.object({
   contentBase64: z.string().min(1).max(MAX_INCOMING_REST_BODY_BYTES),
   fileName: z.string().trim().min(1).max(200),
+  docType: incomingDocTypeSchema.optional().describe("Belegtyp; bei einer E-Rechnung gilt der Typ der Datei"),
 });
 export type IncomingReceiveInput = z.infer<typeof incomingReceiveInputSchema>;
 
@@ -173,6 +179,7 @@ export const incomingListQuerySchema = z.object({
   status: z.enum(INCOMING_STATUSES).optional(),
   validationStatus: z.enum(INCOMING_VALIDATION_STATUSES).optional(),
   kind: z.enum(INCOMING_KINDS).optional(),
+  docType: incomingDocTypeSchema.optional().describe("Belegtyp"),
   receivedFrom: day.optional().describe("Eingang ab (Berliner Kalendertag, YYYY-MM-DD)"),
   receivedTo: day.optional().describe("Eingang bis einschliesslich (Berliner Kalendertag, YYYY-MM-DD)"),
   supplier: z.string().trim().min(1).max(100).optional().describe("Teiltext aus Lieferantenname oder USt-IdNr."),
@@ -193,6 +200,8 @@ const viewPartySchema = incomingPartySchema;
 export const incomingViewSchema = z.object({
   designation: z.enum(["EINVOICE", "INCOMPLETE", "OTHER"]).describe("EINVOICE = EN-16931-Format, INCOMPLETE = Profil ohne vollstaendige EN 16931, OTHER = sonstige Rechnung"),
   designationText: z.string(),
+  docType: incomingDocTypeSchema.describe("Belegtyp"),
+  docTypeLabel: z.string(),
   typeCode: z.string().nullable(),
   typeText: z.string().nullable(),
   selfBilled: z.boolean().describe("Typ 389: vom Kunden ueber Ihre Leistung ausgestellt"),
@@ -263,17 +272,35 @@ export const incomingStatusInputSchema = z
   .strict();
 export type IncomingStatusInput = z.infer<typeof incomingStatusInputSchema>;
 
+const manualCents = z.number().int().min(0).max(MAX_AMOUNT_CENTS);
+
 export const incomingManualSchema = z
   .object({
     supplierName: z.string().trim().min(1).max(200),
-    number: z.string().trim().min(1).max(100),
+    /** Pflicht je Belegtyp prueft die Bearbeitung (updateIncomingInvoice). */
+    number: z.string().trim().min(1).max(100).optional(),
     issueDate: day,
-    grossCents: z.number().int().min(0).max(MAX_AMOUNT_CENTS),
+    grossCents: manualCents,
     currency: z
       .string()
       .refine((v) => /^[A-Z]{3}$/.test(v), "Waehrungscode mit 3 Grossbuchstaben.")
       .default("EUR"),
     dueDate: day.optional(),
+    supplierVatId: z.string().trim().min(1).max(20).optional(),
+    netCents: manualCents.optional(),
+    taxCents: manualCents.optional(),
+    taxes: z
+      .array(z.object({ rateBasisPoints: z.number().int().min(0).max(10_000), netCents: manualCents, taxCents: manualCents }).strict())
+      .max(5)
+      .optional(),
+    iban: z
+      .string()
+      .max(60) // Rohwert mit Leerzeichen/Gruppierung; die IBAN selbst hat nach der Normalisierung hoechstens 34 Zeichen
+      .transform(normalizeIban)
+      .pipe(z.string().max(34))
+      .refine(isValidIban, "IBAN mit gueltiger Pruefziffer.")
+      .optional(),
+    ibanConfirmed: z.boolean().default(false),
   })
   .strict();
 export type IncomingManual = z.infer<typeof incomingManualSchema>;
@@ -284,6 +311,8 @@ export const incomingPatchFieldsSchema = z
     supplierContactId: z.string().min(1).max(64).nullable().optional(),
     internalNote: z.string().max(4000).nullable().optional(),
     manual: incomingManualSchema.nullable().optional(),
+    docType: incomingDocTypeSchema.optional(),
+    extractionId: z.string().min(1).max(64).optional().describe("Ausleseergebnis, aus dem die Felder uebernommen wurden"),
   })
   .strict();
 

@@ -13,6 +13,12 @@ const row = (over: Partial<IncomingViewRow> = {}): IncomingViewRow => ({ kind: "
 const masked = { ibanMode: "masked" } as const;
 
 describe("Lesefassung", () => {
+  it("Belegtyp mit Bezeichnung, ohne Angabe Rechnung", () => {
+    expect(buildIncomingView(row(), null, masked)).toMatchObject({ docType: "INVOICE", docTypeLabel: "Rechnung" });
+    expect(buildIncomingView(row({ docType: "RECEIPT" }), null, masked)).toMatchObject({ docType: "RECEIPT", docTypeLabel: "Quittung/Kassenbon" });
+    expect(buildIncomingView(row({ docType: "OWN_RECEIPT" }), null, masked).docTypeLabel).toBe("Eigenbeleg");
+  });
+
   it("E-Rechnung: Kennzeichen, Summen gehen auf, keine Summen-Hinweise", () => {
     const p = parseIncomingXml(fx("gen-base-ubl.xml"));
     const v = buildIncomingView(row({ typeCode: p.typeCode }), p, masked);
@@ -101,6 +107,9 @@ describe("Lesefassung", () => {
     const other = buildIncomingView(row({ kind: "OTHER", isEInvoice: false, syntax: null, hintCodes: ["PDF_TIMEOUT", "PDF_UNREADABLE", "PDF_ATTACHMENT_SKIPPED"] }), null, masked);
     expect(other.designation).toBe("OTHER");
     expect(other.designationText).toBe("keine E-Rechnung (sonstige Rechnung)");
+    for (const [docType, text] of [["RECEIPT", "Quittung/Kassenbon"], ["OWN_RECEIPT", "Eigenbeleg"], ["OTHER", "sonstiger Beleg"], ["CREDIT_NOTE", "sonstige Rechnung"]] as const) {
+      expect(buildIncomingView(row({ kind: "OTHER", isEInvoice: false, syntax: null, docType }), null, masked).designationText).toBe(`keine E-Rechnung (${text})`);
+    }
     expect(other.lines).toEqual([]);
     expect(other.totals).toBeNull();
     for (const h of other.hints) expect(h.text).not.toMatch(/^Hinweis /);

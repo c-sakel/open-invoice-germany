@@ -143,7 +143,44 @@ function isCandidate(att) {
   const type = String(att.mimeType ?? "").toLowerCase();
   if (att.filename) return true;
   if (att.disposition === "attachment") return true;
-  return type === "application/xml" || type === "application/pdf" || type === "application/octet-stream" || type === "text/xml";
+  return type === "application/xml" || type === "application/pdf" || type === "application/octet-stream" || type === "text/xml" || isImageType(type);
+}
+
+function isImageType(type) {
+  return type === "image/jpeg" || type === "image/png";
+}
+
+/** Content-ID ohne spitze Klammern, klein geschrieben; leer bei fehlender Angabe. */
+function cleanContentId(att) {
+  return typeof att.contentId === "string" ? att.contentId.trim().replace(/^<|>$/g, "").toLowerCase() : "";
+}
+
+/**
+ * Eingebettetes Bild des Mailtexts (Logo, Signatur): Content-ID, nicht ausdruecklich als Anhang gesetzt UND vom HTML-Teil
+ * der Mail mit `cid:` referenziert. Fotos aus Handy-Mail-Apps tragen oft eine Content-ID, werden aber nirgends im Text
+ * verwendet; sie gelten als Bildanlage.
+ */
+function isInlineImage(att, html) {
+  const type = String(att.mimeType ?? "").toLowerCase();
+  if (!isImageType(type) || att.disposition === "attachment") return false;
+  const id = cleanContentId(att);
+  if (id === "" || typeof html !== "string") return false;
+  return referencedCids(html).has(id);
+}
+
+/** Alle per `cid:` im HTML referenzierten Content-IDs, normalisiert (exakter Vergleich, kein Praefix). */
+function referencedCids(html) {
+  const out = new Set();
+  for (const m of html.matchAll(/cid:([^"'\s<>()]+)/gi)) {
+    let ref = m[1];
+    try {
+      ref = decodeURIComponent(ref);
+    } catch {
+      // unveraendert vergleichen
+    }
+    out.add(ref.trim().replace(/^<|>$/g, "").toLowerCase());
+  }
+  return out;
 }
 
 async function parseMail(input) {
@@ -180,6 +217,10 @@ async function parseMail(input) {
     if (att.rfc822DepthExceeded) {
       // Verschachtelte Mail nicht ausgewertet: nicht still verwerfen.
       skipped.push({ index: i, reason: "NESTED" });
+      continue;
+    }
+    if (isInlineImage(att, mail.html)) {
+      skipped.push({ index: i, reason: "INLINE" });
       continue;
     }
     if (!isCandidate(att)) continue;

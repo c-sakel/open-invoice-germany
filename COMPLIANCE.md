@@ -297,7 +297,7 @@ Für EU-weite Inanspruchnahme der Befreiung in anderen Mitgliedstaaten (besonder
 
 ### Empfang von E-Rechnungen (Umsetzung)
 
-**Pflicht:** Seit 1.1.2025 muss jeder inländische Unternehmer E-Rechnungen **empfangen** können (§ 14 Abs. 1 UStG, § 27 Abs. 38 UStG). Ein E-Mail-Postfach genügt (BMF-Schreiben v. 15.10.2024, BStBl I S. 1320, geändert durch BMF-Schreiben v. 15.10.2025). Die Software ist **kein** Pflichtbestandteil dieses Empfangs, bietet aber eine Ablage mit Lesefassung und Prüfung an („Eingang“, `/eingang`, REST `/api/v1/IncomingInvoice`, MCP `receive_incoming_invoice`).
+**Pflicht:** Seit 1.1.2025 muss jeder inländische Unternehmer E-Rechnungen **empfangen** können (§ 14 Abs. 1 UStG, § 27 Abs. 38 UStG). Ein E-Mail-Postfach genügt (BMF-Schreiben v. 15.10.2024, BStBl I S. 1320, geändert durch BMF-Schreiben v. 15.10.2025). Die Software ist **kein** Pflichtbestandteil dieses Empfangs, bietet aber eine Ablage mit Lesefassung und Prüfung an („Belege“, `/eingang`, REST `/api/v1/IncomingInvoice`, MCP `receive_incoming_invoice`).
 
 **Was die Software tut:**
 
@@ -1082,6 +1082,8 @@ Siehe `docs/LIMITATIONEN.md` — insbesondere: kein Mischen von Teil- und Abschl
 | Kontoauszug und Zahlungseingang (§ 146 Abs. 4, § 147 AO) | Kontoauszug bleibt Buchungsbeleg der Buchhaltung; Zahlungen append-only mit Gegenbuchung; keine automatische Buchung; Gegenkonto-Daten nur soweit nötig | **Umgesetzt** (CAMT.053/.054 per Datei sowie optional per FinTS-Abruf, Zuordnung nur nach Bestätigung, Rücklastschrift per Gegenbuchung, Guard in `src/lib/db.ts`; siehe § 22) |
 | Zahlungsbestätigung per Mail (§ 14 UStG, § 368 BGB, § 257 HGB, § 147 AO) | keine Rechnung und keine Quittung; Wiedergabe im E-Mail-Protokoll, Zahlung unverändert, Protokoll + ChangeLog EMAIL | **Umgesetzt** (Regeln nach Zahlungseingang, § 23) |
 | Online-Zahlung (§ 146 Abs. 4, § 147 AO, GoBD Rz. 58 ff., Art. 5/6 DSGVO) | Buchung nur über Zahlungserfassung und Gegenbuchung, Status immer vom Anbieter nachgeladen, Ereignisprotokoll append-only, Link als Snapshot im Archiv, Datenminimierung gegenüber dem Anbieter | **Umgesetzt** (Mollie und Stripe; kein Skonto, Überzahlung nur gemeldet; Datenschutz: an Stripe gehen nur Betrag, Währung, Rechnungsnummer, die interne Vorgangskennung (nicht personenbezogen) und die Rückkehradresse (enthält das Bezahl-Token), Zahlerdaten erhebt Stripe beim Kunden selbst (Art. 5 Abs. 1 lit. c, Art. 6 Abs. 1 lit. b DSGVO); die Rolle von Mollie und Stripe (Auftragsverarbeitung oder eigene Verantwortlichkeit nach deren Bedingungen) zu klären ist **Betreiberpflicht vor dem Livebetrieb**) |
+| Bildliche Erfassung (GoBD Rz. 130 ff.) | Foto als ein PDF-Original, write-once mit SHA-256, Metadaten entfernt, Seiten-Hashes im Änderungsprotokoll; Vernichtung des Papiers nur nach Verfahrensdokumentation des Unternehmens | **Umgesetzt** (Abschnitt 26); die Entscheidung über die Vernichtung der Papieroriginale trifft das Unternehmen |
+| KI-Auslesen von Belegen (Art. 6, 28, 30, 32 DSGVO) | Standard aus, Datenschutzbestätigung, nur Belegtext/-bild an den freigegebenen Endpunkt, Protokoll ohne Inhalt, Vorschlag nie automatisch übernommen | **Umgesetzt** (Abschnitt 26); Auftragsverarbeitung und Eignung des Dienstes klärt der Betreiber |
 | Übermittlung per Kundenportal | Download über ein Internetportal ist ein zulässiger Übermittlungsweg (UStAE 14.1 Abs. 4 S. 6, BMF 15.10.2025); Einigung mit dem Kunden zivilrechtlich; Abrufprotokoll datensparsam | **Umgesetzt** (Portal standardmäßig aus; Dateien aus dem Belegarchiv; Abrufprotokoll ohne IP, 24 Monate; Widerruf/Ablauf; siehe § 13) |
 | Mahnwesen Verzug/Zinsen | **Verbraucher-Flag** pro Schuldner steuert: 5/9 Pp, 40-€-Pauschale (nur B2B), Pflicht-30-Tage-Hinweis (B2C); Basiszins halbjahresgenau (1,27 % H1 2026); Zinsen erst ab Verzugseintritt | **Umgesetzt:** Kundentyp Verbraucher steuert 5/9 Pp und 40-€-Pauschale (nur B2B, einmal je Rechnung), Basiszins halbjahresgenau; Zinsen ab frühestem Verzugseintritt (Mahnung nach Fälligkeit oder 30-Tage-Regel; Zugang angenommen: E-Mail +1, Post +3; Zinsen ab dem Tag danach); der Verzugshinweis nach § 286 Abs. 3 BGB ist optional (Standard aus) und wird beim Festschreiben eingefroren (Stand 2026-11) |
 | Mahngebühren | erste Mahnung **kostenfrei** (Zahlungserinnerung), Mahnkosten erst ab 2. Mahnung; nur konkrete Porto-/Materialkosten | **Umgesetzt** (Gebühren erst ab Mahnstufe 2, erste Stufe kostenfrei) |
@@ -1465,4 +1467,29 @@ Dies ist keine Rechts- oder Steuerberatung; Kontenrahmen, Steuerschlüssel, Zahl
 
 ---
 
-*Ende COMPLIANCE.md — Stand 2026-11-15. Ohne Gewähr. Keine Steuer-/Rechtsberatung.*
+## 26. Belege und Auslesen: bildliche Erfassung, KI-Auslesen, Datenschutz
+
+**Umsetzung dieser Software:**
+
+- **Bildliche Erfassung (GoBD Rz. 130 ff.).** Ein fotografierter Beleg wird als ein PDF abgelegt; dieses PDF ist das Original der Annahme. Es liegt write-once im Belegarchiv, trägt eine SHA-256-Prüfsumme (beim Zugriff geprüft) und wird nie gelöscht oder verändert. Der Browser verkleinert die Fotos vor dem Senden (lange Kante höchstens 2.480 px, bei hohen Formaten wie Kassenbons mehr) und kodiert sie als JPEG neu; auf dem Server werden die Bilder ohne erneute Kodierung eingebettet, entfernt werden nur Metadaten (EXIF mit Standort und Kameradaten, XMP, Farbprofile, Kommentare) und Daten nach dem Bildende. Die Seitenzahl und die Prüfsummen der Seiten stehen im Änderungsprotokoll. Ob das Papieroriginal danach vernichtet werden darf, entscheidet das Unternehmen in seiner Verfahrensdokumentation (Abschnitt 6); die Software trifft diese Entscheidung nicht.
+- **Aufbewahrung der Auslesedaten (GoBD Rz. 131).** Durch Auslesen gewonnene Informationen sind nach Verifikation und Korrektur ebenfalls aufzubewahren. Die Ausleseläufe (unveränderlich) und die vom Anwender bestätigten Kopfdaten bleiben deshalb gespeichert und nachvollziehbar.
+- **Auslesen ist nur ein Vorschlag.** Werte aus PDF-Textebene, E-Rechnung oder KI ändern den Beleg nicht. Jeder Lauf ist eine unveränderliche Zeile (nur Vorschlag und Hinweise, keine Rohantwort); Werte werden erst mit dem Speichern durch den Anwender übernommen, und das Änderungsprotokoll nennt die übernommenen Felder und die Herkunft. Eine per KI gelesene IBAN gilt bis zur Bestätigung als unbestätigt; ohne Bestätigung entsteht kein GiroCode. Bei einer E-Rechnung gelten die Daten der Datei.
+- **Belegtyp.** Rechnung, Quittung/Kassenbon, Gutschrift, Eigenbeleg oder Sonstiger Beleg; bei einer E-Rechnung folgt der Typ der Datei. Die Software bewertet nicht, ob ein Beleg zum Vorsteuerabzug berechtigt.
+
+**KI-Auslesen (optional, DSGVO):**
+
+| Grundsatz | Umsetzung | Norm |
+|-----------|-----------|------|
+| Rechtsgrundlage und Zweck | Auslesen der Kopfdaten zur Buchführungsvorbereitung des Verantwortlichen; ohne Einrichtung und Einschalten findet keine Übertragung statt | Art. 6 Abs. 1 lit. b, c oder f DSGVO (Bewertung beim Betreiber) |
+| Standard aus, Bestätigung | Ab Werk aus; Einschalten erst nach erfolgreichem Verbindungstest (mit erfundenem Text) und ausdrücklicher Datenschutzbestätigung mit Zeitpunkt; jede Änderung von Endpunkt, Modell oder Schlüssel schaltet wieder aus | Art. 5 Abs. 2, Art. 25 DSGVO |
+| Datenweitergabe, Auftragsverarbeitung | Übertragen werden nur Text oder Seitenbilder des gewählten Belegs (nie interne Notizen, Kontakte oder andere Belege) an den eingetragenen Endpunkt, den der Betreiber per `EXTRACTION_HOSTS` bzw. `EXTRACTION_LOCAL_HOSTS` freigeben muss; mit dem Betreiber des Dienstes ist ein Vertrag zur Auftragsverarbeitung zu schließen, bei Anbietern außerhalb des EWR sind Übermittlungsgarantien zu klären | Art. 28, Art. 44 ff. DSGVO |
+| Verzeichnis | Der Dienst gehört in das Verzeichnis der Verarbeitungstätigkeiten des Betreibers; die Oberfläche nennt den Host | Art. 30 DSGVO |
+| Datenminimierung, Protokoll | Seitenzahl und Tageslimit begrenzt; das Protokoll enthält Zeitpunkt, Quelle, Host, Modell, Status und Fehlercode, nie Beleginhalt, Anfrage oder Rohantwort; der Schlüssel liegt nur verschlüsselt in der Datenbank und erscheint in keiner Schnittstelle | Art. 5 Abs. 1 lit. c, Art. 32 DSGVO |
+| Sicherheit | nur https zu öffentlichen Adressen (lokale Server nur über eigene Freigabe), Adresse einmal aufgelöst und gepinnt, keine Weiterleitung, Fristen und Größengrenzen; Belegtext wird dem Dienst als Daten, nicht als Anweisung übergeben; Antworten werden streng geprüft | Art. 32 DSGVO |
+| Keine automatische Entscheidung | Der Vorschlag wird nie automatisch übernommen; der Anwender prüft und speichert | vgl. Art. 22 DSGVO; Art. 5 Abs. 1 lit. d DSGVO (Richtigkeit) |
+
+Die Software bewertet nicht, ob der gewählte Dienst datenschutzrechtlich geeignet ist; das klärt der Betreiber. Dies ist keine Rechts- oder Steuerberatung.
+
+---
+
+*Ende COMPLIANCE.md — Stand 2026-11-29. Ohne Gewähr. Keine Steuer-/Rechtsberatung.*

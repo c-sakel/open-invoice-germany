@@ -259,16 +259,37 @@ Spalten Produkte:
 
 Eine Kundennummer, die schon vergeben ist, oder ein Kunde mit gleicher E-Mail und gleichem Namen wird als Fehler gemeldet. Mehr Grenzen: [LIMITATIONEN.md](LIMITATIONEN.md).
 
-## 2c. Eingangsrechnungen (`Eingang`)
+## 2c. Belege und Eingangsrechnungen (`Belege`)
 
-Hier legst du Rechnungen deiner Lieferanten ab, liest sie und prüfst sie gegen EN 16931 und XRechnung. Die Anwendung bucht nichts und kontiert nichts; sie ersetzt weder den Posteingang noch die Prüfung durch deinen Steuerberater.
+Hier legst du Rechnungen deiner Lieferanten und sonstige Belege (Quittung, Gutschrift, Eigenbeleg, Sonstiger Beleg) ab, liest sie und prüfst sie gegen EN 16931 und XRechnung. Die Anwendung bucht nichts und kontiert nichts; sie ersetzt weder den Posteingang noch die Prüfung durch deinen Steuerberater.
 
 ### Rechnung ablegen
 
-- **Per Oberfläche:** Dateien auf die Fläche im Menü „Eingang“ ziehen oder per Auswahl hinzufügen (bis 20 Dateien je Vorgang, je Datei höchstens 15 MB). Ergebnis je Datei: angenommen, „bereits vorhanden“ (dieselbe Datei wurde schon abgelegt) oder abgelehnt mit Grund (z. B. ZIP-Datei, XML mit DTD, keine UTF-8-Kodierung, keine Rechnung).
+- **Per Oberfläche:** Dateien auf die Fläche im Menü „Belege“ ziehen oder per Auswahl hinzufügen (bis 20 Dateien je Vorgang, je Datei höchstens 15 MB). Ergebnis je Datei: angenommen, „bereits vorhanden“ (dieselbe Datei wurde schon abgelegt) oder abgelehnt mit Grund (z. B. ZIP-Datei, XML mit DTD, keine UTF-8-Kodierung, keine Rechnung).
 - **Per REST oder MCP:** siehe [API.md](API.md#eingangsrechnungen) und [MCP.md](MCP.md#eingangsrechnungen). Dateien bis 15 MB (MCP: 2 MB).
-- **Erkannt werden:** XML nach UBL oder CII (XRechnung, EN 16931), PDF mit eingebetteter XML (ZUGFeRD, Factur-X) und sonstige PDF oder Bilder. Ein PDF ohne eingebettete Rechnungsdaten ist eine „sonstige Rechnung“, keine E-Rechnung.
+- **Erkannt werden:** XML nach UBL oder CII (XRechnung, EN 16931), PDF mit eingebetteter XML (ZUGFeRD, Factur-X) und sonstige PDF oder Bilder (keine E-Rechnung). Ein PDF ohne eingebettete Rechnungsdaten ist eine „sonstige Rechnung“, keine E-Rechnung.
 - Die Datei wird unverändert und unveränderlich abgelegt (SHA-256) und **nie gelöscht**. Auch eine fehlerhafte oder irrtümlich abgelegte Datei bleibt aufbewahrt.
+
+### Beleg fotografieren
+
+Auf der Ablage („Belege“) wählst du den **Belegtyp** (Rechnung, Quittung/Kassenbon, Gutschrift, Eigenbeleg, Sonstiger Beleg) und „Foto aufnehmen“, dann „Kamera öffnen“ bzw. „Seite hinzufügen“. Am Telefon öffnet sich die Kamera, am Rechner die Dateiauswahl. Jede Aufnahme ist eine Seite (bis 20, je Seite 4 MB nach der Verkleinerung, zusammen höchstens 15 MB je Aufnahme; sonst antwortet der Server mit „Aufnahme zu groß“); Seiten lassen sich entfernen und umsortieren. „Beleg senden“ setzt sie zu **einem PDF** zusammen. Der Browser kodiert die Fotos vor dem Senden neu (lange Kante höchstens 2.480 Pixel), der Server bereinigt sie zusätzlich: EXIF, Standort und Kameradaten werden nicht gespeichert. Das PDF ist das unveränderte Original des Belegs (SHA-256, nie gelöscht).
+
+Den Belegtyp änderst du später im Detail, solange der Beleg „Neu“ oder „Geprüft“ ist und kein E-Rechnungs-XML vorliegt; bei einer E-Rechnung ergibt er sich aus dem Typ der Datei.
+
+### Vorschläge prüfen und speichern
+
+Nach der Ablage liest die Anwendung die Kopfdaten **lokal** aus der Textebene eines PDF oder aus der E-Rechnung. Im Detail steht die Maske für Lieferant, USt-IdNr., Belegnummer, Datum, Fälligkeit, Netto, Steuer (je Satz bis zu fünf Zeilen), Brutto und IBAN. Ausgelesene Werte erscheinen **vorbelegt und markiert** („Vorschlag aus PDF-Text“, „KI-Vorschlag“, „Vorschlag aus E-Rechnung“); die Marke verschwindet, sobald du das Feld änderst. Hinweise (z. B. „Summen passen nicht“) stehen darüber. Es wird nichts übernommen, bevor du **Speichern** wählst; die Belegnummer ist nur bei Rechnung und Gutschrift Pflicht. „Text neu auslesen“ wiederholt den lokalen Lauf.
+
+Eine IBAN trägst du ein oder bestätigst sie mit „IBAN mit dem Beleg abgeglichen“. Eine als Vorschlag gelesene IBAN ist nie vorausgewählt; ohne Bestätigung gibt es keinen GiroCode. Fotos und Scans ohne Textebene liest die lokale Auslesung nicht; dort erfasst du von Hand oder nutzt die KI.
+
+### KI zum Auslesen einrichten (optional)
+
+Standardmäßig ist die KI **aus**. Unter „Einstellungen → **Belege auslesen**“ trägst du Endpunkt (Basisadresse eines Dienstes im Chat-Completions-Format; die Anwendung ruft `<Basisadresse>/chat/completions` auf, z. B. `http://localhost:11434/v1`), Modell und ggf. Schlüssel ein; der Schlüssel wird verschlüsselt gespeichert und nie angezeigt. Dazu Tageslimit (Standard 50) und Seitenzahl je Beleg (Standard 3, höchstens 5).
+
+1. **Server freigeben (Betreiber):** Der Server des Endpunkts muss in der Umgebung der Installation stehen: `EXTRACTION_HOSTS` für öffentliche Dienste (nur https), `EXTRACTION_LOCAL_HOSTS` für Server im eigenen Netz oder auf dem Rechner (`host` oder `host:port`, z. B. `localhost:11434`). Ohne Eintrag zeigt die Seite einen roten Hinweis und die Auslesung bleibt aus. `EXTRACTION_NETWORK=0` sperrt jeden Verbindungsaufbau.
+2. **Testen:** „Verbindung testen“ sendet einen erfundenen Beispieltext (keine Daten aus deinen Belegen).
+3. **Einschalten:** Erst nach erfolgreichem Test und mit der **Datenschutzbestätigung** (Belege werden an den Endpunkt übertragen; die Auftragsverarbeitung mit dessen Betreiber ist geklärt). Ändern von Endpunkt, Modell oder Schlüssel schaltet die Auslesung wieder aus.
+4. **Nutzen:** Im Detail eines Belegs ohne E-Rechnung erscheint „Mit KI auslesen“ (mit Host und „Heute x von y“). Optional liest ein Schalter unvollständige Belege nach der Annahme automatisch. Das Ergebnis ist wie jeder Vorschlag markiert und wird nie automatisch übernommen; eine per KI gelesene IBAN steht als „unbestätigt“ da. Bei einer E-Rechnung gelten die Daten der Datei.
 
 ### Liste und Prüfstatus
 
@@ -307,7 +328,7 @@ Im Detail ordnest du die Rechnung einem vorhandenen **Kontakt** zu (Auswahl mit 
 
 ### Kopfdaten von Hand
 
-Liefert die Datei weder Rechnungsnummer noch Betrag (sonstige PDF oder Bilder, nicht auslesbare E-Rechnung), erfasst du Lieferant, Nummer, Datum, Bruttobetrag, Währung und Fälligkeit selbst. Die Angaben sind als „von Hand erfasst“ gekennzeichnet. Liefert die Datei die Daten, bleibt sie maßgeblich und die Erfassung ist gesperrt.
+Liefert die Datei weder Rechnungsnummer noch Betrag (sonstige PDF oder Bilder, nicht auslesbare E-Rechnung), erfasst du Lieferant, USt-IdNr., Nummer, Datum, Brutto-, Netto- und Steuerbetrag, Währung, Fälligkeit und IBAN selbst (auch aus einem Vorschlag, siehe oben). Die Angaben sind als „von Hand erfasst“ gekennzeichnet. Liefert die Datei die Daten, bleibt sie maßgeblich und die Erfassung ist gesperrt.
 
 ### Zahlung prüfen
 
@@ -323,7 +344,7 @@ Die Glocke meldet „Eingangsrechnung fällig“ ab 3 Tage vor der Fälligkeit u
 
 ### Übergabe an die Buchhaltung
 
-Im Menü „Eingang“ wählst du einen Zeitraum nach Eingangsdatum (höchstens 366 Tage) und lädst ein **ZIP** mit den Originalen (`belege/`, bei Hybrid-Rechnungen auch die XML), der Tabelle `eingangsrechnungen.csv` und einer Lies-mich-Datei. Abgelehnte Rechnungen sind nur auf Wunsch dabei. Das ZIP enthält keine internen Notizen und keine Zahlungsvermerke; Grenzen: 2.000 Dateien, 500 MB. Auch der **Prüferexport** (Einstellungen → Prüfung) enthält die Eingangsrechnungen mit Originalen im Ordner `eingang/`.
+Im Menü „Belege“ wählst du einen Zeitraum nach Eingangsdatum (höchstens 366 Tage) und lädst ein **ZIP** mit den Originalen (`belege/`, bei Hybrid-Rechnungen auch die XML), der Tabelle `eingangsrechnungen.csv` und einer Lies-mich-Datei. Abgelehnte Rechnungen sind nur auf Wunsch dabei. Das ZIP enthält keine internen Notizen und keine Zahlungsvermerke; Grenzen: 2.000 Dateien, 500 MB. Auch der **Prüferexport** (Einstellungen → Prüfung) enthält die Eingangsrechnungen mit Originalen im Ordner `eingang/`.
 
 REST und MCP bieten dieselben Schritte: [API.md](API.md#eingangsrechnungen), [MCP.md](MCP.md#eingangsrechnungen).
 
@@ -333,17 +354,17 @@ Die Anwendung kann ein **eigens für Rechnungen eingerichtetes** Postfach per IM
 
 1. **Einrichten:** Einstellungen → **Rechnungs-Postfach**. Trage Server, Port (993 mit TLS oder 143 mit STARTTLS), Benutzer, Passwort bzw. App-Passwort, Ordner (Standard INBOX), Abrufbeginn und Absender-Domains ein (eine je Zeile, dringend empfohlen). Postfächer, die nur eine OAuth-Anmeldung erlauben, funktionieren nicht. Das Passwort wird nie angezeigt und nie vorbefüllt; ändern sich Server, Port, Sicherheit oder Benutzer, wird das gespeicherte Passwort entfernt und muss neu eingegeben werden.
 2. **Testen und einschalten:** „Verbindung testen“ geht nur zum gespeicherten Server. Erst nach einem erfolgreichen Test lässt sich „Einschalten“ wählen. Abgerufen wird im Takt des Schedulers (Standard alle 15 Minuten) oder sofort mit „Jetzt abrufen“. Die Verbindung nach außen läuft nur über Port 993 oder 143; Betreiberhinweise in [BETRIEB-VORLAGE.md](BETRIEB-VORLAGE.md).
-3. **Sichten:** Anlagen (XML und PDF) ungelesener Mails erscheinen unter Eingang → **Postfach** in den Reitern „Zu sichten“, „Übernommen“, „Verworfen“ und „Übersprungen“ (mit Grund, z. B. Dateityp oder Größe, und doppelte Dateien; auch Mails, die zu groß oder nicht lesbar sind, stehen dort und lösen eine Benachrichtigung aus). Jede Zeile zeigt Absender-Domain, Betreff, Dateiname und eine Vorschau. Die Absender-Domain ist eine Angabe der Mail und nicht geprüft.
-4. **Entscheiden:** „Übernehmen“ legt die Datei wie ein Upload als Eingangsrechnung ab (unveränderlich, Prüfung, Herkunft sichtbar); mehrere markierte Anlagen lassen sich gemeinsam übernehmen. „Verwerfen“ (mit Bestätigung und optionalem Grund) entfernt die Anlage aus der Sichtung; bis 30 Tage danach holt „Wiederherstellen“ sie zurück, später wird die Kopie entfernt (die Mail bleibt im Postfach). Alle Entscheidungen stehen im Aktivitätsprotokoll.
+3. **Sichten:** Anlagen (XML, PDF und Bilder) ungelesener Mails erscheinen unter Belege → **Postfach** in den Reitern „Zu sichten“, „Übernommen“, „Verworfen“ und „Übersprungen“ (mit Grund, z. B. Dateityp oder Größe, und doppelte Dateien; auch Mails, die zu groß oder nicht lesbar sind, stehen dort und lösen eine Benachrichtigung aus). Jede Zeile zeigt Absender-Domain, Betreff, Dateiname und eine Vorschau. Die Absender-Domain ist eine Angabe der Mail und nicht geprüft.
+4. **Entscheiden:** „Übernehmen“ legt die Datei wie ein Upload als Beleg ab (unveränderlich, Prüfung, Herkunft sichtbar); bei Dateien ohne E-Rechnung wählst du den Belegtyp. Mehrere markierte Anlagen lassen sich gemeinsam übernehmen; die Sammel-Übernahme übernimmt Bildanlagen als Rechnung. Eingebettete Bilder (z. B. Logos in der Signatur) und sehr kleine Bilder werden übersprungen. „Verwerfen“ (mit Bestätigung und optionalem Grund) entfernt die Anlage aus der Sichtung; bis 30 Tage danach holt „Wiederherstellen“ sie zurück, später wird die Kopie entfernt (die Mail bleibt im Postfach). Alle Entscheidungen stehen im Aktivitätsprotokoll.
 5. **Herkunft:** Eine übernommene Eingangsrechnung zeigt im Detail „per E-Mail empfangen am …, abgerufen am …, Absender-Domain …“ und den Kanal „Postfach“.
 
-Ist die Sichtung voll (500 Anlagen oder 2 GB), pausiert der Abruf, bis Anlagen entschieden sind. Je Absender-Domain werden in 24 Stunden höchstens 50 neue Mails aufgenommen; weitere bleiben ungelesen und werden später abgerufen. Grenzen: [LIMITATIONEN.md](LIMITATIONEN.md#eingangsrechnungen). Dieselben Schritte bieten REST und MCP ([API.md](API.md#rechnungs-postfach), [MCP.md](MCP.md#rechnungs-postfach)); Einrichtung und Abruf nur in der Oberfläche.
+Ist die Sichtung voll (500 Anlagen oder 2 GB), pausiert der Abruf, bis Anlagen entschieden sind. Je Absender-Domain werden in 24 Stunden höchstens 50 neue Mails aufgenommen; weitere bleiben ungelesen und werden später abgerufen. Grenzen: [LIMITATIONEN.md](LIMITATIONEN.md#belege). Dieselben Schritte bieten REST und MCP ([API.md](API.md#rechnungs-postfach), [MCP.md](MCP.md#rechnungs-postfach)); Einrichtung und Abruf nur in der Oberfläche.
 
 ### Weitere Hinweise
 
 - **Mögliche Dublette:** Dieselbe Rechnungsnummer desselben Lieferanten in einer anderen Datei wird angenommen und gekennzeichnet.
 - **Prüfer abschalten oder fehlt:** Mit `INCOMING_VALIDATION=off` entfällt die Prüfung (Status „nicht geprüft“); Betriebshinweise in [BETRIEB-VORLAGE.md](BETRIEB-VORLAGE.md).
-- Grenzen: [LIMITATIONEN.md](LIMITATIONEN.md#eingangsrechnungen), rechtlicher Hintergrund: [COMPLIANCE.md](../COMPLIANCE.md) Abschnitt 4.
+- Grenzen: [LIMITATIONEN.md](LIMITATIONEN.md#belege), rechtlicher Hintergrund: [COMPLIANCE.md](../COMPLIANCE.md) Abschnitt 4.
 
 ## 2d. Konten automatisch abrufen (`Einstellungen → Kontoabruf`)
 
@@ -374,7 +395,7 @@ Der Abruf ersetzt nicht den Kontoauszug der Bank (siehe LIMITATIONEN). Status un
 
 ## 4. E-Rechnung — was du wissen musst
 
-- Seit **2025** musst du im B2B E-Rechnungen **empfangen** können (Ablage und Prüfung: „Eingang“, Abschnitt 2c); **versenden** wird ab 2027/2028 Pflicht (Details + Quellen: [COMPLIANCE.md](../COMPLIANCE.md)).
+- Seit **2025** musst du im B2B E-Rechnungen **empfangen** können (Ablage und Prüfung: „Belege“, Abschnitt 2c); **versenden** wird ab 2027/2028 Pflicht (Details + Quellen: [COMPLIANCE.md](../COMPLIANCE.md)).
 - Der **XRechnung-XML-Teil ist führend** — das PDF ist nur die menschenlesbare Beilage.
 - Die App validiert jede XRechnung gegen die EN-16931-Kernregeln, bevor sie ausgeliefert wird. Die vollständige amtliche Prüfung (KoSIT-Validator) läuft im CI.
 - **ZUGFeRD/Factur-X** (PDF/A-3b mit eingebettetem XML) erzeugt die App selbst; jedes Rechnungs-PDF außer Entwürfen enthält die XML.

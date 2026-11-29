@@ -19,7 +19,7 @@ export function stagingRoot(): string {
   return path.join(attachmentsRoot(), STAGING_DIR);
 }
 
-export function stagingRelPath(orgId: string, sha256: string, ext: "xml" | "pdf"): string {
+export function stagingRelPath(orgId: string, sha256: string, ext: "xml" | "pdf" | "png" | "jpg"): string {
   if (!/^[0-9a-f]{64}$/.test(sha256) || !/^[A-Za-z0-9_-]{1,64}$/.test(orgId)) throw new Error("Ungueltiger Pfadbestandteil");
   return `${STAGING_DIR}/${orgId}/${sha256}.${ext}`;
 }

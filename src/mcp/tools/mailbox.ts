@@ -17,7 +17,7 @@ import { getInboundAttachment, listInboundAttachments } from "@/domain/mailbox/l
 import { loadMailboxSettings } from "@/domain/mailbox/settings";
 import { serializeReceiveResult } from "@/api/serializers/incoming";
 import { serializeInboundMail, serializeMailboxStatus } from "@/api/serializers/mailbox";
-import { INBOUND_ATTACHMENT_STATUSES, inboundDiscardInputSchema } from "@/schemas/mailbox";
+import { INBOUND_ATTACHMENT_STATUSES, inboundAcceptInputSchema, inboundDiscardInputSchema } from "@/schemas/mailbox";
 import type { McpToolsContext, Result } from "./context";
 
 
@@ -107,14 +107,14 @@ export function registerMailboxTools(server: McpServer, ctx: McpToolsContext): v
       title: "Postfach-Anlage übernehmen",
       description:
         "Übernimmt eine Anlage aus der Sichtung als Eingangsrechnung (dieselbe Annahme wie beim Upload, Kanal MAILBOX): " +
-        "die Datei wird unverändert und unveränderlich abgelegt und nie gelöscht. Es wird nichts gebucht. Nur Anlagen im Status INBOX.",
-      inputSchema: { inboundMailId: idSchema },
+        "die Datei wird unverändert und unveränderlich abgelegt und nie gelöscht. Es wird nichts gebucht. Nur Anlagen im Status INBOX. Optional `docType` (INVOICE, RECEIPT, CREDIT_NOTE, OWN_RECEIPT, OTHER); bei einer E-Rechnung gilt der Typ der Datei.",
+      inputSchema: { inboundMailId: idSchema, docType: inboundAcceptInputSchema.shape.docType },
     },
-    async ({ inboundMailId }): Promise<Result> => {
+    async ({ inboundMailId, docType }): Promise<Result> => {
       try {
         const org = await ctx.requireOrg();
         // Die Grenze je Firma (gleich fuer REST und MCP) setzt die Annahme selbst.
-        const r = await acceptInboundAttachment(org.id, inboundMailId, MCP_ACTOR);
+        const r = await acceptInboundAttachment(org.id, inboundMailId, MCP_ACTOR, new Date(), inboundAcceptInputSchema.parse(docType === undefined ? {} : { docType }));
         return json({ incomingInvoiceId: r.incomingInvoiceId, incomingInvoice: serializeReceiveResult(r.result) });
       } catch (e) {
         return mailboxFailure(ctx, e);

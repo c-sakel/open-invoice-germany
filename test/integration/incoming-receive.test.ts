@@ -92,7 +92,7 @@ describe("Annahme", () => {
     expect(fs.readFileSync(path.join(archiveRoot(), row.originalPath)).equals(bytes)).toBe(true);
     const log = await dbInternal.changeLog.findFirstOrThrow({ where: { orgId: orgA, entity: "INCOMING_INVOICE", entityId: res.id } });
     expect(log.action).toBe("RECEIVE");
-    expect(JSON.parse(log.diffJson)).toEqual({ sha256: sha(bytes), size: bytes.length, channel: "UPLOAD", kind: "EINVOICE" });
+    expect(JSON.parse(log.diffJson)).toEqual({ sha256: sha(bytes), size: bytes.length, channel: "UPLOAD", kind: "EINVOICE", docType: "INVOICE" });
     expect((await verifyOrgChain(orgA, "CLI")).valid).toBe(true);
   });
 
@@ -356,5 +356,36 @@ describe("Ausgabe mit Hash-Pruefung", () => {
 
     await expect(getIncomingAttachment(org, a.id, 5)).rejects.toBeInstanceOf(NotFoundError);
     await expect(getIncomingAttachment(orgB, a.id, 0)).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe("Belegtyp und Seitenaufnahme", () => {
+  let orgC = "";
+  beforeAll(async () => {
+    orgC = await mkOrg("Eingang Belegtyp C GmbH");
+  });
+
+  it("Bild mit docType RECEIPT wird als RECEIPT gespeichert; ohne Angabe INVOICE", async () => {
+    const res = await receiveIncomingInvoice(orgC, pngVariant(9001), { ...opts("kassenbon.png"), docType: "RECEIPT" });
+    const row = await dbInternal.incomingInvoice.findUniqueOrThrow({ where: { id: res.id }, select: { docType: true } });
+    expect(row.docType).toBe("RECEIPT");
+    const plain = await receiveIncomingInvoice(orgC, pngVariant(9002), opts("scan.png"));
+    const row2 = await dbInternal.incomingInvoice.findUniqueOrThrow({ where: { id: plain.id }, select: { docType: true } });
+    expect(row2.docType).toBe("INVOICE");
+  });
+
+  it("E-Rechnung mit TypeCode 381 ist CREDIT_NOTE, auch bei docType RECEIPT (die Datei gilt)", async () => {
+    const res = await receiveIncomingInvoice(orgC, fx("gen-credit-note-doc-discount-cii.xml"), { ...opts(), docType: "RECEIPT" });
+    const row = await dbInternal.incomingInvoice.findUniqueOrThrow({ where: { id: res.id }, select: { docType: true, typeCode: true } });
+    expect(row).toEqual({ docType: "CREDIT_NOTE", typeCode: "381" });
+  });
+
+  it("Aenderungsprotokoll enthaelt docType und capture", async () => {
+    const pageSha256 = [sha(Buffer.from("seite-1")), sha(Buffer.from("seite-2"))];
+    const res = await receiveIncomingInvoice(orgC, pngVariant(9003), { ...opts("mehrseitig.png"), docType: "OTHER", capture: { pages: 2, pageSha256 } });
+    const log = await dbInternal.changeLog.findFirstOrThrow({ where: { orgId: orgC, entity: "INCOMING_INVOICE", entityId: res.id } });
+    const diff = JSON.parse(log.diffJson) as Record<string, unknown>;
+    expect(diff.docType).toBe("OTHER");
+    expect(diff.capture).toEqual({ pages: 2, pageSha256 });
   });
 });

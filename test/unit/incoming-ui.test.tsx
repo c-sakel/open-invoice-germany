@@ -156,7 +156,7 @@ describe("Druckansicht und Liste", () => {
   it("Liste zeigt Zeilen und Reiter mit Zählern, Lieferantentext escaped", () => {
     const row = {
       objectName: "IncomingInvoice" as const, id: "i1", receivedAt: "2026-11-16T10:00:00.000Z", channel: "UPLOAD", originalFileName: "r.xml", originalMime: "application/xml", originalSize: 10,
-      originalSha256: "b".repeat(64), hasXml: true, kind: "EINVOICE" as const, syntax: "CII", profile: "XRECHNUNG", isEInvoice: true, typeCode: "380", number: "R-1", issueDate: "2026-11-01", dueDate: "2026-11-30",
+      originalSha256: "b".repeat(64), hasXml: true, kind: "EINVOICE" as const, docType: "INVOICE" as const, syntax: "CII", profile: "XRECHNUNG", isEInvoice: true, typeCode: "380", number: "R-1", issueDate: "2026-11-01", dueDate: "2026-11-30",
       deliveryDate: null, currency: "EUR", netCents: 100, taxCents: 19, grossCents: 119, payableCents: 119, supplierName: "<b>Muster</b> GmbH", supplierVatId: null, buyerName: null, buyerVatId: null,
       hints: [], validationStatus: "VALID" as const, duplicateOfId: "i0", status: "NEW" as const, dueAt: null, supplierContactId: null, manual: null, manualEntered: false,
       checkedAt: null, checkedBy: null, approvedAt: null, approvedBy: null, rejectedAt: null, rejectedBy: null, rejectReason: null, paidMarkedAt: null, createdAt: null, updatedAt: null,
@@ -172,9 +172,9 @@ describe("Druckansicht und Liste", () => {
     expect(html).not.toContain("<b>Muster");
   });
 
-  it("Navigation: Eingang steht nach Bankabgleich", () => {
+  it("Navigation: Belege steht nach Bankabgleich", () => {
     const labels = NAV_GROUPS.find((g) => g.key === "verkauf")!.items.map((i) => i.label);
-    expect(labels.indexOf("Eingang")).toBe(labels.indexOf("Bankabgleich") + 1);
+    expect(labels.indexOf("Belege")).toBe(labels.indexOf("Bankabgleich") + 1);
   });
 });
 
@@ -281,6 +281,14 @@ describe("Zahlungsangaben", () => {
     expect(html).toContain("GiroCode über");
   });
 
+  it("Vorschlags-IBAN ohne Bestätigung: kein GiroCode, Hinweis im Text", () => {
+    const html = renderToStaticMarkup(
+      <IncomingPayment payment={{ ...payment, girocodes: [], blockedBy: "IBAN_UNCONFIRMED" }} images={[]} skonto={noSkonto} ibanWarning={null} />,
+    );
+    expect(html).not.toContain("GiroCode über");
+    expect(html).toContain("noch nicht mit dem Beleg abgeglichen");
+  });
+
   it("USD: kein GiroCode, Grund im Text, Pflichthinweis bleibt", () => {
     const html = renderToStaticMarkup(
       <IncomingPayment payment={{ ...payment, currency: "USD", girocodes: [], blockedBy: "CURRENCY" }} images={[]} skonto={noSkonto} ibanWarning={null} />,
@@ -332,6 +340,48 @@ describe("Lieferant, Kopfdaten, Notiz, Übergabe", () => {
     const open = renderToStaticMarkup(<IncomingManualHeader id="i" manual={null} editable />);
     expect(open).toContain("von Hand eingetragen");
     expect(open).toContain("<form");
+  });
+
+  it("Maske: Vorschläge sind mit Herkunft markiert und über aria-describedby verknüpft; Hinweise als Liste; IBAN nicht vorausgewählt", () => {
+    const merged = {
+      fields: {
+        supplierName: { value: "Muster Bon GmbH", origin: "PDF_TEXT" as const, extractionId: "e1" },
+        number: { value: "K-1", origin: "AI" as const, extractionId: "e2" },
+        grossCents: { value: 2380, origin: "PDF_TEXT" as const, extractionId: "e1" },
+        iban: { value: "DE89370400440532013000", origin: "AI" as const, extractionId: "e2" },
+      },
+      hints: ["SUM_MISMATCH" as const],
+      plausible: false,
+      ibanUnconfirmed: true,
+    };
+    const html = renderToStaticMarkup(<IncomingManualHeader id="i" manual={null} editable docType="RECEIPT" merged={merged} prefill />);
+    expect(html).toContain("Vorschlag aus PDF-Text");
+    expect(html).toContain("KI-Vorschlag");
+    expect(html).toContain("KI-Vorschlag (unbestätigt)");
+    expect(html).toContain("Muster Bon GmbH");
+    expect(html).toContain("23,80");
+    expect(html).toMatch(/aria-describedby="[^"]*-iban-mark/);
+    expect(html).toContain("Netto und Steuer ergeben nicht den Bruttobetrag");
+    expect(html).toContain("IBAN mit dem Beleg abgeglichen");
+    expect(/<input type="checkbox"[^>]*>/.exec(html)?.[0]).not.toContain("checked");
+    // Quittung: Belegnummer optional.
+    expect(html).toContain("Belegnummer (optional)");
+    // Ohne Vorbelegung (E-Rechnung) keine Marken.
+    const plain = renderToStaticMarkup(<IncomingManualHeader id="i" manual={null} editable merged={merged} prefill={false} />);
+    expect(plain).not.toContain("Vorschlag");
+    expect(plain).toContain("Belegnummer</span>");
+  });
+
+  it("Ablage: Belegtyp für den Stapel und Knopf „Foto aufnehmen“; Liste: Belegtyp-Filter und Typ je Zeile", () => {
+    const drop = renderToStaticMarkup(<IncomingDropzone />);
+    expect(drop).toContain("Belegtyp");
+    expect(drop).toContain("Quittung/Kassenbon");
+    expect(drop).toContain("Foto aufnehmen");
+    const list = renderToStaticMarkup(
+      <IncomingList rows={[]} tab="ALL" counts={{}} validationCounts={{}} pruefung={null} belegtyp="RECEIPT" page={1} pageCount={1} today="2026-12-01" />,
+    );
+    expect(list).toContain('name="belegtyp"');
+    expect(list).toContain("Keine Belege in dieser Ansicht.");
   });
 
   it("Notizbereich trägt den Hinweistext", () => {

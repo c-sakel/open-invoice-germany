@@ -75,11 +75,11 @@ describe("Server-Actions der Bearbeitung", () => {
   it("fremde und unbekannte Ids liefern denselben Text", async () => {
     const foreign = await setIncomingStatusAction(idB, { action: "CHECK" });
     const unknown = await setIncomingStatusAction("gibt-es-nicht", { action: "CHECK" });
-    expect(foreign).toEqual({ ok: false, error: "Eingangsrechnung nicht gefunden." });
+    expect(foreign).toEqual({ ok: false, error: "Beleg nicht gefunden." });
     expect(unknown).toEqual(foreign);
     expect(await updateIncomingAction(idB, { internalNote: "x" })).toEqual(foreign);
     const c = await createContactFromIncomingAction(idB, {});
-    expect(c).toEqual({ ok: false, error: "Eingangsrechnung nicht gefunden." });
+    expect(c).toEqual({ ok: false, error: "Beleg nicht gefunden." });
     const other = await dbInternal.incomingInvoice.findFirstOrThrow({ where: { id: idB }, select: { status: true, internalNote: true } });
     expect(other).toEqual({ status: "NEW", internalNote: null });
   });

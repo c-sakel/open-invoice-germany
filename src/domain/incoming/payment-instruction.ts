@@ -8,7 +8,7 @@ import type { ParsedIncomingInvoice } from "@/schemas/incoming";
 import { MAX_EPC_NAME_LENGTH, MAX_EPC_REMITTANCE_LENGTH } from "./limits";
 import type { skontoSchedule } from "./skonto";
 
-export type GirocodeBlock = "CURRENCY" | "NO_IBAN" | "IBAN_INVALID" | "AMOUNT" | "DIRECT_DEBIT" | "CARD" | "CREDIT_NOTE" | "NO_RECIPIENT" | "EPC_LIMIT";
+export type GirocodeBlock = "CURRENCY" | "NO_IBAN" | "IBAN_INVALID" | "AMOUNT" | "DIRECT_DEBIT" | "CARD" | "CREDIT_NOTE" | "NO_RECIPIENT" | "EPC_LIMIT" | "IBAN_UNCONFIRMED";
 
 export interface PaymentInstruction {
   iban: string | null;
@@ -52,16 +52,23 @@ export function buildPaymentInstruction(input: {
   currency: string | null;
   payableCents: number | null;
   typeCode: string | null;
+  /** Belegtyp CREDIT_NOTE (auch bei Erfassung von Hand ohne Typcode) sperrt die Ueberweisung. */
+  docType?: string | null;
   means: ParsedIncomingInvoice["payment"]["means"];
   remittance: string | null;
   number: string | null;
   sellerName: string | null;
   payeeName: string | null;
+  /** IBAN aus der Erfassung von Hand; gilt nur, wenn die Datei keine Ueberweisungs-IBAN liefert, und nur bestaetigt. */
+  manualIban?: { iban: string; confirmed: boolean } | null;
   skonto: ReturnType<typeof skontoSchedule>;
   todayBerlin: string;
 }): PaymentInstruction {
   const transfer = pickTransferMeans(input.means);
-  const iban = transfer?.iban != null ? normalizeIban(transfer.iban) : null;
+  // Lastschrift/Karte laut Datei gehen vor einer von Hand erfassten IBAN: sonst droht eine Doppelzahlung.
+  const directOrCard = input.means.some((m) => m.code === "59" || (m.code !== null && CARD_CODES.has(m.code)));
+  const useManual = transfer === null && input.manualIban != null && !directOrCard;
+  const iban = transfer?.iban != null ? normalizeIban(transfer.iban) : useManual && input.manualIban ? normalizeIban(input.manualIban.iban) : null;
   const ibanValid = iban !== null && isValidIban(iban);
   const recipient = clip(transfer?.accountName ?? input.payeeName ?? input.sellerName, MAX_EPC_NAME_LENGTH);
   const remittance = clip(input.remittance ?? input.number, MAX_EPC_REMITTANCE_LENGTH);
@@ -78,14 +85,15 @@ export function buildPaymentInstruction(input: {
   };
 
   const block = (b: GirocodeBlock): PaymentInstruction => ({ ...info, blockedBy: b });
-  if (input.typeCode !== null && CREDIT_TYPE_CODES.has(input.typeCode)) return block("CREDIT_NOTE");
+  if ((input.typeCode !== null && CREDIT_TYPE_CODES.has(input.typeCode)) || input.docType === "CREDIT_NOTE") return block("CREDIT_NOTE");
   if (input.currency !== "EUR") return block("CURRENCY");
-  if (transfer === null) {
+  if (transfer === null && !useManual) {
     if (input.means.some((m) => m.code === "59")) return block("DIRECT_DEBIT");
     if (input.means.some((m) => m.code !== null && CARD_CODES.has(m.code))) return block("CARD");
     return block("NO_IBAN");
   }
   if (!ibanValid || iban === null) return block("IBAN_INVALID");
+  if (useManual && input.manualIban?.confirmed !== true) return block("IBAN_UNCONFIRMED");
   if (input.payableCents === null || input.payableCents <= 0) return block("AMOUNT");
   if (recipient === null) return block("NO_RECIPIENT");
 

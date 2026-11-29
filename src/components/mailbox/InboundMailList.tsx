@@ -7,12 +7,13 @@ import { acceptInboundAction, acceptInboundBatchAction, discardInboundAction, re
 import { Button } from "@/components/ui/Button";
 import { inputCls } from "@/components/forms/fields";
 import { formatReceivedAt, sizeLabel } from "@/components/incoming/incoming-ui";
-import { UI_MAX_ACCEPT_BATCH as MAX_ACCEPT_BATCH, PREVIEW_CAVEAT, previewAmount, previewKindLabel, skipText, toPreviewView, type InboxTab } from "./mailbox-ui";
+import { ACCEPT_DOC_TYPES, DOC_TYPE_HINT, UI_MAX_ACCEPT_BATCH as MAX_ACCEPT_BATCH, PREVIEW_CAVEAT, previewAmount, previewKindLabel, skipText, toPreviewView, type AcceptDocType, type InboxTab } from "./mailbox-ui";
 
 export interface InboundRowView {
   id: string;
   status: string;
   fileName: string;
+  mime: string;
   size: number;
   mailDate: string | null;
   fetchedAt: string;
@@ -37,7 +38,10 @@ function Row({ row, tab, selected, onToggle, onDone, onMessage }: { row: Inbound
   const [pending, start] = useTransition();
   const [reasonOpen, setReasonOpen] = useState(false);
   const [reason, setReason] = useState("");
+  const [docType, setDocType] = useState<AcceptDocType>("INVOICE");
   const preview = toPreviewView(row.preview);
+  // Die Auswahl gilt nur für Dateien ohne E-Rechnung (Bilder, PDF ohne Rechnungs-XML); bei einer E-Rechnung bestimmt die Datei den Typ.
+  const askDocType = preview === null || !preview.isEInvoice;
 
   function act(fn: () => Promise<{ ok: boolean; error?: string }>, doneText: string) {
     onMessage(null, false);
@@ -82,7 +86,7 @@ function Row({ row, tab, selected, onToggle, onDone, onMessage }: { row: Inbound
                   {" "}
                   von{" "}
                   <Link href={`/eingang/${row.duplicateOfIncomingId}`} className="underline">
-                    Eingangsrechnung
+                    Beleg
                   </Link>
                 </>
               ) : null}
@@ -91,7 +95,7 @@ function Row({ row, tab, selected, onToggle, onDone, onMessage }: { row: Inbound
           {row.status === "ACCEPTED" && row.incomingInvoiceId ? (
             <p className="text-xs">
               <Link href={`/eingang/${row.incomingInvoiceId}`} className="underline">
-                Zur Eingangsrechnung
+                Zum Beleg
               </Link>
               <span className="ml-2 text-ink-muted">übernommen {dayLabel(row.decidedAt)}</span>
             </p>
@@ -114,7 +118,19 @@ function Row({ row, tab, selected, onToggle, onDone, onMessage }: { row: Inbound
         )}
         {row.status === "INBOX" ? (
           <>
-            <Button type="button" variant="primary" size="sm" disabled={pending} onClick={() => act(() => acceptInboundAction(row.id), "Übernommen.")}>
+            {askDocType ? (
+              <label className="flex items-center gap-1.5 text-xs text-ink-soft" title={DOC_TYPE_HINT}>
+                <span>Belegtyp</span>
+                <select className={`${inputCls} min-w-0`} value={docType} disabled={pending} onChange={(e) => setDocType(ACCEPT_DOC_TYPES.find((t) => t.value === e.target.value)?.value ?? "INVOICE")}>
+                  {ACCEPT_DOC_TYPES.map((t) => (
+                    <option key={t.value} value={t.value}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            <Button type="button" variant="primary" size="sm" disabled={pending} onClick={() => act(() => acceptInboundAction(row.id, askDocType ? docType : undefined), "Übernommen.")}>
               Übernehmen
             </Button>
             <Button type="button" variant="secondary" size="sm" disabled={pending} onClick={() => setReasonOpen((v) => !v)}>

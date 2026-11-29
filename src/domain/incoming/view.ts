@@ -4,10 +4,13 @@
  * aus der Datei bleiben Text (kein Markup, keine Links). Massgeblich ist immer die Originaldatei.
  */
 import { maskIban } from "@/lib/iban";
+import { docTypeLabel, otherFileLabel, type DocType } from "./doc-type";
 import type { IncomingView, IncomingViewHint, ParsedIncomingInvoice } from "@/schemas/incoming";
 
 export interface IncomingViewRow {
   kind: string;
+  /** Belegtyp; ohne Angabe gilt INVOICE. */
+  docType?: DocType;
   isEInvoice: boolean;
   syntax: string | null;
   profile: string | null;
@@ -100,12 +103,13 @@ function profileLabel(parsed: ParsedIncomingInvoice | null, row: IncomingViewRow
 
 export function buildIncomingView(row: IncomingViewRow, parsed: ParsedIncomingInvoice | null, opts: IncomingViewOptions): IncomingView {
   const designation = row.kind === "OTHER" ? "OTHER" : (parsed?.isEInvoice ?? row.isEInvoice) ? "EINVOICE" : "INCOMPLETE";
+  const docType = row.docType ?? "INVOICE";
   const designationText =
     designation === "EINVOICE"
       ? "E-Rechnung (EN 16931)"
       : designation === "INCOMPLETE"
         ? `keine vollständige E-Rechnung (Profil ${profileLabel(parsed, row)})`
-        : "keine E-Rechnung (sonstige Rechnung)";
+        : `keine E-Rechnung (${otherFileLabel(docType)})`;
   const typeCode = parsed?.typeCode ?? row.typeCode;
 
   const hints: IncomingViewHint[] = [];
@@ -134,6 +138,8 @@ export function buildIncomingView(row: IncomingViewRow, parsed: ParsedIncomingIn
   return {
     designation,
     designationText,
+    docType,
+    docTypeLabel: docTypeLabel(docType),
     typeCode,
     typeText: incomingTypeText(typeCode),
     selfBilled: typeCode === "389",

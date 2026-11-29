@@ -68,3 +68,55 @@ export const AUDIT_EXPORT_MAX_INCOMING = 20_000;
 /** Pruefer-Export: Summe der Originalgroessen der Eingangsrechnungen und Aufrufe je Minute und Firma. */
 export const AUDIT_EXPORT_MAX_INCOMING_BYTES = 2_048 * MB;
 export const AUDIT_EXPORT_PER_MINUTE = 10;
+
+/** Belegerfassung (Kamera/Scan): Seiten je Beleg, Bytes je Seite, groesste Kantenlaenge in Pixeln. */
+export const MAX_CAPTURE_PAGES = 20;
+export const MAX_CAPTURE_PAGE_BYTES = 4 * MB;
+export const MAX_IMAGE_DIMENSION = 10_000;
+/**
+ * Lange Kante der im Browser verkleinerten Seite: A4 bei etwa 300 dpi; fuer hohe Formate (Kassenbons, Seitenverhaeltnis
+ * ueber 2:1) bis 4.000 px, damit die Schrift lesbar bleibt. Beide Werte liegen unter MAX_IMAGE_DIMENSION, der Server nimmt sie an.
+ */
+export const CAPTURE_LONG_EDGE_PX = 2_480;
+export const CAPTURE_TALL_EDGE_PX = 4_000;
+export const CAPTURE_TALL_RATIO = 2;
+
+/** Auslesen aus dem PDF-Text (eigener Kindprozess): Laufzeit, V8-Heap des Kindes, Seiten, Zeichen, Mindestlaenge, Bilder je PDF. */
+export const PDF_TEXT_TIMEOUT_MS = 15_000;
+export const PDF_TEXT_HEAP_MB = 256;
+export const MAX_TEXT_PAGES = 5;
+export const MAX_TEXT_CHARS = 20_000;
+export const MIN_TEXT_CHARS = 40;
+export const MAX_PDF_IMAGES = 5;
+/**
+ * Erste, billige Schicht im Kindprozess: Obergrenze aller entpackten Stream-Bytes (Flate) eines PDFs, geprueft VOR der
+ * Textextraktion. Nicht die Garantie (ein Byte-Scanner liest PDFs nie genau wie der Parser), siehe PDF_TEXT_MAX_RSS_MB.
+ */
+export const PDF_TEXT_MAX_DECODED_BYTES = 64 * MB;
+/**
+ * Verbindliche Grenze gegen Dekompressionsbomben: absoluter RSS des Kindprozesses (MiB). Zwei Waechter beenden das
+ * Kind per SIGKILL (Ergebnis MEMORY): der Selbstwaechter im Kind (eigener Thread, alle 10 ms, unabhaengig von der
+ * Event-Loop des Elternprozesses) und der Elternwaechter (RSS dieses PIDs alle 10 ms ueber /proc bzw. 50 ms ueber ps).
+ * Externe ArrayBuffer-Speicher begrenzt --max-old-space-size nicht, der RSS schon. Budget im Pod (Limit 1536 Mi):
+ * App + 256 MiB + Ueberschiessen bis zum naechsten Takt (gemessen bis ~60 MiB je 10 ms); hoechstens ein Kind gleichzeitig.
+ */
+export const PDF_TEXT_MAX_RSS_MB = 256;
+/** Obergrenze der Ergebnisausgabe des Kindprozesses (JSON-Bytes). */
+export const PDF_TEXT_MAX_OUTPUT_BYTES = 1 * MB;
+/** Auslesungen je Minute und Firma. */
+export const INCOMING_EXTRACT_PER_MINUTE = 10;
+
+/** KI-Auslesung: Tageslimit (Standard, Hoechstwert), Seiten, Bildgroesse, Anfragegroesse, Laufzeit, Antwort, Inhaltszeichen. */
+export const DEFAULT_AI_DAILY_LIMIT = 50;
+export const MAX_AI_DAILY_LIMIT = 500;
+export const MAX_AI_PAGES = 5;
+export const MAX_AI_IMAGE_BYTES = 4 * MB;
+export const MAX_AI_REQUEST_BYTES = 12 * MB;
+export const AI_TIMEOUT_MS = 60_000;
+export const MAX_AI_RESPONSE_BYTES = 256 * 1024;
+export const MAX_AI_CONTENT_CHARS = 32_000;
+/** Automatische Auslesung: Belege je Lauf; kleinste Bildgroesse eines Mail-Bildes (kleinere sind Dekoration). */
+export const AUTO_EXTRACT_BATCH = 20;
+/** Gesamtzeit der automatischen KI-Auslesung je Lauf des Scheduler-Jobs; danach endet der Lauf, damit andere Jobs nie darauf warten. */
+export const AUTO_EXTRACT_RUN_MS = 2 * 60_000;
+export const MIN_MAIL_IMAGE_BYTES = 8 * 1024;

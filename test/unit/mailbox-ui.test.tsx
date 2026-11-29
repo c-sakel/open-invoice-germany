@@ -88,6 +88,7 @@ const ROW = {
   id: "a1",
   status: "INBOX",
   fileName: "<script>alert(1)</script>.xml",
+  mime: "application/xml",
   size: 2048,
   mailDate: "2247-04-01T08:00:00.000Z",
   fetchedAt: "2247-04-01T09:00:00.000Z",
@@ -123,6 +124,27 @@ describe("Sichtung", () => {
     const accepted = renderToStaticMarkup(<InboundMailList rows={[{ ...ROW, status: "ACCEPTED", incomingInvoiceId: "inc1" }]} tab="ACCEPTED" />);
     expect(accepted).toContain('href="/eingang/inc1"');
     expect(accepted).not.toContain("Wiederherstellen");
+  });
+
+  it("zeigt die Belegtyp-Auswahl bei Bildanlagen, nicht bei E-Rechnungen", () => {
+    const img = renderToStaticMarkup(<InboundMailList rows={[{ ...ROW, mime: "image/jpeg", fileName: "kasse.jpg", preview: { kind: "OTHER", isEInvoice: false } }]} tab="INBOX" />);
+    expect(img).toContain("Belegtyp");
+    for (const l of ["Rechnung", "Quittung/Kassenbon", "Gutschrift", "Eigenbeleg", "Sonstiger Beleg"]) expect(img).toContain(l);
+    expect(renderToStaticMarkup(<InboundMailList rows={[ROW]} tab="INBOX" />)).not.toContain("Belegtyp");
+  });
+
+  it("Belegtyp-Auswahl entspricht den Belegtypen der Domain", async () => {
+    const { DOC_TYPES, docTypeLabel } = await import("@/domain/incoming/doc-type");
+    expect(ui.ACCEPT_DOC_TYPES.map((t) => t.value)).toEqual([...DOC_TYPES]);
+    for (const t of ui.ACCEPT_DOC_TYPES) expect(t.label).toBe(docTypeLabel(t.value));
+  });
+
+  it("hat feste Texte für Inline-Bilder und Kleinstbilder", () => {
+    expect(ui.skipText("INLINE")).toContain("Inline");
+    expect(ui.skipText("SMALL_IMAGE")).toContain("klein");
+    expect(ui.skipText("TYPE")).toContain("JPEG");
+    const html = renderToStaticMarkup(<InboundMailList rows={[{ ...ROW, status: "SKIPPED", skipReason: "SMALL_IMAGE" }]} tab="SKIPPED" />);
+    expect(html).toContain(ui.skipText("SMALL_IMAGE"));
   });
 
   it("hat keinen Löschknopf und keine HTML-Einbettung", () => {

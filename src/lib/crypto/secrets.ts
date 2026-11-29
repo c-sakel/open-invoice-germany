@@ -33,6 +33,9 @@ export const WEBHOOK_SECRET_PURPOSE = "oig-webhook-secret-v1";
 /** Eigener HKDF-Info-String fuer den Zugangsschluessel des Briefdienstes (Phase 16d). */
 export const POSTAL_KEY_PURPOSE = "oig-postal-key-v1";
 
+/** Eigener HKDF-Info-String fuer den Zugangsschluessel der KI-Auslesung (Belege). */
+export const EXTRACTION_KEY_PURPOSE = "oig-extraction-key-v1";
+
 /** Eigener HKDF-Info-String fuer Kundenportal-Tokens (Wiederabruf des Links durch den Betreiber). */
 export const PORTAL_TOKEN_PURPOSE = "oig-portal-token-v1";
 

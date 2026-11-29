@@ -7,6 +7,8 @@ export interface FixtureAttachment {
   /** Statt `filename="..."` ein eigener Parameterblock (z. B. RFC 2231). */
   dispositionParams?: string;
   disposition?: "attachment" | "inline" | null;
+  /** Content-ID (ohne spitze Klammern) fuer Inline-Bilder. */
+  contentId?: string;
 }
 
 export interface FixtureMail {
@@ -37,6 +39,7 @@ function attachmentPart(a: FixtureAttachment): string {
   return [
     `Content-Type: ${a.type}${name}`,
     "Content-Transfer-Encoding: base64",
+    ...(a.contentId ? [`Content-ID: <${a.contentId}>`] : []),
     ...(dispo === null ? [] : [`Content-Disposition: ${dispo}${params}`]),
     "",
     base64Lines(a.data),

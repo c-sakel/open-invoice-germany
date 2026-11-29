@@ -91,6 +91,8 @@ model Organization {
   datevMappings           DatevAccountMapping[]
   datevExports            DatevExport[]
   incomingInvoices        IncomingInvoice[]
+  incomingExtractions     IncomingExtraction[]
+  extractionSettings      ExtractionSettings?
   inboundMailboxSettings  InboundMailboxSettings?
   inboundMailMessages     InboundMailMessage[]
   inboundMailAttachments  InboundMailAttachment[]
@@ -2206,10 +2208,12 @@ model IncomingInvoice {
   rejectReason      String?
   paidMarkedAt      DateTime?
   paidNote          String?
+  docType           String                      @default("INVOICE") // INVOICE | RECEIPT | CREDIT_NOTE | OWN_RECEIPT | OTHER
   createdBy         String
   createdAt         DateTime                    @default(now())
   updatedAt         DateTime                    @updatedAt
   validations       IncomingInvoiceValidation[]
+  extractions       IncomingExtraction[]
   mailAttachment    InboundMailAttachment?
 
   @@unique([orgId, originalSha256])
@@ -2241,6 +2245,53 @@ model IncomingInvoiceValidation {
   durationMs        Int             @default(0)
 
   @@index([incomingInvoiceId, at])
+}
+
+/// Belegerfassung: Ergebnis einer Auslesung (E-Rechnung, PDF-Text, KI), append-only (Guard in src/lib/db.ts).
+model IncomingExtraction {
+  id                String          @id @default(cuid())
+  orgId             String
+  org               Organization    @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  incomingInvoiceId String
+  incomingInvoice   IncomingInvoice @relation(fields: [incomingInvoiceId], references: [id], onDelete: Restrict)
+  source            String // EINVOICE | PDF_TEXT | AI
+  status            String // OK | EMPTY | IMPLAUSIBLE | FAILED
+  reason            String? // fester Code
+  suggestionJson    String?
+  hintsJson         String          @default("[]")
+  model             String?
+  endpointHost      String?
+  pages             Int             @default(0)
+  bytesSent         Int             @default(0)
+  durationMs        Int             @default(0)
+  trigger           String // RECEIVE | MANUAL | AUTO | API | MCP
+  createdBy         String
+  createdAt         DateTime        @default(now())
+
+  @@index([orgId, source, createdAt])
+  @@index([incomingInvoiceId, createdAt])
+}
+
+/// Belegerfassung: KI-Auslesung je Firma; Standard aus. Schluessel nur verschluesselt.
+model ExtractionSettings {
+  id                   String       @id @default(cuid())
+  orgId                String       @unique
+  org                  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  enabled              Boolean      @default(false)
+  autoExtract          Boolean      @default(false)
+  endpointUrl          String?
+  model                String?
+  apiKeyEnc            String?
+  dailyLimit           Int          @default(50)
+  maxPages             Int          @default(3)
+  privacyAcceptedAt    DateTime?
+  privacyAcceptedBy    String?
+  credentialsChangedAt DateTime?
+  lastTestAt           DateTime?
+  lastTestOk           Boolean?
+  lastTestError        String?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
 }
 
 /// Postfach-Abruf je Firma; Standard aus. Passwort nur verschluesselt (Zugangsdaten nie in Ausgaben).

@@ -17,6 +17,7 @@ function toView(r: InboundAttachmentRow): InboundRowView {
     id: r.id,
     status: r.status,
     fileName: r.fileName,
+    mime: r.mime,
     size: r.size,
     mailDate: r.receivedByMail.internalDate?.toISOString() ?? null,
     fetchedAt: r.receivedByMail.fetchedAt.toISOString(),
@@ -53,9 +54,9 @@ export default async function PostfachSichtungPage({ searchParams }: { searchPar
     <div className="space-y-6">
       <PageHeader
         title="Postfach"
-        subtitle="Anlagen aus dem Rechnungs-Postfach sichten. Nichts wird ohne Ihre Entscheidung Teil der Eingangsrechnungen."
+        subtitle="Anlagen aus dem Rechnungs-Postfach sichten. Nichts wird ohne Ihre Entscheidung Teil der Belege."
         backHref="/eingang"
-        backLabel="Eingang"
+        backLabel="Belege"
         actions={
           <Link href="/einstellungen/postfach" className="rounded-md border border-rule-strong px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
             Einstellungen

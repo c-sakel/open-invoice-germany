@@ -30,10 +30,11 @@ export default async function EingangDruckPage({ params }: { params: Promise<{ i
       <PrintArea>
         <PrintHeader receivedAt={detail.receivedAt} sha256={detail.originalSha256} fileName={detail.originalFileName} />
         <section aria-label="Bearbeitungsstand" className="space-y-1 text-sm text-ink-soft">
+          <p>Belegtyp: {detail.view.docTypeLabel}</p>
           <p>Bearbeitungsstatus: {statusLabel(detail.status)}</p>
           {detail.manual ? (
             <p className="break-words">
-              Kopfdaten von Hand erfasst: {detail.manual.supplierName} · Nr. {detail.manual.number} · {formatIsoDay(detail.manual.issueDate)} ·{" "}
+              Kopfdaten von Hand erfasst: {detail.manual.supplierName} · {detail.manual.number ? `Nr. ${detail.manual.number} · ` : ""}{formatIsoDay(detail.manual.issueDate)} ·{" "}
               {formatIncomingMoney(detail.manual.grossCents, detail.manual.currency)}
               {detail.manual.dueDate ? ` · fällig ${formatIsoDay(detail.manual.dueDate)}` : ""}
             </p>

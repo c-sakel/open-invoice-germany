@@ -10,6 +10,7 @@ import { z } from "zod";
 import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
 import { isSameOriginHeaders } from "@/lib/http/same-origin";
 import { MAX_ACCEPT_BATCH } from "@/schemas/mailbox";
+import { incomingDocTypeSchema } from "@/schemas/incoming";
 import {
   acceptAttachmentCore,
   acceptBatchCore,
@@ -35,12 +36,14 @@ function refresh(): void {
   revalidatePath("/einstellungen/postfach");
 }
 
-export async function acceptInboundAction(id: unknown): Promise<UiResult<{ incomingInvoiceId: string }>> {
+export async function acceptInboundAction(id: unknown, docType?: unknown): Promise<UiResult<{ incomingInvoiceId: string }>> {
   const parsed = idSchema.safeParse(id);
   if (!parsed.success) return { ok: false, error: "Anlage nicht gefunden." };
+  const type = incomingDocTypeSchema.optional().safeParse(docType ?? undefined);
+  if (!type.success) return { ok: false, error: "Ungültiger Belegtyp." };
   const g = await guard();
   if (!g) return { ok: false, error: FORBIDDEN };
-  const r = await acceptAttachmentCore(g.orgId, g.actor, parsed.data);
+  const r = await acceptAttachmentCore(g.orgId, g.actor, parsed.data, type.data);
   refresh();
   return r;
 }

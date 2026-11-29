@@ -17,6 +17,7 @@ import { runArchiveJob } from "./archive-job";
 import { processOnlinePaymentPolls } from "@/domain/online-payment/poll";
 import { processPaymentRuleRuns } from "@/domain/payment-rule/execute";
 import { runMailboxJob } from "@/domain/mailbox/job";
+import { runExtractionJob } from "@/domain/incoming/extract/job";
 import { runBankFetchJob } from "@/domain/bank-fetch/job";
 import type { SchedulerJob } from "./runner";
 
@@ -44,6 +45,10 @@ export const jobs: Record<SchedulerJob, (now: Date) => Promise<Record<string, un
   },
   mailbox: async (now) => {
     const result = await runMailboxJob(now);
+    return { ...result };
+  },
+  extraction: async (now) => {
+    const result = await runExtractionJob(now);
     return { ...result };
   },
   "bank-fetch": async (now) => {

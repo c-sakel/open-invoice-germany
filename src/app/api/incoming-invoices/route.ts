@@ -1,6 +1,6 @@
 /**
  * POST /api/incoming-invoices — Upload einer Eingangsrechnung aus der Oberfläche (eine Datei je Anfrage).
- * `multipart/form-data` mit `file`. Session-Auth über `src/proxy.ts`; die Organisation kommt aus der Sitzung.
+ * `multipart/form-data` mit `file` und optional `docType` (Belegtyp; bei einer E-Rechnung gilt der Typ der Datei). Session-Auth über `src/proxy.ts`; die Organisation kommt aus der Sitzung.
  * Prüfreihenfolge: Same-Origin, Content-Type, Content-Length (Pflicht, höchstens 15 MB + 64 KB) VOR `formData()`,
  * dann `File.size`.
  */
@@ -13,6 +13,7 @@ import { IncomingBusyError, IncomingDuplicateError, IncomingFormatError } from "
 import { MAX_INCOMING_BYTES } from "@/domain/incoming/limits";
 import { receiveIncomingInvoice } from "@/domain/incoming/receive";
 import { serializeReceiveResult } from "@/api/serializers/incoming";
+import { incomingDocTypeSchema } from "@/schemas/incoming";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,8 +39,12 @@ export async function POST(req: Request) {
     const file = form.get("file");
     if (!(file instanceof File)) return jsonNoStore({ error: "Keine Datei übermittelt." }, { status: 400 });
     if (file.size > MAX_INCOMING_BYTES) return jsonNoStore({ error: TOO_LARGE }, { status: 413 });
+    const rawDocType = form.get("docType");
+    const docType = rawDocType === null ? undefined : incomingDocTypeSchema.safeParse(rawDocType);
+    if (docType !== undefined && !docType.success) return jsonNoStore({ error: "Ungültiger Belegtyp." }, { status: 400 });
     const result = await receiveIncomingInvoice(org.id, new Uint8Array(await file.arrayBuffer()), {
       fileName: file.name,
+      ...(docType !== undefined ? { docType: docType.data } : {}),
       channel: "UPLOAD",
       actor: await requireSessionActor(),
     });

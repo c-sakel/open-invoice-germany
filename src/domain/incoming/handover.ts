@@ -96,6 +96,7 @@ const COLUMNS: readonly CsvColumn<CsvItem>[] = [
   col("ablehnungsgrund", "text", (i) => i.row.rejectReason),
   col("bezahlt_markiert_am", "berlinDate", (i) => i.row.paidMarkedAt),
   col("moegliche_dublette_von", "text", (i) => (i.row.duplicateOf ? (i.row.duplicateOf.number ?? i.row.duplicateOf.id) : null)),
+  col("belegtyp", "text", (i) => i.row.docType),
 ];
 
 const README = [
@@ -106,6 +107,7 @@ const README = [
   "Sie enthaelt keine Buchungsdaten. Bei Hybrid-Rechnungen liegt die ausgelesene XML daneben",
   "(gleicher Name wie die Originaldatei, Endung .xml; heisst die Originaldatei selbst .xml, endet der",
   "Name der ausgelesenen XML auf .einvoice.xml).",
+  "Die letzte Spalte belegtyp nennt den Belegtyp (INVOICE, RECEIPT, CREDIT_NOTE, OWN_RECEIPT, OTHER).",
   "Die Tabelle nicht blind in einer Tabellenkalkulation mit Formelauswertung oeffnen.",
   "",
 ].join("\r\n");

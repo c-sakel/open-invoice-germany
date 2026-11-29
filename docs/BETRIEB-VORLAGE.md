@@ -204,6 +204,19 @@ Der Abruf eines Rechnungs-Postfachs ist ab Werk **aus** (Einstellungen → Rechn
 6. **Scheduler:** Der Job `mailbox` läuft im Takt des Schedulers (`SCHEDULER_INTERVAL_MINUTES`, Standard 15) nach `archive`.
 7. **Passwort:** Es liegt nur verschlüsselt in der Datenbank (Schlüssel aus `AUTH_SECRET`); wird `AUTH_SECRET` geändert, muss es neu eingegeben werden.
 
+## Belege: Auslesen und KI-Dienst
+
+Das lokale Auslesen der PDF-Textebene braucht keine Einstellung. Die **KI-Auslesung** ist ab Werk **aus** (Einstellungen → Belege auslesen) und ohne Eintrag in der Umgebung gesperrt. Wer sie einschaltet, beachtet:
+
+1. **Freigabe der Server (`.env`):** `EXTRACTION_HOSTS` (Komma-Liste `host` oder `host:port`) erlaubt öffentliche Dienste, nur per https und nur an öffentlichen Adressen. `EXTRACTION_LOCAL_HOSTS` erlaubt Server im eigenen Netz oder auf dem Rechner (http oder https, private Adressen und Loopback, z. B. `localhost:11434`); Link-Local- und Metadatenadressen bleiben gesperrt. Ohne Eintrag bleibt die Auslesung aus; eine Änderung wirkt nach einem Neustart.
+2. **Notschalter:** `EXTRACTION_NETWORK=0` sperrt jeden Verbindungsaufbau zum Auslesedienst (Einstellungen und Daten bleiben).
+3. **Ausgehende Verbindung (Egress):** Nur zum eingetragenen Endpunkt; Firewall und Container-Netz müssen genau diesen Weg erlauben. Ein Server mit privater Zertifizierungsstelle braucht `NODE_EXTRA_CA_CERTS`.
+4. **Datenschutz:** Belegbild oder -text verlässt die Installation Richtung Endpunkt. Vor dem Einschalten ist mit dessen Betreiber die Auftragsverarbeitung zu klären (COMPLIANCE.md Abschnitt 26); die Oberfläche verlangt dafür eine Bestätigung.
+5. **Ein Prozess:** Tageslimit und Reihenfolge der Aufrufe gelten je Instanz; die Anwendung ist als einzelne Instanz zu betreiben.
+6. **Speicher:** Das Auslesen der PDF-Textebene läuft je Beleg in einem eigenen Node-Prozess mit höchstens 256 MiB Speicher (V8-Heap und Wächter am Prozess; Überschreitung beendet ihn, der Beleg gilt als nicht lesbar); neben der Anwendung ist dieser Mehrbedarf im Speicherlimit des Containers einzuplanen. Die Prozesse laufen nacheinander.
+7. **Scheduler:** Der Job `extraction` läuft im Takt des Schedulers nach `extraction`.
+8. **Schlüssel:** Der Schlüssel des Dienstes liegt nur verschlüsselt in der Datenbank (aus `AUTH_SECRET`); wird `AUTH_SECRET` geändert, muss er neu eingegeben werden.
+
 ## Kontoabruf (FinTS)
 
 Der Abruf von Bankumsätzen ist ab Werk **aus** (Einstellungen → Kontoabruf). Wer ihn einschaltet, beachtet:
