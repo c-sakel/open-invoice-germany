@@ -30,7 +30,7 @@ export const HOST_NOT_ALLOWED_NOTICE =
   "Die Auslesung ist eingeschaltet, aber der Server des Endpunkts ist nicht (mehr) freigegeben. Solange bleibt sie aus. Der Betreiber der Installation muss den Host in der Umgebungsvariable EXTRACTION_HOSTS (öffentliche Server, https) oder EXTRACTION_LOCAL_HOSTS (lokale Server) eintragen und die Anwendung neu starten.";
 
 export const ENDPOINT_HINT =
-  "Adresse eines Dienstes im Chat-Completions-Format. Nur Server aus EXTRACTION_HOSTS (öffentlich, https) oder EXTRACTION_LOCAL_HOSTS (lokal) sind erlaubt.";
+  "Basisadresse des Dienstes im Chat-Completions-Format, z. B. https://dienst.example/v1 (ohne /chat/completions). Nur Server aus EXTRACTION_HOSTS (öffentlich, https) oder EXTRACTION_LOCAL_HOSTS (lokal) sind erlaubt.";
 
 export function privacyText(host: string): string {
   return `Belege werden an ${host} übertragen; Auftragsverarbeitung mit dem Betreiber des Endpunkts ist geklärt.`;

@@ -122,16 +122,33 @@ function req(url: string, token: string, init: { method?: string; body?: unknown
   return new Request(`http://x${url}`, { method: init.method ?? "GET", headers, body });
 }
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
+interface Row {
+  id: string;
+  docType: string;
+}
+interface ExtractionRow {
+  id: string;
+  source: string;
+  trigger?: string;
+  suggestion: Record<string, string>;
+}
+interface Data extends Row {
+  manual: unknown;
+  extraction: ExtractionRow;
+  extractions: ExtractionRow[];
+  merged: { fields: Record<string, unknown>; ibanUnconfirmed: boolean };
+}
 interface Json {
-  data?: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  data?: Data;
   error?: { code: string; message: string; reason?: string };
 }
 const json = async (res: Response): Promise<Json> => (await res.json()) as Json;
+const rowsOf = (j: Json): Row[] => j.data as unknown as Row[];
 
 const receiveRest = async (bytes: Uint8Array, fileName: string, docType?: string): Promise<string> => {
   const res = await receivePost(req("/api/v1/IncomingInvoice", writeToken, { method: "POST", body: { contentBase64: b64(bytes), fileName, ...(docType ? { docType } : {}) } }));
   expect(res.status).toBe(201);
-  return (await json(res)).data.id;
+  return (await json(res)).data!.id;
 };
 const image = (): Buffer => Buffer.concat([tinyPng(), Buffer.from(`belege-api-${++seq}`)]);
 const extract = (id: string, body: unknown, token = writeToken, headers?: Record<string, string>) =>
@@ -160,12 +177,12 @@ describe("Belegtyp ueber REST und MCP", () => {
     const a = await receiveRest(image(), "kassenbon.png", "RECEIPT");
     const b = await receiveRest(image(), "rechnung.png");
     const detail = await json(await detailGet(req(`/api/v1/IncomingInvoice/${a}`, readToken), params(a)));
-    expect(detail.data.docType).toBe("RECEIPT");
+    expect(detail.data!.docType).toBe("RECEIPT");
     const list = await json(await listGet(req("/api/v1/IncomingInvoice?docType=RECEIPT", readToken)));
-    expect(list.data.map((r: { id: string }) => r.id)).toEqual([a]);
-    expect(list.data[0].docType).toBe("RECEIPT");
+    expect(rowsOf(list).map((r) => r.id)).toEqual([a]);
+    expect(rowsOf(list)[0]!.docType).toBe("RECEIPT");
     const all = await json(await listGet(req("/api/v1/IncomingInvoice?docType=INVOICE", readToken)));
-    expect(all.data.map((r: { id: string }) => r.id)).toContain(b);
+    expect(rowsOf(all).map((r) => r.id)).toContain(b);
     const bad = await receivePost(req("/api/v1/IncomingInvoice", writeToken, { method: "POST", body: { contentBase64: b64(image()), fileName: "x.png", docType: "RECHNUNG" } }));
     expect(bad.status).toBe(400);
     expect((await listGet(req("/api/v1/IncomingInvoice?docType=NIX", readToken))).status).toBe(400);
@@ -173,7 +190,7 @@ describe("Belegtyp ueber REST und MCP", () => {
 
   it("MCP: receive mit docType, Liste mit Filter, update mit docType", async () => {
     const r = parse(await call("receive_incoming_invoice", { contentBase64: b64(image()), fileName: "eigen.png", docType: "OWN_RECEIPT" }));
-    const id = r.data === undefined ? (r as unknown as { id: string }).id : r.data.id;
+    const id = r.data === undefined ? (r as unknown as Row).id : r.data.id;
     const list = parse(await call("list_incoming_invoices", { docType: "OWN_RECEIPT" }));
     expect((list as unknown as { data: { id: string }[] }).data.map((x) => x.id)).toContain(id);
     const upd = parse(await call("update_incoming_invoice", { incomingInvoiceId: id, docType: "OTHER" }));
@@ -186,19 +203,19 @@ describe("Belegtyp ueber REST und MCP", () => {
     await enableAi();
     const id = await receiveRest(image(), "beleg.png");
     const ex = await json(await extract(id, { mode: "AI" }));
-    expect(ex.data.extraction.source).toBe("AI");
+    expect(ex.data!.extraction.source).toBe("AI");
     const res = await detailPatch(
       req(`/api/v1/IncomingInvoice/${id}`, writeToken, {
         method: "PATCH",
-        body: { docType: "RECEIPT", manual: { supplierName: "Muster Lieferant GmbH", number: "K-1", issueDate: "2419-03-12", grossCents: 11900, currency: "EUR" }, extractionId: ex.data.extraction.id },
+        body: { docType: "RECEIPT", manual: { supplierName: "Muster Lieferant GmbH", number: "K-1", issueDate: "2419-03-12", grossCents: 11900, currency: "EUR" }, extractionId: ex.data!.extraction.id },
       }),
       params(id),
     );
     expect(res.status).toBe(200);
-    expect((await json(res)).data.docType).toBe("RECEIPT");
+    expect((await json(res)).data!.docType).toBe("RECEIPT");
     const row = await dbInternal.changeLog.findFirstOrThrow({ where: { orgId, entity: "INCOMING_INVOICE", entityId: id }, orderBy: { id: "desc" }, select: { diffJson: true } });
     const diff = JSON.parse(String(row.diffJson)) as { suggestion?: { extractionId: string; source: string } };
-    expect(diff.suggestion).toMatchObject({ extractionId: ex.data.extraction.id, source: "AI" });
+    expect(diff.suggestion).toMatchObject({ extractionId: ex.data!.extraction.id, source: "AI" });
     const bad = await detailPatch(req(`/api/v1/IncomingInvoice/${id}`, writeToken, { method: "PATCH", body: { extractionId: "gibts-nicht", docType: "OTHER" } }), params(id));
     expect(bad.status).toBe(422);
     expect((await json(bad)).error?.reason).toBe("EXTRACTION_NOT_FOUND");
@@ -226,12 +243,12 @@ describe("Auslesen ueber REST", () => {
     const res = await extract(id, { mode: "LOCAL" });
     expect(res.status).toBe(200);
     const body = await json(res);
-    expect(body.data.extraction).toMatchObject({ source: "PDF_TEXT", trigger: "API" });
-    expect(Object.keys(body.data.extraction)).not.toContain("suggestionJson");
-    expect(Object.keys(body.data.extraction)).not.toContain("rawJson");
+    expect(body.data!.extraction).toMatchObject({ source: "PDF_TEXT", trigger: "API" });
+    expect(Object.keys(body.data!.extraction)).not.toContain("suggestionJson");
+    expect(Object.keys(body.data!.extraction)).not.toContain("rawJson");
     const got = await extraction(id);
-    expect(got.data.extractions.length).toBeGreaterThanOrEqual(1);
-    expect(got.data.merged.fields.number).toMatchObject({ value: "RE-2419-0042", origin: "PDF_TEXT" });
+    expect(got.data!.extractions.length).toBeGreaterThanOrEqual(1);
+    expect(got.data!.merged.fields.number).toMatchObject({ value: "RE-2419-0042", origin: "PDF_TEXT" });
   });
 
   it("KI aus: 409 NOT_ENABLED; Leser darf nicht auslesen", async () => {
@@ -261,17 +278,17 @@ describe("Auslesen ueber REST", () => {
     const again = await extract(id, { mode: "AI" }, writeToken, { "idempotency-key": "k-2419-1" });
     expect(again.status).toBe(200);
     expect(again.headers.get("Idempotent-Replayed")).toBe("true");
-    expect((await json(again)).data.extraction.id).toBe((await json(first)).data.extraction.id);
+    expect((await json(again)).data!.extraction.id).toBe((await json(first)).data!.extraction.id);
     expect(net.calls).toHaveLength(1);
     expect(await dbInternal.incomingExtraction.count({ where: { orgId, incomingInvoiceId: id, source: "AI" } })).toBe(1);
     const got = await extraction(id);
     const text = JSON.stringify(got);
     expect(text).not.toContain(GOOD_IBAN);
-    expect(got.data.merged.fields.iban).toMatchObject({ value: "DE89 **** 3000", origin: "AI" });
-    expect(got.data.merged.ibanUnconfirmed).toBe(true);
-    expect(got.data.extractions[0].suggestion.iban).toBe("DE89 **** 3000");
+    expect(got.data!.merged.fields.iban).toMatchObject({ value: "DE89 **** 3000", origin: "AI" });
+    expect(got.data!.merged.ibanUnconfirmed).toBe(true);
+    expect(got.data!.extractions[0].suggestion.iban).toBe("DE89 **** 3000");
     const detail = await json(await detailGet(req(`/api/v1/IncomingInvoice/${id}`, readToken), params(id)));
-    expect(detail.data.manual).toBeNull(); // Auslesen aendert nichts
+    expect(detail.data!.manual).toBeNull(); // Auslesen aendert nichts
   });
 
   it("Tageslimit: 429 LIMIT_REACHED", async () => {
