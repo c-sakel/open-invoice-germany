@@ -84,6 +84,34 @@ describe("buildPaymentInstruction", () => {
   });
 });
 
+describe("IBAN aus der Erfassung von Hand", () => {
+  const noFile = { ...base, means: [] };
+
+  it("ohne Bestaetigung: IBAN_UNCONFIRMED, kein GiroCode, IBAN bleibt sichtbar", () => {
+    const r = buildPaymentInstruction({ ...noFile, manualIban: { iban: IBAN, confirmed: false } });
+    expect(r.blockedBy).toBe("IBAN_UNCONFIRMED");
+    expect(r.girocodes).toEqual([]);
+    expect(r.iban).toBe(IBAN);
+  });
+
+  it("bestaetigt: GiroCode", () => {
+    const r = buildPaymentInstruction({ ...noFile, manualIban: { iban: IBAN, confirmed: true } });
+    expect(r.blockedBy).toBeNull();
+    expect(r.girocodes[0]!.payload.split("\n")[6]).toBe(IBAN);
+  });
+
+  it("Datei-IBAN geht der Hand-IBAN vor und braucht keine Bestaetigung", () => {
+    const other = "DE89370400440532013000";
+    const r = buildPaymentInstruction({ ...base, manualIban: { iban: other, confirmed: false } });
+    expect(r.blockedBy).toBeNull();
+    expect(r.iban).toBe(IBAN);
+  });
+
+  it("Belegtyp Gutschrift sperrt auch ohne Typcode", () => {
+    expect(buildPaymentInstruction({ ...noFile, typeCode: null, docType: "CREDIT_NOTE", manualIban: { iban: IBAN, confirmed: true } }).blockedBy).toBe("CREDIT_NOTE");
+  });
+});
+
 describe("GiroCode ohne Steuerzeichen", () => {
   const evil = "DE89370400440532013000";
   const check = (r: ReturnType<typeof buildPaymentInstruction>) => {

@@ -35,6 +35,11 @@ const DAY = new Date("2242-03-10T10:00:00.000Z");
 const NIGHT_BEFORE = new Date("2242-03-09T23:30:00.000Z"); // Berlin: 10.03., 00:30
 const NIGHT_AFTER = new Date("2242-03-10T23:30:00.000Z"); // Berlin: 11.03., 00:30
 
+const HANDOVER_HEAD_BEFORE =
+  "eingang_am;datei;sha256;art;syntax;profil;pruefstatus;status;lieferant;ust_id;steuernummer;kontakt_nr;kontakt_name;nummer;rechnungsdatum;faellig;waehrung;netto;steuer;brutto;zahlbetrag;von_hand_erfasst;geprueft_am;freigegeben_am;abgelehnt_am;ablehnungsgrund;bezahlt_markiert_am;moegliche_dublette_von";
+const AUDIT_HEAD_BEFORE =
+  "eingang_id;eingang_am;kanal;datei_im_export;original_dateiname;mime;groesse;sha256;xml_sha256;art;syntax;profil;e_rechnung;typcode;nummer;rechnungsdatum;faellig;waehrung;netto;steuer;brutto;zahlbetrag;lieferant;lieferant_ust_id;lieferant_steuernummer;pruefstatus;status;kontakt_id;hand_kopfdaten;geprueft_am;geprueft_von;freigegeben_am;freigegeben_von;abgelehnt_am;abgelehnt_von;ablehnungsgrund;bezahlt_markiert_am;dublette_von";
+
 let tmp = "";
 let prevDir: string | undefined;
 let orgA = "";
@@ -128,6 +133,10 @@ describe("Uebergabe-ZIP", () => {
     expect(csv).toContain("'=HYPERLINK");
     expect(csv.split("\r\n").filter(Boolean)).toHaveLength(4);
     expect(csv).toContain(";ja;"); // von_hand_erfasst
+    const handoverHead = csv.replace(/^\uFEFF/, "").split("\r\n")[0];
+    // Bestandsspalten unveraendert, belegtyp neu am Ende.
+    expect(handoverHead).toBe(`${HANDOVER_HEAD_BEFORE};belegtyp`);
+    expect(csv.split("\r\n").filter(Boolean).slice(1).every((l) => l.endsWith(";INVOICE") || l.endsWith(";OTHER"))).toBe(true);
     expect(z.names).toContain("liesmich.txt");
     expect(z.read("liesmich.txt").toString("utf8")).toContain("keine Buchungsdaten");
 
@@ -198,6 +207,8 @@ describe("Pruefer-Export", () => {
       const csv = z.read("eingangsrechnungen.csv").toString("utf8");
       const lines = csv.split("\r\n").filter(Boolean);
       expect(lines[0].startsWith("eingang_id;eingang_am;kanal;datei_im_export;")).toBe(true);
+      expect(lines[0]).toBe(`${AUDIT_HEAD_BEFORE};belegtyp`);
+      expect(z.read("liesmich.txt").toString("utf8")).toContain("belegtyp");
       expect(lines).toHaveLength(5); // Kopf + 4
       expect(csv).toContain("Irrlaeufer");
       expect(z.read("index.xml").toString("utf8")).toContain("<URL>eingangsrechnungen.csv</URL>");

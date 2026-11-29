@@ -69,7 +69,11 @@ export type IncomingWorkflowCode =
   | "MANUAL_NOT_ALLOWED"
   | "CONTACT_NOT_FOUND"
   | "ALREADY_ASSIGNED"
-  | "CONTACT_INCOMPLETE";
+  | "CONTACT_INCOMPLETE"
+  | "DOC_TYPE_FROM_FILE"
+  | "NUMBER_REQUIRED"
+  | "MANUAL_SUM_MISMATCH"
+  | "EXTRACTION_NOT_FOUND";
 
 const WORKFLOW_STATUS: Record<IncomingWorkflowCode, number> = {
   INVALID_TRANSITION: 409,
@@ -82,6 +86,10 @@ const WORKFLOW_STATUS: Record<IncomingWorkflowCode, number> = {
   CONTACT_NOT_FOUND: 422,
   ALREADY_ASSIGNED: 409,
   CONTACT_INCOMPLETE: 422,
+  DOC_TYPE_FROM_FILE: 422,
+  NUMBER_REQUIRED: 422,
+  MANUAL_SUM_MISMATCH: 422,
+  EXTRACTION_NOT_FOUND: 422,
 };
 
 /** Fehler im Bearbeitungsablauf (Status, Zuordnung, Kopfdaten von Hand); `status` ist der HTTP-Status. */

@@ -13,6 +13,12 @@ const row = (over: Partial<IncomingViewRow> = {}): IncomingViewRow => ({ kind: "
 const masked = { ibanMode: "masked" } as const;
 
 describe("Lesefassung", () => {
+  it("Belegtyp mit Bezeichnung, ohne Angabe Rechnung", () => {
+    expect(buildIncomingView(row(), null, masked)).toMatchObject({ docType: "INVOICE", docTypeLabel: "Rechnung" });
+    expect(buildIncomingView(row({ docType: "RECEIPT" }), null, masked)).toMatchObject({ docType: "RECEIPT", docTypeLabel: "Quittung/Kassenbon" });
+    expect(buildIncomingView(row({ docType: "OWN_RECEIPT" }), null, masked).docTypeLabel).toBe("Eigenbeleg");
+  });
+
   it("E-Rechnung: Kennzeichen, Summen gehen auf, keine Summen-Hinweise", () => {
     const p = parseIncomingXml(fx("gen-base-ubl.xml"));
     const v = buildIncomingView(row({ typeCode: p.typeCode }), p, masked);
