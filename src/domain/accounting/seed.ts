@@ -77,13 +77,14 @@ export async function seedAccountsAndCategories(
   }
 
   for (const m of missing) {
-    if (numbers.has(m.number)) continue; // vorhanden (auch aus Vorlage): nie ueberschreiben
+    if (m.systemKey === undefined && numbers.has(m.number)) continue; // vorhanden (auch aus Vorlage): nie ueberschreiben
     let kind = m.kind;
     let euerKey: string | undefined;
     let defaultTaxCode: string | undefined;
     if (m.systemKey !== undefined) {
       if (!isSystemKey(m.systemKey)) throw new AccountingError("VALIDATION");
-      if (keys.has(m.systemKey)) continue;
+      if (keys.has(m.systemKey)) continue; // Schluessel bereits vergeben: Luecke ist tatsaechlich geschlossen
+      if (numbers.has(m.number)) throw new AccountingError("VALIDATION"); // Nummer gehoert einem anderen Konto
       const row = rows.find((r) => r.systemKey === m.systemKey);
       if (!row) throw new AccountingError("VALIDATION");
       kind = kind ?? row.kind;

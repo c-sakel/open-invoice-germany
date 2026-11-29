@@ -21,6 +21,7 @@ export const ACCOUNTING_ERROR_CODES = [
   "REVERSAL_OF_REVERSAL",
   "ALREADY_REVERSED",
   "BACKFILL_PRECONDITION",
+  "OPENING_DIFFERS",
   "VALIDATION",
 ] as const;
 
@@ -47,6 +48,7 @@ export const ACCOUNTING_ERROR_MESSAGES: Readonly<Record<AccountingErrorCode, str
   REVERSAL_OF_REVERSAL: "Eine Gegenbuchung kann nicht erneut gegengebucht werden.",
   ALREADY_REVERSED: "Die Buchung ist bereits gegengebucht.",
   BACKFILL_PRECONDITION: "Die Voraussetzungen für die Nachbuchung sind nicht erfüllt.",
+  OPENING_DIFFERS: "Die Eröffnungsbuchung existiert bereits mit anderen Werten; Korrektur nur per Gegenbuchung.",
   VALIDATION: "Die Eingabe ist ungültig.",
 };
 

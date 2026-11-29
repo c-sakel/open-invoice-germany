@@ -50,6 +50,8 @@ export interface AccountGaps {
   optional: SystemAccountGap[];
   /** Konten aus der DATEV-Konfiguration (Zuordnung, Bank, Kasse) ohne Sachkonto im Rahmen. */
   datev: DatevAccountGap[];
+  /** Genannte Systemkonten, deren Nummer schon ein anderes Konto belegt (Hinweis: andere Nummer waehlen). */
+  numberTaken: { systemKey: string; number: number }[];
 }
 
 export interface SetupOptions {
@@ -121,7 +123,14 @@ export async function findAccountGaps(
     numbers.add(r.number);
     if (r.systemKey) keys.add(r.systemKey);
   }
+  const takenNumbers = new Set(numbers);
+  const numberTaken: { systemKey: string; number: number }[] = [];
   for (const p of provided) {
+    // Ein Systemkonto zaehlt nur, wenn es mit der genannten Nummer tatsaechlich angelegt werden kann.
+    if (p.systemKey && !keys.has(p.systemKey) && takenNumbers.has(p.number)) {
+      numberTaken.push({ systemKey: p.systemKey, number: p.number });
+      continue;
+    }
     numbers.add(p.number);
     if (p.systemKey) keys.add(p.systemKey);
   }
@@ -155,11 +164,11 @@ export async function findAccountGaps(
   for (const [number, v] of [...needed.entries()].sort((a, b) => a[0] - b[0])) {
     if (!numbers.has(number)) datev.push({ number, kind: v.kind, sources: v.sources });
   }
-  return { system, optional, datev };
+  return { system, optional, datev, numberTaken };
 }
 
 function gapsEmpty(g: AccountGaps): boolean {
-  return g.system.length === 0 && g.datev.length === 0;
+  return g.system.length === 0 && g.datev.length === 0 && g.numberTaken.length === 0;
 }
 
 async function existingIstYear(db: Db, orgId: string): Promise<boolean> {
@@ -266,7 +275,17 @@ async function bookOpening(
     return { id: written.id, existed: false };
   } catch (e) {
     // Die Herkunftspruefung wirft vor jedem Schreiben; die Transaktion bleibt benutzbar.
-    if (e instanceof AccountingError && e.code === "DUPLICATE_ORIGIN") return { id: null, existed: true };
+    if (e instanceof AccountingError && e.code === "DUPLICATE_ORIGIN") {
+      const sig = (l: { accountNumber: number; side: string; amountCents: number }) => `${l.accountNumber}|${l.side}|${l.amountCents}`;
+      const current = await tx.journalEntry.findFirst({
+        where: { orgId, origin: "IMPORT", originId: `opening:${day}`, reversesEntryId: null, reversedBy: { is: null } },
+        select: { lines: { select: { accountNumber: true, side: true, amountCents: true } } },
+      });
+      const a = (current?.lines ?? []).map(sig).sort().join(",");
+      const b = lines.map(sig).sort().join(",");
+      if (a !== b) throw new AccountingError("OPENING_DIFFERS");
+      return { id: null, existed: true };
+    }
     throw e;
   }
 }
@@ -290,12 +309,12 @@ export async function completeAccountingSetup(
       await lockOrganization(tx, orgId);
       const existing = await tx.accountingSettings.findUnique({
         where: { orgId },
-        select: { id: true, chart: true, bookkeepingStart: true, setupCompletedAt: true },
+        select: { id: true, chart: true, bookkeepingStart: true, setupCompletedAt: true, vatPeriod: true, permanentExtension: true, creditorMode: true },
       });
       const booked = await hasJournalEntries(tx, orgId);
       const chartChanged = existing?.chart != null && existing.chart !== input.chart;
       const startChanged = existing?.bookkeepingStart != null && existing.bookkeepingStart.getTime() !== start.getTime();
-      if (chartChanged && (booked || existing?.setupCompletedAt)) throw new AccountingError("CHART_LOCKED");
+      if (chartChanged && booked) throw new AccountingError("CHART_LOCKED");
       if (startChanged && booked) throw new AccountingError("START_LOCKED");
 
       const datev = await tx.datevSettings.findUnique({ where: { orgId }, select: { chartOfAccounts: true } });
@@ -353,6 +372,7 @@ export async function completeAccountingSetup(
           vatPeriod: input.vatPeriod,
           permanentExtension: input.permanentExtension,
           creditorMode: input.creditorMode,
+          previous: existing ? { vatPeriod: existing.vatPeriod, permanentExtension: existing.permanentExtension, creditorMode: existing.creditorMode } : null,
           years: input.years.map((y) => ({ year: y.year, taxation: y.taxation })),
           accountsCreated: seeded.accountsCreated,
           categoriesCreated: seeded.categoriesCreated,

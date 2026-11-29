@@ -124,7 +124,7 @@ export async function getAccountingStatus(orgId: string, options: EnvOptions = {
 
   const missingAccounts: AccountGaps = settings.chart
     ? await findAccountGaps(dbInternal, orgId, settings.chart, years.some((y) => y.taxation === "IST"), [])
-    : { system: [], optional: [], datev: [] };
+    : { system: [], optional: [], datev: [], numberTaken: [] };
 
   let canEnableReason: AccountingStatus["canEnableReason"] = null;
   if (!settings.setupCompletedAt) canEnableReason = "NOT_SET_UP";

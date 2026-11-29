@@ -174,6 +174,30 @@ describe("Einrichtung der Buchhaltung", () => {
     expect(acc).toEqual({ number: 1766, kind: "TAX", system: true });
   });
 
+  it("Systemkonto mit bereits belegter Nummer: Luecke bleibt offen, Setup abgelehnt", async () => {
+    const rows = chartRows("SKR03").map((r) => (r.systemKey === "VAT_OUT_NOT_DUE_19" ? { ...r, number: null } : r));
+    const orgId = await newOrg("Setup Nummer belegt");
+    const ist = input({
+      years: [{ year: YEAR, taxation: "IST", completeness: "COMPLETE" }],
+      missingAccounts: [{ systemKey: "VAT_OUT_NOT_DUE_19", number: 8400, name: "Falsch" }, { systemKey: "VAT_OUT_NOT_DUE_7", number: 1761, name: "USt nicht fällig 7 %" }],
+    });
+    const preview = await previewAccountingSetup(orgId, ist, { now: NOW, chartRowsOverride: rows });
+    expect(preview.gaps.system.map((g) => g.systemKey)).toEqual(["VAT_OUT_NOT_DUE_19"]);
+    expect(preview.gaps.numberTaken).toEqual([{ systemKey: "VAT_OUT_NOT_DUE_19", number: 8400 }]);
+    expect(preview.canComplete).toBe(false);
+    expect(await code(completeAccountingSetup(orgId, ist, "tester", { now: NOW, chartRowsOverride: rows }))).toBe("VALIDATION");
+    expect(await dbInternal.ledgerAccount.count({ where: { orgId } })).toBe(0);
+  });
+
+  it("Zweiter Lauf mit abweichenden Eroeffnungswerten: OPENING_DIFFERS, gleiche Werte bleiben idempotent", async () => {
+    const day = `${YEAR}-09-18`;
+    const org = await setupAccountingOrg({ year: YEAR, start: day, name: "Eroeffnung abweichend", openingBalances: [{ accountNumber: 1200, cents: 10_000, side: "D" }] });
+    const base = { chart: "SKR03", bookkeepingStart: day, years: [{ year: YEAR, taxation: "SOLL", completeness: "COMPLETE" }], vatPeriod: "QUARTER", permanentExtension: false, creditorMode: "COLLECTIVE" };
+    expect(await code(completeAccountingSetup(org.orgId, { ...base, openingBalances: [{ accountNumber: 1200, cents: 20_000, side: "D" }] }, "tester", { now: org.now }))).toBe("OPENING_DIFFERS");
+    expect(await code(completeAccountingSetup(org.orgId, { ...base, openingBalances: [{ accountNumber: 1200, cents: 10_000, side: "D" }] }, "tester", { now: org.now }))).toBe("OK");
+    expect(await dbInternal.journalEntry.count({ where: { orgId: org.orgId } })).toBe(1);
+  });
+
   it("Konto der DATEV-Konfiguration ohne Sachkonto im Rahmen wird abgefragt und mit passender Art angelegt", async () => {
     const orgId = await newOrg("Setup Datev-Konto");
     await applyDatevTemplate(orgId, "SKR03", "tester");
@@ -257,7 +281,10 @@ describe("Einrichtung der Buchhaltung", () => {
     const org = await setupAccountingOrg({ year: YEAR, name: "Sperre nach Buchung" });
     await book(org.orgId, "INV-1", berlinMidnight(YEAR, 3, 10));
     const same = input();
-    // unveraendert: erlaubt
+    // unveraendert: erlaubt; vatPeriod-Aenderung steht mit Altwert im ChangeLog
+    await completeAccountingSetup(org.orgId, { ...same, vatPeriod: "MONTH" }, "tester", { now: NOW });
+    const last = await dbInternal.changeLog.findFirstOrThrow({ where: { orgId: org.orgId, entity: "ACCOUNTING_SETTINGS", action: "SETUP" }, orderBy: { id: "desc" }, select: { diffJson: true } });
+    expect(last.diffJson).toContain('"previous":{"creditorMode":"COLLECTIVE","permanentExtension":false,"vatPeriod":"QUARTER"}');
     await completeAccountingSetup(org.orgId, same, "tester", { now: NOW });
     expect(await code(completeAccountingSetup(org.orgId, input({ chart: "SKR04" }), "tester", { now: NOW }))).toBe("CHART_LOCKED");
     expect(await code(completeAccountingSetup(org.orgId, input({ bookkeepingStart: `${YEAR}-02-01` }), "tester", { now: NOW }))).toBe("START_LOCKED");
@@ -267,6 +294,14 @@ describe("Einrichtung der Buchhaltung", () => {
     // andere DATEV-Einstellungen bleiben aenderbar
     await saveDatevSettings(org.orgId, { consultantNumber: 1234 }, "tester");
     expect((await dbInternal.datevSettings.findUniqueOrThrow({ where: { orgId: org.orgId }, select: { chartOfAccounts: true } })).chartOfAccounts).toBe("SKR03");
+  });
+
+  it("Rahmenwechsel nach Setup, aber vor der ersten Buchung, ist moeglich (Fehlgriff korrigierbar)", async () => {
+    const orgId = await newOrg("Setup Korrektur");
+    await completeAccountingSetup(orgId, input(), "tester", { now: NOW });
+    await applyDatevTemplate(orgId, "SKR04", "tester", { overwriteEdited: true });
+    expect(await code(completeAccountingSetup(orgId, input({ chart: "SKR04" }), "tester", { now: NOW }))).toBe("OK");
+    expect((await dbInternal.accountingSettings.findUniqueOrThrow({ where: { orgId }, select: { chart: true } })).chart).toBe("SKR04");
   });
 
   it("DATEV-Kontenrahmenwechsel ohne Buchung bleibt moeglich", async () => {
