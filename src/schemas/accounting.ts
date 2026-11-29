@@ -40,8 +40,8 @@ export type JournalOrigin = (typeof JOURNAL_ORIGINS)[number];
 export type JournalSide = (typeof JOURNAL_SIDES)[number];
 export type PostingTaskStatus = (typeof POSTING_TASK_STATUSES)[number];
 
-const YEAR_MESSAGE = "Jahr: ganze Zahl von 2000 bis 2200";
-const yearSchema = z.number(YEAR_MESSAGE).int(YEAR_MESSAGE).min(2000, YEAR_MESSAGE).max(2200, YEAR_MESSAGE);
+const YEAR_MESSAGE = "Jahr: ganze Zahl von 2000 bis 2999";
+const yearSchema = z.number(YEAR_MESSAGE).int(YEAR_MESSAGE).min(2000, YEAR_MESSAGE).max(2999, YEAR_MESSAGE);
 
 const ISO_DAY_MESSAGE = "Datum: Tag im Format JJJJ-MM-TT";
 const isoDay = z
@@ -102,7 +102,7 @@ export const fiscalYearCompleteSchema = z.object({
 export type FiscalYearCompleteInput = z.infer<typeof fiscalYearCompleteSchema>;
 
 export const journalListQuerySchema = z.object({
-  year: z.coerce.number().int().min(2000).max(2200).optional(),
+  year: z.coerce.number().int().min(2000).max(2999).optional(),
   month: z.coerce.number().int().min(1).max(12).optional(),
   origin: z.enum(JOURNAL_ORIGINS).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
