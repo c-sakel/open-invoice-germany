@@ -1,0 +1,39 @@
+/** Feste Texte der Einstellungsseite „Belege auslesen“ (rein, ohne Serverabhängigkeit; auch im Client nutzbar). */
+import type { ExtractionErrorCode } from "@/domain/incoming/errors";
+
+export const GENERIC_EXTRACTION_ERROR = "Die Aktion ist fehlgeschlagen. Bitte später erneut versuchen.";
+
+const TEXT: Record<ExtractionErrorCode, string> = {
+  NOT_ENABLED: "Bitte zuerst Endpunkt und Modell speichern und die Verbindung erfolgreich testen.",
+  LIMIT_REACHED: "Das Tageslimit der KI-Auslesung ist erreicht.",
+  E_INVOICE_AUTHORITATIVE: "Bei einer E-Rechnung gelten die Daten der Datei.",
+  STATUS_LOCKED: "Der Beleg ist nicht mehr in Bearbeitung und wird nicht ausgelesen.",
+  NO_CONTENT: "Der Beleg enthält nichts Auslesbares.",
+  NETWORK_BLOCKED: "Die Verbindung zum Auslesedienst ist auf diesem Server nicht erlaubt.",
+  HOST_NOT_ALLOWED:
+    "Dieser Server ist nicht freigegeben. Der Betreiber der Installation muss ihn in EXTRACTION_HOSTS (öffentlich, https) oder EXTRACTION_LOCAL_HOSTS (lokal) eintragen.",
+  TIMEOUT: "Der Auslesedienst hat nicht rechtzeitig geantwortet.",
+  AUTH: "Der Auslesedienst hat den Zugang abgelehnt. Bitte den Schlüssel prüfen.",
+  RATE_LIMITED: "Der Auslesedienst ist ausgelastet. Bitte später erneut versuchen.",
+  SERVER: "Der Auslesedienst meldet einen Fehler.",
+  INVALID_RESPONSE: "Die Antwort des Auslesedienstes ist nicht verwendbar. Bitte Endpunkt und Modell prüfen.",
+  TOO_LARGE: "Der Beleg ist für die Auslesung zu groß.",
+};
+
+export function extractionErrorText(code: string | null): string {
+  if (code === null) return GENERIC_EXTRACTION_ERROR;
+  return (TEXT as Record<string, string | undefined>)[code] ?? GENERIC_EXTRACTION_ERROR;
+}
+
+/** Erklärung für „eingeschaltet, aber Host nicht (mehr) freigegeben“. */
+export const HOST_NOT_ALLOWED_NOTICE =
+  "Die Auslesung ist eingeschaltet, aber der Server des Endpunkts ist nicht (mehr) freigegeben. Solange bleibt sie aus. Der Betreiber der Installation muss den Host in der Umgebungsvariable EXTRACTION_HOSTS (öffentliche Server, https) oder EXTRACTION_LOCAL_HOSTS (lokale Server) eintragen und die Anwendung neu starten.";
+
+export const ENDPOINT_HINT =
+  "Adresse eines Dienstes im Chat-Completions-Format. Nur Server aus EXTRACTION_HOSTS (öffentlich, https) oder EXTRACTION_LOCAL_HOSTS (lokal) sind erlaubt.";
+
+export function privacyText(host: string): string {
+  return `Belege werden an ${host} übertragen; Auftragsverarbeitung mit dem Betreiber des Endpunkts ist geklärt.`;
+}
+
+export const PRIVACY_FALLBACK_HOST = "den eingetragenen Endpunkt";
