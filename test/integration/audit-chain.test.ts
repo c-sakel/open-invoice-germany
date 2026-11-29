@@ -75,6 +75,7 @@ describe("Kettenpruefung", () => {
   it("echte Org mit Zahlung und Gegenbuchung ist gueltig und wird protokolliert", async () => {
     const r = await verifyOrgChain(orgId, "UI");
     expect(r.valid).toBe(true);
+    expect(r).toMatchObject({ reason: null, journalEntryId: null });
     expect(r.entries).toBeGreaterThan(2);
     const rows = await dbInternal.chainVerification.findMany({ where: { orgId } });
     expect(rows).toHaveLength(1);

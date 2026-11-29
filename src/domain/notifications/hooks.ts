@@ -201,16 +201,21 @@ export async function onArchiveFailed(orgId: string, input: { invoiceId: string;
 }
 
 /** Phase 16a (Kettenpruefung): das Aenderungsprotokoll einer Organisation ist nicht mehr lueckenlos verkettet. */
-export async function onChainBroken(orgId: string, input: { brokenEntryId: number; at: Date }): Promise<void> {
+export async function onChainBroken(
+  orgId: string,
+  input: { brokenEntryId: number | null; journalEntryId?: string | null; at: Date },
+): Promise<void> {
+  const journal = input.journalEntryId ?? null;
+  const key = journal ? `J:${journal}` : String(input.brokenEntryId);
   await safeNotify(orgId, "CHAIN_BROKEN", () =>
     createNotification({
       orgId,
       type: "CHAIN_BROKEN",
-      title: "Aenderungsprotokoll: Hash-Kette gebrochen",
-      body: `Eintrag ${input.brokenEntryId} passt nicht zur Hash-Kette.`,
-      entityType: "CHANGELOG",
-      entityId: String(input.brokenEntryId),
-      dedupeKey: `CHAIN_BROKEN:${input.brokenEntryId}`,
+      title: journal ? "Journal: Buchung passt nicht zur Pruefung" : "Aenderungsprotokoll: Hash-Kette gebrochen",
+      body: journal ? `Journalbuchung ${journal} passt nicht zum Aenderungsprotokoll.` : `Eintrag ${input.brokenEntryId} passt nicht zur Hash-Kette.`,
+      entityType: journal ? "JOURNAL_ENTRY" : "CHANGELOG",
+      entityId: key.replace(/^J:/, ""),
+      dedupeKey: `CHAIN_BROKEN:${key}`,
       at: input.at,
     }),
   );
