@@ -1,0 +1,1130 @@
+{
+  "A/umkehr/personenkonten/ohne-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 26,
+        "sha256": "e603b29fa6abadd166e2cec79973d858aeecc6bcd21914935e65440013113859"
+      },
+      {
+        "name": "EXTF_Buchungsstapel_2097-04.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 1,
+        "sha256": "660d8eb3de8e79eee7030b2879a2ae7afb6940352f9cb032653ef730cfe853cf"
+      },
+      {
+        "name": "EXTF_Debitoren.csv",
+        "kind": "DEBTORS",
+        "lineCount": 10,
+        "sha256": "a50331b35b3143df3097694f637fe1ac555676fbff738687ae1a878c77d316e5"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 32,
+        "sha256": "22c1eb5bb8974cd21caa8b935db4688092c6731d394fe11ebb5679f09ec07238"
+      }
+    ],
+    "protocolSha256": "22c1eb5bb8974cd21caa8b935db4688092c6731d394fe11ebb5679f09ec07238",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-19;2097-03;EXPORTED;GD2421A-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:rechnung-19-7;2097-03;EXPORTED;GD2421A-2097-0002;291,50;EUR;2;",
+      "Beleg;doc:rechnung-storno;2097-03;EXPORTED;GD2421A-2097-0003;35,70;EUR;1;",
+      "Beleg;doc:rechnung-teilgutschrift;2097-03;EXPORTED;GD2421A-2097-0004;119,00;EUR;1;",
+      "Beleg;doc:teilgutschrift;2097-03;EXPORTED;GG2421A-2097-0002;-47,60;EUR;1;",
+      "Beleg;doc:eur-abschlag;2097-03;EXPORTED;GD2421A-2097-0005;357,00;EUR;1;",
+      "Beleg;doc:eur-schluss;2097-03;EXPORTED;GD2421A-2097-0006;1190,00;EUR;2;",
+      "Beleg;doc:usd;2097-03;EXPORTED;GD2421A-2097-0007;119,00;EUR;1;",
+      "Beleg;doc:usd-abschlag;2097-03;EXPORTED;GD2421A-2097-0008;148,75;EUR;1;",
+      "Beleg;doc:usd-schluss;2097-03;MANUAL;GD2421A-2097-0009;595,00;USD;0;Fremdwaehrungsbeleg mit Abzuegen von Abschlagsrechnungen von Hand buchen",
+      "Beleg;doc:korrektur;2097-03;MANUAL;GD2421A-2097-0010;11,90;EUR;0;Korrekturrechnung von Hand buchen",
+      "Beleg;doc:ig-mit-ustid;2097-03;EXPORTED;GD2421A-2097-0011;100,00;EUR;1;",
+      "Beleg;doc:ig-ohne-ustid;2097-03;EXPORTED;GD2421A-2097-0012;100,00;EUR;1;Keine USt-IdNr. des Kaeufers fuer die innergemeinschaftliche Buchung",
+      "Beleg;doc:ig-ustid-zu-lang;2097-03;MANUAL;GD2421A-2097-0013;100,00;EUR;0;USt-IdNr. des Kaeufers nicht uebernehmbar (USt-IdNr. hat ein ungültiges Format.) — von Hand buchen",
+      "Beleg;doc:ig-kunde-weitere-rechnung;2097-03;EXPORTED;GD2421A-2097-0014;26,18;EUR;1;",
+      "Beleg;doc:kleinunternehmer;2097-03;EXPORTED;GD2421A-2097-0015;80,00;EUR;1;",
+      "Beleg;doc:differenz;2097-03;MANUAL;GD2421A-2097-0016;90,00;EUR;0;Differenzbesteuerung: kein Konto zugeordnet, von Hand buchen",
+      "Beleg;doc:formelzeichen;2097-03;EXPORTED;GD2421A-2097-0017;47,60;EUR;1;Kundenname beginnt mit einem Formelzeichen, Apostroph vorangestellt",
+      "Beleg;doc:leer;2097-03;EMPTY;GD2421A-2097-0018;0,00;EUR;0;Keine buchbaren Betraege",
+      "Beleg;doc:skonto-gross;2097-03;EXPORTED;GD2421A-2097-0019;119,00;EUR;1;",
+      "Beleg;doc:skonto-klein;2097-03;EXPORTED;GD2421A-2097-0020;23,80;EUR;1;",
+      "Beleg;doc:skonto-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0021;119,00;EUR;1;",
+      "Beleg;doc:zahlung-bank;2097-03;EXPORTED;GD2421A-2097-0022;71,40;EUR;1;",
+      "Beleg;doc:zahlung-mollie;2097-03;EXPORTED;GD2421A-2097-0023;83,30;EUR;1;",
+      "Beleg;doc:zahlung-bar;2097-03;EXPORTED;GD2421A-2097-0024;29,75;EUR;1;",
+      "Beleg;doc:zahlung-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0025;65,45;EUR;1;",
+      "Beleg;doc:zahlung-ohne-original;2097-03;EXPORTED;GD2421A-2097-0026;39,27;EUR;1;",
+      "Beleg;doc:zahlung-negativ;2097-03;EXPORTED;GD2421A-2097-0027;52,36;EUR;1;",
+      "Beleg;doc:zahlung-formelreferenz;2097-03;EXPORTED;GD2421A-2097-0028;17,85;EUR;1;",
+      "Beleg;doc:storno;2097-04;EXPORTED;GG2421A-2097-0001;-35,70;EUR;1;",
+      "Debitor;debtor:Lange USt-Id Kunde;;HINWEIS;10004;;;;USt-IdNr. nicht uebernommen (USt-IdNr. hat ein ungültiges Format.)",
+      "Debitor;debtor:=SUMME(A1) Formel GmbH;;HINWEIS;10006;;;;Name beginnt mit einem Formelzeichen, Apostroph vorangestellt"
+    ],
+    "issues": [],
+    "counts": {
+      "lines": 27,
+      "manual": 4,
+      "debtors": 10,
+      "newDebtors": 10
+    }
+  },
+  "A/umkehr/personenkonten/mit-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 37,
+        "sha256": "b1799898f3bce26c2b6331ba1510355790ce9336a1e327cea2f201e59a0fb604"
+      },
+      {
+        "name": "EXTF_Buchungsstapel_2097-04.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 3,
+        "sha256": "53f0dd65f16e697e5126782282b417bfa2dba4db3d323daa8ae1e5b7dc97526f"
+      },
+      {
+        "name": "EXTF_Debitoren.csv",
+        "kind": "DEBTORS",
+        "lineCount": 10,
+        "sha256": "a50331b35b3143df3097694f637fe1ac555676fbff738687ae1a878c77d316e5"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 48,
+        "sha256": "69c1f1182e77499ac4e0091f80f8d65f5d8989bfe82b97e09eb59aac2adc3c53"
+      }
+    ],
+    "protocolSha256": "69c1f1182e77499ac4e0091f80f8d65f5d8989bfe82b97e09eb59aac2adc3c53",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-19;2097-03;EXPORTED;GD2421A-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:rechnung-19-7;2097-03;EXPORTED;GD2421A-2097-0002;291,50;EUR;2;",
+      "Beleg;doc:rechnung-storno;2097-03;EXPORTED;GD2421A-2097-0003;35,70;EUR;1;",
+      "Beleg;doc:rechnung-teilgutschrift;2097-03;EXPORTED;GD2421A-2097-0004;119,00;EUR;1;",
+      "Beleg;doc:teilgutschrift;2097-03;EXPORTED;GG2421A-2097-0002;-47,60;EUR;1;",
+      "Beleg;doc:eur-abschlag;2097-03;EXPORTED;GD2421A-2097-0005;357,00;EUR;1;",
+      "Beleg;doc:eur-schluss;2097-03;EXPORTED;GD2421A-2097-0006;1190,00;EUR;2;",
+      "Beleg;doc:usd;2097-03;EXPORTED;GD2421A-2097-0007;119,00;EUR;1;",
+      "Beleg;doc:usd-abschlag;2097-03;EXPORTED;GD2421A-2097-0008;148,75;EUR;1;",
+      "Beleg;doc:usd-schluss;2097-03;MANUAL;GD2421A-2097-0009;595,00;USD;0;Fremdwaehrungsbeleg mit Abzuegen von Abschlagsrechnungen von Hand buchen",
+      "Beleg;doc:korrektur;2097-03;MANUAL;GD2421A-2097-0010;11,90;EUR;0;Korrekturrechnung von Hand buchen",
+      "Beleg;doc:ig-mit-ustid;2097-03;EXPORTED;GD2421A-2097-0011;100,00;EUR;1;",
+      "Beleg;doc:ig-ohne-ustid;2097-03;EXPORTED;GD2421A-2097-0012;100,00;EUR;1;Keine USt-IdNr. des Kaeufers fuer die innergemeinschaftliche Buchung",
+      "Beleg;doc:ig-ustid-zu-lang;2097-03;MANUAL;GD2421A-2097-0013;100,00;EUR;0;USt-IdNr. des Kaeufers nicht uebernehmbar (USt-IdNr. hat ein ungültiges Format.) — von Hand buchen",
+      "Beleg;doc:ig-kunde-weitere-rechnung;2097-03;EXPORTED;GD2421A-2097-0014;26,18;EUR;1;",
+      "Beleg;doc:kleinunternehmer;2097-03;EXPORTED;GD2421A-2097-0015;80,00;EUR;1;",
+      "Beleg;doc:differenz;2097-03;MANUAL;GD2421A-2097-0016;90,00;EUR;0;Differenzbesteuerung: kein Konto zugeordnet, von Hand buchen",
+      "Beleg;doc:formelzeichen;2097-03;EXPORTED;GD2421A-2097-0017;47,60;EUR;1;Kundenname beginnt mit einem Formelzeichen, Apostroph vorangestellt",
+      "Beleg;doc:leer;2097-03;EMPTY;GD2421A-2097-0018;0,00;EUR;0;Keine buchbaren Betraege",
+      "Beleg;doc:skonto-gross;2097-03;EXPORTED;GD2421A-2097-0019;119,00;EUR;1;",
+      "Beleg;doc:skonto-klein;2097-03;EXPORTED;GD2421A-2097-0020;23,80;EUR;1;",
+      "Beleg;doc:skonto-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0021;119,00;EUR;1;",
+      "Beleg;doc:zahlung-bank;2097-03;EXPORTED;GD2421A-2097-0022;71,40;EUR;1;",
+      "Beleg;doc:zahlung-mollie;2097-03;EXPORTED;GD2421A-2097-0023;83,30;EUR;1;",
+      "Beleg;doc:zahlung-bar;2097-03;EXPORTED;GD2421A-2097-0024;29,75;EUR;1;",
+      "Beleg;doc:zahlung-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0025;65,45;EUR;1;",
+      "Beleg;doc:zahlung-ohne-original;2097-03;EXPORTED;GD2421A-2097-0026;39,27;EUR;1;",
+      "Beleg;doc:zahlung-negativ;2097-03;EXPORTED;GD2421A-2097-0027;52,36;EUR;1;",
+      "Beleg;doc:zahlung-formelreferenz;2097-03;EXPORTED;GD2421A-2097-0028;17,85;EUR;1;",
+      "Zahlung;pay:bank;2097-03;EXPORTED;GD2421A-2097-0001;119,00;EUR;1;",
+      "Zahlung;pay:mollie-teil;2097-03;EXPORTED;GD2421A-2097-0002;100,00;EUR;1;",
+      "Zahlung;pay:bank-voll;2097-03;EXPORTED;GD2421A-2097-0022;71,40;EUR;1;",
+      "Zahlung;pay:mollie-voll;2097-03;EXPORTED;GD2421A-2097-0023;83,30;EUR;1;",
+      "Zahlung;pay:bar;2097-03;EXPORTED;GD2421A-2097-0024;29,75;EUR;1;",
+      "Zahlung;pay:ku-bank;2097-03;EXPORTED;GD2421A-2097-0015;80,00;EUR;1;",
+      "Zahlung;pay:skonto-gross;2097-03;EXPORTED;GD2421A-2097-0019;116,62;EUR;1;",
+      "Zahlung;pay:skonto-klein;2097-03;EXPORTED;GD2421A-2097-0020;23,32;EUR;1;\"Skonto unter 1,00 EUR ist im DATEV-Format nicht darstellbar; Restbetrag von Hand ausgleichen\"",
+      "Zahlung;pay:skonto-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0021;116,62;EUR;1;",
+      "Zahlung;pay:gegenbuchung-original;2097-03;EXPORTED;GD2421A-2097-0025;65,45;EUR;1;",
+      "Zahlung;pay:gegenbuchung-ohne-original;2097-03;MANUAL;GD2421A-2097-0026;-10,00;EUR;0;Gegenbuchung ohne zugehoerige Originalzahlung von Hand buchen",
+      "Zahlung;pay:negative-zahlung;2097-03;MANUAL;GD2421A-2097-0027;-20,00;EUR;0;Erstattung (negative Zahlung) von Hand buchen",
+      "Zahlung;pay:formelreferenz;2097-03;EXPORTED;GD2421A-2097-0028;17,85;EUR;1;Zahlungsreferenz beginnt mit einem Formelzeichen, Apostroph vorangestellt",
+      "Zahlung;pay:fremdwaehrung;2097-03;MANUAL;GD2421A-2097-0007;142,80;USD;0;Zahlung in Fremdwaehrung: EUR-Betrag der Bank von Hand buchen",
+      "Beleg;doc:storno;2097-04;EXPORTED;GG2421A-2097-0001;-35,70;EUR;1;",
+      "Zahlung;pay:skonto-gegenbuchung-umkehr;2097-04;EXPORTED;GD2421A-2097-0021;-116,62;EUR;1;",
+      "Zahlung;pay:gegenbuchung;2097-04;EXPORTED;GD2421A-2097-0025;-65,45;EUR;1;",
+      "Debitor;debtor:Lange USt-Id Kunde;;HINWEIS;10004;;;;USt-IdNr. nicht uebernommen (USt-IdNr. hat ein ungültiges Format.)",
+      "Debitor;debtor:=SUMME(A1) Formel GmbH;;HINWEIS;10006;;;;Name beginnt mit einem Formelzeichen, Apostroph vorangestellt"
+    ],
+    "issues": [],
+    "counts": {
+      "lines": 40,
+      "manual": 7,
+      "debtors": 10,
+      "newDebtors": 10
+    }
+  },
+  "A/umkehr/sammeldebitor/ohne-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 26,
+        "sha256": "c4d3c132ead4707fe28024cde0586f0686a143ee4b9182661bf2e17dc7d86bfd"
+      },
+      {
+        "name": "EXTF_Buchungsstapel_2097-04.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 1,
+        "sha256": "0af8ca59dc4bdb728ded0bd1a0a140a3b3b5fc5d15c97a30c7ca67b7af9f0e18"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 30,
+        "sha256": "92039b5cf255e727f324905158d6b8b1101e8b7f20793d835b7782efbe53e9f2"
+      }
+    ],
+    "protocolSha256": "92039b5cf255e727f324905158d6b8b1101e8b7f20793d835b7782efbe53e9f2",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-19;2097-03;EXPORTED;GD2421A-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:rechnung-19-7;2097-03;EXPORTED;GD2421A-2097-0002;291,50;EUR;2;",
+      "Beleg;doc:rechnung-storno;2097-03;EXPORTED;GD2421A-2097-0003;35,70;EUR;1;",
+      "Beleg;doc:rechnung-teilgutschrift;2097-03;EXPORTED;GD2421A-2097-0004;119,00;EUR;1;",
+      "Beleg;doc:teilgutschrift;2097-03;EXPORTED;GG2421A-2097-0002;-47,60;EUR;1;",
+      "Beleg;doc:eur-abschlag;2097-03;EXPORTED;GD2421A-2097-0005;357,00;EUR;1;",
+      "Beleg;doc:eur-schluss;2097-03;EXPORTED;GD2421A-2097-0006;1190,00;EUR;2;",
+      "Beleg;doc:usd;2097-03;EXPORTED;GD2421A-2097-0007;119,00;EUR;1;",
+      "Beleg;doc:usd-abschlag;2097-03;EXPORTED;GD2421A-2097-0008;148,75;EUR;1;",
+      "Beleg;doc:usd-schluss;2097-03;MANUAL;GD2421A-2097-0009;595,00;USD;0;Fremdwaehrungsbeleg mit Abzuegen von Abschlagsrechnungen von Hand buchen",
+      "Beleg;doc:korrektur;2097-03;MANUAL;GD2421A-2097-0010;11,90;EUR;0;Korrekturrechnung von Hand buchen",
+      "Beleg;doc:ig-mit-ustid;2097-03;EXPORTED;GD2421A-2097-0011;100,00;EUR;1;",
+      "Beleg;doc:ig-ohne-ustid;2097-03;EXPORTED;GD2421A-2097-0012;100,00;EUR;1;Keine USt-IdNr. des Kaeufers fuer die innergemeinschaftliche Buchung",
+      "Beleg;doc:ig-ustid-zu-lang;2097-03;MANUAL;GD2421A-2097-0013;100,00;EUR;0;USt-IdNr. des Kaeufers nicht uebernehmbar (USt-IdNr. hat ein ungültiges Format.) — von Hand buchen",
+      "Beleg;doc:ig-kunde-weitere-rechnung;2097-03;EXPORTED;GD2421A-2097-0014;26,18;EUR;1;",
+      "Beleg;doc:kleinunternehmer;2097-03;EXPORTED;GD2421A-2097-0015;80,00;EUR;1;",
+      "Beleg;doc:differenz;2097-03;MANUAL;GD2421A-2097-0016;90,00;EUR;0;Differenzbesteuerung: kein Konto zugeordnet, von Hand buchen",
+      "Beleg;doc:formelzeichen;2097-03;EXPORTED;GD2421A-2097-0017;47,60;EUR;1;Kundenname beginnt mit einem Formelzeichen, Apostroph vorangestellt",
+      "Beleg;doc:leer;2097-03;EMPTY;GD2421A-2097-0018;0,00;EUR;0;Keine buchbaren Betraege",
+      "Beleg;doc:skonto-gross;2097-03;EXPORTED;GD2421A-2097-0019;119,00;EUR;1;",
+      "Beleg;doc:skonto-klein;2097-03;EXPORTED;GD2421A-2097-0020;23,80;EUR;1;",
+      "Beleg;doc:skonto-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0021;119,00;EUR;1;",
+      "Beleg;doc:zahlung-bank;2097-03;EXPORTED;GD2421A-2097-0022;71,40;EUR;1;",
+      "Beleg;doc:zahlung-mollie;2097-03;EXPORTED;GD2421A-2097-0023;83,30;EUR;1;",
+      "Beleg;doc:zahlung-bar;2097-03;EXPORTED;GD2421A-2097-0024;29,75;EUR;1;",
+      "Beleg;doc:zahlung-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0025;65,45;EUR;1;",
+      "Beleg;doc:zahlung-ohne-original;2097-03;EXPORTED;GD2421A-2097-0026;39,27;EUR;1;",
+      "Beleg;doc:zahlung-negativ;2097-03;EXPORTED;GD2421A-2097-0027;52,36;EUR;1;",
+      "Beleg;doc:zahlung-formelreferenz;2097-03;EXPORTED;GD2421A-2097-0028;17,85;EUR;1;",
+      "Beleg;doc:storno;2097-04;EXPORTED;GG2421A-2097-0001;-35,70;EUR;1;"
+    ],
+    "issues": [],
+    "counts": {
+      "lines": 27,
+      "manual": 4,
+      "debtors": 0,
+      "newDebtors": 0
+    }
+  },
+  "A/umkehr/sammeldebitor/mit-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 37,
+        "sha256": "db9f1553cfb6d6b831b0757a47e7aa613c530f8befcfcea3f3fd371eec570f68"
+      },
+      {
+        "name": "EXTF_Buchungsstapel_2097-04.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 3,
+        "sha256": "ee3dd3f716e13e1990c4adbd958af4dafd92996c52140910038389f700f50023"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 46,
+        "sha256": "6f3ae97feeb83ad671f614b7e606cf4333fdc12daa33bb90038151afc84e3275"
+      }
+    ],
+    "protocolSha256": "6f3ae97feeb83ad671f614b7e606cf4333fdc12daa33bb90038151afc84e3275",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-19;2097-03;EXPORTED;GD2421A-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:rechnung-19-7;2097-03;EXPORTED;GD2421A-2097-0002;291,50;EUR;2;",
+      "Beleg;doc:rechnung-storno;2097-03;EXPORTED;GD2421A-2097-0003;35,70;EUR;1;",
+      "Beleg;doc:rechnung-teilgutschrift;2097-03;EXPORTED;GD2421A-2097-0004;119,00;EUR;1;",
+      "Beleg;doc:teilgutschrift;2097-03;EXPORTED;GG2421A-2097-0002;-47,60;EUR;1;",
+      "Beleg;doc:eur-abschlag;2097-03;EXPORTED;GD2421A-2097-0005;357,00;EUR;1;",
+      "Beleg;doc:eur-schluss;2097-03;EXPORTED;GD2421A-2097-0006;1190,00;EUR;2;",
+      "Beleg;doc:usd;2097-03;EXPORTED;GD2421A-2097-0007;119,00;EUR;1;",
+      "Beleg;doc:usd-abschlag;2097-03;EXPORTED;GD2421A-2097-0008;148,75;EUR;1;",
+      "Beleg;doc:usd-schluss;2097-03;MANUAL;GD2421A-2097-0009;595,00;USD;0;Fremdwaehrungsbeleg mit Abzuegen von Abschlagsrechnungen von Hand buchen",
+      "Beleg;doc:korrektur;2097-03;MANUAL;GD2421A-2097-0010;11,90;EUR;0;Korrekturrechnung von Hand buchen",
+      "Beleg;doc:ig-mit-ustid;2097-03;EXPORTED;GD2421A-2097-0011;100,00;EUR;1;",
+      "Beleg;doc:ig-ohne-ustid;2097-03;EXPORTED;GD2421A-2097-0012;100,00;EUR;1;Keine USt-IdNr. des Kaeufers fuer die innergemeinschaftliche Buchung",
+      "Beleg;doc:ig-ustid-zu-lang;2097-03;MANUAL;GD2421A-2097-0013;100,00;EUR;0;USt-IdNr. des Kaeufers nicht uebernehmbar (USt-IdNr. hat ein ungültiges Format.) — von Hand buchen",
+      "Beleg;doc:ig-kunde-weitere-rechnung;2097-03;EXPORTED;GD2421A-2097-0014;26,18;EUR;1;",
+      "Beleg;doc:kleinunternehmer;2097-03;EXPORTED;GD2421A-2097-0015;80,00;EUR;1;",
+      "Beleg;doc:differenz;2097-03;MANUAL;GD2421A-2097-0016;90,00;EUR;0;Differenzbesteuerung: kein Konto zugeordnet, von Hand buchen",
+      "Beleg;doc:formelzeichen;2097-03;EXPORTED;GD2421A-2097-0017;47,60;EUR;1;Kundenname beginnt mit einem Formelzeichen, Apostroph vorangestellt",
+      "Beleg;doc:leer;2097-03;EMPTY;GD2421A-2097-0018;0,00;EUR;0;Keine buchbaren Betraege",
+      "Beleg;doc:skonto-gross;2097-03;EXPORTED;GD2421A-2097-0019;119,00;EUR;1;",
+      "Beleg;doc:skonto-klein;2097-03;EXPORTED;GD2421A-2097-0020;23,80;EUR;1;",
+      "Beleg;doc:skonto-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0021;119,00;EUR;1;",
+      "Beleg;doc:zahlung-bank;2097-03;EXPORTED;GD2421A-2097-0022;71,40;EUR;1;",
+      "Beleg;doc:zahlung-mollie;2097-03;EXPORTED;GD2421A-2097-0023;83,30;EUR;1;",
+      "Beleg;doc:zahlung-bar;2097-03;EXPORTED;GD2421A-2097-0024;29,75;EUR;1;",
+      "Beleg;doc:zahlung-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0025;65,45;EUR;1;",
+      "Beleg;doc:zahlung-ohne-original;2097-03;EXPORTED;GD2421A-2097-0026;39,27;EUR;1;",
+      "Beleg;doc:zahlung-negativ;2097-03;EXPORTED;GD2421A-2097-0027;52,36;EUR;1;",
+      "Beleg;doc:zahlung-formelreferenz;2097-03;EXPORTED;GD2421A-2097-0028;17,85;EUR;1;",
+      "Zahlung;pay:bank;2097-03;EXPORTED;GD2421A-2097-0001;119,00;EUR;1;",
+      "Zahlung;pay:mollie-teil;2097-03;EXPORTED;GD2421A-2097-0002;100,00;EUR;1;",
+      "Zahlung;pay:bank-voll;2097-03;EXPORTED;GD2421A-2097-0022;71,40;EUR;1;",
+      "Zahlung;pay:mollie-voll;2097-03;EXPORTED;GD2421A-2097-0023;83,30;EUR;1;",
+      "Zahlung;pay:bar;2097-03;EXPORTED;GD2421A-2097-0024;29,75;EUR;1;",
+      "Zahlung;pay:ku-bank;2097-03;EXPORTED;GD2421A-2097-0015;80,00;EUR;1;",
+      "Zahlung;pay:skonto-gross;2097-03;EXPORTED;GD2421A-2097-0019;116,62;EUR;1;",
+      "Zahlung;pay:skonto-klein;2097-03;EXPORTED;GD2421A-2097-0020;23,32;EUR;1;\"Skonto unter 1,00 EUR ist im DATEV-Format nicht darstellbar; Restbetrag von Hand ausgleichen\"",
+      "Zahlung;pay:skonto-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0021;116,62;EUR;1;",
+      "Zahlung;pay:gegenbuchung-original;2097-03;EXPORTED;GD2421A-2097-0025;65,45;EUR;1;",
+      "Zahlung;pay:gegenbuchung-ohne-original;2097-03;MANUAL;GD2421A-2097-0026;-10,00;EUR;0;Gegenbuchung ohne zugehoerige Originalzahlung von Hand buchen",
+      "Zahlung;pay:negative-zahlung;2097-03;MANUAL;GD2421A-2097-0027;-20,00;EUR;0;Erstattung (negative Zahlung) von Hand buchen",
+      "Zahlung;pay:formelreferenz;2097-03;EXPORTED;GD2421A-2097-0028;17,85;EUR;1;Zahlungsreferenz beginnt mit einem Formelzeichen, Apostroph vorangestellt",
+      "Zahlung;pay:fremdwaehrung;2097-03;MANUAL;GD2421A-2097-0007;142,80;USD;0;Zahlung in Fremdwaehrung: EUR-Betrag der Bank von Hand buchen",
+      "Beleg;doc:storno;2097-04;EXPORTED;GG2421A-2097-0001;-35,70;EUR;1;",
+      "Zahlung;pay:skonto-gegenbuchung-umkehr;2097-04;EXPORTED;GD2421A-2097-0021;-116,62;EUR;1;",
+      "Zahlung;pay:gegenbuchung;2097-04;EXPORTED;GD2421A-2097-0025;-65,45;EUR;1;"
+    ],
+    "issues": [],
+    "counts": {
+      "lines": 40,
+      "manual": 7,
+      "debtors": 0,
+      "newDebtors": 0
+    }
+  },
+  "A/ohne-umkehr/personenkonten/ohne-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 26,
+        "sha256": "ecad808ebfa626e875a92fd0ab76714bbc2d239c48d18b92bfb9c7030879c86f"
+      },
+      {
+        "name": "EXTF_Buchungsstapel_2097-04.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 1,
+        "sha256": "d9c3dfc6767bcccffabfb403ff97dc7b7cb331cf2d8353bad103938ba7d5281b"
+      },
+      {
+        "name": "EXTF_Debitoren.csv",
+        "kind": "DEBTORS",
+        "lineCount": 10,
+        "sha256": "a50331b35b3143df3097694f637fe1ac555676fbff738687ae1a878c77d316e5"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 32,
+        "sha256": "22c1eb5bb8974cd21caa8b935db4688092c6731d394fe11ebb5679f09ec07238"
+      }
+    ],
+    "protocolSha256": "22c1eb5bb8974cd21caa8b935db4688092c6731d394fe11ebb5679f09ec07238",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-19;2097-03;EXPORTED;GD2421A-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:rechnung-19-7;2097-03;EXPORTED;GD2421A-2097-0002;291,50;EUR;2;",
+      "Beleg;doc:rechnung-storno;2097-03;EXPORTED;GD2421A-2097-0003;35,70;EUR;1;",
+      "Beleg;doc:rechnung-teilgutschrift;2097-03;EXPORTED;GD2421A-2097-0004;119,00;EUR;1;",
+      "Beleg;doc:teilgutschrift;2097-03;EXPORTED;GG2421A-2097-0002;-47,60;EUR;1;",
+      "Beleg;doc:eur-abschlag;2097-03;EXPORTED;GD2421A-2097-0005;357,00;EUR;1;",
+      "Beleg;doc:eur-schluss;2097-03;EXPORTED;GD2421A-2097-0006;1190,00;EUR;2;",
+      "Beleg;doc:usd;2097-03;EXPORTED;GD2421A-2097-0007;119,00;EUR;1;",
+      "Beleg;doc:usd-abschlag;2097-03;EXPORTED;GD2421A-2097-0008;148,75;EUR;1;",
+      "Beleg;doc:usd-schluss;2097-03;MANUAL;GD2421A-2097-0009;595,00;USD;0;Fremdwaehrungsbeleg mit Abzuegen von Abschlagsrechnungen von Hand buchen",
+      "Beleg;doc:korrektur;2097-03;MANUAL;GD2421A-2097-0010;11,90;EUR;0;Korrekturrechnung von Hand buchen",
+      "Beleg;doc:ig-mit-ustid;2097-03;EXPORTED;GD2421A-2097-0011;100,00;EUR;1;",
+      "Beleg;doc:ig-ohne-ustid;2097-03;EXPORTED;GD2421A-2097-0012;100,00;EUR;1;Keine USt-IdNr. des Kaeufers fuer die innergemeinschaftliche Buchung",
+      "Beleg;doc:ig-ustid-zu-lang;2097-03;MANUAL;GD2421A-2097-0013;100,00;EUR;0;USt-IdNr. des Kaeufers nicht uebernehmbar (USt-IdNr. hat ein ungültiges Format.) — von Hand buchen",
+      "Beleg;doc:ig-kunde-weitere-rechnung;2097-03;EXPORTED;GD2421A-2097-0014;26,18;EUR;1;",
+      "Beleg;doc:kleinunternehmer;2097-03;EXPORTED;GD2421A-2097-0015;80,00;EUR;1;",
+      "Beleg;doc:differenz;2097-03;MANUAL;GD2421A-2097-0016;90,00;EUR;0;Differenzbesteuerung: kein Konto zugeordnet, von Hand buchen",
+      "Beleg;doc:formelzeichen;2097-03;EXPORTED;GD2421A-2097-0017;47,60;EUR;1;Kundenname beginnt mit einem Formelzeichen, Apostroph vorangestellt",
+      "Beleg;doc:leer;2097-03;EMPTY;GD2421A-2097-0018;0,00;EUR;0;Keine buchbaren Betraege",
+      "Beleg;doc:skonto-gross;2097-03;EXPORTED;GD2421A-2097-0019;119,00;EUR;1;",
+      "Beleg;doc:skonto-klein;2097-03;EXPORTED;GD2421A-2097-0020;23,80;EUR;1;",
+      "Beleg;doc:skonto-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0021;119,00;EUR;1;",
+      "Beleg;doc:zahlung-bank;2097-03;EXPORTED;GD2421A-2097-0022;71,40;EUR;1;",
+      "Beleg;doc:zahlung-mollie;2097-03;EXPORTED;GD2421A-2097-0023;83,30;EUR;1;",
+      "Beleg;doc:zahlung-bar;2097-03;EXPORTED;GD2421A-2097-0024;29,75;EUR;1;",
+      "Beleg;doc:zahlung-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0025;65,45;EUR;1;",
+      "Beleg;doc:zahlung-ohne-original;2097-03;EXPORTED;GD2421A-2097-0026;39,27;EUR;1;",
+      "Beleg;doc:zahlung-negativ;2097-03;EXPORTED;GD2421A-2097-0027;52,36;EUR;1;",
+      "Beleg;doc:zahlung-formelreferenz;2097-03;EXPORTED;GD2421A-2097-0028;17,85;EUR;1;",
+      "Beleg;doc:storno;2097-04;EXPORTED;GG2421A-2097-0001;-35,70;EUR;1;",
+      "Debitor;debtor:Lange USt-Id Kunde;;HINWEIS;10004;;;;USt-IdNr. nicht uebernommen (USt-IdNr. hat ein ungültiges Format.)",
+      "Debitor;debtor:=SUMME(A1) Formel GmbH;;HINWEIS;10006;;;;Name beginnt mit einem Formelzeichen, Apostroph vorangestellt"
+    ],
+    "issues": [],
+    "counts": {
+      "lines": 27,
+      "manual": 4,
+      "debtors": 10,
+      "newDebtors": 10
+    }
+  },
+  "A/ohne-umkehr/personenkonten/mit-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 37,
+        "sha256": "e6ce36cc1ac868f41e480d87efb28027bb40790f6d9482e54df5a720f5d8a6bb"
+      },
+      {
+        "name": "EXTF_Buchungsstapel_2097-04.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 3,
+        "sha256": "2370f9adb3f2ff62b55d97df557d5c1b16cd9f841ebc3b096c6de8670af667eb"
+      },
+      {
+        "name": "EXTF_Debitoren.csv",
+        "kind": "DEBTORS",
+        "lineCount": 10,
+        "sha256": "a50331b35b3143df3097694f637fe1ac555676fbff738687ae1a878c77d316e5"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 48,
+        "sha256": "69c1f1182e77499ac4e0091f80f8d65f5d8989bfe82b97e09eb59aac2adc3c53"
+      }
+    ],
+    "protocolSha256": "69c1f1182e77499ac4e0091f80f8d65f5d8989bfe82b97e09eb59aac2adc3c53",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-19;2097-03;EXPORTED;GD2421A-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:rechnung-19-7;2097-03;EXPORTED;GD2421A-2097-0002;291,50;EUR;2;",
+      "Beleg;doc:rechnung-storno;2097-03;EXPORTED;GD2421A-2097-0003;35,70;EUR;1;",
+      "Beleg;doc:rechnung-teilgutschrift;2097-03;EXPORTED;GD2421A-2097-0004;119,00;EUR;1;",
+      "Beleg;doc:teilgutschrift;2097-03;EXPORTED;GG2421A-2097-0002;-47,60;EUR;1;",
+      "Beleg;doc:eur-abschlag;2097-03;EXPORTED;GD2421A-2097-0005;357,00;EUR;1;",
+      "Beleg;doc:eur-schluss;2097-03;EXPORTED;GD2421A-2097-0006;1190,00;EUR;2;",
+      "Beleg;doc:usd;2097-03;EXPORTED;GD2421A-2097-0007;119,00;EUR;1;",
+      "Beleg;doc:usd-abschlag;2097-03;EXPORTED;GD2421A-2097-0008;148,75;EUR;1;",
+      "Beleg;doc:usd-schluss;2097-03;MANUAL;GD2421A-2097-0009;595,00;USD;0;Fremdwaehrungsbeleg mit Abzuegen von Abschlagsrechnungen von Hand buchen",
+      "Beleg;doc:korrektur;2097-03;MANUAL;GD2421A-2097-0010;11,90;EUR;0;Korrekturrechnung von Hand buchen",
+      "Beleg;doc:ig-mit-ustid;2097-03;EXPORTED;GD2421A-2097-0011;100,00;EUR;1;",
+      "Beleg;doc:ig-ohne-ustid;2097-03;EXPORTED;GD2421A-2097-0012;100,00;EUR;1;Keine USt-IdNr. des Kaeufers fuer die innergemeinschaftliche Buchung",
+      "Beleg;doc:ig-ustid-zu-lang;2097-03;MANUAL;GD2421A-2097-0013;100,00;EUR;0;USt-IdNr. des Kaeufers nicht uebernehmbar (USt-IdNr. hat ein ungültiges Format.) — von Hand buchen",
+      "Beleg;doc:ig-kunde-weitere-rechnung;2097-03;EXPORTED;GD2421A-2097-0014;26,18;EUR;1;",
+      "Beleg;doc:kleinunternehmer;2097-03;EXPORTED;GD2421A-2097-0015;80,00;EUR;1;",
+      "Beleg;doc:differenz;2097-03;MANUAL;GD2421A-2097-0016;90,00;EUR;0;Differenzbesteuerung: kein Konto zugeordnet, von Hand buchen",
+      "Beleg;doc:formelzeichen;2097-03;EXPORTED;GD2421A-2097-0017;47,60;EUR;1;Kundenname beginnt mit einem Formelzeichen, Apostroph vorangestellt",
+      "Beleg;doc:leer;2097-03;EMPTY;GD2421A-2097-0018;0,00;EUR;0;Keine buchbaren Betraege",
+      "Beleg;doc:skonto-gross;2097-03;EXPORTED;GD2421A-2097-0019;119,00;EUR;1;",
+      "Beleg;doc:skonto-klein;2097-03;EXPORTED;GD2421A-2097-0020;23,80;EUR;1;",
+      "Beleg;doc:skonto-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0021;119,00;EUR;1;",
+      "Beleg;doc:zahlung-bank;2097-03;EXPORTED;GD2421A-2097-0022;71,40;EUR;1;",
+      "Beleg;doc:zahlung-mollie;2097-03;EXPORTED;GD2421A-2097-0023;83,30;EUR;1;",
+      "Beleg;doc:zahlung-bar;2097-03;EXPORTED;GD2421A-2097-0024;29,75;EUR;1;",
+      "Beleg;doc:zahlung-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0025;65,45;EUR;1;",
+      "Beleg;doc:zahlung-ohne-original;2097-03;EXPORTED;GD2421A-2097-0026;39,27;EUR;1;",
+      "Beleg;doc:zahlung-negativ;2097-03;EXPORTED;GD2421A-2097-0027;52,36;EUR;1;",
+      "Beleg;doc:zahlung-formelreferenz;2097-03;EXPORTED;GD2421A-2097-0028;17,85;EUR;1;",
+      "Zahlung;pay:bank;2097-03;EXPORTED;GD2421A-2097-0001;119,00;EUR;1;",
+      "Zahlung;pay:mollie-teil;2097-03;EXPORTED;GD2421A-2097-0002;100,00;EUR;1;",
+      "Zahlung;pay:bank-voll;2097-03;EXPORTED;GD2421A-2097-0022;71,40;EUR;1;",
+      "Zahlung;pay:mollie-voll;2097-03;EXPORTED;GD2421A-2097-0023;83,30;EUR;1;",
+      "Zahlung;pay:bar;2097-03;EXPORTED;GD2421A-2097-0024;29,75;EUR;1;",
+      "Zahlung;pay:ku-bank;2097-03;EXPORTED;GD2421A-2097-0015;80,00;EUR;1;",
+      "Zahlung;pay:skonto-gross;2097-03;EXPORTED;GD2421A-2097-0019;116,62;EUR;1;",
+      "Zahlung;pay:skonto-klein;2097-03;EXPORTED;GD2421A-2097-0020;23,32;EUR;1;\"Skonto unter 1,00 EUR ist im DATEV-Format nicht darstellbar; Restbetrag von Hand ausgleichen\"",
+      "Zahlung;pay:skonto-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0021;116,62;EUR;1;",
+      "Zahlung;pay:gegenbuchung-original;2097-03;EXPORTED;GD2421A-2097-0025;65,45;EUR;1;",
+      "Zahlung;pay:gegenbuchung-ohne-original;2097-03;MANUAL;GD2421A-2097-0026;-10,00;EUR;0;Gegenbuchung ohne zugehoerige Originalzahlung von Hand buchen",
+      "Zahlung;pay:negative-zahlung;2097-03;MANUAL;GD2421A-2097-0027;-20,00;EUR;0;Erstattung (negative Zahlung) von Hand buchen",
+      "Zahlung;pay:formelreferenz;2097-03;EXPORTED;GD2421A-2097-0028;17,85;EUR;1;Zahlungsreferenz beginnt mit einem Formelzeichen, Apostroph vorangestellt",
+      "Zahlung;pay:fremdwaehrung;2097-03;MANUAL;GD2421A-2097-0007;142,80;USD;0;Zahlung in Fremdwaehrung: EUR-Betrag der Bank von Hand buchen",
+      "Beleg;doc:storno;2097-04;EXPORTED;GG2421A-2097-0001;-35,70;EUR;1;",
+      "Zahlung;pay:skonto-gegenbuchung-umkehr;2097-04;EXPORTED;GD2421A-2097-0021;-116,62;EUR;1;",
+      "Zahlung;pay:gegenbuchung;2097-04;EXPORTED;GD2421A-2097-0025;-65,45;EUR;1;",
+      "Debitor;debtor:Lange USt-Id Kunde;;HINWEIS;10004;;;;USt-IdNr. nicht uebernommen (USt-IdNr. hat ein ungültiges Format.)",
+      "Debitor;debtor:=SUMME(A1) Formel GmbH;;HINWEIS;10006;;;;Name beginnt mit einem Formelzeichen, Apostroph vorangestellt"
+    ],
+    "issues": [],
+    "counts": {
+      "lines": 40,
+      "manual": 7,
+      "debtors": 10,
+      "newDebtors": 10
+    }
+  },
+  "A/ohne-umkehr/sammeldebitor/ohne-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 26,
+        "sha256": "d316e9ae1f4400b648382c505b9fd58d20a037fbe5d7d4bdaf4828aa3458fcfb"
+      },
+      {
+        "name": "EXTF_Buchungsstapel_2097-04.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 1,
+        "sha256": "ece330552d998260e9e897899c436fb88a45b6f36192b4c7f4bfc03fc494808b"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 30,
+        "sha256": "92039b5cf255e727f324905158d6b8b1101e8b7f20793d835b7782efbe53e9f2"
+      }
+    ],
+    "protocolSha256": "92039b5cf255e727f324905158d6b8b1101e8b7f20793d835b7782efbe53e9f2",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-19;2097-03;EXPORTED;GD2421A-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:rechnung-19-7;2097-03;EXPORTED;GD2421A-2097-0002;291,50;EUR;2;",
+      "Beleg;doc:rechnung-storno;2097-03;EXPORTED;GD2421A-2097-0003;35,70;EUR;1;",
+      "Beleg;doc:rechnung-teilgutschrift;2097-03;EXPORTED;GD2421A-2097-0004;119,00;EUR;1;",
+      "Beleg;doc:teilgutschrift;2097-03;EXPORTED;GG2421A-2097-0002;-47,60;EUR;1;",
+      "Beleg;doc:eur-abschlag;2097-03;EXPORTED;GD2421A-2097-0005;357,00;EUR;1;",
+      "Beleg;doc:eur-schluss;2097-03;EXPORTED;GD2421A-2097-0006;1190,00;EUR;2;",
+      "Beleg;doc:usd;2097-03;EXPORTED;GD2421A-2097-0007;119,00;EUR;1;",
+      "Beleg;doc:usd-abschlag;2097-03;EXPORTED;GD2421A-2097-0008;148,75;EUR;1;",
+      "Beleg;doc:usd-schluss;2097-03;MANUAL;GD2421A-2097-0009;595,00;USD;0;Fremdwaehrungsbeleg mit Abzuegen von Abschlagsrechnungen von Hand buchen",
+      "Beleg;doc:korrektur;2097-03;MANUAL;GD2421A-2097-0010;11,90;EUR;0;Korrekturrechnung von Hand buchen",
+      "Beleg;doc:ig-mit-ustid;2097-03;EXPORTED;GD2421A-2097-0011;100,00;EUR;1;",
+      "Beleg;doc:ig-ohne-ustid;2097-03;EXPORTED;GD2421A-2097-0012;100,00;EUR;1;Keine USt-IdNr. des Kaeufers fuer die innergemeinschaftliche Buchung",
+      "Beleg;doc:ig-ustid-zu-lang;2097-03;MANUAL;GD2421A-2097-0013;100,00;EUR;0;USt-IdNr. des Kaeufers nicht uebernehmbar (USt-IdNr. hat ein ungültiges Format.) — von Hand buchen",
+      "Beleg;doc:ig-kunde-weitere-rechnung;2097-03;EXPORTED;GD2421A-2097-0014;26,18;EUR;1;",
+      "Beleg;doc:kleinunternehmer;2097-03;EXPORTED;GD2421A-2097-0015;80,00;EUR;1;",
+      "Beleg;doc:differenz;2097-03;MANUAL;GD2421A-2097-0016;90,00;EUR;0;Differenzbesteuerung: kein Konto zugeordnet, von Hand buchen",
+      "Beleg;doc:formelzeichen;2097-03;EXPORTED;GD2421A-2097-0017;47,60;EUR;1;Kundenname beginnt mit einem Formelzeichen, Apostroph vorangestellt",
+      "Beleg;doc:leer;2097-03;EMPTY;GD2421A-2097-0018;0,00;EUR;0;Keine buchbaren Betraege",
+      "Beleg;doc:skonto-gross;2097-03;EXPORTED;GD2421A-2097-0019;119,00;EUR;1;",
+      "Beleg;doc:skonto-klein;2097-03;EXPORTED;GD2421A-2097-0020;23,80;EUR;1;",
+      "Beleg;doc:skonto-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0021;119,00;EUR;1;",
+      "Beleg;doc:zahlung-bank;2097-03;EXPORTED;GD2421A-2097-0022;71,40;EUR;1;",
+      "Beleg;doc:zahlung-mollie;2097-03;EXPORTED;GD2421A-2097-0023;83,30;EUR;1;",
+      "Beleg;doc:zahlung-bar;2097-03;EXPORTED;GD2421A-2097-0024;29,75;EUR;1;",
+      "Beleg;doc:zahlung-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0025;65,45;EUR;1;",
+      "Beleg;doc:zahlung-ohne-original;2097-03;EXPORTED;GD2421A-2097-0026;39,27;EUR;1;",
+      "Beleg;doc:zahlung-negativ;2097-03;EXPORTED;GD2421A-2097-0027;52,36;EUR;1;",
+      "Beleg;doc:zahlung-formelreferenz;2097-03;EXPORTED;GD2421A-2097-0028;17,85;EUR;1;",
+      "Beleg;doc:storno;2097-04;EXPORTED;GG2421A-2097-0001;-35,70;EUR;1;"
+    ],
+    "issues": [],
+    "counts": {
+      "lines": 27,
+      "manual": 4,
+      "debtors": 0,
+      "newDebtors": 0
+    }
+  },
+  "A/ohne-umkehr/sammeldebitor/mit-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 37,
+        "sha256": "576bf92d03c1dde5629ca0e7bd9a88b3b614bacb3efc55771146a24c71f29aa6"
+      },
+      {
+        "name": "EXTF_Buchungsstapel_2097-04.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 3,
+        "sha256": "3176980752319cc558a6e5db77f659a9f791875c1ab0688f73a349942bed3ccb"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 46,
+        "sha256": "6f3ae97feeb83ad671f614b7e606cf4333fdc12daa33bb90038151afc84e3275"
+      }
+    ],
+    "protocolSha256": "6f3ae97feeb83ad671f614b7e606cf4333fdc12daa33bb90038151afc84e3275",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-19;2097-03;EXPORTED;GD2421A-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:rechnung-19-7;2097-03;EXPORTED;GD2421A-2097-0002;291,50;EUR;2;",
+      "Beleg;doc:rechnung-storno;2097-03;EXPORTED;GD2421A-2097-0003;35,70;EUR;1;",
+      "Beleg;doc:rechnung-teilgutschrift;2097-03;EXPORTED;GD2421A-2097-0004;119,00;EUR;1;",
+      "Beleg;doc:teilgutschrift;2097-03;EXPORTED;GG2421A-2097-0002;-47,60;EUR;1;",
+      "Beleg;doc:eur-abschlag;2097-03;EXPORTED;GD2421A-2097-0005;357,00;EUR;1;",
+      "Beleg;doc:eur-schluss;2097-03;EXPORTED;GD2421A-2097-0006;1190,00;EUR;2;",
+      "Beleg;doc:usd;2097-03;EXPORTED;GD2421A-2097-0007;119,00;EUR;1;",
+      "Beleg;doc:usd-abschlag;2097-03;EXPORTED;GD2421A-2097-0008;148,75;EUR;1;",
+      "Beleg;doc:usd-schluss;2097-03;MANUAL;GD2421A-2097-0009;595,00;USD;0;Fremdwaehrungsbeleg mit Abzuegen von Abschlagsrechnungen von Hand buchen",
+      "Beleg;doc:korrektur;2097-03;MANUAL;GD2421A-2097-0010;11,90;EUR;0;Korrekturrechnung von Hand buchen",
+      "Beleg;doc:ig-mit-ustid;2097-03;EXPORTED;GD2421A-2097-0011;100,00;EUR;1;",
+      "Beleg;doc:ig-ohne-ustid;2097-03;EXPORTED;GD2421A-2097-0012;100,00;EUR;1;Keine USt-IdNr. des Kaeufers fuer die innergemeinschaftliche Buchung",
+      "Beleg;doc:ig-ustid-zu-lang;2097-03;MANUAL;GD2421A-2097-0013;100,00;EUR;0;USt-IdNr. des Kaeufers nicht uebernehmbar (USt-IdNr. hat ein ungültiges Format.) — von Hand buchen",
+      "Beleg;doc:ig-kunde-weitere-rechnung;2097-03;EXPORTED;GD2421A-2097-0014;26,18;EUR;1;",
+      "Beleg;doc:kleinunternehmer;2097-03;EXPORTED;GD2421A-2097-0015;80,00;EUR;1;",
+      "Beleg;doc:differenz;2097-03;MANUAL;GD2421A-2097-0016;90,00;EUR;0;Differenzbesteuerung: kein Konto zugeordnet, von Hand buchen",
+      "Beleg;doc:formelzeichen;2097-03;EXPORTED;GD2421A-2097-0017;47,60;EUR;1;Kundenname beginnt mit einem Formelzeichen, Apostroph vorangestellt",
+      "Beleg;doc:leer;2097-03;EMPTY;GD2421A-2097-0018;0,00;EUR;0;Keine buchbaren Betraege",
+      "Beleg;doc:skonto-gross;2097-03;EXPORTED;GD2421A-2097-0019;119,00;EUR;1;",
+      "Beleg;doc:skonto-klein;2097-03;EXPORTED;GD2421A-2097-0020;23,80;EUR;1;",
+      "Beleg;doc:skonto-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0021;119,00;EUR;1;",
+      "Beleg;doc:zahlung-bank;2097-03;EXPORTED;GD2421A-2097-0022;71,40;EUR;1;",
+      "Beleg;doc:zahlung-mollie;2097-03;EXPORTED;GD2421A-2097-0023;83,30;EUR;1;",
+      "Beleg;doc:zahlung-bar;2097-03;EXPORTED;GD2421A-2097-0024;29,75;EUR;1;",
+      "Beleg;doc:zahlung-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0025;65,45;EUR;1;",
+      "Beleg;doc:zahlung-ohne-original;2097-03;EXPORTED;GD2421A-2097-0026;39,27;EUR;1;",
+      "Beleg;doc:zahlung-negativ;2097-03;EXPORTED;GD2421A-2097-0027;52,36;EUR;1;",
+      "Beleg;doc:zahlung-formelreferenz;2097-03;EXPORTED;GD2421A-2097-0028;17,85;EUR;1;",
+      "Zahlung;pay:bank;2097-03;EXPORTED;GD2421A-2097-0001;119,00;EUR;1;",
+      "Zahlung;pay:mollie-teil;2097-03;EXPORTED;GD2421A-2097-0002;100,00;EUR;1;",
+      "Zahlung;pay:bank-voll;2097-03;EXPORTED;GD2421A-2097-0022;71,40;EUR;1;",
+      "Zahlung;pay:mollie-voll;2097-03;EXPORTED;GD2421A-2097-0023;83,30;EUR;1;",
+      "Zahlung;pay:bar;2097-03;EXPORTED;GD2421A-2097-0024;29,75;EUR;1;",
+      "Zahlung;pay:ku-bank;2097-03;EXPORTED;GD2421A-2097-0015;80,00;EUR;1;",
+      "Zahlung;pay:skonto-gross;2097-03;EXPORTED;GD2421A-2097-0019;116,62;EUR;1;",
+      "Zahlung;pay:skonto-klein;2097-03;EXPORTED;GD2421A-2097-0020;23,32;EUR;1;\"Skonto unter 1,00 EUR ist im DATEV-Format nicht darstellbar; Restbetrag von Hand ausgleichen\"",
+      "Zahlung;pay:skonto-gegenbuchung;2097-03;EXPORTED;GD2421A-2097-0021;116,62;EUR;1;",
+      "Zahlung;pay:gegenbuchung-original;2097-03;EXPORTED;GD2421A-2097-0025;65,45;EUR;1;",
+      "Zahlung;pay:gegenbuchung-ohne-original;2097-03;MANUAL;GD2421A-2097-0026;-10,00;EUR;0;Gegenbuchung ohne zugehoerige Originalzahlung von Hand buchen",
+      "Zahlung;pay:negative-zahlung;2097-03;MANUAL;GD2421A-2097-0027;-20,00;EUR;0;Erstattung (negative Zahlung) von Hand buchen",
+      "Zahlung;pay:formelreferenz;2097-03;EXPORTED;GD2421A-2097-0028;17,85;EUR;1;Zahlungsreferenz beginnt mit einem Formelzeichen, Apostroph vorangestellt",
+      "Zahlung;pay:fremdwaehrung;2097-03;MANUAL;GD2421A-2097-0007;142,80;USD;0;Zahlung in Fremdwaehrung: EUR-Betrag der Bank von Hand buchen",
+      "Beleg;doc:storno;2097-04;EXPORTED;GG2421A-2097-0001;-35,70;EUR;1;",
+      "Zahlung;pay:skonto-gegenbuchung-umkehr;2097-04;EXPORTED;GD2421A-2097-0021;-116,62;EUR;1;",
+      "Zahlung;pay:gegenbuchung;2097-04;EXPORTED;GD2421A-2097-0025;-65,45;EUR;1;"
+    ],
+    "issues": [],
+    "counts": {
+      "lines": 40,
+      "manual": 7,
+      "debtors": 0,
+      "newDebtors": 0
+    }
+  },
+  "B/umkehr/personenkonten/ohne-zahlungen": {
+    "files": [],
+    "protocolSha256": null,
+    "protocol": [],
+    "issues": [
+      {
+        "code": "MISSING_DEBTOR",
+        "message": "Keine Debitorennummer fuer den Kunden von GD2421B-2097-0002",
+        "key": null,
+        "documents": [
+          "GD2421B-2097-0002"
+        ]
+      },
+      {
+        "code": "MISSING_MAPPING",
+        "message": "Kein Konto zugeordnet fuer REVENUE REGULAR|S|7",
+        "key": "REVENUE REGULAR|S|7",
+        "documents": [
+          "GD2421B-2097-0003"
+        ]
+      }
+    ],
+    "counts": {
+      "lines": 0,
+      "manual": 0,
+      "debtors": 0,
+      "newDebtors": 1
+    }
+  },
+  "B/umkehr/personenkonten/mit-zahlungen": {
+    "files": [],
+    "protocolSha256": null,
+    "protocol": [],
+    "issues": [
+      {
+        "code": "MISSING_DEBTOR",
+        "message": "Keine Debitorennummer fuer den Kunden von GD2421B-2097-0002",
+        "key": null,
+        "documents": [
+          "GD2421B-2097-0002"
+        ]
+      },
+      {
+        "code": "MISSING_MAPPING",
+        "message": "Kein Konto zugeordnet fuer REVENUE REGULAR|S|7",
+        "key": "REVENUE REGULAR|S|7",
+        "documents": [
+          "GD2421B-2097-0003"
+        ]
+      },
+      {
+        "code": "MISSING_TRANSIT",
+        "message": "Kein Geldtransitkonto zugeordnet fuer MONEY PROVIDER:STRIPE",
+        "key": "MONEY PROVIDER:STRIPE",
+        "documents": [
+          "GD2421B-2097-0004"
+        ]
+      }
+    ],
+    "counts": {
+      "lines": 0,
+      "manual": 0,
+      "debtors": 0,
+      "newDebtors": 1
+    }
+  },
+  "B/umkehr/sammeldebitor/ohne-zahlungen": {
+    "files": [],
+    "protocolSha256": null,
+    "protocol": [],
+    "issues": [
+      {
+        "code": "MISSING_DEBTOR",
+        "message": "Keine Debitorennummer fuer den Kunden von GD2421B-2097-0002",
+        "key": null,
+        "documents": [
+          "GD2421B-2097-0002"
+        ]
+      },
+      {
+        "code": "MISSING_MAPPING",
+        "message": "Kein Konto zugeordnet fuer REVENUE REGULAR|S|7",
+        "key": "REVENUE REGULAR|S|7",
+        "documents": [
+          "GD2421B-2097-0003"
+        ]
+      }
+    ],
+    "counts": {
+      "lines": 0,
+      "manual": 0,
+      "debtors": 0,
+      "newDebtors": 0
+    }
+  },
+  "B/umkehr/sammeldebitor/mit-zahlungen": {
+    "files": [],
+    "protocolSha256": null,
+    "protocol": [],
+    "issues": [
+      {
+        "code": "MISSING_DEBTOR",
+        "message": "Keine Debitorennummer fuer den Kunden von GD2421B-2097-0002",
+        "key": null,
+        "documents": [
+          "GD2421B-2097-0002"
+        ]
+      },
+      {
+        "code": "MISSING_MAPPING",
+        "message": "Kein Konto zugeordnet fuer REVENUE REGULAR|S|7",
+        "key": "REVENUE REGULAR|S|7",
+        "documents": [
+          "GD2421B-2097-0003"
+        ]
+      },
+      {
+        "code": "MISSING_TRANSIT",
+        "message": "Kein Geldtransitkonto zugeordnet fuer MONEY PROVIDER:STRIPE",
+        "key": "MONEY PROVIDER:STRIPE",
+        "documents": [
+          "GD2421B-2097-0004"
+        ]
+      }
+    ],
+    "counts": {
+      "lines": 0,
+      "manual": 0,
+      "debtors": 0,
+      "newDebtors": 0
+    }
+  },
+  "B/ohne-umkehr/personenkonten/ohne-zahlungen": {
+    "files": [],
+    "protocolSha256": null,
+    "protocol": [],
+    "issues": [
+      {
+        "code": "MISSING_DEBTOR",
+        "message": "Keine Debitorennummer fuer den Kunden von GD2421B-2097-0002",
+        "key": null,
+        "documents": [
+          "GD2421B-2097-0002"
+        ]
+      },
+      {
+        "code": "MISSING_MAPPING",
+        "message": "Kein Konto zugeordnet fuer REVENUE REGULAR|S|7",
+        "key": "REVENUE REGULAR|S|7",
+        "documents": [
+          "GD2421B-2097-0003"
+        ]
+      }
+    ],
+    "counts": {
+      "lines": 0,
+      "manual": 0,
+      "debtors": 0,
+      "newDebtors": 1
+    }
+  },
+  "B/ohne-umkehr/personenkonten/mit-zahlungen": {
+    "files": [],
+    "protocolSha256": null,
+    "protocol": [],
+    "issues": [
+      {
+        "code": "MISSING_DEBTOR",
+        "message": "Keine Debitorennummer fuer den Kunden von GD2421B-2097-0002",
+        "key": null,
+        "documents": [
+          "GD2421B-2097-0002"
+        ]
+      },
+      {
+        "code": "MISSING_MAPPING",
+        "message": "Kein Konto zugeordnet fuer REVENUE REGULAR|S|7",
+        "key": "REVENUE REGULAR|S|7",
+        "documents": [
+          "GD2421B-2097-0003"
+        ]
+      },
+      {
+        "code": "MISSING_TRANSIT",
+        "message": "Kein Geldtransitkonto zugeordnet fuer MONEY PROVIDER:STRIPE",
+        "key": "MONEY PROVIDER:STRIPE",
+        "documents": [
+          "GD2421B-2097-0004"
+        ]
+      }
+    ],
+    "counts": {
+      "lines": 0,
+      "manual": 0,
+      "debtors": 0,
+      "newDebtors": 1
+    }
+  },
+  "B/ohne-umkehr/sammeldebitor/ohne-zahlungen": {
+    "files": [],
+    "protocolSha256": null,
+    "protocol": [],
+    "issues": [
+      {
+        "code": "MISSING_DEBTOR",
+        "message": "Keine Debitorennummer fuer den Kunden von GD2421B-2097-0002",
+        "key": null,
+        "documents": [
+          "GD2421B-2097-0002"
+        ]
+      },
+      {
+        "code": "MISSING_MAPPING",
+        "message": "Kein Konto zugeordnet fuer REVENUE REGULAR|S|7",
+        "key": "REVENUE REGULAR|S|7",
+        "documents": [
+          "GD2421B-2097-0003"
+        ]
+      }
+    ],
+    "counts": {
+      "lines": 0,
+      "manual": 0,
+      "debtors": 0,
+      "newDebtors": 0
+    }
+  },
+  "B/ohne-umkehr/sammeldebitor/mit-zahlungen": {
+    "files": [],
+    "protocolSha256": null,
+    "protocol": [],
+    "issues": [
+      {
+        "code": "MISSING_DEBTOR",
+        "message": "Keine Debitorennummer fuer den Kunden von GD2421B-2097-0002",
+        "key": null,
+        "documents": [
+          "GD2421B-2097-0002"
+        ]
+      },
+      {
+        "code": "MISSING_MAPPING",
+        "message": "Kein Konto zugeordnet fuer REVENUE REGULAR|S|7",
+        "key": "REVENUE REGULAR|S|7",
+        "documents": [
+          "GD2421B-2097-0003"
+        ]
+      },
+      {
+        "code": "MISSING_TRANSIT",
+        "message": "Kein Geldtransitkonto zugeordnet fuer MONEY PROVIDER:STRIPE",
+        "key": "MONEY PROVIDER:STRIPE",
+        "documents": [
+          "GD2421B-2097-0004"
+        ]
+      }
+    ],
+    "counts": {
+      "lines": 0,
+      "manual": 0,
+      "debtors": 0,
+      "newDebtors": 0
+    }
+  },
+  "C/umkehr/personenkonten/ohne-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 2,
+        "sha256": "988c33b064dc66debf6fad9eb55c7ba269b210480eb039b6127a900fa7c009a2"
+      },
+      {
+        "name": "EXTF_Debitoren.csv",
+        "kind": "DEBTORS",
+        "lineCount": 1,
+        "sha256": "2c70ce84d489edc67ddd177a49914602f2ad5fe2033188d2b84b0f01bbccade1"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 2,
+        "sha256": "feefb9469a1edc9edf6d2d4e26a3a245ccd1f54c6b3ff17dcb7229ba38fb40ff"
+      }
+    ],
+    "protocolSha256": "feefb9469a1edc9edf6d2d4e26a3a245ccd1f54c6b3ff17dcb7229ba38fb40ff",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-bar;2097-03;EXPORTED;GD2421C-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:rechnung-bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;"
+    ],
+    "issues": [],
+    "counts": {
+      "lines": 2,
+      "manual": 0,
+      "debtors": 1,
+      "newDebtors": 1
+    }
+  },
+  "C/umkehr/personenkonten/mit-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 3,
+        "sha256": "668242ad97d5d0879bf739393921078a32863374621fb6e202d01413c640bfa1"
+      },
+      {
+        "name": "EXTF_Debitoren.csv",
+        "kind": "DEBTORS",
+        "lineCount": 1,
+        "sha256": "2c70ce84d489edc67ddd177a49914602f2ad5fe2033188d2b84b0f01bbccade1"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 4,
+        "sha256": "f484ee6722d308365c184f732e798eaff609c2d26d6bb93f4d15cd66435f36e3"
+      }
+    ],
+    "protocolSha256": "f484ee6722d308365c184f732e798eaff609c2d26d6bb93f4d15cd66435f36e3",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-bar;2097-03;EXPORTED;GD2421C-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:rechnung-bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;",
+      "Zahlung;pay:bar-ohne-kasse;2097-03;MANUAL;GD2421C-2097-0001;119,00;EUR;0;Barzahlung ohne Kassenkonto von Hand buchen",
+      "Zahlung;pay:bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;"
+    ],
+    "issues": [],
+    "counts": {
+      "lines": 3,
+      "manual": 1,
+      "debtors": 1,
+      "newDebtors": 1
+    }
+  },
+  "C/umkehr/sammeldebitor/ohne-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 2,
+        "sha256": "af2c070c866d2595979f63c13bdeb61ce3a529cbd00cac0d1424c66ebe34b6a7"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 2,
+        "sha256": "feefb9469a1edc9edf6d2d4e26a3a245ccd1f54c6b3ff17dcb7229ba38fb40ff"
+      }
+    ],
+    "protocolSha256": "feefb9469a1edc9edf6d2d4e26a3a245ccd1f54c6b3ff17dcb7229ba38fb40ff",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-bar;2097-03;EXPORTED;GD2421C-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:rechnung-bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;"
+    ],
+    "issues": [],
+    "counts": {
+      "lines": 2,
+      "manual": 0,
+      "debtors": 0,
+      "newDebtors": 0
+    }
+  },
+  "C/umkehr/sammeldebitor/mit-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 3,
+        "sha256": "673ec85f7829dcafb0eb1675fbea094f543b8d246921bcf58126149e1c72c56f"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 4,
+        "sha256": "f484ee6722d308365c184f732e798eaff609c2d26d6bb93f4d15cd66435f36e3"
+      }
+    ],
+    "protocolSha256": "f484ee6722d308365c184f732e798eaff609c2d26d6bb93f4d15cd66435f36e3",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-bar;2097-03;EXPORTED;GD2421C-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:rechnung-bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;",
+      "Zahlung;pay:bar-ohne-kasse;2097-03;MANUAL;GD2421C-2097-0001;119,00;EUR;0;Barzahlung ohne Kassenkonto von Hand buchen",
+      "Zahlung;pay:bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;"
+    ],
+    "issues": [],
+    "counts": {
+      "lines": 3,
+      "manual": 1,
+      "debtors": 0,
+      "newDebtors": 0
+    }
+  },
+  "C/ohne-umkehr/personenkonten/ohne-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 2,
+        "sha256": "988c33b064dc66debf6fad9eb55c7ba269b210480eb039b6127a900fa7c009a2"
+      },
+      {
+        "name": "EXTF_Debitoren.csv",
+        "kind": "DEBTORS",
+        "lineCount": 1,
+        "sha256": "2c70ce84d489edc67ddd177a49914602f2ad5fe2033188d2b84b0f01bbccade1"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 2,
+        "sha256": "feefb9469a1edc9edf6d2d4e26a3a245ccd1f54c6b3ff17dcb7229ba38fb40ff"
+      }
+    ],
+    "protocolSha256": "feefb9469a1edc9edf6d2d4e26a3a245ccd1f54c6b3ff17dcb7229ba38fb40ff",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-bar;2097-03;EXPORTED;GD2421C-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:rechnung-bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;"
+    ],
+    "issues": [],
+    "counts": {
+      "lines": 2,
+      "manual": 0,
+      "debtors": 1,
+      "newDebtors": 1
+    }
+  },
+  "C/ohne-umkehr/personenkonten/mit-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 3,
+        "sha256": "668242ad97d5d0879bf739393921078a32863374621fb6e202d01413c640bfa1"
+      },
+      {
+        "name": "EXTF_Debitoren.csv",
+        "kind": "DEBTORS",
+        "lineCount": 1,
+        "sha256": "2c70ce84d489edc67ddd177a49914602f2ad5fe2033188d2b84b0f01bbccade1"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 4,
+        "sha256": "f484ee6722d308365c184f732e798eaff609c2d26d6bb93f4d15cd66435f36e3"
+      }
+    ],
+    "protocolSha256": "f484ee6722d308365c184f732e798eaff609c2d26d6bb93f4d15cd66435f36e3",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-bar;2097-03;EXPORTED;GD2421C-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:rechnung-bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;",
+      "Zahlung;pay:bar-ohne-kasse;2097-03;MANUAL;GD2421C-2097-0001;119,00;EUR;0;Barzahlung ohne Kassenkonto von Hand buchen",
+      "Zahlung;pay:bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;"
+    ],
+    "issues": [],
+    "counts": {
+      "lines": 3,
+      "manual": 1,
+      "debtors": 1,
+      "newDebtors": 1
+    }
+  },
+  "C/ohne-umkehr/sammeldebitor/ohne-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 2,
+        "sha256": "af2c070c866d2595979f63c13bdeb61ce3a529cbd00cac0d1424c66ebe34b6a7"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 2,
+        "sha256": "feefb9469a1edc9edf6d2d4e26a3a245ccd1f54c6b3ff17dcb7229ba38fb40ff"
+      }
+    ],
+    "protocolSha256": "feefb9469a1edc9edf6d2d4e26a3a245ccd1f54c6b3ff17dcb7229ba38fb40ff",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-bar;2097-03;EXPORTED;GD2421C-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:rechnung-bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;"
+    ],
+    "issues": [],
+    "counts": {
+      "lines": 2,
+      "manual": 0,
+      "debtors": 0,
+      "newDebtors": 0
+    }
+  },
+  "C/ohne-umkehr/sammeldebitor/mit-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 3,
+        "sha256": "673ec85f7829dcafb0eb1675fbea094f543b8d246921bcf58126149e1c72c56f"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 4,
+        "sha256": "f484ee6722d308365c184f732e798eaff609c2d26d6bb93f4d15cd66435f36e3"
+      }
+    ],
+    "protocolSha256": "f484ee6722d308365c184f732e798eaff609c2d26d6bb93f4d15cd66435f36e3",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-bar;2097-03;EXPORTED;GD2421C-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:rechnung-bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;",
+      "Zahlung;pay:bar-ohne-kasse;2097-03;MANUAL;GD2421C-2097-0001;119,00;EUR;0;Barzahlung ohne Kassenkonto von Hand buchen",
+      "Zahlung;pay:bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;"
+    ],
+    "issues": [],
+    "counts": {
+      "lines": 3,
+      "manual": 1,
+      "debtors": 0,
+      "newDebtors": 0
+    }
+  }
+}
