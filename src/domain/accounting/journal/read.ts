@@ -1,10 +1,11 @@
 /**
  * Journal lesen: Liste (Jahr/Monat/Herkunft, Cursor), Einzelbuchung, Kontensaldo. Nur lesend, immer im Org-Scope.
  */
+import type { z } from "zod";
 import { prisma } from "@/lib/db";
 import { berlinMidnight } from "@/lib/berlin-time";
 import { AccountingError } from "@/domain/accounting/errors";
-import { JOURNAL_ORIGINS, type JournalListQuery } from "@/schemas/accounting";
+import { journalListQuerySchema } from "@/schemas/accounting";
 
 export interface JournalLineView {
   lineNo: number;
@@ -116,26 +117,15 @@ function toView(row: EntryRow): JournalEntryView {
   };
 }
 
-/** Abfrage wie `journalListQuerySchema` (REST/MCP parsen dort); `limit` optional (Standard 50). */
-export type JournalListInput = Omit<JournalListQuery, "limit"> & { limit?: number };
-
-const ORIGIN_SET: ReadonlySet<string> = new Set(JOURNAL_ORIGINS);
-
-function checkQuery(input: JournalListInput): JournalListQuery {
-  const limit = input.limit ?? 50;
-  const ok =
-    (input.year === undefined || Number.isInteger(input.year)) &&
-    (input.month === undefined || (Number.isInteger(input.month) && input.month >= 1 && input.month <= 12 && input.year !== undefined)) &&
-    (input.origin === undefined || ORIGIN_SET.has(input.origin)) &&
-    Number.isInteger(limit) && limit >= 1 && limit <= 200 &&
-    (input.cursor === undefined || (typeof input.cursor === "string" && input.cursor.length >= 1 && input.cursor.length <= 200));
-  if (!ok) throw new AccountingError("VALIDATION");
-  return { ...input, limit };
-}
+/** Abfrage im Eingabeformat von `journalListQuerySchema` (`limit` optional, Standard 50). */
+export type JournalListInput = z.input<typeof journalListQuerySchema>;
 
 /** Buchungen der Firma, neueste zuerst (Jahr, Nummer absteigend); Monat nur zusammen mit Jahr. */
 export async function listJournalEntries(orgId: string, input: JournalListInput): Promise<JournalListResult> {
-  const q = checkQuery(input);
+  const parsed = journalListQuerySchema.safeParse(input);
+  if (!parsed.success) throw new AccountingError("VALIDATION");
+  const q = parsed.data;
+  if (q.month !== undefined && q.year === undefined) throw new AccountingError("VALIDATION");
 
   const where: { orgId: string; fiscalYear?: number; origin?: string; bookingDate?: { gte: Date; lt: Date } } = { orgId };
   if (q.year !== undefined) where.fiscalYear = q.year;

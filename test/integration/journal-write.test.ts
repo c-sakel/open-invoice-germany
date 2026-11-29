@@ -10,6 +10,7 @@ import { verifyChain } from "@/domain/changelog";
 import { AccountingError, JournalImmutableError } from "@/domain/accounting/errors";
 import type { JournalEntryDraft } from "@/domain/accounting/journal/draft";
 import { journalContentSha256 } from "@/domain/accounting/journal/content";
+import { assertBookableWithinTx } from "@/domain/accounting/journal/bookable";
 import { reverseJournalEntryWithinTx, writeJournalEntryWithinTx } from "@/domain/accounting/journal/write";
 import { accountBalance, getJournalEntry, listJournalEntries } from "@/domain/accounting/journal/read";
 
@@ -144,20 +145,28 @@ describe("writeJournalEntryWithinTx", () => {
     expect((await post(o, invoiceDraft("n-2424-b", { bookingDate: D(2, 1, 2424), documentDate: D(2, 1, 2424) }))).seq).toBe(2);
   });
 
-  it("gleiche Herkunft zweimal -> DUPLICATE_ORIGIN; MANUAL ohne Id nutzt den Begruendungs-Hash", async () => {
+  it("gleiche Herkunft zweimal -> DUPLICATE_ORIGIN; MANUAL ohne Id: gleiche Begruendung kollidiert nie, Idempotenz-Id greift", async () => {
     await post(orgId, invoiceDraft("inv-dup"));
     expect(await code(post(orgId, invoiceDraft("inv-dup")))).toBe("DUPLICATE_ORIGIN");
     const manual: JournalEntryDraft = {
       origin: "MANUAL",
-      reason: "Umbuchung Bank an Forderung",
+      reason: "Privatentnahme bar",
       documentDate: D(4, 1),
       bookingDate: D(4, 1),
       text: "Handbuchung",
       lines: [{ accountNumber: 1200, side: "D", amountCents: 500 }, { accountNumber: 1400, side: "C", amountCents: 500 }],
     };
-    const res = await post(orgId, manual);
-    expect(res.originKey).toMatch(/^MANUAL:[0-9a-f]{8}$/);
-    expect(await code(post(orgId, manual))).toBe("DUPLICATE_ORIGIN");
+    const first = await post(orgId, manual);
+    const second = await post(orgId, manual);
+    expect(first.originKey).toMatch(/^MANUAL:[0-9a-f-]{36}$/);
+    expect(second.originKey).toMatch(/^MANUAL:[0-9a-f-]{36}$/);
+    expect(second.originKey).not.toBe(first.originKey);
+
+    const keyed = { ...manual, idempotencyKey: "4f3a2b1c-0d9e-4c8b-a7f6-e5d4c3b2a190" };
+    const once = await post(orgId, keyed);
+    expect(once.originKey).toBe("MANUAL:4f3a2b1c-0d9e-4c8b-a7f6-e5d4c3b2a190");
+    expect(await code(post(orgId, keyed))).toBe("DUPLICATE_ORIGIN");
+    expect(await dbInternal.journalEntry.count({ where: { orgId, originKey: once.originKey } })).toBe(1);
   });
 
   it("Ausgleich eines offenen Postens nur mit Buchung derselben Firma", async () => {
@@ -266,6 +275,22 @@ describe("reverseJournalEntryWithinTx", () => {
     expect(await code(reverse(orgId, "gibt-es-nicht"))).toBe("VALIDATION");
     const other = await makeOrg("Storno Fremd GmbH");
     expect(await code(reverse(other, orig.id))).toBe("VALIDATION");
+  });
+
+  it("Storno-Text wird ohne zerschnittenes Surrogatpaar gekuerzt", async () => {
+    const smile = "\u{1F600}";
+    const orig = await post(orgId, invoiceDraft("inv-emo", { text: `${"x".repeat(170)}${smile.repeat(15)}` }));
+    const rev = await reverse(orgId, orig.id);
+    const row = await dbInternal.journalEntry.findUniqueOrThrow({ where: { id: rev.id }, select: { text: true } });
+    expect(row.text.startsWith("Storno Nr. ")).toBe(true);
+    expect(row.text.length).toBeLessThanOrEqual(200);
+    expect(() => encodeURIComponent(row.text)).not.toThrow();
+  });
+
+  it("Buchbarkeit liefert das effektive Buchungsdatum und Geschaeftsjahr", async () => {
+    const res = await dbInternal.$transaction((tx) => assertBookableWithinTx(tx, orgId, D(5, 2), "REVERSE"));
+    expect(res.fiscalYear).toBe(2423);
+    expect(res.bookingDate.getTime()).toBe(D(5, 2).getTime());
   });
 
   it("Storno ohne Begruendung abgelehnt", async () => {

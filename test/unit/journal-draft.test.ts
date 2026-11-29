@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { berlinMidnight } from "@/lib/berlin-time";
 import { AccountingError } from "@/domain/accounting/errors";
 import { MAX_JOURNAL_CENTS } from "@/domain/accounting/constants";
-import { validateEntryDraft, type JournalEntryDraft, type JournalLineDraft } from "@/domain/accounting/journal/draft";
+import { truncateJournalText, validateEntryDraft, type JournalEntryDraft, type JournalLineDraft } from "@/domain/accounting/journal/draft";
 
 const DAY = berlinMidnight(2423, 3, 15);
 
@@ -108,5 +108,29 @@ describe("validateEntryDraft", () => {
   it("Bemessungsgrundlage ganze Cent mit Vorzeichen", () => {
     expect(codeOf(() => validateEntryDraft(draft({ lines: [line({ vatBaseCents: -10000 }), line({ side: "C", accountNumber: 8400 })] })))).toBeNull();
     expect(codeOf(() => validateEntryDraft(draft({ lines: [line({ vatBaseCents: 1.5 }), line({ side: "C", accountNumber: 8400 })] })))).toBe("VALIDATION");
+  });
+
+  it("Bidi- und Formatzeichen werden entfernt, Umbrueche werden Leerzeichen", () => {
+    const [rlo, zwsp, lri] = [0x202e, 0x200b, 0x2066].map((c) => String.fromCharCode(c));
+    expect(validateEntryDraft(draft({ text: `Re${rlo}chnung${zwsp}${lri} RE-1\r\nTeil 2` })).text).toBe("Rechnung RE-1 Teil 2");
+    expect(codeOf(() => validateEntryDraft(draft({ lines: [line({ customerId: `kd${rlo}1` }), line({ side: "C", accountNumber: 8400 })] })))).toBe("VALIDATION");
+  });
+
+  it("Idempotenz-Id nur fuer MANUAL/IMPORT ohne Herkunfts-Id, Format geprueft", () => {
+    const manual = { origin: "MANUAL" as const, originId: undefined, reason: "Privatentnahme bar" };
+    expect(validateEntryDraft(draft({ ...manual, idempotencyKey: "0b6e4d2a-3c1f-4e8a-9d7b-5f2c1a0e9b84" })).idempotencyKey).toBe("0b6e4d2a-3c1f-4e8a-9d7b-5f2c1a0e9b84");
+    expect(validateEntryDraft(draft(manual)).idempotencyKey).toBeNull();
+    expect(codeOf(() => validateEntryDraft(draft({ idempotencyKey: "0b6e4d2a-3c1f-4e8a-9d7b-5f2c1a0e9b84" })))).toBe("VALIDATION");
+    for (const bad of ["kurz", "mit#raute-123", "mit leerzeichen 1", "x".repeat(101)]) {
+      expect(codeOf(() => validateEntryDraft(draft({ ...manual, idempotencyKey: bad })))).toBe("VALIDATION");
+    }
+  });
+
+  it("truncateJournalText zerschneidet kein Surrogatpaar", () => {
+    const smile = "\u{1F600}";
+    const text = `${"a".repeat(199)}${smile}`;
+    expect(truncateJournalText(text, 200)).toBe("a".repeat(199));
+    expect(truncateJournalText(`${"a".repeat(198)}${smile}`, 200)).toBe(`${"a".repeat(198)}${smile}`);
+    expect(truncateJournalText("kurz", 200)).toBe("kurz");
   });
 });

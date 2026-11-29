@@ -9,10 +9,21 @@ import { AccountingError } from "@/domain/accounting/errors";
 import { berlinYear } from "@/lib/berlin-time";
 
 export interface BookableResult {
+  /** Geschaeftsjahr des effektiven Buchungsdatums. */
   fiscalYear: number;
+  /** Effektives Buchungsdatum (heute immer das angefragte; kuenftig bei Storno ggf. erster Tag der aeltesten offenen Periode). */
+  bookingDate: Date;
 }
 
-export async function assertBookableWithinTx(tx: Prisma.TransactionClient, orgId: string, bookingDate: Date): Promise<BookableResult> {
+/** POST = neue Buchung (Datum bindend), REVERSE = Storno (Datum darf kuenftig verschoben werden). */
+export type BookablePurpose = "POST" | "REVERSE";
+
+export async function assertBookableWithinTx(
+  tx: Prisma.TransactionClient,
+  orgId: string,
+  bookingDate: Date,
+  purpose: BookablePurpose,
+): Promise<BookableResult> {
   const settings = await tx.accountingSettings.findUnique({
     where: { orgId },
     select: { chart: true, bookkeepingStart: true },
@@ -26,5 +37,6 @@ export async function assertBookableWithinTx(tx: Prisma.TransactionClient, orgId
     select: { id: true },
   });
   if (!year) throw new AccountingError("FISCAL_YEAR_MISSING");
-  return { fiscalYear };
+  void purpose; // Erweiterungspunkt: Periodenregel fuer REVERSE
+  return { fiscalYear, bookingDate: new Date(bookingDate.getTime()) };
 }

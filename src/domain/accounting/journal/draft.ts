@@ -33,6 +33,12 @@ export interface JournalEntryDraft {
   /** 1..200 Zeichen, Steuerzeichen werden entfernt. */
   text: string;
   reason?: string | null;
+  /**
+   * Nur MANUAL/IMPORT ohne `originId`: Idempotenz-Id des Aufrufers (z. B. UUID aus Formular/Assistent), 8..100 Zeichen
+   * `[A-Za-z0-9_.:-]`. Schluessel `<origin>:<id>`; ein zweiter Aufruf mit derselben Id -> DUPLICATE_ORIGIN.
+   * Ohne Id erzeugt der Dienst eine neue (keine Idempotenz).
+   */
+  idempotencyKey?: string | null;
   lines: JournalLineDraft[];
 }
 
@@ -58,6 +64,7 @@ export interface ValidatedEntryDraft {
   bookingDate: Date;
   text: string;
   reason: string | null;
+  idempotencyKey: string | null;
   lines: ValidatedLineDraft[];
   totalCents: number;
 }
@@ -97,14 +104,26 @@ const ID_MAX = 200;
 
 const ORIGIN_SET: ReadonlySet<string> = new Set(JOURNAL_ORIGINS);
 const SIDE_SET: ReadonlySet<string> = new Set(JOURNAL_SIDES);
-/** Steuerzeichen (Cc) sowie Zeilen- und Absatztrenner. */
-const CONTROL_CHARS = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
-const HAS_CONTROL_CHAR = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+/** Zeilenumbrueche, Tabulatoren, Zeilen- und Absatztrenner: werden zu Leerzeichen. */
+const LINE_BREAKS = /[\t\n\v\f\r\p{Zl}\p{Zp}]/gu;
+/** Uebrige Steuerzeichen (Cc) und Format-/Bidi-Zeichen (Cf, z. B. Richtungsumkehr): werden entfernt. */
+const INVISIBLE_CHARS = /[\p{Cc}\p{Cf}]/gu;
+const HAS_CONTROL_CHAR = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const CATEGORY_KEY = /^[A-Za-z0-9_.-]{1,60}$/;
+const IDEMPOTENCY_KEY = /^[A-Za-z0-9_.:-]{8,100}$/;
 
-/** Steuerzeichen durch Leerzeichen ersetzen, Leerraum zusammenfassen, trimmen. */
+/** Umbrueche zu Leerzeichen, Steuer- und Bidi-Zeichen entfernen, Leerraum zusammenfassen, trimmen. */
 export function cleanJournalText(value: string): string {
-  return value.replace(CONTROL_CHARS, " ").replace(/\s+/g, " ").trim();
+  return value.replace(LINE_BREAKS, " ").replace(INVISIBLE_CHARS, "").replace(/\s+/g, " ").trim();
+}
+
+/** Kuerzt auf hoechstens `max` UTF-16-Einheiten, ohne ein Surrogatpaar zu zerschneiden. */
+export function truncateJournalText(value: string, max: number): string {
+  if (value.length <= max) return value;
+  let cut = max;
+  const last = value.charCodeAt(cut - 1);
+  if (last >= 0xd800 && last <= 0xdbff) cut -= 1;
+  return value.slice(0, cut);
 }
 
 function fail(code: "VALIDATION" | "ORIGIN_MISSING" | "AMOUNT_INVALID" | "UNBALANCED" | "TOO_FEW_LINES"): never {
@@ -171,6 +190,11 @@ export function validateEntryDraft(draft: JournalEntryDraft): ValidatedEntryDraf
   const originId = typeof draft.originId === "string" && draft.originId.trim().length > 0 ? optionalId(draft.originId) : null;
   const reason = optionalText(draft.reason, JOURNAL_REASON_MAX);
   if (originId === null && !(ORIGINS_WITHOUT_ID.has(draft.origin) && reason !== null)) fail("ORIGIN_MISSING");
+  let idempotencyKey: string | null = null;
+  if (draft.idempotencyKey !== undefined && draft.idempotencyKey !== null) {
+    if (originId !== null || typeof draft.idempotencyKey !== "string" || !IDEMPOTENCY_KEY.test(draft.idempotencyKey)) fail("VALIDATION");
+    idempotencyKey = draft.idempotencyKey;
+  }
 
   if (!isBerlinMidnight(draft.documentDate) || !isBerlinMidnight(draft.bookingDate)) fail("VALIDATION");
 
@@ -196,6 +220,7 @@ export function validateEntryDraft(draft: JournalEntryDraft): ValidatedEntryDraf
     bookingDate: new Date(draft.bookingDate.getTime()),
     text,
     reason,
+    idempotencyKey,
     lines,
     totalCents: debit,
   };

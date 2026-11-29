@@ -9,13 +9,18 @@
  * - Korrektur nur als Generalumkehr (`reverseJournalEntryWithinTx`), nie Aendern oder Loeschen.
  *
  * Aufrufer kapseln die Transaktion in `withChangeLogRetry` (Ketten-Retry 8).
+ *
+ * Sperrreihenfolge (verbindlich, sonst Deadlock-Gefahr unter Postgres): immer ZUERST die Org-Sperre
+ * (`lockOrganization`), DANACH Zeilensperren der Quelle (`lockRow`/`lockRows` auf Rechnung, Bankumsatz, ...).
+ * Wer synchron in der Quell-Transaktion bucht, ruft `lockOrganization` selbst als erste Anweisung auf; der
+ * erneute Aufruf hier ist dann ohne Wirkung (dieselbe Transaktion haelt die Sperre bereits).
  */
-import { createHash } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { lockOrganization } from "@/lib/db-lock";
 import { appendChangeLog } from "@/domain/audit";
 import { AccountingError } from "@/domain/accounting/errors";
-import { cleanJournalText, JOURNAL_REASON_MAX, JOURNAL_TEXT_MAX, validateEntryDraft, type JournalEntryDraft } from "./draft";
+import { cleanJournalText, JOURNAL_REASON_MAX, JOURNAL_TEXT_MAX, truncateJournalText, validateEntryDraft, type JournalEntryDraft } from "./draft";
 import { assertBookableWithinTx } from "./bookable";
 import { JOURNAL_CONTENT_HEAD_SELECT, JOURNAL_CONTENT_LINE_SELECT, journalContentSha256, type JournalContentHead, type JournalContentLine } from "./content";
 
@@ -68,10 +73,18 @@ async function nextSeq(tx: Prisma.TransactionClient, orgId: string, fiscalYear: 
 
 /**
  * Herkunftsschluessel: `<origin>:<originId>#<n>` (n = Zahl stornierter Buchungen derselben Herkunft) bzw.
- * `<origin>:<reason-sha8>` bei MANUAL/IMPORT ohne Id. Eine aktive (nicht stornierte) Buchung derselben Herkunft
- * oder ein bereits vergebener Schluessel -> DUPLICATE_ORIGIN.
+ * `<origin>:<idempotencyKey>` bei MANUAL/IMPORT ohne Id (ohne Idempotenz-Id eine neu erzeugte UUID; gleiche
+ * Begruendungen kollidieren nie). Eine aktive (nicht stornierte) Buchung derselben Herkunft oder ein bereits
+ * vergebener Schluessel -> DUPLICATE_ORIGIN. Idempotenz-Ids enthalten kein `#`, Schluessel beider Formen
+ * koennen sich daher nicht ueberschneiden.
  */
-async function originKeyFor(tx: Prisma.TransactionClient, orgId: string, origin: string, originId: string | null, reason: string | null): Promise<string> {
+async function originKeyFor(
+  tx: Prisma.TransactionClient,
+  orgId: string,
+  origin: string,
+  originId: string | null,
+  idempotencyKey: string | null,
+): Promise<string> {
   let key: string;
   if (originId !== null) {
     const active = await tx.journalEntry.findFirst({
@@ -84,8 +97,7 @@ async function originKeyFor(tx: Prisma.TransactionClient, orgId: string, origin:
     });
     key = `${origin}:${originId}#${reversed}`;
   } else {
-    if (reason === null) throw new AccountingError("ORIGIN_MISSING");
-    key = `${origin}:${createHash("sha256").update(reason).digest("hex").slice(0, 8)}`;
+    key = `${origin}:${idempotencyKey ?? randomUUID()}`;
   }
   const taken = await tx.journalEntry.findUnique({ where: { orgId_originKey: { orgId, originKey: key } }, select: { id: true } });
   if (taken) throw new AccountingError("DUPLICATE_ORIGIN");
@@ -139,7 +151,7 @@ export async function writeJournalEntryWithinTx(
   const actor = cleanActor(opts.actor);
   assertNow(opts.now);
   const v = validateEntryDraft(draft);
-  const { fiscalYear } = await assertBookableWithinTx(tx, orgId, v.bookingDate);
+  const { fiscalYear, bookingDate } = await assertBookableWithinTx(tx, orgId, v.bookingDate, "POST");
 
   const numbers = [...new Set(v.lines.map((l) => l.accountNumber))];
   const accounts = await tx.ledgerAccount.findMany({
@@ -159,7 +171,7 @@ export async function writeJournalEntryWithinTx(
     if (found !== settleIds.length) throw new AccountingError("VALIDATION");
   }
 
-  const originKey = await originKeyFor(tx, orgId, v.origin, v.originId, v.reason);
+  const originKey = await originKeyFor(tx, orgId, v.origin, v.originId, v.idempotencyKey);
   const seq = await nextSeq(tx, orgId, fiscalYear);
 
   const head: JournalContentHead = {
@@ -167,7 +179,7 @@ export async function writeJournalEntryWithinTx(
     fiscalYear,
     seq,
     documentDate: v.documentDate,
-    bookingDate: v.bookingDate,
+    bookingDate,
     text: v.text,
     origin: v.origin,
     originId: v.originId,
@@ -230,7 +242,8 @@ export async function reverseJournalEntryWithinTx(
   if (orig.reversesEntryId !== null) throw new AccountingError("REVERSAL_OF_REVERSAL");
   if (orig.reversedBy !== null) throw new AccountingError("ALREADY_REVERSED");
 
-  const { fiscalYear } = await assertBookableWithinTx(tx, orgId, orig.bookingDate);
+  // Effektives Buchungsdatum aus der Buchbarkeitspruefung (heute = Original; Periodenregel dort ergaenzen).
+  const { fiscalYear, bookingDate } = await assertBookableWithinTx(tx, orgId, orig.bookingDate, "REVERSE");
   const originKey = `REV:${orig.id}`;
   const taken = await tx.journalEntry.findUnique({ where: { orgId_originKey: { orgId, originKey } }, select: { id: true } });
   if (taken) throw new AccountingError("ALREADY_REVERSED");
@@ -241,8 +254,8 @@ export async function reverseJournalEntryWithinTx(
     fiscalYear,
     seq,
     documentDate: orig.documentDate,
-    bookingDate: orig.bookingDate,
-    text: cleanJournalText(`Storno Nr. ${orig.seq}/${orig.fiscalYear}: ${orig.text}`.slice(0, JOURNAL_TEXT_MAX)),
+    bookingDate,
+    text: truncateJournalText(cleanJournalText(`Storno Nr. ${orig.seq}/${orig.fiscalYear}: ${orig.text}`), JOURNAL_TEXT_MAX).trim(),
     origin: orig.origin,
     originId: orig.originId,
     originKey,
