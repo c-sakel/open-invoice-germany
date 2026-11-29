@@ -28,6 +28,7 @@ import { enqueuePaymentRuleRuns } from "@/domain/payment-rule/enqueue";
 import { kickPaymentRules } from "@/domain/payment-rule/kick";
 import { disablePayLinkWithinTx } from "@/domain/online-payment/pay-link";
 import { onPaymentChangedKu } from "@/domain/notifications/hooks";
+import { enqueuePostingWithinTx } from "@/domain/accounting/posting/enqueue";
 import { cancelOpenAttemptsAfterCommit } from "@/domain/online-payment/cancel-open";
 import type { RecordPaymentInput } from "@/schemas";
 
@@ -163,6 +164,8 @@ export async function recordPaymentWithinTx(
       ...(opts.providerPaymentId !== undefined ? { providerPaymentId: opts.providerPaymentId } : {}),
     },
   });
+  // Buchhaltung (Outbox): nur eine Buchungsaufgabe je Zahlungszeile, wenn eingeschaltet (A4).
+  await enqueuePostingWithinTx(tx, { orgId: inv.orgId, origin: "PAYMENT", originId: payment.id, createdBy: actor });
 
   const newPaid = await incrementPaidAmount(tx, invoiceId, baseCents, input.amountCents);
   if (newPaid === null) throw new PaymentError("Zahlung übersteigt den offenen Betrag (Rechnung wurde parallel geändert).");
@@ -241,6 +244,7 @@ export async function recordPaymentWithinTx(
             createdBy,
           },
         });
+        await enqueuePostingWithinTx(tx, { orgId: inv.orgId, origin: "PAYMENT", originId: skontoPayment.id, createdBy: actor });
 
         const paidAfterSkonto = await incrementPaidAmount(tx, invoiceId, baseCents, restCents);
         if (paidAfterSkonto === null) throw new PaymentError("Skontobuchung übersteigt den offenen Betrag (Rechnung wurde parallel geändert).");

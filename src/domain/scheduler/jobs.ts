@@ -19,6 +19,7 @@ import { processPaymentRuleRuns } from "@/domain/payment-rule/execute";
 import { runMailboxJob } from "@/domain/mailbox/job";
 import { runExtractionJob } from "@/domain/incoming/extract/job";
 import { runBankFetchJob } from "@/domain/bank-fetch/job";
+import { runAccountingJob } from "@/domain/accounting/posting/runner";
 import type { SchedulerJob } from "./runner";
 
 export const jobs: Record<SchedulerJob, (now: Date) => Promise<Record<string, unknown>>> = {
@@ -64,6 +65,8 @@ export const jobs: Record<SchedulerJob, (now: Date) => Promise<Record<string, un
     // "skipped" ist im Runner fuer uebersprungene Jobs reserviert.
     return { ...rest, skippedRuns: skipped };
   },
+  // Buchungslauf (Outbox -> Journal) nach den Zahlungsaktionen; uebergangene Aufgaben heissen skippedTasks.
+  accounting: (now) => runAccountingJob(now),
   notifications: async (now) => {
     const result = await runNotificationsJob(now);
     return { ...result };

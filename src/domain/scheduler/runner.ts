@@ -27,7 +27,7 @@ import { isSchedulerStopping } from "./loop";
 import { inflightJobs } from "./inflight";
 import { HEARTBEAT_MS, STALE_MS, startLockHeartbeat } from "./lock";
 
-export type SchedulerJob = "fx" | "dunning" | "postal" | "recurring" | "auto-send" | "archive" | "mailbox" | "extraction" | "bank-fetch" | "online-payments" | "payment-rules" | "notifications" | "webhooks" | "audit" | "cleanup";
+export type SchedulerJob = "fx" | "dunning" | "postal" | "recurring" | "auto-send" | "archive" | "mailbox" | "extraction" | "bank-fetch" | "online-payments" | "payment-rules" | "accounting" | "notifications" | "webhooks" | "audit" | "cleanup";
 
 export interface JobResult {
   job: SchedulerJob;
@@ -47,8 +47,9 @@ export interface JobResult {
 // werden koennen (die Ereignisse selbst entstehen bereits transaktional bei ihrer Aktion,
 // "webhooks" liefert hier nur die bereits angelegten Outbox-Zeilen aus). "cleanup" (Fix-
 // Welle, Should-fix 7) laeuft als LETZTER Job — raeumt WebhookDelivery/ApiIdempotency auf,
-// nie eine Zeile, die derselbe Lauf gerade erst als faellig behandelt hat.
-export const JOB_ORDER: SchedulerJob[] = ["fx", "recurring", "auto-send", "dunning", "postal", "archive", "mailbox", "extraction", "bank-fetch", "online-payments", "payment-rules", "notifications", "webhooks", "audit", "cleanup"];
+// nie eine Zeile, die derselbe Lauf gerade erst als faellig behandelt hat. "accounting" (Buchungslauf der
+// Outbox) folgt auf "payment-rules", damit Zahlungen desselben Laufs schon gebucht werden.
+export const JOB_ORDER: SchedulerJob[] = ["fx", "recurring", "auto-send", "dunning", "postal", "archive", "mailbox", "extraction", "bank-fetch", "online-payments", "payment-rules", "accounting", "notifications", "webhooks", "audit", "cleanup"];
 /** Zeitlimit je Job. Danach: FAILED "timeout" + Alarm; die Sperre bleibt bis zum tatsaechlichen Ende. */
 export const JOB_TIMEOUT_MS = 20 * 60 * 1000;
 
