@@ -5,11 +5,14 @@ import { endpointHostLabel, parseExtractionEndpoint } from "@/lib/extraction/hos
 import { DEFAULT_AI_DAILY_LIMIT } from "@/domain/incoming/limits";
 
 export interface ExtractionStatus {
+  /** Wirksam an: eingeschaltet UND Host noch freigegeben. */
   enabled: boolean;
+  /** Eingeschaltet, aber der Host steht nicht (mehr) in der Allowlist: die Auslesung ist aus (HOST_NOT_ALLOWED). */
+  hostNotAllowed: boolean;
   autoExtract: boolean;
   /** Adresse des Dienstes (ohne Zugangsdaten, Query oder Fragment). */
   endpointUrl: string | null;
-  /** Host (mit Port, falls nicht Standard); null, wenn nichts eingestellt oder nicht (mehr) freigegeben. */
+  /** Host (mit Port, falls nicht Standard); null, wenn nichts eingestellt oder der Host nicht (mehr) freigegeben ist. */
   endpointHost: string | null;
   model: string | null;
   keySet: boolean;
@@ -32,12 +35,7 @@ export function hostLabelOf(endpointUrl: string | null): string | null {
   try {
     return endpointHostLabel(parseExtractionEndpoint(endpointUrl));
   } catch {
-    try {
-      const u = new URL(endpointUrl);
-      return u.host.slice(0, 253);
-    } catch {
-      return null;
-    }
+    return null;
   }
 }
 
@@ -61,11 +59,14 @@ export async function getExtractionStatus(orgId: string, now: Date = new Date())
     }),
     dbInternal.incomingExtraction.count({ where: { orgId, source: "AI", createdAt: { gte: berlinDayStart(now) } } }),
   ]);
+  const endpointHost = hostLabelOf(row?.endpointUrl ?? null);
+  const hostAllowed = endpointHost !== null;
   return {
-    enabled: row?.enabled ?? false,
+    enabled: (row?.enabled ?? false) && hostAllowed,
+    hostNotAllowed: (row?.enabled ?? false) && !hostAllowed,
     autoExtract: row?.autoExtract ?? false,
     endpointUrl: row?.endpointUrl ?? null,
-    endpointHost: hostLabelOf(row?.endpointUrl ?? null),
+    endpointHost,
     model: row?.model ?? null,
     keySet: row?.apiKeyEnc != null,
     dailyLimit: row?.dailyLimit ?? DEFAULT_AI_DAILY_LIMIT,

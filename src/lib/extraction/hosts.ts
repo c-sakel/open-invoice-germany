@@ -166,6 +166,10 @@ export async function resolveExtractionEndpoint(
   if (addresses.length === 0 || addresses.some((a) => !addressAllowed(a.address, parsed.local))) {
     throw new ExtractionError("HOST_NOT_ALLOWED");
   }
+  // Unverschluesseltes http nur zu privaten Adressen oder Loopback: Schluessel und Beleg gehen nie im Klartext ins Internet.
+  if (parsed.protocol === "http" && addresses.some((a) => !isBlockedAddress(a.address))) {
+    throw new ExtractionError("HOST_NOT_ALLOWED");
+  }
   const first = addresses.find((a) => a.family === 4) ?? addresses[0];
   if (!first) throw new ExtractionError("HOST_NOT_ALLOWED");
   return { ...parsed, address: first.address, family: first.family === 6 ? 6 : 4 };

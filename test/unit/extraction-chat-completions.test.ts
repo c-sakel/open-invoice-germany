@@ -138,6 +138,11 @@ describe("Chat-Completions-Adapter: Antwort", () => {
     expect(await codeOf(() => make(f.transport).extract(textInput, DEFAULT_EXTRACTION_HINTS))).toBe("INVALID_RESPONSE");
   });
 
+  it("Steuerzeichen in der Modellkennung -> INVALID_RESPONSE", async () => {
+    const f = fake(() => ({ status: 200, body: reply(SUGGESTION, { model: "modell\u0007x" }) }));
+    expect(await codeOf(() => make(f.transport).extract(textInput, DEFAULT_EXTRACTION_HINTS))).toBe("INVALID_RESPONSE");
+  });
+
   it("leeres tool_calls-Array ist unschaedlich", async () => {
     const f = fake(() => ({ status: 200, body: reply(SUGGESTION, {}, { tool_calls: [] }) }));
     const r = await make(f.transport).extract(textInput, DEFAULT_EXTRACTION_HINTS);

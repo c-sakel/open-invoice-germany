@@ -127,6 +127,8 @@ export function createChatCompletionsProvider(opts: ChatCompletionsOptions): Ext
       }
       const checked = aiResponseSchema.safeParse(json);
       if (!checked.success) throw new ExtractionError("INVALID_RESPONSE");
+      // Steuerzeichen in der Modellkennung der Antwort: nicht verwendbar.
+      if (model !== null && /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(model)) throw new ExtractionError("INVALID_RESPONSE");
       const reported = (model ?? opts.model).trim().slice(0, MODEL_MAX);
       return { suggestion: checked.data, model: reported === "" ? opts.model.slice(0, MODEL_MAX) : reported, bytesSent, durationMs };
     },

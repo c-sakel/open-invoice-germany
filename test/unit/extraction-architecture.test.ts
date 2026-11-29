@@ -33,13 +33,18 @@ describe("Architektur der KI-Auslesung", () => {
     expect(t).toMatch(/extractionNetworkBlocked\(env\)\) throw new ExtractionError\("NETWORK_BLOCKED"\)/);
   });
 
-  it("kein anderer Quelltext baut Verbindungen zu Endpunkten der Auslesung auf", () => {
+  it("Adapter und Standard-Transport werden nur von einer festen Dateiliste verwendet", () => {
+    const allowed = new Set([
+      path.join("src", "lib", "extraction", "chat-completions.ts"),
+      path.join("src", "lib", "extraction", "transport.ts"),
+      path.join("src", "domain", "extraction", "settings.ts"),
+    ]);
     const users = walk(path.join(ROOT, "src"))
-      .filter((f) => !/extraction/.test(rel(f)))
       .filter((f) => /createChatCompletionsProvider|defaultExtractionTransport/.test(read(f)))
-      .map(rel);
-    // Erlaubt: der Einstellungsdienst (Verbindungstest) und spaeter der Auslesedienst in src/domain/incoming/extract.
-    for (const f of users) expect(f).toMatch(/src[\\/]domain[\\/](extraction|incoming[\\/]extract)/);
+      .map(rel)
+      .filter((f) => !allowed.has(f));
+    // Neue Verwender (z. B. der Auslesedienst) muessen hier bewusst ergaenzt werden.
+    expect(users).toEqual([]);
   });
 
   it("Auslesung kennt weder internalNote noch gibt sie Antwortinhalte per console aus", () => {

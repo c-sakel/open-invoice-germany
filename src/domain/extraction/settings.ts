@@ -138,11 +138,19 @@ export async function testExtractionConnection(
     where: { orgId },
     select: { id: true, credentialsChangedAt: true },
   });
-  const config = await loadExtractionConfig(orgId);
-  if (!snapshot || !config) throw new ExtractionError("NOT_ENABLED");
+  let config: ExtractionConfig | null = null;
   let ok = false;
   let error: string | null = null;
   try {
+    config = await loadExtractionConfig(orgId);
+  } catch (e) {
+    // Nicht entschluesselbarer Schluessel: als Testergebnis speichern (UI zeigt den aktuellen Stand).
+    if (snapshot) error = e instanceof ExtractionError ? e.code : "AUTH";
+    else throw e;
+  }
+  if (!snapshot || (!config && error === null)) throw new ExtractionError("NOT_ENABLED");
+  try {
+    if (!config) throw new ExtractionError(error === "AUTH" ? "AUTH" : "NOT_ENABLED");
     parseExtractionEndpoint(config.endpointUrl);
     const provider = createChatCompletionsProvider({
       endpointUrl: config.endpointUrl,

@@ -107,6 +107,19 @@ describe("Auslese-Host: Aufloesung und Sperrliste", () => {
     expect(d.address).toBe("192.168.1.20");
   });
 
+  it("http (LOCAL-Eintrag), der auf eine oeffentliche Adresse aufloest, ist verboten; privat/Loopback erlaubt", async () => {
+    expect(await asyncCode(() => resolveExtractionEndpoint("http://modell.lan/v1", { env: local, lookup: lookupTo("93.184.216.34") }))).toBe("HOST_NOT_ALLOWED");
+    const mixed = async () => [
+      { address: "192.168.1.20", family: 4 },
+      { address: "93.184.216.34", family: 4 },
+    ];
+    expect(await asyncCode(() => resolveExtractionEndpoint("http://modell.lan/v1", { env: local, lookup: mixed }))).toBe("HOST_NOT_ALLOWED");
+    expect(await asyncCode(() => resolveExtractionEndpoint("http://modell.lan/v1", { env: local, lookup: lookupTo("10.1.2.3") }))).toBeNull();
+    // https zu einem LOCAL-Eintrag mit oeffentlicher Adresse bleibt moeglich (verschluesselt).
+    const https = { EXTRACTION_LOCAL_HOSTS: "modell.example" };
+    expect(await asyncCode(() => resolveExtractionEndpoint("https://modell.example/v1", { env: https, lookup: lookupTo("93.184.216.34") }))).toBeNull();
+  });
+
   it("auch LOCAL sperrt Link-Local/Metadaten und Multicast", async () => {
     expect(await asyncCode(() => resolveExtractionEndpoint("http://modell.lan/v1", { env: local, lookup: lookupTo("169.254.169.254") }))).toBe("HOST_NOT_ALLOWED");
     expect(await asyncCode(() => resolveExtractionEndpoint("http://modell.lan/v1", { env: local, lookup: lookupTo("224.0.0.1") }))).toBe("HOST_NOT_ALLOWED");

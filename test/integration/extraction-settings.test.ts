@@ -142,6 +142,27 @@ describe("KI-Auslesung: Einstellungen", () => {
     expect(await codeOf(() => enableExtraction(orgId, { privacyAccepted: true }, "tester"))).toBe("NOT_ENABLED");
   });
 
+  it("Host nachtraeglich nicht mehr freigegeben: Status nicht 'an', hostNotAllowed", async () => {
+    await saveExtractionSettings(orgId, input(), "tester");
+    await testExtractionConnection(orgId, "tester", { transport: okTransport() });
+    expect((await enableExtraction(orgId, { privacyAccepted: true }, "tester")).enabled).toBe(true);
+    process.env.EXTRACTION_HOSTS = "anderer.example";
+    try {
+      const s = await getExtractionStatus(orgId);
+      expect(s).toMatchObject({ enabled: false, hostNotAllowed: true, endpointHost: null });
+    } finally {
+      process.env.EXTRACTION_HOSTS = "api.dienst.example,anderer.example";
+    }
+    expect(await getExtractionStatus(orgId)).toMatchObject({ enabled: true, hostNotAllowed: false });
+  });
+
+  it("nicht entschluesselbarer Schluessel wird als Testergebnis gespeichert", async () => {
+    await saveExtractionSettings(orgId, input(), "tester");
+    await dbInternal.extractionSettings.update({ where: { orgId }, data: { apiKeyEnc: "kaputt" } });
+    expect(await testExtractionConnection(orgId, "tester", { transport: okTransport() })).toEqual({ ok: false, error: "AUTH" });
+    expect(await getExtractionStatus(orgId)).toMatchObject({ lastTestOk: false, lastTestError: "AUTH" });
+  });
+
   it("Test ohne Einrichtung -> NOT_ENABLED; Netzsperre ohne Transport wird als Testfehler gemerkt", async () => {
     expect(await codeOf(() => testExtractionConnection(orgId, "tester", { transport: okTransport() }))).toBe("NOT_ENABLED");
     await saveExtractionSettings(orgId, input(), "tester");
