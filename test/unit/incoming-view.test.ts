@@ -107,6 +107,9 @@ describe("Lesefassung", () => {
     const other = buildIncomingView(row({ kind: "OTHER", isEInvoice: false, syntax: null, hintCodes: ["PDF_TIMEOUT", "PDF_UNREADABLE", "PDF_ATTACHMENT_SKIPPED"] }), null, masked);
     expect(other.designation).toBe("OTHER");
     expect(other.designationText).toBe("keine E-Rechnung (sonstige Rechnung)");
+    for (const [docType, text] of [["RECEIPT", "Quittung/Kassenbon"], ["OWN_RECEIPT", "Eigenbeleg"], ["OTHER", "sonstiger Beleg"], ["CREDIT_NOTE", "sonstige Rechnung"]] as const) {
+      expect(buildIncomingView(row({ kind: "OTHER", isEInvoice: false, syntax: null, docType }), null, masked).designationText).toBe(`keine E-Rechnung (${text})`);
+    }
     expect(other.lines).toEqual([]);
     expect(other.totals).toBeNull();
     for (const h of other.hints) expect(h.text).not.toMatch(/^Hinweis /);

@@ -49,8 +49,21 @@ describe("Plausibilitaet des Auslesevorschlags", () => {
   });
 
   it("Rundung um 1 Cent ist ok, 2 Cent ergeben SUM_MISMATCH und die Werte bleiben", () => {
-    const ok = checkSuggestion(base({ netCents: 999, taxCents: 190, grossCents: 1189, taxes: [{ rateBasisPoints: 1900, netCents: 999, taxCents: 190 }] }), ctx);
-    expect(ok.plausible).toBe(true);
+    // 999 ct x 19 % = 189,81 ct: korrekt gerundet 190; abgeschnitten 189 weicht um 1 Cent ab (Toleranz), 188 um 2 Cent.
+    const t = (tax: number) => [{ rateBasisPoints: 1900, netCents: 999, taxCents: tax }];
+    const exact = checkSuggestion(base({ netCents: 999, taxCents: 190, grossCents: 1189, taxes: t(190) }), ctx);
+    expect(exact.plausible).toBe(true);
+    const oneCent = checkSuggestion(base({ netCents: 999, taxCents: 189, grossCents: 1188, taxes: t(189) }), ctx);
+    expect(oneCent.plausible).toBe(true);
+    expect(oneCent.hints).not.toContain("SUM_MISMATCH");
+    const twoCents = checkSuggestion(base({ netCents: 999, taxCents: 188, grossCents: 1187, taxes: t(188) }), ctx);
+    expect(twoCents.plausible).toBe(false);
+    expect(twoCents.hints).toContain("SUM_MISMATCH");
+    // Summenprobe netto + Steuer = brutto mit 1 Cent Rundungsdifferenz.
+    const sumOff1 = checkSuggestion(base({ netCents: 999, taxCents: 190, grossCents: 1190, taxes: t(190) }), ctx);
+    expect(sumOff1.plausible).toBe(true);
+    const sumOff2 = checkSuggestion(base({ netCents: 999, taxCents: 190, grossCents: 1191, taxes: t(190) }), ctx);
+    expect(sumOff2.hints).toContain("SUM_MISMATCH");
     const bad = checkSuggestion(base({ taxCents: 1902, grossCents: 11902, taxes: [{ rateBasisPoints: 1900, netCents: 10000, taxCents: 1902 }] }), ctx);
     expect(bad.plausible).toBe(false);
     expect(bad.hints).toContain("SUM_MISMATCH");

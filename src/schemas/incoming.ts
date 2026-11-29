@@ -295,8 +295,9 @@ export const incomingManualSchema = z
       .optional(),
     iban: z
       .string()
-      .max(34)
+      .max(60) // Rohwert mit Leerzeichen/Gruppierung; die IBAN selbst hat nach der Normalisierung hoechstens 34 Zeichen
       .transform(normalizeIban)
+      .pipe(z.string().max(34))
       .refine(isValidIban, "IBAN mit gueltiger Pruefziffer.")
       .optional(),
     ibanConfirmed: z.boolean().default(false),

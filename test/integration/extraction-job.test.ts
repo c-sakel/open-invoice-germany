@@ -8,6 +8,7 @@ import { receiveIncomingInvoice } from "@/domain/incoming/receive";
 import { runExtractionJob } from "@/domain/incoming/extract/job";
 import { queueIncomingExtraction, waitForIncomingExtractionQueue } from "@/domain/incoming/extract/queue";
 import { runScheduledJobs } from "@/domain/scheduler/runner";
+import { ExtractionError } from "@/domain/incoming/errors";
 import type { ExtractionTransport, ExtractionTransportRequest } from "@/lib/extraction/types";
 import { resetRateLimits } from "@/lib/rate-limit";
 import { tinyPng } from "../helpers/belege-pdf";
@@ -159,6 +160,35 @@ describe("Job extraction", () => {
     expect(calls).toHaveLength(1);
     expect(await count({ incomingInvoiceId: fresh, source: "AI" })).toBe(1);
   }, 60_000);
+
+  it("Dienstfehler (Zeitablauf): die Serie der Firma endet nach dem ersten Fehlversuch", async () => {
+    await settings({ autoExtract: true });
+    for (let i = 0; i < 3; i++) await receiveImage(day(0));
+    let n = 0;
+    const hanging: ExtractionTransport = async () => {
+      n++;
+      throw new ExtractionError("TIMEOUT");
+    };
+    const s = await runExtractionJob(day(1), { transport: hanging });
+    expect(n).toBe(1);
+    expect(s.stopped).toBe(1);
+    expect(await count({ source: "AI", status: "FAILED", reason: "TIMEOUT" })).toBe(1);
+  });
+
+  it("Gesamtzeitgrenze je Lauf: nach Ablauf kein weiterer KI-Aufruf, der Job kehrt zurueck", async () => {
+    await settings({ autoExtract: true });
+    for (let i = 0; i < 4; i++) await receiveImage(day(0));
+    let n = 0;
+    const slow: ExtractionTransport = async (req) => {
+      n++;
+      await new Promise((r) => setTimeout(r, 60));
+      return transport(req);
+    };
+    const s = await runExtractionJob(day(1), { transport: slow, maxRunMs: 30 });
+    expect(n).toBe(1);
+    expect(s.ai).toBe(1);
+    expect(s.stopped).toBe(1);
+  });
 
   it("Je Lauf hoechstens AUTO_EXTRACT_BATCH Belege (hier ueber batch)", async () => {
     await settings({ autoExtract: false });

@@ -19,6 +19,19 @@ export function docTypeLabel(t: DocType): string {
   return LABELS[t];
 }
 
+/** Bezeichnung einer Datei ohne E-Rechnung (PDF/Bild) je Belegtyp: nur Rechnung/Gutschrift heissen "sonstige Rechnung". */
+const OTHER_FILE_LABELS: Record<DocType, string> = {
+  INVOICE: "sonstige Rechnung",
+  CREDIT_NOTE: "sonstige Rechnung",
+  RECEIPT: "Quittung/Kassenbon",
+  OWN_RECEIPT: "Eigenbeleg",
+  OTHER: "sonstiger Beleg",
+};
+
+export function otherFileLabel(t: DocType): string {
+  return OTHER_FILE_LABELS[t];
+}
+
 /** Gutschrift-Codes (BT-3) ergeben CREDIT_NOTE, alles andere (auch fehlend) INVOICE. */
 export function docTypeFromTypeCode(typeCode: string | null): DocType {
   return typeCode !== null && CREDIT_TYPE_CODES.has(typeCode) ? "CREDIT_NOTE" : "INVOICE";

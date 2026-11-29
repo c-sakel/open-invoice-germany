@@ -10,6 +10,7 @@ import { NotFoundError } from "@/domain/errors";
 import { createNotification } from "@/domain/notifications/create";
 import { logActivity } from "@/domain/activity/log";
 import { IncomingBusyError, IncomingDuplicateError, IncomingFormatError } from "@/domain/incoming/errors";
+import type { DocType } from "@/domain/incoming/doc-type";
 import { receiveIncomingInvoice, type ReceiveResult } from "@/domain/incoming/receive";
 import { inboundAcceptBatchSchema, inboundAcceptInputSchema, inboundDiscardInputSchema } from "@/schemas/mailbox";
 import { InboundMailError, StagingTamperedError } from "./errors";
@@ -122,13 +123,14 @@ export async function acceptInboundAttachment(
 
 export type AcceptBatchEntry = { id: string; ok: boolean; code?: string; incomingInvoiceId?: string };
 
-/** Mehrere Anlagen nacheinander uebernehmen (hoechstens 20); ein Fehler stoppt die uebrigen nicht. */
-export async function acceptInboundAttachments(orgId: string, ids: string[], actor: string): Promise<AcceptBatchEntry[]> {
+/** Mehrere Anlagen nacheinander uebernehmen (hoechstens 20); ein Fehler stoppt die uebrigen nicht. Der optionale Belegtyp gilt fuer alle. */
+export async function acceptInboundAttachments(orgId: string, ids: string[], actor: string, options: { docType?: DocType } = {}): Promise<AcceptBatchEntry[]> {
   const list = inboundAcceptBatchSchema.parse(ids);
+  const input = inboundAcceptInputSchema.parse(options.docType !== undefined ? { docType: options.docType } : {});
   const out: AcceptBatchEntry[] = [];
   for (const id of list) {
     try {
-      const r = await acceptInboundAttachment(orgId, id, actor);
+      const r = await acceptInboundAttachment(orgId, id, actor, new Date(), input);
       out.push({ id, ok: true, incomingInvoiceId: r.incomingInvoiceId });
     } catch (e) {
       if (e instanceof NotFoundError) out.push({ id, ok: false, code: "NOT_FOUND" });

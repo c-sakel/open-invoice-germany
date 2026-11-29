@@ -7,7 +7,7 @@ import { dbInternal } from "@/lib/db";
 import { describeError } from "@/lib/safe-error";
 import type { ExtractionTransport } from "@/lib/extraction/types";
 import { ExtractionError, IncomingBusyError } from "../errors";
-import { AUTO_EXTRACT_BATCH } from "../limits";
+import { AUTO_EXTRACT_BATCH, AUTO_EXTRACT_RUN_MS } from "../limits";
 import { autoExtractAi } from "./queue";
 import { extractIncomingOnce } from "./run";
 
@@ -27,11 +27,13 @@ export interface ExtractionJobSummary {
   stopped: number;
 }
 
-export async function runExtractionJob(now: Date, opts: { transport?: ExtractionTransport; batch?: number } = {}): Promise<ExtractionJobSummary> {
+export async function runExtractionJob(now: Date, opts: { transport?: ExtractionTransport; batch?: number; maxRunMs?: number } = {}): Promise<ExtractionJobSummary> {
   const summary: ExtractionJobSummary = { local: 0, ai: 0, failed: 0, stopped: 0 };
   let budget = opts.batch ?? AUTO_EXTRACT_BATCH;
   const from = new Date(now.getTime() - WINDOW_MS);
   const to = new Date(now.getTime() - MIN_AGE_MS);
+  // Gesamtzeitgrenze der KI-Auslesung: der Job laeuft vor anderen Scheduler-Jobs und darf sie nie aufhalten.
+  const deadline = Date.now() + (opts.maxRunMs ?? AUTO_EXTRACT_RUN_MS);
   const window = { receivedAt: { gte: from, lte: to }, status: { in: ["NEW", "CHECKED"] } };
 
   // 1. Lokal nachholen (aelteste zuerst, seitenweise). Ausgelastete Belege (BUSY) verbrauchen kein Budget.
@@ -66,6 +68,10 @@ export async function runExtractionJob(now: Date, opts: { transport?: Extraction
   // Zeile) bleiben Kandidaten; deshalb wird seitenweise weitergeblaettert, damit sie neuere Belege nie verdraengen.
   const orgs = await dbInternal.extractionSettings.findMany({ where: { enabled: true, autoExtract: true }, select: { orgId: true }, orderBy: { orgId: "asc" } });
   for (const { orgId } of orgs) {
+    if (Date.now() >= deadline) {
+      summary.stopped++;
+      break;
+    }
     let aiCursor: string | undefined;
     let stop = false;
     for (let scanned = 0; !stop && budget > 0 && scanned < MAX_SCAN; scanned += PAGE) {
@@ -78,9 +84,15 @@ export async function runExtractionJob(now: Date, opts: { transport?: Extraction
       });
       for (const c of candidates) {
         if (budget <= 0) break;
+        if (Date.now() >= deadline) {
+          summary.stopped++;
+          stop = true;
+          break;
+        }
         try {
           const r = await autoExtractAi(orgId, c.id, ACTOR, "AUTO", { transport: opts.transport });
           if (r === "STOP") {
+            // Wurde der Lauf selbst mit Dienstfehler beendet, steht seine Zeile bereits: sie zaehlt als Versuch.
             summary.stopped++;
             stop = true;
             break;

@@ -12,6 +12,9 @@ import { isIncompleteSuggestion } from "./merge";
 import { loadIncomingExtractions, mergeRows } from "./read";
 import { extractIncomingOnce, type ExtractTrigger } from "./run";
 
+/** Fehler des Dienstes selbst: weitere Belege derselben Firma wuerden dasselbe erleben, der Lauf endet fuer diese Firma. */
+const SERVICE_FAILURES = new Set(["TIMEOUT", "AUTH", "HOST_NOT_ALLOWED", "NETWORK_BLOCKED", "RATE_LIMITED", "SERVER"]);
+
 /** Ab dieser Laenge wird nicht weiter eingereiht (Speicher); der Nachlauf holt die uebrigen. */
 const MAX_QUEUED = 200;
 const STATE_KEY = Symbol.for("oig.incomingExtraction.queue");
@@ -42,7 +45,9 @@ export async function autoExtractAi(orgId: string, id: string, actor: string, tr
   if (!isIncompleteSuggestion(mergeRows(rows))) return "SKIPPED";
   try {
     const r = await extractIncomingOnce(orgId, id, { mode: "AI", trigger, actor, transport: deps.transport });
-    return r === null ? "SKIPPED" : "RAN";
+    if (r === null) return "SKIPPED";
+    // Der Lauf zaehlt (Zeile ist geschrieben); Dienstfehler beenden aber die Serie dieser Firma.
+    return r.status === "FAILED" && r.reason !== null && SERVICE_FAILURES.has(r.reason) ? "STOP" : "RAN";
   } catch (e) {
     // Voraussetzung entfallen (Limit, ausgeschaltet, Status): diesen Beleg nicht, weitere nur bei Limit/Abschaltung abbrechen.
     if (e instanceof ExtractionError && (e.code === "LIMIT_REACHED" || e.code === "NOT_ENABLED" || e.code === "HOST_NOT_ALLOWED")) return "STOP";

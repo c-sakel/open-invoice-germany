@@ -2,11 +2,17 @@
  * Reine Hilfen der Kameraaufnahme (kein React, ohne Browser testbar): Skalierung auf die lange Kante
  * und die Seitenliste (hinzufügen, entfernen, umsortieren) mit der Obergrenze je Beleg.
  */
-import { MAX_CAPTURE_PAGES } from "@/domain/incoming/limits";
+import { CAPTURE_LONG_EDGE_PX, CAPTURE_TALL_EDGE_PX, CAPTURE_TALL_RATIO, MAX_CAPTURE_PAGES } from "@/domain/incoming/limits";
 
-/** Lange Kante der gesendeten Seite (A4 bei etwa 300 dpi). */
-export const CAPTURE_MAX_EDGE = 2480;
+/** Lange Kante der gesendeten Seite (A4 bei etwa 300 dpi); hohe Formate siehe `captureMaxEdge`. */
+export const CAPTURE_MAX_EDGE = CAPTURE_LONG_EDGE_PX;
 export const CAPTURE_JPEG_QUALITY = 0.85;
+
+/** Erlaubte lange Kante: bei hohen Formaten (Seitenverhaeltnis ueber 2:1, z. B. Kassenbons) mehr, sonst A4-Auflösung. */
+export function captureMaxEdge(width: number, height: number): number {
+  const short = Math.min(width, height);
+  return short > 0 && Math.max(width, height) / short > CAPTURE_TALL_RATIO ? CAPTURE_TALL_EDGE_PX : CAPTURE_LONG_EDGE_PX;
+}
 
 /** Verkleinert auf höchstens `maxEdge` an der langen Kante, Seitenverhältnis bleibt; nie vergrößern. */
 export function fitWithin(width: number, height: number, maxEdge: number): { width: number; height: number } {

@@ -172,6 +172,25 @@ describe("Ausleseergebnis im Protokoll", () => {
     expect(d.manual?.number).toBe("K-78");
   });
 
+  it("acceptedFields wertet auch das neueste Ergebnis anderer Quellen aus (Vorschlag aus mehreren Ergebnissen)", async () => {
+    const id = await rcv(orgA, "RECEIPT");
+    const local = await mkExtraction(orgA, id, sug({ number: null, iban: null }));
+    const ai = (
+      await dbInternal.incomingExtraction.create({
+        data: { orgId: orgA, incomingInvoiceId: id, source: "AI", status: "OK", suggestionJson: JSON.stringify(sug({ number: "K-90", iban: IBAN })), trigger: "MANUAL", createdBy: actor },
+        select: { id: true },
+      })
+    ).id;
+    await updateIncomingInvoice(orgA, id, { manual: manual({ number: "K-90", iban: IBAN }), extractionId: local }, actor, NOW);
+    const diff = await lastLog(orgA, id);
+    expect(diff.suggestion).toEqual({
+      extractionId: local,
+      source: "PDF_TEXT",
+      acceptedFields: ["supplierName", "number", "issueDate", "currency", "grossCents", "iban", "docType"],
+      alsoFromExtractionIds: [ai],
+    });
+  });
+
   it("fremde Rechnung oder fremde Organisation: EXTRACTION_NOT_FOUND", async () => {
     const a = await rcv(orgA, "RECEIPT");
     const other = await rcv(orgA, "RECEIPT");
@@ -210,5 +229,39 @@ describe("Liste und Exporte", () => {
     } finally {
       await removeIncomingHandoverFile(r.path);
     }
+  });
+});
+
+describe("IBAN-Wechsel bei Hand- und KI-IBANs", () => {
+  const IBAN_OTHER = "DE89370400440532013000";
+  const at = (m: number) => new Date(NOW.getTime() + m * 60_000);
+  async function receiveManual(org: string, minute: number, over: Record<string, unknown>): Promise<string> {
+    const r = await receiveIncomingInvoice(org, png(), { fileName: "scan.png", channel: "UPLOAD", actor, now: at(minute), docType: "RECEIPT" });
+    await updateIncomingInvoice(org, r.id, { manual: manual(over) }, actor, at(minute));
+    return r.id;
+  }
+  const warning = async (org: string, id: string) => (await getIncomingInvoiceDetail(org, id, { ibanMode: "full" }, NOW)).ibanWarning;
+
+  it("zwei Handbelege desselben Lieferanten (Name) mit verschiedener IBAN: IBAN_CHANGED mit Vorgaenger", async () => {
+    const org = await mkOrg("IbanName");
+    const a = await receiveManual(org, 1, { supplierName: "Wechsel Kiosk", iban: IBAN, ibanConfirmed: true });
+    const b = await receiveManual(org, 2, { supplierName: "Wechsel Kiosk", iban: IBAN_OTHER });
+    const c = await receiveManual(org, 3, { supplierName: "Wechsel Kiosk", iban: IBAN_OTHER });
+    expect((await warning(org, a))?.code).toBe("FIRST_IBAN");
+    const w = await warning(org, b);
+    expect(w?.code).toBe("IBAN_CHANGED");
+    expect(w?.previous).toMatchObject({ id: a, iban: IBAN });
+    expect(await warning(org, c)).toBeNull();
+    // Anderer Lieferant: kein Vergleich.
+    const other = await receiveManual(org, 4, { supplierName: "Voellig Anders", iban: IBAN_OTHER });
+    expect((await warning(org, other))?.code).toBe("FIRST_IBAN");
+  });
+
+  it("Schluessel USt-IdNr. aus der Erfassung: gleiche USt-IdNr. bei anderem Namen und anderer IBAN", async () => {
+    const org = await mkOrg("IbanVat");
+    const a = await receiveManual(org, 1, { supplierName: "Alpha", supplierVatId: "DE123456789", iban: IBAN, ibanConfirmed: true });
+    const b = await receiveManual(org, 2, { supplierName: "Beta", supplierVatId: "DE123456789", iban: IBAN_OTHER });
+    expect((await warning(org, b))?.previous?.id).toBe(a);
+    expect((await warning(org, b))?.code).toBe("IBAN_CHANGED");
   });
 });

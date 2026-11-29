@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { DOC_TYPE_OPTIONS, classifyUploadReply, type UploadOutcome } from "./incoming-ui";
-import { CAPTURE_JPEG_QUALITY, CAPTURE_MAX_EDGE, addPages, fitWithin, movePage, removePage } from "./capture-ui";
+import { CAPTURE_JPEG_QUALITY, addPages, captureMaxEdge, fitWithin, movePage, removePage } from "./capture-ui";
 
 interface Page {
   id: number;
@@ -16,7 +16,7 @@ interface Page {
 async function toJpeg(file: File): Promise<Blob> {
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   try {
-    const { width, height } = fitWithin(bitmap.width, bitmap.height, CAPTURE_MAX_EDGE);
+    const { width, height } = fitWithin(bitmap.width, bitmap.height, captureMaxEdge(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;

@@ -140,4 +140,17 @@ describe("GiroCode ohne Steuerzeichen", () => {
     const r = buildPaymentInstruction({ ...base, remittance: `VZ\r\n${evil}\r\nX` });
     expect(check(r)[10]).toBe(`VZ ${evil} X`);
   });
+
+  it("Lastschrift und Karte laut Datei gehen einer erfassten IBAN vor (kein GiroCode, keine Doppelzahlung)", () => {
+    for (const [code, blocked] of [["59", "DIRECT_DEBIT"], ["48", "CARD"]] as const) {
+      const r = buildPaymentInstruction({
+        ...base,
+        means: [{ code, iban: null, bic: null, accountName: null, cardLast4: null, mandateRef: null }],
+        manualIban: { iban: IBAN, confirmed: true },
+      });
+      expect(r.blockedBy).toBe(blocked);
+      expect(r.girocodes).toHaveLength(0);
+      expect(r.iban).toBeNull();
+    }
+  });
 });

@@ -15,6 +15,8 @@ import { loadExtractionConfig } from "@/domain/extraction/settings";
 import { getExtractionStatus } from "@/domain/extraction/status";
 import type { ExtractionHintCode, ExtractionSuggestion } from "@/schemas/extraction";
 import { ExtractionError, IncomingBusyError, IncomingFormatError } from "../errors";
+import { jpegSanitize } from "@/lib/images/jpeg-info";
+import { pngStripMetadata } from "@/lib/images/png-strip";
 import { getIncomingFile } from "../files";
 import { INCOMING_EXTRACT_PER_MINUTE, MIN_TEXT_CHARS } from "../limits";
 import { parseIncomingXml } from "../parse";
@@ -159,7 +161,10 @@ interface AiInput {
 async function buildAiInput(orgId: string, inv: InvoiceRow, maxPages: number): Promise<AiInput | null> {
   const file = await getIncomingFile(orgId, inv.id, "original");
   if (inv.originalMime === "image/jpeg" || inv.originalMime === "image/png") {
-    return { input: { kind: "images", images: [{ mime: inv.originalMime, data: file.bytes }] }, pages: 1, truncated: false };
+    // Metadaten (EXIF/XMP/Standort, PNG-Textchunks) verlassen das Haus nie; das archivierte Original bleibt unveraendert.
+    const clean = inv.originalMime === "image/jpeg" ? (jpegSanitize(Buffer.from(file.bytes))?.bytes ?? null) : pngStripMetadata(Buffer.from(file.bytes));
+    if (clean === null) return null;
+    return { input: { kind: "images", images: [{ mime: inv.originalMime, data: clean }] }, pages: 1, truncated: false };
   }
   if (inv.originalMime !== "application/pdf") return null;
   const text = await extractPdfText(file.bytes);
@@ -174,9 +179,14 @@ async function buildAiInput(orgId: string, inv: InvoiceRow, maxPages: number): P
   const images = await extractPdfJpegs(file.bytes);
   if (images.status === "UNREADABLE" && images.reason === "BUSY") throw new IncomingBusyError();
   if (images.status !== "OK" || images.images.length === 0) return null;
-  const sent = images.images.slice(0, maxPages);
+  // Auch die Seitenbilder aus Fremd-PDFs ohne EXIF/XMP/Kommentare; nicht bereinigbare Seiten entfallen.
+  const sent = images.images
+    .slice(0, maxPages)
+    .map((b) => jpegSanitize(Buffer.from(b))?.bytes ?? null)
+    .filter((b): b is Buffer => b !== null);
+  if (sent.length === 0) return null;
   return {
-    input: { kind: "images", images: sent.map((b) => ({ mime: "image/jpeg" as const, data: Buffer.from(b) })) },
+    input: { kind: "images", images: sent.map((data) => ({ mime: "image/jpeg" as const, data })) },
     pages: sent.length,
     truncated: false,
   };
