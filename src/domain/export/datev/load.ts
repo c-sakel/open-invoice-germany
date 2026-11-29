@@ -94,7 +94,7 @@ export async function loadDocInputs(tx: Tx, orgId: string, ids: readonly string[
       buyerSnapshotJson: true, correctsInvoiceId: true, taxBreakdownJson: true, grossTotalCents: true, netTotalEurCents: true, taxTotalEurCents: true,
       fxRateMicros: true, fxRateSource: true,
       customer: { select: { name: true } },
-      finalDeductions: { select: { taxCategory: true, taxRate: true, grossCents: true } },
+      finalDeductions: { select: { taxCategory: true, taxRate: true, grossCents: true, netCents: true, taxCents: true } },
       archivedDocuments: { where: { kind: "PDF" }, select: { sha256: true } },
     },
   });
@@ -132,7 +132,8 @@ export async function loadDocInputs(tx: Tx, orgId: string, ids: readonly string[
       taxTotalEurCents: r.taxTotalEurCents,
       fxRateMicros: r.fxRateMicros,
       fxRateSource: r.fxRateSource,
-      deductions: r.finalDeductions.map((d) => ({ taxCategory: d.taxCategory, taxRate: d.taxRate, grossCents: d.grossCents })),
+      // Netto/Steuer nur fuer das Journal; der DATEV-Adapter bucht die Abzuege brutto.
+      deductions: r.finalDeductions.map((d) => ({ taxCategory: d.taxCategory, taxRate: d.taxRate, grossCents: d.grossCents, netCents: d.netCents, taxCents: d.taxCents })),
       archiveSha256: r.archivedDocuments[0]?.sha256 ?? null,
     });
   }

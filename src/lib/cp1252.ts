@@ -1,5 +1,5 @@
 /**
- * Windows-1252 (CP1252) fuer Dateien im DATEV-Format.
+ * Windows-1252 (CP1252), rein und ohne Abhaengigkeiten; genutzt fuer Dateien im DATEV-Format und den Formelschutz.
  * Quelle: DATEV-Format, Abschnitt Zeichensatz — Standard fuer den Import ist ISO-8859-1 bzw. CodePage 1252;
  * Unicode nur mit BOM und nicht ueber alle Importwege (die DATEV-Anwendung KrStaPv kennt kein Unicode).
  * Zeichen 0x00-0x7F und 0xA0-0xFF entsprechen Unicode; 0x80-0x9F nach der Windows-Tabelle unten.
