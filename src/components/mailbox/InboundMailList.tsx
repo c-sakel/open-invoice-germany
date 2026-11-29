@@ -86,7 +86,7 @@ function Row({ row, tab, selected, onToggle, onDone, onMessage }: { row: Inbound
                   {" "}
                   von{" "}
                   <Link href={`/eingang/${row.duplicateOfIncomingId}`} className="underline">
-                    Eingangsrechnung
+                    Beleg
                   </Link>
                 </>
               ) : null}
@@ -95,7 +95,7 @@ function Row({ row, tab, selected, onToggle, onDone, onMessage }: { row: Inbound
           {row.status === "ACCEPTED" && row.incomingInvoiceId ? (
             <p className="text-xs">
               <Link href={`/eingang/${row.incomingInvoiceId}`} className="underline">
-                Zur Eingangsrechnung
+                Zum Beleg
               </Link>
               <span className="ml-2 text-ink-muted">übernommen {dayLabel(row.decidedAt)}</span>
             </p>

@@ -104,7 +104,52 @@ export const GIROCODE_BLOCK_TEXT: Record<string, string> = {
   CREDIT_NOTE: "Gutschrift des Lieferanten — keine Überweisung nötig.",
   NO_RECIPIENT: "Kein GiroCode: Die Rechnung nennt keinen Zahlungsempfänger.",
   EPC_LIMIT: "Kein GiroCode: Name oder Verwendungszweck sind zu lang.",
+  IBAN_UNCONFIRMED: "Kein GiroCode: Die IBAN ist noch nicht mit dem Beleg abgeglichen. Bitte in den Kopfdaten bestätigen.",
 };
+
+/** Belegtypen (wie im Schema); Anzeigenamen für Auswahl und Liste. */
+export const DOC_TYPE_OPTIONS = [
+  { value: "INVOICE", label: "Rechnung" },
+  { value: "RECEIPT", label: "Quittung/Kassenbon" },
+  { value: "CREDIT_NOTE", label: "Gutschrift" },
+  { value: "OWN_RECEIPT", label: "Eigenbeleg" },
+  { value: "OTHER", label: "Sonstiger Beleg" },
+] as const;
+export type DocTypeValue = (typeof DOC_TYPE_OPTIONS)[number]["value"];
+
+export function docTypeText(v: string): string {
+  return DOC_TYPE_OPTIONS.find((o) => o.value === v)?.label ?? "Rechnung";
+}
+
+/** Belegtyp-Filter der Liste (Wert aus der Adresse, sonst keiner). */
+export function parseDocTypeFilter(v: string | undefined): DocTypeValue | null {
+  return DOC_TYPE_OPTIONS.find((o) => o.value === v)?.value ?? null;
+}
+
+/** Bei diesen Belegtypen ist die Belegnummer Pflicht. */
+export function numberRequiredFor(docType: string): boolean {
+  return docType === "INVOICE" || docType === "CREDIT_NOTE";
+}
+
+/** Feste Texte der Hinweise zu Ausleseergebnissen. */
+export const EXTRACTION_HINT_TEXT: Record<string, string> = {
+  SUM_MISMATCH: "Netto und Steuer ergeben nicht den Bruttobetrag. Bitte die Summen am Beleg prüfen.",
+  RATE_UNKNOWN: "Ein Steuersatz ist ungewöhnlich. Bitte am Beleg prüfen.",
+  DATE_OUT_OF_RANGE: "Ein Datum liegt auffällig weit weg von heute. Bitte am Beleg prüfen.",
+  DUE_BEFORE_ISSUE: "Das Fälligkeitsdatum liegt vor dem Belegdatum. Bitte am Beleg prüfen.",
+  IBAN_INVALID: "Die gefundene IBAN hat keine gültige Prüfziffer und wurde nicht vorgeschlagen.",
+  IBAN_OWN: "Die gefundene IBAN gehört zu Ihrer eigenen Firma und wurde nicht vorgeschlagen.",
+  VAT_OWN: "Die gefundene USt-IdNr. ist Ihre eigene und wurde nicht vorgeschlagen.",
+  TEXT_TRUNCATED: "Der Text des Belegs war sehr lang; es wurde nur ein Teil ausgelesen.",
+  NO_TEXT: "Im Beleg wurde kein lesbarer Text gefunden.",
+};
+
+export function extractionHintText(code: string): string {
+  return EXTRACTION_HINT_TEXT[code] ?? "Bitte die Angaben am Beleg prüfen.";
+}
+
+export const EXTRACTION_SOURCE_LABEL: Record<string, string> = { EINVOICE: "E-Rechnung", PDF_TEXT: "PDF-Text", AI: "KI" };
+export const EXTRACTION_STATUS_LABEL: Record<string, string> = { OK: "ausgelesen", EMPTY: "nichts gefunden", IMPLAUSIBLE: "unplausibel", FAILED: "fehlgeschlagen" };
 
 export const CONTACT_FIELD_LABELS: Record<string, string> = {
   name: "Name",
@@ -120,6 +165,7 @@ const HISTORY_KEYS: Record<string, string> = {
   supplierContactId: "Zuordnung",
   internalNote: "Notiz",
   manual: "Kopfdaten von Hand",
+  docType: "Belegtyp",
 };
 
 /** Eine Zeile des Verlaufs; Texte nur aus festen Bausteinen und dem gespeicherten Grund. */

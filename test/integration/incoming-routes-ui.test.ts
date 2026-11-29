@@ -81,7 +81,7 @@ describe("Server-Action erneut pruefen", () => {
     const before = await dbInternal.incomingInvoiceValidation.count({ where: { incomingInvoiceId: idB } });
     const foreign = await revalidateIncomingAction(idB);
     const unknown = await revalidateIncomingAction("ckunbekannt000000000000000");
-    expect(foreign).toEqual({ ok: false, error: "Eingangsrechnung nicht gefunden." });
+    expect(foreign).toEqual({ ok: false, error: "Beleg nicht gefunden." });
     expect(unknown).toEqual(foreign);
     expect(await dbInternal.incomingInvoiceValidation.count({ where: { incomingInvoiceId: idB } })).toBe(before);
   });

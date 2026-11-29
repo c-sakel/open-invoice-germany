@@ -4,6 +4,8 @@ import {
   INCOMING_TABS,
   TAB_LABELS,
   VALIDATION_FILTERS,
+  DOC_TYPE_OPTIONS,
+  docTypeText,
   formatIncomingMoney,
   formatIsoDay,
   formatLabel,
@@ -12,11 +14,13 @@ import {
   statusLabel,
   tabCount,
   validationLabel,
+  type DocTypeValue,
   type IncomingTab,
   type ValidationFilter,
 } from "./incoming-ui";
 
-export type IncomingRowView = ReturnType<typeof serializeIncomingHeader>;
+/** Zeile der Liste: Kopfdaten plus Belegtyp. */
+export type IncomingRowView = ReturnType<typeof serializeIncomingHeader> & { docType?: string };
 
 interface Props {
   rows: IncomingRowView[];
@@ -26,6 +30,8 @@ interface Props {
   /** Anzahl je Prüfstatus (für die Auswahl). */
   validationCounts: Record<string, number>;
   pruefung: ValidationFilter | null;
+  /** Filter nach Belegtyp. */
+  belegtyp?: DocTypeValue | null;
   page: number;
   pageCount: number;
   /** Heutiger Berliner Kalendertag (YYYY-MM-DD) für die Markierung "überfällig". */
@@ -34,10 +40,11 @@ interface Props {
   contactNames?: Record<string, string>;
 }
 
-function href(tab: IncomingTab, pruefung: ValidationFilter | null, page?: number): string {
+function href(tab: IncomingTab, pruefung: ValidationFilter | null, belegtyp: DocTypeValue | null, page?: number): string {
   const q = new URLSearchParams();
   if (tab !== "ALL") q.set("tab", tab);
   if (pruefung) q.set("pruefung", pruefung);
+  if (belegtyp) q.set("belegtyp", belegtyp);
   if (page && page > 1) q.set("page", String(page));
   const s = q.toString();
   return s === "" ? "/eingang" : `/eingang?${s}`;
@@ -51,15 +58,15 @@ export function supplierOf(r: IncomingRowView, contactNames: Record<string, stri
   return { name: c ?? null, manual: false };
 }
 
-/** Liste der Eingangsrechnungen mit Reitern nach Bearbeitungsstatus und Filter nach Prüfstatus. Texte aus Dateien erscheinen nur als Text. */
-export function IncomingList({ rows, tab, counts, validationCounts, pruefung, page, pageCount, today, contactNames }: Props) {
+/** Liste der Belege mit Reitern nach Bearbeitungsstatus und Filter nach Prüfstatus. Texte aus Dateien erscheinen nur als Text. */
+export function IncomingList({ rows, tab, counts, validationCounts, pruefung, belegtyp = null, page, pageCount, today, contactNames }: Props) {
   return (
     <div className="space-y-4">
       <nav aria-label="Bearbeitungsstatus" className="flex flex-wrap gap-2 text-sm">
         {INCOMING_TABS.map((t) => (
           <Link
             key={t}
-            href={href(t, pruefung)}
+            href={href(t, pruefung, belegtyp)}
             aria-current={t === tab ? "page" : undefined}
             className={`rounded-md border px-3 py-1 ${t === tab ? "border-pen bg-pen/10 font-medium text-ink" : "border-rule text-ink-soft hover:bg-paper"}`}
           >
@@ -81,13 +88,24 @@ export function IncomingList({ rows, tab, counts, validationCounts, pruefung, pa
             ))}
           </select>
         </label>
+        <label className="flex items-center gap-2">
+          <span className="text-ink-soft">Belegtyp</span>
+          <select name="belegtyp" defaultValue={belegtyp ?? ""} className="rounded-md border border-rule-strong bg-sheet px-2 py-1.5 text-sm">
+            <option value="">Alle</option>
+            {DOC_TYPE_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <button type="submit" className="rounded-md border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-paper">
           Filtern
         </button>
       </form>
 
       {rows.length === 0 ? (
-        <p className="rounded-md border border-rule bg-paper px-3 py-6 text-center text-sm text-ink-muted">Keine Eingangsrechnungen in dieser Ansicht.</p>
+        <p className="rounded-md border border-rule bg-paper px-3 py-6 text-center text-sm text-ink-muted">Keine Belege in dieser Ansicht.</p>
       ) : (
         <ul className="space-y-2">
           {rows.map((r) => {
@@ -114,6 +132,7 @@ export function IncomingList({ rows, tab, counts, validationCounts, pruefung, pa
                 </div>
                 <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
                   <span className="font-medium text-ink-soft">{statusLabel(r.status)}</span>
+                  <span>{docTypeText(r.docType ?? "INVOICE")}</span>
                   <span>Eingang {formatReceivedAt(r.receivedAt)}</span>
                   <span className="min-w-0 max-w-full [overflow-wrap:anywhere]">{formatLabel(r)}</span>
                   <span>Prüfung: {validationLabel(r.validationStatus)}</span>
@@ -131,11 +150,11 @@ export function IncomingList({ rows, tab, counts, validationCounts, pruefung, pa
 
       {pageCount > 1 && (
         <nav aria-label="Seiten" className="flex items-center justify-between text-sm">
-          {page > 1 ? <Link href={href(tab, pruefung, page - 1)} className="underline">← Vorherige</Link> : <span />}
+          {page > 1 ? <Link href={href(tab, pruefung, belegtyp, page - 1)} className="underline">← Vorherige</Link> : <span />}
           <span className="text-ink-muted">
             Seite {page} von {pageCount}
           </span>
-          {page < pageCount ? <Link href={href(tab, pruefung, page + 1)} className="underline">Nächste →</Link> : <span />}
+          {page < pageCount ? <Link href={href(tab, pruefung, belegtyp, page + 1)} className="underline">Nächste →</Link> : <span />}
         </nav>
       )}
     </div>

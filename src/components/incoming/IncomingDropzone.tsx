@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type DragEvent } from "react";
-import { classifyUploadReply, planUploads, validationLabel, MAX_UPLOAD_FILES, type UploadOutcome } from "./incoming-ui";
+import { CameraCapture } from "./CameraCapture";
+import { DOC_TYPE_OPTIONS, classifyUploadReply, planUploads, validationLabel, MAX_UPLOAD_FILES, type UploadOutcome } from "./incoming-ui";
 
 interface Entry {
   name: string;
@@ -11,7 +12,10 @@ interface Entry {
   outcome?: UploadOutcome;
 }
 
-/** Ablagefeld: mehrere Dateien (höchstens 20), eine nach der anderen an die Annahme; Ergebnis je Datei. */
+/**
+ * Ablagefeld: mehrere Dateien (höchstens 20), eine nach der anderen an die Annahme; Ergebnis je Datei. Der gewählte Belegtyp gilt
+ * für den ganzen Stapel (bei einer E-Rechnung gilt der Typ der Datei). Dazu die Fotoaufnahme für Belege auf Papier.
+ */
 export function IncomingDropzone() {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
@@ -19,6 +23,8 @@ export function IncomingDropzone() {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
+  const [docType, setDocType] = useState<string>("INVOICE");
+  const [camera, setCamera] = useState(false);
 
   async function upload(list: File[]) {
     const plan = planUploads(list);
@@ -37,6 +43,7 @@ export function IncomingDropzone() {
         try {
           const body = new FormData();
           body.set("file", plan.files[i]);
+          body.set("docType", docType);
           const res = await fetch("/api/incoming-invoices", { method: "POST", body });
           outcome = classifyUploadReply(res.status, await res.json().catch(() => ({})));
         } catch {
@@ -72,7 +79,18 @@ export function IncomingDropzone() {
         onDrop={onDrop}
         className={`rounded-md border border-dashed px-4 py-6 text-center text-sm ${over ? "border-pen bg-pen/10" : "border-rule-strong bg-paper"}`}
       >
-        <p className="text-ink-soft">Rechnungsdateien hier ablegen (XML, PDF, PNG, JPEG; höchstens {MAX_UPLOAD_FILES} Dateien, je bis 15 MB).</p>
+        <p className="text-ink-soft">Belege hier ablegen (XML, PDF, PNG, JPEG; höchstens {MAX_UPLOAD_FILES} Dateien, je bis 15 MB).</p>
+        <label className="mt-3 inline-flex items-center gap-2">
+          <span className="text-ink-soft">Belegtyp</span>
+          <select value={docType} onChange={(e) => setDocType(e.target.value)} disabled={busy} className="rounded-md border border-rule-strong bg-sheet px-2 py-1.5 text-sm">
+            {DOC_TYPE_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="mt-1 text-xs text-ink-muted">Bei einer E-Rechnung gilt der Typ aus der Datei.</p>
         <input
           id="incoming-files"
           ref={input}
@@ -90,7 +108,16 @@ export function IncomingDropzone() {
         >
           Dateien auswählen
         </button>
+        <button
+          type="button"
+          aria-expanded={camera}
+          onClick={() => setCamera((v) => !v)}
+          className="mt-3 ml-2 rounded-md border border-rule-strong px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper"
+        >
+          Foto aufnehmen
+        </button>
       </div>
+      {camera ? <CameraCapture /> : null}
       <div aria-live="polite" className="space-y-2">
         {message ? <p className="text-sm text-red-700">{message}</p> : null}
         {entries.length > 0 && (
@@ -127,7 +154,7 @@ function OutcomeText({ entry }: { entry: Entry }) {
         <span>
           angenommen, aber möglicherweise eine Dublette von{" "}
           <Link href={`/eingang/${o.duplicateOfId}`} className="underline">
-            diesem Eingang
+            diesem Beleg
           </Link>
           .{" "}
           <Link href={`/eingang/${o.id}`} className="underline">
@@ -140,7 +167,7 @@ function OutcomeText({ entry }: { entry: Entry }) {
         <span>
           bereits vorhanden.{" "}
           <Link href={`/eingang/${o.id}`} className="underline">
-            Zum vorhandenen Eingang
+            Zum vorhandenen Beleg
           </Link>
         </span>
       );

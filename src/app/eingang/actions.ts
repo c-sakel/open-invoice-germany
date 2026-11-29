@@ -1,7 +1,7 @@
 "use server";
 
 /**
- * Server-Action der Eingang-Seiten: Prüfung erneut anstoßen. Die Organisation kommt aus der Sitzung;
+ * Server-Actions der Belege-Seiten: Prüfung erneut anstoßen, bearbeiten, Belegtyp setzen, Auslesen anstoßen. Die Organisation kommt aus der Sitzung;
  * fremde und unbekannte Ids liefern denselben Fehler. Die Begrenzung (10 je Minute und Firma) gilt wie bei REST und MCP.
  */
 import { headers } from "next/headers";
@@ -16,14 +16,18 @@ import { IncomingBusyError, IncomingWorkflowError, type IncomingWorkflowCode } f
 import { changeIncomingStatus } from "@/domain/incoming/status";
 import { updateIncomingInvoice } from "@/domain/incoming/update";
 import { createContactFromIncoming } from "@/domain/incoming/supplier";
-import { incomingContactInputSchema, incomingPatchSchema, incomingStatusInputSchema } from "@/schemas/incoming";
+import { incomingContactInputSchema, incomingDocTypeSchema, incomingPatchSchema, incomingStatusInputSchema } from "@/schemas/incoming";
+import { extractInputSchema } from "@/schemas/extraction";
+import { extractIncoming } from "@/domain/incoming/extract/run";
+import { ExtractionError } from "@/domain/incoming/errors";
+import { extractionErrorText } from "@/components/extraction/extraction-ui";
 import { requestIncomingValidation } from "@/domain/incoming/validate";
 
 export type RevalidateIncomingResult =
   | { ok: true; data: { result: string; validationId: string | null } }
   | { ok: false; error: string };
 
-const idSchema = z.string().trim().min(1, "Ungültige Eingangsrechnung.").max(64, "Ungültige Eingangsrechnung.");
+const idSchema = z.string().trim().min(1, "Ungültiger Beleg.").max(64, "Ungültiger Beleg.");
 
 export async function revalidateIncomingAction(id: unknown): Promise<RevalidateIncomingResult> {
   try {
@@ -36,7 +40,7 @@ export async function revalidateIncomingAction(id: unknown): Promise<RevalidateI
     return { ok: true, data: { result: r.result, validationId: r.validationId } };
   } catch (e) {
     if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
-    if (e instanceof NotFoundError) return { ok: false, error: "Eingangsrechnung nicht gefunden." };
+    if (e instanceof NotFoundError) return { ok: false, error: "Beleg nicht gefunden." };
     if (e instanceof RateLimitError) return { ok: false, error: "Zu viele Prüfungen — bitte kurz warten." };
     if (e instanceof IncomingBusyError) return { ok: false, error: "Die Prüfung ist gerade ausgelastet — bitte in einigen Sekunden erneut versuchen." };
     if (e instanceof ArchiveTamperedError) return { ok: false, error: "Die archivierte Datei kann nicht geprüft werden." };
@@ -52,7 +56,7 @@ export type IncomingContactResult =
   | { ok: true; contactId: string }
   | { ok: false; error: string; missing?: string[]; prefill?: Record<string, string> };
 
-const NOT_FOUND = "Eingangsrechnung nicht gefunden.";
+const NOT_FOUND = "Beleg nicht gefunden.";
 
 const WORKFLOW_TEXT: Record<IncomingWorkflowCode, string> = {
   INVALID_TRANSITION: "Diese Aktion ist im aktuellen Status nicht möglich.",
@@ -119,6 +123,41 @@ export async function updateIncomingAction(id: unknown, input: unknown): Promise
     return { ok: true };
   } catch (e) {
     return failure(e, "Bearbeitung");
+  }
+}
+
+/** Belegtyp setzen (nur in Neu und Geprüft; bei einer E-Rechnung folgt der Typ der Datei). */
+export async function setIncomingDocTypeAction(id: unknown, docType: unknown): Promise<IncomingActionResult> {
+  try {
+    const parsedId = idSchema.parse(id);
+    const parsed = incomingDocTypeSchema.parse(docType);
+    const { orgId, actor } = await guard();
+    await updateIncomingInvoice(orgId, parsedId, { docType: parsed }, actor);
+    refresh(parsedId);
+    return { ok: true };
+  } catch (e) {
+    return failure(e, "Belegtyp");
+  }
+}
+
+export type ExtractIncomingResult =
+  | { ok: true; data: { status: "OK" | "EMPTY" | "IMPLAUSIBLE" | "FAILED"; reason: string | null } }
+  | { ok: false; error: string };
+
+/** Auslesen anstoßen: LOCAL liest den PDF-Text, AI nutzt den eingerichteten Auslesedienst. Das Ergebnis ist nur ein Vorschlag. */
+export async function extractIncomingAction(id: unknown, input: unknown): Promise<ExtractIncomingResult> {
+  try {
+    const parsedId = idSchema.parse(id);
+    const parsed = extractInputSchema.parse(input);
+    const { orgId, actor } = await guard();
+    const r = await extractIncoming(orgId, parsedId, { mode: parsed.mode, trigger: "MANUAL", actor });
+    refresh(parsedId);
+    return { ok: true, data: { status: r.status, reason: r.reason } };
+  } catch (e) {
+    if (e instanceof ExtractionError) return { ok: false, error: extractionErrorText(e.code) };
+    if (e instanceof RateLimitError) return { ok: false, error: "Zu viele Anfragen — bitte kurz warten." };
+    if (e instanceof IncomingBusyError) return { ok: false, error: "Das Auslesen ist gerade ausgelastet — bitte in einigen Sekunden erneut versuchen." };
+    return failure(e, "Auslesen");
   }
 }
 

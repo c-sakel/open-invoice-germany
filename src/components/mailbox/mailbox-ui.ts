@@ -11,7 +11,7 @@ export const SENDER_FILTER_WARNING =
   "Ein Absenderfilter wird dringend empfohlen. Der Absender einer Mail ist fälschbar: Der Filter schränkt nur die Menge ein und prüft nicht, ob eine Mail wirklich von dieser Domain stammt (keine Authentisierung). Jede Datei wird deshalb erst nach Ihrer Sichtung übernommen.";
 
 export const STAGING_NOTICE =
-  "Erst mit Übernehmen wird die Datei Teil der Eingangsrechnungen und unveränderlich abgelegt. Verworfene Dateien werden nach 30 Tagen aus der Zwischenablage entfernt; die Mail bleibt im Postfach.";
+  "Erst mit Übernehmen wird die Datei Teil der Belege und unveränderlich abgelegt. Verworfene Dateien werden nach 30 Tagen aus der Zwischenablage entfernt; die Mail bleibt im Postfach.";
 
 export const PASSWORD_AGAIN_NOTICE = "Passwort neu eingeben: Nach einer Änderung von Server, Port, Sicherheit oder Benutzer wird das gespeicherte Passwort aus Sicherheitsgründen entfernt.";
 
@@ -42,7 +42,7 @@ const ERROR_TEXTS: Record<string, string> = {
   CONFLICT: "Die Anlage wurde gleichzeitig anders entschieden.",
   PURGED: "Die verworfene Anlage ist nicht mehr wiederherstellbar.",
   STAGING_MISSING: "Die Datei in der Zwischenablage fehlt oder wurde verändert.",
-  ALREADY_RECEIVED: "Diese Datei wurde bereits als Eingangsrechnung angenommen.",
+  ALREADY_RECEIVED: "Diese Datei wurde bereits als Beleg angenommen.",
   NOT_FOUND: "Anlage nicht gefunden.",
   BUSY: "Die Prüfung ist gerade ausgelastet. Bitte in einigen Sekunden erneut versuchen.",
   ERROR: "Die Aktion konnte nicht ausgeführt werden.",
