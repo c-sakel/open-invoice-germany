@@ -1002,15 +1002,40 @@ async function guardFiscalYearUpdate(where: unknown, data: unknown): Promise<voi
   }
 }
 
-/** Kontenrahmen und Buchfuehrungsbeginn: gesperrt, sobald die Firma eine Buchung hat. */
+/** Kontenrahmen und Buchfuehrungsbeginn: nach der ersten Buchung der Firma nur noch mit unveraendertem Wert schreibbar. */
 async function guardAccountingSettingsUpdate(where: unknown, data: unknown): Promise<void> {
   if (!touchesAnyKey(data, ["chart", "bookkeepingStart"])) return;
-  const rows = await base.accountingSettings.findMany({ where: (where ?? {}) as never, select: { orgId: true } });
+  const record = (data ?? {}) as Record<string, unknown>;
+  const rows = await base.accountingSettings.findMany({
+    where: (where ?? {}) as never,
+    select: { orgId: true, chart: true, bookkeepingStart: true },
+  });
   for (const r of rows) {
+    let changed = false;
+    if ("chart" in record && updateFieldValue(record.chart) !== r.chart) changed = true;
+    if ("bookkeepingStart" in record) {
+      const v = updateFieldValue(record.bookkeepingStart);
+      const next = v instanceof Date ? v.getTime() : v === null ? null : new Date(String(v)).getTime();
+      const cur = r.bookkeepingStart ? r.bookkeepingStart.getTime() : null;
+      if (next !== cur) changed = true;
+    }
+    if (!changed) continue;
     const hit = await base.journalEntry.findFirst({ where: { orgId: r.orgId }, select: { id: true } });
     if (hit) throw new AccountingMasterImmutableError("Firma mit Buchungen: Kontenrahmen/Beginn gesperrt");
   }
 }
+
+/**
+ * Verschachtelte Schreibzugriffe (`create`, `connect`, ...) auf Journal-Relationen ueber ein Elternmodell
+ * wuerden den Journal-Guard umgehen. Die Relationsschluessel sind am Elternmodell deshalb komplett gesperrt.
+ */
+function assertNoJournalNesting(data: unknown, keys: ReadonlySet<string>): void {
+  if (typeof data !== "object" || data === null) return;
+  for (const k of Object.keys(data)) if (keys.has(k)) throw new JournalImmutableError("verschachteltes Schreiben");
+}
+const ORG_JOURNAL_RELATIONS: ReadonlySet<string> = new Set(["journalEntries", "journalLines", "journalExportItems"]);
+const ACCOUNT_JOURNAL_RELATIONS: ReadonlySet<string> = new Set(["lines"]);
+const DATEV_EXPORT_JOURNAL_RELATIONS: ReadonlySet<string> = new Set(["journalItems"]);
 
 function masterDeleteBlocked(model: string): () => Promise<never> {
   return async () => {
@@ -1206,7 +1231,30 @@ export const prisma = base.$extends({
         throw new CustomerPortalEventImmutableError();
       },
     },
+    organization: {
+      async create({ args, query }) {
+        assertNoJournalNesting(args.data, ORG_JOURNAL_RELATIONS);
+        return query(args);
+      },
+      async update({ args, query }) {
+        assertNoJournalNesting(args.data, ORG_JOURNAL_RELATIONS);
+        return query(args);
+      },
+      async updateMany({ args, query }) {
+        assertNoJournalNesting(args.data, ORG_JOURNAL_RELATIONS);
+        return query(args);
+      },
+      async upsert({ args, query }) {
+        assertNoJournalNesting(args.create, ORG_JOURNAL_RELATIONS);
+        assertNoJournalNesting(args.update, ORG_JOURNAL_RELATIONS);
+        return query(args);
+      },
+    },
     datevExport: {
+      async create({ args, query }) {
+        assertNoJournalNesting(args.data, DATEV_EXPORT_JOURNAL_RELATIONS);
+        return query(args);
+      },
       async update() {
         throw new DatevExportImmutableError();
       },
@@ -1879,11 +1927,17 @@ export const prisma = base.$extends({
       },
     },
     ledgerAccount: {
+      async create({ args, query }) {
+        assertNoJournalNesting(args.data, ACCOUNT_JOURNAL_RELATIONS);
+        return query(args);
+      },
       async update({ args, query }) {
+        assertNoJournalNesting(args.data, ACCOUNT_JOURNAL_RELATIONS);
         await guardLedgerAccountUpdate(args.where, args.data);
         return query(args);
       },
       async updateMany({ args, query }) {
+        assertNoJournalNesting(args.data, ACCOUNT_JOURNAL_RELATIONS);
         await guardLedgerAccountUpdate(args.where, args.data);
         return query(args);
       },
@@ -1892,6 +1946,8 @@ export const prisma = base.$extends({
         return query(args);
       },
       async upsert({ args, query }) {
+        assertNoJournalNesting(args.create, ACCOUNT_JOURNAL_RELATIONS);
+        assertNoJournalNesting(args.update, ACCOUNT_JOURNAL_RELATIONS);
         await guardLedgerAccountUpdate(args.where, args.update);
         return query(args);
       },

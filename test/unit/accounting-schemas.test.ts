@@ -35,6 +35,7 @@ describe("Buchhaltungs-Schemas", () => {
     expect(accountingSetupSchema.safeParse(bal(MAX_JOURNAL_CENTS + 1)).success).toBe(false);
     expect(accountingSetupSchema.safeParse(bal(1.5)).success).toBe(false);
     expect(accountingSetupSchema.safeParse(bal(MAX_JOURNAL_CENTS)).success).toBe(true);
+    expect(MAX_JOURNAL_CENTS).toBe(2_147_483_647); // int4 der Spalten (Postgres)
   });
 
   it("ungueltiger Starttag, Konto ohne Schluessel/Nummer, zu viele Eintraege", () => {

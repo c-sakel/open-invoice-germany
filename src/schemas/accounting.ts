@@ -55,7 +55,7 @@ const isoDay = z
 const ACCOUNT_MESSAGE = "Konto: ganze Zahl von 1 bis 99999999";
 const accountNumber = z.number(ACCOUNT_MESSAGE).int(ACCOUNT_MESSAGE).min(1, ACCOUNT_MESSAGE).max(99_999_999, ACCOUNT_MESSAGE);
 
-const CENTS_MESSAGE = "Betrag: ganze Cent von 0 bis 999999999,99 EUR";
+const CENTS_MESSAGE = "Betrag: ganze Cent von 0 bis 21474836,47 EUR";
 const cents = z.number(CENTS_MESSAGE).int(CENTS_MESSAGE).min(0, CENTS_MESSAGE).max(MAX_JOURNAL_CENTS, CENTS_MESSAGE);
 
 const accountName = z.string("Kontobezeichnung: 1 bis 60 Zeichen").trim().min(1, "Kontobezeichnung: 1 bis 60 Zeichen").max(60, "Kontobezeichnung: 1 bis 60 Zeichen");

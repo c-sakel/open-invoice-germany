@@ -21,8 +21,8 @@ export type PostingBlockedReason = (typeof POSTING_REASON.BLOCKED)[number];
 export type PostingSkippedReason = (typeof POSTING_REASON.SKIPPED)[number];
 export type PostingReason = PostingBlockedReason | PostingSkippedReason;
 
-/** Obergrenze je Betrag in Cent (999.999.999,99 EUR). */
-export const MAX_JOURNAL_CENTS = 99_999_999_999;
+/** Obergrenze je Betrag in Cent (int4 wie Invoice.grossTotalCents; 21.474.836,47 EUR). */
+export const MAX_JOURNAL_CENTS = 2_147_483_647;
 
 /** Buchungsaufgaben je Lauf. */
 export const POSTING_BATCH = 500;

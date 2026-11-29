@@ -82,6 +82,69 @@ describe("Journal-Guard", () => {
     expect(await dbInternal.journalLine.count({ where: { entryId } })).toBe(2);
   });
 
+  it("journalEntry/journalLine: upsert und createManyAndReturn verboten", async () => {
+    const re = /unveränderlich/;
+    const data = {
+      orgId,
+      fiscalYear: YEAR,
+      seq: 7,
+      documentDate: new Date(),
+      bookingDate: new Date(),
+      text: "x",
+      origin: "IMPORT",
+      originKey: "IMPORT:guard-7",
+      contentSha256: "d".repeat(64),
+      actor: "t",
+    };
+    await expect(prisma.journalEntry.upsert({ where: { id: entryId }, create: data, update: { text: "n" } })).rejects.toThrow(re);
+    await expect(prisma.journalEntry.createManyAndReturn({ data: [data] })).rejects.toThrow(re);
+    await expect(
+      prisma.journalLine.createManyAndReturn({
+        data: [{ orgId, entryId, lineNo: 8, ledgerAccountId: accUsed, accountNumber: 1200, side: "D", amountCents: 1 }],
+      }),
+    ).rejects.toThrow(re);
+    await expect(
+      prisma.journalLine.upsert({
+        where: { entryId_lineNo: { entryId, lineNo: 1 } },
+        create: { orgId, entryId, lineNo: 1, ledgerAccountId: accUsed, accountNumber: 1200, side: "D", amountCents: 1 },
+        update: { amountCents: 2 },
+      }),
+    ).rejects.toThrow(re);
+  });
+
+  it("verschachteltes Schreiben ueber Organization/Konto/DATEV-Export umgeht den Guard nicht", async () => {
+    const re = /unveränderlich/;
+    const entry = {
+      fiscalYear: YEAR,
+      seq: 50,
+      documentDate: new Date(),
+      bookingDate: new Date(),
+      text: "n",
+      origin: "IMPORT",
+      originKey: "IMPORT:nested-1",
+      contentSha256: "e".repeat(64),
+      actor: "t",
+    };
+    await expect(prisma.organization.update({ where: { id: orgId }, data: { journalEntries: { create: entry } } })).rejects.toThrow(re);
+    await expect(
+      prisma.organization.update({
+        where: { id: orgId },
+        data: { journalLines: { create: { entryId, lineNo: 5, ledgerAccountId: accUsed, accountNumber: 1200, side: "D", amountCents: 1 } } },
+      }),
+    ).rejects.toThrow(re);
+    await expect(
+      prisma.organization.update({ where: { id: orgId }, data: { journalExportItems: { deleteMany: {} } } }),
+    ).rejects.toThrow(re);
+    await expect(
+      prisma.ledgerAccount.update({ where: { id: accUsed }, data: { lines: { deleteMany: {} } } }),
+    ).rejects.toThrow(re);
+    await expect(
+      prisma.organization.upsert({ where: { id: orgId }, create: { legalName: "x", addressLine1: "x", postalCode: "1", city: "x" }, update: { journalEntries: { deleteMany: {} } } }),
+    ).rejects.toThrow(re);
+    expect(await dbInternal.journalLine.count({ where: { entryId } })).toBe(2);
+    expect(await dbInternal.journalEntry.count({ where: { orgId, originKey: "IMPORT:nested-1" } })).toBe(0);
+  });
+
   it("journalExportItem: create verboten", async () => {
     await expect(
       prisma.journalExportItem.create({ data: { orgId, journalEntryId: entryId, kind: "LEGACY" } }),
@@ -100,6 +163,13 @@ describe("PostingTask-Guard", () => {
     await prisma.postingTask.update({ where: { id: t.id }, data: { status: "POSTED", postedAt: new Date() } });
     await expect(prisma.postingTask.update({ where: { id: t.id }, data: { status: "PENDING" } })).rejects.toThrow(/POSTED/);
     await expect(prisma.postingTask.updateMany({ where: { id: t.id }, data: { status: "BLOCKED" } })).rejects.toThrow(/POSTED/);
+    await expect(
+      prisma.postingTask.upsert({
+        where: { id: t.id },
+        create: { orgId, origin: "INVOICE", originId: "inv-guard-1", createdBy: "t" },
+        update: { status: "PENDING" },
+      }),
+    ).rejects.toThrow(/POSTED/);
     await expect(prisma.postingTask.delete({ where: { id: t.id } })).rejects.toThrow(/nicht änderbar/);
     await expect(prisma.postingTask.deleteMany({ where: { orgId } })).rejects.toThrow(/nicht änderbar/);
     const row = await dbInternal.postingTask.findUniqueOrThrow({ where: { id: t.id }, select: { status: true } });
@@ -132,10 +202,16 @@ describe("Stammdaten-Sperren", () => {
     await expect(
       prisma.accountingSettings.update({ where: { id: s.id }, data: { bookkeepingStart: new Date() } }),
     ).rejects.toThrow(/gesperrt/);
+    // unveraenderter Wert ist erlaubt (Einrichtung darf erneut speichern), echte Aenderung nicht
+    await prisma.accountingSettings.update({ where: { id: s.id }, data: { chart: "SKR03" } });
     await prisma.accountingSettings.update({ where: { id: s.id }, data: { vatPeriod: "MONTH" } });
     await expect(prisma.accountingSettings.delete({ where: { id: s.id } })).rejects.toThrow(/gesperrt/);
     const cat = await prisma.bookingCategory.create({ data: { orgId, key: "TEST", name: "Test", direction: "EXPENSE" }, select: { id: true } });
     await expect(prisma.bookingCategory.delete({ where: { id: cat.id } })).rejects.toThrow(/gesperrt/);
+  });
+
+  it("ledgerAccount: updateMany mit Zeile gesperrt", async () => {
+    await expect(prisma.ledgerAccount.updateMany({ where: { orgId }, data: { number: 7777 } })).rejects.toThrow(/gesperrt/);
   });
 
   it("accountingSettings: ohne Buchung ist chart aenderbar", async () => {
