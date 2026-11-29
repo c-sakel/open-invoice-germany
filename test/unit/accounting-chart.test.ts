@@ -46,6 +46,28 @@ describe.each(ACCOUNTING_CHARTS)("Kontenrahmen %s", (chart) => {
     }
   });
 
+  it("Steuer-Systemschlüssel zeigen auf Steuerkonten, Geld-Schlüssel auf Geldkonten", () => {
+    for (const r of rows) {
+      if (r.systemKey && /^(VAT_|INPUT_VAT)/.test(r.systemKey)) expect(r.kind, r.systemKey).toBe("TAX");
+      if (r.systemKey && ["BANK", "CASH", "TRANSIT"].includes(r.systemKey)) expect(r.kind, r.systemKey).toBe("MONEY");
+    }
+  });
+
+  it("Eingangssteuer-Sonderkonten: 13b, ig. Erwerb 19 %, EUSt belegt; ig. Erwerb 7 % ausdrücklich null", () => {
+    const n = (k: (typeof SYSTEM_KEYS)[number]) => systemAccountNumber(chart, k);
+    const [v13, o13, vi, oi, eu] = chart === "SKR03" ? [1577, 1787, 1574, 1774, 1588] : [1407, 3837, 1404, 3804, 1433];
+    expect([n("INPUT_VAT_13B_19"), n("VAT_OUT_13B_19"), n("INPUT_VAT_IGE_19"), n("VAT_OUT_IGE_19"), n("INPUT_VAT_EUST")]).toEqual([v13, o13, vi, oi, eu]);
+    expect(n("INPUT_VAT_IGE_7")).toBeNull();
+    expect(n("VAT_OUT_IGE_7")).toBeNull();
+  });
+
+  it("Automatikkonten der Vorlage sind gekennzeichnet", () => {
+    for (const t of datevTemplateRows(chart)) {
+      if (t.account === null || !t.label.endsWith("(AM)")) continue;
+      expect(rows.find((r) => r.number === t.account)?.automatic, `${t.key}`).toBe(true);
+    }
+  });
+
   it("Standard-Steuerschlüssel der Konten existieren", () => {
     for (const r of rows) if (r.defaultTaxCode) expect(TAX_CODES).toContain(r.defaultTaxCode);
   });

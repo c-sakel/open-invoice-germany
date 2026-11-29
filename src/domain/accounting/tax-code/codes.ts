@@ -6,8 +6,13 @@
  * Ein neues Formularjahr ist eine neue Version dieser Liste; der Snapshot an der Journalzeile bleibt unverändert.
  *
  * Kennzahl-Felder: vatKzBase = Bemessungsgrundlage (Netto), vatKzTax = Steuerbetrag, vatKzInput = abziehbare Vorsteuer.
- * counterAccountKey = Gegenkonto für die Steuer bei Steuerschuld des Empfängers (§ 13b, ig. Erwerb): Steuer und
- * Vorsteuer werden gleichzeitig gebucht (taxAccountKey = Vorsteuer, counterAccountKey = Umsatzsteuer).
+ * counterAccountKey = Konto der geschuldeten Umsatzsteuer, wenn Steuer UND Vorsteuer gleichzeitig gebucht werden
+ * (§ 13b und ig. Erwerb; taxAccountKey = Vorsteuer, counterAccountKey = Umsatzsteuer). Dafür gibt es eigene Konten
+ * (VAT_OUT_13B_19, INPUT_VAT_13B_19, ..._IGE_..., INPUT_VAT_EUST), nie die allgemeinen 19-%-/7-%-Konten.
+ * reverseCharge = Steuerschuld des Leistungsempfängers (§ 13b UStG bzw. § 18b-Leistung). Der ig. Erwerb (§ 1a, § 13a)
+ * ist kein Reverse Charge, bucht aber ebenfalls Steuer und Vorsteuer: maßgeblich dafür ist counterAccountKey.
+ * directAmount = Steuer wird nicht aus dem Netto berechnet, der Betrag kommt aus dem Beleg (EUSt: Zollbescheid;
+ * Erfassung als Betrag, rateBasisPoints 0).
  */
 import type { SystemKey } from "../chart/system-keys";
 
@@ -44,6 +49,7 @@ export interface TaxCode {
   vatKzTax: number | null;
   vatKzInput: number | null;
   reverseCharge: boolean;
+  directAmount: boolean;
   zm: boolean;
 }
 
@@ -53,7 +59,7 @@ function code(
   rateBasisPoints: number,
   taxAccountKey: SystemKey | null,
   kz: { base?: number; tax?: number; input?: number } = {},
-  opts: { counter?: SystemKey; reverseCharge?: boolean; zm?: boolean } = {},
+  opts: { counter?: SystemKey; reverseCharge?: boolean; zm?: boolean; directAmount?: boolean } = {},
 ): TaxCode {
   return {
     code: c,
@@ -65,6 +71,7 @@ function code(
     vatKzTax: kz.tax ?? null,
     vatKzInput: kz.input ?? null,
     reverseCharge: opts.reverseCharge ?? false,
+    directAmount: opts.directAmount ?? false,
     zm: opts.zm ?? false,
   };
 }
@@ -75,7 +82,7 @@ export const TAX_CODE_LIST: readonly TaxCode[] = [
   code("UST7", "OUT", 700, "VAT_OUT_7", { base: 86 }),
   code("UST0_AUSFUHR", "OUT", 0, null, { base: 43 }),
   code("UST0_IGL", "OUT", 0, null, { base: 41 }, { zm: true }),
-  code("UST0_IG_LEISTUNG", "OUT", 0, null, { base: 21 }, { zm: true }),
+  code("UST0_IG_LEISTUNG", "OUT", 0, null, { base: 21 }, { zm: true, reverseCharge: true }),
   code("UST0_13B", "OUT", 0, null, { base: 60 }, { reverseCharge: true }),
   code("UST0_NICHT_STEUERBAR", "OUT", 0, null, { base: 45 }),
   code("UST0_KU", "OUT", 0, null),
@@ -85,11 +92,11 @@ export const TAX_CODE_LIST: readonly TaxCode[] = [
   code("VST0", "IN", 0, null),
   code("NO_VST", "IN", 0, null),
   code("VST_NICHT_ABZ", "IN", 1900, null),
-  code("RC13B_EU", "IN", 1900, "INPUT_VAT_19", { base: 46, tax: 47, input: 67 }, { counter: "VAT_OUT_19", reverseCharge: true }),
-  code("RC13B_OTHER", "IN", 1900, "INPUT_VAT_19", { base: 84, tax: 85, input: 67 }, { counter: "VAT_OUT_19", reverseCharge: true }),
-  code("IGE19", "IN", 1900, "INPUT_VAT_19", { base: 89, input: 61 }, { counter: "VAT_OUT_19", reverseCharge: true }),
-  code("IGE7", "IN", 700, "INPUT_VAT_7", { base: 93, input: 61 }, { counter: "VAT_OUT_7", reverseCharge: true }),
-  code("EUST", "IN", 1900, "INPUT_VAT_19", { input: 62 }),
+  code("RC13B_EU", "IN", 1900, "INPUT_VAT_13B_19", { base: 46, tax: 47, input: 67 }, { counter: "VAT_OUT_13B_19", reverseCharge: true }),
+  code("RC13B_OTHER", "IN", 1900, "INPUT_VAT_13B_19", { base: 84, tax: 85, input: 67 }, { counter: "VAT_OUT_13B_19", reverseCharge: true }),
+  code("IGE19", "IN", 1900, "INPUT_VAT_IGE_19", { base: 89, input: 61 }, { counter: "VAT_OUT_IGE_19" }),
+  code("IGE7", "IN", 700, "INPUT_VAT_IGE_7", { base: 93, input: 61 }, { counter: "VAT_OUT_IGE_7" }),
+  code("EUST", "IN", 0, "INPUT_VAT_EUST", { input: 62 }, { directAmount: true }),
 ];
 
 const BY_CODE = new Map<TaxCodeValue, TaxCode>(TAX_CODE_LIST.map((t) => [t.code, t]));

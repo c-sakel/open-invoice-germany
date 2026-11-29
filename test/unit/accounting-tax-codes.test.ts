@@ -47,13 +47,33 @@ describe("Steuerschlüssel", () => {
     expect(kz("EUST")).toEqual([null, null, 62]);
   });
 
-  it("ZM nur bei ig. Lieferung und ig. Leistung; Reverse Charge und ig. Erwerb mit Gegenkonto", () => {
+  it("ZM nur bei ig. Lieferung und ig. Leistung", () => {
     expect(TAX_CODE_LIST.filter((t) => t.zm).map((t) => t.code).sort()).toEqual(["UST0_IGL", "UST0_IG_LEISTUNG"]);
-    for (const c of ["RC13B_EU", "RC13B_OTHER", "IGE19", "IGE7"]) {
-      const t = taxCodeByValue(c);
-      expect(t?.reverseCharge, c).toBe(true);
-      expect(t?.counterAccountKey, c).not.toBeNull();
+  });
+
+  it("Reverse Charge = Steuerschuld des Empfängers; ig. Erwerb ist kein Reverse Charge", () => {
+    expect(TAX_CODE_LIST.filter((t) => t.reverseCharge).map((t) => t.code).sort()).toEqual(
+      ["RC13B_EU", "RC13B_OTHER", "UST0_13B", "UST0_IG_LEISTUNG"].sort(),
+    );
+    expect(taxCodeByValue("IGE19")?.reverseCharge).toBe(false);
+  });
+
+  it("Steuer und Vorsteuer gleichzeitig (Gegenkonto) nur bei § 13b und ig. Erwerb, mit eigenen Konten", () => {
+    const withCounter = TAX_CODE_LIST.filter((t) => t.counterAccountKey !== null).map((t) => t.code).sort();
+    expect(withCounter).toEqual(["IGE19", "IGE7", "RC13B_EU", "RC13B_OTHER"]);
+    const general = ["INPUT_VAT_19", "INPUT_VAT_7", "VAT_OUT_19", "VAT_OUT_7"];
+    for (const t of TAX_CODE_LIST) {
+      if (t.counterAccountKey === null && t.code !== "EUST") continue;
+      expect(general, t.code).not.toContain(t.taxAccountKey);
+      expect(general, t.code).not.toContain(t.counterAccountKey);
     }
+    expect(taxCodeByValue("RC13B_EU")).toMatchObject({ taxAccountKey: "INPUT_VAT_13B_19", counterAccountKey: "VAT_OUT_13B_19" });
+    expect(taxCodeByValue("IGE7")).toMatchObject({ taxAccountKey: "INPUT_VAT_IGE_7", counterAccountKey: "VAT_OUT_IGE_7" });
+  });
+
+  it("EUST: Betrag aus dem Zollbescheid, kein Satz", () => {
+    expect(taxCodeByValue("EUST")).toMatchObject({ rateBasisPoints: 0, directAmount: true, taxAccountKey: "INPUT_VAT_EUST", counterAccountKey: null });
+    expect(TAX_CODE_LIST.filter((t) => t.directAmount).map((t) => t.code)).toEqual(["EUST"]);
   });
 
   it("Seite und Satz", () => {

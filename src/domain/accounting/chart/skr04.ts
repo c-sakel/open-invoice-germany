@@ -2,8 +2,9 @@
  * Kontenrahmenauszug SKR04: knappe Auswahl, keine vollständige Kontenrahmenliste. Die Bezeichnungen der Kanzlei
  * kommen später per Import. Quelle: Kontenrahmen SKR04 (aktuelle Fassung). Die Nummern der Datei
  * export/datev/templates.ts (Erlöse, Anzahlungen, Geldtransit, Bank, Kasse) sind unverändert übernommen;
- * alle übrigen Nummern wurden gegen eine öffentliche Kontenrahmenliste SKR04 abgeglichen (Nummer UND Bezeichnung).
- * Nicht belegte Nummern stehen nicht in der Liste (nie raten). Eigene Konten legt der Assistent an.
+ * alle übrigen Nummern wurden gegen eine öffentliche Kontenrahmenliste (Open-Source-Datensatz l10n_de, Release 17.0, abgerufen 2026-11-29, Kontenrahmen SKR04, Stand der Veröffentlichung) SKR04 abgeglichen (Nummer UND Bezeichnung).
+ * Nicht belegte Nummern stehen nicht in der Liste (nie raten). Eigene Konten legt der Assistent an. Ig. Erwerb 7 %: Nummer in der Liste nicht eindeutig belegt, daher null (Assistent fragt nach).
+ * automatic = Automatikkonto (AM): Steuer ergibt sich aus dem Konto, kein BU-Schlüssel im Export.
  * Die Zeilen von SKR04 und SKR03 stehen in gleicher Reihenfolge (gleicher Sachverhalt je Zeile).
  */
 import type { ChartRow } from "./types";
@@ -18,29 +19,34 @@ export const SKR04_ROWS: readonly ChartRow[] = [
   { number: 650, name: "Büroeinrichtung", kind: "ASSET", euerKey: "NEUTRAL_ANLAGE" },
   { number: 520, name: "Pkw", kind: "ASSET", euerKey: "NEUTRAL_ANLAGE" },
   { number: 135, name: "EDV-Software", kind: "ASSET", euerKey: "NEUTRAL_ANLAGE" },
-  { number: 3260, name: "Erhaltene, versteuerte Anzahlungen 7 % USt", kind: "LIABILITY" },
-  { number: 3272, name: "Erhaltene, versteuerte Anzahlungen 19 % USt", kind: "LIABILITY" },
+  { number: 3260, name: "Erhaltene, versteuerte Anzahlungen 7 % USt", kind: "LIABILITY", automatic: true },
+  { number: 3272, name: "Erhaltene, versteuerte Anzahlungen 19 % USt", kind: "LIABILITY", automatic: true },
   { number: 1406, name: "Abziehbare Vorsteuer 19 %", kind: "TAX", systemKey: "INPUT_VAT_19", euerKey: "BA_VORSTEUER" },
   { number: 1401, name: "Abziehbare Vorsteuer 7 %", kind: "TAX", systemKey: "INPUT_VAT_7", euerKey: "BA_VORSTEUER" },
-  { number: 1407, name: "Abziehbare Vorsteuer nach § 13b UStG 19 %", kind: "TAX", euerKey: "BA_VORSTEUER" },
+  { number: 1407, name: "Abziehbare Vorsteuer nach § 13b UStG 19 %", kind: "TAX", systemKey: "INPUT_VAT_13B_19", euerKey: "BA_VORSTEUER" },
   { number: 3806, name: "Umsatzsteuer 19 %", kind: "TAX", systemKey: "VAT_OUT_19", euerKey: "BE_UST_VEREINNAHMT" },
   { number: 3801, name: "Umsatzsteuer 7 %", kind: "TAX", systemKey: "VAT_OUT_7", euerKey: "BE_UST_VEREINNAHMT" },
   { number: 3816, name: "Umsatzsteuer nicht fällig 19 %", kind: "TAX", systemKey: "VAT_OUT_NOT_DUE_19", euerKey: "BE_UST_VEREINNAHMT" },
   { number: 3811, name: "Umsatzsteuer nicht fällig 7 %", kind: "TAX", systemKey: "VAT_OUT_NOT_DUE_7", euerKey: "BE_UST_VEREINNAHMT" },
-  { number: 3837, name: "Umsatzsteuer nach § 13b UStG 19 %", kind: "TAX", euerKey: "BE_UST_VEREINNAHMT" },
+  { number: 3837, name: "Umsatzsteuer nach § 13b UStG 19 %", kind: "TAX", systemKey: "VAT_OUT_13B_19", euerKey: "BE_UST_VEREINNAHMT" },
+  { number: 1404, name: "Abziehbare Vorsteuer aus innergemeinschaftlichem Erwerb 19 %", kind: "TAX", systemKey: "INPUT_VAT_IGE_19", euerKey: "BA_VORSTEUER" },
+  { number: 3804, name: "Umsatzsteuer aus innergemeinschaftlichem Erwerb 19 %", kind: "TAX", systemKey: "VAT_OUT_IGE_19", euerKey: "BE_UST_VEREINNAHMT" },
+  { number: null, name: "Abziehbare Vorsteuer aus innergemeinschaftlichem Erwerb 7 %", kind: "TAX", systemKey: "INPUT_VAT_IGE_7", euerKey: "BA_VORSTEUER" },
+  { number: null, name: "Umsatzsteuer aus innergemeinschaftlichem Erwerb 7 %", kind: "TAX", systemKey: "VAT_OUT_IGE_7", euerKey: "BE_UST_VEREINNAHMT" },
+  { number: 1433, name: "Entstandene Einfuhrumsatzsteuer", kind: "TAX", systemKey: "INPUT_VAT_EUST", euerKey: "BA_VORSTEUER" },
   { number: 3820, name: "Umsatzsteuer-Vorauszahlungen", kind: "TAX", systemKey: "VAT_PREPAYMENT", euerKey: "BA_UST_ZAHLUNG" },
   { number: 2100, name: "Privatentnahmen allgemein", kind: "PRIVATE", systemKey: "PRIVATE_WITHDRAWAL", euerKey: "NEUTRAL_PRIVAT" },
   { number: 2180, name: "Privateinlagen", kind: "PRIVATE", systemKey: "PRIVATE_DEPOSIT", euerKey: "NEUTRAL_PRIVAT" },
   { number: 2150, name: "Privatsteuern", kind: "PRIVATE", euerKey: "NEUTRAL_PRIVAT" },
-  { number: 4400, name: "Erlöse 19 % USt", kind: "REVENUE", euerKey: "BE_UMSATZ_STPFL", defaultTaxCode: "UST19" },
-  { number: 4300, name: "Erlöse 7 % USt", kind: "REVENUE", euerKey: "BE_UMSATZ_STPFL", defaultTaxCode: "UST7" },
+  { number: 4400, name: "Erlöse 19 % USt", kind: "REVENUE", automatic: true, euerKey: "BE_UMSATZ_STPFL", defaultTaxCode: "UST19" },
+  { number: 4300, name: "Erlöse 7 % USt", kind: "REVENUE", automatic: true, euerKey: "BE_UMSATZ_STPFL", defaultTaxCode: "UST7" },
   { number: 4200, name: "Erlöse", kind: "REVENUE", euerKey: "BE_UMSATZ_STPFL" },
-  { number: 4120, name: "Steuerfreie Umsätze nach § 4 Nr. 1a UStG", kind: "REVENUE", euerKey: "BE_UMSATZ_STFREI", defaultTaxCode: "UST0_AUSFUHR" },
-  { number: 4125, name: "Steuerfreie innergemeinschaftliche Lieferungen nach § 4 Nr. 1b UStG", kind: "REVENUE", euerKey: "BE_UMSATZ_STFREI", defaultTaxCode: "UST0_IGL" },
-  { number: 4336, name: "Erlöse aus im anderen EU-Land steuerpflichtigen sonstigen Leistungen", kind: "REVENUE", euerKey: "BE_UMSATZ_STFREI", defaultTaxCode: "UST0_IG_LEISTUNG" },
-  { number: 4337, name: "Erlöse aus Leistungen nach § 13b UStG", kind: "REVENUE", euerKey: "BE_UMSATZ_STFREI", defaultTaxCode: "UST0_13B" },
-  { number: 4338, name: "Erlöse aus im Drittland steuerbaren Leistungen", kind: "REVENUE", euerKey: "BE_UMSATZ_STFREI", defaultTaxCode: "UST0_NICHT_STEUERBAR" },
-  { number: 4185, name: "Erlöse als Kleinunternehmer nach § 19 Abs. 1 UStG", kind: "REVENUE", euerKey: "BE_UMSATZ_STFREI", defaultTaxCode: "UST0_KU" },
+  { number: 4120, name: "Steuerfreie Umsätze nach § 4 Nr. 1a UStG", kind: "REVENUE", automatic: true, euerKey: "BE_UMSATZ_STFREI", defaultTaxCode: "UST0_AUSFUHR" },
+  { number: 4125, name: "Steuerfreie innergemeinschaftliche Lieferungen nach § 4 Nr. 1b UStG", kind: "REVENUE", automatic: true, euerKey: "BE_UMSATZ_STFREI", defaultTaxCode: "UST0_IGL" },
+  { number: 4336, name: "Erlöse aus im anderen EU-Land steuerpflichtigen sonstigen Leistungen", kind: "REVENUE", automatic: true, euerKey: "BE_UMSATZ_STFREI", defaultTaxCode: "UST0_IG_LEISTUNG" },
+  { number: 4337, name: "Erlöse aus Leistungen nach § 13b UStG", kind: "REVENUE", automatic: true, euerKey: "BE_UMSATZ_STFREI", defaultTaxCode: "UST0_13B" },
+  { number: 4338, name: "Erlöse aus im Drittland steuerbaren Leistungen", kind: "REVENUE", automatic: true, euerKey: "BE_UMSATZ_STFREI", defaultTaxCode: "UST0_NICHT_STEUERBAR" },
+  { number: 4185, name: "Erlöse als Kleinunternehmer nach § 19 Abs. 1 UStG", kind: "REVENUE", automatic: true, euerKey: "BE_UMSATZ_STFREI", defaultTaxCode: "UST0_KU" },
   { number: 4700, name: "Erlösschmälerungen", kind: "REVENUE", euerKey: "BE_UMSATZ_STPFL" },
   { number: 4736, name: "Gewährte Skonti 19 % USt", kind: "REVENUE", systemKey: "SKONTO_GRANTED_19", euerKey: "BE_UMSATZ_STPFL" },
   { number: 4731, name: "Gewährte Skonti 7 % USt", kind: "REVENUE", systemKey: "SKONTO_GRANTED_7", euerKey: "BE_UMSATZ_STPFL" },
@@ -84,6 +90,6 @@ export const SKR04_ROWS: readonly ChartRow[] = [
   { number: 6260, name: "Sofortabschreibung geringwertiger Wirtschaftsgüter", kind: "EXPENSE", euerKey: "BA_GWG", defaultTaxCode: "VST19" },
   { number: 6855, name: "Nebenkosten des Geldverkehrs", kind: "EXPENSE", euerKey: "BA_BANK", defaultTaxCode: "NO_VST" },
   { number: 7300, name: "Zinsen und ähnliche Aufwendungen", kind: "EXPENSE", euerKey: "BA_ZINSEN", defaultTaxCode: "NO_VST" },
-  { number: 7610, name: "Gewerbesteuer", kind: "EXPENSE", euerKey: "BA_STEUERN", defaultTaxCode: "NO_VST" },
+  { number: 7610, name: "Gewerbesteuer", kind: "EXPENSE", euerKey: "BA_GEWERBESTEUER", defaultTaxCode: "NO_VST" },
   { number: 6300, name: "Sonstige betriebliche Aufwendungen", kind: "EXPENSE", euerKey: "BA_SONSTIGE", defaultTaxCode: "VST19" },
 ];

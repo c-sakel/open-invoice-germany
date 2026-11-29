@@ -1,6 +1,8 @@
 /**
  * Semantische EÜR-Schlüssel (Einnahmenüberschussrechnung). Bewusst KEINE Formularzeilen: die Zuordnung zu den Zeilen
  * der Anlage EÜR liegt je Veranlagungsjahr in einer eigenen versionierten Tabelle (Auswertung, später).
+ * Hinweis: BE_UST_VEREINNAHMT an Konten „USt nicht fällig“ wird erst bei Zahlung (Zufluss) wirksam; die Auswertung
+ * folgt dem Zahlungsfluss, nicht dem Kontosaldo.
  */
 export const EUER_KEYS = {
   BE_UMSATZ_STPFL: "Betriebseinnahmen aus steuerpflichtigen Umsätzen",
@@ -31,6 +33,7 @@ export const EUER_KEYS = {
   BA_BANK: "Nebenkosten des Geldverkehrs",
   BA_ZINSEN: "Schuldzinsen",
   BA_STEUERN: "Betriebliche Steuern",
+  BA_GEWERBESTEUER: "Gewerbesteuer (nicht abzugsfähig, eigene Zeile)",
   BA_SONSTIGE: "Sonstige Betriebsausgaben",
   BA_VORSTEUER: "Gezahlte Vorsteuer",
   BA_UST_ZAHLUNG: "An das Finanzamt gezahlte Umsatzsteuer",
