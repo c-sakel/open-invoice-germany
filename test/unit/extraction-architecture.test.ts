@@ -38,6 +38,7 @@ describe("Architektur der KI-Auslesung", () => {
       path.join("src", "lib", "extraction", "chat-completions.ts"),
       path.join("src", "lib", "extraction", "transport.ts"),
       path.join("src", "domain", "extraction", "settings.ts"),
+      path.join("src", "domain", "incoming", "extract", "run.ts"),
     ]);
     const users = walk(path.join(ROOT, "src"))
       .filter((f) => /createChatCompletionsProvider|defaultExtractionTransport/.test(read(f)))

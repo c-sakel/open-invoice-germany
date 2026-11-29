@@ -25,6 +25,8 @@ export default defineConfig({
       PAYMENT_NETWORK: "0",
       // Eingangsrechnungen: keine automatische Pruefung nach der Annahme (Tests rufen sie explizit auf).
       INCOMING_VALIDATION_AFTER_RECEIVE: "0",
+      // Auslesen nach der Annahme nur in den Tests, die es ausdruecklich pruefen.
+      INCOMING_EXTRACTION_AFTER_RECEIVE: "0",
       ARCHIVE_DIR: path.join(os.tmpdir(), "oig-test-archive"),
     },
     // SQLite verträgt keine parallelen Writer -> Test-Files seriell
