@@ -1,0 +1,41 @@
+/**
+ * Reine Hilfen der Kameraaufnahme (kein React, ohne Browser testbar): Skalierung auf die lange Kante
+ * und die Seitenliste (hinzufügen, entfernen, umsortieren) mit der Obergrenze je Beleg.
+ */
+import { MAX_CAPTURE_PAGES } from "@/domain/incoming/limits";
+
+/** Lange Kante der gesendeten Seite (A4 bei etwa 300 dpi). */
+export const CAPTURE_MAX_EDGE = 2480;
+export const CAPTURE_JPEG_QUALITY = 0.85;
+
+/** Verkleinert auf höchstens `maxEdge` an der langen Kante, Seitenverhältnis bleibt; nie vergrößern. */
+export function fitWithin(width: number, height: number, maxEdge: number): { width: number; height: number } {
+  const longEdge = Math.max(width, height);
+  if (!(longEdge > maxEdge) || width <= 0 || height <= 0) return { width, height };
+  const scale = maxEdge / longEdge;
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+/** Wie viele Seiten noch passen. */
+export function remainingPages(count: number): number {
+  return Math.max(0, MAX_CAPTURE_PAGES - count);
+}
+
+/** Hängt neue Seiten an; was über die Obergrenze hinausgeht, wird abgeschnitten (`dropped` = Anzahl). */
+export function addPages<T>(list: readonly T[], added: readonly T[]): { list: T[]; dropped: number } {
+  const room = remainingPages(list.length);
+  return { list: [...list, ...added.slice(0, room)], dropped: Math.max(0, added.length - room) };
+}
+
+export function removePage<T>(list: readonly T[], index: number): T[] {
+  return list.filter((_, i) => i !== index);
+}
+
+/** Verschiebt die Seite `from` nach `to`; ungültige Indizes lassen die Liste unverändert. */
+export function movePage<T>(list: readonly T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return [...list];
+  const next = [...list];
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item!);
+  return next;
+}
