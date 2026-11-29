@@ -6,7 +6,7 @@
  * Grenzen kommen aus workerData.params (src/domain/incoming/limits.ts).
  */
 import { parentPort, workerData } from "node:worker_threads";
-import { constants, inflateSync } from "node:zlib";
+import { inflateSync } from "node:zlib";
 
 class JobError extends Error {
   constructor(code) {
@@ -30,59 +30,149 @@ const IMAGE_FILTERS = new Set(["DCTDecode", "DCT", "JPXDecode", "CCITTFaxDecode"
 const DICT_LOOKBACK = 8192;
 const MAX_STREAMS = 100_000;
 const ENCRYPT_RE = /\/Encrypt\b/;
+/** Name mit #xx-Escape: so liesse sich /FlateDecode oder /Encrypt verschleiern -> abgelehnt. */
+const NAME_ESCAPE_RE = /\/[^\s/[\]<>()%]*#[0-9A-Fa-f]{2}/;
 const TAIL_BYTES = 64 * 1024;
+const FILTER_NAME_RE = /^\/[A-Za-z0-9]+$/;
+const FILTER_ARRAY_RE = /^\[(?:\s*\/[A-Za-z0-9]+)*\s*\]$/;
+
+/** Teilstring [from, to) als Latin-1-Text. */
+const text = (buf, from, to) => buf.subarray(from, to).toString("latin1");
+
+/** Dict direkt vor "stream" per << >>-Verschachtelung; null = kein Dict davor; BROKEN wenn laenger als das Fenster. */
+function dictBefore(buf, streamAt) {
+  const lo = Math.max(0, streamAt - DICT_LOOKBACK);
+  const win = text(buf, lo, streamAt).replace(/\s+$/, "");
+  if (!win.endsWith(">>")) return null;
+  let depth = 0;
+  let j = win.length;
+  while (j >= 2) {
+    const two = win.slice(j - 2, j);
+    if (two === ">>") {
+      depth++;
+      j -= 2;
+    } else if (two === "<<") {
+      depth--;
+      j -= 2;
+      if (depth === 0) return win.slice(j);
+    } else {
+      j--;
+    }
+  }
+  throw new JobError("BROKEN");
+}
+
+/** Oberste Ebene des Dicts: verschachtelte Dicts werden durch "<<>>" ersetzt. */
+function topLevel(dict) {
+  let out = "";
+  let depth = 0;
+  for (let k = 0; k < dict.length; k++) {
+    const two = dict.slice(k, k + 2);
+    if (two === "<<") {
+      if (depth === 0) out += "<<";
+      depth++;
+      k++;
+    } else if (two === ">>") {
+      depth--;
+      if (depth === 0) out += ">>";
+      k++;
+    } else if (depth <= 1) {
+      out += dict[k];
+    }
+  }
+  return out;
+}
+
+/** Filterliste des Stream-Dicts; alles ausser Name oder Array von Namen -> UNSUPPORTED_FILTER. */
+function filtersOf(top) {
+  const m = /\/Filter\b\s*(\[[^\]]*\]?|\/[^\s/[\]<>()%]*|[^\s/[\]<>]+(?:\s+\d+\s+R)?|<<>>)/.exec(top);
+  if (!m) return [];
+  const v = m[1].trim();
+  if (!(FILTER_NAME_RE.test(v) || FILTER_ARRAY_RE.test(v))) throw new JobError("UNSUPPORTED_FILTER");
+  return [...v.matchAll(/\/([A-Za-z0-9]+)/g)].map((x) => x[1]);
+}
+
+/** Ende des Stroms: direktes /Length muss auf "endstream" zeigen; sonst bis zum letzten "endstream" vor dem naechsten "endobj". */
+function streamRange(buf, p, top) {
+  const lm = /\/Length\b\s+(\d+)(\s+\d+\s+R)?/.exec(top);
+  if (lm && lm[2] === undefined) {
+    const end = p + Number(lm[1]);
+    if (end > buf.length) throw new JobError("BROKEN");
+    let q = end;
+    while (q < end + 4 && (buf[q] === 0x0d || buf[q] === 0x0a || buf[q] === 0x20)) q++;
+    if (text(buf, q, q + 9) !== "endstream") throw new JobError("BROKEN");
+    return { rawEnd: end, next: q + 9 };
+  }
+  const objEnd = buf.indexOf("endobj", p);
+  const limit = objEnd < 0 ? buf.length : objEnd;
+  const last = buf.subarray(p, limit).lastIndexOf("endstream");
+  if (last < 0) throw new JobError("BROKEN");
+  return { rawEnd: p + last, next: p + last + 9 };
+}
+
+/** Prueft einen Bereich ausserhalb der Strom-Inhalte: Verschluesselung und verschleierte Namen. */
+function checkRegion(buf, from, to) {
+  if (to <= from) return;
+  const t = text(buf, from, to);
+  if (ENCRYPT_RE.test(t)) throw new JobError("ENCRYPTED");
+  if (NAME_ESCAPE_RE.test(t)) throw new JobError("UNSUPPORTED_FILTER");
+}
 
 /**
- * Vorpruefung vor pdfjs: alle Streams durchgehen, Flate nur mit begrenztem Inflate zaehlen. Verschluesselte PDFs
- * werden abgelehnt (die Streams liessen sich hier nicht pruefen). LZW/RunLength und andere Ketten sind nicht zugelassen.
+ * Erste Schicht (die eigentliche Absicherung ist der Speicherwaechter in src/lib/worker/isolated.ts): vor pdfjs
+ * alle Streams durchgehen, Flate nur mit begrenztem Inflate zaehlen. Verschluesselte PDFs, verschleierte Namen,
+ * unklare Filter und Stromgrenzen werden abgelehnt (fail-closed).
  */
 function precheck(input) {
   const buf = Buffer.from(input.buffer, input.byteOffset, input.byteLength);
   if (buf.subarray(0, 1024).indexOf("%PDF-") < 0) throw new JobError("BROKEN");
-  const head = buf.subarray(0, Math.min(buf.length, TAIL_BYTES)).toString("latin1");
-  const tail = buf.subarray(Math.max(0, buf.length - TAIL_BYTES)).toString("latin1");
-  if (ENCRYPT_RE.test(head) || ENCRYPT_RE.test(tail)) throw new JobError("ENCRYPTED");
+  if (ENCRYPT_RE.test(text(buf, 0, TAIL_BYTES)) || ENCRYPT_RE.test(text(buf, Math.max(0, buf.length - TAIL_BYTES), buf.length))) {
+    throw new JobError("ENCRYPTED");
+  }
   let decoded = 0;
   let from = 0;
+  let regionStart = 0;
   let seen = 0;
   for (;;) {
     const i = buf.indexOf("stream", from);
     if (i < 0) break;
     from = i + 6;
-    if (i >= 3 && buf.subarray(i - 3, i).toString("latin1") === "end") continue;
+    if (i >= 3 && text(buf, i - 3, i) === "end") continue;
+    const dict = dictBefore(buf, i);
+    if (dict === null) continue; // "stream" im Fliesstext, kein Strom-Schluesselwort
     if (++seen > MAX_STREAMS) throw new JobError("BROKEN");
     let p = i + 6;
     if (buf[p] === 0x0d) p++;
     if (buf[p] === 0x0a) p++;
-    const lo = Math.max(0, i - DICT_LOOKBACK);
-    const objAt = buf.subarray(lo, i).lastIndexOf("obj");
-    const dict = buf.subarray(objAt < 0 ? lo : lo + objAt, i).toString("latin1");
-    const filters = [];
-    const fm = /\/Filter\s*(\[[^\]]*\]|\/[A-Za-z0-9]+)/.exec(dict);
-    if (fm) for (const m of fm[1].matchAll(/\/([A-Za-z0-9]+)/g)) filters.push(m[1]);
-    const end = buf.indexOf("endstream", p);
-    const raw = buf.subarray(p, end < 0 ? Math.min(buf.length, p + MAX_DECODED) : end);
-    if (filters.some((f) => !FLATE_FILTERS.has(f) && !ASCII_FILTERS.has(f) && !IMAGE_FILTERS.has(f) && f !== "Crypt")) {
+    checkRegion(buf, regionStart, p);
+    const top = topLevel(dict);
+    const filters = filtersOf(top);
+    const { rawEnd, next } = streamRange(buf, p, top);
+    regionStart = next;
+    from = next;
+    if (filters.some((f) => !FLATE_FILTERS.has(f) && !ASCII_FILTERS.has(f) && !IMAGE_FILTERS.has(f))) {
       throw new JobError("UNSUPPORTED_FILTER");
     }
     if (filters.some((f) => IMAGE_FILTERS.has(f))) continue; // fuer Text nicht dekodiert, nicht gezaehlt
     if (!filters.some((f) => FLATE_FILTERS.has(f))) continue;
+    const raw = buf.subarray(p, rawEnd);
     if (filters.length > 1 && filters.some((f) => ASCII_FILTERS.has(f))) {
       // Kette Flate+ASCII: nicht ohne Decodierung pruefbar -> Obergrenze des Flate-Verhaeltnisses (1032:1) einrechnen.
       decoded += raw.length * 1032;
-      if (decoded > MAX_DECODED) throw new JobError("TOO_LARGE_DECODED");
-      continue;
-    }
-    if (filters.length > 1) throw new JobError("UNSUPPORTED_FILTER");
-    try {
-      const out = inflateSync(raw, { finishFlush: constants.Z_SYNC_FLUSH, maxOutputLength: Math.max(1, MAX_DECODED - decoded) });
-      decoded += out.length;
-    } catch (err) {
-      if (err && err.code === "ERR_BUFFER_TOO_LARGE") throw new JobError("TOO_LARGE_DECODED");
-      // kaputter Strom: pdfjs entscheidet (Fehler -> BROKEN)
+    } else if (filters.length > 1) {
+      throw new JobError("UNSUPPORTED_FILTER");
+    } else {
+      try {
+        decoded += inflateSync(raw, { maxOutputLength: Math.max(1, MAX_DECODED - decoded) }).length;
+      } catch (err) {
+        if (err && err.code === "ERR_BUFFER_TOO_LARGE") throw new JobError("TOO_LARGE_DECODED");
+        // Jeder andere Fehler (kaputt, abgeschnitten, Pruefsumme): pdfjs koennte trotzdem entpacken -> konservativ zaehlen.
+        decoded += raw.length * 1032;
+      }
     }
     if (decoded > MAX_DECODED) throw new JobError("TOO_LARGE_DECODED");
   }
+  checkRegion(buf, regionStart, buf.length);
 }
 
 function groupLines(items) {

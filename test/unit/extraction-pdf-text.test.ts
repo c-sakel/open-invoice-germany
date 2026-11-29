@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import path from "node:path";
 import { extractPdfText } from "@/domain/incoming/extract/pdf-text";
+import { randomBytes } from "node:crypto";
 import { deflateSync } from "node:zlib";
 import { MAX_TEXT_PAGES, PDF_TEXT_MAX_DECODED_BYTES } from "@/domain/incoming/limits";
 import { makePdf } from "../helpers/belege-pdf";
@@ -101,5 +102,69 @@ describe("extractPdfText: Vorpruefung gegen PDF-Bomben", () => {
     expect(await extractPdfText(rawPdf("/Subtype /Image /Filter /DCTDecode", Buffer.alloc(64, 1)))).toEqual({ status: "NO_TEXT" });
     const pdf = await makePdf((doc) => doc.text("Beispiel Dienste GmbH Rechnungsnummer RE-1 Gesamtbetrag 10,00 EUR"));
     expect((await extractPdfText(pdf)).status).toBe("OK");
+  }, 30_000);
+
+  it("'endstream' in den komprimierten Daten versteckt die Bombe nicht (direktes /Length gilt)", async () => {
+    const bomb = deflateSync(Buffer.alloc(PDF_TEXT_MAX_DECODED_BYTES + 1024 * 1024, 0), { level: 9 });
+    // Stored-Block mit dem Text "endstream" vorn: die Daten danach gehoeren trotzdem zum Strom.
+    const stored = Buffer.concat([Buffer.from([0x78, 0x01, 0x00, 0x09, 0x00, 0xf6, 0xff]), Buffer.from("endstream")]);
+    const body = Buffer.concat([stored, bomb.subarray(2)]);
+    const r = await extractPdfText(rawPdf("/Filter /FlateDecode", body));
+    expect(r.status).toBe("UNREADABLE");
+  }, 60_000);
+
+  it("kaputter Flate-Strom wird konservativ gezaehlt", async () => {
+    const junk = Buffer.alloc(80 * 1024, 0xff);
+    expect(await extractPdfText(rawPdf("/Filter /FlateDecode", junk))).toEqual({ status: "UNREADABLE", reason: "TOO_LARGE_DECODED" });
+  }, 30_000);
+
+  it("Speicherwaechter beendet einen Worker mit grossem Speicherwachstum (MEMORY)", async () => {
+    const r = await extractPdfText(new Uint8Array([1]), {
+      scriptPath: path.resolve(__dirname, "../helpers/alloc-worker.mjs"),
+      timeoutMs: 20_000,
+      maxRssGrowthMb: 128,
+    });
+    expect(r).toEqual({ status: "UNREADABLE", reason: "MEMORY" });
+  }, 30_000);
+
+  const customPdf = (obj: string, trailer = "<< /Root 1 0 R >>"): Uint8Array =>
+    new Uint8Array(Buffer.from(`%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n${obj}\ntrailer\n${trailer}\n%%EOF\n`, "latin1"));
+  const streamObj = (dict: string, body: Buffer): string => `3 0 obj\n<< ${dict} >>\nstream\n${body.toString("latin1")}\nendstream\nendobj`;
+
+  it("a) Namen mit #xx-Escape (Filter, Encrypt) werden abgelehnt", async () => {
+    const data = deflateSync(Buffer.from("x"));
+    expect(await extractPdfText(customPdf(streamObj(`/Filter /Fl#61teDecode /Length ${data.length}`, data)))).toEqual({ status: "UNREADABLE", reason: "UNSUPPORTED_FILTER" });
+    expect(await extractPdfText(customPdf("2 0 obj\n<< /Type /Pages >>\nendobj", "<< /Root 1 0 R /Encr#79pt 9 0 R >>"))).toEqual({ status: "UNREADABLE", reason: "UNSUPPORTED_FILTER" });
+  }, 30_000);
+
+  it("b) /Filter indirekt oder kein Name/Array von Namen -> UNSUPPORTED_FILTER; zu langes Dict -> BROKEN", async () => {
+    const data = deflateSync(Buffer.from("x"));
+    for (const f of ["5 0 R", "(FlateDecode)", "[/FlateDecode 5 0 R]", "<< /A /B >>", "123"]) {
+      expect(await extractPdfText(customPdf(streamObj(`/Filter ${f} /Length ${data.length}`, data)))).toEqual({ status: "UNREADABLE", reason: "UNSUPPORTED_FILTER" });
+    }
+    const pad = "/Pad (" + "a".repeat(9000) + ")";
+    expect(await extractPdfText(customPdf(streamObj(`${pad} /Filter /FlateDecode /Length ${data.length}`, data)))).toEqual({ status: "UNREADABLE", reason: "BROKEN" });
+    // Filter in einem verschachtelten Dict zaehlt nicht fuer den Strom (DecodeParms), ein Flate-Strom bleibt lesbar/zaehlbar.
+    const nested = await extractPdfText(customPdf(streamObj(`/Filter /FlateDecode /DecodeParms << /Filter /LZWDecode >> /Length ${data.length}`, data)));
+    expect(nested).not.toEqual({ status: "UNREADABLE", reason: "UNSUPPORTED_FILTER" });
+  }, 30_000);
+
+  it("c) direktes /Length ohne passendes endstream -> BROKEN", async () => {
+    const data = deflateSync(Buffer.from("x"));
+    expect(await extractPdfText(customPdf(streamObj(`/Filter /FlateDecode /Length ${data.length - 2}`, data)))).toEqual({ status: "UNREADABLE", reason: "BROKEN" });
+    expect(await extractPdfText(customPdf(streamObj(`/Filter /FlateDecode /Length 99999`, data)))).toEqual({ status: "UNREADABLE", reason: "BROKEN" });
+  }, 30_000);
+
+  it("c) indirekte /Length: bis zum letzten endstream vor endobj (versteckte Bombe wird gezaehlt)", async () => {
+    const bomb = deflateSync(Buffer.alloc(PDF_TEXT_MAX_DECODED_BYTES + 1024 * 1024, 0), { level: 9 });
+    const stored = Buffer.concat([Buffer.from([0x78, 0x01, 0x00, 0x09, 0x00, 0xf6, 0xff]), Buffer.from("endstream"), bomb.subarray(2)]);
+    const r = await extractPdfText(customPdf(streamObj("/Filter /FlateDecode /Length 7 0 R", stored)));
+    expect(r).toEqual({ status: "UNREADABLE", reason: "TOO_LARGE_DECODED" });
+  }, 60_000);
+
+  it("d) abgeschnittener oder fehlerhafter Flate-Strom wird konservativ gezaehlt", async () => {
+    const noise = randomBytes(80_000);
+    const cut = deflateSync(noise).subarray(0, 79_000);
+    expect(await extractPdfText(customPdf(streamObj(`/Filter /FlateDecode /Length ${cut.length}`, cut)))).toEqual({ status: "UNREADABLE", reason: "TOO_LARGE_DECODED" });
   }, 30_000);
 });

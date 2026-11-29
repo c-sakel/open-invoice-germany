@@ -86,6 +86,8 @@ export const MAX_PDF_IMAGES = 5;
  * resourceLimits begrenzen nur den V8-Heap, nicht ArrayBuffer-Speicher; eine PDF-Bombe wuerde sonst den Pod ausser Speicher bringen.
  */
 export const PDF_TEXT_MAX_DECODED_BYTES = 64 * MB;
+/** Zweite Verteidigungslinie: Wachstum des Prozess-RSS (MiB) waehrend der PDF-Textextraktion; RSS ist prozessweit, daher grosszuegig. */
+export const PDF_TEXT_MAX_RSS_GROWTH_MB = 256;
 /** Auslesungen je Minute und Firma. */
 export const INCOMING_EXTRACT_PER_MINUTE = 10;
 
