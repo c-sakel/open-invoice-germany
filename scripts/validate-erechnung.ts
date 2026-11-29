@@ -51,7 +51,7 @@ async function ensureKosit(): Promise<boolean> {
 
 function runSchematron(xsltPath: string, xmlPath: string, label: string): string[] {
   const svrl = path.join(CACHE, "report.svrl.xml");
-  execSync(`npx xslt3 -xsl:"${xsltPath}" -s:"${xmlPath}" -o:"${svrl}"`, { cwd: ROOT, stdio: "pipe" });
+  execSync(`node_modules/.bin/xslt3 -xsl:"${xsltPath}" -s:"${xmlPath}" -o:"${svrl}"`, { cwd: ROOT, stdio: "pipe" });
   const report = readFileSync(svrl, "utf8");
   const errors: string[] = [];
   for (const block of report.split("<svrl:failed-assert").slice(1)) {
@@ -150,12 +150,21 @@ async function main(): Promise<void> {
     process.exit(ok ? 0 : 1);
   }
 
+  // Optional: ERECHNUNG_SHARD="i/n" prueft nur jede n-te Datei (CI-Matrix); ohne Variable alle.
+  const shardMatch = /^(\d+)\/(\d+)$/.exec(process.env.ERECHNUNG_SHARD ?? "");
+  const shard = shardMatch ? { index: Number(shardMatch[1]), total: Number(shardMatch[2]) } : null;
+  if (process.env.ERECHNUNG_SHARD && (!shard || shard.index < 1 || shard.index > shard.total)) {
+    throw new Error(`ERECHNUNG_SHARD ungueltig: ${process.env.ERECHNUNG_SHARD} (erwartet i/n)`);
+  }
   let allOk = true;
+  let position = 0;
   for (const sample of SAMPLE_NAMES) {
     const formats = sample === "base" ? ["ubl"] : ["ubl", "cii"];
     for (const format of formats) {
+      position += 1;
+      if (shard && (position - 1) % shard.total !== shard.index - 1) continue;
       const target = path.join(CACHE, `sample-${sample}-${format}.xml`);
-      execSync(`npx tsx scripts/generate-sample-xrechnung.ts "${target}" "${sample}" "${format}"`, {
+      execSync(`node_modules/.bin/tsx scripts/generate-sample-xrechnung.ts "${target}" "${sample}" "${format}"`, {
         cwd: ROOT,
         stdio: "inherit",
       });

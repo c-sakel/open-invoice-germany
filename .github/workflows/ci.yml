@@ -7,8 +7,11 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-test:
+jobs:
+  # Statische Pruefungen und Build laufen parallel zu den Test-Shards.
+  build-check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -16,6 +19,33 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm install --no-audit --no-fund # nicht npm ci: saxon-js zieht plattformspezifische optionale Deps
+      - run: npx prisma generate
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+        env:
+          DATABASE_URL: "file:./dev.db"
+      - name: OpenAPI-Drift-Check (Generat aus src/app/api/v1/**/route.ts == openapi/openapi.json)
+        run: npm run api:check
+        env:
+          DATABASE_URL: "file:./dev.db"
+
+  # Gesamte Testsuite in 4 Shards auf getrennten Runnern (je eigene prisma/test.db; test/global-setup.ts
+  # legt sie je Runner neu an, die Shards teilen keinen Zustand).
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install --no-audit --no-fund
       - run: npx prisma generate
       # xmllint fuer den Pruefer-Export-Test (index.xml gegen DTD). Spiegel-Ausfaelle duerfen den Lauf nicht
       # abbrechen: ohne xmllint ueberspringt sich der DTD-Test selbst (it.skipIf).
@@ -31,11 +61,26 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      - uses: actions/cache@v4
+        with:
+          path: validation/.cache/einvoice-validator
+          key: einvoice-validator-${{ hashFiles('scripts/fetch-einvoice-validator.sh') }}
       - run: scripts/fetch-einvoice-validator.sh validation/.cache/einvoice-validator
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
-      # Fachliche Daten laufen nach Berliner Kalender; die Unit-Tests muessen in beiden Zeitzonen gruen sein.
+      - run: npx vitest run --shard=${{ matrix.shard }}/4
+
+  # Fachliche Daten laufen nach Berliner Kalender; die Unit-Tests muessen in beiden Zeitzonen gruen sein
+  # (die UTC-Laeufe stecken in den Test-Shards).
+  unit-berlin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      - run: npx prisma generate
       - name: Unit-Tests in Europe/Berlin
         run: TZ=Europe/Berlin npx vitest run test/unit --coverage --coverage.reporter=text-summary --coverage.reporter=html
       - name: Coverage-Bericht hochladen
@@ -45,15 +90,43 @@ jobs:
           name: coverage-unit
           path: coverage/
           if-no-files-found: ignore
-      - run: npm run build
-        env:
-          DATABASE_URL: "file:./dev.db"
-      - name: OpenAPI-Drift-Check (Generat aus src/app/api/v1/**/route.ts == openapi/openapi.json)
-        run: npm run api:check
-        env:
-          DATABASE_URL: "file:./dev.db"
+
+  # EN-16931-/XRechnung-Schematron per SaxonJS ueber alle Fixtures, auf 4 Runner verteilt.
+  erechnung-schematron:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      - run: npx prisma generate
       - name: EN-16931-Schematron-Validierung (offiziell, via SaxonJS, ohne Java)
         run: npm run validate:erechnung
+        env:
+          ERECHNUNG_SHARD: ${{ matrix.shard }}/4
+
+  # Sammel-Job: behaelt den Namen des Pflicht-Checks (Branch-Schutz) und wird nur gruen,
+  # wenn ALLE Teil-Jobs gruen sind (uebersprungen/abgebrochen zaehlt als Fehler).
+  build-test:
+    if: always()
+    needs: [build-check, test, unit-berlin, erechnung-schematron]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ergebnisse der Teil-Jobs pruefen
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Ergebnisse: $RESULTS"
+          for r in $RESULTS; do
+            [ "$r" = "success" ] || { echo "::error::Ein Teil-Job ist nicht gruen ($r)"; exit 1; }
+          done
 
   # Zusätzliche XRechnung-CIUS-/XSD-Prüfung mit dem offiziellen KoSIT-Validator (Java) —
   # der EINZIGE Lauf mit echter XSD-Prüfung (SaxonJS im build-test-Job prüft nur
@@ -89,9 +162,9 @@ jobs:
           # von Hand gepflegt und hinkte hinter dem Generator her. "base" nur als UBL (Bestandsregression).
           SAMPLES=$(npx tsx scripts/generate-sample-xrechnung.ts --list)
           for sample in $SAMPLES; do
-            npx tsx scripts/generate-sample-xrechnung.ts "tmp/xrechnung-samples/${sample}-ubl.xml" "$sample" ubl
+            node_modules/.bin/tsx scripts/generate-sample-xrechnung.ts "tmp/xrechnung-samples/${sample}-ubl.xml" "$sample" ubl
             if [ "$sample" != "base" ]; then
-              npx tsx scripts/generate-sample-xrechnung.ts "tmp/xrechnung-samples/${sample}-cii.xml" "$sample" cii
+              node_modules/.bin/tsx scripts/generate-sample-xrechnung.ts "tmp/xrechnung-samples/${sample}-cii.xml" "$sample" cii
             fi
           done
       - name: KoSIT-Validator + XRechnung-Konfiguration laden
@@ -109,12 +182,8 @@ jobs:
           REPO=$(dirname "$SCENARIOS")
           echo "Validator: $JAR"
           echo "Szenarien: $SCENARIOS"
-          fail=0
-          for f in tmp/xrechnung-samples/*.xml; do
-            echo "=== $f ==="
-            java -jar "$JAR" -s "$SCENARIOS" -r "$REPO" "$f" || fail=1
-          done
-          exit $fail
+          # Ein JVM-Start fuer alle Dateien; der Validator endet mit Exitcode != 0, sobald eine Datei abgelehnt wird.
+          java -jar "$JAR" -s "$SCENARIOS" -r "$REPO" tmp/xrechnung-samples/*.xml
 
       # PDF/A-3b-Nachweis für den ZUGFeRD-Hybrid-Container (und, da dieselbe Fabrik
       # src/lib/pdf/document.ts genutzt wird, auch Lieferschein/Mahnung).
@@ -165,17 +234,41 @@ jobs:
                <(sed 's/provider = "postgresql"/PROVIDER/' prisma/schema.postgres.prisma) \
             && echo "Schemadateien sind deckungsgleich."
 
+  # Laeuft immer auf push nach main/manuell; auf Pull Requests nur bei Aenderungen an Schema, Migrationen,
+  # Testskript, Workflow oder Abhaengigkeiten (uebersprungene Schritte lassen den Pflicht-Check gruen).
   postgres-migrations:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+        with:
+          fetch-depth: 0
+      - name: Betroffen?
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          run=true
+          if [ "$EVENT" = "pull_request" ]; then
+            if git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -Eq '^(prisma/|scripts/test-postgres-migrations\.sh$|\.github/workflows/ci\.yml$|package(-lock)?\.json$)'; then
+              run=true
+            else
+              run=false
+              echo "Keine Aenderung an prisma/**, Migrationstest, ci.yml, package*.json - Lauf entfaellt."
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - if: steps.scope.outputs.run == 'true'
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-      - run: npm install --no-audit --no-fund
-      - run: ./scripts/test-postgres-migrations.sh
+      - if: steps.scope.outputs.run == 'true'
+        run: npm install --no-audit --no-fund
+      - if: steps.scope.outputs.run == 'true'
+        run: ./scripts/test-postgres-migrations.sh
 
   postgres-race:
     runs-on: ubuntu-latest
