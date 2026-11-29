@@ -3,10 +3,10 @@
  * (src/workers/pdf-text-worker.mjs) liefert Zeilen je Seite oder nur einen festen Fehlercode.
  */
 import { runIsolated } from "@/lib/worker/isolated";
-import { MAX_INCOMING_BYTES, MAX_TEXT_CHARS, MAX_TEXT_PAGES, MIN_TEXT_CHARS, PDF_TEXT_HEAP_MB, PDF_TEXT_TIMEOUT_MS } from "../limits";
+import { MAX_INCOMING_BYTES, MAX_TEXT_CHARS, MAX_TEXT_PAGES, MIN_TEXT_CHARS, PDF_TEXT_MAX_DECODED_BYTES, PDF_TEXT_MAX_RSS_GROWTH_MB, PDF_TEXT_HEAP_MB, PDF_TEXT_TIMEOUT_MS } from "../limits";
 import { runQueued } from "./worker-queue";
 
-export type PdfTextUnreadable = "ENCRYPTED" | "BROKEN" | "TIMEOUT" | "OUT_OF_MEMORY" | "BUSY" | "TOO_LARGE";
+export type PdfTextUnreadable = "ENCRYPTED" | "BROKEN" | "TIMEOUT" | "OUT_OF_MEMORY" | "BUSY" | "TOO_LARGE" | "TOO_LARGE_DECODED" | "UNSUPPORTED_FILTER" | "MEMORY";
 
 export type PdfTextResult =
   | { status: "OK"; pages: string[][]; chars: number; truncated: boolean }
@@ -14,12 +14,13 @@ export type PdfTextResult =
   | { status: "UNREADABLE"; reason: PdfTextUnreadable };
 
 const QUEUE_KEY = Symbol.for("oig.pdfText.state");
-const WORKER_CODES = new Set(["ENCRYPTED", "BROKEN"]);
+const WORKER_CODES = new Set(["ENCRYPTED", "BROKEN", "TOO_LARGE_DECODED", "UNSUPPORTED_FILTER"]);
 
 /** Nur fuer Tests: anderes Worker-Skript bzw. Zeitgrenze. */
 export interface PdfTextTestOptions {
   scriptPath?: string;
   timeoutMs?: number;
+  maxRssGrowthMb?: number;
 }
 
 interface WorkerText {
@@ -54,15 +55,17 @@ export async function extractPdfText(bytes: Uint8Array, test: PdfTextTestOptions
       script: "pdf-text",
       scriptPath: test.scriptPath,
       input: own,
-      params: { maxPages: MAX_TEXT_PAGES, maxChars: MAX_TEXT_CHARS },
+      params: { maxPages: MAX_TEXT_PAGES, maxChars: MAX_TEXT_CHARS, maxDecodedBytes: PDF_TEXT_MAX_DECODED_BYTES },
       timeoutMs: test.timeoutMs ?? PDF_TEXT_TIMEOUT_MS,
       maxHeapMb: PDF_TEXT_HEAP_MB,
+      maxRssGrowthMb: test.maxRssGrowthMb ?? PDF_TEXT_MAX_RSS_GROWTH_MB,
     });
     if (!res.ok) {
       if (res.reason === "TIMEOUT") return { status: "UNREADABLE", reason: "TIMEOUT" };
+      if (res.reason === "MEMORY") return { status: "UNREADABLE", reason: "MEMORY" };
       if (res.reason === "OUT_OF_MEMORY") return { status: "UNREADABLE", reason: "OUT_OF_MEMORY" };
       const code = res.code ?? "";
-      return { status: "UNREADABLE", reason: WORKER_CODES.has(code) ? (code as "ENCRYPTED" | "BROKEN") : "BROKEN" };
+      return { status: "UNREADABLE", reason: WORKER_CODES.has(code) ? (code as PdfTextUnreadable) : "BROKEN" };
     }
     const text = readText(res.value);
     if (text === null) return { status: "UNREADABLE", reason: "BROKEN" };
