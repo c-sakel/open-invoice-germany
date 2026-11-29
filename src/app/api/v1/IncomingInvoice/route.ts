@@ -27,7 +27,7 @@ export const POST = withApi((_req, ctx): Promise<NextResponse> =>
   withIncomingErrors(async () => {
     const input = incomingReceiveInputSchema.parse(ctx.body);
     const bytes = decodeIncomingBase64(input.contentBase64, MAX_INCOMING_BYTES);
-    const result = await receiveIncomingInvoice(ctx.orgId, bytes, { fileName: input.fileName, channel: "API", actor: ctx.actor });
+    const result = await receiveIncomingInvoice(ctx.orgId, bytes, { fileName: input.fileName, channel: "API", actor: ctx.actor, ...(input.docType !== undefined ? { docType: input.docType } : {}) });
     return apiData(serializeReceiveResult(result), 201);
   }),
 { scope: "write", maxBodyBytes: MAX_INCOMING_REST_BODY_BYTES });
@@ -45,7 +45,7 @@ export const spec = {
   receive: {
     path: "/api/v1/IncomingInvoice",
     method: "POST",
-    summary: "Eingangsrechnung (XML, PDF mit eingebetteter XML oder Bild) als Base64 annehmen. Datei höchstens 15 MB (Body 21 MB)",
+    summary: "Eingangsrechnung oder Beleg (XML, PDF mit eingebetteter XML, PDF oder Bild) als Base64 annehmen, optional mit Belegtyp (`docType`; bei E-Rechnung gilt der Typ der Datei). Datei höchstens 15 MB (Body 21 MB)",
     scope: "write",
     request: { body: incomingReceiveInputSchema },
     response: apiDataResponseSchema(incomingReceiveResultSchema),

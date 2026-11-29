@@ -324,12 +324,15 @@ Rechnungen von Lieferanten annehmen, lesen und prüfen (UBL/CII-XML, PDF mit ein
 
 | Tool | Zweck | Beispiel |
 |---|---|---|
-| `receive_incoming_invoice` | Datei als Base64 (`contentBase64`, dekodiert höchstens 2 MB, `fileName`) annehmen; dieselbe Datei nur einmal (`ALREADY_RECEIVED`); höchstens 60 je Minute und Firma; größere Dateien über REST oder die Oberfläche | „Lege diese Rechnung des Lieferanten ab." |
+| `receive_incoming_invoice` | Datei als Base64 (`contentBase64`, dekodiert höchstens 2 MB, `fileName`) annehmen; dieselbe Datei nur einmal (`ALREADY_RECEIVED`); höchstens 60 je Minute und Firma; größere Dateien über REST oder die Oberfläche; optional `docType` (`INVOICE`, `RECEIPT`, `CREDIT_NOTE`, `OWN_RECEIPT`, `OTHER`; bei E-Rechnung gilt der Typ der Datei) | „Lege diese Rechnung des Lieferanten ab." |
 | `list_incoming_invoices` | Auflisten (neueste zuerst; Filter `status`, `validationStatus`, `kind`, `receivedFrom`, `receivedTo`, `supplier`, `due`, `supplierContactId`; `updatedSince` und `cursor` für den Abgleich) | „Welche Eingangsrechnungen sind fehlerhaft?" |
 | `get_incoming_invoice` | Kopf, Lesefassung (Parteien, höchstens 200 Positionen mit `linesTruncated`, Steuern, Summen, Zahlung, Hinweise) und letztes Prüfergebnis | „Zeig Eingangsrechnung …" |
 | `validate_incoming_invoice` | Prüfung gegen EN 16931 und XRechnung erneut ausführen (neue, unveränderliche Ergebniszeile; höchstens 10 je Minute) | „Prüfe die Rechnung noch einmal." |
 | `set_incoming_invoice_status` | Bearbeitungsstatus ändern: `CHECK`, `APPROVE`, `MARK_PAID` (nur ein Merker mit `paidOn` und optionalem `paidNote`, keine Buchung), `REJECT` und `REVERT` (mit `reason`, 3 bis 500 Zeichen); Ergebnis wie das REST-Detail mit `allowedActions` | „Gib die Eingangsrechnung frei." |
-| `update_incoming_invoice` | Kontakt zuordnen (`supplierContactId`, `null` löst die Zuordnung), interne Notiz setzen und Kopfdaten von Hand (`manual`) erfassen, nur wenn die Datei weder Nummer noch Betrag liefert; Zuordnung und Kopfdaten nur bei `NEW` und `CHECKED`. Die Notiz steht nur im Detail, nie in Listen, Exporten oder Mails | „Ordne die Rechnung dem Kontakt … zu." |
+| `update_incoming_invoice` | Kontakt zuordnen (`supplierContactId`, `null` löst die Zuordnung), interne Notiz setzen, den Belegtyp (`docType`) ändern und Kopfdaten von Hand (`manual`) erfassen, nur wenn die Datei weder Nummer noch Betrag liefert; Zuordnung und Kopfdaten nur bei `NEW` und `CHECKED`. Die Notiz steht nur im Detail, nie in Listen, Exporten oder Mails | „Ordne die Rechnung dem Kontakt … zu." |
+| `extract_incoming_invoice` | Kopfdaten eines Belegs auslesen (`mode` `LOCAL` oder `AI`); legt genau eine unveränderliche Ergebniszeile an, die Rechnung bleibt unverändert; `AI` nur wenn eingeschaltet, mit Tageslimit, nicht bei E-Rechnungen; nur bei `NEW` und `CHECKED` | „Lies die Kopfdaten dieses Belegs aus." |
+| `get_incoming_extraction` | Ausleseergebnisse eines Belegs (ohne Rohdaten) und zusammengeführter Vorschlag mit Herkunft je Feld; IBAN maskiert | „Was wurde aus dem Beleg ausgelesen?" |
+| `get_extraction_status` | Status der KI-Auslesung (eingeschaltet, Host, Modell, Tageslimit, heute genutzt); kein Schlüssel, keine volle Adresse | „Ist die KI-Auslesung an?" |
 | `create_contact_from_incoming_invoice` | Aus den Angaben der Rechnung einen Kontakt anlegen und zuordnen; Felder im Aufruf überschreiben die Datei, fehlende Angaben (z. B. das Land) ergeben `CONTACT_INCOMPLETE` mit den fehlenden Feldern | „Lege den Lieferanten als Kontakt an." |
 | `export_incoming_invoices` | ZIP mit den Originalen der im Zeitraum eingegangenen Rechnungen (Eingangsdatum, Berliner Kalendertage) und einer Tabelle ohne interne Notizen in ein absolutes, vorhandenes Verzeichnis schreiben (nie überschrieben); höchstens 2.000 Dateien und 500 MB, 10 Aufrufe je Minute und Firma. `dryRun` liefert nur Anzahl und Größe und unterliegt dem Aufruflimit nicht | „Exportiere die Eingangsrechnungen des Quartals." |
 
@@ -344,7 +347,7 @@ Anlagen (XML/PDF) aus dem eigens eingerichteten Rechnungs-Postfach sichten. Die 
 | `get_inbound_mailbox_status` | Status des Postfachs: ein/aus, Server, maskierter Benutzer, Ordner, Abrufbeginn, erlaubte Absender-Domains, letzter Test und Lauf (feste Codes), Kontingent der Sichtung; nie Zugangsdaten | „Läuft der Postfach-Abruf?" |
 | `list_inbound_mail` | Anlagen auflisten (neueste zuerst; Filter `status`: `INBOX`, `ACCEPTED`, `DISCARDED`, `DUPLICATE`, `SKIPPED`; `updatedSince` und `cursor` für den Abgleich) | „Was wartet im Postfach auf Sichtung?" |
 | `get_inbound_mail` | Eine Anlage mit Herkunft (Absender-Domain, Betreff, Empfang, Abruf), Vorschau und Entscheidungsstand | „Zeig mir diese Anlage." |
-| `accept_inbound_mail` | Anlage als Eingangsrechnung übernehmen (write-once-Ablage, nie gelöscht, nichts gebucht); höchstens 60 je Minute und Firma | „Übernimm diese Anlage." |
+| `accept_inbound_mail` | Anlage als Eingangsrechnung übernehmen (write-once-Ablage, nie gelöscht, nichts gebucht; optional `docType`); höchstens 60 je Minute und Firma | „Übernimm diese Anlage." |
 | `discard_inbound_mail` | Anlage verwerfen (optional `reason`; protokolliert, 30 Tage umkehrbar) | „Verwirf die Werbung." |
 | `restore_inbound_mail` | Verworfene Anlage zurück in die Sichtung holen | „Hol die Anlage zurück." |
 

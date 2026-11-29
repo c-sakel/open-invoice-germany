@@ -35,14 +35,14 @@ export const spec = {
   patch: {
     path: "/api/v1/IncomingInvoice/{id}",
     method: "PATCH",
-    summary: "Eingangsrechnung bearbeiten: Kontakt zuordnen, interne Notiz, Kopfdaten von Hand (nur wenn die Datei keine liefert)",
+    summary: "Eingangsrechnung bearbeiten: Kontakt zuordnen, interne Notiz, Belegtyp (`docType`), Kopfdaten von Hand (nur wenn die Datei keine liefert), optional mit `extractionId` des übernommenen Ausleseergebnisses",
     scope: "write",
     request: { body: incomingPatchSchema },
     response: apiDataResponseSchema(incomingDetailSchema),
     errors: [400, 401, 403, 404, 409, 422, 429, 500],
     errorNotes: {
       409: "STATUS_LOCKED (Zuordnung/Kopfdaten nur bei NEW und CHECKED) oder STATUS_CONFLICT; fachlicher Code in error.reason.",
-      422: "CONTACT_NOT_FOUND (Kontakt nicht gefunden) oder MANUAL_NOT_ALLOWED (die Datei enthaelt bereits Kopfdaten).",
+      422: "CONTACT_NOT_FOUND, MANUAL_NOT_ALLOWED, DOC_TYPE_FROM_FILE (bei E-Rechnung gilt der Typ der Datei), NUMBER_REQUIRED, MANUAL_SUM_MISMATCH oder EXTRACTION_NOT_FOUND; Code in error.reason.",
     },
   },
 } satisfies Record<string, RouteSpec>;

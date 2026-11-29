@@ -6,10 +6,31 @@
  * und Felder in `details`; zu grosse Uebergabe 413. Alle anderen Fehler laufen durch das allgemeine Mapping von withApi.
  */
 import { NextResponse } from "next/server";
-import { IncomingBusyError, IncomingDuplicateError, IncomingFormatError, IncomingWorkflowError } from "@/domain/incoming/errors";
+import { ExtractionError, IncomingBusyError, IncomingDuplicateError, IncomingFormatError, IncomingWorkflowError, type ExtractionErrorCode } from "@/domain/incoming/errors";
 import { IncomingHandoverTooLargeError } from "@/domain/incoming/handover";
 
+/** Auslesefehler -> HTTP: Zustand/Konfiguration 409, Tageslimit 429, nicht auslesbar 422, Auslesedienst 502 (fester Text, nie Antwortinhalt). */
+const EXTRACTION_HTTP: Record<ExtractionErrorCode, { status: number; code: "CONFLICT" | "RATE_LIMITED" | "UNPROCESSABLE" | "INTERNAL" }> = {
+  NOT_ENABLED: { status: 409, code: "CONFLICT" },
+  E_INVOICE_AUTHORITATIVE: { status: 409, code: "CONFLICT" },
+  STATUS_LOCKED: { status: 409, code: "CONFLICT" },
+  LIMIT_REACHED: { status: 429, code: "RATE_LIMITED" },
+  RATE_LIMITED: { status: 429, code: "RATE_LIMITED" },
+  NO_CONTENT: { status: 422, code: "UNPROCESSABLE" },
+  TOO_LARGE: { status: 422, code: "UNPROCESSABLE" },
+  HOST_NOT_ALLOWED: { status: 502, code: "INTERNAL" },
+  NETWORK_BLOCKED: { status: 502, code: "INTERNAL" },
+  AUTH: { status: 502, code: "INTERNAL" },
+  SERVER: { status: 502, code: "INTERNAL" },
+  TIMEOUT: { status: 502, code: "INTERNAL" },
+  INVALID_RESPONSE: { status: 502, code: "INTERNAL" },
+};
+
 export function incomingErrorResponse(e: unknown): NextResponse | null {
+  if (e instanceof ExtractionError) {
+    const m = EXTRACTION_HTTP[e.code];
+    return NextResponse.json({ error: { code: m.code, message: e.message, reason: e.code } }, { status: m.status, ...(m.status === 429 ? { headers: { "Retry-After": "60" } } : {}) });
+  }
   if (e instanceof IncomingFormatError) {
     if (e.code === "TOO_LARGE") return NextResponse.json({ error: { code: "PAYLOAD_TOO_LARGE", message: e.message, reason: e.code } }, { status: 413 });
     return NextResponse.json({ error: { code: "UNPROCESSABLE", message: e.message, reason: e.code } }, { status: 422 });

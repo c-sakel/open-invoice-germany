@@ -14,7 +14,9 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { NotFoundError } from "@/domain/errors";
 import { RateLimitError, rateLimit } from "@/lib/rate-limit";
 import { decodeIncomingBase64 } from "@/domain/incoming/base64";
-import { IncomingBusyError, IncomingDuplicateError, IncomingFormatError, IncomingWorkflowError } from "@/domain/incoming/errors";
+import { ExtractionError, IncomingBusyError, IncomingDuplicateError, IncomingFormatError, IncomingWorkflowError } from "@/domain/incoming/errors";
+import { extractIncoming } from "@/domain/incoming/extract/run";
+import { getIncomingExtractions, getExtractionStatus, loadIncomingExtractions } from "@/domain/incoming/extract/read";
 import { buildIncomingHandoverFile, IncomingHandoverTooLargeError, planIncomingHandover, removeIncomingHandoverFile } from "@/domain/incoming/handover";
 import { changeIncomingStatus } from "@/domain/incoming/status";
 import { createContactFromIncoming } from "@/domain/incoming/supplier";
@@ -23,6 +25,7 @@ import { MAX_INCOMING_MCP_BYTES, MAX_MCP_LINES } from "@/domain/incoming/limits"
 import { getIncomingInvoiceDetail, listIncomingInvoices } from "@/domain/incoming/list";
 import { receiveIncomingInvoice } from "@/domain/incoming/receive";
 import { requestIncomingValidation } from "@/domain/incoming/validate";
+import { serializeExtractionRow, serializeExtractionStatus, serializeIncomingExtractions } from "@/api/serializers/extraction";
 import { serializeCreatedContact, serializeIncomingDetail, serializeIncomingHeader, serializeReceiveResult, serializeValidateResult } from "@/api/serializers/incoming";
 import {
   INCOMING_DUE_FILTERS,
@@ -30,12 +33,14 @@ import {
   INCOMING_STATUSES,
   INCOMING_VALIDATION_STATUSES,
   incomingContactInputSchema,
+  incomingDocTypeSchema,
   incomingHandoverQuerySchema,
   incomingPatchFieldsSchema,
   incomingPatchSchema,
   incomingReceiveInputSchema,
   incomingStatusInputSchema,
 } from "@/schemas/incoming";
+import { extractInputSchema } from "@/schemas/extraction";
 import { OutputDirError, resolveOutputDir } from "./output-dir";
 import type { McpToolsContext, Result } from "./context";
 
@@ -49,6 +54,7 @@ function incomingFailure(ctx: McpToolsContext, e: unknown): Result {
     const fields = Array.isArray(e.details?.fields) ? ` Fehlende Angaben: ${e.details.fields.map(String).join(", ")}.` : "";
     return ctx.fail(`${e.message} (${e.code})${fields}`);
   }
+  if (e instanceof ExtractionError) return ctx.fail(`${e.message} (${e.code})`);
   if (e instanceof IncomingHandoverTooLargeError) return ctx.fail(`${e.message} (PAYLOAD_TOO_LARGE)`);
   if (e instanceof OutputDirError) return ctx.fail(e.message);
   if (e instanceof IncomingBusyError || e instanceof NotFoundError) return ctx.fail(e.message);
@@ -60,6 +66,7 @@ function incomingFailure(ctx: McpToolsContext, e: unknown): Result {
 const mcpReceiveInputSchema = z.object({
   contentBase64: z.string().min(1).max(Math.ceil((MAX_INCOMING_MCP_BYTES * 4) / 3) + 16, `Die Datei ist zu gross (maximal 2 MB).${TOO_LARGE_HINT}`),
   fileName: incomingReceiveInputSchema.shape.fileName,
+  docType: incomingReceiveInputSchema.shape.docType,
 });
 const MCP_RECEIVE_PER_MINUTE = 60;
 
@@ -74,7 +81,7 @@ export function registerIncomingTools(server: McpServer, ctx: McpToolsContext): 
       title: "Eingangsrechnung annehmen",
       description:
         "Nimmt eine Eingangsrechnung (XML nach UBL/CII, PDF mit eingebetteter XML oder Bild) als Base64 an (`contentBase64`, dekodiert höchstens 2 MB; größere Dateien über REST oder die Oberfläche). " +
-        "Die Datei wird unverändert und unveränderlich abgelegt und nie gelöscht. Es wird nichts gebucht. Dieselbe Datei wird nur einmal angenommen.",
+        "Die Datei wird unverändert und unveränderlich abgelegt und nie gelöscht. Es wird nichts gebucht. Dieselbe Datei wird nur einmal angenommen. Optional `docType` (INVOICE, RECEIPT, CREDIT_NOTE, OWN_RECEIPT, OTHER); bei einer E-Rechnung gilt der Typ der Datei.",
       inputSchema: mcpReceiveInputSchema.shape,
     },
     async (args): Promise<Result> => {
@@ -83,7 +90,7 @@ export function registerIncomingTools(server: McpServer, ctx: McpToolsContext): 
         rateLimit(`incoming-receive-mcp:${org.id}`, { limit: MCP_RECEIVE_PER_MINUTE, windowMs: 60_000 });
         const input = mcpReceiveInputSchema.parse(args);
         const bytes = decodeIncomingBase64(input.contentBase64, MAX_INCOMING_MCP_BYTES);
-        const result = await receiveIncomingInvoice(org.id, bytes, { fileName: input.fileName, channel: "MCP", actor: MCP_ACTOR });
+        const result = await receiveIncomingInvoice(org.id, bytes, { fileName: input.fileName, channel: "MCP", actor: MCP_ACTOR, ...(input.docType !== undefined ? { docType: input.docType } : {}) });
         return json(serializeReceiveResult(result));
       } catch (e) {
         return incomingFailure(ctx, e);
@@ -96,12 +103,13 @@ export function registerIncomingTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Eingangsrechnungen auflisten",
       description:
-        "Listet Eingangsrechnungen (neueste zuerst; Beträge in Cent). Filter: Status, Prüfstatus, Art, Eingang von/bis (YYYY-MM-DD), Lieferant (Teiltext), Fälligkeit (`due`), zugeordneter Kontakt. " +
+        "Listet Eingangsrechnungen (neueste zuerst; Beträge in Cent). Filter: Status, Prüfstatus, Art, Belegtyp (`docType`), Eingang von/bis (YYYY-MM-DD), Lieferant (Teiltext), Fälligkeit (`due`), zugeordneter Kontakt. " +
         "Mit `updatedSince` (ISO 8601 mit Zone) und `cursor` aus `nextCursor` Abgleich nach Änderungszeit.",
       inputSchema: {
         status: z.enum(INCOMING_STATUSES).optional(),
         validationStatus: z.enum(INCOMING_VALIDATION_STATUSES).optional(),
         kind: z.enum(INCOMING_KINDS).optional(),
+        docType: incomingDocTypeSchema.optional().describe("Belegtyp"),
         receivedFrom: z.string().optional(),
         receivedTo: z.string().optional(),
         supplier: z.string().max(100).optional(),
@@ -187,8 +195,8 @@ export function registerIncomingTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Eingangsrechnung bearbeiten",
       description:
-        "Ordnet einen Kontakt zu (`supplierContactId`, null löst die Zuordnung), setzt die interne Notiz (nie in Exporten, Mails oder Dokumenten) und erfasst Kopfdaten von Hand (`manual`), " +
-        "aber nur wenn die Datei keine Nummer und keinen Betrag liefert. Zuordnung und Kopfdaten nur bei NEW und CHECKED. Mindestens ein Feld.",
+        "Ordnet einen Kontakt zu (`supplierContactId`, null löst die Zuordnung), setzt die interne Notiz (nie in Exporten, Mails oder Dokumenten), den Belegtyp (`docType`, bei E-Rechnung gilt der Typ der Datei) und erfasst Kopfdaten von Hand (`manual`), " +
+        "aber nur wenn die Datei keine Nummer und keinen Betrag liefert (`extractionId` nennt das übernommene Ausleseergebnis, wird protokolliert). Zuordnung und Kopfdaten nur bei NEW und CHECKED. Mindestens ein Feld.",
       inputSchema: { incomingInvoiceId: idSchema, ...incomingPatchFieldsSchema.shape },
     },
     async (args): Promise<Result> => {
@@ -219,6 +227,64 @@ export function registerIncomingTools(server: McpServer, ctx: McpToolsContext): 
         const r = await createContactFromIncoming(org.id, incomingInvoiceId, incomingContactInputSchema.parse(input), MCP_ACTOR);
         const detail = await getIncomingInvoiceDetail(org.id, incomingInvoiceId, { ibanMode: "masked", maxLines: MAX_MCP_LINES });
         return json(serializeCreatedContact({ contactId: r.contactId, detail }));
+      } catch (e) {
+        return incomingFailure(ctx, e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "extract_incoming_invoice",
+    {
+      title: "Eingangsrechnung auslesen",
+      description:
+        "Liest die Kopfdaten eines Belegs aus: `mode` LOCAL (E-Rechnung bzw. PDF-Text auf diesem Server) oder AI (konfigurierter Auslesedienst, nur wenn eingeschaltet, mit Tageslimit; nicht bei E-Rechnungen). " +
+        "Legt genau eine unveränderliche Ergebniszeile an; die Rechnung wird nicht geändert, das Ergebnis ist nur ein Vorschlag (IBAN maskiert). Nur bei NEW und CHECKED.",
+      inputSchema: { incomingInvoiceId: idSchema, ...extractInputSchema.shape },
+    },
+    async (args): Promise<Result> => {
+      try {
+        const org = await ctx.requireOrg();
+        const { incomingInvoiceId, ...rest } = args;
+        const input = extractInputSchema.parse(rest);
+        const run = await extractIncoming(org.id, incomingInvoiceId, { mode: input.mode, trigger: "MCP", actor: MCP_ACTOR });
+        const row = (await loadIncomingExtractions(org.id, incomingInvoiceId)).find((r) => r.id === run.id);
+        if (row === undefined) throw new NotFoundError("Eingangsrechnung nicht gefunden.");
+        return json({ extraction: serializeExtractionRow(row), plausible: run.plausible });
+      } catch (e) {
+        return incomingFailure(ctx, e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_incoming_extraction",
+    {
+      title: "Ausleseergebnisse abrufen",
+      description: "Liefert die Ausleseergebnisse eines Belegs (ohne Rohdaten; Quelle, Status, Hinweise, Zeitpunkt, Modell, Dauer) und den zusammengeführten Vorschlag mit Herkunft je Feld. IBAN maskiert.",
+      inputSchema: { incomingInvoiceId: idSchema },
+    },
+    async ({ incomingInvoiceId }): Promise<Result> => {
+      try {
+        const org = await ctx.requireOrg();
+        return json(serializeIncomingExtractions(await getIncomingExtractions(org.id, incomingInvoiceId)));
+      } catch (e) {
+        return incomingFailure(ctx, e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_extraction_status",
+    {
+      title: "Status der KI-Auslesung",
+      description: "Liefert den Status der KI-Auslesung (eingeschaltet, Host, Modell, Tageslimit, heute genutzt). Kein Schlüssel, keine volle Adresse; eingestellt wird nur in der Oberfläche.",
+      inputSchema: {},
+    },
+    async (): Promise<Result> => {
+      try {
+        const org = await ctx.requireOrg();
+        return json(serializeExtractionStatus(await getExtractionStatus(org.id)));
       } catch (e) {
         return incomingFailure(ctx, e);
       }
