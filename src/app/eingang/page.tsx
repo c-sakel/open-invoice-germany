@@ -10,18 +10,20 @@ import { IncomingDropzone } from "@/components/incoming/IncomingDropzone";
 import { IncomingList } from "@/components/incoming/IncomingList";
 import { IncomingHandoverForm } from "@/components/incoming/IncomingHandoverForm";
 import { AutoRefresh } from "@/components/incoming/AutoRefresh";
-import { INCOMING_TABS, VALIDATION_FILTERS, tabFilter, type IncomingTab, type ValidationFilter } from "@/components/incoming/incoming-ui";
+import { INCOMING_TABS, VALIDATION_FILTERS, parseDocTypeFilter, tabFilter, type IncomingTab, type ValidationFilter } from "@/components/incoming/incoming-ui";
+import { asDocType } from "@/domain/incoming/doc-type";
 
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 50;
 
-export default async function EingangPage({ searchParams }: { searchParams: Promise<{ tab?: string; pruefung?: string; page?: string; quelle?: string }> }) {
-  const { tab: rawTab, pruefung: rawPruefung, page: rawPage, quelle } = await searchParams;
+export default async function EingangPage({ searchParams }: { searchParams: Promise<{ tab?: string; pruefung?: string; page?: string; quelle?: string; belegtyp?: string }> }) {
+  const { tab: rawTab, pruefung: rawPruefung, page: rawPage, quelle, belegtyp: rawBelegtyp } = await searchParams;
   // Link aus den Benachrichtigungen des Postfach-Abrufs.
   if (quelle === "postfach") redirect("/eingang/postfach");
   const tab: IncomingTab = INCOMING_TABS.find((t) => t === rawTab) ?? "ALL";
   const pruefung: ValidationFilter | null = VALIDATION_FILTERS.find((v) => v === rawPruefung) ?? null;
+  const belegtyp = parseDocTypeFilter(rawBelegtyp);
   const page = Math.max(1, Math.floor(Number(rawPage ?? "1")) || 1);
   const org = await getActiveOrg();
   const now = new Date();
@@ -32,6 +34,7 @@ export default async function EingangPage({ searchParams }: { searchParams: Prom
       {
         ...tabFilter(tab),
         ...(pruefung ? { validationStatus: pruefung } : {}),
+        ...(belegtyp ? { docType: belegtyp } : {}),
         limit: PAGE_SIZE,
         offset: (page - 1) * PAGE_SIZE,
       },
@@ -42,7 +45,7 @@ export default async function EingangPage({ searchParams }: { searchParams: Prom
     dbInternal.inboundMailboxSettings.findUnique({ where: { orgId: org.id }, select: { id: true } }),
   ]);
   const mailboxOpen = mailbox ? await dbInternal.inboundMailAttachment.count({ where: { orgId: org.id, status: "INBOX" } }) : null;
-  const rows = data.rows.map(serializeIncomingHeader);
+  const rows = data.rows.map((r) => ({ ...serializeIncomingHeader(r), docType: asDocType(r.docType) }));
   const contactIds = [...new Set(rows.map((r) => r.supplierContactId).filter((v): v is string => v !== null))];
   const contacts =
     contactIds.length === 0 ? [] : await dbInternal.customer.findMany({ where: { orgId: org.id, id: { in: contactIds } }, select: { id: true, name: true } });
@@ -52,8 +55,8 @@ export default async function EingangPage({ searchParams }: { searchParams: Prom
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Eingang"
-        subtitle="Eingangsrechnungen ablegen, prüfen, freigeben und an die Buchhaltung übergeben. Die Originaldatei wird unverändert aufbewahrt und nie gelöscht."
+        title="Belege"
+        subtitle="Belege (Rechnungen, Quittungen, Gutschriften, Eigenbelege) ablegen, fotografieren, prüfen, freigeben und an die Buchhaltung übergeben. Die Originaldatei wird unverändert aufbewahrt und nie gelöscht."
       />
       <IncomingDropzone />
       <IncomingHandoverForm defaultFrom={`${today.slice(0, 8)}01`} defaultTo={today} />
@@ -66,7 +69,7 @@ export default async function EingangPage({ searchParams }: { searchParams: Prom
         </p>
       ) : null}
       <AutoRefresh active={(validationCounts.PENDING ?? 0) > 0} />
-      <IncomingList rows={rows} tab={tab} counts={counts} validationCounts={validationCounts} pruefung={pruefung} page={page} pageCount={pageCount} today={today} contactNames={contactNames} />
+      <IncomingList rows={rows} tab={tab} counts={counts} validationCounts={validationCounts} pruefung={pruefung} belegtyp={belegtyp} page={page} pageCount={pageCount} today={today} contactNames={contactNames} />
     </div>
   );
 }

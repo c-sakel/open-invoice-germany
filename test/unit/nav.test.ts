@@ -67,3 +67,20 @@ describe("SETTINGS_GROUPS", () => {
     expect(SETTINGS_ITEMS.find((i) => i.key === "datev")?.href).toBe("/einstellungen/datev");
   });
 });
+
+describe("nav — Belege und Einstellungsreiter Auslesen", () => {
+  it("Belege zeigt auf /eingang, ein Eintrag „Eingang“ gibt es nicht mehr", () => {
+    const items = NAV_GROUPS.flatMap((g) => g.items);
+    const belege = items.find((i) => i.label === "Belege");
+    expect(belege?.href).toBe("/eingang");
+    expect(items.some((i) => i.label === "Eingang")).toBe(false);
+    expect(activeGroupKey("/eingang/abc", "")).toBe("verkauf");
+  });
+  it("Einstellungsreiter auslesen steht in SETTINGS_ITEMS und in genau einer Gruppe (System)", () => {
+    const item = SETTINGS_ITEMS.find((i) => i.key === "auslesen");
+    expect(item?.href).toBe("/einstellungen/auslesen");
+    const groups = SETTINGS_GROUPS.filter((g) => g.keys.includes("auslesen"));
+    expect(groups.map((g) => g.label)).toEqual(["System"]);
+  });
+});
+

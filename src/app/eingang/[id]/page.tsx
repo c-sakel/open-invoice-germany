@@ -13,6 +13,9 @@ import { IncomingWorkflow } from "@/components/incoming/IncomingWorkflow";
 import { IncomingSupplier } from "@/components/incoming/IncomingSupplier";
 import { IncomingPayment } from "@/components/incoming/IncomingPayment";
 import { IncomingManualHeader } from "@/components/incoming/IncomingManualHeader";
+import { IncomingBelegPanel } from "@/components/incoming/IncomingBelegPanel";
+import { getIncomingExtractions } from "@/domain/incoming/extract/read";
+import { getExtractionStatus } from "@/domain/extraction/status";
 import { IncomingNote } from "@/components/incoming/IncomingNote";
 import { IncomingHistory } from "@/components/incoming/IncomingHistory";
 import { girocodeImages } from "@/components/incoming/girocode-image";
@@ -34,7 +37,7 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
     if (e instanceof ArchiveTamperedError) {
       return (
         <div className="space-y-6">
-          <PageHeader title="Eingangsrechnung" backHref="/eingang" backLabel="Eingang" />
+          <PageHeader title="Beleg" backHref="/eingang" backLabel="Belege" />
           <p role="alert" className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-900">
             Die archivierte Datei stimmt nicht mit ihrer Prüfsumme überein. Es wird nichts angezeigt und nichts ausgegeben.
           </p>
@@ -46,8 +49,11 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
 
   const editable = EDITABLE_STATUSES.includes(detail.status);
   const manualShown = manualAllowed(detail);
+  const plain = detail.kind === "OTHER";
+  const [extractions, aiStatus] = await Promise.all([getIncomingExtractions(org.id, id), getExtractionStatus(org.id)]);
+  const runs = extractions.rows.slice(0, 5).map((r) => ({ id: r.id, source: r.source, status: r.status, reason: r.reason, createdAt: r.createdAt.toISOString() }));
   const images = detail.payment ? await girocodeImages(detail.payment.girocodes) : [];
-  const title = detail.supplierName ?? detail.manual?.supplierName ?? detail.supplierContact?.name ?? "Eingangsrechnung";
+  const title = detail.supplierName ?? detail.manual?.supplierName ?? detail.supplierContact?.name ?? "Beleg";
 
   return (
     <div className="space-y-6">
@@ -55,11 +61,11 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
         title={title}
         subtitle={
           <span className="[overflow-wrap:anywhere]">
-            {`${statusLabel(detail.status)} · Nummer ${detail.number ?? detail.manual?.number ?? "–"} · Eingang ${formatReceivedAt(detail.receivedAt)} · ${formatLabel(detail)}`}
+            {`${statusLabel(detail.status)} · ${detail.view.docTypeLabel} · Nummer ${detail.number ?? detail.manual?.number ?? "–"} · Eingang ${formatReceivedAt(detail.receivedAt)} · ${formatLabel(detail)}`}
           </span>
         }
         backHref="/eingang"
-        backLabel="Eingang"
+        backLabel="Belege"
         actions={
           <Link href={`/eingang/${detail.id}/druck`} className="rounded-md border border-rule-strong px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
             Druckansicht
@@ -80,7 +86,7 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
         <p role="note" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-sm text-ink">
           Mögliche Dublette: gleiche Rechnungsnummer vom selben Lieferanten.{" "}
           <Link href={`/eingang/${detail.duplicateOfId}`} className="underline">
-            Zum früheren Eingang
+            Zum früheren Beleg
           </Link>
         </p>
       ) : null}
@@ -88,7 +94,25 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
       <IncomingWorkflow id={detail.id} workflow={detail.workflow} allowedActions={detail.allowedActions} paidNote={detail.paidNote} today={berlinDateKey(new Date())} />
       <IncomingSupplier id={detail.id} editable={editable} contact={detail.supplierContact} suggestions={detail.suggestions} />
       <IncomingPayment payment={detail.payment} images={images} skonto={detail.skonto} ibanWarning={detail.ibanWarning} />
-      {manualShown ? <IncomingManualHeader id={detail.id} manual={detail.manual} editable={editable} /> : null}
+      <IncomingBelegPanel
+        id={detail.id}
+        docType={detail.view.docType}
+        editable={editable}
+        plain={plain}
+        ai={{ enabled: aiStatus.enabled, host: aiStatus.endpointHost, usedToday: aiStatus.usedToday, dailyLimit: aiStatus.dailyLimit }}
+        runs={runs}
+      />
+      {manualShown ? (
+        <IncomingManualHeader
+          key={`${JSON.stringify(detail.manual)}|${runs[0]?.id ?? ""}`}
+          id={detail.id}
+          manual={detail.manual}
+          editable={editable}
+          docType={detail.view.docType}
+          merged={extractions.merged}
+          prefill={plain}
+        />
+      ) : null}
       <IncomingNote id={detail.id} initial={detail.internalNote} />
 
       <ValidationResult status={detail.validationStatus} validation={detail.validation} />

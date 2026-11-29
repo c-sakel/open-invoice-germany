@@ -1,46 +1,72 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { updateIncomingAction } from "@/app/eingang/actions";
 import { Button } from "@/components/ui/Button";
 import { inputCls } from "@/components/forms/fields";
-import { parseDecimalInput } from "@/lib/money";
-import { formatIncomingMoney, formatIsoDay } from "./incoming-ui";
+import type { MergedSuggestion } from "@/domain/incoming/extract/merge";
+import { extractionHintText, formatIncomingMoney, formatIsoDay, numberRequiredFor } from "./incoming-ui";
+import {
+  IBAN_UNCONFIRMED_NOTE,
+  MAX_MASK_TAX_ROWS,
+  ORIGIN_MARK,
+  activeMarks,
+  ibanConfirmedAfterEdit,
+  initialMask,
+  maskToManual,
+  type MaskField,
+  type MaskManual,
+  type MaskState,
+} from "./manual-mask";
 
-export interface ManualView {
-  supplierName: string;
-  number?: string;
-  issueDate: string;
-  grossCents: number;
-  currency: string;
-  dueDate?: string;
-}
+export type ManualView = MaskManual;
 
 interface Props {
   id: string;
   manual: ManualView | null;
   /** Nur in Neu und Geprüft änderbar. */
   editable: boolean;
+  /** Belegtyp; bei Rechnung und Gutschrift ist die Belegnummer Pflicht. */
+  docType?: string;
+  /** Zusammengeführte Ausleseergebnisse (Vorschläge). */
+  merged?: MergedSuggestion | null;
+  /** Vorschläge in leere Felder eintragen (nur für Belege ohne E-Rechnung). */
+  prefill?: boolean;
 }
 
-/** Kopfdaten von Hand für Dateien ohne lesbare Nummer und Betrag (PDF/Bild). Sie sind immer als "von Hand" gekennzeichnet. */
-export function IncomingManualHeader({ id, manual, editable }: Props) {
+/**
+ * Kopfdaten von Hand für Belege ohne lesbare Nummer und Betrag (PDF/Bild). Vorschläge aus dem Auslesen füllen nur leere Felder und
+ * tragen ihre Herkunft; eine Übernahme gibt es erst mit „Kopfdaten speichern“. Alle Werte sind als „von Hand“ gekennzeichnet.
+ */
+export function IncomingManualHeader({ id, manual, editable, docType = "INVOICE", merged = null, prefill = false }: Props) {
   const router = useRouter();
-  const [supplierName, setSupplierName] = useState(manual?.supplierName ?? "");
-  const [number, setNumber] = useState(manual?.number ?? "");
-  const [issueDate, setIssueDate] = useState(manual?.issueDate ?? "");
-  const [gross, setGross] = useState(manual ? (manual.grossCents / 100).toFixed(2).replace(".", ",") : "");
-  const [currency, setCurrency] = useState(manual?.currency ?? "EUR");
-  const [dueDate, setDueDate] = useState(manual?.dueDate ?? "");
+  const uid = useId();
+  const initial = useMemo(() => initialMask(manual, merged, prefill), [manual, merged, prefill]);
+  const [s, setS] = useState<MaskState>(initial.state);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function send(value: unknown) {
+  const marks = activeMarks(s, initial);
+  const set = <K extends keyof MaskState>(k: K, v: MaskState[K]) => setS((cur) => ({ ...cur, [k]: v }));
+  const markId = (f: MaskField) => `${uid}-${f}-mark`;
+  const describedBy = (f: MaskField) => (marks[f] ? markId(f) : undefined);
+  const mark = (field: MaskField): ReactNode => {
+    const origin = marks[field];
+    if (!origin) return null;
+    const text = field === "iban" && merged?.ibanUnconfirmed ? `${ORIGIN_MARK[origin]} (unbestätigt)` : ORIGIN_MARK[origin];
+    return (
+      <span id={markId(field)} className="w-fit rounded bg-pen/10 px-1.5 py-0.5 text-xs font-normal text-ink-soft">
+        {text}
+      </span>
+    );
+  };
+
+  async function send(value: unknown, extractionId?: string) {
     setBusy(true);
     setError(null);
     try {
-      const r = await updateIncomingAction(id, { manual: value });
+      const r = await updateIncomingAction(id, { manual: value, ...(extractionId ? { extractionId } : {}) });
       if (!r.ok) setError(r.error);
       else router.refresh();
     } catch {
@@ -51,13 +77,18 @@ export function IncomingManualHeader({ id, manual, editable }: Props) {
   }
 
   function save() {
-    const cents = parseDecimalInput(gross, 2);
-    if (cents === null || cents < 0) {
-      setError("Bitte den Bruttobetrag als Zahl angeben, z. B. 119,00.");
+    const r = maskToManual(s);
+    if (!r.ok) {
+      setError(r.error);
       return;
     }
-    void send({ supplierName, number, issueDate, grossCents: cents, currency: currency.trim().toUpperCase(), ...(dueDate !== "" ? { dueDate } : {}) });
+    void send(r.manual, initial.extractionId ?? undefined);
   }
+
+  const hints = prefill && merged ? merged.hints : [];
+  const unplausible = prefill && merged !== null && !merged.plausible && !hints.includes("SUM_MISMATCH");
+  const ibanOpen = s.iban.trim() !== "" && !s.ibanConfirmed;
+  const addRow = () => setS((cur) => (cur.taxes.length >= MAX_MASK_TAX_ROWS ? cur : { ...cur, taxes: [...cur.taxes, { rate: "", net: "", tax: "" }] }));
 
   return (
     <section aria-label="Kopfdaten von Hand" className="space-y-3 rounded-md border border-rule bg-paper p-4 text-sm">
@@ -83,30 +114,119 @@ export function IncomingManualHeader({ id, manual, editable }: Props) {
             save();
           }}
         >
+          {Object.keys(initial.origins).length > 0 ? (
+            <p role="note" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-ink sm:col-span-2">
+              Die markierten Felder sind Vorschläge aus dem Auslesen und noch nicht übernommen. Bitte mit dem Beleg abgleichen; erst „Kopfdaten speichern“ übernimmt sie.
+            </p>
+          ) : null}
+          {hints.length > 0 || unplausible ? (
+            <ul aria-label="Hinweise zum Auslesen" className="list-disc space-y-1 rounded-md border border-red-300 bg-red-50 py-2 pr-3 pl-7 text-red-900 sm:col-span-2">
+              {hints.map((h) => (
+                <li key={h}>{extractionHintText(h)}</li>
+              ))}
+              {unplausible ? <li>Das Ergebnis ist nicht ganz stimmig. Bitte die Angaben am Beleg prüfen.</li> : null}
+            </ul>
+          ) : null}
+
           <label className="flex flex-col gap-1 sm:col-span-2">
             <span className="font-medium text-ink-soft">Lieferant</span>
-            <input className={inputCls} required maxLength={200} value={supplierName} onChange={(e) => setSupplierName(e.target.value)} />
+            <input className={inputCls} required maxLength={200} value={s.supplierName} aria-describedby={describedBy("supplierName")} onChange={(e) => set("supplierName", e.target.value)} />
+            {mark("supplierName")}
           </label>
           <label className="flex flex-col gap-1">
-            <span className="font-medium text-ink-soft">Rechnungsnummer</span>
-            <input className={inputCls} required maxLength={100} value={number} onChange={(e) => setNumber(e.target.value)} />
+            <span className="font-medium text-ink-soft">USt-IdNr. des Lieferanten (optional)</span>
+            <input className={inputCls} maxLength={20} value={s.supplierVatId} aria-describedby={describedBy("supplierVatId")} onChange={(e) => set("supplierVatId", e.target.value)} />
+            {mark("supplierVatId")}
           </label>
           <label className="flex flex-col gap-1">
-            <span className="font-medium text-ink-soft">Rechnungsdatum</span>
-            <input type="date" className={inputCls} required value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
+            <span className="font-medium text-ink-soft">{numberRequiredFor(docType) ? "Belegnummer" : "Belegnummer (optional)"}</span>
+            <input className={inputCls} required={numberRequiredFor(docType)} maxLength={100} value={s.number} aria-describedby={describedBy("number")} onChange={(e) => set("number", e.target.value)} />
+            {mark("number")}
           </label>
           <label className="flex flex-col gap-1">
-            <span className="font-medium text-ink-soft">Bruttobetrag</span>
-            <input className={inputCls} required inputMode="decimal" value={gross} onChange={(e) => setGross(e.target.value)} />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="font-medium text-ink-soft">Währung</span>
-            <input className={inputCls} required maxLength={3} value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} />
+            <span className="font-medium text-ink-soft">Belegdatum</span>
+            <input type="date" className={inputCls} required value={s.issueDate} aria-describedby={describedBy("issueDate")} onChange={(e) => set("issueDate", e.target.value)} />
+            {mark("issueDate")}
           </label>
           <label className="flex flex-col gap-1">
             <span className="font-medium text-ink-soft">Fällig am (optional)</span>
-            <input type="date" className={inputCls} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <input type="date" className={inputCls} value={s.dueDate} aria-describedby={describedBy("dueDate")} onChange={(e) => set("dueDate", e.target.value)} />
+            {mark("dueDate")}
           </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-medium text-ink-soft">Bruttobetrag</span>
+            <input className={inputCls} required inputMode="decimal" value={s.gross} aria-describedby={describedBy("gross")} onChange={(e) => set("gross", e.target.value)} />
+            {mark("gross")}
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-medium text-ink-soft">Währung</span>
+            <input className={inputCls} required maxLength={3} value={s.currency} aria-describedby={describedBy("currency")} onChange={(e) => set("currency", e.target.value.toUpperCase())} />
+            {mark("currency")}
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-medium text-ink-soft">Netto (optional)</span>
+            <input className={inputCls} inputMode="decimal" value={s.net} aria-describedby={describedBy("net")} onChange={(e) => set("net", e.target.value)} />
+            {mark("net")}
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-medium text-ink-soft">Steuer (optional)</span>
+            <input className={inputCls} inputMode="decimal" value={s.tax} aria-describedby={describedBy("tax")} onChange={(e) => set("tax", e.target.value)} />
+            {mark("tax")}
+          </label>
+
+          <fieldset className="space-y-2 sm:col-span-2" aria-describedby={describedBy("taxes")}>
+            <legend className="font-medium text-ink-soft">Steuer je Satz (optional, höchstens {MAX_MASK_TAX_ROWS})</legend>
+            {mark("taxes")}
+            {s.taxes.map((t, i) => (
+              <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] items-end gap-2">
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs text-ink-muted">Satz in %</span>
+                  <input className={inputCls} inputMode="decimal" value={t.rate} onChange={(e) => setS((c) => ({ ...c, taxes: c.taxes.map((x, j) => (j === i ? { ...x, rate: e.target.value } : x)) }))} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs text-ink-muted">Netto</span>
+                  <input className={inputCls} inputMode="decimal" value={t.net} onChange={(e) => setS((c) => ({ ...c, taxes: c.taxes.map((x, j) => (j === i ? { ...x, net: e.target.value } : x)) }))} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs text-ink-muted">Steuer</span>
+                  <input className={inputCls} inputMode="decimal" value={t.tax} onChange={(e) => setS((c) => ({ ...c, taxes: c.taxes.map((x, j) => (j === i ? { ...x, tax: e.target.value } : x)) }))} />
+                </label>
+                <Button variant="quiet" aria-label={`Steuersatz ${i + 1} entfernen`} onClick={() => setS((c) => ({ ...c, taxes: c.taxes.filter((_, j) => j !== i) }))}>
+                  Entfernen
+                </Button>
+              </div>
+            ))}
+            {s.taxes.length < MAX_MASK_TAX_ROWS ? (
+              <Button variant="quiet" onClick={addRow}>
+                Steuersatz hinzufügen
+              </Button>
+            ) : null}
+          </fieldset>
+
+          <div className="flex flex-col gap-1 sm:col-span-2">
+            <label className="flex flex-col gap-1">
+              <span className="font-medium text-ink-soft">IBAN des Lieferanten (optional)</span>
+              <input
+                className={inputCls}
+                maxLength={42}
+                autoComplete="off"
+                value={s.iban}
+                aria-describedby={[describedBy("iban"), ibanOpen ? `${uid}-iban-note` : undefined].filter(Boolean).join(" ") || undefined}
+                onChange={(e) => setS((cur) => ({ ...cur, iban: e.target.value, ibanConfirmed: ibanConfirmedAfterEdit(e.target.value, initial) }))}
+              />
+              {mark("iban")}
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={s.ibanConfirmed} disabled={s.iban.trim() === ""} onChange={(e) => set("ibanConfirmed", e.target.checked)} />
+              <span>IBAN mit dem Beleg abgeglichen</span>
+            </label>
+            {ibanOpen ? (
+              <p id={`${uid}-iban-note`} role="note" className="text-xs text-ink-muted">
+                {IBAN_UNCONFIRMED_NOTE}
+              </p>
+            ) : null}
+          </div>
+
           <div className="flex flex-wrap items-end gap-2 sm:col-span-2">
             <Button variant="primary" type="submit" disabled={busy}>
               Kopfdaten speichern

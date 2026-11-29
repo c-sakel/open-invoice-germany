@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { classifyUploadReply, type UploadOutcome } from "./incoming-ui";
+import { DOC_TYPE_OPTIONS, classifyUploadReply, type UploadOutcome } from "./incoming-ui";
 import { CAPTURE_JPEG_QUALITY, CAPTURE_MAX_EDGE, addPages, fitWithin, movePage, removePage } from "./capture-ui";
 
 interface Page {
@@ -11,14 +11,6 @@ interface Page {
   file: File;
   url: string;
 }
-
-const DOC_TYPE_OPTIONS = [
-  { value: "INVOICE", label: "Rechnung" },
-  { value: "RECEIPT", label: "Quittung/Kassenbon" },
-  { value: "CREDIT_NOTE", label: "Gutschrift" },
-  { value: "OWN_RECEIPT", label: "Eigenbeleg" },
-  { value: "OTHER", label: "Sonstiger Beleg" },
-] as const;
 
 /** Lädt das Bild mit korrigierter Ausrichtung, skaliert und kodiert als JPEG; das Neukodieren entfernt EXIF/GPS. */
 async function toJpeg(file: File): Promise<Blob> {
@@ -104,7 +96,7 @@ export function CameraCapture() {
 
   return (
     <div className="space-y-3 rounded-md border border-rule-strong bg-paper px-4 py-4 text-sm">
-      <p className="text-ink-soft">Beleg fotografieren: mehrere Seiten werden zu einem PDF zusammengesetzt. Das Foto wird vor dem Senden neu kodiert; Standort und Kameradaten bleiben auf dem Gerät.</p>
+      <p className="text-ink-soft">Beleg fotografieren: mehrere Seiten werden zu einem PDF zusammengesetzt. Das Foto wird vor dem Senden neu kodiert und zusätzlich auf dem Server bereinigt; Standort und Kameradaten (EXIF) werden nicht gespeichert.</p>
       <input
         id="incoming-capture"
         ref={input}
@@ -118,7 +110,7 @@ export function CameraCapture() {
       />
       <div className="flex flex-wrap items-center gap-3">
         <label htmlFor="incoming-capture" className="cursor-pointer rounded-md border border-rule-strong px-3 py-1.5">
-          {pages.length === 0 ? "Foto aufnehmen" : "Seite hinzufügen"}
+          {pages.length === 0 ? "Kamera öffnen" : "Seite hinzufügen"}
         </label>
         <label className="flex items-center gap-2">
           Belegtyp
