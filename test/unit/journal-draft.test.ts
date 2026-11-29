@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { berlinMidnight } from "@/lib/berlin-time";
 import { AccountingError } from "@/domain/accounting/errors";
 import { MAX_JOURNAL_CENTS } from "@/domain/accounting/constants";
+import { TAX_CODE_LIST } from "@/domain/accounting/tax-code/codes";
 import { truncateJournalText, validateEntryDraft, type JournalEntryDraft, type JournalLineDraft } from "@/domain/accounting/journal/draft";
 
 const DAY = berlinMidnight(2423, 3, 15);
@@ -76,6 +77,20 @@ describe("validateEntryDraft", () => {
     expect(codeOf(() => validateEntryDraft(ok))).toBeNull();
     const bad = draft({ lines: [line(), line({ side: "C", accountNumber: 8400, amountCents: 11900, taxCode: "UST99" })] });
     expect(codeOf(() => validateEntryDraft(bad))).toBe("VALIDATION");
+  });
+
+  it("alle Schluessel der Codeliste erlaubt; Kennzahl muss zum Schluessel passen", () => {
+    for (const tc of TAX_CODE_LIST) {
+      const kz = [tc.vatKzBase, tc.vatKzTax, tc.vatKzInput].find((k) => k !== null);
+      const lines = [line({ taxCode: tc.code, vatKz: kz === undefined ? null : String(kz) }), line({ side: "C", accountNumber: 8400 })];
+      expect(codeOf(() => validateEntryDraft(draft({ lines })))).toBeNull();
+    }
+    const rc = [line({ taxCode: "RC13B_EU", vatKz: "47" }), line({ side: "C", accountNumber: 8400, taxCode: "RC13B_EU", vatKz: "67" })];
+    expect(codeOf(() => validateEntryDraft(draft({ lines: rc })))).toBeNull();
+    const wrong = [line({ taxCode: "UST19", vatKz: "86" }), line({ side: "C", accountNumber: 8400 })];
+    expect(codeOf(() => validateEntryDraft(draft({ lines: wrong })))).toBe("VALIDATION");
+    const noKz = [line({ taxCode: "UST0_KU", vatKz: "81" }), line({ side: "C", accountNumber: 8400 })];
+    expect(codeOf(() => validateEntryDraft(draft({ lines: noKz })))).toBe("VALIDATION");
   });
 
   it("abzugsfaehiger Anteil 0..10000 Basispunkte", () => {

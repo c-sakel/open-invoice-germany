@@ -8,6 +8,7 @@ import { AccountingError } from "@/domain/accounting/errors";
 import { MAX_JOURNAL_CENTS } from "@/domain/accounting/constants";
 import { JOURNAL_ORIGINS, JOURNAL_SIDES, type JournalOrigin, type JournalSide } from "@/schemas/accounting";
 import { berlinMidnight, berlinParts } from "@/lib/berlin-time";
+import { taxCodeByValue } from "@/domain/accounting/tax-code/codes";
 
 export interface JournalLineDraft {
   accountNumber: number;
@@ -68,31 +69,6 @@ export interface ValidatedEntryDraft {
   lines: ValidatedLineDraft[];
   totalCents: number;
 }
-
-/**
- * Steuerschluessel der festen Codeliste (Ausgang und Eingang). Muss mit `tax-code/codes.ts` uebereinstimmen;
- * nach dem Zusammenfuehren beider Staende durch die Liste aus `tax-code/codes.ts` ersetzen.
- */
-export const JOURNAL_TAX_CODES: ReadonlySet<string> = new Set([
-  "UST19",
-  "UST7",
-  "UST0_AUSFUHR",
-  "UST0_IGL",
-  "UST0_IG_LEISTUNG",
-  "UST0_13B",
-  "UST0_NICHT_STEUERBAR",
-  "UST0_KU",
-  "VST19",
-  "VST7",
-  "VST0",
-  "NO_VST",
-  "VST_NICHT_ABZ",
-  "RC13B_EU",
-  "RC13B_OTHER",
-  "IGE19",
-  "IGE7",
-  "EUST",
-]);
 
 /** Herkuenfte, die ohne Herkunfts-Id mit Pflichtbegruendung gebucht werden duerfen. */
 export const ORIGINS_WITHOUT_ID: ReadonlySet<JournalOrigin> = new Set<JournalOrigin>(["MANUAL", "IMPORT"]);
@@ -159,9 +135,12 @@ function validateLine(line: JournalLineDraft): ValidatedLineDraft {
   if (!Number.isInteger(line.amountCents) || line.amountCents < 1 || line.amountCents > MAX_JOURNAL_CENTS) fail("AMOUNT_INVALID");
 
   const taxCode = line.taxCode ?? null;
-  if (taxCode !== null && !JOURNAL_TAX_CODES.has(taxCode)) fail("VALIDATION");
+  const code = taxCode === null ? null : taxCodeByValue(taxCode);
+  if (taxCode !== null && code === null) fail("VALIDATION");
   const vatKz = line.vatKz ?? null;
   if (vatKz !== null && !/^\d{1,3}$/.test(vatKz)) fail("VALIDATION");
+  // Mit Steuerschluessel: Kennzahl nur aus dessen Kennzahlen (Bemessungsgrundlage, Steuer, Vorsteuer).
+  if (code !== null && vatKz !== null && ![code.vatKzBase, code.vatKzTax, code.vatKzInput].some((kz) => kz !== null && String(kz) === vatKz)) fail("VALIDATION");
   const vatBaseCents = line.vatBaseCents ?? null;
   if (vatBaseCents !== null && (!Number.isInteger(vatBaseCents) || Math.abs(vatBaseCents) > MAX_JOURNAL_CENTS)) fail("VALIDATION");
   const deductibleBasisPoints = line.deductibleBasisPoints ?? 10000;
