@@ -3,7 +3,7 @@
  * Cursor = Id der letzten Zeile (fremde oder unbekannte Id -> VALIDATION).
  */
 import { prisma } from "@/lib/db";
-import { AccountingError } from "@/domain/accounting/errors";
+import { ACCOUNTING_ERROR_MESSAGES, AccountingError, type AccountingErrorCode } from "@/domain/accounting/errors";
 import {
   bookingCategoryListQuerySchema,
   ledgerAccountListQuerySchema,
@@ -85,11 +85,12 @@ const TASK_SELECT = {
   postedAt: true,
 } as const;
 
-/** Nur die erste Zeile, hoechstens 200 Zeichen: nie ein Stacktrace in der Antwort. */
-function safeReason(text: string | null): string | null {
-  if (text === null) return null;
-  const first = text.split(/\r?\n/, 1)[0]?.trim() ?? "";
-  return first.length === 0 ? null : first.slice(0, 200);
+const FALLBACK_REASON = "Buchung nicht möglich";
+
+/** Grundtext immer fest aus dem Grundcode abgeleitet, nie DB-Freitext (kein Stacktrace, keine Kundendaten). */
+function fixedReason(code: string | null): string | null {
+  if (code === null) return null;
+  return Object.hasOwn(ACCOUNTING_ERROR_MESSAGES, code) ? ACCOUNTING_ERROR_MESSAGES[code as AccountingErrorCode] : FALLBACK_REASON;
 }
 
 function parse<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
@@ -154,7 +155,7 @@ export async function listPostingTasks(orgId: string, input: z.input<typeof post
   ]);
   const page = rows.slice(0, q.limit);
   return {
-    items: page.map((r) => ({ ...r, reasonText: safeReason(r.reasonText) })),
+    items: page.map((r) => ({ ...r, reasonText: fixedReason(r.reasonCode) })),
     nextCursor: rows.length > q.limit ? (page[page.length - 1]?.id ?? null) : null,
     total,
   };

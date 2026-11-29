@@ -105,10 +105,10 @@ beforeAll(async () => {
   await book(otherOrgId, draft("inv-fremd", 3));
   await dbInternal.postingTask.createMany({
     data: [
-      { orgId, origin: "INVOICE", originId: "inv-x", status: "BLOCKED", reasonCode: "ACCOUNT_MISSING", reasonText: "Konto fehlt.\n    at stack (file.ts:1:1)\n    at more", createdBy: "t" },
+      { orgId, origin: "INVOICE", originId: "inv-x", status: "BLOCKED", reasonCode: "ACCOUNT_UNKNOWN", reasonText: "Freitext Kunde Mustermann\n    at stack (file.ts:1:1)\n    at more", createdBy: "t" },
       { orgId, origin: "PAYMENT", originId: "pay-y", status: "PENDING", createdBy: "t" },
       { orgId, origin: "INVOICE", originId: "inv-z", status: "POSTED", journalEntryId: entryIds[0], postedAt: NOW, createdBy: "t" },
-      { orgId: otherOrgId, origin: "INVOICE", originId: "inv-f", status: "BLOCKED", reasonCode: "X", createdBy: "t" },
+      { orgId: otherOrgId, origin: "INVOICE", originId: "inv-f", status: "BLOCKED", reasonCode: "X", reasonText: "Geheim", createdBy: "t" },
     ],
   });
   token = (await createApiKey(orgId, { name: "Acc-Read", scopes: ["read"] })).token;
@@ -254,10 +254,12 @@ describe("Buchungsaufgaben", () => {
     const res = await TaskRoute.GET(req(`${U}/PostingTask?status=BLOCKED`, token));
     const body = await json<ListBody<{ originId: string; reasonCode: string; reasonText: string }>>(res);
     expect(body.total).toBe(1);
-    expect(body.data[0]).toMatchObject({ originId: "inv-x", reasonCode: "ACCOUNT_MISSING", reasonText: "Konto fehlt." });
+    expect(body.data[0]).toMatchObject({ originId: "inv-x", reasonCode: "ACCOUNT_UNKNOWN", reasonText: "Das Konto ist unbekannt." });
+    expect(JSON.stringify(body)).not.toContain("Mustermann");
     expect(JSON.stringify(body)).not.toContain("stack");
     const other = await json<ListBody<{ originId: string }>>(await TaskRoute.GET(req(`${U}/PostingTask?status=BLOCKED`, otherToken)));
     expect(other.data.map((t) => t.originId)).toEqual(["inv-f"]);
+    expect((other.data as unknown as { reasonText: string }[])[0].reasonText).toBe("Buchung nicht möglich");
   });
   it("alle, Herkunftsfilter, Validierung", async () => {
     const all = await json<ListBody>(await TaskRoute.GET(req(`${U}/PostingTask`, token)));
