@@ -63,6 +63,7 @@
       "Debitor;debtor:=SUMME(A1) Formel GmbH;;HINWEIS;10006;;;;Name beginnt mit einem Formelzeichen, Apostroph vorangestellt"
     ],
     "issues": [],
+    "repeats": [],
     "counts": {
       "lines": 27,
       "manual": 4,
@@ -150,6 +151,7 @@
       "Debitor;debtor:=SUMME(A1) Formel GmbH;;HINWEIS;10006;;;;Name beginnt mit einem Formelzeichen, Apostroph vorangestellt"
     ],
     "issues": [],
+    "repeats": [],
     "counts": {
       "lines": 40,
       "manual": 7,
@@ -213,6 +215,7 @@
       "Beleg;doc:storno;2097-04;EXPORTED;GG2421A-2097-0001;-35,70;EUR;1;"
     ],
     "issues": [],
+    "repeats": [],
     "counts": {
       "lines": 27,
       "manual": 4,
@@ -292,6 +295,7 @@
       "Zahlung;pay:gegenbuchung;2097-04;EXPORTED;GD2421A-2097-0025;-65,45;EUR;1;"
     ],
     "issues": [],
+    "repeats": [],
     "counts": {
       "lines": 40,
       "manual": 7,
@@ -363,6 +367,7 @@
       "Debitor;debtor:=SUMME(A1) Formel GmbH;;HINWEIS;10006;;;;Name beginnt mit einem Formelzeichen, Apostroph vorangestellt"
     ],
     "issues": [],
+    "repeats": [],
     "counts": {
       "lines": 27,
       "manual": 4,
@@ -450,6 +455,7 @@
       "Debitor;debtor:=SUMME(A1) Formel GmbH;;HINWEIS;10006;;;;Name beginnt mit einem Formelzeichen, Apostroph vorangestellt"
     ],
     "issues": [],
+    "repeats": [],
     "counts": {
       "lines": 40,
       "manual": 7,
@@ -513,6 +519,7 @@
       "Beleg;doc:storno;2097-04;EXPORTED;GG2421A-2097-0001;-35,70;EUR;1;"
     ],
     "issues": [],
+    "repeats": [],
     "counts": {
       "lines": 27,
       "manual": 4,
@@ -592,6 +599,7 @@
       "Zahlung;pay:gegenbuchung;2097-04;EXPORTED;GD2421A-2097-0025;-65,45;EUR;1;"
     ],
     "issues": [],
+    "repeats": [],
     "counts": {
       "lines": 40,
       "manual": 7,
@@ -621,6 +629,7 @@
         ]
       }
     ],
+    "repeats": [],
     "counts": {
       "lines": 0,
       "manual": 0,
@@ -658,6 +667,7 @@
         ]
       }
     ],
+    "repeats": [],
     "counts": {
       "lines": 0,
       "manual": 0,
@@ -687,6 +697,7 @@
         ]
       }
     ],
+    "repeats": [],
     "counts": {
       "lines": 0,
       "manual": 0,
@@ -724,6 +735,7 @@
         ]
       }
     ],
+    "repeats": [],
     "counts": {
       "lines": 0,
       "manual": 0,
@@ -753,6 +765,7 @@
         ]
       }
     ],
+    "repeats": [],
     "counts": {
       "lines": 0,
       "manual": 0,
@@ -790,6 +803,7 @@
         ]
       }
     ],
+    "repeats": [],
     "counts": {
       "lines": 0,
       "manual": 0,
@@ -819,6 +833,7 @@
         ]
       }
     ],
+    "repeats": [],
     "counts": {
       "lines": 0,
       "manual": 0,
@@ -856,6 +871,7 @@
         ]
       }
     ],
+    "repeats": [],
     "counts": {
       "lines": 0,
       "manual": 0,
@@ -891,6 +907,7 @@
       "Beleg;doc:rechnung-bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;"
     ],
     "issues": [],
+    "repeats": [],
     "counts": {
       "lines": 2,
       "manual": 0,
@@ -928,6 +945,7 @@
       "Zahlung;pay:bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;"
     ],
     "issues": [],
+    "repeats": [],
     "counts": {
       "lines": 3,
       "manual": 1,
@@ -957,6 +975,7 @@
       "Beleg;doc:rechnung-bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;"
     ],
     "issues": [],
+    "repeats": [],
     "counts": {
       "lines": 2,
       "manual": 0,
@@ -988,6 +1007,7 @@
       "Zahlung;pay:bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;"
     ],
     "issues": [],
+    "repeats": [],
     "counts": {
       "lines": 3,
       "manual": 1,
@@ -1023,6 +1043,7 @@
       "Beleg;doc:rechnung-bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;"
     ],
     "issues": [],
+    "repeats": [],
     "counts": {
       "lines": 2,
       "manual": 0,
@@ -1060,6 +1081,7 @@
       "Zahlung;pay:bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;"
     ],
     "issues": [],
+    "repeats": [],
     "counts": {
       "lines": 3,
       "manual": 1,
@@ -1089,6 +1111,7 @@
       "Beleg;doc:rechnung-bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;"
     ],
     "issues": [],
+    "repeats": [],
     "counts": {
       "lines": 2,
       "manual": 0,
@@ -1120,10 +1143,614 @@
       "Zahlung;pay:bank;2097-03;EXPORTED;GD2421C-2097-0002;23,80;EUR;1;"
     ],
     "issues": [],
+    "repeats": [],
     "counts": {
       "lines": 3,
       "manual": 1,
       "debtors": 0,
+      "newDebtors": 0
+    }
+  },
+  "D/umkehr/personenkonten/ohne-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 10,
+        "sha256": "ccf388a7eaee75bc0406e77d9007ee9b73522f27c9969db3dab934ac22a12ffa"
+      },
+      {
+        "name": "EXTF_Debitoren.csv",
+        "kind": "DEBTORS",
+        "lineCount": 2,
+        "sha256": "e683280fe353454c65f48d6a441afd05dbb3a529e1206483128403b7531cb56d"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 11,
+        "sha256": "038e9c09007161183c70892e85c50e8dcf643215a945c98ac6d1e5df2aa9c9d7"
+      }
+    ],
+    "protocolSha256": "038e9c09007161183c70892e85c50e8dcf643215a945c98ac6d1e5df2aa9c9d7",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-19;2097-03;EXPORTED;GD2421D-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:beleg-rabatt;2097-03;EXPORTED;GD2421D-2097-0002;262,35;EUR;2;",
+      "Beleg;doc:beleg-zuschlag;2097-03;EXPORTED;GD2421D-2097-0003;297,33;EUR;2;",
+      "Beleg;doc:positionsrabatt;2097-03;EXPORTED;GD2421D-2097-0004;252,24;EUR;2;",
+      "Beleg;doc:steuerschluessel-unleserlich;2097-03;MANUAL;GD2421D-2097-0005;11,90;EUR;0;Steueraufschluesselung nicht lesbar, von Hand buchen",
+      "Beleg;doc:summe-eur-abweichung;2097-03;MANUAL;GD2421D-2097-0006;23,80;EUR;0;Summe der Steuergruppen (23,80) weicht vom Belegbetrag (23,81) ab, von Hand buchen",
+      "Beleg;doc:summe-fremdwaehrung-abweichung;2097-03;MANUAL;GD2421D-2097-0007;29,75;EUR;0;Summe der Steuergruppen in USD (35,70) weicht vom Belegbetrag (35,71) ab, von Hand buchen",
+      "Beleg;doc:fremdwaehrung-ohne-eur-werte;2097-03;MANUAL;GD2421D-2097-0008;47,60;USD;0;Fremdwaehrungsbeleg ohne EUR-Werte",
+      "Beleg;doc:eur-abschlag;2097-03;EXPORTED;GD2421D-2097-0009;357,00;EUR;1;",
+      "Beleg;doc:eur-schluss;2097-03;EXPORTED;GD2421D-2097-0010;1190,00;EUR;2;",
+      "Beleg;doc:schluss-storno;2097-04;MANUAL;GG2421D-2097-0001;-833,00;EUR;0;Storno/Gutschrift einer Schlussrechnung von Hand buchen"
+    ],
+    "issues": [],
+    "repeats": [],
+    "counts": {
+      "lines": 10,
+      "manual": 5,
+      "debtors": 2,
+      "newDebtors": 2
+    }
+  },
+  "D/umkehr/personenkonten/mit-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 10,
+        "sha256": "ccf388a7eaee75bc0406e77d9007ee9b73522f27c9969db3dab934ac22a12ffa"
+      },
+      {
+        "name": "EXTF_Debitoren.csv",
+        "kind": "DEBTORS",
+        "lineCount": 2,
+        "sha256": "e683280fe353454c65f48d6a441afd05dbb3a529e1206483128403b7531cb56d"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 11,
+        "sha256": "038e9c09007161183c70892e85c50e8dcf643215a945c98ac6d1e5df2aa9c9d7"
+      }
+    ],
+    "protocolSha256": "038e9c09007161183c70892e85c50e8dcf643215a945c98ac6d1e5df2aa9c9d7",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-19;2097-03;EXPORTED;GD2421D-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:beleg-rabatt;2097-03;EXPORTED;GD2421D-2097-0002;262,35;EUR;2;",
+      "Beleg;doc:beleg-zuschlag;2097-03;EXPORTED;GD2421D-2097-0003;297,33;EUR;2;",
+      "Beleg;doc:positionsrabatt;2097-03;EXPORTED;GD2421D-2097-0004;252,24;EUR;2;",
+      "Beleg;doc:steuerschluessel-unleserlich;2097-03;MANUAL;GD2421D-2097-0005;11,90;EUR;0;Steueraufschluesselung nicht lesbar, von Hand buchen",
+      "Beleg;doc:summe-eur-abweichung;2097-03;MANUAL;GD2421D-2097-0006;23,80;EUR;0;Summe der Steuergruppen (23,80) weicht vom Belegbetrag (23,81) ab, von Hand buchen",
+      "Beleg;doc:summe-fremdwaehrung-abweichung;2097-03;MANUAL;GD2421D-2097-0007;29,75;EUR;0;Summe der Steuergruppen in USD (35,70) weicht vom Belegbetrag (35,71) ab, von Hand buchen",
+      "Beleg;doc:fremdwaehrung-ohne-eur-werte;2097-03;MANUAL;GD2421D-2097-0008;47,60;USD;0;Fremdwaehrungsbeleg ohne EUR-Werte",
+      "Beleg;doc:eur-abschlag;2097-03;EXPORTED;GD2421D-2097-0009;357,00;EUR;1;",
+      "Beleg;doc:eur-schluss;2097-03;EXPORTED;GD2421D-2097-0010;1190,00;EUR;2;",
+      "Beleg;doc:schluss-storno;2097-04;MANUAL;GG2421D-2097-0001;-833,00;EUR;0;Storno/Gutschrift einer Schlussrechnung von Hand buchen"
+    ],
+    "issues": [],
+    "repeats": [],
+    "counts": {
+      "lines": 10,
+      "manual": 5,
+      "debtors": 2,
+      "newDebtors": 2
+    }
+  },
+  "D/umkehr/sammeldebitor/ohne-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 10,
+        "sha256": "bee9c70a3a25951089a15b6a0d0d17eadfc73b01f0e362e51261f8f371075aa8"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 11,
+        "sha256": "038e9c09007161183c70892e85c50e8dcf643215a945c98ac6d1e5df2aa9c9d7"
+      }
+    ],
+    "protocolSha256": "038e9c09007161183c70892e85c50e8dcf643215a945c98ac6d1e5df2aa9c9d7",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-19;2097-03;EXPORTED;GD2421D-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:beleg-rabatt;2097-03;EXPORTED;GD2421D-2097-0002;262,35;EUR;2;",
+      "Beleg;doc:beleg-zuschlag;2097-03;EXPORTED;GD2421D-2097-0003;297,33;EUR;2;",
+      "Beleg;doc:positionsrabatt;2097-03;EXPORTED;GD2421D-2097-0004;252,24;EUR;2;",
+      "Beleg;doc:steuerschluessel-unleserlich;2097-03;MANUAL;GD2421D-2097-0005;11,90;EUR;0;Steueraufschluesselung nicht lesbar, von Hand buchen",
+      "Beleg;doc:summe-eur-abweichung;2097-03;MANUAL;GD2421D-2097-0006;23,80;EUR;0;Summe der Steuergruppen (23,80) weicht vom Belegbetrag (23,81) ab, von Hand buchen",
+      "Beleg;doc:summe-fremdwaehrung-abweichung;2097-03;MANUAL;GD2421D-2097-0007;29,75;EUR;0;Summe der Steuergruppen in USD (35,70) weicht vom Belegbetrag (35,71) ab, von Hand buchen",
+      "Beleg;doc:fremdwaehrung-ohne-eur-werte;2097-03;MANUAL;GD2421D-2097-0008;47,60;USD;0;Fremdwaehrungsbeleg ohne EUR-Werte",
+      "Beleg;doc:eur-abschlag;2097-03;EXPORTED;GD2421D-2097-0009;357,00;EUR;1;",
+      "Beleg;doc:eur-schluss;2097-03;EXPORTED;GD2421D-2097-0010;1190,00;EUR;2;",
+      "Beleg;doc:schluss-storno;2097-04;MANUAL;GG2421D-2097-0001;-833,00;EUR;0;Storno/Gutschrift einer Schlussrechnung von Hand buchen"
+    ],
+    "issues": [],
+    "repeats": [],
+    "counts": {
+      "lines": 10,
+      "manual": 5,
+      "debtors": 0,
+      "newDebtors": 0
+    }
+  },
+  "D/umkehr/sammeldebitor/mit-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 10,
+        "sha256": "bee9c70a3a25951089a15b6a0d0d17eadfc73b01f0e362e51261f8f371075aa8"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 11,
+        "sha256": "038e9c09007161183c70892e85c50e8dcf643215a945c98ac6d1e5df2aa9c9d7"
+      }
+    ],
+    "protocolSha256": "038e9c09007161183c70892e85c50e8dcf643215a945c98ac6d1e5df2aa9c9d7",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-19;2097-03;EXPORTED;GD2421D-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:beleg-rabatt;2097-03;EXPORTED;GD2421D-2097-0002;262,35;EUR;2;",
+      "Beleg;doc:beleg-zuschlag;2097-03;EXPORTED;GD2421D-2097-0003;297,33;EUR;2;",
+      "Beleg;doc:positionsrabatt;2097-03;EXPORTED;GD2421D-2097-0004;252,24;EUR;2;",
+      "Beleg;doc:steuerschluessel-unleserlich;2097-03;MANUAL;GD2421D-2097-0005;11,90;EUR;0;Steueraufschluesselung nicht lesbar, von Hand buchen",
+      "Beleg;doc:summe-eur-abweichung;2097-03;MANUAL;GD2421D-2097-0006;23,80;EUR;0;Summe der Steuergruppen (23,80) weicht vom Belegbetrag (23,81) ab, von Hand buchen",
+      "Beleg;doc:summe-fremdwaehrung-abweichung;2097-03;MANUAL;GD2421D-2097-0007;29,75;EUR;0;Summe der Steuergruppen in USD (35,70) weicht vom Belegbetrag (35,71) ab, von Hand buchen",
+      "Beleg;doc:fremdwaehrung-ohne-eur-werte;2097-03;MANUAL;GD2421D-2097-0008;47,60;USD;0;Fremdwaehrungsbeleg ohne EUR-Werte",
+      "Beleg;doc:eur-abschlag;2097-03;EXPORTED;GD2421D-2097-0009;357,00;EUR;1;",
+      "Beleg;doc:eur-schluss;2097-03;EXPORTED;GD2421D-2097-0010;1190,00;EUR;2;",
+      "Beleg;doc:schluss-storno;2097-04;MANUAL;GG2421D-2097-0001;-833,00;EUR;0;Storno/Gutschrift einer Schlussrechnung von Hand buchen"
+    ],
+    "issues": [],
+    "repeats": [],
+    "counts": {
+      "lines": 10,
+      "manual": 5,
+      "debtors": 0,
+      "newDebtors": 0
+    }
+  },
+  "D/ohne-umkehr/personenkonten/ohne-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 10,
+        "sha256": "ccf388a7eaee75bc0406e77d9007ee9b73522f27c9969db3dab934ac22a12ffa"
+      },
+      {
+        "name": "EXTF_Debitoren.csv",
+        "kind": "DEBTORS",
+        "lineCount": 2,
+        "sha256": "e683280fe353454c65f48d6a441afd05dbb3a529e1206483128403b7531cb56d"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 11,
+        "sha256": "038e9c09007161183c70892e85c50e8dcf643215a945c98ac6d1e5df2aa9c9d7"
+      }
+    ],
+    "protocolSha256": "038e9c09007161183c70892e85c50e8dcf643215a945c98ac6d1e5df2aa9c9d7",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-19;2097-03;EXPORTED;GD2421D-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:beleg-rabatt;2097-03;EXPORTED;GD2421D-2097-0002;262,35;EUR;2;",
+      "Beleg;doc:beleg-zuschlag;2097-03;EXPORTED;GD2421D-2097-0003;297,33;EUR;2;",
+      "Beleg;doc:positionsrabatt;2097-03;EXPORTED;GD2421D-2097-0004;252,24;EUR;2;",
+      "Beleg;doc:steuerschluessel-unleserlich;2097-03;MANUAL;GD2421D-2097-0005;11,90;EUR;0;Steueraufschluesselung nicht lesbar, von Hand buchen",
+      "Beleg;doc:summe-eur-abweichung;2097-03;MANUAL;GD2421D-2097-0006;23,80;EUR;0;Summe der Steuergruppen (23,80) weicht vom Belegbetrag (23,81) ab, von Hand buchen",
+      "Beleg;doc:summe-fremdwaehrung-abweichung;2097-03;MANUAL;GD2421D-2097-0007;29,75;EUR;0;Summe der Steuergruppen in USD (35,70) weicht vom Belegbetrag (35,71) ab, von Hand buchen",
+      "Beleg;doc:fremdwaehrung-ohne-eur-werte;2097-03;MANUAL;GD2421D-2097-0008;47,60;USD;0;Fremdwaehrungsbeleg ohne EUR-Werte",
+      "Beleg;doc:eur-abschlag;2097-03;EXPORTED;GD2421D-2097-0009;357,00;EUR;1;",
+      "Beleg;doc:eur-schluss;2097-03;EXPORTED;GD2421D-2097-0010;1190,00;EUR;2;",
+      "Beleg;doc:schluss-storno;2097-04;MANUAL;GG2421D-2097-0001;-833,00;EUR;0;Storno/Gutschrift einer Schlussrechnung von Hand buchen"
+    ],
+    "issues": [],
+    "repeats": [],
+    "counts": {
+      "lines": 10,
+      "manual": 5,
+      "debtors": 2,
+      "newDebtors": 2
+    }
+  },
+  "D/ohne-umkehr/personenkonten/mit-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 10,
+        "sha256": "ccf388a7eaee75bc0406e77d9007ee9b73522f27c9969db3dab934ac22a12ffa"
+      },
+      {
+        "name": "EXTF_Debitoren.csv",
+        "kind": "DEBTORS",
+        "lineCount": 2,
+        "sha256": "e683280fe353454c65f48d6a441afd05dbb3a529e1206483128403b7531cb56d"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 11,
+        "sha256": "038e9c09007161183c70892e85c50e8dcf643215a945c98ac6d1e5df2aa9c9d7"
+      }
+    ],
+    "protocolSha256": "038e9c09007161183c70892e85c50e8dcf643215a945c98ac6d1e5df2aa9c9d7",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-19;2097-03;EXPORTED;GD2421D-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:beleg-rabatt;2097-03;EXPORTED;GD2421D-2097-0002;262,35;EUR;2;",
+      "Beleg;doc:beleg-zuschlag;2097-03;EXPORTED;GD2421D-2097-0003;297,33;EUR;2;",
+      "Beleg;doc:positionsrabatt;2097-03;EXPORTED;GD2421D-2097-0004;252,24;EUR;2;",
+      "Beleg;doc:steuerschluessel-unleserlich;2097-03;MANUAL;GD2421D-2097-0005;11,90;EUR;0;Steueraufschluesselung nicht lesbar, von Hand buchen",
+      "Beleg;doc:summe-eur-abweichung;2097-03;MANUAL;GD2421D-2097-0006;23,80;EUR;0;Summe der Steuergruppen (23,80) weicht vom Belegbetrag (23,81) ab, von Hand buchen",
+      "Beleg;doc:summe-fremdwaehrung-abweichung;2097-03;MANUAL;GD2421D-2097-0007;29,75;EUR;0;Summe der Steuergruppen in USD (35,70) weicht vom Belegbetrag (35,71) ab, von Hand buchen",
+      "Beleg;doc:fremdwaehrung-ohne-eur-werte;2097-03;MANUAL;GD2421D-2097-0008;47,60;USD;0;Fremdwaehrungsbeleg ohne EUR-Werte",
+      "Beleg;doc:eur-abschlag;2097-03;EXPORTED;GD2421D-2097-0009;357,00;EUR;1;",
+      "Beleg;doc:eur-schluss;2097-03;EXPORTED;GD2421D-2097-0010;1190,00;EUR;2;",
+      "Beleg;doc:schluss-storno;2097-04;MANUAL;GG2421D-2097-0001;-833,00;EUR;0;Storno/Gutschrift einer Schlussrechnung von Hand buchen"
+    ],
+    "issues": [],
+    "repeats": [],
+    "counts": {
+      "lines": 10,
+      "manual": 5,
+      "debtors": 2,
+      "newDebtors": 2
+    }
+  },
+  "D/ohne-umkehr/sammeldebitor/ohne-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 10,
+        "sha256": "bee9c70a3a25951089a15b6a0d0d17eadfc73b01f0e362e51261f8f371075aa8"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 11,
+        "sha256": "038e9c09007161183c70892e85c50e8dcf643215a945c98ac6d1e5df2aa9c9d7"
+      }
+    ],
+    "protocolSha256": "038e9c09007161183c70892e85c50e8dcf643215a945c98ac6d1e5df2aa9c9d7",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-19;2097-03;EXPORTED;GD2421D-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:beleg-rabatt;2097-03;EXPORTED;GD2421D-2097-0002;262,35;EUR;2;",
+      "Beleg;doc:beleg-zuschlag;2097-03;EXPORTED;GD2421D-2097-0003;297,33;EUR;2;",
+      "Beleg;doc:positionsrabatt;2097-03;EXPORTED;GD2421D-2097-0004;252,24;EUR;2;",
+      "Beleg;doc:steuerschluessel-unleserlich;2097-03;MANUAL;GD2421D-2097-0005;11,90;EUR;0;Steueraufschluesselung nicht lesbar, von Hand buchen",
+      "Beleg;doc:summe-eur-abweichung;2097-03;MANUAL;GD2421D-2097-0006;23,80;EUR;0;Summe der Steuergruppen (23,80) weicht vom Belegbetrag (23,81) ab, von Hand buchen",
+      "Beleg;doc:summe-fremdwaehrung-abweichung;2097-03;MANUAL;GD2421D-2097-0007;29,75;EUR;0;Summe der Steuergruppen in USD (35,70) weicht vom Belegbetrag (35,71) ab, von Hand buchen",
+      "Beleg;doc:fremdwaehrung-ohne-eur-werte;2097-03;MANUAL;GD2421D-2097-0008;47,60;USD;0;Fremdwaehrungsbeleg ohne EUR-Werte",
+      "Beleg;doc:eur-abschlag;2097-03;EXPORTED;GD2421D-2097-0009;357,00;EUR;1;",
+      "Beleg;doc:eur-schluss;2097-03;EXPORTED;GD2421D-2097-0010;1190,00;EUR;2;",
+      "Beleg;doc:schluss-storno;2097-04;MANUAL;GG2421D-2097-0001;-833,00;EUR;0;Storno/Gutschrift einer Schlussrechnung von Hand buchen"
+    ],
+    "issues": [],
+    "repeats": [],
+    "counts": {
+      "lines": 10,
+      "manual": 5,
+      "debtors": 0,
+      "newDebtors": 0
+    }
+  },
+  "D/ohne-umkehr/sammeldebitor/mit-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 10,
+        "sha256": "bee9c70a3a25951089a15b6a0d0d17eadfc73b01f0e362e51261f8f371075aa8"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 11,
+        "sha256": "038e9c09007161183c70892e85c50e8dcf643215a945c98ac6d1e5df2aa9c9d7"
+      }
+    ],
+    "protocolSha256": "038e9c09007161183c70892e85c50e8dcf643215a945c98ac6d1e5df2aa9c9d7",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-19;2097-03;EXPORTED;GD2421D-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:beleg-rabatt;2097-03;EXPORTED;GD2421D-2097-0002;262,35;EUR;2;",
+      "Beleg;doc:beleg-zuschlag;2097-03;EXPORTED;GD2421D-2097-0003;297,33;EUR;2;",
+      "Beleg;doc:positionsrabatt;2097-03;EXPORTED;GD2421D-2097-0004;252,24;EUR;2;",
+      "Beleg;doc:steuerschluessel-unleserlich;2097-03;MANUAL;GD2421D-2097-0005;11,90;EUR;0;Steueraufschluesselung nicht lesbar, von Hand buchen",
+      "Beleg;doc:summe-eur-abweichung;2097-03;MANUAL;GD2421D-2097-0006;23,80;EUR;0;Summe der Steuergruppen (23,80) weicht vom Belegbetrag (23,81) ab, von Hand buchen",
+      "Beleg;doc:summe-fremdwaehrung-abweichung;2097-03;MANUAL;GD2421D-2097-0007;29,75;EUR;0;Summe der Steuergruppen in USD (35,70) weicht vom Belegbetrag (35,71) ab, von Hand buchen",
+      "Beleg;doc:fremdwaehrung-ohne-eur-werte;2097-03;MANUAL;GD2421D-2097-0008;47,60;USD;0;Fremdwaehrungsbeleg ohne EUR-Werte",
+      "Beleg;doc:eur-abschlag;2097-03;EXPORTED;GD2421D-2097-0009;357,00;EUR;1;",
+      "Beleg;doc:eur-schluss;2097-03;EXPORTED;GD2421D-2097-0010;1190,00;EUR;2;",
+      "Beleg;doc:schluss-storno;2097-04;MANUAL;GG2421D-2097-0001;-833,00;EUR;0;Storno/Gutschrift einer Schlussrechnung von Hand buchen"
+    ],
+    "issues": [],
+    "repeats": [],
+    "counts": {
+      "lines": 10,
+      "manual": 5,
+      "debtors": 0,
+      "newDebtors": 0
+    }
+  },
+  "E/wiederholung-maerz-ohne-zahlungsexport": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 3,
+        "sha256": "94a4163ed675645cf60eb03a1211e9a1c273adb951eb4f59587861bdfae76a25"
+      },
+      {
+        "name": "EXTF_Debitoren.csv",
+        "kind": "DEBTORS",
+        "lineCount": 1,
+        "sha256": "206b2da7b3dfe0f07c3d745cf3b69c0c043e5ace45b6ece8f1b144e76ad5e002"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 3,
+        "sha256": "7c752c94c04e6c85992e300e5f5bd7c621e049e15f2b900517d606c8fe17098c"
+      }
+    ],
+    "protocolSha256": "7c752c94c04e6c85992e300e5f5bd7c621e049e15f2b900517d606c8fe17098c",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-1;2097-03;EXPORTED;GD2421E-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:rechnung-2;2097-03;EXPORTED;GD2421E-2097-0002;47,60;EUR;1;",
+      "Beleg;doc:rechnung-spaet;2097-03;EXPORTED;GD2421E-2097-0003;29,75;EUR;1;"
+    ],
+    "issues": [],
+    "repeats": [
+      {
+        "month": "2097-03",
+        "identical": false
+      }
+    ],
+    "counts": {
+      "lines": 3,
+      "manual": 0,
+      "debtors": 1,
+      "newDebtors": 0
+    }
+  },
+  "E/nachtrag-maerz-ohne-zahlungsexport": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03_Nachtrag.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 1,
+        "sha256": "3e27ea61d4bdf784f99311f760c4e5b2e87aa34c112b4ec64a75d0798c4e5120"
+      },
+      {
+        "name": "EXTF_Debitoren.csv",
+        "kind": "DEBTORS",
+        "lineCount": 1,
+        "sha256": "206b2da7b3dfe0f07c3d745cf3b69c0c043e5ace45b6ece8f1b144e76ad5e002"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 1,
+        "sha256": "0ff2228aac91eefdd349d1d1f8f39e604c2e7ba470074d5547680bb4252d2a5a"
+      }
+    ],
+    "protocolSha256": "0ff2228aac91eefdd349d1d1f8f39e604c2e7ba470074d5547680bb4252d2a5a",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-spaet;2097-03;EXPORTED;GD2421E-2097-0003;29,75;EUR;1;"
+    ],
+    "issues": [],
+    "repeats": [],
+    "counts": {
+      "lines": 1,
+      "manual": 0,
+      "debtors": 1,
+      "newDebtors": 0
+    }
+  },
+  "E/wiederholung-maerz-zahlungen-nach-erstlauf": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 3,
+        "sha256": "94a4163ed675645cf60eb03a1211e9a1c273adb951eb4f59587861bdfae76a25"
+      },
+      {
+        "name": "EXTF_Debitoren.csv",
+        "kind": "DEBTORS",
+        "lineCount": 1,
+        "sha256": "206b2da7b3dfe0f07c3d745cf3b69c0c043e5ace45b6ece8f1b144e76ad5e002"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 4,
+        "sha256": "19fe601023e70d193c073344a321a03c5f93063f34a27aad26c6578d7ebeca97"
+      }
+    ],
+    "protocolSha256": "19fe601023e70d193c073344a321a03c5f93063f34a27aad26c6578d7ebeca97",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Hinweis;;2097-03;HINWEIS;;;;;Zahlungen dieses Monats nicht exportiert: der fruehere Export entstand vor dem Einschalten des Zahlungsexports",
+      "Beleg;doc:rechnung-1;2097-03;EXPORTED;GD2421E-2097-0001;119,00;EUR;1;",
+      "Beleg;doc:rechnung-2;2097-03;EXPORTED;GD2421E-2097-0002;47,60;EUR;1;",
+      "Beleg;doc:rechnung-spaet;2097-03;EXPORTED;GD2421E-2097-0003;29,75;EUR;1;"
+    ],
+    "issues": [],
+    "repeats": [
+      {
+        "month": "2097-03",
+        "identical": false
+      }
+    ],
+    "counts": {
+      "lines": 3,
+      "manual": 0,
+      "debtors": 1,
+      "newDebtors": 0
+    }
+  },
+  "E/nachtrag-maerz-zahlungen-nach-erstlauf": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03_Nachtrag.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 1,
+        "sha256": "3e27ea61d4bdf784f99311f760c4e5b2e87aa34c112b4ec64a75d0798c4e5120"
+      },
+      {
+        "name": "EXTF_Debitoren.csv",
+        "kind": "DEBTORS",
+        "lineCount": 1,
+        "sha256": "206b2da7b3dfe0f07c3d745cf3b69c0c043e5ace45b6ece8f1b144e76ad5e002"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 1,
+        "sha256": "0ff2228aac91eefdd349d1d1f8f39e604c2e7ba470074d5547680bb4252d2a5a"
+      }
+    ],
+    "protocolSha256": "0ff2228aac91eefdd349d1d1f8f39e604c2e7ba470074d5547680bb4252d2a5a",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-spaet;2097-03;EXPORTED;GD2421E-2097-0003;29,75;EUR;1;"
+    ],
+    "issues": [],
+    "repeats": [],
+    "counts": {
+      "lines": 1,
+      "manual": 0,
+      "debtors": 1,
+      "newDebtors": 0
+    }
+  },
+  "E/april-erstlauf-mit-zahlungen": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-04.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 2,
+        "sha256": "0aace515824575902b925e1ba97a1ffb49a0b140dee8f4ff081ea17747c94655"
+      },
+      {
+        "name": "EXTF_Debitoren.csv",
+        "kind": "DEBTORS",
+        "lineCount": 1,
+        "sha256": "206b2da7b3dfe0f07c3d745cf3b69c0c043e5ace45b6ece8f1b144e76ad5e002"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 2,
+        "sha256": "79b7ca49f791961332da7848ac4848cee02283ff041f648167ff5fb90154cfa1"
+      }
+    ],
+    "protocolSha256": "79b7ca49f791961332da7848ac4848cee02283ff041f648167ff5fb90154cfa1",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-april;2097-04;EXPORTED;GD2421E-2097-0004;71,40;EUR;1;",
+      "Zahlung;pay:zahlung-april;2097-04;EXPORTED;GD2421E-2097-0004;71,40;EUR;1;"
+    ],
+    "issues": [],
+    "repeats": [],
+    "counts": {
+      "lines": 2,
+      "manual": 0,
+      "debtors": 1,
+      "newDebtors": 0
+    }
+  },
+  "E/wiederholung-april-gleich": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-04.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 2,
+        "sha256": "5f6d37e2c6d0efe05e7f163ddc90f53f45509c226db8d5768fca7bf7a84882fe"
+      },
+      {
+        "name": "EXTF_Debitoren.csv",
+        "kind": "DEBTORS",
+        "lineCount": 1,
+        "sha256": "2c70ce84d489edc67ddd177a49914602f2ad5fe2033188d2b84b0f01bbccade1"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 2,
+        "sha256": "79b7ca49f791961332da7848ac4848cee02283ff041f648167ff5fb90154cfa1"
+      }
+    ],
+    "protocolSha256": "79b7ca49f791961332da7848ac4848cee02283ff041f648167ff5fb90154cfa1",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-april;2097-04;EXPORTED;GD2421E-2097-0004;71,40;EUR;1;",
+      "Zahlung;pay:zahlung-april;2097-04;EXPORTED;GD2421E-2097-0004;71,40;EUR;1;"
+    ],
+    "issues": [],
+    "repeats": [
+      {
+        "month": "2097-04",
+        "identical": true
+      }
+    ],
+    "counts": {
+      "lines": 2,
+      "manual": 0,
+      "debtors": 1,
+      "newDebtors": 0
+    }
+  },
+  "E/nachtrag-nach-april": {
+    "files": [
+      {
+        "name": "EXTF_Buchungsstapel_2097-03_Nachtrag.csv",
+        "kind": "BOOKINGS",
+        "lineCount": 1,
+        "sha256": "b6f03b2769d809ec34594c2153bab1e7518023376f5d3c14307bdd339f631859"
+      },
+      {
+        "name": "EXTF_Debitoren.csv",
+        "kind": "DEBTORS",
+        "lineCount": 1,
+        "sha256": "2c70ce84d489edc67ddd177a49914602f2ad5fe2033188d2b84b0f01bbccade1"
+      },
+      {
+        "name": "protokoll.csv",
+        "kind": "PROTOCOL",
+        "lineCount": 1,
+        "sha256": "0ff2228aac91eefdd349d1d1f8f39e604c2e7ba470074d5547680bb4252d2a5a"
+      }
+    ],
+    "protocolSha256": "0ff2228aac91eefdd349d1d1f8f39e604c2e7ba470074d5547680bb4252d2a5a",
+    "protocol": [
+      "﻿Art;Schluessel;Monat;Status;Referenz;Betrag;Waehrung;Zeilen;Grund/Hinweis",
+      "Beleg;doc:rechnung-spaet;2097-03;EXPORTED;GD2421E-2097-0003;29,75;EUR;1;"
+    ],
+    "issues": [],
+    "repeats": [],
+    "counts": {
+      "lines": 1,
+      "manual": 0,
+      "debtors": 1,
       "newDebtors": 0
     }
   }

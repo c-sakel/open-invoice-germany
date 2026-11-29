@@ -4,6 +4,7 @@
  * (stabile Sortierung ohne Zufallsschluessel). Belegdaten liegen im Jahr 2097 (das Format erlaubt nur 20xx), die
  * Nummern tragen die Testkennung 2421.
  */
+import { inflateRawSync } from "node:zlib";
 import { dbInternal } from "@/lib/db";
 import { createDraftInvoice } from "@/domain/invoice/create";
 import { finalizeInvoice } from "@/domain/invoice/finalize";
@@ -85,6 +86,13 @@ export interface GoldenInvoiceOptions {
   notes?: string;
   /** Altbestand: USt-IdNr. des Kaeufers im Snapshot nachtraeglich entfernen (Festschreiben verlangt sie bei IG-Lieferungen). */
   clearBuyerVatId?: boolean;
+  /** Festschreibezeitpunkt (Standard: `issue`); spaeter = nachtraeglich festgeschriebener Beleg mit altem Datum. */
+  finalizeAt?: Date;
+  /** Belegrabatt/-zuschlag und Positionsrabatt (Standard 0). */
+  documentDiscountPermille?: number;
+  documentChargeCents?: number;
+  /** Je Position (gleiche Reihenfolge wie `lines`): Rabatt in Promille bzw. Cent. */
+  lineDiscounts?: { permille?: number; cents?: number }[];
 }
 
 /** Festgeschriebene Rechnung mit beliebig vielen Positionen; `issue` ist Belegdatum und Festschreibezeitpunkt. */
@@ -92,14 +100,14 @@ export async function mkGoldenInvoice(o: GoldenOrg, opts: GoldenInvoiceOptions):
   const lines = opts.lines ?? [{ net: 10000, rate: 19 }];
   const input = {
     customerId: opts.customerId ?? o.customerId, type: opts.type ?? "INVOICE", taxScheme: opts.taxScheme ?? "REGULAR", currency: opts.currency ?? "EUR",
-    documentDiscountPermille: 0, documentDiscountCents: 0, documentChargePermille: 0, documentChargeCents: 0,
+    documentDiscountPermille: opts.documentDiscountPermille ?? 0, documentDiscountCents: 0, documentChargePermille: 0, documentChargeCents: opts.documentChargeCents ?? 0,
     ...(opts.skonto ? { skonto1Permille: 20, skonto1Days: 10 } : {}),
     issueDate: opts.issue, deliveryDate: opts.issue,
     ...(opts.notes ? { notes: opts.notes } : {}),
-    lines: lines.map((l) => ({ description: "Beratung", quantityMilli: 1000, unit: "HUR", unitNetPriceCents: l.net, taxRate: l.rate, taxCategory: l.category ?? "S", discountPermille: 0, discountCents: 0 })),
+    lines: lines.map((l, i) => ({ description: "Beratung", quantityMilli: 1000, unit: "HUR", unitNetPriceCents: l.net, taxRate: l.rate, taxCategory: l.category ?? "S", discountPermille: opts.lineDiscounts?.[i]?.permille ?? 0, discountCents: opts.lineDiscounts?.[i]?.cents ?? 0 })),
   } as CreateInvoiceInput;
   const draft = await createDraftInvoice(o.orgId, input, { now: opts.issue });
-  const fin = await finalizeInvoice(draft.id, { now: opts.issue });
+  const fin = await finalizeInvoice(draft.id, { now: opts.finalizeAt ?? opts.issue });
   if (opts.clearBuyerVatId) {
     const row = await dbInternal.invoice.findUniqueOrThrow({ where: { id: fin.id }, select: { buyerSnapshotJson: true } });
     const snap = JSON.parse(row.buyerSnapshotJson ?? "{}") as Record<string, unknown>;
@@ -308,4 +316,90 @@ export async function buildCashGoldenOrg(): Promise<GoldenOrg> {
   await goldenPay(o, a.id, { name: "bar-ohne-kasse", at: t.next(), amountCents: a.grossCents, method: "CASH" });
   await goldenPay(o, b.id, { name: "bank", at: t.next(), amountCents: b.grossCents, provider: "BANK" });
   return o;
+}
+
+/** Altbestand nachbilden: Felder eines festgeschriebenen Belegs direkt aendern (nur im Test, am Domain-Guard vorbei). */
+async function patchInvoice(id: string, data: { taxBreakdownJson?: string; grossTotalCents?: number; fxRateMicros?: number | null }): Promise<void> {
+  await dbInternal.invoice.update({ where: { id }, data, select: { id: true } });
+}
+
+/** Rabatt-/Summen-/Altbestandspfade und Storno einer Schlussrechnung (alles MANUAL oder gerabattet gebucht). */
+export async function buildSpecialGoldenOrg(): Promise<GoldenOrg> {
+  const o = await mkGoldenOrg("D");
+  const t = clock();
+  await setupDatev(o.orgId);
+  await upsertManualRate(exchangeRateUpsertSchema.parse({ source: "MONTHLY", currency: "USD", rateDate: "2097-03-01", rate: "1,2" }), "test", o.orgId);
+  const cMix = await mkGoldenCustomer(o, "Mix GmbH", "K-002");
+
+  await mkGoldenInvoice(o, { name: "rechnung-19", issue: t.next(), lines: [{ net: 10000, rate: 19 }] });
+  await mkGoldenInvoice(o, { name: "beleg-rabatt", customerId: cMix, issue: t.next(), documentDiscountPermille: 100, lines: [{ net: 20000, rate: 19 }, { net: 5000, rate: 7 }] });
+  await mkGoldenInvoice(o, { name: "beleg-zuschlag", issue: t.next(), documentChargeCents: 500, lines: [{ net: 20000, rate: 19 }, { net: 5000, rate: 7 }] });
+  await mkGoldenInvoice(o, { name: "positionsrabatt", issue: t.next(), lines: [{ net: 20000, rate: 19 }, { net: 5000, rate: 7 }], lineDiscounts: [{ permille: 150 }, { cents: 333 }] });
+
+  const unreadable = await mkGoldenInvoice(o, { name: "steuerschluessel-unleserlich", issue: t.next(), lines: [{ net: 1000, rate: 19 }] });
+  await patchInvoice(unreadable.id, { taxBreakdownJson: "kein-json" });
+  const eurSum = await mkGoldenInvoice(o, { name: "summe-eur-abweichung", issue: t.next(), lines: [{ net: 2000, rate: 19 }] });
+  await patchInvoice(eurSum.id, { grossTotalCents: eurSum.grossCents + 1 });
+  const usdSum = await mkGoldenInvoice(o, { name: "summe-fremdwaehrung-abweichung", issue: t.next(), currency: "USD", lines: [{ net: 3000, rate: 19 }] });
+  await patchInvoice(usdSum.id, { grossTotalCents: usdSum.grossCents + 1 });
+  const usdNoFx = await mkGoldenInvoice(o, { name: "fremdwaehrung-ohne-eur-werte", issue: t.next(), currency: "USD", lines: [{ net: 4000, rate: 19 }] });
+  await patchInvoice(usdNoFx.id, { fxRateMicros: null });
+
+  const { fin } = await downpaymentAndFinal(o, "eur", cMix, "EUR", 100000, t);
+  const stornoAt = t.nextApril();
+  const storno = await cancelInvoice(fin.id, { orgId: o.orgId, now: stornoAt, actor: "tester" });
+  o.names.set(storno.creditNote.id, "doc:schluss-storno");
+  return o;
+}
+
+/**
+ * Folgelaeufe: Erstlauf ohne Zahlungsexport, spaeter festgeschriebener Beleg, Zahlungsexport danach eingeschaltet.
+ * Die Laeufe selbst fuehrt der Test aus (persistierter Erstlauf, Zeitstempel fest gesetzt).
+ */
+export async function buildFollowUpGoldenOrg(): Promise<{ o: GoldenOrg; addLate: () => Promise<void>; addApril: () => Promise<void> }> {
+  const o = await mkGoldenOrg("E");
+  const t = clock();
+  await setupDatev(o.orgId, { exportPayments: false });
+  const e1 = await mkGoldenInvoice(o, { name: "rechnung-1", issue: t.next(), lines: [{ net: 10000, rate: 19 }] });
+  await mkGoldenInvoice(o, { name: "rechnung-2", issue: t.next(), lines: [{ net: 4000, rate: 19 }] });
+  await goldenPay(o, e1.id, { name: "zahlung-maerz", at: t.next(), amountCents: e1.grossCents, provider: "BANK" });
+  const addLate = async (): Promise<void> => {
+    await mkGoldenInvoice(o, { name: "rechnung-spaet", issue: t.next(), finalizeAt: new Date("2097-04-20T10:00:00.000Z"), lines: [{ net: 2500, rate: 19 }] });
+  };
+  const addApril = async (): Promise<void> => {
+    const a = await mkGoldenInvoice(o, { name: "rechnung-april", issue: aprilAt(30), lines: [{ net: 6000, rate: 19 }] });
+    await goldenPay(o, a.id, { name: "zahlung-april", at: aprilAt(31), amountCents: a.grossCents, provider: "BANK" });
+  };
+  return { o, addLate, addApril };
+}
+
+/** Liest einen Eintrag aus einem ZIP (Zentralverzeichnis, Deflate/Stored) ohne externes Werkzeug. */
+export function readZipEntry(zip: Buffer, name: string): Buffer {
+  let eocd = -1;
+  for (let i = zip.length - 22; i >= 0; i--) {
+    if (zip.readUInt32LE(i) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) throw new Error("ZIP: Endkennung fehlt");
+  const count = zip.readUInt16LE(eocd + 10);
+  let p = zip.readUInt32LE(eocd + 16);
+  for (let n = 0; n < count; n++) {
+    if (zip.readUInt32LE(p) !== 0x02014b50) throw new Error("ZIP: Zentralverzeichnis defekt");
+    const method = zip.readUInt16LE(p + 10);
+    const compressed = zip.readUInt32LE(p + 20);
+    const nameLen = zip.readUInt16LE(p + 28);
+    const extraLen = zip.readUInt16LE(p + 30);
+    const commentLen = zip.readUInt16LE(p + 32);
+    const local = zip.readUInt32LE(p + 42);
+    const entryName = zip.subarray(p + 46, p + 46 + nameLen).toString("utf8");
+    if (entryName === name) {
+      const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+      const data = zip.subarray(start, start + compressed);
+      return method === 0 ? Buffer.from(data) : inflateRawSync(data);
+    }
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  throw new Error(`ZIP: Eintrag ${name} fehlt`);
 }
