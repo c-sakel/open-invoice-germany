@@ -8,6 +8,9 @@
  * harter Obergrenze. Seiteninhalt, Skripte, Formulare, Schriften und Objektstroeme werden nie
  * ausgewertet (ArrayBuffer-Speicher faellt nicht unter die Heap-Grenze, daher keine
  * Bibliothek, die beliebig viel dekomprimiert).
+ *
+ * Auftrag "pdf-images": liefert die rohen JPEG-Bytes (Bild-XObjects mit genau einem /Filter /DCTDecode)
+ * ohne sie zu dekodieren; andere Bildfilter werden ignoriert. Eingabe fuer die KI-Auslesung gescannter PDFs.
  */
 import { parentPort, workerData } from "node:worker_threads";
 import { constants, inflateSync } from "node:zlib";
@@ -183,13 +186,13 @@ function inflateHead(raw) {
 }
 
 /** Ende des Stroms: /Length nur, wenn danach wirklich "endstream" folgt, sonst Suche. */
-function streamEnd(buf, p, len) {
+function streamEnd(buf, p, len, maxBytes = MAX_ATTACHMENT_BYTES) {
   if (len >= 0 && p + len <= buf.length) {
     const tail = latin(buf, p + len, p + len + 16);
     if (ENDSTREAM_TAIL_RE.test(tail)) return p + len;
   }
   // Suchfenster: hoechstens die zulaessige Anlagengroesse (komprimiert nie groesser) plus Rahmen.
-  const limit = Math.min(buf.length, p + MAX_ATTACHMENT_BYTES + STREAM_END_SLACK);
+  const limit = Math.min(buf.length, p + maxBytes + STREAM_END_SLACK);
   const rel = buf.subarray(p, limit).indexOf("endstream");
   let e = rel < 0 ? -1 : p + rel;
   // Suche als Rueckfall: den Zeilenumbruch vor "endstream" nicht zur Anlage zaehlen.
@@ -297,12 +300,70 @@ function extract(input) {
   return { attachments, stats };
 }
 
-try {
-  if (workerData?.job !== "pdf-attachments") throw new JobError("UNKNOWN_JOB");
-  for (const v of [MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, MAX_TOTAL_BYTES, MAX_CANDIDATES]) {
-    if (!Number.isSafeInteger(v) || v <= 0) throw new JobError("BAD_PARAMS");
+const IMAGE_TYPE_RE = /\/Subtype\s*\/Image\b/;
+
+/** Rohe JPEG-Strome (nur /DCTDecode als einziger Filter) in Fundreihenfolge; nichts wird dekodiert. */
+function extractJpegs(input) {
+  const maxImages = PARAMS.maxImages;
+  const maxBytes = PARAMS.maxImageBytes;
+  const maxCandidates = PARAMS.maxCandidates;
+  const buf = Buffer.from(input.buffer, input.byteOffset, input.byteLength);
+  if (buf.subarray(0, 1024).indexOf("%PDF-") < 0) throw new JobError("BROKEN");
+  const tailText = latin(buf, Math.max(0, buf.length - TAIL_BYTES), buf.length);
+  if (tailText.indexOf("%%EOF") < 0) throw new JobError("BROKEN");
+  if (ENCRYPT_RE.test(tailText) || ENCRYPT_RE.test(latin(buf, 0, TAIL_BYTES))) throw new JobError("ENCRYPTED");
+
+  const found = new Map();
+  const key = Buffer.from("/DCTDecode");
+  let from = 0;
+  let seen = 0;
+  for (;;) {
+    const i = buf.indexOf(key, from);
+    if (i < 0 || ++seen > maxCandidates) break;
+    from = i + key.length;
+    const start = objectStart(buf, i);
+    if (!start) continue;
+    const rel = buf.subarray(i, Math.min(buf.length, i + MAX_DICT_BYTES)).indexOf("stream");
+    if (rel < 0) continue;
+    const s = i + rel;
+    if (s >= 3 && buf.subarray(s - 3, s).toString("latin1") === "end") continue;
+    if (s - start.bodyAt > MAX_DICT_BYTES) continue;
+    const dict = latin(buf, start.bodyAt, s);
+    if (!IMAGE_TYPE_RE.test(dict)) continue;
+    const filters = [...dict.matchAll(FILTER_RE)].map((m) => m[1]);
+    if (filters.length !== 1 || filters[0] !== "DCTDecode") continue;
+    found.set(start.num, { at: start.at, dict, streamAt: s });
   }
-  parentPort.postMessage({ ok: true, value: extract(workerData.input) });
+  const entries = [...found.values()].sort((a, b) => a.at - b.at);
+  const lengthCache = new Map();
+  const images = [];
+  for (const e of entries) {
+    if (images.length >= maxImages) break;
+    let p = e.streamAt + 6;
+    if (buf[p] === 0x0d) p++;
+    if (buf[p] === 0x0a) p++;
+    const end = streamEnd(buf, p, resolveLength(buf, e.dict, lengthCache), maxBytes);
+    if (end < 0 || end - p > maxBytes || end - p < 4) continue;
+    const raw = buf.subarray(p, end);
+    if (raw[0] !== 0xff || raw[1] !== 0xd8) continue;
+    images.push(new Uint8Array(raw));
+  }
+  return { images };
+}
+
+try {
+  if (workerData?.job === "pdf-images") {
+    for (const v of [PARAMS.maxImages, PARAMS.maxImageBytes, PARAMS.maxCandidates]) {
+      if (!Number.isSafeInteger(v) || v <= 0) throw new JobError("BAD_PARAMS");
+    }
+    parentPort.postMessage({ ok: true, value: extractJpegs(workerData.input) });
+  } else {
+    if (workerData?.job !== "pdf-attachments") throw new JobError("UNKNOWN_JOB");
+    for (const v of [MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, MAX_TOTAL_BYTES, MAX_CANDIDATES]) {
+      if (!Number.isSafeInteger(v) || v <= 0) throw new JobError("BAD_PARAMS");
+    }
+    parentPort.postMessage({ ok: true, value: extract(workerData.input) });
+  }
 } catch (err) {
   // Nie Meldung oder Eingabeinhalt weitergeben, nur einen festen Code.
   parentPort.postMessage({ ok: false, code: err instanceof JobError ? err.code : "FAILED" });
