@@ -6,9 +6,11 @@
  * nur eine erste, billige Schicht, die Offensichtliches ablehnt.
  * Die Bibliothek wird nur hier geladen. Es wird nichts ausgefuehrt und nichts nachgeladen:
  * keine Skripte (isEvalSupported false), keine XFA-Formulare, keine Schriftdateien/CMaps ueber Netz oder
- * Dateisystem, kein Canvas. Eingabe: PDF-Bytes ueber stdin, Grenzen als JSON in argv[2] (src/domain/incoming/limits.ts).
+ * Dateisystem, kein Canvas. Eingabe: PDF-Bytes ueber stdin, Grenzen als JSON in argv[2] (src/domain/incoming/limits.ts),
+ * Pfad der Bibliothek in argv[3].
  * Ausgabe: genau eine JSON-Zeile ueber stdout (Zeilen je Seite oder fester Fehlercode).
  */
+import { pathToFileURL } from "node:url";
 import { inflateSync } from "node:zlib";
 import { startGuard } from "./child-guard.mjs";
 
@@ -357,7 +359,11 @@ function groupLines(items) {
 
 async function run(input) {
   precheck(input);
-  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  // Bibliothek ueber den vom Elternprozess aufgeloesten Pfad (argv[3], ohne Symlinks); sonst ueber node_modules.
+  const lib = process.argv[3];
+  const pdfjs = await (typeof lib === "string" && /[\\/]pdfjs-dist[\\/]legacy[\\/]build[\\/]pdf\.mjs$/.test(lib)
+    ? import(pathToFileURL(lib).href)
+    : import("pdfjs-dist/legacy/build/pdf.mjs"));
   const data = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
   let doc;
   try {

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import path from "node:path";
 import { extractPdfText } from "@/domain/incoming/extract/pdf-text";
 import { randomBytes } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { createDeflate, deflateSync } from "node:zlib";
 import { MAX_TEXT_PAGES, PDF_TEXT_MAX_DECODED_BYTES } from "@/domain/incoming/limits";
 import { makePdf } from "../helpers/belege-pdf";
@@ -260,6 +262,35 @@ describe("extractPdfText: Kindprozess mit harter Speichergrenze", () => {
     expect(r.status).toBe("OK");
     if (r.status !== "OK") return;
     expect(r.pages[0][0]).toContain("lesen=GESPERRT paket=GESPERRT prozess=GESPERRT schreiben=GESPERRT");
+  }, 30_000);
+
+  it("Skriptverzeichnis ueber einen Symlink: Berechtigungen gelten fuer den aufgeloesten Pfad", async () => {
+    const tmp = mkdtempSync(path.join(tmpdir(), "oig-perm-"));
+    try {
+      const link = path.join(tmp, "helfer");
+      symlinkSync(path.resolve(__dirname, "../helpers"), link, "dir");
+      const r = await extractPdfText(new Uint8Array([1]), { scriptPath: path.join(link, "env-child.mjs") });
+      expect(r.status).toBe("OK");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("verlinktes node_modules und verlinkte Skripte (Arbeitsverzeichnis ueber Symlinks): echte PDF bleibt lesbar", async () => {
+    const pdf = await makePdf((doc) => doc.text("Beispiel Dienste GmbH Rechnungsnummer RE-1 Gesamtbetrag 10,00 EUR"));
+    const root = process.cwd();
+    const tmp = mkdtempSync(path.join(tmpdir(), "oig-wt-"));
+    try {
+      mkdirSync(path.join(tmp, "src"));
+      symlinkSync(path.join(root, "src", "workers"), path.join(tmp, "src", "workers"), "dir");
+      symlinkSync(path.join(root, "node_modules"), path.join(tmp, "node_modules"), "dir");
+      process.chdir(tmp);
+      const r = await extractPdfText(pdf);
+      expect(r.status).toBe("OK");
+    } finally {
+      process.chdir(root);
+      rmSync(tmp, { recursive: true, force: true });
+    }
   }, 30_000);
 
   it("zu grosse Ausgabe des Kindes wird verworfen (BROKEN)", async () => {

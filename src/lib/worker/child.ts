@@ -17,6 +17,7 @@
  */
 import { execFile, spawn, type ChildProcessByStdio } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
+import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -64,22 +65,53 @@ export type ChildResult<O> =
 
 /** Pfad des Kind-Skripts, relativ zum Arbeitsverzeichnis (auch im Standalone-Output aufloesbar). */
 const CHILD_FILES: Record<ChildScript, string> = { "pdf-text": "pdf-text-worker.mjs" };
-/** Zusaetzlich lesbare Verzeichnisse je Skript (relativ zum Arbeitsverzeichnis); sonst nur src/workers und das Skript. */
-const CHILD_READ_DIRS: Record<ChildScript, string[]> = { "pdf-text": ["node_modules/pdfjs-dist"] };
+/**
+ * Bibliothek je Skript (relativ zum Arbeitsverzeichnis): das Kind laedt sie ueber den hier aufgeloesten Pfad (argv[3])
+ * statt ueber node_modules-Aufloesung; ihr Paketverzeichnis ist zusaetzlich lesbar.
+ */
+const CHILD_LIBRARY: Record<ChildScript, { entry: string; dir: string }> = {
+  "pdf-text": { entry: "node_modules/pdfjs-dist/legacy/build/pdf.mjs", dir: "node_modules/pdfjs-dist" },
+};
+
+/** Pfad ohne Symlinks; fehlt er, bleibt er unveraendert (das Kind scheitert dann beim Laden, fail-closed). */
+function real(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
+  }
+}
+
+interface ChildPaths {
+  script: string;
+  library: string;
+  readDirs: string[];
+}
+
+/**
+ * Alle Pfade fuer das Kind ohne Symlinks: das Berechtigungsmodell prueft beim Aufloesen eines Symlinks auch das
+ * Link-Verzeichnis selbst (z. B. ein verlinktes node_modules oder /var auf macOS). Deshalb bekommt das Kind Skript und
+ * Bibliothek bereits aufgeloest, und nur aufgeloeste Verzeichnisse sind lesbar.
+ */
+function childPaths(script: ChildScript, scriptFile: string): ChildPaths {
+  const cwd = process.cwd();
+  const lib = CHILD_LIBRARY[script];
+  const realScript = real(scriptFile);
+  const readDirs = new Set([
+    real(path.resolve(/*turbopackIgnore: true*/ cwd, "src", "workers")),
+    path.dirname(realScript),
+    real(path.resolve(/*turbopackIgnore: true*/ cwd, lib.dir)),
+  ]);
+  return { script: realScript, library: real(path.resolve(/*turbopackIgnore: true*/ cwd, lib.entry)), readDirs: [...readDirs] };
+}
 
 /**
  * Berechtigungsmodell von Node: Dateizugriff nur lesend auf die genannten Verzeichnisse, keine Kindprozesse, kein
  * Schreiben, keine Addons. Worker nur fuer den Selbstwaechter (--allow-worker). Liest pdfjs durch eine Luecke Code
  * aus, kommt er so weder an /proc/<eltern>/environ noch an Dateien der App.
  */
-function permissionArgs(script: ChildScript, scriptFile: string): string[] {
-  const cwd = process.cwd();
-  const dirs = new Set([
-    path.resolve(/*turbopackIgnore: true*/ cwd, "src", "workers"),
-    path.dirname(scriptFile),
-    ...CHILD_READ_DIRS[script].map((d) => path.resolve(/*turbopackIgnore: true*/ cwd, d)),
-  ]);
-  return ["--permission", "--allow-worker", ...[...dirs].map((d) => `--allow-fs-read=${d}${path.sep}`)];
+function permissionArgs(paths: ChildPaths): string[] {
+  return ["--permission", "--allow-worker", ...paths.readDirs.map((d) => `--allow-fs-read=${d}${path.sep}`)];
 }
 
 export function childScriptPath(script: ChildScript): string {
@@ -112,14 +144,15 @@ function isChildMessage(m: unknown): m is { ok: boolean; value?: unknown; code?:
 
 export function runChild<O>(spec: ChildJob): Promise<ChildResult<O>> {
   return new Promise((resolve) => {
-    const scriptFile = spec.scriptPath ?? childScriptPath(spec.script);
+    const paths = childPaths(spec.script, spec.scriptPath ?? childScriptPath(spec.script));
     const args = [
-      ...permissionArgs(spec.script, scriptFile),
+      ...permissionArgs(paths),
       `--max-old-space-size=${spec.maxHeapMb}`,
       "--max-semi-space-size=16",
       "--disallow-code-generation-from-strings",
-      scriptFile,
+      paths.script,
       JSON.stringify({ ...spec.params, guardMaxRssMb: spec.maxRssMb, guardDeadlineMs: spec.timeoutMs + GUARD_GRACE_MS }),
+      paths.library,
     ];
     let child: ChildProcessByStdio<Writable, Readable, null>;
     try {
