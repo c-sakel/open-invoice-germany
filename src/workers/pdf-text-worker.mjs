@@ -6,6 +6,7 @@
  * Grenzen kommen aus workerData.params (src/domain/incoming/limits.ts).
  */
 import { parentPort, workerData } from "node:worker_threads";
+import { constants, inflateSync } from "node:zlib";
 
 class JobError extends Error {
   constructor(code) {
@@ -17,10 +18,72 @@ class JobError extends Error {
 const PARAMS = workerData?.params ?? {};
 const MAX_PAGES = PARAMS.maxPages;
 const MAX_CHARS = PARAMS.maxChars;
+const MAX_DECODED = PARAMS.maxDecodedBytes;
 /** Zeilen: Textstuecke mit gleicher Grundlinie (Toleranz in PDF-Einheiten). */
 const LINE_TOLERANCE = 2.5;
 const MAX_LINE_CHARS = 400;
 const MAX_ITEMS_PER_PAGE = 50_000;
+
+const ASCII_FILTERS = new Set(["ASCIIHexDecode", "ASCII85Decode", "AHx", "A85"]);
+const FLATE_FILTERS = new Set(["FlateDecode", "Fl"]);
+const IMAGE_FILTERS = new Set(["DCTDecode", "DCT", "JPXDecode", "CCITTFaxDecode", "CCF", "JBIG2Decode"]);
+const DICT_LOOKBACK = 8192;
+const MAX_STREAMS = 100_000;
+const ENCRYPT_RE = /\/Encrypt\b/;
+const TAIL_BYTES = 64 * 1024;
+
+/**
+ * Vorpruefung vor pdfjs: alle Streams durchgehen, Flate nur mit begrenztem Inflate zaehlen. Verschluesselte PDFs
+ * werden abgelehnt (die Streams liessen sich hier nicht pruefen). LZW/RunLength und andere Ketten sind nicht zugelassen.
+ */
+function precheck(input) {
+  const buf = Buffer.from(input.buffer, input.byteOffset, input.byteLength);
+  if (buf.subarray(0, 1024).indexOf("%PDF-") < 0) throw new JobError("BROKEN");
+  const head = buf.subarray(0, Math.min(buf.length, TAIL_BYTES)).toString("latin1");
+  const tail = buf.subarray(Math.max(0, buf.length - TAIL_BYTES)).toString("latin1");
+  if (ENCRYPT_RE.test(head) || ENCRYPT_RE.test(tail)) throw new JobError("ENCRYPTED");
+  let decoded = 0;
+  let from = 0;
+  let seen = 0;
+  for (;;) {
+    const i = buf.indexOf("stream", from);
+    if (i < 0) break;
+    from = i + 6;
+    if (i >= 3 && buf.subarray(i - 3, i).toString("latin1") === "end") continue;
+    if (++seen > MAX_STREAMS) throw new JobError("BROKEN");
+    let p = i + 6;
+    if (buf[p] === 0x0d) p++;
+    if (buf[p] === 0x0a) p++;
+    const lo = Math.max(0, i - DICT_LOOKBACK);
+    const objAt = buf.subarray(lo, i).lastIndexOf("obj");
+    const dict = buf.subarray(objAt < 0 ? lo : lo + objAt, i).toString("latin1");
+    const filters = [];
+    const fm = /\/Filter\s*(\[[^\]]*\]|\/[A-Za-z0-9]+)/.exec(dict);
+    if (fm) for (const m of fm[1].matchAll(/\/([A-Za-z0-9]+)/g)) filters.push(m[1]);
+    const end = buf.indexOf("endstream", p);
+    const raw = buf.subarray(p, end < 0 ? Math.min(buf.length, p + MAX_DECODED) : end);
+    if (filters.some((f) => !FLATE_FILTERS.has(f) && !ASCII_FILTERS.has(f) && !IMAGE_FILTERS.has(f) && f !== "Crypt")) {
+      throw new JobError("UNSUPPORTED_FILTER");
+    }
+    if (filters.some((f) => IMAGE_FILTERS.has(f))) continue; // fuer Text nicht dekodiert, nicht gezaehlt
+    if (!filters.some((f) => FLATE_FILTERS.has(f))) continue;
+    if (filters.length > 1 && filters.some((f) => ASCII_FILTERS.has(f))) {
+      // Kette Flate+ASCII: nicht ohne Decodierung pruefbar -> Obergrenze des Flate-Verhaeltnisses (1032:1) einrechnen.
+      decoded += raw.length * 1032;
+      if (decoded > MAX_DECODED) throw new JobError("TOO_LARGE_DECODED");
+      continue;
+    }
+    if (filters.length > 1) throw new JobError("UNSUPPORTED_FILTER");
+    try {
+      const out = inflateSync(raw, { finishFlush: constants.Z_SYNC_FLUSH, maxOutputLength: Math.max(1, MAX_DECODED - decoded) });
+      decoded += out.length;
+    } catch (err) {
+      if (err && err.code === "ERR_BUFFER_TOO_LARGE") throw new JobError("TOO_LARGE_DECODED");
+      // kaputter Strom: pdfjs entscheidet (Fehler -> BROKEN)
+    }
+    if (decoded > MAX_DECODED) throw new JobError("TOO_LARGE_DECODED");
+  }
+}
 
 function groupLines(items) {
   const rows = [];
@@ -51,6 +114,7 @@ function groupLines(items) {
 }
 
 async function run(input) {
+  precheck(input);
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const data = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
   let doc;
@@ -99,7 +163,7 @@ async function run(input) {
 
 try {
   if (workerData?.job !== "pdf-text") throw new JobError("UNKNOWN_JOB");
-  for (const v of [MAX_PAGES, MAX_CHARS]) {
+  for (const v of [MAX_PAGES, MAX_CHARS, MAX_DECODED]) {
     if (!Number.isSafeInteger(v) || v <= 0) throw new JobError("BAD_PARAMS");
   }
   parentPort.postMessage({ ok: true, value: await run(workerData.input) });

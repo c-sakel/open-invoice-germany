@@ -81,6 +81,11 @@ export const MAX_TEXT_PAGES = 5;
 export const MAX_TEXT_CHARS = 20_000;
 export const MIN_TEXT_CHARS = 40;
 export const MAX_PDF_IMAGES = 5;
+/**
+ * Obergrenze aller entpackten Stream-Bytes (Flate) eines PDFs, geprueft VOR der Textextraktion im Worker:
+ * resourceLimits begrenzen nur den V8-Heap, nicht ArrayBuffer-Speicher; eine PDF-Bombe wuerde sonst den Pod ausser Speicher bringen.
+ */
+export const PDF_TEXT_MAX_DECODED_BYTES = 64 * MB;
 /** Auslesungen je Minute und Firma. */
 export const INCOMING_EXTRACT_PER_MINUTE = 10;
 
