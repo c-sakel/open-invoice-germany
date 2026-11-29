@@ -29,7 +29,7 @@ const EXTRACTION_HTTP: Record<ExtractionErrorCode, { status: number; code: "CONF
 export function incomingErrorResponse(e: unknown): NextResponse | null {
   if (e instanceof ExtractionError) {
     const m = EXTRACTION_HTTP[e.code];
-    return NextResponse.json({ error: { code: m.code, message: e.message, reason: e.code } }, { status: m.status, ...(m.status === 429 ? { headers: { "Retry-After": "60" } } : {}) });
+    return NextResponse.json({ error: { code: m.code, message: e.message, reason: e.code } }, { status: m.status, ...(m.status === 429 && e.code !== "LIMIT_REACHED" ? { headers: { "Retry-After": "60" } } : {}) });
   }
   if (e instanceof IncomingFormatError) {
     if (e.code === "TOO_LARGE") return NextResponse.json({ error: { code: "PAYLOAD_TOO_LARGE", message: e.message, reason: e.code } }, { status: 413 });

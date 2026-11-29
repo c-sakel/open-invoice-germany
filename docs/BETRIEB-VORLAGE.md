@@ -214,7 +214,7 @@ Das lokale Auslesen der PDF-Textebene braucht keine Einstellung. Die **KI-Ausles
 4. **Datenschutz:** Belegbild oder -text verlässt die Installation Richtung Endpunkt. Vor dem Einschalten ist mit dessen Betreiber die Auftragsverarbeitung zu klären (COMPLIANCE.md Abschnitt 26); die Oberfläche verlangt dafür eine Bestätigung.
 5. **Ein Prozess:** Tageslimit und Reihenfolge der Aufrufe gelten je Instanz; die Anwendung ist als einzelne Instanz zu betreiben.
 6. **Speicher:** Das Auslesen der PDF-Textebene läuft je Beleg in einem eigenen Node-Prozess mit höchstens 256 MiB Speicher (V8-Heap und Wächter am Prozess; Überschreitung beendet ihn, der Beleg gilt als nicht lesbar); neben der Anwendung ist dieser Mehrbedarf im Speicherlimit des Containers einzuplanen. Die Prozesse laufen nacheinander.
-7. **Scheduler:** Der Job `extraction` läuft im Takt des Schedulers nach `mailbox`.
+7. **Scheduler:** Der Job `extraction` läuft im Takt des Schedulers nach `extraction`.
 8. **Schlüssel:** Der Schlüssel des Dienstes liegt nur verschlüsselt in der Datenbank (aus `AUTH_SECRET`); wird `AUTH_SECRET` geändert, muss er neu eingegeben werden.
 
 ## Kontoabruf (FinTS)

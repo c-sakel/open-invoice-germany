@@ -235,6 +235,16 @@ describe("Entscheidungen", () => {
     const nf = await call("get_inbound_mail", { inboundMailId: "gibt-es-nicht" });
     expect(nf.isError).toBe(true);
   });
+
+  it("uebernehmen mit docType: REST und MCP erfolgreich (E-Rechnung behaelt den Typ der Datei)", async () => {
+    const res = await acceptPost(req(`/api/v1/InboundMail/${ids[1]}/accept`, writeToken, { method: "POST", body: { docType: "RECEIPT" } }), params(ids[1]!));
+    expect(res.status).toBe(201);
+    const restId = (await json(res)).data.incomingInvoiceId as string;
+    const detail = await json(await incomingGet(req(`/api/v1/IncomingInvoice/${restId}`, readToken), params(restId)));
+    expect(detail.data.docType).toBe("INVOICE");
+    const mcp = parse(await call("accept_inbound_mail", { inboundMailId: ids[3], docType: "OTHER" }));
+    expect(mcp.incomingInvoiceId).toEqual(expect.any(String));
+  });
 });
 
 describe("OpenAPI", () => {

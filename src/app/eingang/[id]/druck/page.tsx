@@ -34,7 +34,7 @@ export default async function EingangDruckPage({ params }: { params: Promise<{ i
           <p>Bearbeitungsstatus: {statusLabel(detail.status)}</p>
           {detail.manual ? (
             <p className="break-words">
-              Kopfdaten von Hand erfasst: {detail.manual.supplierName} · Nr. {detail.manual.number} · {formatIsoDay(detail.manual.issueDate)} ·{" "}
+              Kopfdaten von Hand erfasst: {detail.manual.supplierName} · {detail.manual.number ? `Nr. ${detail.manual.number} · ` : ""}{formatIsoDay(detail.manual.issueDate)} ·{" "}
               {formatIncomingMoney(detail.manual.grossCents, detail.manual.currency)}
               {detail.manual.dueDate ? ` · fällig ${formatIsoDay(detail.manual.dueDate)}` : ""}
             </p>

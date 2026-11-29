@@ -267,12 +267,12 @@ Hier legst du Rechnungen deiner Lieferanten und sonstige Belege (Quittung, Gutsc
 
 - **Per Oberfläche:** Dateien auf die Fläche im Menü „Belege“ ziehen oder per Auswahl hinzufügen (bis 20 Dateien je Vorgang, je Datei höchstens 15 MB). Ergebnis je Datei: angenommen, „bereits vorhanden“ (dieselbe Datei wurde schon abgelegt) oder abgelehnt mit Grund (z. B. ZIP-Datei, XML mit DTD, keine UTF-8-Kodierung, keine Rechnung).
 - **Per REST oder MCP:** siehe [API.md](API.md#eingangsrechnungen) und [MCP.md](MCP.md#eingangsrechnungen). Dateien bis 15 MB (MCP: 2 MB).
-- **Erkannt werden:** XML nach UBL oder CII (XRechnung, EN 16931), PDF mit eingebetteter XML (ZUGFeRD, Factur-X) und sonstige PDF oder Bilder. Ein PDF ohne eingebettete Rechnungsdaten ist eine „sonstige Rechnung“, keine E-Rechnung.
+- **Erkannt werden:** XML nach UBL oder CII (XRechnung, EN 16931), PDF mit eingebetteter XML (ZUGFeRD, Factur-X) und sonstige PDF oder Bilder (keine E-Rechnung). Ein PDF ohne eingebettete Rechnungsdaten ist eine „sonstige Rechnung“, keine E-Rechnung.
 - Die Datei wird unverändert und unveränderlich abgelegt (SHA-256) und **nie gelöscht**. Auch eine fehlerhafte oder irrtümlich abgelegte Datei bleibt aufbewahrt.
 
 ### Beleg fotografieren
 
-Auf der Ablage („Belege“) wählst du den **Belegtyp** (Rechnung, Quittung/Kassenbon, Gutschrift, Eigenbeleg, Sonstiger Beleg) und „Foto aufnehmen“, dann „Kamera öffnen“ bzw. „Seite hinzufügen“. Am Telefon öffnet sich die Kamera, am Rechner die Dateiauswahl. Jede Aufnahme ist eine Seite (bis 20, je Seite 4 MB nach der Verkleinerung); Seiten lassen sich entfernen und umsortieren. „Beleg senden“ setzt sie zu **einem PDF** zusammen. Der Browser kodiert die Fotos vor dem Senden neu (lange Kante höchstens 2.480 Pixel), der Server bereinigt sie zusätzlich: EXIF, Standort und Kameradaten werden nicht gespeichert. Das PDF ist das unveränderte Original des Belegs (SHA-256, nie gelöscht).
+Auf der Ablage („Belege“) wählst du den **Belegtyp** (Rechnung, Quittung/Kassenbon, Gutschrift, Eigenbeleg, Sonstiger Beleg) und „Foto aufnehmen“, dann „Kamera öffnen“ bzw. „Seite hinzufügen“. Am Telefon öffnet sich die Kamera, am Rechner die Dateiauswahl. Jede Aufnahme ist eine Seite (bis 20, je Seite 4 MB nach der Verkleinerung, zusammen höchstens 15 MB je Aufnahme; sonst antwortet der Server mit „Aufnahme zu groß“); Seiten lassen sich entfernen und umsortieren. „Beleg senden“ setzt sie zu **einem PDF** zusammen. Der Browser kodiert die Fotos vor dem Senden neu (lange Kante höchstens 2.480 Pixel), der Server bereinigt sie zusätzlich: EXIF, Standort und Kameradaten werden nicht gespeichert. Das PDF ist das unveränderte Original des Belegs (SHA-256, nie gelöscht).
 
 Den Belegtyp änderst du später im Detail, solange der Beleg „Neu“ oder „Geprüft“ ist und kein E-Rechnungs-XML vorliegt; bei einer E-Rechnung ergibt er sich aus dem Typ der Datei.
 
@@ -344,7 +344,7 @@ Die Glocke meldet „Eingangsrechnung fällig“ ab 3 Tage vor der Fälligkeit u
 
 ### Übergabe an die Buchhaltung
 
-Im Menü „Eingang“ wählst du einen Zeitraum nach Eingangsdatum (höchstens 366 Tage) und lädst ein **ZIP** mit den Originalen (`belege/`, bei Hybrid-Rechnungen auch die XML), der Tabelle `eingangsrechnungen.csv` und einer Lies-mich-Datei. Abgelehnte Rechnungen sind nur auf Wunsch dabei. Das ZIP enthält keine internen Notizen und keine Zahlungsvermerke; Grenzen: 2.000 Dateien, 500 MB. Auch der **Prüferexport** (Einstellungen → Prüfung) enthält die Eingangsrechnungen mit Originalen im Ordner `eingang/`.
+Im Menü „Belege“ wählst du einen Zeitraum nach Eingangsdatum (höchstens 366 Tage) und lädst ein **ZIP** mit den Originalen (`belege/`, bei Hybrid-Rechnungen auch die XML), der Tabelle `eingangsrechnungen.csv` und einer Lies-mich-Datei. Abgelehnte Rechnungen sind nur auf Wunsch dabei. Das ZIP enthält keine internen Notizen und keine Zahlungsvermerke; Grenzen: 2.000 Dateien, 500 MB. Auch der **Prüferexport** (Einstellungen → Prüfung) enthält die Eingangsrechnungen mit Originalen im Ordner `eingang/`.
 
 REST und MCP bieten dieselben Schritte: [API.md](API.md#eingangsrechnungen), [MCP.md](MCP.md#eingangsrechnungen).
 
@@ -354,7 +354,7 @@ Die Anwendung kann ein **eigens für Rechnungen eingerichtetes** Postfach per IM
 
 1. **Einrichten:** Einstellungen → **Rechnungs-Postfach**. Trage Server, Port (993 mit TLS oder 143 mit STARTTLS), Benutzer, Passwort bzw. App-Passwort, Ordner (Standard INBOX), Abrufbeginn und Absender-Domains ein (eine je Zeile, dringend empfohlen). Postfächer, die nur eine OAuth-Anmeldung erlauben, funktionieren nicht. Das Passwort wird nie angezeigt und nie vorbefüllt; ändern sich Server, Port, Sicherheit oder Benutzer, wird das gespeicherte Passwort entfernt und muss neu eingegeben werden.
 2. **Testen und einschalten:** „Verbindung testen“ geht nur zum gespeicherten Server. Erst nach einem erfolgreichen Test lässt sich „Einschalten“ wählen. Abgerufen wird im Takt des Schedulers (Standard alle 15 Minuten) oder sofort mit „Jetzt abrufen“. Die Verbindung nach außen läuft nur über Port 993 oder 143; Betreiberhinweise in [BETRIEB-VORLAGE.md](BETRIEB-VORLAGE.md).
-3. **Sichten:** Anlagen (XML, PDF und Bilder) ungelesener Mails erscheinen unter Eingang → **Postfach** in den Reitern „Zu sichten“, „Übernommen“, „Verworfen“ und „Übersprungen“ (mit Grund, z. B. Dateityp oder Größe, und doppelte Dateien; auch Mails, die zu groß oder nicht lesbar sind, stehen dort und lösen eine Benachrichtigung aus). Jede Zeile zeigt Absender-Domain, Betreff, Dateiname und eine Vorschau. Die Absender-Domain ist eine Angabe der Mail und nicht geprüft.
+3. **Sichten:** Anlagen (XML, PDF und Bilder) ungelesener Mails erscheinen unter Belege → **Postfach** in den Reitern „Zu sichten“, „Übernommen“, „Verworfen“ und „Übersprungen“ (mit Grund, z. B. Dateityp oder Größe, und doppelte Dateien; auch Mails, die zu groß oder nicht lesbar sind, stehen dort und lösen eine Benachrichtigung aus). Jede Zeile zeigt Absender-Domain, Betreff, Dateiname und eine Vorschau. Die Absender-Domain ist eine Angabe der Mail und nicht geprüft.
 4. **Entscheiden:** „Übernehmen“ legt die Datei wie ein Upload als Beleg ab (unveränderlich, Prüfung, Herkunft sichtbar); bei Dateien ohne E-Rechnung wählst du den Belegtyp. Mehrere markierte Anlagen lassen sich gemeinsam übernehmen; die Sammel-Übernahme übernimmt Bildanlagen als Rechnung. Eingebettete Bilder (z. B. Logos in der Signatur) und sehr kleine Bilder werden übersprungen. „Verwerfen“ (mit Bestätigung und optionalem Grund) entfernt die Anlage aus der Sichtung; bis 30 Tage danach holt „Wiederherstellen“ sie zurück, später wird die Kopie entfernt (die Mail bleibt im Postfach). Alle Entscheidungen stehen im Aktivitätsprotokoll.
 5. **Herkunft:** Eine übernommene Eingangsrechnung zeigt im Detail „per E-Mail empfangen am …, abgerufen am …, Absender-Domain …“ und den Kanal „Postfach“.
 
@@ -395,7 +395,7 @@ Der Abruf ersetzt nicht den Kontoauszug der Bank (siehe LIMITATIONEN). Status un
 
 ## 4. E-Rechnung — was du wissen musst
 
-- Seit **2025** musst du im B2B E-Rechnungen **empfangen** können (Ablage und Prüfung: „Eingang“, Abschnitt 2c); **versenden** wird ab 2027/2028 Pflicht (Details + Quellen: [COMPLIANCE.md](../COMPLIANCE.md)).
+- Seit **2025** musst du im B2B E-Rechnungen **empfangen** können (Ablage und Prüfung: „Belege“, Abschnitt 2c); **versenden** wird ab 2027/2028 Pflicht (Details + Quellen: [COMPLIANCE.md](../COMPLIANCE.md)).
 - Der **XRechnung-XML-Teil ist führend** — das PDF ist nur die menschenlesbare Beilage.
 - Die App validiert jede XRechnung gegen die EN-16931-Kernregeln, bevor sie ausgeliefert wird. Die vollständige amtliche Prüfung (KoSIT-Validator) läuft im CI.
 - **ZUGFeRD/Factur-X** (PDF/A-3b mit eingebettetem XML) erzeugt die App selbst; jedes Rechnungs-PDF außer Entwürfen enthält die XML.

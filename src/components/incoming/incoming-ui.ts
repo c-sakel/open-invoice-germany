@@ -92,7 +92,7 @@ export function reasonProblem(reason: string): string | null {
 export const NOTE_HINT = "Nur intern — erscheint in keinem Export und keiner Druckansicht";
 export const PAID_HINT = "Merker für die eigene Übersicht — es wird nichts gebucht.";
 export const PAYMENT_NOTICE =
-  "Zahlungsangaben stammen aus der Rechnungsdatei. Vor der Überweisung beim Lieferanten bestätigen lassen, besonders bei geänderter Bankverbindung.";
+  "Zahlungsangaben stammen aus dem Beleg bzw. von Hand oder per Auslesung erfasst. Vor der Überweisung beim Lieferanten bestätigen lassen, besonders bei geänderter Bankverbindung.";
 
 export const GIROCODE_BLOCK_TEXT: Record<string, string> = {
   CURRENCY: "Kein GiroCode: Er ist nur für Beträge in Euro möglich.",
@@ -166,6 +166,7 @@ const HISTORY_KEYS: Record<string, string> = {
   internalNote: "Notiz",
   manual: "Kopfdaten von Hand",
   docType: "Belegtyp",
+  suggestion: "Übernahme aus Auslesung",
 };
 
 /** Eine Zeile des Verlaufs; Texte nur aus festen Bausteinen und dem gespeicherten Grund. */
@@ -224,7 +225,7 @@ export function formatReceivedAt(iso: string | null): string {
 }
 
 export function formatLabel(row: { kind: string; syntax: string | null; profile: string | null }): string {
-  if (row.kind === "OTHER") return "PDF/Bild (sonstige Rechnung)";
+  if (row.kind === "OTHER") return "PDF/Bild (keine E-Rechnung)";
   const syntax = row.syntax === "UBL" ? "UBL" : row.syntax === "CII" ? "CII" : row.syntax === "FERD1" ? "ZUGFeRD 1.0" : "XML";
   const base = row.kind === "HYBRID" ? `PDF mit ${syntax}` : syntax;
   return row.profile && row.syntax !== "FERD1" ? `${base} · ${row.profile}` : base;

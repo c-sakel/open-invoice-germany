@@ -428,7 +428,7 @@ Diese Punkte sind keine Lücken, sondern bewusste Projektentscheidungen (Abgrenz
 - **ZM, OSS-Meldung und USt-Voranmeldung:** Die Software erzeugt keine Meldedaten; der OSS-Schwellenrechner ist nur Orientierung.
 
 ## Noch nicht umgesetzt
-- **Kontierung und Buchen von Belegen:** Die Anwendung ordnet Belegen keine Konten zu und bucht sie nicht; dafür ist die Buchhaltung (z. B. beim Steuerberater) zuständig.
+- **Kontierung und Buchen von Belegen:** Die Anwendung ordnet Belegen keine Konten zu und bucht sie nicht; Kontierung und Buchung sind bisher nicht vorhanden und bleiben beim Steuerberater bzw. in der Buchhaltung.
 - **Gutschrift im Selbstabrechnungsverfahren (§ 14 Abs. 2 S. 5 UStG):** keine Selbstabrechnung durch den Leistungsempfänger; Typcode 389 wird nicht erzeugt.
 
 Einzelheiten je Pflicht: Umsetzungsmatrix in [COMPLIANCE.md](../COMPLIANCE.md) Abschnitt 15.

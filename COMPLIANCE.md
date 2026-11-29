@@ -297,7 +297,7 @@ Für EU-weite Inanspruchnahme der Befreiung in anderen Mitgliedstaaten (besonder
 
 ### Empfang von E-Rechnungen (Umsetzung)
 
-**Pflicht:** Seit 1.1.2025 muss jeder inländische Unternehmer E-Rechnungen **empfangen** können (§ 14 Abs. 1 UStG, § 27 Abs. 38 UStG). Ein E-Mail-Postfach genügt (BMF-Schreiben v. 15.10.2024, BStBl I S. 1320, geändert durch BMF-Schreiben v. 15.10.2025). Die Software ist **kein** Pflichtbestandteil dieses Empfangs, bietet aber eine Ablage mit Lesefassung und Prüfung an („Eingang“, `/eingang`, REST `/api/v1/IncomingInvoice`, MCP `receive_incoming_invoice`).
+**Pflicht:** Seit 1.1.2025 muss jeder inländische Unternehmer E-Rechnungen **empfangen** können (§ 14 Abs. 1 UStG, § 27 Abs. 38 UStG). Ein E-Mail-Postfach genügt (BMF-Schreiben v. 15.10.2024, BStBl I S. 1320, geändert durch BMF-Schreiben v. 15.10.2025). Die Software ist **kein** Pflichtbestandteil dieses Empfangs, bietet aber eine Ablage mit Lesefassung und Prüfung an („Belege“, `/eingang`, REST `/api/v1/IncomingInvoice`, MCP `receive_incoming_invoice`).
 
 **Was die Software tut:**
 
@@ -1471,7 +1471,8 @@ Dies ist keine Rechts- oder Steuerberatung; Kontenrahmen, Steuerschlüssel, Zahl
 
 **Umsetzung dieser Software:**
 
-- **Bildliche Erfassung (GoBD Rz. 130 ff.).** Ein fotografierter Beleg wird als ein PDF abgelegt; dieses PDF ist das Original der Annahme. Es liegt write-once im Belegarchiv, trägt eine SHA-256-Prüfsumme (beim Zugriff geprüft) und wird nie gelöscht oder verändert. Die Bilder werden ohne erneute Kodierung eingebettet; entfernt werden nur Metadaten (EXIF mit Standort und Kameradaten, XMP, Farbprofile, Kommentare) und Daten nach dem Bildende. Die Seitenzahl und die Prüfsummen der Seiten stehen im Änderungsprotokoll. Ob das Papieroriginal danach vernichtet werden darf, entscheidet das Unternehmen in seiner Verfahrensdokumentation (Abschnitt 6); die Software trifft diese Entscheidung nicht.
+- **Bildliche Erfassung (GoBD Rz. 130 ff.).** Ein fotografierter Beleg wird als ein PDF abgelegt; dieses PDF ist das Original der Annahme. Es liegt write-once im Belegarchiv, trägt eine SHA-256-Prüfsumme (beim Zugriff geprüft) und wird nie gelöscht oder verändert. Der Browser verkleinert die Fotos vor dem Senden (lange Kante höchstens 2.480 px, bei hohen Formaten wie Kassenbons mehr) und kodiert sie als JPEG neu; auf dem Server werden die Bilder ohne erneute Kodierung eingebettet, entfernt werden nur Metadaten (EXIF mit Standort und Kameradaten, XMP, Farbprofile, Kommentare) und Daten nach dem Bildende. Die Seitenzahl und die Prüfsummen der Seiten stehen im Änderungsprotokoll. Ob das Papieroriginal danach vernichtet werden darf, entscheidet das Unternehmen in seiner Verfahrensdokumentation (Abschnitt 6); die Software trifft diese Entscheidung nicht.
+- **Aufbewahrung der Auslesedaten (GoBD Rz. 131).** Durch Auslesen gewonnene Informationen sind nach Verifikation und Korrektur ebenfalls aufzubewahren. Die Ausleseläufe (unveränderlich) und die vom Anwender bestätigten Kopfdaten bleiben deshalb gespeichert und nachvollziehbar.
 - **Auslesen ist nur ein Vorschlag.** Werte aus PDF-Textebene, E-Rechnung oder KI ändern den Beleg nicht. Jeder Lauf ist eine unveränderliche Zeile (nur Vorschlag und Hinweise, keine Rohantwort); Werte werden erst mit dem Speichern durch den Anwender übernommen, und das Änderungsprotokoll nennt die übernommenen Felder und die Herkunft. Eine per KI gelesene IBAN gilt bis zur Bestätigung als unbestätigt; ohne Bestätigung entsteht kein GiroCode. Bei einer E-Rechnung gelten die Daten der Datei.
 - **Belegtyp.** Rechnung, Quittung/Kassenbon, Gutschrift, Eigenbeleg oder Sonstiger Beleg; bei einer E-Rechnung folgt der Typ der Datei. Die Software bewertet nicht, ob ein Beleg zum Vorsteuerabzug berechtigt.
 
@@ -1485,7 +1486,7 @@ Dies ist keine Rechts- oder Steuerberatung; Kontenrahmen, Steuerschlüssel, Zahl
 | Verzeichnis | Der Dienst gehört in das Verzeichnis der Verarbeitungstätigkeiten des Betreibers; die Oberfläche nennt den Host | Art. 30 DSGVO |
 | Datenminimierung, Protokoll | Seitenzahl und Tageslimit begrenzt; das Protokoll enthält Zeitpunkt, Quelle, Host, Modell, Status und Fehlercode, nie Beleginhalt, Anfrage oder Rohantwort; der Schlüssel liegt nur verschlüsselt in der Datenbank und erscheint in keiner Schnittstelle | Art. 5 Abs. 1 lit. c, Art. 32 DSGVO |
 | Sicherheit | nur https zu öffentlichen Adressen (lokale Server nur über eigene Freigabe), Adresse einmal aufgelöst und gepinnt, keine Weiterleitung, Fristen und Größengrenzen; Belegtext wird dem Dienst als Daten, nicht als Anweisung übergeben; Antworten werden streng geprüft | Art. 32 DSGVO |
-| Keine automatische Entscheidung | Der Vorschlag wird nie automatisch übernommen; der Anwender prüft und speichert | Art. 22 DSGVO |
+| Keine automatische Entscheidung | Der Vorschlag wird nie automatisch übernommen; der Anwender prüft und speichert | vgl. Art. 22 DSGVO; Art. 5 Abs. 1 lit. d DSGVO (Richtigkeit) |
 
 Die Software bewertet nicht, ob der gewählte Dienst datenschutzrechtlich geeignet ist; das klärt der Betreiber. Dies ist keine Rechts- oder Steuerberatung.
 
