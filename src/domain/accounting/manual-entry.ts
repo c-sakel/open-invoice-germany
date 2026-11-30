@@ -10,7 +10,8 @@
  * `reverseJournalEntry`: Generalumkehr. Erlaubt fuer Herkunft MANUAL/IMPORT und fuer Buchungen, deren Buchungsaufgabe
  * von Hand geloest (MANUAL) oder bestaetigt (CONFIRMED) wurde; diese Aufgabe wird in derselben Transaktion wieder BLOCKED
  * (`MANUAL_REQUIRED`, "Handbuchung storniert, neu von Hand buchen", ChangeLog `POSTING_TASK`/REOPEN_AFTER_REVERSAL) und
- * erscheint wieder unter "Buchungen klaeren". Alle anderen Herkuenfte -> ORIGIN_NOT_REVERSIBLE (Korrektur ueber den Beleg). Das Datum folgt
+ * erscheint wieder unter "Buchungen klaeren". Herkunft ASSET (AfA, Abgang) -> ASSET_VIA_ASSETS (Storno nur ueber die Anlagen).
+ * Alle anderen Herkuenfte -> ORIGIN_NOT_REVERSIBLE (Korrektur ueber den Beleg). Das Datum folgt
  * der Periodenregel des Journal-Dienstes (geschlossener Monat -> 1. des naechsten offenen Monats).
  *
  * Das Konto eines Kassenbuchs wird nie von Hand bebucht (`CASH_VIA_CASHBOOK`).
@@ -277,6 +278,8 @@ export async function reverseJournalEntry(
       const entry = await tx.journalEntry.findFirst({ where: { id: entryId, orgId }, select: { id: true, origin: true, reversesEntryId: true } });
       if (!entry) throw new AccountingError("VALIDATION");
       if (entry.reversesEntryId !== null) throw new AccountingError("REVERSAL_OF_REVERSAL");
+      // Buchungen der Anlagenbuchhaltung (AfA, Abgang) nur über die Anlagen gegenbuchen (Ereignis + Journal gemeinsam).
+      if (entry.origin === "ASSET") throw new AccountingError("ASSET_VIA_ASSETS");
       let taskId: string | null = null;
       if (!REVERSIBLE_ORIGINS.has(entry.origin)) {
         const task = await tx.postingTask.findFirst({ where: { orgId, journalEntryId: entry.id }, select: { id: true, resolution: true } });

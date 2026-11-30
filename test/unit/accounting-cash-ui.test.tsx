@@ -49,15 +49,15 @@ describe("Texte und Auswahl", () => {
     expect(bankCashErrorMessage("VALIDATION", ["NAME_IN_USE"])).toBe("Der Name ist schon vergeben.");
   });
 
-  it("Richtung je Kategorie: Anlagen und Umbuchungen nicht über die Kasse", () => {
+  it("Richtung je Kategorie: Anlagenkäufe nur hinaus, Umbuchungen nicht über die Kasse", () => {
     expect(cashFlowsFor(categories[0]!)).toEqual(["OUT"]);
     expect(cashFlowsFor(categories[1]!)).toEqual(["IN"]);
     expect(cashFlowsFor(categories[2]!)).toEqual(["OUT"]);
     expect(cashFlowsFor(categories[3]!)).toEqual(["IN"]);
-    expect(cashFlowsFor(categories[4]!)).toEqual([]);
+    expect(cashFlowsFor(categories[4]!)).toEqual(["OUT"]);
     expect(cashFlowsFor(categories[5]!)).toEqual([]);
     expect(categoriesForFlow(categories, "IN").map((c) => c.key)).toEqual(["ERLOES_19", "PRIVATEINLAGE"]);
-    expect(categoriesForFlow(categories, "OUT").map((c) => c.key)).toEqual(["BUEROBEDARF", "PRIVATENTNAHME"]);
+    expect(categoriesForFlow(categories, "OUT").map((c) => c.key)).toEqual(["BUEROBEDARF", "PRIVATENTNAHME", "ANLAGE"]);
   });
 
   it("Trefferprotokoll: Klartext statt Rohcode, auch für unbekannte Codes", () => {
@@ -103,12 +103,12 @@ describe("Kassenbuch-Komponenten", () => {
     expect(disabled).not.toContain("stornieren?</h2>");
   });
 
-  it("Eintragsformular: Kategorien nach Richtung, keine Anlage, Steuerauswahl; Idempotenz-Id im versteckten Feld; fester Hinweis", () => {
+  it("Eintragsformular: Kategorien nach Richtung (Anlagenkauf nur hinaus), Steuerauswahl; Idempotenz-Id im versteckten Feld; fester Hinweis", () => {
     const html = renderToStaticMarkup(<CashEntryForm cashBookId="b1" categories={categories} today="2473-06-01" initialKey="11111111-2222-4333-8444-555555555555" enabled />);
     expect(html).toContain('value="11111111-2222-4333-8444-555555555555"');
     expect(html).toContain("Kein Kassensystem");
     expect(html).toContain("Bürobedarf");
-    expect(html).not.toContain("Anlage");
+    expect(html).toContain("Anlage");
     expect(html).not.toContain("Umbuchung");
   });
 
@@ -215,7 +215,7 @@ describe("Zeitnähe und Perioden", () => {
       <PeriodTable
         year={2473}
         enabled
-        rows={[{ year: 2473, month: 3, status: "OPEN", handedOver: false, handedOverDay: null, supplementOpen: false, reopenReason: null, openTasks: 0, blockedTasks: 0, unbookedDocuments: 0, openBankTransactions: 4, ignoredBankTransactions: 0, missingReceipts: 2 }]}
+        rows={[{ year: 2473, month: 3, status: "OPEN", handedOver: false, handedOverDay: null, supplementOpen: false, reopenReason: null, openTasks: 0, blockedTasks: 0, unbookedDocuments: 0, openBankTransactions: 4, ignoredBankTransactions: 0, missingReceipts: 2, assetCandidates: 0 }]}
       />,
     );
     expect(html).toContain("4 offene Bankumsätze");

@@ -168,7 +168,7 @@ describe("Klärliste", () => {
 });
 
 describe("Perioden", () => {
-  const base = { handedOver: false, handedOverDay: null, supplementOpen: false, reopenReason: null, openTasks: 0, blockedTasks: 0, unbookedDocuments: 0, openBankTransactions: 0, ignoredBankTransactions: 0, missingReceipts: 0 };
+  const base = { handedOver: false, handedOverDay: null, supplementOpen: false, reopenReason: null, openTasks: 0, blockedTasks: 0, unbookedDocuments: 0, openBankTransactions: 0, ignoredBankTransactions: 0, missingReceipts: 0, assetCandidates: 0 };
   it("Monate mit Status, offenen Aufgaben (Link Klären), ungebuchten Belegen, Aktionen je Zustand", () => {
     const html = renderToStaticMarkup(
       <PeriodTable

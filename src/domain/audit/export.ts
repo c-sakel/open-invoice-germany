@@ -22,6 +22,7 @@ import { readArchiveFile, sha256Hex } from "@/lib/archive/storage";
 import { AUDIT_EXPORT_MAX_INCOMING, AUDIT_EXPORT_MAX_INCOMING_BYTES, AUDIT_EXPORT_PER_MINUTE } from "@/domain/incoming/limits";
 import { effectiveHeader, hasSeparateXml, incomingStem, INCOMING_EXPORT_SELECT, originalExtension, separateXmlFileName } from "@/domain/incoming/export-rows";
 import { berlinDayEnd, berlinMidnight, berlinParts } from "@/lib/berlin-time";
+import { periodRange } from "@/domain/accounting/report/deadlines";
 import { verifyOrgChain } from "@/domain/audit/verify-chain";
 import { buyerSnapshotSchema } from "@/schemas";
 import {
@@ -177,6 +178,25 @@ const CASH_COUNT_COLUMNS: readonly CsvColumn[] = [
   t("kassenbuch_id"), date("datum"), amount("gezaehlt"), amount("buchbestand"), amount("differenz"), int("differenz_nr"), t("bemerkung"), t("erfasst_von"), dt("erfasst_am"),
 ];
 
+// Anlagen und Meldungen (nur wenn Journalbuchungen existieren). Daten unveraendert, Tage als Berliner Kalendertag, Zeitstempel UTC.
+// Interne Notizen (Notizfeld des Anlageguts, Notiz der Meldung) sind nie enthalten.
+const ASSET_COLUMNS: readonly CsvColumn[] = [
+  t("anlage_id"), int("nr"), t("bezeichnung"), t("inventarnummer"), t("gruppe"), t("methode"), t("quelle"), date("anschaffungsdatum"), amount("anschaffungskosten"), int("nutzungsdauer_monate"),
+  int("konto"), t("anschaffungsbuchung"), amount("altbestand_restbuchwert"), int("altbestand_restmonate"), t("eroeffnungsbuchung"), int("sammelposten_jahr"),
+  t("erfasst_von"), t("geaendert_von"), dt("erfasst_am"), dt("geaendert_am"),
+];
+const ASSET_EVENT_COLUMNS: readonly CsvColumn[] = [
+  t("ereignis_id"), t("anlage_id"), int("anlage_nr"), t("art"), int("jahr"), date("ereignisdatum"), amount("betrag"), int("monate"), t("abgangsart"), t("buchung"), t("storno_von"),
+  t("ereignisschluessel"), t("grund"), t("erfasst_von"), dt("erfasst_am"),
+];
+const TAX_REPORT_COLUMNS: readonly CsvColumn[] = [
+  t("meldung_id"), t("art"), int("jahr"), t("zeitraum"), t("formularversion"), t("werte_json"), t("werte_sha256"), t("quell_sha256"), t("vorlaeufig"), t("berichtigung"), t("ersetzt_meldung"),
+  t("erfasst_von"), dt("erfasst_am"),
+];
+const EUER_YEAR_COLUMNS: readonly CsvColumn[] = [
+  t("entscheidung_id"), t("buchung"), int("zieljahr"), date("faelligkeit"), t("entscheidung"), t("kategorie"), t("grund"), t("widerruf_von"), t("erfasst_von"), dt("erfasst_am"),
+];
+
 type TableDef = { file: string; name: string; description: string; columns: readonly CsvColumn[] };
 
 const JOURNAL_TABLES: readonly TableDef[] = [
@@ -198,6 +218,13 @@ export const BANK_CASH_TABLES: readonly TableDef[] = [
   { file: "kassen.csv", name: "Kassenbuecher", description: "Kassenbuecher der Firma mit Kassenkonto (aktueller Stand)", columns: CASH_BOOK_COLUMNS },
   { file: "kassenbuch.csv", name: "Kassenbuch", description: "Kasseneintraege mit Datum im Zeitraum (lueckenlos je Kassenbuch nummeriert; Korrekturen als Gegeneintrag, storno_von_nr nennt den korrigierten Eintrag)", columns: CASH_ENTRY_COLUMNS },
   { file: "kassenzaehlungen.csv", name: "Kassenzaehlungen", description: "Kassenzaehlungen (Kassensturz) mit Datum im Zeitraum; differenz_nr nennt den Ausgleichseintrag in kassenbuch.csv", columns: CASH_COUNT_COLUMNS },
+];
+
+export const ASSET_TAX_TABLES: readonly TableDef[] = [
+  { file: "anlagen.csv", name: "Anlagegueter", description: "Anlagegueter der Firma mit Anschaffungsdatum bis Ende des Zeitraums (auch stornierte und abgegangene; Anschaffungskosten, Methode, Konto, Altbestand); Notizen sind nicht enthalten", columns: ASSET_COLUMNS },
+  { file: "anlagen_ereignisse.csv", name: "Anlageereignisse", description: "Ereignisse der Anlagegueter mit Datum im Zeitraum: Jahres-AfA (art DEPRECIATION, je Lauf eine Buchung), Abgang (DISPOSAL), Storno des Anlageguts (CANCEL) und Gegenbuchung einer AfA (REVERSAL, storno_von nennt die stornierte AfA); buchung = Journalbuchung jahr-nr", columns: ASSET_EVENT_COLUMNS },
+  { file: "steuermeldungen.csv", name: "Steuermeldungen", description: "Als uebermittelt markierte Meldungen (USTVA, ZM, EUER, SVZ), deren Meldezeitraum (Monat, Quartal oder Jahr) den Zeitraum beruehrt: festgehaltene Werte als JSON samt SHA-256 der Werte und der Quellbuchungen; eine Berichtigung ist eine eigene Zeile (ersetzt_meldung)", columns: TAX_REPORT_COLUMNS },
+  { file: "euer_jahreszuordnung.csv", name: "EUER Jahreszuordnung", description: "Entscheidungen zur Jahreszuordnung von Zahlungen um den Jahreswechsel (10-Tage-Regel, Paragraph 11 EStG) zu Buchungen mit Buchungsdatum im Zeitraum oder mit Zieljahr im Zeitraum; ein Widerruf ist eine eigene Zeile (widerruf_von nennt die widerrufene Entscheidung)", columns: EUER_YEAR_COLUMNS },
 ];
 
 const TABLES: readonly TableDef[] = [
@@ -295,6 +322,14 @@ const README = [
   "verweisen ueber die Spalte buchung (jahr-nr) auf journal.csv; eine Aufhebung ist eine eigene Zeile (art UNDO), keine Aenderung der alten.",
   "Die Bemerkung zu einer Kassenzaehlung (kassenzaehlungen.csv, Spalte bemerkung) ist Teil des Zaehlprotokolls und steht im Export.",
   "Die Werte sind unveraendert uebernommen (ohne Formelschutz).",
+  "",
+  "Sind Journalbuchungen vorhanden, liegen ausserdem anlagen.csv, anlagen_ereignisse.csv, steuermeldungen.csv und euer_jahreszuordnung.csv bei.",
+  "anlagen.csv nennt alle Anlagegueter mit Anschaffungsdatum bis Ende des Zeitraums (auch stornierte und abgegangene), anlagen_ereignisse.csv die",
+  "Ereignisse mit Datum im Zeitraum (Jahres-AfA, Abgang, Storno, Gegenbuchung einer AfA; buchung = jahr-nr aus journal.csv). Die Jahres-AfA-Laeufe",
+  "stehen zusaetzlich mit Summe und Anzahl im Aenderungsprotokoll (entity DEPRECIATION_RUN). steuermeldungen.csv enthaelt die als uebermittelt",
+  "markierten Meldungen (Meldezeitraum im Zeitraum, nicht der Erfassungszeitpunkt) mit den festgehaltenen Werten als JSON (werte_json) und deren SHA-256; eine Berichtigung ist eine",
+  "eigene Zeile. euer_jahreszuordnung.csv enthaelt die Entscheidungen zur Jahreszuordnung von Zahlungen um den Jahreswechsel (10-Tage-Regel) zu Buchungen",
+  "im Zeitraum oder mit Zieljahr im Zeitraum (buchung verweist dann ggf. auf journal.csv des Exports des Nachbarjahres); ein Widerruf ist eine eigene Zeile. Notizen zu Anlagegut und Meldung sind nie enthalten. Die Werte sind unveraendert uebernommen (ohne Formelschutz).",
   "",
   "Datumsspalten (Beleg-, Liefer-, Faelligkeits-, Zahlungs-, Mahn- und Buchungsdatum) sind Berliner Kalendertage; der",
   "Zeitraum der Rechnungen gilt ebenso nach Berliner Kalendertagen. Zeitstempel (Spalten ..._am, at) stehen in UTC.",
@@ -474,6 +509,118 @@ async function writeJournalTables(
       p.year, p.month, p.status, p.closedAt ? formatDateTimeDe(p.closedAt) : null, p.closedBy, p.reopenedAt ? formatDateTimeDe(p.reopenedAt) : null, p.reopenedBy, p.reopenReason,
       p.handedOverAt ? formatDateTimeDe(p.handedOverAt) : null, p.handedOverBy, yn(p.supplementOpen),
     ]);
+  }
+}
+
+/** Meldezeitraum (Monat `MM`, Quartal `Qn`, sonst das ganze Jahr: EUER, SVZ) als Berliner Tage ueberschneidet das Fenster? */
+function reportPeriodOverlaps(year: number, periodKey: string, window: { gte: Date; lte: Date }): boolean {
+  let from = berlinMidnight(year, 1, 1);
+  let to = berlinMidnight(year + 1, 1, 1);
+  if (/^(0[1-9]|1[0-2])$/.test(periodKey) || /^Q[1-4]$/.test(periodKey)) {
+    const r = periodRange(year, periodKey);
+    from = r.from;
+    to = r.to;
+  }
+  return from.getTime() <= window.lte.getTime() && to.getTime() > window.gte.getTime();
+}
+
+/** Schreibt Anlagegueter, Anlageereignisse, festgehaltene Meldungen und 10-Tage-Entscheidungen (seitenweise, Speicher flach). */
+async function writeAssetTaxTables(orgId: string, window: { gte: Date; lte: Date }, add: (file: string, values: CsvValue[]) => Promise<void>): Promise<void> {
+  const PAGE = 500;
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await dbInternal.fixedAsset.findMany({
+      where: { orgId, acquisitionDate: { lte: window.lte } },
+      orderBy: [{ number: "asc" }, { id: "asc" }],
+      take: PAGE,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      select: {
+        id: true, number: true, name: true, inventoryNo: true, group: true, method: true, source: true, acquisitionDate: true, costCents: true, usefulLifeMonths: true,
+        openingBookValueCents: true, openingRemainingMonths: true, poolYear: true, createdBy: true, updatedBy: true, createdAt: true, updatedAt: true,
+        ledgerAccount: { select: { number: true } },
+        acquisitionLine: { select: { entry: { select: { fiscalYear: true, seq: true } } } },
+        openingEntry: { select: { fiscalYear: true, seq: true } },
+      },
+    });
+    if (page.length === 0) break;
+    cursor = page[page.length - 1].id;
+    for (const a of page) {
+      await add("anlagen.csv", [
+        a.id, a.number, a.name, a.inventoryNo, a.group, a.method, a.source, formatBerlinDayDe(a.acquisitionDate), formatCentsDe(a.costCents), a.usefulLifeMonths, a.ledgerAccount.number,
+        entryRef(a.acquisitionLine?.entry ?? null), a.openingBookValueCents === null ? null : formatCentsDe(a.openingBookValueCents), a.openingRemainingMonths, entryRef(a.openingEntry), a.poolYear,
+        a.createdBy, a.updatedBy, formatDateTimeDe(a.createdAt), formatDateTimeDe(a.updatedAt),
+      ]);
+    }
+    if (page.length < PAGE) break;
+  }
+
+  let eventCursor: string | undefined;
+  for (;;) {
+    const page = await dbInternal.assetEvent.findMany({
+      where: { orgId, eventDate: window },
+      orderBy: [{ eventDate: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+      take: PAGE,
+      ...(eventCursor ? { cursor: { id: eventCursor }, skip: 1 } : {}),
+      select: {
+        id: true, assetId: true, kind: true, year: true, eventDate: true, amountCents: true, months: true, disposalKind: true, reversesEventId: true, eventKey: true, reason: true, createdBy: true, createdAt: true,
+        asset: { select: { number: true } },
+        journalEntry: { select: { fiscalYear: true, seq: true } },
+      },
+    });
+    if (page.length === 0) break;
+    eventCursor = page[page.length - 1].id;
+    for (const e of page) {
+      await add("anlagen_ereignisse.csv", [
+        e.id, e.assetId, e.asset.number, e.kind, e.year, formatBerlinDayDe(e.eventDate), formatCentsDe(e.amountCents), e.months, e.disposalKind, entryRef(e.journalEntry), e.reversesEventId,
+        e.eventKey, e.reason, e.createdBy, formatDateTimeDe(e.createdAt),
+      ]);
+    }
+    if (page.length < PAGE) break;
+  }
+
+  let reportCursor: string | undefined;
+  for (;;) {
+    const page = await dbInternal.taxReportSnapshot.findMany({
+      where: { orgId, year: { gte: berlinParts(window.gte).year, lte: berlinParts(window.lte).year } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: 200,
+      ...(reportCursor ? { cursor: { id: reportCursor }, skip: 1 } : {}),
+      select: { id: true, kind: true, year: true, periodKey: true, formVersion: true, valuesJson: true, valuesSha256: true, sourceSha256: true, partial: true, corrected: true, supersedesId: true, createdBy: true, createdAt: true },
+    });
+    if (page.length === 0) break;
+    reportCursor = page[page.length - 1].id;
+    for (const r of page) {
+      if (!reportPeriodOverlaps(r.year, r.periodKey, window)) continue;
+      await add("steuermeldungen.csv", [
+        r.id, r.kind, r.year, r.periodKey, r.formVersion, r.valuesJson, r.valuesSha256, r.sourceSha256, yn(r.partial), yn(r.corrected), r.supersedesId, r.createdBy, formatDateTimeDe(r.createdAt),
+      ]);
+    }
+    if (page.length < 200) break;
+  }
+
+  // Entscheidungen zu Buchungen im Zeitraum ODER mit Zieljahr im Zeitraum (der Nachweis gehört auch in das Jahr, dessen
+  // Gewinn die Zahlung nach der 10-Tage-Regel betrifft).
+  const decisionYears = { gte: berlinParts(window.gte).year, lte: berlinParts(window.lte).year };
+  let decisionCursor: string | undefined;
+  for (;;) {
+    const page = await dbInternal.euerYearDecision.findMany({
+      where: { orgId, OR: [{ journalEntry: { bookingDate: window } }, { targetYear: decisionYears }] },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: PAGE,
+      ...(decisionCursor ? { cursor: { id: decisionCursor }, skip: 1 } : {}),
+      select: {
+        id: true, targetYear: true, dueDate: true, decision: true, categoryKey: true, reason: true, refDecisionId: true, createdBy: true, createdAt: true,
+        journalEntry: { select: { fiscalYear: true, seq: true } },
+      },
+    });
+    if (page.length === 0) break;
+    decisionCursor = page[page.length - 1].id;
+    for (const x of page) {
+      await add("euer_jahreszuordnung.csv", [
+        x.id, entryRef(x.journalEntry), x.targetYear, formatBerlinDayDe(x.dueDate), x.decision, x.categoryKey, x.reason, x.refDecisionId, x.createdBy, formatDateTimeDe(x.createdAt),
+      ]);
+    }
+    if (page.length < PAGE) break;
   }
 }
 
@@ -753,7 +900,7 @@ export async function buildAuditExport(
     }
     statements = found.files;
   }
-  const tables: readonly TableDef[] = withJournal ? [...TABLES, ...JOURNAL_TABLES, ...BANK_CASH_TABLES] : TABLES;
+  const tables: readonly TableDef[] = withJournal ? [...TABLES, ...JOURNAL_TABLES, ...BANK_CASH_TABLES, ...ASSET_TAX_TABLES] : TABLES;
 
   const org = await dbInternal.organization.findUnique({ where: { id: orgId }, select: { legalName: true, city: true } });
   const zip = new ZipWriter(out);
@@ -901,6 +1048,7 @@ export async function buildAuditExport(
   if (withJournal) {
     await writeJournalTables(orgId, bookingWhere, add);
     await writeBankCashTables(orgId, bookingWhere.bookingDate, add);
+    await writeAssetTaxTables(orgId, bookingWhere.bookingDate, add);
     // Archivierte Kontoauszuege: Bytes werden gegen den Archivvermerk (SHA-256) geprueft, sonst Abbruch.
     for (const [sha256, f] of [...statements.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
       const bytes = await readArchiveFile(f.path);

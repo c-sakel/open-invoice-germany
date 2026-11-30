@@ -1062,6 +1062,7 @@ function assertOrgNesting(data: unknown): void {
   assertNoAccountingNesting(data, ORG_ACCOUNTING_RELATIONS);
   assertNoKeys(data, ORG_BANK_ACCOUNTING_RELATIONS, "verschachteltes Schreiben");
   assertNoBankAccountingNested(data);
+  assertNoReportNesting(data);
 }
 
 /**
@@ -1162,6 +1163,63 @@ function assertNoKeys(data: unknown, keys: readonly string[], detail: string): v
   }
   if (typeof data !== "object" || data === null) return;
   for (const k of keys) if (k in data) throw new BankAccountingImmutableError(`${detail}: ${k}`);
+}
+
+/**
+ * Auswertung (Anlagen, Meldungen, EUeR-Jahreszuordnung): Anlageereignisse, Meldungs-Snapshots und Jahreszuordnungen sind
+ * append-only; Anlagegueter entstehen und aendern sich nur in den Diensten unter `src/domain/accounting/{asset,report}/`
+ * ueber `dbInternal` (nie geloescht, nie per upsert). Auf dem geschuetzten Client ist jede Schreiboperation gesperrt.
+ * Voranmeldungszeitraum, Dauerfrist und Sondervorauszahlung je Jahr sowie der ZM-Zeitraum setzt nur der Dienst.
+ */
+export class ReportEvidenceImmutableError extends Error {
+  constructor(detail: string) {
+    super(`GoBD: Anlagen- und Meldungsdaten sind nur über die Fachdienste änderbar (${detail}).`);
+    this.name = "ReportEvidenceImmutableError";
+  }
+}
+
+function reportEvidenceBlocked(detail: string): () => Promise<never> {
+  return async () => {
+    throw new ReportEvidenceImmutableError(detail);
+  };
+}
+
+/** Relationsschluessel der Auswertungs-Tabellen: in jeder Verschachtelungstiefe nie ueber ein Elternmodell schreibbar. */
+const REPORT_NESTED_KEYS: ReadonlySet<string> = new Set([
+  "fixedAssets",
+  "fixedAsset",
+  "assetEvents",
+  "assetEvent",
+  "assetOpening",
+  "taxReportSnapshots",
+  "euerYearDecisions",
+  "euerDecisions",
+]);
+
+function assertNoReportNesting(data: unknown, depth = 0): void {
+  if (depth > 12) throw new ReportEvidenceImmutableError("Verschachtelung zu tief");
+  if (Array.isArray(data)) {
+    for (const item of data) assertNoReportNesting(item, depth + 1);
+    return;
+  }
+  if (typeof data !== "object" || data === null || data instanceof Date) return;
+  for (const [k, v] of Object.entries(data)) {
+    if (REPORT_NESTED_KEYS.has(k)) throw new ReportEvidenceImmutableError(`verschachteltes Schreiben (${k})`);
+    assertNoReportNesting(v, depth + 1);
+  }
+}
+
+const FISCAL_YEAR_VAT_KEYS: readonly string[] = ["vatPeriod", "permanentExtension", "specialPrepaymentCents"];
+const ACCOUNTING_SETTINGS_ZM_KEYS: readonly string[] = ["zmPeriod"];
+
+/** Schluessel in Objekt oder Liste von Objekten (createMany) sperren. */
+function assertNoReportKeys(data: unknown, keys: readonly string[]): void {
+  if (Array.isArray(data)) {
+    for (const item of data) assertNoReportKeys(item, keys);
+    return;
+  }
+  if (typeof data !== "object" || data === null) return;
+  for (const k of keys) if (k in data) throw new ReportEvidenceImmutableError(`${k} nur über den Meldungs-Dienst`);
 }
 
 /** Organisation: die Bank-/Kassenmodelle entstehen nie verschachtelt (weder Nachweise noch Regeln/Kassenbuecher). */
@@ -2172,6 +2230,50 @@ export const prisma = base.$extends({
         throw new PaymentRuleRunImmutabilityError("deleteMany");
       },
     },
+    assetEvent: {
+      create: reportEvidenceBlocked("create"),
+      createMany: reportEvidenceBlocked("createMany"),
+      createManyAndReturn: reportEvidenceBlocked("createManyAndReturn"),
+      update: reportEvidenceBlocked("update"),
+      updateMany: reportEvidenceBlocked("updateMany"),
+      updateManyAndReturn: reportEvidenceBlocked("updateManyAndReturn"),
+      upsert: reportEvidenceBlocked("upsert"),
+      delete: reportEvidenceBlocked("delete"),
+      deleteMany: reportEvidenceBlocked("deleteMany"),
+    },
+    taxReportSnapshot: {
+      create: reportEvidenceBlocked("create"),
+      createMany: reportEvidenceBlocked("createMany"),
+      createManyAndReturn: reportEvidenceBlocked("createManyAndReturn"),
+      update: reportEvidenceBlocked("update"),
+      updateMany: reportEvidenceBlocked("updateMany"),
+      updateManyAndReturn: reportEvidenceBlocked("updateManyAndReturn"),
+      upsert: reportEvidenceBlocked("upsert"),
+      delete: reportEvidenceBlocked("delete"),
+      deleteMany: reportEvidenceBlocked("deleteMany"),
+    },
+    euerYearDecision: {
+      create: reportEvidenceBlocked("create"),
+      createMany: reportEvidenceBlocked("createMany"),
+      createManyAndReturn: reportEvidenceBlocked("createManyAndReturn"),
+      update: reportEvidenceBlocked("update"),
+      updateMany: reportEvidenceBlocked("updateMany"),
+      updateManyAndReturn: reportEvidenceBlocked("updateManyAndReturn"),
+      upsert: reportEvidenceBlocked("upsert"),
+      delete: reportEvidenceBlocked("delete"),
+      deleteMany: reportEvidenceBlocked("deleteMany"),
+    },
+    fixedAsset: {
+      create: reportEvidenceBlocked("create"),
+      createMany: reportEvidenceBlocked("createMany"),
+      createManyAndReturn: reportEvidenceBlocked("createManyAndReturn"),
+      update: reportEvidenceBlocked("update"),
+      updateMany: reportEvidenceBlocked("updateMany"),
+      updateManyAndReturn: reportEvidenceBlocked("updateManyAndReturn"),
+      upsert: reportEvidenceBlocked("upsert"),
+      delete: reportEvidenceBlocked("delete"),
+      deleteMany: reportEvidenceBlocked("deleteMany"),
+    },
     journalEntry: {
       create: journalBlocked("create"),
       createMany: journalBlocked("createMany"),
@@ -2405,20 +2507,24 @@ export const prisma = base.$extends({
     },
     ledgerAccount: {
       async createMany({ args, query }) {
+        assertNoReportNesting(args.data);
         assertLedgerIbanUntouched(args.data);
         return query(args);
       },
       async createManyAndReturn({ args, query }) {
+        assertNoReportNesting(args.data);
         assertLedgerIbanUntouched(args.data);
         return query(args);
       },
       async create({ args, query }) {
+        assertNoReportNesting(args.data);
         assertLedgerIbanUntouched(args.data);
         assertNoJournalNesting(args.data, ACCOUNT_JOURNAL_RELATIONS);
         assertNoAccountingNesting(args.data, ACCOUNT_CATEGORY_RELATIONS);
         return query(args);
       },
       async update({ args, query }) {
+        assertNoReportNesting(args.data);
         assertLedgerIbanUntouched(args.data);
         assertNoJournalNesting(args.data, ACCOUNT_JOURNAL_RELATIONS);
         assertNoAccountingNesting(args.data, ACCOUNT_CATEGORY_RELATIONS);
@@ -2426,17 +2532,21 @@ export const prisma = base.$extends({
         return query(args);
       },
       async updateMany({ args, query }) {
+        assertNoReportNesting(args.data);
         assertLedgerIbanUntouched(args.data);
         assertNoJournalNesting(args.data, ACCOUNT_JOURNAL_RELATIONS);
         await guardLedgerAccountUpdate(args.where, args.data);
         return query(args);
       },
       async updateManyAndReturn({ args, query }) {
+        assertNoReportNesting(args.data);
         assertLedgerIbanUntouched(args.data);
         await guardLedgerAccountUpdate(args.where, args.data);
         return query(args);
       },
       async upsert({ args, query }) {
+        assertNoReportNesting(args.create);
+        assertNoReportNesting(args.update);
         assertLedgerIbanUntouched(args.create);
         assertLedgerIbanUntouched(args.update);
         assertNoJournalNesting(args.create, ACCOUNT_JOURNAL_RELATIONS);
@@ -2467,19 +2577,36 @@ export const prisma = base.$extends({
       deleteMany: masterDeleteBlocked("Kategorie"),
     },
     fiscalYear: {
+      async create({ args, query }) {
+        assertNoReportKeys(args.data, FISCAL_YEAR_VAT_KEYS);
+        return query(args);
+      },
+      async createMany({ args, query }) {
+        assertNoReportKeys(args.data, FISCAL_YEAR_VAT_KEYS);
+        return query(args);
+      },
+      async createManyAndReturn({ args, query }) {
+        assertNoReportKeys(args.data, FISCAL_YEAR_VAT_KEYS);
+        return query(args);
+      },
       async update({ args, query }) {
+        assertNoReportKeys(args.data, FISCAL_YEAR_VAT_KEYS);
         await guardFiscalYearUpdate(args.where, args.data);
         return query(args);
       },
       async updateMany({ args, query }) {
+        assertNoReportKeys(args.data, FISCAL_YEAR_VAT_KEYS);
         await guardFiscalYearUpdate(args.where, args.data);
         return query(args);
       },
       async updateManyAndReturn({ args, query }) {
+        assertNoReportKeys(args.data, FISCAL_YEAR_VAT_KEYS);
         await guardFiscalYearUpdate(args.where, args.data);
         return query(args);
       },
       async upsert({ args, query }) {
+        assertNoReportKeys(args.create, FISCAL_YEAR_VAT_KEYS);
+        assertNoReportKeys(args.update, FISCAL_YEAR_VAT_KEYS);
         await guardFiscalYearUpdate(args.where, args.update);
         return query(args);
       },
@@ -2487,19 +2614,36 @@ export const prisma = base.$extends({
       deleteMany: masterDeleteBlocked("Geschäftsjahr"),
     },
     accountingSettings: {
+      async create({ args, query }) {
+        assertNoReportKeys(args.data, ACCOUNTING_SETTINGS_ZM_KEYS);
+        return query(args);
+      },
+      async createMany({ args, query }) {
+        assertNoReportKeys(args.data, ACCOUNTING_SETTINGS_ZM_KEYS);
+        return query(args);
+      },
+      async createManyAndReturn({ args, query }) {
+        assertNoReportKeys(args.data, ACCOUNTING_SETTINGS_ZM_KEYS);
+        return query(args);
+      },
       async update({ args, query }) {
+        assertNoReportKeys(args.data, ACCOUNTING_SETTINGS_ZM_KEYS);
         await guardAccountingSettingsUpdate(args.where, args.data);
         return query(args);
       },
       async updateMany({ args, query }) {
+        assertNoReportKeys(args.data, ACCOUNTING_SETTINGS_ZM_KEYS);
         await guardAccountingSettingsUpdate(args.where, args.data);
         return query(args);
       },
       async updateManyAndReturn({ args, query }) {
+        assertNoReportKeys(args.data, ACCOUNTING_SETTINGS_ZM_KEYS);
         await guardAccountingSettingsUpdate(args.where, args.data);
         return query(args);
       },
       async upsert({ args, query }) {
+        assertNoReportKeys(args.create, ACCOUNTING_SETTINGS_ZM_KEYS);
+        assertNoReportKeys(args.update, ACCOUNTING_SETTINGS_ZM_KEYS);
         await guardAccountingSettingsUpdate(args.where, args.update);
         return query(args);
       },

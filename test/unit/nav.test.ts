@@ -108,6 +108,9 @@ describe("nav — Buchhaltung (Phase 24b2)", () => {
       ["/buchhaltung/kasse", "Kasse"],
       ["/buchhaltung/perioden", "Perioden"],
       ["/buchhaltung/handbuchung", "Handbuchung"],
+      ["/buchhaltung/anlagen", "Anlagen"],
+      ["/buchhaltung/wertabgabe", "Wertabgabe"],
+      ["/buchhaltung/auswertungen", "Auswertungen"],
     ]);
     expect(g?.items.find((i) => i.href === "/buchhaltung/klaeren")?.badge).toBe("clarify");
     for (const path of ["/buchhaltung/klaeren", "/buchhaltung/perioden", "/buchhaltung/handbuchung"]) {
@@ -140,5 +143,24 @@ describe("nav — Kasse, Geldkonten, Bankregeln (Phase 24c)", () => {
     const keys = SETTINGS_ITEMS.map((i) => i.key);
     expect(keys.indexOf("geldkonten")).toBe(keys.indexOf("buchhaltung") + 1);
     expect(keys.indexOf("bankregeln")).toBe(keys.indexOf("buchhaltung") + 2);
+  });
+});
+
+describe("nav — Anlagen, Wertabgabe, Auswertungen (Phase 24d)", () => {
+  it("Unterseiten sind im Bereich Buchhaltung aktiv und markieren den passenden Eintrag", () => {
+    const g = NAV_GROUPS.find((x) => x.label === "Buchhaltung");
+    const expected: Array<[string, string]> = [
+      ["/buchhaltung/anlagen", "/buchhaltung/anlagen"],
+      ["/buchhaltung/anlagen/abc123", "/buchhaltung/anlagen"],
+      ["/buchhaltung/anlagen/afa", "/buchhaltung/anlagen"],
+      ["/buchhaltung/wertabgabe", "/buchhaltung/wertabgabe"],
+      ["/buchhaltung/auswertungen", "/buchhaltung/auswertungen"],
+      ["/buchhaltung/auswertungen/euer", "/buchhaltung/auswertungen"],
+    ];
+    for (const [path, href] of expected) {
+      expect(activeGroupKey(path, "")).toBe(g?.key);
+      const matching = g?.items.filter((i) => itemMatches(i, path, "")).map((i) => i.href);
+      expect(matching).toEqual([href]);
+    }
   });
 });

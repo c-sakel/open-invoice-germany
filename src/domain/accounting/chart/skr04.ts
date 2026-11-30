@@ -4,6 +4,9 @@
  * export/datev/templates.ts (Erlöse, Anzahlungen, Geldtransit, Bank, Kasse) sind unverändert übernommen;
  * alle übrigen Nummern wurden gegen eine öffentliche Kontenrahmenliste (Open-Source-Datensatz l10n_de, Release 17.0, abgerufen 2026-11-29, Kontenrahmen SKR04, Stand der Veröffentlichung) SKR04 abgeglichen (Nummer UND Bezeichnung).
  * Nicht belegte Nummern stehen nicht in der Liste (nie raten). Eigene Konten legt der Assistent an. Ig. Erwerb 7 %: Nummer in der Liste nicht eindeutig belegt, daher null (Assistent fragt nach).
+ * Ergänzung Anlagen/AfA/Wertabgaben (Nummer UND Bezeichnung erneut gegen l10n_de 17.0, SKR04, abgerufen 2026-11-30, geprüft; die Bezeichnungen sind die der Liste).
+ * Wertabgabe Waren 7 %: in SKR04 liefert die Liste zwei Konten mit dieser Bezeichnung (4610 und 4616), daher null (Assistent fragt nach). Die neuen Zeilen tragen kein `automatic`, weil die Liste es nicht belegt.
+ * Restbuchwert-Konten sind Art EXPENSE (Sollbuchung beim Abgang), auch wenn die Liste 2315/4855 (Buchgewinn) dem Ertragsbereich zuordnet; 2310/6895 sind dort ebenfalls Aufwand.
  * automatic = Automatikkonto (AM): Steuer ergibt sich aus dem Konto, kein BU-Schlüssel im Export.
  * Die Zeilen von SKR04 und SKR03 stehen in gleicher Reihenfolge (gleicher Sachverhalt je Zeile).
  */
@@ -92,4 +95,24 @@ export const SKR04_ROWS: readonly ChartRow[] = [
   { number: 7300, name: "Zinsen und ähnliche Aufwendungen", kind: "EXPENSE", euerKey: "BA_ZINSEN", defaultTaxCode: "NO_VST" },
   { number: 7610, name: "Gewerbesteuer", kind: "EXPENSE", euerKey: "BA_GEWERBESTEUER", defaultTaxCode: "NO_VST" },
   { number: 6300, name: "Sonstige betriebliche Aufwendungen", kind: "EXPENSE", euerKey: "BA_SONSTIGE", defaultTaxCode: "VST19" },
+  // Anlagen, Abschreibungen und unentgeltliche Wertabgaben (Plan 24d, Nummer UND Bezeichnung gegen l10n_de 17.0 geprüft).
+  { number: 6220, name: "Abschreibungen auf Sachanlagen (ohne AfA auf Kfz und Gebäude)", kind: "EXPENSE", euerKey: "BA_AFA_BEWEGLICH" },
+  { number: 6222, name: "Abschreibungen auf Kfz", kind: "EXPENSE", euerKey: "BA_AFA_BEWEGLICH" },
+  { number: 6200, name: "Abschreibungen auf immaterielle Vermögensgegenstände", kind: "EXPENSE", euerKey: "BA_AFA_IMMATERIELL" },
+  { number: 6264, name: "Abschreibungen auf den Sammelposten Wirtschaftsgüter", kind: "EXPENSE", euerKey: "BA_SAMMELPOSTEN" },
+  { number: 675, name: "Wirtschaftsgüter (Sammelposten)", kind: "ASSET", euerKey: "NEUTRAL_ANLAGE" },
+  { number: 670, name: "Geringwertige Wirtschaftsgüter", kind: "ASSET", euerKey: "NEUTRAL_ANLAGE" },
+  { number: 500, name: "Andere Anlagen, Betriebs- und Geschäftsausstattung", kind: "ASSET", euerKey: "NEUTRAL_ANLAGE" },
+  { number: 6895, name: "Anlagenabgänge Sachanlagen (Restbuchwert bei Buchverlust)", kind: "EXPENSE", euerKey: "BA_RESTBUCHWERT" },
+  { number: 4855, name: "Anlagenabgänge Sachanlagen (Restbuchwert bei Buchgewinn)", kind: "EXPENSE", euerKey: "BA_RESTBUCHWERT" },
+  { number: 4845, name: "Erlöse aus Verkäufen Sachanlagevermögen 19 % USt (bei Buchgewinn)", kind: "REVENUE", euerKey: "BE_ANLAGE_ABGANG", defaultTaxCode: "UST19" },
+  { number: 6885, name: "Erlöse aus Verkäufen Sachanlagevermögen 19 % USt (bei Buchverlust)", kind: "REVENUE", euerKey: "BE_ANLAGE_ABGANG", defaultTaxCode: "UST19" },
+  { number: 4620, name: "Entnahme durch den Unternehmer für Zwecke außerhalb des Unternehmens (Waren) 19 % USt", kind: "REVENUE", euerKey: "BE_ENTNAHME_SONST", defaultTaxCode: "UST19" },
+  { number: null, name: "Entnahme durch den Unternehmer für Zwecke außerhalb des Unternehmens (Waren) 7 % USt", kind: "REVENUE", euerKey: "BE_ENTNAHME_SONST", defaultTaxCode: "UST7" },
+  { number: 4645, name: "Verwendung von Gegenständen für Zwecke außerhalb des Unternehmens 19 % USt (Kfz-Nutzung)", kind: "REVENUE", euerKey: "BE_ENTNAHME_KFZ", defaultTaxCode: "UST19" },
+  { number: 4639, name: "Verwendung von Gegenständen für Zwecke außerhalb des Unternehmens ohne USt (Kfz-Nutzung)", kind: "REVENUE", euerKey: "BE_ENTNAHME_KFZ" },
+  { number: 4646, name: "Verwendung von Gegenständen für Zwecke außerhalb des Unternehmens 19 % USt (Telefon-Nutzung)", kind: "REVENUE", euerKey: "BE_ENTNAHME_SONST", defaultTaxCode: "UST19" },
+  { number: 4660, name: "Unentgeltliche Erbringung einer sonstigen Leistung 19 % USt", kind: "REVENUE", euerKey: "BE_ENTNAHME_SONST", defaultTaxCode: "UST19" },
+  { number: 4650, name: "Unentgeltliche Erbringung einer sonstigen Leistung 7 % USt", kind: "REVENUE", euerKey: "BE_ENTNAHME_SONST", defaultTaxCode: "UST7" },
+  { number: 4659, name: "Unentgeltliche Erbringung einer sonstigen Leistung ohne USt", kind: "REVENUE", euerKey: "BE_ENTNAHME_SONST" },
 ];

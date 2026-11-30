@@ -389,3 +389,51 @@ describe("Ruecknahme und Idempotenz", () => {
     expect((await verifyOrgChain(o.orgId, "UI")).valid).toBe(true);
   });
 });
+
+describe("Anlagenkauf als Ziel (Plan 24d D8)", () => {
+  it("DBIT „Anlagenkauf Pkw“: D Anlagekonto netto / D Vorsteuer Kz 66 / C Bank, Hinweis „Anlagegut anlegen“ mit der Soll-Zeile", async () => {
+    const txId = await mkAccountingTx(o, { amountCents: 238_000, day: "2462-06-03", direction: "DBIT" });
+    const idem = key();
+    const r = await assign(txId, 0, [category("ANLAGE_PKW", 238_000)], idem);
+    const a = r.assignments[0]!;
+    expect(await linesOf(a.journalEntryId!)).toEqual([
+      [320, "D", 200_000],
+      [1576, "D", 38_000],
+      [o.bank, "C", 238_000],
+    ]);
+    const assetLine = await dbInternal.journalLine.findFirstOrThrow({ where: { entryId: a.journalEntryId!, accountNumber: 320 }, select: { id: true, categoryKey: true, taxCode: true, euerKey: true } });
+    expect(assetLine).toMatchObject({ categoryKey: "ANLAGE_PKW", taxCode: "VST19", euerKey: "NEUTRAL_ANLAGE" });
+    expect(a.hint).toEqual({ code: "ASSET_CREATE", text: "Anlagegut anlegen", lineIds: [assetLine.id] });
+    expect(a).toMatchObject({ target: "CATEGORY", categoryKey: "ANLAGE_PKW", taxCode: "VST19" });
+    expect(r.transaction).toMatchObject({ status: "MATCHED", allocatedCents: 238_000 });
+    // Wiederholung liefert denselben Hinweis.
+    expect((await assign(txId, 0, [category("ANLAGE_PKW", 238_000)], idem)).assignments[0]!.hint).toEqual(a.hint);
+  });
+
+  it("CRDT mit Anlagenkauf -> BANK_DIRECTION_MISMATCH, nichts gebucht; andere Kategorien ohne Hinweis", async () => {
+    const credit = await mkAccountingTx(o, { amountCents: 119_000, day: "2462-06-04", direction: "CRDT" });
+    const before = await dbInternal.journalEntry.count({ where: { orgId: o.orgId } });
+    expect(await code(assign(credit, 0, [category("ANLAGE_BGA", 119_000)]))).toBe("BANK_DIRECTION_MISMATCH");
+    expect(await dbInternal.journalEntry.count({ where: { orgId: o.orgId } })).toBe(before);
+    expect(await txState(credit)).toEqual({ status: "OPEN", allocatedCents: 0 });
+
+    const fee = await mkAccountingTx(o, { amountCents: 490, day: "2462-06-04", direction: "DBIT" });
+    const r = await assign(fee, 0, [category("BANKGEBUEHREN", 490)]);
+    expect("hint" in r.assignments[0]!).toBe(false);
+  });
+
+  it("Rücknahme storniert den Anlagenkauf; die Zeile ist danach kein Kandidat mehr", async () => {
+    const txId = await mkAccountingTx(o, { amountCents: 59_500, day: "2462-06-05", direction: "DBIT" });
+    const r = await assign(txId, 0, [category("ANLAGE_BGA", 59_500)]);
+    const lineId = r.assignments[0]!.hint!.lineIds[0]!;
+    const u = await undoBankAssignment(o.orgId, txId, { assignmentId: r.assignments[0]!.id, reason: "Falsch zugeordnet, Rücknahme", idempotencyKey: key() }, "tester", { now: NOW });
+    expect(u.reversalEntryId).not.toBeNull();
+    const line = await dbInternal.journalLine.findUniqueOrThrow({ where: { id: lineId }, select: { entry: { select: { reversedBy: { select: { id: true } } } } } });
+    expect(line.entry.reversedBy?.id).toBe(u.reversalEntryId);
+    expect(await txState(txId)).toEqual({ status: "OPEN", allocatedCents: 0 });
+  });
+
+  it("Kette gueltig nach Anlagenkäufen", async () => {
+    expect((await verifyOrgChain(o.orgId, "UI")).valid).toBe(true);
+  });
+});

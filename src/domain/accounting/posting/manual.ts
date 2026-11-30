@@ -120,6 +120,9 @@ function flowAllowed(category: ManualCategory, account: ManualAccount, flow: "IN
     case "TRANSFER":
     case "TAX":
       return true;
+    case "WITHDRAWAL":
+      // Wertabgaben werden nur im Wertabgabe-Dienst gebucht, nie als Handbuchung, Bank- oder Kassenbuchung.
+      return false;
   }
 }
 
@@ -147,8 +150,8 @@ export interface CategoryPlanOptions {
   /** Fehlercode bei unpassender Richtung (Handbuchung VALIDATION, Bank/Kasse BANK_DIRECTION_MISMATCH). */
   flowMismatchCode?: AccountingErrorCode;
   /**
-   * Regeln für Bank und Kasse (D8): ASSET ist kein Ziel (CATEGORY_UNUSABLE), private Steuern nur als Ausgabe
-   * (Erstattungen laufen über eine Einlage).
+   * Regeln für Bank und Kasse (D8): private Steuern nur als Ausgabe (Erstattungen laufen über eine Einlage). Anlagenkauf
+   * (ASSET) ist seit Plan 24d D8 Ziel, wie jede Ausgabe nur in Richtung OUT und mit Vorsteuer wie EXPENSE.
    */
   bankRules?: boolean;
 }
@@ -173,7 +176,6 @@ function resolveTaxCode(input: CategoryPlanInput, category: ManualCategory): Tax
 export function planCategoryLines(input: CategoryPlanInput, accounts: readonly ManualAccount[], options: CategoryPlanOptions = {}): JournalLineDraft[] {
   const category = input.category;
   if (!category || category.archived || category.accountNumber === null) fail("CATEGORY_UNUSABLE");
-  if (options.bankRules === true && category.direction === "ASSET") fail("CATEGORY_UNUSABLE");
   const categoryAccount = accounts.find((a) => a.number === category.accountNumber);
   if (!categoryAccount || categoryAccount.archived) fail("CATEGORY_UNUSABLE");
   // Umsatzsteuer-/Vorsteuerkonten nie als Kategoriekonto: dort entstünde eine Steuerzeile ohne passende Kennzahl.
@@ -273,10 +275,11 @@ export function planManualEntry(input: ManualEntryInput, ctx: ManualContext): Jo
 
 /**
  * Prüfung für Bank und Kasse (D8) ohne Zeilenbildung: ist die Kategorie für diese Richtung nutzbar?
- * ASSET, archiviert, ohne Konto oder Steuerkonto -> CATEGORY_UNUSABLE; Richtung passt nicht -> BANK_DIRECTION_MISMATCH.
+ * Archiviert, ohne Konto oder Steuerkonto -> CATEGORY_UNUSABLE; Richtung passt nicht (z. B. Anlagenkauf als Einnahme)
+ * -> BANK_DIRECTION_MISMATCH.
  */
 export function assertCategoryUsableForFlow(category: ManualCategory | undefined, accounts: readonly ManualAccount[], flow: "IN" | "OUT", taxCode?: string | null): void {
-  if (!category || category.archived || category.accountNumber === null || category.direction === "ASSET") fail("CATEGORY_UNUSABLE");
+  if (!category || category.archived || category.accountNumber === null) fail("CATEGORY_UNUSABLE");
   const account = accounts.find((a) => a.number === category.accountNumber);
   if (!account || account.archived || isTaxSystemKey(account.systemKey)) fail("CATEGORY_UNUSABLE");
   if (!flowAllowed(category, account, flow) || !bankFlowAllowed(category, flow)) fail("BANK_DIRECTION_MISMATCH");

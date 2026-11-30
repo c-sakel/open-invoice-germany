@@ -43,6 +43,14 @@ import { writeFileSync as writeRaw } from "node:fs";
 import { mkAccountingTx, mkBankAccountingOrg } from "../helpers/bank-accounting";
 import { reverseIncomingBooking } from "@/domain/accounting/incoming/book";
 import { setupAccountingOrg } from "../helpers/accounting";
+import { createHash } from "node:crypto";
+import { createFixedAsset } from "@/domain/accounting/asset/create";
+import { previewDepreciation, runDepreciation, reverseDepreciation } from "@/domain/accounting/asset/depreciation-run";
+import { decideTenDay } from "@/domain/accounting/report/euer/ten-day";
+import { getEuerReport } from "@/domain/accounting/report/euer/report";
+import { markReportSubmitted } from "@/domain/accounting/report/snapshot";
+import { buyAssetViaBank } from "../helpers/accounting-asset";
+import { bankCategory, mkReportOrg } from "../helpers/accounting-report";
 import { bookedIncomingFixture } from "../helpers/accounting-incoming";
 import type { CreateInvoiceInput } from "@/schemas";
 import { GET as ExportV1 } from "@/app/api/v1/AuditExport/route";
@@ -300,6 +308,7 @@ describe.skipIf(!hasUnzip)("Pruefer-Export", () => {
   });
 });
 
+const ASSET_TAX_FILES = ["anlagen.csv", "anlagen_ereignisse.csv", "steuermeldungen.csv", "euer_jahreszuordnung.csv"];
 const JOURNAL_FILES = ["journal.csv", "journalzeilen.csv", "konten.csv", "kategorien.csv", "kontierung.csv", "eingang_zahlungen.csv", "perioden.csv"];
 
 describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () => {
@@ -407,15 +416,15 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () 
 
   it("Firma ohne Buchungen: Export unveraendert, keine Journal-Dateien, acht Tabellen", async () => {
     const z = await exportOf(plainOrgId, "2449-01-01", "2449-12-31");
-    for (const f of JOURNAL_FILES) expect(z.names, f).not.toContain(f);
+    for (const f of [...JOURNAL_FILES, ...ASSET_TAX_FILES]) expect(z.names, f).not.toContain(f);
     expect((z.read("index.xml").match(/<Table>/g) ?? []).length).toBe(8);
   });
 
-  it.skipIf(!hasXmllint)("index.xml beschreibt alle 23 Tabellen und ist DTD-gueltig", async () => {
+  it.skipIf(!hasXmllint)("index.xml beschreibt alle 27 Tabellen und ist DTD-gueltig", async () => {
     const z = await exportOf(acc, "2449-01-01", "2449-12-31");
     const xml = z.read("index.xml");
-    expect((xml.match(/<Table>/g) ?? []).length).toBe(23);
-    for (const f of JOURNAL_FILES) expect(xml).toContain(`<URL>${f}</URL>`);
+    expect((xml.match(/<Table>/g) ?? []).length).toBe(27);
+    for (const f of [...JOURNAL_FILES, ...ASSET_TAX_FILES]) expect(xml).toContain(`<URL>${f}</URL>`);
     expect(xml).toContain("<Name>grund</Name>");
     const dir = mkdtempSync(path.join(workDir, "idx-j-"));
     writeFileSync(path.join(dir, "index.xml"), xml);
@@ -579,5 +588,176 @@ describe.skipIf(!hasUnzip)("Pruefer-Export: Datumsspalten als Berliner Kalendert
     expect(pay[1][pay[0].indexOf("datum")]).toBe("01.06.2463");
     const may = await exportOf("2463-05-01", "2463-05-31");
     expect(may("rechnungen.csv")).toHaveLength(1);
+  });
+});
+
+describe.skipIf(!hasUnzip)("Pruefer-Export mit Anlagen, AfA, Meldungen und 10-Tage-Entscheidungen (Testjahr 2487)", () => {
+  const Y = 2487;
+  const NEXT = 2488;
+  const N_DEC = new Date(`${Y}-12-31T10:00:00.000Z`);
+  const NOW = new Date("2489-03-01T10:00:00.000Z");
+  const k = () => `ax-${randomUUID()}`;
+  let o: Awaited<ReturnType<typeof mkReportOrg>>;
+  let assetId = "";
+  let sha = "";
+  let valuesJson = "";
+  let ustEntry = "";
+
+  beforeAll(async () => {
+    o = await mkReportOrg({ year: Y, nextYear: true, now: NOW, name: "Export Anlagen" });
+    const buy = await buyAssetViaBank(o, { day: `${Y}-03-10`, grossCents: 119_000, now: NOW });
+    const a = await createFixedAsset(o.orgId, { source: "LINE", acquisitionLineId: buy.assetLineId, name: "=Schreibtisch;Muster", group: "OFFICE", method: "LINEAR", usefulLifeMonths: 36, idempotencyKey: k() }, "tester", { now: NOW });
+    assetId = a.asset.id;
+    await dbInternal.fixedAsset.update({ where: { id: assetId }, data: { note: "GEHEIM-ANLAGE-NOTIZ" }, select: { id: true } });
+    const p = await previewDepreciation(o.orgId, Y, { now: N_DEC });
+    await runDepreciation(o.orgId, { year: Y, previewHash: p.previewHash, idempotencyKey: k() }, "tester", { now: N_DEC });
+    ustEntry = await bankCategory(o, `${NEXT}-01-10`, "DBIT", 30_000, "UST_ZAHLUNG");
+    await decideTenDay(o.orgId, { journalEntryId: ustEntry, targetYear: Y, dueDate: `${NEXT}-01-10`, decision: "CONFIRMED", reason: "Dezember-Vorauszahlung", idempotencyKey: k() }, "tester", { now: NOW });
+    const euer = await getEuerReport(o.orgId, { year: Y, formYear: 2026, now: NOW });
+    sha = euer.valuesSha256;
+    const marked = await markReportSubmitted(o.orgId, { kind: "EUER", year: Y, periodKey: "YEAR", formYear: 2026, valuesSha256: sha, confirm: true, idempotencyKey: k() }, "tester", { now: NOW });
+    valuesJson = (await dbInternal.taxReportSnapshot.findUniqueOrThrow({ where: { id: marked.id }, select: { valuesJson: true } })).valuesJson;
+    await dbInternal.taxReportSnapshot.update({ where: { id: marked.id }, data: { note: "GEHEIM-MELDUNG-NOTIZ" }, select: { id: true } });
+    expect((await dbInternal.taxReportSnapshot.findUniqueOrThrow({ where: { id: marked.id }, select: { note: true } })).note).toBe("GEHEIM-MELDUNG-NOTIZ");
+    resetRateLimits();
+  }, 240_000);
+
+  async function exportOf(orgId: string, from: string, to: string) {
+    resetRateLimits();
+    const { path: file } = await buildAuditExportFile(orgId, { from: new Date(`${from}T00:00:00.000Z`), to: new Date(`${to}T23:59:59.999Z`) });
+    const names = execFileSync("unzip", ["-Z1", file]).toString("utf8").split("\n").filter(Boolean);
+    const read = (n: string) => execFileSync("unzip", ["-p", file, n], { maxBuffer: 50_000_000 }).toString("utf8");
+    return { names, read };
+  }
+  /** Zerlegt CSV mit Anführungszeichen (Semikolon und Umbrüche in Zellen). */
+  function parse(csv: string): string[][] {
+    const out: string[][] = [];
+    let rec: string[] = [];
+    let cell = "";
+    let q = false;
+    for (let i = 0; i < csv.length; i += 1) {
+      const c = csv[i];
+      if (q) {
+        if (c === '"' && csv[i + 1] === '"') {
+          cell += '"';
+          i += 1;
+        } else if (c === '"') q = false;
+        else cell += c;
+      } else if (c === '"') q = true;
+      else if (c === ";") {
+        rec.push(cell);
+        cell = "";
+      } else if (c === "\r" && csv[i + 1] === "\n") {
+        rec.push(cell);
+        out.push(rec);
+        rec = [];
+        cell = "";
+        i += 1;
+      } else cell += c;
+    }
+    return out;
+  }
+
+  it("enthaelt die vier Dateien mit Kopfzeilen und beschreibt sie in index.xml", async () => {
+    const z = await exportOf(o.orgId, `${Y}-01-01`, `${NEXT + 1}-12-31`);
+    for (const f of ASSET_TAX_FILES) expect(z.names, f).toContain(f);
+    expect(z.read("anlagen.csv").split("\r\n")[0]).toBe(
+      "anlage_id;nr;bezeichnung;inventarnummer;gruppe;methode;quelle;anschaffungsdatum;anschaffungskosten;nutzungsdauer_monate;konto;anschaffungsbuchung;altbestand_restbuchwert;altbestand_restmonate;eroeffnungsbuchung;sammelposten_jahr;erfasst_von;geaendert_von;erfasst_am;geaendert_am",
+    );
+    expect(z.read("anlagen_ereignisse.csv").split("\r\n")[0]).toBe(
+      "ereignis_id;anlage_id;anlage_nr;art;jahr;ereignisdatum;betrag;monate;abgangsart;buchung;storno_von;ereignisschluessel;grund;erfasst_von;erfasst_am",
+    );
+    expect(z.read("steuermeldungen.csv").split("\r\n")[0]).toBe(
+      "meldung_id;art;jahr;zeitraum;formularversion;werte_json;werte_sha256;quell_sha256;vorlaeufig;berichtigung;ersetzt_meldung;erfasst_von;erfasst_am",
+    );
+    expect(z.read("euer_jahreszuordnung.csv").split("\r\n")[0]).toBe("entscheidung_id;buchung;zieljahr;faelligkeit;entscheidung;kategorie;grund;widerruf_von;erfasst_von;erfasst_am");
+    const xml = z.read("index.xml");
+    for (const f of ASSET_TAX_FILES) expect(xml).toContain(`<URL>${f}</URL>`);
+    expect(xml).toContain("<Name>werte_json</Name>");
+    expect(z.read("liesmich.txt")).toContain("steuermeldungen.csv");
+  });
+
+  it("Anlage: Daten unveraendert (Formelzeichen, Berliner Tag), Buchungsbezug stimmt, keine Notiz", async () => {
+    const z = await exportOf(o.orgId, `${Y}-01-01`, `${NEXT + 1}-12-31`);
+    const assets = parse(z.read("anlagen.csv")).slice(1);
+    expect(assets).toHaveLength(1);
+    const [r] = assets;
+    expect(r.slice(0, 2)).toEqual([assetId, "1"]);
+    expect(r[2]).toBe("=Schreibtisch;Muster");
+    expect(r.slice(4, 11)).toEqual(["OFFICE", "LINEAR", "LINE", `10.03.${Y}`, "1000,00", "36", "420"]);
+    const journalRefs = new Set(parse(z.read("journal.csv")).slice(1).map((j) => `${j[1]}-${j[0]}`));
+    expect(journalRefs.has(r[11])).toBe(true);
+    for (const n of z.names) {
+      const text = z.read(n);
+      expect(text.includes("GEHEIM-ANLAGE-NOTIZ"), n).toBe(false);
+      expect(text.includes("GEHEIM-MELDUNG-NOTIZ"), n).toBe(false);
+    }
+  });
+
+  it("AfA-Lauf: Ereignis mit Buchung im Journal, Lauf im Aenderungsprotokoll", async () => {
+    const z = await exportOf(o.orgId, `${Y}-01-01`, `${NEXT + 1}-12-31`);
+    const events = parse(z.read("anlagen_ereignisse.csv")).slice(1);
+    expect(events).toHaveLength(1);
+    expect(events[0].slice(1, 6)).toEqual([assetId, "1", "DEPRECIATION", String(Y), `31.12.${Y}`]);
+    expect(events[0][6]).not.toBe("");
+    expect(events[0][11]).toContain(assetId);
+    const journalRefs = new Set(parse(z.read("journal.csv")).slice(1).map((j) => `${j[1]}-${j[0]}`));
+    expect(journalRefs.has(events[0][9])).toBe(true);
+    expect(parse(z.read("aenderungsprotokoll.csv")).some((c) => c[2] === "DEPRECIATION_RUN")).toBe(true);
+  });
+
+  it("Meldung: Werte-JSON mit passendem Hash; 10-Tage-Entscheidung mit Buchung und Zieljahr", async () => {
+    const z = await exportOf(o.orgId, `${Y}-01-01`, `${NEXT + 1}-12-31`);
+    const reports = parse(z.read("steuermeldungen.csv")).slice(1);
+    expect(reports).toHaveLength(1);
+    const m = reports[0];
+    expect(m.slice(1, 5)).toEqual(["EUER", String(Y), "YEAR", expect.any(String)]);
+    expect(m[5]).toBe(valuesJson);
+    expect(m[6]).toBe(sha);
+    expect(createHash("sha256").update(m[5], "utf8").digest("hex")).toBe(m[6]);
+    expect(m[7]).toMatch(/^[0-9a-f]{64}$/);
+    expect(m.slice(8, 11)).toEqual(["nein", "nein", ""]);
+    const decisions = parse(z.read("euer_jahreszuordnung.csv")).slice(1);
+    expect(decisions).toHaveLength(1);
+    expect(decisions[0].slice(2, 8)).toEqual([String(Y), `10.01.${NEXT}`, "CONFIRMED", "UST_ZAHLUNG", "Dezember-Vorauszahlung", ""]);
+    const journalRefs = new Set(parse(z.read("journal.csv")).slice(1).map((j) => `${j[1]}-${j[0]}`));
+    expect(journalRefs.has(decisions[0][1])).toBe(true);
+  });
+
+  it("Zeitraum filtert Ereignisse, Meldungen und Entscheidungen; Anlagen bis Zeitraumende bleiben; zweimal exportieren ist gleich", async () => {
+    const onlyY = await exportOf(o.orgId, `${Y}-01-01`, `${Y}-12-31`);
+    expect(parse(onlyY.read("anlagen.csv"))).toHaveLength(2);
+    expect(parse(onlyY.read("anlagen_ereignisse.csv"))).toHaveLength(2);
+    // Meldung fuer 2487, erfasst 2489: gehoert in den Export 2487 (Meldezeitraum), nicht in den Export 2489.
+    expect(parse(onlyY.read("steuermeldungen.csv"))).toHaveLength(2);
+    expect(parse((await exportOf(o.orgId, `${NEXT + 1}-01-01`, `${NEXT + 1}-12-31`)).read("steuermeldungen.csv"))).toHaveLength(1);
+    // Entscheidung zur Zahlung vom 10.01.NEXT mit Zieljahr Y: im Export Y (Zieljahr) und im Export NEXT (Buchungsjahr), sonst nicht.
+    expect(parse(onlyY.read("euer_jahreszuordnung.csv"))).toHaveLength(2);
+    expect(onlyY.read("liesmich.txt")).toContain("im Zeitraum oder mit Zieljahr im Zeitraum");
+    expect(parse((await exportOf(o.orgId, `${NEXT}-01-01`, `${NEXT}-12-31`)).read("euer_jahreszuordnung.csv"))).toHaveLength(2);
+    expect(parse((await exportOf(o.orgId, `${NEXT + 1}-01-01`, `${NEXT + 1}-12-31`)).read("euer_jahreszuordnung.csv"))).toHaveLength(1);
+    const before = await exportOf(o.orgId, `${Y - 1}-01-01`, `${Y - 1}-12-31`);
+    expect(parse(before.read("anlagen.csv"))).toHaveLength(1);
+    const a = await exportOf(o.orgId, `${Y}-01-01`, `${NEXT + 1}-12-31`);
+    const b = await exportOf(o.orgId, `${Y}-01-01`, `${NEXT + 1}-12-31`);
+    for (const f of ASSET_TAX_FILES) expect(b.read(f), f).toBe(a.read(f));
+  });
+
+  it("Storno der AfA und Abgang erscheinen als eigene Ereignisse (REVERSAL mit storno_von, DISPOSAL mit Art und Grund); fremde Firma sieht nichts", async () => {
+    const dep = await dbInternal.assetEvent.findFirstOrThrow({ where: { assetId, kind: "DEPRECIATION" }, select: { id: true } });
+    await reverseDepreciation(o.orgId, dep.id, { year: Y, reason: "AfA-Satz korrigiert", idempotencyKey: k() }, "tester", { now: NOW });
+    const p = await previewDepreciation(o.orgId, Y, { now: N_DEC });
+    await runDepreciation(o.orgId, { year: Y, previewHash: p.previewHash, idempotencyKey: k() }, "tester", { now: N_DEC });
+    const z = await exportOf(o.orgId, `${Y}-01-01`, `${NEXT + 1}-12-31`);
+    const events = parse(z.read("anlagen_ereignisse.csv")).slice(1);
+    expect(events.map((e) => e[3]).sort()).toEqual(["DEPRECIATION", "DEPRECIATION", "REVERSAL"]);
+    const reversal = events.find((e) => e[3] === "REVERSAL");
+    expect(reversal?.[10]).toBe(dep.id);
+    expect(reversal?.[12]).toBe("AfA-Satz korrigiert");
+    const other = await mkReportOrg({ year: Y, now: NOW, name: "Export Anlagen Fremd" });
+    await bankCategory(other, `${Y}-02-02`, "DBIT", 1_000, "BANKGEBUEHREN");
+    const f = await exportOf(other.orgId, `${Y}-01-01`, `${NEXT + 1}-12-31`);
+    for (const n of ASSET_TAX_FILES) expect(parse(f.read(n)), n).toHaveLength(1);
+    expect(f.read("anlagen.csv")).not.toContain(assetId);
   });
 });

@@ -104,3 +104,15 @@ body {
     transition-duration: 0ms !important;
   }
 }
+
+/* Druckansicht (Auswertungen): Navigation und Kopfleiste entfallen, der Inhalt nutzt die ganze Breite. */
+@media print {
+  aside[aria-label="Hauptnavigation"],
+  header.sticky {
+    display: none !important;
+  }
+  main#hauptinhalt {
+    max-width: none;
+    padding: 0;
+  }
+}
