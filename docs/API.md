@@ -831,9 +831,9 @@ Datei-Export für den Steuerberater (kein Netzaufruf). Alle Endpunkte brauchen d
 
 Das Protokoll ist unveränderlich. Fälle ohne sichere Abbildung stehen als Handbuchungen im Lauf (`manual`).
 
-## Buchhaltung (nur lesend)
+## Buchhaltung
 
-Journal und Konten der Vorerfassung, je Firma. Lesen mit Scope `read`, Buchen mit Scope `write` (nur bei eingeschalteter Buchhaltung, sonst `409` `NOT_ENABLED`). Einrichten, Einschalten, Nachbuchen sowie Wiederöffnen und Übergabe von Monaten gibt es nur in der Oberfläche; nicht vorhandene Methoden liefern `405`. Jeder `POST` verlangt den Header `Idempotency-Key` (sonst `400`); bei Zahlungen und Handbuchungen steht zusätzlich eine `idempotencyKey` (UUID) im Body, die eine Wiederholung ohne Doppelbuchung erlaubt. Fehler tragen feste Texte; `AccountingError` mit Code `VALIDATION` wird zu `400`, sonstige Fachfehler zu `409` (Code in `reason`).
+Journal und Konten der Vorerfassung, je Firma. Lesen mit Scope `read`, Buchen mit Scope `write` (nur bei eingeschalteter Buchhaltung, sonst `409` `NOT_ENABLED`). Einrichten, Einschalten, Nachbuchen sowie Wiederöffnen und Übergabe von Monaten gibt es nur in der Oberfläche; nicht vorhandene Methoden liefern `405`. Jeder `POST` verlangt den Header `Idempotency-Key` (sonst `400`); bei Zahlungen steht zusätzlich eine `idempotencyKey` (UUID) im Body, bei Handbuchungen eine `idempotencyKey` (8 bis 100 Zeichen aus `A-Za-z0-9_.:-`); beide erlauben eine Wiederholung ohne Doppelbuchung. Fehler tragen feste Texte; `AccountingError` mit Code `VALIDATION` wird zu `400`, sonstige Fachfehler zu `409` (Code in `reason`).
 
 | Endpunkt | Zweck |
 |---|---|
@@ -843,8 +843,7 @@ Journal und Konten der Vorerfassung, je Firma. Lesen mit Scope `read`, Buchen mi
 | `GET /api/v1/Accounting/LedgerAccount?kind&includeArchived` | Konten |
 | `GET /api/v1/Accounting/BookingCategory?direction&includeArchived` | Buchungskategorien |
 | `GET /api/v1/Accounting/PostingTask?status&origin` | Buchungsaufgaben (`PENDING`, `POSTED`, `BLOCKED`, `SKIPPED`) mit Grundcode und gekürztem Grundtext |
-
-| `GET /api/v1/Accounting/Period?year` | `read`: zwölf Monate mit Status (`OPEN`, `CLOSED`, übergeben), Nachtrag-Merker und Zählern |
+| `GET /api/v1/Accounting/Period?year` | `read`: zwölf Monate mit Status (`OPEN`, `CLOSED`), Übergabe (`handedOverAt`), Nachtrag (`supplementOpen`) und Zählern |
 | `POST /api/v1/Accounting/Period/close` | `write`: abgelaufenen Monat schließen; `409` `PERIOD_OPEN_TASKS` bei offenen oder blockierten Aufgaben |
 | `POST /api/v1/Accounting/ManualEntry` | `write`: Handbuchung, `mode` `CATEGORY` oder `ACCOUNTS`, Begründung, `idempotencyKey` |
 | `POST /api/v1/Accounting/JournalEntry/{id}/reverse` | `write`: Handbuchung (oder gelöste Klärbuchung) per Gegenbuchung stornieren, Begründung Pflicht; Rechnungs-, Zahlungs- und Belegbuchungen liefern `409` `ORIGIN_NOT_REVERSIBLE` |

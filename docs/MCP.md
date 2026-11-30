@@ -73,7 +73,7 @@ Der Assistent ruft im Hintergrund die passenden Tools auf (`setup_company` → `
 
 ## 3. Verfügbare Tools
 
-105 Tools, registriert in `src/mcp/server.ts` über 16 Bereichsmodule unter `src/mcp/tools/` (siehe [ARCHITEKTUR.md](ARCHITEKTUR.md) für die Modulstruktur). Alle Tools rufen dieselben Domain-Funktionen und Zod-Schemas wie UI/API auf — keine Bypass-Pfade (§55).
+Die Tools sind in `src/mcp/server.ts` über Bereichsmodule unter `src/mcp/tools/` (siehe [ARCHITEKTUR.md](ARCHITEKTUR.md) für die Modulstruktur). Alle Tools rufen dieselben Domain-Funktionen und Zod-Schemas wie UI/API auf — keine Bypass-Pfade (§55).
 
 ### System
 
