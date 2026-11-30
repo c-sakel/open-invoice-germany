@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  rateSplitHint,
   entertainmentSplitHint,
   isForeignEuVatId,
   splitEntertainment,
@@ -209,5 +210,34 @@ describe("Hilfen", () => {
     expect(taxCodeForRate(0, "ae", "ATU1")).toBe("RC13B_EU");
     expect(taxCodeForRate(700, "K", null)).toBe("IGE7");
     expect(taxCodeForRate(0, "K", null)).toBe("IGE19");
+  });
+});
+
+describe("rateSplitHint", () => {
+  const taxes = [
+    { rateBasisPoints: 1900, netCents: 10000, taxCents: 1900 },
+    { rateBasisPoints: 700, netCents: 5000, taxCents: 350 },
+  ];
+  it("gleiche Aufteilung (auch auf mehrere Zeilen verteilt) -> kein Hinweis", () => {
+    const lines = [
+      { netCents: 6000, taxCode: "VST19", taxCents: 1140 },
+      { netCents: 4000, taxCode: "VST_NICHT_ABZ", taxCents: 761 },
+      { netCents: 5000, taxCode: "VST7", taxCents: 350 },
+    ];
+    expect(rateSplitHint(lines, taxes)).toBeNull();
+  });
+  it("anderer Satz, fehlender Satz, Netto verschoben oder Steuer über der Toleranz -> Hinweis", () => {
+    expect(rateSplitHint([{ netCents: 15000, taxCode: "VST19", taxCents: 2250 }], taxes)).toBe("RATE_SPLIT_DIFFERS");
+    expect(rateSplitHint([{ netCents: 10000, taxCode: "VST19", taxCents: 1900 }], taxes)).toBe("RATE_SPLIT_DIFFERS");
+    expect(rateSplitHint([{ netCents: 10001, taxCode: "VST19", taxCents: 1900 }, { netCents: 4999, taxCode: "VST7", taxCents: 350 }], taxes)).toBe("RATE_SPLIT_DIFFERS");
+    expect(rateSplitHint([{ netCents: 10000, taxCode: "VST19", taxCents: 1903 }, { netCents: 5000, taxCode: "VST7", taxCents: 350 }], taxes)).toBe("RATE_SPLIT_DIFFERS");
+    expect(rateSplitHint([{ netCents: 10000, taxCode: "VST19", taxCents: 1902 }, { netCents: 5000, taxCode: "VST7", taxCents: 350 }], taxes)).toBeNull();
+  });
+  it("§ 13b/ig. Erwerb zählen als 0 %, EUSt bleibt außen vor; ohne Aufteilung oder Kontierung kein Hinweis", () => {
+    const zero = [{ rateBasisPoints: 0, netCents: 43400, taxCents: 0 }];
+    expect(rateSplitHint([{ netCents: 43400, taxCode: "RC13B_EU", taxCents: 8246 }], zero)).toBeNull();
+    expect(rateSplitHint([{ netCents: 43400, taxCode: "IGE19", taxCents: 8246 }, { netCents: 0, taxCode: "EUST", taxCents: 500 }], zero)).toBeNull();
+    expect(rateSplitHint([{ netCents: 43400, taxCode: "VST19", taxCents: 8246 }], null)).toBeNull();
+    expect(rateSplitHint([], zero)).toBeNull();
   });
 });

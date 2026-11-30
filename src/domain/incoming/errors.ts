@@ -73,7 +73,8 @@ export type IncomingWorkflowCode =
   | "DOC_TYPE_FROM_FILE"
   | "NUMBER_REQUIRED"
   | "MANUAL_SUM_MISMATCH"
-  | "EXTRACTION_NOT_FOUND";
+  | "EXTRACTION_NOT_FOUND"
+  | "INCOMING_BOOKED";
 
 const WORKFLOW_STATUS: Record<IncomingWorkflowCode, number> = {
   INVALID_TRANSITION: 409,
@@ -90,7 +91,11 @@ const WORKFLOW_STATUS: Record<IncomingWorkflowCode, number> = {
   NUMBER_REQUIRED: 422,
   MANUAL_SUM_MISMATCH: 422,
   EXTRACTION_NOT_FOUND: 422,
+  INCOMING_BOOKED: 409,
 };
+
+/** Fester Text: Kopfdaten, Zuordnung und Ablehnen sind bei gebuchtem Beleg gesperrt (erst Storno der Buchung). */
+export const INCOMING_BOOKED_TEXT = "Die Eingangsrechnung ist gebucht. Änderungen erst nach dem Storno der Buchung.";
 
 /** Fehler im Bearbeitungsablauf (Status, Zuordnung, Kopfdaten von Hand); `status` ist der HTTP-Status. */
 export class IncomingWorkflowError extends Error {

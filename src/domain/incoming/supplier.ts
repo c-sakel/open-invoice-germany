@@ -10,7 +10,7 @@ import { NotFoundError } from "@/domain/errors";
 import { assertCustomerCreatable, createCustomerWithinTx } from "@/domain/customer/save";
 import { customerSchema } from "@/schemas";
 import { incomingContactInputSchema, incomingPartySchema } from "@/schemas/incoming";
-import { IncomingWorkflowError } from "./errors";
+import { INCOMING_BOOKED_TEXT, IncomingWorkflowError } from "./errors";
 import { INCOMING_HEADER_SELECT, type IncomingHeaderRow } from "./header";
 import { normalizeName } from "./receive";
 import { EDITABLE_STATUSES, parseManual } from "./update";
@@ -94,10 +94,12 @@ export async function createContactFromIncoming(
   const overrides = incomingContactInputSchema.parse(raw ?? {});
   const row =
     id.length <= 64
-      ? await dbInternal.incomingInvoice.findFirst({ where: { id, orgId }, select: { status: true, supplierContactId: true, supplierJson: true, manualJson: true } })
+      ? await dbInternal.incomingInvoice.findFirst({ where: { id, orgId }, select: { status: true, supplierContactId: true, supplierJson: true, manualJson: true, bookedEntryId: true } })
       : null;
   if (!row) throw new NotFoundError("Eingangsrechnung nicht gefunden.");
   if (row.supplierContactId !== null) throw new IncomingWorkflowError("Die Rechnung ist bereits einem Kontakt zugeordnet.", "ALREADY_ASSIGNED");
+  // Gebuchter Beleg: die Buchung traegt den Lieferanten als Snapshot; Zuordnung erst nach Storno der Buchung.
+  if (row.bookedEntryId !== null) throw new IncomingWorkflowError(INCOMING_BOOKED_TEXT, "INCOMING_BOOKED");
   if (!EDITABLE_STATUSES.includes(row.status)) throw new IncomingWorkflowError("Die Zuordnung ist in diesem Status gesperrt.", "STATUS_LOCKED");
 
   let party: ReturnType<typeof incomingPartySchema.parse> | null = null;
@@ -136,7 +138,7 @@ export async function createContactFromIncoming(
     dbInternal.$transaction(async (tx) => {
       const c = await createCustomerWithinTx(tx, orgId, parsed.data);
       const res = await tx.incomingInvoice.updateMany({
-        where: { id, orgId, status: row.status, supplierContactId: null },
+        where: { id, orgId, status: row.status, supplierContactId: null, bookedEntryId: null },
         data: { supplierContactId: c.id },
       });
       if (res.count !== 1) throw new IncomingWorkflowError("Die Rechnung wurde zwischenzeitlich geaendert.", "STATUS_CONFLICT");

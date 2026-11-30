@@ -11,7 +11,7 @@ import { NotFoundError } from "@/domain/errors";
 import { incomingManualSchema, incomingPatchSchema, type IncomingManual } from "@/schemas/incoming";
 import { extractionSuggestionSchema, type ExtractionSuggestion } from "@/schemas/extraction";
 import { asDocType, docTypeFromTypeCode, type DocType } from "./doc-type";
-import { IncomingWorkflowError } from "./errors";
+import { INCOMING_BOOKED_TEXT, IncomingWorkflowError } from "./errors";
 import { INCOMING_HEADER_SELECT, type IncomingHeaderRow } from "./header";
 
 export const EDITABLE_STATUSES: readonly string[] = ["NEW", "CHECKED"];
@@ -98,16 +98,21 @@ export async function updateIncomingInvoice(orgId: string, id: string, raw: unkn
     id.length <= 64
       ? await dbInternal.incomingInvoice.findFirst({
           where: { id, orgId },
-          select: { status: true, kind: true, docType: true, typeCode: true, number: true, payableCents: true, dueDate: true, supplierContactId: true, internalNote: true, manualJson: true },
+          select: { status: true, kind: true, docType: true, typeCode: true, number: true, payableCents: true, dueDate: true, supplierContactId: true, internalNote: true, manualJson: true, bookedEntryId: true },
         })
       : null;
   if (!row) throw new NotFoundError("Eingangsrechnung nicht gefunden.");
   const editable = EDITABLE_STATUSES.includes(row.status);
+  // Gebuchter Beleg: Kopfdaten, Belegtyp und Lieferanten-Zuordnung (Kreditor-Snapshot der Buchung) erst nach Storno der Buchung.
+  const assertNotBooked = (): void => {
+    if (row.bookedEntryId !== null) throw new IncomingWorkflowError(INCOMING_BOOKED_TEXT, "INCOMING_BOOKED");
+  };
 
   const data: { docType?: string; supplierContactId?: string | null; internalNote?: string | null; manualJson?: string | null; dueAt?: Date | null } = {};
   const diff: Record<string, unknown> = {};
 
   if (input.docType !== undefined && input.docType !== row.docType) {
+    assertNotBooked();
     if (!editable) throw new IncomingWorkflowError("Der Belegtyp ist in diesem Status gesperrt.", "STATUS_LOCKED");
     if ((row.kind === "EINVOICE" || row.kind === "HYBRID") && input.docType !== docTypeFromTypeCode(row.typeCode)) {
       throw new IncomingWorkflowError("Bei einer E-Rechnung folgt der Belegtyp aus der Datei.", "DOC_TYPE_FROM_FILE");
@@ -117,6 +122,7 @@ export async function updateIncomingInvoice(orgId: string, id: string, raw: unkn
   }
 
   if (input.supplierContactId !== undefined && input.supplierContactId !== row.supplierContactId) {
+    assertNotBooked();
     if (!editable) throw new IncomingWorkflowError("Die Zuordnung ist in diesem Status gesperrt.", "STATUS_LOCKED");
     if (input.supplierContactId !== null) {
       const c = await dbInternal.customer.findFirst({ where: { id: input.supplierContactId, orgId, isArchived: false }, select: { id: true } });
@@ -138,6 +144,7 @@ export async function updateIncomingInvoice(orgId: string, id: string, raw: unkn
   if (input.manual !== undefined) {
     const nextJson = input.manual === null ? null : JSON.stringify(input.manual);
     if (nextJson !== row.manualJson) {
+      assertNotBooked();
       if (!editable) throw new IncomingWorkflowError("Die Kopfdaten sind in diesem Status gesperrt.", "STATUS_LOCKED");
       if (input.manual !== null && !manualAllowed(row)) {
         throw new IncomingWorkflowError("Die Datei enthaelt bereits Kopfdaten; sie koennen nicht von Hand erfasst werden.", "MANUAL_NOT_ALLOWED");
@@ -190,10 +197,19 @@ export async function updateIncomingInvoice(orgId: string, id: string, raw: unkn
     return dbInternal.incomingInvoice.findFirstOrThrow({ where: { id, orgId }, select: INCOMING_HEADER_SELECT });
   }
 
+  const headerChange = diff.docType !== undefined || diff.supplierContactId !== undefined || diff.manual !== undefined;
   return withChangeLogRetry(() =>
     dbInternal.$transaction(async (tx) => {
-      const res = await tx.incomingInvoice.updateMany({ where: { id, orgId, status: row.status, supplierContactId: row.supplierContactId }, data });
-      if (res.count !== 1) throw new IncomingWorkflowError("Die Rechnung wurde zwischenzeitlich geaendert.", "STATUS_CONFLICT");
+      // Kopfaenderung nur, solange ungebucht (die Buchung sperrt die Zeile; ein paralleles Buchen gewinnt hier).
+      const res = await tx.incomingInvoice.updateMany({
+        where: { id, orgId, status: row.status, supplierContactId: row.supplierContactId, ...(headerChange ? { bookedEntryId: null } : {}) },
+        data,
+      });
+      if (res.count !== 1) {
+        const cur = headerChange ? await tx.incomingInvoice.findFirst({ where: { id, orgId }, select: { bookedEntryId: true } }) : null;
+        if (cur && cur.bookedEntryId !== null) throw new IncomingWorkflowError(INCOMING_BOOKED_TEXT, "INCOMING_BOOKED");
+        throw new IncomingWorkflowError("Die Rechnung wurde zwischenzeitlich geaendert.", "STATUS_CONFLICT");
+      }
       await appendChangeLog(tx, { orgId, entity: "INCOMING_INVOICE", entityId: id, action: "UPDATE", actor, at: now, diff });
       return tx.incomingInvoice.findFirstOrThrow({ where: { id, orgId }, select: INCOMING_HEADER_SELECT });
     }),

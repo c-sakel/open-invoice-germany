@@ -12,7 +12,7 @@ import { isSameOriginHeaders } from "@/lib/http/same-origin";
 import { RateLimitError } from "@/lib/rate-limit";
 import { describeError } from "@/lib/safe-error";
 import { ArchiveTamperedError, NotFoundError } from "@/domain/errors";
-import { IncomingBusyError, IncomingWorkflowError, type IncomingWorkflowCode } from "@/domain/incoming/errors";
+import { INCOMING_BOOKED_TEXT, IncomingBusyError, IncomingWorkflowError, type IncomingWorkflowCode } from "@/domain/incoming/errors";
 import { changeIncomingStatus } from "@/domain/incoming/status";
 import { updateIncomingInvoice } from "@/domain/incoming/update";
 import { createContactFromIncoming } from "@/domain/incoming/supplier";
@@ -73,6 +73,7 @@ const WORKFLOW_TEXT: Record<IncomingWorkflowCode, string> = {
   NUMBER_REQUIRED: "Für diesen Belegtyp ist die Belegnummer Pflicht.",
   MANUAL_SUM_MISMATCH: "Netto, Steuer und Brutto gehen nicht auf.",
   EXTRACTION_NOT_FOUND: "Das Ausleseergebnis gehört nicht zu dieser Rechnung.",
+  INCOMING_BOOKED: INCOMING_BOOKED_TEXT,
 };
 
 async function guard(): Promise<{ orgId: string; actor: string }> {

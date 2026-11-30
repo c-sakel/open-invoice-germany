@@ -10,7 +10,7 @@ import { docTypeFromTypeCode } from "../doc-type";
 const MAX_TAX_LINES = 5;
 
 /** Steuersatz in Basispunkten aus der Textform ("19", "19.00"); null bei Unlesbarem. */
-function rateBasisPoints(rate: string | null): number | null {
+export function rateBasisPoints(rate: string | null): number | null {
   if (rate === null) return null;
   const { cents } = parseXmlAmountCents(rate);
   return cents !== null && cents >= 0 && cents <= 10_000 ? cents : null;

@@ -1,9 +1,9 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { isPostgresUrl } from "@/lib/db";
 
-export type LockableTable = "Customer" | "Quote" | "Invoice" | "DeliveryNote" | "PostalSettings" | "RecurringInvoice" | "BankTransaction";
+export type LockableTable = "Customer" | "Quote" | "Invoice" | "DeliveryNote" | "PostalSettings" | "RecurringInvoice" | "BankTransaction" | "IncomingInvoice";
 
-const ALLOWED = new Set<LockableTable>(["Customer", "Quote", "Invoice", "DeliveryNote", "PostalSettings", "RecurringInvoice", "BankTransaction"]);
+const ALLOWED = new Set<LockableTable>(["Customer", "Quote", "Invoice", "DeliveryNote", "PostalSettings", "RecurringInvoice", "BankTransaction", "IncomingInvoice"]);
 
 /**
  * Zeilensperre (`SELECT ... FOR UPDATE`) auf die Quellzeile einer Transaktion.

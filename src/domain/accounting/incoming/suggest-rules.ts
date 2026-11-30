@@ -11,6 +11,7 @@
  * Bewirtung (`BEWIRTUNG_ABZ`) wird in 70 % abzugsfähig / 30 % nicht abzugsfähig geteilt, Summen exakt.
  */
 import { mulDivRoundHalfUp } from "@/lib/money";
+import { TAX_TOLERANCE_CENTS } from "@/domain/accounting/constants";
 import { AccountingError } from "@/domain/accounting/errors";
 import { EU_VAT_PREFIXES } from "@/lib/tax";
 import { taxCodeByValue, type TaxCode, type TaxCodeValue } from "@/domain/accounting/tax-code/codes";
@@ -182,4 +183,43 @@ export function suggestAllocations(input: SuggestAllocationsInput): SuggestedAll
     lines = [];
   }
   return lines.flatMap((l) => splitEntertainment(l));
+}
+
+/** Kontierungszeile für den Vergleich mit der Steueraufteilung (Steuer = gespeicherte Steuer der Zeile). */
+export interface RateSplitLine {
+  netCents: number;
+  taxCode: string;
+  taxCents: number;
+}
+
+/**
+ * Hinweis „Satzaufteilung weicht ab“: Je Satz, den der Beleg ausweist (`invoiceRateOf`), werden Netto und ausgewiesene Steuer
+ * der Kontierung mit der Steueraufteilung der E-Rechnung verglichen (Netto exakt, Steuer mit `TAX_TOLERANCE_CENTS` je
+ * Kontierungszeile des Satzes). § 13b/ig. Erwerb und 0 % zählen mit Steuer 0; EUSt-Zeilen stehen nicht auf der Lieferantenrechnung
+ * und bleiben außen vor. Nur Hinweis, kein Fehler; ohne Steueraufteilung oder ohne Kontierung null.
+ */
+export function rateSplitHint(lines: readonly RateSplitLine[], taxes: readonly SuggestionTaxLine[] | null): "RATE_SPLIT_DIFFERS" | null {
+  if (taxes === null || taxes.length === 0 || lines.length === 0) return null;
+  const mine = new Map<number, { net: number; tax: number; count: number }>();
+  for (const l of lines) {
+    const code = taxCodeByValue(l.taxCode);
+    if (code === null || code.side !== "IN") return "RATE_SPLIT_DIFFERS";
+    if (code.directAmount) continue;
+    const rate = invoiceRateOf(code);
+    const shownTax = rate === 0 ? 0 : l.taxCents;
+    const cur = mine.get(rate) ?? { net: 0, tax: 0, count: 0 };
+    mine.set(rate, { net: cur.net + l.netCents, tax: cur.tax + shownTax, count: cur.count + 1 });
+  }
+  const theirs = new Map<number, { net: number; tax: number }>();
+  for (const t of taxes) {
+    const cur = theirs.get(t.rateBasisPoints) ?? { net: 0, tax: 0 };
+    theirs.set(t.rateBasisPoints, { net: cur.net + t.netCents, tax: cur.tax + t.taxCents });
+  }
+  for (const rate of new Set([...mine.keys(), ...theirs.keys()])) {
+    const a = mine.get(rate);
+    const b = theirs.get(rate);
+    if (!a || !b) return "RATE_SPLIT_DIFFERS";
+    if (a.net !== b.net || Math.abs(a.tax - b.tax) > TAX_TOLERANCE_CENTS * a.count) return "RATE_SPLIT_DIFFERS";
+  }
+  return null;
 }
