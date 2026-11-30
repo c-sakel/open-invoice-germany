@@ -3,7 +3,8 @@
  *
  * - Erfassen: nur bei offen gebuchtem Beleg (Modus OPEN; sofort bezahlt oder ungebucht -> `INCOMING_NOT_BOOKED`).
  *   Offen = Kreditorzeile der Belegbuchung − Σ aktive Zahlungen (Betrag + Skonto); Betrag + Skonto > offen -> `OVERPAYMENT`.
- *   Die Zahlungs-Id ist die Idempotenz-Id des Aufrufers (UUID) oder wird vorab erzeugt (Herkunft
+ *   Die Zahlungs-Id wird aus Firma + Idempotenz-Id des Aufrufers abgeleitet (`paymentIdFor`, nie der rohe Schlüssel;
+ *   gleicher Schlüssel in einer anderen Firma = unabhängige Zahlung) oder vorab erzeugt (Herkunft
  *   `INCOMING_PAYMENT:<id>#0`, bei einer Wiederholung nach Kettenkonflikt dieselbe Id). Gibt es die Id schon: gleiche
  *   Daten -> bisheriges Ergebnis (`replayed`, ohne neue Buchung), andere Daten -> `IDEMPOTENCY_CONFLICT`. Dann Buchungsregel `planIncomingPayment` (Skonto mindert anteilig Aufwand und Vorsteuer, D3), Journal,
  *   `IncomingPayment` mit `journalEntryId` und ChangeLog `INCOMING_INVOICE`/`PAYMENT` — alles in EINER Transaktion.
@@ -18,7 +19,7 @@
  *   Das ChangeLog enthält Beträge und Kennungen, nie die Notiz oder Beleginhalte.
  * Schreiben nur über den Tx-Client von `dbInternal` (der geschützte Client sperrt `IncomingPayment`).
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { dbInternal } from "@/lib/db";
 import { lockOrganization, lockRow } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
@@ -90,6 +91,15 @@ function assertPaidAt(paidDay: Date, now: Date): void {
   if (paidDay.getTime() > berlinMidnight(today.year, today.month, today.day + 1).getTime()) throw new AccountingError("PAYMENT_DATE_INVALID");
 }
 
+/**
+ * Zahlungs-Id aus Firma und Idempotenz-Id: SHA-256 über `<orgId>:<key>`, die ersten 128 Bit im UUID-Format. Deterministisch
+ * je Firma, ohne Bezug zwischen Firmen (kein Orakel über fremde Zahlungen, keine Kollision über Firmen hinweg).
+ */
+export function paymentIdFor(orgId: string, idempotencyKey: string): string {
+  const h = createHash("sha256").update(`${orgId}:${idempotencyKey}`, "utf8").digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
+}
+
 /** Summe der aktiven Zahlungen (Betrag + Skonto) eines Belegs. */
 async function activeSettled(tx: Prisma.TransactionClient, orgId: string, id: string): Promise<number> {
   const active = await tx.incomingPayment.findMany({ where: { orgId, incomingInvoiceId: id, ...ACTIVE_PAYMENT_WHERE }, select: { amountCents: true, skontoCents: true } });
@@ -98,7 +108,7 @@ async function activeSettled(tx: Prisma.TransactionClient, orgId: string, id: st
 
 /**
  * Wiederholung mit derselben Idempotenz-Id: gleiche Daten (Beleg, Betrag, Skonto, Zahltag, Geldkonto, Notiz) -> bisheriges
- * Ergebnis; sonst IDEMPOTENCY_CONFLICT (auch bei einer Storno-Zeile oder einer Id einer anderen Firma). null = Id frei.
+ * Ergebnis; sonst IDEMPOTENCY_CONFLICT (anderer Beleg oder andere Daten). Gesucht wird nur in der eigenen Firma. null = Id frei.
  */
 async function replayPayment(
   tx: Prisma.TransactionClient,
@@ -108,10 +118,9 @@ async function replayPayment(
   paymentId: string,
   note: string | null,
 ): Promise<RecordIncomingPaymentResult | null> {
-  const p = await tx.incomingPayment.findUnique({
-    where: { id: paymentId },
+  const p = await tx.incomingPayment.findFirst({
+    where: { id: paymentId, orgId },
     select: {
-      orgId: true,
       incomingInvoiceId: true,
       amountCents: true,
       skontoCents: true,
@@ -124,7 +133,6 @@ async function replayPayment(
   });
   if (!p) return null;
   const same =
-    p.orgId === orgId &&
     p.incomingInvoiceId === id &&
     p.reversesPaymentId === null &&
     p.amountCents === input.amountCents &&
@@ -180,7 +188,7 @@ export async function recordIncomingPaymentWithinTx(
   if (replay !== null) return replay;
   if (row.bookedEntryId === null || row.bookingMode !== "OPEN") throw new AccountingError("INCOMING_NOT_BOOKED");
 
-  const moneyAccountNumber = await assertMoneyAccount(tx, orgId, input.moneyAccountNumber);
+  const moneyAccountNumber = await assertMoneyAccount(tx, orgId, input.moneyAccountNumber, row.docType);
   const paidDay = berlinDayOfIso(input.paidAt);
   assertPaidAt(paidDay, now);
   const payables = (await loadSystemAccounts(tx, orgId)).PAYABLES;
@@ -267,7 +275,7 @@ export async function recordIncomingPayment(orgId: string, id: string, raw: unkn
   assertIncomingId(id);
   // Idempotenz-Id des Aufrufers oder vorab erzeugt: Herkunftsschlüssel der Zahlungsbuchung; eine Wiederholung nach
   // Kettenkonflikt nutzt dieselbe Id.
-  const paymentId = input.idempotencyKey ?? randomUUID();
+  const paymentId = input.idempotencyKey !== undefined ? paymentIdFor(orgId, input.idempotencyKey) : randomUUID();
   return withChangeLogRetry(() => dbInternal.$transaction((tx) => recordIncomingPaymentWithinTx(tx, orgId, id, input, who, now, paymentId)));
 }
 
