@@ -136,6 +136,7 @@ describe("Kontierung speichern und Beleg buchen", () => {
     const view = await getIncomingAccounting(orgId, id);
     expect(view.booking).toMatchObject({ entryId: r.entryId, mode: "OPEN", seq: r.seq, fiscalYear: YEAR, bookedBy: "tester" });
     expect(view.openCents).toBe(GROSS);
+    expect(view.openDirection).toBe("PAYABLE");
     expect(view.blockers).toEqual(["INCOMING_BOOKED"]);
     expect(view.reverseBlockers).toEqual([]);
     expect(view.suggestion).toEqual([]);
@@ -168,6 +169,46 @@ describe("Kontierung speichern und Beleg buchen", () => {
     expect(e.documentDate.getTime()).toBe(berlinMidnight(YEAR, 3, 10).getTime());
     expect((await bookingFields(id)).bookingMode).toBe("PAID");
     expect((await getIncomingAccounting(orgId, id)).openCents).toBe(0);
+  });
+
+  it("Buchungsdatum frühestens Belegdatum, spätestens morgen -> sonst BOOKING_DATE_INVALID", async () => {
+    const id = await invoice();
+    await save(id);
+    expect(await code(book(id, { mode: "OPEN", bookingDate: `${YEAR}-03-09` }))).toBe("BOOKING_DATE_INVALID");
+    expect(await code(book(id, { mode: "OPEN", bookingDate: `${YEAR}-06-03` }))).toBe("BOOKING_DATE_INVALID"); // jetzt = 01.06.
+    expect((await bookingFields(id)).bookedEntryId).toBeNull();
+    const r = await book(id, { mode: "OPEN", bookingDate: `${YEAR}-06-02` }); // morgen: erlaubt
+    expect(r.bookingDate.getTime()).toBe(berlinMidnight(YEAR, 6, 2).getTime());
+    const future = await invoice({ issueDate: new Date(Date.UTC(YEAR, 6, 1, 10)) });
+    await save(future);
+    expect(await code(book(future))).toBe("BOOKING_DATE_INVALID"); // Belegdatum (= Buchungsdatum) nach morgen
+  });
+
+  it("Gutschrift des Lieferanten: Kreditor im Soll, Seiten getauscht, offen als Forderung", async () => {
+    const payables = await systemAccount(orgId, "PAYABLES");
+    const lines: AllocationLineInput[] = [{ categoryKey: "BUEROBEDARF", netCents: 10000, taxCode: "VST19" }];
+    const { incomingId, entryId } = await bookedIncomingFixture({ orgId, year: YEAR, lines, mode: "OPEN", docType: "CREDIT_NOTE", now });
+    const e = await entryOf(entryId);
+    expect(balanced(e.lines)).toBe(true);
+    expect(e.lines.find((l) => l.accountNumber === payables)).toMatchObject({ side: "D", amountCents: 11900 });
+    expect(e.lines.filter((l) => l.side === "C").map((l) => l.amountCents)).toEqual([10000, 1900]);
+    const view = await getIncomingAccounting(orgId, incomingId);
+    expect(view.openCents).toBe(11900);
+    expect(view.openDirection).toBe("RECEIVABLE");
+  });
+
+  it("Eigenbeleg bar bezahlt: Gegenzeile Kasse", async () => {
+    const cash = await systemAccount(orgId, "CASH");
+    const lines: AllocationLineInput[] = [{ categoryKey: "PORTO", netCents: 85, taxCode: "NO_VST" }];
+    const { incomingId, entryId } = await bookedIncomingFixture({ orgId, year: YEAR, lines, mode: "PAID", docType: "OWN_RECEIPT", moneyAccountNumber: cash, now });
+    const e = await entryOf(entryId);
+    expect(e.lines).toEqual([
+      expect.objectContaining({ accountNumber: 4910, side: "D", amountCents: 85, taxCode: "NO_VST", categoryKey: "PORTO" }),
+      expect.objectContaining({ accountNumber: cash, side: "C", amountCents: 85 }),
+    ]);
+    const view = await getIncomingAccounting(orgId, incomingId);
+    expect(view.booking?.mode).toBe("PAID");
+    expect(view.openCents).toBe(0);
   });
 
   it("Kopfdaten von Hand: Datum und Brutto aus der Erfassung", async () => {
@@ -231,7 +272,7 @@ describe("Kontierung speichern und Beleg buchen", () => {
     expect(await code(save(dup))).toBe("INCOMING_NOT_BOOKABLE");
 
     const empty = await invoice();
-    expect(await code(book(empty))).toBe("ALLOCATION_SUM_MISMATCH");
+    expect(await code(book(empty))).toBe("ALLOCATION_MISSING");
     const wrongSum = await invoice({ grossCents: GROSS + 1 });
     await save(wrongSum);
     expect(await code(book(wrongSum))).toBe("ALLOCATION_SUM_MISMATCH");
@@ -334,7 +375,7 @@ describe("Vorschlag, Rollback, Kette", () => {
     const view = await getIncomingAccounting(orgId, id);
     expect(view.suggestion).toEqual([{ categoryKey: "SONSTIGER_AUFWAND", netCents: 10000, taxCode: "VST19", taxCents: 1900, source: "SUGGESTION" }]);
     expect(view.allocation.lines).toEqual([]);
-    expect(view.blockers).toEqual(["ALLOCATION_SUM_MISMATCH"]);
+    expect(view.blockers).toEqual(["ALLOCATION_MISSING"]);
     expect(await dbInternal.incomingAllocation.count({ where: { incomingInvoiceId: id } })).toBe(0);
     expect(await dbInternal.changeLog.count({ where: { orgId } })).toBe(logsBefore);
 
@@ -358,11 +399,26 @@ describe("Vorschlag, Rollback, Kette", () => {
     const { id } = await receiveIncomingInvoice(orgId, Buffer.from(xml, "utf8"), { fileName: "ae.xml", channel: "UPLOAD", actor: "tester", now });
     const view = await getIncomingAccounting(orgId, id);
     expect(view.suggestion).toEqual([{ categoryKey: "SONSTIGER_AUFWAND", netCents: 43400, taxCode: "RC13B_EU", source: "SUGGESTION" }]);
+    // Abweichende Satzaufteilung (19 % statt § 13b): nur Hinweis, Summe stimmt
+    await save(id, [{ categoryKey: "SONSTIGER_AUFWAND", netCents: 36471, taxCode: "VST19" }]);
+    const differs = await getIncomingAccounting(orgId, id);
+    expect(differs.hints).toEqual(["RATE_SPLIT_DIFFERS"]);
+    expect(differs.blockers).toEqual([]);
     await save(id, view.suggestion.map((l) => ({ categoryKey: l.categoryKey, netCents: l.netCents, taxCode: l.taxCode })));
+    expect((await getIncomingAccounting(orgId, id)).hints).toEqual([]);
     const r = await book(id);
     const e = await entryOf(r.entryId);
     expect(balanced(e.lines)).toBe(true);
     expect(e.lines.map((l) => l.vatKz).filter((k) => k !== null)).toEqual(["46", "67"]);
+  });
+
+  it("Lieferantenhistorie über die USt-IdNr. aus der Erfassung von Hand", async () => {
+    const manual = { supplierName: "Wien Muster GmbH", issueDate: `${YEAR}-03-05`, grossCents: 5950, currency: "EUR", supplierVatId: "ATU 9999 9999", ibanConfirmed: false };
+    const first = await invoice({ kind: "OTHER", number: null, grossCents: null, issueDate: null, supplierName: null, manualJson: JSON.stringify(manual) });
+    await save(first, [{ categoryKey: "INTERNET", netCents: 5000, taxCode: "VST19" }]);
+    await book(first);
+    const next = await invoice({ supplierVatId: "ATU99999999", grossCents: 11900 });
+    expect((await getIncomingAccounting(orgId, next)).suggestion).toEqual([{ categoryKey: "INTERNET", netCents: 10000, taxCode: "VST19", taxCents: 1900, source: "SUGGESTION" }]);
   });
 
   it("Rollback: Fehler nach der Journalbuchung hinterlässt weder Buchung noch bookedEntryId", async () => {

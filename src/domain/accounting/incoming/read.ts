@@ -11,13 +11,12 @@ import { dbInternal } from "@/lib/db";
 import { describeError } from "@/lib/safe-error";
 import { berlinMidnight } from "@/lib/berlin-time";
 import { NotFoundError } from "@/domain/errors";
-import { isSystemKey, type SystemKey } from "@/domain/accounting/chart/system-keys";
 import { AccountingError, type AccountingErrorCode } from "@/domain/accounting/errors";
 import { INCOMING_CATEGORY_DIRECTIONS, payableOf } from "@/domain/accounting/posting/incoming";
 import type { IncomingCategoryRef } from "@/domain/accounting/posting/incoming";
-import type { SystemAccounts } from "@/domain/accounting/posting/journal-common";
+import { loadSystemAccounts } from "@/domain/accounting/posting/inputs";
 import { taxCodeByValue } from "@/domain/accounting/tax-code/codes";
-import { entertainmentSplitHint, suggestAllocations, type SuggestedAllocationLine, type SuggestionTaxLine, type SupplierHistoryLine } from "./suggest-rules";
+import { entertainmentSplitHint, rateSplitHint, suggestAllocations, type SuggestedAllocationLine, type SuggestionTaxLine, type SupplierHistoryLine } from "./suggest-rules";
 import { parseManual } from "@/domain/incoming/update";
 import { hasInvoiceXml, readParsedIncoming } from "@/domain/incoming/list";
 import { getIncomingExtractions } from "@/domain/incoming/extract/read";
@@ -81,14 +80,15 @@ export interface EffectiveHeader {
   manualTaxes: SuggestionTaxLine[] | null;
 }
 
-function isoDayToDate(day: string): Date {
+/** ISO-Tag `JJJJ-MM-TT` als Berliner Mitternacht (Beleg- und Buchungsdatum). */
+export function berlinDayOfIso(day: string): Date {
   return berlinMidnight(Number(day.slice(0, 4)), Number(day.slice(5, 7)), Number(day.slice(8, 10)));
 }
 
 export function effectiveHeader(row: IncomingDocRow): EffectiveHeader {
   const manual = parseManual(row.manualJson);
   return {
-    issueDate: row.issueDate ?? (manual ? isoDayToDate(manual.issueDate) : null),
+    issueDate: row.issueDate ?? (manual ? berlinDayOfIso(manual.issueDate) : null),
     grossCents: row.grossCents ?? manual?.grossCents ?? null,
     currency: row.currency ?? manual?.currency ?? null,
     number: row.number ?? manual?.number ?? null,
@@ -129,7 +129,8 @@ export function bookingBlockers(enabled: boolean, row: IncomingDocRow, header: E
   const out = allocationBlockers(enabled, row);
   if (header.issueDate === null || header.grossCents === null || header.grossCents <= 0 || header.currency === null) out.push("HEADER_MISSING");
   else if (header.currency !== "EUR") out.push("CURRENCY_UNSUPPORTED");
-  if (lines.length === 0 || (header.grossCents !== null && allocationPayable(lines) !== header.grossCents)) out.push("ALLOCATION_SUM_MISMATCH");
+  if (lines.length === 0) out.push("ALLOCATION_MISSING");
+  else if (header.grossCents !== null && allocationPayable(lines) !== header.grossCents) out.push("ALLOCATION_SUM_MISMATCH");
   return out;
 }
 
@@ -158,19 +159,8 @@ export function usableIncomingCategory(c: IncomingCategoryRef | undefined): bool
   return c !== undefined && !c.archived && c.accountNumber !== null && INCOMING_CATEGORY_DIRECTIONS.has(c.direction);
 }
 
-/** Systemkonten (nicht archiviert) aus dem Kontenplan der Firma. */
-export async function loadSystemAccounts(client: Client, orgId: string): Promise<SystemAccounts> {
-  const rows = await client.ledgerAccount.findMany({
-    where: { orgId, systemKey: { not: null }, archived: false },
-    select: { systemKey: true, number: true },
-    orderBy: { number: "asc" },
-  });
-  const accounts: Partial<Record<SystemKey, number>> = {};
-  for (const r of rows) {
-    if (r.systemKey !== null && isSystemKey(r.systemKey) && accounts[r.systemKey] === undefined) accounts[r.systemKey] = r.number;
-  }
-  return accounts;
-}
+/** Systemkonten aus dem Kontenplan (gemeinsam mit dem Buchungslauf). */
+export { loadSystemAccounts };
 
 /** Aktive Zahlung: weder selbst Storno noch storniert. */
 export const ACTIVE_PAYMENT_WHERE = { reversesPaymentId: null, reversedBy: { is: null } } as const satisfies Prisma.IncomingPaymentWhereInput;
@@ -222,18 +212,23 @@ export interface IncomingAccountingView {
   /** Kontierungsvorschlag (nur gelesen; leer bei gebuchtem Beleg). */
   suggestion: SuggestedAllocationLine[];
   booking: IncomingBookingView | null;
-  /** Offener Kreditorbetrag (Modus OPEN: Gegenzeile − aktive Zahlungen inkl. Skonto; PAID: 0; ungebucht: null). */
+  /** Offener Betrag (Modus OPEN: Kreditorzeile − aktive Zahlungen inkl. Skonto; PAID: 0; ungebucht: null). */
   openCents: number | null;
+  /** Richtung des offenen Betrags: Verbindlichkeit (Kreditor im Haben, Rechnung) bzw. Forderung an den Lieferanten (Soll, Gutschrift). */
+  openDirection: "PAYABLE" | "RECEIVABLE" | null;
   payments: IncomingPaymentView[];
   /** Gründe, warum nicht gebucht werden kann (leer = buchbar). */
   blockers: AccountingErrorCode[];
   /** Gründe, warum die Buchung nicht storniert werden kann (leer = stornierbar). */
   reverseBlockers: AccountingErrorCode[];
-  hints: "ENTERTAINMENT_UNSPLIT"[];
+  /** Hinweise (keine Fehler): Bewirtung nicht geteilt, Satzaufteilung weicht von der E-Rechnung ab. */
+  hints: IncomingAccountingHint[];
 }
 
-/** Steuerzeilen für den Vorschlag: E-Rechnung (mit Steuerkategorie), sonst Erfassung von Hand, sonst Auslesen. */
-async function suggestionTaxes(orgId: string, row: IncomingDocRow, header: EffectiveHeader): Promise<SuggestionTaxLine[] | null> {
+export type IncomingAccountingHint = "ENTERTAINMENT_UNSPLIT" | "RATE_SPLIT_DIFFERS";
+
+/** Steueraufteilung der E-Rechnung (mit Steuerkategorie); null ohne lesbare E-Rechnung. */
+async function eInvoiceTaxes(orgId: string, row: IncomingDocRow): Promise<SuggestionTaxLine[] | null> {
   if (hasInvoiceXml(row)) {
     try {
       const parsed = await readParsedIncoming(orgId, row.id);
@@ -250,29 +245,59 @@ async function suggestionTaxes(orgId: string, row: IncomingDocRow, header: Effec
       console.error("Eingangsbuchung: E-Rechnung für den Vorschlag nicht lesbar", describeError(e));
     }
   }
+  return null;
+}
+
+/** Steuerzeilen für den Vorschlag: E-Rechnung (mit Steuerkategorie), sonst Erfassung von Hand, sonst Auslesen. */
+async function suggestionTaxes(orgId: string, row: IncomingDocRow, header: EffectiveHeader, eInvoice: SuggestionTaxLine[] | null): Promise<SuggestionTaxLine[] | null> {
+  if (eInvoice !== null) return eInvoice;
   if (header.manualTaxes !== null) return header.manualTaxes;
   const { merged } = await getIncomingExtractions(orgId, row.id);
   const taxes = merged.fields.taxes?.value ?? [];
   return taxes.length > 0 ? taxes.map((t) => ({ ...t })) : null;
 }
 
-/** Kontierung der zuletzt gebuchten Rechnung desselben Lieferanten (Kontakt, sonst USt-IdNr.). */
-async function supplierHistory(orgId: string, row: IncomingDocRow): Promise<SupplierHistoryLine[] | null> {
-  const supplier: Prisma.IncomingInvoiceWhereInput | null =
-    row.supplierContactId !== null ? { supplierContactId: row.supplierContactId } : row.supplierVatId !== null ? { supplierVatId: row.supplierVatId } : null;
-  if (supplier === null) return null;
-  const last = await dbInternal.incomingInvoice.findFirst({
-    where: { orgId, id: { not: row.id }, bookedEntryId: { not: null }, ...supplier },
-    orderBy: [{ bookedAt: "desc" }, { id: "desc" }],
-    select: { allocations: { orderBy: { lineNo: "asc" }, select: { categoryKey: true, taxCode: true, netCents: true } } },
+const compactVatId = (v: string): string => v.replace(/\s+/g, "").toUpperCase();
+
+/** Wie viele zuletzt gebuchte Belege ohne USt-IdNr. in der Spalte auf eine USt-IdNr. aus der Erfassung von Hand geprüft werden. */
+const MANUAL_HISTORY_SCAN = 200;
+
+/**
+ * Kontierung der zuletzt gebuchten Rechnung desselben Lieferanten: zugeordneter Kontakt, sonst USt-IdNr. (aus der Datei oder
+ * der Erfassung von Hand, ohne Leerzeichen/Groß-Klein verglichen).
+ */
+async function supplierHistory(orgId: string, row: IncomingDocRow, header: EffectiveHeader): Promise<SupplierHistoryLine[] | null> {
+  const allocations = { orderBy: { lineNo: "asc" }, select: { categoryKey: true, taxCode: true, netCents: true } } as const;
+  const booked: Prisma.IncomingInvoiceWhereInput = { orgId, id: { not: row.id }, bookedEntryId: { not: null } };
+  const order: Prisma.IncomingInvoiceOrderByWithRelationInput[] = [{ bookedAt: "desc" }, { id: "desc" }];
+  if (row.supplierContactId !== null) {
+    const last = await dbInternal.incomingInvoice.findFirst({ where: { ...booked, supplierContactId: row.supplierContactId }, orderBy: order, select: { allocations } });
+    if (last) return last.allocations;
+  }
+  if (header.supplierVatId === null) return null;
+  const vat = compactVatId(header.supplierVatId);
+  const [byColumn, manualRows] = await Promise.all([
+    dbInternal.incomingInvoice.findFirst({ where: { ...booked, supplierVatId: { not: null } , OR: [{ supplierVatId: header.supplierVatId }, { supplierVatId: vat }] }, orderBy: order, select: { bookedAt: true, allocations } }),
+    dbInternal.incomingInvoice.findMany({
+      where: { ...booked, supplierVatId: null, manualJson: { not: null } },
+      orderBy: order,
+      take: MANUAL_HISTORY_SCAN,
+      select: { bookedAt: true, manualJson: true, allocations },
+    }),
+  ]);
+  const byManual = manualRows.find((r) => {
+    const m = parseManual(r.manualJson);
+    return m?.supplierVatId !== undefined && compactVatId(m.supplierVatId) === vat;
   });
-  return last ? last.allocations : null;
+  const candidates = [byColumn, byManual].filter((c): c is NonNullable<typeof c> => c !== null && c !== undefined);
+  candidates.sort((a, b) => (b.bookedAt?.getTime() ?? 0) - (a.bookedAt?.getTime() ?? 0));
+  return candidates[0]?.allocations ?? null;
 }
 
-async function computeSuggestion(orgId: string, row: IncomingDocRow, header: EffectiveHeader): Promise<SuggestedAllocationLine[]> {
+async function computeSuggestion(orgId: string, row: IncomingDocRow, header: EffectiveHeader, eInvoice: SuggestionTaxLine[] | null): Promise<SuggestedAllocationLine[]> {
   const [taxes, history, categories] = await Promise.all([
-    suggestionTaxes(orgId, row, header),
-    supplierHistory(orgId, row),
+    suggestionTaxes(orgId, row, header, eInvoice),
+    supplierHistory(orgId, row, header),
     dbInternal.bookingCategory.findMany({ where: { orgId }, select: { key: true, direction: true, archived: true } }),
   ]);
   try {
@@ -293,7 +318,7 @@ export async function getIncomingAccounting(orgId: string, id: string): Promise<
   const row = id.length > 0 && id.length <= 64 ? await dbInternal.incomingInvoice.findFirst({ where: { id, orgId }, select: INCOMING_DOC_SELECT }) : null;
   if (!row) throw new NotFoundError(NOT_FOUND);
   const header = effectiveHeader(row);
-  const [enabled, lines, payments, entry] = await Promise.all([
+  const [enabled, lines, payments, entry, accounts, eInvoice] = await Promise.all([
     isAccountingEnabled(dbInternal, orgId),
     dbInternal.incomingAllocation.findMany({ where: { orgId, incomingInvoiceId: id }, orderBy: { lineNo: "asc" }, select: ALLOCATION_SELECT }),
     dbInternal.incomingPayment.findMany({
@@ -317,8 +342,10 @@ export async function getIncomingAccounting(orgId: string, id: string): Promise<
       ? Promise.resolve(null)
       : dbInternal.journalEntry.findFirst({
           where: { id: row.bookedEntryId, orgId },
-          select: { id: true, seq: true, fiscalYear: true, originKey: true, documentDate: true, bookingDate: true, lines: { orderBy: { lineNo: "desc" }, take: 1, select: { amountCents: true } } },
+          select: { id: true, seq: true, fiscalYear: true, originKey: true, documentDate: true, bookingDate: true, lines: { orderBy: { lineNo: "asc" }, select: { accountNumber: true, side: true, amountCents: true } } },
         }),
+    loadSystemAccounts(dbInternal, orgId),
+    eInvoiceTaxes(orgId, row),
   ]);
 
   const paymentViews: IncomingPaymentView[] = payments.map(({ reversedBy, ...p }) => ({ ...p, active: p.reversesPaymentId === null && reversedBy === null }));
@@ -327,15 +354,21 @@ export async function getIncomingAccounting(orgId: string, id: string): Promise<
   const booking: IncomingBookingView | null = entry
     ? { entryId: entry.id, seq: entry.seq, fiscalYear: entry.fiscalYear, originKey: entry.originKey, documentDate: entry.documentDate, bookingDate: entry.bookingDate, mode, bookedAt: row.bookedAt, bookedBy: row.bookedBy }
     : null;
-  // Gegenzeile = letzte Zeile der Belegbuchung (Vertrag der Buchungsregel).
-  const openCents = entry === null ? null : mode === "PAID" ? 0 : (entry.lines[0]?.amountCents ?? 0) - activeSum;
+  // Kreditorzeile der Belegbuchung (Haben bei Rechnung, Soll bei Gutschrift); ohne Kreditorkonto die Gegenzeile (letzte Zeile).
+  const counter = entry === null ? undefined : (entry.lines.find((l) => l.accountNumber === accounts.PAYABLES) ?? entry.lines.at(-1));
+  const openCents = entry === null ? null : mode === "PAID" ? 0 : (counter?.amountCents ?? 0) - activeSum;
+  const openDirection = entry === null || counter === undefined ? null : counter.side === "C" ? "PAYABLE" : "RECEIVABLE";
 
   const reverseBlockers: AccountingErrorCode[] = [];
   if (!enabled) reverseBlockers.push("NOT_ENABLED");
   if (row.bookedEntryId === null) reverseBlockers.push("INCOMING_NOT_BOOKED");
   if (paymentViews.some((p) => p.active)) reverseBlockers.push("PAYMENTS_EXIST");
 
-  const hint = entertainmentSplitHint(lines);
+  const hints: IncomingAccountingHint[] = [];
+  const entertainment = entertainmentSplitHint(lines);
+  if (entertainment !== null) hints.push(entertainment);
+  const split = rateSplitHint(lines, eInvoice);
+  if (split !== null) hints.push(split);
   return {
     id: row.id,
     enabled,
@@ -347,12 +380,13 @@ export async function getIncomingAccounting(orgId: string, id: string): Promise<
       updatedAt: lines.reduce<Date | null>((max, l) => (max === null || l.updatedAt > max ? l.updatedAt : max), null),
       updatedBy: lines[0]?.updatedBy ?? null,
     },
-    suggestion: row.bookedEntryId === null ? await computeSuggestion(orgId, row, header) : [],
+    suggestion: row.bookedEntryId === null ? await computeSuggestion(orgId, row, header, eInvoice) : [],
     booking,
     openCents,
+    openDirection,
     payments: paymentViews,
     blockers: bookingBlockers(enabled, row, header, lines),
     reverseBlockers,
-    hints: hint === null ? [] : [hint],
+    hints,
   };
 }

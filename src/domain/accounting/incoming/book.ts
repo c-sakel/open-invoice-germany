@@ -14,7 +14,7 @@
 import { dbInternal } from "@/lib/db";
 import { lockOrganization, lockRow } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
-import { berlinDateKey, berlinMidnight, berlinYear } from "@/lib/berlin-time";
+import { berlinDateKey, berlinMidnight, berlinParts, berlinYear } from "@/lib/berlin-time";
 import { appendChangeLog } from "@/domain/audit";
 import { NotFoundError } from "@/domain/errors";
 import { AccountingError } from "@/domain/accounting/errors";
@@ -27,6 +27,7 @@ import { assertIncomingId, cleanActor, parseOrValidation, resolveNow, type Write
 import {
   ACTIVE_PAYMENT_WHERE,
   ALLOCATION_SELECT,
+  berlinDayOfIso,
   bookingBlockers,
   effectiveHeader,
   INCOMING_DOC_SELECT,
@@ -57,8 +58,11 @@ export interface ReverseIncomingResult {
   shifted: boolean;
 }
 
-function isoDay(day: string): Date {
-  return berlinMidnight(Number(day.slice(0, 4)), Number(day.slice(5, 7)), Number(day.slice(8, 10)));
+/** Buchungsdatum frühestens am Belegdatum, spätestens morgen (Berliner Kalendertage), sonst BOOKING_DATE_INVALID. */
+function assertBookingDate(bookingDay: Date, documentDay: Date, now: Date): void {
+  const today = berlinParts(now);
+  const latest = berlinMidnight(today.year, today.month, today.day + 1);
+  if (bookingDay.getTime() < documentDay.getTime() || bookingDay.getTime() > latest.getTime()) throw new AccountingError("BOOKING_DATE_INVALID");
 }
 
 /** Geldkonto für „sofort bezahlt“: im Kontenplan, nicht archiviert, Art MONEY bzw. Systemkonto Bank/Kasse. */
@@ -95,7 +99,8 @@ export async function bookIncomingInvoice(orgId: string, id: string, raw: unknow
       if (header.issueDate === null || header.grossCents === null) throw new AccountingError("HEADER_MISSING");
 
       const moneyAccount = input.mode === "PAID" && input.moneyAccountNumber !== undefined ? await assertMoneyAccount(tx, orgId, input.moneyAccountNumber) : null;
-      const bookingDate = input.bookingDate !== undefined ? isoDay(input.bookingDate) : undefined;
+      const bookingDate = input.bookingDate !== undefined ? berlinDayOfIso(input.bookingDate) : undefined;
+      assertBookingDate(bookingDate ?? berlinDay(header.issueDate), berlinDay(header.issueDate), now);
       const categories = await loadIncomingCategories(tx, orgId);
       const accounts = await loadSystemAccounts(tx, orgId);
       const taxation = await taxationOf(tx, orgId, bookingDate ?? berlinDay(header.issueDate));
