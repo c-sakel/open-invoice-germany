@@ -3,7 +3,8 @@
  * Cursor = Id der letzten Zeile (fremde oder unbekannte Id -> VALIDATION).
  */
 import { prisma } from "@/lib/db";
-import { ACCOUNTING_ERROR_MESSAGES, AccountingError, type AccountingErrorCode } from "@/domain/accounting/errors";
+import { AccountingError } from "@/domain/accounting/errors";
+import { postingReasonText } from "@/domain/accounting/constants";
 import {
   bookingCategoryListQuerySchema,
   ledgerAccountListQuerySchema,
@@ -85,12 +86,12 @@ const TASK_SELECT = {
   postedAt: true,
 } as const;
 
-const FALLBACK_REASON = "Buchung nicht möglich";
-
-/** Grundtext immer fest aus dem Grundcode abgeleitet, nie DB-Freitext (kein Stacktrace, keine Kundendaten). */
+/**
+ * Grundtext immer fest aus dem Grundcode abgeleitet (Codeliste des Laufs), nie DB-Freitext (kein Stacktrace, keine
+ * Kundendaten); unbekannte Codes erhalten den Ersatztext.
+ */
 function fixedReason(code: string | null): string | null {
-  if (code === null) return null;
-  return Object.hasOwn(ACCOUNTING_ERROR_MESSAGES, code) ? ACCOUNTING_ERROR_MESSAGES[code as AccountingErrorCode] : FALLBACK_REASON;
+  return code === null ? null : postingReasonText(code);
 }
 
 function parse<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {

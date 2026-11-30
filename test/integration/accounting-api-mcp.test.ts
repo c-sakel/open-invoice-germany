@@ -105,7 +105,9 @@ beforeAll(async () => {
   await book(otherOrgId, draft("inv-fremd", 3));
   await dbInternal.postingTask.createMany({
     data: [
-      { orgId, origin: "INVOICE", originId: "inv-x", status: "BLOCKED", reasonCode: "ACCOUNT_UNKNOWN", reasonText: "Freitext Kunde Mustermann\n    at stack (file.ts:1:1)\n    at more", createdBy: "t" },
+      { orgId, origin: "INVOICE", originId: "inv-x", status: "BLOCKED", reasonCode: "UNKNOWN_ACCOUNT", reasonText: "Freitext Kunde Mustermann\n    at stack (file.ts:1:1)\n    at more", createdBy: "t" },
+      { orgId, origin: "INVOICE", originId: "inv-m", status: "BLOCKED", reasonCode: "MISSING_MAPPING", reasonText: "Kontenzuordnung fehlt (REVENUE REGULAR|S|19)", createdBy: "t" },
+      { orgId, origin: "PAYMENT", originId: "pay-s", status: "SKIPPED", reasonCode: "FOLDED_SKONTO", reasonText: "Skonto", createdBy: "t" },
       { orgId, origin: "PAYMENT", originId: "pay-y", status: "PENDING", createdBy: "t" },
       { orgId, origin: "INVOICE", originId: "inv-z", status: "POSTED", journalEntryId: entryIds[0], postedAt: NOW, createdBy: "t" },
       { orgId: otherOrgId, origin: "INVOICE", originId: "inv-f", status: "BLOCKED", reasonCode: "X", reasonText: "Geheim", createdBy: "t" },
@@ -144,7 +146,7 @@ describe("Status", () => {
     expect(data.chart).toBe("SKR03");
     expect(data.bookkeepingStart).toBe(`${YEAR}-01-01`);
     expect((data.years as { year: number; taxation: string }[]).map((y) => [y.year, y.taxation])).toContainEqual([YEAR, "SOLL"]);
-    expect(data.tasks).toEqual({ PENDING: 1, POSTED: 1, BLOCKED: 1, SKIPPED: 0 });
+    expect(data.tasks).toEqual({ PENDING: 1, POSTED: 1, BLOCKED: 2, SKIPPED: 1 });
     expect(raw).not.toMatch(/canEnable|ENABLE_LOCKED|ACCOUNTING_ENABLE|process\.env/);
   });
   it("MCP liefert dieselben Daten", async () => {
@@ -253,8 +255,13 @@ describe("Buchungsaufgaben", () => {
   it("Statusfilter BLOCKED mit festem Grundtext ohne Stacktrace, nur eigene Firma", async () => {
     const res = await TaskRoute.GET(req(`${U}/PostingTask?status=BLOCKED`, token));
     const body = await json<ListBody<{ originId: string; reasonCode: string; reasonText: string }>>(res);
-    expect(body.total).toBe(1);
-    expect(body.data[0]).toMatchObject({ originId: "inv-x", reasonCode: "ACCOUNT_UNKNOWN", reasonText: "Das Konto ist unbekannt." });
+    expect(body.total).toBe(2);
+    // Grundtexte aus der Codeliste, die der Lauf tatsächlich schreibt.
+    const byOrigin = new Map(body.data.map((t) => [t.originId, t]));
+    expect(byOrigin.get("inv-x")).toMatchObject({ reasonCode: "UNKNOWN_ACCOUNT", reasonText: "Ein Konto der Buchung fehlt im Kontenplan oder ist archiviert" });
+    expect(byOrigin.get("inv-m")).toMatchObject({ reasonCode: "MISSING_MAPPING", reasonText: "Kontenzuordnung fehlt" });
+    const skipped = await json<ListBody<{ originId: string; reasonCode: string; reasonText: string }>>(await TaskRoute.GET(req(`${U}/PostingTask?status=SKIPPED`, token)));
+    expect(skipped.data).toEqual([expect.objectContaining({ originId: "pay-s", reasonCode: "FOLDED_SKONTO", reasonText: "Skonto, gebucht mit der zugehörigen Zahlung" })]);
     expect(JSON.stringify(body)).not.toContain("Mustermann");
     expect(JSON.stringify(body)).not.toContain("stack");
     const other = await json<ListBody<{ originId: string }>>(await TaskRoute.GET(req(`${U}/PostingTask?status=BLOCKED`, otherToken)));
@@ -263,9 +270,9 @@ describe("Buchungsaufgaben", () => {
   });
   it("alle, Herkunftsfilter, Validierung", async () => {
     const all = await json<ListBody>(await TaskRoute.GET(req(`${U}/PostingTask`, token)));
-    expect(all.total).toBe(3);
+    expect(all.total).toBe(5);
     const pay = await json<ListBody<{ originId: string }>>(await TaskRoute.GET(req(`${U}/PostingTask?origin=PAYMENT`, token)));
-    expect(pay.data.map((t) => t.originId)).toEqual(["pay-y"]);
+    expect(pay.data.map((t) => t.originId).sort()).toEqual(["pay-s", "pay-y"]);
     expect((await TaskRoute.GET(req(`${U}/PostingTask?status=NOPE`, token))).status).toBe(400);
     expect((await TaskRoute.GET(req(`${U}/PostingTask?cursor=fremd`, token))).status).toBe(400);
   });
@@ -273,7 +280,7 @@ describe("Buchungsaufgaben", () => {
     const rest = await json<ListBody>(await TaskRoute.GET(req(`${U}/PostingTask?status=BLOCKED`, token)));
     const mcp = JSON.parse(text(await callTool("list_posting_tasks", { status: "BLOCKED" }))) as { items: unknown[]; total: number };
     expect(mcp.items).toEqual(rest.data);
-    expect(mcp.total).toBe(1);
+    expect(mcp.total).toBe(2);
     expect((await callTool("list_posting_tasks", { status: "NOPE" })).isError).toBe(true);
   });
 });

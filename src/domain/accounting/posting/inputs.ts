@@ -1,8 +1,8 @@
 /**
  * Eingaben des Buchungslaufs (nur lesend, innerhalb der Transaktion des Laufs): Belege und Zahlungen ueber die Ladefunktionen
  * des Buchungskerns (`export/datev/load.ts`), Kontenzuordnung und Geldkonten aus den DATEV-Einstellungen, Systemkonten aus dem
- * Kontenplan, Rechnungsbuchung samt ausgleichender Zeilen aus dem Journal. Daraus entstehen ueber die Buchungsregeln (T6)
- * Journal-Entwuerfe oder ein Grund (blockiert/uebergangen).
+ * Kontenplan, Rechnungsbuchung samt ausgleichender Zeilen aus dem Journal. Daraus entstehen ueber die Buchungsregeln
+ * (`journal-invoice.ts`, `journal-payment.ts`, `tax-transfer.ts`) Journal-Entwuerfe oder ein Grund (blockiert/uebergangen).
  *
  * Grundtexte (`reasonText`) sind kurz und fest: keine Belegnummern, Kundennamen oder Betraege (sichtbar in REST/MCP).
  */
@@ -38,7 +38,7 @@ import {
   type SystemAccounts,
   type Taxation,
 } from "./journal-common";
-import { journalInvoiceEntry } from "./journal-invoice";
+import { journalInvoiceEntries } from "./journal-invoice";
 import { journalPaymentEntries } from "./tax-transfer";
 
 type Tx = Prisma.TransactionClient;
@@ -194,24 +194,28 @@ export async function planInvoiceTask(tx: Tx, orgId: string, invoiceId: string, 
   const taxation: Taxation = fy.taxation === "IST" ? "IST" : "SOLL";
   const plan = planOutgoingDocument(doc, env.context);
 
+  const ledgerRef = async (id: string): Promise<{ ledger: InvoiceLedger | null; beforeStart: boolean } | null> => {
+    const row = await tx.invoice.findFirst({ where: { id, orgId }, select: { id: true, issueDate: true } });
+    if (!row) return null;
+    return { ledger: await loadInvoiceLedger(tx, orgId, row.id), beforeStart: beforeStart(berlinDay(row.issueDate), env.bookkeepingStart) };
+  };
+
   let corrected: { ledger: InvoiceLedger | null; beforeStart: boolean } | null = null;
   if (doc.type === "CREDIT_NOTE") {
-    const row = await tx.invoice.findUnique({ where: { id: invoiceId }, select: { correctsInvoiceId: true } });
-    if (row?.correctsInvoiceId) {
-      const orig = await tx.invoice.findFirst({ where: { id: row.correctsInvoiceId, orgId }, select: { id: true, issueDate: true } });
-      if (orig) {
-        corrected = {
-          ledger: await loadInvoiceLedger(tx, orgId, orig.id),
-          beforeStart: beforeStart(berlinDay(orig.issueDate), env.bookkeepingStart),
-        };
-      }
-    }
+    const row = await tx.invoice.findFirst({ where: { id: invoiceId, orgId }, select: { correctsInvoiceId: true } });
+    if (row?.correctsInvoiceId) corrected = await ledgerRef(row.correctsInvoiceId);
   }
-  const result = journalInvoiceEntry({ doc, plan, taxation, accounts: env.accounts, corrected });
+  const downpayments = new Map<string, { ledger: InvoiceLedger | null; beforeStart: boolean }>();
+  for (const d of doc.deductions) {
+    if (d.downpaymentInvoiceId === undefined || downpayments.has(d.downpaymentInvoiceId)) continue;
+    const ref = await ledgerRef(d.downpaymentInvoiceId);
+    if (ref) downpayments.set(d.downpaymentInvoiceId, ref);
+  }
+  const result = journalInvoiceEntries({ doc, plan, taxation, accounts: env.accounts, corrected, downpayments });
   if (isSkipped(result)) return result;
   const safe = safeReason(result, plan);
   if (isBlocked(safe)) return safe;
-  return { entries: [safe], coveredKeys: [docItemKey(invoiceId)] };
+  return { entries: safe.entries, coveredKeys: [docItemKey(invoiceId)] };
 }
 
 const PAYMENT_ROW = { id: true, amountCents: true, createdAt: true } as const;

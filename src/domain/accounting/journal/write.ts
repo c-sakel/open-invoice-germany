@@ -114,7 +114,8 @@ async function createEntry(
   const contentSha256 = journalContentSha256(head, lines);
   const totalCents = lines.filter((l) => l.side === "D").reduce((sum, l) => sum + l.amountCents, 0);
   const created = await tx.journalEntry.create({
-    // Erfassungszeitpunkt = echte Systemzeit (Datenbank-Standard); `opts.now` steuert nur die Datumslogik und das Protokoll.
+    // Erfassungszeitpunkt = echte Systemzeit (im Kopf gesetzt, Teil des Inhalts-Hashes); `opts.now` steuert nur die
+    // Datumslogik und das Protokoll.
     data: { ...head, contentSha256 },
     select: { id: true },
   });
@@ -188,6 +189,7 @@ export async function writeJournalEntryWithinTx(
     reversesEntryId: null,
     reason: v.reason,
     actor,
+    createdAt: new Date(),
   };
   const lines: LineRow[] = v.lines.map((l, i) => {
     const acc = byNumber.get(l.accountNumber);
@@ -263,6 +265,7 @@ export async function reverseJournalEntryWithinTx(
     reversesEntryId: orig.id,
     reason,
     actor,
+    createdAt: new Date(),
   };
   const lines: LineRow[] = orig.lines.map((l) => ({
     ...l,
@@ -281,7 +284,7 @@ export interface JournalExportMark {
 
 /**
  * Vermerkt die Uebergabe von Buchungen in einem DATEV-Export (`JournalExportItem`, append-only). `LEGACY` = mit dem
- * bisherigen DATEV-Export (Altexport) uebergeben; solche Buchungen erscheinen in keinem neuen Stapel (A5).
+ * bisherigen DATEV-Export (Altexport) uebergeben; solche Buchungen erscheinen in keinem neuen Stapel.
  * Unter Org-Sperre, ohne Doppel (je Buchung und Export hoechstens ein Vermerk); Buchungen und Exporte muessen der
  * Firma gehoeren. Liefert die Zahl neu angelegter Vermerke.
  */

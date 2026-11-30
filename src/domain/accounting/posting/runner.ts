@@ -1,5 +1,5 @@
 /**
- * Serieller Buchungslauf (Spec 3.4): verarbeitet die Buchungsaufgaben (`PostingTask`) je Firma nacheinander,
+ * Serieller Buchungslauf: verarbeitet die Buchungsaufgaben (`PostingTask`) je Firma nacheinander,
  * Rechnungen vor Zahlungen, dann nach Anlage (`createdAt`, `id`); offene (PENDING) und blockierte (BLOCKED, Wiederholung).
  *
  * Je Aufgabe eine eigene Transaktion in `withChangeLogRetry`: Org-Sperre (immer zuerst) -> Aufgabe neu lesen
@@ -17,7 +17,7 @@ import { lockOrganization } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { describeError } from "@/lib/safe-error";
 import type { Prisma } from "@/generated/prisma/client";
-import { POSTING_BATCH, type PostingBlockedReason, type PostingSkippedReason } from "@/domain/accounting/constants";
+import { POSTING_BATCH, POSTING_REASON_TEXT, type PostingBlockedReason, type PostingSkippedReason } from "@/domain/accounting/constants";
 import { AccountingError } from "@/domain/accounting/errors";
 import { checkFiscalYearReminder } from "@/domain/accounting/fiscal-year";
 import { writeJournalEntryWithinTx } from "@/domain/accounting/journal/write";
@@ -58,14 +58,8 @@ export type PostingTaskOutcome =
   | { kind: "DONE" };
 
 /** Feste Grundtexte (sichtbar in REST/MCP): keine Fehlermeldungen, keine Belegdaten. */
-const SKIPPED_TEXT: Readonly<Record<PostingSkippedReason, string>> = {
-  BEFORE_START: "Vor dem Buchführungsbeginn, wird nicht gebucht",
-  CREDIT_OFFSET: "Verrechnung mit Gutschrift, bucht über die Gutschrift",
-  FOLDED_SKONTO: "Skonto, gebucht mit der zugehörigen Zahlung",
-  EMPTY: "Betrag 0, keine Buchung",
-};
-const INTERNAL_TEXT = "Interner Fehler beim Buchen, Details im Protokoll";
-const MAPPING_UNCONFIRMED_TEXT = "Kontenzuordnung nicht bestätigt";
+const INTERNAL_TEXT = POSTING_REASON_TEXT.INTERNAL;
+const MAPPING_UNCONFIRMED_TEXT = POSTING_REASON_TEXT.MAPPING_UNCONFIRMED;
 const REASON_TEXT_MAX = 200;
 
 /** Erste Zeile, Leerraum zusammengefasst, hoechstens 200 Zeichen. */
@@ -80,7 +74,7 @@ function blockedOutcome(reasonCode: PostingBlockedReason, reasonText: string): P
 }
 
 function skippedOutcome(reasonCode: PostingSkippedReason): PostingTaskOutcome {
-  return { kind: "SKIPPED", reasonCode, reasonText: SKIPPED_TEXT[reasonCode] };
+  return { kind: "SKIPPED", reasonCode, reasonText: POSTING_REASON_TEXT[reasonCode] };
 }
 
 /** Fehler des Journal-Dienstes -> Ergebnis der Aufgabe (fachliche Gruende fest, alles andere INTERNAL). */
@@ -148,7 +142,8 @@ async function postWithinTx(tx: Tx, orgId: string, taskId: string, now: Date, ac
       data: { status: "POSTED", journalEntryId: existing, postedAt: now, attempts: { increment: 1 }, reasonCode: null, reasonText: null },
       select: { id: true },
     });
-    const transfer = task.origin === "PAYMENT" ? await findActiveEntry(tx, orgId, "TAX_TRANSFER", task.originId) : null;
+    // Umbuchung derselben Herkunft (Zahlung bei Ist bzw. Abschlag; Schlussrechnung bei Soll mit offener Abschlagssteuer).
+    const transfer = await findActiveEntry(tx, orgId, "TAX_TRANSFER", task.originId);
     const primary = task.origin === "INVOICE" ? docItemKey(task.originId) : paymentItemKey(task.originId);
     const covered = await journalCoveredKeys(tx, orgId, task.origin, task.originId);
     await markLegacyExportWithinTx(tx, orgId, primary, covered, transfer ? [existing, transfer] : [existing]);
@@ -279,7 +274,8 @@ async function blockedIds(orgId: string, origin: "INVOICE" | "PAYMENT", take: nu
  * Budget `limit`; blockierte ein eigenes kleines Budget (`BLOCKED_BATCH`), damit sie neue Aufgaben nie verdraengen.
  */
 export async function runPostingTasks(opts: RunPostingTasksOptions = {}): Promise<PostingRunResult> {
-  const now = opts.now ?? new Date();
+  // Ohne Testwert je Aufgabe die aktuelle Zeit (Protokoll und `postedAt` eines langen Laufs tragen sonst den Laufbeginn).
+  const fixedNow = opts.now;
   const actor = opts.actor ?? "system";
   const limit = Math.max(1, Math.min(opts.limit ?? POSTING_BATCH, 10_000));
   const result: PostingRunResult = { posted: 0, blocked: 0, skipped: 0, remaining: 0, blockedOpen: 0 };
@@ -297,7 +293,7 @@ export async function runPostingTasks(opts: RunPostingTasksOptions = {}): Promis
       }];
       for (const phase of phases) {
         for (const t of await phase()) {
-          const outcome = await processPostingTask(orgId, t.id, { now, actor });
+          const outcome = await processPostingTask(orgId, t.id, { now: fixedNow ?? new Date(), actor });
           if (outcome.kind === "POSTED") result.posted++;
           else if (outcome.kind === "BLOCKED") result.blocked++;
           else if (outcome.kind === "SKIPPED") result.skipped++;

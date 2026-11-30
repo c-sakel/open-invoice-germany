@@ -145,6 +145,32 @@ describe("Journal-Guard", () => {
     expect(await dbInternal.journalEntry.count({ where: { orgId, originKey: "IMPORT:nested-1" } })).toBe(0);
   });
 
+  it("verschachteltes Schreiben auf Buchhaltungs-Stammdaten über Elternmodelle umgeht deren Guards nicht", async () => {
+    const re = /verschachteltes Schreiben/;
+    await expect(prisma.organization.update({ where: { id: orgId }, data: { accountingSettings: { update: { chart: "SKR04" } } } })).rejects.toThrow(re);
+    await expect(prisma.organization.update({ where: { id: orgId }, data: { fiscalYears: { updateMany: { where: {}, data: { taxation: "IST" } } } } })).rejects.toThrow(re);
+    await expect(prisma.organization.update({ where: { id: orgId }, data: { fiscalYears: { deleteMany: {} } } })).rejects.toThrow(re);
+    await expect(prisma.organization.update({ where: { id: orgId }, data: { postingTasks: { updateMany: { where: {}, data: { status: "PENDING" } } } } })).rejects.toThrow(re);
+    await expect(prisma.organization.update({ where: { id: orgId }, data: { ledgerAccounts: { deleteMany: {} } } })).rejects.toThrow(re);
+    await expect(prisma.organization.update({ where: { id: orgId }, data: { bookingCategories: { deleteMany: {} } } })).rejects.toThrow(re);
+    await expect(
+      prisma.organization.upsert({ where: { id: orgId }, create: { legalName: "x", addressLine1: "x", postalCode: "1", city: "x" }, update: { fiscalYears: { deleteMany: {} } } }),
+    ).rejects.toThrow(re);
+    await expect(prisma.ledgerAccount.update({ where: { id: accUsed }, data: { categories: { deleteMany: {} } } })).rejects.toThrow(re);
+    const cat = await prisma.bookingCategory.create({ data: { orgId, key: "NEST", name: "Nest", direction: "EXPENSE", ledgerAccountId: accUsed }, select: { id: true } });
+    await expect(prisma.bookingCategory.update({ where: { id: cat.id }, data: { ledgerAccount: { update: { number: 9999 } } } })).rejects.toThrow(re);
+    await expect(
+      prisma.bookingCategory.create({
+        data: { org: { connect: { id: orgId } }, key: "NEST2", name: "Nest 2", direction: "EXPENSE", ledgerAccount: { create: { org: { connect: { id: orgId } }, number: 4711, name: "x", kind: "EXPENSE" } } },
+      }),
+    ).rejects.toThrow(re);
+    // Verknüpfen bleibt erlaubt.
+    await prisma.bookingCategory.update({ where: { id: cat.id }, data: { ledgerAccount: { disconnect: true } } });
+    await prisma.bookingCategory.update({ where: { id: cat.id }, data: { ledgerAccount: { connect: { id: accFree } } } });
+    const acc = await dbInternal.ledgerAccount.findUniqueOrThrow({ where: { id: accUsed }, select: { number: true } });
+    expect(acc.number).toBe(1200);
+  });
+
   it("journalExportItem: create verboten", async () => {
     await expect(
       prisma.journalExportItem.create({ data: { orgId, journalEntryId: entryId, kind: "LEGACY" } }),
@@ -162,6 +188,9 @@ describe("PostingTask-Guard", () => {
     await expect(prisma.postingTask.update({ where: { id: t.id }, data: { origin: "PAYMENT" } })).rejects.toThrow(/nicht änderbar/);
     await prisma.postingTask.update({ where: { id: t.id }, data: { status: "POSTED", postedAt: new Date() } });
     await expect(prisma.postingTask.update({ where: { id: t.id }, data: { status: "PENDING" } })).rejects.toThrow(/POSTED/);
+    // Gebuchte Aufgabe nicht auf eine andere Buchung umhängen.
+    await expect(prisma.postingTask.update({ where: { id: t.id }, data: { journalEntryId: entryId } })).rejects.toThrow(/POSTED/);
+    await expect(prisma.postingTask.update({ where: { id: t.id }, data: { postedAt: new Date() } })).rejects.toThrow(/POSTED/);
     await expect(prisma.postingTask.updateMany({ where: { id: t.id }, data: { status: "BLOCKED" } })).rejects.toThrow(/POSTED/);
     await expect(
       prisma.postingTask.upsert({

@@ -1,5 +1,5 @@
 /**
- * Bestandsaufbau ab Buchfuehrungsbeginn (Spec 3.8, E1/E2): festgeschriebene Ausgangsbelege und Zahlungen seit dem
+ * Bestandsaufbau ab Buchfuehrungsbeginn: festgeschriebene Ausgangsbelege und Zahlungen seit dem
  * Beginn werden rueckwirkend ins Journal gebucht — ueber dieselbe Outbox (`PostingTask`) und denselben seriellen Lauf
  * wie im laufenden Betrieb. Erfassungszeitpunkt = echte Systemzeit (auch bei uebergebenem `now`, das nur die Datumslogik
  * steuert: Jahresbereich der Vorbedingung, Protokollzeit), Beleg- und Buchungsdatum historisch, Akteur `backfill`.
@@ -17,7 +17,7 @@
  *
  * Idempotent und wiederaufnehmbar: der Zustand liegt in `PostingTask`; ein erneuter Aufruf legt nur Fehlendes an und
  * bucht nur Offenes. Jahre vor dem Beginn werden nie gebucht (Abfrage ab Beginn, der Lauf uebergeht aeltere Vorgaenge).
- * Das Jahr des Beginns bleibt, wie bei der Einrichtung gewaehlt, `PARTIAL` (E1).
+ * Das Jahr des Beginns bleibt, wie bei der Einrichtung gewaehlt, `PARTIAL`.
  */
 import { z } from "zod";
 import { dbInternal } from "@/lib/db";
