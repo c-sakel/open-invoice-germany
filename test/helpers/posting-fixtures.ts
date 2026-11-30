@@ -23,10 +23,10 @@ export interface PostingTestOrg {
 
 let seq = 0;
 
-export async function mkPostingOrg(opts: { year: number; taxation?: AccountingTaxation; enabled?: boolean; name?: string }): Promise<PostingTestOrg> {
+export async function mkPostingOrg(opts: { year: number; taxation?: AccountingTaxation; enabled?: boolean; name?: string; start?: string }): Promise<PostingTestOrg> {
   seq += 1;
   const tag = `${randomUUID().slice(0, 4).toUpperCase()}${seq}`;
-  const o = await setupAccountingOrg({ year: opts.year, taxation: opts.taxation ?? "SOLL", enabled: opts.enabled ?? true, name: opts.name ?? `Buchungslauf ${tag}` });
+  const o = await setupAccountingOrg({ year: opts.year, taxation: opts.taxation ?? "SOLL", enabled: opts.enabled ?? true, name: opts.name ?? `Buchungslauf ${tag}`, ...(opts.start ? { start: opts.start } : {}) });
   await dbInternal.organization.update({ where: { id: o.orgId }, data: { vatId: "DE123456789", taxNumber: "33/123/45678" }, select: { id: true } });
   await ensureOrgMasterdata(dbInternal, o.orgId);
   const customer = await dbInternal.customer.create({

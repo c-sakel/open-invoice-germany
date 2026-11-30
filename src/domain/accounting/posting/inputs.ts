@@ -115,12 +115,30 @@ export async function loadInvoiceLedger(tx: Tx, orgId: string, invoiceId: string
 }
 
 /** Gibt es fuer die Herkunft schon eine aktive (nicht stornierte) Buchung? Liefert deren Id. */
-export async function findActiveEntry(tx: Tx, orgId: string, origin: "INVOICE" | "PAYMENT", originId: string): Promise<string | null> {
+export async function findActiveEntry(tx: Tx, orgId: string, origin: "INVOICE" | "PAYMENT" | "TAX_TRANSFER", originId: string): Promise<string | null> {
   const e = await tx.journalEntry.findFirst({
     where: { orgId, origin, originId, reversesEntryId: null, reversedBy: { is: null } },
     select: { id: true },
   });
   return e?.id ?? null;
+}
+
+/**
+ * Zahlung bereits gebucht (Fremdpfad), aber ohne Umbuchung, obwohl die Rechnung bei Ist-Versteuerung Steuer auf
+ * „nicht faellig“ fuehrt? Dann darf die Aufgabe nicht als erledigt gelten (USt-Faelligkeit fehlte sonst).
+ */
+export async function istTransferMissing(tx: Tx, orgId: string, paymentId: string): Promise<boolean> {
+  if (await findActiveEntry(tx, orgId, "TAX_TRANSFER", paymentId)) return false;
+  const payment = await tx.payment.findFirst({ where: { id: paymentId, invoice: { orgId } }, select: { invoiceId: true } });
+  if (!payment) return false;
+  const ledger = await loadInvoiceLedger(tx, orgId, payment.invoiceId);
+  if (!ledger) return false;
+  const notDue = await tx.ledgerAccount.findMany({
+    where: { orgId, systemKey: { in: ["VAT_OUT_NOT_DUE_19", "VAT_OUT_NOT_DUE_7"] } },
+    select: { number: true },
+  });
+  const numbers = new Set(notDue.map((a) => a.number));
+  return ledger.lines.some((l) => numbers.has(l.accountNumber));
 }
 
 function beforeStart(day: Date, start: Date | null): boolean {

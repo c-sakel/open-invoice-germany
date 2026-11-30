@@ -11,15 +11,19 @@ import { reversePayment } from "@/domain/invoice/payment-reversal";
 import { cancelInvoice } from "@/domain/invoice/cancel";
 import { createPartialCreditNote } from "@/domain/invoice/credit";
 import { verifyOrgChain } from "@/domain/audit/verify-chain";
+import { AccountingError } from "@/domain/accounting/errors";
+import { loadPostingEnvironment, planPaymentTask } from "@/domain/accounting/posting/inputs";
+import { writeJournalEntryWithinTx } from "@/domain/accounting/journal/write";
 import { changeMapping, entriesFor, journalCount, mkPostingInvoice, mkPostingOrg, pay, taskFor, tasksOf, type PostingTestOrg } from "../helpers/posting-fixtures";
 
-const failing = vi.hoisted(() => ({ originIds: new Set<string>() }));
+const failing = vi.hoisted(() => ({ originIds: new Set<string>(), beforeStart: new Set<string>() }));
 vi.mock("@/domain/accounting/journal/write", async (orig) => {
   const m = await orig<typeof import("@/domain/accounting/journal/write")>();
   return {
     ...m,
     writeJournalEntryWithinTx: vi.fn(async (...args: Parameters<typeof m.writeJournalEntryWithinTx>) => {
       if (args[2].originId && failing.originIds.has(args[2].originId)) throw new Error("Testfehler mit Kundendaten Kunde AG");
+      if (args[2].originId && failing.beforeStart.has(args[2].originId)) throw new AccountingError("BEFORE_START");
       return m.writeJournalEntryWithinTx(...args);
     }),
   };
@@ -178,8 +182,10 @@ describe("Blockiert und Wiederholung", () => {
     expect(it1!.reasonText).not.toContain(inv.number);
     expect(await taskFor(o.orgId, "PAYMENT", p.recorded.id)).toMatchObject({ status: "BLOCKED", reasonCode: "DEPENDENCY" });
 
-    await run(o.orgId);
-    expect(await taskFor(o.orgId, "INVOICE", inv.id)).toMatchObject({ status: "BLOCKED", attempts: 2 });
+    // Ohne Änderung der Konfiguration kein neuer Versuch, nichts neu geschrieben.
+    expect((await run(o.orgId)).blocked).toBe(0);
+    expect(await taskFor(o.orgId, "INVOICE", inv.id)).toMatchObject({ status: "BLOCKED", attempts: 1 });
+    expect(await taskFor(o.orgId, "PAYMENT", p.recorded.id)).toMatchObject({ status: "BLOCKED", attempts: 1 });
 
     await changeMapping(o.orgId, "REVENUE", "REGULAR|S|19", 8400, false);
     expect((await run(o.orgId)).posted).toBe(0);
@@ -241,5 +247,106 @@ describe("Blockiert und Wiederholung", () => {
     await dbInternal.postingTask.update({ where: { id: t!.id }, data: { createdAt: new Date("2999-01-01T00:00:00.000Z") } });
     expect(await run(o.orgId)).toMatchObject({ posted: 2, blocked: 0 });
     expect(await taskFor(o.orgId, "PAYMENT", p.recorded.id)).toMatchObject({ status: "POSTED" });
+  });
+});
+
+describe("Budgets, Änderungsprüfung, Sonderfälle", () => {
+  it("600 dauerhaft blockierte Aufgaben verdrängen weder eine neue Rechnung noch ihre Zahlung", async () => {
+    const o = await mkPostingOrg({ year: 2428, name: "Lauf Verdraengung GmbH" });
+    await dbInternal.postingTask.createMany({
+      data: Array.from({ length: 600 }, (_, i) => ({
+        orgId: o.orgId, origin: "INVOICE", originId: `alt-${o.orgId}-${i}`, status: "BLOCKED", reasonCode: "MANUAL_REQUIRED",
+        reasonText: "Von Hand buchen", attempts: 1, createdBy: "test", createdAt: new Date("2000-01-01T00:00:00.000Z"),
+      })),
+    });
+    const inv = await mkPostingInvoice(o, ISSUE);
+    const p = await pay(o, inv.id, inv.grossCents, PAID);
+    const r = await runPostingTasks({ orgId: o.orgId, now: RUN, limit: 2 });
+    expect(await taskFor(o.orgId, "INVOICE", inv.id)).toMatchObject({ status: "POSTED" });
+    expect(await taskFor(o.orgId, "PAYMENT", p.recorded.id)).toMatchObject({ status: "POSTED" });
+    expect(r.posted).toBe(2);
+    expect(r.blocked).toBeLessThanOrEqual(2);
+    expect(r.blockedOpen).toBe(600);
+  }, 60_000);
+
+  it("dauerhaft blockiert: kein Versuch ohne Änderung, nach Änderung der Zuordnung genau ein Versuch ohne Neuschreiben des Grundes", async () => {
+    const o = await mkPostingOrg({ year: 2428, name: "Lauf Aenderung GmbH" });
+    await changeMapping(o.orgId, "REVENUE", "REGULAR|S|19", null, true);
+    const inv = await mkPostingInvoice(o, ISSUE);
+    await run(o.orgId);
+    const t1 = await dbInternal.postingTask.findFirstOrThrow({ where: { orgId: o.orgId, originId: inv.id }, select: { attempts: true, reasonText: true, updatedAt: true } });
+    expect(t1.attempts).toBe(1);
+    await run(o.orgId);
+    const t2 = await dbInternal.postingTask.findFirstOrThrow({ where: { orgId: o.orgId, originId: inv.id }, select: { attempts: true, updatedAt: true } });
+    expect(t2).toEqual({ attempts: 1, updatedAt: t1.updatedAt });
+    // Änderung, die den Grund nicht behebt (anderes Konto): ein Versuch, Code und Text bleiben.
+    await changeMapping(o.orgId, "REVENUE", "REGULAR|S|7", 8300, true);
+    await run(o.orgId);
+    await run(o.orgId);
+    expect(await taskFor(o.orgId, "INVOICE", inv.id)).toMatchObject({ status: "BLOCKED", reasonCode: "MISSING_MAPPING", reasonText: t1.reasonText, attempts: 2 });
+  });
+
+  it("Ist: Gegenbuchungen außer der Reihe (erste scheitert, zweite zuerst gebucht) ergeben zusammen genau die umgebuchte Steuer", async () => {
+    const acc = await systemAccounts(ist.orgId);
+    const inv = await mkPostingInvoice(ist, ISSUE);
+    const p = await pay(ist, inv.id, inv.grossCents, PAID);
+    await run(ist.orgId);
+    const r1 = await reversePayment(p.recorded.id, { amountCents: 5950, reason: "Teilerstattung" }, { actor: "tester", orgId: ist.orgId, now: PAID });
+    const r2 = await reversePayment(p.recorded.id, { reason: "Resterstattung" }, { actor: "tester", orgId: ist.orgId, now: PAID });
+    failing.originIds.add(r1.reversal.id);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      await run(ist.orgId);
+    } finally {
+      failing.originIds.delete(r1.reversal.id);
+      spy.mockRestore();
+    }
+    expect(await taskFor(ist.orgId, "PAYMENT", r1.reversal.id)).toMatchObject({ status: "BLOCKED", reasonCode: "INTERNAL" });
+    expect(await taskFor(ist.orgId, "PAYMENT", r2.reversal.id)).toMatchObject({ status: "POSTED" });
+    await run(ist.orgId);
+    expect(await taskFor(ist.orgId, "PAYMENT", r1.reversal.id)).toMatchObject({ status: "POSTED" });
+    const back = async (id: string) => (await entriesFor(ist.orgId, "TAX_TRANSFER", id)).flatMap((e) => e.lines).filter((l) => l.accountNumber === acc.VAT_OUT_19);
+    const lines = [...(await back(r1.reversal.id)), ...(await back(r2.reversal.id))];
+    expect(lines.every((l) => l.side === "D")).toBe(true);
+    expect(lines.reduce((s, l) => s + l.amountCents, 0)).toBe(1900);
+    expect(lines.reduce((s, l) => s + (l.vatBaseCents ?? 0), 0)).toBe(-10000);
+  });
+
+  it("vor dem Buchführungsbeginn: Rechnung und Zahlung SKIPPED, Zahlung danach auf alte Rechnung PRE_START_INVOICE, Journal-Fehler BEFORE_START -> SKIPPED", async () => {
+    const o = await mkPostingOrg({ year: 2428, name: "Lauf Beginn GmbH", start: "2428-03-01" });
+    const early = new Date("2428-02-10T10:00:00.000Z");
+    const a = await mkPostingInvoice(o, early);
+    const pa = await pay(o, a.id, 5000, new Date("2428-02-20T10:00:00.000Z"));
+    const pb = await pay(o, a.id, 6900, PAID);
+    const c = await mkPostingInvoice(o, ISSUE);
+    failing.beforeStart.add(c.id);
+    try {
+      await run(o.orgId);
+    } finally {
+      failing.beforeStart.delete(c.id);
+    }
+    expect(await taskFor(o.orgId, "INVOICE", a.id)).toMatchObject({ status: "SKIPPED", reasonCode: "BEFORE_START" });
+    expect(await taskFor(o.orgId, "PAYMENT", pa.recorded.id)).toMatchObject({ status: "SKIPPED", reasonCode: "BEFORE_START" });
+    expect(await taskFor(o.orgId, "PAYMENT", pb.recorded.id)).toMatchObject({ status: "BLOCKED", reasonCode: "PRE_START_INVOICE" });
+    expect(await taskFor(o.orgId, "INVOICE", c.id)).toMatchObject({ status: "SKIPPED", reasonCode: "BEFORE_START", reasonText: "Vor dem Buchführungsbeginn, wird nicht gebucht" });
+    expect(await entriesFor(o.orgId, "INVOICE", a.id)).toHaveLength(0);
+  });
+
+  it("Ist: vorhandene Zahlungsbuchung ohne Umbuchung (Fremdpfad) gilt nicht als erledigt", async () => {
+    const inv = await mkPostingInvoice(ist, ISSUE);
+    await run(ist.orgId);
+    const p = await pay(ist, inv.id, inv.grossCents, PAID);
+    await dbInternal.$transaction(async (tx) => {
+      const env = await loadPostingEnvironment(tx, ist.orgId);
+      const plan = await planPaymentTask(tx, ist.orgId, p.recorded.id, env);
+      if (!("entries" in plan)) throw new Error("Plan erwartet");
+      expect(plan.entries).toHaveLength(2);
+      await writeJournalEntryWithinTx(tx, ist.orgId, plan.entries[0], { actor: "fremd", now: RUN });
+    });
+    await run(ist.orgId);
+    expect(await taskFor(ist.orgId, "PAYMENT", p.recorded.id)).toMatchObject({
+      status: "BLOCKED", reasonCode: "MANUAL_REQUIRED", reasonText: "Zahlung bereits gebucht, Umbuchung der Umsatzsteuer fehlt, von Hand klären",
+    });
+    expect(await entriesFor(ist.orgId, "PAYMENT", p.recorded.id)).toHaveLength(1);
   });
 });

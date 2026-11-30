@@ -5,7 +5,8 @@
  * Je Aufgabe eine eigene Transaktion in `withChangeLogRetry`: Org-Sperre (immer zuerst) -> Aufgabe neu lesen
  * (POSTED/SKIPPED = fertig) -> vorhandene aktive Buchung derselben Herkunft (= fertig, nie doppelt) -> Zuordnung bestaetigt ->
  * Eingaben -> Plan (Kern) -> Regeln -> Journal-Dienst (+ Umbuchung bei Ist) -> Aufgabe POSTED.
- * Blockiert/uebergangen: Status und fester Grundtext in einer eigenen kurzen Transaktion, `attempts` + 1.
+ * Blockiert/uebergangen: Status und fester Grundtext in derselben Transaktion (nach einem Fehler in einer eigenen kurzen),
+ * `attempts` + 1; gleiches Ergebnis wird nicht neu geschrieben. Blockierte Aufgaben werden nur bei Aussicht erneut versucht.
  * Ein unerwarteter Fehler blockiert nur diese Aufgabe (INTERNAL, Details nur im Protokoll), der Lauf geht weiter.
  *
  * Die Fakturierung bleibt unberuehrt: der Lauf liest Belege und Zahlungen nur und schreibt nur Journal und Aufgaben.
@@ -20,7 +21,7 @@ import { AccountingError } from "@/domain/accounting/errors";
 import { checkFiscalYearReminder } from "@/domain/accounting/fiscal-year";
 import { writeJournalEntryWithinTx } from "@/domain/accounting/journal/write";
 import { isBlocked, isSkipped } from "./journal-common";
-import { findActiveEntry, loadPostingEnvironment, planInvoiceTask, planPaymentTask } from "./inputs";
+import { findActiveEntry, istTransferMissing, loadPostingEnvironment, planInvoiceTask, planPaymentTask } from "./inputs";
 
 type Tx = Prisma.TransactionClient;
 
@@ -39,6 +40,8 @@ export interface PostingRunResult {
   skipped: number;
   /** Offene Aufgaben (PENDING) der verarbeiteten Firmen nach dem Lauf. */
   remaining: number;
+  /** Bestand blockierter Aufgaben (BLOCKED) der verarbeiteten Firmen nach dem Lauf. */
+  blockedOpen: number;
 }
 
 export type PostingTaskOutcome =
@@ -101,28 +104,59 @@ async function markLegacyExportWithinTx(tx: Tx, orgId: string, journalEntryIds: 
   void journalEntryIds;
 }
 
-/** Bucht eine Aufgabe in einer Transaktion; blockiert/uebergangen wird nur gemeldet (Status setzt `recordOutcome`). */
-async function postWithinTx(tx: Tx, orgId: string, taskId: string, now: Date, actor: string): Promise<PostingTaskOutcome> {
+type NotPosted = Extract<PostingTaskOutcome, { kind: "BLOCKED" | "SKIPPED" }>;
+
+/**
+ * Status und Grund einer nicht gebuchten Aufgabe (POSTED/SKIPPED bleiben unberuehrt; Pruefen und Schreiben in derselben
+ * Transaktion). Gleiches Ergebnis (Status, Code, Text) wird nicht neu geschrieben; nur der Versuchszaehler steigt und
+ * markiert ueber `updatedAt` den letzten Versuch (Grundlage der Aenderungspruefung in `blockedIds`). Liefert false, wenn
+ * die Aufgabe inzwischen erledigt ist.
+ */
+async function recordOutcomeWithinTx(tx: Tx, orgId: string, taskId: string, outcome: NotPosted): Promise<boolean> {
+  const cur = await tx.postingTask.findFirst({ where: { id: taskId, orgId }, select: { status: true, reasonCode: true, reasonText: true } });
+  if (!cur || (cur.status !== "PENDING" && cur.status !== "BLOCKED")) return false;
+  const same = cur.status === outcome.kind && cur.reasonCode === outcome.reasonCode && cur.reasonText === outcome.reasonText;
+  const res = await tx.postingTask.updateMany({
+    where: { id: taskId, orgId, status: { in: ["PENDING", "BLOCKED"] } },
+    data: same
+      ? { attempts: { increment: 1 } }
+      : { status: outcome.kind, reasonCode: outcome.reasonCode, reasonText: outcome.reasonText, attempts: { increment: 1 } },
+  });
+  return res.count > 0;
+}
+
+type TxResult = { outcome: PostingTaskOutcome; recorded: boolean };
+
+/** Bucht eine Aufgabe in einer Transaktion; blockiert/uebergangen wird in derselben Transaktion vermerkt. */
+async function postWithinTx(tx: Tx, orgId: string, taskId: string, now: Date, actor: string): Promise<TxResult> {
   await lockOrganization(tx, orgId);
   const task = await tx.postingTask.findUnique({ where: { id: taskId }, select: { orgId: true, origin: true, originId: true, status: true } });
-  if (!task || task.orgId !== orgId || task.status === "POSTED" || task.status === "SKIPPED") return { kind: "DONE" };
-  if (task.origin !== "INVOICE" && task.origin !== "PAYMENT") return blockedOutcome("INTERNAL", "Unbekannte Herkunft der Aufgabe");
+  if (!task || task.orgId !== orgId || task.status === "POSTED" || task.status === "SKIPPED") return { outcome: { kind: "DONE" }, recorded: true };
+  const notPosted = async (o: PostingTaskOutcome): Promise<TxResult> => {
+    if (o.kind !== "BLOCKED" && o.kind !== "SKIPPED") return { outcome: o, recorded: true };
+    return (await recordOutcomeWithinTx(tx, orgId, taskId, o)) ? { outcome: o, recorded: true } : { outcome: { kind: "DONE" }, recorded: true };
+  };
+  if (task.origin !== "INVOICE" && task.origin !== "PAYMENT") return notPosted(blockedOutcome("INTERNAL", "Unbekannte Herkunft der Aufgabe"));
 
   const existing = await findActiveEntry(tx, orgId, task.origin, task.originId);
   if (existing) {
+    // Fremdpfad: Zahlung unter Ist ohne Umbuchung wuerde die USt-Faelligkeit verlieren -> nicht als erledigt werten.
+    if (task.origin === "PAYMENT" && (await istTransferMissing(tx, orgId, task.originId))) {
+      return notPosted(blockedOutcome("MANUAL_REQUIRED", "Zahlung bereits gebucht, Umbuchung der Umsatzsteuer fehlt, von Hand klären"));
+    }
     await tx.postingTask.update({
       where: { id: taskId },
-      data: { status: "POSTED", journalEntryId: existing, postedAt: now, reasonCode: null, reasonText: null },
+      data: { status: "POSTED", journalEntryId: existing, postedAt: now, attempts: { increment: 1 }, reasonCode: null, reasonText: null },
       select: { id: true },
     });
-    return { kind: "POSTED", journalEntryId: existing };
+    return { outcome: { kind: "POSTED", journalEntryId: existing }, recorded: true };
   }
 
   const env = await loadPostingEnvironment(tx, orgId);
-  if (!env.confirmed) return blockedOutcome("MAPPING_UNCONFIRMED", MAPPING_UNCONFIRMED_TEXT);
+  if (!env.confirmed) return notPosted(blockedOutcome("MAPPING_UNCONFIRMED", MAPPING_UNCONFIRMED_TEXT));
   const plan = task.origin === "INVOICE" ? await planInvoiceTask(tx, orgId, task.originId, env) : await planPaymentTask(tx, orgId, task.originId, env);
-  if (isSkipped(plan)) return skippedOutcome(plan.reasonCode);
-  if (isBlocked(plan)) return blockedOutcome(plan.reasonCode, plan.reasonText);
+  if (isSkipped(plan)) return notPosted(skippedOutcome(plan.reasonCode));
+  if (isBlocked(plan)) return notPosted(blockedOutcome(plan.reasonCode, plan.reasonText));
 
   const ids: string[] = [];
   for (const draft of plan.entries) {
@@ -135,43 +169,32 @@ async function postWithinTx(tx: Tx, orgId: string, taskId: string, now: Date, ac
     select: { id: true },
   });
   await markLegacyExportWithinTx(tx, orgId, ids);
-  return { kind: "POSTED", journalEntryId: ids[0] };
-}
-
-/** Status und Grund einer nicht gebuchten Aufgabe (eigene kurze Transaktion, POSTED/SKIPPED bleiben unberuehrt). */
-async function recordOutcome(orgId: string, taskId: string, outcome: Extract<PostingTaskOutcome, { kind: "BLOCKED" | "SKIPPED" }>): Promise<boolean> {
-  return withChangeLogRetry(() =>
-    dbInternal.$transaction(async (tx) => {
-      await lockOrganization(tx, orgId);
-      const res = await tx.postingTask.updateMany({
-        where: { id: taskId, orgId, status: { in: ["PENDING", "BLOCKED"] } },
-        data: { status: outcome.kind, reasonCode: outcome.reasonCode, reasonText: outcome.reasonText, attempts: { increment: 1 } },
-      });
-      return res.count > 0;
-    }),
-  );
+  return { outcome: { kind: "POSTED", journalEntryId: ids[0] }, recorded: true };
 }
 
 /** Verarbeitet genau eine Aufgabe (oeffentlich fuer Tests und den Bestandsaufbau). Wirft nie. */
 export async function processPostingTask(orgId: string, taskId: string, opts: { now?: Date; actor?: string } = {}): Promise<PostingTaskOutcome> {
   const now = opts.now ?? new Date();
   const actor = opts.actor ?? "system";
-  let outcome: PostingTaskOutcome;
   try {
-    outcome = await withChangeLogRetry(() => dbInternal.$transaction((tx) => postWithinTx(tx, orgId, taskId, now, actor)));
+    return (await withChangeLogRetry(() => dbInternal.$transaction((tx) => postWithinTx(tx, orgId, taskId, now, actor)))).outcome;
   } catch (e) {
-    outcome = outcomeOfError(e);
-  }
-  if (outcome.kind === "BLOCKED" || outcome.kind === "SKIPPED") {
+    // Die Buchungstransaktion ist zurueckgerollt (unter Postgres abgebrochen): Status in einer eigenen kurzen Transaktion.
+    const outcome = outcomeOfError(e);
+    if (outcome.kind !== "BLOCKED" && outcome.kind !== "SKIPPED") return outcome;
     try {
-      const changed = await recordOutcome(orgId, taskId, outcome);
-      if (!changed) return { kind: "DONE" };
-    } catch (e) {
-      console.error("buchungslauf: Status der Aufgabe nicht gespeichert", describeError(e));
+      const changed = await withChangeLogRetry(() =>
+        dbInternal.$transaction(async (tx) => {
+          await lockOrganization(tx, orgId);
+          return recordOutcomeWithinTx(tx, orgId, taskId, outcome);
+        }),
+      );
+      return changed ? outcome : { kind: "DONE" };
+    } catch (e2) {
+      console.error("buchungslauf: Status der Aufgabe nicht gespeichert", describeError(e2));
       return blockedOutcome("INTERNAL", INTERNAL_TEXT);
     }
   }
-  return outcome;
 }
 
 async function enabledOrgIds(orgId?: string): Promise<string[]> {
@@ -183,27 +206,100 @@ async function enabledOrgIds(orgId?: string): Promise<string[]> {
   return rows.map((r) => r.orgId);
 }
 
-/** Serieller Buchungslauf je Firma (nur eingeschaltete Buchhaltung). */
+/** Blockierte Aufgaben je Firma und Lauf (eigenes Budget neben den offenen, rotierend nach letztem Versuch). */
+export const BLOCKED_BATCH = 100;
+
+function latest(dates: readonly (Date | null | undefined)[]): Date | null {
+  let max: Date | null = null;
+  for (const d of dates) if (d && (max === null || d.getTime() > max.getTime())) max = d;
+  return max;
+}
+
+/** Letzte Aenderung der Konfiguration (Einstellungen, DATEV-Zuordnung, Kontenplan, Geschaeftsjahre); Systemzeit der Zeilen. */
+async function configChangedAt(orgId: string): Promise<Date | null> {
+  const [acc, datev, mapping, ledger, years] = await Promise.all([
+    dbInternal.accountingSettings.findUnique({ where: { orgId }, select: { updatedAt: true } }),
+    dbInternal.datevSettings.findUnique({ where: { orgId }, select: { updatedAt: true } }),
+    dbInternal.datevAccountMapping.aggregate({ where: { orgId }, _max: { updatedAt: true } }),
+    dbInternal.ledgerAccount.aggregate({ where: { orgId }, _max: { updatedAt: true } }),
+    dbInternal.fiscalYear.aggregate({ where: { orgId }, _max: { updatedAt: true } }),
+  ]);
+  return latest([acc?.updatedAt, datev?.updatedAt, mapping._max.updatedAt, ledger._max.updatedAt, years._max.updatedAt]);
+}
+
+/** Letzter Fortschritt im Journal (zuletzt erledigte Aufgabe); loest Abhaengigkeiten (Zahlung wartet auf Rechnung). */
+async function progressAt(orgId: string): Promise<Date | null> {
+  const agg = await dbInternal.postingTask.aggregate({ where: { orgId, status: { in: ["POSTED", "SKIPPED"] } }, _max: { updatedAt: true } });
+  return agg._max.updatedAt;
+}
+
+type TaskRow = { id: string; createdAt: Date };
+const byCreated = (a: TaskRow, b: TaskRow): number => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+async function pendingIds(orgId: string, origin: "INVOICE" | "PAYMENT", take: number): Promise<TaskRow[]> {
+  if (take <= 0) return [];
+  return dbInternal.postingTask.findMany({
+    where: { orgId, origin, status: "PENDING" },
+    select: { id: true, createdAt: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    take,
+  });
+}
+
+/**
+ * Blockierte Aufgaben, die einen neuen Versuch lohnen: INTERNAL immer (rotierend nach letztem Versuch), DEPENDENCY nach
+ * Fortschritt im Journal, alle uebrigen Gruende nur nach einer Aenderung der Konfiguration seit dem letzten Versuch.
+ * Ausgewaehlt nach letztem Versuch (aelteste zuerst), verarbeitet in Anlagereihenfolge; je Lauf hoechstens ein Versuch.
+ */
+async function blockedIds(orgId: string, origin: "INVOICE" | "PAYMENT", take: number, runStartedAt: Date): Promise<TaskRow[]> {
+  if (take <= 0) return [];
+  const [config, progress] = await Promise.all([configChangedAt(orgId), progressAt(orgId)]);
+  const retry: Prisma.PostingTaskWhereInput[] = [{ reasonCode: "INTERNAL" }, { reasonCode: null }];
+  if (progress) retry.push({ reasonCode: "DEPENDENCY", updatedAt: { lt: progress } });
+  if (config) retry.push({ reasonCode: { notIn: ["INTERNAL", "DEPENDENCY"] }, updatedAt: { lt: config } });
+  const rows = await dbInternal.postingTask.findMany({
+    // In diesem Lauf bereits versuchte Aufgaben (updatedAt ab Laufbeginn) nicht ein zweites Mal.
+    where: { orgId, origin, status: "BLOCKED", updatedAt: { lt: runStartedAt }, OR: retry },
+    select: { id: true, createdAt: true },
+    orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
+    take,
+  });
+  return rows.sort(byCreated);
+}
+
+/**
+ * Serieller Buchungslauf je Firma (nur eingeschaltete Buchhaltung). Reihenfolge: offene Rechnungen, blockierte Rechnungen,
+ * offene Zahlungen, blockierte Zahlungen (Zahlungen brauchen die Rechnungsbuchung). Offene Aufgaben haben Vorrang und das
+ * Budget `limit`; blockierte ein eigenes kleines Budget (`BLOCKED_BATCH`), damit sie neue Aufgaben nie verdraengen.
+ */
 export async function runPostingTasks(opts: RunPostingTasksOptions = {}): Promise<PostingRunResult> {
   const now = opts.now ?? new Date();
   const actor = opts.actor ?? "system";
   const limit = Math.max(1, Math.min(opts.limit ?? POSTING_BATCH, 10_000));
-  const result: PostingRunResult = { posted: 0, blocked: 0, skipped: 0, remaining: 0 };
+  const result: PostingRunResult = { posted: 0, blocked: 0, skipped: 0, remaining: 0, blockedOpen: 0 };
   for (const orgId of await enabledOrgIds(opts.orgId)) {
-    const tasks = await dbInternal.postingTask.findMany({
-      where: { orgId, status: { in: ["PENDING", "BLOCKED"] } },
-      select: { id: true },
-      // INVOICE < PAYMENT (alphabetisch): Rechnungen vor Zahlungen, dann Anlagereihenfolge.
-      orderBy: [{ origin: "asc" }, { createdAt: "asc" }, { id: "asc" }],
-      take: limit,
-    });
-    for (const t of tasks) {
-      const outcome = await processPostingTask(orgId, t.id, { now, actor });
-      if (outcome.kind === "POSTED") result.posted++;
-      else if (outcome.kind === "BLOCKED") result.blocked++;
-      else if (outcome.kind === "SKIPPED") result.skipped++;
+    const runStartedAt = new Date();
+    let pendingLeft = limit;
+    let blockedLeft = Math.min(BLOCKED_BATCH, limit);
+    for (const origin of ["INVOICE", "PAYMENT"] as const) {
+      const pending = await pendingIds(orgId, origin, pendingLeft);
+      pendingLeft -= pending.length;
+      const phases: (() => Promise<TaskRow[]>)[] = [async () => pending, async () => {
+        const b = await blockedIds(orgId, origin, blockedLeft, runStartedAt);
+        blockedLeft -= b.length;
+        return b;
+      }];
+      for (const phase of phases) {
+        for (const t of await phase()) {
+          const outcome = await processPostingTask(orgId, t.id, { now, actor });
+          if (outcome.kind === "POSTED") result.posted++;
+          else if (outcome.kind === "BLOCKED") result.blocked++;
+          else if (outcome.kind === "SKIPPED") result.skipped++;
+        }
+      }
     }
     result.remaining += await dbInternal.postingTask.count({ where: { orgId, status: "PENDING" } });
+    result.blockedOpen += await dbInternal.postingTask.count({ where: { orgId, status: "BLOCKED" } });
   }
   return result;
 }
@@ -223,6 +319,6 @@ export async function runAccountingJob(now: Date): Promise<Record<string, unknow
       console.error("buchungslauf: Erinnerung Geschaeftsjahr fehlgeschlagen", describeError(e));
     }
   }
-  const { posted, blocked, skipped, remaining } = await runPostingTasks({ now });
-  return { orgs: orgIds.length, posted, blocked, skippedTasks: skipped, remaining, fiscalYearReminders };
+  const { posted, blocked, skipped, remaining, blockedOpen } = await runPostingTasks({ now });
+  return { orgs: orgIds.length, posted, blocked, skippedTasks: skipped, remaining, blockedOpen, fiscalYearReminders };
 }
