@@ -22,12 +22,13 @@ const view: PeriodView = {
   openBankTransactions: 2,
   ignoredBankTransactions: 5,
   missingReceipts: 1,
+  assetCandidates: 0,
 };
 
 describe("Perioden: ignorierte Bankumsätze", () => {
   it("Serializer (Liste und Schließen) und Oberflächen-DTO tragen ignoredBankTransactions", () => {
     expect(serializePeriod(view).ignoredBankTransactions).toBe(5);
-    expect(serializeClosePeriod({ year: 2468, month: 3, unbookedDocuments: 0, openBankTransactions: 2, ignoredBankTransactions: 5, missingReceipts: 1 }).ignoredBankTransactions).toBe(5);
+    expect(serializeClosePeriod({ year: 2468, month: 3, unbookedDocuments: 0, openBankTransactions: 2, ignoredBankTransactions: 5, missingReceipts: 1, assetCandidates: 0 }).ignoredBankTransactions).toBe(5);
     expect(toPeriodRowDto(view).ignoredBankTransactions).toBe(5);
   });
 });

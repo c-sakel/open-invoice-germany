@@ -16,6 +16,7 @@ import { periodCloseSchema, periodReopenSchema } from "@/schemas/accounting";
 import { AccountingError } from "./errors";
 import { parseManual } from "@/domain/incoming/update";
 import { berlinDayOfIso } from "./incoming/read";
+import { candidateLineWhere } from "./asset/read";
 
 export const PERIOD_ENTITY = "ACCOUNTING_PERIOD";
 
@@ -43,6 +44,8 @@ export interface PeriodView {
   ignoredBankTransactions: number;
   /** Hinweis: Kategorie-Buchungen von Bank und Kasse mit Belegpflicht und Datum im Monat, an denen noch kein Beleg haengt. */
   missingReceipts: number;
+  /** Hinweis: Anlagenkäufe ohne Anlagegut (Soll-Zeilen auf Anlagekonten mit Buchungsdatum im Monat, an denen noch kein Anlagegut hängt). */
+  assetCandidates: number;
 }
 
 export interface ClosePeriodResult {
@@ -56,6 +59,8 @@ export interface ClosePeriodResult {
   ignoredBankTransactions: number;
   /** Hinweis: fehlende Belege (Belegpflicht) im Monat (verhindern das Schliessen nicht). */
   missingReceipts: number;
+  /** Hinweis: Anlagenkäufe ohne Anlagegut im Monat (verhindern das Schliessen nicht). */
+  assetCandidates: number;
 }
 
 interface Options {
@@ -248,6 +253,23 @@ async function missingReceiptsPerMonth(client: Client, orgId: string, year: numb
   return counts;
 }
 
+/**
+ * Anlagenkäufe ohne Anlagegut je Monat (Berliner Monat des Buchungsdatums, ab Buchfuehrungsbeginn): Kandidatenzeilen nach
+ * Plan D8 (Soll auf Anlagekonto mit Schluessel NEUTRAL_ANLAGE, aktive Buchung, kein Anlagegut). Nur Hinweis, kein Blocker.
+ */
+async function assetCandidatesPerMonth(client: Client, orgId: string, year: number, start: Date | null): Promise<number[]> {
+  const counts = new Array<number>(12).fill(0);
+  const from = berlinMidnight(year, 1, 1);
+  const to = berlinMidnight(year + 1, 1, 1);
+  const lower = start && start.getTime() > from.getTime() ? start : from;
+  const rows = await client.journalLine.findMany({
+    where: { AND: [candidateLineWhere(orgId), { entry: { bookingDate: { gte: lower, lt: to } } }] },
+    select: { entry: { select: { bookingDate: true } } },
+  });
+  for (const r of rows) counts[berlinParts(r.entry.bookingDate).month - 1] += 1;
+  return counts;
+}
+
 type PeriodRow = {
   year: number;
   month: number;
@@ -288,6 +310,7 @@ export async function listPeriods(orgId: string, input: { year: number }): Promi
   const openBank = await bankPerMonth(dbInternal, orgId, year, settings?.bookkeepingStart ?? null, OPEN_BANK_STATUSES);
   const ignoredBank = await bankPerMonth(dbInternal, orgId, year, settings?.bookkeepingStart ?? null, ["IGNORED"]);
   const missing = await missingReceiptsPerMonth(dbInternal, orgId, year, settings?.bookkeepingStart ?? null);
+  const candidates = await assetCandidatesPerMonth(dbInternal, orgId, year, settings?.bookkeepingStart ?? null);
   const out: PeriodView[] = [];
   for (let month = 1; month <= 12; month += 1) {
     const r = byMonth.get(month);
@@ -309,6 +332,7 @@ export async function listPeriods(orgId: string, input: { year: number }): Promi
       openBankTransactions: openBank[month - 1] ?? 0,
       ignoredBankTransactions: ignoredBank[month - 1] ?? 0,
       missingReceipts: missing[month - 1] ?? 0,
+      assetCandidates: candidates[month - 1] ?? 0,
     });
   }
   return out;
@@ -374,6 +398,7 @@ export async function closePeriod(orgId: string, year: number, month: number, ac
       const openBank = (await bankPerMonth(tx, orgId, input.year, settings.bookkeepingStart, OPEN_BANK_STATUSES))[input.month - 1] ?? 0;
       const ignoredBank = (await bankPerMonth(tx, orgId, input.year, settings.bookkeepingStart, ["IGNORED"]))[input.month - 1] ?? 0;
       const missing = (await missingReceiptsPerMonth(tx, orgId, input.year, settings.bookkeepingStart))[input.month - 1] ?? 0;
+      const candidates = (await assetCandidatesPerMonth(tx, orgId, input.year, settings.bookkeepingStart))[input.month - 1] ?? 0;
       const row = existing
         ? await tx.accountingPeriod.update({
             where: { id: existing.id },
@@ -393,7 +418,7 @@ export async function closePeriod(orgId: string, year: number, month: number, ac
         at: now,
         diff: { year: input.year, month: input.month },
       });
-      return { year: input.year, month: input.month, unbookedDocuments: unbooked, openBankTransactions: openBank, ignoredBankTransactions: ignoredBank, missingReceipts: missing };
+      return { year: input.year, month: input.month, unbookedDocuments: unbooked, openBankTransactions: openBank, ignoredBankTransactions: ignoredBank, missingReceipts: missing, assetCandidates: candidates };
     }),
   );
 }

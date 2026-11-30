@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { BANK_CASH_TABLES, uniqueFileStem } from "@/domain/audit/export";
+import { ASSET_TAX_TABLES, BANK_CASH_TABLES, uniqueFileStem } from "@/domain/audit/export";
 import { csvRow, formatCentsDe, formatDateDe, formatMilliCentsDe, formatMilliDe } from "@/domain/audit/export-csv";
 import { buildIndexXml, GDPDU_DTD } from "@/domain/audit/gdpdu/index-xml";
 import { auditExportQuerySchema, auditExportRange } from "@/schemas/audit";
@@ -104,5 +104,26 @@ describe("index.xml fuer Bank- und Kassentabellen", () => {
     expect((xml.match(/<Table>/g) ?? []).length).toBe(8);
     for (const tbl of BANK_CASH_TABLES) expect(xml).toContain(`<URL>${tbl.file}</URL>`);
     expect(xml).toContain("<Name>auszugsdatei</Name>");
+  });
+});
+
+describe("index.xml fuer Anlagen- und Meldungstabellen", () => {
+  it("vier Tabellen mit Beschreibung, eindeutigen Spalten, Datums-/Betrags-/Zeitstempelspalten und ohne Notizspalten", () => {
+    expect(ASSET_TAX_TABLES.map((x) => x.file)).toEqual(["anlagen.csv", "anlagen_ereignisse.csv", "steuermeldungen.csv", "euer_jahreszuordnung.csv"]);
+    for (const tbl of ASSET_TAX_TABLES) {
+      expect(tbl.description.length, tbl.file).toBeGreaterThan(40);
+      const names = tbl.columns.map((c) => c.name);
+      expect(new Set(names).size, tbl.file).toBe(names.length);
+      expect(names.some((n) => /notiz|note/.test(n)), tbl.file).toBe(false);
+    }
+    const xml = buildIndexXml({ supplierName: "X", supplierLocation: "Y", comment: "c", tables: ASSET_TAX_TABLES });
+    expect((xml.match(/<Table>/g) ?? []).length).toBe(4);
+    for (const tbl of ASSET_TAX_TABLES) expect(xml).toContain(`<URL>${tbl.file}</URL>`);
+    for (const n of ["anschaffungsdatum", "ereignisdatum", "faelligkeit", "werte_json", "werte_sha256", "zieljahr"]) expect(xml).toContain(`<Name>${n}</Name>`);
+    const type = (file: string, name: string) => ASSET_TAX_TABLES.find((x) => x.file === file)?.columns.find((c) => c.name === name)?.type;
+    expect(type("anlagen.csv", "anschaffungsdatum")).toBe("date");
+    expect(type("anlagen.csv", "anschaffungskosten")).toBe("amount");
+    expect(type("anlagen_ereignisse.csv", "erfasst_am")).toBe("datetime");
+    expect(type("steuermeldungen.csv", "jahr")).toBe("int");
   });
 });

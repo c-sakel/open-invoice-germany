@@ -14,6 +14,8 @@ import { assignBankTransaction } from "@/domain/accounting/bank/assign";
 import { createCashBook } from "@/domain/accounting/cash/book";
 import { addCashEntry } from "@/domain/accounting/cash/entry";
 import { mkAccountingTx, mkBankAccountingOrg } from "../helpers/bank-accounting";
+import { createFixedAsset } from "@/domain/accounting/asset/create";
+import { buyAssetViaBank } from "../helpers/accounting-asset";
 
 const NOW = new Date("2442-03-15T08:00:00.000Z");
 const D = (m: number, d: number) => new Date(Date.UTC(2441, m - 1, d, 10));
@@ -285,5 +287,33 @@ describe("Hinweise zu Bank und Kasse (Testjahr 2467)", () => {
     expect((await listPeriods(o.orgId, { year: 2467 }))[0]?.openBankTransactions).toBe(1);
     const b = await mkBankAccountingOrg({ year: 2467, name: "Periode Bank Fremd" });
     expect((await listPeriods(b.orgId, { year: 2467 }))[0]).toMatchObject({ openBankTransactions: 0, missingReceipts: 0 });
+  });
+});
+
+describe("Perioden: Anlagenkäufe ohne Anlagegut (Testjahr 2487)", () => {
+  const N = new Date("2488-03-15T08:00:00.000Z");
+
+  it("zählt Kandidatenzeilen je Monat, schließt trotzdem, legt das Anlagegut an -> Hinweis weg; fremde Firma 0", async () => {
+    const o = await mkBankAccountingOrg({ year: 2487, name: "Periode Anlagenkauf" });
+    const jan = await buyAssetViaBank(o, { day: "2487-01-12", grossCents: 119_000, now: N });
+    await buyAssetViaBank(o, { day: "2487-01-20", grossCents: 59_500, now: N });
+    await buyAssetViaBank(o, { day: "2487-02-03", grossCents: 119_000, now: N });
+
+    const list = await listPeriods(o.orgId, { year: 2487 });
+    expect(list.map((p) => p.assetCandidates).slice(0, 4)).toEqual([2, 1, 0, 0]);
+
+    // Kein Blocker: Schließen gelingt und meldet den Hinweis des Monats.
+    const closed = await closePeriod(o.orgId, 2487, 1, "tester", { now: N });
+    expect(closed.assetCandidates).toBe(2);
+    expect((await listPeriods(o.orgId, { year: 2487 }))[0]?.status).toBe("CLOSED");
+
+    // Anlagegut aus der Zeile der Januar-Buchung -> eine Kandidatenzeile weniger.
+    await createFixedAsset(o.orgId, { source: "LINE", acquisitionLineId: jan.assetLineId, name: "Schreibtisch", group: "OFFICE", method: "LINEAR", usefulLifeMonths: 36, idempotencyKey: `pa-${randomUUID()}` }, "tester", { now: N });
+    expect((await listPeriods(o.orgId, { year: 2487 }))[0]?.assetCandidates).toBe(1);
+    const feb = await closePeriod(o.orgId, 2487, 2, "tester", { now: N });
+    expect(feb.assetCandidates).toBe(1);
+
+    const other = await mkBankAccountingOrg({ year: 2487, name: "Periode Anlagenkauf Fremd" });
+    expect((await listPeriods(other.orgId, { year: 2487 })).every((p) => p.assetCandidates === 0)).toBe(true);
   });
 });
