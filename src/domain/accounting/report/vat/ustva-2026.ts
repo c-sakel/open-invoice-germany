@@ -13,7 +13,7 @@
  * PDF-Seite 15: „ziehen Sie ... ab“). USt 1 H Zeilen 8/9 und Beispiel USt 5 E (PDF-Seite 16): Summe der Kz 83 des Vorjahres
  * zuzüglich Kz 39 des Vorjahres, davon 1/11 = Kz 38; ein Überschuss ergibt 0 €.
  */
-import type { UstvaFormLine, UstvaLineKind, UstvaRule } from "../forms/types";
+import type { UstvaFormLine, UstvaLineKind, UstvaMarkLine, UstvaRule } from "../forms/types";
 
 function u(
   line: number,
@@ -88,6 +88,14 @@ export const USTVA_PREPAYMENT_LINES_2026: readonly UstvaFormLine[] = [
     note: "Rundung des Elftels amtlich nicht belegt (Vordruck: Betrag in Euro), siehe forms/sources.ts ROUNDING",
   }),
 ];
+
+/**
+ * „Berichtigte Anmeldung“ (Kz 10, „1 = Ja“): USt 1 A 2026 Zeile 10 (PDF-Seite 4) und USt 1 H 2026 Zeile 7 (PDF-Seite 7),
+ * gegen `pdftotext -layout` der Quelle FORM_SOURCES.USTVA_2026 geprüft (SHA-256 wie dort). Eingetragen nur in einer
+ * Berichtigung einer bereits als übermittelt markierten Meldung.
+ */
+export const USTVA_CORRECTION_LINE_2026: UstvaMarkLine = { line: 10, kz: 10, text: "Berichtigte Anmeldung", value: 1, verified: true, source: "USTVA_2026", page: 4 };
+export const USTVA_PREPAYMENT_CORRECTION_LINE_2026: UstvaMarkLine = { line: 7, kz: 10, text: "Berichtigte Anmeldung", value: 1, verified: true, source: "USTVA_2026", page: 7 };
 
 export const USTVA_2026 = {
   formYear: 2026,

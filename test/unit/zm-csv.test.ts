@@ -24,6 +24,7 @@ function report(rows: ZmRow[], extra: Partial<ZmReport> = {}): ZmReport {
     clarify: [],
     warnings: [],
     notices: [],
+    values: {},
     valuesSha256: "0".repeat(64),
     ...extra,
   };

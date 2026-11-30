@@ -152,8 +152,9 @@ describe("EÜR-Bericht: Goldtest eines Jahres", () => {
     expect(r.header.rounding).toMatchObject({ mode: "CENT", verified: true });
     expect(r.values["Z15:ABZ"]).toBe(110_000);
     expect(r.values["P:WITHDRAWAL"]).toBe(11_900);
+    // Gemeinsame Definition aller Berichte (report/canonical.ts): SHA-256 der Werte mit sortierten Schlüsseln.
     const keys = Object.keys(r.values).sort();
-    const canon = JSON.stringify({ year: Y, formYear: FORM, values: Object.fromEntries(keys.map((k) => [k, r.values[k]])) });
+    const canon = JSON.stringify(Object.fromEntries(keys.map((k) => [k, r.values[k]])));
     expect(r.valuesSha256).toBe(createHash("sha256").update(canon, "utf8").digest("hex"));
     const again = await report(o.orgId, Y);
     expect(again.valuesSha256).toBe(r.valuesSha256);
