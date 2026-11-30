@@ -293,6 +293,7 @@ const README = [
   "und -zaehlungen mit Datum im Zeitraum; Regeln und Kassenbuecher im aktuellen Stand). Die archivierten Kontoauszuege des Zeitraums liegen",
   "unveraendert im Ordner kontoauszuege/ (Dateiname = SHA-256 des Inhalts); bank_umsaetze.csv nennt je Umsatz die Auszugsdatei. Zuordnungen",
   "verweisen ueber die Spalte buchung (jahr-nr) auf journal.csv; eine Aufhebung ist eine eigene Zeile (art UNDO), keine Aenderung der alten.",
+  "Die Bemerkung zu einer Kassenzaehlung (kassenzaehlungen.csv, Spalte bemerkung) ist Teil des Zaehlprotokolls und steht im Export.",
   "Die Werte sind unveraendert uebernommen (ohne Formelschutz).",
   "",
   "Datumsspalten (Beleg-, Liefer-, Faelligkeits-, Zahlungs-, Mahn- und Buchungsdatum) sind Berliner Kalendertage; der",

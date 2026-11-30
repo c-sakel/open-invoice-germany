@@ -708,7 +708,7 @@ Unter **„Bankabgleich"** (Hauptmenü) liest die App Kontoauszüge deiner Bank 
 - Exportiere im Onlinebanking den Kontoauszug als **CAMT.053** (Tagesauszug) oder **CAMT.054** (Einzelbuchungsmitteilung), Format **XML**, Zeichensatz **UTF-8**. Unterstützt sind die Versionen 02 bis 13.
 - **Kein ZIP:** Liefert die Bank ein Archiv, entpacke es vorher und lade die XML-Datei hoch. Die Datei darf höchstens 10 MB groß sein. MT940, CSV und camt.052 werden nicht gelesen.
 - Auf der Seite wählst du die Datei aus. Es erscheint zuerst eine **Vorschau** (Format, Konto, neue Umsätze, Duplikate, verworfene Einträge nach Grund, Warnungen). Erst **„Importieren"** speichert die Umsätze. Dieselbe Datei wird nur einmal importiert; bereits bekannte Umsätze aus einer anderen, überlappenden Datei werden als Duplikate erkannt und nicht doppelt angelegt.
-- Importiert werden nur **gebuchte Gutschriften** (Zahlungseingänge) und **Rückbuchungen**. Belastungen (Ausgänge), Rückgaben eigener Überweisungen mit Rückgabeinfo, nicht gebuchte Einträge und Beträge von 0 werden verworfen und nur gezählt.
+- Importiert werden **gebuchte Gutschriften** (Zahlungseingänge) und **Rückbuchungen**. Bei eingeschalteter Buchhaltung (siehe 6k) kommen Belastungen, Rückgaben eigener Überweisungen und die Salden des Auszugs hinzu und die Datei wird aufbewahrt; sonst werden Belastungen, Rückgaben eigener Überweisungen, nicht gebuchte Einträge und Beträge von 0 verworfen und nur gezählt.
 - Warnungen weisen z. B. auf ein unbekanntes Konto (IBAN weder bei der Firma noch bei einer Zahlungsart hinterlegt), mehrere Konten in einer Datei, Fremdwährungen oder enthaltene Rückbuchungen hin.
 
 ### Vorschläge prüfen und bestätigen
@@ -914,6 +914,54 @@ Auf Journal und „Buchungen klären“ zeigt eine Karte Belege, die länger als
 Der Prüferexport (Einstellungen → Prüfung) enthält zusätzlich Journal, Journalzeilen, Konten, Kategorien, Kontierung, Eingangszahlungen und Perioden (je Buchung Soll = Haben), sobald die Firma Buchungen hat. Notizen und Begründungen von Aufgaben fehlen bewusst.
 
 Lesend auch per REST (`/api/v1/Accounting/…`, Scope `read`, siehe [API.md](API.md)) und MCP ([MCP.md](MCP.md)). Einrichten, Einschalten, Nachbuchen, Wiederöffnen und Übergabe von Monaten gibt es nur in der Oberfläche; Buchen, Zahlungen, Handbuchung, Klären und Schließen auch per REST und MCP (Scope `write`).
+
+## 6k. Bank mit Ausgängen, Regeln, fehlende Belege und Kassenbuch
+
+Dieser Teil gilt nur bei **eingeschalteter Buchhaltung** (6j). Ohne sie bleibt der Bankabgleich wie in 6g. Es ist eine **Vorerfassung**: verbindlich ist die Buchführung der Kanzlei.
+
+### Geldkonten je IBAN
+Unter **Einstellungen → Buchhaltung → Geldkonten** ordnest du jeder Bank-IBAN ein Geldkonto zu (Bestätigung nötig). Solange eine IBAN aus den Auszügen kein Geldkonto hat, bleiben ihre Umsätze und Zahlungen unter „Buchungen klären“ stehen. Nach der ersten Buchung auf dem Konto ist die Zuordnung gesperrt.
+
+### Auszüge mit Belastungen, Nachlese
+- Beim Upload (und beim Kontoabruf) übernimmt die Anwendung nun auch **Belastungen**, **Rückgaben eigener Überweisungen** und die **Salden** des Auszugs. Die Datei selbst wird **unverändert und unveränderlich** im Belegarchiv aufbewahrt (Buchungsbeleg, siehe COMPLIANCE.md).
+- Frühere Importe aus der Zeit ohne Buchhaltung enthalten keine Belastungen. Mit der Option **„Nachlese“** im Upload-Formular lädst du dieselbe Datei erneut: Es werden nur die bisher fehlenden Umsätze nachgetragen, Bekanntes bleibt unverändert, eine zweite Nachlese bringt nichts Neues. Beim Kontoabruf gilt dasselbe für einen manuellen Abruf mit frühem Von-Datum.
+- Passen Anfangs- und Endsaldo eines Auszugs nicht zu den Umsätzen, nennt die Vorschau das als Warnung.
+
+### Umsatz zuordnen
+Auf der Seite **Bankabgleich** schaltest du zwischen Eingängen und Ausgängen um. **„Anders zuordnen“** öffnet den Dialog; „Rechnung zuordnen“ bleibt der Weg für Kundenrechnungen. Im Dialog gibt es mehrere Zeilen mit Summe und Rest; die Summe darf den Umsatz nicht übersteigen. Zeilenarten:
+- **Beleg:** Zahlung zu einer gebuchten Eingangsrechnung, mit **Skonto** (nur ein Vorschlag mit passendem Satz wird angeboten) oder „bereits bezahlt“.
+- **Kategorie:** Buchungskategorie mit Steuerschlüssel (z. B. Bankgebühren, Zinsen); für Kategorien mit Belegpflicht kannst du den Beleg später verknüpfen.
+- **Privat:** Entnahme oder Einlage.
+- **Steuer:** Zahlung an das Finanzamt (Kategorie Umsatzsteuerzahlung u. ä.).
+- **Umbuchung:** Überweisung zwischen eigenen Konten; wähle den Gegenumsatz, beide Seiten werden gebucht und gepaart.
+- **Kasse:** Abhebung (Belastung → Kasseneingang) oder Einzahlung (Gutschrift → Kassenausgang) für ein Kassenbuch.
+
+Der Dialog sendet den erwarteten Stand mit; hat sich der Umsatz inzwischen geändert, wird nichts gebucht. Ein Doppelklick bucht nur einmal. Eine Zuordnung nimmst du mit **Begründung** (mindestens 10 Zeichen) zurück: die Anwendung bucht gegen. Liegt der Monat der Buchung im geschlossenen Zeitraum, rückt die Gegenbuchung in den nächsten offenen Monat. Rückgaben eigener Überweisungen lassen sich nur umbuchen, nicht einer Kundenrechnung zuordnen.
+
+### Bankregeln
+Unter **Einstellungen → Buchhaltung → Bankregeln** legst du Regeln an: Name, Priorität (1 bis 1000), mindestens eine Bedingung (Richtung, eigene IBAN, Gegenkonto-IBAN, Text im Verwendungszweck, Betragsspanne), Kategorie und Steuerschlüssel. Eine Regel **schlägt vor**; der Vorschlag steht in der Umsatzzeile und wird erst mit deiner Bestätigung gebucht. Die IBAN-Bedingungen sind nicht wieder lesbar (nur ein Hash wird gespeichert): beim Ändern bleiben sie ohne Angabe bestehen.
+- **Autobuchung** (ab Werk aus): je Regel einschaltbar, mit Obergrenze je Umsatz (höchstens 500 EUR) und ausdrücklicher Bestätigung. Sie bucht nur Ausgaben ohne Belegpflicht, nur passende neue Umsätze ab dem Einschalten und nur, wenn alle Voraussetzungen erfüllt sind (Geldkonto, offener Monat). Jede Regeländerung setzt den Zeitpunkt neu.
+- **Die Entscheidung je Umsatz ist endgültig:** Hat eine Autobuchung einen Umsatz einmal erfasst, bucht keine Regel ihn danach erneut, auch nicht nach einer Rücknahme.
+- Das **Trefferprotokoll** der Regel zeigt jeden Vorschlag, jede Autobuchung und jedes Überspringen mit festem Grund.
+
+### Belege fehlen und Eigenbeleg
+Unter **Buchhaltung → Belege fehlen** stehen Kategorie-Buchungen von Bank und Kasse, für die die Kategorie einen Beleg verlangt und noch keiner hängt (älteste zuerst). Das ist ein **Hinweis, keine Sperre**; ab sieben Tagen erinnert eine Benachrichtigung, der Zähler steht im Menü.
+- **Beleg verknüpfen:** Die Zeile zeigt bis zu drei passende ungebuchte Belege (Bruttobetrag gleich, Belegdatum höchstens 30 Tage vor der Buchung) und eine freie Suche. Der Bruttobetrag des Belegs muss dem der Buchung entsprechen. Es werden keine Skonto-Beträge vorgeschlagen.
+- **Eigenbeleg:** Für eine **Ausgabe ohne Originalbeleg** erzeugst du einen Eigenbeleg (Datum, Brutto, Empfänger, Begründung, Kategorie): ein PDF als Ersatzbeleg, das im Belegarchiv liegt und auf Wunsch sofort mit der Buchung verknüpft wird. Er berechtigt **nicht zum Vorsteuerabzug**; der Betrag wird brutto als Aufwand gebucht. Für Einnahmen gibt es keinen Eigenbeleg.
+
+### Saldo-Abgleich
+Auf der Bankabgleich-Seite vergleicht die Karte **Saldo-Abgleich** je Bankkonto den jüngsten Auszugssaldo mit dem Saldo des Journals zum selben Tag. Bei einer Differenz siehst du, ab wann sie besteht, und welche Umsätze noch offen oder nur zur Hälfte umgebucht sind. Konten ohne Geldkonto sind markiert.
+
+### Kassenbuch (`Buchhaltung → Kasse`)
+- **Anlegen:** ein Kassenbuch je Kassenkonto (Name, optional ein vorhandenes Geldkonto; sonst das Systemkonto Kasse).
+- **Einträge:** Datum (nicht in der Zukunft), Einnahme oder Ausgabe, Brutto, Kategorie, optional Steuerschlüssel und Beleg. Die Nummer läuft je Kassenbuch lückenlos. **Der Bestand darf an keinem Tag negativ werden**; ein Eintrag oder Storno, der das verursachen würde, wird abgelehnt. Barzahlungen auf Rechnungen erscheinen in der Monatsliste mit.
+- **Storno:** per Gegeneintrag mit Begründung; nichts wird gelöscht oder geändert.
+- **Kassensturz:** Du erfasst den gezählten Bestand zu einem Tag. Weicht er vom Buchbestand ab, wählst du die Kategorie für die Differenz; sie wird **ohne Steuer** gebucht (Mehrbetrag als Einnahme, Fehlbetrag als Ausgabe). Die Bemerkung gehört zum Zählprotokoll und steht im Prüfer-Export.
+- **Archivieren** geht nur bei Bestand 0.
+- Der Hinweis „Kein Kassensystem“ steht auf der Seite: eine offene Ladenkasse oder Registrierkasse mit Sicherheitseinrichtung ist nicht abgedeckt.
+
+### Zeitnähe, Perioden, Export
+Die Karte **Zeitnähe** zählt zusätzlich Bankumsätze, die älter als zehn Tage offen sind, Kassenbücher ohne aktuellen Eintrag und Kassentage mit negativem Bestand. Beim Schließen eines Monats nennt die Anwendung offene Bankumsätze und fehlende Belege des Monats. Der Prüfer-Export enthält die Bank- und Kassentabellen und die Auszugsdateien (Ordner `kontoauszuege/`). Auch per REST ([API.md](API.md)) und MCP ([MCP.md](MCP.md)); Geldkonto-Zuordnung und Autobuchung gibt es dort nicht.
 
 ---
 
