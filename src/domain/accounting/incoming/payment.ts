@@ -3,11 +3,13 @@
  *
  * - Erfassen: nur bei offen gebuchtem Beleg (Modus OPEN; sofort bezahlt oder ungebucht -> `INCOMING_NOT_BOOKED`).
  *   Offen = Kreditorzeile der Belegbuchung − Σ aktive Zahlungen (Betrag + Skonto); Betrag + Skonto > offen -> `OVERPAYMENT`.
- *   Die Zahlungs-Id wird vorab erzeugt (Herkunft `INCOMING_PAYMENT:<id>#0`, bei einer Wiederholung nach Kettenkonflikt
- *   dieselbe Id), dann Buchungsregel `planIncomingPayment` (Skonto mindert anteilig Aufwand und Vorsteuer, D3), Journal,
+ *   Die Zahlungs-Id ist die Idempotenz-Id des Aufrufers (UUID) oder wird vorab erzeugt (Herkunft
+ *   `INCOMING_PAYMENT:<id>#0`, bei einer Wiederholung nach Kettenkonflikt dieselbe Id). Gibt es die Id schon: gleiche
+ *   Daten -> bisheriges Ergebnis (`replayed`, ohne neue Buchung), andere Daten -> `IDEMPOTENCY_CONFLICT`. Dann Buchungsregel `planIncomingPayment` (Skonto mindert anteilig Aufwand und Vorsteuer, D3), Journal,
  *   `IncomingPayment` mit `journalEntryId` und ChangeLog `INCOMING_INVOICE`/`PAYMENT` — alles in EINER Transaktion.
- *   `paidAt` = Buchungsdatum (Berliner Tag), höchstens morgen (`BOOKING_DATE_INVALID`); eine Zahlung vor dem
- *   Belegdatum (Vorkasse) ist zulässig. Geschlossener Monat -> `PERIOD_CLOSED` (Journal-Dienst).
+ *   `paidAt` = Buchungsdatum (Berliner Tag), höchstens morgen (`PAYMENT_DATE_INVALID`); eine Zahlung vor dem
+ *   Belegdatum (Vorkasse) ist zulässig, Skonto aber erst ab dem Buchungsdatum der Belegbuchung (`SKONTO_BEFORE_BOOKING`,
+ *   sonst entstünde die Vorsteuerminderung vor der Vorsteuer). Geschlossener Monat -> `PERIOD_CLOSED` (Journal-Dienst).
  * - Gegenbuchen: nur aktive Zahlungen (Storno eines Stornos -> `REVERSAL_OF_REVERSAL`, zweites Storno ->
  *   `ALREADY_REVERSED`); Generalumkehr der Zahlungsbuchung (Datum ggf. in den nächsten offenen Monat verschoben,
  *   `shifted`), neue Zeile mit `reversesPaymentId`, gleichen Beträgen und `journalEntryId` = Storno; ChangeLog
@@ -44,14 +46,18 @@ export interface RecordIncomingPaymentResult {
   bookingDate: Date;
   amountCents: number;
   skontoCents: number;
-  /** Offener Betrag nach dieser Zahlung. */
+  /** Offener Betrag nach dieser Zahlung (bei Wiederholung: aktueller offener Betrag). */
   openCents: number;
+  /** true, wenn eine Zahlung mit derselben Idempotenz-Id und gleichen Daten schon bestand (keine neue Buchung). */
+  replayed: boolean;
 }
 
 export interface ReverseIncomingPaymentResult {
   /** Id der neuen Storno-Zeile. */
   paymentId: string;
   reversedPaymentId: string;
+  /** Eingangsbeleg der Zahlung (REST prüft die Zugehörigkeit zur Route). */
+  incomingInvoiceId: string;
   reversalEntryId: string;
   seq: number;
   fiscalYear: number;
@@ -81,7 +87,74 @@ function toBookedLine(l: BookedLineRow): IncomingBookedLine {
 /** Zahltag höchstens morgen (Berliner Kalendertag). */
 function assertPaidAt(paidDay: Date, now: Date): void {
   const today = berlinParts(now);
-  if (paidDay.getTime() > berlinMidnight(today.year, today.month, today.day + 1).getTime()) throw new AccountingError("BOOKING_DATE_INVALID");
+  if (paidDay.getTime() > berlinMidnight(today.year, today.month, today.day + 1).getTime()) throw new AccountingError("PAYMENT_DATE_INVALID");
+}
+
+/** Summe der aktiven Zahlungen (Betrag + Skonto) eines Belegs. */
+async function activeSettled(tx: Prisma.TransactionClient, orgId: string, id: string): Promise<number> {
+  const active = await tx.incomingPayment.findMany({ where: { orgId, incomingInvoiceId: id, ...ACTIVE_PAYMENT_WHERE }, select: { amountCents: true, skontoCents: true } });
+  return active.reduce((s, p) => s + p.amountCents + p.skontoCents, 0);
+}
+
+/**
+ * Wiederholung mit derselben Idempotenz-Id: gleiche Daten (Beleg, Betrag, Skonto, Zahltag, Geldkonto, Notiz) -> bisheriges
+ * Ergebnis; sonst IDEMPOTENCY_CONFLICT (auch bei einer Storno-Zeile oder einer Id einer anderen Firma). null = Id frei.
+ */
+async function replayPayment(
+  tx: Prisma.TransactionClient,
+  orgId: string,
+  id: string,
+  input: IncomingPaymentInput,
+  paymentId: string,
+  note: string | null,
+): Promise<RecordIncomingPaymentResult | null> {
+  const p = await tx.incomingPayment.findUnique({
+    where: { id: paymentId },
+    select: {
+      orgId: true,
+      incomingInvoiceId: true,
+      amountCents: true,
+      skontoCents: true,
+      paidAt: true,
+      moneyAccountNumber: true,
+      note: true,
+      reversesPaymentId: true,
+      journalEntry: { select: { id: true, seq: true, fiscalYear: true, originKey: true, bookingDate: true } },
+    },
+  });
+  if (!p) return null;
+  const same =
+    p.orgId === orgId &&
+    p.incomingInvoiceId === id &&
+    p.reversesPaymentId === null &&
+    p.amountCents === input.amountCents &&
+    p.skontoCents === input.skontoCents &&
+    p.moneyAccountNumber === input.moneyAccountNumber &&
+    p.paidAt.getTime() === berlinDayOfIso(input.paidAt).getTime() &&
+    p.note === note;
+  if (!same) throw new AccountingError("IDEMPOTENCY_CONFLICT");
+  const counter = await openBase(tx, orgId, id);
+  return {
+    paymentId,
+    entryId: p.journalEntry.id,
+    seq: p.journalEntry.seq,
+    fiscalYear: p.journalEntry.fiscalYear,
+    originKey: p.journalEntry.originKey,
+    bookingDate: p.journalEntry.bookingDate,
+    amountCents: p.amountCents,
+    skontoCents: p.skontoCents,
+    openCents: counter === null ? 0 : counter - (await activeSettled(tx, orgId, id)),
+    replayed: true,
+  };
+}
+
+/** Betrag der Kreditorzeile der aktiven Belegbuchung (offen gebucht), sonst null. */
+async function openBase(tx: Prisma.TransactionClient, orgId: string, id: string): Promise<number | null> {
+  const row = await tx.incomingInvoice.findFirst({ where: { id, orgId }, select: { bookedEntryId: true, bookingMode: true } });
+  const payables = (await loadSystemAccounts(tx, orgId)).PAYABLES;
+  if (!row || row.bookedEntryId === null || row.bookingMode !== "OPEN" || payables === undefined) return null;
+  const line = await tx.journalLine.findFirst({ where: { orgId, entryId: row.bookedEntryId, accountNumber: payables }, select: { amountCents: true } });
+  return line?.amountCents ?? null;
 }
 
 /**
@@ -102,6 +175,9 @@ export async function recordIncomingPaymentWithinTx(
   if (!(await isAccountingEnabled(tx, orgId))) throw new AccountingError("NOT_ENABLED");
   const row = await tx.incomingInvoice.findFirst({ where: { id, orgId }, select: { docType: true, bookedEntryId: true, bookingMode: true } });
   if (!row) throw new NotFoundError(NOT_FOUND);
+  const note = input.note !== undefined && input.note.length > 0 ? input.note : null;
+  const replay = await replayPayment(tx, orgId, id, input, paymentId, note);
+  if (replay !== null) return replay;
   if (row.bookedEntryId === null || row.bookingMode !== "OPEN") throw new AccountingError("INCOMING_NOT_BOOKED");
 
   const moneyAccountNumber = await assertMoneyAccount(tx, orgId, input.moneyAccountNumber);
@@ -112,14 +188,15 @@ export async function recordIncomingPaymentWithinTx(
 
   const entry = await tx.journalEntry.findFirst({
     where: { id: row.bookedEntryId, orgId },
-    select: { id: true, text: true, lines: { orderBy: { lineNo: "asc" }, select: BOOKED_LINE_SELECT } },
+    select: { id: true, text: true, bookingDate: true, lines: { orderBy: { lineNo: "asc" }, select: BOOKED_LINE_SELECT } },
   });
   if (!entry) throw new AccountingError("VALIDATION");
+  // Kreditorzeile fehlt (z. B. Systemkonto PAYABLES umgestellt): Zustand unstimmig, kein Bedienerfehler.
   const counter = entry.lines.find((l) => l.accountNumber === payables);
-  if (counter === undefined) throw new AccountingError("INCOMING_NOT_BOOKED");
-  const active = await tx.incomingPayment.findMany({ where: { orgId, incomingInvoiceId: id, ...ACTIVE_PAYMENT_WHERE }, select: { amountCents: true, skontoCents: true } });
-  const openBefore = counter.amountCents - active.reduce((s, p) => s + p.amountCents + p.skontoCents, 0);
+  if (counter === undefined) throw new AccountingError("VALIDATION");
+  const openBefore = counter.amountCents - (await activeSettled(tx, orgId, id));
   if (input.amountCents + input.skontoCents > openBefore) throw new AccountingError("OVERPAYMENT");
+  if (input.skontoCents > 0 && paidDay.getTime() < entry.bookingDate.getTime()) throw new AccountingError("SKONTO_BEFORE_BOOKING");
 
   const settling = await tx.journalLine.findMany({
     where: { orgId, settlesEntryId: entry.id },
@@ -133,7 +210,6 @@ export async function recordIncomingPaymentWithinTx(
     payablesAccount: payables,
   });
   const res = await writeJournalEntryWithinTx(tx, orgId, draft, { actor, now });
-  const note = input.note !== undefined && input.note.length > 0 ? input.note : null;
   await tx.incomingPayment.create({
     data: {
       id: paymentId,
@@ -179,17 +255,19 @@ export async function recordIncomingPaymentWithinTx(
     amountCents: input.amountCents,
     skontoCents: input.skontoCents,
     openCents,
+    replayed: false,
   };
 }
 
-/** Zahlung zu einem offen gebuchten Eingangsbeleg erfassen (Betrag, Skonto, Zahltag, Geldkonto, Notiz). */
+/** Zahlung zu einem offen gebuchten Eingangsbeleg erfassen (Betrag, Skonto, Zahltag, Geldkonto, Notiz, Idempotenz-Id). */
 export async function recordIncomingPayment(orgId: string, id: string, raw: unknown, actor: string, opts: WriteOptions = {}): Promise<RecordIncomingPaymentResult> {
   const input = parseOrValidation(() => incomingPaymentSchema.parse(raw));
   const who = cleanActor(actor);
   const now = resolveNow(opts);
   assertIncomingId(id);
-  // Vorab erzeugt: Herkunftsschlüssel der Zahlungsbuchung; eine Wiederholung nach Kettenkonflikt nutzt dieselbe Id.
-  const paymentId = randomUUID();
+  // Idempotenz-Id des Aufrufers oder vorab erzeugt: Herkunftsschlüssel der Zahlungsbuchung; eine Wiederholung nach
+  // Kettenkonflikt nutzt dieselbe Id.
+  const paymentId = input.idempotencyKey ?? randomUUID();
   return withChangeLogRetry(() => dbInternal.$transaction((tx) => recordIncomingPaymentWithinTx(tx, orgId, id, input, who, now, paymentId)));
 }
 
@@ -260,7 +338,7 @@ export async function reverseIncomingPayment(orgId: string, paymentId: string, r
           reason: input.reason,
         },
       });
-      return { paymentId: created.id, reversedPaymentId: paymentId, reversalEntryId: res.id, seq: res.seq, fiscalYear: res.fiscalYear, bookingDate: res.bookingDate, shifted: res.shifted };
+      return { paymentId: created.id, reversedPaymentId: paymentId, incomingInvoiceId: p.incomingInvoiceId, reversalEntryId: res.id, seq: res.seq, fiscalYear: res.fiscalYear, bookingDate: res.bookingDate, shifted: res.shifted };
     }),
   );
 }

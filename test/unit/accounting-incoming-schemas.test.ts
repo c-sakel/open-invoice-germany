@@ -36,6 +36,8 @@ describe("Kontierung / Buchen / Zahlung", () => {
     expect(incomingPaymentSchema.safeParse({ ...base, amountCents: 0, skontoCents: 5 }).success).toBe(true);
     expect(incomingPaymentSchema.safeParse({ ...base, amountCents: 1, skontoCents: -1 }).success).toBe(false);
     expect(incomingPaymentSchema.safeParse({ ...base, amountCents: 1, note: "x".repeat(201) }).success).toBe(false);
+    expect(incomingPaymentSchema.parse({ ...base, amountCents: 1, idempotencyKey: "7F1C2B5E-3D4A-4B6C-8D9E-0A1B2C3D4E5F" }).idempotencyKey).toBe("7f1c2b5e-3d4a-4b6c-8d9e-0a1b2c3d4e5f");
+    expect(incomingPaymentSchema.safeParse({ ...base, amountCents: 1, idempotencyKey: "abcdefgh-1" }).success).toBe(false);
   });
 
   it("Begruendung 10 bis 500 Zeichen", () => {
@@ -84,7 +86,7 @@ describe("Handbuchung, Perioden, Aufgaben", () => {
 
 describe("Fehler und Konstanten", () => {
   it("neue Fehlercodes mit festem Text", () => {
-    for (const c of ["PERIOD_CLOSED", "PERIOD_NOT_CLOSED", "PERIOD_OPEN_TASKS", "PERIOD_ORDER", "PERIOD_NOT_ENDED", "SUPPLEMENT_REQUIRED", "NO_OPEN_PERIOD", "INCOMING_NOT_BOOKABLE", "INCOMING_BOOKED", "INCOMING_NOT_BOOKED", "HEADER_MISSING", "CURRENCY_UNSUPPORTED", "ALLOCATION_SUM_MISMATCH", "TAX_MISMATCH", "CATEGORY_UNUSABLE", "OVERPAYMENT", "SKONTO_NOT_ALLOWED", "PAYMENTS_EXIST", "ORIGIN_NOT_REVERSIBLE", "TASK_STATE"] as const) {
+    for (const c of ["PERIOD_CLOSED", "PERIOD_NOT_CLOSED", "PERIOD_OPEN_TASKS", "PERIOD_ORDER", "PERIOD_NOT_ENDED", "SUPPLEMENT_REQUIRED", "NO_OPEN_PERIOD", "INCOMING_NOT_BOOKABLE", "INCOMING_BOOKED", "INCOMING_NOT_BOOKED", "HEADER_MISSING", "CURRENCY_UNSUPPORTED", "ALLOCATION_SUM_MISMATCH", "TAX_MISMATCH", "CATEGORY_UNUSABLE", "OVERPAYMENT", "SKONTO_NOT_ALLOWED", "PAYMENTS_EXIST", "PAYMENT_DATE_INVALID", "SKONTO_BEFORE_BOOKING", "IDEMPOTENCY_CONFLICT", "ORIGIN_NOT_REVERSIBLE", "TASK_STATE"] as const) {
       expect(ACCOUNTING_ERROR_CODES).toContain(c);
       expect(ACCOUNTING_ERROR_MESSAGES[c].length).toBeGreaterThan(5);
       expect(new AccountingError(c).message).toBe(ACCOUNTING_ERROR_MESSAGES[c]);

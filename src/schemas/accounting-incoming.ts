@@ -61,6 +61,8 @@ export const incomingBookSchema = z
   });
 export type IncomingBookInput = z.infer<typeof incomingBookSchema>;
 
+const IDEMPOTENCY_MESSAGE = "Idempotenz-Id: UUID";
+
 export const incomingPaymentSchema = z
   .object({
     amountCents: cents,
@@ -68,6 +70,11 @@ export const incomingPaymentSchema = z
     paidAt: isoDay,
     moneyAccountNumber: accountNumber,
     note: z.string("Notiz: höchstens 200 Zeichen").trim().max(200, "Notiz: höchstens 200 Zeichen").optional(),
+    /** Vom Aufrufer erzeugte UUID (Dialog, Idempotency-Key): gleiche Daten -> bisheriges Ergebnis, andere -> IDEMPOTENCY_CONFLICT. */
+    idempotencyKey: z
+      .uuid(IDEMPOTENCY_MESSAGE)
+      .transform((v) => v.toLowerCase())
+      .optional(),
   })
   .refine((v) => v.amountCents + v.skontoCents > 0, { path: ["amountCents"], message: "Betrag plus Skonto muss größer als 0 sein" });
 export type IncomingPaymentInput = z.infer<typeof incomingPaymentSchema>;

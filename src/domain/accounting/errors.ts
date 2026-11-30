@@ -43,6 +43,9 @@ export const ACCOUNTING_ERROR_CODES = [
   "OVERPAYMENT",
   "SKONTO_NOT_ALLOWED",
   "PAYMENTS_EXIST",
+  "PAYMENT_DATE_INVALID",
+  "SKONTO_BEFORE_BOOKING",
+  "IDEMPOTENCY_CONFLICT",
   "ORIGIN_NOT_REVERSIBLE",
   "TASK_STATE",
 ] as const;
@@ -92,6 +95,9 @@ export const ACCOUNTING_ERROR_MESSAGES: Readonly<Record<AccountingErrorCode, str
   OVERPAYMENT: "Die Zahlung übersteigt den offenen Betrag.",
   SKONTO_NOT_ALLOWED: "Skonto ist für diese Zahlung nicht zulässig.",
   PAYMENTS_EXIST: "Es gibt bereits Zahlungen zu dieser Eingangsrechnung.",
+  PAYMENT_DATE_INVALID: "Der Zahltag darf höchstens morgen sein.",
+  SKONTO_BEFORE_BOOKING: "Skonto ist erst ab dem Buchungsdatum der Eingangsrechnung möglich.",
+  IDEMPOTENCY_CONFLICT: "Die Idempotenz-Id wurde bereits mit anderen Daten verwendet.",
   ORIGIN_NOT_REVERSIBLE: "Eine Buchung dieser Herkunft kann nicht direkt gegengebucht werden.",
   TASK_STATE: "Die Buchungsaufgabe hat nicht den erforderlichen Zustand.",
 };

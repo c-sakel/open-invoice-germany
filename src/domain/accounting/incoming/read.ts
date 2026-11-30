@@ -257,7 +257,12 @@ export function skontoSuggestionFor(terms: readonly SkontoTerm[], issueDay: stri
   return best;
 }
 
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** Gültiger Kalendertag JJJJ-MM-TT (kein 13. Monat, kein 30.02.). */
+function isIsoDay(v: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00.000Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
 
 export type IncomingAccountingHint = "ENTERTAINMENT_UNSPLIT" | "RATE_SPLIT_DIFFERS";
 
@@ -412,7 +417,7 @@ export async function getIncomingAccounting(orgId: string, id: string, opts: Inc
   // Skonto nur für offen gebuchte Rechnungen ohne EUSt-Zeile (sonst lehnt die Buchungsregel Skonto ab).
   const skontoPossible =
     booking !== null && mode === "OPEN" && row.docType !== "CREDIT_NOTE" && openCents !== null && openCents > 0 && !lines.some((l) => taxCodeByValue(l.taxCode)?.directAmount === true);
-  const payDay = opts.payDay !== undefined && ISO_DAY.test(opts.payDay) ? opts.payDay : berlinDateKey(opts.now ?? new Date());
+  const payDay = opts.payDay !== undefined && isIsoDay(opts.payDay) ? opts.payDay : berlinDateKey(opts.now ?? new Date());
   const skontoSuggestion =
     skontoPossible && parsed !== null && header.issueDate !== null
       ? skontoSuggestionFor(parseSkontoTerms(parsed.payment.terms).terms, berlinDateKey(header.issueDate), openCents, paymentViews.some((p) => p.active), payDay)

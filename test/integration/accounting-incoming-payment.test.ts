@@ -3,6 +3,7 @@
  * korrektur), Gutschrift-Erstattung, Gegenbuchung, Perioden, Sperren, Skonto-Hinweis im Lesemodell, Rollback und
  * ChangeLog-Kette. Testjahr 2445.
  */
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -206,6 +207,58 @@ describe("Zahlung erfassen", () => {
     expect((await getIncomingAccounting(orgId, incomingId)).openCents).toBe(GROSS);
   });
 
+  it("drei Skontozahlungen über den Dienst: kumulativ exakt wie eine einmalige Verteilung", async () => {
+    const { incomingId, entryId } = await booked();
+    for (let i = 0; i < 3; i++) await pay(incomingId, { amountCents: 5635, skontoCents: 115, paidAt: `${YEAR}-03-2${i}` });
+    const office = await categoryAccount(orgId, "BUEROBEDARF");
+    const books = await categoryAccount(orgId, "FACHLITERATUR");
+    // 345 gesamt -> Aufwand 200/100, Vorsteuer 38/7 (einzeln gerundet wären es 39/6)
+    expect(await docBalance(entryId, office)).toBe(10000 - 200);
+    expect(await docBalance(entryId, books)).toBe(5000 - 100);
+    expect(await docBalance(entryId, await systemAccount(orgId, "INPUT_VAT_19"))).toBe(1900 - 38);
+    expect(await docBalance(entryId, await systemAccount(orgId, "INPUT_VAT_7"))).toBe(350 - 7);
+    expect(await docBalance(entryId, payables)).toBe(0);
+    expect((await getIncomingAccounting(orgId, incomingId)).openCents).toBe(0);
+  });
+
+  it("Skonto erst ab dem Buchungsdatum des Belegs; Vorkasse ohne Skonto erlaubt", async () => {
+    const { incomingId } = await booked({ bookingDate: `${YEAR}-03-12` });
+    expect(await code(pay(incomingId, { amountCents: 1000, skontoCents: 20, paidAt: `${YEAR}-03-11` }))).toBe("SKONTO_BEFORE_BOOKING");
+    expect(await code(pay(incomingId, { amountCents: 1000, paidAt: `${YEAR}-03-01` }))).toBe("OK");
+    expect(await code(pay(incomingId, { amountCents: 1000, skontoCents: 20, paidAt: `${YEAR}-03-12` }))).toBe("OK");
+  });
+
+  it("Idempotenz-Id: Doppelaufruf liefert das bisherige Ergebnis, andere Daten -> IDEMPOTENCY_CONFLICT", async () => {
+    const { incomingId, entryId } = await booked();
+    const key = randomUUID();
+    const first = await pay(incomingId, { amountCents: 5000, note: "Dialog", idempotencyKey: key });
+    expect(first.paymentId).toBe(key);
+    expect(first.replayed).toBe(false);
+    const logs = await dbInternal.changeLog.count({ where: { orgId } });
+    const entries = await dbInternal.journalEntry.count({ where: { orgId } });
+    const again = await pay(incomingId, { amountCents: 5000, note: "Dialog", idempotencyKey: key.toUpperCase() });
+    expect(again).toEqual({ ...first, replayed: true });
+    expect(await dbInternal.incomingPayment.count({ where: { incomingInvoiceId: incomingId } })).toBe(1);
+    expect(await dbInternal.changeLog.count({ where: { orgId } })).toBe(logs);
+    expect(await dbInternal.journalEntry.count({ where: { orgId } })).toBe(entries);
+    expect(await docBalance(entryId, payables)).toBe(-(GROSS - 5000));
+
+    for (const diff of [{ amountCents: 5001 }, { skontoCents: 10 }, { paidAt: `${YEAR}-03-21` }, { moneyAccountNumber: await systemAccount(orgId, "CASH") }, { note: "anders" }]) {
+      expect(await code(pay(incomingId, { amountCents: 5000, note: "Dialog", idempotencyKey: key, ...diff }))).toBe("IDEMPOTENCY_CONFLICT");
+    }
+    const otherDoc = await booked();
+    expect(await code(pay(otherDoc.incomingId, { amountCents: 5000, note: "Dialog", idempotencyKey: key }))).toBe("IDEMPOTENCY_CONFLICT");
+    const foreign = await setupAccountingOrg({ year: YEAR, enabled: true, name: "Eingang Idempotenz fremd" });
+    const foreignDoc = await bookedIncomingFixture({ orgId: foreign.orgId, year: YEAR, lines: LINES, mode: "OPEN", now });
+    expect(await code(pay(foreignDoc.incomingId, { amountCents: 5000, note: "Dialog", idempotencyKey: key, moneyAccountNumber: await systemAccount(foreign.orgId, "BANK") }, foreign.orgId))).toBe("IDEMPOTENCY_CONFLICT");
+
+    // Wiederholung nach Storno bleibt eine Wiederholung (kein zweites Geld)
+    await reversePay(key);
+    expect((await pay(incomingId, { amountCents: 5000, note: "Dialog", idempotencyKey: key })).replayed).toBe(true);
+    expect(await code(pay(incomingId, { amountCents: 5000, idempotencyKey: "kein-uuid" }))).toBe("VALIDATION");
+    expect((await getIncomingAccounting(orgId, incomingId)).openCents).toBe(GROSS);
+  });
+
   it("sofort bezahlter oder ungebuchter Beleg -> INCOMING_NOT_BOOKED, keine Buchung", async () => {
     const paid = await booked({ mode: "PAID" });
     expect(await code(pay(paid.incomingId, { amountCents: 100 }))).toBe("INCOMING_NOT_BOOKED");
@@ -235,7 +288,7 @@ describe("Zahlung erfassen", () => {
     const { incomingId } = await booked();
     expect(await code(pay(incomingId, { amountCents: 100, moneyAccountNumber: await categoryAccount(orgId, "BUEROBEDARF") }))).toBe("VALIDATION");
     expect(await code(pay(incomingId, { amountCents: 100, moneyAccountNumber: 99999 }))).toBe("ACCOUNT_UNKNOWN");
-    expect(await code(pay(incomingId, { amountCents: 100, paidAt: `${YEAR}-06-03` }))).toBe("BOOKING_DATE_INVALID");
+    expect(await code(pay(incomingId, { amountCents: 100, paidAt: `${YEAR}-06-03` }))).toBe("PAYMENT_DATE_INVALID");
     expect(await code(pay(incomingId, { amountCents: 100, paidAt: `${YEAR}-06-02` }))).toBe("OK"); // morgen
     expect(await code(pay(incomingId, { amountCents: 0, skontoCents: 0 }))).toBe("VALIDATION");
     expect(await code(pay(incomingId, { amountCents: 1.5 }))).toBe("VALIDATION");
@@ -260,6 +313,7 @@ describe("Zahlung gegenbuchen", () => {
     const r = await reversePay(p.paymentId);
     expect(r.shifted).toBe(false);
     expect(r.reversedPaymentId).toBe(p.paymentId);
+    expect(r.incomingInvoiceId).toBe(incomingId);
     const rev = await entryOf(r.reversalEntryId);
     expect(rev.reversesEntryId).toBe(p.entryId);
     expect(rev.origin).toBe("INCOMING_PAYMENT");
@@ -373,6 +427,7 @@ describe("Skonto-Hinweis, Rollback, Kette", () => {
     expect((await getIncomingAccounting(orgId, id, { now })).skontoSuggestion).toBeNull();
     expect((await getIncomingAccounting(orgId, id, { now: new Date(Date.UTC(YEAR, 2, 23, 23, 30)) })).skontoSuggestion).toBeNull(); // 24.03. Berlin
     expect((await getIncomingAccounting(orgId, id, { now: new Date(Date.UTC(YEAR, 2, 23, 23, 30)), payDay: "kein Datum" })).skontoSuggestion).toBeNull();
+    expect((await getIncomingAccounting(orgId, id, { now: new Date(Date.UTC(YEAR, 2, 23, 23, 30)), payDay: `${YEAR}-02-30` })).skontoSuggestion).toBeNull();
     expect((await getIncomingAccounting(orgId, id, { now: new Date(Date.UTC(YEAR, 2, 23, 22, 30)) })).skontoSuggestion).not.toBeNull(); // 23.03. Berlin
 
     // nur Hinweis: Zahlung mit Skonto nach Vorschlag gleicht den Beleg aus
