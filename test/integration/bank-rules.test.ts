@@ -144,7 +144,7 @@ describe("Regel ändern", () => {
     const u = await updateBankRule(o.orgId, r.id, { amountMaxCents: 1500 }, "tester", { now: LATER });
     expect(u.rule.autoBookEnabledAt?.toISOString()).toBe(LATER.toISOString());
     expect(u.rule.autoBook).toBe(true);
-    expect(await code(updateBankRule(o.orgId, r.id, { categoryKey: "BANKGEBUEHREN" }, "tester", opts))).toBe("AUTOBOOK_NOT_ALLOWED");
+    expect(await code(updateBankRule(o.orgId, r.id, { categoryKey: "BUEROBEDARF" }, "tester", opts))).toBe("AUTOBOOK_NOT_ALLOWED");
   });
 });
 
