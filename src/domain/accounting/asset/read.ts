@@ -136,6 +136,7 @@ export function planFacts(a: AssetRow): AssetPlanFacts {
 export function assetBookValueAt(a: AssetRow, events: readonly EventRow[], date: Date): number {
   const facts = events.map(eventFact);
   if (a.method !== "POOL") {
+    if (a.source === "OPENING" && a.openingEntry === null) return 0; // Datenfehler: ohne Eröffnung kein Buchwert
     const { basisCents, startDate } = assetBasis(planFacts(a));
     return bookValueAt({ basisCents, acquisitionDate: startDate }, facts, date);
   }
@@ -268,7 +269,8 @@ export function detailOf(a: AssetRow, events: readonly EventRow[], now: Date): A
     booked.set(e.year, (booked.get(e.year) ?? 0) + e.amountCents);
   }
   const plan = new Map<number, AssetPlanYear>();
-  for (const y of plannedYears(planFacts(a))) plan.set(y.year, { year: y.year, plannedCents: y.amountCents, bookedCents: 0 });
+  const planned = a.source === "OPENING" && a.openingEntry === null ? [] : plannedYears(planFacts(a));
+  for (const y of planned) plan.set(y.year, { year: y.year, plannedCents: y.amountCents, bookedCents: 0 });
   for (const [year, cents] of booked) plan.set(year, { year, plannedCents: plan.get(year)?.plannedCents ?? 0, bookedCents: cents });
   const disposal = active.find((e) => e.kind === "DISPOSAL");
   return {

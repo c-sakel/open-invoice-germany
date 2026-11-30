@@ -54,6 +54,8 @@ export interface RegisterRow {
   disposalCents: number;
   bookValueEndCents: number;
   disposal: { date: string; kind: DisposalKind | null } | null;
+  /** Klärhinweis (fester Text); das Gut zählt dann in keiner Summe. */
+  hint: { code: "OPENING_ENTRY_MISSING"; text: string } | null;
 }
 
 export interface AveuerValueLine {
@@ -122,6 +124,8 @@ export function registerRow(a: AssetRow, events: readonly EventRow[], year: numb
   // Altbestand (Ruling P8): im Verzeichnis ab dem Übernahmejahr, Basis = Restbuchwert zum Übernahmetag, im Übernahmejahr
   // Buchwert zu Beginn statt Zugang; Anschaffungsdatum und Anschaffungskosten bleiben die echten.
   const opening = a.source === "OPENING";
+  // Altbestand ohne Eröffnungsbuchung (Datenfehler): Klärhinweis am Gut, ohne Werte; das übrige Verzeichnis bleibt lesbar.
+  if (opening && a.openingEntry === null) return missingOpeningRow(a, method);
   const basis = method === "POOL" ? { basisCents: a.costCents, startDate: a.acquisitionDate } : assetBasis(planFacts(a));
   const startYear = berlinYear(basis.startDate);
   if (startYear > year) return null;
@@ -160,6 +164,35 @@ export function registerRow(a: AssetRow, events: readonly EventRow[], year: numb
     disposalCents,
     bookValueEndCents: begin + additions - afaYear - disposalCents,
     disposal: disposalEvent ? { date: berlinDateKey(disposalEvent.eventDate), kind: disposalEvent.disposalKind === "SALE" || disposalEvent.disposalKind === "SCRAP" ? disposalEvent.disposalKind : null } : null,
+    hint: null,
+  };
+}
+
+export const OPENING_ENTRY_MISSING_TEXT = "Eröffnungsbuchung des Altbestands fehlt, bitte klären";
+
+function missingOpeningRow(a: AssetRow, method: AssetMethod): RegisterRow {
+  return {
+    id: a.id,
+    number: a.number,
+    name: a.name,
+    inventoryNo: a.inventoryNo,
+    group: asGroup(a.group),
+    method,
+    source: asSource(a.source),
+    acquisitionDate: berlinDateKey(a.acquisitionDate),
+    costCents: a.costCents,
+    openingDate: null,
+    openingBookValueCents: a.openingBookValueCents,
+    accountNumber: a.ledgerAccount.number,
+    poolYear: a.poolYear,
+    bookValueStartCents: 0,
+    additionsCents: 0,
+    depreciationCents: 0,
+    plannedDepreciationCents: 0,
+    disposalCents: 0,
+    bookValueEndCents: 0,
+    disposal: null,
+    hint: { code: "OPENING_ENTRY_MISSING", text: OPENING_ENTRY_MISSING_TEXT },
   };
 }
 
@@ -219,7 +252,7 @@ export function aveuerValues(formYear: number, year: number, rows: readonly Regi
   const form = formSet(formYear);
   if (form === null) return null;
   const cost: Record<AssetGroup, number> = { INTANGIBLE: 0, VEHICLE: 0, OFFICE: 0, OTHER: 0 };
-  for (const r of rows) if (r.method === "LINEAR") cost[r.group] += r.costCents;
+  for (const r of rows) if (r.method === "LINEAR" && r.hint === null) cost[r.group] += r.costCents;
   const pools = new Map(poolSummaries(rows).map((p) => [p.poolYear, p]));
   const out: AveuerValueLine[] = [];
   for (const l of form.aveuer.lines) {
@@ -270,7 +303,7 @@ export async function assetRegister(orgId: string, year: number, options: Regist
       if (row !== null) rows.push(row);
     }
     const linear = assets
-      .filter((a) => a.method === "LINEAR")
+      .filter((a) => a.method === "LINEAR" && !(a.source === "OPENING" && a.openingEntry === null))
       .map((a) => {
         const { basisCents, startDate } = assetBasis(planFacts(a));
         return { basisCents, acquisitionDate: startDate, takeover: a.source === "OPENING", group: asGroup(a.group), events: (byAsset.get(a.id) ?? []).map(eventFact) };

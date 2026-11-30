@@ -5,6 +5,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
+import { dbInternal } from "@/lib/db";
 import { AccountingError } from "@/domain/accounting/errors";
 import { createFixedAsset } from "@/domain/accounting/asset/create";
 import { disposeFixedAsset } from "@/domain/accounting/asset/dispose";
@@ -165,6 +166,16 @@ describe("Altbestand (Ruling P8)", () => {
     const next = await assetRegister(alt.orgId, 2027, { formYear: 2026 });
     expect(next.assets[0]).toMatchObject({ bookValueStartCents: 21_429, additionsCents: 0, plannedDepreciationCents: 21_429 });
     expect((await assetRegister(alt.orgId, 2025, { formYear: 2026 })).assets).toEqual([]);
+
+    // Datenfehler: Altbestand ohne Eröffnungsbuchung -> Klärhinweis am Gut, übriges Verzeichnis unverändert.
+    const broken = await dbInternal.fixedAsset.create({
+      data: { orgId: alt.orgId, number: 99, name: "Ohne Eröffnung", group: "OFFICE", method: "LINEAR", acquisitionDate: new Date("2024-05-09T22:00:00.000Z"), costCents: 10_000, usefulLifeMonths: 60, ledgerAccountId: await accountId(alt.orgId, 420), source: "OPENING", openingBookValueCents: 5_000, openingRemainingMonths: 12, createdBy: "test", updatedBy: "test" },
+      select: { id: true },
+    });
+    const withHint = await assetRegister(alt.orgId, 2026, { formYear: 2026 });
+    expect(withHint.assets.find((x) => x.id === broken.id)).toMatchObject({ hint: { code: "OPENING_ENTRY_MISSING", text: "Eröffnungsbuchung des Altbestands fehlt, bitte klären" }, bookValueEndCents: 0 });
+    expect([48, 49, 52, 54].map((n) => line(withHint, n))).toEqual([120_000, 50_000, 28_571, 21_429]);
+    expect(withHint.assets.find((x) => x.id === a.asset.id)?.hint).toBeNull();
   });
 });
 

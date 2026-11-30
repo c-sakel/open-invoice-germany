@@ -97,6 +97,19 @@ function loggedSha(diffJson: string): string | null {
   return loggedField(diffJson, "requestSha256");
 }
 
+export const REMAINING_MONTHS_MESSAGE = "Restmonate: höchstens Nutzungsdauer abzüglich der Monate seit der Anschaffung";
+
+/**
+ * Höchste Restmonate eines Altbestands: Nutzungsdauer minus der seit der Anschaffung verstrichenen Monate (Anschaffungsmonat
+ * zählt voll, bis vor den Übernahmemonat). Beispiel: Kauf 05/2024, 60 Monate, Übernahme 09/2026 -> 60 − 28 = 32.
+ */
+export function maxRemainingMonths(acquisitionDate: Date, takeoverDate: Date, usefulLifeMonths: number): number {
+  const a = berlinParts(acquisitionDate);
+  const t = berlinParts(takeoverDate);
+  const elapsed = t.year * 12 + t.month - (a.year * 12 + a.month);
+  return usefulLifeMonths - elapsed;
+}
+
 /**
  * Übernahmetag eines Altbestands (Ruling P8): ohne Angabe der Buchführungsbeginn, sonst der 1. des Übernahmemonats; liegt er im
  * Monat des Beginns, gilt der Beginn. Ein Monat vor dem Beginn -> BEFORE_START.
@@ -226,6 +239,10 @@ export async function createFixedAsset(orgId: string, raw: unknown, actor: strin
         // Altbestand (Ruling P8): echtes Anschaffungsdatum darf vor dem Buchführungsbeginn liegen, nie nach dem Übernahmetag.
         if (resolved.acquisitionDate.getTime() > resolved.openingDate.getTime()) throw new AccountingError("VALIDATION");
         assertNotFuture(berlinDateKey(resolved.openingDate), now);
+        if (input.source === "OPENING" && input.usefulLifeMonths !== undefined) {
+          const max = maxRemainingMonths(resolved.acquisitionDate, resolved.openingDate, input.usefulLifeMonths);
+          if (input.openingRemainingMonths > max) throw new AccountingError("VALIDATION", [REMAINING_MONTHS_MESSAGE]);
+        }
       } else {
         if (resolved.acquisitionDate.getTime() < settings.bookkeepingStart.getTime()) throw new AccountingError("BEFORE_START");
         assertNotFuture(day, now);

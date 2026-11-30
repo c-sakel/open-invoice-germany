@@ -8,7 +8,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { dbInternal } from "@/lib/db";
 import { AccountingError } from "@/domain/accounting/errors";
 import { NotFoundError } from "@/domain/errors";
-import { createFixedAsset, updateFixedAssetText } from "@/domain/accounting/asset/create";
+import { createFixedAsset, maxRemainingMonths, updateFixedAssetText } from "@/domain/accounting/asset/create";
 import { disposeFixedAsset } from "@/domain/accounting/asset/dispose";
 import { cancelFixedAsset } from "@/domain/accounting/asset/cancel";
 import { getAsset, listAssetCandidates, listAssets } from "@/domain/accounting/asset/read";
@@ -268,6 +268,12 @@ describe("von Hand und Altbestand", () => {
     expect(await code(createFixedAsset(alt.orgId, { ...base, costCents: 49_999, idempotencyKey: key() }, "tester", altOpts))).toBe("VALIDATION");
     expect(await code(createFixedAsset(alt.orgId, { ...base, method: "GWG", usefulLifeMonths: undefined, idempotencyKey: key() }, "tester", altOpts))).toBe("VALIDATION");
     expect(await code(createFixedAsset(alt.orgId, { ...base, openingRemainingMonths: 61, idempotencyKey: key() }, "tester", altOpts))).toBe("VALIDATION");
+    // Restmonate höchstens Nutzungsdauer minus verstrichene Monate: 05/2024 bis 08/2026 = 28, 60 − 28 = 32.
+    expect(maxRemainingMonths(assetDay("2024-05-10"), assetDay("2026-09-01"), 60)).toBe(32);
+    const tooLong = await createFixedAsset(alt.orgId, { ...base, openingRemainingMonths: 33, idempotencyKey: key() }, "tester", altOpts).catch((e: unknown) => e);
+    expect(tooLong).toBeInstanceOf(AccountingError);
+    expect(tooLong).toMatchObject({ code: "VALIDATION", details: ["Restmonate: höchstens Nutzungsdauer abzüglich der Monate seit der Anschaffung"] });
+    expect((await createFixedAsset(alt.orgId, { ...base, openingRemainingMonths: 32, idempotencyKey: key() }, "tester", altOpts)).asset.openingRemainingMonths).toBe(32);
     // Abgang frühestens am Übernahmetag.
     expect(await code(disposeFixedAsset(alt.orgId, r.asset.id, { date: "2026-08-31", kind: "SCRAP", reason, idempotencyKey: key() }, "tester", altOpts))).toBe("ASSET_STATE");
 
