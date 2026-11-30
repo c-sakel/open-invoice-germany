@@ -16,7 +16,7 @@ export interface NavItem {
   /** true: nur exakter Pfad (ohne Unterpfade) gilt als aktiv. */
   exact?: boolean;
   /** Zeigt den Ungelesen-Zaehler der Benachrichtigungen. */
-  badge?: "notifications" | "clarify";
+  badge?: "notifications" | "clarify" | "receipts";
 }
 
 export interface NavGroup {
@@ -57,6 +57,8 @@ export const SETTINGS_KEYS = [
   "pruefung",
   "datev",
   "buchhaltung",
+  "geldkonten",
+  "bankregeln",
   "kontoabruf",
   "auslesen",
   "konto",
@@ -96,6 +98,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { href: "/buchhaltung/journal", label: "Journal", icon: "order" },
       { href: "/buchhaltung/klaeren", label: "Buchungen klären", icon: "bell", badge: "clarify" },
+      { href: "/buchhaltung/belege-fehlen", label: "Belege fehlen", icon: "bell", badge: "receipts" },
+      { href: "/buchhaltung/kasse", label: "Kasse", icon: "order" },
       { href: "/buchhaltung/perioden", label: "Perioden", icon: "order" },
       { href: "/buchhaltung/handbuchung", label: "Handbuchung", icon: "order" },
     ],
@@ -150,6 +154,8 @@ export const SETTINGS_ITEMS: readonly SettingsNavItem[] = [
   { href: "/einstellungen/pruefung", label: "Prüfung", key: "pruefung" },
   { href: "/einstellungen/datev", label: "DATEV", key: "datev" },
   { href: "/einstellungen/buchhaltung", label: "Buchhaltung", key: "buchhaltung" },
+  { href: "/einstellungen/buchhaltung/geldkonten", label: "Geldkonten", key: "geldkonten" },
+  { href: "/einstellungen/buchhaltung/bankregeln", label: "Bankregeln", key: "bankregeln" },
   { href: "/einstellungen/kontoabruf", label: "Kontoabruf", key: "kontoabruf" },
   { href: "/einstellungen/auslesen", label: "Belege auslesen", key: "auslesen" },
   // Task 9 (R12): einzige Einstellungsseite OHNE Organisationsbezug — das eigene
@@ -166,7 +172,7 @@ export const SETTINGS_GROUPS: readonly { label: string; keys: readonly SettingsK
   { label: "Firma", keys: ["stammdaten", "marke", "briefpapier", "zahlungsmethoden", "online-zahlung"] },
   { label: "Belege", keys: ["belege", "nummernkreise", "kurse", "vorlagen", "textvorlagen", "mahnwesen", "kundenfelder", "tags"] },
   { label: "Kommunikation", keys: ["email", "post", "postfach", "kundenportal", "benachrichtigungen"] },
-  { label: "System", keys: ["automatisierung", "zahlungsregeln", "api", "webhooks", "pruefung", "datev", "buchhaltung", "kontoabruf", "auslesen", "konto"] },
+  { label: "System", keys: ["automatisierung", "zahlungsregeln", "api", "webhooks", "pruefung", "datev", "buchhaltung", "geldkonten", "bankregeln", "kontoabruf", "auslesen", "konto"] },
 ];
 
 function splitHref(href: string): { path: string; params: URLSearchParams } {

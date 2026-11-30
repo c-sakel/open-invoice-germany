@@ -37,6 +37,7 @@ function ItemLink({ item, active, collapsed, badge, onNavigate, indent }: { item
       {!collapsed && <span className="truncate">{item.label}</span>}
       {item.badge === "notifications" && <UnreadBadge collapsed={collapsed} initialCount={badge} />}
       {item.badge === "clarify" && <ClarifyBadge collapsed={collapsed} />}
+      {item.badge === "receipts" && <ClarifyBadge collapsed={collapsed} kind="receipts" />}
     </Link>
   );
 }

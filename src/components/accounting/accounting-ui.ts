@@ -423,6 +423,10 @@ export interface PeriodRowDto {
   openTasks: number;
   blockedTasks: number;
   unbookedDocuments: number;
+  /** Hinweis: offene Bankumsätze im Monat (verhindern das Schließen nicht). */
+  openBankTransactions: number;
+  /** Hinweis: Buchungen mit Belegpflicht ohne Beleg im Monat (verhindern das Schließen nicht). */
+  missingReceipts: number;
 }
 
 export function toPeriodRowDto(p: PeriodView): PeriodRowDto {
@@ -437,6 +441,8 @@ export function toPeriodRowDto(p: PeriodView): PeriodRowDto {
     openTasks: p.openTasks,
     blockedTasks: p.blockedTasks,
     unbookedDocuments: p.unbookedDocuments,
+    openBankTransactions: p.openBankTransactions,
+    missingReceipts: p.missingReceipts,
   };
 }
 
