@@ -321,6 +321,10 @@ describe("Eigenbeleg", () => {
     const relink = await createOwnReceipt(o.orgId, form({ amountCents: 777, idempotencyKey: idem, assignmentId: a.assignmentId }), "tester", { now: NOW });
     expect(relink.replayed).toBe(true);
     expect(relink.link).toMatchObject({ linked: true, mode: "BANK" });
+    // Wiederholung nach vollem Erfolg (gleicher Schlüssel, gleiches Ziel): Replay statt ASSIGNMENT_STATE
+    const retry = await createOwnReceipt(o.orgId, form({ amountCents: 777, idempotencyKey: idem, assignmentId: a.assignmentId }), "tester", { now: NOW });
+    expect(retry).toMatchObject({ incomingInvoiceId: first.incomingInvoiceId, replayed: true });
+    expect(retry.link).toMatchObject({ linked: true, mode: "BANK", code: null });
   });
 
   it("gleichzeitig gleiche Anfrage ergibt genau einen Beleg", async () => {

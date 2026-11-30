@@ -577,7 +577,10 @@ export async function createOwnReceipt(orgId: string, raw: unknown, actor: strin
 
   const category = await dbInternal.bookingCategory.findFirst({ where: { orgId, key: input.categoryKey }, select: { name: true, archived: true } });
   if (!category || category.archived) throw new AccountingError("CATEGORY_UNUSABLE");
-  const target = await preflightTarget(orgId, input, input.amountCents);
+  // Ziel nur nach Eingabe (Modus, Id); die Vorabprüfung folgt erst nach der Idempotenzprüfung (Replay nach Erfolg).
+  if (input.assignmentId !== undefined && input.cashEntryId !== undefined) throw new AccountingError("VALIDATION");
+  const target: Pick<LinkTarget, "mode" | "assignmentId" | "cashEntryId"> | null =
+    input.assignmentId !== undefined ? { mode: "BANK", assignmentId: input.assignmentId } : input.cashEntryId !== undefined ? { mode: "CASH", cashEntryId: input.cashEntryId } : null;
 
   const keyHash = createHash("sha256").update(`own-receipt:${orgId}:${input.idempotencyKey}`, "utf8").digest("hex");
   const contentHash = canonicalSha({ d: input.date, a: input.amountCents, p: input.payee, r: input.reason, c: input.categoryKey, t: input.taxCode ?? null });
@@ -610,6 +613,7 @@ export async function createOwnReceipt(orgId: string, raw: unknown, actor: strin
     if (prior.originalFileName !== fileName) throw new AccountingError("IDEMPOTENCY_CONFLICT");
     return finish(prior.id, true);
   }
+  await preflightTarget(orgId, input, input.amountCents);
 
   const org = await dbInternal.organization.findUnique({ where: { id: orgId }, select: { legalName: true, addressLine1: true, postalCode: true, city: true } });
   if (!org) throw new NotFoundError("Firma nicht gefunden.");
