@@ -24,6 +24,8 @@ import type { Prisma } from "@/generated/prisma/client";
 const TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 } as const;
 const REFERENCE_MAX = 140;
 const UNAMBIGUOUS_MAX = 200;
+/** Dauerhafte Abweichung (kein paralleler Zugriff): erneutes Versuchen hilft nicht. */
+export const INVARIANT_TEXT = "Die zugeordneten Betraege dieses Umsatzes sind unstimmig; der Vorgang wurde nicht gebucht. Bitte den Umsatz pruefen lassen.";
 
 export interface BankActionOptions {
   actor: string;
@@ -155,7 +157,7 @@ async function confirmBankMatchInTx(orgId: string, txId: string, raw: unknown, o
         data: { allocatedCents: allocated, status: allocated >= bankTx.amountCents ? "MATCHED" : "PARTIAL" },
       });
       if (upd.count === 0) throw new BankConflictError();
-      await assertAllocationInvariantWithinTx(tx, orgId, txId, () => new BankConflictError());
+      await assertAllocationInvariantWithinTx(tx, orgId, txId, () => new BankConflictError(INVARIANT_TEXT));
 
       const hash = bankIbanHash(bankTx.counterpartyIban);
       const firstInvoice = byId.get(input.allocations[0]!.invoiceId);
@@ -328,7 +330,7 @@ export async function undoBankMatch(orgId: string, txId: string, raw: unknown, o
       // reversePaymentWithinTx schreibt Umsatz (allocatedCents/Status) und UNDO-Eintrag fort. Eine Fehlzuordnung wird im
       // Zeitraum der urspruenglichen Zahlung neutralisiert (Datum der Zahlung), nicht im Monat der Korrektur.
       const reversed = await reversePaymentWithinTx(tx, match.paymentId, { reason: input.reason }, { actor: opts.actor, orgId, now, createdBy: opts.createdBy, reversedAt: payment.paidAt });
-      await assertAllocationInvariantWithinTx(tx, orgId, txId, () => new BankConflictError());
+      await assertAllocationInvariantWithinTx(tx, orgId, txId, () => new BankConflictError(INVARIANT_TEXT));
       await logActivity(tx, {
         orgId,
         entityType: "BANK_TRANSACTION",

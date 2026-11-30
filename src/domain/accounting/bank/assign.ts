@@ -210,10 +210,14 @@ function statusAfter(previous: string, allocated: number, amount: number): strin
   return allocated >= amount ? "MATCHED" : "PARTIAL";
 }
 
-/** Sperrt die zusätzlichen Zeilen in der Reihenfolge D12 (Umsätze, Eingangsbelege, Kassenbücher; je Art sortiert). */
+/**
+ * Sperrt die zusätzlichen Zeilen in der Reihenfolge D12 (Umsätze, Eingangsbelege, Kassenbücher; je Art sortiert).
+ * Umsätze: eigener Umsatz und Gegenumsätze gemeinsam nach Id aufsteigend (zwei Umbuchungen eines Paares sperren in
+ * derselben Reihenfolge); ein bereits gesperrter Umsatz wird in derselben Transaktion ohne Wirkung erneut gesperrt.
+ */
 async function lockTargets(tx: Tx, orgId: string, ownTxId: string, sets: readonly LockSet[]): Promise<void> {
   const m = mergeLocks(sets, ownTxId);
-  await lockRows(tx, orgId, m.bankTransactions.map((id) => ({ table: "BankTransaction" as const, id })));
+  await lockRows(tx, orgId, [ownTxId, ...m.bankTransactions].map((id) => ({ table: "BankTransaction" as const, id })));
   await lockRows(tx, orgId, m.incomingInvoices.map((id) => ({ table: "IncomingInvoice" as const, id })));
   await lockRows(tx, orgId, m.cashBooks.map((id) => ({ table: "CashBook" as const, id })));
 }
@@ -260,7 +264,8 @@ export async function assignBankTransaction(orgId: string, txId: string, raw: un
     dbInternal.$transaction(async (tx) => {
       await lockOrganization(tx, orgId);
       await assertEnabledWithinTx(tx, orgId);
-      await lockRow(tx, "BankTransaction", id, orgId);
+      // Alle Zeilen vor dem ersten Lesen: Umsatz und Gegenumsätze nach Id aufsteigend, dann Belege und Kassen (D12).
+      await lockTargets(tx, orgId, id, input.assignments.map((line) => handlerForLine(line).locks(line)));
       const row = await loadBankTx(tx, orgId, id);
       const bankTx = toAssignBankTx(row);
 
@@ -272,8 +277,9 @@ export async function assignBankTransaction(orgId: string, txId: string, raw: un
       if (bankTx.allocatedCents !== input.expectedAllocatedCents) throw new AccountingError("BANK_CONFLICT");
       const sum = input.assignments.reduce((s, a) => s + a.amountCents, 0);
       if (sum > bankTx.amountCents - bankTx.allocatedCents) throw new AccountingError("BANK_OVERALLOCATION");
-
-      await lockTargets(tx, orgId, id, input.assignments.map((line) => handlerForLine(line).locks(line)));
+      // Ein Gegenumsatz höchstens einmal je Aufruf.
+      const counterparts = input.assignments.flatMap((l) => (l.target === "CATEGORY" && l.counterpartTransactionId !== undefined ? [l.counterpartTransactionId] : []));
+      if (new Set(counterparts).size !== counterparts.length) throw new AccountingError("COUNTERPART_INVALID");
 
       const moneyAccount = await resolveBankMoneyAccount(tx, orgId, bankTx.accountIban);
       const day = bankTx.bookingDate.toISOString().slice(0, 10);

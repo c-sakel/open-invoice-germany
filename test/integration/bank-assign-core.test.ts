@@ -259,6 +259,35 @@ describe("Umbuchung ueber Geldtransit", () => {
     expect((await assign(out, 0, [category("UMBUCHUNG", 7_000)])).transaction.status).toBe("MATCHED");
   });
 
+  it("Paarung beidseitig: X -> Y, danach Y -> W abgelehnt, Y -> X erlaubt", async () => {
+    const x = await mkAccountingTx(o, { amountCents: 4_100, day: "2462-04-15", direction: "DBIT", accountIban: TEST_IBANS.C });
+    const y = await mkAccountingTx(o, { amountCents: 4_100, day: "2462-04-15", direction: "CRDT", accountIban: TEST_IBANS.D });
+    const w = await mkAccountingTx(o, { amountCents: 4_100, day: "2462-04-15", direction: "DBIT", accountIban: TEST_IBANS.A });
+    await assign(x, 0, [category("UMBUCHUNG", 4_100, { counterpartTransactionId: y })]);
+    expect(await code(assign(y, 0, [category("UMBUCHUNG", 4_100, { counterpartTransactionId: w })]))).toBe("COUNTERPART_INVALID");
+    expect((await getBankTransactionAccounting(o.orgId, y)).counterpartSuggestions.map((s) => s.id)).toEqual([x]);
+    // W ist frei, aber Y als Gegenumsatz von W ist schon mit X gepaart.
+    expect(await code(assign(w, 0, [category("UMBUCHUNG", 4_100, { counterpartTransactionId: y })]))).toBe("COUNTERPART_INVALID");
+    expect((await assign(y, 0, [category("UMBUCHUNG", 4_100, { counterpartTransactionId: x })])).transaction.status).toBe("MATCHED");
+  });
+
+  it("Gegenumsatz: nicht zweimal je Aufruf, nicht ignoriert, nicht Rueckbuchung, nicht anderweitig belegt", async () => {
+    const own = await mkAccountingTx(o, { amountCents: 6_000, day: "2462-04-16", direction: "DBIT", accountIban: TEST_IBANS.C });
+    const cp = await mkAccountingTx(o, { amountCents: 3_000, day: "2462-04-16", direction: "CRDT", accountIban: TEST_IBANS.D });
+    expect(await code(assign(own, 0, [category("UMBUCHUNG", 3_000, { counterpartTransactionId: cp }), category("UMBUCHUNG", 3_000, { counterpartTransactionId: cp })]))).toBe("COUNTERPART_INVALID");
+
+    const out = await mkAccountingTx(o, { amountCents: 2_200, day: "2462-04-16", direction: "DBIT", accountIban: TEST_IBANS.C });
+    const ignored = await mkAccountingTx(o, { amountCents: 2_200, day: "2462-04-16", direction: "CRDT", accountIban: TEST_IBANS.D, status: "IGNORED" });
+    const returned = await mkAccountingTx(o, { amountCents: 2_200, day: "2462-04-16", direction: "CRDT", accountIban: TEST_IBANS.D, status: "RETURN" });
+    const booked = await mkAccountingTx(o, { amountCents: 2_200, day: "2462-04-16", direction: "CRDT", accountIban: TEST_IBANS.D });
+    await assign(booked, 0, [category("ZINSERTRAG", 2_200)]);
+    for (const c of [ignored, returned, booked]) {
+      expect(await code(assign(out, 0, [category("UMBUCHUNG", 2_200, { counterpartTransactionId: c })]))).toBe("COUNTERPART_INVALID");
+    }
+    expect((await getBankTransactionAccounting(o.orgId, out)).counterpartSuggestions.map((s) => s.id)).not.toEqual(expect.arrayContaining([ignored, returned, booked]));
+    expect(await txState(out)).toEqual({ status: "OPEN", allocatedCents: 0 });
+  });
+
   it("Rueckgabe eigener Zahlung: gleiches Konto erlaubt, Transit gleicht sich aus", async () => {
     const paid = await mkAccountingTx(o, { amountCents: 2_500, day: "2462-04-08", direction: "DBIT" });
     const back = await mkAccountingTx(o, { amountCents: 2_500, day: "2462-04-10", direction: "CRDT", kind: "OWN_RETURN" });

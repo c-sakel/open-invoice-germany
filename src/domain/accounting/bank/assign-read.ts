@@ -144,7 +144,7 @@ export async function getBankTransactionAccounting(orgId: string, txId: string):
     matches: matches.map(({ invoice, ...m }) => ({ ...m, invoiceNumber: invoice.number })),
     targets: direction === null ? [] : targetsFor(t.direction, t.kind),
     categories,
-    counterpartSuggestions: await counterpartSuggestions(orgId, t),
+    counterpartSuggestions: await counterpartSuggestions(orgId, t, ctx.categories.filter((c) => c.direction === "TRANSFER").map((c) => c.key)),
   };
 }
 
@@ -152,6 +152,7 @@ export async function getBankTransactionAccounting(orgId: string, txId: string):
 async function counterpartSuggestions(
   orgId: string,
   t: { id: string; direction: string; kind: string; amountCents: number; currency: string; bookingDate: Date; accountIban: string },
+  transferKeys: readonly string[],
 ): Promise<CounterpartSuggestion[]> {
   if (t.currency !== "EUR" || (t.direction !== "CRDT" && t.direction !== "DBIT")) return [];
   const own = normalizeIban(t.accountIban);
@@ -167,7 +168,7 @@ async function counterpartSuggestions(
     },
     orderBy: [{ bookingDate: "asc" }, { id: "asc" }],
     take: 50,
-    select: { id: true, bookingDate: true, direction: true, kind: true, amountCents: true, status: true, accountIban: true },
+    select: { id: true, bookingDate: true, direction: true, kind: true, amountCents: true, allocatedCents: true, status: true, accountIban: true },
   });
   if (candidates.length === 0) return [];
   const ibans = [...new Set(candidates.map((c) => normalizeIban(c.accountIban)).filter((i) => i.length > 0))];
@@ -182,10 +183,28 @@ async function counterpartSuggestions(
     dbInternal.bankAssignment.findMany({ where: { ...active, transactionId: { in: ids }, counterpartTransactionId: { not: null, notIn: [t.id] } }, select: { transactionId: true } }),
   ]);
   const taken = new Set<string>([...referenced.flatMap((r) => (r.counterpartTransactionId === null ? [] : [r.counterpartTransactionId])), ...pointing.map((p) => p.transactionId)]);
+  // Eigener Umsatz schon gepaart: nur noch dieser Partner.
+  const ownPairs = await dbInternal.bankAssignment.findMany({
+    where: { OR: [{ ...active, counterpartTransactionId: t.id }, { ...active, transactionId: t.id, counterpartTransactionId: { not: null } }] },
+    select: { transactionId: true, counterpartTransactionId: true },
+  });
+  const partners = new Set(ownPairs.flatMap((p) => (p.transactionId === t.id ? (p.counterpartTransactionId === null ? [] : [p.counterpartTransactionId]) : [p.transactionId])));
+  // Belegt als Umbuchung (gleicher Betrag, ohne Gegenseite oder mit Rückverweis): auch bei MATCHED geeignet.
+  const transferAssigned = new Set(
+    (
+      await dbInternal.bankAssignment.findMany({
+        where: { ...active, transactionId: { in: ids }, target: "CATEGORY", categoryKey: { in: [...transferKeys] }, amountCents: t.amountCents, OR: [{ counterpartTransactionId: null }, { counterpartTransactionId: t.id }] },
+        select: { transactionId: true },
+      })
+    ).map((a) => a.transactionId),
+  );
   const out: CounterpartSuggestion[] = [];
   for (const c of candidates) {
     const iban = normalizeIban(c.accountIban);
     if (taken.has(c.id)) continue;
+    if (partners.size > 0 && !partners.has(c.id)) continue;
+    const open = (c.status === "OPEN" || c.status === "PARTIAL") && c.amountCents - c.allocatedCents >= t.amountCents;
+    if (!open && !transferAssigned.has(c.id)) continue;
     if (iban === own) {
       // Rückgabe eigener Zahlung: Belastung und Rückgabe auf demselben Konto.
       const credit = t.direction === "CRDT" ? t : c;

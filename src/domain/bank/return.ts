@@ -11,7 +11,7 @@ import { onPaymentChangedKu } from "@/domain/notifications/hooks";
 import { reversePaymentWithinTx } from "@/domain/invoice/payment-reversal";
 import { bankReturnInputSchema } from "@/schemas/bank";
 import { BankAllocationError, BankConflictError } from "./errors";
-import { loadView, type BankActionOptions, type BankTransactionView } from "./confirm";
+import { INVARIANT_TEXT, loadView, type BankActionOptions, type BankTransactionView } from "./confirm";
 import { returnHintsForPage } from "./suggest";
 import { assertAllocationInvariantWithinTx } from "@/domain/accounting/bank/invariant";
 import type { Prisma } from "@/generated/prisma/client";
@@ -176,7 +176,7 @@ export async function confirmBankReturn(orgId: string, txId: string, raw: unknow
       });
       const upd = await tx.bankTransaction.updateMany({ where: { id: txId, orgId, status: "RETURN" }, data: { status: "RETURN_DONE" } });
       if (upd.count === 0) throw new BankConflictError();
-      await assertAllocationInvariantWithinTx(tx, orgId, txId, () => new BankConflictError());
+      await assertAllocationInvariantWithinTx(tx, orgId, txId, () => new BankConflictError(INVARIANT_TEXT));
       await logActivity(tx, {
         orgId,
         entityType: "BANK_TRANSACTION",

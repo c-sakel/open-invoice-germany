@@ -78,22 +78,66 @@ export function effectiveTaxCode(category: ManualCategory | undefined, taxCode: 
   return taxCode ?? category.defaultTaxCode ?? null;
 }
 
-/** Ist der Umsatz schon Gegenumsatz einer aktiven Umbuchung eines anderen Umsatzes, oder verweist er selbst auf einen anderen? */
-async function alreadyPaired(tx: Tx, orgId: string, counterpartId: string, ownId: string): Promise<boolean> {
+/**
+ * Ist der Umsatz `txId` schon mit einem anderen Umsatz als `partnerId` gepaart? Gepaart = Gegenumsatz einer aktiven Zuordnung
+ * eines anderen Umsatzes, oder eine eigene aktive Zuordnung verweist auf einen anderen Umsatz. Wird für beide Seiten geprüft.
+ */
+export async function pairedElsewhere(tx: Tx, orgId: string, txId: string, partnerId: string): Promise<boolean> {
   const active = { orgId, kind: "ASSIGN", undoneBy: { is: null } } as const;
-  const referenced = await tx.bankAssignment.findFirst({ where: { ...active, counterpartTransactionId: counterpartId, transactionId: { not: ownId } }, select: { id: true } });
-  if (referenced) return true;
-  const pointsElsewhere = await tx.bankAssignment.findFirst({
-    where: { ...active, transactionId: counterpartId, counterpartTransactionId: { not: null, notIn: [ownId] } },
+  const hit = await tx.bankAssignment.findFirst({
+    where: {
+      OR: [
+        { ...active, counterpartTransactionId: txId, transactionId: { not: partnerId } },
+        { ...active, transactionId: txId, counterpartTransactionId: { not: null, notIn: [partnerId] } },
+      ],
+    },
     select: { id: true },
   });
-  return pointsElsewhere !== null;
+  return hit !== null;
 }
 
-async function assertCounterpart(tx: Tx, orgId: string, own: { id: string; direction: string; kind: string; accountIban: string }, counterpartId: string, amountCents: number): Promise<void> {
+/**
+ * Belegung des Gegenumsatzes: offen bzw. teilbelegt mit ausreichendem Rest, oder bereits als Umbuchung (Kategorie der
+ * Richtung TRANSFER, gleicher Betrag) ohne Gegenseite bzw. mit Rückverweis auf den eigenen Umsatz zugeordnet.
+ * Ignorierte, Rückbuchungs- oder anderweitig (Rechnung, Kategorie) belegte Umsätze sind nicht geeignet.
+ */
+async function counterpartUsable(
+  tx: Tx,
+  orgId: string,
+  cp: { id: string; status: string; amountCents: number; allocatedCents: number },
+  ownId: string,
+  amountCents: number,
+  transferKeys: readonly string[],
+): Promise<boolean> {
+  if ((cp.status === "OPEN" || cp.status === "PARTIAL") && cp.amountCents - cp.allocatedCents >= amountCents) return true;
+  if (cp.status !== "PARTIAL" && cp.status !== "MATCHED") return false;
+  const transfer = await tx.bankAssignment.findFirst({
+    where: {
+      orgId,
+      transactionId: cp.id,
+      kind: "ASSIGN",
+      undoneBy: { is: null },
+      target: "CATEGORY",
+      categoryKey: { in: [...transferKeys] },
+      amountCents,
+      OR: [{ counterpartTransactionId: null }, { counterpartTransactionId: ownId }],
+    },
+    select: { id: true },
+  });
+  return transfer !== null;
+}
+
+async function assertCounterpart(
+  tx: Tx,
+  orgId: string,
+  own: { id: string; direction: string; kind: string; accountIban: string },
+  counterpartId: string,
+  amountCents: number,
+  transferKeys: readonly string[],
+): Promise<void> {
   const cp = await tx.bankTransaction.findFirst({
     where: { id: counterpartId, orgId },
-    select: { id: true, direction: true, kind: true, amountCents: true, currency: true, accountIban: true },
+    select: { id: true, direction: true, kind: true, status: true, amountCents: true, allocatedCents: true, currency: true, accountIban: true },
   });
   if (!cp) throw new NotFoundError("Gegenumsatz nicht gefunden.");
   if (cp.id === own.id || cp.direction === own.direction || cp.amountCents !== amountCents || cp.currency !== "EUR") throw new AccountingError("COUNTERPART_INVALID");
@@ -110,7 +154,9 @@ async function assertCounterpart(tx: Tx, orgId: string, own: { id: string; direc
       throw e;
     }
   }
-  if (await alreadyPaired(tx, orgId, cp.id, own.id)) throw new AccountingError("COUNTERPART_INVALID");
+  if (!(await counterpartUsable(tx, orgId, cp, own.id, amountCents, transferKeys))) throw new AccountingError("COUNTERPART_INVALID");
+  // Beide Seiten: weder der Gegenumsatz noch der eigene Umsatz darf mit einem dritten Umsatz gepaart sein.
+  if ((await pairedElsewhere(tx, orgId, cp.id, own.id)) || (await pairedElsewhere(tx, orgId, own.id, cp.id))) throw new AccountingError("COUNTERPART_INVALID");
 }
 
 /** Eigene Bankregel der Firma (fremde/unbekannte -> 404). */
@@ -133,7 +179,8 @@ export const categoryTarget: TargetHandler<BankCategoryLine> = {
     if (bankTx.kind === "OWN_RETURN" && category !== undefined && category.direction !== "TRANSFER") throw new AccountingError("CATEGORY_UNUSABLE");
     if (line.counterpartTransactionId !== undefined) {
       if (category === undefined || category.direction !== "TRANSFER") throw new AccountingError("COUNTERPART_INVALID");
-      await assertCounterpart(tx, orgId, bankTx, line.counterpartTransactionId, line.amountCents);
+      const transferKeys = categories.filter((c) => c.direction === "TRANSFER").map((c) => c.key);
+      await assertCounterpart(tx, orgId, bankTx, line.counterpartTransactionId, line.amountCents, transferKeys);
     }
     if (line.ruleId !== undefined) await assertRule(tx, orgId, line.ruleId);
     const draft = planBankCategoryEntry({
