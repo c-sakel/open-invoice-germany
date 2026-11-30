@@ -22,6 +22,7 @@ import { payableBaseCents } from "@/domain/invoice/amounts";
 import { reactivatePayLinkAfterReopenWithinTx } from "@/domain/online-payment/pay-link";
 import { onPaymentChangedKu } from "@/domain/notifications/hooks";
 import { decrementPaidAmount } from "./paid-amount";
+import { enqueuePostingWithinTx } from "@/domain/accounting/posting/enqueue";
 import { PaymentError, type PaymentCreatedBy } from "./payment";
 import { deriveStatusAfterReversal } from "./payment-reversal-status";
 import { reversePaymentInputSchema, type ReversePaymentInput } from "@/schemas/payment-correction";
@@ -54,8 +55,9 @@ async function createReversalRow(
   reason: string,
   paidAt: Date,
   createdBy: PaymentCreatedBy,
+  posting: { orgId: string; actor: string },
 ): Promise<Payment> {
-  return tx.payment.create({
+  const row = await tx.payment.create({
     data: {
       invoiceId,
       amountCents: -amountCents,
@@ -68,6 +70,9 @@ async function createReversalRow(
       createdBy,
     },
   });
+  // Buchhaltung (Outbox): nur eine Buchungsaufgabe je Gegenbuchungszeile, wenn eingeschaltet (A4).
+  await enqueuePostingWithinTx(tx, { orgId: posting.orgId, origin: "PAYMENT", originId: row.id, createdBy: posting.actor });
+  return row;
 }
 
 export interface ReversePaymentWithinTxResult extends ReversePaymentResult {
@@ -136,7 +141,7 @@ export async function reversePaymentWithinTx(
     throw new PaymentError(`Gegenbuchung (${amountCents} Cent) uebersteigt den noch nicht gegengebuchten Betrag (${restCents} Cent).`);
   }
 
-  const reversal = await createReversalRow(tx, inv.id, payment, amountCents, input.reason, reversedAt, createdBy);
+  const reversal = await createReversalRow(tx, inv.id, payment, amountCents, input.reason, reversedAt, createdBy, { orgId: inv.orgId, actor: opts.actor });
   if ((await alreadyReversedCents(tx, payment.id)) > payment.amountCents) {
     throw new PaymentError("Die Zahlung wurde parallel bereits gegengebucht.");
   }
@@ -154,7 +159,7 @@ export async function reversePaymentWithinTx(
     if (skonto) {
       const skontoRest = skonto.amountCents - (await alreadyReversedCents(tx, skonto.id));
       if (skontoRest > 0) {
-        skontoReversal = await createReversalRow(tx, inv.id, skonto, skontoRest, input.reason, reversedAt, createdBy);
+        skontoReversal = await createReversalRow(tx, inv.id, skonto, skontoRest, input.reason, reversedAt, createdBy, { orgId: inv.orgId, actor: opts.actor });
         totalDelta += skontoRest;
       }
     }
