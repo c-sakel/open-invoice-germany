@@ -14,6 +14,7 @@ import { createBankRule } from "@/domain/accounting/bank/rules";
 import { INCOMING_CATEGORY_DIRECTIONS } from "@/domain/accounting/posting/incoming";
 import { usableIncomingCategory } from "@/domain/accounting/incoming/read";
 import { verifyOrgChain } from "@/domain/audit/verify-chain";
+import { closePeriod } from "@/domain/accounting/period";
 import { setupAccountingOrg } from "../helpers/accounting";
 import { mkBankAccountingOrg, type BankAccountingOrg } from "../helpers/bank-accounting";
 
@@ -113,6 +114,26 @@ describe("bookWithdrawal", () => {
   it("Datum: nach morgen -> BOOKING_DATE_INVALID, vor Beginn -> BEFORE_START", async () => {
     expect(await code(bookWithdrawal(soll.orgId, base({ date: "2476-06-20" }), "tester", opts))).toBe("BOOKING_DATE_INVALID");
     expect(await code(bookWithdrawal(soll.orgId, base({ date: "2475-12-31" }), "tester", opts))).toBe("BEFORE_START");
+  });
+
+  it("geschlossene Periode -> PERIOD_CLOSED, nichts gebucht", async () => {
+    const o = await setupAccountingOrg({ year: 2476, enabled: true, name: "Wertabgabe Periode" });
+    for (const m of [1, 2, 3]) await closePeriod(o.orgId, 2476, m, "tester", opts);
+    expect(await code(bookWithdrawal(o.orgId, base(), "tester", opts))).toBe("PERIOD_CLOSED");
+    expect(await entryCount(o.orgId)).toBe(0);
+  });
+
+  it("Replay nach geänderter Kategorie (anderer Steuerschlüssel, anderes Konto) liefert die vorhandene Buchung", async () => {
+    const o = await setupAccountingOrg({ year: 2476, enabled: true, name: "Wertabgabe Replay Stamm" });
+    const raw = base();
+    const first = await bookWithdrawal(o.orgId, raw, "tester", opts);
+    await dbInternal.bookingCategory.update({ where: { orgId_key: { orgId: o.orgId, key: "WERTABGABE_WAREN_19" } }, data: { defaultTaxCode: "UST7" }, select: { id: true } });
+    expect(await bookWithdrawal(o.orgId, raw, "tester", opts)).toMatchObject({ id: first.id, replayed: true });
+    const other = await dbInternal.ledgerAccount.findUniqueOrThrow({ where: { orgId_number: { orgId: o.orgId, number: 8921 } }, select: { id: true } });
+    await dbInternal.bookingCategory.update({ where: { orgId_key: { orgId: o.orgId, key: "WERTABGABE_WAREN_19" } }, data: { ledgerAccountId: other.id }, select: { id: true } });
+    expect(await bookWithdrawal(o.orgId, raw, "tester", opts)).toMatchObject({ id: first.id, replayed: true });
+    expect(await entryCount(o.orgId)).toBe(1);
+    expect(await code(bookWithdrawal(o.orgId, { ...raw, netCents: 10_001 }, "tester", opts))).toBe("IDEMPOTENCY_CONFLICT");
   });
 
   it("Kategorie: unbekannt, keine Wertabgabe, ohne Konto -> WITHDRAWAL_CATEGORY", async () => {

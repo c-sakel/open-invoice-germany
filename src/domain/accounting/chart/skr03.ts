@@ -6,7 +6,7 @@
  * Nicht belegte Nummern stehen nicht in der Liste (nie raten). Eigene Konten legt der Assistent an. Ig. Erwerb 7 %: Nummer in der Liste nicht eindeutig belegt, daher null (Assistent fragt nach).
  * Ergänzung Anlagen/AfA/Wertabgaben (Nummer UND Bezeichnung erneut gegen l10n_de 17.0, SKR03, abgerufen 2026-11-30, geprüft; die Bezeichnungen sind die der Liste).
  * Wertabgabe Waren 7 %: in SKR04 liefert die Liste zwei Konten mit dieser Bezeichnung (4610 und 4616), daher null (Assistent fragt nach). Die neuen Zeilen tragen kein `automatic`, weil die Liste es nicht belegt.
- * Restbuchwert-Konten sind Art EXPENSE (Sollbuchung beim Abgang), obwohl die Liste sie dem Ertragsbereich zuordnet.
+ * Restbuchwert-Konten sind Art EXPENSE (Sollbuchung beim Abgang), auch wenn die Liste 2315/4855 (Buchgewinn) dem Ertragsbereich zuordnet; 2310/6895 sind dort ebenfalls Aufwand.
  * automatic = Automatikkonto (AM): Steuer ergibt sich aus dem Konto, kein BU-Schlüssel im Export.
  * Die Zeilen von SKR03 und SKR04 stehen in gleicher Reihenfolge (gleicher Sachverhalt je Zeile).
  */

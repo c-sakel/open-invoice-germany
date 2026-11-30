@@ -4,7 +4,7 @@
  * UND eingeschalteter Buchhaltung; die Kategorie muss die Richtung WITHDRAWAL haben (`WITHDRAWAL_CATEGORY`).
  *
  * Idempotenz: die Idempotenz-Id des Aufrufers wird mit der Firma zu `SHA-256(orgId:key)` verdichtet und bildet den
- * Herkunftsschlüssel `MANUAL:<hash>` (kollidiert nie mit Handbuchungen derselben Id). Wiederholung mit gleichem Inhalt
+ * Herkunftsschlüssel `MANUAL:<hash>` (kollidiert nie mit Handbuchungen derselben Id). Wiederholung mit gleichem Inhalt der Anfrage
  * liefert die vorhandene Buchung (`replayed`), abweichender Inhalt -> IDEMPOTENCY_CONFLICT.
  */
 import { createHash } from "node:crypto";
@@ -21,7 +21,6 @@ import { assertNotAfterTomorrow, type ManualEntryResult } from "./manual-entry";
 import type { ManualAccount, ManualCategory } from "./posting/manual";
 import { planWithdrawal, WITHDRAWAL_TEXT } from "./posting/withdrawal";
 import { assertBookableWithinTx } from "./journal/bookable";
-import { validateEntryDraft } from "./journal/draft";
 import { writeJournalEntryWithinTx } from "./journal/write";
 
 export type WithdrawalResult = ManualEntryResult;
@@ -71,28 +70,6 @@ async function loadContext(tx: Prisma.TransactionClient, orgId: string, category
   return { category, accounts };
 }
 
-interface FingerLine {
-  accountNumber: number;
-  side: string;
-  amountCents: number;
-  taxCode: string | null;
-  vatKz: string | null;
-  vatBaseCents: number | null;
-  categoryKey: string | null;
-  deductibleBasisPoints: number;
-  text: string | null;
-}
-
-function fingerprint(v: { documentDate: Date; bookingDate: Date; text: string; reason: string | null; lines: readonly FingerLine[] }): string {
-  return JSON.stringify({
-    d: v.documentDate.getTime(),
-    b: v.bookingDate.getTime(),
-    t: v.text,
-    r: v.reason,
-    l: v.lines.map((l) => [l.accountNumber, l.side, l.amountCents, l.taxCode, l.vatKz, l.vatBaseCents, l.categoryKey, l.deductibleBasisPoints, l.text]),
-  });
-}
-
 export async function bookWithdrawal(orgId: string, raw: unknown, actor: string, options: Options = {}): Promise<WithdrawalResult> {
   const input = parseOrThrow(raw);
   const who = typeof actor === "string" ? actor.trim() : "";
@@ -129,19 +106,14 @@ export async function bookWithdrawal(orgId: string, raw: unknown, actor: string,
       const plan = () => planWithdrawal({ category: ctx.category, netCents: input.netCents, day: input.date, accounts: ctx.accounts, reason: input.reason, idempotencyKey: key });
 
       if (existing) {
-        let same: boolean;
-        try {
-          same = fingerprint(existing) === fingerprint(validateEntryDraft(plan()));
-        } catch (e) {
-          if (!(e instanceof AccountingError)) throw e;
-          // Stammdaten haben sich seit der Buchung geändert (z. B. Kategorie archiviert): Vergleich anhand der Eingabe.
-          const day = berlinMidnight(Number(input.date.slice(0, 4)), Number(input.date.slice(5, 7)), Number(input.date.slice(8, 10)));
-          same =
-            existing.documentDate.getTime() === day.getTime() &&
-            existing.reason === input.reason &&
-            existing.text === WITHDRAWAL_TEXT &&
-            existing.lines.some((l) => l.categoryKey === input.categoryKey && l.side === "C" && l.amountCents === input.netCents);
-        }
+        // Replay: Vergleich mit dem Inhalt der Anfrage (Tag, Begründung, Kategorie, Netto), nicht mit einer Neuplanung aus
+        // den aktuellen Stammdaten; spätere Änderungen an Kategorie oder Konto machen dieselbe Anfrage nicht zum Konflikt.
+        const day = berlinMidnight(Number(input.date.slice(0, 4)), Number(input.date.slice(5, 7)), Number(input.date.slice(8, 10)));
+        const same =
+          existing.documentDate.getTime() === day.getTime() &&
+          existing.reason === input.reason &&
+          existing.text === WITHDRAWAL_TEXT &&
+          existing.lines.some((l) => l.categoryKey === input.categoryKey && l.side === "C" && l.amountCents === input.netCents);
         if (!same) throw new AccountingError("IDEMPOTENCY_CONFLICT");
         const total = existing.lines.filter((l) => l.side === "D").reduce((s, l) => s + l.amountCents, 0);
         return { id: existing.id, fiscalYear: existing.fiscalYear, seq: existing.seq, originKey: existing.originKey, totalCents: total, bookingDate: existing.bookingDate, replayed: true };
