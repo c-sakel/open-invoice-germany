@@ -31,6 +31,7 @@ import { datevStatus } from "@/domain/export/datev/late";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { countMissingReceipts } from "@/domain/accounting/bank/receipts";
 import { RECEIPT_MISSING_NOTIFY_DAYS } from "@/domain/accounting/constants";
+import { checkReportDueNotifications } from "@/domain/accounting/report/vat/due-notify";
 
 const DUNNABLE_STATUSES = new Set(["FINALIZED", "SENT", "PARTIALLY_PAID"]);
 const QUOTE_EXPIRING_WINDOW_DAYS = 3;
@@ -300,6 +301,13 @@ export async function runNotificationsJob(now: Date = new Date(), opts: RunNotif
         if (created > 0) result.byType.BASE_RATE_MISSING = (result.byType.BASE_RATE_MISSING ?? 0) + created;
       } catch (e) {
         result.errors.push({ orgId: org.id, message: `Basiszinssatz: ${e instanceof Error ? e.message : String(e)}` });
+      }
+      try {
+        const due = await checkReportDueNotifications(org.id, now, enabled);
+        if (due.VAT_RETURN_DUE > 0) result.byType.VAT_RETURN_DUE = (result.byType.VAT_RETURN_DUE ?? 0) + due.VAT_RETURN_DUE;
+        if (due.ZM_DUE > 0) result.byType.ZM_DUE = (result.byType.ZM_DUE ?? 0) + due.ZM_DUE;
+      } catch (e) {
+        result.errors.push({ orgId: org.id, message: `Meldefristen: ${e instanceof Error ? e.name : "Fehler"}` });
       }
       try {
         await processIncomingDue(org.id, now, enabled, result.byType);
