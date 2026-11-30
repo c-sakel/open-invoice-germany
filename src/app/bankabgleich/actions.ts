@@ -10,6 +10,8 @@ import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-sessio
 import { describeError } from "@/lib/safe-error";
 import { NotFoundError } from "@/domain/errors";
 import { PaymentError } from "@/domain/invoice/payment";
+import { AccountingError } from "@/domain/accounting/errors";
+import { accountingErrorText } from "@/components/accounting/accounting-ui";
 import { BankAllocationError, BankConflictError } from "@/domain/bank/errors";
 import { confirmBankMatch, confirmUnambiguous, ignoreBankTransaction, reopenBankTransaction, undoBankMatch } from "@/domain/bank/confirm";
 import { confirmBankReturn } from "@/domain/bank/return";
@@ -29,6 +31,7 @@ async function run<T>(fn: (ctx: Ctx) => Promise<T>): Promise<BankActionResult<T>
     return { ok: true, data };
   } catch (e) {
     if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
+    if (e instanceof AccountingError) return { ok: false, error: accountingErrorText(e.code) };
     if (e instanceof BankConflictError || e instanceof BankAllocationError || e instanceof PaymentError || e instanceof NotFoundError) {
       return { ok: false, error: e.message };
     }

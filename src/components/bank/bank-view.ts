@@ -6,6 +6,8 @@ import { maskIban } from "@/lib/iban";
 import type { BankMatchRow, BankTransactionRow } from "@/domain/bank/list";
 import { providerPayoutHint, type Suggestion } from "@/domain/bank/match";
 import type { ReturnSuggestion } from "@/domain/bank/return";
+import { parseDecimalInput } from "@/lib/money";
+import type { BankAssignmentLineInput } from "@/schemas/bank-accounting";
 
 export type BankActionResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -27,6 +29,44 @@ export interface BankSuggestionView {
   confidence: "SICHER" | "MOEGLICH";
   reasons: string[];
   restCents: number;
+}
+
+/** Zuordnung (ASSIGN) eines Umsatzes fuer die Liste mit Ruecknahme. */
+export interface BankAssignmentView {
+  id: string;
+  target: string;
+  amountCents: number;
+  categoryKey: string | null;
+  categoryName: string | null;
+  taxCode: string | null;
+  incomingInvoiceId: string | null;
+  counterpartTransactionId: string | null;
+  text: string | null;
+  /** Wurde per Gegenbuchung zurueckgenommen. */
+  undone: boolean;
+  createdAt: string;
+}
+
+/** Beleg-Vorschlag fuer einen Umsatz (Eingangsrechnung, ggf. mit Skonto). */
+export interface DebitSuggestionView {
+  incomingInvoiceId: string;
+  target: "INCOMING_PAYMENT" | "INCOMING_PAID";
+  number: string | null;
+  supplierName: string | null;
+  paymentCents: number;
+  skontoCents: number;
+  openCents: number;
+  reasons: string[];
+}
+
+/** Vorschlag einer Buchungsregel (Kategorie); die Zuordnung bestaetigt immer ein Mensch. */
+export interface RuleSuggestionView {
+  ruleId: string;
+  ruleName: string;
+  categoryKey: string;
+  categoryName: string;
+  taxCode: string | null;
+  autoBook: boolean;
 }
 
 export interface BankRowView {
@@ -51,6 +91,12 @@ export interface BankRowView {
   payoutHint: string | null;
   /** Herkunft des Imports: Datei-Upload oder Kontoabruf (nur gesetzt, wenn bekannt). */
   origin?: "UPLOAD" | "FINTS";
+  /** REGULAR oder OWN_RETURN (Rueckgabe einer eigenen Zahlung: nie einer Kundenrechnung zuordenbar). */
+  kind?: "REGULAR" | "OWN_RETURN";
+  /** Nur bei eingeschalteter Buchhaltung. */
+  debitSuggestions?: DebitSuggestionView[];
+  ruleSuggestion?: RuleSuggestionView | null;
+  assignments?: BankAssignmentView[];
 }
 
 export function toBankRowView(
@@ -117,7 +163,113 @@ export const IMPORT_WARNING_LABELS: Record<string, string> = {
   NOTHING_NEW: "Die Datei enthält keine neuen Umsätze.",
   NON_EUR: "Die Datei enthält Umsätze in Fremdwährung. Sie werden nur mit Rechnungen in derselben Währung zugeordnet.",
   RETURNS: "Die Datei enthält Rückbuchungen. Sie werden als „Rückbuchung – prüfen“ geführt und nie als Zahlung gebucht.",
+  BALANCE_OUT_OF_RANGE: "Die Datei enthält Kontosalden außerhalb des zulässigen Bereichs. Diese Salden wurden verworfen und fehlen im Saldo-Abgleich.",
 };
+
+/** Hinweis, wenn ein Bankkonto kein Geldkonto hat (Zahlungen warten unter „Buchungen klären“). */
+export const MISSING_BANK_LINK_TEXT =
+  "Für dieses Bankkonto ist kein Geldkonto hinterlegt. Zahlungen und Zuordnungen dieses Kontos werden nicht gebucht (Bankverbindung der Zahlung fehlt), bis in den Einstellungen unter Geldkonten die IBAN eingetragen ist.";
+
+/** Fester Hinweis der Buchhaltungsseiten. */
+export const BANK_DISCLAIMER = "Vorerfassung, verbindlich ist die Buchführung der Kanzlei.";
+
+export const INCOMING_REASON_LABELS: Record<string, string> = {
+  NUMBER: "Belegnummer im Verwendungszweck",
+  IBAN: "Bekanntes Konto des Lieferanten",
+  AMOUNT: "Betrag passt",
+  SKONTO: "Betrag passt mit Skonto",
+  NAME: "Name passt",
+  DATE_FAR: "Belegdatum weit entfernt",
+};
+
+export function incomingReasonLabel(code: string): string {
+  return INCOMING_REASON_LABELS[code] ?? code;
+}
+
+export const ASSIGN_TARGET_LABELS: Record<string, string> = {
+  INCOMING_PAYMENT: "Zahlung auf Beleg",
+  INCOMING_PAID: "Beleg bezahlt gebucht",
+  CATEGORY: "Kategorie",
+  CASH: "Kasse",
+};
+
+export function assignTargetLabel(target: string): string {
+  return ASSIGN_TARGET_LABELS[target] ?? target;
+}
+
+/** Arten einer Zeile im Zuordnungsdialog (Rechnungen laufen ueber „Rechnung zuordnen“). */
+export const ASSIGN_LINE_KINDS = ["RECEIPT", "CATEGORY", "PRIVATE", "TAX", "TRANSFER", "CASH"] as const;
+export type AssignLineKind = (typeof ASSIGN_LINE_KINDS)[number];
+
+export const ASSIGN_LINE_KIND_LABELS: Record<AssignLineKind, string> = {
+  RECEIPT: "Beleg (Eingangsrechnung)",
+  CATEGORY: "Kategorie",
+  PRIVATE: "Privat",
+  TAX: "Steuer",
+  TRANSFER: "Umbuchung (Gegenumsatz)",
+  CASH: "Kasse",
+};
+
+/** Kategorie-Richtungen je Zeilenart (Kategorie: Einnahme/Ausgabe, sonst die gleichnamige Richtung). */
+export function categoryDirectionsFor(kind: AssignLineKind): readonly string[] {
+  if (kind === "CATEGORY") return ["INCOME", "EXPENSE"];
+  if (kind === "PRIVATE") return ["PRIVATE"];
+  if (kind === "TAX") return ["TAX"];
+  if (kind === "TRANSFER") return ["TRANSFER"];
+  return [];
+}
+
+/** Zeilen, die fuer einen Umsatz in Frage kommen (Rueckgabe eigener Zahlung: nur Umbuchung/Kategorie der Art Umbuchung). */
+export function assignKindsFor(row: Pick<BankRowView, "kind">): AssignLineKind[] {
+  return row.kind === "OWN_RETURN" ? ["TRANSFER"] : [...ASSIGN_LINE_KINDS];
+}
+
+export interface AssignLineDraft {
+  key: string;
+  kind: AssignLineKind;
+  amountInput: string;
+  incomingInvoiceId?: string;
+  receiptTarget?: "INCOMING_PAYMENT" | "INCOMING_PAID";
+  skontoInput?: string;
+  categoryKey?: string;
+  taxCode?: string;
+  counterpartTransactionId?: string;
+  cashBookId?: string;
+}
+
+/** Eine Entwurfszeile in die Eingabe der Domain; Betrag ueber `parseDecimalInput` (nie `parseFloat`). */
+export function draftToLine(d: AssignLineDraft): { ok: true; line: BankAssignmentLineInput; cents: number } | { ok: false; error: string } {
+  const cents = parseDecimalInput(d.amountInput, 2);
+  if (cents === null || cents <= 0) return { ok: false, error: "Bitte einen Betrag größer 0 eingeben." };
+  if (d.kind === "RECEIPT") {
+    if (!d.incomingInvoiceId || !d.receiptTarget) return { ok: false, error: "Bitte einen Beleg wählen." };
+    if (d.receiptTarget === "INCOMING_PAID") return { ok: true, cents, line: { target: "INCOMING_PAID", incomingInvoiceId: d.incomingInvoiceId, amountCents: cents } };
+    const skonto = d.skontoInput && d.skontoInput.trim() !== "" ? parseDecimalInput(d.skontoInput, 2) : 0;
+    if (skonto === null || skonto < 0) return { ok: false, error: "Ungültiger Skonto-Betrag." };
+    return { ok: true, cents, line: { target: "INCOMING_PAYMENT", incomingInvoiceId: d.incomingInvoiceId, amountCents: cents, skontoCents: skonto } };
+  }
+  if (d.kind === "CASH") {
+    if (!d.cashBookId) return { ok: false, error: "Bitte ein Kassenbuch wählen." };
+    return { ok: true, cents, line: { target: "CASH", cashBookId: d.cashBookId, amountCents: cents } };
+  }
+  if (!d.categoryKey) return { ok: false, error: "Bitte eine Kategorie wählen." };
+  return {
+    ok: true,
+    cents,
+    line: {
+      target: "CATEGORY",
+      categoryKey: d.categoryKey,
+      amountCents: cents,
+      ...(d.taxCode ? { taxCode: d.taxCode as Extract<BankAssignmentLineInput, { target: "CATEGORY" }>["taxCode"] } : {}),
+      ...(d.kind === "TRANSFER" && d.counterpartTransactionId ? { counterpartTransactionId: d.counterpartTransactionId } : {}),
+    },
+  };
+}
+
+/** Rest nach den Zeilen (kann negativ sein = Ueberzuordnung); ungueltige Betraege zaehlen 0. */
+export function restAfter(rest: number, drafts: readonly AssignLineDraft[]): number {
+  return rest - drafts.reduce((s, d) => s + Math.max(0, parseDecimalInput(d.amountInput, 2) ?? 0), 0);
+}
 
 export const SKIPPED_REASON_LABELS: Record<string, string> = {
   NOT_BOOKED: "nicht gebuchte Umsätze",

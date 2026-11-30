@@ -407,6 +407,16 @@ export async function getIncomingAccounting(orgId: string, id: string, opts: Inc
   if (!enabled) reverseBlockers.push("NOT_ENABLED");
   if (row.bookedEntryId === null) reverseBlockers.push("INCOMING_NOT_BOOKED");
   if (paymentViews.some((p) => p.active)) reverseBlockers.push("PAYMENTS_EXIST");
+  // Über Bank oder Kasse bezahlt (Buchungsart BANK|CASH oder aktive Bankzuordnung): Korrektur nur über die Zuordnung.
+  if (row.bookedEntryId !== null) {
+    const viaMode = row.bookingMode === "BANK" || row.bookingMode === "CASH";
+    const viaAssignment =
+      viaMode ||
+      (await dbInternal.bankAssignment.count({
+        where: { orgId, kind: "ASSIGN", undoneBy: { is: null }, OR: [{ journalEntryId: row.bookedEntryId }, { incomingInvoiceId: id }] },
+      })) > 0;
+    if (viaAssignment) reverseBlockers.push("BOOKED_VIA_BANK");
+  }
 
   const hints: IncomingAccountingHint[] = [];
   const entertainment = entertainmentSplitHint(lines);

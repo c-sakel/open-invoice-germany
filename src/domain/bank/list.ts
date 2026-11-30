@@ -138,6 +138,10 @@ export const BANK_TABS = ["OPEN", "PARTIAL", "MATCHED", "IGNORED", "RETURN"] as 
 export type BankTab = (typeof BANK_TABS)[number];
 export const BANK_PAGE_SIZE = 50;
 
+/** Filter der Richtung in der Oberflaeche: Eingaenge (CRDT), Ausgaenge (DBIT) oder alle. */
+export const BANK_DIRECTION_FILTERS = ["ALL", "CRDT", "DBIT"] as const;
+export type BankDirectionFilter = (typeof BANK_DIRECTION_FILTERS)[number];
+
 /** Der Reiter „Rueckgaben" fasst offene und erledigte Rueckbuchungen zusammen. */
 const TAB_STATUSES: Record<BankTab, string[]> = {
   OPEN: ["OPEN"],
@@ -157,15 +161,16 @@ export interface BankPage {
 }
 
 /** Eine Seite Umsaetze fuer die Oberflaeche (50 je Seite) samt Zuordnungen und Zaehlern je Reiter. */
-export async function listBankPage(orgId: string, tab: BankTab, page: number): Promise<BankPage> {
-  const grouped = await dbInternal.bankTransaction.groupBy({ by: ["status"], where: { orgId }, _count: { _all: true } });
+export async function listBankPage(orgId: string, tab: BankTab, page: number, direction: BankDirectionFilter = "ALL"): Promise<BankPage> {
+  const directionWhere = direction === "ALL" ? {} : { direction };
+  const grouped = await dbInternal.bankTransaction.groupBy({ by: ["status"], where: { orgId, ...directionWhere }, _count: { _all: true } });
   const byStatus = new Map(grouped.map((g) => [g.status, g._count._all]));
   const counts = Object.fromEntries(BANK_TABS.map((t) => [t, TAB_STATUSES[t].reduce((s, st) => s + (byStatus.get(st) ?? 0), 0)])) as Record<BankTab, number>;
   const total = counts[tab];
   const pageCount = Math.max(1, Math.ceil(total / BANK_PAGE_SIZE));
   const current = Math.min(Math.max(1, Math.trunc(page) || 1), pageCount);
   const rows = await dbInternal.bankTransaction.findMany({
-    where: { orgId, status: { in: TAB_STATUSES[tab] } },
+    where: { orgId, ...directionWhere, status: { in: TAB_STATUSES[tab] } },
     select: BANK_TRANSACTION_SELECT,
     orderBy: [{ bookingDate: "desc" }, { id: "desc" }],
     take: BANK_PAGE_SIZE,
