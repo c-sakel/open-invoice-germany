@@ -22,6 +22,7 @@ import { readArchiveFile, sha256Hex } from "@/lib/archive/storage";
 import { AUDIT_EXPORT_MAX_INCOMING, AUDIT_EXPORT_MAX_INCOMING_BYTES, AUDIT_EXPORT_PER_MINUTE } from "@/domain/incoming/limits";
 import { effectiveHeader, hasSeparateXml, incomingStem, INCOMING_EXPORT_SELECT, originalExtension, separateXmlFileName } from "@/domain/incoming/export-rows";
 import { berlinDayEnd, berlinMidnight, berlinParts } from "@/lib/berlin-time";
+import { periodRange } from "@/domain/accounting/report/deadlines";
 import { verifyOrgChain } from "@/domain/audit/verify-chain";
 import { buyerSnapshotSchema } from "@/schemas";
 import {
@@ -222,7 +223,7 @@ export const BANK_CASH_TABLES: readonly TableDef[] = [
 export const ASSET_TAX_TABLES: readonly TableDef[] = [
   { file: "anlagen.csv", name: "Anlagegueter", description: "Anlagegueter der Firma mit Anschaffungsdatum bis Ende des Zeitraums (auch stornierte und abgegangene; Anschaffungskosten, Methode, Konto, Altbestand); Notizen sind nicht enthalten", columns: ASSET_COLUMNS },
   { file: "anlagen_ereignisse.csv", name: "Anlageereignisse", description: "Ereignisse der Anlagegueter mit Datum im Zeitraum: Jahres-AfA (art DEPRECIATION, je Lauf eine Buchung), Abgang (DISPOSAL), Storno des Anlageguts (CANCEL) und Gegenbuchung einer AfA (REVERSAL, storno_von nennt die stornierte AfA); buchung = Journalbuchung jahr-nr", columns: ASSET_EVENT_COLUMNS },
-  { file: "steuermeldungen.csv", name: "Steuermeldungen", description: "Als uebermittelt markierte Meldungen (USTVA, ZM, EUER, SVZ) mit Erfassungszeitpunkt im Zeitraum: festgehaltene Werte als JSON samt SHA-256 der Werte und der Quellbuchungen; eine Berichtigung ist eine eigene Zeile (ersetzt_meldung)", columns: TAX_REPORT_COLUMNS },
+  { file: "steuermeldungen.csv", name: "Steuermeldungen", description: "Als uebermittelt markierte Meldungen (USTVA, ZM, EUER, SVZ), deren Meldezeitraum (Monat, Quartal oder Jahr) den Zeitraum beruehrt: festgehaltene Werte als JSON samt SHA-256 der Werte und der Quellbuchungen; eine Berichtigung ist eine eigene Zeile (ersetzt_meldung)", columns: TAX_REPORT_COLUMNS },
   { file: "euer_jahreszuordnung.csv", name: "EUER Jahreszuordnung", description: "Entscheidungen zur Jahreszuordnung von Zahlungen um den Jahreswechsel (10-Tage-Regel, Paragraph 11 EStG) zu Buchungen mit Buchungsdatum im Zeitraum; ein Widerruf ist eine eigene Zeile (widerruf_von nennt die widerrufene Entscheidung)", columns: EUER_YEAR_COLUMNS },
 ];
 
@@ -326,7 +327,7 @@ const README = [
   "anlagen.csv nennt alle Anlagegueter mit Anschaffungsdatum bis Ende des Zeitraums (auch stornierte und abgegangene), anlagen_ereignisse.csv die",
   "Ereignisse mit Datum im Zeitraum (Jahres-AfA, Abgang, Storno, Gegenbuchung einer AfA; buchung = jahr-nr aus journal.csv). Die Jahres-AfA-Laeufe",
   "stehen zusaetzlich mit Summe und Anzahl im Aenderungsprotokoll (entity DEPRECIATION_RUN). steuermeldungen.csv enthaelt die als uebermittelt",
-  "markierten Meldungen (Erfassungszeitpunkt im Zeitraum) mit den festgehaltenen Werten als JSON (werte_json) und deren SHA-256; eine Berichtigung ist eine",
+  "markierten Meldungen (Meldezeitraum im Zeitraum, nicht der Erfassungszeitpunkt) mit den festgehaltenen Werten als JSON (werte_json) und deren SHA-256; eine Berichtigung ist eine",
   "eigene Zeile. euer_jahreszuordnung.csv enthaelt die Entscheidungen zur Jahreszuordnung von Zahlungen um den Jahreswechsel (10-Tage-Regel) zu Buchungen",
   "im Zeitraum; ein Widerruf ist eine eigene Zeile. Notizen zu Anlagegut und Meldung sind nie enthalten. Die Werte sind unveraendert uebernommen (ohne Formelschutz).",
   "",
@@ -511,6 +512,18 @@ async function writeJournalTables(
   }
 }
 
+/** Meldezeitraum (Monat `MM`, Quartal `Qn`, sonst das ganze Jahr: EUER, SVZ) als Berliner Tage ueberschneidet das Fenster? */
+function reportPeriodOverlaps(year: number, periodKey: string, window: { gte: Date; lte: Date }): boolean {
+  let from = berlinMidnight(year, 1, 1);
+  let to = berlinMidnight(year + 1, 1, 1);
+  if (/^(0[1-9]|1[0-2])$/.test(periodKey) || /^Q[1-4]$/.test(periodKey)) {
+    const r = periodRange(year, periodKey);
+    from = r.from;
+    to = r.to;
+  }
+  return from.getTime() <= window.lte.getTime() && to.getTime() > window.gte.getTime();
+}
+
 /** Schreibt Anlagegueter, Anlageereignisse, festgehaltene Meldungen und 10-Tage-Entscheidungen (seitenweise, Speicher flach). */
 async function writeAssetTaxTables(orgId: string, window: { gte: Date; lte: Date }, add: (file: string, values: CsvValue[]) => Promise<void>): Promise<void> {
   const PAGE = 500;
@@ -568,7 +581,7 @@ async function writeAssetTaxTables(orgId: string, window: { gte: Date; lte: Date
   let reportCursor: string | undefined;
   for (;;) {
     const page = await dbInternal.taxReportSnapshot.findMany({
-      where: { orgId, createdAt: window },
+      where: { orgId, year: { gte: berlinParts(window.gte).year, lte: berlinParts(window.lte).year } },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       take: 200,
       ...(reportCursor ? { cursor: { id: reportCursor }, skip: 1 } : {}),
@@ -577,6 +590,7 @@ async function writeAssetTaxTables(orgId: string, window: { gte: Date; lte: Date
     if (page.length === 0) break;
     reportCursor = page[page.length - 1].id;
     for (const r of page) {
+      if (!reportPeriodOverlaps(r.year, r.periodKey, window)) continue;
       await add("steuermeldungen.csv", [
         r.id, r.kind, r.year, r.periodKey, r.formVersion, r.valuesJson, r.valuesSha256, r.sourceSha256, yn(r.partial), yn(r.corrected), r.supersedesId, r.createdBy, formatDateTimeDe(r.createdAt),
       ]);

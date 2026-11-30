@@ -728,7 +728,9 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Anlagen, AfA, Meldungen und 10-Ta
     const onlyY = await exportOf(o.orgId, `${Y}-01-01`, `${Y}-12-31`);
     expect(parse(onlyY.read("anlagen.csv"))).toHaveLength(2);
     expect(parse(onlyY.read("anlagen_ereignisse.csv"))).toHaveLength(2);
-    expect(parse(onlyY.read("steuermeldungen.csv"))).toHaveLength(1);
+    // Meldung fuer 2487, erfasst 2489: gehoert in den Export 2487 (Meldezeitraum), nicht in den Export 2489.
+    expect(parse(onlyY.read("steuermeldungen.csv"))).toHaveLength(2);
+    expect(parse((await exportOf(o.orgId, `${NEXT + 1}-01-01`, `${NEXT + 1}-12-31`)).read("steuermeldungen.csv"))).toHaveLength(1);
     expect(parse(onlyY.read("euer_jahreszuordnung.csv"))).toHaveLength(1);
     const before = await exportOf(o.orgId, `${Y - 1}-01-01`, `${Y - 1}-12-31`);
     expect(parse(before.read("anlagen.csv"))).toHaveLength(1);
