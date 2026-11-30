@@ -147,8 +147,7 @@ describe("Bankbuchung auf Kategorie", () => {
     expectCode(() => plan({ direction: "CRDT", categoryKey: "BUEROBEDARF" }), "BANK_DIRECTION_MISMATCH");
   });
 
-  it("ASSET, archiviert, unbekannt, ohne Konto -> CATEGORY_UNUSABLE", () => {
-    expectCode(() => plan({ categoryKey: "ANLAGE_PKW" }), "CATEGORY_UNUSABLE");
+  it("archiviert, unbekannt, ohne Konto -> CATEGORY_UNUSABLE", () => {
     expectCode(() => plan({ category: { ...cat("BUEROBEDARF")!, archived: true } }), "CATEGORY_UNUSABLE");
     expectCode(() => plan({ category: { ...cat("BUEROBEDARF")!, accountNumber: null } }), "CATEGORY_UNUSABLE");
     expectCode(() => plan({ category: undefined }), "CATEGORY_UNUSABLE");
@@ -193,8 +192,36 @@ describe("Bankbuchung auf Kategorie", () => {
   it("bankCategoryUsable spiegelt die Prüfung ohne Fehler", () => {
     expect(bankCategoryUsable(cat("BANKGEBUEHREN"), accounts, "DBIT")).toBe(true);
     expect(bankCategoryUsable(cat("BANKGEBUEHREN"), accounts, "CRDT")).toBe(false);
-    expect(bankCategoryUsable(cat("ANLAGE_PKW"), accounts, "DBIT")).toBe(false);
+    expect(bankCategoryUsable(cat("ANLAGE_PKW"), accounts, "DBIT")).toBe(true);
+    expect(bankCategoryUsable(cat("ANLAGE_PKW"), accounts, "CRDT")).toBe(false);
     expect(bankCategoryUsable(undefined, accounts, "DBIT")).toBe(false);
+  });
+});
+
+describe("Anlagenkauf als Bankziel (Plan 24d D8)", () => {
+  it("DBIT „Anlagenkauf Büroeinrichtung“ 1.190,00: D 0420 1.000,00 / D Vorsteuer 190,00 Kz 66 / C Bank 1.190,00", () => {
+    const d = plan({ categoryKey: "ANLAGE_BUEROEINRICHTUNG", amountCents: 119_000 });
+    expect(d.lines).toEqual([
+      expect.objectContaining({ accountNumber: 420, side: "D", amountCents: 100_000, taxCode: "VST19", categoryKey: "ANLAGE_BUEROEINRICHTUNG" }),
+      expect.objectContaining({ accountNumber: 1576, side: "D", amountCents: 19_000, taxCode: "VST19", vatKz: "66" }),
+      expect.objectContaining({ accountNumber: 1200, side: "C", amountCents: 119_000 }),
+    ]);
+    expect(checked(d).totalCents).toBe(119_000);
+  });
+
+  it("Vorsteuer wie eine Ausgabe: gleiche Zeilen wie eine EXPENSE-Kategorie mit demselben Schlüssel", () => {
+    const asset = plan({ categoryKey: "ANLAGE_BGA", amountCents: 59_500 });
+    const expense = plan({ categoryKey: "BUEROBEDARF", amountCents: 59_500, taxCode: "VST19" });
+    const shape = (x: JournalEntryDraft) => x.lines.map((l) => [l.side, l.amountCents, l.taxCode ?? null, l.vatKz ?? null]);
+    expect(shape(asset)).toEqual(shape(expense));
+    expect(asset.lines[0]).toMatchObject({ accountNumber: 300, side: "D", amountCents: 50_000 });
+    const noTax = plan({ categoryKey: "ANLAGE_BGA", amountCents: 10_000, taxCode: "NO_VST" });
+    expect(noTax.lines).toEqual([expect.objectContaining({ accountNumber: 300, side: "D", amountCents: 10_000 }), expect.objectContaining({ accountNumber: 1200, side: "C", amountCents: 10_000 })]);
+  });
+
+  it("nur DBIT: Anlagenkauf als Einnahme (CRDT) -> BANK_DIRECTION_MISMATCH; Ausgangsschlüssel -> VALIDATION", () => {
+    expectCode(() => plan({ direction: "CRDT", categoryKey: "ANLAGE_PKW" }), "BANK_DIRECTION_MISMATCH");
+    expectCode(() => plan({ categoryKey: "ANLAGE_PKW", taxCode: "UST19" }), "VALIDATION");
   });
 });
 

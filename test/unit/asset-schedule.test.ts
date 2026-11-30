@@ -231,6 +231,13 @@ describe("aveurGroupTotals", () => {
     expect(aveurGroupTotals(cancelled, 2027).total).toEqual({ beginCents: 0, additionsCents: 0, afaCents: 0, disposalsCents: 0, endCents: 0 });
   });
 
+  it("Altbestand (Übernahme 09/2026, Restbuchwert 500,00): im Übernahmejahr Buchwert zu Beginn, kein Zugang", () => {
+    const opening = [{ group: "OFFICE" as const, basisCents: 50_000, acquisitionDate: d(2026, 9, 1), takeover: true, events: [dep("o1", 2026, 28_571)] }];
+    expect(aveurGroupTotals(opening, 2026).OFFICE).toEqual({ beginCents: 50_000, additionsCents: 0, afaCents: 28_571, disposalsCents: 0, endCents: 21_429 });
+    expect(aveurGroupTotals(opening, 2027).OFFICE).toEqual({ beginCents: 21_429, additionsCents: 0, afaCents: 0, disposalsCents: 0, endCents: 21_429 });
+    expect(aveurGroupTotals(opening, 2025).total).toEqual({ beginCents: 0, additionsCents: 0, afaCents: 0, disposalsCents: 0, endCents: 0 });
+  });
+
   it("Ende des Vorjahres = Beginn des Folgejahres; Ende = Buchwert am 31.12.", () => {
     const t26 = aveurGroupTotals(assets, 2026);
     const t27 = aveurGroupTotals(assets, 2027);

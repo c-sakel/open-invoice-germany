@@ -72,6 +72,8 @@ export type ReportYearQuery = z.infer<typeof reportYearQuerySchema>;
 export const vatPeriodQuerySchema = reportYearQuerySchema.extend({ period: reportPeriodKeySchema });
 export type VatPeriodQuery = z.infer<typeof vatPeriodQuerySchema>;
 
+const TAKEOVER_MESSAGE = "Übernahmemonat: Format JJJJ-MM";
+
 const assetCommon = {
   name: nameSchema,
   group: z.enum(ASSET_GROUPS),
@@ -96,8 +98,12 @@ export const fixedAssetCreateSchema = z
       ledgerAccountId: idSchema,
       ...assetCommon,
     }),
+    // Altbestand: echtes Anschaffungsdatum und echte Anschaffungskosten, Restbuchwert zum Übernahmetag (Buchführungsbeginn bzw.
+    // 1. des Übernahmemonats), Restmonate ab dem Übernahmemonat.
     z.object({
       source: z.literal("OPENING"),
+      costCents: positiveCents,
+      takeoverMonth: z.string(TAKEOVER_MESSAGE).regex(/^\d{4}-(0[1-9]|1[0-2])$/, TAKEOVER_MESSAGE).optional(),
       openingBookValueCents: positiveCents,
       openingRemainingMonths: z.number("Restmonate: ganze Monate von 1 bis 600").int("Restmonate: ganze Monate von 1 bis 600").min(1, "Restmonate: ganze Monate von 1 bis 600").max(600, "Restmonate: ganze Monate von 1 bis 600"),
       ledgerAccountId: idSchema,
@@ -108,6 +114,9 @@ export const fixedAssetCreateSchema = z
   .superRefine((v, ctx) => {
     if (v.method === "LINEAR" && v.usefulLifeMonths === undefined) {
       ctx.addIssue({ code: "custom", path: ["usefulLifeMonths"], message: "Nutzungsdauer: bei linearer Abschreibung erforderlich" });
+    }
+    if (v.source === "OPENING" && v.openingBookValueCents > v.costCents) {
+      ctx.addIssue({ code: "custom", path: ["openingBookValueCents"], message: "Restbuchwert: höchstens die Anschaffungskosten" });
     }
     if (v.method !== "LINEAR" && v.usefulLifeMonths !== undefined) {
       ctx.addIssue({ code: "custom", path: ["usefulLifeMonths"], message: "Nutzungsdauer: nur bei linearer Abschreibung" });
@@ -169,11 +178,15 @@ export const tenDayDecisionSchema = z.object({
 });
 export type TenDayDecisionInput = z.infer<typeof tenDayDecisionSchema>;
 
-/** Voranmeldungszeitraum, Dauerfrist und Sondervorauszahlung eines Jahres (nur Oberflaeche). */
+/**
+ * Voranmeldungszeitraum, Dauerfrist und Sondervorauszahlung eines Jahres (nur Oberflaeche). `reason` ist Pflicht, wenn die
+ * Sondervorauszahlung nach einer markierten USt-Meldung des Jahres geaendert wird (abweichende Festsetzung).
+ */
 export const fiscalYearVatSchema = z.object({
   vatPeriod: z.enum(FISCAL_VAT_PERIODS),
   permanentExtension: z.boolean("Dauerfristverlängerung: Ja oder Nein"),
   specialPrepaymentCents: nonNegativeCents.optional(),
+  reason: reasonSchema.optional(),
 });
 export type FiscalYearVatInput = z.infer<typeof fiscalYearVatSchema>;
 

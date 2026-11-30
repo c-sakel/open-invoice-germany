@@ -138,6 +138,11 @@ export function bookValueAt(asset: AssetBasisFacts, events: readonly AssetEventF
 export interface AveurAsset extends AssetBasisFacts {
   group: AssetGroup;
   events: readonly AssetEventFact[];
+  /**
+   * Altbestand: `acquisitionDate` ist der Übernahmetag, `basisCents` der Restbuchwert. Im Übernahmejahr zählt er als Buchwert zu
+   * Beginn, nicht als Zugang (das Gut war vor der Übernahme schon im Betriebsvermögen).
+   */
+  takeover?: boolean;
 }
 
 export interface AveurRow {
@@ -157,7 +162,8 @@ function eventYear(e: AssetEventFact): number {
 }
 
 /**
- * Gruppensummen für den Anlagenspiegel des Jahres: Beginn (Buchwert 31.12. Vorjahr), Zugänge (Basis im Anschaffungsjahr),
+ * Gruppensummen für den Anlagenspiegel des Jahres: Beginn (Buchwert 31.12. Vorjahr; Altbestand im Übernahmejahr: Restbuchwert),
+ * Zugänge (Basis im Anschaffungsjahr, nie bei Altbestand),
  * AfA des Jahres, Abgänge (Restbuchwert zum Abgang) und Ende. Stornierte Anlagegüter zählen erst ab dem Jahr der Stornierung nicht mehr.
  */
 export function aveurGroupTotals(assets: readonly AveurAsset[], year: number): AveurTotals {
@@ -177,8 +183,9 @@ export function aveurGroupTotals(assets: readonly AveurAsset[], year: number): A
     const afaBefore = depreciation.filter((e) => eventYear(e) < year).reduce((s, e) => s + e.amountCents, 0);
     const afaYear = depreciation.filter((e) => eventYear(e) === year).reduce((s, e) => s + e.amountCents, 0);
     const row = emptyRow();
-    row.beginCents = acqYear < year ? asset.basisCents - afaBefore : 0;
-    row.additionsCents = acqYear === year ? asset.basisCents : 0;
+    const takeover = asset.takeover === true;
+    row.beginCents = acqYear < year || (takeover && acqYear === year) ? asset.basisCents - afaBefore : 0;
+    row.additionsCents = acqYear === year && !takeover ? asset.basisCents : 0;
     row.afaCents = afaYear;
     row.disposalsCents = disposalYear === year ? asset.basisCents - afaBefore - afaYear : 0;
     row.endCents = row.beginCents + row.additionsCents - row.afaCents - row.disposalsCents;

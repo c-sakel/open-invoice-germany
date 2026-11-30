@@ -40,7 +40,7 @@ describe("Anlagegut anlegen", () => {
     expect(fixedAssetCreateSchema.safeParse({ ...common, source: "LINE", acquisitionLineId: "l1", method: "LINEAR", usefulLifeMonths: 36 }).success).toBe(true);
     expect(fixedAssetCreateSchema.safeParse({ ...common, source: "MANUAL", acquisitionDate: "2026-03-05", costCents: 119_000, ledgerAccountId: "a1", method: "LINEAR", usefulLifeMonths: 36 }).success).toBe(true);
     expect(
-      fixedAssetCreateSchema.safeParse({ ...common, source: "OPENING", openingBookValueCents: 50_000, openingRemainingMonths: 24, ledgerAccountId: "a1", acquisitionDate: "2023-01-10", method: "LINEAR", usefulLifeMonths: 60 }).success,
+      fixedAssetCreateSchema.safeParse({ ...common, source: "OPENING", costCents: 120_000, openingBookValueCents: 50_000, openingRemainingMonths: 24, ledgerAccountId: "a1", acquisitionDate: "2023-01-10", method: "LINEAR", usefulLifeMonths: 60 }).success,
     ).toBe(true);
   });
   it("Nutzungsdauer bei GWG und Sammelposten abgelehnt, bei LINEAR Pflicht", () => {
@@ -63,9 +63,18 @@ describe("Anlagegut anlegen", () => {
     expect(fixedAssetCreateSchema.safeParse({ ...base, costCents: 100, acquisitionDate: "2026-02-30" }).success).toBe(false);
   });
   it("Restmonate 1..600", () => {
-    const base = { ...common, source: "OPENING", openingBookValueCents: 1000, ledgerAccountId: "a1", acquisitionDate: "2023-01-10", method: "LINEAR", usefulLifeMonths: 60 };
+    const base = { ...common, source: "OPENING", costCents: 5000, openingBookValueCents: 1000, ledgerAccountId: "a1", acquisitionDate: "2023-01-10", method: "LINEAR", usefulLifeMonths: 60 };
     expect(fixedAssetCreateSchema.safeParse({ ...base, openingRemainingMonths: 0 }).success).toBe(false);
     expect(fixedAssetCreateSchema.safeParse({ ...base, openingRemainingMonths: 601 }).success).toBe(false);
+  });
+  it("Altbestand: Anschaffungskosten Pflicht und mindestens Restbuchwert, Übernahmemonat JJJJ-MM", () => {
+    const base = { ...common, source: "OPENING", openingBookValueCents: 1000, openingRemainingMonths: 12, ledgerAccountId: "a1", acquisitionDate: "2024-05-10", method: "LINEAR", usefulLifeMonths: 60 };
+    expect(fixedAssetCreateSchema.safeParse(base).success).toBe(false);
+    expect(fixedAssetCreateSchema.safeParse({ ...base, costCents: 999 }).success).toBe(false);
+    expect(fixedAssetCreateSchema.safeParse({ ...base, costCents: 1000 }).success).toBe(true);
+    expect(fixedAssetCreateSchema.safeParse({ ...base, costCents: 5000, takeoverMonth: "2026-09" }).success).toBe(true);
+    expect(fixedAssetCreateSchema.safeParse({ ...base, costCents: 5000, takeoverMonth: "2026-13" }).success).toBe(false);
+    expect(fixedAssetCreateSchema.safeParse({ ...base, costCents: 5000, takeoverMonth: "2026-09-01" }).success).toBe(false);
   });
 });
 
