@@ -134,7 +134,7 @@ export default async function AssetDetailPage({ params }: { params: Promise<{ id
       {asset.status === "ACTIVE" && (
         <div className="grid gap-4 lg:grid-cols-2">
           <AssetDisposeDialog assetId={asset.id} today={today} initialKey={randomUUID()} enabled />
-          <AssetCancelButton assetId={asset.id} initialKey={randomUUID()} enabled />
+          {!asset.events.some((e) => e.kind === "DEPRECIATION" && !e.reversed) && <AssetCancelButton assetId={asset.id} initialKey={randomUUID()} enabled />}
         </div>
       )}
     </div>

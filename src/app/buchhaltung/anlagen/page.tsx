@@ -52,7 +52,7 @@ async function AssetsContent({ orgId, bookkeepingStart, presetLineId }: { orgId:
         <AssetCandidates candidates={candidates} />
       </Card>
       <Card title="Anlagegut anlegen">
-        <AssetForm accounts={accounts} candidates={candidates} presetLineId={presetLineId} today={berlinDateKey(new Date())} bookkeepingStart={bookkeepingStart} initialKey={randomUUID()} enabled />
+        <AssetForm key={presetLineId ?? "neu"} accounts={accounts} candidates={candidates} presetLineId={presetLineId} today={berlinDateKey(new Date())} bookkeepingStart={bookkeepingStart} initialKey={randomUUID()} enabled />
       </Card>
     </>
   );

@@ -186,6 +186,10 @@ describe("Komponenten", () => {
     expect(html).toContain(ui.METHOD_LIMITS_TEXT);
     for (const t of ["Aus Buchung", "Von Hand", "Altbestand", "Restbuchwert", "Übernahmemonat", "Restmonate", "Kaufdatum"]) expect(html).toContain(t);
   });
+  it("Vorbelegung: Kandidatenwechsel baut das Formular neu auf (key an der Seite)", async () => {
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync("src/app/buchhaltung/anlagen/page.tsx", "utf8")).toContain('<AssetForm key={presetLineId ?? "neu"}');
+  });
   it("Kandidatenliste verlinkt je Zeile auf das Formular; leer -> Hinweis", () => {
     const c = { lineId: "l1", journalEntryId: "j1", fiscalYear: 2489, seq: 3, origin: "BANK", documentDate: "2489-03-01", bookingDate: "2489-03-02", accountNumber: 420, amountCents: 99_900, categoryKey: "ANLAGE_BUEROEINRICHTUNG", text: "Schreibtisch Muster" };
     const html = renderToStaticMarkup(<AssetCandidates candidates={[c]} />);
@@ -196,6 +200,9 @@ describe("Komponenten", () => {
   it("Abgang und Storno mit Pflichtbegründung", () => {
     expect(renderToStaticMarkup(<AssetDisposeDialog assetId="a1" today="2489-06-01" initialKey="k-12345678" enabled />)).toContain("Begründung");
     expect(renderToStaticMarkup(<AssetCancelButton assetId="a1" initialKey="k-12345678" enabled />)).toContain("Anlagegut stornieren");
+    // Abgang und Storno sind endgültig: Bestätigungsdialog (danger) mit Hinweis.
+    expect(renderToStaticMarkup(<AssetDisposeDialog assetId="a1" today="2489-06-01" initialKey="k-12345678" enabled />)).toContain("kann nicht zurückgenommen werden");
+    expect(renderToStaticMarkup(<AssetCancelButton assetId="a1" initialKey="k-12345678" enabled />)).toContain("kann nicht zurückgenommen werden");
   });
   it("Wertabgabe-Formular: Kategorien, Hinweis und Vorerfassung", () => {
     const html = renderToStaticMarkup(<WithdrawalForm categories={[{ key: "WERTABGABE_WAREN_19", name: "Wertabgabe Waren 19 %", rateBasisPoints: 1900 }]} today="2489-06-01" initialKey="k-12345678" enabled />);
