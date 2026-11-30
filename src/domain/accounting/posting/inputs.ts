@@ -1,8 +1,8 @@
 /**
  * Eingaben des Buchungslaufs (nur lesend, innerhalb der Transaktion des Laufs): Belege und Zahlungen ueber die Ladefunktionen
  * des Buchungskerns (`export/datev/load.ts`), Kontenzuordnung und Geldkonten aus den DATEV-Einstellungen, Systemkonten aus dem
- * Kontenplan, Rechnungsbuchung samt ausgleichender Zeilen aus dem Journal. Daraus entstehen ueber die Buchungsregeln (T6)
- * Journal-Entwuerfe oder ein Grund (blockiert/uebergangen).
+ * Kontenplan, Rechnungsbuchung samt ausgleichender Zeilen aus dem Journal. Daraus entstehen ueber die Buchungsregeln
+ * (`journal-invoice.ts`, `journal-payment.ts`, `tax-transfer.ts`) Journal-Entwuerfe oder ein Grund (blockiert/uebergangen).
  *
  * Grundtexte (`reasonText`) sind kurz und fest: keine Belegnummern, Kundennamen oder Betraege (sichtbar in REST/MCP).
  */
@@ -38,7 +38,7 @@ import {
   type SystemAccounts,
   type Taxation,
 } from "./journal-common";
-import { journalInvoiceEntry } from "./journal-invoice";
+import { journalInvoiceEntries } from "./journal-invoice";
 import { journalPaymentEntries } from "./tax-transfer";
 
 type Tx = Prisma.TransactionClient;
@@ -194,24 +194,28 @@ export async function planInvoiceTask(tx: Tx, orgId: string, invoiceId: string, 
   const taxation: Taxation = fy.taxation === "IST" ? "IST" : "SOLL";
   const plan = planOutgoingDocument(doc, env.context);
 
+  const ledgerRef = async (id: string): Promise<{ ledger: InvoiceLedger | null; beforeStart: boolean } | null> => {
+    const row = await tx.invoice.findFirst({ where: { id, orgId }, select: { id: true, issueDate: true } });
+    if (!row) return null;
+    return { ledger: await loadInvoiceLedger(tx, orgId, row.id), beforeStart: beforeStart(berlinDay(row.issueDate), env.bookkeepingStart) };
+  };
+
   let corrected: { ledger: InvoiceLedger | null; beforeStart: boolean } | null = null;
   if (doc.type === "CREDIT_NOTE") {
-    const row = await tx.invoice.findUnique({ where: { id: invoiceId }, select: { correctsInvoiceId: true } });
-    if (row?.correctsInvoiceId) {
-      const orig = await tx.invoice.findFirst({ where: { id: row.correctsInvoiceId, orgId }, select: { id: true, issueDate: true } });
-      if (orig) {
-        corrected = {
-          ledger: await loadInvoiceLedger(tx, orgId, orig.id),
-          beforeStart: beforeStart(berlinDay(orig.issueDate), env.bookkeepingStart),
-        };
-      }
-    }
+    const row = await tx.invoice.findFirst({ where: { id: invoiceId, orgId }, select: { correctsInvoiceId: true } });
+    if (row?.correctsInvoiceId) corrected = await ledgerRef(row.correctsInvoiceId);
   }
-  const result = journalInvoiceEntry({ doc, plan, taxation, accounts: env.accounts, corrected });
+  const downpayments = new Map<string, { ledger: InvoiceLedger | null; beforeStart: boolean }>();
+  for (const d of doc.deductions) {
+    if (d.downpaymentInvoiceId === undefined || downpayments.has(d.downpaymentInvoiceId)) continue;
+    const ref = await ledgerRef(d.downpaymentInvoiceId);
+    if (ref) downpayments.set(d.downpaymentInvoiceId, ref);
+  }
+  const result = journalInvoiceEntries({ doc, plan, taxation, accounts: env.accounts, corrected, downpayments });
   if (isSkipped(result)) return result;
   const safe = safeReason(result, plan);
   if (isBlocked(safe)) return safe;
-  return { entries: [safe], coveredKeys: [docItemKey(invoiceId)] };
+  return { entries: safe.entries, coveredKeys: [docItemKey(invoiceId)] };
 }
 
 const PAYMENT_ROW = { id: true, amountCents: true, createdAt: true } as const;
@@ -286,6 +290,25 @@ async function priorReversalsOf(tx: Tx, orgId: string, p: PaymentInput): Promise
   return others.filter((o) => bookedIds.has(o.id)).map((o) => ({ paymentId: o.id, cents: Math.abs(o.amountCents) }));
 }
 
+/**
+ * Ist der Abschlag `downpaymentId` bis zum Tag `day` in einer festgeschriebenen Schlussrechnung eines Soll-Jahres
+ * abgerechnet? Dann ist seine Steuer mit der Schlussrechnung fällig geworden: eine Rückbelastung oder ein Skonto darf
+ * nicht mehr auf „nicht fällig“ zurückbuchen (die Korrektur betrifft die Umsatzsteuer, Klärung von Hand).
+ */
+async function settledInSollFinal(tx: Tx, orgId: string, downpaymentId: string, day: Date): Promise<boolean> {
+  const finals = await tx.finalInvoiceDeduction.findMany({
+    where: { downpaymentInvoiceId: downpaymentId, finalInvoice: { orgId, status: { not: "DRAFT" }, number: { not: null } } },
+    select: { finalInvoice: { select: { issueDate: true } } },
+  });
+  for (const f of finals) {
+    const finalDay = berlinDay(f.finalInvoice.issueDate);
+    if (finalDay.getTime() > day.getTime()) continue;
+    const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year: berlinYear(finalDay) } }, select: { taxation: true } });
+    if (fy?.taxation !== "IST") return true;
+  }
+  return false;
+}
+
 /** Buchung einer Zahlungszeile (Zahlung, Gegenbuchung, Skonto gefaltet) samt Umbuchung bei Ist. */
 export async function planPaymentTask(tx: Tx, orgId: string, paymentId: string, env: PostingEnvironment): Promise<PostingPlan> {
   const [p] = await loadPaymentInputs(tx, orgId, [paymentId]);
@@ -296,8 +319,13 @@ export async function planPaymentTask(tx: Tx, orgId: string, paymentId: string, 
   if (plan.kind === "SKIP") return skipped(plan.reason);
   if (beforeStart(berlinDay(p.paidAt), env.bookkeepingStart)) return skipped("BEFORE_START");
 
-  const invoice = await tx.invoice.findFirst({ where: { id: p.invoiceId, orgId }, select: { issueDate: true } });
+  const invoice = await tx.invoice.findFirst({ where: { id: p.invoiceId, orgId }, select: { issueDate: true, type: true } });
   if (!invoice) return blocked("INTERNAL", "Rechnung zur Zahlung nicht gefunden");
+  if (invoice.type === "DOWNPAYMENT" && plan.kind === "BOOK" && (plan.reversal || (plan.skonto?.cents ?? 0) > 0)) {
+    if (await settledInSollFinal(tx, orgId, p.invoiceId, berlinDay(p.paidAt))) {
+      return blocked("MANUAL_REQUIRED", "Rückbelastung oder Skonto auf einen Abschlag, der in einer Schlussrechnung (Soll) abgerechnet ist, von Hand buchen");
+    }
+  }
   const ledger = await loadInvoiceLedger(tx, orgId, p.invoiceId);
   const result = journalPaymentEntries({
     payment: p,

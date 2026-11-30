@@ -970,12 +970,11 @@ function journalBlocked(detail: string): () => Promise<never> {
   };
 }
 
-/** POSTED ist endgueltig: ein Statuswechsel weg von POSTED wird abgelehnt. */
+/** POSTED ist endgueltig: an einer gebuchten Aufgabe aendert sich nichts mehr (kein Statuswechsel, kein Umhaengen). */
 async function guardPostingTaskUpdate(where: unknown, data: unknown): Promise<void> {
   assertOnlyKeys(data, POSTING_TASK_MUTABLE_KEYS, (d) => new PostingTaskImmutableError(d));
   const record = (data ?? {}) as Record<string, unknown>;
-  if (!("status" in record)) return;
-  if (updateFieldValue(record.status) === "POSTED") return;
+  if (Object.keys(record).every((k) => k === "updatedAt")) return;
   const filter = { AND: [(where ?? {}) as never, { status: "POSTED" }] } as never;
   const row = await base.postingTask.findFirst({ where: filter, select: { id: true } });
   if (row) throw new PostingTaskImmutableError("POSTED ist endgültig");
@@ -1040,6 +1039,28 @@ function assertNoJournalNesting(data: unknown, keys: ReadonlySet<string>): void 
 const ORG_JOURNAL_RELATIONS: ReadonlySet<string> = new Set(["journalEntries", "journalLines", "journalExportItems"]);
 const ACCOUNT_JOURNAL_RELATIONS: ReadonlySet<string> = new Set(["lines"]);
 const DATEV_EXPORT_JOURNAL_RELATIONS: ReadonlySet<string> = new Set(["journalItems"]);
+
+/**
+ * Ebenso die gesperrten Stammdaten der Buchhaltung (Einstellungen, Geschaeftsjahre, Konten, Kategorien, Buchungsaufgaben):
+ * verschachtelt geschrieben wuerden ihre Guards (Kontenrahmen, Versteuerungsart, Kontonummer, POSTED, Loeschverbot)
+ * nicht greifen. Erlaubt ist nur das Verknuepfen (`connect`/`disconnect`) in `allowConnect`.
+ */
+function assertNoAccountingNesting(data: unknown, keys: ReadonlySet<string>, allowConnect: ReadonlySet<string> = new Set()): void {
+  if (typeof data !== "object" || data === null) return;
+  for (const [k, v] of Object.entries(data)) {
+    if (!keys.has(k)) continue;
+    const linkOnly = allowConnect.has(k) && typeof v === "object" && v !== null && Object.keys(v).every((op) => op === "connect" || op === "disconnect");
+    if (!linkOnly) throw new AccountingMasterImmutableError(`verschachteltes Schreiben (${k})`);
+  }
+}
+const ORG_ACCOUNTING_RELATIONS: ReadonlySet<string> = new Set(["accountingSettings", "fiscalYears", "ledgerAccounts", "bookingCategories", "postingTasks"]);
+const ACCOUNT_CATEGORY_RELATIONS: ReadonlySet<string> = new Set(["categories"]);
+const CATEGORY_ACCOUNT_RELATIONS: ReadonlySet<string> = new Set(["ledgerAccount"]);
+
+function assertOrgNesting(data: unknown): void {
+  assertNoJournalNesting(data, ORG_JOURNAL_RELATIONS);
+  assertNoAccountingNesting(data, ORG_ACCOUNTING_RELATIONS);
+}
 
 /**
  * Buchhaltung Eingang: Eingangszahlungen sind append-only (Gegenbuchung als eigene Zeile) und entstehen nur im
@@ -1389,24 +1410,24 @@ export const prisma = base.$extends({
     },
     organization: {
       async create({ args, query }) {
-        assertNoJournalNesting(args.data, ORG_JOURNAL_RELATIONS);
+        assertOrgNesting(args.data);
         assertNoIncomingAccountingNesting(args.data);
         return query(args);
       },
       async update({ args, query }) {
-        assertNoJournalNesting(args.data, ORG_JOURNAL_RELATIONS);
+        assertOrgNesting(args.data);
         assertNoIncomingAccountingNesting(args.data);
         return query(args);
       },
       async updateMany({ args, query }) {
-        assertNoJournalNesting(args.data, ORG_JOURNAL_RELATIONS);
+        assertOrgNesting(args.data);
         assertNoIncomingAccountingNesting(args.data);
         return query(args);
       },
       async upsert({ args, query }) {
-        assertNoJournalNesting(args.create, ORG_JOURNAL_RELATIONS);
-        assertNoJournalNesting(args.update, ORG_JOURNAL_RELATIONS);
+        assertOrgNesting(args.create);
         assertNoIncomingAccountingNesting(args.create);
+        assertOrgNesting(args.update);
         assertNoIncomingAccountingNesting(args.update);
         return query(args);
       },
@@ -2163,10 +2184,12 @@ export const prisma = base.$extends({
     ledgerAccount: {
       async create({ args, query }) {
         assertNoJournalNesting(args.data, ACCOUNT_JOURNAL_RELATIONS);
+        assertNoAccountingNesting(args.data, ACCOUNT_CATEGORY_RELATIONS);
         return query(args);
       },
       async update({ args, query }) {
         assertNoJournalNesting(args.data, ACCOUNT_JOURNAL_RELATIONS);
+        assertNoAccountingNesting(args.data, ACCOUNT_CATEGORY_RELATIONS);
         await guardLedgerAccountUpdate(args.where, args.data);
         return query(args);
       },
@@ -2182,6 +2205,8 @@ export const prisma = base.$extends({
       async upsert({ args, query }) {
         assertNoJournalNesting(args.create, ACCOUNT_JOURNAL_RELATIONS);
         assertNoJournalNesting(args.update, ACCOUNT_JOURNAL_RELATIONS);
+        assertNoAccountingNesting(args.create, ACCOUNT_CATEGORY_RELATIONS);
+        assertNoAccountingNesting(args.update, ACCOUNT_CATEGORY_RELATIONS);
         await guardLedgerAccountUpdate(args.where, args.update);
         return query(args);
       },
@@ -2189,6 +2214,19 @@ export const prisma = base.$extends({
       deleteMany: masterDeleteBlocked("Konto"),
     },
     bookingCategory: {
+      async create({ args, query }) {
+        assertNoAccountingNesting(args.data, CATEGORY_ACCOUNT_RELATIONS, CATEGORY_ACCOUNT_RELATIONS);
+        return query(args);
+      },
+      async update({ args, query }) {
+        assertNoAccountingNesting(args.data, CATEGORY_ACCOUNT_RELATIONS, CATEGORY_ACCOUNT_RELATIONS);
+        return query(args);
+      },
+      async upsert({ args, query }) {
+        assertNoAccountingNesting(args.create, CATEGORY_ACCOUNT_RELATIONS, CATEGORY_ACCOUNT_RELATIONS);
+        assertNoAccountingNesting(args.update, CATEGORY_ACCOUNT_RELATIONS, CATEGORY_ACCOUNT_RELATIONS);
+        return query(args);
+      },
       delete: masterDeleteBlocked("Kategorie"),
       deleteMany: masterDeleteBlocked("Kategorie"),
     },

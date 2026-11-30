@@ -30,6 +30,7 @@ export const TAX_CODES = [
   "VST0",
   "NO_VST",
   "VST_NICHT_ABZ",
+  "VST_NICHT_ABZ7",
   "RC13B_EU",
   "RC13B_OTHER",
   "IGE19",
@@ -91,7 +92,9 @@ export const TAX_CODE_LIST: readonly TaxCode[] = [
   code("VST7", "IN", 700, "INPUT_VAT_7", { input: 66 }),
   code("VST0", "IN", 0, null),
   code("NO_VST", "IN", 0, null),
+  // Vorsteuer nicht abziehbar (z. B. Geschenke über der Freigrenze): Steuer gehört zum Aufwand, kein Vorsteuerkonto, keine Kennzahl.
   code("VST_NICHT_ABZ", "IN", 1900, null),
+  code("VST_NICHT_ABZ7", "IN", 700, null),
   code("RC13B_EU", "IN", 1900, "INPUT_VAT_13B_19", { base: 46, tax: 47, input: 67 }, { counter: "VAT_OUT_13B_19", reverseCharge: true }),
   code("RC13B_OTHER", "IN", 1900, "INPUT_VAT_13B_19", { base: 84, tax: 85, input: 67 }, { counter: "VAT_OUT_13B_19", reverseCharge: true }),
   code("IGE19", "IN", 1900, "INPUT_VAT_IGE_19", { base: 89, input: 61 }, { counter: "VAT_OUT_IGE_19" }),

@@ -6,15 +6,20 @@
  * - Soll (§ 13 Abs. 1 Nr. 1 lit. a UStG): Steuer auf `VAT_OUT_<satz>`, Kennzahl der Bemessungsgrundlage an der Steuerzeile.
  * - Ist (§ 20 UStG): Steuer auf `VAT_OUT_NOT_DUE_<satz>` ohne Kennzahl; die Kennzahl entsteht erst mit der Umbuchung
  *   bei Zahlungseingang (`tax-transfer.ts`).
+ * - Abschlagsrechnung: auch bei Soll wie Ist (Steuer „nicht fällig“, Kennzahl erst mit der Umbuchung je Zahlungseingang),
+ *   weil die Steuer auf Anzahlungen erst mit der Vereinnahmung entsteht (§ 13 Abs. 1 Nr. 1 lit. a Satz 4 UStG).
  * - Steuerfreie Gruppen: keine Steuerzeile, Kennzahl an der Erlöszeile (beide Versteuerungsarten).
- * - Gutschrift/Storno (negative Gruppen): Seiten getauscht, Bemessungsgrundlage negativ.
+ * - Gutschrift/Storno (negative Gruppen): Seiten getauscht, Bemessungsgrundlage negativ. Mit korrigierter Rechnung folgt
+ *   die Gutschrift deren Steuerkonten (fällig oder nicht fällig, unabhängig von der Versteuerungsart ihres eigenen Jahres)
+ *   und gleicht die Rechnungsbuchung aus (`settlesEntryId`), damit Skonto und Umbuchung nur den verbleibenden Teil erfassen.
+ *   Ist für die Rechnung schon Steuer umgebucht, bleibt die Gutschrift blockiert (IST_CREDIT_AFTER_PAYMENT, Klärung von Hand).
  * - Abzüge der Schlussrechnung: erhaltene Anzahlungen und Steuer an Forderungen (Netto/Steuer aus dem Snapshot der
- *   Abschlagsrechnung; fehlt die Aufteilung, wird nicht gebucht).
- * - Ist + Gutschrift/Storno auf eine Rechnung: Zeilen gleichen die Rechnungsbuchung aus (`settlesEntryId`), damit die
- *   spätere Umbuchung nur die verbleibende Steuer erfasst; ist für die Rechnung schon Steuer umgebucht, bleibt die
- *   Gutschrift blockiert (IST_CREDIT_AFTER_PAYMENT, Klärung von Hand).
+ *   Abschlagsrechnung; fehlt die Aufteilung, wird nicht gebucht). Bei Soll wird zusätzlich die Steuer der abgezogenen
+ *   Abschlagsrechnungen, die bis zur Schlussrechnung noch nicht umgebucht ist (unbezahlter Teil), mit der Schlussrechnung
+ *   fällig: eigene Umbuchung (Herkunft `TAX_TRANSFER`, `originId` = Schlussrechnung), die die Abschlagsbuchung ausgleicht.
  */
 import type { DocInput, OutgoingDocPlan } from "./outgoing";
+import { mulDivRoundHalfUp } from "@/lib/money";
 import { outgoingTaxCode } from "@/domain/accounting/tax-code/outgoing";
 import type { TaxCode } from "@/domain/accounting/tax-code/codes";
 import type { JournalEntryDraft, JournalLineDraft } from "@/domain/accounting/journal/draft";
@@ -25,10 +30,14 @@ import {
   blocked,
   compact,
   creditSigned,
+  isBlocked,
+  isSkipped,
   journalText,
   notDueKey,
+  outputTaxAccounts,
   signedLine,
   skipped,
+  vatOutKey,
   type InvoiceLedger,
   type PostingBlocked,
   type PostingSkipped,
@@ -45,9 +54,14 @@ export interface InvoiceJournalInput {
   accounts: SystemAccounts;
   /**
    * Nur Gutschrift/Storno mit korrigierter Rechnung: deren Rechnungsbuchung (null = nicht gebucht) und ob die
-   * korrigierte Rechnung vor dem Buchführungsbeginn liegt. Wird nur bei Ist ausgewertet.
+   * korrigierte Rechnung vor dem Buchführungsbeginn liegt.
    */
   corrected?: { ledger: InvoiceLedger | null; beforeStart: boolean } | null;
+  /**
+   * Nur Schlussrechnung: abgezogene Abschlagsrechnungen je Id (Rechnungsbuchung, null = nicht gebucht; vor dem
+   * Buchführungsbeginn ja/nein). Wird nur bei Soll ausgewertet.
+   */
+  downpayments?: ReadonlyMap<string, { ledger: InvoiceLedger | null; beforeStart: boolean }>;
 }
 
 interface ResolvedTax {
@@ -85,6 +99,27 @@ function isResolved(v: ResolvedTax | PostingBlocked): v is ResolvedTax {
   return "code" in v;
 }
 
+/**
+ * Steuerkonten einer gespeicherten Rechnungsbuchung: „nicht fällig“ (IST) oder fällig (SOLL); null ohne Steuerzeile.
+ * Maßgeblich sind die Steuerzeilen der Buchung selbst, nicht die Versteuerungsart des aktuellen Jahres.
+ */
+export function ledgerTaxation(ledger: Pick<InvoiceLedger, "lines">, accounts: SystemAccounts): Taxation | null {
+  const notDue = new Set<number>();
+  for (const rate of [1900, 700]) {
+    const k = notDueKey(rate);
+    const n = k === null ? null : account(accounts, k);
+    if (n !== null) notDue.add(n);
+  }
+  const taxAccounts = outputTaxAccounts(accounts);
+  let soll = false;
+  for (const l of ledger.lines) {
+    if (l.taxCode === null || !taxAccounts.has(l.accountNumber)) continue;
+    if (notDue.has(l.accountNumber)) return "IST";
+    soll = true;
+  }
+  return soll ? "SOLL" : null;
+}
+
 /** Wurde für die Rechnung bereits Steuer umgebucht (Saldo der Umbuchungszeilen ungleich 0)? */
 export function hasTransferredTax(ledger: InvoiceLedger): boolean {
   const byAccount = new Map<number, number>();
@@ -115,27 +150,33 @@ export function journalInvoiceEntry(input: InvoiceJournalInput): JournalEntryDra
     return blocked("MISSING_MAPPING", text.length > 0 ? text : "Kontenzuordnung unvollständig");
   }
 
+  // Steuerkonten dieser Buchung: Abschläge immer „nicht fällig“ (Mindest-Istversteuerung), Gutschriften wie die
+  // korrigierte Rechnungsbuchung, sonst nach der Versteuerungsart des Jahres.
+  let mode: Taxation = doc.type === "DOWNPAYMENT" ? "IST" : taxation;
   let settles: string | null = null;
-  if (taxation === "IST" && doc.type === "CREDIT_NOTE" && input.corrected) {
+  if (doc.type === "CREDIT_NOTE" && input.corrected) {
     const c = input.corrected;
     if (c.ledger === null) {
-      return c.beforeStart
-        ? blocked("PRE_START_INVOICE", "Gutschrift auf eine Rechnung vor dem Buchführungsbeginn (Ist-Versteuerung), von Hand buchen")
-        : blocked("DEPENDENCY", "Die korrigierte Rechnung ist noch nicht gebucht");
+      if (!c.beforeStart) return blocked("DEPENDENCY", "Die korrigierte Rechnung ist noch nicht gebucht");
+      // Vor dem Buchführungsbeginn: bei Ist unbekannt, ob die Steuer schon fällig war; bei Soll ist sie es.
+      if (taxation === "IST") return blocked("PRE_START_INVOICE", "Gutschrift auf eine Rechnung vor dem Buchführungsbeginn (Ist-Versteuerung), von Hand buchen");
+      mode = "SOLL";
+    } else {
+      mode = ledgerTaxation(c.ledger, accounts) ?? mode;
+      if (mode === "IST" && hasTransferredTax(c.ledger)) {
+        return blocked("IST_CREDIT_AFTER_PAYMENT", "Gutschrift auf eine Rechnung, deren Steuer bereits umgebucht ist, von Hand klären");
+      }
+      settles = c.ledger.entryId;
     }
-    if (hasTransferredTax(c.ledger)) {
-      return blocked("IST_CREDIT_AFTER_PAYMENT", "Gutschrift auf eine Rechnung, deren Steuer bei Ist-Versteuerung bereits umgebucht ist, von Hand klären");
-    }
-    settles = c.ledger.entryId;
   }
 
   const lines: (JournalLineDraft | null)[] = [];
   for (const g of plan.groups) {
-    const r = resolveTax(plan.taxScheme, g.taxCategory, g.taxRate, g.taxEur, taxation, accounts);
+    const r = resolveTax(plan.taxScheme, g.taxCategory, g.taxRate, g.taxEur, mode, accounts);
     if (!isResolved(r)) return r;
     const kz = baseKz(r.code);
     const netKz = kzOnNet(r.code, g.taxEur) ? kz : null;
-    const taxKz = taxation === "SOLL" ? kz : null;
+    const taxKz = mode === "SOLL" ? kz : null;
     lines.push(signedLine(g.grossEur, false, { accountNumber: plan.debtor, customerId: doc.customerId, settlesEntryId: settles }));
     lines.push(
       signedLine(g.netEur, true, {
@@ -163,11 +204,11 @@ export function journalInvoiceEntry(input: InvoiceJournalInput): JournalEntryDra
     if (d.netEur === null || d.taxEur === null) {
       return blocked("MANUAL_REQUIRED", "Abzug einer Abschlagsrechnung ohne Aufteilung in Netto und Steuer, von Hand buchen");
     }
-    const r = resolveTax(plan.taxScheme, d.taxCategory, d.taxRate, d.taxEur, taxation, accounts);
+    const r = resolveTax(plan.taxScheme, d.taxCategory, d.taxRate, d.taxEur, mode, accounts);
     if (!isResolved(r)) return r;
     const kz = baseKz(r.code);
     const netKz = kzOnNet(r.code, d.taxEur) ? kz : null;
-    const taxKz = taxation === "SOLL" ? kz : null;
+    const taxKz = mode === "SOLL" ? kz : null;
     lines.push(
       signedLine(d.netEur, false, {
         accountNumber: d.account,
@@ -200,4 +241,76 @@ export function journalInvoiceEntry(input: InvoiceJournalInput): JournalEntryDra
     text: journalText(plan.bookingText),
     lines: compact(lines),
   };
+}
+
+type BookPlan = Extract<OutgoingDocPlan, { kind: "BOOK" }>;
+
+/**
+ * Soll-Schlussrechnung: Umbuchung der Steuer abgezogener Abschlagsrechnungen, die noch auf „nicht fällig“ steht
+ * (unbezahlter Teil), auf „Umsatzsteuer“ mit Kennzahl; die Zeilen gleichen die Abschlagsbuchung aus, damit deren
+ * spätere Zahlung nichts mehr umbucht. Je Abzug höchstens dessen Steuer; Bemessungsgrundlage = noch nicht gemeldete
+ * Basis der Abschlagsbuchung (anteilig, wenn der Abzug kleiner ist als der Rest). null = nichts umzubuchen.
+ */
+function deductionTransfer(input: InvoiceJournalInput, plan: BookPlan, day: Date): JournalEntryDraft | null | PostingBlocked {
+  if (input.taxation !== "SOLL" || plan.deductions.length === 0) return null;
+  const { accounts } = input;
+  const taxAccounts = outputTaxAccounts(accounts);
+  const lines: JournalLineDraft[] = [];
+  for (const d of plan.deductions) {
+    if (d.taxEur === null || d.taxEur <= 0) continue;
+    const code = outgoingTaxCode(plan.taxScheme, d.taxCategory, d.taxRate);
+    if (code === null || code.rateBasisPoints === 0) continue;
+    if (d.downpaymentInvoiceId === undefined) return blocked("MANUAL_REQUIRED", "Abzug ohne Verweis auf die Abschlagsrechnung, von Hand buchen");
+    const ref = input.downpayments?.get(d.downpaymentInvoiceId);
+    if (!ref || ref.ledger === null) {
+      // Vor dem Buchführungsbeginn: die Steuer des Abschlags lief über die bisherige Buchführung.
+      if (ref?.beforeStart) continue;
+      return blocked("DEPENDENCY", "Die abgezogene Abschlagsrechnung ist noch nicht gebucht");
+    }
+    const ndKey = notDueKey(code.rateBasisPoints);
+    const notDue = ndKey === null ? null : account(accounts, ndKey);
+    if (notDue === null) continue;
+    const flows = [...ref.ledger.lines, ...ref.ledger.settling];
+    const rest = flows.filter((f) => f.accountNumber === notDue && f.taxCode === code.code).reduce((s, f) => s + creditSigned(f), 0);
+    if (rest <= 0) continue;
+    const voKey = vatOutKey(code.rateBasisPoints);
+    const vatOut = voKey === null ? null : account(accounts, voKey);
+    if (vatOut === null) return blocked("MISSING_TAX_ACCOUNT", `Kein Umsatzsteuerkonto für ${d.taxRate} % eingerichtet`);
+    const tax = Math.min(rest, d.taxEur);
+    const netOpen = flows.filter((f) => f.taxCode === code.code && !taxAccounts.has(f.accountNumber)).reduce((s, f) => s + creditSigned(f), 0);
+    const reported = ref.ledger.settling
+      .filter((f) => f.origin === "TAX_TRANSFER" && f.accountNumber === vatOut && f.taxCode === code.code)
+      .reduce((s, f) => s + (f.vatBaseCents ?? 0), 0);
+    const openBase = Math.max(0, netOpen - reported);
+    const base = tax === rest ? openBase : mulDivRoundHalfUp(openBase, tax, rest);
+    const kz = baseKz(code);
+    const settles = ref.ledger.entryId;
+    lines.push(
+      { accountNumber: notDue, side: "D", amountCents: tax, taxCode: code.code, settlesEntryId: settles },
+      { accountNumber: vatOut, side: "C", amountCents: tax, taxCode: code.code, vatKz: kz, vatBaseCents: kz === null ? null : base, settlesEntryId: settles },
+    );
+  }
+  if (lines.length === 0) return null;
+  return {
+    origin: "TAX_TRANSFER",
+    originId: input.doc.id,
+    documentDate: day,
+    bookingDate: day,
+    text: journalText(`Umbuchung USt Abschläge ${plan.bookingText}`),
+    lines,
+  };
+}
+
+/**
+ * Buchungen einer festgeschriebenen Ausgangsrechnung in Schreibreihenfolge: Rechnungsbuchung und, bei einer
+ * Soll-Schlussrechnung mit noch nicht umgebuchter Abschlagssteuer, deren Umbuchung (gleiche Transaktion).
+ */
+export function journalInvoiceEntries(input: InvoiceJournalInput): { entries: JournalEntryDraft[] } | PostingBlocked | PostingSkipped {
+  const entry = journalInvoiceEntry(input);
+  if (isBlocked(entry) || isSkipped(entry)) return entry;
+  const plan = input.plan;
+  if (plan.kind !== "BOOK") return { entries: [entry] };
+  const transfer = deductionTransfer(input, plan, entry.bookingDate);
+  if (isBlocked(transfer)) return transfer;
+  return { entries: transfer === null ? [entry] : [entry, transfer] };
 }

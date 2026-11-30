@@ -1,6 +1,6 @@
 /**
  * Geschaeftsjahre: naechstes Jahr anlegen (Vorbelegung aus dem Vorjahr, Versteuerung als Pflichtwahl), Versteuerung
- * aendern (nur ohne Buchung im Jahr), Vollstaendigkeit bestaetigen (E6) und die Pflicht-Benachrichtigung ab 01.12.
+ * aendern (nur ohne Buchung im Jahr), Vollstaendigkeit bestaetigen und die Pflicht-Benachrichtigung ab 01.12.
  */
 import { ZodError } from "zod";
 import { dbInternal } from "@/lib/db";
@@ -121,7 +121,7 @@ export async function setTaxation(orgId: string, year: number, taxation: Account
 }
 
 /**
- * E6: PARTIAL endet nur durch die ausdrueckliche Bestaetigung "Ausgaben und Bankumsaetze vollstaendig erfasst" mit
+ * PARTIAL endet nur durch die ausdrueckliche Bestaetigung "Ausgaben und Bankumsaetze vollstaendig erfasst" mit
  * Pflichtgrund. Nur PARTIAL -> COMPLETE; ein vollstaendiges Jahr wird nie wieder unvollstaendig.
  */
 export async function confirmFiscalYearComplete(orgId: string, year: number, reason: string, actor: string, options: Options = {}): Promise<FiscalYearView> {

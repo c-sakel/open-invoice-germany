@@ -136,7 +136,8 @@ async function fingerprints(orgId: string, customerId: string): Promise<Record<s
   const ordered = [...labels.entries()].sort((a, b) => b[0].length - a[0].length);
   const out: Record<string, string> = {};
   for (const e of entries) {
-    let content = journalContent(e, e.lines);
+    // Erfassungszeit ist echte Systemzeit (Teil des Inhalts), fuer den Vergleich zweier Firmen ohne Bedeutung.
+    let content = journalContent({ ...e, createdAt: new Date(0) }, e.lines);
     for (const [from, to] of ordered) content = content.split(from).join(to);
     out[`${e.origin}:${labels.get(e.originId ?? "") ?? "-"}`] = createHash("sha256").update(content).digest("hex");
   }

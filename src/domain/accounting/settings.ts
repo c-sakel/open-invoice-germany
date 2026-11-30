@@ -1,9 +1,11 @@
 /**
  * Einstellungen und Status der Buchhaltung je Firma; Ein-/Ausschalten.
  *
- * Einschalten nur nach der Einrichtung, mit `ACCOUNTING_ENABLE=1` (Journal-Export noch nicht freigegeben, E3) und mit
- * bestaetigter DATEV-Kontenzuordnung. Ausschalten jederzeit; das Journal bleibt unveraendert.
+ * Einschalten nur nach der Einrichtung, mit `ACCOUNTING_ENABLE=1` (solange der Journal-Export nicht freigegeben ist) und mit
+ * bestaetigter DATEV-Kontenzuordnung. Ausschalten jederzeit; das Journal bleibt unveraendert. In der Aus-Phase entstehen
+ * keine Buchungsaufgaben; beim Wiedereinschalten werden sie fuer alle Vorgaenge seit dem letzten Ausschalten nachgeholt.
  */
+import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { lockOrganization } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
@@ -133,9 +135,55 @@ export async function getAccountingStatus(orgId: string, options: EnvOptions = {
   return { settings, years, missingAccounts, tasks, canEnable: canEnableReason === null, canEnableReason };
 }
 
+/** Puffer vor dem Zeitpunkt des Ausschaltens: Vorgaenge, deren Transaktion das Ausschalten ueberlappte, zaehlen mit. */
+const CATCH_UP_MARGIN_MS = 5 * 60_000;
+
+/**
+ * Wiedereinschalten: legt fuer festgeschriebene Belege (Festschreibezeit) und Zahlungszeilen (Anlagezeit) seit dem letzten
+ * Ausschalten, die keine Buchungsaufgabe haben, die fehlenden Aufgaben an (Belege vor Zahlungen, in Buchungsreihenfolge,
+ * Vorgaenge vor dem Buchfuehrungsbeginn nicht). Ohne frueheres Ausschalten (erstes Einschalten) nichts: der Bestand
+ * wird bewusst ueber den Bestandsaufbau gebucht. Liefert die Zahl angelegter Aufgaben.
+ */
+async function enqueueMissedWhileDisabledWithinTx(tx: Prisma.TransactionClient, orgId: string, actor: string): Promise<number> {
+  const last = await tx.changeLog.findFirst({
+    where: { orgId, entity: ACCOUNTING_SETTINGS_ENTITY, action: "DISABLE" },
+    orderBy: { id: "desc" },
+    select: { at: true },
+  });
+  if (!last) return 0;
+  const since = new Date(last.at.getTime() - CATCH_UP_MARGIN_MS);
+  const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { bookkeepingStart: true } });
+  const start = settings?.bookkeepingStart ?? null;
+  const finalized = { orgId, status: { not: "DRAFT" }, number: { not: null } } as const;
+  const invoices = await tx.invoice.findMany({
+    where: { ...finalized, finalizedAt: { gte: since }, ...(start ? { issueDate: { gte: start } } : {}) },
+    select: { id: true },
+    orderBy: [{ issueDate: "asc" }, { number: "asc" }, { id: "asc" }],
+  });
+  const payments = await tx.payment.findMany({
+    where: { createdAt: { gte: since }, invoice: finalized, ...(start ? { paidAt: { gte: start } } : {}) },
+    select: { id: true },
+    orderBy: [{ paidAt: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+  });
+  let clock = Date.now();
+  let created = 0;
+  for (const [origin, ids] of [["INVOICE", invoices.map((r) => r.id)], ["PAYMENT", payments.map((r) => r.id)]] as const) {
+    if (ids.length === 0) continue;
+    const existing = await tx.postingTask.findMany({ where: { orgId, origin, originId: { in: ids } }, select: { originId: true } });
+    const taken = new Set(existing.map((e) => e.originId));
+    const fresh = ids.filter((id) => !taken.has(id));
+    if (fresh.length === 0) continue;
+    // Streng steigende Anlagezeit: der Lauf bucht in derselben Reihenfolge.
+    await tx.postingTask.createMany({ data: fresh.map((originId) => ({ orgId, origin, originId, createdBy: actor, createdAt: new Date(clock++) })) });
+    created += fresh.length;
+  }
+  return created;
+}
+
 /**
  * Schaltet die Buchhaltung ein oder aus. Einschalten: nur nach der Einrichtung (NOT_SET_UP), mit freigegebener
  * Umgebung (ENABLE_LOCKED), mit bestaetigter Kontenzuordnung (MAPPING_UNCONFIRMED). Ausschalten jederzeit.
+ * Wiedereinschalten holt die Aufgaben der Aus-Phase in derselben Transaktion nach (`enqueueMissedWhileDisabledWithinTx`).
  */
 export async function setAccountingEnabled(orgId: string, on: boolean, actor: string, options: EnvOptions = {}): Promise<AccountingSettingsView> {
   const env = options.env ?? process.env;
@@ -152,7 +200,16 @@ export async function setAccountingEnabled(orgId: string, on: boolean, actor: st
         if (!(await getDatevSettings(orgId, tx)).confirmed) throw new AccountingError("MAPPING_UNCONFIRMED");
         if (row.enabled) return;
         await tx.accountingSettings.update({ where: { orgId }, data: { enabled: true, enabledAt: now, enabledBy: who }, select: { id: true } });
-        await appendChangeLog(tx, { orgId, entity: ACCOUNTING_SETTINGS_ENTITY, entityId: row.id, action: "ENABLE", actor: who, at: now, diff: { enabled: true } });
+        const caughtUp = await enqueueMissedWhileDisabledWithinTx(tx, orgId, who);
+        await appendChangeLog(tx, {
+          orgId,
+          entity: ACCOUNTING_SETTINGS_ENTITY,
+          entityId: row.id,
+          action: "ENABLE",
+          actor: who,
+          at: now,
+          diff: caughtUp > 0 ? { enabled: true, caughtUpTasks: caughtUp } : { enabled: true },
+        });
       } else {
         if (!row || !row.enabled) return;
         await tx.accountingSettings.update({ where: { orgId }, data: { enabled: false, enabledAt: null, enabledBy: null }, select: { id: true } });

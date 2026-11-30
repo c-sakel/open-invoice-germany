@@ -22,6 +22,37 @@ export type PostingBlockedReason = (typeof POSTING_REASON.BLOCKED)[number];
 export type PostingSkippedReason = (typeof POSTING_REASON.SKIPPED)[number];
 export type PostingReason = PostingBlockedReason | PostingSkippedReason;
 
+/**
+ * Feste Grundtexte je Grundcode (sichtbar in Statuskarte, REST und MCP): keine Belegnummern, Kundennamen, Betraege
+ * oder Fehlermeldungen. Gemeinsame Quelle fuer den Lauf (uebergangene Aufgaben) und die Listen (alle Gruende).
+ */
+export const POSTING_REASON_TEXT: Readonly<Record<PostingReason, string>> = {
+  MISSING_MAPPING: "Kontenzuordnung fehlt",
+  MAPPING_UNCONFIRMED: "Kontenzuordnung nicht bestätigt",
+  UNKNOWN_ACCOUNT: "Ein Konto der Buchung fehlt im Kontenplan oder ist archiviert",
+  MISSING_TAX_ACCOUNT: "Steuer- oder Skontokonto fehlt im Kontenplan",
+  MANUAL_REQUIRED: "Nicht automatisch buchbar, von Hand buchen",
+  DEPENDENCY: "Wartet auf die Buchung eines anderen Vorgangs",
+  PRE_START_INVOICE: "Bezieht sich auf eine Rechnung vor dem Buchführungsbeginn, von Hand buchen",
+  FISCAL_YEAR_MISSING: "Für das Buchungsjahr ist kein Geschäftsjahr angelegt",
+  IST_CREDIT_AFTER_PAYMENT: "Gutschrift nach Umbuchung der Umsatzsteuer, von Hand klären",
+  DIFFERENZ: "Differenzbesteuerung wird nicht automatisch gebucht, von Hand buchen",
+  INTERNAL: "Interner Fehler beim Buchen, Details im Protokoll",
+  PERIOD_CLOSED: "Die Buchungsperiode ist abgeschlossen",
+  BEFORE_START: "Vor dem Buchführungsbeginn, wird nicht gebucht",
+  CREDIT_OFFSET: "Verrechnung mit Gutschrift, bucht über die Gutschrift",
+  FOLDED_SKONTO: "Skonto, gebucht mit der zugehörigen Zahlung",
+  EMPTY: "Betrag 0, keine Buchung",
+  DISMISSED: "Vom Bediener verworfen, wird nicht gebucht",
+};
+
+export const POSTING_REASON_FALLBACK_TEXT = "Buchung nicht möglich";
+
+/** Fester Grundtext eines gespeicherten Grundcodes; unbekannte Codes erhalten den Ersatztext. */
+export function postingReasonText(code: string): string {
+  return Object.hasOwn(POSTING_REASON_TEXT, code) ? POSTING_REASON_TEXT[code as PostingReason] : POSTING_REASON_FALLBACK_TEXT;
+}
+
 /** Obergrenze je Betrag in Cent (int4 wie Invoice.grossTotalCents; 21.474.836,47 EUR). */
 export const MAX_JOURNAL_CENTS = 2_147_483_647;
 

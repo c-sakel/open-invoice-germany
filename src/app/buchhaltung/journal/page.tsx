@@ -48,6 +48,12 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
   ]);
   const accountNames = new Map(accounts.map((a) => [a.number, a.name]));
   const paymentInvoiceIds = new Map(payments.map((p) => [p.id, p.invoiceId]));
+  // Umbuchung der Abschlagssteuer einer Schlussrechnung: Herkunfts-Id ist die Rechnung selbst.
+  const transferInvoiceIds = [...new Set(list.items.filter((e) => e.origin === "TAX_TRANSFER" && e.originId !== null && !paymentInvoiceIds.has(e.originId)).map((e) => e.originId as string))];
+  if (transferInvoiceIds.length > 0) {
+    const invoices = await prisma.invoice.findMany({ where: { id: { in: transferInvoiceIds }, orgId: org.id }, select: { id: true } });
+    for (const inv of invoices) paymentInvoiceIds.set(inv.id, inv.id);
+  }
 
   const partial = status.years.filter((y) => y.completeness === "PARTIAL" && (query?.year === undefined || query.year === y.year));
   const thisYear = berlinYear(new Date());

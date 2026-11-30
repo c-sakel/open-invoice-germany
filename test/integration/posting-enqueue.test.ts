@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { dbInternal } from "@/lib/db";
 import { enqueuePostingWithinTx } from "@/domain/accounting/posting/enqueue";
 import { setAccountingEnabled } from "@/domain/accounting/settings";
+import { confirmDatevMapping, saveDatevSettings } from "@/domain/export/datev/settings";
 import { cancelInvoice } from "@/domain/invoice/cancel";
 import { createPartialCreditNote } from "@/domain/invoice/credit";
 import { reversePayment } from "@/domain/invoice/payment-reversal";
@@ -42,6 +43,43 @@ describe("Buchhaltung aus: keine Aufgaben", () => {
     const o = await mkPostingOrg({ year: 2428, name: "Outbox Wieder Aus GmbH" });
     await setAccountingEnabled(o.orgId, false, "tester");
     await mkPostingInvoice(o, ISSUE);
+    expect(await tasksOf(o.orgId)).toHaveLength(0);
+  });
+});
+
+describe("Wiedereinschalten holt die Aus-Phase nach", () => {
+  const ENV = { env: { ACCOUNTING_ENABLE: "1" } };
+
+  it("aus -> festschreiben + zahlen -> an: Aufgaben vorhanden (Beleg vor Zahlung), vorher gebuchte nicht doppelt", async () => {
+    const o = await mkPostingOrg({ year: 2428, name: "Outbox Nachholen GmbH" });
+    const before = await mkPostingInvoice(o, ISSUE);
+    expect(await countFor(o.orgId, before.id)).toBe(1);
+    await setAccountingEnabled(o.orgId, false, "tester");
+    const inv = await mkPostingInvoice(o, ISSUE);
+    const r = await pay(o, inv.id, 5000, PAID);
+    expect(await countFor(o.orgId, inv.id)).toBe(0);
+    await setAccountingEnabled(o.orgId, true, "tester", ENV);
+    const tasks = await tasksOf(o.orgId);
+    expect(tasks.map((t) => [t.origin, t.originId, t.status])).toEqual([
+      ["INVOICE", before.id, "PENDING"],
+      ["INVOICE", inv.id, "PENDING"],
+      ["PAYMENT", r.recorded.id, "PENDING"],
+    ]);
+    expect(tasks[1].createdBy).toBe("tester");
+    const log = await dbInternal.changeLog.findFirst({ where: { orgId: o.orgId, action: "ENABLE" }, orderBy: { id: "desc" }, select: { diffJson: true } });
+    expect(JSON.parse(log!.diffJson)).toMatchObject({ enabled: true, caughtUpTasks: 2 });
+    // Erneutes Aus/An legt nichts doppelt an.
+    await setAccountingEnabled(o.orgId, false, "tester");
+    await setAccountingEnabled(o.orgId, true, "tester", ENV);
+    expect(await tasksOf(o.orgId)).toHaveLength(3);
+  });
+
+  it("erstes Einschalten legt für den Bestand keine Aufgaben an (Bestandsaufbau)", async () => {
+    const o = await mkPostingOrg({ year: 2428, enabled: false, name: "Outbox Erstes An GmbH" });
+    await mkPostingInvoice(o, ISSUE);
+    await saveDatevSettings(o.orgId, { consultantNumber: 1001, clientNumber: 1 }, "test");
+    await confirmDatevMapping(o.orgId, "Zuordnung geprüft", "test");
+    await setAccountingEnabled(o.orgId, true, "tester", ENV);
     expect(await tasksOf(o.orgId)).toHaveLength(0);
   });
 });

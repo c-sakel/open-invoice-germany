@@ -120,10 +120,15 @@ describe("Systemkategorien", () => {
     }
   });
 
-  it("Bewirtung 70/30 auf zwei Konten, Miete/Versicherung/Beiträge wiederkehrend", () => {
+  it("Bewirtung 70/30 auf zwei Konten, abzugsfähiger Anteil je Zeile (keine doppelte Kürzung), Miete/Versicherung/Beiträge wiederkehrend", () => {
     const by = new Map(SYSTEM_CATEGORIES.map((c) => [c.key, c]));
-    expect(by.get("BEWIRTUNG_ABZ")).toMatchObject({ deductibleBasisPoints: 7000, account: { skr03: 4650, skr04: 6640 } });
-    expect(by.get("BEWIRTUNG_NICHT_ABZ")).toMatchObject({ deductibleBasisPoints: 3000, account: { skr03: 4654, skr04: 6644 } });
+    expect(by.get("BEWIRTUNG_ABZ")).toMatchObject({ deductibleBasisPoints: 10000, account: { skr03: 4650, skr04: 6640 } });
+    expect(by.get("BEWIRTUNG_NICHT_ABZ")).toMatchObject({ deductibleBasisPoints: 0, account: { skr03: 4654, skr04: 6644 } });
+    expect(by.get("GESCHENKE_NICHT_ABZ")).toMatchObject({ deductibleBasisPoints: 0, defaultTaxCode: "VST_NICHT_ABZ" });
+    expect(by.get("GESCHENKE_ABZ")).toMatchObject({ deductibleBasisPoints: 10000 });
+    // Alle übrigen Kategorien voll abzugsfähig.
+    const partial = SYSTEM_CATEGORIES.filter((c) => c.deductibleBasisPoints !== 10000).map((c) => c.key).sort();
+    expect(partial).toEqual(["BEWIRTUNG_NICHT_ABZ", "GESCHENKE_NICHT_ABZ"]);
     for (const k of ["MIETE", "VERSICHERUNGEN", "BEITRAEGE"]) expect(by.get(k)?.recurring, k).toBe(true);
   });
 });

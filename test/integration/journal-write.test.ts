@@ -312,7 +312,7 @@ describe("ChangeLog-Kette", () => {
       where: { orgId: o },
       select: {
         id: true, orgId: true, fiscalYear: true, seq: true, documentDate: true, bookingDate: true, text: true, origin: true, originId: true, originKey: true,
-        reversesEntryId: true, reason: true, actor: true, contentSha256: true,
+        reversesEntryId: true, reason: true, actor: true, createdAt: true, contentSha256: true,
         lines: { select: { lineNo: true, ledgerAccountId: true, accountNumber: true, side: true, amountCents: true, taxCode: true, vatKz: true, vatBaseCents: true, categoryKey: true, euerKey: true, deductibleBasisPoints: true, settlesEntryId: true, customerId: true, text: true } },
       },
     });
@@ -387,5 +387,60 @@ describe("Lesen", () => {
     expect(await accountBalance(o, 8400)).toEqual({ accountNumber: 8400, debitCents: 10000, creditCents: 30000, balanceCents: -20000 });
     expect(await accountBalance(o, 1200)).toEqual({ accountNumber: 1200, debitCents: 0, creditCents: 0, balanceCents: 0 });
     expect(await accountBalance(o, 1400, { until: D(12, 31, 2423) })).toMatchObject({ balanceCents: 11900 });
+  });
+});
+
+describe("Perioden und Storno-Datum", () => {
+  const N = new Date("2423-04-10T08:00:00.000Z");
+  const closeRow = (orgId: string, year: number, month: number) =>
+    dbInternal.accountingPeriod.create({ data: { orgId, year, month, status: "CLOSED", closedAt: N, closedBy: "t" }, select: { id: true } });
+  const rev = (orgId: string, id: string, now = N) =>
+    withChangeLogRetry(() => dbInternal.$transaction((tx) => reverseJournalEntryWithinTx(tx, orgId, id, { actor: "tester", now, reason: "Fehlbuchung" })));
+
+  it("neue Buchung in geschlossenem Monat -> PERIOD_CLOSED, Nachbarmonat bleibt buchbar", async () => {
+    const o = await makeOrg("Periode Post");
+    await closeRow(o, 2423, 3);
+    expect(await code(post(o, invoiceDraft("p1", { documentDate: D(3, 31), bookingDate: D(3, 31) })))).toBe("PERIOD_CLOSED");
+    expect(await code(post(o, invoiceDraft("p2", { documentDate: D(4, 1), bookingDate: D(4, 1) })))).toBe("OK");
+    expect(await code(post(o, invoiceDraft("p3", { documentDate: D(2, 28), bookingDate: D(2, 28) })))).toBe("OK");
+  });
+
+  it("Storno aus geschlossenem Monat -> 1. des Folgemonats, uebernaechster bei zwei geschlossenen", async () => {
+    const o = await makeOrg("Periode Storno");
+    const a = await post(o, invoiceDraft("s1"));
+    const b = await post(o, invoiceDraft("s2"));
+    await closeRow(o, 2423, 3);
+    const ra = await rev(o, a.id);
+    const rowA = await dbInternal.journalEntry.findUniqueOrThrow({ where: { id: ra.id }, select: { bookingDate: true } });
+    expect(rowA.bookingDate.getTime()).toBe(D(4, 1).getTime());
+    await closeRow(o, 2423, 4);
+    const rb = await rev(o, b.id);
+    const rowB = await dbInternal.journalEntry.findUniqueOrThrow({ where: { id: rb.id }, select: { bookingDate: true } });
+    expect(rowB.bookingDate.getTime()).toBe(D(5, 1).getTime());
+  });
+
+  it("Buchbarkeit meldet shifted nur bei Verschiebung", async () => {
+    const o = await makeOrg("Periode Shift");
+    await closeRow(o, 2423, 3);
+    const moved = await dbInternal.$transaction((tx) => assertBookableWithinTx(tx, o, D(3, 10), "REVERSE", { now: N }));
+    expect(moved).toMatchObject({ fiscalYear: 2423, shifted: true });
+    expect(moved.bookingDate.getTime()).toBe(D(4, 1).getTime());
+    const same = await dbInternal.$transaction((tx) => assertBookableWithinTx(tx, o, D(5, 2), "REVERSE", { now: N }));
+    expect(same.shifted).toBe(false);
+    expect(same.bookingDate.getTime()).toBe(D(5, 2).getTime());
+  });
+
+  it("kein offener Monat bis zum Monat nach dem laufenden -> NO_OPEN_PERIOD", async () => {
+    const o = await makeOrg("Periode Keiner");
+    const a = await post(o, invoiceDraft("n1"));
+    for (const m of [3, 4, 5]) await closeRow(o, 2423, m); // jetzt = April, Grenze = Mai
+    expect(await code(rev(o, a.id))).toBe("NO_OPEN_PERIOD");
+  });
+
+  it("Geschaeftsjahr des verschobenen Datums fehlt -> FISCAL_YEAR_MISSING", async () => {
+    const o = await makeOrg("Periode Jahr", { years: [2423] });
+    const a = await post(o, invoiceDraft("j1", { documentDate: D(12, 15), bookingDate: D(12, 15) }));
+    await closeRow(o, 2423, 12);
+    expect(await code(rev(o, a.id, new Date("2424-01-10T08:00:00.000Z")))).toBe("FISCAL_YEAR_MISSING");
   });
 });

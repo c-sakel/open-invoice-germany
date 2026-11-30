@@ -155,6 +155,17 @@ describe("Kettenpruefung ueber das Journal", () => {
     expect(r).toMatchObject({ valid: false, reason: "JOURNAL_MISMATCH", journalEntryId: ids[0] });
   });
 
+  it("Erfassungszeit zurueckdatiert -> ungueltig (Zeitgerechtheit pruefbar)", async () => {
+    const { orgId, ids } = await bookedOrg("Erfassung GmbH");
+    const row = await dbInternal.journalEntry.findUniqueOrThrow({ where: { id: ids[0] }, select: { createdAt: true } });
+    const earlier = new Date(row.createdAt.getTime() - 86_400_000);
+    await dbInternal.$executeRaw`UPDATE "JournalEntry" SET "createdAt" = ${earlier} WHERE "id" = ${ids[0]}`;
+    const moved = await dbInternal.journalEntry.findUniqueOrThrow({ where: { id: ids[0] }, select: { createdAt: true } });
+    expect(moved.createdAt.getTime()).toBe(earlier.getTime());
+    const r = await verifyOrgChain(orgId, "UI");
+    expect(r).toMatchObject({ valid: false, reason: "JOURNAL_MISMATCH", journalEntryId: ids[0] });
+  });
+
   it("Summen werden in JS gerechnet: Haben um 1 Cent erhoeht und Hash nachgezogen wird trotzdem erkannt (Soll != Haben)", async () => {
     const { orgId, ids } = await bookedOrg("Summe GmbH", 1);
     await dbInternal.$executeRawUnsafe(`UPDATE "JournalLine" SET "amountCents" = 2147483647 WHERE "entryId" = '${ids[0]}' AND "lineNo" = 1`);
@@ -181,7 +192,7 @@ describe("Kettenpruefung ueber das Journal", () => {
     const id = (n: number) => acc.find((a) => a.number === n)!.id;
     const head = {
       orgId, fiscalYear: 2427, seq: 3, documentDate: D(3, 11), bookingDate: D(3, 11), text: "Luecke", origin: "INVOICE",
-      originId: "luecke", originKey: "INVOICE:luecke#0", reversesEntryId: null, reason: null, actor: "tester",
+      originId: "luecke", originKey: "INVOICE:luecke#0", reversesEntryId: null, reason: null, actor: "tester", createdAt: NOW,
     };
     const lines = [
       { lineNo: 1, ledgerAccountId: id(1400), accountNumber: 1400, side: "D", amountCents: 500, deductibleBasisPoints: 10000 },
@@ -190,7 +201,7 @@ describe("Kettenpruefung ueber das Journal", () => {
     const contentSha256 = journalContentSha256(head, lines);
     await withChangeLogRetry(() =>
       dbInternal.$transaction(async (tx) => {
-        const e = await tx.journalEntry.create({ data: { ...head, contentSha256, createdAt: NOW }, select: { id: true } });
+        const e = await tx.journalEntry.create({ data: { ...head, contentSha256 }, select: { id: true } });
         await tx.journalLine.createMany({ data: lines.map((l) => ({ ...l, orgId, entryId: e.id })) });
         await appendChangeLog(tx, { orgId, entity: "JOURNAL_ENTRY", entityId: e.id, action: "POST", actor: "tester", at: NOW, diff: { contentSha256 } });
       }),

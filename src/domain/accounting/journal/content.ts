@@ -1,6 +1,7 @@
 /**
  * Kanonischer Inhalt einer Journalbuchung und dessen SHA-256 (rein, ohne I/O).
- * Kopf ohne `id`/`createdAt`/`contentSha256`, Zeilen nach `lineNo` ohne `id`/`entryId`/`orgId`.
+ * Kopf ohne `id`/`contentSha256`, aber mit dem Erfassungszeitpunkt `createdAt` (Zeitgerechtheit: eine nachtraeglich
+ * geaenderte Erfassungszeit faellt in der Kettenpruefung auf); Zeilen nach `lineNo` ohne `id`/`entryId`/`orgId`.
  * Die Felder werden ausdruecklich ausgewaehlt: Datenbankzeilen mit weiteren Spalten liefern denselben Wert,
  * damit die Kettenpruefung jede Buchung aus dem gespeicherten Stand nachrechnen kann.
  */
@@ -20,6 +21,8 @@ export interface JournalContentHead {
   reversesEntryId: string | null;
   reason: string | null;
   actor: string;
+  /** Erfassungszeitpunkt (echte Systemzeit beim Schreiben, Millisekunden). */
+  createdAt: Date;
 }
 
 export interface JournalContentLine {
@@ -53,6 +56,7 @@ export const JOURNAL_CONTENT_HEAD_SELECT = {
   reversesEntryId: true,
   reason: true,
   actor: true,
+  createdAt: true,
 } as const;
 
 /** Prisma-`select` fuer die Zeilen (Nachrechnen aus der Datenbank). */
@@ -94,6 +98,7 @@ export function journalContent(head: JournalContentHead, lines: readonly Journal
       reversesEntryId: n(head.reversesEntryId),
       reason: n(head.reason),
       actor: head.actor,
+      createdAt: head.createdAt.toISOString(),
     },
     lines: sorted.map((l) => ({
       lineNo: l.lineNo,

@@ -34,7 +34,7 @@ export interface DocInput {
   fxRateMicros: number | null;
   fxRateSource: string | null;
   /** Abzuege der Schlussrechnung; Netto/Steuer liefert der Ladeweg (Snapshot der Abschlagsrechnung). */
-  deductions: { taxCategory: string; taxRate: number; grossCents: number; netCents?: number; taxCents?: number }[];
+  deductions: { taxCategory: string; taxRate: number; grossCents: number; netCents?: number; taxCents?: number; downpaymentInvoiceId?: string }[];
   archiveSha256: string | null;
   /** Bruttosumme laut Beleg (Belegwaehrung); fehlt sie, entfaellt der Summenabgleich. */
   grossTotalCents?: number | null;
@@ -116,6 +116,8 @@ export interface OutgoingDeduction {
   /** null, wenn die Eingabe keine (oder keine zum Brutto passende) Aufteilung liefert. */
   netEur: number | null;
   taxEur: number | null;
+  /** Abgezogene Abschlagsrechnung (nur Journal; fehlt, wenn die Eingabe keinen Verweis liefert). */
+  downpaymentInvoiceId?: string;
 }
 
 export interface OutgoingManual {
@@ -334,7 +336,15 @@ export function planOutgoingDocument(doc: DocInput, ctx: PostingContext): Outgoi
     if (!row) {
       issues.push({ code: "MISSING_MAPPING", message: `Kein Konto fuer DOWNPAYMENT ${mk} (${doc.number})`, key: `DOWNPAYMENT ${mk}`, documents: [doc.number] });
     } else {
-      deductions.push({ taxCategory: d.taxCategory, taxRate: d.taxRate, account: row.account, buKey: row.buKey, grossEur: d.grossCents, ...deductionSplit(d) });
+      deductions.push({
+        taxCategory: d.taxCategory,
+        taxRate: d.taxRate,
+        account: row.account,
+        buKey: row.buKey,
+        grossEur: d.grossCents,
+        ...deductionSplit(d),
+        ...(d.downpaymentInvoiceId !== undefined ? { downpaymentInvoiceId: d.downpaymentInvoiceId } : {}),
+      });
     }
   }
   if (issues.length > 0 || debtor === null) {
