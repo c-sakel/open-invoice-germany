@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { berlinParts } from "@/lib/berlin-time";
+import { BALANCE_CODES, type BalanceCode } from "@/domain/accounting/constants";
 import { assertSafeXml, parseXmlTree } from "./camt-xml";
 import { CamtFormatError, MAX_CAMT_ENTRIES } from "./errors";
 
@@ -15,6 +16,11 @@ export interface ParsedTransaction {
   amountCents: number;
   currency: string;
   direction: "CRDT" | "DBIT";
+  /**
+   * REGULAR oder OWN_RETURN (Gutschrift mit Rueckgabeinfo ohne Rueckbuchungskennzeichen = Rueckgabe einer eigenen
+   * Zahlung). OWN_RETURN entsteht nur mit `includeDebits` und ist keine Rueckgabe im Sinne von `isReturn`.
+   */
+  kind: "REGULAR" | "OWN_RETURN";
   /** Rueckgabe/Rueckbuchung (Ruecklastschrift, RtrInf, Rueckbuchungskennzeichen): nie buchbar, nur zur Pruefung. */
   isReturn: boolean;
   /** Eintrag mit Rueckbuchungskennzeichen (RvslInd) der Bank. */
@@ -28,6 +34,15 @@ export interface ParsedTransaction {
   returnReason: string | null;
 }
 
+/** Saldo einer Meldung (nur mit `includeDebits`); Betrag vorzeichenbehaftet (DBIT negativ), |Cent| <= int4. */
+export interface ParsedBalance {
+  code: BalanceCode;
+  amountCents: number;
+  currency: string;
+  /** Berliner Kalendertag als UTC-Mitternacht. */
+  balanceDate: Date;
+}
+
 export interface ParsedStatement {
   accountIban: string;
   statementId: string | null;
@@ -35,6 +50,8 @@ export interface ParsedStatement {
   periodFrom: Date | null;
   periodTo: Date | null;
   transactions: ParsedTransaction[];
+  /** Leer ohne `includeDebits`. */
+  balances: ParsedBalance[];
 }
 
 export interface ParsedCamt {
@@ -45,13 +62,23 @@ export interface ParsedCamt {
   skippedCount: number;
   /** Verworfene Umsaetze je Grund (NOT_BOOKED, OUTGOING, RETURN_OF_OUTGOING, ZERO_AMOUNT). */
   skippedReasons: Record<string, number>;
+  /** Verworfene Salden mit |Cent| > int4 (Warnung BALANCE_OUT_OF_RANGE); ohne `includeDebits` immer 0. */
+  balanceOutOfRange: number;
+}
+
+export interface ParseCamtOptions {
+  /**
+   * Belastungen, Rueckgaben eigener Zahlungen und Salden uebernehmen (nur bei eingeschalteter Buchhaltung).
+   * Standard false = bisheriges Ergebnis.
+   */
+  includeDebits?: boolean;
 }
 
 const MAX_REMITTANCE = 500;
 const MAX_CENTS = 2_147_483_647;
 
-/** "1234.5" -> 123450. Hoechstens zwei signifikante Nachkommastellen, kein Vorzeichen, kein Exponent. */
-export function parseCamtAmount(s: string): number {
+/** Betrag ohne Obergrenze int4 (bis 10 Vorkommastellen, sicher als Ganzzahl). */
+function parseUnboundedCents(s: string): number {
   const m = /^(\d{1,10})(?:\.(\d+))?$/.exec(s.trim());
   if (!m) throw new CamtFormatError("Ungueltiger Betrag in der Datei.", "BAD_AMOUNT");
   const frac = m[2] ?? "";
@@ -59,9 +86,14 @@ export function parseCamtAmount(s: string): number {
     throw new CamtFormatError("Ungueltiger Betrag in der Datei.", "BAD_AMOUNT");
   }
   const cents = Number(m[1]) * 100 + Number((frac + "00").slice(0, 2));
-  if (!Number.isSafeInteger(cents) || cents > MAX_CENTS) {
-    throw new CamtFormatError("Ungueltiger Betrag in der Datei.", "BAD_AMOUNT");
-  }
+  if (!Number.isSafeInteger(cents)) throw new CamtFormatError("Ungueltiger Betrag in der Datei.", "BAD_AMOUNT");
+  return cents;
+}
+
+/** "1234.5" -> 123450. Hoechstens zwei signifikante Nachkommastellen, kein Vorzeichen, kein Exponent. */
+export function parseCamtAmount(s: string): number {
+  const cents = parseUnboundedCents(s);
+  if (cents > MAX_CENTS) throw new CamtFormatError("Ungueltiger Betrag in der Datei.", "BAD_AMOUNT");
   return cents;
 }
 
@@ -172,6 +204,17 @@ const entrySchema = z
   })
   .passthrough();
 
+// Salden werden erst mit `includeDebits` ausgewertet; das Schema bleibt tolerant (unknown), damit eine fehlerhafte
+// Saldenangabe das bisherige Ergebnis ohne Belastungen nie veraendert.
+const balanceSchema = z
+  .object({
+    Tp: z.object({ CdOrPrtry: z.object({ Cd: optText }).passthrough().optional() }).passthrough().optional(),
+    Amt: amount.optional(),
+    CdtDbtInd: optText,
+    Dt: dateChoice,
+  })
+  .passthrough();
+
 const stmtSchema = z
   .object({
     Id: optText,
@@ -179,6 +222,7 @@ const stmtSchema = z
     LglSeqNb: optText,
     FrToDt: z.object({ FrDtTm: optText, ToDtTm: optText }).passthrough().optional(),
     Acct: acct.optional(),
+    Bal: z.unknown().optional(),
     Ntry: oneOrMany(entrySchema).optional(),
   })
   .passthrough();
@@ -292,7 +336,7 @@ function unitAmount(d: TxDtls | undefined, e: Entry, single: boolean): { cents: 
   return { cents: parseCamtAmount(a["#"]), currency };
 }
 
-type Counters = { entries: number; skipped: number; reasons: Record<string, number> };
+type Counters = { entries: number; skipped: number; reasons: Record<string, number>; balanceOutOfRange: number };
 
 function skip(counters: Counters, reason: string): void {
   counters.skipped++;
@@ -311,7 +355,39 @@ function mergedDetails(details: TxDtls[]): TxDtls {
   };
 }
 
-function parseStatement(st: Stmt, counters: Counters): ParsedStatement {
+const BALANCE_CODE_SET: ReadonlySet<string> = new Set(BALANCE_CODES);
+const isBalanceCode = (c: string): c is BalanceCode => BALANCE_CODE_SET.has(c);
+
+/**
+ * Salden einer Meldung: nur Codes aus `BALANCE_CODES` (Tp/CdOrPrtry/Cd), Betrag mit Vorzeichen aus CdtDbtInd (DBIT negativ),
+ * Datum `Dt/Dt` oder `Dt/DtTm` (Berliner Tag). Ungueltiger Betrag/Datum -> CamtFormatError (wie bei Umsaetzen);
+ * fehlende Richtung/Datum/Betrag oder fremde Codes -> verworfen; |Cent| > int4 -> verworfen und gezaehlt.
+ */
+function parseBalances(raw: unknown, counters: Counters): ParsedBalance[] {
+  if (raw === undefined) return [];
+  const list = oneOrMany(balanceSchema).safeParse(raw);
+  if (!list.success) throw new CamtFormatError("Die Datei hat nicht die erwartete CAMT-Struktur.", "MALFORMED");
+  const out: ParsedBalance[] = [];
+  for (const b of list.data) {
+    const code = b.Tp?.CdOrPrtry?.Cd?.trim().toUpperCase() ?? "";
+    if (!isBalanceCode(code)) continue;
+    const dir = b.CdtDbtInd?.trim();
+    if (!b.Amt || (dir !== "CRDT" && dir !== "DBIT")) continue;
+    const currency = b.Amt["@Ccy"].trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency)) throw new CamtFormatError("Ungueltiger Betrag in der Datei.", "BAD_AMOUNT");
+    const cents = parseUnboundedCents(b.Amt["#"]);
+    const balanceDate = parseDay(b.Dt);
+    if (!balanceDate) continue;
+    if (cents > MAX_CENTS) {
+      counters.balanceOutOfRange++;
+      continue;
+    }
+    out.push({ code, amountCents: dir === "DBIT" ? -cents : cents, currency, balanceDate });
+  }
+  return out;
+}
+
+function parseStatement(st: Stmt, counters: Counters, includeDebits: boolean): ParsedStatement {
   const accountIban = normIban(st.Acct?.Id?.IBAN);
   if (!accountIban) throw new CamtFormatError("Die Datei enthaelt keine gueltige Konto-IBAN.", "NO_IBAN");
   const transactions: ParsedTransaction[] = [];
@@ -337,13 +413,18 @@ function parseStatement(st: Stmt, counters: Counters): ParsedStatement {
     const units: Array<TxDtls | undefined> = details.length > 0 ? details : [undefined];
     for (const d of units) {
       const hasReturnInfo = d?.RtrInf !== undefined;
-      const isReturn = isReversal || hasReturnInfo || bankCodeIsReturn(d?.BkTxCd, e.BkTxCd);
+      let isReturn = isReversal || hasReturnInfo || bankCodeIsReturn(d?.BkTxCd, e.BkTxCd);
+      let kind: ParsedTransaction["kind"] = "REGULAR";
       // Gutschrift mit Rueckgabeinfo: Rueckgabe einer eigenen Zahlung, kein Zahlungseingang.
       if (dir === "CRDT" && isReturn && !isReversal) {
-        skip(counters, "RETURN_OF_OUTGOING");
-        continue;
+        if (!includeDebits) {
+          skip(counters, "RETURN_OF_OUTGOING");
+          continue;
+        }
+        kind = "OWN_RETURN";
+        isReturn = false;
       }
-      if (dir === "DBIT" && !isReturn) {
+      if (dir === "DBIT" && !isReturn && !includeDebits) {
         skip(counters, "OUTGOING");
         continue;
       }
@@ -363,6 +444,7 @@ function parseStatement(st: Stmt, counters: Counters): ParsedStatement {
         amountCents: amt.cents,
         currency: amt.currency,
         direction: dir,
+        kind,
         isReturn,
         isReversal,
         counterpartyName: cp.name,
@@ -383,11 +465,13 @@ function parseStatement(st: Stmt, counters: Counters): ParsedStatement {
     periodFrom: periodDay(st.FrToDt?.FrDtTm),
     periodTo: periodDay(st.FrToDt?.ToDtTm),
     transactions,
+    balances: includeDebits ? parseBalances(st.Bal, counters) : [],
   };
 }
 
 /** Liest CAMT.052/.053/.054; ruft `assertSafeXml` selbst auf, bevor der Parser das XML sieht. */
-export function parseCamt(xml: string): ParsedCamt {
+export function parseCamt(xml: string, options: ParseCamtOptions = {}): ParsedCamt {
+  const includeDebits = options.includeDebits === true;
   assertSafeXml(xml);
   const entryTags = xml.match(/<(?:[\w.-]+:)?Ntry[\s>/]/g);
   if ((entryTags?.length ?? 0) > MAX_CAMT_ENTRIES) {
@@ -423,7 +507,15 @@ export function parseCamt(xml: string): ParsedCamt {
   const stmts = container.data[childKey] ?? [];
   if (stmts.length === 0) throw new CamtFormatError("Die Datei enthaelt keinen Kontoauszug.", "MALFORMED");
 
-  const counters: Counters = { entries: 0, skipped: 0, reasons: {} };
-  const statements = stmts.map((s) => parseStatement(s as Stmt, counters));
-  return { format, schemaVersion, statements, entryCount: counters.entries, skippedCount: counters.skipped, skippedReasons: counters.reasons };
+  const counters: Counters = { entries: 0, skipped: 0, reasons: {}, balanceOutOfRange: 0 };
+  const statements = stmts.map((s) => parseStatement(s as Stmt, counters, includeDebits));
+  return {
+    format,
+    schemaVersion,
+    statements,
+    entryCount: counters.entries,
+    skippedCount: counters.skipped,
+    skippedReasons: counters.reasons,
+    balanceOutOfRange: counters.balanceOutOfRange,
+  };
 }

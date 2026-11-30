@@ -97,6 +97,7 @@ const TX_SELECT = {
   allocatedCents: true,
   currency: true,
   direction: true,
+  kind: true,
   status: true,
   counterpartyName: true,
   counterpartyIban: true,
@@ -128,7 +129,15 @@ function toMatchTransaction(t: {
   };
 }
 
-/** Vorschlaege fuer mehrere Umsaetze mit einmal geladenem Kontext; nur OPEN/PARTIAL-Umsaetze der Organisation. */
+/** Nur Gutschriften (CRDT) ohne Rueckgabeinfo erhalten Rechnungsvorschlaege; Belastungen und Rueckgaben eigener Zahlungen nie. */
+function invoiceSuggestable(t: { status: string; direction: string; kind: string }): boolean {
+  return (t.status === "OPEN" || t.status === "PARTIAL") && t.direction === "CRDT" && t.kind === "REGULAR";
+}
+
+/**
+ * Vorschlaege fuer mehrere Umsaetze mit einmal geladenem Kontext; nur OPEN/PARTIAL-Gutschriften der Organisation
+ * (Belastungen und Rueckgaben eigener Zahlungen erhalten eine leere Liste; die Sammelbestaetigung ueberspringt sie damit).
+ */
 export async function suggestionsForPage(orgId: string, transactionIds: string[]): Promise<Map<string, Suggestion[]>> {
   const out = new Map<string, Suggestion[]>();
   const ids = [...new Set(transactionIds)];
@@ -140,7 +149,7 @@ export async function suggestionsForPage(orgId: string, transactionIds: string[]
       select: TX_SELECT,
     });
     for (const row of rows) {
-      out.set(row.id, row.status === "OPEN" || row.status === "PARTIAL" ? suggestMatches(toMatchTransaction(row), ctx) : []);
+      out.set(row.id, invoiceSuggestable(row) ? suggestMatches(toMatchTransaction(row), ctx) : []);
     }
   }
   return out;

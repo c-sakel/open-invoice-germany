@@ -2,6 +2,10 @@
  * Kontoauszug-Import (CAMT.052/.053/.054) mit Vorschau. Schutz vor Doppelimport ueber den Datei-Hash
  * (je Organisation) und je Umsatz ueber den Fingerabdruck. Es wird nichts gebucht; Umsaetze landen
  * als OPEN (bzw. RETURN bei Rueckgaben) in der Warteschlange.
+ *
+ * Nur bei eingeschalteter Buchhaltung (`AccountingSettings.enabled`, gelesen im Import) werden zusaetzlich Belastungen,
+ * Rueckgaben eigener Zahlungen (`kind OWN_RETURN`) und Salden uebernommen und die Auszugsdatei vor der Transaktion
+ * write-once archiviert (fail-closed). Bei ausgeschalteter Buchhaltung bleibt das Ergebnis exakt wie bisher.
  */
 import { createHash } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
@@ -15,6 +19,8 @@ import { decodeCamtBytes } from "./camt-xml";
 import { parseCamt, type ParsedCamt, type ParsedTransaction } from "./camt-parse";
 import { transactionFingerprints } from "./fingerprint";
 import { CamtFormatError, MAX_CAMT_TOTAL_BYTES, MAX_STORED_TX } from "./errors";
+import { archiveStatementFile, type ArchivedStatement } from "./statement-archive";
+import { berlinYear } from "@/lib/berlin-time";
 
 export const MAX_IMPORT_DOCUMENTS = 400;
 
@@ -37,7 +43,7 @@ export class BankImportConflictError extends Error {
   }
 }
 
-export type BankImportWarning = "UNKNOWN_ACCOUNT" | "MULTIPLE_ACCOUNTS" | "NOTHING_NEW" | "NON_EUR" | "RETURNS";
+export type BankImportWarning = "UNKNOWN_ACCOUNT" | "MULTIPLE_ACCOUNTS" | "NOTHING_NEW" | "NON_EUR" | "RETURNS" | "BALANCE_OUT_OF_RANGE";
 
 export interface BankImportResult {
   status: "preview" | "imported";
@@ -82,7 +88,29 @@ function chunks<T>(arr: readonly T[], size: number): T[][] {
   return out;
 }
 
-type Db = Pick<typeof dbInternal, "bankTransaction" | "bankStatementImport" | "organization" | "paymentMethod">;
+type Db = Pick<typeof dbInternal, "bankTransaction" | "bankStatementImport" | "organization" | "paymentMethod" | "accountingSettings">;
+
+/** Belastungen, Rueckgaben eigener Zahlungen, Salden und Archiv nur bei eingeschalteter Buchhaltung (Datenminimierung). */
+async function debitsEnabled(db: Db, orgId: string): Promise<boolean> {
+  const s = await db.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true } });
+  return s?.enabled === true;
+}
+
+/**
+ * Jahr des Archivordners aus dem Inhalt (deterministisch je Datei): spaetestes Periodenende, sonst spaetester
+ * Buchungstag, sonst spaetester Saldotag, sonst das Berliner Jahr des Imports.
+ */
+function archiveYear(parsed: ParsedCamt, now: Date): number {
+  let latest: Date | null = null;
+  const take = (d: Date | null): void => {
+    if (d && (!latest || d > latest)) latest = d;
+  };
+  for (const st of parsed.statements) take(st.periodTo);
+  if (!latest) for (const st of parsed.statements) for (const t of st.transactions) take(t.bookingDate);
+  if (!latest) for (const st of parsed.statements) for (const b of st.balances) take(b.balanceDate);
+  // Tage sind als UTC-Mitternacht des Berliner Kalendertags gespeichert.
+  return latest ? (latest as Date).getUTCFullYear() : berlinYear(now);
+}
 
 async function loadExisting(db: Db, orgId: string, fingerprints: readonly string[]): Promise<Set<string>> {
   const found = new Set<string>();
@@ -122,6 +150,10 @@ interface ImportMeta {
   actor: string;
   now?: Date;
   dryRun?: boolean;
+  /** Mit `debitsEnabled` gelesen und dem Parser uebergeben; wird in der Transaktion erneut geprueft. */
+  includeDebits: boolean;
+  /** Originalbytes je Dokument (gleiche Reihenfolge wie die gelesenen Dokumente), fuer das Archiv. */
+  documents: readonly Uint8Array[];
 }
 
 export async function importBankStatement(
@@ -133,7 +165,8 @@ export async function importBankStatement(
 
   const xml = decodeCamtBytes(bytes);
   const fileSha256 = createHash("sha256").update(bytes).digest("hex");
-  const parsed = parseCamt(xml);
+  const includeDebits = await debitsEnabled(dbInternal, orgId);
+  const parsed = parseCamt(xml, { includeDebits });
   return importParsed(orgId, [parsed], fileSha256, {
     origin: "UPLOAD",
     fileName: opts.fileName,
@@ -141,6 +174,8 @@ export async function importBankStatement(
     actor: opts.actor,
     now: opts.now,
     dryRun: opts.dryRun,
+    includeDebits,
+    documents: [bytes],
   });
 }
 
@@ -178,10 +213,11 @@ export async function importBankDocuments(
     };
   }
   const expected = normalizeIban(opts.expectedIban);
+  const includeDebits = await debitsEnabled(dbInternal, orgId);
   const parsedList: ParsedCamt[] = [];
   const hashes: string[] = [];
   for (const bytes of docs) {
-    const parsed = parseCamt(decodeCamtBytes(bytes));
+    const parsed = parseCamt(decodeCamtBytes(bytes), { includeDebits });
     for (const st of parsed.statements) {
       if (normalizeIban(st.accountIban) !== expected) {
         throw new CamtFormatError("Ein Dokument gehoert nicht zum abgerufenen Konto.", "ACCOUNT_MISMATCH");
@@ -208,6 +244,8 @@ export async function importBankDocuments(
     source: opts.source,
     actor: opts.actor,
     now: opts.now,
+    includeDebits,
+    documents: docs,
   });
 }
 
@@ -229,7 +267,15 @@ async function importParsed(
       for (const [k, v] of Object.entries(p.skippedReasons)) acc[k] = (acc[k] ?? 0) + v;
       return acc;
     }, {}),
+    balanceOutOfRange: parsedList.reduce((n, p) => n + p.balanceOutOfRange, 0),
   };
+  const { includeDebits } = opts;
+  // Salden nur mit Belastungen (der Parser liefert sonst keine).
+  const balances = includeDebits
+    ? parsed.statements.flatMap((st) =>
+        st.balances.map((b) => ({ accountIban: normalizeIban(st.accountIban), statementRef: st.statementId, ...b })),
+      )
+    : [];
 
   // Fingerabdruecke je Konto ueber alle Meldungen laufend zaehlen.
   const byAccount = new Map<string, ParsedTransaction[]>();
@@ -269,6 +315,7 @@ async function importParsed(
     if (importedCount === 0) warnings.push("NOTHING_NEW");
     if (planned.some((p) => p.tx.currency !== "EUR")) warnings.push("NON_EUR");
     if (planned.some((p) => p.tx.isReturn)) warnings.push("RETURNS");
+    if (parsed.balanceOutOfRange > 0) warnings.push("BALANCE_OUT_OF_RANGE");
     return {
       status,
       importId,
@@ -305,11 +352,27 @@ async function importParsed(
     return buildResult("preview", null, planned.length - dup, dup, known);
   }
 
+  // Auszugsdatei(en) VOR der Transaktion write-once archivieren; jeder Archivfehler bricht den Import ab (fail-closed).
+  // Eine bereits importierte Datei wird gar nicht erst angefasst.
+  let archived: ArchivedStatement[] | null = null;
+  if (includeDebits) {
+    const prior = await existingImport(dbInternal);
+    if (prior) throw new BankImportDuplicateError(prior.id, prior.createdAt);
+    archived = [];
+    const now = opts.now ?? new Date();
+    for (const [i, bytes] of opts.documents.entries()) {
+      const { sha256, path, size } = await archiveStatementFile(orgId, bytes, archiveYear(parsedList[i]!, now));
+      archived.push({ sha256, path, size });
+    }
+  }
+
   const run = (): Promise<BankImportResult> =>
     dbInternal.$transaction(async (tx) => {
       await lockOrganization(tx, orgId);
       const prior = await existingImport(tx);
       if (prior) throw new BankImportDuplicateError(prior.id, prior.createdAt);
+      // Schalter zwischenzeitlich umgelegt: nicht mit dem falschen Umfang importieren.
+      if ((await debitsEnabled(tx, orgId)) !== includeDebits) throw new BankImportConflictError();
 
       const existing = await loadExisting(tx, orgId, planned.map((p) => p.fingerprint));
       const fresh = planned.filter((p) => !existing.has(p.fingerprint));
@@ -333,6 +396,7 @@ async function importParsed(
           periodFrom: periodFrom ?? null,
           periodTo: periodTo ?? null,
           origin: opts.origin,
+          ...(includeDebits ? { debitsIncluded: true, archiveJson: JSON.stringify(archived ?? []) } : {}),
           entryCount: result.entryCount,
           importedCount: result.importedCount,
           duplicateCount,
@@ -363,6 +427,21 @@ async function importParsed(
             bankTxCode: t.bankTxCode,
             returnReason: t.returnReason,
             status: t.isReturn ? "RETURN" : "OPEN",
+            kind: t.kind,
+          })),
+        });
+      }
+      for (const block of chunks(balances, BLOCK)) {
+        await tx.bankStatementBalance.createMany({
+          data: block.map((b) => ({
+            orgId,
+            importId: created.id,
+            accountIban: b.accountIban,
+            statementRef: b.statementRef,
+            code: b.code,
+            balanceDate: b.balanceDate,
+            amountCents: b.amountCents,
+            currency: b.currency,
           })),
         });
       }
@@ -384,6 +463,7 @@ async function importParsed(
           skippedCount: result.skippedCount,
           fileName: sanitizeFileName(opts.fileName),
           source: opts.source,
+          ...(includeDebits ? { debitsIncluded: true, balanceCount: balances.length } : {}),
         },
       });
       return { ...result, importId: created.id };
