@@ -22,7 +22,7 @@ export function PeriodTable({ year, rows, enabled }: Props) {
     <div className="space-y-3">
       <p className="max-w-3xl text-sm text-ink-soft">{ACCOUNTING_DISCLAIMER}</p>
       <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet shadow-[var(--shadow-card)]">
-        <table className="w-full min-w-[40rem] text-left text-sm">
+        <table className="w-full min-w-[48rem] text-left text-sm">
           <caption className="sr-only">{`Buchungsperioden ${year}`}</caption>
           <thead className="border-b border-rule text-xs text-ink-muted">
             <tr>
@@ -30,6 +30,7 @@ export function PeriodTable({ year, rows, enabled }: Props) {
               <th className="px-4 py-2 font-medium">Status</th>
               <th className="px-4 py-2 font-medium">Aufgaben</th>
               <th className="px-4 py-2 font-medium">Belege</th>
+              <th className="px-4 py-2 font-medium">Bank und Kasse</th>
               <th className="px-4 py-2 font-medium">Aktionen</th>
             </tr>
           </thead>
@@ -74,7 +75,13 @@ function PeriodRow({ row, enabled }: { row: PeriodRowDto; enabled: boolean }) {
     run(async () => {
       const r = await closePeriodAction({ year: row.year, month: row.month });
       if (!r.ok) return r;
-      return { ok: true, info: r.data.unbookedDocuments > 0 ? `Geschlossen. Hinweis: ${r.data.unbookedDocuments} Beleg(e) in diesem Monat sind noch nicht gebucht.` : "Geschlossen." };
+      const hints = [
+        r.data.unbookedDocuments > 0 ? `${r.data.unbookedDocuments} Beleg(e) sind noch nicht gebucht` : null,
+        r.data.openBankTransactions > 0 ? `${r.data.openBankTransactions} Bankumsatz/-umsätze sind noch nicht zugeordnet` : null,
+        r.data.ignoredBankTransactions > 0 ? `${r.data.ignoredBankTransactions} Bankumsatz/-umsätze sind ignoriert und nicht gebucht` : null,
+        r.data.missingReceipts > 0 ? `${r.data.missingReceipts} Buchung(en) mit Belegpflicht haben noch keinen Beleg` : null,
+      ].filter((h): h is string => h !== null);
+      return { ok: true, info: hints.length > 0 ? `Geschlossen. Hinweis zu diesem Monat: ${hints.join("; ")}.` : "Geschlossen." };
     });
   }
 
@@ -120,6 +127,24 @@ function PeriodRow({ row, enabled }: { row: PeriodRowDto; enabled: boolean }) {
         )}
       </td>
       <td className="px-4 py-2.5">{row.unbookedDocuments > 0 ? <span className="text-stamp">{`${row.unbookedDocuments} ungebucht`}</span> : <span className="text-ink-muted">alle gebucht</span>}</td>
+      <td className="space-y-0.5 px-4 py-2.5">
+        {row.openBankTransactions === 0 && row.ignoredBankTransactions === 0 && row.missingReceipts === 0 && <span className="text-ink-muted">keine Hinweise</span>}
+        {row.openBankTransactions > 0 && (
+          <Link href="/bankabgleich" className="block font-medium text-stamp hover:underline">
+            {`${row.openBankTransactions} offene ${row.openBankTransactions === 1 ? "Bankumsatz" : "Bankumsätze"}`}
+          </Link>
+        )}
+        {row.ignoredBankTransactions > 0 && (
+          <Link href="/bankabgleich" className="block text-ink-muted hover:underline">
+            {`${row.ignoredBankTransactions} ${row.ignoredBankTransactions === 1 ? "ignorierter Umsatz" : "ignorierte Umsätze"} (nicht gebucht)`}
+          </Link>
+        )}
+        {row.missingReceipts > 0 && (
+          <Link href="/buchhaltung/belege-fehlen" className="block font-medium text-stamp hover:underline">
+            {`${row.missingReceipts} ${row.missingReceipts === 1 ? "Beleg fehlt" : "Belege fehlen"}`}
+          </Link>
+        )}
+      </td>
       <td className="space-y-2 px-4 py-2.5">
         <div className="flex flex-wrap gap-2">
           {row.status === "OPEN" && (

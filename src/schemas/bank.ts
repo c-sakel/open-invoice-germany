@@ -25,6 +25,8 @@ export const bankImportInputSchema = z.object({
   contentBase64: z.string().min(1).max(BANK_IMPORT_MAX_BASE64),
   fileName: z.string().trim().max(200).optional(),
   dryRun: z.boolean().default(false),
+  /** SUPPLEMENT = Nachlese (nur bei eingeschalteter Buchhaltung). */
+  mode: z.enum(["NORMAL", "SUPPLEMENT"]).default("NORMAL"),
 });
 export type BankImportInput = z.infer<typeof bankImportInputSchema>;
 
@@ -47,7 +49,23 @@ export const bankConfirmUnambiguousInputSchema = z.object({
   transactionIds: z.array(z.string().cuid()).max(200).optional(),
 });
 
-export const bankIgnoreInputSchema = z.object({ reason: z.string().trim().min(3).max(300) });
+/**
+ * Feste Gründe fürs Ignorieren bei eingeschalteter Buchhaltung (Pflicht neben dem Freitext; ohne Buchhaltung optional).
+ * Privatvorgänge werden als Privat gebucht, nie ignoriert.
+ */
+export const BANK_IGNORE_REASON_CODES = ["DUPLICATE", "NOT_RELEVANT", "OTHER"] as const;
+export type BankIgnoreReasonCode = (typeof BANK_IGNORE_REASON_CODES)[number];
+export const BANK_IGNORE_REASON_LABELS: Readonly<Record<BankIgnoreReasonCode, string>> = {
+  DUPLICATE: "Doppelt erfasst",
+  NOT_RELEVANT: "Nicht buchungsrelevant",
+  OTHER: "Sonstiges",
+};
+
+export const bankIgnoreInputSchema = z.object({
+  reason: z.string().trim().min(3).max(500),
+  /** Pflicht bei eingeschalteter Buchhaltung (der Dienst prüft), sonst optional. */
+  reasonCode: z.enum(BANK_IGNORE_REASON_CODES).optional(),
+});
 export const bankUndoInputSchema = z.object({
   matchId: z.string().cuid(),
   reason: z.string().trim().min(3).max(500),

@@ -112,6 +112,13 @@ model Organization {
   accountingPeriods       AccountingPeriod[]
   incomingAllocations     IncomingAllocation[]
   incomingPayments        IncomingPayment[]
+  bankStatementBalances   BankStatementBalance[]
+  bankAssignments         BankAssignment[]
+  bankRules               BankRule[]
+  bankRuleHits            BankRuleHit[]
+  cashBooks               CashBook[]
+  cashEntries             CashEntry[]
+  cashCounts              CashCount[]
   sepaCreditorId          String? // Phase 18e: SEPA-Glaeubiger-ID (BT-90), normalisiert
 }
 
@@ -1827,9 +1834,9 @@ model CustomerPortalEvent {
 
 /// Kontoauszug-Import: nur Kennzahlen + Datei-Hash, nie die Rohdatei. Append-only (Guard).
 model BankStatementImport {
-  id             String            @id @default(cuid())
+  id             String                 @id @default(cuid())
   orgId          String
-  org            Organization      @relation(fields: [orgId], references: [id])
+  org            Organization           @relation(fields: [orgId], references: [id])
   fileSha256     String
   fileName       String? // bereinigt (sanitizeFileName), max. 200
   format         String // CAMT053 | CAMT054
@@ -1845,10 +1852,15 @@ model BankStatementImport {
   skippedCount   Int // Belastungen, nicht gebucht, Ruecklaeufer eigener Zahlungen
   warningsJson   String? // z. B. UNKNOWN_ACCOUNT, MULTIPLE_ACCOUNTS
   createdBy      String
-  createdAt      DateTime          @default(now())
-  origin         String            @default("UPLOAD") // UPLOAD | FINTS
+  createdAt      DateTime               @default(now())
+  origin         String                 @default("UPLOAD") // UPLOAD | FINTS
+  mode           String                 @default("NORMAL") // NORMAL | SUPPLEMENT
+  sourceSha256   String?
+  archiveJson    String? // [{sha256, path, size}]
+  debitsIncluded Boolean                @default(false)
   transactions   BankTransaction[]
   fetchRuns      BankFetchRun[]
+  balances       BankStatementBalance[]
 
   @@unique([orgId, fileSha256])
   @@index([orgId, createdAt])
@@ -1882,7 +1894,11 @@ model BankTransaction {
   ignoredAt        DateTime?
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
+  kind             String              @default("REGULAR") // REGULAR | OWN_RETURN
   matches          BankMatch[]
+  assignments      BankAssignment[]    @relation("BankAssignmentTx")
+  counterpartOf    BankAssignment[]    @relation("BankAssignmentCounterpart")
+  ruleHits         BankRuleHit[]
 
   @@unique([orgId, fingerprint])
   @@index([orgId, status, bookingDate])
@@ -2172,7 +2188,7 @@ model IncomingInvoice {
   orgId             String
   org               Organization                @relation(fields: [orgId], references: [id], onDelete: Restrict)
   receivedAt        DateTime // Annahmezeitpunkt, unveraenderlich
-  channel           String // UPLOAD | API | MCP | MAILBOX
+  channel           String // UPLOAD | API | MCP | MAILBOX | FORM
   originalFileName  String // bereinigt, max. 200
   originalMime      String
   originalSize      Int
@@ -2234,6 +2250,7 @@ model IncomingInvoice {
   bookingMode       String? // OPEN | PAID
   allocations       IncomingAllocation[]
   payments          IncomingPayment[]
+  bankAssignments   BankAssignment[]
 
   @@unique([orgId, originalSha256])
   @@index([orgId, status, receivedAt])
@@ -2546,11 +2563,14 @@ model LedgerAccount {
   archived       Boolean           @default(false)
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
+  iban           String?
   lines          JournalLine[]
   categories     BookingCategory[]
+  cashBook       CashBook?
 
   @@unique([orgId, number])
   @@unique([orgId, systemKey])
+  @@unique([orgId, iban])
 }
 
 /// Buchungskategorie (Richtung, Konto, Steuerschluessel, abzugsfaehiger Anteil). Wirkt nur auf kuenftige Buchungen.
@@ -2600,6 +2620,8 @@ model JournalEntry {
   exportItems     JournalExportItem[]
   incomingBooked  IncomingInvoice?    @relation("IncomingBooked")
   incomingPayment IncomingPayment?    @relation("IncomingPaymentEntry")
+  bankAssignment  BankAssignment?
+  cashEntry       CashEntry?
 
   @@unique([orgId, fiscalYear, seq])
   @@unique([orgId, originKey])
@@ -2740,6 +2762,181 @@ model IncomingPayment {
   note               String?
   createdBy          String
   createdAt          DateTime         @default(now())
+  bankAssignment     BankAssignment?
 
   @@index([orgId, incomingInvoiceId])
+}
+
+/// Bank 2.0: Salden aus Kontoauszuegen (append-only, nur Dienste).
+model BankStatementBalance {
+  id           String              @id @default(cuid())
+  orgId        String
+  org          Organization        @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  importId     String
+  import       BankStatementImport @relation(fields: [importId], references: [id], onDelete: Restrict)
+  accountIban  String
+  statementRef String?
+  code         String // OPBD | CLBD | ITBD | CLAV | PRCD | ITAV
+  balanceDate  DateTime
+  amountCents  Int // vorzeichenbehaftet
+  currency     String
+  createdAt    DateTime            @default(now())
+
+  @@index([orgId, accountIban, balanceDate])
+  @@index([importId])
+}
+
+/// Bank 2.0: Zuordnung eines Bankumsatzes (append-only; Rueckgaengig als UNDO-Zeile).
+model BankAssignment {
+  id                       String           @id @default(cuid())
+  orgId                    String
+  org                      Organization     @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  transactionId            String
+  transaction              BankTransaction  @relation("BankAssignmentTx", fields: [transactionId], references: [id], onDelete: Restrict)
+  kind                     String // ASSIGN | UNDO
+  target                   String // INCOMING_PAYMENT | INCOMING_PAID | CATEGORY | CASH
+  amountCents              Int // > 0
+  categoryKey              String?
+  taxCode                  String?
+  incomingInvoiceId        String?
+  incomingInvoice          IncomingInvoice? @relation(fields: [incomingInvoiceId], references: [id], onDelete: Restrict)
+  incomingPaymentId        String?          @unique
+  incomingPayment          IncomingPayment? @relation(fields: [incomingPaymentId], references: [id], onDelete: Restrict)
+  journalEntryId           String?          @unique
+  journalEntry             JournalEntry?    @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
+  counterpartTransactionId String?
+  counterpartTransaction   BankTransaction? @relation("BankAssignmentCounterpart", fields: [counterpartTransactionId], references: [id], onDelete: Restrict)
+  ruleId                   String?
+  rule                     BankRule?        @relation(fields: [ruleId], references: [id], onDelete: Restrict)
+  refAssignmentId          String?          @unique
+  refAssignment            BankAssignment?  @relation("BankAssignmentUndo", fields: [refAssignmentId], references: [id], onDelete: Restrict)
+  undoneBy                 BankAssignment?  @relation("BankAssignmentUndo")
+  reason                   String?
+  text                     String?
+  createdBy                String
+  createdAt                DateTime         @default(now())
+  ruleHit                  BankRuleHit?
+  cashEntry                CashEntry?
+
+  @@index([orgId, transactionId])
+  @@index([orgId, incomingInvoiceId])
+  @@index([counterpartTransactionId])
+}
+
+/// Bank 2.0: Zuordnungsregel (Archivieren statt Loeschen; Autobuchung nur ueber den Regel-Dienst).
+model BankRule {
+  id                   String           @id @default(cuid())
+  orgId                String
+  org                  Organization     @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  name                 String
+  priority             Int              @default(100)
+  active               Boolean          @default(true)
+  archived             Boolean          @default(false)
+  direction            String?
+  accountIban          String?
+  counterpartyIbanHash String?
+  textContains         String?
+  amountMinCents       Int?
+  amountMaxCents       Int?
+  categoryKey          String
+  taxCode              String?
+  autoBook             Boolean          @default(false)
+  autoBookMaxCents     Int?
+  autoBookEnabledAt    DateTime?
+  createdBy            String
+  updatedBy            String
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+  hits                 BankRuleHit[]
+  assignments          BankAssignment[]
+
+  @@index([orgId, active])
+}
+
+/// Bank 2.0: Trefferprotokoll einer Regel (append-only).
+model BankRuleHit {
+  id            String          @id @default(cuid())
+  orgId         String
+  org           Organization    @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  ruleId        String
+  rule          BankRule        @relation(fields: [ruleId], references: [id], onDelete: Restrict)
+  transactionId String
+  transaction   BankTransaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  outcome       String // SUGGESTED | AUTO_BOOKED | AUTO_SKIPPED
+  reasonCode    String?
+  assignmentId  String?         @unique
+  assignment    BankAssignment? @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  createdAt     DateTime        @default(now())
+
+  @@unique([ruleId, transactionId, outcome])
+  @@index([orgId, transactionId])
+}
+
+/// Kasse: Kassenbuch (Archivieren statt Loeschen; das Geldkonto ist unveraenderlich).
+model CashBook {
+  id              String        @id @default(cuid())
+  orgId           String
+  org             Organization  @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  name            String
+  ledgerAccountId String        @unique
+  ledgerAccount   LedgerAccount @relation(fields: [ledgerAccountId], references: [id], onDelete: Restrict)
+  currency        String        @default("EUR")
+  archived        Boolean       @default(false)
+  createdBy       String
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  entries         CashEntry[]
+  counts          CashCount[]
+
+  @@unique([orgId, name])
+}
+
+/// Kasse: Kassenbucheintrag (append-only; Korrektur per Gegenbuchung REVERSAL).
+model CashEntry {
+  id                  String          @id @default(cuid())
+  orgId               String
+  org                 Organization    @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  cashBookId          String
+  cashBook            CashBook        @relation(fields: [cashBookId], references: [id], onDelete: Restrict)
+  seq                 Int
+  entryDate           DateTime
+  direction           String // IN | OUT
+  amountCents         Int
+  kind                String // CATEGORY | BANK | COUNT_DIFF | REVERSAL
+  categoryKey         String?
+  taxCode             String?
+  text                String
+  journalEntryId      String          @unique
+  journalEntry        JournalEntry    @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
+  reversesCashEntryId String?         @unique
+  reversesCashEntry   CashEntry?      @relation("CashEntryReversal", fields: [reversesCashEntryId], references: [id], onDelete: Restrict)
+  reversedBy          CashEntry?      @relation("CashEntryReversal")
+  bankAssignmentId    String?         @unique
+  bankAssignment      BankAssignment? @relation(fields: [bankAssignmentId], references: [id], onDelete: Restrict)
+  createdBy           String
+  createdAt           DateTime        @default(now())
+  countDiff           CashCount?
+
+  @@unique([cashBookId, seq])
+  @@index([orgId, cashBookId, entryDate])
+}
+
+/// Kasse: Kassensturz (append-only).
+model CashCount {
+  id                String       @id @default(cuid())
+  orgId             String
+  org               Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  cashBookId        String
+  cashBook          CashBook     @relation(fields: [cashBookId], references: [id], onDelete: Restrict)
+  countDate         DateTime
+  countedCents      Int
+  bookBalanceCents  Int
+  differenceCents   Int
+  differenceEntryId String?      @unique
+  differenceEntry   CashEntry?   @relation(fields: [differenceEntryId], references: [id], onDelete: Restrict)
+  note              String?
+  createdBy         String
+  createdAt         DateTime     @default(now())
+
+  @@index([orgId, cashBookId, countDate])
 }

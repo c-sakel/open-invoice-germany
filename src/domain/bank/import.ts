@@ -2,6 +2,10 @@
  * Kontoauszug-Import (CAMT.052/.053/.054) mit Vorschau. Schutz vor Doppelimport ueber den Datei-Hash
  * (je Organisation) und je Umsatz ueber den Fingerabdruck. Es wird nichts gebucht; Umsaetze landen
  * als OPEN (bzw. RETURN bei Rueckgaben) in der Warteschlange.
+ *
+ * Nur bei eingeschalteter Buchhaltung (`AccountingSettings.enabled`, gelesen im Import) werden zusaetzlich Belastungen,
+ * Rueckgaben eigener Zahlungen (`kind OWN_RETURN`) und Salden uebernommen und die Auszugsdatei vor der Transaktion
+ * write-once archiviert (fail-closed). Bei ausgeschalteter Buchhaltung bleibt das Ergebnis exakt wie bisher.
  */
 import { createHash } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
@@ -15,6 +19,8 @@ import { decodeCamtBytes } from "./camt-xml";
 import { parseCamt, type ParsedCamt, type ParsedTransaction } from "./camt-parse";
 import { transactionFingerprints } from "./fingerprint";
 import { CamtFormatError, MAX_CAMT_TOTAL_BYTES, MAX_STORED_TX } from "./errors";
+import { archiveStatementFile, type ArchivedStatement } from "./statement-archive";
+import { berlinYear } from "@/lib/berlin-time";
 
 export const MAX_IMPORT_DOCUMENTS = 400;
 
@@ -23,6 +29,8 @@ export class BankImportDuplicateError extends Error {
   constructor(
     readonly importId: string,
     readonly importedAt: Date,
+    /** Nachlese moeglich: Buchhaltung an und die Ersterfassung enthielt keine Belastungen. */
+    readonly supplementPossible: boolean = false,
   ) {
     super("Diese Datei wurde bereits importiert.");
     this.name = "BankImportDuplicateError";
@@ -37,7 +45,24 @@ export class BankImportConflictError extends Error {
   }
 }
 
-export type BankImportWarning = "UNKNOWN_ACCOUNT" | "MULTIPLE_ACCOUNTS" | "NOTHING_NEW" | "NON_EUR" | "RETURNS";
+/** Nachlese ist nur bei eingeschalteter Buchhaltung moeglich (feste Meldung, kein Dateiinhalt); 409. */
+export class BankSupplementNotEnabledError extends Error {
+  readonly status = 409;
+  readonly code = "SUPPLEMENT_NOT_ENABLED";
+  constructor() {
+    super("Die Nachlese ist nur bei eingeschalteter Buchhaltung möglich.");
+    this.name = "BankSupplementNotEnabledError";
+  }
+}
+
+export type BankImportMode = "NORMAL" | "SUPPLEMENT";
+
+/** Abgeleiteter Datei-Hash einer Nachlese: eindeutig je Quelldatei und laufender Nummer (der Unique-Index bleibt unveraendert). */
+export function supplementFileSha256(sourceSha256: string, n: number): string {
+  return createHash("sha256").update(`supplement\n${sourceSha256}\n${n}`).digest("hex");
+}
+
+export type BankImportWarning = "UNKNOWN_ACCOUNT" | "MULTIPLE_ACCOUNTS" | "NOTHING_NEW" | "NON_EUR" | "RETURNS" | "BALANCE_OUT_OF_RANGE";
 
 export interface BankImportResult {
   status: "preview" | "imported";
@@ -56,7 +81,9 @@ export interface BankImportResult {
   returnCount: number;
   warnings: BankImportWarning[];
   /** Vorschau einer bereits importierten Datei. */
-  duplicateOf?: { importId: string; importedAt: Date };
+  duplicateOf?: { importId: string; importedAt: Date; supplementPossible: boolean };
+  /** Nur bei Nachlese: neu ergaenzte (bzw. in der Vorschau neue) Umsaetze je Art. */
+  supplement?: { debits: number; credits: number; ownReturns: number };
 }
 
 export interface BankImportOptions {
@@ -65,6 +92,8 @@ export interface BankImportOptions {
   fileName?: string;
   dryRun?: boolean;
   now?: Date;
+  /** NORMAL (Standard) oder SUPPLEMENT (Nachlese derselben Datei, nur bei eingeschalteter Buchhaltung). */
+  mode?: BankImportMode;
 }
 
 const BLOCK = 500;
@@ -82,7 +111,29 @@ function chunks<T>(arr: readonly T[], size: number): T[][] {
   return out;
 }
 
-type Db = Pick<typeof dbInternal, "bankTransaction" | "bankStatementImport" | "organization" | "paymentMethod">;
+type Db = Pick<typeof dbInternal, "bankTransaction" | "bankStatementImport" | "organization" | "paymentMethod" | "accountingSettings">;
+
+/** Belastungen, Rueckgaben eigener Zahlungen, Salden und Archiv nur bei eingeschalteter Buchhaltung (Datenminimierung). */
+async function debitsEnabled(db: Db, orgId: string): Promise<boolean> {
+  const s = await db.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true } });
+  return s?.enabled === true;
+}
+
+/**
+ * Jahr des Archivordners aus dem Inhalt (deterministisch je Datei): spaetestes Periodenende, sonst spaetester
+ * Buchungstag, sonst spaetester Saldotag, sonst das Berliner Jahr des Imports.
+ */
+function archiveYear(parsed: ParsedCamt, now: Date): number {
+  let latest: Date | null = null;
+  const take = (d: Date | null): void => {
+    if (d && (!latest || d > latest)) latest = d;
+  };
+  for (const st of parsed.statements) take(st.periodTo);
+  if (!latest) for (const st of parsed.statements) for (const t of st.transactions) take(t.bookingDate);
+  if (!latest) for (const st of parsed.statements) for (const b of st.balances) take(b.balanceDate);
+  // Tage sind als UTC-Mitternacht des Berliner Kalendertags gespeichert.
+  return latest ? (latest as Date).getUTCFullYear() : berlinYear(now);
+}
 
 async function loadExisting(db: Db, orgId: string, fingerprints: readonly string[]): Promise<Set<string>> {
   const found = new Set<string>();
@@ -113,6 +164,8 @@ export interface BankDocumentsImportOptions {
   source: "FINTS";
   now?: Date;
   expectedIban: string;
+  /** SUPPLEMENT: manueller Abruf ab Buchfuehrungsbeginn, nur Fehlendes ergaenzen (nur bei eingeschalteter Buchhaltung). */
+  mode?: BankImportMode;
 }
 
 interface ImportMeta {
@@ -122,6 +175,14 @@ interface ImportMeta {
   actor: string;
   now?: Date;
   dryRun?: boolean;
+  /** Mit `debitsEnabled` gelesen und dem Parser uebergeben; wird in der Transaktion erneut geprueft. */
+  includeDebits: boolean;
+  /** Nachlese: SHA-256 der Quelle (Datei bzw. Dokumentsatz); der Datei-Hash wird unter der Org-Sperre daraus abgeleitet. */
+  supplementSource?: string;
+  /** Nachlese ohne neue Umsaetze legt keinen Import-Eintrag an (Kontoabruf: Ergebnis "nichts fehlt"). */
+  skipEmptySupplement?: boolean;
+  /** Originalbytes je Dokument (gleiche Reihenfolge wie die gelesenen Dokumente), fuer das Archiv. */
+  documents: readonly Uint8Array[];
 }
 
 export async function importBankStatement(
@@ -133,7 +194,10 @@ export async function importBankStatement(
 
   const xml = decodeCamtBytes(bytes);
   const fileSha256 = createHash("sha256").update(bytes).digest("hex");
-  const parsed = parseCamt(xml);
+  const includeDebits = await debitsEnabled(dbInternal, orgId);
+  const supplement = opts.mode === "SUPPLEMENT";
+  if (supplement && !includeDebits) throw new BankSupplementNotEnabledError();
+  const parsed = parseCamt(xml, { includeDebits });
   return importParsed(orgId, [parsed], fileSha256, {
     origin: "UPLOAD",
     fileName: opts.fileName,
@@ -141,6 +205,9 @@ export async function importBankStatement(
     actor: opts.actor,
     now: opts.now,
     dryRun: opts.dryRun,
+    includeDebits,
+    documents: [bytes],
+    ...(supplement ? { supplementSource: fileSha256 } : {}),
   });
 }
 
@@ -178,10 +245,13 @@ export async function importBankDocuments(
     };
   }
   const expected = normalizeIban(opts.expectedIban);
+  const includeDebits = await debitsEnabled(dbInternal, orgId);
+  const supplement = opts.mode === "SUPPLEMENT";
+  if (supplement && !includeDebits) throw new BankSupplementNotEnabledError();
   const parsedList: ParsedCamt[] = [];
   const hashes: string[] = [];
   for (const bytes of docs) {
-    const parsed = parseCamt(decodeCamtBytes(bytes));
+    const parsed = parseCamt(decodeCamtBytes(bytes), { includeDebits });
     for (const st of parsed.statements) {
       if (normalizeIban(st.accountIban) !== expected) {
         throw new CamtFormatError("Ein Dokument gehoert nicht zum abgerufenen Konto.", "ACCOUNT_MISMATCH");
@@ -208,6 +278,9 @@ export async function importBankDocuments(
     source: opts.source,
     actor: opts.actor,
     now: opts.now,
+    includeDebits,
+    documents: docs,
+    ...(supplement ? { supplementSource: fileSha256, skipEmptySupplement: true } : {}),
   });
 }
 
@@ -229,7 +302,15 @@ async function importParsed(
       for (const [k, v] of Object.entries(p.skippedReasons)) acc[k] = (acc[k] ?? 0) + v;
       return acc;
     }, {}),
+    balanceOutOfRange: parsedList.reduce((n, p) => n + p.balanceOutOfRange, 0),
   };
+  const { includeDebits } = opts;
+  // Salden nur mit Belastungen (der Parser liefert sonst keine).
+  const balances = includeDebits
+    ? parsed.statements.flatMap((st) =>
+        st.balances.map((b) => ({ accountIban: normalizeIban(st.accountIban), statementRef: st.statementId, ...b })),
+      )
+    : [];
 
   // Fingerabdruecke je Konto ueber alle Meldungen laufend zaehlen.
   const byAccount = new Map<string, ParsedTransaction[]>();
@@ -269,6 +350,7 @@ async function importParsed(
     if (importedCount === 0) warnings.push("NOTHING_NEW");
     if (planned.some((p) => p.tx.currency !== "EUR")) warnings.push("NON_EUR");
     if (planned.some((p) => p.tx.isReturn)) warnings.push("RETURNS");
+    if (parsed.balanceOutOfRange > 0) warnings.push("BALANCE_OUT_OF_RANGE");
     return {
       status,
       importId,
@@ -285,31 +367,68 @@ async function importParsed(
     };
   };
 
-  const existingImport = async (db: Db): Promise<{ id: string; createdAt: Date } | null> =>
+  const supplementMode = opts.supplementSource !== undefined;
+  const existingImport = async (db: Db): Promise<{ id: string; createdAt: Date; debitsIncluded: boolean } | null> =>
     db.bankStatementImport.findUnique({
       where: { orgId_fileSha256: { orgId, fileSha256 } },
-      select: { id: true, createdAt: true },
+      select: { id: true, createdAt: true, debitsIncluded: true },
     });
+  const duplicateError = (prior: { id: string; createdAt: Date; debitsIncluded: boolean }): BankImportDuplicateError =>
+    new BankImportDuplicateError(prior.id, prior.createdAt, includeDebits && !prior.debitsIncluded);
+  const supplementCounts = (list: readonly PlannedTx[]): { debits: number; credits: number; ownReturns: number } => ({
+    debits: list.filter((p) => p.tx.direction === "DBIT").length,
+    credits: list.filter((p) => p.tx.direction === "CRDT" && p.tx.kind !== "OWN_RETURN").length,
+    ownReturns: list.filter((p) => p.tx.kind === "OWN_RETURN").length,
+  });
 
   if (opts.dryRun) {
     const known = await knownIbans(dbInternal, orgId);
-    const prior = await existingImport(dbInternal);
+    const prior = supplementMode ? null : await existingImport(dbInternal);
     if (prior) {
-      return { ...buildResult("preview", null, 0, planned.length, known), duplicateOf: { importId: prior.id, importedAt: prior.createdAt } };
+      return {
+        ...buildResult("preview", null, 0, planned.length, known),
+        duplicateOf: { importId: prior.id, importedAt: prior.createdAt, supplementPossible: includeDebits && !prior.debitsIncluded },
+      };
     }
     const existing = await loadExisting(dbInternal, orgId, planned.map((p) => p.fingerprint));
     const dup = planned.filter((p) => existing.has(p.fingerprint)).length;
     if (planned.length - dup > MAX_STORED_TX) {
       throw new CamtFormatError("Zu viele neue Umsaetze in einer Datei.", "TOO_MANY_ENTRIES");
     }
-    return buildResult("preview", null, planned.length - dup, dup, known);
+    const preview = buildResult("preview", null, planned.length - dup, dup, known);
+    return supplementMode ? { ...preview, supplement: supplementCounts(planned.filter((p) => !existing.has(p.fingerprint))) } : preview;
+  }
+
+  // Auszugsdatei(en) VOR der Transaktion write-once archivieren; jeder Archivfehler bricht den Import ab (fail-closed).
+  // Eine bereits importierte Datei wird gar nicht erst angefasst. Scheitert die Transaktion danach (Konflikt, Grenzen),
+  // bleibt die inhaltsadressierte Datei bewusst liegen (write-once, kein Loeschpfad); ein spaeterer Import derselben
+  // Datei verwendet sie wieder ("gleicher Inhalt = vorhanden").
+  let archived: ArchivedStatement[] | null = null;
+  if (includeDebits) {
+    const prior = supplementMode ? null : await existingImport(dbInternal);
+    if (prior) throw duplicateError(prior);
+    archived = [];
+    const now = opts.now ?? new Date();
+    for (const [i, bytes] of opts.documents.entries()) {
+      const { sha256, path, size } = await archiveStatementFile(orgId, bytes, archiveYear(parsedList[i]!, now));
+      archived.push({ sha256, path, size });
+    }
   }
 
   const run = (): Promise<BankImportResult> =>
     dbInternal.$transaction(async (tx) => {
       await lockOrganization(tx, orgId);
-      const prior = await existingImport(tx);
-      if (prior) throw new BankImportDuplicateError(prior.id, prior.createdAt);
+      let importHash = fileSha256;
+      if (opts.supplementSource !== undefined) {
+        // Nachlese: laufende Nummer unter der Org-Sperre; der Hash ist je Quelle und Nummer eindeutig.
+        const n = (await tx.bankStatementImport.count({ where: { orgId, sourceSha256: opts.supplementSource } })) + 1;
+        importHash = supplementFileSha256(opts.supplementSource, n);
+      } else {
+        const prior = await existingImport(tx);
+        if (prior) throw duplicateError(prior);
+      }
+      // Schalter zwischenzeitlich umgelegt: nicht mit dem falschen Umfang importieren.
+      if ((await debitsEnabled(tx, orgId)) !== includeDebits) throw new BankImportConflictError();
 
       const existing = await loadExisting(tx, orgId, planned.map((p) => p.fingerprint));
       const fresh = planned.filter((p) => !existing.has(p.fingerprint));
@@ -319,11 +438,14 @@ async function importParsed(
       const duplicateCount = planned.length - fresh.length;
       const known = await knownIbans(tx, orgId);
       const result = buildResult("imported", null, fresh.length, duplicateCount, known);
+      if (supplementMode) result.supplement = supplementCounts(fresh);
+      if (supplementMode && opts.skipEmptySupplement === true && fresh.length === 0) return result;
 
       const created = await tx.bankStatementImport.create({
         data: {
           orgId,
-          fileSha256,
+          fileSha256: importHash,
+          ...(supplementMode ? { mode: "SUPPLEMENT", sourceSha256: opts.supplementSource } : {}),
           fileName: sanitizeFileName(opts.fileName),
           format: parsed.format,
           schemaVersion: parsed.schemaVersion,
@@ -333,6 +455,7 @@ async function importParsed(
           periodFrom: periodFrom ?? null,
           periodTo: periodTo ?? null,
           origin: opts.origin,
+          ...(includeDebits ? { debitsIncluded: true, archiveJson: JSON.stringify(archived ?? []) } : {}),
           entryCount: result.entryCount,
           importedCount: result.importedCount,
           duplicateCount,
@@ -363,6 +486,21 @@ async function importParsed(
             bankTxCode: t.bankTxCode,
             returnReason: t.returnReason,
             status: t.isReturn ? "RETURN" : "OPEN",
+            kind: t.kind,
+          })),
+        });
+      }
+      for (const block of chunks(balances, BLOCK)) {
+        await tx.bankStatementBalance.createMany({
+          data: block.map((b) => ({
+            orgId,
+            importId: created.id,
+            accountIban: b.accountIban,
+            statementRef: b.statementRef,
+            code: b.code,
+            balanceDate: b.balanceDate,
+            amountCents: b.amountCents,
+            currency: b.currency,
           })),
         });
       }
@@ -384,6 +522,8 @@ async function importParsed(
           skippedCount: result.skippedCount,
           fileName: sanitizeFileName(opts.fileName),
           source: opts.source,
+          ...(includeDebits ? { debitsIncluded: true, balanceCount: balances.length } : {}),
+          ...(supplementMode ? { mode: "SUPPLEMENT" } : {}),
         },
       });
       return { ...result, importId: created.id };
@@ -396,9 +536,11 @@ async function importParsed(
       return await run();
     } catch (e) {
       if (!(e instanceof Prisma.PrismaClientKnownRequestError) || e.code !== "P2002") throw e;
-      const prior = await existingImport(dbInternal);
-      if (prior) throw new BankImportDuplicateError(prior.id, prior.createdAt);
-      if (attempt >= 1) throw new BankImportConflictError();
+      if (!supplementMode) {
+        const prior = await existingImport(dbInternal);
+        if (prior) throw duplicateError(prior);
+      }
+      if (attempt >= (supplementMode ? 3 : 1)) throw new BankImportConflictError();
     }
   }
 }

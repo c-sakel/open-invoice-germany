@@ -98,7 +98,10 @@ export function serializeBankImportResult(r: BankImportResult) {
     skippedReasons: r.skippedReasons,
     returnCount: r.returnCount,
     warnings: r.warnings as string[],
-    duplicateOf: r.duplicateOf ? { importId: r.duplicateOf.importId, importedAt: iso(r.duplicateOf.importedAt) } : null,
+    duplicateOf: r.duplicateOf
+      ? { importId: r.duplicateOf.importId, importedAt: iso(r.duplicateOf.importedAt), supplementPossible: r.duplicateOf.supplementPossible }
+      : null,
+    supplement: r.supplement ?? null,
   };
 }
 
@@ -191,8 +194,12 @@ export const bankImportResultSchema = z.object({
   skippedCount: z.number().int(),
   skippedReasons: z.record(z.string(), z.number().int()),
   returnCount: z.number().int(),
-  warnings: z.array(z.string()),
-  duplicateOf: z.object({ importId: z.string(), importedAt: z.string().nullable() }).nullable(),
+  warnings: z.array(z.string()).describe("Hinweise: UNKNOWN_ACCOUNT (IBAN ohne Geldkonto), MULTIPLE_ACCOUNTS, NOTHING_NEW (nichts Neues), NON_EUR, RETURNS (Rücklastschriften), BALANCE_OUT_OF_RANGE (Salden außerhalb des Wertebereichs wurden verworfen und fehlen im Saldo-Abgleich)."),
+  duplicateOf: z.object({ importId: z.string(), importedAt: z.string().nullable(), supplementPossible: z.boolean() }).nullable(),
+  supplement: z
+    .object({ debits: z.number().int(), credits: z.number().int(), ownReturns: z.number().int() })
+    .nullable()
+    .describe("Nur bei mode SUPPLEMENT (Nachlese): neu ergänzte Umsätze je Art (Belastungen, Gutschriften, eigene Rückgaben)."),
 });
 
 export const bankViewSchema = z.object({

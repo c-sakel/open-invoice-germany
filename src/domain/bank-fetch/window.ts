@@ -64,6 +64,16 @@ export function fetchWindow(a: FetchWindowInput): FetchWindow {
   return { from: wanted, to, gapBefore: null };
 }
 
+/**
+ * Fruehester erlaubter Beginn eines manuellen Abrufs bei eingeschalteter Buchhaltung: nie vor dem Buchfuehrungsbeginn
+ * und nie weiter zurueck, als die Bank liefert (`maxHistoryDays`, sofern bekannt). Ohne beide Grenzen `null`.
+ */
+export function earliestManualFrom(a: { today: string; bookkeepingStart: string | null; maxHistoryDays: number | null }): string | null {
+  const byBank = a.maxHistoryDays !== null && a.maxHistoryDays > 0 ? addDays(a.today, -a.maxHistoryDays) : null;
+  if (a.bookkeepingStart === null) return byBank;
+  return byBank !== null && byBank > a.bookkeepingStart ? byBank : a.bookkeepingStart;
+}
+
 export function scaRenewBy(lastScaAt: Date | null): Date | null {
   return lastScaAt ? new Date(lastScaAt.getTime() + SCA_VALID_DAYS * DAY_MS) : null;
 }

@@ -1,13 +1,18 @@
 /**
- * Zeitnaehe-Hinweise (§ 146 Abs. 1 AO): ungebuchte Eingangsbelege und liegengebliebene Buchungsaufgaben aelter als 10 Tage.
- * Testjahr 2449.
+ * Zeitnaehe-Hinweise (§ 146 Abs. 1 AO): ungebuchte Eingangsbelege und liegengebliebene Buchungsaufgaben aelter als 10 Tage;
+ * offene Bankumsaetze, Kasse nicht tagesaktuell, negative Kassentage. Testjahre 2449 und 2467.
  */
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { dbInternal } from "@/lib/db";
 import { getTimeliness } from "@/domain/accounting/timeliness";
 import { TIMELINESS_DAYS } from "@/domain/accounting/constants";
 import { setupAccountingOrg } from "../helpers/accounting";
 import { bookedIncomingFixture, mkIncoming } from "../helpers/accounting-incoming";
+import { createCashBook } from "@/domain/accounting/cash/book";
+import { addCashEntry } from "@/domain/accounting/cash/entry";
+import { BANK_TIMELINESS_DAYS } from "@/domain/accounting/constants";
+import { mkAccountingTx, mkBankAccountingOrg, mkMoneyAccount } from "../helpers/bank-accounting";
 
 const DAY = 86_400_000;
 const NOW = new Date(Date.UTC(2449, 5, 20, 10));
@@ -122,5 +127,90 @@ describe("getTimeliness", () => {
     const v = await getTimeliness(o, { now });
     expect(v.unbookedDocuments.oldest.map((i) => i.id)).toEqual([eleven]);
     expect(v.unbookedDocuments.oldest.map((i) => i.id)).not.toContain(ten);
+  });
+});
+
+// Bank und Kasse (Testjahr 2467)
+const NOW2 = new Date(Date.UTC(2467, 5, 20, 10)); // 20.06.2467
+const dayAgo = (n: number) => new Date(NOW2.getTime() - n * DAY).toISOString().slice(0, 10);
+const cashOpts = { now: NOW2 };
+
+describe("getTimeliness: Bank und Kasse", () => {
+  it("zaehlt offene Bankumsaetze ab 11 Tagen (EUR, OPEN/PARTIAL), nicht 10, nicht 9, nicht erledigte", async () => {
+    expect(BANK_TIMELINESS_DAYS).toBe(10);
+    const o = await mkBankAccountingOrg({ year: 2467, name: "Zeitnaehe Bank" });
+    const eleven = await mkAccountingTx(o, { amountCents: 5000, day: dayAgo(11), direction: "CRDT" });
+    await mkAccountingTx(o, { amountCents: 5000, day: dayAgo(10), direction: "CRDT" });
+    await mkAccountingTx(o, { amountCents: 5000, day: dayAgo(9), direction: "CRDT" });
+    const partial = await mkAccountingTx(o, { amountCents: 3000, day: dayAgo(15), direction: "DBIT", status: "PARTIAL" });
+    await dbInternal.bankTransaction.update({ where: { id: partial }, data: { allocatedCents: 1000 }, select: { id: true } });
+    await mkAccountingTx(o, { amountCents: 100, day: dayAgo(30), direction: "CRDT", status: "MATCHED" });
+    await mkAccountingTx(o, { amountCents: 100, day: dayAgo(30), direction: "CRDT", status: "IGNORED" });
+    await mkAccountingTx(o, { amountCents: 100, day: dayAgo(30), direction: "CRDT", currency: "USD" });
+    await mkAccountingTx(o, { amountCents: 100, day: dayAgo(30), direction: "CRDT", kind: "OWN_RETURN" });
+    const v = await getTimeliness(o.orgId, { now: NOW2 });
+    expect(v.openBankTransactions.count).toBe(2);
+    expect(v.openBankTransactions.oldest).toEqual([
+      { id: partial, date: new Date(`${dayAgo(15)}T00:00:00.000Z`), amountCents: -2000 },
+      { id: eleven, date: new Date(`${dayAgo(11)}T00:00:00.000Z`), amountCents: 5000 },
+    ]);
+    expect(JSON.stringify(v)).not.toContain("Gegenpartei");
+    expect(JSON.stringify(v)).not.toContain("Verwendungszweck");
+  });
+
+  it("ignoriert Bankumsaetze vor dem Buchfuehrungsbeginn und trennt Firmen", async () => {
+    const o = await mkBankAccountingOrg({ year: 2467, name: "Zeitnaehe Bank Beginn" });
+    await dbInternal.accountingSettings.update({ where: { orgId: o.orgId }, data: { bookkeepingStart: new Date(`${dayAgo(14)}T00:00:00.000Z`) }, select: { orgId: true } });
+    await mkAccountingTx(o, { amountCents: 100, day: dayAgo(20), direction: "CRDT" });
+    const after = await mkAccountingTx(o, { amountCents: 200, day: dayAgo(12), direction: "CRDT" });
+    const v = await getTimeliness(o.orgId, { now: NOW2 });
+    expect(v.openBankTransactions.oldest.map((i) => i.id)).toEqual([after]);
+    const b = await mkBankAccountingOrg({ year: 2467, name: "Zeitnaehe Bank Fremd" });
+    expect((await getTimeliness(b.orgId, { now: NOW2 })).openBankTransactions.count).toBe(0);
+  });
+
+  it("Kasse nicht tagesaktuell: letzter Eintrag in den letzten 30 Tagen, aelter als ein Tag", async () => {
+    const o = await mkBankAccountingOrg({ year: 2467, name: "Zeitnaehe Kasse" });
+    await mkMoneyAccount(o.orgId, 1010, null);
+    await mkMoneyAccount(o.orgId, 1020, null);
+    await mkMoneyAccount(o.orgId, 1030, null);
+    const stale = (await createCashBook(o.orgId, { name: "Veraltet" }, "t", cashOpts)).id;
+    const fresh = (await createCashBook(o.orgId, { name: "Gestern", accountNumber: 1010 }, "t", cashOpts)).id;
+    const idle = (await createCashBook(o.orgId, { name: "Ruhend", accountNumber: 1020 }, "t", cashOpts)).id;
+    await createCashBook(o.orgId, { name: "Leer", accountNumber: 1030 }, "t", cashOpts);
+    const dep = (book: string, date: string) =>
+      addCashEntry(o.orgId, { cashBookId: book, date, direction: "IN", amountCents: 1000, categoryKey: "PRIVATEINLAGE", text: "Einlage Muster", idempotencyKey: `k-${randomUUID()}` }, "t", cashOpts);
+    await dep(stale, dayAgo(3));
+    await dep(fresh, dayAgo(1));
+    await dep(idle, dayAgo(40));
+    const v = await getTimeliness(o.orgId, { now: NOW2 });
+    expect(v.cashNotCurrent).toEqual([{ cashBookId: stale, name: "Veraltet", lastEntryDate: dayAgo(3), ageDays: 3 }]);
+    expect(v.negativeCashDays).toEqual({ count: 0, books: [] });
+  });
+
+  it("zeigt Tage mit negativem Kassenbestand je Kassenbuch", async () => {
+    const o = await mkBankAccountingOrg({ year: 2467, name: "Zeitnaehe Kasse negativ" });
+    const book = (await createCashBook(o.orgId, { name: "Ladenkasse" }, "t", cashOpts)).id;
+    const acct = await dbInternal.ledgerAccount.findFirstOrThrow({ where: { orgId: o.orgId, number: 1000 }, select: { id: true } });
+    await addCashEntry(o.orgId, { cashBookId: book, date: dayAgo(5), direction: "IN", amountCents: 1000, categoryKey: "PRIVATEINLAGE", text: "Einlage Muster", idempotencyKey: `k-${randomUUID()}` }, "t", cashOpts);
+    // Ausserhalb des Kassenbuchs entstandener Fehlbestand (Direktbuchung): Bestand -4000 ab dem 3. Tag zuvor.
+    const entry = await dbInternal.journalEntry.create({
+      data: {
+        orgId: o.orgId, fiscalYear: 2467, seq: 9001, documentDate: new Date(`${dayAgo(3)}T00:00:00.000Z`), bookingDate: new Date(`${dayAgo(3)}T00:00:00.000Z`),
+        text: "Fehlbestand", origin: "MANUAL", originKey: "test-neg-1", contentSha256: "a".repeat(64), actor: "test",
+      },
+      select: { id: true },
+    });
+    await dbInternal.journalLine.create({ data: { orgId: o.orgId, entryId: entry.id, lineNo: 1, ledgerAccountId: acct.id, accountNumber: 1000, side: "C", amountCents: 5000 }, select: { id: true } });
+    const v = await getTimeliness(o.orgId, { now: NOW2 });
+    expect(v.negativeCashDays.count).toBe(1);
+    expect(v.negativeCashDays.books).toEqual([{ cashBookId: book, name: "Ladenkasse", days: [dayAgo(3)] }]);
+  });
+
+  it("ohne eingeschaltete Buchhaltung leer", async () => {
+    const off = await mkBankAccountingOrg({ year: 2467, name: "Zeitnaehe Bank aus", enabled: false });
+    await mkAccountingTx(off, { amountCents: 100, day: dayAgo(30), direction: "CRDT" });
+    const v = await getTimeliness(off.orgId, { now: NOW2 });
+    expect(v).toMatchObject({ enabled: false, openBankTransactions: { count: 0, oldest: [] }, cashNotCurrent: [], negativeCashDays: { count: 0, books: [] } });
   });
 });

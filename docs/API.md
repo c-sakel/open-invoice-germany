@@ -711,18 +711,18 @@ curl -s -X POST https://rechnung.example.org/api/v1/Contact/import \
 
 ## Bankabgleich
 
-Kontoauszüge (CAMT.052/.053/.054, XML, UTF-8) importieren und Umsätze Rechnungen zuordnen. Gebucht wird nur nach ausdrücklicher Bestätigung (kein automatisches Buchen; ein Überschuss wird nie als Zahlung gebucht). Zahlungen aus dem Abgleich tragen im `Payment`-Objekt `provider: "BANK"` (sonst `null`). IBANs erscheinen nur maskiert, Beträge in Cent.
+Kontoauszüge (CAMT.052/.053/.054, XML, UTF-8) importieren und Umsätze Rechnungen zuordnen. Zahlungen werden nur nach ausdrücklicher Bestätigung gebucht (Zahlungseingänge zu Kundenrechnungen werden nie automatisch gebucht; ein Überschuss wird nie als Zahlung gebucht). Bei eingeschalteter Buchhaltung kann eine Bankregel Umsätze ohne Belegpflicht selbstständig buchen (Autobuchung, ab Werk aus, nur bis zur Obergrenze je Regel, nie für Kategorien mit Belegpflicht). Zahlungen aus dem Abgleich tragen im `Payment`-Objekt `provider: "BANK"` (sonst `null`). IBANs erscheinen nur maskiert, Beträge in Cent.
 
 | Endpunkt | Scope | Zweck |
 |---|---|---|
-| `POST /api/v1/BankStatement` | `write` | Import: `{ "contentBase64", "fileName"?, "dryRun"? }`, Datei dekodiert höchstens 10 MB, Body höchstens 14 MB (`413`). `201` importiert, `200` Vorschau, `409` `ALREADY_IMPORTED` (`details.importId`), `422` Dateifehler mit `error.reason` (z. B. `FORBIDDEN_MARKUP`, `ZIP_NOT_SUPPORTED`, `NOT_CAMT`). Das Anfrageprotokoll schwärzt `contentBase64`. |
+| `POST /api/v1/BankStatement` | `write` | Import: `{ "contentBase64", "fileName"?, "dryRun"?, "mode"? }`, Datei dekodiert höchstens 10 MB, Body höchstens 14 MB (`413`). `201` importiert, `200` Vorschau, `409` `ALREADY_IMPORTED` (`details.importId`); `mode` `SUPPLEMENT` (Nachlese) trägt aus einer bereits importierten Datei die bisher fehlenden Belastungen und Gutschriften nach und ist nur bei eingeschalteter Buchhaltung möglich (sonst `409` `SUPPLEMENT_NOT_ENABLED`); Warnung `BALANCE_OUT_OF_RANGE`, wenn Salden außerhalb des Wertebereichs verworfen wurden (sie fehlen dann im Saldo-Abgleich; eine Plausibilitätsprüfung Anfangssaldo plus Umsätze gleich Endsaldo findet beim Import nicht statt), `422` Dateifehler mit `error.reason` (z. B. `FORBIDDEN_MARKUP`, `ZIP_NOT_SUPPORTED`, `NOT_CAMT`). Das Anfrageprotokoll schwärzt `contentBase64`. |
 | `GET /api/v1/BankStatement` | `read` | Importe (neueste zuerst, `limit`, `cursor`) |
 | `GET /api/v1/BankTransaction` | `read` | Umsätze (`status`, `from`, `to`, `limit`, `cursor`) |
 | `GET /api/v1/BankTransaction/{id}` | `read` | Umsatz mit Zuordnungen |
 | `GET /api/v1/BankTransaction/{id}/suggestions` | `read` | Vorschläge bzw. bei Rückbuchungen die betroffenen Zahlungen; bucht nie |
 | `POST /api/v1/BankTransaction/{id}/confirm` | `write` | Zuordnen und Zahlungen buchen (`allocations`, `expectedAllocatedCents`); `409` bei paralleler Änderung |
 | `POST /api/v1/BankTransaction/confirm-unambiguous` | `write` | Eindeutige Vorschläge sammelhaft bestätigen (höchstens 200 je Aufruf), Ergebnisbericht |
-| `POST /api/v1/BankTransaction/{id}/ignore` / `reopen` | `write` | Ignorieren (Grund) / wieder öffnen |
+| `POST /api/v1/BankTransaction/{id}/ignore` / `reopen` | `write` | Ignorieren (Grund; bei eingeschalteter Buchhaltung zusätzlich `reasonCode` `DUPLICATE`, `NOT_RELEVANT` oder `OTHER` Pflicht) / wieder öffnen |
 | `POST /api/v1/BankTransaction/{id}/undo` | `write` | Zuordnung per Gegenbuchung zurücknehmen (`matchId`, Grund) |
 | `POST /api/v1/BankTransaction/{id}/return` | `write` | Rückbuchung bestätigen (`paymentId`): Gegenbuchung der Zahlung |
 
@@ -866,6 +866,33 @@ Beträge sind Integer-Cent. Das Journal ist unveränderlich; Korrekturen erschei
 | `POST /api/v1/IncomingInvoice/{id}/booking/reverse` | Belegbuchung stornieren (Begründung Pflicht, `PAYMENTS_EXIST` bei aktiven Zahlungen) |
 | `GET`/`POST /api/v1/IncomingInvoice/{id}/payment` | Zahlungen mit offenem Betrag und Skonto-Vorschlag lesen bzw. erfassen (Betrag, Skonto, Zahltag, Geldkonto, `idempotencyKey`); `OVERPAYMENT` bei Überzahlung |
 | `POST /api/v1/IncomingInvoice/{id}/payment/{paymentId}/reverse` | Zahlung stornieren (Begründung Pflicht; `404`, wenn die Zahlung nicht zu Beleg und Firma gehört) |
+
+### Bank, Regeln, fehlende Belege und Kassenbuch
+
+Schreibende Aufrufe nur bei eingeschalteter Buchhaltung (sonst `409` `NOT_ENABLED`); `MissingReceipt` liefert ohne sie `enabled: false` und eine leere Liste. Lesen mit Scope `read`, Schreiben mit Scope `write`. Jeder `POST` und `PATCH` verlangt den Header `Idempotency-Key` (8 bis 100 Zeichen aus `A-Za-z0-9_.:-`); dieselbe Anfrage mit demselben Schlüssel liefert das bisherige Ergebnis (bei `POST` Header `Idempotent-Replayed`, bei `PATCH` nur das Feld `replayed`), andere Daten unter demselben Schlüssel `409`. Steht der Schlüssel zusätzlich im Rumpf, muss er gleich sein (sonst `400`). IBANs erscheinen nur maskiert, Verwendungszwecke nie. Fremde oder unbekannte Kennungen liefern `404`.
+
+| Endpunkt | Zweck |
+|---|---|
+| `GET /api/v1/BankTransaction/{id}/accounting` | Zuordnungsstand: Rest, Geldkonto, Zuordnungen (auch zurückgenommene), zulässige Ziele und Kategorien, Gegenumsatz-Vorschläge für Umbuchungen; liest nur |
+| `POST /api/v1/BankTransaction/{id}/assign` | zuordnen: `assignments` (1 bis 20) mit `target` `INCOMING_PAYMENT` (`incomingInvoiceId`, `amountCents`, optional `skontoCents`), `INCOMING_PAID`, `CATEGORY` (`categoryKey`, `amountCents`, optional `taxCode`, `counterpartTransactionId`) oder `CASH` (`cashBookId`, `amountCents`), dazu `expectedAllocatedCents` (Pflicht); `409` bei Überzuordnung oder paralleler Änderung |
+| `POST /api/v1/BankTransaction/{id}/assign/{assignmentId}/undo` | Zuordnung per Gegenbuchung zurücknehmen (`reason` 10 bis 500 Zeichen); liegt der Monat im geschlossenen Zeitraum, wird das Datum der Gegenbuchung verschoben (`shifted`) |
+| `POST /api/v1/BankTransaction/{id}/receipt` | Eingangsbeleg mit einer Kategorie-Zuordnung verknüpfen (`assignmentId`, `incomingInvoiceId`); Bruttobetrag muss übereinstimmen (`RECEIPT_AMOUNT_MISMATCH`) |
+| `GET /api/v1/Accounting/MissingReceipt?limit&cursor` | Kategorie-Buchungen von Bank und Kasse mit Belegpflicht ohne Beleg, älteste zuerst, mit höchstens 3 Belegvorschlägen je Zeile (ein Hinweis, keine Sperre) |
+| `POST /api/v1/Accounting/OwnReceipt` | Eigenbeleg für eine Ausgabe ohne Originalbeleg (`date`, `amountCents` brutto, `payee`, `reason`, optional `categoryKey`; ohne Steuerschlüssel, ein Eigenbeleg erzeugt nie Vorsteuer) mit Ersatzbeleg-PDF; optional sofort verknüpfen (`assignmentId` oder `cashEntryId`); `201` |
+| `GET /api/v1/Accounting/BalanceCheck` | Saldo-Abgleich je Bankkonto: Auszugssaldo, Journalsaldo, Differenz, Beginn der Abweichung, offene Umsätze und Umbuchungen |
+| `GET /api/v1/Accounting/MoneyAccount` | Geldkonten (Bank, Kasse) mit maskierter IBAN; IBANs aus Importen ohne Geldkonto |
+| `GET`/`POST /api/v1/Accounting/BankRule` | Bankregeln lesen (`includeArchived`) bzw. anlegen (`name`, mindestens eine Bedingung aus `direction`, `accountIban`, `counterpartyIban`, `textContains`, `amountMinCents`, `amountMaxCents`, dazu `categoryKey`, optional `taxCode`, `priority` 1 bis 1000, `enabled`); `201` |
+| `PATCH /api/v1/Accounting/BankRule/{id}` | Regel ändern (fehlendes Feld bleibt, `null` entfernt eine Bedingung) |
+| `POST /api/v1/Accounting/BankRule/{id}/archive` | Regel archivieren |
+| `GET /api/v1/Accounting/BankRuleHit?ruleId&transactionId&limit` | Trefferprotokoll (neueste zuerst, `limit` höchstens 200): `outcome` `SUGGESTED`, `AUTO_BOOKED`, `AUTO_SKIPPED` mit festem `reasonCode` |
+| `GET`/`POST /api/v1/Accounting/CashBook` | Kassenbücher mit Bestand lesen bzw. anlegen (`name`, optional `accountNumber` eines vorhandenen Geldkontos, sonst das Kassenkonto der Buchungsregeln; ist keines gesetzt oder weicht es ab: `409` `CASH_ACCOUNT_MISMATCH`; es wird nie ein Konto angelegt); `201` |
+| `GET`/`POST /api/v1/Accounting/CashBook/{id}/entries` | Monatsliste (`year`, `month`, Berliner Monat; Anfangs-/Endbestand, Bestand je Zeile, Tage mit negativem Tagesendbestand) bzw. Eintrag buchen (`date`, `direction` `IN`/`OUT`, `amountCents` brutto, `categoryKey`, optional `taxCode`, `receiptId`, `text`); `409` `CASH_NEGATIVE`, wenn der Bestand unter null fiele |
+| `POST /api/v1/Accounting/CashBook/{id}/entries/{entryId}/reverse` | Eintrag per Gegeneintrag stornieren (`reason`) |
+| `POST /api/v1/Accounting/CashBook/{id}/entries/{entryId}/receipt` | Beleg nachträglich mit einem Eintrag verknüpfen (`incomingInvoiceId`) |
+| `POST /api/v1/Accounting/CashBook/{id}/archive` | Kassenbuch archivieren, nur bei Bestand 0 (sonst `409` `CASH_NOT_EMPTY`); fremde Kennung `404` |
+| `POST /api/v1/Accounting/CashBook/{id}/count` | Kassensturz (`date`, `countedCents`, optional `note`); bei Differenz ist `differenceCategoryKey` Pflicht, die Differenz wird ohne Steuer gebucht; `409` `CASH_ACCOUNT_MISMATCH`, wenn das Kassenkonto der Buchungsregeln vom Konto des Kassenbuchs abweicht |
+
+Autobuchung von Regeln und Zuordnung einer IBAN zu einem Geldkonto sind nur in der Oberfläche möglich; ein Feld `autoBook*` im Rumpf der Regel-Endpunkte wird mit `400` abgelehnt. `GET /api/v1/Accounting/Period` und `…/Period/close` nennen zusätzlich `openBankTransactions` und `missingReceipts`; `GET /api/v1/Accounting/Status` führt in der Zeitnähe `openBankTransactions`, `bankDays`, `cashNotCurrent` und `negativeCashDays`.
 
 ## Fehlende Endpunkte / Grenzen (siehe auch [LIMITATIONEN.md](LIMITATIONEN.md))
 

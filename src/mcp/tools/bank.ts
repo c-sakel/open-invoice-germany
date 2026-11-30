@@ -15,7 +15,7 @@ import { decodeBase64Strict } from "@/domain/bank/base64";
 import { bankSuggestionsForApi } from "@/domain/bank/api";
 import { confirmBankMatch, confirmUnambiguous, ignoreBankTransaction, reopenBankTransaction, undoBankMatch } from "@/domain/bank/confirm";
 import { BankAllocationError, BankConflictError, CamtFormatError } from "@/domain/bank/errors";
-import { BankImportConflictError, BankImportDuplicateError, importBankStatement } from "@/domain/bank/import";
+import { BankImportConflictError, BankImportDuplicateError, BankSupplementNotEnabledError, importBankStatement } from "@/domain/bank/import";
 import { getBankTransaction, listBankImports, listBankTransactions } from "@/domain/bank/list";
 import { confirmBankReturn } from "@/domain/bank/return";
 import {
@@ -46,7 +46,8 @@ const txId = z.string().cuid().describe("Umsatz-ID (aus list_bank_transactions)"
 function bankFailure(ctx: McpToolsContext, e: unknown): Result {
   if (e instanceof z.ZodError) return ctx.fail(`Ungültige Eingabe: ${e.issues.map((i) => i.message).join("; ")}`);
   if (e instanceof CamtFormatError) return ctx.fail(`${e.message} (${e.code})`);
-  if (e instanceof BankImportDuplicateError) return ctx.fail(`${e.message} (ALREADY_IMPORTED, importId ${e.importId})`);
+  if (e instanceof BankImportDuplicateError) return ctx.fail(`${e.message} (ALREADY_IMPORTED, importId ${e.importId}, supplementPossible ${e.supplementPossible})`);
+  if (e instanceof BankSupplementNotEnabledError) return ctx.fail(`${e.message} (SUPPLEMENT_NOT_ENABLED)`);
   if (
     e instanceof BankImportConflictError ||
     e instanceof BankConflictError ||
@@ -69,7 +70,7 @@ export function registerBankTools(server: McpServer, ctx: McpToolsContext): void
       title: "Kontoauszug importieren",
       description:
         "Importiert einen Kontoauszug im Format CAMT.053/.054 (XML, UTF-8) als Base64 (`contentBase64`, dekodiert höchstens 2 MB; größere Dateien über REST oder die Oberfläche). " +
-        "`dryRun=true` liefert nur die Vorschau. Es wird nichts gebucht: die Umsätze landen in der Warteschlange und müssen zugeordnet werden. Dieselbe Datei wird nur einmal importiert.",
+        "`dryRun=true` liefert nur die Vorschau. Es wird nichts gebucht: die Umsätze landen in der Warteschlange und müssen zugeordnet werden. Dieselbe Datei wird nur einmal importiert. `mode=SUPPLEMENT` (Nachlese) ergänzt aus einer bereits importierten Datei die bisher fehlenden Belastungen und Gutschriften, nur bei eingeschalteter Buchhaltung (sonst SUPPLEMENT_NOT_ENABLED).",
       inputSchema: bankImportInputSchema.shape,
     },
     async (args): Promise<Result> => {
@@ -77,7 +78,7 @@ export function registerBankTools(server: McpServer, ctx: McpToolsContext): void
         const org = await ctx.requireOrg();
         const input = bankImportInputSchema.parse(args);
         const bytes = decodeBase64Strict(input.contentBase64, MCP_BANK_IMPORT_MAX_BYTES);
-        const result = await importBankStatement(org.id, bytes, { actor: MCP_ACTOR, source: "MCP", fileName: input.fileName, dryRun: input.dryRun });
+        const result = await importBankStatement(org.id, bytes, { actor: MCP_ACTOR, source: "MCP", fileName: input.fileName, dryRun: input.dryRun, mode: input.mode });
         return json(serializeBankImportResult(result));
       } catch (e) {
         return bankFailure(ctx, e);
@@ -207,7 +208,7 @@ export function registerBankTools(server: McpServer, ctx: McpToolsContext): void
     "ignore_bank_transaction",
     {
       title: "Bankumsatz ignorieren",
-      description: "Markiert einen offenen oder teilweise zugeordneten Umsatz mit Grund als ignoriert (keine Buchung). Eine Rückbuchung (RETURN) wird so mit Grund als erledigt markiert (RETURN_DONE, ohne Gegenbuchung).",
+      description: "Markiert einen offenen oder teilweise zugeordneten Umsatz mit Grund als ignoriert (keine Buchung). Eine Rückbuchung (RETURN) wird so mit Grund als erledigt markiert (RETURN_DONE, ohne Gegenbuchung). reason: 3 bis 500 Zeichen. Bei eingeschalteter Buchhaltung ist zusätzlich reasonCode Pflicht (DUPLICATE, NOT_RELEVANT oder OTHER); der Umsatz bleibt ungebucht und erscheint im Periodenhinweis (ignoredBankTransactions).",
       inputSchema: { transactionId: txId, ...bankIgnoreInputSchema.shape },
     },
     async ({ transactionId, ...body }): Promise<Result> => {

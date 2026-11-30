@@ -150,6 +150,7 @@ export const CHANNEL_LABELS: Record<string, string> = {
   API: "REST-Schnittstelle",
   MCP: "MCP",
   MAILBOX: "Postfach",
+  FORM: "Formular (Eigenbeleg)",
 };
 
 export function channelLabel(channel: string): string {

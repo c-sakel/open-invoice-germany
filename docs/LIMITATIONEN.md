@@ -284,9 +284,9 @@ Datumsangaben zu Altbelegen beziehen sich auf den Programmstand; maßgeblich ist
 
 ## Bankabgleich
 - **Nur CAMT.052, CAMT.053 und CAMT.054** (XML, UTF-8, Version 02 bis 13). Kein MT940 (SWIFT-MT wird im Zahlungsverkehr abgelöst, die Banken liefern CAMT), kein CSV-Kontoauszug, kein ZIP (Archive vorher entpacken) und keine Bankanbindung per API. Der Abruf per FinTS (unten) liefert camt.052.
-- **Keine automatische Buchung.** Jede Zuordnung wird von Hand oder per Sammelbestätigung eindeutiger Vorschläge bestätigt (höchstens 200 Umsätze je Aufruf). Ein Überschuss über den offenen Betrag wird nie als Zahlung gebucht.
+- **Keine automatische Buchung von Zahlungseingängen.** Jede Zuordnung zu einer Kundenrechnung wird von Hand oder per Sammelbestätigung eindeutiger Vorschläge bestätigt (höchstens 200 Umsätze je Aufruf). Ein Überschuss über den offenen Betrag wird nie als Zahlung gebucht. Die Autobuchung der Bankregeln (Buchhaltung, ab Werk aus, nur ohne Belegpflicht bis zur Obergrenze) ist davon getrennt.
 - **Skonto nur einzeln.** Vorschläge mit Skonto-Abzug erscheinen in der Sammelbestätigung nicht; sie werden einzeln bestätigt.
-- **Nur Zahlungseingänge und Rückbuchungen.** Belastungen werden nicht importiert; es gibt keine Kontoführung, keinen Saldo und keine Ausgangszahlungen. Die Datei selbst wird nicht aufbewahrt.
+- **Ohne eingeschaltete Buchhaltung nur Zahlungseingänge und Rückbuchungen.** Dann werden Belastungen nicht importiert, es gibt keinen Saldo und die Datei wird nicht aufbewahrt. Mit eingeschalteter Buchhaltung gelten die Punkte unter „Buchhaltung“.
 - **Rückbuchungen:** Gegengebucht werden nur Rücklastschriften (Belastung mit Rückgabekennzeichen) gegen eine gewählte Kundenzahlung. Rückbuchungen zu eigenen Überweisungen (Gutschrift mit Rückbuchungskennzeichen) lassen sich nur als erledigt markieren. Rückgabegebühren der Bank werden gemeldet, aber nicht gebucht. Eine bestätigte Rücklastschrift ist nicht rücknehmbar (Gegenbuchungen werden nicht erneut gegengebucht, der Rückbuchungs-Umsatz bleibt erledigt); Korrektur nur durch erneute Zahlungserfassung an der Rechnung. Eine bereits voll gegengebuchte Zahlung lässt sich nicht mehr zurücknehmen.
 - **Sammelumsätze ohne Einzelbuchungen** erscheinen als ein Umsatz; die App kann sie nicht auflösen. Wird dieselbe Sammelbuchung aus einer .053- und einer .054-Datei importiert, kann sie doppelt erscheinen (Ignorieren genügt).
 - **Fremdwährungen** werden importiert, aber nur Rechnungen derselben Währung vorgeschlagen.
@@ -422,7 +422,7 @@ Der Bereich „Belege“ legt Rechnungen von Lieferanten und sonstige Belege (Qu
 Der Buchhaltungskern führt ein Journal für die **Ausgangsseite** (festgeschriebene Rechnungen, Gutschriften, Stornos, Zahlungen, Gegenbuchungen) und für die **Eingangsseite** (kontierte Belege, Zahlungen mit Skonto, Handbuchungen). Er ist eine **Vorerfassung**: verbindlich ist die Buchführung der Kanzlei.
 
 - **Einschalten erst mit dem Journal-Export:** Das Einschalten ist gesperrt (Umgebung `ACCOUNTING_ENABLE=1` gibt es frei), solange es keinen Export des Journals an die Kanzlei gibt. Einrichten ist möglich; ohne Einschalten entsteht im laufenden Betrieb kein Journal. Der DATEV-Export bleibt davon unberührt und ist der Übergabeweg.
-- **Eingangsseite nur teilweise:** Belege werden von Hand kontiert und gebucht, Zahlungen von Hand erfasst. Bank-Ausgänge, Kasse und Zuordnung von Kontoumsätzen zu Eingangsbelegen fehlen noch; ein Journal ohne sie ist keine vollständige Buchführung.
+- **Eingangsseite nur teilweise:** Belege werden kontiert und gebucht, Zahlungen von Hand oder aus dem Bankumsatz erfasst. Auswertungen (EÜR, Voranmeldung) und die Journal-Exportdatei fehlen; ein Journal ohne sie ist keine vollständige Buchführung.
 - **Fremdwährungsbelege nur von Hand:** Belege in anderer Währung als EUR (und der Belegtyp „Sonstiger Beleg“) sind nicht buchbar; die Anwendung weist darauf hin, sie über die Handbuchung zu erfassen.
 - **Lieferanten-Zuordnung nach der Buchung gesperrt:** Der Lieferant steht als Snapshot an der Buchungszeile (Sammelkonto Verbindlichkeiten, keine Personenkonten je Lieferant); nach der Buchung lässt sich die Zuordnung nur über Storno und neue Buchung ändern. Ebenso sind Kopfdaten-Änderung und Ablehnen eines gebuchten Belegs gesperrt.
 - **Nicht abziehbare Vorsteuer 19 und 7 %:** Das Konto für nicht abziehbare Vorsteuer ist nur für 19 % und 7 % vorgesehen. Bewirtung wird 70/30 geteilt, aber nur der Aufwand: Die Vorsteuer auf angemessene, nachgewiesene Bewirtung bleibt voll abziehbar (§ 15 Abs. 1a Satz 2 UStG, Aufwandsteil 30 % nicht abziehbar nach § 4 Abs. 5 Satz 1 Nr. 2 EStG); andere Teilabzüge bucht die Handbuchung. § 13b, innergemeinschaftlicher Erwerb und Einfuhrumsatzsteuer bucht die Handbuchung nicht automatisch.
@@ -432,7 +432,7 @@ Der Buchhaltungskern führt ein Journal für die **Ausgangsseite** (festgeschrie
 - **Perioden:** Monate werden nur der Reihe nach geschlossen; „Übergeben“ ist eine Markierung, kein Export und kein Schreibschutz über das Wiederöffnen hinaus. Ein Monat mit offenen oder blockierten Aufgaben lässt sich nicht schließen. Wiederöffnen und Übergabe gibt es nicht per REST und MCP.
 - **Handbuchungen:** Das Buchungsdatum liegt höchstens bei morgen (Berliner Tag); bei Handauflösung zwischen Belegdatum und morgen. Wird eine von Hand gelöste Buchung storniert, bleiben Folgezahlungen auf der stornierten Buchung ausgeglichen; die Aufgabe steht wieder unter „Buchungen klären“, die Klärung erfolgt von Hand.
 - **Datumsangaben im Prüferexport:** Reine Datumsspalten (Beleg-, Liefer-, Fälligkeits-, Zahldatum) stehen als Berliner Kalendertage, Zeitstempel (`…_am`) in UTC. Das Journal trägt je Buchung die Spalte `grund` (Begründung von Gegenbuchungen und Handbuchungen).
-- **Zeitnähe:** Der Hinweis zählt Belege ab dem Buchführungsbeginn und erfasst nur Belege und Aufgaben, nicht Bank oder Kasse. Als ungebucht zählen nur Rechnungsbuchungen ohne Gegenbuchung, ohne übersprungene Aufgaben und Eingangsbelege (Belegdatum auch aus handerfassten Kopfdaten) ohne Dubletten und ohne „Sonstiger Beleg“.
+- **Zeitnähe:** Der Hinweis zählt Belege und Aufgaben ab dem Buchführungsbeginn sowie offene Bankumsätze (älter als zehn Tage), Kassenbücher ohne aktuellen Eintrag und Kassentage mit negativem Bestand. Als ungebucht zählen nur Rechnungsbuchungen ohne Gegenbuchung, ohne übersprungene Aufgaben und Eingangsbelege (Belegdatum auch aus handerfassten Kopfdaten) ohne Dubletten und ohne „Sonstiger Beleg“.
 - **Prüferexport mit Journal:** Er bleibt ohne Formel-Neutralisierung (Prüfer verlangen unveränderte Daten); die Obergrenze ist 200.000 Buchungen je Export.
 - **Das erste Jahr ist unvollständig ohne Nacherfassung:** Beginnt die Buchführung nicht am 1. Januar, ist das erste Jahr als unvollständig gekennzeichnet (Warnkopf im Journal), bis die Lücke nacherfasst und die Vollständigkeit mit Begründung bestätigt ist. Der Bestandsaufbau bucht nur Ausgangsbelege und Zahlungen ab dem Beginn.
 - **Kontonummern vom Steuerberater abnehmen lassen:** Die Kontenrahmen SKR03/SKR04 sind ein Auszug und ein Vorschlag. Nummern, Steuerschlüssel und Zuordnungen bestätigt der Steuerberater; nicht sicher belegte Konten fragt der Assistent ab. Die Kontenlänge folgt den DATEV-Einstellungen. Der Kontenrahmen und der Beginn sind nach der ersten Buchung gesperrt.
@@ -442,21 +442,41 @@ Der Buchhaltungskern führt ein Journal für die **Ausgangsseite** (festgeschrie
 - **Verrechnung einer Gutschrift** (Zahlungsart Gutschrift) erzeugt keine eigene Buchung; die Zuordnung in der EÜR ist offen.
 - **Blockierte Buchungen:** Was nicht sicher gebucht werden kann (fehlende oder unbestätigte Kontenzuordnung, fehlendes Geschäftsjahr, Fälle ohne sichere Abbildung), bleibt als blockierte Aufgabe mit festem Grund stehen und wird nach einer Änderung der Einstellungen erneut versucht; die Klär-Aktionen („Buchungen klären“) lösen sie auf; Aktionen per REST und MCP sind gleichwertig.
 - **Altexport:** Belege und Zahlungen, die schon per DATEV-Export an die Kanzlei gingen, bucht der Bestandsaufbau ins Journal, kennzeichnet sie aber als bereits übergeben.
-- **Noch nicht umgesetzt:** Bank-Ausgänge und Kasse, Auswertungen (EÜR, USt-Voranmeldung), Journal-Export als Datei, Kreditoren-Personenkonten.
+- **Noch nicht umgesetzt:** Auswertungen (EÜR, USt-Voranmeldung), Journal-Export als Datei, Kreditoren-Personenkonten.
 - **Zeitpunkt (Ausgangsseite):** Gebucht wird nicht in der Transaktion des Belegs, sondern vom Lauf (Scheduler, „Jetzt buchen“); zwischen Festschreiben oder Zahlung und Journal liegt eine kurze Zeit. Ein Lauf verarbeitet höchstens 500 Aufgaben je Aufruf. Die Eingangsseite (Belegbuchung, Eingangszahlung, Handbuchung) bucht synchron in der Transaktion.
 - **Kein Löschen, kein Ändern:** Buchungen werden nur per Gegenbuchung korrigiert.
+
+### Bank mit Ausgängen, Regeln, fehlende Belege und Kassenbuch
+- **Belege fehlen ist ein Hinweis, keine Sperre:** Eine Buchung bleibt auch ohne Beleg gültig; die Liste und die Benachrichtigung (ab sieben Tagen) erinnern nur.
+- **Beim Verknüpfen fehlender Belege keine Skonto-Vorschläge:** Der Bruttobetrag des Belegs muss dem der Buchung entsprechen. Ein Beleg mit Skonto wird über „Beleg“ als Zahlung zugeordnet, nicht nachträglich verknüpft.
+- **Eigenbeleg nur für Ausgaben**, ohne Vorsteuerabzug; ob ein Eigenbeleg im Einzelfall genügt, entscheidet der Steuerberater. Ein Eigenbeleg ersetzt keinen Beleg, der sich beschaffen lässt.
+- **Autobuchung nur ohne Belegpflicht:** Eine Regel bucht nur Ausgaben in Kategorien ohne Belegpflicht, bis höchstens 500 EUR je Umsatz und nur für Umsätze nach dem Einschalten. Regeln ohne Autobuchung machen nur Vorschläge.
+- **Die Regel-Entscheidung je Umsatz ist endgültig:** Ein Umsatz, den eine Autobuchung einmal erfasst hat, wird nie wieder automatisch gebucht, auch nach einer Rücknahme.
+- **Geldkonto je IBAN von Hand:** Die Zuordnung einer IBAN zu einem Geldkonto gibt es nur in der Oberfläche; nach der ersten Buchung ist sie gesperrt. Umsätze einer IBAN ohne Geldkonto werden nicht gebucht.
+- **Umbuchungen je Seite:** Eine Überweisung zwischen eigenen Konten wird je Umsatz gebucht (gegen ein Geldtransit-Konto); erst beide Seiten zusammen gleichen es aus. Eine Sammelbelastung einer Zahlungsdatei lässt sich nicht auf mehrere Eingangsbelege aufteilen.
+- **Saldo-Abgleich nur gegen den Auszug:** Er braucht einen Saldo im importierten Auszug und ein zugeordnetes Geldkonto; Konten ohne Saldo im Auszug werden nicht verglichen.
+- **Keine Plausibilitätsprüfung der Salden beim Import:** Ob Anfangssaldo plus Umsätze den Endsaldo ergeben, prüft der Import nicht; Abweichungen zeigt erst der Saldo-Abgleich gegen das Journal. Salden außerhalb des Wertebereichs werden verworfen (Warnung `BALANCE_OUT_OF_RANGE`).
+- **Fremdwährung:** Umsätze in Fremdwährung lassen sich nicht zuordnen und Kassenbücher gibt es nur in EUR; solche Vorgänge erfasst du per Handbuchung. Die Hinweise (Zeitnähe, Periodenhinweis, Saldo-Abgleich) zählen nur EUR.
+- **Bankgebühren ohne Belegpflicht:** Für die Standard-Kategorie der Bankgebühren verlangt die Anwendung bei neu eingerichteter Buchhaltung keinen Beleg; der Kontoauszug ist der Beleg. Bereits eingerichtete Buchhaltungen behalten die bisherige Einstellung der Kategorie.
+- **Nachlese:** Sie trägt fehlende Umsätze aus Dateien nach, die schon importiert wurden; sie ersetzt keinen Auszug, der nie importiert wurde. Beim Kontoabruf reicht der manuelle Abruf nur so weit zurück, wie die Bank Umsätze liefert.
+- **Kassenbuch:** Es ist **kein Kassensystem**: eine offene Ladenkasse, Registrierkasse oder TSE-Anbindung (§ 146a AO) gibt es nicht. Der Bestand darf nie negativ werden; Einträge in der Zukunft sind nicht möglich. Die Differenz eines Kassensturzes wird ohne Steuer gebucht.
+- **Prüfer-Export:** Die Bemerkung zu einem Kassensturz ist Teil des Zählprotokolls und steht im Export; die Gegenkonto-IBANs der Bankumsätze stehen dort im Klartext (Datenzugriff nach § 147 Abs. 6 AO).
 
 ## Bewusst nicht umgesetzt
 Diese Punkte sind keine Lücken, sondern bewusste Projektentscheidungen (Abgrenzung: keine vollständige Buchhaltungssoftware; die einfache Buchführung als Vorerfassung steht im Abschnitt „Buchhaltung“):
 
 - **Bilanz, Jahresabschluss, Lohn, Steuererklärung, Anlagenbuchhaltung, Warenwirtschaft/Lager.**
 - **Mehrbenutzer und Rollen** (ein Admin-Konto, siehe „Betrieb & Sicherheit").
+- **Kassensystem:** keine offene Ladenkasse, keine Registrierkasse, keine technische Sicherheitseinrichtung (§ 146a AO, KassenSichV); das Kassenbuch ist eine tägliche Aufzeichnung von Hand.
+- **Zweiter Kontoabrufweg:** kein Abruf per Bank-API neben FinTS.
 - **Qualifizierte USt-IdNr.-Bestätigung beim BZSt** (nur VIES, siehe „E-Rechnung").
 - **Abholfall bei Ausfuhrlieferungen** (§ 6 Abs. 1 Nr. 2 UStG) wird nicht abgebildet.
 - **BT-114 (Rundungsbetrag):** Die Brutto-Eingabe lehnt Abweichungen von mehr als 1 Cent je Steuersatz ab, statt sie als Rundungsbetrag auszuweisen.
 - **ZM, OSS-Meldung und USt-Voranmeldung:** Die Software erzeugt keine Meldedaten; der OSS-Schwellenrechner ist nur Orientierung.
 
 ## Noch nicht umgesetzt
+- **Anlagenkauf als Bankziel:** Eine Belastung für eine Anschaffung (Anlagegut) lässt sich noch keiner Anlage zuordnen.
+- **Stapel aus dem Journal und Zahlungsdateien:** Der DATEV-Stapel liest noch nicht das Journal der Bank- und Kassenbuchungen; Zahlungsdateien (SEPA-Überweisung, Sammelbelastung auf mehrere Eingangsbelege) gibt es nicht.
 - **Vollständige Finanzbuchhaltung:** Kontierung und Buchen von Eingangsbelegen gibt es als Vorerfassung (siehe „Buchhaltung“); verbindlich bleibt die Buchführung der Kanzlei.
 - **Gutschrift im Selbstabrechnungsverfahren (§ 14 Abs. 2 S. 5 UStG):** keine Selbstabrechnung durch den Leistungsempfänger; Typcode 389 wird nicht erzeugt.
 

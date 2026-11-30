@@ -812,7 +812,7 @@ Migration `20261120090000_phase18f_usage` (SQLite) / `20261120090100_phase18f_us
 
 ## 3h. Bankabgleich
 
-Kontoauszüge (CAMT.053/.054) werden gelesen, Umsätze Rechnungen vorgeschlagen und nach Bestätigung als Zahlung gebucht. Es gibt keine Bankanbindung und keine automatische Buchung.
+Kontoauszüge (CAMT.053/.054) werden gelesen, Umsätze Rechnungen vorgeschlagen und nach Bestätigung als Zahlung gebucht. Es gibt keine Bankanbindung und keine automatische Buchung von Zahlungseingängen (die Autobuchung der Bankregeln bei eingeschalteter Buchhaltung steht unter 3h.1).
 
 - **Module** `src/domain/bank/`: `camt-xml.ts` (Vorprüfung), `camt-parse.ts` (CAMT → `ParsedCamt`, Beträge als Dezimalstring → Cent ohne Gleitkomma), `fingerprint.ts` (SHA-256 je Umsatz, laufend gezählt für gleiche Buchungen), `import.ts` (Vorschau/Import), `match.ts` (rein, deterministisch: Vorschläge und Rückgabehinweise), `suggest.ts` (Kontext laden, IBAN-HMAC), `confirm.ts` (bestätigen, aufteilen, Sammelbestätigung, ignorieren, wieder öffnen, zurücknehmen), `return.ts` (Rücklastschrift gegenbuchen), `list.ts`/`api.ts` (Listen, REST/MCP), `errors.ts` (Grenzen und Fehlercodes). Schemas in `src/schemas/bank.ts`, MCP in `src/mcp/tools/bank.ts`, Oberfläche `src/app/bankabgleich/` und `src/components/bank/`, Upload für die Oberfläche `POST /api/bank-statements`.
 - **Tabellen:** `BankStatementImport` (je Datei, `@@unique([orgId, fileSha256])`), `BankTransaction` (je Umsatz, `@@unique([orgId, fingerprint])`, Status `OPEN | PARTIAL | MATCHED | IGNORED | RETURN | RETURN_DONE`, `allocatedCents`), `BankMatch` (Zuordnung Umsatz → Rechnung/Zahlung, Art `PAYMENT | SKONTO | REVERSAL | UNDO`) und `BankCounterpartyHint` (gelernte Zuordnung IBAN-HMAC → Kunde). `Payment.provider` trägt für Zahlungen aus dem Abgleich den Wert `BANK`. Migrationen für SQLite und PostgreSQL liegen getrennt vor.
@@ -836,6 +836,21 @@ Optional und ab Werk aus. Umsätze eigener Konten werden per FinTS 3.0 (PIN/TAN)
 - **Datenschutz im Code:** PIN nur verschlüsselt (`oig-fints-pin-v1`), TAN und Bank-Meldetexte nie gespeichert (nur vierstellige Codes), nichts davon in Protokollen, Antworten, ChangeLog oder Benachrichtigungen; die Bibliothek läuft mit abgeschaltetem Debug. Die Bibliothek `lib-fints` (LGPL-2.1-or-later) ist exakt gepinnt und hinter der Schnittstelle `FintsClient` austauschbar.
 
 ---
+
+## 3h.1 Bank mit Ausgängen, Regeln und Kassenbuch (`src/domain/accounting/bank/`, `cash/`)
+
+Nur bei eingeschalteter Buchhaltung; ohne sie verhält sich der Bankabgleich (3h) unverändert.
+
+- **Import:** `src/domain/bank/import.ts` liest bei eingeschalteter Buchhaltung auch Belastungen (`direction DBIT`), Rückgaben eigener Überweisungen (`kind OWN_RETURN`, Fingerabdruck mit Marker) und Salden (`BankStatementBalance`). Jede Datei wird vor der Transaktion unverändert über den write-once-Schreibpfad des Belegarchivs abgelegt (`bank-statements/<Firma>/<Jahr>/<SHA-256>.xml`, `statement-archive.ts`). Der Modus `SUPPLEMENT` (Nachlese) trägt nur fehlende Fingerabdrücke nach; sein Datei-Hash leitet sich aus Quelle und Zähler ab, damit der Doppelimport-Schutz bleibt.
+- **Zuordnung:** `assign.ts` (ein Dienst für REST, MCP und Oberfläche) schreibt `BankAssignment` je Zeile (append-only; Rücknahme als eigene Zeile `UNDO` mit Verweis) und bucht über `assign-targets.ts`/`targets/`: Eingangsrechnung (über den Eingangs-Zahlungsdienst), Kategorie, Privat, Steuer, Umbuchung, Kasse. Eine Umbuchung bucht jede Seite gegen ein Geldtransit-Konto; zwei gepaarte Zuordnungen gleichen es aus. Idempotenz je Schlüssel, Prüfung `expectedAllocatedCents`, Sperrfolge Firma → Umsätze (sortiert) → Belege (sortiert) → Kassenbuch. `invariant.ts` prüft, dass `allocatedCents` den aktiven Zuordnungen entspricht (auch in `reversePayment`).
+- **Geldkonten:** `money-accounts.ts` (`LedgerAccount.iban`, je Firma eindeutig, gesperrt nach der ersten Buchung); ohne Geldkonto bleibt die Aufgabe `MISSING_BANK_LINK` stehen.
+- **Regeln:** `rules.ts` (anlegen, ändern, archivieren, Autobuchung), `rule-run.ts` (Treffer je Umsatz, Protokoll `BankRuleHit`, Prüfschritt unter derselben Sperre wie die Zuordnung). Gegenkonto-IBAN nur als HMAC, nie im Klartext oder in Listen.
+- **Belege:** `receipts.ts` (Liste fehlender Belege mit Cursor, Verknüpfen, Eigenbeleg), `own-receipt-pdf.ts` (Ersatzbeleg-PDF). Der Beleg hängt am Journal (`bookingMode BANK` oder `CASH`).
+- **Saldo-Abgleich:** `balance-check.ts` (Auszugssaldo gegen Journalsaldo je Geldkonto).
+- **Kassenbuch:** `cash/` (`CashBook`, `CashEntry` mit laufender Nummer je Buch, `CashCount`); jede Kassenbewegung läuft durch dieselbe Bestandsprüfung (`assertCashRunningWithinTx`, kein negativer Tagesendbestand). Die Differenz eines Kassensturzes ist ein Eintrag ohne Steuer. Storno ist ein Gegeneintrag.
+- **Guard** (`src/lib/db.ts`): `BankAssignment`, `BankRuleHit`, `CashEntry`, `CashCount`, `BankStatementBalance` sind unveränderlich; Regel-Autobuchung und Geldkonto-IBAN lassen sich nur über die Dienste setzen.
+- **Migration:** `bank_kasse` (SQLite und PostgreSQL, rein additiv).
+- **Schnittstellen:** gemeinsame Aktionen in `src/api/bank-accounting-actions.ts`, Routen unter `/api/v1/BankTransaction/{id}/…` und `/api/v1/Accounting/…`, MCP-Werkzeuge in `src/mcp/tools/bank-accounting.ts`.
 
 ## 3i. Aktionen nach Zahlungseingang
 

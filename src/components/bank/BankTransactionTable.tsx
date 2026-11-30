@@ -14,12 +14,17 @@ import {
   undoAction,
   type BulkConfirmView,
 } from "@/app/bankabgleich/actions";
+import { BankAssignDialog } from "./BankAssignDialog";
+import { BankAssignmentList } from "./BankAssignmentList";
 import { BankMatchDialog } from "./BankMatchDialog";
+import type { BankCatalogDto } from "./bank-accounting-core";
 import { BankReasonDialog } from "./BankReasonDialog";
+import { BankIgnoreDialog } from "./BankIgnoreDialog";
 import {
   RETURN_REASON_LABELS,
   bulkEligibleIds,
   describeReturnResult,
+  incomingReasonLabel,
   reasonLabel,
   restCents,
   skontoOnlyCount,
@@ -30,6 +35,22 @@ import {
 
 export const BANK_TAB_LABELS = { OPEN: "Offen", PARTIAL: "Teilweise", MATCHED: "Zugeordnet", IGNORED: "Ignoriert", RETURN: "Rückgaben" } as const;
 export type BankTabKey = keyof typeof BANK_TAB_LABELS;
+
+export const BANK_DIRECTION_LABELS = { ALL: "Alle", CRDT: "Eingänge", DBIT: "Ausgänge" } as const;
+export type BankDirectionKey = keyof typeof BANK_DIRECTION_LABELS;
+
+/** Buchhaltung eingeschaltet: Auswahllisten und gewaehlte Richtung. `null` = Bestandsansicht. */
+export interface BankAccountingUi {
+  catalog: BankCatalogDto;
+  direction: BankDirectionKey;
+}
+
+function hrefFor(tab: string, direction: BankDirectionKey, page?: number): string {
+  const q = new URLSearchParams({ tab });
+  if (direction !== "ALL") q.set("dir", direction);
+  if (page !== undefined && page > 1) q.set("page", String(page));
+  return `/bankabgleich?${q.toString()}`;
+}
 
 const dayFmt = new Intl.DateTimeFormat("de-DE", { timeZone: "UTC" });
 const fmtDay = (iso: string): string => dayFmt.format(new Date(iso));
@@ -57,12 +78,15 @@ export function BankBulkResult({ result, currency = "EUR" }: { result: BulkConfi
   );
 }
 
-function BankRow({ row, exec }: { row: BankRowView; exec: Exec }) {
+function BankRow({ row, exec, accounting }: { row: BankRowView; exec: Exec; accounting: BankAccountingUi | null }) {
   const isReturn = row.status === "RETURN" || row.status === "RETURN_DONE";
   const rest = restCents(row);
   const [paymentId, setPaymentId] = useState(row.returnSuggestions[0]?.paymentId ?? "");
   const top = row.suggestions[0];
-  const openForMatch = (row.status === "OPEN" || row.status === "PARTIAL") && row.direction === "CRDT";
+  const open = row.status === "OPEN" || row.status === "PARTIAL";
+  // Rueckgabe einer eigenen Zahlung (OWN_RETURN) ist nie einer Kundenrechnung zuordenbar.
+  const openForMatch = open && row.direction === "CRDT" && row.kind !== "OWN_RETURN";
+  const debitTop = accounting ? row.debitSuggestions?.[0] : undefined;
   const undoable = row.matches.filter((m) => m.kind === "PAYMENT" && m.paymentId && !m.undone);
 
   return (
@@ -98,6 +122,24 @@ function BankRow({ row, exec }: { row: BankRowView; exec: Exec }) {
             {top.allocations.some((a) => a.applySkonto) ? " · mit Skonto-Abzug" : ""}
           </p>
         )}
+        {row.kind === "OWN_RETURN" && (
+          <p className="text-xs">
+            <span className="rounded bg-well px-1.5 py-0.5 font-medium text-ink-soft">Rückgabe einer eigenen Zahlung</span>
+            <span className="ml-2 text-ink-muted">Wird nie einer Kundenrechnung zugeordnet, nur als Umbuchung.</span>
+          </p>
+        )}
+        {accounting && open && debitTop && (
+          <p className="text-xs text-ink-muted">
+            Beleg-Vorschlag: {debitTop.number ?? "ohne Nummer"} · {debitTop.supplierName ?? "Lieferant unbekannt"} · {formatCents(debitTop.paymentCents, row.currency)}
+            {debitTop.skontoCents > 0 ? ` mit Skonto ${formatCents(debitTop.skontoCents, row.currency)}` : ""} · {debitTop.reasons.map(incomingReasonLabel).join(", ")}
+          </p>
+        )}
+        {accounting && open && row.ruleSuggestion && (
+          <p className="text-xs text-ink-muted">
+            <span className="rounded bg-pen/10 px-1.5 py-0.5 font-medium text-pen">Regel</span> „{row.ruleSuggestion.ruleName}“ schlägt Kategorie {row.ruleSuggestion.categoryName} vor.
+          </p>
+        )}
+        {accounting && <BankAssignmentList row={row} onDone={(m) => void exec(Promise.resolve({ ok: true as const, data: m }), (d) => d)} />}
         {row.status === "RETURN" && row.returnSuggestions.length > 0 && (
           <p className="text-xs text-ink-muted">
             Betroffene Zahlung: {row.returnSuggestions.map((s) => `${s.number} (${formatCents(s.amountCents, row.currency)}, ${RETURN_REASON_LABELS[s.reason]})`).join("; ")}
@@ -142,12 +184,23 @@ function BankRow({ row, exec }: { row: BankRowView; exec: Exec }) {
         {openForMatch && (
           <BankMatchDialog
             row={row}
+            triggerLabel={accounting ? "Rechnung zuordnen" : "Zuordnen"}
             onConfirm={(allocations) =>
               exec(confirmMatchAction(row.id, { allocations, expectedAllocatedCents: row.allocatedCents }), (d) => `${d.payments} Zahlung(en) gebucht.`)
             }
           />
         )}
-        {(row.status === "OPEN" || row.status === "PARTIAL") && (
+        {accounting && open && (
+          <BankAssignDialog
+            row={row}
+            catalog={accounting.catalog}
+            onDone={(m) => void exec(Promise.resolve({ ok: true as const, data: m }), (d) => d)}
+          />
+        )}
+        {accounting && (row.status === "OPEN" || row.status === "PARTIAL") && (
+          <BankIgnoreDialog onIgnore={(input) => exec(ignoreAction(row.id, input), () => "Umsatz ignoriert.")} />
+        )}
+        {!accounting && (row.status === "OPEN" || row.status === "PARTIAL") && (
           <BankReasonDialog
             triggerLabel="Ignorieren"
             title="Umsatz ignorieren"
@@ -232,7 +285,22 @@ function BankRow({ row, exec }: { row: BankRowView; exec: Exec }) {
 type Exec = <T>(p: Promise<BankActionResult<T>>, ok: (data: T) => string) => Promise<string | null>;
 
 /** Umsatzliste mit Reitern, Sammelbestaetigung und Einzelaktionen. Mobil als Karten (Spalten stapeln sich). */
-export function BankTransactionTable({ rows, tab, counts, page, pageCount }: { rows: BankRowView[]; tab: BankTabKey; counts: Record<BankTabKey, number>; page: number; pageCount: number }) {
+export function BankTransactionTable({
+  rows,
+  tab,
+  counts,
+  page,
+  pageCount,
+  accounting = null,
+}: {
+  rows: BankRowView[];
+  tab: BankTabKey;
+  counts: Record<BankTabKey, number>;
+  page: number;
+  pageCount: number;
+  accounting?: BankAccountingUi | null;
+}) {
+  const direction: BankDirectionKey = accounting?.direction ?? "ALL";
   const router = useRouter();
   const bulkRef = useRef<ConfirmDialogHandle>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -269,11 +337,25 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount }: { r
 
   return (
     <div className="space-y-4">
+      {accounting && (
+        <nav aria-label="Richtung" className="flex flex-wrap gap-2 text-sm">
+          {(Object.keys(BANK_DIRECTION_LABELS) as BankDirectionKey[]).map((d) => (
+            <Link
+              key={d}
+              href={hrefFor(tab, d)}
+              aria-current={d === direction ? "page" : undefined}
+              className={`rounded-md border px-3 py-1 ${d === direction ? "border-pen bg-pen/10 font-medium text-ink" : "border-rule text-ink-soft hover:bg-paper"}`}
+            >
+              {BANK_DIRECTION_LABELS[d]}
+            </Link>
+          ))}
+        </nav>
+      )}
       <nav aria-label="Umsatzstatus" className="flex flex-wrap gap-2 text-sm">
         {(Object.keys(BANK_TAB_LABELS) as BankTabKey[]).map((t) => (
           <Link
             key={t}
-            href={`/bankabgleich?tab=${t}`}
+            href={hrefFor(t, direction)}
             aria-current={t === tab ? "page" : undefined}
             className={`rounded-md border px-3 py-1 ${t === tab ? "border-pen bg-pen/10 font-medium text-ink" : "border-rule text-ink-soft hover:bg-paper"}`}
           >
@@ -314,18 +396,18 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount }: { r
       ) : (
         <ul className="space-y-2">
           {rows.map((r) => (
-            <BankRow key={r.id} row={r} exec={exec} />
+            <BankRow key={r.id} row={r} exec={exec} accounting={accounting} />
           ))}
         </ul>
       )}
 
       {pageCount > 1 && (
         <nav aria-label="Seiten" className="flex items-center justify-between text-sm">
-          {page > 1 ? <Link href={`/bankabgleich?tab=${tab}&page=${page - 1}`} className="underline">← Vorherige</Link> : <span />}
+          {page > 1 ? <Link href={hrefFor(tab, direction, page - 1)} className="underline">← Vorherige</Link> : <span />}
           <span className="text-ink-muted">
             Seite {page} von {pageCount}
           </span>
-          {page < pageCount ? <Link href={`/bankabgleich?tab=${tab}&page=${page + 1}`} className="underline">Nächste →</Link> : <span />}
+          {page < pageCount ? <Link href={hrefFor(tab, direction, page + 1)} className="underline">Nächste →</Link> : <span />}
         </nav>
       )}
     </div>

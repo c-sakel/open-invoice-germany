@@ -35,6 +35,9 @@ export const MAX_CAMT_TOTAL_BYTES = 5 * MAX_CAMT_BYTES;
 export const MAX_CAMT_ENTRIES = 50_000;
 export const MAX_STORED_TX = 20_000;
 
+/** Dauerhafte Abweichung der Zuordnungsinvariante (kein paralleler Zugriff): erneutes Versuchen hilft nicht. */
+export const INVARIANT_TEXT = "Die zugeordneten Betraege dieses Umsatzes sind unstimmig; der Vorgang wurde nicht gebucht. Bitte den Umsatz pruefen lassen.";
+
 /** Der Umsatz wurde parallel veraendert oder ist bereits (anders) zugeordnet; 409. */
 export class BankConflictError extends Error {
   readonly status = 409;

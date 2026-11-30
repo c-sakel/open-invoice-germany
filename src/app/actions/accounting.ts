@@ -15,6 +15,7 @@ import {
   bookNextOpenMonthCore,
   clarifyCountCore,
   closePeriodCore,
+  type ClosedPeriodDto,
   completeSetupCore,
   confirmIstCreditCore,
   confirmYearCore,
@@ -176,7 +177,7 @@ export async function loadClarifyCountAction(): Promise<{ enabled: boolean; coun
   return clarifyCountCore(g.orgId);
 }
 
-export async function closePeriodAction(input: unknown): Promise<UiResult<{ unbookedDocuments: number }>> {
+export async function closePeriodAction(input: unknown): Promise<UiResult<ClosedPeriodDto>> {
   const g = await guard();
   if (!g) return { ok: false, error: FORBIDDEN };
   const r = await closePeriodCore(g.orgId, g.actor, input);

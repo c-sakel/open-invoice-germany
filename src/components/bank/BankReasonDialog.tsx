@@ -11,6 +11,8 @@ interface Props {
   confirmLabel: string;
   /** Mindestlaenge des Grundes; 0 = Grund optional. */
   minLength: number;
+  /** Höchstlänge des Grundes (Standard 300). */
+  maxLength?: number;
   tone?: "default" | "danger";
   /** Weitere Felder oberhalb des Grundes (z. B. Auswahl der Zahlung). */
   extra?: ReactNode;
@@ -20,7 +22,7 @@ interface Props {
 }
 
 /** Knopf mit Bestaetigungsdialog und Begruendungsfeld (Ignorieren, Erledigen, Zuruecknehmen, Gegenbuchen). */
-export function BankReasonDialog({ triggerLabel, title, message, fieldLabel, confirmLabel, minLength, tone = "default", extra, canSubmit = true, onSubmit }: Props) {
+export function BankReasonDialog({ triggerLabel, title, message, fieldLabel, confirmLabel, minLength, maxLength = 300, tone = "default", extra, canSubmit = true, onSubmit }: Props) {
   const ref = useRef<ConfirmDialogHandle>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -66,7 +68,7 @@ export function BankReasonDialog({ triggerLabel, title, message, fieldLabel, con
               </span>
               <textarea
                 value={reason}
-                maxLength={300}
+                maxLength={maxLength}
                 rows={2}
                 onChange={(e) => setReason(e.target.value)}
                 className="w-full rounded-md border border-rule-strong bg-paper px-2 py-1 text-sm"

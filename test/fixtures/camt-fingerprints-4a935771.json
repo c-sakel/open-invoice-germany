@@ -1,0 +1,122 @@
+{
+  "camt053-v02.xml": [
+    {
+      "accountIban": "DE89370400440532013000",
+      "fingerprint": "041ec2e26e70a3287ea64d04ddbe4932d176ec1e06a2ebed3af21175d94d7c3e",
+      "amountCents": 11900,
+      "direction": "CRDT",
+      "isReturn": false
+    },
+    {
+      "accountIban": "DE89370400440532013000",
+      "fingerprint": "b96978b7526a43f93edd283e55c33135a0f4adad52ed74a833eee22149d5ac27",
+      "amountCents": 10000,
+      "direction": "CRDT",
+      "isReturn": false
+    },
+    {
+      "accountIban": "DE89370400440532013000",
+      "fingerprint": "91dfa8c1340920d5577dae7d3b202b3f9eb84eb87022f134c483845a193a1afc",
+      "amountCents": 5050,
+      "direction": "CRDT",
+      "isReturn": false
+    },
+    {
+      "accountIban": "DE89370400440532013000",
+      "fingerprint": "f02dc1280b770a044cc4eeae5936cc53401b9855b83f6ec69689d13ee0c6f42a",
+      "amountCents": 2000,
+      "direction": "CRDT",
+      "isReturn": false
+    },
+    {
+      "accountIban": "DE89370400440532013000",
+      "fingerprint": "7b26bfdcd70fe0e05ebe3cc6bfde4f107d25774eef01550067c4abdfa9644c0b",
+      "amountCents": 11900,
+      "direction": "DBIT",
+      "isReturn": true
+    },
+    {
+      "accountIban": "DE89370400440532013000",
+      "fingerprint": "2ef110b0fc5f10f285506db47ec56b4eb11980b5fb2536f6bafb6cbbd593472d",
+      "amountCents": 7525,
+      "direction": "CRDT",
+      "isReturn": false
+    }
+  ],
+  "camt053-v08-belastungen.xml": [
+    {
+      "accountIban": "DE89370400440532013000",
+      "fingerprint": "2c6e441cbb48af2ac0a28a0555aae659d667fc6162f89d496bc1fcf216791b4c",
+      "amountCents": 11900,
+      "direction": "CRDT",
+      "isReturn": false
+    },
+    {
+      "accountIban": "DE89370400440532013000",
+      "fingerprint": "faff491d1cc36bf9e30817246a3ca8d25208ac160ef6b30d40e2a9b47c66398d",
+      "amountCents": 11900,
+      "direction": "DBIT",
+      "isReturn": true
+    },
+    {
+      "accountIban": "DE89370400440532013000",
+      "fingerprint": "712f499ae38ef514f45f6700d04940903fca672ef0a1c1c3e38fe840ba297073",
+      "amountCents": 2000,
+      "direction": "CRDT",
+      "isReturn": true
+    },
+    {
+      "accountIban": "DE89370400440532013000",
+      "fingerprint": "957e7c98bed6c01950db9dda938aaf83ed0a1ca3f89aea37a77e00363b0dc267",
+      "amountCents": 3000,
+      "direction": "CRDT",
+      "isReturn": false
+    },
+    {
+      "accountIban": "DE89370400440532013000",
+      "fingerprint": "c2bbe6cfc2be935cb540154e53392fcc823111b2bb9da170d61ac01b3dac169a",
+      "amountCents": 700,
+      "direction": "DBIT",
+      "isReturn": true
+    }
+  ],
+  "camt053-v08.xml": [
+    {
+      "accountIban": "DE89370400440532013000",
+      "fingerprint": "54aeb96f8944e7ccffe7117fe254fcb26829230b442ae09d0258fe0abb272d52",
+      "amountCents": 23800,
+      "direction": "CRDT",
+      "isReturn": false
+    },
+    {
+      "accountIban": "DE89370400440532013000",
+      "fingerprint": "4ba5413b779e47a569f888557e9a917e48f733d6b9daf98951914fe3bdd8cfeb",
+      "amountCents": 5950,
+      "direction": "CRDT",
+      "isReturn": false
+    },
+    {
+      "accountIban": "DE89370400440532013000",
+      "fingerprint": "a39ea90fe4a3f9ee20375cc1718033c259f7c7014532f015a321b2ecd244e263",
+      "amountCents": 3000,
+      "direction": "CRDT",
+      "isReturn": false
+    }
+  ],
+  "camt054-v08.xml": [
+    {
+      "accountIban": "DE89370400440532013000",
+      "fingerprint": "f22c0f7e60a2ef3f61134b39442451238b2654e06cde25c4a57cde8f0fdaccac",
+      "amountCents": 50000,
+      "direction": "CRDT",
+      "isReturn": false
+    },
+    {
+      "accountIban": "DE89370400440532013000",
+      "fingerprint": "dd12e7d6675af8495ac2ab7a9c16ee9cf9d3cb76e875dd1ef79d76a2473ba301",
+      "amountCents": 8000,
+      "direction": "DBIT",
+      "isReturn": true
+    }
+  ]
+}

@@ -19,7 +19,7 @@ export const spec = {
   post: {
     path: "/api/v1/Accounting/Period/close",
     method: "POST",
-    summary: "Einen abgelaufenen Monat schließen (year, month); Vormonate müssen zu sein, offene oder blockierte Aufgaben im Monat verhindern das Schließen. Wiederöffnen nur in der Oberfläche. Idempotency-Key ist Pflicht",
+    summary: "Einen abgelaufenen Monat schließen (year, month); Vormonate müssen zu sein, offene oder blockierte Aufgaben im Monat verhindern das Schließen. Offene und ignorierte Bankumsätze sowie fehlende Belege im Monat werden nur gemeldet (openBankTransactions, ignoredBankTransactions, missingReceipts). Wiederöffnen nur in der Oberfläche. Idempotency-Key ist Pflicht",
     scope: "write",
     request: { body: periodCloseSchema },
     response: apiDataResponseSchema(accountingPeriodCloseSchema),

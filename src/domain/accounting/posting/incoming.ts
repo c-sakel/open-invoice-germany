@@ -38,6 +38,14 @@ export function isNonDeductible(code: TaxCode): boolean {
   return false;
 }
 
+/**
+ * Eigenbeleg (`OWN_RECEIPT`) nur mit Schlüsseln ohne abziehbare Vorsteuer (VST0, NO_VST, nicht abziehbar): ein Eigenbeleg ist
+ * keine Rechnung (§ 15 Abs. 1 Nr. 1 UStG), sonst `OWN_RECEIPT_INPUT_TAX`.
+ */
+export function assertOwnReceiptTaxCode(docType: string, code: TaxCode): void {
+  if (docType === "OWN_RECEIPT" && code.vatKzInput !== null) throw new AccountingError("OWN_RECEIPT_INPUT_TAX");
+}
+
 /** Belegtypen, die als Eingangsbeleg gebucht werden (OTHER nie). */
 const BOOKABLE_DOC_TYPES: ReadonlySet<string> = new Set(["INVOICE", "RECEIPT", "CREDIT_NOTE", "OWN_RECEIPT"]);
 
@@ -231,6 +239,7 @@ export function planIncomingEntry(input: PlanIncomingEntryInput): JournalEntryDr
     if (!category || category.archived || category.accountNumber === null || !INCOMING_CATEGORY_DIRECTIONS.has(category.direction)) {
       fail("CATEGORY_UNUSABLE");
     }
+    assertOwnReceiptTaxCode(doc.docType, incomingTaxCode(line.taxCode));
     const r = allocationLines(line, category, category.accountNumber, accounts);
     journal.push(...r.lines);
     payableTotal += r.payable;

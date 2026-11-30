@@ -14,8 +14,10 @@ import { FintsError, type FintsCamtResult, type FintsErrorCode, type FintsSessio
 import { logActivity } from "@/domain/activity/log";
 import { importBankDocuments, BankImportConflictError, BankImportDuplicateError } from "@/domain/bank/import";
 import { CamtFormatError } from "@/domain/bank/errors";
-import { NotFoundError } from "@/domain/errors";
+import { NotFoundError, ValidationError } from "@/domain/errors";
+import { berlinDateKey } from "@/lib/berlin-time";
 import { continueInputSchema, manualFetchInputSchema, TAN_RE } from "@/schemas/bank-fetch";
+import { getBankFeedProvider } from "@/domain/bank-feed/registry";
 import { FINTS_PRODUCT_VERSION, getFintsClient } from "./client-factory";
 import { applyAuthOutcome, assertPinMaySend, loadConnectionRow, pinHmac } from "./connections";
 import { BankFetchError } from "./errors";
@@ -35,7 +37,7 @@ import type { RunSummary } from "./run-types";
 import { putSession, returnSession, setExpireHook, sweepSessions, takeSession, type FetchProgress, type LiveSession } from "./sessions";
 import { toPublicChallenge, type PublicChallenge } from "./setup";
 import { loadBankFetchSettings, requireProductId } from "./settings";
-import { berlinToday, fetchWindow, nextAutoAt, type FetchWindow } from "./window";
+import { berlinToday, earliestManualFrom, fetchWindow, nextAutoAt, type FetchWindow } from "./window";
 
 export type { RunSummary } from "./run-types";
 
@@ -175,7 +177,17 @@ async function finishAccount(ctx: Ctx, acc: AccountRef, window: FetchWindow, val
   let importedCount = 0;
   let duplicateCount = 0;
   try {
-    const res = await importBankDocuments(ctx.orgId, value.documents, { actor: ctx.actorLabel, source: "FINTS", now: ctx.now, expectedIban: acc.iban });
+    // Manueller Abruf mit Startdatum bei eingeschalteter Buchhaltung = Nachlese (nur Fehlendes ergaenzen).
+    const settings = ctx.trigger === "MANUAL" && ctx.manualFrom !== undefined
+      ? await dbInternal.accountingSettings.findUnique({ where: { orgId: ctx.orgId }, select: { enabled: true } })
+      : null;
+    const res = await importBankDocuments(ctx.orgId, value.documents, {
+      actor: ctx.actorLabel,
+      source: "FINTS",
+      now: ctx.now,
+      expectedIban: acc.iban,
+      ...(settings?.enabled === true ? { mode: "SUPPLEMENT" as const } : {}),
+    });
     importId = res.importId;
     importedCount = res.importedCount;
     duplicateCount = res.duplicateCount;
@@ -228,7 +240,7 @@ async function processQueue(ctx: Ctx, queue: string[]): Promise<QueueResult> {
     });
     let step;
     try {
-      step = await ctx.session.fetchCamt(acc.iban, window.from, window.to);
+      step = await getBankFeedProvider("FINTS").fetch(ctx.session, acc.iban, window.from, window.to);
     } catch (e) {
       const fe = asFintsError(e);
       await recordRun(ctx, acc, window, fe.code, fe.bankCodes);
@@ -347,11 +359,27 @@ interface StartParams {
 
 type StartResult = { kind: "DONE"; runs: RunSummary[]; status: AutoStatus; code: string | null } | { kind: "SCA"; token: string; challenge: PublicChallenge };
 
+/**
+ * Bei eingeschalteter Buchhaltung beginnt ein manueller Abruf nicht vor dem Buchfuehrungsbeginn (Berliner Tag).
+ * Ohne Buchhaltung bleibt es bei der bisherigen Grenze (365 Tage, im Zeitraum gekuerzt).
+ */
+async function assertManualFromAllowed(orgId: string, from: string, now: Date): Promise<void> {
+  const s = await dbInternal.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true, bookkeepingStart: true } });
+  if (s?.enabled !== true) return;
+  const earliest = earliestManualFrom({
+    today: berlinToday(now),
+    bookkeepingStart: s.bookkeepingStart ? berlinDateKey(s.bookkeepingStart) : null,
+    maxHistoryDays: null,
+  });
+  if (earliest !== null && from < earliest) throw new ValidationError("Das Startdatum liegt vor dem Buchführungsbeginn.");
+}
+
 /** Eine Abrufsitzung beginnen: pruefen, sperren, PIN bestimmen, abrufen. */
 async function executeStart(p: StartParams): Promise<StartResult> {
   const { orgId, connectionId, now } = p;
   await sweepFetchSessions(now.getTime());
   const productId = await requireProductId(orgId);
+  if (p.trigger === "MANUAL" && p.manualFrom !== undefined) await assertManualFromAllowed(orgId, p.manualFrom, now);
   const pre = await loadConnectionRow(orgId, connectionId);
   if (p.trigger === "AUTO" && !(pre.autoEnabled && pre.state === "READY" && pre.pinEnc != null)) throw new BankFetchError("NOT_ELIGIBLE");
   if (p.trigger === "MANUAL") {

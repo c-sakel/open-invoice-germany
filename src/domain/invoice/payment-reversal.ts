@@ -8,7 +8,9 @@
  * Die Methode der Gegenbuchung entspricht der der Zahlung, damit Erstattungssummen
  * (refundablePaidCents) die Zeilen automatisch neutralisieren.
  */
-import { lockRow } from "@/lib/db-lock";
+import { lockOrganization, lockRow } from "@/lib/db-lock";
+import { assertAllocationInvariantWithinTx } from "@/domain/accounting/bank/invariant";
+import { INVARIANT_TEXT } from "@/domain/bank/errors";
 import type { Prisma, Payment } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { withChangeLogRetry } from "@/lib/chain-retry";
@@ -227,6 +229,9 @@ export async function reversePaymentWithinTx(
         },
         select: { id: true },
       });
+      // Invariante je Umsatz (allocatedCents = aktive Matches + Zuordnungen): bei Abweichung Rollback der ganzen Gegenbuchung.
+      // Dauerhafte Abweichung -> fester Text ohne „neu laden“ (PaymentError = 409 in Rechnungsroute, REST, MCP und Bankabgleich).
+      await assertAllocationInvariantWithinTx(tx, opts.orgId, bankMatch.transactionId, () => new PaymentError(INVARIANT_TEXT));
     }
   }
 
@@ -253,7 +258,13 @@ export async function reversePayment(
   const now = opts.now ?? new Date();
   const createdBy = opts.createdBy ?? "user";
 
-  const result = await withChangeLogRetry(() => dbInternal.$transaction((tx) => reversePaymentWithinTx(tx, paymentId, input, { actor: opts.actor, orgId: opts.orgId, now, createdBy })));
+  // Sperrfolge: Org -> Umsatz -> Rechnung (die Org-Sperre zuerst, wie in den Bank- und Kassenpfaden).
+  const result = await withChangeLogRetry(() =>
+    dbInternal.$transaction(async (tx) => {
+      await lockOrganization(tx, opts.orgId);
+      return reversePaymentWithinTx(tx, paymentId, input, { actor: opts.actor, orgId: opts.orgId, now, createdBy });
+    }),
+  );
 
   await onPaymentChangedKu(result.orgId, now);
 

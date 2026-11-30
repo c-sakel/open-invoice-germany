@@ -28,10 +28,19 @@ import { recordPayment } from "@/domain/invoice/payment";
 import { reversePayment } from "@/domain/invoice/payment-reversal";
 import { createDunning } from "@/domain/dunning/create";
 import { getArchivedInvoiceFile } from "@/domain/invoice/archive-read";
-import { AuditExportPendingError, AuditExportTooLargeError, buildAuditExport, buildAuditExportFile } from "@/domain/audit/export";
+import { AuditExportPendingError, AuditExportStatementError, AuditExportTooLargeError, buildAuditExport, buildAuditExportFile } from "@/domain/audit/export";
 import { mapApiError } from "@/api/errors";
 import { server } from "@/mcp/server";
 import { closePeriod } from "@/domain/accounting/period";
+import { randomUUID } from "node:crypto";
+import { assignBankTransaction, undoBankAssignment } from "@/domain/accounting/bank/assign";
+import { createBankRule } from "@/domain/accounting/bank/rules";
+import { createCashBook } from "@/domain/accounting/cash/book";
+import { addCashEntry } from "@/domain/accounting/cash/entry";
+import { countCash } from "@/domain/accounting/cash/count";
+import { archiveStatementFile } from "@/domain/bank/statement-archive";
+import { writeFileSync as writeRaw } from "node:fs";
+import { mkAccountingTx, mkBankAccountingOrg } from "../helpers/bank-accounting";
 import { reverseIncomingBooking } from "@/domain/accounting/incoming/book";
 import { setupAccountingOrg } from "../helpers/accounting";
 import { bookedIncomingFixture } from "../helpers/accounting-incoming";
@@ -402,10 +411,10 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () 
     expect((z.read("index.xml").match(/<Table>/g) ?? []).length).toBe(8);
   });
 
-  it.skipIf(!hasXmllint)("index.xml beschreibt alle 15 Tabellen und ist DTD-gueltig", async () => {
+  it.skipIf(!hasXmllint)("index.xml beschreibt alle 23 Tabellen und ist DTD-gueltig", async () => {
     const z = await exportOf(acc, "2449-01-01", "2449-12-31");
     const xml = z.read("index.xml");
-    expect((xml.match(/<Table>/g) ?? []).length).toBe(15);
+    expect((xml.match(/<Table>/g) ?? []).length).toBe(23);
     for (const f of JOURNAL_FILES) expect(xml).toContain(`<URL>${f}</URL>`);
     expect(xml).toContain("<Name>grund</Name>");
     const dir = mkdtempSync(path.join(workDir, "idx-j-"));
@@ -416,6 +425,127 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () 
     expect(officialDtd).toContain(nonDeterministic);
     writeFileSync(path.join(dir, "gdpdu-01-09-2004.dtd"), officialDtd.replace(nonDeterministic, "<!ELEMENT Media (Name, Command*, (Table+, Command*)?, AcceptNoTables?)>"), "latin1");
     execFileSync("xmllint", ["--noout", "--dtdvalid", path.join(dir, "gdpdu-01-09-2004.dtd"), path.join(dir, "index.xml")]);
+  });
+});
+
+const BANK_FILES = ["bank_umsaetze.csv", "bank_zuordnungen.csv", "bank_salden.csv", "bank_regeln.csv", "bank_regeltreffer.csv", "kassen.csv", "kassenbuch.csv", "kassenzaehlungen.csv"];
+
+describe.skipIf(!hasUnzip)("Pruefer-Export mit Bank und Kasse (Testjahr 2467)", () => {
+  const N = new Date("2467-06-20T08:00:00.000Z");
+  const k = () => `k-${randomUUID()}`;
+  const STATEMENT = Buffer.from('<?xml version="1.0"?><Document><Stmt><Id>KONTOAUSZUG-MUSTER</Id></Stmt></Document>', "utf8");
+  let bo: string;
+  let statementSha = "";
+  let statementPath = "";
+  let undoneId = "";
+  let ruleId = "";
+  let plain: string;
+
+  beforeAll(async () => {
+    const org = await mkBankAccountingOrg({ year: 2467, name: "Export Bank Kasse" });
+    bo = org.orgId;
+    const archived = await archiveStatementFile(bo, STATEMENT, 2467);
+    statementSha = archived.sha256;
+    statementPath = archived.path;
+    const imp = await dbInternal.bankStatementImport.create({
+      data: {
+        orgId: bo, fileSha256: randomUUID(), format: "CAMT053", schemaVersion: "camt.053.001.08", entryCount: 3, importedCount: 3, duplicateCount: 0, skippedCount: 0, createdBy: "test",
+        debitsIncluded: true, archiveJson: JSON.stringify([{ sha256: archived.sha256, path: archived.path, size: archived.size }]), periodFrom: new Date("2467-03-01T00:00:00.000Z"), periodTo: new Date("2467-03-31T00:00:00.000Z"),
+      },
+      select: { id: true },
+    });
+    const ctx = { orgId: bo, importId: imp.id };
+    const tx1 = await mkAccountingTx(ctx, { amountCents: 4900, day: "2467-03-05", direction: "DBIT", remittance: '=SUMME(1;1) "Muster"; Zeile' });
+    const tx2 = await mkAccountingTx(ctx, { amountCents: 2000, day: "2467-03-06", direction: "DBIT" });
+    await mkAccountingTx(ctx, { amountCents: 100, day: "2467-07-01", direction: "CRDT" }); // ausserhalb des Zeitraums
+    const a1 = await assignBankTransaction(bo, tx1, { expectedAllocatedCents: 0, idempotencyKey: k(), assignments: [{ target: "CATEGORY", categoryKey: "BANKGEBUEHREN", amountCents: 4900 }] }, "tester", { now: N, createdBy: "user" });
+    const a2 = await assignBankTransaction(bo, tx2, { expectedAllocatedCents: 0, idempotencyKey: k(), assignments: [{ target: "CATEGORY", categoryKey: "BANKGEBUEHREN", amountCents: 2000 }] }, "tester", { now: N, createdBy: "user" });
+    undoneId = a2.assignments[0]!.id;
+    await undoBankAssignment(bo, tx2, { assignmentId: undoneId, reason: "Falsche Kategorie gewaehlt", idempotencyKey: k() }, "tester", { now: N });
+    await dbInternal.bankStatementBalance.create({
+      data: { orgId: bo, importId: imp.id, accountIban: "DE89370400440532013000", statementRef: "A-1", code: "CLBD", balanceDate: new Date("2467-03-31T00:00:00.000Z"), amountCents: -4900, currency: "EUR" },
+      select: { id: true },
+    });
+    ruleId = (await createBankRule(bo, { name: "Kontoführung", direction: "DBIT", textContains: "Kontoführung", categoryKey: "BANKGEBUEHREN" }, "tester", { now: N })).id;
+    await dbInternal.bankRuleHit.create({ data: { orgId: bo, ruleId, transactionId: tx1, outcome: "SUGGESTED", assignmentId: null }, select: { id: true } });
+    const book = (await createCashBook(bo, { name: "Ladenkasse" }, "t", { now: N })).id;
+    const cash = (direction: "IN" | "OUT", date: string, cents: number, categoryKey: string) =>
+      addCashEntry(bo, { cashBookId: book, date, direction, amountCents: cents, categoryKey, text: "Kassenbuchung Muster", idempotencyKey: k() }, "t", { now: N });
+    await cash("IN", "2467-03-10", 10000, "PRIVATEINLAGE");
+    await cash("OUT", "2467-03-11", 1190, "BUEROBEDARF");
+    await countCash(bo, { cashBookId: book, date: "2467-03-12", countedCents: 8810, idempotencyKey: k(), note: "Zählung Muster" }, "t", { now: N });
+    void a1;
+    plain = (await mkBankAccountingOrg({ year: 2467, name: "Export Bank ohne Buchung", enabled: false })).orgId;
+  }, 120_000);
+
+  async function exportOf(o: string, from: string, to: string, opts: Parameters<typeof buildAuditExportFile>[2] = {}) {
+    resetRateLimits();
+    const { path: file } = await buildAuditExportFile(o, { from: new Date(`${from}T00:00:00.000Z`), to: new Date(`${to}T23:59:59.999Z`) }, opts);
+    const names = execFileSync("unzip", ["-Z1", file]).toString("utf8").split("\n").filter(Boolean);
+    const read = (n: string) => execFileSync("unzip", ["-p", file, n], { maxBuffer: 50_000_000 });
+    return { file, names, read, text: (n: string) => read(n).toString("utf8") };
+  }
+  const rows = (csv: string) => csv.split("\r\n").filter(Boolean).map((l) => l.split(";"));
+
+  it("enthaelt die acht Bank-/Kassendateien mit Kopfzeilen und den archivierten Auszug byte-gleich", async () => {
+    const z = await exportOf(bo, "2467-03-01", "2467-03-31");
+    for (const f of BANK_FILES) expect(z.names, f).toContain(f);
+    expect(z.names).toContain(`kontoauszuege/${statementSha}.xml`);
+    expect(z.read(`kontoauszuege/${statementSha}.xml`).equals(STATEMENT)).toBe(true);
+    expect(z.text("bank_umsaetze.csv").split("\r\n")[0]).toBe(
+      "umsatz_id;konto_iban;buchungstag;wertstellung;richtung;betrag;waehrung;gegenseite;gegenkonto_iban;verwendungszweck;end_to_end_id;bankreferenz;bankbuchungsschluessel;rueckgabegrund;art;status;zugeordnet;ignoriert_grund;ignoriert_von;ignoriert_am;import_id;auszugsdatei;erfasst_am",
+    );
+    const umsaetze = rows(z.text("bank_umsaetze.csv"));
+    expect(umsaetze.length).toBe(3); // Kopf + 2 Umsaetze im Zeitraum, nicht der vom Juli
+    expect(umsaetze[1]![2]).toBe("05.03.2467"); // Berliner Kalendertag
+    expect(umsaetze[2]![21]).toBe(`kontoauszuege/${statementSha}.xml`);
+    expect(rows(z.text("bank_salden.csv")).slice(1)[0]!.slice(1, 6)).toEqual(["DE89370400440532013000", "A-1", "CLBD", "31.03.2467", "-49,00"]);
+    expect(rows(z.text("bank_regeln.csv")).length).toBe(2);
+    expect(z.text("bank_regeln.csv")).toContain(ruleId);
+    expect(z.text("bank_regeltreffer.csv")).toContain("SUGGESTED");
+    expect(rows(z.text("kassen.csv")).length).toBe(2);
+    expect(rows(z.text("kassenbuch.csv")).length).toBe(3);
+    const count = rows(z.text("kassenzaehlungen.csv")).slice(1);
+    expect(count).toHaveLength(1);
+    expect(count[0]!.slice(1, 6)).toEqual(["12.03.2467", "88,10", "88,10", "0,00", ""]);
+  });
+
+  it("Zuordnungen und Aufhebung stehen als eigene Zeilen; Freitexte unveraendert und CSV-korrekt", async () => {
+    const z = await exportOf(bo, "2467-03-01", "2467-03-31");
+    const lines = rows(z.text("bank_zuordnungen.csv")).slice(1);
+    const kinds = lines.map((r) => r[2]).sort();
+    expect(kinds).toEqual(["ASSIGN", "ASSIGN", "UNDO"]);
+    const undo = lines.find((r) => r[2] === "UNDO");
+    expect(undo?.[12]).toBe(undoneId);
+    expect(z.text("bank_umsaetze.csv")).toContain('"=SUMME(1;1) ""Muster""; Zeile"');
+  });
+
+  it("Zeitraum ohne Daten: nur Kopfzeilen und keine Auszuege; ohne Buchungen keine Bank-/Kassendateien", async () => {
+    const z = await exportOf(bo, "2467-09-01", "2467-09-30");
+    expect(rows(z.text("bank_umsaetze.csv"))).toHaveLength(1);
+    expect(rows(z.text("kassenbuch.csv"))).toHaveLength(1);
+    expect(z.names.some((n) => n.startsWith("kontoauszuege/"))).toBe(false);
+    const p = await exportOf(plain, "2467-01-01", "2467-12-31");
+    for (const f of BANK_FILES) expect(p.names, f).not.toContain(f);
+    expect(p.names.some((n) => n.startsWith("kontoauszuege/"))).toBe(false);
+  });
+
+  it("Byte-Grenze der Auszuege und manipulierter Auszug brechen ab", async () => {
+    await expect(exportOf(bo, "2467-03-01", "2467-03-31", { maxStatementBytes: 10 })).rejects.toBeInstanceOf(AuditExportTooLargeError);
+    const abs = path.join(process.env.ARCHIVE_DIR ?? "", statementPath);
+    writeRaw(abs, Buffer.from("manipuliert"));
+    try {
+      await expect(exportOf(bo, "2467-03-01", "2467-03-31")).rejects.toBeInstanceOf(AuditExportStatementError);
+    } finally {
+      writeRaw(abs, STATEMENT);
+    }
+  });
+
+  it("fremde Firma sieht weder Umsaetze noch Auszuege", async () => {
+    const other = await mkBankAccountingOrg({ year: 2467, name: "Export Bank fremd" });
+    const z = await exportOf(other.orgId, "2467-03-01", "2467-03-31");
+    expect(z.names.some((n) => n.startsWith("kontoauszuege/"))).toBe(false);
+    for (const n of z.names.filter((x) => x.endsWith(".csv"))) expect(z.text(n)).not.toContain(statementSha);
   });
 });
 

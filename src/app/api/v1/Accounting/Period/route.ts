@@ -19,7 +19,7 @@ export const spec = {
   list: {
     path: "/api/v1/Accounting/Period",
     method: "GET",
-    summary: "Die zwölf Monate eines Jahres (year, 2000 bis 2999) mit Status OPEN/CLOSED, Übergabe, Nachtrag und Zählern offener und blockierter Aufgaben sowie ungebuchter Belege. Wiederöffnen und Übergabe gibt es nur in der Oberfläche",
+    summary: "Die zwölf Monate eines Jahres (year, 2000 bis 2999) mit Status OPEN/CLOSED, Übergabe, Nachtrag und Zählern offener und blockierter Aufgaben sowie ungebuchter Belege, offener Bankumsätze und fehlender Belege (Hinweise). Wiederöffnen und Übergabe gibt es nur in der Oberfläche",
     scope: "read",
     request: { query: periodListQuerySchema },
     response: z.object({ data: z.array(accountingPeriodSchema), total: z.number().int(), limit: z.number().int(), offset: z.number().int() }),

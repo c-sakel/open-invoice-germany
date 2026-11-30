@@ -1060,6 +1060,8 @@ const CATEGORY_ACCOUNT_RELATIONS: ReadonlySet<string> = new Set(["ledgerAccount"
 function assertOrgNesting(data: unknown): void {
   assertNoJournalNesting(data, ORG_JOURNAL_RELATIONS);
   assertNoAccountingNesting(data, ORG_ACCOUNTING_RELATIONS);
+  assertNoKeys(data, ORG_BANK_ACCOUNTING_RELATIONS, "verschachteltes Schreiben");
+  assertNoBankAccountingNested(data);
 }
 
 /**
@@ -1100,9 +1102,94 @@ function accountingPeriodBlocked(detail: string): () => Promise<never> {
   };
 }
 
+/**
+ * Bank 2.0 und Kasse: Zuordnungen, Regeltreffer, Kassenbucheintraege, Kassenstuerze und Kontosalden sind Nachweise
+ * (append-only); sie entstehen nur in den Diensten ueber `dbInternal`. Regeln werden archiviert, nie geloescht, und die
+ * Autobuchung schaltet nur der Regel-Dienst; Kassenbuecher behalten ihr Geldkonto; die IBAN eines Kontos setzt nur der Dienst.
+ */
+export class BankAccountingImmutableError extends Error {
+  constructor(detail: string) {
+    super(`GoBD: Bank- und Kassendaten sind nur über die Fachdienste änderbar (${detail}).`);
+    this.name = "BankAccountingImmutableError";
+  }
+}
+
+function bankAccountingBlocked(detail: string): () => Promise<never> {
+  return async () => {
+    throw new BankAccountingImmutableError(detail);
+  };
+}
+
+/** Relationsschluessel der Bank-/Kassen-Nachweise: in jeder Verschachtelungstiefe nie ueber ein Elternmodell schreibbar. */
+const BANK_ACCOUNTING_NESTED_KEYS: ReadonlySet<string> = new Set([
+  "assignments",
+  "counterpartOf",
+  "ruleHits",
+  "balances",
+  "bankAssignments",
+  "bankAssignment",
+  "bankStatementBalances",
+  "bankRuleHits",
+  "cashEntries",
+  "cashCounts",
+  "cashEntry",
+  "hits",
+  "entries",
+  "counts",
+  "countDiff",
+  "undoneBy",
+  "refAssignment",
+  "differenceEntry",
+]);
+
+function assertNoBankAccountingNested(data: unknown, depth = 0): void {
+  if (depth > 12) throw new BankAccountingImmutableError("Verschachtelung zu tief");
+  if (Array.isArray(data)) {
+    for (const item of data) assertNoBankAccountingNested(item, depth + 1);
+    return;
+  }
+  if (typeof data !== "object" || data === null || data instanceof Date) return;
+  for (const [k, v] of Object.entries(data)) {
+    if (BANK_ACCOUNTING_NESTED_KEYS.has(k)) throw new BankAccountingImmutableError(`verschachteltes Schreiben (${k})`);
+    assertNoBankAccountingNested(v, depth + 1);
+  }
+}
+
+function assertNoKeys(data: unknown, keys: readonly string[], detail: string): void {
+  if (Array.isArray(data)) {
+    for (const item of data) assertNoKeys(item, keys, detail);
+    return;
+  }
+  if (typeof data !== "object" || data === null) return;
+  for (const k of keys) if (k in data) throw new BankAccountingImmutableError(`${detail}: ${k}`);
+}
+
+/** Organisation: die Bank-/Kassenmodelle entstehen nie verschachtelt (weder Nachweise noch Regeln/Kassenbuecher). */
+const ORG_BANK_ACCOUNTING_RELATIONS: readonly string[] = ["bankStatementBalances", "bankAssignments", "bankRules", "bankRuleHits", "cashBooks", "cashEntries", "cashCounts"];
+
+const BANK_RULE_AUTOBOOK_KEYS: readonly string[] = ["autoBook", "autoBookMaxCents", "autoBookEnabledAt"];
+const BANK_RULE_NESTED_KEYS: readonly string[] = ["hits", "assignments"];
+
+function assertBankRuleWrite(data: unknown): void {
+  assertNoKeys(data, BANK_RULE_AUTOBOOK_KEYS, "Autobuchung nur über den Regel-Dienst");
+  assertNoKeys(data, BANK_RULE_NESTED_KEYS, "verschachteltes Schreiben");
+  assertNoBankAccountingNested(data);
+}
+
+function assertCashBookWrite(data: unknown, isUpdate: boolean): void {
+  assertNoKeys(data, ["entries", "counts"], "verschachteltes Schreiben");
+  assertNoBankAccountingNested(data);
+  if (isUpdate) assertNoKeys(data, ["ledgerAccountId", "ledgerAccount"], "Geldkonto unveränderlich");
+}
+
+function assertLedgerIbanUntouched(data: unknown): void {
+  assertNoKeys(data, ["iban"], "IBAN nur über den Bank-Dienst");
+  assertNoKeys(data, ["cashBook"], "verschachteltes Schreiben");
+}
+
 const INCOMING_BOOKING_KEYS: readonly string[] = ["bookedEntryId", "bookedEntry", "bookedAt", "bookedBy", "bookingMode"];
 
-const INCOMING_DEEP_FORBIDDEN: ReadonlySet<string> = new Set([...INCOMING_BOOKING_KEYS, "payments", "allocations"]);
+const INCOMING_DEEP_FORBIDDEN: ReadonlySet<string> = new Set([...INCOMING_BOOKING_KEYS, "payments", "allocations", "bankAssignments"]);
 
 /** Buchungsfelder, Zahlungen und Kontierungen werden in jeder Verschachtelungstiefe abgelehnt (auch ueber duplicates/duplicateOf). */
 function assertNoIncomingBookingDeep(data: unknown, depth = 0): void {
@@ -1507,6 +1594,10 @@ export const prisma = base.$extends({
       },
     },
     bankStatementImport: {
+      async create({ args, query }) {
+        assertNoBankAccountingNested(args.data);
+        return query(args);
+      },
       async update() {
         throw new BankStatementImportImmutableError();
       },
@@ -1547,6 +1638,10 @@ export const prisma = base.$extends({
       },
     },
     bankTransaction: {
+      async create({ args, query }) {
+        assertNoBankAccountingNested(args.data);
+        return query(args);
+      },
       async update({ args, query }) {
         assertBankTransactionUpdateAllowed(args.data);
         return query(args);
@@ -2167,6 +2262,123 @@ export const prisma = base.$extends({
       delete: accountingPeriodBlocked("delete"),
       deleteMany: accountingPeriodBlocked("deleteMany"),
     },
+    bankAssignment: {
+      create: bankAccountingBlocked("create"),
+      createMany: bankAccountingBlocked("createMany"),
+      createManyAndReturn: bankAccountingBlocked("createManyAndReturn"),
+      update: bankAccountingBlocked("update"),
+      updateMany: bankAccountingBlocked("updateMany"),
+      updateManyAndReturn: bankAccountingBlocked("updateManyAndReturn"),
+      upsert: bankAccountingBlocked("upsert"),
+      delete: bankAccountingBlocked("delete"),
+      deleteMany: bankAccountingBlocked("deleteMany"),
+    },
+    bankRuleHit: {
+      create: bankAccountingBlocked("create"),
+      createMany: bankAccountingBlocked("createMany"),
+      createManyAndReturn: bankAccountingBlocked("createManyAndReturn"),
+      update: bankAccountingBlocked("update"),
+      updateMany: bankAccountingBlocked("updateMany"),
+      updateManyAndReturn: bankAccountingBlocked("updateManyAndReturn"),
+      upsert: bankAccountingBlocked("upsert"),
+      delete: bankAccountingBlocked("delete"),
+      deleteMany: bankAccountingBlocked("deleteMany"),
+    },
+    cashEntry: {
+      create: bankAccountingBlocked("create"),
+      createMany: bankAccountingBlocked("createMany"),
+      createManyAndReturn: bankAccountingBlocked("createManyAndReturn"),
+      update: bankAccountingBlocked("update"),
+      updateMany: bankAccountingBlocked("updateMany"),
+      updateManyAndReturn: bankAccountingBlocked("updateManyAndReturn"),
+      upsert: bankAccountingBlocked("upsert"),
+      delete: bankAccountingBlocked("delete"),
+      deleteMany: bankAccountingBlocked("deleteMany"),
+    },
+    cashCount: {
+      create: bankAccountingBlocked("create"),
+      createMany: bankAccountingBlocked("createMany"),
+      createManyAndReturn: bankAccountingBlocked("createManyAndReturn"),
+      update: bankAccountingBlocked("update"),
+      updateMany: bankAccountingBlocked("updateMany"),
+      updateManyAndReturn: bankAccountingBlocked("updateManyAndReturn"),
+      upsert: bankAccountingBlocked("upsert"),
+      delete: bankAccountingBlocked("delete"),
+      deleteMany: bankAccountingBlocked("deleteMany"),
+    },
+    bankStatementBalance: {
+      create: bankAccountingBlocked("create"),
+      createMany: bankAccountingBlocked("createMany"),
+      createManyAndReturn: bankAccountingBlocked("createManyAndReturn"),
+      update: bankAccountingBlocked("update"),
+      updateMany: bankAccountingBlocked("updateMany"),
+      updateManyAndReturn: bankAccountingBlocked("updateManyAndReturn"),
+      upsert: bankAccountingBlocked("upsert"),
+      delete: bankAccountingBlocked("delete"),
+      deleteMany: bankAccountingBlocked("deleteMany"),
+    },
+    bankRule: {
+      async create({ args, query }) {
+        assertBankRuleWrite(args.data);
+        return query(args);
+      },
+      async createMany({ args, query }) {
+        assertBankRuleWrite(args.data);
+        return query(args);
+      },
+      async createManyAndReturn({ args, query }) {
+        assertBankRuleWrite(args.data);
+        return query(args);
+      },
+      async update({ args, query }) {
+        assertBankRuleWrite(args.data);
+        return query(args);
+      },
+      async updateMany({ args, query }) {
+        assertBankRuleWrite(args.data);
+        return query(args);
+      },
+      async updateManyAndReturn({ args, query }) {
+        assertBankRuleWrite(args.data);
+        return query(args);
+      },
+      upsert: bankAccountingBlocked("upsert"),
+      delete: bankAccountingBlocked("delete"),
+      deleteMany: bankAccountingBlocked("deleteMany"),
+    },
+    cashBook: {
+      async create({ args, query }) {
+        assertCashBookWrite(args.data, false);
+        return query(args);
+      },
+      async createMany({ args, query }) {
+        assertCashBookWrite(args.data, false);
+        return query(args);
+      },
+      async createManyAndReturn({ args, query }) {
+        assertCashBookWrite(args.data, false);
+        return query(args);
+      },
+      async update({ args, query }) {
+        assertCashBookWrite(args.data, true);
+        return query(args);
+      },
+      async updateMany({ args, query }) {
+        assertCashBookWrite(args.data, true);
+        return query(args);
+      },
+      async updateManyAndReturn({ args, query }) {
+        assertCashBookWrite(args.data, true);
+        return query(args);
+      },
+      async upsert({ args, query }) {
+        assertCashBookWrite(args.create, false);
+        assertCashBookWrite(args.update, true);
+        return query(args);
+      },
+      delete: bankAccountingBlocked("delete"),
+      deleteMany: bankAccountingBlocked("deleteMany"),
+    },
     postingTask: {
       async update({ args, query }) {
         await guardPostingTaskUpdate(args.where, args.data);
@@ -2192,27 +2404,41 @@ export const prisma = base.$extends({
       },
     },
     ledgerAccount: {
+      async createMany({ args, query }) {
+        assertLedgerIbanUntouched(args.data);
+        return query(args);
+      },
+      async createManyAndReturn({ args, query }) {
+        assertLedgerIbanUntouched(args.data);
+        return query(args);
+      },
       async create({ args, query }) {
+        assertLedgerIbanUntouched(args.data);
         assertNoJournalNesting(args.data, ACCOUNT_JOURNAL_RELATIONS);
         assertNoAccountingNesting(args.data, ACCOUNT_CATEGORY_RELATIONS);
         return query(args);
       },
       async update({ args, query }) {
+        assertLedgerIbanUntouched(args.data);
         assertNoJournalNesting(args.data, ACCOUNT_JOURNAL_RELATIONS);
         assertNoAccountingNesting(args.data, ACCOUNT_CATEGORY_RELATIONS);
         await guardLedgerAccountUpdate(args.where, args.data);
         return query(args);
       },
       async updateMany({ args, query }) {
+        assertLedgerIbanUntouched(args.data);
         assertNoJournalNesting(args.data, ACCOUNT_JOURNAL_RELATIONS);
         await guardLedgerAccountUpdate(args.where, args.data);
         return query(args);
       },
       async updateManyAndReturn({ args, query }) {
+        assertLedgerIbanUntouched(args.data);
         await guardLedgerAccountUpdate(args.where, args.data);
         return query(args);
       },
       async upsert({ args, query }) {
+        assertLedgerIbanUntouched(args.create);
+        assertLedgerIbanUntouched(args.update);
         assertNoJournalNesting(args.create, ACCOUNT_JOURNAL_RELATIONS);
         assertNoJournalNesting(args.update, ACCOUNT_JOURNAL_RELATIONS);
         assertNoAccountingNesting(args.create, ACCOUNT_CATEGORY_RELATIONS);

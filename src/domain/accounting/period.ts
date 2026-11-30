@@ -37,6 +37,12 @@ export interface PeriodView {
   blockedTasks: number;
   /** Belege (Rechnung/Eingangsrechnung) mit Belegdatum im Monat ohne Buchung. */
   unbookedDocuments: number;
+  /** Hinweis: Bankumsaetze (EUR, OPEN/PARTIAL, auch Rueckgabe eigener Zahlung) mit Buchungstag im Monat, die noch nicht zugeordnet sind. */
+  openBankTransactions: number;
+  /** Hinweis: ignorierte Bankumsaetze (EUR, IGNORED) mit Buchungstag im Monat; sie haben keine Buchung im Journal. */
+  ignoredBankTransactions: number;
+  /** Hinweis: Kategorie-Buchungen von Bank und Kasse mit Belegpflicht und Datum im Monat, an denen noch kein Beleg haengt. */
+  missingReceipts: number;
 }
 
 export interface ClosePeriodResult {
@@ -44,6 +50,12 @@ export interface ClosePeriodResult {
   month: number;
   /** Hinweis: ungebuchte Belege im Monat (verhindern das Schliessen nicht). */
   unbookedDocuments: number;
+  /** Hinweis: offene Bankumsaetze im Monat (verhindern das Schliessen nicht). */
+  openBankTransactions: number;
+  /** Hinweis: ignorierte Bankumsaetze im Monat (verhindern das Schliessen nicht). */
+  ignoredBankTransactions: number;
+  /** Hinweis: fehlende Belege (Belegpflicht) im Monat (verhindern das Schliessen nicht). */
+  missingReceipts: number;
 }
 
 interface Options {
@@ -53,6 +65,7 @@ interface Options {
 type Client = Prisma.TransactionClient;
 
 const ID_CHUNK = 500;
+const OPEN_BANK_STATUSES = ["OPEN", "PARTIAL"] as const;
 
 function cleanActor(actor: string): string {
   const a = actor.trim();
@@ -170,6 +183,71 @@ async function unbookedPerMonth(client: Client, orgId: string, year: number, sta
   return counts;
 }
 
+/**
+ * Bankumsaetze (EUR, ab Buchfuehrungsbeginn) mit den Status `statuses` je Monat des Buchungstags (UTC-Datum = Kalendertag).
+ * Arten: regulaer und Rueckgabe eigener Zahlung (OWN_RETURN, per Umbuchung zuzuordnen).
+ */
+async function bankPerMonth(client: Client, orgId: string, year: number, start: Date | null, statuses: readonly string[]): Promise<number[]> {
+  const counts = new Array<number>(12).fill(0);
+  const startDay = start ? berlinParts(start) : null;
+  const lowerYmd = startDay ? `${startDay.year}-${String(startDay.month).padStart(2, "0")}-${String(startDay.day).padStart(2, "0")}` : null;
+  const from = new Date(Date.UTC(year, 0, 1));
+  const lower = lowerYmd !== null && new Date(`${lowerYmd}T00:00:00.000Z`).getTime() > from.getTime() ? new Date(`${lowerYmd}T00:00:00.000Z`) : from;
+  const rows = await client.bankTransaction.findMany({
+    where: { orgId, kind: { in: ["REGULAR", "OWN_RETURN"] }, currency: "EUR", status: { in: [...statuses] }, bookingDate: { gte: lower, lt: new Date(Date.UTC(year + 1, 0, 1)) } },
+    select: { bookingDate: true },
+  });
+  for (const r of rows) counts[r.bookingDate.getUTCMonth()] += 1;
+  return counts;
+}
+
+/**
+ * Buchungen mit Belegpflicht ohne Beleg je Monat (Bank: Buchungstag der Zuordnung, Kasse: Berliner Tag des Eintrags):
+ * aktive Kategorie-Zuordnungen und nicht stornierte Kasseneintraege der Art CATEGORY mit Kategorie "Beleg erforderlich",
+ * an deren Buchung noch kein Beleg haengt (gleiche Regel wie die Liste "Beleg fehlt").
+ */
+async function missingReceiptsPerMonth(client: Client, orgId: string, year: number, start: Date | null): Promise<number[]> {
+  const counts = new Array<number>(12).fill(0);
+  const keys = (await client.bookingCategory.findMany({ where: { orgId, receiptRequired: true }, select: { key: true } })).map((c) => c.key);
+  if (keys.length === 0) return counts;
+  const from = berlinMidnight(year, 1, 1);
+  const to = berlinMidnight(year + 1, 1, 1);
+  const lower = start && start.getTime() > from.getTime() ? start : from;
+  const noReceipt = { is: { incomingBooked: { is: null } } } as const;
+  const bank = await client.bankAssignment.findMany({
+    where: {
+      orgId,
+      kind: "ASSIGN",
+      target: "CATEGORY",
+      undoneBy: { is: null },
+      categoryKey: { in: keys },
+      journalEntry: noReceipt,
+      transaction: { bookingDate: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) } },
+    },
+    select: { transaction: { select: { bookingDate: true } } },
+  });
+  const startDay = start ? berlinParts(start) : null;
+  for (const a of bank) {
+    const d = a.transaction.bookingDate;
+    if (startDay && Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) < Date.UTC(startDay.year, startDay.month - 1, startDay.day)) continue;
+    counts[d.getUTCMonth()] += 1;
+  }
+  const cash = await client.cashEntry.findMany({
+    where: {
+      orgId,
+      kind: "CATEGORY",
+      reversesCashEntryId: null,
+      reversedBy: { is: null },
+      categoryKey: { in: keys },
+      journalEntry: noReceipt,
+      entryDate: { gte: lower, lt: to },
+    },
+    select: { entryDate: true },
+  });
+  for (const e of cash) counts[berlinParts(e.entryDate).month - 1] += 1;
+  return counts;
+}
+
 type PeriodRow = {
   year: number;
   month: number;
@@ -207,6 +285,9 @@ export async function listPeriods(orgId: string, input: { year: number }): Promi
   const byMonth = new Map(rows.map((r) => [r.month, r]));
   const buckets = (await openTaskBuckets(dbInternal, orgId)).buckets.filter((b) => b.year === year);
   const unbooked = await unbookedPerMonth(dbInternal, orgId, year, settings?.bookkeepingStart ?? null);
+  const openBank = await bankPerMonth(dbInternal, orgId, year, settings?.bookkeepingStart ?? null, OPEN_BANK_STATUSES);
+  const ignoredBank = await bankPerMonth(dbInternal, orgId, year, settings?.bookkeepingStart ?? null, ["IGNORED"]);
+  const missing = await missingReceiptsPerMonth(dbInternal, orgId, year, settings?.bookkeepingStart ?? null);
   const out: PeriodView[] = [];
   for (let month = 1; month <= 12; month += 1) {
     const r = byMonth.get(month);
@@ -225,6 +306,9 @@ export async function listPeriods(orgId: string, input: { year: number }): Promi
       openTasks: buckets.filter((b) => b.month === month && b.status === "PENDING").length,
       blockedTasks: buckets.filter((b) => b.month === month && b.status === "BLOCKED").length,
       unbookedDocuments: unbooked[month - 1] ?? 0,
+      openBankTransactions: openBank[month - 1] ?? 0,
+      ignoredBankTransactions: ignoredBank[month - 1] ?? 0,
+      missingReceipts: missing[month - 1] ?? 0,
     });
   }
   return out;
@@ -287,6 +371,9 @@ export async function closePeriod(orgId: string, year: number, month: number, ac
       }
 
       const unbooked = (await unbookedPerMonth(tx, orgId, input.year, settings.bookkeepingStart))[input.month - 1] ?? 0;
+      const openBank = (await bankPerMonth(tx, orgId, input.year, settings.bookkeepingStart, OPEN_BANK_STATUSES))[input.month - 1] ?? 0;
+      const ignoredBank = (await bankPerMonth(tx, orgId, input.year, settings.bookkeepingStart, ["IGNORED"]))[input.month - 1] ?? 0;
+      const missing = (await missingReceiptsPerMonth(tx, orgId, input.year, settings.bookkeepingStart))[input.month - 1] ?? 0;
       const row = existing
         ? await tx.accountingPeriod.update({
             where: { id: existing.id },
@@ -306,7 +393,7 @@ export async function closePeriod(orgId: string, year: number, month: number, ac
         at: now,
         diff: { year: input.year, month: input.month },
       });
-      return { year: input.year, month: input.month, unbookedDocuments: unbooked };
+      return { year: input.year, month: input.month, unbookedDocuments: unbooked, openBankTransactions: openBank, ignoredBankTransactions: ignoredBank, missingReceipts: missing };
     }),
   );
 }

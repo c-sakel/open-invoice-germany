@@ -10,6 +10,11 @@ import type { Suggestion } from "@/domain/bank/match";
 import type { ReturnSuggestion } from "@/domain/bank/return";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock("@/app/bankabgleich/accounting-actions", () => ({
+  loadAssignContextAction: async () => ({ ok: false, error: "x" }),
+  assignAction: async () => ({ ok: false, error: "x" }),
+  undoAssignmentAction: async () => ({ ok: false, error: "x" }),
+}));
 vi.mock("@/app/bankabgleich/actions", () => ({
   confirmMatchAction: async () => ({ ok: true, data: { payments: 1 } }),
   confirmUnambiguousAction: async () => ({ ok: true, data: { confirmed: 0, skipped: [], truncated: false, remaining: 0 } }),
@@ -88,6 +93,7 @@ describe("Importergebnis", () => {
     returnCount: 1,
     warnings: ["UNKNOWN_ACCOUNT", "NON_EUR", "RETURNS"],
     duplicateOf: null,
+    supplement: null,
   };
 
   it("zeigt neu, Duplikate, verworfen, Warnungen und Verwerfungsgruende", () => {
@@ -104,7 +110,7 @@ describe("Importergebnis", () => {
   });
 
   it("weist auf eine bereits importierte Datei hin", () => {
-    const html = renderToStaticMarkup(<BankImportResult result={{ ...base, warnings: [], duplicateOf: { importId: "x", importedAt: "2026-11-01T10:00:00.000Z" } }} />);
+    const html = renderToStaticMarkup(<BankImportResult result={{ ...base, warnings: [], duplicateOf: { importId: "x", importedAt: "2026-11-01T10:00:00.000Z", supplementPossible: false } }} />);
     expect(html).toContain("bereits importiert");
   });
 });
@@ -240,5 +246,39 @@ describe("Navigation und Rechnungsansicht", () => {
   it("Zahlungen mit provider BANK zeigen Bankabgleich", () => {
     const card = readFileSync(path.resolve(__dirname, "../../src/app/rechnungen/[id]/_parts/InvoiceStatusCard.tsx"), "utf8");
     expect(card).toMatch(/p\.provider === "BANK"[\s\S]{0,200}Bankabgleich/);
+  });
+});
+
+describe("Nachlese und Saldenwarnung", () => {
+  const base = {
+    status: "preview" as const,
+    importId: null,
+    format: "CAMT053",
+    schemaVersion: "08",
+    accountIban: "DE89 **** 3000",
+    importedCount: 1,
+    duplicateCount: 0,
+    skippedCount: 0,
+    skippedReasons: {},
+    returnCount: 0,
+    warnings: ["BALANCE_OUT_OF_RANGE"],
+    duplicateOf: null,
+    supplement: { debits: 3, credits: 0, ownReturns: 1 },
+  };
+
+  it("Vorschau der Nachlese je Richtung und Warnung zu verworfenen Salden", () => {
+    const html = renderToStaticMarkup(<BankImportResult result={base as never} />);
+    expect(html).toContain("Nachlese:");
+    expect(html).toContain("Belastungen (Ausgänge)");
+    expect(html).toContain("Gutschriften (Eingänge)");
+    expect(html).toContain("Rückgaben eigener Zahlungen");
+    expect(html).toContain("außerhalb des zulässigen Bereichs");
+  });
+
+  it("ohne Nachlese keine Nachlese-Zeile; Duplikat mit Hinweis auf die Nachlese", () => {
+    const plain = renderToStaticMarkup(<BankImportResult result={{ ...base, supplement: null, warnings: [] } as never} />);
+    expect(plain).not.toContain("Nachlese:");
+    const dup = renderToStaticMarkup(<BankImportResult result={{ ...base, supplement: null, warnings: [], duplicateOf: { importId: "i", importedAt: null, supplementPossible: true } } as never} />);
+    expect(dup).toContain("trägt sie nach");
   });
 });

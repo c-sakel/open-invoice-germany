@@ -1,6 +1,6 @@
 /** Abrufzeitraum, Freigabe-Fristen und Zeitplan des Kontoabrufs (rein). */
 import { describe, expect, it } from "vitest";
-import { addDays, berlinToday, fetchWindow, nextAutoAt, nextAutoAtFromToday, scaRenewBy, scaWarnDue } from "@/domain/bank-fetch/window";
+import { addDays, berlinToday, earliestManualFrom, fetchWindow, nextAutoAt, nextAutoAtFromToday, scaRenewBy, scaWarnDue } from "@/domain/bank-fetch/window";
 
 const base = { today: "2026-11-18", lastFetchedTo: null, firstFetchDays: 30, mode: "AUTO" as const, maxHistoryDays: null };
 
@@ -82,5 +82,23 @@ describe("Zeitplan in Berliner Zeit", () => {
   it("heute, wenn die Stunde noch bevorsteht, sonst morgen", () => {
     expect(nextAutoAtFromToday(new Date("2027-03-28T01:00:00Z"), 6).toISOString()).toBe("2027-03-28T04:00:00.000Z");
     expect(nextAutoAtFromToday(new Date("2027-03-28T05:00:00Z"), 6).toISOString()).toBe("2027-03-29T04:00:00.000Z");
+  });
+});
+
+describe("earliestManualFrom (Nachlese ab Buchfuehrungsbeginn)", () => {
+  it("Buchfuehrungsbeginn ist die Untergrenze, ohne Grenzen null", () => {
+    expect(earliestManualFrom({ today: "2026-11-18", bookkeepingStart: "2026-09-18", maxHistoryDays: null })).toBe("2026-09-18");
+    expect(earliestManualFrom({ today: "2026-11-18", bookkeepingStart: null, maxHistoryDays: null })).toBeNull();
+  });
+
+  it("die Grenze der Bank gilt, wenn sie spaeter liegt als der Beginn", () => {
+    expect(earliestManualFrom({ today: "2026-11-18", bookkeepingStart: "2026-01-01", maxHistoryDays: 90 })).toBe(addDays("2026-11-18", -90));
+    expect(earliestManualFrom({ today: "2026-11-18", bookkeepingStart: "2026-11-01", maxHistoryDays: 90 })).toBe("2026-11-01");
+    expect(earliestManualFrom({ today: "2026-11-18", bookkeepingStart: null, maxHistoryDays: 90 })).toBe(addDays("2026-11-18", -90));
+  });
+
+  it("ein Abruf ab dem Beginn bleibt im Zeitraum, lastFetchedTo-Logik unberuehrt", () => {
+    const w = fetchWindow({ today: "2026-11-18", lastFetchedTo: "2026-11-17", firstFetchDays: 30, mode: "MANUAL", manualFrom: "2026-09-18", maxHistoryDays: null });
+    expect(w).toEqual({ from: "2026-09-18", to: "2026-11-18", gapBefore: null });
   });
 });

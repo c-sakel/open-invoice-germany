@@ -75,7 +75,7 @@ const post = (url: string, token: string, body?: unknown) => req(url, token, { m
 
 interface Json {
   data?: any; // eslint-disable-line @typescript-eslint/no-explicit-any
-  error?: { code: string; message: string; reason?: string; details?: { importId?: string } };
+  error?: { code: string; message: string; reason?: string; details?: { importId?: string; supplementPossible?: boolean } };
   nextCursor?: string | null;
   total?: number;
   status?: string;
@@ -103,6 +103,17 @@ describe("REST: Import", () => {
     const r2 = await json(second);
     expect(r2.error?.code).toBe("ALREADY_IMPORTED");
     expect(r2.error?.details?.importId).toBe(r1.data.importId);
+  });
+
+  it("mode SUPPLEMENT ohne eingeschaltete Buchhaltung: 409 SUPPLEMENT_NOT_ENABLED; Duplikat meldet supplementPossible", async () => {
+    const xml = camt("Rechnung RE-API-SUPP", 4321, "2204-05-05");
+    const sup = await statementPost(req("/api/v1/BankStatement", writeToken, { method: "POST", body: { contentBase64: b64(xml), mode: "SUPPLEMENT" } }));
+    expect(sup.status).toBe(409);
+    expect((await json(sup)).error?.code).toBe("SUPPLEMENT_NOT_ENABLED");
+    await statementPost(req("/api/v1/BankStatement", writeToken, { method: "POST", body: { contentBase64: b64(xml) } }));
+    const dup = await statementPost(req("/api/v1/BankStatement", writeToken, { method: "POST", body: { contentBase64: b64(xml) } }));
+    expect(dup.status).toBe(409);
+    expect((await json(dup)).error?.details?.supplementPossible).toBe(false);
   });
 
   it("DOCTYPE -> 422 FORBIDDEN_MARKUP; ZIP -> 422; kein Base64 -> 400; ungueltiges JSON -> 400", async () => {
@@ -292,6 +303,10 @@ describe("MCP", () => {
     const dup = await call("import_bank_statement", { contentBase64: b64(xml) });
     expect(dup.isError).toBe(true);
     expect(dup.content[0]!.text).toContain("ALREADY_IMPORTED");
+    expect(dup.content[0]!.text).toContain("supplementPossible false");
+    const supp = await call("import_bank_statement", { contentBase64: b64(xml), mode: "SUPPLEMENT" });
+    expect(supp.isError).toBe(true);
+    expect(supp.content[0]!.text).toContain("SUPPLEMENT_NOT_ENABLED");
 
     const evil = `<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY x "y">]>` + camt("X", 1, "2204-04-02");
     const mcpErr = await call("import_bank_statement", { contentBase64: b64(evil) });
