@@ -257,7 +257,7 @@ describe("Review-Auflagen", () => {
     expect(all.ok && all.data.map((h) => h.incomingInvoiceId)).not.toContain(credit);
     const creditTx = await mkAccountingTx(o, { amountCents: 1000, day: `${YEAR}-05-03`, direction: "CRDT" });
     const credits = await searchIncomingCore(o.orgId, creditTx, "SUCHE-");
-    expect(credits.ok && credits.data.map((h) => h.incomingInvoiceId)).toEqual([]);
+    expect(credits.ok && credits.data.map((h) => h.incomingInvoiceId)).toEqual([credit]);
     expect(await searchIncomingCore(o.orgId, "fremd", "x")).toEqual({ ok: false, error: "Der Eintrag wurde nicht gefunden." });
     expect(await searchIncomingCore(other.orgId, debitTx, "SUCHE")).toEqual({ ok: false, error: "Der Eintrag wurde nicht gefunden." });
     expect(await searchIncomingCore(o.orgId, debitTx, "  ")).toEqual({ ok: false, error: "Bitte einen Suchbegriff eingeben." });
