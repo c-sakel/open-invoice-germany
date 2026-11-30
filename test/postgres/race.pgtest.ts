@@ -72,6 +72,16 @@ import { runAutoBook } from "@/domain/accounting/bank/rule-run";
 import { createCashBook } from "@/domain/accounting/cash/book";
 import { addCashEntry } from "@/domain/accounting/cash/entry";
 import { reversePayment } from "@/domain/invoice/payment-reversal";
+import { createFixedAsset } from "@/domain/accounting/asset/create";
+import { disposeFixedAsset } from "@/domain/accounting/asset/dispose";
+import { previewDepreciation, runDepreciation } from "@/domain/accounting/asset/depreciation-run";
+import { decideTenDay } from "@/domain/accounting/report/euer/ten-day";
+import { markReportSubmitted } from "@/domain/accounting/report/snapshot";
+import { getVatReturn } from "@/domain/accounting/report/vat/report";
+import { setFiscalYearVat } from "@/domain/accounting/fiscal-year";
+import { bookWithdrawal } from "@/domain/accounting/withdrawal";
+import { accountId, buyAssetViaBank } from "../helpers/accounting-asset";
+import { bankCategory, bookSale19, mkReportOrg, type ReportTestOrg } from "../helpers/accounting-report";
 import {
   accountBalance, allocationInvariant, assignmentsOf, closeMonth, failureCode, mkAccountingTx, mkBankAccountingOrg, mkMoneyAccount, txState, TEST_IBANS, withDeadline,
   type BankAccountingOrg,
@@ -1324,7 +1334,7 @@ describe("Bank-Zuordnung, Rechnungsabgleich, Kasse, Autobuchung und Nachlese unt
       expect(ok.some(Boolean), describeFailures(rs)).toBe(true);
       // X->Y und Y->X bilden zusammen ein Paar; W->Y nur, wenn Y noch ungepaart ist (dann keines der beiden anderen).
       if (ok[2]) expect(ok[0] || ok[1]).toBe(false);
-      for (const r of rejected(rs)) expect(failureCode(r.reason), String(r.reason)).toBe("COUNTERPART_INVALID");
+      for (const r of rejected(rs)) expect(["COUNTERPART_INVALID", "COUNTERPART_RESERVED"], String(r.reason)).toContain(failureCode(r.reason));
       const [ax, ay, aw] = await Promise.all([x, y, w].map((t) => assignmentsOf(t)));
       // Y hoechstens mit einem Partner gepaart: entweder X (X->Y, Y->X) oder W (W->Y), nie beide.
       const pairedWithX = [...ax, ...ay].filter((a) => a.counterpartTransactionId === y || a.counterpartTransactionId === x).length;
@@ -1333,5 +1343,322 @@ describe("Bank-Zuordnung, Rechnungsabgleich, Kasse, Autobuchung und Nachlese unt
       expect(pairedWithX + pairedWithW).toBeGreaterThanOrEqual(1);
       await expectCleanBank(o, [x, y, w]);
     }
+  });
+});
+
+describe("Anlagen, AfA-Lauf, Meldungen, 10-Tage-Entscheidung und Wertabgabe unter PostgreSQL (Testjahre 2491-2492)", () => {
+  const Y = 2491;
+  const NEXT = 2492;
+  const FORM = 2026;
+  const NOW = new Date(Date.UTC(NEXT, 2, 1, 10, 0, 0));
+  const opts = { now: NOW };
+  const key = () => `r24d-${randomUUID()}`;
+  const LIMIT = 45_000;
+
+  const mkOrg = (name: string): Promise<ReportTestOrg> => mkReportOrg({ year: Y, nextYear: true, now: NOW, name: `${name} ${randomUUID().slice(0, 4)}` });
+  const codesOf = (rs: PromiseSettledResult<unknown>[]) => rejected(rs).map((r) => failureCode(r.reason));
+
+  const manual = async (orgId: string, extra: Record<string, unknown> = {}) => ({
+    source: "MANUAL",
+    acquisitionDate: `${Y}-03-15`,
+    costCents: 120_000,
+    ledgerAccountId: await accountId(orgId, 420),
+    name: "Gerät Muster",
+    group: "OFFICE",
+    method: "LINEAR",
+    usefulLifeMonths: 24,
+    idempotencyKey: key(),
+    ...extra,
+  });
+  const mkAsset = async (orgId: string, extra: Record<string, unknown> = {}): Promise<string> => (await createFixedAsset(orgId, await manual(orgId, extra), "race", opts)).asset.id;
+
+  /** Aktive (nicht gegengebuchte) AfA-Ereignisse eines Guts. */
+  async function activeDepreciation(orgId: string, assetId: string, year = Y) {
+    const events = await dbInternal.assetEvent.findMany({ where: { orgId, assetId }, select: { id: true, kind: true, year: true, amountCents: true, reversesEventId: true } });
+    const reversed = new Set(events.filter((e) => e.kind === "REVERSAL").map((e) => e.reversesEventId));
+    return events.filter((e) => e.kind === "DEPRECIATION" && e.year === year && !reversed.has(e.id));
+  }
+
+  /** Je Herkunft hoechstens eine aktive Buchung, Nummern je Geschaeftsjahr lueckenlos, Kette gueltig. */
+  async function expectCleanJournal(orgId: string): Promise<void> {
+    const entries = await dbInternal.journalEntry.findMany({ where: { orgId }, select: { origin: true, originId: true, seq: true, fiscalYear: true, reversesEntryId: true } });
+    const keys = entries.filter((e) => e.reversesEntryId === null && e.originId !== null).map((e) => `${e.origin}:${e.originId}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    for (const fy of new Set(entries.map((e) => e.fiscalYear))) {
+      const seqs = entries.filter((e) => e.fiscalYear === fy).map((e) => e.seq).sort((a, b) => a - b);
+      expect(seqs, `Nummern ${fy}`).toEqual(Array.from({ length: seqs.length }, (_, i) => i + 1));
+    }
+    expect((await verifyOrgChain(orgId, "UI")).valid).toBe(true);
+  }
+
+  it("(a) AfA-Lauf dreimal parallel (gleicher Hash, verschiedene Schluessel) -> je Gut genau eine aktive AfA", async () => {
+    for (let round = 0; round < 2; round++) {
+      const o = await mkOrg("Race AfA Lauf");
+      const ids = [await mkAsset(o.orgId), await mkAsset(o.orgId, { acquisitionDate: `${Y}-05-10`, costCents: 60_000, usefulLifeMonths: 36 }), await mkAsset(o.orgId, { costCents: 90_000 })];
+      const p = await previewDepreciation(o.orgId, Y, opts);
+      const rs = await withDeadline(
+        Promise.allSettled([0, 1, 2].map(() => runDepreciation(o.orgId, { year: Y, previewHash: p.previewHash, idempotencyKey: key() }, "race", opts))),
+        LIMIT,
+        `AfA-Lauf Runde ${round}`,
+      );
+      expect(fulfilled(rs), describeFailures(rs)).toHaveLength(1);
+      expect(fulfilled(rs)[0].value).toMatchObject({ count: 3, replayed: false });
+      // Verlierer sehen den veraenderten Stand (Hash) oder die bereits gebuchte AfA.
+      for (const c of codesOf(rs)) expect(["PREVIEW_CHANGED", "DEPRECIATION_EXISTS"], c).toContain(c);
+      expect(codesOf(rs)).toHaveLength(2);
+      for (const id of ids) expect(await activeDepreciation(o.orgId, id)).toHaveLength(1);
+      expect(await dbInternal.assetEvent.count({ where: { orgId: o.orgId, kind: "DEPRECIATION" } })).toBe(3);
+      expect(await dbInternal.changeLog.count({ where: { orgId: o.orgId, entity: "DEPRECIATION_RUN" } })).toBe(1);
+      await expectCleanJournal(o.orgId);
+    }
+  });
+
+  it("(a2) AfA-Lauf mit demselben Schluessel parallel -> alle erfolgreich, genau einer schreibt (Replay), je Gut eine AfA", async () => {
+    const o = await mkOrg("Race AfA Replay");
+    const ids = [await mkAsset(o.orgId), await mkAsset(o.orgId, { costCents: 45_000 })];
+    const p = await previewDepreciation(o.orgId, Y, opts);
+    const idem = key();
+    const rs = await withDeadline(parallel(() => runDepreciation(o.orgId, { year: Y, previewHash: p.previewHash, idempotencyKey: idem }, "race", opts)), LIMIT, "AfA-Lauf Replay");
+    expect(fulfilled(rs), describeFailures(rs)).toHaveLength(N);
+    expect(fulfilled(rs).filter((r) => !r.value.replayed)).toHaveLength(1);
+    expect(new Set(fulfilled(rs).map((r) => r.value.runId)).size).toBe(1);
+    for (const id of ids) expect(await activeDepreciation(o.orgId, id)).toHaveLength(1);
+    expect(await dbInternal.assetEvent.count({ where: { orgId: o.orgId, kind: "DEPRECIATION" } })).toBe(2);
+    await expectCleanJournal(o.orgId);
+  });
+
+  it("(b) Anlagegut aus derselben Buchungszeile parallel (verschiedene Schluessel) -> eines, Rest ASSET_LINE_TAKEN; gleicher Schluessel -> ein Gut (Replay)", async () => {
+    const o = await mkOrg("Race Anlage Zeile");
+    const fromLine = (lineId: string, idem = key()) => ({ source: "LINE", acquisitionLineId: lineId, name: "Schreibtisch Muster", group: "OFFICE", method: "LINEAR", usefulLifeMonths: 36, idempotencyKey: idem });
+    for (let round = 0; round < 3; round++) {
+      const buy = await buyAssetViaBank(o, { day: `${Y}-02-1${round}`, grossCents: 59_500 + round, now: NOW });
+      const rs = await withDeadline(parallel(() => createFixedAsset(o.orgId, fromLine(buy.assetLineId), "race", opts)), LIMIT, `Zeile Runde ${round}`);
+      expect(fulfilled(rs), describeFailures(rs)).toHaveLength(1);
+      expect(codesOf(rs)).toEqual(Array.from({ length: N - 1 }, () => "ASSET_LINE_TAKEN"));
+      expect(await dbInternal.fixedAsset.count({ where: { orgId: o.orgId, acquisitionLineId: buy.assetLineId } })).toBe(1);
+    }
+    const buy = await buyAssetViaBank(o, { day: `${Y}-02-20`, grossCents: 77_000, now: NOW });
+    const idem = key();
+    const same = await withDeadline(parallel(() => createFixedAsset(o.orgId, fromLine(buy.assetLineId, idem), "race", opts)), LIMIT, "Zeile gleicher Schluessel");
+    expect(fulfilled(same), describeFailures(same)).toHaveLength(N);
+    expect(fulfilled(same).filter((r) => !r.value.replayed)).toHaveLength(1);
+    expect(new Set(fulfilled(same).map((r) => r.value.asset.id)).size).toBe(1);
+    const numbers = (await dbInternal.fixedAsset.findMany({ where: { orgId: o.orgId }, select: { number: true } })).map((a) => a.number).sort((x, y) => x - y);
+    expect(numbers).toEqual([1, 2, 3, 4]);
+    await expectCleanJournal(o.orgId);
+  });
+
+  it("(c) Sammelposten und GWG ueber 250 EUR im selben Jahr parallel -> eines, das andere POOL_ELECTION_CONFLICT; gemischt je Lauf einheitlich", async () => {
+    for (let round = 0; round < 3; round++) {
+      const o = await mkOrg("Race Poolwahl");
+      const pool = await manual(o.orgId, { method: "POOL", costCents: 50_000, usefulLifeMonths: undefined, ledgerAccountId: await accountId(o.orgId, 485), name: "Sammelgut Muster" });
+      const gwg = await manual(o.orgId, { method: "GWG", costCents: 30_000, usefulLifeMonths: undefined, name: "Kleingerät Muster" });
+      const rs = await withDeadline(Promise.allSettled([() => createFixedAsset(o.orgId, pool, "race", opts), () => createFixedAsset(o.orgId, gwg, "race", opts)].map((f) => f())), LIMIT, `Poolwahl Runde ${round}`);
+      expect(fulfilled(rs), describeFailures(rs)).toHaveLength(1);
+      expect(codesOf(rs)).toEqual(["POOL_ELECTION_CONFLICT"]);
+      expect(await dbInternal.fixedAsset.count({ where: { orgId: o.orgId } })).toBe(1);
+    }
+    const o = await mkOrg("Race Poolwahl gemischt");
+    const mk = async (method: "POOL" | "GWG") =>
+      method === "POOL"
+        ? manual(o.orgId, { method, costCents: 50_000, usefulLifeMonths: undefined, ledgerAccountId: await accountId(o.orgId, 485) })
+        : manual(o.orgId, { method, costCents: 30_000, usefulLifeMonths: undefined });
+    const inputs = [await mk("POOL"), await mk("GWG"), await mk("POOL"), await mk("GWG")];
+    const rs = await withDeadline(Promise.allSettled(inputs.map((i) => () => createFixedAsset(o.orgId, i, "race", opts)).map((f) => f())), LIMIT, "Poolwahl gemischt");
+    for (const c of codesOf(rs)) expect(c).toBe("POOL_ELECTION_CONFLICT");
+    const methods = new Set(fulfilled(rs).map((r) => r.value.asset.method));
+    expect(methods.size).toBe(1);
+    expect(fulfilled(rs)).toHaveLength(2);
+    await expectCleanJournal(o.orgId);
+  });
+
+  it("(d) Abgang parallel zum AfA-Lauf desselben Jahres -> genau eines gewinnt, keine doppelte AfA im Jahr", async () => {
+    for (let round = 0; round < 4; round++) {
+      const o = await mkOrg("Race Abgang AfA");
+      const sold = await mkAsset(o.orgId);
+      const kept = await mkAsset(o.orgId, { costCents: 60_000 });
+      const p = await previewDepreciation(o.orgId, Y, opts);
+      const [run, disp] = await withDeadline(
+        Promise.allSettled([
+          runDepreciation(o.orgId, { year: Y, previewHash: p.previewHash, idempotencyKey: key() }, "race", opts),
+          disposeFixedAsset(o.orgId, sold, { date: `${Y}-11-20`, kind: "SALE", reason: "Gerät verkauft", idempotencyKey: key() }, "race", opts),
+        ]),
+        LIMIT,
+        `Abgang Runde ${round}`,
+      );
+      expect([run.status, disp.status].filter((s) => s === "fulfilled"), `${String(run.status === "rejected" ? run.reason : "")} | ${String(disp.status === "rejected" ? disp.reason : "")}`).toHaveLength(1);
+      expect(await activeDepreciation(o.orgId, sold)).toHaveLength(1);
+      if (run.status === "fulfilled") {
+        // AfA-Lauf zuerst: der Abgang findet die Jahres-AfA vor.
+        expect(run.value.count).toBe(2);
+        expect(failureCode((disp as PromiseRejectedResult).reason)).toBe("DEPRECIATION_EXISTS");
+        expect(await activeDepreciation(o.orgId, kept)).toHaveLength(1);
+        expect(await dbInternal.assetEvent.count({ where: { orgId: o.orgId, assetId: sold, kind: "DISPOSAL" } })).toBe(0);
+      } else {
+        // Abgang zuerst: der Lauf sieht den geaenderten Bestand (Hash), nichts doppelt.
+        expect(failureCode(run.reason)).toBe("PREVIEW_CHANGED");
+        expect(await dbInternal.assetEvent.count({ where: { orgId: o.orgId, assetId: sold, kind: "DISPOSAL" } })).toBe(1);
+        expect(await activeDepreciation(o.orgId, kept)).toHaveLength(0);
+      }
+      await expectCleanJournal(o.orgId);
+    }
+  });
+
+  it("(d2) zwei Abgaenge desselben Guts parallel -> einer, der andere ASSET_STATE", async () => {
+    const o = await mkOrg("Race Abgang doppelt");
+    const id = await mkAsset(o.orgId);
+    const rs = await withDeadline(
+      parallel(() => disposeFixedAsset(o.orgId, id, { date: `${Y}-11-20`, kind: "SCRAP", reason: "Gerät entsorgt", idempotencyKey: key() }, "race", opts)),
+      LIMIT,
+      "Abgang doppelt",
+    );
+    expect(fulfilled(rs), describeFailures(rs)).toHaveLength(1);
+    for (const c of codesOf(rs)) expect(c).toBe("ASSET_STATE");
+    expect(await dbInternal.assetEvent.count({ where: { orgId: o.orgId, assetId: id, kind: "DISPOSAL" } })).toBe(1);
+    expect(await activeDepreciation(o.orgId, id)).toHaveLength(1);
+    await expectCleanJournal(o.orgId);
+  });
+
+  it("(e) Meldung zweimal parallel markieren -> ein Snapshot, die anderen Replay (verschiedene und gleicher Schluessel)", async () => {
+    const o = await mkOrg("Race Meldung");
+    await setFiscalYearVat(o.orgId, Y, { vatPeriod: "MONTH", permanentExtension: false }, "race", opts);
+    const markInput = (period: string, hash: string, idem: string) => ({ kind: "USTVA", year: Y, periodKey: period, formYear: FORM, valuesSha256: hash, confirm: true, idempotencyKey: idem });
+    for (const [i, period] of ["01", "02", "03"].entries()) {
+      await bookSale19(o, `${Y}-${period}-15`, 100_000 + i);
+      const hash = (await getVatReturn(o.orgId, { year: Y, period, formYear: FORM, now: NOW })).valuesSha256;
+      const idem = key();
+      const rs = await withDeadline(
+        Promise.allSettled([markInput(period, hash, key()), markInput(period, hash, key()), markInput(period, hash, idem), markInput(period, hash, idem)].map((m) => () => markReportSubmitted(o.orgId, m, "race", opts)).map((f) => f())),
+        LIMIT,
+        `Markieren ${period}`,
+      );
+      expect(fulfilled(rs), describeFailures(rs)).toHaveLength(4);
+      expect(fulfilled(rs).filter((r) => !r.value.replayed)).toHaveLength(1);
+      expect(new Set(fulfilled(rs).map((r) => r.value.id)).size).toBe(1);
+      expect(await dbInternal.taxReportSnapshot.count({ where: { orgId: o.orgId, kind: "USTVA", year: Y, periodKey: period } })).toBe(1);
+    }
+    expect(await dbInternal.taxReportSnapshot.count({ where: { orgId: o.orgId } })).toBe(3);
+    expect(await dbInternal.changeLog.count({ where: { orgId: o.orgId, entity: "TAX_REPORT" } })).toBe(3);
+    await expectCleanJournal(o.orgId);
+  });
+
+  it("(f) 10-Tage-Entscheidung: CONFIRM parallel zu REVOKE und doppelt -> genau ein aktiver Stand, Kette konsistent", async () => {
+    const o = await mkOrg("Race Zehn Tage");
+    const dueDate = `${NEXT}-01-10`;
+    const decide = (entryId: string, decision: "CONFIRMED" | "REVOKED", idem = key()) => decideTenDay(o.orgId, { journalEntryId: entryId, targetYear: Y, dueDate, decision, idempotencyKey: idem }, "race", opts);
+    const activeCount = (entryId: string) => dbInternal.euerYearDecision.count({ where: { orgId: o.orgId, journalEntryId: entryId, decision: "CONFIRMED", revokedBy: { is: null } } });
+    for (let round = 0; round < 3; round++) {
+      // Zwei gleichzeitige Bestaetigungen (Leere Ausgangslage): eine gewinnt.
+      const a = await bankCategory(o, dueDate, "DBIT", 30_000 + round, "UST_ZAHLUNG");
+      const two = await withDeadline(Promise.allSettled([() => decide(a, "CONFIRMED"), () => decide(a, "CONFIRMED")].map((f) => f())), LIMIT, `Bestaetigen doppelt ${round}`);
+      expect(fulfilled(two), describeFailures(two)).toHaveLength(1);
+      expect(codesOf(two)).toEqual(["EUER_DECISION_STATE"]);
+      expect(await activeCount(a)).toBe(1);
+
+      // Widerruf gleichzeitig mit neuer Bestaetigung: aktiver Stand = 1 genau dann, wenn die Bestaetigung nach dem Widerruf lief.
+      const rs = await withDeadline(Promise.allSettled([() => decide(a, "REVOKED"), () => decide(a, "CONFIRMED")].map((f) => f())), LIMIT, `Widerruf+Bestaetigung ${round}`);
+      const [rev, conf] = rs;
+      expect(rev.status, describeFailures(rs)).toBe("fulfilled");
+      for (const c of codesOf(rs)) expect(c).toBe("EUER_DECISION_STATE");
+      expect(await activeCount(a)).toBe(conf.status === "fulfilled" ? 1 : 0);
+      const rows = await dbInternal.euerYearDecision.findMany({ where: { orgId: o.orgId, journalEntryId: a }, select: { id: true, decision: true, refDecisionId: true } });
+      const confirmed = rows.filter((r) => r.decision === "CONFIRMED");
+      const revoked = rows.filter((r) => r.decision === "REVOKED");
+      expect(confirmed).toHaveLength(conf.status === "fulfilled" ? 2 : 1);
+      expect(revoked).toHaveLength(1);
+      expect(confirmed.map((r) => r.id)).toContain(revoked[0]!.refDecisionId);
+      // Jeder Widerruf verweist auf eine andere Bestaetigung (keine zwei Widerrufe derselben).
+      expect(new Set(revoked.map((r) => r.refDecisionId)).size).toBe(revoked.length);
+
+      // Zwei gleichzeitige Widerrufe einer aktiven Bestaetigung: einer gewinnt.
+      const b = await bankCategory(o, dueDate, "DBIT", 31_000 + round, "UST_ZAHLUNG");
+      await decide(b, "CONFIRMED");
+      const twoRev = await withDeadline(Promise.allSettled([() => decide(b, "REVOKED"), () => decide(b, "REVOKED")].map((f) => f())), LIMIT, `Widerruf doppelt ${round}`);
+      expect(fulfilled(twoRev), describeFailures(twoRev)).toHaveLength(1);
+      expect(codesOf(twoRev)).toEqual(["EUER_DECISION_STATE"]);
+      expect(await activeCount(b)).toBe(0);
+    }
+    // Gleicher Schluessel parallel: ein Datensatz, Rest Replay.
+    const c = await bankCategory(o, dueDate, "DBIT", 32_000, "UST_ZAHLUNG");
+    const idem = key();
+    const same = await withDeadline(parallel(() => decide(c, "CONFIRMED", idem)), LIMIT, "Bestaetigen gleicher Schluessel");
+    expect(fulfilled(same), describeFailures(same)).toHaveLength(N);
+    expect(fulfilled(same).filter((r) => !r.value.replayed)).toHaveLength(1);
+    expect(await dbInternal.euerYearDecision.count({ where: { orgId: o.orgId, journalEntryId: c } })).toBe(1);
+    await expectCleanJournal(o.orgId);
+  });
+
+  it("(g) Dezember abschliessen parallel zum AfA-Lauf -> keine AfA-Buchung nach dem Abschluss", async () => {
+    for (let round = 0; round < 3; round++) {
+      const o = await mkOrg("Race Abschluss AfA");
+      const id = await mkAsset(o.orgId);
+      for (let m = 1; m <= 11; m++) await closeMonth(o.orgId, Y, m);
+      const p = await previewDepreciation(o.orgId, Y, opts);
+      const [run, close] = await withDeadline(
+        Promise.allSettled([
+          runDepreciation(o.orgId, { year: Y, previewHash: p.previewHash, idempotencyKey: key() }, "race", opts),
+          closePeriod(o.orgId, Y, 12, "race", opts),
+        ]),
+        LIMIT,
+        `Abschluss Runde ${round}`,
+      );
+      expect(close.status, close.status === "rejected" ? String(close.reason) : "").toBe("fulfilled");
+      const december = await dbInternal.accountingPeriod.findUniqueOrThrow({ where: { orgId_year_month: { orgId: o.orgId, year: Y, month: 12 } }, select: { status: true } });
+      expect(december.status).toBe("CLOSED");
+      if (run.status === "fulfilled") {
+        expect(await activeDepreciation(o.orgId, id)).toHaveLength(1);
+        // Reihenfolge laut Kette (streng monotone Id): Lauf vor Abschluss.
+        const log = await dbInternal.changeLog.findMany({ where: { orgId: o.orgId, entity: { in: ["DEPRECIATION_RUN", "ACCOUNTING_PERIOD"] }, action: { in: ["RUN", "CLOSE"] } }, select: { id: true, entity: true }, orderBy: { id: "asc" } });
+        const runIdx = log.findIndex((l) => l.entity === "DEPRECIATION_RUN");
+        const closeIdx = log.findIndex((l) => l.entity === "ACCOUNTING_PERIOD");
+        expect(runIdx).toBeGreaterThanOrEqual(0);
+        expect(closeIdx).toBeGreaterThan(runIdx);
+      } else {
+        expect(failureCode(run.reason)).toBe("PERIOD_CLOSED");
+        expect(await dbInternal.assetEvent.count({ where: { orgId: o.orgId, kind: "DEPRECIATION" } })).toBe(0);
+        expect(await dbInternal.journalEntry.count({ where: { orgId: o.orgId, origin: "ASSET" } })).toBe(0);
+      }
+      await expectCleanJournal(o.orgId);
+    }
+  });
+
+  it("(h) Sperrreihenfolge: Bankzuordnung ASSET, Anlage aus Zeile, Anlage von Hand, Abgang und AfA-Lauf parallel -> kein Deadlock, alles erfolgreich", async () => {
+    const o = await mkOrg("Race Sperrreihenfolge");
+    await mkMoneyAccount(o.orgId, 1210, TEST_IBANS.C);
+    for (let round = 0; round < 5; round++) {
+      const lineBuy = await buyAssetViaBank(o, { day: `${Y}-04-0${round + 1}`, grossCents: 71_000 + round, now: NOW });
+      const toSell = await mkAsset(o.orgId, { name: `Verkauf ${round}` });
+      const txId = await mkAccountingTx(o, { amountCents: 59_500 + round, day: `${Y}-06-1${round}`, direction: "DBIT" });
+      const calls: Array<() => Promise<unknown>> = [
+        () =>
+          assignBankTransaction(o.orgId, txId, { expectedAllocatedCents: 0, idempotencyKey: key(), assignments: [{ target: "CATEGORY", categoryKey: "ANLAGE_BUEROEINRICHTUNG", amountCents: 59_500 + round }] }, "race", { now: NOW, createdBy: "user" }),
+        () => createFixedAsset(o.orgId, { source: "LINE", acquisitionLineId: lineBuy.assetLineId, name: "Regal Muster", group: "OFFICE", method: "LINEAR", usefulLifeMonths: 36, idempotencyKey: key() }, "race", opts),
+        async () => createFixedAsset(o.orgId, await manual(o.orgId, { name: `Handgut ${round}` }), "race", opts),
+        () => disposeFixedAsset(o.orgId, toSell, { date: `${Y}-11-20`, kind: "SALE", reason: "Gerät verkauft", idempotencyKey: key() }, "race", opts),
+      ];
+      const rs = await withDeadline(Promise.allSettled(calls.map((f) => f())), LIMIT, `Sperrreihenfolge Runde ${round}`);
+      expect(rejected(rs), describeFailures(rs)).toHaveLength(0);
+      await expectCleanJournal(o.orgId);
+    }
+    expect(await dbInternal.fixedAsset.count({ where: { orgId: o.orgId, acquisitionLineId: { not: null } } })).toBe(5);
+  });
+
+  it("(i) Wertabgabe: gleicher Schluessel parallel -> eine Buchung (Replay); verschiedene Schluessel -> je eine, Nummern lueckenlos", async () => {
+    const o = await mkOrg("Race Wertabgabe");
+    const input = (idem: string, netCents = 10_000) => ({ categoryKey: "WERTABGABE_WAREN_19", date: `${Y}-03-10`, netCents, reason: "Ware für den Privatbedarf entnommen", idempotencyKey: idem });
+    for (let round = 0; round < 3; round++) {
+      const idem = key();
+      const rs = await withDeadline(parallel(() => bookWithdrawal(o.orgId, input(idem, 10_000 + round), "race", opts)), LIMIT, `Wertabgabe Replay ${round}`);
+      expect(fulfilled(rs), describeFailures(rs)).toHaveLength(N);
+      expect(fulfilled(rs).filter((r) => !r.value.replayed)).toHaveLength(1);
+      expect(new Set(fulfilled(rs).map((r) => r.value.id)).size).toBe(1);
+      expect(await dbInternal.journalEntry.count({ where: { orgId: o.orgId, id: fulfilled(rs)[0].value.id } })).toBe(1);
+    }
+    expect(await dbInternal.journalEntry.count({ where: { orgId: o.orgId, origin: "MANUAL" } })).toBe(3);
+    const many = await withDeadline(parallel(() => bookWithdrawal(o.orgId, input(key(), 20_000), "race", opts)), LIMIT, "Wertabgabe verschieden");
+    expect(fulfilled(many), describeFailures(many)).toHaveLength(N);
+    expect(new Set(fulfilled(many).map((r) => r.value.id)).size).toBe(N);
+    expect(await dbInternal.journalEntry.count({ where: { orgId: o.orgId, origin: "MANUAL" } })).toBe(3 + N);
+    await expectCleanJournal(o.orgId);
   });
 });

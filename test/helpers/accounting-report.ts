@@ -61,6 +61,16 @@ export async function bookJournal(o: { orgId: string; now: Date }, iso: string, 
   return r.id;
 }
 
+/** Erlös 19 % als freie Buchung (Bank an Erlös und Umsatzsteuer mit Kz 81 samt Basis); liefert die Buchungs-Id. */
+export function bookSale19(o: { orgId: string; now: Date }, iso: string, netCents: number): Promise<string> {
+  const tax = Math.round(netCents * 0.19);
+  return bookJournal(o, iso, [
+    { accountNumber: 1400, side: "D", amountCents: netCents + tax },
+    { accountNumber: 8400, side: "C", amountCents: netCents, taxCode: "UST19" },
+    { accountNumber: 1776, side: "C", amountCents: tax, taxCode: "UST19", vatKz: "81", vatBaseCents: netCents },
+  ]);
+}
+
 /** Ausgangsrechnung festschreiben und buchen (Buchungslauf); liefert Rechnungs-Id und Brutto. */
 export async function invoiceBooked(o: ReportTestOrg, iso: string, netCents: number, taxRate: number): Promise<{ id: string; grossCents: number }> {
   const inv = await mkPostingInvoice(o, atOf(iso), { netCents, taxRate });
