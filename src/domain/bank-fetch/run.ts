@@ -16,6 +16,7 @@ import { importBankDocuments, BankImportConflictError, BankImportDuplicateError 
 import { CamtFormatError } from "@/domain/bank/errors";
 import { NotFoundError } from "@/domain/errors";
 import { continueInputSchema, manualFetchInputSchema, TAN_RE } from "@/schemas/bank-fetch";
+import { getBankFeedProvider } from "@/domain/bank-feed/registry";
 import { FINTS_PRODUCT_VERSION, getFintsClient } from "./client-factory";
 import { applyAuthOutcome, assertPinMaySend, loadConnectionRow, pinHmac } from "./connections";
 import { BankFetchError } from "./errors";
@@ -228,7 +229,7 @@ async function processQueue(ctx: Ctx, queue: string[]): Promise<QueueResult> {
     });
     let step;
     try {
-      step = await ctx.session.fetchCamt(acc.iban, window.from, window.to);
+      step = await getBankFeedProvider("FINTS").fetch(ctx.session, acc.iban, window.from, window.to);
     } catch (e) {
       const fe = asFintsError(e);
       await recordRun(ctx, acc, window, fe.code, fe.bankCodes);
