@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">
+  <BkToCstmrStmt>
+    <GrpHdr><MsgId>TEST-MSG-2456</MsgId><CreDtTm>2456-03-31T20:00:00+02:00</CreDtTm></GrpHdr>
+    <Stmt>
+      <Id>STMT-2456-03-001</Id>
+      <ElctrncSeqNb>3</ElctrncSeqNb>
+      <FrToDt><FrDtTm>2456-03-01T00:00:00+01:00</FrDtTm><ToDtTm>2456-03-31T23:59:59+02:00</ToDtTm></FrToDt>
+      <Acct><Id><IBAN>DE89370400440532013000</IBAN></Id></Acct>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">250.00</Amt><CdtDbtInd>DBIT</CdtDbtInd>
+        <Dt><Dt>2456-03-01</Dt></Dt>
+      </Bal>
+      <Bal>
+        <Tp><CdOrPrtry><Prtry>EIGEN</Prtry></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">1.00</Amt><CdtDbtInd>CRDT</CdtDbtInd>
+        <Dt><Dt>2456-03-01</Dt></Dt>
+      </Bal>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">1234.56</Amt><CdtDbtInd>CRDT</CdtDbtInd>
+        <Dt><DtTm>2456-03-31T23:30:00Z</DtTm></Dt>
+      </Bal>
+      <Ntry>
+        <Amt Ccy="EUR">119.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2456-03-02</Dt></BookgDt>
+        <NtryDtls><TxDtls>
+          <Refs><EndToEndId>E2E-2456-1</EndToEndId></Refs>
+          <RltdPties><Dbtr><Nm>Muster Kundschaft GmbH</Nm></Dbtr><DbtrAcct><Id><IBAN>GB82WEST12345698765432</IBAN></Id></DbtrAcct></RltdPties>
+          <RmtInf><Ustrd>RE-2456-1</Ustrd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">4.90</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2456-03-03</Dt></BookgDt>
+        <NtryDtls><TxDtls><RmtInf><Ustrd>Kontofuehrung</Ustrd></RmtInf></TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">50.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2456-03-04</Dt></BookgDt>
+        <NtryDtls><TxDtls>
+          <RltdPties><Cdtr><Nm>Beispiel Lieferant AG</Nm></Cdtr></RltdPties>
+          <RtrInf><Rsn><Cd>AC04</Cd></Rsn></RtrInf>
+          <RmtInf><Ustrd>Rueckueberweisung</Ustrd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">119.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2456-03-05</Dt></BookgDt>
+        <NtryDtls><TxDtls>
+          <Refs><EndToEndId>E2E-2456-LS</EndToEndId></Refs>
+          <RtrInf><Rsn><Cd>MD06</Cd></Rsn></RtrInf>
+          <RmtInf><Ustrd>Ruecklastschrift RE-2456-2</Ustrd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">20.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><RvslInd>true</RvslInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2456-03-06</Dt></BookgDt>
+        <NtryDtls><TxDtls><RmtInf><Ustrd>Storno Bank</Ustrd></RmtInf></TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">30.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2456-03-07</Dt></BookgDt>
+        <NtryDtls><TxDtls>
+          <RtrInf><Rsn><Cd>AC01</Cd></Rsn></RtrInf>
+          <RmtInf><Ustrd>Gleich</Ustrd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">30.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2456-03-07</Dt></BookgDt>
+        <NtryDtls><TxDtls><RmtInf><Ustrd>Gleich</Ustrd></RmtInf></TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">7.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2456-03-08</Dt></BookgDt>
+        <NtryDtls><TxDtls><RmtInf><Ustrd>Gleich</Ustrd></RmtInf></TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">7.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2456-03-08</Dt></BookgDt>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>IDDT</Cd><SubFmlyCd>RDDT</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls><RmtInf><Ustrd>Gleich</Ustrd></RmtInf></TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">0.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2456-03-09</Dt></BookgDt>
+        <NtryDtls><TxDtls><RmtInf><Ustrd>Nullbuchung</Ustrd></RmtInf></TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">9.99</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>PDNG</Cd></Sts>
+        <BookgDt><Dt>2456-03-10</Dt></BookgDt>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>

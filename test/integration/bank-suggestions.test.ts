@@ -12,6 +12,7 @@ import { cancelInvoice } from "@/domain/invoice/cancel";
 import { createInvoiceSchema, recordPaymentSchema } from "@/schemas";
 import { importBankStatement } from "@/domain/bank/import";
 import { bankIbanHash, loadMatchContext, suggestionsFor, suggestionsForPage } from "@/domain/bank/suggest";
+import { confirmUnambiguous } from "@/domain/bank/confirm";
 import { buildCamt } from "../helpers/camt-builder";
 
 const NOW = new Date("2201-05-02T10:00:00.000Z");
@@ -140,5 +141,30 @@ describe("Zuordnungsvorschlaege (Datenbank)", () => {
     const forInvoice = s.find((x) => x.allocations[0]!.invoiceId === hinted.id);
     expect(forInvoice!.reasons).toContain("IBAN_HINT");
     expect(forInvoice!.confidence).toBe("MOEGLICH");
+  });
+
+  it("Belastung (DBIT) und Rueckgabe eigener Zahlung erhalten nie Rechnungsvorschlaege, Sammelbestaetigung ueberspringt sie (Testjahr 2456)", async () => {
+    const target = await invoice(orgId, customerId);
+    const imp = await dbInternal.bankStatementImport.create({
+      data: { orgId, fileSha256: `vorschlag-2456-${orgId}`, format: "CAMT053", schemaVersion: "camt.053.001.08", entryCount: 3, importedCount: 3, duplicateCount: 0, skippedCount: 0, createdBy: "tester", debitsIncluded: true },
+      select: { id: true },
+    });
+    const base = { orgId, importId: imp.id, accountIban: ACCOUNT, bookingDate: new Date("2456-03-02T00:00:00.000Z"), amountCents: 11900, currency: "EUR", counterpartyName: "Muster Kundschaft GmbH", counterpartyIban: PAYER_IBAN, remittance: `Rechnung ${target.number}`, status: "OPEN" };
+    const mk = async (fp: string, direction: string, kind: string): Promise<string> =>
+      (await dbInternal.bankTransaction.create({ data: { ...base, fingerprint: `${fp}-${orgId}`, direction, kind }, select: { id: true } })).id;
+    const debit = await mk("v2456-dbit", "DBIT", "REGULAR");
+    const ownReturn = await mk("v2456-rtrn", "CRDT", "OWN_RETURN");
+    const credit = await mk("v2456-crdt", "CRDT", "REGULAR");
+
+    const page = await suggestionsForPage(orgId, [debit, ownReturn, credit]);
+    expect(page.get(debit)).toEqual([]);
+    expect(page.get(ownReturn)).toEqual([]);
+    expect(page.get(credit)![0]!.allocations[0]!.invoiceId).toBe(target.id);
+
+    const r = await confirmUnambiguous(orgId, { transactionIds: [debit, ownReturn] }, { actor: "tester", createdBy: "user", now: NOW });
+    expect(r.confirmed).toBe(0);
+    expect(r.skipped.map((x) => x.transactionId).sort()).toEqual([debit, ownReturn].sort());
+    const rows = await dbInternal.bankTransaction.findMany({ where: { id: { in: [debit, ownReturn] } }, select: { status: true, allocatedCents: true } });
+    expect(rows.every((x) => x.status === "OPEN" && x.allocatedCents === 0)).toBe(true);
   });
 });
