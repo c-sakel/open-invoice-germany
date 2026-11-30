@@ -121,7 +121,7 @@ export function planIstCreditAfterTransfer(input: IstCreditInput): JournalEntryD
       const dueLines = of(vatOut);
       const dueTax = sum(dueLines.map(creditSigned));
       const dueBase = Math.max(0, sum(dueLines.map((l) => l.vatBaseCents ?? 0)));
-      if (over > dueTax) return blocked("MANUAL_REQUIRED", "Gutschrift übersteigt die gebuchte Umsatzsteuer der Rechnung, von Hand buchen");
+      if (over > dueTax) return blocked("MANUAL_REQUIRED", "Gutschrift über dem vereinnahmten Entgelt (z. B. nach Skonto): übersteigt die gebuchte Umsatzsteuer der Rechnung, von Hand buchen");
       // Wer die gebuchte Umsatzsteuer aufbraucht, nimmt exakt deren Bemessungsgrundlage zurück.
       const base = over === dueTax ? dueBase : Math.min(Math.max(mulDivRoundHalfUp(Math.max(s.creditNet, 0), over, s.creditTax), 0), dueBase);
       const kz = baseKz(code);

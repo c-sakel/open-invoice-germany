@@ -111,9 +111,14 @@ describe("deriveKz: Erlös-, Aufwands- und übrige Konten", () => {
     expectValidation(() => deriveKz({ side: "C", taxCode: "UST0_KU", vatBaseCents: 100 }, acc(8195)));
   });
 
-  it("Erlöskonto mit Steuersatz: Kennzahl trägt die Steuerzeile, Basis hier abgelehnt", () => {
+  it("Erlöskonto mit Steuersatz: ohne Basis keine Kennzahl (Steuerzeile trägt sie)", () => {
     expect(deriveKz({ side: "C", taxCode: "UST19" }, acc(8400))).toEqual({ vatKz: null, vatBaseCents: null });
-    expectValidation(() => deriveKz({ side: "C", taxCode: "UST19", vatBaseCents: 10000 }, acc(8400)));
+  });
+
+  it("Erlöskonto mit Steuersatz, Kleinstbetrag ohne Steuerzeile: Kz mit Basis wie in der Handbuchung", () => {
+    expect(deriveKz({ side: "C", taxCode: "UST19", vatBaseCents: 2 }, acc(8400))).toEqual({ vatKz: "81", vatBaseCents: 2 });
+    expect(deriveKz({ side: "D", taxCode: "UST7", vatBaseCents: -3 }, acc(8300))).toEqual({ vatKz: "86", vatBaseCents: -3 });
+    expectValidation(() => deriveKz({ side: "C", taxCode: "UST19", vatBaseCents: -2 }, acc(8400)));
   });
 
   it("Erlöskonto mit Eingangsschlüssel -> abgelehnt", () => {

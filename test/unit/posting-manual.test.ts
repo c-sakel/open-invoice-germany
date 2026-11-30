@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { planManualEntry, type ManualAccount, type ManualCategory, type ManualContext } from "@/domain/accounting/posting/manual";
 import { categoryRows, chartRows } from "@/domain/accounting/chart";
+import { deriveKz } from "@/domain/accounting/posting/kz";
 import { validateEntryDraft, type JournalEntryDraft } from "@/domain/accounting/journal/draft";
 import { AccountingError } from "@/domain/accounting/errors";
 import { berlinMidnight } from "@/lib/berlin-time";
@@ -283,6 +284,23 @@ describe("Kontenpaar", () => {
       expectCode(() => planManualEntry(pair({ debitAccount: n }), ctx()), "VALIDATION");
       expectCode(() => planManualEntry(pair({ creditAccount: n }), ctx()), "VALIDATION");
     }
+  });
+
+  it("Debitoren-/Kreditoren-Sammelkonto abgelehnt (offene Posten nur über Belege und Zahlungen)", () => {
+    for (const n of [1400, 1600]) {
+      expectCode(() => planManualEntry(pair({ debitAccount: n }), ctx()), "VALIDATION");
+      expectCode(() => planManualEntry(pair({ creditAccount: n }), ctx()), "VALIDATION");
+    }
+  });
+
+  it("Kleinstbetrag: Erlöszeile aus der Handbuchung entspricht deriveKz (gleiche Regel)", () => {
+    const d = planManualEntry(cat({ categoryKey: "EINNAHME_19", flow: "IN", grossCents: 2 }), ctx());
+    const l = lineOf(d, 8400);
+    const kind = accounts.find((a) => a.number === 8400)?.kind ?? "REVENUE";
+    expect(deriveKz({ side: l.side, taxCode: l.taxCode, vatBaseCents: l.vatBaseCents }, { number: 8400, kind, systemKey: null })).toEqual({
+      vatKz: l.vatKz,
+      vatBaseCents: l.vatBaseCents,
+    });
   });
 
   it("gleiche Konten -> VALIDATION, unbekannt -> ACCOUNT_UNKNOWN, archiviert -> ACCOUNT_ARCHIVED", () => {

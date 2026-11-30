@@ -7,7 +7,8 @@
  * - „Umsatzsteuer nicht fällig“ (`VAT_OUT_NOT_DUE_*`, Ist): keine Kennzahl, Satz muss passen, keine Basis.
  * - Vorsteuerkonto (`INPUT_VAT_*`): Vorsteuer-Kennzahl des Schlüssels (66/67/61/62), keine Basis.
  * - Erlöskonto mit 0-%-Ausgangsschlüssel: Kennzahl der Bemessungsgrundlage (41/43/21/60/45), Basis Pflicht;
- *   mit Steuersatz trägt die Steuerzeile die Kennzahl (hier keine), Kleinunternehmer ohne Kennzahl.
+ *   mit Steuersatz trägt die Steuerzeile die Kennzahl (hier keine); nur ein Kleinstbetrag ohne Steuerzeile (Steuer 0)
+ *   trägt sie mit Basis an der Erlöszeile (Basis angegeben); Kleinunternehmer ohne Kennzahl.
  * - Aufwand/Anlage: nur Eingangsschlüssel, keine Kennzahl.
  * - Alles andere mit Steuerschlüssel (Geld, Forderungen, Verbindlichkeiten, Privat, Vorauszahlung, Eigenkapital) und
  *   Steuerkonten ohne Schlüssel: unpassend -> VALIDATION.
@@ -90,6 +91,9 @@ export function deriveKz(line: KzLine, account: KzAccount): DerivedKz {
     case "REVENUE":
       if (code.side !== "OUT") invalid();
       if (code.rateBasisPoints === 0 && code.vatKzBase !== null) return withBase(code.vatKzBase, line);
+      // Steuerpflichtiger Kleinstbetrag ohne Steuerzeile (Steuer 0): Kennzahl mit Basis an der Erlöszeile, wie die
+      // Rechnungs- und Handbuchungsregeln; mit Steuerzeile bleibt die Basis weg (die Steuerzeile trägt die Kennzahl).
+      if (code.rateBasisPoints > 0 && code.vatKzBase !== null && (line.vatBaseCents ?? null) !== null) return withBase(code.vatKzBase, line);
       return withoutBase(line, null);
     case "EXPENSE":
     case "ASSET":

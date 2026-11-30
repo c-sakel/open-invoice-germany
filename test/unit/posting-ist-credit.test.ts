@@ -153,11 +153,14 @@ describe("Ist-Gutschrift nach Umbuchung (D8)", () => {
     const r = journalPaymentEntries({ payment: rows[0], plan: plans[0], invoice: { ledger: j.ledger(invId), beforeStart: false }, accounts, priorReversals: [] });
     if (!("entries" in r)) throw new Error(JSON.stringify(r));
     for (const e of r.entries) j.post(e);
-    expect(j.balance(ACC.vat19)).toBeGreaterThan(-1900);
+    // Skonto 2,38 brutto mindert die Steuer um 0,38: umgebucht 19,00 − 0,38 = 18,62, nicht fällig 0.
+    expect(j.balance(ACC.vat19)).toBe(-1862);
+    expect(j.balance(ACC.notDue19)).toBe(0);
     const cn = creditNote([{ taxCategory: "S", taxRate: 19, netCents: -10000, taxCents: -1900 }]);
     expect(planIstCreditAfterTransfer({ creditPlan: { doc: cn, plan: planOutgoingDocument(cn, journalCtx()) }, correctedLedger: j.ledger(invId), accounts })).toMatchObject({
       blocked: true,
       reasonCode: "MANUAL_REQUIRED",
+      reasonText: expect.stringContaining("vereinnahmten Entgelt"),
     });
   });
 

@@ -17,8 +17,9 @@
  *   ohne Steuerschlüssel; ein angegebener Schlüssel -> VALIDATION, der Standardschlüssel der Kategorie entfällt.
  * - Geldkonto nur Art MONEY oder Systemkonto BANK/CASH, nicht archiviert, verschieden vom Kategoriekonto.
  *
- * Modus `ACCOUNTS`: D/C je eine Zeile ohne Steuer; Konten verschieden, bekannt, nicht archiviert und keine Steuerkonten
- * (Systemschlüssel `VAT_*`/`INPUT_VAT_*`), damit keine Kennzahl ohne Steuerschlüssel entsteht.
+ * Modus `ACCOUNTS`: D/C je eine Zeile ohne Steuer; Konten verschieden, bekannt, nicht archiviert, keine Steuerkonten
+ * (Systemschlüssel `VAT_*`/`INPUT_VAT_*`, damit keine Kennzahl ohne Steuerschlüssel entsteht) und keine Debitoren-/
+ * Kreditoren-Sammelkonten (`RECEIVABLES`/`PAYABLES`: offene Posten nur über Belege und Zahlungen) -> VALIDATION.
  */
 import { AccountingError, type AccountingErrorCode } from "@/domain/accounting/errors";
 import { taxCodeByValue, type TaxCode } from "@/domain/accounting/tax-code/codes";
@@ -74,6 +75,11 @@ function dayOf(iso: string): Date {
 /** Kontenpaar: keine Steuerkonten (Systemschlüssel `VAT_*`, `INPUT_VAT_*`, auch Vorauszahlung). */
 function isTaxAccount(a: ManualAccount): boolean {
   return a.systemKey !== null && (a.systemKey.startsWith("VAT_") || a.systemKey.startsWith("INPUT_VAT_"));
+}
+
+/** Debitoren-/Kreditoren-Sammelkonto: im Kontenpaar gesperrt. */
+function isOpenItemAccount(a: ManualAccount): boolean {
+  return a.systemKey === "RECEIVABLES" || a.systemKey === "PAYABLES";
 }
 
 /** Konto des Kontenplans: unbekannt -> ACCOUNT_UNKNOWN, archiviert -> ACCOUNT_ARCHIVED. */
@@ -198,6 +204,8 @@ function accountLines(input: AccountsInput, ctx: ManualContext): JournalLineDraf
   const debit = usableAccount(ctx.accounts, input.debitAccount);
   const credit = usableAccount(ctx.accounts, input.creditAccount);
   if (isTaxAccount(debit) || isTaxAccount(credit)) fail("VALIDATION");
+  // Ruling T4-Review: offene Posten laufen nur über Belege und Zahlungen (Sammelkonto = Summe der offenen Posten).
+  if (isOpenItemAccount(debit) || isOpenItemAccount(credit)) fail("VALIDATION");
   return [
     { accountNumber: debit.number, side: "D", amountCents: input.amountCents },
     { accountNumber: credit.number, side: "C", amountCents: input.amountCents },
