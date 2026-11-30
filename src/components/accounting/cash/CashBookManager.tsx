@@ -8,6 +8,7 @@ import { ErrorBanner, inputCls } from "@/components/forms/fields";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { formatCents } from "@/lib/money";
+import { newUuid } from "@/lib/uuid";
 
 export interface CashBookRowDto {
   id: string;
@@ -57,12 +58,14 @@ function ArchiveButton({ book, enabled }: { book: CashBookRowDto; enabled: boole
 }
 
 /** Kassenbücher der Firma mit Bestand, Anlegen (Name, optional vorhandenes Geldkonto) und Archivieren. */
-export function CashBookManager({ books, enabled }: { books: readonly CashBookRowDto[]; enabled: boolean }) {
+export function CashBookManager({ books, enabled, initialKey }: { books: readonly CashBookRowDto[]; enabled: boolean; initialKey: string }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [name, setName] = useState("");
   const [account, setAccount] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Je Formularaufruf eine Idempotenz-Id: nach Erfolg oder eindeutiger Ablehnung neu, nach Netzfehler bleibt sie (Wiederholung = Replay).
+  const [key, setKey] = useState(initialKey);
 
   function create(e: FormEvent) {
     e.preventDefault();
@@ -70,8 +73,17 @@ export function CashBookManager({ books, enabled }: { books: readonly CashBookRo
     const number = account.trim() === "" ? null : Number(account);
     if (number !== null && !Number.isInteger(number)) return setError("Konto: ganze Zahl von 1 bis 99999999");
     start(async () => {
-      const r = await createCashBookAction({ name, ...(number !== null ? { accountNumber: number } : {}) });
-      if (!r.ok) return setError(r.error);
+      let r;
+      try {
+        r = await createCashBookAction({ name, ...(number !== null ? { accountNumber: number } : {}), idempotencyKey: key });
+      } catch {
+        return setError("Die Anfrage ist fehlgeschlagen. Bitte erneut absenden.");
+      }
+      if (!r.ok) {
+        setKey(newUuid());
+        return setError(r.error);
+      }
+      setKey(newUuid());
       setName("");
       setAccount("");
       router.refresh();

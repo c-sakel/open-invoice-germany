@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { getActiveOrg } from "@/lib/org";
-import { dbInternal } from "@/lib/db";
 import { PageHeader } from "@/components/PageHeader";
 import { listMissingReceipts } from "@/domain/accounting/bank/receipts";
 import { loadBankCatalog } from "@/components/bank/bank-accounting-core";
@@ -35,17 +34,13 @@ export default async function MissingReceiptsPage({ searchParams }: { searchPara
     if (!(e instanceof AccountingError)) throw e;
     page = await listMissingReceipts(org.id, { limit: 50 });
   }
-  const categories = (
-    await dbInternal.bookingCategory.findMany({ where: { orgId: org.id, direction: "EXPENSE", archived: false }, orderBy: { name: "asc" }, select: { key: true, name: true }, take: 500 })
-  ).map((c) => ({ key: c.key, name: c.name }));
-
   return (
     <div className="space-y-6">
       <PageHeader
         title="Belege fehlen"
         subtitle={`Buchungen mit Belegpflicht, zu denen noch kein Beleg hängt: Beleg verknüpfen oder einen Eigenbeleg erstellen. ${ACCOUNTING_DISCLAIMER}`}
       />
-      <MissingReceiptsList rows={page.rows} nextCursor={page.nextCursor} categories={categories} taxCodes={catalog.taxCodes} />
+      <MissingReceiptsList rows={page.rows} nextCursor={page.nextCursor} />
     </div>
   );
 }

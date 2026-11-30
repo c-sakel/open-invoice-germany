@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { formatCents } from "@/lib/money";
 import { newUuid } from "@/lib/uuid";
 import { ownReceiptAction } from "@/app/bankabgleich/accounting-actions";
-import type { OwnReceiptResultDto, TaxCodeOptionDto } from "./bank-accounting-core";
+import type { OwnReceiptResultDto } from "./bank-accounting-core";
 
 export interface OwnReceiptTarget {
   source: "BANK" | "CASH";
@@ -18,9 +18,6 @@ export interface OwnReceiptTarget {
 
 interface Props {
   target: OwnReceiptTarget;
-  /** Ausgabe-Kategorien der Firma. */
-  categories: Array<{ key: string; name: string }>;
-  taxCodes: TaxCodeOptionDto[];
   onDone: (result: OwnReceiptResultDto) => void;
   onCancel?: () => void;
 }
@@ -30,18 +27,16 @@ interface Props {
  * mit der Buchung verknuepft. Der Betrag ist der der Buchung (nicht aenderbar). Je Formular eine Idempotenz-Id: doppeltes
  * Absenden legt nur einen Beleg an.
  */
-export function OwnReceiptForm({ target, categories, taxCodes, onDone, onCancel }: Props) {
+export function OwnReceiptForm({ target, onDone, onCancel }: Props) {
   const [idempotencyKey, setIdempotencyKey] = useState("");
   const [date, setDate] = useState(target.day);
   const [payee, setPayee] = useState(target.counterparty ?? "");
   const [reason, setReason] = useState("");
-  const [categoryKey, setCategoryKey] = useState(target.categoryKey);
-  const [taxCode, setTaxCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const amountCents = target.amountCents;
-  const valid = /^\d{4}-\d{2}-\d{2}$/.test(date) && payee.trim().length > 0 && reason.trim().length >= 10 && categoryKey !== "" && amountCents > 0;
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(date) && payee.trim().length > 0 && reason.trim().length >= 10 && amountCents > 0;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -56,8 +51,7 @@ export function OwnReceiptForm({ target, categories, taxCodes, onDone, onCancel 
         amountCents,
         payee: payee.trim(),
         reason: reason.trim(),
-        categoryKey,
-        ...(taxCode ? { taxCode } : {}),
+        categoryKey: target.categoryKey,
         ...(target.source === "BANK" ? { assignmentId: target.id } : { cashEntryId: target.id }),
         idempotencyKey: key,
       });
@@ -80,6 +74,9 @@ export function OwnReceiptForm({ target, categories, taxCodes, onDone, onCancel 
       <p className="text-xs text-ink-muted">
         Ein Eigenbeleg ersetzt keinen Originalbeleg. Er hält fest, was bezahlt wurde und warum kein Beleg vorliegt, und wird dauerhaft archiviert.
       </p>
+      <p className="text-xs text-ink-muted">
+        Die Buchung bleibt unverändert (Kategorie und Steuer der Buchung). Ein Eigenbeleg berechtigt nicht zum Vorsteuerabzug (§ 15 Abs. 1 Nr. 1 UStG): Er ist nur bei Buchungen ohne Vorsteuer möglich.
+      </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
           <span className="mb-1 block font-medium text-ink-soft">Datum der Ausgabe</span>
@@ -92,29 +89,6 @@ export function OwnReceiptForm({ target, categories, taxCodes, onDone, onCancel 
         <label className="block">
           <span className="mb-1 block font-medium text-ink-soft">Empfänger</span>
           <input value={payee} maxLength={100} onChange={(e) => setPayee(e.target.value)} className={field} />
-        </label>
-        <label className="block">
-          <span className="mb-1 block font-medium text-ink-soft">Kategorie</span>
-          <select value={categoryKey} onChange={(e) => setCategoryKey(e.target.value)} className={field}>
-            {categories.map((c) => (
-              <option key={c.key} value={c.key}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block">
-          <span className="mb-1 block font-medium text-ink-soft">Steuerschlüssel</span>
-          <select value={taxCode} onChange={(e) => setTaxCode(e.target.value)} className={field}>
-            <option value="">Standard der Kategorie</option>
-            {taxCodes
-              .filter((t) => t.side === "IN")
-              .map((t) => (
-                <option key={t.code} value={t.code}>
-                  {t.code} ({(t.rateBasisPoints / 100).toLocaleString("de-DE")} %)
-                </option>
-              ))}
-          </select>
         </label>
       </div>
       <label className="block">

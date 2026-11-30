@@ -224,6 +224,16 @@ describe("Tabelle", () => {
     expect(html).toContain("schlägt Kategorie Zinserträge vor");
   });
 
+  it("AN: Ignorieren verlangt einen festen Grund; AUS: Bestandsdialog ohne Grund-Auswahl", () => {
+    const an = table([row({ direction: "DBIT", allocatedCents: 0 })], { catalog, direction: "DBIT" });
+    expect(an).toContain("Doppelt erfasst");
+    expect(an).toContain("Privatvorgänge bitte als Privat zuordnen");
+    expect(an).not.toContain("Privatumsatz");
+    expect(an).toContain("Periodenschluss");
+    const aus = table([row({ direction: "DBIT", allocatedCents: 0 })], null);
+    expect(aus).not.toContain("Doppelt erfasst");
+  });
+
   it("Rückgabe eigener Zahlung wird nie einer Kundenrechnung zugeordnet", () => {
     const html = table([row({ kind: "OWN_RETURN", direction: "CRDT", allocatedCents: 0 })], { catalog, direction: "ALL" });
     expect(html).toContain("Rückgabe einer eigenen Zahlung");
@@ -284,18 +294,18 @@ describe("Belege fehlen", () => {
   };
 
   it("Liste mit Vorschlag, Verknüpfen und Eigenbeleg; leere Liste mit Hinweis", () => {
-    const html = renderToStaticMarkup(<MissingReceiptsList rows={[missing]} nextCursor="abc" categories={[{ key: "BUEROBEDARF", name: "Bürobedarf" }]} taxCodes={catalog.taxCodes} />);
+    const html = renderToStaticMarkup(<MissingReceiptsList rows={[missing]} nextCursor="abc" />);
     expect(html).toContain("Bürobedarf");
     expect(html).toContain("Seit 12 Tagen ohne Beleg.");
     expect(html).toContain("ER-9");
     expect(html).toContain("Verknüpfen");
     expect(html).toContain("Eigenbeleg erstellen");
     expect(html).toContain("cursor=abc");
-    expect(renderToStaticMarkup(<MissingReceiptsList rows={[]} nextCursor={null} categories={[]} taxCodes={[]} />)).toContain("liegt ein Beleg vor");
+    expect(renderToStaticMarkup(<MissingReceiptsList rows={[]} nextCursor={null} />)).toContain("liegt ein Beleg vor");
   });
 
   it("Einnahmen ohne Eigenbeleg-Knopf", () => {
-    const html = renderToStaticMarkup(<MissingReceiptsList rows={[{ ...missing, direction: "IN", suggestions: [] }]} nextCursor={null} categories={[]} taxCodes={[]} />);
+    const html = renderToStaticMarkup(<MissingReceiptsList rows={[{ ...missing, direction: "IN", suggestions: [] }]} nextCursor={null} />);
     expect(html).not.toContain("Eigenbeleg erstellen");
     expect(html).toContain("Kein passender Beleg");
   });
@@ -304,8 +314,6 @@ describe("Belege fehlen", () => {
     const html = renderToStaticMarkup(
       <OwnReceiptForm
         target={{ source: "BANK", id: "asg1", day: "2472-05-20", amountCents: 5950, counterparty: "Papierhandel Muster", categoryKey: "BUEROBEDARF" }}
-        categories={[{ key: "BUEROBEDARF", name: "Bürobedarf" }]}
-        taxCodes={catalog.taxCodes}
         onDone={() => {}}
       />,
     );
@@ -315,7 +323,10 @@ describe("Belege fehlen", () => {
     expect(html).toContain("Papierhandel Muster");
     expect(html).toContain("mindestens 10 Zeichen");
     expect(html).toMatch(/disabled=""[^>]*>Eigenbeleg erstellen und verknüpfen/);
-    expect(html).toContain("VST19");
-    expect(html).not.toContain("UST19 (");
+    // Eigenbeleg ohne Vorsteuer: weder Steuerschluessel- noch Kategorie-Auswahl, fester Hinweis.
+    expect(html).not.toContain("Steuerschlüssel");
+    expect(html).not.toContain("VST19");
+    expect(html).not.toContain("<select");
+    expect(html).toContain("berechtigt nicht zum Vorsteuerabzug");
   });
 });
