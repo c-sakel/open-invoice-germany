@@ -1,5 +1,5 @@
 /**
- * Buchungsperioden: schliessen (der Reihe nach), wieder oeffnen, uebergeben, Aufgabenpruefung, Liste, ChangeLog. Testjahr 2441.
+ * Buchungsperioden: schliessen (der Reihe nach), wieder oeffnen, uebergeben, Aufgabenpruefung, Liste, ChangeLog. Testjahre 2441 und 2467.
  */
 import { describe, expect, it } from "vitest";
 import { dbInternal } from "@/lib/db";
@@ -9,6 +9,11 @@ import { AccountingError } from "@/domain/accounting/errors";
 import { closePeriod, handOverPeriod, listPeriods, reopenPeriod } from "@/domain/accounting/period";
 import { mkPostingInvoice, mkPostingOrg, pay, taskFor } from "../helpers/posting-fixtures";
 import { setupAccountingOrg } from "../helpers/accounting";
+import { randomUUID } from "node:crypto";
+import { assignBankTransaction } from "@/domain/accounting/bank/assign";
+import { createCashBook } from "@/domain/accounting/cash/book";
+import { addCashEntry } from "@/domain/accounting/cash/entry";
+import { mkAccountingTx, mkBankAccountingOrg } from "../helpers/bank-accounting";
 
 const NOW = new Date("2442-03-15T08:00:00.000Z");
 const D = (m: number, d: number) => new Date(Date.UTC(2441, m - 1, d, 10));
@@ -235,5 +240,50 @@ describe("Periodenliste", () => {
     expect(after[0]).toMatchObject({ status: "CLOSED", closedBy: "tester", handedOverBy: "kanzlei" });
     expect(after[0]?.closedAt).toBeInstanceOf(Date);
     expect(await code(listPeriods(o.orgId, { year: 1999 }))).toBe("VALIDATION");
+  });
+});
+
+describe("Hinweise zu Bank und Kasse (Testjahr 2467)", () => {
+  const N = new Date("2467-06-20T08:00:00.000Z");
+  const k = () => `k-${randomUUID()}`;
+
+  it("listPeriods und closePeriod zaehlen offene Bankumsaetze und fehlende Belege je Monat, ohne zu sperren", async () => {
+    const o = await mkBankAccountingOrg({ year: 2467, name: "Periode Bank Hinweise" });
+    await mkAccountingTx(o, { amountCents: 5000, day: "2467-01-10", direction: "CRDT" }); // offen, Januar
+    await mkAccountingTx(o, { amountCents: 700, day: "2467-01-11", direction: "DBIT", status: "PARTIAL" }); // teilweise offen
+    await mkAccountingTx(o, { amountCents: 100, day: "2467-01-11", direction: "CRDT", status: "MATCHED" });
+    await mkAccountingTx(o, { amountCents: 100, day: "2467-01-11", direction: "CRDT", status: "IGNORED" });
+    await mkAccountingTx(o, { amountCents: 100, day: "2467-01-11", direction: "CRDT", currency: "USD" });
+    await mkAccountingTx(o, { amountCents: 900, day: "2467-02-03", direction: "CRDT" }); // Februar
+    const bankTx = await mkAccountingTx(o, { amountCents: 1190, day: "2467-01-12", direction: "DBIT" });
+    await assignBankTransaction(o.orgId, bankTx, { expectedAllocatedCents: 0, idempotencyKey: k(), assignments: [{ target: "CATEGORY", categoryKey: "BUEROBEDARF", amountCents: 1190 }] }, "tester", { now: N, createdBy: "user" });
+    // Belegpflichtige Kategorie ohne Beleg auf der Bank und in der Kasse; Privatentnahme (ohne Belegpflicht) zaehlt nicht.
+    const bankTx2 = await mkAccountingTx(o, { amountCents: 500, day: "2467-01-13", direction: "DBIT" });
+    await assignBankTransaction(o.orgId, bankTx2, { expectedAllocatedCents: 0, idempotencyKey: k(), assignments: [{ target: "CATEGORY", categoryKey: "PRIVATENTNAHME", amountCents: 500 }] }, "tester", { now: N, createdBy: "user" });
+    const book = (await createCashBook(o.orgId, { name: "Ladenkasse" }, "t", { now: N })).id;
+    const cash = (direction: "IN" | "OUT", date: string, cents: number, categoryKey: string) =>
+      addCashEntry(o.orgId, { cashBookId: book, date, direction, amountCents: cents, categoryKey, text: "Kassenbuchung Muster", idempotencyKey: k() }, "t", { now: N });
+    await cash("IN", "2467-01-15", 50000, "PRIVATEINLAGE");
+    await cash("OUT", "2467-01-20", 2380, "BUEROBEDARF");
+    await cash("OUT", "2467-02-05", 1190, "BUEROBEDARF");
+
+    const list = await listPeriods(o.orgId, { year: 2467 });
+    expect(list[0]).toMatchObject({ month: 1, openBankTransactions: 2, missingReceipts: 2 });
+    expect(list[1]).toMatchObject({ month: 2, openBankTransactions: 1, missingReceipts: 1 });
+    expect(list[2]).toMatchObject({ openBankTransactions: 0, missingReceipts: 0 });
+
+    const r = await closePeriod(o.orgId, 2467, 1, "tester", { now: N });
+    expect(r).toMatchObject({ year: 2467, month: 1, openBankTransactions: 2, missingReceipts: 2 });
+    expect((await listPeriods(o.orgId, { year: 2467 }))[0]?.status).toBe("CLOSED");
+  });
+
+  it("zaehlt nichts vor dem Buchfuehrungsbeginn und trennt Firmen", async () => {
+    const o = await mkBankAccountingOrg({ year: 2467, name: "Periode Bank Beginn" });
+    await dbInternal.accountingSettings.update({ where: { orgId: o.orgId }, data: { bookkeepingStart: new Date("2467-01-10T00:00:00.000Z") }, select: { orgId: true } });
+    await mkAccountingTx(o, { amountCents: 100, day: "2467-01-09", direction: "CRDT" });
+    await mkAccountingTx(o, { amountCents: 100, day: "2467-01-10", direction: "CRDT" });
+    expect((await listPeriods(o.orgId, { year: 2467 }))[0]?.openBankTransactions).toBe(1);
+    const b = await mkBankAccountingOrg({ year: 2467, name: "Periode Bank Fremd" });
+    expect((await listPeriods(b.orgId, { year: 2467 }))[0]).toMatchObject({ openBankTransactions: 0, missingReceipts: 0 });
   });
 });

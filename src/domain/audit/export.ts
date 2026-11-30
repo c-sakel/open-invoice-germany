@@ -18,6 +18,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { ZipWriter } from "@/lib/zip/writer";
 import { getArchivedInvoiceFile } from "@/domain/invoice/archive-read";
 import { getIncomingFile } from "@/domain/incoming/files";
+import { readArchiveFile, sha256Hex } from "@/lib/archive/storage";
 import { AUDIT_EXPORT_MAX_INCOMING, AUDIT_EXPORT_MAX_INCOMING_BYTES, AUDIT_EXPORT_PER_MINUTE } from "@/domain/incoming/limits";
 import { effectiveHeader, hasSeparateXml, incomingStem, INCOMING_EXPORT_SELECT, originalExtension, separateXmlFileName } from "@/domain/incoming/export-rows";
 import { berlinDayEnd, berlinMidnight, berlinParts } from "@/lib/berlin-time";
@@ -39,6 +40,8 @@ import { buildIndexXml, GDPDU_DTD, GDPDU_DTD_FILENAME } from "./gdpdu/index-xml"
 export const AUDIT_EXPORT_MAX_INVOICES = 20000;
 /** Hoechstzahl Journalbuchungen je Export (Buchungsdatum im Zeitraum). */
 export const AUDIT_EXPORT_MAX_JOURNAL = 200000;
+/** Hoechstgroesse der archivierten Kontoauszuege je Export (wie `eingang/`). */
+export const AUDIT_EXPORT_MAX_STATEMENT_BYTES = AUDIT_EXPORT_MAX_INCOMING_BYTES;
 const JOURNAL_PAGE = 300;
 const INVOICE_PAGE = 500;
 const CHANGELOG_PAGE = 1000;
@@ -69,6 +72,15 @@ export class AuditExportPendingError extends Error {
     );
     this.name = "AuditExportPendingError";
     this.pending = pending;
+  }
+}
+
+/** Ein archivierter Kontoauszug fehlt oder weicht von seiner Pruefsumme ab: der Export bricht ab (fail-closed). */
+export class AuditExportStatementError extends Error {
+  readonly status = 500;
+  constructor() {
+    super("Ein archivierter Kontoauszug fehlt oder stimmt nicht mit seiner Prüfsumme überein. Der Export wurde abgebrochen.");
+    this.name = "AuditExportStatementError";
   }
 }
 
@@ -138,6 +150,33 @@ const PERIOD_COLUMNS: readonly CsvColumn[] = [
   dt("uebergeben_am"), t("uebergeben_von"), t("nachtrag_offen"),
 ];
 
+// Bank und Kasse (nur wenn Journalbuchungen existieren). Daten unveraendert, Tage als Berliner Kalendertag, Zeitstempel UTC.
+const BANK_TX_COLUMNS: readonly CsvColumn[] = [
+  t("umsatz_id"), t("konto_iban"), date("buchungstag"), date("wertstellung"), t("richtung"), amount("betrag"), t("waehrung"), t("gegenseite"), t("gegenkonto_iban"), t("verwendungszweck"),
+  t("end_to_end_id"), t("bankreferenz"), t("bankbuchungsschluessel"), t("rueckgabegrund"), t("art"), t("status"), amount("zugeordnet"), t("ignoriert_grund"), t("ignoriert_von"), dt("ignoriert_am"),
+  t("import_id"), t("auszugsdatei"), dt("erfasst_am"),
+];
+const BANK_ASSIGNMENT_COLUMNS: readonly CsvColumn[] = [
+  t("zuordnung_id"), t("umsatz_id"), t("art"), t("ziel"), amount("betrag"), t("kategorie"), t("steuerschluessel"), t("eingang_id"), t("eingang_zahlung_id"), t("buchung"),
+  t("gegenumsatz_id"), t("regel_id"), t("aufhebung_von"), t("grund"), t("text"), t("erfasst_von"), dt("erfasst_am"),
+];
+const BANK_BALANCE_COLUMNS: readonly CsvColumn[] = [
+  t("import_id"), t("konto_iban"), t("auszug"), t("saldoart"), date("saldodatum"), amount("saldo"), t("waehrung"), dt("erfasst_am"),
+];
+const BANK_RULE_COLUMNS: readonly CsvColumn[] = [
+  t("regel_id"), t("name"), int("prioritaet"), t("aktiv"), t("archiviert"), t("richtung"), t("konto_iban"), t("gegenkonto_iban_hmac"), t("text_enthaelt"), amount("betrag_min"), amount("betrag_max"),
+  t("kategorie"), t("steuerschluessel"), t("autobuchung"), amount("autobuchung_max"), dt("autobuchung_seit"), t("erstellt_von"), t("geaendert_von"), dt("erstellt_am"), dt("geaendert_am"),
+];
+const BANK_RULE_HIT_COLUMNS: readonly CsvColumn[] = [t("treffer_id"), t("regel_id"), t("umsatz_id"), t("ergebnis"), t("grund"), t("zuordnung_id"), dt("erfasst_am")];
+const CASH_BOOK_COLUMNS: readonly CsvColumn[] = [t("kassenbuch_id"), t("name"), int("konto"), t("waehrung"), t("archiviert"), t("erstellt_von"), dt("erstellt_am")];
+const CASH_ENTRY_COLUMNS: readonly CsvColumn[] = [
+  t("kassenbuch_id"), int("nr"), date("datum"), t("richtung"), amount("betrag"), t("art"), t("kategorie"), t("steuerschluessel"), t("text"), t("buchung"), int("storno_von_nr"),
+  t("zuordnung_id"), t("erfasst_von"), dt("erfasst_am"),
+];
+const CASH_COUNT_COLUMNS: readonly CsvColumn[] = [
+  t("kassenbuch_id"), date("datum"), amount("gezaehlt"), amount("buchbestand"), amount("differenz"), int("differenz_nr"), t("bemerkung"), t("erfasst_von"), dt("erfasst_am"),
+];
+
 type TableDef = { file: string; name: string; description: string; columns: readonly CsvColumn[] };
 
 const JOURNAL_TABLES: readonly TableDef[] = [
@@ -148,6 +187,17 @@ const JOURNAL_TABLES: readonly TableDef[] = [
   { file: "kontierung.csv", name: "Kontierung Eingangsbelege", description: "Kontierung gebuchter Eingangsbelege (Buchungsdatum im Zeitraum)", columns: ALLOCATION_COLUMNS },
   { file: "eingang_zahlungen.csv", name: "Zahlungen Eingangsbelege", description: "Zahlungen und Rueckbuchungen zu Eingangsbelegen (Buchungsdatum im Zeitraum)", columns: INCOMING_PAYMENT_COLUMNS },
   { file: "perioden.csv", name: "Buchungsperioden", description: "Geschlossene, wieder geoeffnete und uebergebene Buchungsmonate im Zeitraum", columns: PERIOD_COLUMNS },
+];
+
+export const BANK_CASH_TABLES: readonly TableDef[] = [
+  { file: "bank_umsaetze.csv", name: "Bankumsaetze", description: "Importierte Bankumsaetze mit Buchungstag im Zeitraum (Gutschriften und Belastungen, unveraendert uebernommen); auszugsdatei nennt die archivierte Auszugsdatei im Ordner kontoauszuege/", columns: BANK_TX_COLUMNS },
+  { file: "bank_zuordnungen.csv", name: "Bankzuordnungen", description: "Zuordnungen der Bankumsaetze des Zeitraums (art ASSIGN) und ihre Aufhebungen (art UNDO, aufhebung_von nennt die aufgehobene Zuordnung); buchung = Journalbuchung jahr-nr", columns: BANK_ASSIGNMENT_COLUMNS },
+  { file: "bank_salden.csv", name: "Banksalden", description: "Salden aus den Kontoauszuegen mit Saldodatum im Zeitraum (OPBD Anfang, CLBD Schluss, ITBD Zwischen, CLAV verfuegbar, PRCD Vortag, ITAV Zwischen verfuegbar)", columns: BANK_BALANCE_COLUMNS },
+  { file: "bank_regeln.csv", name: "Bankregeln", description: "Zuordnungsregeln der Firma (aktueller Stand; Autobuchungen tragen ihre Regel in bank_zuordnungen.csv)", columns: BANK_RULE_COLUMNS },
+  { file: "bank_regeltreffer.csv", name: "Bankregeltreffer", description: "Trefferprotokoll der Regeln zu den Bankumsaetzen des Zeitraums (ergebnis SUGGESTED, AUTO_BOOKED, AUTO_SKIPPED)", columns: BANK_RULE_HIT_COLUMNS },
+  { file: "kassen.csv", name: "Kassenbuecher", description: "Kassenbuecher der Firma mit Kassenkonto (aktueller Stand)", columns: CASH_BOOK_COLUMNS },
+  { file: "kassenbuch.csv", name: "Kassenbuch", description: "Kasseneintraege mit Datum im Zeitraum (lueckenlos je Kassenbuch nummeriert; Korrekturen als Gegeneintrag, storno_von_nr nennt den korrigierten Eintrag)", columns: CASH_ENTRY_COLUMNS },
+  { file: "kassenzaehlungen.csv", name: "Kassenzaehlungen", description: "Kassenzaehlungen (Kassensturz) mit Datum im Zeitraum; differenz_nr nennt den Ausgleichseintrag in kassenbuch.csv", columns: CASH_COUNT_COLUMNS },
 ];
 
 const TABLES: readonly TableDef[] = [
@@ -237,6 +287,13 @@ const README = [
   "je Buchung ist die Summe der Soll-Zeilen gleich der Summe der Haben-Zeilen. Die Spalte grund in journal.csv nennt die",
   "Pflichtbegruendung (Handbuchung, Storno, Buchung von Hand bei der Klaerung). Die Spalte sha256 ist die interne",
   "Pruefsumme der Buchung (gebildet ueber interne Ids); die Unveraenderlichkeit belegt kettenpruefung.txt.",
+  "",
+  "Sind Journalbuchungen vorhanden, liegen zusaetzlich bank_umsaetze.csv, bank_zuordnungen.csv, bank_salden.csv, bank_regeln.csv,",
+  "bank_regeltreffer.csv, kassen.csv, kassenbuch.csv und kassenzaehlungen.csv bei (Umsaetze, Zuordnungen, Regeltreffer, Kassenbucheintraege",
+  "und -zaehlungen mit Datum im Zeitraum; Regeln und Kassenbuecher im aktuellen Stand). Die archivierten Kontoauszuege des Zeitraums liegen",
+  "unveraendert im Ordner kontoauszuege/ (Dateiname = SHA-256 des Inhalts); bank_umsaetze.csv nennt je Umsatz die Auszugsdatei. Zuordnungen",
+  "verweisen ueber die Spalte buchung (jahr-nr) auf journal.csv; eine Aufhebung ist eine eigene Zeile (art UNDO), keine Aenderung der alten.",
+  "Die Werte sind unveraendert uebernommen (ohne Formelschutz).",
   "",
   "Datumsspalten (Beleg-, Liefer-, Faelligkeits-, Zahlungs-, Mahn- und Buchungsdatum) sind Berliner Kalendertage; der",
   "Zeitraum der Rechnungen gilt ebenso nach Berliner Kalendertagen. Zeitstempel (Spalten ..._am, at) stehen in UTC.",
@@ -419,11 +476,224 @@ async function writeJournalTables(
   }
 }
 
+/** Bytes der archivierten Auszuege eines Imports: [{sha256, path, size}] aus archiveJson (fremde/defekte Formen -> leer). */
+function parseArchiveJson(json: string | null): { sha256: string; path: string; size: number }[] {
+  if (!json) return [];
+  try {
+    const parsed: unknown = JSON.parse(json);
+    if (!Array.isArray(parsed)) return [];
+    const out: { sha256: string; path: string; size: number }[] = [];
+    for (const item of parsed) {
+      if (typeof item !== "object" || item === null) continue;
+      const rec = item as Record<string, unknown>;
+      if (typeof rec.sha256 === "string" && /^[0-9a-f]{64}$/.test(rec.sha256) && typeof rec.path === "string" && typeof rec.size === "number") {
+        out.push({ sha256: rec.sha256, path: rec.path, size: rec.size });
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+const statementName = (sha256: string): string => `kontoauszuege/${sha256}.xml`;
+
+type Window = { gte: Date; lte: Date };
+
+/** Importe mit archivierten Auszuegen, die Umsaetze oder den Zeitraum des Exports betreffen. */
+function statementImportWhere(orgId: string, window: Window) {
+  return {
+    orgId,
+    archiveJson: { not: null },
+    OR: [{ transactions: { some: { bookingDate: window } } }, { periodFrom: { lte: window.lte }, periodTo: { gte: window.gte } }],
+  };
+}
+
+/** Eindeutige archivierte Auszuege des Zeitraums (nach SHA-256) mit Summe der Bytes laut Archivvermerk. */
+async function statementFiles(orgId: string, window: Window): Promise<{ files: Map<string, { path: string; size: number }>; bytes: number }> {
+  const files = new Map<string, { path: string; size: number }>();
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await dbInternal.bankStatementImport.findMany({
+      where: statementImportWhere(orgId, window),
+      orderBy: { id: "asc" },
+      take: 200,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      select: { id: true, archiveJson: true },
+    });
+    if (page.length === 0) break;
+    cursor = page[page.length - 1].id;
+    for (const imp of page) for (const f of parseArchiveJson(imp.archiveJson)) if (!files.has(f.sha256)) files.set(f.sha256, { path: f.path, size: f.size });
+    if (page.length < 200) break;
+  }
+  let bytes = 0;
+  for (const f of files.values()) bytes += f.size;
+  return { files, bytes };
+}
+
+/** Schreibt die Bank- und Kassentabellen (seitenweise, Speicher flach). */
+async function writeBankCashTables(orgId: string, window: Window, add: (file: string, values: CsvValue[]) => Promise<void>): Promise<void> {
+  const PAGE = 500;
+  const archiveOf = new Map<string, string>();
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await dbInternal.bankTransaction.findMany({
+      where: { orgId, bookingDate: window },
+      orderBy: [{ bookingDate: "asc" }, { id: "asc" }],
+      take: PAGE,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      select: {
+        id: true, accountIban: true, bookingDate: true, valueDate: true, direction: true, amountCents: true, currency: true, counterpartyName: true, counterpartyIban: true, remittance: true,
+        endToEndId: true, acctSvcrRef: true, bankTxCode: true, returnReason: true, kind: true, status: true, allocatedCents: true, ignoredReason: true, ignoredBy: true, ignoredAt: true,
+        importId: true, createdAt: true, import: { select: { archiveJson: true } },
+      },
+    });
+    if (page.length === 0) break;
+    cursor = page[page.length - 1].id;
+    for (const r of page) {
+      let files = archiveOf.get(r.importId);
+      if (files === undefined) {
+        files = parseArchiveJson(r.import.archiveJson).map((f) => statementName(f.sha256)).join(",");
+        archiveOf.set(r.importId, files);
+      }
+      await add("bank_umsaetze.csv", [
+        r.id, r.accountIban, formatBerlinDayDe(r.bookingDate), d(r.valueDate), r.direction, formatCentsDe(r.amountCents), r.currency, r.counterpartyName, r.counterpartyIban, r.remittance,
+        r.endToEndId, r.acctSvcrRef, r.bankTxCode, r.returnReason, r.kind, r.status, formatCentsDe(r.allocatedCents), r.ignoredReason, r.ignoredBy,
+        r.ignoredAt ? formatDateTimeDe(r.ignoredAt) : null, r.importId, files === "" ? null : files, formatDateTimeDe(r.createdAt),
+      ]);
+    }
+    if (page.length < PAGE) break;
+  }
+
+  let cursor2: string | undefined;
+  for (;;) {
+    const page = await dbInternal.bankAssignment.findMany({
+      where: { orgId, transaction: { bookingDate: window } },
+      orderBy: [{ transaction: { bookingDate: "asc" } }, { createdAt: "asc" }, { id: "asc" }],
+      take: PAGE,
+      ...(cursor2 ? { cursor: { id: cursor2 }, skip: 1 } : {}),
+      select: {
+        id: true, transactionId: true, kind: true, target: true, amountCents: true, categoryKey: true, taxCode: true, incomingInvoiceId: true, incomingPaymentId: true,
+        counterpartTransactionId: true, ruleId: true, refAssignmentId: true, reason: true, text: true, createdBy: true, createdAt: true,
+        journalEntry: { select: { fiscalYear: true, seq: true } },
+      },
+    });
+    if (page.length === 0) break;
+    cursor2 = page[page.length - 1].id;
+    for (const a of page) {
+      await add("bank_zuordnungen.csv", [
+        a.id, a.transactionId, a.kind, a.target, formatCentsDe(a.amountCents), a.categoryKey, a.taxCode, a.incomingInvoiceId, a.incomingPaymentId, entryRef(a.journalEntry),
+        a.counterpartTransactionId, a.ruleId, a.refAssignmentId, a.reason, a.text, a.createdBy, formatDateTimeDe(a.createdAt),
+      ]);
+    }
+    if (page.length < PAGE) break;
+  }
+
+  let cursor3: string | undefined;
+  for (;;) {
+    const page = await dbInternal.bankStatementBalance.findMany({
+      where: { orgId, balanceDate: window },
+      orderBy: [{ balanceDate: "asc" }, { id: "asc" }],
+      take: PAGE,
+      ...(cursor3 ? { cursor: { id: cursor3 }, skip: 1 } : {}),
+      select: { id: true, importId: true, accountIban: true, statementRef: true, code: true, balanceDate: true, amountCents: true, currency: true, createdAt: true },
+    });
+    if (page.length === 0) break;
+    cursor3 = page[page.length - 1].id;
+    for (const b of page) {
+      await add("bank_salden.csv", [b.importId, b.accountIban, b.statementRef, b.code, formatBerlinDayDe(b.balanceDate), formatCentsDe(b.amountCents), b.currency, formatDateTimeDe(b.createdAt)]);
+    }
+    if (page.length < PAGE) break;
+  }
+
+  for (const r of await dbInternal.bankRule.findMany({
+    where: { orgId },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: {
+      id: true, name: true, priority: true, active: true, archived: true, direction: true, accountIban: true, counterpartyIbanHash: true, textContains: true, amountMinCents: true,
+      amountMaxCents: true, categoryKey: true, taxCode: true, autoBook: true, autoBookMaxCents: true, autoBookEnabledAt: true, createdBy: true, updatedBy: true, createdAt: true, updatedAt: true,
+    },
+  })) {
+    await add("bank_regeln.csv", [
+      r.id, r.name, r.priority, yn(r.active), yn(r.archived), r.direction, r.accountIban, r.counterpartyIbanHash, r.textContains,
+      r.amountMinCents === null ? null : formatCentsDe(r.amountMinCents), r.amountMaxCents === null ? null : formatCentsDe(r.amountMaxCents), r.categoryKey, r.taxCode, yn(r.autoBook),
+      r.autoBookMaxCents === null ? null : formatCentsDe(r.autoBookMaxCents), r.autoBookEnabledAt ? formatDateTimeDe(r.autoBookEnabledAt) : null, r.createdBy, r.updatedBy,
+      formatDateTimeDe(r.createdAt), formatDateTimeDe(r.updatedAt),
+    ]);
+  }
+
+  let cursor4: string | undefined;
+  for (;;) {
+    const page = await dbInternal.bankRuleHit.findMany({
+      where: { orgId, transaction: { bookingDate: window } },
+      orderBy: [{ transaction: { bookingDate: "asc" } }, { createdAt: "asc" }, { id: "asc" }],
+      take: PAGE,
+      ...(cursor4 ? { cursor: { id: cursor4 }, skip: 1 } : {}),
+      select: { id: true, ruleId: true, transactionId: true, outcome: true, reasonCode: true, assignmentId: true, createdAt: true },
+    });
+    if (page.length === 0) break;
+    cursor4 = page[page.length - 1].id;
+    for (const h of page) await add("bank_regeltreffer.csv", [h.id, h.ruleId, h.transactionId, h.outcome, h.reasonCode, h.assignmentId, formatDateTimeDe(h.createdAt)]);
+    if (page.length < PAGE) break;
+  }
+
+  for (const b of await dbInternal.cashBook.findMany({
+    where: { orgId },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { id: true, name: true, currency: true, archived: true, createdBy: true, createdAt: true, ledgerAccount: { select: { number: true } } },
+  })) {
+    await add("kassen.csv", [b.id, b.name, b.ledgerAccount.number, b.currency, yn(b.archived), b.createdBy, formatDateTimeDe(b.createdAt)]);
+  }
+
+  let cursor5: string | undefined;
+  for (;;) {
+    const page = await dbInternal.cashEntry.findMany({
+      where: { orgId, entryDate: window },
+      orderBy: [{ cashBookId: "asc" }, { seq: "asc" }],
+      take: PAGE,
+      ...(cursor5 ? { cursor: { id: cursor5 }, skip: 1 } : {}),
+      select: {
+        id: true, cashBookId: true, seq: true, entryDate: true, direction: true, amountCents: true, kind: true, categoryKey: true, taxCode: true, text: true, bankAssignmentId: true,
+        createdBy: true, createdAt: true, journalEntry: { select: { fiscalYear: true, seq: true } }, reversesCashEntry: { select: { seq: true } },
+      },
+    });
+    if (page.length === 0) break;
+    cursor5 = page[page.length - 1].id;
+    for (const e of page) {
+      await add("kassenbuch.csv", [
+        e.cashBookId, e.seq, formatBerlinDayDe(e.entryDate), e.direction, formatCentsDe(e.amountCents), e.kind, e.categoryKey, e.taxCode, e.text, entryRef(e.journalEntry),
+        e.reversesCashEntry?.seq ?? null, e.bankAssignmentId, e.createdBy, formatDateTimeDe(e.createdAt),
+      ]);
+    }
+    if (page.length < PAGE) break;
+  }
+
+  let cursor6: string | undefined;
+  for (;;) {
+    const page = await dbInternal.cashCount.findMany({
+      where: { orgId, countDate: window },
+      orderBy: [{ cashBookId: "asc" }, { countDate: "asc" }, { id: "asc" }],
+      take: PAGE,
+      ...(cursor6 ? { cursor: { id: cursor6 }, skip: 1 } : {}),
+      select: { id: true, cashBookId: true, countDate: true, countedCents: true, bookBalanceCents: true, differenceCents: true, note: true, createdBy: true, createdAt: true, differenceEntry: { select: { seq: true } } },
+    });
+    if (page.length === 0) break;
+    cursor6 = page[page.length - 1].id;
+    for (const c of page) {
+      await add("kassenzaehlungen.csv", [
+        c.cashBookId, formatBerlinDayDe(c.countDate), formatCentsDe(c.countedCents), formatCentsDe(c.bookBalanceCents), formatCentsDe(c.differenceCents), c.differenceEntry?.seq ?? null,
+        c.note, c.createdBy, formatDateTimeDe(c.createdAt),
+      ]);
+    }
+    if (page.length < PAGE) break;
+  }
+}
+
 export async function buildAuditExport(
   orgId: string,
   range: { from: Date; to: Date },
   out: Writable,
-  opts: { maxInvoices?: number; maxPending?: number; maxIncoming?: number; maxIncomingBytes?: number; maxJournal?: number } = {},
+  opts: { maxInvoices?: number; maxPending?: number; maxIncoming?: number; maxIncomingBytes?: number; maxJournal?: number; maxStatementBytes?: number } = {},
 ): Promise<{ invoices: number }> {
   const max = opts.maxInvoices ?? AUDIT_EXPORT_MAX_INVOICES;
   const maxPending = opts.maxPending ?? AUDIT_EXPORT_MAX_PENDING;
@@ -469,7 +739,20 @@ export async function buildAuditExport(
     const maxJournal = opts.maxJournal ?? AUDIT_EXPORT_MAX_JOURNAL;
     if (journalCount > maxJournal) throw new AuditExportTooLargeError(journalCount, maxJournal, "Journalbuchungen");
   }
-  const tables: readonly TableDef[] = withJournal ? [...TABLES, ...JOURNAL_TABLES] : TABLES;
+  // Bank und Kasse: nur mit Buchungen; Auszuege des Zeitraums mit Byte-Grenze wie eingang/.
+  let statements: Map<string, { path: string; size: number }> = new Map();
+  if (withJournal) {
+    const bankCount = await dbInternal.bankTransaction.count({ where: { orgId, bookingDate: bookingWhere.bookingDate } });
+    const maxJournal = opts.maxJournal ?? AUDIT_EXPORT_MAX_JOURNAL;
+    if (bankCount > maxJournal) throw new AuditExportTooLargeError(bankCount, maxJournal, "Bankumsätze");
+    const found = await statementFiles(orgId, bookingWhere.bookingDate);
+    const maxStatementBytes = opts.maxStatementBytes ?? AUDIT_EXPORT_MAX_STATEMENT_BYTES;
+    if (found.bytes > maxStatementBytes) {
+      throw new AuditExportTooLargeError(Math.ceil(found.bytes / MIB), Math.floor(maxStatementBytes / MIB), "MB archivierte Kontoauszüge");
+    }
+    statements = found.files;
+  }
+  const tables: readonly TableDef[] = withJournal ? [...TABLES, ...JOURNAL_TABLES, ...BANK_CASH_TABLES] : TABLES;
 
   const org = await dbInternal.organization.findUnique({ where: { id: orgId }, select: { legalName: true, city: true } });
   const zip = new ZipWriter(out);
@@ -614,7 +897,16 @@ export async function buildAuditExport(
     if (page.length < 200) break;
   }
 
-  if (withJournal) await writeJournalTables(orgId, bookingWhere, add);
+  if (withJournal) {
+    await writeJournalTables(orgId, bookingWhere, add);
+    await writeBankCashTables(orgId, bookingWhere.bookingDate, add);
+    // Archivierte Kontoauszuege: Bytes werden gegen den Archivvermerk (SHA-256) geprueft, sonst Abbruch.
+    for (const [sha256, f] of [...statements.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+      const bytes = await readArchiveFile(f.path);
+      if (bytes === null || sha256Hex(bytes) !== sha256) throw new AuditExportStatementError();
+      await zip.addFile(statementName(sha256), bytes);
+    }
+  }
 
   // Kettenpruefung NACH dem Archivieren (die Archivierung schreibt ChangeLog-Eintraege).
   const chain = await verifyOrgChain(orgId, "EXPORT");
@@ -689,7 +981,7 @@ export async function buildAuditExport(
 export async function buildAuditExportFile(
   orgId: string,
   range: { from: Date; to: Date },
-  opts: { maxInvoices?: number; maxPending?: number; maxIncoming?: number; maxIncomingBytes?: number; maxJournal?: number } = {},
+  opts: { maxInvoices?: number; maxPending?: number; maxIncoming?: number; maxIncomingBytes?: number; maxJournal?: number; maxStatementBytes?: number } = {},
 ): Promise<{ path: string; invoices: number }> {
   rateLimit(`audit-export:${orgId}`, { limit: AUDIT_EXPORT_PER_MINUTE, windowMs: 60_000 });
   const dir = await mkdtemp(path.join(os.tmpdir(), "oig-audit-export-"));

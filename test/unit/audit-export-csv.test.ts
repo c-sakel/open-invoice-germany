@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { uniqueFileStem } from "@/domain/audit/export";
+import { BANK_CASH_TABLES, uniqueFileStem } from "@/domain/audit/export";
 import { csvRow, formatCentsDe, formatDateDe, formatMilliCentsDe, formatMilliDe } from "@/domain/audit/export-csv";
 import { buildIndexXml, GDPDU_DTD } from "@/domain/audit/gdpdu/index-xml";
 import { auditExportQuerySchema, auditExportRange } from "@/schemas/audit";
@@ -87,5 +87,22 @@ describe("index.xml fuer Journaltabellen", () => {
     expect(xml).toContain("<URL>journal.csv</URL>");
     expect(xml).toContain("<Name>buchungsdatum</Name>");
     expect((xml.match(/<VariableColumn>/g) ?? []).length).toBe(4);
+  });
+});
+
+describe("index.xml fuer Bank- und Kassentabellen", () => {
+  it("acht Tabellen mit Beschreibung, eindeutigen Spalten und DTD-konformem Aufbau", () => {
+    expect(BANK_CASH_TABLES.map((x) => x.file)).toEqual([
+      "bank_umsaetze.csv", "bank_zuordnungen.csv", "bank_salden.csv", "bank_regeln.csv", "bank_regeltreffer.csv", "kassen.csv", "kassenbuch.csv", "kassenzaehlungen.csv",
+    ]);
+    for (const tbl of BANK_CASH_TABLES) {
+      expect(tbl.description.length, tbl.file).toBeGreaterThan(20);
+      const names = tbl.columns.map((c) => c.name);
+      expect(new Set(names).size, tbl.file).toBe(names.length);
+    }
+    const xml = buildIndexXml({ supplierName: "X", supplierLocation: "Y", comment: "c", tables: BANK_CASH_TABLES });
+    expect((xml.match(/<Table>/g) ?? []).length).toBe(8);
+    for (const tbl of BANK_CASH_TABLES) expect(xml).toContain(`<URL>${tbl.file}</URL>`);
+    expect(xml).toContain("<Name>auszugsdatei</Name>");
   });
 });
