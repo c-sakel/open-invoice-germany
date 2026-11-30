@@ -248,7 +248,7 @@ describe("Perioden", () => {
     expect(msg).toEqual({ ok: false, error: "In der Buchungsperiode gibt es noch 1 offene und 0 blockierte Buchungsaufgaben. Bitte zuerst unter „Buchungen klären“ erledigen." });
     await runPostingTasks({ orgId: o.orgId, now: NOW });
     expect((await task(o, inv.id)).status).toBe("POSTED");
-    expect(await closePeriodCore(o.orgId, ACTOR, { year: Y, month: 1 }, { now: NOW })).toEqual({ ok: true, data: { unbookedDocuments: 0, openBankTransactions: 0, missingReceipts: 0, ignoredBankTransactions: 0 } });
+    expect(await closePeriodCore(o.orgId, ACTOR, { year: Y, month: 1 }, { now: NOW })).toEqual({ ok: true, data: { unbookedDocuments: 0, openBankTransactions: 0, missingReceipts: 0, ignoredBankTransactions: 0, assetCandidates: 0 } });
 
     // Eingabeprüfung
     expect(await closePeriodCore(o.orgId, ACTOR, { year: Y, month: 13 })).toEqual({ ok: false, error: "Monat: 1 bis 12" });
