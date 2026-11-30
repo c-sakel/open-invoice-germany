@@ -170,9 +170,9 @@ export async function dismissTaskAction(input: unknown): Promise<UiResult<{ id: 
 }
 
 /** Zaehler der Navigation (blockierte Aufgaben); ohne gueltigen Ursprung 0. */
-export async function loadClarifyCountAction(): Promise<number> {
+export async function loadClarifyCountAction(): Promise<{ enabled: boolean; count: number }> {
   const g = await guard();
-  if (!g) return 0;
+  if (!g) return { enabled: false, count: 0 };
   return clarifyCountCore(g.orgId);
 }
 

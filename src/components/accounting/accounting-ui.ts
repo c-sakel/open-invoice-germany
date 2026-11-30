@@ -296,6 +296,20 @@ export interface ManualLineRow {
   side: "D" | "C";
   amount: string;
   taxCode: string;
+  /** Bemessungsgrundlage als positiver Betrag; das Vorzeichen setzt `buildResolveLines` (Haben erhöht, Soll mindert). */
+  base?: string;
+  /** Id einer Buchung, deren offenen Posten die Zeile ausgleicht (nur Zahlungsaufgaben). */
+  settles?: string;
+}
+
+export interface LineAccountInfo {
+  number: number;
+  systemKey?: string | null;
+}
+
+/** Umsatzsteuerkonto mit Pflicht-Bemessungsgrundlage (nicht das Konto "nicht fällig"). */
+export function requiresVatBase(systemKey: string | null | undefined): boolean {
+  return typeof systemKey === "string" && systemKey.startsWith("VAT_OUT_") && !systemKey.startsWith("VAT_OUT_NOT_DUE_");
 }
 
 /** Summenprüfung des Zeileneditors: ungültige oder leere Beträge zählen als 0. */
@@ -316,19 +330,38 @@ export interface ResolveLineInput {
   side: "D" | "C";
   amountCents: number;
   taxCode?: string;
+  vatBaseCents?: number;
+  settlesEntryId?: string;
 }
 
 export type BuiltResolveLines = { ok: true; lines: ResolveLineInput[] } | { ok: false; error: string };
 
 /** Zeilen des Editors -> Eingabe der Handauflösung. Unvollständige Zeilen ergeben einen deutschen Hinweis; ganz leere Zeilen werden übersprungen. */
-export function buildResolveLines(rows: readonly ManualLineRow[]): BuiltResolveLines {
+export function buildResolveLines(rows: readonly ManualLineRow[], accounts: readonly LineAccountInfo[] = []): BuiltResolveLines {
   const lines: ResolveLineInput[] = [];
   for (const r of rows) {
     if (r.account.trim() === "" && r.amount.trim() === "" && r.taxCode === "") continue;
     const accountNumber = /^\d{1,8}$/.test(r.account.trim()) ? Number(r.account.trim()) : 0;
     const amountCents = parseEuroInput(r.amount);
     if (accountNumber < 1 || amountCents === null || amountCents < 1) return { ok: false, error: "Zeile: Konto (Nummer) und Betrag größer 0 (z. B. 1.234,56) prüfen." };
-    lines.push({ accountNumber, side: r.side, amountCents, ...(r.taxCode !== "" ? { taxCode: r.taxCode } : {}) });
+    const baseText = (r.base ?? "").trim();
+    let vatBaseCents: number | undefined;
+    if (baseText !== "") {
+      const b = parseEuroInput(baseText);
+      if (b === null) return { ok: false, error: "Bemessungsgrundlage: Betrag prüfen (z. B. 1.234,56)." };
+      vatBaseCents = r.side === "C" ? b : -b;
+    } else if (r.taxCode !== "" && requiresVatBase(accounts.find((a) => a.number === accountNumber)?.systemKey)) {
+      return { ok: false, error: "Umsatzsteuerzeile: Bemessungsgrundlage (Nettobetrag) angeben." };
+    }
+    if (vatBaseCents !== undefined && r.taxCode === "") return { ok: false, error: "Bemessungsgrundlage nur zusammen mit einem Steuerschlüssel angeben." };
+    lines.push({
+      accountNumber,
+      side: r.side,
+      amountCents,
+      ...(r.taxCode !== "" ? { taxCode: r.taxCode } : {}),
+      ...(vatBaseCents !== undefined ? { vatBaseCents } : {}),
+      ...(r.settles ? { settlesEntryId: r.settles } : {}),
+    });
   }
   if (lines.length < 2) return { ok: false, error: "Mindestens zwei Zeilen angeben." };
   const b = lineBalance(rows);
@@ -344,6 +377,8 @@ export interface ClarifyRowDto {
   reasonText: string | null;
   hint: string | null;
   actions: readonly ClarifyAction[];
+  /** Buchungen der zugehörigen Rechnung, die eine Zahlungszeile ausgleichen kann (nur Zahlungsaufgaben). */
+  settleOptions?: readonly { id: string; label: string }[];
   attempts: number;
   ageDays: number;
   /** Berliner Tag des Wiederholungszeitpunkts (Wartezeit nach wiederholtem Fehler) oder null. */

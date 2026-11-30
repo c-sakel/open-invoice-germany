@@ -15,7 +15,7 @@ import {
 } from "@/app/actions/accounting";
 import { formatCents } from "@/lib/money";
 import { ErrorBanner, inputCls } from "@/components/forms/fields";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { CLARIFY_ACTION_LABEL, clarifyGuide, type ClarifyAction } from "@/domain/accounting/clarify-texts";
 import { POSTING_REASON } from "@/domain/accounting/constants";
@@ -29,7 +29,9 @@ interface Props {
   counts: { total: number; pending: number; byReason: Readonly<Record<string, number>> };
   /** Gewählter Grund (Filter) oder null. */
   reason: string | null;
-  accounts: readonly { number: number; name: string }[];
+  accounts: readonly { number: number; name: string; systemKey?: string | null }[];
+  /** Fehlende Systemkonten des Kontenrahmens (Steuer-, Skonto-, Geldkonten ohne Nummer). */
+  systemGaps?: readonly { systemKey: string; name: string; kind: LedgerKind }[];
   /** Buchhaltung eingerichtet und eingeschaltet. */
   enabled: boolean;
 }
@@ -37,7 +39,7 @@ interface Props {
 const BLOCKED_REASONS: readonly string[] = POSTING_REASON.BLOCKED;
 
 /** Liste "Buchungen klären": Filter je Grund, Zeilen mit Grundtext, Quelle, Alter und den erlaubten Aktionen. */
-export function ClarifyList({ rows, counts, reason, accounts, enabled }: Props) {
+export function ClarifyList({ rows, counts, reason, accounts, systemGaps = [], enabled }: Props) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -104,7 +106,7 @@ export function ClarifyList({ rows, counts, reason, accounts, enabled }: Props) 
       ) : (
         <ul className="divide-y divide-rule rounded-[var(--radius-card)] bg-sheet shadow-[var(--shadow-card)]" aria-label="Zu klärende Buchungen">
           {rows.map((r) => (
-            <ClarifyRow key={r.id} row={r} accounts={accounts} enabled={enabled} />
+            <ClarifyRow key={r.id} row={r} accounts={accounts} systemGaps={systemGaps} enabled={enabled} />
           ))}
         </ul>
       )}
@@ -118,7 +120,7 @@ function sourceLabel(s: NonNullable<ClarifyRowDto["source"]>): string {
   return s.kind === "INVOICE" ? `Rechnung ${s.number ?? "ohne Nummer"}` : `Zahlung zu ${s.number ?? "Rechnung"}`;
 }
 
-function ClarifyRow({ row, accounts, enabled }: { row: ClarifyRowDto; accounts: Props["accounts"]; enabled: boolean }) {
+function ClarifyRow({ row, accounts, systemGaps, enabled }: { row: ClarifyRowDto; accounts: Props["accounts"]; systemGaps: NonNullable<Props["systemGaps"]>; enabled: boolean }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [mode, setMode] = useState<Mode>(null);
@@ -128,6 +130,9 @@ function ClarifyRow({ row, accounts, enabled }: { row: ClarifyRowDto; accounts: 
   const [accNumber, setAccNumber] = useState("");
   const [accName, setAccName] = useState("");
   const [accKind, setAccKind] = useState<LedgerKind>("EXPENSE");
+  // Fehlendes Systemkonto: Pflicht bei Steuer-/Jahresgründen (sonst blockiert die Aufgabe erneut), bei unbekanntem Konto wahlweise freie Kontoart.
+  const freeKindAllowed = row.reasonCode === "UNKNOWN_ACCOUNT";
+  const [accSys, setAccSys] = useState<string>(systemGaps[0]?.systemKey ?? "");
   const [lines, setLines] = useState<ManualLineRow[]>([EMPTY_LINE, { ...EMPTY_LINE, side: "C" }]);
   const [date, setDate] = useState("");
   const [text, setText] = useState("");
@@ -163,11 +168,11 @@ function ClarifyRow({ row, accounts, enabled }: { row: ClarifyRowDto; accounts: 
   });
   const addAccount = () => run(async () => {
     const number = /^\d{1,8}$/.test(accNumber.trim()) ? Number(accNumber.trim()) : 0;
-    const r = await addMissingAccountAction({ number, name: accName, kind: accKind });
+    const r = await addMissingAccountAction(accSys !== "" ? { number, name: accName, systemKey: accSys } : { number, name: accName, kind: accKind });
     return r.ok ? { ok: true, info: `Konto ${r.data.number} angelegt, ${r.data.released} Aufgabe(n) wieder offen.` } : r;
   });
   const resolve = () => run(async () => {
-    const built = buildResolveLines(lines);
+    const built = buildResolveLines(lines, accounts);
     if (!built.ok) return built;
     const r = await resolveTaskManuallyAction({ taskId, reason: reasonText, lines: built.lines, ...(date !== "" ? { date } : {}), ...(text.trim() !== "" ? { text } : {}) });
     return r.ok ? { ok: true, info: `Gebucht als ${r.data.seq}/${r.data.fiscalYear}.` } : r;
@@ -218,7 +223,12 @@ function ClarifyRow({ row, accounts, enabled }: { row: ClarifyRowDto; accounts: 
 
       {row.actions.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          {has("ADD_ACCOUNT") && <Button variant="secondary" size="sm" disabled={off} onClick={() => toggle("ADD_ACCOUNT")}>{CLARIFY_ACTION_LABEL.ADD_ACCOUNT}</Button>}
+          {has("ADD_ACCOUNT") && row.reasonCode === "MISSING_MAPPING" && (
+            <Link href="/einstellungen/datev" className={buttonClass("secondary", "sm")}>
+              Kontenzuordnung öffnen
+            </Link>
+          )}
+          {has("ADD_ACCOUNT") && row.reasonCode !== "MISSING_MAPPING" && <Button variant="secondary" size="sm" disabled={off} onClick={() => toggle("ADD_ACCOUNT")}>{CLARIFY_ACTION_LABEL.ADD_ACCOUNT}</Button>}
           {has("BOOK_NEXT_OPEN_MONTH") && <Button variant="secondary" size="sm" disabled={off} onClick={nextMonth}>{CLARIFY_ACTION_LABEL.BOOK_NEXT_OPEN_MONTH}</Button>}
           {has("PREVIEW_IST_CREDIT") && <Button variant="secondary" size="sm" disabled={off} onClick={showPreview}>{CLARIFY_ACTION_LABEL.PREVIEW_IST_CREDIT}</Button>}
           {has("RESOLVE_MANUALLY") && <Button variant="secondary" size="sm" disabled={off} onClick={() => toggle("RESOLVE_MANUALLY")}>{CLARIFY_ACTION_LABEL.RESOLVE_MANUALLY}</Button>}
@@ -228,34 +238,67 @@ function ClarifyRow({ row, accounts, enabled }: { row: ClarifyRowDto; accounts: 
       )}
 
       {mode === "ADD_ACCOUNT" && (
-        <div className="grid max-w-2xl gap-2 rounded-md bg-well p-3 sm:grid-cols-[8rem_1fr_12rem_auto] sm:items-end">
-          <label className="flex flex-col gap-1 text-xs text-ink-muted">
-            Kontonummer
-            <input inputMode="numeric" value={accNumber} onChange={(e) => setAccNumber(e.target.value)} className={inputCls} />
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-ink-muted">
-            Bezeichnung
-            <input value={accName} maxLength={60} onChange={(e) => setAccName(e.target.value)} className={inputCls} />
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-ink-muted">
-            Kontoart
-            <select value={accKind} onChange={(e) => setAccKind(LEDGER_KINDS.find((k) => k === e.target.value) ?? "EXPENSE")} className={inputCls}>
-              {LEDGER_KINDS.map((k) => (
-                <option key={k} value={k}>
-                  {LEDGER_KIND_LABEL[k]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Button variant="primary" size="sm" disabled={off || accNumber.trim() === "" || accName.trim() === ""} onClick={addAccount}>
-            Konto anlegen
-          </Button>
+        <div className="max-w-3xl space-y-2 rounded-md bg-well p-3">
+          {systemGaps.length === 0 && !freeKindAllowed ? (
+            <p className="text-sm text-ink-soft">
+              Es fehlt kein Systemkonto im Kontenrahmen. Bitte die{" "}
+              <Link href="/einstellungen/datev" className="font-medium text-pen hover:underline">
+                Kontenzuordnung
+              </Link>{" "}
+              prüfen und danach erneut versuchen.
+            </p>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-[1fr_8rem_1fr_auto] sm:items-end">
+              <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                Fehlendes Konto
+                <select
+                  value={accSys}
+                  onChange={(e) => {
+                    setAccSys(e.target.value);
+                    const g = systemGaps.find((x) => x.systemKey === e.target.value);
+                    if (g && accName.trim() === "") setAccName(g.name);
+                  }}
+                  className={inputCls}
+                >
+                  {systemGaps.map((g) => (
+                    <option key={g.systemKey} value={g.systemKey}>
+                      {g.name}
+                    </option>
+                  ))}
+                  {freeKindAllowed && <option value="">Anderes Konto (Kontoart wählen)</option>}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                Kontonummer
+                <input inputMode="numeric" value={accNumber} onChange={(e) => setAccNumber(e.target.value)} className={inputCls} />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-ink-muted">
+                Bezeichnung
+                <input value={accName} maxLength={60} onChange={(e) => setAccName(e.target.value)} className={inputCls} />
+              </label>
+              <Button variant="primary" size="sm" disabled={off || accNumber.trim() === "" || accName.trim() === "" || (accSys === "" && !freeKindAllowed)} onClick={addAccount}>
+                Konto anlegen
+              </Button>
+              {accSys === "" && freeKindAllowed && (
+                <label className="flex flex-col gap-1 text-xs text-ink-muted sm:col-span-4">
+                  Kontoart
+                  <select value={accKind} onChange={(e) => setAccKind(LEDGER_KINDS.find((k) => k === e.target.value) ?? "EXPENSE")} className={inputCls}>
+                    {LEDGER_KINDS.map((k) => (
+                      <option key={k} value={k}>
+                        {LEDGER_KIND_LABEL[k]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+          )}
         </div>
       )}
 
       {mode === "RESOLVE_MANUALLY" && (
         <div className="space-y-3 rounded-md bg-well p-3">
-          <ManualLinesEditor rows={lines} onChange={setLines} accounts={accounts} disabled={off} />
+          <ManualLinesEditor rows={lines} onChange={setLines} accounts={accounts} settleOptions={row.settleOptions} disabled={off} />
           <div className="grid gap-2 sm:grid-cols-[10rem_1fr]">
             <label className="flex flex-col gap-1 text-xs text-ink-muted">
               Buchungsdatum (optional)

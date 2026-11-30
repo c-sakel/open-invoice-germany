@@ -21,7 +21,7 @@ vi.mock("@/app/actions/accounting", () => {
     handOverPeriodAction: no,
     createManualEntryAction: no,
     reverseEntryAction: no,
-    loadClarifyCountAction: async () => 0,
+    loadClarifyCountAction: async () => ({ enabled: false, count: 0 }),
   };
 });
 
@@ -69,6 +69,19 @@ describe("reine Hilfen", () => {
     expect(ui.buildResolveLines(rows.slice(0, 2))).toEqual({ ok: false, error: "Soll und Haben sind nicht ausgeglichen." });
     expect(ui.buildResolveLines([rows[0]])).toEqual({ ok: false, error: "Mindestens zwei Zeilen angeben." });
     expect(ui.buildResolveLines([{ ...rows[0], account: "x" }, rows[1]]).ok).toBe(false);
+  });
+
+  it("Bemessungsgrundlage: Vorzeichen zur Seite, Pflicht bei Umsatzsteuerkonto, nur mit Steuerschlüssel; Ausgleich wird übernommen", () => {
+    const accs = [{ number: 1776, systemKey: "VAT_OUT_19" }, { number: 1778, systemKey: "VAT_OUT_NOT_DUE_19" }];
+    const d = { account: "1400", side: "D" as const, amount: "119,00", taxCode: "", settles: "e1" };
+    const c = { account: "1776", side: "C" as const, amount: "19,00", taxCode: "UST19" };
+    expect(ui.buildResolveLines([d, { ...c, side: "D" as const, base: "100,00" }, { account: "8400", side: "C" as const, amount: "138,00", taxCode: "" }], accs)).toMatchObject({ ok: true, lines: [{ settlesEntryId: "e1" }, { vatBaseCents: -10000 }, {}] });
+    expect(ui.buildResolveLines([{ account: "1400", side: "D", amount: "119,00", taxCode: "" }, { ...c, base: "100,00" }, { account: "8400", side: "C", amount: "100,00", taxCode: "" }], accs)).toMatchObject({ ok: true, lines: [{}, { vatBaseCents: 10000 }, {}] });
+    expect(ui.buildResolveLines([d, c], accs)).toEqual({ ok: false, error: "Umsatzsteuerzeile: Bemessungsgrundlage (Nettobetrag) angeben." });
+    expect(ui.buildResolveLines([d, { ...c, account: "1778" }], accs)).toEqual({ ok: false, error: "Soll und Haben sind nicht ausgeglichen." });
+    expect(ui.buildResolveLines([d, { ...c, taxCode: "", base: "1,00" }], accs)).toEqual({ ok: false, error: "Bemessungsgrundlage nur zusammen mit einem Steuerschlüssel angeben." });
+    expect(ui.requiresVatBase("VAT_OUT_NOT_DUE_19")).toBe(false);
+    expect(ui.requiresVatBase("VAT_OUT_19")).toBe(true);
   });
 
   it("Storno nur bei Handbuchung, Import oder von Hand gelöster Aufgabe; nie bei Gegenbuchung oder bereits storniert", () => {
@@ -133,6 +146,16 @@ describe("Klärliste", () => {
     expect(html).toContain("reason=PERIOD_CLOSED");
   });
 
+  it("fehlende Zuordnung verweist auf die Kontenzuordnung statt Konto anzulegen; fehlendes Steuerkonto bietet Konto nachtragen", () => {
+    const map = renderToStaticMarkup(<ClarifyList rows={[row({ reasonCode: "MISSING_MAPPING", actions: ["ADD_ACCOUNT", "RETRY"] })]} counts={{ total: 1, pending: 0, byReason: { MISSING_MAPPING: 1 } }} reason={null} accounts={accounts} enabled />);
+    expect(map).toContain("Kontenzuordnung öffnen");
+    expect(map).toContain("/einstellungen/datev");
+    expect(map).not.toContain("Konto nachtragen");
+    const tax = renderToStaticMarkup(<ClarifyList rows={[row({ reasonCode: "MISSING_TAX_ACCOUNT", actions: ["ADD_ACCOUNT", "RETRY"] })]} counts={{ total: 1, pending: 0, byReason: { MISSING_TAX_ACCOUNT: 1 } }} reason={null} accounts={accounts} systemGaps={[{ systemKey: "VAT_OUT_19", name: "Umsatzsteuer 19 %", kind: "TAX" }]} enabled />);
+    expect(tax).toContain("Konto nachtragen");
+    expect(tax).not.toContain("Kontenzuordnung öffnen");
+  });
+
   it("offene Aufgabe ohne Aktion; leere Liste mit Hinweis; ausgeschaltet gesperrt", () => {
     const pending = renderToStaticMarkup(<ClarifyList rows={[row({ status: "PENDING", reasonCode: null, reasonText: null, hint: null, actions: [] })]} counts={{ total: 1, pending: 1, byReason: {} }} reason={null} accounts={accounts} enabled />);
     expect(pending).toContain("Wartet auf den nächsten Buchungslauf");
@@ -195,6 +218,16 @@ describe("Handbuchung", () => {
     expect(html).toContain("Bürobedarf");
     expect(html).toContain("2026-05-10");
     expect(html).toContain("Vorerfassung, verbindlich ist die Buchführung der Kanzlei.");
+  });
+
+  it("Zeileneditor: Basisfeld nur bei Steuerschlüssel, Ausgleichsauswahl nur mit Optionen", () => {
+    const rows = [{ account: "1400", side: "D" as const, amount: "119,00", taxCode: "" }, { account: "1776", side: "C" as const, amount: "19,00", taxCode: "UST19" }];
+    const html = renderToStaticMarkup(<ManualLinesEditor rows={rows} onChange={() => {}} accounts={[{ number: 1776, name: "USt 19", systemKey: "VAT_OUT_19" }]} settleOptions={[{ id: "e1", label: "Rechnungsbuchung 3/2026" }]} />);
+    expect(html).toContain("Bemessungsgrundlage Zeile 2");
+    expect(html).not.toContain("Bemessungsgrundlage Zeile 1");
+    expect(html).toContain("Pflicht bei Umsatzsteuerzeilen");
+    expect(html).toContain("Rechnungsbuchung 3/2026");
+    expect(renderToStaticMarkup(<ManualLinesEditor rows={rows} onChange={() => {}} accounts={[]} />)).not.toContain("Gleicht aus");
   });
 
   it("Zeileneditor zeigt die Summenprüfung", () => {

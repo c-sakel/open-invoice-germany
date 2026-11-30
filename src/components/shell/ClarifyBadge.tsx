@@ -6,30 +6,48 @@ import { usePathname } from "next/navigation";
 import { loadClarifyCountAction } from "@/app/actions/accounting";
 
 const POLL_MS = 120_000;
+const DEBOUNCE_MS = 1_000;
 
-/** Zaehler der blockierten Buchungsaufgaben an "Buchungen klaeren": laedt beim Seitenwechsel, bei Fokus und alle 2 Minuten.
- *  Fehler werden verschluckt (der letzte Stand bleibt); ohne eingeschaltete Buchhaltung bleibt die Anzeige leer. */
+/** Zaehler der blockierten Buchungsaufgaben an "Buchungen klaeren". Fragt nur bei sichtbarem Tab ab, entprellt
+ *  (Seitenwechsel/Fokus/Sichtbarkeit innerhalb einer Sekunde ergeben eine Abfrage) und hoert auf, sobald der Server
+ *  meldet, dass die Buchhaltung nicht eingeschaltet ist. Fehler werden verschluckt (letzter Stand bleibt). */
 export function ClarifyBadge({ collapsed }: { collapsed: boolean }) {
   const [count, setCount] = useState(0);
   const pathname = usePathname();
 
   useEffect(() => {
     let cancelled = false;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
     async function refresh() {
+      if (stopped || document.visibilityState !== "visible") return;
       try {
-        const n = await loadClarifyCountAction();
-        if (!cancelled && Number.isSafeInteger(n) && n >= 0) setCount(n);
+        const r = await loadClarifyCountAction();
+        if (cancelled) return;
+        if (!r.enabled) {
+          stopped = true;
+          setCount(0);
+        } else if (Number.isSafeInteger(r.count) && r.count >= 0) setCount(r.count);
       } catch {
         // Netzfehler o. ae.: letzter Stand bleibt stehen.
       }
     }
-    void refresh();
-    const interval = setInterval(() => void refresh(), POLL_MS);
-    window.addEventListener("focus", refresh);
+    function schedule() {
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => void refresh(), DEBOUNCE_MS);
+    }
+
+    schedule();
+    const interval = setInterval(schedule, POLL_MS);
+    window.addEventListener("focus", schedule);
+    document.addEventListener("visibilitychange", schedule);
     return () => {
       cancelled = true;
+      if (timer !== null) clearTimeout(timer);
       clearInterval(interval);
-      window.removeEventListener("focus", refresh);
+      window.removeEventListener("focus", schedule);
+      document.removeEventListener("visibilitychange", schedule);
     };
   }, [pathname]);
 

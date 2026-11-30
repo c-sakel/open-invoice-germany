@@ -244,9 +244,12 @@ const addAccountSchema = z
   .object({
     number: z.number("Konto: ganze Zahl von 1 bis 99999999").int("Konto: ganze Zahl von 1 bis 99999999").min(1, "Konto: ganze Zahl von 1 bis 99999999").max(99_999_999, "Konto: ganze Zahl von 1 bis 99999999"),
     name: z.string(NAME_MESSAGE).trim().min(1, NAME_MESSAGE).max(60, NAME_MESSAGE),
-    kind: z.enum(LEDGER_KINDS, "Kontoart wählen"),
+    /** Fehlendes Systemkonto (Pflicht bei fehlendem Steuer-/Systemkonto: Art, Kennzahlen und Vorlage kommen aus dem Kontenrahmen). */
+    systemKey: z.string("Systemkonto ungültig").trim().min(1, "Systemkonto ungültig").max(60, "Systemkonto ungültig").optional(),
+    kind: z.enum(LEDGER_KINDS, "Kontoart wählen").optional(),
   })
-  .strict();
+  .strict()
+  .refine((v) => v.systemKey !== undefined || v.kind !== undefined, { message: "Kontoart wählen", path: ["kind"] });
 
 export interface AddedAccountDto {
   number: number;
@@ -278,7 +281,7 @@ export async function bookNextOpenMonthCore(orgId: string, actor: string, input:
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const resolveInputSchema = taskIdSchema.extend({
   reason: taskResolveSchema.shape.reason,
-  lines: taskResolveSchema.shape.lines,
+  lines: z.array(taskResolveSchema.shape.lines.element.extend({ settlesEntryId: z.string("Buchung ungültig").min(1).max(100).optional() })).min(2, "Mindestens 2 Zeilen").max(50, "Höchstens 50 Zeilen"),
   date: z.string("Datum: Tag im Format JJJJ-MM-TT").regex(ISO_DAY, "Datum: Tag im Format JJJJ-MM-TT").optional(),
   text: z.string().trim().min(1, "Buchungstext: 1 bis 200 Zeichen").max(200, "Buchungstext: 1 bis 200 Zeichen").optional(),
 });
@@ -357,11 +360,11 @@ export async function dismissTaskCore(orgId: string, actor: string, input: unkno
   }
 }
 
-/** Zaehler fuer die Navigation: blockierte Buchungsaufgaben; 0, solange die Buchhaltung nicht eingeschaltet ist. */
-export async function clarifyCountCore(orgId: string): Promise<number> {
+/** Zaehler fuer die Navigation: blockierte Buchungsaufgaben; `enabled: false` (Zaehler 0), solange die Buchhaltung nicht eingeschaltet ist. */
+export async function clarifyCountCore(orgId: string): Promise<{ enabled: boolean; count: number }> {
   const s = await getAccountingSettings(orgId);
-  if (!s.setupCompletedAt || !s.enabled) return 0;
-  return dbInternal.postingTask.count({ where: { orgId, status: "BLOCKED" } });
+  if (!s.setupCompletedAt || !s.enabled) return { enabled: false, count: 0 };
+  return { enabled: true, count: await dbInternal.postingTask.count({ where: { orgId, status: "BLOCKED" } }) };
 }
 
 export async function closePeriodCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<{ unbookedDocuments: number }>> {

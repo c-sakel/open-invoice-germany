@@ -5,7 +5,7 @@ import { formatCents } from "@/lib/money";
 import { inputDenseCls } from "@/components/forms/fields";
 import { Button } from "@/components/ui/Button";
 import { TAX_CODE_LIST } from "@/domain/accounting/tax-code/codes";
-import { TAX_CODE_LABEL, lineBalance, type ManualLineRow } from "./accounting-ui";
+import { TAX_CODE_LABEL, lineBalance, requiresVatBase, type ManualLineRow } from "./accounting-ui";
 
 export const EMPTY_LINE: ManualLineRow = { account: "", side: "D", amount: "", taxCode: "" };
 
@@ -13,15 +13,18 @@ interface Props {
   rows: readonly ManualLineRow[];
   onChange: (rows: ManualLineRow[]) => void;
   /** Konten des Kontenplans (Nummer, Name) als Auswahlvorschlag. */
-  accounts: readonly { number: number; name: string }[];
+  accounts: readonly { number: number; name: string; systemKey?: string | null }[];
+  /** Buchungen, deren offenen Posten eine Zeile ausgleichen kann (nur bei Zahlungsaufgaben). */
+  settleOptions?: readonly { id: string; label: string }[];
   disabled?: boolean;
 }
 
 /** Zeileneditor der Handauflösung: Konto, Soll/Haben, Betrag, Steuerschlüssel; unten die Summenprüfung (Soll gleich Haben). */
-export function ManualLinesEditor({ rows, onChange, accounts, disabled }: Props) {
+export function ManualLinesEditor({ rows, onChange, accounts, settleOptions = [], disabled }: Props) {
   const listId = useId();
   const b = lineBalance(rows);
   const names = new Map(accounts.map((a) => [String(a.number), a.name]));
+  const accountInfo = new Map(accounts.map((a) => [String(a.number), a.systemKey]));
   const set = (i: number, patch: Partial<ManualLineRow>) => onChange(rows.map((r, k) => (k === i ? { ...r, ...patch } : r)));
 
   return (
@@ -42,6 +45,8 @@ export function ManualLinesEditor({ rows, onChange, accounts, disabled }: Props)
               <th className="py-1 pr-2 font-medium">Soll/Haben</th>
               <th className="py-1 pr-2 font-medium">Betrag</th>
               <th className="py-1 pr-2 font-medium">Steuerschlüssel</th>
+              <th className="py-1 pr-2 font-medium">Bemessungsgrundlage</th>
+              {settleOptions.length > 0 && <th className="py-1 pr-2 font-medium">Gleicht aus</th>}
               <th className="py-1 font-medium" />
             </tr>
           </thead>
@@ -71,6 +76,36 @@ export function ManualLinesEditor({ rows, onChange, accounts, disabled }: Props)
                     ))}
                   </select>
                 </td>
+                <td className="py-1 pr-2">
+                  {r.taxCode !== "" ? (
+                    <>
+                      <input
+                        aria-label={`Bemessungsgrundlage Zeile ${i + 1}`}
+                        inputMode="decimal"
+                        value={r.base ?? ""}
+                        disabled={disabled}
+                        onChange={(e) => set(i, { base: e.target.value })}
+                        className={`${inputDenseCls} w-28 text-right`}
+                        placeholder="Netto"
+                      />
+                      <span className="mt-0.5 block text-xs text-ink-muted">{requiresVatBase(accountInfo.get(r.account.trim())) ? "Pflicht bei Umsatzsteuerzeilen" : "bei steuerfreien Erlösen Pflicht"}</span>
+                    </>
+                  ) : (
+                    <span className="text-xs text-ink-muted">–</span>
+                  )}
+                </td>
+                {settleOptions.length > 0 && (
+                  <td className="py-1 pr-2">
+                    <select aria-label={`Ausgleich Zeile ${i + 1}`} value={r.settles ?? ""} disabled={disabled} onChange={(e) => set(i, { settles: e.target.value })} className={inputDenseCls}>
+                      <option value="">keine</option>
+                      {settleOptions.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                )}
                 <td className="py-1">
                   {rows.length > 2 && (
                     <Button variant="quiet" size="sm" disabled={disabled} onClick={() => onChange(rows.filter((_, k) => k !== i))}>

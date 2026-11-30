@@ -5,6 +5,8 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { dbInternal } from "@/lib/db";
 import { listPeriods } from "@/domain/accounting/period";
+import { getAccountingStatus } from "@/domain/accounting/settings";
+import { buildResolveLines } from "@/components/accounting/accounting-ui";
 import { runPostingTasks } from "@/domain/accounting/posting/runner";
 import {
   addAccountCore,
@@ -77,7 +79,7 @@ describe("Actions verlangen eine Sitzung", () => {
     const a = await import("@/app/actions/accounting");
     expect(await a.closePeriodAction({ year: Y, month: 1 })).toEqual({ ok: false, error: "Anfrage nicht zulässig." });
     expect(await a.createManualEntryAction({})).toEqual({ ok: false, error: "Anfrage nicht zulässig." });
-    expect(await a.loadClarifyCountAction()).toBe(0);
+    expect(await a.loadClarifyCountAction()).toEqual({ enabled: false, count: 0 });
     spy.mockRestore();
   });
 });
@@ -91,7 +93,7 @@ describe("Klären", () => {
     await runPostingTasks({ orgId: o.orgId, now: NOW });
     const ta = await task(o, a.id);
     expect(ta).toMatchObject({ status: "BLOCKED", reasonCode: "MAPPING_UNCONFIRMED" });
-    expect(await clarifyCountCore(o.orgId)).toBe(2);
+    expect(await clarifyCountCore(o.orgId)).toEqual({ enabled: true, count: 2 });
 
     const r1 = await retryClarifyCore(o.orgId, ACTOR, { ids: [ta.id] }, { now: NOW });
     expect(r1).toEqual({ ok: true, data: { reset: 1, capped: false } });
@@ -118,6 +120,48 @@ describe("Klären", () => {
     expect((await status(t.id)).status).toBe("PENDING");
     // gleiche Nummer nie überschreiben
     expect((await addAccountCore(o.orgId, ACTOR, { number: 94711, name: "Nochmal", kind: "EXPENSE" }, { now: NOW })).ok).toBe(false);
+  }, 60_000);
+
+  it("Fehlendes Systemkonto nachtragen: Schlüssel aus dem Kontenrahmen, Aufgabe wird frei und blockiert nicht erneut wegen Art/Vorlage", async () => {
+    const o = await org("UI24b2 Systemkonto");
+    const gap = (await getAccountingStatus(o.orgId)).missingAccounts.optional[0];
+    expect(gap).toBeDefined();
+    const inv = await mkPostingInvoice(o, d("03-04"));
+    const t = await task(o, inv.id);
+    await blockAs(t.id, "MISSING_TAX_ACCOUNT");
+    const r = await addAccountCore(o.orgId, ACTOR, { number: 95001, name: gap.name, systemKey: gap.systemKey }, { now: NOW });
+    expect(r).toEqual({ ok: true, data: { number: 95001, released: 1 } });
+    const acc = await dbInternal.ledgerAccount.findFirstOrThrow({ where: { orgId: o.orgId, number: 95001 }, select: { systemKey: true, system: true, kind: true } });
+    expect(acc).toMatchObject({ systemKey: gap.systemKey, system: true, kind: gap.kind });
+    expect((await getAccountingStatus(o.orgId)).missingAccounts.optional.some((g) => g.systemKey === gap.systemKey)).toBe(false);
+    // unbekannter Systemschlüssel und weder Schlüssel noch Kontoart
+    expect((await addAccountCore(o.orgId, ACTOR, { number: 95002, name: "X", systemKey: "GIBT_ES_NICHT" }, { now: NOW })).ok).toBe(false);
+    expect(await addAccountCore(o.orgId, ACTOR, { number: 95003, name: "X" })).toEqual({ ok: false, error: "Kontoart wählen" });
+  }, 60_000);
+
+  it("Handauflösung mit Umsatzsteuerzeile über die Eingabe der Oberfläche: Basis mit Vorzeichen, bucht", async () => {
+    const o = await org("UI24b2 Hand USt");
+    const inv = await mkPostingInvoice(o, d("03-04"));
+    const t = await task(o, inv.id);
+    await blockAs(t.id, "MANUAL_REQUIRED");
+    const receivables = await accountNo(o.orgId, { systemKey: "RECEIVABLES" });
+    const vat = await accountNo(o.orgId, { systemKey: "VAT_OUT_19" });
+    const revenue = await accountNo(o.orgId, { kind: "REVENUE" });
+    const accounts = [{ number: vat, systemKey: "VAT_OUT_19" }];
+    const euro = (c: number) => (c / 100).toFixed(2).replace(".", ",");
+    const rows = [
+      { account: String(receivables), side: "D" as const, amount: euro(inv.grossCents), taxCode: "" },
+      { account: String(revenue), side: "C" as const, amount: "100,00", taxCode: "UST19" },
+      { account: String(vat), side: "C" as const, amount: euro(inv.grossCents - 10000), taxCode: "UST19", base: "" },
+    ];
+    expect(buildResolveLines(rows, accounts)).toEqual({ ok: false, error: "Umsatzsteuerzeile: Bemessungsgrundlage (Nettobetrag) angeben." });
+    const built = buildResolveLines([rows[0], rows[1], { ...rows[2], base: "100,00" }], accounts);
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    const r = await resolveManuallyCore(o.orgId, ACTOR, { taskId: t.id, reason: "Rechnung in Fremdwährung", lines: built.lines }, { now: NOW });
+    expect(r.ok).toBe(true);
+    const el = await dbInternal.journalLine.findMany({ where: { entryId: r.ok ? r.data.journalEntryId : "" }, orderBy: { lineNo: "asc" }, select: { accountNumber: true, vatKz: true, vatBaseCents: true } });
+    expect(el.find((l) => l.accountNumber === vat)).toMatchObject({ vatKz: "81", vatBaseCents: 10000 });
   }, 60_000);
 
   it("Erledigen: Begründung Pflicht, Zustand geprüft, gebuchter Beleg nicht erledigbar", async () => {
@@ -177,7 +221,7 @@ describe("Klären", () => {
 
   it("Zähler: nur blockierte Aufgaben, bei ausgeschalteter Buchhaltung 0", async () => {
     const off = await org("UI24b2 Aus", false);
-    expect(await clarifyCountCore(off.orgId)).toBe(0);
+    expect(await clarifyCountCore(off.orgId)).toEqual({ enabled: false, count: 0 });
   }, 60_000);
 
   it("ohne eingeschaltete Buchhaltung weisen alle Kerne mit festem Text ab (serverseitig)", async () => {
