@@ -1,0 +1,223 @@
+/**
+ * Kern der Server-Actions der Eingangsseite (Kontierung, Buchen, Storno, Zahlungen): dieselben Domaindienste und
+ * Zod-Schemas wie REST/MCP, mit festen Texten fuer die Oberflaeche. Organisation und Akteur kommen vom Aufrufer (Sitzung).
+ * Servertexte und Eingabeinhalte werden nie weitergegeben; unbekannte Fehler gehen nur ueber describeError ins Protokoll.
+ */
+import { z, ZodError } from "zod";
+import { dbInternal } from "@/lib/db";
+import { berlinDateKey } from "@/lib/berlin-time";
+import { describeError } from "@/lib/safe-error";
+import { NotFoundError } from "@/domain/errors";
+import { AccountingError } from "@/domain/accounting/errors";
+import { TAX_CODE_LIST } from "@/domain/accounting/tax-code/codes";
+import { saveIncomingAllocation } from "@/domain/accounting/incoming/allocation";
+import { bookIncomingInvoice, reverseIncomingBooking } from "@/domain/accounting/incoming/book";
+import { recordIncomingPayment, reverseIncomingPayment } from "@/domain/accounting/incoming/payment";
+import { getIncomingAccounting, isAccountingEnabled, loadIncomingCategories, usableIncomingCategory, type IncomingAccountingView } from "@/domain/accounting/incoming/read";
+import { accountingErrorText } from "@/components/accounting/accounting-ui";
+import { NOT_FOUND_TEXT, PAYMENT_NOT_FOUND_TEXT } from "./incoming-accounting-ui";
+
+export type UiResult<T> = { ok: true; data: T } | { ok: false; error: string };
+
+const GENERIC = "Die Aktion ist fehlgeschlagen. Details stehen im Serverprotokoll.";
+
+const idSchema = z.string("Ungültiger Beleg.").trim().min(1, "Ungültiger Beleg.").max(64, "Ungültiger Beleg.");
+
+function failure(e: unknown, what: string): { ok: false; error: string } {
+  if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
+  if (e instanceof AccountingError) {
+    const first = Array.isArray(e.details) && typeof e.details[0] === "string" ? e.details[0] : null;
+    return { ok: false, error: e.code === "VALIDATION" && first !== null ? first : accountingErrorText(e.code) };
+  }
+  if (e instanceof NotFoundError) return { ok: false, error: NOT_FOUND_TEXT };
+  console.error(`Eingangsbuchung ${what}:`, describeError(e));
+  return { ok: false, error: GENERIC };
+}
+
+export interface CategoryOptionDto {
+  key: string;
+  name: string;
+  defaultTaxCode: string | null;
+}
+
+export interface TaxCodeOptionDto {
+  code: string;
+  directAmount: boolean;
+  /** Satz in Basispunkten (0 = keine Steuer aus dem Netto). */
+  rateBasisPoints: number;
+  /** Steuer wird nicht aus dem Beleg ausgewiesen (§ 13b, ig. Erwerb): nur Anzeige. */
+  selfAssessed: boolean;
+}
+
+export interface MoneyAccountDto {
+  number: number;
+  name: string;
+  /** BANK | CASH | PRIVATE_DEPOSIT | null */
+  systemKey: string | null;
+}
+
+export interface IncomingPanelDto {
+  /** Lesemodell (Daten als ISO-Text, Berliner Tage als JJJJ-MM-TT). */
+  view: SerializedAccountingView;
+  categories: CategoryOptionDto[];
+  taxCodes: TaxCodeOptionDto[];
+  moneyAccounts: MoneyAccountDto[];
+  /** Heutiger Berliner Tag. */
+  today: string;
+}
+
+export type SerializedAccountingView = Omit<IncomingAccountingView, "header" | "allocation" | "booking" | "payments"> & {
+  header: { issueDay: string | null; grossCents: number | null; currency: string | null };
+  allocation: { lines: IncomingAccountingView["allocation"]["lines"] };
+  booking: {
+    entryId: string;
+    seq: number;
+    fiscalYear: number;
+    mode: "OPEN" | "PAID";
+    bookingDay: string;
+    bookedAt: string | null;
+    bookedBy: string | null;
+  } | null;
+  payments: {
+    id: string;
+    amountCents: number;
+    skontoCents: number;
+    paidDay: string;
+    moneyAccountNumber: number;
+    reversesPaymentId: string | null;
+    active: boolean;
+    note: string | null;
+  }[];
+};
+
+export function serializeAccountingView(v: IncomingAccountingView): SerializedAccountingView {
+  return {
+    ...v,
+    header: { issueDay: v.header.issueDate ? berlinDateKey(v.header.issueDate) : null, grossCents: v.header.grossCents, currency: v.header.currency },
+    allocation: { lines: v.allocation.lines },
+    booking: v.booking
+      ? {
+          entryId: v.booking.entryId,
+          seq: v.booking.seq,
+          fiscalYear: v.booking.fiscalYear,
+          mode: v.booking.mode,
+          bookingDay: berlinDateKey(v.booking.bookingDate),
+          bookedAt: v.booking.bookedAt ? v.booking.bookedAt.toISOString() : null,
+          bookedBy: v.booking.bookedBy,
+        }
+      : null,
+    payments: v.payments.map((p) => ({
+      id: p.id,
+      amountCents: p.amountCents,
+      skontoCents: p.skontoCents,
+      paidDay: berlinDateKey(p.paidAt),
+      moneyAccountNumber: p.moneyAccountNumber,
+      reversesPaymentId: p.reversesPaymentId,
+      active: p.active,
+      note: p.note,
+    })),
+  };
+}
+
+/** Lesemodell plus Auswahllisten; null, wenn die Buchhaltung nicht eingeschaltet ist (Panel dann nicht anzeigen). */
+export async function loadIncomingPanelCore(orgId: string, id: string, opts: { payDay?: string; now?: Date } = {}): Promise<IncomingPanelDto | null> {
+  // Eine billige Abfrage vorab: bei ausgeschalteter Buchhaltung kein Lesemodell.
+  if (!(await isAccountingEnabled(dbInternal, orgId))) return null;
+  const view = await getIncomingAccounting(orgId, id, opts);
+  if (!view.enabled) return null;
+  const [usable, names, accounts] = await Promise.all([
+    loadIncomingCategories(dbInternal, orgId),
+    dbInternal.bookingCategory.findMany({ where: { orgId, archived: false }, orderBy: { name: "asc" }, select: { key: true, name: true, defaultTaxCode: true } }),
+    dbInternal.ledgerAccount.findMany({
+      where: { orgId, archived: false, OR: [{ kind: "MONEY" }, { systemKey: { in: ["BANK", "CASH", "PRIVATE_DEPOSIT"] } }] },
+      orderBy: { number: "asc" },
+      select: { number: true, name: true, systemKey: true },
+    }),
+  ]);
+  const ok = new Set(usable.filter((c) => usableIncomingCategory(c)).map((c) => c.key));
+  return {
+    view: serializeAccountingView(view),
+    categories: names.filter((c) => ok.has(c.key)),
+    taxCodes: TAX_CODE_LIST.filter((t) => t.side === "IN").map((t) => ({ code: t.code, directAmount: t.directAmount, rateBasisPoints: t.rateBasisPoints, selfAssessed: t.counterAccountKey !== null })),
+    moneyAccounts: accounts,
+    today: berlinDateKey(opts.now ?? new Date()),
+  };
+}
+
+export interface SaveAllocationDto {
+  lineCount: number;
+}
+
+export interface CoreOptions {
+  /** Nur fuer Tests; die Actions setzen es nie. */
+  now?: Date;
+}
+
+export async function saveAllocationCore(orgId: string, actor: string, id: unknown, input: unknown, opts: CoreOptions = {}): Promise<UiResult<SaveAllocationDto>> {
+  try {
+    const r = await saveIncomingAllocation(orgId, idSchema.parse(id), input, actor, opts);
+    return { ok: true, data: { lineCount: r.lines.length } };
+  } catch (e) {
+    return failure(e, "Kontierung");
+  }
+}
+
+export interface BookDto {
+  seq: number;
+  fiscalYear: number;
+}
+
+export async function bookCore(orgId: string, actor: string, id: unknown, input: unknown, opts: CoreOptions = {}): Promise<UiResult<BookDto>> {
+  try {
+    const r = await bookIncomingInvoice(orgId, idSchema.parse(id), input, actor, opts);
+    return { ok: true, data: { seq: r.seq, fiscalYear: r.fiscalYear } };
+  } catch (e) {
+    return failure(e, "Buchen");
+  }
+}
+
+export interface ReverseDto {
+  seq: number;
+  fiscalYear: number;
+  shifted: boolean;
+}
+
+export async function reverseBookingCore(orgId: string, actor: string, id: unknown, input: unknown, opts: CoreOptions = {}): Promise<UiResult<ReverseDto>> {
+  try {
+    const r = await reverseIncomingBooking(orgId, idSchema.parse(id), input, actor, opts);
+    return { ok: true, data: { seq: r.seq, fiscalYear: r.fiscalYear, shifted: r.shifted } };
+  } catch (e) {
+    return failure(e, "Storno");
+  }
+}
+
+export interface PaymentDto {
+  openCents: number;
+  replayed: boolean;
+}
+
+export async function recordPaymentCore(orgId: string, actor: string, id: unknown, input: unknown, opts: CoreOptions = {}): Promise<UiResult<PaymentDto>> {
+  try {
+    const r = await recordIncomingPayment(orgId, idSchema.parse(id), input, actor, opts);
+    return { ok: true, data: { openCents: r.openCents, replayed: r.replayed } };
+  } catch (e) {
+    return failure(e, "Zahlung");
+  }
+}
+
+const paymentIdSchema = z.string("Ungültige Zahlung.").trim().min(1, "Ungültige Zahlung.").max(64, "Ungültige Zahlung.");
+
+/** Storno einer Zahlung; die Zahlung muss zu diesem Beleg und dieser Firma gehoeren. */
+export async function reversePaymentCore(orgId: string, actor: string, id: unknown, paymentId: unknown, input: unknown, opts: CoreOptions = {}): Promise<UiResult<ReverseDto>> {
+  try {
+    const incomingId = idSchema.parse(id);
+    const pid = paymentIdSchema.parse(paymentId);
+    const own = await dbInternal.incomingPayment.findFirst({ where: { id: pid, orgId, incomingInvoiceId: incomingId }, select: { id: true } });
+    if (!own) return { ok: false, error: PAYMENT_NOT_FOUND_TEXT };
+    const r = await reverseIncomingPayment(orgId, pid, input, actor, opts);
+    return { ok: true, data: { seq: r.seq, fiscalYear: r.fiscalYear, shifted: r.shifted } };
+  } catch (e) {
+    if (e instanceof NotFoundError) return { ok: false, error: PAYMENT_NOT_FOUND_TEXT };
+    return failure(e, "Zahlungsstorno");
+  }
+}
