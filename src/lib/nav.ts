@@ -16,7 +16,7 @@ export interface NavItem {
   /** true: nur exakter Pfad (ohne Unterpfade) gilt als aktiv. */
   exact?: boolean;
   /** Zeigt den Ungelesen-Zaehler der Benachrichtigungen. */
-  badge?: "notifications";
+  badge?: "notifications" | "clarify";
 }
 
 export interface NavGroup {
@@ -93,7 +93,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     key: "buchhaltung",
     label: "Buchhaltung",
     icon: "order",
-    items: [{ href: "/buchhaltung/journal", label: "Journal", icon: "order" }],
+    items: [
+      { href: "/buchhaltung/journal", label: "Journal", icon: "order" },
+      { href: "/buchhaltung/klaeren", label: "Buchungen klären", icon: "bell", badge: "clarify" },
+      { href: "/buchhaltung/perioden", label: "Perioden", icon: "order" },
+      { href: "/buchhaltung/handbuchung", label: "Handbuchung", icon: "order" },
+    ],
   },
   {
     key: "verwaltung",

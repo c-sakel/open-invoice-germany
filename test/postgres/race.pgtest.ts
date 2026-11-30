@@ -8,6 +8,7 @@
  * Je Szenario eine frische Organisation und frische Quelle; N parallele Aufrufe ueber die
  * Domainfunktionen. Ohne die Zeilensperre (lockRow) schlagen die Szenarien fehl.
  */
+import { randomUUID } from "node:crypto";
 import { describe, it, expect, beforeAll } from "vitest";
 import { dbInternal } from "@/lib/db";
 import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
@@ -51,6 +52,19 @@ import { runAccountingBackfill } from "@/domain/accounting/backfill";
 import { setAccountingEnabled } from "@/domain/accounting/settings";
 import { confirmDatevMapping, saveDatevSettings } from "@/domain/export/datev/settings";
 import { mkPostingInvoice, mkPostingOrg, pay } from "../helpers/posting-fixtures";
+import { AccountingError } from "@/domain/accounting/errors";
+import { saveIncomingAllocation } from "@/domain/accounting/incoming/allocation";
+import { bookIncomingInvoice } from "@/domain/accounting/incoming/book";
+import { recordIncomingPayment } from "@/domain/accounting/incoming/payment";
+import { closePeriod } from "@/domain/accounting/period";
+import { createManualEntry } from "@/domain/accounting/manual-entry";
+import { dismissTask, resolveManually, retryTasks } from "@/domain/accounting/clarify";
+import { changeIncomingStatus } from "@/domain/incoming/status";
+import { updateIncomingInvoice } from "@/domain/incoming/update";
+import { IncomingWorkflowError } from "@/domain/incoming/errors";
+import type { AllocationLineInput } from "@/schemas/accounting-incoming";
+import { setupAccountingOrg } from "../helpers/accounting";
+import { bookedIncomingFixture, grossOf, mkIncoming, mkSupplier, systemAccount } from "../helpers/accounting-incoming";
 
 const N = 5;
 // Belegnummern sind instanzweit eindeutig: je Szenario ein eigenes Jahr ab 2149.
@@ -811,5 +825,189 @@ describe("Buchhaltung unter PostgreSQL (Testjahr 2430)", () => {
     const count = await expectCleanJournal(twin.orgId);
     expect(count).toBe(await expectCleanJournal(single.orgId));
     expect(count).toBe(one.posted);
+  });
+});
+
+describe("Buchhaltung Eingangsseite, Perioden und Klaerung unter PostgreSQL (Testjahr 2453)", () => {
+  const Y = 2453;
+  const NOW = new Date(Date.UTC(Y, 5, 1, 8, 0, 0));
+  const LINES: AllocationLineInput[] = [{ categoryKey: "BUEROBEDARF", netCents: 10000, taxCode: "VST19", text: "Papier" }];
+  const GROSS = grossOf(LINES); // 11.900
+
+  const codeOf = (r: PromiseRejectedResult): string => {
+    const e: unknown = r.reason;
+    if (e instanceof AccountingError) return e.code;
+    if (e instanceof IncomingWorkflowError) return e.code;
+    return `OTHER:${String(e)}`;
+  };
+  const codes = (rs: PromiseSettledResult<unknown>[]) => rejected(rs).map(codeOf);
+
+  async function mkEnabled(name: string, start?: string) {
+    return setupAccountingOrg({ year: Y, enabled: true, name, ...(start ? { start } : {}) });
+  }
+  /** Eingangsbeleg mit gespeicherter Kontierung, noch nicht gebucht. */
+  async function allocated(orgId: string, supplier: string | null, day = "03-10"): Promise<string> {
+    const id = await mkIncoming(orgId, { issueDate: new Date(Date.UTC(Y, Number(day.slice(0, 2)) - 1, Number(day.slice(3)), 10)), grossCents: GROSS, supplierContactId: supplier });
+    await saveIncomingAllocation(orgId, id, { lines: LINES }, "test", { now: NOW });
+    return id;
+  }
+  async function expectJournalClean(orgId: string): Promise<void> {
+    const entries = await dbInternal.journalEntry.findMany({ where: { orgId }, select: { origin: true, originId: true, seq: true, fiscalYear: true, reversesEntryId: true } });
+    const keys = entries.filter((e) => e.reversesEntryId === null && e.originId !== null).map((e) => `${e.origin}:${e.originId}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    const seqs = entries.filter((e) => e.fiscalYear === Y).map((e) => e.seq).sort((a, b) => a - b);
+    expect(seqs).toEqual(Array.from({ length: seqs.length }, (_, i) => i + 1));
+    expect((await verifyOrgChain(orgId, "UI")).valid).toBe(true);
+  }
+
+  it("(a) 5 parallele bookIncomingInvoice desselben Belegs -> genau eine Buchung, die uebrigen INCOMING_BOOKED/DUPLICATE_ORIGIN", async () => {
+    const o = await mkEnabled("Race Eingang Buchen");
+    const id = await allocated(o.orgId, await mkSupplier(o.orgId));
+    const rs = await parallel(() => bookIncomingInvoice(o.orgId, id, { mode: "OPEN" }, "test", { now: NOW }));
+    expect(fulfilled(rs)).toHaveLength(1);
+    for (const c of codes(rs)) expect(["INCOMING_BOOKED", "DUPLICATE_ORIGIN"], describeFailures(rs)).toContain(c);
+    expect(await dbInternal.journalEntry.count({ where: { orgId: o.orgId, origin: "INCOMING", originId: id } })).toBe(1);
+    const row = await dbInternal.incomingInvoice.findUniqueOrThrow({ where: { id }, select: { bookedEntryId: true } });
+    expect(row.bookedEntryId).toBe(fulfilled(rs)[0].value.entryId);
+    await expectJournalClean(o.orgId);
+  });
+
+  it("(a2) Buchen parallel zu Kopfdaten aendern und Ablehnen -> Beleg entweder gebucht (Kreditor = Lieferant, nicht abgelehnt) oder ungebucht", async () => {
+    const o = await mkEnabled("Race Eingang Kopf");
+    const supplierA = await mkSupplier(o.orgId, "Lieferant A GmbH");
+    const supplierB = await mkSupplier(o.orgId, "Lieferant B GmbH");
+    for (let round = 0; round < 4; round++) {
+      const id = await allocated(o.orgId, supplierA);
+      const rs = await Promise.allSettled([
+        bookIncomingInvoice(o.orgId, id, { mode: "OPEN" }, "test", { now: NOW }),
+        updateIncomingInvoice(o.orgId, id, { supplierContactId: supplierB }, "test", NOW),
+        changeIncomingStatus(o.orgId, id, { action: "REJECT", reason: "Doppelt erfasst" }, "test", NOW),
+        bookIncomingInvoice(o.orgId, id, { mode: "OPEN" }, "test", { now: NOW }),
+      ]);
+      const row = await dbInternal.incomingInvoice.findUniqueOrThrow({ where: { id }, select: { bookedEntryId: true, status: true, supplierContactId: true } });
+      const entries = await dbInternal.journalEntry.findMany({ where: { orgId: o.orgId, origin: "INCOMING", originId: id }, select: { id: true, lines: { select: { accountNumber: true, customerId: true } } } });
+      if (row.bookedEntryId !== null) {
+        expect(entries.map((e) => e.id)).toEqual([row.bookedEntryId]);
+        expect(row.status, describeFailures(rs)).not.toBe("REJECTED");
+        const payables = await systemAccount(o.orgId, "PAYABLES");
+        expect(entries[0].lines.find((l) => l.accountNumber === payables)?.customerId).toBe(row.supplierContactId);
+      } else {
+        expect(entries).toHaveLength(0);
+      }
+      // Gewinnt das Ablehnen vor beiden Buchungen, scheitern diese mit INCOMING_NOT_BOOKABLE (abgelehnter Beleg).
+      for (const r of rejected(rs)) expect(["INCOMING_BOOKED", "INCOMING_NOT_BOOKABLE", "DUPLICATE_ORIGIN", "STATUS_CONFLICT", "STATUS_LOCKED", "INVALID_TRANSITION"], codeOf(r)).toContain(codeOf(r));
+    }
+    await expectJournalClean(o.orgId);
+  });
+
+  it("(b) 5 parallele recordIncomingPayment je 40 % -> hoechstens zwei erfolgreich, Summe <= Kreditorbetrag, Rest OVERPAYMENT", async () => {
+    const o = await mkEnabled("Race Eingang Zahlung");
+    const bank = await systemAccount(o.orgId, "BANK");
+    const f = await bookedIncomingFixture({ orgId: o.orgId, year: Y, lines: LINES, mode: "OPEN", now: NOW });
+    const part = Math.floor((f.grossCents * 40) / 100);
+    const rs = await parallel(() =>
+      recordIncomingPayment(o.orgId, f.incomingId, { amountCents: part, paidAt: `${Y}-03-20`, moneyAccountNumber: bank, idempotencyKey: randomUUID() }, "test", { now: NOW }),
+    );
+    expect(fulfilled(rs).length).toBeLessThanOrEqual(2);
+    expect(fulfilled(rs).length, describeFailures(rs)).toBeGreaterThanOrEqual(1);
+    for (const c of codes(rs)) expect(c).toBe("OVERPAYMENT");
+    const active = await dbInternal.incomingPayment.findMany({ where: { orgId: o.orgId, incomingInvoiceId: f.incomingId, reversesPaymentId: null }, select: { amountCents: true, skontoCents: true } });
+    expect(active.reduce((s, p) => s + p.amountCents + p.skontoCents, 0)).toBeLessThanOrEqual(f.grossCents);
+    expect(active).toHaveLength(fulfilled(rs).length);
+    await expectJournalClean(o.orgId);
+  });
+
+  it("(b2) 5 parallele recordIncomingPayment mit gleichem idempotencyKey -> eine Zahlung, die uebrigen Wiederholung", async () => {
+    const o = await mkEnabled("Race Eingang Idempotenz");
+    const bank = await systemAccount(o.orgId, "BANK");
+    const f = await bookedIncomingFixture({ orgId: o.orgId, year: Y, lines: LINES, mode: "OPEN", now: NOW });
+    const idempotencyKey = randomUUID();
+    const rs = await parallel(() => recordIncomingPayment(o.orgId, f.incomingId, { amountCents: 5000, paidAt: `${Y}-03-20`, moneyAccountNumber: bank, idempotencyKey }, "test", { now: NOW }));
+    expect(rejected(rs), describeFailures(rs)).toHaveLength(0);
+    expect(new Set(fulfilled(rs).map((r) => r.value.paymentId)).size).toBe(1);
+    expect(fulfilled(rs).filter((r) => !r.value.replayed)).toHaveLength(1);
+    expect(await dbInternal.incomingPayment.count({ where: { orgId: o.orgId, incomingInvoiceId: f.incomingId } })).toBe(1);
+    expect(await dbInternal.journalEntry.count({ where: { orgId: o.orgId, origin: "INCOMING_PAYMENT" } })).toBe(1);
+    await expectJournalClean(o.orgId);
+  });
+
+  it("(c) closePeriod parallel zu 5 Belegbuchungen im Monat -> jede Buchung vor dem Abschluss oder PERIOD_CLOSED, Nummern lueckenlos, Kette gueltig", async () => {
+    for (const name of ["Race Periode Eins", "Race Periode Zwei", "Race Periode Drei"]) {
+      const o = await mkEnabled(name, `${Y}-03-01`);
+      const supplier = await mkSupplier(o.orgId);
+      const ids: string[] = [];
+      for (let i = 0; i < N; i++) ids.push(await allocated(o.orgId, supplier));
+      const [close, ...books] = await Promise.allSettled([
+        closePeriod(o.orgId, Y, 3, "test", { now: NOW }),
+        ...ids.map((id) => bookIncomingInvoice(o.orgId, id, { mode: "OPEN" }, "test", { now: NOW })),
+      ]);
+      expect(close.status, String(close.status === "rejected" ? close.reason : "")).toBe("fulfilled");
+      for (const r of books) if (r.status === "rejected") expect(codeOf(r)).toBe("PERIOD_CLOSED");
+      // Reihenfolge ueber die ChangeLog-Kette: jede erfolgreiche Buchung liegt vor dem Abschluss.
+      const closeLog = await dbInternal.changeLog.findFirstOrThrow({ where: { orgId: o.orgId, entity: "ACCOUNTING_PERIOD", action: "CLOSE" }, select: { id: true } });
+      const bookLogs = await dbInternal.changeLog.findMany({ where: { orgId: o.orgId, entity: "INCOMING_INVOICE", action: "BOOK" }, select: { id: true } });
+      expect(bookLogs).toHaveLength(books.filter((r) => r.status === "fulfilled").length);
+      for (const l of bookLogs) expect(l.id < closeLog.id).toBe(true);
+      expect(await dbInternal.journalEntry.count({ where: { orgId: o.orgId, origin: "INCOMING" } })).toBe(bookLogs.length);
+      await expectJournalClean(o.orgId);
+    }
+  });
+
+  it("(d) 3 parallele createManualEntry mit gleicher Idempotenz-Id -> eine Buchung, die uebrigen Wiederholung", async () => {
+    const o = await mkEnabled("Race Handbuchung");
+    const input = {
+      mode: "CATEGORY",
+      categoryKey: "PRIVATENTNAHME",
+      flow: "OUT",
+      grossCents: 20000,
+      moneyAccountNumber: await systemAccount(o.orgId, "BANK"),
+      date: `${Y}-03-10`,
+      text: "Handbuchung Race",
+      reason: "Beleg liegt in Papierform vor",
+      idempotencyKey: `race-manual-${Y}-0001`,
+    };
+    const rs = await Promise.allSettled([0, 1, 2].map(() => createManualEntry(o.orgId, input, "test", { now: NOW })));
+    expect(rejected(rs), describeFailures(rs)).toHaveLength(0);
+    expect(new Set(fulfilled(rs).map((r) => r.value.id)).size).toBe(1);
+    expect(fulfilled(rs).filter((r) => !r.value.replayed)).toHaveLength(1);
+    expect(await dbInternal.journalEntry.count({ where: { orgId: o.orgId, originKey: `MANUAL:${input.idempotencyKey}` } })).toBe(1);
+    await expectJournalClean(o.orgId);
+  });
+
+  it("(e) resolveManually, Erledigen, Wiederholen und Lauf parallel auf dieselbe Aufgabe -> hoechstens eine aktive Buchung je Herkunft, Aufgabe konsistent", async () => {
+    const o = await mkPostingOrg({ year: Y, name: "Race Klaeren" });
+    const at = (day: string) => new Date(`${Y}-${day}T10:00:00.000Z`);
+    for (let round = 0; round < 3; round++) {
+      const inv = await mkPostingInvoice(o, at("03-02"));
+      const task = await dbInternal.postingTask.findFirstOrThrow({ where: { orgId: o.orgId, origin: "INVOICE", originId: inv.id }, select: { id: true } });
+      await dbInternal.postingTask.update({ where: { id: task.id }, data: { status: "BLOCKED", reasonCode: "MANUAL_REQUIRED", reasonText: "Fest", attempts: 1 }, select: { id: true } });
+      const money = (await dbInternal.ledgerAccount.findFirstOrThrow({ where: { orgId: o.orgId, archived: false, kind: "MONEY" }, orderBy: { number: "asc" }, select: { number: true } })).number;
+      const revenue = (await dbInternal.ledgerAccount.findFirstOrThrow({ where: { orgId: o.orgId, archived: false, kind: "REVENUE" }, orderBy: { number: "asc" }, select: { number: true } })).number;
+      const lines = [
+        { accountNumber: money, side: "D" as const, amountCents: inv.grossCents },
+        { accountNumber: revenue, side: "C" as const, amountCents: inv.grossCents },
+      ];
+      const opts = { now: at("06-20") };
+      const rs = await Promise.allSettled([
+        resolveManually(o.orgId, task.id, { reason: "Handbuchung wegen Fremdwaehrung", lines }, "test", opts),
+        resolveManually(o.orgId, task.id, { reason: "Handbuchung wegen Fremdwaehrung", lines }, "test", opts),
+        dismissTask(o.orgId, task.id, { reason: "Nicht mehr noetig" }, "test", opts),
+        retryTasks(o.orgId, { ids: [task.id] }, "test", opts),
+        runPostingTasks({ orgId: o.orgId, now: at("06-20") }),
+        runPostingTasks({ orgId: o.orgId, now: at("06-20") }),
+      ]);
+      for (const r of rejected(rs)) expect(["TASK_STATE", "DUPLICATE_ORIGIN"], codeOf(r)).toContain(codeOf(r));
+      await runPostingTasks({ orgId: o.orgId, now: at("06-20") });
+      const final = await dbInternal.postingTask.findUniqueOrThrow({ where: { id: task.id }, select: { status: true, journalEntryId: true } });
+      const active = await dbInternal.journalEntry.findMany({ where: { orgId: o.orgId, origin: "INVOICE", originId: inv.id, reversesEntryId: null }, select: { id: true } });
+      if (final.status === "POSTED") expect(active.map((e) => e.id)).toEqual([final.journalEntryId]);
+      else {
+        expect(final.status).toBe("SKIPPED");
+        expect(active).toHaveLength(0);
+      }
+    }
+    const tasks = await dbInternal.postingTask.findMany({ where: { orgId: o.orgId }, select: { status: true } });
+    expect(tasks.filter((t) => t.status !== "POSTED" && t.status !== "SKIPPED")).toEqual([]);
+    await expectJournalClean(o.orgId);
   });
 });

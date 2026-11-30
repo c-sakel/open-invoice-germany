@@ -261,7 +261,7 @@ Eine Kundennummer, die schon vergeben ist, oder ein Kunde mit gleicher E-Mail un
 
 ## 2c. Belege und Eingangsrechnungen (`Belege`)
 
-Hier legst du Rechnungen deiner Lieferanten und sonstige Belege (Quittung, Gutschrift, Eigenbeleg, Sonstiger Beleg) ab, liest sie und prüfst sie gegen EN 16931 und XRechnung. Die Anwendung bucht nichts und kontiert nichts; sie ersetzt weder den Posteingang noch die Prüfung durch deinen Steuerberater.
+Hier legst du Rechnungen deiner Lieferanten und sonstige Belege (Quittung, Gutschrift, Eigenbeleg, Sonstiger Beleg) ab, liest sie und prüfst sie gegen EN 16931 und XRechnung. Gebucht und kontiert wird hier nur bei eingeschalteter Buchhaltung (Abschnitt 6j, „Belege kontieren, buchen und bezahlen“); die Anwendung ersetzt weder den Posteingang noch die Prüfung durch deinen Steuerberater.
 
 ### Rechnung ablegen
 
@@ -848,7 +848,7 @@ Auch per REST (`/api/v1/DatevExport`, Scope `admin`, siehe [API.md](API.md)) und
 
 ## 6j. Buchhaltung (`Einstellungen → Buchhaltung`, Menü „Buchhaltung“)
 
-Der Buchhaltungskern bucht festgeschriebene **Ausgangsrechnungen, Gutschriften, Stornos, Zahlungen und Gegenbuchungen** in ein doppeltes Journal (Soll = Haben). Das ist eine **Vorerfassung, verbindlich ist die Buchführung der Kanzlei.** Die Anwendung bleibt ohne Einschalten unverändert; das Journal ersetzt weder den DATEV-Export noch die Arbeit des Steuerberaters. Eingangsrechnungen werden noch nicht gebucht.
+Der Buchhaltungskern bucht festgeschriebene **Ausgangsrechnungen, Gutschriften, Stornos, Zahlungen und Gegenbuchungen** in ein doppeltes Journal (Soll = Haben). Das ist eine **Vorerfassung, verbindlich ist die Buchführung der Kanzlei.** Die Anwendung bleibt ohne Einschalten unverändert; das Journal ersetzt weder den DATEV-Export noch die Arbeit des Steuerberaters. Auch **Eingangsbelege** werden gebucht (siehe unten); Monate schließt du und übergibst sie an die Kanzlei.
 
 ### Einrichten (Assistent)
 Voraussetzung: DATEV-Einstellungen (siehe 6i); die Bestätigung der Kontenzuordnung braucht erst das Einschalten. Der Assistent hat sechs Schritte:
@@ -878,9 +878,42 @@ Eine Buchung wird nie geändert oder gelöscht. Korrekturen sind **Gegenbuchunge
 - Die Kennzahlen der USt-Voranmeldung sind am Vordruckmuster USt 1 A 2026 geprüft (BMF 29.12.2025); ein neues Formularjahr ist erneut zu prüfen. Eine Voranmeldung erzeugt die Anwendung nicht. Bei Kleinunternehmern fehlt die Kennzahl 48. Bei Ist-Versteuerung trägt die Rechnungsbuchung die steuerfreien und nicht steuerbaren Umsätze (Kennzahlen 41, 43, 21, 45, 60) mit dem Rechnungsdatum; nach der Anleitung zum Vordruck gehören 43 und 21 in den Zeitraum der Leistung, 41 in den der Rechnung. Für 45 und 60 klärst du den Zeitpunkt mit dem Steuerberater.
 - Abschlagsrechnungen meldet das Journal bei Soll-Versteuerung erst zum Zahlungseingang (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG).
 - Das Anfangsjahr bleibt ohne Nacherfassung unvollständig; das Journal zeigt das.
+- Nicht abziehbare Vorsteuer (19 % und 7 %) gibt es nur in Fällen nach § 15 Abs. 1a Satz 1 UStG, etwa bei Geschenken über der Grenze. Bei Bewirtung gilt 70/30 nur für die Betriebsausgabe (§ 4 Abs. 5 Satz 1 Nr. 2 EStG); die Vorsteuer auf angemessene, nachgewiesene Bewirtung bleibt voll abziehbar (§ 15 Abs. 1a Satz 2 UStG). Siehe [LIMITATIONEN.md](LIMITATIONEN.md).
 - Die Konten und Nummern sind ein Vorschlag; der Steuerberater nimmt sie ab. Siehe [LIMITATIONEN.md](LIMITATIONEN.md) „Buchhaltung“.
 
-Lesend auch per REST (`/api/v1/Accounting/…`, Scope `read`, siehe [API.md](API.md)) und MCP ([MCP.md](MCP.md)). Einrichten, Einschalten und Nachbuchen gibt es nur in der Oberfläche.
+### Belege kontieren, buchen und bezahlen (`Belege → Beleg öffnen`)
+Bei eingeschalteter Buchhaltung zeigt jeder Eingangsbeleg den Block **Kontierung und Buchung** (Vorerfassung, verbindlich ist die Buchführung der Kanzlei).
+1. **Kontieren:** Je Zeile wählst du Kategorie, Netto, Steuerschlüssel und Text (1 bis 50 Zeilen). Die Steuer wird vorbelegt und ist änderbar; die **Summe muss dem Belegbrutto entsprechen**, sonst bleibt „Buchen“ gesperrt. „Vorschlag übernehmen“ füllt die Zeilen nur als markierten Vorschlag; erst **Speichern** übernimmt ihn. „Bewirtung 70/30“ teilt eine Zeile in abziehbar und nicht abziehbar.
+2. **Buchen:** *Offen* (Verbindlichkeit gegen Aufwand und Vorsteuer, Zahlung folgt) oder *sofort bezahlt* mit Geldkonto. „**Privat bezahlt (Einlage)**“ bucht gegen das Einlagekonto. Das Buchungsdatum ist der Berliner Tag (höchstens morgen); es muss in einem offenen Monat liegen. Eine Bestätigung schließt den Schritt ab. Fremdwährungsbelege und der Belegtyp „Sonstiger Beleg“ sind nicht buchbar (von Hand buchen). **Nach der Buchung** sind Kontierung und Lieferantenzuordnung gesperrt; ändern geht nur über Storno.
+3. **Bezahlen:** Unter „Zahlungen“ erfasst du Betrag, Skonto, Zahltag und Geldkonto. Der Hinweis „Skonto übernehmen“ schlägt die passende Stufe der Zahlungsbedingung vor; er prüft nichts. Das Skonto mindert Aufwand und Vorsteuer der Belegbuchung anteilig und ist nur ab dem Buchungsdatum der Belegbuchung möglich. Mehr als der offene Betrag ist nicht zahlbar. Ein **Doppelklick legt keine zweite Zahlung an**: Jeder Aufruf des Formulars trägt eine eigene Kennung, ein wiederholtes Absenden wird erkannt.
+4. **Stornieren:** „Zahlung stornieren“ und „Buchung stornieren“ erzeugen Gegenbuchungen mit Pflichtbegründung. Die Belegbuchung lässt sich erst stornieren, wenn keine aktive Zahlung mehr besteht. Liegt das Datum in einem geschlossenen Monat, wird die Gegenbuchung im nächsten offenen Monat gebucht und das mitgeteilt.
+
+### Handbuchung und Privat (`Buchhaltung → Handbuchung`)
+Für alles ohne Beleg im System: **Kategorie** (Betrag brutto, Richtung, Steuerschlüssel, Geldkonto) oder **Kontenpaar** (frei, mehrere Zeilen mit Summenprüfung). Schnellwahl **Privatentnahme** und **Privateinlage**. Pflicht sind Datum und Begründung. Die Seite vergibt je Aufruf eine Kennung; zweimal Absenden ergibt eine Buchung. Steuerumbuchungen nach § 13b, innergemeinschaftlicher Erwerb und Einfuhrumsatzsteuer lehnt die Handbuchung ab; Sammel- und Steuersystemkonten sind gesperrt. Eine Handbuchung (und eine gelöste Klärbuchung) stornierst du im Journal mit „Gegenbuchen“ und Begründung.
+
+### Buchungen klären (`Buchhaltung → Buchungen klären`)
+Was der Lauf nicht sicher buchen kann, steht hier mit festem Grund, Hinweis, Quelle, Alter und Aktionen; die Zahl der blockierten Aufgaben erscheint am Menüpunkt. Aktionen je nach Grund:
+- **Erneut versuchen** (einzeln, nach Grund oder „Alle erneut versuchen“).
+- **Konto nachtragen:** fehlende Kontonummer mit Name und Art; wartende Aufgaben werden freigegeben.
+- **Im nächsten offenen Monat buchen** (Grund „Monat geschlossen“): bucht mit dem ersten Tag des nächsten offenen Monats; das Belegdatum bleibt.
+- **Von Hand auflösen:** eigene Buchungszeilen mit Summenprüfung und Begründung (z. B. Rechnung vor dem Buchführungsbeginn, Differenzbesteuerung).
+- **Gutschrift nach Steuerumbuchung** (Ist-Versteuerung): Vorschau mit Zeilen, dann Bestätigung; ändert sich die Vorschau, musst du neu bestätigen. Siehe LIMITATIONEN.
+- **Erledigen** mit Begründung, wenn der Vorgang von Hand gebucht wurde.
+Ein blockierter Vorgang hindert Festschreiben und Zahlungen nie; er wartet nur im Journal. Blockierte Aufgaben werden mit wachsender Wartezeit erneut versucht und haben ein eigenes Budget je Lauf.
+
+### Perioden: schließen, öffnen, übergeben (`Buchhaltung → Perioden`)
+- **Schließen:** Monate werden **der Reihe nach** geschlossen (alle Vormonate ab Buchführungsbeginn zuerst, der Monat muss abgelaufen sein). Offene oder blockierte Aufgaben im Monat verhindern das Schließen; die Seite nennt sie mit Link nach „Buchungen klären“. Danach bucht nichts mit Datum in diesem Monat.
+- **Wieder öffnen:** jeder Monat mit Pflichtgrund. Wird ein bereits übergebener Monat geöffnet, markiert ihn die Anwendung als **Nachtrag** und verlangt dafür eine Bestätigung; die nächste Übergabe hebt die Markierung auf.
+- **An Kanzlei übergeben:** nur aus „Geschlossen“; mit Bestätigungsdialog. Das ist eine Markierung, kein Export: Die Übergabe der Daten selbst läuft über den DATEV-Export (6i) bzw. den Prüferexport. Übergeben heißt „der Kanzlei gemeldet“, nicht „unveränderbar“; ein Wiederöffnen bleibt mit Grund möglich.
+- REST und MCP lesen und schließen Perioden; Wiederöffnen und Übergabe gibt es nur hier.
+
+### Zeitnähe
+Auf Journal und „Buchungen klären“ zeigt eine Karte Belege, die länger als 10 Tage ungebucht sind, und Aufgaben, die länger als 10 Tage warten, mit den ältesten Einträgen. Das ist ein Hinweis auf zeitnahe Erfassung, keine Sperre.
+
+### Prüferexport mit Journal
+Der Prüferexport (Einstellungen → Prüfung) enthält zusätzlich Journal, Journalzeilen, Konten, Kategorien, Kontierung, Eingangszahlungen und Perioden (je Buchung Soll = Haben), sobald die Firma Buchungen hat. Notizen und Begründungen von Aufgaben fehlen bewusst.
+
+Lesend auch per REST (`/api/v1/Accounting/…`, Scope `read`, siehe [API.md](API.md)) und MCP ([MCP.md](MCP.md)). Einrichten, Einschalten, Nachbuchen, Wiederöffnen und Übergabe von Monaten gibt es nur in der Oberfläche; Buchen, Zahlungen, Handbuchung, Klären und Schließen auch per REST und MCP (Scope `write`).
 
 ---
 
@@ -906,7 +939,7 @@ Alle wichtigen Funktionen aus dieser Anleitung sind auch als MCP-Tool erreichbar
 
 > **„Erstelle die nächste Mahnstufe."** → `create_dunning`
 
-Vollständige Tool-Referenz (alle 98 Tools, nach Bereichen gruppiert, je ein Beispielkommando): [docs/MCP.md](MCP.md#3-verfügbare-tools).
+Vollständige Tool-Referenz (alle Tools, nach Bereichen gruppiert, je ein Beispielkommando): [docs/MCP.md](MCP.md#3-verfügbare-tools).
 
 ---
 

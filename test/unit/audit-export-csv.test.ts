@@ -74,3 +74,18 @@ describe("Dateinamen im Export", () => {
     expect(uniqueFileStem("re_1", "cccccccc3333", used)).not.toBe("re_1");
   });
 });
+
+describe("index.xml fuer Journaltabellen", () => {
+  it("beschreibt Datums-, Betrags- und Ganzzahlspalten der Buchhaltung", () => {
+    const xml = buildIndexXml({
+      supplierName: "X", supplierLocation: "Y", comment: "c",
+      tables: [{
+        file: "journal.csv", name: "Journal", description: "Buchungen",
+        columns: [{ name: "nr", type: "int" }, { name: "buchungsdatum", type: "date" }, { name: "betrag", type: "amount" }, { name: "erfasst_am", type: "datetime" }],
+      }],
+    });
+    expect(xml).toContain("<URL>journal.csv</URL>");
+    expect(xml).toContain("<Name>buchungsdatum</Name>");
+    expect((xml.match(/<VariableColumn>/g) ?? []).length).toBe(4);
+  });
+});

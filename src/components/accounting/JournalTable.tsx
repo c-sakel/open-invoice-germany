@@ -3,7 +3,8 @@ import { formatCents } from "@/lib/money";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { EmptyState } from "@/components/ui/EmptyState";
 import type { JournalEntryView } from "@/domain/accounting/journal/read";
-import { dayLabel, entryNumber, originHref, originLabel } from "./accounting-ui";
+import { ReverseEntryButton } from "./ReverseEntryButton";
+import { canReverseEntry, dayLabel, entryNumber, originHref, originLabel } from "./accounting-ui";
 
 interface Props {
   entries: JournalEntryView[];
@@ -11,10 +12,12 @@ interface Props {
   accountNames: ReadonlyMap<number, string>;
   /** Zahlungs-Id -> Rechnungs-Id für den Herkunftslink. */
   paymentInvoiceIds: ReadonlyMap<string, string>;
+  /** Ids der Buchungen, deren Buchungsaufgabe von Hand gelöst oder bestätigt wurde. Fehlt die Angabe, ist die Ansicht rein lesend; mit Angabe erscheint "Gegenbuchen" bei erlaubter Herkunft. */
+  reversibleIds?: ReadonlySet<string>;
 }
 
-/** Nur lesende Journalansicht: Zeile je Buchung, aufklappbar mit Konto, Soll/Haben, Betrag, Steuerschlüssel. Keine Bearbeitung. */
-export function JournalTable({ entries, accountNames, paymentInvoiceIds }: Props) {
+/** Nur lesende Journalansicht: Zeile je Buchung, aufklappbar mit Konto, Soll/Haben, Betrag, Steuerschlüssel. Keine Bearbeitung; Gegenbuchen nur bei erlaubter Herkunft. */
+export function JournalTable({ entries, accountNames, paymentInvoiceIds, reversibleIds }: Props) {
   if (entries.length === 0) return <EmptyState text="Keine Buchungen für diesen Filter." />;
   return (
     <div className="rounded-[var(--radius-card)] bg-sheet shadow-[var(--shadow-card)]">
@@ -78,6 +81,7 @@ export function JournalTable({ entries, accountNames, paymentInvoiceIds }: Props
                       </Link>
                     )}
                   </p>
+                  {reversibleIds !== undefined && canReverseEntry(e, reversibleIds.has(e.id)) && <ReverseEntryButton entryId={e.id} label={entryNumber(e.seq, e.fiscalYear)} />}
                 </div>
               </details>
             </li>

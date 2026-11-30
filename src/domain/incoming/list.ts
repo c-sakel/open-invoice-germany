@@ -195,7 +195,8 @@ export function hasInvoiceXml(row: { kind: string; originalMime: string; xmlPath
   return row.kind !== "OTHER" && (row.xmlPath !== null || row.originalMime === "application/xml");
 }
 
-async function readParsed(orgId: string, id: string): Promise<ParsedIncomingInvoice | null> {
+/** Geparste E-Rechnung eines Belegs (Hash-Pruefung der archivierten Datei vor dem Lesen); null bei unlesbarer Datei. */
+export async function readParsedIncoming(orgId: string, id: string): Promise<ParsedIncomingInvoice | null> {
   // Hash-Pruefung der archivierten Datei vor dem Lesen (Abweichung: Pflicht-Alarm, keine Ausgabe).
   const file = await getIncomingFile(orgId, id, "xml");
   try {
@@ -221,7 +222,7 @@ export async function getIncomingInvoiceDetail(
   const { internalNote, paidNote, ...header } = found;
   const [org, parsed, latest, validations, history, mailRow] = await Promise.all([
     dbInternal.organization.findUnique({ where: { id: orgId }, select: { vatId: true } }),
-    hasInvoiceXml(header) ? readParsed(orgId, id) : Promise.resolve(null),
+    hasInvoiceXml(header) ? readParsedIncoming(orgId, id) : Promise.resolve(null),
     dbInternal.incomingInvoiceValidation.findFirst({
       where: { incomingInvoiceId: id },
       orderBy: [{ at: "desc" }, { id: "desc" }],

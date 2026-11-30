@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { MAX_JOURNAL_CENTS } from "@/domain/accounting/constants";
+import { TAX_CODE_LIST } from "@/domain/accounting/tax-code/codes";
 
 export const ACCOUNTING_CHARTS = ["SKR03", "SKR04"] as const;
 export const ACCOUNTING_TAXATIONS = ["SOLL", "IST"] as const;
@@ -116,3 +117,65 @@ export const postingRunSchema = z.object({
   limit: z.coerce.number().int().min(1).max(1000).default(500),
 });
 export type PostingRunInput = z.infer<typeof postingRunSchema>;
+
+const REASON_MESSAGE = "Begründung: 10 bis 500 Zeichen";
+const reasonSchema = z.string(REASON_MESSAGE).trim().min(10, REASON_MESSAGE).max(500, REASON_MESSAGE);
+const TEXT_MESSAGE = "Buchungstext: 1 bis 200 Zeichen";
+const entryTextSchema = z.string(TEXT_MESSAGE).trim().min(1, TEXT_MESSAGE).max(200, TEXT_MESSAGE);
+const IDEMPOTENCY_MESSAGE = "Idempotenz-Schlüssel: 8 bis 100 Zeichen aus A-Z a-z 0-9 _ . : -";
+const idempotencyKeySchema = z.string(IDEMPOTENCY_MESSAGE).regex(/^[A-Za-z0-9_.:-]{8,100}$/, IDEMPOTENCY_MESSAGE);
+const TAX_CODE_MESSAGE = "Steuerschlüssel: unbekannt";
+const taxCodeSchema = z.string(TAX_CODE_MESSAGE).refine((v) => TAX_CODE_LIST.some((t) => t.code === v), TAX_CODE_MESSAGE);
+const positiveCents = cents.min(1, "Betrag: mindestens 1 Cent");
+
+const manualEntryBase = {
+  date: isoDay,
+  text: entryTextSchema,
+  reason: reasonSchema,
+  idempotencyKey: idempotencyKeySchema,
+};
+
+/** Handbuchung: je Kategorie (Netto/Steuer ergibt sich aus dem Schluessel) oder als Kontenpaar ohne Steuer. */
+export const manualEntrySchema = z.discriminatedUnion("mode", [
+  z.object({
+    mode: z.literal("CATEGORY"),
+    categoryKey: z.string("Kategorie: 1 bis 60 Zeichen").trim().min(1, "Kategorie: 1 bis 60 Zeichen").max(60, "Kategorie: 1 bis 60 Zeichen"),
+    flow: z.enum(["IN", "OUT"]),
+    grossCents: positiveCents,
+    taxCode: taxCodeSchema.optional(),
+    moneyAccountNumber: accountNumber,
+    ...manualEntryBase,
+  }),
+  z.object({
+    mode: z.literal("ACCOUNTS"),
+    debitAccount: accountNumber,
+    creditAccount: accountNumber,
+    amountCents: positiveCents,
+    ...manualEntryBase,
+  }),
+]);
+export type ManualEntryInput = z.infer<typeof manualEntrySchema>;
+
+export const periodCloseSchema = z.object({ year: yearSchema, month: z.number("Monat: 1 bis 12").int("Monat: 1 bis 12").min(1, "Monat: 1 bis 12").max(12, "Monat: 1 bis 12") });
+export type PeriodCloseInput = z.infer<typeof periodCloseSchema>;
+
+export const periodReopenSchema = periodCloseSchema.extend({ reason: reasonSchema, supplement: z.boolean() });
+export type PeriodReopenInput = z.infer<typeof periodReopenSchema>;
+
+const taskResolveLineSchema = z.object({
+  accountNumber,
+  side: z.enum(JOURNAL_SIDES),
+  amountCents: positiveCents,
+  taxCode: taxCodeSchema.optional(),
+  vatBaseCents: z.number("Bemessungsgrundlage: ganze Cent").int("Bemessungsgrundlage: ganze Cent")
+    .min(-MAX_JOURNAL_CENTS, CENTS_MESSAGE).max(MAX_JOURNAL_CENTS, CENTS_MESSAGE).optional(),
+});
+
+export const taskResolveSchema = z.object({
+  reason: reasonSchema,
+  lines: z.array(taskResolveLineSchema).min(2, "Mindestens 2 Zeilen").max(50, "Höchstens 50 Zeilen"),
+});
+export type TaskResolveInput = z.infer<typeof taskResolveSchema>;
+
+export const taskDismissSchema = z.object({ reason: reasonSchema });
+export type TaskDismissInput = z.infer<typeof taskDismissSchema>;

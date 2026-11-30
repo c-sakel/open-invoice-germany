@@ -11,7 +11,7 @@ import { appendChangeLog } from "@/domain/audit";
 import { logActivity } from "@/domain/activity/log";
 import { NotFoundError } from "@/domain/errors";
 import { incomingStatusInputSchema } from "@/schemas/incoming";
-import { IncomingWorkflowError, type IncomingWorkflowCode } from "./errors";
+import { INCOMING_BOOKED_TEXT, IncomingWorkflowError, type IncomingWorkflowCode } from "./errors";
 import { INCOMING_HEADER_SELECT, type IncomingHeaderRow } from "./header";
 import { planTransition, type IncomingStatus } from "./workflow";
 
@@ -26,8 +26,11 @@ const MESSAGES: Record<"INVALID_TRANSITION" | "REASON_REQUIRED" | "PAID_DATE_INV
 
 export async function changeIncomingStatus(orgId: string, id: string, raw: unknown, actor: string, now: Date = new Date()): Promise<IncomingHeaderRow> {
   const input = incomingStatusInputSchema.parse(raw);
-  const row = id.length <= 64 ? await dbInternal.incomingInvoice.findFirst({ where: { id, orgId }, select: { status: true } }) : null;
+  const row = id.length <= 64 ? await dbInternal.incomingInvoice.findFirst({ where: { id, orgId }, select: { status: true, bookedEntryId: true } }) : null;
   if (!row) throw new NotFoundError("Eingangsrechnung nicht gefunden.");
+  // Ablehnen eines gebuchten Belegs erst nach Storno der Buchung; die uebrigen Aktionen bleiben unveraendert.
+  const rejecting = input.action === "REJECT";
+  if (rejecting && row.bookedEntryId !== null) throw new IncomingWorkflowError(INCOMING_BOOKED_TEXT, "INCOMING_BOOKED");
   if (!STATUSES.has(row.status)) throw new IncomingWorkflowError("Unbekannter Status.", "STATUS_CONFLICT");
   const from = row.status as IncomingStatus;
   const todayBerlin = berlinDateKey(now);
@@ -44,8 +47,12 @@ export async function changeIncomingStatus(orgId: string, id: string, raw: unkno
 
   const header = await withChangeLogRetry(() =>
     dbInternal.$transaction(async (tx) => {
-      const res = await tx.incomingInvoice.updateMany({ where: { id, orgId, status: from }, data: plan.patch });
-      if (res.count !== 1) throw new IncomingWorkflowError("Der Status wurde zwischenzeitlich geaendert.", "STATUS_CONFLICT");
+      const res = await tx.incomingInvoice.updateMany({ where: { id, orgId, status: from, ...(rejecting ? { bookedEntryId: null } : {}) }, data: plan.patch });
+      if (res.count !== 1) {
+        const cur = rejecting ? await tx.incomingInvoice.findFirst({ where: { id, orgId }, select: { bookedEntryId: true } }) : null;
+        if (cur && cur.bookedEntryId !== null) throw new IncomingWorkflowError(INCOMING_BOOKED_TEXT, "INCOMING_BOOKED");
+        throw new IncomingWorkflowError("Der Status wurde zwischenzeitlich geaendert.", "STATUS_CONFLICT");
+      }
       await appendChangeLog(tx, { orgId, entity: "INCOMING_INVOICE", entityId: id, action: "STATUS", actor, at: now, diff });
       return tx.incomingInvoice.findFirstOrThrow({ where: { id, orgId }, select: INCOMING_HEADER_SELECT });
     }),

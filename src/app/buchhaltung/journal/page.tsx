@@ -8,9 +8,11 @@ import { buttonClass } from "@/components/ui/Button";
 import { listJournalEntries } from "@/domain/accounting/journal/read";
 import { listPostingTasks } from "@/domain/accounting/lists";
 import { getAccountingStatus } from "@/domain/accounting/settings";
+import { getTimeliness } from "@/domain/accounting/timeliness";
 import { JOURNAL_ORIGINS, journalListQuerySchema } from "@/schemas/accounting";
 import { JournalTable, PartialYearWarnings } from "@/components/accounting/JournalTable";
 import { PostingStatusCard } from "@/components/accounting/PostingStatusCard";
+import { TimelinessCard } from "@/components/accounting/TimelinessCard";
 import { ACCOUNTING_DISCLAIMER, originLabel } from "@/components/accounting/accounting-ui";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +40,17 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
     console.error("Journal Filter:", describeError(e));
     list = await listJournalEntries(org.id, {});
   }
-  const [status, blocked] = await Promise.all([getAccountingStatus(org.id), listPostingTasks(org.id, { status: "BLOCKED", limit: 10 })]);
+  const [status, blocked, timeliness] = await Promise.all([
+    getAccountingStatus(org.id),
+    listPostingTasks(org.id, { status: "BLOCKED", limit: 10 }),
+    getTimeliness(org.id, { now: new Date() }),
+  ]);
+  // Buchungen, deren Aufgabe von Hand gelöst oder bestätigt wurde: dürfen (wie Handbuchungen) gegengebucht werden.
+  const handResolved =
+    list.items.length > 0
+      ? await prisma.postingTask.findMany({ where: { orgId: org.id, journalEntryId: { in: list.items.map((e) => e.id) }, resolution: { in: ["MANUAL", "CONFIRMED"] } }, select: { journalEntryId: true } })
+      : [];
+  const reversibleIds = new Set(handResolved.flatMap((t) => (t.journalEntryId === null ? [] : [t.journalEntryId])));
 
   const numbers = [...new Set(list.items.flatMap((e) => e.lines.map((l) => l.accountNumber)))];
   const paymentIds = [...new Set(list.items.filter((e) => (e.origin === "PAYMENT" || e.origin === "TAX_TRANSFER") && e.originId !== null).map((e) => e.originId as string))];
@@ -66,7 +78,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
     <div className="space-y-6">
       <h1 className="text-2xl font-bold tracking-tight">Journal</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
-        {ACCOUNTING_DISCLAIMER} Das Journal ist nur lesbar; Korrekturen laufen ausschließlich über Gegenbuchungen.
+        {ACCOUNTING_DISCLAIMER} Das Journal wird nie geändert; Korrekturen laufen ausschließlich über Gegenbuchungen (bei Handbuchungen und von Hand gelösten Buchungen unter „Gegenbuchen“).
       </p>
       {!status.settings.setupCompletedAt && (
         <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">
@@ -78,6 +90,8 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
       )}
       <PartialYearWarnings years={partial.map((y) => y.year)} />
       <ErrorBanner message={filterError} />
+
+      <TimelinessCard view={timeliness} />
 
       <PostingStatusCard
         enabled={status.settings.enabled}
@@ -126,7 +140,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
       </form>
 
       <p className="text-sm text-ink-muted">{list.total} Buchung(en)</p>
-      <JournalTable entries={list.items} accountNames={accountNames} paymentInvoiceIds={paymentInvoiceIds} />
+      <JournalTable entries={list.items} accountNames={accountNames} paymentInvoiceIds={paymentInvoiceIds} reversibleIds={status.settings.enabled ? reversibleIds : undefined} />
       {nextHref && (
         <Link href={nextHref} className={buttonClass("secondary")}>
           Weitere Buchungen

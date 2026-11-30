@@ -61,10 +61,8 @@ export type PostingPlan = { entries: JournalEntryDraft[]; coveredKeys: string[] 
 
 const LINE_SELECT = { accountNumber: true, side: true, amountCents: true, taxCode: true, vatKz: true, vatBaseCents: true } as const;
 
-export async function loadPostingEnvironment(tx: Tx, orgId: string): Promise<PostingEnvironment> {
-  const datev = await getDatevSettings(orgId, tx);
-  const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { bookkeepingStart: true } });
-  const mappingRows = await tx.datevAccountMapping.findMany({ where: { orgId }, select: { kind: true, key: true, account: true, buKey: true } });
+/** Systemkonten (nicht archiviert) aus dem Kontenplan der Firma; je Schluessel die kleinste Kontonummer. */
+export async function loadSystemAccounts(tx: Tx, orgId: string): Promise<Partial<Record<SystemKey, number>>> {
   const ledgerRows = await tx.ledgerAccount.findMany({
     where: { orgId, systemKey: { not: null }, archived: false },
     select: { systemKey: true, number: true },
@@ -74,6 +72,14 @@ export async function loadPostingEnvironment(tx: Tx, orgId: string): Promise<Pos
   for (const r of ledgerRows) {
     if (r.systemKey !== null && isSystemKey(r.systemKey) && accounts[r.systemKey] === undefined) accounts[r.systemKey] = r.number;
   }
+  return accounts;
+}
+
+export async function loadPostingEnvironment(tx: Tx, orgId: string): Promise<PostingEnvironment> {
+  const datev = await getDatevSettings(orgId, tx);
+  const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { bookkeepingStart: true } });
+  const mappingRows = await tx.datevAccountMapping.findMany({ where: { orgId }, select: { kind: true, key: true, account: true, buKey: true } });
+  const accounts = await loadSystemAccounts(tx, orgId);
   const receivables = accounts.RECEIVABLES ?? null;
   return {
     confirmed: datev.confirmed,
@@ -180,6 +186,16 @@ function safeReason<T>(result: T | PostingBlocked, plan: OutgoingDocPlan | Outgo
   if (plan.kind === "MANUAL" && result.reasonCode === "MANUAL_REQUIRED") return blocked("MANUAL_REQUIRED", manualReasonText(plan.reason));
   if (plan.kind === "ISSUES" && result.reasonCode === "MISSING_MAPPING") return blocked("MISSING_MAPPING", issuesReasonText(plan.issues));
   return result;
+}
+
+/**
+ * Ausweichdatum der Aufgabe (geschlossener Monat): Buchungsdatum aller Entwuerfe, auch der Umbuchung (`TAX_TRANSFER`);
+ * das Belegdatum bleibt unveraendert. Ohne Ausweichdatum unveraendert.
+ */
+export function withBookingDateOverride(plan: PostingPlan, override: Date | null): PostingPlan {
+  if (override === null || !("entries" in plan)) return plan;
+  const day = berlinDay(override);
+  return { ...plan, entries: plan.entries.map((e) => ({ ...e, bookingDate: day })) };
 }
 
 /** Buchung einer festgeschriebenen Ausgangsrechnung (auch Gutschrift, Storno, Abschlag, Schluss). */

@@ -958,6 +958,10 @@ const POSTING_TASK_MUTABLE_KEYS: ReadonlySet<string> = new Set([
   "journalEntryId",
   "postedAt",
   "updatedAt",
+  "resolution",
+  "resolutionNote",
+  "retryAfter",
+  "bookingDateOverride",
 ]);
 
 function journalBlocked(detail: string): () => Promise<never> {
@@ -1056,6 +1060,154 @@ const CATEGORY_ACCOUNT_RELATIONS: ReadonlySet<string> = new Set(["ledgerAccount"
 function assertOrgNesting(data: unknown): void {
   assertNoJournalNesting(data, ORG_JOURNAL_RELATIONS);
   assertNoAccountingNesting(data, ORG_ACCOUNTING_RELATIONS);
+}
+
+/**
+ * Buchhaltung Eingang: Eingangszahlungen sind append-only (Gegenbuchung als eigene Zeile) und entstehen nur im
+ * Buchungsdienst ueber `dbInternal`; die Kontierung ist nach der Buchung gesperrt; Perioden schreibt nur der
+ * Perioden-Dienst; die Buchungsfelder der Eingangsrechnung setzt nur der Buchungsdienst.
+ */
+export class IncomingPaymentImmutableError extends Error {
+  constructor(detail: string) {
+    super(`GoBD: Eingangszahlung ist unveränderlich (${detail}); Korrektur nur per Gegenbuchung.`);
+    this.name = "IncomingPaymentImmutableError";
+  }
+}
+
+export class IncomingAllocationLockedError extends Error {
+  constructor(detail: string) {
+    super(`GoBD: Kontierung einer gebuchten Eingangsrechnung ist gesperrt (${detail}).`);
+    this.name = "IncomingAllocationLockedError";
+  }
+}
+
+export class AccountingPeriodImmutableError extends Error {
+  constructor(detail: string) {
+    super(`GoBD: Buchungsperiode nur über den Perioden-Dienst änderbar (${detail}).`);
+    this.name = "AccountingPeriodImmutableError";
+  }
+}
+
+function incomingPaymentBlocked(detail: string): () => Promise<never> {
+  return async () => {
+    throw new IncomingPaymentImmutableError(detail);
+  };
+}
+
+function accountingPeriodBlocked(detail: string): () => Promise<never> {
+  return async () => {
+    throw new AccountingPeriodImmutableError(detail);
+  };
+}
+
+const INCOMING_BOOKING_KEYS: readonly string[] = ["bookedEntryId", "bookedEntry", "bookedAt", "bookedBy", "bookingMode"];
+
+const INCOMING_DEEP_FORBIDDEN: ReadonlySet<string> = new Set([...INCOMING_BOOKING_KEYS, "payments", "allocations"]);
+
+/** Buchungsfelder, Zahlungen und Kontierungen werden in jeder Verschachtelungstiefe abgelehnt (auch ueber duplicates/duplicateOf). */
+function assertNoIncomingBookingDeep(data: unknown, depth = 0): void {
+  if (depth > 12) throw new IncomingInvoiceImmutableError("Verschachtelung zu tief");
+  if (Array.isArray(data)) {
+    for (const item of data) assertNoIncomingBookingDeep(item, depth + 1);
+    return;
+  }
+  if (typeof data !== "object" || data === null || data instanceof Date) return;
+  for (const [k, v] of Object.entries(data)) {
+    if (INCOMING_DEEP_FORBIDDEN.has(k)) throw new IncomingInvoiceImmutableError(k);
+    assertNoIncomingBookingDeep(v, depth + 1);
+  }
+}
+
+/** `incomingInvoices: { update/updateMany/upsert ... }` ueber die Organisation: gleiche Positivliste wie incomingInvoice.update. */
+function assertNoIncomingInvoiceNestedUpdate(nested: unknown): void {
+  if (typeof nested !== "object" || nested === null) return;
+  const rec = nested as Record<string, unknown>;
+  for (const op of ["update", "updateMany", "upsert"] as const) {
+    const v = rec[op];
+    for (const item of Array.isArray(v) ? v : v === undefined ? [] : [v]) {
+      if (typeof item !== "object" || item === null) continue;
+      const entry = item as Record<string, unknown>;
+      assertIncomingInvoiceUpdateAllowed(op === "upsert" ? entry.update : entry.data);
+      if (op === "upsert") assertIncomingInvoiceCreateAllowed(entry.create);
+    }
+  }
+  for (const op of ["delete", "deleteMany"] as const) if (op in rec) throw new IncomingInvoiceImmutableError(op);
+}
+
+/** Eingangsrechnung anlegen: weder Buchungsfelder noch verschachtelte Zahlungen/Kontierungen. */
+function assertIncomingInvoiceCreateAllowed(data: unknown): void {
+  if (typeof data !== "object" || data === null) return;
+  assertNoIncomingBookingDeep(data);
+}
+
+const ORG_INCOMING_ACCOUNTING_RELATIONS: ReadonlySet<string> = new Set(["accountingPeriods", "incomingAllocations", "incomingPayments"]);
+
+function assertNoIncomingAccountingNesting(data: unknown): void {
+  if (typeof data !== "object" || data === null) return;
+  if ("incomingInvoices" in data) {
+    assertNoIncomingBookingDeep((data as Record<string, unknown>).incomingInvoices);
+    // verschachteltes Aendern: nur Felder der Positivliste (wie incomingInvoice.update)
+    assertNoIncomingInvoiceNestedUpdate((data as Record<string, unknown>).incomingInvoices);
+  }
+  for (const k of Object.keys(data)) {
+    if (k === "incomingPayments") throw new IncomingPaymentImmutableError("verschachteltes Schreiben");
+    if (k === "accountingPeriods") throw new AccountingPeriodImmutableError("verschachteltes Schreiben");
+    if (ORG_INCOMING_ACCOUNTING_RELATIONS.has(k)) throw new IncomingAllocationLockedError("verschachteltes Schreiben");
+  }
+}
+
+/** Beleg-Id aus einem Create-Datensatz der Kontierung (unchecked `incomingInvoiceId` oder `incomingInvoice.connect`). */
+function allocationInvoiceId(data: unknown): string | null {
+  if (typeof data !== "object" || data === null) return null;
+  const rec = data as Record<string, unknown>;
+  if (typeof rec.incomingInvoiceId === "string") return rec.incomingInvoiceId;
+  const rel = rec.incomingInvoice;
+  if (typeof rel === "object" && rel !== null) {
+    const connect = (rel as Record<string, unknown>).connect;
+    if (typeof connect === "object" && connect !== null && typeof (connect as Record<string, unknown>).id === "string") {
+      return (connect as { id: string }).id;
+    }
+  }
+  return null;
+}
+
+async function assertInvoiceUnbooked(invoiceIds: readonly (string | null)[]): Promise<void> {
+  if (invoiceIds.some((id) => id === null)) throw new IncomingAllocationLockedError("Beleg nicht bestimmbar");
+  const ids = [...new Set(invoiceIds as readonly string[])];
+  if (ids.length === 0) return;
+  const hit = await base.incomingInvoice.findFirst({ where: { id: { in: ids }, bookedEntryId: { not: null } }, select: { id: true } });
+  if (hit) throw new IncomingAllocationLockedError("Beleg gebucht");
+}
+
+async function guardAllocationCreate(data: unknown): Promise<void> {
+  const rows = Array.isArray(data) ? data : [data];
+  await assertInvoiceUnbooked(rows.map(allocationInvoiceId));
+}
+
+/** Compound-Unique-Alias (`incomingInvoiceId_lineNo`) in gueltige Feldfilter fuer `findFirst` aufloesen. */
+function flattenAllocationWhere(where: unknown): unknown {
+  if (typeof where !== "object" || where === null) return where ?? {};
+  const { incomingInvoiceId_lineNo: compound, ...rest } = where as Record<string, unknown>;
+  if (typeof compound === "object" && compound !== null) return { ...rest, ...(compound as Record<string, unknown>) };
+  return rest;
+}
+
+/** Aenderung/Loeschen: betroffene Zeilen duerfen nicht zu einem gebuchten Beleg gehoeren; ein Umhaengen auf einen gebuchten Beleg ebenso nicht. */
+async function guardAllocationChange(where: unknown, data?: unknown): Promise<void> {
+  const filter = { AND: [flattenAllocationWhere(where) as never, { incomingInvoice: { is: { bookedEntryId: { not: null } } } }] } as never;
+  const row = await base.incomingAllocation.findFirst({ where: filter, select: { id: true } });
+  if (row) throw new IncomingAllocationLockedError("Beleg gebucht");
+  if (data !== undefined && typeof data === "object" && data !== null) {
+    const rec = data as Record<string, unknown>;
+    if ("incomingInvoiceId" in rec || "incomingInvoice" in rec) {
+      const target = "incomingInvoiceId" in rec ? updateFieldValue(rec.incomingInvoiceId) : allocationInvoiceId(rec);
+      await assertInvoiceUnbooked([typeof target === "string" ? target : null]);
+    }
+  }
+}
+
+function allocationUpsertBlocked(): Promise<never> {
+  return Promise.reject(new IncomingAllocationLockedError("upsert"));
 }
 
 function masterDeleteBlocked(model: string): () => Promise<never> {
@@ -1213,6 +1365,10 @@ export const prisma = base.$extends({
       },
     },
     incomingExtraction: {
+      async create({ args, query }) {
+        assertNoIncomingBookingDeep(args.data);
+        return query(args);
+      },
       async update() {
         throw new IncomingExtractionImmutableError();
       },
@@ -1255,19 +1411,24 @@ export const prisma = base.$extends({
     organization: {
       async create({ args, query }) {
         assertOrgNesting(args.data);
+        assertNoIncomingAccountingNesting(args.data);
         return query(args);
       },
       async update({ args, query }) {
         assertOrgNesting(args.data);
+        assertNoIncomingAccountingNesting(args.data);
         return query(args);
       },
       async updateMany({ args, query }) {
         assertOrgNesting(args.data);
+        assertNoIncomingAccountingNesting(args.data);
         return query(args);
       },
       async upsert({ args, query }) {
         assertOrgNesting(args.create);
+        assertNoIncomingAccountingNesting(args.create);
         assertOrgNesting(args.update);
+        assertNoIncomingAccountingNesting(args.update);
         return query(args);
       },
     },
@@ -1460,6 +1621,18 @@ export const prisma = base.$extends({
       },
     },
     incomingInvoice: {
+      async create({ args, query }) {
+        assertIncomingInvoiceCreateAllowed(args.data);
+        return query(args);
+      },
+      async createMany({ args, query }) {
+        for (const row of Array.isArray(args.data) ? args.data : [args.data]) assertIncomingInvoiceCreateAllowed(row);
+        return query(args);
+      },
+      async createManyAndReturn({ args, query }) {
+        for (const row of Array.isArray(args.data) ? args.data : [args.data]) assertIncomingInvoiceCreateAllowed(row);
+        return query(args);
+      },
       async update({ args, query }) {
         assertIncomingInvoiceUpdateAllowed(args.data);
         return query(args);
@@ -1483,6 +1656,11 @@ export const prisma = base.$extends({
       },
     },
     incomingInvoiceValidation: {
+      // Verschachteltes Anlegen der Eingangsrechnung (create/connectOrCreate) ohne Buchungsfelder, Zahlungen, Kontierungen.
+      async create({ args, query }) {
+        assertNoIncomingBookingDeep(args.data);
+        return query(args);
+      },
       async update() {
         throw new IncomingInvoiceValidationImmutableError();
       },
@@ -1503,6 +1681,11 @@ export const prisma = base.$extends({
       },
     },
     inboundMailMessage: {
+      // Ueber attachments.create.incomingInvoice.create: keine Buchungsfelder, Zahlungen, Kontierungen.
+      async create({ args, query }) {
+        assertNoIncomingBookingDeep(args.data);
+        return query(args);
+      },
       async update({ args, query }) {
         assertInboundMessageUpdateAllowed(args.data);
         return query(args);
@@ -1526,6 +1709,10 @@ export const prisma = base.$extends({
       },
     },
     inboundMailAttachment: {
+      async create({ args, query }) {
+        assertNoIncomingBookingDeep(args.data);
+        return query(args);
+      },
       async update({ args, query }) {
         assertInboundAttachmentUpdateAllowed(args.data);
         await guardInboundAttachmentAccepted(args.where, args.data);
@@ -1922,6 +2109,63 @@ export const prisma = base.$extends({
       upsert: journalBlocked("upsert"),
       delete: journalBlocked("delete"),
       deleteMany: journalBlocked("deleteMany"),
+    },
+    incomingPayment: {
+      create: incomingPaymentBlocked("create"),
+      createMany: incomingPaymentBlocked("createMany"),
+      createManyAndReturn: incomingPaymentBlocked("createManyAndReturn"),
+      update: incomingPaymentBlocked("update"),
+      updateMany: incomingPaymentBlocked("updateMany"),
+      updateManyAndReturn: incomingPaymentBlocked("updateManyAndReturn"),
+      upsert: incomingPaymentBlocked("upsert"),
+      delete: incomingPaymentBlocked("delete"),
+      deleteMany: incomingPaymentBlocked("deleteMany"),
+    },
+    incomingAllocation: {
+      async create({ args, query }) {
+        await guardAllocationCreate(args.data);
+        return query(args);
+      },
+      async createMany({ args, query }) {
+        await guardAllocationCreate(args.data);
+        return query(args);
+      },
+      async createManyAndReturn({ args, query }) {
+        await guardAllocationCreate(args.data);
+        return query(args);
+      },
+      async update({ args, query }) {
+        await guardAllocationChange(args.where, args.data);
+        return query(args);
+      },
+      async updateMany({ args, query }) {
+        await guardAllocationChange(args.where, args.data);
+        return query(args);
+      },
+      async updateManyAndReturn({ args, query }) {
+        await guardAllocationChange(args.where, args.data);
+        return query(args);
+      },
+      upsert: allocationUpsertBlocked,
+      async delete({ args, query }) {
+        await guardAllocationChange(args.where);
+        return query(args);
+      },
+      async deleteMany({ args, query }) {
+        await guardAllocationChange(args.where);
+        return query(args);
+      },
+    },
+    accountingPeriod: {
+      create: accountingPeriodBlocked("create"),
+      createMany: accountingPeriodBlocked("createMany"),
+      createManyAndReturn: accountingPeriodBlocked("createManyAndReturn"),
+      update: accountingPeriodBlocked("update"),
+      updateMany: accountingPeriodBlocked("updateMany"),
+      updateManyAndReturn: accountingPeriodBlocked("updateManyAndReturn"),
+      upsert: accountingPeriodBlocked("upsert"),
+      delete: accountingPeriodBlocked("delete"),
+      deleteMany: accountingPeriodBlocked("deleteMany"),
     },
     postingTask: {
       async update({ args, query }) {

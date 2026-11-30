@@ -88,12 +88,30 @@ describe("nav — Belege und Einstellungsreiter Auslesen", () => {
 describe("nav — Buchhaltung (Phase 24b1)", () => {
   it("Bereich Buchhaltung führt auf das Journal und ist dort aktiv", () => {
     const g = NAV_GROUPS.find((x) => x.label === "Buchhaltung");
-    expect(g?.items.map((i) => i.href)).toEqual(["/buchhaltung/journal"]);
+    expect(g?.items[0]?.href).toBe("/buchhaltung/journal");
     expect(activeGroupKey("/buchhaltung/journal", "?year=2026")).toBe(g?.key);
   });
   it("Einstellungsreiter buchhaltung vorhanden und genau einer Gruppe zugeordnet", () => {
     const item = SETTINGS_ITEMS.find((i) => i.key === "buchhaltung");
     expect(item?.href).toBe("/einstellungen/buchhaltung");
     expect(SETTINGS_GROUPS.filter((g) => g.keys.includes("buchhaltung"))).toHaveLength(1);
+  });
+});
+
+describe("nav — Buchhaltung (Phase 24b2)", () => {
+  it("Journal, Buchungen klären (mit Zähler), Perioden, Handbuchung in dieser Reihenfolge", () => {
+    const g = NAV_GROUPS.find((x) => x.label === "Buchhaltung");
+    expect(g?.items.map((i) => [i.href, i.label])).toEqual([
+      ["/buchhaltung/journal", "Journal"],
+      ["/buchhaltung/klaeren", "Buchungen klären"],
+      ["/buchhaltung/perioden", "Perioden"],
+      ["/buchhaltung/handbuchung", "Handbuchung"],
+    ]);
+    expect(g?.items.find((i) => i.href === "/buchhaltung/klaeren")?.badge).toBe("clarify");
+    for (const path of ["/buchhaltung/klaeren", "/buchhaltung/perioden", "/buchhaltung/handbuchung"]) {
+      expect(activeGroupKey(path, "")).toBe(g?.key);
+      const item = g?.items.find((i) => i.href === path);
+      expect(item && itemMatches(item, path, "")).toBe(true);
+    }
   });
 });

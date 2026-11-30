@@ -17,12 +17,12 @@ import { lockOrganization } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { describeError } from "@/lib/safe-error";
 import type { Prisma } from "@/generated/prisma/client";
-import { POSTING_BATCH, POSTING_REASON_TEXT, type PostingBlockedReason, type PostingSkippedReason } from "@/domain/accounting/constants";
+import { BLOCKED_BUDGET, POSTING_BATCH, POSTING_REASON_TEXT, RETRY_BACKOFF_MINUTES, type PostingBlockedReason, type PostingSkippedReason } from "@/domain/accounting/constants";
 import { AccountingError } from "@/domain/accounting/errors";
 import { checkFiscalYearReminder } from "@/domain/accounting/fiscal-year";
 import { writeJournalEntryWithinTx } from "@/domain/accounting/journal/write";
 import { isBlocked, isSkipped } from "./journal-common";
-import { findActiveEntry, istTransferMissing, journalCoveredKeys, loadPostingEnvironment, planInvoiceTask, planPaymentTask } from "./inputs";
+import { findActiveEntry, istTransferMissing, journalCoveredKeys, loadPostingEnvironment, planInvoiceTask, planPaymentTask, withBookingDateOverride } from "./inputs";
 import { markLegacyExportWithinTx } from "./legacy-export";
 import { docItemKey, paymentItemKey } from "./outgoing";
 import { releaseDependentTasksWithinTx } from "./release";
@@ -36,7 +36,7 @@ export interface RunPostingTasksOptions {
   actor?: string;
   /** Hoechstzahl verarbeiteter offener Aufgaben (PENDING) je Firma und Aufruf. */
   limit?: number;
-  /** Hoechstzahl erneut versuchter blockierter Aufgaben je Firma und Aufruf (Standard `BLOCKED_BATCH`, hoechstens `limit`; 0 = keine). */
+  /** Hoechstzahl erneut versuchter blockierter Aufgaben je Firma und Aufruf (Standard `BLOCKED_BATCH`, je Herkunft begrenzt durch `BLOCKED_BUDGET`; 0 = keine). */
   blockedLimit?: number;
 }
 
@@ -85,6 +85,8 @@ function outcomeOfError(e: unknown): PostingTaskOutcome {
         return skippedOutcome("BEFORE_START");
       case "FISCAL_YEAR_MISSING":
         return blockedOutcome("FISCAL_YEAR_MISSING", "Für das Buchungsjahr ist kein Geschäftsjahr angelegt");
+      case "PERIOD_CLOSED":
+        return blockedOutcome("PERIOD_CLOSED", POSTING_REASON_TEXT.PERIOD_CLOSED);
       case "ACCOUNT_UNKNOWN":
         return blockedOutcome("UNKNOWN_ACCOUNT", "Ein Konto der Buchung fehlt im Kontenplan");
       case "ACCOUNT_ARCHIVED":
@@ -105,17 +107,31 @@ type NotPosted = Extract<PostingTaskOutcome, { kind: "BLOCKED" | "SKIPPED" }>;
  * markiert ueber `updatedAt` den letzten Versuch (Grundlage der Aenderungspruefung in `blockedIds`). Liefert false, wenn
  * die Aufgabe inzwischen erledigt ist.
  */
-async function recordOutcomeWithinTx(tx: Tx, orgId: string, taskId: string, outcome: NotPosted): Promise<boolean> {
-  const cur = await tx.postingTask.findFirst({ where: { id: taskId, orgId }, select: { status: true, reasonCode: true, reasonText: true } });
+async function recordOutcomeWithinTx(tx: Tx, orgId: string, taskId: string, outcome: NotPosted, now: Date): Promise<boolean> {
+  const cur = await tx.postingTask.findFirst({ where: { id: taskId, orgId }, select: { status: true, reasonCode: true, reasonText: true, attempts: true } });
   if (!cur || (cur.status !== "PENDING" && cur.status !== "BLOCKED")) return false;
   const same = cur.status === outcome.kind && cur.reasonCode === outcome.reasonCode && cur.reasonText === outcome.reasonText;
+  const retryAfter = retryAfterOf(outcome, same, cur.attempts + 1, now);
   const res = await tx.postingTask.updateMany({
     where: { id: taskId, orgId, status: { in: ["PENDING", "BLOCKED"] } },
     data: same
-      ? { attempts: { increment: 1 } }
-      : { status: outcome.kind, reasonCode: outcome.reasonCode, reasonText: outcome.reasonText, attempts: { increment: 1 } },
+      ? { attempts: { increment: 1 }, retryAfter }
+      : { status: outcome.kind, reasonCode: outcome.reasonCode, reasonText: outcome.reasonText, attempts: { increment: 1 }, retryAfter },
   });
   return res.count > 0;
+}
+
+/**
+ * Fruehester naechster Versuch: INTERNAL ab dem ersten Fehler, dauerhafte Gruende erst bei wiederholt gleichem Ergebnis
+ * (der erste Versuch nach einer Korrektur bleibt sofort moeglich); DEPENDENCY (Freigabe per Ereignis) und uebergangene
+ * Aufgaben nie. Stufe nach Versuchszahl (`RETRY_BACKOFF_MINUTES`, hoechste Stufe bleibt).
+ */
+function retryAfterOf(outcome: NotPosted, same: boolean, attempts: number, now: Date): Date | null {
+  if (outcome.kind !== "BLOCKED" || outcome.reasonCode === "DEPENDENCY") return null;
+  if (outcome.reasonCode !== "INTERNAL" && !same) return null;
+  const step = outcome.reasonCode === "INTERNAL" ? attempts - 1 : attempts - 2;
+  const minutes = RETRY_BACKOFF_MINUTES[Math.max(0, Math.min(step, RETRY_BACKOFF_MINUTES.length - 1))];
+  return new Date(now.getTime() + minutes * 60_000);
 }
 
 type TxResult = { outcome: PostingTaskOutcome; recorded: boolean };
@@ -123,11 +139,11 @@ type TxResult = { outcome: PostingTaskOutcome; recorded: boolean };
 /** Bucht eine Aufgabe in einer Transaktion; blockiert/uebergangen wird in derselben Transaktion vermerkt. */
 async function postWithinTx(tx: Tx, orgId: string, taskId: string, now: Date, actor: string): Promise<TxResult> {
   await lockOrganization(tx, orgId);
-  const task = await tx.postingTask.findUnique({ where: { id: taskId }, select: { orgId: true, origin: true, originId: true, status: true } });
+  const task = await tx.postingTask.findUnique({ where: { id: taskId }, select: { orgId: true, origin: true, originId: true, status: true, bookingDateOverride: true } });
   if (!task || task.orgId !== orgId || task.status === "POSTED" || task.status === "SKIPPED") return { outcome: { kind: "DONE" }, recorded: true };
   const notPosted = async (o: PostingTaskOutcome): Promise<TxResult> => {
     if (o.kind !== "BLOCKED" && o.kind !== "SKIPPED") return { outcome: o, recorded: true };
-    return (await recordOutcomeWithinTx(tx, orgId, taskId, o)) ? { outcome: o, recorded: true } : { outcome: { kind: "DONE" }, recorded: true };
+    return (await recordOutcomeWithinTx(tx, orgId, taskId, o, now)) ? { outcome: o, recorded: true } : { outcome: { kind: "DONE" }, recorded: true };
   };
   if (task.origin !== "INVOICE" && task.origin !== "PAYMENT") return notPosted(blockedOutcome("INTERNAL", "Unbekannte Herkunft der Aufgabe"));
 
@@ -139,7 +155,7 @@ async function postWithinTx(tx: Tx, orgId: string, taskId: string, now: Date, ac
     }
     await tx.postingTask.update({
       where: { id: taskId },
-      data: { status: "POSTED", journalEntryId: existing, postedAt: now, attempts: { increment: 1 }, reasonCode: null, reasonText: null },
+      data: { status: "POSTED", journalEntryId: existing, postedAt: now, attempts: { increment: 1 }, reasonCode: null, reasonText: null, retryAfter: null },
       select: { id: true },
     });
     // Umbuchung derselben Herkunft (Zahlung bei Ist bzw. Abschlag; Schlussrechnung bei Soll mit offener Abschlagssteuer).
@@ -153,7 +169,8 @@ async function postWithinTx(tx: Tx, orgId: string, taskId: string, now: Date, ac
 
   const env = await loadPostingEnvironment(tx, orgId);
   if (!env.confirmed) return notPosted(blockedOutcome("MAPPING_UNCONFIRMED", MAPPING_UNCONFIRMED_TEXT));
-  const plan = task.origin === "INVOICE" ? await planInvoiceTask(tx, orgId, task.originId, env) : await planPaymentTask(tx, orgId, task.originId, env);
+  const planned = task.origin === "INVOICE" ? await planInvoiceTask(tx, orgId, task.originId, env) : await planPaymentTask(tx, orgId, task.originId, env);
+  const plan = withBookingDateOverride(planned, task.bookingDateOverride);
   if (isSkipped(plan)) return notPosted(skippedOutcome(plan.reasonCode));
   if (isBlocked(plan)) return notPosted(blockedOutcome(plan.reasonCode, plan.reasonText));
 
@@ -164,7 +181,7 @@ async function postWithinTx(tx: Tx, orgId: string, taskId: string, now: Date, ac
   }
   await tx.postingTask.update({
     where: { id: taskId },
-    data: { status: "POSTED", journalEntryId: ids[0], postedAt: now, attempts: { increment: 1 }, reasonCode: null, reasonText: null },
+    data: { status: "POSTED", journalEntryId: ids[0], postedAt: now, attempts: { increment: 1 }, reasonCode: null, reasonText: null, retryAfter: null },
     select: { id: true },
   });
   const primary = task.origin === "INVOICE" ? docItemKey(task.originId) : paymentItemKey(task.originId);
@@ -187,7 +204,7 @@ export async function processPostingTask(orgId: string, taskId: string, opts: { 
       const changed = await withChangeLogRetry(() =>
         dbInternal.$transaction(async (tx) => {
           await lockOrganization(tx, orgId);
-          return recordOutcomeWithinTx(tx, orgId, taskId, outcome);
+          return recordOutcomeWithinTx(tx, orgId, taskId, outcome, now);
         }),
       );
       return changed ? outcome : { kind: "DONE" };
@@ -207,8 +224,8 @@ async function enabledOrgIds(orgId?: string): Promise<string[]> {
   return rows.map((r) => r.orgId);
 }
 
-/** Blockierte Aufgaben je Firma und Lauf (eigenes Budget neben den offenen, rotierend nach letztem Versuch). */
-export const BLOCKED_BATCH = 100;
+/** Blockierte Aufgaben je Firma und Lauf (eigenes Budget neben den offenen, rotierend nach letztem Versuch): Summe der Budgets je Herkunft. */
+export const BLOCKED_BATCH = BLOCKED_BUDGET.INVOICE + BLOCKED_BUDGET.PAYMENT;
 
 function latest(dates: readonly (Date | null | undefined)[]): Date | null {
   let max: Date | null = null;
@@ -216,16 +233,17 @@ function latest(dates: readonly (Date | null | undefined)[]): Date | null {
   return max;
 }
 
-/** Letzte Aenderung der Konfiguration (Einstellungen, DATEV-Zuordnung, Kontenplan, Geschaeftsjahre); Systemzeit der Zeilen. */
+/** Letzte Aenderung der Konfiguration (Einstellungen, DATEV-Zuordnung, Kontenplan, Geschaeftsjahre, Perioden); Systemzeit der Zeilen. */
 async function configChangedAt(orgId: string): Promise<Date | null> {
-  const [acc, datev, mapping, ledger, years] = await Promise.all([
+  const [acc, datev, mapping, ledger, years, periods] = await Promise.all([
     dbInternal.accountingSettings.findUnique({ where: { orgId }, select: { updatedAt: true } }),
     dbInternal.datevSettings.findUnique({ where: { orgId }, select: { updatedAt: true } }),
     dbInternal.datevAccountMapping.aggregate({ where: { orgId }, _max: { updatedAt: true } }),
     dbInternal.ledgerAccount.aggregate({ where: { orgId }, _max: { updatedAt: true } }),
     dbInternal.fiscalYear.aggregate({ where: { orgId }, _max: { updatedAt: true } }),
+    dbInternal.accountingPeriod.aggregate({ where: { orgId }, _max: { updatedAt: true } }),
   ]);
-  return latest([acc?.updatedAt, datev?.updatedAt, mapping._max.updatedAt, ledger._max.updatedAt, years._max.updatedAt]);
+  return latest([acc?.updatedAt, datev?.updatedAt, mapping._max.updatedAt, ledger._max.updatedAt, years._max.updatedAt, periods._max.updatedAt]);
 }
 
 /** Letzter Fortschritt im Journal (zuletzt erledigte Aufgabe); loest Abhaengigkeiten (Zahlung wartet auf Rechnung). */
@@ -250,9 +268,10 @@ async function pendingIds(orgId: string, origin: "INVOICE" | "PAYMENT", take: nu
 /**
  * Blockierte Aufgaben, die einen neuen Versuch lohnen: INTERNAL immer (rotierend nach letztem Versuch), DEPENDENCY nach
  * Fortschritt im Journal, alle uebrigen Gruende nur nach einer Aenderung der Konfiguration seit dem letzten Versuch.
- * Ausgewaehlt nach letztem Versuch (aelteste zuerst), verarbeitet in Anlagereihenfolge; je Lauf hoechstens ein Versuch.
+ * Zusaetzlich nur ohne laufende Wartezeit (`retryAfter` leer oder erreicht). Ausgewaehlt nach letztem Versuch (aelteste zuerst),
+ * verarbeitet in Anlagereihenfolge; je Lauf hoechstens ein Versuch.
  */
-async function blockedIds(orgId: string, origin: "INVOICE" | "PAYMENT", take: number, runStartedAt: Date): Promise<TaskRow[]> {
+async function blockedIds(orgId: string, origin: "INVOICE" | "PAYMENT", take: number, runStartedAt: Date, clock: Date): Promise<TaskRow[]> {
   if (take <= 0) return [];
   const [config, progress] = await Promise.all([configChangedAt(orgId), progressAt(orgId)]);
   const retry: Prisma.PostingTaskWhereInput[] = [{ reasonCode: "INTERNAL" }, { reasonCode: null }];
@@ -260,7 +279,8 @@ async function blockedIds(orgId: string, origin: "INVOICE" | "PAYMENT", take: nu
   if (config) retry.push({ reasonCode: { notIn: ["INTERNAL", "DEPENDENCY"] }, updatedAt: { lt: config } });
   const rows = await dbInternal.postingTask.findMany({
     // In diesem Lauf bereits versuchte Aufgaben (updatedAt ab Laufbeginn) nicht ein zweites Mal.
-    where: { orgId, origin, status: "BLOCKED", updatedAt: { lt: runStartedAt }, OR: retry },
+    // Wartezeit (`retryAfter`) bei wiederholtem Fehler: erst danach wieder versuchen.
+    where: { orgId, origin, status: "BLOCKED", updatedAt: { lt: runStartedAt }, AND: [{ OR: retry }, { OR: [{ retryAfter: null }, { retryAfter: { lte: clock } }] }] },
     select: { id: true, createdAt: true },
     orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
     take,
@@ -271,7 +291,8 @@ async function blockedIds(orgId: string, origin: "INVOICE" | "PAYMENT", take: nu
 /**
  * Serieller Buchungslauf je Firma (nur eingeschaltete Buchhaltung). Reihenfolge: offene Rechnungen, blockierte Rechnungen,
  * offene Zahlungen, blockierte Zahlungen (Zahlungen brauchen die Rechnungsbuchung). Offene Aufgaben haben Vorrang und das
- * Budget `limit`; blockierte ein eigenes kleines Budget (`BLOCKED_BATCH`), damit sie neue Aufgaben nie verdraengen.
+ * Budget `limit`; blockierte ein eigenes Budget je Herkunft (`BLOCKED_BUDGET`, ungenutzter Rest der Rechnungen geht an die
+ * Zahlungen), unabhaengig von `limit`: dauerhaft fehlerhafte Rechnungen verdraengen weder neue Aufgaben noch blockierte Zahlungen.
  */
 export async function runPostingTasks(opts: RunPostingTasksOptions = {}): Promise<PostingRunResult> {
   // Ohne Testwert je Aufgabe die aktuelle Zeit (Protokoll und `postedAt` eines langen Laufs tragen sonst den Laufbeginn).
@@ -282,13 +303,19 @@ export async function runPostingTasks(opts: RunPostingTasksOptions = {}): Promis
   for (const orgId of await enabledOrgIds(opts.orgId)) {
     const runStartedAt = new Date();
     let pendingLeft = limit;
-    let blockedLeft = Math.max(0, Math.min(opts.blockedLimit ?? BLOCKED_BATCH, limit));
+    // Blockiert-Budget je Herkunft; was die Rechnungen nicht brauchen, steht den Zahlungen zusaetzlich zur Verfuegung.
+    const blockedTotal = Math.max(0, opts.blockedLimit ?? BLOCKED_BATCH);
+    let blockedUsed = 0;
+    let invoiceBudgetUnused = 0;
     for (const origin of ["INVOICE", "PAYMENT"] as const) {
+      const cap = origin === "INVOICE" ? BLOCKED_BUDGET.INVOICE : BLOCKED_BUDGET.PAYMENT + invoiceBudgetUnused;
+      const blockedLeft = Math.max(0, Math.min(cap, blockedTotal - blockedUsed));
       const pending = await pendingIds(orgId, origin, pendingLeft);
       pendingLeft -= pending.length;
       const phases: (() => Promise<TaskRow[]>)[] = [async () => pending, async () => {
-        const b = await blockedIds(orgId, origin, blockedLeft, runStartedAt);
-        blockedLeft -= b.length;
+        const b = await blockedIds(orgId, origin, blockedLeft, runStartedAt, fixedNow ?? runStartedAt);
+        blockedUsed += b.length;
+        if (origin === "INVOICE") invoiceBudgetUnused = Math.max(0, BLOCKED_BUDGET.INVOICE - b.length);
         return b;
       }];
       for (const phase of phases) {

@@ -7,6 +7,7 @@ import type { NavGroup, NavItem } from "@/lib/nav";
 import { activeGroupKey, itemMatches, SETTINGS_GROUPS, SETTINGS_ITEMS } from "@/lib/nav";
 import { NavIcon } from "./NavIcons";
 import { UnreadBadge } from "./UnreadBadge";
+import { ClarifyBadge } from "./ClarifyBadge";
 
 export const NAV_TOGGLE_EVENT = "oig:nav-toggle";
 
@@ -35,6 +36,7 @@ function ItemLink({ item, active, collapsed, badge, onNavigate, indent }: { item
       {item.icon && <NavIcon name={item.icon} className="h-4 w-4 shrink-0" />}
       {!collapsed && <span className="truncate">{item.label}</span>}
       {item.badge === "notifications" && <UnreadBadge collapsed={collapsed} initialCount={badge} />}
+      {item.badge === "clarify" && <ClarifyBadge collapsed={collapsed} />}
     </Link>
   );
 }

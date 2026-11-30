@@ -7,10 +7,24 @@ import { z } from "zod";
 import { iso } from "./common";
 import { berlinDateKey } from "@/lib/berlin-time";
 import type { AccountingStatus } from "@/domain/accounting/settings";
+import type { TimelinessGroup, TimelinessView } from "@/domain/accounting/timeliness";
 import type { JournalEntryView } from "@/domain/accounting/journal/read";
 import type { BookingCategoryView, LedgerAccountView, PostingTaskView } from "@/domain/accounting/lists";
 
-export function serializeAccountingStatus(s: AccountingStatus) {
+function serializeTimelinessGroup(g: TimelinessGroup) {
+  return { count: g.count, oldest: g.oldest.map((i) => ({ id: i.id, date: berlinDateKey(i.date), amountCents: i.amountCents })) };
+}
+
+export function serializeTimeliness(t: TimelinessView) {
+  return { enabled: t.enabled, days: t.days, unbookedDocuments: serializeTimelinessGroup(t.unbookedDocuments), openTasks: serializeTimelinessGroup(t.openTasks) };
+}
+
+const timelinessGroupSchema = z.object({
+  count: z.number().int(),
+  oldest: z.array(z.object({ id: z.string(), date: z.string().describe("Eingangsdatum bzw. Anlagetag (Berliner Tag)."), amountCents: z.number().int().nullable() })).describe("Die ältesten bis zu 20."),
+});
+
+export function serializeAccountingStatus(s: AccountingStatus, timeliness?: TimelinessView) {
   return {
     objectName: "AccountingStatus" as const,
     setUp: s.settings.setupCompletedAt !== null,
@@ -35,6 +49,7 @@ export function serializeAccountingStatus(s: AccountingStatus) {
       numberTaken: s.missingAccounts.numberTaken.length,
     },
     tasks: { PENDING: s.tasks.PENDING, POSTED: s.tasks.POSTED, BLOCKED: s.tasks.BLOCKED, SKIPPED: s.tasks.SKIPPED },
+    ...(timeliness ? { timeliness: serializeTimeliness(timeliness) } : {}),
   };
 }
 
@@ -68,6 +83,15 @@ export const accountingStatusSchema = z.object({
   tasks: z
     .object({ PENDING: z.number().int(), POSTED: z.number().int(), BLOCKED: z.number().int(), SKIPPED: z.number().int() })
     .describe("Buchungsaufgaben je Status."),
+  timeliness: z
+    .object({
+      enabled: z.boolean(),
+      days: z.number().int().describe("Zeitnahe Buchung: Belege und Aufgaben, die älter sind, werden gemeldet."),
+      unbookedDocuments: timelinessGroupSchema,
+      openTasks: timelinessGroupSchema,
+    })
+    .optional()
+    .describe("Hinweis zur Zeitnähe (§ 146 Abs. 1 AO); reiner Hinweis, keine Sperre."),
 });
 
 export function serializeJournalEntry(e: JournalEntryView) {
