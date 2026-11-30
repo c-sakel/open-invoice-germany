@@ -12,7 +12,11 @@ import { CASH_BOOK_NOTICE } from "@/domain/accounting/cash/texts";
 
 export interface ReceiptOption {
   id: string;
+  /** Anzeige: Nummer, Lieferant. */
   label: string;
+  grossCents: number;
+  /** Richtung, zu der der Beleg passt (Gutschrift = Einnahme). */
+  direction: CashFlow;
 }
 
 interface Props {
@@ -43,6 +47,8 @@ export function CashEntryForm({ cashBookId, categories, today, initialKey, enabl
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
+  const enteredCents = parseEuroInput(amount);
+  const matching = receipts.filter((r) => r.direction === flow && enteredCents !== null && r.grossCents === enteredCents);
   const category = options.find((c) => c.key === categoryKey);
   const showTax = category !== undefined && !directionHasNoTax(category.direction);
 
@@ -67,7 +73,7 @@ export function CashEntryForm({ cashBookId, categories, today, initialKey, enabl
       text,
       idempotencyKey: key,
       ...(showTax && taxCode !== "" ? { taxCode } : {}),
-      ...(receiptId !== "" ? { receiptId } : {}),
+      ...(receiptId !== "" && matching.some((r) => r.id === receiptId) ? { receiptId } : {}),
     };
     start(async () => {
       const r = await addCashEntryAction(payload);
@@ -132,10 +138,10 @@ export function CashEntryForm({ cashBookId, categories, today, initialKey, enabl
         )}
         {receipts.length > 0 && (
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-xs text-ink-muted">Beleg (optional)</span>
+            <span className="text-xs text-ink-muted">Beleg (optional; nur Belege mit gleichem Bruttobetrag und passender Richtung)</span>
             <select value={receiptId} onChange={(e) => setReceiptId(e.target.value)} className={inputCls}>
               <option value="">Ohne Beleg</option>
-              {receipts.map((r) => (
+              {matching.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.label}
                 </option>

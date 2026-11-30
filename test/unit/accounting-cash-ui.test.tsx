@@ -112,6 +112,18 @@ describe("Kassenbuch-Komponenten", () => {
     expect(html).not.toContain("Umbuchung");
   });
 
+  it("Beleg-Auswahl erscheint mit Belegen (nur passende Richtung), fehlt ohne Belege", () => {
+    const receipts = [
+      { id: "r1", label: "Q-1, Muster GmbH (42,00 €)", grossCents: 4_200, direction: "OUT" as const },
+      { id: "r2", label: "G-1, Muster GmbH (9,00 €)", grossCents: 900, direction: "IN" as const },
+    ];
+    const withReceipts = renderToStaticMarkup(<CashEntryForm cashBookId="b1" categories={categories} today="2473-06-01" initialKey="11111111-2222-4333-8444-555555555555" enabled receipts={receipts} />);
+    expect(withReceipts).toContain("Ohne Beleg");
+    expect(withReceipts).toContain("Beleg (optional");
+    const without = renderToStaticMarkup(<CashEntryForm cashBookId="b1" categories={categories} today="2473-06-01" initialKey="11111111-2222-4333-8444-555555555555" enabled />);
+    expect(without).not.toContain("Ohne Beleg");
+  });
+
   it("Zählung: Kategorie für die Differenz, kein Steuerschlüssel", () => {
     const html = renderToStaticMarkup(<CashCountDialog cashBookId="b1" categories={categories} today="2473-06-01" initialKey="11111111-2222-4333-8444-555555555555" bookBalanceCents={12_300} enabled />);
     expect(html).toContain("Kassensturz");

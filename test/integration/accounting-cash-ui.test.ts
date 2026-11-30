@@ -18,6 +18,7 @@ import {
   setRuleAutoBookCore,
   updateBankRuleCore,
 } from "@/components/accounting/bank-cash-core";
+import { listCashReceiptOptions } from "@/domain/accounting/cash/receipt-options";
 import { createManualEntry } from "@/domain/accounting/manual-entry";
 import { mkBankAccountingOrg, mkMoneyAccount, TEST_IBANS, type BankAccountingOrg } from "../helpers/bank-accounting";
 
@@ -166,6 +167,45 @@ describe("Kasse: Eintrag, Storno, Zählung", () => {
     await dbInternal.datevSettings.update({ where: { orgId: other.orgId }, data: { cashAccount: 1010 }, select: { orgId: true } });
     const r = await createCashBookCore(other.orgId, ACTOR, { name: "Abweichend", accountNumber: 1000 }, opts);
     expect(r.ok ? "" : r.error).toMatch(/DATEV/);
+  });
+});
+
+async function mkReceipt(orgId: string, grossCents: number, docType: string, status = "NEW"): Promise<string> {
+  const r = await dbInternal.incomingInvoice.create({
+    data: {
+      orgId, receivedAt: NOW, channel: "UPLOAD", originalFileName: "q.pdf", originalMime: "application/pdf", originalSize: 1,
+      originalSha256: randomUUID().replace(/-/g, "").padEnd(64, "a"), originalPath: "x/q.pdf", kind: "OTHER", createdBy: "t",
+      docType, status, issueDate: new Date("2473-03-01T00:00:00.000Z"), currency: "EUR", grossCents, number: "Q-UI",
+    },
+    select: { id: true },
+  });
+  return r.id;
+}
+
+describe("Kasse: Belegauswahl", () => {
+  it("listet nur verknüpfbare Belege der Firma; ein gewählter Beleg landet am Eintrag und fällt aus der Auswahl", async () => {
+    const out = await mkReceipt(o.orgId, 4_200, "RECEIPT");
+    const credit = await mkReceipt(o.orgId, 900, "CREDIT_NOTE");
+    const rejected = await mkReceipt(o.orgId, 100, "RECEIPT", "REJECTED");
+    const other_ = await mkReceipt(other.orgId, 4_200, "RECEIPT");
+    const list = await listCashReceiptOptions(o.orgId);
+    const ids = list.map((r) => r.id);
+    expect(ids).toContain(out);
+    expect(ids).toContain(credit);
+    expect(ids).not.toContain(rejected);
+    expect(ids).not.toContain(other_);
+    expect(list.find((r) => r.id === out)).toMatchObject({ grossCents: 4_200, direction: "OUT" });
+    expect(list.find((r) => r.id === credit)).toMatchObject({ direction: "IN" });
+
+    const need = await addCashEntryCore(o.orgId, ACTOR, entry(book, "2473-03-05", "IN", 50_000, "PRIVATEINLAGE"), opts);
+    expect(need.ok).toBe(true);
+    const e = await addCashEntryCore(o.orgId, ACTOR, entry(book, "2473-03-06", "OUT", 4_200, "BUEROBEDARF", { receiptId: out }), opts);
+    expect(e.ok).toBe(true);
+    const linked = await dbInternal.incomingInvoice.findUniqueOrThrow({ where: { id: out }, select: { bookedEntryId: true, bookingMode: true } });
+    expect(linked.bookedEntryId).not.toBeNull();
+    expect(linked.bookingMode).toBe("CASH");
+    expect((await listCashReceiptOptions(o.orgId)).map((r) => r.id)).not.toContain(out);
+    expect(await addCashEntryCore(o.orgId, ACTOR, entry(book, "2473-03-06", "OUT", 4_100, "BUEROBEDARF", { receiptId: credit }), opts)).toMatchObject({ ok: false });
   });
 });
 

@@ -3,10 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getActiveOrg } from "@/lib/org";
 import { prisma } from "@/lib/db";
+import { formatCents } from "@/lib/money";
 import { berlinDateKey, berlinParts } from "@/lib/berlin-time";
 import { NotFoundError } from "@/domain/errors";
 import { getAccountingSettings } from "@/domain/accounting/settings";
 import { listCashBook, listCashBooks } from "@/domain/accounting/cash/read";
+import { listCashReceiptOptions } from "@/domain/accounting/cash/receipt-options";
 import { CashBookTable, type CashRowDto } from "@/components/accounting/cash/CashBookTable";
 import { CashEntryForm } from "@/components/accounting/cash/CashEntryForm";
 import { CashCountDialog } from "@/components/accounting/cash/CashCountDialog";
@@ -80,6 +82,12 @@ export default async function CashBookPage({ params, searchParams }: { params: P
       select: { key: true, name: true, direction: true, defaultTaxCode: true },
     })
   ).sort((a, b) => a.name.localeCompare(b.name, "de"));
+  const receipts = (await listCashReceiptOptions(org.id)).map((r) => ({
+    id: r.id,
+    label: `${r.number ?? "ohne Nummer"}${r.supplierName ? `, ${r.supplierName}` : ""} (${formatCents(r.grossCents)})`,
+    grossCents: r.grossCents,
+    direction: r.direction,
+  }));
   const bookBalance = (await listCashBooks(org.id)).find((b) => b.id === id)?.balanceCents ?? view.closingCents;
   const prev = shiftMonth(year, month, -1);
   const next = shiftMonth(year, month, 1);
@@ -115,7 +123,7 @@ export default async function CashBookPage({ params, searchParams }: { params: P
       {writable && (
         <div className="grid gap-6 lg:grid-cols-2">
           <Card title="Eintrag">
-            <CashEntryForm cashBookId={id} categories={categories} today={today} initialKey={randomUUID()} enabled={writable} />
+            <CashEntryForm cashBookId={id} categories={categories} today={today} initialKey={randomUUID()} enabled={writable} receipts={receipts} />
           </Card>
           <Card title="Kassensturz">
             <p className="mb-3 text-sm text-ink-soft">Gezählten Bestand erfassen. Eine Differenz wird als eigener Eintrag ohne Steuer gebucht.</p>
