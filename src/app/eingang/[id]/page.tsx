@@ -16,6 +16,9 @@ import { IncomingManualHeader } from "@/components/incoming/IncomingManualHeader
 import { IncomingBelegPanel } from "@/components/incoming/IncomingBelegPanel";
 import { getIncomingExtractions } from "@/domain/incoming/extract/read";
 import { getExtractionStatus } from "@/domain/extraction/status";
+import { IncomingBookingPanel } from "@/components/incoming/IncomingBookingPanel";
+import { IncomingAccountingPayments } from "@/components/incoming/IncomingAccountingPayments";
+import { loadIncomingPanelCore } from "@/components/incoming/incoming-accounting-core";
 import { IncomingNote } from "@/components/incoming/IncomingNote";
 import { IncomingHistory } from "@/components/incoming/IncomingHistory";
 import { girocodeImages } from "@/components/incoming/girocode-image";
@@ -52,6 +55,8 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
   const plain = detail.kind === "OTHER";
   const [extractions, aiStatus] = await Promise.all([getIncomingExtractions(org.id, id), getExtractionStatus(org.id)]);
   const runs = extractions.rows.slice(0, 5).map((r) => ({ id: r.id, source: r.source, status: r.status, reason: r.reason, createdAt: r.createdAt.toISOString() }));
+  // Kontierung und Buchung nur bei eingeschalteter Buchhaltung.
+  const accounting = await loadIncomingPanelCore(org.id, id);
   const images = detail.payment ? await girocodeImages(detail.payment.girocodes) : [];
   const title = detail.supplierName ?? detail.manual?.supplierName ?? detail.supplierContact?.name ?? "Beleg";
 
@@ -112,6 +117,12 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
           merged={extractions.merged}
           prefill={plain}
         />
+      ) : null}
+      {accounting ? (
+        <>
+          <IncomingBookingPanel key={accounting.view.booking?.entryId ?? "ungebucht"} id={detail.id} dto={accounting} />
+          <IncomingAccountingPayments key={`z-${accounting.view.booking?.entryId ?? "ungebucht"}`} id={detail.id} dto={accounting} />
+        </>
       ) : null}
       <IncomingNote id={detail.id} initial={detail.internalNote} />
 
