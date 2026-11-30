@@ -60,6 +60,8 @@ export interface PaymentInput {
   skontoForPaymentId: string | null;
   reversesPaymentId: string | null;
   reversedOriginal?: PaymentInput;
+  /** Normalisierte IBAN des Bankkontos des zugeordneten Bankumsatzes (nur Journal; DATEV liefert sie nicht). */
+  bankIban?: string | null;
 }
 
 export interface MappingLookup {
@@ -77,9 +79,14 @@ export interface PostingContext {
   bank: number | null;
   cash: number | null;
   debtorOf(customerId: string): number | null;
+  /**
+   * Geldkonto je normalisierter IBAN (nur Journal). Nicht leer: Bankzahlungen mit IBAN buchen auf das zugeordnete Konto,
+   * ohne Zuordnung ist es MISSING_BANK_LINK. `null`/leer/fehlend (DATEV-Export, Bestand): Bankkonto der Einstellungen.
+   */
+  bankByIban?: ReadonlyMap<string, number> | null;
 }
 
-export type PostingIssueCode = "MISSING_MAPPING" | "MISSING_TRANSIT" | "MISSING_BANK" | "MISSING_DEBTOR";
+export type PostingIssueCode = "MISSING_MAPPING" | "MISSING_TRANSIT" | "MISSING_BANK" | "MISSING_BANK_LINK" | "MISSING_DEBTOR";
 
 export interface PostingIssue {
   code: PostingIssueCode;

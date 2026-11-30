@@ -8,8 +8,10 @@
  */
 import type { Prisma } from "@/generated/prisma/client";
 import { berlinYear } from "@/lib/berlin-time";
+import { normalizeIban } from "@/lib/iban";
 import { getDatevSettings } from "@/domain/export/datev/settings";
 import { loadDocInputs, loadPaymentInputs } from "@/domain/export/datev/load";
+import { POSTING_REASON_TEXT } from "@/domain/accounting/constants";
 import { isSystemKey, type SystemKey } from "@/domain/accounting/chart/system-keys";
 import type { JournalEntryDraft } from "@/domain/accounting/journal/draft";
 import {
@@ -81,6 +83,10 @@ export async function loadPostingEnvironment(tx: Tx, orgId: string): Promise<Pos
   const mappingRows = await tx.datevAccountMapping.findMany({ where: { orgId }, select: { kind: true, key: true, account: true, buKey: true } });
   const accounts = await loadSystemAccounts(tx, orgId);
   const receivables = accounts.RECEIVABLES ?? null;
+  // Geldkonten je Bankkonto (IBAN, auch archivierte: ein archiviertes Konto blockiert als unbekanntes Konto, es wird nie auf das Bankkonto der Einstellungen ausgewichen).
+  const ibanRows = await tx.ledgerAccount.findMany({ where: { orgId, iban: { not: null } }, select: { iban: true, number: true } });
+  const bankByIban = new Map<string, number>();
+  for (const r of ibanRows) if (r.iban !== null) bankByIban.set(r.iban, r.number);
   return {
     confirmed: datev.confirmed,
     bookkeepingStart: settings?.bookkeepingStart ?? null,
@@ -91,6 +97,7 @@ export async function loadPostingEnvironment(tx: Tx, orgId: string): Promise<Pos
       cash: datev.cashAccount,
       // Journal: Sammelkonto Forderungen (Kunde als Snapshot an der Zeile), keine Personenkonten.
       debtorOf: () => receivables,
+      bankByIban,
     },
   };
 }
@@ -161,6 +168,7 @@ const ISSUE_TEXT: Readonly<Record<PostingIssue["code"], string>> = {
   MISSING_MAPPING: "Kontenzuordnung fehlt",
   MISSING_TRANSIT: "Geldtransitkonto fehlt",
   MISSING_BANK: "Kein Bankkonto eingestellt",
+  MISSING_BANK_LINK: "Bankkonto ohne Geldkonto",
   MISSING_DEBTOR: "Kein Forderungskonto eingerichtet",
 };
 
@@ -184,7 +192,11 @@ export function manualReasonText(reason: string): string {
 function safeReason<T>(result: T | PostingBlocked, plan: OutgoingDocPlan | OutgoingPaymentPlan): T | PostingBlocked {
   if (!isBlocked(result)) return result;
   if (plan.kind === "MANUAL" && result.reasonCode === "MANUAL_REQUIRED") return blocked("MANUAL_REQUIRED", manualReasonText(plan.reason));
-  if (plan.kind === "ISSUES" && result.reasonCode === "MISSING_MAPPING") return blocked("MISSING_MAPPING", issuesReasonText(plan.issues));
+  if (plan.kind === "ISSUES" && result.reasonCode === "MISSING_MAPPING") {
+    // Bankkonto ohne Geldkonto hat einen eigenen Grund (Klaerung: Geldkonto zuordnen, dann erneut versuchen).
+    if (plan.issues.some((i) => i.code === "MISSING_BANK_LINK")) return blocked("MISSING_BANK_LINK", POSTING_REASON_TEXT.MISSING_BANK_LINK);
+    return blocked("MISSING_MAPPING", issuesReasonText(plan.issues));
+  }
   return result;
 }
 
@@ -325,12 +337,36 @@ async function settledInSollFinal(tx: Tx, orgId: string, downpaymentId: string, 
   return false;
 }
 
+/**
+ * Haengt an jede Zahlung (und ihre Originalzahlung) die IBAN des Bankkontos des zugeordneten Bankumsatzes (`BankMatch`);
+ * nur noetig, wenn die Firma Geldkonten je IBAN fuehrt.
+ */
+async function attachBankIbans(tx: Tx, orgId: string, inputs: PaymentInput[], env: PostingEnvironment): Promise<void> {
+  if (!env.context.bankByIban || env.context.bankByIban.size === 0) return;
+  const ids = new Set<string>();
+  for (const p of inputs) {
+    ids.add(p.id);
+    if (p.reversedOriginal) ids.add(p.reversedOriginal.id);
+  }
+  const rows = await tx.bankMatch.findMany({
+    where: { orgId, paymentId: { in: [...ids] } },
+    select: { paymentId: true, transaction: { select: { accountIban: true } } },
+  });
+  const ibanOf = new Map<string, string>();
+  for (const r of rows) if (r.paymentId !== null) ibanOf.set(r.paymentId, normalizeIban(r.transaction.accountIban));
+  for (const p of inputs) {
+    p.bankIban = ibanOf.get(p.id) ?? null;
+    if (p.reversedOriginal) p.reversedOriginal.bankIban = ibanOf.get(p.reversedOriginal.id) ?? null;
+  }
+}
+
 /** Buchung einer Zahlungszeile (Zahlung, Gegenbuchung, Skonto gefaltet) samt Umbuchung bei Ist. */
 export async function planPaymentTask(tx: Tx, orgId: string, paymentId: string, env: PostingEnvironment): Promise<PostingPlan> {
   const [p] = await loadPaymentInputs(tx, orgId, [paymentId]);
   if (!p) return blocked("INTERNAL", "Zahlung nicht gefunden");
   const partners = await skontoPartnerIds(tx, orgId, p);
   const partnerInputs = await loadPaymentInputs(tx, orgId, partners);
+  await attachBankIbans(tx, orgId, [p, ...partnerInputs], env);
   const [plan] = planOutgoingPayments([p, ...partnerInputs], env.context);
   if (plan.kind === "SKIP") return skipped(plan.reason);
   if (beforeStart(berlinDay(p.paidAt), env.bookkeepingStart)) return skipped("BEFORE_START");

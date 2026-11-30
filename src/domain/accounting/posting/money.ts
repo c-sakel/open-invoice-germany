@@ -6,14 +6,24 @@ import type { PaymentInput, PostingContext, PostingIssue } from "./outgoing";
 
 export type MoneyResult = { account: number; buKey: string | null } | { manual: string } | PostingIssue;
 
-export function moneyAccount(p: PaymentInput, ctx: Pick<PostingContext, "mapping" | "bank" | "cash">): MoneyResult {
+export function moneyAccount(p: PaymentInput, ctx: Pick<PostingContext, "mapping" | "bank" | "cash"> & Pick<Partial<PostingContext>, "bankByIban">): MoneyResult {
   const bank = ctx.bank;
   const provider = (p.provider ?? "").toUpperCase();
   const viaBank = (): MoneyResult =>
     bank === null
       ? { code: "MISSING_BANK", message: `Kein Bankkonto eingestellt (${p.invoiceNumber})`, documents: [p.invoiceNumber] }
       : { account: bank, buKey: null };
-  if (provider === "BANK") return viaBank();
+  if (provider === "BANK") {
+    // Geldkonto je Bankkonto (IBAN des Umsatzes): bei vorhandenen IBAN-Konten nie raten, sondern zuordnen lassen.
+    const byIban = ctx.bankByIban;
+    if (byIban && byIban.size > 0 && p.bankIban) {
+      const account = byIban.get(p.bankIban);
+      return account !== undefined
+        ? { account, buKey: null }
+        : { code: "MISSING_BANK_LINK", message: `Bankkonto ohne Geldkonto (${p.invoiceNumber})`, documents: [p.invoiceNumber] };
+    }
+    return viaBank();
+  }
   if (provider === "MOLLIE" || provider === "STRIPE") {
     const row = ctx.mapping.get("MONEY", `PROVIDER:${provider}`);
     return row
