@@ -26,6 +26,28 @@ export interface BookableOptions {
 /** POST = neue Buchung (Datum bindend), REVERSE = Storno (Datum darf kuenftig verschoben werden). */
 export type BookablePurpose = "POST" | "REVERSE";
 
+/**
+ * 1. des ältesten nicht geschlossenen Berliner Monats nach dem Monat von `date` (Suche bis laufender Monat + 1),
+ * sonst NO_OPEN_PERIOD. Gemeinsame Regel für Storno-Datum und "im nächsten offenen Monat buchen".
+ */
+export async function nextOpenMonthStartWithinTx(tx: Prisma.TransactionClient, orgId: string, date: Date, now: Date): Promise<Date> {
+  const orig = berlinParts(date);
+  const limit = berlinParts(now);
+  const limitIndex = limit.year * 12 + (limit.month - 1) + 1; // laufender Monat + 1
+  const closed = new Set(
+    (
+      await tx.accountingPeriod.findMany({
+        where: { orgId, status: "CLOSED", year: { gte: orig.year, lte: Math.floor(limitIndex / 12) } },
+        select: { year: true, month: true },
+      })
+    ).map((p) => p.year * 12 + (p.month - 1)),
+  );
+  let idx = orig.year * 12 + (orig.month - 1) + 1;
+  while (idx <= limitIndex && closed.has(idx)) idx += 1;
+  if (idx > limitIndex) throw new AccountingError("NO_OPEN_PERIOD");
+  return berlinMidnight(Math.floor(idx / 12), (idx % 12) + 1, 1);
+}
+
 export async function assertBookableWithinTx(
   tx: Prisma.TransactionClient,
   orgId: string,
@@ -49,20 +71,7 @@ export async function assertBookableWithinTx(
   });
   if (origPeriod?.status === "CLOSED") {
     if (purpose === "POST") throw new AccountingError("PERIOD_CLOSED");
-    const limit = berlinParts(options.now ?? new Date());
-    const limitIndex = limit.year * 12 + (limit.month - 1) + 1; // laufender Monat + 1
-    const closed = new Set(
-      (
-        await tx.accountingPeriod.findMany({
-          where: { orgId, status: "CLOSED", year: { gte: orig.year, lte: Math.floor(limitIndex / 12) } },
-          select: { year: true, month: true },
-        })
-      ).map((p) => p.year * 12 + (p.month - 1)),
-    );
-    let idx = orig.year * 12 + (orig.month - 1) + 1;
-    while (idx <= limitIndex && closed.has(idx)) idx += 1;
-    if (idx > limitIndex) throw new AccountingError("NO_OPEN_PERIOD");
-    effective = berlinMidnight(Math.floor(idx / 12), (idx % 12) + 1, 1);
+    effective = await nextOpenMonthStartWithinTx(tx, orgId, bookingDate, options.now ?? new Date());
     shifted = true;
   }
 

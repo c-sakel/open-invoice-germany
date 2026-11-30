@@ -14,7 +14,7 @@ const NOW = new Date("2442-03-15T08:00:00.000Z");
 const D = (m: number, d: number) => new Date(Date.UTC(2441, m - 1, d, 10));
 
 async function plainOrg(name: string): Promise<string> {
-  return (await setupAccountingOrg({ year: 2441, name })).orgId;
+  return (await setupAccountingOrg({ year: 2441, name, enabled: true })).orgId;
 }
 
 async function code(p: Promise<unknown>): Promise<string> {
@@ -47,7 +47,7 @@ describe("Perioden schliessen", () => {
   });
 
   it("Monat vor dem Buchfuehrungsbeginn und ungueltige Eingaben -> VALIDATION", async () => {
-    const o = (await setupAccountingOrg({ year: 2441, name: "Periode Start", start: "2441-03-01" })).orgId;
+    const o = (await setupAccountingOrg({ year: 2441, name: "Periode Start", start: "2441-03-01", enabled: true })).orgId;
     expect(await code(close(o, 2))).toBe("VALIDATION");
     expect(await code(closePeriod(o, 2441, 13, "tester", { now: NOW }))).toBe("VALIDATION");
     expect(await code(close(o, 3))).toBe("OK"); // erster Monat ab Beginn, keine Vormonate noetig
@@ -71,9 +71,35 @@ describe("Perioden schliessen", () => {
       }
     }
     expect(details).toEqual(["OPEN_TASKS:1", "BLOCKED_TASKS:1", "UNRESOLVED_TASKS:0"]);
-    await dbInternal.postingTask.update({ where: { id: t?.id ?? "" }, data: { status: "SKIPPED" }, select: { id: true } });
+    await dbInternal.postingTask.update({ where: { id: t?.id ?? "" }, data: { status: "SKIPPED", reasonCode: "DISMISSED" }, select: { id: true } });
     const r = await close(o.orgId, 3);
-    expect(r).toMatchObject({ year: 2441, month: 3, unbookedDocuments: 1 }); // Rechnung ohne Buchung: nur Hinweis
+    expect(r).toMatchObject({ year: 2441, month: 3, unbookedDocuments: 0 }); // absichtlich uebergangen: kein Hinweis
+  });
+
+  it("Ausweichdatum der Aufgabe zaehlt: Monat des Ausweichdatums nicht schliessbar, solange die Aufgabe offen ist", async () => {
+    const o = await mkPostingOrg({ year: 2441, enabled: true });
+    const inv = await mkPostingInvoice(o, D(1, 10));
+    const t = await taskFor(o.orgId, "INVOICE", inv.id);
+    await dbInternal.postingTask.update({ where: { id: t?.id ?? "" }, data: { bookingDateOverride: berlinMidnight(2441, 2, 1) }, select: { id: true } });
+    const list = await listPeriods(o.orgId, { year: 2441 });
+    expect(list[0]).toMatchObject({ openTasks: 0 });
+    expect(list[1]).toMatchObject({ openTasks: 1 });
+    expect(await code(close(o.orgId, 1))).toBe("OK");
+    expect(await code(close(o.orgId, 2))).toBe("PERIOD_OPEN_TASKS");
+  });
+
+  it("eingerichtet, aber ausgeschaltet -> NOT_ENABLED fuer Schliessen, Wiederoeffnen und Uebergeben; nicht eingerichtet -> NOT_SET_UP", async () => {
+    const o = (await setupAccountingOrg({ year: 2441, name: "Periode Aus" })).orgId;
+    expect(await code(close(o, 1))).toBe("NOT_ENABLED");
+    await dbInternal.accountingPeriod.create({ data: { orgId: o, year: 2441, month: 1, status: "CLOSED" }, select: { id: true } });
+    expect(await code(reopenPeriod(o, 2441, 1, { reason: "Korrektur der Belege", supplement: false }, "tester", { now: NOW }))).toBe("NOT_ENABLED");
+    expect(await code(handOverPeriod(o, 2441, 1, "tester", { now: NOW }))).toBe("NOT_ENABLED");
+    expect(await row(o, 1)).toMatchObject({ status: "CLOSED", handedOverAt: null, reopenedAt: null });
+    const bare = await dbInternal.organization.create({
+      data: { legalName: "Periode Ohne", addressLine1: "Weg 1", postalCode: "12345", city: "Teststadt" },
+      select: { id: true },
+    });
+    expect(await code(close(bare.id, 1))).toBe("NOT_SET_UP");
   });
 
   it("Zahlungsaufgabe zaehlt im Monat des Zahlungseingangs", async () => {
@@ -175,6 +201,17 @@ describe("Aufgaben ohne aufloesbare Quelle und Eingangsbelege", () => {
     await make("a", "NEW");
     await make("b", "REJECTED");
     expect((await listPeriods(o, { year: 2441 }))[4]?.unbookedDocuments).toBe(1);
+    // Erfassung von Hand (ohne Kopfdaten aus der Datei): Belegdatum aus manualJson
+    const manual = { supplierName: "Tankstelle Beispiel", issueDate: "2441-05-05", grossCents: 5000, currency: "EUR" };
+    await dbInternal.incomingInvoice.create({
+      data: { ...base, originalSha256: "c".repeat(64), status: "NEW", docType: "RECEIPT", issueDate: null, manualJson: JSON.stringify(manual) },
+      select: { id: true },
+    });
+    // Sonstiges Dokument und Dublette zaehlen nicht
+    await dbInternal.incomingInvoice.create({ data: { ...base, originalSha256: "d".repeat(64), status: "NEW", docType: "OTHER" }, select: { id: true } });
+    const first = await dbInternal.incomingInvoice.findFirstOrThrow({ where: { orgId: o, originalSha256: "a".repeat(64) }, select: { id: true } });
+    await dbInternal.incomingInvoice.create({ data: { ...base, originalSha256: "e".repeat(64), status: "NEW", duplicateOfId: first.id }, select: { id: true } });
+    expect((await listPeriods(o, { year: 2441 }))[4]?.unbookedDocuments).toBe(2);
   });
 });
 

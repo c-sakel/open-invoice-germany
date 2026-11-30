@@ -267,9 +267,35 @@ describe("Storno einer Buchung", () => {
     expect(await code(reverseJournalEntry(o, confirmed, { reason: "Neu von Hand buchen" }, "tester", { now: NOW }))).toBe("OK");
     expect(await code(reverseJournalEntry(o, dismissed, { reason: "Nicht erlaubt hier" }, "tester", { now: NOW }))).toBe("ORIGIN_NOT_REVERSIBLE");
     expect(await code(reverseJournalEntry(o, plain, { reason: "Nicht erlaubt hier" }, "tester", { now: NOW }))).toBe("ORIGIN_NOT_REVERSIBLE");
-    // Aufgabe bleibt POSTED
-    const t = await dbInternal.postingTask.findFirst({ where: { orgId: o, originId: "inv-2446-m" }, select: { status: true } });
-    expect(t?.status).toBe("POSTED");
+    // Aufgabe wieder offen: BLOCKED MANUAL_REQUIRED mit festem Text, ohne Buchungsverweis und Loesung
+    for (const id of ["inv-2446-m", "inv-2446-c"]) {
+      const t = await dbInternal.postingTask.findFirst({
+        where: { orgId: o, originId: id },
+        select: { id: true, status: true, reasonCode: true, reasonText: true, journalEntryId: true, resolution: true, resolutionNote: true, postedAt: true },
+      });
+      expect(t).toMatchObject({
+        status: "BLOCKED",
+        reasonCode: "MANUAL_REQUIRED",
+        reasonText: "Handbuchung storniert, neu von Hand buchen",
+        journalEntryId: null,
+        resolution: null,
+        resolutionNote: null,
+        postedAt: null,
+      });
+      const log = await dbInternal.changeLog.findFirst({ where: { orgId: o, entity: "POSTING_TASK", entityId: t?.id ?? "", action: "REOPEN_AFTER_REVERSAL" }, select: { diffJson: true } });
+      expect(JSON.parse(log?.diffJson ?? "{}")).toMatchObject({ reasonCode: "MANUAL_REQUIRED", journalEntryId: id === "inv-2446-m" ? resolved : confirmed });
+    }
+    // Abgelehnte Stornos lassen ihre Aufgaben unberuehrt
+    const d = await dbInternal.postingTask.findFirst({ where: { orgId: o, originId: "inv-2446-d" }, select: { status: true } });
+    expect(d?.status).toBe("POSTED");
+  });
+
+  it("Buchungstag nach morgen (Berliner Tag) -> BOOKING_DATE_INVALID, morgen erlaubt", async () => {
+    const o = await mkOrg("HB Datum");
+    const now = new Date("2446-06-10T21:30:00.000Z"); // 10.06. 23:30 Berlin: morgen = 11.06.
+    const entry = (date: string) => ({ mode: "ACCOUNTS" as const, debitAccount: 1360, creditAccount: 1200, amountCents: 100, ...BASE, date, idempotencyKey: key() });
+    expect(await code(createManualEntry(o, entry("2446-06-12"), "tester", { now }))).toBe("BOOKING_DATE_INVALID");
+    expect(await code(createManualEntry(o, entry("2446-06-11"), "tester", { now }))).toBe("OK");
   });
 
   it("Storno aus geschlossener Periode: Datum auf den 1. des naechsten offenen Monats verschoben", async () => {

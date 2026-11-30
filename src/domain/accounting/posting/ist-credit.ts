@@ -12,7 +12,7 @@
  *   Übersteigt der Überhang die gebuchte Umsatzsteuer (z. B. nach Skonto) -> MANUAL_REQUIRED (nie raten).
  * - Alle Zeilen tragen `settlesEntryId` = Rechnungsbuchung (offener Posten und spätere Umbuchungen bleiben centgenau).
  *
- * ANNAHME (Plan-Ruling D8), mit Steuerberater zu bestätigen: Der Überhang mindert die Umsatzsteuer sofort im Monat der
+ * ANNAHME, mit Steuerberater zu bestätigen: Der Überhang mindert die Umsatzsteuer sofort im Monat der
  * Gutschrift (Berichtigung nach § 17 Abs. 1 UStG). Zeitpunkt der Berichtigung bei Ist-Versteuerung (Rückzahlung des
  * Entgelts vs. Ausstellung der Gutschrift) ist offen; bei abweichender Auskunft ändert sich nur diese Regel.
  *
@@ -63,7 +63,7 @@ interface CodeSplit {
   at: number;
 }
 
-/** Journal-Entwurf der Gutschrift mit Aufteilung der Steuer (D8); blockiert/übergangen wie die normale Gutschrift. */
+/** Journal-Entwurf der Gutschrift mit Aufteilung der Steuer; blockiert/übergangen wie die normale Gutschrift. */
 export function planIstCreditAfterTransfer(input: IstCreditInput): JournalEntryDraft | PostingBlocked | PostingSkipped {
   const { creditPlan, correctedLedger: ledger, accounts } = input;
   if (creditPlan.doc.type !== "CREDIT_NOTE") throw new AccountingError("VALIDATION");
