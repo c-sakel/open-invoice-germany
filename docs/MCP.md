@@ -316,7 +316,7 @@ Legt nur neue Kunden bzw. Produkte an (kein Update); alle Zeilen oder keine. Gle
 
 ### Bankabgleich
 
-Kontoauszüge (CAMT.053/.054) importieren und Umsätze Rechnungen zuordnen. Dieselben Domainfunktionen und Schemas wie `/api/v1/BankStatement` und `/api/v1/BankTransaction`; IBANs sind maskiert. Gebucht wird nur auf ausdrückliche Anweisung (kein automatisches Buchen, ein Überschuss wird nie als Zahlung gebucht); Buchungen laufen über den Zahlungsdienst (Herkunft `BANK`).
+Kontoauszüge (CAMT.053/.054) importieren und Umsätze Rechnungen zuordnen. Dieselben Domainfunktionen und Schemas wie `/api/v1/BankStatement` und `/api/v1/BankTransaction`; IBANs sind maskiert. Zahlungen werden nur auf ausdrückliche Anweisung gebucht (Zahlungseingänge zu Kundenrechnungen nie automatisch, ein Überschuss nie als Zahlung; die Autobuchung von Bankregeln für Umsätze ohne Belegpflicht ist ab Werk aus); Buchungen laufen über den Zahlungsdienst (Herkunft `BANK`).
 
 | Tool | Zweck | Beispiel |
 |---|---|---|
@@ -334,7 +334,7 @@ Kontoauszüge (CAMT.053/.054) importieren und Umsätze Rechnungen zuordnen. Dies
 
 ### Bankumsätze zuordnen, Regeln, fehlende Belege und Kassenbuch
 
-Nur bei eingeschalteter Buchhaltung (sonst Fehler `NOT_ENABLED`). Dieselben Aktionen und Schemas wie die REST-Endpunkte unter `/api/v1/BankTransaction/{id}/…` und `/api/v1/Accounting/…`. IBANs sind maskiert, Verwendungszwecke werden nie ausgegeben. Jedes schreibende Werkzeug verlangt `idempotencyKey` (8 bis 100 Zeichen): derselbe Aufruf mit denselben Daten liefert das bisherige Ergebnis, andere Daten unter demselben Schlüssel ergeben einen Fehler. Die Autobuchung von Regeln und die Zuordnung einer IBAN zu einem Geldkonto gibt es nur in der Oberfläche.
+Schreibende Werkzeuge nur bei eingeschalteter Buchhaltung (sonst Fehler `NOT_ENABLED`); lesende Werkzeuge liefern ohne sie Daten bzw. eine leere Liste. Dieselben Aktionen und Schemas wie die REST-Endpunkte unter `/api/v1/BankTransaction/{id}/…` und `/api/v1/Accounting/…`. IBANs sind maskiert, Verwendungszwecke werden nie ausgegeben. Jedes schreibende Werkzeug verlangt `idempotencyKey` (8 bis 100 Zeichen): derselbe Aufruf mit denselben Daten liefert das bisherige Ergebnis, andere Daten unter demselben Schlüssel ergeben einen Fehler. Die Autobuchung von Regeln und die Zuordnung einer IBAN zu einem Geldkonto gibt es nur in der Oberfläche.
 
 | Tool | Zweck | Beispiel |
 |---|---|---|
@@ -353,7 +353,8 @@ Nur bei eingeschalteter Buchhaltung (sonst Fehler `NOT_ENABLED`). Dieselben Akti
 | `archive_bank_rule` | Regel archivieren (bleibt im Trefferprotokoll) | „Archiviere die Regel." |
 | `list_bank_rule_hits` | Trefferprotokoll (neueste zuerst; `ruleId`, `transactionId`, `limit`): `SUGGESTED`, `AUTO_BOOKED`, `AUTO_SKIPPED` mit festem `reasonCode` | „Welche Umsätze hat die Regel erfasst?" |
 | `list_cash_books` | Kassenbücher mit aktuellem Bestand | „Wie hoch ist der Kassenbestand?" |
-| `create_cash_book` | Kassenbuch anlegen (`name`, optional `accountNumber` eines vorhandenen Geldkontos) | „Lege ein Kassenbuch an." |
+| `archive_cash_book` | Kassenbuch archivieren (nur bei Bestand 0, sonst `CASH_NOT_EMPTY`) | „Archiviere das Kassenbuch." |
+| `create_cash_book` | Kassenbuch anlegen (`name`, optional `accountNumber` eines vorhandenen Geldkontos, sonst das Kassenkonto der Buchungsregeln; fehlt es: `CASH_ACCOUNT_MISMATCH`) | „Lege ein Kassenbuch an." |
 | `list_cash_entries` | Monatsliste eines Kassenbuchs (`year`, `month`): Anfangs- und Endbestand, Bestand nach jeder Zeile, Tage mit negativem Tagesendbestand | „Zeig das Kassenbuch für Oktober." |
 | `add_cash_entry` | Kasseneintrag buchen (`date` nicht in der Zukunft, `direction` `IN`/`OUT`, `amountCents` brutto, `categoryKey`, optional `taxCode`, `receiptId`); der Bestand darf nie negativ werden (`CASH_NEGATIVE`) | „Buche 12,50 Euro Porto aus der Kasse." |
 | `reverse_cash_entry` | Kasseneintrag per Gegeneintrag stornieren (`reason` 10 bis 500 Zeichen) | „Storniere den Eintrag." |

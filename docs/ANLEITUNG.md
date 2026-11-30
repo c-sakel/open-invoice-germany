@@ -721,7 +721,7 @@ Jeder offene Umsatz zeigt Vorschläge mit Begründung und Sicherheit. **Sicher**
 - **Skonto:** ein Vorschlag mit Skonto-Abzug wird **nur einzeln** bestätigt, nie in der Sammelbestätigung.
 - **Überzahlung:** Ein Überschuss wird **nie als Zahlung gebucht**. Der Umsatz bleibt teilweise zugeordnet („Teilweise"); den Rest klärst du selbst (z. B. Rückzahlung oder Zuordnung zu einer anderen Rechnung) oder markierst den Umsatz mit Begründung als **ignoriert**.
 - **Eindeutige Zuordnungen übernehmen:** bestätigt in einem Schritt alle Umsätze mit genau einem sicheren Vorschlag (höchstens 200 je Aufruf; bei mehr weist die App darauf hin) und zeigt einen Ergebnisbericht mit den übersprungenen Umsätzen.
-- **Ignorieren / wieder öffnen:** ein Umsatz ohne Rechnungsbezug (z. B. private Überweisung) wird mit Grund ignoriert und lässt sich wieder öffnen.
+- **Ignorieren / wieder öffnen:** ein Umsatz ohne Rechnungsbezug (z. B. private Überweisung) wird mit Grund ignoriert (bei eingeschalteter Buchhaltung zusätzlich mit Grundart: doppelt erfasst, nicht buchungsrelevant oder sonstiges) und lässt sich wieder öffnen.
 
 ### Rückbuchungen und Rücklastschriften
 
@@ -925,7 +925,7 @@ Unter **Einstellungen → Buchhaltung → Geldkonten** ordnest du jeder Bank-IBA
 ### Auszüge mit Belastungen, Nachlese
 - Beim Upload (und beim Kontoabruf) übernimmt die Anwendung nun auch **Belastungen**, **Rückgaben eigener Überweisungen** und die **Salden** des Auszugs. Die Datei selbst wird **unverändert und unveränderlich** im Belegarchiv aufbewahrt (Buchungsbeleg, siehe COMPLIANCE.md).
 - Frühere Importe aus der Zeit ohne Buchhaltung enthalten keine Belastungen. Mit der Option **„Nachlese“** im Upload-Formular lädst du dieselbe Datei erneut: Es werden nur die bisher fehlenden Umsätze nachgetragen, Bekanntes bleibt unverändert, eine zweite Nachlese bringt nichts Neues. Beim Kontoabruf gilt dasselbe für einen manuellen Abruf mit frühem Von-Datum.
-- Passen Anfangs- und Endsaldo eines Auszugs nicht zu den Umsätzen, nennt die Vorschau das als Warnung.
+- Liegt ein Saldo des Auszugs außerhalb des Wertebereichs, wird er verworfen und die Vorschau nennt das als Warnung; er fehlt dann im Saldo-Abgleich. Ob Anfangssaldo plus Umsätze den Endsaldo ergeben, prüft der Import nicht; Abweichungen zeigt der Saldo-Abgleich gegen das Journal.
 
 ### Umsatz zuordnen
 Auf der Seite **Bankabgleich** schaltest du zwischen Eingängen und Ausgängen um. **„Anders zuordnen“** öffnet den Dialog; „Rechnung zuordnen“ bleibt der Weg für Kundenrechnungen. Im Dialog gibt es mehrere Zeilen mit Summe und Rest; die Summe darf den Umsatz nicht übersteigen. Zeilenarten:
@@ -946,14 +946,14 @@ Unter **Einstellungen → Buchhaltung → Bankregeln** legst du Regeln an: Name,
 
 ### Belege fehlen und Eigenbeleg
 Unter **Buchhaltung → Belege fehlen** stehen Kategorie-Buchungen von Bank und Kasse, für die die Kategorie einen Beleg verlangt und noch keiner hängt (älteste zuerst). Das ist ein **Hinweis, keine Sperre**; ab sieben Tagen erinnert eine Benachrichtigung, der Zähler steht im Menü.
-- **Beleg verknüpfen:** Die Zeile zeigt bis zu drei passende ungebuchte Belege (Bruttobetrag gleich, Belegdatum höchstens 30 Tage vor der Buchung) und eine freie Suche. Der Bruttobetrag des Belegs muss dem der Buchung entsprechen. Es werden keine Skonto-Beträge vorgeschlagen.
+- **Beleg verknüpfen:** Die Zeile zeigt bis zu drei passende ungebuchte Belege (Bruttobetrag gleich, Belegdatum höchstens 30 Tage vor oder nach der Buchung) und eine freie Suche. Der Bruttobetrag des Belegs muss dem der Buchung entsprechen. Es werden keine Skonto-Beträge vorgeschlagen.
 - **Eigenbeleg:** Für eine **Ausgabe ohne Originalbeleg** erzeugst du einen Eigenbeleg (Datum, Brutto, Empfänger, Begründung, Kategorie): ein PDF als Ersatzbeleg, das im Belegarchiv liegt und auf Wunsch sofort mit der Buchung verknüpft wird. Er berechtigt **nicht zum Vorsteuerabzug**; der Betrag wird brutto als Aufwand gebucht. Für Einnahmen gibt es keinen Eigenbeleg.
 
 ### Saldo-Abgleich
 Auf der Bankabgleich-Seite vergleicht die Karte **Saldo-Abgleich** je Bankkonto den jüngsten Auszugssaldo mit dem Saldo des Journals zum selben Tag. Bei einer Differenz siehst du, ab wann sie besteht, und welche Umsätze noch offen oder nur zur Hälfte umgebucht sind. Konten ohne Geldkonto sind markiert.
 
 ### Kassenbuch (`Buchhaltung → Kasse`)
-- **Anlegen:** ein Kassenbuch je Kassenkonto (Name, optional ein vorhandenes Geldkonto; sonst das Systemkonto Kasse).
+- **Anlegen:** ein Kassenbuch je Kassenkonto (Name, optional ein vorhandenes Geldkonto; sonst das Kassenkonto der Buchungsregeln. Ist keines eingestellt oder weicht es ab, lehnt die Anwendung mit `CASH_ACCOUNT_MISMATCH` ab; ein Konto wird nie angelegt).
 - **Einträge:** Datum (nicht in der Zukunft), Einnahme oder Ausgabe, Brutto, Kategorie, optional Steuerschlüssel und Beleg. Die Nummer läuft je Kassenbuch lückenlos. **Der Bestand darf an keinem Tag negativ werden**; ein Eintrag oder Storno, der das verursachen würde, wird abgelehnt. Barzahlungen auf Rechnungen erscheinen in der Monatsliste mit.
 - **Storno:** per Gegeneintrag mit Begründung; nichts wird gelöscht oder geändert.
 - **Kassensturz:** Du erfasst den gezählten Bestand zu einem Tag. Weicht er vom Buchbestand ab, wählst du die Kategorie für die Differenz; sie wird **ohne Steuer** gebucht (Mehrbetrag als Einnahme, Fehlbetrag als Ausgabe). Die Bemerkung gehört zum Zählprotokoll und steht im Prüfer-Export.
@@ -961,7 +961,7 @@ Auf der Bankabgleich-Seite vergleicht die Karte **Saldo-Abgleich** je Bankkonto 
 - Der Hinweis „Kein Kassensystem“ steht auf der Seite: eine offene Ladenkasse oder Registrierkasse mit Sicherheitseinrichtung ist nicht abgedeckt.
 
 ### Zeitnähe, Perioden, Export
-Die Karte **Zeitnähe** zählt zusätzlich Bankumsätze, die älter als zehn Tage offen sind, Kassenbücher ohne aktuellen Eintrag und Kassentage mit negativem Bestand. Beim Schließen eines Monats nennt die Anwendung offene Bankumsätze und fehlende Belege des Monats. Der Prüfer-Export enthält die Bank- und Kassentabellen und die Auszugsdateien (Ordner `kontoauszuege/`). Auch per REST ([API.md](API.md)) und MCP ([MCP.md](MCP.md)); Geldkonto-Zuordnung und Autobuchung gibt es dort nicht.
+Die Karte **Zeitnähe** zählt zusätzlich Bankumsätze, die älter als zehn Tage offen sind, Kassenbücher ohne aktuellen Eintrag und Kassentage mit negativem Bestand. Beim Schließen eines Monats nennt die Anwendung offene Bankumsätze und fehlende Belege des Monats. Der Prüfer-Export enthält die Bank- und Kassentabellen und die Auszugsdateien (Ordner `kontoauszuege/`). Auch per REST ([API.md](API.md)) und MCP ([MCP.md](MCP.md)), einschließlich Kassenbuch archivieren; Geldkonto-Zuordnung und Autobuchung gibt es dort nicht.
 
 ---
 
