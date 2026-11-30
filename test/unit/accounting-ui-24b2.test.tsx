@@ -265,6 +265,10 @@ describe("Zeitnähe", () => {
     days: 10,
     unbookedDocuments: { count: 3, oldest: [{ id: "a", date: new Date("2026-03-01T10:00:00.000Z"), amountCents: 11900 }] },
     openTasks: { count: 1, oldest: [{ id: "b", date: new Date("2026-03-02T10:00:00.000Z"), amountCents: null }] },
+    openBankTransactions: { count: 0, oldest: [] },
+    bankDays: 10,
+    cashNotCurrent: [],
+    negativeCashDays: { count: 0, books: [] },
     ...over,
   });
   it("Zahlen und ältester Eintrag, Links; ohne Befund oder ausgeschaltet nichts", () => {

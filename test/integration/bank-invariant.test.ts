@@ -4,6 +4,8 @@
  * Abweichung -> Rollback mit BANK_CONFLICT. Testjahr 2462.
  */
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { dbInternal } from "@/lib/db";
 import { AccountingError } from "@/domain/accounting/errors";
@@ -120,6 +122,33 @@ describe("Invariante", () => {
     expect(await dbInternal.journalEntry.count({ where: { orgId: o.orgId } })).toBe(journalBefore);
     expect(await txState(txId)).toEqual({ status: "PARTIAL", allocatedCents: 100 });
     expect(await dbInternal.changeLog.count({ where: { orgId: o.orgId, entityId: txId } })).toBe(0);
+  });
+
+  it("manuelle Gegenbuchung einer Bankzahlung: verfaelschter Umsatz -> Rollback ohne Gegenbuchung; Org-Sperre vor allen Zeilensperren", async () => {
+    const inv = await mkPostingInvoice(o, ISSUE);
+    const txId = await mkAccountingTx(o, { amountCents: inv.grossCents, day: "2462-07-11", direction: "CRDT" });
+    const c = await confirmBankMatch(o.orgId, txId, { allocations: [{ invoiceId: inv.id, amountCents: inv.grossCents }], expectedAllocatedCents: 0 }, bankOpts);
+    const paymentId = c.payments[0]!.paymentId;
+    // Umsatz verfaelschen: die Invariante (allocated = Matches + Zuordnungen) wuerde nach der Gegenbuchung verletzt.
+    await dbInternal.bankTransaction.update({ where: { id: txId }, data: { allocatedCents: inv.grossCents + 700 }, select: { id: true } });
+    let err: unknown = null;
+    try {
+      await reversePayment(paymentId, { amountCents: 900, reason: "Teilerstattung" }, { orgId: o.orgId, actor: "tester", now: NOW });
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(AccountingError);
+    expect((err as AccountingError).code).toBe("BANK_CONFLICT");
+    expect(await dbInternal.payment.count({ where: { invoiceId: inv.id, kind: "REVERSAL" } })).toBe(0);
+    expect(await dbInternal.bankMatch.count({ where: { transactionId: txId, kind: "UNDO" } })).toBe(0);
+    expect(await txState(txId)).toMatchObject({ allocatedCents: inv.grossCents + 700 });
+    await dbInternal.bankTransaction.update({ where: { id: txId }, data: { allocatedCents: inv.grossCents }, select: { id: true } });
+
+    // Sperrfolge D12 (Org -> Umsatz -> Rechnung): die Org-Sperre steht in `reversePayment` vor dem Rumpf (unter SQLite kein Effekt, Postgres-Rennen in CI).
+    const src = readFileSync(path.join(process.cwd(), "src/domain/invoice/payment-reversal.ts"), "utf8");
+    const wrapper = src.slice(src.indexOf("export async function reversePayment("));
+    expect(wrapper.indexOf("lockOrganization(tx, opts.orgId)")).toBeGreaterThan(-1);
+    expect(wrapper.indexOf("lockOrganization(tx, opts.orgId)")).toBeLessThan(wrapper.indexOf("reversePaymentWithinTx(tx"));
   });
 
   it("Kette gueltig", async () => {

@@ -92,6 +92,12 @@ export const RECEIPT_MISSING_NOTIFY_DAYS = 7;
 /** Frist in Tagen fuer die zeitnahe Erfassung von Bankumsaetzen. */
 export const BANK_TIMELINESS_DAYS = 10;
 
+/** Kasse: Ein Kassenbuch mit Eintraegen in den letzten so vielen Tagen gilt als in Benutzung. */
+export const CASH_ACTIVE_DAYS = 30;
+
+/** Kasse: Ein letzter Eintrag, der mehr als so viele Tage zurueckliegt, ist nicht tagesaktuell. */
+export const CASH_CURRENT_DAYS = 1;
+
 /** Saldenarten aus Kontoauszuegen (OPBD Anfang, CLBD Schluss, ITBD Zwischen, CLAV verfuegbar, PRCD Vortag, ITAV Zwischen verfuegbar). */
 export const BALANCE_CODES = ["OPBD", "CLBD", "ITBD", "CLAV", "PRCD", "ITAV"] as const;
 export type BalanceCode = (typeof BALANCE_CODES)[number];
