@@ -394,6 +394,7 @@ Das **ZRE** (Zentrales Rechnungseingangsportal, ITZBund) wurde am **19.09.2025 a
 - Eine Buchung/Aufzeichnung darf **nicht** so verändert werden, dass der **ursprüngliche Inhalt nicht mehr feststellbar** ist; ebenso unzulässig sind Änderungen, bei denen ungewiss bleibt, ob sie ursprünglich oder später erfolgten.
 - **Software-Anforderungen (GoBD Rz 107 ff.):** Einmal erfasste Daten dürfen nicht ohne Kenntlichmachung überschrieben/gelöscht/geändert werden. Sicherstellung per Schreibschutz, **Festschreibung (Lock)**, Protokollierung, **Historisierung/Versionierung** (Rz 58–60).
 - **Korrekturen** festgeschriebener Belege nur per nachvollziehbarer **Storno-/Korrekturbuchung mit Protokoll**.
+- **Journal der Vorerfassung:** Journalbuchungen werden nie geändert oder gelöscht (Guard in `src/lib/db.ts`, Schreiben nur über den Journal-Dienst); eine Korrektur ist eine Gegenbuchung mit eigener Nummer und Verweis auf die ursprüngliche Buchung. Nummern laufen je Geschäftsjahr lückenlos, jede Buchung steht mit dem SHA-256 ihres Inhalts im Änderungsprotokoll (siehe § 27).
 - Rz 109: Export in Office-Programm → unprotokolliertes Editieren → Reimport ist **unzulässig**. Ein schreibgeschütztes PDF erfüllt die Unveränderbarkeit **nicht**, wenn die Daten vorher unprotokolliert editierbar waren.
 - **Eingangsrechnungen aus dem Postfach:** Eine Anlage in der Zwischenablage ist noch kein Beleg und nicht festgeschrieben; sie wird erst mit „Übernehmen“ als Eingangsrechnung angenommen und unveränderlich abgelegt (Rz 107 ff.). Verwerfen und Wiederherstellen werden mit Zeitpunkt und Benutzer im Aktivitätsprotokoll festgehalten; eine verworfene Anlage bleibt als Mail im Postfach des Unternehmens und die Datei 30 Tage umkehrbar in der Zwischenablage. Wer eine als Rechnung erkannte Datei verwirft, entscheidet selbst über die Aufbewahrung (§ 147 AO, Abschnitt 7).
 - **Festschreibung** zeitnah: Kasse täglich; laufende unbare Buchungen mindestens monatlich/analog USt-Voranmeldung. *(„monatlich"/„analog USt-VA" = Verwaltungs-/Literaturauslegung, keine starre Gesetzes-Tagesfrist — **[ungesichert]** Festschreibungsfrist.)*
@@ -1080,6 +1081,7 @@ Siehe `docs/LIMITATIONEN.md` — insbesondere: kein Mischen von Teil- und Abschl
 | GoBD-Verfahrensdokumentation | Export/Vorlage zur Anwender-Verfahrensdoku bereitstellen (Software liefert sie nicht automatisch) | **Bewusst nicht umgesetzt** (liefert die Software nicht; Hinweise in COMPLIANCE § 6) |
 | DSGVO Löschung vs. Aufbewahrung | **Soft-Delete/Archiv-Flag** bei rechnungsrelevanten Daten; Hard-Delete blockieren bis Fristablauf; AVV-Hinweis bei Hosting | **Teilweise:** Archiv-Flag am Kunden, Löschschutz festgeschriebener Belege; kein AVV-Hinweis in der Software |
 | Kontoauszug und Zahlungseingang (§ 146 Abs. 4, § 147 AO) | Kontoauszug bleibt Buchungsbeleg der Buchhaltung; Zahlungen append-only mit Gegenbuchung; keine automatische Buchung; Gegenkonto-Daten nur soweit nötig | **Umgesetzt** (CAMT.053/.054 per Datei sowie optional per FinTS-Abruf, Zuordnung nur nach Bestätigung, Rücklastschrift per Gegenbuchung, Guard in `src/lib/db.ts`; siehe § 22) |
+| Buchführung / Journal der Vorerfassung (§ 146 Abs. 4 AO, GoBD Rz. 58 ff., 82 ff., 107 ff.; § 13 Abs. 1 Nr. 1, § 20 UStG) | Buchungen nachvollziehbar und unveränderlich, Journalfunktion mit laufender Nummer ohne Lücke, Soll = Haben, Korrektur nur als Gegenbuchung, Ursprung (Beleg) je Buchung, Versteuerungsart je Jahr | **Teilweise:** Ausgangsseite (Rechnungen, Gutschriften, Stornos, Zahlungen) als Vorerfassung; Journal append-only mit Guard, Nummer je Geschäftsjahr, Inhalts-Hash im Änderungsprotokoll, Kettenprüfung rechnet nach; Eingangsseite, Perioden, Auswertungen und Journal-Export fehlen; USt-Kennzahlen nicht am Vordruck geprüft; verbindlich bleibt die Buchführung der Kanzlei (siehe § 27) |
 | Zahlungsbestätigung per Mail (§ 14 UStG, § 368 BGB, § 257 HGB, § 147 AO) | keine Rechnung und keine Quittung; Wiedergabe im E-Mail-Protokoll, Zahlung unverändert, Protokoll + ChangeLog EMAIL | **Umgesetzt** (Regeln nach Zahlungseingang, § 23) |
 | Online-Zahlung (§ 146 Abs. 4, § 147 AO, GoBD Rz. 58 ff., Art. 5/6 DSGVO) | Buchung nur über Zahlungserfassung und Gegenbuchung, Status immer vom Anbieter nachgeladen, Ereignisprotokoll append-only, Link als Snapshot im Archiv, Datenminimierung gegenüber dem Anbieter | **Umgesetzt** (Mollie und Stripe; kein Skonto, Überzahlung nur gemeldet; Datenschutz: an Stripe gehen nur Betrag, Währung, Rechnungsnummer, die interne Vorgangskennung (nicht personenbezogen) und die Rückkehradresse (enthält das Bezahl-Token), Zahlerdaten erhebt Stripe beim Kunden selbst (Art. 5 Abs. 1 lit. c, Art. 6 Abs. 1 lit. b DSGVO); die Rolle von Mollie und Stripe (Auftragsverarbeitung oder eigene Verantwortlichkeit nach deren Bedingungen) zu klären ist **Betreiberpflicht vor dem Livebetrieb**) |
 | Bildliche Erfassung (GoBD Rz. 130 ff.) | Foto als ein PDF-Original, write-once mit SHA-256, Metadaten entfernt, Seiten-Hashes im Änderungsprotokoll; Vernichtung des Papiers nur nach Verfahrensdokumentation des Unternehmens | **Umgesetzt** (Abschnitt 26); die Entscheidung über die Vernichtung der Papieroriginale trifft das Unternehmen |
@@ -1335,6 +1337,7 @@ mit dem AGPL-3.0 die „SaaS-Lücke" der GPL schließt (siehe Abschnitt 4).
 
 ### Kettenprüfung mit Anker
 - Der Scheduler prüft wöchentlich je Organisation die Hash-Kette des Änderungsprotokolls lückenlos und legt das Ergebnis samt **Anker** (letzter geprüfter Hash und Anzahl) als `ChainVerification` ab. Beim nächsten Lauf muss der Anker unverändert in der Kette liegen; so fällt auch ein Abschneiden am Ende auf. Manuell: Einstellungen → Prüfung → „Jetzt prüfen“, `POST /api/v1/AuditChain/verify`, MCP `verify_audit_chain`. Bei Bruch: Alarm `CHAIN_BROKEN`.
+- Die Prüfung umfasst das **Journal** (§ 27): Je Buchung muss genau ein Protokolleintrag mit gleichem Inhalts-Hash bestehen, der Inhalt wird neu berechnet, Soll muss Haben entsprechen, jede Buchung hat mindestens zwei Zeilen, die Nummern je Geschäftsjahr sind lückenlos, und Gegenbuchungen spiegeln ihr Original. Ein Protokolleintrag ohne Buchung gilt ebenfalls als Bruch (Ergebnis `JOURNAL_MISMATCH`).
 - Grenze: Der Anker liegt in derselben Datenbank; wer das Änderungsprotokoll löschen kann, kann auch den Anker löschen. Ein externer Anker (z. B. Abgleich auf dem Offsite-Ziel) ist möglich, aber nicht umgesetzt.
 
 ### Prüfer-Export, Datenträgerüberlassung (§ 147 Abs. 6 Satz 2 AO, GoBD Rz. 165 ff.)
@@ -1449,7 +1452,7 @@ Dies ist keine Rechts- oder Steuerberatung; die Einordnung (Anbieter-Vertrag, Da
 
 **Umsetzung dieser Software:**
 
-- **Keine Finanzbuchhaltung.** Der Export ist eine Datei (Buchungsstapel im DATEV-Format, Debitorenstamm, Protokoll als ZIP); es gibt keine Anbindung, keinen Login und keinen Netzaufruf. Buchen, Festschreiben und die Voranmeldung bleiben beim Steuerberater.
+- **Keine vollständige Finanzbuchhaltung.** (Die Vorerfassung der Ausgangsseite steht in § 27.) Der Export ist eine Datei (Buchungsstapel im DATEV-Format, Debitorenstamm, Protokoll als ZIP); es gibt keine Anbindung, keinen Login und keinen Netzaufruf. Buchen, Festschreiben und die Voranmeldung bleiben beim Steuerberater.
 - **GoBD:** Der Export verändert keinen Beleg und keine Zahlung. Das Exportprotokoll ist unveränderlich (append-only) und trägt den SHA-256 der Datei; die ZIP liegt im write-once-Archiv, und der Download prüft sie gegen das Protokoll. Jeder Exportlauf steht im Änderungsprotokoll (Hash-Kette); Änderungen der Einstellungen, der Zuordnung und die Bestätigung stehen im Aktivitätsprotokoll. Das Festschreibekennzeichen ist einstellbar, Standard 0 (Stapel nicht festschreiben); es wird immer ausdrücklich gesetzt.
 - **Bestätigung der Kontenzuordnung:** Die Zuordnung ist ein Vorschlag, bis der Betreiber sie nach Abstimmung mit dem Steuerberater in der Oberfläche bestätigt; die Bestätigung ist an einen Hash der Einstellungen gebunden und fällt bei jeder Änderung weg.
 - **Zahlungen:** Der Export von Zahlungen ist standardmäßig aus (Gefahr doppelter Geldbuchungen, wenn die Kanzlei Kontoauszüge selbst bucht).
@@ -1492,4 +1495,31 @@ Die Software bewertet nicht, ob der gewählte Dienst datenschutzrechtlich geeign
 
 ---
 
-*Ende COMPLIANCE.md — Stand 2026-11-29. Ohne Gewähr. Keine Steuer-/Rechtsberatung.*
+## 27. Buchführung: Journal der Vorerfassung
+
+**Kurzregel:** Die Anwendung führt für die **Ausgangsseite** ein doppeltes Journal als **Vorerfassung**. Verbindlich ist die Buchführung der Kanzlei (§§ 238, 239 HGB, §§ 140, 145 ff. AO); die Anwendung ersetzt weder sie noch die Aufbewahrung der Belege. Das Journal steht ab Werk aus.
+
+**Rechtsgrundlagen:**
+- § 146 Abs. 4 AO, § 239 Abs. 3 HGB: Eine Buchung darf nicht so verändert werden, dass der ursprüngliche Inhalt nicht mehr feststellbar ist.
+- GoBD **Rz. 58 ff.** (Nachvollziehbarkeit, Beleg), **Rz. 82 ff.** (Grund(buch)aufzeichnungen, Journal- und Kontenfunktion) und **Rz. 107 ff.** (Unveränderbarkeit, Protokollierung von Änderungen). **[ungesichert]** Die Randziffern sind vor produktiver Nutzung am BMF-Volltext (GoBD, Änderung vom 14.07.2025) zu prüfen.
+- § 13 Abs. 1 Nr. 1 UStG: Bei **Soll-Versteuerung** entsteht die Steuer mit Ablauf des Voranmeldungszeitraums der Leistung; § 20 UStG: bei **Ist-Versteuerung** (auf Antrag, bei Unterschreiten der Umsatzgrenze) mit Ablauf des Zeitraums der Vereinnahmung. Die Wahl trifft der Betreiber je Geschäftsjahr mit dem Steuerberater; die Anwendung wählt nie von sich aus. **[ungesichert]** Die Umsatzgrenze des § 20 UStG und der Zeitpunkt der Meldung (Kennzahlen 43, 45, 60) sind am Primärtext und mit dem Steuerberater zu klären.
+- § 18 UStG (Voranmeldung): Die Kennzahlen an den Buchungszeilen sind **noch nicht** am aktuellen Vordruck geprüft. **[ungesichert]**
+
+**Umsetzung dieser Software:**
+- **Unveränderbar:** Journalbuchungen und -zeilen werden nur über den Journal-Dienst angelegt (`src/domain/accounting/journal/write.ts`); der geschützte Datenbank-Client sperrt jedes Ändern und Löschen. Betragsgrenze je Zeile int4 (21.474.836,47 EUR).
+- **Storno:** Korrektur nur durch eine **Gegenbuchung** mit vertauschten Seiten, eigener Nummer und Verweis auf das Original; höchstens eine Gegenbuchung je Buchung, keine Gegenbuchung einer Gegenbuchung. Nicht auflösbare Fälle (Differenzbesteuerung, fehlende Zuordnung) werden nicht geraten, sondern als blockierte Aufgabe mit festem Grund gemeldet.
+- **Kette:** Jede Buchung schreibt einen Eintrag `JOURNAL_ENTRY` in die Hash-Kette des Änderungsprotokolls mit dem SHA-256 des kanonischen Inhalts; die Kettenprüfung (§ 20) rechnet jede Buchung nach.
+- **Nummer:** laufend je Firma und Geschäftsjahr ohne Lücke, vergeben in derselben Transaktion unter Firmensperre (ein Rollback verbraucht keine Nummer).
+- **Ursprung:** Jede Buchung trägt Herkunft und Herkunftsverweis (Rechnung, Zahlung, Steuerumbuchung); je Herkunft höchstens eine aktive Buchung (Idempotenz). Die Rechnungsbuchung folgt dem festgeschriebenen Beleg, Stammdatenänderungen ändern alte Buchungen nicht (Kunde als Snapshot).
+- **Zeitlich:** Gebucht wird aus einer Warteschlange (Outbox) nach dem Festschreiben bzw. der Zahlung; der Erfassungszeitpunkt ist die echte Systemzeit, Beleg- und Buchungsdatum bleiben historisch (Bestandsaufbau). Vor dem Buchführungsbeginn wird nichts gebucht.
+- **Bestätigung:** Das Journal nutzt die bestätigte DATEV-Kontenzuordnung; ohne Bestätigung ist das Einschalten gesperrt. Eine Eröffnungsbuchung wird einmal gebucht und nur per Gegenbuchung korrigiert.
+- **Vollständigkeit:** Ein Geschäftsjahr, in dem die Buchführung unterjährig beginnt, gilt als unvollständig, bis die Vollständigkeit mit Begründung bestätigt ist; das Journal weist darauf hin.
+
+**Grenzen:** Eingangsseite, Perioden/Festschreibung von Monaten, Auswertungen (EÜR, Voranmeldung) und Journal-Export fehlen. Das Einschalten in Produktion ist gesperrt, bis der Export vorliegt (Umgebung `ACCOUNTING_ENABLE`). Kontonummern und Steuerschlüssel sind ein Vorschlag, den der Steuerberater abnimmt. Dies ist keine Rechts- oder Steuerberatung.
+
+**Quellen:** [§ 146 AO](https://www.gesetze-im-internet.de/ao_1977/__146.html) · [§ 147 AO](https://www.gesetze-im-internet.de/ao_1977/__147.html) · [§ 239 HGB](https://www.gesetze-im-internet.de/hgb/__239.html) · [§ 13 UStG](https://www.gesetze-im-internet.de/ustg_1980/__13.html) · [§ 20 UStG](https://www.gesetze-im-internet.de/ustg_1980/__20.html) · [§ 18 UStG](https://www.gesetze-im-internet.de/ustg_1980/__18.html) · GoBD (BMF, 2. Änderung vom 14.07.2025)
+**Stand:** 2026-11-30
+
+---
+
+*Ende COMPLIANCE.md — Stand 2026-11-30. Ohne Gewähr. Keine Steuer-/Rechtsberatung.*
