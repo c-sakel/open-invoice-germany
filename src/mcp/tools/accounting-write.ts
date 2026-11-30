@@ -148,7 +148,7 @@ export function registerAccountingWriteTools(server: McpServer, ctx: McpToolsCon
     "list_accounting_periods",
     ...def(
     "Buchungsperioden eines Jahres lesen",
-    "Die zwölf Monate des Jahres (year) mit Status OPEN/CLOSED, Übergabe, Nachtrag und Zählern offener und blockierter Aufgaben sowie ungebuchter Belege, offener Bankumsätze (openBankTransactions), ignorierter Bankumsätze (ignoredBankTransactions, nicht gebucht) und fehlender Belege (missingReceipts). Nur lesend.",
+    "Die zwölf Monate des Jahres (year) mit Status OPEN/CLOSED, Übergabe, Nachtrag und Zählern offener und blockierter Aufgaben sowie ungebuchter Belege, offener Bankumsätze (openBankTransactions), ignorierter Bankumsätze (ignoredBankTransactions, nicht gebucht), fehlender Belege (missingReceipts) und Anschaffungen ohne Anlagegut (assetCandidates). Nur lesend.",
     periodListQuerySchema.shape,
     async (orgId, args) => ({ items: await readPeriods(orgId, args) }),
   ));

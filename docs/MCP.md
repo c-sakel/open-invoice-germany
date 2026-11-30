@@ -360,6 +360,35 @@ Schreibende Werkzeuge nur bei eingeschalteter Buchhaltung (sonst Fehler `NOT_ENA
 | `reverse_cash_entry` | Kasseneintrag per Gegeneintrag stornieren (`reason` 10 bis 500 Zeichen) | „Storniere den Eintrag." |
 | `count_cash` | Kassensturz: gezählter Bestand (`countedCents`) zum Tag gegen den Buchbestand; bei Differenz ist `differenceCategoryKey` Pflicht (ohne Steuer); optional `note` | „Erfasse den Kassensturz: 342,80 Euro." |
 
+### Auswertungen, Anlagen und Wertabgabe
+
+Berichte und Aktionen mit denselben Funktionen und Zod-Schemas wie die REST-Endpunkte unter `/api/v1/Accounting/Report/...`, `FixedAsset`, `Depreciation`, `AssetRegister`, `AssetCandidate` und `Withdrawal`. Alle Berichte sind Vorerfassungen (Feld `disclaimer`: verbindlich ist die Buchführung der Kanzlei). Schreibende Werkzeuge verlangen `idempotencyKey` (8 bis 100 Zeichen): gleiche Daten liefern das bisherige Ergebnis (`replayed`), andere Daten einen Fehler; ohne eingeschaltete Buchhaltung kommt `NOT_ENABLED`. Meldungen als übermittelt markieren, USt-Jahreseinstellungen (Voranmeldungszeitraum, Dauerfristverlängerung, Sondervorauszahlung), den ZM-Zeitraum und das Ergänzen des Kontenplans gibt es nur in der Oberfläche.
+
+| Tool | Zweck | Beispiel |
+|---|---|---|
+| `get_euer_report` | Einnahmenüberschussrechnung eines Jahres (`year`, optional `formYear`): Vordruckzeilen mit Aufriss, Summen, Klärposten, Hinweise, `valuesSha256`; nur lesend | „Zeig die EÜR 2026." |
+| `get_vat_return` | Umsatzsteuer-Voranmeldung (`year`, `period` `01` bis `12` oder `Q1` bis `Q4`, optional `formYear`): Kennzahlen, Vordruckzeilen, Fälligkeit; nur lesend | „Wie sieht die Voranmeldung für März aus?" |
+| `get_special_prepayment` | Sondervorauszahlung (ein Elftel) eines Jahres: anzumelden?, festgesetzter Wert, Vorschlag aus dem Vorjahr, Fälligkeit; nur lesend | „Muss ich eine Sondervorauszahlung anmelden?" |
+| `get_zm_report` | Zusammenfassende Meldung (`year`, `period`): Zeilen je USt-IdNr. und Art in vollen Euro, Klärposten, Warnungen; nur lesend | „Zeig die ZM für das erste Quartal." |
+| `get_zm_csv` | ZM-Datei für den Portal-Import (`filename`, `csv`, UTF-8 ohne BOM); Klärposten verhindern sie; nur lesend | „Gib mir die ZM-Datei für Q1." |
+| `get_report_summary` | Kurzauswertung eines Jahres: Einnahmen und Ausgaben nach Kategorie und Monat mit Vorjahr (keine BWA); nur lesend | „Wie stehen Einnahmen und Ausgaben dieses Jahr?" |
+| `list_tax_report_snapshots` | Als übermittelt markierte Meldungen (`kind`, `year`, `periodKey`) mit festgehaltenen Werten und Berichtigungskette; nur lesend | „Welche Voranmeldungen sind übermittelt?" |
+| `get_report_deviation` | Abweichung zwischen letzter markierter Meldung und Neuberechnung (`kind`, `year`, `periodKey`): Hinweis „berichtigte Meldung nötig" nur bei Abweichung im Vordruck; nur lesend | „Hat sich die Voranmeldung Januar seit der Übermittlung geändert?" |
+| `list_ten_day_candidates` | Geldbuchungen im Fenster 22.12. bis 10.01. mit Zieljahr, Fälligkeitsvorschlag und aktiver Entscheidung (`year`); nur lesend | „Welche Zahlungen zum Jahreswechsel muss ich zuordnen?" |
+| `decide_ten_day` | Jahreszuordnung nach der 10-Tage-Regel bestätigen oder widerrufen (`journalEntryId`, `targetYear`, `dueDate`, `decision`, `reason`) | „Ordne diese Zahlung dem Vorjahr zu." |
+| `list_fixed_assets` | Anlagegüter mit Status und Buchwert; nur lesend | „Welche Anlagegüter haben wir?" |
+| `get_fixed_asset` | Anlagegut mit Abschreibungsplan, Ereignissen und Buchwert (`assetId`); nur lesend | „Zeig den Abschreibungsplan des Notebooks." |
+| `create_fixed_asset` | Anlagegut anlegen: `source` `LINE` (`acquisitionLineId`), `MANUAL` oder `OPENING` (Altbestand), `name`, `group`, `method` (`LINEAR` mit `usefulLifeMonths`, `GWG`, `POOL`) | „Lege die Anschaffung als Anlagegut an, 3 Jahre Nutzungsdauer." |
+| `update_fixed_asset` | Stammtext ändern (`name`, `inventoryNo`, `note`); Betrag, Datum, Methode und Konto bleiben unveränderlich | „Trag die Inventarnummer ein." |
+| `dispose_fixed_asset` | Abgang buchen (`date`, `kind` `SALE`/`SCRAP`, `reason`): zeitanteilige AfA und Restbuchwert | „Das Notebook wurde verschrottet." |
+| `cancel_fixed_asset` | Anlagegut stornieren (`reason`), solange keine AfA gebucht und kein Abgang erfasst ist | „Storniere das Anlagegut, es war ein Versehen." |
+| `list_asset_candidates` | Anschaffungen auf Anlagekonten ohne Anlagegut (`lineId`); nur lesend | „Gibt es Anschaffungen ohne Anlagegut?" |
+| `preview_depreciation` | Vorschau des Abschreibungslaufs (`year`) mit Blockern und `previewHash`; nur lesend | „Was würde der Abschreibungslauf 2026 buchen?" |
+| `run_depreciation` | Abschreibungslauf buchen (`year`, `previewHash` der Vorschau): je Gut genau eine Buchung zum 31.12.; geänderte Vorschau -> `PREVIEW_CHANGED` | „Buche die Abschreibung für 2026." |
+| `reverse_depreciation` | Gebuchte Abschreibung per Gegenbuchung aufheben (`eventId`, `year`, `reason`) | „Hebe die Abschreibung des Notebooks auf." |
+| `get_asset_register` | Anlagenverzeichnis eines Jahres mit Werten der Anlage AVEÜR (`year`, optional `formYear`); nur lesend | „Zeig das Anlagenverzeichnis 2026." |
+| `book_withdrawal` | Unentgeltliche Wertabgabe buchen (`categoryKey`, `date`, `netCents` Bemessungsgrundlage netto, `reason`) | „Buche die private Entnahme von Ware, netto 120 Euro." |
+
 ### Kontoabruf
 
 Nur Status und Protokoll des automatischen Kontoabrufs, mit denselben Domainfunktionen wie `/api/v1/Settings/bankFetch` und `/api/v1/BankFetchRun`. Einrichtung, Freigabe und Abruf gibt es nur in der Oberfläche, weil jeder Bankdialog eine Freigabe auslösen kann. Kennungen und IBANs sind maskiert, Produkt-ID, Adresse und PIN werden nie ausgegeben.
