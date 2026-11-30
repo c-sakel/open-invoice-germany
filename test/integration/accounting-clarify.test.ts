@@ -175,10 +175,10 @@ describe("Erneut versuchen", () => {
     // Wartezeit künstlich setzen: Aktion hebt sie auf (R2).
     await dbInternal.postingTask.updateMany({ where: { orgId: o.orgId }, data: { retryAfter: new Date("2999-01-01T00:00:00.000Z"), attempts: 4 } });
 
-    expect(await retryTasks(o.orgId, { ids: [(await task(o, "INVOICE", a.id)).id] }, ACTOR, { now: NOW })).toEqual({ reset: 1 });
+    expect(await retryTasks(o.orgId, { ids: [(await task(o, "INVOICE", a.id)).id] }, ACTOR, { now: NOW })).toEqual({ reset: 1, capped: false });
     expect(await full((await task(o, "INVOICE", a.id)).id)).toMatchObject({ status: "PENDING", reasonCode: null, reasonText: null, retryAfter: null, attempts: 0 });
-    expect(await retryTasks(o.orgId, { reason: "MAPPING_UNCONFIRMED" }, ACTOR, { now: NOW })).toEqual({ reset: 1 });
-    expect(await retryTasks(o.orgId, { reason: "MAPPING_UNCONFIRMED" }, ACTOR, { now: NOW })).toEqual({ reset: 0 });
+    expect(await retryTasks(o.orgId, { reason: "MAPPING_UNCONFIRMED" }, ACTOR, { now: NOW })).toEqual({ reset: 1, capped: false });
+    expect(await retryTasks(o.orgId, { reason: "MAPPING_UNCONFIRMED" }, ACTOR, { now: NOW })).toEqual({ reset: 0, capped: false });
     expect((await full((await task(o, "INVOICE", b.id)).id)).retryAfter).toBeNull();
 
     const ls = await logs(o.orgId, "POSTING_TASK");
@@ -420,6 +420,30 @@ describe("Von Hand buchen", () => {
     expect(JSON.parse(ls.at(-1)!.diffJson)).toMatchObject({ reasonCode: "DIFFERENZ", reason: "Differenzbesteuerung läuft in der Kanzlei" });
     // Zweites Erledigen: Aufgabe ist nicht mehr blockiert
     expect(await code(dismissTask(o.orgId, t.id, { reason: "Differenzbesteuerung läuft in der Kanzlei" }, ACTOR, { now: NOW }))).toBe("TASK_STATE");
+    await closePeriod(o.orgId, Y, 1, ACTOR, { now: d("03-01") });
+  }, 60_000);
+});
+
+describe("Abhängige Aufgaben erledigen", () => {
+  it("Rechnung erledigt -> Zahlung erledigbar (nicht vorher), Monat schließbar; Wiederholen blockiert nicht endlos", async () => {
+    const o = await org("Klaeren Abhaengig");
+    const inv = await mkPostingInvoice(o, d("01-10"));
+    const p = await pay(o, inv.id, inv.grossCents, d("01-12"));
+    const it = await task(o, "INVOICE", inv.id);
+    await blockAs(it.id, "MANUAL_REQUIRED");
+    await run(o.orgId);
+    const pt = await task(o, "PAYMENT", p.recorded.id);
+    expect(pt).toMatchObject({ status: "BLOCKED", reasonCode: "DEPENDENCY" });
+    expect((await listClarifications(o.orgId)).items.find((i) => i.id === pt.id)!.actions).toEqual(["RETRY", "DISMISS"]);
+
+    // Quelle noch offen: Erledigen der Zahlung nicht möglich
+    expect(await code(dismissTask(o.orgId, pt.id, { reason: "Rechnung wird nicht gebucht" }, ACTOR, { now: NOW }))).toBe("TASK_STATE");
+    await dismissTask(o.orgId, it.id, { reason: "Rechnung wird nicht gebucht" }, ACTOR, { now: NOW });
+    expect(await code(dismissTask(o.orgId, pt.id, { reason: "" }, ACTOR, { now: NOW }))).toBe("VALIDATION");
+    expect(await code(closePeriod(o.orgId, Y, 1, ACTOR, { now: d("03-01") }))).toBe("PERIOD_OPEN_TASKS");
+    await dismissTask(o.orgId, pt.id, { reason: "Rechnung wird nicht gebucht" }, ACTOR, { now: NOW });
+    expect(await full(pt.id)).toMatchObject({ status: "SKIPPED", reasonCode: "DISMISSED", resolution: "DISMISSED" });
+    expect((await logs(o.orgId, "POSTING_TASK")).filter((l) => l.action === "DISMISS")).toHaveLength(2);
     await closePeriod(o.orgId, Y, 1, ACTOR, { now: d("03-01") });
   }, 60_000);
 });

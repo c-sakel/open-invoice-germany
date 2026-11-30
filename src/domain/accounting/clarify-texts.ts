@@ -29,6 +29,9 @@ export const CLARIFY_ACTION_LABEL: Readonly<Record<ClarifyAction, string>> = {
 /** Gründe, bei denen von Hand gebucht oder ohne Buchung erledigt werden darf. */
 export const MANUAL_RESOLVE_REASONS = ["MANUAL_REQUIRED", "DIFFERENZ", "PRE_START_INVOICE", "IST_CREDIT_AFTER_PAYMENT"] as const satisfies readonly PostingBlockedReason[];
 
+/** Gründe, bei denen ohne Buchung erledigt werden darf (zusätzlich DEPENDENCY, sobald der andere Vorgang erledigt ist). */
+export const DISMISS_REASONS = [...MANUAL_RESOLVE_REASONS, "DEPENDENCY"] as const satisfies readonly PostingBlockedReason[];
+
 /** Gründe, die ein nachgetragenes Konto auflöst (alle betroffenen Aufgaben werden wieder offen). */
 export const ADD_ACCOUNT_RELEASE_REASONS = ["MISSING_MAPPING", "UNKNOWN_ACCOUNT", "MISSING_TAX_ACCOUNT", "FISCAL_YEAR_MISSING"] as const satisfies readonly PostingBlockedReason[];
 
@@ -62,8 +65,8 @@ const GUIDE: Readonly<Record<PostingBlockedReason, { hint: string; actions: read
     actions: ["RESOLVE_MANUALLY", "DISMISS", "RETRY"],
   },
   DEPENDENCY: {
-    hint: "Zuerst den anderen Vorgang buchen; danach wird dieser automatisch wieder offen.",
-    actions: ["RETRY"],
+    hint: "Zuerst den anderen Vorgang buchen; danach wird dieser automatisch wieder offen. Wurde der andere Vorgang ohne Buchung erledigt, lässt sich auch dieser mit Begründung erledigen.",
+    actions: ["RETRY", "DISMISS"],
   },
   PRE_START_INVOICE: {
     hint: "Die Rechnung liegt vor dem Buchführungsbeginn: von Hand buchen oder mit Begründung ohne Buchung erledigen.",

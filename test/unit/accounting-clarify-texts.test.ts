@@ -4,6 +4,7 @@ import {
   ADD_ACCOUNT_RELEASE_REASONS,
   CLARIFY_ACTIONS,
   CLARIFY_ACTION_LABEL,
+  DISMISS_REASONS,
   MANUAL_RESOLVE_REASONS,
   clarifyActionsFor,
   clarifyGuide,
@@ -37,7 +38,8 @@ describe("Texte und Aktionen zum Klären", () => {
     const withAction = (a: string) => POSTING_REASON.BLOCKED.filter((c) => (clarifyGuide(c).actions as readonly string[]).includes(a));
     expect(withAction("BOOK_NEXT_OPEN_MONTH")).toEqual(["PERIOD_CLOSED"]);
     expect([...withAction("RESOLVE_MANUALLY")].sort()).toEqual([...MANUAL_RESOLVE_REASONS].sort());
-    expect([...withAction("DISMISS")].sort()).toEqual([...MANUAL_RESOLVE_REASONS].sort());
+    expect([...withAction("DISMISS")].sort()).toEqual([...DISMISS_REASONS].sort());
+    expect(DISMISS_REASONS).toContain("DEPENDENCY");
     expect(withAction("PREVIEW_IST_CREDIT")).toEqual(["IST_CREDIT_AFTER_PAYMENT"]);
     expect(withAction("CONFIRM_IST_CREDIT")).toEqual(["IST_CREDIT_AFTER_PAYMENT"]);
     for (const r of ["MISSING_MAPPING", "UNKNOWN_ACCOUNT", "MISSING_TAX_ACCOUNT"]) expect(withAction("ADD_ACCOUNT")).toContain(r);

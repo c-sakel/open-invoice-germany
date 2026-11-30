@@ -32,7 +32,7 @@ import { ACCOUNTING_CHARTS, JOURNAL_SIDES, LEDGER_KINDS, type LedgerKind } from 
 import { TAX_CODE_LIST } from "./tax-code/codes";
 import { chartRows } from "./chart";
 import { isSystemKey } from "./chart/system-keys";
-import { ADD_ACCOUNT_RELEASE_REASONS, MANUAL_RESOLVE_REASONS, clarifyActionsFor, clarifyGuide, type ClarifyAction } from "./clarify-texts";
+import { ADD_ACCOUNT_RELEASE_REASONS, DISMISS_REASONS, MANUAL_RESOLVE_REASONS, clarifyActionsFor, clarifyGuide, type ClarifyAction } from "./clarify-texts";
 import { cleanJournalText, type JournalEntryDraft, type JournalLineDraft } from "./journal/draft";
 import { writeJournalEntryWithinTx } from "./journal/write";
 import { deriveKz } from "./posting/kz";
@@ -307,7 +307,7 @@ export async function listClarifications(orgId: string, input: ClarifyListQuery 
 // ---------------------------------------------------------------------------------------------------------------------
 // Erneut versuchen
 
-export async function retryTasks(orgId: string, selection: RetrySelection, actor: string, options: Options = {}): Promise<{ reset: number }> {
+export async function retryTasks(orgId: string, selection: RetrySelection, actor: string, options: Options = {}): Promise<{ reset: number; capped: boolean }> {
   const sel = parseOrThrow(retrySchema, selection);
   const who = cleanActor(actor);
   const now = checkedNow(options.now);
@@ -326,16 +326,18 @@ export async function retryTasks(orgId: string, selection: RetrySelection, actor
           where: { orgId, status: "BLOCKED", reasonCode: sel.reason },
           select: { id: true, reasonCode: true, status: true },
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-          take: CLARIFY_RETRY_MAX,
+          take: CLARIFY_RETRY_MAX + 1,
         });
       }
+      const capped = tasks.length > CLARIFY_RETRY_MAX && !("ids" in sel);
+      if (capped) tasks = tasks.slice(0, CLARIFY_RETRY_MAX);
       let reset = 0;
       for (const t of tasks) {
         if (!(await resetPostingTaskWithinTx(tx, orgId, t.id))) throw new AccountingError("TASK_STATE");
         reset += 1;
         await logTask(tx, orgId, t.id, "RETRY", who, now, { reasonCode: t.reasonCode });
       }
-      return { reset };
+      return { reset, capped };
     }),
   );
 }
@@ -477,6 +479,7 @@ async function finishPostedWithinTx(
   note: string | null,
   now: Date,
 ): Promise<void> {
+  await resetPostingTaskWithinTx(tx, orgId, task.id); // Wartezeit, Versuche und Grund leeren (bei erledigter Aufgabe ohne Wirkung)
   await tx.postingTask.update({
     where: { id: task.id },
     data: {
@@ -655,6 +658,30 @@ export async function confirmIstCredit(orgId: string, taskId: string, actor: str
 // ---------------------------------------------------------------------------------------------------------------------
 // Ohne Buchung erledigen
 
+const DISMISS_SET: ReadonlySet<string> = new Set(DISMISS_REASONS);
+
+/** Offene (PENDING/BLOCKED) Aufgaben der Vorgänge, auf die `task` wartet (Rechnung der Zahlung, Originalzahlung, korrigierte Rechnung, abgezogene Abschläge). */
+async function openSourceTaskCount(tx: Tx, orgId: string, task: TaskRow): Promise<number> {
+  const invoiceIds: string[] = [];
+  const paymentIds: string[] = [];
+  if (task.origin === "PAYMENT") {
+    const p = await tx.payment.findFirst({ where: { id: task.originId, invoice: { orgId } }, select: { invoiceId: true, reversesPaymentId: true } });
+    if (p) {
+      invoiceIds.push(p.invoiceId);
+      if (p.reversesPaymentId) paymentIds.push(p.reversesPaymentId);
+    }
+  } else {
+    const inv = await tx.invoice.findFirst({ where: { id: task.originId, orgId }, select: { correctsInvoiceId: true, finalDeductions: { select: { downpaymentInvoiceId: true } } } });
+    if (inv?.correctsInvoiceId) invoiceIds.push(inv.correctsInvoiceId);
+    for (const d of inv?.finalDeductions ?? []) if (d.downpaymentInvoiceId) invoiceIds.push(d.downpaymentInvoiceId);
+  }
+  const or: Prisma.PostingTaskWhereInput[] = [];
+  if (invoiceIds.length > 0) or.push({ origin: "INVOICE", originId: { in: invoiceIds } });
+  if (paymentIds.length > 0) or.push({ origin: "PAYMENT", originId: { in: paymentIds } });
+  if (or.length === 0) return 0;
+  return tx.postingTask.count({ where: { orgId, status: { in: ["PENDING", "BLOCKED"] }, OR: or } });
+}
+
 export async function dismissTask(orgId: string, taskId: string, raw: { reason: string }, actor: string, options: Options = {}): Promise<{ id: string }> {
   const id = checkedId(taskId);
   const { reason } = parseOrThrow(dismissSchema, raw);
@@ -665,7 +692,9 @@ export async function dismissTask(orgId: string, taskId: string, raw: { reason: 
       await lockOrganization(tx, orgId);
       await assertEnabledWithinTx(tx, orgId);
       const task = await loadTaskWithinTx(tx, orgId, id);
-      if (task.status !== "BLOCKED" || task.reasonCode === null || !MANUAL_REASON_SET.has(task.reasonCode)) throw new AccountingError("TASK_STATE");
+      if (task.status !== "BLOCKED" || task.reasonCode === null || !DISMISS_SET.has(task.reasonCode)) throw new AccountingError("TASK_STATE");
+      // Wartet die Aufgabe auf einen anderen Vorgang: erst erledigen, wenn dieser nicht mehr offen oder blockiert ist.
+      if (task.reasonCode === "DEPENDENCY" && (await openSourceTaskCount(tx, orgId, task)) > 0) throw new AccountingError("TASK_STATE");
       const res = await tx.postingTask.updateMany({
         where: { id: task.id, orgId, status: "BLOCKED" },
         data: { status: "SKIPPED", reasonCode: "DISMISSED", reasonText: POSTING_REASON_TEXT.DISMISSED, retryAfter: null, resolution: "DISMISSED", resolutionNote: reason },
