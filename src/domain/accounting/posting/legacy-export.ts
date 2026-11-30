@@ -1,11 +1,13 @@
 /**
  * Markierung des Altexports (Spec 3.8, A5): Vorgaenge, die schon mit dem bisherigen DATEV-Export uebergeben wurden
- * (`DatevExportItem` EXPORTED, Schluessel `doc:<invoiceId>`/`pay:<paymentId>`), erhalten fuer ihre Journalbuchungen
- * sofort `JournalExportItem` LEGACY mit Verweis auf den Export. Solche Buchungen erscheinen in keinem neuen Stapel.
+ * (`DatevExportItem` EXPORTED oder MANUAL, Schluessel `doc:<invoiceId>`/`pay:<paymentId>`), erhalten fuer ihre
+ * Journalbuchungen sofort `JournalExportItem` LEGACY mit Verweis auf den Export. Solche Buchungen erscheinen in keinem
+ * neuen Stapel. MANUAL zaehlt als uebergeben (Ruling 24b1): der Posten steht im Protokoll des Altexports und wird von der
+ * Kanzlei von Hand gebucht; im Journal-Stapel waere er doppelt.
  *
  * Zwei Richtungen, beide unter Org-Sperre (der Journal-Dienst nimmt sie als erste Anweisung):
  * - Buchen (Lauf): die neu geschriebenen Buchungen einer Herkunft werden markiert, wenn der Posten der Herkunft
- *   exportiert ist. Vermerkt werden alle Exporte, die einen der abgedeckten Schluessel enthalten (Herkunft und das
+ *   uebergeben ist. Vermerkt werden alle Exporte, die einen der abgedeckten Schluessel enthalten (Herkunft und das
  *   im Journal gefaltete Skonto).
  * - Export (`runDatevExport`): exportierte Posten, deren Journalbuchung schon existiert, werden nachgetragen.
  *
@@ -22,12 +24,15 @@ import { skontoFoldTargetId } from "./inputs";
 
 type Tx = Prisma.TransactionClient;
 
-/** Exporte, in denen die Schluessel als EXPORTED stehen (nach Schluessel gruppiert). */
+/** Status eines Altexport-Postens, der als uebergeben gilt (EXPORTED: im Stapel; MANUAL: Handbuchung der Kanzlei). */
+export const HANDED_OVER_STATUSES = ["EXPORTED", "MANUAL"] as const;
+
+/** Exporte, in denen die Schluessel als uebergeben stehen (nach Schluessel gruppiert). */
 async function exportedIn(tx: Tx, orgId: string, keys: readonly string[]): Promise<Map<string, Set<string>>> {
   const out = new Map<string, Set<string>>();
   if (keys.length === 0) return out;
   const rows = await tx.datevExportItem.findMany({
-    where: { orgId, itemKey: { in: [...new Set(keys)] }, status: "EXPORTED" },
+    where: { orgId, itemKey: { in: [...new Set(keys)] }, status: { in: [...HANDED_OVER_STATUSES] } },
     select: { itemKey: true, exportId: true },
   });
   for (const r of rows) {
@@ -90,13 +95,13 @@ async function entriesByKey(tx: Tx, orgId: string, keys: readonly string[]): Pro
 }
 
 /**
- * Export: traegt fuer die EXPORTED-Posten des Exports `exportId` den Vermerk LEGACY an bereits vorhandenen
+ * Export: traegt fuer die uebergebenen Posten (EXPORTED/MANUAL) des Exports `exportId` den Vermerk LEGACY an bereits vorhandenen
  * Journalbuchungen nach. Ohne Journalbuchungen der Firma (Buchhaltung nicht in Gebrauch) nur eine Abfrage.
  */
 export async function markLegacyAfterDatevExportWithinTx(tx: Tx, orgId: string, exportId: string): Promise<number> {
   const any = await tx.journalEntry.findFirst({ where: { orgId, origin: { in: ["INVOICE", "PAYMENT"] } }, select: { id: true } });
   if (!any) return 0;
-  const items = await tx.datevExportItem.findMany({ where: { orgId, exportId, status: "EXPORTED" }, select: { itemKey: true } });
+  const items = await tx.datevExportItem.findMany({ where: { orgId, exportId, status: { in: [...HANDED_OVER_STATUSES] } }, select: { itemKey: true } });
   if (items.length === 0) return 0;
 
   // Skontozeilen (auch deren Gegenbuchungen) gehoeren zur Buchung, in die das Journal sie faltet.

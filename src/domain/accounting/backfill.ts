@@ -1,14 +1,17 @@
 /**
  * Bestandsaufbau ab Buchfuehrungsbeginn (Spec 3.8, E1/E2): festgeschriebene Ausgangsbelege und Zahlungen seit dem
  * Beginn werden rueckwirkend ins Journal gebucht — ueber dieselbe Outbox (`PostingTask`) und denselben seriellen Lauf
- * wie im laufenden Betrieb. Erfassungszeitpunkt = jetzt, Beleg- und Buchungsdatum historisch, Akteur `backfill`.
+ * wie im laufenden Betrieb. Erfassungszeitpunkt = echte Systemzeit (auch bei uebergebenem `now`, das nur die Datumslogik
+ * steuert: Jahresbereich der Vorbedingung, Protokollzeit), Beleg- und Buchungsdatum historisch, Akteur `backfill`.
  *
- * - Vorbedingung: Einrichtung abgeschlossen, Buchhaltung eingeschaltet, Geschaeftsjahr (mit Versteuerungsart) fuer
- *   jedes Jahr vom Beginn bis heute; sonst `BACKFILL_PRECONDITION` mit der Liste der fehlenden Punkte.
+ * - Vorbedingung: Einrichtung abgeschlossen, Buchhaltung eingeschaltet, Kontenzuordnung bestaetigt, Geschaeftsjahr (mit
+ *   Versteuerungsart) fuer jedes Jahr vom Beginn bis heute; sonst `BACKFILL_PRECONDITION` mit der Liste der fehlenden Punkte.
  * - Schritt 1: fehlende Aufgaben anlegen (je Block von 200 eine eigene Transaktion unter Org-Sperre). Belege mit
  *   Belegdatum ab Beginn (Berliner Tag) nach Belegdatum und Nummer, danach alle Zahlungszeilen ab Beginn auf
- *   festgeschriebenen Belegen nach Zahlungsdatum. Die Anlagezeit steigt in dieser Reihenfolge streng an, damit der Lauf
- *   deterministisch in derselben Folge bucht.
+ *   festgeschriebenen Belegen nach Zahlungsdatum. Die Anlagezeit steigt in dieser Reihenfolge streng an (je Aufgabe
+ *   1 ms ab der echten Systemzeit), damit der Lauf deterministisch in derselben Folge bucht. Bei grossem Bestand liegt sie
+ *   dadurch einige Sekunden in der Zukunft; im selben Zeitraum angelegte Live-Aufgaben sortieren dann vor den letzten
+ *   Bestandsaufgaben. Fachlich harmlos: Abhaengigkeiten loesen DEPENDENCY und die Freigabe (`posting/release.ts`).
  * - Schritt 2: `runPostingTasks` fuer diese Firma, bis keine Aufgabe mehr offen ist oder `limit` erreicht ist. Es werden
  *   nur offene Aufgaben verarbeitet; blockierte versucht der regelmaessige Lauf erneut.
  *
@@ -20,6 +23,7 @@ import { z } from "zod";
 import { dbInternal } from "@/lib/db";
 import { lockOrganization } from "@/lib/db-lock";
 import { berlinYear } from "@/lib/berlin-time";
+import { getDatevSettings } from "@/domain/export/datev/settings";
 import { POSTING_BATCH } from "./constants";
 import { AccountingError } from "./errors";
 import { runPostingTasks } from "./posting/runner";
@@ -61,6 +65,7 @@ async function missingPreconditions(orgId: string, now: Date): Promise<{ missing
   const missing: string[] = [];
   if (!settings?.setupCompletedAt) missing.push("NOT_SET_UP");
   if (!settings?.enabled) missing.push("NOT_ENABLED");
+  if (settings?.setupCompletedAt && !(await getDatevSettings(orgId)).confirmed) missing.push("MAPPING_UNCONFIRMED");
   const start = settings?.bookkeepingStart ?? null;
   if (start === null) {
     if (settings?.setupCompletedAt) missing.push("START_MISSING");
@@ -102,7 +107,7 @@ async function enqueueMissing(orgId: string, origin: Origin, ids: readonly strin
 
 /**
  * Bestandsaufbau einer Firma (siehe Dateikopf). Wirft `AccountingError("BACKFILL_PRECONDITION")` mit `details` =
- * fehlende Punkte (`NOT_SET_UP`, `NOT_ENABLED`, `START_MISSING`, `FISCAL_YEAR_MISSING:<Jahr>`).
+ * fehlende Punkte (`NOT_SET_UP`, `NOT_ENABLED`, `MAPPING_UNCONFIRMED`, `START_MISSING`, `FISCAL_YEAR_MISSING:<Jahr>`).
  */
 export async function runAccountingBackfill(orgId: string, rawOpts: AccountingBackfillOptions = {}): Promise<AccountingBackfillResult> {
   const parsed = optionsSchema.safeParse(rawOpts);

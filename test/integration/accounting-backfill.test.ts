@@ -20,7 +20,13 @@ import { cancelInvoice } from "@/domain/invoice/cancel";
 import { reversePayment } from "@/domain/invoice/payment-reversal";
 import { verifyOrgChain } from "@/domain/audit/verify-chain";
 import { createHash } from "node:crypto";
-import { entriesFor, journalCount, mkPostingInvoice, mkPostingOrg, pay, taskFor, tasksOf, type PostingTestOrg } from "../helpers/posting-fixtures";
+import { writeJournalEntryWithinTx } from "@/domain/accounting/journal/write";
+import { berlinDay } from "@/domain/accounting/posting/journal-common";
+import { createDraftInvoice } from "@/domain/invoice/create";
+import { finalizeInvoice } from "@/domain/invoice/finalize";
+import { upsertManualRate } from "@/domain/fx/store";
+import { exchangeRateUpsertSchema } from "@/schemas/fx";
+import { changeMapping, entriesFor, invoiceInput, journalCount, mkPostingInvoice, mkPostingOrg, pay, taskFor, tasksOf, type PostingTestOrg } from "../helpers/posting-fixtures";
 
 const d = (day: string, year = 2429) => new Date(`${year}-${day}T10:00:00.000Z`);
 const START = "2429-03-01";
@@ -154,8 +160,10 @@ describe("Bestandsaufbau", () => {
     for (const id of [b.inv1, b.inv2, b.inv3, b.storno3, b.inv4, b.inv5]) expect(await taskFor(o.orgId, "INVOICE", id)).toMatchObject({ status: "POSTED" });
     for (const id of [b.p1, b.p2, b.p4, b.p5, b.rev5]) expect(await taskFor(o.orgId, "PAYMENT", id)).toMatchObject({ status: "POSTED" });
 
-    const entries = await dbInternal.journalEntry.findMany({ where: { orgId: o.orgId }, select: { actor: true, bookingDate: true, fiscalYear: true } });
+    const entries = await dbInternal.journalEntry.findMany({ where: { orgId: o.orgId }, select: { actor: true, bookingDate: true, fiscalYear: true, createdAt: true } });
     expect(entries).toHaveLength(11);
+    // Erfassungszeitpunkt = echte Systemzeit, nicht das fachliche `now` (2429).
+    for (const e of entries) expect(Math.abs(e.createdAt.getTime() - Date.now())).toBeLessThan(120_000);
     expect(entries.every((e) => e.actor === "backfill" && e.fiscalYear === 2429)).toBe(true);
     expect(Math.min(...entries.map((e) => e.bookingDate.getTime()))).toBeGreaterThanOrEqual(new Date("2429-02-28T23:00:00.000Z").getTime());
     const [inv1Entry] = await entriesFor(o.orgId, "INVOICE", b.inv1);
@@ -197,7 +205,7 @@ describe("Bestandsaufbau", () => {
     expect(fa).toEqual(fb);
   }, 120_000);
 
-  it("Vorbedingungen: ohne Einrichtung, ausgeschaltet, Jahr ohne Versteuerung -> BACKFILL_PRECONDITION mit Liste; nach Anlage des Jahres laeuft er", async () => {
+  it("Vorbedingungen: ohne Einrichtung, ausgeschaltet, Zuordnung unbestaetigt, Jahr ohne Versteuerung -> BACKFILL_PRECONDITION mit Liste; nach Behebung laeuft er", async () => {
     const bare = await dbInternal.organization.create({ data: { legalName: "Ohne Einrichtung GmbH", addressLine1: "Weg 1", postalCode: "12345", city: "Teststadt" }, select: { id: true } });
     const e1 = await runAccountingBackfill(bare.id, { now: RUN }).then(() => null, (x: unknown) => x);
     expect(e1).toBeInstanceOf(AccountingError);
@@ -207,10 +215,15 @@ describe("Bestandsaufbau", () => {
     const off = await mkPostingOrg({ year: 2429, enabled: false, start: START, name: "Bestand Aus GmbH" });
     await mkPostingInvoice(off, d("03-05"));
     const e2 = await runAccountingBackfill(off.orgId, { now: RUN }).then(() => null, (x: unknown) => x);
-    expect((e2 as AccountingError).details).toEqual(["NOT_ENABLED"]);
+    expect((e2 as AccountingError).details).toEqual(["NOT_ENABLED", "MAPPING_UNCONFIRMED"]);
     expect(await dbInternal.postingTask.count({ where: { orgId: off.orgId } })).toBe(0);
 
     const { o } = await bestandOrg("Bestand Jahr GmbH");
+    // Zuordnung nach dem Einschalten geaendert, nicht neu bestaetigt -> feste Kennung statt blockierter Aufgaben.
+    await changeMapping(o.orgId, "REVENUE", "REGULAR|S|19", 8409, false);
+    const e4 = await runAccountingBackfill(o.orgId, { now: RUN }).then(() => null, (x: unknown) => x);
+    expect((e4 as AccountingError).details).toEqual(["MAPPING_UNCONFIRMED"]);
+    await changeMapping(o.orgId, "REVENUE", "REGULAR|S|19", 8400, true);
     const later = new Date("2430-01-10T10:00:00.000Z");
     const e3 = await runAccountingBackfill(o.orgId, { now: later }).then(() => null, (x: unknown) => x);
     expect((e3 as AccountingError).code).toBe("BACKFILL_PRECONDITION");
@@ -324,6 +337,70 @@ describe("Altexport (A5)", () => {
     const before = await dbInternal.journalExportItem.count({ where: { orgId: o.orgId } });
     await runAccountingBackfill(o.orgId, { now: d("05-06", y) });
     expect(await dbInternal.journalExportItem.count({ where: { orgId: o.orgId } })).toBe(before);
+    expect((await verifyOrgChain(o.orgId, "API")).valid).toBe(true);
+  }, 120_000);
+
+  it("MANUAL-Posten des Altexports gelten als uebergeben: Handbuchung im Journal -> LEGACY (beim Buchen und beim spaeteren Export)", async () => {
+    const y = 2087;
+    const o = await mkPostingOrg({ year: y, enabled: false, start: `${y}-03-01`, name: "Altexport Hand GmbH" });
+    await saveDatevSettings(o.orgId, { consultantNumber: 1001, clientNumber: 1, exportPayments: true }, "test");
+    await confirmDatevMapping(o.orgId, "Zuordnung geprüft", "test");
+    for (const month of ["03", "04"]) {
+      await upsertManualRate(exchangeRateUpsertSchema.parse({ source: "MONTHLY", currency: "USD", rateDate: `${y}-${month}-01`, rate: "1,2" }), "test", o.orgId);
+    }
+    const usdInvoice = async (issue: Date) => {
+      const draft = await createDraftInvoice(o.orgId, { ...invoiceInput(o, issue, { netCents: 12000 }), currency: "USD" }, { now: issue });
+      const fin = await finalizeInvoice(draft.id, { now: issue, actor: "tester" });
+      return { id: fin.id, grossCents: fin.grossTotalCents };
+    };
+    // Handbuchung einer USD-Zahlung (wie spaeter „Buchungen klären“): Geldkonto an Forderungen, gleicht die Rechnungsbuchung aus.
+    const handBook = async (paymentId: string, invoiceId: string, paidAt: Date) => {
+      const [invEntry] = await entriesFor(o.orgId, "INVOICE", invoiceId);
+      const receivable = invEntry.lines.find((l) => l.side === "D")!;
+      const money = await dbInternal.ledgerAccount.findFirstOrThrow({ where: { orgId: o.orgId, kind: "MONEY", archived: false }, select: { number: true }, orderBy: { number: "asc" } });
+      await dbInternal.$transaction((tx) =>
+        writeJournalEntryWithinTx(tx, o.orgId, {
+          origin: "PAYMENT", originId: paymentId, documentDate: berlinDay(paidAt), bookingDate: berlinDay(paidAt), text: "Zahlungseingang USD von Hand",
+          lines: [
+            { accountNumber: money.number, side: "D", amountCents: receivable.amountCents },
+            { accountNumber: receivable.accountNumber, side: "C", amountCents: receivable.amountCents, settlesEntryId: invEntry.id, customerId: o.customerId },
+          ],
+        }, { actor: "tester", now: paidAt }),
+      );
+    };
+    const legacyOf = async (origin: string, originId: string) => {
+      const [e] = await entriesFor(o.orgId, origin, originId);
+      return dbInternal.journalExportItem.findMany({ where: { journalEntryId: e.id }, select: { kind: true, datevExportId: true } });
+    };
+
+    const u = await usdInvoice(d("03-04", y));
+    const pu = await pay(o, u.id, u.grossCents, d("03-07", y));
+    const x1 = await runDatevExport(o.orgId, { mode: "PERIOD", from: `${y}-03`, to: `${y}-03` }, "tester", d("04-02", y));
+    const items1 = await dbInternal.datevExportItem.findMany({ where: { exportId: x1.id }, select: { itemKey: true, status: true } });
+    expect(items1).toContainEqual({ itemKey: `doc:${u.id}`, status: "EXPORTED" });
+    expect(items1).toContainEqual({ itemKey: `pay:${pu.recorded.id}`, status: "MANUAL" });
+
+    await enable(o.orgId, d("04-03", y), true);
+    await runAccountingBackfill(o.orgId, { now: d("04-10", y) });
+    expect(await legacyOf("INVOICE", u.id)).toEqual([{ kind: "LEGACY", datevExportId: x1.id }]);
+    expect(await taskFor(o.orgId, "PAYMENT", pu.recorded.id)).toMatchObject({ status: "BLOCKED", reasonCode: "MANUAL_REQUIRED" });
+
+    // Lauf-Richtung: Handbuchung vorhanden -> Aufgabe POSTED, Vermerk auf den Altexport (MANUAL-Posten).
+    await handBook(pu.recorded.id, u.id, d("03-07", y));
+    await processPostingTask(o.orgId, (await taskFor(o.orgId, "PAYMENT", pu.recorded.id))!.id, { now: d("04-11", y) });
+    expect(await taskFor(o.orgId, "PAYMENT", pu.recorded.id)).toMatchObject({ status: "POSTED" });
+    expect(await legacyOf("PAYMENT", pu.recorded.id)).toEqual([{ kind: "LEGACY", datevExportId: x1.id }]);
+
+    // Export-Richtung: Handbuchung vor dem Altexport des Monats -> MANUAL-Posten markiert sie nachtraeglich.
+    const v = await usdInvoice(d("04-04", y));
+    const pv = await pay(o, v.id, v.grossCents, d("04-06", y));
+    await runPostingTasks({ orgId: o.orgId, now: d("04-20", y) });
+    await handBook(pv.recorded.id, v.id, d("04-06", y));
+    expect(await legacyOf("PAYMENT", pv.recorded.id)).toEqual([]);
+    const x2 = await runDatevExport(o.orgId, { mode: "PERIOD", from: `${y}-04`, to: `${y}-04` }, "tester", d("05-05", y));
+    expect(await dbInternal.datevExportItem.findFirst({ where: { exportId: x2.id, itemKey: `pay:${pv.recorded.id}` }, select: { status: true } })).toEqual({ status: "MANUAL" });
+    expect(await legacyOf("INVOICE", v.id)).toEqual([{ kind: "LEGACY", datevExportId: x2.id }]);
+    expect(await legacyOf("PAYMENT", pv.recorded.id)).toEqual([{ kind: "LEGACY", datevExportId: x2.id }]);
     expect((await verifyOrgChain(o.orgId, "API")).valid).toBe(true);
   }, 120_000);
 });

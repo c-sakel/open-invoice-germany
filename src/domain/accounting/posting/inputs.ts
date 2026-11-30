@@ -313,6 +313,19 @@ export async function planPaymentTask(tx: Tx, orgId: string, paymentId: string, 
 }
 
 /**
+ * Postenschluessel, die die Buchung einer Herkunft abdeckt: Beleg `doc:<id>`; Zahlung `pay:<id>` und, bei einer
+ * Basiszahlung bzw. vollstaendig aufhebenden Gegenbuchung, die vom Journal hineingefaltete Skontozeile.
+ */
+export async function journalCoveredKeys(tx: Tx, orgId: string, origin: "INVOICE" | "PAYMENT", originId: string): Promise<string[]> {
+  if (origin === "INVOICE") return [docItemKey(originId)];
+  const keys = [paymentItemKey(originId)];
+  const [p] = await loadPaymentInputs(tx, orgId, [originId]);
+  if (!p || (p.reversedOriginal ?? p).isSkonto) return keys;
+  for (const id of await skontoPartnerIds(tx, orgId, p)) keys.push(paymentItemKey(id));
+  return keys;
+}
+
+/**
  * Buchung, in die der Kern eine Skontozeile faltet (Basiszahlung bzw. die vollstaendig aufhebende Gegenbuchung):
  * deren Zahlungs-Id; null, wenn `paymentId` keine Skontozeile ist oder kein Partner existiert.
  */

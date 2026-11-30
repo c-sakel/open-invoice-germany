@@ -114,7 +114,8 @@ async function createEntry(
   const contentSha256 = journalContentSha256(head, lines);
   const totalCents = lines.filter((l) => l.side === "D").reduce((sum, l) => sum + l.amountCents, 0);
   const created = await tx.journalEntry.create({
-    data: { ...head, contentSha256, createdAt: opts.now },
+    // Erfassungszeitpunkt = echte Systemzeit (Datenbank-Standard); `opts.now` steuert nur die Datumslogik und das Protokoll.
+    data: { ...head, contentSha256 },
     select: { id: true },
   });
   await tx.journalLine.createMany({

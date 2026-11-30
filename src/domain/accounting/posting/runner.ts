@@ -22,7 +22,7 @@ import { AccountingError } from "@/domain/accounting/errors";
 import { checkFiscalYearReminder } from "@/domain/accounting/fiscal-year";
 import { writeJournalEntryWithinTx } from "@/domain/accounting/journal/write";
 import { isBlocked, isSkipped } from "./journal-common";
-import { findActiveEntry, istTransferMissing, loadPostingEnvironment, planInvoiceTask, planPaymentTask } from "./inputs";
+import { findActiveEntry, istTransferMissing, journalCoveredKeys, loadPostingEnvironment, planInvoiceTask, planPaymentTask } from "./inputs";
 import { markLegacyExportWithinTx } from "./legacy-export";
 import { docItemKey, paymentItemKey } from "./outgoing";
 import { releaseDependentTasksWithinTx } from "./release";
@@ -150,7 +150,8 @@ async function postWithinTx(tx: Tx, orgId: string, taskId: string, now: Date, ac
     });
     const transfer = task.origin === "PAYMENT" ? await findActiveEntry(tx, orgId, "TAX_TRANSFER", task.originId) : null;
     const primary = task.origin === "INVOICE" ? docItemKey(task.originId) : paymentItemKey(task.originId);
-    await markLegacyExportWithinTx(tx, orgId, primary, [primary], transfer ? [existing, transfer] : [existing]);
+    const covered = await journalCoveredKeys(tx, orgId, task.origin, task.originId);
+    await markLegacyExportWithinTx(tx, orgId, primary, covered, transfer ? [existing, transfer] : [existing]);
     await releaseDependentTasksWithinTx(tx, orgId, task.origin, task.originId);
     return { outcome: { kind: "POSTED", journalEntryId: existing }, recorded: true };
   }
