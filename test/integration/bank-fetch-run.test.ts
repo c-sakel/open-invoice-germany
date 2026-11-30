@@ -617,6 +617,8 @@ describe("Nachlese per Kontoabruf ab Buchfuehrungsbeginn", () => {
       expect(runs.reduce((n, r) => n + r.importedCount, 0)).toBe(i === 2 ? 2 : 0);
     }
     expect(await dbInternal.bankTransaction.count({ where: { orgId, direction: "DBIT" } })).toBe(2);
+    // Der Wiederholungsabruf ohne neue Umsaetze legt keinen Import-Eintrag an.
+    expect(await dbInternal.bankStatementImport.count({ where: { orgId, mode: "SUPPLEMENT" } })).toBe(2);
   });
 
   it("ohne Buchhaltung bleibt der manuelle Abruf mit Startdatum unveraendert (kein Nachlese-Import)", async () => {

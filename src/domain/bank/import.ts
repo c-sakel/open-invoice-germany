@@ -179,6 +179,8 @@ interface ImportMeta {
   includeDebits: boolean;
   /** Nachlese: SHA-256 der Quelle (Datei bzw. Dokumentsatz); der Datei-Hash wird unter der Org-Sperre daraus abgeleitet. */
   supplementSource?: string;
+  /** Nachlese ohne neue Umsaetze legt keinen Import-Eintrag an (Kontoabruf: Ergebnis "nichts fehlt"). */
+  skipEmptySupplement?: boolean;
   /** Originalbytes je Dokument (gleiche Reihenfolge wie die gelesenen Dokumente), fuer das Archiv. */
   documents: readonly Uint8Array[];
 }
@@ -278,7 +280,7 @@ export async function importBankDocuments(
     now: opts.now,
     includeDebits,
     documents: docs,
-    ...(supplement ? { supplementSource: fileSha256 } : {}),
+    ...(supplement ? { supplementSource: fileSha256, skipEmptySupplement: true } : {}),
   });
 }
 
@@ -437,6 +439,7 @@ async function importParsed(
       const known = await knownIbans(tx, orgId);
       const result = buildResult("imported", null, fresh.length, duplicateCount, known);
       if (supplementMode) result.supplement = supplementCounts(fresh);
+      if (supplementMode && opts.skipEmptySupplement === true && fresh.length === 0) return result;
 
       const created = await tx.bankStatementImport.create({
         data: {

@@ -16,6 +16,7 @@ import {
   supplementFileSha256,
 } from "@/domain/bank/import";
 import { bankImportInputSchema } from "@/schemas/bank";
+import { bankImportResultSchema, serializeBankImportResult } from "@/api/serializers/bank";
 import { buildCamt } from "../helpers/camt-builder";
 import { setupAccountingOrg } from "../helpers/accounting";
 
@@ -163,6 +164,17 @@ describe("Nachlese", () => {
     const r = await importBankStatement(orgId, a, supp);
     expect(r.supplement).toEqual({ debits: 1, credits: 0, ownReturns: 0 });
     expect(await count(orgId)).toBe(2);
+  });
+
+  it("Serialisierung: supplement und supplementPossible werden ausgegeben und passen zum Schema", async () => {
+    const orgId = await mkOrg("Ausgabe", false);
+    await importBankStatement(orgId, FIXTURE, opts);
+    await setEnabled(orgId, true);
+    const dupPreview = serializeBankImportResult(await importBankStatement(orgId, FIXTURE, { ...opts, dryRun: true }));
+    expect(bankImportResultSchema.parse(dupPreview).duplicateOf).toMatchObject({ supplementPossible: true });
+    const r = bankImportResultSchema.parse(serializeBankImportResult(await importBankStatement(orgId, FIXTURE, supp)));
+    expect(r.supplement).toEqual({ debits: 2, credits: 0, ownReturns: 2 });
+    expect(bankImportResultSchema.parse(serializeBankImportResult(await importBankStatement(orgId, FIXTURE, opts).catch(() => importBankStatement(orgId, FIXTURE, { ...opts, dryRun: true })))).supplement).toBeNull();
   });
 
   it("Eingabeschema: mode Standard NORMAL, nur NORMAL oder SUPPLEMENT", () => {
