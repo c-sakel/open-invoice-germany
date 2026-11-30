@@ -115,7 +115,7 @@ const dt = (name: string): CsvColumn => ({ name, type: "datetime" });
 
 // Buchhaltung (nur wenn Journalbuchungen existieren). Eine Buchung wird ueber jahr + nr benannt.
 const JOURNAL_COLUMNS: readonly CsvColumn[] = [
-  int("nr"), int("jahr"), date("belegdatum"), date("buchungsdatum"), t("text"), t("herkunft"), t("herkunfts_id"), t("storno_von"), t("sha256"), t("akteur"), dt("erfasst_am"),
+  int("nr"), int("jahr"), date("belegdatum"), date("buchungsdatum"), t("text"), t("herkunft"), t("herkunfts_id"), t("storno_von"), t("grund"), t("sha256"), t("akteur"), dt("erfasst_am"),
 ];
 const JOURNAL_LINE_COLUMNS: readonly CsvColumn[] = [
   int("jahr"), int("nr"), int("zeile"), int("konto"), t("seite"), amount("betrag"), t("steuerschluessel"), t("kennzahl"), amount("bemessungsgrundlage"), t("kategorie"), t("euer_schluessel"),
@@ -141,7 +141,7 @@ const PERIOD_COLUMNS: readonly CsvColumn[] = [
 type TableDef = { file: string; name: string; description: string; columns: readonly CsvColumn[] };
 
 const JOURNAL_TABLES: readonly TableDef[] = [
-  { file: "journal.csv", name: "Journal", description: "Journalbuchungen mit Buchungsdatum im Zeitraum (lueckenlos je Geschaeftsjahr nummeriert, unveraenderlich); Stornobuchungen verweisen auf die stornierte Buchung", columns: JOURNAL_COLUMNS },
+  { file: "journal.csv", name: "Journal", description: "Journalbuchungen mit Buchungsdatum im Zeitraum (lueckenlos je Geschaeftsjahr nummeriert, unveraenderlich); Stornobuchungen verweisen auf die stornierte Buchung; grund = Pflichtbegruendung bei Handbuchung, Storno und Klaerung von Hand", columns: JOURNAL_COLUMNS },
   { file: "journalzeilen.csv", name: "Journalzeilen", description: "Soll-/Habenzeilen der Journalbuchungen (Betrag positiv, Seite D oder C; Summe Soll = Summe Haben je Buchung)", columns: JOURNAL_LINE_COLUMNS },
   { file: "konten.csv", name: "Konten", description: "Kontenplan der Firma (Sachkonten)", columns: ACCOUNT_COLUMNS },
   { file: "kategorien.csv", name: "Buchungskategorien", description: "Buchungskategorien mit Konto und Steuerschluessel (aktueller Stand; Buchungen tragen ihren Snapshot)", columns: CATEGORY_COLUMNS },
@@ -234,7 +234,12 @@ const README = [
   "",
   "Sind Journalbuchungen vorhanden, liegen journal.csv und journalzeilen.csv (Buchungsdatum im Zeitraum), konten.csv,",
   "kategorien.csv, kontierung.csv, eingang_zahlungen.csv und perioden.csv bei. Eine Buchung wird ueber jahr + nr benannt;",
-  "je Buchung ist die Summe der Soll-Zeilen gleich der Summe der Haben-Zeilen.",
+  "je Buchung ist die Summe der Soll-Zeilen gleich der Summe der Haben-Zeilen. Die Spalte grund in journal.csv nennt die",
+  "Pflichtbegruendung (Handbuchung, Storno, Buchung von Hand bei der Klaerung). Die Spalte sha256 ist die interne",
+  "Pruefsumme der Buchung (gebildet ueber interne Ids); die Unveraenderlichkeit belegt kettenpruefung.txt.",
+  "",
+  "Datumsspalten (Beleg-, Liefer-, Faelligkeits-, Zahlungs-, Mahn- und Buchungsdatum) sind Berliner Kalendertage; der",
+  "Zeitraum der Rechnungen gilt ebenso nach Berliner Kalendertagen. Zeitstempel (Spalten ..._am, at) stehen in UTC.",
   "",
   "Die amtliche GDPdU-DTD (Version 01.09.2004) ist mitgeliefert (gdpdu-01-09-2004.dtd).",
   "",
@@ -263,13 +268,16 @@ function parseBuyer(json: string | null) {
   }
 }
 
-const d = (v: Date | null): string | null => (v ? formatDateDe(v) : null);
-
-/** Journal- und Zahlungstage sind Berliner Kalendertage (Mitternacht Berlin als Instant): nicht in UTC formatieren. */
+/**
+ * Datumsspalten als Berliner Kalendertag. Richtig fuer alle Speicherformen: UTC-Mitternacht (Tag bleibt), Berliner
+ * Mitternacht (Tag bleibt) und echte Zeitpunkte (z. B. Festschreiben um 00:30 Berliner Zeit = dieser Berliner Tag).
+ */
 function formatBerlinDayDe(v: Date): string {
   const p = berlinParts(v);
   return `${String(p.day).padStart(2, "0")}.${String(p.month).padStart(2, "0")}.${p.year}`;
 }
+
+const d = (v: Date | null): string | null => (v ? formatBerlinDayDe(v) : null);
 
 const entryRef = (e: { fiscalYear: number; seq: number } | null): string | null => (e ? `${e.fiscalYear}-${e.seq}` : null);
 const yn = (v: boolean): string => (v ? "ja" : "nein");
@@ -288,7 +296,7 @@ async function writeJournalTables(
       take: JOURNAL_PAGE,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       select: {
-        id: true, fiscalYear: true, seq: true, documentDate: true, bookingDate: true, text: true, origin: true, originId: true, contentSha256: true, actor: true, createdAt: true,
+        id: true, fiscalYear: true, seq: true, documentDate: true, bookingDate: true, text: true, origin: true, originId: true, reason: true, contentSha256: true, actor: true, createdAt: true,
         reversesEntry: { select: { fiscalYear: true, seq: true } },
         lines: {
           orderBy: { lineNo: "asc" },
@@ -303,7 +311,7 @@ async function writeJournalTables(
     cursor = page[page.length - 1].id;
     for (const e of page) {
       await add("journal.csv", [
-        e.seq, e.fiscalYear, formatBerlinDayDe(e.documentDate), formatBerlinDayDe(e.bookingDate), e.text, e.origin, e.originId, entryRef(e.reversesEntry), e.contentSha256, e.actor,
+        e.seq, e.fiscalYear, formatBerlinDayDe(e.documentDate), formatBerlinDayDe(e.bookingDate), e.text, e.origin, e.originId, entryRef(e.reversesEntry), e.reason, e.contentSha256, e.actor,
         formatDateTimeDe(e.createdAt),
       ]);
       for (const l of e.lines) {
@@ -419,7 +427,13 @@ export async function buildAuditExport(
 ): Promise<{ invoices: number }> {
   const max = opts.maxInvoices ?? AUDIT_EXPORT_MAX_INVOICES;
   const maxPending = opts.maxPending ?? AUDIT_EXPORT_MAX_PENDING;
-  const where = { orgId, status: { not: "DRAFT" }, number: { not: null }, issueDate: { gte: range.from, lte: range.to } };
+  // Belegdatum als Berliner Kalendertag (die Zeitraumgrenzen sind Kalendertage als UTC-Datum).
+  const where = {
+    orgId,
+    status: { not: "DRAFT" },
+    number: { not: null },
+    issueDate: { gte: berlinMidnight(range.from.getUTCFullYear(), range.from.getUTCMonth() + 1, range.from.getUTCDate()), lte: berlinDayEnd(range.to) },
+  };
   const count = await dbInternal.invoice.count({ where });
   if (count > max) throw new AuditExportTooLargeError(count, max);
   const pending = await dbInternal.invoice.count({ where: { ...where, archivedDocuments: { none: {} } } });
@@ -526,7 +540,7 @@ export async function buildAuditExport(
     for (const inv of page) {
       const nr = inv.number ?? inv.id;
       await add("rechnungen.csv", [
-        nr, inv.type, inv.status, inv.taxScheme, inv.currency, formatDateDe(inv.issueDate), d(inv.deliveryDate), d(inv.dueDate),
+        nr, inv.type, inv.status, inv.taxScheme, inv.currency, formatBerlinDayDe(inv.issueDate), d(inv.deliveryDate), d(inv.dueDate),
         formatCentsDe(inv.netTotalCents), formatCentsDe(inv.taxTotalCents), formatCentsDe(inv.grossTotalCents), formatCentsDe(inv.paidAmountCents),
         formatCentsDe(inv.payableCents ?? inv.grossTotalCents),
         inv.reversedByInvoiceId ? (refNumbers.get(inv.reversedByInvoiceId) ?? null) : null,
@@ -543,13 +557,13 @@ export async function buildAuditExport(
       }
       for (const p of inv.payments) {
         await add("zahlungen.csv", [
-          nr, p.id, p.kind, formatCentsDe(p.amountCents), formatDateDe(p.paidAt), p.method, p.reference, p.isSkonto ? "ja" : "nein", p.reversesPaymentId, p.reason,
+          nr, p.id, p.kind, formatCentsDe(p.amountCents), formatBerlinDayDe(p.paidAt), p.method, p.reference, p.isSkonto ? "ja" : "nein", p.reversesPaymentId, p.reason,
           p.createdBy, p.provider, formatDateTimeDe(p.createdAt),
         ]);
       }
       for (const m of inv.dunnings) {
         await add("mahnungen.csv", [
-          nr, m.number, m.level, formatDateDe(m.sentAt), d(m.dueDate), formatCentsDe(m.interestAmountCents), formatCentsDe(m.feeCents), formatCentsDe(m.lateFeeCents),
+          nr, m.number, m.level, formatBerlinDayDe(m.sentAt), d(m.dueDate), formatCentsDe(m.interestAmountCents), formatCentsDe(m.feeCents), formatCentsDe(m.lateFeeCents),
           formatCentsDe(m.flatFee40Cents), m.pdfSha256, m.createdBy,
         ]);
       }
@@ -588,7 +602,7 @@ export async function buildAuditExport(
       if (hasSeparateXml(r)) await zip.addFile(`eingang/${separateXmlFileName(stem, ext)}`, (await getIncomingFile(orgId, r.id, "xml")).bytes);
       await add("eingangsrechnungen.csv", [
         r.id, formatDateTimeDe(r.receivedAt), r.channel, rel, r.originalFileName, r.originalMime, r.originalSize, r.originalSha256, r.xmlSha256,
-        r.kind, r.syntax, r.profile, r.isEInvoice ? "ja" : "nein", r.typeCode, head.number, head.issueDate ? formatDateDe(head.issueDate) : null, d(head.dueAt), head.currency,
+        r.kind, r.syntax, r.profile, r.isEInvoice ? "ja" : "nein", r.typeCode, head.number, d(head.issueDate), d(head.dueAt), head.currency,
         r.netCents === null ? null : formatCentsDe(r.netCents), r.taxCents === null ? null : formatCentsDe(r.taxCents),
         head.grossCents === null ? null : formatCentsDe(head.grossCents), head.payableCents === null ? null : formatCentsDe(head.payableCents),
         head.supplierName, r.supplierVatId, r.supplierTaxNumber, r.validationStatus, r.status, r.supplierContactId, head.manual ? "ja" : "nein",

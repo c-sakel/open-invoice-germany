@@ -894,7 +894,8 @@ describe("Buchhaltung Eingangsseite, Perioden und Klaerung unter PostgreSQL (Tes
       } else {
         expect(entries).toHaveLength(0);
       }
-      for (const r of rejected(rs)) expect(["INCOMING_BOOKED", "DUPLICATE_ORIGIN", "STATUS_CONFLICT", "STATUS_LOCKED", "INVALID_TRANSITION"], codeOf(r)).toContain(codeOf(r));
+      // Gewinnt das Ablehnen vor beiden Buchungen, scheitern diese mit INCOMING_NOT_BOOKABLE (abgelehnter Beleg).
+      for (const r of rejected(rs)) expect(["INCOMING_BOOKED", "INCOMING_NOT_BOOKABLE", "DUPLICATE_ORIGIN", "STATUS_CONFLICT", "STATUS_LOCKED", "INVALID_TRANSITION"], codeOf(r)).toContain(codeOf(r));
     }
     await expectJournalClean(o.orgId);
   });

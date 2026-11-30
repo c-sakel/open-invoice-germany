@@ -156,7 +156,7 @@ export const manualEntrySchema = z.discriminatedUnion("mode", [
 ]);
 export type ManualEntryInput = z.infer<typeof manualEntrySchema>;
 
-export const periodCloseSchema = z.object({ year: yearSchema, month: z.number("Monat: 1 bis 12").int().min(1, "Monat: 1 bis 12").max(12, "Monat: 1 bis 12") });
+export const periodCloseSchema = z.object({ year: yearSchema, month: z.number("Monat: 1 bis 12").int("Monat: 1 bis 12").min(1, "Monat: 1 bis 12").max(12, "Monat: 1 bis 12") });
 export type PeriodCloseInput = z.infer<typeof periodCloseSchema>;
 
 export const periodReopenSchema = periodCloseSchema.extend({ reason: reasonSchema, supplement: z.boolean() });

@@ -8,8 +8,9 @@
  * Betrag, Schluessel, Kennzahl, Basis, Kategorie, Anteil), nicht die laufende Nummer.
  *
  * `reverseJournalEntry`: Generalumkehr. Erlaubt fuer Herkunft MANUAL/IMPORT und fuer Buchungen, deren Buchungsaufgabe
- * von Hand geloest (MANUAL) oder bestaetigt (CONFIRMED) wurde (die Aufgabe bleibt POSTED; "neu von Hand buchen" folgt
- * als neue Handbuchung). Alle anderen Herkuenfte -> ORIGIN_NOT_REVERSIBLE (Korrektur ueber den Beleg). Das Datum folgt
+ * von Hand geloest (MANUAL) oder bestaetigt (CONFIRMED) wurde; diese Aufgabe wird in derselben Transaktion wieder BLOCKED
+ * (`MANUAL_REQUIRED`, "Handbuchung storniert, neu von Hand buchen", ChangeLog `POSTING_TASK`/REOPEN_AFTER_REVERSAL) und
+ * erscheint wieder unter "Buchungen klaeren". Alle anderen Herkuenfte -> ORIGIN_NOT_REVERSIBLE (Korrektur ueber den Beleg). Das Datum folgt
  * der Periodenregel des Journal-Dienstes (geschlossener Monat -> 1. des naechsten offenen Monats).
  *
  * Beides nur bei eingerichteter UND eingeschalteter Buchhaltung. Sperrreihenfolge: Org-Sperre zuerst, dann alles weitere.
@@ -19,13 +20,16 @@ import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { lockOrganization } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
-import { berlinYear } from "@/lib/berlin-time";
+import { berlinMidnight, berlinParts, berlinYear } from "@/lib/berlin-time";
 import { AccountingError } from "./errors";
 import { CATEGORY_DIRECTIONS, LEDGER_KINDS, manualEntrySchema, type ManualEntryInput } from "@/schemas/accounting";
 import { planManualEntry, type ManualAccount, type ManualCategory } from "./posting/manual";
 import type { Taxation } from "./posting/journal-common";
 import { validateEntryDraft, type ValidatedEntryDraft } from "./journal/draft";
 import { reverseJournalEntryWithinTx, writeJournalEntryWithinTx, type JournalWriteResult } from "./journal/write";
+import { reopenTaskAfterReversalWithinTx } from "./posting/reset-task";
+import { appendChangeLog } from "@/domain/audit";
+import { POSTING_TASK_ENTITY } from "./clarify";
 
 export interface ManualEntryResult {
   id: string;
@@ -67,6 +71,14 @@ function checkedNow(now: Date | undefined): Date {
   const n = now ?? new Date();
   if (!(n instanceof Date) || Number.isNaN(n.getTime())) throw new AccountingError("VALIDATION");
   return n;
+}
+
+/** Buchungstag (ISO, Berliner Kalendertag) höchstens morgen, sonst BOOKING_DATE_INVALID (wie Eingangsbuchung). */
+export function assertNotAfterTomorrow(day: string, now: Date): void {
+  const today = berlinParts(now);
+  const latest = berlinMidnight(today.year, today.month, today.day + 1);
+  const d = berlinMidnight(Number(day.slice(0, 4)), Number(day.slice(5, 7)), Number(day.slice(8, 10)));
+  if (d.getTime() > latest.getTime()) throw new AccountingError("BOOKING_DATE_INVALID");
 }
 
 async function assertEnabledWithinTx(tx: Prisma.TransactionClient, orgId: string): Promise<void> {
@@ -160,6 +172,7 @@ export async function createManualEntry(orgId: string, raw: unknown, actor: stri
   const input: ManualEntryInput = parseOrThrow(() => manualEntrySchema.parse(raw));
   const who = cleanActor(actor);
   const now = checkedNow(options.now);
+  assertNotAfterTomorrow(input.date, now);
   return withChangeLogRetry(() =>
     dbInternal.$transaction(async (tx) => {
       await lockOrganization(tx, orgId);
@@ -241,11 +254,27 @@ export async function reverseJournalEntry(
       const entry = await tx.journalEntry.findFirst({ where: { id: entryId, orgId }, select: { id: true, origin: true, reversesEntryId: true } });
       if (!entry) throw new AccountingError("VALIDATION");
       if (entry.reversesEntryId !== null) throw new AccountingError("REVERSAL_OF_REVERSAL");
+      let taskId: string | null = null;
       if (!REVERSIBLE_ORIGINS.has(entry.origin)) {
-        const task = await tx.postingTask.findFirst({ where: { orgId, journalEntryId: entry.id }, select: { resolution: true } });
+        const task = await tx.postingTask.findFirst({ where: { orgId, journalEntryId: entry.id }, select: { id: true, resolution: true } });
         if (!task || task.resolution === null || !REVERSIBLE_RESOLUTIONS.has(task.resolution)) throw new AccountingError("ORIGIN_NOT_REVERSIBLE");
+        taskId = task.id;
       }
-      return reverseJournalEntryWithinTx(tx, orgId, entry.id, { actor: who, now, reason });
+      const reversed = await reverseJournalEntryWithinTx(tx, orgId, entry.id, { actor: who, now, reason });
+      if (taskId !== null) {
+        // Die Quelle hat keine aktive Buchung mehr: Aufgabe wieder offen (BLOCKED, neu von Hand buchen).
+        if (!(await reopenTaskAfterReversalWithinTx(tx, orgId, taskId, entry.id))) throw new AccountingError("TASK_STATE");
+        await appendChangeLog(tx, {
+          orgId,
+          entity: POSTING_TASK_ENTITY,
+          entityId: taskId,
+          action: "REOPEN_AFTER_REVERSAL",
+          actor: who,
+          at: now,
+          diff: { journalEntryId: entry.id, reversalEntryId: reversed.id, reasonCode: "MANUAL_REQUIRED" },
+        });
+      }
+      return reversed;
     }),
   );
 }

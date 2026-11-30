@@ -333,7 +333,7 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () 
   it("enthaelt die sieben Journal-Dateien mit Kopfzeilen; Summe Soll = Summe Haben je Buchung", async () => {
     const z = await exportOf(acc, "2449-01-01", "2449-12-31");
     for (const f of JOURNAL_FILES) expect(z.names, f).toContain(f);
-    expect(z.read("journal.csv").split("\r\n")[0]).toBe("nr;jahr;belegdatum;buchungsdatum;text;herkunft;herkunfts_id;storno_von;sha256;akteur;erfasst_am");
+    expect(z.read("journal.csv").split("\r\n")[0]).toBe("nr;jahr;belegdatum;buchungsdatum;text;herkunft;herkunfts_id;storno_von;grund;sha256;akteur;erfasst_am");
     expect(z.read("journalzeilen.csv").split("\r\n")[0]).toContain("jahr;nr;zeile;konto;seite;betrag");
     const journal = rows(z.read("journal.csv")).slice(1);
     expect(journal.length).toBeGreaterThanOrEqual(4); // 3 Buchungen + 1 Storno
@@ -348,6 +348,7 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () 
     expect(sums.size).toBe(journal.length);
     for (const [k, s] of sums) expect(s.d, k).toBe(s.c);
     expect(journal.some((r) => r[7] !== "")).toBe(true); // Storno-Verweis
+    expect(journal.find((r) => r[7] !== "")?.[8]).toBe("Falscher Beleg"); // Pflichtbegruendung des Stornos (Spalte grund)
     expect(z.read("kontierung.csv")).toContain(bookedId);
     expect(rows(z.read("eingang_zahlungen.csv")).length).toBe(2);
     expect(rows(z.read("perioden.csv"))[1].slice(0, 3)).toEqual(["2449", "1", "CLOSED"]);
@@ -406,6 +407,7 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () 
     const xml = z.read("index.xml");
     expect((xml.match(/<Table>/g) ?? []).length).toBe(15);
     for (const f of JOURNAL_FILES) expect(xml).toContain(`<URL>${f}</URL>`);
+    expect(xml).toContain("<Name>grund</Name>");
     const dir = mkdtempSync(path.join(workDir, "idx-j-"));
     writeFileSync(path.join(dir, "index.xml"), xml);
     // Wie oben: deterministisches Media-Modell, sprachgleich zur amtlichen DTD (libxml2 >= 2.15).
@@ -414,5 +416,38 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () 
     expect(officialDtd).toContain(nonDeterministic);
     writeFileSync(path.join(dir, "gdpdu-01-09-2004.dtd"), officialDtd.replace(nonDeterministic, "<!ELEMENT Media (Name, Command*, (Table+, Command*)?, AcceptNoTables?)>"), "latin1");
     execFileSync("xmllint", ["--noout", "--dtdvalid", path.join(dir, "gdpdu-01-09-2004.dtd"), path.join(dir, "index.xml")]);
+  });
+});
+
+describe.skipIf(!hasUnzip)("Pruefer-Export: Datumsspalten als Berliner Kalendertag (Testjahr 2463)", () => {
+  it("Rechnung und Zahlung am 01.06. um 00:30 Berliner Zeit: Juni-Export, Datum 01.06., nicht im Mai", async () => {
+    const at = new Date("2463-05-31T22:30:00.000Z"); // 01.06.2463 00:30 Berlin (MESZ)
+    const o = (
+      await dbInternal.organization.create({ data: { legalName: "Export Mitternacht GmbH", addressLine1: "Weg 1", postalCode: "12345", city: "Teststadt", vatId: "DE123456789", taxNumber: "33/123/45678" }, select: { id: true } })
+    ).id;
+    const customerId = (await dbInternal.customer.create({ data: { orgId: o, name: "Kunde Mitternacht", addressLine1: "Weg 2", postalCode: "12345", city: "Teststadt", type: "BUSINESS" } })).id;
+    await ensureOrgMasterdata(dbInternal, o);
+    const input = {
+      customerId, type: "INVOICE", taxScheme: "REGULAR", currency: "EUR",
+      documentDiscountPermille: 0, documentDiscountCents: 0, documentChargePermille: 0, documentChargeCents: 0,
+      issueDate: at, deliveryDate: new Date("2463-05-30"),
+      lines: [{ description: "Beratung", quantityMilli: 1000, unit: "HUR", unitNetPriceCents: 10000, taxRate: 19, taxCategory: "S", discountPermille: 0, discountCents: 0 }],
+    } as CreateInvoiceInput;
+    const fin = await finalizeInvoice((await createDraftInvoice(o, input, { now: at })).id, { now: at });
+    await recordPayment(fin.id, { amountCents: 11900, method: "TRANSFER", isSkonto: false, applySkonto: false }, { orgId: o, actor: "test", now: at });
+
+    const exportOf = async (from: string, to: string) => {
+      resetRateLimits();
+      const { path: file } = await buildAuditExportFile(o, { from: new Date(`${from}T00:00:00.000Z`), to: new Date(`${to}T23:59:59.999Z`) });
+      return (n: string) => execFileSync("unzip", ["-p", file, n], { maxBuffer: 50_000_000 }).toString("utf8").split("\r\n").filter(Boolean).map((l) => l.split(";"));
+    };
+    const june = await exportOf("2463-06-01", "2463-06-30");
+    const inv = june("rechnungen.csv");
+    expect(inv).toHaveLength(2);
+    expect(inv[1][inv[0].indexOf("belegdatum")]).toBe("01.06.2463");
+    const pay = june("zahlungen.csv");
+    expect(pay[1][pay[0].indexOf("datum")]).toBe("01.06.2463");
+    const may = await exportOf("2463-05-01", "2463-05-31");
+    expect(may("rechnungen.csv")).toHaveLength(1);
   });
 });
