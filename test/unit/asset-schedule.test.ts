@@ -218,7 +218,7 @@ describe("aveurGroupTotals", () => {
     expect(t.total.endCents).toBe(86_667);
   });
 
-  it("Storno in 2027: Gut zählt 2026 noch, ab 2027 nicht mehr", () => {
+  it("Storno in 2027 (Korrektur, Ruling P11): Gut zählt in keinem Jahr, auch 2026 nicht", () => {
     const cancelled = [
       {
         group: "OFFICE" as const,
@@ -227,8 +227,18 @@ describe("aveurGroupTotals", () => {
         events: [{ id: "k", kind: "CANCEL" as const, eventDate: d(2027, 2, 2), year: null, amountCents: 0, reversesEventId: null }],
       },
     ];
-    expect(aveurGroupTotals(cancelled, 2026).OFFICE).toEqual({ beginCents: 0, additionsCents: 50_000, afaCents: 0, disposalsCents: 0, endCents: 50_000 });
+    expect(aveurGroupTotals(cancelled, 2026).OFFICE).toEqual({ beginCents: 0, additionsCents: 0, afaCents: 0, disposalsCents: 0, endCents: 0 });
     expect(aveurGroupTotals(cancelled, 2027).total).toEqual({ beginCents: 0, additionsCents: 0, afaCents: 0, disposalsCents: 0, endCents: 0 });
+  });
+
+  it("BGA 3.000,00 (15.11.2026) am 10.01.2027 storniert und neu angelegt, AfA 2026 100,00: Kz 412 = 3.000,00, Kz 416 = 2.900,00", () => {
+    const cancelEvent: AssetEventFact = { id: "c", kind: "CANCEL", eventDate: d(2027, 1, 10), year: 2027, amountCents: 0, reversesEventId: null };
+    const pair = [
+      { group: "OFFICE" as const, basisCents: 300_000, acquisitionDate: d(2026, 11, 15), events: [cancelEvent] },
+      { group: "OFFICE" as const, basisCents: 300_000, acquisitionDate: d(2026, 11, 15), events: [dep("n1", 2026, 10_000)] },
+    ];
+    expect(aveurGroupTotals(pair, 2026).OFFICE).toEqual({ beginCents: 0, additionsCents: 300_000, afaCents: 10_000, disposalsCents: 0, endCents: 290_000 });
+    expect(aveurGroupTotals(pair, 2027).OFFICE).toMatchObject({ beginCents: 290_000, additionsCents: 0 });
   });
 
   it("Altbestand (Übernahme 09/2026, Restbuchwert 500,00): im Übernahmejahr Buchwert zu Beginn, kein Zugang", () => {

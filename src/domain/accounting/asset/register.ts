@@ -4,8 +4,8 @@
  *
  * - Je Anlagegut: Anschaffung, Anschaffungskosten (Altbestand: echte Werte, dazu Übernahmetag und Restbuchwert; im Übernahmejahr
  *   Buchwert zu Beginn statt Zugang), Buchwert zu Beginn, Zugang, AfA des
- *   Jahres (gebucht, daneben die geplante), Abgang (Restbuchwert) und Buchwert am Ende. Stornierte Güter zählen ab dem Jahr des
- *   Stornos nicht mehr, abgegangene nach dem Abgangsjahr nicht mehr. Sammelposten: der Abgang mindert den Pool nicht
+ *   Jahres (gebucht, daneben die geplante), Abgang (Restbuchwert) und Buchwert am Ende. Stornierte Güter zählen in keinem Jahr
+ *   (Storno = Korrektur, das Gut hat so nie bestanden), abgegangene nach dem Abgangsjahr nicht mehr. Sammelposten: der Abgang mindert den Pool nicht
  *   (§ 6 Abs. 2a S. 3 EStG), das Gut bleibt fünf Jahre im Verzeichnis.
  * - AVEÜR (Formularjahr, Standard = Berichtsjahr; fehlt die Tabelle -> `formYearMissing`, keine Zeilen): Gruppenzeilen aus den
  *   linear abgeschriebenen Gütern einschließlich Altbestand (ohne GWG, ohne Sammelposten; Sonderabschreibung § 7g immer 0),
@@ -15,6 +15,7 @@
  *   Journalzeilen (Soll) der Kategorie `GWG` im Jahr über 250 EUR.
  */
 import { dbInternal } from "@/lib/db";
+import { chunkIds } from "@/lib/id-filter";
 import { berlinDateKey, berlinYear, berlinYearStart } from "@/lib/berlin-time";
 import { GWG_REGISTER_MIN_CENTS, POOL_YEARS } from "@/domain/accounting/constants";
 import { type AssetGroup, type AssetMethod, type AssetSource, type DisposalKind } from "@/schemas/accounting-report";
@@ -118,8 +119,8 @@ export function registerRow(a: AssetRow, events: readonly EventRow[], year: numb
   const facts = events.map(eventFact);
   const active = activeEvents(facts);
   const method = asMethod(a.method);
-  const cancel = active.find((e) => e.kind === "CANCEL");
-  if (cancel && eventYear(cancel) <= year) return null;
+  // Storno = Korrektur: in keinem Jahr im Verzeichnis, auch nicht vor dem Jahr der Stornierung.
+  if (active.some((e) => e.kind === "CANCEL")) return null;
   const acqYear = berlinYear(a.acquisitionDate);
   // Altbestand (Ruling P8): im Verzeichnis ab dem Übernahmejahr, Basis = Restbuchwert zum Übernahmetag, im Übernahmejahr
   // Buchwert zu Beginn statt Zugang; Anschaffungsdatum und Anschaffungskosten bleiben die echten.
@@ -289,13 +290,16 @@ export async function assetRegister(orgId: string, year: number, options: Regist
   return dbInternal.$transaction(async (tx) => {
     await assertAccountingEnabledWithinTx(tx, orgId);
     const assets = await tx.fixedAsset.findMany({ where: { orgId, acquisitionDate: { lt: to } }, orderBy: { number: "asc" }, select: ASSET_SELECT });
-    const events = await tx.assetEvent.findMany({
-      where: { orgId, assetId: { in: assets.map((a) => a.id) } },
-      orderBy: [{ eventDate: "asc" }, { createdAt: "asc" }, { id: "asc" }],
-      select: EVENT_SELECT,
-    });
+    // Ereignisse je Block (Bind-Grenze); die Reihenfolge je Gut bleibt, weil jedes Gut in genau einem Block liegt.
     const byAsset = new Map<string, EventRow[]>();
-    for (const e of events) byAsset.set(e.assetId, [...(byAsset.get(e.assetId) ?? []), e]);
+    for (const block of chunkIds(assets.map((a) => a.id))) {
+      const events = await tx.assetEvent.findMany({
+        where: { orgId, assetId: { in: block } },
+        orderBy: [{ eventDate: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+        select: EVENT_SELECT,
+      });
+      for (const e of events) byAsset.set(e.assetId, [...(byAsset.get(e.assetId) ?? []), e]);
+    }
 
     const rows: RegisterRow[] = [];
     for (const a of assets) {
