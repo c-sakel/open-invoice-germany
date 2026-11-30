@@ -45,6 +45,15 @@ describe("Steuerschlüssel", () => {
     expect(kz("IGE19")).toEqual([89, null, 61]);
     expect(kz("IGE7")).toEqual([93, null, 61]);
     expect(kz("EUST")).toEqual([null, null, 62]);
+    expect(kz("VST_NICHT_ABZ")).toEqual([null, null, null]);
+    expect(kz("VST_NICHT_ABZ7")).toEqual([null, null, null]);
+  });
+
+  it("Vorsteuer nicht abziehbar 19 % und 7 %: gleiche Form, kein Vorsteuerkonto", () => {
+    const n19 = taxCodeByValue("VST_NICHT_ABZ");
+    const n7 = taxCodeByValue("VST_NICHT_ABZ7");
+    expect(n19).toMatchObject({ side: "IN", rateBasisPoints: 1900, taxAccountKey: null, counterAccountKey: null, reverseCharge: false, directAmount: false, zm: false });
+    expect(n7).toMatchObject({ side: "IN", rateBasisPoints: 700, taxAccountKey: null, counterAccountKey: null, reverseCharge: false, directAmount: false, zm: false });
   });
 
   it("ZM nur bei ig. Lieferung und ig. Leistung", () => {

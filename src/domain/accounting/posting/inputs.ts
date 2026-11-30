@@ -290,6 +290,25 @@ async function priorReversalsOf(tx: Tx, orgId: string, p: PaymentInput): Promise
   return others.filter((o) => bookedIds.has(o.id)).map((o) => ({ paymentId: o.id, cents: Math.abs(o.amountCents) }));
 }
 
+/**
+ * Ist der Abschlag `downpaymentId` bis zum Tag `day` in einer festgeschriebenen Schlussrechnung eines Soll-Jahres
+ * abgerechnet? Dann ist seine Steuer mit der Schlussrechnung fällig geworden: eine Rückbelastung oder ein Skonto darf
+ * nicht mehr auf „nicht fällig“ zurückbuchen (die Korrektur betrifft die Umsatzsteuer, Klärung von Hand).
+ */
+async function settledInSollFinal(tx: Tx, orgId: string, downpaymentId: string, day: Date): Promise<boolean> {
+  const finals = await tx.finalInvoiceDeduction.findMany({
+    where: { downpaymentInvoiceId: downpaymentId, finalInvoice: { orgId, status: { not: "DRAFT" }, number: { not: null } } },
+    select: { finalInvoice: { select: { issueDate: true } } },
+  });
+  for (const f of finals) {
+    const finalDay = berlinDay(f.finalInvoice.issueDate);
+    if (finalDay.getTime() > day.getTime()) continue;
+    const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year: berlinYear(finalDay) } }, select: { taxation: true } });
+    if (fy?.taxation !== "IST") return true;
+  }
+  return false;
+}
+
 /** Buchung einer Zahlungszeile (Zahlung, Gegenbuchung, Skonto gefaltet) samt Umbuchung bei Ist. */
 export async function planPaymentTask(tx: Tx, orgId: string, paymentId: string, env: PostingEnvironment): Promise<PostingPlan> {
   const [p] = await loadPaymentInputs(tx, orgId, [paymentId]);
@@ -300,8 +319,13 @@ export async function planPaymentTask(tx: Tx, orgId: string, paymentId: string, 
   if (plan.kind === "SKIP") return skipped(plan.reason);
   if (beforeStart(berlinDay(p.paidAt), env.bookkeepingStart)) return skipped("BEFORE_START");
 
-  const invoice = await tx.invoice.findFirst({ where: { id: p.invoiceId, orgId }, select: { issueDate: true } });
+  const invoice = await tx.invoice.findFirst({ where: { id: p.invoiceId, orgId }, select: { issueDate: true, type: true } });
   if (!invoice) return blocked("INTERNAL", "Rechnung zur Zahlung nicht gefunden");
+  if (invoice.type === "DOWNPAYMENT" && plan.kind === "BOOK" && (plan.reversal || (plan.skonto?.cents ?? 0) > 0)) {
+    if (await settledInSollFinal(tx, orgId, p.invoiceId, berlinDay(p.paidAt))) {
+      return blocked("MANUAL_REQUIRED", "Rückbelastung oder Skonto auf einen Abschlag, der in einer Schlussrechnung (Soll) abgerechnet ist, von Hand buchen");
+    }
+  }
   const ledger = await loadInvoiceLedger(tx, orgId, p.invoiceId);
   const result = journalPaymentEntries({
     payment: p,
