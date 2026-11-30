@@ -47,21 +47,21 @@ export function IncomingBookingPanel({ id, dto }: { id: string; dto: IncomingPan
   const booked = view.booking !== null;
   const router = useRouter();
   const initial = (): AllocLineState[] => (view.allocation.lines.length > 0 ? view.allocation.lines.map((l) => lineFromSource(l)) : [emptyLine()]);
+  // Einlagekonto nur für Rechnungen, nicht für Gutschriften (Erstattung auf Einlage wäre eine Entnahme).
+  const payAccounts = view.docType === "CREDIT_NOTE" ? dto.moneyAccounts.filter((a) => a.systemKey !== "PRIVATE_DEPOSIT") : dto.moneyAccounts;
   const [lines, setLines] = useState<AllocLineState[]>(initial);
   const [savedSig, setSavedSig] = useState<string>(() => (view.allocation.lines.length > 0 ? linesSignature(initial()) : ""));
   const [suggested, setSuggested] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [mode, setMode] = useState<"OPEN" | "PAID">("OPEN");
-  const [account, setAccount] = useState<string>(() => String(dto.moneyAccounts.find((a) => a.systemKey === "BANK")?.number ?? dto.moneyAccounts[0]?.number ?? ""));
+  const [account, setAccount] = useState<string>(() => String(payAccounts.find((a) => a.systemKey === "BANK")?.number ?? payAccounts[0]?.number ?? ""));
   const [bookingDate, setBookingDate] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [reversing, setReversing] = useState(false);
   const [reason, setReason] = useState("");
 
   const gross = view.header.grossCents;
-  // Einlagekonto nur für Rechnungen, nicht für Gutschriften (Erstattung auf Einlage wäre eine Entnahme).
-  const payAccounts = view.docType === "CREDIT_NOTE" ? dto.moneyAccounts.filter((a) => a.systemKey !== "PRIVATE_DEPOSIT") : dto.moneyAccounts;
   const totals = totalsOf(lines, gross);
   const dirty = linesSignature(lines) !== savedSig;
   const entertainment = booked ? view.hints.includes("ENTERTAINMENT_UNSPLIT") : formEntertainmentHint(lines);

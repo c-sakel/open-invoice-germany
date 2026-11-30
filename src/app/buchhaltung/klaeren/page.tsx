@@ -24,7 +24,7 @@ export default async function ClarifyPage({ searchParams }: { searchParams: Prom
 
   const [list, accounts, timeliness, status] = await Promise.all([
     listClarifications(org.id, { limit: 200, ...(reason !== null ? { reason } : {}) }),
-    prisma.ledgerAccount.findMany({ where: { orgId: org.id, archived: false }, select: { number: true, name: true, systemKey: true }, orderBy: { number: "asc" }, take: 5000 }),
+    prisma.ledgerAccount.findMany({ where: { orgId: org.id, archived: false }, select: { number: true, name: true, systemKey: true, kind: true }, orderBy: { number: "asc" }, take: 5000 }),
     getTimeliness(org.id, { now: new Date() }),
     getAccountingStatus(org.id),
   ]);
