@@ -94,24 +94,32 @@ export type BankUndoAssignmentInput = z.infer<typeof bankUndoAssignmentSchema>;
 
 const ruleDirection = z.enum(["CRDT", "DBIT"], "Richtung: CRDT oder DBIT");
 
-const optionalRuleIban = z
-  .string("IBAN: ungültig")
-  .transform(normalizeIban)
-  .refine(isValidIban, "IBAN: ungültig")
-  .optional();
+const ruleIban = z.string("IBAN: ungültig").transform(normalizeIban).refine(isValidIban, "IBAN: ungültig");
+const optionalRuleIban = ruleIban.optional();
+const ruleName = z.string("Name: 1 bis 80 Zeichen").trim().min(1, "Name: 1 bis 80 Zeichen").max(80, "Name: 1 bis 80 Zeichen");
+const rulePriority = z.number("Priorität: 1 bis 1000").int("Priorität: 1 bis 1000").min(1, "Priorität: 1 bis 1000").max(1000, "Priorität: 1 bis 1000");
+const ruleText = z.string("Text: 2 bis 100 Zeichen").trim().min(2, "Text: 2 bis 100 Zeichen").max(100, "Text: 2 bis 100 Zeichen");
+const ruleEnabled = z.boolean("Aktiv: ja oder nein");
+
+export const RULE_CONDITION_MESSAGE = "Regel: mindestens eine Bedingung angeben";
+export const RULE_SPAN_MESSAGE = "Betragsspanne: Minimum darf das Maximum nicht überschreiten";
 
 export const bankRuleSchema = z
   .object({
-    name: z.string("Name: 1 bis 80 Zeichen").trim().min(1, "Name: 1 bis 80 Zeichen").max(80, "Name: 1 bis 80 Zeichen"),
-    priority: z.number("Priorität: 1 bis 1000").int("Priorität: 1 bis 1000").min(1, "Priorität: 1 bis 1000").max(1000, "Priorität: 1 bis 1000").default(100),
+    name: ruleName,
+    priority: rulePriority.default(100),
     direction: ruleDirection.optional(),
     accountIban: optionalRuleIban,
     counterpartyIban: optionalRuleIban,
-    textContains: z.string("Text: 2 bis 100 Zeichen").trim().min(2, "Text: 2 bis 100 Zeichen").max(100, "Text: 2 bis 100 Zeichen").optional(),
+    textContains: ruleText.optional(),
     amountMinCents: cents.optional(),
     amountMaxCents: cents.optional(),
     categoryKey,
     taxCode: taxCode.optional(),
+    /** Regel aktiv (trifft); inaktive Regeln bleiben gespeichert, treffen aber nie. Autobuchung schaltet nur die Oberfläche. */
+    enabled: ruleEnabled.default(true),
+    /** Idempotenz-Schlüssel (REST/MCP Pflicht): Regel-Id serverseitig je Firma abgeleitet, Wiederholung = Replay. */
+    idempotencyKey: bankIdempotencyKey.optional(),
   })
   .superRefine((v, ctx) => {
     const hasCondition =
@@ -121,12 +129,34 @@ export const bankRuleSchema = z
       v.textContains !== undefined ||
       v.amountMinCents !== undefined ||
       v.amountMaxCents !== undefined;
-    if (!hasCondition) ctx.addIssue({ code: "custom", path: ["name"], message: "Regel: mindestens eine Bedingung angeben" });
+    if (!hasCondition) ctx.addIssue({ code: "custom", path: ["name"], message: RULE_CONDITION_MESSAGE });
     if (v.amountMinCents !== undefined && v.amountMaxCents !== undefined && v.amountMinCents > v.amountMaxCents) {
-      ctx.addIssue({ code: "custom", path: ["amountMinCents"], message: "Betragsspanne: Minimum darf das Maximum nicht überschreiten" });
+      ctx.addIssue({ code: "custom", path: ["amountMinCents"], message: RULE_SPAN_MESSAGE });
     }
   });
 export type BankRuleInput = z.infer<typeof bankRuleSchema>;
+
+/**
+ * Regel ändern (PATCH): fehlendes Feld = unverändert, `null` = Bedingung entfernen. Die IBAN-Bedingungen sind nicht
+ * zurücklesbar (Gegenkonto nur als HMAC, eigene IBAN maskiert) und bleiben daher ohne Angabe bestehen. Bedingung und
+ * Betragsspanne prüft der Dienst nach dem Zusammenführen.
+ */
+export const bankRuleUpdateSchema = z.object({
+  name: ruleName.optional(),
+  priority: rulePriority.optional(),
+  direction: ruleDirection.nullable().optional(),
+  accountIban: ruleIban.nullable().optional(),
+  counterpartyIban: ruleIban.nullable().optional(),
+  textContains: ruleText.nullable().optional(),
+  amountMinCents: cents.nullable().optional(),
+  amountMaxCents: cents.nullable().optional(),
+  categoryKey: categoryKey.optional(),
+  taxCode: taxCode.nullable().optional(),
+  enabled: ruleEnabled.optional(),
+  /** Idempotenz-Schlüssel (REST/MCP Pflicht): gleiche Änderung erneut = Replay, andere Änderung = Konflikt. */
+  idempotencyKey: bankIdempotencyKey.optional(),
+});
+export type BankRuleUpdateInput = z.infer<typeof bankRuleUpdateSchema>;
 
 const AUTOBOOK_MAX_MESSAGE = `Obergrenze: ganze Cent von 1 bis ${AUTO_BOOK_HARD_MAX_CENTS}`;
 export const bankRuleAutoBookSchema = z

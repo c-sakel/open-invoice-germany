@@ -55,6 +55,11 @@ export interface BankAssignOptions {
   now?: Date;
   /** Kanal des Aufrufs (Oberfläche, REST, MCP, Automatik); Protokoll. */
   createdBy: PaymentCreatedBy;
+  /**
+   * Zusätzlicher Schritt in derselben Transaktion nach einer neuen Zuordnung (nicht bei Wiederholung), z. B. Prüfung und
+   * Trefferprotokoll der Autobuchung. Wirft er, rollt die ganze Zuordnung zurück.
+   */
+  afterAssignWithinTx?: (tx: Tx, assignments: readonly AssignedLine[]) => Promise<void>;
 }
 
 export interface BankUndoOptions {
@@ -363,6 +368,7 @@ export async function assignBankTransaction(orgId: string, txId: string, raw: un
         at: now,
         data: { assignmentIds: summary.assignmentIds, targets: summary.targets, amountsCents: summary.amountsCents, allocatedCents: allocated },
       });
+      if (options.afterAssignWithinTx) await options.afterAssignWithinTx(tx, created);
       return { transaction: await loadView(tx, orgId, id), assignments: created, replayed: false };
     }, TX_OPTIONS),
   );
