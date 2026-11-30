@@ -34,12 +34,12 @@ export default async function CashBookPage({ params, searchParams }: { params: P
   const sp = await searchParams;
   const org = await getActiveOrg();
   const settings = await getAccountingSettings(org.id);
-  if (settings.setupCompletedAt === null || !settings.enabled) {
+  if (settings.setupCompletedAt === null) {
     return (
       <div className="space-y-6">
         <h1 className="text-2xl font-bold tracking-tight">Kassenbuch</h1>
         <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">
-          Die Buchhaltung ist nicht eingeschaltet.{" "}
+          Die Buchhaltung ist noch nicht eingerichtet.{" "}
           <Link href="/buchhaltung/kasse" className="font-medium text-pen hover:underline">
             Zurück zur Kasse
           </Link>
@@ -91,7 +91,7 @@ export default async function CashBookPage({ params, searchParams }: { params: P
   const bookBalance = (await listCashBooks(org.id)).find((b) => b.id === id)?.balanceCents ?? view.closingCents;
   const prev = shiftMonth(year, month, -1);
   const next = shiftMonth(year, month, 1);
-  const writable = !view.cashBook.archived;
+  const writable = !view.cashBook.archived && settings.enabled;
 
   return (
     <div className="space-y-6">
@@ -104,6 +104,11 @@ export default async function CashBookPage({ params, searchParams }: { params: P
           Alle Kassenbücher
         </Link>
       </div>
+      {!settings.enabled && (
+        <p className="max-w-3xl rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">
+          Die Buchhaltung ist nicht eingeschaltet. Das Kassenbuch bleibt lesbar; Einträge, Storno und Kassensturz sind erst nach dem Einschalten möglich.
+        </p>
+      )}
       <p className="max-w-3xl text-sm text-ink-soft">{`${ACCOUNTING_DISCLAIMER} Konto ${view.cashBook.accountNumber}. ${view.notice}`}</p>
       {view.negativeDays.length > 0 && (
         <p role="alert" className="max-w-3xl rounded-[var(--radius-card)] bg-stamp/10 px-4 py-3 text-sm text-stamp">

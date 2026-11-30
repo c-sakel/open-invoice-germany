@@ -19,6 +19,7 @@ import { BankAssignmentList } from "./BankAssignmentList";
 import { BankMatchDialog } from "./BankMatchDialog";
 import type { BankCatalogDto } from "./bank-accounting-core";
 import { BankReasonDialog } from "./BankReasonDialog";
+import { BankIgnoreDialog } from "./BankIgnoreDialog";
 import {
   RETURN_REASON_LABELS,
   bulkEligibleIds,
@@ -196,7 +197,10 @@ function BankRow({ row, exec, accounting }: { row: BankRowView; exec: Exec; acco
             onDone={(m) => void exec(Promise.resolve({ ok: true as const, data: m }), (d) => d)}
           />
         )}
-        {(row.status === "OPEN" || row.status === "PARTIAL") && (
+        {accounting && (row.status === "OPEN" || row.status === "PARTIAL") && (
+          <BankIgnoreDialog onIgnore={(input) => exec(ignoreAction(row.id, input), () => "Umsatz ignoriert.")} />
+        )}
+        {!accounting && (row.status === "OPEN" || row.status === "PARTIAL") && (
           <BankReasonDialog
             triggerLabel="Ignorieren"
             title="Umsatz ignorieren"

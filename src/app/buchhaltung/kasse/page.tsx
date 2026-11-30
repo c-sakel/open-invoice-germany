@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { getActiveOrg } from "@/lib/org";
 import { getAccountingSettings } from "@/domain/accounting/settings";
@@ -13,7 +14,8 @@ export default async function CashBooksPage() {
   const settings = await getAccountingSettings(org.id);
   const setUp = settings.setupCompletedAt !== null;
   const enabled = setUp && settings.enabled;
-  const books = enabled ? await listCashBooks(org.id) : [];
+  // Das Kassenbuch ist eine GoBD-Aufzeichnung: bei ausgeschalteter Buchhaltung weiter lesbar, nur ohne Aktionen.
+  const books = setUp ? await listCashBooks(org.id) : [];
 
   return (
     <div className="space-y-6">
@@ -29,10 +31,15 @@ export default async function CashBooksPage() {
             Zur Einrichtung
           </Link>
         </p>
-      ) : !enabled ? (
-        <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">Die Buchhaltung ist nicht eingeschaltet. Das Kassenbuch ist erst nach dem Einschalten verfügbar.</p>
       ) : (
-        <CashBookManager books={books.map((b) => ({ id: b.id, name: b.name, accountNumber: b.accountNumber, archived: b.archived, balanceCents: b.balanceCents }))} enabled={enabled} />
+        <>
+          {!enabled && (
+            <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">
+              Die Buchhaltung ist nicht eingeschaltet. Das Kassenbuch bleibt lesbar; Einträge, Anlegen und Archivieren sind erst nach dem Einschalten möglich.
+            </p>
+          )}
+          <CashBookManager initialKey={randomUUID()} books={books.map((b) => ({ id: b.id, name: b.name, accountNumber: b.accountNumber, archived: b.archived, balanceCents: b.balanceCents }))} enabled={enabled} />
+        </>
       )}
     </div>
   );

@@ -44,6 +44,7 @@ function failure(e: unknown, what: string): { ok: false; error: string } {
 }
 
 const ERROR_TEXT_LOOKUP: Record<string, string> = {
+  OWN_RECEIPT_INPUT_TAX: "Ein Eigenbeleg berechtigt nicht zum Vorsteuerabzug (§ 15 UStG). Die Buchung enthält Vorsteuer; bitte einen Originalbeleg verknüpfen.",
   RECEIPT_AMOUNT_MISMATCH: `${accountingErrorText("RECEIPT_AMOUNT_MISMATCH")} Der Beleg ist angelegt; die Verknüpfung bitte auf „Belege fehlen“ prüfen.`,
   ASSIGNMENT_STATE: `${accountingErrorText("ASSIGNMENT_STATE")} Der Beleg ist angelegt.`,
   PERIOD_CLOSED: `${accountingErrorText("PERIOD_CLOSED")} Der Beleg ist angelegt.`,
@@ -83,7 +84,7 @@ export async function loadBankCatalog(orgId: string): Promise<BankCatalogDto> {
   return {
     enabled: true,
     cashBooks: books.filter((b) => !b.archived && b.currency === "EUR").map((b) => ({ id: b.id, name: b.name })),
-    taxCodes: TAX_CODE_LIST.filter((t) => !t.directAmount).map((t) => ({ code: t.code, side: t.side, rateBasisPoints: t.rateBasisPoints })),
+    taxCodes: TAX_CODE_LIST.filter((t) => !t.directAmount && t.counterAccountKey === null).map((t) => ({ code: t.code, side: t.side, rateBasisPoints: t.rateBasisPoints })),
   };
 }
 
@@ -282,6 +283,7 @@ export async function ownReceiptCore(orgId: string, actor: string, input: unknow
 export async function searchIncomingCore(orgId: string, txId: unknown, query: unknown): Promise<UiResult<AssignableIncomingHit[]>> {
   try {
     if (typeof txId !== "string" || typeof query !== "string" || query.trim().length === 0) return { ok: false, error: "Bitte einen Suchbegriff eingeben." };
+    if (!(await isAccountingEnabled(dbInternal, orgId))) return { ok: false, error: NOT_ENABLED };
     const tx = await dbInternal.bankTransaction.findFirst({ where: { id: txId, orgId }, select: { direction: true } });
     if (!tx) throw new NotFoundError(NOT_FOUND);
     if (tx.direction !== "DBIT" && tx.direction !== "CRDT") return { ok: true, data: [] };

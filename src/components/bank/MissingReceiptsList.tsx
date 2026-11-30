@@ -8,7 +8,7 @@ import { newUuid } from "@/lib/uuid";
 import { linkReceiptAction } from "@/app/bankabgleich/accounting-actions";
 import type { MissingReceiptRow } from "@/domain/accounting/bank/receipts";
 import { incomingReasonLabel } from "./bank-view";
-import type { OwnReceiptResultDto, TaxCodeOptionDto } from "./bank-accounting-core";
+import type { OwnReceiptResultDto } from "./bank-accounting-core";
 import { OwnReceiptForm } from "./OwnReceiptForm";
 
 const dayFmt = new Intl.DateTimeFormat("de-DE", { timeZone: "UTC" });
@@ -18,12 +18,10 @@ const rowKey = (r: MissingReceiptRow): string => `${r.source}:${r.id}`;
 interface Props {
   rows: MissingReceiptRow[];
   nextCursor: string | null;
-  categories: Array<{ key: string; name: string }>;
-  taxCodes: TaxCodeOptionDto[];
 }
 
 /** Buchungen mit Belegpflicht ohne Beleg: bestätigbare Vorschläge verknüpfen oder einen Eigenbeleg erstellen. */
-export function MissingReceiptsList({ rows, nextCursor, categories, taxCodes }: Props) {
+export function MissingReceiptsList({ rows, nextCursor }: Props) {
   const router = useRouter();
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -117,8 +115,6 @@ export function MissingReceiptsList({ rows, nextCursor, categories, taxCodes }: 
                 (formFor === k ? (
                   <OwnReceiptForm
                     target={{ source: r.source, id: r.id, day: r.day, amountCents: r.amountCents, counterparty: r.counterparty, categoryKey: r.categoryKey }}
-                    categories={categories}
-                    taxCodes={taxCodes}
                     onDone={done}
                     onCancel={() => setFormFor(null)}
                   />

@@ -73,7 +73,7 @@ function AutoBookControl({ rule, enabled }: { rule: BankRuleRowDto; enabled: boo
       ) : (
         <p className="text-xs text-ink-muted">Automatische Buchung aus</p>
       )}
-      <Button variant="secondary" size="sm" disabled={!enabled || busy || rule.archived || !rule.enabled} onClick={() => dialog.current?.open()}>
+      <Button variant="secondary" size="sm" disabled={!enabled || busy || rule.archived || (!rule.enabled && !rule.autoBook)} onClick={() => dialog.current?.open()}>
         {rule.autoBook ? "Automatische Buchung ändern" : "Automatische Buchung einschalten"}
       </Button>
       <ConfirmDialog
@@ -114,7 +114,7 @@ function RuleRow({ rule, categories, enabled }: { rule: BankRuleRowDto; categori
   const [busy, start] = useTransition();
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [formKey] = useState(() => newUuid());
+  const [formKey, setFormKey] = useState(() => newUuid());
   const categoryName = categories.find((c) => c.key === rule.categoryKey)?.name ?? rule.categoryKey;
   const conds = conditions(rule);
 
@@ -142,7 +142,10 @@ function RuleRow({ rule, categories, enabled }: { rule: BankRuleRowDto; categori
         </div>
         {!rule.archived && (
           <div className="flex gap-2">
-            <Button variant="secondary" size="sm" disabled={!enabled || busy} onClick={() => setEditing((v) => !v)}>
+            <Button variant="secondary" size="sm" disabled={!enabled || busy} onClick={() => {
+                if (!editing) setFormKey(newUuid());
+                setEditing(!editing);
+              }}>
               {editing ? "Schließen" : "Ändern"}
             </Button>
             <Button variant="danger-quiet" size="sm" disabled={!enabled || busy} onClick={() => archive.current?.open()}>
@@ -153,7 +156,7 @@ function RuleRow({ rule, categories, enabled }: { rule: BankRuleRowDto; categori
       </div>
       {!rule.archived && <AutoBookControl rule={rule} enabled={enabled} />}
       <ErrorBanner message={error ?? undefined} />
-      {editing && <BankRuleForm categories={categories} initialKey={formKey} enabled={enabled} edit={rule} onDone={() => setEditing(false)} />}
+      {editing && <BankRuleForm key={formKey} categories={categories} initialKey={formKey} enabled={enabled} edit={rule} onDone={() => setEditing(false)} />}
       <ConfirmDialog
         ref={archive}
         title={`Regel „${rule.name}“ archivieren?`}

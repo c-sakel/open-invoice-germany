@@ -76,7 +76,13 @@ export function CashEntryForm({ cashBookId, categories, today, initialKey, enabl
       ...(receiptId !== "" && matching.some((r) => r.id === receiptId) ? { receiptId } : {}),
     };
     start(async () => {
-      const r = await addCashEntryAction(payload);
+      let r;
+      try {
+        r = await addCashEntryAction(payload);
+      } catch {
+        // Unklar, ob geschrieben wurde: gleicher Schluessel, der Server erkennt die Wiederholung.
+        return setError("Die Anfrage ist fehlgeschlagen. Bitte erneut absenden.");
+      }
       if (!r.ok) return setError(r.error);
       setDone(r.data.replayed ? `Dieser Eintrag war schon erfasst: Nr. ${r.data.seq}.` : `Eingetragen als Nr. ${r.data.seq} am ${dayLabel(r.data.date)}.`);
       setAmount("");

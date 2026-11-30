@@ -183,7 +183,7 @@ export const INCOMING_REASON_LABELS: Record<string, string> = {
 };
 
 export function incomingReasonLabel(code: string): string {
-  return INCOMING_REASON_LABELS[code] ?? code;
+  return Object.hasOwn(INCOMING_REASON_LABELS, code) ? INCOMING_REASON_LABELS[code]! : "Weiterer Hinweis";
 }
 
 export const ASSIGN_TARGET_LABELS: Record<string, string> = {
@@ -194,7 +194,7 @@ export const ASSIGN_TARGET_LABELS: Record<string, string> = {
 };
 
 export function assignTargetLabel(target: string): string {
-  return ASSIGN_TARGET_LABELS[target] ?? target;
+  return Object.hasOwn(ASSIGN_TARGET_LABELS, target) ? ASSIGN_TARGET_LABELS[target]! : "Sonstige Zuordnung";
 }
 
 /** Arten einer Zeile im Zuordnungsdialog (Rechnungen laufen ueber „Rechnung zuordnen“). */
