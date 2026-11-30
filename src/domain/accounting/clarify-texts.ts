@@ -93,7 +93,7 @@ const GUIDE: Readonly<Record<PostingBlockedReason, { hint: string; actions: read
     actions: ["BOOK_NEXT_OPEN_MONTH", "RETRY"],
   },
   MISSING_BANK_LINK: {
-    hint: "Den Bankumsatz der Zahlung in der Bankzuordnung zuordnen, dann erneut versuchen.",
+    hint: "In den Einstellungen unter Geldkonten dem Bankkonto der Zahlung ein Geldkonto zuordnen (IBAN eintragen), dann erneut versuchen.",
     actions: ["RETRY"],
   },
 };

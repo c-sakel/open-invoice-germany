@@ -27,6 +27,7 @@ export type DatevExportErrorCode =
   | "MISSING_MAPPING"
   | "MISSING_TRANSIT"
   | "MISSING_BANK"
+  | "MISSING_BANK_LINK"
   | "MISSING_DEBTOR"
   | "AMOUNT_OUT_OF_RANGE"
   | "ACCOUNT_TOO_LONG"

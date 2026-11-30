@@ -46,7 +46,7 @@ export function debtorDelta(line: BookingLine): number {
   return line.reversal ? -v : v;
 }
 
-export type DatevIssueCode = "MISSING_MAPPING" | "MISSING_TRANSIT" | "MISSING_BANK" | "MISSING_DEBTOR" | "AMOUNT_OUT_OF_RANGE";
+export type DatevIssueCode = "MISSING_MAPPING" | "MISSING_TRANSIT" | "MISSING_BANK" | "MISSING_BANK_LINK" | "MISSING_DEBTOR" | "AMOUNT_OUT_OF_RANGE";
 
 export interface DatevIssue {
   code: DatevIssueCode;
@@ -120,7 +120,7 @@ function buildCells(c: {
 }
 
 function postingContext(ctx: BookingContext): PostingContext {
-  return { mapping: ctx.mapping, bank: ctx.settings.bankAccount, cash: ctx.settings.cashAccount, debtorOf: (customerId) => ctx.debtorOf(customerId) };
+  return { mapping: ctx.mapping, bank: ctx.settings.bankAccount, cash: ctx.settings.cashAccount, debtorOf: (customerId) => ctx.debtorOf(customerId), bankByIban: null };
 }
 
 function manualItem(m: OutgoingManual): ItemResult {

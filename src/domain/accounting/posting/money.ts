@@ -6,13 +6,30 @@ import type { PaymentInput, PostingContext, PostingIssue } from "./outgoing";
 
 export type MoneyResult = { account: number; buKey: string | null } | { manual: string } | PostingIssue;
 
-export function moneyAccount(p: PaymentInput, ctx: Pick<PostingContext, "mapping" | "bank" | "cash">): MoneyResult {
+export function moneyAccount(
+  p: PaymentInput,
+  ctx: Pick<PostingContext, "mapping" | "bank" | "cash"> & Pick<Partial<PostingContext>, "bankByIban" | "bankArchivedIbans">,
+): MoneyResult {
   const bank = ctx.bank;
   const provider = (p.provider ?? "").toUpperCase();
-  const viaBank = (): MoneyResult =>
-    bank === null
+  const missingLink = (): PostingIssue => ({ code: "MISSING_BANK_LINK", message: `Bankkonto ohne Geldkonto (${p.invoiceNumber})`, documents: [p.invoiceNumber] });
+  const viaBank = (): MoneyResult => {
+    // Geldkonto je Bankkonto (IBAN des Umsatzes): nie raten. Archiviertes Konto, mehrdeutige IBAN oder bei >= 2 aktiven
+    // IBAN-Konten eine Zahlung ohne IBAN -> zuordnen lassen; bei genau einem (oder keinem) IBAN-Konto gilt das Bankkonto der Einstellungen.
+    const byIban = ctx.bankByIban;
+    if (p.bankIbanAmbiguous === true && ((byIban?.size ?? 0) > 0 || (ctx.bankArchivedIbans?.size ?? 0) > 0)) return missingLink();
+    if (p.bankIban && ctx.bankArchivedIbans?.has(p.bankIban)) return missingLink();
+    if (byIban && byIban.size > 0) {
+      if (p.bankIban) {
+        const account = byIban.get(p.bankIban);
+        return account !== undefined ? { account, buKey: null } : missingLink();
+      }
+      if (new Set(byIban.values()).size >= 2) return missingLink();
+    }
+    return bank === null
       ? { code: "MISSING_BANK", message: `Kein Bankkonto eingestellt (${p.invoiceNumber})`, documents: [p.invoiceNumber] }
       : { account: bank, buKey: null };
+  };
   if (provider === "BANK") return viaBank();
   if (provider === "MOLLIE" || provider === "STRIPE") {
     const row = ctx.mapping.get("MONEY", `PROVIDER:${provider}`);
