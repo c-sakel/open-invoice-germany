@@ -181,6 +181,15 @@ describe("Bankbuchung auf Kategorie", () => {
     expectCode(() => plan({ day: "2459-13-01" }), "VALIDATION");
   });
 
+  it("Steuerschlüssel der Regel in der Vorabprüfung: Richtung, unbekannt, steuerfreie Kategorien", () => {
+    expect(bankCategoryUsable(cat("SOFTWARE"), accounts, "DBIT", "VST19")).toBe(true);
+    expect(bankCategoryUsable(cat("SOFTWARE"), accounts, "DBIT", "UST19")).toBe(false);
+    expect(bankCategoryUsable(cat("SOFTWARE"), accounts, "DBIT", "XYZ")).toBe(false);
+    expect(bankCategoryUsable(cat("UST_ZAHLUNG"), accounts, "DBIT", "VST19")).toBe(false);
+    expect(bankCategoryUsable(cat("EINNAHME_19"), accounts, "CRDT", "UST19")).toBe(true);
+    expect(bankCategoryUsable(cat("SOFTWARE"), accounts, "DBIT", null)).toBe(true);
+  });
+
   it("bankCategoryUsable spiegelt die Prüfung ohne Fehler", () => {
     expect(bankCategoryUsable(cat("BANKGEBUEHREN"), accounts, "DBIT")).toBe(true);
     expect(bankCategoryUsable(cat("BANKGEBUEHREN"), accounts, "CRDT")).toBe(false);
@@ -216,7 +225,7 @@ describe("Bank und Kasse", () => {
   const base = { amountCents: 30000, day: "2459-04-02", bankMoney: 1200, cashMoney: 1000, assignmentId: "asg-2459-0002" } as const;
 
   it("Abhebung (DBIT): D Kasse / C Bank", () => {
-    const d = planBankCashEntry({ ...base, direction: "DBIT" });
+    const d = planBankCashEntry({ ...base, direction: "DBIT", accounts });
     expect(d.origin).toBe("BANK");
     expect(d.originId).toBe("asg-2459-0002");
     expect(d.lines).toEqual([
@@ -235,10 +244,17 @@ describe("Bank und Kasse", () => {
     checked(d);
   });
 
+  it("Bank und Kasse müssen zur Art passen: zwei Bankkonten, Kasse als Bank, Transit -> VALIDATION", () => {
+    const withBank2 = [...accounts, { number: 1210, kind: "MONEY" as const, systemKey: "BANK", archived: false }];
+    expectCode(() => planBankCashEntry({ ...base, direction: "DBIT", cashMoney: 1210, accounts: withBank2 }), "VALIDATION");
+    expectCode(() => planBankCashEntry({ ...base, direction: "DBIT", bankMoney: 1000, cashMoney: 1200, accounts }), "VALIDATION");
+    expectCode(() => planBankCashEntry({ ...base, direction: "DBIT", cashMoney: 1360, accounts }), "VALIDATION");
+  });
+
   it("gleiche Konten, kein Geldkonto, archiviert, Betrag 0 -> Fehler", () => {
-    expectCode(() => planBankCashEntry({ ...base, direction: "DBIT", cashMoney: 1200 }), "VALIDATION");
+    expectCode(() => planBankCashEntry({ ...base, direction: "DBIT", cashMoney: 1200, accounts }), "VALIDATION");
     expectCode(() => planBankCashEntry({ ...base, direction: "DBIT", cashMoney: 8400, accounts }), "VALIDATION");
     expectCode(() => planBankCashEntry({ ...base, direction: "DBIT", accounts: accounts.map((a) => (a.number === 1000 ? { ...a, archived: true } : a)) }), "ACCOUNT_ARCHIVED");
-    expectCode(() => planBankCashEntry({ ...base, direction: "DBIT", amountCents: 0 }), "AMOUNT_INVALID");
+    expectCode(() => planBankCashEntry({ ...base, direction: "DBIT", amountCents: 0, accounts }), "AMOUNT_INVALID");
   });
 });

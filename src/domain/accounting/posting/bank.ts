@@ -62,9 +62,9 @@ function requireId(id: string): string {
 }
 
 /** Kann die Kategorie für diese Richtung gebucht werden? (Regeln, Vorabprüfung ohne Zeilen.) */
-export function bankCategoryUsable(category: ManualCategory | undefined, accounts: readonly ManualAccount[], direction: BankDirection): boolean {
+export function bankCategoryUsable(category: ManualCategory | undefined, accounts: readonly ManualAccount[], direction: BankDirection, taxCode?: string | null): boolean {
   try {
-    assertCategoryUsableForFlow(category, accounts, flowOfDirection(direction));
+    assertCategoryUsableForFlow(category, accounts, flowOfDirection(direction), taxCode);
     return true;
   } catch (e) {
     if (e instanceof AccountingError) return false;
@@ -92,8 +92,8 @@ export interface BankCashEntryInput {
   bankMoney: number;
   cashMoney: number;
   assignmentId: string;
-  /** Optional: Kontenplan zur Prüfung beider Geldkonten (bekannt, nicht archiviert, Geldkonto). */
-  accounts?: readonly ManualAccount[];
+  /** Kontenplan zur Prüfung beider Geldkonten (bekannt, nicht archiviert, Geldkonto; Bank nicht Kasse, Kasse nicht Bank, nicht Transit). */
+  accounts: readonly ManualAccount[];
   text?: string;
 }
 
@@ -102,9 +102,11 @@ export function planBankCashEntry(input: BankCashEntryInput): JournalEntryDraft 
   checkAmount(input.amountCents);
   const day = planDay(input.day);
   if (input.bankMoney === input.cashMoney) throw new AccountingError("VALIDATION");
-  if (input.accounts) {
-    moneyAccount(input.accounts, input.bankMoney);
-    moneyAccount(input.accounts, input.cashMoney);
+  moneyAccount(input.accounts, input.bankMoney);
+  moneyAccount(input.accounts, input.cashMoney);
+  const keyOf = (n: number): string | null => input.accounts.find((a) => a.number === n)?.systemKey ?? null;
+  if (keyOf(input.bankMoney) === "CASH" || keyOf(input.bankMoney) === "TRANSIT" || keyOf(input.cashMoney) === "BANK" || keyOf(input.cashMoney) === "TRANSIT") {
+    throw new AccountingError("VALIDATION");
   }
   const withdrawal = input.direction === "DBIT";
   const text = input.text !== undefined && input.text.trim() !== "" ? input.text : withdrawal ? "Bargeldabhebung" : "Bargeldeinzahlung";

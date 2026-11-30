@@ -28,8 +28,8 @@ export interface IncomingCandidate {
   /** Belegdatum; null = unbekannt (kein Abstandsabzug, keine Skontostufen). */
   issueDate: Date | null;
   skontoTerms: readonly SkontoTerm[];
-  /** Mit Zahlungen: eine Skontostufe gilt nur für den vollen Rest (wie die Eingangsbuchung). */
-  hasPayments?: boolean;
+  /** Mit Zahlungen: kein Skonto-Vorschlag (Skonto gilt nur für den vollen Rest, wie die Eingangsbuchung). */
+  hasPayments: boolean;
 }
 
 export interface IncomingTx {
@@ -78,8 +78,9 @@ function docTypeAllowed(direction: "DBIT" | "CRDT", docType: IncomingDocType): b
 /** Skonto-Betrag, wenn `amountCents` dem Rest minus Skonto entspricht; sonst 0. */
 function skontoFor(tx: IncomingTx, c: IncomingCandidate, bookingDay: string, issueDay: string | null): number {
   if (c.openCents <= tx.amountCents) return 0;
+  if (c.hasPayments) return 0;
   if (c.skontoTerms.length > 0) {
-    if (c.hasPayments === true || issueDay === null) return 0;
+    if (issueDay === null) return 0;
     for (const s of skontoSchedule([...c.skontoTerms], issueDay, c.openCents)) {
       if (bookingDay <= s.until && s.payCents === tx.amountCents) return s.discountCents;
     }

@@ -16,6 +16,7 @@ function cand(over: Partial<IncomingCandidate> & { id: string }): IncomingCandid
     openCents: 11900,
     issueDate: day(3, 1),
     skontoTerms: [],
+    hasPayments: false,
     ...over,
   };
 }
@@ -61,6 +62,11 @@ describe("Belegvorschläge Eingang", () => {
   it("Skontostufe gilt nicht nach Teilzahlung", () => {
     const c = cand({ id: "t", openCents: 10000, hasPayments: true, skontoTerms: [{ days: 14, percentBp: 200, basisCents: null }] });
     expect(suggestIncomingForTransaction(tx({ amountCents: 9800 }), [c], { ibanHash: null })).toHaveLength(0);
+  });
+
+  it("ohne Stufen: nach Teilzahlung kein Skonto-Rückfall", () => {
+    const c = cand({ id: "p", openCents: 10000, hasPayments: true });
+    expect(suggestIncomingForTransaction(tx({ amountCents: 9700 }), [c], { ibanHash: null })).toEqual([]);
   });
 
   it("Gutschrift nur bei CRDT, Rechnung/Quittung/Eigenbeleg nur bei DBIT, Sonstiges nie", () => {

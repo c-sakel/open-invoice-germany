@@ -51,6 +51,12 @@ describe("Regel-Abgleich", () => {
     expect(matchRules(tx({ remittance: "Kontofuehrungs  gebuehr" }), [rule({ id: "a", textContains: "kontofuehrungs gebuehr" })], null)).toHaveLength(1);
   });
 
+  it("zerlegte Eingabe (NFD) und Großschreibung treffen die Regel", () => {
+    const nfd = "Kontofu\u0308hrungsgebu\u0308hr".toUpperCase();
+    expect(matchRules(tx({ remittance: nfd }), [rule({ id: "a", textContains: "kontofuehrungsgebuehr" })], null)).toHaveLength(1);
+    expect(matchRules(tx({ remittance: "KONTOFUEHRUNGSGEBUEHR" }), [rule({ id: "a", textContains: "Kontofu\u0308hrungsgebu\u0308hr" })], null)).toHaveLength(1);
+  });
+
   it("Text sucht auch im Namen des Gegenübers", () => {
     expect(matchRules(tx({ remittance: "x" }), [rule({ id: "a", textContains: "beispielbank" })], null)).toHaveLength(1);
   });
@@ -94,7 +100,7 @@ describe("Regel-Abgleich", () => {
 describe("Autobuchung D10", () => {
   const auto = rule({ id: "auto", autoBook: true, autoBookMaxCents: 5000, autoBookEnabledAt: new Date("2459-05-01T00:00:00Z") });
   function input(over: Partial<AutoBookInput> = {}): AutoBookInput {
-    return { tx: tx(), matches: [auto], category: { usable: true, receiptRequired: false }, suggestions: [], periodOpen: true, ...over };
+    return { tx: tx(), matches: [auto], category: { usable: true, receiptRequired: false }, suggestions: [], outgoingAmountMatch: false, periodOpen: true, ...over };
   }
 
   it("alle Voraussetzungen erfüllt -> Regel", () => {
@@ -143,6 +149,10 @@ describe("Autobuchung D10", () => {
     expect(autoBookDecision(input({ suggestions: [{ reasons: ["AMOUNT"] }] }))).toEqual({ ok: false, reason: "SUGGESTION_EXISTS" });
     expect(autoBookDecision(input({ suggestions: [{ reasons: ["NUMBER", "SKONTO"] }] }))).toEqual({ ok: false, reason: "SUGGESTION_EXISTS" });
     expect(autoBookDecision(input({ suggestions: [{ reasons: ["NAME"] }] })).ok).toBe(true);
+  });
+
+  it("SUGGESTION_EXISTS auch bei konkurrierendem Ausgangsrechnungs-Vorschlag", () => {
+    expect(autoBookDecision(input({ outgoingAmountMatch: true }))).toEqual({ ok: false, reason: "SUGGESTION_EXISTS" });
   });
 
   it("PERIOD_CLOSED", () => {

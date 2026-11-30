@@ -107,6 +107,13 @@ describe("Kassenstand laufend", () => {
     expect(cashRunningCheck([], "2459-06-01", -1)).toEqual({ ok: false, code: "CASH_NEGATIVE", day: "2459-06-01" });
   });
 
+  it("Einlage oder Korrektur bei bereits negativem Bestand wird nicht abgelehnt", () => {
+    const negative = [{ day: "2459-07-01", deltaCents: -100 }];
+    expect(cashRunningCheck(negative, "2459-07-02", 50)).toEqual({ ok: true });
+    expect(cashRunningCheck(negative, "2459-07-02", 0)).toEqual({ ok: true });
+    expect(cashRunningCheck(negative, "2459-07-02", -1)).toEqual({ ok: false, code: "CASH_NEGATIVE", day: "2459-07-02" });
+  });
+
   it("Genau Null ist erlaubt", () => {
     expect(cashRunningCheck(days, "2459-05-10", -1000 + 0)).toEqual({ ok: true });
     expect(cashRunningCheck([{ day: "2459-06-01", deltaCents: 700 }], "2459-06-02", -700)).toEqual({ ok: true });

@@ -45,6 +45,7 @@ export interface RuleTransaction {
 /** Textvergleich: klein, Umlaute gefaltet, Leerraum zusammengezogen. */
 export function normalizeRuleText(s: string): string {
   return s
+    .normalize("NFC")
     .toLowerCase()
     .replace(/ä/g, "ae")
     .replace(/ö/g, "oe")
@@ -101,6 +102,11 @@ export interface AutoBookInput {
   category: { usable: boolean; receiptRequired: boolean };
   /** Belegvorschläge zum Umsatz; ein Vorschlag mit Betragsgleichheit (Betrag oder Skonto) verhindert die Autobuchung. */
   suggestions: readonly Pick<IncomingSuggestion, "reasons">[];
+  /**
+   * Konkurriert ein Ausgangsrechnungs-Vorschlag (Rechnungsabgleich, Betrag, Skonto oder Teilbetrag gleich) mit dem Umsatz?
+   * Pflichtangabe des Aufrufers: sonst würde ein Umsatz doppelt erfasst.
+   */
+  outgoingAmountMatch: boolean;
   periodOpen: boolean;
 }
 
@@ -120,7 +126,7 @@ export function autoBookDecision(input: AutoBookInput): AutoBookDecision {
   const limit = rule.autoBookMaxCents === null ? 0 : Math.min(rule.autoBookMaxCents, AUTO_BOOK_HARD_MAX_CENTS);
   if (tx.amountCents > limit) return { ok: false, reason: "OVER_LIMIT" };
   if (rule.autoBookEnabledAt === null || tx.importedAt.getTime() < rule.autoBookEnabledAt.getTime()) return { ok: false, reason: "BEFORE_ACTIVATION" };
-  if (input.suggestions.some((s) => s.reasons.includes("AMOUNT") || s.reasons.includes("SKONTO"))) return { ok: false, reason: "SUGGESTION_EXISTS" };
+  if (input.outgoingAmountMatch || input.suggestions.some((s) => s.reasons.includes("AMOUNT") || s.reasons.includes("SKONTO"))) return { ok: false, reason: "SUGGESTION_EXISTS" };
   if (!input.periodOpen) return { ok: false, reason: "PERIOD_CLOSED" };
   return { ok: true, rule };
 }

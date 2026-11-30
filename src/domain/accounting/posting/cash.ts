@@ -52,6 +52,8 @@ export type CashRunningResult = { ok: true } | { ok: false; code: "CASH_NEGATIVE
  * (Standard 0) gilt vor dem ersten Tag. Liefert den ersten betroffenen Tag.
  */
 export function cashRunningCheck(dailyDeltas: readonly CashDailyDelta[], entryDay: string, delta: number, openingCents = 0): CashRunningResult {
+  // Eine Einlage oder Korrektur kann keinen Bestand verschlechtern: auch bei bereits negativem Bestand erlaubt.
+  if (delta >= 0) return { ok: true };
   const byDay = new Map<string, number>();
   for (const d of dailyDeltas) byDay.set(d.day, (byDay.get(d.day) ?? 0) + d.deltaCents);
   byDay.set(entryDay, (byDay.get(entryDay) ?? 0) + delta);

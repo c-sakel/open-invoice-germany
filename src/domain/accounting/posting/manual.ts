@@ -275,9 +275,11 @@ export function planManualEntry(input: ManualEntryInput, ctx: ManualContext): Jo
  * Prüfung für Bank und Kasse (D8) ohne Zeilenbildung: ist die Kategorie für diese Richtung nutzbar?
  * ASSET, archiviert, ohne Konto oder Steuerkonto -> CATEGORY_UNUSABLE; Richtung passt nicht -> BANK_DIRECTION_MISMATCH.
  */
-export function assertCategoryUsableForFlow(category: ManualCategory | undefined, accounts: readonly ManualAccount[], flow: "IN" | "OUT"): void {
+export function assertCategoryUsableForFlow(category: ManualCategory | undefined, accounts: readonly ManualAccount[], flow: "IN" | "OUT", taxCode?: string | null): void {
   if (!category || category.archived || category.accountNumber === null || category.direction === "ASSET") fail("CATEGORY_UNUSABLE");
   const account = accounts.find((a) => a.number === category.accountNumber);
   if (!account || account.archived || isTaxSystemKey(account.systemKey)) fail("CATEGORY_UNUSABLE");
   if (!flowAllowed(category, account, flow) || !bankFlowAllowed(category, flow)) fail("BANK_DIRECTION_MISMATCH");
+  // Steuerschlüssel (z. B. aus einer Regel): bekannt, passend zur Richtung, für die Kategorie zulässig (sonst VALIDATION).
+  resolveTaxCode({ category, flow, grossCents: 1, moneyAccountNumber: 0, taxCode: taxCode ?? undefined }, category);
 }
