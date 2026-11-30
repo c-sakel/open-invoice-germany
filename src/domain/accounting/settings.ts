@@ -11,6 +11,7 @@ import { lockOrganization } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { appendChangeLog } from "@/domain/audit";
 import { getDatevSettings } from "@/domain/export/datev/settings";
+import { zmPeriodSchema, type ZmPeriod } from "@/schemas/accounting-report";
 import type { AccountingChart, AccountingTaxation, CreditorMode, FiscalCompleteness, PostingTaskStatus, VatPeriod } from "@/schemas/accounting";
 import { ACCOUNTING_ENABLE_ENV } from "./constants";
 import { AccountingError, type AccountingErrorCode } from "./errors";
@@ -24,6 +25,8 @@ export interface AccountingSettingsView {
   vatPeriod: VatPeriod;
   permanentExtension: boolean;
   creditorMode: CreditorMode;
+  /** Meldezeitraum der Zusammenfassenden Meldung (null = nicht festgelegt). */
+  zmPeriod: ZmPeriod | null;
   setupCompletedAt: Date | null;
   enabledAt: Date | null;
 }
@@ -59,6 +62,7 @@ const SETTINGS_SELECT = {
   vatPeriod: true,
   permanentExtension: true,
   creditorMode: true,
+  zmPeriod: true,
   setupCompletedAt: true,
   enabledAt: true,
 } as const;
@@ -84,6 +88,7 @@ export async function getAccountingSettings(orgId: string): Promise<AccountingSe
       vatPeriod: "QUARTER",
       permanentExtension: false,
       creditorMode: "COLLECTIVE",
+      zmPeriod: null,
       setupCompletedAt: null,
       enabledAt: null,
     };
@@ -96,6 +101,7 @@ export async function getAccountingSettings(orgId: string): Promise<AccountingSe
     vatPeriod: narrowVat(row.vatPeriod),
     permanentExtension: row.permanentExtension,
     creditorMode: narrowCreditor(row.creditorMode),
+    zmPeriod: row.zmPeriod === "MONTH" || row.zmPeriod === "QUARTER" ? row.zmPeriod : null,
     setupCompletedAt: row.setupCompletedAt,
     enabledAt: row.enabledAt,
   };
@@ -215,6 +221,38 @@ export async function setAccountingEnabled(orgId: string, on: boolean, actor: st
         await tx.accountingSettings.update({ where: { orgId }, data: { enabled: false, enabledAt: null, enabledBy: null }, select: { id: true } });
         await appendChangeLog(tx, { orgId, entity: ACCOUNTING_SETTINGS_ENTITY, entityId: row.id, action: "DISABLE", actor: who, at: now, diff: { enabled: false } });
       }
+    }),
+  );
+  return getAccountingSettings(orgId);
+}
+
+/**
+ * Meldezeitraum der Zusammenfassenden Meldung festlegen (nur Oberflaeche, kein REST/MCP). Nur nach der Einrichtung
+ * (NOT_SET_UP); gleicher Wert aendert nichts. Ein ChangeLog-Eintrag mit altem und neuem Wert.
+ */
+export async function setZmPeriod(orgId: string, rawInput: unknown, actor: string, options: Pick<EnvOptions, "now"> = {}): Promise<AccountingSettingsView> {
+  const parsed = zmPeriodSchema.safeParse(rawInput);
+  if (!parsed.success) throw new AccountingError("VALIDATION");
+  const { zmPeriod } = parsed.data;
+  const now = options.now ?? new Date();
+  const who = actor.trim();
+  if (who.length === 0 || who.length > 200) throw new AccountingError("VALIDATION");
+  await withChangeLogRetry(() =>
+    dbInternal.$transaction(async (tx) => {
+      await lockOrganization(tx, orgId);
+      const row = await tx.accountingSettings.findUnique({ where: { orgId }, select: { id: true, zmPeriod: true, setupCompletedAt: true } });
+      if (!row || !row.setupCompletedAt) throw new AccountingError("NOT_SET_UP");
+      if (row.zmPeriod === zmPeriod) return;
+      await tx.accountingSettings.update({ where: { orgId }, data: { zmPeriod }, select: { id: true } });
+      await appendChangeLog(tx, {
+        orgId,
+        entity: ACCOUNTING_SETTINGS_ENTITY,
+        entityId: row.id,
+        action: "ZM_PERIOD",
+        actor: who,
+        at: now,
+        diff: { from: row.zmPeriod, to: zmPeriod },
+      });
     }),
   );
   return getAccountingSettings(orgId);
