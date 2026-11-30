@@ -270,3 +270,48 @@ export async function reverseJournalEntryWithinTx(
   }));
   return createEntry(tx, head, lines, "REVERSE", { actor, now: opts.now });
 }
+
+export type JournalExportKind = "LEGACY" | "JOURNAL";
+
+export interface JournalExportMark {
+  journalEntryId: string;
+  datevExportId: string;
+}
+
+/**
+ * Vermerkt die Uebergabe von Buchungen in einem DATEV-Export (`JournalExportItem`, append-only). `LEGACY` = mit dem
+ * bisherigen DATEV-Export (Altexport) uebergeben; solche Buchungen erscheinen in keinem neuen Stapel (A5).
+ * Unter Org-Sperre, ohne Doppel (je Buchung und Export hoechstens ein Vermerk); Buchungen und Exporte muessen der
+ * Firma gehoeren. Liefert die Zahl neu angelegter Vermerke.
+ */
+export async function recordJournalExportItemsWithinTx(
+  tx: Prisma.TransactionClient,
+  orgId: string,
+  kind: JournalExportKind,
+  marks: readonly JournalExportMark[],
+): Promise<number> {
+  await lockOrganization(tx, orgId);
+  const unique = new Map<string, JournalExportMark>();
+  for (const m of marks) {
+    if (typeof m.journalEntryId !== "string" || m.journalEntryId.length === 0) throw new AccountingError("VALIDATION");
+    if (typeof m.datevExportId !== "string" || m.datevExportId.length === 0) throw new AccountingError("VALIDATION");
+    unique.set(`${m.journalEntryId}\u0000${m.datevExportId}`, m);
+  }
+  if (unique.size === 0) return 0;
+  const entryIds = [...new Set([...unique.values()].map((m) => m.journalEntryId))];
+  const exportIds = [...new Set([...unique.values()].map((m) => m.datevExportId))];
+  const entries = await tx.journalEntry.count({ where: { orgId, id: { in: entryIds } } });
+  const exports = await tx.datevExport.count({ where: { orgId, id: { in: exportIds } } });
+  if (entries !== entryIds.length || exports !== exportIds.length) throw new AccountingError("VALIDATION");
+  const existing = await tx.journalExportItem.findMany({
+    where: { orgId, journalEntryId: { in: entryIds }, datevExportId: { in: exportIds } },
+    select: { journalEntryId: true, datevExportId: true },
+  });
+  const taken = new Set(existing.map((e) => `${e.journalEntryId}\u0000${e.datevExportId ?? ""}`));
+  const fresh = [...unique.entries()].filter(([k]) => !taken.has(k)).map(([, m]) => m);
+  if (fresh.length === 0) return 0;
+  await tx.journalExportItem.createMany({
+    data: fresh.map((m) => ({ orgId, journalEntryId: m.journalEntryId, datevExportId: m.datevExportId, kind })),
+  });
+  return fresh.length;
+}

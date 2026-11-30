@@ -1,5 +1,6 @@
 /**
  * Exportlauf: schreibt Protokoll (DatevExport + DatevExportItem), ChangeLog und ActivityLog in einer Transaktion
+ * (dazu die Markierung `JournalExportItem` LEGACY fuer bereits gebuchte Posten)
  * und legt die ZIP write-once im Archivverzeichnis ab (`datev/<orgId>/<exportId>.zip`). Laeufe sind je Organisation
  * seriell (Organisationssperre); ohne gueltige Bestaetigung der Kontenzuordnung entsteht nie eine Datei.
  */
@@ -10,6 +11,7 @@ import { appendChangeLog } from "@/domain/audit";
 import { logActivity } from "@/domain/activity/log";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { readArchiveFile, removeArchiveFile, sha256Hex, writeArchiveFile } from "@/lib/archive/storage";
+import { markLegacyAfterDatevExportWithinTx } from "@/domain/accounting/posting/legacy-export";
 import { buildDatevRun, parseExportRequest, type DatevRepeat } from "./plan";
 import { DatevExportError } from "./errors";
 import { storedExportSchema, type StoredFile, type StoredManual } from "./stored";
@@ -166,6 +168,8 @@ export async function runDatevExport(orgId: string, rawReq: unknown, actor: stri
             createdAt: now,
           })),
         });
+        // Buchhaltung: exportierte Posten, deren Journalbuchung schon existiert, gelten als uebergeben (Altexport, A5).
+        const journalLegacy = await markLegacyAfterDatevExportWithinTx(tx, orgId, id);
         await appendChangeLog(tx, {
           orgId,
           entity: "DATEV_EXPORT",
@@ -173,7 +177,7 @@ export async function runDatevExport(orgId: string, rawReq: unknown, actor: stri
           action: "EXPORT",
           actor,
           at: now,
-          diff: { mode: req.mode, from: req.from, to: req.to, repeat: repeated, lines: plan.lineCount, items: primary.length, manual: plan.manualCount, sha256: zipSha },
+          diff: { mode: req.mode, from: req.from, to: req.to, repeat: repeated, lines: plan.lineCount, items: primary.length, manual: plan.manualCount, sha256: zipSha, ...(journalLegacy > 0 ? { journalLegacy } : {}) },
         });
         await logActivity(tx, {
           orgId,

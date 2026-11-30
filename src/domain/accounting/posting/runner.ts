@@ -4,7 +4,8 @@
  *
  * Je Aufgabe eine eigene Transaktion in `withChangeLogRetry`: Org-Sperre (immer zuerst) -> Aufgabe neu lesen
  * (POSTED/SKIPPED = fertig) -> vorhandene aktive Buchung derselben Herkunft (= fertig, nie doppelt) -> Zuordnung bestaetigt ->
- * Eingaben -> Plan (Kern) -> Regeln -> Journal-Dienst (+ Umbuchung bei Ist) -> Aufgabe POSTED.
+ * Eingaben -> Plan (Kern) -> Regeln -> Journal-Dienst (+ Umbuchung bei Ist) -> Aufgabe POSTED -> Markierung des Altexports
+ * (`legacy-export.ts`) -> wartende Aufgaben dieser Herkunft wieder PENDING (`release.ts`).
  * Blockiert/uebergangen: Status und fester Grundtext in derselben Transaktion (nach einem Fehler in einer eigenen kurzen),
  * `attempts` + 1; gleiches Ergebnis wird nicht neu geschrieben. Blockierte Aufgaben werden nur bei Aussicht erneut versucht.
  * Ein unerwarteter Fehler blockiert nur diese Aufgabe (INTERNAL, Details nur im Protokoll), der Lauf geht weiter.
@@ -22,6 +23,9 @@ import { checkFiscalYearReminder } from "@/domain/accounting/fiscal-year";
 import { writeJournalEntryWithinTx } from "@/domain/accounting/journal/write";
 import { isBlocked, isSkipped } from "./journal-common";
 import { findActiveEntry, istTransferMissing, loadPostingEnvironment, planInvoiceTask, planPaymentTask } from "./inputs";
+import { markLegacyExportWithinTx } from "./legacy-export";
+import { docItemKey, paymentItemKey } from "./outgoing";
+import { releaseDependentTasksWithinTx } from "./release";
 
 type Tx = Prisma.TransactionClient;
 
@@ -30,8 +34,10 @@ export interface RunPostingTasksOptions {
   orgId?: string;
   now?: Date;
   actor?: string;
-  /** Hoechstzahl verarbeiteter Aufgaben je Firma und Aufruf. */
+  /** Hoechstzahl verarbeiteter offener Aufgaben (PENDING) je Firma und Aufruf. */
   limit?: number;
+  /** Hoechstzahl erneut versuchter blockierter Aufgaben je Firma und Aufruf (Standard `BLOCKED_BATCH`, hoechstens `limit`; 0 = keine). */
+  blockedLimit?: number;
 }
 
 export interface PostingRunResult {
@@ -97,13 +103,6 @@ function outcomeOfError(e: unknown): PostingTaskOutcome {
   return blockedOutcome("INTERNAL", INTERNAL_TEXT);
 }
 
-/** Haken fuer die Markierung des Altexports (T10); hier ohne Wirkung. */
-async function markLegacyExportWithinTx(tx: Tx, orgId: string, journalEntryIds: readonly string[]): Promise<void> {
-  void tx;
-  void orgId;
-  void journalEntryIds;
-}
-
 type NotPosted = Extract<PostingTaskOutcome, { kind: "BLOCKED" | "SKIPPED" }>;
 
 /**
@@ -149,6 +148,10 @@ async function postWithinTx(tx: Tx, orgId: string, taskId: string, now: Date, ac
       data: { status: "POSTED", journalEntryId: existing, postedAt: now, attempts: { increment: 1 }, reasonCode: null, reasonText: null },
       select: { id: true },
     });
+    const transfer = task.origin === "PAYMENT" ? await findActiveEntry(tx, orgId, "TAX_TRANSFER", task.originId) : null;
+    const primary = task.origin === "INVOICE" ? docItemKey(task.originId) : paymentItemKey(task.originId);
+    await markLegacyExportWithinTx(tx, orgId, primary, [primary], transfer ? [existing, transfer] : [existing]);
+    await releaseDependentTasksWithinTx(tx, orgId, task.origin, task.originId);
     return { outcome: { kind: "POSTED", journalEntryId: existing }, recorded: true };
   }
 
@@ -168,7 +171,9 @@ async function postWithinTx(tx: Tx, orgId: string, taskId: string, now: Date, ac
     data: { status: "POSTED", journalEntryId: ids[0], postedAt: now, attempts: { increment: 1 }, reasonCode: null, reasonText: null },
     select: { id: true },
   });
-  await markLegacyExportWithinTx(tx, orgId, ids);
+  const primary = task.origin === "INVOICE" ? docItemKey(task.originId) : paymentItemKey(task.originId);
+  await markLegacyExportWithinTx(tx, orgId, primary, plan.coveredKeys, ids);
+  await releaseDependentTasksWithinTx(tx, orgId, task.origin, task.originId);
   return { outcome: { kind: "POSTED", journalEntryId: ids[0] }, recorded: true };
 }
 
@@ -280,7 +285,7 @@ export async function runPostingTasks(opts: RunPostingTasksOptions = {}): Promis
   for (const orgId of await enabledOrgIds(opts.orgId)) {
     const runStartedAt = new Date();
     let pendingLeft = limit;
-    let blockedLeft = Math.min(BLOCKED_BATCH, limit);
+    let blockedLeft = Math.max(0, Math.min(opts.blockedLimit ?? BLOCKED_BATCH, limit));
     for (const origin of ["INVOICE", "PAYMENT"] as const) {
       const pending = await pendingIds(orgId, origin, pendingLeft);
       pendingLeft -= pending.length;
