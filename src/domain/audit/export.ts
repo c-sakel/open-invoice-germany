@@ -265,6 +265,12 @@ function parseBuyer(json: string | null) {
 
 const d = (v: Date | null): string | null => (v ? formatDateDe(v) : null);
 
+/** Journal- und Zahlungstage sind Berliner Kalendertage (Mitternacht Berlin als Instant): nicht in UTC formatieren. */
+function formatBerlinDayDe(v: Date): string {
+  const p = berlinParts(v);
+  return `${String(p.day).padStart(2, "0")}.${String(p.month).padStart(2, "0")}.${p.year}`;
+}
+
 const entryRef = (e: { fiscalYear: number; seq: number } | null): string | null => (e ? `${e.fiscalYear}-${e.seq}` : null);
 const yn = (v: boolean): string => (v ? "ja" : "nein");
 
@@ -297,7 +303,7 @@ async function writeJournalTables(
     cursor = page[page.length - 1].id;
     for (const e of page) {
       await add("journal.csv", [
-        e.seq, e.fiscalYear, formatDateDe(e.documentDate), formatDateDe(e.bookingDate), e.text, e.origin, e.originId, entryRef(e.reversesEntry), e.contentSha256, e.actor,
+        e.seq, e.fiscalYear, formatBerlinDayDe(e.documentDate), formatBerlinDayDe(e.bookingDate), e.text, e.origin, e.originId, entryRef(e.reversesEntry), e.contentSha256, e.actor,
         formatDateTimeDe(e.createdAt),
       ]);
       for (const l of e.lines) {
@@ -375,7 +381,7 @@ async function writeJournalTables(
     payCursor = page[page.length - 1].id;
     for (const p of page) {
       await add("eingang_zahlungen.csv", [
-        p.id, p.incomingInvoiceId, formatCentsDe(p.amountCents), formatCentsDe(p.skontoCents), formatDateDe(p.paidAt), p.moneyAccountNumber, p.reversesPaymentId,
+        p.id, p.incomingInvoiceId, formatCentsDe(p.amountCents), formatCentsDe(p.skontoCents), formatBerlinDayDe(p.paidAt), p.moneyAccountNumber, p.reversesPaymentId,
         entryRef(p.journalEntry), p.createdBy, formatDateTimeDe(p.createdAt),
       ]);
     }

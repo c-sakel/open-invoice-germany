@@ -833,7 +833,7 @@ Das Protokoll ist unveränderlich. Fälle ohne sichere Abbildung stehen als Hand
 
 ## Buchhaltung (nur lesend)
 
-Journal und Konten der Vorerfassung, alle Endpunkte nur `GET` mit Scope `read` und je Firma. Einrichten, Einschalten und Nachbuchen gibt es nur in der Oberfläche; andere Methoden liefern `405`. Fehler tragen feste Texte; `AccountingError` mit Code `VALIDATION` wird zu `400`, sonstige Fachfehler zu `409` (Code in `reason`).
+Journal und Konten der Vorerfassung, je Firma. Lesen mit Scope `read`, Buchen mit Scope `write` (nur bei eingeschalteter Buchhaltung, sonst `409` `NOT_ENABLED`). Einrichten, Einschalten, Nachbuchen sowie Wiederöffnen und Übergabe von Monaten gibt es nur in der Oberfläche; nicht vorhandene Methoden liefern `405`. Jeder `POST` verlangt den Header `Idempotency-Key` (sonst `400`); bei Zahlungen und Handbuchungen steht zusätzlich eine `idempotencyKey` (UUID) im Body, die eine Wiederholung ohne Doppelbuchung erlaubt. Fehler tragen feste Texte; `AccountingError` mit Code `VALIDATION` wird zu `400`, sonstige Fachfehler zu `409` (Code in `reason`).
 
 | Endpunkt | Zweck |
 |---|---|
@@ -844,7 +844,29 @@ Journal und Konten der Vorerfassung, alle Endpunkte nur `GET` mit Scope `read` u
 | `GET /api/v1/Accounting/BookingCategory?direction&includeArchived` | Buchungskategorien |
 | `GET /api/v1/Accounting/PostingTask?status&origin` | Buchungsaufgaben (`PENDING`, `POSTED`, `BLOCKED`, `SKIPPED`) mit Grundcode und gekürztem Grundtext |
 
+| `GET /api/v1/Accounting/Period?year` | `read`: zwölf Monate mit Status (`OPEN`, `CLOSED`, übergeben), Nachtrag-Merker und Zählern |
+| `POST /api/v1/Accounting/Period/close` | `write`: abgelaufenen Monat schließen; `409` `PERIOD_OPEN_TASKS` bei offenen oder blockierten Aufgaben |
+| `POST /api/v1/Accounting/ManualEntry` | `write`: Handbuchung, `mode` `CATEGORY` oder `ACCOUNTS`, Begründung, `idempotencyKey` |
+| `POST /api/v1/Accounting/JournalEntry/{id}/reverse` | `write`: Handbuchung (oder gelöste Klärbuchung) per Gegenbuchung stornieren, Begründung Pflicht; Rechnungs-, Zahlungs- und Belegbuchungen liefern `409` `ORIGIN_NOT_REVERSIBLE` |
+| `GET /api/v1/Accounting/Clarification` | `read`: Aufgaben zur Klärung mit festem Grundtext, Hinweis und möglichen Aktionen |
+| `POST /api/v1/Accounting/PostingTask/retry`, `…/{id}/retry` | `write`: blockierte Aufgaben erneut versuchen (Ids oder Grundcode) |
+| `POST /api/v1/Accounting/PostingTask/{id}/resolve` | `write`: von Hand auflösen (Zeilen, Begründung) |
+| `POST /api/v1/Accounting/PostingTask/{id}/dismiss` | `write`: erledigen (Begründung Pflicht) |
+| `POST /api/v1/Accounting/PostingTask/{id}/next-month` | `write`: im nächsten offenen Monat buchen (Grund `PERIOD_CLOSED`) |
+| `GET`/`POST /api/v1/Accounting/PostingTask/{id}/ist-credit` | Vorschau mit Digest (`read`) und Bestätigung (`write`, `409` `PREVIEW_CHANGED` bei geänderter Vorschau) |
+| `POST /api/v1/Accounting/AccountGap` | `write`: fehlendes Konto nachtragen |
+
 Beträge sind Integer-Cent. Das Journal ist unveränderlich; Korrekturen erscheinen als Gegenbuchung mit Verweis (`reversesEntryId`).
+
+### Eingangsbelege kontieren, buchen, bezahlen
+
+| Endpunkt | Zweck |
+|---|---|
+| `GET`/`PUT /api/v1/IncomingInvoice/{id}/allocation` | Kontierung lesen (mit Vorschlag, Sperrgründen) bzw. ersetzen (1 bis 50 Zeilen: Kategorie, Netto, Steuerschlüssel); ein gebuchter Beleg liefert `409` `INCOMING_BOOKED` |
+| `POST /api/v1/IncomingInvoice/{id}/booking` | buchen: `mode` `OPEN` oder `PAID` (mit Geldkonto), Buchungsdatum; Summenabweichung `ALLOCATION_SUM_MISMATCH`, Fremdwährung `CURRENCY_UNSUPPORTED` |
+| `POST /api/v1/IncomingInvoice/{id}/booking/reverse` | Belegbuchung stornieren (Begründung Pflicht, `PAYMENTS_EXIST` bei aktiven Zahlungen) |
+| `GET`/`POST /api/v1/IncomingInvoice/{id}/payment` | Zahlungen mit offenem Betrag und Skonto-Vorschlag lesen bzw. erfassen (Betrag, Skonto, Zahltag, Geldkonto, `idempotencyKey`); `OVERPAYMENT` bei Überzahlung |
+| `POST /api/v1/IncomingInvoice/{id}/payment/{paymentId}/reverse` | Zahlung stornieren (Begründung Pflicht; `404`, wenn die Zahlung nicht zu Beleg und Firma gehört) |
 
 ## Fehlende Endpunkte / Grenzen (siehe auch [LIMITATIONEN.md](LIMITATIONEN.md))
 
