@@ -332,6 +332,33 @@ Kontoauszüge (CAMT.053/.054) importieren und Umsätze Rechnungen zuordnen. Dies
 | `undo_bank_match` | Zuordnung per Gegenbuchung der Zahlung zurücknehmen (`matchId`, Grund) | „Nimm die Zuordnung zurück." |
 | `confirm_bank_return` | Rückbuchung bestätigen: gewählte Zahlung (`paymentId`) per Gegenbuchung stornieren (nur Rückgaben von Kundenzahlungen); Antwort mit `feeCents` (Rückgabegebühr, nie gebucht) und `partial` | „Bestätige die Rücklastschrift für Zahlung …" |
 
+### Bankumsätze zuordnen, Regeln, fehlende Belege und Kassenbuch
+
+Nur bei eingeschalteter Buchhaltung (sonst Fehler `NOT_ENABLED`). Dieselben Aktionen und Schemas wie die REST-Endpunkte unter `/api/v1/BankTransaction/{id}/…` und `/api/v1/Accounting/…`. IBANs sind maskiert, Verwendungszwecke werden nie ausgegeben. Jedes schreibende Werkzeug verlangt `idempotencyKey` (8 bis 100 Zeichen): derselbe Aufruf mit denselben Daten liefert das bisherige Ergebnis, andere Daten unter demselben Schlüssel ergeben einen Fehler. Die Autobuchung von Regeln und die Zuordnung einer IBAN zu einem Geldkonto gibt es nur in der Oberfläche.
+
+| Tool | Zweck | Beispiel |
+|---|---|---|
+| `get_bank_transaction_accounting` | Zuordnungsstand eines Umsatzes: Rest, Geldkonto, Zuordnungen (auch zurückgenommene), zulässige Ziele und Kategorien, Gegenumsatz-Vorschläge für Umbuchungen; nur lesend | „Wie ist dieser Umsatz zugeordnet?" |
+| `assign_bank_transaction` | Umsatz zuordnen (`assignments` 1 bis 20): `INCOMING_PAYMENT` (Zahlung zu einem gebuchten Eingangsbeleg, optional `skontoCents`), `INCOMING_PAID` (Beleg bereits bezahlt), `CATEGORY` (Buchungskategorie, optional `taxCode` und `counterpartTransactionId` für Umbuchungen) oder `CASH` (Kassenbuch, z. B. Abhebung); `expectedAllocatedCents` ist Pflicht | „Ordne die Belastung der Kategorie Bankgebühren zu." |
+| `undo_bank_assignment` | Zuordnung per Gegenbuchung zurücknehmen (`reason` 10 bis 500 Zeichen); ein geschlossener Monat verschiebt das Datum der Gegenbuchung | „Nimm die Zuordnung zurück." |
+| `link_bank_receipt` | Eingangsbeleg mit einer Kategorie-Zuordnung verknüpfen; der Bruttobetrag muss übereinstimmen (`RECEIPT_AMOUNT_MISMATCH`) | „Hänge den Beleg an die Zuordnung." |
+| `link_cash_receipt` | Eingangsbeleg nachträglich mit einem Kasseneintrag verknüpfen; gleiche Betragsprüfung | „Hänge den Beleg an den Kasseneintrag." |
+| `list_missing_receipts` | Kategorie-Buchungen von Bank und Kasse mit Belegpflicht ohne Beleg (älteste zuerst, `limit`, `cursor`, höchstens 3 Belegvorschläge je Zeile); ein Hinweis, keine Sperre | „Wo fehlen mir Belege?" |
+| `create_own_receipt` | Eigenbeleg (Ersatzbeleg-PDF) für eine Ausgabe ohne Originalbeleg anlegen (`date`, `amountCents`, `payee`, `reason`, `categoryKey`), optional sofort mit einer Zuordnung oder einem Kasseneintrag verknüpfen | „Erstelle einen Eigenbeleg für die Parkgebühr." |
+| `get_balance_check` | Saldo-Abgleich je Bankkonto: Auszugssaldo gegen Journalsaldo, Differenz, Beginn der Abweichung, offene Umsätze; nur lesend | „Stimmt der Kontostand mit der Buchhaltung?" |
+| `list_money_accounts` | Geldkonten (Bank, Kasse) mit maskierter IBAN und IBANs ohne Geldkonto; nur lesend | „Welche Geldkonten gibt es?" |
+| `list_bank_rules` | Bankregeln nach Priorität (`includeArchived`); nur lesend | „Welche Bankregeln gibt es?" |
+| `create_bank_rule` | Regel anlegen: `name`, mindestens eine Bedingung (`direction`, `accountIban`, `counterpartyIban`, `textContains`, `amountMinCents`, `amountMaxCents`), `categoryKey`, optional `taxCode`, `priority` (1 bis 1000), `enabled`; Regeln machen Vorschläge | „Lege eine Regel für Kontoführungsgebühren an." |
+| `update_bank_rule` | Regel ändern (fehlendes Feld bleibt, `null` entfernt eine Bedingung) | „Ändere die Priorität der Regel." |
+| `archive_bank_rule` | Regel archivieren (bleibt im Trefferprotokoll) | „Archiviere die Regel." |
+| `list_bank_rule_hits` | Trefferprotokoll (neueste zuerst; `ruleId`, `transactionId`, `limit`): `SUGGESTED`, `AUTO_BOOKED`, `AUTO_SKIPPED` mit festem `reasonCode` | „Welche Umsätze hat die Regel erfasst?" |
+| `list_cash_books` | Kassenbücher mit aktuellem Bestand | „Wie hoch ist der Kassenbestand?" |
+| `create_cash_book` | Kassenbuch anlegen (`name`, optional `accountNumber` eines vorhandenen Geldkontos) | „Lege ein Kassenbuch an." |
+| `list_cash_entries` | Monatsliste eines Kassenbuchs (`year`, `month`): Anfangs- und Endbestand, Bestand nach jeder Zeile, Tage mit negativem Tagesendbestand | „Zeig das Kassenbuch für Oktober." |
+| `add_cash_entry` | Kasseneintrag buchen (`date` nicht in der Zukunft, `direction` `IN`/`OUT`, `amountCents` brutto, `categoryKey`, optional `taxCode`, `receiptId`); der Bestand darf nie negativ werden (`CASH_NEGATIVE`) | „Buche 12,50 Euro Porto aus der Kasse." |
+| `reverse_cash_entry` | Kasseneintrag per Gegeneintrag stornieren (`reason` 10 bis 500 Zeichen) | „Storniere den Eintrag." |
+| `count_cash` | Kassensturz: gezählter Bestand (`countedCents`) zum Tag gegen den Buchbestand; bei Differenz ist `differenceCategoryKey` Pflicht (ohne Steuer); optional `note` | „Erfasse den Kassensturz: 342,80 Euro." |
+
 ### Kontoabruf
 
 Nur Status und Protokoll des automatischen Kontoabrufs, mit denselben Domainfunktionen wie `/api/v1/Settings/bankFetch` und `/api/v1/BankFetchRun`. Einrichtung, Freigabe und Abruf gibt es nur in der Oberfläche, weil jeder Bankdialog eine Freigabe auslösen kann. Kennungen und IBANs sind maskiert, Produkt-ID, Adresse und PIN werden nie ausgegeben.

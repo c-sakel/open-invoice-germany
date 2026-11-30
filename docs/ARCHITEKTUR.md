@@ -837,6 +837,21 @@ Optional und ab Werk aus. Umsätze eigener Konten werden per FinTS 3.0 (PIN/TAN)
 
 ---
 
+## Bank mit Ausgängen, Regeln und Kassenbuch (`src/domain/accounting/bank/`, `cash/`)
+
+Nur bei eingeschalteter Buchhaltung; ohne sie verhält sich der Bankabgleich (3h) unverändert.
+
+- **Import:** `src/domain/bank/import.ts` liest bei eingeschalteter Buchhaltung auch Belastungen (`direction DBIT`), Rückgaben eigener Überweisungen (`kind OWN_RETURN`, Fingerabdruck mit Marker) und Salden (`BankStatementBalance`). Jede Datei wird vor der Transaktion unverändert über den write-once-Schreibpfad des Belegarchivs abgelegt (`bank-statements/<Firma>/<Jahr>/<SHA-256>.xml`, `statement-archive.ts`). Der Modus `SUPPLEMENT` (Nachlese) trägt nur fehlende Fingerabdrücke nach; sein Datei-Hash leitet sich aus Quelle und Zähler ab, damit der Doppelimport-Schutz bleibt.
+- **Zuordnung:** `assign.ts` (ein Dienst für REST, MCP und Oberfläche) schreibt `BankAssignment` je Zeile (append-only; Rücknahme als eigene Zeile `UNDO` mit Verweis) und bucht über `assign-targets.ts`/`targets/`: Eingangsrechnung (über den Eingangs-Zahlungsdienst), Kategorie, Privat, Steuer, Umbuchung, Kasse. Eine Umbuchung bucht jede Seite gegen ein Geldtransit-Konto; zwei gepaarte Zuordnungen gleichen es aus. Idempotenz je Schlüssel, Prüfung `expectedAllocatedCents`, Sperrfolge Firma → Umsatz (→ Kasse → Beleg). `invariant.ts` prüft, dass `allocatedCents` den aktiven Zuordnungen entspricht (auch in `reversePayment`).
+- **Geldkonten:** `money-accounts.ts` (`LedgerAccount.iban`, je Firma eindeutig, gesperrt nach der ersten Buchung); ohne Geldkonto bleibt die Aufgabe `MISSING_BANK_LINK` stehen.
+- **Regeln:** `rules.ts` (anlegen, ändern, archivieren, Autobuchung), `rule-run.ts` (Treffer je Umsatz, Protokoll `BankRuleHit`, Prüfschritt unter derselben Sperre wie die Zuordnung). Gegenkonto-IBAN nur als HMAC, nie im Klartext oder in Listen.
+- **Belege:** `receipts.ts` (Liste fehlender Belege mit Cursor, Verknüpfen, Eigenbeleg), `own-receipt-pdf.ts` (Ersatzbeleg-PDF). Der Beleg hängt am Journal (`bookingMode BANK` oder `CASH`).
+- **Saldo-Abgleich:** `balance-check.ts` (Auszugssaldo gegen Journalsaldo je Geldkonto).
+- **Kassenbuch:** `cash/` (`CashBook`, `CashEntry` mit laufender Nummer je Buch, `CashCount`); jede Kassenbewegung läuft durch dieselbe Bestandsprüfung (`assertCashRunningWithinTx`, kein negativer Tagesendbestand). Die Differenz eines Kassensturzes ist ein Eintrag ohne Steuer. Storno ist ein Gegeneintrag.
+- **Guard** (`src/lib/db.ts`): `BankAssignment`, `BankRuleHit`, `CashEntry`, `CashCount`, `BankStatementBalance` sind unveränderlich; Regel-Autobuchung und Geldkonto-IBAN lassen sich nur über die Dienste setzen.
+- **Migration:** `bank_kasse` (SQLite und PostgreSQL, rein additiv).
+- **Schnittstellen:** gemeinsame Aktionen in `src/api/bank-accounting-actions.ts`, Routen unter `/api/v1/BankTransaction/{id}/…` und `/api/v1/Accounting/…`, MCP-Werkzeuge in `src/mcp/tools/bank-accounting.ts`.
+
 ## 3i. Aktionen nach Zahlungseingang
 
 Regeln (`PaymentRule`) und Läufe (`PaymentRuleRun`) liegen in `src/domain/payment-rule/`. Es gibt keine Skripte, nur die Aktionsarten des Zod-Schemas `src/schemas/payment-rule.ts`.
