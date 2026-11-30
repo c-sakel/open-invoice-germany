@@ -76,6 +76,27 @@ describe("Wartezeit bei wiederholten Fehlern", () => {
     expect(await taskRow(o.orgId, inv.id)).toMatchObject({ status: "POSTED", retryAfter: null });
   }, 60_000);
 
+  it("dauerhafter Grund: Stufen 240 und 1440 Minuten, hoechste Stufe bleibt", async () => {
+    const o = await mkPostingOrg({ year: 2447, name: "Wartezeit Deckel GmbH" });
+    await changeMapping(o.orgId, "REVENUE", "REGULAR|S|19", null, true);
+    const inv = await mkPostingInvoice(o, ISSUE);
+    await runPostingTasks({ orgId: o.orgId, now: T0 });
+    const id = (await taskRow(o.orgId, inv.id)).id;
+    const day = 24 * 60;
+    let now = T0;
+    for (const [attempts, expected] of [[3, 240], [4, 1440], [9, 1440]] as const) {
+      // Versuchszaehler setzen, danach Konfiguration aendern (updatedAt der Aufgabe liegt davor), Wartezeit abwarten.
+      await dbInternal.postingTask.update({ where: { id }, data: { attempts, retryAfter: null }, select: { id: true } });
+      await new Promise((r) => setTimeout(r, 20));
+      await changeMapping(o.orgId, "REVENUE", "REGULAR|S|7", 8300 + attempts, true);
+      now = minutes(now, 2 * day);
+      await runPostingTasks({ orgId: o.orgId, now });
+      const t = await taskRow(o.orgId, inv.id);
+      expect(t.attempts).toBe(attempts + 1);
+      expect(t.retryAfter?.getTime()).toBe(minutes(now, expected).getTime());
+    }
+  }, 60_000);
+
   it("DEPENDENCY ohne Wartezeit", async () => {
     const o = await mkPostingOrg({ year: 2447, name: "Wartezeit Abhaengig GmbH" });
     await changeMapping(o.orgId, "REVENUE", "REGULAR|S|19", null, true);
