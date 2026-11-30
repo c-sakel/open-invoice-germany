@@ -39,7 +39,7 @@ import { updateRecurringInvoice } from "@/domain/recurring/update";
 import { RecurringError, RecurringNotDueError } from "@/domain/recurring/errors";
 import { recordUsage, UsageError } from "@/domain/recurring/usage";
 import { createRecurringSchema } from "@/schemas";
-import { BankImportDuplicateError, importBankStatement } from "@/domain/bank/import";
+import { BankImportDuplicateError, importBankStatement, supplementFileSha256 } from "@/domain/bank/import";
 import { confirmBankMatch, undoBankMatch } from "@/domain/bank/confirm";
 import { BankAllocationError, BankConflictError } from "@/domain/bank/errors";
 import { PaymentError } from "@/domain/invoice/payment";
@@ -1118,8 +1118,7 @@ describe("Bank-Zuordnung, Rechnungsabgleich, Kasse, Autobuchung und Nachlese unt
     const rs = await parallel(() =>
       addCashEntry(o.orgId, { cashBookId: book.id, date: `${Y}-03-10`, direction: "OUT", amountCents: 3000, categoryKey: "PRIVATENTNAHME", text: "Entnahme", idempotencyKey: key() }, "race", { now: NOW }),
     );
-    expect(fulfilled(rs).length, describeFailures(rs)).toBeLessThanOrEqual(3);
-    expect(fulfilled(rs)).toHaveLength(3);
+    expect(fulfilled(rs), describeFailures(rs)).toHaveLength(3);
     for (const c of codesOf(rs)) expect(c).toBe("CASH_NEGATIVE");
     expect(await accountBalance(o.orgId, 1000)).toBe(10000 - 3000 * fulfilled(rs).length);
     expect(await accountBalance(o.orgId, 1000)).toBeGreaterThanOrEqual(0);
@@ -1138,13 +1137,14 @@ describe("Bank-Zuordnung, Rechnungsabgleich, Kasse, Autobuchung und Nachlese unt
       const undoKey = key();
       const undo = (k: string) => undoBankAssignment(o.orgId, txId, { assignmentId, reason: REASON, idempotencyKey: k }, "race", { now: NOW });
       const rs = await Promise.allSettled([undo(undoKey), undo(undoKey), assign(o, txId, 0, [category("BANKGEBUEHREN", 8000)], idem), undo(key())]);
-      for (const r of rejected(rs)) expect(r.reason, String(r.reason)).toBeInstanceOf(AccountingError);
+      // Nur die zweite Rücknahme mit anderem Schlüssel scheitert fachlich (Zuordnung schon zurückgenommen).
+      for (const r of rejected(rs)) expect(failureCode(r.reason), String(r.reason)).toBe("ASSIGNMENT_STATE");
       const rows = await assignmentsOf(txId);
       expect(rows.filter((r) => r.kind === "UNDO"), JSON.stringify(rows.map((r) => r.kind))).toHaveLength(1);
       expect(rows.filter((r) => r.kind === "ASSIGN")).toHaveLength(1);
       expect(await txState(txId)).toEqual({ status: "OPEN", allocatedCents: 0 });
-      // Original- und Gegenbuchung, keine weitere.
-      expect(await dbInternal.journalEntry.count({ where: { orgId: o.orgId, origin: "BANK", originId: assignmentId } })).toBeGreaterThanOrEqual(1);
+      // Genau Original- und Gegenbuchung, keine weitere.
+      expect(await dbInternal.journalEntry.count({ where: { orgId: o.orgId, origin: "BANK", originId: assignmentId } })).toBe(2);
       await expectCleanBank(o, [txId]);
     }
   });
@@ -1210,9 +1210,16 @@ describe("Bank-Zuordnung, Rechnungsabgleich, Kasse, Autobuchung und Nachlese unt
     await dbInternal.accountingSettings.update({ where: { orgId: o.orgId }, data: { enabled: true }, select: { id: true } });
     const rs = await parallel(() => importBankStatement(o.orgId, file, { ...opts, mode: "SUPPLEMENT" }));
     for (const r of rejected(rs)) expect(r.reason, String(r.reason)).toBeInstanceOf(BankImportDuplicateError);
-    expect(fulfilled(rs).length, describeFailures(rs)).toBeGreaterThanOrEqual(1);
-    const imports = await dbInternal.bankStatementImport.findMany({ where: { orgId: o.orgId, mode: "SUPPLEMENT" }, select: { fileSha256: true, importedCount: true } });
+    // Genau ein Lauf ergaenzt die fehlenden Umsaetze, die uebrigen finden nichts Neues.
+    expect(fulfilled(rs).filter((r) => r.value.importedCount > 0), describeFailures(rs)).toHaveLength(1);
+    expect(fulfilled(rs).filter((r) => r.value.importedCount === 0).length + 1 + rejected(rs).length).toBe(N);
+    const imports = await dbInternal.bankStatementImport.findMany({ where: { orgId: o.orgId, mode: "SUPPLEMENT" }, select: { fileSha256: true, importedCount: true, sourceSha256: true } });
+    expect(imports).toHaveLength(fulfilled(rs).length);
     expect(new Set(imports.map((i) => i.fileSha256)).size).toBe(imports.length);
+    // Abgeleitete Datei-Hashes: n = 1..Anzahl, ohne Luecke und ohne Doppel.
+    const source = imports[0]?.sourceSha256 ?? "";
+    expect(source).toMatch(/^[0-9a-f]{64}$/);
+    expect(imports.map((i) => i.fileSha256).sort()).toEqual(Array.from({ length: imports.length }, (_, i) => supplementFileSha256(source, i + 1)).sort());
     expect(imports.reduce((s, i) => s + i.importedCount, 0)).toBe(4);
     const txs = await dbInternal.bankTransaction.findMany({ where: { orgId: o.orgId }, select: { fingerprint: true } });
     expect(txs).toHaveLength(9);
@@ -1237,8 +1244,10 @@ describe("Bank-Zuordnung, Rechnungsabgleich, Kasse, Autobuchung und Nachlese unt
       expect(assignLogs).toHaveLength(assigns.filter((r) => r.status === "fulfilled").length);
       for (const l of assignLogs) expect(l.id < closeLog.id).toBe(true);
       const period = await dbInternal.accountingPeriod.findUniqueOrThrow({ where: { orgId_year_month: { orgId: o.orgId, year: Y, month: 3 } }, select: { closedAt: true } });
-      const bankEntries = await dbInternal.journalEntry.findMany({ where: { orgId: o.orgId, origin: "BANK" }, select: { createdAt: true } });
+      const bankEntries = await dbInternal.journalEntry.findMany({ where: { orgId: o.orgId, origin: "BANK" }, select: { createdAt: true, bookingDate: true } });
       expect(bankEntries).toHaveLength(assignLogs.length);
+      // Keine Buchung im geschlossenen Monat, die nach dem Abschluss entstanden ist.
+      for (const e of bankEntries) expect(e.createdAt.getTime()).toBeLessThanOrEqual(period.closedAt?.getTime() ?? 0);
       expect(period.closedAt).not.toBeNull();
       await expectCleanBank(o, txIds);
     }
@@ -1255,7 +1264,7 @@ describe("Bank-Zuordnung, Rechnungsabgleich, Kasse, Autobuchung und Nachlese unt
       const debit = await mkAccountingTx(o, { amountCents: part, day: `${Y}-03-21`, direction: "DBIT" });
       const inv = await mkPostingInvoice(o, AT);
       const credit = await mkAccountingTx(o, { amountCents: 5000, day: `${Y}-03-21`, direction: "CRDT" });
-      const rs = await withDeadline(
+      const rs: PromiseSettledResult<unknown>[] = await withDeadline(
         Promise.allSettled([
           assign(o, debit, 0, [payLine(f.incomingId, part)]),
           reverseIncomingPayment(o.orgId, manual.paymentId, { reason: REASON }, "race", { now: NOW }),
@@ -1265,11 +1274,15 @@ describe("Bank-Zuordnung, Rechnungsabgleich, Kasse, Autobuchung und Nachlese unt
         45_000,
         `Runde ${round}`,
       );
-      for (const r of rejected(rs)) {
-        const c = failureCode(r.reason);
-        expect(c.startsWith("OTHER:") ? `${c}` : "ok", String(r.reason)).toBe("ok");
-        expect(String(r.reason)).not.toMatch(/deadlock|40P01|P2034/i);
-      }
+      // Die Rücknahme der manuellen Zahlung gelingt immer; Abgleich und Kategorie auf demselben Umsatz schliessen sich aus.
+      expect(rs[1].status, describeFailures(rs)).toBe("fulfilled");
+      for (const r of rejected(rs)) expect(["BANK_CONFLICT", "BANK_TX_NOT_ASSIGNABLE"], String(r.reason)).toContain(failureCode(r.reason));
+      expect(fulfilled(rs.slice(2))).toHaveLength(1);
+      expect(await dbInternal.incomingPayment.count({ where: { orgId: o.orgId, reversesPaymentId: manual.paymentId } })).toBe(1);
+      const active = await dbInternal.incomingPayment.findMany({ where: { orgId: o.orgId, incomingInvoiceId: f.incomingId, reversesPaymentId: null }, select: { id: true, amountCents: true, skontoCents: true } });
+      const reversed = await dbInternal.incomingPayment.count({ where: { orgId: o.orgId, incomingInvoiceId: f.incomingId, reversesPaymentId: { not: null } } });
+      expect(reversed).toBe(1);
+      expect(active.reduce((sum, x) => sum + x.amountCents + x.skontoCents, 0) - Math.floor(f.grossCents * 0.3)).toBeLessThanOrEqual(f.grossCents);
       await expectCleanBank(o, [debit, credit]);
     }
   });
@@ -1281,7 +1294,7 @@ describe("Bank-Zuordnung, Rechnungsabgleich, Kasse, Autobuchung und Nachlese unt
       const txId = await mkAccountingTx(o, { amountCents: 10000, day: `${Y}-03-10`, direction: "CRDT" });
       const conf = await confirmBankMatch(o.orgId, txId, { allocations: [{ invoiceId: inv.id, amountCents: 5000 }], expectedAllocatedCents: 0 }, confirmOpts);
       const paymentId = conf.payments[0]!.paymentId;
-      const rs = await withDeadline(
+      const rs: PromiseSettledResult<unknown>[] = await withDeadline(
         Promise.allSettled([
           reversePayment(paymentId, { reason: "Rücklastschrift" }, { actor: "race", orgId: o.orgId, now: NOW }),
           assign(o, txId, 5000, [category("ZINSERTRAG", 5000)]),
@@ -1290,11 +1303,9 @@ describe("Bank-Zuordnung, Rechnungsabgleich, Kasse, Autobuchung und Nachlese unt
         45_000,
         `Runde ${round}`,
       );
-      for (const r of rejected(rs)) expect(String(r.reason)).not.toMatch(/deadlock|40P01|P2034/i);
-      for (const r of rejected(rs.slice(1))) expect(["BANK_CONFLICT", "BANK_OVERALLOCATION", "BANK_TX_NOT_ASSIGNABLE"], String(r.reason)).toContain(failureCode(r.reason));
-      // Zweite Zuordnung ist nach Gegenbuchung + erster Zuordnung zulaessig (Stand 5000 wieder erreicht): Summe aktiver Zuordnungen <= Betrag.
-      const assigned = await dbInternal.bankAssignment.groupBy({ by: ["kind"], where: { transactionId: txId }, _sum: { amountCents: true } });
-      expect((assigned.find((g) => g.kind === "ASSIGN")?._sum.amountCents ?? 0) - (assigned.find((g) => g.kind === "UNDO")?._sum.amountCents ?? 0)).toBeLessThanOrEqual(10000);
+      expect(rs[0].status, describeFailures(rs)).toBe("fulfilled");
+      for (const r of rejected(rs)) expect(["BANK_CONFLICT", "BANK_TX_NOT_ASSIGNABLE"], String(r.reason)).toContain(failureCode(r.reason));
+      // Zweite Zuordnung ist nach Gegenbuchung und erster Zuordnung zulaessig (Stand 5000 wieder erreicht); die Invariante deckt die Summe.
       await expectCleanBank(o, [txId]);
     }
   });
@@ -1309,12 +1320,17 @@ describe("Bank-Zuordnung, Rechnungsabgleich, Kasse, Autobuchung und Nachlese unt
       const y = await mkAccountingTx(o, { amountCents: 4100, day: `${Y}-04-15`, direction: "CRDT", accountIban: TEST_IBANS.D });
       const w = await mkAccountingTx(o, { amountCents: 4100, day: `${Y}-04-15`, direction: "DBIT", accountIban: TEST_IBANS.A });
       const rs = await withDeadline(Promise.allSettled([assign(o, x, 0, transfer(y)), assign(o, y, 0, transfer(x)), assign(o, w, 0, transfer(y))]), 45_000, `Runde ${round}`);
+      const ok = rs.map((r) => r.status === "fulfilled");
+      expect(ok.some(Boolean), describeFailures(rs)).toBe(true);
+      // X->Y und Y->X bilden zusammen ein Paar; W->Y nur, wenn Y noch ungepaart ist (dann keines der beiden anderen).
+      if (ok[2]) expect(ok[0] || ok[1]).toBe(false);
       for (const r of rejected(rs)) expect(failureCode(r.reason), String(r.reason)).toBe("COUNTERPART_INVALID");
       const [ax, ay, aw] = await Promise.all([x, y, w].map((t) => assignmentsOf(t)));
       // Y hoechstens mit einem Partner gepaart: entweder X (X->Y, Y->X) oder W (W->Y), nie beide.
       const pairedWithX = [...ax, ...ay].filter((a) => a.counterpartTransactionId === y || a.counterpartTransactionId === x).length;
       const pairedWithW = aw.filter((a) => a.counterpartTransactionId === y).length;
       expect(pairedWithX === 0 || pairedWithW === 0, `X/Y=${pairedWithX} W=${pairedWithW}`).toBe(true);
+      expect(pairedWithX + pairedWithW).toBeGreaterThanOrEqual(1);
       await expectCleanBank(o, [x, y, w]);
     }
   });
