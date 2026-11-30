@@ -101,6 +101,14 @@ describe("EÜR-CSV", () => {
     expect(rows.find((r) => r[0] === "ZEILE" && r[1] === "34")?.[10]).toBe("Zeilenzuordnung nicht verifiziert");
     for (const r of rows) for (const c of r) expect(/^[=+\-@]/.test(c) && !/^-?\d+,\d\d$|^-?\d+$/.test(c), c).toBe(false);
   });
+
+  it("Zeile mit (teilweise) klassifizierter Zuordnung: Kennzeichen als Hinweis, auch neben „nicht verifiziert“", () => {
+    const basis = "Vordruck Anlage EÜR 2026, Zeile 50; Klassifikation, durch die Kanzlei zu bestätigen: betriebliche Steuern als Abgaben";
+    const z50 = { ...euer.lines[1], lineKey: "Z50:ABZ", line: 50, kz: 223, text: "Beiträge", verified: true, basis };
+    const mixed = parse(euerCsv({ ...euer, lines: [z50, { ...z50, lineKey: "Z51:ABZ", line: 51, verified: false }] }));
+    expect(mixed.find((r) => r[0] === "ZEILE" && r[1] === "50")?.[10]).toBe("Klassifikation, durch die Kanzlei zu bestätigen");
+    expect(mixed.find((r) => r[0] === "ZEILE" && r[1] === "51")?.[10]).toBe("Zeilenzuordnung nicht verifiziert; Klassifikation, durch die Kanzlei zu bestätigen");
+  });
 });
 
 const vat: VatReturnReport = {

@@ -12,6 +12,8 @@
 import { col, csvTable } from "@/domain/export/csv-writer";
 import { berlinDateKey } from "@/lib/berlin-time";
 import type { AssetRegister, AveuerValueLine, GwgRegisterRow, RegisterRow } from "../asset/register";
+import { isClassifiedBasis } from "./euer/compute";
+import { CLASSIFICATION_BASIS } from "./euer/lines-2026";
 import type { EuerReport } from "./euer/report";
 import type { SummaryReport } from "./summary";
 import type { VatReturnReport } from "./vat/report";
@@ -51,6 +53,11 @@ const euerRow = (r: Partial<EuerCsvRow> & Pick<EuerCsvRow, "satzart">): EuerCsvR
 
 const COLUMN_TEXT: Readonly<Record<string, string>> = { ABZ: "abziehbar", NICHT_ABZ: "nicht abziehbar" };
 
+function joinHints(hints: readonly (string | null)[]): string | null {
+  const present = hints.filter((h): h is string => h !== null);
+  return present.length === 0 ? null : present.join("; ");
+}
+
 export function euerCsv(report: EuerReport): string {
   const rows: EuerCsvRow[] = [];
   rows.push(euerRow({ satzart: "KOPF", bezeichnung: report.header.disclaimer }));
@@ -69,7 +76,7 @@ export function euerCsv(report: EuerReport): string {
         kennzahl: l.kz,
         bezeichnung: l.text ?? l.euerKey ?? l.lineKey,
         betrag: l.formCents ?? l.amountCents,
-        hinweis: l.verified === false ? "Zeilenzuordnung nicht verifiziert" : null,
+        hinweis: joinHints([l.verified === false ? "Zeilenzuordnung nicht verifiziert" : null, isClassifiedBasis(l.basis) ? CLASSIFICATION_BASIS : null]),
       }),
     );
     for (const b of l.breakdown) {

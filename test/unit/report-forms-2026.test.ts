@@ -71,6 +71,11 @@ describe("resolveEuerLine", () => {
   it("Grundzuordnungen nach Vordruck", () => {
     expect(lineOf({ euerKey: "BE_UMSATZ_STPFL", taxCode: "UST19" })).toEqual([15, "ABZ"]);
     expect(lineOf({ euerKey: "BE_UMSATZ_STFREI", taxCode: "UST0_IGL" })).toEqual([16, "ABZ"]);
+    // Regelbesteuert, Konto „steuerpflichtig“, aber bekannter Ausgangsschlüssel mit 0 % → Zeile 16 (Vordruck: 0 % und steuerfrei);
+    // ohne Schlüssel oder mit Eingangsschlüssel weiter Zeile 15.
+    expect(lineOf({ euerKey: "BE_UMSATZ_STPFL", taxCode: "UST0_IGL" })).toEqual([16, "ABZ"]);
+    expect(lineOf({ euerKey: "BE_UMSATZ_STPFL", taxCode: null })).toEqual([15, "ABZ"]);
+    expect(lineOf({ euerKey: "BE_UMSATZ_STPFL", taxCode: "VST19" })).toEqual([15, "ABZ"]);
     expect(lineOf({ euerKey: "BE_UST_VEREINNAHMT", taxCode: "UST19", accountKind: "TAX" })).toEqual([17, "ABZ"]);
     expect(lineOf({ euerKey: "BE_ENTNAHME_KFZ" })).toEqual([20, "ABZ"]);
     expect(lineOf({ euerKey: "BE_ENTNAHME_SONST" })).toEqual([21, "ABZ"]);
