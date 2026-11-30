@@ -846,6 +846,43 @@ Wird nach einem Export ein Beleg oder eine Zahlung in einem bereits exportierten
 
 Auch per REST (`/api/v1/DatevExport`, Scope `admin`, siehe [API.md](API.md)) und MCP ([MCP.md](MCP.md)).
 
+## 6j. Buchhaltung (`Einstellungen → Buchhaltung`, Menü „Buchhaltung“)
+
+Der Buchhaltungskern bucht festgeschriebene **Ausgangsrechnungen, Gutschriften, Stornos, Zahlungen und Gegenbuchungen** in ein doppeltes Journal (Soll = Haben). Das ist eine **Vorerfassung, verbindlich ist die Buchführung der Kanzlei.** Die Anwendung bleibt ohne Einschalten unverändert; das Journal ersetzt weder den DATEV-Export noch die Arbeit des Steuerberaters. Eingangsrechnungen werden noch nicht gebucht.
+
+### Einrichten (Assistent)
+Voraussetzung: DATEV-Einstellungen mit **bestätigter** Kontenzuordnung (siehe 6i). Der Assistent hat sechs Schritte:
+1. **Kontenrahmen:** SKR03 oder SKR04. Ist im DATEV-Bereich schon eine Vorlage übernommen, gilt dieser Rahmen und ist gesperrt. Die Kontenlänge kommt aus den DATEV-Einstellungen.
+2. **Beginn und Geschäftsjahre:** Buchführungsbeginn (Tag) und die Jahre bis heute. Je Jahr wählst du die **Versteuerung** (Soll oder Ist; ohne Vorgabe, nach Absprache mit dem Steuerberater) und die Vollständigkeit. Beginnt die Buchführung nicht am 1. Januar, gilt das erste Jahr als **unvollständig**, bis du die fehlende Zeit nacherfasst und die Vollständigkeit unter „Einstellungen → Buchhaltung“ mit Begründung bestätigt hast.
+3. **USt-Zeitraum:** monatlich oder vierteljährlich, Dauerfristverlängerung, Behandlung der Lieferanten (Kreditoren).
+4. **Pflichtkonten:** Die Anwendung zeigt, welche Konten fehlen. Kontonummern, die sie nicht sicher kennt, trägst du selbst ein; die Nummern lässt du vom Steuerberater abnehmen.
+5. **Anfangsbestände:** Eröffnungswerte der Geldkonten (Bank, Kasse) zum Beginn, Soll oder Haben, bis zu 20 Zeilen. Eine Eröffnung wird einmal gebucht und später nur per Gegenbuchung korrigiert.
+6. **Zusammenfassung** und „Einrichten“.
+
+Nach der ersten Buchung sind Kontenrahmen, Beginn und die Versteuerung des Jahres gesperrt. Ab dem 1. Dezember erinnert die Anwendung an das fehlende Folgejahr; es wird unter „Einstellungen → Buchhaltung“ angelegt (Versteuerung ist wieder Pflichtwahl).
+
+### Einschalten und Bestand aufbauen
+- **Buchhaltung aktiv:** Der Schalter ist gesperrt, solange die Einrichtung fehlt, die Kontenzuordnung nicht bestätigt ist oder der Betreiber das Einschalten nicht freigegeben hat (Umgebung `ACCOUNTING_ENABLE=1`; in Produktion erst mit dem Journal-Export vorgesehen). Beim Einschalten legt jede Festschreibung und Zahlung eine Buchungsaufgabe an.
+- **Bestand aufbauen:** Bucht die vorhandenen festgeschriebenen Belege und Zahlungen ab dem Buchführungsbeginn nach Beleg- bzw. Zahlungsdatum nach. Das geht nur bei eingeschalteter Buchhaltung, in Schritten und beliebig oft (er legt nur Fehlendes an und bucht nur Offenes). Belege vor dem Beginn werden nie gebucht. Was die Kanzlei schon per DATEV-Export erhalten hat, wird im Journal als bereits übergeben gekennzeichnet.
+- **Jetzt buchen:** Auf der Journalseite verarbeitet der Knopf die offenen Aufgaben sofort; sonst erledigt es der Scheduler-Job `accounting`.
+
+### Journal (`Buchhaltung → Journal`)
+Das Journal listet die Buchungen mit Datum, Nummer (laufend je Geschäftsjahr, ohne Lücke, Format `Nummer/Jahr`), Text und Betrag; aufgeklappt stehen die Zeilen mit Konto, Soll/Haben, Steuerschlüssel und USt-Kennzahl. Filter: Jahr, Monat, Herkunft (z. B. Rechnung, Zahlung, Steuerumbuchung). Eine Buchung führt zum Beleg zurück. Ein Warnkopf erscheint bei unvollständigen Jahren. Die Statuskarte zeigt offene und **blockierte** Aufgaben mit einem festen Grund (z. B. fehlende Kontenzuordnung); sie werden nach einer Änderung der Einstellungen erneut versucht.
+
+Was gebucht wird: Rechnung (Forderung an das Sammelkonto, Erlös und Umsatzsteuer; bei Ist-Versteuerung zunächst „USt nicht fällig“), Gutschrift und Storno als Gegenbuchung, Zahlung (Geldkonto gegen Forderung, bei Ist-Versteuerung mit Umbuchung der Steuer), Skonto, Rückbuchung. Der Kunde steht als Snapshot an der Buchungszeile.
+
+### Unveränderbar
+Eine Buchung wird nie geändert oder gelöscht. Korrekturen sind **Gegenbuchungen** (Storno) mit eigener Nummer, die auf die ursprüngliche Buchung verweisen. Jede Buchung steht mit einem Hash ihres Inhalts im Änderungsprotokoll; die **Kettenprüfung** (Einstellungen → Prüfung) rechnet das Journal nach (Soll = Haben, Nummern ohne Lücke, Inhalt gleich Protokoll) und meldet jeden Bruch.
+
+### Gut zu wissen
+- Die Kennzahlen der USt-Voranmeldung an den Zeilen sind noch nicht am aktuellen Vordruck geprüft; stütze keine Meldung darauf. Bei Ist-Versteuerung klärst du den Meldezeitpunkt der Kennzahlen 43, 45 und 60 mit dem Steuerberater.
+- Das Anfangsjahr bleibt ohne Nacherfassung unvollständig; das Journal zeigt das.
+- Die Konten und Nummern sind ein Vorschlag; der Steuerberater nimmt sie ab. Siehe [LIMITATIONEN.md](LIMITATIONEN.md) „Buchhaltung“.
+
+Lesend auch per REST (`/api/v1/Accounting/…`, Scope `read`, siehe [API.md](API.md)) und MCP ([MCP.md](MCP.md)). Einrichten, Einschalten und Nachbuchen gibt es nur in der Oberfläche.
+
+---
+
 ## 7. Per Sprache mit einem KI-Assistenten (MCP)
 
 Statt Formulare auszufüllen, kannst du OpenInvoice auch **per Sprache** über einen mitgelieferten **MCP-Server** bedienen — mit jedem MCP-fähigen KI-Assistenten. Einrichtung, Datenschutz-Hinweise (DSGVO/Art. 28) und die vollständige Tool-Liste stehen in **[docs/MCP.md](MCP.md)**; lies das dort zuerst, bevor du echte Kundendaten per Cloud-LLM verarbeiten lässt.

@@ -227,6 +227,16 @@ Der Abruf von Bankumsätzen ist ab Werk **aus** (Einstellungen → Kontoabruf). 
 4. **Scheduler:** Der Job `bank-fetch` läuft im Takt des Schedulers nach `mailbox`.
 5. **PIN:** Sie liegt, wenn gespeichert, nur verschlüsselt in der Datenbank (Schlüssel aus `AUTH_SECRET`); wird `AUTH_SECRET` geändert, muss sie neu eingegeben werden. Die Sicherung bleibt unverändert (Datenbank).
 
+## Buchhaltung (Journal)
+
+Die Buchhaltung ist ab Werk **aus** (Einstellungen → Buchhaltung). Wer sie einschaltet, beachtet:
+
+1. **Freigabe (`.env`):** `ACCOUNTING_ENABLE=1` erlaubt das Einschalten. Ohne den Eintrag bleibt der Schalter gesperrt, Einrichten ist trotzdem möglich. In Produktion bleibt der Eintrag leer, bis der Journal-Export vorliegt. Eine Änderung wirkt nach einem Neustart.
+2. **Scheduler:** Der Job `accounting` bucht die offenen Aufgaben aller Firmen mit eingeschalteter Buchhaltung seriell (höchstens 500 je Lauf) und erinnert ab dem 1. Dezember an das fehlende Folgejahr. Er läuft im Takt des Schedulers nach den Zahlungsaktionen.
+3. **Wächter:** Ein Bruch der Kettenprüfung (`CHAIN_BROKEN`, auch bei Abweichung im Journal) alarmiert wie bisher.
+4. **Sicherung:** Das Journal liegt in der Datenbank; die Sicherung bleibt unverändert. Einen Restore-Test prüft die Kettenprüfung (Einstellungen → Prüfung).
+5. **Ein Prozess:** Der Lauf arbeitet je Firma unter Sperre; ein zweiter Lauf wartet. Die Anwendung bleibt als einzelne Instanz zu betreiben.
+
 ## Zeitzone
 
 Die Zeitzone des Prozesses ist für die Fachlogik ohne Bedeutung: Stichtage, Nummernkreise, Fristen und Auswertungen laufen nach dem Berliner Kalender. Der Container darf `TZ=Europe/Berlin` setzen (etwa für lesbare Logzeiten); Ergebnisse ändern sich dadurch nicht. Die Unit-Tests laufen in der CI in UTC und in Europe/Berlin.
