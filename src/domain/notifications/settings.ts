@@ -43,6 +43,8 @@ export const NOTIFICATION_TYPES = {
   BASE_RATE_MISSING: "Basiszinssatz fehlt",
   FISCAL_YEAR_MISSING: "Geschäftsjahr für das Folgejahr fehlt",
   RECEIPT_MISSING: "Belege fehlen zu Bank- und Kassenbuchungen",
+  VAT_RETURN_DUE: "Umsatzsteuer-Voranmeldung oder Sondervorauszahlung bald fällig",
+  ZM_DUE: "Zusammenfassende Meldung bald fällig",
 } as const;
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES;
