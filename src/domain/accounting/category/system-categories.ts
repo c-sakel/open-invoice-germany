@@ -1,8 +1,10 @@
 /**
  * Systemkategorien (Vorschlag je Vorgang). Konten je Kontenrahmen aus chart/skr03.ts und chart/skr04.ts; die Kategorie
- * wirkt nur auf künftige Buchungen. deductibleBasisPoints = Anteil des Belegbetrags, der auf das Konto der Kategorie
- * gebucht wird (Bewirtung: 7000 abzugsfähig auf das erste, 3000 auf das zweite Konto). recurring = regelmäßig
- * wiederkehrend (10-Tage-Regel § 11 EStG).
+ * wirkt nur auf künftige Buchungen. deductibleBasisPoints = als Betriebsausgabe abzugsfähiger Anteil GENAU der Zeile
+ * dieser Kategorie (wie an der Journalzeile): Bewirtung abzugsfähig 10000, Bewirtung nicht abzugsfähig 0, Geschenke nicht
+ * abzugsfähig 0. Die Teilung einer Bewirtung 70/30 (§ 4 Abs. 5 Satz 1 Nr. 2 EStG) läuft ausschließlich über die zwei
+ * Konten bzw. Kategorien; so kürzt die Einnahmenüberschussrechnung nie doppelt. recurring = regelmäßig wiederkehrend
+ * (10-Tage-Regel § 11 EStG).
  */
 import type { CategoryDirection } from "@/schemas/accounting";
 import type { TaxCodeValue } from "../tax-code/codes";
@@ -41,10 +43,10 @@ export const SYSTEM_CATEGORIES: readonly SystemCategory[] = [
   { key: "FAHRTKOSTEN", name: "Fahrtkosten", direction: "EXPENSE", account: { skr03: 4673, skr04: 6673 }, defaultTaxCode: "VST19", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },
   { key: "VERPFLEGUNGSMEHRAUFWAND", name: "Verpflegungsmehraufwand", direction: "EXPENSE", account: { skr03: 4674, skr04: 6674 }, defaultTaxCode: "NO_VST", deductibleBasisPoints: 10000, receiptRequired: false, recurring: false },
   { key: "UEBERNACHTUNG", name: "Übernachtung", direction: "EXPENSE", account: { skr03: 4676, skr04: 6680 }, defaultTaxCode: "VST7", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },
-  { key: "BEWIRTUNG_ABZ", name: "Bewirtung (abzugsfähiger Anteil)", direction: "EXPENSE", account: { skr03: 4650, skr04: 6640 }, defaultTaxCode: "VST19", deductibleBasisPoints: 7000, receiptRequired: true, recurring: false },
-  { key: "BEWIRTUNG_NICHT_ABZ", name: "Bewirtung (nicht abzugsfähiger Anteil)", direction: "EXPENSE", account: { skr03: 4654, skr04: 6644 }, defaultTaxCode: "VST19", deductibleBasisPoints: 3000, receiptRequired: true, recurring: false },
+  { key: "BEWIRTUNG_ABZ", name: "Bewirtung (abzugsfähiger Anteil)", direction: "EXPENSE", account: { skr03: 4650, skr04: 6640 }, defaultTaxCode: "VST19", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },
+  { key: "BEWIRTUNG_NICHT_ABZ", name: "Bewirtung (nicht abzugsfähiger Anteil)", direction: "EXPENSE", account: { skr03: 4654, skr04: 6644 }, defaultTaxCode: "VST19", deductibleBasisPoints: 0, receiptRequired: true, recurring: false },
   { key: "GESCHENKE_ABZ", name: "Geschenke (abzugsfähig)", direction: "EXPENSE", account: { skr03: 4630, skr04: 6610 }, defaultTaxCode: "VST19", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },
-  { key: "GESCHENKE_NICHT_ABZ", name: "Geschenke (nicht abzugsfähig)", direction: "EXPENSE", account: { skr03: 4635, skr04: 6620 }, defaultTaxCode: "VST_NICHT_ABZ", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },
+  { key: "GESCHENKE_NICHT_ABZ", name: "Geschenke (nicht abzugsfähig)", direction: "EXPENSE", account: { skr03: 4635, skr04: 6620 }, defaultTaxCode: "VST_NICHT_ABZ", deductibleBasisPoints: 0, receiptRequired: true, recurring: false },
   { key: "VERSICHERUNGEN", name: "Versicherungen", direction: "EXPENSE", account: { skr03: 4360, skr04: 6400 }, defaultTaxCode: "NO_VST", deductibleBasisPoints: 10000, receiptRequired: true, recurring: true },
   { key: "BEITRAEGE", name: "Beiträge", direction: "EXPENSE", account: { skr03: 4380, skr04: 6420 }, defaultTaxCode: "NO_VST", deductibleBasisPoints: 10000, receiptRequired: true, recurring: true },
   { key: "KFZ_BETRIEB", name: "Kfz-Betriebskosten", direction: "EXPENSE", account: { skr03: 4530, skr04: 6530 }, defaultTaxCode: "VST19", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },

@@ -191,6 +191,62 @@ describe("Soll-Versteuerung: Abschlag und Schlussrechnung", () => {
   }, 60_000);
 });
 
+describe("Soll-Versteuerung: Abschlag nach der Schlussrechnung", () => {
+  /** Angebot -> Abschlag 30 % (optional mit Skontobedingung) festgeschrieben, Schlussrechnung als Funktion. */
+  async function dpSetup(o: PostingTestOrg, opts: { skonto?: boolean } = {}) {
+    const quote = await createBusinessDocument(
+      o.orgId,
+      {
+        kind: "ANGEBOT", customerId: o.customerId, taxScheme: "REGULAR", currency: "EUR",
+        lines: [{ lineType: "ITEM", description: "Montage", quantityMilli: 1000, unit: "C62", unitNetPriceCents: 100000, taxRate: 19, taxCategory: "S", discountPermille: 0, discountCents: 0 }],
+      },
+      { now: ISSUE },
+    );
+    const dpDraft = await createDownpaymentInvoice(o.orgId, { sourceType: "QUOTE", sourceId: quote.id, mode: "PERCENT", permille: 300 }, { now: ISSUE });
+    if (opts.skonto) await dbInternal.invoice.update({ where: { id: dpDraft.id }, data: { skonto1Permille: 20, skonto1Days: 30 }, select: { id: true } });
+    const dp = await finalizeInvoice(dpDraft.id, { now: ISSUE, actor: "tester" });
+    const final = async (at: Date) => {
+      const d = await createFinalInvoice(o.orgId, { sourceType: "QUOTE", sourceId: quote.id }, { now: at });
+      return finalizeInvoice(d.id, { now: at, actor: "tester" });
+    };
+    return { dp, final };
+  }
+
+  it("Rückbelastung einer Abschlagszahlung nach der Schlussrechnung: MANUAL_REQUIRED; vor der Schlussrechnung gebucht", async () => {
+    const o = await mkPostingOrg({ year: 2428, taxation: "SOLL", name: "Abschlag Rueck GmbH" });
+    // Vorher: Gegenbuchung vor der Schlussrechnung bucht normal (Rückumbuchung auf „nicht fällig“ ist dann richtig).
+    const early = await dpSetup(o);
+    const p0 = await pay(o, early.dp.id, early.dp.grossTotalCents, PAID);
+    const r0 = await reversePayment(p0.recorded.id, { reason: "Rücklastschrift" }, { actor: "tester", orgId: o.orgId, now: new Date("2428-03-20T10:00:00.000Z") });
+    await run(o.orgId);
+    expect(await taskFor(o.orgId, "PAYMENT", r0.reversal.id)).toMatchObject({ status: "POSTED" });
+
+    const { dp, final } = await dpSetup(o);
+    const p1 = await pay(o, dp.id, dp.grossTotalCents, PAID);
+    await final(new Date("2428-04-02T10:00:00.000Z"));
+    const r1 = await reversePayment(p1.recorded.id, { reason: "Rücklastschrift" }, { actor: "tester", orgId: o.orgId, now: new Date("2428-04-10T10:00:00.000Z") });
+    await run(o.orgId);
+    expect(await taskFor(o.orgId, "PAYMENT", r1.reversal.id)).toMatchObject({
+      status: "BLOCKED",
+      reasonCode: "MANUAL_REQUIRED",
+      reasonText: "Rückbelastung oder Skonto auf einen Abschlag, der in einer Schlussrechnung (Soll) abgerechnet ist, von Hand buchen",
+    });
+    expect(await entriesFor(o.orgId, "PAYMENT", r1.reversal.id)).toHaveLength(0);
+  }, 60_000);
+
+  it("Skonto auf eine Abschlagszahlung nach der Schlussrechnung: MANUAL_REQUIRED", async () => {
+    const o = await mkPostingOrg({ year: 2428, taxation: "SOLL", name: "Abschlag Skonto GmbH" });
+    const { dp, final } = await dpSetup(o, { skonto: true });
+    await final(new Date("2428-03-03T10:00:00.000Z"));
+    const net = dp.grossTotalCents - Math.round(dp.grossTotalCents * 0.02);
+    const r = await pay(o, dp.id, net, PAID, { applySkonto: true });
+    expect(r.skontoPayment).toBeTruthy();
+    await run(o.orgId);
+    expect(await taskFor(o.orgId, "PAYMENT", r.recorded.id)).toMatchObject({ status: "BLOCKED", reasonCode: "MANUAL_REQUIRED" });
+    expect(await entriesFor(o.orgId, "PAYMENT", r.recorded.id)).toHaveLength(0);
+  }, 60_000);
+});
+
 describe("Ist-Versteuerung", () => {
   it("bucht Rechnung (nicht fällig), Zahlung und Umbuchung; zweiter Lauf bucht nichts", async () => {
     const acc = await systemAccounts(ist.orgId);
