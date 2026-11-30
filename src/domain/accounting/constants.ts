@@ -38,7 +38,7 @@ export const POSTING_REASON_TEXT: Readonly<Record<PostingReason, string>> = {
   IST_CREDIT_AFTER_PAYMENT: "Gutschrift nach Umbuchung der Umsatzsteuer, von Hand klären",
   DIFFERENZ: "Differenzbesteuerung wird nicht automatisch gebucht, von Hand buchen",
   INTERNAL: "Interner Fehler beim Buchen, Details im Protokoll",
-  PERIOD_CLOSED: "Die Buchungsperiode ist abgeschlossen",
+  PERIOD_CLOSED: "Monat geschlossen: wieder öffnen oder im nächsten offenen Monat buchen",
   BEFORE_START: "Vor dem Buchführungsbeginn, wird nicht gebucht",
   CREDIT_OFFSET: "Verrechnung mit Gutschrift, bucht über die Gutschrift",
   FOLDED_SKONTO: "Skonto, gebucht mit der zugehörigen Zahlung",
