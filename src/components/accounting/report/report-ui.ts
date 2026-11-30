@@ -80,6 +80,11 @@ export function journalHref(day: string): string {
   return m ? `/buchhaltung/journal?year=${m[1]}&month=${Number(m[2])}` : "/buchhaltung/journal";
 }
 
+/** Journal zum ganzen Voranmeldungszeitraum: Monat bei Monatsmeldung, sonst das ganze Jahr (der Filter kennt keine Quartale). */
+export function vatJournalHref(year: number, period: string): string {
+  return /^(0[1-9]|1[0-2])$/.test(period) ? `/buchhaltung/journal?year=${year}&month=${Number(period)}` : `/buchhaltung/journal?year=${year}`;
+}
+
 export const TEN_DAY_BASIS_TEXT: Readonly<Record<"DUE_DATE" | "CATEGORY" | "CATEGORY_NOVEMBER", string>> = {
   DUE_DATE: "Fälligkeit laut Beleg",
   CATEGORY: "Fälligkeit laut Kategorie (wiederkehrend, Monatsanfang)",

@@ -5,7 +5,7 @@ import { dayLabel } from "../accounting-ui";
 import { ReportNotices } from "./ReportHeader";
 import { ZM_CLARIFY_REASON_TEXT, ZM_ROUNDING_UNVERIFIED_TEXT, ZM_WARNING_TEXT, eur, euroWhole } from "./report-ui";
 
-const KIND_TEXT: Readonly<Record<"L" | "S", string>> = { L: "Lieferung (innergemeinschaftlich)", S: "sonstige Leistung (§ 18b UStG)" };
+const KIND_TEXT: Readonly<Record<"L" | "S", string>> = { L: "Lieferung (innergemeinschaftlich)", S: "sonstige Leistung (§ 3a Abs. 2 UStG)" };
 
 /** Zusammenfassende Meldung je USt-IdNr. und Art mit Klärposten, Warnungen und Hinweisen. Der CSV-Knopf ist bei Klärposten gesperrt. */
 export function ZmTable({ report, csvHref, csvBlockedText }: { report: ZmReport; csvHref: string; csvBlockedText: string | null }) {
@@ -84,7 +84,7 @@ export function ZmTable({ report, csvHref, csvBlockedText }: { report: ZmReport;
             </span>
           </>
         )}
-        <a href={`${csvHref}?ansicht=pruef`} className="text-sm font-medium text-pen hover:underline">
+        <a href={`${csvHref}&ansicht=pruef`} className="text-sm font-medium text-pen hover:underline">
           Prüfansicht als CSV
         </a>
       </div>

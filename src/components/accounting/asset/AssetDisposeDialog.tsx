@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
+import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { cancelAssetAction, disposeAssetAction } from "@/app/actions/accounting-asset";
 import { ErrorBanner, inputCls } from "@/components/forms/fields";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { formatCents } from "@/lib/money";
 import { newUuid } from "@/lib/uuid";
 import { DISPOSAL_KINDS, type DisposalKind } from "@/schemas/accounting-report";
@@ -24,22 +25,29 @@ export function AssetDisposeDialog({ assetId, today, initialKey, enabled }: Prop
   const [busy, start] = useTransition();
   const [key, setKey] = useState(initialKey);
   const [date, setDate] = useState(today);
+  const dialog = useRef<ConfirmDialogHandle>(null);
   const [kind, setKind] = useState<DisposalKind>("SALE");
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
-  function submit(e: FormEvent) {
+  function ask(e: FormEvent) {
     e.preventDefault();
     setError(null);
     setDone(null);
+    dialog.current?.open();
+  }
+
+  function submit() {
     start(async () => {
       let r;
       try {
         r = await disposeAssetAction({ assetId, date, kind, reason, idempotencyKey: key });
       } catch {
+        dialog.current?.close();
         return setError("Die Anfrage ist fehlgeschlagen. Bitte erneut absenden.");
       }
+      dialog.current?.close();
       if (!r.ok) return setError(r.error);
       setDone(`${r.data.replayed ? "Der Abgang war schon gebucht. " : "Abgang gebucht. "}AfA bis zum Abgang: ${formatCents(r.data.depreciationCents)}, Restbuchwert: ${formatCents(r.data.bookValueCents)}.`);
       setKey(newUuid());
@@ -50,7 +58,7 @@ export function AssetDisposeDialog({ assetId, today, initialKey, enabled }: Prop
   return (
     <details className="rounded-[var(--radius-card)] bg-sheet p-4 shadow-[var(--shadow-card)]">
       <summary className="cursor-pointer text-sm font-semibold">Abgang erfassen</summary>
-      <form onSubmit={submit} className="mt-3 space-y-3" aria-label="Abgang">
+      <form onSubmit={ask} className="mt-3 space-y-3" aria-label="Abgang">
         <input type="hidden" name="idempotencyKey" value={key} />
         <p className="text-xs text-ink-muted">Den Verkaufserlös buchen Sie selbst mit der Kategorie „Anlagenverkauf“. Die AfA bis einschließlich Abgangsmonat und den Restbuchwert bucht der Abgang.</p>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -82,6 +90,15 @@ export function AssetDisposeDialog({ assetId, today, initialKey, enabled }: Prop
         <Button type="submit" variant="primary" disabled={busy || !enabled || reason.trim().length < 10}>
           {busy ? "Bucht…" : "Abgang buchen"}
         </Button>
+        <ConfirmDialog
+          ref={dialog}
+          tone="danger"
+          title="Abgang buchen?"
+          message={`${DISPOSAL_KIND_LABEL[kind]} am ${date.split("-").reverse().join(".")}: Die AfA bis zum Abgang und der Restbuchwert werden gebucht. Der Abgang kann nicht zurückgenommen werden.`}
+          confirmLabel="Abgang buchen"
+          busy={busy}
+          onConfirm={submit}
+        />
       </form>
     </details>
   );
@@ -92,21 +109,28 @@ export function AssetCancelButton({ assetId, initialKey, enabled }: { assetId: s
   const router = useRouter();
   const [busy, start] = useTransition();
   const [key, setKey] = useState(initialKey);
+  const dialog = useRef<ConfirmDialogHandle>(null);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
-  function submit(e: FormEvent) {
+  function ask(e: FormEvent) {
     e.preventDefault();
     setError(null);
     setDone(null);
+    dialog.current?.open();
+  }
+
+  function submit() {
     start(async () => {
       let r;
       try {
         r = await cancelAssetAction({ assetId, reason, idempotencyKey: key });
       } catch {
+        dialog.current?.close();
         return setError("Die Anfrage ist fehlgeschlagen. Bitte erneut absenden.");
       }
+      dialog.current?.close();
       if (!r.ok) return setError(r.error);
       setDone("Das Anlagegut ist storniert.");
       setKey(newUuid());
@@ -117,7 +141,7 @@ export function AssetCancelButton({ assetId, initialKey, enabled }: { assetId: s
   return (
     <details className="rounded-[var(--radius-card)] bg-sheet p-4 shadow-[var(--shadow-card)]">
       <summary className="cursor-pointer text-sm font-semibold">Anlagegut stornieren</summary>
-      <form onSubmit={submit} className="mt-3 space-y-3" aria-label="Storno">
+      <form onSubmit={ask} className="mt-3 space-y-3" aria-label="Storno">
         <input type="hidden" name="idempotencyKey" value={key} />
         <p className="text-xs text-ink-muted">Ein Anlagegut lässt sich nur ohne gebuchte AfA und ohne Abgang stornieren. Beträge und Datum sind unveränderlich; zur Korrektur stornieren und neu anlegen.</p>
         <label className="flex flex-col gap-1 text-sm">
@@ -133,6 +157,15 @@ export function AssetCancelButton({ assetId, initialKey, enabled }: { assetId: s
         <Button type="submit" variant="danger-quiet" disabled={busy || !enabled || reason.trim().length < 10}>
           {busy ? "Storniert…" : "Stornieren"}
         </Button>
+        <ConfirmDialog
+          ref={dialog}
+          tone="danger"
+          title="Anlagegut stornieren?"
+          message="Das Anlagegut gilt danach als nie angelegt und fällt aus Verzeichnis und Auswertungen. Das kann nicht zurückgenommen werden; zur Korrektur legen Sie es neu an."
+          confirmLabel="Stornieren"
+          busy={busy}
+          onConfirm={submit}
+        />
       </form>
     </details>
   );

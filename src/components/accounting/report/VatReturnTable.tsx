@@ -1,6 +1,6 @@
 import type { VatReturnReport } from "@/domain/accounting/report/vat/report";
 import { dayLabel } from "../accounting-ui";
-import { eur, euroWhole, journalHref } from "./report-ui";
+import { eur, euroWhole, vatJournalHref } from "./report-ui";
 import Link from "next/link";
 
 /**
@@ -139,7 +139,7 @@ export function VatReturnTable({ report }: { report: VatReturnReport }) {
             {report.clarifications.map((c, i) => (
               <li key={`${c.journalEntryId}-${c.code}-${i}`} data-clarify={c.code}>
                 {`Kz ${c.kz}: ${c.text} `}
-                <Link href={journalHref(`${report.from}`)} className="font-medium text-pen hover:underline print:hidden">
+                <Link href={vatJournalHref(report.year, report.period)} className="font-medium text-pen hover:underline print:hidden">
                   Zum Journal
                 </Link>
               </li>

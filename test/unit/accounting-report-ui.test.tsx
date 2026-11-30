@@ -198,6 +198,11 @@ describe("USt-VA", () => {
     expect(html).toContain('data-clarify="KZ_NOT_IN_FORM"');
   });
 
+  it("Klärposten-Link zeigt auf den ganzen Zeitraum (Quartal = ganzes Jahr, Monat = der Monat)", () => {
+    expect(renderToStaticMarkup(<VatReturnTable report={vatReport()} />)).toContain('href="/buchhaltung/journal?year=2026"');
+    expect(renderToStaticMarkup(<VatReturnTable report={vatReport({ period: "02", vatPeriod: "MONTH" })} />)).toContain('href="/buchhaltung/journal?year=2026&amp;month=2"');
+  });
+
   it("ohne Formulartabelle: Summen je Kennzahl, Kz 39/83 entfallen", () => {
     const html = renderToStaticMarkup(<VatReturnTable report={vatReport({ lines: [], kz: [{ kz: 81, baseCents: 1000, taxCents: 190 }], kz39Cents: null, kz83Cents: null })} />);
     expect(html).toContain("Summen je Kennzahl");
@@ -235,7 +240,10 @@ describe("ZM", () => {
     expect(html).toContain("Zeitpunkt der Ausführung der sonstigen Leistung fehlt");
     expect(html).toContain("Rechnung RE-2");
     expect(html).toContain('href="/x/csv?year=2026&amp;period=Q1"');
-    expect(html).toContain("ansicht=pruef");
+    expect(html).toContain('href="/x/csv?year=2026&amp;period=Q1&amp;ansicht=pruef"');
+    const sHtml = renderToStaticMarkup(<ZmTable report={zmReport({ rows: [{ vatId: "FR12345678901", countryCode: "FR", kind: "S", cents: 100_050, euro: 1000 }] })} csvHref="/x/csv?year=2026&period=Q1" csvBlockedText={null} />);
+    expect(sHtml).toContain("§ 3a Abs. 2 UStG");
+    expect(sHtml).not.toContain("§ 18b");
     expect(html).not.toContain("data-csv-blocked");
     expect(html).toContain("25.04.2026");
   });
