@@ -353,7 +353,9 @@ async function importParsed(
   }
 
   // Auszugsdatei(en) VOR der Transaktion write-once archivieren; jeder Archivfehler bricht den Import ab (fail-closed).
-  // Eine bereits importierte Datei wird gar nicht erst angefasst.
+  // Eine bereits importierte Datei wird gar nicht erst angefasst. Scheitert die Transaktion danach (Konflikt, Grenzen),
+  // bleibt die inhaltsadressierte Datei bewusst liegen (write-once, kein Loeschpfad); ein spaeterer Import derselben
+  // Datei verwendet sie wieder ("gleicher Inhalt = vorhanden").
   let archived: ArchivedStatement[] | null = null;
   if (includeDebits) {
     const prior = await existingImport(dbInternal);

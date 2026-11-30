@@ -1,6 +1,8 @@
 /**
  * Goldtest Fingerabdruecke: Umsaetze, die schon ohne Belastungen importiert werden, behalten mit Belastungen
  * exakt ihren Fingerabdruck (Zaehler gleicher Merkmale verschiebt sich nie). Testjahr 2456.
+ * Feste Werte: test/fixtures/camt-fingerprints-4a935771.json, berechnet mit Parser + Fingerabdruck der Basis 4a935771.
+ * Neue Fixture -> Eintrag dort ergaenzen (Werte des AUS-Pfads; sie muessen der alten Formel entsprechen).
  */
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
@@ -24,6 +26,11 @@ function fingerprintsByAccount(parsed: ParsedCamt): Array<{ fp: string; tx: Pars
   return out;
 }
 
+/** Konto-IBAN der Meldung, zu der der Umsatz gehoert. */
+function ibanOf(tx: ParsedTransaction, parsed: ParsedCamt): string {
+  return parsed.statements.find((st) => st.transactions.includes(tx))!.accountIban;
+}
+
 /** Wuerde der Umsatz auch ohne Belastungen uebernommen? (Gutschriften ohne Rueckgabeinfo, Rueckgaben/Rueckbuchungen) */
 const importedWithoutDebits = (t: ParsedTransaction): boolean => t.kind === "REGULAR" && (t.direction === "CRDT" || t.isReturn);
 
@@ -34,6 +41,34 @@ describe("Fingerabdruecke stabil", () => {
     expect(files.length).toBeGreaterThanOrEqual(4);
     expect(files).toContain("camt053-v08-belastungen.xml");
   });
+
+  /** Fingerabdruecke aller Fixtures, berechnet mit Parser + Fingerabdruck der Basis 4a935771 (vor Belastungen). */
+  const snapshot = JSON.parse(readFileSync(join(__dirname, "../fixtures/camt-fingerprints-4a935771.json"), "utf8")) as Record<
+    string,
+    Array<{ accountIban: string; fingerprint: string; amountCents: number; direction: string; isReturn: boolean }>
+  >;
+
+  it("Snapshot deckt jede Fixture ab (inkl. Ruecklastschrift und Rueckbuchung)", () => {
+    expect(Object.keys(snapshot).sort()).toEqual(files);
+    const all = Object.values(snapshot).flat();
+    expect(all.some((r) => r.direction === "DBIT" && r.isReturn)).toBe(true);
+    expect(all.some((r) => r.direction === "CRDT" && r.isReturn)).toBe(true);
+  });
+
+  for (const name of files) {
+    it(`Snapshot ${name}: Buchhaltung AUS und AN liefern die festen Werte der Basis`, () => {
+      const xml = readFileSync(join(dir, name), "utf8");
+      const expected = snapshot[name]!.map((r) => [r.accountIban, r.fingerprint, r.amountCents, r.direction, r.isReturn]);
+      const rows = (parsed: ParsedCamt, keep: (t: ParsedTransaction) => boolean) =>
+        fingerprintsByAccount(parsed)
+          .filter((x) => keep(x.tx))
+          .map((x) => [ibanOf(x.tx, parsed), x.fp, x.tx.amountCents, x.tx.direction, x.tx.isReturn]);
+      // AUS: alle Umsaetze
+      expect(rows(parseCamt(xml), () => true)).toEqual(expected);
+      // AN: nur Umsaetze, die schon ohne Belastungen uebernommen werden (Gutschriften, Rueckgaben)
+      expect(rows(parseCamt(xml, { includeDebits: true }), importedWithoutDebits)).toEqual(expected);
+    });
+  }
 
   for (const name of files) {
     it(`Goldtest ${name}: gleiche Fingerabdruecke mit und ohne Belastungen`, () => {
@@ -71,6 +106,27 @@ describe("Fingerabdruecke stabil", () => {
     // Zwei gleiche Rueckgaben bleiben zwei Umsaetze.
     const twice = transactionFingerprints(IBAN, [on[0]!, on[0]!]);
     expect(twice[0]).not.toBe(twice[1]);
+  });
+
+  it("Verwendungszweck mit \"|RTRN\" bzw. \"|OUT\" kollidiert nicht mit dem Kennzeichen", () => {
+    const xml = buildCamt({
+      format: "053",
+      version: 8,
+      iban: IBAN,
+      entries: [
+        { date: "2456-06-03", txs: [{ amountCents: 4200, remittance: "Gleich", returnReason: "AC04" }] },
+        { date: "2456-06-03", txs: [{ amountCents: 4200, remittance: "Gleich|RTRN" }] },
+        { date: "2456-06-03", direction: "DBIT", txs: [{ amountCents: 500, remittance: "Zweck" }] },
+        { date: "2456-06-03", direction: "DBIT", txs: [{ amountCents: 500, remittance: "Zweck|OUT", returnReason: "MD06" }] },
+      ],
+    });
+    const on = parseCamt(xml, { includeDebits: true }).statements[0]!.transactions;
+    expect(on.map((t) => t.remittance)).toEqual(["Gleich", "Gleich|RTRN", "Zweck", "Zweck|OUT"]);
+    const fps = transactionFingerprints(IBAN, on);
+    // Die Gutschrift bzw. Ruecklastschrift behaelt den Wert, den sie allein (ohne neue Umsaetze davor) haette.
+    expect(fps[1]).toBe(transactionFingerprints(IBAN, [on[1]!])[0]);
+    expect(fps[3]).toBe(transactionFingerprints(IBAN, [on[3]!])[0]);
+    expect(new Set(fps).size).toBe(4);
   });
 
   it("Bestandswerte unveraendert (Gutschrift, Rueckbuchung)", () => {

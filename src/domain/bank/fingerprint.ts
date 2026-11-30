@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import type { ParsedTransaction } from "./camt-parse";
 
+/** Einheitentrenner (U+001F); `clean()` im Parser entfernt alle Steuerzeichen aus Zweck, Namen und Referenzen. */
+const NEW_MARK = "\u001f";
+
 function dayKey(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
@@ -27,8 +30,10 @@ export function transactionFingerprints(accountIban: string, txs: readonly Parse
     if (t.isReversal) parts.push("RVSL");
     // Nur mit Belastungen uebernommene Umsaetze erhalten eigene Kennzeichen, damit sie nie dieselbe Merkmalsfolge wie ein
     // Bestandsumsatz bilden und dessen laufenden Zaehler verschieben (Fingerabdruecke bestehender Umsaetze bleiben gleich).
-    if (t.kind === "OWN_RETURN") parts.push("RTRN");
-    else if (t.direction === "DBIT" && !t.isReturn) parts.push("OUT");
+    // Das Steuerzeichen davor kann in keinem (bereinigten) Verwendungszweck vorkommen: ein Zweck wie "x|RTRN" bildet so
+    // nie dieselbe Merkmalsfolge (bei RVSL bleibt es aus Gruenden der Bestandswerte beim reinen "|").
+    if (t.kind === "OWN_RETURN") parts.push(`${NEW_MARK}RTRN`);
+    else if (t.direction === "DBIT" && !t.isReturn) parts.push(`${NEW_MARK}OUT`);
     const base = parts.join("|");
     const k = (seen.get(base) ?? 0) + 1;
     seen.set(base, k);

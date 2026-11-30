@@ -9,7 +9,7 @@ import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { dbInternal } from "@/lib/db";
 import { resetRateLimits } from "@/lib/rate-limit";
-import { BankImportDuplicateError, importBankDocuments, importBankStatement, type BankImportResult } from "@/domain/bank/import";
+import { BankImportConflictError, BankImportDuplicateError, importBankDocuments, importBankStatement, type BankImportResult } from "@/domain/bank/import";
 import { archiveStatementFile, BankStatementArchiveError, statementArchivePath } from "@/domain/bank/statement-archive";
 import { buildCamt } from "../helpers/camt-builder";
 import { setupAccountingOrg } from "../helpers/accounting";
@@ -226,6 +226,19 @@ describe("Import mit Belastungen, Salden und Archiv", () => {
     for (const [i, a] of archive.entries()) {
       expect(sha(await fsp.readFile(path.join(tmp, "archiv", ...a.path.split("/"))))).toBe(sha(docs[i]!));
     }
+  });
+
+  it("Schalter zwischen Lesen und Transaktion umgelegt -> Konflikt, kein Import", async () => {
+    const bytes = statementWith("2456-04-20", [{ cents: 1900, ref: "Umgelegt" }, { cents: 300, ref: "Umgelegt Gebuehr", dir: "DBIT" }]);
+    // Erster Lesezugriff (vor dem Parsen) sieht "an", die Transaktion liest den echten Stand (aus).
+    const spy = vi.spyOn(dbInternal.accountingSettings, "findUnique").mockResolvedValueOnce({ enabled: true } as never);
+    try {
+      await expect(importBankStatement(offOrg, bytes, opts)).rejects.toBeInstanceOf(BankImportConflictError);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await dbInternal.bankTransaction.count({ where: { orgId: offOrg, remittance: { startsWith: "Umgelegt" } } })).toBe(0);
+    expect(await dbInternal.bankStatementImport.count({ where: { orgId: offOrg, fileSha256: sha(bytes) } })).toBe(0);
   });
 
   it("FinTS bei AUS: Belastung verworfen, kein Archiv", async () => {
