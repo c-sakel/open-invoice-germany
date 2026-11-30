@@ -38,6 +38,7 @@ import * as CashRoute from "@/app/api/v1/Accounting/CashBook/route";
 import * as EntriesRoute from "@/app/api/v1/Accounting/CashBook/[id]/entries/route";
 import * as ReverseRoute from "@/app/api/v1/Accounting/CashBook/[id]/entries/[entryId]/reverse/route";
 import * as CashReceiptRoute from "@/app/api/v1/Accounting/CashBook/[id]/entries/[entryId]/receipt/route";
+import * as CashArchiveRoute from "@/app/api/v1/Accounting/CashBook/[id]/archive/route";
 import * as CountRoute from "@/app/api/v1/Accounting/CashBook/[id]/count/route";
 import * as PeriodRoute from "@/app/api/v1/Accounting/Period/route";
 import * as StatusRoute from "@/app/api/v1/Accounting/Status/route";
@@ -452,6 +453,30 @@ describe("Kassenbuch (REST)", () => {
     expect((await call(RuleArchiveRoute.POST, "POST", id("x"), { key: "kurz" })).status).toBe(400);
   });
 
+  it("archiviert ein Kassenbuch: Key Pflicht, Lese-Schluessel 403, fremd 404, Bestand != 0 -> CASH_NOT_EMPTY, leer -> changed, danach changed false", async () => {
+    const created = await call(CashRoute.POST, "POST", {}, { body: { name: "Kasse Archiv", accountNumber: await mkMoneyAccount(o.orgId, 1594, null) } });
+    expect(created.status).toBe(201);
+    const b = created.body.data?.id as string;
+    const dep = await call(EntriesRoute.POST, "POST", id(b), { body: { date: day(5, 3), direction: "IN", amountCents: 5_000, categoryKey: "PRIVATEINLAGE", text: "Einlage Archiv" } });
+    expect(dep.status).toBe(201);
+    expect((await call(CashArchiveRoute.POST, "POST", id(b), { key: null })).status).toBe(400);
+    expect((await call(CashArchiveRoute.POST, "POST", id(b), { token: readToken })).status).toBe(403);
+    expect((await call(CashArchiveRoute.POST, "POST", id(b), { token: otherToken })).status).toBe(404);
+    expect((await call(CashArchiveRoute.POST, "POST", id("gibt-es-nicht"), {})).status).toBe(404);
+    expect((await call(CashArchiveRoute.POST, "POST", id(b), { key: "kurz" })).status).toBe(400);
+    const full = await call(CashArchiveRoute.POST, "POST", id(b), {});
+    expect(full.status).toBe(409);
+    expect(full.body.error?.reason).toBe("CASH_NOT_EMPTY");
+    const rev = await call(ReverseRoute.POST, "POST", { id: b, entryId: dep.body.data?.id as string }, { body: { reason: REASON } });
+    expect(rev.status).toBe(200);
+    const ok = await call(CashArchiveRoute.POST, "POST", id(b), {});
+    expect(ok.status).toBe(200);
+    expect(ok.body.data).toMatchObject({ id: b, changed: true });
+    expect((await call(CashArchiveRoute.POST, "POST", id(b), {})).body.data).toMatchObject({ changed: false });
+    const list = await call(CashRoute.GET, "GET", {}, { key: null });
+    expect((list.body.data as unknown as { id: string; archived: boolean }[]).find((x) => x.id === b)).toMatchObject({ archived: true });
+  });
+
   it("verknuepft einen Beleg nachtraeglich an einen Kasseneintrag: Betrag, Containment, fremd -> 404, Replay", async () => {
     const accBook = await call(CashRoute.POST, "POST", {}, { body: { name: "Kasse Beleg", accountNumber: await mkMoneyAccount(o.orgId, 1596, null) } });
     const b = accBook.body.data?.id as string;
@@ -531,7 +556,7 @@ describe("MCP", () => {
   const names = [
     "get_bank_transaction_accounting", "assign_bank_transaction", "undo_bank_assignment", "link_bank_receipt", "list_missing_receipts", "create_own_receipt",
     "get_balance_check", "list_money_accounts", "list_bank_rules", "create_bank_rule", "update_bank_rule", "archive_bank_rule", "list_bank_rule_hits",
-    "list_cash_books", "create_cash_book", "list_cash_entries", "add_cash_entry", "reverse_cash_entry", "count_cash",
+    "list_cash_books", "create_cash_book", "archive_cash_book", "list_cash_entries", "add_cash_entry", "reverse_cash_entry", "count_cash",
   ];
 
   it("registriert alle Werkzeuge, aber keines fuer Autobuchung oder IBAN-Zuordnung", () => {
@@ -550,6 +575,7 @@ describe("MCP", () => {
       ["add_cash_entry", { cashBookId: "x", date: day(6, 1), direction: "IN", amountCents: 1, categoryKey: "PRIVATEINLAGE", text: "x" }],
       ["create_cash_book", { name: "ohne Schluessel" }],
       ["archive_bank_rule", { ruleId: "x" }],
+      ["archive_cash_book", { cashBookId: "x" }],
       ["link_cash_receipt", { cashBookId: "x", cashEntryId: "y", incomingInvoiceId: "z" }],
       ["count_cash", { cashBookId: "x", date: day(6, 1), countedCents: 0 }],
       ["create_own_receipt", { date: day(6, 1), amountCents: 100, payee: "x", reason: "Grund fuer den Beleg", categoryKey: "BUEROBEDARF" }],
@@ -627,8 +653,14 @@ describe("MCP", () => {
     expect(month).toMatchObject({ closingCents: 20_000 });
     const cnt = json(await tool("count_cash", { cashBookId: book, date: day(6, 5), countedCents: 20_000, idempotencyKey: key() }));
     expect(cnt).toMatchObject({ differenceCents: 0, differenceEntryId: null });
+    const notEmpty = await tool("archive_cash_book", { cashBookId: book, idempotencyKey: key() });
+    expect(notEmpty.isError).toBe(true);
+    expect(text(notEmpty)).toContain("CASH_NOT_EMPTY");
     const rev = json(await tool("reverse_cash_entry", { cashBookId: book, cashEntryId: e.id as string, reason: REASON, idempotencyKey: key() }));
     expect(rev).toMatchObject({ kind: "REVERSAL" });
+    expect((await tool("archive_cash_book", { cashBookId: "gibt-es-nicht", idempotencyKey: key() })).isError).toBe(true);
+    expect(json(await tool("archive_cash_book", { cashBookId: book, idempotencyKey: key() }))).toMatchObject({ id: book, changed: true });
+    expect(json(await tool("archive_cash_book", { cashBookId: book, idempotencyKey: key() }))).toMatchObject({ changed: false });
     expect((await tool("reverse_cash_entry", { cashBookId: "gibt-es-nicht", cashEntryId: e.id as string, reason: REASON, idempotencyKey: key() })).isError).toBe(true);
     expect((await tool("list_cash_entries", { cashBookId: "gibt-es-nicht" })).isError).toBe(true);
   });

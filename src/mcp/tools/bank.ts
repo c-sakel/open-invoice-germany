@@ -208,7 +208,7 @@ export function registerBankTools(server: McpServer, ctx: McpToolsContext): void
     "ignore_bank_transaction",
     {
       title: "Bankumsatz ignorieren",
-      description: "Markiert einen offenen oder teilweise zugeordneten Umsatz mit Grund als ignoriert (keine Buchung). Eine Rückbuchung (RETURN) wird so mit Grund als erledigt markiert (RETURN_DONE, ohne Gegenbuchung).",
+      description: "Markiert einen offenen oder teilweise zugeordneten Umsatz mit Grund als ignoriert (keine Buchung). Eine Rückbuchung (RETURN) wird so mit Grund als erledigt markiert (RETURN_DONE, ohne Gegenbuchung). reason: 3 bis 500 Zeichen. Bei eingeschalteter Buchhaltung ist zusätzlich reasonCode Pflicht (DUPLICATE, NOT_RELEVANT oder OTHER); der Umsatz bleibt ungebucht und erscheint im Periodenhinweis (ignoredBankTransactions).",
       inputSchema: { transactionId: txId, ...bankIgnoreInputSchema.shape },
     },
     async ({ transactionId, ...body }): Promise<Result> => {

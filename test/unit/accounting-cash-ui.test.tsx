@@ -215,7 +215,7 @@ describe("Zeitnähe und Perioden", () => {
       <PeriodTable
         year={2473}
         enabled
-        rows={[{ year: 2473, month: 3, status: "OPEN", handedOver: false, handedOverDay: null, supplementOpen: false, reopenReason: null, openTasks: 0, blockedTasks: 0, unbookedDocuments: 0, openBankTransactions: 4, missingReceipts: 2 }]}
+        rows={[{ year: 2473, month: 3, status: "OPEN", handedOver: false, handedOverDay: null, supplementOpen: false, reopenReason: null, openTasks: 0, blockedTasks: 0, unbookedDocuments: 0, openBankTransactions: 4, ignoredBankTransactions: 0, missingReceipts: 2 }]}
       />,
     );
     expect(html).toContain("4 offene Bankumsätze");

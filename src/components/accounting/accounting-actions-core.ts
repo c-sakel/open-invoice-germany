@@ -370,6 +370,7 @@ export async function clarifyCountCore(orgId: string): Promise<{ enabled: boolea
 export interface ClosedPeriodDto {
   unbookedDocuments: number;
   openBankTransactions: number;
+  ignoredBankTransactions: number;
   missingReceipts: number;
 }
 
@@ -378,7 +379,7 @@ export async function closePeriodCore(orgId: string, actor: string, input: unkno
     const v = periodCloseSchema.parse(input);
     await assertEnabled(orgId);
     const r = await closePeriod(orgId, v.year, v.month, actor, options);
-    return { ok: true, data: { unbookedDocuments: r.unbookedDocuments, openBankTransactions: r.openBankTransactions, missingReceipts: r.missingReceipts } };
+    return { ok: true, data: { unbookedDocuments: r.unbookedDocuments, openBankTransactions: r.openBankTransactions, ignoredBankTransactions: r.ignoredBankTransactions, missingReceipts: r.missingReceipts } };
   } catch (e) {
     return failure(e, "Periode schließen");
   }

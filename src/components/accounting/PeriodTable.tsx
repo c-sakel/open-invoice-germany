@@ -78,6 +78,7 @@ function PeriodRow({ row, enabled }: { row: PeriodRowDto; enabled: boolean }) {
       const hints = [
         r.data.unbookedDocuments > 0 ? `${r.data.unbookedDocuments} Beleg(e) sind noch nicht gebucht` : null,
         r.data.openBankTransactions > 0 ? `${r.data.openBankTransactions} Bankumsatz/-umsätze sind noch nicht zugeordnet` : null,
+        r.data.ignoredBankTransactions > 0 ? `${r.data.ignoredBankTransactions} Bankumsatz/-umsätze sind ignoriert und nicht gebucht` : null,
         r.data.missingReceipts > 0 ? `${r.data.missingReceipts} Buchung(en) mit Belegpflicht haben noch keinen Beleg` : null,
       ].filter((h): h is string => h !== null);
       return { ok: true, info: hints.length > 0 ? `Geschlossen. Hinweis zu diesem Monat: ${hints.join("; ")}.` : "Geschlossen." };
@@ -127,10 +128,15 @@ function PeriodRow({ row, enabled }: { row: PeriodRowDto; enabled: boolean }) {
       </td>
       <td className="px-4 py-2.5">{row.unbookedDocuments > 0 ? <span className="text-stamp">{`${row.unbookedDocuments} ungebucht`}</span> : <span className="text-ink-muted">alle gebucht</span>}</td>
       <td className="space-y-0.5 px-4 py-2.5">
-        {row.openBankTransactions === 0 && row.missingReceipts === 0 && <span className="text-ink-muted">keine Hinweise</span>}
+        {row.openBankTransactions === 0 && row.ignoredBankTransactions === 0 && row.missingReceipts === 0 && <span className="text-ink-muted">keine Hinweise</span>}
         {row.openBankTransactions > 0 && (
           <Link href="/bankabgleich" className="block font-medium text-stamp hover:underline">
             {`${row.openBankTransactions} offene ${row.openBankTransactions === 1 ? "Bankumsatz" : "Bankumsätze"}`}
+          </Link>
+        )}
+        {row.ignoredBankTransactions > 0 && (
+          <Link href="/bankabgleich" className="block text-ink-muted hover:underline">
+            {`${row.ignoredBankTransactions} ${row.ignoredBankTransactions === 1 ? "ignorierter Umsatz" : "ignorierte Umsätze"} (nicht gebucht)`}
           </Link>
         )}
         {row.missingReceipts > 0 && (

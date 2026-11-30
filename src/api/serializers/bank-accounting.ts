@@ -1,7 +1,7 @@
 /**
  * Serialisierer der Bank- und Kassenressourcen der Buchhaltung (`/api/v1/BankTransaction/{id}/...`,
  * `/api/v1/Accounting/{MoneyAccount,BankRule,CashBook,...}`). Geld nur als Integer-Cent, Tage als reines Datum
- * (Berliner Kalendertag), Zeitstempel ISO 8601. IBANs nur maskiert; Verwendungszwecke und Gegenkonten kommen nie vor.
+ * (Berliner Kalendertag), Zeitstempel ISO 8601. IBANs nur maskiert; Verwendungszwecke und Gegenkonto-IBANs kommen nie vor.
  */
 import "../openapi-zod-init"; // MUSS vor jedem z.object()-Aufruf hier stehen
 import { z } from "zod";
