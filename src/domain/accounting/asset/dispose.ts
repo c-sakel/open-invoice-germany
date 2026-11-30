@@ -27,6 +27,7 @@ import { cleanActor, parseOrValidation, resolveNow, type WriteOptions } from "..
 import { assertBookableWithinTx } from "../journal/bookable";
 import { writeJournalEntryWithinTx } from "../journal/write";
 import {
+  assetBasis,
   assetDay,
   depreciationEventKey,
   disposalEventKey,
@@ -120,7 +121,9 @@ export async function disposeFixedAsset(orgId: string, assetId: string, raw: unk
 
       const { asset, events } = await loadAssetWithinTx(tx, orgId, id);
       if (statusOf(events) !== "ACTIVE") throw new AccountingError("ASSET_STATE");
-      if (day.getTime() < asset.acquisitionDate.getTime()) throw new AccountingError("ASSET_STATE");
+      // Abgang frühestens am Anschaffungstag, beim Altbestand frühestens am Übernahmetag.
+      const startDate = asset.method === "POOL" ? asset.acquisitionDate : assetBasis(planFacts(asset)).startDate;
+      if (day.getTime() < startDate.getTime()) throw new AccountingError("ASSET_STATE");
       assertNotFuture(input.date, now);
       const disposalMonth = { year: berlinParts(day).year, month: berlinParts(day).month };
       const year = disposalMonth.year;

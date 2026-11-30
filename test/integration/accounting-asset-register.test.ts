@@ -62,7 +62,7 @@ beforeAll(async () => {
   ids.opening = (
     await createFixedAsset(
       r.orgId,
-      { source: "OPENING", openingBookValueCents: 50_000, openingRemainingMonths: 7, ledgerAccountId: await accountId(r.orgId, 420), acquisitionDate: "2477-01-01", name: "Altbestand", group: "OFFICE", method: "LINEAR", usefulLifeMonths: 60, idempotencyKey: key() },
+      { source: "OPENING", costCents: 150_000, openingBookValueCents: 50_000, openingRemainingMonths: 7, ledgerAccountId: await accountId(r.orgId, 420), acquisitionDate: "2477-01-01", name: "Altbestand", group: "OFFICE", method: "LINEAR", usefulLifeMonths: 60, idempotencyKey: key() },
       "tester",
       opts,
     )
@@ -99,7 +99,7 @@ describe("Anlagenverzeichnis 2477", () => {
     expect(by(ids.cancelled!)).toBeUndefined();
     expect(by(ids.office!)).toMatchObject({ acquisitionDate: "2477-03-10", costCents: 100_000, bookValueStartCents: 0, additionsCents: 100_000, depreciationCents: 27_778, plannedDepreciationCents: 27_778, disposalCents: 0, bookValueEndCents: 72_222, disposal: null });
     expect(by(ids.car!)).toMatchObject({ group: "VEHICLE", additionsCents: 2_400_000, depreciationCents: 233_333, bookValueEndCents: 2_166_667 });
-    expect(by(ids.opening!)).toMatchObject({ source: "OPENING", costCents: 50_000, depreciationCents: 50_000, bookValueEndCents: 0 });
+    expect(by(ids.opening!)).toMatchObject({ source: "OPENING", costCents: 150_000, openingDate: "2477-01-01", openingBookValueCents: 50_000, bookValueStartCents: 50_000, additionsCents: 0, depreciationCents: 50_000, bookValueEndCents: 0 });
     expect(by(ids.sold!)).toMatchObject({ depreciationCents: 13_333, disposalCents: 106_667, bookValueEndCents: 0, disposal: { date: "2477-05-20", kind: "SALE" } });
     expect(by(ids.gwg!)).toMatchObject({ method: "GWG", depreciationCents: 60_000, bookValueEndCents: 0 });
     expect(by(ids.gwgSmall!)).toMatchObject({ method: "GWG", depreciationCents: 0, plannedDepreciationCents: 20_000, bookValueEndCents: 20_000 });
@@ -109,15 +109,16 @@ describe("Anlagenverzeichnis 2477", () => {
   it("AVEÜR 2026: Gruppen Büro und Kfz (ohne GWG), Summe AfA beweglich, Sammelposten leer", async () => {
     const reg = await assetRegister(r.orgId, 2477, { formYear: 2026 });
     expect(reg.formYearMissing).toBe(false);
-    // Büroausstattung (Zeilen 48–54): AK 1.000 + 500 + 1.200; AfA 277,78 + 500 + 133,33; Abgang 1.066,67.
-    expect([48, 49, 50, 51, 52, 53, 54].map((n) => line(reg, n))).toEqual([270_000, 0, 270_000, 0, 91_111, 106_667, 72_222]);
+    // Büroausstattung (Zeilen 48–54): AK 1.000 + 1.500 (Altbestand, echte AK) + 1.200; Buchwert Beginn = Restbuchwert des
+    // Altbestands im Übernahmejahr (kein Zugang); AfA 277,78 + 500 + 133,33; Abgang 1.066,67.
+    expect([48, 49, 50, 51, 52, 53, 54].map((n) => line(reg, n))).toEqual([370_000, 50_000, 220_000, 0, 91_111, 106_667, 72_222]);
     // Kfz (Zeilen 40–46).
     expect([40, 41, 42, 43, 44, 45, 46].map((n) => line(reg, n))).toEqual([2_400_000, 0, 2_400_000, 0, 233_333, 0, 2_166_667]);
     expect([34, 35, 36, 37, 38, 39].map((n) => line(reg, n))).toEqual([0, 0, 0, 0, 0, 0]);
     expect(line(reg, 63)).toBe(91_111 + 233_333);
     expect(reg.aveuer?.find((x) => x.line === 63)).toMatchObject({ kz: 490, kind: "TOTAL_DEPRECIATION_MOVABLE" });
     expect([64, 65, 66, 82].map((n) => line(reg, n))).toEqual([0, 0, 0, 0]);
-    expect(reg.groups.OFFICE).toEqual({ beginCents: 0, additionsCents: 270_000, afaCents: 91_111, disposalsCents: 106_667, endCents: 72_222 });
+    expect(reg.groups.OFFICE).toEqual({ beginCents: 50_000, additionsCents: 220_000, afaCents: 91_111, disposalsCents: 106_667, endCents: 72_222 });
     expect(reg.groups.total.afaCents).toBe(91_111 + 233_333);
   });
 
@@ -141,7 +142,29 @@ describe("Anlagenverzeichnis 2477", () => {
     const reg = await assetRegister(r.orgId, 2478, { formYear: 2026 });
     expect(reg.assets.find((a) => a.id === ids.sold)).toBeUndefined();
     expect(reg.assets.find((a) => a.id === ids.office)).toMatchObject({ bookValueStartCents: 72_222, additionsCents: 0, depreciationCents: 0, plannedDepreciationCents: 33_333 });
-    expect([48, 49, 50].map((n) => line(reg, n))).toEqual([150_000, 72_222, 0]);
+    expect([48, 49, 50].map((n) => line(reg, n))).toEqual([250_000, 72_222, 0]);
+  });
+});
+
+describe("Altbestand (Ruling P8)", () => {
+  it("Kauf 05/2024 für 1.200,00, Übernahme 09/2026 mit 500,00: Verzeichnis mit echten AK, AVEÜR Buchwert zu Beginn statt Zugang", async () => {
+    const alt = await setupAccountingOrg({ year: 2027, start: "2026-09-01", enabled: true, name: "Verzeichnis Altbestand" });
+    const altNow = new Date("2027-06-15T08:00:00.000Z");
+    const a = await createFixedAsset(
+      alt.orgId,
+      { source: "OPENING", costCents: 120_000, openingBookValueCents: 50_000, openingRemainingMonths: 7, ledgerAccountId: await accountId(alt.orgId, 420), acquisitionDate: "2024-05-10", name: "Altbestand 2024", group: "OFFICE", method: "LINEAR", usefulLifeMonths: 60, idempotencyKey: key() },
+      "tester",
+      { now: altNow },
+    );
+    await bookDepreciation(alt.orgId, a.asset.id, 2026, 28_571, altNow);
+    const reg = await assetRegister(alt.orgId, 2026, { formYear: 2026 });
+    expect(reg.assets).toEqual([
+      expect.objectContaining({ acquisitionDate: "2024-05-10", costCents: 120_000, openingDate: "2026-09-01", openingBookValueCents: 50_000, bookValueStartCents: 50_000, additionsCents: 0, depreciationCents: 28_571, plannedDepreciationCents: 28_571, bookValueEndCents: 21_429 }),
+    ]);
+    expect([48, 49, 50, 51, 52, 53, 54].map((n) => line(reg, n))).toEqual([120_000, 50_000, 0, 0, 28_571, 0, 21_429]);
+    const next = await assetRegister(alt.orgId, 2027, { formYear: 2026 });
+    expect(next.assets[0]).toMatchObject({ bookValueStartCents: 21_429, additionsCents: 0, plannedDepreciationCents: 21_429 });
+    expect((await assetRegister(alt.orgId, 2025, { formYear: 2026 })).assets).toEqual([]);
   });
 });
 

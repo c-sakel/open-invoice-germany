@@ -167,7 +167,7 @@ export const ACCOUNTING_ERROR_MESSAGES: Readonly<Record<AccountingErrorCode, str
   ASSET_LIMIT: "Der Betrag liegt außerhalb der Grenzen für diese Abschreibungsmethode.",
   POOL_ELECTION_CONFLICT: "Im selben Wirtschaftsjahr kann nicht gleichzeitig ein Sammelposten und die Sofortabschreibung geringwertiger Wirtschaftsgüter über 250 EUR gewählt werden.",
   ASSET_LINE_INVALID: "Die Buchungszeile kann nicht als Anlagegut übernommen werden.",
-  ASSET_LINE_TAKEN: "Zu dieser Buchungszeile existiert bereits ein Anlagegut.",
+  ASSET_LINE_TAKEN: "Zu dieser Buchungszeile existiert bereits ein Anlagegut. Erst das Anlagegut stornieren.",
   ASSET_ACCOUNT_MISSING: "Für das Anlagegut fehlt ein Konto der Art Anlagevermögen.",
   ASSET_VIA_ASSETS: "Buchungen aus der Anlagenbuchhaltung werden nur über die Anlagen gegengebucht.",
   DEPRECIATION_EXISTS: "Die Abschreibung für dieses Anlagegut und Jahr ist bereits gebucht.",

@@ -8,6 +8,7 @@ import { AccountingError } from "@/domain/accounting/errors";
 import { validateEntryDraft } from "@/domain/accounting/journal/draft";
 import {
   ASSET_ACCOUNTS,
+  assetBasis,
   assetDay,
   assetHint,
   cancelEventKey,
@@ -136,6 +137,7 @@ describe("Plan je Gut und Schlüssel", () => {
     usefulLifeMonths: 36,
     openingBookValueCents: null,
     openingRemainingMonths: null,
+    openingDate: null,
     poolYear: null,
   };
 
@@ -146,7 +148,8 @@ describe("Plan je Gut und Schlüssel", () => {
       { year: 2479, amountCents: 40_000 },
       { year: 2480, amountCents: 6_667 },
     ]);
-    expect(plannedYears({ ...base, source: "OPENING", costCents: 50_000, openingBookValueCents: 50_000, openingRemainingMonths: 7, acquisitionDate: assetDay("2477-09-01") })).toEqual([
+    // Altbestand: Kauf 05/2474 für 1.200,00, Übernahme 01.09.2477 mit Restbuchwert 500,00; Basis und Beginn aus der Übernahme.
+    expect(plannedYears({ ...base, source: "OPENING", costCents: 120_000, openingBookValueCents: 50_000, openingRemainingMonths: 7, acquisitionDate: assetDay("2474-05-10"), openingDate: assetDay("2477-09-01") })).toEqual([
       { year: 2477, amountCents: 28_571 },
       { year: 2478, amountCents: 21_429 },
     ]);
@@ -154,6 +157,9 @@ describe("Plan je Gut und Schlüssel", () => {
     expect(plannedYears({ ...base, method: "POOL", costCents: 33_333, usefulLifeMonths: null, poolYear: 2477 }).map((y) => y.amountCents)).toEqual([6_667, 6_666, 6_667, 6_666, 6_667]);
     expect(monthlySchedule({ ...base, method: "POOL", usefulLifeMonths: null })).toBeNull();
     expectCode(() => monthlySchedule({ ...base, usefulLifeMonths: null }), "ASSET_STATE");
+    expectCode(() => monthlySchedule({ ...base, source: "OPENING", openingBookValueCents: 1, openingRemainingMonths: 1, openingDate: null }), "ASSET_STATE");
+    expect(assetBasis({ ...base, source: "OPENING", openingBookValueCents: 50_000, openingRemainingMonths: 7, openingDate: assetDay("2477-09-01") })).toEqual({ basisCents: 50_000, startDate: assetDay("2477-09-01") });
+    expect(assetBasis(base)).toEqual({ basisCents: 120_000, startDate: base.acquisitionDate });
   });
 
   it("Ereignisschlüssel und Tage", () => {

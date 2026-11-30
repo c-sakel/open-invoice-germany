@@ -13,11 +13,16 @@ import { disposeFixedAsset } from "@/domain/accounting/asset/dispose";
 import { cancelFixedAsset } from "@/domain/accounting/asset/cancel";
 import { getAsset, listAssetCandidates, listAssets } from "@/domain/accounting/asset/read";
 import { undoBankAssignment } from "@/domain/accounting/bank/assign";
-import { addCashEntry } from "@/domain/accounting/cash/entry";
+import { addCashEntry, reverseCashEntry } from "@/domain/accounting/cash/entry";
+import { createManualEntry, reverseJournalEntry } from "@/domain/accounting/manual-entry";
+import { reverseIncomingBooking } from "@/domain/accounting/incoming/book";
+import { bookedIncomingFixture } from "../helpers/accounting-incoming";
+import { writeJournalEntryWithinTx } from "@/domain/accounting/journal/write";
+import { assetDay } from "@/domain/accounting/posting/asset";
 import { createCashBook } from "@/domain/accounting/cash/book";
 import { verifyOrgChain } from "@/domain/audit/verify-chain";
 import { setupAccountingOrg } from "../helpers/accounting";
-import { closeMonth, linesOf, mkBankAccountingOrg, reopenMonth, type BankAccountingOrg } from "../helpers/bank-accounting";
+import { closeMonth, linesOf, mkBankAccountingOrg, mkMoneyAccount, reopenMonth, type BankAccountingOrg } from "../helpers/bank-accounting";
 import { accountId, addFiscalYear, bookDepreciation, buyAssetViaBank } from "../helpers/accounting-asset";
 
 const NOW = new Date("2477-06-15T08:00:00.000Z");
@@ -64,6 +69,13 @@ const manual = async (org: { orgId: string }, extra: Record<string, unknown> = {
 });
 
 const reason = "Gerät an Dritten verkauft";
+let book: string | null = null;
+/** Ein Kassenbuch je Firma (Kassenkonto der Buchungsregeln). */
+async function cashBook(): Promise<string> {
+  book ??= (await createCashBook(o.orgId, { name: "Kasse Anlagen" }, "tester", opts)).id;
+  return book;
+}
+
 const entryCount = (orgId: string) => dbInternal.journalEntry.count({ where: { orgId } });
 
 beforeAll(async () => {
@@ -137,6 +149,32 @@ describe("Anlagegut aus einer Buchungszeile (D8)", () => {
     expect((await listAssetCandidates(o.orgId)).map((c) => c.lineId)).not.toContain(buy.assetLineId);
   });
 
+  it("Saldenvortrag (Herkunft IMPORT) auf einem Anlagekonto ist kein Kandidat und keine Anschaffung", async () => {
+    const entry = await dbInternal.$transaction((tx) =>
+      writeJournalEntryWithinTx(
+        tx,
+        o.orgId,
+        {
+          origin: "IMPORT",
+          documentDate: assetDay("2477-01-02"),
+          bookingDate: assetDay("2477-01-02"),
+          text: "Saldenvortrag Anlagen",
+          reason: "Saldenvortrag aus der Vorbuchhaltung",
+          idempotencyKey: key(),
+          lines: [
+            { accountNumber: 420, side: "D", amountCents: 70_000 },
+            { accountNumber: 9000, side: "C", amountCents: 70_000 },
+          ],
+        },
+        { actor: "tester", now: NOW },
+      ),
+    );
+    const line = await dbInternal.journalLine.findFirstOrThrow({ where: { entryId: entry.id, side: "D" }, select: { id: true, euerKey: true } });
+    expect(line.euerKey).toBe("NEUTRAL_ANLAGE");
+    expect((await listAssetCandidates(o.orgId)).map((c) => c.lineId)).not.toContain(line.id);
+    expect(await code(createFixedAsset(o.orgId, fromLine(line.id), "tester", opts))).toBe("ASSET_LINE_INVALID");
+  });
+
   it("Anschaffungstag: Vorgabe Belegdatum, änderbar um höchstens 366 Tage, nie in der Zukunft", async () => {
     const buy = await buyAssetViaBank(o, { day: "2477-04-02", grossCents: 23_800, now: NOW });
     expect(await code(createFixedAsset(o.orgId, fromLine(buy.assetLineId, { method: "GWG", usefulLifeMonths: undefined, acquisitionDate: "2478-04-04" }), "tester", opts))).toBe("VALIDATION");
@@ -179,32 +217,65 @@ describe("von Hand und Altbestand", () => {
     expect(await code(createFixedAsset(p.orgId, await manual(p, { method: "POOL", usefulLifeMonths: undefined, costCents: 50_000, ledgerAccountId: acc }), "tester", opts))).toBe("POOL_ELECTION_CONFLICT");
   });
 
-  it("Altbestand: Eröffnung D Anlagekonto / C Saldenvorträge (IMPORT, asset-opening), Restmonate, nur linear, ab Buchführungsbeginn", async () => {
+  it("Altbestand (Ruling P8): Kauf 05/2024 für 1.200,00, Übernahme 09/2026 mit Restbuchwert 500,00 und 7 Restmonaten", async () => {
+    const alt = await setupAccountingOrg({ year: 2027, start: "2026-09-01", enabled: true, name: "Anlagen Altbestand" });
+    const altOpts = { now: new Date("2027-06-15T08:00:00.000Z") };
     const base = {
       source: "OPENING",
+      costCents: 120_000,
       openingBookValueCents: 50_000,
       openingRemainingMonths: 7,
-      ledgerAccountId: await accountId(o.orgId, 420),
-      acquisitionDate: "2477-01-01",
+      ledgerAccountId: await accountId(alt.orgId, 420),
+      acquisitionDate: "2024-05-10",
       name: "Altbestand Muster",
       group: "OFFICE",
       method: "LINEAR",
       usefulLifeMonths: 60,
     };
-    const r = await createFixedAsset(o.orgId, { ...base, idempotencyKey: key() }, "tester", opts);
-    expect(r.asset).toMatchObject({ source: "OPENING", costCents: 50_000, openingBookValueCents: 50_000, openingRemainingMonths: 7 });
-    expect(r.asset.plan.map((p) => [p.year, p.plannedCents])).toEqual([[2477, 50_000]]);
-    const entry = await dbInternal.journalEntry.findUniqueOrThrow({ where: { id: r.asset.openingEntryId! }, select: { origin: true, originKey: true, reason: true } });
-    expect(entry).toEqual({ origin: "IMPORT", originKey: `IMPORT:asset-opening:${r.asset.id}`, reason: "Eröffnungsbuchung Altbestand Anlagegut" });
+    const r = await createFixedAsset(alt.orgId, { ...base, idempotencyKey: key() }, "tester", altOpts);
+    expect(r.asset).toMatchObject({
+      source: "OPENING",
+      acquisitionDate: "2024-05-10",
+      costCents: 120_000,
+      openingBookValueCents: 50_000,
+      openingRemainingMonths: 7,
+      openingDate: "2026-09-01",
+      bookValueCents: 50_000,
+    });
+    // Rest-AfA aus dem Restbuchwert ab dem Übernahmemonat: September bis Dezember 2026 = 4/7.
+    expect(r.asset.plan.map((p) => [p.year, p.plannedCents])).toEqual([
+      [2026, 28_571],
+      [2027, 21_429],
+    ]);
+    const entry = await dbInternal.journalEntry.findUniqueOrThrow({ where: { id: r.asset.openingEntryId! }, select: { origin: true, originKey: true, reason: true, bookingDate: true } });
+    expect(entry).toMatchObject({ origin: "IMPORT", originKey: `IMPORT:asset-opening:${r.asset.id}`, reason: "Eröffnungsbuchung Altbestand Anlagegut" });
+    expect(entry.bookingDate.toISOString()).toBe("2026-08-31T22:00:00.000Z");
     expect(await linesOf(r.asset.openingEntryId!)).toEqual([
       [420, "D", 50_000],
       [9000, "C", 50_000],
     ]);
-    expect((await listAssetCandidates(o.orgId)).some((c) => c.journalEntryId === r.asset.openingEntryId)).toBe(false);
+    expect((await listAssetCandidates(alt.orgId)).some((c) => c.journalEntryId === r.asset.openingEntryId)).toBe(false);
+    const log = await dbInternal.changeLog.findFirstOrThrow({ where: { orgId: alt.orgId, entity: "FIXED_ASSET", entityId: r.asset.id, action: "CREATE" }, select: { diffJson: true } });
+    expect(JSON.parse(log.diffJson)).toMatchObject({ costCents: 120_000, acquisitionDate: "2024-05-10", openingBookValueCents: 50_000, openingDate: "2026-09-01" });
 
-    expect(await code(createFixedAsset(o.orgId, { ...base, acquisitionDate: "2476-12-31", idempotencyKey: key() }, "tester", opts))).toBe("BEFORE_START");
-    expect(await code(createFixedAsset(o.orgId, { ...base, method: "GWG", usefulLifeMonths: undefined, idempotencyKey: key() }, "tester", opts))).toBe("VALIDATION");
-    expect(await code(createFixedAsset(o.orgId, { ...base, openingRemainingMonths: 61, idempotencyKey: key() }, "tester", opts))).toBe("VALIDATION");
+    // Gewählter Übernahmemonat: 1. des Monats, Rest-AfA ab dort; vor dem Beginn -> BEFORE_START.
+    const oct = await createFixedAsset(alt.orgId, { ...base, takeoverMonth: "2026-10", idempotencyKey: key() }, "tester", altOpts);
+    expect(oct.asset).toMatchObject({ openingDate: "2026-10-01" });
+    expect(oct.asset.plan[0]).toEqual({ year: 2026, plannedCents: 21_429, bookedCents: 0 });
+    expect(await code(createFixedAsset(alt.orgId, { ...base, takeoverMonth: "2026-08", idempotencyKey: key() }, "tester", altOpts))).toBe("BEFORE_START");
+    // Anschaffung nach dem Übernahmetag, Restbuchwert über den Anschaffungskosten, Methode, Restmonate.
+    expect(await code(createFixedAsset(alt.orgId, { ...base, acquisitionDate: "2026-09-02", idempotencyKey: key() }, "tester", altOpts))).toBe("VALIDATION");
+    expect(await code(createFixedAsset(alt.orgId, { ...base, costCents: 49_999, idempotencyKey: key() }, "tester", altOpts))).toBe("VALIDATION");
+    expect(await code(createFixedAsset(alt.orgId, { ...base, method: "GWG", usefulLifeMonths: undefined, idempotencyKey: key() }, "tester", altOpts))).toBe("VALIDATION");
+    expect(await code(createFixedAsset(alt.orgId, { ...base, openingRemainingMonths: 61, idempotencyKey: key() }, "tester", altOpts))).toBe("VALIDATION");
+    // Abgang frühestens am Übernahmetag.
+    expect(await code(disposeFixedAsset(alt.orgId, r.asset.id, { date: "2026-08-31", kind: "SCRAP", reason, idempotencyKey: key() }, "tester", altOpts))).toBe("ASSET_STATE");
+
+    // Eröffnung nie über den allgemeinen Journal-Storno, nur über das Storno des Anlageguts.
+    expect(await code(reverseJournalEntry(alt.orgId, r.asset.openingEntryId!, { reason: "Eröffnung falsch erfasst" }, "tester", altOpts))).toBe("ASSET_VIA_ASSETS");
+    const c = await cancelFixedAsset(alt.orgId, r.asset.id, { reason: "Eröffnung falsch erfasst", idempotencyKey: key() }, "tester", altOpts);
+    expect(c.reversalEntryId).not.toBeNull();
+    expect((await verifyOrgChain(alt.orgId, "UI")).valid).toBe(true);
   });
 });
 
@@ -238,13 +309,55 @@ describe("Storno", () => {
     expect(await code(undo())).toBe("OK");
   });
 
-  it("Altbestand: Eröffnung wird storniert; mit aktiver AfA -> DEPRECIATION_EXISTS", async () => {
-    const r = await createFixedAsset(
+  it("Storno gesperrt auch für Kassenstorno, Beleg-Storno und Handbuchungs-Storno (ASSET_LINE_TAKEN), nach Storno des Anlageguts frei", async () => {
+    const withAsset = async (entryId: string) => {
+      const line = await dbInternal.journalLine.findFirstOrThrow({ where: { entryId, side: "D", ledgerAccount: { kind: "ASSET" } }, select: { id: true } });
+      return (await createFixedAsset(o.orgId, fromLine(line.id, { method: "GWG", usefulLifeMonths: undefined }), "tester", opts)).asset.id;
+    };
+    const cancel = (id: string) => cancelFixedAsset(o.orgId, id, { reason: "Kauf wird rückgängig gemacht", idempotencyKey: key() }, "tester", opts);
+
+    // Kasse
+    const book = await cashBook();
+    await addCashEntry(o.orgId, { cashBookId: book, date: "2477-03-01", direction: "IN", amountCents: 100_000, categoryKey: "PRIVATEINLAGE", text: "Einlage", idempotencyKey: key() }, "tester", opts);
+    const cash = await addCashEntry(o.orgId, { cashBookId: book, date: "2477-03-03", direction: "OUT", amountCents: 35_700, categoryKey: "ANLAGE_BUEROEINRICHTUNG", text: "Stuhl bar", idempotencyKey: key() }, "tester", opts);
+    const cashAsset = await withAsset(cash.journalEntryId);
+    const revCash = () => reverseCashEntry(o.orgId, { cashEntryId: cash.id, reason: "Falsch erfasst, Storno", idempotencyKey: key() }, "tester", opts);
+    expect(await code(revCash())).toBe("ASSET_LINE_TAKEN");
+    await cancel(cashAsset);
+    expect(await code(revCash())).toBe("OK");
+
+    // Eingangsbeleg (bezahlt gebucht, Geldkonto ohne IBAN)
+    const direct = await mkMoneyAccount(o.orgId, 1290, null);
+    const inc = await bookedIncomingFixture({ orgId: o.orgId, year: 2477, mode: "PAID", moneyAccountNumber: direct, lines: [{ categoryKey: "ANLAGE_BUEROEINRICHTUNG", netCents: 40_000, taxCode: "VST19" }], now: NOW });
+    const incAsset = await withAsset(inc.entryId);
+    const revInc = () => reverseIncomingBooking(o.orgId, inc.incomingId, { reason: "Beleg falsch gebucht" }, "tester", opts);
+    expect(await code(revInc())).toBe("ASSET_LINE_TAKEN");
+    await cancel(incAsset);
+    expect(await code(revInc())).toBe("OK");
+
+    // Handbuchung
+    const manualEntry = await createManualEntry(
       o.orgId,
-      { source: "OPENING", openingBookValueCents: 30_000, openingRemainingMonths: 12, ledgerAccountId: await accountId(o.orgId, 420), acquisitionDate: "2477-02-01", name: "Altbestand Storno", group: "OFFICE", method: "LINEAR", usefulLifeMonths: 36, idempotencyKey: key() },
+      { mode: "CATEGORY", categoryKey: "ANLAGE_BUEROEINRICHTUNG", flow: "OUT", grossCents: 47_600, moneyAccountNumber: direct, date: "2477-03-04", text: "Regal per Handbuchung", reason: "Beleg liegt in Papierform vor", idempotencyKey: key() },
       "tester",
       opts,
     );
+    const manualAsset = await withAsset(manualEntry.id);
+    const revManual = () => reverseJournalEntry(o.orgId, manualEntry.id, { reason: "Handbuchung falsch erfasst" }, "tester", opts);
+    expect(await code(revManual())).toBe("ASSET_LINE_TAKEN");
+    await cancel(manualAsset);
+    expect(await code(revManual())).toBe("OK");
+  });
+
+  it("Altbestand: Eröffnung wird storniert; mit aktiver AfA -> DEPRECIATION_EXISTS", async () => {
+    const r = await createFixedAsset(
+      o.orgId,
+      { source: "OPENING", costCents: 90_000, openingBookValueCents: 30_000, openingRemainingMonths: 12, takeoverMonth: "2477-02", ledgerAccountId: await accountId(o.orgId, 420), acquisitionDate: "2475-02-01", name: "Altbestand Storno", group: "OFFICE", method: "LINEAR", usefulLifeMonths: 36, idempotencyKey: key() },
+      "tester",
+      opts,
+    );
+    expect(r.asset).toMatchObject({ acquisitionDate: "2475-02-01", openingDate: "2477-02-01" });
+    expect(await code(reverseJournalEntry(o.orgId, r.asset.openingEntryId!, { reason: "Doppelt übernommen" }, "tester", opts))).toBe("ASSET_VIA_ASSETS");
     const c = await cancelFixedAsset(o.orgId, r.asset.id, { reason: "Doppelt übernommen", idempotencyKey: key() }, "tester", opts);
     const rev = await dbInternal.journalEntry.findUniqueOrThrow({ where: { id: c.reversalEntryId! }, select: { reversesEntryId: true, originKey: true } });
     expect(rev).toEqual({ reversesEntryId: r.asset.openingEntryId, originKey: `REV:${r.asset.openingEntryId}` });
@@ -393,7 +506,7 @@ describe("Stammtext, Lesen, Kasse, Schutz", () => {
   });
 
   it("Kasse: Anlagenkauf als Ausgabe mit Hinweis, als Einnahme -> BANK_DIRECTION_MISMATCH", async () => {
-    const book = (await createCashBook(o.orgId, { name: "Kasse Anlagen" }, "tester", opts)).id;
+    const book = await cashBook();
     await addCashEntry(o.orgId, { cashBookId: book, date: "2477-03-01", direction: "IN", amountCents: 100_000, categoryKey: "PRIVATEINLAGE", text: "Einlage", idempotencyKey: key() }, "tester", opts);
     const raw = { cashBookId: book, date: "2477-03-02", direction: "OUT", amountCents: 35_700, categoryKey: "ANLAGE_BUEROEINRICHTUNG", text: "Stuhl bar bezahlt", idempotencyKey: key() };
     const r = await addCashEntry(o.orgId, raw, "tester", opts);

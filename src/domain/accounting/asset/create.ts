@@ -4,15 +4,16 @@
  *
  * `createFixedAsset` (Buchhaltung eingeschaltet):
  * - `LINE` (D8): Buchungszeile der Firma (sonst 404); Soll-Zeile auf einem Konto der Art ASSET mit EÜR-Schlüssel
- *   `NEUTRAL_ANLAGE`, Buchung aktiv (weder Storno noch storniert, keine Eröffnung) -> sonst `ASSET_LINE_INVALID`; je Zeile
+ *   `NEUTRAL_ANLAGE`, Buchung aktiv (weder Storno noch storniert, nicht Herkunft IMPORT) -> sonst `ASSET_LINE_INVALID`; je Zeile
  *   höchstens ein Anlagegut (`ASSET_LINE_TAKEN`). Anschaffungskosten = Zeilenbetrag, Konto = Zeilenkonto, Anschaffungstag
  *   Vorgabe Belegdatum, änderbar um höchstens 366 Tage.
  * - `MANUAL`: Konto der Firma der Art ASSET, nicht archiviert (`ASSET_ACCOUNT_MISSING`); keine Buchung (der Kauf ist
  *   anderweitig gebucht).
- * - `OPENING` (Altbestand, nur linear): Übernahmetag = Anschaffungstag des Datensatzes, Restbuchwert zu Beginn des
- *   Übernahmemonats als Basis (`costCents` = Restbuchwert), Restmonate ab diesem Monat; Eröffnungsbuchung D Anlagekonto /
- *   C Saldenvorträge (Herkunft IMPORT, Schlüssel `asset-opening:<id>`).
- * - Alle: Anschaffungstag ab Buchführungsbeginn (`BEFORE_START`) und höchstens heute (`BOOKING_DATE_INVALID`),
+ * - `OPENING` (Altbestand, nur linear, Ruling P8): echtes Anschaffungsdatum (darf vor dem Buchführungsbeginn liegen, nie nach
+ *   dem Übernahmetag) und echte Anschaffungskosten (≥ Restbuchwert); Übernahmetag = Buchführungsbeginn bzw. 1. des gewählten
+ *   Übernahmemonats (≥ Beginn); Restbuchwert zum Übernahmetag als AfA-Basis, Restmonate ab dem Übernahmemonat; Eröffnungsbuchung
+ *   am Übernahmetag D Anlagekonto / C Saldenvorträge (Herkunft IMPORT, Schlüssel `asset-opening:<id>`).
+ * - LINE und MANUAL: Anschaffungstag ab Buchführungsbeginn (`BEFORE_START`); alle: höchstens heute (`BOOKING_DATE_INVALID`),
  *   Grenzen je Methode (`ASSET_LIMIT`), Poolwahl je Wirtschaftsjahr einheitlich (`POOL_ELECTION_CONFLICT`),
  *   `poolYear` = Anschaffungsjahr (nur Sammelposten), Nummer = max + 1 je Firma. ChangeLog `FIXED_ASSET`/`CREATE`.
  * - Idempotenz: Id = SHA-256 über Firma und Schlüssel; gleicher Inhalt -> `replayed`, abweichend -> `IDEMPOTENCY_CONFLICT`.
@@ -25,7 +26,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { lockOrganization, lockRow } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
-import { berlinDateKey, berlinParts, berlinYear, berlinYearStart } from "@/lib/berlin-time";
+import { berlinDateKey, berlinMidnight, berlinParts, berlinYear, berlinYearStart } from "@/lib/berlin-time";
 import { appendChangeLog } from "@/domain/audit";
 import { canonicalize } from "@/domain/changelog";
 import { NotFoundError } from "@/domain/errors";
@@ -77,15 +78,35 @@ function sha256(value: unknown): string {
   return createHash("sha256").update(canonicalize(value), "utf8").digest("hex");
 }
 
-/** Prüfsumme eines früheren Auftrags aus dem ChangeLog-Eintrag (null: unlesbar). */
-function loggedSha(diffJson: string): string | null {
+/** Textfeld eines früheren ChangeLog-Eintrags (null: fehlt oder unlesbar). */
+function loggedField(diffJson: string, field: "requestSha256" | "idempotencyId"): string | null {
   try {
     const parsed: unknown = JSON.parse(diffJson);
-    if (typeof parsed === "object" && parsed !== null && "requestSha256" in parsed && typeof parsed.requestSha256 === "string") return parsed.requestSha256;
+    if (typeof parsed === "object" && parsed !== null && field in parsed) {
+      const v: unknown = (parsed as Record<string, unknown>)[field];
+      return typeof v === "string" ? v : null;
+    }
   } catch {
     return null;
   }
   return null;
+}
+
+/** Prüfsumme eines früheren Auftrags aus dem ChangeLog-Eintrag (null: unlesbar). */
+function loggedSha(diffJson: string): string | null {
+  return loggedField(diffJson, "requestSha256");
+}
+
+/**
+ * Übernahmetag eines Altbestands (Ruling P8): ohne Angabe der Buchführungsbeginn, sonst der 1. des Übernahmemonats; liegt er im
+ * Monat des Beginns, gilt der Beginn. Ein Monat vor dem Beginn -> BEFORE_START.
+ */
+function takeoverDay(start: Date, month: string | undefined): Date {
+  if (month === undefined) return start;
+  const first = berlinMidnight(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 1);
+  const startMonth = berlinMidnight(berlinParts(start).year, berlinParts(start).month, 1);
+  if (first.getTime() < startMonth.getTime()) throw new AccountingError("BEFORE_START");
+  return first.getTime() < start.getTime() ? start : first;
 }
 
 interface Settings {
@@ -103,6 +124,8 @@ async function loadSettingsWithinTx(tx: Tx, orgId: string): Promise<Settings> {
 interface Resolved {
   costCents: number;
   acquisitionDate: Date;
+  /** Altbestand: Übernahmetag (Tag der Eröffnungsbuchung, Beginn der Rest-AfA); sonst null. */
+  openingDate: Date | null;
   ledgerAccountId: string;
   accountNumber: number;
   acquisitionLineId: string | null;
@@ -121,12 +144,12 @@ async function resolveLine(tx: Tx, orgId: string, input: Extract<FixedAssetCreat
       ledgerAccountId: true,
       ledgerAccount: { select: { kind: true } },
       fixedAsset: { select: { id: true } },
-      entry: { select: { documentDate: true, reversesEntryId: true, reversedBy: { select: { id: true } }, assetOpening: { select: { id: true } } } },
+      entry: { select: { origin: true, documentDate: true, reversesEntryId: true, reversedBy: { select: { id: true } }, assetOpening: { select: { id: true } } } },
     },
   });
   if (!line) throw new NotFoundError(ASSET_LINE_NOT_FOUND);
   const e = line.entry;
-  if (line.side !== "D" || line.ledgerAccount.kind !== "ASSET" || line.euerKey !== "NEUTRAL_ANLAGE" || e.reversesEntryId !== null || e.reversedBy !== null || e.assetOpening !== null) {
+  if (line.side !== "D" || line.ledgerAccount.kind !== "ASSET" || line.euerKey !== "NEUTRAL_ANLAGE" || e.origin === "IMPORT" || e.reversesEntryId !== null || e.reversedBy !== null || e.assetOpening !== null) {
     throw new AccountingError("ASSET_LINE_INVALID");
   }
   if (line.fixedAsset !== null) throw new AccountingError("ASSET_LINE_TAKEN");
@@ -135,7 +158,7 @@ async function resolveLine(tx: Tx, orgId: string, input: Extract<FixedAssetCreat
     acquisitionDate = assetDay(input.acquisitionDate);
     if (Math.abs(calendarIndex(acquisitionDate) - calendarIndex(e.documentDate)) > LINE_DATE_TOLERANCE_DAYS) throw new AccountingError("VALIDATION");
   }
-  return { costCents: line.amountCents, acquisitionDate, ledgerAccountId: line.ledgerAccountId, accountNumber: line.accountNumber, acquisitionLineId: line.id };
+  return { costCents: line.amountCents, acquisitionDate, openingDate: null, ledgerAccountId: line.ledgerAccountId, accountNumber: line.accountNumber, acquisitionLineId: line.id };
 }
 
 /** Anlagekonto der Firma: Art ASSET, nicht archiviert; fremde/unbekannte Id ebenfalls `ASSET_ACCOUNT_MISSING`. */
@@ -190,16 +213,23 @@ export async function createFixedAsset(orgId: string, raw: unknown, actor: strin
       } else {
         const account = await resolveAccount(tx, orgId, input.ledgerAccountId);
         resolved = {
-          costCents: input.source === "MANUAL" ? input.costCents : input.openingBookValueCents,
+          costCents: input.costCents,
           acquisitionDate: assetDay(input.acquisitionDate),
+          openingDate: input.source === "OPENING" ? takeoverDay(settings.bookkeepingStart, input.takeoverMonth) : null,
           ledgerAccountId: account.id,
           accountNumber: account.number,
           acquisitionLineId: null,
         };
       }
       const day = berlinDateKey(resolved.acquisitionDate);
-      if (resolved.acquisitionDate.getTime() < settings.bookkeepingStart.getTime()) throw new AccountingError("BEFORE_START");
-      assertNotFuture(day, now);
+      if (resolved.openingDate !== null) {
+        // Altbestand (Ruling P8): echtes Anschaffungsdatum darf vor dem Buchführungsbeginn liegen, nie nach dem Übernahmetag.
+        if (resolved.acquisitionDate.getTime() > resolved.openingDate.getTime()) throw new AccountingError("VALIDATION");
+        assertNotFuture(berlinDateKey(resolved.openingDate), now);
+      } else {
+        if (resolved.acquisitionDate.getTime() < settings.bookkeepingStart.getTime()) throw new AccountingError("BEFORE_START");
+        assertNotFuture(day, now);
+      }
 
       const method: AssetMethod = input.method;
       assertMethodLimits(method, resolved.costCents);
@@ -213,7 +243,7 @@ export async function createFixedAsset(orgId: string, raw: unknown, actor: strin
       if (input.source === "OPENING") {
         const accounts = await loadAssetLedgerWithinTx(tx, orgId);
         assetAccountNumber(resolved.accountNumber, accounts);
-        const draft = planOpening({ assetId: id, assetNumber: number, accountNumber: resolved.accountNumber, bookValueCents: input.openingBookValueCents, day: resolved.acquisitionDate, accounts });
+        const draft = planOpening({ assetId: id, assetNumber: number, accountNumber: resolved.accountNumber, bookValueCents: input.openingBookValueCents, day: resolved.openingDate ?? resolved.acquisitionDate, accounts });
         const entry = await writeJournalEntryWithinTx(tx, orgId, draft, { actor: who, now });
         openingEntryId = entry.id;
       }
@@ -260,7 +290,9 @@ export async function createFixedAsset(orgId: string, raw: unknown, actor: strin
           usefulLifeMonths: input.usefulLifeMonths ?? null,
           acquisitionLineId: resolved.acquisitionLineId,
           openingEntryId,
+          openingBookValueCents: input.source === "OPENING" ? input.openingBookValueCents : null,
           openingRemainingMonths: input.source === "OPENING" ? input.openingRemainingMonths : null,
+          openingDate: resolved.openingDate === null ? null : berlinDateKey(resolved.openingDate),
           poolYear,
           requestSha256,
         },
@@ -280,7 +312,8 @@ export async function updateFixedAssetText(orgId: string, assetId: string, raw: 
   const who = cleanActor(actor);
   const now = resolveNow(options);
   const { idempotencyKey, ...patch } = input;
-  const idempotencyId = assetIdFor(orgId, "update", idempotencyKey);
+  // Idempotenz-Id je Anlagegut abgeleitet: gesucht wird nur in den ChangeLog-Einträgen dieses Guts (Index entity + entityId).
+  const idempotencyId = assetIdFor(orgId, "update", `${id}:${idempotencyKey}`);
   const requestSha256 = sha256({ assetId: id, ...patch });
 
   return withChangeLogRetry(() =>
@@ -288,12 +321,10 @@ export async function updateFixedAssetText(orgId: string, assetId: string, raw: 
       await lockOrganization(tx, orgId);
       await assertAccountingEnabledWithinTx(tx, orgId);
       await lockRow(tx, "FixedAsset", id, orgId);
-      const earlier = await tx.changeLog.findFirst({
-        where: { orgId, entity: FIXED_ASSET_ENTITY, action: "UPDATE", diffJson: { contains: idempotencyId } },
-        select: { entityId: true, diffJson: true },
-      });
+      const updates = await tx.changeLog.findMany({ where: { orgId, entity: FIXED_ASSET_ENTITY, entityId: id, action: "UPDATE" }, select: { diffJson: true } });
+      const earlier = updates.find((u) => loggedField(u.diffJson, "idempotencyId") === idempotencyId);
       if (earlier) {
-        if (earlier.entityId !== id || loggedSha(earlier.diffJson) !== requestSha256) throw new AccountingError("IDEMPOTENCY_CONFLICT");
+        if (loggedSha(earlier.diffJson) !== requestSha256) throw new AccountingError("IDEMPOTENCY_CONFLICT");
         const { asset, events } = await loadAssetWithinTx(tx, orgId, id);
         return { asset: detailOf(asset, events, now), changed: true, replayed: true };
       }

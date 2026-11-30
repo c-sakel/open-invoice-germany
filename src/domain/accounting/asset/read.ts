@@ -13,7 +13,7 @@ import { NotFoundError } from "@/domain/errors";
 import { ASSET_GROUPS, ASSET_METHODS, ASSET_SOURCES, DISPOSAL_KINDS, type AssetGroup, type AssetMethod, type AssetSource, type DisposalKind } from "@/schemas/accounting-report";
 import { LEDGER_KINDS } from "@/schemas/accounting";
 import { AccountingError } from "../errors";
-import { assetHint, plannedYears, type AssetHint, type AssetLedgerAccount, type AssetPlanFacts } from "../posting/asset";
+import { assetBasis, assetHint, plannedYears, type AssetHint, type AssetLedgerAccount, type AssetPlanFacts } from "../posting/asset";
 import { bookValueAt, type AssetEventFact } from "./schedule";
 
 type Tx = Prisma.TransactionClient;
@@ -62,6 +62,7 @@ export const ASSET_SELECT = {
   openingBookValueCents: true,
   openingRemainingMonths: true,
   openingEntryId: true,
+  openingEntry: { select: { bookingDate: true } },
   poolYear: true,
   createdAt: true,
   updatedAt: true,
@@ -123,6 +124,7 @@ export function planFacts(a: AssetRow): AssetPlanFacts {
     usefulLifeMonths: a.usefulLifeMonths,
     openingBookValueCents: a.openingBookValueCents,
     openingRemainingMonths: a.openingRemainingMonths,
+    openingDate: a.openingEntry?.bookingDate ?? null,
     poolYear: a.poolYear,
   };
 }
@@ -133,7 +135,10 @@ export function planFacts(a: AssetRow): AssetPlanFacts {
  */
 export function assetBookValueAt(a: AssetRow, events: readonly EventRow[], date: Date): number {
   const facts = events.map(eventFact);
-  if (a.method !== "POOL") return bookValueAt({ basisCents: a.costCents, acquisitionDate: a.acquisitionDate }, facts, date);
+  if (a.method !== "POOL") {
+    const { basisCents, startDate } = assetBasis(planFacts(a));
+    return bookValueAt({ basisCents, acquisitionDate: startDate }, facts, date);
+  }
   if (date.getTime() < a.acquisitionDate.getTime()) return 0;
   const active = activeEvents(facts);
   if (active.some((e) => e.kind === "CANCEL" && e.eventDate.getTime() <= date.getTime())) return 0;
@@ -190,7 +195,7 @@ export interface AssetListItem {
   source: AssetSource;
   /** Berliner Tag (ISO). */
   acquisitionDate: string;
-  /** Anschaffungskosten bzw. Restbuchwert bei Übernahme (Altbestand). */
+  /** Anschaffungskosten (Altbestand: die echten; AfA-Basis ist dort der Restbuchwert zum Übernahmetag). */
   costCents: number;
   accountNumber: number;
   status: AssetStatus;
@@ -213,6 +218,8 @@ export interface AssetDetail extends AssetListItem {
   openingBookValueCents: number | null;
   openingRemainingMonths: number | null;
   openingEntryId: string | null;
+  /** Altbestand: Übernahmetag (Berliner Tag, ISO). */
+  openingDate: string | null;
   poolYear: number | null;
   plan: AssetPlanYear[];
   events: AssetEventView[];
@@ -273,6 +280,7 @@ export function detailOf(a: AssetRow, events: readonly EventRow[], now: Date): A
     openingBookValueCents: a.openingBookValueCents,
     openingRemainingMonths: a.openingRemainingMonths,
     openingEntryId: a.openingEntryId,
+    openingDate: a.openingEntry === null ? null : berlinDateKey(a.openingEntry.bookingDate),
     poolYear: a.poolYear,
     plan: [...plan.values()].sort((x, y) => x.year - y.year),
     events: events.map((e) => eventView(e, reversedIds)),
@@ -335,7 +343,8 @@ export interface AssetCandidate {
 
 /**
  * Bedingungen einer Kandidatenzeile (D8): Soll, Konto der Art ASSET mit EÜR-Schlüssel `NEUTRAL_ANLAGE` (Snapshot der Zeile),
- * Buchung aktiv (weder Storno noch storniert), keine Eröffnungsbuchung eines Altbestands, noch kein Anlagegut.
+ * Buchung aktiv (weder Storno noch storniert), nicht Herkunft IMPORT (Saldenvortrag bzw. Eröffnung eines Altbestands ist keine
+ * Anschaffung), noch kein Anlagegut.
  */
 export function candidateLineWhere(orgId: string): Prisma.JournalLineWhereInput {
   return {
@@ -344,7 +353,7 @@ export function candidateLineWhere(orgId: string): Prisma.JournalLineWhereInput 
     euerKey: "NEUTRAL_ANLAGE",
     ledgerAccount: { kind: "ASSET" },
     fixedAsset: { is: null },
-    entry: { reversesEntryId: null, reversedBy: { is: null }, assetOpening: { is: null } },
+    entry: { origin: { not: "IMPORT" }, reversesEntryId: null, reversedBy: { is: null }, assetOpening: { is: null } },
   };
 }
 

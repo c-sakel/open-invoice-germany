@@ -2,7 +2,8 @@
  * Anlagenverzeichnis eines Jahres (§ 4 Abs. 3 S. 5 EStG) mit den Werten der Anlage AVEÜR und dem GWG-Verzeichnis (§ 6 Abs. 2
  * S. 4 EStG). Rein lesend, in einer Lese-Transaktion ohne Sperre; Werte nur aus gebuchten Anlageereignissen (wie das Journal).
  *
- * - Je Anlagegut: Anschaffung, Anschaffungskosten (Altbestand: Restbuchwert bei Übernahme), Buchwert zu Beginn, Zugang, AfA des
+ * - Je Anlagegut: Anschaffung, Anschaffungskosten (Altbestand: echte Werte, dazu Übernahmetag und Restbuchwert; im Übernahmejahr
+ *   Buchwert zu Beginn statt Zugang), Buchwert zu Beginn, Zugang, AfA des
  *   Jahres (gebucht, daneben die geplante), Abgang (Restbuchwert) und Buchwert am Ende. Stornierte Güter zählen ab dem Jahr des
  *   Stornos nicht mehr, abgegangene nach dem Abgangsjahr nicht mehr. Sammelposten: der Abgang mindert den Pool nicht
  *   (§ 6 Abs. 2a S. 3 EStG), das Gut bleibt fünf Jahre im Verzeichnis.
@@ -20,7 +21,7 @@ import { type AssetGroup, type AssetMethod, type AssetSource, type DisposalKind 
 import type { AveuerLineKind } from "../report/forms/types";
 import { formSet } from "../report/forms";
 import { AccountingError } from "../errors";
-import { plannedYears } from "../posting/asset";
+import { assetBasis, plannedYears } from "../posting/asset";
 import { aveurGroupTotals, type AssetEventFact, type AveurRow, type AveurTotals } from "./schedule";
 import { ASSET_SELECT, EVENT_SELECT, activeEvents, asGroup, assertAccountingEnabledWithinTx, asMethod, asSource, eventFact, planFacts, type AssetRow, type EventRow } from "./read";
 
@@ -36,7 +37,11 @@ export interface RegisterRow {
   method: AssetMethod;
   source: AssetSource;
   acquisitionDate: string;
+  /** Anschaffungskosten (Altbestand: die echten, nicht der Restbuchwert). */
   costCents: number;
+  /** Altbestand: Übernahmetag und Restbuchwert zum Übernahmetag; sonst null. */
+  openingDate: string | null;
+  openingBookValueCents: number | null;
   accountNumber: number;
   poolYear: number | null;
   bookValueStartCents: number;
@@ -114,7 +119,12 @@ export function registerRow(a: AssetRow, events: readonly EventRow[], year: numb
   const cancel = active.find((e) => e.kind === "CANCEL");
   if (cancel && eventYear(cancel) <= year) return null;
   const acqYear = berlinYear(a.acquisitionDate);
-  if (acqYear > year) return null;
+  // Altbestand (Ruling P8): im Verzeichnis ab dem Übernahmejahr, Basis = Restbuchwert zum Übernahmetag, im Übernahmejahr
+  // Buchwert zu Beginn statt Zugang; Anschaffungsdatum und Anschaffungskosten bleiben die echten.
+  const opening = a.source === "OPENING";
+  const basis = method === "POOL" ? { basisCents: a.costCents, startDate: a.acquisitionDate } : assetBasis(planFacts(a));
+  const startYear = berlinYear(basis.startDate);
+  if (startYear > year) return null;
   const disposal = active.find((e) => e.kind === "DISPOSAL");
   const disposalYear = disposal ? eventYear(disposal) : null;
   if (method === "POOL") {
@@ -125,9 +135,9 @@ export function registerRow(a: AssetRow, events: readonly EventRow[], year: numb
   const depreciation = active.filter((e) => e.kind === "DEPRECIATION");
   const afaBefore = depreciation.filter((e) => eventYear(e) < year).reduce((s, e) => s + e.amountCents, 0);
   const afaYear = depreciation.filter((e) => eventYear(e) === year).reduce((s, e) => s + e.amountCents, 0);
-  const begin = acqYear < year ? a.costCents - afaBefore : 0;
-  const additions = acqYear === year ? a.costCents : 0;
-  const disposalCents = method !== "POOL" && disposalYear === year ? a.costCents - afaBefore - afaYear : 0;
+  const begin = startYear < year || (opening && startYear === year) ? basis.basisCents - afaBefore : 0;
+  const additions = !opening && startYear === year ? basis.basisCents : 0;
+  const disposalCents = method !== "POOL" && disposalYear === year ? basis.basisCents - afaBefore - afaYear : 0;
   const disposalEvent = disposal ? events.find((e) => e.id === disposal.id) : undefined;
   return {
     id: a.id,
@@ -139,6 +149,8 @@ export function registerRow(a: AssetRow, events: readonly EventRow[], year: numb
     source: asSource(a.source),
     acquisitionDate: berlinDateKey(a.acquisitionDate),
     costCents: a.costCents,
+    openingDate: a.openingEntry === null ? null : berlinDateKey(a.openingEntry.bookingDate),
+    openingBookValueCents: a.openingBookValueCents,
     accountNumber: a.ledgerAccount.number,
     poolYear: a.poolYear,
     bookValueStartCents: begin,
@@ -259,7 +271,10 @@ export async function assetRegister(orgId: string, year: number, options: Regist
     }
     const linear = assets
       .filter((a) => a.method === "LINEAR")
-      .map((a) => ({ basisCents: a.costCents, acquisitionDate: a.acquisitionDate, group: asGroup(a.group), events: (byAsset.get(a.id) ?? []).map(eventFact) }));
+      .map((a) => {
+        const { basisCents, startDate } = assetBasis(planFacts(a));
+        return { basisCents, acquisitionDate: startDate, takeover: a.source === "OPENING", group: asGroup(a.group), events: (byAsset.get(a.id) ?? []).map(eventFact) };
+      });
     const groups = aveurGroupTotals(linear, y);
     const aveuer = aveuerValues(formYear, y, rows, groups);
 

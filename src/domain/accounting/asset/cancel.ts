@@ -65,7 +65,7 @@ export async function cancelFixedAsset(orgId: string, assetId: string, raw: unkn
       const today = berlinParts(now);
       let eventDate = berlinMidnight(today.year, today.month, today.day);
       if (asset.openingEntryId !== null) {
-        const rev = await reverseJournalEntryWithinTx(tx, orgId, asset.openingEntryId, { actor: who, now, reason: input.reason });
+        const rev = await reverseJournalEntryWithinTx(tx, orgId, asset.openingEntryId, { actor: who, now, reason: input.reason, allowAssetOpening: true });
         reversalEntryId = rev.id;
         eventDate = rev.bookingDate;
       }

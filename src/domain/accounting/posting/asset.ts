@@ -110,7 +110,21 @@ export interface AssetPlanFacts {
   usefulLifeMonths: number | null;
   openingBookValueCents: number | null;
   openingRemainingMonths: number | null;
+  /** Altbestand: Übernahmetag (Buchungstag der Eröffnung); sonst null. */
+  openingDate: Date | null;
   poolYear: number | null;
+}
+
+/**
+ * Abschreibungsbasis und Beginn: Altbestand = Restbuchwert ab Übernahmetag (die echten Anschaffungskosten und das echte
+ * Anschaffungsdatum bleiben Stammdaten des Verzeichnisses), sonst Anschaffungskosten ab Anschaffungstag.
+ */
+export function assetBasis(a: AssetPlanFacts): { basisCents: number; startDate: Date } {
+  if (a.source === "OPENING") {
+    if (a.openingBookValueCents === null || a.openingDate === null) throw new AccountingError("ASSET_STATE");
+    return { basisCents: a.openingBookValueCents, startDate: a.openingDate };
+  }
+  return { basisCents: a.costCents, startDate: a.acquisitionDate };
 }
 
 export function acquisitionMonth(d: Date): YearMonth {
@@ -123,12 +137,13 @@ export function acquisitionMonth(d: Date): YearMonth {
  * keinen Monatsplan (Fünftel je Jahr) -> null.
  */
 export function monthlySchedule(a: AssetPlanFacts): DepreciationSchedule | null {
-  const start = acquisitionMonth(a.acquisitionDate);
   if (a.method === "POOL") return null;
+  const start = acquisitionMonth(a.acquisitionDate);
   if (a.method === "GWG") return linearSchedule({ costCents: a.costCents, startMonth: start, usefulLifeMonths: 1 });
   if (a.source === "OPENING") {
     if (a.openingRemainingMonths === null) throw new AccountingError("ASSET_STATE");
-    return openingSchedule({ bookValueCents: a.openingBookValueCents ?? a.costCents, startMonth: start, remainingMonths: a.openingRemainingMonths });
+    const { basisCents, startDate } = assetBasis(a);
+    return openingSchedule({ bookValueCents: basisCents, startMonth: acquisitionMonth(startDate), remainingMonths: a.openingRemainingMonths });
   }
   if (a.usefulLifeMonths === null) throw new AccountingError("ASSET_STATE");
   return linearSchedule({ costCents: a.costCents, startMonth: start, usefulLifeMonths: a.usefulLifeMonths });
