@@ -1,0 +1,195 @@
+import { describe, expect, it } from "vitest";
+import {
+  isForeignEuVatId,
+  splitEntertainment,
+  suggestAllocations,
+  taxCodeForRate,
+  type SuggestAllocationsInput,
+} from "@/domain/accounting/incoming/suggest-rules";
+import { planIncomingEntry } from "@/domain/accounting/posting/incoming";
+import { mulDivRoundHalfUp } from "@/lib/money";
+import { doc, skr03Accounts, skr03Categories, valid } from "../helpers/posting-incoming";
+
+const categories = skr03Categories();
+
+function suggest(over: Partial<SuggestAllocationsInput>) {
+  return suggestAllocations({ doc: { grossCents: null, supplierVatId: null }, extraction: null, supplierHistory: null, categories, ...over });
+}
+
+/** Ein Vorschlag mit passendem Brutto ist ohne Änderung buchbar (Summen exakt, Steuer in der Toleranz). */
+function bookable(lines: ReturnType<typeof suggest>, grossCents: number): void {
+  valid(
+    planIncomingEntry({
+      doc: doc({ grossCents }),
+      lines,
+      categories,
+      accounts: skr03Accounts(),
+      mode: "OPEN",
+      moneyAccount: null,
+      taxation: "SOLL",
+    }),
+  );
+}
+
+describe("suggestAllocations", () => {
+  it("Lieferantenhistorie vor Auslesen: Kategorie und Schlüssel je Satz aus der letzten Kontierung", () => {
+    const lines = suggest({
+      supplierHistory: [
+        { categoryKey: "SOFTWARE", taxCode: "VST19", netCents: 5000 },
+        { categoryKey: "FACHLITERATUR", taxCode: "VST7", netCents: 900 },
+      ],
+      extraction: { taxes: [{ rateBasisPoints: 1900, netCents: 10000, taxCents: 1900 }, { rateBasisPoints: 700, netCents: 2000, taxCents: 140 }] },
+    });
+    expect(lines).toEqual([
+      { categoryKey: "SOFTWARE", netCents: 10000, taxCode: "VST19", taxCents: 1900, source: "SUGGESTION" },
+      { categoryKey: "FACHLITERATUR", netCents: 2000, taxCode: "VST7", taxCents: 140, source: "SUGGESTION" },
+    ]);
+    bookable(lines, 14040);
+  });
+
+  it("Historie kennt den Satz nicht: Schlüssel aus dem Satz, Kategorie SONSTIGER_AUFWAND", () => {
+    const lines = suggest({
+      supplierHistory: [{ categoryKey: "SOFTWARE", taxCode: "VST19", netCents: 5000 }],
+      extraction: { taxes: [{ rateBasisPoints: 700, netCents: 2000, taxCents: 140 }] },
+    });
+    expect(lines).toEqual([{ categoryKey: "SONSTIGER_AUFWAND", netCents: 2000, taxCode: "VST7", taxCents: 140, source: "SUGGESTION" }]);
+  });
+
+  it("Auslesen ohne Historie: 19 -> VST19, 7 -> VST7, 0 -> VST0, Kategorie immer SONSTIGER_AUFWAND", () => {
+    const lines = suggest({
+      extraction: {
+        taxes: [
+          { rateBasisPoints: 1900, netCents: 10000, taxCents: 1900 },
+          { rateBasisPoints: 700, netCents: 2000, taxCents: 140 },
+          { rateBasisPoints: 0, netCents: 500, taxCents: 0 },
+        ],
+      },
+    });
+    expect(lines).toEqual([
+      { categoryKey: "SONSTIGER_AUFWAND", netCents: 10000, taxCode: "VST19", taxCents: 1900, source: "SUGGESTION" },
+      { categoryKey: "SONSTIGER_AUFWAND", netCents: 2000, taxCode: "VST7", taxCents: 140, source: "SUGGESTION" },
+      { categoryKey: "SONSTIGER_AUFWAND", netCents: 500, taxCode: "VST0", source: "SUGGESTION" },
+    ]);
+    bookable(lines, 14540);
+  });
+
+  it("E-Rechnung AE -> § 13b (EU nur bei ausländischer EU-USt-IdNr.), K -> ig. Erwerb", () => {
+    const ae = { taxes: [{ rateBasisPoints: 0, netCents: 10000, taxCents: 0, category: "AE" }] };
+    expect(suggest({ extraction: ae, doc: { grossCents: 10000, supplierVatId: "ATU12345678" } })).toEqual([
+      { categoryKey: "SONSTIGER_AUFWAND", netCents: 10000, taxCode: "RC13B_EU", source: "SUGGESTION" },
+    ]);
+    expect(suggest({ extraction: ae, doc: { grossCents: 10000, supplierVatId: "DE123456789" } })[0].taxCode).toBe("RC13B_OTHER");
+    expect(suggest({ extraction: ae, doc: { grossCents: 10000, supplierVatId: null } })[0].taxCode).toBe("RC13B_OTHER");
+    const k = suggest({ extraction: { taxes: [{ rateBasisPoints: 0, netCents: 7000, taxCents: 0, category: "K" }] }, doc: { grossCents: 7000, supplierVatId: "FR12345678901" } });
+    expect(k).toEqual([{ categoryKey: "SONSTIGER_AUFWAND", netCents: 7000, taxCode: "IGE19", source: "SUGGESTION" }]);
+    bookable(k, 7000);
+    bookable(suggest({ extraction: ae, doc: { grossCents: 10000, supplierVatId: "ATU12345678" } }), 10000);
+  });
+
+  it("Historie mit § 13b-Kategorie greift für den 0-%-Satz der Rechnung", () => {
+    const lines = suggest({
+      supplierHistory: [{ categoryKey: "FREMDLEISTUNG_13B_EU", taxCode: "RC13B_EU", netCents: 40000 }],
+      extraction: { taxes: [{ rateBasisPoints: 0, netCents: 10000, taxCents: 0, category: "AE" }] },
+      doc: { grossCents: 10000, supplierVatId: "NL123456789B01" },
+    });
+    expect(lines).toEqual([{ categoryKey: "FREMDLEISTUNG_13B_EU", netCents: 10000, taxCode: "RC13B_EU", source: "SUGGESTION" }]);
+  });
+
+  it("ohne Steuerzeilen, mit Historie: eine Zeile über das Brutto mit Kategorie/Schlüssel der Historie", () => {
+    const lines = suggest({ doc: { grossCents: 119000, supplierVatId: null }, supplierHistory: [{ categoryKey: "MIETE", taxCode: "VST19", netCents: 100000 }] });
+    expect(lines).toEqual([{ categoryKey: "MIETE", netCents: 100000, taxCode: "VST19", taxCents: 19000, source: "SUGGESTION" }]);
+    const noVst = suggest({ doc: { grossCents: 4567, supplierVatId: null }, supplierHistory: [{ categoryKey: "VERSICHERUNGEN", taxCode: "NO_VST", netCents: 4000 }] });
+    expect(noVst).toEqual([{ categoryKey: "VERSICHERUNGEN", netCents: 4567, taxCode: "NO_VST", source: "SUGGESTION" }]);
+  });
+
+  it("ohne Daten: eine Zeile Brutto mit VST19 zurückgerechnet (Netto + Steuer = Brutto)", () => {
+    expect(suggest({ doc: { grossCents: 11900, supplierVatId: null } })).toEqual([
+      { categoryKey: "SONSTIGER_AUFWAND", netCents: 10000, taxCode: "VST19", taxCents: 1900, source: "SUGGESTION" },
+    ]);
+    for (const gross of [1, 2, 7, 1000, 9999, 12345, 2147483]) {
+      const lines = suggest({ doc: { grossCents: gross, supplierVatId: null } });
+      expect(lines).toHaveLength(1);
+      expect(lines[0].netCents + (lines[0].taxCents ?? 0)).toBe(gross);
+      bookable(lines, gross);
+    }
+  });
+
+  it("ohne Brutto und ohne Daten: kein Vorschlag", () => {
+    expect(suggest({})).toEqual([]);
+    expect(suggest({ extraction: { taxes: [] }, supplierHistory: [] })).toEqual([]);
+  });
+
+  it("archivierte oder unbrauchbare Kategorien der Historie werden übergangen", () => {
+    const archived = skr03Categories({ SOFTWARE: { archived: true } });
+    const lines = suggestAllocations({
+      doc: { grossCents: 11900, supplierVatId: null },
+      extraction: null,
+      supplierHistory: [
+        { categoryKey: "SOFTWARE", taxCode: "VST19", netCents: 5000 },
+        { categoryKey: "EINNAHME_19", taxCode: "VST19", netCents: 9000 },
+        { categoryKey: "BUEROBEDARF", taxCode: "UST19", netCents: 9000 },
+      ],
+      categories: archived,
+    });
+    expect(lines).toEqual([{ categoryKey: "SONSTIGER_AUFWAND", netCents: 10000, taxCode: "VST19", taxCents: 1900, source: "SUGGESTION" }]);
+  });
+
+  it("Bewirtung aus der Historie wird 70/30 geteilt", () => {
+    const lines = suggest({
+      supplierHistory: [
+        { categoryKey: "BEWIRTUNG_ABZ", taxCode: "VST19", netCents: 7000 },
+        { categoryKey: "BEWIRTUNG_NICHT_ABZ", taxCode: "VST19", netCents: 3000 },
+      ],
+      extraction: { taxes: [{ rateBasisPoints: 1900, netCents: 10000, taxCents: 1900 }] },
+    });
+    expect(lines).toEqual([
+      { categoryKey: "BEWIRTUNG_ABZ", netCents: 7000, taxCode: "VST19", taxCents: 1330, source: "SUGGESTION" },
+      { categoryKey: "BEWIRTUNG_NICHT_ABZ", netCents: 3000, taxCode: "VST19", taxCents: 570, source: "SUGGESTION" },
+    ]);
+    bookable(lines, 11900);
+  });
+});
+
+describe("splitEntertainment", () => {
+  it("70/30 mit exakten Summen für viele Beträge, mit und ohne angegebene Steuer", () => {
+    for (let net = 0; net <= 3000; net += 7) {
+      for (const taxCents of [undefined, Math.round((net * 19) / 100)]) {
+        const parts = splitEntertainment({ categoryKey: "BEWIRTUNG_ABZ", netCents: net, taxCode: "VST19", taxCents });
+        expect(parts.map((p) => p.categoryKey)).toEqual(["BEWIRTUNG_ABZ", "BEWIRTUNG_NICHT_ABZ"]);
+        expect(parts[0].netCents + parts[1].netCents).toBe(net);
+        const tax = taxCents ?? mulDivRoundHalfUp(net, 1900, 10000);
+        expect((parts[0].taxCents ?? 0) + (parts[1].taxCents ?? 0)).toBe(tax);
+        expect(parts[1].netCents).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+
+  it("andere Kategorien und Schlüssel ohne Steuer bleiben unverändert", () => {
+    const line = { categoryKey: "BUEROBEDARF", netCents: 1000, taxCode: "VST19", taxCents: 190 };
+    expect(splitEntertainment(line)).toEqual([line]);
+    expect(splitEntertainment({ categoryKey: "BEWIRTUNG_ABZ", netCents: 1000, taxCode: "NO_VST" })).toEqual([
+      { categoryKey: "BEWIRTUNG_ABZ", netCents: 700, taxCode: "NO_VST" },
+      { categoryKey: "BEWIRTUNG_NICHT_ABZ", netCents: 300, taxCode: "NO_VST" },
+    ]);
+  });
+});
+
+describe("Hilfen", () => {
+  it("EU-USt-IdNr. eines anderen Mitgliedstaats", () => {
+    expect(isForeignEuVatId("ATU12345678")).toBe(true);
+    expect(isForeignEuVatId("el 123456789")).toBe(true);
+    expect(isForeignEuVatId("XI123456789")).toBe(true);
+    expect(isForeignEuVatId("DE123456789")).toBe(false);
+    expect(isForeignEuVatId("CHE123456789")).toBe(false);
+    expect(isForeignEuVatId(null)).toBe(false);
+  });
+
+  it("Schlüssel aus Satz und Kategorie", () => {
+    expect(taxCodeForRate(1900, "S", null)).toBe("VST19");
+    expect(taxCodeForRate(700, null, null)).toBe("VST7");
+    expect(taxCodeForRate(0, "E", null)).toBe("VST0");
+    expect(taxCodeForRate(0, "ae", "ATU1")).toBe("RC13B_EU");
+    expect(taxCodeForRate(700, "K", null)).toBe("IGE7");
+    expect(taxCodeForRate(0, "K", null)).toBe("IGE19");
+  });
+});
