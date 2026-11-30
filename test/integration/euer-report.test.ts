@@ -254,6 +254,8 @@ describe("EÜR-Bericht: Lader, Klärposten, Kopf, Schutz", () => {
 
 describe("EÜR-Bericht: transitive Hülle (Sammelzahlung, Erstattung auf Gutschrift)", () => {
   let o: ReportTestOrg;
+  /** Bericht des Jahres Y, bevor die Buchungen des Folgejahres existieren. */
+  let yearBefore: EuerReport;
 
   beforeAll(async () => {
     o = await mkReportOrg({ year: Y, nextYear: true, now: NOW, name: "EÜR Hülle GmbH" });
@@ -271,10 +273,6 @@ describe("EÜR-Bericht: transitive Hülle (Sammelzahlung, Erstattung auf Gutschr
       { accountNumber: 1400, side: "C", amountCents: 30_000, settlesEntryId: s },
       { accountNumber: 1400, side: "C", amountCents: 20_000, settlesEntryId: s2 },
     ]);
-    await bookJournal(o, `${NEXT}-03-10`, [
-      { accountNumber: 1200, side: "D", amountCents: 70_000 },
-      { accountNumber: 1400, side: "C", amountCents: 70_000, settlesEntryId: s },
-    ]);
     // Erstattung auf eine Gutschrift im Vorjahr: R 238 € bezahlt, Gutschrift 59,50 €, Erstattung 119 € → offen 59,50 €,
     // im Folgejahr bezahlt (ohne die Erstattung wäre das eine Überzahlung).
     const r = await inv(`${Y}-05-01`, 20_000, 3_800);
@@ -291,6 +289,12 @@ describe("EÜR-Bericht: transitive Hülle (Sammelzahlung, Erstattung auf Gutschr
       { accountNumber: 1400, side: "D", amountCents: 11_900, settlesEntryId: credit },
       { accountNumber: 1200, side: "C", amountCents: 11_900 },
     ]);
+    yearBefore = await report(o.orgId, Y);
+    // Folgejahr: Restzahlungen.
+    await bookJournal(o, `${NEXT}-03-10`, [
+      { accountNumber: 1200, side: "D", amountCents: 70_000 },
+      { accountNumber: 1400, side: "C", amountCents: 70_000, settlesEntryId: s },
+    ]);
     await bookJournal(o, `${NEXT}-04-10`, [
       { accountNumber: 1200, side: "D", amountCents: 5_950 },
       { accountNumber: 1400, side: "C", amountCents: 5_950, settlesEntryId: r },
@@ -304,6 +308,19 @@ describe("EÜR-Bericht: transitive Hülle (Sammelzahlung, Erstattung auf Gutschr
     // Restzahlung 700 € auf S (Basis 840,34/159,66, Stand nach 300 € = 252,10/47,90): 588,24/111,76; Erstattungsfall 50,00/9,50.
     expect(form(n, "Z15:ABZ")).toBe(58_824 + 5_000);
     expect(form(n, "Z17:ABZ")).toBe(11_176 + 950);
+  });
+
+  it("rechnet das Jahr Y vollständig und unverändert durch die Buchungen des Folgejahres", async () => {
+    const y = await report(o.orgId, Y);
+    // S: 300 € → 252,10/47,90; S2 voll 168,07/31,93; R voll 200/38; Erstattung 119 € auf die Gutschrift → −100/−19.
+    expect(form(y, "Z15:ABZ")).toBe(25_210 + 16_807 + 20_000 - 10_000);
+    expect(form(y, "Z17:ABZ")).toBe(4_790 + 3_193 + 3_800 - 1_900);
+    expect(y.clarifications).toEqual([]);
+    expect(y.complete).toBe(true);
+    expect(y.values).toEqual(yearBefore.values);
+    expect(y.valuesSha256).toBe(yearBefore.valuesSha256);
+    expect(y.clarifications).toEqual(yearBefore.clarifications);
+    expect(y.lines).toEqual(yearBefore.lines);
   });
 
   it("meldet eine erreichte Rundengrenze der Hülle (nicht vollständig)", async () => {

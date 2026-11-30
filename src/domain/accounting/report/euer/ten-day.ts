@@ -28,6 +28,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { tenDayDecisionSchema, type TenDayDecision } from "@/schemas/accounting-report";
 import { TEN_DAY_WINDOW } from "../../constants";
 import { AccountingError } from "../../errors";
+import { readFiscalYearVat } from "../../fiscal-year";
 import { REPORT_TX_OPTIONS } from "../common";
 import { computeEuer, moneyFlowCents, type EuerEffect, type EuerJournalEntry } from "./compute";
 import { euerReadWindow, loadEuerData, type EuerActiveDecision, type EuerLoadResult } from "./load";
@@ -82,7 +83,7 @@ export interface TenDaySuggestion {
 
 /** Voranmeldungszeitraum und Dauerfristverlängerung eines Jahres (Geschäftsjahr, sonst Einstellung der Firma). */
 export interface TenDayVatInfo {
-  vatPeriod: "MONTH" | "QUARTER" | "NONE" | null;
+  vatPeriod: "MONTH" | "QUARTER" | "NONE";
   permanentExtension: boolean;
 }
 
@@ -261,22 +262,25 @@ export async function tenDayCandidatesWithinTx(tx: Tx, orgId: string, year: numb
   });
   const dueDates = await dueDatesOf(tx, orgId, settled);
   const vatByYear = new Map<number, TenDayVatInfo>();
-  for (const y of [year - 1, year]) vatByYear.set(y, await vatInfoOf(tx, orgId, y));
+  for (const y of [year - 1, year]) {
+    const info = await vatInfoOf(tx, orgId, y);
+    if (info !== undefined) vatByYear.set(y, info);
+  }
   return tenDayCandidatesFrom({ data, effects, qualifying, dueDates, boundaries: new Set([year, year + 1]), vatByYear });
 }
 
-function narrowVatPeriod(v: string | null | undefined): TenDayVatInfo["vatPeriod"] {
-  return v === "MONTH" || v === "QUARTER" || v === "NONE" ? v : null;
-}
-
-/** Zeitraum und Dauerfrist eines Jahres: Geschäftsjahr, sonst Einstellung der Firma (wie die USt-Voranmeldung). */
-async function vatInfoOf(tx: Tx, orgId: string, year: number): Promise<TenDayVatInfo> {
-  const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year } }, select: { vatPeriod: true, permanentExtension: true } });
-  const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { vatPeriod: true, permanentExtension: true } });
-  return {
-    vatPeriod: narrowVatPeriod(fy?.vatPeriod) ?? narrowVatPeriod(settings?.vatPeriod),
-    permanentExtension: fy?.permanentExtension ?? settings?.permanentExtension ?? false,
-  };
+/**
+ * Zeitraum und Dauerfrist eines Jahres wie die USt-Voranmeldung (`readFiscalYearVat`: Geschäftsjahr, sonst Einstellung).
+ * Ohne Geschäftsjahr oder ohne gültigen Zeitraum: undefined (kein Vorschlag; ein Zieljahr ohne Geschäftsjahr ist ohnehin gesperrt).
+ */
+async function vatInfoOf(tx: Tx, orgId: string, year: number): Promise<TenDayVatInfo | undefined> {
+  try {
+    const v = await readFiscalYearVat(tx, orgId, year);
+    return { vatPeriod: v.vatPeriod, permanentExtension: v.permanentExtension };
+  } catch (e) {
+    if (e instanceof AccountingError) return undefined;
+    throw e;
+  }
 }
 
 async function assertEnabledWithinTx(tx: Tx, orgId: string): Promise<void> {
