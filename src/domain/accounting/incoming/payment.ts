@@ -188,7 +188,7 @@ export async function recordIncomingPaymentWithinTx(
   if (replay !== null) return replay;
   if (row.bookedEntryId === null || row.bookingMode !== "OPEN") throw new AccountingError("INCOMING_NOT_BOOKED");
 
-  const moneyAccountNumber = await assertMoneyAccount(tx, orgId, input.moneyAccountNumber);
+  const moneyAccountNumber = await assertMoneyAccount(tx, orgId, input.moneyAccountNumber, row.docType);
   const paidDay = berlinDayOfIso(input.paidAt);
   assertPaidAt(paidDay, now);
   const payables = (await loadSystemAccounts(tx, orgId)).PAYABLES;

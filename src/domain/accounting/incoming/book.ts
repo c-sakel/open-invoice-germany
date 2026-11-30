@@ -65,12 +65,16 @@ function assertBookingDate(bookingDay: Date, documentDay: Date, now: Date): void
   if (bookingDay.getTime() < documentDay.getTime() || bookingDay.getTime() > latest.getTime()) throw new AccountingError("BOOKING_DATE_INVALID");
 }
 
-/** Geldkonto für „sofort bezahlt“: im Kontenplan, nicht archiviert, Art MONEY bzw. Systemkonto Bank/Kasse. */
-export async function assertMoneyAccount(tx: Prisma.TransactionClient, orgId: string, number: number): Promise<number> {
+/**
+ * Geldkonto für „sofort bezahlt“ und Zahlungen: im Kontenplan, nicht archiviert, Art MONEY bzw. Systemkonto Bank/Kasse
+ * oder das Einlagekonto (privat bezahlt = Privateinlage, Gegenkonto der Betriebsausgabe). Das Einlagekonto gilt nur für
+ * Zahlungen an den Lieferanten, nicht für Gutschriften/Erstattungen (das wäre eine Entnahme).
+ */
+export async function assertMoneyAccount(tx: Prisma.TransactionClient, orgId: string, number: number, docType: string): Promise<number> {
   const acc = await tx.ledgerAccount.findUnique({ where: { orgId_number: { orgId, number } }, select: { kind: true, systemKey: true, archived: true } });
   if (!acc) throw new AccountingError("ACCOUNT_UNKNOWN");
   if (acc.archived) throw new AccountingError("ACCOUNT_ARCHIVED");
-  if (acc.kind !== "MONEY" && acc.systemKey !== "BANK" && acc.systemKey !== "CASH") throw new AccountingError("VALIDATION");
+  if (acc.kind !== "MONEY" && acc.systemKey !== "BANK" && acc.systemKey !== "CASH" && !(acc.systemKey === "PRIVATE_DEPOSIT" && docType !== "CREDIT_NOTE")) throw new AccountingError("VALIDATION");
   return number;
 }
 
@@ -98,7 +102,7 @@ export async function bookIncomingInvoice(orgId: string, id: string, raw: unknow
       if (blockers[0] !== undefined) throw new AccountingError(blockers[0]);
       if (header.issueDate === null || header.grossCents === null) throw new AccountingError("HEADER_MISSING");
 
-      const moneyAccount = input.mode === "PAID" && input.moneyAccountNumber !== undefined ? await assertMoneyAccount(tx, orgId, input.moneyAccountNumber) : null;
+      const moneyAccount = input.mode === "PAID" && input.moneyAccountNumber !== undefined ? await assertMoneyAccount(tx, orgId, input.moneyAccountNumber, row.docType) : null;
       const bookingDate = input.bookingDate !== undefined ? berlinDayOfIso(input.bookingDate) : undefined;
       assertBookingDate(bookingDate ?? berlinDay(header.issueDate), berlinDay(header.issueDate), now);
       const categories = await loadIncomingCategories(tx, orgId);
