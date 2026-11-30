@@ -878,7 +878,7 @@ Eine Buchung wird nie geändert oder gelöscht. Korrekturen sind **Gegenbuchunge
 - Die Kennzahlen der USt-Voranmeldung sind am Vordruckmuster USt 1 A 2026 geprüft (BMF 29.12.2025); ein neues Formularjahr ist erneut zu prüfen. Eine Voranmeldung erzeugt die Anwendung nicht. Bei Kleinunternehmern fehlt die Kennzahl 48. Bei Ist-Versteuerung trägt die Rechnungsbuchung die steuerfreien und nicht steuerbaren Umsätze (Kennzahlen 41, 43, 21, 45, 60) mit dem Rechnungsdatum; nach der Anleitung zum Vordruck gehören 43 und 21 in den Zeitraum der Leistung, 41 in den der Rechnung. Für 45 und 60 klärst du den Zeitpunkt mit dem Steuerberater.
 - Abschlagsrechnungen meldet das Journal bei Soll-Versteuerung erst zum Zahlungseingang (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG).
 - Das Anfangsjahr bleibt ohne Nacherfassung unvollständig; das Journal zeigt das.
-- Nicht abziehbare Vorsteuer wird nur für 19 % und 7 % gebucht, Bewirtung nach dem 70/30-Muster (siehe [LIMITATIONEN.md](LIMITATIONEN.md)).
+- Nicht abziehbare Vorsteuer (19 % und 7 %) gibt es nur in Fällen nach § 15 Abs. 1a Satz 1 UStG, etwa bei Geschenken über der Grenze. Bei Bewirtung gilt 70/30 nur für die Betriebsausgabe (§ 4 Abs. 5 Satz 1 Nr. 2 EStG); die Vorsteuer auf angemessene, nachgewiesene Bewirtung bleibt voll abziehbar (§ 15 Abs. 1a Satz 2 UStG). Siehe [LIMITATIONEN.md](LIMITATIONEN.md).
 - Die Konten und Nummern sind ein Vorschlag; der Steuerberater nimmt sie ab. Siehe [LIMITATIONEN.md](LIMITATIONEN.md) „Buchhaltung“.
 
 ### Belege kontieren, buchen und bezahlen (`Belege → Beleg öffnen`)
@@ -939,7 +939,7 @@ Alle wichtigen Funktionen aus dieser Anleitung sind auch als MCP-Tool erreichbar
 
 > **„Erstelle die nächste Mahnstufe."** → `create_dunning`
 
-Vollständige Tool-Referenz (alle 98 Tools, nach Bereichen gruppiert, je ein Beispielkommando): [docs/MCP.md](MCP.md#3-verfügbare-tools).
+Vollständige Tool-Referenz (alle Tools, nach Bereichen gruppiert, je ein Beispielkommando): [docs/MCP.md](MCP.md#3-verfügbare-tools).
 
 ---
 
