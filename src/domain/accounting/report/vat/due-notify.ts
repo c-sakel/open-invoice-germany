@@ -6,16 +6,17 @@
  * - USt-Voranmeldung (`VAT_RETURN_DUE`): jeder Zeitraum des Jahres mit Voranmeldung (MONTH/QUARTER), der nach dem
  *   Buchfuehrungsbeginn endet; auch ohne Werte (die Voranmeldung ist auch dann abzugeben).
  * - Sondervorauszahlung (`VAT_RETURN_DUE`): bei monatlicher Voranmeldung mit Dauerfristverlaengerung, Frist 10.02.
- * - Zusammenfassende Meldung (`ZM_DUE`): nur bei festgelegtem Meldezeitraum und Werten ≠ 0 im Zeitraum (Kz-41/21-Zeilen
- *   je Kunde nicht ausgeglichen).
+ * - Zusammenfassende Meldung (`ZM_DUE`): nur bei festgelegtem Meldezeitraum und Werten ≠ 0 im Meldezeitraum (`getZmReport`).
+ *
+ * Beide Typen sind Pflichttypen (nicht abwaehlbar); ohne eingeschaltete Buchhaltung entsteht nie ein Hinweis.
  */
 import { dbInternal } from "@/lib/db";
 import { berlinParts } from "@/lib/berlin-time";
-import { chunkIds } from "@/lib/id-filter";
 import { createNotification } from "@/domain/notifications/create";
 import type { NotificationType } from "@/domain/notifications/settings";
 import { REPORT_NOTIFY_DAYS } from "../../constants";
 import { readFiscalYearVat } from "../../fiscal-year";
+import { getZmReport } from "../zm/report";
 import { periodRange, specialPrepaymentDue, vatReturnDue, zmDue, type ReportPeriod } from "../deadlines";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -44,22 +45,13 @@ function inWindow(due: Date, todayUtc: number): boolean {
   return todayUtc >= due.getTime() - REPORT_NOTIFY_DAYS * DAY_MS && todayUtc <= due.getTime();
 }
 
-/** Gibt es im Zeitraum ZM-Werte ≠ 0 (Kz 41/21 je Kunde und Kennzahl nicht ausgeglichen)? Summen nur in JS. */
-async function hasZmValues(orgId: string, year: number, period: ReportPeriod): Promise<boolean> {
-  const { from, to } = periodRange(year, period);
-  const entries = await dbInternal.journalEntry.findMany({ where: { orgId, bookingDate: { gte: from, lt: to } }, select: { id: true } });
-  const sums = new Map<string, bigint>();
-  for (const chunk of chunkIds(entries.map((e) => e.id))) {
-    const rows = await dbInternal.journalLine.findMany({
-      where: { orgId, entryId: { in: chunk }, vatKz: { in: ["41", "21"] } },
-      select: { vatKz: true, vatBaseCents: true, customerId: true },
-    });
-    for (const r of rows) {
-      const key = `${r.customerId ?? ""}|${r.vatKz ?? ""}`;
-      sums.set(key, (sums.get(key) ?? BigInt(0)) + BigInt(r.vatBaseCents ?? 0));
-    }
-  }
-  return [...sums.values()].some((v) => v !== BigInt(0));
+/**
+ * Gibt es im Meldezeitraum ZM-Werte ≠ 0? Grundlage ist die ZM selbst (`getZmReport`: Zuordnung nach § 18a Abs. 8 UStG,
+ * je USt-IdNr.): Zeilen oder Klaerposten mit Betrag. Kleinunternehmer melden nicht (leer).
+ */
+async function hasZmValues(orgId: string, year: number, period: ReportPeriod, now: Date): Promise<boolean> {
+  const zm = await getZmReport(orgId, { year, period, now });
+  return zm.rows.length > 0 || zm.clarify.length > 0;
 }
 
 export async function checkReportDueNotifications(orgId: string, now: Date, enabled: ReadonlySet<NotificationType>): Promise<ReportDueResult> {
@@ -126,7 +118,7 @@ export async function checkReportDueNotifications(orgId: string, now: Date, enab
         if (periodRange(year, period).to.getTime() <= start) continue;
         const due = zmDue(year, period);
         if (!inWindow(due, todayUtc)) continue;
-        if (!(await hasZmValues(orgId, year, period))) continue;
+        if (!(await hasZmValues(orgId, year, period, now))) continue;
         const created = await createNotification({
           orgId,
           type: "ZM_DUE",

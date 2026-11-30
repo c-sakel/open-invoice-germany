@@ -243,9 +243,11 @@ export async function getFiscalYearVat(orgId: string, year: number): Promise<Fis
 /**
  * Voranmeldungszeitraum, Dauerfristverlaengerung und festgesetzte Sondervorauszahlung eines Jahres speichern (nur
  * Oberflaeche). Nur bei eingeschalteter Buchhaltung und vorhandenem Geschaeftsjahr; nach der ersten als uebermittelt
- * markierten USt-Meldung des Jahres gesperrt (VAT_PERIOD_LOCKED). Die Sondervorauszahlung gibt es nur bei monatlicher
- * Voranmeldung mit Dauerfristverlaengerung (§ 47 Abs. 1 UStDV); Dauerfrist ohne Voranmeldung ist ungueltig.
- * ChangeLog FISCAL_YEAR/VAT_SETTINGS mit altem und neuem Stand.
+ * markierten USt-Meldung des Jahres gesperrt (VAT_PERIOD_LOCKED) fuer Zeitraum und Dauerfrist. Die festgesetzte
+ * Sondervorauszahlung bleibt danach aenderbar (abweichende Festsetzung des Finanzamts, Ruling P7), aber nur mit
+ * Pflichtbegruendung (sonst VALIDATION). Die Sondervorauszahlung gibt es nur bei monatlicher Voranmeldung mit
+ * Dauerfristverlaengerung (§ 47 Abs. 1 UStDV); Dauerfrist ohne Voranmeldung ist ungueltig.
+ * ChangeLog FISCAL_YEAR/VAT_SETTINGS mit altem und neuem Stand (und Begruendung, falls angegeben).
  */
 export async function setFiscalYearVat(orgId: string, year: number, raw: unknown, actor: string, options: Options = {}): Promise<FiscalYearVatView> {
   let input;
@@ -277,7 +279,10 @@ export async function setFiscalYearVat(orgId: string, year: number, raw: unknown
         row.vatPeriod === next.vatPeriod && row.permanentExtension === next.permanentExtension && row.specialPrepaymentCents === next.specialPrepaymentCents;
       if (unchanged) return readFiscalYearVat(tx, orgId, year);
       const marked = await tx.taxReportSnapshot.findFirst({ where: { orgId, year, kind: { in: [...VAT_LOCKING_REPORT_KINDS] } }, select: { id: true } });
-      if (marked) throw new AccountingError("VAT_PERIOD_LOCKED");
+      if (marked) {
+        if (row.vatPeriod !== next.vatPeriod || row.permanentExtension !== next.permanentExtension) throw new AccountingError("VAT_PERIOD_LOCKED");
+        if (input.reason === undefined) throw new AccountingError("VALIDATION");
+      }
       await tx.fiscalYear.update({ where: { orgId_year: { orgId, year } }, data: next, select: { id: true } });
       await appendChangeLog(tx, {
         orgId,
@@ -290,6 +295,8 @@ export async function setFiscalYearVat(orgId: string, year: number, raw: unknown
           year,
           from: { vatPeriod: row.vatPeriod, permanentExtension: row.permanentExtension, specialPrepaymentCents: row.specialPrepaymentCents },
           to: next,
+          ...(input.reason !== undefined ? { reason: input.reason } : {}),
+          ...(marked ? { afterSubmission: true } : {}),
         },
       });
       return readFiscalYearVat(tx, orgId, year);

@@ -1,7 +1,7 @@
 /**
  * Hinweise auf fällige Meldungen im Benachrichtigungslauf: USt-Voranmeldung, Sondervorauszahlung und ZM je Zeitraum
- * genau einmal, frühestens 7 Tage vor Fälligkeit, ohne Beträge, nur bei eingeschalteter Buchhaltung und aktivem Typ;
- * ZM nur mit Werten ≠ 0. Testjahre 2483–2484.
+ * genau einmal, frühestens 7 Tage vor Fälligkeit, ohne Beträge, nur bei eingeschalteter Buchhaltung; Pflichttypen
+ * (nicht abwählbar); ZM nur mit Werten ≠ 0 laut ZM-Bericht. Testjahre 2483–2484.
  */
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -11,7 +11,7 @@ import { withChangeLogRetry } from "@/lib/chain-retry";
 import { writeJournalEntryWithinTx } from "@/domain/accounting/journal/write";
 import { createFiscalYear, setFiscalYearVat } from "@/domain/accounting/fiscal-year";
 import { runNotificationsJob } from "@/domain/notifications/job";
-import { ALL_NOTIFICATION_TYPES, saveNotificationSettings } from "@/domain/notifications/settings";
+import { ALL_NOTIFICATION_TYPES, isMandatoryNotificationType, loadNotificationSettings, saveNotificationSettings } from "@/domain/notifications/settings";
 import { setupAccountingOrg } from "../helpers/accounting";
 
 const Y = 2483;
@@ -145,11 +145,16 @@ describe("Schalter", () => {
     expect(await notes(off, "VAT_RETURN_DUE")).toEqual([]);
   });
 
-  it("abgewählter Typ: keine Hinweise; Typen sind abwählbar (keine Pflichtmeldung)", async () => {
+  it("Pflichttypen: abgewählt oder in alten Einstellungen unbekannt -> Hinweis kommt trotzdem", async () => {
+    expect(isMandatoryNotificationType("VAT_RETURN_DUE")).toBe(true);
+    expect(isMandatoryNotificationType("ZM_DUE")).toBe(true);
     const muted = (await setupAccountingOrg({ year: Y, enabled: true, name: "Fristen stumm" })).orgId;
     await saveNotificationSettings(muted, { enabledTypes: ALL_NOTIFICATION_TYPES.filter((t) => t !== "VAT_RETURN_DUE" && t !== "ZM_DUE"), emailDigest: false });
+    expect((await loadNotificationSettings(muted)).enabledTypes).toEqual(expect.arrayContaining(["VAT_RETURN_DUE", "ZM_DUE"]));
+    // Bestandszeile aus der Zeit vor den Fristhinweisen (Typ fehlt in der gespeicherten Liste).
+    await dbInternal.notificationSettings.update({ where: { orgId: muted }, data: { enabledTypesJson: JSON.stringify(["INVOICE_OVERDUE"]) }, select: { id: true } });
     const r = await run(muted, "2483-04-05T09:00:00.000Z");
-    expect(r.byType.VAT_RETURN_DUE ?? 0).toBe(0);
+    expect(r.byType.VAT_RETURN_DUE).toBe(1);
     expect(r.errors).toEqual([]);
   });
 

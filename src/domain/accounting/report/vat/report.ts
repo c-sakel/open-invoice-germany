@@ -43,6 +43,7 @@ export const VAT_NOTICE_CODES = [
   "IST_TIMING_UNRESOLVED",
   "KU_NOT_REPORTED",
   "DELIVERY_PERIOD_DIFFERS",
+  "INVOICE_AFTER_FOLLOWING_MONTH",
   "SPECIAL_PREPAYMENT_MISSING",
   "PERIOD_BEFORE_START",
   "PERIOD_NOT_ENDED",
@@ -57,7 +58,9 @@ export const VAT_NOTICE_TEXT: Readonly<Record<VatNoticeCode, string>> = {
     "Ist-Versteuerung: Kz 45 und Kz 60 vorläufig nach Rechnungsdatum gemeldet; der Meldezeitpunkt ist mit der Kanzlei zu klären.",
   KU_NOT_REPORTED: "Umsätze nach § 19 UStG (Zeile 23, Kz 48) nicht ausgewiesen",
   DELIVERY_PERIOD_DIFFERS:
-    "Leistungszeitpunkt der Rechnung liegt in einem anderen Voranmeldungszeitraum; Kz 21 und Kz 41 sind im Zeitraum der Leistung zu melden.",
+    "Ausführung der sonstigen Leistung liegt in einem anderen Voranmeldungszeitraum; Kz 21 ist im Zeitraum der Ausführung zu melden (§ 18b Satz 3 UStG).",
+  INVOICE_AFTER_FOLLOWING_MONTH:
+    "Rechnung nach Ende des auf die Lieferung folgenden Monats ausgestellt; Kz 41 ist spätestens im Voranmeldungszeitraum zu melden, in dem dieser Folgemonat endet (§ 18b Satz 2 UStG).",
   SPECIAL_PREPAYMENT_MISSING: "Die festgesetzte Sondervorauszahlung ist nicht erfasst; Zeile 49 (Kz 39) bleibt leer.",
   PERIOD_BEFORE_START: "Der Zeitraum beginnt vor dem Buchführungsbeginn; Buchungen davor fehlen.",
   PERIOD_NOT_ENDED: "Der Zeitraum ist noch nicht beendet; die Werte können sich ändern.",
@@ -68,10 +71,13 @@ export const VAT_NOTICE_TEXT: Readonly<Record<VatNoticeCode, string>> = {
 export interface VatNotice {
   code: VatNoticeCode;
   text: string;
-  /** Nur DELIVERY_PERIOD_DIFFERS: Kennzahl, Rechnungsnummer (intern) und Zeitraum der Leistung (`JJJJ-MM` bzw. `JJJJ-Qn`). */
+  /**
+   * Nur DELIVERY_PERIOD_DIFFERS (Kz 21) und INVOICE_AFTER_FOLLOWING_MONTH (Kz 41): Kennzahl, Rechnungsnummer (intern) und
+   * Zeitraum, in dem zu melden ist (`JJJJ-MM` bzw. `JJJJ-Qn`): Kz 21 Zeitraum der Ausfuehrung, Kz 41 spaetester Zeitraum.
+   */
   kz?: number;
   invoiceNumber?: string;
-  deliveryPeriod?: string;
+  targetPeriod?: string;
 }
 
 export const VAT_CLARIFY_CODES = ["KZ_NOT_IN_FORM", "BASE_MISSING", "KZ_ROLE_UNKNOWN"] as const;
@@ -374,23 +380,29 @@ function assertPeriodFits(period: string, vatPeriod: "MONTH" | "QUARTER"): void 
 
 type Tx = Prisma.TransactionClient;
 
+/** Lese-Transaktion der Berichte: grosse Journale brauchen laenger als der Standard (5 s). */
+export const REPORT_TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 } as const;
+
 export interface VatPeriodData {
   lines: VatKzLineInput[];
   /** Buchungen mit Kleinunternehmer-Zeilen (UST0_KU) im Zeitraum. */
   hasSmallBusinessLines: boolean;
-  /** Kz-21/41-Zeilen mit Rechnungsbezug: Rechnung (Id) je Buchung. */
-  invoiceKzLines: { invoiceId: string; kz: number }[];
+  /**
+   * Kz-21/41-Zeilen der Ursprungsbuchung einer Rechnung (Herkunft INVOICE, keine Gegenbuchung, Basis > 0) mit Buchungsdatum.
+   * Minderungen (Gutschrift, Skonto, Storno) zaehlen im Zeitraum ihrer Buchung und erhalten keinen Hinweis.
+   */
+  invoiceKzLines: { invoiceId: string; kz: number; bookingDate: Date }[];
 }
 
 /** Liest die Kennzahl-Zeilen aller Buchungen mit Buchungsdatum in [from, to) (Id-Bloecke, Org-Filter in jeder Abfrage). */
 export async function loadVatPeriodData(tx: Tx, orgId: string, from: Date, to: Date): Promise<VatPeriodData> {
   const entries = await tx.journalEntry.findMany({
     where: { orgId, bookingDate: { gte: from, lt: to } },
-    select: { id: true, origin: true, originId: true },
+    select: { id: true, origin: true, originId: true, reversesEntryId: true, bookingDate: true },
   });
   const byId = new Map(entries.map((e) => [e.id, e]));
   const lines: VatKzLineInput[] = [];
-  const kzInvoiceLines: { entryId: string; kz: number; settlesEntryId: string | null }[] = [];
+  const invoiceKzLines: { invoiceId: string; kz: number; bookingDate: Date }[] = [];
   let hasSmallBusinessLines = false;
   for (const chunk of chunkIds(entries.map((e) => e.id))) {
     const rows = await tx.journalLine.findMany({
@@ -402,7 +414,6 @@ export async function loadVatPeriodData(tx: Tx, orgId: string, from: Date, to: D
         amountCents: true,
         vatBaseCents: true,
         taxCode: true,
-        settlesEntryId: true,
         ledgerAccount: { select: { systemKey: true } },
       },
       orderBy: [{ entryId: "asc" }, { lineNo: "asc" }],
@@ -419,29 +430,28 @@ export async function loadVatPeriodData(tx: Tx, orgId: string, from: Date, to: D
         taxCode: r.taxCode,
         systemKey: r.ledgerAccount.systemKey,
       });
-      if (r.vatKz === "21" || r.vatKz === "41") kzInvoiceLines.push({ entryId: r.entryId, kz: Number(r.vatKz), settlesEntryId: r.settlesEntryId });
+      const e = byId.get(r.entryId);
+      const original = e !== undefined && e.origin === "INVOICE" && e.originId !== null && e.reversesEntryId === null && (r.vatBaseCents ?? 0) > 0;
+      if (original && (r.vatKz === "21" || r.vatKz === "41")) invoiceKzLines.push({ invoiceId: e.originId as string, kz: Number(r.vatKz), bookingDate: e.bookingDate });
     }
-  }
-  // Rechnungsbezug: Buchung mit Herkunft INVOICE oder ausgeglichene Buchung (settlesEntryId) mit Herkunft INVOICE.
-  const foreign = [...new Set(kzInvoiceLines.map((l) => l.settlesEntryId).filter((id): id is string => id !== null && !byId.has(id)))];
-  const settled = new Map<string, { origin: string; originId: string | null }>();
-  for (const chunk of chunkIds(foreign)) {
-    const rows = await tx.journalEntry.findMany({ where: { orgId, id: { in: chunk } }, select: { id: true, origin: true, originId: true } });
-    for (const r of rows) settled.set(r.id, r);
-  }
-  const invoiceKzLines: { invoiceId: string; kz: number }[] = [];
-  for (const l of kzInvoiceLines) {
-    const own = byId.get(l.entryId);
-    const target = own && own.origin === "INVOICE" ? own : l.settlesEntryId === null ? null : (byId.get(l.settlesEntryId) ?? settled.get(l.settlesEntryId) ?? null);
-    if (target && target.origin === "INVOICE" && target.originId !== null) invoiceKzLines.push({ invoiceId: target.originId, kz: l.kz });
   }
   return { lines, hasSmallBusinessLines, invoiceKzLines };
 }
 
+const monthIndex = (d: Date): number => {
+  const p = berlinParts(d);
+  return p.year * 12 + (p.month - 1);
+};
+
+/**
+ * Hinweise zum Meldezeitpunkt je Rechnung (§ 18b UStG): Kz 21 im Zeitraum der Ausfuehrung (Satz 3) -> Hinweis, wenn die
+ * Ausfuehrung in einem anderen Zeitraum liegt; Kz 41 im Zeitraum der Rechnung, spaetestens im Zeitraum, in dem der auf die
+ * Lieferung folgende Monat endet (Satz 2) -> Hinweis nur, wenn die Rechnung nach dem Ende dieses Folgemonats gebucht ist.
+ */
 async function deliveryNotices(
   tx: Tx,
   orgId: string,
-  invoiceKzLines: readonly { invoiceId: string; kz: number }[],
+  invoiceKzLines: readonly { invoiceId: string; kz: number; bookingDate: Date }[],
   year: number,
   period: ReportPeriod,
   vatPeriod: "MONTH" | "QUARTER",
@@ -458,18 +468,32 @@ async function deliveryNotices(
     const inv = invoices.get(l.invoiceId);
     const delivered = inv ? (inv.deliveryEnd ?? inv.deliveryDate) : null;
     if (!inv || !delivered) continue;
-    const at = periodKeyOf(delivered, vatPeriod);
-    if (at.year === year && at.period === period) continue;
     const key = `${l.invoiceId}:${l.kz}`;
     if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({
-      code: "DELIVERY_PERIOD_DIFFERS",
-      text: VAT_NOTICE_TEXT.DELIVERY_PERIOD_DIFFERS,
-      kz: l.kz,
-      invoiceNumber: inv.number ?? "",
-      deliveryPeriod: `${at.year}-${at.period}`,
-    });
+    if (l.kz === 41) {
+      if (monthIndex(l.bookingDate) <= monthIndex(delivered) + 1) continue;
+      const d = berlinParts(delivered);
+      const target = periodKeyOf(berlinMidnight(d.year, d.month + 1, 1), vatPeriod);
+      seen.add(key);
+      out.push({
+        code: "INVOICE_AFTER_FOLLOWING_MONTH",
+        text: VAT_NOTICE_TEXT.INVOICE_AFTER_FOLLOWING_MONTH,
+        kz: 41,
+        invoiceNumber: inv.number ?? "",
+        targetPeriod: `${target.year}-${target.period}`,
+      });
+    } else {
+      const at = periodKeyOf(delivered, vatPeriod);
+      if (at.year === year && at.period === period) continue;
+      seen.add(key);
+      out.push({
+        code: "DELIVERY_PERIOD_DIFFERS",
+        text: VAT_NOTICE_TEXT.DELIVERY_PERIOD_DIFFERS,
+        kz: l.kz,
+        invoiceNumber: inv.number ?? "",
+        targetPeriod: `${at.year}-${at.period}`,
+      });
+    }
   }
   return out.sort((a, b) => (a.invoiceNumber ?? "").localeCompare(b.invoiceNumber ?? "") || (a.kz ?? 0) - (b.kz ?? 0));
 }
@@ -570,7 +594,7 @@ export async function getVatReturn(orgId: string, input: GetVatReturnInput): Pro
       values,
       valuesSha256: valuesSha256(values),
     };
-  });
+  }, REPORT_TX_OPTIONS);
 }
 
 /** Kalenderjahr als Berliner Tagesgrenzen: `from` einschliesslich, `to` ausschliesslich (Jahresauswertungen). */

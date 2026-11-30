@@ -206,4 +206,43 @@ describe("USt-Einstellungen je Jahr", () => {
     await createFiscalYear(o, { year: Y + 1, taxation: "SOLL", completeness: "COMPLETE" }, "tester", { now: NOW });
     expect(await setFiscalYearVat(o, Y + 1, { vatPeriod: "QUARTER", permanentExtension: false }, "tester")).toMatchObject({ vatPeriod: "QUARTER", locked: false });
   });
+
+  it("nach markierter Sondervorauszahlung (SVZ) ebenfalls gesperrt", async () => {
+    const o = (await setupAccountingOrg({ year: Y, enabled: true, name: "SVZ Sperre SVZ" })).orgId;
+    await setFiscalYearVat(o, Y, { vatPeriod: "MONTH", permanentExtension: true, specialPrepaymentCents: 1_000 }, "tester", { now: NOW });
+    await dbInternal.taxReportSnapshot.create({
+      data: { orgId: o, kind: "SVZ", year: Y, periodKey: "SVZ", formVersion: "2026", valuesJson: "{}", valuesSha256: "0".repeat(64), sourceSha256: "0".repeat(64), partial: false, createdBy: "tester" },
+      select: { id: true },
+    });
+    expect(await code(setFiscalYearVat(o, Y, { vatPeriod: "QUARTER", permanentExtension: true }, "tester"))).toBe("VAT_PERIOD_LOCKED");
+    expect((await getFiscalYearVat(o, Y)).locked).toBe(true);
+  });
+
+  it("Ruling P7: nach Sperre bleibt die Sondervorauszahlung bei abweichender Festsetzung änderbar, nur mit Begründung", async () => {
+    const o = (await setupAccountingOrg({ year: Y, enabled: true, name: "SVZ Festsetzung" })).orgId;
+    await setFiscalYearVat(o, Y, { vatPeriod: "MONTH", permanentExtension: true, specialPrepaymentCents: 1_000 }, "tester", { now: NOW });
+    await dbInternal.taxReportSnapshot.create({
+      data: { orgId: o, kind: "USTVA", year: Y, periodKey: "01", formVersion: "2026", valuesJson: "{}", valuesSha256: "0".repeat(64), sourceSha256: "0".repeat(64), partial: false, createdBy: "tester" },
+      select: { id: true },
+    });
+    const svz = (cents: number, reason?: string) => ({ vatPeriod: "MONTH", permanentExtension: true, specialPrepaymentCents: cents, ...(reason ? { reason } : {}) });
+    expect(await code(setFiscalYearVat(o, Y, svz(1_200), "tester"))).toBe("VALIDATION");
+    expect(await code(setFiscalYearVat(o, Y, svz(1_200, "kurz"), "tester"))).toBe("VALIDATION");
+    expect(await code(setFiscalYearVat(o, Y, { ...svz(1_200, "Festsetzung des Finanzamts weicht ab"), permanentExtension: false, specialPrepaymentCents: undefined }, "tester"))).toBe(
+      "VAT_PERIOD_LOCKED",
+    );
+    const r = await setFiscalYearVat(o, Y, svz(1_200, "Festsetzung des Finanzamts weicht ab"), "tester", { now: NOW });
+    expect(r).toMatchObject({ vatPeriod: "MONTH", permanentExtension: true, specialPrepaymentCents: 1_200, locked: true });
+    const fy = await dbInternal.fiscalYear.findUniqueOrThrow({ where: { orgId_year: { orgId: o, year: Y } }, select: { id: true } });
+    const log = await dbInternal.changeLog.findMany({ where: { orgId: o, entity: "FISCAL_YEAR", entityId: fy.id, action: "VAT_SETTINGS" }, orderBy: { id: "asc" }, select: { diffJson: true } });
+    expect(log).toHaveLength(2);
+    expect(JSON.parse(log[1].diffJson)).toEqual({
+      year: Y,
+      from: { vatPeriod: "MONTH", permanentExtension: true, specialPrepaymentCents: 1_000 },
+      to: { vatPeriod: "MONTH", permanentExtension: true, specialPrepaymentCents: 1_200 },
+      reason: "Festsetzung des Finanzamts weicht ab",
+      afterSubmission: true,
+    });
+    expect((await getVatReturn(o, { year: Y, period: "12", formYear: FORM, now: NOW })).kz39Cents).toBe(1_200);
+  });
 });

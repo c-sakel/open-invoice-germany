@@ -9,6 +9,7 @@
  * Gespeichert wird der festgesetzte Wert am Geschaeftsjahr (`setFiscalYearVat`); angerechnet wird er in der
  * Voranmeldung Dezember (Zeile 49, Kz 39). Rundung des Elftels: Cent abgeschnitten, amtlich nicht belegt (gekennzeichnet).
  */
+import { z } from "zod";
 import { dbInternal } from "@/lib/db";
 import { SVZ_DIVISOR } from "../../constants";
 import { AccountingError } from "../../errors";
@@ -16,7 +17,7 @@ import { readFiscalYearVat, type FiscalVatPeriod } from "../../fiscal-year";
 import { LANDESFEIERTAGE_HINWEIS, specialPrepaymentDue } from "../deadlines";
 import { formSet } from "../forms";
 import { ROUNDING } from "../forms/sources";
-import { assertReportEnabled, evaluateUstvaForm, loadVatPeriodData, sumVatKzLines, toNumber, yearRange } from "./report";
+import { assertReportEnabled, evaluateUstvaForm, loadVatPeriodData, REPORT_TX_OPTIONS, sumVatKzLines, toNumber, yearRange } from "./report";
 
 export const PREPAYMENT_MISSING_TEXT = "Vorjahr unvollständig";
 
@@ -57,17 +58,19 @@ export interface SpecialPrepaymentOptions {
   now?: Date;
 }
 
+const yearSchema = z.number().int().min(2000).max(2999);
+const inputSchema = z.object({ year: yearSchema, formYear: yearSchema.optional(), now: z.date().optional() });
+
 /** 1/11 von Zeile 8, Cent abgeschnitten; Ueberschuss (≤ 0) ergibt 0. */
 export function oneEleventh(line8Cents: bigint): bigint {
   return line8Cents > BigInt(0) ? line8Cents / BigInt(SVZ_DIVISOR) : BigInt(0);
 }
 
 export async function getSpecialPrepayment(orgId: string, year: number, options: SpecialPrepaymentOptions = {}): Promise<SpecialPrepaymentView> {
-  if (!Number.isInteger(year) || year < 2000 || year > 2999) throw new AccountingError("VALIDATION");
-  const formYear = options.formYear ?? year - 1;
-  if (!Number.isInteger(formYear)) throw new AccountingError("VALIDATION");
-  const now = options.now ?? new Date();
-  if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new AccountingError("VALIDATION");
+  const parsed = inputSchema.safeParse({ year, formYear: options.formYear, now: options.now });
+  if (!parsed.success) throw new AccountingError("VALIDATION");
+  const formYear = parsed.data.formYear ?? year - 1;
+  const now = parsed.data.now ?? new Date();
 
   return dbInternal.$transaction(async (tx) => {
     const { bookkeepingStart } = await assertReportEnabled(tx, orgId);
@@ -117,5 +120,5 @@ export async function getSpecialPrepayment(orgId: string, year: number, options:
       credit: required ? { period: "12", kz: 39, cents: vat.specialPrepaymentCents } : null,
       rounding: { verified: ROUNDING.verified, note: "Rundung des Elftels amtlich nicht belegt; Cent abgeschnitten" },
     };
-  });
+  }, REPORT_TX_OPTIONS);
 }

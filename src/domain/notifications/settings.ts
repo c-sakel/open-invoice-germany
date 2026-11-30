@@ -54,9 +54,10 @@ export const ALL_NOTIFICATION_TYPES = Object.keys(NOTIFICATION_TYPES) as Notific
 /**
  * Phase 16a (Koordinator-Ruling): GoBD-Pflicht-Alarme — werden immer zugestellt, unabhaengig
  * von gespeicherten `enabledTypes` (auch fuer Bestandszeilen, die diese Typen nie kannten),
- * und sind in der Einstellungs-UI nicht abwaehlbar.
+ * und sind in der Einstellungs-UI nicht abwaehlbar. Fristhinweise der Meldungen (VAT_RETURN_DUE, ZM_DUE) entstehen nur
+ * bei eingeschalteter Buchhaltung (report/vat/due-notify.ts).
  */
-export const MANDATORY_NOTIFICATION_TYPES: readonly NotificationType[] = ["ARCHIVE_TAMPERED", "ARCHIVE_FAILED", "CHAIN_BROKEN", "FX_FETCH_FAILED", "RECURRING_NOT_SENT", "SCHEDULER_FAILED", "SCHEDULER_STALE", "BACKUP_STALE", "DISK_LOW", "BASE_RATE_MISSING", "FISCAL_YEAR_MISSING"];
+export const MANDATORY_NOTIFICATION_TYPES: readonly NotificationType[] = ["ARCHIVE_TAMPERED", "ARCHIVE_FAILED", "CHAIN_BROKEN", "FX_FETCH_FAILED", "RECURRING_NOT_SENT", "SCHEDULER_FAILED", "SCHEDULER_STALE", "BACKUP_STALE", "DISK_LOW", "BASE_RATE_MISSING", "FISCAL_YEAR_MISSING", "VAT_RETURN_DUE", "ZM_DUE"];
 
 /**
  * Typen, die (bei aktivem `alarmEmail`) zusaetzlich sofort per E-Mail gemeldet werden: Pflicht-Alarme

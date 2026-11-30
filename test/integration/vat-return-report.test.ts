@@ -73,11 +73,23 @@ async function baseSumsFromDb(orgId: string, from: Date, to: Date): Promise<Map<
 
 let soll: PostingTestOrg;
 let ist: PostingTestOrg;
+let ige7In: number;
+let ige7Out: number;
 
 beforeAll(async () => {
   soll = await mkPostingOrg({ year: Y, taxation: "SOLL", name: "USt-VA Soll GmbH" });
   ist = await mkPostingOrg({ year: Y, taxation: "IST", name: "USt-VA Ist GmbH" });
   for (const o of [soll, ist]) await setFiscalYearVat(o.orgId, Y, { vatPeriod: "MONTH", permanentExtension: false }, "tester", { now: NOW });
+
+  // Konten für den ig. Erwerb 7 % fehlen im Kontenrahmenauszug (Nummer null): im Test mit fiktiver Nummer anlegen.
+  ige7In = 90_000_701;
+  ige7Out = 90_000_702;
+  await dbInternal.ledgerAccount.createMany({
+    data: [
+      { orgId: soll.orgId, number: ige7In, name: "Vorsteuer ig. Erwerb 7 %", kind: "TAX", systemKey: "INPUT_VAT_IGE_7", euerKey: "BA_VORSTEUER", system: true },
+      { orgId: soll.orgId, number: ige7Out, name: "Umsatzsteuer ig. Erwerb 7 %", kind: "TAX", systemKey: "VAT_OUT_IGE_7", euerKey: "BE_UST_VEREINNAHMT", system: true },
+    ],
+  });
 
   // Soll, Mai: Rechnungen 19 % und 7 % über den Buchungslauf.
   await mkPostingInvoice(soll, at(5, 4));
@@ -117,6 +129,30 @@ beforeAll(async () => {
     { accountNumber: 1774, side: "C", amountCents: 5_700, taxCode: "IGE19", vatKz: "89", vatBaseCents: 30_000 },
     { accountNumber: 1600, side: "C", amountCents: 30_000 },
   ]);
+  // EU-Leistung (Kz 21) und § 13b-Umsatz des leistenden Unternehmers (Kz 60).
+  await book(soll.orgId, 5, 17, [
+    { accountNumber: 1400, side: "D", amountCents: 40_000 },
+    { accountNumber: 8336, side: "C", amountCents: 15_000, taxCode: "UST0_IG_LEISTUNG", vatKz: "21", vatBaseCents: 15_000 },
+    { accountNumber: 8400, side: "C", amountCents: 25_000, taxCode: "UST0_13B", vatKz: "60", vatBaseCents: 25_000 },
+  ]);
+  // Andere § 13b-Leistung (Kz 84 mit Steuer auf dem USt-Konto) und eine reine Steuerzeile Kz 85.
+  await book(soll.orgId, 5, 18, [
+    { accountNumber: 4900, side: "D", amountCents: 10_000, taxCode: "RC13B_OTHER" },
+    { accountNumber: 1577, side: "D", amountCents: 1_900, taxCode: "RC13B_OTHER", vatKz: "67" },
+    { accountNumber: 1787, side: "C", amountCents: 1_900, taxCode: "RC13B_OTHER", vatKz: "84", vatBaseCents: 10_000 },
+    { accountNumber: 1600, side: "C", amountCents: 10_000 },
+  ]);
+  await book(soll.orgId, 5, 19, [
+    { accountNumber: 1577, side: "D", amountCents: 500, taxCode: "RC13B_OTHER", vatKz: "67" },
+    { accountNumber: 1787, side: "C", amountCents: 500, taxCode: "RC13B_OTHER", vatKz: "85" },
+  ]);
+  // Innergemeinschaftlicher Erwerb 7 %: Kz 93 mit Steuer, Vorsteuer Kz 61.
+  await book(soll.orgId, 5, 20, [
+    { accountNumber: 3400, side: "D", amountCents: 10_000, taxCode: "IGE7" },
+    { accountNumber: ige7In, side: "D", amountCents: 700, taxCode: "IGE7", vatKz: "61" },
+    { accountNumber: ige7Out, side: "C", amountCents: 700, taxCode: "IGE7", vatKz: "93", vatBaseCents: 10_000 },
+    { accountNumber: 1600, side: "C", amountCents: 10_000 },
+  ]);
   // Einfuhrumsatzsteuer (Kz 62).
   await book(soll.orgId, 5, 16, [
     { accountNumber: 1588, side: "D", amountCents: 1_234, taxCode: "EUST", vatKz: "62" },
@@ -149,9 +185,14 @@ describe("Soll-Monat Mai: Goldtest", () => {
     expect(kz(r, 45)).toEqual({ kz: 45, baseCents: 40_000, taxCents: 0 });
     expect(kz(r, 46)).toEqual({ kz: 46, baseCents: 20_000, taxCents: 3_800 });
     expect(kz(r, 89)).toEqual({ kz: 89, baseCents: 30_000, taxCents: 5_700 });
+    expect(kz(r, 21)).toEqual({ kz: 21, baseCents: 15_000, taxCents: 0 });
+    expect(kz(r, 60)).toEqual({ kz: 60, baseCents: 25_000, taxCents: 0 });
+    expect(kz(r, 84)).toEqual({ kz: 84, baseCents: 10_000, taxCents: 1_900 });
+    expect(kz(r, 85)).toEqual({ kz: 85, baseCents: 0, taxCents: 500 });
+    expect(kz(r, 93)).toEqual({ kz: 93, baseCents: 10_000, taxCents: 700 });
     expect(kz(r, 66).taxCents).toBe(1_900);
-    expect(kz(r, 67).taxCents).toBe(3_800);
-    expect(kz(r, 61).taxCents).toBe(5_700);
+    expect(kz(r, 67).taxCents).toBe(3_800 + 1_900 + 500);
+    expect(kz(r, 61).taxCents).toBe(5_700 + 700);
     expect(kz(r, 62).taxCents).toBe(1_234);
   });
 
@@ -164,12 +205,16 @@ describe("Soll-Monat Mai: Goldtest", () => {
     expect(line(r, 36)).toMatchObject({ kz: 45, baseEuro: 400 });
     expect(line(r, 25)).toMatchObject({ kz: 89, baseEuro: 300, taxCents: 5_700 });
     expect(line(r, 30)).toMatchObject({ kz: 46, taxKz: 47, baseEuro: 200, taxCents: 3_800 });
-    expect(line(r, 37).taxCents).toBe(3_800 + 1_400 + 5_700 + 3_800);
+    expect(line(r, 26)).toMatchObject({ kz: 93, baseEuro: 100, taxCents: 700 });
+    expect(line(r, 32)).toMatchObject({ kz: 84, taxKz: 85, baseEuro: 100, taxCents: 2_400 });
+    expect(line(r, 34)).toMatchObject({ kz: 60, baseEuro: 250 });
+    expect(line(r, 35)).toMatchObject({ kz: 21, baseEuro: 150 });
+    expect(line(r, 37).taxCents).toBe(3_800 + 1_400 + 5_700 + 700 + 3_800 + 2_400);
     expect(line(r, 38).taxCents).toBe(1_900);
-    expect(line(r, 39).taxCents).toBe(5_700);
+    expect(line(r, 39).taxCents).toBe(6_400);
     expect(line(r, 40).taxCents).toBe(1_234);
-    expect(line(r, 41).taxCents).toBe(3_800);
-    expect(line(r, 45).taxCents).toBe(14_700 - 12_634);
+    expect(line(r, 41).taxCents).toBe(6_200);
+    expect(line(r, 45).taxCents).toBe(17_800 - 15_734);
     expect(line(r, 48).taxCents).toBe(2_066);
     expect(r.kz39Cents).toBe(0);
     expect(line(r, 49).taxCents).toBe(0);
@@ -190,6 +235,8 @@ describe("Soll-Monat Mai: Goldtest", () => {
     expect(r.values["Z13.Steuer"]).toBe(3_800);
     expect(r.values["Z30.Kz46"]).toBe(20_000);
     expect(r.values["Z30.Kz47"]).toBe(3_800);
+    expect(r.values["Z32.Kz85"]).toBe(2_400);
+    expect(r.values["Z35.Kz21"]).toBe(15_000);
     expect(r.values["Z50.Kz83"]).toBe(2_066);
     expect(r.values["Z49.Kz39"]).toBe(0);
     expect(Object.keys(r.values).some((k) => k.includes("Kz48"))).toBe(false);
@@ -286,24 +333,41 @@ describe("Hinweise und Klärposten", () => {
     expect(r.values).not.toHaveProperty("Z23.Kz48");
   });
 
-  it("Leistungszeitpunkt in anderem Zeitraum (Kz 41) -> Hinweis je Rechnung mit Zeitraum der Leistung", async () => {
-    const input = { ...invoiceInput(soll, at(11, 3)), deliveryDate: at(10, 20) };
-    const draft = await createDraftInvoice(soll.orgId, input, { now: at(11, 3) });
-    await book(
-      soll.orgId,
-      11,
-      3,
-      [
-        { accountNumber: 1400, side: "D", amountCents: 60_000 },
-        { accountNumber: 8125, side: "C", amountCents: 60_000, taxCode: "UST0_IGL", vatKz: "41", vatBaseCents: 60_000 },
-      ],
-      { origin: "INVOICE", originId: draft.id, idempotencyKey: null, reason: null },
-    );
-    const r = await report(soll.orgId, "11");
-    const n = r.notices.filter((x) => x.code === "DELIVERY_PERIOD_DIFFERS");
+  /** Rechnungsbuchung (Herkunft INVOICE) zu einer Entwurfsrechnung mit Leistungsdatum. */
+  async function invoiceEntry(m: number, d: number, delivered: Date, kzLine: JournalLineDraft): Promise<string> {
+    const draft = await createDraftInvoice(soll.orgId, { ...invoiceInput(soll, at(m, d)), deliveryDate: delivered }, { now: at(m, d) });
+    await book(soll.orgId, m, d, [{ accountNumber: 1400, side: "D", amountCents: kzLine.amountCents }, kzLine], {
+      origin: "INVOICE",
+      originId: draft.id,
+      idempotencyKey: null,
+      reason: null,
+    });
+    return draft.id;
+  }
+  const igl = (cents: number): JournalLineDraft => ({ accountNumber: 8125, side: "C", amountCents: cents, taxCode: "UST0_IGL", vatKz: "41", vatBaseCents: cents });
+
+  it("Kz 41 (§ 18b Satz 2): Lieferung 20.10., Rechnung 03.11. -> kein Hinweis; Rechnung 05.12. -> spätestens November", async () => {
+    await invoiceEntry(11, 3, at(10, 20), igl(60_000));
+    const nov = await report(soll.orgId, "11");
+    expect(nov.notices.filter((x) => x.code === "INVOICE_AFTER_FOLLOWING_MONTH" || x.code === "DELIVERY_PERIOD_DIFFERS")).toEqual([]);
+    expect(kz(nov, 41).baseCents).toBe(60_000);
+
+    await invoiceEntry(12, 5, at(10, 20), igl(30_000));
+    const dec = await report(soll.orgId, "12");
+    const n = dec.notices.filter((x) => x.code === "INVOICE_AFTER_FOLLOWING_MONTH");
     expect(n).toHaveLength(1);
-    expect(n[0]).toMatchObject({ kz: 41, deliveryPeriod: `${Y}-10` });
-    expect(kz(r, 41).baseCents).toBe(60_000);
+    expect(n[0]).toMatchObject({ kz: 41, targetPeriod: `${Y}-11` });
+    expect(n[0].text).toContain("spätestens");
+    expect(n[0].text).toContain("§ 18b Satz 2 UStG");
+    expect(dec.notices.map((x) => x.code)).not.toContain("DELIVERY_PERIOD_DIFFERS");
+  });
+
+  it("Kz 21 (§ 18b Satz 3): Ausführung im Oktober, Rechnung im November -> Hinweis Zeitraum der Ausführung", async () => {
+    await invoiceEntry(11, 10, at(10, 28), { accountNumber: 8336, side: "C", amountCents: 8_000, taxCode: "UST0_IG_LEISTUNG", vatKz: "21", vatBaseCents: 8_000 });
+    const n = (await report(soll.orgId, "11")).notices.filter((x) => x.code === "DELIVERY_PERIOD_DIFFERS");
+    expect(n).toHaveLength(1);
+    expect(n[0]).toMatchObject({ kz: 21, targetPeriod: `${Y}-10` });
+    expect(n[0].text).toContain("Zeitraum der Ausführung");
   });
 
   it("laufender Zeitraum -> Hinweis; Zeitraum vor Buchführungsbeginn -> Hinweis", async () => {
