@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getActiveOrg } from "@/lib/org";
 import { prisma } from "@/lib/db";
+import { describeError } from "@/lib/safe-error";
 import { berlinYear } from "@/lib/berlin-time";
 import { ErrorBanner } from "@/components/forms/fields";
 import { buttonClass } from "@/components/ui/Button";
@@ -33,7 +34,8 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
   let list;
   try {
     list = await listJournalEntries(org.id, query ?? {});
-  } catch {
+  } catch (e) {
+    console.error("Journal Filter:", describeError(e));
     list = await listJournalEntries(org.id, {});
   }
   const [status, blocked] = await Promise.all([getAccountingStatus(org.id), listPostingTasks(org.id, { status: "BLOCKED", limit: 10 })]);

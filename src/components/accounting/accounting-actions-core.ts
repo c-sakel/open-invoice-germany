@@ -7,11 +7,13 @@ import { z, ZodError } from "zod";
 import { describeError } from "@/lib/safe-error";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { AccountingError } from "@/domain/accounting/errors";
-import { getAccountingStatus, setAccountingEnabled, type EnvOptions } from "@/domain/accounting/settings";
+import { getAccountingSettings, getAccountingStatus, setAccountingEnabled, type EnvOptions } from "@/domain/accounting/settings";
 import { completeAccountingSetup, previewAccountingSetup, type AccountingSetupPreview, type AccountingSetupResult } from "@/domain/accounting/setup";
 import { confirmFiscalYearComplete, createFiscalYear, suggestNextFiscalYear } from "@/domain/accounting/fiscal-year";
 import { runAccountingBackfill } from "@/domain/accounting/backfill";
 import { runPostingTasks } from "@/domain/accounting/posting/runner";
+import { logActivity } from "@/domain/activity/log";
+import { dbInternal } from "@/lib/db";
 import { getDatevSettings } from "@/domain/export/datev/settings";
 import {
   accountingSetupSchema,
@@ -143,6 +145,13 @@ export async function confirmYearCore(orgId: string, actor: string, input: unkno
   }
 }
 
+/** Serverseitige Sperre: Buchungslauf und Bestandsaufbau nur bei eingerichteter UND eingeschalteter Buchhaltung. */
+async function assertEnabled(orgId: string): Promise<void> {
+  const s = await getAccountingSettings(orgId);
+  if (!s.setupCompletedAt) throw new AccountingError("NOT_SET_UP");
+  if (!s.enabled) throw new AccountingError("NOT_ENABLED");
+}
+
 export interface PostingRunDto {
   posted: number;
   blocked: number;
@@ -154,6 +163,7 @@ export interface PostingRunDto {
 export async function runPostingCore(orgId: string, actor: string, input: unknown): Promise<UiResult<PostingRunDto>> {
   try {
     const { limit } = postingRunSchema.parse(input ?? {});
+    await assertEnabled(orgId);
     const r = await runPostingTasks({ orgId, actor, limit });
     return { ok: true, data: { posted: r.posted, blocked: r.blocked, skipped: r.skipped, remaining: r.remaining } };
   } catch (e) {
@@ -169,7 +179,10 @@ export interface BackfillDto extends PostingRunDto {
 export async function backfillCore(orgId: string, actor: string, input: unknown): Promise<UiResult<BackfillDto>> {
   try {
     const { limit } = postingRunSchema.parse(input ?? {});
-    const r = await runAccountingBackfill(orgId, { actor, now: new Date(), limit });
+    await assertEnabled(orgId);
+    // Buchungen laufen unter dem Akteur "backfill" (Spec 3.8); wer den Lauf ausgeloest hat, steht im Aktivitaetsprotokoll.
+    await logActivity(dbInternal, { orgId, entityType: "ACCOUNTING", entityId: orgId, type: "ACCOUNTING_BACKFILL", actor, data: { limit } });
+    const r = await runAccountingBackfill(orgId, { actor: "backfill", now: new Date(), limit });
     return { ok: true, data: { enqueued: r.enqueued, posted: r.posted, blocked: r.blocked, skipped: r.skipped, remaining: r.remaining } };
   } catch (e) {
     return failure(e, "Bestandsaufbau");

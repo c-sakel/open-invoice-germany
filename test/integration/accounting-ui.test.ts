@@ -171,9 +171,22 @@ describe("Bestandsaufbau", () => {
     expect(backfillMock.calls).toHaveLength(1);
     const [orgId, opts] = backfillMock.calls[0] as [string, { actor: string; now: Date; limit: number }];
     expect(orgId).toBe(live.orgId);
-    expect(opts.actor).toBe("tester");
+    expect(opts.actor).toBe("backfill");
     expect(opts.now).toBeInstanceOf(Date);
     expect(opts.limit).toBe(500);
+    const log = await dbInternal.activityLog.findMany({ where: { orgId: live.orgId, type: "ACCOUNTING_BACKFILL" }, select: { actor: true, entityType: true } });
+    expect(log).toEqual([{ actor: "tester", entityType: "ACCOUNTING" }]);
+  });
+
+  it("ohne eingeschaltete Buchhaltung: fester Fehler, Lauf wird nicht gestartet", async () => {
+    const off = await setupAccountingOrg({ year: YEAR, name: "Oberfläche Aus GmbH" });
+    backfillMock.calls.length = 0;
+    expect(await backfillCore(off.orgId, "tester", {})).toEqual({ ok: false, error: new AccountingError("NOT_ENABLED").message });
+    expect(await runPostingCore(off.orgId, "tester", {})).toEqual({ ok: false, error: new AccountingError("NOT_ENABLED").message });
+    expect(backfillMock.calls).toHaveLength(0);
+    expect(await dbInternal.activityLog.count({ where: { orgId: off.orgId, type: "ACCOUNTING_BACKFILL" } })).toBe(0);
+    const none = await dbInternal.organization.create({ data: { legalName: "Oberfläche Leer GmbH", addressLine1: "Weg 1", postalCode: "12345", city: "Teststadt" }, select: { id: true } });
+    expect(await runPostingCore(none.id, "tester", {})).toEqual({ ok: false, error: new AccountingError("NOT_SET_UP").message });
   });
 
   it("Vorbedingung nicht erfüllt: fester Text", async () => {
