@@ -4,6 +4,7 @@
  * Je Gruppe die Zahl und die aeltesten 20 (Id, Datum, Betrag); nie Notizen oder Freitexte.
  */
 import { dbInternal } from "@/lib/db";
+import { berlinMidnight, berlinParts } from "@/lib/berlin-time";
 import { TIMELINESS_DAYS } from "./constants";
 
 export const TIMELINESS_OLDEST = 20;
@@ -46,9 +47,13 @@ async function taskAmounts(orgId: string, tasks: { origin: string; originId: str
 }
 
 export async function getTimeliness(orgId: string, opts: { now: Date }): Promise<TimelinessView> {
-  const settings = await dbInternal.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true } });
+  const settings = await dbInternal.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true, bookkeepingStart: true } });
   if (!settings?.enabled) return { enabled: false, days: TIMELINESS_DAYS, unbookedDocuments: EMPTY, openTasks: EMPTY };
-  const cutoff = new Date(opts.now.getTime() - TIMELINESS_DAYS * 86_400_000);
+  // "Aelter als 10 Tage" nach Berliner Kalendertagen: Eingang vor Mitternacht (Berlin) von heute - 10 Tage.
+  const today = berlinParts(opts.now);
+  const cutoff = berlinMidnight(today.year, today.month, today.day - TIMELINESS_DAYS);
+  // Vor dem Buchfuehrungsbeginn muss nichts gebucht werden.
+  const start = settings.bookkeepingStart;
 
   const docWhere = {
     orgId,
@@ -56,7 +61,7 @@ export async function getTimeliness(orgId: string, opts: { now: Date }): Promise
     docType: { not: "OTHER" },
     status: { not: "REJECTED" },
     duplicateOfId: null,
-    receivedAt: { lt: cutoff },
+    receivedAt: { lt: cutoff, ...(start ? { gte: start } : {}) },
   };
   const [docCount, docs] = await Promise.all([
     dbInternal.incomingInvoice.count({ where: docWhere }),
@@ -68,7 +73,7 @@ export async function getTimeliness(orgId: string, opts: { now: Date }): Promise
     }),
   ]);
 
-  const taskWhere = { orgId, status: { in: ["PENDING", "BLOCKED"] }, createdAt: { lt: cutoff } };
+  const taskWhere = { orgId, status: { in: ["PENDING", "BLOCKED"] }, createdAt: { lt: cutoff, ...(start ? { gte: start } : {}) } };
   const [taskCount, tasks] = await Promise.all([
     dbInternal.postingTask.count({ where: taskWhere }),
     dbInternal.postingTask.findMany({

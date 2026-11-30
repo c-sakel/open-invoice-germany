@@ -301,7 +301,7 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () 
   beforeAll(async () => {
     const org = await setupAccountingOrg({ year: 2449, enabled: true, name: "Export Buchhaltung" });
     acc = org.orgId;
-    const open = await bookedIncomingFixture({ orgId: acc, year: 2449, mode: "OPEN", lines: [{ categoryKey: "BUEROBEDARF", netCents: 10000, taxCode: "VST19", text: "Papier" }] });
+    const open = await bookedIncomingFixture({ orgId: acc, year: 2449, mode: "OPEN", lines: [{ categoryKey: "BUEROBEDARF", netCents: 10000, taxCode: "VST19", text: '=1+1;"x"' }] });
     bookedId = open.incomingId;
     await dbInternal.incomingInvoice.update({ where: { id: bookedId }, data: { internalNote: "GEHEIM-24B2" }, select: { id: true } });
     const paid = await bookedIncomingFixture({
@@ -358,6 +358,25 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () 
       expect(text.includes("GEHEIM-24B2"), n).toBe(false);
       expect(text.includes("GEHEIM-ZAHLUNG"), n).toBe(false);
     }
+  });
+
+  it("Freitexte bleiben unveraendert (kein Formelschutz im Pruefer-Export) und sind CSV-korrekt maskiert", async () => {
+    const z = await exportOf(acc, "2449-01-01", "2449-12-31");
+    expect(z.read("kontierung.csv")).toContain(';"=1+1;""x""";');
+    expect(z.read("liesmich.txt")).toContain("keine Neutralisierung von Formelzeichen");
+  });
+
+  it("Grenze maxJournal -> AuditExportTooLargeError (413)", async () => {
+    resetRateLimits();
+    const err = await buildAuditExportFile(acc, { from: new Date("2449-01-01T00:00:00.000Z"), to: new Date("2449-12-31T23:59:59.999Z") }, { maxJournal: 1 }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AuditExportTooLargeError);
+    expect((err as AuditExportTooLargeError).status).toBe(413);
+  });
+
+  it("ist deterministisch: zweimal exportieren liefert gleiche Journal-Dateien", async () => {
+    const a = await exportOf(acc, "2449-01-01", "2449-12-31");
+    const b = await exportOf(acc, "2449-01-01", "2449-12-31");
+    for (const f of JOURNAL_FILES) expect(b.read(f), f).toBe(a.read(f));
   });
 
   it("Zeitraum = Buchungsdatum: anderer Zeitraum liefert nur Kopfzeilen im Journal", async () => {

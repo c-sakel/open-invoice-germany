@@ -20,7 +20,7 @@ import { getArchivedInvoiceFile } from "@/domain/invoice/archive-read";
 import { getIncomingFile } from "@/domain/incoming/files";
 import { AUDIT_EXPORT_MAX_INCOMING, AUDIT_EXPORT_MAX_INCOMING_BYTES, AUDIT_EXPORT_PER_MINUTE } from "@/domain/incoming/limits";
 import { effectiveHeader, hasSeparateXml, incomingStem, INCOMING_EXPORT_SELECT, originalExtension, separateXmlFileName } from "@/domain/incoming/export-rows";
-import { berlinDayEnd, berlinMidnight } from "@/lib/berlin-time";
+import { berlinDayEnd, berlinMidnight, berlinParts } from "@/lib/berlin-time";
 import { verifyOrgChain } from "@/domain/audit/verify-chain";
 import { buyerSnapshotSchema } from "@/schemas";
 import {
@@ -272,7 +272,6 @@ const yn = (v: boolean): string => (v ? "ja" : "nein");
 async function writeJournalTables(
   orgId: string,
   bookingWhere: { orgId: string; bookingDate: { gte: Date; lte: Date } },
-  range: { from: Date; to: Date },
   add: (file: string, values: CsvValue[]) => Promise<void>,
 ): Promise<void> {
   let cursor: string | undefined;
@@ -335,7 +334,13 @@ async function writeJournalTables(
   for (;;) {
     const page = await dbInternal.incomingAllocation.findMany({
       where: { orgId, incomingInvoice: { bookedEntry: { is: { bookingDate: bookingWhere.bookingDate } } } },
-      orderBy: { id: "asc" },
+      orderBy: [
+        { incomingInvoice: { bookedEntry: { fiscalYear: "asc" } } },
+        { incomingInvoice: { bookedEntry: { seq: "asc" } } },
+        { incomingInvoiceId: "asc" },
+        { lineNo: "asc" },
+        { id: "asc" },
+      ],
       take: 500,
       ...(allocCursor ? { cursor: { id: allocCursor }, skip: 1 } : {}),
       select: {
@@ -358,7 +363,7 @@ async function writeJournalTables(
   for (;;) {
     const page = await dbInternal.incomingPayment.findMany({
       where: { orgId, journalEntry: { bookingDate: bookingWhere.bookingDate } },
-      orderBy: { id: "asc" },
+      orderBy: [{ journalEntry: { fiscalYear: "asc" } }, { journalEntry: { seq: "asc" } }, { id: "asc" }],
       take: 500,
       ...(payCursor ? { cursor: { id: payCursor }, skip: 1 } : {}),
       select: {
@@ -377,8 +382,11 @@ async function writeJournalTables(
     if (page.length < 500) break;
   }
 
-  const fromKey = range.from.getUTCFullYear() * 12 + range.from.getUTCMonth();
-  const toKey = range.to.getUTCFullYear() * 12 + range.to.getUTCMonth();
+  // Monate in Berliner Zeit, passend zum Buchungsdatum-Filter.
+  const fromDay = berlinParts(bookingWhere.bookingDate.gte);
+  const toDay = berlinParts(bookingWhere.bookingDate.lte);
+  const fromKey = fromDay.year * 12 + (fromDay.month - 1);
+  const toKey = toDay.year * 12 + (toDay.month - 1);
   const periods = await dbInternal.accountingPeriod.findMany({
     where: { orgId, year: { gte: Math.floor(fromKey / 12), lte: Math.floor(toKey / 12) } },
     orderBy: [{ year: "asc" }, { month: "asc" }],
@@ -401,7 +409,7 @@ export async function buildAuditExport(
   orgId: string,
   range: { from: Date; to: Date },
   out: Writable,
-  opts: { maxInvoices?: number; maxPending?: number; maxIncoming?: number; maxIncomingBytes?: number } = {},
+  opts: { maxInvoices?: number; maxPending?: number; maxIncoming?: number; maxIncomingBytes?: number; maxJournal?: number } = {},
 ): Promise<{ invoices: number }> {
   const max = opts.maxInvoices ?? AUDIT_EXPORT_MAX_INVOICES;
   const maxPending = opts.maxPending ?? AUDIT_EXPORT_MAX_PENDING;
@@ -438,7 +446,8 @@ export async function buildAuditExport(
   const withJournal = (await dbInternal.journalEntry.count({ where: { orgId } })) > 0;
   if (withJournal) {
     const journalCount = await dbInternal.journalEntry.count({ where: bookingWhere });
-    if (journalCount > AUDIT_EXPORT_MAX_JOURNAL) throw new AuditExportTooLargeError(journalCount, AUDIT_EXPORT_MAX_JOURNAL, "Journalbuchungen");
+    const maxJournal = opts.maxJournal ?? AUDIT_EXPORT_MAX_JOURNAL;
+    if (journalCount > maxJournal) throw new AuditExportTooLargeError(journalCount, maxJournal, "Journalbuchungen");
   }
   const tables: readonly TableDef[] = withJournal ? [...TABLES, ...JOURNAL_TABLES] : TABLES;
 
@@ -585,7 +594,7 @@ export async function buildAuditExport(
     if (page.length < 200) break;
   }
 
-  if (withJournal) await writeJournalTables(orgId, bookingWhere, range, add);
+  if (withJournal) await writeJournalTables(orgId, bookingWhere, add);
 
   // Kettenpruefung NACH dem Archivieren (die Archivierung schreibt ChangeLog-Eintraege).
   const chain = await verifyOrgChain(orgId, "EXPORT");
@@ -660,7 +669,7 @@ export async function buildAuditExport(
 export async function buildAuditExportFile(
   orgId: string,
   range: { from: Date; to: Date },
-  opts: { maxInvoices?: number; maxPending?: number; maxIncoming?: number; maxIncomingBytes?: number } = {},
+  opts: { maxInvoices?: number; maxPending?: number; maxIncoming?: number; maxIncomingBytes?: number; maxJournal?: number } = {},
 ): Promise<{ path: string; invoices: number }> {
   rateLimit(`audit-export:${orgId}`, { limit: AUDIT_EXPORT_PER_MINUTE, windowMs: 60_000 });
   const dir = await mkdtemp(path.join(os.tmpdir(), "oig-audit-export-"));

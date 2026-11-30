@@ -95,4 +95,32 @@ describe("getTimeliness", () => {
     expect(JSON.stringify(await getTimeliness(a, { now: NOW }))).not.toContain("GEHEIM-24B2");
     expect((await getTimeliness(b, { now: NOW })).unbookedDocuments.count).toBe(0);
   });
+
+  it("ignoriert Belege und Aufgaben vor dem Buchfuehrungsbeginn", async () => {
+    const o = (await setupAccountingOrg({ year: 2449, enabled: true, start: "2449-06-01", name: "Zeitnaehe Beginn" })).orgId;
+    await receivedDaysAgo(o, 30); // 21.05., vor dem Beginn
+    const after = await receivedDaysAgo(o, 15); // 05.06.
+    const mk = (days: number, originId: string) =>
+      dbInternal.postingTask.create({ data: { orgId: o, origin: "INVOICE", originId, status: "PENDING", createdBy: "test", createdAt: ago(days) }, select: { id: true } });
+    await mk(30, "inv-vor-start");
+    const task = await mk(14, "inv-nach-start");
+    const v = await getTimeliness(o, { now: NOW });
+    expect(v.unbookedDocuments.oldest.map((i) => i.id)).toEqual([after]);
+    expect(v.openTasks.oldest.map((i) => i.id)).toEqual([task.id]);
+  });
+
+  it("10-Tage-Grenze folgt dem Berliner Kalendertag", async () => {
+    const o = (await setupAccountingOrg({ year: 2449, enabled: true, name: "Zeitnaehe Berlin" })).orgId;
+    const now = new Date(Date.UTC(2449, 5, 20, 22, 30)); // 21.06. 00:30 Berlin (MESZ)
+    const make = async (iso: string) => {
+      const id = await mkIncoming(o, { issueDate: new Date(iso), grossCents: 100 });
+      await dbInternal.incomingInvoice.update({ where: { id }, data: { receivedAt: new Date(iso) }, select: { id: true } });
+      return id;
+    };
+    const ten = await make("2449-06-10T22:30:00.000Z"); // 11.06. 00:30 Berlin: 10 Tage -> nicht aelter
+    const eleven = await make("2449-06-10T21:30:00.000Z"); // 10.06. 23:30 Berlin: 11 Tage -> aelter
+    const v = await getTimeliness(o, { now });
+    expect(v.unbookedDocuments.oldest.map((i) => i.id)).toEqual([eleven]);
+    expect(v.unbookedDocuments.oldest.map((i) => i.id)).not.toContain(ten);
+  });
 });
