@@ -5,6 +5,7 @@
  * Fremde oder unbekannte Kennungen liefern die Dienste als 404 (Anlagegut, AfA-Ereignis, Buchung, Buchungszeile).
  * Meldung markieren, USt-Jahreseinstellungen, ZM-Zeitraum und Kontenplan ergänzen gibt es hier bewusst nicht (nur Oberfläche).
  */
+import { dbInternal } from "@/lib/db";
 import { NotFoundError } from "@/domain/errors";
 import { cancelFixedAsset } from "@/domain/accounting/asset/cancel";
 import { createFixedAsset, updateFixedAssetText } from "@/domain/accounting/asset/create";
@@ -64,6 +65,7 @@ import { withKey } from "@/api/bank-accounting-actions";
 export const REPORT_IDEMPOTENCY_REQUIRED = "Idempotency-Key ist bei dieser Aktion Pflicht.";
 
 const ASSET_NOT_FOUND = "Anlagegut nicht gefunden.";
+const ACCOUNT_NOT_FOUND = "Konto nicht gefunden.";
 const EVENT_NOT_FOUND = "Abschreibung nicht gefunden.";
 
 function checkedId(id: string, message: string): string {
@@ -77,49 +79,49 @@ const clock = (): Date => new Date();
 // ── Berichte lesen ──
 
 export async function readEuer(orgId: string, raw: unknown) {
-  const q = reportYearQuerySchema.parse(raw);
+  const q = reportYearQuerySchema.strict().parse(raw);
   return serializeEuerReport(await getEuerReport(orgId, { ...q, now: clock() }));
 }
 
 export async function readVatReturn(orgId: string, raw: unknown) {
-  const q = vatPeriodQuerySchema.parse(raw);
+  const q = vatPeriodQuerySchema.strict().parse(raw);
   return serializeVatReturn(await getVatReturn(orgId, { ...q, now: clock() }));
 }
 
 export async function readSpecialPrepayment(orgId: string, raw: unknown) {
-  const q = reportYearQuerySchema.parse(raw);
+  const q = reportYearQuerySchema.strict().parse(raw);
   return serializeSpecialPrepayment(await getSpecialPrepayment(orgId, q.year, { ...(q.formYear !== undefined ? { formYear: q.formYear } : {}), now: clock() }));
 }
 
 export async function readZm(orgId: string, raw: unknown) {
-  const q = zmQuerySchema.parse(raw);
+  const q = zmQuerySchema.strict().parse(raw);
   return serializeZmReport(await getZmReport(orgId, { ...q, now: clock() }));
 }
 
 /** Portal-CSV der ZM (Bytes unverändert, ohne BOM) mit festem Dateinamen. Klärposten oder mehr als 1.500 Zeilen -> Fehler. */
 export async function readZmCsv(orgId: string, raw: unknown): Promise<{ bytes: Uint8Array; filename: string }> {
-  const q = zmQuerySchema.parse(raw);
+  const q = zmQuerySchema.strict().parse(raw);
   const report = await getZmReport(orgId, { ...q, now: clock() });
   return { bytes: zmCsv(report), filename: `zm-${q.year}-${q.period}.csv` };
 }
 
 export async function readSummary(orgId: string, raw: unknown) {
-  const q = reportYearQuerySchema.parse(raw);
+  const q = reportYearQuerySchema.strict().parse(raw);
   return serializeSummary(await getSummary(orgId, { ...q, now: clock() }));
 }
 
 export async function readSnapshots(orgId: string, raw: unknown) {
-  return (await listSnapshots(orgId, snapshotListQuerySchema.parse(raw))).map(serializeSnapshot);
+  return (await listSnapshots(orgId, snapshotListQuerySchema.strict().parse(raw))).map(serializeSnapshot);
 }
 
 export async function readDeviation(orgId: string, raw: unknown) {
-  return serializeDeviation(await getReportDeviation(orgId, reportDeviationQuerySchema.parse(raw), { now: clock() }));
+  return serializeDeviation(await getReportDeviation(orgId, reportDeviationQuerySchema.strict().parse(raw), { now: clock() }));
 }
 
 // ── 10-Tage-Regel ──
 
 export async function readTenDayCandidates(orgId: string, raw: unknown) {
-  const q = tenDayQuerySchema.parse(raw);
+  const q = tenDayQuerySchema.strict().parse(raw);
   return (await listTenDayCandidates(orgId, q.year)).map(serializeTenDayCandidate);
 }
 
@@ -138,7 +140,13 @@ export async function readAsset(orgId: string, id: string) {
 }
 
 export async function createAsset(orgId: string, raw: unknown, key: string, actor: string) {
-  return serializeAssetWrite(await createFixedAsset(orgId, fixedAssetCreateSchema.parse(withKey(raw, key)), actor, { now: clock() }));
+  const input = fixedAssetCreateSchema.parse(withKey(raw, key));
+  // Org-Scope vor dem Dienst: fremdes oder unbekanntes Anlagekonto -> 404 (wie fremde Buchungszeile).
+  if (input.source !== "LINE") {
+    const own = await dbInternal.ledgerAccount.findFirst({ where: { id: input.ledgerAccountId, orgId }, select: { id: true } });
+    if (!own) throw new NotFoundError(ACCOUNT_NOT_FOUND);
+  }
+  return serializeAssetWrite(await createFixedAsset(orgId, input, actor, { now: clock() }));
 }
 
 export async function updateAsset(orgId: string, id: string, raw: unknown, key: string, actor: string) {
@@ -161,14 +169,14 @@ export async function readAssetCandidates(orgId: string) {
 }
 
 export async function readAssetRegister(orgId: string, raw: unknown) {
-  const q = reportYearQuerySchema.parse(raw);
+  const q = reportYearQuerySchema.strict().parse(raw);
   return serializeAssetRegister(await assetRegister(orgId, q.year, q.formYear !== undefined ? { formYear: q.formYear } : {}));
 }
 
 // ── AfA-Lauf ──
 
 export async function readDepreciationPreview(orgId: string, raw: unknown) {
-  const q = depreciationPreviewQuerySchema.parse(raw);
+  const q = depreciationPreviewQuerySchema.strict().parse(raw);
   return serializeDepreciationPreview(await previewDepreciation(orgId, q.year, { now: clock() }));
 }
 

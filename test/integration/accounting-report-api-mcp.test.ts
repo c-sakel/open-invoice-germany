@@ -48,6 +48,8 @@ import { bankCategory, mkReportOrg, type ReportTestOrg } from "../helpers/accoun
 const NOW = new Date();
 const YEAR = NOW.getFullYear() - 1;
 const NEXT = YEAR + 1;
+// formYear bleibt ausdrücklich 2026: das ist die einzige hinterlegte Formulartabelle (abgeleitet aus YEAR fehlte sie ab 2028).
+const FORM = 2026;
 const key = (): string => `rk-${randomUUID()}`;
 const REASON = "Falsch erfasst, bitte neu buchen";
 
@@ -147,8 +149,8 @@ describe("Berichte lesen: REST und MCP liefern dasselbe", () => {
   };
 
   it("EÜR: Zeilen, Summen, Hinweis als Feld", async () => {
-    const d = await same(EuerRoute, "get_euer_report", { year: YEAR, formYear: 2026 });
-    expect(d).toMatchObject({ objectName: "EuerReport", disclaimer: REPORT_DISCLAIMER, year: YEAR, formYear: 2026 });
+    const d = await same(EuerRoute, "get_euer_report", { year: YEAR, formYear: FORM });
+    expect(d).toMatchObject({ objectName: "EuerReport", disclaimer: REPORT_DISCLAIMER, year: YEAR, formYear: FORM });
     expect((d.totals as { incomeCents: number }).incomeCents).toBe(119_000);
     expect(typeof d.valuesSha256).toBe("string");
     const bad = await get(EuerRoute, { year: "abc" });
@@ -158,21 +160,24 @@ describe("Berichte lesen: REST und MCP liefern dasselbe", () => {
   });
 
   it("USt-VA, Sondervorauszahlung, Kurzauswertung, Anlagenverzeichnis", async () => {
-    const vat = await same(VatRoute, "get_vat_return", { year: YEAR, period: "Q1", formYear: 2026 });
+    const vat = await same(VatRoute, "get_vat_return", { year: YEAR, period: "Q1", formYear: FORM });
     expect(vat).toMatchObject({ objectName: "VatReturn", disclaimer: REPORT_DISCLAIMER, period: "Q1", from: day(1, 1), to: day(3, 31) });
     const wrongPeriod = await get(VatRoute, { year: YEAR, period: "03" });
     expect(wrongPeriod.status).toBe(400);
     expect(wrongPeriod.body.error?.reason).toBe("VALIDATION");
 
     expect(await same(PrepayRoute, "get_special_prepayment", { year: YEAR })).toMatchObject({ objectName: "SpecialPrepayment", disclaimer: REPORT_DISCLAIMER, required: false });
-    expect(await same(SummaryRoute, "get_report_summary", { year: YEAR, formYear: 2026 })).toMatchObject({ objectName: "ReportSummary", disclaimer: REPORT_DISCLAIMER });
-    expect(await same(RegisterRoute, "get_asset_register", { year: YEAR, formYear: 2026 })).toMatchObject({ objectName: "AssetRegister", disclaimer: REPORT_DISCLAIMER, year: YEAR });
+    expect(await same(SummaryRoute, "get_report_summary", { year: YEAR, formYear: FORM })).toMatchObject({ objectName: "ReportSummary", disclaimer: REPORT_DISCLAIMER });
+    expect(await same(RegisterRoute, "get_asset_register", { year: YEAR, formYear: FORM })).toMatchObject({ objectName: "AssetRegister", disclaimer: REPORT_DISCLAIMER, year: YEAR });
   });
 
   it("ZM: Bericht und Portal-Datei (Content-Type, Dateiname, ohne BOM)", async () => {
     const zm = await same(ZmRoute, "get_zm_report", { year: YEAR, period: "Q1" });
     expect(zm).toMatchObject({ objectName: "ZmReport", disclaimer: REPORT_DISCLAIMER, zmPeriod: "QUARTER", from: day(1, 1), to: day(3, 31) });
     expect((await get(ZmRoute, { year: YEAR, period: "03" })).status).toBe(400);
+    expect((await get(ZmRoute, { year: YEAR, period: "Q1", formYear: FORM })).status).toBe(400);
+    expect((await get(ZmCsvRoute, { year: YEAR, period: "Q1", foo: "1" })).status).toBe(400);
+    expect((await get(EuerRoute, { year: YEAR, foo: "1" })).status).toBe(400);
 
     const res = await raw(ZmCsvRoute.GET, "GET", {}, { query: { year: YEAR, period: "Q1" } });
     expect(res.status).toBe(200);
@@ -189,7 +194,7 @@ describe("Berichte lesen: REST und MCP liefern dasselbe", () => {
   it("Meldungen: Liste und Abweichung nur lesend; kein Endpunkt und kein Werkzeug zum Markieren", async () => {
     const list = await same(SnapshotRoute, "list_tax_report_snapshots", {});
     expect(list).toEqual([]);
-    const dev = await same(DeviationRoute, "get_report_deviation", { kind: "EUER", year: YEAR, periodKey: "YEAR", formYear: 2026 });
+    const dev = await same(DeviationRoute, "get_report_deviation", { kind: "EUER", year: YEAR, periodKey: "YEAR", formYear: FORM });
     expect(dev).toMatchObject({ objectName: "ReportDeviation", snapshot: null, correctionNeeded: false });
     expect((await get(DeviationRoute, { kind: "EUER", year: YEAR, periodKey: "03" })).status).toBe(400);
 
@@ -302,8 +307,9 @@ describe("Anlagen und AfA-Lauf", () => {
     expect(mcpForeign.isError).toBe(true);
     expect(text(mcpForeign)).toContain(foreignLine.body.error?.message);
     const foreignAccount = await send(AssetsRoute.POST, "POST", manual("Fremdkonto", { ledgerAccountId: otherLedgerId }));
-    expect(foreignAccount.status).toBe(409);
-    expect(foreignAccount.body.error?.reason).toBe("ASSET_ACCOUNT_MISSING");
+    expect(foreignAccount.status).toBe(404);
+    expect((await send(AssetsRoute.POST, "POST", manual("Unbekannt", { ledgerAccountId: "gibt-es-nicht" }))).status).toBe(404);
+    expect(text(await tool("create_fixed_asset", { ...manual("Fremdkonto", { ledgerAccountId: otherLedgerId }), idempotencyKey: key() }))).toBe(foreignAccount.body.error?.message);
   });
 
   it("legt über MCP manuell an (Pflicht-Schlüssel, Replay) und liest Liste und Detail gleich", async () => {
