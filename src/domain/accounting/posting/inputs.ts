@@ -83,10 +83,15 @@ export async function loadPostingEnvironment(tx: Tx, orgId: string): Promise<Pos
   const mappingRows = await tx.datevAccountMapping.findMany({ where: { orgId }, select: { kind: true, key: true, account: true, buKey: true } });
   const accounts = await loadSystemAccounts(tx, orgId);
   const receivables = accounts.RECEIVABLES ?? null;
-  // Geldkonten je Bankkonto (IBAN, auch archivierte: ein archiviertes Konto blockiert als unbekanntes Konto, es wird nie auf das Bankkonto der Einstellungen ausgewichen).
-  const ibanRows = await tx.ledgerAccount.findMany({ where: { orgId, iban: { not: null } }, select: { iban: true, number: true } });
+  // Geldkonten je Bankkonto (IBAN): nur aktive Konten; Buchungen auf archivierte Konten werden zu MISSING_BANK_LINK.
+  const ibanRows = await tx.ledgerAccount.findMany({ where: { orgId, iban: { not: null } }, select: { iban: true, number: true, archived: true } });
   const bankByIban = new Map<string, number>();
-  for (const r of ibanRows) if (r.iban !== null) bankByIban.set(r.iban, r.number);
+  const bankArchivedIbans = new Set<string>();
+  for (const r of ibanRows) {
+    if (r.iban === null) continue;
+    if (r.archived) bankArchivedIbans.add(r.iban);
+    else bankByIban.set(r.iban, r.number);
+  }
   return {
     confirmed: datev.confirmed,
     bookkeepingStart: settings?.bookkeepingStart ?? null,
@@ -98,6 +103,7 @@ export async function loadPostingEnvironment(tx: Tx, orgId: string): Promise<Pos
       // Journal: Sammelkonto Forderungen (Kunde als Snapshot an der Zeile), keine Personenkonten.
       debtorOf: () => receivables,
       bankByIban,
+      bankArchivedIbans,
     },
   };
 }
@@ -342,7 +348,7 @@ async function settledInSollFinal(tx: Tx, orgId: string, downpaymentId: string, 
  * nur noetig, wenn die Firma Geldkonten je IBAN fuehrt.
  */
 async function attachBankIbans(tx: Tx, orgId: string, inputs: PaymentInput[], env: PostingEnvironment): Promise<void> {
-  if (!env.context.bankByIban || env.context.bankByIban.size === 0) return;
+  if ((env.context.bankByIban?.size ?? 0) === 0 && (env.context.bankArchivedIbans?.size ?? 0) === 0) return;
   const ids = new Set<string>();
   for (const p of inputs) {
     ids.add(p.id);
@@ -352,11 +358,22 @@ async function attachBankIbans(tx: Tx, orgId: string, inputs: PaymentInput[], en
     where: { orgId, paymentId: { in: [...ids] } },
     select: { paymentId: true, transaction: { select: { accountIban: true } } },
   });
-  const ibanOf = new Map<string, string>();
-  for (const r of rows) if (r.paymentId !== null) ibanOf.set(r.paymentId, normalizeIban(r.transaction.accountIban));
+  // Mehrere Umsaetze je Zahlung: gleiche IBAN ist eindeutig, verschiedene IBANs nicht (nie raten).
+  const ibansOf = new Map<string, Set<string>>();
+  for (const r of rows) {
+    if (r.paymentId === null) continue;
+    const set = ibansOf.get(r.paymentId) ?? new Set<string>();
+    set.add(normalizeIban(r.transaction.accountIban));
+    ibansOf.set(r.paymentId, set);
+  }
+  const apply = (p: PaymentInput): void => {
+    const set = ibansOf.get(p.id);
+    p.bankIban = set && set.size === 1 ? ([...set][0] ?? null) : null;
+    p.bankIbanAmbiguous = set !== undefined && set.size > 1;
+  };
   for (const p of inputs) {
-    p.bankIban = ibanOf.get(p.id) ?? null;
-    if (p.reversedOriginal) p.reversedOriginal.bankIban = ibanOf.get(p.reversedOriginal.id) ?? null;
+    apply(p);
+    if (p.reversedOriginal) apply(p.reversedOriginal);
   }
 }
 

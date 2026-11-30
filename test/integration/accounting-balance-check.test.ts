@@ -102,7 +102,7 @@ describe("Saldo-Abgleich", () => {
     expect(a.differenceCents).toBe(490);
     expect(a.firstDeviationDate).toBe("2458-03-31");
     expect(a.openTransactions).toEqual({ count: 1, restCents: -490 });
-    expect(a.openTransit).toEqual({ count: 1, cents: 7000 });
+    expect(a.openTransit).toEqual({ count: 1, cents: -7000 });
     expect(feeTx).toBeTruthy();
   });
 

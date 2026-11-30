@@ -62,6 +62,8 @@ export interface PaymentInput {
   reversedOriginal?: PaymentInput;
   /** Normalisierte IBAN des Bankkontos des zugeordneten Bankumsatzes (nur Journal; DATEV liefert sie nicht). */
   bankIban?: string | null;
+  /** Mehrere Bankumsaetze mit verschiedenen IBANs tragen diese Zahlung: Geldkonto nicht eindeutig. */
+  bankIbanAmbiguous?: boolean;
 }
 
 export interface MappingLookup {
@@ -84,6 +86,8 @@ export interface PostingContext {
    * ohne Zuordnung ist es MISSING_BANK_LINK. `null`/leer/fehlend (DATEV-Export, Bestand): Bankkonto der Einstellungen.
    */
   bankByIban?: ReadonlyMap<string, number> | null;
+  /** IBANs archivierter Geldkonten: Buchung darauf ist MISSING_BANK_LINK (nie auf ein anderes Konto ausweichen). */
+  bankArchivedIbans?: ReadonlySet<string> | null;
 }
 
 export type PostingIssueCode = "MISSING_MAPPING" | "MISSING_TRANSIT" | "MISSING_BANK" | "MISSING_BANK_LINK" | "MISSING_DEBTOR";

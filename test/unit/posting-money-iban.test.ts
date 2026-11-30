@@ -61,15 +61,16 @@ describe("moneyAccount mit bankByIban", () => {
     expect(moneyAccount(pay({ bankIban: IBAN_X }), ctx())).toEqual({ account: 1200, buKey: null });
   });
 
-  it("Zahlung ohne IBAN am Umsatz (Bestand) bleibt beim Bankkonto der Einstellungen", () => {
-    expect(moneyAccount(pay(), ctx({ bankByIban: byIban }))).toEqual({ account: 1200, buKey: null });
-    expect(moneyAccount(pay({ bankIban: null }), ctx({ bankByIban: byIban }))).toEqual({ account: 1200, buKey: null });
+  it("Zahlung ohne IBAN am Umsatz (Bestand) bleibt bei genau einem IBAN-Konto beim Bankkonto der Einstellungen", () => {
+    const one = new Map([[IBAN_A, 1210]]);
+    expect(moneyAccount(pay(), ctx({ bankByIban: one }))).toEqual({ account: 1200, buKey: null });
+    expect(moneyAccount(pay({ bankIban: null }), ctx({ bankByIban: one }))).toEqual({ account: 1200, buKey: null });
   });
 
   it("andere Anbieter bleiben unberuehrt", () => {
     const rows = mappingLookup([{ kind: "MONEY", key: "PROVIDER:MOLLIE", account: 1360, buKey: null }]);
     expect(moneyAccount(pay({ provider: "MOLLIE", bankIban: IBAN_X }), ctx({ mapping: rows, bankByIban: byIban }))).toEqual({ account: 1360, buKey: null });
-    expect(moneyAccount(pay({ provider: null, method: "TRANSFER", bankIban: IBAN_X }), ctx({ bankByIban: byIban }))).toEqual({ account: 1200, buKey: null });
+    expect(moneyAccount(pay({ provider: null, method: "TRANSFER" }), ctx({ bankByIban: new Map([[IBAN_A, 1210]]) }))).toEqual({ account: 1200, buKey: null });
   });
 });
 
@@ -88,5 +89,23 @@ describe("planOutgoingPayments", () => {
     const [a, b] = planOutgoingPayments([orig, rev], ctx({ bankByIban: byIban }));
     expect(a).toMatchObject({ kind: "BOOK", money: { account: 1210 } });
     expect(b).toMatchObject({ kind: "BOOK", reversal: true, money: { account: 1210 } });
+  });
+});
+
+describe("Zahlung ohne IBAN, archivierte Konten, mehrdeutige IBAN", () => {
+  it("ein aktives IBAN-Konto: Bankkonto der Einstellungen; zwei oder mehr: MISSING_BANK_LINK", () => {
+    expect(moneyAccount(pay(), ctx({ bankByIban: new Map([[IBAN_A, 1210]]) }))).toEqual({ account: 1200, buKey: null });
+    expect(moneyAccount(pay(), ctx({ bankByIban: byIban }))).toMatchObject({ code: "MISSING_BANK_LINK" });
+    expect(moneyAccount(pay({ provider: null, method: "SEPA" }), ctx({ bankByIban: byIban }))).toMatchObject({ code: "MISSING_BANK_LINK" });
+  });
+
+  it("IBAN eines archivierten Kontos -> MISSING_BANK_LINK, ohne dass der IBAN-Modus fuer andere Zahlungen gilt", () => {
+    const archived = new Set([IBAN_X]);
+    expect(moneyAccount(pay({ bankIban: IBAN_X }), ctx({ bankByIban: new Map(), bankArchivedIbans: archived }))).toMatchObject({ code: "MISSING_BANK_LINK" });
+    expect(moneyAccount(pay({ bankIban: IBAN_A }), ctx({ bankByIban: new Map(), bankArchivedIbans: archived }))).toEqual({ account: 1200, buKey: null });
+  });
+
+  it("mehrdeutige IBAN der Zahlung -> MISSING_BANK_LINK", () => {
+    expect(moneyAccount(pay({ bankIbanAmbiguous: true }), ctx({ bankByIban: byIban }))).toMatchObject({ code: "MISSING_BANK_LINK" });
   });
 });

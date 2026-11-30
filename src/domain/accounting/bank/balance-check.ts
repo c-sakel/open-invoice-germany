@@ -38,7 +38,7 @@ export interface AccountBalanceCheck {
   firstDeviationDate: string | null;
   /** Noch nicht zugeordnete Umsaetze bis zum ersten abweichenden Tag (sonst bis zum juengsten Saldo): Anzahl und Rest (CRDT +, DBIT -). */
   openTransactions: { count: number; restCents: number };
-  /** Umbuchungen (Kategorie UMBUCHUNG) ohne Gegenumsatz auf diesem Konto. */
+  /** Umbuchungen (Kategorie UMBUCHUNG) ohne Gegenumsatz auf diesem Konto bis zum Stichtag wie die offenen Umsaetze; `cents` vorzeichenbehaftet (CRDT +, DBIT -). */
   openTransit: { count: number; cents: number };
   status: "OK" | "DEVIATION" | "NO_STATEMENT";
 }
@@ -151,7 +151,7 @@ export async function getBalanceCheck(orgId: string, options: { now?: Date } = {
   // Umbuchungen ohne Gegenseite (aktive Zuordnungen, nicht zurueckgenommen) je IBAN.
   const transit = await dbInternal.bankAssignment.findMany({
     where: { orgId, kind: "ASSIGN", target: "CATEGORY", categoryKey: TRANSIT_CATEGORY_KEY, undoneBy: { is: null } },
-    select: { transactionId: true, counterpartTransactionId: true, amountCents: true, transaction: { select: { accountIban: true } } },
+    select: { transactionId: true, counterpartTransactionId: true, amountCents: true, transaction: { select: { accountIban: true, direction: true, bookingDate: true } } },
   });
   const counterparts = new Set(transit.flatMap((t) => (t.counterpartTransactionId === null ? [] : [t.counterpartTransactionId])));
 
@@ -175,9 +175,11 @@ export async function getBalanceCheck(orgId: string, options: { now?: Date } = {
     });
     let restCents = 0;
     for (const t of open) restCents += (t.direction === "CRDT" ? 1 : -1) * (t.amountCents - t.allocatedCents);
-    const mine = transit.filter((t) => normalizeIban(t.transaction.accountIban) === a.iban && t.counterpartTransactionId === null && !counterparts.has(t.transactionId));
+    const mine = transit.filter(
+      (t) => normalizeIban(t.transaction.accountIban) === a.iban && t.counterpartTransactionId === null && !counterparts.has(t.transactionId) && berlinDateKey(t.transaction.bookingDate) <= cutoff,
+    );
     let transitCents = 0;
-    for (const t of mine) transitCents += t.amountCents;
+    for (const t of mine) transitCents += (t.transaction.direction === "CRDT" ? 1 : -1) * t.amountCents;
     out.push({
       accountNumber: a.number,
       accountName: a.name,

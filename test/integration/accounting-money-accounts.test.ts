@@ -224,12 +224,59 @@ describe("Zahlung aus dem Bankabgleich", () => {
     expect(await moneyLine(legacy, p.paymentId)).toBe(settings.bankAccount);
   });
 
-  it("Zahlung ohne Bankumsatz (Handzahlung) bleibt beim Bankkonto der Einstellungen", async () => {
+  it("Zahlung ohne Bankumsatz bei zwei oder mehr aktiven IBAN-Konten -> MISSING_BANK_LINK (nie raten)", async () => {
     const inv = await mkPostingInvoice(withIban, ISSUE);
     const rec = await recordPayment(inv.id, { amountCents: inv.grossCents, paidAt: PAID, method: "TRANSFER", isSkonto: false, applySkonto: false }, { now: PAID, orgId: withIban.orgId, actor: "tester" });
     await runPostingTasks({ orgId: withIban.orgId, now: RUN });
-    expect(await taskFor(withIban.orgId, "PAYMENT", rec.recorded.id)).toMatchObject({ status: "POSTED" });
-    const settings = await getDatevSettings(withIban.orgId);
-    expect(await moneyLine(withIban, rec.recorded.id)).toBe(settings.bankAccount);
+    expect(await taskFor(withIban.orgId, "PAYMENT", rec.recorded.id)).toMatchObject({ status: "BLOCKED", reasonCode: "MISSING_BANK_LINK" });
+  });
+});
+
+describe("genau ein IBAN-Konto und archivierte Konten", () => {
+  let one: PostingTestOrg;
+  const bankPay = async (o: PostingTestOrg, iban: string | null, n: number) => {
+    const inv = await mkPostingInvoice(o, ISSUE);
+    const rec = await recordPayment(
+      inv.id,
+      { amountCents: inv.grossCents, paidAt: PAID, method: "TRANSFER", isSkonto: false, applySkonto: false },
+      { now: PAID, orgId: o.orgId, actor: "tester", provider: "BANK", providerPaymentId: `one${n}:1` },
+    );
+    if (iban !== null) {
+      const tx = await dbInternal.bankTransaction.create({
+        data: { orgId: o.orgId, importId: o.importId, accountIban: iban, fingerprint: randomUUID(), bookingDate: new Date("2458-03-05T00:00:00Z"), amountCents: inv.grossCents, allocatedCents: inv.grossCents, currency: "EUR", direction: "CRDT", status: "MATCHED" },
+        select: { id: true },
+      });
+      await dbInternal.bankMatch.create({ data: { orgId: o.orgId, transactionId: tx.id, invoiceId: inv.id, paymentId: rec.recorded.id, amountCents: inv.grossCents, kind: "PAYMENT", confirmedBy: "tester" }, select: { id: true } });
+    }
+    return rec.recorded.id;
+  };
+
+  beforeAll(async () => {
+    one = await mkPostingOrg({ year: YEAR, name: "Ein IBAN Konto" });
+    await mkAccount(one.orgId, 1210, "MONEY");
+    await setLedgerIban(one.orgId, { accountNumber: 1210, iban: IBAN_A }, "tester", { now: new Date("2458-06-01T08:00:00Z") });
+  }, 60_000);
+
+  it("bei genau einem aktiven IBAN-Konto bucht eine Zahlung ohne IBAN auf das Bankkonto der Einstellungen", async () => {
+    const id = await bankPay(one, null, 1);
+    await runPostingTasks({ orgId: one.orgId, now: RUN });
+    expect(await taskFor(one.orgId, "PAYMENT", id)).toMatchObject({ status: "POSTED" });
+    const settings = await getDatevSettings(one.orgId);
+    const [entry] = await entriesFor(one.orgId, "PAYMENT", id);
+    expect(entry?.lines.find((l) => l.side === "D")?.accountNumber).toBe(settings.bankAccount);
+  });
+
+  it("archiviertes IBAN-Konto: Buchung darauf -> MISSING_BANK_LINK, kein Ausweichen; Zuordnung wirkt nicht mehr", async () => {
+    const id = await bankPay(one, IBAN_A, 2);
+    await dbInternal.ledgerAccount.update({ where: { orgId_number: { orgId: one.orgId, number: 1210 } }, data: { archived: true }, select: { id: true } });
+    await runPostingTasks({ orgId: one.orgId, now: RUN });
+    expect(await taskFor(one.orgId, "PAYMENT", id)).toMatchObject({ status: "BLOCKED", reasonCode: "MISSING_BANK_LINK" });
+    expect(await entriesFor(one.orgId, "PAYMENT", id)).toHaveLength(0);
+  });
+
+  it("archiviertes IBAN-Konto allein schaltet den IBAN-Modus fuer andere Bankzahlungen nicht ein", async () => {
+    const id = await bankPay(one, "DE02120300000000202051", 3);
+    await runPostingTasks({ orgId: one.orgId, now: RUN });
+    expect(await taskFor(one.orgId, "PAYMENT", id)).toMatchObject({ status: "POSTED" });
   });
 });
