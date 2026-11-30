@@ -116,7 +116,7 @@ describe("describeValueKey", () => {
 });
 
 describe("formUnitOf / formDeviation", () => {
-  it("Bemessungsgrundlagen der USt-VA und ZM-Beträge in vollen Euro, Steuer, Rechenzeilen, EÜR und SVZ in Cent", () => {
+  it("Bemessungsgrundlagen der USt-VA, Sondervorauszahlung (Kz 38) und ZM-Beträge in vollen Euro, Steuer, Rechenzeilen und EÜR in Cent", () => {
     expect(formUnitOf("USTVA", "Z13.Kz81", 2026)).toBe("EURO");
     expect(formUnitOf("USTVA", "Z19.Kz41", 2026)).toBe("EURO");
     expect(formUnitOf("USTVA", "Z30.Kz46", 2026)).toBe("EURO");
@@ -130,7 +130,8 @@ describe("formUnitOf / formDeviation", () => {
     expect(formUnitOf("ZM", "FR12345678901.L", null)).toBe("EURO");
     expect(formUnitOf("ZM", "K:ZM_VAT_ID_MISSING.MISSING.L.RE-1", null)).toBe("CENT");
     expect(formUnitOf("EUER", "Z15:ABZ", 2026)).toBe("CENT");
-    expect(formUnitOf("SVZ", "Kz38", null)).toBe("CENT");
+    expect(formUnitOf("SVZ", "Kz38", null)).toBe("EURO");
+    expect(formUnitOf("SVZ", "Z9.Kz38", 2027)).toBe("EURO");
   });
 
   it("Euro-Differenz nach Abschneiden der Cent wie in der Anzeige (Kz 81: 1.000,40 -> 1.000,90 ohne Wirkung)", () => {

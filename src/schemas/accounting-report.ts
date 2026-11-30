@@ -179,13 +179,16 @@ export const tenDayDecisionSchema = z.object({
 export type TenDayDecisionInput = z.infer<typeof tenDayDecisionSchema>;
 
 /**
- * Voranmeldungszeitraum, Dauerfrist und Sondervorauszahlung eines Jahres (nur Oberflaeche). `reason` ist Pflicht, wenn die
+ * Voranmeldungszeitraum, Dauerfrist und Sondervorauszahlung eines Jahres (nur Oberflaeche). Die Sondervorauszahlung in Cent,
+ * aber nur volle Euro (USt 1 H Kz 38 hat keine Cent-Spalte). `reason` ist Pflicht, wenn die
  * Sondervorauszahlung nach einer markierten USt-Meldung des Jahres geaendert wird (abweichende Festsetzung).
  */
+const SVZ_EURO_MESSAGE = "Sondervorauszahlung: volle Euro (Kennzahl 38 ohne Cent)";
+
 export const fiscalYearVatSchema = z.object({
   vatPeriod: z.enum(FISCAL_VAT_PERIODS),
   permanentExtension: z.boolean("Dauerfristverlängerung: Ja oder Nein"),
-  specialPrepaymentCents: nonNegativeCents.optional(),
+  specialPrepaymentCents: nonNegativeCents.refine((v) => v % 100 === 0, SVZ_EURO_MESSAGE).optional(),
   reason: reasonSchema.optional(),
 });
 export type FiscalYearVatInput = z.infer<typeof fiscalYearVatSchema>;

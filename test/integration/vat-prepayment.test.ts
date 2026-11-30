@@ -99,25 +99,30 @@ describe("Dauerfrist monatlich", () => {
   it("Vorschlag aus vollständigem Vorjahr: 1/11 × (Σ Kz 83 + Kz 39 Vorjahr), Fälligkeit 10.02., Anrechnung Dezember", async () => {
     await setFiscalYearVat(full, Y + 1, { vatPeriod: "MONTH", permanentExtension: true }, "tester", { now: NOW });
     const s = await getSpecialPrepayment(full, Y + 1, { formYear: FORM, now: NOW });
-    // Σ Kz 83 2483 = 19.000 − 1.000 − 5.000 = 13.000; + Kz 39 5.000 = 18.000; 18.000 / 11 = 1.636,36 -> 1.636.
-    expect(s.suggestion).toEqual({ priorYear: Y, formYear: FORM, line8Cents: 18_000, cents: 1_636 });
+    // Σ Kz 83 2483 = 19.000 − 1.000 − 5.000 = 13.000; + Kz 39 5.000 = 18.000 Cent; 18.000 / 11 = 1.636,36 Cent -> volle Euro 1.600 Cent.
+    expect(s.suggestion).toEqual({ priorYear: Y, formYear: FORM, line8Cents: 18_000, cents: 1_600 });
     expect(s.suggestionMissing).toBeNull();
     expect(s).toMatchObject({ required: true, storedCents: null, due: `${Y + 1}-02-10`, credit: { period: "12", kz: 39, cents: null } });
     expect(s.rounding.verified).toBe(false);
 
-    await setFiscalYearVat(full, Y + 1, { vatPeriod: "MONTH", permanentExtension: true, specialPrepaymentCents: 1_636 }, "tester", { now: NOW });
+    // Festgesetzter Wert nur in vollen Euro (Kz 38 ohne Cent-Spalte).
+    expect(await code(setFiscalYearVat(full, Y + 1, { vatPeriod: "MONTH", permanentExtension: true, specialPrepaymentCents: 1_636 }, "tester", { now: NOW }))).toBe("VALIDATION");
+    await setFiscalYearVat(full, Y + 1, { vatPeriod: "MONTH", permanentExtension: true, specialPrepaymentCents: 1_600 }, "tester", { now: NOW });
     const stored = await getSpecialPrepayment(full, Y + 1, { formYear: FORM, now: NOW });
-    expect(stored.storedCents).toBe(1_636);
-    expect(stored.credit).toEqual({ period: "12", kz: 39, cents: 1_636 });
+    expect(stored.storedCents).toBe(1_600);
+    expect(stored.credit).toEqual({ period: "12", kz: 39, cents: 1_600 });
     const dec = await getVatReturn(full, { year: Y + 1, period: "12", formYear: FORM, now: NOW });
-    expect(dec.kz39Cents).toBe(1_636);
-    expect(dec.kz83Cents).toBe(-1_636);
+    expect(dec.kz39Cents).toBe(1_600);
+    expect(dec.kz83Cents).toBe(-1_600);
   });
 
   it("Überschuss im Vorjahr ergibt 0; Vorjahr noch nicht beendet -> Eingabe", async () => {
     expect(oneEleventh(BigInt(-5_000))).toBe(BigInt(0));
     expect(oneEleventh(BigInt(10))).toBe(BigInt(0));
-    expect(oneEleventh(BigInt(11))).toBe(BigInt(1));
+    expect(oneEleventh(BigInt(1_099))).toBe(BigInt(0));
+    expect(oneEleventh(BigInt(1_100))).toBe(BigInt(100));
+    // Beispiel Review: Zeile 8 = 44.000,50 EUR -> 4.000,00 EUR (nicht 4.000,04).
+    expect(oneEleventh(BigInt(4_400_050))).toBe(BigInt(400_000));
     const early = await getSpecialPrepayment(full, Y + 1, { formYear: FORM, now: new Date(`${Y}-12-20T10:00:00.000Z`) });
     expect(early.suggestion).toBeNull();
     expect(early.suggestionMissing).toEqual({ text: "Vorjahr unvollständig", detail: "PRIOR_YEAR_NOT_ENDED" });
@@ -205,6 +210,16 @@ describe("USt-Einstellungen je Jahr", () => {
     // Andere Jahre bleiben frei.
     await createFiscalYear(o, { year: Y + 1, taxation: "SOLL", completeness: "COMPLETE" }, "tester", { now: NOW });
     expect(await setFiscalYearVat(o, Y + 1, { vatPeriod: "QUARTER", permanentExtension: false }, "tester")).toMatchObject({ vatPeriod: "QUARTER", locked: false });
+  });
+
+  it("nach Sperre: Jahr ohne eigene Werte darf den wirksamen Stand der Firma festschreiben, aber nicht ändern", async () => {
+    const o = (await setupAccountingOrg({ year: Y, enabled: true, name: "SVZ Sperre Rückfall" })).orgId;
+    await dbInternal.taxReportSnapshot.create({
+      data: { orgId: o, kind: "USTVA", year: Y, periodKey: "Q1", formVersion: "2026", valuesJson: "{}", valuesSha256: "0".repeat(64), sourceSha256: "0".repeat(64), partial: false, createdBy: "tester" },
+      select: { id: true },
+    });
+    expect(await code(setFiscalYearVat(o, Y, { vatPeriod: "MONTH", permanentExtension: false }, "tester"))).toBe("VAT_PERIOD_LOCKED");
+    expect(await setFiscalYearVat(o, Y, { vatPeriod: "QUARTER", permanentExtension: false }, "tester")).toMatchObject({ vatPeriod: "QUARTER", locked: true, fromSettings: { vatPeriod: false, permanentExtension: false } });
   });
 
   it("nach markierter Sondervorauszahlung (SVZ) ebenfalls gesperrt", async () => {
