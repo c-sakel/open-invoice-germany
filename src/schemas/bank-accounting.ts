@@ -202,7 +202,9 @@ export const ownReceiptSchema = z.object({
   reason,
   categoryKey,
   taxCode: taxCode.optional(),
+  /** Optional sofort verknüpfen: Bankzuordnung (Kategorie) oder Kassenbucheintrag, höchstens eines von beiden (Dienst prüft). */
   assignmentId: id.optional(),
+  cashEntryId: id.optional(),
   idempotencyKey: bankIdempotencyKey,
 });
 export type OwnReceiptInput = z.infer<typeof ownReceiptSchema>;

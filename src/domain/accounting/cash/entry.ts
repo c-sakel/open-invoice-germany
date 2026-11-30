@@ -173,7 +173,7 @@ export async function bookCashEntryWithinTx(tx: Tx, p: BookCashEntryParams): Pro
 const RECEIPT_ENTITY_ACTION = "LINK";
 
 /** Beleg für die Verknüpfung prüfen (D6): der Firma, ungebucht, buchbar, EUR, Brutto = Betrag, Belegart passend zur Richtung. */
-async function assertReceiptLinkableWithinTx(tx: Tx, orgId: string, receiptId: string, direction: CashDirection, amountCents: number): Promise<void> {
+export async function assertReceiptLinkableWithinTx(tx: Tx, orgId: string, receiptId: string, direction: CashDirection, amountCents: number): Promise<void> {
   const row = await tx.incomingInvoice.findFirst({ where: { id: receiptId, orgId }, select: INCOMING_DOC_SELECT });
   if (!row) throw new NotFoundError(CASH_RECEIPT_NOT_FOUND);
   const blockers = allocationBlockers(true, row);
