@@ -99,11 +99,13 @@ describe("nav — Buchhaltung (Phase 24b1)", () => {
 });
 
 describe("nav — Buchhaltung (Phase 24b2)", () => {
-  it("Journal, Buchungen klären (mit Zähler), Perioden, Handbuchung in dieser Reihenfolge", () => {
+  it("Journal, Buchungen klären (mit Zähler), Belege fehlen (mit Zähler), Kasse, Perioden, Handbuchung in dieser Reihenfolge", () => {
     const g = NAV_GROUPS.find((x) => x.label === "Buchhaltung");
     expect(g?.items.map((i) => [i.href, i.label])).toEqual([
       ["/buchhaltung/journal", "Journal"],
       ["/buchhaltung/klaeren", "Buchungen klären"],
+      ["/buchhaltung/belege-fehlen", "Belege fehlen"],
+      ["/buchhaltung/kasse", "Kasse"],
       ["/buchhaltung/perioden", "Perioden"],
       ["/buchhaltung/handbuchung", "Handbuchung"],
     ]);
@@ -113,5 +115,30 @@ describe("nav — Buchhaltung (Phase 24b2)", () => {
       const item = g?.items.find((i) => i.href === path);
       expect(item && itemMatches(item, path, "")).toBe(true);
     }
+  });
+});
+
+describe("nav — Kasse, Geldkonten, Bankregeln (Phase 24c)", () => {
+  it("Belege fehlen trägt den Zähler, Kasse und Unterseiten sind im Bereich Buchhaltung aktiv", () => {
+    const g = NAV_GROUPS.find((x) => x.label === "Buchhaltung");
+    expect(g?.items.find((i) => i.href === "/buchhaltung/belege-fehlen")?.badge).toBe("receipts");
+    expect(g?.items.find((i) => i.href === "/buchhaltung/kasse")?.badge).toBeUndefined();
+    for (const path of ["/buchhaltung/kasse", "/buchhaltung/kasse/abc123", "/buchhaltung/belege-fehlen"]) {
+      expect(activeGroupKey(path, "")).toBe(g?.key);
+    }
+    const kasse = g?.items.find((i) => i.href === "/buchhaltung/kasse");
+    expect(kasse && itemMatches(kasse, "/buchhaltung/kasse/abc123", "")).toBe(true);
+  });
+  it("Einstellungsreiter geldkonten und bankregeln: genau eine Gruppe, Pfad unter den Buchhaltungseinstellungen", () => {
+    for (const [key, href] of [
+      ["geldkonten", "/einstellungen/buchhaltung/geldkonten"],
+      ["bankregeln", "/einstellungen/buchhaltung/bankregeln"],
+    ] as const) {
+      expect(SETTINGS_ITEMS.find((i) => i.key === key)?.href).toBe(href);
+      expect(SETTINGS_GROUPS.filter((g) => g.keys.includes(key))).toHaveLength(1);
+    }
+    const keys = SETTINGS_ITEMS.map((i) => i.key);
+    expect(keys.indexOf("geldkonten")).toBe(keys.indexOf("buchhaltung") + 1);
+    expect(keys.indexOf("bankregeln")).toBe(keys.indexOf("buchhaltung") + 2);
   });
 });

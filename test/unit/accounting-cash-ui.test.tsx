@@ -1,0 +1,226 @@
+/**
+ * Oberfläche Kasse, Geldkonten und Bankregeln (rein): Texte, Richtungsauswahl, Zähler, Komponenten ohne Datenbank.
+ */
+import { describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { bankCashErrorMessage, cashFlowsFor, categoriesForFlow, ruleHitReasonText, RULE_OUTCOME_LABEL, AUTO_BOOK_HINT } from "@/components/accounting/bank-cash-ui";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }), usePathname: () => "/buchhaltung/kasse" }));
+vi.mock("@/app/actions/accounting-cash", () => ({
+  createCashBookAction: vi.fn(),
+  archiveCashBookAction: vi.fn(),
+  addCashEntryAction: vi.fn(),
+  reverseCashEntryAction: vi.fn(),
+  countCashAction: vi.fn(),
+  loadMissingReceiptsCountAction: vi.fn(),
+}));
+vi.mock("@/app/actions/accounting-bank-settings", () => ({
+  setLedgerIbanAction: vi.fn(),
+  createBankRuleAction: vi.fn(),
+  updateBankRuleAction: vi.fn(),
+  archiveBankRuleAction: vi.fn(),
+  setRuleAutoBookAction: vi.fn(),
+}));
+
+const { CashBookTable } = await import("@/components/accounting/cash/CashBookTable");
+const { CashEntryForm } = await import("@/components/accounting/cash/CashEntryForm");
+const { CashCountDialog } = await import("@/components/accounting/cash/CashCountDialog");
+const { MoneyAccountTable } = await import("@/components/accounting/bank/MoneyAccountTable");
+const { BankRuleForm } = await import("@/components/accounting/bank/BankRuleForm");
+const { BankRuleHits } = await import("@/components/accounting/bank/BankRuleHits");
+const { TimelinessCard } = await import("@/components/accounting/TimelinessCard");
+const { PeriodTable } = await import("@/components/accounting/PeriodTable");
+
+const categories = [
+  { key: "BUEROBEDARF", name: "Bürobedarf", direction: "EXPENSE", defaultTaxCode: "VST19" },
+  { key: "ERLOES_19", name: "Erlöse 19 %", direction: "INCOME", defaultTaxCode: "UST19" },
+  { key: "PRIVATENTNAHME", name: "Privatentnahme", direction: "PRIVATE", defaultTaxCode: null },
+  { key: "PRIVATEINLAGE", name: "Privateinlage", direction: "PRIVATE", defaultTaxCode: null },
+  { key: "ANLAGE", name: "Anlage", direction: "ASSET", defaultTaxCode: "VST19" },
+  { key: "UMBUCHUNG", name: "Umbuchung", direction: "TRANSFER", defaultTaxCode: null },
+];
+
+describe("Texte und Auswahl", () => {
+  it("Fehlertexte der Kasse", () => {
+    expect(bankCashErrorMessage("CASH_NOT_EMPTY")).toMatch(/Bestand 0,00 EUR/);
+    expect(bankCashErrorMessage("CASH_ACCOUNT_MISMATCH")).toMatch(/DATEV/);
+    expect(bankCashErrorMessage("CASH_NEGATIVE", ["DAY:2473-03-02"])).toBe("Der Kassenbestand würde am 02.03.2473 negativ.");
+    expect(bankCashErrorMessage("CASH_NEGATIVE")).toBe("Der Kassenbestand würde negativ.");
+    expect(bankCashErrorMessage("VALIDATION", ["NAME_IN_USE"])).toBe("Der Name ist schon vergeben.");
+  });
+
+  it("Richtung je Kategorie: Anlagen und Umbuchungen nicht über die Kasse", () => {
+    expect(cashFlowsFor(categories[0]!)).toEqual(["OUT"]);
+    expect(cashFlowsFor(categories[1]!)).toEqual(["IN"]);
+    expect(cashFlowsFor(categories[2]!)).toEqual(["OUT"]);
+    expect(cashFlowsFor(categories[3]!)).toEqual(["IN"]);
+    expect(cashFlowsFor(categories[4]!)).toEqual([]);
+    expect(cashFlowsFor(categories[5]!)).toEqual([]);
+    expect(categoriesForFlow(categories, "IN").map((c) => c.key)).toEqual(["ERLOES_19", "PRIVATEINLAGE"]);
+    expect(categoriesForFlow(categories, "OUT").map((c) => c.key)).toEqual(["BUEROBEDARF", "PRIVATENTNAHME"]);
+  });
+
+  it("Trefferprotokoll: Klartext statt Rohcode, auch für unbekannte Codes", () => {
+    expect(ruleHitReasonText(null)).toBeNull();
+    expect(ruleHitReasonText("MONEY_ACCOUNT_MISSING")).toBe("Für das Bankkonto ist kein Geldkonto hinterlegt.");
+    expect(ruleHitReasonText("OVER_LIMIT")).toMatch(/Obergrenze/);
+    const unknown = ruleHitReasonText("GIBT_ES_NICHT");
+    expect(unknown).toBe("Nicht automatisch gebucht.");
+    expect(RULE_OUTCOME_LABEL.AUTO_BOOKED).toBe("Automatisch gebucht");
+    expect(AUTO_BOOK_HINT).toMatch(/Beleg/);
+  });
+});
+
+describe("Kassenbuch-Komponenten", () => {
+  const row = (over: Partial<Parameters<typeof CashBookTable>[0]["rows"][number]> = {}) => ({
+    day: "2473-03-01",
+    journalEntryId: "j1",
+    journalNumber: "2473/1",
+    cashNumber: 1,
+    kind: "CATEGORY",
+    origin: "CASH",
+    text: "Porto",
+    inCents: 0,
+    outCents: 1_500,
+    balanceCents: 8_500,
+    receipt: null,
+    negativeDay: false,
+    cashEntryId: "c1",
+    reversed: false,
+    ...over,
+  });
+
+  it("Tabelle: Nr., Tag, Text, Ein/Aus, Bestand, Beleg; Storno nur bei stornierbaren Zeilen und eingeschalteter Buchhaltung", () => {
+    const rows = [row(), row({ cashNumber: 2, cashEntryId: "c2", kind: "REVERSAL", text: "Storno zu Kassenbucheintrag Nr. 1" }), row({ cashNumber: 3, cashEntryId: "c3", reversed: true }), row({ cashNumber: null, kind: null, cashEntryId: null, origin: "PAYMENT" })];
+    const html = renderToStaticMarkup(<CashBookTable cashBookId="b1" rows={rows} openingCents={10_000} closingCents={8_500} enabled />);
+    expect(html).toContain("15,00");
+    expect(html).toContain("85,00");
+    expect(html).toContain("01.03.2473");
+    expect((html.match(/stornieren\?<\/h2>/g) ?? []).length).toBe(1);
+    expect(html).toContain("storniert");
+    const disabled = renderToStaticMarkup(<CashBookTable cashBookId="b1" rows={rows} openingCents={0} closingCents={0} enabled={false} />);
+    expect(disabled).toMatch(/<button[^>]*disabled[^>]*>Stornieren/);
+    expect(disabled).not.toContain("stornieren?</h2>");
+  });
+
+  it("Eintragsformular: Kategorien nach Richtung, keine Anlage, Steuerauswahl; Idempotenz-Id im versteckten Feld; fester Hinweis", () => {
+    const html = renderToStaticMarkup(<CashEntryForm cashBookId="b1" categories={categories} today="2473-06-01" initialKey="11111111-2222-4333-8444-555555555555" enabled />);
+    expect(html).toContain('value="11111111-2222-4333-8444-555555555555"');
+    expect(html).toContain("Kein Kassensystem");
+    expect(html).toContain("Bürobedarf");
+    expect(html).not.toContain("Anlage");
+    expect(html).not.toContain("Umbuchung");
+  });
+
+  it("Beleg-Auswahl erscheint mit Belegen (nur passende Richtung), fehlt ohne Belege", () => {
+    const receipts = [
+      { id: "r1", label: "Q-1, Muster GmbH (42,00 €)", grossCents: 4_200, direction: "OUT" as const },
+      { id: "r2", label: "G-1, Muster GmbH (9,00 €)", grossCents: 900, direction: "IN" as const },
+    ];
+    const withReceipts = renderToStaticMarkup(<CashEntryForm cashBookId="b1" categories={categories} today="2473-06-01" initialKey="11111111-2222-4333-8444-555555555555" enabled receipts={receipts} />);
+    expect(withReceipts).toContain("Ohne Beleg");
+    expect(withReceipts).toContain("Beleg (optional");
+    const without = renderToStaticMarkup(<CashEntryForm cashBookId="b1" categories={categories} today="2473-06-01" initialKey="11111111-2222-4333-8444-555555555555" enabled />);
+    expect(without).not.toContain("Ohne Beleg");
+  });
+
+  it("Zählung: Kategorie für die Differenz, kein Steuerschlüssel", () => {
+    const html = renderToStaticMarkup(<CashCountDialog cashBookId="b1" categories={categories} today="2473-06-01" initialKey="11111111-2222-4333-8444-555555555555" bookBalanceCents={12_300} enabled />);
+    expect(html).toContain("Kassensturz");
+    expect(html).toContain("ohne Steuer");
+    expect(html).not.toContain("Steuerschlüssel");
+  });
+});
+
+describe("Einstellungen: Geldkonten und Bankregeln", () => {
+  it("Geldkonten: IBAN gesperrt nach Buchung, Kassenkonto ohne IBAN, nicht zugeordnete IBANs", () => {
+    const html = renderToStaticMarkup(
+      <MoneyAccountTable
+        enabled
+        accounts={[
+          { number: 1200, name: "Bank", kind: "MONEY", systemKey: "BANK", archived: false, ibanMasked: "DE89 **** 3000", isCash: false, hasLines: true },
+          { number: 1210, name: "Zweitkonto", kind: "MONEY", systemKey: null, archived: false, ibanMasked: null, isCash: false, hasLines: false },
+          { number: 1000, name: "Kasse", kind: "MONEY", systemKey: "CASH", archived: false, ibanMasked: null, isCash: true, hasLines: false },
+        ]}
+        unassigned={[{ ibanMasked: "DE02 **** 2051", rows: 7 }]}
+      />,
+    );
+    expect(html).toContain("DE89 **** 3000");
+    expect(html).toContain("gesperrt");
+    expect(html).toContain("DE02 **** 2051");
+    expect(html).toContain("7");
+    expect((html.match(/>IBAN zuordnen</g) ?? []).length).toBe(1);
+  });
+
+  it("Regelformular: Autobuchung ist nicht Teil des Formulars", () => {
+    const html = renderToStaticMarkup(<BankRuleForm categories={categories} initialKey="11111111-2222-4333-8444-555555555555" enabled />);
+    expect(html).toContain("Kategorie");
+    expect(html).not.toMatch(/Autobuchung|automatisch buchen/i);
+  });
+
+  it("Trefferprotokoll: Regelname, Ausgang, Klartextgrund", () => {
+    const html = renderToStaticMarkup(
+      <BankRuleHits
+        rules={[{ id: "r1", name: "Kontoführung" }]}
+        hits={[
+          { id: "h1", ruleId: "r1", outcome: "AUTO_SKIPPED", reasonCode: "MONEY_ACCOUNT_MISSING", day: "2473-05-02" },
+          { id: "h2", ruleId: "r1", outcome: "AUTO_BOOKED", reasonCode: null, day: "2473-05-03" },
+        ]}
+      />,
+    );
+    expect(html).toContain("Kontoführung");
+    expect(html).toContain("Für das Bankkonto ist kein Geldkonto hinterlegt.");
+    expect(html).not.toContain("MONEY_ACCOUNT_MISSING");
+    expect(html).toContain("Automatisch gebucht");
+  });
+});
+
+describe("Zeitnähe und Perioden", () => {
+  const base = {
+    enabled: true,
+    days: 10,
+    unbookedDocuments: { count: 0, oldest: [] },
+    openTasks: { count: 0, oldest: [] },
+    openBankTransactions: { count: 0, oldest: [] },
+    bankDays: 10,
+    cashNotCurrent: [],
+    negativeCashDays: { count: 0, books: [] },
+  };
+
+  it("zeigt offene Bankumsätze, nicht aktuelle Kassen und negative Kassentage", () => {
+    const html = renderToStaticMarkup(
+      <TimelinessCard
+        view={{
+          ...base,
+          openBankTransactions: { count: 3, oldest: [{ id: "t1", date: new Date("2473-05-01T00:00:00.000Z"), amountCents: -4_900 }] },
+          cashNotCurrent: [{ cashBookId: "b1", name: "Ladenkasse", lastEntryDate: "2473-05-20", ageDays: 12 }],
+          negativeCashDays: { count: 2, books: [{ cashBookId: "b1", name: "Ladenkasse", days: ["2473-05-03", "2473-05-04"] }] },
+        }}
+      />,
+    );
+    expect(html).toContain("3 Bankumsätze");
+    expect(html).toContain("/bankabgleich");
+    expect(html).toContain("Ladenkasse");
+    expect(html).toContain("12 Tage");
+    expect(html).toContain("negativ");
+    expect(html).toContain("03.05.2473");
+  });
+
+  it("ohne Befund nichts", () => {
+    expect(renderToStaticMarkup(<TimelinessCard view={base} />)).toBe("");
+  });
+
+  it("Perioden: Hinweise zu offenen Bankumsätzen und fehlenden Belegen", () => {
+    const html = renderToStaticMarkup(
+      <PeriodTable
+        year={2473}
+        enabled
+        rows={[{ year: 2473, month: 3, status: "OPEN", handedOver: false, handedOverDay: null, supplementOpen: false, reopenReason: null, openTasks: 0, blockedTasks: 0, unbookedDocuments: 0, openBankTransactions: 4, missingReceipts: 2 }]}
+      />,
+    );
+    expect(html).toContain("4 offene Bankumsätze");
+    expect(html).toContain("2 Belege fehlen");
+    expect(html).toContain("/bankabgleich");
+    expect(html).toContain("/buchhaltung/belege-fehlen");
+  });
+});
