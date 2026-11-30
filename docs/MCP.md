@@ -91,12 +91,29 @@ Der Assistent ruft im Hintergrund die passenden Tools auf (`setup_company` → `
 | `update_datev_settings` | DATEV-Einstellungen im Teil-Update ändern; macht eine bestehende Bestätigung hinfällig (bestätigt wird nur in der Oberfläche) | „Setze die Beraternummer für DATEV." |
 | `update_datev_mapping` | Gesamte DATEV-Kontenzuordnung atomar ersetzen; macht eine bestehende Bestätigung hinfällig | „Ordne 19 % Umsatz dem Konto 8400 zu." |
 | `apply_datev_template` | Kontenrahmen SKR03/SKR04 als Vorschlag übernehmen (fehlende Zeilen ergänzen, keine Bestätigung) | „Übernimm die SKR03-Vorlage." |
-| `get_accounting_status` | Buchhaltungsstatus lesen: eingerichtet, eingeschaltet, Kontenrahmen, Geschäftsjahre, Zähler der Buchungsaufgaben je Status (nur lesend; Einrichten, Einschalten und Nachbuchen gibt es nur in der Oberfläche) | „Ist die Buchhaltung eingeschaltet?" |
+| `get_accounting_status` | Buchhaltungsstatus lesen: eingerichtet, eingeschaltet, Kontenrahmen, Geschäftsjahre, Zähler der Buchungsaufgaben je Status und Hinweis zur Zeitnähe (nur lesend; Einrichten, Einschalten und Nachbuchen gibt es nur in der Oberfläche) | „Ist die Buchhaltung eingeschaltet?" |
 | `list_journal_entries` | Journalbuchungen mit Zeilen (Konto, Soll/Haben, Cent, Steuerschlüssel, Kennzahl) und Herkunftsverweis, neueste zuerst; Filter `year`, `month`, `origin`, Seiten per `limit` und `cursor` | „Zeig die Buchungen vom März 2026." |
 | `get_journal_entry` | Eine Journalbuchung mit allen Zeilen lesen | „Zeig die Buchung 12/2026." |
 | `list_ledger_accounts` | Sachkonten nach Kontonummer (Filter `kind`, `includeArchived`) | „Welche Erlöskonten gibt es?" |
 | `list_booking_categories` | Buchungskategorien (Richtung, Konto, Steuerschlüssel, abzugsfähiger Anteil) | „Welche Buchungskategorien gibt es?" |
 | `list_posting_tasks` | Buchungsaufgaben (Rechnung/Zahlung zu Journal) mit Statusfilter; blockierte tragen Grundcode und festen Grundtext | „Welche Buchungsaufgaben sind blockiert?" |
+| `get_incoming_accounting` | Kontierung, Kontierungsvorschlag, Buchung, Zahlungen mit offenem Betrag, Skonto-Vorschlag und Sperrgründe einer Eingangsrechnung lesen | „Wie ist die Eingangsrechnung von Müller kontiert?" |
+| `save_incoming_allocation` | Kontierung einer Eingangsrechnung speichern (1 bis 50 Zeilen mit Kategorie, Netto, Steuerschlüssel); ein gebuchter Beleg ist gesperrt | „Kontiere die Rechnung auf Büromaterial, 100 Euro netto, 19 %." |
+| `book_incoming_invoice` | Kontierte Eingangsrechnung buchen (`mode` OPEN oder PAID, bei PAID mit Geldkonto) | „Buche die Eingangsrechnung als offen." |
+| `reverse_incoming_booking` | Belegbuchung per Gegenbuchung stornieren (Begründung Pflicht, nicht mit aktiven Zahlungen) | „Storniere die Buchung der Eingangsrechnung, falsch kontiert." |
+| `record_incoming_payment` | Zahlung zu einer gebuchten Eingangsrechnung erfassen (Betrag, Skonto, Zahltag, Geldkonto); `idempotencyKey` macht den Aufruf wiederholbar | „Erfasse die Zahlung von 119 Euro vom 03.03. über das Bankkonto." |
+| `reverse_incoming_payment` | Zahlung zu einer Eingangsrechnung per Gegenbuchung stornieren (Begründung Pflicht) | „Storniere die Zahlung, falscher Betrag." |
+| `create_manual_entry` | Handbuchung je Kategorie (`mode` CATEGORY) oder als Kontenpaar (`mode` ACCOUNTS) mit Begründung und `idempotencyKey` | „Buche 50 Euro Kontoführungsgebühr von Hand." |
+| `reverse_journal_entry` | Handbuchung (oder gelöste Klärbuchung) per Gegenbuchung stornieren | „Storniere die Handbuchung 12/2026." |
+| `list_accounting_periods` | Die zwölf Monate eines Jahres mit Status, Übergabe und Zählern lesen (Wiederöffnen und Übergabe nur in der Oberfläche) | „Welche Monate 2026 sind geschlossen?" |
+| `close_accounting_period` | Abgelaufenen Monat schließen (Vormonate zu, keine offenen oder blockierten Aufgaben im Monat) | „Schließe den Monat Februar 2026." |
+| `list_clarifications` | Buchungsaufgaben zur Klärung mit festem Grundtext, Hinweis und möglichen Aktionen | „Was muss ich in der Buchhaltung klären?" |
+| `retry_posting_tasks` | Blockierte Buchungsaufgaben nach Ids oder Grundcode erneut versuchen | „Versuche alle wegen fehlendem Konto blockierten Buchungen erneut." |
+| `add_missing_account` | Fehlendes Konto nachtragen und wartende Aufgaben freigeben | „Lege das Konto 4964 nachträglich an." |
+| `resolve_posting_task` | Blockierte Aufgabe von Hand buchen (Zeilen, Soll gleich Haben, Begründung) | „Buche die blockierte Rechnung von Hand auf 8400." |
+| `confirm_ist_credit` | Gutschrift nach Zahlung bei Ist-Versteuerung bestätigen (mit `preview` nur die Vorschau) | „Bestätige die Gutschrift nach Zahlung." |
+| `book_posting_task_next_month` | Durch eine geschlossene Periode blockierte Aufgabe im nächsten offenen Monat buchen | „Buche die Aufgabe im nächsten offenen Monat." |
+| `dismiss_posting_task` | Blockierte Aufgabe mit Begründung verwerfen; es wird nichts gebucht | „Verwirf die Aufgabe, sie ist doppelt." |
 | `get_invoice_archive` | Archivstand einer Rechnung (PDF/CII/UBL mit SHA-256, Quelle, Zeitpunkt); archiviert nicht selbst | „Ist die Rechnung RE-50001 archiviert?" |
 | `reverse_payment` | Zahlung per Gegenbuchung korrigieren (negative Zahlungszeile mit Begründung; Zahlungen werden nie gelöscht) | „Storniere die Zahlung vom 03.03. bei RE-50001, falsch gebucht." |
 
