@@ -42,6 +42,7 @@ export const NOTIFICATION_TYPES = {
   WEBHOOK_DEAD: "Webhook endgültig nicht zugestellt",
   BASE_RATE_MISSING: "Basiszinssatz fehlt",
   FISCAL_YEAR_MISSING: "Geschäftsjahr für das Folgejahr fehlt",
+  RECEIPT_MISSING: "Belege fehlen zu Bank- und Kassenbuchungen",
 } as const;
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES;

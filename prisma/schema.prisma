@@ -2188,7 +2188,7 @@ model IncomingInvoice {
   orgId             String
   org               Organization                @relation(fields: [orgId], references: [id], onDelete: Restrict)
   receivedAt        DateTime // Annahmezeitpunkt, unveraenderlich
-  channel           String // UPLOAD | API | MCP | MAILBOX
+  channel           String // UPLOAD | API | MCP | MAILBOX | FORM
   originalFileName  String // bereinigt, max. 200
   originalMime      String
   originalSize      Int
