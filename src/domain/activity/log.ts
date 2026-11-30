@@ -31,7 +31,7 @@ export type ActivityDbClient = Prisma.TransactionClient | PrismaClient;
 // keine entityId und der Versuch waere ohnehin nur ueber die E-Mail identifizierbar,
 // die laut R12 nie ins Protokoll darf; die IP-Bremse (src/lib/rate-limit.ts) deckt das
 // Durchprobieren unbekannter Adressen ab.
-export type ActivityEntityType = "INVOICE" | "QUOTE" | "DELIVERY_NOTE" | "CUSTOMER" | "RECURRING" | "API_KEY" | "TAG" | "TEMPLATE" | "USER" | "EXCHANGE_RATE" | "LAYOUT_DESIGN" | "POSTAL" | "IMPORT" | "INVOICE_BATCH" | "PORTAL" | "BANK_IMPORT" | "BANK_TRANSACTION" | "PAYMENT_RULE" | "PAYMENT_PROVIDER" | "DATEV" | "INCOMING_INVOICE" | "INBOUND_MAIL" | "BANK_CONNECTION";
+export type ActivityEntityType = "INVOICE" | "QUOTE" | "DELIVERY_NOTE" | "CUSTOMER" | "RECURRING" | "API_KEY" | "TAG" | "TEMPLATE" | "USER" | "EXCHANGE_RATE" | "LAYOUT_DESIGN" | "POSTAL" | "IMPORT" | "INVOICE_BATCH" | "PORTAL" | "BANK_IMPORT" | "BANK_TRANSACTION" | "PAYMENT_RULE" | "PAYMENT_PROVIDER" | "DATEV" | "INCOMING_INVOICE" | "INBOUND_MAIL" | "BANK_CONNECTION" | "ACCOUNTING";
 
 /** Aktivitaetstypen (`ActivityLog.type`) mit deutschem Anzeigetext (Task-3-Brief). */
 export const ACTIVITY_TYPES = {
@@ -150,6 +150,7 @@ export const ACTIVITY_TYPES = {
   BANK_CONNECTION_ARCHIVED: "Bankzugang archiviert",
   BANK_FETCH_PIN_REJECTED: "Kontoabruf: PIN abgelehnt",
   BANK_FETCH_ACTION: "Kontoabruf: Eingriff noetig",
+  ACCOUNTING_BACKFILL: "Buchhaltung: Bestandsaufbau gestartet",
 } as const;
 
 export type ActivityType = keyof typeof ACTIVITY_TYPES;
