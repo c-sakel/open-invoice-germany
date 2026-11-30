@@ -15,6 +15,9 @@
  *   `ALREADY_REVERSED`); Generalumkehr der Zahlungsbuchung (Datum ggf. in den nächsten offenen Monat verschoben,
  *   `shifted`), neue Zeile mit `reversesPaymentId`, gleichen Beträgen und `journalEntryId` = Storno; ChangeLog
  *   `PAYMENT_REVERSED`.
+ * - Bank (Ziel INCOMING_PAYMENT): dieselben Kerne `recordIncomingPaymentWithinTx`/`reverseIncomingPaymentWithinTx` mit
+ *   `via BANK` (Geldkonto der IBAN, Zahltag = Buchungstag, Zahlungs-Id = Zuordnungs-Id). Direkt: Beleg mit Buchungsart
+ *   BANK|CASH oder Bank-Belegbuchung bzw. Zahlung mit aktiver Bankzuordnung -> `BOOKED_VIA_BANK` (D6/D7).
  * - Sperrreihenfolge: Org-Sperre, dann Zeilensperre auf die Eingangsrechnung. Der Status des Belegs bleibt Merker (D5).
  *   Das ChangeLog enthält Beträge und Kennungen, nie die Notiz oder Beleginhalte.
  * Schreiben nur über den Tx-Client von `dbInternal` (der geschützte Client sperrt `IncomingPayment`).
@@ -32,7 +35,7 @@ import { planIncomingPayment, type IncomingBookedLine } from "@/domain/accountin
 import { incomingPaymentSchema, reverseReasonSchema, type IncomingPaymentInput } from "@/schemas/accounting-incoming";
 import type { Prisma } from "@/generated/prisma/client";
 import { assertIncomingId, cleanActor, parseOrValidation, resolveNow, type WriteOptions } from "./allocation";
-import { assertMoneyAccount } from "./book";
+import { assertMoneyAccount, bookedViaMoney, hasActiveBankAssignment, type IncomingWriteVia } from "./book";
 import { ACTIVE_PAYMENT_WHERE, berlinDayOfIso, INCOMING_ENTITY, isAccountingEnabled, loadSystemAccounts } from "./read";
 
 const NOT_FOUND = "Eingangsrechnung nicht gefunden.";
@@ -177,7 +180,9 @@ export async function recordIncomingPaymentWithinTx(
   actor: string,
   now: Date,
   paymentId: string,
+  opts: { via?: IncomingWriteVia } = {},
 ): Promise<RecordIncomingPaymentResult> {
+  const via = opts.via ?? "DIRECT";
   await lockOrganization(tx, orgId);
   await lockRow(tx, "IncomingInvoice", id, orgId);
   if (!(await isAccountingEnabled(tx, orgId))) throw new AccountingError("NOT_ENABLED");
@@ -186,9 +191,11 @@ export async function recordIncomingPaymentWithinTx(
   const note = input.note !== undefined && input.note.length > 0 ? input.note : null;
   const replay = await replayPayment(tx, orgId, id, input, paymentId, note);
   if (replay !== null) return replay;
+  // Beleg über Bank/Kasse gebucht (D6/D7): Korrektur nur über die Zuordnung.
+  if (via === "DIRECT" && (await bookedViaMoney(tx, orgId, row))) throw new AccountingError("BOOKED_VIA_BANK");
   if (row.bookedEntryId === null || row.bookingMode !== "OPEN") throw new AccountingError("INCOMING_NOT_BOOKED");
 
-  const moneyAccountNumber = await assertMoneyAccount(tx, orgId, input.moneyAccountNumber, row.docType);
+  const moneyAccountNumber = await assertMoneyAccount(tx, orgId, input.moneyAccountNumber, row.docType, via);
   const paidDay = berlinDayOfIso(input.paidAt);
   assertPaidAt(paidDay, now);
   const payables = (await loadSystemAccounts(tx, orgId)).PAYABLES;
@@ -251,6 +258,7 @@ export async function recordIncomingPaymentWithinTx(
       paidAt: berlinDateKey(res.bookingDate),
       moneyAccountNumber,
       openCents,
+      ...(via === "BANK" ? { via } : {}),
     },
   });
   return {
@@ -279,74 +287,88 @@ export async function recordIncomingPayment(orgId: string, id: string, raw: unkn
   return withChangeLogRetry(() => dbInternal.$transaction((tx) => recordIncomingPaymentWithinTx(tx, orgId, id, input, who, now, paymentId)));
 }
 
+/**
+ * Kern der Zahlungsgegenbuchung innerhalb einer `dbInternal`-Transaktion (auch für die Rücknahme einer Bankzuordnung).
+ * Direkt: Zahlung mit aktiver Bankzuordnung -> `BOOKED_VIA_BANK` (Korrektur über die Zuordnung, D7).
+ */
+export async function reverseIncomingPaymentWithinTx(
+  tx: Prisma.TransactionClient,
+  orgId: string,
+  paymentId: string,
+  reason: string,
+  actor: string,
+  now: Date,
+  opts: { via?: IncomingWriteVia } = {},
+): Promise<ReverseIncomingPaymentResult> {
+  const via = opts.via ?? "DIRECT";
+  await lockOrganization(tx, orgId);
+  if (!(await isAccountingEnabled(tx, orgId))) throw new AccountingError("NOT_ENABLED");
+  const ref = await tx.incomingPayment.findFirst({ where: { id: paymentId, orgId }, select: { incomingInvoiceId: true } });
+  if (!ref) throw new NotFoundError(PAYMENT_NOT_FOUND);
+  await lockRow(tx, "IncomingInvoice", ref.incomingInvoiceId, orgId);
+  // Nach der Zeilensperre neu lesen (ein paralleles Storno ist dann sichtbar).
+  const p = await tx.incomingPayment.findFirst({
+    where: { id: paymentId, orgId },
+    select: {
+      incomingInvoiceId: true,
+      amountCents: true,
+      skontoCents: true,
+      moneyAccountNumber: true,
+      journalEntryId: true,
+      reversesPaymentId: true,
+      reversedBy: { select: { id: true } },
+    },
+  });
+  if (!p) throw new NotFoundError(PAYMENT_NOT_FOUND);
+  if (p.reversesPaymentId !== null) throw new AccountingError("REVERSAL_OF_REVERSAL");
+  if (p.reversedBy !== null) throw new AccountingError("ALREADY_REVERSED");
+  if (via === "DIRECT" && (await hasActiveBankAssignment(tx, orgId, { incomingPaymentId: paymentId }))) throw new AccountingError("BOOKED_VIA_BANK");
+
+  const res = await reverseJournalEntryWithinTx(tx, orgId, p.journalEntryId, { actor, now, reason });
+  const created = await tx.incomingPayment.create({
+    data: {
+      orgId,
+      incomingInvoiceId: p.incomingInvoiceId,
+      amountCents: p.amountCents,
+      skontoCents: p.skontoCents,
+      paidAt: res.bookingDate,
+      moneyAccountNumber: p.moneyAccountNumber,
+      reversesPaymentId: paymentId,
+      journalEntryId: res.id,
+      createdBy: actor,
+    },
+    select: { id: true },
+  });
+  await appendChangeLog(tx, {
+    orgId,
+    entity: INCOMING_ENTITY,
+    entityId: p.incomingInvoiceId,
+    action: "PAYMENT_REVERSED",
+    actor,
+    at: now,
+    diff: {
+      paymentId,
+      reversalPaymentId: created.id,
+      entryId: p.journalEntryId,
+      reversalEntryId: res.id,
+      seq: res.seq,
+      fiscalYear: res.fiscalYear,
+      amountCents: p.amountCents,
+      skontoCents: p.skontoCents,
+      bookingDate: berlinDateKey(res.bookingDate),
+      shifted: res.shifted,
+      reason,
+      ...(via === "BANK" ? { via } : {}),
+    },
+  });
+  return { paymentId: created.id, reversedPaymentId: paymentId, incomingInvoiceId: p.incomingInvoiceId, reversalEntryId: res.id, seq: res.seq, fiscalYear: res.fiscalYear, bookingDate: res.bookingDate, shifted: res.shifted };
+}
+
 /** Aktive Zahlung gegenbuchen (Generalumkehr, neue Storno-Zeile). */
 export async function reverseIncomingPayment(orgId: string, paymentId: string, raw: unknown, actor: string, opts: WriteOptions = {}): Promise<ReverseIncomingPaymentResult> {
   const input = parseOrValidation(() => reverseReasonSchema.parse(raw));
   const who = cleanActor(actor);
   const now = resolveNow(opts);
   if (typeof paymentId !== "string" || paymentId.length === 0 || paymentId.length > 64) throw new NotFoundError(PAYMENT_NOT_FOUND);
-
-  return withChangeLogRetry(() =>
-    dbInternal.$transaction(async (tx) => {
-      await lockOrganization(tx, orgId);
-      if (!(await isAccountingEnabled(tx, orgId))) throw new AccountingError("NOT_ENABLED");
-      const ref = await tx.incomingPayment.findFirst({ where: { id: paymentId, orgId }, select: { incomingInvoiceId: true } });
-      if (!ref) throw new NotFoundError(PAYMENT_NOT_FOUND);
-      await lockRow(tx, "IncomingInvoice", ref.incomingInvoiceId, orgId);
-      // Nach der Zeilensperre neu lesen (ein paralleles Storno ist dann sichtbar).
-      const p = await tx.incomingPayment.findFirst({
-        where: { id: paymentId, orgId },
-        select: {
-          incomingInvoiceId: true,
-          amountCents: true,
-          skontoCents: true,
-          moneyAccountNumber: true,
-          journalEntryId: true,
-          reversesPaymentId: true,
-          reversedBy: { select: { id: true } },
-        },
-      });
-      if (!p) throw new NotFoundError(PAYMENT_NOT_FOUND);
-      if (p.reversesPaymentId !== null) throw new AccountingError("REVERSAL_OF_REVERSAL");
-      if (p.reversedBy !== null) throw new AccountingError("ALREADY_REVERSED");
-
-      const res = await reverseJournalEntryWithinTx(tx, orgId, p.journalEntryId, { actor: who, now, reason: input.reason });
-      const created = await tx.incomingPayment.create({
-        data: {
-          orgId,
-          incomingInvoiceId: p.incomingInvoiceId,
-          amountCents: p.amountCents,
-          skontoCents: p.skontoCents,
-          paidAt: res.bookingDate,
-          moneyAccountNumber: p.moneyAccountNumber,
-          reversesPaymentId: paymentId,
-          journalEntryId: res.id,
-          createdBy: who,
-        },
-        select: { id: true },
-      });
-      await appendChangeLog(tx, {
-        orgId,
-        entity: INCOMING_ENTITY,
-        entityId: p.incomingInvoiceId,
-        action: "PAYMENT_REVERSED",
-        actor: who,
-        at: now,
-        diff: {
-          paymentId,
-          reversalPaymentId: created.id,
-          entryId: p.journalEntryId,
-          reversalEntryId: res.id,
-          seq: res.seq,
-          fiscalYear: res.fiscalYear,
-          amountCents: p.amountCents,
-          skontoCents: p.skontoCents,
-          bookingDate: berlinDateKey(res.bookingDate),
-          shifted: res.shifted,
-          reason: input.reason,
-        },
-      });
-      return { paymentId: created.id, reversedPaymentId: paymentId, incomingInvoiceId: p.incomingInvoiceId, reversalEntryId: res.id, seq: res.seq, fiscalYear: res.fiscalYear, bookingDate: res.bookingDate, shifted: res.shifted };
-    }),
-  );
+  return withChangeLogRetry(() => dbInternal.$transaction((tx) => reverseIncomingPaymentWithinTx(tx, orgId, paymentId, input.reason, who, now)));
 }
