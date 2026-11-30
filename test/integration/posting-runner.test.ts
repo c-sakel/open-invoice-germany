@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { dbInternal } from "@/lib/db";
 import { processPostingTask, runPostingTasks } from "@/domain/accounting/posting/runner";
 import { createFiscalYear } from "@/domain/accounting/fiscal-year";
+import { closePeriod } from "@/domain/accounting/period";
 import { reversePayment } from "@/domain/invoice/payment-reversal";
 import { cancelInvoice } from "@/domain/invoice/cancel";
 import { createPartialCreditNote } from "@/domain/invoice/credit";
@@ -38,6 +39,8 @@ const PAID = new Date("2428-03-05T10:00:00.000Z");
 const RUN = new Date("2428-03-06T10:00:00.000Z");
 
 const run = (orgId: string) => runPostingTasks({ orgId, now: RUN });
+/** Nach der Wartezeit (15 Minuten) eines INTERNAL-Fehlers. */
+const runLater = (orgId: string) => runPostingTasks({ orgId, now: new Date(RUN.getTime() + 20 * 60_000) });
 const sum = (lines: { side: string; amountCents: number }[], side: "D" | "C") => lines.filter((l) => l.side === side).reduce((s, l) => s + l.amountCents, 0);
 
 let soll: PostingTestOrg;
@@ -349,7 +352,8 @@ describe("Blockiert und Wiederholung", () => {
     expect(ta).toMatchObject({ status: "BLOCKED", reasonCode: "INTERNAL" });
     expect(ta!.reasonText).not.toContain("Kunde");
     expect(await taskFor(o.orgId, "INVOICE", b.id)).toMatchObject({ status: "POSTED" });
-    expect(await run(o.orgId)).toMatchObject({ posted: 1 });
+    expect(await run(o.orgId)).toMatchObject({ posted: 0 }); // Wartezeit laeuft
+    expect(await runLater(o.orgId)).toMatchObject({ posted: 1 });
     expect((await tasksOf(o.orgId)).every((t) => t.status === "POSTED")).toBe(true);
   });
 
@@ -418,7 +422,7 @@ describe("Budgets, Änderungsprüfung, Sonderfälle", () => {
     }
     expect(await taskFor(ist.orgId, "PAYMENT", r1.reversal.id)).toMatchObject({ status: "BLOCKED", reasonCode: "INTERNAL" });
     expect(await taskFor(ist.orgId, "PAYMENT", r2.reversal.id)).toMatchObject({ status: "POSTED" });
-    await run(ist.orgId);
+    await runLater(ist.orgId);
     expect(await taskFor(ist.orgId, "PAYMENT", r1.reversal.id)).toMatchObject({ status: "POSTED" });
     const back = async (id: string) => (await entriesFor(ist.orgId, "TAX_TRANSFER", id)).flatMap((e) => e.lines).filter((l) => l.accountNumber === acc.VAT_OUT_19);
     const lines = [...(await back(r1.reversal.id)), ...(await back(r2.reversal.id))];
@@ -464,4 +468,39 @@ describe("Budgets, Änderungsprüfung, Sonderfälle", () => {
     });
     expect(await entriesFor(ist.orgId, "PAYMENT", p.recorded.id)).toHaveLength(1);
   });
+});
+
+describe("Geschlossene Periode", () => {
+  it.each([
+    ["Soll", "SOLL" as const],
+    ["Ist (mit Umbuchung)", "IST" as const],
+  ])("%s: Zahlung im geschlossenen Monat PERIOD_CLOSED, nach Ausweichdatum gebucht (Belegdatum unveraendert), Wiedereröffnung wird erkannt", async (_n, taxation) => {
+    const o = await mkPostingOrg({ year: 2428, taxation, name: `Lauf Periode ${taxation} GmbH` });
+    const inv = await mkPostingInvoice(o, new Date("2428-01-03T10:00:00.000Z"));
+    await run(o.orgId);
+    await closePeriod(o.orgId, 2428, 1, "tester", { now: new Date("2428-02-10T10:00:00.000Z") });
+    const paidAt = new Date("2428-01-20T10:00:00.000Z");
+    const p = await pay(o, inv.id, inv.grossCents, paidAt);
+    await runPostingTasks({ orgId: o.orgId, now: RUN });
+    expect(await taskFor(o.orgId, "PAYMENT", p.recorded.id)).toMatchObject({
+      status: "BLOCKED", reasonCode: "PERIOD_CLOSED", reasonText: "Monat geschlossen: wieder öffnen oder im nächsten offenen Monat buchen",
+    });
+    expect(await entriesFor(o.orgId, "PAYMENT", p.recorded.id)).toHaveLength(0);
+
+    const override = new Date("2428-01-31T23:00:00.000Z"); // 1. Februar, Berlin
+    await dbInternal.postingTask.updateMany({
+      where: { orgId: o.orgId, origin: "PAYMENT", originId: p.recorded.id },
+      data: { status: "PENDING", reasonCode: null, reasonText: null, retryAfter: null, bookingDateOverride: override },
+    });
+    await runPostingTasks({ orgId: o.orgId, now: RUN });
+    expect(await taskFor(o.orgId, "PAYMENT", p.recorded.id)).toMatchObject({ status: "POSTED" });
+    const [pe] = await entriesFor(o.orgId, "PAYMENT", p.recorded.id);
+    expect(pe.bookingDate.toISOString()).toBe(override.toISOString());
+    if (taxation === "IST") {
+      const [tt] = await entriesFor(o.orgId, "TAX_TRANSFER", p.recorded.id);
+      expect(tt.bookingDate.toISOString()).toBe(override.toISOString());
+    }
+    const stored = await dbInternal.journalEntry.findFirstOrThrow({ where: { orgId: o.orgId, origin: "PAYMENT", originId: p.recorded.id }, select: { documentDate: true } });
+    expect(stored.documentDate.getTime()).toBeLessThan(override.getTime());
+  }, 60_000);
 });
