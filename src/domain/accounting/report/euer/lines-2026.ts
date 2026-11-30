@@ -173,7 +173,8 @@ export function resolveEuerLine(input: EuerLineInput): EuerLineResolution {
 
   switch (euerKey) {
     case "BE_UMSATZ_STPFL":
-      if (!smallBusiness) return at(15, anleitung(15));
+      // Regelbesteuert: bekannter Ausgangsschlüssel nach Steuersatz (0 % → Zeile 16), ohne bzw. mit anderem Schlüssel Zeile 15.
+      if (!smallBusiness) return (taxCode === null ? null : incomeByRate(taxCode, false)) ?? at(15, anleitung(15));
       return incomeByRate(taxCode, smallBusiness) ?? ambiguous(euerKey, "Kleinunternehmer mit unbekanntem Steuerschlüssel: Zeile 12 oder 15 nicht bestimmbar");
     case "BE_UMSATZ_STFREI":
       return smallBusiness || code?.code === "UST0_KU" ? at(12, anleitung(12)) : at(16, anleitung(16));

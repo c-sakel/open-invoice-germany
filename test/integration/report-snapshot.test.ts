@@ -389,7 +389,7 @@ describe("EÜR, Sondervorauszahlung und ZM markieren", () => {
     const dev = await getReportDeviation(s.orgId, { kind: "SVZ", year: Y, periodKey: "SVZ" }, { now: NOW });
     expect(dev.correctionNeeded).toBe(true);
     expect(dev.sourceChanged).toBe(true);
-    expect(dev.differences).toEqual([expect.objectContaining({ key: "Kz38", kz: 38, snapshotCents: 120_000, currentCents: 150_000, diffCents: 30_000 })]);
+    expect(dev.differences).toEqual([expect.objectContaining({ key: "Kz38", kz: 38, snapshotCents: 120_000, currentCents: 150_000, diffCents: 30_000, unit: "EURO", formDiff: 300 })]);
 
     const v2 = await getSpecialPrepayment(s.orgId, Y, { now: NOW });
     const corr = await mark(s.orgId, { kind: "SVZ", periodKey: "SVZ", valuesSha256: v2.valuesSha256 });

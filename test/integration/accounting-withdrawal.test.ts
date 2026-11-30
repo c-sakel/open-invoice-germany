@@ -89,6 +89,17 @@ describe("bookWithdrawal", () => {
     expect(l.some((x) => x.accountNumber === 1766 || x.accountNumber === 1761)).toBe(false);
   });
 
+  it("Kleinunternehmer (Ruling P10): Kfz-Nutzung 19 % netto 100,00 -> D Privat 100,00 / C 8921 100,00 (UST0_KU), keine Steuer, keine Kz", async () => {
+    const ku = (await setupAccountingOrg({ year: 2476, enabled: true, name: "Wertabgabe KU" })).orgId;
+    await dbInternal.organization.update({ where: { id: ku }, data: { smallBusiness: true }, select: { id: true } });
+    const r = await bookWithdrawal(ku, base({ categoryKey: "WERTABGABE_KFZ_19" }), "tester", opts);
+    expect(r.totalCents).toBe(10_000);
+    expect(await lines(r.id)).toEqual([
+      { accountNumber: 1800, side: "D", amountCents: 10_000, taxCode: null, vatKz: null, vatBaseCents: null, categoryKey: null, euerKey: "NEUTRAL_PRIVAT" },
+      { accountNumber: 8921, side: "C", amountCents: 10_000, taxCode: "UST0_KU", vatKz: null, vatBaseCents: null, categoryKey: "WERTABGABE_KFZ_19", euerKey: "BE_ENTNAHME_KFZ" },
+    ]);
+  });
+
   it("ohne USt: D Privat / C Konto, keine Kennzahl; Kfz trägt BE_ENTNAHME_KFZ", async () => {
     const r = await bookWithdrawal(soll.orgId, base({ categoryKey: "WERTABGABE_KFZ_OHNE", netCents: 8_000 }), "tester", opts);
     expect(await lines(r.id)).toEqual([

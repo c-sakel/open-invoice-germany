@@ -147,6 +147,30 @@ describe("Anlagenverzeichnis 2477", () => {
   });
 });
 
+describe("Storno = Korrektur (Ruling P11)", () => {
+  it("BGA 3.000,00 aus Buchung (15.11.), am 10.01. des Folgejahres storniert und neu angelegt, AfA 100,00: Kz 412 = 3.000,00, Kz 416 = 2.900,00", async () => {
+    const s = await mkBankAccountingOrg({ year: 2477, name: "Anlagenverzeichnis Storno" });
+    await addFiscalYear(s.orgId, 2478);
+    const jan = { now: new Date("2478-01-10T09:00:00.000Z") };
+    const buy = await buyAssetViaBank(s, { day: "2477-11-15", grossCents: 357_000, now: jan.now });
+    const create = () =>
+      createFixedAsset(s.orgId, { source: "LINE", acquisitionLineId: buy.assetLineId, name: "Regal", group: "OFFICE", method: "LINEAR", usefulLifeMonths: 60, idempotencyKey: key() }, "tester", jan);
+    const first = (await create()).asset.id;
+    await cancelFixedAsset(s.orgId, first, { reason: "Falsche Nutzungsdauer erfasst", idempotencyKey: key() }, "tester", jan);
+    const second = (await create()).asset.id;
+    await bookDepreciation(s.orgId, second, 2477, 10_000, jan.now);
+
+    const reg = await assetRegister(s.orgId, 2477, { formYear: 2026 });
+    expect(reg.assets.map((a) => a.id)).toEqual([second]);
+    expect(reg.aveuer?.find((x) => x.line === 50)).toMatchObject({ kz: 412, valueCents: 300_000 });
+    expect(reg.aveuer?.find((x) => x.line === 54)).toMatchObject({ kz: 416, valueCents: 290_000 });
+    expect([48, 49, 50, 52, 53, 54].map((n) => line(reg, n))).toEqual([300_000, 0, 300_000, 10_000, 0, 290_000]);
+    const next = await assetRegister(s.orgId, 2478, { formYear: 2026 });
+    expect(next.assets.map((a) => a.id)).toEqual([second]);
+    expect([49, 50].map((n) => line(next, n))).toEqual([290_000, 0]);
+  });
+});
+
 describe("Altbestand (Ruling P8)", () => {
   it("Kauf 05/2024 für 1.200,00, Übernahme 09/2026 mit 500,00: Verzeichnis mit echten AK, AVEÜR Buchwert zu Beginn statt Zugang", async () => {
     const alt = await setupAccountingOrg({ year: 2027, start: "2026-09-01", enabled: true, name: "Verzeichnis Altbestand" });

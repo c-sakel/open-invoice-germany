@@ -33,6 +33,7 @@ import { berlinParts } from "@/lib/berlin-time";
 import type { JournalSide, LedgerKind } from "@/schemas/accounting";
 import { formSet } from "../forms";
 import { standAt, sumCents } from "./distribute";
+import { CLASSIFICATION_BASIS } from "./lines-2026";
 import {
   clarify,
   EUER_CLARIFICATION_CODES,
@@ -473,14 +474,31 @@ function formValue(t: EuerTarget, cents: number): number | null {
   return null;
 }
 
+/**
+ * Begründung einer Zeile aus allen Wirkungen: jede Begründung einmal, Vordruck/Anleitung vor Klassifikation (sortiert), damit
+ * das Kennzeichen „Klassifikation, durch die Kanzlei zu bestätigen“ bei gemischten Zeilen erhalten bleibt.
+ */
+export function mergeEuerBases(bases: Iterable<string>): string {
+  const unique = [...new Set(bases)];
+  const isClassified = (b: string) => b.startsWith(CLASSIFICATION_BASIS);
+  const sorted = (xs: string[]) => [...xs].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return [...sorted(unique.filter((b) => !isClassified(b))), ...sorted(unique.filter(isClassified))].join("; ");
+}
+
+/** true, wenn die Begründung (ganz oder teilweise) auf einer Klassifikation beruht. */
+export function isClassifiedBasis(basis: string | null): boolean {
+  return basis !== null && basis.includes(CLASSIFICATION_BASIS);
+}
+
 /** Summen je Zeile/Schlüssel, Klärposten, Entnahmen/Einlagen und Überschuss eines Jahres. */
 export function summarizeEuerYear(comp: EuerComputation, year: number): EuerYearSummary {
-  const groups = new Map<string, { target: EuerTarget; parts: number[] }>();
+  const groups = new Map<string, { target: EuerTarget; parts: number[]; bases: Set<string> }>();
   const clar = new Map<EuerClarificationCode, { parts: number[]; entryIds: Set<string> }>();
   for (const f of comp.effects) {
     if (f.year !== year) continue;
-    const g = groups.get(f.lineKey) ?? { target: f.target, parts: [] };
+    const g = groups.get(f.lineKey) ?? { target: f.target, parts: [], bases: new Set<string>() };
     g.parts.push(f.amountCents);
+    if (f.target.kind === "LINE") g.bases.add(f.target.basis);
     groups.set(f.lineKey, g);
     if (f.target.kind === "CLARIFY") {
       const c = clar.get(f.target.code) ?? { parts: [], entryIds: new Set<string>() };
@@ -492,7 +510,8 @@ export function summarizeEuerYear(comp: EuerComputation, year: number): EuerYear
   const totals: EuerTotal[] = [...groups.entries()]
     .map(([lineKey, g]) => {
       const amountCents = sumCents(g.parts);
-      return { lineKey, target: g.target, amountCents, formCents: formValue(g.target, amountCents) };
+      const target: EuerTarget = g.target.kind === "LINE" ? { ...g.target, basis: mergeEuerBases(g.bases) } : g.target;
+      return { lineKey, target, amountCents, formCents: formValue(target, amountCents) };
     })
     .sort((a, b) => compareTargets(a.target, b.target));
   const clarifications: EuerClarificationTotal[] = EUER_CLARIFICATION_CODES.flatMap((code) => {

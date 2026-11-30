@@ -235,6 +235,26 @@ export async function readFiscalYearVat(client: ReadClient, orgId: string, year:
   };
 }
 
+/**
+ * Zeitraum bzw. Dauerfrist der Firmeneinstellung ändern (Einrichtung): gleiche Sperre wie `setFiscalYearVat`. Gesperrt
+ * (VAT_PERIOD_LOCKED), sobald ein Jahr mit markierter USt-Meldung den geänderten Wert aus der Firmeneinstellung übernimmt
+ * (am Geschäftsjahr nichts gespeichert); Jahre mit eigenen Werten hängen nicht an der Firma.
+ */
+export async function assertSettingsVatChangeAllowedWithinTx(
+  tx: Prisma.TransactionClient,
+  orgId: string,
+  from: { vatPeriod: string; permanentExtension: boolean },
+  to: { vatPeriod: string; permanentExtension: boolean },
+): Promise<void> {
+  const periodChanged = from.vatPeriod !== to.vatPeriod;
+  const extensionChanged = from.permanentExtension !== to.permanentExtension;
+  if (!periodChanged && !extensionChanged) return;
+  const marked = await tx.taxReportSnapshot.findMany({ where: { orgId, kind: { in: [...VAT_LOCKING_REPORT_KINDS] } }, distinct: ["year"], select: { year: true } });
+  if (marked.length === 0) return;
+  const years = await tx.fiscalYear.findMany({ where: { orgId, year: { in: marked.map((m) => m.year) } }, select: { vatPeriod: true, permanentExtension: true } });
+  if (years.some((y) => (periodChanged && y.vatPeriod === null) || (extensionChanged && y.permanentExtension === null))) throw new AccountingError("VAT_PERIOD_LOCKED");
+}
+
 export async function getFiscalYearVat(orgId: string, year: number): Promise<FiscalYearVatView> {
   if (!Number.isInteger(year)) throw new AccountingError("VALIDATION");
   return readFiscalYearVat(dbInternal, orgId, year);
@@ -280,8 +300,10 @@ export async function setFiscalYearVat(orgId: string, year: number, raw: unknown
       if (unchanged) return readFiscalYearVat(tx, orgId, year);
       const marked = await tx.taxReportSnapshot.findFirst({ where: { orgId, year, kind: { in: [...VAT_LOCKING_REPORT_KINDS] } }, select: { id: true } });
       if (marked) {
-        if (row.vatPeriod !== next.vatPeriod || row.permanentExtension !== next.permanentExtension) throw new AccountingError("VAT_PERIOD_LOCKED");
-        if (input.reason === undefined) throw new AccountingError("VALIDATION");
+        // Vergleich mit den wirksamen Werten (am Jahr nichts gespeichert = Firmeneinstellung): denselben Stand festschreiben ist erlaubt.
+        const effective = await readFiscalYearVat(tx, orgId, year);
+        if (effective.vatPeriod !== next.vatPeriod || effective.permanentExtension !== next.permanentExtension) throw new AccountingError("VAT_PERIOD_LOCKED");
+        if (row.specialPrepaymentCents !== next.specialPrepaymentCents && input.reason === undefined) throw new AccountingError("VALIDATION");
       }
       await tx.fiscalYear.update({ where: { orgId_year: { orgId, year } }, data: next, select: { id: true } });
       await appendChangeLog(tx, {

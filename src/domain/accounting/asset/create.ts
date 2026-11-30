@@ -32,6 +32,7 @@ import { canonicalize } from "@/domain/changelog";
 import { NotFoundError } from "@/domain/errors";
 import { fixedAssetCreateSchema, fixedAssetPatchSchema, type AssetMethod, type FixedAssetCreateInput } from "@/schemas/accounting-report";
 import { ACCOUNTING_CHARTS } from "@/schemas/accounting";
+import { POOL_MAX_NET_CENTS, POOL_MIN_EXCL_CENTS } from "@/domain/accounting/constants";
 import { AccountingError } from "../errors";
 import { assertNotFuture } from "../cash/entry";
 import { cleanActor, parseOrValidation, resolveNow, type WriteOptions } from "../incoming/allocation";
@@ -42,6 +43,7 @@ import {
   ASSET_LINE_NOT_FOUND,
   FIXED_ASSET_ENTITY,
   activeEvents,
+  asMethod,
   assertAccountingEnabledWithinTx,
   assetIdFor,
   checkedAssetId,
@@ -181,15 +183,23 @@ async function resolveAccount(tx: Tx, orgId: string, ledgerAccountId: string): P
   return { id: a.id, number: a.number };
 }
 
-/** Bisherige Wahl (GWG/Sammelposten) im Anschaffungsjahr; stornierte Güter zählen nicht. */
+/**
+ * Bisherige Wahl im Anschaffungsjahr: GWG, Sammelposten und lineare Güter über 250,00 bis 1.000,00 (§ 6 Abs. 2a S. 5 EStG);
+ * ohne Altbestand, stornierte Güter zählen nicht.
+ */
 async function electionFactsWithinTx(tx: Tx, orgId: string, year: number): Promise<ElectionFact[]> {
   const rows = await tx.fixedAsset.findMany({
-    where: { orgId, method: { in: ["GWG", "POOL"] }, acquisitionDate: { gte: berlinYearStart(year), lt: berlinYearStart(year + 1) } },
+    where: {
+      orgId,
+      source: { not: "OPENING" },
+      acquisitionDate: { gte: berlinYearStart(year), lt: berlinYearStart(year + 1) },
+      OR: [{ method: { in: ["GWG", "POOL"] } }, { method: "LINEAR", costCents: { gt: POOL_MIN_EXCL_CENTS, lte: POOL_MAX_NET_CENTS } }],
+    },
     select: { method: true, costCents: true, acquisitionDate: true, assetEvents: { select: { id: true, kind: true, reversesEventId: true } } },
   });
   return rows.map((r) => ({
     year: berlinYear(r.acquisitionDate),
-    method: r.method === "POOL" ? "POOL" : "GWG",
+    method: asMethod(r.method),
     costCents: r.costCents,
     cancelled: activeEvents(r.assetEvents).some((e) => e.kind === "CANCEL"),
   }));
@@ -251,7 +261,7 @@ export async function createFixedAsset(orgId: string, raw: unknown, actor: strin
       const method: AssetMethod = input.method;
       assertMethodLimits(method, resolved.costCents);
       const year = berlinYear(resolved.acquisitionDate);
-      if (method !== "LINEAR") assertPoolElection(year, method, resolved.costCents, await electionFactsWithinTx(tx, orgId, year));
+      if (input.source !== "OPENING") assertPoolElection(year, method, resolved.costCents, await electionFactsWithinTx(tx, orgId, year));
 
       const max = await tx.fixedAsset.aggregate({ where: { orgId }, _max: { number: true } });
       const number = (max._max.number ?? 0) + 1;

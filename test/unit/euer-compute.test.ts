@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeEuer,
   invariantViolations,
+  isClassifiedBasis,
   summarizeEuerYear,
   type EuerComputation,
   type EuerJournalEntry,
@@ -34,6 +35,30 @@ const invoice119 = (id: string, date: string) =>
   entry(id, date, [[A.debtor, "D", 11900], [A.rev19, "C", 10000], [A.vat19, "C", 1900]], { origin: "INVOICE" });
 const pay = (id: string, date: string, settles: string, cents: number) =>
   entry(id, date, [[A.bank, "D", cents], [A.debtor, "C", cents, { settles }]], { origin: "PAYMENT" });
+
+describe("EÜR-Zeilenbegründung bei gemischten Zeilen", () => {
+  const versicherung = { ...A.bankFee, euerKey: "BA_VERSICHERUNG", categoryKey: "VERSICHERUNG" };
+  const steuern = { ...A.bankFee, euerKey: "BA_STEUERN", categoryKey: null };
+  const versEntry = (id: string) => entry(id, "2026-04-01", [[versicherung, "D", 50000], [A.bank, "C", 50000]], { origin: "BANK" });
+  const steuerEntry = (id: string) => entry(id, "2026-04-02", [[steuern, "D", 20000], [A.bank, "C", 20000]], { origin: "BANK" });
+
+  it("Zeile 50 mit Versicherung (Vordruck) und betrieblichen Steuern (Klassifikation): Kennzeichen bleibt, Reihenfolge egal", () => {
+    for (const entries of [[versEntry("V1"), steuerEntry("T1")], [steuerEntry("T2"), versEntry("V2")]]) {
+      const line = summarizeEuerYear(run(entries), 2026).totals.find((t) => t.lineKey === "Z50:ABZ");
+      expect(line?.amountCents).toBe(-70000);
+      if (line?.target.kind !== "LINE") throw new Error("Zeile 50 fehlt");
+      expect(line.target.basis).toBe("Vordruck Anlage EÜR 2026, Zeile 50; Klassifikation, durch die Kanzlei zu bestätigen: betriebliche Steuern als Abgaben");
+      expect(isClassifiedBasis(line.target.basis)).toBe(true);
+    }
+  });
+
+  it("nur Vordruck: kein Kennzeichen", () => {
+    const line = summarizeEuerYear(run([versEntry("V3")]), 2026).totals.find((t) => t.lineKey === "Z50:ABZ");
+    if (line?.target.kind !== "LINE") throw new Error("Zeile 50 fehlt");
+    expect(line.target.basis).toBe("Vordruck Anlage EÜR 2026, Zeile 50");
+    expect(isClassifiedBasis(line.target.basis)).toBe(false);
+  });
+});
 
 describe("EÜR-Rechenkern: Ausgangsseite", () => {
   it("Soll-Rechnung 119 bezahlt → Zeile 15: 100, Zeile 17: 19", () => {

@@ -7,7 +7,8 @@
  * sind (Buchfuehrungsbeginn spaetestens 01.01. des Vorjahres, Voranmeldungen im Vorjahr, Formulartabelle vorhanden,
  * kein Klaerposten, Vorjahr beendet); sonst gibt der Bediener den festgesetzten Wert ein („Vorjahr unvollständig“).
  * Gespeichert wird der festgesetzte Wert am Geschaeftsjahr (`setFiscalYearVat`); angerechnet wird er in der
- * Voranmeldung Dezember (Zeile 49, Kz 39). Rundung des Elftels: Cent abgeschnitten, amtlich nicht belegt (gekennzeichnet).
+ * Voranmeldung Dezember (Zeile 49, Kz 39). Kz 38 hat nur eine Euro-Spalte: der Vorschlag ist auf volle Euro abgerundet
+ * (Richtung amtlich nicht belegt, gekennzeichnet), der festgesetzte Wert wird nur in vollen Euro angenommen.
  * Kanonische Werte der Anmeldung (`values`): festgesetzte Sondervorauszahlung unter Zeile + Kz 38 der USt 1 H des Jahres
  * (ohne Formulartabelle nur `Kz38`); leer, solange nichts anzumelden oder kein Wert erfasst ist.
  */
@@ -68,10 +69,15 @@ export interface SpecialPrepaymentOptions {
 const yearSchema = z.number().int().min(2000).max(2999);
 const inputSchema = z.object({ year: yearSchema, formYear: yearSchema.optional(), now: z.date().optional() });
 
-/** 1/11 von Zeile 8, Cent abgeschnitten; Ueberschuss (≤ 0) ergibt 0. */
+const CENTS_PER_EURO = BigInt(100);
+
+/** 1/11 von Zeile 8 in Cent, auf volle Euro abgerundet (Kz 38 ohne Cent-Spalte); Ueberschuss (≤ 0) ergibt 0. */
 export function oneEleventh(line8Cents: bigint): bigint {
-  return line8Cents > BigInt(0) ? line8Cents / BigInt(SVZ_DIVISOR) : BigInt(0);
+  if (line8Cents <= BigInt(0)) return BigInt(0);
+  return (line8Cents / BigInt(SVZ_DIVISOR) / CENTS_PER_EURO) * CENTS_PER_EURO;
 }
+
+export const PREPAYMENT_ROUNDING_NOTE = "Rundung des Elftels amtlich nicht belegt; auf volle Euro abgerundet (Kennzahl 38 ohne Cent)";
 
 /** Schlüssel der Sondervorauszahlung: Zeile + Kz 38 der USt 1 H des Formularjahres, ohne Tabelle nur die Kennzahl. */
 export function prepaymentValueKey(formYear: number): string {
@@ -136,7 +142,7 @@ export async function specialPrepaymentWithinTx(tx: Prisma.TransactionClient, or
     due: required ? specialPrepaymentDue(year).toISOString().slice(0, 10) : null,
     dueNote: LANDESFEIERTAGE_HINWEIS,
     credit: required ? { period: "12", kz: 39, cents: vat.specialPrepaymentCents } : null,
-    rounding: { verified: ROUNDING.verified, note: "Rundung des Elftels amtlich nicht belegt; Cent abgeschnitten" },
+    rounding: { verified: ROUNDING.verified, note: PREPAYMENT_ROUNDING_NOTE },
     values,
     valuesSha256: valuesSha256(values),
   };

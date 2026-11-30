@@ -236,11 +236,12 @@ function expectedFormVersion(kind: ReportKind, year: number, formYear: number | 
 
 /**
  * Einheit des Vordruckwerts eines Schlüssels: Bemessungsgrundlagen der USt-VA (Spalte der Basis-Kennzahl bzw.
- * `Kz…Bemessung`) und ZM-Beträge in vollen Euro, alles andere (Steuer, Vorsteuer, Rechenzeilen, Sondervorauszahlung, EÜR,
- * Klärposten) in Cent.
+ * `Kz…Bemessung`), Sondervorauszahlung (USt 1 H Kz 38) und ZM-Beträge in vollen Euro, alles andere (Steuer, Vorsteuer,
+ * Rechenzeilen, EÜR, Klärposten) in Cent.
  */
 export function formUnitOf(kind: ReportKind, key: string, formYear: number | null): "EURO" | "CENT" {
   if (kind === "ZM") return /^K:/.test(key) ? "CENT" : "EURO";
+  if (kind === "SVZ") return /(^|\.)Kz38$/.test(key) ? "EURO" : "CENT";
   if (kind !== "USTVA") return "CENT";
   if (/^Kz\d+\.Bemessung$/.test(key)) return "EURO";
   const m = /^Z(\d+)\.Kz(\d+)$/.exec(key);

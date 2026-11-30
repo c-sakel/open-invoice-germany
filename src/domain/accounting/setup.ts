@@ -24,6 +24,7 @@ import { accountingSetupSchema, type AccountingChart, type AccountingSetupInput,
 import { chartRows, type ChartRow } from "./chart";
 import { writeJournalEntryWithinTx } from "./journal/write";
 import { AccountingError } from "./errors";
+import { assertSettingsVatChangeAllowedWithinTx } from "./fiscal-year";
 import { OPTIONAL_SYSTEM_KEYS, requiredUnnumberedRows, seedAccountsAndCategories, type MissingAccountInput } from "./seed";
 
 type Db = Prisma.TransactionClient;
@@ -336,6 +337,8 @@ export async function completeAccountingSetup(
         permanentExtension: input.permanentExtension,
         creditorMode: input.creditorMode,
       };
+      // USt-Sperre nach markierter Meldung auch auf diesem Weg (Jahre ohne eigene Werte übernehmen die Firmeneinstellung).
+      if (existing) await assertSettingsVatChangeAllowedWithinTx(tx, orgId, existing, settingsData);
       if (!existing) {
         await tx.accountingSettings.create({
           data: { orgId, chart: input.chart, bookkeepingStart: start, ...settingsData, setupCompletedAt: now, setupBy: who },

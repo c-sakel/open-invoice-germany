@@ -296,6 +296,25 @@ describe("Einrichtung der Buchhaltung", () => {
     expect((await dbInternal.datevSettings.findUniqueOrThrow({ where: { orgId: org.orgId }, select: { chartOfAccounts: true } })).chartOfAccounts).toBe("SKR03");
   });
 
+  it("USt-Zeitraum/Dauerfrist der Firma nach markierter USt-Meldung eines Jahres ohne eigene Werte gesperrt (VAT_PERIOD_LOCKED)", async () => {
+    const org = await setupAccountingOrg({ year: YEAR, name: "Sperre USt Firma" });
+    const markUstva = (year: number) =>
+      dbInternal.taxReportSnapshot.create({
+        data: { orgId: org.orgId, kind: "USTVA", year, periodKey: "Q1", formVersion: "2026", valuesJson: "{}", valuesSha256: "0".repeat(64), sourceSha256: "0".repeat(64), partial: false, createdBy: "tester" },
+        select: { id: true },
+      });
+    await markUstva(YEAR);
+    // Jahr ohne eigene Werte übernimmt QUARTER/ohne Dauerfrist aus der Firma: Änderung gesperrt, nichts geschrieben.
+    expect(await code(completeAccountingSetup(org.orgId, input({ vatPeriod: "MONTH" }), "tester", { now: NOW }))).toBe("VAT_PERIOD_LOCKED");
+    expect(await code(completeAccountingSetup(org.orgId, input({ permanentExtension: true }), "tester", { now: NOW }))).toBe("VAT_PERIOD_LOCKED");
+    expect(await dbInternal.accountingSettings.findUniqueOrThrow({ where: { orgId: org.orgId }, select: { vatPeriod: true, permanentExtension: true } })).toEqual({ vatPeriod: "QUARTER", permanentExtension: false });
+    // Gleicher Stand bleibt erlaubt.
+    expect(await code(completeAccountingSetup(org.orgId, input(), "tester", { now: NOW }))).toBe("OK");
+    // Jahr mit eigenen Werten hängt nicht an der Firma: Änderung erlaubt, das Jahr rechnet weiter mit seinen Werten.
+    await dbInternal.fiscalYear.update({ where: { orgId_year: { orgId: org.orgId, year: YEAR } }, data: { vatPeriod: "QUARTER", permanentExtension: false }, select: { id: true } });
+    expect(await code(completeAccountingSetup(org.orgId, input({ vatPeriod: "MONTH" }), "tester", { now: NOW }))).toBe("OK");
+  });
+
   it("Rahmenwechsel nach Setup, aber vor der ersten Buchung, ist moeglich (Fehlgriff korrigierbar)", async () => {
     const orgId = await newOrg("Setup Korrektur");
     await completeAccountingSetup(orgId, input(), "tester", { now: NOW });

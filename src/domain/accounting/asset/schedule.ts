@@ -164,16 +164,16 @@ function eventYear(e: AssetEventFact): number {
 /**
  * Gruppensummen für den Anlagenspiegel des Jahres: Beginn (Buchwert 31.12. Vorjahr; Altbestand im Übernahmejahr: Restbuchwert),
  * Zugänge (Basis im Anschaffungsjahr, nie bei Altbestand),
- * AfA des Jahres, Abgänge (Restbuchwert zum Abgang) und Ende. Stornierte Anlagegüter zählen erst ab dem Jahr der Stornierung nicht mehr.
+ * AfA des Jahres, Abgänge (Restbuchwert zum Abgang) und Ende. Ein storniertes Anlagegut zählt in keinem Jahr: Storno ist eine
+ * Korrektur (das Gut hat so nie bestanden, Storno nur ohne aktive AfA); ein Abgang zählt dagegen bis zum Abgangsjahr.
  */
 export function aveurGroupTotals(assets: readonly AveurAsset[], year: number): AveurTotals {
   const result = { total: emptyRow() } as AveurTotals;
   for (const g of ASSET_GROUPS) result[g] = emptyRow();
   for (const asset of assets) {
     const active = activeEvents(asset.events);
-    // Storno schließt das Gut erst ab dem Jahr der Stornierung aus; frühere Jahre zählen weiter.
-    const cancel = active.find((e) => e.kind === "CANCEL");
-    if (cancel && eventYear(cancel) <= year) continue;
+    // Storno = Korrektur: das Gut fällt in allen Jahren heraus, auch vor dem Jahr der Stornierung.
+    if (active.some((e) => e.kind === "CANCEL")) continue;
     const acqYear = berlinYear(asset.acquisitionDate);
     if (acqYear > year) continue;
     const disposal = active.find((e) => e.kind === "DISPOSAL");

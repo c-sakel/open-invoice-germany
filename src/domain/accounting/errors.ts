@@ -166,7 +166,8 @@ export const ACCOUNTING_ERROR_MESSAGES: Readonly<Record<AccountingErrorCode, str
   COUNTERPART_RESERVED: "Der Umsatz ist Gegenumsatz einer Umbuchung und kann nur als deren Gegenseite (Umbuchung, gleicher Betrag) zugeordnet werden.",
   ASSET_STATE: "Das Anlagegut hat nicht den erforderlichen Zustand.",
   ASSET_LIMIT: "Der Betrag liegt außerhalb der Grenzen für diese Abschreibungsmethode.",
-  POOL_ELECTION_CONFLICT: "Im selben Wirtschaftsjahr kann nicht gleichzeitig ein Sammelposten und die Sofortabschreibung geringwertiger Wirtschaftsgüter über 250 EUR gewählt werden.",
+  POOL_ELECTION_CONFLICT:
+    "Im Jahr mit Sammelposten gehören alle Wirtschaftsgüter über 250 bis 1.000 EUR in den Sammelposten; Sofortabschreibung über 250 EUR und lineare Abschreibung bis 1.000 EUR sind dann nicht möglich (und umgekehrt).",
   ASSET_LINE_INVALID: "Die Buchungszeile kann nicht als Anlagegut übernommen werden.",
   ASSET_LINE_TAKEN: "Zu dieser Buchungszeile existiert bereits ein Anlagegut. Erst das Anlagegut stornieren.",
   ASSET_ACCOUNT_MISSING: "Für das Anlagegut fehlt ein Konto der Art Anlagevermögen.",

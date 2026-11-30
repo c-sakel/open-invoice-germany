@@ -21,8 +21,8 @@ const cat = (key: string): ManualCategory => {
   return c;
 };
 const KEY = "wd-unit-00000001";
-const plan = (key: string, netCents: number, accounts: readonly ManualAccount[] = ACCOUNTS) =>
-  planWithdrawal({ category: cat(key), netCents, day: "2026-03-10", accounts, reason: "Entnahme Ware privat", idempotencyKey: KEY });
+const plan = (key: string, netCents: number, accounts: readonly ManualAccount[] = ACCOUNTS, smallBusiness = false) =>
+  planWithdrawal({ category: cat(key), netCents, day: "2026-03-10", accounts, reason: "Entnahme Ware privat", idempotencyKey: KEY, smallBusiness });
 const code = (fn: () => unknown): string => {
   try {
     fn();
@@ -45,6 +45,18 @@ describe("planWithdrawal", () => {
       { accountNumber: 1776, side: "C", amountCents: 1_900, taxCode: "UST19", vatKz: "81", vatBaseCents: 10_000 },
     ]);
     expect(() => validateEntryDraft(d)).not.toThrow();
+  });
+
+  it("Kleinunternehmer (Ruling P10, § 19 UStG): 19-%-Kategorie ohne USt, keine Steuerzeile, keine Kz 81/86, Erlöszeile UST0_KU", () => {
+    for (const key of ["WERTABGABE_WAREN_19", "WERTABGABE_KFZ_19", "WERTABGABE_LEISTUNG_7", "WERTABGABE_KFZ_OHNE"]) {
+      const d = plan(key, 10_000, ACCOUNTS, true);
+      expect(d.lines, key).toEqual([
+        { accountNumber: 1800, side: "D", amountCents: 10_000 },
+        { accountNumber: cat(key).accountNumber, side: "C", amountCents: 10_000, categoryKey: key, deductibleBasisPoints: 10000, taxCode: "UST0_KU" },
+      ]);
+      expect(d.lines.some((l) => l.vatKz !== undefined || l.vatBaseCents !== undefined), key).toBe(false);
+      expect(() => validateEntryDraft(d)).not.toThrow();
+    }
   });
 
   it("7 %: Kz 86, Steuer auf das 7-%-Konto", () => {
@@ -95,10 +107,10 @@ describe("planWithdrawal", () => {
   });
 
   it("Fehler: keine Wertabgabe-Kategorie, archiviert, ohne Konto, Konto anderer Art, Betrag", () => {
-    expect(code(() => planWithdrawal({ category: cat("EINNAHME_19"), netCents: 100, day: "2026-03-10", accounts: ACCOUNTS, reason: "Entnahme Ware privat", idempotencyKey: KEY }))).toBe("WITHDRAWAL_CATEGORY");
-    expect(code(() => planWithdrawal({ category: undefined, netCents: 100, day: "2026-03-10", accounts: ACCOUNTS, reason: "Entnahme Ware privat", idempotencyKey: KEY }))).toBe("WITHDRAWAL_CATEGORY");
-    expect(code(() => planWithdrawal({ category: { ...cat("WERTABGABE_WAREN_19"), archived: true }, netCents: 100, day: "2026-03-10", accounts: ACCOUNTS, reason: "Entnahme Ware privat", idempotencyKey: KEY }))).toBe("WITHDRAWAL_CATEGORY");
-    expect(code(() => planWithdrawal({ category: { ...cat("WERTABGABE_WAREN_19"), accountNumber: null }, netCents: 100, day: "2026-03-10", accounts: ACCOUNTS, reason: "Entnahme Ware privat", idempotencyKey: KEY }))).toBe("WITHDRAWAL_CATEGORY");
+    expect(code(() => planWithdrawal({ category: cat("EINNAHME_19"), netCents: 100, day: "2026-03-10", accounts: ACCOUNTS, reason: "Entnahme Ware privat", idempotencyKey: KEY, smallBusiness: false }))).toBe("WITHDRAWAL_CATEGORY");
+    expect(code(() => planWithdrawal({ category: undefined, netCents: 100, day: "2026-03-10", accounts: ACCOUNTS, reason: "Entnahme Ware privat", idempotencyKey: KEY, smallBusiness: false }))).toBe("WITHDRAWAL_CATEGORY");
+    expect(code(() => planWithdrawal({ category: { ...cat("WERTABGABE_WAREN_19"), archived: true }, netCents: 100, day: "2026-03-10", accounts: ACCOUNTS, reason: "Entnahme Ware privat", idempotencyKey: KEY, smallBusiness: false }))).toBe("WITHDRAWAL_CATEGORY");
+    expect(code(() => planWithdrawal({ category: { ...cat("WERTABGABE_WAREN_19"), accountNumber: null }, netCents: 100, day: "2026-03-10", accounts: ACCOUNTS, reason: "Entnahme Ware privat", idempotencyKey: KEY, smallBusiness: false }))).toBe("WITHDRAWAL_CATEGORY");
     expect(code(() => plan("WERTABGABE_WAREN_19", 100, ACCOUNTS.map((a) => (a.number === 8910 ? { ...a, kind: "EXPENSE" as const } : a))))).toBe("WITHDRAWAL_CATEGORY");
     expect(code(() => plan("WERTABGABE_WAREN_19", 0))).toBe("AMOUNT_INVALID");
   });
@@ -114,7 +126,7 @@ describe("planWithdrawal", () => {
 
   it("Kategorie mit unpassendem Standardschlüssel (Eingang, 0 %) -> WITHDRAWAL_CATEGORY", () => {
     for (const tax of ["VST19", "UST0_AUSFUHR", "NOPE"]) {
-      expect(code(() => planWithdrawal({ category: { ...cat("WERTABGABE_WAREN_19"), defaultTaxCode: tax }, netCents: 100, day: "2026-03-10", accounts: ACCOUNTS, reason: "Entnahme Ware privat", idempotencyKey: KEY })), tax).toBe("WITHDRAWAL_CATEGORY");
+      expect(code(() => planWithdrawal({ category: { ...cat("WERTABGABE_WAREN_19"), defaultTaxCode: tax }, netCents: 100, day: "2026-03-10", accounts: ACCOUNTS, reason: "Entnahme Ware privat", idempotencyKey: KEY, smallBusiness: false })), tax).toBe("WITHDRAWAL_CATEGORY");
     }
   });
 });
