@@ -8,6 +8,9 @@
  * Fremder oder unbekannter Gegenumsatz -> 404, ungeeigneter -> `COUNTERPART_INVALID`. Je Umsatz genau eine Geldbuchung gegen
  * das Geldtransitkonto; der Transit gleicht sich aus, sobald beide Seiten gebucht sind.
  *
+ * Anlagenkauf (Richtung ASSET, Plan 24d D8): nur DBIT, Vorsteuer wie eine Ausgabe; das Ergebnis der Zuordnung trägt den
+ * Hinweis „Anlagegut anlegen“ mit den Buchungszeilen, aus denen ein Anlagegut angelegt werden kann (`withAssetHintsWithinTx`).
+ *
  * Eine Rückgabe eigener Zahlung (`OWN_RETURN`) ist nie Einnahme: nur Kategorien der Richtung TRANSFER.
  * Rücknahme: Generalumkehr der Buchung (Datum nach Spec 3.7), eine mit `bookingMode BANK` verknüpfte Quittung wird gelöst (D6).
  */
@@ -23,6 +26,8 @@ import { resolveBankMoneyAccount } from "../money-accounts";
 import { lockRows } from "@/lib/db-lock";
 import { releaseReceiptsWithinTx } from "../../cash/entry";
 import type { AssignmentRow, TargetHandler, Tx } from "../assign-targets";
+import { assetHintForEntryWithinTx } from "../../asset/read";
+import type { AssetHint } from "../../posting/asset";
 
 type BankCategoryLine = Extract<BankAssignmentLineInput, { target: "CATEGORY" }>;
 
@@ -255,3 +260,16 @@ export const categoryTarget: TargetHandler<BankCategoryLine> = {
     return { journalEntryId: res.id, bookingDate: res.bookingDate, shifted: res.shifted, changeLog: { unlinkedReceiptIds: released } };
   },
 };
+
+/**
+ * Hinweis „Anlagegut anlegen“ je Kategorie-Zuordnung, deren Buchung eine Soll-Zeile auf einem Anlagekonto ohne Anlagegut
+ * trägt (D8). Andere Zeilen bleiben unverändert (ohne Feld `hint`).
+ */
+export async function withAssetHintsWithinTx<T extends { target: string; journalEntryId: string | null }>(tx: Tx, orgId: string, lines: readonly T[]): Promise<(T & { hint?: AssetHint })[]> {
+  const out: (T & { hint?: AssetHint })[] = [];
+  for (const l of lines) {
+    const hint = l.target === "CATEGORY" ? await assetHintForEntryWithinTx(tx, orgId, l.journalEntryId) : null;
+    out.push(hint === null ? l : { ...l, hint });
+  }
+  return out;
+}

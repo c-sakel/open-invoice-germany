@@ -32,7 +32,8 @@ import { journalText, type Taxation } from "../posting/journal-common";
 import { planDay, type BankDirection } from "../posting/bank";
 import { resolveBankMoneyAccount } from "./money-accounts";
 import { assertAllocationInvariantWithinTx } from "./invariant";
-import { assertCounterpartReservationWithinTx } from "./targets/category";
+import { assertCounterpartReservationWithinTx, withAssetHintsWithinTx } from "./targets/category";
+import type { AssetHint } from "../posting/asset";
 import {
   ASSIGNMENT_ROW_SELECT,
   handlerForLine,
@@ -87,6 +88,8 @@ export interface AssignedLine {
   taxCode: string | null;
   journalEntryId: string | null;
   counterpartTransactionId: string | null;
+  /** Nur bei Anlagenkauf (D8 Plan 24d): Hinweis „Anlagegut anlegen“ mit den Buchungszeilen ohne Anlagegut. */
+  hint?: AssetHint;
 }
 
 export interface BankAssignResult {
@@ -276,7 +279,7 @@ export async function assignBankTransaction(orgId: string, txId: string, raw: un
       const bankTx = toAssignBankTx(row);
 
       const replay = await replayAssign(tx, { orgId, actor: who, now, bankTx }, input, ids, extraId, inputText);
-      if (replay !== null) return { transaction: await loadView(tx, orgId, id), assignments: replay, replayed: true };
+      if (replay !== null) return { transaction: await loadView(tx, orgId, id), assignments: await withAssetHintsWithinTx(tx, orgId, replay), replayed: true };
 
       if (bankTx.status !== "OPEN" && bankTx.status !== "PARTIAL") throw new AccountingError("BANK_TX_NOT_ASSIGNABLE");
       if (bankTx.currency !== "EUR") throw new AccountingError("CURRENCY_UNSUPPORTED");
@@ -379,7 +382,7 @@ export async function assignBankTransaction(orgId: string, txId: string, raw: un
         data: { assignmentIds: summary.assignmentIds, targets: summary.targets, amountsCents: summary.amountsCents, allocatedCents: allocated },
       });
       if (options.afterAssignWithinTx) await options.afterAssignWithinTx(tx, created);
-      return { transaction: await loadView(tx, orgId, id), assignments: created, replayed: false };
+      return { transaction: await loadView(tx, orgId, id), assignments: await withAssetHintsWithinTx(tx, orgId, created), replayed: false };
     }, TX_OPTIONS),
   );
 }

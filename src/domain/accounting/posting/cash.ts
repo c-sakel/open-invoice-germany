@@ -1,7 +1,8 @@
 /**
  * Buchungsregeln für das Kassenbuch (rein): `planCashEntry` bildet den Entwurf mit Herkunft `CASH` (Herkunfts-Id = Kassen-
  * bucheintrag) über denselben Kategorie-Kern wie Handbuchung und Bank; Richtung IN = Einnahme, OUT = Ausgabe, Prüfung
- * der Richtung wie D8 (`BANK_DIRECTION_MISMATCH`, ASSET -> `CATEGORY_UNUSABLE`).
+ * der Richtung wie D8 (`BANK_DIRECTION_MISMATCH`); Anlagenkauf (ASSET, Plan 24d D8) nur als Ausgabe (OUT), Vorsteuer wie
+ * bei einer Ausgabe, danach Hinweis „Anlagegut anlegen“ im Ergebnis des Eintrags.
  *
  * `cashRunningCheck`: Die Kasse darf an keinem Tag ab dem Eintragstag negativ werden (Tagesendbestand; Kassensturz-
  * Differenzen sind eigene Einträge). Rückdatierte Einträge werden gegen alle späteren Tage geprüft.

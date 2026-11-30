@@ -7,7 +7,8 @@
  * negativ werden (`CASH_NEGATIVE`, auch bei Rückdatierung). Die laufende Nummer ist max + 1 je Kassenbuch und
  * lückenlos (ein abgelehnter Versuch rollt zurück). Ein optionaler Beleg (D6) wird mit der Buchung verknüpft
  * (`bookedEntryId`, `bookingMode CASH`, Brutto = Betrag). Idempotenz: die Id des Eintrags ist SHA-256 über
- * `<Firma>:<Schlüssel>`; gleicher Inhalt -> `replayed`, abweichend -> `IDEMPOTENCY_CONFLICT`.
+ * `<Firma>:<Schlüssel>`; gleicher Inhalt -> `replayed`, abweichend -> `IDEMPOTENCY_CONFLICT`. Anlagenkauf (Kategorie ASSET,
+ * nur Ausgabe, Plan 24d D8): das Ergebnis trägt den Hinweis „Anlagegut anlegen“ mit den Buchungszeilen ohne Anlagegut.
  *
  * `reverseCashEntry`: Gegeneintrag `REVERSAL` mit neuer Nummer, Journal-Storno nach Spec 3.7, Bestandsprüfung (am Tag des
  * ursprünglichen Eintrags; ein später verschobenes Storno ist nie strenger), Beleg wird gelöst. Einträge aus der Bank
@@ -34,6 +35,8 @@ import { planDay } from "../posting/bank";
 import { planCashEntry } from "../posting/cash";
 import { effectiveTaxCode, loadCategoryContext } from "../bank/targets/category";
 import { assertAccountingEnabledWithinTx, loadCashBookWithinTx, type CashBookRef } from "./book";
+import { assetHintForEntryWithinTx } from "../asset/read";
+import type { AssetHint } from "../posting/asset";
 import { assertCashReversalWithinTx, assertCashRunningWithinTx } from "./read";
 import { CASH_ENTRY_NOT_FOUND, CASH_RECEIPT_NOT_FOUND, cashReversalText } from "./texts";
 
@@ -59,6 +62,8 @@ export interface CashEntryResult {
   receiptId: string | null;
   /** true: gleiche Idempotenz-Id mit gleichem Inhalt schon verbucht, nichts neu geschrieben. */
   replayed: boolean;
+  /** Nur bei Anlagenkauf (D8 Plan 24d): Hinweis „Anlagegut anlegen“ mit den Buchungszeilen ohne Anlagegut. */
+  hint?: AssetHint;
 }
 
 /** Deterministische Id je Firma, Art und Idempotenz-Schlüssel (UUID-Format, ohne Bezug zwischen Firmen). */
@@ -225,6 +230,12 @@ async function linkReceiptWithinTx(tx: Tx, p: { orgId: string; receiptId: string
   });
 }
 
+/** Hinweis „Anlagegut anlegen“ (Anlagenkauf, D8 Plan 24d): Kandidatenzeilen der Buchung, sonst Ergebnis unverändert. */
+async function withAssetHint(tx: Tx, orgId: string, result: CashEntryResult): Promise<CashEntryResult> {
+  const hint = await assetHintForEntryWithinTx(tx, orgId, result.journalEntryId);
+  return hint === null ? result : { ...result, hint };
+}
+
 /** Gespeicherter Eintrag -> Ergebnis. */
 function toResult(
   e: { id: string; cashBookId: string; seq: number; entryDate: Date; direction: string; amountCents: number; kind: string; categoryKey: string | null; journalEntryId: string },
@@ -294,7 +305,7 @@ export async function addCashEntry(orgId: string, raw: unknown, actor: string, o
           existing.taxCode === effectiveTaxCode(category, input.taxCode) &&
           (existing.journalEntry.incomingBooked?.id ?? null) === (input.receiptId ?? null);
         if (!same) throw new AccountingError("IDEMPOTENCY_CONFLICT");
-        return toResult(existing, existing.journalEntry.incomingBooked?.id ?? null, true);
+        return withAssetHint(tx, orgId, toResult(existing, existing.journalEntry.incomingBooked?.id ?? null, true));
       }
 
       if (book.archived) throw new AccountingError("CASH_BOOK_ARCHIVED");
@@ -323,7 +334,7 @@ export async function addCashEntry(orgId: string, raw: unknown, actor: string, o
       if (input.receiptId !== undefined) {
         await linkReceiptWithinTx(tx, { orgId, receiptId: input.receiptId, journalEntryId: booked.journalEntryId, cashEntryId: id, actor: who, now });
       }
-      return {
+      return withAssetHint(tx, orgId, {
         id,
         cashBookId: book.id,
         seq: booked.seq,
@@ -335,7 +346,7 @@ export async function addCashEntry(orgId: string, raw: unknown, actor: string, o
         journalEntryId: booked.journalEntryId,
         receiptId: input.receiptId ?? null,
         replayed: false,
-      };
+      });
     }, TX_OPTIONS),
   );
 }

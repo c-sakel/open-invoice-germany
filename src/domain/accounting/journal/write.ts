@@ -222,7 +222,8 @@ export async function writeJournalEntryWithinTx(
 /**
  * Generalumkehr einer Buchung: Seiten getauscht, gleiche Konten und Snapshots, Bemessungsgrundlage negiert,
  * gleiches Beleg- und Buchungsdatum, `reversesEntryId`, Schluessel `REV:<entryId>`.
- * Storno eines Stornos und ein zweites Storno sind gesperrt. Archivierte Konten hindern das Storno nicht.
+ * Storno eines Stornos und ein zweites Storno sind gesperrt. Archivierte Konten hindern das Storno nicht. Trägt eine Zeile der
+ * Buchung ein Anlagegut (Anschaffung aus der Zeile), ist das Storno gesperrt (`ASSET_LINE_TAKEN`), bis das Anlagegut storniert ist.
  */
 export async function reverseJournalEntryWithinTx(
   tx: Prisma.TransactionClient,
@@ -249,6 +250,9 @@ export async function reverseJournalEntryWithinTx(
   if (!orig) throw new AccountingError("VALIDATION");
   if (orig.reversesEntryId !== null) throw new AccountingError("REVERSAL_OF_REVERSAL");
   if (orig.reversedBy !== null) throw new AccountingError("ALREADY_REVERSED");
+  // Anlagegut aus einer Zeile dieser Buchung (Plan 24d D8): erst das Anlagegut stornieren, sonst bliebe es ohne Anschaffung.
+  const asset = await tx.fixedAsset.findFirst({ where: { orgId, acquisitionLine: { is: { entryId: orig.id } } }, select: { id: true } });
+  if (asset) throw new AccountingError("ASSET_LINE_TAKEN");
 
   // Effektives Buchungsdatum aus der Buchbarkeitspruefung: bei geschlossenem Originalmonat der 1. des aeltesten offenen Folgemonats (`shifted`).
   const { fiscalYear, bookingDate, shifted } = await assertBookableWithinTx(tx, orgId, orig.bookingDate, "REVERSE", { now: opts.now });

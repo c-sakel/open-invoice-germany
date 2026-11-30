@@ -60,10 +60,17 @@ describe("Kassenbuchung", () => {
     validateEntryDraft(d);
   });
 
-  it("Richtung wie D8, ASSET abgelehnt", () => {
+  it("Richtung wie D8, Anlagenkauf nur als Ausgabe (Plan 24d D8)", () => {
     expectCode(() => plan({ direction: "IN" }, "PORTO"), "BANK_DIRECTION_MISMATCH");
     expectCode(() => plan({ direction: "OUT", taxCode: "UST19" }, "EINNAHME_19"), "BANK_DIRECTION_MISMATCH");
-    expectCode(() => plan({}, "ANLAGE_PKW"), "CATEGORY_UNUSABLE");
+    expectCode(() => plan({ direction: "IN" }, "ANLAGE_PKW"), "BANK_DIRECTION_MISMATCH");
+    const asset = plan({ amountCents: 119_000 }, "ANLAGE_BUEROEINRICHTUNG");
+    expect(asset.lines).toEqual([
+      expect.objectContaining({ accountNumber: 420, side: "D", amountCents: 100_000, taxCode: "VST19" }),
+      expect.objectContaining({ accountNumber: 1576, side: "D", amountCents: 19_000, vatKz: "66" }),
+      expect.objectContaining({ accountNumber: 1000, side: "C", amountCents: 119_000 }),
+    ]);
+    validateEntryDraft(asset);
     expectCode(() => plan({ cashEntryId: " " }), "ORIGIN_MISSING");
     expectCode(() => plan({ amountCents: 0 }), "AMOUNT_INVALID");
   });
