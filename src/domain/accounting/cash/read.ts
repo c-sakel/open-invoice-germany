@@ -9,6 +9,7 @@ import { dbInternal } from "@/lib/db";
 import { berlinDateKey, berlinMidnight } from "@/lib/berlin-time";
 import { NotFoundError } from "@/domain/errors";
 import { AccountingError } from "../errors";
+import { assertBookableWithinTx } from "../journal/bookable";
 import { planDay } from "../posting/bank";
 import { cashRunningCheck, type CashDailyDelta } from "../posting/cash";
 import { CASH_BOOK_NOTICE, CASH_BOOK_NOT_FOUND, CASH_DETAIL } from "./texts";
@@ -48,6 +49,16 @@ export async function assertCashRunningWithinTx(tx: Tx, orgId: string, ledgerAcc
   const deltas: CashDailyDelta[] = lines.map((l) => ({ day: berlinDateKey(l.entry.bookingDate), deltaCents: l.side === "D" ? l.amountCents : -l.amountCents }));
   const r = cashRunningCheck(deltas, day, delta, openingCents);
   if (!r.ok) throw new AccountingError("CASH_NEGATIVE", [`${CASH_DETAIL.DAY_PREFIX}${r.day}`]);
+}
+
+/**
+ * Bestandsprüfung eines Stornos: Prüftag ist das tatsächliche Storno-Datum (bei geschlossenem Monat der 1. des nächsten
+ * offenen Monats, Spec 3.7), nicht der Tag des Originals. `delta` ist die Bewegung des Kassenkontos durch das Storno.
+ */
+export async function assertCashReversalWithinTx(tx: Tx, orgId: string, ledgerAccountId: string, originalBookingDate: Date, delta: number, now: Date): Promise<void> {
+  if (delta >= 0) return;
+  const { bookingDate } = await assertBookableWithinTx(tx, orgId, originalBookingDate, "REVERSE", { now });
+  await assertCashRunningWithinTx(tx, orgId, ledgerAccountId, berlinDateKey(bookingDate), delta);
 }
 
 export interface CashBookSummary {

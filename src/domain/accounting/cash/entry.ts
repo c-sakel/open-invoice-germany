@@ -33,7 +33,7 @@ import { planDay } from "../posting/bank";
 import { planCashEntry } from "../posting/cash";
 import { effectiveTaxCode, loadCategoryContext } from "../bank/targets/category";
 import { assertAccountingEnabledWithinTx, loadCashBookWithinTx, type CashBookRef } from "./book";
-import { assertCashRunningWithinTx } from "./read";
+import { assertCashReversalWithinTx, assertCashRunningWithinTx } from "./read";
 import { CASH_ENTRY_NOT_FOUND, CASH_RECEIPT_NOT_FOUND, cashReversalText } from "./texts";
 
 type Tx = Prisma.TransactionClient;
@@ -61,7 +61,7 @@ export interface CashEntryResult {
 }
 
 /** Deterministische Id je Firma, Art und Idempotenz-Schlüssel (UUID-Format, ohne Bezug zwischen Firmen). */
-export function cashIdFor(orgId: string, kind: "entry" | "count", idempotencyKey: string): string {
+export function cashIdFor(orgId: string, kind: "entry" | "count" | "count-diff", idempotencyKey: string): string {
   const h = createHash("sha256").update(`cash-${kind}:${orgId}:${idempotencyKey}`, "utf8").digest("hex");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
 }
@@ -122,13 +122,15 @@ export interface BookedCashEntry {
 /** Bucht einen Kategorie-/Differenz-Eintrag: Plan, Bestandsprüfung, Journal, Nummer, Eintrag, ChangeLog. */
 export async function bookCashEntryWithinTx(tx: Tx, p: BookCashEntryParams): Promise<BookedCashEntry> {
   const { categories, accounts } = await loadCategoryContext(tx, p.orgId);
-  const category = categories.find((c) => c.key === p.categoryKey);
+  const found = categories.find((c) => c.key === p.categoryKey);
+  // Eine Kassendifferenz ist nicht steuerbar: nie Steuerschlüssel, nie Kennzahl, unabhängig vom Standard der Kategorie.
+  const category = p.kind === "COUNT_DIFF" && found !== undefined ? { ...found, defaultTaxCode: null } : found;
   const draft = planCashEntry({
     direction: p.direction,
     amountCents: p.amountCents,
     day: p.day,
     category,
-    ...(p.taxCode !== undefined ? { taxCode: p.taxCode } : {}),
+    ...(p.taxCode !== undefined && p.kind !== "COUNT_DIFF" ? { taxCode: p.taxCode } : {}),
     cashAccount: p.book.accountNumber,
     accounts,
     cashEntryId: p.id,
@@ -137,7 +139,7 @@ export async function bookCashEntryWithinTx(tx: Tx, p: BookCashEntryParams): Pro
   await assertCashRunningWithinTx(tx, p.orgId, p.book.ledgerAccountId, p.day, signedDelta(p.direction, p.amountCents));
   const journal = await writeJournalEntryWithinTx(tx, p.orgId, draft, { actor: p.actor, now: p.now });
   const seq = await nextCashSeqWithinTx(tx, p.book.id);
-  const taxCode = effectiveTaxCode(category, p.taxCode);
+  const taxCode = p.kind === "COUNT_DIFF" ? null : effectiveTaxCode(category, p.taxCode);
   await tx.cashEntry.create({
     data: {
       id: p.id,
@@ -249,9 +251,10 @@ export async function addCashEntry(orgId: string, raw: unknown, actor: string, o
     dbInternal.$transaction(async (tx) => {
       await lockOrganization(tx, orgId);
       await assertAccountingEnabledWithinTx(tx, orgId);
+      // Sperrreihenfolge D12 (Plan 24c): Org -> Umsatz -> Beleg -> Kassenbuch; hier ohne Umsatz: Beleg vor Kasse.
+      if (input.receiptId !== undefined) await lockRow(tx, "IncomingInvoice", input.receiptId, orgId);
       await lockRow(tx, "CashBook", input.cashBookId, orgId);
       const book = await loadCashBookWithinTx(tx, orgId, input.cashBookId);
-      if (input.receiptId !== undefined) await lockRow(tx, "IncomingInvoice", input.receiptId, orgId);
 
       const existing = await tx.cashEntry.findFirst({ where: { id, orgId }, select: ENTRY_SELECT });
       if (existing) {
@@ -319,8 +322,12 @@ export async function reverseCashEntry(orgId: string, raw: unknown, actor: strin
     dbInternal.$transaction(async (tx) => {
       await lockOrganization(tx, orgId);
       await assertAccountingEnabledWithinTx(tx, orgId);
-      const head = await tx.cashEntry.findFirst({ where: { id: input.cashEntryId, orgId }, select: { cashBookId: true } });
+      // Sperrreihenfolge D12 (Plan 24c): Org -> Beleg -> Kassenbuch. Kasse und verknüpfte Belege werden vorab ohne Sperre
+      // gelesen (unveränderlich bzw. nur zum Sperren), alles Maßgebliche nach den Sperren erneut gelesen.
+      const head = await tx.cashEntry.findFirst({ where: { id: input.cashEntryId, orgId }, select: { cashBookId: true, journalEntryId: true } });
       if (!head) throw new NotFoundError(CASH_ENTRY_NOT_FOUND);
+      const linkedIds = (await tx.incomingInvoice.findMany({ where: { orgId, bookedEntryId: head.journalEntryId, bookingMode: "CASH" }, select: { id: true } })).map((r) => r.id).sort();
+      for (const rid of linkedIds) await lockRow(tx, "IncomingInvoice", rid, orgId);
       await lockRow(tx, "CashBook", head.cashBookId, orgId);
       const book = await loadCashBookWithinTx(tx, orgId, head.cashBookId);
 
@@ -344,7 +351,7 @@ export async function reverseCashEntry(orgId: string, raw: unknown, actor: strin
 
       const origDirection = asDirection(orig.direction);
       const direction = oppositeDirection(origDirection);
-      await assertCashRunningWithinTx(tx, orgId, book.ledgerAccountId, berlinDateKey(orig.journalEntry.bookingDate), signedDelta(direction, orig.amountCents));
+      await assertCashReversalWithinTx(tx, orgId, book.ledgerAccountId, orig.journalEntry.bookingDate, signedDelta(direction, orig.amountCents), now);
       const reversal = await reverseJournalEntryWithinTx(tx, orgId, orig.journalEntryId, { actor: who, now, reason: input.reason });
       const seq = await nextCashSeqWithinTx(tx, book.id);
       await tx.cashEntry.create({
@@ -366,7 +373,7 @@ export async function reverseCashEntry(orgId: string, raw: unknown, actor: strin
         },
         select: { id: true },
       });
-      const released = await releaseReceiptsWithinTx(tx, orgId, orig.journalEntryId);
+      const released = await releaseReceiptsWithinTx(tx, orgId, orig.journalEntryId, { actor: who, now, cashEntryId: revId });
       await appendChangeLog(tx, {
         orgId,
         entity: CASH_ENTRY_ENTITY,
@@ -407,10 +414,19 @@ export async function reverseCashEntry(orgId: string, raw: unknown, actor: strin
 }
 
 /** Löst die mit der Buchung verknüpften Belege (D6); liefert deren Ids. */
-export async function releaseReceiptsWithinTx(tx: Tx, orgId: string, journalEntryId: string): Promise<string[]> {
-  const linked = await tx.incomingInvoice.findMany({ where: { orgId, bookedEntryId: journalEntryId, bookingMode: "CASH" }, select: { id: true } });
-  if (linked.length > 0) {
-    await tx.incomingInvoice.updateMany({ where: { orgId, id: { in: linked.map((l) => l.id) }, bookedEntryId: journalEntryId }, data: { bookedEntryId: null, bookingMode: null } });
+export async function releaseReceiptsWithinTx(tx: Tx, orgId: string, journalEntryId: string, log: { actor: string; now: Date; cashEntryId: string }): Promise<string[]> {
+  const linked = await tx.incomingInvoice.findMany({ where: { orgId, bookedEntryId: journalEntryId, bookingMode: "CASH" }, select: { id: true }, orderBy: { id: "asc" } });
+  for (const l of linked) {
+    await tx.incomingInvoice.updateMany({ where: { id: l.id, orgId, bookedEntryId: journalEntryId }, data: { bookedEntryId: null, bookedAt: null, bookedBy: null, bookingMode: null } });
+    await appendChangeLog(tx, {
+      orgId,
+      entity: INCOMING_ENTITY,
+      entityId: l.id,
+      action: "UNLINK",
+      actor: log.actor,
+      at: log.now,
+      diff: { mode: "CASH", cashEntryId: log.cashEntryId, journalEntryId },
+    });
   }
   return linked.map((l) => l.id);
 }

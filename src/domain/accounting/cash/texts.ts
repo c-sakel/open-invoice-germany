@@ -19,7 +19,6 @@ export const CASH_RECEIPT_NOT_FOUND = "Beleg nicht gefunden.";
 /** Kennungen in `AccountingError.details` (feste Werte, keine Eingaben). */
 export const CASH_DETAIL = {
   NAME_IN_USE: "NAME_IN_USE",
-  NOT_EMPTY: "CASH_NOT_EMPTY",
   ACCOUNT_IN_USE: "ACCOUNT_IN_USE",
   ACCOUNT_NOT_CASH_CAPABLE: "ACCOUNT_NOT_CASH_CAPABLE",
   DAY_PREFIX: "DAY:",

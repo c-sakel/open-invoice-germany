@@ -12,9 +12,9 @@ import { addCashEntry, reverseCashEntry } from "@/domain/accounting/cash/entry";
 import { countCash } from "@/domain/accounting/cash/count";
 import { listCashBook, listCashBooks } from "@/domain/accounting/cash/read";
 import { CASH_BOOK_NOTICE } from "@/domain/accounting/cash/texts";
-import { createManualEntry } from "@/domain/accounting/manual-entry";
+import { createManualEntry, reverseJournalEntry } from "@/domain/accounting/manual-entry";
 import { verifyOrgChain } from "@/domain/audit/verify-chain";
-import { accountBalance, linesOf, mkBankAccountingOrg, mkMoneyAccount, type BankAccountingOrg } from "../helpers/bank-accounting";
+import { accountBalance, closeMonth, linesOf, mkBankAccountingOrg, mkMoneyAccount, type BankAccountingOrg } from "../helpers/bank-accounting";
 
 const NOW = new Date("2465-06-01T08:00:00.000Z");
 const opts = { now: NOW };
@@ -107,7 +107,7 @@ describe("Kassenbuch anlegen und archivieren", () => {
       expect.unreachable();
     } catch (e) {
       expect(e).toBeInstanceOf(AccountingError);
-      expect((e as AccountingError).details).toContain("CASH_NOT_EMPTY");
+      expect((e as AccountingError).code).toBe("CASH_NOT_EMPTY");
     }
     await spend(b.id, "2465-03-02", 5000);
     expect(await archiveCashBook(o.orgId, b.id, "t", opts)).toEqual({ id: b.id, changed: true });
@@ -235,7 +235,8 @@ describe("Storno durch Gegeneintrag", () => {
     expect(e.receiptId).toBe(receipt);
     expect(await dbInternal.incomingInvoice.findUniqueOrThrow({ where: { id: receipt }, select: { bookedEntryId: true, bookingMode: true } })).toEqual({ bookedEntryId: e.journalEntryId, bookingMode: "CASH" });
     await reverseCashEntry(o.orgId, { cashEntryId: e.id, reason: "Beleg war falsch", idempotencyKey: key() }, "t", opts);
-    expect(await dbInternal.incomingInvoice.findUniqueOrThrow({ where: { id: receipt }, select: { bookedEntryId: true, bookingMode: true } })).toEqual({ bookedEntryId: null, bookingMode: null });
+    expect(await dbInternal.incomingInvoice.findUniqueOrThrow({ where: { id: receipt }, select: { bookedEntryId: true, bookingMode: true, bookedAt: true, bookedBy: true } })).toEqual({ bookedEntryId: null, bookingMode: null, bookedAt: null, bookedBy: null });
+    expect(await dbInternal.changeLog.count({ where: { orgId: o.orgId, entity: "INCOMING_INVOICE", entityId: receipt, action: "UNLINK" } })).toBe(1);
   });
 });
 
@@ -297,6 +298,65 @@ describe("Kassensturz", () => {
     expect(await code(countCash(o.orgId, { ...raw, countedCents: 19400 }, "t", opts))).toBe("IDEMPOTENCY_CONFLICT");
     expect(await code(countCash(o.orgId, { ...raw, idempotencyKey: key(), date: "2465-07-01" }, "t", opts))).toBe("BOOKING_DATE_INVALID");
     expect(await code(countCash(other.orgId, { ...raw, idempotencyKey: key() }, "t", opts))).toBe("NOT_FOUND");
+  });
+});
+
+describe("Kassendifferenz ohne Steuer", () => {
+  it("Fehlbetrag auf Aufwandskategorie mit Vorsteuer und Mehrbetrag auf Erlöskategorie buchen ohne Steuer", async () => {
+    const short = await countCash(o.orgId, { cashBookId: bookC, date: "2465-03-07", countedCents: 18310, differenceCategoryKey: "BUEROBEDARF", idempotencyKey: key() }, "t", opts);
+    expect(short.differenceCents).toBe(-1190);
+    const e1 = await dbInternal.cashEntry.findFirstOrThrow({ where: { id: short.differenceEntryId ?? "" }, select: { journalEntryId: true, taxCode: true } });
+    expect(e1.taxCode).toBeNull();
+    expect(await linesOf(e1.journalEntryId)).toEqual([[4930, "D", 1190], [1020, "C", 1190]]);
+    const over = await countCash(o.orgId, { cashBookId: bookC, date: "2465-03-08", countedCents: 19500, differenceCategoryKey: "EINNAHME_19", idempotencyKey: key() }, "t", opts);
+    expect(over.differenceCents).toBe(1190);
+    const e2 = await dbInternal.cashEntry.findFirstOrThrow({ where: { id: over.differenceEntryId ?? "" }, select: { journalEntryId: true, taxCode: true } });
+    expect(e2.taxCode).toBeNull();
+    expect(await linesOf(e2.journalEntryId)).toEqual([[1020, "D", 1190], [8400, "C", 1190]]);
+    const vat = await dbInternal.journalLine.findMany({ where: { entryId: { in: [e1.journalEntryId, e2.journalEntryId] }, OR: [{ taxCode: { not: null } }, { vatKz: { not: null } }] }, select: { id: true } });
+    expect(vat).toEqual([]);
+  });
+
+  it("Differenz-Id kollidiert nicht mit einem Eintrag gleichen Schlüssels", async () => {
+    const k = `kollision-${randomUUID()}`;
+    await countCash(o.orgId, { cashBookId: bookC, date: "2465-03-09", countedCents: 19400, differenceCategoryKey: "PRIVATENTNAHME", idempotencyKey: k }, "t", opts);
+    const r = await add(entry(bookC, "2465-03-09", "IN", 100, "PRIVATEINLAGE", { idempotencyKey: `diff:${k}` }));
+    expect(r.replayed).toBe(false);
+  });
+});
+
+describe("Storno am tatsächlichen Datum, Kassenkonto aus den Einstellungen, Altbuchungen", () => {
+  it("Storno bei geschlossenem Monat wird am verschobenen Tag geprüft", async () => {
+    const p = await mkBankAccountingOrg({ year: 2465, name: "Kassenbuch Verschoben" });
+    const b = (await createCashBook(p.orgId, { name: "Kasse" }, "t", opts)).id;
+    const inn = await add(entry(b, "2465-03-01", "IN", 5000, "PRIVATEINLAGE"), p);
+    await add(entry(b, "2465-03-02", "OUT", 4000, "PRIVATENTNAHME"), p);
+    await closeMonth(p.orgId, 2465, 3);
+    await add(entry(b, "2465-04-01", "IN", 10000, "PRIVATEINLAGE"), p);
+    const rev = await reverseCashEntry(p.orgId, { cashEntryId: inn.id, reason: "Storno nach Abschluss", idempotencyKey: key() }, "t", opts);
+    expect(rev.date).toBe("2465-04-01");
+    expect(await accountBalance(p.orgId, 1000)).toBe(6000);
+  });
+
+  it("Standard-Kassenbuch folgt dem Kassenkonto der Einstellungen; fehlt oder weicht es ab -> CASH_ACCOUNT_MISMATCH", async () => {
+    const p = await mkBankAccountingOrg({ year: 2465, name: "Kassenbuch Einstellung" });
+    await dbInternal.datevSettings.update({ where: { orgId: p.orgId }, data: { cashAccount: null }, select: { orgId: true } });
+    expect(await code(createCashBook(p.orgId, { name: "Standard" }, "t", opts))).toBe("CASH_ACCOUNT_MISMATCH");
+    await dbInternal.datevSettings.update({ where: { orgId: p.orgId }, data: { cashAccount: 1005 }, select: { orgId: true } });
+    expect(await code(createCashBook(p.orgId, { name: "Standard", accountNumber: 1000 }, "t", opts))).toBe("CASH_ACCOUNT_MISMATCH");
+    await dbInternal.datevSettings.update({ where: { orgId: p.orgId }, data: { cashAccount: 1000 }, select: { orgId: true } });
+    expect((await createCashBook(p.orgId, { name: "Standard" }, "t", opts)).accountNumber).toBe(1000);
+  });
+
+  it("Storno einer Alt-Handbuchung auf dem Konto eines Kassenbuchs wird geprüft; nacktes Systemkonto bleibt frei", async () => {
+    const p = await mkBankAccountingOrg({ year: 2465, name: "Kassenbuch Altbuchung" });
+    const man = (extra: Record<string, unknown>) => createManualEntry(p.orgId, { date: "2465-03-01", text: "Alt", reason: "Testbegründung hier", idempotencyKey: key(), ...extra }, "t", opts);
+    // ohne Kassenbuch ist das Systemkonto Kasse für Handbuchungen frei
+    const old = await man({ mode: "CATEGORY", categoryKey: "PRIVATEINLAGE", flow: "IN", grossCents: 5000, moneyAccountNumber: 1000 });
+    const b = (await createCashBook(p.orgId, { name: "Kasse" }, "t", opts)).id;
+    await add(entry(b, "2465-03-02", "OUT", 3000, "PRIVATENTNAHME"), p);
+    expect(await code(reverseJournalEntry(p.orgId, old.id, { reason: "Alt zurücknehmen Test" }, "t", opts))).toBe("CASH_NEGATIVE");
+    expect(await accountBalance(p.orgId, 1000)).toBe(2000);
   });
 });
 

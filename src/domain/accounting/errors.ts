@@ -66,6 +66,8 @@ export const ACCOUNTING_ERROR_CODES = [
   "CASH_VIA_CASHBOOK",
   "CASH_DIFF_CATEGORY_REQUIRED",
   "SUPPLEMENT_NOT_ENABLED",
+  "CASH_NOT_EMPTY",
+  "CASH_ACCOUNT_MISMATCH",
 ] as const;
 
 export type AccountingErrorCode = (typeof ACCOUNTING_ERROR_CODES)[number];
@@ -136,6 +138,8 @@ export const ACCOUNTING_ERROR_MESSAGES: Readonly<Record<AccountingErrorCode, str
   CASH_VIA_CASHBOOK: "Kassenbuchungen laufen nur über das Kassenbuch.",
   CASH_DIFF_CATEGORY_REQUIRED: "Für die Kassendifferenz ist eine Kategorie erforderlich.",
   SUPPLEMENT_NOT_ENABLED: "Der Nachtragsimport ist nicht freigegeben.",
+  CASH_NOT_EMPTY: "Das Kassenbuch kann nur bei einem Bestand von 0 archiviert werden.",
+  CASH_ACCOUNT_MISMATCH: "Das Kassenkonto der DATEV-Einstellungen fehlt oder weicht vom Konto des Kassenbuchs ab.",
 };
 
 export class AccountingError extends Error {

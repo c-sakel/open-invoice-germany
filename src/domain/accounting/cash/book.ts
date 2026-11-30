@@ -12,6 +12,7 @@ import { appendChangeLog } from "@/domain/audit";
 import { NotFoundError } from "@/domain/errors";
 import { cashBookSchema } from "@/schemas/bank-accounting";
 import { AccountingError } from "../errors";
+import { getDatevSettings } from "@/domain/export/datev/settings";
 import { cleanActor, parseOrValidation, resolveNow, type WriteOptions } from "../incoming/allocation";
 import { cashBalanceBeforeWithinTx } from "./read";
 import { CASH_BOOK_NOT_FOUND, CASH_DETAIL } from "./texts";
@@ -70,11 +71,17 @@ export async function createCashBook(orgId: string, raw: unknown, actor: string,
     dbInternal.$transaction(async (tx) => {
       await lockOrganization(tx, orgId);
       await assertAccountingEnabledWithinTx(tx, orgId);
-      const account =
-        input.accountNumber !== undefined
-          ? await tx.ledgerAccount.findUnique({ where: { orgId_number: { orgId, number: input.accountNumber } }, select: { id: true, number: true, kind: true, systemKey: true, archived: true, iban: true, cashBook: { select: { id: true } } } })
-          : await tx.ledgerAccount.findFirst({ where: { orgId, systemKey: "CASH" }, select: { id: true, number: true, kind: true, systemKey: true, archived: true, iban: true, cashBook: { select: { id: true } } } });
+      // Das Standard-Kassenbuch nimmt das Kassenkonto der DATEV-Einstellungen, auf das auch Barzahlungen aus Rechnungen
+      // gebucht werden (eine Wahrheit, D11); fehlt es oder weicht ein Systemkonto Kasse davon ab, wird nicht geraten.
+      const cashSetting = (await getDatevSettings(orgId, tx)).cashAccount;
+      const number = input.accountNumber ?? cashSetting;
+      if (number === null || number === undefined) throw new AccountingError("CASH_ACCOUNT_MISMATCH");
+      const account = await tx.ledgerAccount.findUnique({
+        where: { orgId_number: { orgId, number } },
+        select: { id: true, number: true, kind: true, systemKey: true, archived: true, iban: true, cashBook: { select: { id: true } } },
+      });
       if (!account) throw new AccountingError("ACCOUNT_UNKNOWN");
+      if (account.systemKey === "CASH" && cashSetting !== null && cashSetting !== account.number) throw new AccountingError("CASH_ACCOUNT_MISMATCH");
       if (account.archived) throw new AccountingError("ACCOUNT_ARCHIVED");
       if (!(account.kind === "MONEY" || account.systemKey === "CASH") || account.systemKey === "BANK" || account.iban !== null) throw new AccountingError("VALIDATION", [CASH_DETAIL.ACCOUNT_NOT_CASH_CAPABLE]);
       if (account.cashBook !== null) throw new AccountingError("VALIDATION", [CASH_DETAIL.ACCOUNT_IN_USE]);
@@ -107,7 +114,7 @@ export async function archiveCashBook(orgId: string, cashBookId: string, actor: 
       const book = await loadCashBookWithinTx(tx, orgId, id);
       if (book.archived) return { id, changed: false };
       const balance = await cashBalanceBeforeWithinTx(tx, orgId, book.ledgerAccountId, new Date(Date.UTC(9999, 0, 1)));
-      if (balance !== 0) throw new AccountingError("VALIDATION", [CASH_DETAIL.NOT_EMPTY]);
+      if (balance !== 0) throw new AccountingError("CASH_NOT_EMPTY");
       await tx.cashBook.update({ where: { id }, data: { archived: true }, select: { id: true } });
       await appendChangeLog(tx, { orgId, entity: CASH_BOOK_ENTITY, entityId: id, action: "ARCHIVE", actor: who, at: now, diff: { name: book.name, accountNumber: book.accountNumber } });
       return { id, changed: true };

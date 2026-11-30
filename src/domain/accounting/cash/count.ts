@@ -38,7 +38,7 @@ export async function countCash(orgId: string, raw: unknown, actor: string, opti
   const who = cleanActor(actor);
   const now = resolveNow(options);
   const countId = cashIdFor(orgId, "count", input.idempotencyKey);
-  const diffEntryId = cashIdFor(orgId, "entry", `diff:${input.idempotencyKey}`);
+  const diffEntryId = cashIdFor(orgId, "count-diff", input.idempotencyKey);
   const note = input.note !== undefined && input.note.length > 0 ? input.note : null;
   planDay(input.date);
 

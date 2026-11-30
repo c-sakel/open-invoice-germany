@@ -16,7 +16,7 @@ import { reverseJournalEntryWithinTx, writeJournalEntryWithinTx } from "../../jo
 import { planBankCashEntry, planDay } from "../../posting/bank";
 import { loadCashBookWithinTx } from "../../cash/book";
 import { CASH_ENTRY_ENTITY, nextCashSeqWithinTx, oppositeDirection, signedDelta, type CashDirection } from "../../cash/entry";
-import { assertCashRunningWithinTx } from "../../cash/read";
+import { assertCashReversalWithinTx, assertCashRunningWithinTx } from "../../cash/read";
 import { cashReversalText } from "../../cash/texts";
 import type { TargetHandler, Tx } from "../assign-targets";
 import { loadCategoryContext } from "./category";
@@ -114,7 +114,7 @@ export const cashTarget: TargetHandler<CashLine> = {
     const book = await loadCashBookWithinTx(tx, orgId, orig.cashBookId);
     if (book.archived) throw new AccountingError("CASH_BOOK_ARCHIVED");
     const direction = oppositeDirection(asDirection(orig.direction));
-    await assertCashRunningWithinTx(tx, orgId, book.ledgerAccountId, berlinDateKey(orig.journalEntry.bookingDate), signedDelta(direction, orig.amountCents));
+    await assertCashReversalWithinTx(tx, orgId, book.ledgerAccountId, orig.journalEntry.bookingDate, signedDelta(direction, orig.amountCents), ctx.now);
     const res = await reverseJournalEntryWithinTx(tx, orgId, row.journalEntryId, { actor: ctx.actor, now: ctx.now, reason: ctx.reason });
     return { journalEntryId: res.id, bookingDate: res.bookingDate, shifted: res.shifted, changeLog: { cashEntryId: orig.id, cashBookId: orig.cashBookId } };
   },

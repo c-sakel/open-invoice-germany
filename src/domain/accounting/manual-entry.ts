@@ -20,7 +20,7 @@
 import { z, ZodError } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
-import { lockOrganization } from "@/lib/db-lock";
+import { lockOrganization, lockRow } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { berlinMidnight, berlinParts, berlinYear } from "@/lib/berlin-time";
 import { AccountingError } from "./errors";
@@ -32,6 +32,7 @@ import { reverseJournalEntryWithinTx, writeJournalEntryWithinTx, type JournalWri
 import { reopenTaskAfterReversalWithinTx } from "./posting/reset-task";
 import { appendChangeLog } from "@/domain/audit";
 import { POSTING_TASK_ENTITY } from "./clarify";
+import { assertCashReversalWithinTx } from "./cash/read";
 
 export interface ManualEntryResult {
   id: string;
@@ -263,6 +264,16 @@ export async function reverseJournalEntry(
     dbInternal.$transaction(async (tx) => {
       await lockOrganization(tx, orgId);
       await assertEnabledWithinTx(tx, orgId);
+      // Sperrreihenfolge D12: berührt die Buchung ein Kassenbuch-Konto, wird das Kassenbuch gesperrt (nach Org, Umsatz, Beleg).
+      const head = await tx.journalEntry.findFirst({
+        where: { id: entryId, orgId },
+        select: { id: true, origin: true, bookingDate: true, reversesEntryId: true, lines: { select: { side: true, amountCents: true, ledgerAccountId: true } } },
+      });
+      if (!head) throw new AccountingError("VALIDATION");
+      const net = new Map<string, number>();
+      for (const l of head.lines) net.set(l.ledgerAccountId, (net.get(l.ledgerAccountId) ?? 0) + (l.side === "D" ? l.amountCents : -l.amountCents));
+      const cashBooks = await tx.cashBook.findMany({ where: { orgId, ledgerAccountId: { in: [...net.keys()] } }, select: { id: true, ledgerAccountId: true }, orderBy: { id: "asc" } });
+      for (const cb of cashBooks) await lockRow(tx, "CashBook", cb.id, orgId);
       const entry = await tx.journalEntry.findFirst({ where: { id: entryId, orgId }, select: { id: true, origin: true, reversesEntryId: true } });
       if (!entry) throw new AccountingError("VALIDATION");
       if (entry.reversesEntryId !== null) throw new AccountingError("REVERSAL_OF_REVERSAL");
@@ -272,6 +283,8 @@ export async function reverseJournalEntry(
         if (!task || task.resolution === null || !REVERSIBLE_RESOLUTIONS.has(task.resolution)) throw new AccountingError("ORIGIN_NOT_REVERSIBLE");
         taskId = task.id;
       }
+      // Die Kasse darf durch das Storno an keinem Tag ab dem tatsächlichen Storno-Datum negativ werden.
+      for (const cb of cashBooks) await assertCashReversalWithinTx(tx, orgId, cb.ledgerAccountId, head.bookingDate, -(net.get(cb.ledgerAccountId) ?? 0), now);
       const reversed = await reverseJournalEntryWithinTx(tx, orgId, entry.id, { actor: who, now, reason });
       if (taskId !== null) {
         // Die Quelle hat keine aktive Buchung mehr: Aufgabe wieder offen (BLOCKED, neu von Hand buchen).
