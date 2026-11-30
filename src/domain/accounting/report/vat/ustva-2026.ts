@@ -70,7 +70,7 @@ export const USTVA_LINES_2026: readonly UstvaFormLine[] = [
   }),
   u(49, "COMPUTED", 39, null, "Abzug der festgesetzten Sondervorauszahlung für Dauerfristverlängerung (in der Regel nur in der letzten Voranmeldung des Besteuerungszeitraums auszufüllen)", 6, {
     heading: H,
-    rule: { op: "SPECIAL_PREPAYMENT" },
+    rule: { op: "DEDUCT_SPECIAL_PREPAYMENT" },
   }),
   u(50, "COMPUTED", 83, null, "Verbleibende Umsatzsteuer-Vorauszahlung Verbleibender Überschuss – bitte dem Betrag ein Minus voranstellen - (Bitte in jedem Fall ausfüllen)", 6, {
     heading: H,
@@ -80,8 +80,13 @@ export const USTVA_LINES_2026: readonly UstvaFormLine[] = [
 
 /** USt 1 H 2026, Abschnitt II (Berechnung und Anmeldung der Sondervorauszahlung; Beträge in Euro). */
 export const USTVA_PREPAYMENT_LINES_2026: readonly UstvaFormLine[] = [
-  u(8, "COMPUTED", null, null, "1. Summe der verbleibenden Umsatzsteuer-Vorauszahlungen zuzüglich der zu berücksichtigenden Sondervorauszahlung für das Kalenderjahr 2025", 7),
-  u(9, "COMPUTED", 38, null, "2. Davon 1/11 = Sondervorauszahlung 2026", 7, { rule: { op: "SPECIAL_PREPAYMENT" } }),
+  u(8, "COMPUTED", null, null, "1. Summe der verbleibenden Umsatzsteuer-Vorauszahlungen zuzüglich der zu berücksichtigenden Sondervorauszahlung für das Kalenderjahr 2025", 7, {
+    rule: { op: "PRIOR_YEAR_KZ83_PLUS_KZ39" },
+  }),
+  u(9, "COMPUTED", 38, null, "2. Davon 1/11 = Sondervorauszahlung 2026", 7, {
+    rule: { op: "ONE_ELEVENTH_OF_LINE", from: 8, negativeToZero: true },
+    note: "Rundung des Elftels amtlich nicht belegt (Vordruck: Betrag in Euro), siehe forms/sources.ts ROUNDING",
+  }),
 ];
 
 export const USTVA_2026 = {

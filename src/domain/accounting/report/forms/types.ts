@@ -60,7 +60,12 @@ export type UstvaRule =
   | { op: "SUM_TAX_OF_LINES"; lines: number[] }
   | { op: "LINE_MINUS_LINES"; from: number; minus: number[] }
   | { op: "SUM_OF_LINES"; lines: number[] }
-  | { op: "SPECIAL_PREPAYMENT" };
+  /** USt 1 A Zeile 49: festgesetzte Sondervorauszahlung (Kz 38 des Jahres), Abzug in der letzten Voranmeldung. */
+  | { op: "DEDUCT_SPECIAL_PREPAYMENT" }
+  /** USt 1 H Zeile 8: Summe der Kz 83 des Vorjahres zuzüglich der Kz 39 des Vorjahres. */
+  | { op: "PRIOR_YEAR_KZ83_PLUS_KZ39" }
+  /** USt 1 H Zeile 9: 1/11 der Zeile 8; ergibt Zeile 8 einen Überschuss, 0. */
+  | { op: "ONE_ELEVENTH_OF_LINE"; from: number; negativeToZero: true };
 
 export interface UstvaFormLine {
   line: number;

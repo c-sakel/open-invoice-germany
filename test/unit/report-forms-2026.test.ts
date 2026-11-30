@@ -5,7 +5,7 @@ import { CLASSIFICATION_BASIS, EUER_LINES_2026, euerLine2026, resolveEuerLine } 
 import { AVEUER_LINES_2026 } from "@/domain/accounting/report/euer/aveuer-2026";
 import { USTVA_2026, USTVA_LINES_2026, USTVA_PREPAYMENT_LINES_2026, ustvaLineByKz } from "@/domain/accounting/report/vat/ustva-2026";
 import { formSet, FORM_YEARS } from "@/domain/accounting/report/forms";
-import { CHART_OPEN_POINTS, FORM_SOURCES, ROUNDING, ZM_CSV } from "@/domain/accounting/report/forms/sources";
+import { CHART_OPEN_POINTS, FORM_SOURCES, LAW_SOURCES, ROUNDING, ZM_CSV } from "@/domain/accounting/report/forms/sources";
 
 const EXPECTED_EUER: ReadonlyArray<[number, Record<string, number>]> = [
   [12, { ABZ: 111 }], [15, { ABZ: 112 }], [16, { ABZ: 103 }], [17, { ABZ: 140 }], [18, { ABZ: 141 }], [19, { ABZ: 102 }],
@@ -19,7 +19,7 @@ const EXPECTED_EUER: ReadonlyArray<[number, Record<string, number>]> = [
 ];
 
 type Input = Parameters<typeof resolveEuerLine>[0];
-const base: Input = { euerKey: null, taxCode: null, categoryKey: null, accountKind: "EXPENSE", side: "D" };
+const base: Input = { euerKey: null, taxCode: null, categoryKey: null, accountKind: "EXPENSE", side: "D", smallBusiness: false };
 function r(p: Partial<Input>) {
   return resolveEuerLine({ ...base, ...p });
 }
@@ -141,30 +141,69 @@ describe("resolveEuerLine", () => {
     expect(lineOf({ euerKey: "BA_UST_ZAHLUNG", accountKind: "TAX", side: "D" })).toEqual([59, "ABZ"]);
   });
 
-  it("Klassifikationen ohne wörtliche Deckung tragen die Kanzlei-Begründung", () => {
-    expect(CLASSIFICATION_BASIS).toBe("Klassifikation, Kanzlei bestätigt");
-    const cases: Partial<Input>[] = [
-      { euerKey: "BA_SOFTWARE" },
-      { euerKey: "BA_BANK" },
-      { euerKey: "BA_SONSTIGE" },
-      { euerKey: "BA_STEUERN" },
-      { euerKey: "BE_UST_VEREINNAHMT", taxCode: "RC13B_EU", accountKind: "TAX" },
-      { euerKey: "BE_UST_VEREINNAHMT", taxCode: "IGE19", accountKind: "TAX" },
-      { euerKey: "BA_VORSTEUER", taxCode: "RC13B_OTHER", accountKind: "TAX" },
-      { euerKey: "BA_VORSTEUER", taxCode: "IGE7", accountKind: "TAX" },
+  it("Klassifikationen ohne wörtliche Deckung tragen die Kanzlei-Begründung mit Grund", () => {
+    expect(CLASSIFICATION_BASIS).toBe("Klassifikation, durch die Kanzlei zu bestätigen");
+    const cases: ReadonlyArray<[Partial<Input>, number]> = [
+      [{ euerKey: "BA_SOFTWARE" }, 51],
+      [{ euerKey: "BA_BANK" }, 61],
+      [{ euerKey: "BA_SONSTIGE" }, 61],
+      [{ euerKey: "BA_STEUERN" }, 50],
+      [{ euerKey: "BA_RAUM", categoryKey: "STROM_GAS_WASSER" }, 42],
+      [{ euerKey: "BA_RAUM", categoryKey: "REINIGUNG" }, 42],
     ];
-    for (const c of cases) {
+    for (const [c, expectedLine] of cases) {
       const res = r(c);
-      expect(res.status, JSON.stringify(c)).toBe("LINE");
-      if (res.status === "LINE") expect(res.basis, JSON.stringify(c)).toBe(CLASSIFICATION_BASIS);
+      expect(res, JSON.stringify(c)).toMatchObject({ status: "LINE", line: expectedLine });
+      if (res.status === "LINE") {
+        expect(res.basis.startsWith(`${CLASSIFICATION_BASIS}: `), JSON.stringify(c)).toBe(true);
+        expect(res.basis.length).toBeGreaterThan(CLASSIFICATION_BASIS.length + 5);
+      }
     }
-    expect(lineOf({ euerKey: "BA_SOFTWARE" })).toEqual([51, "ABZ"]);
-    expect(lineOf({ euerKey: "BA_SONSTIGE" })).toEqual([61, "ABZ"]);
-    expect(lineOf({ euerKey: "BA_STEUERN" })).toEqual([50, "ABZ"]);
-    expect(lineOf({ euerKey: "BE_UST_VEREINNAHMT", taxCode: "RC13B_EU", accountKind: "TAX" })).toEqual([17, "ABZ"]);
-    expect(lineOf({ euerKey: "BA_VORSTEUER", taxCode: "RC13B_EU", accountKind: "TAX" })).toEqual([58, "ABZ"]);
-    const plain = r({ euerKey: "BA_VORSTEUER", taxCode: "VST19", accountKind: "TAX" });
-    expect(plain.status === "LINE" && plain.basis).not.toBe(CLASSIFICATION_BASIS);
+    const literal: Partial<Input>[] = [
+      { euerKey: "BA_VORSTEUER", taxCode: "VST19", accountKind: "TAX" },
+      { euerKey: "BA_ZINSEN" },
+      { euerKey: "BA_PROVISION" },
+      { euerKey: "BA_GEWERBESTEUER" },
+      { euerKey: "BA_RAUM", categoryKey: "MIETE" },
+    ];
+    for (const c of literal) {
+      const res = r(c);
+      expect(res.status === "LINE" && /^(Anleitung zur|Vordruck) Anlage EÜR 2026, Zeile \d+$/.test(res.basis), JSON.stringify(c)).toBe(true);
+    }
+  });
+
+  it("§ 13b und ig. Erwerb: Steuer und Vorsteuer neutral (Anleitung Zeilen 17 und 58)", () => {
+    for (const taxCode of ["RC13B_EU", "RC13B_OTHER", "IGE19", "IGE7"]) {
+      const out = r({ euerKey: "BE_UST_VEREINNAHMT", taxCode, accountKind: "TAX", side: "C" });
+      const input = r({ euerKey: "BA_VORSTEUER", taxCode, accountKind: "TAX", side: "D" });
+      expect(out.status, taxCode).toBe("NEUTRAL");
+      expect(input.status, taxCode).toBe("NEUTRAL");
+      if (out.status === "NEUTRAL") expect(out.reason).toContain("Zeilen 17 und 58");
+    }
+    expect(lineOf({ euerKey: "BE_UST_VEREINNAHMT", taxCode: "UST7", accountKind: "TAX", side: "C" })).toEqual([17, "ABZ"]);
+    expect(lineOf({ euerKey: "BA_VORSTEUER", taxCode: "EUST", accountKind: "TAX" })).toEqual([58, "ABZ"]);
+  });
+
+  it("Kleinunternehmer: Einnahmen ohne Umsatzsteuer → Zeile 12, regelbesteuerte → 15, Zeilen 19–21 unverändert", () => {
+    const ku = { smallBusiness: true } as const;
+    expect(lineOf({ ...ku, euerKey: "BE_UMSATZ_STFREI", taxCode: null })).toEqual([12, "ABZ"]);
+    expect(lineOf({ ...ku, euerKey: "BE_UMSATZ_STFREI", taxCode: "UST0_NICHT_STEUERBAR" })).toEqual([12, "ABZ"]);
+    expect(lineOf({ ...ku, euerKey: "BE_UMSATZ_STPFL", taxCode: "UST0_KU" })).toEqual([12, "ABZ"]);
+    expect(lineOf({ ...ku, euerKey: "BE_UMSATZ_STPFL", taxCode: null })).toEqual([12, "ABZ"]);
+    expect(lineOf({ ...ku, euerKey: "BE_UMSATZ_STPFL", taxCode: "UST19" })).toEqual([15, "ABZ"]);
+    expect(lineOf({ ...ku, euerKey: "BE_UMSATZ_STPFL", taxCode: "UNBEKANNT" })).toBe("AMBIGUOUS");
+    expect(lineOf({ ...ku, euerKey: "BE_SONSTIGE", taxCode: null })).toEqual([12, "ABZ"]);
+    expect(lineOf({ ...ku, euerKey: "BE_ZINSEN", taxCode: null })).toEqual([12, "ABZ"]);
+    expect(lineOf({ ...ku, euerKey: "BE_SONSTIGE", taxCode: "UST19" })).toEqual([15, "ABZ"]);
+    expect(lineOf({ ...ku, accountKind: "LIABILITY", taxCode: "UST0_KU", side: "C" })).toEqual([12, "ABZ"]);
+    expect(lineOf({ ...ku, accountKind: "LIABILITY", taxCode: "UST19", side: "C" })).toEqual([15, "ABZ"]);
+    expect(lineOf({ ...ku, euerKey: "BE_ANLAGE_ABGANG" })).toEqual([19, "ABZ"]);
+    expect(lineOf({ ...ku, euerKey: "BE_ENTNAHME_KFZ" })).toEqual([20, "ABZ"]);
+    expect(lineOf({ ...ku, euerKey: "BE_ENTNAHME_SONST" })).toEqual([21, "ABZ"]);
+    expect(lineOf({ ...ku, euerKey: "BA_UST_ZAHLUNG", accountKind: "TAX", side: "C" })).toEqual([18, "ABZ"]);
+    // ohne Kleinunternehmer-Kennzeichen unverändert
+    expect(lineOf({ euerKey: "BE_ZINSEN", taxCode: null })).toEqual([16, "ABZ"]);
+    expect(lineOf({ accountKind: "LIABILITY", taxCode: "UST0_KU", side: "C" })).toEqual([12, "ABZ"]);
   });
 
   it("ohne Schlüssel: Erfolgs-/Steuerkonto → KEY_MISSING, sonst NEUTRAL", () => {
@@ -174,6 +213,8 @@ describe("resolveEuerLine", () => {
       else expect(res.status, kind).toBe("NEUTRAL");
     }
     expect(r({ euerKey: "GIBT_ES_NICHT", accountKind: "EXPENSE" }).status).toBe("KEY_MISSING");
+    expect(r({ euerKey: "GIBT_ES_NICHT", accountKind: "ASSET" }).status).toBe("KEY_MISSING");
+    expect(r({ euerKey: "GIBT_ES_NICHT", accountKind: "LIABILITY", taxCode: "UST19" }).status).toBe("KEY_MISSING");
   });
 
   it("erhaltene Anzahlung (Verbindlichkeit mit Ausgangs-Steuerschlüssel) zählt nach Steuersatz", () => {
@@ -235,12 +276,17 @@ describe("USt-Voranmeldung 2026", () => {
     expect(USTVA_LINES_2026.find((l) => l.line === 37)?.rule).toEqual({ op: "SUM_TAX_OF_LINES", lines: [13, 14, 15, 16, 17, 18, 25, 26, 27, 28, 29, 30, 31, 32] });
     expect(USTVA_LINES_2026.find((l) => l.line === 45)?.rule).toEqual({ op: "LINE_MINUS_LINES", from: 37, minus: [38, 39, 40, 41, 42, 43, 44] });
     expect(USTVA_LINES_2026.find((l) => l.line === 48)?.rule).toEqual({ op: "SUM_OF_LINES", lines: [45, 46, 47] });
+    expect(USTVA_LINES_2026.find((l) => l.line === 49)?.rule).toEqual({ op: "DEDUCT_SPECIAL_PREPAYMENT" });
     expect(USTVA_LINES_2026.find((l) => l.line === 50)?.rule).toEqual({ op: "LINE_MINUS_LINES", from: 48, minus: [49] });
     expect(USTVA_2026.amounts).toEqual({ base: "WHOLE_EURO", tax: "CENT", verified: true });
   });
 
   it("USt 1 H Zeilen 8/9 (Kz 38)", () => {
     expect(USTVA_PREPAYMENT_LINES_2026.map((l) => [l.line, l.kz])).toEqual([[8, null], [9, 38]]);
+    expect(USTVA_PREPAYMENT_LINES_2026.map((l) => l.rule)).toEqual([
+      { op: "PRIOR_YEAR_KZ83_PLUS_KZ39" },
+      { op: "ONE_ELEVENTH_OF_LINE", from: 8, negativeToZero: true },
+    ]);
   });
 });
 
@@ -248,6 +294,10 @@ describe("Quellen und Register", () => {
   it("Quellen mit Prüfsummen", () => {
     expect(FORM_SOURCES.ANLAGE_EUER_2026.sha256).toBe("03d3033acc5c5a126729e58743128596ae39193759c55b207872da9432b83a8f");
     expect(FORM_SOURCES.USTVA_2026.sha256).toBe("82e7d63a0faec542bb184acb438eaf4ce90a2d7db067bb47f92ae13b4b17613d");
+    for (const law of LAW_SOURCES) {
+      expect(law.sha256, law.ref).toMatch(/^[0-9a-f]{64}$/);
+      expect(law.retrieved).toBe("2026-11-30");
+    }
   });
 
   it("Rundung bleibt ungeprüft, ZM-Kopf byte-genau", () => {

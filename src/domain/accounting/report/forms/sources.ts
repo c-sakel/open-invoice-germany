@@ -62,15 +62,18 @@ export const FORM_SOURCES = {
 
 export type FormSourceId = keyof typeof FORM_SOURCES;
 
-/** Gesetzesstellen, deren Werte die Auswertungen verwenden (Wortlaut geprüft auf gesetze-im-internet.de, 2026-11-30). */
+/**
+ * Gesetzesstellen, deren Werte die Auswertungen verwenden (Wortlaut geprüft auf gesetze-im-internet.de, 2026-11-30).
+ * sha256 = Prüfsumme der geladenen HTML-Seite (dynamische Seite, nur zur Nachvollziehbarkeit des Abrufs).
+ */
 export const LAW_SOURCES = [
-  { ref: "§ 6 Abs. 2 Satz 1 EStG", url: "https://www.gesetze-im-internet.de/estg/__6.html", content: "Sofortabzug, wenn AK/HK vermindert um Vorsteuer 800 Euro nicht übersteigen" },
-  { ref: "§ 6 Abs. 2a EStG", url: "https://www.gesetze-im-internet.de/estg/__6.html", content: "Sammelposten über 250 Euro bis 1 000 Euro, Auflösung mit je einem Fünftel im Jahr der Bildung und den vier folgenden Jahren; Ausscheiden mindert den Sammelposten nicht" },
-  { ref: "§ 7 Abs. 1 Satz 4 EStG", url: "https://www.gesetze-im-internet.de/estg/__7.html", content: "Im Anschaffungsjahr Minderung um ein Zwölftel je vollem Monat vor dem Anschaffungsmonat" },
-  { ref: "§ 11 EStG", url: "https://www.gesetze-im-internet.de/estg/__11.html", content: "Regelmäßig wiederkehrende Einnahmen/Ausgaben kurze Zeit vor Beginn oder nach Ende des Kalenderjahres" },
-  { ref: "§ 13 Abs. 1 Nr. 2 UStG", url: "https://www.gesetze-im-internet.de/ustg_1980/__13.html", content: "Steuer für Leistungen nach § 3 Abs. 1b und 9a entsteht mit Ablauf des Voranmeldungszeitraums der Ausführung" },
-  { ref: "§ 18a UStG", url: "https://www.gesetze-im-internet.de/ustg_1980/__18a.html", content: "ZM bis zum 25. Tag nach Ablauf des Meldezeitraums; vierteljährlich bis 50 000 Euro Warenlieferungen je Quartal; Inhalt nach Abs. 7" },
-  { ref: "§ 47 Abs. 1 UStDV", url: "https://www.gesetze-im-internet.de/ustdv_1980/__47.html", content: "Sondervorauszahlung = ein Elftel der Summe der Vorauszahlungen des Vorjahres" },
+  { ref: "§ 6 Abs. 2 Satz 1 EStG", retrieved: "2026-11-30", sha256: "7888cea55ee179f051c84a3dd9cee5d48871e33b3789d28e0fa18a509e40e40f", url: "https://www.gesetze-im-internet.de/estg/__6.html", content: "Sofortabzug, wenn AK/HK vermindert um Vorsteuer 800 Euro nicht übersteigen" },
+  { ref: "§ 6 Abs. 2a EStG", retrieved: "2026-11-30", sha256: "7888cea55ee179f051c84a3dd9cee5d48871e33b3789d28e0fa18a509e40e40f", url: "https://www.gesetze-im-internet.de/estg/__6.html", content: "Sammelposten über 250 Euro bis 1 000 Euro, Auflösung mit je einem Fünftel im Jahr der Bildung und den vier folgenden Jahren; Ausscheiden mindert den Sammelposten nicht" },
+  { ref: "§ 7 Abs. 1 Satz 4 EStG", retrieved: "2026-11-30", sha256: "6a9a7530293debb0ba9a1cdff44c86ea1c50bd1115b6850a0ed29edf23a352f4", url: "https://www.gesetze-im-internet.de/estg/__7.html", content: "Im Anschaffungsjahr Minderung um ein Zwölftel je vollem Monat vor dem Anschaffungsmonat" },
+  { ref: "§ 11 EStG", retrieved: "2026-11-30", sha256: "fa07a7805b96905289274c0181192e53bff996059b6ac1e854afdcdb33653e02", url: "https://www.gesetze-im-internet.de/estg/__11.html", content: "Regelmäßig wiederkehrende Einnahmen/Ausgaben kurze Zeit vor Beginn oder nach Ende des Kalenderjahres" },
+  { ref: "§ 13 Abs. 1 Nr. 2 UStG", retrieved: "2026-11-30", sha256: "651a989b51b160c85addf12be5cceabf2e668b8f945fcdd6aca64e5baa867967", url: "https://www.gesetze-im-internet.de/ustg_1980/__13.html", content: "Steuer für Leistungen nach § 3 Abs. 1b und 9a entsteht mit Ablauf des Voranmeldungszeitraums der Ausführung" },
+  { ref: "§ 18a UStG", retrieved: "2026-11-30", sha256: "5b0ab5f4cf793821558e35fbef4767fea35fc55d463a4688a46839f878d23dfe", url: "https://www.gesetze-im-internet.de/ustg_1980/__18a.html", content: "ZM bis zum 25. Tag nach Ablauf des Meldezeitraums; vierteljährlich bis 50 000 Euro Warenlieferungen je Quartal; Inhalt nach Abs. 7" },
+  { ref: "§ 47 Abs. 1 UStDV", retrieved: "2026-11-30", sha256: "b78a891ebb4a5a546bf3e216ef179b36169fda42702f147dcdb0c107fcc70d9c", url: "https://www.gesetze-im-internet.de/ustdv_1980/__47.html", content: "Sondervorauszahlung = ein Elftel der Summe der Vorauszahlungen des Vorjahres" },
 ] as const;
 
 /**
