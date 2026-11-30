@@ -121,7 +121,7 @@ function nameTokens(s: string | null): Set<string> {
   return new Set(tokens);
 }
 
-function nameMatches(a: string | null, b: string): boolean {
+export function nameMatches(a: string | null, b: string): boolean {
   const ta = nameTokens(a);
   const tb = nameTokens(b);
   if (ta.size === 0 || tb.size === 0) return false;

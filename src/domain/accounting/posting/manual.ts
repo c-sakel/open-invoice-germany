@@ -98,7 +98,8 @@ function systemAccount(accounts: readonly ManualAccount[], key: SystemKey): numb
   return a.number;
 }
 
-function moneyAccount(accounts: readonly ManualAccount[], number: number): number {
+/** Geldkonto: nur Art MONEY oder Systemkonto BANK/CASH, nicht archiviert. */
+export function moneyAccount(accounts: readonly ManualAccount[], number: number): number {
   const a = usableAccount(accounts, number);
   if (a.kind !== "MONEY" && a.systemKey !== "BANK" && a.systemKey !== "CASH") fail("VALIDATION");
   return a.number;
@@ -122,13 +123,38 @@ function flowAllowed(category: ManualCategory, account: ManualAccount, flow: "IN
   }
 }
 
+/** Zusatzregel Bank/Kasse (D8): private Steuern nur als Ausgabe. */
+function bankFlowAllowed(category: ManualCategory, flow: "IN" | "OUT"): boolean {
+  return category.key !== "PRIVATSTEUERN" || flow === "OUT";
+}
+
 /** Richtungen ohne Steuer: Privat, Umbuchung zwischen Geldkonten, Steuerzahlung/-erstattung. */
 function withoutTax(direction: CategoryDirection): boolean {
   return direction === "PRIVATE" || direction === "TRANSFER" || direction === "TAX";
 }
 
-/** Steuerschlüssel für die Handbuchung: muss zur Richtung passen; § 13b/ig. Erwerb/EUSt nur über den Eingangsbeleg. */
-function resolveTaxCode(input: CategoryInput, category: ManualCategory): TaxCode | null {
+/** Eingabe des Kategorie-Kerns: gemeinsam für Handbuchung, Bankzuordnung und Kasse. */
+export interface CategoryPlanInput {
+  /** Aufgelöste Kategorie; `undefined` (unbekannt) -> CATEGORY_UNUSABLE. */
+  category: ManualCategory | undefined;
+  flow: "IN" | "OUT";
+  grossCents: number;
+  moneyAccountNumber: number;
+  taxCode?: string;
+}
+
+export interface CategoryPlanOptions {
+  /** Fehlercode bei unpassender Richtung (Handbuchung VALIDATION, Bank/Kasse BANK_DIRECTION_MISMATCH). */
+  flowMismatchCode?: AccountingErrorCode;
+  /**
+   * Regeln für Bank und Kasse (D8): ASSET ist kein Ziel (CATEGORY_UNUSABLE), private Steuern nur als Ausgabe
+   * (Erstattungen laufen über eine Einlage).
+   */
+  bankRules?: boolean;
+}
+
+/** Steuerschlüssel: muss zur Richtung passen; § 13b/ig. Erwerb/EUSt nur über den Eingangsbeleg. */
+function resolveTaxCode(input: CategoryPlanInput, category: ManualCategory): TaxCode | null {
   if (withoutTax(category.direction)) {
     if (input.taxCode !== undefined) fail("VALIDATION");
     return null;
@@ -143,16 +169,20 @@ function resolveTaxCode(input: CategoryInput, category: ManualCategory): TaxCode
   return code;
 }
 
-function categoryLines(input: CategoryInput, ctx: ManualContext): JournalLineDraft[] {
-  const category = ctx.categories.find((c) => c.key === input.categoryKey);
+/** Kategorie-Kern (rein): Zeilen einer Ausgabe/Einnahme über Kategorie und Geldkonto, siehe Kopfkommentar. */
+export function planCategoryLines(input: CategoryPlanInput, accounts: readonly ManualAccount[], options: CategoryPlanOptions = {}): JournalLineDraft[] {
+  const category = input.category;
   if (!category || category.archived || category.accountNumber === null) fail("CATEGORY_UNUSABLE");
-  const categoryAccount = ctx.accounts.find((a) => a.number === category.accountNumber);
+  if (options.bankRules === true && category.direction === "ASSET") fail("CATEGORY_UNUSABLE");
+  const categoryAccount = accounts.find((a) => a.number === category.accountNumber);
   if (!categoryAccount || categoryAccount.archived) fail("CATEGORY_UNUSABLE");
   // Umsatzsteuer-/Vorsteuerkonten nie als Kategoriekonto: dort entstünde eine Steuerzeile ohne passende Kennzahl.
   if (isTaxSystemKey(categoryAccount.systemKey)) fail("CATEGORY_UNUSABLE");
-  if (!flowAllowed(category, categoryAccount, input.flow)) fail("VALIDATION");
+  if (!flowAllowed(category, categoryAccount, input.flow) || (options.bankRules === true && !bankFlowAllowed(category, input.flow))) {
+    fail(options.flowMismatchCode ?? "VALIDATION");
+  }
 
-  const money = moneyAccount(ctx.accounts, input.moneyAccountNumber);
+  const money = moneyAccount(accounts, input.moneyAccountNumber);
   if (money === categoryAccount.number) fail("VALIDATION");
 
   const code = resolveTaxCode(input, category);
@@ -162,7 +192,7 @@ function categoryLines(input: CategoryInput, ctx: ManualContext): JournalLineDra
   const taxKey = code !== null && rate > 0 ? code.taxAccountKey : null;
   const tax = taxKey === null ? 0 : mulDivRoundHalfUp(gross, rate, 10000 + rate);
   const net = gross - tax;
-  const taxAccount = taxKey !== null && tax > 0 ? systemAccount(ctx.accounts, taxKey) : null;
+  const taxAccount = taxKey !== null && tax > 0 ? systemAccount(accounts, taxKey) : null;
 
   const categoryLine: JournalLineDraft = {
     accountNumber: categoryAccount.number,
@@ -199,6 +229,19 @@ function categoryLines(input: CategoryInput, ctx: ManualContext): JournalLineDra
   return lines;
 }
 
+function categoryLines(input: CategoryInput, ctx: ManualContext): JournalLineDraft[] {
+  return planCategoryLines(
+    {
+      category: ctx.categories.find((c) => c.key === input.categoryKey),
+      flow: input.flow,
+      grossCents: input.grossCents,
+      moneyAccountNumber: input.moneyAccountNumber,
+      taxCode: input.taxCode,
+    },
+    ctx.accounts,
+  );
+}
+
 function accountLines(input: AccountsInput, ctx: ManualContext): JournalLineDraft[] {
   if (input.debitAccount === input.creditAccount) fail("VALIDATION");
   const debit = usableAccount(ctx.accounts, input.debitAccount);
@@ -226,4 +269,15 @@ export function planManualEntry(input: ManualEntryInput, ctx: ManualContext): Jo
     idempotencyKey: input.idempotencyKey,
     lines,
   };
+}
+
+/**
+ * Prüfung für Bank und Kasse (D8) ohne Zeilenbildung: ist die Kategorie für diese Richtung nutzbar?
+ * ASSET, archiviert, ohne Konto oder Steuerkonto -> CATEGORY_UNUSABLE; Richtung passt nicht -> BANK_DIRECTION_MISMATCH.
+ */
+export function assertCategoryUsableForFlow(category: ManualCategory | undefined, accounts: readonly ManualAccount[], flow: "IN" | "OUT"): void {
+  if (!category || category.archived || category.accountNumber === null || category.direction === "ASSET") fail("CATEGORY_UNUSABLE");
+  const account = accounts.find((a) => a.number === category.accountNumber);
+  if (!account || account.archived || isTaxSystemKey(account.systemKey)) fail("CATEGORY_UNUSABLE");
+  if (!flowAllowed(category, account, flow) || !bankFlowAllowed(category, flow)) fail("BANK_DIRECTION_MISMATCH");
 }
