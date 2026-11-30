@@ -1,7 +1,7 @@
 /**
  * Abhaengige Buchungsaufgaben freigeben: Eine Aufgabe, die auf die Buchung einer anderen Herkunft wartet
  * (BLOCKED `DEPENDENCY`: Zahlung auf ihre Rechnung, Gegenbuchung auf die Originalzahlung, Gutschrift auf die korrigierte
- * Rechnung), wird wieder PENDING, sobald diese Buchung im Journal steht. So haengt der naechste Versuch nicht davon ab,
+ * Rechnung, Schlussrechnung auf einen abgezogenen Abschlag), wird wieder PENDING, sobald diese Buchung im Journal steht. So haengt der naechste Versuch nicht davon ab,
  * dass eine andere Aufgabe erledigt wird (Journal-Schreiber ohne Aufgabe rufen diese Funktion ebenfalls auf).
  * Nur innerhalb der buchenden Transaktion (unter Org-Sperre) aufrufen.
  */
@@ -15,8 +15,14 @@ export async function releaseDependentTasksWithinTx(tx: Tx, orgId: string, origi
   if (origin === "INVOICE") {
     const payments = await tx.payment.findMany({ where: { invoiceId: originId, invoice: { orgId } }, select: { id: true } });
     const credits = await tx.invoice.findMany({ where: { orgId, correctsInvoiceId: originId }, select: { id: true } });
+    // Schlussrechnungen, die diesen Abschlag abziehen (Soll: Umbuchung der Abschlagssteuer braucht die Abschlagsbuchung).
+    const finals = await tx.finalInvoiceDeduction.findMany({
+      where: { downpaymentInvoiceId: originId, finalInvoice: { orgId } },
+      select: { finalInvoiceId: true },
+    });
+    const waiting = [...credits.map((c) => c.id), ...finals.map((f) => f.finalInvoiceId)];
     if (payments.length > 0) or.push({ origin: "PAYMENT", originId: { in: payments.map((p) => p.id) } });
-    if (credits.length > 0) or.push({ origin: "INVOICE", originId: { in: credits.map((c) => c.id) } });
+    if (waiting.length > 0) or.push({ origin: "INVOICE", originId: { in: [...new Set(waiting)] } });
   } else {
     const reversals = await tx.payment.findMany({ where: { reversesPaymentId: originId, invoice: { orgId } }, select: { id: true } });
     if (reversals.length > 0) or.push({ origin: "PAYMENT", originId: { in: reversals.map((r) => r.id) } });

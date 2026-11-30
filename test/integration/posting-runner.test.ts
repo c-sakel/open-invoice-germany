@@ -10,6 +10,10 @@ import { createFiscalYear } from "@/domain/accounting/fiscal-year";
 import { reversePayment } from "@/domain/invoice/payment-reversal";
 import { cancelInvoice } from "@/domain/invoice/cancel";
 import { createPartialCreditNote } from "@/domain/invoice/credit";
+import { createBusinessDocument } from "@/domain/document/create";
+import { createDownpaymentInvoice } from "@/domain/invoice/downpayment";
+import { createFinalInvoice } from "@/domain/invoice/final";
+import { finalizeInvoice } from "@/domain/invoice/finalize";
 import { verifyOrgChain } from "@/domain/audit/verify-chain";
 import { AccountingError } from "@/domain/accounting/errors";
 import { loadPostingEnvironment, planPaymentTask } from "@/domain/accounting/posting/inputs";
@@ -130,6 +134,117 @@ describe("Soll-Versteuerung", () => {
     await run(soll.orgId);
     expect(await taskFor(soll.orgId, "INVOICE", storno.id)).toMatchObject({ status: "POSTED" });
   });
+});
+
+describe("Soll-Versteuerung: Abschlag und Schlussrechnung", () => {
+  const vatKz81 = async (orgId: string) => {
+    const rows = await dbInternal.journalLine.findMany({ where: { orgId, vatKz: "81" }, select: { vatBaseCents: true, entry: { select: { bookingDate: true } } } });
+    return rows;
+  };
+
+  it("Abschlag unbezahlt ohne Kz 81, bezahlt Kz 81 im Zahlungsmonat, Schlussrechnung mit offenem Rest: Kz 81 gesamt = Auftragswert", async () => {
+    const o = await mkPostingOrg({ year: 2428, taxation: "SOLL", name: "Abschlag Soll GmbH" });
+    const acc = await systemAccounts(o.orgId);
+    const quote = await createBusinessDocument(
+      o.orgId,
+      {
+        kind: "ANGEBOT", customerId: o.customerId, taxScheme: "REGULAR", currency: "EUR",
+        lines: [{ lineType: "ITEM", description: "Montage", quantityMilli: 1000, unit: "C62", unitNetPriceCents: 100000, taxRate: 19, taxCategory: "S", discountPermille: 0, discountCents: 0 }],
+      },
+      { now: ISSUE },
+    );
+    const dpDraft = await createDownpaymentInvoice(o.orgId, { sourceType: "QUOTE", sourceId: quote.id, mode: "PERCENT", permille: 300 }, { now: ISSUE });
+    const dp = await finalizeInvoice(dpDraft.id, { now: ISSUE, actor: "tester" });
+    await run(o.orgId);
+    const [dpEntry] = await entriesFor(o.orgId, "INVOICE", dp.id);
+    expect(dpEntry.lines).toContainEqual(expect.objectContaining({ accountNumber: acc.VAT_OUT_NOT_DUE_19, side: "C", amountCents: 5700, vatKz: null }));
+    expect(await vatKz81(o.orgId)).toEqual([]);
+
+    // Halbe Zahlung im April: Kz 81 = 15.000 im April.
+    const p1 = await pay(o, dp.id, 17850, new Date("2428-04-08T10:00:00.000Z"));
+    await run(o.orgId);
+    const [t1] = await entriesFor(o.orgId, "TAX_TRANSFER", p1.recorded.id);
+    expect(t1.lines).toContainEqual(expect.objectContaining({ accountNumber: acc.VAT_OUT_19, side: "C", amountCents: 2850, vatKz: "81", vatBaseCents: 15000 }));
+    expect(t1.bookingDate.toISOString().slice(0, 7)).toBe("2428-04");
+
+    // Schlussrechnung im Mai: Rest des Abschlags wird mit ihr fällig.
+    const finAt = new Date("2428-05-04T10:00:00.000Z");
+    const finDraft = await createFinalInvoice(o.orgId, { sourceType: "QUOTE", sourceId: quote.id }, { now: finAt });
+    const fin = await finalizeInvoice(finDraft.id, { now: finAt, actor: "tester" });
+    await run(o.orgId);
+    expect(await taskFor(o.orgId, "INVOICE", fin.id)).toMatchObject({ status: "POSTED" });
+    const [ft] = await entriesFor(o.orgId, "TAX_TRANSFER", fin.id);
+    expect(ft.lines).toEqual([
+      expect.objectContaining({ accountNumber: acc.VAT_OUT_NOT_DUE_19, side: "D", amountCents: 2850, settlesEntryId: dpEntry.id }),
+      expect.objectContaining({ accountNumber: acc.VAT_OUT_19, side: "C", amountCents: 2850, vatKz: "81", vatBaseCents: 15000, settlesEntryId: dpEntry.id }),
+    ]);
+    const total = (await vatKz81(o.orgId)).reduce((sum, r) => sum + (r.vatBaseCents ?? 0), 0);
+    expect(total).toBe(100000);
+
+    // Restzahlung des Abschlags danach: keine weitere Umbuchung.
+    const p2 = await pay(o, dp.id, 17850, new Date("2428-06-02T10:00:00.000Z"));
+    await run(o.orgId);
+    expect(await taskFor(o.orgId, "PAYMENT", p2.recorded.id)).toMatchObject({ status: "POSTED" });
+    expect(await entriesFor(o.orgId, "TAX_TRANSFER", p2.recorded.id)).toHaveLength(0);
+    expect((await vatKz81(o.orgId)).reduce((sum, r) => sum + (r.vatBaseCents ?? 0), 0)).toBe(100000);
+    expect((await verifyOrgChain(o.orgId, "API")).valid).toBe(true);
+  }, 60_000);
+});
+
+describe("Soll-Versteuerung: Abschlag nach der Schlussrechnung", () => {
+  /** Angebot -> Abschlag 30 % (optional mit Skontobedingung) festgeschrieben, Schlussrechnung als Funktion. */
+  async function dpSetup(o: PostingTestOrg, opts: { skonto?: boolean } = {}) {
+    const quote = await createBusinessDocument(
+      o.orgId,
+      {
+        kind: "ANGEBOT", customerId: o.customerId, taxScheme: "REGULAR", currency: "EUR",
+        lines: [{ lineType: "ITEM", description: "Montage", quantityMilli: 1000, unit: "C62", unitNetPriceCents: 100000, taxRate: 19, taxCategory: "S", discountPermille: 0, discountCents: 0 }],
+      },
+      { now: ISSUE },
+    );
+    const dpDraft = await createDownpaymentInvoice(o.orgId, { sourceType: "QUOTE", sourceId: quote.id, mode: "PERCENT", permille: 300 }, { now: ISSUE });
+    if (opts.skonto) await dbInternal.invoice.update({ where: { id: dpDraft.id }, data: { skonto1Permille: 20, skonto1Days: 30 }, select: { id: true } });
+    const dp = await finalizeInvoice(dpDraft.id, { now: ISSUE, actor: "tester" });
+    const final = async (at: Date) => {
+      const d = await createFinalInvoice(o.orgId, { sourceType: "QUOTE", sourceId: quote.id }, { now: at });
+      return finalizeInvoice(d.id, { now: at, actor: "tester" });
+    };
+    return { dp, final };
+  }
+
+  it("Rückbelastung einer Abschlagszahlung nach der Schlussrechnung: MANUAL_REQUIRED; vor der Schlussrechnung gebucht", async () => {
+    const o = await mkPostingOrg({ year: 2428, taxation: "SOLL", name: "Abschlag Rueck GmbH" });
+    // Vorher: Gegenbuchung vor der Schlussrechnung bucht normal (Rückumbuchung auf „nicht fällig“ ist dann richtig).
+    const early = await dpSetup(o);
+    const p0 = await pay(o, early.dp.id, early.dp.grossTotalCents, PAID);
+    const r0 = await reversePayment(p0.recorded.id, { reason: "Rücklastschrift" }, { actor: "tester", orgId: o.orgId, now: new Date("2428-03-20T10:00:00.000Z") });
+    await run(o.orgId);
+    expect(await taskFor(o.orgId, "PAYMENT", r0.reversal.id)).toMatchObject({ status: "POSTED" });
+
+    const { dp, final } = await dpSetup(o);
+    const p1 = await pay(o, dp.id, dp.grossTotalCents, PAID);
+    await final(new Date("2428-04-02T10:00:00.000Z"));
+    const r1 = await reversePayment(p1.recorded.id, { reason: "Rücklastschrift" }, { actor: "tester", orgId: o.orgId, now: new Date("2428-04-10T10:00:00.000Z") });
+    await run(o.orgId);
+    expect(await taskFor(o.orgId, "PAYMENT", r1.reversal.id)).toMatchObject({
+      status: "BLOCKED",
+      reasonCode: "MANUAL_REQUIRED",
+      reasonText: "Rückbelastung oder Skonto auf einen Abschlag, der in einer Schlussrechnung (Soll) abgerechnet ist, von Hand buchen",
+    });
+    expect(await entriesFor(o.orgId, "PAYMENT", r1.reversal.id)).toHaveLength(0);
+  }, 60_000);
+
+  it("Skonto auf eine Abschlagszahlung nach der Schlussrechnung: MANUAL_REQUIRED", async () => {
+    const o = await mkPostingOrg({ year: 2428, taxation: "SOLL", name: "Abschlag Skonto GmbH" });
+    const { dp, final } = await dpSetup(o, { skonto: true });
+    await final(new Date("2428-03-03T10:00:00.000Z"));
+    const net = dp.grossTotalCents - Math.round(dp.grossTotalCents * 0.02);
+    const r = await pay(o, dp.id, net, PAID, { applySkonto: true });
+    expect(r.skontoPayment).toBeTruthy();
+    await run(o.orgId);
+    expect(await taskFor(o.orgId, "PAYMENT", r.recorded.id)).toMatchObject({ status: "BLOCKED", reasonCode: "MANUAL_REQUIRED" });
+    expect(await entriesFor(o.orgId, "PAYMENT", r.recorded.id)).toHaveLength(0);
+  }, 60_000);
 });
 
 describe("Ist-Versteuerung", () => {

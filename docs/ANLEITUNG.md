@@ -822,7 +822,7 @@ An Mollie gehen nur Betrag, Währung, die Bezeichnung „Rechnung <Nummer>", die
 
 ## 6i. DATEV-Export (`Einstellungen → DATEV`)
 
-Der Export erzeugt eine **Datei für deinen Steuerberater** (Buchungsstapel im DATEV-Format). Die Anwendung ist keine Buchhaltung, meldet nichts an DATEV und ruft nichts im Netz ab. Die Einrichtung stimmst du mit dem Steuerberater ab.
+Der Export erzeugt eine **Datei für deinen Steuerberater** (Buchungsstapel im DATEV-Format). Der Export selbst bucht nichts (die Vorerfassung steht unter Buchhaltung, verbindlich ist die Buchführung der Kanzlei), meldet nichts an DATEV und ruft nichts im Netz ab. Die Einrichtung stimmst du mit dem Steuerberater ab.
 
 ### Einrichten
 1. **Einstellungen:** Beraternummer, Mandantennummer, Sachkontenlänge, Wirtschaftsjahr, Debitoren (je Kunde ein Personenkonto oder ein Sammeldebitor), Bank- und Kassenkonto, optional Diktatkürzel. „Zahlungen exportieren“ ist **standardmäßig aus**: Bucht die Kanzlei die Zahlungen selbst aus dem Kontoauszug, würden Geldbuchungen doppelt entstehen. Beim Einschalten merkt sich die Anwendung den Zeitpunkt: Der erstmalige Export eines Monats enthält alle Zahlungen; Nachträge und Wiederholungen von Monaten, die vor dem Einschalten exportiert wurden, enthalten keine Zahlungen (Hinweis im Protokoll). Das Kassenkonto aus den Einstellungen nimmt Barzahlungen auf; Zahlungsarten ohne Kontenzuordnung (z. B. Karte) werden als Handbuchung gemeldet, nie auf die Bank gebucht.
@@ -851,7 +851,7 @@ Auch per REST (`/api/v1/DatevExport`, Scope `admin`, siehe [API.md](API.md)) und
 Der Buchhaltungskern bucht festgeschriebene **Ausgangsrechnungen, Gutschriften, Stornos, Zahlungen und Gegenbuchungen** in ein doppeltes Journal (Soll = Haben). Das ist eine **Vorerfassung, verbindlich ist die Buchführung der Kanzlei.** Die Anwendung bleibt ohne Einschalten unverändert; das Journal ersetzt weder den DATEV-Export noch die Arbeit des Steuerberaters. Eingangsrechnungen werden noch nicht gebucht.
 
 ### Einrichten (Assistent)
-Voraussetzung: DATEV-Einstellungen mit **bestätigter** Kontenzuordnung (siehe 6i). Der Assistent hat sechs Schritte:
+Voraussetzung: DATEV-Einstellungen (siehe 6i); die Bestätigung der Kontenzuordnung braucht erst das Einschalten. Der Assistent hat sechs Schritte:
 1. **Kontenrahmen:** SKR03 oder SKR04. Ist im DATEV-Bereich schon eine Vorlage übernommen, gilt dieser Rahmen und ist gesperrt. Die Kontenlänge kommt aus den DATEV-Einstellungen.
 2. **Beginn und Geschäftsjahre:** Buchführungsbeginn (Tag) und die Jahre bis heute. Je Jahr wählst du die **Versteuerung** (Soll oder Ist; ohne Vorgabe, nach Absprache mit dem Steuerberater) und die Vollständigkeit. Beginnt die Buchführung nicht am 1. Januar, gilt das erste Jahr als **unvollständig**, bis du die fehlende Zeit nacherfasst und die Vollständigkeit unter „Einstellungen → Buchhaltung“ mit Begründung bestätigt hast.
 3. **USt-Zeitraum:** monatlich oder vierteljährlich, Dauerfristverlängerung, Behandlung der Lieferanten (Kreditoren).
@@ -875,7 +875,8 @@ Was gebucht wird: Rechnung (Forderung an das Sammelkonto, Erlös und Umsatzsteue
 Eine Buchung wird nie geändert oder gelöscht. Korrekturen sind **Gegenbuchungen** (Storno) mit eigener Nummer, die auf die ursprüngliche Buchung verweisen. Jede Buchung steht mit einem Hash ihres Inhalts im Änderungsprotokoll; die **Kettenprüfung** (Einstellungen → Prüfung) rechnet das Journal nach (Soll = Haben, Nummern ohne Lücke, Inhalt gleich Protokoll) und meldet jeden Bruch.
 
 ### Gut zu wissen
-- Die Kennzahlen der USt-Voranmeldung an den Zeilen sind noch nicht am aktuellen Vordruck geprüft; stütze keine Meldung darauf. Bei Ist-Versteuerung klärst du den Meldezeitpunkt der Kennzahlen 43, 45 und 60 mit dem Steuerberater.
+- Die Kennzahlen der USt-Voranmeldung sind am Vordruckmuster USt 1 A 2026 geprüft (BMF 29.12.2025); ein neues Formularjahr ist erneut zu prüfen. Eine Voranmeldung erzeugt die Anwendung nicht. Bei Kleinunternehmern fehlt die Kennzahl 48. Bei Ist-Versteuerung trägt die Rechnungsbuchung die steuerfreien und nicht steuerbaren Umsätze (Kennzahlen 41, 43, 21, 45, 60) mit dem Rechnungsdatum; nach der Anleitung zum Vordruck gehören 43 und 21 in den Zeitraum der Leistung, 41 in den der Rechnung. Für 45 und 60 klärst du den Zeitpunkt mit dem Steuerberater.
+- Abschlagsrechnungen meldet das Journal bei Soll-Versteuerung erst zum Zahlungseingang (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG).
 - Das Anfangsjahr bleibt ohne Nacherfassung unvollständig; das Journal zeigt das.
 - Die Konten und Nummern sind ein Vorschlag; der Steuerberater nimmt sie ab. Siehe [LIMITATIONEN.md](LIMITATIONEN.md) „Buchhaltung“.
 

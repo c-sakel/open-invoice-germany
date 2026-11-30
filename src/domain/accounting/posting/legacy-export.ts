@@ -1,9 +1,9 @@
 /**
- * Markierung des Altexports (Spec 3.8, A5): Vorgaenge, die schon mit dem bisherigen DATEV-Export uebergeben wurden
+ * Markierung des Altexports: Vorgaenge, die schon mit dem bisherigen DATEV-Export uebergeben wurden
  * (`DatevExportItem` EXPORTED oder MANUAL, Schluessel `doc:<invoiceId>`/`pay:<paymentId>`), erhalten fuer ihre
  * Journalbuchungen sofort `JournalExportItem` LEGACY mit Verweis auf den Export. Solche Buchungen erscheinen in keinem
- * neuen Stapel. MANUAL zaehlt als uebergeben (Ruling 24b1): der Posten steht im Protokoll des Altexports und wird von der
- * Kanzlei von Hand gebucht; im Journal-Stapel waere er doppelt.
+ * neuen Stapel. MANUAL zaehlt als uebergeben: der Posten steht im Protokoll des Altexports und wird von der Kanzlei von
+ * Hand gebucht; im Journal-Stapel waere er doppelt.
  *
  * Zwei Richtungen, beide unter Org-Sperre (der Journal-Dienst nimmt sie als erste Anweisung):
  * - Buchen (Lauf): die neu geschriebenen Buchungen einer Herkunft werden markiert, wenn der Posten der Herkunft
@@ -68,7 +68,10 @@ export async function markLegacyExportWithinTx(
   return recordJournalExportItemsWithinTx(tx, orgId, "LEGACY", cross(entryIds, exportIds));
 }
 
-/** Aktive Ursprungsbuchungen (keine Generalumkehr) je Herkunftsschluessel; Zahlungen samt Umbuchung (Ist). */
+/**
+ * Buchungen je Herkunftsschluessel ausser Generalumkehrungen (auch stornierte Originale: der Stapel filtert je Herkunft);
+ * Zahlungen samt Umbuchung, Schlussrechnungen samt Umbuchung der Abschlagssteuer.
+ */
 async function entriesByKey(tx: Tx, orgId: string, keys: readonly string[]): Promise<Map<string, string[]>> {
   const invoiceIds: string[] = [];
   const paymentIds: string[] = [];
@@ -77,10 +80,12 @@ async function entriesByKey(tx: Tx, orgId: string, keys: readonly string[]): Pro
     else if (k.startsWith("pay:")) paymentIds.push(k.slice(4));
   }
   const or: Prisma.JournalEntryWhereInput[] = [];
-  if (invoiceIds.length > 0) or.push({ origin: "INVOICE", originId: { in: invoiceIds } });
+  // Belege samt Umbuchung der Abschlagssteuer einer Schlussrechnung (Soll), Zahlungen samt Umbuchung.
+  if (invoiceIds.length > 0) or.push({ origin: { in: ["INVOICE", "TAX_TRANSFER"] }, originId: { in: invoiceIds } });
   if (paymentIds.length > 0) or.push({ origin: { in: ["PAYMENT", "TAX_TRANSFER"] }, originId: { in: paymentIds } });
   const out = new Map<string, string[]>();
   if (or.length === 0) return out;
+  const invoiceSet = new Set(invoiceIds);
   const rows = await tx.journalEntry.findMany({
     where: { orgId, reversesEntryId: null, OR: or },
     select: { id: true, origin: true, originId: true },
@@ -88,7 +93,8 @@ async function entriesByKey(tx: Tx, orgId: string, keys: readonly string[]): Pro
   });
   for (const r of rows) {
     if (r.originId === null) continue;
-    const key = r.origin === "INVOICE" ? docItemKey(r.originId) : paymentItemKey(r.originId);
+    const isDoc = r.origin === "INVOICE" || (r.origin === "TAX_TRANSFER" && invoiceSet.has(r.originId));
+    const key = isDoc ? docItemKey(r.originId) : paymentItemKey(r.originId);
     out.set(key, [...(out.get(key) ?? []), r.id]);
   }
   return out;

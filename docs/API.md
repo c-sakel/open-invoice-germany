@@ -838,7 +838,7 @@ Journal und Konten der Vorerfassung, alle Endpunkte nur `GET` mit Scope `read` u
 | Endpunkt | Zweck |
 |---|---|
 | `GET /api/v1/Accounting/Status` | eingerichtet, eingeschaltet, Kontenrahmen, Beginn, USt-Zeitraum, Geschäftsjahre (Versteuerung, Vollständigkeit), Zahl fehlender Konten, Zähler der Buchungsaufgaben je Status |
-| `GET /api/v1/Accounting/JournalEntry?year&month&origin&limit&cursor` | Buchungen mit Zeilen (Konto, Soll/Haben, Cent, Steuerschlüssel, Kennzahl, Kunden-Snapshot), `number` (`Nummer/Jahr`), Herkunft, Storno-Verweise und `contentSha256`; `month` nur mit `year`; Antwort mit `total`, `limit`, `nextCursor` |
+| `GET /api/v1/Accounting/JournalEntry?year&month&origin&limit&cursor` | Buchungen mit Zeilen (Konto, Soll/Haben, Cent, Steuerschlüssel, Kennzahl, Kunden-Id (Snapshot)), `number` (`Nummer/Jahr`), Herkunft, Storno-Verweise und `contentSha256`; `month` nur mit `year`; Antwort mit `total`, `limit`, `nextCursor` |
 | `GET /api/v1/Accounting/JournalEntry/{id}` | eine Buchung (`404` bei fremder oder unbekannter Id) |
 | `GET /api/v1/Accounting/LedgerAccount?kind&includeArchived` | Konten |
 | `GET /api/v1/Accounting/BookingCategory?direction&includeArchived` | Buchungskategorien |
