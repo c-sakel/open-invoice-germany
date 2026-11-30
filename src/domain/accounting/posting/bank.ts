@@ -5,8 +5,10 @@
  * Kategoriebuchung (`planBankCategoryEntry`): Fluss DBIT = Ausgabe (OUT), CRDT = Einnahme (IN), dann derselbe Kern wie die
  * Handbuchung (`planCategoryLines`): Vorsteuer/Umsatzsteuer mit Kennzahl je Satz, Einnahme sofort fällig (Geldeingang,
  * auch bei Ist-Versteuerung), Privat/Steuerzahlung/Umbuchung ohne Steuerschlüssel.
- * - Richtung (D8): EXPENSE nur DBIT, INCOME nur CRDT, TAX und TRANSFER beide, Privat je Konto (Entnahme DBIT, Einlage CRDT);
- *   sonst `BANK_DIRECTION_MISMATCH`. ASSET (24d), archivierte oder kontolose Kategorien -> `CATEGORY_UNUSABLE`.
+ * - Richtung (D8): EXPENSE und ASSET (Anlagenkauf, Plan 24d D8) nur DBIT, INCOME nur CRDT, TAX und TRANSFER beide, Privat
+ *   je Konto (Entnahme DBIT, Einlage CRDT); sonst `BANK_DIRECTION_MISMATCH`. Archivierte oder kontolose Kategorien ->
+ *   `CATEGORY_UNUSABLE`. Anlagenkauf bucht wie eine Ausgabe: D Anlagekonto netto, D Vorsteuer, C Bank brutto; die Soll-Zeile
+ *   auf dem Anlagekonto ist danach Kandidat für ein Anlagegut (Hinweis „Anlagegut anlegen“ im Ergebnis der Zuordnung).
  * - Umbuchung (TRANSFER, Kategorie UMBUCHUNG): je Umsatz genau eine Geldbuchung gegen das Geldtransitkonto (D5):
  *   DBIT D Transit / C Bank, CRDT D Bank / C Transit. Das Gegenkonto bucht seinen Umsatz selbst; der Transit gleicht sich aus.
  *
