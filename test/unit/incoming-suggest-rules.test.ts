@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  entertainmentSplitHint,
   isForeignEuVatId,
   splitEntertainment,
   suggestAllocations,
@@ -171,6 +172,23 @@ describe("splitEntertainment", () => {
       { categoryKey: "BEWIRTUNG_ABZ", netCents: 700, taxCode: "NO_VST" },
       { categoryKey: "BEWIRTUNG_NICHT_ABZ", netCents: 300, taxCode: "NO_VST" },
     ]);
+  });
+});
+
+describe("entertainmentSplitHint", () => {
+  it("Hinweis, wenn Bewirtung nicht 70/30 geteilt ist", () => {
+    expect(entertainmentSplitHint([{ categoryKey: "BUEROBEDARF", netCents: 1000 }])).toBeNull();
+    expect(entertainmentSplitHint([{ categoryKey: "BEWIRTUNG_ABZ", netCents: 10000 }])).toBe("ENTERTAINMENT_UNSPLIT");
+    expect(entertainmentSplitHint(splitEntertainment({ categoryKey: "BEWIRTUNG_ABZ", netCents: 10001, taxCode: "VST19" }))).toBeNull();
+    expect(
+      entertainmentSplitHint([
+        { categoryKey: "BEWIRTUNG_ABZ", netCents: 6000 },
+        { categoryKey: "BEWIRTUNG_NICHT_ABZ", netCents: 4000 },
+      ]),
+    ).toBe("ENTERTAINMENT_UNSPLIT");
+    for (let net = 1; net < 2000; net += 13) {
+      expect(entertainmentSplitHint(splitEntertainment({ categoryKey: "BEWIRTUNG_ABZ", netCents: net, taxCode: "VST19" }))).toBeNull();
+    }
   });
 });
 

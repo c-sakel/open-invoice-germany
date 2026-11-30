@@ -63,6 +63,8 @@ export interface PlanIncomingPaymentInput {
   payment: IncomingPaymentRef;
   /** Belegtyp des Eingangsbelegs (CREDIT_NOTE = Erstattung vom Lieferanten). */
   docType: string;
+  /** Konto Verbindlichkeiten (`PAYABLES`); die Gegenzeile der Belegbuchung muss darauf stehen (offen gebucht). */
+  payablesAccount: number;
 }
 
 function fail(code: "VALIDATION" | "SKONTO_NOT_ALLOWED" | "OVERPAYMENT"): never {
@@ -336,6 +338,8 @@ export function planIncomingPayment(input: PlanIncomingPaymentInput): JournalEnt
   const parsed = parseBooking(booking, creditNote ? -1 : 1);
   const settles = booking.entryId;
   const counter = parsed.counter;
+  // Nur offen gebuchte Belege (Gegenzeile Verbindlichkeiten) bekommen Zahlungen; sofort bezahlt -> keine zweite Geldbuchung.
+  if (counter.accountNumber !== input.payablesAccount) fail("VALIDATION");
   // Offen = Gegenzeile − bisher ausgeglichen (Zahlungen + Skonti, Gegenbuchungen verrechnet), in Richtung Rechnung.
   const counterSigned = creditSigned(counter) * (creditNote ? -1 : 1);
   const settled = booking.settling.filter((l) => l.accountNumber === counter.accountNumber).reduce((s, l) => s + debitSigned(l), 0) * (creditNote ? -1 : 1);

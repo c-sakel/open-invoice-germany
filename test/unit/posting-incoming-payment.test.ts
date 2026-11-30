@@ -44,7 +44,7 @@ describe("planIncomingPayment: Zahlung", () => {
   it("Vollzahlung: Kreditor an Geld, alle Zeilen gleichen die Belegbuchung aus", () => {
     const m = booked([{ categoryKey: "BUEROBEDARF", netCents: 10000, taxCode: "VST19" }], 11900);
     const p = pay(11900);
-    const e = m.post(planIncomingPayment({ booking: m.ref(), payment: p, docType: "INVOICE" }));
+    const e = m.post(planIncomingPayment({ booking: m.ref(), payment: p, docType: "INVOICE", payablesAccount: ACC.payables }));
     expect(e.draft.origin).toBe("INCOMING_PAYMENT");
     expect(e.draft.originId).toBe(p.id);
     expect(e.draft.text).toBe("Zahlung Muster Bürobedarf GmbH RE-2442-001");
@@ -59,27 +59,27 @@ describe("planIncomingPayment: Zahlung", () => {
 
   it("Teilzahlungen bis zum offenen Betrag, danach Überzahlung abgelehnt", () => {
     const m = booked([{ categoryKey: "BUEROBEDARF", netCents: 10000, taxCode: "VST19" }], 11900);
-    m.post(planIncomingPayment({ booking: m.ref(), payment: pay(5000), docType: "INVOICE" }));
+    m.post(planIncomingPayment({ booking: m.ref(), payment: pay(5000), docType: "INVOICE", payablesAccount: ACC.payables }));
     expect(open(m)).toBe(6900);
-    expectCode(() => planIncomingPayment({ booking: m.ref(), payment: pay(6901), docType: "INVOICE" }), "OVERPAYMENT");
-    m.post(planIncomingPayment({ booking: m.ref(), payment: pay(6900), docType: "INVOICE" }));
+    expectCode(() => planIncomingPayment({ booking: m.ref(), payment: pay(6901), docType: "INVOICE", payablesAccount: ACC.payables }), "OVERPAYMENT");
+    m.post(planIncomingPayment({ booking: m.ref(), payment: pay(6900), docType: "INVOICE", payablesAccount: ACC.payables }));
     expect(open(m)).toBe(0);
-    expectCode(() => planIncomingPayment({ booking: m.ref(), payment: pay(1), docType: "INVOICE" }), "OVERPAYMENT");
+    expectCode(() => planIncomingPayment({ booking: m.ref(), payment: pay(1), docType: "INVOICE", payablesAccount: ACC.payables }), "OVERPAYMENT");
   });
 
   it("Gegenbuchung macht den Betrag wieder offen", () => {
     const m = booked([{ categoryKey: "BUEROBEDARF", netCents: 10000, taxCode: "VST19" }], 11900);
-    const e = m.post(planIncomingPayment({ booking: m.ref(), payment: pay(11900), docType: "INVOICE" }));
+    const e = m.post(planIncomingPayment({ booking: m.ref(), payment: pay(11900), docType: "INVOICE", payablesAccount: ACC.payables }));
     m.reverse(e.id);
     expect(open(m)).toBe(11900);
-    m.post(planIncomingPayment({ booking: m.ref(), payment: pay(11900), docType: "INVOICE" }));
+    m.post(planIncomingPayment({ booking: m.ref(), payment: pay(11900), docType: "INVOICE", payablesAccount: ACC.payables }));
     expect(open(m)).toBe(0);
   });
 
   it("Gutschrift: Erstattung vom Lieferanten mit getauschten Seiten", () => {
     const m = booked([{ categoryKey: "BUEROBEDARF", netCents: 10000, taxCode: "VST19" }], 11900, { docType: "CREDIT_NOTE" });
-    expectCode(() => planIncomingPayment({ booking: m.ref(), payment: pay(11901), docType: "CREDIT_NOTE" }), "OVERPAYMENT");
-    const e = m.post(planIncomingPayment({ booking: m.ref(), payment: pay(11900), docType: "CREDIT_NOTE" }));
+    expectCode(() => planIncomingPayment({ booking: m.ref(), payment: pay(11901), docType: "CREDIT_NOTE", payablesAccount: ACC.payables }), "OVERPAYMENT");
+    const e = m.post(planIncomingPayment({ booking: m.ref(), payment: pay(11900), docType: "CREDIT_NOTE", payablesAccount: ACC.payables }));
     expect(e.draft.text).toBe("Erstattung Muster Bürobedarf GmbH RE-2442-001");
     expect(strip(e.draft.lines)).toEqual([
       { a: ACC.payables, s: "C", c: 11900, kz: null, base: null, tc: null, cat: null },
@@ -88,11 +88,26 @@ describe("planIncomingPayment: Zahlung", () => {
     expect(open(m)).toBe(0);
   });
 
+  it("sofort bezahlt gebuchter Beleg (Gegenzeile Geldkonto) bekommt keine Zahlung", () => {
+    const m = new MemIncoming(
+      planIncomingEntry({
+        doc: doc(),
+        lines: [{ categoryKey: "BUEROBEDARF", netCents: 10000, taxCode: "VST19" }],
+        categories: skr03Categories(),
+        accounts: skr03Accounts(),
+        mode: "PAID",
+        moneyAccount: ACC.bank,
+        taxation: "SOLL",
+      }),
+    );
+    expectCode(() => planIncomingPayment({ booking: m.ref(), payment: pay(100), docType: "INVOICE", payablesAccount: ACC.payables }), "VALIDATION");
+  });
+
   it("ungültige Zahlungsangaben abgelehnt", () => {
     const m = booked([{ categoryKey: "BUEROBEDARF", netCents: 10000, taxCode: "VST19" }], 11900);
-    expectCode(() => planIncomingPayment({ booking: m.ref(), payment: pay(0, 0), docType: "INVOICE" }), "VALIDATION");
-    expectCode(() => planIncomingPayment({ booking: m.ref(), payment: pay(-1), docType: "INVOICE" }), "VALIDATION");
-    expectCode(() => planIncomingPayment({ booking: m.ref(), payment: { ...pay(100), moneyAccountNumber: 0 }, docType: "INVOICE" }), "VALIDATION");
+    expectCode(() => planIncomingPayment({ booking: m.ref(), payment: pay(0, 0), docType: "INVOICE", payablesAccount: ACC.payables }), "VALIDATION");
+    expectCode(() => planIncomingPayment({ booking: m.ref(), payment: pay(-1), docType: "INVOICE", payablesAccount: ACC.payables }), "VALIDATION");
+    expectCode(() => planIncomingPayment({ booking: m.ref(), payment: { ...pay(100), moneyAccountNumber: 0 }, docType: "INVOICE", payablesAccount: ACC.payables }), "VALIDATION");
   });
 });
 
@@ -100,7 +115,7 @@ describe("planIncomingPayment: Skonto", () => {
   it("2 % auf 19/7: Aufwand und Vorsteuer anteilig, centgenau, Rest nach größtem Bruchteil", () => {
     const m = booked(MIXED, MIXED_GROSS);
     // 2 % von 15.466 = 309; Anteile [238, 71] (Rest 1 an 19 %), Steuer 38 / 5
-    const e = m.post(planIncomingPayment({ booking: m.ref(), payment: pay(MIXED_GROSS - 309, 309), docType: "INVOICE" }));
+    const e = m.post(planIncomingPayment({ booking: m.ref(), payment: pay(MIXED_GROSS - 309, 309), docType: "INVOICE", payablesAccount: ACC.payables }));
     expect(strip(e.draft.lines)).toEqual([
       { a: ACC.payables, s: "D", c: 15466, kz: null, base: null, tc: null, cat: null },
       { a: ACC.bank, s: "C", c: 15157, kz: null, base: null, tc: null, cat: null },
@@ -123,7 +138,7 @@ describe("planIncomingPayment: Skonto", () => {
     ];
     for (let i = 0; i < 2; i++) {
       const m = booked(lines, 2380);
-      const e = m.post(planIncomingPayment({ booking: m.ref(), payment: pay(2377, 3), docType: "INVOICE" }));
+      const e = m.post(planIncomingPayment({ booking: m.ref(), payment: pay(2377, 3), docType: "INVOICE", payablesAccount: ACC.payables }));
       expect(strip(e.draft.lines).slice(2)).toEqual([
         { a: ACC.buero, s: "C", c: 2, kz: null, base: null, tc: "VST19", cat: "BUEROBEDARF" },
         { a: ACC.porto, s: "C", c: 1, kz: null, base: null, tc: "VST19", cat: "PORTO" },
@@ -131,15 +146,18 @@ describe("planIncomingPayment: Skonto", () => {
     }
   });
 
-  it("nicht abziehbare Vorsteuer: Skonto ganz gegen den Aufwand", () => {
+  it("nicht abziehbare Vorsteuer (19 % und 7 %): Skonto ganz gegen den Aufwand", () => {
     const m = booked([{ categoryKey: "GESCHENKE_NICHT_ABZ", netCents: 5000, taxCode: "VST_NICHT_ABZ" }], 5950);
-    const e = m.post(planIncomingPayment({ booking: m.ref(), payment: pay(5831, 119), docType: "INVOICE" }));
+    const e = m.post(planIncomingPayment({ booking: m.ref(), payment: pay(5831, 119), docType: "INVOICE", payablesAccount: ACC.payables }));
     expect(strip(e.draft.lines).slice(2)).toEqual([{ a: ACC.geschenkNichtAbz, s: "C", c: 119, kz: null, base: null, tc: "VST_NICHT_ABZ", cat: "GESCHENKE_NICHT_ABZ" }]);
+    const m7 = booked([{ categoryKey: "GESCHENKE_NICHT_ABZ", netCents: 5000, taxCode: "VST_NICHT_ABZ7" }], 5350);
+    const e7 = m7.post(planIncomingPayment({ booking: m7.ref(), payment: pay(5243, 107), docType: "INVOICE", payablesAccount: ACC.payables }));
+    expect(strip(e7.draft.lines).slice(2)).toEqual([{ a: ACC.geschenkNichtAbz, s: "C", c: 107, kz: null, base: null, tc: "VST_NICHT_ABZ7", cat: "GESCHENKE_NICHT_ABZ" }]);
   });
 
   it("§ 13b: Umsatzsteuer und Vorsteuer um denselben Betrag gemindert, Basis negativ", () => {
     const m = booked([{ categoryKey: "FREMDLEISTUNG_13B_EU", netCents: 100000, taxCode: "RC13B_EU" }], 100000);
-    const e = m.post(planIncomingPayment({ booking: m.ref(), payment: pay(98000, 2000), docType: "INVOICE" }));
+    const e = m.post(planIncomingPayment({ booking: m.ref(), payment: pay(98000, 2000), docType: "INVOICE", payablesAccount: ACC.payables }));
     expect(strip(e.draft.lines).slice(2)).toEqual([
       { a: ACC.fremd, s: "C", c: 2000, kz: null, base: null, tc: "RC13B_EU", cat: "FREMDLEISTUNG_13B_EU" },
       { a: ACC.rcOut, s: "D", c: 380, kz: "46", base: -2000, tc: "RC13B_EU", cat: null },
@@ -158,29 +176,29 @@ describe("planIncomingPayment: Skonto", () => {
       ],
       12400,
     );
-    expectCode(() => planIncomingPayment({ booking: eust.ref(), payment: pay(12000, 400), docType: "INVOICE" }), "SKONTO_NOT_ALLOWED");
-    eust.post(planIncomingPayment({ booking: eust.ref(), payment: pay(12400), docType: "INVOICE" }));
+    expectCode(() => planIncomingPayment({ booking: eust.ref(), payment: pay(12000, 400), docType: "INVOICE", payablesAccount: ACC.payables }), "SKONTO_NOT_ALLOWED");
+    eust.post(planIncomingPayment({ booking: eust.ref(), payment: pay(12400), docType: "INVOICE", payablesAccount: ACC.payables }));
     const cn = booked([{ categoryKey: "BUEROBEDARF", netCents: 10000, taxCode: "VST19" }], 11900, { docType: "CREDIT_NOTE" });
-    expectCode(() => planIncomingPayment({ booking: cn.ref(), payment: pay(11600, 300), docType: "CREDIT_NOTE" }), "SKONTO_NOT_ALLOWED");
+    expectCode(() => planIncomingPayment({ booking: cn.ref(), payment: pay(11600, 300), docType: "CREDIT_NOTE", payablesAccount: ACC.payables }), "SKONTO_NOT_ALLOWED");
   });
 
   it("mehrere Skonti kumulativ = eine Verteilung des Gesamtskontos, auch nach Gegenbuchung", () => {
     const single = booked(MIXED, MIXED_GROSS);
-    single.post(planIncomingPayment({ booking: single.ref(), payment: pay(0, 309), docType: "INVOICE" }));
+    single.post(planIncomingPayment({ booking: single.ref(), payment: pay(0, 309), docType: "INVOICE", payablesAccount: ACC.payables }));
     const target = balances(single.settlingLines());
 
     const split = booked(MIXED, MIXED_GROSS);
-    split.post(planIncomingPayment({ booking: split.ref(), payment: pay(7000, 150), docType: "INVOICE" }));
-    split.post(planIncomingPayment({ booking: split.ref(), payment: pay(8157, 159), docType: "INVOICE" }));
+    split.post(planIncomingPayment({ booking: split.ref(), payment: pay(7000, 150), docType: "INVOICE", payablesAccount: ACC.payables }));
+    split.post(planIncomingPayment({ booking: split.ref(), payment: pay(8157, 159), docType: "INVOICE", payablesAccount: ACC.payables }));
     const got = balances(split.settlingLines());
     for (const acc of [ACC.buero, ACC.literatur, ACC.vst19, ACC.vst7]) expect(got.get(acc)).toBe(target.get(acc));
     expect(open(split)).toBe(0);
 
     const rev = booked(MIXED, MIXED_GROSS);
-    const first = rev.post(planIncomingPayment({ booking: rev.ref(), payment: pay(1000, 151), docType: "INVOICE" }));
-    rev.post(planIncomingPayment({ booking: rev.ref(), payment: pay(2000, 7), docType: "INVOICE" }));
+    const first = rev.post(planIncomingPayment({ booking: rev.ref(), payment: pay(1000, 151), docType: "INVOICE", payablesAccount: ACC.payables }));
+    rev.post(planIncomingPayment({ booking: rev.ref(), payment: pay(2000, 7), docType: "INVOICE", payablesAccount: ACC.payables }));
     rev.reverse(first.id);
-    rev.post(planIncomingPayment({ booking: rev.ref(), payment: pay(MIXED_GROSS - 2000 - 309, 302), docType: "INVOICE" }));
+    rev.post(planIncomingPayment({ booking: rev.ref(), payment: pay(MIXED_GROSS - 2000 - 309, 302), docType: "INVOICE", payablesAccount: ACC.payables }));
     const afterRev = balances(rev.settlingLines());
     for (const acc of [ACC.buero, ACC.literatur, ACC.vst19, ACC.vst7]) expect(afterRev.get(acc)).toBe(target.get(acc));
     expect(open(rev)).toBe(0);
@@ -201,6 +219,7 @@ const POOL: { categoryKey: string; taxCode: string }[] = [
   { categoryKey: "FACHLITERATUR", taxCode: "VST7" },
   { categoryKey: "VERSICHERUNGEN", taxCode: "NO_VST" },
   { categoryKey: "GESCHENKE_NICHT_ABZ", taxCode: "VST_NICHT_ABZ" },
+  { categoryKey: "GESCHENKE_NICHT_ABZ", taxCode: "VST_NICHT_ABZ7" },
   { categoryKey: "FREMDLEISTUNG_13B_EU", taxCode: "RC13B_EU" },
   { categoryKey: "FREMDLEISTUNG_13B", taxCode: "RC13B_OTHER" },
   { categoryKey: "WARENEINKAUF", taxCode: "IGE19" },
@@ -255,7 +274,7 @@ describe("planIncomingPayment: Invarianten (Property-Test)", () => {
           const total = step >= 7 || rnd() < 0.3 ? remaining : 1 + int(remaining);
           const skonto = rnd() < 0.5 ? 0 : Math.min(total, int(Math.ceil(gross * 0.03)) + 1);
           const p = pay(total - skonto, skonto);
-          const e = m.post(planIncomingPayment({ booking: m.ref(), payment: p, docType: "INVOICE" }));
+          const e = m.post(planIncomingPayment({ booking: m.ref(), payment: p, docType: "INVOICE", payablesAccount: ACC.payables }));
           active.push({ id: e.id, amount: p.amountCents, skonto: p.skontoCents });
           if (skonto > 0) reversedSinceSkonto = false;
         }
@@ -279,7 +298,7 @@ describe("planIncomingPayment: Invarianten (Property-Test)", () => {
           expect(got.kz.size).toBe(0);
         } else {
           const single = booked(lines, gross);
-          single.post(planIncomingPayment({ booking: single.ref(), payment: pay(0, total), docType: "INVOICE" }));
+          single.post(planIncomingPayment({ booking: single.ref(), payment: pay(0, total), docType: "INVOICE", payablesAccount: ACC.payables }));
           const want = corrections(single);
           if (reversedSinceSkonto) {
             for (const acc of new Set([...got.accounts.keys(), ...want.accounts.keys()])) {

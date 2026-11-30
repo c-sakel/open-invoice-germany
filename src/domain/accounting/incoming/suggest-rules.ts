@@ -11,6 +11,7 @@
  * Bewirtung (`BEWIRTUNG_ABZ`) wird in 70 % abzugsfähig / 30 % nicht abzugsfähig geteilt, Summen exakt.
  */
 import { mulDivRoundHalfUp } from "@/lib/money";
+import { AccountingError } from "@/domain/accounting/errors";
 import { EU_VAT_PREFIXES } from "@/lib/tax";
 import { taxCodeByValue, type TaxCode, type TaxCodeValue } from "@/domain/accounting/tax-code/codes";
 import { INCOMING_CATEGORY_DIRECTIONS, isSelfAssessed } from "@/domain/accounting/posting/incoming";
@@ -122,6 +123,22 @@ export function splitEntertainment<T extends { categoryKey: string; netCents: nu
   return [deductible, rest];
 }
 
+/**
+ * Hinweis „Bewirtung nicht geteilt“: steht `BEWIRTUNG_ABZ` im Beleg, muss der nicht abzugsfähige Teil (`BEWIRTUNG_NICHT_ABZ`)
+ * 30 % des Bewirtungsnettos betragen (Rundung: höchstens 1 Cent je Bewirtungszeile Abweichung). Sonst wäre die Bewirtung
+ * zu mehr als 70 % als Betriebsausgabe erfasst (§ 4 Abs. 5 Satz 1 Nr. 2 EStG). Nur Hinweis, kein Fehler.
+ */
+export function entertainmentSplitHint(lines: readonly { categoryKey: string; netCents: number }[]): "ENTERTAINMENT_UNSPLIT" | null {
+  const abz = lines.filter((l) => l.categoryKey === ENTERTAINMENT_KEY);
+  if (abz.length === 0) return null;
+  const nicht = lines.filter((l) => l.categoryKey === ENTERTAINMENT_NON_DEDUCTIBLE_KEY);
+  const a = abz.reduce((s, l) => s + l.netCents, 0);
+  const b = nicht.reduce((s, l) => s + l.netCents, 0);
+  const total = a + b;
+  const expected = total - mulDivRoundHalfUp(total, ENTERTAINMENT_DEDUCTIBLE_BASIS_POINTS, 10000);
+  return Math.abs(b - expected) <= abz.length + nicht.length ? null : "ENTERTAINMENT_UNSPLIT";
+}
+
 /** Kontierungsvorschlag (siehe Kopfkommentar). Leer, wenn weder Steuerzeilen noch Brutto vorliegen. */
 export function suggestAllocations(input: SuggestAllocationsInput): SuggestedAllocationLine[] {
   const usable = new Set(input.categories.filter((c) => !c.archived && INCOMING_CATEGORY_DIRECTIONS.has(c.direction)).map((c) => c.key));
@@ -149,7 +166,7 @@ export function suggestAllocations(input: SuggestAllocationsInput): SuggestedAll
       const known = history.get(t.rateBasisPoints);
       if (known) return lineFor(known.categoryKey, known.code, t.netCents, t.taxCents);
       const code = taxCodeByValue(taxCodeForRate(t.rateBasisPoints, t.category, input.doc.supplierVatId));
-      if (code === null) throw new Error("Steuerschlüssel fehlt in der Codeliste");
+      if (code === null) throw new AccountingError("VALIDATION");
       return lineFor(FALLBACK_CATEGORY_KEY, code, t.netCents, t.taxCents);
     });
   } else if (isCents(input.doc.grossCents) && input.doc.grossCents > 0) {
@@ -158,7 +175,7 @@ export function suggestAllocations(input: SuggestAllocationsInput): SuggestedAll
     else {
       // (3) Ohne Daten: eine Zeile Brutto mit VST19 zurückgerechnet.
       const vst19 = taxCodeByValue("VST19");
-      if (vst19 === null) throw new Error("Steuerschlüssel fehlt in der Codeliste");
+      if (vst19 === null) throw new AccountingError("VALIDATION");
       lines = [lineFromGross(FALLBACK_CATEGORY_KEY, vst19, gross)];
     }
   } else {

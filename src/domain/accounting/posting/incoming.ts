@@ -2,7 +2,7 @@
  * Buchungsregel Eingangsbeleg -> Journal (rein, ohne Datenbank). Aus der Kontierung (Kategorie, Netto, Steuerschlüssel,
  * Steuer je Zeile) entsteht ein Journal-Entwurf; Fehler als `AccountingError` mit festem Text.
  *
- * - Je Kontierungszeile: Soll Kategoriekonto Netto (nicht abziehbare Vorsteuer: Netto + Steuer), danach die Steuerzeilen:
+ * - Je Kontierungszeile: Soll Kategoriekonto Netto (nicht abziehbare Vorsteuer 19/7 %: Netto + Steuer), danach die Steuerzeilen:
  *   Vorsteuer 19/7 % (Kz 66); § 13b: Haben Umsatzsteuer § 13b mit Basis-Kz (46 bzw. 84) und Bemessungsgrundlage, Soll
  *   Vorsteuer § 13b (Kz 67); ig. Erwerb: Haben Umsatzsteuer ig. Erwerb (Kz 89/93 + Basis), Soll Vorsteuer ig. Erwerb (Kz 61);
  *   Einfuhrumsatzsteuer: Soll Vorsteuer EUSt (Kz 62), Betrag aus dem Beleg, Netto 0.
@@ -27,6 +27,16 @@ import { account, berlinDay, compact, flipLine, journalText, type SystemAccounts
 
 /** Kategorierichtungen, die auf einem Eingangsbeleg erlaubt sind. */
 export const INCOMING_CATEGORY_DIRECTIONS: ReadonlySet<string> = new Set(["EXPENSE", "ASSET", "TAX"]);
+
+/** Schlüssel mit nicht abziehbarer Vorsteuer (Steuer gehört zum Aufwand, keine Vorsteuerzeile); ausdrücklich benannt. */
+export const NON_DEDUCTIBLE_TAX_CODES: ReadonlySet<string> = new Set(["VST_NICHT_ABZ", "VST_NICHT_ABZ7"]);
+
+/** Nicht abziehbare Vorsteuer? Ein unbekannter Schlüssel mit Satz, aber ohne Steuerkonto, wird abgelehnt (nie raten). */
+export function isNonDeductible(code: TaxCode): boolean {
+  if (NON_DEDUCTIBLE_TAX_CODES.has(code.code)) return true;
+  if (code.taxAccountKey === null && code.rateBasisPoints > 0 && !code.directAmount) fail("VALIDATION");
+  return false;
+}
 
 /** Belegtypen, die als Eingangsbeleg gebucht werden (OTHER nie). */
 const BOOKABLE_DOC_TYPES: ReadonlySet<string> = new Set(["INVOICE", "RECEIPT", "CREDIT_NOTE", "OWN_RECEIPT"]);
@@ -98,7 +108,7 @@ export function isSelfAssessed(code: TaxCode): boolean {
 
 /**
  * Steuer einer Kontierungszeile in Cent.
- * - VST19/VST7/VST_NICHT_ABZ: `mulDivRoundHalfUp(netto, Satz, 10000)`; eine angegebene Steuer gilt, wenn sie höchstens
+ * - VST19/VST7/VST_NICHT_ABZ/VST_NICHT_ABZ7: `mulDivRoundHalfUp(netto, Satz, 10000)`; eine angegebene Steuer gilt, wenn sie höchstens
  *   `TAX_TOLERANCE_CENTS` abweicht (sonst `TAX_MISMATCH`). Netto 0 verlangt Steuer 0.
  * - § 13b/ig. Erwerb: immer gerechnet (der Beleg weist keine Steuer aus), eine Angabe wird nicht verwendet.
  * - VST0/NO_VST: 0 (Angabe über der Toleranz -> `TAX_MISMATCH`).
@@ -126,7 +136,7 @@ export function computeLineTax(line: Pick<IncomingAllocationLine, "netCents" | "
 }
 
 /**
- * Zahlungswirksamer Betrag einer Zeile (Beitrag zum Belegbrutto): Vorsteuer 19/7 % und nicht abziehbar = Netto + Steuer;
+ * Zahlungswirksamer Betrag einer Zeile (Beitrag zum Belegbrutto): Vorsteuer 19/7 % und nicht abziehbar (19/7 %) = Netto + Steuer;
  * VST0/NO_VST = Netto; § 13b/ig. Erwerb = Netto (Steuer schuldet der Empfänger selbst); EUST = Steuer.
  * `taxCents` = Ergebnis von `computeLineTax`.
  */
@@ -170,7 +180,7 @@ function allocationLines(
   const tax = computeLineTax(line, code);
   const payable = payableOf({ netCents: line.netCents, taxCents: tax }, code);
   const taxCode = code.code;
-  const nonDeductible = code.taxAccountKey === null && code.rateBasisPoints > 0; // VST_NICHT_ABZ
+  const nonDeductible = isNonDeductible(code);
   const expenseAmount = nonDeductible ? line.netCents + tax : line.netCents;
   // § 13b/ig. Erwerb mit Steuer 0 (Kleinstbetrag): keine Steuerzeilen, die Bemessungsgrundlage trägt die Aufwandszeile.
   const baseOnExpense = isSelfAssessed(code) && tax === 0 && code.vatKzBase !== null;

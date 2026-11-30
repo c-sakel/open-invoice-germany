@@ -33,6 +33,8 @@ describe("computeLineTax", () => {
     expect(computeLineTax({ netCents: 10000 }, code("VST19"))).toBe(1900);
     expect(computeLineTax({ netCents: 3333 }, code("VST7"))).toBe(233);
     expect(computeLineTax({ netCents: 5000 }, code("VST_NICHT_ABZ"))).toBe(950);
+    expect(computeLineTax({ netCents: 5000, taxCents: 350 }, code("VST_NICHT_ABZ7"))).toBe(350);
+    expectCode(() => computeLineTax({ netCents: 5000, taxCents: 950 }, code("VST_NICHT_ABZ7")), "TAX_MISMATCH");
     expect(computeLineTax({ netCents: 5 }, code("VST19"))).toBe(1);
   });
 
@@ -71,6 +73,7 @@ describe("payableOf", () => {
   it("zahlungswirksamer Beitrag je Schlüssel", () => {
     expect(payableOf({ netCents: 10000, taxCents: 1900 }, code("VST19"))).toBe(11900);
     expect(payableOf({ netCents: 5000, taxCents: 950 }, code("VST_NICHT_ABZ"))).toBe(5950);
+    expect(payableOf({ netCents: 5000, taxCents: 350 }, code("VST_NICHT_ABZ7"))).toBe(5350);
     expect(payableOf({ netCents: 5000, taxCents: 0 }, code("NO_VST"))).toBe(5000);
     expect(payableOf({ netCents: 100000, taxCents: 19000 }, code("RC13B_EU"))).toBe(100000);
     expect(payableOf({ netCents: 100000, taxCents: 7000 }, code("IGE7"))).toBe(100000);
@@ -125,11 +128,17 @@ describe("planIncomingEntry", () => {
     expectCode(() => plan([{ categoryKey: "BUEROBEDARF", netCents: 10000, taxCode: "VST19" }], { mode: "PAID", moneyAccount: null }), "VALIDATION");
   });
 
-  it("nicht abziehbare Vorsteuer: Steuer im Aufwand, keine Vorsteuerzeile", () => {
+  it("nicht abziehbare Vorsteuer 19 % und 7 %: Steuer im Aufwand, keine Vorsteuerzeile, Anteil 0", () => {
     const v = valid(plan([{ categoryKey: "GESCHENKE_NICHT_ABZ", netCents: 5000, taxCode: "VST_NICHT_ABZ" }], { doc: doc({ grossCents: 5950 }) }));
     expect(strip(v.lines)).toEqual([
       { a: ACC.geschenkNichtAbz, s: "D", c: 5950, kz: null, base: null, tc: "VST_NICHT_ABZ" },
       { a: ACC.payables, s: "C", c: 5950, kz: null, base: null, tc: null },
+    ]);
+    expect(v.lines[0].deductibleBasisPoints).toBe(0);
+    const v7 = valid(plan([{ categoryKey: "GESCHENKE_NICHT_ABZ", netCents: 5000, taxCode: "VST_NICHT_ABZ7", taxCents: 350 }], { doc: doc({ grossCents: 5350 }) }));
+    expect(strip(v7.lines)).toEqual([
+      { a: ACC.geschenkNichtAbz, s: "D", c: 5350, kz: null, base: null, tc: "VST_NICHT_ABZ7" },
+      { a: ACC.payables, s: "C", c: 5350, kz: null, base: null, tc: null },
     ]);
   });
 
@@ -147,8 +156,9 @@ describe("planIncomingEntry", () => {
       { a: ACC.vst19, s: "D", c: 570, kz: "66", base: null, tc: "VST19" },
       { a: ACC.payables, s: "C", c: 11901, kz: null, base: null, tc: null },
     ]);
-    expect(v.lines[0].deductibleBasisPoints).toBe(7000);
-    expect(v.lines[2].deductibleBasisPoints).toBe(3000);
+    // Abzugsfähiger Anteil je Zeile: die Teilung 70/30 geschieht über die Kategorien (abzugsfähig 10000, nicht abzugsfähig 0).
+    expect(v.lines[0].deductibleBasisPoints).toBe(10000);
+    expect(v.lines[2].deductibleBasisPoints).toBe(0);
   });
 
   it("§ 13b EU-Leistung: Kz 46 (Basis) / 47 (Steuer) / 67 (Vorsteuer), Steuer = Vorsteuer, Kreditor = Netto", () => {
