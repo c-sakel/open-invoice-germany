@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { canonicalJson, diffValues, parseCanonicalValues, sha256Hex, sourceHash, valuesSha256 } from "@/domain/accounting/report/canonical";
-import { describeValueKey } from "@/domain/accounting/report/snapshot";
+import { describeValueKey, formDeviation, formUnitOf } from "@/domain/accounting/report/snapshot";
 
 const sha = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
 
@@ -112,5 +112,32 @@ describe("describeValueKey", () => {
     expect(describeValueKey("ZM", "FR12345678901.L", null)).toMatchObject({ vatId: "FR12345678901", zmKind: "L" });
     expect(describeValueKey("ZM", "EL123456789.S", null)).toMatchObject({ vatId: "EL123456789", zmKind: "S" });
     expect(describeValueKey("ZM", "K:ZM_VAT_ID_MISSING.MISSING.L.RE-1", null)).toMatchObject({ clarification: "ZM_VAT_ID_MISSING" });
+  });
+});
+
+describe("formUnitOf / formDeviation", () => {
+  it("Bemessungsgrundlagen der USt-VA und ZM-Beträge in vollen Euro, Steuer, Rechenzeilen, EÜR und SVZ in Cent", () => {
+    expect(formUnitOf("USTVA", "Z13.Kz81", 2026)).toBe("EURO");
+    expect(formUnitOf("USTVA", "Z19.Kz41", 2026)).toBe("EURO");
+    expect(formUnitOf("USTVA", "Z30.Kz46", 2026)).toBe("EURO");
+    expect(formUnitOf("USTVA", "Z30.Kz47", 2026)).toBe("CENT");
+    expect(formUnitOf("USTVA", "Z13.Steuer", 2026)).toBe("CENT");
+    expect(formUnitOf("USTVA", "Z38.Kz66", 2026)).toBe("CENT");
+    expect(formUnitOf("USTVA", "Z50.Kz83", 2026)).toBe("CENT");
+    expect(formUnitOf("USTVA", "Z37", 2026)).toBe("CENT");
+    expect(formUnitOf("USTVA", "Kz81.Bemessung", null)).toBe("EURO");
+    expect(formUnitOf("USTVA", "Kz81.Steuer", null)).toBe("CENT");
+    expect(formUnitOf("ZM", "FR12345678901.L", null)).toBe("EURO");
+    expect(formUnitOf("ZM", "K:ZM_VAT_ID_MISSING.MISSING.L.RE-1", null)).toBe("CENT");
+    expect(formUnitOf("EUER", "Z15:ABZ", 2026)).toBe("CENT");
+    expect(formUnitOf("SVZ", "Kz38", null)).toBe("CENT");
+  });
+
+  it("Euro-Differenz nach Abschneiden der Cent wie in der Anzeige (Kz 81: 1.000,40 -> 1.000,90 ohne Wirkung)", () => {
+    expect(formDeviation("USTVA", { key: "Z13.Kz81", snapshotCents: 100_040, currentCents: 100_090, diffCents: 50 }, 2026)).toEqual({ unit: "EURO", formDiff: 0, affectsForm: false });
+    expect(formDeviation("USTVA", { key: "Z13.Kz81", snapshotCents: 100_090, currentCents: 100_100, diffCents: 10 }, 2026)).toEqual({ unit: "EURO", formDiff: 1, affectsForm: true });
+    expect(formDeviation("USTVA", { key: "Z13.Kz81", snapshotCents: null, currentCents: -99, diffCents: -99 }, 2026)).toEqual({ unit: "EURO", formDiff: 0, affectsForm: false });
+    expect(formDeviation("USTVA", { key: "Z13.Steuer", snapshotCents: 19_000, currentCents: 19_001, diffCents: 1 }, 2026)).toEqual({ unit: "CENT", formDiff: 1, affectsForm: true });
+    expect(formDeviation("ZM", { key: "AT123456789.S", snapshotCents: 5_000, currentCents: 5_099, diffCents: 99 }, null)).toEqual({ unit: "EURO", formDiff: 0, affectsForm: false });
   });
 });

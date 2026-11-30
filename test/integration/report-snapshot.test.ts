@@ -23,7 +23,9 @@ import { getEuerReport } from "@/domain/accounting/report/euer/report";
 import { getZmReport } from "@/domain/accounting/report/zm/report";
 import { sourceHash } from "@/domain/accounting/report/canonical";
 import {
+  CENT_ONLY_TEXT,
   CORRECTION_NEEDED_TEXT,
+  SNAPSHOT_BLOCK_TEXT,
   getReportDeviation,
   getSnapshot,
   listSnapshots,
@@ -41,6 +43,17 @@ const NOW = new Date(`${Y}-03-02T10:00:00.000Z`);
 const day = (m: number, d: number) => berlinMidnight(Y, m, d);
 const sha = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
 const key = () => `snap-${randomUUID()}`;
+
+/** Fehlercode samt Detail (`SNAPSHOT_STATE:PERIOD_NOT_ENDED`). */
+const codeDetail = async (p: Promise<unknown>): Promise<string> => {
+  try {
+    await p;
+  } catch (e) {
+    if (e instanceof AccountingError) return [e.code, ...e.details].join(":");
+    return `OTHER:${String(e)}`;
+  }
+  return "OK";
+};
 
 const code = async (p: Promise<unknown>): Promise<string> => {
   try {
@@ -218,6 +231,8 @@ describe("USt-VA als übermittelt markieren", () => {
     expect(await code(mark(o.orgId, { kind: "USTVA", periodKey: "02", formYear: FORM, valuesSha256: feb.valuesSha256, idempotencyKey: firstKey }))).toBe("IDEMPOTENCY_CONFLICT");
     const jan = await vat(o.orgId, "01");
     expect(await code(mark(o.orgId, { kind: "USTVA", periodKey: "01", formYear: FORM, valuesSha256: jan.valuesSha256, idempotencyKey: firstKey }))).toBe("IDEMPOTENCY_CONFLICT");
+    // Gleicher Schlüssel und Hash, aber anderer Formularstand (ohne Formularjahr: Kennzahlansicht).
+    expect(await code(mark(o.orgId, { kind: "USTVA", periodKey: "01", valuesSha256: firstHash, idempotencyKey: firstKey }))).toBe("IDEMPOTENCY_CONFLICT");
     expect(await dbInternal.taxReportSnapshot.count({ where: { orgId: o.orgId, periodKey: "02" } })).toBe(0);
   });
 
@@ -229,7 +244,7 @@ describe("USt-VA als übermittelt markieren", () => {
     const r = await vat(o.orgId, "02");
     expect(r.complete).toBe(false);
     const before = await snapshotCount(o.orgId);
-    expect(await code(mark(o.orgId, { kind: "USTVA", periodKey: "02", formYear: FORM, valuesSha256: r.valuesSha256 }))).toBe("SNAPSHOT_STATE");
+    expect(await codeDetail(mark(o.orgId, { kind: "USTVA", periodKey: "02", formYear: FORM, valuesSha256: r.valuesSha256 }))).toBe("SNAPSHOT_STATE:CLARIFY");
     expect(await snapshotCount(o.orgId)).toBe(before);
   });
 
@@ -243,7 +258,11 @@ describe("USt-VA als übermittelt markieren", () => {
   it("zweimal parallel markieren -> ein Snapshot (Replay)", async () => {
     await book(o.orgId, 3, 3, sale19(5_000));
     const r = await vat(o.orgId, "03");
-    const calls = [() => mark(o.orgId, { kind: "USTVA", periodKey: "03", formYear: FORM, valuesSha256: r.valuesSha256 }), () => mark(o.orgId, { kind: "USTVA", periodKey: "03", formYear: FORM, valuesSha256: r.valuesSha256 })];
+    const april = new Date(`${Y}-04-02T10:00:00.000Z`);
+    const calls = [
+      () => mark(o.orgId, { kind: "USTVA", periodKey: "03", formYear: FORM, valuesSha256: r.valuesSha256 }, april),
+      () => mark(o.orgId, { kind: "USTVA", periodKey: "03", formYear: FORM, valuesSha256: r.valuesSha256 }, april),
+    ];
     const [a, b] = await Promise.all(calls.map((f) => f()));
     expect(a.id).toBe(b.id);
     expect([a.replayed, b.replayed].sort()).toEqual([false, true]);
@@ -261,7 +280,7 @@ describe("USt-VA als übermittelt markieren", () => {
     ).toBe("VALIDATION");
     // Keine Dauerfristverlängerung: keine Sondervorauszahlung anzumelden.
     const svz = await getSpecialPrepayment(o.orgId, Y, { now: NOW });
-    expect(await code(mark(o.orgId, { kind: "SVZ", periodKey: "SVZ", valuesSha256: svz.valuesSha256 }))).toBe("SNAPSHOT_STATE");
+    expect(await codeDetail(mark(o.orgId, { kind: "SVZ", periodKey: "SVZ", valuesSha256: svz.valuesSha256 }))).toBe("SNAPSHOT_STATE:NOTHING_TO_REPORT");
 
     const other = await mkPostingOrg({ year: Y, name: "Fremde Firma Meldung" });
     expect(await code(getSnapshot(other.orgId, first.id))).toBe("NOT_FOUND");
@@ -272,6 +291,70 @@ describe("USt-VA als übermittelt markieren", () => {
 
     const off = await setupAccountingOrg({ year: Y, enabled: false, name: "Meldung aus" });
     expect(await code(mark(off.orgId, { kind: "USTVA", periodKey: "Q1", valuesSha256: r.valuesSha256 }))).toBe("NOT_ENABLED");
+  });
+});
+
+describe("Zeitraum und Vordruckwerte", () => {
+  it("Zeitraum nicht abgelaufen (im Januar: USt-VA Dezember und laufender Monat, ZM, EÜR) -> SNAPSHOT_STATE, Einstellungen bleiben frei", async () => {
+    const t = await mkPostingOrg({ year: Y, name: "Meldung zu früh" });
+    const jan = new Date(`${Y}-01-20T10:00:00.000Z`);
+    await setFiscalYearVat(t.orgId, Y, { vatPeriod: "MONTH", permanentExtension: false }, "tester", { now: jan });
+    await setZmPeriod(t.orgId, { zmPeriod: "MONTH" }, "tester", { now: jan });
+    for (const period of ["12", "01"]) {
+      const r = await getVatReturn(t.orgId, { year: Y, period, formYear: FORM, now: jan });
+      expect(r.complete).toBe(true);
+      expect(await codeDetail(mark(t.orgId, { kind: "USTVA", periodKey: period, formYear: FORM, valuesSha256: r.valuesSha256 }, jan))).toBe("SNAPSHOT_STATE:PERIOD_NOT_ENDED");
+    }
+    const zm = await getZmReport(t.orgId, { year: Y, period: "01", now: jan });
+    expect(await codeDetail(mark(t.orgId, { kind: "ZM", periodKey: "01", valuesSha256: zm.valuesSha256 }, jan))).toBe("SNAPSHOT_STATE:PERIOD_NOT_ENDED");
+    const euer = await getEuerReport(t.orgId, { year: Y, formYear: FORM, now: jan });
+    expect(await codeDetail(mark(t.orgId, { kind: "EUER", periodKey: "YEAR", formYear: FORM, valuesSha256: euer.valuesSha256 }, jan))).toBe("SNAPSHOT_STATE:PERIOD_NOT_ENDED");
+    // Letzter Tag des Monats (Berlin) zählt noch zum Zeitraum.
+    const lastDay = new Date(`${Y}-01-31T22:30:00.000Z`);
+    const r01 = await getVatReturn(t.orgId, { year: Y, period: "01", formYear: FORM, now: lastDay });
+    expect(await codeDetail(mark(t.orgId, { kind: "USTVA", periodKey: "01", formYear: FORM, valuesSha256: r01.valuesSha256 }, lastDay))).toBe("SNAPSHOT_STATE:PERIOD_NOT_ENDED");
+    expect(await snapshotCount(t.orgId)).toBe(0);
+    expect((await getFiscalYearVat(t.orgId, Y)).locked).toBe(false);
+    expect(SNAPSHOT_BLOCK_TEXT.PERIOD_NOT_ENDED).toContain("noch nicht abgelaufen");
+    // Erster Tag des Folgemonats (Berlin): markierbar.
+    const feb1 = new Date(`${Y}-01-31T23:30:00.000Z`);
+    expect(await mark(t.orgId, { kind: "USTVA", periodKey: "01", formYear: FORM, valuesSha256: r01.valuesSha256 }, feb1)).toMatchObject({ replayed: false });
+  });
+
+  it("Zeitraum vollständig vor dem Buchführungsbeginn -> SNAPSHOT_STATE", async () => {
+    const t = await mkPostingOrg({ year: Y, start: `${Y}-07-01`, name: "Meldung vor Beginn" });
+    const later = new Date(`${Y}-08-05T10:00:00.000Z`);
+    await setFiscalYearVat(t.orgId, Y, { vatPeriod: "MONTH", permanentExtension: false }, "tester", { now: later });
+    const r = await getVatReturn(t.orgId, { year: Y, period: "03", formYear: FORM, now: later });
+    expect(await codeDetail(mark(t.orgId, { kind: "USTVA", periodKey: "03", formYear: FORM, valuesSha256: r.valuesSha256 }, later))).toBe("SNAPSHOT_STATE:PERIOD_BEFORE_START");
+  });
+
+  it("Centabweichung ohne Vordruckwirkung (Bemessungsgrundlage volle Euro) -> nur Hinweis, Markieren = Replay; Euroänderung -> Berichtigung", async () => {
+    const t = await mkPostingOrg({ year: Y, name: "Meldung Cent" });
+    await setFiscalYearVat(t.orgId, Y, { vatPeriod: "MONTH", permanentExtension: false }, "tester", { now: NOW });
+    const igl = (cents: number): JournalLineDraft[] => [
+      { accountNumber: 1400, side: "D", amountCents: cents },
+      { accountNumber: 8125, side: "C", amountCents: cents, taxCode: "UST0_IGL", vatKz: "41", vatBaseCents: cents },
+    ];
+    await book(t.orgId, 1, 12, igl(100_040));
+    const r = await vat(t.orgId, "01");
+    const s1 = await mark(t.orgId, { kind: "USTVA", periodKey: "01", formYear: FORM, valuesSha256: r.valuesSha256 });
+
+    await book(t.orgId, 1, 13, igl(50));
+    const dev = await getReportDeviation(t.orgId, { kind: "USTVA", year: Y, periodKey: "01" }, { now: NOW });
+    expect(dev.differences).toEqual([
+      expect.objectContaining({ key: "Z19.Kz41", line: 19, kz: 41, diffCents: 50, unit: "EURO", formDiff: 0, affectsForm: false }),
+    ]);
+    expect(dev).toMatchObject({ correctionNeeded: false, notice: { code: "CENT_ONLY", text: CENT_ONLY_TEXT } });
+    const r2 = await vat(t.orgId, "01");
+    expect(await mark(t.orgId, { kind: "USTVA", periodKey: "01", formYear: FORM, valuesSha256: r2.valuesSha256 })).toMatchObject({ id: s1.id, replayed: true });
+
+    await book(t.orgId, 1, 14, igl(60));
+    const dev2 = await getReportDeviation(t.orgId, { kind: "USTVA", year: Y, periodKey: "01" }, { now: NOW });
+    expect(dev2.differences).toEqual([expect.objectContaining({ key: "Z19.Kz41", diffCents: 110, unit: "EURO", formDiff: 1, affectsForm: true })]);
+    expect(dev2.correctionNeeded).toBe(true);
+    const r3 = await vat(t.orgId, "01");
+    expect(await mark(t.orgId, { kind: "USTVA", periodKey: "01", formYear: FORM, valuesSha256: r3.valuesSha256 })).toMatchObject({ corrected: true, supersedesId: s1.id });
   });
 });
 
@@ -305,6 +388,7 @@ describe("EÜR, Sondervorauszahlung und ZM markieren", () => {
     );
     const dev = await getReportDeviation(s.orgId, { kind: "SVZ", year: Y, periodKey: "SVZ" }, { now: NOW });
     expect(dev.correctionNeeded).toBe(true);
+    expect(dev.sourceChanged).toBe(true);
     expect(dev.differences).toEqual([expect.objectContaining({ key: "Kz38", kz: 38, snapshotCents: 120_000, currentCents: 150_000, diffCents: 30_000 })]);
 
     const v2 = await getSpecialPrepayment(s.orgId, Y, { now: NOW });
@@ -342,13 +426,18 @@ describe("EÜR, Sondervorauszahlung und ZM markieren", () => {
     const dev = await getReportDeviation(z.orgId, { kind: "ZM", year: Y, periodKey: "01" }, { now: NOW });
     expect(dev.correctionNeeded).toBe(true);
     expect(dev.differences).toEqual([
-      expect.objectContaining({ key: "FR12345678901.L", vatId: "FR12345678901", zmKind: "L", snapshotCents: 50_000, currentCents: 70_000, diffCents: 20_000 }),
+      expect.objectContaining({ key: "FR12345678901.L", vatId: "FR12345678901", zmKind: "L", snapshotCents: 50_000, currentCents: 70_000, diffCents: 20_000, unit: "EURO", formDiff: 200 }),
     ]);
+    // Berichtigung der ZM mit Kennzeichen.
+    const r2 = await getZmReport(z.orgId, { year: Y, period: "01", now: NOW });
+    const corr = await mark(z.orgId, { kind: "ZM", periodKey: "01", valuesSha256: r2.valuesSha256 });
+    expect(corr).toMatchObject({ corrected: true, supersedesId: snap.id, values: { "FR12345678901.L": 70_000, Berichtigung: 1 } });
+    expect((await getReportDeviation(z.orgId, { kind: "ZM", year: Y, periodKey: "01" }, { now: NOW })).correctionNeeded).toBe(false);
 
     // Kz 41 ohne Rechnung (Handbuchung): Klärposten sperrt das Markieren.
     await book(z.orgId, 2, 5, igl(9_000));
     const feb = await getZmReport(z.orgId, { year: Y, period: "02", now: NOW });
     expect(feb.clarify.length).toBeGreaterThan(0);
-    expect(await code(mark(z.orgId, { kind: "ZM", periodKey: "02", valuesSha256: feb.valuesSha256 }))).toBe("SNAPSHOT_STATE");
+    expect(await codeDetail(mark(z.orgId, { kind: "ZM", periodKey: "02", valuesSha256: feb.valuesSha256 }, new Date(`${Y}-03-02T10:00:00.000Z`)))).toBe("SNAPSHOT_STATE:CLARIFY");
   });
 });
