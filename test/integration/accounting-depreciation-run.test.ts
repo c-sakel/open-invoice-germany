@@ -227,6 +227,13 @@ describe("Lauf: Vorschau veraltet, Zeitpunkt, Periode, Konto fehlt, Abgang, Stor
     const now = at("2479-01-15T08:00:00.000Z");
     const [ev] = await activeDepreciation(orgId, ids.x2);
     const input = { year: 2478, reason, idempotencyKey: key() };
+    // P9: Dezember des AfA-Jahres geschlossen -> PERIOD_CLOSED mit festem Hinweis, nichts geschrieben.
+    await closeMonth(orgId, 2478, 12);
+    const closed = await reverseDepreciation(orgId, ev!.id, { ...input, idempotencyKey: key() }, "tester", now).catch((e: unknown) => e);
+    expect(closed).toBeInstanceOf(AccountingError);
+    expect(closed).toMatchObject({ code: "PERIOD_CLOSED", details: ["Dezember des Jahres erst wieder öffnen"] });
+    expect(await dbInternal.assetEvent.count({ where: { orgId, kind: "REVERSAL" } })).toBe(0);
+    await reopenMonth(orgId, 2478, 12);
     const rev = await reverseDepreciation(orgId, ev!.id, input, "tester", now);
     expect(rev).toMatchObject({ eventId: ev!.id, replayed: false, date: "2478-12-31", shifted: false });
     expect(await linesOf(rev.reversalEntryId)).toEqual([
@@ -238,7 +245,7 @@ describe("Lauf: Vorschau veraltet, Zeitpunkt, Periode, Konto fehlt, Abgang, Stor
     expect(await activeDepreciation(orgId, ids.x2)).toEqual([]);
 
     // Replay, Konflikt, zweites Storno, Storno der Gegenbuchung, falsches Jahr, fremde und unbekannte Ereignisse.
-    expect((await reverseDepreciation(orgId, ev!.id, input, "tester", now)).replayed).toBe(true);
+    expect(await reverseDepreciation(orgId, ev!.id, input, "tester", now)).toMatchObject({ replayed: true, eventId: ev!.id, reversalEventId: rev.reversalEventId, reversalEntryId: rev.reversalEntryId, date: "2478-12-31", shifted: false });
     expect(await code(reverseDepreciation(orgId, ev!.id, { ...input, reason: "Andere Begründung hier" }, "tester", now))).toBe("IDEMPOTENCY_CONFLICT");
     expect(await code(reverseDepreciation(orgId, ev!.id, { ...input, idempotencyKey: key() }, "tester", now))).toBe("ASSET_STATE");
     expect(await code(reverseDepreciation(orgId, rev.reversalEventId, { ...input, idempotencyKey: key() }, "tester", now))).toBe("ASSET_STATE");
@@ -246,10 +253,13 @@ describe("Lauf: Vorschau veraltet, Zeitpunkt, Periode, Konto fehlt, Abgang, Stor
     expect(await code(reverseDepreciation(orgId, x1ev!.id, { ...input, year: 2479, idempotencyKey: key() }, "tester", now))).toBe("VALIDATION");
     expect(await code(reverseDepreciation(otherOrg, x1ev!.id, { ...input, idempotencyKey: key() }, "tester", now))).toBe("NOT_FOUND");
     expect(await code(reverseDepreciation(orgId, "gibt-es-nicht", { ...input, idempotencyKey: key() }, "tester", now))).toBe("NOT_FOUND");
+    expect(await code(reverseDepreciation(orgId, "", { ...input, idempotencyKey: key() }, "tester", now))).toBe("NOT_FOUND");
+    expect(await code(reverseDepreciation(orgId, "x".repeat(65), { ...input, idempotencyKey: key() }, "tester", now))).toBe("NOT_FOUND");
 
     // Folgejahr: Vorjahr fehlt -> ausgelassen.
     const p2479 = await previewDepreciation(orgId, 2479, at("2480-01-10T08:00:00.000Z"));
     expect(p2479.items.find((i) => i.assetId === ids.x2)).toMatchObject({ reason: "PRIOR_YEAR_MISSING", generation: null });
+    expect(p2479.blockers).toEqual(["PRIOR_YEAR_MISSING"]);
 
     // Neuer Lauf 2478: genau eine aktive AfA, Generation 1.
     const again = await previewAndRun(orgId, 2478, now);

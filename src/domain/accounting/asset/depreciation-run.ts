@@ -13,7 +13,8 @@
  *   ChangeLog `DEPRECIATION_RUN`/`RUN` {Jahr, Anzahl, Summe, Hash, Ereignisse}. Idempotenz: Lauf-Id = SHA-256 über Firma und
  *   Schlüssel; gleiche Eingabe -> gespeichertes Ergebnis (`replayed`), sonst `IDEMPOTENCY_CONFLICT`.
  * - `reverseDepreciation`: AfA-Ereignis der Firma (sonst 404), aktiv und Gut nicht abgegangen (Sammelposten ausgenommen, der
- *   Abgang mindert den Pool nicht), sonst `ASSET_STATE`. Generalumkehr der Buchung (Datum nach Spec 3.7) und Ereignis
+ *   Abgang mindert den Pool nicht), sonst `ASSET_STATE`; Dezember des AfA-Jahres offen (sonst `PERIOD_CLOSED` mit Hinweis
+ *   „Dezember des Jahres erst wieder öffnen“, damit der Neulauf möglich bleibt). Generalumkehr der Buchung (Datum nach Spec 3.7) und Ereignis
  *   `REVERSAL`; danach ist das Jahr erneut buchbar (nächste Generation). ChangeLog `FIXED_ASSET`/`DEPRECIATION_REVERSE`.
  *
  * Gebucht wird je Jahr der Planbetrag; fehlt eine AfA eines früheren Planjahres (z. B. nach Storno), wartet das Gut
@@ -75,6 +76,14 @@ const CANDIDATE_LIMIT = 1000;
 /** Grund, aus dem ein Anlagegut im Lauf nicht gebucht wird. */
 export type DepreciationSkipReason = "DISPOSED" | "CANCELLED" | "ALREADY_BOOKED" | "PRIOR_YEAR_MISSING" | "ACCOUNT_MISSING" | "OPENING_ENTRY_MISSING";
 
+/** Hindernis des Laufs: Fehlercode des ganzen Laufs oder `PRIOR_YEAR_MISSING` (einzelne Güter warten auf ein Vorjahr). */
+export type DepreciationBlocker = AccountingErrorCode | "PRIOR_YEAR_MISSING";
+
+/** Fester Hinweis (P9): Storno nur bei offenem Dezember des AfA-Jahres, damit ein Neulauf möglich bleibt. */
+export const DECEMBER_REOPEN_HINT = "Dezember des Jahres erst wieder öffnen";
+
+const eventIdSchema = z.string().min(1).max(64);
+
 export interface DepreciationPreviewItem {
   assetId: string;
   number: number;
@@ -112,8 +121,11 @@ export interface DepreciationPreview {
   totalCents: number;
   /** Buchungszeilen auf Anlagekonten ohne Anlagegut (Buchungstag bis 31.12. des Jahres, neueste zuerst, höchstens 1.000). */
   candidates: DepreciationCandidate[];
-  /** Was den Lauf jetzt verhindert (Fehlercodes); leer = buchbar. */
-  blockers: AccountingErrorCode[];
+  /**
+   * Was den Lauf jetzt verhindert (Fehlercodes) bzw. für einzelne Güter aufhält (`PRIOR_YEAR_MISSING`: AfA eines früheren
+   * Jahres fehlt, erst dieses Jahr laufen lassen); leer = alles buchbar.
+   */
+  blockers: DepreciationBlocker[];
   previewHash: string;
 }
 
@@ -248,8 +260,8 @@ function previewHashOf(year: number, items: readonly DepreciationPreviewItem[], 
   );
 }
 
-async function blockersWithinTx(tx: Tx, orgId: string, year: number, now: Date): Promise<AccountingErrorCode[]> {
-  const out: AccountingErrorCode[] = [];
+async function blockersWithinTx(tx: Tx, orgId: string, year: number, now: Date, items: readonly DepreciationPreviewItem[]): Promise<DepreciationBlocker[]> {
+  const out: DepreciationBlocker[] = [];
   try {
     assertNotAfterTomorrow(`${year}-12-31`, now);
   } catch (e) {
@@ -262,6 +274,7 @@ async function blockersWithinTx(tx: Tx, orgId: string, year: number, now: Date):
     if (!(e instanceof AccountingError)) throw e;
     out.push(e.code);
   }
+  if (items.some((i) => i.reason === "PRIOR_YEAR_MISSING")) out.push("PRIOR_YEAR_MISSING");
   return out;
 }
 
@@ -298,7 +311,7 @@ async function previewWithinTx(tx: Tx, orgId: string, year: number, now: Date): 
       count: booking.length,
       totalCents: booking.reduce((s, i) => s + i.amountCents, 0),
       candidates,
-      blockers: await blockersWithinTx(tx, orgId, year, now),
+      blockers: await blockersWithinTx(tx, orgId, year, now, items),
       previewHash: previewHashOf(year, items, candidates),
     },
     plans,
@@ -440,7 +453,9 @@ export async function runDepreciation(orgId: string, raw: unknown, actor: string
 
 /** Storno der AfA eines Anlageguts und Jahres (Generalumkehr + Ereignis REVERSAL); danach ist das Jahr erneut buchbar. */
 export async function reverseDepreciation(orgId: string, eventId: string, raw: unknown, actor: string, options: WriteOptions = {}): Promise<DepreciationReverseResult> {
-  if (typeof eventId !== "string" || eventId.length === 0 || eventId.length > 64) throw new NotFoundError(DEPRECIATION_NOT_FOUND);
+  const idCheck = eventIdSchema.safeParse(eventId);
+  if (!idCheck.success) throw new NotFoundError(DEPRECIATION_NOT_FOUND);
+  const targetId = idCheck.data;
   const input = parseOrValidation(() => depreciationReverseSchema.parse(raw));
   const who = cleanActor(actor);
   const now = resolveNow(options);
@@ -450,17 +465,17 @@ export async function reverseDepreciation(orgId: string, eventId: string, raw: u
     dbInternal.$transaction(async (tx) => {
       await lockOrganization(tx, orgId);
       await assertAccountingEnabledWithinTx(tx, orgId);
-      const target = await tx.assetEvent.findFirst({ where: { id: eventId, orgId }, select: { id: true, assetId: true } });
+      const target = await tx.assetEvent.findFirst({ where: { id: targetId, orgId }, select: { id: true, assetId: true } });
       if (!target) throw new NotFoundError(DEPRECIATION_NOT_FOUND);
       await lockRow(tx, "FixedAsset", target.assetId, orgId);
 
       const earlier = await tx.assetEvent.findFirst({ where: { id: reversalId, orgId }, select: EVENT_SELECT });
       if (earlier) {
-        if (earlier.kind !== "REVERSAL" || earlier.reversesEventId !== eventId || earlier.reason !== input.reason || earlier.journalEntryId === null) throw new AccountingError("IDEMPOTENCY_CONFLICT");
+        if (earlier.kind !== "REVERSAL" || earlier.reversesEventId !== targetId || earlier.reason !== input.reason || earlier.journalEntryId === null) throw new AccountingError("IDEMPOTENCY_CONFLICT");
         const rev = await tx.journalEntry.findFirstOrThrow({ where: { id: earlier.journalEntryId, orgId }, select: { bookingDate: true, reversesEntry: { select: { bookingDate: true } } } });
         const { asset, events } = await loadAssetWithinTx(tx, orgId, target.assetId);
         return {
-          eventId,
+          eventId: targetId,
           reversalEventId: earlier.id,
           reversalEntryId: earlier.journalEntryId,
           date: berlinDateKey(rev.bookingDate),
@@ -471,7 +486,7 @@ export async function reverseDepreciation(orgId: string, eventId: string, raw: u
       }
 
       const { asset, events } = await loadAssetWithinTx(tx, orgId, target.assetId);
-      const event = events.find((e) => e.id === eventId);
+      const event = events.find((e) => e.id === targetId);
       if (!event) throw new NotFoundError(DEPRECIATION_NOT_FOUND);
       if (event.kind !== "DEPRECIATION" || event.journalEntryId === null || event.year === null) throw new AccountingError("ASSET_STATE");
       if (event.year !== input.year) throw new AccountingError("VALIDATION");
@@ -480,6 +495,10 @@ export async function reverseDepreciation(orgId: string, eventId: string, raw: u
       // Abgang und Storno stehen auf dem gebuchten Restbuchwert; Sammelposten: der Abgang mindert den Pool nicht.
       if (active.some((e) => e.kind === "CANCEL")) throw new AccountingError("ASSET_STATE");
       if (asset.method !== "POOL" && active.some((e) => e.kind === "DISPOSAL")) throw new AccountingError("ASSET_STATE");
+      // P9: nur bei offenem Dezember des AfA-Jahres (sonst wanderte die Gegenbuchung in einen Folgemonat und der Neulauf
+      // des Jahres scheiterte an der geschlossenen Periode).
+      const december = await tx.accountingPeriod.findUnique({ where: { orgId_year_month: { orgId, year: event.year, month: 12 } }, select: { status: true } });
+      if (december?.status === "CLOSED") throw new AccountingError("PERIOD_CLOSED", [DECEMBER_REOPEN_HINT]);
 
       const rev = await reverseJournalEntryWithinTx(tx, orgId, event.journalEntryId, { actor: who, now, reason: input.reason });
       await tx.assetEvent.create({
