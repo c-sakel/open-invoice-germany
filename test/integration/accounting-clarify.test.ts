@@ -7,7 +7,7 @@ import { dbInternal } from "@/lib/db";
 import { berlinMidnight } from "@/lib/berlin-time";
 import { verifyChain } from "@/domain/changelog";
 import { AccountingError } from "@/domain/accounting/errors";
-import { closePeriod } from "@/domain/accounting/period";
+import { closePeriod, listPeriods } from "@/domain/accounting/period";
 import { reverseJournalEntry } from "@/domain/accounting/manual-entry";
 import { cancelInvoice } from "@/domain/invoice/cancel";
 import { runPostingTasks } from "@/domain/accounting/posting/runner";
@@ -278,8 +278,10 @@ describe("Im nächsten offenen Monat buchen", () => {
     const r = await bookInNextOpenMonth(o.orgId, t.id, ACTOR, { now: d("01-20") });
     expect(r.bookingDate.toISOString()).toBe(berlinMidnight(Y, 2, 1).toISOString());
 
+    // Offene Aufgabe mit Ausweichdatum Februar: Februar nicht schliessbar
+    expect(await code(closePeriod(o.orgId, Y, 2, ACTOR, { now: d("03-01") }))).toBe("PERIOD_OPEN_TASKS");
     // Februar geschlossen und nichts danach in Reichweite
-    await dbInternal.postingTask.update({ where: { id: t.id }, data: { status: "BLOCKED", reasonCode: "PERIOD_CLOSED", reasonText: "Fest" }, select: { id: true } });
+    await dbInternal.postingTask.update({ where: { id: t.id }, data: { status: "BLOCKED", reasonCode: "PERIOD_CLOSED", reasonText: "Fest", bookingDateOverride: null }, select: { id: true } });
     await closePeriod(o.orgId, Y, 2, ACTOR, { now: d("03-01") });
     expect(await code(bookInNextOpenMonth(o.orgId, t.id, ACTOR, { now: d("01-20") }))).toBe("NO_OPEN_PERIOD");
     expect((await full(t.id)).status).toBe("BLOCKED");
@@ -313,6 +315,13 @@ describe("Von Hand buchen", () => {
     expect((await full(pt.id)).journalEntryId).toBe(res.journalEntryId);
 
     await reverseJournalEntry(o.orgId, res.journalEntryId, { reason: "Falscher Betrag erfasst" }, ACTOR, { now: NOW });
+    // Storno der Handbuchung: Aufgabe wieder BLOCKED, sichtbar unter "Buchungen klären", Monat nicht schließbar
+    expect(await full(pt.id)).toMatchObject({ status: "BLOCKED", reasonCode: "MANUAL_REQUIRED", journalEntryId: null, resolution: null });
+    const listed = (await listClarifications(o.orgId)).items.find((i) => i.id === pt.id);
+    expect(listed).toMatchObject({ status: "BLOCKED", reasonCode: "MANUAL_REQUIRED" });
+    expect(listed?.actions).toContain("RESOLVE_MANUALLY");
+    for (const m of [1, 2]) await closePeriod(o.orgId, Y, m, ACTOR, { now: NOW });
+    expect(await code(closePeriod(o.orgId, Y, 3, ACTOR, { now: NOW }))).toBe("PERIOD_OPEN_TASKS");
     const again = await resolveManually(o.orgId, pt.id, { reason: "Neu von Hand gebucht", lines }, ACTOR, { now: NOW });
     expect(again.journalEntryId).not.toBe(res.journalEntryId);
     expect((await dbInternal.journalEntry.findUniqueOrThrow({ where: { id: again.journalEntryId }, select: { originKey: true } })).originKey).toBe(`PAYMENT:${p.recorded.id}#1`);
@@ -347,7 +356,14 @@ describe("Von Hand buchen", () => {
     expect(await code(resolveManually(o.orgId, it.id, { reason: "kurz", lines: bad }, ACTOR, { now: NOW }))).toBe("VALIDATION");
 
     const good = [bad[0], bad[1], { ...bad[2], vatBaseCents: 10000 }];
+    // Gewähltes Datum: nicht vor dem Belegdatum, nicht nach morgen (Berliner Tage)
+    expect(await code(resolveManually(o.orgId, it.id, { reason: "Rechnung in Fremdwährung", lines: good, date: `${Y}-03-03` }, ACTOR, { now: NOW }))).toBe("BOOKING_DATE_INVALID");
+    expect(await code(resolveManually(o.orgId, it.id, { reason: "Rechnung in Fremdwährung", lines: good, date: `${Y}-06-17` }, ACTOR, { now: NOW }))).toBe("BOOKING_DATE_INVALID");
+    expect((await full(it.id)).status).toBe("BLOCKED");
     const res = await resolveManually(o.orgId, it.id, { reason: "Rechnung in Fremdwährung", lines: good }, ACTOR, { now: NOW });
+    // Forderungszeile trägt den Kunden der Rechnung, übrige Zeilen nicht
+    const customers = await dbInternal.journalLine.findMany({ where: { entryId: res.journalEntryId }, orderBy: { lineNo: "asc" }, select: { customerId: true } });
+    expect(customers.map((c) => c.customerId)).toEqual([o.customerId, null, null]);
     const el = await dbInternal.journalLine.findMany({ where: { entryId: res.journalEntryId }, orderBy: { lineNo: "asc" }, select: { accountNumber: true, side: true, amountCents: true, vatKz: true, vatBaseCents: true, taxCode: true } });
     expect(el.map((l) => [l.accountNumber, l.side, l.amountCents, l.vatKz, l.vatBaseCents])).toEqual([
       [receivables, "D", inv.grossCents, null, null],
@@ -359,6 +375,12 @@ describe("Von Hand buchen", () => {
     expect(await full(pt.id)).toMatchObject({ status: "PENDING", reasonCode: null });
     await run(o.orgId);
     expect((await full(pt.id)).status).toBe("POSTED");
+
+    // Storno der Handbuchung: Rechnung gilt wieder als ungebucht, Aufgabe blockiert den Monat
+    await reverseJournalEntry(o.orgId, res.journalEntryId, { reason: "Kurs falsch angesetzt" }, ACTOR, { now: NOW });
+    expect(await full(it.id)).toMatchObject({ status: "BLOCKED", reasonCode: "MANUAL_REQUIRED" });
+    const march = (await listPeriods(o.orgId, { year: Y }))[2];
+    expect(march).toMatchObject({ blockedTasks: 1, unbookedDocuments: 1 });
 
     const ls = await logs(o.orgId, "POSTING_TASK");
     expect(ls.find((l) => l.action === "RESOLVE_MANUALLY")).toMatchObject({ entityId: it.id, actor: ACTOR });
@@ -445,6 +467,24 @@ describe("Abhängige Aufgaben erledigen", () => {
     expect(await full(pt.id)).toMatchObject({ status: "SKIPPED", reasonCode: "DISMISSED", resolution: "DISMISSED" });
     expect((await logs(o.orgId, "POSTING_TASK")).filter((l) => l.action === "DISMISS")).toHaveLength(2);
     await closePeriod(o.orgId, Y, 1, ACTOR, { now: d("03-01") });
+  }, 60_000);
+
+  it("Rechnung gebucht, Zahlung wartet noch -> Erledigen der Zahlung abgelehnt (erst erneut versuchen)", async () => {
+    const o = await org("Klaeren Abhaengig Gebucht");
+    const inv = await mkPostingInvoice(o, d("01-10"));
+    const p = await pay(o, inv.id, inv.grossCents, d("01-12"));
+    const it = await task(o, "INVOICE", inv.id);
+    await blockAs(it.id, "MANUAL_REQUIRED");
+    await run(o.orgId);
+    const pt = await task(o, "PAYMENT", p.recorded.id);
+    expect(pt).toMatchObject({ status: "BLOCKED", reasonCode: "DEPENDENCY" });
+    // Rechnung wird gebucht, die Freigabe der Zahlung ist (künstlich) noch nicht gelaufen
+    await dbInternal.postingTask.update({ where: { id: it.id }, data: { status: "PENDING", reasonCode: null, reasonText: null }, select: { id: true } });
+    await runPostingTasks({ orgId: o.orgId, now: NOW, limit: 1 });
+    expect((await full(it.id)).status).toBe("POSTED");
+    await blockAs(pt.id, "DEPENDENCY");
+    expect(await code(dismissTask(o.orgId, pt.id, { reason: "Zahlung wird nicht gebucht" }, ACTOR, { now: NOW }))).toBe("TASK_STATE");
+    expect((await full(pt.id)).status).toBe("BLOCKED");
   }, 60_000);
 });
 

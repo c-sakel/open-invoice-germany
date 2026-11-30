@@ -1,7 +1,8 @@
 /**
  * Buchungsperioden (Berliner Kalendermonate): schliessen (der Reihe nach), wieder oeffnen (Pflichtgrund, Nachtrag bei
  * uebergebenem Monat) und an die Kanzlei uebergeben. Jede Aenderung laeuft unter der Org-Sperre in einer Transaktion
- * und schreibt einen ChangeLog-Eintrag `ACCOUNTING_PERIOD` (CLOSE | REOPEN | HANDOVER). Schreiben nur ueber dbInternal
+ * und schreibt einen ChangeLog-Eintrag `ACCOUNTING_PERIOD` (CLOSE | REOPEN | HANDOVER). Schreiben nur bei eingerichteter
+ * und eingeschalteter Buchhaltung (NOT_SET_UP / NOT_ENABLED). Schreiben nur ueber dbInternal
  * (der geschuetzte Client sperrt AccountingPeriod). Ein Monat ohne Zeile gilt als offen.
  */
 import { ZodError } from "zod";
@@ -13,6 +14,8 @@ import { berlinMidnight, berlinParts } from "@/lib/berlin-time";
 import { appendChangeLog } from "@/domain/audit";
 import { periodCloseSchema, periodReopenSchema } from "@/schemas/accounting";
 import { AccountingError } from "./errors";
+import { parseManual } from "@/domain/incoming/update";
+import { berlinDayOfIso } from "./incoming/read";
 
 export const PERIOD_ENTITY = "ACCOUNTING_PERIOD";
 
@@ -78,11 +81,14 @@ interface TaskBucket {
   month: number;
 }
 
-/** Offene (PENDING/BLOCKED) Buchungsaufgaben mit Berliner Monat der Quelle (Rechnung issueDate, Zahlung paidAt). */
+/**
+ * Offene (PENDING/BLOCKED) Buchungsaufgaben mit Berliner Monat der Buchung: Ausweichdatum der Aufgabe
+ * (`bookingDateOverride`, "im nächsten offenen Monat buchen"), sonst Datum der Quelle (Rechnung issueDate, Zahlung paidAt).
+ */
 async function openTaskBuckets(client: Client, orgId: string): Promise<{ buckets: TaskBucket[]; unresolved: number }> {
   const tasks = await client.postingTask.findMany({
     where: { orgId, status: { in: ["PENDING", "BLOCKED"] } },
-    select: { origin: true, originId: true, status: true },
+    select: { origin: true, originId: true, status: true, bookingDateOverride: true },
   });
   const invoiceIds = tasks.filter((t) => t.origin === "INVOICE").map((t) => t.originId);
   const paymentIds = tasks.filter((t) => t.origin === "PAYMENT").map((t) => t.originId);
@@ -98,18 +104,22 @@ async function openTaskBuckets(client: Client, orgId: string): Promise<{ buckets
   const out: TaskBucket[] = [];
   let unresolved = 0;
   for (const t of tasks) {
-    const date = dates.get(`${t.origin}:${t.originId}`);
-    if (!date) {
+    const sourceDate = dates.get(`${t.origin}:${t.originId}`);
+    if (!sourceDate) {
       unresolved += 1; // Quelle nicht aufloesbar: nicht still ignorieren (Schliessen faellt sicher aus)
       continue;
     }
-    const { year, month } = berlinParts(date);
+    const { year, month } = berlinParts(t.bookingDateOverride ?? sourceDate);
     out.push({ status: t.status === "BLOCKED" ? "BLOCKED" : "PENDING", year, month });
   }
   return { buckets: out, unresolved };
 }
 
-/** Zahl ungebuchter Belege je Berliner Monat des Jahres (Index 0..11). Ab Buchfuehrungsbeginn, ohne Entwuerfe/Abgelehnte. */
+/**
+ * Zahl ungebuchter Belege je Berliner Monat des Jahres (Index 0..11). Ab Buchfuehrungsbeginn, ohne Entwuerfe/Abgelehnte.
+ * Rechnungen: ohne aktive Buchung (nicht gegengebucht), absichtlich uebergangene (Aufgabe SKIPPED) zaehlen nicht.
+ * Eingangsbelege: ungebucht, buchbarer Belegtyp, keine Dublette; Belegdatum aus der Datei oder der Erfassung von Hand.
+ */
 async function unbookedPerMonth(client: Client, orgId: string, year: number, start: Date | null): Promise<number[]> {
   const counts = new Array<number>(12).fill(0);
   const from = berlinMidnight(year, 1, 1);
@@ -124,10 +134,15 @@ async function unbookedPerMonth(client: Client, orgId: string, year: number, sta
     const booked = new Set<string>();
     for (const ids of chunks(invoices.map((i) => i.id))) {
       const entries = await client.journalEntry.findMany({
-        where: { orgId, origin: "INVOICE", reversesEntryId: null, originId: { in: ids } },
+        where: { orgId, origin: "INVOICE", reversesEntryId: null, reversedBy: { is: null }, originId: { in: ids } },
         select: { originId: true },
       });
       for (const e of entries) if (e.originId) booked.add(e.originId);
+      const skipped = await client.postingTask.findMany({
+        where: { orgId, origin: "INVOICE", status: "SKIPPED", originId: { in: ids } },
+        select: { originId: true },
+      });
+      for (const t of skipped) booked.add(t.originId);
     }
     for (const inv of invoices) {
       if (booked.has(inv.id)) continue;
@@ -136,11 +151,21 @@ async function unbookedPerMonth(client: Client, orgId: string, year: number, sta
   }
 
   const incoming = await client.incomingInvoice.findMany({
-    where: { orgId, bookedEntryId: null, status: { not: "REJECTED" }, issueDate: { gte: lower, lt: to } },
-    select: { issueDate: true },
+    where: {
+      orgId,
+      bookedEntryId: null,
+      status: { not: "REJECTED" },
+      docType: { not: "OTHER" },
+      duplicateOfId: null,
+      OR: [{ issueDate: { gte: lower, lt: to } }, { issueDate: null, manualJson: { not: null } }],
+    },
+    select: { issueDate: true, manualJson: true },
   });
   for (const inc of incoming) {
-    if (inc.issueDate) counts[berlinParts(inc.issueDate).month - 1] += 1;
+    const manual = inc.issueDate === null ? parseManual(inc.manualJson) : null;
+    const day = inc.issueDate ?? (manual ? berlinDayOfIso(manual.issueDate) : null);
+    if (!day || day.getTime() < lower.getTime() || day.getTime() >= to.getTime()) continue;
+    counts[berlinParts(day).month - 1] += 1;
   }
   return counts;
 }
@@ -205,6 +230,13 @@ export async function listPeriods(orgId: string, input: { year: number }): Promi
   return out;
 }
 
+/** Eingerichtet und eingeschaltet (REST/MCP rufen die Dienste direkt auf), sonst NOT_SET_UP bzw. NOT_ENABLED. */
+async function assertEnabledWithinTx(tx: Client, orgId: string): Promise<void> {
+  const s = await tx.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true, setupCompletedAt: true } });
+  if (!s || s.setupCompletedAt === null) throw new AccountingError("NOT_SET_UP");
+  if (!s.enabled) throw new AccountingError("NOT_ENABLED");
+}
+
 function parseOrThrow<T>(fn: () => T): T {
   try {
     return fn();
@@ -223,6 +255,7 @@ export async function closePeriod(orgId: string, year: number, month: number, ac
   return withChangeLogRetry(() =>
     dbInternal.$transaction(async (tx) => {
       await lockOrganization(tx, orgId);
+      await assertEnabledWithinTx(tx, orgId);
       const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { chart: true, bookkeepingStart: true } });
       if (!settings || settings.chart === null || settings.bookkeepingStart === null) throw new AccountingError("NOT_SET_UP");
       const start = berlinParts(settings.bookkeepingStart);
@@ -294,6 +327,7 @@ export async function reopenPeriod(
   await withChangeLogRetry(() =>
     dbInternal.$transaction(async (tx) => {
       await lockOrganization(tx, orgId);
+      await assertEnabledWithinTx(tx, orgId);
       const row = await tx.accountingPeriod.findUnique({
         where: { orgId_year_month: { orgId, year: v.year, month: v.month } },
         select: { id: true, status: true, handedOverAt: true },
@@ -334,6 +368,7 @@ export async function handOverPeriod(orgId: string, year: number, month: number,
   await withChangeLogRetry(() =>
     dbInternal.$transaction(async (tx) => {
       await lockOrganization(tx, orgId);
+      await assertEnabledWithinTx(tx, orgId);
       const row = await tx.accountingPeriod.findUnique({
         where: { orgId_year_month: { orgId, year: v.year, month: v.month } },
         select: { id: true, status: true },

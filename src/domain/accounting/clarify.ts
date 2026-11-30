@@ -13,10 +13,13 @@
  *   mit Lösung MANUAL; danach werden wartende Aufgaben freigegeben und der Altexport markiert. Erlaubt bei den Gründen
  *   `MANUAL_REQUIRED|DIFFERENZ|PRE_START_INVOICE|IST_CREDIT_AFTER_PAYMENT` und bei einer von Hand gelösten oder
  *   bestätigten Aufgabe, deren Buchung storniert wurde (neue Buchung `#n`; ist die Buchung noch aktiv: `DUPLICATE_ORIGIN`).
+ *   Der Storno einer solchen Buchung setzt die Aufgabe selbst wieder auf BLOCKED `MANUAL_REQUIRED` (manual-entry.ts).
+ *   Ein gewähltes Datum liegt zwischen Belegdatum und morgen (`BOOKING_DATE_INVALID`); Zeilen auf Forderungen bzw.
+ *   Verbindlichkeiten tragen den Kunden der Quelle.
  * - `previewIstCredit` / `confirmIstCredit`: nur `IST_CREDIT_AFTER_PAYMENT`; Vorschau und Buchung sind dieselbe Planung
- *   (`planIstCreditAfterTransfer`, Annahme D8), Lösung CONFIRMED. Optional prüft `confirmIstCredit` den Digest der Vorschau.
+ *   (`planIstCreditAfterTransfer`), Lösung CONFIRMED. Optional prüft `confirmIstCredit` den Digest der Vorschau.
  * - `dismissTask`: ohne Buchung erledigen (SKIPPED `DISMISSED`, Lösung DISMISSED) nur mit Begründung und nur bei den
- *   Gründen der Handbuchung.
+ *   Gründen der Handbuchung; eine wartende Aufgabe (DEPENDENCY) nur, wenn ihre Quelle ohne Buchung erledigt ist.
  */
 import { createHash } from "node:crypto";
 import { z, ZodError } from "zod";
@@ -35,6 +38,7 @@ import { isSystemKey } from "./chart/system-keys";
 import { ADD_ACCOUNT_RELEASE_REASONS, DISMISS_REASONS, MANUAL_RESOLVE_REASONS, clarifyActionsFor, clarifyGuide, type ClarifyAction } from "./clarify-texts";
 import { cleanJournalText, type JournalEntryDraft, type JournalLineDraft } from "./journal/draft";
 import { writeJournalEntryWithinTx } from "./journal/write";
+import { nextOpenMonthStartWithinTx } from "./journal/bookable";
 import { deriveKz } from "./posting/kz";
 import { planIstCreditAfterTransfer } from "./posting/ist-credit";
 import { resetPostingTaskWithinTx } from "./posting/reset-task";
@@ -412,25 +416,6 @@ export async function addMissingAccount(orgId: string, raw: MissingAccountReques
 // ---------------------------------------------------------------------------------------------------------------------
 // Im nächsten offenen Monat buchen
 
-/** 1. des ältesten nicht geschlossenen Berliner Monats nach dem Monat von `date` (Suche bis laufender Monat + 1). */
-async function nextOpenMonthStart(tx: Tx, orgId: string, date: Date, now: Date): Promise<Date> {
-  const orig = berlinParts(date);
-  const limit = berlinParts(now);
-  const limitIndex = limit.year * 12 + (limit.month - 1) + 1;
-  const closed = new Set(
-    (
-      await tx.accountingPeriod.findMany({
-        where: { orgId, status: "CLOSED", year: { gte: orig.year, lte: Math.floor(limitIndex / 12) } },
-        select: { year: true, month: true },
-      })
-    ).map((p) => p.year * 12 + (p.month - 1)),
-  );
-  let idx = orig.year * 12 + (orig.month - 1) + 1;
-  while (idx <= limitIndex && closed.has(idx)) idx += 1;
-  if (idx > limitIndex) throw new AccountingError("NO_OPEN_PERIOD");
-  return berlinMidnight(Math.floor(idx / 12), (idx % 12) + 1, 1);
-}
-
 export async function bookInNextOpenMonth(orgId: string, taskId: string, actor: string, options: Options = {}): Promise<{ bookingDate: Date }> {
   const id = checkedId(taskId);
   const who = cleanActor(actor);
@@ -442,7 +427,7 @@ export async function bookInNextOpenMonth(orgId: string, taskId: string, actor: 
       const task = await loadTaskWithinTx(tx, orgId, id);
       if (task.status !== "BLOCKED" || task.reasonCode !== "PERIOD_CLOSED") throw new AccountingError("TASK_STATE");
       const src = await sourceOf(tx, orgId, task);
-      const day = await nextOpenMonthStart(tx, orgId, src.date, now);
+      const day = await nextOpenMonthStartWithinTx(tx, orgId, src.date, now);
       const fiscalYear = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year: berlinParts(day).year } }, select: { id: true } });
       if (!fiscalYear) throw new AccountingError("FISCAL_YEAR_MISSING");
       if (!(await resetPostingTaskWithinTx(tx, orgId, task.id, { bookingDateOverride: day }))) throw new AccountingError("TASK_STATE");
@@ -499,6 +484,25 @@ async function finishPostedWithinTx(
   await releaseDependentTasksWithinTx(tx, orgId, narrowOrigin(task.origin), task.originId);
 }
 
+/** Sammelkonten, deren Zeilen den Kunden der Quelle tragen. */
+const PERSONAL_SYSTEM_KEYS: ReadonlySet<string> = new Set(["RECEIVABLES", "PAYABLES"]);
+
+/** Kunde der Quelle: Rechnung `customerId`, Zahlung `customerId` der Rechnung. */
+async function sourceCustomerId(tx: Tx, orgId: string, task: Pick<TaskRow, "origin" | "originId">): Promise<string | null> {
+  if (task.origin === "INVOICE") {
+    return (await tx.invoice.findFirst({ where: { id: task.originId, orgId }, select: { customerId: true } }))?.customerId ?? null;
+  }
+  const p = await tx.payment.findFirst({ where: { id: task.originId, invoice: { orgId } }, select: { invoice: { select: { customerId: true } } } });
+  return p?.invoice.customerId ?? null;
+}
+
+/** Gewähltes Buchungsdatum frühestens am Belegdatum, spätestens morgen (Berliner Kalendertage), sonst BOOKING_DATE_INVALID. */
+function assertManualBookingDay(bookingDay: Date, documentDay: Date, now: Date): void {
+  const today = berlinParts(now);
+  const latest = berlinMidnight(today.year, today.month, today.day + 1);
+  if (bookingDay.getTime() < documentDay.getTime() || bookingDay.getTime() > latest.getTime()) throw new AccountingError("BOOKING_DATE_INVALID");
+}
+
 export async function resolveManually(orgId: string, taskId: string, raw: ManualResolution, actor: string, options: Options = {}): Promise<ManualResolutionResult> {
   const id = checkedId(taskId);
   const input = parseOrThrow(resolveSchema, raw);
@@ -516,6 +520,8 @@ export async function resolveManually(orgId: string, taskId: string, raw: Manual
       const numbers = [...new Set(input.lines.map((l) => l.accountNumber))];
       const accounts = await tx.ledgerAccount.findMany({ where: { orgId, number: { in: numbers } }, select: { number: true, kind: true, systemKey: true, archived: true } });
       const byNumber = new Map(accounts.map((a) => [a.number, a]));
+      // Kunde der Quelle an Zeilen auf dem Forderungs-/Verbindlichkeiten-Sammelkonto (wie im Buchungslauf).
+      const customerId = await sourceCustomerId(tx, orgId, task);
       const lines: JournalLineDraft[] = input.lines.map((l) => {
         const acc = byNumber.get(l.accountNumber);
         if (!acc) throw new AccountingError("ACCOUNT_UNKNOWN");
@@ -531,12 +537,14 @@ export async function resolveManually(orgId: string, taskId: string, raw: Manual
           vatKz: kz.vatKz,
           vatBaseCents: kz.vatBaseCents,
           settlesEntryId: l.settlesEntryId ?? null,
+          customerId: acc.systemKey !== null && PERSONAL_SYSTEM_KEYS.has(acc.systemKey) ? customerId : null,
           text: l.text ?? null,
         };
       });
 
       const documentDate = berlinDay(src.date);
       const bookingDate = input.date !== undefined ? berlinDay(new Date(`${input.date}T12:00:00.000Z`)) : task.bookingDateOverride !== null ? berlinDay(task.bookingDateOverride) : documentDate;
+      if (input.date !== undefined) assertManualBookingDay(bookingDate, documentDate, now);
       const label = origin === "INVOICE" ? "Rechnung" : "Zahlung zu Rechnung";
       const draft: JournalEntryDraft = {
         origin,
@@ -660,8 +668,12 @@ export async function confirmIstCredit(orgId: string, taskId: string, actor: str
 
 const DISMISS_SET: ReadonlySet<string> = new Set(DISMISS_REASONS);
 
-/** Offene (PENDING/BLOCKED) Aufgaben der Vorgänge, auf die `task` wartet (Rechnung der Zahlung, Originalzahlung, korrigierte Rechnung, abgezogene Abschläge). */
-async function openSourceTaskCount(tx: Tx, orgId: string, task: TaskRow): Promise<number> {
+/**
+ * Darf eine wartende Aufgabe (DEPENDENCY) ohne Buchung erledigt werden? Nur wenn keiner der Vorgänge, auf die sie wartet
+ * (Rechnung der Zahlung, Originalzahlung, korrigierte Rechnung, abgezogene Abschläge), noch offen oder blockiert ist UND
+ * keiner eine aktive Buchung hat (dann gehört die Aufgabe gebucht: erneut versuchen).
+ */
+async function dependencyDismissible(tx: Tx, orgId: string, task: TaskRow): Promise<boolean> {
   const invoiceIds: string[] = [];
   const paymentIds: string[] = [];
   if (task.origin === "PAYMENT") {
@@ -678,8 +690,11 @@ async function openSourceTaskCount(tx: Tx, orgId: string, task: TaskRow): Promis
   const or: Prisma.PostingTaskWhereInput[] = [];
   if (invoiceIds.length > 0) or.push({ origin: "INVOICE", originId: { in: invoiceIds } });
   if (paymentIds.length > 0) or.push({ origin: "PAYMENT", originId: { in: paymentIds } });
-  if (or.length === 0) return 0;
-  return tx.postingTask.count({ where: { orgId, status: { in: ["PENDING", "BLOCKED"] }, OR: or } });
+  if (or.length === 0) return true;
+  if ((await tx.postingTask.count({ where: { orgId, status: { in: ["PENDING", "BLOCKED"] }, OR: or } })) > 0) return false;
+  for (const id of invoiceIds) if (await findActiveEntry(tx, orgId, "INVOICE", id)) return false;
+  for (const id of paymentIds) if (await findActiveEntry(tx, orgId, "PAYMENT", id)) return false;
+  return true;
 }
 
 export async function dismissTask(orgId: string, taskId: string, raw: { reason: string }, actor: string, options: Options = {}): Promise<{ id: string }> {
@@ -693,8 +708,8 @@ export async function dismissTask(orgId: string, taskId: string, raw: { reason: 
       await assertEnabledWithinTx(tx, orgId);
       const task = await loadTaskWithinTx(tx, orgId, id);
       if (task.status !== "BLOCKED" || task.reasonCode === null || !DISMISS_SET.has(task.reasonCode)) throw new AccountingError("TASK_STATE");
-      // Wartet die Aufgabe auf einen anderen Vorgang: erst erledigen, wenn dieser nicht mehr offen oder blockiert ist.
-      if (task.reasonCode === "DEPENDENCY" && (await openSourceTaskCount(tx, orgId, task)) > 0) throw new AccountingError("TASK_STATE");
+      // Wartet die Aufgabe auf einen anderen Vorgang: nur erledigen, wenn dieser ohne Buchung erledigt ist.
+      if (task.reasonCode === "DEPENDENCY" && !(await dependencyDismissible(tx, orgId, task))) throw new AccountingError("TASK_STATE");
       const res = await tx.postingTask.updateMany({
         where: { id: task.id, orgId, status: "BLOCKED" },
         data: { status: "SKIPPED", reasonCode: "DISMISSED", reasonText: POSTING_REASON_TEXT.DISMISSED, retryAfter: null, resolution: "DISMISSED", resolutionNote: reason },

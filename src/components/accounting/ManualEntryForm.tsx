@@ -1,5 +1,6 @@
 "use client";
 
+import { newUuid } from "@/lib/uuid";
 import Link from "next/link";
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -58,7 +59,7 @@ function defaultFlow(c: ManualCategoryOption | undefined, current: Flow): Flow {
 }
 
 function newKey(): string {
-  return crypto.randomUUID();
+  return newUuid();
 }
 
 /** Formular der Handbuchung: Kategorie (Richtung, Brutto, Steuerschlüssel, Geldkonto) oder Kontenpaar, Schnellwahl für Privatentnahme und -einlage. */

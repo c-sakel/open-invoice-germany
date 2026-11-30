@@ -5,7 +5,7 @@ import { formatCents } from "@/lib/money";
 import { inputDenseCls } from "@/components/forms/fields";
 import { Button } from "@/components/ui/Button";
 import { TAX_CODE_LIST } from "@/domain/accounting/tax-code/codes";
-import { TAX_CODE_LABEL, lineBalance, requiresVatBase, type ManualLineRow } from "./accounting-ui";
+import { TAX_CODE_LABEL, allowsVatBase, lineBalance, requiresVatBase, type ManualLineRow } from "./accounting-ui";
 
 export const EMPTY_LINE: ManualLineRow = { account: "", side: "D", amount: "", taxCode: "" };
 
@@ -13,7 +13,7 @@ interface Props {
   rows: readonly ManualLineRow[];
   onChange: (rows: ManualLineRow[]) => void;
   /** Konten des Kontenplans (Nummer, Name) als Auswahlvorschlag. */
-  accounts: readonly { number: number; name: string; systemKey?: string | null }[];
+  accounts: readonly { number: number; name: string; systemKey?: string | null; kind?: string | null }[];
   /** Buchungen, deren offenen Posten eine Zeile ausgleichen kann (nur bei Zahlungsaufgaben). */
   settleOptions?: readonly { id: string; label: string }[];
   disabled?: boolean;
@@ -24,7 +24,7 @@ export function ManualLinesEditor({ rows, onChange, accounts, settleOptions = []
   const listId = useId();
   const b = lineBalance(rows);
   const names = new Map(accounts.map((a) => [String(a.number), a.name]));
-  const accountInfo = new Map(accounts.map((a) => [String(a.number), a.systemKey]));
+  const accountInfo = new Map(accounts.map((a) => [String(a.number), a]));
   const set = (i: number, patch: Partial<ManualLineRow>) => onChange(rows.map((r, k) => (k === i ? { ...r, ...patch } : r)));
 
   return (
@@ -77,7 +77,7 @@ export function ManualLinesEditor({ rows, onChange, accounts, settleOptions = []
                   </select>
                 </td>
                 <td className="py-1 pr-2">
-                  {r.taxCode !== "" ? (
+                  {r.taxCode !== "" && allowsVatBase(accountInfo.get(r.account.trim())) ? (
                     <>
                       <input
                         aria-label={`Bemessungsgrundlage Zeile ${i + 1}`}
@@ -88,7 +88,7 @@ export function ManualLinesEditor({ rows, onChange, accounts, settleOptions = []
                         className={`${inputDenseCls} w-28 text-right`}
                         placeholder="Netto"
                       />
-                      <span className="mt-0.5 block text-xs text-ink-muted">{requiresVatBase(accountInfo.get(r.account.trim())) ? "Pflicht bei Umsatzsteuerzeilen" : "bei steuerfreien Erlösen Pflicht"}</span>
+                      <span className="mt-0.5 block text-xs text-ink-muted">{requiresVatBase(accountInfo.get(r.account.trim())?.systemKey) ? "Pflicht bei Umsatzsteuerzeilen" : "bei steuerfreien Erlösen Pflicht"}</span>
                     </>
                   ) : (
                     <span className="text-xs text-ink-muted">–</span>

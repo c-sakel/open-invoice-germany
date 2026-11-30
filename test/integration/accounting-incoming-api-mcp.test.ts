@@ -333,6 +333,23 @@ describe("Perioden und Klaerung (REST)", () => {
     expect((after.body.data as unknown as { month: number; status: string }[])[0]).toMatchObject({ month: 1, status: "CLOSED" });
   });
 
+  it("Buchhaltung eingerichtet, aber ausgeschaltet: Schliessen per REST -> 409 NOT_ENABLED, per MCP abgelehnt, nichts geschlossen", async () => {
+    const off = await setupAccountingOrg({ year: YEAR, name: "Eingang Api Aus" });
+    const offToken = (await createApiKey(off.orgId, { name: "Acc-Aus-W", scopes: ["read", "write"] })).token;
+    const rest = await call(PeriodCloseRoute.POST, "POST", {}, { body: { year: YEAR, month: 1 }, token: offToken });
+    expect(rest.status).toBe(409);
+    expect(rest.body.error?.reason).toBe("NOT_ENABLED");
+    orgStore.id = off.orgId;
+    try {
+      const r = await tool("close_accounting_period", { year: YEAR, month: 1 });
+      expect(r.isError).toBe(true);
+      expect(text(r)).toContain("NOT_ENABLED");
+    } finally {
+      orgStore.id = orgId;
+    }
+    expect(await dbInternal.accountingPeriod.count({ where: { orgId: off.orgId } })).toBe(0);
+  });
+
   it("es gibt kein Wiederoeffnen und keine Uebergabe per REST oder MCP", async () => {
     const fs = await import("node:fs");
     const dir = "src/app/api/v1/Accounting/Period";

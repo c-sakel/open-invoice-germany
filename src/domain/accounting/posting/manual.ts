@@ -247,7 +247,7 @@ function accountLines(input: AccountsInput, ctx: ManualContext): JournalLineDraf
   const debit = usableAccount(ctx.accounts, input.debitAccount);
   const credit = usableAccount(ctx.accounts, input.creditAccount);
   if (isTaxAccount(debit) || isTaxAccount(credit)) fail("VALIDATION");
-  // Ruling T4-Review: offene Posten laufen nur über Belege und Zahlungen (Sammelkonto = Summe der offenen Posten).
+  // Offene Posten laufen nur über Belege und Zahlungen (Sammelkonto = Summe der offenen Posten).
   if (isOpenItemAccount(debit) || isOpenItemAccount(credit)) fail("VALIDATION");
   return [
     { accountNumber: debit.number, side: "D", amountCents: input.amountCents },
