@@ -219,7 +219,7 @@ export async function processReceiptMissing(orgId: string, now: Date, enabled: S
     orgId,
     type: "RECEIPT_MISSING",
     title: `${total} ${total === 1 ? "Buchung" : "Buchungen"} ohne Beleg seit mindestens ${RECEIPT_MISSING_NOTIFY_DAYS} Tagen`,
-    link: "/bankabgleich",
+    link: "/buchhaltung/belege-fehlen",
     entityType: "RECEIPT_MISSING",
     entityId: orgId,
     dedupeKey: `RECEIPT_MISSING:${berlinDateKey(now)}`,

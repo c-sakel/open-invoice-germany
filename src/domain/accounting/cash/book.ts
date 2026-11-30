@@ -95,6 +95,8 @@ export async function createCashBook(orgId: string, raw: unknown, actor: string,
       if (!account) throw new AccountingError("ACCOUNT_UNKNOWN");
       if (account.systemKey === "CASH" && cashSetting !== null && cashSetting !== account.number) throw new AccountingError("CASH_ACCOUNT_MISMATCH");
       if (account.archived) throw new AccountingError("ACCOUNT_ARCHIVED");
+      // Geldtransit ist nie eine Kasse (sonst buchte jede Bank-Umbuchung die Kasse ohne Kassenbucheintrag, D11).
+      if (account.systemKey === "TRANSIT") throw new AccountingError("TRANSIT_ACCOUNT");
       if (!(account.kind === "MONEY" || account.systemKey === "CASH") || account.systemKey === "BANK" || account.iban !== null) throw new AccountingError("VALIDATION", [CASH_DETAIL.ACCOUNT_NOT_CASH_CAPABLE]);
       if (account.cashBook !== null) throw new AccountingError("VALIDATION", [CASH_DETAIL.ACCOUNT_IN_USE]);
       const sameName = await tx.cashBook.findFirst({ where: { orgId, name: input.name }, select: { id: true } });

@@ -32,6 +32,7 @@ import { journalText, type Taxation } from "../posting/journal-common";
 import { planDay, type BankDirection } from "../posting/bank";
 import { resolveBankMoneyAccount } from "./money-accounts";
 import { assertAllocationInvariantWithinTx } from "./invariant";
+import { assertCounterpartReservationWithinTx } from "./targets/category";
 import {
   ASSIGNMENT_ROW_SELECT,
   handlerForLine,
@@ -285,6 +286,15 @@ export async function assignBankTransaction(orgId: string, txId: string, raw: un
       // Ein Gegenumsatz höchstens einmal je Aufruf.
       const counterparts = input.assignments.flatMap((l) => (l.target === "CATEGORY" && l.counterpartTransactionId !== undefined ? [l.counterpartTransactionId] : []));
       if (new Set(counterparts).size !== counterparts.length) throw new AccountingError("COUNTERPART_INVALID");
+      // Gegenumsatz einer aktiven Umbuchung: nur deren Gegenseite (R-E3).
+      for (const l of input.assignments) {
+        await assertCounterpartReservationWithinTx(
+          tx,
+          orgId,
+          id,
+          l.target === "CATEGORY" ? { target: l.target, amountCents: l.amountCents, categoryKey: l.categoryKey, counterpartTransactionId: l.counterpartTransactionId } : { target: l.target, amountCents: l.amountCents },
+        );
+      }
 
       const moneyAccount = await resolveBankMoneyAccount(tx, orgId, bankTx.accountIban);
       const day = bankTx.bookingDate.toISOString().slice(0, 10);

@@ -10,6 +10,7 @@
  */
 import { lockOrganization, lockRow } from "@/lib/db-lock";
 import { assertAllocationInvariantWithinTx } from "@/domain/accounting/bank/invariant";
+import { INVARIANT_TEXT } from "@/domain/bank/errors";
 import type { Prisma, Payment } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { withChangeLogRetry } from "@/lib/chain-retry";
@@ -229,7 +230,8 @@ export async function reversePaymentWithinTx(
         select: { id: true },
       });
       // Invariante je Umsatz (allocatedCents = aktive Matches + Zuordnungen): bei Abweichung Rollback der ganzen Gegenbuchung.
-      await assertAllocationInvariantWithinTx(tx, opts.orgId, bankMatch.transactionId);
+      // Dauerhafte Abweichung -> fester Text ohne „neu laden“ (PaymentError = 409 in Rechnungsroute, REST, MCP und Bankabgleich).
+      await assertAllocationInvariantWithinTx(tx, opts.orgId, bankMatch.transactionId, () => new PaymentError(INVARIANT_TEXT));
     }
   }
 

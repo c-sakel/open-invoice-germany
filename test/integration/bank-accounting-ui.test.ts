@@ -282,7 +282,8 @@ describe("Actions: Belege fehlen", () => {
   it("Eigenbeleg aus dem Formular, verknüpft; gleicher Schlüssel = derselbe Beleg; Liste ohne die Buchung", async () => {
     const a = await actions();
     const txId = await mkAccountingTx(o, { amountCents: 5950, day: `${YEAR}-05-20`, direction: "DBIT" });
-    const asg = await assignBankTransaction(o.orgId, txId, { expectedAllocatedCents: 0, idempotencyKey: key(), assignments: [{ target: "CATEGORY", categoryKey: "BUEROBEDARF", amountCents: 5950 }] }, "tester", { now: NOW, createdBy: "user" });
+    // Eigenbeleg nur an einer Buchung ohne Vorsteuer (§ 15 Abs. 1 Nr. 1 UStG): Zuordnung mit NO_VST.
+    const asg = await assignBankTransaction(o.orgId, txId, { expectedAllocatedCents: 0, idempotencyKey: key(), assignments: [{ target: "CATEGORY", categoryKey: "BUEROBEDARF", amountCents: 5950, taxCode: "NO_VST" }] }, "tester", { now: NOW, createdBy: "user" });
     const assignmentId = asg.assignments[0]!.id;
     expect((await listMissingReceipts(o.orgId, { limit: 100 }, { now: NOW })).rows.map((r) => r.id)).toContain(assignmentId);
 

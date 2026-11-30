@@ -20,6 +20,8 @@ import { reverseJournalEntryWithinTx, writeJournalEntryWithinTx } from "../../jo
 import { planBankCategoryEntry } from "../../posting/bank";
 import type { ManualAccount, ManualCategory } from "../../posting/manual";
 import { resolveBankMoneyAccount } from "../money-accounts";
+import { lockRows } from "@/lib/db-lock";
+import { releaseReceiptsWithinTx } from "../../cash/entry";
 import type { AssignmentRow, TargetHandler, Tx } from "../assign-targets";
 
 type BankCategoryLine = Extract<BankAssignmentLineInput, { target: "CATEGORY" }>;
@@ -159,6 +161,36 @@ async function assertCounterpart(
   if ((await pairedElsewhere(tx, orgId, cp.id, own.id)) || (await pairedElsewhere(tx, orgId, own.id, cp.id))) throw new AccountingError("COUNTERPART_INVALID");
 }
 
+/**
+ * Gegenumsatz einer aktiven Umbuchung (R-E3): verweist eine aktive Zuordnung eines anderen Umsatzes auf `txId`, nimmt `txId`
+ * nur noch deren Gegenseite an — Kategorie der Richtung TRANSFER über denselben Betrag, ohne Gegenumsatz oder mit Rückverweis.
+ * Alles andere (Rechnung, Beleg, Kasse, andere Kategorie) -> `COUNTERPART_RESERVED`; der Transit bliebe sonst dauerhaft offen.
+ * Gelesen unter der Sperre von `txId` (die Umbuchung sperrt ihren Gegenumsatz ebenfalls).
+ */
+export async function assertCounterpartReservationWithinTx(
+  tx: Tx,
+  orgId: string,
+  txId: string,
+  line: { target: string; amountCents: number; categoryKey?: string | undefined; counterpartTransactionId?: string | undefined } | null,
+): Promise<void> {
+  const refs = await tx.bankAssignment.findMany({
+    where: { orgId, kind: "ASSIGN", undoneBy: { is: null }, counterpartTransactionId: txId, transactionId: { not: txId } },
+    select: { transactionId: true, amountCents: true },
+  });
+  if (refs.length === 0) return;
+  if (line === null || line.target !== "CATEGORY" || line.categoryKey === undefined) throw new AccountingError("COUNTERPART_RESERVED");
+  const category = await tx.bookingCategory.findFirst({ where: { orgId, key: line.categoryKey }, select: { direction: true } });
+  const fits = refs.some((r) => r.amountCents === line.amountCents && (line.counterpartTransactionId === undefined || line.counterpartTransactionId === r.transactionId));
+  if (category?.direction !== "TRANSFER" || !fits) throw new AccountingError("COUNTERPART_RESERVED");
+}
+
+/** Konto eines Kassenbuchs nie über eine Bank-Kategorie bebuchen (Kasse nur über das Kassenbuch, D11). */
+async function assertNotCashBookAccount(tx: Tx, orgId: string, accountNumber: number | null): Promise<void> {
+  if (accountNumber === null) return;
+  const hit = await tx.ledgerAccount.findFirst({ where: { orgId, number: accountNumber, cashBook: { isNot: null } }, select: { id: true } });
+  if (hit) throw new AccountingError("CASH_VIA_CASHBOOK");
+}
+
 /** Eigene Bankregel der Firma (fremde/unbekannte -> 404). */
 async function assertRule(tx: Tx, orgId: string, ruleId: string): Promise<void> {
   const rule = await tx.bankRule.findFirst({ where: { id: ruleId, orgId }, select: { id: true } });
@@ -183,6 +215,7 @@ export const categoryTarget: TargetHandler<BankCategoryLine> = {
       await assertCounterpart(tx, orgId, bankTx, line.counterpartTransactionId, line.amountCents, transferKeys);
     }
     if (line.ruleId !== undefined) await assertRule(tx, orgId, line.ruleId);
+    await assertNotCashBookAccount(tx, orgId, category?.accountNumber ?? null);
     const draft = planBankCategoryEntry({
       direction: bankTx.direction,
       amountCents: line.amountCents,
@@ -210,14 +243,15 @@ export const categoryTarget: TargetHandler<BankCategoryLine> = {
     const { categories } = await loadCategoryContext(ctx.tx, ctx.orgId);
     return effectiveTaxCode(categories.find((c) => c.key === line.categoryKey), line.taxCode) === row.taxCode;
   },
-  async undo(ctx, row: AssignmentRow) {
+  async undo(ctx, row: AssignmentRow, undoId) {
     if (row.journalEntryId === null) throw new AccountingError("ASSIGNMENT_STATE");
+    // Verknüpfte Belege (D6) zuerst sperren (D12: nach dem Umsatz, vor Kassen; eine Kategorie sperrt keine Kasse). Neue
+    // Verknüpfungen entstehen nur unter der Org-Sperre, die Liste ist also vollständig.
+    const linkedIds = (await ctx.tx.incomingInvoice.findMany({ where: { orgId: ctx.orgId, bookedEntryId: row.journalEntryId, bookingMode: "BANK" }, select: { id: true } })).map((l) => l.id);
+    await lockRows(ctx.tx, ctx.orgId, linkedIds.map((id) => ({ table: "IncomingInvoice" as const, id })));
     const res = await reverseJournalEntryWithinTx(ctx.tx, ctx.orgId, row.journalEntryId, { actor: ctx.actor, now: ctx.now, reason: ctx.reason });
-    // Verknüpfte Quittung (D6) lösen: der Beleg ist danach wieder ungebucht.
-    const linked = await ctx.tx.incomingInvoice.findMany({ where: { orgId: ctx.orgId, bookedEntryId: row.journalEntryId, bookingMode: "BANK" }, select: { id: true } });
-    if (linked.length > 0) {
-      await ctx.tx.incomingInvoice.updateMany({ where: { orgId: ctx.orgId, id: { in: linked.map((l) => l.id) }, bookedEntryId: row.journalEntryId }, data: { bookedEntryId: null, bookingMode: null } });
-    }
-    return { journalEntryId: res.id, bookingDate: res.bookingDate, shifted: res.shifted, changeLog: { unlinkedReceiptIds: linked.map((l) => l.id) } };
+    // Beleg lösen wie beim Kassenstorno: Buchungsfelder leeren, ChangeLog UNLINK am Beleg.
+    const released = await releaseReceiptsWithinTx(ctx.tx, ctx.orgId, row.journalEntryId, { actor: ctx.actor, now: ctx.now, mode: "BANK", ref: { assignmentId: row.id, undoAssignmentId: undoId } });
+    return { journalEntryId: res.id, bookingDate: res.bookingDate, shifted: res.shifted, changeLog: { unlinkedReceiptIds: released } };
   },
 };

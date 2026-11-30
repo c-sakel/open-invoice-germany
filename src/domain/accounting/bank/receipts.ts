@@ -44,7 +44,7 @@ import { RECEIPT_SUGGEST_DAYS } from "../constants";
 import { effectiveHeader, INCOMING_DOC_SELECT, INCOMING_ENTITY, isAccountingEnabled } from "../incoming/read";
 import { cleanActor, parseOrValidation, resolveNow, type WriteOptions } from "../incoming/allocation";
 import { assertAccountingEnabledWithinTx } from "../cash/book";
-import { assertNotFuture, assertReceiptLinkableWithinTx, type CashDirection } from "../cash/entry";
+import { assertNotFuture, assertReceiptLinkableWithinTx, journalHasInputTaxWithinTx, type CashDirection } from "../cash/entry";
 import { renderOwnReceiptPdf } from "./own-receipt-pdf";
 
 type Tx = Prisma.TransactionClient;
@@ -59,6 +59,8 @@ const SUGGEST_DOC_TYPES = ["INVOICE", "RECEIPT", "CREDIT_NOTE", "OWN_RECEIPT"] a
 
 /** Hinweis bei abweichendem Betrag (feste Zeile, die Oberfläche zeigt das erste Detail). */
 export const RECEIPT_MISMATCH_HINT = "Zuordnung zurücknehmen und Beleg kontiert buchen.";
+/** Hinweis, wenn ein Eigenbeleg an eine Buchung mit Vorsteuer soll. */
+export const RECEIPT_INPUT_TAX_HINT = "Zuordnung zurücknehmen und ohne Vorsteuer buchen.";
 
 const ASSIGNMENT_NOT_FOUND = "Zuordnung nicht gefunden.";
 const CASH_ENTRY_NOT_FOUND = "Kassenbucheintrag nicht gefunden.";
@@ -426,12 +428,13 @@ export interface ReceiptLinkResult {
   replayed: boolean;
 }
 
-/** Prüfung nach den Belegregeln der Kasse; ein abweichender Betrag trägt den festen Hinweis. */
-async function assertLinkable(tx: Tx, orgId: string, receiptId: string, direction: CashDirection, amountCents: number): Promise<void> {
+/** Prüfung nach den Belegregeln der Kasse (Eigenbeleg nie an einer Buchung mit Vorsteuer); ein abweichender Betrag trägt den festen Hinweis. */
+async function assertLinkable(tx: Tx, orgId: string, receiptId: string, direction: CashDirection, amountCents: number, journalEntryId: string): Promise<void> {
   try {
-    await assertReceiptLinkableWithinTx(tx, orgId, receiptId, direction, amountCents);
+    await assertReceiptLinkableWithinTx(tx, orgId, receiptId, direction, amountCents, { journalEntryId });
   } catch (e) {
     if (e instanceof AccountingError && e.code === "RECEIPT_AMOUNT_MISMATCH") throw new AccountingError("RECEIPT_AMOUNT_MISMATCH", [RECEIPT_MISMATCH_HINT]);
+    if (e instanceof AccountingError && e.code === "OWN_RECEIPT_INPUT_TAX") throw new AccountingError("OWN_RECEIPT_INPUT_TAX", [RECEIPT_INPUT_TAX_HINT]);
     throw e;
   }
 }
@@ -473,7 +476,7 @@ async function linkBank(tx: Tx, orgId: string, assignmentId: string, receiptId: 
   if (!a) throw new NotFoundError(ASSIGNMENT_NOT_FOUND);
   if (a.kind !== "ASSIGN" || a.target !== "CATEGORY" || a.undoneBy !== null || a.journalEntryId === null) throw new AccountingError("ASSIGNMENT_STATE");
   if (await existingLink(tx, orgId, a.journalEntryId, receiptId, "BANK")) return { incomingInvoiceId: receiptId, mode: "BANK", journalEntryId: a.journalEntryId, replayed: true };
-  await assertLinkable(tx, orgId, receiptId, a.transaction.direction === "CRDT" ? "IN" : "OUT", a.amountCents);
+  await assertLinkable(tx, orgId, receiptId, a.transaction.direction === "CRDT" ? "IN" : "OUT", a.amountCents, a.journalEntryId);
   await attach(tx, { orgId, receiptId, journalEntryId: a.journalEntryId, mode: "BANK", refKey: "assignmentId", refId: assignmentId, actor, now });
   return { incomingInvoiceId: receiptId, mode: "BANK", journalEntryId: a.journalEntryId, replayed: false };
 }
@@ -490,7 +493,7 @@ async function linkCash(tx: Tx, orgId: string, cashEntryId: string, receiptId: s
   if (!e) throw new NotFoundError(CASH_ENTRY_NOT_FOUND);
   if (e.kind !== "CATEGORY" || e.reversesCashEntryId !== null || e.reversedBy !== null) throw new AccountingError("ASSIGNMENT_STATE");
   if (await existingLink(tx, orgId, e.journalEntryId, receiptId, "CASH")) return { incomingInvoiceId: receiptId, mode: "CASH", journalEntryId: e.journalEntryId, replayed: true };
-  await assertLinkable(tx, orgId, receiptId, e.direction === "IN" ? "IN" : "OUT", e.amountCents);
+  await assertLinkable(tx, orgId, receiptId, e.direction === "IN" ? "IN" : "OUT", e.amountCents, e.journalEntryId);
   await attach(tx, { orgId, receiptId, journalEntryId: e.journalEntryId, mode: "CASH", refKey: "cashEntryId", refId: cashEntryId, actor, now });
   return { incomingInvoiceId: receiptId, mode: "CASH", journalEntryId: e.journalEntryId, replayed: false };
 }
@@ -534,7 +537,10 @@ interface LinkTarget {
   direction: ReceiptDirection;
 }
 
-/** Ziel der optionalen Verknüpfung vorab prüfen (der Firma, aktiv, ohne Beleg, Betrag, Ausgabe): nichts ablegen, wenn es nicht passt. */
+/**
+ * Ziel der optionalen Verknüpfung vorab prüfen (der Firma, aktiv, ohne Beleg, Betrag, Ausgabe, ohne Vorsteuer): nichts ablegen,
+ * wenn es nicht passt. Ein Eigenbeleg deckt nie Vorsteuer (`OWN_RECEIPT_INPUT_TAX`).
+ */
 async function preflightTarget(orgId: string, input: { assignmentId?: string | undefined; cashEntryId?: string | undefined }, amountCents: number): Promise<LinkTarget | null> {
   if (input.assignmentId !== undefined && input.cashEntryId !== undefined) throw new AccountingError("VALIDATION");
   let target: LinkTarget;
@@ -565,7 +571,25 @@ async function preflightTarget(orgId: string, input: { assignmentId?: string | u
   if (target.amountCents !== amountCents) throw new AccountingError("RECEIPT_AMOUNT_MISMATCH", [RECEIPT_MISMATCH_HINT]);
   const taken = await dbInternal.incomingInvoice.findFirst({ where: { orgId, bookedEntryId: journalEntryId }, select: { id: true } });
   if (taken !== null) throw new AccountingError("ASSIGNMENT_STATE");
+  if (await journalHasInputTaxWithinTx(dbInternal, orgId, journalEntryId)) throw new AccountingError("OWN_RECEIPT_INPUT_TAX", [RECEIPT_INPUT_TAX_HINT]);
   return target;
+}
+
+/** Kategorie der Zielbuchung (Bankzuordnung bzw. Kasseneintrag der Firma); ohne Ziel null. Fremd/unbekannt -> 404. */
+async function targetCategoryKey(orgId: string, input: { assignmentId?: string | undefined; cashEntryId?: string | undefined }): Promise<string | null> {
+  if (input.assignmentId !== undefined) {
+    const a = await dbInternal.bankAssignment.findFirst({ where: { id: input.assignmentId, orgId }, select: { categoryKey: true } });
+    if (!a) throw new NotFoundError(ASSIGNMENT_NOT_FOUND);
+    if (a.categoryKey === null) throw new AccountingError("ASSIGNMENT_STATE");
+    return a.categoryKey;
+  }
+  if (input.cashEntryId !== undefined) {
+    const e = await dbInternal.cashEntry.findFirst({ where: { id: input.cashEntryId, orgId }, select: { categoryKey: true } });
+    if (!e) throw new NotFoundError(CASH_ENTRY_NOT_FOUND);
+    if (e.categoryKey === null) throw new AccountingError("ASSIGNMENT_STATE");
+    return e.categoryKey;
+  }
+  return null;
 }
 
 export async function createOwnReceipt(orgId: string, raw: unknown, actor: string, options: WriteOptions = {}): Promise<OwnReceiptResult> {
@@ -575,15 +599,22 @@ export async function createOwnReceipt(orgId: string, raw: unknown, actor: strin
   if (!(await isAccountingEnabled(dbInternal, orgId))) throw new AccountingError("NOT_ENABLED");
   assertNotFuture(input.date, now);
 
-  const category = await dbInternal.bookingCategory.findFirst({ where: { orgId, key: input.categoryKey }, select: { name: true, archived: true } });
-  if (!category || category.archived) throw new AccountingError("CATEGORY_UNUSABLE");
   // Ziel nur nach Eingabe (Modus, Id); die Vorabprüfung folgt erst nach der Idempotenzprüfung (Replay nach Erfolg).
   if (input.assignmentId !== undefined && input.cashEntryId !== undefined) throw new AccountingError("VALIDATION");
   const target: Pick<LinkTarget, "mode" | "assignmentId" | "cashEntryId"> | null =
     input.assignmentId !== undefined ? { mode: "BANK", assignmentId: input.assignmentId } : input.cashEntryId !== undefined ? { mode: "CASH", cashEntryId: input.cashEntryId } : null;
+  // Zweck (Kategorie): bei Verknüpfung aus der Buchung (eine abweichende Angabe -> VALIDATION), sonst Pflichtangabe.
+  const bookedCategoryKey = await targetCategoryKey(orgId, input);
+  const categoryKey = bookedCategoryKey ?? input.categoryKey;
+  if (categoryKey === undefined) throw new AccountingError("VALIDATION");
+  if (bookedCategoryKey !== null && input.categoryKey !== undefined && input.categoryKey !== bookedCategoryKey) throw new AccountingError("VALIDATION");
+  const category = await dbInternal.bookingCategory.findFirst({ where: { orgId, key: categoryKey }, select: { name: true, archived: true } });
+  // Eine archivierte Kategorie nur, wenn die Buchung sie schon trägt.
+  if (!category || (category.archived && bookedCategoryKey === null)) throw new AccountingError("CATEGORY_UNUSABLE");
 
   const keyHash = createHash("sha256").update(`own-receipt:${orgId}:${input.idempotencyKey}`, "utf8").digest("hex");
-  const contentHash = canonicalSha({ d: input.date, a: input.amountCents, p: input.payee, r: input.reason, c: input.categoryKey, t: input.taxCode ?? null });
+  // `t` bleibt fest null (früher Steuerschlüssel; ein Eigenbeleg trägt keinen): gleiche Bytes und Dateinamen wie zuvor.
+  const contentHash = canonicalSha({ d: input.date, a: input.amountCents, p: input.payee, r: input.reason, c: categoryKey, t: null });
   const fileName = `eigenbeleg-${keyHash.slice(0, 12)}-${contentHash.slice(0, 12)}.pdf`;
   const reference = `EB-${keyHash.slice(0, 8).toUpperCase()}`;
 
@@ -648,7 +679,7 @@ export async function createOwnReceipt(orgId: string, raw: unknown, actor: strin
           action: "OWN_RECEIPT",
           actor: who,
           at: now,
-          diff: { date: input.date, grossCents: input.amountCents, categoryKey: input.categoryKey, taxCode: input.taxCode ?? null, reasonLength: input.reason.length, reference },
+          diff: { date: input.date, grossCents: input.amountCents, categoryKey, reasonLength: input.reason.length, reference },
         });
       },
     });

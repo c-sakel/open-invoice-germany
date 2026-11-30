@@ -13,7 +13,7 @@ import { appendChangeLog } from "@/domain/audit";
 import { canonicalize } from "@/domain/changelog";
 import { NotFoundError } from "@/domain/errors";
 import { AccountingError } from "@/domain/accounting/errors";
-import { computeLineTax, incomingTaxCode } from "@/domain/accounting/posting/incoming";
+import { assertOwnReceiptTaxCode, computeLineTax, incomingTaxCode } from "@/domain/accounting/posting/incoming";
 import { allocationSaveSchema } from "@/schemas/accounting-incoming";
 import { allocationBlockers, INCOMING_DOC_SELECT, INCOMING_ENTITY, isAccountingEnabled, loadIncomingCategories, usableIncomingCategory } from "./read";
 
@@ -90,6 +90,7 @@ export async function saveIncomingAllocation(orgId: string, id: string, raw: unk
       const lines: SavedAllocationLine[] = input.lines.map((l, i) => {
         if (!usableIncomingCategory(categories.get(l.categoryKey))) throw new AccountingError("CATEGORY_UNUSABLE");
         const code = incomingTaxCode(l.taxCode);
+        assertOwnReceiptTaxCode(row.docType, code);
         const taxCents = computeLineTax(l, code);
         const text = l.text !== undefined && l.text.length > 0 ? l.text : null;
         return { lineNo: i + 1, categoryKey: l.categoryKey, netCents: l.netCents, taxCode: code.code, taxCents, text };

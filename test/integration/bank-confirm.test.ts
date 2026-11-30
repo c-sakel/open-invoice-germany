@@ -270,14 +270,15 @@ describe("Bankabgleich: Sammelbestaetigung mit Skonto", () => {
 });
 
 describe("Bankabgleich: ignorieren und wieder oeffnen", () => {
-  it("Grund Pflicht (3..300); reopen nur aus IGNORED mit allocatedCents 0", async () => {
+  it("Grund Pflicht (3..500); ohne Buchhaltung ohne Grund-Code und ohne ChangeLog; reopen nur aus IGNORED mit allocatedCents 0", async () => {
     const txId = await mkBankTx(org, { amountCents: 1000, bookingDate: BOOK });
     await expect(ignoreBankTransaction(org.orgId, txId, { reason: "" }, opts)).rejects.toThrow();
-    await expect(ignoreBankTransaction(org.orgId, txId, { reason: "x".repeat(301) }, opts)).rejects.toThrow();
+    await expect(ignoreBankTransaction(org.orgId, txId, { reason: "x".repeat(501) }, opts)).rejects.toThrow();
     await expect(reopenBankTransaction(org.orgId, txId, opts)).rejects.toBeInstanceOf(BankAllocationError);
     const ig = await ignoreBankTransaction(org.orgId, txId, { reason: "Privatentnahme" }, opts);
     expect(ig.status).toBe("IGNORED");
     expect(ig.ignoredReason).toBe("Privatentnahme");
+    expect(await dbInternal.changeLog.count({ where: { orgId: org.orgId, entity: "BANK_TRANSACTION", entityId: txId } })).toBe(0);
     await expect(ignoreBankTransaction(other.orgId, txId, { reason: "Privatentnahme" }, opts)).rejects.toBeInstanceOf(NotFoundError);
     const re = await reopenBankTransaction(org.orgId, txId, opts);
     expect(re.status).toBe("OPEN");

@@ -68,6 +68,9 @@ export const ACCOUNTING_ERROR_CODES = [
   "SUPPLEMENT_NOT_ENABLED",
   "CASH_NOT_EMPTY",
   "CASH_ACCOUNT_MISMATCH",
+  "OWN_RECEIPT_INPUT_TAX",
+  "TRANSIT_ACCOUNT",
+  "COUNTERPART_RESERVED",
 ] as const;
 
 export type AccountingErrorCode = (typeof ACCOUNTING_ERROR_CODES)[number];
@@ -140,6 +143,9 @@ export const ACCOUNTING_ERROR_MESSAGES: Readonly<Record<AccountingErrorCode, str
   SUPPLEMENT_NOT_ENABLED: "Der Nachtragsimport ist nicht freigegeben.",
   CASH_NOT_EMPTY: "Das Kassenbuch kann nur bei einem Bestand von 0 archiviert werden.",
   CASH_ACCOUNT_MISMATCH: "Das Kassenkonto der DATEV-Einstellungen fehlt oder weicht vom Konto des Kassenbuchs ab.",
+  OWN_RECEIPT_INPUT_TAX: "Ein Eigenbeleg berechtigt nicht zum Vorsteuerabzug; ohne Vorsteuer buchen (Zuordnung zurücknehmen und neu zuordnen).",
+  TRANSIT_ACCOUNT: "Das Geldtransitkonto kann weder eine IBAN noch ein Kassenbuch erhalten.",
+  COUNTERPART_RESERVED: "Der Umsatz ist Gegenumsatz einer Umbuchung und kann nur als deren Gegenseite (Umbuchung, gleicher Betrag) zugeordnet werden.",
 };
 
 export class AccountingError extends Error {

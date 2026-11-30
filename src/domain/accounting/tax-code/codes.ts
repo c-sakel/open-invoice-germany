@@ -107,3 +107,13 @@ const BY_CODE = new Map<TaxCodeValue, TaxCode>(TAX_CODE_LIST.map((t) => [t.code,
 export function taxCodeByValue(value: string): TaxCode | null {
   return BY_CODE.get(value as TaxCodeValue) ?? null;
 }
+
+/**
+ * Bucht der Schlüssel abziehbare Vorsteuer (Kennzahl der Vorsteuer gesetzt: 19/7 %, § 13b, ig. Erwerb, EUSt)?
+ * Unbekannter Schlüssel oder null: nein. Ein Eigenbeleg ist keine Rechnung und trägt nie Vorsteuer (§ 15 Abs. 1 Nr. 1 UStG).
+ */
+export function deductsInputTax(value: string | null | undefined): boolean {
+  if (value === null || value === undefined) return false;
+  const code = taxCodeByValue(value);
+  return code !== null && code.side === "IN" && code.vatKzInput !== null;
+}

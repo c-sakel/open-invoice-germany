@@ -148,12 +148,21 @@ export async function getBalanceCheck(orgId: string, options: { now?: Date } = {
     else balancesOf.set(k, [b]);
   }
 
-  // Umbuchungen ohne Gegenseite (aktive Zuordnungen, nicht zurueckgenommen) je IBAN.
+  // Umbuchungen (aktive Zuordnungen, nicht zurueckgenommen); offen ist jede, deren Gegenseite fehlt.
   const transit = await dbInternal.bankAssignment.findMany({
     where: { orgId, kind: "ASSIGN", target: "CATEGORY", categoryKey: TRANSIT_CATEGORY_KEY, undoneBy: { is: null } },
     select: { transactionId: true, counterpartTransactionId: true, amountCents: true, transaction: { select: { accountIban: true, direction: true, bookingDate: true } } },
   });
-  const counterparts = new Set(transit.flatMap((t) => (t.counterpartTransactionId === null ? [] : [t.counterpartTransactionId])));
+  // Ein Paar ist geschlossen, wenn BEIDE Seiten eine aktive Umbuchung über denselben Betrag haben (R-E3): Verweist X auf Y,
+  // muss Y selbst als Umbuchung (ohne Gegenseite oder mit Rückverweis auf X) gebucht sein; sonst bleibt X offener Transit.
+  const byTx = new Map<string, (typeof transit)[number][]>();
+  for (const t of transit) byTx.set(t.transactionId, [...(byTx.get(t.transactionId) ?? []), t]);
+  const closed = (t: (typeof transit)[number]): boolean => {
+    if (t.counterpartTransactionId !== null) {
+      return (byTx.get(t.counterpartTransactionId) ?? []).some((o) => o.amountCents === t.amountCents && (o.counterpartTransactionId === null || o.counterpartTransactionId === t.transactionId));
+    }
+    return transit.some((o) => o.counterpartTransactionId === t.transactionId && o.amountCents === t.amountCents);
+  };
 
   const out: AccountBalanceCheck[] = [];
   for (const a of accounts) {
@@ -176,7 +185,7 @@ export async function getBalanceCheck(orgId: string, options: { now?: Date } = {
     let restCents = 0;
     for (const t of open) restCents += (t.direction === "CRDT" ? 1 : -1) * (t.amountCents - t.allocatedCents);
     const mine = transit.filter(
-      (t) => normalizeIban(t.transaction.accountIban) === a.iban && t.counterpartTransactionId === null && !counterparts.has(t.transactionId) && berlinDateKey(t.transaction.bookingDate) <= cutoff,
+      (t) => normalizeIban(t.transaction.accountIban) === a.iban && !closed(t) && berlinDateKey(t.transaction.bookingDate) <= cutoff,
     );
     let transitCents = 0;
     for (const t of mine) transitCents += (t.transaction.direction === "CRDT" ? 1 : -1) * t.amountCents;
