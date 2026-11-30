@@ -10,16 +10,35 @@ import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-sessio
 import { isSameOriginHeaders } from "@/lib/http/same-origin";
 import type { AccountingSetupPreview, AccountingSetupResult } from "@/domain/accounting/setup";
 import {
+  addAccountCore,
   backfillCore,
+  bookNextOpenMonthCore,
+  clarifyCountCore,
+  closePeriodCore,
   completeSetupCore,
+  confirmIstCreditCore,
   confirmYearCore,
+  createManualEntryCore,
   createYearCore,
+  dismissTaskCore,
+  handOverPeriodCore,
+  previewIstCreditCore,
   previewSetupCore,
+  reopenPeriodCore,
+  resolveManuallyCore,
+  retryClarifyCore,
+  reverseEntryCore,
   runPostingCore,
   setEnabledCore,
   type AccountingViewDto,
+  type AddedAccountDto,
   type BackfillDto,
+  type IstCreditPreviewResult,
+  type ManualEntryDto,
   type PostingRunDto,
+  type ResolvedDto,
+  type RetryDto,
+  type ReversedDto,
   type UiResult,
 } from "@/components/accounting/accounting-actions-core";
 
@@ -35,6 +54,9 @@ async function guard(): Promise<{ orgId: string; actor: string } | null> {
 function refresh(): void {
   revalidatePath("/einstellungen/buchhaltung");
   revalidatePath("/buchhaltung/journal");
+  revalidatePath("/buchhaltung/klaeren");
+  revalidatePath("/buchhaltung/perioden");
+  revalidatePath("/buchhaltung/handbuchung");
 }
 
 export async function previewAccountingSetupAction(input: unknown): Promise<UiResult<AccountingSetupPreview>> {
@@ -88,5 +110,108 @@ export async function runBackfillAction(input: unknown): Promise<UiResult<Backfi
   if (!g) return { ok: false, error: FORBIDDEN };
   const r = await backfillCore(g.orgId, g.actor, input);
   refresh();
+  return r;
+}
+
+/* ---------- Buchungen klären, Perioden, Handbuchung (Phase 24b2): jede Action mit Sitzung, Origin-Pruefung und serverseitiger Freigabepruefung im Kern ---------- */
+
+export async function retryClarifyAction(input: unknown): Promise<UiResult<RetryDto>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await retryClarifyCore(g.orgId, g.actor, input);
+  if (r.ok) refresh();
+  return r;
+}
+
+export async function addMissingAccountAction(input: unknown): Promise<UiResult<AddedAccountDto>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await addAccountCore(g.orgId, g.actor, input);
+  if (r.ok) refresh();
+  return r;
+}
+
+export async function bookNextOpenMonthAction(input: unknown): Promise<UiResult<{ bookingDay: string }>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await bookNextOpenMonthCore(g.orgId, g.actor, input);
+  if (r.ok) refresh();
+  return r;
+}
+
+export async function resolveTaskManuallyAction(input: unknown): Promise<UiResult<ResolvedDto>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await resolveManuallyCore(g.orgId, g.actor, input);
+  if (r.ok) refresh();
+  return r;
+}
+
+export async function previewIstCreditAction(input: unknown): Promise<UiResult<IstCreditPreviewResult>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  return previewIstCreditCore(g.orgId, input);
+}
+
+export async function confirmIstCreditAction(input: unknown): Promise<UiResult<ResolvedDto>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await confirmIstCreditCore(g.orgId, g.actor, input);
+  if (r.ok) refresh();
+  return r;
+}
+
+export async function dismissTaskAction(input: unknown): Promise<UiResult<{ id: string }>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await dismissTaskCore(g.orgId, g.actor, input);
+  if (r.ok) refresh();
+  return r;
+}
+
+/** Zaehler der Navigation (blockierte Aufgaben); ohne gueltigen Ursprung 0. */
+export async function loadClarifyCountAction(): Promise<{ enabled: boolean; count: number }> {
+  const g = await guard();
+  if (!g) return { enabled: false, count: 0 };
+  return clarifyCountCore(g.orgId);
+}
+
+export async function closePeriodAction(input: unknown): Promise<UiResult<{ unbookedDocuments: number }>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await closePeriodCore(g.orgId, g.actor, input);
+  if (r.ok) refresh();
+  return r;
+}
+
+export async function reopenPeriodAction(input: unknown): Promise<UiResult<null>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await reopenPeriodCore(g.orgId, g.actor, input);
+  if (r.ok) refresh();
+  return r;
+}
+
+export async function handOverPeriodAction(input: unknown): Promise<UiResult<null>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await handOverPeriodCore(g.orgId, g.actor, input);
+  if (r.ok) refresh();
+  return r;
+}
+
+export async function createManualEntryAction(input: unknown): Promise<UiResult<ManualEntryDto>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await createManualEntryCore(g.orgId, g.actor, input);
+  if (r.ok) refresh();
+  return r;
+}
+
+export async function reverseEntryAction(input: unknown): Promise<UiResult<ReversedDto>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await reverseEntryCore(g.orgId, g.actor, input);
+  if (r.ok) refresh();
   return r;
 }

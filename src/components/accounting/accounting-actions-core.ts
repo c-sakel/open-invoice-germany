@@ -12,6 +12,18 @@ import { completeAccountingSetup, previewAccountingSetup, type AccountingSetupPr
 import { confirmFiscalYearComplete, createFiscalYear, suggestNextFiscalYear } from "@/domain/accounting/fiscal-year";
 import { runAccountingBackfill } from "@/domain/accounting/backfill";
 import { runPostingTasks } from "@/domain/accounting/posting/runner";
+import {
+  addMissingAccount,
+  bookInNextOpenMonth,
+  confirmIstCredit,
+  dismissTask,
+  previewIstCredit,
+  resolveManually,
+  retryTasks,
+} from "@/domain/accounting/clarify";
+import { closePeriod, handOverPeriod, reopenPeriod } from "@/domain/accounting/period";
+import { createManualEntry, reverseJournalEntry } from "@/domain/accounting/manual-entry";
+import { POSTING_REASON } from "@/domain/accounting/constants";
 import { logActivity } from "@/domain/activity/log";
 import { dbInternal } from "@/lib/db";
 import { getDatevSettings } from "@/domain/export/datev/settings";
@@ -19,7 +31,13 @@ import {
   accountingSetupSchema,
   fiscalYearCompleteSchema,
   fiscalYearCreateSchema,
+  LEDGER_KINDS,
+  manualEntrySchema,
+  periodCloseSchema,
+  periodReopenSchema,
   postingRunSchema,
+  taskDismissSchema,
+  taskResolveSchema,
   type AccountingChart,
   type AccountingTaxation,
   type CreditorMode,
@@ -27,7 +45,7 @@ import {
   type PostingTaskStatus,
   type VatPeriod,
 } from "@/schemas/accounting";
-import { accountingErrorText, GENERIC_ACCOUNTING_ERROR } from "./accounting-ui";
+import { accountingErrorMessage, GENERIC_ACCOUNTING_ERROR } from "./accounting-ui";
 
 export type UiResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -60,7 +78,7 @@ export interface AccountingViewDto {
 
 function failure(e: unknown, what: string): { ok: false; error: string } {
   if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
-  if (e instanceof AccountingError) return { ok: false, error: accountingErrorText(e.code) };
+  if (e instanceof AccountingError) return { ok: false, error: accountingErrorMessage(e.code, e.details) };
   console.error(`Buchhaltung ${what}:`, describeError(e));
   return { ok: false, error: GENERIC_ACCOUNTING_ERROR };
 }
@@ -186,5 +204,243 @@ export async function backfillCore(orgId: string, actor: string, input: unknown)
     return { ok: true, data: { enqueued: r.enqueued, posted: r.posted, blocked: r.blocked, skipped: r.skipped, remaining: r.remaining } };
   } catch (e) {
     return failure(e, "Bestandsaufbau");
+  }
+}
+
+
+/* ---------------------------------------------------------------------------------------------------------------------
+ * Buchungen klären, Perioden, Handbuchung (Phase 24b2). Jede Funktion prueft serverseitig "eingerichtet und eingeschaltet"
+ * (zusaetzlich zur Pruefung im Dienst), validiert mit Zod und liefert feste Texte. `options.now` nur fuer Tests.
+ * ------------------------------------------------------------------------------------------------------------------ */
+
+interface NowOption {
+  now?: Date;
+}
+
+const taskIdSchema = z.object({ taskId: z.string("Aufgabe fehlt").min(1, "Aufgabe fehlt").max(100, "Aufgabe fehlt") });
+const retrySchema = z.union([
+  z.object({ ids: z.array(z.string().min(1).max(100)).min(1, "Keine Aufgabe ausgewählt").max(200, "Höchstens 200 Aufgaben je Aktion") }).strict(),
+  z.object({ reason: z.enum(POSTING_REASON.BLOCKED, "Grund unbekannt") }).strict(),
+], "Auswahl ungültig");
+
+export interface RetryDto {
+  reset: number;
+  capped: boolean;
+}
+
+export async function retryClarifyCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<RetryDto>> {
+  try {
+    const sel = retrySchema.parse(input);
+    await assertEnabled(orgId);
+    const r = await retryTasks(orgId, sel, actor, options);
+    return { ok: true, data: { reset: r.reset, capped: r.capped } };
+  } catch (e) {
+    return failure(e, "Erneut versuchen");
+  }
+}
+
+const NAME_MESSAGE = "Kontobezeichnung: 1 bis 60 Zeichen";
+const addAccountSchema = z
+  .object({
+    number: z.number("Konto: ganze Zahl von 1 bis 99999999").int("Konto: ganze Zahl von 1 bis 99999999").min(1, "Konto: ganze Zahl von 1 bis 99999999").max(99_999_999, "Konto: ganze Zahl von 1 bis 99999999"),
+    name: z.string(NAME_MESSAGE).trim().min(1, NAME_MESSAGE).max(60, NAME_MESSAGE),
+    /** Fehlendes Systemkonto (Pflicht bei fehlendem Steuer-/Systemkonto: Art, Kennzahlen und Vorlage kommen aus dem Kontenrahmen). */
+    systemKey: z.string("Systemkonto ungültig").trim().min(1, "Systemkonto ungültig").max(60, "Systemkonto ungültig").optional(),
+    kind: z.enum(LEDGER_KINDS, "Kontoart wählen").optional(),
+  })
+  .strict()
+  .refine((v) => v.systemKey !== undefined || v.kind !== undefined, { message: "Kontoart wählen", path: ["kind"] });
+
+export interface AddedAccountDto {
+  number: number;
+  released: number;
+}
+
+export async function addAccountCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<AddedAccountDto>> {
+  try {
+    const v = addAccountSchema.parse(input);
+    await assertEnabled(orgId);
+    const r = await addMissingAccount(orgId, v, actor, options);
+    return { ok: true, data: { number: r.number, released: r.released } };
+  } catch (e) {
+    return failure(e, "Konto nachtragen");
+  }
+}
+
+export async function bookNextOpenMonthCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<{ bookingDay: string }>> {
+  try {
+    const { taskId } = taskIdSchema.parse(input);
+    await assertEnabled(orgId);
+    const r = await bookInNextOpenMonth(orgId, taskId, actor, options);
+    return { ok: true, data: { bookingDay: berlinDateKey(r.bookingDate) } };
+  } catch (e) {
+    return failure(e, "Nächster offener Monat");
+  }
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const resolveInputSchema = taskIdSchema.extend({
+  reason: taskResolveSchema.shape.reason,
+  lines: z.array(taskResolveSchema.shape.lines.element.extend({ settlesEntryId: z.string("Buchung ungültig").min(1).max(100).optional() })).min(2, "Mindestens 2 Zeilen").max(50, "Höchstens 50 Zeilen"),
+  date: z.string("Datum: Tag im Format JJJJ-MM-TT").regex(ISO_DAY, "Datum: Tag im Format JJJJ-MM-TT").optional(),
+  text: z.string().trim().min(1, "Buchungstext: 1 bis 200 Zeichen").max(200, "Buchungstext: 1 bis 200 Zeichen").optional(),
+});
+
+export interface ResolvedDto {
+  journalEntryId: string;
+  fiscalYear: number;
+  seq: number;
+  bookingDay: string;
+}
+
+export async function resolveManuallyCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<ResolvedDto>> {
+  try {
+    const { taskId, ...body } = resolveInputSchema.parse(input);
+    await assertEnabled(orgId);
+    const r = await resolveManually(orgId, taskId, body, actor, options);
+    return { ok: true, data: { journalEntryId: r.journalEntryId, fiscalYear: r.fiscalYear, seq: r.seq, bookingDay: berlinDateKey(r.bookingDate) } };
+  } catch (e) {
+    return failure(e, "Von Hand buchen");
+  }
+}
+
+export interface IstCreditPreviewDto {
+  kind: "BOOK";
+  bookingDay: string;
+  text: string;
+  digest: string;
+  lines: { accountNumber: number; side: "D" | "C"; amountCents: number; taxCode: string | null; vatKz: string | null }[];
+}
+
+export type IstCreditPreviewResult = IstCreditPreviewDto | { kind: "BLOCKED"; reasonText: string };
+
+export async function previewIstCreditCore(orgId: string, input: unknown): Promise<UiResult<IstCreditPreviewResult>> {
+  try {
+    const { taskId } = taskIdSchema.parse(input);
+    await assertEnabled(orgId);
+    const p = await previewIstCredit(orgId, taskId);
+    if (p.kind === "BLOCKED") return { ok: true, data: { kind: "BLOCKED", reasonText: p.reasonText } };
+    return {
+      ok: true,
+      data: {
+        kind: "BOOK",
+        bookingDay: berlinDateKey(p.bookingDate),
+        text: p.text,
+        digest: p.digest,
+        lines: p.lines.map((l) => ({ accountNumber: l.accountNumber, side: l.side, amountCents: l.amountCents, taxCode: l.taxCode, vatKz: l.vatKz })),
+      },
+    };
+  } catch (e) {
+    return failure(e, "Vorschau Gutschrift");
+  }
+}
+
+const confirmCreditSchema = taskIdSchema.extend({ digest: z.string("Vorschau fehlt").regex(/^[0-9a-f]{64}$/, "Vorschau fehlt") });
+
+export async function confirmIstCreditCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<ResolvedDto>> {
+  try {
+    const { taskId, digest } = confirmCreditSchema.parse(input);
+    await assertEnabled(orgId);
+    const r = await confirmIstCredit(orgId, taskId, actor, { ...options, digest });
+    return { ok: true, data: { journalEntryId: r.journalEntryId, fiscalYear: r.fiscalYear, seq: r.seq, bookingDay: berlinDateKey(r.bookingDate) } };
+  } catch (e) {
+    return failure(e, "Gutschrift bestätigen");
+  }
+}
+
+const dismissInputSchema = taskIdSchema.extend({ reason: taskDismissSchema.shape.reason });
+
+export async function dismissTaskCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<{ id: string }>> {
+  try {
+    const { taskId, reason } = dismissInputSchema.parse(input);
+    await assertEnabled(orgId);
+    return { ok: true, data: await dismissTask(orgId, taskId, { reason }, actor, options) };
+  } catch (e) {
+    return failure(e, "Erledigen");
+  }
+}
+
+/** Zaehler fuer die Navigation: blockierte Buchungsaufgaben; `enabled: false` (Zaehler 0), solange die Buchhaltung nicht eingeschaltet ist. */
+export async function clarifyCountCore(orgId: string): Promise<{ enabled: boolean; count: number }> {
+  const s = await getAccountingSettings(orgId);
+  if (!s.setupCompletedAt || !s.enabled) return { enabled: false, count: 0 };
+  return { enabled: true, count: await dbInternal.postingTask.count({ where: { orgId, status: "BLOCKED" } }) };
+}
+
+export async function closePeriodCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<{ unbookedDocuments: number }>> {
+  try {
+    const v = periodCloseSchema.parse(input);
+    await assertEnabled(orgId);
+    const r = await closePeriod(orgId, v.year, v.month, actor, options);
+    return { ok: true, data: { unbookedDocuments: r.unbookedDocuments } };
+  } catch (e) {
+    return failure(e, "Periode schließen");
+  }
+}
+
+export async function reopenPeriodCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<null>> {
+  try {
+    const v = periodReopenSchema.parse(input);
+    await assertEnabled(orgId);
+    await reopenPeriod(orgId, v.year, v.month, { reason: v.reason, supplement: v.supplement }, actor, options);
+    return { ok: true, data: null };
+  } catch (e) {
+    return failure(e, "Periode wieder öffnen");
+  }
+}
+
+export async function handOverPeriodCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<null>> {
+  try {
+    const v = periodCloseSchema.parse(input);
+    await assertEnabled(orgId);
+    await handOverPeriod(orgId, v.year, v.month, actor, options);
+    return { ok: true, data: null };
+  } catch (e) {
+    return failure(e, "Periode übergeben");
+  }
+}
+
+export interface ManualEntryDto {
+  id: string;
+  fiscalYear: number;
+  seq: number;
+  totalCents: number;
+  bookingDay: string;
+  /** true: die Idempotenz-Id war schon verbucht, es wurde nichts neu geschrieben. */
+  replayed: boolean;
+}
+
+export async function createManualEntryCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<ManualEntryDto>> {
+  try {
+    const v = manualEntrySchema.parse(input);
+    await assertEnabled(orgId);
+    const r = await createManualEntry(orgId, v, actor, options);
+    return { ok: true, data: { id: r.id, fiscalYear: r.fiscalYear, seq: r.seq, totalCents: r.totalCents, bookingDay: berlinDateKey(r.bookingDate), replayed: r.replayed } };
+  } catch (e) {
+    return failure(e, "Handbuchung");
+  }
+}
+
+const reverseInputSchema = z.object({
+  entryId: z.string("Buchung fehlt").min(1, "Buchung fehlt").max(200, "Buchung fehlt"),
+  reason: z.string("Grund: 10 bis 500 Zeichen").trim().min(10, "Grund: 10 bis 500 Zeichen").max(500, "Grund: 10 bis 500 Zeichen"),
+});
+
+export interface ReversedDto {
+  fiscalYear: number;
+  seq: number;
+  bookingDay: string;
+  /** true: der Monat der Buchung ist geschlossen, die Gegenbuchung steht im nächsten offenen Monat. */
+  shifted: boolean;
+}
+
+export async function reverseEntryCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<ReversedDto>> {
+  try {
+    const v = reverseInputSchema.parse(input);
+    await assertEnabled(orgId);
+    const r = await reverseJournalEntry(orgId, v.entryId, { reason: v.reason }, actor, options);
+    return { ok: true, data: { fiscalYear: r.fiscalYear, seq: r.seq, bookingDay: berlinDateKey(r.bookingDate), shifted: r.shifted } };
+  } catch (e) {
+    return failure(e, "Gegenbuchung");
   }
 }
