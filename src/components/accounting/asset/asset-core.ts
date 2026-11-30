@@ -71,10 +71,18 @@ export interface AssetDisposedDto {
   replayed: boolean;
 }
 
+/** Rumpf ohne die Kennung des Zielobjekts (die Schemas der Rümpfe sind strikt). */
+function withoutKey(input: unknown, name: string): unknown {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return input;
+  const rest = { ...(input as Record<string, unknown>) };
+  delete rest[name];
+  return rest;
+}
+
 export async function disposeAssetCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<AssetDisposedDto>> {
   try {
     const { assetId } = assetIdSchema.parse(input);
-    const v = assetDisposeSchema.parse(input);
+    const v = assetDisposeSchema.parse(withoutKey(input, "assetId"));
     await assertBankCashEnabled(orgId);
     const r = await disposeFixedAsset(orgId, assetId, v, actor, options);
     return { ok: true, data: { depreciationCents: r.depreciationCents, bookValueCents: r.bookValueCents, replayed: r.replayed } };
@@ -86,7 +94,7 @@ export async function disposeAssetCore(orgId: string, actor: string, input: unkn
 export async function cancelAssetCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<{ date: string; replayed: boolean }>> {
   try {
     const { assetId } = assetIdSchema.parse(input);
-    const v = assetCancelSchema.parse(input);
+    const v = assetCancelSchema.parse(withoutKey(input, "assetId"));
     await assertBankCashEnabled(orgId);
     const r = await cancelFixedAsset(orgId, assetId, v, actor, options);
     return { ok: true, data: { date: r.date, replayed: r.replayed } };
@@ -118,7 +126,7 @@ export async function runDepreciationCore(orgId: string, actor: string, input: u
 export async function reverseDepreciationCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<{ date: string; shifted: boolean; replayed: boolean }>> {
   try {
     const { eventId } = eventIdSchema.parse(input);
-    const v = depreciationReverseSchema.parse(input);
+    const v = depreciationReverseSchema.parse(withoutKey(input, "eventId"));
     await assertBankCashEnabled(orgId);
     const r = await reverseDepreciation(orgId, eventId, v, actor, options);
     return { ok: true, data: { date: r.date, shifted: r.shifted, replayed: r.replayed } };
@@ -162,8 +170,9 @@ export interface AssetAccountOption {
   name: string;
 }
 
+/** Nur Anlagekonten (Art ASSET mit EÜR-Schlüssel NEUTRAL_ANLAGE), keine Forderungen oder Geldkonten. */
 export async function loadAssetAccounts(orgId: string): Promise<AssetAccountOption[]> {
-  return dbInternal.ledgerAccount.findMany({ where: { orgId, kind: "ASSET", archived: false }, orderBy: { number: "asc" }, select: { id: true, number: true, name: true } });
+  return dbInternal.ledgerAccount.findMany({ where: { orgId, kind: "ASSET", euerKey: "NEUTRAL_ANLAGE", archived: false }, orderBy: { number: "asc" }, select: { id: true, number: true, name: true } });
 }
 
 export interface WithdrawalCategoryDto {

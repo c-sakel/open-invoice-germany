@@ -74,6 +74,26 @@ export function registerAccountingReportTools(server: McpServer, ctx: McpToolsCo
     ];
   }
 
+  /** Wie `def`, aber mit strengem Objekt: unbekannte Felder werden abgelehnt statt still verworfen (schreibende Werkzeuge). */
+  function defStrict<O extends z.ZodObject>(
+    title: string,
+    description: string,
+    inputSchema: O,
+    run: (orgId: string, args: z.infer<O>) => Promise<unknown>,
+  ): [{ title: string; description: string; inputSchema: O }, (args: Record<string, unknown>) => Promise<Result>] {
+    return [
+      { title, description, inputSchema },
+      async (args): Promise<Result> => {
+        try {
+          const org = await ctx.requireOrg();
+          return ctx.ok(JSON.stringify(await run(org.id, args as z.infer<O>), null, 2));
+        } catch (e) {
+          return accountingFail(ctx, e);
+        }
+      },
+    ];
+  }
+
   const VORERFASSUNG = "Vorerfassung, verbindlich ist die Buchführung der Kanzlei (Feld disclaimer).";
 
   // ── Berichte lesen ──
@@ -122,7 +142,7 @@ export function registerAccountingReportTools(server: McpServer, ctx: McpToolsCo
     "get_zm_csv",
     ...def(
       "ZM-Datei für das Portal lesen",
-      "ZM-Datei für den Import im Portal des Bundeszentralamts für Steuern (year, period): Antwort mit filename, contentType und csv (UTF-8 ohne BOM, CSV-Version 3.0). Klärposten und mehr als 1.500 Zeilen verhindern die Datei. Vorerfassung; es wird nichts übermittelt. Nur lesend.",
+      "ZM-Datei für den Import im Portal des Bundeszentralamts für Steuern (year, period): Antwort mit filename, contentType und csv (UTF-8 ohne BOM, CSV-Version 3.0). Die Datei gibt es erst nach Ende des Meldezeitraums und nicht für Kleinunternehmer; Klärposten und mehr als 1.500 Zeilen verhindern sie. Vorerfassung; es wird nichts übermittelt. Nur lesend.",
       zmQuerySchema.shape,
       async (orgId, args) => {
         const r = await readZmCsv(orgId, args);
@@ -175,10 +195,10 @@ export function registerAccountingReportTools(server: McpServer, ctx: McpToolsCo
 
   server.registerTool(
     "decide_ten_day",
-    ...def(
+    ...defStrict(
       "10-Tage-Regel entscheiden",
       "Bestätigt oder widerruft die Jahreszuordnung einer Geldbuchung nach der 10-Tage-Regel (journalEntryId, targetYear, dueDate JJJJ-MM-TT, decision CONFIRMED oder REVOKED, reason 10 bis 500 Zeichen). idempotencyKey (8 bis 100 Zeichen) ist Pflicht: gleiche Daten liefern die bisherige Entscheidung (replayed).",
-      tenDayDecisionSchema.shape,
+      tenDayDecisionSchema,
       (orgId, body) => decideTenDayAction(orgId, body, body.idempotencyKey, MCP_ACTOR),
     ),
   );
@@ -207,10 +227,10 @@ export function registerAccountingReportTools(server: McpServer, ctx: McpToolsCo
 
   server.registerTool(
     "create_fixed_asset",
-    ...def(
+    ...defStrict(
       "Anlagegut anlegen",
       "Legt ein Anlagegut an: source LINE (acquisitionLineId aus list_asset_candidates, optional acquisitionDate), MANUAL (acquisitionDate, costCents, ledgerAccountId) oder OPENING (Altbestand: acquisitionDate, costCents, openingBookValueCents, openingRemainingMonths, ledgerAccountId, optional takeoverMonth JJJJ-MM); dazu name, group (INTANGIBLE, VEHICLE, OFFICE, OTHER), method (LINEAR mit usefulLifeMonths, GWG, POOL). Anschaffungskosten, Datum, Methode und Konto sind danach unveränderlich. idempotencyKey ist Pflicht.",
-      fixedAssetCreateMcpShape,
+      z.object(fixedAssetCreateMcpShape).strict(),
       (orgId, body) => createAsset(orgId, body, body.idempotencyKey, MCP_ACTOR),
     ),
   );
@@ -237,20 +257,20 @@ export function registerAccountingReportTools(server: McpServer, ctx: McpToolsCo
 
   server.registerTool(
     "dispose_fixed_asset",
-    ...def(
+    ...defStrict(
       "Anlagegut ausbuchen (Abgang)",
       "Bucht den Abgang eines Anlageguts (date, kind SALE oder SCRAP, reason 10 bis 500 Zeichen): zeitanteilige AfA des Abgangsjahres und Restbuchwert werden gebucht, das Anlagekonto ausgebucht; einen Verkaufserlös bucht die Bankzuordnung. idempotencyKey ist Pflicht.",
-      assetDisposeMcpShape,
+      z.object(assetDisposeMcpShape).strict(),
       (orgId, { assetId, ...body }) => disposeAsset(orgId, assetId, body, body.idempotencyKey, MCP_ACTOR),
     ),
   );
 
   server.registerTool(
     "cancel_fixed_asset",
-    ...def(
+    ...defStrict(
       "Anlagegut stornieren",
       "Storniert ein Anlagegut (reason 10 bis 500 Zeichen), solange keine AfA gebucht und kein Abgang erfasst ist; bei Altbestand wird die Eröffnungsbuchung gegengebucht, eine Anschaffungszeile wieder freigegeben. idempotencyKey ist Pflicht.",
-      assetCancelMcpShape,
+      z.object(assetCancelMcpShape).strict(),
       (orgId, { assetId, ...body }) => cancelAsset(orgId, assetId, body, body.idempotencyKey, MCP_ACTOR),
     ),
   );
@@ -279,20 +299,20 @@ export function registerAccountingReportTools(server: McpServer, ctx: McpToolsCo
 
   server.registerTool(
     "run_depreciation",
-    ...def(
+    ...defStrict(
       "Abschreibungslauf buchen",
       "Bucht den Abschreibungslauf eines Jahres (year, previewHash der zuvor gelesenen Vorschau): je Anlagegut eine Buchung zum 31.12., genau einmal je Gut und Jahr. Hat sich die Vorschau geändert, wird nichts gebucht (PREVIEW_CHANGED). idempotencyKey ist Pflicht.",
-      depreciationRunSchema.shape,
+      depreciationRunSchema,
       (orgId, body) => runDepreciationAction(orgId, body, body.idempotencyKey, MCP_ACTOR),
     ),
   );
 
   server.registerTool(
     "reverse_depreciation",
-    ...def(
+    ...defStrict(
       "Abschreibung gegenbuchen",
       "Hebt eine gebuchte Abschreibung (eventId aus get_fixed_asset) per Gegenbuchung auf (year, reason 10 bis 500 Zeichen). Ist der Dezember geschlossen, steht die Gegenbuchung im ersten offenen Folgemonat (shifted). idempotencyKey ist Pflicht.",
-      depreciationReverseMcpShape,
+      z.object(depreciationReverseMcpShape).strict(),
       (orgId, { eventId, ...body }) => reverseDepreciationAction(orgId, eventId, body, body.idempotencyKey, MCP_ACTOR),
     ),
   );
@@ -311,10 +331,10 @@ export function registerAccountingReportTools(server: McpServer, ctx: McpToolsCo
 
   server.registerTool(
     "book_withdrawal",
-    ...def(
+    ...defStrict(
       "Unentgeltliche Wertabgabe buchen",
-      "Bucht eine unentgeltliche Wertabgabe (categoryKey einer Wertabgabe-Kategorie, date, netCents: Bemessungsgrundlage netto, die der Bediener angibt; reason 10 bis 500 Zeichen): Privatentnahme brutto gegen Erlös und Umsatzsteuer (sofort fällig); keine Automatik, kein Fahrtenbuch. idempotencyKey ist Pflicht.",
-      withdrawalSchema.shape,
+      "Bucht eine unentgeltliche Wertabgabe (categoryKey einer Wertabgabe-Kategorie, date, netCents: Bemessungsgrundlage netto, die der Bediener angibt; reason 10 bis 500 Zeichen): Privatentnahme brutto gegen Erlös und Umsatzsteuer (sofort fällig); bei Kleinunternehmern (§ 19 UStG) ohne Umsatzsteuer und ohne Kennzahl; keine Automatik, kein Fahrtenbuch. idempotencyKey ist Pflicht.",
+      withdrawalSchema,
       (orgId, body) => bookWithdrawalAction(orgId, body, body.idempotencyKey, MCP_ACTOR),
     ),
   );

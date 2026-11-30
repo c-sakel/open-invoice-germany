@@ -29,3 +29,13 @@ export function zmCsv(report: ZmReport): Uint8Array {
   }
   return new TextEncoder().encode(lines.join(ZM_CSV.lineEnding));
 }
+
+/**
+ * Portal-Datei fuer UI, REST und MCP (eine gemeinsame Pruefung): nicht fuer Kleinunternehmer (`ZM_SMALL_BUSINESS`) und erst
+ * nach Ende des Meldezeitraums (`ZM_NOT_ENDED`); danach gelten die Sperren von `zmCsv` (Klaerposten, Zeilenzahl).
+ */
+export function zmPortalCsv(report: ZmReport): Uint8Array {
+  if (report.smallBusiness) throw new AccountingError("ZM_SMALL_BUSINESS");
+  if (!report.complete) throw new AccountingError("ZM_NOT_ENDED");
+  return zmCsv(report);
+}

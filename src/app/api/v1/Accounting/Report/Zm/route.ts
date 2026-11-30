@@ -20,6 +20,6 @@ export const spec = {
     request: { query: zmQuerySchema },
     response: apiDataResponseSchema(zmReportSchema),
     errors: [400, 401, 403, 404, 409, 429],
-    errorNotes: { 400: "Parameter ungültig.", 409: "NOT_ENABLED, ZM_PERIOD_MISSING (Meldezeitraum nicht festgelegt), VALIDATION (Zeitraum passt nicht) u. a. (Code in error.reason)." },
+    errorNotes: { 400: "Parameter ungültig oder Zeitraum passt nicht zum Meldezeitraum (VALIDATION).", 409: "NOT_ENABLED, ZM_PERIOD_MISSING (Meldezeitraum nicht festgelegt) u. a. (Code in error.reason)." },
   },
 } satisfies Record<string, RouteSpec>;

@@ -19,7 +19,7 @@ export const spec = {
   post: {
     path: "/api/v1/Accounting/Withdrawal",
     method: "POST",
-    summary: "Unentgeltliche Wertabgabe buchen (categoryKey einer Wertabgabe-Kategorie, date, netCents: Bemessungsgrundlage netto, die der Bediener angibt; reason 10 bis 500 Zeichen): Gebucht wird die Privatentnahme brutto gegen Erlös und Umsatzsteuer (sofort fällig, auch bei Ist-Versteuerung); keine Automatik, kein Fahrtenbuch. Wiederholung mit gleichem Schlüssel = replayed. Idempotency-Key-Header ist Pflicht",
+    summary: "Unentgeltliche Wertabgabe buchen (categoryKey einer Wertabgabe-Kategorie, date, netCents: Bemessungsgrundlage netto, die der Bediener angibt; reason 10 bis 500 Zeichen): Gebucht wird die Privatentnahme brutto gegen Erlös und Umsatzsteuer (sofort fällig, auch bei Ist-Versteuerung); bei Kleinunternehmern (§ 19 UStG) ohne Umsatzsteuer und ohne Kennzahl; keine Automatik, kein Fahrtenbuch. Wiederholung mit gleichem Schlüssel = replayed. Idempotency-Key-Header ist Pflicht",
     scope: "write",
     request: { body: withdrawalBodySchema },
     response: apiDataResponseSchema(withdrawalResultSchema),

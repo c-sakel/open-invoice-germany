@@ -123,6 +123,8 @@ describe("USt-Jahreseinstellungen, ZM, Meldung markieren", () => {
   it("Sondervorauszahlung 0..int4", () => {
     expect(fiscalYearVatSchema.safeParse({ vatPeriod: "MONTH", permanentExtension: true, specialPrepaymentCents: 0 }).success).toBe(true);
     expect(fiscalYearVatSchema.safeParse({ vatPeriod: "MONTH", permanentExtension: true, specialPrepaymentCents: -1 }).success).toBe(false);
+    expect(fiscalYearVatSchema.safeParse({ vatPeriod: "MONTH", permanentExtension: true, specialPrepaymentCents: 123_456 }).success).toBe(false);
+    expect(fiscalYearVatSchema.safeParse({ vatPeriod: "MONTH", permanentExtension: true, specialPrepaymentCents: 123_400 }).success).toBe(true);
     expect(fiscalYearVatSchema.safeParse({ vatPeriod: "MONTH", permanentExtension: true, specialPrepaymentCents: 2_147_483_648 }).success).toBe(false);
     expect(fiscalYearVatSchema.safeParse({ vatPeriod: "WEEK", permanentExtension: false }).success).toBe(false);
     expect(zmPeriodSchema.safeParse({ zmPeriod: "QUARTER" }).success).toBe(true);

@@ -90,14 +90,14 @@ export const fixedAssetCreateSchema = z
       acquisitionLineId: idSchema,
       acquisitionDate: isoDay.optional(),
       ...assetCommon,
-    }),
+    }).strict(),
     z.object({
       source: z.literal("MANUAL"),
       acquisitionDate: isoDay,
       costCents: positiveCents,
       ledgerAccountId: idSchema,
       ...assetCommon,
-    }),
+    }).strict(),
     // Altbestand: echtes Anschaffungsdatum und echte Anschaffungskosten, Restbuchwert zum Übernahmetag (Buchführungsbeginn bzw.
     // 1. des Übernahmemonats), Restmonate ab dem Übernahmemonat.
     z.object({
@@ -109,7 +109,7 @@ export const fixedAssetCreateSchema = z
       ledgerAccountId: idSchema,
       acquisitionDate: isoDay,
       ...assetCommon,
-    }),
+    }).strict(),
   ])
   .superRefine((v, ctx) => {
     if (v.method === "LINEAR" && v.usefulLifeMonths === undefined) {
@@ -140,21 +140,21 @@ export const assetDisposeSchema = z.object({
   kind: z.enum(DISPOSAL_KINDS),
   reason: reasonSchema,
   idempotencyKey: idempotencyKeySchema,
-});
+}).strict();
 export type AssetDisposeInput = z.infer<typeof assetDisposeSchema>;
 
-export const assetCancelSchema = z.object({ reason: reasonSchema, idempotencyKey: idempotencyKeySchema });
+export const assetCancelSchema = z.object({ reason: reasonSchema, idempotencyKey: idempotencyKeySchema }).strict();
 export type AssetCancelInput = z.infer<typeof assetCancelSchema>;
 
 /** AfA-Lauf je Jahr: nur mit dem Hash der angezeigten Vorschau. */
-export const depreciationRunSchema = z.object({ year: yearSchema, previewHash: sha256Schema, idempotencyKey: idempotencyKeySchema });
+export const depreciationRunSchema = z.object({ year: yearSchema, previewHash: sha256Schema, idempotencyKey: idempotencyKeySchema }).strict();
 export type DepreciationRunInput = z.infer<typeof depreciationRunSchema>;
 
 export const depreciationReverseSchema = z.object({
   year: yearSchema,
   reason: reasonSchema,
   idempotencyKey: idempotencyKeySchema,
-});
+}).strict();
 export type DepreciationReverseInput = z.infer<typeof depreciationReverseSchema>;
 
 /** Unentgeltliche Wertabgabe: Bemessungsgrundlage netto gibt der Bediener an, Begruendung Pflicht. */
@@ -164,7 +164,7 @@ export const withdrawalSchema = z.object({
   netCents: positiveCents,
   reason: reasonSchema,
   idempotencyKey: idempotencyKeySchema,
-});
+}).strict();
 export type WithdrawalInput = z.infer<typeof withdrawalSchema>;
 
 /** 10-Tage-Regel: Entscheidung je Geldbuchung (bestaetigen oder widerrufen). */
@@ -175,7 +175,7 @@ export const tenDayDecisionSchema = z.object({
   decision: z.enum(TEN_DAY_DECISIONS),
   reason: reasonSchema.optional(),
   idempotencyKey: idempotencyKeySchema,
-});
+}).strict();
 export type TenDayDecisionInput = z.infer<typeof tenDayDecisionSchema>;
 
 /**

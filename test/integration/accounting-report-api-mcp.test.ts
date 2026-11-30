@@ -512,6 +512,64 @@ describe("Wertabgabe", () => {
   });
 });
 
+describe("Portal-Datei der ZM: gleiche Sperren in REST und MCP", () => {
+  it("vor dem Ende des Meldezeitraums: 409 ZM_NOT_ENDED (REST) und fester Text (MCP); die Prüfansicht der Daten bleibt lesbar", async () => {
+    const q = { year: NOW.getFullYear(), period: "Q4" };
+    const rest = await get(ZmCsvRoute, q);
+    expect(rest.status).toBe(409);
+    expect(rest.body.error?.reason).toBe("ZM_NOT_ENDED");
+    const mcp = await tool("get_zm_csv", q);
+    expect(mcp.isError).toBe(true);
+    expect(text(mcp)).toContain(rest.body.error?.message);
+    expect((await get(ZmRoute, q)).status).toBe(200);
+  });
+
+  it("Kleinunternehmer: 409 ZM_SMALL_BUSINESS in REST und MCP", async () => {
+    await dbInternal.organization.update({ where: { id: o.orgId }, data: { smallBusiness: true }, select: { id: true } });
+    try {
+      const q = { year: YEAR, period: "Q1" };
+      const rest = await get(ZmCsvRoute, q);
+      expect(rest.status).toBe(409);
+      expect(rest.body.error?.reason).toBe("ZM_SMALL_BUSINESS");
+      const mcp = await tool("get_zm_csv", q);
+      expect(mcp.isError).toBe(true);
+      expect(text(mcp)).toContain(rest.body.error?.message);
+    } finally {
+      await dbInternal.organization.update({ where: { id: o.orgId }, data: { smallBusiness: false }, select: { id: true } });
+    }
+  });
+});
+
+describe("Schreib-Rümpfe sind strikt, Anlagekonto nur Anlagekonto", () => {
+  const dispose = { date: day(9, 1), kind: "SALE", reason: "Verkauft an Dritte, siehe Beleg" };
+  const withdrawal = { categoryKey: "WERTABGABE_WAREN_19", date: day(8, 15), netCents: 12_000, reason: "Ware privat entnommen" };
+
+  it("unbekannte Felder -> 400 (REST) bzw. Fehler (MCP) statt stillem Verwerfen", async () => {
+    expect((await send(DisposeRoute.POST, "POST", { ...dispose, proceedsCents: 5_000 }, { params: { id: "x" } })).status).toBe(400);
+    const d = await tool("dispose_fixed_asset", { ...dispose, assetId: "x", proceedsCents: 5_000, idempotencyKey: key() });
+    expect(d.isError).toBe(true);
+    expect(text(d)).toContain("Validierung");
+
+    expect((await send(WithdrawalRoute.POST, "POST", { ...withdrawal, vatCents: 1 })).status).toBe(400);
+    expect((await tool("book_withdrawal", { ...withdrawal, vatCents: 1, idempotencyKey: key() })).isError).toBe(true);
+
+    const line = { source: "LINE", acquisitionLineId: "l1", name: "Muster", group: "OFFICE", method: "GWG" };
+    expect((await send(AssetsRoute.POST, "POST", { ...line, costCents: 50_000 })).status).toBe(400);
+    expect((await tool("create_fixed_asset", { ...line, costCents: 50_000, idempotencyKey: key() })).isError).toBe(true);
+    expect((await send(CancelRoute.POST, "POST", { reason: REASON, foo: 1 }, { params: { id: "x" } })).status).toBe(400);
+    expect((await send(RunRoute.POST, "POST", { year: YEAR, previewHash: "a".repeat(64), foo: 1 })).status).toBe(400);
+  });
+
+  it("Handanlage auf einem Forderungskonto (1400) -> 409 ASSET_ACCOUNT_MISSING in REST und MCP", async () => {
+    const body = { source: "MANUAL", acquisitionDate: day(5, 1), costCents: 120_000, ledgerAccountId: await accountId(o.orgId, 1400), name: "Falsch", group: "OFFICE", method: "GWG" };
+    const rest = await send(AssetsRoute.POST, "POST", body);
+    expect(rest.status).toBe(409);
+    expect(rest.body.error?.reason).toBe("ASSET_ACCOUNT_MISSING");
+    const mcp = await tool("create_fixed_asset", { ...body, idempotencyKey: key() });
+    expect(mcp.isError).toBe(true);
+  });
+});
+
 describe("Zugriff", () => {
   it("Lese-Schlüssel darf lesen, aber nicht schreiben (403); ohne Schlüssel 401", async () => {
     expect((await get(EuerRoute, { year: YEAR }, { token: readToken })).status).toBe(200);

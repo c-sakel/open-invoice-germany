@@ -1,7 +1,7 @@
 import { type NextRequest } from "next/server";
 import { AccountingError } from "@/domain/accounting/errors";
 import { getZmReport } from "@/domain/accounting/report/zm/report";
-import { zmCsv } from "@/domain/accounting/report/zm/csv";
+import { zmPortalCsv } from "@/domain/accounting/report/zm/csv";
 import { zmOverviewCsv } from "@/domain/accounting/report/csv";
 import { vatPeriodQuerySchema } from "@/schemas/accounting-report";
 import { badRequest, csvResponse, withReportCsv, zmPortalResponse } from "@/components/accounting/report/report-csv";
@@ -25,12 +25,11 @@ export async function GET(req: NextRequest) {
   return withReportCsv(async (orgId) => {
     const report = await getZmReport(orgId, { year: q.data.year, period: q.data.period, now: new Date() });
     if (overview) return csvResponse(zmOverviewCsv(report), `zm-pruefansicht-${q.data.year}-${q.data.period}.csv`);
-    if (report.smallBusiness) return NextResponse.json({ error: BLOCKED }, { status: 409, headers: { "cache-control": "no-store" } });
-    if (!report.complete) return NextResponse.json({ error: NOT_ENDED }, { status: 409, headers: { "cache-control": "no-store" } });
     try {
-      return zmPortalResponse(zmCsv(report), `zm-${q.data.year}-${q.data.period}.csv`);
+      return zmPortalResponse(zmPortalCsv(report), `zm-${q.data.year}-${q.data.period}.csv`);
     } catch (e) {
-      if (e instanceof AccountingError && e.code === "VALIDATION") return NextResponse.json({ error: BLOCKED }, { status: 409, headers: { "cache-control": "no-store" } });
+      if (e instanceof AccountingError && e.code === "ZM_NOT_ENDED") return NextResponse.json({ error: NOT_ENDED }, { status: 409, headers: { "cache-control": "no-store" } });
+      if (e instanceof AccountingError && (e.code === "VALIDATION" || e.code === "ZM_SMALL_BUSINESS")) return NextResponse.json({ error: BLOCKED }, { status: 409, headers: { "cache-control": "no-store" } });
       throw e;
     }
   });
