@@ -4,7 +4,7 @@
  * Umsätze einer fremden Firma, Buchhaltung aus -> keine Vorschläge. Testjahr 2463.
  */
 import { randomUUID } from "node:crypto";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dbInternal } from "@/lib/db";
 import { assignBankTransaction } from "@/domain/accounting/bank/assign";
 import { suggestDebitMatches } from "@/domain/accounting/bank/suggest-debit";
@@ -34,13 +34,14 @@ interface DocOptions {
   book?: boolean;
   lines?: AllocationLineInput[];
   gross?: number;
+  issueDate?: Date;
 }
 
 /** Beleg mit eigener Nummer und Lieferant, optional Zahlungsdaten mit IBAN, kontiert und (Standard) offen gebucht. */
 async function doc(opt: DocOptions): Promise<string> {
   const orgId = opt.orgId ?? s.orgId;
   const id = await mkIncoming(orgId, {
-    issueDate: new Date(Date.UTC(YEAR, 2, 10, 10)),
+    issueDate: opt.issueDate ?? new Date(Date.UTC(YEAR, 2, 10, 10)),
     grossCents: opt.gross ?? GROSS,
     number: opt.number,
     supplierName: opt.supplierName ?? "Papierhaus Nordlicht KG",
@@ -65,6 +66,12 @@ const tx = (amountCents: number, extra: { day?: string; direction?: "DBIT" | "CR
     remittance: extra.remittance ?? "Zahlung",
     ...(extra.status !== undefined ? { status: extra.status } : {}),
   });
+
+const previousSecret = process.env.AUTH_SECRET;
+afterAll(() => {
+  if (previousSecret === undefined) delete process.env.AUTH_SECRET;
+  else process.env.AUTH_SECRET = previousSecret;
+});
 
 beforeAll(async () => {
   // HMAC der IBANs braucht einen Schlüssel (sonst entfällt der IBAN-Abgleich).
@@ -123,6 +130,37 @@ describe("suggestDebitMatches", () => {
     expect((await suggestDebitMatches(s.orgId, [debit])).get(debit)!.map((x) => x.incomingInvoiceId)).not.toContain(credit);
     const refund = await tx(4760, { direction: "CRDT", remittance: "Erstattung GS-2463-0301" });
     expect((await suggestDebitMatches(s.orgId, [refund])).get(refund)![0]).toMatchObject({ incomingInvoiceId: credit, target: "INCOMING_PAYMENT" });
+  });
+
+  it("nur bestätigbar: INCOMING_PAID nicht mit Teilbetrag, mit größerem Rest auf das Brutto begrenzt", async () => {
+    const unbooked = await doc({ number: "ER-2463-0501", book: false, lines: [{ categoryKey: "BUEROBEDARF", netCents: 2500, taxCode: "VST19" }], gross: 2975 });
+    const partial = await tx(2000, { remittance: "Anzahlung ER-2463-0501" });
+    expect((await suggestDebitMatches(s.orgId, [partial])).get(partial)!.map((x) => x.incomingInvoiceId)).not.toContain(unbooked);
+    const larger = await tx(5000, { remittance: "Sammelzahlung ER-2463-0501" });
+    const hit = (await suggestDebitMatches(s.orgId, [larger])).get(larger)!.find((x) => x.incomingInvoiceId === unbooked);
+    expect(hit).toMatchObject({ target: "INCOMING_PAID", paymentCents: 2975 });
+    // Vorschlag lässt sich unverändert bestätigen
+    const r = await assignBankTransaction(
+      s.orgId,
+      larger,
+      { expectedAllocatedCents: 0, idempotencyKey: `k-${randomUUID()}`, assignments: [{ target: hit!.target, incomingInvoiceId: unbooked, amountCents: hit!.paymentCents }] },
+      "tester",
+      { now: NOW, createdBy: "user" },
+    );
+    expect(r.transaction).toMatchObject({ status: "PARTIAL", allocatedCents: 2975 });
+  });
+
+  it("Beleg mit Datum nach dem Buchungstag wird nicht vorgeschlagen (beide Ziele)", async () => {
+    const lateIssue = new Date(Date.UTC(YEAR, 3, 15, 10));
+    const bookedLate = await doc({ number: "ER-2463-0601", issueDate: lateIssue, lines: [{ categoryKey: "BUEROBEDARF", netCents: 2600, taxCode: "VST19" }], gross: 3094 });
+    const unbookedLate = await doc({ number: "ER-2463-0602", issueDate: lateIssue, book: false, lines: [{ categoryKey: "BUEROBEDARF", netCents: 2700, taxCode: "VST19" }], gross: 3213 });
+    const early1 = await tx(3094, { day: "2463-04-14", remittance: "ER-2463-0601" });
+    const early2 = await tx(3213, { day: "2463-04-14", remittance: "ER-2463-0602" });
+    const map = await suggestDebitMatches(s.orgId, [early1, early2]);
+    expect(map.get(early1)!.map((x) => x.incomingInvoiceId)).not.toContain(bookedLate);
+    expect(map.get(early2)!.map((x) => x.incomingInvoiceId)).not.toContain(unbookedLate);
+    const sameDay = await tx(3213, { day: "2463-04-15", remittance: "ER-2463-0602" });
+    expect((await suggestDebitMatches(s.orgId, [sameDay])).get(sameDay)![0]).toMatchObject({ incomingInvoiceId: unbookedLate, target: "INCOMING_PAID" });
   });
 
   it("zugeordneter Umsatz und ausgeschaltete Buchhaltung: leere Liste", async () => {

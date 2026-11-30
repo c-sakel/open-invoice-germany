@@ -9,10 +9,12 @@
  * Zahlungsbedingung) oder ungebucht mit Brutto > 0 (Ziel INCOMING_PAID, nur der volle Betrag, kein Skonto).
  * Lieferanten-IBAN: Zahlungsdaten der Datei bzw. bestätigte IBAN der Erfassung von Hand, dazu die Gegenkonten aktiver
  * Zuordnungen früherer Belege desselben Lieferanten (Kontakt); verglichen wird nur der HMAC (`bankIbanHash`), nie die IBAN.
- * Buchhaltung aus -> leere Vorschlagslisten (Ziele wären nicht zuordenbar).
+ * Nur bestätigbare Vorschläge: Belegdatum spätestens am Buchungstag des Umsatzes, INCOMING_PAID nur bei Rest ≥ Brutto
+ * (Betrag = Brutto, sonst `RECEIPT_AMOUNT_MISMATCH`). Buchhaltung aus -> leere Vorschlagslisten (Ziele wären nicht zuordenbar).
  */
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
+import { berlinDateKey } from "@/lib/berlin-time";
 import { parsedIncomingInvoiceSchema } from "@/schemas/incoming";
 import { bankIbanHash } from "@/domain/bank/suggest";
 import { suggestIncomingForTransaction, type IncomingCandidate, type IncomingDocType, type IncomingSuggestion } from "@/domain/bank/match-incoming";
@@ -213,7 +215,12 @@ export async function suggestDebitMatches(orgId: string, txIds: readonly string[
     const direction = t.direction === "DBIT" ? "DBIT" : "CRDT";
     const ibanHash = bankIbanHash(t.counterpartyIban);
     const restCents = t.amountCents - t.allocatedCents;
-    const forTx: IncomingCandidate[] = candidates.map((c) => {
+    const bookingDay = berlinDateKey(t.bookingDate);
+    // Nur bestätigbare Vorschläge: kein Beleg mit Datum nach dem Buchungstag, sofort bezahlt nur, wenn der Rest das Brutto deckt.
+    const usable = candidates.filter(
+      (c) => (c.candidate.issueDate === null || berlinDateKey(c.candidate.issueDate) <= bookingDay) && (c.target !== "INCOMING_PAID" || restCents >= c.candidate.openCents),
+    );
+    const forTx: IncomingCandidate[] = usable.map((c) => {
       const known = ibanHash !== null && (c.fileIbanHash === ibanHash || (c.supplierContactId !== null && (history.get(c.supplierContactId)?.has(ibanHash) ?? false)));
       return { ...c.candidate, supplierIbanHash: known ? ibanHash : c.fileIbanHash };
     });
