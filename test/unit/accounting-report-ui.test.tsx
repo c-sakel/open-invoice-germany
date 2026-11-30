@@ -313,10 +313,9 @@ describe("Abweichung", () => {
 describe("Meldung festhalten", () => {
   const base = { kind: "USTVA" as const, year: 2026, period: "Q1", formYear: 2026, valuesSha256: HASH, enabled: true, correctionNeeded: false, snapshots: [] };
 
-  it("Hash und Formularjahr im versteckten Feld; markierbar ohne Sperrtext", () => {
+  it("markierbar ohne Sperrtext", () => {
     const html = renderToStaticMarkup(<SnapshotPanel {...base} blockText={null} />);
-    expect(html).toMatch(new RegExp(`<input type="hidden"[^>]*name="valuesSha256" value="${HASH}"`));
-    expect(html).toContain('name="formYear" value="2026"');
+    expect(html).not.toContain('type="hidden"');
     expect(html).not.toMatch(/<button type="submit"[^>]*\sdisabled=""/);
     expect(html).toContain("Als übermittelt markieren</button>");
     expect(html).toContain("Noch nicht als übermittelt markiert");
@@ -336,7 +335,6 @@ describe("Meldung festhalten", () => {
 
   it("ZM und SVZ ohne Formularjahr-Feld; deaktiviert bei ausgeschalteter Buchhaltung", () => {
     const zm = renderToStaticMarkup(<SnapshotPanel {...base} kind="ZM" formYear={null} blockText={null} enabled={false} />);
-    expect(zm).not.toContain('name="formYear"');
     expect(zm).toMatch(/<button type="submit"[^>]*\sdisabled=""/);
   });
 });

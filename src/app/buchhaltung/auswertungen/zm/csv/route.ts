@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const NOT_ENDED = "Die Portal-Datei gibt es erst nach Ende des Meldezeitraums; die Prüfansicht ist jederzeit verfügbar.";
 const BLOCKED = "Die Datei ist gesperrt: Es gibt Klärposten (fehlende oder ungültige USt-IdNr.) oder keine Meldepflicht. Bitte zuerst klären.";
 
 /**
@@ -25,6 +26,7 @@ export async function GET(req: NextRequest) {
     const report = await getZmReport(orgId, { year: q.data.year, period: q.data.period, now: new Date() });
     if (overview) return csvResponse(zmOverviewCsv(report), `zm-pruefansicht-${q.data.year}-${q.data.period}.csv`);
     if (report.smallBusiness) return NextResponse.json({ error: BLOCKED }, { status: 409, headers: { "cache-control": "no-store" } });
+    if (!report.complete) return NextResponse.json({ error: NOT_ENDED }, { status: 409, headers: { "cache-control": "no-store" } });
     try {
       return zmPortalResponse(zmCsv(report), `zm-${q.data.year}-${q.data.period}.csv`);
     } catch (e) {

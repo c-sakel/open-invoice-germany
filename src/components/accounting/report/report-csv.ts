@@ -9,7 +9,7 @@ import { getActiveOrg } from "@/lib/org";
 import { describeError } from "@/lib/safe-error";
 import { csvResponse } from "@/lib/http/csv-response";
 import { AccountingError } from "@/domain/accounting/errors";
-import { reportErrorMessage } from "./report-core";
+import { assertReportsEnabled, reportErrorMessage } from "./report-core";
 
 const NO_STORE = { "cache-control": "no-store" } as const;
 
@@ -27,6 +27,7 @@ export async function withReportCsv(build: (orgId: string) => Promise<NextRespon
   }
   try {
     const org = await getActiveOrg();
+    await assertReportsEnabled(org.id);
     return await build(org.id);
   } catch (e) {
     if (e instanceof AccountingError) {

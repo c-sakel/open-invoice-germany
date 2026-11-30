@@ -101,8 +101,6 @@ export function SnapshotPanel({ kind, year, period, formYear, valuesSha256, bloc
           dialog.current?.open();
         }}
       >
-        <input type="hidden" name="valuesSha256" value={valuesSha256} readOnly />
-        {formYear !== null && <input type="hidden" name="formYear" value={String(formYear)} readOnly />}
         <Button type="submit" variant="primary" size="sm" disabled={busy || !enabled || blockText !== null}>
           {label}
         </Button>

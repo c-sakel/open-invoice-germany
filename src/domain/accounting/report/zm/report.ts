@@ -27,6 +27,7 @@ import { ROUNDING } from "../forms/sources";
 import { AccountingError } from "../../errors";
 import { periodMonths, periodRange, zmDue, type ReportPeriod } from "../deadlines";
 import { valuesSha256 } from "../canonical";
+import { assertReportEnabled } from "../vat/report";
 import { REPORT_TX_OPTIONS } from "../common";
 import { berlinMidnight } from "@/lib/berlin-time";
 
@@ -163,6 +164,7 @@ export async function zmReportWithinTx(tx: Prisma.TransactionClient, orgId: stri
   const now = raw.now;
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new AccountingError("VALIDATION");
 
+  await assertReportEnabled(tx, orgId);
   const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { zmPeriod: true } });
   const zmPeriod: ZmPeriod | null = settings?.zmPeriod === "MONTH" || settings?.zmPeriod === "QUARTER" ? settings.zmPeriod : null;
   if (zmPeriod === null) throw new AccountingError("ZM_PERIOD_MISSING");

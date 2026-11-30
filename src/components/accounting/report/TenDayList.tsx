@@ -96,7 +96,7 @@ function TenDayItem({ row, enabled }: { row: TenDayRowDto; enabled: boolean }) {
         )}
         <label className="flex min-w-[14rem] flex-1 flex-col gap-1 text-xs text-ink-muted">
           {row.decision === null ? "Begründung (optional, 10 bis 500 Zeichen)" : "Grund des Widerrufs (optional, 10 bis 500 Zeichen)"}
-          <input type="text" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} className={inputCls} />
+          <input type="text" value={reason} minLength={10} maxLength={500} onChange={(e) => setReason(e.target.value)} className={inputCls} />
         </label>
         {row.decision === null ? (
           <Button variant="primary" size="sm" disabled={busy || !enabled || due === ""} onClick={() => submit("CONFIRMED")}>

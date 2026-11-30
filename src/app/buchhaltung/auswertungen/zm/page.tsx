@@ -47,7 +47,7 @@ export default async function ZmPage({ searchParams }: { searchParams: Promise<R
     else if (report.smallBusiness) reason = "NOTHING_TO_REPORT";
     else if (report.clarify.length > 0) reason = "CLARIFY";
   }
-  const csvBlocked = report === null ? null : report.smallBusiness ? "Kleinunternehmer: keine Zusammenfassende Meldung." : report.clarify.length > 0 ? "Gesperrt: Es gibt Klärposten (fehlende oder ungültige USt-IdNr.). Bitte zuerst klären." : null;
+  const csvBlocked = report === null ? null : report.smallBusiness ? "Kleinunternehmer: keine Zusammenfassende Meldung." : report.clarify.length > 0 ? "Gesperrt: Es gibt Klärposten (fehlende oder ungültige USt-IdNr.). Bitte zuerst klären." : !report.complete ? "Die Portal-Datei gibt es erst nach Ende des Meldezeitraums; die Prüfansicht ist jederzeit verfügbar." : null;
 
   return (
     <div className="space-y-6">

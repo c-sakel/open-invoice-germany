@@ -169,8 +169,7 @@ describe("Seiten", () => {
       const mod = await load();
       const html = renderToStaticMarkup(await mod.default(props({ year: String(Y), formYear: String(FORM) })));
       expect(html).toContain('data-gate="disabled"');
-      expect(html).not.toContain("valuesSha256");
-      expect(html).not.toContain("Meldung festhalten");
+            expect(html).not.toContain("Meldung festhalten");
     }
     const overview = (await import("@/app/buchhaltung/auswertungen/page")) as { default: (a: ReturnType<typeof props>) => Promise<React.ReactElement> };
     expect(renderToStaticMarkup(await overview.default(props({ year: String(Y) })))).toContain('data-gate="disabled"');
@@ -182,7 +181,6 @@ describe("Seiten", () => {
     const html = renderToStaticMarkup(await mod.default(props({ year: String(Y), formYear: String(FORM) })));
     expect(html).toContain("Vorerfassung, verbindlich ist die Buchführung der Kanzlei");
     expect(html).toContain("Aufriss");
-    expect(html).toContain(`name="valuesSha256"`);
     expect(html).toContain(`Formularjahr ${FORM}`);
     // Echte Zeit liegt vor dem Testjahr: Zeitraum nicht beendet -> Knopf gesperrt mit festem Text.
     expect(html).toContain("Der Zeitraum ist noch nicht abgelaufen");
@@ -213,7 +211,6 @@ describe("Seiten", () => {
     const html = renderToStaticMarkup(await mod.default(props({ year: String(Y), period: "Q1" })));
     expect(html).toContain("Zusammenfassende Meldung");
     expect(html).toContain("CSV für das BZSt-Portal herunterladen");
-    expect(html).toContain(`name="valuesSha256"`);
   });
 
   it("Umsatzsteuer: Zeilen des Vordrucks, Fälligkeit, Kz 83, Markieren gesperrt vor Zeitraumende", async () => {
@@ -255,6 +252,14 @@ describe("CSV-Routen", () => {
     const disabled = await GET(req(`/buchhaltung/auswertungen/euer/csv?year=${Y}&formYear=${FORM}`));
     expect(disabled.status).toBe(409);
     expect(await disabled.json()).toEqual({ error: "Die Buchhaltung ist nicht eingeschaltet." });
+    // Auch die ZM-Routen (Portal und Prüfansicht) sind bei ausgeschalteter Buchhaltung gesperrt.
+    await setZmPeriod(off.orgId, { zmPeriod: "QUARTER" }, "tester", { now: NOW }).catch(() => undefined);
+    const z = await import("@/app/buchhaltung/auswertungen/zm/csv/route");
+    for (const q of ["", "&ansicht=pruef"]) {
+      const r = await z.GET(req(`/x?year=${Y}&period=Q1${q}`));
+      expect(r.status).toBe(409);
+      expect(await r.json()).toEqual({ error: "Die Buchhaltung ist nicht eingeschaltet." });
+    }
     session.orgId = o.orgId;
   });
 
@@ -271,7 +276,15 @@ describe("CSV-Routen", () => {
     expect(sr.status).toBe(200);
     expect(await sr.text()).toContain("Vorerfassung");
     const z = await import("@/app/buchhaltung/auswertungen/zm/csv/route");
+    // Vor Ende des Meldezeitraums: Portal-Datei gesperrt, Prüfansicht jederzeit.
+    const early = await z.GET(req(`/x?year=${Y}&period=Q1`));
+    expect(early.status).toBe(409);
+    expect(await early.json()).toEqual({ error: "Die Portal-Datei gibt es erst nach Ende des Meldezeitraums; die Prüfansicht ist jederzeit verfügbar." });
+    expect((await z.GET(req(`/x?year=${Y}&period=Q1&ansicht=pruef`))).status).toBe(200);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`${NEXT}-06-01T10:00:00.000Z`));
     const portal = await z.GET(req(`/x?year=${Y}&period=Q1`));
+    vi.useRealTimers();
     expect(portal.status).toBe(200);
     const body = await portal.text();
     expect(body.charCodeAt(0)).not.toBe(0xfeff);
