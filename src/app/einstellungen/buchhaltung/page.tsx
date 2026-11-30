@@ -1,9 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { getActiveOrg } from "@/lib/org";
 import { berlinDateKey, berlinYear } from "@/lib/berlin-time";
 import { SettingsTabs } from "@/components/SettingsTabs";
 import { loadAccountingViewCore } from "@/components/accounting/accounting-actions-core";
 import { SetupWizard } from "@/components/accounting/SetupWizard";
 import { AccountingSettingsPanel } from "@/components/accounting/AccountingSettingsPanel";
+import { ReportSettingsPanel } from "@/components/accounting/ReportSettingsPanel";
+import { loadReportSettingsCore } from "@/components/accounting/asset/asset-core";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +14,8 @@ export default async function AccountingSettingsPage() {
   const org = await getActiveOrg();
   const view = await loadAccountingViewCore(org.id);
   const now = new Date();
+  // Meldeeinstellungen lesen (Vorschlag der Sondervorauszahlung) nur bei eingeschalteter Buchhaltung.
+  const report = view.setUp && view.enabled ? await loadReportSettingsCore(org.id) : null;
   return (
     <div className="space-y-6">
       <SettingsTabs active="buchhaltung" />
@@ -19,7 +24,16 @@ export default async function AccountingSettingsPage() {
         Vorerfassung der Buchungen aus Rechnungen und Zahlungen. Die Buchhaltung ist standardmäßig ausgeschaltet; Einrichtung und Einschalten sind getrennte Schritte.
       </p>
       {view.setUp ? (
-        <AccountingSettingsPanel initial={view} />
+        <>
+          <AccountingSettingsPanel initial={view} />
+          {report ? (
+            <ReportSettingsPanel initial={report} enabled initialKey={randomUUID()} />
+          ) : (
+            <p className="max-w-3xl rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">
+              Meldeeinstellungen (Umsatzsteuer je Jahr, Zusammenfassende Meldung) und der Kontenplan lassen sich bei eingeschalteter Buchhaltung ändern.
+            </p>
+          )}
+        </>
       ) : (
         <SetupWizard datevChart={view.datevChart} currentYear={berlinYear(now)} today={berlinDateKey(now)} />
       )}

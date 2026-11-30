@@ -276,6 +276,7 @@ export function serializePeriod(p: PeriodView) {
     openBankTransactions: p.openBankTransactions,
     ignoredBankTransactions: p.ignoredBankTransactions,
     missingReceipts: p.missingReceipts,
+    assetCandidates: p.assetCandidates,
   };
 }
 
@@ -298,6 +299,7 @@ export const accountingPeriodSchema = z.object({
   openBankTransactions: z.number().int().describe("Hinweis: Bankumsätze (EUR) im Monat, die noch nicht zugeordnet sind."),
   ignoredBankTransactions: z.number().int().describe("Hinweis: als ignoriert markierte Bankumsätze (EUR) im Monat; sie sind nicht gebucht."),
   missingReceipts: z.number().int().describe("Hinweis: Kategorie-Buchungen von Bank und Kasse mit Belegpflicht im Monat ohne Beleg."),
+  assetCandidates: z.number().int().describe("Hinweis: Anschaffungen auf Anlagekonten im Monat ohne Anlagegut (siehe AssetCandidate)."),
 });
 
 export function serializeClosePeriod(r: ClosePeriodResult) {
@@ -310,6 +312,7 @@ export function serializeClosePeriod(r: ClosePeriodResult) {
     openBankTransactions: r.openBankTransactions,
     ignoredBankTransactions: r.ignoredBankTransactions,
     missingReceipts: r.missingReceipts,
+    assetCandidates: r.assetCandidates,
   };
 }
 
@@ -322,6 +325,7 @@ export const accountingPeriodCloseSchema = z.object({
   openBankTransactions: z.number().int().describe("Hinweis: offene Bankumsätze im Monat (verhindern das Schließen nicht)."),
   ignoredBankTransactions: z.number().int().describe("Hinweis: ignorierte Bankumsätze im Monat (nicht gebucht, verhindern das Schließen nicht)."),
   missingReceipts: z.number().int().describe("Hinweis: fehlende Belege (Belegpflicht) im Monat (verhindern das Schließen nicht)."),
+  assetCandidates: z.number().int().describe("Hinweis: Anschaffungen auf Anlagekonten im Monat ohne Anlagegut (verhindern das Schließen nicht)."),
 });
 
 // ── Klaerung ─────────────────────────────────────────────────────────────────────────────────

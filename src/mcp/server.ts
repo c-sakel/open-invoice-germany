@@ -57,6 +57,7 @@ import { registerDatevTools } from "./tools/datev";
 import { registerAccountingTools } from "./tools/accounting";
 import { registerAccountingWriteTools } from "./tools/accounting-write";
 import { registerBankAccountingTools } from "./tools/bank-accounting";
+import { registerAccountingReportTools } from "./tools/accounting-report";
 
 // Exportiert fuer Integrationstests (test/integration/mcp-*.test.ts): erlaubt,
 // registrierte Tool-Handler direkt aufzurufen, ohne einen Stdio-Transport zu starten.
@@ -105,6 +106,7 @@ registerDatevTools(server, mcpContext);
 registerAccountingTools(server, mcpContext);
 registerAccountingWriteTools(server, mcpContext);
 registerBankAccountingTools(server, mcpContext);
+registerAccountingReportTools(server, mcpContext);
 
 // ── Start ─────────────────────────────────────────────────────────────────────
 async function main() {

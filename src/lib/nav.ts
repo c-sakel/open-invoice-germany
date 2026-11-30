@@ -102,6 +102,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { href: "/buchhaltung/kasse", label: "Kasse", icon: "order" },
       { href: "/buchhaltung/perioden", label: "Perioden", icon: "order" },
       { href: "/buchhaltung/handbuchung", label: "Handbuchung", icon: "order" },
+      { href: "/buchhaltung/anlagen", label: "Anlagen", icon: "order" },
+      { href: "/buchhaltung/wertabgabe", label: "Wertabgabe", icon: "order" },
+      { href: "/buchhaltung/auswertungen", label: "Auswertungen", icon: "order" },
     ],
   },
   {
