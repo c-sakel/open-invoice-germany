@@ -131,6 +131,30 @@ describe("Kontierung", () => {
     await expect(prisma.incomingAllocation.deleteMany({ where: { incomingInvoiceId: bookedInvoiceId } })).rejects.toThrow(re);
   });
 
+  it("Compound-Unique-Alias im where: erlaubt bei ungebucht, gesperrt bei gebucht", async () => {
+    const free = await dbInternal.incomingInvoice.findUniqueOrThrow({ where: { id: openInvoiceId }, select: { bookedEntryId: true } });
+    expect(free.bookedEntryId).toBeNull(); // (wird in anderem Test per dbInternal gebucht-markiert; hier eigener Beleg)
+    const own = await newIncoming("e5");
+    await prisma.incomingAllocation.create({ data: line(own, 1) });
+    await prisma.incomingAllocation.update({ where: { incomingInvoiceId_lineNo: { incomingInvoiceId: own, lineNo: 1 } }, data: { netCents: 7 } });
+    await prisma.incomingAllocation.delete({ where: { incomingInvoiceId_lineNo: { incomingInvoiceId: own, lineNo: 1 } } });
+    await dbInternal.incomingAllocation.upsert({ where: { incomingInvoiceId_lineNo: { incomingInvoiceId: bookedInvoiceId, lineNo: 1 } }, update: {}, create: line(bookedInvoiceId, 1) });
+    const key = { incomingInvoiceId_lineNo: { incomingInvoiceId: bookedInvoiceId, lineNo: 1 } };
+    await expect(prisma.incomingAllocation.update({ where: key, data: { netCents: 1 } })).rejects.toThrow(/Kontierung/);
+    await expect(prisma.incomingAllocation.delete({ where: key })).rejects.toThrow(/Kontierung/);
+  });
+
+  it("Umhaengen auf gebuchten Beleg, createManyAndReturn/updateManyAndReturn, Org-Nesting", async () => {
+    const own = await newIncoming("f6");
+    const a = await prisma.incomingAllocation.create({ data: line(own, 1), select: { id: true } });
+    await expect(prisma.incomingAllocation.update({ where: { id: a.id }, data: { incomingInvoiceId: bookedInvoiceId } })).rejects.toThrow(/Kontierung/);
+    await expect(prisma.incomingAllocation.createManyAndReturn({ data: [line(bookedInvoiceId, 20)] })).rejects.toThrow(/Kontierung/);
+    await expect(prisma.incomingAllocation.updateManyAndReturn({ where: { incomingInvoiceId: bookedInvoiceId }, data: { netCents: 1 } })).rejects.toThrow(/Kontierung/);
+    await expect(
+      prisma.organization.update({ where: { id: orgId }, data: { incomingAllocations: { create: { incomingInvoiceId: own, lineNo: 5, categoryKey: "K", netCents: 1, taxCode: "VST19", taxCents: 0, updatedBy: "t" } } } }),
+    ).rejects.toThrow(/Kontierung/);
+  });
+
   it("upsert ist immer gesperrt", async () => {
     await expect(
       prisma.incomingAllocation.upsert({ where: { incomingInvoiceId_lineNo: { incomingInvoiceId: openInvoiceId, lineNo: 9 } }, update: {}, create: line(openInvoiceId, 9) }),
@@ -207,5 +231,42 @@ describe("Buchungsaufgabe: Klaerungsfelder", () => {
 
   it("unbekannte Schluessel weiter verboten", async () => {
     await expect(prisma.postingTask.update({ where: { id: taskId }, data: { origin: "PAYMENT" } })).rejects.toThrow(/Buchungsaufgabe/);
+  });
+});
+
+describe("Eingangsrechnung: Verschachtelung in jeder Tiefe", () => {
+  const base = (tag: string) => ({ receivedAt: new Date(), channel: "UPLOAD", originalFileName: `${tag}.pdf`, originalMime: "application/pdf", originalSize: 1, originalSha256: tag.padEnd(64, "0"), originalPath: `incoming/${tag}.pdf`, kind: "OTHER", createdBy: "t" });
+
+  it("createManyAndReturn lehnt Buchungsfelder je Zeile ab", async () => {
+    const e = await newEntry(30);
+    await expect(prisma.incomingInvoice.createManyAndReturn({ data: [{ orgId, ...base("g7") }, { orgId, ...base("g8"), bookedEntryId: e }] })).rejects.toThrow(/Eingangsrechnung/);
+    const ok = await prisma.incomingInvoice.createManyAndReturn({ data: [{ orgId, ...base("g9") }], select: { id: true } });
+    expect(ok).toHaveLength(1);
+  });
+
+  it("Organisation: verschachtelte Eingangsrechnung mit Buchungsfeld, Zahlung oder Kontierung abgelehnt", async () => {
+    const e = await newEntry(31);
+    const re = /Eingangsrechnung/;
+    await expect(prisma.organization.update({ where: { id: orgId }, data: { incomingInvoices: { create: { ...base("h1"), bookedEntryId: e } } } })).rejects.toThrow(re);
+    await expect(prisma.organization.update({ where: { id: orgId }, data: { incomingInvoices: { create: { ...base("h2"), allocations: { create: { orgId, lineNo: 1, categoryKey: "K", netCents: 1, taxCode: "VST19", taxCents: 0, updatedBy: "t" } } } } } })).rejects.toThrow(re);
+    await expect(prisma.organization.update({ where: { id: orgId }, data: { incomingInvoices: { update: { where: { id: openInvoiceId }, data: { bookedBy: "x" } } } } })).rejects.toThrow(re);
+    await expect(prisma.organization.update({ where: { id: orgId }, data: { incomingInvoices: { updateMany: { where: {}, data: { bookingMode: "PAID" } } } } })).rejects.toThrow(re);
+  });
+
+  it("tief verschachtelt ueber duplicateOf/duplicates abgelehnt", async () => {
+    const e = await newEntry(32);
+    const re = /Eingangsrechnung/;
+    await expect(prisma.incomingInvoice.create({ data: { orgId, ...base("i1"), duplicateOf: { create: { orgId, ...base("i2"), bookedEntryId: e } } } as never })).rejects.toThrow(re);
+    await expect(prisma.incomingInvoice.create({ data: { orgId, ...base("i3"), duplicates: { create: { orgId, ...base("i4"), payments: { create: { orgId, amountCents: 1, paidAt: new Date(), moneyAccountNumber: 1200, journalEntryId: e, createdBy: "t" } } } } } })).rejects.toThrow(re);
+  });
+
+  it("incomingExtraction/inboundMailAttachment: verschachtelte Eingangsrechnung mit Buchungsfeld abgelehnt", async () => {
+    const e = await newEntry(33);
+    await expect(
+      prisma.incomingExtraction.create({ data: { orgId, incomingInvoice: { create: { orgId, ...base("j1"), bookedEntryId: e } } } as never }),
+    ).rejects.toThrow(/Eingangsrechnung/);
+    await expect(
+      prisma.inboundMailAttachment.create({ data: { incomingInvoice: { create: { orgId, ...base("j2"), bookingMode: "OPEN" } } } as never }),
+    ).rejects.toThrow(/Eingangsrechnung/);
   });
 });

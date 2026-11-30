@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { MAX_JOURNAL_CENTS } from "@/domain/accounting/constants";
+import { TAX_CODE_LIST } from "@/domain/accounting/tax-code/codes";
 
 export const ACCOUNTING_CHARTS = ["SKR03", "SKR04"] as const;
 export const ACCOUNTING_TAXATIONS = ["SOLL", "IST"] as const;
@@ -123,6 +124,8 @@ const TEXT_MESSAGE = "Buchungstext: 1 bis 200 Zeichen";
 const entryTextSchema = z.string(TEXT_MESSAGE).trim().min(1, TEXT_MESSAGE).max(200, TEXT_MESSAGE);
 const IDEMPOTENCY_MESSAGE = "Idempotenz-Schlüssel: 8 bis 100 Zeichen aus A-Z a-z 0-9 _ . : -";
 const idempotencyKeySchema = z.string(IDEMPOTENCY_MESSAGE).regex(/^[A-Za-z0-9_.:-]{8,100}$/, IDEMPOTENCY_MESSAGE);
+const TAX_CODE_MESSAGE = "Steuerschlüssel: unbekannt";
+const taxCodeSchema = z.string(TAX_CODE_MESSAGE).refine((v) => TAX_CODE_LIST.some((t) => t.code === v), TAX_CODE_MESSAGE);
 const positiveCents = cents.min(1, "Betrag: mindestens 1 Cent");
 
 const manualEntryBase = {
@@ -139,7 +142,7 @@ export const manualEntrySchema = z.discriminatedUnion("mode", [
     categoryKey: z.string("Kategorie: 1 bis 60 Zeichen").trim().min(1, "Kategorie: 1 bis 60 Zeichen").max(60, "Kategorie: 1 bis 60 Zeichen"),
     flow: z.enum(["IN", "OUT"]),
     grossCents: positiveCents,
-    taxCode: z.string("Steuerschlüssel: 1 bis 40 Zeichen").trim().min(1).max(40).optional(),
+    taxCode: taxCodeSchema.optional(),
     moneyAccountNumber: accountNumber,
     ...manualEntryBase,
   }),
@@ -163,7 +166,7 @@ const taskResolveLineSchema = z.object({
   accountNumber,
   side: z.enum(JOURNAL_SIDES),
   amountCents: positiveCents,
-  taxCode: z.string("Steuerschlüssel: 1 bis 40 Zeichen").trim().min(1).max(40).optional(),
+  taxCode: taxCodeSchema.optional(),
   vatBaseCents: z.number("Bemessungsgrundlage: ganze Cent").int("Bemessungsgrundlage: ganze Cent")
     .min(-MAX_JOURNAL_CENTS, CENTS_MESSAGE).max(MAX_JOURNAL_CENTS, CENTS_MESSAGE).optional(),
 });

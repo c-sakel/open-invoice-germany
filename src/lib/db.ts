@@ -1081,17 +1081,53 @@ function accountingPeriodBlocked(detail: string): () => Promise<never> {
 
 const INCOMING_BOOKING_KEYS: readonly string[] = ["bookedEntryId", "bookedEntry", "bookedAt", "bookedBy", "bookingMode"];
 
+const INCOMING_DEEP_FORBIDDEN: ReadonlySet<string> = new Set([...INCOMING_BOOKING_KEYS, "payments", "allocations"]);
+
+/** Buchungsfelder, Zahlungen und Kontierungen werden in jeder Verschachtelungstiefe abgelehnt (auch ueber duplicates/duplicateOf). */
+function assertNoIncomingBookingDeep(data: unknown, depth = 0): void {
+  if (depth > 12) throw new IncomingInvoiceImmutableError("Verschachtelung zu tief");
+  if (Array.isArray(data)) {
+    for (const item of data) assertNoIncomingBookingDeep(item, depth + 1);
+    return;
+  }
+  if (typeof data !== "object" || data === null || data instanceof Date) return;
+  for (const [k, v] of Object.entries(data)) {
+    if (INCOMING_DEEP_FORBIDDEN.has(k)) throw new IncomingInvoiceImmutableError(k);
+    assertNoIncomingBookingDeep(v, depth + 1);
+  }
+}
+
 /** Eingangsrechnung anlegen: weder Buchungsfelder noch verschachtelte Zahlungen/Kontierungen. */
+/** `incomingInvoices: { update/updateMany/upsert ... }` ueber die Organisation: gleiche Positivliste wie incomingInvoice.update. */
+function assertNoIncomingInvoiceNestedUpdate(nested: unknown): void {
+  if (typeof nested !== "object" || nested === null) return;
+  const rec = nested as Record<string, unknown>;
+  for (const op of ["update", "updateMany", "upsert"] as const) {
+    const v = rec[op];
+    for (const item of Array.isArray(v) ? v : v === undefined ? [] : [v]) {
+      if (typeof item !== "object" || item === null) continue;
+      const entry = item as Record<string, unknown>;
+      assertIncomingInvoiceUpdateAllowed(op === "upsert" ? entry.update : entry.data);
+      if (op === "upsert") assertIncomingInvoiceCreateAllowed(entry.create);
+    }
+  }
+  for (const op of ["delete", "deleteMany"] as const) if (op in rec) throw new IncomingInvoiceImmutableError(op);
+}
+
 function assertIncomingInvoiceCreateAllowed(data: unknown): void {
   if (typeof data !== "object" || data === null) return;
-  const bad = Object.keys(data).filter((k) => INCOMING_BOOKING_KEYS.includes(k) || k === "payments" || k === "allocations");
-  if (bad.length > 0) throw new IncomingInvoiceImmutableError(bad.join(", "));
+  assertNoIncomingBookingDeep(data);
 }
 
 const ORG_INCOMING_ACCOUNTING_RELATIONS: ReadonlySet<string> = new Set(["accountingPeriods", "incomingAllocations", "incomingPayments"]);
 
 function assertNoIncomingAccountingNesting(data: unknown): void {
   if (typeof data !== "object" || data === null) return;
+  if ("incomingInvoices" in data) {
+    assertNoIncomingBookingDeep((data as Record<string, unknown>).incomingInvoices);
+    // verschachteltes Aendern: nur Felder der Positivliste (wie incomingInvoice.update)
+    assertNoIncomingInvoiceNestedUpdate((data as Record<string, unknown>).incomingInvoices);
+  }
   for (const k of Object.keys(data)) {
     if (k === "incomingPayments") throw new IncomingPaymentImmutableError("verschachteltes Schreiben");
     if (k === "accountingPeriods") throw new AccountingPeriodImmutableError("verschachteltes Schreiben");
@@ -1128,8 +1164,16 @@ async function guardAllocationCreate(data: unknown): Promise<void> {
 }
 
 /** Aenderung/Loeschen: betroffene Zeilen duerfen nicht zu einem gebuchten Beleg gehoeren; ein Umhaengen auf einen gebuchten Beleg ebenso nicht. */
+/** Compound-Unique-Alias (`incomingInvoiceId_lineNo`) in gueltige Feldfilter fuer `findFirst` aufloesen. */
+function flattenAllocationWhere(where: unknown): unknown {
+  if (typeof where !== "object" || where === null) return where ?? {};
+  const { incomingInvoiceId_lineNo: compound, ...rest } = where as Record<string, unknown>;
+  if (typeof compound === "object" && compound !== null) return { ...rest, ...(compound as Record<string, unknown>) };
+  return rest;
+}
+
 async function guardAllocationChange(where: unknown, data?: unknown): Promise<void> {
-  const filter = { AND: [(where ?? {}) as never, { incomingInvoice: { is: { bookedEntryId: { not: null } } } }] } as never;
+  const filter = { AND: [flattenAllocationWhere(where) as never, { incomingInvoice: { is: { bookedEntryId: { not: null } } } }] } as never;
   const row = await base.incomingAllocation.findFirst({ where: filter, select: { id: true } });
   if (row) throw new IncomingAllocationLockedError("Beleg gebucht");
   if (data !== undefined && typeof data === "object" && data !== null) {
@@ -1300,6 +1344,10 @@ export const prisma = base.$extends({
       },
     },
     incomingExtraction: {
+      async create({ args, query }) {
+        assertNoIncomingBookingDeep(args.data);
+        return query(args);
+      },
       async update() {
         throw new IncomingExtractionImmutableError();
       },
@@ -1560,6 +1608,10 @@ export const prisma = base.$extends({
         for (const row of Array.isArray(args.data) ? args.data : [args.data]) assertIncomingInvoiceCreateAllowed(row);
         return query(args);
       },
+      async createManyAndReturn({ args, query }) {
+        for (const row of Array.isArray(args.data) ? args.data : [args.data]) assertIncomingInvoiceCreateAllowed(row);
+        return query(args);
+      },
       async update({ args, query }) {
         assertIncomingInvoiceUpdateAllowed(args.data);
         return query(args);
@@ -1626,6 +1678,10 @@ export const prisma = base.$extends({
       },
     },
     inboundMailAttachment: {
+      async create({ args, query }) {
+        assertNoIncomingBookingDeep(args.data);
+        return query(args);
+      },
       async update({ args, query }) {
         assertInboundAttachmentUpdateAllowed(args.data);
         await guardInboundAttachmentAccepted(args.where, args.data);

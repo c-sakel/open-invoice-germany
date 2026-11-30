@@ -57,6 +57,8 @@ describe("Handbuchung, Perioden, Aufgaben", () => {
     expect(manualEntrySchema.safeParse({ mode: "ACCOUNTS", debitAccount: 4900, creditAccount: 1200, amountCents: 100, ...common, reason: "kurz" }).success).toBe(false);
     expect(manualEntrySchema.safeParse({ mode: "ACCOUNTS", debitAccount: 4900, creditAccount: 1200, amountCents: 100, ...common, idempotencyKey: "kurz" }).success).toBe(false);
     expect(manualEntrySchema.safeParse({ mode: "ACCOUNTS", debitAccount: 4900, creditAccount: 1200, amountCents: 2_147_483_648, ...common }).success).toBe(false);
+    expect(manualEntrySchema.safeParse({ mode: "CATEGORY", categoryKey: "K", flow: "OUT", grossCents: 1, moneyAccountNumber: 1200, taxCode: "VST19", ...common }).success).toBe(true);
+    expect(manualEntrySchema.safeParse({ mode: "CATEGORY", categoryKey: "K", flow: "OUT", grossCents: 1, moneyAccountNumber: 1200, taxCode: "GIBTS_NICHT", ...common }).success).toBe(false);
     expect(manualEntrySchema.safeParse({ mode: "CATEGORY", categoryKey: "K", flow: "SIDEWAYS", grossCents: 1, moneyAccountNumber: 1200, ...common }).success).toBe(false);
   });
 
@@ -74,6 +76,7 @@ describe("Handbuchung, Perioden, Aufgaben", () => {
     expect(taskResolveSchema.safeParse({ reason: "Handauflösung wegen Konto", lines: [l] }).success).toBe(false);
     expect(taskResolveSchema.safeParse({ reason: "Handauflösung wegen Konto", lines: Array.from({ length: 51 }, () => l) }).success).toBe(false);
     expect(taskResolveSchema.safeParse({ reason: "kurz", lines: [l, c] }).success).toBe(false);
+    expect(taskResolveSchema.safeParse({ reason: "Handauflösung wegen Konto", lines: [{ ...l, taxCode: "XYZ" }, c] }).success).toBe(false);
     expect(taskDismissSchema.safeParse({ reason: "nicht relevant hier" }).success).toBe(true);
     expect(taskDismissSchema.safeParse({ reason: "x" }).success).toBe(false);
   });

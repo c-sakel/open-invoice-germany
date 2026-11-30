@@ -66,7 +66,7 @@ CREATE TABLE "IncomingPayment" (
 );
 
 -- AlterTable (Eingangsrechnung: Buchungsverweis; ADD COLUMN statt Tabellenneubau, Bestand bleibt unveraendert)
-ALTER TABLE "IncomingInvoice" ADD COLUMN "bookedEntryId" TEXT REFERENCES "JournalEntry" ("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "IncomingInvoice" ADD COLUMN "bookedEntryId" TEXT CONSTRAINT "IncomingInvoice_bookedEntryId_fkey" REFERENCES "JournalEntry" ("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "IncomingInvoice" ADD COLUMN "bookedAt" DATETIME;
 ALTER TABLE "IncomingInvoice" ADD COLUMN "bookedBy" TEXT;
 ALTER TABLE "IncomingInvoice" ADD COLUMN "bookingMode" TEXT;
