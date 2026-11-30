@@ -11,8 +11,9 @@
  *     (Gutschrift, Ist-Umbuchung, Abschlagsverrechnung, Teilausgleich per Handbuchung; Ruling P4: buchungs-, nicht
  *     zeilenbezogen), aggregiert je aufgelöstem Ziel (Zeile + Spalte bzw. EÜR-Schlüssel), Schlüssel und Kategorie;
  *     T = OP-Zeilen derselben Menge. Jede Buchung ist ausgeglichen, daher gilt Σ Basis = T.
- * (c) Zeitbezug (Ruling P3): die Wirkung von Zahlung j ergibt sich aus dem Stand zu ihrem Zeitpunkt — Basis_j/T_j nur aus
- *     Buchungen der Gruppe mit Reihenfolge (Buchungstag, Jahr, Nummer) ≤ j; Anteil = Stand(Basis_j, P_j) − Stand(Basis_{j−1},
+ * (c) Zeitbezug (Rulings P3/P5): die Wirkung von Zahlung j ergibt sich aus dem Stand zu ihrem Zeitpunkt — Basis_j/T_j aus S
+ *     selbst (immer, auch bei Vorkasse vor dem Buchungstag von S) und den übrigen Buchungen der Gruppe mit Reihenfolge
+ *     (Buchungstag, Jahr, Nummer) ≤ j; Anteil = Stand(Basis_j, P_j) − Stand(Basis_{j−1},
  *     P_{j−1}) mit P kumuliert (größter Rest, `distribute.ts`). Spätere geldlose Buchungen ändern nie Wirkungen früherer
  *     Zahlungen; sie wirken über die Differenz bei der nächsten Zahlung bzw. Erstattung. Stand außerhalb [0, T] → OVERPAID.
  * (d) Gruppe = Buchungen gleicher Herkunft + Herkunfts-Id (Original, Storno, Ersatzbuchung) samt ihrer Ausgleichsbuchungen.
@@ -20,8 +21,7 @@
  *     ohne aktive Buchung → Überschuss als SETTLED_ENTRY_REVERSED, mehrere aktive → ganze Zahlung SETTLED_ENTRY_REVERSED.
  * (e) Geldlose Buchungen ohne OP-Zeile und ohne Ausgleichsverweis (AfA, Restbuchwert, Wertabgabe) zählen am Buchungstag;
  *     geldlose mit OP-Zeile (Rechnung, offener Beleg) oder mit Ausgleichsverweis nur über (b).
- * (f) Klärposten statt Raten: OVERPAID, OPEN_ITEM_UNSETTLED, EUER_KEY_MISSING, LINE_AMBIGUOUS, SETTLED_ENTRY_MISSING (auch:
- *     zum Zahlungszeitpunkt noch nicht gebucht),
+ * (f) Klärposten statt Raten: OVERPAID, OPEN_ITEM_UNSETTLED, EUER_KEY_MISSING, LINE_AMBIGUOUS, SETTLED_ENTRY_MISSING (S existiert nicht),
  *     SETTLED_ENTRY_REVERSED, GWG_YEAR_MISMATCH, NOT_DEDUCTIBLE_LINE_MISSING (Spalte „nicht abziehbar“ nur in den
  *     Zeilen 63/64/68) und BASIS_MISMATCH (ausgeglichene Buchung ist selbst eine Geldbuchung; Schutz: eine geldlose
  *     Buchung, die mehrere Gruppen zugleich ausgleicht).
@@ -76,7 +76,8 @@ export interface EuerJournalEntry {
 export interface EuerComputeInput {
   /**
    * Buchungen der Firma mindestens bis zum Ende des Berichtsjahres, jahresübergreifend (Vorjahre nötig für den kumulierten
-   * Stand). Spätere Buchungen ändern das Berichtsjahr nicht (Ruling P3, Eigenschaftstest).
+   * Stand), samt der von Zahlungen ausgeglichenen Buchungen auch nach dem Berichtsjahr (Vorkasse, Ruling P5). Spätere geldlose
+   * Ausgleichsbuchungen ändern das Berichtsjahr nicht (Ruling P3, Eigenschaftstest).
    */
   entries: readonly EuerJournalEntry[];
   /** Bestätigte Jahreszuordnungen (10-Tage-Regel): Buchung → Zieljahr. */
@@ -194,6 +195,14 @@ export function computeEuer(input: EuerComputeInput): EuerComputation {
   const ctx = (e: EuerJournalEntry): EuerResolveContext => ({ forms, smallBusiness: input.smallBusiness, flipSide: e.reversesEntryId !== null });
   const entries = [...input.entries].sort(byBookingOrder);
   const byId = new Map(entries.map((e) => [e.id, e]));
+  /** Gruppe, deren Basis eine Zahlung auf S verteilt: bei einer Ausgleichsbuchung (z. B. Gutschrift) die Gruppe des Ausgeglichenen. */
+  const homeGroup = (s: EuerJournalEntry): string => {
+    for (const l of s.lines) {
+      const t = l.settlesEntryId === null ? undefined : byId.get(l.settlesEntryId);
+      if (t !== undefined) return groupKey(t);
+    }
+    return groupKey(s);
+  };
 
   const effects: EuerEffect[] = [];
   const yearMonth = (e: EuerJournalEntry): { year: number; month: number } => {
@@ -253,7 +262,7 @@ export function computeEuer(input: EuerComputeInput): EuerComputation {
         const meta: EffectMeta = { settled: settledId, euerKey: null, categoryKey: null, source: "DISTRIBUTED", redistributed: false };
         if (s === undefined) push(e, clarify("SETTLED_ENTRY_MISSING"), cents, meta);
         else if (isMoneyEntry(s)) push(e, clarify("BASIS_MISMATCH"), cents, meta);
-        else addEvent(groupKey(s), { kind: "PAY", entry: e, cents, settledId });
+        else addEvent(homeGroup(s), { kind: "PAY", entry: e, cents, settledId });
       }
       continue;
     }
@@ -286,7 +295,21 @@ export function computeEuer(input: EuerComputeInput): EuerComputation {
 
   for (const list of events.values()) runGroup(list);
 
-  function runGroup(list: readonly GroupEvent[]): void {
+  function runGroup(events: readonly GroupEvent[]): void {
+    // Ruling P5: die ausgeglichene Buchung S selbst gehört immer zur Basis (Vorkasse: Zahlung vor dem Buchungstag von S).
+    // S rückt dazu unmittelbar vor die erste Zahlung, die auf S verweist; geldlose Ausgleichsbuchungen, Storno und
+    // Ersatzbuchung bleiben an ihrem Platz in der Zeitleiste (P3).
+    const firstPay = new Map<string, number>();
+    events.forEach((ev, i) => {
+      if (ev.kind === "PAY" && !firstPay.has(ev.settledId)) firstPay.set(ev.settledId, i);
+    });
+    const list = events
+      .map((ev, i) => {
+        const p = ev.kind === "SET" && ev.member && ev.entry.reversesEntryId === null ? firstPay.get(ev.entry.id) : undefined;
+        return { ev, at: p !== undefined && p < i ? p - 0.5 : i, i };
+      })
+      .sort((a, b) => a.at - b.at || a.i - b.i)
+      .map((x) => x.ev);
     const items: BaseItem[] = [];
     const index = new Map<string, number>();
     let tSigned = 0;
@@ -352,9 +375,9 @@ export function computeEuer(input: EuerComputeInput): EuerComputation {
         push(ev.entry, target, share, meta(item.euerKey, item.categoryKey));
       });
       const over = ev.cents - sumCents(shares);
-      // Überschuss zeitbezogen benannt: ausgeglichene Buchung zum Zahlungszeitpunkt noch nicht gebucht, storniert ohne Ersatz
-      // oder überzahlt — so bleibt auch die Benennung eines Jahres von späteren Buchungen unberührt (Ruling P3).
-      const code: EuerClarificationCode = !memberSeen ? "SETTLED_ENTRY_MISSING" : live === 0 && reversalSeen ? "SETTLED_ENTRY_REVERSED" : "OVERPAID";
+      // Überschuss benannt nach dem Stand zum Zahlungszeitpunkt: storniert ohne Ersatz oder überzahlt.
+      // Ohne gebuchten offenen Posten in der Gruppe (verwiesene Buchung ohne OP-Zeile, z. B. eine AfA) passt die Basis nicht.
+      const code: EuerClarificationCode = !memberSeen ? "BASIS_MISMATCH" : live === 0 && reversalSeen ? "SETTLED_ENTRY_REVERSED" : "OVERPAID";
       push(ev.entry, clarify(code), over, meta(null, null));
     }
   }

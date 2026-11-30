@@ -249,7 +249,7 @@ describe("EÜR-Rechenkern: Storno der ausgeglichenen Buchung (D2 d, zeitbezogen 
   });
 });
 
-describe("EÜR-Rechenkern: Zeitbezug (Ruling P3) und Ausgleich je Buchung (P4)", () => {
+describe("EÜR-Rechenkern: Zeitbezug (Rulings P3/P5) und Ausgleich je Buchung (P4)", () => {
   it("Storno-Gutschrift + Erstattung 1.190 € in 2027 nach Vollzahlung 2026: 2026 unverändert, 2027 mindert Zeilen 15/17", () => {
     const s = entry("S1", "2026-11-01", [[A.debtor, "D", 119000], [A.rev19, "C", 100000], [A.vat19, "C", 19000]], { origin: "INVOICE" });
     const cn = entry(
@@ -298,10 +298,29 @@ describe("EÜR-Rechenkern: Zeitbezug (Ruling P3) und Ausgleich je Buchung (P4)",
     expect(year(comp, 2027)).toEqual({});
   });
 
-  it("Zahlung vor der ausgeglichenen Buchung (Reihenfolge): Stand ohne Basis → SETTLED_ENTRY_MISSING, wie ohne die Buchung", () => {
-    const comp = run([pay("P1", "2026-12-30", "S1", 11900), invoice119("S1", "2027-01-02")]);
-    expect(year(comp, 2026)).toEqual({ "K:SETTLED_ENTRY_MISSING": 11900 });
-    expect(year(run([pay("P1", "2026-12-30", "S1", 11900)]), 2026)).toEqual({ "K:SETTLED_ENTRY_MISSING": 11900 });
+  it("Vorkasse über den Jahreswechsel (Zahlung 20.12.2026, Rechnung 05.01.2027) → EÜR 2026 am Zahlungstag (Ruling P5)", () => {
+    const comp = run([pay("P1", "2026-12-20", "S1", 11900), invoice119("S1", "2027-01-05")]);
+    expect(year(comp, 2026)).toEqual({ "Z15:ABZ": 10000, "Z17:ABZ": 1900 });
+    expect(year(comp, 2027)).toEqual({});
+    expect(summarizeEuerYear(comp, 2026).complete).toBe(true);
+  });
+
+  it("Erstattung auf eine Gutschrift verteilt über die Gruppe der gutgeschriebenen Rechnung", () => {
+    const s = entry("S1", "2026-11-01", [[A.debtor, "D", 11900], [A.rev19, "C", 10000], [A.vat19, "C", 1900]], { origin: "INVOICE" });
+    const cn = entry(
+      "G1",
+      "2027-01-10",
+      [[A.rev19, "D", 10000, { settles: "S1" }], [A.vat19, "D", 1900, { settles: "S1" }], [A.debtor, "C", 11900, { settles: "S1" }]],
+      { origin: "INVOICE", originId: "G1" },
+    );
+    const refund = entry("R1", "2027-01-20", [[A.debtor, "D", 11900, { settles: "G1" }], [A.bank, "C", 11900]], { origin: "PAYMENT" });
+    const comp = run([s, pay("P1", "2026-12-15", "S1", 11900), cn, refund]);
+    expect(year(comp, 2027)).toEqual({ "Z15:ABZ": -10000, "Z17:ABZ": -1900 });
+  });
+
+  it("verwiesene Buchung ohne offenen Posten (z. B. AfA) → BASIS_MISMATCH", () => {
+    const afa = entry("D1", "2026-01-31", [[A.afa, "D", 2000], [A.asset, "C", 2000]], { origin: "ASSET" });
+    expect(year(run([afa, pay("P1", "2026-03-10", "D1", 500)]), 2026)).toEqual({ "Z34:ABZ": -2000, NEUTRAL: 2000, "K:BASIS_MISMATCH": 500 });
   });
 
   it("complete über die Summe je Klärposten-Code: Überzahlung + Rückzahlung im selben Jahr", () => {

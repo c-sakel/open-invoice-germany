@@ -40,11 +40,11 @@ export const EUER_CLARIFICATION_TEXTS: Readonly<Record<EuerClarificationCode, st
   OPEN_ITEM_UNSETTLED: "Zahlung auf Forderungen oder Verbindlichkeiten ohne ausgeglichene Buchung",
   EUER_KEY_MISSING: "Erfolgs- oder Steuerkonto ohne EÜR-Schlüssel",
   LINE_AMBIGUOUS: "Zeile der Anlage EÜR nicht eindeutig",
-  SETTLED_ENTRY_MISSING: "Ausgeglichene Buchung zum Zahlungszeitpunkt nicht vorhanden",
+  SETTLED_ENTRY_MISSING: "Ausgeglichene Buchung nicht vorhanden",
   SETTLED_ENTRY_REVERSED: "Ausgeglichene Buchung storniert, keine eindeutige Ersatzbuchung",
   GWG_YEAR_MISMATCH: "Geringwertiges Wirtschaftsgut: Belegjahr und Zahlungsjahr verschieden",
   NOT_DEDUCTIBLE_LINE_MISSING: "Nicht abziehbarer Anteil in einer Zeile ohne Spalte „nicht abziehbar“",
-  BASIS_MISMATCH: "Offener Posten passt nicht zur Basis der ausgeglichenen Buchung",
+  BASIS_MISMATCH: "Ausgeglichene Buchung ohne passenden offenen Posten",
 };
 
 export type EuerTarget =

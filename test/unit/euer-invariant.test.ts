@@ -2,7 +2,8 @@
  * Eigenschaftstest der Invariante D2 (g): Für jede Geldbuchung ist die Summe aller EÜR-Wirkungen (inkl. neutraler und
  * Klärposten, Haben-positiv) gleich ihrem Geldfluss. Zufällige Teilzahlungsfolgen über Jahreswechsel, Skonto, Gutschriften,
  * Ist-Umbuchungen, Storno von Zahlungen und der ausgeglichenen Buchung (mit und ohne Ersatz), Überzahlung, Jahreszuordnung.
- * Dazu Zeitbezug (Ruling P3): ein Jahr ändert sich durch spätere Buchungen nie. Fester Seed: reproduzierbar.
+ * Dazu Zeitbezug (Rulings P3/P5): ein Jahr ändert sich durch spätere geldlose Ausgleichsbuchungen, Stornos, Ersatzbuchungen
+ * und Zahlungen nie; die ausgeglichene Buchung selbst gehört immer zur Basis (Vorkasse). Fester Seed: reproduzierbar.
  */
 import { describe, expect, it } from "vitest";
 import { berlinParts } from "@/lib/berlin-time";
@@ -177,7 +178,7 @@ describe("EÜR: Invariante D2 (g) je Geldbuchung (Eigenschaftstest)", () => {
     expect(clarified).toBeGreaterThan(10);
   });
 
-  it("200 Zufallsfälle: Jahr Y bleibt durch beliebige Buchungen nach Y unverändert (Ruling P3)", () => {
+  it("200 Zufallsfälle: Jahr Y bleibt durch spätere Buchungen unverändert, außer der ausgeglichenen Buchung selbst (P3/P5)", () => {
     const r = rng(2026_1201);
     let checked = 0;
     for (let n = 0; n < 200; n++) {
@@ -186,7 +187,13 @@ describe("EÜR: Invariante D2 (g) je Geldbuchung (Eigenschaftstest)", () => {
       const smallBusiness = r.chance(0.2);
       const full = computeEuer({ entries, yearDecisions: new Map(), formYear: 2026, smallBusiness });
       for (const y of [2025, 2026, 2027]) {
-        const cut = entries.filter((e) => berlinParts(e.bookingDate).year <= y);
+        // Eingabe bis Ende Y plus die von Zahlungen bis Y ausgeglichenen Buchungen selbst (Vorkasse, Ruling P5): spätere geldlose
+        // Ausgleichsbuchungen, Stornos, Ersatzbuchungen und Zahlungen ändern Y nicht.
+        const kept = entries.filter((e) => berlinParts(e.bookingDate).year <= y);
+        const referenced = new Set(
+          kept.filter((e) => e.lines.some((l) => l.accountKind === "MONEY")).flatMap((e) => e.lines.map((l) => l.settlesEntryId)),
+        );
+        const cut = entries.filter((e) => berlinParts(e.bookingDate).year <= y || referenced.has(e.id));
         const part = computeEuer({ entries: cut, yearDecisions: new Map(), formYear: 2026, smallBusiness });
         const a = summarizeEuerYear(full, y);
         const b = summarizeEuerYear(part, y);
@@ -223,8 +230,8 @@ describe("EÜR: Invariante D2 (g) je Geldbuchung (Eigenschaftstest)", () => {
       while (rest > 0) {
         const c = r.chance(0.3) ? rest : r.int(1, rest);
         rest -= c;
-        // Zahlungen nach der Rechnung (Zeitbezug P3: vorher gibt es keine Basis).
-        parts.push(entry(`P${n}_${j}`, r.pick(DATES.slice(3)), [[A.bank, "D", c], [A.debtor, "C", c, { settles: s.id }]], { origin: "PAYMENT" }));
+        // Auch Vorkasse vor dem Rechnungsdatum (Ruling P5: S gehört immer zur Basis).
+        parts.push(entry(`P${n}_${j}`, r.pick(DATES), [[A.bank, "D", c], [A.debtor, "C", c, { settles: s.id }]], { origin: "PAYMENT" }));
         j += 1;
       }
       const split = computeEuer({ entries: parts, yearDecisions: new Map(), formYear: 2026, smallBusiness: false });
