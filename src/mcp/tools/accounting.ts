@@ -1,6 +1,7 @@
-// ── Buchhaltung (nur lesend) ─────────────────────────────────────────────────────────────────
+// ── Buchhaltung (lesend) ─────────────────────────────────────────────────────────────────────
 // Dieselben Zod-Schemas und Domainfunktionen wie REST (/api/v1/Accounting/*). Einrichtung, Einschalten und Nachbuchen
-// gibt es bewusst nur in der Oberflaeche (Bestaetigungen), nicht als Tool.
+// gibt es bewusst nur in der Oberflaeche (Bestaetigungen), nicht als Tool. Buchen, Klaeren und Perioden schliessen
+// stehen in accounting-write.ts.
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
@@ -12,9 +13,11 @@ import {
   serializePostingTask,
 } from "@/api/serializers/accounting";
 import { AccountingError } from "@/domain/accounting/errors";
+import { NotFoundError } from "@/domain/errors";
 import { getJournalEntry, listJournalEntries } from "@/domain/accounting/journal/read";
 import { listBookingCategories, listLedgerAccounts, listPostingTasks } from "@/domain/accounting/lists";
 import { getAccountingStatus } from "@/domain/accounting/settings";
+import { getTimeliness } from "@/domain/accounting/timeliness";
 import { journalListQuerySchema } from "@/schemas/accounting";
 import {
   bookingCategoryListQuerySchema,
@@ -24,7 +27,8 @@ import {
 } from "@/schemas/accounting-lists";
 import type { McpToolsContext, Result } from "./context";
 
-function accountingFail(ctx: McpToolsContext, e: unknown): Result {
+export function accountingFail(ctx: McpToolsContext, e: unknown): Result {
+  if (e instanceof NotFoundError) return ctx.fail(e.message);
   if (e instanceof z.ZodError) return ctx.fail(`Validierung fehlgeschlagen: ${e.issues.map((i) => i.message).join("; ")}`);
   if (e instanceof AccountingError) return ctx.fail(`${e.message} (${e.code})`);
   return ctx.failUnknown(e);
@@ -44,7 +48,7 @@ export function registerAccountingTools(server: McpServer, ctx: McpToolsContext)
     async (): Promise<Result> => {
       try {
         const org = await ctx.requireOrg();
-        return ctx.ok(JSON.stringify(serializeAccountingStatus(await getAccountingStatus(org.id)), null, 2));
+        return ctx.ok(JSON.stringify(serializeAccountingStatus(await getAccountingStatus(org.id), await getTimeliness(org.id, { now: new Date() })), null, 2));
       } catch (e) {
         return accountingFail(ctx, e);
       }

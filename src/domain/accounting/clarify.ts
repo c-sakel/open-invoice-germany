@@ -705,3 +705,11 @@ export async function dismissTask(orgId: string, taskId: string, raw: { reason: 
     }),
   );
 }
+
+// Eingabeschemas der Klaer-Aktionen: REST und MCP pruefen mit denselben Schemas wie der Dienst.
+export {
+  retrySchema as clarifyRetrySchema,
+  missingAccountSchema as clarifyMissingAccountSchema,
+  resolveSchema as clarifyResolveSchema,
+  dismissSchema as clarifyDismissSchema,
+};
