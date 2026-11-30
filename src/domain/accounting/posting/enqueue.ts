@@ -1,5 +1,5 @@
 /**
- * Outbox der Buchhaltung (Spec 3.4, A4): Festschreiben, Storno, Gutschrift, Zahlung und Gegenbuchung legen in ihrer
+ * Outbox der Buchhaltung: Festschreiben, Storno, Gutschrift, Zahlung und Gegenbuchung legen in ihrer
  * eigenen Transaktion nur eine Buchungsaufgabe an (`PostingTask`), wenn die Buchhaltung der Firma eingeschaltet ist.
  * Gebucht wird spaeter im seriellen Lauf (`runner.ts`).
  *

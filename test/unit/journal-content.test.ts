@@ -1,5 +1,5 @@
 /**
- * Journal-Inhalt: kanonische Form und SHA-256 (Kopf ohne id/createdAt, Zeilen nach lineNo ohne id). Testjahr 2423.
+ * Journal-Inhalt: kanonische Form und SHA-256 (Kopf ohne id, mit Erfassungszeit, Zeilen nach lineNo ohne id). Testjahr 2423.
  */
 import { describe, expect, it } from "vitest";
 import { berlinMidnight } from "@/lib/berlin-time";
@@ -20,6 +20,7 @@ const head: JournalContentHead = {
   reversesEntryId: null,
   reason: null,
   actor: "tester",
+  createdAt: new Date("2423-02-01T09:15:30.123Z"),
 };
 
 function lineOf(lineNo: number, over: Partial<JournalContentLine> = {}): JournalContentLine {
@@ -57,8 +58,8 @@ describe("journalContent", () => {
     expect(journalContentSha256(reorderedHead, reorderedLines)).toBe(journalContentSha256(head, lines));
   });
 
-  it("id, createdAt, entryId und contentSha256 der Datenbankzeilen fliessen nicht ein", () => {
-    const dbHead = { ...head, id: "e-1", createdAt: new Date(), contentSha256: "x".repeat(64) };
+  it("id, entryId und contentSha256 der Datenbankzeilen fliessen nicht ein", () => {
+    const dbHead = { ...head, id: "e-1", updatedAt: new Date(), contentSha256: "x".repeat(64) };
     const dbLines = lines.map((l) => ({ ...l, id: `l-${l.lineNo}`, entryId: "e-1", orgId: "org-1" }));
     expect(journalContentSha256(dbHead, dbLines)).toBe(journalContentSha256(head, lines));
     expect(journalContent(dbHead, dbLines)).not.toContain("e-1");
@@ -74,6 +75,8 @@ describe("journalContent", () => {
     expect(journalContentSha256({ ...head, seq: 8 }, lines)).not.toBe(base);
     expect(journalContentSha256({ ...head, bookingDate: berlinMidnight(2423, 2, 2) }, lines)).not.toBe(base);
     expect(journalContentSha256({ ...head, actor: "andere" }, lines)).not.toBe(base);
+    // Zurückdatierte Erfassungszeit ändert den Hash (Zeitgerechtheit prüfbar).
+    expect(journalContentSha256({ ...head, createdAt: new Date("2423-01-31T09:15:30.123Z") }, lines)).not.toBe(base);
     expect(journalContentSha256(head, [lineOf(1, { amountCents: 201 }), lines[1], lines[2]])).not.toBe(base);
     expect(journalContentSha256(head, [lineOf(1, { side: "C" }), lines[1], lines[2]])).not.toBe(base);
     expect(journalContentSha256(head, [lineOf(1, { euerKey: "BE_UMSATZ_STPFL" }), lines[1], lines[2]])).not.toBe(base);

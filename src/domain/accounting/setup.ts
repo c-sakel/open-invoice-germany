@@ -5,9 +5,9 @@
  *   abweichend: CHART_MISMATCH). Nach der ersten Buchung sind Kontenrahmen und Beginn gesperrt (CHART_LOCKED/START_LOCKED).
  * - Konten und Kategorien: nur fehlende werden angelegt, vorhandene nie ueberschrieben. Konten ohne belegte Nummer
  *   (und DATEV-Konten ausserhalb des Rahmens) nennt der Bediener; es wird nie geraten.
- * - Geschaeftsjahre vom Beginnjahr bis zum laufenden Jahr, je Jahr mit gewaehlter Versteuerung (E2). Das Beginnjahr mit
- *   Beginn nach dem 01.01. ist PARTIAL (E1/E6).
- * - Eroeffnungswerte (E1): eine Journalbuchung Herkunft IMPORT, Herkunfts-Id `opening:<Beginn>`, Gegenkonto OPENING.
+ * - Geschaeftsjahre vom Beginnjahr bis zum laufenden Jahr, je Jahr mit gewaehlter Versteuerung. Das Beginnjahr mit
+ *   Beginn nach dem 01.01. ist PARTIAL.
+ * - Eroeffnungswerte: eine Journalbuchung Herkunft IMPORT, Herkunfts-Id `opening:<Beginn>`, Gegenkonto OPENING.
  *   Ein zweiter Lauf legt keine zweite an (Herkunftsschluessel).
  */
 import { ZodError } from "zod";
@@ -221,7 +221,7 @@ async function applyYears(
     if (seen.has(y.year) || y.year < startYear) throw new AccountingError("VALIDATION");
     seen.add(y.year);
   }
-  // E2: jedes Jahr vom Beginn bis heute braucht eine gewaehlte Versteuerung.
+  // Jedes Jahr vom Beginn bis heute braucht eine gewaehlte Versteuerung.
   for (let y = startYear; y <= lastRequiredYear(startYear, now); y++) if (!seen.has(y)) throw new AccountingError("VALIDATION");
 
   const existing = await tx.fiscalYear.findMany({ where: { orgId }, select: { year: true, taxation: true } });

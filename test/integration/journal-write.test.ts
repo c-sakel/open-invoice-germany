@@ -312,7 +312,7 @@ describe("ChangeLog-Kette", () => {
       where: { orgId: o },
       select: {
         id: true, orgId: true, fiscalYear: true, seq: true, documentDate: true, bookingDate: true, text: true, origin: true, originId: true, originKey: true,
-        reversesEntryId: true, reason: true, actor: true, contentSha256: true,
+        reversesEntryId: true, reason: true, actor: true, createdAt: true, contentSha256: true,
         lines: { select: { lineNo: true, ledgerAccountId: true, accountNumber: true, side: true, amountCents: true, taxCode: true, vatKz: true, vatBaseCents: true, categoryKey: true, euerKey: true, deductibleBasisPoints: true, settlesEntryId: true, customerId: true, text: true } },
       },
     });

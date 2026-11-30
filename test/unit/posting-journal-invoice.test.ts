@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planOutgoingDocument, planOutgoingPayments, type DocInput } from "@/domain/accounting/posting/outgoing";
-import { journalInvoiceEntry } from "@/domain/accounting/posting/journal-invoice";
+import { journalInvoiceEntries, journalInvoiceEntry } from "@/domain/accounting/posting/journal-invoice";
 import { journalPaymentEntries } from "@/domain/accounting/posting/tax-transfer";
 import type { Taxation } from "@/domain/accounting/posting/journal-common";
 import { berlinMidnight } from "@/lib/berlin-time";
@@ -75,39 +75,62 @@ describe.each<[Taxation]>([["SOLL"], ["IST"]])("Rechnungsbuchung (%s)", (taxatio
     for (const acc of [ACC.receivables, ACC.rev19, ACC.rev7, vat19, vat7]) expect(j.balance(acc)).toBe(0);
     expect(j.kzBase("81")).toBe(0);
     expect(j.kzBase("86")).toBe(0);
+    // Beide Versteuerungsarten: die Gutschrift gleicht die Rechnungsbuchung aus (Skonto und Umbuchung erfassen nur den Rest).
+    expect(draft.lines.every((l) => l.settlesEntryId === invId)).toBe(true);
     if (taxation === "SOLL") {
       expect(draft.lines.find((l) => l.accountNumber === ACC.vat19)).toMatchObject({ side: "D", vatKz: "81", vatBaseCents: -100000 });
-      expect(draft.lines.every((l) => (l.settlesEntryId ?? null) === null)).toBe(true);
     } else {
-      // Ist: die Gutschrift gleicht die Rechnungsbuchung aus (spätere Umbuchung erfasst nur den Rest).
-      expect(draft.lines.every((l) => l.settlesEntryId === invId)).toBe(true);
       expect(j.kzLines()).toBe(0);
     }
   });
 
-  it("Abschlag + Schlussrechnung mit Abzug: Anzahlungskonto ausgeglichen, Steuer = Steuer der Schlussrechnung", () => {
+  it("Abschlag + Schlussrechnung mit Abzug (Abschlag unbezahlt): Anzahlungskonto ausgeglichen, Steuer = Steuer der Schlussrechnung", () => {
     const j = new MemJournal();
     const abschlag = doc({ id: "dp1", number: "RE-2425-2", type: "DOWNPAYMENT", breakdown: [{ taxCategory: "S", taxRate: 19, netCents: 30000, taxCents: 5700 }] });
     const dpEntry = asDraft(invoiceEntry(abschlag, taxation));
     expect(dpEntry.text).toBe("Abschlagsrechnung RE-2425-2 Muster GmbH");
-    expect(dpEntry.lines[1]).toMatchObject({ accountNumber: ACC.dp19, side: "C", amountCents: 30000, taxCode: "UST19" });
-    j.post(dpEntry);
+    // Abschlag immer „nicht fällig“ ohne Kennzahl (Mindest-Istversteuerung, auch bei Soll).
+    expect(dpEntry.lines.slice(1)).toMatchObject([
+      { accountNumber: ACC.dp19, side: "C", amountCents: 30000, taxCode: "UST19", vatKz: null },
+      { accountNumber: ACC.notDue19, side: "C", amountCents: 5700, taxCode: "UST19", vatKz: null, vatBaseCents: null },
+    ]);
+    const dpId = j.post(dpEntry);
     const schluss = doc({
       id: "fin1",
       number: "RE-2425-3",
       type: "FINAL",
       breakdown: [{ taxCategory: "S", taxRate: 19, netCents: 100000, taxCents: 19000 }],
-      deductions: [{ taxCategory: "S", taxRate: 19, grossCents: 35700, netCents: 30000, taxCents: 5700 }],
+      deductions: [{ taxCategory: "S", taxRate: 19, grossCents: 35700, netCents: 30000, taxCents: 5700, downpaymentInvoiceId: "dp1" }],
     });
-    const fin = asDraft(invoiceEntry(schluss, taxation));
+    const r = journalInvoiceEntries({
+      doc: schluss,
+      plan: planOutgoingDocument(schluss, journalCtx()),
+      taxation,
+      accounts,
+      downpayments: new Map([["dp1", { ledger: j.ledger(dpId), beforeStart: false }]]),
+    });
+    if (!("entries" in r)) throw new Error(JSON.stringify(r));
+    const [fin, transfer] = r.entries;
     expect(fin.lines.slice(3)).toMatchObject([
       { accountNumber: ACC.dp19, side: "D", amountCents: 30000, taxCode: "UST19", vatKz: null },
       { accountNumber: vat19, side: "D", amountCents: 5700, taxCode: "UST19", vatKz: kz("81"), vatBaseCents: taxation === "SOLL" ? -30000 : null },
       { accountNumber: ACC.receivables, side: "C", amountCents: 35700, customerId: "cust1" },
     ]);
-    j.post(fin);
+    if (taxation === "SOLL") {
+      // Unbezahlter Abschlag: dessen Steuer wird mit der Schlussrechnung fällig (Umbuchung gleicht die Abschlagsbuchung aus).
+      expect(r.entries).toHaveLength(2);
+      expect(transfer).toMatchObject({ origin: "TAX_TRANSFER", originId: "fin1", bookingDate: fin.bookingDate });
+      expect(transfer.lines).toMatchObject([
+        { accountNumber: ACC.notDue19, side: "D", amountCents: 5700, taxCode: "UST19", settlesEntryId: dpId },
+        { accountNumber: ACC.vat19, side: "C", amountCents: 5700, taxCode: "UST19", vatKz: "81", vatBaseCents: 30000, settlesEntryId: dpId },
+      ]);
+    } else {
+      expect(r.entries).toHaveLength(1);
+    }
+    for (const e of r.entries) j.post(e);
     expect(j.balance(ACC.dp19)).toBe(0);
     expect(j.balance(vat19)).toBe(-19000);
+    expect(j.balance(ACC.notDue19)).toBe(taxation === "SOLL" ? 0 : -19000);
     expect(j.balance(ACC.receivables)).toBe(119000);
     expect(j.kzBase("81")).toBe(taxation === "SOLL" ? 100000 : 0);
   });
@@ -236,12 +259,194 @@ describe("Gutschrift bei Ist-Versteuerung", () => {
     }
   });
 
-  it("korrigierte Rechnung fehlt: DEPENDENCY bzw. vor Start PRE_START_INVOICE", () => {
+  it("korrigierte Rechnung fehlt: DEPENDENCY bzw. vor Start PRE_START_INVOICE (Ist) oder Soll-Buchung ohne Verweis", () => {
     expect(invoiceEntry(credit(), "IST", { corrected: { ledger: null, beforeStart: false } })).toMatchObject({ blocked: true, reasonCode: "DEPENDENCY" });
     expect(invoiceEntry(credit(), "IST", { corrected: { ledger: null, beforeStart: true } })).toMatchObject({ blocked: true, reasonCode: "PRE_START_INVOICE" });
-    // Soll bucht unabhängig von der korrigierten Rechnung.
-    expectValid(asDraft(invoiceEntry(credit(), "SOLL", { corrected: { ledger: null, beforeStart: false } })));
+    // Soll wartet ebenfalls auf die Rechnungsbuchung (Verweis und Steuerkonten kommen von dort).
+    expect(invoiceEntry(credit(), "SOLL", { corrected: { ledger: null, beforeStart: false } })).toMatchObject({ blocked: true, reasonCode: "DEPENDENCY" });
+    // Vor dem Beginn: Soll bucht fällig, ohne Verweis.
+    const pre = expectValid(asDraft(invoiceEntry(credit(), "SOLL", { corrected: { ledger: null, beforeStart: true } })));
+    expect(pre.lines.find((l) => l.accountNumber === ACC.vat19)).toMatchObject({ vatKz: "81", settlesEntryId: null });
     // Gutschrift ohne korrigierte Rechnung bucht auch bei Ist.
     expectValid(asDraft(invoiceEntry(credit(), "IST")));
+  });
+});
+
+describe("Gutschrift folgt der Rechnungsbuchung", () => {
+  const credit = doc({
+    id: "cn1",
+    number: "GU-2426-1",
+    type: "CREDIT_NOTE",
+    correctsType: "INVOICE",
+    correctsNumber: "RE-2425-1",
+    issueDate: T("2426-02-10T00:00:00Z"),
+    breakdown: [{ taxCategory: "S", taxRate: 19, netCents: -10000, taxCents: -1900 }],
+  });
+
+  it("Ist-Rechnung (unbezahlt), Gutschrift im Soll-Jahr: mindert „nicht fällig“ ohne Kennzahl, Konto „nicht fällig“ danach ausgeglichen", () => {
+    const j = new MemJournal();
+    const invId = j.post(asDraft(invoiceEntry(doc({ breakdown: [{ taxCategory: "S", taxRate: 19, netCents: 10000, taxCents: 1900 }] }), "IST")));
+    const cn = expectValid(asDraft(invoiceEntry(credit, "SOLL", { corrected: { ledger: j.ledger(invId), beforeStart: false } })));
+    expect(cn.lines.find((l) => l.taxCode === "UST19" && l.accountNumber !== ACC.rev19)).toMatchObject({ accountNumber: ACC.notDue19, side: "D", vatKz: null });
+    expect(cn.lines.every((l) => l.settlesEntryId === invId)).toBe(true);
+    j.post(cn);
+    expect(j.balance(ACC.notDue19)).toBe(0);
+    expect(j.balance(ACC.vat19)).toBe(0);
+    expect(j.kzLines()).toBe(0);
+  });
+
+  it("Soll-Rechnung, Gutschrift im Ist-Jahr: mindert die gemeldete Umsatzsteuer mit negativer Kennzahl", () => {
+    const j = new MemJournal();
+    const invId = j.post(asDraft(invoiceEntry(doc({ breakdown: [{ taxCategory: "S", taxRate: 19, netCents: 10000, taxCents: 1900 }] }), "SOLL")));
+    const cn = expectValid(asDraft(invoiceEntry(credit, "IST", { corrected: { ledger: j.ledger(invId), beforeStart: false } })));
+    expect(cn.lines.find((l) => l.accountNumber === ACC.vat19)).toMatchObject({ side: "D", amountCents: 1900, vatKz: "81", vatBaseCents: -10000, settlesEntryId: invId });
+    j.post(cn);
+    expect(j.balance(ACC.vat19)).toBe(0);
+    expect(j.balance(ACC.notDue19)).toBe(0);
+    expect(j.kzBase("81")).toBe(0);
+  });
+
+  it("Soll, gemischte Sätze, Teilgutschrift über den ganzen 19-%-Teil, Skonto: Skonto mindert nur die 7-%-Gruppe", () => {
+    const j = new MemJournal();
+    const inv = doc({
+      breakdown: [
+        { taxCategory: "S", taxRate: 19, netCents: 100000, taxCents: 19000 },
+        { taxCategory: "S", taxRate: 7, netCents: 100000, taxCents: 7000 },
+      ],
+    });
+    const invId = j.post(asDraft(invoiceEntry(inv, "SOLL")));
+    const teil = doc({ id: "cn2", number: "GU-2425-2", type: "CREDIT_NOTE", correctsType: "INVOICE", correctsNumber: "RE-2425-1", breakdown: [{ taxCategory: "S", taxRate: 19, netCents: -100000, taxCents: -19000 }] });
+    j.post(asDraft(invoiceEntry(teil, "SOLL", { corrected: { ledger: j.ledger(invId), beforeStart: false } })));
+    // Rest 107.000 brutto (7 %), 2 % Skonto = 2.140, bezahlt 104.860.
+    const rows = [payment({ amountCents: 104860 }), payment({ id: "sk1", amountCents: 2140, isSkonto: true, method: "SKONTO", provider: null, skontoForPaymentId: "pay1" })];
+    const plans = planOutgoingPayments(rows, journalCtx());
+    const r = journalPaymentEntries({ payment: rows[0], plan: plans[0], invoice: { ledger: j.ledger(invId), beforeStart: false }, accounts });
+    if (!("entries" in r)) throw new Error(JSON.stringify(r));
+    for (const e of r.entries) j.post(e);
+    const pay = r.entries[0];
+    expect(pay.lines.some((l) => l.accountNumber === ACC.skonto19 || l.accountNumber === ACC.vat19)).toBe(false);
+    expect(pay.lines).toContainEqual(expect.objectContaining({ accountNumber: ACC.skonto7, side: "D", amountCents: 2000 }));
+    expect(pay.lines).toContainEqual(expect.objectContaining({ accountNumber: ACC.vat7, side: "D", amountCents: 140, vatKz: "86", vatBaseCents: -2000 }));
+    expect(j.balance(ACC.receivables)).toBe(0);
+    expect(j.kzBase("81")).toBe(0);
+    expect(j.kzBase("86")).toBe(98000);
+  });
+});
+
+describe("Abschlagsrechnung bei Soll-Versteuerung (Steuer entsteht mit der Zahlung)", () => {
+  const abschlag = doc({ id: "dp1", number: "RE-2425-2", type: "DOWNPAYMENT", issueDate: T("2425-12-15T10:00:00Z"), breakdown: [{ taxCategory: "S", taxRate: 19, netCents: 30000, taxCents: 5700 }] });
+  const schluss = doc({
+    id: "fin1",
+    number: "RE-2426-3",
+    type: "FINAL",
+    issueDate: T("2426-03-10T10:00:00Z"),
+    breakdown: [{ taxCategory: "S", taxRate: 19, netCents: 100000, taxCents: 19000 }],
+    deductions: [{ taxCategory: "S", taxRate: 19, grossCents: 35700, netCents: 30000, taxCents: 5700, downpaymentInvoiceId: "dp1" }],
+  });
+  const dpPay = (id: string, amountCents: number, iso: string) => payment({ id, invoiceId: "dp1", invoiceNumber: "RE-2425-2", amountCents, paidAt: T(iso) });
+
+  function payDp(j: MemJournal, dpId: string, p: ReturnType<typeof payment>) {
+    const [plan] = planOutgoingPayments([p], journalCtx());
+    const r = journalPaymentEntries({ payment: p, plan, invoice: { ledger: j.ledger(dpId), beforeStart: false }, accounts });
+    if (!("entries" in r)) throw new Error(JSON.stringify(r));
+    for (const e of r.entries) j.post(e);
+    return r.entries;
+  }
+  function finalEntries(j: MemJournal, dpId: string | null, extra: Partial<Parameters<typeof journalInvoiceEntries>[0]> = {}) {
+    return journalInvoiceEntries({
+      doc: schluss,
+      plan: planOutgoingDocument(schluss, journalCtx()),
+      taxation: "SOLL",
+      accounts,
+      downpayments: new Map(dpId === null ? [] : [["dp1", { ledger: j.ledger(dpId), beforeStart: false }]]),
+      ...extra,
+    });
+  }
+
+  it("unbezahlt: keine Kennzahl 81; bezahlt: Kennzahl 81 im Zahlungsmonat über die Umbuchung", () => {
+    const j = new MemJournal();
+    const dpId = j.post(asDraft(invoiceEntry(abschlag, "SOLL")));
+    expect(j.kzLines()).toBe(0);
+    expect(j.balance(ACC.vat19)).toBe(0);
+    const [, transfer] = payDp(j, dpId, dpPay("p1", 35700, "2426-01-20T09:00:00Z"));
+    expect(transfer).toMatchObject({ origin: "TAX_TRANSFER", originId: "p1" });
+    expect(transfer.bookingDate.getTime()).toBe(berlinMidnight(2426, 1, 20).getTime());
+    expect(transfer.lines).toContainEqual(expect.objectContaining({ accountNumber: ACC.vat19, side: "C", amountCents: 5700, vatKz: "81", vatBaseCents: 30000 }));
+    expect(j.kzBase("81")).toBe(30000);
+    expect(j.balance(ACC.notDue19)).toBe(0);
+  });
+
+  it("Schlussrechnung nach bezahltem Abschlag: keine Umbuchung, Kennzahl 81 gesamt = Auftragswert", () => {
+    const j = new MemJournal();
+    const dpId = j.post(asDraft(invoiceEntry(abschlag, "SOLL")));
+    payDp(j, dpId, dpPay("p1", 35700, "2426-01-20T09:00:00Z"));
+    const r = finalEntries(j, dpId);
+    if (!("entries" in r)) throw new Error(JSON.stringify(r));
+    expect(r.entries).toHaveLength(1);
+    for (const e of r.entries) j.post(e);
+    expect(j.kzBase("81")).toBe(100000);
+    expect(j.balance(ACC.vat19)).toBe(-19000);
+    expect(j.balance(ACC.notDue19)).toBe(0);
+    expect(j.balance(ACC.dp19)).toBe(0);
+  });
+
+  it("Schlussrechnung nach halb bezahltem Abschlag: Rest wird fällig, spätere Restzahlung bucht nichts mehr um", () => {
+    const j = new MemJournal();
+    const dpId = j.post(asDraft(invoiceEntry(abschlag, "SOLL")));
+    payDp(j, dpId, dpPay("p1", 17850, "2426-01-20T09:00:00Z"));
+    expect(j.kzBase("81")).toBe(15000);
+    const r = finalEntries(j, dpId);
+    if (!("entries" in r)) throw new Error(JSON.stringify(r));
+    expect(r.entries[1].lines).toMatchObject([
+      { accountNumber: ACC.notDue19, side: "D", amountCents: 2850 },
+      { accountNumber: ACC.vat19, side: "C", amountCents: 2850, vatKz: "81", vatBaseCents: 15000 },
+    ]);
+    for (const e of r.entries) j.post(e);
+    expect(j.kzBase("81")).toBe(100000);
+    expect(j.balance(ACC.vat19)).toBe(-19000);
+    const later = payDp(j, dpId, dpPay("p2", 17850, "2426-04-02T09:00:00Z"));
+    expect(later).toHaveLength(1);
+    expect(j.kzBase("81")).toBe(100000);
+    expect(j.balance(ACC.vat19)).toBe(-19000);
+    expect(j.balance(ACC.notDue19)).toBe(0);
+  });
+
+  it("Abschlag mit Skonto bezahlt: Schlussrechnung ohne Umbuchung, Steuer gesamt um die Skontosteuer gemindert", () => {
+    const j = new MemJournal();
+    const dpId = j.post(asDraft(invoiceEntry(abschlag, "SOLL")));
+    const rows = [dpPay("p1", 34986, "2426-01-20T09:00:00Z"), payment({ id: "sk1", invoiceId: "dp1", invoiceNumber: "RE-2425-2", amountCents: 714, isSkonto: true, method: "SKONTO", provider: null, skontoForPaymentId: "p1", paidAt: T("2426-01-20T09:00:00Z") })];
+    const plans = planOutgoingPayments(rows, journalCtx());
+    const pr = journalPaymentEntries({ payment: rows[0], plan: plans[0], invoice: { ledger: j.ledger(dpId), beforeStart: false }, accounts });
+    if (!("entries" in pr)) throw new Error(JSON.stringify(pr));
+    for (const e of pr.entries) j.post(e);
+    const r = finalEntries(j, dpId);
+    if (!("entries" in r)) throw new Error(JSON.stringify(r));
+    expect(r.entries).toHaveLength(1);
+    for (const e of r.entries) j.post(e);
+    expect(j.balance(ACC.vat19)).toBe(-(19000 - 114));
+    expect(j.kzBase("81")).toBe(100000 - 600);
+    expect(j.balance(ACC.notDue19)).toBe(0);
+  });
+
+  it("Abschlag nicht gebucht: DEPENDENCY; vor dem Beginn: keine Umbuchung; Abzug ohne Verweis: MANUAL_REQUIRED", () => {
+    const j = new MemJournal();
+    expect(finalEntries(j, null)).toMatchObject({ blocked: true, reasonCode: "DEPENDENCY" });
+    const pre = finalEntries(j, null, { downpayments: new Map([["dp1", { ledger: null, beforeStart: true }]]) });
+    expect(pre).toMatchObject({ entries: [expect.objectContaining({ origin: "INVOICE" })] });
+    expect((pre as { entries: unknown[] }).entries).toHaveLength(1);
+    const noRef = doc({ ...schluss, deductions: [{ taxCategory: "S", taxRate: 19, grossCents: 35700, netCents: 30000, taxCents: 5700 }] });
+    expect(journalInvoiceEntries({ doc: noRef, plan: planOutgoingDocument(noRef, journalCtx()), taxation: "SOLL", accounts })).toMatchObject({ blocked: true, reasonCode: "MANUAL_REQUIRED" });
+    // Ist: keine Umbuchung mit der Schlussrechnung (jeder Abschlag bucht seine Steuer bei Zahlung um).
+    expect(journalInvoiceEntries({ doc: noRef, plan: planOutgoingDocument(noRef, journalCtx()), taxation: "IST", accounts })).toMatchObject({ entries: [expect.anything()] });
+  });
+
+  it("Storno des Abschlags folgt der Abschlagsbuchung (nicht fällig, ausgleichend)", () => {
+    const j = new MemJournal();
+    const dpId = j.post(asDraft(invoiceEntry(abschlag, "SOLL")));
+    const storno = doc({ id: "cn9", number: "GU-2425-9", type: "CREDIT_NOTE", isStorno: true, correctsType: "DOWNPAYMENT", correctsNumber: "RE-2425-2", breakdown: [{ taxCategory: "S", taxRate: 19, netCents: -30000, taxCents: -5700 }] });
+    j.post(asDraft(invoiceEntry(storno, "SOLL", { corrected: { ledger: j.ledger(dpId), beforeStart: false } })));
+    expect(j.balance(ACC.notDue19)).toBe(0);
+    expect(j.balance(ACC.dp19)).toBe(0);
+    expect(j.kzLines()).toBe(0);
   });
 });
