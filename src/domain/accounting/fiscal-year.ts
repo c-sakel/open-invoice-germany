@@ -1,6 +1,7 @@
 /**
  * Geschaeftsjahre: naechstes Jahr anlegen (Vorbelegung aus dem Vorjahr, Versteuerung als Pflichtwahl), Versteuerung
- * aendern (nur ohne Buchung im Jahr), Vollstaendigkeit bestaetigen und die Pflicht-Benachrichtigung ab 01.12.
+ * aendern (nur ohne Buchung im Jahr), Vollstaendigkeit bestaetigen, Umsatzsteuer-Einstellungen je Jahr
+ * (Voranmeldungszeitraum, Dauerfristverlaengerung, festgesetzte Sondervorauszahlung) und die Pflicht-Benachrichtigung ab 01.12.
  */
 import { ZodError } from "zod";
 import { dbInternal } from "@/lib/db";
@@ -10,6 +11,8 @@ import { berlinParts } from "@/lib/berlin-time";
 import { appendChangeLog } from "@/domain/audit";
 import { createNotification } from "@/domain/notifications/create";
 import { fiscalYearCompleteSchema, fiscalYearCreateSchema, ACCOUNTING_TAXATIONS, type AccountingTaxation, type FiscalCompleteness } from "@/schemas/accounting";
+import { FISCAL_VAT_PERIODS, fiscalYearVatSchema } from "@/schemas/accounting-report";
+import type { Prisma } from "@/generated/prisma/client";
 import { AccountingError } from "./errors";
 
 export const FISCAL_YEAR_ENTITY = "FISCAL_YEAR";
@@ -182,4 +185,121 @@ export async function checkFiscalYearReminder(orgId: string, now: Date): Promise
     at: now,
   });
   return created ? 1 : 0;
+}
+
+export type FiscalVatPeriod = (typeof FISCAL_VAT_PERIODS)[number];
+
+/** Umsatzsteuer-Einstellungen eines Jahres: gespeicherter Wert am Geschaeftsjahr, sonst Einstellung der Firma. */
+export interface FiscalYearVatView {
+  year: number;
+  vatPeriod: FiscalVatPeriod;
+  permanentExtension: boolean;
+  /** Festgesetzte Sondervorauszahlung (Cent); null = nicht erfasst. */
+  specialPrepaymentCents: number | null;
+  /** true: der Wert kommt aus der Einstellung der Firma (am Geschaeftsjahr nichts gespeichert). */
+  fromSettings: { vatPeriod: boolean; permanentExtension: boolean };
+  /** Nach der ersten als uebermittelt markierten USt-Meldung des Jahres unveraenderlich (VAT_PERIOD_LOCKED). */
+  locked: boolean;
+}
+
+/** Meldungsarten, deren Markierung die USt-Einstellungen des Jahres sperrt (Voranmeldung und Sondervorauszahlung). */
+export const VAT_LOCKING_REPORT_KINDS = ["USTVA", "SVZ"] as const;
+
+function narrowVatPeriod(v: string | null): FiscalVatPeriod | null {
+  return FISCAL_VAT_PERIODS.find((p) => p === v) ?? null;
+}
+
+type ReadClient = Pick<Prisma.TransactionClient, "fiscalYear" | "accountingSettings" | "taxReportSnapshot">;
+
+/** Wirksame USt-Einstellungen eines Jahres (Lesen; FISCAL_YEAR_MISSING ohne Geschaeftsjahr). */
+export async function readFiscalYearVat(client: ReadClient, orgId: string, year: number): Promise<FiscalYearVatView> {
+  const [fy, settings, marked] = await Promise.all([
+    client.fiscalYear.findUnique({ where: { orgId_year: { orgId, year } }, select: { vatPeriod: true, permanentExtension: true, specialPrepaymentCents: true } }),
+    client.accountingSettings.findUnique({ where: { orgId }, select: { vatPeriod: true, permanentExtension: true } }),
+    client.taxReportSnapshot.findFirst({ where: { orgId, year, kind: { in: [...VAT_LOCKING_REPORT_KINDS] } }, select: { id: true } }),
+  ]);
+  if (!fy) throw new AccountingError("FISCAL_YEAR_MISSING");
+  const own = narrowVatPeriod(fy.vatPeriod);
+  const fallback = narrowVatPeriod(settings?.vatPeriod ?? null);
+  // Unbekannter gespeicherter Wert: nie raten (VALIDATION statt stiller Vorgabe).
+  if (fy.vatPeriod !== null && own === null) throw new AccountingError("VALIDATION");
+  const vatPeriod = own ?? fallback;
+  if (vatPeriod === null) throw new AccountingError("VALIDATION");
+  return {
+    year,
+    vatPeriod,
+    permanentExtension: fy.permanentExtension ?? settings?.permanentExtension ?? false,
+    specialPrepaymentCents: fy.specialPrepaymentCents,
+    fromSettings: { vatPeriod: own === null, permanentExtension: fy.permanentExtension === null },
+    locked: marked !== null,
+  };
+}
+
+export async function getFiscalYearVat(orgId: string, year: number): Promise<FiscalYearVatView> {
+  if (!Number.isInteger(year)) throw new AccountingError("VALIDATION");
+  return readFiscalYearVat(dbInternal, orgId, year);
+}
+
+/**
+ * Voranmeldungszeitraum, Dauerfristverlaengerung und festgesetzte Sondervorauszahlung eines Jahres speichern (nur
+ * Oberflaeche). Nur bei eingeschalteter Buchhaltung und vorhandenem Geschaeftsjahr; nach der ersten als uebermittelt
+ * markierten USt-Meldung des Jahres gesperrt (VAT_PERIOD_LOCKED) fuer Zeitraum und Dauerfrist. Die festgesetzte
+ * Sondervorauszahlung bleibt danach aenderbar (abweichende Festsetzung des Finanzamts, Ruling P7), aber nur mit
+ * Pflichtbegruendung (sonst VALIDATION). Die Sondervorauszahlung gibt es nur bei monatlicher Voranmeldung mit
+ * Dauerfristverlaengerung (§ 47 Abs. 1 UStDV); Dauerfrist ohne Voranmeldung ist ungueltig.
+ * ChangeLog FISCAL_YEAR/VAT_SETTINGS mit altem und neuem Stand (und Begruendung, falls angegeben).
+ */
+export async function setFiscalYearVat(orgId: string, year: number, raw: unknown, actor: string, options: Options = {}): Promise<FiscalYearVatView> {
+  let input;
+  try {
+    input = fiscalYearVatSchema.parse(raw);
+  } catch (e) {
+    if (e instanceof ZodError) throw new AccountingError("VALIDATION");
+    throw e;
+  }
+  if (!Number.isInteger(year)) throw new AccountingError("VALIDATION");
+  if (input.vatPeriod === "NONE" && input.permanentExtension) throw new AccountingError("VALIDATION");
+  const withPrepayment = input.vatPeriod === "MONTH" && input.permanentExtension;
+  if (!withPrepayment && input.specialPrepaymentCents !== undefined) throw new AccountingError("VALIDATION");
+  const who = cleanActor(actor);
+  const now = options.now ?? new Date();
+  const next = { vatPeriod: input.vatPeriod, permanentExtension: input.permanentExtension, specialPrepaymentCents: input.specialPrepaymentCents ?? null };
+  return withChangeLogRetry(() =>
+    dbInternal.$transaction(async (tx) => {
+      await lockOrganization(tx, orgId);
+      const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true, setupCompletedAt: true } });
+      if (!settings?.setupCompletedAt) throw new AccountingError("NOT_SET_UP");
+      if (!settings.enabled) throw new AccountingError("NOT_ENABLED");
+      const row = await tx.fiscalYear.findUnique({
+        where: { orgId_year: { orgId, year } },
+        select: { id: true, vatPeriod: true, permanentExtension: true, specialPrepaymentCents: true },
+      });
+      if (!row) throw new AccountingError("FISCAL_YEAR_MISSING");
+      const unchanged =
+        row.vatPeriod === next.vatPeriod && row.permanentExtension === next.permanentExtension && row.specialPrepaymentCents === next.specialPrepaymentCents;
+      if (unchanged) return readFiscalYearVat(tx, orgId, year);
+      const marked = await tx.taxReportSnapshot.findFirst({ where: { orgId, year, kind: { in: [...VAT_LOCKING_REPORT_KINDS] } }, select: { id: true } });
+      if (marked) {
+        if (row.vatPeriod !== next.vatPeriod || row.permanentExtension !== next.permanentExtension) throw new AccountingError("VAT_PERIOD_LOCKED");
+        if (input.reason === undefined) throw new AccountingError("VALIDATION");
+      }
+      await tx.fiscalYear.update({ where: { orgId_year: { orgId, year } }, data: next, select: { id: true } });
+      await appendChangeLog(tx, {
+        orgId,
+        entity: FISCAL_YEAR_ENTITY,
+        entityId: row.id,
+        action: "VAT_SETTINGS",
+        actor: who,
+        at: now,
+        diff: {
+          year,
+          from: { vatPeriod: row.vatPeriod, permanentExtension: row.permanentExtension, specialPrepaymentCents: row.specialPrepaymentCents },
+          to: next,
+          ...(input.reason !== undefined ? { reason: input.reason } : {}),
+          ...(marked ? { afterSubmission: true } : {}),
+        },
+      });
+      return readFiscalYearVat(tx, orgId, year);
+    }),
+  );
 }

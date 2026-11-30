@@ -169,11 +169,15 @@ export const tenDayDecisionSchema = z.object({
 });
 export type TenDayDecisionInput = z.infer<typeof tenDayDecisionSchema>;
 
-/** Voranmeldungszeitraum, Dauerfrist und Sondervorauszahlung eines Jahres (nur Oberflaeche). */
+/**
+ * Voranmeldungszeitraum, Dauerfrist und Sondervorauszahlung eines Jahres (nur Oberflaeche). `reason` ist Pflicht, wenn die
+ * Sondervorauszahlung nach einer markierten USt-Meldung des Jahres geaendert wird (abweichende Festsetzung).
+ */
 export const fiscalYearVatSchema = z.object({
   vatPeriod: z.enum(FISCAL_VAT_PERIODS),
   permanentExtension: z.boolean("Dauerfristverlängerung: Ja oder Nein"),
   specialPrepaymentCents: nonNegativeCents.optional(),
+  reason: reasonSchema.optional(),
 });
 export type FiscalYearVatInput = z.infer<typeof fiscalYearVatSchema>;
 
