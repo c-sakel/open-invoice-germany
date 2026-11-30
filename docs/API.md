@@ -894,6 +894,34 @@ Schreibende Aufrufe nur bei eingeschalteter Buchhaltung (sonst `409` `NOT_ENABLE
 
 Autobuchung von Regeln und Zuordnung einer IBAN zu einem Geldkonto sind nur in der Oberfläche möglich; ein Feld `autoBook*` im Rumpf der Regel-Endpunkte wird mit `400` abgelehnt. `GET /api/v1/Accounting/Period` und `…/Period/close` nennen zusätzlich `openBankTransactions` und `missingReceipts`; `GET /api/v1/Accounting/Status` führt in der Zeitnähe `openBankTransactions`, `bankDays`, `cashNotCurrent` und `negativeCashDays`.
 
+### Anlagen, Auswertungen und Wertabgabe
+
+Vorerfassung, verbindlich ist die Buchführung der Kanzlei: jede Berichtsantwort trägt das Feld `disclaimer`. Alle Pfade verlangen eingeschaltete Buchhaltung (sonst `409` `NOT_ENABLED`). Lesen mit Scope `read`, Schreiben mit Scope `write`; jeder `POST` und `PATCH` verlangt den Header `Idempotency-Key` (8 bis 100 Zeichen aus `A-Za-z0-9_.:-`, sonst `400`), eine Wiederholung liefert das bisherige Ergebnis, derselbe Schlüssel mit anderem Inhalt `409` `IDEMPOTENCY_MISMATCH` bzw. `IDEMPOTENCY_CONFLICT`. Beträge sind Integer-Cent, Tage `JJJJ-MM-TT` (Berliner Tag). Nur in der Oberfläche gibt es: Meldung als übermittelt markieren, USt-Einstellungen je Jahr, ZM-Zeitraum und „Neue Standardkonten übernehmen“ (nicht vorhandene Methoden liefern `405`).
+
+| Endpunkt | Zweck |
+|---|---|
+| `GET /api/v1/Accounting/Report/Euer?year&formYear` | Einnahmenüberschussrechnung: Zeilen der Anlage EÜR mit Aufriss je Buchung, Summen, Klärposten, Hinweise, `complete`, `valuesSha256`; ohne Tabelle des Formularjahrs Werte je Schlüssel (Code `FORM_YEAR_MISSING` als Hinweis) |
+| `GET /api/v1/Accounting/Report/VatReturn?year&period&formYear` | Werte der Umsatzsteuer-Voranmeldung (`period` `01` bis `12` oder `Q1` bis `Q4`): Kennzahlen, Zeilen mit Formularwert in vollen Euro und Cent, Steuer, Fälligkeit, Hinweise (`ROUNDING_UNVERIFIED`, `IST_TIMING_UNRESOLVED`, `KU_NOT_REPORTED`, …) |
+| `GET /api/v1/Accounting/Report/SpecialPrepayment?year&formYear` | Sondervorauszahlung: anzumelden?, festgesetzter Wert, Vorschlag (ein Elftel), Fälligkeit |
+| `GET /api/v1/Accounting/Report/Zm?year&period` | ZM-Werte je USt-IdNr. und Art (`L`, `S`) in vollen Euro, Klärposten (`ZM_VAT_ID_MISSING`), Warnungen (`ZM_MONTHLY_REQUIRED`), Hinweise je Rechnung |
+| `GET /api/v1/Accounting/Report/Zm/csv?year&period` | die Importdatei für das Portal (`text/csv`, UTF-8 ohne BOM, Dateiname `zm-<Jahr>-<Zeitraum>.csv`); mit Klärposten `400` |
+| `GET /api/v1/Accounting/Report/Summary?year&formYear` | Kurzauswertung: Einnahmen und Ausgaben je Kategorie und Monat, Summe, Vorjahr (keine BWA) |
+| `GET /api/v1/Accounting/Report/Snapshot?kind&year&periodKey` | als übermittelt markierte Meldungen (`kind` `USTVA`, `ZM`, `EUER`, `SVZ`) mit festgehaltenen Werten und Berichtigungskette; nur lesen |
+| `GET /api/v1/Accounting/Report/Deviation?kind&year&periodKey&formYear` | Abweichung der Neuberechnung von der letzten Meldung je Kennzahl, Zeile oder USt-IdNr. („berichtigte Meldung nötig“) |
+| `GET`/`POST /api/v1/Accounting/Report/TenDay` | Vorschläge der 10-Tage-Regel eines Jahres (`year`) bzw. Entscheidung je Geldbuchung (`journalEntryId`, `targetYear`, `dueDate`, `decision` `CONFIRMED` oder `REVOKED`) |
+| `GET`/`POST /api/v1/Accounting/FixedAsset` | Anlagegüter lesen bzw. anlegen (`source` `LINE` mit `acquisitionLineId`, `MANUAL` oder `OPENING` mit Konto, Betrag, Datum, Restbuchwert; `method` `LINEAR`, `GWG`, `POOL`); `201`; Grenzen und Konflikte als `409` (`ASSET_LIMIT`, `POOL_ELECTION_CONFLICT`, `ASSET_LINE_TAKEN`, `ASSET_ACCOUNT_MISSING`) |
+| `GET`/`PATCH /api/v1/Accounting/FixedAsset/{id}` | ein Anlagegut mit Plan je Jahr und Ereignissen; ändern nur `name`, `inventoryNo`, `note` (Betrag, Datum und Methode lehnt die Schnittstelle mit `400` ab) |
+| `POST /api/v1/Accounting/FixedAsset/{id}/dispose` | Abgang (`date`, `kind` `SALE` oder `SCRAP`, `reason`) mit zeitanteiliger AfA und Restbuchwert |
+| `POST /api/v1/Accounting/FixedAsset/{id}/cancel` | Anlagegut stornieren (`reason`), nur ohne aktive AfA (`409` `DEPRECIATION_EXISTS`) |
+| `GET /api/v1/Accounting/Depreciation/preview?year` | AfA-Vorschau: je Gut Betrag, Konten, Auslassungsgrund (`reason`), `previewHash`, `blockers` |
+| `POST /api/v1/Accounting/Depreciation/run` | AfA des Jahres buchen (`year`, `previewHash`); `409` `PREVIEW_CHANGED`, wenn sich die Vorschau geändert hat; je Gut und Jahr höchstens eine aktive Buchung |
+| `POST /api/v1/Accounting/Depreciation/{eventId}/reverse` | AfA eines Guts und Jahres per Gegenbuchung stornieren (`year`, `reason`), nur bei offenem Dezember |
+| `GET /api/v1/Accounting/AssetRegister?year&formYear` | Anlagenverzeichnis des Jahres mit den Werten der Anlage AVEÜR und dem Verzeichnis der geringwertigen Güter |
+| `GET /api/v1/Accounting/AssetCandidate` | Buchungszeilen von Anlagekäufen ohne Anlagegut |
+| `POST /api/v1/Accounting/Withdrawal` | unentgeltliche Wertabgabe buchen (`categoryKey`, `date`, `netCents`, `reason`); die Steuer wird sofort fällig; `409` `WITHDRAWAL_CATEGORY` bei einer anderen Kategorie |
+
+Fremde oder unbekannte Kennungen liefern `404`. `GET /api/v1/Accounting/Period` nennt zusätzlich `assetCandidates` (Anlagekäufe ohne Anlagegut je Monat, ein Hinweis, keine Sperre).
+
 ## Fehlende Endpunkte / Grenzen (siehe auch [LIMITATIONEN.md](LIMITATIONEN.md))
 
 - Die meisten Aktions-Endpunkte (`/finalize`, `/cancel`, `/credit`, `/convert`,

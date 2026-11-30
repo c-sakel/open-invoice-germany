@@ -210,9 +210,9 @@ export const ASSIGN_LINE_KIND_LABELS: Record<AssignLineKind, string> = {
   CASH: "Kasse",
 };
 
-/** Kategorie-Richtungen je Zeilenart (Kategorie: Einnahme/Ausgabe, sonst die gleichnamige Richtung). */
+/** Kategorie-Richtungen je Zeilenart (Kategorie: Einnahme/Ausgabe/Anlagenkauf, sonst die gleichnamige Richtung). */
 export function categoryDirectionsFor(kind: AssignLineKind): readonly string[] {
-  if (kind === "CATEGORY") return ["INCOME", "EXPENSE"];
+  if (kind === "CATEGORY") return ["INCOME", "EXPENSE", "ASSET"];
   if (kind === "PRIVATE") return ["PRIVATE"];
   if (kind === "TAX") return ["TAX"];
   if (kind === "TRANSFER") return ["TRANSFER"];

@@ -105,7 +105,7 @@ describe("Eingabemodell", () => {
     expect(view.restAfter(10000, [{ key: "a", kind: "CATEGORY", amountInput: "40,00" }, { key: "b", kind: "CASH", amountInput: "60,00" }])).toBe(0);
     expect(view.restAfter(10000, [{ key: "a", kind: "CATEGORY", amountInput: "100,01" }])).toBe(-1);
     expect(view.restAfter(10000, [{ key: "a", kind: "CATEGORY", amountInput: "kaputt" }])).toBe(10000);
-    expect(view.categoryDirectionsFor("CATEGORY")).toEqual(["INCOME", "EXPENSE"]);
+    expect(view.categoryDirectionsFor("CATEGORY")).toEqual(["INCOME", "EXPENSE", "ASSET"]);
     expect(view.categoryDirectionsFor("PRIVATE")).toEqual(["PRIVATE"]);
     expect(view.categoryDirectionsFor("TAX")).toEqual(["TAX"]);
     expect(view.categoryDirectionsFor("TRANSFER")).toEqual(["TRANSFER"]);

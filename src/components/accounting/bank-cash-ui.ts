@@ -78,10 +78,10 @@ export interface CategoryOption {
 
 export type CashFlow = "IN" | "OUT";
 
-/** Richtungen der Kasse je Kategorie: Einnahmen nur herein, Ausgaben nur hinaus; Anlagen und Umbuchungen laufen nicht ueber die Kasse. */
+/** Richtungen der Kasse je Kategorie: Einnahmen nur herein, Ausgaben und Anlagenkaeufe nur hinaus; Umbuchungen laufen nicht ueber die Kasse. */
 export function cashFlowsFor(c: Pick<CategoryOption, "key" | "direction">): CashFlow[] {
   if (c.direction === "INCOME") return ["IN"];
-  if (c.direction === "EXPENSE") return ["OUT"];
+  if (c.direction === "EXPENSE" || c.direction === "ASSET") return ["OUT"];
   if (c.key === "PRIVATEINLAGE") return ["IN"];
   if (c.key === "PRIVATENTNAHME" || c.key === "PRIVATSTEUERN") return ["OUT"];
   if (c.direction === "PRIVATE" || c.direction === "TAX") return ["IN", "OUT"];
