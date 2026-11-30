@@ -274,6 +274,7 @@ export function serializePeriod(p: PeriodView) {
     blockedTasks: p.blockedTasks,
     unbookedDocuments: p.unbookedDocuments,
     openBankTransactions: p.openBankTransactions,
+    ignoredBankTransactions: p.ignoredBankTransactions,
     missingReceipts: p.missingReceipts,
   };
 }
@@ -295,6 +296,7 @@ export const accountingPeriodSchema = z.object({
   blockedTasks: z.number().int().describe("Buchungsaufgaben BLOCKED mit Quelldatum im Monat."),
   unbookedDocuments: z.number().int().describe("Belege im Monat ohne Buchung."),
   openBankTransactions: z.number().int().describe("Hinweis: Bankumsätze (EUR) im Monat, die noch nicht zugeordnet sind."),
+  ignoredBankTransactions: z.number().int().describe("Hinweis: als ignoriert markierte Bankumsätze (EUR) im Monat; sie sind nicht gebucht."),
   missingReceipts: z.number().int().describe("Hinweis: Kategorie-Buchungen von Bank und Kasse mit Belegpflicht im Monat ohne Beleg."),
 });
 
@@ -306,6 +308,7 @@ export function serializeClosePeriod(r: ClosePeriodResult) {
     status: "CLOSED" as const,
     unbookedDocuments: r.unbookedDocuments,
     openBankTransactions: r.openBankTransactions,
+    ignoredBankTransactions: r.ignoredBankTransactions,
     missingReceipts: r.missingReceipts,
   };
 }
@@ -317,6 +320,7 @@ export const accountingPeriodCloseSchema = z.object({
   status: z.literal("CLOSED"),
   unbookedDocuments: z.number().int().describe("Hinweis: ungebuchte Belege im Monat (verhindern das Schliessen nicht)."),
   openBankTransactions: z.number().int().describe("Hinweis: offene Bankumsätze im Monat (verhindern das Schließen nicht)."),
+  ignoredBankTransactions: z.number().int().describe("Hinweis: ignorierte Bankumsätze im Monat (nicht gebucht, verhindern das Schließen nicht)."),
   missingReceipts: z.number().int().describe("Hinweis: fehlende Belege (Belegpflicht) im Monat (verhindern das Schließen nicht)."),
 });
 

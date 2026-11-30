@@ -58,7 +58,7 @@ export const SYSTEM_CATEGORIES: readonly SystemCategory[] = [
   { key: "WERBUNG", name: "Werbekosten", direction: "EXPENSE", account: { skr03: 4600, skr04: 6600 }, defaultTaxCode: "VST19", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },
   { key: "PROVISIONEN", name: "Verkaufsprovisionen", direction: "EXPENSE", account: { skr03: 4760, skr04: 6770 }, defaultTaxCode: "VST19", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },
   { key: "GWG", name: "Geringwertiges Wirtschaftsgut", direction: "EXPENSE", account: { skr03: 4855, skr04: 6260 }, defaultTaxCode: "VST19", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },
-  { key: "BANKGEBUEHREN", name: "Bankgebühren", direction: "EXPENSE", account: { skr03: 4970, skr04: 6855 }, defaultTaxCode: "NO_VST", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },
+  { key: "BANKGEBUEHREN", name: "Bankgebühren", direction: "EXPENSE", account: { skr03: 4970, skr04: 6855 }, defaultTaxCode: "NO_VST", deductibleBasisPoints: 10000, receiptRequired: false, recurring: false },
   { key: "ZINSAUFWAND", name: "Zinsaufwand", direction: "EXPENSE", account: { skr03: 2100, skr04: 7300 }, defaultTaxCode: "NO_VST", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },
   { key: "SONSTIGER_AUFWAND", name: "Sonstige betriebliche Aufwendungen", direction: "EXPENSE", account: { skr03: 4900, skr04: 6300 }, defaultTaxCode: "VST19", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },
   { key: "GEWERBESTEUER", name: "Gewerbesteuer", direction: "TAX", account: { skr03: 4320, skr04: 7610 }, defaultTaxCode: "NO_VST", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },

@@ -33,7 +33,7 @@ export const spec = {
   create: {
     path: "/api/v1/Accounting/CashBook",
     method: "POST",
-    summary: "Kassenbuch anlegen (name; optional accountNumber eines vorhandenen Geldkontos, sonst legt der Dienst ein Kassenkonto an). Kein Kassensystem: offene Ladenkasse und Registrierkasse sind nicht abgedeckt. Idempotency-Key-Header ist Pflicht und zugleich der Schlüssel des Kassenbuchs (Wiederholung liefert dasselbe Kassenbuch, replayed)",
+    summary: "Kassenbuch anlegen (name; optional accountNumber eines vorhandenen Geldkontos, sonst das Kassenkonto der Buchungsregeln; fehlt es, CASH_ACCOUNT_MISMATCH). Kein Kassensystem: offene Ladenkasse und Registrierkasse sind nicht abgedeckt. Idempotency-Key-Header ist Pflicht und zugleich der Schlüssel des Kassenbuchs (Wiederholung liefert dasselbe Kassenbuch, replayed)",
     scope: "write",
     request: { body: cashBookSchema },
     response: apiDataResponseSchema(cashBookCreatedSchema),

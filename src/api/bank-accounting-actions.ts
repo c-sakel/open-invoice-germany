@@ -14,7 +14,7 @@ import { getBalanceCheck } from "@/domain/accounting/bank/balance-check";
 import { listMoneyAccounts } from "@/domain/accounting/bank/money-accounts";
 import { createOwnReceipt, linkReceipt, listMissingReceipts } from "@/domain/accounting/bank/receipts";
 import { archiveBankRule, createBankRule, listBankRuleHits, listBankRules, updateBankRule } from "@/domain/accounting/bank/rules";
-import { createCashBook } from "@/domain/accounting/cash/book";
+import { archiveCashBook, createCashBook } from "@/domain/accounting/cash/book";
 import { countCash } from "@/domain/accounting/cash/count";
 import { addCashEntry, reverseCashEntry } from "@/domain/accounting/cash/entry";
 import { listCashBook, listCashBooks } from "@/domain/accounting/cash/read";
@@ -199,6 +199,13 @@ export async function readCashBooks(orgId: string) {
 
 export async function createCashBookAction(orgId: string, raw: unknown, key: string, actor: string) {
   return serializeCreatedCashBook(await createCashBook(orgId, cashBookSchema.parse(withKey(raw, key)), actor));
+}
+
+/** Kassenbuch archivieren (nur bei Bestand 0, sonst CASH_NOT_EMPTY); schon archiviert = changed false. Zustandsbasiert: der Schlüssel wird nur auf Format geprüft. */
+export async function archiveCashBookAction(orgId: string, cashBookId: string, key: string, actor: string) {
+  bankIdempotencyKey.parse(key);
+  const r = await archiveCashBook(orgId, await assertCashBookOfOrg(orgId, cashBookId), actor);
+  return { id: r.id, changed: r.changed };
 }
 
 /** Beleg an einen Kategorie-Eintrag des Kassenbuchs verknüpfen; der Eintrag muss zum Kassenbuch der URL gehören, sonst 404. */

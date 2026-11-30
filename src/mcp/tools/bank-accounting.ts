@@ -10,6 +10,7 @@ import {
   archiveRule,
   assignTransaction,
   countCashBook,
+  archiveCashBookAction,
   createCashBookAction,
   createOwn,
   createRule,
@@ -122,7 +123,7 @@ export function registerBankAccountingTools(server: McpServer, ctx: McpToolsCont
     "create_own_receipt",
     ...def(
       "Eigenbeleg anlegen",
-      "Legt für eine Ausgabe ohne Originalbeleg einen Eigenbeleg (Ersatzbeleg-PDF) an: date, amountCents (brutto), payee, reason (10 bis 500 Zeichen), categoryKey, optional taxCode; optional sofort verknüpfen (assignmentId einer Bankzuordnung oder cashEntryId, höchstens eines). Eine nicht mögliche Verknüpfung steht in link.code, der Beleg bleibt abgelegt. idempotencyKey ist Pflicht.",
+      "Legt für eine Ausgabe ohne Originalbeleg einen Eigenbeleg (Ersatzbeleg-PDF) an: date, amountCents (brutto), payee, reason (10 bis 500 Zeichen); ein Eigenbeleg trägt nie Vorsteuer, einen taxCode gibt es nicht. categoryKey ist ohne Verknüpfung Pflicht, mit Verknüpfung gilt die Kategorie der Buchung. Optional sofort verknüpfen (assignmentId einer Bankzuordnung oder cashEntryId, höchstens eines; eine Buchung mit Vorsteuer wird abgelehnt). Eine nicht mögliche Verknüpfung steht in link.code, der Beleg bleibt abgelegt. idempotencyKey ist Pflicht.",
       { ...ownReceiptSchema.shape },
       (orgId, body) => createOwn(orgId, body, body.idempotencyKey, MCP_ACTOR),
     ),
@@ -216,10 +217,15 @@ export function registerBankAccountingTools(server: McpServer, ctx: McpToolsCont
     "create_cash_book",
     ...def(
       "Kassenbuch anlegen",
-      "Legt ein Kassenbuch an: name, optional accountNumber eines vorhandenen Geldkontos (sonst entsteht ein Kassenkonto). Kein Kassensystem. idempotencyKey ist Pflicht (Wiederholung liefert dasselbe Kassenbuch mit replayed).",
+      "Legt ein Kassenbuch an: name, optional accountNumber eines vorhandenen Geldkontos (sonst das Kassenkonto der Buchungsregeln; fehlt es, CASH_ACCOUNT_MISMATCH). Kein Kassensystem. idempotencyKey ist Pflicht (Wiederholung liefert dasselbe Kassenbuch mit replayed).",
       { ...cashBookSchema.shape, idempotencyKey: bankIdempotencyKey },
       (orgId, body) => createCashBookAction(orgId, body, body.idempotencyKey, MCP_ACTOR),
     ),
+  );
+
+  server.registerTool(
+    "archive_cash_book",
+    ...def("Kassenbuch archivieren", "Archiviert ein Kassenbuch (nur bei Bestand 0, sonst CASH_NOT_EMPTY; es bleibt lesbar, erhält aber keine neuen Einträge). Schon archiviert = changed false. idempotencyKey ist Pflicht.", { ...cashShape, idempotencyKey: bankIdempotencyKey }, (orgId, { cashBookId, idempotencyKey }) => archiveCashBookAction(orgId, cashBookId, idempotencyKey, MCP_ACTOR)),
   );
 
   server.registerTool(

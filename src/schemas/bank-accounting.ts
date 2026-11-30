@@ -172,7 +172,7 @@ export type BankRuleAutoBookInput = z.infer<typeof bankRuleAutoBookSchema>;
 
 export const cashBookSchema = z.object({
   name: z.string("Name: 1 bis 60 Zeichen").trim().min(1, "Name: 1 bis 60 Zeichen").max(60, "Name: 1 bis 60 Zeichen"),
-  /** Optionale Kontonummer eines vorhandenen Geldkontos; ohne Angabe legt der Dienst ein Kassenkonto an. */
+  /** Optionale Kontonummer eines vorhandenen Geldkontos; ohne Angabe gilt das Kassenkonto der Buchungsregeln (fehlt es: CASH_ACCOUNT_MISMATCH). */
   accountNumber: z
     .number("Konto: ganze Zahl von 1 bis 99999999")
     .int("Konto: ganze Zahl von 1 bis 99999999")

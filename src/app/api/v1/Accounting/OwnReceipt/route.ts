@@ -19,7 +19,7 @@ export const spec = {
   create: {
     path: "/api/v1/Accounting/OwnReceipt",
     method: "POST",
-    summary: "Eigenbeleg für eine Ausgabe ohne Originalbeleg anlegen (date, amountCents brutto, payee, reason 10 bis 500 Zeichen, categoryKey, optional taxCode); optional sofort an eine Zuordnung (assignmentId) oder einen Kassenbucheintrag (cashEntryId) verknüpfen. Wiederholung mit gleichem Schlüssel liefert den bestehenden Beleg (replayed). Idempotency-Key-Header ist Pflicht",
+    summary: "Eigenbeleg für eine Ausgabe ohne Originalbeleg anlegen (date, amountCents brutto, payee, reason 10 bis 500 Zeichen; nie mit Vorsteuer, kein taxCode; categoryKey ohne Verknüpfung Pflicht, mit Verknüpfung gilt die Kategorie der Buchung); optional sofort an eine Zuordnung (assignmentId) oder einen Kassenbucheintrag (cashEntryId) verknüpfen. Wiederholung mit gleichem Schlüssel liefert den bestehenden Beleg (replayed). Idempotency-Key-Header ist Pflicht",
     scope: "write",
     request: { body: ownReceiptBodySchema },
     response: apiDataResponseSchema(ownReceiptResultSchema),
