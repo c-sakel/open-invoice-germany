@@ -5,8 +5,8 @@
  */
 import { AVEUER_LINES_2026 } from "../euer/aveuer-2026";
 import { EUER_LINES_2026, EUER_PRIVATE_LINES_2026, euerLine2026, resolveEuerLine, type EuerLineInput, type EuerLineResolution } from "../euer/lines-2026";
-import { USTVA_LINES_2026, USTVA_PREPAYMENT_LINES_2026, ustvaLineByKz } from "../vat/ustva-2026";
-import type { AveuerFormLine, EuerFormLine, UstvaFormLine } from "./types";
+import { USTVA_CORRECTION_LINE_2026, USTVA_LINES_2026, USTVA_PREPAYMENT_CORRECTION_LINE_2026, USTVA_PREPAYMENT_LINES_2026, ustvaLineByKz } from "../vat/ustva-2026";
+import type { AveuerFormLine, EuerFormLine, UstvaFormLine, UstvaMarkLine } from "./types";
 
 export interface FormSet {
   formYear: number;
@@ -21,6 +21,9 @@ export interface FormSet {
     lines: readonly UstvaFormLine[];
     prepaymentLines: readonly UstvaFormLine[];
     lineByKz: (kz: number) => UstvaFormLine | null;
+    /** „Berichtigte Anmeldung“ der Voranmeldung (USt 1 A) und der Sondervorauszahlung (USt 1 H). */
+    correctionLine: UstvaMarkLine;
+    prepaymentCorrectionLine: UstvaMarkLine;
   };
 }
 
@@ -28,7 +31,13 @@ const SET_2026: FormSet = {
   formYear: 2026,
   euer: { lines: EUER_LINES_2026, line: euerLine2026, privateLines: EUER_PRIVATE_LINES_2026, resolve: resolveEuerLine },
   aveuer: { lines: AVEUER_LINES_2026 },
-  ustva: { lines: USTVA_LINES_2026, prepaymentLines: USTVA_PREPAYMENT_LINES_2026, lineByKz: ustvaLineByKz },
+  ustva: {
+    lines: USTVA_LINES_2026,
+    prepaymentLines: USTVA_PREPAYMENT_LINES_2026,
+    lineByKz: ustvaLineByKz,
+    correctionLine: USTVA_CORRECTION_LINE_2026,
+    prepaymentCorrectionLine: USTVA_PREPAYMENT_CORRECTION_LINE_2026,
+  },
 };
 
 const REGISTRY = new Map<number, FormSet>([[2026, SET_2026]]);

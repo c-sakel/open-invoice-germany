@@ -81,3 +81,15 @@ export interface UstvaFormLine {
   source: FormSourceId;
   page: number;
 }
+
+/** Ankreuz-/Kennzeichenzeile des Vordrucks (z. B. „Berichtigte Anmeldung“, Kz 10, Eintrag 1 = Ja). */
+export interface UstvaMarkLine {
+  line: number;
+  kz: number;
+  text: string;
+  /** Einzutragender Wert (1 = Ja). */
+  value: 1;
+  verified: boolean;
+  source: FormSourceId;
+  page: number;
+}

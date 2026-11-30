@@ -8,13 +8,17 @@
  * kein Klaerposten, Vorjahr beendet); sonst gibt der Bediener den festgesetzten Wert ein („Vorjahr unvollständig“).
  * Gespeichert wird der festgesetzte Wert am Geschaeftsjahr (`setFiscalYearVat`); angerechnet wird er in der
  * Voranmeldung Dezember (Zeile 49, Kz 39). Rundung des Elftels: Cent abgeschnitten, amtlich nicht belegt (gekennzeichnet).
+ * Kanonische Werte der Anmeldung (`values`): festgesetzte Sondervorauszahlung unter Zeile + Kz 38 der USt 1 H des Jahres
+ * (ohne Formulartabelle nur `Kz38`); leer, solange nichts anzumelden oder kein Wert erfasst ist.
  */
 import { z } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { SVZ_DIVISOR } from "../../constants";
 import { AccountingError } from "../../errors";
 import { readFiscalYearVat, type FiscalVatPeriod } from "../../fiscal-year";
 import { LANDESFEIERTAGE_HINWEIS, specialPrepaymentDue } from "../deadlines";
+import { valuesSha256 } from "../canonical";
 import { formSet } from "../forms";
 import { ROUNDING } from "../forms/sources";
 import { assertReportEnabled, evaluateUstvaForm, loadVatPeriodData, REPORT_TX_OPTIONS, sumVatKzLines, toNumber, yearRange } from "./report";
@@ -50,6 +54,9 @@ export interface SpecialPrepaymentView {
   /** Anrechnung in der Voranmeldung Dezember (Zeile 49, Kz 39), nur wenn anzumelden. */
   credit: { period: "12"; kz: 39; cents: number | null } | null;
   rounding: { verified: boolean; note: string };
+  /** Kanonische Werte der Anmeldung (Cent) und ihr SHA-256 (`report/canonical.ts`). */
+  values: Record<string, number>;
+  valuesSha256: string;
 }
 
 export interface SpecialPrepaymentOptions {
@@ -66,59 +73,71 @@ export function oneEleventh(line8Cents: bigint): bigint {
   return line8Cents > BigInt(0) ? line8Cents / BigInt(SVZ_DIVISOR) : BigInt(0);
 }
 
+/** Schlüssel der Sondervorauszahlung: Zeile + Kz 38 der USt 1 H des Formularjahres, ohne Tabelle nur die Kennzahl. */
+export function prepaymentValueKey(formYear: number): string {
+  const line = formSet(formYear)?.ustva.prepaymentLines.find((l) => l.kz === 38) ?? null;
+  return line === null ? "Kz38" : `Z${line.line}.Kz38`;
+}
+
 export async function getSpecialPrepayment(orgId: string, year: number, options: SpecialPrepaymentOptions = {}): Promise<SpecialPrepaymentView> {
+  return dbInternal.$transaction((tx) => specialPrepaymentWithinTx(tx, orgId, year, options), REPORT_TX_OPTIONS);
+}
+
+/** Wie `getSpecialPrepayment`, aber in der Transaktion des Aufrufers (Meldung markieren rechnet unter Org-Sperre neu). */
+export async function specialPrepaymentWithinTx(tx: Prisma.TransactionClient, orgId: string, year: number, options: SpecialPrepaymentOptions = {}): Promise<SpecialPrepaymentView> {
   const parsed = inputSchema.safeParse({ year, formYear: options.formYear, now: options.now });
   if (!parsed.success) throw new AccountingError("VALIDATION");
   const formYear = parsed.data.formYear ?? year - 1;
   const now = parsed.data.now ?? new Date();
 
-  return dbInternal.$transaction(async (tx) => {
-    const { bookkeepingStart } = await assertReportEnabled(tx, orgId);
-    const vat = await readFiscalYearVat(tx, orgId, year);
-    const required = vat.vatPeriod === "MONTH" && vat.permanentExtension;
-    const priorYear = year - 1;
-    const prior = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year: priorYear } }, select: { completeness: true } });
-    const { from: priorFrom, to: priorTo } = yearRange(priorYear);
+  const { bookkeepingStart } = await assertReportEnabled(tx, orgId);
+  const vat = await readFiscalYearVat(tx, orgId, year);
+  const required = vat.vatPeriod === "MONTH" && vat.permanentExtension;
+  const priorYear = year - 1;
+  const prior = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year: priorYear } }, select: { completeness: true } });
+  const { from: priorFrom, to: priorTo } = yearRange(priorYear);
 
-    let missing: PrepaymentMissingDetail | null = null;
-    let suggestion: SpecialPrepaymentView["suggestion"] = null;
-    if (!prior) missing = "PRIOR_YEAR_MISSING";
-    else if (prior.completeness !== "COMPLETE") missing = "PRIOR_YEAR_PARTIAL";
-    else if (bookkeepingStart === null || bookkeepingStart.getTime() > priorFrom.getTime()) missing = "PRIOR_YEAR_NOT_COVERED";
-    else if (now.getTime() < priorTo.getTime()) missing = "PRIOR_YEAR_NOT_ENDED";
+  let missing: PrepaymentMissingDetail | null = null;
+  let suggestion: SpecialPrepaymentView["suggestion"] = null;
+  if (!prior) missing = "PRIOR_YEAR_MISSING";
+  else if (prior.completeness !== "COMPLETE") missing = "PRIOR_YEAR_PARTIAL";
+  else if (bookkeepingStart === null || bookkeepingStart.getTime() > priorFrom.getTime()) missing = "PRIOR_YEAR_NOT_COVERED";
+  else if (now.getTime() < priorTo.getTime()) missing = "PRIOR_YEAR_NOT_ENDED";
 
-    if (missing === null) {
-      const priorVat = await readFiscalYearVat(tx, orgId, priorYear);
-      const form = formSet(formYear);
-      if (priorVat.vatPeriod === "NONE") missing = "PRIOR_YEAR_NO_RETURNS";
-      else if (!form) missing = "FORM_YEAR_MISSING";
+  if (missing === null) {
+    const priorVat = await readFiscalYearVat(tx, orgId, priorYear);
+    const form = formSet(formYear);
+    if (priorVat.vatPeriod === "NONE") missing = "PRIOR_YEAR_NO_RETURNS";
+    else if (!form) missing = "FORM_YEAR_MISSING";
+    else {
+      const data = await loadVatPeriodData(tx, orgId, priorFrom, priorTo);
+      const { totals, clarifications } = sumVatKzLines(data.lines, form.ustva.lineByKz);
+      if (clarifications.length > 0) missing = "PRIOR_YEAR_CLARIFY";
       else {
-        const data = await loadVatPeriodData(tx, orgId, priorFrom, priorTo);
-        const { totals, clarifications } = sumVatKzLines(data.lines, form.ustva.lineByKz);
-        if (clarifications.length > 0) missing = "PRIOR_YEAR_CLARIFY";
-        else {
-          // Kz 39 des Vorjahres: angerechnete Sondervorauszahlung (nur monatlich mit Dauerfrist, Dezember).
-          const priorKz39 = priorVat.vatPeriod === "MONTH" && priorVat.permanentExtension ? BigInt(priorVat.specialPrepaymentCents ?? 0) : BigInt(0);
-          // Jahressumme der Kennzahlen = Summe der Monate (alle Rechenregeln sind linear); Kz 83 des Jahres = Zeile 48 − Kz 39.
-          const ev = evaluateUstvaForm(form.ustva.lines, totals, priorKz39);
-          const line8 = ev.kz83 + ev.kz39;
-          suggestion = { priorYear, formYear, line8Cents: toNumber(line8), cents: toNumber(oneEleventh(line8)) };
-        }
+        // Kz 39 des Vorjahres: angerechnete Sondervorauszahlung (nur monatlich mit Dauerfrist, Dezember).
+        const priorKz39 = priorVat.vatPeriod === "MONTH" && priorVat.permanentExtension ? BigInt(priorVat.specialPrepaymentCents ?? 0) : BigInt(0);
+        // Jahressumme der Kennzahlen = Summe der Monate (alle Rechenregeln sind linear); Kz 83 des Jahres = Zeile 48 − Kz 39.
+        const ev = evaluateUstvaForm(form.ustva.lines, totals, priorKz39);
+        const line8 = ev.kz83 + ev.kz39;
+        suggestion = { priorYear, formYear, line8Cents: toNumber(line8), cents: toNumber(oneEleventh(line8)) };
       }
     }
+  }
 
-    return {
-      year,
-      vatPeriod: vat.vatPeriod,
-      permanentExtension: vat.permanentExtension,
-      required,
-      storedCents: vat.specialPrepaymentCents,
-      suggestion,
-      suggestionMissing: missing === null ? null : { text: PREPAYMENT_MISSING_TEXT, detail: missing },
-      due: required ? specialPrepaymentDue(year).toISOString().slice(0, 10) : null,
-      dueNote: LANDESFEIERTAGE_HINWEIS,
-      credit: required ? { period: "12", kz: 39, cents: vat.specialPrepaymentCents } : null,
-      rounding: { verified: ROUNDING.verified, note: "Rundung des Elftels amtlich nicht belegt; Cent abgeschnitten" },
-    };
-  }, REPORT_TX_OPTIONS);
+  const values: Record<string, number> = required && vat.specialPrepaymentCents !== null ? { [prepaymentValueKey(year)]: vat.specialPrepaymentCents } : {};
+  return {
+    year,
+    vatPeriod: vat.vatPeriod,
+    permanentExtension: vat.permanentExtension,
+    required,
+    storedCents: vat.specialPrepaymentCents,
+    suggestion,
+    suggestionMissing: missing === null ? null : { text: PREPAYMENT_MISSING_TEXT, detail: missing },
+    due: required ? specialPrepaymentDue(year).toISOString().slice(0, 10) : null,
+    dueNote: LANDESFEIERTAGE_HINWEIS,
+    credit: required ? { period: "12", kz: 39, cents: vat.specialPrepaymentCents } : null,
+    rounding: { verified: ROUNDING.verified, note: "Rundung des Elftels amtlich nicht belegt; Cent abgeschnitten" },
+    values,
+    valuesSha256: valuesSha256(values),
+  };
 }

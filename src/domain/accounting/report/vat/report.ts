@@ -20,7 +20,6 @@
  * Summen nur in JavaScript (BigInt), nie in der Datenbank; Zeilen werden in Id-Bloecken gelesen. Kennzahlen, die die
  * Formulartabelle nicht kennt, werden nie geraten, sondern als Klaerposten gefuehrt.
  */
-import { createHash } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { berlinMidnight, berlinParts } from "@/lib/berlin-time";
@@ -35,6 +34,7 @@ import { ROUNDING } from "../forms/sources";
 import type { UstvaFormLine, UstvaLineKind } from "../forms/types";
 
 import { REPORT_DISCLAIMER, REPORT_PARTIAL_WARNING, REPORT_TX_OPTIONS } from "../common";
+import { valuesSha256 } from "../canonical";
 
 /** Kopftexte und Lese-Transaktion aus der gemeinsamen Quelle der Berichte (`report/common.ts`). */
 export { REPORT_DISCLAIMER, REPORT_PARTIAL_WARNING, REPORT_TX_OPTIONS };
@@ -351,12 +351,8 @@ export function canonicalVatValues(lines: readonly VatReturnLine[], totals: read
   return v;
 }
 
-/** SHA-256 der kanonischen Werte (sortierte Schluessel, JSON). */
-export function valuesSha256(values: Record<string, number>): string {
-  const keys = Object.keys(values).sort();
-  const canon = JSON.stringify(Object.fromEntries(keys.map((k) => [k, values[k]])));
-  return createHash("sha256").update(canon).digest("hex");
-}
+/** SHA-256 der kanonischen Werte (sortierte Schluessel, JSON) — gemeinsame Definition in `report/canonical.ts`. */
+export { valuesSha256 };
 
 function isoDay(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -514,6 +510,14 @@ export async function assertReportEnabled(tx: Pick<Tx, "accountingSettings">, or
  * ohne Sperre.
  */
 export async function getVatReturn(orgId: string, input: GetVatReturnInput): Promise<VatReturnReport> {
+  return dbInternal.$transaction(async (tx) => (await vatReturnWithinTx(tx, orgId, input)).report, REPORT_TX_OPTIONS);
+}
+
+/**
+ * Wie `getVatReturn`, aber in der Transaktion des Aufrufers (Meldung markieren rechnet unter Org-Sperre neu).
+ * `sourceEntryIds`: Buchungen mit Kennzahl-Zeilen im Zeitraum (Grundlage des Quell-Hashes).
+ */
+export async function vatReturnWithinTx(tx: Tx, orgId: string, input: GetVatReturnInput): Promise<{ report: VatReturnReport; sourceEntryIds: string[] }> {
   const parsed = vatPeriodQuerySchema.safeParse({ year: input.year, period: input.period, formYear: input.formYear });
   if (!parsed.success) throw new AccountingError("VALIDATION");
   const { year, period } = parsed.data;
@@ -521,78 +525,77 @@ export async function getVatReturn(orgId: string, input: GetVatReturnInput): Pro
   const now = input.now ?? new Date();
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new AccountingError("VALIDATION");
 
-  return dbInternal.$transaction(async (tx) => {
-    const { bookkeepingStart } = await assertReportEnabled(tx, orgId);
-    const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year } }, select: { taxation: true, completeness: true } });
-    if (!fy) throw new AccountingError("FISCAL_YEAR_MISSING");
-    const vat = await readFiscalYearVat(tx, orgId, year);
-    if (vat.vatPeriod === "NONE") throw new AccountingError("VALIDATION");
-    const vatPeriod = vat.vatPeriod;
-    assertPeriodFits(period, vatPeriod);
-    const taxation = fy.taxation === "IST" ? "IST" : "SOLL";
-    const partial = fy.completeness === "PARTIAL";
+  const { bookkeepingStart } = await assertReportEnabled(tx, orgId);
+  const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year } }, select: { taxation: true, completeness: true } });
+  if (!fy) throw new AccountingError("FISCAL_YEAR_MISSING");
+  const vat = await readFiscalYearVat(tx, orgId, year);
+  if (vat.vatPeriod === "NONE") throw new AccountingError("VALIDATION");
+  const vatPeriod = vat.vatPeriod;
+  assertPeriodFits(period, vatPeriod);
+  const taxation = fy.taxation === "IST" ? "IST" : "SOLL";
+  const partial = fy.completeness === "PARTIAL";
 
-    const { from, to } = periodRange(year, period);
-    const data = await loadVatPeriodData(tx, orgId, from, to);
-    const form = formSet(formYear);
-    const { totals, clarifications } = sumVatKzLines(data.lines, form ? form.ustva.lineByKz : null);
+  const { from, to } = periodRange(year, period);
+  const data = await loadVatPeriodData(tx, orgId, from, to);
+  const form = formSet(formYear);
+  const { totals, clarifications } = sumVatKzLines(data.lines, form ? form.ustva.lineByKz : null);
 
-    const kzTotals: VatKzTotal[] = [...totals.entries()]
-      .sort((a, b) => a[0] - b[0])
-      .map(([kz, a]) => ({ kz, baseCents: toNumber(a.base), taxCents: toNumber(a.tax) }));
+  const kzTotals: VatKzTotal[] = [...totals.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([kz, a]) => ({ kz, baseCents: toNumber(a.base), taxCents: toNumber(a.tax) }));
 
-    const { lastMonth } = periodMonths(period);
-    const prepaymentApplies = vatPeriod === "MONTH" && vat.permanentExtension && lastMonth === 12;
-    const notices: VatNotice[] = [];
-    let lines: VatReturnLine[] = [];
-    let kz39: number | null = null;
-    let kz83: number | null = null;
-    if (form) {
-      const ev = evaluateUstvaForm(form.ustva.lines, totals, prepaymentApplies ? BigInt(vat.specialPrepaymentCents ?? 0) : BigInt(0));
-      lines = ev.lines;
-      kz39 = toNumber(ev.kz39);
-      kz83 = toNumber(ev.kz83);
-      notices.push(notice("ROUNDING_UNVERIFIED"));
-    } else {
-      notices.push(notice("FORM_YEAR_MISSING"));
-    }
-    if (prepaymentApplies && vat.specialPrepaymentCents === null) notices.push(notice("SPECIAL_PREPAYMENT_MISSING"));
-    const nonZero = (kz: number) => {
-      const t = totals.get(kz);
-      return t !== undefined && (t.base !== BigInt(0) || t.tax !== BigInt(0));
-    };
-    if (taxation === "IST" && (nonZero(45) || nonZero(60))) notices.push(notice("IST_TIMING_UNRESOLVED"));
-    if (data.hasSmallBusinessLines) notices.push(notice("KU_NOT_REPORTED"));
-    if (bookkeepingStart !== null && bookkeepingStart.getTime() > from.getTime()) notices.push(notice("PERIOD_BEFORE_START"));
-    if (now.getTime() < to.getTime()) notices.push(notice("PERIOD_NOT_ENDED"));
-    notices.push(...(await deliveryNotices(tx, orgId, data.invoiceKzLines, year, period, vatPeriod)));
+  const { lastMonth } = periodMonths(period);
+  const prepaymentApplies = vatPeriod === "MONTH" && vat.permanentExtension && lastMonth === 12;
+  const notices: VatNotice[] = [];
+  let lines: VatReturnLine[] = [];
+  let kz39: number | null = null;
+  let kz83: number | null = null;
+  if (form) {
+    const ev = evaluateUstvaForm(form.ustva.lines, totals, prepaymentApplies ? BigInt(vat.specialPrepaymentCents ?? 0) : BigInt(0));
+    lines = ev.lines;
+    kz39 = toNumber(ev.kz39);
+    kz83 = toNumber(ev.kz83);
+    notices.push(notice("ROUNDING_UNVERIFIED"));
+  } else {
+    notices.push(notice("FORM_YEAR_MISSING"));
+  }
+  if (prepaymentApplies && vat.specialPrepaymentCents === null) notices.push(notice("SPECIAL_PREPAYMENT_MISSING"));
+  const nonZero = (kz: number) => {
+    const t = totals.get(kz);
+    return t !== undefined && (t.base !== BigInt(0) || t.tax !== BigInt(0));
+  };
+  if (taxation === "IST" && (nonZero(45) || nonZero(60))) notices.push(notice("IST_TIMING_UNRESOLVED"));
+  if (data.hasSmallBusinessLines) notices.push(notice("KU_NOT_REPORTED"));
+  if (bookkeepingStart !== null && bookkeepingStart.getTime() > from.getTime()) notices.push(notice("PERIOD_BEFORE_START"));
+  if (now.getTime() < to.getTime()) notices.push(notice("PERIOD_NOT_ENDED"));
+  notices.push(...(await deliveryNotices(tx, orgId, data.invoiceKzLines, year, period, vatPeriod)));
 
-    const values = canonicalVatValues(lines, kzTotals);
-    return {
-      year,
-      period,
-      formYear,
-      vatPeriod,
-      permanentExtension: vat.permanentExtension,
-      taxation,
-      partial,
-      header: { disclaimer: REPORT_DISCLAIMER, partialWarning: partial ? REPORT_PARTIAL_WARNING : null },
-      from: berlinIsoDay(from),
-      to: berlinIsoDay(new Date(to.getTime() - 1)),
-      due: isoDay(vatReturnDue(year, period, vat.permanentExtension)),
-      dueNote: LANDESFEIERTAGE_HINWEIS,
-      kz: kzTotals,
-      lines,
-      kz39Cents: kz39,
-      kz83Cents: kz83,
-      rounding: { base: ROUNDING.vatBase, verified: ROUNDING.verified, note: ROUNDING.note },
-      notices,
-      clarifications,
-      complete: clarifications.length === 0,
-      values,
-      valuesSha256: valuesSha256(values),
-    };
-  }, REPORT_TX_OPTIONS);
+  const values = canonicalVatValues(lines, kzTotals);
+  const report: VatReturnReport = {
+    year,
+    period,
+    formYear,
+    vatPeriod,
+    permanentExtension: vat.permanentExtension,
+    taxation,
+    partial,
+    header: { disclaimer: REPORT_DISCLAIMER, partialWarning: partial ? REPORT_PARTIAL_WARNING : null },
+    from: berlinIsoDay(from),
+    to: berlinIsoDay(new Date(to.getTime() - 1)),
+    due: isoDay(vatReturnDue(year, period, vat.permanentExtension)),
+    dueNote: LANDESFEIERTAGE_HINWEIS,
+    kz: kzTotals,
+    lines,
+    kz39Cents: kz39,
+    kz83Cents: kz83,
+    rounding: { base: ROUNDING.vatBase, verified: ROUNDING.verified, note: ROUNDING.note },
+    notices,
+    clarifications,
+    complete: clarifications.length === 0,
+    values,
+    valuesSha256: valuesSha256(values),
+  };
+  return { report, sourceEntryIds: [...new Set(data.lines.map((l) => l.entryId))] };
 }
 
 /** Kalenderjahr als Berliner Tagesgrenzen: `from` einschliesslich, `to` ausschliesslich (Jahresauswertungen). */

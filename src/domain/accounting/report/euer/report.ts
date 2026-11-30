@@ -2,7 +2,7 @@
  * EÜR-Bericht eines Jahres (Lesen, Vorerfassung): Werte je Zeile und Spalte der Anlage EÜR des Formularjahres aus dem
  * Journal (Rechenkern `compute.ts`, Lader `load.ts`), mit Aufriss jeder Zeile bis zur Buchung, Journalzeile und zum Beleg
  * (Herkunft, Id), Summen (Betriebseinnahmen, abziehbare Betriebsausgaben, Überschuss, Entnahmen/Einlagen), Klärposten,
- * Hinweisen und Werte-Hash.
+ * Hinweisen und Werte-Hash (`report/canonical.ts`: SHA-256 der Werte mit sortierten Schlüsseln, Cent).
  *
  * - Kopf: fester Text „Vorerfassung, verbindlich ist die Buchführung der Kanzlei“, bei PARTIAL zusätzlich
  *   „unvollständig, nicht zur Abgabe“; `complete` = kein Klärposten ≠ 0 (D2 f). Rundung: Cent (Vordruck Anlage EÜR:
@@ -13,17 +13,18 @@
  * - Summen nur in JavaScript (Rechenkern exakt, BigInt-Pfad bei großen Werten), nie in der Datenbank.
  * Liest in einer Lese-Transaktion ohne Sperre.
  */
-import { createHash } from "node:crypto";
 import { z } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { berlinMidnight, berlinParts } from "@/lib/berlin-time";
 import { AccountingError } from "../../errors";
+import { valuesSha256 } from "../canonical";
 import { reportHeaderTexts, REPORT_TX_OPTIONS } from "../common";
 import { formSet } from "../forms";
 import type { EuerColumn, EuerFormLine } from "../forms/types";
 import { computeEuer, summarizeEuerYear, type EuerEffect, type EuerEffectSource, type EuerJournalEntry, type EuerTotal } from "./compute";
 import { sumCents } from "./distribute";
-import { euerReadWindow, loadEuerData } from "./load";
+import { euerReadWindow, loadEuerData, type EuerLoadResult } from "./load";
 import { resolveEuerParts, targetLineKey, type EuerClarificationCode, type EuerResolveContext } from "./resolve";
 import { isoDayBerlin, tenDayCandidatesWithinTx, yearDecisionMap } from "./ten-day";
 
@@ -157,12 +158,6 @@ const optionsSchema = z.object({
 
 const ROUNDING_NOTE = "Werte in Euro und Cent wie im Vordruck (Spalten EUR und Ct), ohne Rundung.";
 
-/** Kanonische Werte und SHA-256 (sortierte Schlüssel, Cent). */
-export function euerValuesSha256(year: number, formYear: number, values: Record<string, number>): string {
-  const keys = Object.keys(values).sort();
-  const canon = JSON.stringify({ year, formYear, values: Object.fromEntries(keys.map((k) => [k, values[k]])) });
-  return createHash("sha256").update(canon, "utf8").digest("hex");
-}
 
 interface BreakdownContext {
   byId: ReadonlyMap<string, EuerJournalEntry>;
@@ -281,6 +276,14 @@ function reportLine(t: EuerTotal, forms: ReturnType<typeof formSet>, breakdown: 
 
 /** EÜR eines Jahres. Fehler: VALIDATION, NOT_SET_UP/NOT_ENABLED, FISCAL_YEAR_MISSING, FORM_YEAR_MISSING (nur ausdrücklich). */
 export async function getEuerReport(orgId: string, raw: EuerReportOptions): Promise<EuerReport> {
+  return dbInternal.$transaction(async (tx) => (await euerReportWithinTx(tx, orgId, raw)).report, REPORT_TX_OPTIONS);
+}
+
+/**
+ * Wie `getEuerReport`, aber in der Transaktion des Aufrufers (Meldung markieren rechnet unter Org-Sperre neu).
+ * `data`: geladene Buchungen samt aktiven Entscheidungen der 10-Tage-Regel (Grundlage des Quell-Hashes).
+ */
+export async function euerReportWithinTx(tx: Prisma.TransactionClient, orgId: string, raw: EuerReportOptions): Promise<{ report: EuerReport; data: EuerLoadResult }> {
   const parsed = optionsSchema.safeParse({ year: raw.year, formYear: raw.formYear });
   if (!parsed.success) throw new AccountingError("VALIDATION");
   const now = raw.now;
@@ -291,94 +294,93 @@ export async function getEuerReport(orgId: string, raw: EuerReportOptions): Prom
   const formYear = requested ?? year;
   const forms = formSet(formYear);
 
-  return dbInternal.$transaction(async (tx) => {
-    const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true, setupCompletedAt: true, bookkeepingStart: true } });
-    if (!settings || settings.setupCompletedAt === null) throw new AccountingError("NOT_SET_UP");
-    if (!settings.enabled) throw new AccountingError("NOT_ENABLED");
-    const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year } }, select: { taxation: true, completeness: true } });
-    if (!fy) throw new AccountingError("FISCAL_YEAR_MISSING");
-    const org = await tx.organization.findUnique({ where: { id: orgId }, select: { smallBusiness: true } });
-    const smallBusiness = org?.smallBusiness ?? false;
+  const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true, setupCompletedAt: true, bookkeepingStart: true } });
+  if (!settings || settings.setupCompletedAt === null) throw new AccountingError("NOT_SET_UP");
+  if (!settings.enabled) throw new AccountingError("NOT_ENABLED");
+  const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year } }, select: { taxation: true, completeness: true } });
+  if (!fy) throw new AccountingError("FISCAL_YEAR_MISSING");
+  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { smallBusiness: true } });
+  const smallBusiness = org?.smallBusiness ?? false;
 
-    const data = await loadEuerData(tx, orgId, euerReadWindow(year));
-    const comp = computeEuer({ entries: data.entries, yearDecisions: yearDecisionMap(data), formYear, smallBusiness });
-    const summary = summarizeEuerYear(comp, year);
-    const yearEffects = comp.effects.filter((f) => f.year === year);
-    const byLine = new Map<string, EuerEffect[]>();
-    for (const f of yearEffects) {
-      const list = byLine.get(f.lineKey) ?? [];
-      list.push(f);
-      byLine.set(f.lineKey, list);
+  const data = await loadEuerData(tx, orgId, euerReadWindow(year));
+  const comp = computeEuer({ entries: data.entries, yearDecisions: yearDecisionMap(data), formYear, smallBusiness });
+  const summary = summarizeEuerYear(comp, year);
+  const yearEffects = comp.effects.filter((f) => f.year === year);
+  const byLine = new Map<string, EuerEffect[]>();
+  for (const f of yearEffects) {
+    const list = byLine.get(f.lineKey) ?? [];
+    list.push(f);
+    byLine.set(f.lineKey, list);
+  }
+  const bc: BreakdownContext = { byId: data.byId, ctx: (e) => ({ forms, smallBusiness, flipSide: e.reversesEntryId !== null }) };
+
+  const lines: EuerReportLine[] = [];
+  let neutral = { amountCents: 0, breakdown: [] as EuerBreakdownItem[] };
+  for (const t of summary.totals) {
+    const bd = breakdownOf(byLine.get(t.lineKey) ?? [], bc);
+    if (t.target.kind === "NEUTRAL") {
+      neutral = { amountCents: t.amountCents, breakdown: bd };
+      continue;
     }
-    const bc: BreakdownContext = { byId: data.byId, ctx: (e) => ({ forms, smallBusiness, flipSide: e.reversesEntryId !== null }) };
+    if (t.target.kind === "CLARIFY" || t.amountCents === 0) continue;
+    const line = reportLine(t, forms, bd);
+    if (line !== null) lines.push(line);
+  }
+  const clarifications: EuerReportClarification[] = summary.clarifications
+    .filter((c) => c.amountCents !== 0)
+    .map((c) => ({ code: c.code, text: c.text, amountCents: c.amountCents, count: c.count, breakdown: breakdownOf(byLine.get(`K:${c.code}`) ?? [], bc) }));
 
-    const lines: EuerReportLine[] = [];
-    let neutral = { amountCents: 0, breakdown: [] as EuerBreakdownItem[] };
-    for (const t of summary.totals) {
-      const bd = breakdownOf(byLine.get(t.lineKey) ?? [], bc);
-      if (t.target.kind === "NEUTRAL") {
-        neutral = { amountCents: t.amountCents, breakdown: bd };
-        continue;
-      }
-      if (t.target.kind === "CLARIFY" || t.amountCents === 0) continue;
-      const line = reportLine(t, forms, bd);
-      if (line !== null) lines.push(line);
-    }
-    const clarifications: EuerReportClarification[] = summary.clarifications
-      .filter((c) => c.amountCents !== 0)
-      .map((c) => ({ code: c.code, text: c.text, amountCents: c.amountCents, count: c.count, breakdown: breakdownOf(byLine.get(`K:${c.code}`) ?? [], bc) }));
+  const lineTotal = (pick: (l: EuerReportLine) => boolean): number => sumCents(lines.filter(pick).map((l) => l.formCents ?? 0));
+  const totals = {
+    incomeCents: lineTotal((l) => l.kind === "LINE" && l.section === "BE" && l.column === "ABZ"),
+    expensesCents: lineTotal((l) => l.kind === "LINE" && (l.section === "BA" || l.section === "BA_BESCHRAENKT") && l.column === "ABZ"),
+    notDeductibleCents: lineTotal((l) => l.kind === "LINE" && l.column === "NICHT_ABZ"),
+    surplusCents: summary.surplusCents,
+    withdrawalsCents: summary.withdrawalsCents,
+    depositsCents: summary.depositsCents,
+  };
 
-    const lineTotal = (pick: (l: EuerReportLine) => boolean): number => sumCents(lines.filter(pick).map((l) => l.formCents ?? 0));
-    const totals = {
-      incomeCents: lineTotal((l) => l.kind === "LINE" && l.section === "BE" && l.column === "ABZ"),
-      expensesCents: lineTotal((l) => l.kind === "LINE" && (l.section === "BA" || l.section === "BA_BESCHRAENKT") && l.column === "ABZ"),
-      notDeductibleCents: lineTotal((l) => l.kind === "LINE" && l.column === "NICHT_ABZ"),
-      surplusCents: summary.surplusCents,
-      withdrawalsCents: summary.withdrawalsCents,
-      depositsCents: summary.depositsCents,
-    };
+  const notices: EuerNotice[] = [];
+  const notice = (code: EuerNoticeCode): void => {
+    notices.push({ code, text: EUER_NOTICE_TEXT[code] });
+  };
+  if (forms === null) notice("FORM_YEAR_MISSING");
+  else if (formYear !== year) notice("FORM_YEAR_DIFFERS");
+  if (clarifications.some((c) => c.code === "GWG_YEAR_MISMATCH")) notice("GWG_YEAR");
+  const candidates = await tenDayCandidatesWithinTx(tx, orgId, year, data, comp.effects);
+  // Nur, wenn ein Verschiebungsvorschlag offen ist (sonst gäbe es keine Abhilfe).
+  if (candidates.some((c) => c.decision === null && c.suggestion.targetYear !== null)) notice("TEN_DAY_OPEN");
+  if (!data.closureComplete) notice("LOAD_INCOMPLETE");
+  if (settings.bookkeepingStart !== null && settings.bookkeepingStart.getTime() > berlinMidnight(year, 1, 1).getTime()) notice("PERIOD_BEFORE_START");
+  if (now.getTime() < berlinMidnight(year + 1, 1, 1).getTime()) notice("PERIOD_NOT_ENDED");
 
-    const notices: EuerNotice[] = [];
-    const notice = (code: EuerNoticeCode): void => {
-      notices.push({ code, text: EUER_NOTICE_TEXT[code] });
-    };
-    if (forms === null) notice("FORM_YEAR_MISSING");
-    else if (formYear !== year) notice("FORM_YEAR_DIFFERS");
-    if (clarifications.some((c) => c.code === "GWG_YEAR_MISMATCH")) notice("GWG_YEAR");
-    const candidates = await tenDayCandidatesWithinTx(tx, orgId, year, data, comp.effects);
-    // Nur, wenn ein Verschiebungsvorschlag offen ist (sonst gäbe es keine Abhilfe).
-    if (candidates.some((c) => c.decision === null && c.suggestion.targetYear !== null)) notice("TEN_DAY_OPEN");
-    if (!data.closureComplete) notice("LOAD_INCOMPLETE");
-    if (settings.bookkeepingStart !== null && settings.bookkeepingStart.getTime() > berlinMidnight(year, 1, 1).getTime()) notice("PERIOD_BEFORE_START");
-    if (now.getTime() < berlinMidnight(year + 1, 1, 1).getTime()) notice("PERIOD_NOT_ENDED");
+  const values: Record<string, number> = {};
+  for (const l of lines) values[l.lineKey] = l.formCents ?? l.amountCents;
+  for (const c of clarifications) values[`K:${c.code}`] = c.amountCents;
 
-    const values: Record<string, number> = {};
-    for (const l of lines) values[l.lineKey] = l.formCents ?? l.amountCents;
-    for (const c of clarifications) values[`K:${c.code}`] = c.amountCents;
-
-    const partial = fy.completeness === "PARTIAL";
-    const complete = summary.complete && data.closureComplete;
-    return {
-      year,
+  const partial = fy.completeness === "PARTIAL";
+  const complete = summary.complete && data.closureComplete;
+  const report: EuerReport = {
+    year,
+    formYear,
+    formAvailable: forms !== null,
+    header: {
+      ...reportHeaderTexts(partial),
+      partial,
+      complete,
       formYear,
       formAvailable: forms !== null,
-      header: {
-        ...reportHeaderTexts(partial),
-        partial,
-        complete,
-        formYear,
-        formAvailable: forms !== null,
-        taxation: fy.taxation === "IST" ? "IST" : "SOLL",
-        rounding: { mode: "CENT", verified: true, note: ROUNDING_NOTE },
-      },
-      lines,
-      totals,
-      neutral,
-      clarifications,
-      notices,
-      complete,
-      values,
-      valuesSha256: euerValuesSha256(year, formYear, values),
-    };
-  }, REPORT_TX_OPTIONS);
+      taxation: fy.taxation === "IST" ? "IST" : "SOLL",
+      rounding: { mode: "CENT", verified: true, note: ROUNDING_NOTE },
+    },
+    lines,
+    totals,
+    neutral,
+    clarifications,
+    notices,
+    complete,
+    values,
+    valuesSha256: valuesSha256(values),
+  };
+  return { report, data };
 }

@@ -193,13 +193,37 @@ export type FiscalYearVatInput = z.infer<typeof fiscalYearVatSchema>;
 export const zmPeriodSchema = z.object({ zmPeriod: z.enum(ZM_PERIODS) });
 export type ZmPeriodInput = z.infer<typeof zmPeriodSchema>;
 
-/** Meldung als uebermittelt markieren (nur Oberflaeche): Bestaetigung und der angezeigte Werte-Hash sind Pflicht. */
+const SNAPSHOT_PERIOD_MESSAGE = "Zeitraum: 1 bis 20 Zeichen";
+const snapshotPeriodKeySchema = z.string(SNAPSHOT_PERIOD_MESSAGE).min(1, SNAPSHOT_PERIOD_MESSAGE).max(20, SNAPSHOT_PERIOD_MESSAGE);
+
+/**
+ * Meldung als uebermittelt markieren (nur Oberflaeche): Bestaetigung und der angezeigte Werte-Hash sind Pflicht.
+ * `formYear` nur fuer USt-VA und EÜR (wie beim angezeigten Bericht; Standard = Berichtsjahr).
+ */
 export const snapshotMarkSchema = z.object({
   kind: z.enum(REPORT_KINDS),
   year: yearSchema,
-  periodKey: z.string("Zeitraum: 1 bis 20 Zeichen").min(1, "Zeitraum: 1 bis 20 Zeichen").max(20, "Zeitraum: 1 bis 20 Zeichen"),
+  periodKey: snapshotPeriodKeySchema,
+  formYear: yearSchema.optional(),
   valuesSha256: sha256Schema,
   confirm: z.literal(true, "Bestätigung erforderlich"),
   idempotencyKey: idempotencyKeySchema,
 });
 export type SnapshotMarkInput = z.infer<typeof snapshotMarkSchema>;
+
+/** Festgehaltene Meldungen auflisten (Abfrageparameter als Text; alle Felder optional). */
+export const snapshotListQuerySchema = z.object({
+  kind: z.enum(REPORT_KINDS).optional(),
+  year: yearQuerySchema.optional(),
+  periodKey: snapshotPeriodKeySchema.optional(),
+});
+export type SnapshotListQuery = z.infer<typeof snapshotListQuerySchema>;
+
+/** Abweichung zwischen letzter festgehaltener Meldung und Neuberechnung (Abfrageparameter als Text). */
+export const reportDeviationQuerySchema = z.object({
+  kind: z.enum(REPORT_KINDS),
+  year: yearQuerySchema,
+  periodKey: snapshotPeriodKeySchema,
+  formYear: yearQuerySchema.optional(),
+});
+export type ReportDeviationQuery = z.infer<typeof reportDeviationQuerySchema>;
