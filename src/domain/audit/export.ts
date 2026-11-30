@@ -224,7 +224,7 @@ export const ASSET_TAX_TABLES: readonly TableDef[] = [
   { file: "anlagen.csv", name: "Anlagegueter", description: "Anlagegueter der Firma mit Anschaffungsdatum bis Ende des Zeitraums (auch stornierte und abgegangene; Anschaffungskosten, Methode, Konto, Altbestand); Notizen sind nicht enthalten", columns: ASSET_COLUMNS },
   { file: "anlagen_ereignisse.csv", name: "Anlageereignisse", description: "Ereignisse der Anlagegueter mit Datum im Zeitraum: Jahres-AfA (art DEPRECIATION, je Lauf eine Buchung), Abgang (DISPOSAL), Storno des Anlageguts (CANCEL) und Gegenbuchung einer AfA (REVERSAL, storno_von nennt die stornierte AfA); buchung = Journalbuchung jahr-nr", columns: ASSET_EVENT_COLUMNS },
   { file: "steuermeldungen.csv", name: "Steuermeldungen", description: "Als uebermittelt markierte Meldungen (USTVA, ZM, EUER, SVZ), deren Meldezeitraum (Monat, Quartal oder Jahr) den Zeitraum beruehrt: festgehaltene Werte als JSON samt SHA-256 der Werte und der Quellbuchungen; eine Berichtigung ist eine eigene Zeile (ersetzt_meldung)", columns: TAX_REPORT_COLUMNS },
-  { file: "euer_jahreszuordnung.csv", name: "EUER Jahreszuordnung", description: "Entscheidungen zur Jahreszuordnung von Zahlungen um den Jahreswechsel (10-Tage-Regel, Paragraph 11 EStG) zu Buchungen mit Buchungsdatum im Zeitraum; ein Widerruf ist eine eigene Zeile (widerruf_von nennt die widerrufene Entscheidung)", columns: EUER_YEAR_COLUMNS },
+  { file: "euer_jahreszuordnung.csv", name: "EUER Jahreszuordnung", description: "Entscheidungen zur Jahreszuordnung von Zahlungen um den Jahreswechsel (10-Tage-Regel, Paragraph 11 EStG) zu Buchungen mit Buchungsdatum im Zeitraum oder mit Zieljahr im Zeitraum; ein Widerruf ist eine eigene Zeile (widerruf_von nennt die widerrufene Entscheidung)", columns: EUER_YEAR_COLUMNS },
 ];
 
 const TABLES: readonly TableDef[] = [
@@ -329,7 +329,7 @@ const README = [
   "stehen zusaetzlich mit Summe und Anzahl im Aenderungsprotokoll (entity DEPRECIATION_RUN). steuermeldungen.csv enthaelt die als uebermittelt",
   "markierten Meldungen (Meldezeitraum im Zeitraum, nicht der Erfassungszeitpunkt) mit den festgehaltenen Werten als JSON (werte_json) und deren SHA-256; eine Berichtigung ist eine",
   "eigene Zeile. euer_jahreszuordnung.csv enthaelt die Entscheidungen zur Jahreszuordnung von Zahlungen um den Jahreswechsel (10-Tage-Regel) zu Buchungen",
-  "im Zeitraum; ein Widerruf ist eine eigene Zeile. Notizen zu Anlagegut und Meldung sind nie enthalten. Die Werte sind unveraendert uebernommen (ohne Formelschutz).",
+  "im Zeitraum oder mit Zieljahr im Zeitraum (buchung verweist dann ggf. auf journal.csv des Exports des Nachbarjahres); ein Widerruf ist eine eigene Zeile. Notizen zu Anlagegut und Meldung sind nie enthalten. Die Werte sind unveraendert uebernommen (ohne Formelschutz).",
   "",
   "Datumsspalten (Beleg-, Liefer-, Faelligkeits-, Zahlungs-, Mahn- und Buchungsdatum) sind Berliner Kalendertage; der",
   "Zeitraum der Rechnungen gilt ebenso nach Berliner Kalendertagen. Zeitstempel (Spalten ..._am, at) stehen in UTC.",
@@ -598,10 +598,13 @@ async function writeAssetTaxTables(orgId: string, window: { gte: Date; lte: Date
     if (page.length < 200) break;
   }
 
+  // Entscheidungen zu Buchungen im Zeitraum ODER mit Zieljahr im Zeitraum (der Nachweis gehört auch in das Jahr, dessen
+  // Gewinn die Zahlung nach der 10-Tage-Regel betrifft).
+  const decisionYears = { gte: berlinParts(window.gte).year, lte: berlinParts(window.lte).year };
   let decisionCursor: string | undefined;
   for (;;) {
     const page = await dbInternal.euerYearDecision.findMany({
-      where: { orgId, journalEntry: { bookingDate: window } },
+      where: { orgId, OR: [{ journalEntry: { bookingDate: window } }, { targetYear: decisionYears }] },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       take: PAGE,
       ...(decisionCursor ? { cursor: { id: decisionCursor }, skip: 1 } : {}),

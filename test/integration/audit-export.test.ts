@@ -731,7 +731,11 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Anlagen, AfA, Meldungen und 10-Ta
     // Meldung fuer 2487, erfasst 2489: gehoert in den Export 2487 (Meldezeitraum), nicht in den Export 2489.
     expect(parse(onlyY.read("steuermeldungen.csv"))).toHaveLength(2);
     expect(parse((await exportOf(o.orgId, `${NEXT + 1}-01-01`, `${NEXT + 1}-12-31`)).read("steuermeldungen.csv"))).toHaveLength(1);
-    expect(parse(onlyY.read("euer_jahreszuordnung.csv"))).toHaveLength(1);
+    // Entscheidung zur Zahlung vom 10.01.NEXT mit Zieljahr Y: im Export Y (Zieljahr) und im Export NEXT (Buchungsjahr), sonst nicht.
+    expect(parse(onlyY.read("euer_jahreszuordnung.csv"))).toHaveLength(2);
+    expect(onlyY.read("liesmich.txt")).toContain("im Zeitraum oder mit Zieljahr im Zeitraum");
+    expect(parse((await exportOf(o.orgId, `${NEXT}-01-01`, `${NEXT}-12-31`)).read("euer_jahreszuordnung.csv"))).toHaveLength(2);
+    expect(parse((await exportOf(o.orgId, `${NEXT + 1}-01-01`, `${NEXT + 1}-12-31`)).read("euer_jahreszuordnung.csv"))).toHaveLength(1);
     const before = await exportOf(o.orgId, `${Y - 1}-01-01`, `${Y - 1}-12-31`);
     expect(parse(before.read("anlagen.csv"))).toHaveLength(1);
     const a = await exportOf(o.orgId, `${Y}-01-01`, `${NEXT + 1}-12-31`);
