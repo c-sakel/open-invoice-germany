@@ -30,6 +30,9 @@ import { valuesSha256 } from "../canonical";
 import { assertReportEnabled } from "../vat/report";
 import { REPORT_TX_OPTIONS } from "../common";
 import { berlinMidnight } from "@/lib/berlin-time";
+import { chunkIds } from "@/lib/id-filter";
+
+const ZM_INVOICE_SELECT = { id: true, number: true, buyerSnapshotJson: true, deliveryDate: true, deliveryEnd: true } as const;
 
 export const ZM_VAT_ID_MISSING = "ZM_VAT_ID_MISSING";
 export const ZM_MONTHLY_REQUIRED = "ZM_MONTHLY_REQUIRED";
@@ -202,10 +205,14 @@ export async function zmReportWithinTx(tx: Prisma.TransactionClient, orgId: stri
     if (l.entry.origin === "PAYMENT" && l.entry.originId !== null) paymentIds.add(l.entry.originId);
     if (l.settlesEntryId !== null) settledIds.add(l.settlesEntryId);
   }
-  const payments = paymentIds.size === 0 ? [] : await tx.payment.findMany({ where: { id: { in: [...paymentIds] }, invoice: { orgId } }, select: { id: true, invoiceId: true } });
-  const paymentInvoice = new Map(payments.map((p) => [p.id, p.invoiceId]));
-  const settled = settledIds.size === 0 ? [] : await tx.journalEntry.findMany({ where: { orgId, id: { in: [...settledIds] } }, select: { id: true, origin: true, originId: true } });
-  const settledOrigin = new Map(settled.map((e) => [e.id, e]));
+  const paymentInvoice = new Map<string, string>();
+  for (const block of chunkIds([...paymentIds])) {
+    for (const p of await tx.payment.findMany({ where: { id: { in: block }, invoice: { orgId } }, select: { id: true, invoiceId: true } })) paymentInvoice.set(p.id, p.invoiceId);
+  }
+  const settledOrigin = new Map<string, { id: string; origin: string; originId: string | null }>();
+  for (const block of chunkIds([...settledIds])) {
+    for (const e of await tx.journalEntry.findMany({ where: { orgId, id: { in: block } }, select: { id: true, origin: true, originId: true } })) settledOrigin.set(e.id, e);
+  }
 
   const invoiceIdOf = (l: (typeof lines)[number]): string | null => {
     const { origin, originId } = l.entry;
@@ -223,7 +230,8 @@ export async function zmReportWithinTx(tx: Prisma.TransactionClient, orgId: stri
 
   const lineInvoice = lines.map(invoiceIdOf);
   const invoiceIds = [...new Set(lineInvoice.filter((id): id is string => id !== null))];
-  const invoices = invoiceIds.length === 0 ? [] : await tx.invoice.findMany({ where: { orgId, id: { in: invoiceIds } }, select: { id: true, number: true, buyerSnapshotJson: true, deliveryDate: true, deliveryEnd: true } });
+  const invoices: Prisma.InvoiceGetPayload<{ select: typeof ZM_INVOICE_SELECT }>[] = [];
+  for (const block of chunkIds(invoiceIds)) invoices.push(...(await tx.invoice.findMany({ where: { orgId, id: { in: block } }, select: ZM_INVOICE_SELECT })));
   const invoiceById = new Map(invoices.map((i) => [i.id, i]));
 
   const sums = new Map<string, { vatId: string; kind: ZmKind; cents: number }>();
