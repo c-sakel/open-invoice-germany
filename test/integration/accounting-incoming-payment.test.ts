@@ -14,7 +14,7 @@ import { NotFoundError } from "@/domain/errors";
 import { AccountingError } from "@/domain/accounting/errors";
 import { saveIncomingAllocation } from "@/domain/accounting/incoming/allocation";
 import { bookIncomingInvoice, reverseIncomingBooking } from "@/domain/accounting/incoming/book";
-import { recordIncomingPayment, reverseIncomingPayment } from "@/domain/accounting/incoming/payment";
+import { paymentIdFor, recordIncomingPayment, reverseIncomingPayment } from "@/domain/accounting/incoming/payment";
 import { getIncomingAccounting, skontoSuggestionFor } from "@/domain/accounting/incoming/read";
 import { receiveIncomingInvoice } from "@/domain/incoming/receive";
 import type { AllocationLineInput } from "@/schemas/accounting-incoming";
@@ -232,7 +232,8 @@ describe("Zahlung erfassen", () => {
     const { incomingId, entryId } = await booked();
     const key = randomUUID();
     const first = await pay(incomingId, { amountCents: 5000, note: "Dialog", idempotencyKey: key });
-    expect(first.paymentId).toBe(key);
+    expect(first.paymentId).toBe(paymentIdFor(orgId, key));
+    expect(first.paymentId).not.toBe(key);
     expect(first.replayed).toBe(false);
     const logs = await dbInternal.changeLog.count({ where: { orgId } });
     const entries = await dbInternal.journalEntry.count({ where: { orgId } });
@@ -250,10 +251,15 @@ describe("Zahlung erfassen", () => {
     expect(await code(pay(otherDoc.incomingId, { amountCents: 5000, note: "Dialog", idempotencyKey: key }))).toBe("IDEMPOTENCY_CONFLICT");
     const foreign = await setupAccountingOrg({ year: YEAR, enabled: true, name: "Eingang Idempotenz fremd" });
     const foreignDoc = await bookedIncomingFixture({ orgId: foreign.orgId, year: YEAR, lines: LINES, mode: "OPEN", now });
-    expect(await code(pay(foreignDoc.incomingId, { amountCents: 5000, note: "Dialog", idempotencyKey: key, moneyAccountNumber: await systemAccount(foreign.orgId, "BANK") }, foreign.orgId))).toBe("IDEMPOTENCY_CONFLICT");
+    // Gleicher Schlüssel in einer anderen Firma: völlig unabhängige Zahlung, kein Konflikt
+    const foreignPay = await pay(foreignDoc.incomingId, { amountCents: 5000, note: "Dialog", idempotencyKey: key, moneyAccountNumber: await systemAccount(foreign.orgId, "BANK") }, foreign.orgId);
+    expect(foreignPay.replayed).toBe(false);
+    expect(foreignPay.paymentId).toBe(paymentIdFor(foreign.orgId, key));
+    expect(foreignPay.paymentId).not.toBe(first.paymentId);
+    expect(await dbInternal.incomingPayment.count({ where: { incomingInvoiceId: { in: [incomingId, foreignDoc.incomingId] } } })).toBe(2);
 
     // Wiederholung nach Storno bleibt eine Wiederholung (kein zweites Geld)
-    await reversePay(key);
+    await reversePay(first.paymentId);
     expect((await pay(incomingId, { amountCents: 5000, note: "Dialog", idempotencyKey: key })).replayed).toBe(true);
     expect(await code(pay(incomingId, { amountCents: 5000, idempotencyKey: "kein-uuid" }))).toBe("VALIDATION");
     expect((await getIncomingAccounting(orgId, incomingId)).openCents).toBe(GROSS);
