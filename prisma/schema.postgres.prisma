@@ -109,6 +109,9 @@ model Organization {
   journalLines            JournalLine[]
   postingTasks            PostingTask[]
   journalExportItems      JournalExportItem[]
+  accountingPeriods       AccountingPeriod[]
+  incomingAllocations     IncomingAllocation[]
+  incomingPayments        IncomingPayment[]
   sepaCreditorId          String? // Phase 18e: SEPA-Glaeubiger-ID (BT-90), normalisiert
 }
 
@@ -2224,6 +2227,13 @@ model IncomingInvoice {
   validations       IncomingInvoiceValidation[]
   extractions       IncomingExtraction[]
   mailAttachment    InboundMailAttachment?
+  bookedEntryId     String?                     @unique // Buchung der Eingangsseite (nur Buchungsdienst)
+  bookedEntry       JournalEntry?               @relation("IncomingBooked", fields: [bookedEntryId], references: [id], onDelete: Restrict)
+  bookedAt          DateTime?
+  bookedBy          String?
+  bookingMode       String? // OPEN | PAID
+  allocations       IncomingAllocation[]
+  payments          IncomingPayment[]
 
   @@unique([orgId, originalSha256])
   @@index([orgId, status, receivedAt])
@@ -2588,6 +2598,8 @@ model JournalEntry {
   lines           JournalLine[]       @relation("EntryLines")
   settledBy       JournalLine[]       @relation("LineSettles")
   exportItems     JournalExportItem[]
+  incomingBooked  IncomingInvoice?    @relation("IncomingBooked")
+  incomingPayment IncomingPayment?    @relation("IncomingPaymentEntry")
 
   @@unique([orgId, fiscalYear, seq])
   @@unique([orgId, originKey])
@@ -2626,20 +2638,24 @@ model JournalLine {
 
 /// Outbox der Buchungsaufgaben (Rechnung/Zahlung -> Journal). Nur Statusfelder aenderbar, POSTED nie zurueck (Guard).
 model PostingTask {
-  id             String       @id @default(cuid())
-  orgId          String
-  org            Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
-  origin         String // INVOICE | PAYMENT
-  originId       String
-  status         String       @default("PENDING") // PENDING | POSTED | BLOCKED | SKIPPED
-  reasonCode     String?
-  reasonText     String?
-  attempts       Int          @default(0)
-  journalEntryId String?
-  createdBy      String
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
-  postedAt       DateTime?
+  id                  String       @id @default(cuid())
+  orgId               String
+  org                 Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  origin              String // INVOICE | PAYMENT
+  originId            String
+  status              String       @default("PENDING") // PENDING | POSTED | BLOCKED | SKIPPED
+  reasonCode          String?
+  reasonText          String?
+  attempts            Int          @default(0)
+  journalEntryId      String?
+  createdBy           String
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  postedAt            DateTime?
+  resolution          String? // MANUAL | CONFIRMED | DISMISSED
+  resolutionNote      String?
+  retryAfter          DateTime?
+  bookingDateOverride DateTime?
 
   @@unique([orgId, origin, originId])
   @@index([orgId, status, createdAt])
@@ -2659,4 +2675,71 @@ model JournalExportItem {
 
   @@unique([journalEntryId, datevExportId])
   @@index([orgId, kind])
+}
+
+/// Buchungsperiode (Monat). Fehlende Zeile = OPEN. Schreiben nur ueber den Perioden-Dienst (dbInternal).
+model AccountingPeriod {
+  id             String       @id @default(cuid())
+  orgId          String
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  year           Int
+  month          Int
+  status         String       @default("OPEN") // OPEN | CLOSED
+  closedAt       DateTime?
+  closedBy       String?
+  reopenedAt     DateTime?
+  reopenedBy     String?
+  reopenReason   String?
+  handedOverAt   DateTime?
+  handedOverBy   String?
+  supplementOpen Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([orgId, year, month])
+}
+
+/// Kontierung einer Eingangsrechnung (Zeilen je Kategorie und Steuerschluessel); nach der Buchung gesperrt.
+model IncomingAllocation {
+  id                String          @id @default(cuid())
+  orgId             String
+  org               Organization    @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  incomingInvoiceId String
+  incomingInvoice   IncomingInvoice @relation(fields: [incomingInvoiceId], references: [id], onDelete: Restrict)
+  lineNo            Int
+  categoryKey       String
+  netCents          Int
+  taxCode           String
+  taxCents          Int
+  text              String?
+  source            String          @default("MANUAL") // MANUAL | SUGGESTION
+  updatedBy         String
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@unique([incomingInvoiceId, lineNo])
+  @@index([orgId, categoryKey])
+}
+
+/// Zahlung einer Eingangsrechnung (append-only); Rueckbuchung als eigene Zeile mit reversesPaymentId.
+model IncomingPayment {
+  id                 String           @id @default(cuid())
+  orgId              String
+  org                Organization     @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  incomingInvoiceId  String
+  incomingInvoice    IncomingInvoice  @relation(fields: [incomingInvoiceId], references: [id], onDelete: Restrict)
+  amountCents        Int
+  skontoCents        Int              @default(0)
+  paidAt             DateTime
+  moneyAccountNumber Int
+  reversesPaymentId  String?          @unique
+  reversesPayment    IncomingPayment? @relation("IncomingPaymentReversal", fields: [reversesPaymentId], references: [id], onDelete: Restrict)
+  reversedBy         IncomingPayment? @relation("IncomingPaymentReversal")
+  journalEntryId     String           @unique
+  journalEntry       JournalEntry     @relation("IncomingPaymentEntry", fields: [journalEntryId], references: [id], onDelete: Restrict)
+  note               String?
+  createdBy          String
+  createdAt          DateTime         @default(now())
+
+  @@index([orgId, incomingInvoiceId])
 }

@@ -63,6 +63,7 @@ const SKIPPED_TEXT: Readonly<Record<PostingSkippedReason, string>> = {
   CREDIT_OFFSET: "Verrechnung mit Gutschrift, bucht über die Gutschrift",
   FOLDED_SKONTO: "Skonto, gebucht mit der zugehörigen Zahlung",
   EMPTY: "Betrag 0, keine Buchung",
+  DISMISSED: "Vom Bediener verworfen, wird nicht gebucht",
 };
 const INTERNAL_TEXT = "Interner Fehler beim Buchen, Details im Protokoll";
 const MAPPING_UNCONFIRMED_TEXT = "Kontenzuordnung nicht bestätigt";
