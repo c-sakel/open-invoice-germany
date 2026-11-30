@@ -1,5 +1,6 @@
 "use client";
 
+import { newUuid } from "@/lib/uuid";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { recordIncomingPaymentAction, reverseIncomingPaymentAction } from "@/app/actions/accounting-incoming";
@@ -13,7 +14,7 @@ import { buildPaymentInput, centsToInput, INCOMING_DISCLAIMER, type PaymentFormS
 type Msg = { text: string; failed: boolean } | null;
 
 function newKey(): string {
-  return crypto.randomUUID();
+  return newUuid();
 }
 
 /** Zahlungen zu einem gebuchten Eingangsbeleg: offener Betrag, Skonto-Hinweis, erfassen, Liste, Storno. */

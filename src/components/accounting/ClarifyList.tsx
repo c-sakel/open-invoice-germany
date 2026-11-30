@@ -22,14 +22,14 @@ import { POSTING_REASON } from "@/domain/accounting/constants";
 import { LEDGER_KINDS, type LedgerKind } from "@/schemas/accounting";
 import type { IstCreditPreviewResult } from "./accounting-actions-core";
 import { ManualLinesEditor, EMPTY_LINE } from "./ManualLinesEditor";
-import { ACCOUNTING_DISCLAIMER, LEDGER_KIND_LABEL, buildResolveLines, dayLabel, originLabel, type ClarifyRowDto, type ManualLineRow } from "./accounting-ui";
+import { ACCOUNTING_DISCLAIMER, LEDGER_KIND_LABEL, buildResolveLines, dayLabel, originLabel, systemGapsForReason, type ClarifyRowDto, type ManualLineRow } from "./accounting-ui";
 
 interface Props {
   rows: readonly ClarifyRowDto[];
   counts: { total: number; pending: number; byReason: Readonly<Record<string, number>> };
   /** Gewählter Grund (Filter) oder null. */
   reason: string | null;
-  accounts: readonly { number: number; name: string; systemKey?: string | null }[];
+  accounts: readonly { number: number; name: string; systemKey?: string | null; kind?: string | null }[];
   /** Fehlende Systemkonten des Kontenrahmens (Steuer-, Skonto-, Geldkonten ohne Nummer). */
   systemGaps?: readonly { systemKey: string; name: string; kind: LedgerKind }[];
   /** Buchhaltung eingerichtet und eingeschaltet. */
@@ -131,8 +131,10 @@ function ClarifyRow({ row, accounts, systemGaps, enabled }: { row: ClarifyRowDto
   const [accName, setAccName] = useState("");
   const [accKind, setAccKind] = useState<LedgerKind>("EXPENSE");
   // Fehlendes Systemkonto: Pflicht bei Steuer-/Jahresgründen (sonst blockiert die Aufgabe erneut), bei unbekanntem Konto wahlweise freie Kontoart.
+  // Bei unbekanntem Konto nie ein Systemkonto vorwählen oder anbieten (sonst würde eine Aufwandsnummer als Steuerkonto angelegt): freie Kontoart.
   const freeKindAllowed = row.reasonCode === "UNKNOWN_ACCOUNT";
-  const [accSys, setAccSys] = useState<string>(systemGaps[0]?.systemKey ?? "");
+  const gaps = systemGapsForReason(row.reasonCode, systemGaps);
+  const [accSys, setAccSys] = useState<string>(gaps[0]?.systemKey ?? "");
   const [lines, setLines] = useState<ManualLineRow[]>([EMPTY_LINE, { ...EMPTY_LINE, side: "C" }]);
   const [date, setDate] = useState("");
   const [text, setText] = useState("");
@@ -239,7 +241,7 @@ function ClarifyRow({ row, accounts, systemGaps, enabled }: { row: ClarifyRowDto
 
       {mode === "ADD_ACCOUNT" && (
         <div className="max-w-3xl space-y-2 rounded-md bg-well p-3">
-          {systemGaps.length === 0 && !freeKindAllowed ? (
+          {gaps.length === 0 && !freeKindAllowed ? (
             <p className="text-sm text-ink-soft">
               Es fehlt kein Systemkonto im Kontenrahmen. Bitte die{" "}
               <Link href="/einstellungen/datev" className="font-medium text-pen hover:underline">
@@ -255,12 +257,12 @@ function ClarifyRow({ row, accounts, systemGaps, enabled }: { row: ClarifyRowDto
                   value={accSys}
                   onChange={(e) => {
                     setAccSys(e.target.value);
-                    const g = systemGaps.find((x) => x.systemKey === e.target.value);
+                    const g = gaps.find((x) => x.systemKey === e.target.value);
                     if (g && accName.trim() === "") setAccName(g.name);
                   }}
                   className={inputCls}
                 >
-                  {systemGaps.map((g) => (
+                  {gaps.map((g) => (
                     <option key={g.systemKey} value={g.systemKey}>
                       {g.name}
                     </option>

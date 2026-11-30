@@ -4,6 +4,7 @@
  * die Steuer rechnet dieselbe Regel wie der Buchungsdienst (`computeLineTax`).
  */
 import { parseDecimalInput } from "@/lib/money";
+import { TAX_CODE_LABEL } from "@/components/accounting/accounting-ui";
 import { AccountingError } from "@/domain/accounting/errors";
 import { computeLineTax, payableOf } from "@/domain/accounting/posting/incoming";
 import { entertainmentSplitHint, splitEntertainment, ENTERTAINMENT_KEY } from "@/domain/accounting/incoming/suggest-rules";
@@ -224,23 +225,10 @@ export function buildPaymentInput(f: PaymentFormState): BuiltPayment {
   return { ok: true, input: { amountCents: amount, skontoCents: skonto, paidAt: f.paidAt, moneyAccountNumber: account, ...(note !== "" ? { note } : {}) } };
 }
 
-/** Anzeigenamen der Eingangs-Steuerschluessel. */
-export const TAX_CODE_LABEL: Readonly<Record<string, string>> = {
-  VST19: "Vorsteuer 19 %",
-  VST7: "Vorsteuer 7 %",
-  VST0: "0 % (steuerfrei, ohne Vorsteuer)",
-  NO_VST: "Ohne Umsatzsteuer (kein Vorsteuerabzug)",
-  VST_NICHT_ABZ: "19 % nicht abziehbar",
-  VST_NICHT_ABZ7: "7 % nicht abziehbar",
-  RC13B_EU: "§ 13b, Leistung aus der EU",
-  RC13B_OTHER: "§ 13b, Leistung aus dem Drittland",
-  IGE19: "Innergemeinschaftlicher Erwerb 19 %",
-  IGE7: "Innergemeinschaftlicher Erwerb 7 %",
-  EUST: "Einfuhrumsatzsteuer (Betrag laut Bescheid)",
-};
-
+/** Anzeigenamen der Steuerschlüssel: eine Quelle (accounting-ui), hier nur der Zugriff per freiem Text. */
 export function taxCodeLabel(code: string): string {
-  return Object.hasOwn(TAX_CODE_LABEL, code) ? TAX_CODE_LABEL[code] : code;
+  const labels: Readonly<Record<string, string>> = TAX_CODE_LABEL;
+  return Object.hasOwn(labels, code) ? labels[code] : code;
 }
 
 export const BOOKING_MODE_LABEL = { OPEN: "offen (Verbindlichkeit)", PAID: "sofort bezahlt" } as const;

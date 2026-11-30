@@ -281,3 +281,31 @@ describe("Zeitnähe", () => {
     expect(renderToStaticMarkup(<TimelinessCard view={view({ enabled: false })} />)).toBe("");
   });
 });
+
+describe("Final-Fix FC", () => {
+  it("Konto nachtragen: bei unbekanntem Konto nie Systemkonten, nur bei fehlendem Steuerkonto", () => {
+    const gaps = [{ systemKey: "INPUT_VAT_IGE_19", name: "Vorsteuer ig. Erwerb 19 %" }];
+    expect(ui.systemGapsForReason("UNKNOWN_ACCOUNT", gaps)).toEqual([]);
+    expect(ui.systemGapsForReason("MISSING_TAX_ACCOUNT", gaps)).toEqual(gaps);
+    expect(ui.systemGapsForReason(null, gaps)).toEqual([]);
+  });
+
+  it("Bemessungsgrundlage nur bei Umsatzsteuer- und Erlöszeilen; an Vorsteuer/Aufwand abgelehnt", () => {
+    expect(ui.allowsVatBase({ systemKey: "VAT_OUT_19", kind: "TAX" })).toBe(true);
+    expect(ui.allowsVatBase({ systemKey: "VAT_OUT_NOT_DUE_19", kind: "TAX" })).toBe(false);
+    expect(ui.allowsVatBase({ systemKey: null, kind: "REVENUE" })).toBe(true);
+    expect(ui.allowsVatBase({ systemKey: "INPUT_VAT_19", kind: "TAX" })).toBe(false);
+    expect(ui.allowsVatBase({ systemKey: null, kind: "EXPENSE" })).toBe(false);
+    const r = ui.buildResolveLines([{ account: "4930", side: "D", amount: "119,00", taxCode: "VST19", base: "100,00" }], [{ number: 4930, systemKey: null, kind: "EXPENSE" }]);
+    expect(r.ok).toBe(false);
+  });
+
+  it("eine Steuerschlüssel-Tabelle; § 13b ohne Drittland-Text", async () => {
+    const inc = await import("@/components/incoming/incoming-accounting-ui");
+    expect(inc.taxCodeLabel("VST0")).toBe(ui.TAX_CODE_LABEL.VST0);
+    expect(inc.taxCodeLabel("XYZ")).toBe("XYZ");
+    expect(inc.taxCodeLabel("RC13B_OTHER")).toBe("Steuerschuldnerschaft des Leistungsempfängers (§ 13b)");
+    expect(inc.taxCodeLabel("RC13B_OTHER")).not.toContain("Drittland");
+  });
+});
+

@@ -254,10 +254,10 @@ export const TAX_CODE_LABEL: Readonly<Record<TaxCodeValue, string>> = {
   VST_NICHT_ABZ: "Vorsteuer nicht abziehbar 19 %",
   VST_NICHT_ABZ7: "Vorsteuer nicht abziehbar 7 %",
   RC13B_EU: "§ 13b, Leistung aus der EU",
-  RC13B_OTHER: "§ 13b, Leistung aus Drittland/Inland",
+  RC13B_OTHER: "Steuerschuldnerschaft des Leistungsempfängers (§ 13b)",
   IGE19: "Innergemeinschaftlicher Erwerb 19 %",
   IGE7: "Innergemeinschaftlicher Erwerb 7 %",
-  EUST: "Einfuhrumsatzsteuer",
+  EUST: "Einfuhrumsatzsteuer (Betrag laut Bescheid)",
 };
 
 /** Steuerschlüssel für eine Handbuchung: Einnahme (IN) braucht Ausgangsschlüssel, Ausgabe (OUT) Eingangsschlüssel; § 13b, ig. Erwerb und EUSt nur über den Eingangsbeleg. */
@@ -305,11 +305,17 @@ export interface ManualLineRow {
 export interface LineAccountInfo {
   number: number;
   systemKey?: string | null;
+  kind?: string | null;
 }
 
 /** Umsatzsteuerkonto mit Pflicht-Bemessungsgrundlage (nicht das Konto "nicht fällig"). */
 export function requiresVatBase(systemKey: string | null | undefined): boolean {
   return typeof systemKey === "string" && systemKey.startsWith("VAT_OUT_") && !systemKey.startsWith("VAT_OUT_NOT_DUE_");
+}
+
+/** Bemessungsgrundlage nur an Umsatzsteuerzeilen (ohne nicht fällige) und Erlöskonten; an Vorsteuer-, Aufwands- und Anlagezeilen lehnt der Dienst sie ab. */
+export function allowsVatBase(info: { systemKey?: string | null; kind?: string | null } | undefined): boolean {
+  return requiresVatBase(info?.systemKey) || info?.kind === "REVENUE";
 }
 
 /** Summenprüfung des Zeileneditors: ungültige oder leere Beträge zählen als 0. */
@@ -352,6 +358,10 @@ export function buildResolveLines(rows: readonly ManualLineRow[], accounts: read
       vatBaseCents = r.side === "C" ? b : -b;
     } else if (r.taxCode !== "" && requiresVatBase(accounts.find((a) => a.number === accountNumber)?.systemKey)) {
       return { ok: false, error: "Umsatzsteuerzeile: Bemessungsgrundlage (Nettobetrag) angeben." };
+    }
+    const lineAccount = accounts.find((a) => a.number === accountNumber);
+    if (vatBaseCents !== undefined && lineAccount?.kind !== undefined && !allowsVatBase(lineAccount)) {
+      return { ok: false, error: "Bemessungsgrundlage nur bei Umsatzsteuer- und Erlöszeilen angeben, bei Vorsteuer- und Aufwandszeilen leer lassen." };
     }
     if (vatBaseCents !== undefined && r.taxCode === "") return { ok: false, error: "Bemessungsgrundlage nur zusammen mit einem Steuerschlüssel angeben." };
     lines.push({
@@ -435,4 +445,9 @@ export function periodStatusLabel(p: Pick<PeriodRowDto, "status" | "handedOver" 
   if (p.supplementOpen) return "Nachtrag offen";
   if (p.status === "CLOSED") return p.handedOver ? "An Kanzlei übergeben" : "Geschlossen";
   return "Offen";
+}
+
+/** Systemkonten, die bei „Konto nachtragen“ angeboten werden: nur bei fehlendem Steuerkonto; bei unbekanntem Konto nie (freie Kontoart, nie raten). */
+export function systemGapsForReason<T>(reasonCode: string | null, gaps: readonly T[]): readonly T[] {
+  return reasonCode === "MISSING_TAX_ACCOUNT" ? gaps : [];
 }

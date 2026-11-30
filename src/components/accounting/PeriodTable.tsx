@@ -164,7 +164,12 @@ function PeriodRow({ row, enabled }: { row: PeriodRowDto; enabled: boolean }) {
         <ConfirmDialog
           ref={handover}
           title={`${label} an die Kanzlei übergeben?`}
-          message="Der Monat gilt danach als übergeben. Eine spätere Änderung ist nur noch als Nachtrag möglich."
+          message={
+            <div className="space-y-2">
+              <p>Der Monat gilt danach als übergeben. Eine spätere Änderung ist nur noch als Nachtrag möglich.</p>
+              <ErrorBanner message={error ?? undefined} />
+            </div>
+          }
           confirmLabel="Übergeben"
           busy={busy}
           onConfirm={hand}
