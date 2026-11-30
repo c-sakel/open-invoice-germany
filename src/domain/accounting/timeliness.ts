@@ -64,6 +64,8 @@ function addDaysIso(iso: string, days: number): string {
 }
 
 const LINE_PAGE = 2000;
+/** Rueckblick (Tage) fuer negative Kassenbestaende. */
+const CASH_NEGATIVE_LOOKBACK_DAYS = 90;
 
 async function openBankTransactions(orgId: string, today: string, start: Date | null): Promise<TimelinessGroup> {
   // Buchungstage sind UTC-Mitternacht; "aelter als 10 Tage": Buchungstag <= heute - 11 Tage (Berliner Kalendertag).
@@ -100,6 +102,7 @@ async function cashTimeliness(orgId: string, today: string): Promise<{ notCurren
     orderBy: { name: "asc" },
     select: { id: true, name: true, ledgerAccountId: true },
   });
+  const lookbackStart = addDaysIso(today, -CASH_NEGATIVE_LOOKBACK_DAYS);
   const notCurrent: CashNotCurrent[] = [];
   const negative: NegativeCashDays = { count: 0, books: [] };
   for (const b of books) {
@@ -109,12 +112,17 @@ async function cashTimeliness(orgId: string, today: string): Promise<{ notCurren
       const age = dayNumber(today) - dayNumber(lastDay);
       if (age <= CASH_ACTIVE_DAYS && age > CASH_CURRENT_DAYS) notCurrent.push({ cashBookId: b.id, name: b.name, lastEntryDate: lastDay, ageDays: age });
     }
-    // Tagesendbestand je Berliner Tag aus den Journalzeilen des Kassenkontos (Bestand ist der Journalsaldo).
+    // Tagesendbestand je Berliner Tag im Rueckblick: Anfangsbestand per Datenbank-Aggregat (Soll minus Haben vor dem Fenster),
+    // danach nur die Zeilen des Fensters (Bestand ist der Journalsaldo des Kassenkontos).
+    const windowStart = berlinMidnight(Number(lookbackStart.slice(0, 4)), Number(lookbackStart.slice(5, 7)), Number(lookbackStart.slice(8, 10)));
+    const side = (sd: "D" | "C") =>
+      dbInternal.journalLine.aggregate({ where: { orgId, ledgerAccountId: b.ledgerAccountId, side: sd, entry: { bookingDate: { lt: windowStart } } }, _sum: { amountCents: true } });
+    const [openD, openC] = await Promise.all([side("D"), side("C")]);
     const perDay = new Map<string, number>();
     let cursor: string | undefined;
     for (;;) {
       const page = await dbInternal.journalLine.findMany({
-        where: { orgId, ledgerAccountId: b.ledgerAccountId },
+        where: { orgId, ledgerAccountId: b.ledgerAccountId, entry: { bookingDate: { gte: windowStart } } },
         orderBy: { id: "asc" },
         take: LINE_PAGE,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
@@ -128,8 +136,8 @@ async function cashTimeliness(orgId: string, today: string): Promise<{ notCurren
       }
       if (page.length < LINE_PAGE) break;
     }
-    let balance = 0;
     const days: string[] = [];
+    let balance = (openD._sum.amountCents ?? 0) - (openC._sum.amountCents ?? 0);
     for (const day of [...perDay.keys()].sort()) {
       balance += perDay.get(day) ?? 0;
       if (balance < 0) days.push(day);
