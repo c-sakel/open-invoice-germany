@@ -360,6 +360,14 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () 
     }
   });
 
+  it("Journaldaten sind Berliner Kalendertage (Mitternacht Berlin, nicht ein Tag zu frueh)", async () => {
+    const midnight = await dbInternal.journalEntry.findFirstOrThrow({ where: { orgId: acc }, select: { id: true, fiscalYear: true, seq: true, bookingDate: true } });
+    const z = await exportOf(acc, "2449-01-01", "2449-12-31");
+    const r = rows(z.read("journal.csv")).slice(1).find((x) => x[0] === String(midnight.seq) && x[1] === String(midnight.fiscalYear));
+    const p = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Berlin" }).format(midnight.bookingDate);
+    expect(r?.[3]).toBe(p);
+  });
+
   it("Freitexte bleiben unveraendert (kein Formelschutz im Pruefer-Export) und sind CSV-korrekt maskiert", async () => {
     const z = await exportOf(acc, "2449-01-01", "2449-12-31");
     expect(z.read("kontierung.csv")).toContain(';"=1+1;""x""";');
