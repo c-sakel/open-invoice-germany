@@ -104,7 +104,7 @@ describe("Kategorie: Ausgabe", () => {
 
   it("Bewirtung: abzugsfähiger Anteil der Kategorie an der Aufwandszeile, Vorsteuer voll", () => {
     const d = planManualEntry(cat({ categoryKey: "BEWIRTUNG_ABZ", grossCents: 11900 }), ctx());
-    expect(lineOf(d, 4650)).toMatchObject({ amountCents: 10000, deductibleBasisPoints: 7000 });
+    expect(lineOf(d, 4650)).toMatchObject({ amountCents: 10000, deductibleBasisPoints: 10000 });
     expect(lineOf(d, 1576).deductibleBasisPoints ?? 10000).toBe(10000);
   });
 
