@@ -1,6 +1,7 @@
 /**
  * Semantische EÜR-Schlüssel (Einnahmenüberschussrechnung). Bewusst KEINE Formularzeilen: die Zuordnung zu den Zeilen
- * der Anlage EÜR liegt je Veranlagungsjahr in einer eigenen versionierten Tabelle (Auswertung, später).
+ * der Anlage EÜR liegt je Formularjahr in einer eigenen versionierten Tabelle (report/euer/lines-<jahr>.ts).
+ * Schlüssel werden nur ergänzt, nie umbenannt oder entfernt (Snapshot an der Journalzeile).
  * Hinweis: BE_UST_VEREINNAHMT an Konten „USt nicht fällig“ wird erst bei Zahlung (Zufluss) wirksam; die Auswertung
  * folgt dem Zahlungsfluss, nicht dem Kontosaldo.
  */
@@ -10,6 +11,9 @@ export const EUER_KEYS = {
   BE_UST_VEREINNAHMT: "Vereinnahmte Umsatzsteuer",
   BE_SONSTIGE: "Sonstige Betriebseinnahmen",
   BE_ZINSEN: "Zinserträge",
+  BE_ENTNAHME_KFZ: "Private Kfz-Nutzung (unentgeltliche Wertabgabe)",
+  BE_ENTNAHME_SONST: "Sonstige Sach-, Nutzungs- und Leistungsentnahmen",
+  BE_ANLAGE_ABGANG: "Erlöse aus der Veräußerung von Anlagevermögen",
   BA_WARE: "Waren, Rohstoffe und Hilfsstoffe",
   BA_FREMDLEISTUNG: "Bezogene Fremdleistungen",
   BA_RAUM: "Raumkosten und Nebenkosten",
@@ -30,6 +34,10 @@ export const EUER_KEYS = {
   BA_LEASING: "Leasing und Mietleasing",
   BA_PROVISION: "Provisionen",
   BA_GWG: "Geringwertige Wirtschaftsgüter (Sofortabschreibung)",
+  BA_AFA_IMMATERIELL: "AfA auf immaterielle Wirtschaftsgüter",
+  BA_AFA_BEWEGLICH: "AfA auf bewegliche Wirtschaftsgüter",
+  BA_SAMMELPOSTEN: "Auflösung Sammelposten",
+  BA_RESTBUCHWERT: "Restbuchwerte ausgeschiedener Anlagegüter",
   BA_BANK: "Nebenkosten des Geldverkehrs",
   BA_ZINSEN: "Schuldzinsen",
   BA_STEUERN: "Betriebliche Steuern",
