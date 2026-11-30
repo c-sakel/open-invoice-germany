@@ -12,7 +12,7 @@ export const FISCAL_COMPLETENESS = ["COMPLETE", "PARTIAL"] as const;
 export const VAT_PERIODS = ["MONTH", "QUARTER", "NONE"] as const;
 export const CREDITOR_MODES = ["COLLECTIVE", "PERSONAL"] as const;
 export const LEDGER_KINDS = ["ASSET", "LIABILITY", "EQUITY", "REVENUE", "EXPENSE", "TAX", "PRIVATE", "MONEY"] as const;
-export const CATEGORY_DIRECTIONS = ["INCOME", "EXPENSE", "PRIVATE", "TRANSFER", "TAX", "ASSET"] as const;
+export const CATEGORY_DIRECTIONS = ["INCOME", "EXPENSE", "PRIVATE", "TRANSFER", "TAX", "ASSET", "WITHDRAWAL"] as const;
 export const JOURNAL_ORIGINS = [
   "INVOICE",
   "PAYMENT",

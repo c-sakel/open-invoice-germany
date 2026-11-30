@@ -119,6 +119,10 @@ model Organization {
   cashBooks               CashBook[]
   cashEntries             CashEntry[]
   cashCounts              CashCount[]
+  fixedAssets             FixedAsset[]
+  assetEvents             AssetEvent[]
+  taxReportSnapshots      TaxReportSnapshot[]
+  euerYearDecisions       EuerYearDecision[]
   sepaCreditorId          String? // Phase 18e: SEPA-Glaeubiger-ID (BT-90), normalisiert
 }
 
@@ -2523,6 +2527,7 @@ model AccountingSettings {
   vatPeriod          String       @default("QUARTER") // MONTH | QUARTER | NONE
   permanentExtension Boolean      @default(false)
   creditorMode       String       @default("COLLECTIVE") // COLLECTIVE | PERSONAL
+  zmPeriod           String? // MONTH | QUARTER (Zusammenfassende Meldung; Pflicht vor dem ersten Bericht)
   setupCompletedAt   DateTime?
   setupBy            String?
   enabledAt          DateTime?
@@ -2542,6 +2547,9 @@ model FiscalYear {
   completenessConfirmedAt DateTime?
   completenessConfirmedBy String?
   completenessReason      String?
+  vatPeriod               String? // MONTH | QUARTER | NONE; null = Einstellung der Firma (nach erster markierter USt-Meldung gesperrt)
+  permanentExtension      Boolean?
+  specialPrepaymentCents  Int?
   createdAt               DateTime     @default(now())
   updatedAt               DateTime     @updatedAt
 
@@ -2567,6 +2575,7 @@ model LedgerAccount {
   lines          JournalLine[]
   categories     BookingCategory[]
   cashBook       CashBook?
+  fixedAssets    FixedAsset[]
 
   @@unique([orgId, number])
   @@unique([orgId, systemKey])
@@ -2622,6 +2631,9 @@ model JournalEntry {
   incomingPayment IncomingPayment?    @relation("IncomingPaymentEntry")
   bankAssignment  BankAssignment?
   cashEntry       CashEntry?
+  assetOpening    FixedAsset?         @relation("AssetOpeningEntry")
+  assetEvent      AssetEvent?         @relation("AssetEventEntry")
+  euerDecisions   EuerYearDecision[]  @relation("EuerDecisionEntry")
 
   @@unique([orgId, fiscalYear, seq])
   @@unique([orgId, originKey])
@@ -2652,6 +2664,7 @@ model JournalLine {
   settlesEntry          JournalEntry? @relation("LineSettles", fields: [settlesEntryId], references: [id], onDelete: Restrict)
   customerId            String? // Snapshot, kein Fremdschluessel
   text                  String?
+  fixedAsset            FixedAsset?   @relation("AssetAcquisitionLine")
 
   @@unique([entryId, lineNo])
   @@index([orgId, ledgerAccountId])
@@ -2939,4 +2952,111 @@ model CashCount {
   createdAt         DateTime     @default(now())
 
   @@index([orgId, cashBookId, countDate])
+}
+
+/// Anlagegut (Anlageverzeichnis). Status wird aus den Ereignissen abgeleitet; Betraege Integer-Cent, nie direkt aenderbar (Guard, nur Stammtext per Dienst).
+model FixedAsset {
+  id                     String        @id @default(cuid())
+  orgId                  String
+  org                    Organization  @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  number                 Int
+  name                   String
+  inventoryNo            String?
+  note                   String?
+  group                  String // INTANGIBLE | VEHICLE | OFFICE | OTHER
+  method                 String // LINEAR | GWG | POOL
+  acquisitionDate        DateTime
+  costCents              Int
+  usefulLifeMonths       Int?
+  ledgerAccountId        String
+  ledgerAccount          LedgerAccount @relation(fields: [ledgerAccountId], references: [id], onDelete: Restrict)
+  acquisitionLineId      String?       @unique
+  acquisitionLine        JournalLine?  @relation("AssetAcquisitionLine", fields: [acquisitionLineId], references: [id], onDelete: Restrict)
+  source                 String // LINE | MANUAL | OPENING
+  openingBookValueCents  Int?
+  openingRemainingMonths Int?
+  openingEntryId         String?       @unique
+  openingEntry           JournalEntry? @relation("AssetOpeningEntry", fields: [openingEntryId], references: [id], onDelete: Restrict)
+  poolYear               Int?
+  createdBy              String
+  updatedBy              String
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+  assetEvents            AssetEvent[]
+
+  @@unique([orgId, number])
+  @@index([orgId, poolYear])
+}
+
+/// Anlageereignis (append-only): AfA, Abgang, Storno des Anlageguts, Gegenbuchung einer AfA. Doppelbuchung verhindert eventKey (unique je Firma).
+model AssetEvent {
+  id              String        @id @default(cuid())
+  orgId           String
+  org             Organization  @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  assetId         String
+  asset           FixedAsset    @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  kind            String // DEPRECIATION | DISPOSAL | CANCEL | REVERSAL
+  year            Int?
+  eventDate       DateTime
+  amountCents     Int
+  months          Int?
+  disposalKind    String? // SALE | SCRAP
+  journalEntryId  String?       @unique
+  journalEntry    JournalEntry? @relation("AssetEventEntry", fields: [journalEntryId], references: [id], onDelete: Restrict)
+  reversesEventId String?       @unique
+  reversesEvent   AssetEvent?   @relation("AssetEventReversal", fields: [reversesEventId], references: [id], onDelete: Restrict)
+  reversedBy      AssetEvent?   @relation("AssetEventReversal")
+  eventKey        String
+  reason          String?
+  createdBy       String
+  createdAt       DateTime      @default(now())
+
+  @@unique([orgId, eventKey])
+  @@index([orgId, assetId])
+  @@index([orgId, year])
+}
+
+/// Als uebermittelt markierte Meldung (append-only): USTVA | ZM | EUER | SVZ. Berichtigung = neuer Snapshot mit supersedesId.
+model TaxReportSnapshot {
+  id           String             @id @default(cuid())
+  orgId        String
+  org          Organization       @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  kind         String // USTVA | ZM | EUER | SVZ
+  year         Int
+  periodKey    String
+  formVersion  String
+  valuesJson   String
+  valuesSha256 String
+  sourceSha256 String
+  partial      Boolean
+  corrected    Boolean            @default(false)
+  supersedesId String?            @unique
+  supersedes   TaxReportSnapshot? @relation("SnapshotSupersedes", fields: [supersedesId], references: [id], onDelete: Restrict)
+  supersededBy TaxReportSnapshot? @relation("SnapshotSupersedes")
+  note         String?
+  createdBy    String
+  createdAt    DateTime           @default(now())
+
+  @@index([orgId, kind, year, periodKey])
+}
+
+/// 10-Tage-Regel (§ 11 EStG): Jahreszuordnung einer Geldbuchung (append-only; Widerruf = Eintrag REVOKED mit Verweis, die letzte gilt).
+model EuerYearDecision {
+  id             String            @id @default(cuid())
+  orgId          String
+  org            Organization      @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  journalEntryId String
+  journalEntry   JournalEntry      @relation("EuerDecisionEntry", fields: [journalEntryId], references: [id], onDelete: Restrict)
+  targetYear     Int
+  dueDate        DateTime
+  decision       String // CONFIRMED | REVOKED
+  categoryKey    String
+  reason         String?
+  refDecisionId  String?           @unique
+  refDecision    EuerYearDecision? @relation("EuerDecisionRevoke", fields: [refDecisionId], references: [id], onDelete: Restrict)
+  revokedBy      EuerYearDecision? @relation("EuerDecisionRevoke")
+  createdBy      String
+  createdAt      DateTime          @default(now())
+
+  @@index([orgId, journalEntryId])
 }
