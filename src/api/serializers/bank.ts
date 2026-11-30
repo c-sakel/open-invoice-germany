@@ -194,12 +194,12 @@ export const bankImportResultSchema = z.object({
   skippedCount: z.number().int(),
   skippedReasons: z.record(z.string(), z.number().int()),
   returnCount: z.number().int(),
-  warnings: z.array(z.string()),
+  warnings: z.array(z.string()).describe("Hinweise: UNKNOWN_ACCOUNT (IBAN ohne Geldkonto), MULTIPLE_ACCOUNTS, NOTHING_NEW (nichts Neues), NON_EUR, RETURNS (Rücklastschriften), BALANCE_OUT_OF_RANGE (Salden außerhalb des Wertebereichs wurden verworfen und fehlen im Saldo-Abgleich)."),
   duplicateOf: z.object({ importId: z.string(), importedAt: z.string().nullable(), supplementPossible: z.boolean() }).nullable(),
   supplement: z
     .object({ debits: z.number().int(), credits: z.number().int(), ownReturns: z.number().int() })
     .nullable()
-    .describe("Nur bei mode SUPPLEMENT: neu ergaenzte Umsaetze je Art"),
+    .describe("Nur bei mode SUPPLEMENT (Nachlese): neu ergänzte Umsätze je Art (Belastungen, Gutschriften, eigene Rückgaben)."),
 });
 
 export const bankViewSchema = z.object({

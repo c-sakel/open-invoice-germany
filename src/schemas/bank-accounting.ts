@@ -179,6 +179,8 @@ export const cashBookSchema = z.object({
     .min(1, "Konto: ganze Zahl von 1 bis 99999999")
     .max(99_999_999, "Konto: ganze Zahl von 1 bis 99999999")
     .optional(),
+  /** Idempotenz-Schlüssel (REST/MCP Pflicht): Kassenbuch-Id serverseitig je Firma abgeleitet, Wiederholung = Replay. */
+  idempotencyKey: bankIdempotencyKey.optional(),
 });
 export type CashBookInput = z.infer<typeof cashBookSchema>;
 

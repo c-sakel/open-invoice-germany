@@ -14,6 +14,7 @@ import { cashBookSchema } from "@/schemas/bank-accounting";
 import { AccountingError } from "../errors";
 import { getDatevSettings } from "@/domain/export/datev/settings";
 import { cleanActor, parseOrValidation, resolveNow, type WriteOptions } from "../incoming/allocation";
+import { cashIdFor } from "./entry";
 import { cashBalanceBeforeWithinTx } from "./read";
 import { CASH_BOOK_NOT_FOUND, CASH_DETAIL } from "./texts";
 
@@ -34,6 +35,8 @@ export interface CreateCashBookResult {
   id: string;
   name: string;
   accountNumber: number;
+  /** true: gleicher Idempotenz-Schlüssel mit gleichem Inhalt schon verarbeitet, nichts neu geschrieben. */
+  replayed: boolean;
 }
 
 export interface ArchiveCashBookResult {
@@ -71,6 +74,15 @@ export async function createCashBook(orgId: string, raw: unknown, actor: string,
     dbInternal.$transaction(async (tx) => {
       await lockOrganization(tx, orgId);
       await assertAccountingEnabledWithinTx(tx, orgId);
+      // Idempotenz: Id aus Firma und Schlüssel; gleicher Inhalt = Replay, anderer = Konflikt (vor allen Namens-/Kontoprüfungen).
+      const bookId = input.idempotencyKey === undefined ? null : cashIdFor(orgId, "book", input.idempotencyKey);
+      if (bookId !== null) {
+        const prior = await tx.cashBook.findFirst({ where: { id: bookId, orgId }, select: { id: true, name: true, ledgerAccount: { select: { number: true } } } });
+        if (prior) {
+          if (prior.name !== input.name || (input.accountNumber !== undefined && input.accountNumber !== prior.ledgerAccount.number)) throw new AccountingError("IDEMPOTENCY_CONFLICT");
+          return { id: prior.id, name: prior.name, accountNumber: prior.ledgerAccount.number, replayed: true };
+        }
+      }
       // Das Standard-Kassenbuch nimmt das Kassenkonto der DATEV-Einstellungen, auf das auch Barzahlungen aus Rechnungen
       // gebucht werden (eine Wahrheit, D11); fehlt es oder weicht ein Systemkonto Kasse davon ab, wird nicht geraten.
       const cashSetting = (await getDatevSettings(orgId, tx)).cashAccount;
@@ -87,7 +99,7 @@ export async function createCashBook(orgId: string, raw: unknown, actor: string,
       if (account.cashBook !== null) throw new AccountingError("VALIDATION", [CASH_DETAIL.ACCOUNT_IN_USE]);
       const sameName = await tx.cashBook.findFirst({ where: { orgId, name: input.name }, select: { id: true } });
       if (sameName) throw new AccountingError("VALIDATION", [CASH_DETAIL.NAME_IN_USE]);
-      const created = await tx.cashBook.create({ data: { orgId, name: input.name, ledgerAccountId: account.id, currency: "EUR", createdBy: who }, select: { id: true } });
+      const created = await tx.cashBook.create({ data: { ...(bookId === null ? {} : { id: bookId }), orgId, name: input.name, ledgerAccountId: account.id, currency: "EUR", createdBy: who }, select: { id: true } });
       await appendChangeLog(tx, {
         orgId,
         entity: CASH_BOOK_ENTITY,
@@ -97,7 +109,7 @@ export async function createCashBook(orgId: string, raw: unknown, actor: string,
         at: now,
         diff: { name: input.name, accountNumber: account.number },
       });
-      return { id: created.id, name: input.name, accountNumber: account.number };
+      return { id: created.id, name: input.name, accountNumber: account.number, replayed: false };
     }),
   );
 }

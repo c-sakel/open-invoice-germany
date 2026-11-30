@@ -70,7 +70,7 @@ export function registerBankTools(server: McpServer, ctx: McpToolsContext): void
       title: "Kontoauszug importieren",
       description:
         "Importiert einen Kontoauszug im Format CAMT.053/.054 (XML, UTF-8) als Base64 (`contentBase64`, dekodiert höchstens 2 MB; größere Dateien über REST oder die Oberfläche). " +
-        "`dryRun=true` liefert nur die Vorschau. Es wird nichts gebucht: die Umsätze landen in der Warteschlange und müssen zugeordnet werden. Dieselbe Datei wird nur einmal importiert.",
+        "`dryRun=true` liefert nur die Vorschau. Es wird nichts gebucht: die Umsätze landen in der Warteschlange und müssen zugeordnet werden. Dieselbe Datei wird nur einmal importiert. `mode=SUPPLEMENT` (Nachlese) ergänzt aus einer bereits importierten Datei die bisher fehlenden Belastungen und Gutschriften, nur bei eingeschalteter Buchhaltung (sonst SUPPLEMENT_NOT_ENABLED).",
       inputSchema: bankImportInputSchema.shape,
     },
     async (args): Promise<Result> => {
