@@ -4,10 +4,25 @@
  * Konten ohne belegte Nummer im Rahmen werden nie geraten: der Assistent fragt sie ab (`missingAccounts`).
  */
 import type { Prisma } from "@/generated/prisma/client";
-import type { AccountingChart, LedgerKind } from "@/schemas/accounting";
+import type { AccountingChart, CategoryDirection, LedgerKind } from "@/schemas/accounting";
 import { categoryRows, chartRows, type ChartRow } from "./chart";
 import { isSystemKey } from "./chart/system-keys";
 import { AccountingError } from "./errors";
+
+/**
+ * Kontenarten, an die eine Kategorie der Richtung gebunden werden darf. Ein eigenes Konto gleicher Nummer, aber anderer
+ * Art (z. B. Aufwandskonto auf der Nummer eines Erlöskontos) bleibt unberührt, die Kategorie dann ohne Konto
+ * (der Assistent fragt nach). Nie raten.
+ */
+const CATEGORY_ACCOUNT_KINDS: Readonly<Record<CategoryDirection, readonly LedgerKind[]>> = {
+  INCOME: ["REVENUE"],
+  EXPENSE: ["EXPENSE"],
+  ASSET: ["ASSET"],
+  WITHDRAWAL: ["REVENUE"],
+  PRIVATE: ["PRIVATE"],
+  TRANSFER: ["MONEY"],
+  TAX: ["TAX", "EXPENSE"],
+};
 
 /** Systemkonten ohne Nummer im Rahmen, die nur bei Bedarf gebraucht werden: fehlen sie, blockiert die Buchung der betroffenen Vorgaenge. */
 export const OPTIONAL_SYSTEM_KEYS: readonly string[] = ["VAT_OUT_IGE_7", "INPUT_VAT_IGE_7"];
@@ -36,6 +51,13 @@ export function requiredUnnumberedRows(rows: readonly ChartRow[], hasIstYear: bo
       !OPTIONAL_SYSTEM_KEYS.includes(r.systemKey) &&
       (hasIstYear || !NOT_DUE_SYSTEM_KEYS.includes(r.systemKey)),
   );
+}
+
+function boundAccountId(direction: CategoryDirection, number: number | null, byNumber: ReadonlyMap<number, { id: string; kind: string }>): string | null {
+  if (number === null) return null;
+  const account = byNumber.get(number);
+  if (account === undefined) return null;
+  return CATEGORY_ACCOUNT_KINDS[direction].some((k) => k === account.kind) ? account.id : null;
 }
 
 /**
@@ -97,8 +119,8 @@ export async function seedAccountsAndCategories(
   if (pending.length > 0) await tx.ledgerAccount.createMany({ data: pending });
   const accountsCreated = pending.length;
 
-  const accounts = await tx.ledgerAccount.findMany({ where: { orgId }, select: { id: true, number: true } });
-  const idByNumber = new Map(accounts.map((a) => [a.number, a.id]));
+  const accounts = await tx.ledgerAccount.findMany({ where: { orgId }, select: { id: true, number: true, kind: true } });
+  const accountByNumber = new Map(accounts.map((a) => [a.number, a]));
   const haveCategories = new Set((await tx.bookingCategory.findMany({ where: { orgId }, select: { key: true } })).map((c) => c.key));
   const toCreate = categoryRows(chart).filter((c) => !haveCategories.has(c.key));
   if (toCreate.length > 0) {
@@ -108,7 +130,7 @@ export async function seedAccountsAndCategories(
         key: c.key,
         name: c.name,
         direction: c.direction,
-        ledgerAccountId: c.accountNumber === null ? null : (idByNumber.get(c.accountNumber) ?? null),
+        ledgerAccountId: boundAccountId(c.direction, c.accountNumber, accountByNumber),
         defaultTaxCode: c.defaultTaxCode,
         deductibleBasisPoints: c.deductibleBasisPoints,
         receiptRequired: c.receiptRequired,
