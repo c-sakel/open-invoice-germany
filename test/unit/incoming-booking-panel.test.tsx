@@ -231,6 +231,23 @@ describe("Zahlungen", () => {
     expect(String(input.idempotencyKey)).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
 
+  it("Erstattung (Gutschrift): kein Einlagekonto wählbar", () => {
+    render(<IncomingAccountingPayments id="inc1" dto={booked({ openDirection: "RECEIVABLE" })} />);
+    expect(screen.queryByRole("option", { name: /Einlage/ })).toBeNull();
+    expect(screen.getByRole("option", { name: /1200 Bank/ })).toBeTruthy();
+  });
+
+  it("geänderte Eingaben nach einem Fehler erhalten eine neue Idempotenz-Id", async () => {
+    render(<IncomingAccountingPayments id="inc1" dto={booked()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Zahlung erfassen" }));
+    await waitFor(() => expect(calls.pay).toHaveLength(1));
+    fireEvent.change(screen.getByLabelText("Zahlbetrag"), { target: { value: "50,00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Zahlung erfassen" }));
+    await waitFor(() => expect(calls.pay).toHaveLength(2));
+    const k = (i: number) => (calls.pay[i][1] as { idempotencyKey: string }).idempotencyKey;
+    expect(k(0)).not.toBe(k(1));
+  });
+
   it("Skonto-Hinweis füllt Betrag und Skonto", () => {
     render(<IncomingAccountingPayments id="inc1" dto={booked({ skontoSuggestion: { until: "2451-03-23", percentBp: 200, discountCents: 238, payCents: 11662 } })} />);
     expect(screen.getByText(/Skonto bis 23\.03\.2451: 2,00 % = 2,38\s€/)).toBeTruthy();

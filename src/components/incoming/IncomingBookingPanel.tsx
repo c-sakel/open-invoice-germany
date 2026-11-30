@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { inputCls } from "@/components/forms/fields";
 import { accountingErrorText, dayLabel, entryNumber } from "@/components/accounting/accounting-ui";
 import { formatCents } from "@/lib/money";
+import { ENTERTAINMENT_KEY } from "@/domain/accounting/incoming/suggest-rules";
 import type { IncomingPanelDto } from "./incoming-accounting-core";
 import {
   buildAllocationInput,
@@ -59,6 +60,8 @@ export function IncomingBookingPanel({ id, dto }: { id: string; dto: IncomingPan
   const [reason, setReason] = useState("");
 
   const gross = view.header.grossCents;
+  // Einlagekonto nur für Rechnungen, nicht für Gutschriften (Erstattung auf Einlage wäre eine Entnahme).
+  const payAccounts = view.docType === "CREDIT_NOTE" ? dto.moneyAccounts.filter((a) => a.systemKey !== "PRIVATE_DEPOSIT") : dto.moneyAccounts;
   const totals = totalsOf(lines, gross);
   const dirty = linesSignature(lines) !== savedSig;
   const entertainment = booked ? view.hints.includes("ENTERTAINMENT_UNSPLIT") : formEntertainmentHint(lines);
@@ -280,7 +283,7 @@ export function IncomingBookingPanel({ id, dto }: { id: string; dto: IncomingPan
                     <input className={`${inputCls} mt-1 w-full`} maxLength={200} aria-label={`Text Zeile ${i + 1}`} value={l.text} onChange={(e) => update(l.key, { text: e.target.value })} />
                   </label>
                   <div className="flex items-end gap-2">
-                    {l.categoryKey === "BEWIRTUNG_ABZ" ? (
+                    {l.categoryKey === ENTERTAINMENT_KEY ? (
                       <Button variant="secondary" size="sm" onClick={() => setLines((ls) => ls.flatMap((x) => (x.key === l.key ? splitEntertainmentLine(x) : [x])))}>
                         Bewirtung 70/30
                       </Button>
@@ -344,7 +347,7 @@ export function IncomingBookingPanel({ id, dto }: { id: string; dto: IncomingPan
               <label className="block text-xs text-ink-muted">
                 Bezahlt über
                 <select className={`${inputCls} mt-1 w-full sm:w-72`} aria-label="Geldkonto" value={account} onChange={(e) => setAccount(e.target.value)}>
-                  {dto.moneyAccounts.map((a) => (
+                  {payAccounts.map((a) => (
                     <option key={a.number} value={a.number}>
                       {a.systemKey === "PRIVATE_DEPOSIT" ? `Privat bezahlt (Einlage), ${a.number} ${a.name}` : `${a.number} ${a.name}`}
                     </option>

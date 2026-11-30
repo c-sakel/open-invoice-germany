@@ -140,6 +140,25 @@ describe("Kontierung, Buchen, Storno, Zahlung über den Kern", () => {
     expect(lines.find((l) => l.side === "C" && l.accountNumber === deposit)?.amountCents).toBe(grossOf(LINES));
   });
 
+  it("Zahlung über das Einlagekonto: bei Rechnung erlaubt, bei Gutschrift abgelehnt", async () => {
+    const deposit = await systemAccount(orgId, "PRIVATE_DEPOSIT");
+    const inv = await bookedIncomingFixture({ orgId, year: YEAR, lines: LINES, mode: "OPEN" });
+    const ok = await recordPaymentCore(orgId, "u1", inv.incomingId, { amountCents: 4000, paidAt: `${YEAR}-03-12`, moneyAccountNumber: deposit }, { now });
+    expect(ok.ok).toBe(true);
+    const row = await dbInternal.incomingPayment.findFirst({ where: { incomingInvoiceId: inv.incomingId }, select: { journalEntryId: true } });
+    const lines = await dbInternal.journalLine.findMany({ where: { entryId: row?.journalEntryId ?? "" }, select: { accountNumber: true, side: true, amountCents: true } });
+    expect(lines.find((l) => l.side === "C")).toMatchObject({ accountNumber: deposit, amountCents: 4000 });
+
+    const credit = await bookedIncomingFixture({ orgId, year: YEAR, lines: LINES, mode: "OPEN", docType: "CREDIT_NOTE" });
+    const bad = await recordPaymentCore(orgId, "u1", credit.incomingId, { amountCents: 4000, paidAt: `${YEAR}-03-12`, moneyAccountNumber: deposit }, { now });
+    expect(bad).toEqual({ ok: false, error: "Die Eingabe ist ungültig." });
+    expect(await dbInternal.incomingPayment.count({ where: { incomingInvoiceId: credit.incomingId } })).toBe(0);
+
+    const cn = await invoice({ docType: "CREDIT_NOTE" });
+    await saveAllocationCore(orgId, "u1", cn, { lines: LINES }, { now });
+    expect(await bookCore(orgId, "u1", cn, { mode: "PAID", moneyAccountNumber: deposit }, { now })).toEqual({ ok: false, error: "Die Eingabe ist ungültig." });
+  });
+
   it("Firma ohne Berechtigung: fremder Beleg wird nicht gefunden", async () => {
     const other = await setupAccountingOrg({ year: YEAR, enabled: true, name: "Eingang fremd" });
     const id = await invoice();
@@ -223,5 +242,7 @@ describe("Beleg-Detailseite", () => {
     expect(htmlBooked).toContain("Gebucht als");
     expect(htmlBooked).toContain("Zahlungen zur Buchung");
     expect(htmlBooked).not.toContain("Kontierung speichern");
+    expect(htmlBooked).toContain("erst nach dem Storno der Buchung änderbar");
+    expect(htmlOn).not.toContain("erst nach dem Storno der Buchung änderbar");
   });
 });

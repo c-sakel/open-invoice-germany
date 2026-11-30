@@ -21,7 +21,9 @@ export function IncomingAccountingPayments({ id, dto }: { id: string; dto: Incom
   const { view } = dto;
   const router = useRouter();
   const open = view.openCents ?? 0;
-  const bank = dto.moneyAccounts.find((a) => a.systemKey === "BANK") ?? dto.moneyAccounts[0];
+  // Einlagekonto („privat bezahlt“) nur bei Zahlungen an den Lieferanten, nie bei Erstattungen (das wäre eine Entnahme).
+  const accounts = view.openDirection === "RECEIVABLE" ? dto.moneyAccounts.filter((a) => a.systemKey !== "PRIVATE_DEPOSIT") : dto.moneyAccounts;
+  const bank = accounts.find((a) => a.systemKey === "BANK") ?? accounts.find((a) => a.systemKey !== "PRIVATE_DEPOSIT") ?? accounts[0];
   const [form, setForm] = useState<PaymentFormState>({ amount: open > 0 ? centsToInput(open) : "", skonto: "", paidAt: dto.today, moneyAccountNumber: String(bank?.number ?? ""), note: "" });
   // Eine Id je Formularaufruf: ein Doppelklick oder eine Wiederholung legt keine zweite Zahlung an.
   const [key, setKey] = useState<string>(newKey);
@@ -36,6 +38,8 @@ export function IncomingAccountingPayments({ id, dto }: { id: string; dto: Incom
   const suggestion = view.skontoSuggestion;
 
   function set(patch: Partial<PaymentFormState>) {
+    // Geänderte Eingaben sind eine neue Zahlung: neue Idempotenz-Id (nur eine identische Wiederholung behält sie).
+    setKey(newKey());
     setForm((f) => ({ ...f, ...patch }));
   }
 
@@ -122,7 +126,7 @@ export function IncomingAccountingPayments({ id, dto }: { id: string; dto: Incom
               <label className="text-xs text-ink-muted">
                 Geldkonto
                 <select className={`${inputCls} mt-1 w-full`} aria-label="Geldkonto der Zahlung" value={form.moneyAccountNumber} onChange={(e) => set({ moneyAccountNumber: e.target.value })}>
-                  {dto.moneyAccounts.map((a) => (
+                  {accounts.map((a) => (
                     <option key={a.number} value={a.number}>
                       {a.systemKey === "PRIVATE_DEPOSIT" ? `Privat bezahlt (Einlage), ${a.number} ${a.name}` : `${a.number} ${a.name}`}
                     </option>

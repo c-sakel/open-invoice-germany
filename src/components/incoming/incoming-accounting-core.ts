@@ -13,7 +13,7 @@ import { TAX_CODE_LIST } from "@/domain/accounting/tax-code/codes";
 import { saveIncomingAllocation } from "@/domain/accounting/incoming/allocation";
 import { bookIncomingInvoice, reverseIncomingBooking } from "@/domain/accounting/incoming/book";
 import { recordIncomingPayment, reverseIncomingPayment } from "@/domain/accounting/incoming/payment";
-import { getIncomingAccounting, loadIncomingCategories, usableIncomingCategory, type IncomingAccountingView } from "@/domain/accounting/incoming/read";
+import { getIncomingAccounting, isAccountingEnabled, loadIncomingCategories, usableIncomingCategory, type IncomingAccountingView } from "@/domain/accounting/incoming/read";
 import { accountingErrorText } from "@/components/accounting/accounting-ui";
 import { NOT_FOUND_TEXT, PAYMENT_NOT_FOUND_TEXT } from "./incoming-accounting-ui";
 
@@ -121,6 +121,8 @@ export function serializeAccountingView(v: IncomingAccountingView): SerializedAc
 
 /** Lesemodell plus Auswahllisten; null, wenn die Buchhaltung nicht eingeschaltet ist (Panel dann nicht anzeigen). */
 export async function loadIncomingPanelCore(orgId: string, id: string, opts: { payDay?: string; now?: Date } = {}): Promise<IncomingPanelDto | null> {
+  // Eine billige Abfrage vorab: bei ausgeschalteter Buchhaltung kein Lesemodell.
+  if (!(await isAccountingEnabled(dbInternal, orgId))) return null;
   const view = await getIncomingAccounting(orgId, id, opts);
   if (!view.enabled) return null;
   const [usable, names, accounts] = await Promise.all([
