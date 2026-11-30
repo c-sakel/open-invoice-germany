@@ -367,12 +367,12 @@ export async function clarifyCountCore(orgId: string): Promise<{ enabled: boolea
   return { enabled: true, count: await dbInternal.postingTask.count({ where: { orgId, status: "BLOCKED" } }) };
 }
 
-export async function closePeriodCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<{ unbookedDocuments: number }>> {
+export async function closePeriodCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<{ unbookedDocuments: number; openBankTransactions: number; missingReceipts: number }>> {
   try {
     const v = periodCloseSchema.parse(input);
     await assertEnabled(orgId);
     const r = await closePeriod(orgId, v.year, v.month, actor, options);
-    return { ok: true, data: { unbookedDocuments: r.unbookedDocuments } };
+    return { ok: true, data: { unbookedDocuments: r.unbookedDocuments, openBankTransactions: r.openBankTransactions, missingReceipts: r.missingReceipts } };
   } catch (e) {
     return failure(e, "Periode schließen");
   }

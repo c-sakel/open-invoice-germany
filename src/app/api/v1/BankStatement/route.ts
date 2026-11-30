@@ -49,13 +49,13 @@ export const spec = {
   import: {
     path: "/api/v1/BankStatement",
     method: "POST",
-    summary: "Kontoauszug (CAMT.053/.054, XML) als Base64 importieren; dryRun=true liefert nur die Vorschau. Es wird nichts gebucht. Datei höchstens 10 MB (Body 14 MB)",
+    summary: "Kontoauszug (CAMT.053/.054, XML) als Base64 importieren; dryRun=true liefert nur die Vorschau. Es wird nichts gebucht. mode SUPPLEMENT (Nachlese) ergänzt aus einer bereits importierten Datei die bisher fehlenden Belastungen und Gutschriften, nur bei eingeschalteter Buchhaltung. Datei höchstens 10 MB (Body 14 MB)",
     scope: "write",
     request: { body: bankImportInputSchema },
     response: apiDataResponseSchema(bankImportResultSchema),
     errors: [400, 401, 403, 409, 413, 422, 429],
     errorNotes: {
-      409: "ALREADY_IMPORTED: dieselbe Datei wurde schon importiert (details.importId).",
+      409: "ALREADY_IMPORTED: dieselbe Datei wurde schon importiert (details.importId). SUPPLEMENT_NOT_ENABLED: Nachlese (mode SUPPLEMENT) ohne eingeschaltete Buchhaltung.",
       422: "Dateifehler mit fachlichem Code in error.reason (z. B. FORBIDDEN_MARKUP, ZIP_NOT_SUPPORTED, NOT_CAMT, UNSUPPORTED_VERSION).",
     },
   },

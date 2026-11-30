@@ -273,6 +273,8 @@ export function serializePeriod(p: PeriodView) {
     openTasks: p.openTasks,
     blockedTasks: p.blockedTasks,
     unbookedDocuments: p.unbookedDocuments,
+    openBankTransactions: p.openBankTransactions,
+    missingReceipts: p.missingReceipts,
   };
 }
 
@@ -292,10 +294,20 @@ export const accountingPeriodSchema = z.object({
   openTasks: z.number().int().describe("Buchungsaufgaben PENDING mit Quelldatum im Monat."),
   blockedTasks: z.number().int().describe("Buchungsaufgaben BLOCKED mit Quelldatum im Monat."),
   unbookedDocuments: z.number().int().describe("Belege im Monat ohne Buchung."),
+  openBankTransactions: z.number().int().describe("Hinweis: Bankumsätze (EUR) im Monat, die noch nicht zugeordnet sind."),
+  missingReceipts: z.number().int().describe("Hinweis: Kategorie-Buchungen von Bank und Kasse mit Belegpflicht im Monat ohne Beleg."),
 });
 
 export function serializeClosePeriod(r: ClosePeriodResult) {
-  return { objectName: "AccountingPeriodClose" as const, year: r.year, month: r.month, status: "CLOSED" as const, unbookedDocuments: r.unbookedDocuments };
+  return {
+    objectName: "AccountingPeriodClose" as const,
+    year: r.year,
+    month: r.month,
+    status: "CLOSED" as const,
+    unbookedDocuments: r.unbookedDocuments,
+    openBankTransactions: r.openBankTransactions,
+    missingReceipts: r.missingReceipts,
+  };
 }
 
 export const accountingPeriodCloseSchema = z.object({
@@ -304,6 +316,8 @@ export const accountingPeriodCloseSchema = z.object({
   month: z.number().int(),
   status: z.literal("CLOSED"),
   unbookedDocuments: z.number().int().describe("Hinweis: ungebuchte Belege im Monat (verhindern das Schliessen nicht)."),
+  openBankTransactions: z.number().int().describe("Hinweis: offene Bankumsätze im Monat (verhindern das Schließen nicht)."),
+  missingReceipts: z.number().int().describe("Hinweis: fehlende Belege (Belegpflicht) im Monat (verhindern das Schließen nicht)."),
 });
 
 // ── Klaerung ─────────────────────────────────────────────────────────────────────────────────

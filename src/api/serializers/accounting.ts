@@ -16,7 +16,16 @@ function serializeTimelinessGroup(g: TimelinessGroup) {
 }
 
 export function serializeTimeliness(t: TimelinessView) {
-  return { enabled: t.enabled, days: t.days, unbookedDocuments: serializeTimelinessGroup(t.unbookedDocuments), openTasks: serializeTimelinessGroup(t.openTasks) };
+  return {
+    enabled: t.enabled,
+    days: t.days,
+    unbookedDocuments: serializeTimelinessGroup(t.unbookedDocuments),
+    openTasks: serializeTimelinessGroup(t.openTasks),
+    openBankTransactions: serializeTimelinessGroup(t.openBankTransactions),
+    bankDays: t.bankDays,
+    cashNotCurrent: t.cashNotCurrent.map((c) => ({ cashBookId: c.cashBookId, name: c.name, lastEntryDate: c.lastEntryDate, ageDays: c.ageDays })),
+    negativeCashDays: { count: t.negativeCashDays.count, books: t.negativeCashDays.books.map((b) => ({ cashBookId: b.cashBookId, name: b.name, days: b.days })) },
+  };
 }
 
 const timelinessGroupSchema = z.object({
@@ -89,6 +98,14 @@ export const accountingStatusSchema = z.object({
       days: z.number().int().describe("Zeitnahe Buchung: Belege und Aufgaben, die älter sind, werden gemeldet."),
       unbookedDocuments: timelinessGroupSchema,
       openTasks: timelinessGroupSchema,
+      openBankTransactions: timelinessGroupSchema.describe("Offene Bankumsätze (EUR, noch nicht zugeordnet); Betrag = offener Rest, Gutschrift +, Belastung -."),
+      bankDays: z.number().int().describe("Bankumsätze, die älter sind, werden gemeldet (Berliner Tage)."),
+      cashNotCurrent: z
+        .array(z.object({ cashBookId: z.string(), name: z.string(), lastEntryDate: z.string(), ageDays: z.number().int() }))
+        .describe("Aktive Kassenbücher, deren letzter Eintrag nicht von heute oder gestern ist."),
+      negativeCashDays: z
+        .object({ count: z.number().int(), books: z.array(z.object({ cashBookId: z.string(), name: z.string(), days: z.array(z.string()).describe("Die ersten 20 Tage (JJJJ-MM-TT).") })) })
+        .describe("Tage mit negativem Tagesendbestand je Kassenbuch (Hinweis, § 146 AO)."),
     })
     .optional()
     .describe("Hinweis zur Zeitnähe (§ 146 Abs. 1 AO); reiner Hinweis, keine Sperre."),
