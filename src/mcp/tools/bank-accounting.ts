@@ -13,6 +13,7 @@ import {
   createCashBookAction,
   createOwn,
   createRule,
+  linkCashEntryReceipt,
   linkTransactionReceipt,
   readBalanceCheck,
   readBankRules,
@@ -98,6 +99,16 @@ export function registerBankAccountingTools(server: McpServer, ctx: McpToolsCont
   );
 
   server.registerTool(
+    "link_cash_receipt",
+    ...def(
+      "Beleg an einen Kasseneintrag verknüpfen",
+      "Verknüpft einen Eingangsbeleg (incomingInvoiceId) nachträglich mit einem Kategorie-Eintrag (cashEntryId) des Kassenbuchs (cashBookId). Der Brutto-Betrag des Belegs muss dem des Eintrags entsprechen (sonst RECEIPT_AMOUNT_MISMATCH). idempotencyKey ist Pflicht.",
+      { ...cashShape, cashEntryId: bankApiIdSchema, incomingInvoiceId: bankApiIdSchema, idempotencyKey: bankIdempotencyKey },
+      (orgId, { cashBookId, cashEntryId, ...body }) => linkCashEntryReceipt(orgId, cashBookId, cashEntryId, body, body.idempotencyKey, MCP_ACTOR),
+    ),
+  );
+
+  server.registerTool(
     "list_missing_receipts",
     ...def(
       "Buchungen ohne Beleg auflisten",
@@ -154,7 +165,7 @@ export function registerBankAccountingTools(server: McpServer, ctx: McpToolsCont
     "create_bank_rule",
     ...def(
       "Bankregel anlegen",
-      "Legt eine Regel an: name, mindestens eine Bedingung (direction CRDT/DBIT, accountIban, counterpartyIban, textContains, amountMinCents, amountMaxCents), categoryKey, optional taxCode, priority (1 bis 1000, Standard 100), enabled. idempotencyKey ist Pflicht (Wiederholung liefert die Regel mit replayed). Die Autobuchung einer Regel gibt es nur in der Oberfläche.",
+      "Legt eine Regel an: name, mindestens eine Bedingung (direction CRDT/DBIT, accountIban, counterpartyIban, textContains, amountMinCents, amountMaxCents), categoryKey, optional taxCode, priority (1 bis 1000, Standard 100), enabled. idempotencyKey ist Pflicht (Wiederholung liefert die Regel mit replayed). Die Autobuchung einer Regel gibt es nur in der Oberfläche; Felder zur Autobuchung kennt das Werkzeug nicht und sie werden nicht übernommen (REST lehnt sie mit 400 ab).",
       { ...bankRuleSchema.shape, idempotencyKey: bankIdempotencyKey },
       (orgId, body) => createRule(orgId, body, body.idempotencyKey, MCP_ACTOR),
     ),
@@ -164,7 +175,7 @@ export function registerBankAccountingTools(server: McpServer, ctx: McpToolsCont
     "update_bank_rule",
     ...def(
       "Bankregel ändern",
-      "Ändert eine Regel: fehlendes Feld = unverändert, null entfernt eine Bedingung; die IBAN-Bedingungen bleiben ohne Angabe bestehen. idempotencyKey ist Pflicht (gleiche Änderung erneut = replayed, andere Änderung = Fehler). Die Autobuchung gibt es nur in der Oberfläche.",
+      "Ändert eine Regel: fehlendes Feld = unverändert, null entfernt eine Bedingung; die IBAN-Bedingungen bleiben ohne Angabe bestehen. idempotencyKey ist Pflicht (gleiche Änderung erneut = replayed, andere Änderung = Fehler). Die Autobuchung gibt es nur in der Oberfläche; Felder dazu kennt das Werkzeug nicht und sie werden nicht übernommen (REST lehnt sie mit 400 ab).",
       { ...ruleShape, ...bankRuleUpdateSchema.shape, idempotencyKey: bankIdempotencyKey },
       (orgId, { ruleId, ...body }) => updateRule(orgId, ruleId, body, body.idempotencyKey, MCP_ACTOR),
     ),
@@ -172,7 +183,7 @@ export function registerBankAccountingTools(server: McpServer, ctx: McpToolsCont
 
   server.registerTool(
     "archive_bank_rule",
-    ...def("Bankregel archivieren", "Archiviert eine Regel (sie trifft nie wieder, bleibt aber im Trefferprotokoll). Schon archiviert = changed false.", ruleShape, (orgId, { ruleId }) => archiveRule(orgId, ruleId, MCP_ACTOR)),
+    ...def("Bankregel archivieren", "Archiviert eine Regel (sie trifft nie wieder, bleibt aber im Trefferprotokoll). Schon archiviert = changed false. idempotencyKey ist Pflicht.", { ...ruleShape, idempotencyKey: bankIdempotencyKey }, (orgId, { ruleId, idempotencyKey }) => archiveRule(orgId, ruleId, idempotencyKey, MCP_ACTOR)),
   );
 
   server.registerTool(
@@ -205,9 +216,9 @@ export function registerBankAccountingTools(server: McpServer, ctx: McpToolsCont
     "create_cash_book",
     ...def(
       "Kassenbuch anlegen",
-      "Legt ein Kassenbuch an: name, optional accountNumber eines vorhandenen Geldkontos (sonst entsteht ein Kassenkonto). Kein Kassensystem. Ein Aufruf legt ein Kassenbuch an; der Aufruf ist nicht wiederholbar.",
-      cashBookSchema.shape,
-      (orgId, body) => createCashBookAction(orgId, body, MCP_ACTOR),
+      "Legt ein Kassenbuch an: name, optional accountNumber eines vorhandenen Geldkontos (sonst entsteht ein Kassenkonto). Kein Kassensystem. idempotencyKey ist Pflicht (Wiederholung liefert dasselbe Kassenbuch mit replayed).",
+      { ...cashBookSchema.shape, idempotencyKey: bankIdempotencyKey },
+      (orgId, body) => createCashBookAction(orgId, body, body.idempotencyKey, MCP_ACTOR),
     ),
   );
 

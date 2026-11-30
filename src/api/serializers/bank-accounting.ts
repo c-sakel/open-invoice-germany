@@ -456,10 +456,10 @@ export const cashBookSchemaOut = z.object({
 });
 
 export function serializeCreatedCashBook(b: CreateCashBookResult) {
-  return { objectName: "CashBookCreated" as const, id: b.id, name: b.name, accountNumber: b.accountNumber };
+  return { objectName: "CashBookCreated" as const, id: b.id, name: b.name, accountNumber: b.accountNumber, replayed: b.replayed };
 }
 
-export const cashBookCreatedSchema = z.object({ objectName: z.literal("CashBookCreated"), id: z.string(), name: z.string(), accountNumber: cents });
+export const cashBookCreatedSchema = z.object({ objectName: z.literal("CashBookCreated"), id: z.string(), name: z.string(), accountNumber: cents, replayed: z.boolean() });
 
 export function serializeCashMonth(m: CashBookMonthView) {
   return {

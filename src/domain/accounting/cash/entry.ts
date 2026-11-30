@@ -61,7 +61,7 @@ export interface CashEntryResult {
 }
 
 /** Deterministische Id je Firma, Art und Idempotenz-Schlüssel (UUID-Format, ohne Bezug zwischen Firmen). */
-export function cashIdFor(orgId: string, kind: "entry" | "count" | "count-diff", idempotencyKey: string): string {
+export function cashIdFor(orgId: string, kind: "entry" | "count" | "count-diff" | "book", idempotencyKey: string): string {
   const h = createHash("sha256").update(`cash-${kind}:${orgId}:${idempotencyKey}`, "utf8").digest("hex");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
 }

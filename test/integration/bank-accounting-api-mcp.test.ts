@@ -37,10 +37,12 @@ import * as HitRoute from "@/app/api/v1/Accounting/BankRuleHit/route";
 import * as CashRoute from "@/app/api/v1/Accounting/CashBook/route";
 import * as EntriesRoute from "@/app/api/v1/Accounting/CashBook/[id]/entries/route";
 import * as ReverseRoute from "@/app/api/v1/Accounting/CashBook/[id]/entries/[entryId]/reverse/route";
+import * as CashReceiptRoute from "@/app/api/v1/Accounting/CashBook/[id]/entries/[entryId]/receipt/route";
 import * as CountRoute from "@/app/api/v1/Accounting/CashBook/[id]/count/route";
 import * as PeriodRoute from "@/app/api/v1/Accounting/Period/route";
 import * as StatusRoute from "@/app/api/v1/Accounting/Status/route";
 import * as StatementRoute from "@/app/api/v1/BankStatement/route";
+import { cashIdFor } from "@/domain/accounting/cash/entry";
 import { mkIncoming } from "../helpers/accounting-incoming";
 import { TEST_IBANS, mkAccountingTx, mkBankAccountingOrg, mkMoneyAccount, type BankAccountingOrg } from "../helpers/bank-accounting";
 
@@ -433,6 +435,50 @@ describe("Kassenbuch (REST)", () => {
     expect(await dbInternal.cashCount.count({ where: { cashBookId: book } })).toBe(1);
   });
 
+  it("Kassenbuch anlegen ist idempotent (Dienst-Schluessel): Replay, anderer Inhalt -> 409, Format 8 bis 100", async () => {
+    const acc = await mkMoneyAccount(o.orgId, 1597, null);
+    const k = key();
+    const first = await call(CashRoute.POST, "POST", {}, { body: { name: "Kasse Idem", accountNumber: acc }, key: k });
+    expect(first.status).toBe(201);
+    expect(first.body.data?.replayed).toBe(false);
+    const again = await call(CashRoute.POST, "POST", {}, { body: { name: "Kasse Idem", accountNumber: acc }, key: k });
+    expect(again.headers.get("Idempotent-Replayed")).toBe("true");
+    expect(again.body.data?.id).toBe(first.body.data?.id);
+    expect(await dbInternal.cashBook.count({ where: { orgId: o.orgId, name: "Kasse Idem" } })).toBe(1);
+    expect((await call(CashRoute.POST, "POST", {}, { body: { name: "Kasse Idem Zwei", accountNumber: acc }, key: k })).status).toBe(409);
+    // Der Dienst leitet die Kassenbuch-Id aus dem Schluessel ab (Replay im Dienst: MCP-Test)
+    expect(first.body.data?.id).toBe(cashIdFor(o.orgId, "book", k));
+    expect((await call(CashRoute.POST, "POST", {}, { body: { name: "Kurz Key" }, key: "kurz" })).status).toBe(400);
+    expect((await call(RuleArchiveRoute.POST, "POST", id("x"), { key: "kurz" })).status).toBe(400);
+  });
+
+  it("verknuepft einen Beleg nachtraeglich an einen Kasseneintrag: Betrag, Containment, fremd -> 404, Replay", async () => {
+    const accBook = await call(CashRoute.POST, "POST", {}, { body: { name: "Kasse Beleg", accountNumber: await mkMoneyAccount(o.orgId, 1596, null) } });
+    const b = accBook.body.data?.id as string;
+    await call(EntriesRoute.POST, "POST", id(b), { body: { date: day(7, 1), direction: "IN", amountCents: 50_000, categoryKey: "PRIVATEINLAGE", text: "Einlage" } });
+    const out = await call(EntriesRoute.POST, "POST", id(b), { body: { date: day(7, 2), direction: "OUT", amountCents: 2380, categoryKey: "BUEROBEDARF", text: "Papier bar" } });
+    const eid = out.body.data?.id as string;
+    const inc = await receipt(2380, day(7, 1));
+    const body = { incomingInvoiceId: inc };
+    expect((await call(CashReceiptRoute.POST, "POST", { id: b, entryId: eid }, { body, key: null })).status).toBe(400);
+    expect((await call(CashReceiptRoute.POST, "POST", { id: b, entryId: eid }, { body, token: otherToken })).status).toBe(404);
+    expect((await call(CashReceiptRoute.POST, "POST", { id: book, entryId: eid }, { body })).status).toBe(404);
+    expect((await call(CashReceiptRoute.POST, "POST", { id: b, entryId: "gibt-es-nicht" }, { body })).status).toBe(404);
+    expect((await call(CashReceiptRoute.POST, "POST", { id: b, entryId: eid }, { body: { incomingInvoiceId: "fremd" } })).status).toBe(404);
+    const wrong = await call(CashReceiptRoute.POST, "POST", { id: b, entryId: eid }, { body: { incomingInvoiceId: await receipt(999, day(7, 1)) } });
+    expect(wrong.status).toBe(409);
+    expect(wrong.body.error?.reason).toBe("RECEIPT_AMOUNT_MISMATCH");
+    const k = key();
+    const ok = await call(CashReceiptRoute.POST, "POST", { id: b, entryId: eid }, { body, key: k });
+    expect(ok.status).toBe(200);
+    expect(ok.body.data).toMatchObject({ objectName: "ReceiptLink", mode: "CASH", incomingInvoiceId: inc });
+    expect((await call(CashReceiptRoute.POST, "POST", { id: b, entryId: eid }, { body, key: k })).headers.get("Idempotent-Replayed")).toBe("true");
+    // MCP: gleicher Beleg am selben Eintrag = Replay des Dienstes; fremde Ids -> Fehler
+    const m = json(await tool("link_cash_receipt", { cashBookId: b, cashEntryId: eid, incomingInvoiceId: inc, idempotencyKey: key() }));
+    expect(m).toMatchObject({ mode: "CASH", replayed: true });
+    expect((await tool("link_cash_receipt", { cashBookId: book, cashEntryId: eid, incomingInvoiceId: inc, idempotencyKey: key() })).isError).toBe(true);
+  });
+
   it("storniert: Key Pflicht, Eintrag muss zum Kassenbuch der URL gehoeren, Replay, doppelt -> 409", async () => {
     const sec = await call(CashRoute.POST, "POST", {}, { body: { name: "Kasse B", accountNumber: await mkMoneyAccount(o.orgId, 1599, null) } });
     expect(sec.status).toBe(201);
@@ -502,6 +548,9 @@ describe("MCP", () => {
     for (const [n, args] of [
       ["create_bank_rule", { name: "x", categoryKey: "BUEROBEDARF", textContains: "ab" }],
       ["add_cash_entry", { cashBookId: "x", date: day(6, 1), direction: "IN", amountCents: 1, categoryKey: "PRIVATEINLAGE", text: "x" }],
+      ["create_cash_book", { name: "ohne Schluessel" }],
+      ["archive_bank_rule", { ruleId: "x" }],
+      ["link_cash_receipt", { cashBookId: "x", cashEntryId: "y", incomingInvoiceId: "z" }],
       ["count_cash", { cashBookId: "x", date: day(6, 1), countedCents: 0 }],
       ["create_own_receipt", { date: day(6, 1), amountCents: 100, payee: "x", reason: "Grund fuer den Beleg", categoryKey: "BUEROBEDARF" }],
     ] as [string, Record<string, unknown>][]) {
@@ -554,14 +603,20 @@ describe("MCP", () => {
     expect((list.items as { id: string }[]).map((r) => r.id)).toContain(a.id);
     expect(json(await tool("list_bank_rule_hits", { ruleId: a.id as string })).items).toEqual([]);
     expect((await tool("list_bank_rule_hits", { ruleId: "gibt-es-nicht" })).isError).toBe(true);
-    expect(json(await tool("archive_bank_rule", { ruleId: a.id as string }))).toMatchObject({ archived: true });
+    expect(json(await tool("archive_bank_rule", { ruleId: a.id as string, idempotencyKey: key() }))).toMatchObject({ archived: true });
     const incl = json(await tool("list_bank_rules", { includeArchived: true }));
     expect((incl.items as { id: string }[]).map((r) => r.id)).toContain(a.id);
     expect((json(await tool("list_bank_rules")).items as { id: string }[]).map((r) => r.id)).not.toContain(a.id);
   });
 
   it("Kasse: anlegen, buchen, lesen, zaehlen, stornieren", async () => {
-    const book = json(await tool("create_cash_book", { name: "Kasse MCP", accountNumber: await mkMoneyAccount(o.orgId, 1598, null) })).id as string;
+    const ck = key();
+    const mk = { name: "Kasse MCP", accountNumber: await mkMoneyAccount(o.orgId, 1598, null), idempotencyKey: ck };
+    const created = json(await tool("create_cash_book", mk));
+    expect(created.replayed).toBe(false);
+    expect(json(await tool("create_cash_book", mk))).toMatchObject({ id: created.id, replayed: true });
+    expect((await tool("create_cash_book", { ...mk, name: "Kasse MCP Zwei" })).isError).toBe(true);
+    const book = created.id as string;
     expect((json(await tool("list_cash_books")).items as { id: string }[]).map((b) => b.id)).toContain(book);
     const k = key();
     const args = { cashBookId: book, date: day(6, 4), direction: "IN", amountCents: 20_000, categoryKey: "PRIVATEINLAGE", text: "Einlage MCP", idempotencyKey: k };
@@ -583,7 +638,7 @@ describe("MCP", () => {
     expect(own).toMatchObject({ objectName: "OwnReceipt", replayed: false });
     orgStore.id = off.orgId;
     try {
-      const r = await tool("create_cash_book", { name: "Kasse Aus" });
+      const r = await tool("create_cash_book", { name: "Kasse Aus", idempotencyKey: key() });
       expect(r.isError).toBe(true);
       expect(text(r)).toContain("NOT_ENABLED");
     } finally {

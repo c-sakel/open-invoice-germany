@@ -11,8 +11,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export const POST = withApi<{ id: string }>(async (_req, ctx) => {
-  requireIdempotencyKey(ctx.idempotencyKey, BANK_IDEMPOTENCY_REQUIRED);
-  return apiData(await archiveRule(ctx.orgId, ctx.params.id, ctx.actor));
+  const key = requireIdempotencyKey(ctx.idempotencyKey, BANK_IDEMPOTENCY_REQUIRED);
+  return apiData(await archiveRule(ctx.orgId, ctx.params.id, key, ctx.actor));
 }, { scope: "write" });
 
 export const spec = {

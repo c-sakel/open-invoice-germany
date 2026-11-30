@@ -54,6 +54,7 @@ export const bankUndoBodySchema = bankUndoAssignmentSchema.omit({ assignmentId: 
 export const bankReceiptLinkBodySchema = z.object({ assignmentId: bankApiIdSchema, incomingInvoiceId: bankApiIdSchema, ...keyOptional });
 
 export const cashEntryBodySchema = cashEntrySchema.omit({ cashBookId: true }).extend(keyOptional);
+export const cashReceiptLinkBodySchema = z.object({ incomingInvoiceId: bankApiIdSchema, ...keyOptional });
 export const cashReverseBodySchema = cashReverseSchema.omit({ cashEntryId: true }).extend(keyOptional);
 export const cashCountBodySchema = cashCountSchema.omit({ cashBookId: true }).extend(keyOptional);
 /** Eigenbeleg: der Schlüssel kommt aus dem Header (REST) bzw. dem Argument (MCP). */

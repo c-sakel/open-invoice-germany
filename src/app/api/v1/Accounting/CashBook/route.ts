@@ -17,8 +17,8 @@ export const GET = withApi(async (_req, ctx) => {
 }, { scope: "read" });
 
 export const POST = withApi(async (_req, ctx) => {
-  requireIdempotencyKey(ctx.idempotencyKey, BANK_IDEMPOTENCY_REQUIRED);
-  return apiData(await createCashBookAction(ctx.orgId, ctx.body, ctx.actor), 201);
+  const key = requireIdempotencyKey(ctx.idempotencyKey, BANK_IDEMPOTENCY_REQUIRED);
+  return apiData(await createCashBookAction(ctx.orgId, ctx.body, key, ctx.actor), 201);
 }, { scope: "write" });
 
 export const spec = {
@@ -33,7 +33,7 @@ export const spec = {
   create: {
     path: "/api/v1/Accounting/CashBook",
     method: "POST",
-    summary: "Kassenbuch anlegen (name; optional accountNumber eines vorhandenen Geldkontos, sonst legt der Dienst ein Kassenkonto an). Kein Kassensystem: offene Ladenkasse und Registrierkasse sind nicht abgedeckt. Idempotency-Key-Header ist Pflicht",
+    summary: "Kassenbuch anlegen (name; optional accountNumber eines vorhandenen Geldkontos, sonst legt der Dienst ein Kassenkonto an). Kein Kassensystem: offene Ladenkasse und Registrierkasse sind nicht abgedeckt. Idempotency-Key-Header ist Pflicht und zugleich der Schlüssel des Kassenbuchs (Wiederholung liefert dasselbe Kassenbuch, replayed)",
     scope: "write",
     request: { body: cashBookSchema },
     response: apiDataResponseSchema(cashBookCreatedSchema),

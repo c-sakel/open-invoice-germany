@@ -19,7 +19,7 @@ import { countCash } from "@/domain/accounting/cash/count";
 import { addCashEntry, reverseCashEntry } from "@/domain/accounting/cash/entry";
 import { listCashBook, listCashBooks } from "@/domain/accounting/cash/read";
 import { CASH_BOOK_NOT_FOUND, CASH_ENTRY_NOT_FOUND } from "@/domain/accounting/cash/texts";
-import { bankRuleSchema, bankRuleUpdateSchema, cashBookSchema } from "@/schemas/bank-accounting";
+import { bankIdempotencyKey, bankRuleSchema, bankRuleUpdateSchema, cashBookSchema } from "@/schemas/bank-accounting";
 import {
   bankApiIdSchema,
   bankAssignBodySchema,
@@ -30,6 +30,7 @@ import {
   cashCountBodySchema,
   cashEntryBodySchema,
   cashMonthQuerySchema,
+  cashReceiptLinkBodySchema,
   cashReverseBodySchema,
   missingReceiptQuerySchema,
   ownReceiptBodySchema,
@@ -177,7 +178,8 @@ export async function updateRule(orgId: string, ruleId: string, raw: unknown, ke
   return { ...serializeBankRule(r.rule), changed: r.changed, replayed: r.replayed };
 }
 
-export async function archiveRule(orgId: string, ruleId: string, actor: string) {
+export async function archiveRule(orgId: string, ruleId: string, key: string, actor: string) {
+  bankIdempotencyKey.parse(key); // Format wie bei allen Schreibaufrufen (8 bis 100 Zeichen); die Operation selbst ist zustandsbasiert
   const r = await archiveBankRule(orgId, await assertRuleOfOrg(orgId, ruleId), actor);
   return { ...serializeBankRule(r.rule), changed: r.changed, replayed: r.replayed };
 }
@@ -195,8 +197,18 @@ export async function readCashBooks(orgId: string) {
   return (await listCashBooks(orgId)).map(serializeCashBookSummary);
 }
 
-export async function createCashBookAction(orgId: string, raw: unknown, actor: string) {
-  return serializeCreatedCashBook(await createCashBook(orgId, cashBookSchema.parse(raw), actor));
+export async function createCashBookAction(orgId: string, raw: unknown, key: string, actor: string) {
+  return serializeCreatedCashBook(await createCashBook(orgId, cashBookSchema.parse(withKey(raw, key)), actor));
+}
+
+/** Beleg an einen Kategorie-Eintrag des Kassenbuchs verknüpfen; der Eintrag muss zum Kassenbuch der URL gehören, sonst 404. */
+export async function linkCashEntryReceipt(orgId: string, cashBookId: string, entryId: string, raw: unknown, key: string, actor: string) {
+  const id = await assertCashBookOfOrg(orgId, cashBookId);
+  const body = cashReceiptLinkBodySchema.parse(withKey(raw, key));
+  const eid = checkedId(entryId, CASH_ENTRY_NOT_FOUND);
+  const own = await dbInternal.cashEntry.findFirst({ where: { id: eid, orgId, cashBookId: id }, select: { id: true } });
+  if (!own) throw new NotFoundError(CASH_ENTRY_NOT_FOUND);
+  return serializeReceiptLink(await linkReceipt(orgId, { cashEntryId: eid, incomingInvoiceId: body.incomingInvoiceId, idempotencyKey: body.idempotencyKey }, actor));
 }
 
 export async function readCashEntries(orgId: string, cashBookId: string, raw: unknown) {
