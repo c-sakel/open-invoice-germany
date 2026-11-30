@@ -14,6 +14,7 @@ export const POSTING_REASON = {
     "DIFFERENZ",
     "INTERNAL",
     "PERIOD_CLOSED",
+    "MISSING_BANK_LINK",
   ],
   SKIPPED: ["BEFORE_START", "CREDIT_OFFSET", "FOLDED_SKONTO", "EMPTY", "DISMISSED"],
 } as const;
@@ -39,6 +40,7 @@ export const POSTING_REASON_TEXT: Readonly<Record<PostingReason, string>> = {
   DIFFERENZ: "Differenzbesteuerung wird nicht automatisch gebucht, von Hand buchen",
   INTERNAL: "Interner Fehler beim Buchen, Details im Protokoll",
   PERIOD_CLOSED: "Monat geschlossen: wieder öffnen oder im nächsten offenen Monat buchen",
+  MISSING_BANK_LINK: "Bankverbindung der Zahlung fehlt, von Hand zuordnen",
   BEFORE_START: "Vor dem Buchführungsbeginn, wird nicht gebucht",
   CREDIT_OFFSET: "Verrechnung mit Gutschrift, bucht über die Gutschrift",
   FOLDED_SKONTO: "Skonto, gebucht mit der zugehörigen Zahlung",
@@ -73,3 +75,23 @@ export const TIMELINESS_DAYS = 10;
 
 /** Toleranz in Cent zwischen berechneter und angegebener Steuer. */
 export const TAX_TOLERANCE_CENTS = 2;
+
+/** Bank 2.0 und Kasse. */
+/** Harte Obergrenze der Autobuchung je Umsatz in Cent (500 EUR); eine Regel darf sie nie ueberschreiten. */
+export const AUTO_BOOK_HARD_MAX_CENTS = 50_000;
+
+/** Skonto wird bis zu diesem Anteil (Basispunkte, 3 %) des Rechnungsbetrags vorgeschlagen. */
+export const SKONTO_SUGGEST_MAX_BP = 300;
+
+/** Belegvorschlaege: Tage Abstand zwischen Rechnungs- und Buchungsdatum. */
+export const RECEIPT_SUGGEST_DAYS = 30;
+
+/** Hinweis auf fehlende Belege nach so vielen Tagen. */
+export const RECEIPT_MISSING_NOTIFY_DAYS = 7;
+
+/** Frist in Tagen fuer die zeitnahe Erfassung von Bankumsaetzen. */
+export const BANK_TIMELINESS_DAYS = 10;
+
+/** Saldenarten aus Kontoauszuegen (OPBD Anfang, CLBD Schluss, ITBD Zwischen, CLAV verfuegbar, PRCD Vortag, ITAV Zwischen verfuegbar). */
+export const BALANCE_CODES = ["OPBD", "CLBD", "ITBD", "CLAV", "PRCD", "ITAV"] as const;
+export type BalanceCode = (typeof BALANCE_CODES)[number];

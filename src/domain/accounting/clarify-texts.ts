@@ -92,6 +92,10 @@ const GUIDE: Readonly<Record<PostingBlockedReason, { hint: string; actions: read
     hint: "Den Monat wieder öffnen oder den Vorgang im nächsten offenen Monat buchen.",
     actions: ["BOOK_NEXT_OPEN_MONTH", "RETRY"],
   },
+  MISSING_BANK_LINK: {
+    hint: "Den Bankumsatz der Zahlung in der Bankzuordnung zuordnen, dann erneut versuchen.",
+    actions: ["RETRY"],
+  },
 };
 
 const BLOCKED_SET: ReadonlySet<string> = new Set(POSTING_REASON.BLOCKED);
