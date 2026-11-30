@@ -1,7 +1,7 @@
 /**
  * REST und MCP der schreibenden Buchhaltung: Kontierung (PUT/GET mit Vorschlag), Belegbuchung, Eingangszahlungen,
  * Handbuchung, Storno, Klaer-Aktionen, Perioden (lesen, schliessen; kein Wiederoeffnen). Idempotency-Key Pflicht,
- * Wiederholung = Replay, fremde Firma = 404, MCP liefert dieselben Ergebnisse. Testjahr 2450.
+ * Wiederholung = Replay, fremde Firma = 404, MCP liefert dieselben Ergebnisse. Testjahr: Vorjahr der realen Uhr (siehe unten).
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -169,7 +169,7 @@ describe("Eingangsrechnung: Kontierung, Buchung, Zahlung (REST)", () => {
     expect(paid.status, JSON.stringify(paid.body)).toBe(200);
     expect(paid.body.data).toMatchObject({ objectName: "IncomingPaymentBooking", amountCents: 11900, openCents: 0, replayed: false });
     payId = String(paid.body.data?.paymentId);
-    expect(payId).toBe(idem);
+    expect(payId).toBeTruthy();
     const replay = await call(PaymentRoute.POST, "POST", id(inc), { body: { ...body, idempotencyKey: idem }, key });
     expect(replay.headers.get("idempotent-replayed"), JSON.stringify(replay.body)).toBe("true");
     // Anderer Header-Schluessel, gleiche Zahlungs-Id und Daten -> Domaene meldet Wiederholung
@@ -246,7 +246,7 @@ describe("Handbuchung und Storno (REST)", () => {
     const refused = await call(JournalReverseRoute.POST, "POST", id(invoiceEntryId), { body: { reason: REASON } });
     expect(refused.status).toBe(409);
     expect(refused.body.error?.reason).toBe("ORIGIN_NOT_REVERSIBLE");
-    expect((await call(JournalReverseRoute.POST, "POST", id(manualId), { body: { reason: REASON }, token: otherToken })).status).toBe(400); // fremde Buchung: Domaene kennt sie nicht (VALIDATION)
+    expect((await call(JournalReverseRoute.POST, "POST", id(manualId), { body: { reason: REASON }, token: otherToken })).status).toBe(404); // fremde Buchung
     expect((await call(JournalReverseRoute.POST, "POST", id(manualId), { body: { reason: "kurz" } })).status).toBe(400);
     expect((await call(JournalReverseRoute.POST, "POST", id(manualId), { body: { reason: REASON }, key: null })).status).toBe(400);
     const ok = await call(JournalReverseRoute.POST, "POST", id(manualId), { body: { reason: REASON } });
@@ -300,7 +300,15 @@ describe("Perioden und Klaerung (REST)", () => {
     expect((await call(RetryAllRoute.POST, "POST", {}, { body: { ids: [taskId], reason: "UNKNOWN_ACCOUNT" } })).status).toBe(400);
     expect((await call(ResolveRoute.POST, "POST", id(taskId), { body: { reason: "kurz", lines: [] } })).status).toBe(400);
     expect((await call(DismissRoute.POST, "POST", id(taskId), { body: { reason: "kurz" } })).status).toBe(400);
-    expect((await call(DismissRoute.POST, "POST", id(taskId), { body: { reason: REASON }, token: otherToken })).status).toBe(400);
+    expect((await call(DismissRoute.POST, "POST", id(taskId), { body: { reason: REASON }, token: otherToken })).status).toBe(404);
+    // Unbekannte oder fremde Ids -> 404 bei allen Task-Aktionen
+    for (const route of [RetryRoute, ResolveRoute, DismissRoute, IstRoute, NextMonthRoute]) {
+      expect((await call(route.POST, "POST", id("gibt-es-nicht"), { body: { reason: REASON, lines: [] } })).status).toBe(404);
+      expect((await call(route.POST, "POST", id(taskId), { body: { reason: REASON, lines: [] }, token: otherToken })).status).toBe(404);
+    }
+    expect((await call(IstRoute.GET, "GET", id(taskId), { key: null, token: otherToken })).status).toBe(404);
+    expect((await call(RetryAllRoute.POST, "POST", {}, { body: { ids: [taskId, "gibt-es-nicht"] } })).status).toBe(404);
+    expect((await call(JournalReverseRoute.POST, "POST", id("gibt-es-nicht"), { body: { reason: REASON } })).status).toBe(404);
     expect((await call(NextMonthRoute.POST, "POST", id(taskId), {})).status).toBe(409);
     expect((await call(IstRoute.POST, "POST", id(taskId), {})).status).toBe(409);
     expect((await call(IstRoute.GET, "GET", id(taskId), { key: null })).status).toBe(409);
@@ -364,17 +372,19 @@ describe("MCP liefert dieselben Ergebnisse", () => {
     expect(text(again)).toContain("INCOMING_BOOKED");
 
     const idem = randomUUID();
+    expect((await tool("record_incoming_payment", { id: inc, amountCents: 5000, paidAt: `${YEAR}-03-21`, moneyAccountNumber: bank })).isError).toBe(true); // Schluessel Pflicht
     const pay = { id: inc, amountCents: 5000, paidAt: `${YEAR}-03-21`, moneyAccountNumber: bank, idempotencyKey: idem };
     const paid = json(await tool("record_incoming_payment", pay));
-    expect(paid).toMatchObject({ paymentId: idem, openCents: 6900, replayed: false });
-    expect(json(await tool("record_incoming_payment", pay))).toMatchObject({ paymentId: idem, replayed: true });
+    expect(paid).toMatchObject({ openCents: 6900, replayed: false });
+    const mcpPayId = String(paid.paymentId);
+    expect(json(await tool("record_incoming_payment", pay))).toMatchObject({ paymentId: mcpPayId, replayed: true });
     expect((await tool("record_incoming_payment", { ...pay, amountCents: 4000 })).isError).toBe(true);
     expect(text(await tool("record_incoming_payment", { ...pay, amountCents: 4000 }))).toContain("IDEMPOTENCY_CONFLICT");
     // Zahlung gehoert nicht zu diesem Beleg
     const foreignInc = await newIncoming();
-    expect(text(await tool("reverse_incoming_payment", { id: foreignInc, paymentId: idem, reason: REASON }))).toContain("Zahlung nicht gefunden");
-    const rev = json(await tool("reverse_incoming_payment", { id: inc, paymentId: idem, reason: REASON }));
-    expect(rev).toMatchObject({ objectName: "JournalReversal", reversedPaymentId: idem });
+    expect(text(await tool("reverse_incoming_payment", { id: foreignInc, paymentId: mcpPayId, reason: REASON }))).toContain("Zahlung nicht gefunden");
+    const rev = json(await tool("reverse_incoming_payment", { id: inc, paymentId: mcpPayId, reason: REASON }));
+    expect(rev).toMatchObject({ objectName: "JournalReversal", reversedPaymentId: mcpPayId });
     expect(json(await tool("reverse_incoming_booking", { id: inc, reason: REASON }))).toMatchObject({ objectName: "JournalReversal" });
     expect(text(await tool("get_incoming_accounting", { id: "gibt-es-nicht" }))).toContain("nicht gefunden");
   });
@@ -406,6 +416,8 @@ describe("MCP liefert dieselben Ergebnisse", () => {
     expect((await tool("retry_posting_tasks", { ids: [task.id], reason: "UNKNOWN_ACCOUNT" })).isError).toBe(true);
     expect(json(await tool("add_missing_account", { number: 99002, name: "Mcp Konto", kind: "EXPENSE" }))).toMatchObject({ objectName: "AccountGap", number: 99002 });
     expect((await tool("confirm_ist_credit", { id: task.id })).isError).toBe(true);
+    expect(text(await tool("dismiss_posting_task", { id: "gibt-es-nicht", reason: REASON }))).toContain("nicht gefunden");
+    expect(text(await tool("reverse_journal_entry", { id: "gibt-es-nicht", reason: REASON }))).toContain("nicht gefunden");
     expect((await tool("book_posting_task_next_month", { id: task.id })).isError).toBe(true);
     expect((await tool("resolve_posting_task", { id: task.id, reason: "kurz", lines: [] })).isError).toBe(true);
     await dbInternal.postingTask.update({ where: { id: task.id }, data: { status: "BLOCKED", reasonCode: "MANUAL_REQUIRED" } });

@@ -5,6 +5,7 @@
  */
 import { dbInternal } from "@/lib/db";
 import { NotFoundError } from "@/domain/errors";
+import { AccountingError } from "@/domain/accounting/errors";
 import { saveIncomingAllocation } from "@/domain/accounting/incoming/allocation";
 import { bookIncomingInvoice, reverseIncomingBooking } from "@/domain/accounting/incoming/book";
 import { recordIncomingPayment, reverseIncomingPayment } from "@/domain/accounting/incoming/payment";
@@ -52,6 +53,23 @@ import {
 export const IDEMPOTENCY_REQUIRED = "Idempotency-Key ist bei Buchungen Pflicht.";
 
 const PAYMENT_NOT_FOUND = "Zahlung nicht gefunden.";
+const ENTRY_NOT_FOUND = "Buchung nicht gefunden.";
+const TASK_NOT_FOUND = "Buchungsaufgabe nicht gefunden.";
+
+/** Vorab-Pruefung im Org-Scope: fremde oder unbekannte Id -> 404 (wie bei Zahlungen). */
+async function assertEntryOfOrg(orgId: string, id: string): Promise<string> {
+  const entryId = accountingIdSchema.safeParse(id);
+  const row = entryId.success ? await dbInternal.journalEntry.findFirst({ where: { id: entryId.data, orgId }, select: { id: true } }) : null;
+  if (!row) throw new NotFoundError(ENTRY_NOT_FOUND);
+  return row.id;
+}
+
+async function assertTaskOfOrg(orgId: string, id: string): Promise<string> {
+  const taskId = accountingIdSchema.safeParse(id);
+  const row = taskId.success ? await dbInternal.postingTask.findFirst({ where: { id: taskId.data, orgId }, select: { id: true } }) : null;
+  if (!row) throw new NotFoundError(TASK_NOT_FOUND);
+  return row.id;
+}
 
 export async function readIncomingAccounting(orgId: string, id: string) {
   return serializeIncomingAccounting(await getIncomingAccounting(orgId, id));
@@ -91,7 +109,7 @@ export async function createManual(orgId: string, raw: unknown, actor: string) {
 }
 
 export async function reverseJournal(orgId: string, entryId: string, raw: unknown, actor: string) {
-  return serializeReversal(await reverseJournalEntry(orgId, accountingIdSchema.parse(entryId), reverseReasonSchema.parse(raw), actor));
+  return serializeReversal(await reverseJournalEntry(orgId, await assertEntryOfOrg(orgId, entryId), reverseReasonSchema.parse(raw), actor));
 }
 
 // ── Perioden (nur lesen und schliessen; Wiederoeffnen und Uebergabe nur in der Oberflaeche) ──
@@ -115,6 +133,12 @@ export async function readClarifications(orgId: string, raw: unknown) {
 }
 
 export async function retryPostingTasks(orgId: string, raw: unknown, actor: string) {
+  const sel = clarifyRetrySchema.parse(raw);
+  if ("ids" in sel) {
+    // Jede Id muss zur Firma gehoeren (sonst 404), nicht still uebergangen werden.
+    const found = await dbInternal.postingTask.count({ where: { orgId, id: { in: sel.ids } } });
+    if (found !== new Set(sel.ids).size) throw new NotFoundError(TASK_NOT_FOUND);
+  }
   return serializeRetryResult(await retryTasks(orgId, clarifyRetrySchema.parse(raw), actor));
 }
 
@@ -123,22 +147,29 @@ export async function addAccountGap(orgId: string, raw: unknown, actor: string) 
 }
 
 export async function resolvePostingTask(orgId: string, taskId: string, raw: unknown, actor: string) {
-  return serializeResolution(await resolveManually(orgId, accountingIdSchema.parse(taskId), clarifyResolveSchema.parse(raw), actor));
+  return serializeResolution(await resolveManually(orgId, await assertTaskOfOrg(orgId, taskId), clarifyResolveSchema.parse(raw), actor));
 }
 
 export async function dismissPostingTask(orgId: string, taskId: string, raw: unknown, actor: string) {
-  return serializeDismissed(await dismissTask(orgId, accountingIdSchema.parse(taskId), clarifyDismissSchema.parse(raw), actor));
+  return serializeDismissed(await dismissTask(orgId, await assertTaskOfOrg(orgId, taskId), clarifyDismissSchema.parse(raw), actor));
 }
 
 export async function previewIstCreditTask(orgId: string, taskId: string) {
-  return serializeIstCreditPreview(await previewIstCredit(orgId, accountingIdSchema.parse(taskId)));
+  return serializeIstCreditPreview(await previewIstCredit(orgId, await assertTaskOfOrg(orgId, taskId)));
 }
 
 export async function confirmIstCreditTask(orgId: string, taskId: string, raw: unknown, actor: string) {
   const { digest } = istCreditConfirmSchema.parse(raw ?? {});
-  return serializeResolution(await confirmIstCredit(orgId, accountingIdSchema.parse(taskId), actor, digest !== undefined ? { digest } : {}));
+  const id = await assertTaskOfOrg(orgId, taskId);
+  try {
+    return serializeResolution(await confirmIstCredit(orgId, id, actor, digest !== undefined ? { digest } : {}));
+  } catch (e) {
+    // Geaenderte Planung gegenueber der Vorschau ist ein Zustandskonflikt (409), keine ungueltige Eingabe.
+    if (e instanceof AccountingError && e.code === "VALIDATION" && e.details.includes("PREVIEW_CHANGED")) throw new AccountingError("TASK_STATE", ["PREVIEW_CHANGED"]);
+    throw e;
+  }
 }
 
 export async function bookTaskNextMonth(orgId: string, taskId: string, actor: string) {
-  return serializeNextMonth(await bookInNextOpenMonth(orgId, accountingIdSchema.parse(taskId), actor));
+  return serializeNextMonth(await bookInNextOpenMonth(orgId, await assertTaskOfOrg(orgId, taskId), actor));
 }

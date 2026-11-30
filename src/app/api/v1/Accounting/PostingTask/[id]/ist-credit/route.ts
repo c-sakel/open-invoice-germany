@@ -29,7 +29,7 @@ export const spec = {
   confirm: {
     path: "/api/v1/Accounting/PostingTask/{id}/ist-credit",
     method: "POST",
-    summary: "Gutschrift nach Zahlung bei Ist-Versteuerung bestätigen und buchen; mit digest aus der Vorschau wird eine geänderte Planung nicht gebucht (PREVIEW_CHANGED). Idempotency-Key ist Pflicht",
+    summary: "Gutschrift nach Zahlung bei Ist-Versteuerung bestätigen und buchen; mit digest aus der Vorschau wird eine geänderte Planung nicht gebucht (409 TASK_STATE, Detail PREVIEW_CHANGED). Idempotency-Key ist Pflicht",
     scope: "write",
     request: { body: istCreditConfirmSchema },
     response: apiDataResponseSchema(postingResolutionSchema),

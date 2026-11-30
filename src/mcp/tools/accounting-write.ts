@@ -25,6 +25,7 @@ import {
   reversePayment,
   saveAllocation,
 } from "@/api/accounting-actions";
+import { POSTING_REASON } from "@/domain/accounting/constants";
 import { clarifyDismissSchema, clarifyListQuerySchema, clarifyMissingAccountSchema, clarifyResolveSchema } from "@/domain/accounting/clarify";
 import { manualEntrySchema, periodCloseSchema } from "@/schemas/accounting";
 import { accountingIdSchema, periodListQuerySchema } from "@/schemas/accounting-api";
@@ -97,8 +98,8 @@ export function registerAccountingWriteTools(server: McpServer, ctx: McpToolsCon
     "record_incoming_payment",
     ...def(
     "Zahlung zu einer Eingangsrechnung erfassen",
-    "Bucht eine Zahlung zur gebuchten Eingangsrechnung: amountCents, skontoCents (Standard 0), paidAt (JJJJ-MM-TT, höchstens morgen), moneyAccountNumber, optional note. idempotencyKey (UUID) macht den Aufruf wiederholbar: gleiche Daten liefern das bisherige Ergebnis (replayed), andere Daten IDEMPOTENCY_CONFLICT. Immer einen Schlüssel mitgeben.",
-    { ...idShape, ...incomingPaymentSchema.shape },
+    "Bucht eine Zahlung zur gebuchten Eingangsrechnung: amountCents, skontoCents (Standard 0), paidAt (JJJJ-MM-TT, höchstens morgen), moneyAccountNumber, optional note. idempotencyKey (UUID) macht den Aufruf wiederholbar: gleiche Daten liefern das bisherige Ergebnis (replayed), andere Daten IDEMPOTENCY_CONFLICT. Der Schlüssel ist Pflicht (MCP hat keinen Wiederholungsschutz über Header).",
+    { ...idShape, ...incomingPaymentSchema.shape, idempotencyKey: incomingPaymentSchema.shape.idempotencyKey.unwrap() },
     (orgId, { id, ...body }) => recordPayment(orgId, id, body, MCP_ACTOR),
   ));
 
@@ -175,7 +176,7 @@ export function registerAccountingWriteTools(server: McpServer, ctx: McpToolsCon
     ...def(
     "Blockierte Buchungsaufgaben erneut versuchen",
     "Setzt blockierte Aufgaben zurück, damit sie erneut gebucht werden: entweder ids (bis 200) oder reason (Grundcode), nie beides.",
-    { ids: z.array(accountingIdSchema).min(1).max(200).optional(), reason: z.string().optional() },
+    { ids: z.array(accountingIdSchema).min(1).max(200).optional(), reason: z.enum(POSTING_REASON.BLOCKED).optional() },
     (orgId, args) => retryPostingTasks(orgId, args, MCP_ACTOR),
   ));
 
@@ -201,7 +202,7 @@ export function registerAccountingWriteTools(server: McpServer, ctx: McpToolsCon
     "confirm_ist_credit",
     ...def(
     "Gutschrift nach Zahlung bei Ist-Versteuerung bestätigen",
-    "Mit preview true nur die Vorschau (Zeilen, Datum, digest), ohne zu buchen. Sonst wird die Buchung bestätigt; mit digest aus der Vorschau wird eine geänderte Planung nicht gebucht (PREVIEW_CHANGED).",
+    "Mit preview true nur die Vorschau (Zeilen, Datum, digest), ohne zu buchen. Sonst wird die Buchung bestätigt; mit digest aus der Vorschau wird eine geänderte Planung nicht gebucht (TASK_STATE, PREVIEW_CHANGED).",
     { ...idShape, preview: z.boolean().optional(), digest: z.string().optional() },
     (orgId, { id, preview, digest }) => (preview === true ? previewIstCreditTask(orgId, id) : confirmIstCreditTask(orgId, id, { digest }, MCP_ACTOR)),
   ));
