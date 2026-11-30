@@ -1,0 +1,416 @@
+/**
+ * Kassenbucheinträge (Schreibpfad, GoBD, § 146 AO): Einnahme/Ausgabe, Storno durch Gegeneintrag.
+ *
+ * `addCashEntry` (Ketten-Retry, eine Transaktion, Sperrreihenfolge Org -> Kassenbuch -> Beleg): Buchhaltung eingeschaltet,
+ * Kassenbuch der Firma (sonst 404) und nicht archiviert, Tag höchstens heute (Berlin) und buchbar; Kategorie nach D8
+ * (`planCashEntry`, Herkunft `CASH`); der Bestand (Journalsaldo des Kassenkontos) darf ab dem Eintragstag an keinem Tag
+ * negativ werden (`CASH_NEGATIVE`, auch bei Rückdatierung). Die laufende Nummer ist max + 1 je Kassenbuch und
+ * lückenlos (ein abgelehnter Versuch rollt zurück). Ein optionaler Beleg (D6) wird mit der Buchung verknüpft
+ * (`bookedEntryId`, `bookingMode CASH`, Brutto = Betrag). Idempotenz: die Id des Eintrags ist SHA-256 über
+ * `<Firma>:<Schlüssel>`; gleicher Inhalt -> `replayed`, abweichend -> `IDEMPOTENCY_CONFLICT`.
+ *
+ * `reverseCashEntry`: Gegeneintrag `REVERSAL` mit neuer Nummer, Journal-Storno nach Spec 3.7, Bestandsprüfung (am Tag des
+ * ursprünglichen Eintrags; ein später verschobenes Storno ist nie strenger), Beleg wird gelöst. Einträge aus der Bank
+ * (`BANK`) nur über die Rücknahme der Bankzuordnung (`ASSIGNMENT_STATE`).
+ *
+ * Schreiben nur über den Transaktions-Client von `dbInternal`.
+ */
+import { createHash } from "node:crypto";
+import type { Prisma } from "@/generated/prisma/client";
+import { dbInternal } from "@/lib/db";
+import { lockOrganization, lockRow } from "@/lib/db-lock";
+import { withChangeLogRetry } from "@/lib/chain-retry";
+import { berlinDateKey, berlinParts } from "@/lib/berlin-time";
+import { appendChangeLog } from "@/domain/audit";
+import { NotFoundError } from "@/domain/errors";
+import { cashEntrySchema, cashReverseSchema } from "@/schemas/bank-accounting";
+import { AccountingError } from "../errors";
+import { cleanJournalText } from "../journal/draft";
+import { reverseJournalEntryWithinTx, writeJournalEntryWithinTx } from "../journal/write";
+import { allocationBlockers, effectiveHeader, INCOMING_DOC_SELECT, INCOMING_ENTITY } from "../incoming/read";
+import { cleanActor, parseOrValidation, resolveNow, type WriteOptions } from "../incoming/allocation";
+import { planDay } from "../posting/bank";
+import { planCashEntry } from "../posting/cash";
+import { effectiveTaxCode, loadCategoryContext } from "../bank/targets/category";
+import { assertAccountingEnabledWithinTx, loadCashBookWithinTx, type CashBookRef } from "./book";
+import { assertCashRunningWithinTx } from "./read";
+import { CASH_ENTRY_NOT_FOUND, CASH_RECEIPT_NOT_FOUND, cashReversalText } from "./texts";
+
+type Tx = Prisma.TransactionClient;
+
+export const CASH_ENTRY_ENTITY = "CASH_ENTRY";
+const TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 } as const;
+
+export type CashDirection = "IN" | "OUT";
+export type CashEntryKind = "CATEGORY" | "BANK" | "COUNT_DIFF" | "REVERSAL";
+
+export interface CashEntryResult {
+  id: string;
+  cashBookId: string;
+  seq: number;
+  /** Berliner Buchungstag (ISO). */
+  date: string;
+  direction: CashDirection;
+  amountCents: number;
+  kind: CashEntryKind;
+  categoryKey: string | null;
+  journalEntryId: string;
+  receiptId: string | null;
+  /** true: gleiche Idempotenz-Id mit gleichem Inhalt schon verbucht, nichts neu geschrieben. */
+  replayed: boolean;
+}
+
+/** Deterministische Id je Firma, Art und Idempotenz-Schlüssel (UUID-Format, ohne Bezug zwischen Firmen). */
+export function cashIdFor(orgId: string, kind: "entry" | "count", idempotencyKey: string): string {
+  const h = createHash("sha256").update(`cash-${kind}:${orgId}:${idempotencyKey}`, "utf8").digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
+}
+
+export function oppositeDirection(d: CashDirection): CashDirection {
+  return d === "IN" ? "OUT" : "IN";
+}
+
+function asDirection(value: string): CashDirection {
+  if (value === "IN" || value === "OUT") return value;
+  throw new AccountingError("VALIDATION");
+}
+
+function asKind(value: string): CashEntryKind {
+  if (value === "CATEGORY" || value === "BANK" || value === "COUNT_DIFF" || value === "REVERSAL") return value;
+  throw new AccountingError("VALIDATION");
+}
+
+/** Bewegung des Kassenkontos: Einnahme positiv, Ausgabe negativ. */
+export function signedDelta(direction: CashDirection, amountCents: number): number {
+  return direction === "IN" ? amountCents : -amountCents;
+}
+
+/** Tag (ISO) höchstens heute nach Berliner Kalendertag, sonst `BOOKING_DATE_INVALID`. */
+export function assertNotFuture(day: string, now: Date): void {
+  const t = berlinParts(now);
+  const today = `${String(t.year).padStart(4, "0")}-${String(t.month).padStart(2, "0")}-${String(t.day).padStart(2, "0")}`;
+  if (day > today) throw new AccountingError("BOOKING_DATE_INVALID");
+}
+
+export async function nextCashSeqWithinTx(tx: Tx, cashBookId: string): Promise<number> {
+  const max = await tx.cashEntry.aggregate({ where: { cashBookId }, _max: { seq: true } });
+  return (max._max.seq ?? 0) + 1;
+}
+
+export interface BookCashEntryParams {
+  orgId: string;
+  book: CashBookRef;
+  id: string;
+  kind: "CATEGORY" | "COUNT_DIFF";
+  day: string;
+  direction: CashDirection;
+  amountCents: number;
+  categoryKey: string;
+  taxCode?: string | undefined;
+  text: string;
+  actor: string;
+  now: Date;
+}
+
+export interface BookedCashEntry {
+  id: string;
+  seq: number;
+  journalEntryId: string;
+  taxCode: string | null;
+}
+
+/** Bucht einen Kategorie-/Differenz-Eintrag: Plan, Bestandsprüfung, Journal, Nummer, Eintrag, ChangeLog. */
+export async function bookCashEntryWithinTx(tx: Tx, p: BookCashEntryParams): Promise<BookedCashEntry> {
+  const { categories, accounts } = await loadCategoryContext(tx, p.orgId);
+  const category = categories.find((c) => c.key === p.categoryKey);
+  const draft = planCashEntry({
+    direction: p.direction,
+    amountCents: p.amountCents,
+    day: p.day,
+    category,
+    ...(p.taxCode !== undefined ? { taxCode: p.taxCode } : {}),
+    cashAccount: p.book.accountNumber,
+    accounts,
+    cashEntryId: p.id,
+    text: p.text,
+  });
+  await assertCashRunningWithinTx(tx, p.orgId, p.book.ledgerAccountId, p.day, signedDelta(p.direction, p.amountCents));
+  const journal = await writeJournalEntryWithinTx(tx, p.orgId, draft, { actor: p.actor, now: p.now });
+  const seq = await nextCashSeqWithinTx(tx, p.book.id);
+  const taxCode = effectiveTaxCode(category, p.taxCode);
+  await tx.cashEntry.create({
+    data: {
+      id: p.id,
+      orgId: p.orgId,
+      cashBookId: p.book.id,
+      seq,
+      entryDate: planDay(p.day),
+      direction: p.direction,
+      amountCents: p.amountCents,
+      kind: p.kind,
+      categoryKey: p.categoryKey,
+      taxCode,
+      text: p.text,
+      journalEntryId: journal.id,
+      createdBy: p.actor,
+    },
+    select: { id: true },
+  });
+  await appendChangeLog(tx, {
+    orgId: p.orgId,
+    entity: CASH_ENTRY_ENTITY,
+    entityId: p.id,
+    action: "CREATE",
+    actor: p.actor,
+    at: p.now,
+    diff: { cashBookId: p.book.id, seq, kind: p.kind, direction: p.direction, amountCents: p.amountCents, categoryKey: p.categoryKey, taxCode, date: p.day, journalEntryId: journal.id },
+  });
+  return { id: p.id, seq, journalEntryId: journal.id, taxCode };
+}
+
+const RECEIPT_ENTITY_ACTION = "LINK";
+
+/** Beleg für die Verknüpfung prüfen (D6): der Firma, ungebucht, buchbar, EUR, Brutto = Betrag, Belegart passend zur Richtung. */
+async function assertReceiptLinkableWithinTx(tx: Tx, orgId: string, receiptId: string, direction: CashDirection, amountCents: number): Promise<void> {
+  const row = await tx.incomingInvoice.findFirst({ where: { id: receiptId, orgId }, select: INCOMING_DOC_SELECT });
+  if (!row) throw new NotFoundError(CASH_RECEIPT_NOT_FOUND);
+  const blockers = allocationBlockers(true, row);
+  if (blockers[0] !== undefined) throw new AccountingError(blockers[0]);
+  const header = effectiveHeader(row);
+  if (header.currency !== null && header.currency !== "EUR") throw new AccountingError("CURRENCY_UNSUPPORTED");
+  if (header.grossCents === null || header.grossCents !== amountCents) throw new AccountingError("RECEIPT_AMOUNT_MISMATCH");
+  // Ausgabe = Rechnung/Quittung/Eigenbeleg, Einnahme = Gutschrift des Lieferanten.
+  if ((row.docType === "CREDIT_NOTE") !== (direction === "IN")) throw new AccountingError("VALIDATION");
+}
+
+async function linkReceiptWithinTx(tx: Tx, p: { orgId: string; receiptId: string; journalEntryId: string; cashEntryId: string; actor: string; now: Date }): Promise<void> {
+  const upd = await tx.incomingInvoice.updateMany({
+    where: { id: p.receiptId, orgId: p.orgId, bookedEntryId: null },
+    data: { bookedEntryId: p.journalEntryId, bookedAt: p.now, bookedBy: p.actor, bookingMode: "CASH" },
+  });
+  if (upd.count !== 1) throw new AccountingError("INCOMING_BOOKED");
+  await appendChangeLog(tx, {
+    orgId: p.orgId,
+    entity: INCOMING_ENTITY,
+    entityId: p.receiptId,
+    action: RECEIPT_ENTITY_ACTION,
+    actor: p.actor,
+    at: p.now,
+    diff: { mode: "CASH", cashEntryId: p.cashEntryId, journalEntryId: p.journalEntryId },
+  });
+}
+
+/** Gespeicherter Eintrag -> Ergebnis. */
+function toResult(
+  e: { id: string; cashBookId: string; seq: number; entryDate: Date; direction: string; amountCents: number; kind: string; categoryKey: string | null; journalEntryId: string },
+  receiptId: string | null,
+  replayed: boolean,
+): CashEntryResult {
+  return {
+    id: e.id,
+    cashBookId: e.cashBookId,
+    seq: e.seq,
+    date: berlinDateKey(e.entryDate),
+    direction: asDirection(e.direction),
+    amountCents: e.amountCents,
+    kind: asKind(e.kind),
+    categoryKey: e.categoryKey,
+    journalEntryId: e.journalEntryId,
+    receiptId,
+    replayed,
+  };
+}
+
+const ENTRY_SELECT = {
+  id: true,
+  cashBookId: true,
+  seq: true,
+  entryDate: true,
+  direction: true,
+  amountCents: true,
+  kind: true,
+  categoryKey: true,
+  taxCode: true,
+  text: true,
+  journalEntryId: true,
+  reversesCashEntryId: true,
+  journalEntry: { select: { reason: true, incomingBooked: { select: { id: true } } } },
+} as const satisfies Prisma.CashEntrySelect;
+
+export async function addCashEntry(orgId: string, raw: unknown, actor: string, options: WriteOptions = {}): Promise<CashEntryResult> {
+  const input = parseOrValidation(() => cashEntrySchema.parse(raw));
+  const who = cleanActor(actor);
+  const now = resolveNow(options);
+  const id = cashIdFor(orgId, "entry", input.idempotencyKey);
+  // Prüfung des Tages ohne Datenbank (Format, Kalender): ungültiges Datum -> VALIDATION.
+  planDay(input.date);
+
+  return withChangeLogRetry(() =>
+    dbInternal.$transaction(async (tx) => {
+      await lockOrganization(tx, orgId);
+      await assertAccountingEnabledWithinTx(tx, orgId);
+      await lockRow(tx, "CashBook", input.cashBookId, orgId);
+      const book = await loadCashBookWithinTx(tx, orgId, input.cashBookId);
+      if (input.receiptId !== undefined) await lockRow(tx, "IncomingInvoice", input.receiptId, orgId);
+
+      const existing = await tx.cashEntry.findFirst({ where: { id, orgId }, select: ENTRY_SELECT });
+      if (existing) {
+        const { categories } = await loadCategoryContext(tx, orgId);
+        const category = categories.find((c) => c.key === input.categoryKey);
+        const same =
+          existing.cashBookId === book.id &&
+          existing.kind === "CATEGORY" &&
+          berlinDateKey(existing.entryDate) === input.date &&
+          existing.direction === input.direction &&
+          existing.amountCents === input.amountCents &&
+          existing.categoryKey === input.categoryKey &&
+          existing.text === input.text &&
+          existing.taxCode === effectiveTaxCode(category, input.taxCode) &&
+          (existing.journalEntry.incomingBooked?.id ?? null) === (input.receiptId ?? null);
+        if (!same) throw new AccountingError("IDEMPOTENCY_CONFLICT");
+        return toResult(existing, existing.journalEntry.incomingBooked?.id ?? null, true);
+      }
+
+      if (book.archived) throw new AccountingError("CASH_BOOK_ARCHIVED");
+      assertNotFuture(input.date, now);
+      if (input.receiptId !== undefined) await assertReceiptLinkableWithinTx(tx, orgId, input.receiptId, input.direction, input.amountCents);
+
+      const booked = await bookCashEntryWithinTx(tx, {
+        orgId,
+        book,
+        id,
+        kind: "CATEGORY",
+        day: input.date,
+        direction: input.direction,
+        amountCents: input.amountCents,
+        categoryKey: input.categoryKey,
+        taxCode: input.taxCode,
+        text: input.text,
+        actor: who,
+        now,
+      });
+      if (input.receiptId !== undefined) {
+        await linkReceiptWithinTx(tx, { orgId, receiptId: input.receiptId, journalEntryId: booked.journalEntryId, cashEntryId: id, actor: who, now });
+      }
+      return {
+        id,
+        cashBookId: book.id,
+        seq: booked.seq,
+        date: input.date,
+        direction: input.direction,
+        amountCents: input.amountCents,
+        kind: "CATEGORY",
+        categoryKey: input.categoryKey,
+        journalEntryId: booked.journalEntryId,
+        receiptId: input.receiptId ?? null,
+        replayed: false,
+      };
+    }, TX_OPTIONS),
+  );
+}
+
+export async function reverseCashEntry(orgId: string, raw: unknown, actor: string, options: WriteOptions = {}): Promise<CashEntryResult> {
+  const input = parseOrValidation(() => cashReverseSchema.parse(raw));
+  const who = cleanActor(actor);
+  const now = resolveNow(options);
+  const revId = cashIdFor(orgId, "entry", input.idempotencyKey);
+
+  return withChangeLogRetry(() =>
+    dbInternal.$transaction(async (tx) => {
+      await lockOrganization(tx, orgId);
+      await assertAccountingEnabledWithinTx(tx, orgId);
+      const head = await tx.cashEntry.findFirst({ where: { id: input.cashEntryId, orgId }, select: { cashBookId: true } });
+      if (!head) throw new NotFoundError(CASH_ENTRY_NOT_FOUND);
+      await lockRow(tx, "CashBook", head.cashBookId, orgId);
+      const book = await loadCashBookWithinTx(tx, orgId, head.cashBookId);
+
+      const existing = await tx.cashEntry.findFirst({ where: { id: revId, orgId }, select: ENTRY_SELECT });
+      if (existing) {
+        if (existing.kind !== "REVERSAL" || existing.reversesCashEntryId !== input.cashEntryId || existing.journalEntry.reason !== cleanJournalText(input.reason)) {
+          throw new AccountingError("IDEMPOTENCY_CONFLICT");
+        }
+        return toResult(existing, null, true);
+      }
+
+      const orig = await tx.cashEntry.findFirst({
+        where: { id: input.cashEntryId, orgId },
+        select: { id: true, seq: true, direction: true, amountCents: true, kind: true, categoryKey: true, taxCode: true, journalEntryId: true, journalEntry: { select: { bookingDate: true } }, reversedBy: { select: { id: true } } },
+      });
+      if (!orig) throw new NotFoundError(CASH_ENTRY_NOT_FOUND);
+      if (orig.kind === "REVERSAL") throw new AccountingError("REVERSAL_OF_REVERSAL");
+      if (orig.reversedBy !== null) throw new AccountingError("ALREADY_REVERSED");
+      if (orig.kind === "BANK") throw new AccountingError("ASSIGNMENT_STATE");
+      if (book.archived) throw new AccountingError("CASH_BOOK_ARCHIVED");
+
+      const origDirection = asDirection(orig.direction);
+      const direction = oppositeDirection(origDirection);
+      await assertCashRunningWithinTx(tx, orgId, book.ledgerAccountId, berlinDateKey(orig.journalEntry.bookingDate), signedDelta(direction, orig.amountCents));
+      const reversal = await reverseJournalEntryWithinTx(tx, orgId, orig.journalEntryId, { actor: who, now, reason: input.reason });
+      const seq = await nextCashSeqWithinTx(tx, book.id);
+      await tx.cashEntry.create({
+        data: {
+          id: revId,
+          orgId,
+          cashBookId: book.id,
+          seq,
+          entryDate: reversal.bookingDate,
+          direction,
+          amountCents: orig.amountCents,
+          kind: "REVERSAL",
+          categoryKey: orig.categoryKey,
+          taxCode: orig.taxCode,
+          text: cashReversalText(orig.seq),
+          journalEntryId: reversal.id,
+          reversesCashEntryId: orig.id,
+          createdBy: who,
+        },
+        select: { id: true },
+      });
+      const released = await releaseReceiptsWithinTx(tx, orgId, orig.journalEntryId);
+      await appendChangeLog(tx, {
+        orgId,
+        entity: CASH_ENTRY_ENTITY,
+        entityId: revId,
+        action: "REVERSE",
+        actor: who,
+        at: now,
+        diff: {
+          cashBookId: book.id,
+          seq,
+          reversesCashEntryId: orig.id,
+          reversesSeq: orig.seq,
+          direction,
+          amountCents: orig.amountCents,
+          categoryKey: orig.categoryKey,
+          journalEntryId: reversal.id,
+          bookingDate: berlinDateKey(reversal.bookingDate),
+          shifted: reversal.shifted,
+          unlinkedReceiptIds: released,
+          reason: input.reason,
+        },
+      });
+      return {
+        id: revId,
+        cashBookId: book.id,
+        seq,
+        date: berlinDateKey(reversal.bookingDate),
+        direction,
+        amountCents: orig.amountCents,
+        kind: "REVERSAL",
+        categoryKey: orig.categoryKey,
+        journalEntryId: reversal.id,
+        receiptId: null,
+        replayed: false,
+      };
+    }, TX_OPTIONS),
+  );
+}
+
+/** Löst die mit der Buchung verknüpften Belege (D6); liefert deren Ids. */
+export async function releaseReceiptsWithinTx(tx: Tx, orgId: string, journalEntryId: string): Promise<string[]> {
+  const linked = await tx.incomingInvoice.findMany({ where: { orgId, bookedEntryId: journalEntryId, bookingMode: "CASH" }, select: { id: true } });
+  if (linked.length > 0) {
+    await tx.incomingInvoice.updateMany({ where: { orgId, id: { in: linked.map((l) => l.id) }, bookedEntryId: journalEntryId }, data: { bookedEntryId: null, bookingMode: null } });
+  }
+  return linked.map((l) => l.id);
+}

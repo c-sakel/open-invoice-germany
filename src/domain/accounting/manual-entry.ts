@@ -13,6 +13,8 @@
  * erscheint wieder unter "Buchungen klaeren". Alle anderen Herkuenfte -> ORIGIN_NOT_REVERSIBLE (Korrektur ueber den Beleg). Das Datum folgt
  * der Periodenregel des Journal-Dienstes (geschlossener Monat -> 1. des naechsten offenen Monats).
  *
+ * Das Konto eines Kassenbuchs wird nie von Hand bebucht (`CASH_VIA_CASHBOOK`).
+ *
  * Beides nur bei eingerichteter UND eingeschalteter Buchhaltung. Sperrreihenfolge: Org-Sperre zuerst, dann alles weitere.
  */
 import { z, ZodError } from "zod";
@@ -115,6 +117,15 @@ async function loadContext(tx: Prisma.TransactionClient, orgId: string): Promise
     accounts.push({ number: a.number, kind, systemKey: a.systemKey, archived: a.archived });
   }
   return { categories, accounts };
+}
+
+/** Das Konto eines Kassenbuchs wird nur über das Kassenbuch bebucht (D11); ohne Kassenbuch bleibt das Kassenkonto frei. */
+async function assertNoCashAccountWithinTx(tx: Prisma.TransactionClient, orgId: string, numbers: readonly number[]): Promise<void> {
+  const cash = await tx.ledgerAccount.findFirst({
+    where: { orgId, number: { in: [...numbers] }, cashBook: { isNot: null } },
+    select: { id: true },
+  });
+  if (cash) throw new AccountingError("CASH_VIA_CASHBOOK");
 }
 
 /** Vergleichbare Fassung einer Buchung (ohne Nummer, Zeitstempel, Ids). */
@@ -226,6 +237,7 @@ export async function createManualEntry(orgId: string, raw: unknown, actor: stri
         };
       }
 
+      await assertNoCashAccountWithinTx(tx, orgId, input.mode === "ACCOUNTS" ? [input.debitAccount, input.creditAccount] : [input.moneyAccountNumber]);
       const draft = planManualEntry(input, { ...ctx, taxation });
       const r = await writeJournalEntryWithinTx(tx, orgId, draft, { actor: who, now });
       return { id: r.id, fiscalYear: r.fiscalYear, seq: r.seq, originKey: r.originKey, totalCents: r.totalCents, bookingDate: r.bookingDate, replayed: false };
