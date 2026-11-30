@@ -364,11 +364,12 @@ describe("Sperren und Geldkonten", () => {
     const { incomingId } = await booked();
     expect(await code(recordIncomingPayment(o.orgId, incomingId, { amountCents: 100, paidAt: "2463-04-09", moneyAccountNumber: cashAccount }, "tester", { now: NOW }))).toBe("CASH_VIA_CASHBOOK");
 
-    for (const p of [
-      bookIncomingInvoice(o.orgId, unbooked, { mode: "PAID", moneyAccountNumber: o.bank }, "tester", { now: NOW }),
-      recordIncomingPayment(o.orgId, incomingId, { amountCents: 100, paidAt: "2463-04-09", moneyAccountNumber: o.bank }, "tester", { now: NOW }),
+    // Nacheinander starten: ein schon laufendes zweites Promise würde vor dem Abfangen abgelehnt (Unhandled Rejection).
+    for (const run of [
+      () => bookIncomingInvoice(o.orgId, unbooked, { mode: "PAID", moneyAccountNumber: o.bank }, "tester", { now: NOW }),
+      () => recordIncomingPayment(o.orgId, incomingId, { amountCents: 100, paidAt: "2463-04-09", moneyAccountNumber: o.bank }, "tester", { now: NOW }),
     ]) {
-      const e = await p.then(
+      const e = await run().then(
         () => null,
         (err: unknown) => err,
       );
