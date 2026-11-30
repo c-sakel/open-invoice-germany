@@ -31,7 +31,7 @@ export const POST = withApi((_req, ctx): Promise<NextResponse> =>
   withBankImportErrors(async () => {
     const input = bankImportInputSchema.parse(ctx.body);
     const bytes = decodeBase64Strict(input.contentBase64, MAX_CAMT_BYTES);
-    const result = await importBankStatement(ctx.orgId, bytes, { actor: ctx.actor, source: "API", fileName: input.fileName, dryRun: input.dryRun });
+    const result = await importBankStatement(ctx.orgId, bytes, { actor: ctx.actor, source: "API", fileName: input.fileName, dryRun: input.dryRun, mode: input.mode });
     return apiData(serializeBankImportResult(result), result.status === "imported" ? 201 : 200);
   }),
 { scope: "write", maxBodyBytes: BANK_IMPORT_MAX_BODY_BYTES });

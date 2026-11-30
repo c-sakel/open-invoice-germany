@@ -2,12 +2,15 @@
  * Kontoabruf: manueller und automatischer Abruf, Zeitraum, Banksperre-Schutz, Job, Benachrichtigungen. Testjahr 2254.
  * Nie ein echtes Netz: das Bankprotokoll ist durch eine Attrappe ersetzt.
  */
+import { promises as fsp } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { dbInternal, prisma } from "@/lib/db";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { decryptSecret, FINTS_BANKINFO_PURPOSE } from "@/lib/crypto/secrets";
 import { FintsError, type FintsClient } from "@/lib/fints/client";
-import { NotFoundError } from "@/domain/errors";
+import { NotFoundError, ValidationError } from "@/domain/errors";
 import { createBankConnection, selectAccounts, setAutoEnabled, setStoredPin } from "@/domain/bank-fetch/connections";
 import { saveBankFetchSettings } from "@/domain/bank-fetch/settings";
 import { connectBankConnection } from "@/domain/bank-fetch/setup";
@@ -17,6 +20,7 @@ import { sweepSessions } from "@/domain/bank-fetch/sessions";
 import { sweepFetchSessions } from "@/domain/bank-fetch/run";
 import { runScheduledJobs } from "@/domain/scheduler/runner";
 import { camtDone, camtResult, decoupledChallenge, done, FakeFintsClient, syncResult } from "../helpers/fake-fints-client";
+import { buildCamt } from "../helpers/camt-builder";
 import { camtDocument, FINTS_BLZ, FINTS_IBAN, FINTS_IBAN_2, FINTS_OTHER_IBAN, FINTS_PRODUCT_ID, FINTS_URL, FINTS_USER } from "../helpers/fints-fixtures";
 
 const holder = vi.hoisted(() => ({ client: null as unknown as FintsClient }));
@@ -551,5 +555,74 @@ describe("Ausgaben ohne Geheimnisse", () => {
     const summaryRows = await dbInternal.schedulerRun.findMany({ where: { job: "bank-fetch" }, select: { summaryJson: true } });
     expect(summaryRows.length).toBeGreaterThan(0);
     expect(camtResult([]).bytes).toBe(0);
+  });
+});
+
+describe("Nachlese per Kontoabruf ab Buchfuehrungsbeginn", () => {
+  let tmp = "";
+  let prevDir: string | undefined;
+  beforeAll(async () => {
+    tmp = await fsp.mkdtemp(path.join(os.tmpdir(), "fetch-supp-"));
+    prevDir = process.env.ARCHIVE_DIR;
+    process.env.ARCHIVE_DIR = path.join(tmp, "archiv");
+  });
+  afterAll(async () => {
+    if (prevDir === undefined) delete process.env.ARCHIVE_DIR;
+    else process.env.ARCHIVE_DIR = prevDir;
+    await fsp.rm(tmp, { recursive: true, force: true });
+  });
+
+  /** Belastung eines Kontos (nur bei eingeschalteter Buchhaltung uebernommen). */
+  const debitDoc = (iban: string, ref: string): string =>
+    buildCamt({ format: "052", version: 8, iban, entries: [{ date: "2254-01-20", direction: "DBIT", txs: [{ amountCents: 4900, name: "Lieferant GmbH", remittance: ref, endToEndId: `E2E-${ref}` }] }] });
+
+  it("Startdatum vor dem Buchfuehrungsbeginn wird abgelehnt, vor dem Bankkontakt", async () => {
+    const { orgId, id } = await mkReady("NachleseVor", { auto: false });
+    // 15.01.2254 Berliner Mitternacht = 14.01. 23:00 UTC
+    await dbInternal.accountingSettings.create({ data: { orgId, enabled: true, bookkeepingStart: new Date("2254-01-14T23:00:00.000Z") }, select: { id: true } });
+    fake.fetches.length = 0;
+    await expect(startManualFetch(orgId, id, { from: "2254-01-14" }, actor, t(2))).rejects.toBeInstanceOf(ValidationError);
+    expect(fake.fetches).toHaveLength(0);
+    expect(await dbInternal.bankConnection.findUniqueOrThrow({ where: { id }, select: { leaseUntil: true } })).toMatchObject({ leaseUntil: null });
+  });
+
+  it("Abruf ab dem Beginn liefert aeltere Belastungen (Nachlese), der Abrufstand bleibt unveraendert", async () => {
+    const { orgId, id } = await mkReady("NachleseAb", { auto: false });
+    const before = await dbInternal.bankConnectionAccount.findMany({ where: { connectionId: id }, select: { id: true, lastFetchedTo: true }, orderBy: { id: "asc" } });
+    await dbInternal.accountingSettings.create({ data: { orgId, enabled: true, bookkeepingStart: new Date("2254-01-14T23:00:00.000Z") }, select: { id: true } });
+    fake.fetches.length = 0;
+    fake.camtAnswers.push(camtDone([debitDoc(FINTS_IBAN_2, "nl-b")]), camtDone([debitDoc(FINTS_IBAN, "nl-a")]));
+    const runs = done_(await startManualFetch(orgId, id, { from: "2254-01-15" }, actor, t(2)));
+    expect(runs.every((r) => r.result === "OK" && r.importedCount === 1)).toBe(true);
+    expect(fake.fetches.map((f) => f.from)).toEqual(["2254-01-15", "2254-01-15"]);
+    const debits = await dbInternal.bankTransaction.findMany({ where: { orgId, direction: "DBIT" }, select: { status: true, kind: true } });
+    expect(debits).toEqual([
+      { status: "OPEN", kind: "REGULAR" },
+      { status: "OPEN", kind: "REGULAR" },
+    ]);
+    const imports = await dbInternal.bankStatementImport.findMany({ where: { orgId, mode: "SUPPLEMENT" }, select: { debitsIncluded: true, sourceSha256: true } });
+    expect(imports).toHaveLength(2);
+    expect(imports.every((i) => i.debitsIncluded && i.sourceSha256 !== null)).toBe(true);
+    const after = await dbInternal.bankConnectionAccount.findMany({ where: { connectionId: id }, select: { id: true, lastFetchedTo: true }, orderBy: { id: "asc" } });
+    expect(after).toEqual(before);
+    expect(after.every((a) => a.lastFetchedTo !== null && berlinDateKey(a.lastFetchedTo) === "2254-03-01")).toBe(true);
+  });
+
+  it("derselbe Abruf noch einmal: nichts Neues", async () => {
+    const { orgId, id } = await mkReady("NachleseNochmal", { auto: false });
+    await dbInternal.accountingSettings.create({ data: { orgId, enabled: true, bookkeepingStart: new Date("2254-01-14T23:00:00.000Z") }, select: { id: true } });
+    for (let i = 2; i <= 4; i += 2) {
+      fake.camtAnswers.push(camtDone([debitDoc(FINTS_IBAN_2, "nl2-b")]), camtDone([debitDoc(FINTS_IBAN, "nl2-a")]));
+      const runs = done_(await startManualFetch(orgId, id, { from: "2254-01-15" }, actor, t(i)));
+      expect(runs.reduce((n, r) => n + r.importedCount, 0)).toBe(i === 2 ? 2 : 0);
+    }
+    expect(await dbInternal.bankTransaction.count({ where: { orgId, direction: "DBIT" } })).toBe(2);
+  });
+
+  it("ohne Buchhaltung bleibt der manuelle Abruf mit Startdatum unveraendert (kein Nachlese-Import)", async () => {
+    const { orgId, id } = await mkReady("NachleseAus", { auto: false });
+    pushBoth("nl-aus");
+    done_(await startManualFetch(orgId, id, { from: "2254-01-01" }, actor, t(2)));
+    expect(await dbInternal.bankStatementImport.count({ where: { orgId, mode: "SUPPLEMENT" } })).toBe(0);
   });
 });

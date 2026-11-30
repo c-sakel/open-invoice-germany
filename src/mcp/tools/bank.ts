@@ -77,7 +77,7 @@ export function registerBankTools(server: McpServer, ctx: McpToolsContext): void
         const org = await ctx.requireOrg();
         const input = bankImportInputSchema.parse(args);
         const bytes = decodeBase64Strict(input.contentBase64, MCP_BANK_IMPORT_MAX_BYTES);
-        const result = await importBankStatement(org.id, bytes, { actor: MCP_ACTOR, source: "MCP", fileName: input.fileName, dryRun: input.dryRun });
+        const result = await importBankStatement(org.id, bytes, { actor: MCP_ACTOR, source: "MCP", fileName: input.fileName, dryRun: input.dryRun, mode: input.mode });
         return json(serializeBankImportResult(result));
       } catch (e) {
         return bankFailure(ctx, e);
