@@ -73,7 +73,7 @@ export const ACCOUNTING_ERROR_MESSAGES: Readonly<Record<AccountingErrorCode, str
   PERIOD_CLOSED: "Die Buchungsperiode ist abgeschlossen.",
   PERIOD_NOT_CLOSED: "Die Buchungsperiode ist nicht abgeschlossen.",
   PERIOD_OPEN_TASKS: "In der Buchungsperiode gibt es noch offene Buchungsaufgaben.",
-  PERIOD_ORDER: "Perioden können nur in zeitlicher Reihenfolge abgeschlossen bzw. wieder geöffnet werden.",
+  PERIOD_ORDER: "Perioden können nur in zeitlicher Reihenfolge abgeschlossen werden.",
   PERIOD_NOT_ENDED: "Die Buchungsperiode ist noch nicht beendet.",
   SUPPLEMENT_REQUIRED: "Für eine bereits übergebene Periode ist ein Nachtrag erforderlich.",
   NO_OPEN_PERIOD: "Es gibt keine offene Buchungsperiode für dieses Datum.",

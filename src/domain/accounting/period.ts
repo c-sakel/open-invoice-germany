@@ -79,7 +79,7 @@ interface TaskBucket {
 }
 
 /** Offene (PENDING/BLOCKED) Buchungsaufgaben mit Berliner Monat der Quelle (Rechnung issueDate, Zahlung paidAt). */
-async function openTaskBuckets(client: Client, orgId: string): Promise<TaskBucket[]> {
+async function openTaskBuckets(client: Client, orgId: string): Promise<{ buckets: TaskBucket[]; unresolved: number }> {
   const tasks = await client.postingTask.findMany({
     where: { orgId, status: { in: ["PENDING", "BLOCKED"] } },
     select: { origin: true, originId: true, status: true },
@@ -96,13 +96,17 @@ async function openTaskBuckets(client: Client, orgId: string): Promise<TaskBucke
     for (const r of rows) dates.set(`PAYMENT:${r.id}`, r.paidAt);
   }
   const out: TaskBucket[] = [];
+  let unresolved = 0;
   for (const t of tasks) {
     const date = dates.get(`${t.origin}:${t.originId}`);
-    if (!date) continue;
+    if (!date) {
+      unresolved += 1; // Quelle nicht aufloesbar: nicht still ignorieren (Schliessen faellt sicher aus)
+      continue;
+    }
     const { year, month } = berlinParts(date);
     out.push({ status: t.status === "BLOCKED" ? "BLOCKED" : "PENDING", year, month });
   }
-  return out;
+  return { buckets: out, unresolved };
 }
 
 /** Zahl ungebuchter Belege je Berliner Monat des Jahres (Index 0..11). Ab Buchfuehrungsbeginn, ohne Entwuerfe/Abgelehnte. */
@@ -118,8 +122,13 @@ async function unbookedPerMonth(client: Client, orgId: string, year: number, sta
   });
   if (invoices.length > 0) {
     const booked = new Set<string>();
-    const entries = await client.journalEntry.findMany({ where: { orgId, origin: "INVOICE", reversesEntryId: null }, select: { originId: true } });
-    for (const e of entries) if (e.originId) booked.add(e.originId);
+    for (const ids of chunks(invoices.map((i) => i.id))) {
+      const entries = await client.journalEntry.findMany({
+        where: { orgId, origin: "INVOICE", reversesEntryId: null, originId: { in: ids } },
+        select: { originId: true },
+      });
+      for (const e of entries) if (e.originId) booked.add(e.originId);
+    }
     for (const inv of invoices) {
       if (booked.has(inv.id)) continue;
       counts[berlinParts(inv.issueDate).month - 1] += 1;
@@ -171,7 +180,7 @@ export async function listPeriods(orgId: string, input: { year: number }): Promi
   const settings = await dbInternal.accountingSettings.findUnique({ where: { orgId }, select: { bookkeepingStart: true } });
   const rows: PeriodRow[] = await dbInternal.accountingPeriod.findMany({ where: { orgId, year }, select: PERIOD_SELECT });
   const byMonth = new Map(rows.map((r) => [r.month, r]));
-  const buckets = (await openTaskBuckets(dbInternal, orgId)).filter((b) => b.year === year);
+  const buckets = (await openTaskBuckets(dbInternal, orgId)).buckets.filter((b) => b.year === year);
   const unbooked = await unbookedPerMonth(dbInternal, orgId, year, settings?.bookkeepingStart ?? null);
   const out: PeriodView[] = [];
   for (let month = 1; month <= 12; month += 1) {
@@ -237,10 +246,11 @@ export async function closePeriod(orgId: string, year: number, month: number, ac
         if (!closed.has(i)) throw new AccountingError("PERIOD_ORDER");
       }
 
-      const inMonth = (await openTaskBuckets(tx, orgId)).filter((b) => b.year === input.year && b.month === input.month);
-      if (inMonth.length > 0) {
+      const { buckets, unresolved } = await openTaskBuckets(tx, orgId);
+      const inMonth = buckets.filter((b) => b.year === input.year && b.month === input.month);
+      if (inMonth.length > 0 || unresolved > 0) {
         const blocked = inMonth.filter((b) => b.status === "BLOCKED").length;
-        throw new AccountingError("PERIOD_OPEN_TASKS", [`OPEN_TASKS:${inMonth.length}`, `BLOCKED_TASKS:${blocked}`]);
+        throw new AccountingError("PERIOD_OPEN_TASKS", [`OPEN_TASKS:${inMonth.length}`, `BLOCKED_TASKS:${blocked}`, `UNRESOLVED_TASKS:${unresolved}`]);
       }
 
       const unbooked = (await unbookedPerMonth(tx, orgId, input.year, settings.bookkeepingStart))[input.month - 1] ?? 0;
@@ -309,7 +319,7 @@ export async function reopenPeriod(
         action: "REOPEN",
         actor: who,
         at: now,
-        diff: { year: v.year, month: v.month, reason: v.reason, supplement: v.supplement },
+        diff: { year: v.year, month: v.month, reason: v.reason, supplement: handedOver },
       });
     }),
   );

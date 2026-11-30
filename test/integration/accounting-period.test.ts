@@ -70,7 +70,7 @@ describe("Perioden schliessen", () => {
         details = e.details;
       }
     }
-    expect(details).toEqual(["OPEN_TASKS:1", "BLOCKED_TASKS:1"]);
+    expect(details).toEqual(["OPEN_TASKS:1", "BLOCKED_TASKS:1", "UNRESOLVED_TASKS:0"]);
     await dbInternal.postingTask.update({ where: { id: t?.id ?? "" }, data: { status: "SKIPPED" }, select: { id: true } });
     const r = await close(o.orgId, 3);
     expect(r).toMatchObject({ year: 2441, month: 3, unbookedDocuments: 1 }); // Rechnung ohne Buchung: nur Hinweis
@@ -148,6 +148,33 @@ describe("Perioden wieder oeffnen und uebergeben", () => {
     await close(a, 1);
     expect(await code(reopenPeriod(b, 2441, 1, { reason: "Korrektur der Belege", supplement: false }, "tester", { now: NOW }))).toBe("PERIOD_NOT_CLOSED");
     expect((await listPeriods(b, { year: 2441 }))[0]?.status).toBe("OPEN");
+  });
+});
+
+describe("Aufgaben ohne aufloesbare Quelle und Eingangsbelege", () => {
+  it("Aufgabe mit unbekannter Quelle blockiert das Schliessen (fail-closed)", async () => {
+    const o = await plainOrg("Periode Quelle");
+    await dbInternal.postingTask.create({ data: { orgId: o, origin: "INVOICE", originId: "gibt-es-nicht", createdBy: "t" }, select: { id: true } });
+    let details: readonly string[] = [];
+    try {
+      await close(o, 1);
+    } catch (e) {
+      if (e instanceof AccountingError) details = e.code === "PERIOD_OPEN_TASKS" ? e.details : [e.code];
+    }
+    expect(details).toContain("UNRESOLVED_TASKS:1");
+  });
+
+  it("Eingangsrechnung ohne Buchung zaehlt als ungebucht, gebuchte/abgelehnte nicht", async () => {
+    const o = await plainOrg("Periode Eingang");
+    const base = {
+      orgId: o, receivedAt: D(5, 3), channel: "UPLOAD", originalFileName: "r.pdf", originalMime: "application/pdf", originalSize: 1,
+      originalPath: "x/r.pdf", kind: "OTHER", createdBy: "t", issueDate: D(5, 2),
+    };
+    const make = (n: string, status: string) =>
+      dbInternal.incomingInvoice.create({ data: { ...base, originalSha256: n.repeat(64), status }, select: { id: true } });
+    await make("a", "NEW");
+    await make("b", "REJECTED");
+    expect((await listPeriods(o, { year: 2441 }))[4]?.unbookedDocuments).toBe(1);
   });
 });
 
