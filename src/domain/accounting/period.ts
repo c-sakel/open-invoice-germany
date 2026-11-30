@@ -1,0 +1,348 @@
+/**
+ * Buchungsperioden (Berliner Kalendermonate): schliessen (der Reihe nach), wieder oeffnen (Pflichtgrund, Nachtrag bei
+ * uebergebenem Monat) und an die Kanzlei uebergeben. Jede Aenderung laeuft unter der Org-Sperre in einer Transaktion
+ * und schreibt einen ChangeLog-Eintrag `ACCOUNTING_PERIOD` (CLOSE | REOPEN | HANDOVER). Schreiben nur ueber dbInternal
+ * (der geschuetzte Client sperrt AccountingPeriod). Ein Monat ohne Zeile gilt als offen.
+ */
+import { ZodError } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
+import { dbInternal } from "@/lib/db";
+import { lockOrganization } from "@/lib/db-lock";
+import { withChangeLogRetry } from "@/lib/chain-retry";
+import { berlinMidnight, berlinParts } from "@/lib/berlin-time";
+import { appendChangeLog } from "@/domain/audit";
+import { periodCloseSchema, periodReopenSchema } from "@/schemas/accounting";
+import { AccountingError } from "./errors";
+
+export const PERIOD_ENTITY = "ACCOUNTING_PERIOD";
+
+export interface PeriodView {
+  year: number;
+  month: number;
+  status: "OPEN" | "CLOSED";
+  closedAt: Date | null;
+  closedBy: string | null;
+  reopenedAt: Date | null;
+  reopenedBy: string | null;
+  reopenReason: string | null;
+  handedOverAt: Date | null;
+  handedOverBy: string | null;
+  supplementOpen: boolean;
+  /** Buchungsaufgaben PENDING mit Quelldatum im Monat. */
+  openTasks: number;
+  /** Buchungsaufgaben BLOCKED mit Quelldatum im Monat. */
+  blockedTasks: number;
+  /** Belege (Rechnung/Eingangsrechnung) mit Belegdatum im Monat ohne Buchung. */
+  unbookedDocuments: number;
+}
+
+export interface ClosePeriodResult {
+  year: number;
+  month: number;
+  /** Hinweis: ungebuchte Belege im Monat (verhindern das Schliessen nicht). */
+  unbookedDocuments: number;
+}
+
+interface Options {
+  now?: Date;
+}
+
+type Client = Prisma.TransactionClient;
+
+const ID_CHUNK = 500;
+
+function cleanActor(actor: string): string {
+  const a = actor.trim();
+  if (a.length === 0 || a.length > 200) throw new AccountingError("VALIDATION");
+  return a;
+}
+
+function assertNow(now: Date): void {
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new AccountingError("VALIDATION");
+}
+
+function monthIndex(year: number, month: number): number {
+  return year * 12 + (month - 1);
+}
+
+function chunks<T>(items: readonly T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += ID_CHUNK) out.push(items.slice(i, i + ID_CHUNK));
+  return out;
+}
+
+interface TaskBucket {
+  status: "PENDING" | "BLOCKED";
+  /** Berliner Monat des Quelldatums. */
+  year: number;
+  month: number;
+}
+
+/** Offene (PENDING/BLOCKED) Buchungsaufgaben mit Berliner Monat der Quelle (Rechnung issueDate, Zahlung paidAt). */
+async function openTaskBuckets(client: Client, orgId: string): Promise<TaskBucket[]> {
+  const tasks = await client.postingTask.findMany({
+    where: { orgId, status: { in: ["PENDING", "BLOCKED"] } },
+    select: { origin: true, originId: true, status: true },
+  });
+  const invoiceIds = tasks.filter((t) => t.origin === "INVOICE").map((t) => t.originId);
+  const paymentIds = tasks.filter((t) => t.origin === "PAYMENT").map((t) => t.originId);
+  const dates = new Map<string, Date>();
+  for (const ids of chunks(invoiceIds)) {
+    const rows = await client.invoice.findMany({ where: { orgId, id: { in: ids } }, select: { id: true, issueDate: true } });
+    for (const r of rows) dates.set(`INVOICE:${r.id}`, r.issueDate);
+  }
+  for (const ids of chunks(paymentIds)) {
+    const rows = await client.payment.findMany({ where: { id: { in: ids }, invoice: { orgId } }, select: { id: true, paidAt: true } });
+    for (const r of rows) dates.set(`PAYMENT:${r.id}`, r.paidAt);
+  }
+  const out: TaskBucket[] = [];
+  for (const t of tasks) {
+    const date = dates.get(`${t.origin}:${t.originId}`);
+    if (!date) continue;
+    const { year, month } = berlinParts(date);
+    out.push({ status: t.status === "BLOCKED" ? "BLOCKED" : "PENDING", year, month });
+  }
+  return out;
+}
+
+/** Zahl ungebuchter Belege je Berliner Monat des Jahres (Index 0..11). Ab Buchfuehrungsbeginn, ohne Entwuerfe/Abgelehnte. */
+async function unbookedPerMonth(client: Client, orgId: string, year: number, start: Date | null): Promise<number[]> {
+  const counts = new Array<number>(12).fill(0);
+  const from = berlinMidnight(year, 1, 1);
+  const to = berlinMidnight(year + 1, 1, 1);
+  const lower = start && start.getTime() > from.getTime() ? start : from;
+
+  const invoices = await client.invoice.findMany({
+    where: { orgId, status: { not: "DRAFT" }, issueDate: { gte: lower, lt: to } },
+    select: { id: true, issueDate: true },
+  });
+  if (invoices.length > 0) {
+    const booked = new Set<string>();
+    const entries = await client.journalEntry.findMany({ where: { orgId, origin: "INVOICE", reversesEntryId: null }, select: { originId: true } });
+    for (const e of entries) if (e.originId) booked.add(e.originId);
+    for (const inv of invoices) {
+      if (booked.has(inv.id)) continue;
+      counts[berlinParts(inv.issueDate).month - 1] += 1;
+    }
+  }
+
+  const incoming = await client.incomingInvoice.findMany({
+    where: { orgId, bookedEntryId: null, status: { not: "REJECTED" }, issueDate: { gte: lower, lt: to } },
+    select: { issueDate: true },
+  });
+  for (const inc of incoming) {
+    if (inc.issueDate) counts[berlinParts(inc.issueDate).month - 1] += 1;
+  }
+  return counts;
+}
+
+type PeriodRow = {
+  year: number;
+  month: number;
+  status: string;
+  closedAt: Date | null;
+  closedBy: string | null;
+  reopenedAt: Date | null;
+  reopenedBy: string | null;
+  reopenReason: string | null;
+  handedOverAt: Date | null;
+  handedOverBy: string | null;
+  supplementOpen: boolean;
+};
+
+const PERIOD_SELECT = {
+  year: true,
+  month: true,
+  status: true,
+  closedAt: true,
+  closedBy: true,
+  reopenedAt: true,
+  reopenedBy: true,
+  reopenReason: true,
+  handedOverAt: true,
+  handedOverBy: true,
+  supplementOpen: true,
+} as const;
+
+/** Zwoelf Monate eines Jahres mit Status, Uebergabe, Nachtrag und Zaehlern. */
+export async function listPeriods(orgId: string, input: { year: number }): Promise<PeriodView[]> {
+  const { year } = input;
+  if (!Number.isInteger(year) || year < 2000 || year > 2999) throw new AccountingError("VALIDATION");
+  const settings = await dbInternal.accountingSettings.findUnique({ where: { orgId }, select: { bookkeepingStart: true } });
+  const rows: PeriodRow[] = await dbInternal.accountingPeriod.findMany({ where: { orgId, year }, select: PERIOD_SELECT });
+  const byMonth = new Map(rows.map((r) => [r.month, r]));
+  const buckets = (await openTaskBuckets(dbInternal, orgId)).filter((b) => b.year === year);
+  const unbooked = await unbookedPerMonth(dbInternal, orgId, year, settings?.bookkeepingStart ?? null);
+  const out: PeriodView[] = [];
+  for (let month = 1; month <= 12; month += 1) {
+    const r = byMonth.get(month);
+    out.push({
+      year,
+      month,
+      status: r?.status === "CLOSED" ? "CLOSED" : "OPEN",
+      closedAt: r?.closedAt ?? null,
+      closedBy: r?.closedBy ?? null,
+      reopenedAt: r?.reopenedAt ?? null,
+      reopenedBy: r?.reopenedBy ?? null,
+      reopenReason: r?.reopenReason ?? null,
+      handedOverAt: r?.handedOverAt ?? null,
+      handedOverBy: r?.handedOverBy ?? null,
+      supplementOpen: r?.supplementOpen ?? false,
+      openTasks: buckets.filter((b) => b.month === month && b.status === "PENDING").length,
+      blockedTasks: buckets.filter((b) => b.month === month && b.status === "BLOCKED").length,
+      unbookedDocuments: unbooked[month - 1] ?? 0,
+    });
+  }
+  return out;
+}
+
+function parseOrThrow<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (e) {
+    if (e instanceof ZodError) throw new AccountingError("VALIDATION");
+    throw e;
+  }
+}
+
+/** Schliesst einen abgelaufenen Monat, wenn alle Vormonate zu sind und keine offene/blockierte Aufgabe im Monat liegt. */
+export async function closePeriod(orgId: string, year: number, month: number, actor: string, options: Options = {}): Promise<ClosePeriodResult> {
+  const input = parseOrThrow(() => periodCloseSchema.parse({ year, month }));
+  const who = cleanActor(actor);
+  const now = options.now ?? new Date();
+  assertNow(now);
+  return withChangeLogRetry(() =>
+    dbInternal.$transaction(async (tx) => {
+      await lockOrganization(tx, orgId);
+      const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { chart: true, bookkeepingStart: true } });
+      if (!settings || settings.chart === null || settings.bookkeepingStart === null) throw new AccountingError("NOT_SET_UP");
+      const start = berlinParts(settings.bookkeepingStart);
+      const target = monthIndex(input.year, input.month);
+      const first = monthIndex(start.year, start.month);
+      if (target < first) throw new AccountingError("VALIDATION");
+      if (now.getTime() < berlinMidnight(input.year, input.month + 1, 1).getTime()) throw new AccountingError("PERIOD_NOT_ENDED");
+
+      const existing = await tx.accountingPeriod.findUnique({
+        where: { orgId_year_month: { orgId, year: input.year, month: input.month } },
+        select: { id: true, status: true },
+      });
+      if (existing?.status === "CLOSED") throw new AccountingError("PERIOD_CLOSED");
+
+      const closedRows = await tx.accountingPeriod.findMany({
+        where: { orgId, status: "CLOSED", year: { gte: start.year, lte: input.year } },
+        select: { year: true, month: true },
+      });
+      const closed = new Set(closedRows.map((r) => monthIndex(r.year, r.month)));
+      for (let i = first; i < target; i += 1) {
+        if (!closed.has(i)) throw new AccountingError("PERIOD_ORDER");
+      }
+
+      const inMonth = (await openTaskBuckets(tx, orgId)).filter((b) => b.year === input.year && b.month === input.month);
+      if (inMonth.length > 0) {
+        const blocked = inMonth.filter((b) => b.status === "BLOCKED").length;
+        throw new AccountingError("PERIOD_OPEN_TASKS", [`OPEN_TASKS:${inMonth.length}`, `BLOCKED_TASKS:${blocked}`]);
+      }
+
+      const unbooked = (await unbookedPerMonth(tx, orgId, input.year, settings.bookkeepingStart))[input.month - 1] ?? 0;
+      const row = existing
+        ? await tx.accountingPeriod.update({
+            where: { id: existing.id },
+            data: { status: "CLOSED", closedAt: now, closedBy: who },
+            select: { id: true },
+          })
+        : await tx.accountingPeriod.create({
+            data: { orgId, year: input.year, month: input.month, status: "CLOSED", closedAt: now, closedBy: who },
+            select: { id: true },
+          });
+      await appendChangeLog(tx, {
+        orgId,
+        entity: PERIOD_ENTITY,
+        entityId: row.id,
+        action: "CLOSE",
+        actor: who,
+        at: now,
+        diff: { year: input.year, month: input.month },
+      });
+      return { year: input.year, month: input.month, unbookedDocuments: unbooked };
+    }),
+  );
+}
+
+/** Oeffnet einen geschlossenen Monat wieder (Pflichtgrund); bei uebergebenem Monat nur als Nachtrag. */
+export async function reopenPeriod(
+  orgId: string,
+  year: number,
+  month: number,
+  input: { reason: string; supplement: boolean },
+  actor: string,
+  options: Options = {},
+): Promise<void> {
+  const v = parseOrThrow(() => periodReopenSchema.parse({ year, month, reason: input.reason, supplement: input.supplement }));
+  const who = cleanActor(actor);
+  const now = options.now ?? new Date();
+  assertNow(now);
+  await withChangeLogRetry(() =>
+    dbInternal.$transaction(async (tx) => {
+      await lockOrganization(tx, orgId);
+      const row = await tx.accountingPeriod.findUnique({
+        where: { orgId_year_month: { orgId, year: v.year, month: v.month } },
+        select: { id: true, status: true, handedOverAt: true },
+      });
+      if (!row || row.status !== "CLOSED") throw new AccountingError("PERIOD_NOT_CLOSED");
+      const handedOver = row.handedOverAt !== null;
+      if (handedOver && !v.supplement) throw new AccountingError("SUPPLEMENT_REQUIRED");
+      await tx.accountingPeriod.update({
+        where: { id: row.id },
+        data: {
+          status: "OPEN",
+          reopenedAt: now,
+          reopenedBy: who,
+          reopenReason: v.reason,
+          ...(handedOver ? { supplementOpen: true } : {}),
+        },
+        select: { id: true },
+      });
+      await appendChangeLog(tx, {
+        orgId,
+        entity: PERIOD_ENTITY,
+        entityId: row.id,
+        action: "REOPEN",
+        actor: who,
+        at: now,
+        diff: { year: v.year, month: v.month, reason: v.reason, supplement: v.supplement },
+      });
+    }),
+  );
+}
+
+/** Uebergibt einen geschlossenen Monat an die Kanzlei; ein offener Nachtrag gilt damit als erledigt. */
+export async function handOverPeriod(orgId: string, year: number, month: number, actor: string, options: Options = {}): Promise<void> {
+  const v = parseOrThrow(() => periodCloseSchema.parse({ year, month }));
+  const who = cleanActor(actor);
+  const now = options.now ?? new Date();
+  assertNow(now);
+  await withChangeLogRetry(() =>
+    dbInternal.$transaction(async (tx) => {
+      await lockOrganization(tx, orgId);
+      const row = await tx.accountingPeriod.findUnique({
+        where: { orgId_year_month: { orgId, year: v.year, month: v.month } },
+        select: { id: true, status: true },
+      });
+      if (!row || row.status !== "CLOSED") throw new AccountingError("PERIOD_NOT_CLOSED");
+      await tx.accountingPeriod.update({
+        where: { id: row.id },
+        data: { handedOverAt: now, handedOverBy: who, supplementOpen: false },
+        select: { id: true },
+      });
+      await appendChangeLog(tx, {
+        orgId,
+        entity: PERIOD_ENTITY,
+        entityId: row.id,
+        action: "HANDOVER",
+        actor: who,
+        at: now,
+        diff: { year: v.year, month: v.month },
+      });
+    }),
+  );
+}

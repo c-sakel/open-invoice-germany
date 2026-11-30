@@ -152,7 +152,7 @@ export async function writeJournalEntryWithinTx(
   const actor = cleanActor(opts.actor);
   assertNow(opts.now);
   const v = validateEntryDraft(draft);
-  const { fiscalYear, bookingDate } = await assertBookableWithinTx(tx, orgId, v.bookingDate, "POST");
+  const { fiscalYear, bookingDate } = await assertBookableWithinTx(tx, orgId, v.bookingDate, "POST", { now: opts.now });
 
   const numbers = [...new Set(v.lines.map((l) => l.accountNumber))];
   const accounts = await tx.ledgerAccount.findMany({
@@ -244,7 +244,7 @@ export async function reverseJournalEntryWithinTx(
   if (orig.reversedBy !== null) throw new AccountingError("ALREADY_REVERSED");
 
   // Effektives Buchungsdatum aus der Buchbarkeitspruefung (heute = Original; Periodenregel dort ergaenzen).
-  const { fiscalYear, bookingDate } = await assertBookableWithinTx(tx, orgId, orig.bookingDate, "REVERSE");
+  const { fiscalYear, bookingDate } = await assertBookableWithinTx(tx, orgId, orig.bookingDate, "REVERSE", { now: opts.now });
   const originKey = `REV:${orig.id}`;
   const taken = await tx.journalEntry.findUnique({ where: { orgId_originKey: { orgId, originKey } }, select: { id: true } });
   if (taken) throw new AccountingError("ALREADY_REVERSED");
