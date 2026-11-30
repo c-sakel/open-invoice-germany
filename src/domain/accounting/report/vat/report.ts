@@ -34,10 +34,10 @@ import { formSet } from "../forms";
 import { ROUNDING } from "../forms/sources";
 import type { UstvaFormLine, UstvaLineKind } from "../forms/types";
 
-/** Fester Kopf jeder Berichtsansicht. */
-export const REPORT_DISCLAIMER = "Vorerfassung, verbindlich ist die Buchführung der Kanzlei";
-/** Zusaetzlicher Kopf bei unvollstaendigem Geschaeftsjahr (PARTIAL). */
-export const REPORT_PARTIAL_WARNING = "unvollständig, nicht zur Abgabe";
+import { REPORT_DISCLAIMER, REPORT_PARTIAL_WARNING, REPORT_TX_OPTIONS } from "../common";
+
+/** Kopftexte und Lese-Transaktion aus der gemeinsamen Quelle der Berichte (`report/common.ts`). */
+export { REPORT_DISCLAIMER, REPORT_PARTIAL_WARNING, REPORT_TX_OPTIONS };
 
 export const VAT_NOTICE_CODES = [
   "IST_TIMING_UNRESOLVED",
@@ -380,8 +380,6 @@ function assertPeriodFits(period: string, vatPeriod: "MONTH" | "QUARTER"): void 
 
 type Tx = Prisma.TransactionClient;
 
-/** Lese-Transaktion der Berichte: grosse Journale brauchen laenger als der Standard (5 s). */
-export const REPORT_TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 } as const;
 
 export interface VatPeriodData {
   lines: VatKzLineInput[];

@@ -348,6 +348,22 @@ describe("EÜR-Rechenkern: Klärposten statt Raten (D2 f)", () => {
     expect(year(run([pay("P1", "2026-03-10", "X1", 5000)]), 2026)).toEqual({ "K:SETTLED_ENTRY_MISSING": 5000 });
   });
 
+  it("geldlose Ausgleichsbuchung mit fehlendem Ziel: Zeile als SETTLED_ENTRY_MISSING, nie in die Gruppe des anderen Ziels", () => {
+    // Verrechnung: Anzahlung (Ziel X9 fehlt) gegen Forderung S1. Die Anzahlungszeile darf nicht in die Basis von S1.
+    const v = entry("V1", "2026-03-05", [[A.downpayment19, "D", 2380, { settles: "X9" }], [A.debtor, "C", 2380, { settles: "S1" }]], { origin: "INVOICE", originId: "V1" });
+    const comp = run([invoice119("S1", "2026-03-01"), v, pay("P1", "2026-03-10", "S1", 9520)]);
+    const y = year(comp, 2026);
+    expect(y["K:SETTLED_ENTRY_MISSING"]).toBe(-2380);
+    expect(y["Z15:ABZ"]).toBeUndefined();
+    expect(y["K:BASIS_MISMATCH"]).toBe(9520);
+    expect(summarizeEuerYear(comp, 2026).complete).toBe(false);
+  });
+
+  it("geldlose Buchung nur mit fehlendem Ziel: Klärposten, übrige Zeilen am Buchungstag", () => {
+    const credit = entry("G1", "2026-04-01", [[A.rev19, "D", 1000], [A.vat19, "D", 190], [A.debtor, "C", 1190, { settles: "X8" }]], { origin: "INVOICE", originId: "G1" });
+    expect(year(run([credit]), 2026)).toEqual({ "K:SETTLED_ENTRY_MISSING": 1190, "Z15:ABZ": -1000, "Z17:ABZ": -190 });
+  });
+
   it("ausgeglichene Buchung ist eine Geldbuchung → BASIS_MISMATCH", () => {
     const cashSale = entry("E1", "2026-03-01", [[A.bank, "D", 11900], [A.rev19, "C", 10000], [A.vat19, "C", 1900]], { origin: "BANK" });
     expect(year(run([cashSale, pay("P2", "2026-03-10", "E1", 500)]), 2026)).toEqual({ "Z15:ABZ": 10000, "Z17:ABZ": 1900, "K:BASIS_MISMATCH": 500 });

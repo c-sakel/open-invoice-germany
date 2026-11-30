@@ -275,21 +275,28 @@ export function computeEuer(input: EuerComputeInput): EuerComputation {
       routed.set(key, list);
     };
     let home: string | null = null;
-    for (const l of e.lines) {
+    // Verweis auf eine nicht vorhandene (bzw. nicht geladene) Buchung: nie einer anderen Gruppe zuschlagen, sondern
+    // Klärposten am Buchungstag (nie still).
+    const missing = e.lines.filter((l) => l.settlesEntryId !== null && !byId.has(l.settlesEntryId));
+    for (const l of missing) {
+      push(e, clarify("SETTLED_ENTRY_MISSING"), creditSigned(l), { settled: l.settlesEntryId, euerKey: l.euerKey, categoryKey: l.categoryKey, source: "DIRECT", redistributed: false });
+    }
+    const rest = missing.length === 0 ? e.lines : e.lines.filter((l) => !missing.includes(l));
+    for (const l of rest) {
       const s = l.settlesEntryId === null ? undefined : byId.get(l.settlesEntryId);
       if (s === undefined) continue;
       home ??= groupKey(s);
       route(groupKey(s), l);
     }
     if (home !== null) {
-      // Zeilen ohne (auflösbaren) Verweis gehören zur Gruppe des ersten Verweises. Gleicht eine Buchung mehrere Gruppen
+      // Zeilen ohne Verweis gehören zur Gruppe des ersten Verweises. Gleicht eine Buchung mehrere Gruppen
       // aus, passt Basis ≠ T ab hier → BASIS_MISMATCH für spätere Zahlungen dieser Gruppen (zeitbezogen, nie rückwirkend).
-      for (const l of e.lines) if (l.settlesEntryId === null || !byId.has(l.settlesEntryId)) route(home, l);
+      for (const l of rest) if (l.settlesEntryId === null) route(home, l);
       for (const [key, lines] of routed) addEvent(key, { kind: "SET", entry: e, lines, member: false });
-    } else if (e.lines.some(isOp)) {
+    } else if (missing.length === 0 && e.lines.some(isOp)) {
       addEvent(groupKey(e), { kind: "SET", entry: e, lines: [...e.lines], member: true });
     } else {
-      for (const l of e.lines) direct(e, l);
+      for (const l of rest) direct(e, l);
     }
   }
 
