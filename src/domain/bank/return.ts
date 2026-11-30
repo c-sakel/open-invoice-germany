@@ -3,7 +3,7 @@
  * die Gegenbuchung nach ausdruecklicher Bestaetigung. Ein Rueckbuchungs-Umsatz wird nie als Zahlung gebucht.
  */
 import { dbInternal } from "@/lib/db";
-import { lockRow } from "@/lib/db-lock";
+import { lockOrganization, lockRow } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { logActivity } from "@/domain/activity/log";
 import { NotFoundError } from "@/domain/errors";
@@ -11,8 +11,9 @@ import { onPaymentChangedKu } from "@/domain/notifications/hooks";
 import { reversePaymentWithinTx } from "@/domain/invoice/payment-reversal";
 import { bankReturnInputSchema } from "@/schemas/bank";
 import { BankAllocationError, BankConflictError } from "./errors";
-import { loadView, type BankActionOptions, type BankTransactionView } from "./confirm";
+import { INVARIANT_TEXT, loadView, type BankActionOptions, type BankTransactionView } from "./confirm";
 import { returnHintsForPage } from "./suggest";
+import { assertAllocationInvariantWithinTx } from "@/domain/accounting/bank/invariant";
 import type { Prisma } from "@/generated/prisma/client";
 
 const TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 } as const;
@@ -129,6 +130,8 @@ export async function confirmBankReturn(orgId: string, txId: string, raw: unknow
   const now = opts.now ?? new Date();
   const done = await withChangeLogRetry(() =>
     dbInternal.$transaction(async (tx) => {
+      // Sperrreihenfolge: Org -> Umsatz -> Rechnung (in reversePaymentWithinTx).
+      await lockOrganization(tx, orgId);
       await lockRow(tx, "BankTransaction", txId, orgId);
       const bankTx = await tx.bankTransaction.findFirst({
         where: { id: txId, orgId },
@@ -173,6 +176,7 @@ export async function confirmBankReturn(orgId: string, txId: string, raw: unknow
       });
       const upd = await tx.bankTransaction.updateMany({ where: { id: txId, orgId, status: "RETURN" }, data: { status: "RETURN_DONE" } });
       if (upd.count === 0) throw new BankConflictError();
+      await assertAllocationInvariantWithinTx(tx, orgId, txId, () => new BankConflictError(INVARIANT_TEXT));
       await logActivity(tx, {
         orgId,
         entityType: "BANK_TRANSACTION",
