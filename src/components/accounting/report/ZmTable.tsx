@@ -84,7 +84,7 @@ export function ZmTable({ report, csvHref, csvBlockedText }: { report: ZmReport;
             </span>
           </>
         )}
-        <a href={`${csvHref}?ansicht=pruef`} className="text-sm font-medium text-pen hover:underline">
+        <a href={`${csvHref}&ansicht=pruef`} className="text-sm font-medium text-pen hover:underline">
           Prüfansicht als CSV
         </a>
       </div>

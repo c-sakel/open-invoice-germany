@@ -235,7 +235,7 @@ describe("ZM", () => {
     expect(html).toContain("Zeitpunkt der Ausführung der sonstigen Leistung fehlt");
     expect(html).toContain("Rechnung RE-2");
     expect(html).toContain('href="/x/csv?year=2026&amp;period=Q1"');
-    expect(html).toContain("ansicht=pruef");
+    expect(html).toContain('href="/x/csv?year=2026&amp;period=Q1&amp;ansicht=pruef"');
     expect(html).not.toContain("data-csv-blocked");
     expect(html).toContain("25.04.2026");
   });
