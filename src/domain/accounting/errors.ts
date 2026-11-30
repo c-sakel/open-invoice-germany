@@ -53,7 +53,14 @@ export const ACCOUNTING_ERROR_MESSAGES: Readonly<Record<AccountingErrorCode, str
 };
 
 export class AccountingError extends Error {
-  constructor(public readonly code: AccountingErrorCode) {
+  /**
+   * `details`: feste Kennungen ohne Kundendaten (z. B. die fehlenden Voraussetzungen der Nachbuchung:
+   * `NOT_SET_UP`, `NOT_ENABLED`, `FISCAL_YEAR_MISSING:2027`).
+   */
+  constructor(
+    public readonly code: AccountingErrorCode,
+    public readonly details: readonly string[] = [],
+  ) {
     super(ACCOUNTING_ERROR_MESSAGES[code]);
     this.name = "AccountingError";
   }

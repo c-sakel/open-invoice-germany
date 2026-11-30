@@ -13,7 +13,9 @@ import { loadDocInputs, loadPaymentInputs } from "@/domain/export/datev/load";
 import { isSystemKey, type SystemKey } from "@/domain/accounting/chart/system-keys";
 import type { JournalEntryDraft } from "@/domain/accounting/journal/draft";
 import {
+  docItemKey,
   mappingLookup,
+  paymentItemKey,
   planOutgoingDocument,
   planOutgoingPayments,
   type OutgoingDocPlan,
@@ -50,8 +52,12 @@ export interface PostingEnvironment {
   context: PostingContext;
 }
 
-/** Ergebnis der Planung einer Aufgabe: Entwuerfe in Schreibreihenfolge (erster = Buchung der Herkunft). */
-export type PostingPlan = { entries: JournalEntryDraft[] } | PostingBlocked | PostingSkipped;
+/**
+ * Ergebnis der Planung einer Aufgabe: Entwuerfe in Schreibreihenfolge (erster = Buchung der Herkunft) und die
+ * Postenschluessel (`doc:<id>`/`pay:<id>`), die diese Buchungen abdecken (Herkunft zuerst, dazu ein vom Kern
+ * gefaltetes Skonto) — Grundlage der Altexport-Markierung.
+ */
+export type PostingPlan = { entries: JournalEntryDraft[]; coveredKeys: string[] } | PostingBlocked | PostingSkipped;
 
 const LINE_SELECT = { accountNumber: true, side: true, amountCents: true, taxCode: true, vatKz: true, vatBaseCents: true } as const;
 
@@ -205,7 +211,7 @@ export async function planInvoiceTask(tx: Tx, orgId: string, invoiceId: string, 
   if (isSkipped(result)) return result;
   const safe = safeReason(result, plan);
   if (isBlocked(safe)) return safe;
-  return { entries: [safe] };
+  return { entries: [safe], coveredKeys: [docItemKey(invoiceId)] };
 }
 
 const PAYMENT_ROW = { id: true, amountCents: true, createdAt: true } as const;
@@ -301,5 +307,31 @@ export async function planPaymentTask(tx: Tx, orgId: string, paymentId: string, 
     priorReversals: await priorReversalsOf(tx, orgId, p),
   });
   if (isSkipped(result)) return result;
-  return safeReason(result, plan);
+  const safe = safeReason(result, plan);
+  if (isBlocked(safe)) return safe;
+  return { entries: safe.entries, coveredKeys: plan.kind === "BOOK" ? [...plan.coveredKeys] : [paymentItemKey(p.id)] };
+}
+
+/**
+ * Postenschluessel, die die Buchung einer Herkunft abdeckt: Beleg `doc:<id>`; Zahlung `pay:<id>` und, bei einer
+ * Basiszahlung bzw. vollstaendig aufhebenden Gegenbuchung, die vom Journal hineingefaltete Skontozeile.
+ */
+export async function journalCoveredKeys(tx: Tx, orgId: string, origin: "INVOICE" | "PAYMENT", originId: string): Promise<string[]> {
+  if (origin === "INVOICE") return [docItemKey(originId)];
+  const keys = [paymentItemKey(originId)];
+  const [p] = await loadPaymentInputs(tx, orgId, [originId]);
+  if (!p || (p.reversedOriginal ?? p).isSkonto) return keys;
+  for (const id of await skontoPartnerIds(tx, orgId, p)) keys.push(paymentItemKey(id));
+  return keys;
+}
+
+/**
+ * Buchung, in die der Kern eine Skontozeile faltet (Basiszahlung bzw. die vollstaendig aufhebende Gegenbuchung):
+ * deren Zahlungs-Id; null, wenn `paymentId` keine Skontozeile ist oder kein Partner existiert.
+ */
+export async function skontoFoldTargetId(tx: Tx, orgId: string, paymentId: string): Promise<string | null> {
+  const [p] = await loadPaymentInputs(tx, orgId, [paymentId]);
+  if (!p || !(p.reversedOriginal ?? p).isSkonto) return null;
+  const [target] = await skontoPartnerIds(tx, orgId, p);
+  return target ?? null;
 }
