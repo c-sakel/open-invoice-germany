@@ -1118,7 +1118,6 @@ function assertNoIncomingBookingDeep(data: unknown, depth = 0): void {
   }
 }
 
-/** Eingangsrechnung anlegen: weder Buchungsfelder noch verschachtelte Zahlungen/Kontierungen. */
 /** `incomingInvoices: { update/updateMany/upsert ... }` ueber die Organisation: gleiche Positivliste wie incomingInvoice.update. */
 function assertNoIncomingInvoiceNestedUpdate(nested: unknown): void {
   if (typeof nested !== "object" || nested === null) return;
@@ -1135,6 +1134,7 @@ function assertNoIncomingInvoiceNestedUpdate(nested: unknown): void {
   for (const op of ["delete", "deleteMany"] as const) if (op in rec) throw new IncomingInvoiceImmutableError(op);
 }
 
+/** Eingangsrechnung anlegen: weder Buchungsfelder noch verschachtelte Zahlungen/Kontierungen. */
 function assertIncomingInvoiceCreateAllowed(data: unknown): void {
   if (typeof data !== "object" || data === null) return;
   assertNoIncomingBookingDeep(data);
@@ -1184,7 +1184,6 @@ async function guardAllocationCreate(data: unknown): Promise<void> {
   await assertInvoiceUnbooked(rows.map(allocationInvoiceId));
 }
 
-/** Aenderung/Loeschen: betroffene Zeilen duerfen nicht zu einem gebuchten Beleg gehoeren; ein Umhaengen auf einen gebuchten Beleg ebenso nicht. */
 /** Compound-Unique-Alias (`incomingInvoiceId_lineNo`) in gueltige Feldfilter fuer `findFirst` aufloesen. */
 function flattenAllocationWhere(where: unknown): unknown {
   if (typeof where !== "object" || where === null) return where ?? {};
@@ -1193,6 +1192,7 @@ function flattenAllocationWhere(where: unknown): unknown {
   return rest;
 }
 
+/** Aenderung/Loeschen: betroffene Zeilen duerfen nicht zu einem gebuchten Beleg gehoeren; ein Umhaengen auf einen gebuchten Beleg ebenso nicht. */
 async function guardAllocationChange(where: unknown, data?: unknown): Promise<void> {
   const filter = { AND: [flattenAllocationWhere(where) as never, { incomingInvoice: { is: { bookedEntryId: { not: null } } } }] } as never;
   const row = await base.incomingAllocation.findFirst({ where: filter, select: { id: true } });
@@ -1656,6 +1656,11 @@ export const prisma = base.$extends({
       },
     },
     incomingInvoiceValidation: {
+      // Verschachteltes Anlegen der Eingangsrechnung (create/connectOrCreate) ohne Buchungsfelder, Zahlungen, Kontierungen.
+      async create({ args, query }) {
+        assertNoIncomingBookingDeep(args.data);
+        return query(args);
+      },
       async update() {
         throw new IncomingInvoiceValidationImmutableError();
       },
@@ -1676,6 +1681,11 @@ export const prisma = base.$extends({
       },
     },
     inboundMailMessage: {
+      // Ueber attachments.create.incomingInvoice.create: keine Buchungsfelder, Zahlungen, Kontierungen.
+      async create({ args, query }) {
+        assertNoIncomingBookingDeep(args.data);
+        return query(args);
+      },
       async update({ args, query }) {
         assertInboundMessageUpdateAllowed(args.data);
         return query(args);

@@ -269,4 +269,25 @@ describe("Eingangsrechnung: Verschachtelung in jeder Tiefe", () => {
       prisma.inboundMailAttachment.create({ data: { incomingInvoice: { create: { orgId, ...base("j2"), bookingMode: "OPEN" } } } as never }),
     ).rejects.toThrow(/Eingangsrechnung/);
   });
+
+  it("incomingInvoiceValidation/inboundMailMessage: verschachtelte Eingangsrechnung mit Buchungsfeld oder Zahlung abgelehnt", async () => {
+    const e = await newEntry(34);
+    const org = { connect: { id: orgId } };
+    const payment = { create: { org, amountCents: 1, paidAt: new Date(), moneyAccountNumber: 1200, journalEntry: { connect: { id: e } }, createdBy: "t" } };
+    const validation = { engine: "test", artefactVersion: "1", result: "VALID" };
+    await expect(
+      prisma.incomingInvoiceValidation.create({ data: { ...validation, incomingInvoice: { create: { org, ...base("k1"), bookedEntry: { connect: { id: e } }, payments: payment } } } as never }),
+    ).rejects.toThrow(/Eingangsrechnung/);
+    await expect(
+      prisma.incomingInvoiceValidation.create({
+        data: { ...validation, incomingInvoice: { connectOrCreate: { where: { id: "gibt-es-nicht" }, create: { org, ...base("k2"), bookingMode: "OPEN" } } } } as never,
+      }),
+    ).rejects.toThrow(/Eingangsrechnung/);
+    const message = { orgId, accountKey: "k".repeat(32), uidValidity: "1", uid: "34", fetchedAt: new Date(), size: 1, result: "STAGED" };
+    const attachment = { org, partIndex: 1, fileName: "k3.pdf", mime: "application/pdf", size: 1, sha256: "k".repeat(64), status: "ACCEPTED" };
+    await expect(
+      prisma.inboundMailMessage.create({ data: { ...message, attachments: { create: { ...attachment, incomingInvoice: { create: { org, ...base("k3"), bookedEntry: { connect: { id: e } } } } } } } as never }),
+    ).rejects.toThrow(/Eingangsrechnung/);
+    expect(await dbInternal.incomingInvoice.count({ where: { orgId, originalFileName: { in: ["k1.pdf", "k2.pdf", "k3.pdf"] } } })).toBe(0);
+  });
 });
