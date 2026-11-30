@@ -144,6 +144,12 @@ describe("AfA-Vorschau", () => {
     expect(html).toContain(`name="previewHash" value="${"a".repeat(64)}"`);
     expect(html).toContain("333,33");
   });
+  it("Bestätigung vor dem Buchen nennt Jahr, Anzahl, Summe und Buchungstag", () => {
+    expect(ui.runConfirmText(2489, 1, 33_333, "2489-12-31")).toMatch(/^AfA 2489 für 1 Anlagegüter, zusammen 333,33.*zum 31\.12\.2489 buchen\?/);
+    const html = renderToStaticMarkup(<PreviewView preview={preview} initialKey="k-12345678" enabled booked={[]} reopenHint="x" />);
+    expect(html).toContain("<dialog");
+    expect(html).toContain("zum 31.12.2489 buchen?");
+  });
   it("kein Lauf ohne zu buchende Güter oder bei ausgeschalteter Buchhaltung", () => {
     const none = { ...preview, count: 0, totalCents: 0, items: preview.items.slice(1) };
     expect(renderToStaticMarkup(<PreviewView preview={none} initialKey="k-12345678" enabled booked={[]} reopenHint="x" />)).toMatch(/<button[^>]*disabled[^>]*>AfA buchen/);

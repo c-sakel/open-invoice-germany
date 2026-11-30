@@ -1,17 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition, type FormEvent } from "react";
+import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { reverseDepreciationAction, runDepreciationAction } from "@/app/actions/accounting-asset";
 import { ErrorBanner, inputCls } from "@/components/forms/fields";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { formatCents } from "@/lib/money";
 import { newUuid } from "@/lib/uuid";
 import type { DepreciationPreview as PreviewDto } from "@/domain/accounting/asset/depreciation-run";
 import { accountingErrorMessage, dayLabel } from "../accounting-ui";
 import { isAccountingErrorCode } from "../bank-cash-ui";
-import { BLOCKER_PRIOR_YEAR_TEXT, GROUP_LABEL, METHOD_LABEL, NOT_REVERSIBLE_TEXT, SKIP_NEEDS_ACTION, SKIP_REASON_TEXT } from "./asset-ui";
+import { BLOCKER_PRIOR_YEAR_TEXT, runConfirmText, GROUP_LABEL, METHOD_LABEL, NOT_REVERSIBLE_TEXT, SKIP_NEEDS_ACTION, SKIP_REASON_TEXT } from "./asset-ui";
 import type { BookedDepreciationDto } from "./asset-core";
 
 interface Props {
@@ -39,8 +40,21 @@ export function DepreciationPreview({ preview, initialKey, enabled, booked, reop
   const hard = preview.blockers.filter((b) => b !== "PRIOR_YEAR_MISSING");
   const canRun = enabled && preview.count > 0 && hard.length === 0;
 
+  const dialog = useRef<ConfirmDialogHandle>(null);
+
+  // Neue Vorschau (anderer Hash) = neuer Auftrag: neue Idempotenz-Id.
+  const [keyHash, setKeyHash] = useState(preview.previewHash);
+  if (keyHash !== preview.previewHash) {
+    setKeyHash(preview.previewHash);
+    setKey(newUuid());
+  }
+
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (canRun) dialog.current?.open();
+  }
+
+  function confirm() {
     setError(null);
     setDone(null);
     start(async () => {
@@ -48,9 +62,16 @@ export function DepreciationPreview({ preview, initialKey, enabled, booked, reop
       try {
         r = await runDepreciationAction({ year: preview.year, previewHash: preview.previewHash, idempotencyKey: key });
       } catch {
-        return setError("Die Anfrage ist fehlgeschlagen. Bitte erneut absenden.");
+        setKey(newUuid());
+        dialog.current?.close();
+        return setError("Die Anfrage ist fehlgeschlagen. Bitte die Seite neu laden und die Vorschau prüfen.");
       }
-      if (!r.ok) return setError(r.error);
+      dialog.current?.close();
+      if (!r.ok) {
+        // Nach einem Fehler gilt der Auftrag als erledigt: ein neuer Versuch braucht eine neue Id.
+        setKey(newUuid());
+        return setError(r.error);
+      }
       setDone(r.data.replayed ? `Der Lauf war schon gebucht: ${r.data.count} Anlagegüter, ${formatCents(r.data.totalCents)}.` : `AfA ${r.data.year} gebucht: ${r.data.count} Anlagegüter, ${formatCents(r.data.totalCents)}.`);
       setKey(newUuid());
       router.refresh();
@@ -125,6 +146,14 @@ export function DepreciationPreview({ preview, initialKey, enabled, booked, reop
         <Button type="submit" variant="primary" disabled={busy || !canRun}>
           {busy ? "Bucht…" : "AfA buchen"}
         </Button>
+        <ConfirmDialog
+          ref={dialog}
+          title={`AfA ${preview.year} buchen?`}
+          message={<p>{runConfirmText(preview.year, preview.count, preview.totalCents, preview.bookingDate)}</p>}
+          confirmLabel="Buchen"
+          busy={busy}
+          onConfirm={confirm}
+        />
         <p className="text-xs text-ink-muted">Der Lauf bucht genau die angezeigte Vorschau. Hat sie sich inzwischen geändert, wird nichts gebucht und die Seite muss neu geladen werden.</p>
       </form>
 

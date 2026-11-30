@@ -56,6 +56,12 @@ export const SKIP_NEEDS_ACTION: ReadonlySet<string> = new Set(["PRIOR_YEAR_MISSI
 
 export const BLOCKER_PRIOR_YEAR_TEXT = "Bei einzelnen Anlagegütern fehlt die AfA eines früheren Jahres; sie werden übersprungen.";
 
+/** Text der Bestaetigung vor dem AfA-Lauf: Jahr, Anzahl, Summe und Buchungstag. */
+export function runConfirmText(year: number, count: number, totalCents: number, bookingDay: string): string {
+  const [y, m, d] = bookingDay.split("-");
+  return `AfA ${year} für ${count} Anlagegüter, zusammen ${formatCents(totalCents)}, zum ${d}.${m}.${y} buchen? Die Buchungen lassen sich nur einzeln per Gegenbuchung zurücknehmen.`;
+}
+
 /* ---------- Methodenvorschlag ---------- */
 
 export interface MethodSuggestion {
