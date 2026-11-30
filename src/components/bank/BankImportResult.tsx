@@ -28,9 +28,17 @@ export function BankImportResult({ result, origin = "UPLOAD" }: { result: BankIm
           </li>
         )}
       </ul>
+      {result.supplement && (
+        <p className="rounded-md border border-rule bg-surface px-3 py-2 text-ink-soft" aria-label="Nachlese">
+          Nachlese: <span className="font-medium text-ink">{result.supplement.debits}</span> Belastungen (Ausgänge),{" "}
+          <span className="font-medium text-ink">{result.supplement.credits}</span> Gutschriften (Eingänge)
+          {result.supplement.ownReturns > 0 ? <>, davon <span className="font-medium text-ink">{result.supplement.ownReturns}</span> Rückgaben eigener Zahlungen</> : null} werden ergänzt. Bereits vorhandene Umsätze bleiben unverändert.
+        </p>
+      )}
       {result.duplicateOf && (
         <p className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-seal">
           Diese Datei wurde bereits importiert{result.duplicateOf.importedAt ? ` (${new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" }).format(new Date(result.duplicateOf.importedAt))})` : ""}.
+          {result.duplicateOf.supplementPossible ? " Sie wurde ohne Belastungen importiert; die Option „Nachlese“ trägt sie nach." : ""}
         </p>
       )}
       {result.warnings.length > 0 && (

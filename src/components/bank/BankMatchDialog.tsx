@@ -33,10 +33,12 @@ interface Props {
   onConfirm: (allocations: MatchAllocation[]) => Promise<string | null>;
   /** Vorbelegung (Tests); sonst der erste Vorschlag. */
   initialLines?: MatchLine[];
+  /** Beschriftung des Knopfs (Standard „Zuordnen“). */
+  triggerLabel?: string;
 }
 
 /** Zuordnung eines Umsatzes zu einer oder mehreren Rechnungen. Zeigt den freien Rest; der Server prueft die Summe erneut. */
-export function BankMatchDialog({ row, onConfirm, initialLines }: Props) {
+export function BankMatchDialog({ row, onConfirm, initialLines, triggerLabel = "Zuordnen" }: Props) {
   const ref = useRef<ConfirmDialogHandle>(null);
   const [lines, setLines] = useState<MatchLine[]>(initialLines ?? linesFromSuggestion(row, 0));
   const [query, setQuery] = useState("");
@@ -84,7 +86,7 @@ export function BankMatchDialog({ row, onConfirm, initialLines }: Props) {
   return (
     <>
       <button type="button" onClick={() => ref.current?.open()} className="text-sm font-medium text-pen underline hover:text-pen-strong">
-        Zuordnen
+        {triggerLabel}
       </button>
       <ConfirmDialog
         ref={ref}

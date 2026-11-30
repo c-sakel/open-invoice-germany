@@ -1,0 +1,281 @@
+/**
+ * Kern der Server-Actions des Bankabgleichs mit Buchhaltung (Zuordnung, Ruecknahme, Belegverknuepfung, Eigenbeleg) und
+ * Lesemodelle fuer die Oberflaeche. Dieselben Domaindienste und Zod-Schemas wie REST/MCP; Organisation und Akteur kommen
+ * vom Aufrufer (Sitzung). Fehler mit festen Texten: nie Servertexte oder Eingabeinhalte; unbekannte Fehler gehen nur ueber
+ * `describeError` ins Protokoll. Die Oberflaeche ist Vorerfassung; gebucht wird nur ueber die Domaindienste.
+ */
+import { ZodError } from "zod";
+import { dbInternal } from "@/lib/db";
+import { describeError } from "@/lib/safe-error";
+import { NotFoundError } from "@/domain/errors";
+import { AccountingError } from "@/domain/accounting/errors";
+import { TAX_CODE_LIST } from "@/domain/accounting/tax-code/codes";
+import { isAccountingEnabled } from "@/domain/accounting/incoming/read";
+import { assignBankTransaction, undoBankAssignment } from "@/domain/accounting/bank/assign";
+import { getBankTransactionAccounting } from "@/domain/accounting/bank/assign-read";
+import { linkReceipt, createOwnReceipt } from "@/domain/accounting/bank/receipts";
+import { suggestDebitMatches } from "@/domain/accounting/bank/suggest-debit";
+import { ruleSuggestions } from "@/domain/accounting/bank/rule-run";
+import { loadCategoryContext } from "@/domain/accounting/bank/targets/category";
+import { listCashBooks } from "@/domain/accounting/cash/read";
+import { IncomingDuplicateError } from "@/domain/incoming/errors";
+import { bankAssignSchema } from "@/schemas/bank-accounting";
+import { accountingErrorText } from "@/components/accounting/accounting-ui";
+import type { BankActionResult, BankAssignmentView, DebitSuggestionView, RuleSuggestionView } from "./bank-view";
+
+export type UiResult<T> = BankActionResult<T>;
+
+const GENERIC = "Die Aktion ist fehlgeschlagen. Details stehen im Serverprotokoll.";
+const NOT_FOUND = "Der Eintrag wurde nicht gefunden.";
+const DUPLICATE = "Dieser Beleg wurde bereits angelegt.";
+const NOT_ENABLED = "Die Buchhaltung ist nicht eingeschaltet.";
+const MAX_ROWS = 200;
+
+function failure(e: unknown, what: string): { ok: false; error: string } {
+  if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
+  if (e instanceof AccountingError) {
+    const first = typeof e.details[0] === "string" ? e.details[0] : null;
+    if (e.code === "VALIDATION" && first !== null) return { ok: false, error: first };
+    if (e.code === "RECEIPT_AMOUNT_MISMATCH" && first !== null) return { ok: false, error: `${accountingErrorText(e.code)} ${first}` };
+    return { ok: false, error: accountingErrorText(e.code) };
+  }
+  if (e instanceof NotFoundError) return { ok: false, error: NOT_FOUND };
+  if (e instanceof IncomingDuplicateError) return { ok: false, error: DUPLICATE };
+  console.error(`Bankzuordnung ${what}:`, describeError(e));
+  return { ok: false, error: GENERIC };
+}
+
+// ---------- Lesemodelle ----------
+
+export interface CategoryOptionDto {
+  key: string;
+  name: string;
+  direction: string;
+  defaultTaxCode: string | null;
+  receiptRequired: boolean;
+}
+
+export interface TaxCodeOptionDto {
+  code: string;
+  side: "IN" | "OUT";
+  rateBasisPoints: number;
+}
+
+export interface CashBookOptionDto {
+  id: string;
+  name: string;
+}
+
+export interface BankCatalogDto {
+  enabled: boolean;
+  cashBooks: CashBookOptionDto[];
+  taxCodes: TaxCodeOptionDto[];
+}
+
+/** Gemeinsame Auswahllisten der Seite (Steuerschluessel, Kassenbuecher). Buchhaltung aus -> `enabled: false`, sonst leer. */
+export async function loadBankCatalog(orgId: string): Promise<BankCatalogDto> {
+  if (!(await isAccountingEnabled(dbInternal, orgId))) return { enabled: false, cashBooks: [], taxCodes: [] };
+  const books = await listCashBooks(orgId);
+  return {
+    enabled: true,
+    cashBooks: books.filter((b) => !b.archived && b.currency === "EUR").map((b) => ({ id: b.id, name: b.name })),
+    taxCodes: TAX_CODE_LIST.filter((t) => !t.directAmount).map((t) => ({ code: t.code, side: t.side, rateBasisPoints: t.rateBasisPoints })),
+  };
+}
+
+export interface CounterpartDto {
+  id: string;
+  bookingDate: string;
+  direction: string;
+  amountCents: number;
+  status: string;
+  accountIbanMasked: string;
+}
+
+export interface AssignContextDto {
+  restCents: number;
+  allocatedCents: number;
+  moneyAccountMissing: boolean;
+  categories: CategoryOptionDto[];
+  counterparts: CounterpartDto[];
+}
+
+/** Daten fuer den Zuordnungsdialog eines Umsatzes (beim Oeffnen geladen): nutzbare Kategorien je Richtung, Gegenumsaetze. */
+export async function loadAssignContextCore(orgId: string, txId: unknown): Promise<UiResult<AssignContextDto>> {
+  try {
+    if (typeof txId !== "string") throw new NotFoundError(NOT_FOUND);
+    const v = await getBankTransactionAccounting(orgId, txId);
+    if (!v.enabled) return { ok: false, error: NOT_ENABLED };
+    return {
+      ok: true,
+      data: {
+        restCents: v.restCents,
+        allocatedCents: v.transaction.allocatedCents,
+        moneyAccountMissing: v.moneyAccount === null,
+        categories: v.categories.map((c) => ({ key: c.key, name: c.name, direction: c.direction, defaultTaxCode: c.defaultTaxCode, receiptRequired: c.receiptRequired })),
+        counterparts: v.counterpartSuggestions.map((c) => ({
+          id: c.id,
+          bookingDate: c.bookingDate.toISOString(),
+          direction: c.direction,
+          amountCents: c.amountCents,
+          status: c.status,
+          accountIbanMasked: c.accountIbanMasked,
+        })),
+      },
+    };
+  } catch (e) {
+    return failure(e, "lesen");
+  }
+}
+
+export interface RowAccountingExtras {
+  kinds: Map<string, "REGULAR" | "OWN_RETURN">;
+  debit: Map<string, DebitSuggestionView[]>;
+  rules: Map<string, RuleSuggestionView>;
+  assignments: Map<string, BankAssignmentView[]>;
+}
+
+/**
+ * Buchhaltungsdaten der Umsaetze einer Seite (je Art ein Aufruf, nie je Zeile): Art, Beleg- und Regelvorschlaege, Zuordnungen.
+ * Buchhaltung aus -> nur die Art. Vorschlaege sind nur Vorschlaege; gebucht wird erst nach Bestaetigung.
+ */
+export async function loadRowAccounting(orgId: string, txIds: readonly string[], enabled: boolean): Promise<RowAccountingExtras> {
+  const ids = [...new Set(txIds)].slice(0, MAX_ROWS);
+  const kinds = new Map<string, "REGULAR" | "OWN_RETURN">();
+  const out: RowAccountingExtras = { kinds, debit: new Map(), rules: new Map(), assignments: new Map() };
+  if (ids.length === 0) return out;
+  const rows = await dbInternal.bankTransaction.findMany({ where: { orgId, id: { in: ids } }, select: { id: true, kind: true } });
+  for (const r of rows) kinds.set(r.id, r.kind === "OWN_RETURN" ? "OWN_RETURN" : "REGULAR");
+  if (!enabled) return out;
+
+  const [debit, rules, ctx, assigned] = await Promise.all([
+    suggestDebitMatches(orgId, ids),
+    ruleSuggestions(orgId, ids),
+    loadCategoryContext(dbInternal, orgId),
+    dbInternal.bankAssignment.findMany({
+      where: { orgId, transactionId: { in: ids }, kind: "ASSIGN" },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: 2000,
+      select: {
+        id: true, transactionId: true, target: true, amountCents: true, categoryKey: true, taxCode: true, incomingInvoiceId: true,
+        counterpartTransactionId: true, text: true, createdAt: true, undoneBy: { select: { id: true } },
+      },
+    }),
+  ]);
+  for (const [id, list] of debit) {
+    out.debit.set(
+      id,
+      list.map((s) => ({
+        incomingInvoiceId: s.incomingInvoiceId,
+        target: s.target,
+        number: s.number,
+        supplierName: s.supplierName,
+        paymentCents: s.paymentCents,
+        skontoCents: s.skontoCents,
+        openCents: s.openCents,
+        reasons: [...s.reasons],
+      })),
+    );
+  }
+  for (const [id, r] of rules) out.rules.set(id, r);
+  const names = new Map(ctx.categories.map((c) => [c.key, c.name]));
+  for (const a of assigned) {
+    const view: BankAssignmentView = {
+      id: a.id,
+      target: a.target,
+      amountCents: a.amountCents,
+      categoryKey: a.categoryKey,
+      categoryName: a.categoryKey === null ? null : (names.get(a.categoryKey) ?? a.categoryKey),
+      taxCode: a.taxCode,
+      incomingInvoiceId: a.incomingInvoiceId,
+      counterpartTransactionId: a.counterpartTransactionId,
+      text: a.text,
+      undone: a.undoneBy !== null,
+      createdAt: a.createdAt.toISOString(),
+    };
+    const list = out.assignments.get(a.transactionId);
+    if (list) list.push(view);
+    else out.assignments.set(a.transactionId, [view]);
+  }
+  return out;
+}
+
+// ---------- Schreiben ----------
+
+export interface AssignResultDto {
+  assignments: number;
+  restCents: number;
+  status: string;
+  replayed: boolean;
+}
+
+export async function assignCore(orgId: string, actor: string, txId: unknown, input: unknown, opts: { now?: Date } = {}): Promise<UiResult<AssignResultDto>> {
+  try {
+    if (typeof txId !== "string") throw new NotFoundError(NOT_FOUND);
+    // Zuerst die Eingabe pruefen (feste Meldung des Schemas), dann der Dienst (Sperren, Buchung, Invariante).
+    bankAssignSchema.parse(input);
+    const r = await assignBankTransaction(orgId, txId, input, actor, { createdBy: "user", ...(opts.now ? { now: opts.now } : {}) });
+    return { ok: true, data: { assignments: r.assignments.length, restCents: r.transaction.restCents, status: r.transaction.status, replayed: r.replayed } };
+  } catch (e) {
+    return failure(e, "zuordnen");
+  }
+}
+
+export interface UndoResultDto {
+  status: string;
+  shifted: boolean;
+  replayed: boolean;
+}
+
+export async function undoAssignmentCore(orgId: string, actor: string, txId: unknown, input: unknown, opts: { now?: Date } = {}): Promise<UiResult<UndoResultDto>> {
+  try {
+    if (typeof txId !== "string") throw new NotFoundError(NOT_FOUND);
+    const r = await undoBankAssignment(orgId, txId, input, actor, opts.now ? { now: opts.now } : {});
+    return { ok: true, data: { status: r.transaction.status, shifted: r.shifted, replayed: r.replayed } };
+  } catch (e) {
+    return failure(e, "zurücknehmen");
+  }
+}
+
+export interface LinkResultDto {
+  mode: "BANK" | "CASH";
+  replayed: boolean;
+}
+
+export async function linkReceiptCore(orgId: string, actor: string, input: unknown, opts: { now?: Date } = {}): Promise<UiResult<LinkResultDto>> {
+  try {
+    const r = await linkReceipt(orgId, input, actor, opts.now ? { now: opts.now } : {});
+    return { ok: true, data: { mode: r.mode, replayed: r.replayed } };
+  } catch (e) {
+    return failure(e, "verknüpfen");
+  }
+}
+
+export interface OwnReceiptResultDto {
+  incomingInvoiceId: string;
+  reference: string;
+  replayed: boolean;
+  linked: boolean;
+  /** Fester Text, warum die gewuenschte Verknuepfung nicht zustande kam (Beleg ist trotzdem angelegt). */
+  linkProblem: string | null;
+}
+
+export async function ownReceiptCore(orgId: string, actor: string, input: unknown, opts: { now?: Date } = {}): Promise<UiResult<OwnReceiptResultDto>> {
+  try {
+    const r = await createOwnReceipt(orgId, input, actor, opts.now ? { now: opts.now } : {});
+    let linkProblem: string | null = null;
+    if (r.link.requested && !r.link.linked) {
+      const code = r.link.code;
+      linkProblem = code !== null && code in ERROR_TEXT_LOOKUP ? ERROR_TEXT_LOOKUP[code]! : "Der Beleg wurde angelegt, konnte aber nicht verknüpft werden.";
+    }
+    return { ok: true, data: { incomingInvoiceId: r.incomingInvoiceId, reference: r.reference, replayed: r.replayed, linked: r.link.linked, linkProblem } };
+  } catch (e) {
+    return failure(e, "Eigenbeleg");
+  }
+}
+
+const ERROR_TEXT_LOOKUP: Record<string, string> = {
+  RECEIPT_AMOUNT_MISMATCH: `${accountingErrorText("RECEIPT_AMOUNT_MISMATCH")} Der Beleg ist angelegt; die Verknüpfung bitte auf „Belege fehlen“ prüfen.`,
+  ASSIGNMENT_STATE: `${accountingErrorText("ASSIGNMENT_STATE")} Der Beleg ist angelegt.`,
+  PERIOD_CLOSED: `${accountingErrorText("PERIOD_CLOSED")} Der Beleg ist angelegt.`,
+};

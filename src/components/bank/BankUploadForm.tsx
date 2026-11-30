@@ -7,16 +7,18 @@ import { BankImportResult, type BankImportResultView } from "./BankImportResult"
 interface Reply {
   error?: string;
   code?: string;
+  supplementPossible?: boolean;
   result?: BankImportResultView;
 }
 
 /** Datei waehlen -> Vorschau -> Import (dieselbe Datei). Die Datei selbst wird nie gespeichert. */
-export function BankUploadForm() {
+export function BankUploadForm({ accountingEnabled = false }: { accountingEnabled?: boolean }) {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const [result, setResult] = useState<BankImportResultView | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [supplement, setSupplement] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   async function send(mode: "preview" | "commit") {
@@ -27,12 +29,17 @@ export function BankUploadForm() {
       const body = new FormData();
       body.set("file", file);
       body.set("mode", mode);
+      if (accountingEnabled && supplement) body.set("importMode", "SUPPLEMENT");
       const res = await fetch("/api/bank-statements", { method: "POST", body });
       const data = (await res.json().catch(() => ({}))) as Reply;
       if (data.result) setResult(data.result);
       else if (mode === "preview") setResult(null);
       if (res.status === 409 && data.code === "ALREADY_IMPORTED") {
-        setMessage("Diese Datei wurde bereits importiert.");
+        setMessage(
+          data.supplementPossible === true
+            ? "Diese Datei wurde bereits importiert, aber ohne Belastungen. Mit der Option „Nachlese“ lassen sich die Belastungen und Rückgaben nachtragen."
+            : "Diese Datei wurde bereits importiert.",
+        );
       } else if (!res.ok) {
         setMessage(data.error ?? "Anfrage fehlgeschlagen.");
       } else if (mode === "commit") {
@@ -51,6 +58,7 @@ export function BankUploadForm() {
   }
 
   const canCommit = result !== null && result.status === "preview" && result.duplicateOf === null && result.importedCount > 0;
+  const supplementHint = result?.duplicateOf?.supplementPossible === true && accountingEnabled && !supplement;
 
   return (
     <div className="space-y-4">
@@ -89,6 +97,20 @@ export function BankUploadForm() {
         >
           Vorschau prüfen
         </button>
+        {accountingEnabled && (
+          <label className="flex items-center gap-2 text-sm text-ink-soft">
+            <input
+              type="checkbox"
+              checked={supplement}
+              onChange={(e) => {
+                setSupplement(e.target.checked);
+                setResult(null);
+                setMessage(null);
+              }}
+            />
+            Nachlese (Belastungen und Rückgaben einer bereits importierten Datei nachtragen)
+          </label>
+        )}
         {canCommit && (
           <button
             type="button"
@@ -96,12 +118,13 @@ export function BankUploadForm() {
             onClick={() => void send("commit")}
             className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-50"
           >
-            {result.importedCount} Umsätze importieren
+            {supplement ? `${result.importedCount} Umsätze nachtragen` : `${result.importedCount} Umsätze importieren`}
           </button>
         )}
       </form>
       <div aria-live="polite" className="space-y-2">
         {message ? <p className="text-sm text-red-700">{message}</p> : null}
+        {supplementHint ? <p className="text-sm text-ink-soft">Die Datei kann mit der Option „Nachlese“ ergänzt werden: Belastungen und Rückgaben eigener Zahlungen werden nachgetragen.</p> : null}
         {result ? <BankImportResult result={result} /> : null}
       </div>
     </div>

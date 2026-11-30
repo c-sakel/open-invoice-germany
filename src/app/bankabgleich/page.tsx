@@ -1,11 +1,16 @@
 import { PageHeader } from "@/components/PageHeader";
 import { getActiveOrg } from "@/lib/org";
-import { BANK_TABS, listBankPage, type BankTab } from "@/domain/bank/list";
+import Link from "next/link";
+import { BANK_DIRECTION_FILTERS, BANK_TABS, listBankPage, type BankDirectionFilter, type BankTab } from "@/domain/bank/list";
 import { returnSuggestionsForRows } from "@/domain/bank/return";
 import { suggestionsForPage } from "@/domain/bank/suggest";
 import { BankTransactionTable } from "@/components/bank/BankTransactionTable";
 import { BankUploadForm } from "@/components/bank/BankUploadForm";
-import { toBankRowView } from "@/components/bank/bank-view";
+import { BANK_DISCLAIMER, toBankRowView } from "@/components/bank/bank-view";
+import { loadBankCatalog, loadRowAccounting } from "@/components/bank/bank-accounting-core";
+import { BalanceCheckCard } from "@/components/bank/BalanceCheckCard";
+import { getBalanceCheck } from "@/domain/accounting/bank/balance-check";
+import { countMissingReceipts } from "@/domain/accounting/bank/receipts";
 import { dbInternal } from "@/lib/db";
 import { loadBankFetchSettings } from "@/domain/bank-fetch/settings";
 import { loadClientConnections } from "@/components/bank-fetch/bank-fetch-core";
@@ -13,13 +18,17 @@ import { BankFetchSection } from "@/components/bank-fetch/BankFetchSection";
 
 export const dynamic = "force-dynamic";
 
-export default async function BankabgleichPage({ searchParams }: { searchParams: Promise<{ tab?: string; page?: string }> }) {
-  const { tab: rawTab, page: rawPage } = await searchParams;
+export default async function BankabgleichPage({ searchParams }: { searchParams: Promise<{ tab?: string; page?: string; dir?: string }> }) {
+  const { tab: rawTab, page: rawPage, dir: rawDir } = await searchParams;
   const tab: BankTab = BANK_TABS.find((t) => t === rawTab) ?? "OPEN";
   const org = await getActiveOrg();
-  const data = await listBankPage(org.id, tab, Number(rawPage ?? "1"));
+  const catalog = await loadBankCatalog(org.id);
+  // Die Richtung gibt es nur mit Buchhaltung (ohne sie werden nur Eingaenge gespeichert).
+  const direction: BankDirectionFilter = catalog.enabled ? (BANK_DIRECTION_FILTERS.find((d) => d === rawDir) ?? "ALL") : "ALL";
+  const data = await listBankPage(org.id, tab, Number(rawPage ?? "1"), direction);
+  const extras = await loadRowAccounting(org.id, data.rows.map((r) => r.id), catalog.enabled);
 
-  const suggestions = await suggestionsForPage(org.id, data.rows.filter((r) => r.direction === "CRDT").map((r) => r.id));
+  const suggestions = await suggestionsForPage(org.id, data.rows.filter((r) => r.direction === "CRDT" && extras.kinds.get(r.id) !== "OWN_RETURN").map((r) => r.id));
   const returnsById = await returnSuggestionsForRows(
     org.id,
     data.rows.filter((r) => r.status === "RETURN" && r.direction === "DBIT").map((r) => r.id),
@@ -32,19 +41,45 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
   const rows = data.rows.map((r) => ({
     ...toBankRowView(r, data.matches.filter((m) => m.transactionId === r.id), suggestions.get(r.id) ?? [], returnsById.get(r.id) ?? []),
     origin: originById.get(r.importId),
+    kind: extras.kinds.get(r.id) ?? ("REGULAR" as const),
+    ...(catalog.enabled
+      ? { debitSuggestions: extras.debit.get(r.id) ?? [], ruleSuggestion: extras.rules.get(r.id) ?? null, assignments: extras.assignments.get(r.id) ?? [] }
+      : {}),
   }));
   const fetchSettings = await loadBankFetchSettings(org.id);
   const connections = fetchSettings.productIdConfigured ? await loadClientConnections(org.id) : [];
+
+  const [balance, missing] = catalog.enabled ? await Promise.all([getBalanceCheck(org.id), countMissingReceipts(org.id, 0, new Date())]) : [null, 0];
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Bankabgleich"
-        subtitle="Kontoauszug (CAMT) importieren und Zahlungseingänge den Rechnungen zuordnen. Es wird nie automatisch gebucht."
+        subtitle={
+          catalog.enabled
+            ? `Kontoauszug (CAMT) importieren, Zahlungseingänge den Rechnungen und Belastungen Belegen, Kategorien oder der Kasse zuordnen. ${BANK_DISCLAIMER}`
+            : "Kontoauszug (CAMT) importieren und Zahlungseingänge den Rechnungen zuordnen. Es wird nie automatisch gebucht."
+        }
       />
       <BankFetchSection connections={connections} />
-      <BankUploadForm />
-      <BankTransactionTable rows={rows} tab={tab} counts={data.counts} page={data.page} pageCount={data.pageCount} />
+      <BankUploadForm accountingEnabled={catalog.enabled} />
+      {balance && <BalanceCheckCard check={balance} />}
+      {catalog.enabled && missing > 0 && (
+        <p role="status" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-sm text-seal">
+          {missing} Buchung(en) mit Belegpflicht ohne Beleg.{" "}
+          <Link href="/buchhaltung/belege-fehlen" className="font-medium underline">
+            Belege fehlen
+          </Link>
+        </p>
+      )}
+      <BankTransactionTable
+        rows={rows}
+        tab={tab}
+        counts={data.counts}
+        page={data.page}
+        pageCount={data.pageCount}
+        accounting={catalog.enabled ? { catalog, direction } : null}
+      />
     </div>
   );
 }
