@@ -187,10 +187,3 @@ export async function listBankPage(orgId: string, tab: BankTab, page: number, di
         });
   return { rows, matches, total, page: current, pageCount, counts };
 }
-
-/** Art der Umsaetze (REGULAR | OWN_RETURN) fuer die Oberflaeche; eigene Rueckgaben duerfen keiner Kundenrechnung zugeordnet werden. */
-export async function listBankKinds(orgId: string, ids: readonly string[]): Promise<Map<string, string>> {
-  if (ids.length === 0) return new Map();
-  const rows = await dbInternal.bankTransaction.findMany({ where: { orgId, id: { in: [...ids] } }, select: { id: true, kind: true } });
-  return new Map(rows.map((r) => [r.id, r.kind]));
-}

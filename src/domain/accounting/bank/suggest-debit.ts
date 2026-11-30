@@ -15,6 +15,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { berlinDateKey } from "@/lib/berlin-time";
+import { parseDecimalInput } from "@/lib/money";
 import { parsedIncomingInvoiceSchema } from "@/schemas/incoming";
 import { bankIbanHash } from "@/domain/bank/suggest";
 import { suggestIncomingForTransaction, type IncomingCandidate, type IncomingDocType, type IncomingSuggestion } from "@/domain/bank/match-incoming";
@@ -241,4 +242,38 @@ export async function suggestDebitMatches(orgId: string, txIds: readonly string[
     );
   }
   return result;
+}
+
+export interface AssignableIncomingHit {
+  incomingInvoiceId: string;
+  target: DebitSuggestionTarget;
+  number: string | null;
+  supplierName: string | null;
+  docType: string;
+  /** Offener Rest (gebucht) bzw. Brutto (ungebucht). */
+  openCents: number;
+}
+
+const SEARCH_MAX = 20;
+
+/**
+ * Freie Belegsuche für die Zuordnung (Teilzahlung, Sammelüberweisung): offene bzw. ungebuchte Eingangsbelege der Firma nach
+ * Belegnummer, Lieferant oder Betrag (Cent genau). `direction` DBIT: Rechnung/Quittung/Eigenbeleg, CRDT: Gutschriften.
+ * Höchstens 20 Treffer, nur eigene Firma, nur lesend.
+ */
+export async function searchAssignableIncoming(orgId: string, rawQuery: string, direction: "DBIT" | "CRDT"): Promise<AssignableIncomingHit[]> {
+  const q = typeof rawQuery === "string" ? rawQuery.trim().slice(0, 100).toLowerCase() : "";
+  if (q.length === 0 || !(await isAccountingEnabled(dbInternal, orgId))) return [];
+  const cents = parseDecimalInput(q, 2);
+  const out: AssignableIncomingHit[] = [];
+  for (const c of await loadCandidates(orgId)) {
+    const credit = c.candidate.docType === "CREDIT_NOTE";
+    if ((direction === "CRDT") !== credit) continue;
+    const hit =
+      (c.candidate.number ?? "").toLowerCase().includes(q) || (c.candidate.supplierName ?? "").toLowerCase().includes(q) || (cents !== null && c.candidate.openCents === cents);
+    if (!hit) continue;
+    out.push({ incomingInvoiceId: c.candidate.id, target: c.target, number: c.candidate.number, supplierName: c.candidate.supplierName, docType: c.candidate.docType, openCents: c.candidate.openCents });
+    if (out.length >= SEARCH_MAX) break;
+  }
+  return out;
 }

@@ -23,8 +23,9 @@ import { getIncomingAccounting } from "@/domain/accounting/incoming/read";
 import { saveIncomingAllocation } from "@/domain/accounting/incoming/allocation";
 import { assignBankTransaction } from "@/domain/accounting/bank/assign";
 import { listMissingReceipts } from "@/domain/accounting/bank/receipts";
+import { createBankRule } from "@/domain/accounting/bank/rules";
 import { listBankPage } from "@/domain/bank/list";
-import { loadAssignContextCore, loadBankCatalog, loadRowAccounting } from "@/components/bank/bank-accounting-core";
+import { loadAssignContextCore, loadBankCatalog, loadRowAccounting, searchIncomingCore } from "@/components/bank/bank-accounting-core";
 import { POST } from "@/app/api/bank-statements/route";
 import { mkIncoming } from "../helpers/accounting-incoming";
 import { buildCamt } from "../helpers/camt-builder";
@@ -230,6 +231,53 @@ describe("Actions: Zuordnen und Rücknahme", () => {
   });
 });
 
+describe("Review-Auflagen", () => {
+  it("Seitenaufbau protokolliert keine Regel-Treffer; die lesende Variante schreibt nichts", async () => {
+    const org = await mkBankAccountingOrg({ year: YEAR, name: "Bank Regel lesen" });
+    await createBankRule(org.orgId, { name: "Gebühren", direction: "DBIT", textContains: "kontoführung", categoryKey: "BANKGEBUEHREN", idempotencyKey: key() }, "tester", { now: NOW });
+    const tx = await mkAccountingTx(org, { amountCents: 490, day: `${YEAR}-05-02`, direction: "DBIT", remittance: "Kontoführung Mai" });
+    const read = await loadRowAccounting(org.orgId, [tx], true);
+    expect(read.rules.get(tx)?.categoryKey).toBe("BANKGEBUEHREN");
+    expect(await dbInternal.bankRuleHit.count({ where: { orgId: org.orgId } })).toBe(0);
+  });
+
+  it("freie Belegsuche: Nummer, Lieferant, Betrag; nur eigene Firma und passende Richtung; begrenzt", async () => {
+    const a = await mkIncoming(o.orgId, { issueDate: new Date(Date.UTC(YEAR, 2, 1, 10)), grossCents: 23800, number: "SUCHE-4711", supplierName: "Sammelhandel Muster" });
+    await saveIncomingAllocation(o.orgId, a, { lines: [{ categoryKey: "BUEROBEDARF", netCents: 20000, taxCode: "VST19" }] }, "tester", { now: NOW });
+    await mkIncoming(other.orgId, { issueDate: new Date(Date.UTC(YEAR, 2, 1, 10)), grossCents: 23800, number: "SUCHE-FREMD" });
+    const credit = await mkIncoming(o.orgId, { issueDate: new Date(Date.UTC(YEAR, 2, 1, 10)), grossCents: 1000, number: "SUCHE-GUTSCHRIFT", docType: "CREDIT_NOTE" });
+    const debitTx = await mkAccountingTx(o, { amountCents: 5000, day: `${YEAR}-05-03`, direction: "DBIT" });
+    const byNumber = await searchIncomingCore(o.orgId, debitTx, "suche-4711");
+    expect(byNumber.ok && byNumber.data.map((h) => h.incomingInvoiceId)).toEqual([a]);
+    expect((await searchIncomingCore(o.orgId, debitTx, "sammelhandel")).ok).toBe(true);
+    const byAmount = await searchIncomingCore(o.orgId, debitTx, "238,00");
+    expect(byAmount.ok && byAmount.data.map((h) => h.incomingInvoiceId)).toContain(a);
+    const all = await searchIncomingCore(o.orgId, debitTx, "SUCHE-");
+    expect(all.ok && all.data.map((h) => h.number)).not.toContain("SUCHE-FREMD");
+    expect(all.ok && all.data.map((h) => h.incomingInvoiceId)).not.toContain(credit);
+    const creditTx = await mkAccountingTx(o, { amountCents: 1000, day: `${YEAR}-05-03`, direction: "CRDT" });
+    const credits = await searchIncomingCore(o.orgId, creditTx, "SUCHE-");
+    expect(credits.ok && credits.data.map((h) => h.incomingInvoiceId)).toEqual([]);
+    expect(await searchIncomingCore(o.orgId, "fremd", "x")).toEqual({ ok: false, error: "Der Eintrag wurde nicht gefunden." });
+    expect(await searchIncomingCore(other.orgId, debitTx, "SUCHE")).toEqual({ ok: false, error: "Der Eintrag wurde nicht gefunden." });
+    expect(await searchIncomingCore(o.orgId, debitTx, "  ")).toEqual({ ok: false, error: "Bitte einen Suchbegriff eingeben." });
+    const act = await actions();
+    expect((await act.searchIncomingAction(debitTx, "SUCHE-4711")).ok).toBe(true);
+    session.site = "cross-site";
+    expect(await act.searchIncomingAction(debitTx, "SUCHE-4711")).toEqual({ ok: false, error: "Anfrage nicht zulässig." });
+  });
+
+  it("Domain: Rückgabe eigener Zahlung nur als Umbuchung (Ausgaben-Kategorie, Kasse, Beleg abgelehnt)", async () => {
+    const a = await actions();
+    const own = await mkAccountingTx(o, { amountCents: 777, day: `${YEAR}-05-06`, direction: "CRDT", kind: "OWN_RETURN" });
+    const cat = await a.assignAction(own, { expectedAllocatedCents: 0, idempotencyKey: key(), assignments: [{ target: "CATEGORY", categoryKey: "BUEROBEDARF", amountCents: 777 }] });
+    expect(cat).toEqual({ ok: false, error: "Die Kategorie kann hier nicht verwendet werden." });
+    const cash = await a.assignAction(own, { expectedAllocatedCents: 0, idempotencyKey: key(), assignments: [{ target: "CASH", cashBookId: "x", amountCents: 777 }] });
+    expect(cash.ok).toBe(false);
+    expect(await assignedCount(own)).toBe(0);
+  });
+});
+
 describe("Actions: Belege fehlen", () => {
   it("Eigenbeleg aus dem Formular, verknüpft; gleicher Schlüssel = derselbe Beleg; Liste ohne die Buchung", async () => {
     const a = await actions();
@@ -249,7 +297,7 @@ describe("Actions: Belege fehlen", () => {
     const asgB = await assignBankTransaction(o.orgId, txB, { expectedAllocatedCents: 0, idempotencyKey: key(), assignments: [{ target: "CATEGORY", categoryKey: "BUEROBEDARF", amountCents: 3000 }] }, "tester", { now: NOW, createdBy: "user" });
     const mismatch = await a.ownReceiptAction({ ...input, amountCents: 2999, assignmentId: asgB.assignments[0]!.id, idempotencyKey: key() });
     expect(mismatch.ok).toBe(false);
-    expect(mismatch.ok === false && mismatch.error).toContain("Der Betrag des Belegs passt nicht zur Zuordnung.");
+    expect(mismatch).toEqual({ ok: false, error: "Der Betrag des Belegs passt nicht zur Zuordnung. Zuordnung zurücknehmen und Beleg kontiert buchen." });
   });
 
   it("Beleg verknüpfen", async () => {

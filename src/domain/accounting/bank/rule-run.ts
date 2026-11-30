@@ -155,7 +155,7 @@ export interface RuleSuggestion {
 }
 
 /** Beste Regel je Umsatz (nur OPEN/PARTIAL der Firma); schreibt `SUGGESTED` einmal je Regel und Umsatz. Buchhaltung aus -> leer. */
-export async function ruleSuggestions(orgId: string, txIds: readonly string[]): Promise<Map<string, RuleSuggestion>> {
+export async function ruleSuggestions(orgId: string, txIds: readonly string[], options: { record?: boolean } = {}): Promise<Map<string, RuleSuggestion>> {
   const out = new Map<string, RuleSuggestion>();
   const ids = [...new Set(txIds.filter((id) => typeof id === "string" && id.length > 0 && id.length <= 64))].slice(0, MAX_TX_IDS);
   if (ids.length === 0) return out;
@@ -177,7 +177,8 @@ export async function ruleSuggestions(orgId: string, txIds: readonly string[]): 
     out.set(row.id, { ruleId: rule.id, ruleName: rule.name, categoryKey: rule.categoryKey, categoryName: category?.name ?? rule.categoryKey, taxCode: rule.taxCode, autoBook: rule.autoBook });
     pending.push({ ruleId: rule.id, transactionId: row.id });
   }
-  if (pending.length === 0) return out;
+  // Lesende Aufrufe (Seitenaufbau) protokollieren nichts.
+  if (pending.length === 0 || options.record === false) return out;
   const existing = await dbInternal.bankRuleHit.findMany({
     where: { orgId, outcome: "SUGGESTED", transactionId: { in: pending.map((p) => p.transactionId) } },
     select: { ruleId: true, transactionId: true },

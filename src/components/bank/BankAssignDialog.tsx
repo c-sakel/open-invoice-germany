@@ -4,8 +4,9 @@ import { useRef, useState } from "react";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { formatCents } from "@/lib/money";
 import { newUuid } from "@/lib/uuid";
-import { assignAction, loadAssignContextAction } from "@/app/bankabgleich/accounting-actions";
+import { assignAction, loadAssignContextAction, searchIncomingAction } from "@/app/bankabgleich/accounting-actions";
 import type { AssignContextDto, BankCatalogDto } from "./bank-accounting-core";
+import type { AssignableIncomingHit } from "@/domain/accounting/bank/suggest-debit";
 import {
   ASSIGN_LINE_KIND_LABELS,
   assignKindsFor,
@@ -69,6 +70,9 @@ export function BankAssignDialog({ row, catalog, onDone, initialLines, initialCo
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<AssignableIncomingHit[]>([]);
+  const [searchMessage, setSearchMessage] = useState<string | null>(null);
 
   const rest = restCents(row);
   const after = restAfter(rest, lines);
@@ -86,6 +90,28 @@ export function BankAssignDialog({ row, catalog, onDone, initialLines, initialCo
     const r = await loadAssignContextAction(row.id);
     if (r.ok) setContext(r.data);
     else setError(r.error);
+  }
+
+  async function search() {
+    setSearchMessage(null);
+    const r = await searchIncomingAction(row.id, query);
+    if (!r.ok) {
+      setHits([]);
+      setSearchMessage(r.error);
+      return;
+    }
+    setHits(r.data);
+    if (r.data.length === 0) setSearchMessage("Kein offener Beleg gefunden.");
+  }
+
+  function pickHit(lineKey: string, h: AssignableIncomingHit) {
+    patch(lineKey, {
+      kind: "RECEIPT",
+      incomingInvoiceId: h.incomingInvoiceId,
+      receiptTarget: h.target,
+      amountInput: toInput(Math.min(h.openCents, Math.max(0, rest))),
+      skontoInput: "",
+    });
   }
 
   function patch(key: string, change: Partial<AssignLineDraft>) {
@@ -205,27 +231,51 @@ export function BankAssignDialog({ row, catalog, onDone, initialLines, initialCo
                     </div>
                     {l.kind === "RECEIPT" && (
                       <div className="space-y-1">
-                        {(row.debitSuggestions ?? []).length === 0 ? (
-                          <p className="text-xs text-ink-muted">Kein passender Beleg vorgeschlagen. Belege erfassen Sie unter „Belege“; danach erscheinen hier Vorschläge.</p>
-                        ) : (
-                          <select
-                            aria-label={`Beleg ${i + 1}`}
-                            value={l.incomingInvoiceId ?? ""}
-                            onChange={(e) => {
-                              const s = (row.debitSuggestions ?? []).find((x) => x.incomingInvoiceId === e.target.value);
-                              if (s) patch(l.key, { ...receiptLine(s), key: l.key });
-                            }}
-                            className="w-full rounded-md border border-rule-strong bg-paper px-2 py-1 text-sm"
-                          >
-                            <option value="">Beleg wählen</option>
-                            {(row.debitSuggestions ?? []).map((s) => (
-                              <option key={s.incomingInvoiceId} value={s.incomingInvoiceId}>
-                                {s.number ?? "ohne Nummer"} · {s.supplierName ?? "Lieferant unbekannt"} · offen {formatCents(s.openCents, row.currency)} ·{" "}
-                                {s.reasons.map(incomingReasonLabel).join(", ")}
+                        <select
+                          aria-label={`Beleg ${i + 1}`}
+                          value={l.incomingInvoiceId ?? ""}
+                          onChange={(e) => {
+                            const s = (row.debitSuggestions ?? []).find((x) => x.incomingInvoiceId === e.target.value);
+                            const h = hits.find((x) => x.incomingInvoiceId === e.target.value);
+                            if (s) patch(l.key, { ...receiptLine(s), key: l.key });
+                            else if (h) pickHit(l.key, h);
+                          }}
+                          className="w-full rounded-md border border-rule-strong bg-paper px-2 py-1 text-sm"
+                        >
+                          <option value="">Beleg wählen</option>
+                          {(row.debitSuggestions ?? []).map((s) => (
+                            <option key={s.incomingInvoiceId} value={s.incomingInvoiceId}>
+                              {s.number ?? "ohne Nummer"} · {s.supplierName ?? "Lieferant unbekannt"} · offen {formatCents(s.openCents, row.currency)} ·{" "}
+                              {s.reasons.map(incomingReasonLabel).join(", ")}
+                            </option>
+                          ))}
+                          {hits
+                            .filter((h) => !(row.debitSuggestions ?? []).some((s) => s.incomingInvoiceId === h.incomingInvoiceId))
+                            .map((h) => (
+                              <option key={h.incomingInvoiceId} value={h.incomingInvoiceId}>
+                                {h.number ?? "ohne Nummer"} · {h.supplierName ?? "Lieferant unbekannt"} · offen {formatCents(h.openCents, row.currency)} (Suche)
                               </option>
                             ))}
-                          </select>
-                        )}
+                        </select>
+                        <div className="flex gap-2">
+                          <input
+                            aria-label="Beleg suchen"
+                            placeholder="Belegnummer, Lieferant oder Betrag"
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                void search();
+                              }
+                            }}
+                            className="min-w-0 flex-1 rounded-md border border-rule-strong bg-paper px-2 py-1 text-sm"
+                          />
+                          <button type="button" onClick={() => void search()} className="rounded-md border border-rule-strong px-3 py-1 text-sm hover:bg-paper">
+                            Suchen
+                          </button>
+                        </div>
+                        {searchMessage && <p className="text-xs text-ink-muted">{searchMessage}</p>}
                         {l.receiptTarget === "INCOMING_PAYMENT" && (
                           <label className="flex items-center gap-2 text-xs">
                             Skonto-Abzug

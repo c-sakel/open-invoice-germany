@@ -10,10 +10,12 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
 import { isSameOriginHeaders } from "@/lib/http/same-origin";
+import type { AssignableIncomingHit } from "@/domain/accounting/bank/suggest-debit";
 import {
   assignCore,
   linkReceiptCore,
   loadAssignContextCore,
+  searchIncomingCore,
   ownReceiptCore,
   undoAssignmentCore,
   type AssignContextDto,
@@ -78,4 +80,10 @@ export async function ownReceiptAction(input: unknown): Promise<UiResult<OwnRece
     revalidatePath("/eingang");
   }
   return r;
+}
+
+export async function searchIncomingAction(txId: unknown, query: unknown): Promise<UiResult<AssignableIncomingHit[]>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  return searchIncomingCore(g.orgId, txId, query);
 }

@@ -13,8 +13,8 @@ import { TAX_CODE_LIST } from "@/domain/accounting/tax-code/codes";
 import { isAccountingEnabled } from "@/domain/accounting/incoming/read";
 import { assignBankTransaction, undoBankAssignment } from "@/domain/accounting/bank/assign";
 import { getBankTransactionAccounting } from "@/domain/accounting/bank/assign-read";
-import { linkReceipt, createOwnReceipt } from "@/domain/accounting/bank/receipts";
-import { suggestDebitMatches } from "@/domain/accounting/bank/suggest-debit";
+import { linkReceipt, createOwnReceipt, RECEIPT_MISMATCH_HINT } from "@/domain/accounting/bank/receipts";
+import { searchAssignableIncoming, suggestDebitMatches, type AssignableIncomingHit } from "@/domain/accounting/bank/suggest-debit";
 import { ruleSuggestions } from "@/domain/accounting/bank/rule-run";
 import { loadCategoryContext } from "@/domain/accounting/bank/targets/category";
 import { listCashBooks } from "@/domain/accounting/cash/read";
@@ -31,19 +31,23 @@ const DUPLICATE = "Dieser Beleg wurde bereits angelegt.";
 const NOT_ENABLED = "Die Buchhaltung ist nicht eingeschaltet.";
 const MAX_ROWS = 200;
 
+const MISMATCH_TEXT = `${accountingErrorText("RECEIPT_AMOUNT_MISMATCH")} ${RECEIPT_MISMATCH_HINT}`;
+
+/** Nur feste Texte je Code; Domain-Details und Eingabeinhalte werden nie weitergegeben. */
 function failure(e: unknown, what: string): { ok: false; error: string } {
   if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
-  if (e instanceof AccountingError) {
-    const first = typeof e.details[0] === "string" ? e.details[0] : null;
-    if (e.code === "VALIDATION" && first !== null) return { ok: false, error: first };
-    if (e.code === "RECEIPT_AMOUNT_MISMATCH" && first !== null) return { ok: false, error: `${accountingErrorText(e.code)} ${first}` };
-    return { ok: false, error: accountingErrorText(e.code) };
-  }
+  if (e instanceof AccountingError) return { ok: false, error: e.code === "RECEIPT_AMOUNT_MISMATCH" ? MISMATCH_TEXT : accountingErrorText(e.code) };
   if (e instanceof NotFoundError) return { ok: false, error: NOT_FOUND };
   if (e instanceof IncomingDuplicateError) return { ok: false, error: DUPLICATE };
   console.error(`Bankzuordnung ${what}:`, describeError(e));
   return { ok: false, error: GENERIC };
 }
+
+const ERROR_TEXT_LOOKUP: Record<string, string> = {
+  RECEIPT_AMOUNT_MISMATCH: `${accountingErrorText("RECEIPT_AMOUNT_MISMATCH")} Der Beleg ist angelegt; die Verknüpfung bitte auf „Belege fehlen“ prüfen.`,
+  ASSIGNMENT_STATE: `${accountingErrorText("ASSIGNMENT_STATE")} Der Beleg ist angelegt.`,
+  PERIOD_CLOSED: `${accountingErrorText("PERIOD_CLOSED")} Der Beleg ist angelegt.`,
+};
 
 // ---------- Lesemodelle ----------
 
@@ -150,7 +154,7 @@ export async function loadRowAccounting(orgId: string, txIds: readonly string[],
 
   const [debit, rules, ctx, assigned] = await Promise.all([
     suggestDebitMatches(orgId, ids),
-    ruleSuggestions(orgId, ids),
+    ruleSuggestions(orgId, ids, { record: false }),
     loadCategoryContext(dbInternal, orgId),
     dbInternal.bankAssignment.findMany({
       where: { orgId, transactionId: { in: ids }, kind: "ASSIGN" },
@@ -274,8 +278,15 @@ export async function ownReceiptCore(orgId: string, actor: string, input: unknow
   }
 }
 
-const ERROR_TEXT_LOOKUP: Record<string, string> = {
-  RECEIPT_AMOUNT_MISMATCH: `${accountingErrorText("RECEIPT_AMOUNT_MISMATCH")} Der Beleg ist angelegt; die Verknüpfung bitte auf „Belege fehlen“ prüfen.`,
-  ASSIGNMENT_STATE: `${accountingErrorText("ASSIGNMENT_STATE")} Der Beleg ist angelegt.`,
-  PERIOD_CLOSED: `${accountingErrorText("PERIOD_CLOSED")} Der Beleg ist angelegt.`,
-};
+/** Freie Suche nach offenen Eingangsbelegen für den Zuordnungsdialog (Org-Scope, höchstens 20 Treffer, nur lesend). */
+export async function searchIncomingCore(orgId: string, txId: unknown, query: unknown): Promise<UiResult<AssignableIncomingHit[]>> {
+  try {
+    if (typeof txId !== "string" || typeof query !== "string" || query.trim().length === 0) return { ok: false, error: "Bitte einen Suchbegriff eingeben." };
+    const tx = await dbInternal.bankTransaction.findFirst({ where: { id: txId, orgId }, select: { direction: true } });
+    if (!tx) throw new NotFoundError(NOT_FOUND);
+    if (tx.direction !== "DBIT" && tx.direction !== "CRDT") return { ok: true, data: [] };
+    return { ok: true, data: await searchAssignableIncoming(orgId, query, tx.direction) };
+  } catch (e) {
+    return failure(e, "suchen");
+  }
+}
