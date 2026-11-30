@@ -31,6 +31,10 @@ import { getArchivedInvoiceFile } from "@/domain/invoice/archive-read";
 import { AuditExportPendingError, AuditExportTooLargeError, buildAuditExport, buildAuditExportFile } from "@/domain/audit/export";
 import { mapApiError } from "@/api/errors";
 import { server } from "@/mcp/server";
+import { closePeriod } from "@/domain/accounting/period";
+import { reverseIncomingBooking } from "@/domain/accounting/incoming/book";
+import { setupAccountingOrg } from "../helpers/accounting";
+import { bookedIncomingFixture } from "../helpers/accounting-incoming";
 import type { CreateInvoiceInput } from "@/schemas";
 import { GET as ExportV1 } from "@/app/api/v1/AuditExport/route";
 import { GET as ExportSession } from "@/app/api/settings/audit/export/route";
@@ -284,5 +288,104 @@ describe.skipIf(!hasUnzip)("Pruefer-Export", () => {
     expect((err as AuditExportPendingError).pending).toBe(1);
     expect(mapApiError(err).status).toBe(409);
     expect(await dbInternal.archivedDocument.count({ where: { invoiceId: fin.id } })).toBe(0);
+  });
+});
+
+const JOURNAL_FILES = ["journal.csv", "journalzeilen.csv", "konten.csv", "kategorien.csv", "kontierung.csv", "eingang_zahlungen.csv", "perioden.csv"];
+
+describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () => {
+  let acc: string;
+  let bookedId: string;
+  let plainOrgId: string;
+
+  beforeAll(async () => {
+    const org = await setupAccountingOrg({ year: 2449, enabled: true, name: "Export Buchhaltung" });
+    acc = org.orgId;
+    const open = await bookedIncomingFixture({ orgId: acc, year: 2449, mode: "OPEN", lines: [{ categoryKey: "BUEROBEDARF", netCents: 10000, taxCode: "VST19", text: "Papier" }] });
+    bookedId = open.incomingId;
+    await dbInternal.incomingInvoice.update({ where: { id: bookedId }, data: { internalNote: "GEHEIM-24B2" }, select: { id: true } });
+    const paid = await bookedIncomingFixture({
+      orgId: acc, year: 2449, mode: "PAID", lines: [{ categoryKey: "FACHLITERATUR", netCents: 5000, taxCode: "VST7" }], issueDate: new Date(Date.UTC(2449, 2, 12, 10)),
+    });
+    await dbInternal.incomingPayment.create({
+      data: {
+        orgId: acc, incomingInvoiceId: paid.incomingId, amountCents: 5350, paidAt: new Date(Date.UTC(2449, 2, 12)), moneyAccountNumber: 1200, journalEntryId: paid.entryId,
+        note: "GEHEIM-ZAHLUNG", createdBy: "test",
+      },
+      select: { id: true },
+    });
+    const stornoed = await bookedIncomingFixture({ orgId: acc, year: 2449, mode: "OPEN", lines: [{ categoryKey: "BUEROBEDARF", netCents: 2000, taxCode: "VST19" }] });
+    await reverseIncomingBooking(acc, stornoed.incomingId, { reason: "Falscher Beleg" }, "test", { now: new Date(Date.UTC(2449, 5, 2, 8)) });
+    await closePeriod(acc, 2449, 1, "tester", { now: new Date(Date.UTC(2449, 5, 2, 8)) });
+    plainOrgId = (await setupAccountingOrg({ year: 2449, name: "Export ohne Journal" })).orgId;
+    resetRateLimits();
+  });
+
+  async function exportOf(o: string, from: string, to: string) {
+    resetRateLimits();
+    const { path: file, invoices } = await buildAuditExportFile(o, { from: new Date(`${from}T00:00:00.000Z`), to: new Date(`${to}T23:59:59.999Z`) });
+    const names = execFileSync("unzip", ["-Z1", file]).toString("utf8").split("\n").filter(Boolean);
+    const read = (n: string) => execFileSync("unzip", ["-p", file, n], { maxBuffer: 50_000_000 }).toString("utf8");
+    return { file, names, read, invoices };
+  }
+  const rows = (csv: string) => csv.split("\r\n").filter(Boolean).map((l) => l.split(";"));
+
+  it("enthaelt die sieben Journal-Dateien mit Kopfzeilen; Summe Soll = Summe Haben je Buchung", async () => {
+    const z = await exportOf(acc, "2449-01-01", "2449-12-31");
+    for (const f of JOURNAL_FILES) expect(z.names, f).toContain(f);
+    expect(z.read("journal.csv").split("\r\n")[0]).toBe("nr;jahr;belegdatum;buchungsdatum;text;herkunft;herkunfts_id;storno_von;sha256;akteur;erfasst_am");
+    expect(z.read("journalzeilen.csv").split("\r\n")[0]).toContain("jahr;nr;zeile;konto;seite;betrag");
+    const journal = rows(z.read("journal.csv")).slice(1);
+    expect(journal.length).toBeGreaterThanOrEqual(4); // 3 Buchungen + 1 Storno
+    const sums = new Map<string, { d: number; c: number }>();
+    for (const r of rows(z.read("journalzeilen.csv")).slice(1)) {
+      const cents = Number(r[5].replace(",", ""));
+      const s = sums.get(`${r[0]}-${r[1]}`) ?? { d: 0, c: 0 };
+      if (r[4] === "D") s.d += cents;
+      else s.c += cents;
+      sums.set(`${r[0]}-${r[1]}`, s);
+    }
+    expect(sums.size).toBe(journal.length);
+    for (const [k, s] of sums) expect(s.d, k).toBe(s.c);
+    expect(journal.some((r) => r[7] !== "")).toBe(true); // Storno-Verweis
+    expect(z.read("kontierung.csv")).toContain(bookedId);
+    expect(rows(z.read("eingang_zahlungen.csv")).length).toBe(2);
+    expect(rows(z.read("perioden.csv"))[1].slice(0, 3)).toEqual(["2449", "1", "CLOSED"]);
+    expect(z.read("konten.csv")).toContain(";");
+    expect(rows(z.read("kategorien.csv")).length).toBeGreaterThan(1);
+    for (const n of z.names) {
+      const text = z.read(n);
+      expect(text.includes("GEHEIM-24B2"), n).toBe(false);
+      expect(text.includes("GEHEIM-ZAHLUNG"), n).toBe(false);
+    }
+  });
+
+  it("Zeitraum = Buchungsdatum: anderer Zeitraum liefert nur Kopfzeilen im Journal", async () => {
+    const z = await exportOf(acc, "2448-01-01", "2448-12-31");
+    expect(rows(z.read("journal.csv")).length).toBe(1);
+    expect(rows(z.read("journalzeilen.csv")).length).toBe(1);
+    expect(rows(z.read("kontierung.csv")).length).toBe(1);
+    expect(rows(z.read("perioden.csv")).length).toBe(1);
+  });
+
+  it("Firma ohne Buchungen: Export unveraendert, keine Journal-Dateien, acht Tabellen", async () => {
+    const z = await exportOf(plainOrgId, "2449-01-01", "2449-12-31");
+    for (const f of JOURNAL_FILES) expect(z.names, f).not.toContain(f);
+    expect((z.read("index.xml").match(/<Table>/g) ?? []).length).toBe(8);
+  });
+
+  it.skipIf(!hasXmllint)("index.xml beschreibt alle 15 Tabellen und ist DTD-gueltig", async () => {
+    const z = await exportOf(acc, "2449-01-01", "2449-12-31");
+    const xml = z.read("index.xml");
+    expect((xml.match(/<Table>/g) ?? []).length).toBe(15);
+    for (const f of JOURNAL_FILES) expect(xml).toContain(`<URL>${f}</URL>`);
+    const dir = mkdtempSync(path.join(workDir, "idx-j-"));
+    writeFileSync(path.join(dir, "index.xml"), xml);
+    // Wie oben: deterministisches Media-Modell, sprachgleich zur amtlichen DTD (libxml2 >= 2.15).
+    const officialDtd = z.read("gdpdu-01-09-2004.dtd");
+    const nonDeterministic = "<!ELEMENT Media (Name, Command*, Table*, Command*, AcceptNoTables?)>";
+    expect(officialDtd).toContain(nonDeterministic);
+    writeFileSync(path.join(dir, "gdpdu-01-09-2004.dtd"), officialDtd.replace(nonDeterministic, "<!ELEMENT Media (Name, Command*, (Table+, Command*)?, AcceptNoTables?)>"), "latin1");
+    execFileSync("xmllint", ["--noout", "--dtdvalid", path.join(dir, "gdpdu-01-09-2004.dtd"), path.join(dir, "index.xml")]);
   });
 });

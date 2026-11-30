@@ -37,6 +37,9 @@ import {
 import { buildIndexXml, GDPDU_DTD, GDPDU_DTD_FILENAME } from "./gdpdu/index-xml";
 
 export const AUDIT_EXPORT_MAX_INVOICES = 20000;
+/** Hoechstzahl Journalbuchungen je Export (Buchungsdatum im Zeitraum). */
+export const AUDIT_EXPORT_MAX_JOURNAL = 200000;
+const JOURNAL_PAGE = 300;
 const INVOICE_PAGE = 500;
 const CHANGELOG_PAGE = 1000;
 const MIB = 1024 * 1024;
@@ -107,7 +110,47 @@ const INCOMING_COLUMNS: readonly CsvColumn[] = [
   t("ablehnungsgrund"), { name: "bezahlt_markiert_am", type: "datetime" }, t("dublette_von"), t("belegtyp"),
 ];
 
-const TABLES: ReadonlyArray<{ file: string; name: string; description: string; columns: readonly CsvColumn[] }> = [
+const int = (name: string): CsvColumn => ({ name, type: "int" });
+const dt = (name: string): CsvColumn => ({ name, type: "datetime" });
+
+// Buchhaltung (nur wenn Journalbuchungen existieren). Eine Buchung wird ueber jahr + nr benannt.
+const JOURNAL_COLUMNS: readonly CsvColumn[] = [
+  int("nr"), int("jahr"), date("belegdatum"), date("buchungsdatum"), t("text"), t("herkunft"), t("herkunfts_id"), t("storno_von"), t("sha256"), t("akteur"), dt("erfasst_am"),
+];
+const JOURNAL_LINE_COLUMNS: readonly CsvColumn[] = [
+  int("jahr"), int("nr"), int("zeile"), int("konto"), t("seite"), amount("betrag"), t("steuerschluessel"), t("kennzahl"), amount("bemessungsgrundlage"), t("kategorie"), t("euer_schluessel"),
+  int("abzug_basispunkte"), t("ausgleich_von"), t("kunde_id"), t("text"),
+];
+const ACCOUNT_COLUMNS: readonly CsvColumn[] = [
+  int("nummer"), t("bezeichnung"), t("art"), t("systemschluessel"), t("steuerschluessel"), t("euer_schluessel"), t("system"), t("archiviert"),
+];
+const CATEGORY_COLUMNS: readonly CsvColumn[] = [
+  t("schluessel"), t("bezeichnung"), t("richtung"), int("konto"), t("steuerschluessel"), int("abzug_basispunkte"), t("beleg_pflicht"), t("wiederkehrend"), t("system"), t("archiviert"),
+];
+const ALLOCATION_COLUMNS: readonly CsvColumn[] = [
+  t("eingang_id"), int("zeile"), t("kategorie"), amount("netto"), t("steuerschluessel"), amount("steuer"), t("text"), t("quelle"), t("buchung"), t("geaendert_von"), dt("geaendert_am"),
+];
+const INCOMING_PAYMENT_COLUMNS: readonly CsvColumn[] = [
+  t("zahlung_id"), t("eingang_id"), amount("betrag"), amount("skonto"), date("gezahlt_am"), int("geldkonto"), t("storno_von"), t("buchung"), t("erfasst_von"), dt("erfasst_am"),
+];
+const PERIOD_COLUMNS: readonly CsvColumn[] = [
+  int("jahr"), int("monat"), t("status"), dt("geschlossen_am"), t("geschlossen_von"), dt("wiedergeoeffnet_am"), t("wiedergeoeffnet_von"), t("grund_wiedereroeffnung"),
+  dt("uebergeben_am"), t("uebergeben_von"), t("nachtrag_offen"),
+];
+
+type TableDef = { file: string; name: string; description: string; columns: readonly CsvColumn[] };
+
+const JOURNAL_TABLES: readonly TableDef[] = [
+  { file: "journal.csv", name: "Journal", description: "Journalbuchungen mit Buchungsdatum im Zeitraum (lueckenlos je Geschaeftsjahr nummeriert, unveraenderlich); Stornobuchungen verweisen auf die stornierte Buchung", columns: JOURNAL_COLUMNS },
+  { file: "journalzeilen.csv", name: "Journalzeilen", description: "Soll-/Habenzeilen der Journalbuchungen (Betrag positiv, Seite D oder C; Summe Soll = Summe Haben je Buchung)", columns: JOURNAL_LINE_COLUMNS },
+  { file: "konten.csv", name: "Konten", description: "Kontenplan der Firma (Sachkonten)", columns: ACCOUNT_COLUMNS },
+  { file: "kategorien.csv", name: "Buchungskategorien", description: "Buchungskategorien mit Konto und Steuerschluessel (aktueller Stand; Buchungen tragen ihren Snapshot)", columns: CATEGORY_COLUMNS },
+  { file: "kontierung.csv", name: "Kontierung Eingangsbelege", description: "Kontierung gebuchter Eingangsbelege (Buchungsdatum im Zeitraum)", columns: ALLOCATION_COLUMNS },
+  { file: "eingang_zahlungen.csv", name: "Zahlungen Eingangsbelege", description: "Zahlungen und Rueckbuchungen zu Eingangsbelegen (Buchungsdatum im Zeitraum)", columns: INCOMING_PAYMENT_COLUMNS },
+  { file: "perioden.csv", name: "Buchungsperioden", description: "Geschlossene, wieder geoeffnete und uebergebene Buchungsmonate im Zeitraum", columns: PERIOD_COLUMNS },
+];
+
+const TABLES: readonly TableDef[] = [
   { file: "rechnungen.csv", name: "Rechnungen", description: "Festgeschriebene Rechnungen, Gutschriften und Korrekturen des Zeitraums", columns: INVOICE_COLUMNS },
   { file: "positionen.csv", name: "Positionen", description: "Belegpositionen", columns: LINE_COLUMNS },
   { file: "zahlungen.csv", name: "Zahlungen", description: "Zahlungen und Gegenbuchungen (art PAYMENT/REVERSAL)", columns: PAYMENT_COLUMNS },
@@ -189,6 +232,10 @@ const README = [
   "Die letzte Spalte belegtyp nennt den Belegtyp (INVOICE, RECEIPT, CREDIT_NOTE, OWN_RECEIPT, OTHER).",
   "Interne Notizen sind nie enthalten.",
   "",
+  "Sind Journalbuchungen vorhanden, liegen journal.csv und journalzeilen.csv (Buchungsdatum im Zeitraum), konten.csv,",
+  "kategorien.csv, kontierung.csv, eingang_zahlungen.csv und perioden.csv bei. Eine Buchung wird ueber jahr + nr benannt;",
+  "je Buchung ist die Summe der Soll-Zeilen gleich der Summe der Haben-Zeilen.",
+  "",
   "Die amtliche GDPdU-DTD (Version 01.09.2004) ist mitgeliefert (gdpdu-01-09-2004.dtd).",
   "",
 ].join("\r\n");
@@ -217,6 +264,138 @@ function parseBuyer(json: string | null) {
 }
 
 const d = (v: Date | null): string | null => (v ? formatDateDe(v) : null);
+
+const entryRef = (e: { fiscalYear: number; seq: number } | null): string | null => (e ? `${e.fiscalYear}-${e.seq}` : null);
+const yn = (v: boolean): string => (v ? "ja" : "nein");
+
+/** Schreibt Journal, Journalzeilen, Konten, Kategorien, Kontierung, Eingangszahlungen und Perioden (seitenweise, Speicher flach). */
+async function writeJournalTables(
+  orgId: string,
+  bookingWhere: { orgId: string; bookingDate: { gte: Date; lte: Date } },
+  range: { from: Date; to: Date },
+  add: (file: string, values: CsvValue[]) => Promise<void>,
+): Promise<void> {
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await dbInternal.journalEntry.findMany({
+      where: bookingWhere,
+      orderBy: [{ fiscalYear: "asc" }, { seq: "asc" }],
+      take: JOURNAL_PAGE,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      select: {
+        id: true, fiscalYear: true, seq: true, documentDate: true, bookingDate: true, text: true, origin: true, originId: true, contentSha256: true, actor: true, createdAt: true,
+        reversesEntry: { select: { fiscalYear: true, seq: true } },
+        lines: {
+          orderBy: { lineNo: "asc" },
+          select: {
+            lineNo: true, accountNumber: true, side: true, amountCents: true, taxCode: true, vatKz: true, vatBaseCents: true, categoryKey: true, euerKey: true,
+            deductibleBasisPoints: true, customerId: true, text: true, settlesEntry: { select: { fiscalYear: true, seq: true } },
+          },
+        },
+      },
+    });
+    if (page.length === 0) break;
+    cursor = page[page.length - 1].id;
+    for (const e of page) {
+      await add("journal.csv", [
+        e.seq, e.fiscalYear, formatDateDe(e.documentDate), formatDateDe(e.bookingDate), e.text, e.origin, e.originId, entryRef(e.reversesEntry), e.contentSha256, e.actor,
+        formatDateTimeDe(e.createdAt),
+      ]);
+      for (const l of e.lines) {
+        await add("journalzeilen.csv", [
+          e.fiscalYear, e.seq, l.lineNo, l.accountNumber, l.side, formatCentsDe(l.amountCents), l.taxCode, l.vatKz,
+          l.vatBaseCents === null ? null : formatCentsDe(l.vatBaseCents), l.categoryKey, l.euerKey, l.deductibleBasisPoints, entryRef(l.settlesEntry), l.customerId, l.text,
+        ]);
+      }
+    }
+    if (page.length < JOURNAL_PAGE) break;
+  }
+
+  for (const a of await dbInternal.ledgerAccount.findMany({
+    where: { orgId },
+    orderBy: { number: "asc" },
+    select: { number: true, name: true, kind: true, systemKey: true, defaultTaxCode: true, euerKey: true, system: true, archived: true },
+  })) {
+    await add("konten.csv", [a.number, a.name, a.kind, a.systemKey, a.defaultTaxCode, a.euerKey, yn(a.system), yn(a.archived)]);
+  }
+  for (const c of await dbInternal.bookingCategory.findMany({
+    where: { orgId },
+    orderBy: { key: "asc" },
+    select: {
+      key: true, name: true, direction: true, defaultTaxCode: true, deductibleBasisPoints: true, receiptRequired: true, recurring: true, system: true, archived: true,
+      ledgerAccount: { select: { number: true } },
+    },
+  })) {
+    await add("kategorien.csv", [
+      c.key, c.name, c.direction, c.ledgerAccount?.number ?? null, c.defaultTaxCode, c.deductibleBasisPoints, yn(c.receiptRequired), yn(c.recurring), yn(c.system), yn(c.archived),
+    ]);
+  }
+
+  let allocCursor: string | undefined;
+  for (;;) {
+    const page = await dbInternal.incomingAllocation.findMany({
+      where: { orgId, incomingInvoice: { bookedEntry: { is: { bookingDate: bookingWhere.bookingDate } } } },
+      orderBy: { id: "asc" },
+      take: 500,
+      ...(allocCursor ? { cursor: { id: allocCursor }, skip: 1 } : {}),
+      select: {
+        id: true, incomingInvoiceId: true, lineNo: true, categoryKey: true, netCents: true, taxCode: true, taxCents: true, text: true, source: true, updatedBy: true, updatedAt: true,
+        incomingInvoice: { select: { bookedEntry: { select: { fiscalYear: true, seq: true } } } },
+      },
+    });
+    if (page.length === 0) break;
+    allocCursor = page[page.length - 1].id;
+    for (const r of page) {
+      await add("kontierung.csv", [
+        r.incomingInvoiceId, r.lineNo, r.categoryKey, formatCentsDe(r.netCents), r.taxCode, formatCentsDe(r.taxCents), r.text, r.source, entryRef(r.incomingInvoice.bookedEntry),
+        r.updatedBy, formatDateTimeDe(r.updatedAt),
+      ]);
+    }
+    if (page.length < 500) break;
+  }
+
+  let payCursor: string | undefined;
+  for (;;) {
+    const page = await dbInternal.incomingPayment.findMany({
+      where: { orgId, journalEntry: { bookingDate: bookingWhere.bookingDate } },
+      orderBy: { id: "asc" },
+      take: 500,
+      ...(payCursor ? { cursor: { id: payCursor }, skip: 1 } : {}),
+      select: {
+        id: true, incomingInvoiceId: true, amountCents: true, skontoCents: true, paidAt: true, moneyAccountNumber: true, reversesPaymentId: true, createdBy: true, createdAt: true,
+        journalEntry: { select: { fiscalYear: true, seq: true } },
+      },
+    });
+    if (page.length === 0) break;
+    payCursor = page[page.length - 1].id;
+    for (const p of page) {
+      await add("eingang_zahlungen.csv", [
+        p.id, p.incomingInvoiceId, formatCentsDe(p.amountCents), formatCentsDe(p.skontoCents), formatDateDe(p.paidAt), p.moneyAccountNumber, p.reversesPaymentId,
+        entryRef(p.journalEntry), p.createdBy, formatDateTimeDe(p.createdAt),
+      ]);
+    }
+    if (page.length < 500) break;
+  }
+
+  const fromKey = range.from.getUTCFullYear() * 12 + range.from.getUTCMonth();
+  const toKey = range.to.getUTCFullYear() * 12 + range.to.getUTCMonth();
+  const periods = await dbInternal.accountingPeriod.findMany({
+    where: { orgId, year: { gte: Math.floor(fromKey / 12), lte: Math.floor(toKey / 12) } },
+    orderBy: [{ year: "asc" }, { month: "asc" }],
+    select: {
+      year: true, month: true, status: true, closedAt: true, closedBy: true, reopenedAt: true, reopenedBy: true, reopenReason: true, handedOverAt: true, handedOverBy: true,
+      supplementOpen: true,
+    },
+  });
+  for (const p of periods) {
+    const key = p.year * 12 + (p.month - 1);
+    if (key < fromKey || key > toKey) continue;
+    await add("perioden.csv", [
+      p.year, p.month, p.status, p.closedAt ? formatDateTimeDe(p.closedAt) : null, p.closedBy, p.reopenedAt ? formatDateTimeDe(p.reopenedAt) : null, p.reopenedBy, p.reopenReason,
+      p.handedOverAt ? formatDateTimeDe(p.handedOverAt) : null, p.handedOverBy, yn(p.supplementOpen),
+    ]);
+  }
+}
 
 export async function buildAuditExport(
   orgId: string,
@@ -248,12 +427,27 @@ export async function buildAuditExport(
     throw new AuditExportTooLargeError(Math.ceil(incomingBytes / MIB), Math.floor(maxIncomingBytes / MIB), "MB Originaldateien der Eingangsrechnungen");
   }
 
+  // Buchhaltung: Journal-Dateien nur, wenn die Firma Buchungen hat (Zeitraum = Buchungsdatum, Berliner Kalendertage).
+  const bookingWhere = {
+    orgId,
+    bookingDate: {
+      gte: berlinMidnight(range.from.getUTCFullYear(), range.from.getUTCMonth() + 1, range.from.getUTCDate()),
+      lte: berlinDayEnd(range.to),
+    },
+  };
+  const withJournal = (await dbInternal.journalEntry.count({ where: { orgId } })) > 0;
+  if (withJournal) {
+    const journalCount = await dbInternal.journalEntry.count({ where: bookingWhere });
+    if (journalCount > AUDIT_EXPORT_MAX_JOURNAL) throw new AuditExportTooLargeError(journalCount, AUDIT_EXPORT_MAX_JOURNAL, "Journalbuchungen");
+  }
+  const tables: readonly TableDef[] = withJournal ? [...TABLES, ...JOURNAL_TABLES] : TABLES;
+
   const org = await dbInternal.organization.findUnique({ where: { id: orgId }, select: { legalName: true, city: true } });
   const zip = new ZipWriter(out);
   const workDir = await mkdtemp(path.join(os.tmpdir(), "oig-audit-csv-"));
   const sinks: Record<string, CsvSink> = {};
   try {
-  for (const tbl of TABLES) {
+  for (const tbl of tables) {
     if (tbl.file !== "aenderungsprotokoll.csv") sinks[tbl.file] = new CsvSink(path.join(workDir, tbl.file), csvHeader(tbl.columns));
   }
   const add = (file: string, values: CsvValue[]) => sinks[file].add(csvRow(values));
@@ -391,6 +585,8 @@ export async function buildAuditExport(
     if (page.length < 200) break;
   }
 
+  if (withJournal) await writeJournalTables(orgId, bookingWhere, range, add);
+
   // Kettenpruefung NACH dem Archivieren (die Archivierung schreibt ChangeLog-Eintraege).
   const chain = await verifyOrgChain(orgId, "EXPORT");
   const chainText = [
@@ -405,7 +601,7 @@ export async function buildAuditExport(
   ].join("\r\n");
 
   await zip.addFile("liesmich.txt", Buffer.from(README, "utf8"));
-  for (const tbl of TABLES) {
+  for (const tbl of tables) {
     if (tbl.file === "aenderungsprotokoll.csv") continue;
     await sinks[tbl.file].close();
     await zip.addFile(tbl.file, createReadStream(sinks[tbl.file].filePath));
@@ -443,7 +639,7 @@ export async function buildAuditExport(
         supplierName: org?.legalName ?? "",
         supplierLocation: org?.city ?? "",
         comment: `Pruefer-Export ${formatDateDe(range.from)} bis ${formatDateDe(range.to)}`,
-        tables: TABLES,
+        tables,
       }),
       "utf8",
     ),
