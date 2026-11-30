@@ -5,7 +5,6 @@ import { BankReasonDialog } from "./BankReasonDialog";
 
 /** Feste Gruende fuers Ignorieren bei eingeschalteter Buchhaltung (Code geht an den Server, Text nur zur Anzeige). */
 export const IGNORE_REASON_CODES = [
-  { code: "PRIVATE", label: "Privatumsatz" },
   { code: "DUPLICATE", label: "Doppelt erfasst" },
   { code: "NOT_RELEVANT", label: "Nicht buchungsrelevant" },
   { code: "OTHER", label: "Sonstiges" },
@@ -25,10 +24,11 @@ export function BankIgnoreDialog({ onIgnore }: Props) {
     <BankReasonDialog
       triggerLabel="Ignorieren"
       title="Umsatz ignorieren"
-      message="Der Umsatz wird nicht gebucht und aus der Liste „Offen“ genommen. Er erscheint beim Periodenschluss als Hinweis und kann wieder geöffnet werden. Grund und Begründung werden protokolliert."
+      message="Der Umsatz wird nicht gebucht und aus der Liste „Offen“ genommen. Er erscheint beim Periodenschluss als Hinweis und kann wieder geöffnet werden. Grund und Begründung werden protokolliert. Privatvorgänge bitte als Privat zuordnen, nicht ignorieren."
       fieldLabel="Begründung"
       confirmLabel="Ignorieren"
       minLength={3}
+      maxLength={500}
       canSubmit={code !== ""}
       extra={
         <label className="block text-sm">

@@ -226,10 +226,12 @@ describe("Tabelle", () => {
 
   it("AN: Ignorieren verlangt einen festen Grund; AUS: Bestandsdialog ohne Grund-Auswahl", () => {
     const an = table([row({ direction: "DBIT", allocatedCents: 0 })], { catalog, direction: "DBIT" });
-    expect(an).toContain("Privatumsatz");
+    expect(an).toContain("Doppelt erfasst");
+    expect(an).toContain("Privatvorgänge bitte als Privat zuordnen");
+    expect(an).not.toContain("Privatumsatz");
     expect(an).toContain("Periodenschluss");
     const aus = table([row({ direction: "DBIT", allocatedCents: 0 })], null);
-    expect(aus).not.toContain("Privatumsatz");
+    expect(aus).not.toContain("Doppelt erfasst");
   });
 
   it("Rückgabe eigener Zahlung wird nie einer Kundenrechnung zugeordnet", () => {
