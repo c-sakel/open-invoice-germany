@@ -429,6 +429,8 @@ export interface PeriodRowDto {
   ignoredBankTransactions: number;
   /** Hinweis: Buchungen mit Belegpflicht ohne Beleg im Monat (verhindern das Schließen nicht). */
   missingReceipts: number;
+  /** Hinweis: Anlagenkäufe im Monat, an denen noch kein Anlagegut hängt (verhindern das Schließen nicht). */
+  assetCandidates: number;
 }
 
 export function toPeriodRowDto(p: PeriodView): PeriodRowDto {
@@ -446,6 +448,7 @@ export function toPeriodRowDto(p: PeriodView): PeriodRowDto {
     openBankTransactions: p.openBankTransactions,
     ignoredBankTransactions: p.ignoredBankTransactions,
     missingReceipts: p.missingReceipts,
+    assetCandidates: p.assetCandidates,
   };
 }
 

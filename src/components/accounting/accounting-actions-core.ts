@@ -372,6 +372,7 @@ export interface ClosedPeriodDto {
   openBankTransactions: number;
   ignoredBankTransactions: number;
   missingReceipts: number;
+  assetCandidates: number;
 }
 
 export async function closePeriodCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<ClosedPeriodDto>> {
@@ -379,7 +380,7 @@ export async function closePeriodCore(orgId: string, actor: string, input: unkno
     const v = periodCloseSchema.parse(input);
     await assertEnabled(orgId);
     const r = await closePeriod(orgId, v.year, v.month, actor, options);
-    return { ok: true, data: { unbookedDocuments: r.unbookedDocuments, openBankTransactions: r.openBankTransactions, ignoredBankTransactions: r.ignoredBankTransactions, missingReceipts: r.missingReceipts } };
+    return { ok: true, data: { unbookedDocuments: r.unbookedDocuments, openBankTransactions: r.openBankTransactions, ignoredBankTransactions: r.ignoredBankTransactions, missingReceipts: r.missingReceipts, assetCandidates: r.assetCandidates } };
   } catch (e) {
     return failure(e, "Periode schließen");
   }
