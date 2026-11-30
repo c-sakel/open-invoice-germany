@@ -9,7 +9,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { describeError } from "@/lib/safe-error";
-import { berlinMidnight } from "@/lib/berlin-time";
+import { berlinDateKey, berlinMidnight } from "@/lib/berlin-time";
 import { NotFoundError } from "@/domain/errors";
 import { AccountingError, type AccountingErrorCode } from "@/domain/accounting/errors";
 import { INCOMING_CATEGORY_DIRECTIONS, payableOf } from "@/domain/accounting/posting/incoming";
@@ -21,6 +21,7 @@ import { parseManual } from "@/domain/incoming/update";
 import { hasInvoiceXml, readParsedIncoming } from "@/domain/incoming/list";
 import { getIncomingExtractions } from "@/domain/incoming/extract/read";
 import { rateBasisPoints } from "@/domain/incoming/extract/from-einvoice";
+import { parseSkontoTerms, skontoSchedule, type SkontoTerm } from "@/domain/incoming/skonto";
 
 type Client = Prisma.TransactionClient;
 
@@ -223,29 +224,66 @@ export interface IncomingAccountingView {
   reverseBlockers: AccountingErrorCode[];
   /** Hinweise (keine Fehler): Bewirtung nicht geteilt, Satzaufteilung weicht von der E-Rechnung ab. */
   hints: IncomingAccountingHint[];
+  /** Skonto-Vorschlag aus der Zahlungsbedingung der E-Rechnung, Frist am Zahltag (nur Hinweis, keine Prüfung). */
+  skontoSuggestion: SkontoSuggestion | null;
 }
+
+export interface SkontoSuggestion {
+  /** Letzter Tag der Skontofrist (JJJJ-MM-TT). */
+  until: string;
+  percentBp: number;
+  discountCents: number;
+  payCents: number;
+}
+
+export interface IncomingAccountingReadOptions {
+  /** Zahltag (JJJJ-MM-TT) für den Skonto-Vorschlag; Standard: heutiger Berliner Tag. */
+  payDay?: string;
+  now?: Date;
+}
+
+/**
+ * Skonto-Vorschlag (rein): beste Stufe, deren Frist am Zahltag noch läuft; Basis = offener Betrag. Nach einer Teilzahlung
+ * gelten nur Stufen ohne festen Basisbetrag (dieser bezieht sich auf die ganze Rechnung).
+ */
+export function skontoSuggestionFor(terms: readonly SkontoTerm[], issueDay: string | null, openCents: number, hasPayments: boolean, payDay: string): SkontoSuggestion | null {
+  if (openCents <= 0) return null;
+  const usable = hasPayments ? terms.filter((t) => t.basisCents === null) : [...terms];
+  let best: SkontoSuggestion | null = null;
+  for (const s of skontoSchedule(usable, issueDay, openCents)) {
+    if (s.until < payDay || s.discountCents <= 0 || s.discountCents >= openCents) continue;
+    if (best === null || s.discountCents > best.discountCents) best = s;
+  }
+  return best;
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export type IncomingAccountingHint = "ENTERTAINMENT_UNSPLIT" | "RATE_SPLIT_DIFFERS";
 
-/** Steueraufteilung der E-Rechnung (mit Steuerkategorie); null ohne lesbare E-Rechnung. */
-async function eInvoiceTaxes(orgId: string, row: IncomingDocRow): Promise<SuggestionTaxLine[] | null> {
-  if (hasInvoiceXml(row)) {
-    try {
-      const parsed = await readParsedIncoming(orgId, row.id);
-      if (parsed) {
-        const taxes: SuggestionTaxLine[] = [];
-        for (const t of parsed.taxes) {
-          const bp = rateBasisPoints(t.rate);
-          if (bp !== null && t.basisCents !== null && t.taxCents !== null) taxes.push({ rateBasisPoints: bp, netCents: t.basisCents, taxCents: t.taxCents, category: t.category });
-        }
-        if (taxes.length > 0) return taxes;
-      }
-    } catch (e) {
-      // Der Vorschlag ist nur eine Hilfe; die Integritätsprüfung der Datei meldet Abweichungen selbst.
-      console.error("Eingangsbuchung: E-Rechnung für den Vorschlag nicht lesbar", describeError(e));
-    }
+type ParsedEInvoice = NonNullable<Awaited<ReturnType<typeof readParsedIncoming>>>;
+
+/** Geparste E-Rechnung für Vorschlag und Hinweise; null ohne (lesbare) E-Rechnung. */
+async function readEInvoice(orgId: string, row: IncomingDocRow): Promise<ParsedEInvoice | null> {
+  if (!hasInvoiceXml(row)) return null;
+  try {
+    return await readParsedIncoming(orgId, row.id);
+  } catch (e) {
+    // Vorschlag und Hinweise sind nur eine Hilfe; die Integritätsprüfung der Datei meldet Abweichungen selbst.
+    console.error("Eingangsbuchung: E-Rechnung für den Vorschlag nicht lesbar", describeError(e));
+    return null;
   }
-  return null;
+}
+
+/** Steueraufteilung der E-Rechnung (mit Steuerkategorie); null ohne lesbare E-Rechnung. */
+function eInvoiceTaxes(parsed: ParsedEInvoice | null): SuggestionTaxLine[] | null {
+  if (parsed === null) return null;
+  const taxes: SuggestionTaxLine[] = [];
+  for (const t of parsed.taxes) {
+    const bp = rateBasisPoints(t.rate);
+    if (bp !== null && t.basisCents !== null && t.taxCents !== null) taxes.push({ rateBasisPoints: bp, netCents: t.basisCents, taxCents: t.taxCents, category: t.category });
+  }
+  return taxes.length > 0 ? taxes : null;
 }
 
 /** Steuerzeilen für den Vorschlag: E-Rechnung (mit Steuerkategorie), sonst Erfassung von Hand, sonst Auslesen. */
@@ -314,11 +352,11 @@ async function computeSuggestion(orgId: string, row: IncomingDocRow, header: Eff
 }
 
 /** Lesemodell eines Eingangsbelegs für die Buchhaltung (fremde Firma/unbekannt -> NotFoundError). */
-export async function getIncomingAccounting(orgId: string, id: string): Promise<IncomingAccountingView> {
+export async function getIncomingAccounting(orgId: string, id: string, opts: IncomingAccountingReadOptions = {}): Promise<IncomingAccountingView> {
   const row = id.length > 0 && id.length <= 64 ? await dbInternal.incomingInvoice.findFirst({ where: { id, orgId }, select: INCOMING_DOC_SELECT }) : null;
   if (!row) throw new NotFoundError(NOT_FOUND);
   const header = effectiveHeader(row);
-  const [enabled, lines, payments, entry, accounts, eInvoice] = await Promise.all([
+  const [enabled, lines, payments, entry, accounts, parsed] = await Promise.all([
     isAccountingEnabled(dbInternal, orgId),
     dbInternal.incomingAllocation.findMany({ where: { orgId, incomingInvoiceId: id }, orderBy: { lineNo: "asc" }, select: ALLOCATION_SELECT }),
     dbInternal.incomingPayment.findMany({
@@ -345,8 +383,9 @@ export async function getIncomingAccounting(orgId: string, id: string): Promise<
           select: { id: true, seq: true, fiscalYear: true, originKey: true, documentDate: true, bookingDate: true, lines: { orderBy: { lineNo: "asc" }, select: { accountNumber: true, side: true, amountCents: true } } },
         }),
     loadSystemAccounts(dbInternal, orgId),
-    eInvoiceTaxes(orgId, row),
+    readEInvoice(orgId, row),
   ]);
+  const eInvoice = eInvoiceTaxes(parsed);
 
   const paymentViews: IncomingPaymentView[] = payments.map(({ reversedBy, ...p }) => ({ ...p, active: p.reversesPaymentId === null && reversedBy === null }));
   const activeSum = paymentViews.filter((p) => p.active).reduce((s, p) => s + p.amountCents + p.skontoCents, 0);
@@ -369,6 +408,15 @@ export async function getIncomingAccounting(orgId: string, id: string): Promise<
   if (entertainment !== null) hints.push(entertainment);
   const split = rateSplitHint(lines, eInvoice);
   if (split !== null) hints.push(split);
+
+  // Skonto nur für offen gebuchte Rechnungen ohne EUSt-Zeile (sonst lehnt die Buchungsregel Skonto ab).
+  const skontoPossible =
+    booking !== null && mode === "OPEN" && row.docType !== "CREDIT_NOTE" && openCents !== null && openCents > 0 && !lines.some((l) => taxCodeByValue(l.taxCode)?.directAmount === true);
+  const payDay = opts.payDay !== undefined && ISO_DAY.test(opts.payDay) ? opts.payDay : berlinDateKey(opts.now ?? new Date());
+  const skontoSuggestion =
+    skontoPossible && parsed !== null && header.issueDate !== null
+      ? skontoSuggestionFor(parseSkontoTerms(parsed.payment.terms).terms, berlinDateKey(header.issueDate), openCents, paymentViews.some((p) => p.active), payDay)
+      : null;
   return {
     id: row.id,
     enabled,
@@ -388,5 +436,6 @@ export async function getIncomingAccounting(orgId: string, id: string): Promise<
     blockers: bookingBlockers(enabled, row, header, lines),
     reverseBlockers,
     hints,
+    skontoSuggestion,
   };
 }

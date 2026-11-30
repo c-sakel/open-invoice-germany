@@ -66,7 +66,7 @@ function assertBookingDate(bookingDay: Date, documentDay: Date, now: Date): void
 }
 
 /** Geldkonto für „sofort bezahlt“: im Kontenplan, nicht archiviert, Art MONEY bzw. Systemkonto Bank/Kasse. */
-async function assertMoneyAccount(tx: Prisma.TransactionClient, orgId: string, number: number): Promise<number> {
+export async function assertMoneyAccount(tx: Prisma.TransactionClient, orgId: string, number: number): Promise<number> {
   const acc = await tx.ledgerAccount.findUnique({ where: { orgId_number: { orgId, number } }, select: { kind: true, systemKey: true, archived: true } });
   if (!acc) throw new AccountingError("ACCOUNT_UNKNOWN");
   if (acc.archived) throw new AccountingError("ACCOUNT_ARCHIVED");
