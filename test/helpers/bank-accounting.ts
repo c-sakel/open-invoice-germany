@@ -5,6 +5,10 @@
 import { randomUUID } from "node:crypto";
 import { dbInternal } from "@/lib/db";
 import { setLedgerIban } from "@/domain/accounting/bank/money-accounts";
+import { checkAllocationInvariantWithinTx, type AllocationInvariant } from "@/domain/accounting/bank/invariant";
+import { AccountingError } from "@/domain/accounting/errors";
+import { BankAllocationError, BankConflictError } from "@/domain/bank/errors";
+import { NotFoundError } from "@/domain/errors";
 import { getDatevSettings } from "@/domain/export/datev/settings";
 import { mkPostingOrg, type PostingTestOrg } from "./posting-fixtures";
 
@@ -108,4 +112,30 @@ export async function closeMonth(orgId: string, year: number, month: number): Pr
 
 export async function reopenMonth(orgId: string, year: number, month: number): Promise<void> {
   await dbInternal.accountingPeriod.update({ where: { orgId_year_month: { orgId, year, month } }, data: { status: "OPEN" }, select: { id: true } });
+}
+
+/** Invariante eines Umsatzes (allocatedCents = aktive Zahlungs-Matches + aktive Zuordnungen), in eigener Transaktion gelesen. */
+export const allocationInvariant = (orgId: string, transactionId: string): Promise<AllocationInvariant> =>
+  dbInternal.$transaction((tx) => checkAllocationInvariantWithinTx(tx, orgId, transactionId));
+
+/** Fachliche Kennung eines Fehlers der Bank-/Buchhaltungsdienste; Unbekanntes als `OTHER:<Text>` (Test schlaegt dann an). */
+export function failureCode(reason: unknown): string {
+  if (reason instanceof AccountingError) return reason.code;
+  if (reason instanceof BankConflictError) return "BANK_CONFLICT";
+  if (reason instanceof BankAllocationError) return "BANK_OVERALLOCATION";
+  if (reason instanceof NotFoundError) return "NOT_FOUND";
+  return `OTHER:${String(reason)}`;
+}
+
+/** Wartet auf ein Promise, scheitert nach `ms` (Deadlock-Erkennung ueber Zeitgrenze). */
+export async function withDeadline<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Zeitgrenze ${ms} ms ueberschritten: ${label}`)), ms);
+  });
+  try {
+    return await Promise.race([p, limit]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
