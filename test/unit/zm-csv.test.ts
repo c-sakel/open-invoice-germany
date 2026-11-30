@@ -19,6 +19,7 @@ function report(rows: ZmRow[], extra: Partial<ZmReport> = {}): ZmReport {
     due: new Date("2026-04-27T00:00:00.000Z"),
     complete: true,
     smallBusiness: false,
+    rounding: { mode: "TRUNCATE", verified: false },
     rows,
     clarify: [],
     warnings: [],
@@ -72,6 +73,10 @@ describe("zmCsv", () => {
   it("Formelanfang oder Sonderzeichen in der USt-IdNr. wird abgelehnt statt veraendert", () => {
     expect(() => zmCsv(report([row("=1+1", "L", 100)]))).toThrowError(expect.objectContaining({ code: "VALIDATION" }));
     expect(() => zmCsv(report([row("FR1,2", "L", 100)]))).toThrowError(expect.objectContaining({ code: "VALIDATION" }));
+  });
+
+  it("nicht ganzzahliger Euro-Wert wird abgelehnt", () => {
+    expect(() => zmCsv(report([{ ...row("FR12345678901", "L", 100), euro: 1.5 }]))).toThrowError(expect.objectContaining({ code: "VALIDATION" }));
   });
 
   it("ohne Zeilen nur Versionszeilen und Kopf", () => {

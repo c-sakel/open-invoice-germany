@@ -21,6 +21,7 @@ export function zmCsv(report: ZmReport): Uint8Array {
   if (rows.length > ZM_CSV.maxLines) throw new AccountingError("ZM_TOO_MANY_LINES");
   const lines: string[] = [...ZM_CSV.versionLines, ZM_CSV.header];
   for (const r of rows) {
+    if (!Number.isSafeInteger(r.euro)) throw new AccountingError("VALIDATION");
     const amount = String(r.euro);
     if (amount.replace("-", "").length > ZM_CSV.amountMaxDigits) throw new AccountingError("VALIDATION");
     if (!SAFE_CELL.test(r.vatId) || FORMULA_START.test(r.vatId) || (r.kind !== "L" && r.kind !== "S")) throw new AccountingError("VALIDATION");

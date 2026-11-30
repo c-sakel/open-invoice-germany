@@ -12,7 +12,7 @@ import { setZmPeriod, getAccountingSettings } from "@/domain/accounting/settings
 import { getZmReport } from "@/domain/accounting/report/zm/report";
 import { zmCsv } from "@/domain/accounting/report/zm/csv";
 import { zmDue } from "@/domain/accounting/report/deadlines";
-import { invoiceInput, mkPostingOrg, type PostingTestOrg } from "../helpers/posting-fixtures";
+import { invoiceInput, mkPostingOrg, pay, type PostingTestOrg } from "../helpers/posting-fixtures";
 
 const YEAR = 2485;
 const NOW = new Date(`${YEAR + 1}-01-15T08:00:00Z`);
@@ -111,7 +111,9 @@ describe("ZM-Werte (Quartal)", () => {
     await entry(o, acc, "INVOICE", deInv.id, `${YEAR}-02-04`, [{ kz: "21", base: 1_000 }]);
     // Teilgutschrift im Folgemonat des Quartals (April = Q2) und Skonto (ueber die ausgeglichene Buchung) im Maerz
     await entry(o, acc, "INVOICE", frInv.id, `${YEAR}-04-02`, [{ kz: "41", base: -25_000, settlesEntryId: frEntry }]);
-    await entry(o, acc, "PAYMENT", randomUUID(), `${YEAR}-03-20`, [{ kz: "41", base: -3_000, settlesEntryId: frEntry }]);
+    // Skonto ueber eine echte Zahlung der Rechnung (Pfad Zahlung -> Rechnung, ohne Verweis auf die ausgeglichene Buchung)
+    const rec = await pay(o, frInv.id, 1_000, at(`${YEAR}-03-20`));
+    await entry(o, acc, "PAYMENT", rec.recorded.id, `${YEAR}-03-20`, [{ kz: "41", base: -3_000 }]);
     // Zeile ohne Rechnung (Handbuchung)
     await entry(o, acc, "MANUAL", null, `${YEAR}-03-01`, [{ kz: "41", base: 400 }]);
   }, 60_000);
@@ -120,6 +122,7 @@ describe("ZM-Werte (Quartal)", () => {
     const r = await getZmReport(o.orgId, { year: YEAR, period: "Q1", now: NOW });
     expect(r.zmPeriod).toBe("QUARTER");
     expect(r.complete).toBe(true);
+    expect(r.rounding).toEqual({ mode: "TRUNCATE", verified: false });
     expect(r.rows).toEqual([
       { vatId: "EL123456789", countryCode: "EL", kind: "L", cents: 30_000, euro: 300 },
       // 100050 + 50075 - 3000 = 147125 -> 1471 Euro
@@ -156,10 +159,15 @@ describe("ZM-Werte (Quartal)", () => {
     await expect(getZmReport(o.orgId, { year: YEAR, period: "13", now: NOW })).rejects.toMatchObject({ code: "VALIDATION" });
   });
 
-  it("Hinweis bei abweichendem Leistungszeitraum (Lieferdatum ausserhalb des Zeitraums)", async () => {
+  it("Lieferung im Vormonat des Quartals, Rechnung spaeter: L im Folgemonat der Lieferung, S im Monat der Ausfuehrung; Hinweis", async () => {
+    // Lieferung/Ausfuehrung 20.12. des Vorjahres: Rechnung vom 10.02. liegt nach Ende des Folgemonats (Januar) -> L im Januar
     await dbInternal.invoice.update({ where: { id: frInv.id }, data: { deliveryDate: at(`${YEAR - 1}-12-20`) }, select: { id: true } });
     const r = await getZmReport(o.orgId, { year: YEAR, period: "Q1", now: NOW });
-    expect(r.notices).toEqual([{ code: "SERVICE_PERIOD_DIFFERS", invoiceNumber: frInv.number }]);
+    expect(r.notices).toEqual([{ code: "INVOICE_AFTER_FOLLOWING_MONTH", invoiceNumber: frInv.number }]);
+    // S (20.000) liegt im Dezember des Vorjahres, nicht mehr im Q1
+    expect(r.rows.find((x) => x.vatId === "FR12345678901" && x.kind === "S")).toBeUndefined();
+    const prev = await getZmReport(o.orgId, { year: YEAR - 1, period: "Q4", now: NOW });
+    expect(prev.rows).toEqual([{ vatId: "FR12345678901", countryCode: "FR", kind: "S", cents: 20_000, euro: 200 }]);
   });
 
   it("noch laufender Zeitraum ist nicht vollstaendig", async () => {
@@ -179,9 +187,10 @@ describe("ZM Monatswarnung und Monatsmeldung", () => {
     await entry(o, acc, "INVOICE", inv.id, `${YEAR}-02-05`, [{ kz: "41", base: 2_000_000 }]);
     let r = await getZmReport(o.orgId, { year: YEAR, period: "Q1", now: NOW });
     expect(r.warnings).toEqual([]); // genau 50.000 EUR: nicht ueberschritten
-    await entry(o, acc, "INVOICE", inv.id, `${YEAR}-03-05`, [{ kz: "41", base: 1 }]);
+    const inv2 = await invoiceFor(o, c, `${YEAR}-03-05`);
+    await entry(o, acc, "INVOICE", inv2.id, `${YEAR}-03-05`, [{ kz: "41", base: 1 }]);
     r = await getZmReport(o.orgId, { year: YEAR, period: "Q1", now: NOW });
-    expect(r.warnings).toEqual([{ code: "ZM_MONTHLY_REQUIRED", month: 3, due: zmDue(YEAR, "03") }]);
+    expect(r.warnings).toEqual([{ code: "ZM_MONTHLY_REQUIRED", reason: "CURRENT_QUARTER", month: 3, priorYear: null, priorQuarter: null, due: zmDue(YEAR, "03") }]);
     await entry(o, acc, "INVOICE", inv.id, `${YEAR}-02-06`, [{ kz: "41", base: 1 }]);
     r = await getZmReport(o.orgId, { year: YEAR, period: "Q1", now: NOW });
     expect(r.warnings[0]?.month).toBe(2);
@@ -199,7 +208,97 @@ describe("ZM Monatswarnung und Monatsmeldung", () => {
     expect(r.rows).toEqual([{ vatId: "IT12345678901", countryCode: "IT", kind: "L", cents: 9_000_000, euro: 90_000 }]);
     expect(r.warnings).toEqual([]);
     expect(r.due).toEqual(zmDue(YEAR, "05"));
+    expect(r.notices).toEqual([]);
     await expect(getZmReport(o.orgId, { year: YEAR, period: "Q2", now: NOW })).rejects.toMatchObject({ code: "VALIDATION" });
+  }, 60_000);
+});
+
+describe("ZM Meldezeitraum nach § 18a Abs. 8 UStG", () => {
+  it("L: Rechnung spaet -> Folgemonat der Lieferung; Rechnung frueh -> Rechnungsmonat; deliveryEnd zaehlt", async () => {
+    const o = await mkPostingOrg({ year: YEAR, name: "ZM Abs8 L" });
+    const acc = await anyAccountId(o.orgId);
+    await setZmPeriod(o.orgId, { zmPeriod: "MONTH" }, "tester", { now: NOW });
+    const c = await customerWith(o, "FR12345678901");
+    const late = await invoiceFor(o, c, `${YEAR}-06-05`);
+    await dbInternal.invoice.update({ where: { id: late.id }, data: { deliveryDate: at(`${YEAR}-03-10`) }, select: { id: true } });
+    await entry(o, acc, "INVOICE", late.id, `${YEAR}-06-05`, [{ kz: "41", base: 10_000 }]);
+    const early = await invoiceFor(o, c, `${YEAR}-03-05`);
+    await dbInternal.invoice.update({ where: { id: early.id }, data: { deliveryDate: at(`${YEAR}-05-20`) }, select: { id: true } });
+    await entry(o, acc, "INVOICE", early.id, `${YEAR}-03-05`, [{ kz: "41", base: 20_000 }]);
+    const ranged = await invoiceFor(o, c, `${YEAR}-07-20`);
+    await dbInternal.invoice.update({ where: { id: ranged.id }, data: { deliveryDate: at(`${YEAR}-05-20`), deliveryEnd: at(`${YEAR}-06-25`) }, select: { id: true } });
+    await entry(o, acc, "INVOICE", ranged.id, `${YEAR}-07-20`, [{ kz: "41", base: 40_000 }]);
+    const get = (period: string) => getZmReport(o.orgId, { year: YEAR, period, now: NOW });
+    const apr = await get("04");
+    expect(apr.rows.map((r) => r.cents)).toEqual([10_000]);
+    expect(apr.notices).toEqual([{ code: "INVOICE_AFTER_FOLLOWING_MONTH", invoiceNumber: late.number }]);
+    expect((await get("06")).rows).toEqual([]);
+    expect((await get("03")).rows.map((r) => r.cents)).toEqual([20_000]);
+    // deliveryEnd 25.06. -> Folgemonat Juli = Rechnungsmonat: kein Hinweis
+    const jul = await get("07");
+    expect(jul.rows.map((r) => r.cents)).toEqual([40_000]);
+    expect(jul.notices).toEqual([]);
+  }, 60_000);
+
+  it("S: Zeitraum der Ausfuehrung ueber die Monatsgrenze, Rueckfall Rechnungsdatum mit Hinweis; Monatsmelder bekommt den Quartalshinweis", async () => {
+    const o = await mkPostingOrg({ year: YEAR, name: "ZM Abs8 S" });
+    const acc = await anyAccountId(o.orgId);
+    await setZmPeriod(o.orgId, { zmPeriod: "MONTH" }, "tester", { now: NOW });
+    const c = await customerWith(o, "FR12345678901");
+    const a = await invoiceFor(o, c, `${YEAR}-01-31`);
+    await dbInternal.invoice.update({ where: { id: a.id }, data: { deliveryDate: at(`${YEAR}-01-15`), deliveryEnd: at(`${YEAR}-02-02`) }, select: { id: true } });
+    await entry(o, acc, "INVOICE", a.id, `${YEAR}-01-31`, [{ kz: "21", base: 50_000 }]);
+    const b = await invoiceFor(o, c, `${YEAR}-04-10`);
+    await dbInternal.invoice.update({ where: { id: b.id }, data: { deliveryDate: null, deliveryEnd: null }, select: { id: true } });
+    await entry(o, acc, "INVOICE", b.id, `${YEAR}-04-10`, [{ kz: "21", base: 7_000 }]);
+    const get = (period: string) => getZmReport(o.orgId, { year: YEAR, period, now: NOW });
+    expect((await get("01")).rows).toEqual([]);
+    const feb = await get("02");
+    expect(feb.rows).toEqual([{ vatId: "FR12345678901", countryCode: "FR", kind: "S", cents: 50_000, euro: 500 }]);
+    expect(feb.notices).toEqual([{ code: "ZM_SERVICES_QUARTER_MONTH", invoiceNumber: null }]);
+    const apr = await get("04");
+    expect(apr.rows.map((r) => r.cents)).toEqual([7_000]);
+    expect(apr.notices).toContainEqual({ code: "SERVICE_DATE_MISSING", invoiceNumber: b.number });
+  }, 60_000);
+
+  it("Quartalsmelder: Ueberschreitung in einem der vier vorangegangenen Quartale -> Warnung", async () => {
+    const o = await mkPostingOrg({ year: YEAR, name: "ZM Vorquartal" });
+    const acc = await anyAccountId(o.orgId);
+    await setZmPeriod(o.orgId, { zmPeriod: "QUARTER" }, "tester", { now: NOW });
+    const c = await customerWith(o, "FR12345678901");
+    const inv = await invoiceFor(o, c, `${YEAR - 1}-11-05`);
+    await entry(o, acc, "INVOICE", inv.id, `${YEAR - 1}-11-05`, [{ kz: "41", base: 6_000_000 }]);
+    const r = await getZmReport(o.orgId, { year: YEAR, period: "Q1", now: NOW });
+    expect(r.warnings).toEqual([{ code: "ZM_MONTHLY_REQUIRED", reason: "PRIOR_QUARTER", month: null, priorYear: YEAR - 1, priorQuarter: 4, due: null }]);
+    // fuenf Quartale zurueck zaehlt nicht mehr
+    const far = await getZmReport(o.orgId, { year: YEAR + 1, period: "Q2", now: NOW });
+    expect(far.warnings).toEqual([]);
+  }, 60_000);
+
+  it("USt-IdNr.: unter 7 Zeichen und XI bei sonstigen Leistungen -> Klaerposten INVALID", async () => {
+    const o = await mkPostingOrg({ year: YEAR, name: "ZM Laenge" });
+    const acc = await anyAccountId(o.orgId);
+    await setZmPeriod(o.orgId, { zmPeriod: "MONTH" }, "tester", { now: NOW });
+    const short = await invoiceFor(o, await customerWith(o, "FR12"), `${YEAR}-03-05`);
+    const xi = await invoiceFor(o, await customerWith(o, "XI123456789"), `${YEAR}-03-06`);
+    const xiGoods = await invoiceFor(o, await customerWith(o, "XI123456789"), `${YEAR}-03-07`);
+    await entry(o, acc, "INVOICE", short.id, `${YEAR}-03-05`, [{ kz: "41", base: 1_000 }]);
+    await entry(o, acc, "INVOICE", xi.id, `${YEAR}-03-06`, [{ kz: "21", base: 2_000 }]);
+    await entry(o, acc, "INVOICE", xiGoods.id, `${YEAR}-03-07`, [{ kz: "41", base: 3_000 }]);
+    const r = await getZmReport(o.orgId, { year: YEAR, period: "03", now: NOW });
+    expect(r.clarify.map((c) => [c.reason, c.kind, c.invoiceNumber]).sort()).toEqual([["INVALID", "L", short.number], ["INVALID", "S", xi.number]].sort());
+    expect(r.rows).toEqual([{ vatId: "XI123456789", countryCode: "XI", kind: "L", cents: 3_000, euro: 30 }]);
+  }, 60_000);
+
+  it("kein -0 bei Betraegen unter einem Euro im Minus", async () => {
+    const o = await mkPostingOrg({ year: YEAR, name: "ZM Minus" });
+    const acc = await anyAccountId(o.orgId);
+    await setZmPeriod(o.orgId, { zmPeriod: "MONTH" }, "tester", { now: NOW });
+    const inv = await invoiceFor(o, await customerWith(o, "FR12345678901"), `${YEAR}-03-05`);
+    await entry(o, acc, "INVOICE", inv.id, `${YEAR}-03-20`, [{ kz: "41", base: -50 }]);
+    const r = await getZmReport(o.orgId, { year: YEAR, period: "03", now: NOW });
+    expect(Object.is(r.rows[0]?.euro, 0)).toBe(true);
+    expect(new TextDecoder().decode(zmCsv(r)).split("\n").slice(3)).toEqual([]);
   }, 60_000);
 });
 

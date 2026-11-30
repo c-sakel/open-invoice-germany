@@ -2,8 +2,11 @@
  * Zusammenfassende Meldung (ZM, § 18a UStG): Werte je Meldezeitraum aus dem Journal.
  *
  * Quelle sind die Journalzeilen mit Kennzahl 41 (ig. Lieferung -> Art "L") und 21 (§ 18b-Leistung -> Art "S"), Betrag =
- * vorzeichenbehaftete Bemessungsgrundlage (`vatBaseCents`). Minderungen (Gutschrift, Skonto, Storno) zaehlen im Zeitraum
- * ihrer Buchung (§ 18a Abs. 7 Satz 2 UStG i. V. m. § 17 UStG sinngemaess); der Betrag je USt-IdNr. und Art wird erst nach der
+ * vorzeichenbehaftete Bemessungsgrundlage (`vatBaseCents`). Zeitraum der Ursprungsbuchung einer Rechnung (§ 18a Abs. 8 UStG):
+ * L im Monat des frueheren Datums von Rechnungsdatum und Ende des auf die Lieferung (`deliveryEnd ?? deliveryDate`) folgenden
+ * Monats; S im Monat der Ausfuehrung (`deliveryEnd ?? deliveryDate`, fehlt beides: Rechnungsdatum + Hinweis
+ * `SERVICE_DATE_MISSING`). Minderungen (Gutschrift, Skonto, Storno, Gegenbuchung) zaehlen im Zeitraum ihrer Buchung
+ * (§ 18a Abs. 7 Satz 2 UStG i. V. m. § 17 UStG sinngemaess). Gelesen wird ein Fenster von +-2 Jahren um den Zeitraum; der Betrag je USt-IdNr. und Art wird erst nach der
  * Summe in Cent auf volle Euro gekuerzt (Rundungsrichtung amtlich nicht belegt, `ROUNDING.zm`).
  * Die USt-IdNr. kommt aus dem Kunden-Snapshot der Rechnung (Herkunft INVOICE/TAX_TRANSFER, bei einer Zahlung ueber die
  * Zahlung, sonst ueber `settlesEntryId`); fehlt sie oder ist sie ungueltig, entsteht ein Klaerposten und die Zeile bleibt aus
@@ -18,8 +21,10 @@ import { berlinParts } from "@/lib/berlin-time";
 import { normalizeVatId, vatIdFormatProblem } from "@/lib/vat-id";
 import { reportPeriodKeySchema, type ZmPeriod } from "@/schemas/accounting-report";
 import { ZM_QUARTER_LIMIT_CENTS } from "../../constants";
+import { ROUNDING } from "../forms/sources";
 import { AccountingError } from "../../errors";
 import { periodMonths, periodRange, zmDue, type ReportPeriod } from "../deadlines";
+import { berlinMidnight } from "@/lib/berlin-time";
 
 export const ZM_VAT_ID_MISSING = "ZM_VAT_ID_MISSING";
 export const ZM_MONTHLY_REQUIRED = "ZM_MONTHLY_REQUIRED";
@@ -52,13 +57,20 @@ export interface ZmClarifyItem {
 
 export interface ZmMonthlyWarning {
   code: typeof ZM_MONTHLY_REQUIRED;
-  /** Kalendermonat (1..12), in dem die Lieferungen im Quartal 50.000 EUR uebersteigen. */
-  month: number;
-  due: Date;
+  /** CURRENT_QUARTER: Grenze im laufenden Quartal ueberschritten; PRIOR_QUARTER: in einem der vier vorangegangenen Quartale. */
+  reason: "CURRENT_QUARTER" | "PRIOR_QUARTER";
+  /** Kalendermonat (1..12) der Ueberschreitung im laufenden Quartal, sonst null. */
+  month: number | null;
+  priorYear: number | null;
+  priorQuarter: number | null;
+  /** Faelligkeit der Monatsmeldung des Ueberschreitungsmonats (nur CURRENT_QUARTER). */
+  due: Date | null;
 }
 
+export const ZM_SERVICES_QUARTER_MONTH = "ZM_SERVICES_QUARTER_MONTH";
+
 export interface ZmNotice {
-  code: "SERVICE_PERIOD_DIFFERS" | "SMALL_BUSINESS_NO_ZM";
+  code: "INVOICE_AFTER_FOLLOWING_MONTH" | "SERVICE_DATE_MISSING" | typeof ZM_SERVICES_QUARTER_MONTH | "SMALL_BUSINESS_NO_ZM";
   invoiceNumber: string | null;
 }
 
@@ -72,6 +84,8 @@ export interface ZmReport {
   /** Zeitraum abgelaufen (`now` >= Ende). */
   complete: boolean;
   smallBusiness: boolean;
+  /** Rundung auf volle Euro: Richtung amtlich nicht belegt (`verified: false`), Anzeige muss das kennzeichnen. */
+  rounding: { mode: typeof ROUNDING.zm; verified: boolean };
   rows: ZmRow[];
   clarify: ZmClarifyItem[];
   warnings: ZmMonthlyWarning[];
@@ -103,11 +117,19 @@ function vatIdOf(json: string | null): string | null {
   }
 }
 
-/** USt-IdNr. fuer die ZM: Format EU-Ausland (nicht DE), sonst Grund. */
-function vatIdProblem(raw: string): boolean {
+/** USt-IdNr. fuer die ZM ungueltig? EU-Ausland (nicht DE), 7 bis 14 Zeichen (Importhilfe AN(7,14)), XI nur fuer Lieferungen. */
+function vatIdProblem(raw: string, kind: ZmKind): boolean {
   if (vatIdFormatProblem(raw) !== null) return true;
-  return normalizeVatId(raw).startsWith("DE");
+  const v = normalizeVatId(raw);
+  if (v.length < 7 || v.length > 14) return true;
+  if (v.startsWith("DE")) return true;
+  return v.startsWith("XI") && kind === "S";
 }
+
+const monthIdx = (d: Date): number => {
+  const p = berlinParts(d);
+  return p.year * 12 + (p.month - 1);
+};
 
 function valuesHash(year: number, period: string, rows: ZmRow[], clarify: ZmClarifyItem[]): string {
   const canonical = JSON.stringify({
@@ -135,18 +157,18 @@ export async function getZmReport(orgId: string, raw: ZmReportOptions): Promise<
     const { from, to } = periodRange(year, period);
     const due = zmDue(year, period);
     const org = await tx.organization.findUnique({ where: { id: orgId }, select: { smallBusiness: true } });
-    const base = { year, period, zmPeriod, from, to, due, complete: now.getTime() >= to.getTime() };
+    const base = { year, period, zmPeriod, from, to, due, complete: now.getTime() >= to.getTime(), rounding: { mode: ROUNDING.zm, verified: ROUNDING.verified } };
     if (org?.smallBusiness) {
       return { ...base, smallBusiness: true, rows: [], clarify: [], warnings: [], notices: [{ code: "SMALL_BUSINESS_NO_ZM" as const, invoiceNumber: null }], valuesSha256: valuesHash(year, period, [], []) };
     }
 
     const lines = await tx.journalLine.findMany({
-      where: { orgId, vatKz: { in: Object.keys(KZ_KIND) }, entry: { bookingDate: { gte: from, lt: to } } },
+      where: { orgId, vatKz: { in: Object.keys(KZ_KIND) }, entry: { bookingDate: { gte: berlinMidnight(year - 2, 1, 1), lt: berlinMidnight(year + 3, 1, 1) } } },
       select: {
         vatKz: true,
         vatBaseCents: true,
         settlesEntryId: true,
-        entry: { select: { origin: true, originId: true, bookingDate: true } },
+        entry: { select: { origin: true, originId: true, bookingDate: true, reversesEntryId: true } },
       },
       orderBy: [{ entry: { bookingDate: "asc" } }, { entryId: "asc" }, { lineNo: "asc" }],
     });
@@ -179,31 +201,57 @@ export async function getZmReport(orgId: string, raw: ZmReportOptions): Promise<
 
     const lineInvoice = lines.map(invoiceIdOf);
     const invoiceIds = [...new Set(lineInvoice.filter((id): id is string => id !== null))];
-    const invoices = invoiceIds.length === 0 ? [] : await tx.invoice.findMany({ where: { orgId, id: { in: invoiceIds } }, select: { id: true, number: true, buyerSnapshotJson: true, deliveryDate: true } });
+    const invoices = invoiceIds.length === 0 ? [] : await tx.invoice.findMany({ where: { orgId, id: { in: invoiceIds } }, select: { id: true, number: true, buyerSnapshotJson: true, deliveryDate: true, deliveryEnd: true } });
     const invoiceById = new Map(invoices.map((i) => [i.id, i]));
 
     const sums = new Map<string, { vatId: string; kind: ZmKind; cents: number }>();
     const clarifySums = new Map<string, ZmClarifyItem>();
+    /** Lieferungen (L) je zugeordnetem Kalendermonat (Monatsindex Jahr*12+Monat-1), Grundlage der 50.000-EUR-Pruefung. */
     const monthDelivery = new Map<number, number>();
-    const noticedInvoices = new Set<string>();
+    const noticed = new Set<string>();
     const notices: ZmNotice[] = [];
+    const firstIdx = year * 12 + periodMonths(period).firstMonth - 1;
+    const lastIdx = year * 12 + periodMonths(period).lastMonth - 1;
+    const notice = (code: ZmNotice["code"], invoiceNumber: string | null): void => {
+      const key = `${code}|${invoiceNumber ?? ""}`;
+      if (noticed.has(key)) return;
+      noticed.add(key);
+      notices.push({ code, invoiceNumber });
+    };
 
     lines.forEach((l, i) => {
       const kind = KZ_KIND[l.vatKz ?? ""];
       const cents = l.vatBaseCents ?? 0;
       if (kind === undefined || cents === 0) return;
-      if (kind === "L") {
-        const m = berlinParts(l.entry.bookingDate).month;
-        monthDelivery.set(m, (monthDelivery.get(m) ?? 0) + cents);
-      }
       const invoice = lineInvoice[i] === null ? undefined : invoiceById.get(lineInvoice[i] as string);
+
+      // Zuordnung: Ursprungsbuchung einer Rechnung nach § 18a Abs. 8 UStG, alles andere im Zeitraum der Buchung.
+      const issueIdx = monthIdx(l.entry.bookingDate);
+      let idx = issueIdx;
+      let missingDate = false;
+      let lateInvoice = false;
+      const original = invoice !== undefined && l.entry.origin === "INVOICE" && l.entry.reversesEntryId === null && cents > 0;
+      if (original) {
+        const executed = invoice.deliveryEnd ?? invoice.deliveryDate;
+        if (executed === null) missingDate = true;
+        else if (kind === "L") {
+          const following = monthIdx(executed) + 1;
+          lateInvoice = issueIdx > following;
+          idx = Math.min(issueIdx, following);
+        } else idx = monthIdx(executed);
+      }
+      if (kind === "L") monthDelivery.set(idx, (monthDelivery.get(idx) ?? 0) + cents);
+      if (idx < firstIdx || idx > lastIdx) return;
+      if (missingDate) notice("SERVICE_DATE_MISSING", invoice?.number ?? null);
+      if (lateInvoice) notice("INVOICE_AFTER_FOLLOWING_MONTH", invoice?.number ?? null);
+
       let reason: ZmClarifyReason | null = null;
       let vatId = "";
       if (!invoice) reason = "NO_INVOICE";
       else {
         const rawId = vatIdOf(invoice.buyerSnapshotJson);
         if (rawId === null) reason = "MISSING";
-        else if (vatIdProblem(rawId)) reason = "INVALID";
+        else if (vatIdProblem(rawId, kind)) reason = "INVALID";
         else vatId = normalizeVatId(rawId);
       }
       if (reason !== null) {
@@ -218,18 +266,11 @@ export async function getZmReport(orgId: string, raw: ZmReportOptions): Promise<
       const prev = sums.get(key);
       if (prev) prev.cents += cents;
       else sums.set(key, { vatId, kind, cents });
-      if (invoice && invoice.deliveryDate !== null && !noticedInvoices.has(invoice.id) && l.entry.origin === "INVOICE" && cents > 0) {
-        const d = invoice.deliveryDate.getTime();
-        if (d < from.getTime() || d >= to.getTime()) {
-          noticedInvoices.add(invoice.id);
-          notices.push({ code: "SERVICE_PERIOD_DIFFERS", invoiceNumber: invoice.number });
-        }
-      }
     });
 
     const rows: ZmRow[] = [...sums.values()]
       .filter((s) => s.cents !== 0)
-      .map((s) => ({ vatId: s.vatId, countryCode: s.vatId.slice(0, 2), kind: s.kind, cents: s.cents, euro: Math.trunc(s.cents / 100) }))
+      .map((s) => ({ vatId: s.vatId, countryCode: s.vatId.slice(0, 2), kind: s.kind, cents: s.cents, euro: Math.trunc(s.cents / 100) || 0 }))
       .sort((a, b) => (a.vatId < b.vatId ? -1 : a.vatId > b.vatId ? 1 : a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
     const clarify = [...clarifySums.values()]
       .filter((c) => c.cents !== 0)
@@ -238,15 +279,25 @@ export async function getZmReport(orgId: string, raw: ZmReportOptions): Promise<
 
     const warnings: ZmMonthlyWarning[] = [];
     if (zmPeriod === "QUARTER") {
+      // Quartalsmeldung nur, wenn weder im laufenden noch in einem der vier vorangegangenen Quartale 50.000 EUR ueberschritten sind.
       const { firstMonth, lastMonth } = periodMonths(period);
       let running = 0;
       for (let m = firstMonth; m <= lastMonth; m++) {
-        running += monthDelivery.get(m) ?? 0;
+        running += monthDelivery.get(year * 12 + m - 1) ?? 0;
         if (running > ZM_QUARTER_LIMIT_CENTS) {
-          warnings.push({ code: ZM_MONTHLY_REQUIRED, month: m, due: zmDue(year, String(m).padStart(2, "0")) });
+          warnings.push({ code: ZM_MONTHLY_REQUIRED, reason: "CURRENT_QUARTER", month: m, priorYear: null, priorQuarter: null, due: zmDue(year, String(m).padStart(2, "0")) });
           break;
         }
       }
+      const currentQuarter = year * 4 + (firstMonth - 1) / 3;
+      for (let q = currentQuarter - 4; q < currentQuarter; q++) {
+        let sum = 0;
+        for (let k = 0; k < 3; k++) sum += monthDelivery.get(q * 3 + k) ?? 0;
+        if (sum > ZM_QUARTER_LIMIT_CENTS) warnings.push({ code: ZM_MONTHLY_REQUIRED, reason: "PRIOR_QUARTER", month: null, priorYear: Math.floor(q / 4), priorQuarter: (q % 4) + 1, due: null });
+      }
+    } else if (rows.some((r) => r.kind === "S") || clarify.some((c) => c.kind === "S")) {
+      // Monatsmeldung: sonstige Leistungen gehoeren in den letzten Monat des Quartals, monatlich nur nach Anzeige beim BZSt (§ 18a Abs. 2 und 3 UStG).
+      notices.push({ code: ZM_SERVICES_QUARTER_MONTH, invoiceNumber: null });
     }
 
     return { ...base, smallBusiness: false, rows, clarify, warnings, notices, valuesSha256: valuesHash(year, period, rows, clarify) };
