@@ -84,3 +84,16 @@ describe("nav — Belege und Einstellungsreiter Auslesen", () => {
   });
 });
 
+
+describe("nav — Buchhaltung (Phase 24b1)", () => {
+  it("Bereich Buchhaltung führt auf das Journal und ist dort aktiv", () => {
+    const g = NAV_GROUPS.find((x) => x.label === "Buchhaltung");
+    expect(g?.items.map((i) => i.href)).toEqual(["/buchhaltung/journal"]);
+    expect(activeGroupKey("/buchhaltung/journal", "?year=2026")).toBe(g?.key);
+  });
+  it("Einstellungsreiter buchhaltung vorhanden und genau einer Gruppe zugeordnet", () => {
+    const item = SETTINGS_ITEMS.find((i) => i.key === "buchhaltung");
+    expect(item?.href).toBe("/einstellungen/buchhaltung");
+    expect(SETTINGS_GROUPS.filter((g) => g.keys.includes("buchhaltung"))).toHaveLength(1);
+  });
+});
