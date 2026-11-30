@@ -120,6 +120,9 @@ function flowAllowed(category: ManualCategory, account: ManualAccount, flow: "IN
     case "TRANSFER":
     case "TAX":
       return true;
+    case "WITHDRAWAL":
+      // Wertabgaben werden nur im Wertabgabe-Dienst gebucht, nie als Handbuchung, Bank- oder Kassenbuchung.
+      return false;
   }
 }
 

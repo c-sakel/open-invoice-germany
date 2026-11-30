@@ -101,3 +101,38 @@ export const CASH_CURRENT_DAYS = 1;
 /** Saldenarten aus Kontoauszuegen (OPBD Anfang, CLBD Schluss, ITBD Zwischen, CLAV verfuegbar, PRCD Vortag, ITAV Zwischen verfuegbar). */
 export const BALANCE_CODES = ["OPBD", "CLBD", "ITBD", "CLAV", "PRCD", "ITAV"] as const;
 export type BalanceCode = (typeof BALANCE_CODES)[number];
+
+/** Auswertung (Anlagen, EÜR, USt-VA, ZM). */
+/** Geringwertiges Wirtschaftsgut: Anschaffungskosten netto bis 800 EUR (§ 6 Abs. 2 S. 1 EStG), Sofortabschreibung im Anschaffungsjahr. */
+export const GWG_MAX_NET_CENTS = 80_000;
+
+/** GWG-Verzeichnis: ab Anschaffungskosten netto über 250 EUR (§ 6 Abs. 2 S. 4 EStG). */
+export const GWG_REGISTER_MIN_CENTS = 25_000;
+
+/** Sammelposten: Anschaffungskosten netto über 250 EUR (ausschließlich) bis 1.000 EUR (§ 6 Abs. 2a EStG). */
+export const POOL_MIN_EXCL_CENTS = 25_000;
+export const POOL_MAX_NET_CENTS = 100_000;
+
+/** Sammelposten: gleichmäßige Auflösung über fünf Wirtschaftsjahre (§ 6 Abs. 2a EStG). */
+export const POOL_YEARS = 5;
+
+/** 10-Tage-Regel für regelmäßig wiederkehrende Einnahmen und Ausgaben: 22.12. bis 10.01. (§ 11 Abs. 1 S. 2, Abs. 2 S. 2 EStG). */
+export const TEN_DAY_WINDOW = { startMonth: 12, startDay: 22, endMonth: 1, endDay: 10 } as const;
+
+/** Umsatzsteuer-Voranmeldung: 10. Tag nach Ablauf des Voranmeldungszeitraums (§ 18 Abs. 1 UStG). */
+export const VAT_DUE_DAY = 10;
+
+/** Zusammenfassende Meldung: 25. Tag nach Ablauf des Meldezeitraums (§ 18a Abs. 1 UStG). */
+export const ZM_DUE_DAY = 25;
+
+/** Quartalsmeldung der ZM nur bis 50.000 EUR Lieferungen im Quartal (§ 18a Abs. 1 S. 2 UStG). */
+export const ZM_QUARTER_LIMIT_CENTS = 5_000_000;
+
+/** Höchstzahl der Zeilen einer ZM-Datei. */
+export const ZM_MAX_LINES = 1_500;
+
+/** Sondervorauszahlung: ein Elftel der Summe der Vorauszahlungen des Vorjahres (§ 47 Abs. 1 UStDV). */
+export const SVZ_DIVISOR = 11;
+
+/** Hinweis auf eine fällige Meldung so viele Tage vor dem Fälligkeitstag. */
+export const REPORT_NOTIFY_DAYS = 7;
