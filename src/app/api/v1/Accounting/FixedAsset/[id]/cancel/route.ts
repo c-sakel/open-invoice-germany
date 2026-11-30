@@ -24,6 +24,6 @@ export const spec = {
     request: { body: assetCancelBodySchema },
     response: apiDataResponseSchema(fixedAssetCancellationSchema),
     errors: [400, 401, 403, 404, 409, 429],
-    errorNotes: { 400: "Idempotency-Key fehlt (Pflicht) oder Eingabe ungültig.", 404: "Anlagegut nicht gefunden (auch Anlagegut einer fremden Firma).", 409: "ASSET_STATE (AfA gebucht, abgegangen oder bereits storniert), PERIOD_CLOSED, IDEMPOTENCY_CONFLICT, NOT_ENABLED u. a. (Code in error.reason)." },
+    errorNotes: { 400: "Idempotency-Key fehlt (Pflicht) oder Eingabe ungültig.", 404: "Anlagegut nicht gefunden (auch Anlagegut einer fremden Firma).", 409: "DEPRECIATION_EXISTS (AfA gebucht), ASSET_STATE (abgegangen oder bereits storniert), PERIOD_CLOSED, IDEMPOTENCY_CONFLICT, NOT_ENABLED u. a. (Code in error.reason)." },
   },
 } satisfies Record<string, RouteSpec>;

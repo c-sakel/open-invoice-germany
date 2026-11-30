@@ -20,6 +20,6 @@ export const spec = {
     request: { query: vatPeriodQuerySchema },
     response: apiDataResponseSchema(vatReturnSchema),
     errors: [400, 401, 403, 404, 409, 429],
-    errorNotes: { 400: "Parameter ungültig.", 409: "NOT_ENABLED, FISCAL_YEAR_MISSING, FORM_YEAR_MISSING, VALIDATION (Zeitraum passt nicht zum Voranmeldungszeitraum) u. a. (Code in error.reason)." },
+    errorNotes: { 400: "Parameter ungültig oder Zeitraum passt nicht zum Voranmeldungszeitraum (VALIDATION).", 409: "NOT_ENABLED, FISCAL_YEAR_MISSING, FORM_YEAR_MISSING u. a. (Code in error.reason)." },
   },
 } satisfies Record<string, RouteSpec>;

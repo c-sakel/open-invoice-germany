@@ -87,6 +87,8 @@ export const ACCOUNTING_ERROR_CODES = [
   "VAT_PERIOD_LOCKED",
   "ZM_PERIOD_MISSING",
   "ZM_TOO_MANY_LINES",
+  "ZM_NOT_ENDED",
+  "ZM_SMALL_BUSINESS",
   "FORM_YEAR_MISSING",
   "SNAPSHOT_STATE",
 ] as const;
@@ -181,6 +183,8 @@ export const ACCOUNTING_ERROR_MESSAGES: Readonly<Record<AccountingErrorCode, str
   VAT_PERIOD_LOCKED: "Der Voranmeldungszeitraum ist gesperrt, weil für das Jahr bereits eine Meldung als übermittelt markiert ist.",
   ZM_PERIOD_MISSING: "Der Meldezeitraum der Zusammenfassenden Meldung ist nicht festgelegt.",
   ZM_TOO_MANY_LINES: "Die Zusammenfassende Meldung hat mehr als 1.500 Zeilen und muss aufgeteilt werden.",
+  ZM_NOT_ENDED: "Die Portal-Datei gibt es erst nach Ende des Meldezeitraums; die Prüfansicht ist jederzeit verfügbar.",
+  ZM_SMALL_BUSINESS: "Für Kleinunternehmer gibt es keine Zusammenfassende Meldung und keine Portal-Datei.",
   FORM_YEAR_MISSING: "Für das gewählte Formularjahr liegt keine Formulartabelle vor.",
   SNAPSHOT_STATE: "Die Meldung kann in diesem Zustand nicht als übermittelt markiert werden.",
 };

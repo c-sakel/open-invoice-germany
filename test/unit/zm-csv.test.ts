@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { AccountingError } from "@/domain/accounting/errors";
 import { ZM_CSV } from "@/domain/accounting/report/forms/sources";
-import { zmCsv } from "@/domain/accounting/report/zm/csv";
+import { zmCsv, zmPortalCsv } from "@/domain/accounting/report/zm/csv";
 import type { ZmReport, ZmRow } from "@/domain/accounting/report/zm/report";
 
 const row = (vatId: string, kind: "L" | "S", cents: number): ZmRow => ({ vatId, countryCode: vatId.slice(0, 2), kind, cents, euro: Math.trunc(cents / 100) });
@@ -82,5 +82,21 @@ describe("zmCsv", () => {
 
   it("ohne Zeilen nur Versionszeilen und Kopf", () => {
     expect(text(zmCsv(report([])))).toBe(["#v3.0", "#ve3.2.1", ZM_CSV.header].join("\n"));
+  });
+});
+
+describe("zmPortalCsv (gemeinsame Prüfung für UI, REST und MCP)", () => {
+  it("vor dem Ende des Meldezeitraums gesperrt (ZM_NOT_ENDED)", () => {
+    expect(() => zmPortalCsv(report([row("FR12345678901", "L", 100)], { complete: false }))).toThrowError(expect.objectContaining({ code: "ZM_NOT_ENDED" }));
+  });
+
+  it("Kleinunternehmer gesperrt (ZM_SMALL_BUSINESS), auch bei beendetem Zeitraum", () => {
+    expect(() => zmPortalCsv(report([], { smallBusiness: true }))).toThrowError(expect.objectContaining({ code: "ZM_SMALL_BUSINESS" }));
+  });
+
+  it("danach gelten die Sperren von zmCsv; sonst identische Bytes", () => {
+    const ok = report([row("FR12345678901", "L", 10_000)]);
+    expect(text(zmPortalCsv(ok))).toBe(text(zmCsv(ok)));
+    expect(() => zmPortalCsv(report([], { clarify: [{ code: "ZM_VAT_ID_MISSING", reason: "MISSING", kind: "L", cents: 100, invoiceNumber: "R-1" }] }))).toThrowError(expect.objectContaining({ code: "VALIDATION" }));
   });
 });

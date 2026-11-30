@@ -21,7 +21,7 @@ import { getSummary } from "@/domain/accounting/report/summary";
 import { getSpecialPrepayment } from "@/domain/accounting/report/vat/prepayment";
 import { getVatReturn } from "@/domain/accounting/report/vat/report";
 import { getZmReport } from "@/domain/accounting/report/zm/report";
-import { zmCsv } from "@/domain/accounting/report/zm/csv";
+import { zmPortalCsv } from "@/domain/accounting/report/zm/csv";
 import {
   assetCancelSchema,
   assetDisposeSchema,
@@ -98,11 +98,11 @@ export async function readZm(orgId: string, raw: unknown) {
   return serializeZmReport(await getZmReport(orgId, { ...q, now: clock() }));
 }
 
-/** Portal-CSV der ZM (Bytes unverändert, ohne BOM) mit festem Dateinamen. Klärposten oder mehr als 1.500 Zeilen -> Fehler. */
+/** Portal-CSV der ZM (Bytes unverändert, ohne BOM) mit festem Dateinamen. Kleinunternehmer, laufender Meldezeitraum, Klärposten oder mehr als 1.500 Zeilen -> Fehler. */
 export async function readZmCsv(orgId: string, raw: unknown): Promise<{ bytes: Uint8Array; filename: string }> {
   const q = zmQuerySchema.strict().parse(raw);
   const report = await getZmReport(orgId, { ...q, now: clock() });
-  return { bytes: zmCsv(report), filename: `zm-${q.year}-${q.period}.csv` };
+  return { bytes: zmPortalCsv(report), filename: `zm-${q.year}-${q.period}.csv` };
 }
 
 export async function readSummary(orgId: string, raw: unknown) {

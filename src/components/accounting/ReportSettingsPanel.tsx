@@ -71,7 +71,8 @@ function YearVatForm({ initial, enabled }: { initial: VatYearDto; enabled: boole
     e.preventDefault();
     setError(null);
     setDone(null);
-    if (withPrepayment && svz.trim() !== "" && svzCents === null) return setError("Sondervorauszahlung: Betrag wie 1.234,56 angeben.");
+    if (withPrepayment && svz.trim() !== "" && svzCents === null) return setError("Sondervorauszahlung: Betrag in vollen Euro angeben, z. B. 1.234.");
+    if (withPrepayment && svzCents !== null && svzCents % 100 !== 0) return setError("Sondervorauszahlung: nur volle Euro (Kennzahl 38 hat keine Cent-Spalte).");
     const changedSvz = withPrepayment && svzCents !== saved.specialPrepaymentCents;
     if (saved.locked && changedSvz && reason.trim().length < 10) return setError("Begründung: 10 bis 500 Zeichen (abweichende Festsetzung).");
     const payload = {
@@ -121,8 +122,8 @@ function YearVatForm({ initial, enabled }: { initial: VatYearDto; enabled: boole
           </label>
           {withPrepayment && (
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-ink-muted">Festgesetzte Sondervorauszahlung</span>
-              <input inputMode="decimal" value={svz} disabled={busy || !enabled} onChange={(e) => setSvz(e.target.value)} placeholder="0,00" className={`${inputCls} text-right`} />
+              <span className="text-xs text-ink-muted">Festgesetzte Sondervorauszahlung (volle Euro)</span>
+              <input inputMode="decimal" value={svz} disabled={busy || !enabled} onChange={(e) => setSvz(e.target.value)} placeholder="0" className={`${inputCls} text-right`} />
             </label>
           )}
         </div>

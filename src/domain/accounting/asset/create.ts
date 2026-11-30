@@ -176,10 +176,10 @@ async function resolveLine(tx: Tx, orgId: string, input: Extract<FixedAssetCreat
   return { costCents: line.amountCents, acquisitionDate, openingDate: null, ledgerAccountId: line.ledgerAccountId, accountNumber: line.accountNumber, acquisitionLineId: line.id };
 }
 
-/** Anlagekonto der Firma: Art ASSET, nicht archiviert; fremde/unbekannte Id ebenfalls `ASSET_ACCOUNT_MISSING`. */
+/** Anlagekonto der Firma: Art ASSET mit EÜR-Schlüssel NEUTRAL_ANLAGE, nicht archiviert; fremde/unbekannte Id ebenfalls `ASSET_ACCOUNT_MISSING`. */
 async function resolveAccount(tx: Tx, orgId: string, ledgerAccountId: string): Promise<{ id: string; number: number }> {
-  const a = await tx.ledgerAccount.findFirst({ where: { id: ledgerAccountId, orgId }, select: { id: true, number: true, kind: true, archived: true } });
-  if (!a || a.kind !== "ASSET" || a.archived) throw new AccountingError("ASSET_ACCOUNT_MISSING");
+  const a = await tx.ledgerAccount.findFirst({ where: { id: ledgerAccountId, orgId }, select: { id: true, number: true, kind: true, euerKey: true, archived: true } });
+  if (!a || a.kind !== "ASSET" || a.euerKey !== "NEUTRAL_ANLAGE" || a.archived) throw new AccountingError("ASSET_ACCOUNT_MISSING");
   return { id: a.id, number: a.number };
 }
 
