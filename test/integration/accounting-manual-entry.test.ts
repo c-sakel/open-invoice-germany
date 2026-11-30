@@ -168,6 +168,20 @@ describe("Idempotenz", () => {
     expect(await dbInternal.journalEntry.count({ where: { orgId: o } })).toBe(1);
   });
 
+  it("Replay nach Archivierung der Kategorie und nach Storno liefert die Buchung; abweichender Inhalt bleibt DUPLICATE_ORIGIN", async () => {
+    const o = await mkOrg("HB Replay Stammdaten");
+    const input = { mode: "CATEGORY", categoryKey: "BUEROBEDARF", flow: "OUT", grossCents: 11900, moneyAccountNumber: 1000, ...BASE, idempotencyKey: "idem-2446-replay" };
+    const a = await create(o, input);
+    await dbInternal.bookingCategory.update({ where: { orgId_key: { orgId: o, key: "BUEROBEDARF" } }, data: { archived: true }, select: { id: true } });
+    const b = await create(o, input);
+    expect(b).toMatchObject({ id: a.id, replayed: true });
+    expect(await code(create(o, { ...input, grossCents: 11901 }))).toBe("DUPLICATE_ORIGIN");
+    expect(await code(create(o, { ...input, moneyAccountNumber: 1200 }))).toBe("DUPLICATE_ORIGIN");
+    await reverseJournalEntry(o, a.id, { reason: "Storno nach Archivierung" }, "tester", { now: NOW });
+    expect(await create(o, input)).toMatchObject({ id: a.id, replayed: true });
+    expect(await dbInternal.journalEntry.count({ where: { orgId: o } })).toBe(2);
+  });
+
   it("Id einer anderen Firma kollidiert nicht", async () => {
     const o1 = await mkOrg("HB Id Firma 1");
     const o2 = await mkOrg("HB Id Firma 2");
@@ -209,6 +223,20 @@ describe("Storno einer Buchung", () => {
     expect(await code(reverseJournalEntry(o, "gibt-es-nicht", { reason: "Unbekannte Buchung" }, "tester", { now: NOW }))).toBe("VALIDATION");
     await setAccountingEnabled(o, false, "test", { now: NOW });
     expect(await code(reverseJournalEntry(o, m.id, { reason: "Buchhaltung ausgeschaltet" }, "tester", { now: NOW }))).toBe("NOT_ENABLED");
+  });
+
+  it("Herkunft IMPORT ist stornierbar", async () => {
+    const o = await mkOrg("ST Import");
+    const day = berlinMidnight(2446, 3, 5);
+    const imp = await dbInternal.$transaction((tx) =>
+      writeJournalEntryWithinTx(
+        tx,
+        o,
+        { origin: "IMPORT", originId: null, reason: "Uebernahme Altdaten", documentDate: day, bookingDate: day, text: "Import", lines: [{ accountNumber: 1200, side: "D", amountCents: 100 }, { accountNumber: 8400, side: "C", amountCents: 100 }] },
+        { actor: "tester", now: NOW },
+      ),
+    );
+    expect(await code(reverseJournalEntry(o, imp.id, { reason: "Import war fehlerhaft" }, "tester", { now: NOW }))).toBe("OK");
   });
 
   it("Buchung aus dem Lauf (INVOICE) und aus dem Eingang (INCOMING) -> ORIGIN_NOT_REVERSIBLE", async () => {

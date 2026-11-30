@@ -14,7 +14,7 @@
  *
  * Beides nur bei eingerichteter UND eingeschalteter Buchhaltung. Sperrreihenfolge: Org-Sperre zuerst, dann alles weitere.
  */
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { lockOrganization } from "@/lib/db-lock";
@@ -22,7 +22,6 @@ import { withChangeLogRetry } from "@/lib/chain-retry";
 import { berlinYear } from "@/lib/berlin-time";
 import { AccountingError } from "./errors";
 import { CATEGORY_DIRECTIONS, LEDGER_KINDS, manualEntrySchema, type ManualEntryInput } from "@/schemas/accounting";
-import { z } from "zod";
 import { planManualEntry, type ManualAccount, type ManualCategory } from "./posting/manual";
 import type { Taxation } from "./posting/journal-common";
 import { validateEntryDraft, type ValidatedEntryDraft } from "./journal/draft";
@@ -137,6 +136,26 @@ function validatedFingerprint(v: ValidatedEntryDraft): string {
   return fingerprint(v);
 }
 
+/** Eingabe-Vergleich ohne Neuplanung: Tag, Text, Grund, Gesamtbetrag (Soll) sowie Konten bzw. Kategorie und Geldkonto. */
+function sameAsInput(
+  e: { documentDate: Date; text: string; reason: string | null; lines: readonly { accountNumber: number; side: string; amountCents: number; categoryKey: string | null }[] },
+  input: ManualEntryInput,
+): boolean {
+  const d = e.documentDate;
+  const day = new Date(d.getTime() + 12 * 3_600_000).toISOString().slice(0, 10); // Berliner Mitternacht -> Tag
+  if (day !== input.date || e.reason !== input.reason) return false;
+  const debit = e.lines.filter((l) => l.side === "D").reduce((sum, l) => sum + l.amountCents, 0);
+  if (input.mode === "ACCOUNTS") {
+    return debit === input.amountCents && e.lines.length === 2 && e.lines.some((l) => l.side === "D" && l.accountNumber === input.debitAccount) && e.lines.some((l) => l.side === "C" && l.accountNumber === input.creditAccount);
+  }
+  const moneySide = input.flow === "IN" ? "D" : "C";
+  return (
+    debit === input.grossCents &&
+    e.lines.some((l) => l.categoryKey === input.categoryKey) &&
+    e.lines.some((l) => l.side === moneySide && l.accountNumber === input.moneyAccountNumber && l.amountCents === input.grossCents)
+  );
+}
+
 export async function createManualEntry(orgId: string, raw: unknown, actor: string, options: Options = {}): Promise<ManualEntryResult> {
   const input: ManualEntryInput = parseOrThrow(() => manualEntrySchema.parse(raw));
   const who = cleanActor(actor);
@@ -168,20 +187,20 @@ export async function createManualEntry(orgId: string, raw: unknown, actor: stri
       const ctx = await loadContext(tx, orgId);
       const bookingDay = new Date(`${input.date}T12:00:00.000Z`);
       const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year: berlinYear(bookingDay) } }, select: { taxation: true } });
-      if (!fy) throw new AccountingError("FISCAL_YEAR_MISSING");
-      const taxation: Taxation = fy.taxation === "IST" ? "IST" : "SOLL";
-
-      let draft;
-      try {
-        draft = planManualEntry(input, { ...ctx, taxation });
-      } catch (e) {
-        // Vorhandene Buchung, aber der Inhalt laesst sich nicht mehr nachbilden (z. B. Kategorie inzwischen archiviert).
-        if (existing && e instanceof AccountingError) throw new AccountingError("DUPLICATE_ORIGIN");
-        throw e;
-      }
+      // Replay haengt nicht an aktuellen Stammdaten: fehlendes Jahr ist nur ohne vorhandene Buchung ein Fehler.
+      if (!fy && !existing) throw new AccountingError("FISCAL_YEAR_MISSING");
+      const taxation: Taxation = fy?.taxation === "IST" ? "IST" : "SOLL";
 
       if (existing) {
-        if (fingerprint(existing) !== validatedFingerprint(validateEntryDraft(draft))) throw new AccountingError("DUPLICATE_ORIGIN");
+        let same: boolean;
+        try {
+          same = fingerprint(existing) === validatedFingerprint(validateEntryDraft(planManualEntry(input, { ...ctx, taxation })));
+        } catch (e) {
+          if (!(e instanceof AccountingError)) throw e;
+          // Stammdaten haben sich seit der Buchung geaendert (z. B. Kategorie archiviert): Vergleich anhand der Eingabe.
+          same = sameAsInput(existing, input);
+        }
+        if (!same) throw new AccountingError("DUPLICATE_ORIGIN");
         const total = existing.lines.filter((l) => l.side === "D").reduce((s, l) => s + l.amountCents, 0);
         return {
           id: existing.id,
@@ -194,6 +213,7 @@ export async function createManualEntry(orgId: string, raw: unknown, actor: stri
         };
       }
 
+      const draft = planManualEntry(input, { ...ctx, taxation });
       const r = await writeJournalEntryWithinTx(tx, orgId, draft, { actor: who, now });
       return { id: r.id, fiscalYear: r.fiscalYear, seq: r.seq, originKey: r.originKey, totalCents: r.totalCents, bookingDate: r.bookingDate, replayed: false };
     }),
