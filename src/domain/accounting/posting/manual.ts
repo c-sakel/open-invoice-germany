@@ -1,0 +1,229 @@
+/**
+ * Buchungsregel Handbuchung (rein, ohne Datenbank): aus der geprüften Eingabe (`manualEntrySchema`) entsteht ein
+ * Journal-Entwurf mit Herkunft `MANUAL`, Pflichtbegründung und Idempotenz-Id des Aufrufers. Geld in Integer-Cent.
+ *
+ * Modus `CATEGORY` (Bruttobetrag über eine Kategorie und ein Geldkonto):
+ * - `flow OUT` (Ausgabe): D Kategoriekonto netto, D Vorsteuer (Eingangsschlüssel, Kz 66), C Geldkonto brutto.
+ *   Ohne Vorsteuerabzug (VST0, NO_VST, VST_NICHT_ABZ) geht das Brutto auf das Kategoriekonto.
+ * - `flow IN` (Einnahme): D Geldkonto brutto, C Kategoriekonto netto, C `VAT_OUT_<satz>` mit Kz und Basis (Ausgangsschlüssel).
+ *   Die Umsatzsteuer ist sofort fällig, auch bei Ist-Versteuerung: eine Handeinnahme ist ein Geldeingang, das Entgelt ist
+ *   damit vereinnahmt (§ 13 Abs. 1 Nr. 1 lit. b, § 20 UStG); ein Konto „nicht fällig“ wird nie angesprochen.
+ *   Steuerfreie Schlüssel: Kennzahl der Bemessungsgrundlage an der Erlöszeile.
+ * - Steuer aus Brutto: `mulDivRoundHalfUp(brutto, satz, 10000 + satz)`; ist sie 0 (Kleinstbetrag), trägt die Erlöszeile die Kz.
+ * - Schlüssel passt nicht zur Richtung (Ausgabe braucht Eingangsschlüssel, Einnahme Ausgangsschlüssel) -> VALIDATION.
+ *   § 13b, ig. Erwerb und Einfuhrumsatzsteuer brauchen Netto bzw. Bescheid aus dem Eingangsbeleg und sind hier nicht
+ *   zulässig (VALIDATION, Buchung über den Eingangsbeleg).
+ * - Privat (`PRIVATENTNAHME`: D Entnahmekonto, C Geld; `PRIVATEINLAGE`: D Geld, C Einlagekonto), Umbuchung und Steuerzahlung:
+ *   ohne Steuerschlüssel; ein angegebener Schlüssel -> VALIDATION, der Standardschlüssel der Kategorie entfällt.
+ * - Geldkonto nur Art MONEY oder Systemkonto BANK/CASH, nicht archiviert, verschieden vom Kategoriekonto.
+ *
+ * Modus `ACCOUNTS`: D/C je eine Zeile ohne Steuer; Konten verschieden, bekannt, nicht archiviert, keine Steuerkonten
+ * (Systemschlüssel `VAT_*`/`INPUT_VAT_*`, damit keine Kennzahl ohne Steuerschlüssel entsteht) und keine Debitoren-/
+ * Kreditoren-Sammelkonten (`RECEIVABLES`/`PAYABLES`: offene Posten nur über Belege und Zahlungen) -> VALIDATION.
+ */
+import { AccountingError, type AccountingErrorCode } from "@/domain/accounting/errors";
+import { taxCodeByValue, type TaxCode } from "@/domain/accounting/tax-code/codes";
+import type { SystemKey } from "@/domain/accounting/chart/system-keys";
+import type { JournalEntryDraft, JournalLineDraft } from "@/domain/accounting/journal/draft";
+import { mulDivRoundHalfUp } from "@/lib/money";
+import { berlinMidnight } from "@/lib/berlin-time";
+import type { CategoryDirection, LedgerKind, ManualEntryInput } from "@/schemas/accounting";
+import { journalText, type Taxation } from "./journal-common";
+import { isTaxSystemKey } from "./kz";
+
+export interface ManualCategory {
+  key: string;
+  direction: CategoryDirection;
+  /** Kontonummer der Kategorie im Kontenplan; null = nicht belegt. */
+  accountNumber: number | null;
+  defaultTaxCode: string | null;
+  deductibleBasisPoints: number;
+  archived: boolean;
+}
+
+export interface ManualAccount {
+  number: number;
+  kind: LedgerKind;
+  systemKey: string | null;
+  archived: boolean;
+}
+
+export interface ManualContext {
+  categories: readonly ManualCategory[];
+  accounts: readonly ManualAccount[];
+  /**
+   * Versteuerungsart des Jahres der Buchung. Ohne Einfluss auf die Zeilen: eine Handeinnahme ist ein Geldeingang, die
+   * Umsatzsteuer ist bei Soll und Ist sofort fällig (siehe Kopfkommentar). Für Aufrufer und Prüfung mitgeführt.
+   */
+  taxation: Taxation;
+}
+
+type CategoryInput = Extract<ManualEntryInput, { mode: "CATEGORY" }>;
+type AccountsInput = Extract<ManualEntryInput, { mode: "ACCOUNTS" }>;
+
+function fail(code: AccountingErrorCode): never {
+  throw new AccountingError(code);
+}
+
+/** ISO-Tag (YYYY-MM-DD) -> Berliner Mitternacht. */
+function dayOf(iso: string): Date {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) fail("VALIDATION");
+  return berlinMidnight(Number(m[1]), Number(m[2]), Number(m[3]));
+}
+
+/** Kontenpaar: keine Steuerkonten (Systemschlüssel `VAT_*`, `INPUT_VAT_*`, auch Vorauszahlung). */
+function isTaxAccount(a: ManualAccount): boolean {
+  return a.systemKey !== null && (a.systemKey.startsWith("VAT_") || a.systemKey.startsWith("INPUT_VAT_"));
+}
+
+/** Debitoren-/Kreditoren-Sammelkonto: im Kontenpaar gesperrt. */
+function isOpenItemAccount(a: ManualAccount): boolean {
+  return a.systemKey === "RECEIVABLES" || a.systemKey === "PAYABLES";
+}
+
+/** Konto des Kontenplans: unbekannt -> ACCOUNT_UNKNOWN, archiviert -> ACCOUNT_ARCHIVED. */
+function usableAccount(accounts: readonly ManualAccount[], number: number): ManualAccount {
+  const a = accounts.find((x) => x.number === number);
+  if (!a) fail("ACCOUNT_UNKNOWN");
+  if (a.archived) fail("ACCOUNT_ARCHIVED");
+  return a;
+}
+
+/** Systemkonto (z. B. Vorsteuer 19 %): fehlt es oder ist es archiviert, wird nicht gebucht (nie raten). */
+function systemAccount(accounts: readonly ManualAccount[], key: SystemKey): number {
+  const a = accounts.find((x) => x.systemKey === key);
+  if (!a) fail("ACCOUNT_UNKNOWN");
+  if (a.archived) fail("ACCOUNT_ARCHIVED");
+  return a.number;
+}
+
+function moneyAccount(accounts: readonly ManualAccount[], number: number): number {
+  const a = usableAccount(accounts, number);
+  if (a.kind !== "MONEY" && a.systemKey !== "BANK" && a.systemKey !== "CASH") fail("VALIDATION");
+  return a.number;
+}
+
+/** Erlaubte Richtungen je Kategorie-Richtung; Privat: Entnahmekonto nur Ausgabe, Einlagekonto nur Einnahme. */
+function flowAllowed(category: ManualCategory, account: ManualAccount, flow: "IN" | "OUT"): boolean {
+  switch (category.direction) {
+    case "INCOME":
+      return flow === "IN";
+    case "EXPENSE":
+    case "ASSET":
+      return flow === "OUT";
+    case "PRIVATE":
+      if (account.systemKey === "PRIVATE_DEPOSIT") return flow === "IN";
+      if (account.systemKey === "PRIVATE_WITHDRAWAL") return flow === "OUT";
+      return true;
+    case "TRANSFER":
+    case "TAX":
+      return true;
+  }
+}
+
+/** Richtungen ohne Steuer: Privat, Umbuchung zwischen Geldkonten, Steuerzahlung/-erstattung. */
+function withoutTax(direction: CategoryDirection): boolean {
+  return direction === "PRIVATE" || direction === "TRANSFER" || direction === "TAX";
+}
+
+/** Steuerschlüssel für die Handbuchung: muss zur Richtung passen; § 13b/ig. Erwerb/EUSt nur über den Eingangsbeleg. */
+function resolveTaxCode(input: CategoryInput, category: ManualCategory): TaxCode | null {
+  if (withoutTax(category.direction)) {
+    if (input.taxCode !== undefined) fail("VALIDATION");
+    return null;
+  }
+  const value = input.taxCode ?? category.defaultTaxCode;
+  if (value === null || value === undefined) return null;
+  const code = taxCodeByValue(value);
+  if (code === null) fail("VALIDATION");
+  if (code.side !== (input.flow === "OUT" ? "IN" : "OUT")) fail("VALIDATION");
+  // Steuer und Vorsteuer zugleich (§ 13b, ig. Erwerb) bzw. Betrag aus dem Bescheid (EUSt): nur über den Eingangsbeleg.
+  if (code.counterAccountKey !== null || code.directAmount) fail("VALIDATION");
+  return code;
+}
+
+function categoryLines(input: CategoryInput, ctx: ManualContext): JournalLineDraft[] {
+  const category = ctx.categories.find((c) => c.key === input.categoryKey);
+  if (!category || category.archived || category.accountNumber === null) fail("CATEGORY_UNUSABLE");
+  const categoryAccount = ctx.accounts.find((a) => a.number === category.accountNumber);
+  if (!categoryAccount || categoryAccount.archived) fail("CATEGORY_UNUSABLE");
+  // Umsatzsteuer-/Vorsteuerkonten nie als Kategoriekonto: dort entstünde eine Steuerzeile ohne passende Kennzahl.
+  if (isTaxSystemKey(categoryAccount.systemKey)) fail("CATEGORY_UNUSABLE");
+  if (!flowAllowed(category, categoryAccount, input.flow)) fail("VALIDATION");
+
+  const money = moneyAccount(ctx.accounts, input.moneyAccountNumber);
+  if (money === categoryAccount.number) fail("VALIDATION");
+
+  const code = resolveTaxCode(input, category);
+  const gross = input.grossCents;
+  const rate = code?.rateBasisPoints ?? 0;
+  // Steuerzeile nur mit eigenem Steuerkonto (VST19/7, UST19/7); VST_NICHT_ABZ hat keins: Brutto in den Aufwand.
+  const taxKey = code !== null && rate > 0 ? code.taxAccountKey : null;
+  const tax = taxKey === null ? 0 : mulDivRoundHalfUp(gross, rate, 10000 + rate);
+  const net = gross - tax;
+  const taxAccount = taxKey !== null && tax > 0 ? systemAccount(ctx.accounts, taxKey) : null;
+
+  const categoryLine: JournalLineDraft = {
+    accountNumber: categoryAccount.number,
+    side: input.flow === "OUT" ? "D" : "C",
+    amountCents: net,
+    taxCode: code?.code ?? null,
+    categoryKey: category.key,
+    deductibleBasisPoints: category.deductibleBasisPoints,
+  };
+
+  if (input.flow === "OUT") {
+    const lines: JournalLineDraft[] = [categoryLine];
+    if (taxAccount !== null && code !== null) {
+      lines.push({
+        accountNumber: taxAccount,
+        side: "D",
+        amountCents: tax,
+        taxCode: code.code,
+        vatKz: code.vatKzInput === null ? null : String(code.vatKzInput),
+      });
+    }
+    lines.push({ accountNumber: money, side: "C", amountCents: gross });
+    return lines;
+  }
+
+  // Einnahme: Kennzahl an der Steuerzeile; steuerfrei bzw. Steuer 0 an der Erlöszeile.
+  const kz = code === null || code.vatKzBase === null ? null : String(code.vatKzBase);
+  const lines: JournalLineDraft[] = [{ accountNumber: money, side: "D", amountCents: gross }];
+  if (taxAccount !== null && code !== null) {
+    lines.push(categoryLine, { accountNumber: taxAccount, side: "C", amountCents: tax, taxCode: code.code, vatKz: kz, vatBaseCents: kz === null ? null : net });
+  } else {
+    lines.push({ ...categoryLine, vatKz: kz, vatBaseCents: kz === null ? null : net });
+  }
+  return lines;
+}
+
+function accountLines(input: AccountsInput, ctx: ManualContext): JournalLineDraft[] {
+  if (input.debitAccount === input.creditAccount) fail("VALIDATION");
+  const debit = usableAccount(ctx.accounts, input.debitAccount);
+  const credit = usableAccount(ctx.accounts, input.creditAccount);
+  if (isTaxAccount(debit) || isTaxAccount(credit)) fail("VALIDATION");
+  // Ruling T4-Review: offene Posten laufen nur über Belege und Zahlungen (Sammelkonto = Summe der offenen Posten).
+  if (isOpenItemAccount(debit) || isOpenItemAccount(credit)) fail("VALIDATION");
+  return [
+    { accountNumber: debit.number, side: "D", amountCents: input.amountCents },
+    { accountNumber: credit.number, side: "C", amountCents: input.amountCents },
+  ];
+}
+
+/** Journal-Entwurf einer Handbuchung; Fehler als AccountingError mit festem Text. */
+export function planManualEntry(input: ManualEntryInput, ctx: ManualContext): JournalEntryDraft {
+  const day = dayOf(input.date);
+  const lines = input.mode === "CATEGORY" ? categoryLines(input, ctx) : accountLines(input, ctx);
+  return {
+    origin: "MANUAL",
+    originId: null,
+    documentDate: day,
+    bookingDate: day,
+    text: journalText(input.text),
+    reason: input.reason,
+    idempotencyKey: input.idempotencyKey,
+    lines,
+  };
+}
