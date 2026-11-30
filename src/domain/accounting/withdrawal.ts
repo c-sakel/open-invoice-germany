@@ -1,7 +1,8 @@
 /**
  * Unentgeltliche Wertabgabe buchen (Schreibpfad, GoBD): Eingabe mit `withdrawalSchema` prüfen, unter Org-Sperre Kategorie und
  * Konten laden, mit `planWithdrawal` (rein) den Entwurf bilden und über den Journal-Dienst buchen. Nur bei eingerichteter
- * UND eingeschalteter Buchhaltung; die Kategorie muss die Richtung WITHDRAWAL haben (`WITHDRAWAL_CATEGORY`).
+ * UND eingeschalteter Buchhaltung; die Kategorie muss die Richtung WITHDRAWAL haben (`WITHDRAWAL_CATEGORY`). Kleinunternehmer
+ * (`Organization.smallBusiness`, aktuelle Stammdaten) buchen immer ohne Umsatzsteuer (§ 19 Abs. 1 UStG).
  *
  * Idempotenz: die Idempotenz-Id des Aufrufers wird mit der Firma zu `SHA-256(orgId:key)` verdichtet und bildet den
  * Herkunftsschlüssel `MANUAL:<hash>` (kollidiert nie mit Handbuchungen derselben Id). Wiederholung mit gleichem Inhalt der Anfrage
@@ -44,7 +45,11 @@ async function assertEnabledWithinTx(tx: Prisma.TransactionClient, orgId: string
   if (!s.enabled) throw new AccountingError("NOT_ENABLED");
 }
 
-async function loadContext(tx: Prisma.TransactionClient, orgId: string, categoryKey: string): Promise<{ category: ManualCategory | undefined; accounts: ManualAccount[] }> {
+async function loadContext(
+  tx: Prisma.TransactionClient,
+  orgId: string,
+  categoryKey: string,
+): Promise<{ category: ManualCategory | undefined; accounts: ManualAccount[]; smallBusiness: boolean }> {
   const c = await tx.bookingCategory.findUnique({
     where: { orgId_key: { orgId, key: categoryKey } },
     select: { key: true, direction: true, defaultTaxCode: true, deductibleBasisPoints: true, archived: true, ledgerAccount: { select: { number: true } } },
@@ -67,7 +72,9 @@ async function loadContext(tx: Prisma.TransactionClient, orgId: string, category
     const kind = LEDGER_KINDS.find((k) => k === a.kind);
     if (kind) accounts.push({ number: a.number, kind, systemKey: a.systemKey, archived: a.archived });
   }
-  return { category, accounts };
+  // Kleinunternehmer-Status aus den aktuellen Stammdaten (wie die Auswertungen).
+  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { smallBusiness: true } });
+  return { category, accounts, smallBusiness: org?.smallBusiness ?? false };
 }
 
 export async function bookWithdrawal(orgId: string, raw: unknown, actor: string, options: Options = {}): Promise<WithdrawalResult> {
@@ -103,7 +110,7 @@ export async function bookWithdrawal(orgId: string, raw: unknown, actor: string,
       });
 
       const ctx = await loadContext(tx, orgId, input.categoryKey);
-      const plan = () => planWithdrawal({ category: ctx.category, netCents: input.netCents, day: input.date, accounts: ctx.accounts, reason: input.reason, idempotencyKey: key });
+      const plan = () => planWithdrawal({ category: ctx.category, netCents: input.netCents, day: input.date, accounts: ctx.accounts, reason: input.reason, idempotencyKey: key, smallBusiness: ctx.smallBusiness });
 
       if (existing) {
         // Replay: Vergleich mit dem Inhalt der Anfrage (Tag, Begründung, Kategorie, Netto), nicht mit einer Neuplanung aus

@@ -7,6 +7,9 @@
  *   C `VAT_OUT_19`/`VAT_OUT_7` Steuer (`mulDivRoundHalfUp(netto, satz, 10000)`) mit Kennzahl 81 bzw. 86 und Bemessungsgrundlage.
  *   Ist die Steuer 0 (Kleinstbetrag), trägt die Erlöszeile Kennzahl und Basis.
  * - Ohne Steuer (Kategorie ohne Standardschlüssel): D `PRIVATE_WITHDRAWAL` / C Kategoriekonto, keine Kennzahl.
+ * - Kleinunternehmer (§ 19 Abs. 1 UStG, gilt auch für unentgeltliche Wertabgaben): immer ohne Umsatzsteuer, unabhängig vom
+ *   Standardschlüssel der Kategorie: D `PRIVATE_WITHDRAWAL` netto / C Kategoriekonto netto mit Schlüssel `UST0_KU`, keine
+ *   Steuerzeile, keine Kennzahl 81/86.
  * - Die Umsatzsteuer ist sofort fällig, auch bei Ist-Versteuerung (§ 13 Abs. 1 Nr. 2 UStG): ein Konto „nicht fällig“ wird
  *   nie angesprochen.
  * - Herkunft `MANUAL`, Pflichtbegründung, Text „Unentgeltliche Wertabgabe“.
@@ -31,7 +34,12 @@ export interface WithdrawalPlanInput {
   accounts: readonly ManualAccount[];
   reason: string;
   idempotencyKey: string;
+  /** Kleinunternehmer (§ 19 UStG): Wertabgabe ohne Umsatzsteuer. */
+  smallBusiness: boolean;
 }
+
+/** Steuerschlüssel der Erlöszeile einer Wertabgabe des Kleinunternehmers (ohne Steuerkonto und Kennzahl). */
+export const WITHDRAWAL_SMALL_BUSINESS_TAX_CODE = "UST0_KU";
 
 function fail(code: AccountingErrorCode): never {
   throw new AccountingError(code);
@@ -74,7 +82,9 @@ export function planWithdrawal(input: WithdrawalPlanInput): JournalEntryDraft {
   };
   const lines: JournalLineDraft[] = [];
 
-  if (code === null || code.taxAccountKey === null || code.vatKzBase === null) {
+  if (input.smallBusiness) {
+    lines.push({ accountNumber: privat, side: "D", amountCents: net }, { ...categoryLine, taxCode: WITHDRAWAL_SMALL_BUSINESS_TAX_CODE });
+  } else if (code === null || code.taxAccountKey === null || code.vatKzBase === null) {
     lines.push({ accountNumber: privat, side: "D", amountCents: net }, categoryLine);
   } else {
     const kz = String(code.vatKzBase);
