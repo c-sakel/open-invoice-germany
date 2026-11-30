@@ -1,0 +1,365 @@
+/**
+ * Eingaben des Buchungslaufs (nur lesend, innerhalb der Transaktion des Laufs): Belege und Zahlungen ueber die Ladefunktionen
+ * des Buchungskerns (`export/datev/load.ts`), Kontenzuordnung und Geldkonten aus den DATEV-Einstellungen, Systemkonten aus dem
+ * Kontenplan, Rechnungsbuchung samt ausgleichender Zeilen aus dem Journal. Daraus entstehen ueber die Buchungsregeln
+ * (`journal-invoice.ts`, `journal-payment.ts`, `tax-transfer.ts`) Journal-Entwuerfe oder ein Grund (blockiert/uebergangen).
+ *
+ * Grundtexte (`reasonText`) sind kurz und fest: keine Belegnummern, Kundennamen oder Betraege (sichtbar in REST/MCP).
+ */
+import type { Prisma } from "@/generated/prisma/client";
+import { berlinYear } from "@/lib/berlin-time";
+import { getDatevSettings } from "@/domain/export/datev/settings";
+import { loadDocInputs, loadPaymentInputs } from "@/domain/export/datev/load";
+import { isSystemKey, type SystemKey } from "@/domain/accounting/chart/system-keys";
+import type { JournalEntryDraft } from "@/domain/accounting/journal/draft";
+import {
+  docItemKey,
+  mappingLookup,
+  paymentItemKey,
+  planOutgoingDocument,
+  planOutgoingPayments,
+  type OutgoingDocPlan,
+  type OutgoingPaymentPlan,
+  type PaymentInput,
+  type PostingContext,
+  type PostingIssue,
+} from "./outgoing";
+import {
+  berlinDay,
+  blocked,
+  isBlocked,
+  isSkipped,
+  skipped,
+  type InvoiceLedger,
+  type LedgerLine,
+  type PostingBlocked,
+  type PostingSkipped,
+  type SettlingLine,
+  type SystemAccounts,
+  type Taxation,
+} from "./journal-common";
+import { journalInvoiceEntries } from "./journal-invoice";
+import { journalPaymentEntries } from "./tax-transfer";
+
+type Tx = Prisma.TransactionClient;
+
+/** Kontenquellen einer Firma fuer einen Lauf (je Aufgabe neu gelesen, damit Korrekturen sofort wirken). */
+export interface PostingEnvironment {
+  /** DATEV-Kontenzuordnung bestaetigt (Server-Hash `datevConfigHash` = bestaetigter Hash). */
+  confirmed: boolean;
+  bookkeepingStart: Date | null;
+  accounts: SystemAccounts;
+  context: PostingContext;
+}
+
+/**
+ * Ergebnis der Planung einer Aufgabe: Entwuerfe in Schreibreihenfolge (erster = Buchung der Herkunft) und die
+ * Postenschluessel (`doc:<id>`/`pay:<id>`), die diese Buchungen abdecken (Herkunft zuerst, dazu ein vom Kern
+ * gefaltetes Skonto) — Grundlage der Altexport-Markierung.
+ */
+export type PostingPlan = { entries: JournalEntryDraft[]; coveredKeys: string[] } | PostingBlocked | PostingSkipped;
+
+const LINE_SELECT = { accountNumber: true, side: true, amountCents: true, taxCode: true, vatKz: true, vatBaseCents: true } as const;
+
+export async function loadPostingEnvironment(tx: Tx, orgId: string): Promise<PostingEnvironment> {
+  const datev = await getDatevSettings(orgId, tx);
+  const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { bookkeepingStart: true } });
+  const mappingRows = await tx.datevAccountMapping.findMany({ where: { orgId }, select: { kind: true, key: true, account: true, buKey: true } });
+  const ledgerRows = await tx.ledgerAccount.findMany({
+    where: { orgId, systemKey: { not: null }, archived: false },
+    select: { systemKey: true, number: true },
+    orderBy: { number: "asc" },
+  });
+  const accounts: Partial<Record<SystemKey, number>> = {};
+  for (const r of ledgerRows) {
+    if (r.systemKey !== null && isSystemKey(r.systemKey) && accounts[r.systemKey] === undefined) accounts[r.systemKey] = r.number;
+  }
+  const receivables = accounts.RECEIVABLES ?? null;
+  return {
+    confirmed: datev.confirmed,
+    bookkeepingStart: settings?.bookkeepingStart ?? null,
+    accounts,
+    context: {
+      mapping: mappingLookup(mappingRows),
+      bank: datev.bankAccount,
+      cash: datev.cashAccount,
+      // Journal: Sammelkonto Forderungen (Kunde als Snapshot an der Zeile), keine Personenkonten.
+      debtorOf: () => receivables,
+    },
+  };
+}
+
+function narrowSide(side: string): "D" | "C" {
+  return side === "C" ? "C" : "D";
+}
+
+/** Aktive Rechnungsbuchung (Herkunft INVOICE, weder Storno noch storniert) mit allen ausgleichenden Zeilen; null = nicht gebucht. */
+export async function loadInvoiceLedger(tx: Tx, orgId: string, invoiceId: string): Promise<InvoiceLedger | null> {
+  const entry = await tx.journalEntry.findFirst({
+    where: { orgId, origin: "INVOICE", originId: invoiceId, reversesEntryId: null, reversedBy: { is: null } },
+    select: { id: true, lines: { select: LINE_SELECT, orderBy: { lineNo: "asc" } } },
+  });
+  if (!entry) return null;
+  const settlingRows = await tx.journalLine.findMany({
+    where: { orgId, settlesEntryId: entry.id },
+    select: { ...LINE_SELECT, entryId: true, entry: { select: { origin: true, originId: true } } },
+    orderBy: [{ entryId: "asc" }, { lineNo: "asc" }],
+  });
+  const lines: LedgerLine[] = entry.lines.map((l) => ({ ...l, side: narrowSide(l.side) }));
+  const settling: SettlingLine[] = settlingRows.map((l) => ({
+    accountNumber: l.accountNumber,
+    side: narrowSide(l.side),
+    amountCents: l.amountCents,
+    taxCode: l.taxCode,
+    vatKz: l.vatKz,
+    vatBaseCents: l.vatBaseCents,
+    entryId: l.entryId,
+    origin: l.entry.origin,
+    originId: l.entry.originId,
+  }));
+  return { entryId: entry.id, lines, settling };
+}
+
+/** Gibt es fuer die Herkunft schon eine aktive (nicht stornierte) Buchung? Liefert deren Id. */
+export async function findActiveEntry(tx: Tx, orgId: string, origin: "INVOICE" | "PAYMENT" | "TAX_TRANSFER", originId: string): Promise<string | null> {
+  const e = await tx.journalEntry.findFirst({
+    where: { orgId, origin, originId, reversesEntryId: null, reversedBy: { is: null } },
+    select: { id: true },
+  });
+  return e?.id ?? null;
+}
+
+/**
+ * Zahlung bereits gebucht (Fremdpfad), aber ohne Umbuchung, obwohl die Rechnung bei Ist-Versteuerung Steuer auf
+ * „nicht faellig“ fuehrt? Dann darf die Aufgabe nicht als erledigt gelten (USt-Faelligkeit fehlte sonst).
+ */
+export async function istTransferMissing(tx: Tx, orgId: string, paymentId: string): Promise<boolean> {
+  if (await findActiveEntry(tx, orgId, "TAX_TRANSFER", paymentId)) return false;
+  const payment = await tx.payment.findFirst({ where: { id: paymentId, invoice: { orgId } }, select: { invoiceId: true } });
+  if (!payment) return false;
+  const ledger = await loadInvoiceLedger(tx, orgId, payment.invoiceId);
+  if (!ledger) return false;
+  const notDue = await tx.ledgerAccount.findMany({
+    where: { orgId, systemKey: { in: ["VAT_OUT_NOT_DUE_19", "VAT_OUT_NOT_DUE_7"] } },
+    select: { number: true },
+  });
+  const numbers = new Set(notDue.map((a) => a.number));
+  return ledger.lines.some((l) => numbers.has(l.accountNumber));
+}
+
+function beforeStart(day: Date, start: Date | null): boolean {
+  return start !== null && day.getTime() < start.getTime();
+}
+
+const ISSUE_TEXT: Readonly<Record<PostingIssue["code"], string>> = {
+  MISSING_MAPPING: "Kontenzuordnung fehlt",
+  MISSING_TRANSIT: "Geldtransitkonto fehlt",
+  MISSING_BANK: "Kein Bankkonto eingestellt",
+  MISSING_DEBTOR: "Kein Forderungskonto eingerichtet",
+};
+
+/** Fester Grundtext aus den Meldungen des Kerns: nur Code-Texte und Zuordnungsschluessel, nie Belegnummern. */
+export function issuesReasonText(issues: readonly PostingIssue[]): string {
+  const parts: string[] = [];
+  for (const i of issues) {
+    const t = i.key ? `${ISSUE_TEXT[i.code]} (${i.key})` : ISSUE_TEXT[i.code];
+    if (!parts.includes(t)) parts.push(t);
+  }
+  return parts.length > 0 ? parts.join("; ") : "Kontenzuordnung unvollständig";
+}
+
+/** Grund des Kerns fuer Handbuchung ohne Klammerangaben (Betraege, Belegnummern). */
+export function manualReasonText(reason: string): string {
+  const t = reason.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").replace(/\s+,/g, ",").trim();
+  return t.length > 0 ? t : "Von Hand buchen";
+}
+
+/** Ersetzt Texte, die aus Meldungen des Kerns stammen (MANUAL, ISSUES), durch feste Grundtexte. */
+function safeReason<T>(result: T | PostingBlocked, plan: OutgoingDocPlan | OutgoingPaymentPlan): T | PostingBlocked {
+  if (!isBlocked(result)) return result;
+  if (plan.kind === "MANUAL" && result.reasonCode === "MANUAL_REQUIRED") return blocked("MANUAL_REQUIRED", manualReasonText(plan.reason));
+  if (plan.kind === "ISSUES" && result.reasonCode === "MISSING_MAPPING") return blocked("MISSING_MAPPING", issuesReasonText(plan.issues));
+  return result;
+}
+
+/** Buchung einer festgeschriebenen Ausgangsrechnung (auch Gutschrift, Storno, Abschlag, Schluss). */
+export async function planInvoiceTask(tx: Tx, orgId: string, invoiceId: string, env: PostingEnvironment): Promise<PostingPlan> {
+  const [doc] = await loadDocInputs(tx, orgId, [invoiceId]);
+  if (!doc) return blocked("INTERNAL", "Beleg nicht gefunden oder nicht festgeschrieben");
+  const day = berlinDay(doc.issueDate);
+  if (beforeStart(day, env.bookkeepingStart)) return skipped("BEFORE_START");
+  const year = berlinYear(day);
+  const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year } }, select: { taxation: true } });
+  if (!fy) return blocked("FISCAL_YEAR_MISSING", `Für ${year} ist kein Geschäftsjahr angelegt`);
+  const taxation: Taxation = fy.taxation === "IST" ? "IST" : "SOLL";
+  const plan = planOutgoingDocument(doc, env.context);
+
+  const ledgerRef = async (id: string): Promise<{ ledger: InvoiceLedger | null; beforeStart: boolean } | null> => {
+    const row = await tx.invoice.findFirst({ where: { id, orgId }, select: { id: true, issueDate: true } });
+    if (!row) return null;
+    return { ledger: await loadInvoiceLedger(tx, orgId, row.id), beforeStart: beforeStart(berlinDay(row.issueDate), env.bookkeepingStart) };
+  };
+
+  let corrected: { ledger: InvoiceLedger | null; beforeStart: boolean } | null = null;
+  if (doc.type === "CREDIT_NOTE") {
+    const row = await tx.invoice.findFirst({ where: { id: invoiceId, orgId }, select: { correctsInvoiceId: true } });
+    if (row?.correctsInvoiceId) corrected = await ledgerRef(row.correctsInvoiceId);
+  }
+  const downpayments = new Map<string, { ledger: InvoiceLedger | null; beforeStart: boolean }>();
+  for (const d of doc.deductions) {
+    if (d.downpaymentInvoiceId === undefined || downpayments.has(d.downpaymentInvoiceId)) continue;
+    const ref = await ledgerRef(d.downpaymentInvoiceId);
+    if (ref) downpayments.set(d.downpaymentInvoiceId, ref);
+  }
+  const result = journalInvoiceEntries({ doc, plan, taxation, accounts: env.accounts, corrected, downpayments });
+  if (isSkipped(result)) return result;
+  const safe = safeReason(result, plan);
+  if (isBlocked(safe)) return safe;
+  return { entries: safe.entries, coveredKeys: [docItemKey(invoiceId)] };
+}
+
+const PAYMENT_ROW = { id: true, amountCents: true, createdAt: true } as const;
+
+/**
+ * Gegenbuchung, die die Zahlung `originalId` vollstaendig aufhebt (kumulativ in Anlagereihenfolge), oder null.
+ * Nur sie traegt die Gegenbuchung der zugehoerigen Skontozeile (`payment-reversal.ts`).
+ */
+async function completingReversalId(tx: Tx, orgId: string, originalId: string): Promise<string | null> {
+  const original = await tx.payment.findFirst({ where: { id: originalId, invoice: { orgId } }, select: PAYMENT_ROW });
+  if (!original) return null;
+  const reversals = await tx.payment.findMany({
+    where: { reversesPaymentId: originalId, kind: "REVERSAL", invoice: { orgId } },
+    select: PAYMENT_ROW,
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  let sum = 0;
+  for (const r of reversals) {
+    sum += Math.abs(r.amountCents);
+    if (sum === Math.abs(original.amountCents)) return r.id;
+  }
+  return null;
+}
+
+/**
+ * Zahlungszeilen, die mit `p` gemeinsam geplant werden muessen, damit der Kern Skonto faltet: zur Basiszahlung ihre
+ * Skontozeile, zur Skontozeile ihre Basiszahlung (je gleiche Art; bei Gegenbuchungen die vollstaendig aufhebende).
+ */
+async function skontoPartnerIds(tx: Tx, orgId: string, p: PaymentInput): Promise<string[]> {
+  const original = p.reversedOriginal ?? p;
+  const reversal = p.kind === "REVERSAL";
+  if (original.isSkonto) {
+    const baseId = original.skontoForPaymentId;
+    if (!baseId) return [];
+    if (!reversal) return [baseId];
+    const completing = await completingReversalId(tx, orgId, baseId);
+    return completing ? [completing] : [];
+  }
+  if (!reversal) {
+    const sk = await tx.payment.findFirst({
+      where: { skontoForPaymentId: p.id, kind: "PAYMENT", invoice: { orgId } },
+      select: { id: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    return sk ? [sk.id] : [];
+  }
+  const baseId = p.reversesPaymentId;
+  if (!baseId || (await completingReversalId(tx, orgId, baseId)) !== p.id) return [];
+  const skontoRows = await tx.payment.findMany({ where: { skontoForPaymentId: baseId, kind: "PAYMENT", invoice: { orgId } }, select: { id: true } });
+  if (skontoRows.length === 0) return [];
+  const skReversal = await tx.payment.findFirst({
+    where: { reversesPaymentId: { in: skontoRows.map((s) => s.id) }, kind: "REVERSAL", invoice: { orgId } },
+    select: { id: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  return skReversal ? [skReversal.id] : [];
+}
+
+/** Bereits gebuchte fruehere Gegenbuchungen derselben Originalzahlung (Betrag positiv), fuer die Rueckumbuchung bei Ist. */
+async function priorReversalsOf(tx: Tx, orgId: string, p: PaymentInput): Promise<{ paymentId: string; cents: number }[]> {
+  if (p.kind !== "REVERSAL" || !p.reversesPaymentId) return [];
+  const others = await tx.payment.findMany({
+    where: { reversesPaymentId: p.reversesPaymentId, kind: "REVERSAL", id: { not: p.id }, invoice: { orgId } },
+    select: { id: true, amountCents: true },
+  });
+  if (others.length === 0) return [];
+  const booked = await tx.journalEntry.findMany({
+    where: { orgId, origin: "PAYMENT", originId: { in: others.map((o) => o.id) }, reversesEntryId: null, reversedBy: { is: null } },
+    select: { originId: true },
+  });
+  const bookedIds = new Set(booked.map((b) => b.originId));
+  return others.filter((o) => bookedIds.has(o.id)).map((o) => ({ paymentId: o.id, cents: Math.abs(o.amountCents) }));
+}
+
+/**
+ * Ist der Abschlag `downpaymentId` bis zum Tag `day` in einer festgeschriebenen Schlussrechnung eines Soll-Jahres
+ * abgerechnet? Dann ist seine Steuer mit der Schlussrechnung fällig geworden: eine Rückbelastung oder ein Skonto darf
+ * nicht mehr auf „nicht fällig“ zurückbuchen (die Korrektur betrifft die Umsatzsteuer, Klärung von Hand).
+ */
+async function settledInSollFinal(tx: Tx, orgId: string, downpaymentId: string, day: Date): Promise<boolean> {
+  const finals = await tx.finalInvoiceDeduction.findMany({
+    where: { downpaymentInvoiceId: downpaymentId, finalInvoice: { orgId, status: { not: "DRAFT" }, number: { not: null } } },
+    select: { finalInvoice: { select: { issueDate: true } } },
+  });
+  for (const f of finals) {
+    const finalDay = berlinDay(f.finalInvoice.issueDate);
+    if (finalDay.getTime() > day.getTime()) continue;
+    const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year: berlinYear(finalDay) } }, select: { taxation: true } });
+    if (fy?.taxation !== "IST") return true;
+  }
+  return false;
+}
+
+/** Buchung einer Zahlungszeile (Zahlung, Gegenbuchung, Skonto gefaltet) samt Umbuchung bei Ist. */
+export async function planPaymentTask(tx: Tx, orgId: string, paymentId: string, env: PostingEnvironment): Promise<PostingPlan> {
+  const [p] = await loadPaymentInputs(tx, orgId, [paymentId]);
+  if (!p) return blocked("INTERNAL", "Zahlung nicht gefunden");
+  const partners = await skontoPartnerIds(tx, orgId, p);
+  const partnerInputs = await loadPaymentInputs(tx, orgId, partners);
+  const [plan] = planOutgoingPayments([p, ...partnerInputs], env.context);
+  if (plan.kind === "SKIP") return skipped(plan.reason);
+  if (beforeStart(berlinDay(p.paidAt), env.bookkeepingStart)) return skipped("BEFORE_START");
+
+  const invoice = await tx.invoice.findFirst({ where: { id: p.invoiceId, orgId }, select: { issueDate: true, type: true } });
+  if (!invoice) return blocked("INTERNAL", "Rechnung zur Zahlung nicht gefunden");
+  if (invoice.type === "DOWNPAYMENT" && plan.kind === "BOOK" && (plan.reversal || (plan.skonto?.cents ?? 0) > 0)) {
+    if (await settledInSollFinal(tx, orgId, p.invoiceId, berlinDay(p.paidAt))) {
+      return blocked("MANUAL_REQUIRED", "Rückbelastung oder Skonto auf einen Abschlag, der in einer Schlussrechnung (Soll) abgerechnet ist, von Hand buchen");
+    }
+  }
+  const ledger = await loadInvoiceLedger(tx, orgId, p.invoiceId);
+  const result = journalPaymentEntries({
+    payment: p,
+    plan,
+    invoice: { ledger, beforeStart: beforeStart(berlinDay(invoice.issueDate), env.bookkeepingStart) },
+    accounts: env.accounts,
+    priorReversals: await priorReversalsOf(tx, orgId, p),
+  });
+  if (isSkipped(result)) return result;
+  const safe = safeReason(result, plan);
+  if (isBlocked(safe)) return safe;
+  return { entries: safe.entries, coveredKeys: plan.kind === "BOOK" ? [...plan.coveredKeys] : [paymentItemKey(p.id)] };
+}
+
+/**
+ * Postenschluessel, die die Buchung einer Herkunft abdeckt: Beleg `doc:<id>`; Zahlung `pay:<id>` und, bei einer
+ * Basiszahlung bzw. vollstaendig aufhebenden Gegenbuchung, die vom Journal hineingefaltete Skontozeile.
+ */
+export async function journalCoveredKeys(tx: Tx, orgId: string, origin: "INVOICE" | "PAYMENT", originId: string): Promise<string[]> {
+  if (origin === "INVOICE") return [docItemKey(originId)];
+  const keys = [paymentItemKey(originId)];
+  const [p] = await loadPaymentInputs(tx, orgId, [originId]);
+  if (!p || (p.reversedOriginal ?? p).isSkonto) return keys;
+  for (const id of await skontoPartnerIds(tx, orgId, p)) keys.push(paymentItemKey(id));
+  return keys;
+}
+
+/**
+ * Buchung, in die der Kern eine Skontozeile faltet (Basiszahlung bzw. die vollstaendig aufhebende Gegenbuchung):
+ * deren Zahlungs-Id; null, wenn `paymentId` keine Skontozeile ist oder kein Partner existiert.
+ */
+export async function skontoFoldTargetId(tx: Tx, orgId: string, paymentId: string): Promise<string | null> {
+  const [p] = await loadPaymentInputs(tx, orgId, [paymentId]);
+  if (!p || !(p.reversedOriginal ?? p).isSkonto) return null;
+  const [target] = await skontoPartnerIds(tx, orgId, p);
+  return target ?? null;
+}

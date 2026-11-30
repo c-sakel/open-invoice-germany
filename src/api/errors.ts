@@ -49,6 +49,7 @@ import { PostalNetworkForbiddenError } from "@/lib/postal/transport";
 import { GrossDeviationError } from "@/domain/document/price-input";
 import { UsageError, type UsageErrorCode } from "@/domain/recurring/usage-error";
 import { DatevError, DatevExportError } from "@/domain/export/datev/errors";
+import { AccountingError } from "@/domain/accounting/errors";
 import { describeError } from "@/lib/safe-error";
 
 /**
@@ -275,6 +276,11 @@ export function mapApiError(e: unknown): { status: number; body: ApiErrorBody } 
     const status = e.code === "VALIDATION" ? 400 : e.code === "NOT_FOUND" ? 404 : e.code === "DEBTOR_LOCKED" || e.code === "DEBTOR_DUPLICATE" ? 409 : 422;
     const code: ApiErrorCode = status === 400 ? "VALIDATION" : status === 404 ? "NOT_FOUND" : status === 409 ? "CONFLICT" : "UNPROCESSABLE";
     return { status, body: { error: { code, message: e.message, reason: e.code } } };
+  }
+  // Buchhaltungskern: feste Texte, fachlicher Code in `reason`; ungueltige Eingabe 400, sonst 409.
+  if (e instanceof AccountingError) {
+    if (e.code === "VALIDATION") return { status: 400, body: { error: { code: "VALIDATION", message: e.message, reason: e.code } } };
+    return { status: 409, body: { error: { code: "CONFLICT", message: e.message, reason: e.code } } };
   }
   if (e instanceof RateLimitError || e instanceof VatCheckRateLimitError) {
     return { status: 429, body: { error: { code: "RATE_LIMITED", message: e.message } } };

@@ -1062,8 +1062,16 @@ Diese Punkte sind bewusst oder bisher nicht umgesetzt (Details: `docs/LIMITATION
 - Keine OZG-RE-Anbindung und kein Peppol-Versand.
 - Keine Margenaufzeichnung nach § 25a UStG (Differenzbesteuerung).
 - § 33 UStDV (Kleinbetragsrechnung) wird nur gekennzeichnet; reduzierte Angaben gibt es nicht, die Option `isSmallAmount` der Pflichtangabenprüfung ist nicht angeschlossen.
-- Keine DATEV-Anbindung und keine Finanzbuchhaltung; der DATEV-Export ist eine reine Dateiübergabe (Abschnitt „DATEV-Export“).
+- Keine DATEV-Anbindung und keine vollständige Finanzbuchhaltung; der DATEV-Export ist eine reine Dateiübergabe (Abschnitt „DATEV-Export“). Das Journal ist eine Vorerfassung der Ausgangsseite (Abschnitt „Buchhaltungskern“).
 - Kein RLS (Postgres-Row-Level-Security); Single-Tenant je Instanz.
+
+## Buchhaltungskern (`src/domain/accounting/`)
+
+- **Journal:** `journal/write.ts` ist der einzige Schreibpfad (nur `dbInternal`-Transaktion unter Org-Sperre; der geschützte Client sperrt jedes Journal-Schreiben). Eine Buchung hat mindestens zwei Zeilen, Soll = Haben, eine laufende Nummer je Firma und Geschäftsjahr ohne Lücke und einen Herkunftsschlüssel (z. B. Rechnung, Zahlung) mit Eindeutigkeit. Jede Buchung schreibt einen `JOURNAL_ENTRY`-Eintrag in die ChangeLog-Hash-Kette mit dem SHA-256 des kanonischen Inhalts (`journal/content.ts`); Korrektur nur als Gegenbuchung (`reverseJournalEntryWithinTx`).
+- **Gemeinsamer Buchungskern:** `posting/outgoing.ts` plant Ausgangsbelege und Zahlungen rein (Eingaben → Plan → Zeilen); DATEV-Export und Journal nutzen dieselbe Planung, damit beide dieselben Beträge und Konten ergeben (Golden-Test über beide Wege). `posting/journal-*.ts` bildet den Plan auf Journalzeilen ab, `tax-code/` führt Steuerschlüssel und USt-Kennzahlen, `chart/` die Kontenrahmen SKR03/SKR04 samt EÜR-Schlüsseln.
+- **Outbox:** `posting/enqueue.ts` legt in der Transaktion von Festschreiben, Storno, Zahlung, Gegenbuchung und Verrechnung eine `PostingTask` an (nur bei eingeschalteter Buchhaltung). `posting/runner.ts` bucht seriell je Firma (`runPostingTasks`, Scheduler-Job `accounting`, „Jetzt buchen“); Aufgaben sind `PENDING`, `POSTED`, `BLOCKED` (fester Grund) oder `SKIPPED`. Der Bestandsaufbau (`backfill.ts`) nutzt dieselbe Outbox.
+- **Einrichtung:** `setup.ts` (Assistent, Pflichtkonten, Eröffnung), `settings.ts` (Einschalten mit Umgebungsfreigabe), `fiscal-year.ts` (Geschäftsjahre, Versteuerung, Vollständigkeit). Die Kettenprüfung (`src/domain/audit/verify-chain.ts`) rechnet jede Buchung nach.
+- **Schnittstellen:** lesend `GET /api/v1/Accounting/*` und MCP-Werkzeuge; Oberfläche `/einstellungen/buchhaltung` und `/buchhaltung/journal`; Server-Actions prüfen Sitzung und Ursprung.
 
 ## Kundenportal: öffentlicher Pfad und Protokolle
 

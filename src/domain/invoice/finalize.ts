@@ -39,6 +39,7 @@ import { DIRECT_DEBIT_CODE } from "@/lib/einvoice/payment-means";
 import { createPayLinkWithinTx, resolveForFinalizeWithinTx } from "@/domain/online-payment/pay-link";
 import { resolveConsumerDefaultNotice } from "./checks";
 import { resolveFxSnapshot, deductedTaxEurCents, type DeductionFxEntry } from "@/domain/fx/snapshot";
+import { enqueuePostingWithinTx } from "@/domain/accounting/posting/enqueue";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -435,6 +436,8 @@ export async function finalizeWithinTx(
   // vergeben (das ignorierte "jaehrlich zuruecksetzen = aus" komplett).
   const number = await assignDocumentNumber(tx, invoice.orgId, docType, now);
   await tx.invoice.update({ where: { id: invoiceId }, data: { number } });
+  // Buchhaltung (Outbox): nur eine Buchungsaufgabe, wenn eingeschaltet; gebucht wird im seriellen Lauf (A4).
+  await enqueuePostingWithinTx(tx, { orgId: invoice.orgId, origin: "INVOICE", originId: invoiceId, createdBy: actor });
 
   // 4b) Bezahllink (Online-Zahlung): Anbieter aufloesen und Link in derselben Transaktion anlegen
   // (kein Netzaufruf; der Vorgang beim Anbieter entsteht erst beim Klick des Kunden). Alle Wege

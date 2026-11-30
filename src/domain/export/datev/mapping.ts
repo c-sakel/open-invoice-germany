@@ -4,7 +4,8 @@ import { lockOrganization } from "@/lib/db-lock";
 import { logActivity } from "@/domain/activity/log";
 import { datevMappingInputSchema, type DatevChart, type DatevMappingRow } from "@/schemas/datev";
 import { DatevError } from "./errors";
-import { accountRules, SACH_MIN, SETTINGS_SELECT, toConfig } from "./settings";
+import type { Prisma } from "@/generated/prisma/client";
+import { accountRules, assertChartNotLocked, SACH_MIN, SETTINGS_SELECT, toConfig } from "./settings";
 import {
   datevTemplateRows,
   TEMPLATE_ACCOUNT_LENGTH,
@@ -81,93 +82,103 @@ export async function applyDatevTemplate(
   actor: string,
   options: { overwriteEdited?: boolean } = {},
 ): Promise<DatevTemplateResult> {
+  return dbInternal.$transaction((tx) => applyDatevTemplateWithinTx(tx, orgId, chart, actor, options));
+}
+
+/** Wie `applyDatevTemplate`, aber in der Transaktion des Aufrufers (Einrichtungsassistent Buchhaltung). */
+export async function applyDatevTemplateWithinTx(
+  tx: Prisma.TransactionClient,
+  orgId: string,
+  chart: DatevChart,
+  actor: string,
+  options: { overwriteEdited?: boolean } = {},
+): Promise<DatevTemplateResult> {
   if (chart !== "SKR03" && chart !== "SKR04") throw new DatevError("VALIDATION", "Kontenrahmen: SKR03 oder SKR04.");
   const overwrite = options.overwriteEdited === true;
-  return dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
-    const existingSettings = await tx.datevSettings.findUnique({ where: { orgId }, select: SETTINGS_SELECT });
-    const cfg = existingSettings ? toConfig(existingSettings) : null;
-    const { sachMax } = accountRules(cfg?.accountLength ?? TEMPLATE_ACCOUNT_LENGTH);
-    const previous: DatevChart | null = cfg?.chartOfAccounts === "SKR03" || cfg?.chartOfAccounts === "SKR04" ? cfg.chartOfAccounts : null;
-    const switching = previous !== null && previous !== chart;
-    const patch: Record<string, unknown> = {};
-    const keptEdited: string[] = [];
-    let replaced = 0;
-    if (!cfg) {
-      patch.chartOfAccounts = chart;
-      patch.accountLength = TEMPLATE_ACCOUNT_LENGTH;
-      patch.debtorRangeStart = TEMPLATE_DEBTOR_RANGE_START;
-      patch.bankAccount = TEMPLATE_BANK_ACCOUNT[chart];
-      patch.cashAccount = TEMPLATE_CASH_ACCOUNT[chart];
-    } else {
-      if (previous === null) patch.chartOfAccounts = chart;
-      if (cfg.debtorRangeStart === null && cfg.accountLength === TEMPLATE_ACCOUNT_LENGTH) patch.debtorRangeStart = TEMPLATE_DEBTOR_RANGE_START;
-      const fields = [
-        ["bankAccount", "Bankkonto", TEMPLATE_BANK_ACCOUNT, cfg.bankAccount],
-        ["cashAccount", "Kassenkonto", TEMPLATE_CASH_ACCOUNT, cfg.cashAccount],
-      ] as const;
-      for (const [field, label, table, current] of fields) {
-        if (current === null) patch[field] = table[chart];
-        else if (previous !== null && switching) {
-          if (current === table[previous]) {
-            patch[field] = table[chart];
-            replaced += 1;
-          } else if (overwrite) {
-            patch[field] = table[chart];
-            replaced += 1;
-          } else keptEdited.push(label);
-        }
+  await lockOrganization(tx, orgId);
+  const existingSettings = await tx.datevSettings.findUnique({ where: { orgId }, select: SETTINGS_SELECT });
+  const cfg = existingSettings ? toConfig(existingSettings) : null;
+  const { sachMax } = accountRules(cfg?.accountLength ?? TEMPLATE_ACCOUNT_LENGTH);
+  const previous: DatevChart | null = cfg?.chartOfAccounts === "SKR03" || cfg?.chartOfAccounts === "SKR04" ? cfg.chartOfAccounts : null;
+  const switching = previous !== null && previous !== chart;
+  const patch: Record<string, unknown> = {};
+  const keptEdited: string[] = [];
+  let replaced = 0;
+  if (!cfg) {
+    patch.chartOfAccounts = chart;
+    patch.accountLength = TEMPLATE_ACCOUNT_LENGTH;
+    patch.debtorRangeStart = TEMPLATE_DEBTOR_RANGE_START;
+    patch.bankAccount = TEMPLATE_BANK_ACCOUNT[chart];
+    patch.cashAccount = TEMPLATE_CASH_ACCOUNT[chart];
+  } else {
+    if (previous === null) patch.chartOfAccounts = chart;
+    if (cfg.debtorRangeStart === null && cfg.accountLength === TEMPLATE_ACCOUNT_LENGTH) patch.debtorRangeStart = TEMPLATE_DEBTOR_RANGE_START;
+    const fields = [
+      ["bankAccount", "Bankkonto", TEMPLATE_BANK_ACCOUNT, cfg.bankAccount],
+      ["cashAccount", "Kassenkonto", TEMPLATE_CASH_ACCOUNT, cfg.cashAccount],
+    ] as const;
+    for (const [field, label, table, current] of fields) {
+      if (current === null) patch[field] = table[chart];
+      else if (previous !== null && switching) {
+        if (current === table[previous]) {
+          patch[field] = table[chart];
+          replaced += 1;
+        } else if (overwrite) {
+          patch[field] = table[chart];
+          replaced += 1;
+        } else keptEdited.push(label);
       }
-      if (switching) patch.chartOfAccounts = chart;
     }
-    for (const v of [patch.bankAccount, patch.cashAccount]) {
-      if (typeof v === "number" && v > sachMax) throw new DatevError("ACCOUNT_OUT_OF_RANGE", "Vorlage passt nicht zur Sachkontenlaenge.");
-    }
-    if (Object.keys(patch).length > 0) {
-      await tx.datevSettings.upsert({ where: { orgId }, create: { orgId, ...patch }, update: patch, select: { id: true } });
-    }
+    if (switching) patch.chartOfAccounts = chart;
+  }
+  if (patch.chartOfAccounts !== undefined && patch.chartOfAccounts !== cfg?.chartOfAccounts) await assertChartNotLocked(tx, orgId);
+  for (const v of [patch.bankAccount, patch.cashAccount]) {
+    if (typeof v === "number" && v > sachMax) throw new DatevError("ACCOUNT_OUT_OF_RANGE", "Vorlage passt nicht zur Sachkontenlaenge.");
+  }
+  if (Object.keys(patch).length > 0) {
+    await tx.datevSettings.upsert({ where: { orgId }, create: { orgId, ...patch }, update: patch, select: { id: true } });
+  }
 
-    const rows = await tx.datevAccountMapping.findMany({ where: { orgId }, select: { id: true, kind: true, key: true, account: true, buKey: true } });
-    const target = new Map(datevTemplateRows(chart).map((r) => [`${r.kind}\u0000${r.key}`, r]));
-    const old = previous !== null && switching ? new Map(datevTemplateRows(previous).map((r) => [`${r.kind}\u0000${r.key}`, r])) : null;
-    if (old) {
-      for (const row of rows) {
-        const id = `${row.kind}\u0000${row.key}`;
-        const was = old.get(id);
-        const now = target.get(id);
-        if (!was || !now) continue; // eigene Zeile ohne Vorlage: bleibt
-        const untouched = row.buKey === null && was.account !== null && row.account === was.account;
-        if (!untouched && !overwrite) {
-          keptEdited.push(`${row.kind} ${row.key}`);
-          continue;
-        }
-        if (now.account === null) {
-          await tx.datevAccountMapping.delete({ where: { id: row.id }, select: { id: true } });
-        } else if (now.account <= sachMax) {
-          await tx.datevAccountMapping.update({ where: { id: row.id }, data: { account: now.account, buKey: null }, select: { id: true } });
-        } else continue;
-        replaced += 1;
+  const rows = await tx.datevAccountMapping.findMany({ where: { orgId }, select: { id: true, kind: true, key: true, account: true, buKey: true } });
+  const target = new Map(datevTemplateRows(chart).map((r) => [`${r.kind}\u0000${r.key}`, r]));
+  const old = previous !== null && switching ? new Map(datevTemplateRows(previous).map((r) => [`${r.kind}\u0000${r.key}`, r])) : null;
+  if (old) {
+    for (const row of rows) {
+      const id = `${row.kind}\u0000${row.key}`;
+      const was = old.get(id);
+      const now = target.get(id);
+      if (!was || !now) continue; // eigene Zeile ohne Vorlage: bleibt
+      const untouched = row.buKey === null && was.account !== null && row.account === was.account;
+      if (!untouched && !overwrite) {
+        keptEdited.push(`${row.kind} ${row.key}`);
+        continue;
       }
+      if (now.account === null) {
+        await tx.datevAccountMapping.delete({ where: { id: row.id }, select: { id: true } });
+      } else if (now.account <= sachMax) {
+        await tx.datevAccountMapping.update({ where: { id: row.id }, data: { account: now.account, buKey: null }, select: { id: true } });
+      } else continue;
+      replaced += 1;
     }
-    const present = await tx.datevAccountMapping.findMany({ where: { orgId }, select: { kind: true, key: true } });
-    const have = new Set(present.map((p) => `${p.kind}\u0000${p.key}`));
-    const templateRows = datevTemplateRows(chart);
-    const withoutSuggestion = templateRows.filter((r) => r.account === null && !have.has(`${r.kind}\u0000${r.key}`)).map((r) => `${r.kind} ${r.key}`);
-    const missing: { kind: DatevMappingView["kind"]; key: string; account: number }[] = [];
-    for (const r of templateRows) {
-      if (r.account !== null && r.account <= sachMax && !have.has(`${r.kind}\u0000${r.key}`)) missing.push({ kind: r.kind, key: r.key, account: r.account });
-    }
-    if (missing.length > 0) {
-      await tx.datevAccountMapping.createMany({ data: missing.map((r) => ({ orgId, kind: r.kind, key: r.key, account: r.account, buKey: null })) });
-    }
-    await logActivity(tx, {
-      orgId,
-      entityType: "DATEV",
-      entityId: orgId,
-      type: "DATEV_TEMPLATE_APPLIED",
-      actor,
-      data: { chart, added: missing.length, replaced, keptEdited: keptEdited.length, settingsFields: Object.keys(patch) },
-    });
-    return { added: missing.length, kept: present.length, replaced, keptEdited, withoutSuggestion };
+  }
+  const present = await tx.datevAccountMapping.findMany({ where: { orgId }, select: { kind: true, key: true } });
+  const have = new Set(present.map((p) => `${p.kind}\u0000${p.key}`));
+  const templateRows = datevTemplateRows(chart);
+  const withoutSuggestion = templateRows.filter((r) => r.account === null && !have.has(`${r.kind}\u0000${r.key}`)).map((r) => `${r.kind} ${r.key}`);
+  const missing: { kind: DatevMappingView["kind"]; key: string; account: number }[] = [];
+  for (const r of templateRows) {
+    if (r.account !== null && r.account <= sachMax && !have.has(`${r.kind}\u0000${r.key}`)) missing.push({ kind: r.kind, key: r.key, account: r.account });
+  }
+  if (missing.length > 0) {
+    await tx.datevAccountMapping.createMany({ data: missing.map((r) => ({ orgId, kind: r.kind, key: r.key, account: r.account, buKey: null })) });
+  }
+  await logActivity(tx, {
+    orgId,
+    entityType: "DATEV",
+    entityId: orgId,
+    type: "DATEV_TEMPLATE_APPLIED",
+    actor,
+    data: { chart, added: missing.length, replaced, keptEdited: keptEdited.length, settingsFields: Object.keys(patch) },
   });
+  return { added: missing.length, kept: present.length, replaced, keptEdited, withoutSuggestion };
 }

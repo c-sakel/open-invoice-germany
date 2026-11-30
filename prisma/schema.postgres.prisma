@@ -101,6 +101,14 @@ model Organization {
   bankConnectionAccounts  BankConnectionAccount[]
   bankFetchRuns           BankFetchRun[]
   datevExportItems        DatevExportItem[]
+  accountingSettings      AccountingSettings?
+  fiscalYears             FiscalYear[]
+  ledgerAccounts          LedgerAccount[]
+  bookingCategories       BookingCategory[]
+  journalEntries          JournalEntry[]
+  journalLines            JournalLine[]
+  postingTasks            PostingTask[]
+  journalExportItems      JournalExportItem[]
   sepaCreditorId          String? // Phase 18e: SEPA-Glaeubiger-ID (BT-90), normalisiert
 }
 
@@ -2109,13 +2117,13 @@ model DatevAccountMapping {
 }
 
 model DatevExport {
-  id           String            @id @default(cuid())
+  id           String              @id @default(cuid())
   orgId        String
-  org          Organization      @relation(fields: [orgId], references: [id])
+  org          Organization        @relation(fields: [orgId], references: [id])
   mode         String // PERIOD | SUPPLEMENT
   fromMonth    String
   toMonth      String
-  repeat       Boolean           @default(false)
+  repeat       Boolean             @default(false)
   lineCount    Int
   itemCount    Int
   manualCount  Int
@@ -2125,8 +2133,9 @@ model DatevExport {
   filesJson    String
   settingsJson String
   createdBy    String
-  createdAt    DateTime          @default(now())
+  createdAt    DateTime            @default(now())
   items        DatevExportItem[]
+  journalItems JournalExportItem[]
 
   @@index([orgId, createdAt])
 }
@@ -2474,4 +2483,180 @@ model BankFetchRun {
 
   @@index([orgId, startedAt])
   @@index([connectionId, startedAt])
+}
+
+/// Buchhaltung: Einstellungen je Firma (Standard AUS). Kontenrahmen und Beginn sind nach der ersten Buchung gesperrt (Guard).
+model AccountingSettings {
+  id                 String       @id @default(cuid())
+  orgId              String       @unique
+  org                Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  enabled            Boolean      @default(false)
+  chart              String? // SKR03 | SKR04
+  bookkeepingStart   DateTime? // Berliner Mitternacht des Starttags
+  vatPeriod          String       @default("QUARTER") // MONTH | QUARTER | NONE
+  permanentExtension Boolean      @default(false)
+  creditorMode       String       @default("COLLECTIVE") // COLLECTIVE | PERSONAL
+  setupCompletedAt   DateTime?
+  setupBy            String?
+  enabledAt          DateTime?
+  enabledBy          String?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+}
+
+/// Geschaeftsjahr je Firma: Versteuerungsart als Snapshot, Vollstaendigkeit COMPLETE | PARTIAL (kein Status FINAL).
+model FiscalYear {
+  id                      String       @id @default(cuid())
+  orgId                   String
+  org                     Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  year                    Int
+  taxation                String // SOLL | IST
+  completeness            String // COMPLETE | PARTIAL
+  completenessConfirmedAt DateTime?
+  completenessConfirmedBy String?
+  completenessReason      String?
+  createdAt               DateTime     @default(now())
+  updatedAt               DateTime     @updatedAt
+
+  @@unique([orgId, year])
+}
+
+/// Sachkonto der Firma (Kontenrahmen-Vorlage + eigene Konten). Nummer/Art/Schluessel sind nach der ersten Buchungszeile gesperrt (Guard).
+model LedgerAccount {
+  id             String            @id @default(cuid())
+  orgId          String
+  org            Organization      @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  number         Int
+  name           String
+  kind           String // ASSET | LIABILITY | EQUITY | REVENUE | EXPENSE | TAX | PRIVATE | MONEY
+  systemKey      String?
+  defaultTaxCode String?
+  euerKey        String?
+  system         Boolean           @default(false)
+  archived       Boolean           @default(false)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  lines          JournalLine[]
+  categories     BookingCategory[]
+
+  @@unique([orgId, number])
+  @@unique([orgId, systemKey])
+}
+
+/// Buchungskategorie (Richtung, Konto, Steuerschluessel, abzugsfaehiger Anteil). Wirkt nur auf kuenftige Buchungen.
+model BookingCategory {
+  id                    String         @id @default(cuid())
+  orgId                 String
+  org                   Organization   @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  key                   String
+  name                  String
+  direction             String // INCOME | EXPENSE | PRIVATE | TRANSFER | TAX | ASSET
+  ledgerAccountId       String?
+  ledgerAccount         LedgerAccount? @relation(fields: [ledgerAccountId], references: [id], onDelete: Restrict)
+  defaultTaxCode        String?
+  deductibleBasisPoints Int            @default(10000)
+  receiptRequired       Boolean        @default(true)
+  recurring             Boolean        @default(false)
+  system                Boolean        @default(false)
+  archived              Boolean        @default(false)
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  @@unique([orgId, key])
+}
+
+/// Journalbuchung (append-only; Schreiben nur ueber src/domain/accounting/journal/write.ts per dbInternal).
+model JournalEntry {
+  id              String              @id @default(cuid())
+  orgId           String
+  org             Organization        @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  fiscalYear      Int
+  seq             Int
+  documentDate    DateTime
+  bookingDate     DateTime
+  text            String
+  origin          String // INVOICE | PAYMENT | TAX_TRANSFER | IMPORT (vorgesehen: INCOMING | INCOMING_PAYMENT | BANK | CASH | ASSET | MANUAL)
+  originId        String?
+  originKey       String
+  reversesEntryId String?             @unique
+  reversesEntry   JournalEntry?       @relation("JournalReversal", fields: [reversesEntryId], references: [id], onDelete: Restrict)
+  reversedBy      JournalEntry?       @relation("JournalReversal")
+  reason          String?
+  contentSha256   String
+  actor           String
+  createdAt       DateTime            @default(now())
+  lines           JournalLine[]       @relation("EntryLines")
+  settledBy       JournalLine[]       @relation("LineSettles")
+  exportItems     JournalExportItem[]
+
+  @@unique([orgId, fiscalYear, seq])
+  @@unique([orgId, originKey])
+  @@index([orgId, bookingDate])
+  @@index([orgId, origin, originId])
+}
+
+/// Journalzeile (append-only). Betrag Integer-Cent > 0, Seite D | C; Snapshots von Konto, Kategorie und Steuerangaben.
+model JournalLine {
+  id                    String        @id @default(cuid())
+  orgId                 String
+  org                   Organization  @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  entryId               String
+  entry                 JournalEntry  @relation("EntryLines", fields: [entryId], references: [id], onDelete: Restrict)
+  lineNo                Int
+  ledgerAccountId       String
+  ledgerAccount         LedgerAccount @relation(fields: [ledgerAccountId], references: [id], onDelete: Restrict)
+  accountNumber         Int
+  side                  String // D | C
+  amountCents           Int
+  taxCode               String?
+  vatKz                 String?
+  vatBaseCents          Int? // vorzeichenbehaftet; + erhoeht die Bemessungsgrundlage
+  categoryKey           String?
+  euerKey               String?
+  deductibleBasisPoints Int           @default(10000)
+  settlesEntryId        String?
+  settlesEntry          JournalEntry? @relation("LineSettles", fields: [settlesEntryId], references: [id], onDelete: Restrict)
+  customerId            String? // Snapshot, kein Fremdschluessel
+  text                  String?
+
+  @@unique([entryId, lineNo])
+  @@index([orgId, ledgerAccountId])
+  @@index([settlesEntryId])
+}
+
+/// Outbox der Buchungsaufgaben (Rechnung/Zahlung -> Journal). Nur Statusfelder aenderbar, POSTED nie zurueck (Guard).
+model PostingTask {
+  id             String       @id @default(cuid())
+  orgId          String
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  origin         String // INVOICE | PAYMENT
+  originId       String
+  status         String       @default("PENDING") // PENDING | POSTED | BLOCKED | SKIPPED
+  reasonCode     String?
+  reasonText     String?
+  attempts       Int          @default(0)
+  journalEntryId String?
+  createdBy      String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  postedAt       DateTime?
+
+  @@unique([orgId, origin, originId])
+  @@index([orgId, status, createdAt])
+}
+
+/// Zuordnung Journalbuchung <-> DATEV-Export (append-only). LEGACY = vom Altexport abgedeckt, JOURNAL = aus dem Journal exportiert.
+model JournalExportItem {
+  id             String       @id @default(cuid())
+  orgId          String
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  journalEntryId String
+  journalEntry   JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
+  kind           String // LEGACY | JOURNAL
+  datevExportId  String?
+  datevExport    DatevExport? @relation(fields: [datevExportId], references: [id], onDelete: Restrict)
+  createdAt      DateTime     @default(now())
+
+  @@unique([journalEntryId, datevExportId])
+  @@index([orgId, kind])
 }

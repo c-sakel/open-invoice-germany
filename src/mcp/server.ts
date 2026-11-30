@@ -54,6 +54,7 @@ import { registerMailboxTools } from "./tools/mailbox";
 import { registerBankFetchTools } from "./tools/bank-fetch";
 import { registerPaymentRuleTools } from "./tools/payment-rules";
 import { registerDatevTools } from "./tools/datev";
+import { registerAccountingTools } from "./tools/accounting";
 
 // Exportiert fuer Integrationstests (test/integration/mcp-*.test.ts): erlaubt,
 // registrierte Tool-Handler direkt aufzurufen, ohne einen Stdio-Transport zu starten.
@@ -99,6 +100,7 @@ registerMailboxTools(server, mcpContext);
 registerBankFetchTools(server, mcpContext);
 registerPaymentRuleTools(server, mcpContext);
 registerDatevTools(server, mcpContext);
+registerAccountingTools(server, mcpContext);
 
 // ── Start ─────────────────────────────────────────────────────────────────────
 async function main() {

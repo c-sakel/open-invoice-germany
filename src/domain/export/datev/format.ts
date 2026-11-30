@@ -7,11 +7,11 @@
  * Keine Datenbank, kein Netz.
  */
 import { berlinParts } from "@/lib/berlin-time";
-import { FORMULA_START } from "@/domain/export/csv-writer";
-import { encodeCp1252, toCp1252Text, unmappableChars } from "./cp1252";
+import { encodeCp1252, toCp1252Text, unmappableChars } from "@/lib/cp1252";
+import { cleanExportText, FORMULA_START, startsWithFormula } from "@/lib/formula-guard";
 import type { DatevField, FieldKind } from "./fields";
 
-export { encodeCp1252, unmappableChars };
+export { encodeCp1252, startsWithFormula, unmappableChars };
 
 export class DatevFormatError extends Error {
   constructor(message: string) {
@@ -76,23 +76,13 @@ export function belegfeld(s: string): string {
   return mapped.join("");
 }
 
-function cleanText(s: string): string {
-  // Zuerst wie der Encoder abbilden, dann pruefen: sonst legt die Abbildung (U+00AD, U+2212, ...) einen Formelstart frei.
-  return toCp1252Text(s).replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim();
-}
-
-/** Wuerde `text` einen Apostroph voranstellen (Formelzeichen am Anfang, gleiche Regel wie der CSV-Schreiber)? */
-export function startsWithFormula(s: string): boolean {
-  return FORMULA_START.test(cleanText(s));
-}
-
 /**
  * Freitext: Steuerzeichen (inkl. CR, LF, Tab) zu Leerzeichen, trimmen, auf `max` Zeichen kuerzen.
  * Beginnt der Text mit einem Formelzeichen (= + - @, auch nach Leerraum), steht ein Apostroph davor
  * (Schutz vor Formel-Injection beim Oeffnen in Tabellenkalkulationen); bereits gekuerzte Werte bleiben stabil.
  */
 export function text(s: string, max: number): string {
-  const cleaned = cleanText(s);
+  const cleaned = cleanExportText(s);
   const guarded = startsWithFormula(cleaned) ? `'${cleaned}` : cleaned;
   return Array.from(guarded).slice(0, max).join("").trim();
 }

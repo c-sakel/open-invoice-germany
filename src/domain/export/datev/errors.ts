@@ -6,6 +6,7 @@ export type DatevErrorCode =
   | "DEBTOR_LOCKED"
   | "DEBTOR_DUPLICATE"
   | "SETTINGS_INCOMPLETE"
+  | "CHART_LOCKED"
   | "NOT_FOUND";
 
 export class DatevError extends Error {

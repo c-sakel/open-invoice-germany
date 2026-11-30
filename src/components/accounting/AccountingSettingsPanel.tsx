@@ -1,0 +1,201 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import {
+  confirmFiscalYearCompleteAction,
+  createFiscalYearAction,
+  runBackfillAction,
+  setAccountingEnabledAction,
+} from "@/app/actions/accounting";
+import { ErrorBanner, inputCls } from "@/components/forms/fields";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import type { AccountingViewDto, BackfillDto } from "./accounting-actions-core";
+import {
+  ACCOUNTING_DISCLAIMER,
+  COMPLETENESS_LABEL,
+  CREDITOR_MODE_LABEL,
+  ENABLE_LOCKED_TEXT,
+  TAXATION_LABEL,
+  VAT_PERIOD_LABEL,
+  dayLabel,
+} from "./accounting-ui";
+
+const BLOCK_TEXT: Readonly<Record<string, string>> = {
+  NOT_SET_UP: "Die Buchhaltung ist noch nicht eingerichtet.",
+  ENABLE_LOCKED: ENABLE_LOCKED_TEXT,
+  MAPPING_UNCONFIRMED: "Erst die DATEV-Kontenzuordnung bestätigen (Einstellungen, DATEV).",
+};
+
+/** Status nach der Einrichtung: Schalter, Geschäftsjahre, Bestandsaufbau. */
+export function AccountingSettingsPanel({ initial }: { initial: AccountingViewDto }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [view, setView] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [backfill, setBackfill] = useState<BackfillDto | null>(null);
+  const [newTaxation, setNewTaxation] = useState<"" | "SOLL" | "IST">("");
+  const [reasons, setReasons] = useState<Record<number, string>>({});
+
+  function run(fn: () => Promise<void>) {
+    setError(null);
+    setInfo(null);
+    start(async () => {
+      await fn();
+      router.refresh();
+    });
+  }
+
+  function toggle(on: boolean) {
+    run(async () => {
+      const r = await setAccountingEnabledAction({ on });
+      if (!r.ok) return setError(r.error);
+      setView(r.data);
+      setInfo(on ? "Die Buchhaltung ist eingeschaltet." : "Die Buchhaltung ist ausgeschaltet. Das Journal bleibt unverändert.");
+    });
+  }
+
+  function addYear() {
+    if (view.suggestion.year === null || newTaxation === "") return setError("Bitte die Versteuerung für das neue Jahr wählen.");
+    const year = view.suggestion.year;
+    run(async () => {
+      const r = await createFiscalYearAction({ year, taxation: newTaxation, completeness: "COMPLETE" });
+      if (!r.ok) return setError(r.error);
+      setView(r.data);
+      setNewTaxation("");
+      setInfo(`Geschäftsjahr ${year} angelegt.`);
+    });
+  }
+
+  function confirmYear(year: number) {
+    run(async () => {
+      const r = await confirmFiscalYearCompleteAction({ year, reason: reasons[year] ?? "" });
+      if (!r.ok) return setError(r.error);
+      setView(r.data);
+      setInfo(`Jahr ${year} als vollständig bestätigt.`);
+    });
+  }
+
+  function buildStock() {
+    run(async () => {
+      const r = await runBackfillAction({});
+      if (!r.ok) return setError(r.error);
+      setBackfill(r.data);
+    });
+  }
+
+  const blockText = view.canEnableReason ? (BLOCK_TEXT[view.canEnableReason] ?? null) : null;
+
+  return (
+    <div className="space-y-4">
+      <p className="max-w-3xl rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm text-ink-soft">{ACCOUNTING_DISCLAIMER}</p>
+      <ErrorBanner message={error ?? undefined} />
+      {info && <p className="rounded-md bg-well px-3 py-2 text-sm text-ink-soft" role="status">{info}</p>}
+
+      <Card title="Status">
+        <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[14rem_1fr]">
+          <dt className="text-ink-muted">Kontenrahmen</dt>
+          <dd>{view.chart ?? "–"}</dd>
+          <dt className="text-ink-muted">Buchführungsbeginn</dt>
+          <dd>{view.bookkeepingStart ? dayLabel(view.bookkeepingStart) : "–"}</dd>
+          <dt className="text-ink-muted">Voranmeldung</dt>
+          <dd>
+            {VAT_PERIOD_LABEL[view.vatPeriod]}
+            {view.permanentExtension ? ", mit Dauerfrist" : ""}
+          </dd>
+          <dt className="text-ink-muted">Kreditoren</dt>
+          <dd>{CREDITOR_MODE_LABEL[view.creditorMode]}</dd>
+          <dt className="text-ink-muted">Buchungsaufgaben</dt>
+          <dd>
+            {view.tasks.PENDING} offen, {view.tasks.BLOCKED} blockiert, {view.tasks.POSTED} gebucht, {view.tasks.SKIPPED} übergangen
+          </dd>
+          {view.missingAccountCount > 0 && (
+            <>
+              <dt className="text-ink-muted">Fehlende Konten</dt>
+              <dd className="text-stamp">{view.missingAccountCount} Pflichtkonto/-konten fehlen; betroffene Vorgänge werden blockiert.</dd>
+            </>
+          )}
+        </dl>
+      </Card>
+
+      <Card title="Buchhaltung aktiv">
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              role="switch"
+              className="h-4 w-4"
+              checked={view.enabled}
+              disabled={pending || (!view.enabled && !view.canEnable)}
+              onChange={(e) => toggle(e.target.checked)}
+            />
+            <span className="font-medium">{view.enabled ? "Eingeschaltet" : "Ausgeschaltet"}</span>
+          </label>
+          {!view.enabled && blockText && <span className="text-ink-muted">{blockText}</span>}
+        </div>
+        <p className="mt-2 text-xs text-ink-muted">Eingeschaltet entstehen Buchungsaufgaben beim Festschreiben und Zahlen. Ausschalten ist jederzeit möglich.</p>
+      </Card>
+
+      <Card title="Geschäftsjahre">
+        <ul className="divide-y divide-rule text-sm">
+          {view.years.map((y) => (
+            <li key={y.year} className="space-y-2 py-2">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span className="font-semibold">{y.year}</span>
+                <span>{TAXATION_LABEL[y.taxation]}</span>
+                <span className={y.completeness === "PARTIAL" ? "text-stamp" : "text-ink-muted"}>{COMPLETENESS_LABEL[y.completeness]}</span>
+              </div>
+              {y.completeness === "PARTIAL" && (
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="flex min-w-64 flex-1 flex-col gap-1">
+                    <span className="text-xs text-ink-muted">Begründung zur Vollständigkeit (mindestens 10 Zeichen)</span>
+                    <input className={inputCls} value={reasons[y.year] ?? ""} maxLength={500} onChange={(e) => setReasons({ ...reasons, [y.year]: e.target.value })} />
+                  </label>
+                  <Button variant="secondary" size="sm" disabled={pending} onClick={() => confirmYear(y.year)}>
+                    Als vollständig bestätigen
+                  </Button>
+                </div>
+              )}
+              {y.completeness === "COMPLETE" && y.completenessReason && <p className="text-xs text-ink-muted">Bestätigt: {y.completenessReason}</p>}
+            </li>
+          ))}
+        </ul>
+        {view.suggestion.year !== null && (
+          <div className="mt-3 flex flex-wrap items-end gap-2 text-sm">
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-ink-muted">Folgejahr {view.suggestion.year}: Versteuerung</span>
+              <select className={inputCls} value={newTaxation} onChange={(e) => setNewTaxation(e.target.value === "IST" ? "IST" : e.target.value === "SOLL" ? "SOLL" : "")}>
+                <option value="">Bitte wählen</option>
+                <option value="SOLL">{TAXATION_LABEL.SOLL}</option>
+                <option value="IST">{TAXATION_LABEL.IST}</option>
+              </select>
+            </label>
+            <Button variant="secondary" disabled={pending} onClick={addYear}>
+              Jahr {view.suggestion.year} anlegen
+            </Button>
+          </div>
+        )}
+      </Card>
+
+      <Card title="Bestand aufbauen">
+        <p className="text-sm text-ink-soft">
+          Legt für alle festgeschriebenen Rechnungen und Zahlungen ab dem Buchführungsbeginn die Buchungsaufgaben an und bucht sie. Wiederholbar: bereits Gebuchtes wird nie doppelt gebucht.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Button variant="primary" disabled={pending || !view.enabled} onClick={buildStock}>
+            {pending ? "Läuft…" : "Bestand aufbauen"}
+          </Button>
+          {!view.enabled && <span className="text-sm text-ink-muted">Erst die Buchhaltung einschalten.</span>}
+        </div>
+        {backfill && (
+          <p className="mt-3 text-sm" role="status">
+            {backfill.enqueued} Aufgaben angelegt, {backfill.posted} gebucht, {backfill.blocked} blockiert, {backfill.skipped} übergangen.
+            {backfill.remaining > 0 ? ` Noch ${backfill.remaining} offen: bitte erneut ausführen.` : " Nichts mehr offen."}
+          </p>
+        )}
+      </Card>
+    </div>
+  );
+}

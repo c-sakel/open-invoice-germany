@@ -340,7 +340,7 @@ Datumsangaben zu Altbelegen beziehen sich auf den Programmstand; maßgeblich ist
 
 ## DATEV-Export
 
-- **Nur Dateiexport.** Keine DATEV-Anbindung, kein Login, kein Belegtransfer; die Datei wird per Hand übergeben. Es entsteht keine Buchhaltung in der Anwendung.
+- **Nur Dateiexport.** Keine DATEV-Anbindung, kein Login, kein Belegtransfer; die Datei wird per Hand übergeben. Der Export selbst bucht nichts; die Vorerfassung steht unter „Buchhaltung“, verbindlich ist die Buchführung der Kanzlei.
 - **Keine Belegbilder im Stapel.** Die Belegnummer steht in Belegfeld 1 und der SHA-256 des archivierten PDF in der Beleginfo; Belegbilder liefert der Prüfer-Export.
 - **Kein Leistungsdatum, keine Fremdwährungsfelder.** Die Felder 3–6 sowie 115 und 116 bleiben leer; der Umsatz steht in EUR. Bei Automatikkonten ist eine Abweichung von 1 Cent je Beleg möglich.
 - **Keine DATEV-Anzahlungsautomatik** (Buchungstyp AA/SR). Abschlagsrechnungen laufen über die Konten „erhaltene Anzahlungen“ je Steuersatz.
@@ -417,10 +417,28 @@ Der Bereich „Belege“ legt Rechnungen von Lieferanten und sonstige Belege (Qu
 - **Typ 389 (Selbstabrechnung):** Eine Rechnung vom Typ „Gutschrift im Selbstabrechnungsverfahren“ wird als solche gekennzeichnet; die Anwendung erkennt nicht, ob eine Vereinbarung nach § 14 Abs. 2 S. 5 UStG besteht.
 - **Dubletten:** Identische Dateien (gleiche Prüfsumme) werden nicht ein zweites Mal angenommen. Dieselbe Rechnungsnummer desselben Lieferanten in einer anderen Datei (z. B. XML und PDF) wird angenommen und mit „mögliche Dublette“ gekennzeichnet; die Entscheidung bleibt beim Anwender.
 
-## Bewusst nicht umgesetzt
-Diese Punkte sind keine Lücken, sondern bewusste Projektentscheidungen (Abgrenzung: keine Buchhaltungssoftware):
+## Buchhaltung
 
-- **Finanzbuchhaltung, Lohn, Bilanz, EÜR, Steuererklärung, Anlagenbuchhaltung, Warenwirtschaft/Lager.**
+Der Buchhaltungskern führt ein Journal für die **Ausgangsseite** (festgeschriebene Rechnungen, Gutschriften, Stornos, Zahlungen, Gegenbuchungen). Er ist eine **Vorerfassung**: verbindlich ist die Buchführung der Kanzlei.
+
+- **Einschalten erst mit dem Journal-Export:** Das Einschalten ist gesperrt (Umgebung `ACCOUNTING_ENABLE=1` gibt es frei), solange es keinen Export des Journals an die Kanzlei gibt. Einrichten ist möglich; ohne Einschalten entsteht im laufenden Betrieb kein Journal. Der DATEV-Export bleibt davon unberührt und ist der Übergabeweg.
+- **Eingangsseite kommt noch:** Eingangsrechnungen, Quittungen und Eigenbelege werden nicht gebucht; Aufwand, Vorsteuer und Zahlungen an Lieferanten fehlen im Journal. Ein Journal ohne Eingangsseite ist keine vollständige Buchführung.
+- **Das erste Jahr ist unvollständig ohne Nacherfassung:** Beginnt die Buchführung nicht am 1. Januar, ist das erste Jahr als unvollständig gekennzeichnet (Warnkopf im Journal), bis die Lücke nacherfasst und die Vollständigkeit mit Begründung bestätigt ist. Der Bestandsaufbau bucht nur Ausgangsbelege und Zahlungen ab dem Beginn.
+- **Kontonummern vom Steuerberater abnehmen lassen:** Die Kontenrahmen SKR03/SKR04 sind ein Auszug und ein Vorschlag. Nummern, Steuerschlüssel und Zuordnungen bestätigt der Steuerberater; nicht sicher belegte Konten fragt der Assistent ab. Die Kontenlänge folgt den DATEV-Einstellungen. Der Kontenrahmen und der Beginn sind nach der ersten Buchung gesperrt.
+- **USt-Kennzahlen:** Die Kennzahlen an den Buchungszeilen sind am Vordruckmuster USt 1 A 2026 geprüft (BMF 29.12.2025, III C 3 - S 7344/00039/007/036); ein neues Formularjahr ist erneut zu prüfen. Es gibt keine Voranmeldung und keine Auswertung. Bekannte Lücke: Für Kleinunternehmer setzt die Anwendung keine Kennzahl 48.
+- **Ist-Versteuerung, Meldezeitpunkt:** Bei Ist-Versteuerung bucht die Anwendung die Umsatzsteuer erst mit der Zahlung um. Die steuerfreien und nicht steuerbaren Umsätze (Kennzahlen 41, 43, 21, 45, 60) trägt die Rechnungsbuchung mit dem Rechnungsdatum, auch bei Ist. Nach der Anleitung zum Vordruck gehören 43 und 21 in den Zeitraum der Leistung, 41 in den der Rechnung (spätestens Folgemonat, § 18b UStG); für 45 und 60 klärst du den Zeitpunkt mit dem Steuerberater. Eine Gutschrift nach einer Zahlung bleibt bei Ist-Versteuerung blockiert.
+- **Abschlagsrechnungen und DATEV-Export:** Das Journal meldet Abschlagsrechnungen bei Soll-Versteuerung zum Zahlungseingang (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG). Der DATEV-Export bucht sie weiterhin zum Rechnungsdatum (Umsatzsteuer bei Soll); die beiden Wege weichen also im Zeitpunkt ab.
+- **Verrechnung einer Gutschrift** (Zahlungsart Gutschrift) erzeugt keine eigene Buchung; die Zuordnung in der EÜR ist offen.
+- **Blockierte Buchungen:** Was nicht sicher gebucht werden kann (fehlende oder unbestätigte Kontenzuordnung, fehlendes Geschäftsjahr, Fälle ohne sichere Abbildung), bleibt als blockierte Aufgabe mit festem Grund stehen und wird nach einer Änderung der Einstellungen erneut versucht; eine Klär-Aktion in der Oberfläche gibt es noch nicht.
+- **Altexport:** Belege und Zahlungen, die schon per DATEV-Export an die Kanzlei gingen, bucht der Bestandsaufbau ins Journal, kennzeichnet sie aber als bereits übergeben.
+- **Noch nicht umgesetzt:** Buchen der Eingangsseite, Perioden, Auswertungen (EÜR, USt-Voranmeldung), Journal-Export.
+- **Zeitpunkt:** Gebucht wird nicht in der Transaktion des Belegs, sondern vom Lauf (Scheduler, „Jetzt buchen“); zwischen Festschreiben oder Zahlung und Journal liegt eine kurze Zeit. Ein Lauf verarbeitet höchstens 500 Aufgaben je Aufruf.
+- **Nur lesend:** Journalansicht, REST und MCP verändern nichts; es gibt kein Löschen und kein Ändern.
+
+## Bewusst nicht umgesetzt
+Diese Punkte sind keine Lücken, sondern bewusste Projektentscheidungen (Abgrenzung: keine vollständige Buchhaltungssoftware; die einfache Buchführung als Vorerfassung steht im Abschnitt „Buchhaltung“):
+
+- **Bilanz, Jahresabschluss, Lohn, Steuererklärung, Anlagenbuchhaltung, Warenwirtschaft/Lager.**
 - **Mehrbenutzer und Rollen** (ein Admin-Konto, siehe „Betrieb & Sicherheit").
 - **Qualifizierte USt-IdNr.-Bestätigung beim BZSt** (nur VIES, siehe „E-Rechnung").
 - **Abholfall bei Ausfuhrlieferungen** (§ 6 Abs. 1 Nr. 2 UStG) wird nicht abgebildet.
@@ -428,7 +446,7 @@ Diese Punkte sind keine Lücken, sondern bewusste Projektentscheidungen (Abgrenz
 - **ZM, OSS-Meldung und USt-Voranmeldung:** Die Software erzeugt keine Meldedaten; der OSS-Schwellenrechner ist nur Orientierung.
 
 ## Noch nicht umgesetzt
-- **Kontierung und Buchen von Belegen:** Die Anwendung ordnet Belegen keine Konten zu und bucht sie nicht; Kontierung und Buchung sind bisher nicht vorhanden und bleiben beim Steuerberater bzw. in der Buchhaltung.
+- **Kontierung und Buchen von Eingangsbelegen:** Eingangsrechnungen und sonstige Belege werden weder kontiert noch gebucht (siehe „Buchhaltung“); das bleibt beim Steuerberater bzw. in der Buchhaltung.
 - **Gutschrift im Selbstabrechnungsverfahren (§ 14 Abs. 2 S. 5 UStG):** keine Selbstabrechnung durch den Leistungsempfänger; Typcode 389 wird nicht erzeugt.
 
 Einzelheiten je Pflicht: Umsetzungsmatrix in [COMPLIANCE.md](../COMPLIANCE.md) Abschnitt 15.

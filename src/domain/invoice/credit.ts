@@ -22,6 +22,7 @@ import { finalizeWithinTx } from "./finalize";
 import { SCHEME_NOTICE_BY_LANG, categoryNoticesToPrint, noticeContained } from "./mandatory";
 import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { correctionFxOverride } from "@/domain/fx/correction";
+import { enqueuePostingWithinTx } from "@/domain/accounting/posting/enqueue";
 
 export class CreditError extends Error {
   constructor(message: string) {
@@ -189,7 +190,7 @@ export async function createPartialCreditNote(
     const offsetCents = Math.min(creditGross, Math.max(openBefore, 0));
     if (offsetCents > 0) {
       // Verrechnung ist keine Zahlung im Sinne der Regeln nach Zahlungseingang: es entstehen bewusst keine Laeufe.
-      await tx.payment.create({
+      const offset = await tx.payment.create({
         data: {
           invoiceId: original.id,
           amountCents: offsetCents,
@@ -198,7 +199,10 @@ export async function createPartialCreditNote(
           reference: finalized.number,
           note: `Verrechnung mit Gutschrift ${finalized.number}`,
         },
+        select: { id: true },
       });
+      // Buchhaltung (Outbox): die Verrechnungszeile bekommt eine Aufgabe (der Lauf uebergeht sie, CREDIT_OFFSET).
+      await enqueuePostingWithinTx(tx, { orgId: original.orgId, origin: "PAYMENT", originId: offset.id, createdBy: actor });
       const payBase = payableBaseCents(original);
       const newPaid = await incrementPaidAmount(tx, original.id, payBase, offsetCents);
       if (newPaid === null) throw new CreditError(`Die Rechnung ${original.number} wurde parallel geändert (Zahlung/Gutschrift); bitte erneut versuchen.`);

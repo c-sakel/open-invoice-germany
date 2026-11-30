@@ -1,4 +1,5 @@
 /**
+ * Buchhaltung (24b1): parallele Buchungslaeufe, Zahlungen waehrend eines Laufs, parallele Bestandsaufbauten (Testjahr 2430).
  * Bankabgleich: Bestaetigung parallel (gleicher Umsatz; zwei Umsaetze auf eine Rechnung), Importe parallel.
  * Phase 18f: Verbrauch (gleiche externalId parallel; Lauf parallel zur Erfassung, Praefix V18FR-).
  * Phase 18c: Sammel-Storno (parallele Laeufe, seriell je Organisation).
@@ -45,6 +46,11 @@ import { reversePayment } from "@/domain/invoice/payment-reversal";
 import { reconcileAttempt } from "@/domain/online-payment/reconcile";
 import { buildCamt } from "../helpers/camt-builder";
 import { runCsvImport, ImportRejectedError, ImportAlreadyDoneError } from "@/domain/import/run";
+import { runPostingTasks } from "@/domain/accounting/posting/runner";
+import { runAccountingBackfill } from "@/domain/accounting/backfill";
+import { setAccountingEnabled } from "@/domain/accounting/settings";
+import { confirmDatevMapping, saveDatevSettings } from "@/domain/export/datev/settings";
+import { mkPostingInvoice, mkPostingOrg, pay } from "../helpers/posting-fixtures";
 
 const N = 5;
 // Belegnummern sind instanzweit eindeutig: je Szenario ein eigenes Jahr ab 2149.
@@ -727,5 +733,83 @@ describe("Parallele Zugriffe unter PostgreSQL", () => {
     const numbers = fulfilled(fin).map((r) => r.value.number);
     expect(new Set(numbers).size).toBe(N);
     expect((await verifyOrgChain(s.orgId, "UI")).valid).toBe(true);
+  });
+});
+
+describe("Buchhaltung unter PostgreSQL (Testjahr 2430)", () => {
+  const at = (day: string) => new Date(`2430-${day}T10:00:00.000Z`);
+  const RUN = at("06-20");
+
+  /** Je Herkunft hoechstens eine aktive Buchung, Nummern 1..n lueckenlos, alle Aufgaben POSTED/SKIPPED, Kette gueltig. */
+  async function expectCleanJournal(orgId: string): Promise<number> {
+    const entries = await dbInternal.journalEntry.findMany({ where: { orgId }, select: { origin: true, originId: true, seq: true, fiscalYear: true, reversesEntryId: true } });
+    const keys = entries.filter((e) => e.reversesEntryId === null).map((e) => `${e.origin}:${e.originId}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    const seqs = entries.filter((e) => e.fiscalYear === 2430).map((e) => e.seq).sort((a, b) => a - b);
+    expect(seqs).toEqual(Array.from({ length: seqs.length }, (_, i) => i + 1));
+    const tasks = await dbInternal.postingTask.findMany({ where: { orgId }, select: { status: true, journalEntryId: true } });
+    expect(tasks.filter((t) => t.status !== "POSTED" && t.status !== "SKIPPED")).toEqual([]);
+    const ids = tasks.map((t) => t.journalEntryId).filter((id): id is string => id !== null);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect((await verifyOrgChain(orgId, "UI")).valid).toBe(true);
+    return entries.length;
+  }
+
+  async function enable(orgId: string): Promise<void> {
+    await saveDatevSettings(orgId, { consultantNumber: 1001, clientNumber: 1 }, "test");
+    await confirmDatevMapping(orgId, "Zuordnung geprüft", "test");
+    await setAccountingEnabled(orgId, true, "test", { env: { ACCOUNTING_ENABLE: "1" }, now: at("06-01") });
+  }
+
+  it("5 parallele Buchungslaeufe derselben Org mit 30 Aufgaben -> jede Herkunft genau eine Buchung, Nummern lueckenlos, Kette gueltig", async () => {
+    const o = await mkPostingOrg({ year: 2430, name: "Race Buchung GmbH" });
+    for (let i = 0; i < 15; i++) {
+      const inv = await mkPostingInvoice(o, at("03-02"));
+      await pay(o, inv.id, inv.grossCents, at("03-05"));
+    }
+    expect(await dbInternal.postingTask.count({ where: { orgId: o.orgId, status: "PENDING" } })).toBe(30);
+    const rs = await parallel(() => runPostingTasks({ orgId: o.orgId, now: RUN }));
+    expect(rejected(rs), describeFailures(rs)).toHaveLength(0);
+    expect(fulfilled(rs).reduce((s, r) => s + r.value.posted, 0)).toBe(30);
+    expect(await expectCleanJournal(o.orgId)).toBe(30);
+  });
+
+  it("5 parallele recordPayment auf verschiedene Rechnungen waehrend eines Laufs -> alle Aufgaben POSTED, keine doppelte Buchung", async () => {
+    const o = await mkPostingOrg({ year: 2430, name: "Race Zahlung GmbH" });
+    const invoices: { id: string; grossCents: number }[] = [];
+    for (let i = 0; i < 10; i++) invoices.push(await mkPostingInvoice(o, at("03-02")));
+    const [run, payments] = await Promise.all([
+      Promise.allSettled([runPostingTasks({ orgId: o.orgId, now: RUN }), runPostingTasks({ orgId: o.orgId, now: RUN })]),
+      parallel((i) => pay(o, invoices[i].id, invoices[i].grossCents, at("03-05"))),
+    ]);
+    expect(rejected(run), describeFailures(run)).toHaveLength(0);
+    expect(rejected(payments), describeFailures(payments)).toHaveLength(0);
+    // Waehrend des Laufs angelegte Aufgaben bucht spaetestens der naechste Lauf.
+    await runPostingTasks({ orgId: o.orgId, now: RUN });
+    expect(await dbInternal.postingTask.count({ where: { orgId: o.orgId, origin: "PAYMENT" } })).toBe(N);
+    expect(await expectCleanJournal(o.orgId)).toBe(10 + N);
+  });
+
+  it("2 parallele Bestandsaufbauten -> gleiche Buchungszahl wie ein Lauf, keine doppelte Aufgabe", async () => {
+    const build = async (name: string) => {
+      const o = await mkPostingOrg({ year: 2430, enabled: false, name });
+      for (let i = 0; i < 8; i++) {
+        const inv = await mkPostingInvoice(o, at("03-02"), { skonto: i % 2 === 0 });
+        await pay(o, inv.id, i % 2 === 0 ? 11662 : inv.grossCents, at("03-05"), { applySkonto: i % 2 === 0 });
+      }
+      await enable(o.orgId);
+      return o;
+    };
+    const single = await build("Race Bestand Eins GmbH");
+    const one = await runAccountingBackfill(single.orgId, { now: RUN });
+    const twin = await build("Race Bestand Zwei GmbH");
+    const rs = await Promise.allSettled([runAccountingBackfill(twin.orgId, { now: RUN }), runAccountingBackfill(twin.orgId, { now: RUN })]);
+    expect(rejected(rs), describeFailures(rs)).toHaveLength(0);
+    const results = fulfilled(rs).map((r) => r.value);
+    expect(results[0].enqueued + results[1].enqueued).toBe(one.enqueued);
+    expect(await dbInternal.postingTask.count({ where: { orgId: twin.orgId } })).toBe(one.enqueued);
+    const count = await expectCleanJournal(twin.orgId);
+    expect(count).toBe(await expectCleanJournal(single.orgId));
+    expect(count).toBe(one.posted);
   });
 });

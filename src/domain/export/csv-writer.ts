@@ -9,11 +9,11 @@
  */
 import { formatCentsDe, formatDateDe, formatMilliDe } from "@/domain/audit/export-csv";
 import { berlinParts } from "@/lib/berlin-time";
+import { FORMULA_START } from "@/lib/formula-guard";
 
 export const CSV_BOM = "﻿";
 
-/** Fuehrende Leerraeume und unsichtbare Zeichen (Zero-Width, BOM, NBSP, NUL), die Tabellenkalkulationen ueberspringen. */
-export const FORMULA_START = /^[\s\u0000\u00a0\u200b\u200c\u200d\u2060\ufeff　]*[=+\-@\t\r＝＋－＠]/;
+export { FORMULA_START };
 
 /** Textzelle: Formelzeichen am Anfang mit `'` entschaerfen, bei Trennzeichen/Anfuehrung/Umbruch quoten. */
 export function csvTextCell(v: string | null): string {

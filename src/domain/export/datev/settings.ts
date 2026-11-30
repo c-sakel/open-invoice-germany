@@ -166,6 +166,12 @@ async function assertAccountLengthChange(tx: Prisma.TransactionClient, orgId: st
   }
 }
 
+/** Kontenrahmenwechsel ist gesperrt, sobald das Journal der Firma Buchungen enthaelt (Buchhaltungskern). */
+export async function assertChartNotLocked(tx: Prisma.TransactionClient, orgId: string): Promise<void> {
+  const hit = await tx.journalEntry.findFirst({ where: { orgId }, select: { id: true } });
+  if (hit) throw new DatevError("CHART_LOCKED", "Der Kontenrahmen ist gesperrt, weil das Journal bereits Buchungen enthaelt.");
+}
+
 function parseInput(raw: unknown): DatevSettingsInput {
   const r = datevSettingsInputSchema.safeParse(raw);
   if (!r.success) throw new DatevError("VALIDATION", r.error.issues.map((i) => `${i.path.join(".") || "Eingabe"}: ${i.message}`).join("; "));
@@ -191,6 +197,7 @@ export async function saveDatevSettings(orgId: string, rawInput: unknown, actor:
     // Der Zeitpunkt entsteht nur hier: Einschalten setzt ihn, Ausschalten loescht ihn.
     if (merged.exportPayments !== base.exportPayments) merged.exportPaymentsSince = merged.exportPayments ? now : null;
     assertSettingsAccounts(merged);
+    if (existing && merged.chartOfAccounts !== existing.chartOfAccounts) await assertChartNotLocked(tx, orgId);
     if (existing && merged.accountLength !== existing.accountLength) await assertAccountLengthChange(tx, orgId, merged.accountLength);
     const data = toConfig(merged);
     // confirmed* wird hier nie geschrieben: die Bestaetigung erlischt durch den Hashvergleich.

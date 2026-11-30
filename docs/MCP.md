@@ -91,6 +91,12 @@ Der Assistent ruft im Hintergrund die passenden Tools auf (`setup_company` → `
 | `update_datev_settings` | DATEV-Einstellungen im Teil-Update ändern; macht eine bestehende Bestätigung hinfällig (bestätigt wird nur in der Oberfläche) | „Setze die Beraternummer für DATEV." |
 | `update_datev_mapping` | Gesamte DATEV-Kontenzuordnung atomar ersetzen; macht eine bestehende Bestätigung hinfällig | „Ordne 19 % Umsatz dem Konto 8400 zu." |
 | `apply_datev_template` | Kontenrahmen SKR03/SKR04 als Vorschlag übernehmen (fehlende Zeilen ergänzen, keine Bestätigung) | „Übernimm die SKR03-Vorlage." |
+| `get_accounting_status` | Buchhaltungsstatus lesen: eingerichtet, eingeschaltet, Kontenrahmen, Geschäftsjahre, Zähler der Buchungsaufgaben je Status (nur lesend; Einrichten, Einschalten und Nachbuchen gibt es nur in der Oberfläche) | „Ist die Buchhaltung eingeschaltet?" |
+| `list_journal_entries` | Journalbuchungen mit Zeilen (Konto, Soll/Haben, Cent, Steuerschlüssel, Kennzahl) und Herkunftsverweis, neueste zuerst; Filter `year`, `month`, `origin`, Seiten per `limit` und `cursor` | „Zeig die Buchungen vom März 2026." |
+| `get_journal_entry` | Eine Journalbuchung mit allen Zeilen lesen | „Zeig die Buchung 12/2026." |
+| `list_ledger_accounts` | Sachkonten nach Kontonummer (Filter `kind`, `includeArchived`) | „Welche Erlöskonten gibt es?" |
+| `list_booking_categories` | Buchungskategorien (Richtung, Konto, Steuerschlüssel, abzugsfähiger Anteil) | „Welche Buchungskategorien gibt es?" |
+| `list_posting_tasks` | Buchungsaufgaben (Rechnung/Zahlung zu Journal) mit Statusfilter; blockierte tragen Grundcode und festen Grundtext | „Welche Buchungsaufgaben sind blockiert?" |
 | `get_invoice_archive` | Archivstand einer Rechnung (PDF/CII/UBL mit SHA-256, Quelle, Zeitpunkt); archiviert nicht selbst | „Ist die Rechnung RE-50001 archiviert?" |
 | `reverse_payment` | Zahlung per Gegenbuchung korrigieren (negative Zahlungszeile mit Begründung; Zahlungen werden nie gelöscht) | „Storniere die Zahlung vom 03.03. bei RE-50001, falsch gebucht." |
 

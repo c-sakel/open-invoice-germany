@@ -42,6 +42,8 @@ function fakeDb(rows: Row[], previous: { valid: boolean; entries: number; lastHa
       findMany: async (args: { where: { id: { gt: number } }; take: number }) =>
         rows.filter((r) => r.id > args.where.id.gt).sort((a, b) => a.id - b.id).slice(0, args.take),
     },
+    // Journalpruefung: Org ohne Journal (keine Buchungen, keine Journal-Protokolleintraege).
+    journalEntry: { findMany: async () => [] },
     chainVerification: {
       create: async (args: { data: unknown }) => void created.push(args.data),
       findFirst: async () => [...(previous as { valid: boolean }[])].reverse().find((p) => p.valid) ?? null,
