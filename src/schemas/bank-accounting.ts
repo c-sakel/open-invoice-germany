@@ -118,6 +118,8 @@ export const bankRuleSchema = z
     taxCode: taxCode.optional(),
     /** Regel aktiv (trifft); inaktive Regeln bleiben gespeichert, treffen aber nie. Autobuchung schaltet nur die Oberfläche. */
     enabled: ruleEnabled.default(true),
+    /** Idempotenz-Schlüssel (REST/MCP Pflicht): Regel-Id serverseitig je Firma abgeleitet, Wiederholung = Replay. */
+    idempotencyKey: bankIdempotencyKey.optional(),
   })
   .superRefine((v, ctx) => {
     const hasCondition =
@@ -151,6 +153,8 @@ export const bankRuleUpdateSchema = z.object({
   categoryKey: categoryKey.optional(),
   taxCode: taxCode.nullable().optional(),
   enabled: ruleEnabled.optional(),
+  /** Idempotenz-Schlüssel (REST/MCP Pflicht): gleiche Änderung erneut = Replay, andere Änderung = Konflikt. */
+  idempotencyKey: bankIdempotencyKey.optional(),
 });
 export type BankRuleUpdateInput = z.infer<typeof bankRuleUpdateSchema>;
 

@@ -14,12 +14,14 @@
  * Alle Schreibvorgänge: Buchhaltung eingeschaltet, Org-Sperre, ChangeLog `BANK_RULE` (CREATE, UPDATE, ARCHIVE, AUTOBOOK_ON,
  * AUTOBOOK_OFF) ohne IBAN und ohne Regeltext (nur Länge). Schreiben nur über den Transaktions-Client von `dbInternal`.
  */
+import { createHash } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { lockOrganization } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { maskIban } from "@/lib/iban";
 import { appendChangeLog } from "@/domain/audit";
+import { canonicalize } from "@/domain/changelog";
 import { NotFoundError } from "@/domain/errors";
 import { bankIbanHash } from "@/domain/bank/suggest";
 import { bankRuleAutoBookSchema, bankRuleSchema, bankRuleUpdateSchema, RULE_CONDITION_MESSAGE, RULE_SPAN_MESSAGE, type BankRuleInput, type BankRuleUpdateInput } from "@/schemas/bank-accounting";
@@ -84,6 +86,35 @@ export interface BankRuleWriteResult {
   rule: BankRuleView;
   /** false: nichts geändert (gleicher Inhalt bzw. schon im gewünschten Zustand), kein ChangeLog. */
   changed: boolean;
+  /** true: gleicher Idempotenz-Schlüssel mit gleichem Inhalt schon verarbeitet, nichts neu geschrieben. */
+  replayed: boolean;
+}
+
+export type CreateBankRuleResult = BankRuleView & { replayed: boolean };
+
+/**
+ * Id aus Firma, Vorgang und Idempotenz-Schlüssel: SHA-256 über `bank-rule:<vorgang>:<orgId>:<key>`, erste 128 Bit im
+ * UUID-Format (Muster `assignmentIdFor`). Anlegen: Regel-Id; Ändern: Kennung im ChangeLog-Eintrag.
+ */
+export function bankRuleIdFor(orgId: string, operation: "create" | "update", idempotencyKey: string): string {
+  const h = createHash("sha256").update(`bank-rule:${operation}:${orgId}:${idempotencyKey}`, "utf8").digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
+}
+
+/** Prüfsumme des Auftrags (Felder nach Normalisierung, Gegenkonto als HMAC); nur sie steht im ChangeLog, nie IBAN/Text. */
+function requestSha256(value: unknown): string {
+  return createHash("sha256").update(canonicalize(value), "utf8").digest("hex");
+}
+
+/** Prüfsumme eines früheren Auftrags aus dem ChangeLog-Eintrag (null: unlesbar). */
+function loggedSha(diffJson: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(diffJson);
+    if (typeof parsed === "object" && parsed !== null && "requestSha256" in parsed && typeof parsed.requestSha256 === "string") return parsed.requestSha256;
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 function toView(r: RuleRow): BankRuleView {
@@ -254,19 +285,37 @@ function changedKeys(before: RuleRow, after: RuleFields): string[] {
   });
 }
 
-export async function createBankRule(orgId: string, raw: unknown, actor: string, options: WriteOptions = {}): Promise<BankRuleView> {
+export async function createBankRule(orgId: string, raw: unknown, actor: string, options: WriteOptions = {}): Promise<CreateBankRuleResult> {
   const input = parseOrValidation(() => bankRuleSchema.parse(raw));
   const who = cleanActor(actor);
   const now = resolveNow(options);
   const fields = fieldsOf(input);
+  const sha = requestSha256(fields);
+  const id = input.idempotencyKey !== undefined ? bankRuleIdFor(orgId, "create", input.idempotencyKey) : undefined;
   return withChangeLogRetry(() =>
     dbInternal.$transaction(async (tx) => {
       await lockOrganization(tx, orgId);
       await assertAccountingEnabledWithinTx(tx, orgId);
+      if (id !== undefined) {
+        const existing = await tx.bankRule.findUnique({ where: { id }, select: { ...RULE_SELECT, orgId: true } });
+        if (existing) {
+          const log = await tx.changeLog.findFirst({ where: { orgId, entity: BANK_RULE_ENTITY, entityId: id, action: "CREATE" }, select: { diffJson: true } });
+          if (existing.orgId !== orgId || log === null || loggedSha(log.diffJson) !== sha) throw new AccountingError("IDEMPOTENCY_CONFLICT");
+          return { ...toView(existing), replayed: true };
+        }
+      }
       await assertRuleCategoryWithinTx(tx, orgId, fields);
-      const created = await tx.bankRule.create({ data: { orgId, ...fields, createdBy: who, updatedBy: who }, select: RULE_SELECT });
-      await appendChangeLog(tx, { orgId, entity: BANK_RULE_ENTITY, entityId: created.id, action: "CREATE", actor: who, at: now, diff: logFields(fields) });
-      return toView(created);
+      const created = await tx.bankRule.create({ data: { ...(id !== undefined ? { id } : {}), orgId, ...fields, createdBy: who, updatedBy: who }, select: RULE_SELECT });
+      await appendChangeLog(tx, {
+        orgId,
+        entity: BANK_RULE_ENTITY,
+        entityId: created.id,
+        action: "CREATE",
+        actor: who,
+        at: now,
+        diff: { ...logFields(fields), requestSha256: sha },
+      });
+      return { ...toView(created), replayed: false };
     }),
   );
 }
@@ -276,16 +325,34 @@ export async function updateBankRule(orgId: string, ruleId: string, raw: unknown
   const input = parseOrValidation(() => bankRuleUpdateSchema.parse(raw));
   const who = cleanActor(actor);
   const now = resolveNow(options);
+  const { idempotencyKey, ...patch } = input;
+  const idempotencyId = idempotencyKey !== undefined ? bankRuleIdFor(orgId, "update", idempotencyKey) : undefined;
+  // Prüfsumme des Auftrags: Regel + Änderung, Gegenkonto nur als HMAC.
+  const sha = requestSha256({
+    ruleId: id,
+    ...patch,
+    ...(patch.counterpartyIban !== undefined ? { counterpartyIban: patch.counterpartyIban === null ? null : counterpartyHash(patch.counterpartyIban) } : {}),
+  });
   return withChangeLogRetry(() =>
     dbInternal.$transaction(async (tx) => {
       await lockOrganization(tx, orgId);
       await assertAccountingEnabledWithinTx(tx, orgId);
+      if (idempotencyId !== undefined) {
+        const earlier = await tx.changeLog.findFirst({
+          where: { orgId, entity: BANK_RULE_ENTITY, action: "UPDATE", diffJson: { contains: idempotencyId } },
+          select: { entityId: true, diffJson: true },
+        });
+        if (earlier) {
+          if (earlier.entityId !== id || loggedSha(earlier.diffJson) !== sha) throw new AccountingError("IDEMPOTENCY_CONFLICT");
+          return { rule: toView(await loadRuleWithinTx(tx, orgId, id)), changed: true, replayed: true };
+        }
+      }
       const before = await loadRuleWithinTx(tx, orgId, id);
       if (before.archived) throw new AccountingError("RULE_INVALID");
-      const fields = mergeFields(before, input);
+      const fields = mergeFields(before, patch);
       const category = await assertRuleCategoryWithinTx(tx, orgId, fields);
       const changed = changedKeys(before, fields);
-      if (changed.length === 0) return { rule: toView(before), changed: false };
+      if (changed.length === 0) return { rule: toView(before), changed: false, replayed: false };
       // Autobuchung nie auf eine Kategorie mit Belegpflicht; erst ausschalten, dann umstellen.
       if (before.autoBook && category.receiptRequired) throw new AccountingError("AUTOBOOK_NOT_ALLOWED");
       // Änderungen wirken nur künftig: nach einer Änderung von Bedingung, Kategorie, Steuerschlüssel oder Aktiv-Schalter
@@ -300,9 +367,14 @@ export async function updateBankRule(orgId: string, ruleId: string, raw: unknown
         action: "UPDATE",
         actor: who,
         at: now,
-        diff: { changed, ...logFields(fields), ...(restarts ? { autoBookRestartedAt: now.toISOString() } : {}) },
+        diff: {
+          changed,
+          ...logFields(fields),
+          ...(restarts ? { autoBookRestartedAt: now.toISOString() } : {}),
+          ...(idempotencyId !== undefined ? { idempotencyId, requestSha256: sha } : {}),
+        },
       });
-      return { rule: toView(updated), changed: true };
+      return { rule: toView(updated), changed: true, replayed: false };
     }),
   );
 }
@@ -316,7 +388,7 @@ export async function archiveBankRule(orgId: string, ruleId: string, actor: stri
       await lockOrganization(tx, orgId);
       await assertAccountingEnabledWithinTx(tx, orgId);
       const before = await loadRuleWithinTx(tx, orgId, id);
-      if (before.archived) return { rule: toView(before), changed: false };
+      if (before.archived) return { rule: toView(before), changed: false, replayed: false };
       // Archiviert = aus: trifft nie wieder, Autobuchung ausgeschaltet.
       const updated = await tx.bankRule.update({
         where: { id },
@@ -332,7 +404,7 @@ export async function archiveBankRule(orgId: string, ruleId: string, actor: stri
         at: now,
         diff: { name: before.name, categoryKey: before.categoryKey, autoBookWasOn: before.autoBook },
       });
-      return { rule: toView(updated), changed: true };
+      return { rule: toView(updated), changed: true, replayed: false };
     }),
   );
 }
@@ -354,10 +426,10 @@ export async function setRuleAutoBook(orgId: string, ruleId: string, raw: unknow
       await assertAccountingEnabledWithinTx(tx, orgId);
       const before = await loadRuleWithinTx(tx, orgId, id);
       if (!input.enabled) {
-        if (!before.autoBook) return { rule: toView(before), changed: false };
+        if (!before.autoBook) return { rule: toView(before), changed: false, replayed: false };
         const updated = await tx.bankRule.update({ where: { id }, data: { autoBook: false, autoBookEnabledAt: null, updatedBy: who }, select: RULE_SELECT });
         await appendChangeLog(tx, { orgId, entity: BANK_RULE_ENTITY, entityId: id, action: "AUTOBOOK_OFF", actor: who, at: now, diff: { categoryKey: before.categoryKey } });
-        return { rule: toView(updated), changed: true };
+        return { rule: toView(updated), changed: true, replayed: false };
       }
       if (before.archived || !before.active) throw new AccountingError("AUTOBOOK_NOT_ALLOWED");
       let category: BankCategoryRef;
@@ -388,7 +460,7 @@ export async function setRuleAutoBook(orgId: string, ruleId: string, raw: unknow
         at: now,
         diff: { categoryKey: before.categoryKey, taxCode: before.taxCode, maxCents, enabledAt: now.toISOString(), wasOn: before.autoBook },
       });
-      return { rule: toView(updated), changed: true };
+      return { rule: toView(updated), changed: true, replayed: false };
     }),
   );
 }

@@ -2,12 +2,13 @@
  * Bankregeln: anlegen, ändern (PATCH), archivieren, Autobuchung schalten (nur ohne Belegpflicht), Regelvorschläge mit
  * Trefferprotokoll `SUGGESTED` (einmal), Gegenkonto-IBAN nur als HMAC, Treffer unveränderlich. Testjahr 2464.
  */
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dbInternal, prisma, BankAccountingImmutableError } from "@/lib/db";
 import { AccountingError } from "@/domain/accounting/errors";
 import { NotFoundError } from "@/domain/errors";
 import { bankIbanHash } from "@/domain/bank/suggest";
-import { archiveBankRule, createBankRule, listBankRuleHits, listBankRules, setRuleAutoBook, updateBankRule } from "@/domain/accounting/bank/rules";
+import { archiveBankRule, bankRuleIdFor, createBankRule, listBankRuleHits, listBankRules, setRuleAutoBook, updateBankRule } from "@/domain/accounting/bank/rules";
 import { ruleSuggestions } from "@/domain/accounting/bank/rule-run";
 import { verifyOrgChain } from "@/domain/audit/verify-chain";
 import { TEST_IBANS, mkAccountingTx, mkBankAccountingOrg, type BankAccountingOrg } from "../helpers/bank-accounting";
@@ -144,6 +145,39 @@ describe("Regel ändern", () => {
     expect(u.rule.autoBookEnabledAt?.toISOString()).toBe(LATER.toISOString());
     expect(u.rule.autoBook).toBe(true);
     expect(await code(updateBankRule(o.orgId, r.id, { categoryKey: "BANKGEBUEHREN" }, "tester", opts))).toBe("AUTOBOOK_NOT_ALLOWED");
+  });
+});
+
+describe("Idempotenz", () => {
+  it("Anlegen: Regel-Id je Firma aus dem Schlüssel, gleicher Inhalt -> Replay, anderer Inhalt -> Konflikt, andere Firma unabhängig", async () => {
+    const key = `rule-${randomUUID()}`;
+    const first = await createBankRule(o.orgId, feeRule({ idempotencyKey: key, counterpartyIban: SUPPLIER_IBAN }), "tester", opts);
+    expect(first.replayed).toBe(false);
+    expect(first.id).toBe(bankRuleIdFor(o.orgId, "create", key));
+    const again = await createBankRule(o.orgId, feeRule({ idempotencyKey: key, counterpartyIban: SUPPLIER_IBAN }), "tester", opts);
+    expect(again).toMatchObject({ id: first.id, replayed: true });
+    expect(await dbInternal.bankRule.count({ where: { id: first.id } })).toBe(1);
+    expect((await logsOf(o.orgId, first.id)).map((l) => l.action)).toEqual(["CREATE"]);
+    expect(await code(createBankRule(o.orgId, feeRule({ idempotencyKey: key, counterpartyIban: TEST_IBANS.D }), "tester", opts))).toBe("IDEMPOTENCY_CONFLICT");
+    expect(await code(createBankRule(o.orgId, feeRule({ idempotencyKey: key, priority: 7, counterpartyIban: SUPPLIER_IBAN }), "tester", opts))).toBe("IDEMPOTENCY_CONFLICT");
+    const foreign = await createBankRule(other.orgId, feeRule({ idempotencyKey: key }), "tester", opts);
+    expect(foreign.id).not.toBe(first.id);
+    expect((await logsOf(o.orgId, first.id))[0]!.diffJson).not.toContain(SUPPLIER_DIGITS);
+  });
+
+  it("Ändern: gleiche Änderung erneut -> Replay ohne zweiten Eintrag, andere Änderung oder andere Regel -> Konflikt", async () => {
+    const r = await createBankRule(o.orgId, feeRule(), "tester", opts);
+    const r2 = await createBankRule(o.orgId, feeRule(), "tester", opts);
+    const key = `upd-${randomUUID()}`;
+    const u = await updateBankRule(o.orgId, r.id, { amountMaxCents: 800, idempotencyKey: key }, "tester", opts);
+    expect(u).toMatchObject({ changed: true, replayed: false });
+    // Zwischendurch geändert: die Wiederholung bleibt ein Replay und überschreibt nichts.
+    await updateBankRule(o.orgId, r.id, { amountMaxCents: 900 }, "tester", opts);
+    const again = await updateBankRule(o.orgId, r.id, { amountMaxCents: 800, idempotencyKey: key }, "tester", opts);
+    expect(again).toMatchObject({ replayed: true, rule: { amountMaxCents: 900 } });
+    expect((await logsOf(o.orgId, r.id)).map((l) => l.action)).toEqual(["CREATE", "UPDATE", "UPDATE"]);
+    expect(await code(updateBankRule(o.orgId, r.id, { amountMaxCents: 700, idempotencyKey: key }, "tester", opts))).toBe("IDEMPOTENCY_CONFLICT");
+    expect(await code(updateBankRule(o.orgId, r2.id, { amountMaxCents: 800, idempotencyKey: key }, "tester", opts))).toBe("IDEMPOTENCY_CONFLICT");
   });
 });
 

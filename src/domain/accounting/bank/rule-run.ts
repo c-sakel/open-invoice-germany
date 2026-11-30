@@ -22,6 +22,7 @@ import { describeError } from "@/lib/safe-error";
 import { bankIbanHash, loadMatchContext, suggestionsForPage, type MatchContext, type Suggestion } from "@/domain/bank/suggest";
 import type { SuggestionReason } from "@/domain/bank/match";
 import { autoBookDecision, matchRules, type AutoBookRejection, type RuleForMatch, type RuleTransaction } from "@/domain/bank/rule-match";
+import { AUTO_BOOK_HARD_MAX_CENTS } from "../constants";
 import { AccountingError, type AccountingErrorCode } from "../errors";
 import { bankCategoryUsable, type BankDirection } from "../posting/bank";
 import { assignBankTransaction } from "./assign";
@@ -239,6 +240,22 @@ function outgoingCompetes(row: TxRow, suggestions: readonly Suggestion[], invoic
   return row.direction === "CRDT" && invoices.some((i) => i.currency === row.currency && i.openCents === row.amountCents);
 }
 
+/** Prüfschritt in der Zuordnungs-Transaktion; jede Abweichung seit dem Laden -> RuleChangedError (Rollback, neu entscheiden). */
+async function assertStillAutoBookable(tx: Prisma.TransactionClient, orgId: string, rule: LoadedRule, row: TxRow, direction: BankDirection): Promise<void> {
+  const current = await tx.bankRule.findFirst({
+    where: { id: rule.id, orgId },
+    select: { updatedAt: true, autoBook: true, active: true, archived: true, categoryKey: true, taxCode: true, autoBookMaxCents: true, autoBookEnabledAt: true },
+  });
+  if (!current || current.updatedAt.getTime() !== rule.updatedAt.getTime() || !current.autoBook || !current.active || current.archived) throw new RuleChangedError();
+  if (current.categoryKey !== rule.categoryKey || current.taxCode !== rule.taxCode) throw new RuleChangedError();
+  const limit = current.autoBookMaxCents === null ? 0 : Math.min(current.autoBookMaxCents, AUTO_BOOK_HARD_MAX_CENTS);
+  if (row.amountCents > limit) throw new RuleChangedError();
+  if (current.autoBookEnabledAt === null || row.createdAt.getTime() < current.autoBookEnabledAt.getTime()) throw new RuleChangedError();
+  const ctx = await loadCategoryContext(tx, orgId);
+  const category = ctx.categories.find((k) => k.key === current.categoryKey);
+  if (!category || category.receiptRequired || !bankCategoryUsable(category, ctx.accounts, direction, current.taxCode)) throw new RuleChangedError();
+}
+
 async function decideAndBook(c: Candidate, d: DecisionInputs): Promise<"booked" | "declined" | "stale"> {
   const { orgId } = d;
   const { row } = c;
@@ -279,9 +296,9 @@ async function decideAndBook(c: Candidate, d: DecisionInputs): Promise<"booked" 
         now: d.now,
         createdBy: "scheduler",
         afterAssignWithinTx: async (tx, lines) => {
-          // Unter der Org-Sperre der Zuordnung: Regel unverändert (jede Änderung, Archivierung oder Abschaltung setzt updatedAt).
-          const current = await tx.bankRule.findFirst({ where: { id: rule.id, orgId }, select: { updatedAt: true, autoBook: true, active: true, archived: true } });
-          if (!current || current.updatedAt.getTime() !== rule.updatedAt.getTime() || !current.autoBook || !current.active || current.archived) throw new RuleChangedError();
+          // Unter der Org-Sperre der Zuordnung frisch aus der DB: Regel unverändert und weiter zulässig (an, aktiv, nicht
+          // archiviert, Betrag in der Grenze, Umsatz nach der Aktivierung) und Kategorie weiter nutzbar ohne Belegpflicht.
+          await assertStillAutoBookable(tx, orgId, rule, row, c.direction);
           const assignmentId = lines[0]?.id;
           if (assignmentId === undefined) throw new AccountingError("ASSIGNMENT_STATE");
           await tx.bankRuleHit.create({ data: { orgId, ruleId: rule.id, transactionId: row.id, outcome: "AUTO_BOOKED", assignmentId }, select: { id: true } });
@@ -336,7 +353,9 @@ export async function runAutoBook(orgId: string, options: AutoBookRunOptions = {
       const direction = directionOf(row.direction);
       if (direction === null) continue;
       const rtx = toRuleTx(row);
-      const matches = matchRules(rtx, rules, bankIbanHash(row.counterpartyIban));
+      // Nur Regeln, deren Kategorie zur Richtung des Umsatzes passt (wie die Regelvorschläge); sonst zählte eine
+      // unpassende Regel ohne Richtung als zweite Autoregel bzw. als nicht nutzbare Kategorie.
+      const matches = matchRules(rtx, rules, bankIbanHash(row.counterpartyIban)).filter((r) => ruleUsableFor(r, row, direction, ctx));
       if (matches.some((r) => r.autoBook)) candidates.push({ row, direction, rtx, matches });
       if (candidates.length >= limit - decided) break;
     }

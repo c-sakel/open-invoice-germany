@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { dbInternal } from "@/lib/db";
 import { assignBankTransaction, undoBankAssignment } from "@/domain/accounting/bank/assign";
 import { archiveBankRule, createBankRule, setRuleAutoBook } from "@/domain/accounting/bank/rules";
+import { runAccountingSteps } from "@/domain/scheduler/jobs";
 import { ruleSuggestions, runAutoBook, runAutoBookJob } from "@/domain/accounting/bank/rule-run";
 import { saveIncomingAllocation } from "@/domain/accounting/incoming/allocation";
 import { bookIncomingInvoice } from "@/domain/accounting/incoming/book";
@@ -231,6 +232,88 @@ describe("Autobuchung", () => {
     expect(await dbInternal.journalEntry.count({ where: { orgId: o.orgId, origin: "BANK" } })).toBe(0);
   }, 60_000);
 
+  it("Grenze während des Laufs gesenkt: stale, nichts gebucht; nächster Lauf OVER_LIMIT", async () => {
+    const { o, ruleId } = await setup("Autobuchung Grenze gesenkt");
+    const txId = await fee(o);
+    hooks.beforeDebit = async () => {
+      await setRuleAutoBook(o.orgId, ruleId, { enabled: true, maxCents: 100, confirm: true }, "tester", { now: ENABLED_EARLY });
+    };
+    try {
+      expect(await runAutoBook(o.orgId, { now: NOW })).toEqual({ booked: 0, declined: 0, stale: 1, errors: 0 });
+    } finally {
+      hooks.beforeDebit = null;
+    }
+    expect(await assignmentsOf(txId)).toEqual([]);
+    expect(await hitsOf(txId)).toEqual([]);
+    await runAutoBook(o.orgId, { now: NOW });
+    expect(await hitsOf(txId)).toEqual([{ ruleId, outcome: "AUTO_SKIPPED", reasonCode: "OVER_LIMIT", assignmentId: null }]);
+  }, 60_000);
+
+  it("Kategorie während des Laufs mit Belegpflicht versehen: frisch geprüft, stale; nächster Lauf RECEIPT_REQUIRED", async () => {
+    const { o, ruleId } = await setup("Autobuchung Kategorie geändert");
+    const txId = await fee(o);
+    hooks.beforeDebit = async () => {
+      await dbInternal.bookingCategory.updateMany({ where: { orgId: o.orgId, key: "BANKGEBUEHREN" }, data: { receiptRequired: true } });
+    };
+    try {
+      expect(await runAutoBook(o.orgId, { now: NOW })).toEqual({ booked: 0, declined: 0, stale: 1, errors: 0 });
+    } finally {
+      hooks.beforeDebit = null;
+    }
+    expect(await assignmentsOf(txId)).toEqual([]);
+    expect(await dbInternal.journalEntry.count({ where: { orgId: o.orgId, origin: "BANK" } })).toBe(0);
+    await runAutoBook(o.orgId, { now: NOW });
+    expect(await hitsOf(txId)).toEqual([{ ruleId, outcome: "AUTO_SKIPPED", reasonCode: "RECEIPT_REQUIRED", assignmentId: null }]);
+  }, 60_000);
+
+  it("Kategorie während des Laufs archiviert: die Zuordnung lehnt ab (CATEGORY_UNUSABLE), nichts gebucht", async () => {
+    const { o, ruleId } = await setup("Autobuchung Kategorie archiviert");
+    const txId = await fee(o);
+    hooks.beforeDebit = async () => {
+      await dbInternal.bookingCategory.updateMany({ where: { orgId: o.orgId, key: "BANKGEBUEHREN" }, data: { archived: true } });
+    };
+    try {
+      expect(await runAutoBook(o.orgId, { now: NOW })).toEqual({ booked: 0, declined: 1, stale: 0, errors: 0 });
+    } finally {
+      hooks.beforeDebit = null;
+    }
+    expect(await txState(txId)).toEqual({ status: "OPEN", allocatedCents: 0 });
+    expect(await hitsOf(txId)).toEqual([{ ruleId, outcome: "AUTO_SKIPPED", reasonCode: "CATEGORY_UNUSABLE", assignmentId: null }]);
+  }, 60_000);
+
+  it("Handzuordnung zwischen Laden und Buchen: genau eine Zuordnung, AUTO_SKIPPED BANK_CONFLICT, keine zweite Buchung", async () => {
+    const { o, ruleId } = await setup("Autobuchung Hand dazwischen");
+    const txId = await fee(o);
+    hooks.beforeDebit = async () => {
+      await assignBankTransaction(
+        o.orgId,
+        txId,
+        { expectedAllocatedCents: 0, idempotencyKey: `k-${randomUUID()}`, assignments: [{ target: "CATEGORY", categoryKey: "BANKGEBUEHREN", amountCents: 100 }] },
+        "tester",
+        { now: NOW, createdBy: "user" },
+      );
+    };
+    try {
+      expect(await runAutoBook(o.orgId, { now: NOW })).toEqual({ booked: 0, declined: 1, stale: 0, errors: 0 });
+    } finally {
+      hooks.beforeDebit = null;
+    }
+    const rows = await assignmentsOf(txId);
+    expect(rows).toEqual([expect.objectContaining({ kind: "ASSIGN", amountCents: 100, createdBy: "tester" })]);
+    expect(await txState(txId)).toEqual({ status: "PARTIAL", allocatedCents: 100 });
+    expect(await dbInternal.journalEntry.count({ where: { orgId: o.orgId, origin: "BANK" } })).toBe(1);
+    expect(await hitsOf(txId)).toEqual([{ ruleId, outcome: "AUTO_SKIPPED", reasonCode: "BANK_CONFLICT", assignmentId: null }]);
+  }, 60_000);
+
+  it("Autoregel ohne Richtung mit unpassender Kategorie zählt nicht mit: die passende Regel bucht", async () => {
+    const { o, ruleId } = await setup("Autobuchung Richtung");
+    const income = await createBankRule(o.orgId, { name: "Zinsen breit", textContains: "Kontoführung", categoryKey: "ZINSERTRAG" }, "tester", opts);
+    await setRuleAutoBook(o.orgId, income.id, { enabled: true, maxCents: 1000, confirm: true }, "tester", { now: ENABLED_EARLY });
+    const txId = await fee(o);
+    expect(await runAutoBook(o.orgId, { now: NOW })).toMatchObject({ booked: 1, declined: 0 });
+    expect(await hitsOf(txId)).toEqual([expect.objectContaining({ ruleId, outcome: "AUTO_BOOKED" })]);
+  }, 60_000);
+
   it("Prüfschritt in der Zuordnungs-Transaktion wirft: Buchung, Zuordnung und Umsatz bleiben unverändert", async () => {
     const { o } = await setup("Autobuchung Rollback", { autoBook: false });
     const txId = await fee(o);
@@ -263,4 +346,24 @@ describe("Autobuchung", () => {
     expect(job.orgs).toBeGreaterThanOrEqual(1);
     for (const id of ids) expect((await txState(id)).status).toBe("MATCHED");
   }, 60_000);
+});
+
+describe("Job accounting", () => {
+  it("Buchungslauf und Autobuchung voneinander isoliert, beide im Protokoll", async () => {
+    let autoCalls = 0;
+    const failingPosting = async () => {
+      throw new Error("Buchungslauf kaputt");
+    };
+    const auto = async () => {
+      autoCalls += 1;
+      return { booked: 2 };
+    };
+    await expect(runAccountingSteps(NOW, failingPosting, auto)).rejects.toThrow(/Buchungslauf FEHLER Error: Buchungslauf kaputt; Autobuchung OK \{"booked":2\}/);
+    expect(autoCalls).toBe(1);
+    const failingAuto = async () => {
+      throw new Error("Autobuchung kaputt");
+    };
+    await expect(runAccountingSteps(NOW, async () => ({ posted: 3 }), failingAuto)).rejects.toThrow(/Buchungslauf OK \{"posted":3\}; Autobuchung FEHLER Error: Autobuchung kaputt/);
+    expect(await runAccountingSteps(NOW, async () => ({ posted: 1 }), async () => ({ booked: 0 }))).toEqual({ posted: 1, autoBook: { booked: 0 } });
+  });
 });

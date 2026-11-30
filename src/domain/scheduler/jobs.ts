@@ -21,7 +21,33 @@ import { runExtractionJob } from "@/domain/incoming/extract/job";
 import { runBankFetchJob } from "@/domain/bank-fetch/job";
 import { runAccountingJob } from "@/domain/accounting/posting/runner";
 import { runAutoBookJob } from "@/domain/accounting/bank/rule-run";
+import { describeError } from "@/lib/safe-error";
 import type { SchedulerJob } from "./runner";
+
+type JobStep = (now: Date) => Promise<Record<string, unknown>>;
+type StepOutcome = { ok: true; value: Record<string, unknown> } | { ok: false; error: string };
+
+async function settleStep(label: string, step: JobStep, now: Date): Promise<StepOutcome> {
+  try {
+    return { ok: true, value: await step(now) };
+  } catch (e) {
+    const d = describeError(e);
+    console.error(`scheduler: ${label} fehlgeschlagen`, d);
+    return { ok: false, error: `${d.name}${d.code !== undefined ? ` ${d.code}` : ""}${d.message !== undefined ? `: ${d.message}` : ""}` };
+  }
+}
+
+/**
+ * Job `accounting`: Buchungslauf und danach Autobuchung, voneinander isoliert — ein Fehler des einen verhindert den
+ * anderen nicht. Schlägt einer fehl, endet der Job mit einem Fehler, dessen Text beide Ergebnisse nennt (Protokoll/Alarm).
+ */
+export async function runAccountingSteps(now: Date, posting: JobStep = runAccountingJob, autoBook: JobStep = async (n) => ({ ...(await runAutoBookJob(n)) })): Promise<Record<string, unknown>> {
+  const p = await settleStep("Buchungslauf", posting, now);
+  const a = await settleStep("Autobuchung", autoBook, now);
+  if (p.ok && a.ok) return { ...p.value, autoBook: a.value };
+  const part = (label: string, o: StepOutcome) => (o.ok ? `${label} OK ${JSON.stringify(o.value)}` : `${label} FEHLER ${o.error}`);
+  throw new Error(`${part("Buchungslauf", p)}; ${part("Autobuchung", a)}`);
+}
 
 export const jobs: Record<SchedulerJob, (now: Date) => Promise<Record<string, unknown>>> = {
   fx: (now) => runFxJob(now),
@@ -68,11 +94,7 @@ export const jobs: Record<SchedulerJob, (now: Date) => Promise<Record<string, un
   },
   // Buchungslauf (Outbox -> Journal) nach den Zahlungsaktionen; uebergangene Aufgaben heissen skippedTasks.
   // Danach die Autobuchung der Bankregeln (Standard AUS; nur Firmen mit eingeschalteter Buchhaltung und Autoregel).
-  accounting: async (now) => {
-    const result = await runAccountingJob(now);
-    const autoBook = await runAutoBookJob(now);
-    return { ...result, autoBook };
-  },
+  accounting: (now) => runAccountingSteps(now),
   notifications: async (now) => {
     const result = await runNotificationsJob(now);
     return { ...result };
