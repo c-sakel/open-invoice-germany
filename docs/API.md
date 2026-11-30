@@ -896,7 +896,7 @@ Autobuchung von Regeln und Zuordnung einer IBAN zu einem Geldkonto sind nur in d
 
 ### Anlagen, Auswertungen und Wertabgabe
 
-Vorerfassung, verbindlich ist die Buchführung der Kanzlei: jede Berichtsantwort trägt das Feld `disclaimer`. Alle Pfade verlangen eingeschaltete Buchhaltung (sonst `409` `NOT_ENABLED`). Lesen mit Scope `read`, Schreiben mit Scope `write`; jeder `POST` und `PATCH` verlangt den Header `Idempotency-Key` (8 bis 100 Zeichen aus `A-Za-z0-9_.:-`, sonst `400`), eine Wiederholung liefert das bisherige Ergebnis, derselbe Schlüssel mit anderem Inhalt `409` `IDEMPOTENCY_MISMATCH` bzw. `IDEMPOTENCY_CONFLICT`. Beträge sind Integer-Cent, Tage `JJJJ-MM-TT` (Berliner Tag). Nur in der Oberfläche gibt es: Meldung als übermittelt markieren, USt-Einstellungen je Jahr, ZM-Zeitraum und „Neue Standardkonten übernehmen“ (nicht vorhandene Methoden liefern `405`).
+Vorerfassung, verbindlich ist die Buchführung der Kanzlei: jede Berichtsantwort trägt das Feld `disclaimer`. Alle Pfade außer `GET …/Report/Snapshot` verlangen eingeschaltete Buchhaltung (sonst `409` `NOT_ENABLED`). Lesen mit Scope `read`, Schreiben mit Scope `write`; jeder `POST` und `PATCH` verlangt den Header `Idempotency-Key` (8 bis 100 Zeichen aus `A-Za-z0-9_.:-`, sonst `400`), eine Wiederholung liefert das bisherige Ergebnis, derselbe Schlüssel mit anderem Inhalt `409` `IDEMPOTENCY_MISMATCH` bzw. `IDEMPOTENCY_CONFLICT`. Beträge sind Integer-Cent, Tage `JJJJ-MM-TT` (Berliner Tag). Nur in der Oberfläche gibt es: Meldung als übermittelt markieren, USt-Einstellungen je Jahr, ZM-Zeitraum und „Neue Standardkonten übernehmen“ (nicht vorhandene Methoden liefern `405`).
 
 | Endpunkt | Zweck |
 |---|---|
@@ -904,7 +904,7 @@ Vorerfassung, verbindlich ist die Buchführung der Kanzlei: jede Berichtsantwort
 | `GET /api/v1/Accounting/Report/VatReturn?year&period&formYear` | Werte der Umsatzsteuer-Voranmeldung (`period` `01` bis `12` oder `Q1` bis `Q4`): Kennzahlen, Zeilen mit Formularwert in vollen Euro und Cent, Steuer, Fälligkeit, Hinweise (`ROUNDING_UNVERIFIED`, `IST_TIMING_UNRESOLVED`, `KU_NOT_REPORTED`, …) |
 | `GET /api/v1/Accounting/Report/SpecialPrepayment?year&formYear` | Sondervorauszahlung: anzumelden?, festgesetzter Wert, Vorschlag (ein Elftel), Fälligkeit |
 | `GET /api/v1/Accounting/Report/Zm?year&period` | ZM-Werte je USt-IdNr. und Art (`L`, `S`) in vollen Euro, Klärposten (`ZM_VAT_ID_MISSING`), Warnungen (`ZM_MONTHLY_REQUIRED`), Hinweise je Rechnung |
-| `GET /api/v1/Accounting/Report/Zm/csv?year&period` | die Importdatei für das Portal (`text/csv`, UTF-8 ohne BOM, Dateiname `zm-<Jahr>-<Zeitraum>.csv`); mit Klärposten `400` |
+| `GET /api/v1/Accounting/Report/Zm/csv?year&period` | die Importdatei für das Portal (`text/csv`, UTF-8 ohne BOM, Dateiname `zm-<Jahr>-<Zeitraum>.csv`); mit Klärposten `400`; vor dem Ende des Meldezeitraums und für Kleinunternehmer `409` |
 | `GET /api/v1/Accounting/Report/Summary?year&formYear` | Kurzauswertung: Einnahmen und Ausgaben je Kategorie und Monat, Summe, Vorjahr (keine BWA) |
 | `GET /api/v1/Accounting/Report/Snapshot?kind&year&periodKey` | als übermittelt markierte Meldungen (`kind` `USTVA`, `ZM`, `EUER`, `SVZ`) mit festgehaltenen Werten und Berichtigungskette; nur lesen |
 | `GET /api/v1/Accounting/Report/Deviation?kind&year&periodKey&formYear` | Abweichung der Neuberechnung von der letzten Meldung je Kennzahl, Zeile oder USt-IdNr. („berichtigte Meldung nötig“) |
@@ -918,7 +918,7 @@ Vorerfassung, verbindlich ist die Buchführung der Kanzlei: jede Berichtsantwort
 | `POST /api/v1/Accounting/Depreciation/{eventId}/reverse` | AfA eines Guts und Jahres per Gegenbuchung stornieren (`year`, `reason`), nur bei offenem Dezember |
 | `GET /api/v1/Accounting/AssetRegister?year&formYear` | Anlagenverzeichnis des Jahres mit den Werten der Anlage AVEÜR und dem Verzeichnis der geringwertigen Güter |
 | `GET /api/v1/Accounting/AssetCandidate` | Buchungszeilen von Anlagekäufen ohne Anlagegut |
-| `POST /api/v1/Accounting/Withdrawal` | unentgeltliche Wertabgabe buchen (`categoryKey`, `date`, `netCents`, `reason`); die Steuer wird sofort fällig; `409` `WITHDRAWAL_CATEGORY` bei einer anderen Kategorie |
+| `POST /api/v1/Accounting/Withdrawal` | unentgeltliche Wertabgabe buchen (`categoryKey`, `date`, `netCents`, `reason`); die Steuer wird sofort fällig, bei Kleinunternehmern (§ 19 UStG) entsteht keine Umsatzsteuer; `409` `WITHDRAWAL_CATEGORY` bei einer anderen Kategorie |
 
 Fremde oder unbekannte Kennungen liefern `404`. `GET /api/v1/Accounting/Period` nennt zusätzlich `assetCandidates` (Anlagekäufe ohne Anlagegut je Monat, ein Hinweis, keine Sperre).
 
