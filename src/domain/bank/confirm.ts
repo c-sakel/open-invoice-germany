@@ -5,7 +5,7 @@
  * kein automatisches Buchen und einen Ueberschuss wird nie als Zahlung gebucht.
  */
 import { dbInternal } from "@/lib/db";
-import { lockRow, lockRows } from "@/lib/db-lock";
+import { lockOrganization, lockRow, lockRows } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { logActivity } from "@/domain/activity/log";
 import { NotFoundError } from "@/domain/errors";
@@ -18,6 +18,7 @@ import { reversePaymentWithinTx } from "@/domain/invoice/payment-reversal";
 import { bankConfirmInputSchema, bankConfirmUnambiguousInputSchema, bankIgnoreInputSchema, bankUndoInputSchema } from "@/schemas/bank";
 import { BankAllocationError, BankConflictError } from "./errors";
 import { bankIbanHash, suggestionsForPage } from "./suggest";
+import { assertAllocationInvariantWithinTx } from "@/domain/accounting/bank/invariant";
 import type { Prisma } from "@/generated/prisma/client";
 
 const TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 } as const;
@@ -86,16 +87,20 @@ async function confirmBankMatchInTx(orgId: string, txId: string, raw: unknown, o
 
   return withChangeLogRetry(() =>
     dbInternal.$transaction(async (tx) => {
+      // Sperrreihenfolge: Org -> Umsatz -> Rechnungen (sortiert).
+      await lockOrganization(tx, orgId);
       await lockRow(tx, "BankTransaction", txId, orgId);
       await lockRows(tx, orgId, invoiceIds.map((id) => ({ table: "Invoice" as const, id })));
 
       const bankTx = await tx.bankTransaction.findFirst({
         where: { id: txId, orgId },
-        select: { id: true, status: true, direction: true, amountCents: true, allocatedCents: true, currency: true, bookingDate: true, remittance: true, counterpartyIban: true },
+        select: { id: true, status: true, direction: true, kind: true, amountCents: true, allocatedCents: true, currency: true, bookingDate: true, remittance: true, counterpartyIban: true },
       });
       if (!bankTx) throw new NotFoundError("Bankumsatz nicht gefunden.");
       if (bankTx.allocatedCents !== input.expectedAllocatedCents) throw new BankConflictError();
       if (bankTx.direction !== "CRDT") throw new BankAllocationError("Nur Gutschriften koennen Rechnungen zugeordnet werden.");
+      // Rueckgabe einer eigenen Zahlung ist keine Kundenzahlung (Zuordnung nur als Umbuchung).
+      if (bankTx.kind !== "REGULAR") throw new BankAllocationError("Die Rueckgabe einer eigenen Zahlung kann keiner Rechnung zugeordnet werden.");
       if (bankTx.status !== "OPEN" && bankTx.status !== "PARTIAL") {
         throw new BankAllocationError("Dieser Umsatz kann nicht zugeordnet werden (Status " + bankTx.status + ").");
       }
@@ -150,6 +155,7 @@ async function confirmBankMatchInTx(orgId: string, txId: string, raw: unknown, o
         data: { allocatedCents: allocated, status: allocated >= bankTx.amountCents ? "MATCHED" : "PARTIAL" },
       });
       if (upd.count === 0) throw new BankConflictError();
+      await assertAllocationInvariantWithinTx(tx, orgId, txId, () => new BankConflictError());
 
       const hash = bankIbanHash(bankTx.counterpartyIban);
       const firstInvoice = byId.get(input.allocations[0]!.invoiceId);
@@ -240,6 +246,7 @@ export async function ignoreBankTransaction(orgId: string, txId: string, raw: un
   const input = bankIgnoreInputSchema.parse(raw);
   const now = opts.now ?? new Date();
   return dbInternal.$transaction(async (tx) => {
+    await lockOrganization(tx, orgId);
     await lockRow(tx, "BankTransaction", txId, orgId);
     const bankTx = await loadView(tx, orgId, txId);
     if (bankTx.status !== "OPEN" && bankTx.status !== "PARTIAL" && bankTx.status !== "RETURN") {
@@ -266,6 +273,7 @@ export async function ignoreBankTransaction(orgId: string, txId: string, raw: un
 export async function reopenBankTransaction(orgId: string, txId: string, opts: BankActionOptions): Promise<BankTransactionView> {
   const now = opts.now ?? new Date();
   return dbInternal.$transaction(async (tx) => {
+    await lockOrganization(tx, orgId);
     await lockRow(tx, "BankTransaction", txId, orgId);
     const bankTx = await loadView(tx, orgId, txId);
     const dismissedReturn = bankTx.status === "RETURN_DONE" && bankTx.ignoredReason !== null;
@@ -296,6 +304,7 @@ export async function undoBankMatch(orgId: string, txId: string, raw: unknown, o
   const now = opts.now ?? new Date();
   const done = await withChangeLogRetry(() =>
     dbInternal.$transaction(async (tx) => {
+      await lockOrganization(tx, orgId);
       await lockRow(tx, "BankTransaction", txId, orgId);
       const bankTx = await tx.bankTransaction.findFirst({
         where: { id: txId, orgId },
@@ -319,6 +328,7 @@ export async function undoBankMatch(orgId: string, txId: string, raw: unknown, o
       // reversePaymentWithinTx schreibt Umsatz (allocatedCents/Status) und UNDO-Eintrag fort. Eine Fehlzuordnung wird im
       // Zeitraum der urspruenglichen Zahlung neutralisiert (Datum der Zahlung), nicht im Monat der Korrektur.
       const reversed = await reversePaymentWithinTx(tx, match.paymentId, { reason: input.reason }, { actor: opts.actor, orgId, now, createdBy: opts.createdBy, reversedAt: payment.paidAt });
+      await assertAllocationInvariantWithinTx(tx, orgId, txId, () => new BankConflictError());
       await logActivity(tx, {
         orgId,
         entityType: "BANK_TRANSACTION",
