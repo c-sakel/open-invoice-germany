@@ -264,7 +264,8 @@ describe("Umbuchung ueber Geldtransit", () => {
     const y = await mkAccountingTx(o, { amountCents: 4_100, day: "2462-04-15", direction: "CRDT", accountIban: TEST_IBANS.D });
     const w = await mkAccountingTx(o, { amountCents: 4_100, day: "2462-04-15", direction: "DBIT", accountIban: TEST_IBANS.A });
     await assign(x, 0, [category("UMBUCHUNG", 4_100, { counterpartTransactionId: y })]);
-    expect(await code(assign(y, 0, [category("UMBUCHUNG", 4_100, { counterpartTransactionId: w })]))).toBe("COUNTERPART_INVALID");
+    // Y ist Gegenumsatz der aktiven Umbuchung X: nur deren Gegenseite zulässig (R-E3).
+    expect(await code(assign(y, 0, [category("UMBUCHUNG", 4_100, { counterpartTransactionId: w })]))).toBe("COUNTERPART_RESERVED");
     expect((await getBankTransactionAccounting(o.orgId, y)).counterpartSuggestions.map((s) => s.id)).toEqual([x]);
     // W ist frei, aber Y als Gegenumsatz von W ist schon mit X gepaart.
     expect(await code(assign(w, 0, [category("UMBUCHUNG", 4_100, { counterpartTransactionId: y })]))).toBe("COUNTERPART_INVALID");

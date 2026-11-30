@@ -25,6 +25,7 @@ import { appendChangeLog } from "@/domain/audit";
 import { NotFoundError } from "@/domain/errors";
 import { cashEntrySchema, cashReverseSchema } from "@/schemas/bank-accounting";
 import { AccountingError } from "../errors";
+import { deductsInputTax } from "../tax-code/codes";
 import { cleanJournalText } from "../journal/draft";
 import { reverseJournalEntryWithinTx, writeJournalEntryWithinTx } from "../journal/write";
 import { allocationBlockers, effectiveHeader, INCOMING_DOC_SELECT, INCOMING_ENTITY } from "../incoming/read";
@@ -172,8 +173,26 @@ export async function bookCashEntryWithinTx(tx: Tx, p: BookCashEntryParams): Pro
 
 const RECEIPT_ENTITY_ACTION = "LINK";
 
-/** Beleg für die Verknüpfung prüfen (D6): der Firma, ungebucht, buchbar, EUR, Brutto = Betrag, Belegart passend zur Richtung. */
-export async function assertReceiptLinkableWithinTx(tx: Tx, orgId: string, receiptId: string, direction: CashDirection, amountCents: number): Promise<void> {
+/** Steuer der Zielbuchung für die Eigenbeleg-Prüfung: Steuerschlüssel der geplanten Buchung bzw. die bestehende Buchung. */
+export interface ReceiptBookingTax {
+  /** Steuerschlüssel der noch zu schreibenden Buchung (Kasseneintrag). */
+  taxCode?: string | null;
+  /** Bestehende Geldbuchung (Bankzuordnung, Kasseneintrag): ihre Zeilen werden geprüft. */
+  journalEntryId?: string;
+}
+
+/** Enthält die Buchung abziehbare Vorsteuer (eine Zeile mit Vorsteuer-Schlüssel)? */
+export async function journalHasInputTaxWithinTx(tx: Tx, orgId: string, journalEntryId: string): Promise<boolean> {
+  const lines = await tx.journalLine.findMany({ where: { orgId, entryId: journalEntryId, taxCode: { not: null } }, select: { taxCode: true } });
+  return lines.some((l) => deductsInputTax(l.taxCode));
+}
+
+/**
+ * Beleg für die Verknüpfung prüfen (D6): der Firma, ungebucht, buchbar, EUR, Brutto = Betrag, Belegart passend zur Richtung.
+ * Ein Eigenbeleg (`OWN_RECEIPT`) deckt nie Vorsteuer (§ 15 Abs. 1 Nr. 1 UStG verlangt eine Rechnung): enthält die Zielbuchung
+ * abziehbare Vorsteuer -> `OWN_RECEIPT_INPUT_TAX`.
+ */
+export async function assertReceiptLinkableWithinTx(tx: Tx, orgId: string, receiptId: string, direction: CashDirection, amountCents: number, booking: ReceiptBookingTax = {}): Promise<void> {
   const row = await tx.incomingInvoice.findFirst({ where: { id: receiptId, orgId }, select: INCOMING_DOC_SELECT });
   if (!row) throw new NotFoundError(CASH_RECEIPT_NOT_FOUND);
   const blockers = allocationBlockers(true, row);
@@ -183,6 +202,10 @@ export async function assertReceiptLinkableWithinTx(tx: Tx, orgId: string, recei
   if (header.grossCents === null || header.grossCents !== amountCents) throw new AccountingError("RECEIPT_AMOUNT_MISMATCH");
   // Ausgabe = Rechnung/Quittung/Eigenbeleg, Einnahme = Gutschrift des Lieferanten.
   if ((row.docType === "CREDIT_NOTE") !== (direction === "IN")) throw new AccountingError("VALIDATION");
+  if (row.docType === "OWN_RECEIPT") {
+    if (deductsInputTax(booking.taxCode)) throw new AccountingError("OWN_RECEIPT_INPUT_TAX");
+    if (booking.journalEntryId !== undefined && (await journalHasInputTaxWithinTx(tx, orgId, booking.journalEntryId))) throw new AccountingError("OWN_RECEIPT_INPUT_TAX");
+  }
 }
 
 async function linkReceiptWithinTx(tx: Tx, p: { orgId: string; receiptId: string; journalEntryId: string; cashEntryId: string; actor: string; now: Date }): Promise<void> {
@@ -276,7 +299,12 @@ export async function addCashEntry(orgId: string, raw: unknown, actor: string, o
 
       if (book.archived) throw new AccountingError("CASH_BOOK_ARCHIVED");
       assertNotFuture(input.date, now);
-      if (input.receiptId !== undefined) await assertReceiptLinkableWithinTx(tx, orgId, input.receiptId, input.direction, input.amountCents);
+      if (input.receiptId !== undefined) {
+        // Steuerschlüssel, mit dem der Eintrag gebucht würde (Eingabe oder Standard der Kategorie): Eigenbeleg nie mit Vorsteuer.
+        const { categories } = await loadCategoryContext(tx, orgId);
+        const taxCode = effectiveTaxCode(categories.find((c) => c.key === input.categoryKey), input.taxCode);
+        await assertReceiptLinkableWithinTx(tx, orgId, input.receiptId, input.direction, input.amountCents, { taxCode });
+      }
 
       const booked = await bookCashEntryWithinTx(tx, {
         orgId,
@@ -373,7 +401,7 @@ export async function reverseCashEntry(orgId: string, raw: unknown, actor: strin
         },
         select: { id: true },
       });
-      const released = await releaseReceiptsWithinTx(tx, orgId, orig.journalEntryId, { actor: who, now, cashEntryId: revId });
+      const released = await releaseReceiptsWithinTx(tx, orgId, orig.journalEntryId, { actor: who, now, mode: "CASH", ref: { cashEntryId: revId } });
       await appendChangeLog(tx, {
         orgId,
         entity: CASH_ENTRY_ENTITY,
@@ -413,11 +441,21 @@ export async function reverseCashEntry(orgId: string, raw: unknown, actor: strin
   );
 }
 
-/** Löst die mit der Buchung verknüpften Belege (D6); liefert deren Ids. */
-export async function releaseReceiptsWithinTx(tx: Tx, orgId: string, journalEntryId: string, log: { actor: string; now: Date; cashEntryId: string }): Promise<string[]> {
-  const linked = await tx.incomingInvoice.findMany({ where: { orgId, bookedEntryId: journalEntryId, bookingMode: "CASH" }, select: { id: true }, orderBy: { id: "asc" } });
+/**
+ * Löst die mit der Buchung verknüpften Belege (D6) des Modus (Kasse: Storno des Eintrags; Bank: Rücknahme der Zuordnung):
+ * Buchungsfelder leeren (`bookedEntryId`, `bookedAt`, `bookedBy`, `bookingMode`), je Beleg ChangeLog `UNLINK` mit Verweis.
+ * Der Aufrufer hat die Belege vorher gesperrt (D12). Liefert die Ids.
+ */
+export async function releaseReceiptsWithinTx(
+  tx: Tx,
+  orgId: string,
+  journalEntryId: string,
+  log: { actor: string; now: Date; mode: "CASH" | "BANK"; ref: { cashEntryId: string } | { assignmentId: string; undoAssignmentId: string } },
+): Promise<string[]> {
+  const linked = await tx.incomingInvoice.findMany({ where: { orgId, bookedEntryId: journalEntryId, bookingMode: log.mode }, select: { id: true }, orderBy: { id: "asc" } });
   for (const l of linked) {
-    await tx.incomingInvoice.updateMany({ where: { id: l.id, orgId, bookedEntryId: journalEntryId }, data: { bookedEntryId: null, bookedAt: null, bookedBy: null, bookingMode: null } });
+    const upd = await tx.incomingInvoice.updateMany({ where: { id: l.id, orgId, bookedEntryId: journalEntryId }, data: { bookedEntryId: null, bookedAt: null, bookedBy: null, bookingMode: null } });
+    if (upd.count !== 1) throw new AccountingError("ASSIGNMENT_STATE");
     await appendChangeLog(tx, {
       orgId,
       entity: INCOMING_ENTITY,
@@ -425,7 +463,7 @@ export async function releaseReceiptsWithinTx(tx: Tx, orgId: string, journalEntr
       action: "UNLINK",
       actor: log.actor,
       at: log.now,
-      diff: { mode: "CASH", cashEntryId: log.cashEntryId, journalEntryId },
+      diff: { mode: log.mode, ...log.ref, journalEntryId },
     });
   }
   return linked.map((l) => l.id);

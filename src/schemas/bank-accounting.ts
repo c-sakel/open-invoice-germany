@@ -232,8 +232,12 @@ export const ownReceiptSchema = z.object({
   amountCents: positiveCents,
   payee: z.string("Empfänger: 1 bis 100 Zeichen").trim().min(1, "Empfänger: 1 bis 100 Zeichen").max(100, "Empfänger: 1 bis 100 Zeichen"),
   reason,
-  categoryKey,
-  taxCode: taxCode.optional(),
+  /**
+   * Zweck des Belegs (erscheint auf dem PDF). Pflicht ohne Verknüpfung; mit Verknüpfung gilt die Kategorie der Buchung
+   * (eine abweichende Angabe lehnt der Dienst ab). Ein Eigenbeleg trägt keinen Steuerschlüssel (nie Vorsteuer, § 15 UStG):
+   * es gibt kein Feld `taxCode` (eine Angabe wird nicht übernommen).
+   */
+  categoryKey: categoryKey.optional(),
   /** Optional sofort verknüpfen: Bankzuordnung (Kategorie) oder Kassenbucheintrag, höchstens eines von beiden (Dienst prüft). */
   assignmentId: id.optional(),
   cashEntryId: id.optional(),

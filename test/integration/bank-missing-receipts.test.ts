@@ -14,7 +14,8 @@ import { archiveRoot } from "@/lib/archive/storage";
 import { AccountingError } from "@/domain/accounting/errors";
 import { NotFoundError } from "@/domain/errors";
 import { assignBankTransaction, undoBankAssignment } from "@/domain/accounting/bank/assign";
-import { countMissingReceipts, createOwnReceipt, linkReceipt, listMissingReceipts, RECEIPT_MISMATCH_HINT } from "@/domain/accounting/bank/receipts";
+import { countMissingReceipts, createOwnReceipt, linkReceipt, listMissingReceipts, RECEIPT_INPUT_TAX_HINT, RECEIPT_MISMATCH_HINT } from "@/domain/accounting/bank/receipts";
+import { saveIncomingAllocation } from "@/domain/accounting/incoming/allocation";
 import { createCashBook } from "@/domain/accounting/cash/book";
 import { addCashEntry, reverseCashEntry } from "@/domain/accounting/cash/entry";
 import { runNotificationsJob } from "@/domain/notifications/job";
@@ -46,9 +47,23 @@ const code = async (p: Promise<unknown>): Promise<string> => {
 };
 
 /** Bankumsatz am Tag und Zuordnung auf eine Kategorie; liefert die Zuordnungs-Id. */
-async function assigned(org: BankAccountingOrg, categoryKey: string, amountCents: number, day: string, direction: "DBIT" | "CRDT" = "DBIT", extra: { counterpartyIban?: string; remittance?: string } = {}): Promise<{ txId: string; assignmentId: string; journalEntryId: string }> {
-  const txId = await mkAccountingTx(org, { amountCents, day, direction, ...extra });
-  const r = await assignBankTransaction(org.orgId, txId, { expectedAllocatedCents: 0, idempotencyKey: key(), assignments: [{ target: "CATEGORY", categoryKey, amountCents }] }, "tester", opts);
+async function assigned(
+  org: BankAccountingOrg,
+  categoryKey: string,
+  amountCents: number,
+  day: string,
+  direction: "DBIT" | "CRDT" = "DBIT",
+  extra: { counterpartyIban?: string; remittance?: string; taxCode?: string } = {},
+): Promise<{ txId: string; assignmentId: string; journalEntryId: string }> {
+  const { taxCode, ...txExtra } = extra;
+  const txId = await mkAccountingTx(org, { amountCents, day, direction, ...txExtra });
+  const r = await assignBankTransaction(
+    org.orgId,
+    txId,
+    { expectedAllocatedCents: 0, idempotencyKey: key(), assignments: [{ target: "CATEGORY", categoryKey, amountCents, ...(taxCode === undefined ? {} : { taxCode }) }] },
+    "tester",
+    opts,
+  );
   const a = r.assignments[0]!;
   return { txId, assignmentId: a.id, journalEntryId: a.journalEntryId ?? "" };
 }
@@ -237,8 +252,18 @@ describe("Beleg verknüpfen", () => {
     const a = await assigned(o, "BUEROBEDARF", 4400, "2466-05-23");
     const r = await receipt(o, 4400, "2466-05-22");
     await linkReceipt(o.orgId, { assignmentId: a.assignmentId, incomingInvoiceId: r, idempotencyKey: key() }, "tester", { now: NOW });
-    await undoBankAssignment(o.orgId, a.txId, { assignmentId: a.assignmentId, reason: "Falsch zugeordnet, Rücknahme", idempotencyKey: key() }, "tester", { now: NOW });
-    expect(await dbInternal.incomingInvoice.findUniqueOrThrow({ where: { id: r }, select: { bookedEntryId: true, bookingMode: true } })).toEqual({ bookedEntryId: null, bookingMode: null });
+    const u = await undoBankAssignment(o.orgId, a.txId, { assignmentId: a.assignmentId, reason: "Falsch zugeordnet, Rücknahme", idempotencyKey: key() }, "tester", { now: NOW });
+    // Wie beim Kassenstorno: alle Buchungsfelder geleert, ChangeLog UNLINK am Beleg mit Verweis auf Zuordnung und Rücknahme.
+    expect(await dbInternal.incomingInvoice.findUniqueOrThrow({ where: { id: r }, select: { bookedEntryId: true, bookingMode: true, bookedAt: true, bookedBy: true } })).toEqual({
+      bookedEntryId: null,
+      bookingMode: null,
+      bookedAt: null,
+      bookedBy: null,
+    });
+    const unlink = await dbInternal.changeLog.findMany({ where: { orgId: o.orgId, entity: "INCOMING_INVOICE", entityId: r, action: "UNLINK" }, select: { diffJson: true } });
+    expect(unlink.map((l) => JSON.parse(l.diffJson))).toEqual([{ mode: "BANK", assignmentId: a.assignmentId, undoAssignmentId: u.undoAssignmentId, journalEntryId: a.journalEntryId }]);
+    const undoLog = await dbInternal.changeLog.findFirstOrThrow({ where: { orgId: o.orgId, entity: "BANK_TRANSACTION", entityId: a.txId, action: "UNDO" }, select: { diffJson: true } });
+    expect(JSON.parse(undoLog.diffJson)).toMatchObject({ unlinkedReceiptIds: [r] });
     expect(await idsOf()).not.toContain(a.assignmentId); // zurückgenommen -> nicht mehr offen
     expect(await code(linkReceipt(o.orgId, { assignmentId: a.assignmentId, incomingInvoiceId: r, idempotencyKey: key() }, "tester", { now: NOW }))).toBe("ASSIGNMENT_STATE");
     const again = await assigned(o, "BUEROBEDARF", 4400, "2466-05-23");
@@ -273,7 +298,7 @@ describe("Eigenbeleg", () => {
   });
 
   it("legt ein PDF write-once ab (SHA-256), OWN_RECEIPT/FORM, Kopfdaten von Hand, verknüpft an die Zuordnung", async () => {
-    const a = await assigned(o, "BUEROBEDARF", 1234, "2466-05-28");
+    const a = await assigned(o, "BUEROBEDARF", 1234, "2466-05-28", "DBIT", { taxCode: "NO_VST" });
     const res = await createOwnReceipt(o.orgId, form({ amountCents: 1234, assignmentId: a.assignmentId, reason: "Kassenbon-GEHEIM verloren" }), "tester", { now: NOW });
     expect(res.replayed).toBe(false);
     expect(res.link).toEqual({ requested: true, linked: true, mode: "BANK", journalEntryId: a.journalEntryId, code: null });
@@ -298,7 +323,7 @@ describe("Eigenbeleg", () => {
   it("ohne Ziel nur ablegen; mit Kasseneintrag verknüpfen; Verknüpfungsfehler getrennt gemeldet", async () => {
     const plain = await createOwnReceipt(o.orgId, form({ amountCents: 555 }), "tester", { now: NOW });
     expect(plain.link).toEqual({ requested: false, linked: false, mode: null, journalEntryId: null, code: null });
-    const e = await addCashEntry(o.orgId, { cashBookId: cashBook, date: "2466-05-28", direction: "OUT", amountCents: 880, categoryKey: "BUEROBEDARF", text: "Bar", idempotencyKey: key() }, "tester", { now: NOW });
+    const e = await addCashEntry(o.orgId, { cashBookId: cashBook, date: "2466-05-28", direction: "OUT", amountCents: 880, categoryKey: "BUEROBEDARF", taxCode: "NO_VST", text: "Bar", idempotencyKey: key() }, "tester", { now: NOW });
     const viaCash = await createOwnReceipt(o.orgId, form({ amountCents: 880, cashEntryId: e.id }), "tester", { now: NOW });
     expect(viaCash.link).toMatchObject({ requested: true, linked: true, mode: "CASH", journalEntryId: e.journalEntryId });
     expect(await dbInternal.incomingInvoice.findUniqueOrThrow({ where: { id: viaCash.incomingInvoiceId }, select: { bookingMode: true } })).toEqual({ bookingMode: "CASH" });
@@ -317,7 +342,7 @@ describe("Eigenbeleg", () => {
     const other1 = await createOwnReceipt(other.orgId, form({ amountCents: 777, idempotencyKey: idem }), "tester", { now: NOW });
     expect(other1.incomingInvoiceId).not.toBe(first.incomingInvoiceId);
     // Wiederholung mit Ziel holt die Verknüpfung nach
-    const a = await assigned(o, "BUEROBEDARF", 777, "2466-05-29");
+    const a = await assigned(o, "BUEROBEDARF", 777, "2466-05-29", "DBIT", { taxCode: "NO_VST" });
     const relink = await createOwnReceipt(o.orgId, form({ amountCents: 777, idempotencyKey: idem, assignmentId: a.assignmentId }), "tester", { now: NOW });
     expect(relink.replayed).toBe(true);
     expect(relink.link).toMatchObject({ linked: true, mode: "BANK" });
@@ -357,6 +382,85 @@ describe("Eigenbeleg", () => {
   });
 });
 
+describe("Eigenbeleg nie mit Vorsteuer (§ 15 Abs. 1 Nr. 1 UStG)", () => {
+  const ownForm = (amountCents: number, target: { assignmentId?: string; cashEntryId?: string } = {}) => ({
+    date: "2466-05-28",
+    amountCents,
+    payee: "Parkautomat Mitte",
+    reason: "Automat ohne Quittung, bar bezahlt",
+    categoryKey: "BUEROBEDARF",
+    idempotencyKey: key(),
+    ...target,
+  });
+  const ownCount = () => dbInternal.incomingInvoice.count({ where: { orgId: o.orgId, docType: "OWN_RECEIPT" } });
+
+  it("Bank: Eigenbeleg an Zuordnung mit Vorsteuer abgelehnt (anlegen und verknüpfen), ohne Vorsteuer erlaubt", async () => {
+    const vst = await assigned(o, "BUEROBEDARF", 11_900, "2466-05-27");
+    const before = await ownCount();
+    await expect(createOwnReceipt(o.orgId, ownForm(11_900, { assignmentId: vst.assignmentId }), "tester", { now: NOW })).rejects.toMatchObject({ code: "OWN_RECEIPT_INPUT_TAX", details: [RECEIPT_INPUT_TAX_HINT] });
+    expect(await ownCount()).toBe(before); // nichts abgelegt
+    const own = await createOwnReceipt(o.orgId, ownForm(11_900), "tester", { now: NOW });
+    await expect(linkReceipt(o.orgId, { assignmentId: vst.assignmentId, incomingInvoiceId: own.incomingInvoiceId, idempotencyKey: key() }, "tester", { now: NOW })).rejects.toMatchObject({
+      code: "OWN_RECEIPT_INPUT_TAX",
+      details: [RECEIPT_INPUT_TAX_HINT],
+    });
+    expect(await dbInternal.incomingInvoice.findUniqueOrThrow({ where: { id: own.incomingInvoiceId }, select: { bookedEntryId: true } })).toEqual({ bookedEntryId: null });
+    expect(await idsOf()).toContain(vst.assignmentId); // weiter „Beleg fehlt“
+    // Eine echte Rechnung darf dieselbe Buchung belegen.
+    const invoice = await receipt(o, 11_900, "2466-05-26");
+    expect((await linkReceipt(o.orgId, { assignmentId: vst.assignmentId, incomingInvoiceId: invoice, idempotencyKey: key() }, "tester", { now: NOW })).replayed).toBe(false);
+    // Ohne Vorsteuer (NO_VST, nicht abziehbar) ist der Eigenbeleg zulässig.
+    for (const taxCode of ["NO_VST", "VST_NICHT_ABZ"]) {
+      const free = await assigned(o, "BUEROBEDARF", 11_900, "2466-05-27", "DBIT", { taxCode });
+      expect((await linkReceipt(o.orgId, { assignmentId: free.assignmentId, incomingInvoiceId: (await createOwnReceipt(o.orgId, ownForm(11_900), "tester", { now: NOW })).incomingInvoiceId, idempotencyKey: key() }, "tester", { now: NOW })).mode).toBe("BANK");
+    }
+  });
+
+  it("Kasse: Eintrag mit Eigenbeleg nur ohne Vorsteuer; Verknüpfen an Eintrag mit Vorsteuer abgelehnt", async () => {
+    const own = await createOwnReceipt(o.orgId, ownForm(2_380), "tester", { now: NOW });
+    const entry = (taxCode?: string, receiptId?: string) =>
+      addCashEntry(
+        o.orgId,
+        { cashBookId: cashBook, date: "2466-05-27", direction: "OUT", amountCents: 2_380, categoryKey: "BUEROBEDARF", ...(taxCode ? { taxCode } : {}), ...(receiptId ? { receiptId } : {}), text: "Bar", idempotencyKey: key() },
+        "tester",
+        { now: NOW },
+      );
+    const seqBefore = await dbInternal.cashEntry.count({ where: { cashBookId: cashBook } });
+    expect(await code(entry(undefined, own.incomingInvoiceId))).toBe("OWN_RECEIPT_INPUT_TAX"); // Standard der Kategorie: VST19
+    expect(await code(entry("VST7", own.incomingInvoiceId))).toBe("OWN_RECEIPT_INPUT_TAX");
+    expect(await dbInternal.cashEntry.count({ where: { cashBookId: cashBook } })).toBe(seqBefore); // nichts gebucht
+    const ok = await entry("NO_VST", own.incomingInvoiceId);
+    expect(ok.receiptId).toBe(own.incomingInvoiceId);
+    // Bestehender Eintrag mit Vorsteuer: Verknüpfen abgelehnt.
+    const withVst = await entry();
+    const own2 = await createOwnReceipt(o.orgId, ownForm(2_380), "tester", { now: NOW });
+    expect(await code(linkReceipt(o.orgId, { cashEntryId: withVst.id, incomingInvoiceId: own2.incomingInvoiceId, idempotencyKey: key() }, "tester", { now: NOW }))).toBe("OWN_RECEIPT_INPUT_TAX");
+    expect(await code(createOwnReceipt(o.orgId, ownForm(2_380, { cashEntryId: withVst.id }), "tester", { now: NOW }))).toBe("OWN_RECEIPT_INPUT_TAX");
+  });
+
+  it("Kontierung eines Eigenbelegs nur mit Schlüsseln ohne Vorsteuer; Kategorie kommt bei Verknüpfung aus der Buchung", async () => {
+    const own = await createOwnReceipt(o.orgId, ownForm(1_190), "tester", { now: NOW });
+    for (const taxCode of ["VST19", "VST7", "RC13B_EU", "IGE19"]) {
+      expect(await code(saveIncomingAllocation(o.orgId, own.incomingInvoiceId, { lines: [{ categoryKey: "BUEROBEDARF", netCents: 1_000, taxCode }] }, "tester", { now: NOW }))).toBe("OWN_RECEIPT_INPUT_TAX");
+    }
+    expect((await saveIncomingAllocation(o.orgId, own.incomingInvoiceId, { lines: [{ categoryKey: "BUEROBEDARF", netCents: 1_190, taxCode: "NO_VST" }] }, "tester", { now: NOW })).lines).toHaveLength(1);
+    // Kategorie aus der Buchung: ohne Angabe übernommen, abweichende Angabe abgelehnt.
+    const free = await assigned(o, "BUEROBEDARF", 1_190, "2466-05-27", "DBIT", { taxCode: "NO_VST" });
+    const { categoryKey: _omit, ...withoutCategory } = ownForm(1_190, { assignmentId: free.assignmentId });
+    void _omit;
+    expect(await code(createOwnReceipt(o.orgId, { ...withoutCategory, categoryKey: "PRIVATENTNAHME" }, "tester", { now: NOW }))).toBe("VALIDATION");
+    const linked = await createOwnReceipt(o.orgId, withoutCategory, "tester", { now: NOW });
+    expect(linked.link).toMatchObject({ linked: true, mode: "BANK" });
+    const log = await dbInternal.changeLog.findFirstOrThrow({ where: { orgId: o.orgId, entity: "INCOMING_INVOICE", entityId: linked.incomingInvoiceId, action: "OWN_RECEIPT" }, select: { diffJson: true } });
+    expect(JSON.parse(log.diffJson)).toMatchObject({ categoryKey: "BUEROBEDARF" });
+    expect(JSON.parse(log.diffJson)).not.toHaveProperty("taxCode");
+    // Ohne Ziel bleibt die Kategorie Pflicht.
+    const { categoryKey: _c, ...noTarget } = ownForm(1_190);
+    void _c;
+    expect(await code(createOwnReceipt(o.orgId, noTarget, "tester", { now: NOW }))).toBe("VALIDATION");
+  });
+});
+
 describe("Benachrichtigung und Kette", () => {
   it("zählt nur Buchungen ab 7 Tagen ohne Beleg; eine Meldung je Tag ohne Beträge und Namen", async () => {
     const n = await mkBankAccountingOrg({ year: 2466, name: "Belegfehlt Meldung" });
@@ -380,6 +484,7 @@ describe("Benachrichtigung und Kette", () => {
     expect(notes[0]!.title).toBe("2 Buchungen ohne Beleg seit mindestens 7 Tagen");
     expect(notes[1]!.title).toContain("3 Buchungen"); // am 02.06. ist auch der 26.05. sieben Tage alt
     for (const note of notes) expect(JSON.stringify(note)).not.toMatch(/99\d\d|Gegenpartei|Muster/);
+    expect(notes.every((x) => x.link === "/buchhaltung/belege-fehlen")).toBe(true);
     expect(notes.map((x) => x.dedupeKey)).toEqual(["RECEIPT_MISSING:2466-06-01", "RECEIPT_MISSING:2466-06-02"]);
   });
 

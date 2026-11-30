@@ -56,6 +56,8 @@ export async function setLedgerIban(orgId: string, raw: unknown, actor: string, 
       });
       if (!account) throw new AccountingError("ACCOUNT_UNKNOWN");
       if (account.archived) throw new AccountingError("ACCOUNT_ARCHIVED");
+      // Geldtransit ist nie ein Bankkonto (sonst liefen Umsätze auf Transit und Umbuchungen wären unmöglich).
+      if (account.systemKey === "TRANSIT") throw new AccountingError("TRANSIT_ACCOUNT");
       if (!(account.kind === "MONEY" || account.systemKey === "BANK") || account.systemKey === "CASH" || account.cashBook !== null) throw new AccountingError("VALIDATION");
       if (account.iban === iban) return { accountNumber, ibanMasked: iban === null ? null : maskIban(iban), changed: false };
 

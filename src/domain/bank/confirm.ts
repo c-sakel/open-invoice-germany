@@ -15,8 +15,10 @@ import { onPaymentChangedKu } from "@/domain/notifications/hooks";
 import { cancelOpenAttemptsAfterCommit } from "@/domain/online-payment/cancel-open";
 import { PaymentError, recordPaymentWithinTx, type PaymentCreatedBy } from "@/domain/invoice/payment";
 import { reversePaymentWithinTx } from "@/domain/invoice/payment-reversal";
-import { bankConfirmInputSchema, bankConfirmUnambiguousInputSchema, bankIgnoreInputSchema, bankUndoInputSchema } from "@/schemas/bank";
-import { BankAllocationError, BankConflictError } from "./errors";
+import { BANK_IGNORE_REASON_LABELS, bankConfirmInputSchema, bankConfirmUnambiguousInputSchema, bankIgnoreInputSchema, bankUndoInputSchema } from "@/schemas/bank";
+import { BankAllocationError, BankConflictError, INVARIANT_TEXT } from "./errors";
+import { appendChangeLog } from "@/domain/audit";
+import { isAccountingEnabled } from "@/domain/accounting/incoming/read";
 import { bankIbanHash, suggestionsForPage } from "./suggest";
 import { assertAllocationInvariantWithinTx } from "@/domain/accounting/bank/invariant";
 import type { Prisma } from "@/generated/prisma/client";
@@ -25,7 +27,12 @@ const TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 } as const;
 const REFERENCE_MAX = 140;
 const UNAMBIGUOUS_MAX = 200;
 /** Dauerhafte Abweichung (kein paralleler Zugriff): erneutes Versuchen hilft nicht. */
-export const INVARIANT_TEXT = "Die zugeordneten Betraege dieses Umsatzes sind unstimmig; der Vorgang wurde nicht gebucht. Bitte den Umsatz pruefen lassen.";
+export { INVARIANT_TEXT } from "./errors";
+/** Fester Text: Ignorieren bei eingeschalteter Buchhaltung ohne Grund-Code. */
+export const IGNORE_REASON_REQUIRED_TEXT = "Bei eingeschalteter Buchhaltung ist ein Grund (Auswahl) und eine Begruendung erforderlich.";
+/** Fester Text: Gegenumsatz einer aktiven Umbuchung (R-E3). */
+export const COUNTERPART_RESERVED_TEXT = "Der Umsatz ist Gegenumsatz einer Umbuchung und kann nur als deren Gegenseite zugeordnet werden.";
+const BANK_TRANSACTION_ENTITY = "BANK_TRANSACTION";
 
 export interface BankActionOptions {
   actor: string;
@@ -106,6 +113,8 @@ async function confirmBankMatchInTx(orgId: string, txId: string, raw: unknown, o
       if (bankTx.status !== "OPEN" && bankTx.status !== "PARTIAL") {
         throw new BankAllocationError("Dieser Umsatz kann nicht zugeordnet werden (Status " + bankTx.status + ").");
       }
+      // Gegenumsatz einer aktiven Umbuchung (R-E3): nie einer Rechnung zuordnen, sonst bliebe der Geldtransit offen.
+      if (await isReservedCounterpart(tx, orgId, txId)) throw new BankAllocationError(COUNTERPART_RESERVED_TEXT);
 
       const invoices = await tx.invoice.findMany({ where: { id: { in: invoiceIds }, orgId }, select: { id: true, currency: true, customerId: true } });
       if (invoices.length !== invoiceIds.length) throw new NotFoundError("Rechnung nicht gefunden.");
@@ -244,61 +253,107 @@ export async function confirmUnambiguous(
   return { confirmed, skipped, truncated, remaining };
 }
 
+/** Verweist eine aktive Bankzuordnung eines anderen Umsatzes auf diesen Umsatz als Gegenumsatz (Umbuchung)? */
+async function isReservedCounterpart(tx: Prisma.TransactionClient, orgId: string, txId: string): Promise<boolean> {
+  const hit = await tx.bankAssignment.findFirst({
+    where: { orgId, kind: "ASSIGN", undoneBy: { is: null }, counterpartTransactionId: txId, transactionId: { not: txId } },
+    select: { id: true },
+  });
+  return hit !== null;
+}
+
+/**
+ * Ignorieren (bzw. Rückbuchung als erledigt markieren). Bei eingeschalteter Buchhaltung (R-E2) Pflicht: fester Grund-Code und
+ * Freitext; der Grund steht in `ignoredReason` („<Grund>: <Freitext>“), im ChangeLog `BANK_TRANSACTION`/`IGNORE` und im
+ * ActivityLog. Ein Gegenumsatz einer aktiven Umbuchung wird nicht ignoriert (R-E3). Ohne Buchhaltung Bestandsverhalten.
+ */
 export async function ignoreBankTransaction(orgId: string, txId: string, raw: unknown, opts: BankActionOptions): Promise<BankTransactionView> {
   const input = bankIgnoreInputSchema.parse(raw);
   const now = opts.now ?? new Date();
-  return dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
-    await lockRow(tx, "BankTransaction", txId, orgId);
-    const bankTx = await loadView(tx, orgId, txId);
-    if (bankTx.status !== "OPEN" && bankTx.status !== "PARTIAL" && bankTx.status !== "RETURN") {
-      throw new BankAllocationError("Nur offene, teilweise zugeordnete oder Rueckbuchungs-Umsaetze koennen ignoriert bzw. erledigt werden.");
-    }
-    const upd = await tx.bankTransaction.updateMany({
-      where: { id: txId, orgId, status: bankTx.status, allocatedCents: bankTx.allocatedCents },
-      data: { status: bankTx.status === "RETURN" ? "RETURN_DONE" : "IGNORED", ignoredReason: input.reason, ignoredBy: opts.actor, ignoredAt: now },
-    });
-    if (upd.count === 0) throw new BankConflictError();
-    await logActivity(tx, {
-      orgId,
-      entityType: "BANK_TRANSACTION",
-      entityId: txId,
-      type: bankTx.status === "RETURN" ? "BANK_RETURN_DISMISSED" : "BANK_TRANSACTION_IGNORED",
-      actor: opts.actor,
-      at: now,
-      data: { reason: input.reason, allocatedCents: bankTx.allocatedCents },
-    });
-    return loadView(tx, orgId, txId);
-  }, TX_OPTIONS);
+  return withChangeLogRetry(() =>
+    dbInternal.$transaction(async (tx) => {
+      await lockOrganization(tx, orgId);
+      await lockRow(tx, "BankTransaction", txId, orgId);
+      const bankTx = await loadView(tx, orgId, txId);
+      if (bankTx.status !== "OPEN" && bankTx.status !== "PARTIAL" && bankTx.status !== "RETURN") {
+        throw new BankAllocationError("Nur offene, teilweise zugeordnete oder Rueckbuchungs-Umsaetze koennen ignoriert bzw. erledigt werden.");
+      }
+      const accounting = await isAccountingEnabled(tx, orgId);
+      const status = bankTx.status === "RETURN" ? "RETURN_DONE" : "IGNORED";
+      // Pflichtgrund nur fürs Ignorieren (der Umsatz bliebe ohne Buchung); eine erledigte Rückbuchung behält den Bestandsweg.
+      if (accounting && status === "IGNORED" && input.reasonCode === undefined) throw new BankAllocationError(IGNORE_REASON_REQUIRED_TEXT);
+      if (accounting && (await isReservedCounterpart(tx, orgId, txId))) throw new BankAllocationError(COUNTERPART_RESERVED_TEXT);
+      const storedReason = accounting && input.reasonCode !== undefined ? `${BANK_IGNORE_REASON_LABELS[input.reasonCode]}: ${input.reason}` : input.reason;
+      const upd = await tx.bankTransaction.updateMany({
+        where: { id: txId, orgId, status: bankTx.status, allocatedCents: bankTx.allocatedCents },
+        data: { status, ignoredReason: storedReason, ignoredBy: opts.actor, ignoredAt: now },
+      });
+      if (upd.count === 0) throw new BankConflictError();
+      if (accounting) {
+        await appendChangeLog(tx, {
+          orgId,
+          entity: BANK_TRANSACTION_ENTITY,
+          entityId: txId,
+          action: "IGNORE",
+          actor: opts.actor,
+          at: now,
+          diff: { previousStatus: bankTx.status, status, reasonCode: input.reasonCode ?? null, reason: input.reason, allocatedCents: bankTx.allocatedCents },
+        });
+      }
+      await logActivity(tx, {
+        orgId,
+        entityType: "BANK_TRANSACTION",
+        entityId: txId,
+        type: bankTx.status === "RETURN" ? "BANK_RETURN_DISMISSED" : "BANK_TRANSACTION_IGNORED",
+        actor: opts.actor,
+        at: now,
+        data: { reason: input.reason, ...(input.reasonCode !== undefined ? { reasonCode: input.reasonCode } : {}), allocatedCents: bankTx.allocatedCents },
+      });
+      return loadView(tx, orgId, txId);
+    }, TX_OPTIONS),
+  );
 }
 
 export async function reopenBankTransaction(orgId: string, txId: string, opts: BankActionOptions): Promise<BankTransactionView> {
   const now = opts.now ?? new Date();
-  return dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
-    await lockRow(tx, "BankTransaction", txId, orgId);
-    const bankTx = await loadView(tx, orgId, txId);
-    const dismissedReturn = bankTx.status === "RETURN_DONE" && bankTx.ignoredReason !== null;
-    if (bankTx.status !== "IGNORED" && !dismissedReturn) {
-      throw new BankAllocationError("Nur ignorierte oder als erledigt markierte Rueckbuchungen koennen wieder geoeffnet werden.");
-    }
-    if (bankTx.allocatedCents !== 0) throw new BankAllocationError("Der Umsatz ist teilweise zugeordnet; zuerst die Zuordnung zuruecknehmen.");
-    const upd = await tx.bankTransaction.updateMany({
-      where: { id: txId, orgId, status: bankTx.status, allocatedCents: 0 },
-      data: { status: dismissedReturn ? "RETURN" : "OPEN", ignoredReason: null, ignoredBy: null, ignoredAt: null },
-    });
-    if (upd.count === 0) throw new BankConflictError();
-    await logActivity(tx, {
-      orgId,
-      entityType: "BANK_TRANSACTION",
-      entityId: txId,
-      type: "BANK_TRANSACTION_REOPENED",
-      actor: opts.actor,
-      at: now,
-      data: {},
-    });
-    return loadView(tx, orgId, txId);
-  }, TX_OPTIONS);
+  return withChangeLogRetry(() =>
+    dbInternal.$transaction(async (tx) => {
+      await lockOrganization(tx, orgId);
+      await lockRow(tx, "BankTransaction", txId, orgId);
+      const bankTx = await loadView(tx, orgId, txId);
+      const dismissedReturn = bankTx.status === "RETURN_DONE" && bankTx.ignoredReason !== null;
+      if (bankTx.status !== "IGNORED" && !dismissedReturn) {
+        throw new BankAllocationError("Nur ignorierte oder als erledigt markierte Rueckbuchungen koennen wieder geoeffnet werden.");
+      }
+      if (bankTx.allocatedCents !== 0) throw new BankAllocationError("Der Umsatz ist teilweise zugeordnet; zuerst die Zuordnung zuruecknehmen.");
+      const upd = await tx.bankTransaction.updateMany({
+        where: { id: txId, orgId, status: bankTx.status, allocatedCents: 0 },
+        data: { status: dismissedReturn ? "RETURN" : "OPEN", ignoredReason: null, ignoredBy: null, ignoredAt: null },
+      });
+      if (upd.count === 0) throw new BankConflictError();
+      if (await isAccountingEnabled(tx, orgId)) {
+        await appendChangeLog(tx, {
+          orgId,
+          entity: BANK_TRANSACTION_ENTITY,
+          entityId: txId,
+          action: "REOPEN",
+          actor: opts.actor,
+          at: now,
+          diff: { previousStatus: bankTx.status, status: dismissedReturn ? "RETURN" : "OPEN" },
+        });
+      }
+      await logActivity(tx, {
+        orgId,
+        entityType: "BANK_TRANSACTION",
+        entityId: txId,
+        type: "BANK_TRANSACTION_REOPENED",
+        actor: opts.actor,
+        at: now,
+        data: {},
+      });
+      return loadView(tx, orgId, txId);
+    }, TX_OPTIONS),
+  );
 }
 
 export async function undoBankMatch(orgId: string, txId: string, raw: unknown, opts: BankActionOptions): Promise<BankTransactionView> {

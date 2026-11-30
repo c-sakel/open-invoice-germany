@@ -1,7 +1,7 @@
 /**
  * Invariante je Bankumsatz: allocatedCents = aktive Zahlungs-Matches (PAYMENT − UNDO) + aktive Zuordnungen (ASSIGN − UNDO).
  * Gemischte Zuordnung Rechnung + Kategorie ohne Doppelbuchung (A5), Rueckgaben eigener Zahlungen nie an Kundenrechnungen,
- * Abweichung -> Rollback mit BANK_CONFLICT. Testjahr 2462.
+ * Abweichung -> Rollback mit BANK_CONFLICT (Zahlungsstorno: PaymentError mit festem Text). Testjahr 2462.
  */
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -12,7 +12,8 @@ import { AccountingError } from "@/domain/accounting/errors";
 import { assignBankTransaction, undoBankAssignment } from "@/domain/accounting/bank/assign";
 import { checkAllocationInvariantWithinTx } from "@/domain/accounting/bank/invariant";
 import { runPostingTasks } from "@/domain/accounting/posting/runner";
-import { BankAllocationError, BankConflictError } from "@/domain/bank/errors";
+import { BankAllocationError, BankConflictError, INVARIANT_TEXT } from "@/domain/bank/errors";
+import { PaymentError } from "@/domain/invoice/payment";
 import { confirmBankMatch, ignoreBankTransaction, undoBankMatch } from "@/domain/bank/confirm";
 import { confirmBankReturn } from "@/domain/bank/return";
 import { reversePayment } from "@/domain/invoice/payment-reversal";
@@ -76,7 +77,7 @@ describe("Invariante", () => {
     const c = await confirmBankMatch(o.orgId, txId, { allocations: [{ invoiceId: inv.id, amountCents: inv.grossCents }], expectedAllocatedCents: 0 }, bankOpts);
     await reversePayment(c.payments[0]!.paymentId, { amountCents: 900, reason: "Teilerstattung" }, { orgId: o.orgId, actor: "tester", now: NOW });
     expect(await invariant(txId)).toMatchObject({ ok: true, matchCents: inv.grossCents - 900 });
-    await ignoreBankTransaction(o.orgId, txId, { reason: "Rest ist Ueberzahlung" }, bankOpts);
+    await ignoreBankTransaction(o.orgId, txId, { reasonCode: "NOT_RELEVANT", reason: "Rest ist Ueberzahlung" }, bankOpts);
     expect(await invariant(txId)).toMatchObject({ ok: true });
   });
 
@@ -137,8 +138,9 @@ describe("Invariante", () => {
     } catch (e) {
       err = e;
     }
-    expect(err).toBeInstanceOf(AccountingError);
-    expect((err as AccountingError).code).toBe("BANK_CONFLICT");
+    // Dauerhafte Abweichung: fester Text ohne „neu laden“, PaymentError (409 in Rechnungsroute, REST, MCP).
+    expect(err).toBeInstanceOf(PaymentError);
+    expect((err as PaymentError).message).toBe(INVARIANT_TEXT);
     expect(await dbInternal.payment.count({ where: { invoiceId: inv.id, kind: "REVERSAL" } })).toBe(0);
     expect(await dbInternal.bankMatch.count({ where: { transactionId: txId, kind: "UNDO" } })).toBe(0);
     expect(await txState(txId)).toMatchObject({ allocatedCents: inv.grossCents + 700 });
