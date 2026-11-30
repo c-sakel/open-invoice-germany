@@ -15,7 +15,7 @@ import { decodeBase64Strict } from "@/domain/bank/base64";
 import { bankSuggestionsForApi } from "@/domain/bank/api";
 import { confirmBankMatch, confirmUnambiguous, ignoreBankTransaction, reopenBankTransaction, undoBankMatch } from "@/domain/bank/confirm";
 import { BankAllocationError, BankConflictError, CamtFormatError } from "@/domain/bank/errors";
-import { BankImportConflictError, BankImportDuplicateError, importBankStatement } from "@/domain/bank/import";
+import { BankImportConflictError, BankImportDuplicateError, BankSupplementNotEnabledError, importBankStatement } from "@/domain/bank/import";
 import { getBankTransaction, listBankImports, listBankTransactions } from "@/domain/bank/list";
 import { confirmBankReturn } from "@/domain/bank/return";
 import {
@@ -46,7 +46,8 @@ const txId = z.string().cuid().describe("Umsatz-ID (aus list_bank_transactions)"
 function bankFailure(ctx: McpToolsContext, e: unknown): Result {
   if (e instanceof z.ZodError) return ctx.fail(`Ungültige Eingabe: ${e.issues.map((i) => i.message).join("; ")}`);
   if (e instanceof CamtFormatError) return ctx.fail(`${e.message} (${e.code})`);
-  if (e instanceof BankImportDuplicateError) return ctx.fail(`${e.message} (ALREADY_IMPORTED, importId ${e.importId})`);
+  if (e instanceof BankImportDuplicateError) return ctx.fail(`${e.message} (ALREADY_IMPORTED, importId ${e.importId}, supplementPossible ${e.supplementPossible})`);
+  if (e instanceof BankSupplementNotEnabledError) return ctx.fail(`${e.message} (SUPPLEMENT_NOT_ENABLED)`);
   if (
     e instanceof BankImportConflictError ||
     e instanceof BankConflictError ||
@@ -77,7 +78,7 @@ export function registerBankTools(server: McpServer, ctx: McpToolsContext): void
         const org = await ctx.requireOrg();
         const input = bankImportInputSchema.parse(args);
         const bytes = decodeBase64Strict(input.contentBase64, MCP_BANK_IMPORT_MAX_BYTES);
-        const result = await importBankStatement(org.id, bytes, { actor: MCP_ACTOR, source: "MCP", fileName: input.fileName, dryRun: input.dryRun });
+        const result = await importBankStatement(org.id, bytes, { actor: MCP_ACTOR, source: "MCP", fileName: input.fileName, dryRun: input.dryRun, mode: input.mode });
         return json(serializeBankImportResult(result));
       } catch (e) {
         return bankFailure(ctx, e);

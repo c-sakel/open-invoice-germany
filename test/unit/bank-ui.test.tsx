@@ -88,6 +88,7 @@ describe("Importergebnis", () => {
     returnCount: 1,
     warnings: ["UNKNOWN_ACCOUNT", "NON_EUR", "RETURNS"],
     duplicateOf: null,
+    supplement: null,
   };
 
   it("zeigt neu, Duplikate, verworfen, Warnungen und Verwerfungsgruende", () => {
@@ -104,7 +105,7 @@ describe("Importergebnis", () => {
   });
 
   it("weist auf eine bereits importierte Datei hin", () => {
-    const html = renderToStaticMarkup(<BankImportResult result={{ ...base, warnings: [], duplicateOf: { importId: "x", importedAt: "2026-11-01T10:00:00.000Z" } }} />);
+    const html = renderToStaticMarkup(<BankImportResult result={{ ...base, warnings: [], duplicateOf: { importId: "x", importedAt: "2026-11-01T10:00:00.000Z", supplementPossible: false } }} />);
     expect(html).toContain("bereits importiert");
   });
 });

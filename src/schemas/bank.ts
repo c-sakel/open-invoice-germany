@@ -25,6 +25,8 @@ export const bankImportInputSchema = z.object({
   contentBase64: z.string().min(1).max(BANK_IMPORT_MAX_BASE64),
   fileName: z.string().trim().max(200).optional(),
   dryRun: z.boolean().default(false),
+  /** SUPPLEMENT = Nachlese (nur bei eingeschalteter Buchhaltung). */
+  mode: z.enum(["NORMAL", "SUPPLEMENT"]).default("NORMAL"),
 });
 export type BankImportInput = z.infer<typeof bankImportInputSchema>;
 
