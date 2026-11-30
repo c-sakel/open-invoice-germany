@@ -4,6 +4,11 @@
  */
 import { ACCOUNTING_ERROR_MESSAGES, type AccountingErrorCode } from "@/domain/accounting/errors";
 import { parseDecimalInput } from "@/lib/money";
+import { berlinDateKey } from "@/lib/berlin-time";
+import { TAX_CODE_LIST, type TaxCode, type TaxCodeValue } from "@/domain/accounting/tax-code/codes";
+import type { ClarifyAction } from "@/domain/accounting/clarify-texts";
+import type { ClarificationItem } from "@/domain/accounting/clarify";
+import type { PeriodView } from "@/domain/accounting/period";
 import type {
   AccountingChart,
   AccountingSetupInput,
@@ -213,4 +218,186 @@ export function buildSetupInput(state: WizardState, gaps: WizardGaps, currentYea
       openingBalances,
     },
   };
+}
+
+/* ---------- Buchungen klären, Perioden, Handbuchung (Phase 24b2) ---------- */
+
+/** Fester Hinweis auf den Seiten der Eingangsbuchhaltung (Spec Abschnitt 8) und der Zeitnähe. */
+export const TIMELINESS_NOTE = "Hinweis zur Zeitnähe (§ 146 Abs. 1 AO): Belege und Buchungsaufgaben sollen zeitnah erledigt werden. Das ist ein Hinweis, keine Sperre.";
+
+export const LEDGER_KIND_LABEL: Readonly<Record<LedgerKind, string>> = {
+  ASSET: "Aktiva / Bestand",
+  LIABILITY: "Passiva / Verbindlichkeit",
+  EQUITY: "Eigenkapital",
+  REVENUE: "Erlös",
+  EXPENSE: "Aufwand",
+  TAX: "Steuer",
+  PRIVATE: "Privat",
+  MONEY: "Geldkonto",
+};
+
+export const MONTH_LABEL: readonly string[] = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+
+export const TAX_CODE_LABEL: Readonly<Record<TaxCodeValue, string>> = {
+  UST19: "Umsatzsteuer 19 %",
+  UST7: "Umsatzsteuer 7 %",
+  UST0_AUSFUHR: "Steuerfreie Ausfuhr",
+  UST0_IGL: "Innergemeinschaftliche Lieferung",
+  UST0_IG_LEISTUNG: "Innergemeinschaftliche Leistung",
+  UST0_13B: "Steuerschuld beim Empfänger (§ 13b)",
+  UST0_NICHT_STEUERBAR: "Nicht steuerbar",
+  UST0_KU: "Kleinunternehmer, ohne Umsatzsteuer",
+  VST19: "Vorsteuer 19 %",
+  VST7: "Vorsteuer 7 %",
+  VST0: "Vorsteuer 0 %",
+  NO_VST: "Ohne Vorsteuer",
+  VST_NICHT_ABZ: "Vorsteuer nicht abziehbar 19 %",
+  VST_NICHT_ABZ7: "Vorsteuer nicht abziehbar 7 %",
+  RC13B_EU: "§ 13b, Leistung aus der EU",
+  RC13B_OTHER: "§ 13b, Leistung aus Drittland/Inland",
+  IGE19: "Innergemeinschaftlicher Erwerb 19 %",
+  IGE7: "Innergemeinschaftlicher Erwerb 7 %",
+  EUST: "Einfuhrumsatzsteuer",
+};
+
+/** Steuerschlüssel für eine Handbuchung: Einnahme (IN) braucht Ausgangsschlüssel, Ausgabe (OUT) Eingangsschlüssel; § 13b, ig. Erwerb und EUSt nur über den Eingangsbeleg. */
+export function taxCodesForFlow(flow: "IN" | "OUT"): TaxCode[] {
+  const side = flow === "OUT" ? "IN" : "OUT";
+  return TAX_CODE_LIST.filter((t) => t.side === side && t.counterAccountKey === null && !t.directAmount);
+}
+
+/** Meldung zu einem Buchhaltungsfehler: feste Texte; nur die Zähler der offenen Aufgaben und die Änderung der Vorschau werden aus den festen Kennungen übernommen. */
+export function accountingErrorMessage(code: AccountingErrorCode, details: readonly string[] = []): string {
+  if (code === "PERIOD_OPEN_TASKS") {
+    let open = 0;
+    let blocked = 0;
+    for (const d of details) {
+      const o = /^OPEN_TASKS:(\d{1,9})$/.exec(d);
+      const b = /^BLOCKED_TASKS:(\d{1,9})$/.exec(d);
+      if (o) open = Number(o[1]);
+      if (b) blocked = Number(b[1]);
+    }
+    if (open + blocked > 0) {
+      return `In der Buchungsperiode gibt es noch ${open} offene und ${blocked} blockierte Buchungsaufgaben. Bitte zuerst unter „Buchungen klären“ erledigen.`;
+    }
+  }
+  if (code === "VALIDATION" && details.includes("PREVIEW_CHANGED")) return "Die vorgeschlagene Buchung hat sich geändert. Bitte die Vorschau erneut ansehen.";
+  return accountingErrorText(code);
+}
+
+/** Storno-Knopf im Journal: Handbuchung/Import, oder Buchung einer von Hand gelösten bzw. bestätigten Aufgabe; nicht bei Gegenbuchungen und bereits stornierten Buchungen. */
+export function canReverseEntry(e: { origin: string; reversesEntryId: string | null; reversedById: string | null }, resolvedByHand: boolean): boolean {
+  if (e.reversesEntryId !== null || e.reversedById !== null) return false;
+  return e.origin === "MANUAL" || e.origin === "IMPORT" || resolvedByHand;
+}
+
+export interface ManualLineRow {
+  account: string;
+  side: "D" | "C";
+  amount: string;
+  taxCode: string;
+}
+
+/** Summenprüfung des Zeileneditors: ungültige oder leere Beträge zählen als 0. */
+export function lineBalance(rows: readonly Pick<ManualLineRow, "side" | "amount">[]): { debitCents: number; creditCents: number; diffCents: number; balanced: boolean } {
+  let debitCents = 0;
+  let creditCents = 0;
+  for (const r of rows) {
+    const c = parseEuroInput(r.amount) ?? 0;
+    if (r.side === "D") debitCents += c;
+    else creditCents += c;
+  }
+  const diffCents = debitCents - creditCents;
+  return { debitCents, creditCents, diffCents, balanced: diffCents === 0 && debitCents > 0 };
+}
+
+export interface ResolveLineInput {
+  accountNumber: number;
+  side: "D" | "C";
+  amountCents: number;
+  taxCode?: string;
+}
+
+export type BuiltResolveLines = { ok: true; lines: ResolveLineInput[] } | { ok: false; error: string };
+
+/** Zeilen des Editors -> Eingabe der Handauflösung. Unvollständige Zeilen ergeben einen deutschen Hinweis; ganz leere Zeilen werden übersprungen. */
+export function buildResolveLines(rows: readonly ManualLineRow[]): BuiltResolveLines {
+  const lines: ResolveLineInput[] = [];
+  for (const r of rows) {
+    if (r.account.trim() === "" && r.amount.trim() === "" && r.taxCode === "") continue;
+    const accountNumber = /^\d{1,8}$/.test(r.account.trim()) ? Number(r.account.trim()) : 0;
+    const amountCents = parseEuroInput(r.amount);
+    if (accountNumber < 1 || amountCents === null || amountCents < 1) return { ok: false, error: "Zeile: Konto (Nummer) und Betrag größer 0 (z. B. 1.234,56) prüfen." };
+    lines.push({ accountNumber, side: r.side, amountCents, ...(r.taxCode !== "" ? { taxCode: r.taxCode } : {}) });
+  }
+  if (lines.length < 2) return { ok: false, error: "Mindestens zwei Zeilen angeben." };
+  const b = lineBalance(rows);
+  if (!b.balanced) return { ok: false, error: "Soll und Haben sind nicht ausgeglichen." };
+  return { ok: true, lines };
+}
+
+export interface ClarifyRowDto {
+  id: string;
+  origin: string;
+  status: string;
+  reasonCode: string | null;
+  reasonText: string | null;
+  hint: string | null;
+  actions: readonly ClarifyAction[];
+  attempts: number;
+  ageDays: number;
+  /** Berliner Tag des Wiederholungszeitpunkts (Wartezeit nach wiederholtem Fehler) oder null. */
+  retryAfter: string | null;
+  source: { kind: "INVOICE" | "PAYMENT"; number: string | null; day: string; amountCents: number } | null;
+}
+
+export function toClarifyRowDto(i: ClarificationItem): ClarifyRowDto {
+  return {
+    id: i.id,
+    origin: i.origin,
+    status: i.status,
+    reasonCode: i.reasonCode,
+    reasonText: i.reasonText,
+    hint: i.hint,
+    actions: i.actions,
+    attempts: i.attempts,
+    ageDays: i.ageDays,
+    retryAfter: i.retryAfter ? berlinDateKey(i.retryAfter) : null,
+    source: i.source ? { kind: i.source.kind, number: i.source.number, day: berlinDateKey(i.source.date), amountCents: i.source.amountCents } : null,
+  };
+}
+
+export interface PeriodRowDto {
+  year: number;
+  month: number;
+  status: "OPEN" | "CLOSED";
+  handedOver: boolean;
+  handedOverDay: string | null;
+  supplementOpen: boolean;
+  reopenReason: string | null;
+  openTasks: number;
+  blockedTasks: number;
+  unbookedDocuments: number;
+}
+
+export function toPeriodRowDto(p: PeriodView): PeriodRowDto {
+  return {
+    year: p.year,
+    month: p.month,
+    status: p.status,
+    handedOver: p.handedOverAt !== null,
+    handedOverDay: p.handedOverAt ? berlinDateKey(p.handedOverAt) : null,
+    supplementOpen: p.supplementOpen,
+    reopenReason: p.reopenReason,
+    openTasks: p.openTasks,
+    blockedTasks: p.blockedTasks,
+    unbookedDocuments: p.unbookedDocuments,
+  };
+}
+
+/** Statuswort eines Monats: Offen, Geschlossen, An Kanzlei übergeben, Nachtrag offen. */
+export function periodStatusLabel(p: Pick<PeriodRowDto, "status" | "handedOver" | "supplementOpen">): string {
+  if (p.supplementOpen) return "Nachtrag offen";
+  if (p.status === "CLOSED") return p.handedOver ? "An Kanzlei übergeben" : "Geschlossen";
+  return "Offen";
 }
