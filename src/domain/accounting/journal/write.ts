@@ -42,6 +42,10 @@ export interface JournalWriteResult {
   originKey: string;
   contentSha256: string;
   totalCents: number;
+  /** Effektives Buchungsdatum (bei Storno aus geschlossener Periode ggf. verschoben). */
+  bookingDate: Date;
+  /** true, wenn das Datum wegen einer geschlossenen Periode verschoben wurde (Hinweis fuer Aufrufer/UI). */
+  shifted: boolean;
 }
 
 interface LineRow extends JournalContentLine {
@@ -110,6 +114,7 @@ async function createEntry(
   lines: LineRow[],
   action: "POST" | "REVERSE",
   opts: JournalWriteOptions,
+  shifted: boolean,
 ): Promise<JournalWriteResult> {
   const contentSha256 = journalContentSha256(head, lines);
   const totalCents = lines.filter((l) => l.side === "D").reduce((sum, l) => sum + l.amountCents, 0);
@@ -138,7 +143,7 @@ async function createEntry(
       ...(head.reversesEntryId !== null ? { reversesEntryId: head.reversesEntryId } : {}),
     },
   });
-  return { id: created.id, fiscalYear: head.fiscalYear, seq: head.seq, originKey: head.originKey, contentSha256, totalCents };
+  return { id: created.id, fiscalYear: head.fiscalYear, seq: head.seq, originKey: head.originKey, contentSha256, totalCents, bookingDate: head.bookingDate, shifted };
 }
 
 /** Schreibt eine Buchung (nur innerhalb einer `dbInternal`-Transaktion). */
@@ -152,7 +157,7 @@ export async function writeJournalEntryWithinTx(
   const actor = cleanActor(opts.actor);
   assertNow(opts.now);
   const v = validateEntryDraft(draft);
-  const { fiscalYear, bookingDate } = await assertBookableWithinTx(tx, orgId, v.bookingDate, "POST");
+  const { fiscalYear, bookingDate } = await assertBookableWithinTx(tx, orgId, v.bookingDate, "POST", { now: opts.now });
 
   const numbers = [...new Set(v.lines.map((l) => l.accountNumber))];
   const accounts = await tx.ledgerAccount.findMany({
@@ -209,7 +214,7 @@ export async function writeJournalEntryWithinTx(
       text: l.text,
     };
   });
-  return createEntry(tx, head, lines, "POST", { actor, now: opts.now });
+  return createEntry(tx, head, lines, "POST", { actor, now: opts.now }, false);
 }
 
 /**
@@ -243,8 +248,8 @@ export async function reverseJournalEntryWithinTx(
   if (orig.reversesEntryId !== null) throw new AccountingError("REVERSAL_OF_REVERSAL");
   if (orig.reversedBy !== null) throw new AccountingError("ALREADY_REVERSED");
 
-  // Effektives Buchungsdatum aus der Buchbarkeitspruefung (heute = Original; Periodenregel dort ergaenzen).
-  const { fiscalYear, bookingDate } = await assertBookableWithinTx(tx, orgId, orig.bookingDate, "REVERSE");
+  // Effektives Buchungsdatum aus der Buchbarkeitspruefung: bei geschlossenem Originalmonat der 1. des aeltesten offenen Folgemonats (`shifted`).
+  const { fiscalYear, bookingDate, shifted } = await assertBookableWithinTx(tx, orgId, orig.bookingDate, "REVERSE", { now: opts.now });
   const originKey = `REV:${orig.id}`;
   const taken = await tx.journalEntry.findUnique({ where: { orgId_originKey: { orgId, originKey } }, select: { id: true } });
   if (taken) throw new AccountingError("ALREADY_REVERSED");
@@ -269,7 +274,7 @@ export async function reverseJournalEntryWithinTx(
     side: l.side === "D" ? "C" : "D",
     vatBaseCents: l.vatBaseCents === null ? null : l.vatBaseCents === 0 ? 0 : -l.vatBaseCents,
   }));
-  return createEntry(tx, head, lines, "REVERSE", { actor, now: opts.now });
+  return createEntry(tx, head, lines, "REVERSE", { actor, now: opts.now }, shifted);
 }
 
 export type JournalExportKind = "LEGACY" | "JOURNAL";
