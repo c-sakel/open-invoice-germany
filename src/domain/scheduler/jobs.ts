@@ -20,6 +20,7 @@ import { runMailboxJob } from "@/domain/mailbox/job";
 import { runExtractionJob } from "@/domain/incoming/extract/job";
 import { runBankFetchJob } from "@/domain/bank-fetch/job";
 import { runAccountingJob } from "@/domain/accounting/posting/runner";
+import { runAutoBookJob } from "@/domain/accounting/bank/rule-run";
 import type { SchedulerJob } from "./runner";
 
 export const jobs: Record<SchedulerJob, (now: Date) => Promise<Record<string, unknown>>> = {
@@ -66,7 +67,12 @@ export const jobs: Record<SchedulerJob, (now: Date) => Promise<Record<string, un
     return { ...rest, skippedRuns: skipped };
   },
   // Buchungslauf (Outbox -> Journal) nach den Zahlungsaktionen; uebergangene Aufgaben heissen skippedTasks.
-  accounting: (now) => runAccountingJob(now),
+  // Danach die Autobuchung der Bankregeln (Standard AUS; nur Firmen mit eingeschalteter Buchhaltung und Autoregel).
+  accounting: async (now) => {
+    const result = await runAccountingJob(now);
+    const autoBook = await runAutoBookJob(now);
+    return { ...result, autoBook };
+  },
   notifications: async (now) => {
     const result = await runNotificationsJob(now);
     return { ...result };
