@@ -13,7 +13,7 @@ import { createFiscalYear } from "@/domain/accounting/fiscal-year";
 import { writeJournalEntryWithinTx } from "@/domain/accounting/journal/write";
 import type { JournalEntryDraft, JournalLineDraft } from "@/domain/accounting/journal/draft";
 import { runPostingTasks } from "@/domain/accounting/posting/runner";
-import { assignBankTransaction } from "@/domain/accounting/bank/assign";
+import { assignBankTransaction, undoBankAssignment } from "@/domain/accounting/bank/assign";
 import { createCashBook } from "@/domain/accounting/cash/book";
 import { addCashEntry } from "@/domain/accounting/cash/entry";
 import type { AllocationLineInput } from "@/schemas/accounting-incoming";
@@ -111,6 +111,16 @@ export function bankCategory(o: ReportTestOrg, iso: string, direction: "CRDT" | 
 /** Bankumsatz (Lastschrift) als Zahlung eines offen gebuchten Eingangsbelegs. */
 export function bankIncomingPayment(o: ReportTestOrg, iso: string, incomingId: string, cents: number): Promise<string> {
   return bankAssigned(o, iso, "DBIT", cents, { expectedAllocatedCents: 0, idempotencyKey: key(), assignments: [{ target: "INCOMING_PAYMENT", incomingInvoiceId: incomingId, amountCents: cents }] });
+}
+
+/** Bankzuordnung einer Kategorie-Buchung zurücknehmen (Generalumkehr); liefert die Id der Stornobuchung. */
+export async function bankUndo(o: ReportTestOrg, entryId: string): Promise<string> {
+  const a = await dbInternal.bankAssignment.findFirst({ where: { orgId: o.orgId, journalEntryId: entryId }, select: { id: true, transactionId: true } });
+  if (!a) throw new Error("Bankzuordnung fehlt");
+  await undoBankAssignment(o.orgId, a.transactionId, { assignmentId: a.id, reason: "Falsche Zuordnung im Test", idempotencyKey: key() }, "tester", { now: o.now });
+  const rev = await dbInternal.journalEntry.findFirst({ where: { orgId: o.orgId, reversesEntryId: entryId }, select: { id: true } });
+  if (!rev) throw new Error("Stornobuchung fehlt");
+  return rev.id;
 }
 
 /** Kassenbuch anlegen. */

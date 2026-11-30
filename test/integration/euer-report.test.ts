@@ -11,6 +11,8 @@ import { createHash } from "node:crypto";
 import { AccountingError } from "@/domain/accounting/errors";
 import { bookWithdrawal } from "@/domain/accounting/withdrawal";
 import { getEuerReport, type EuerReport, type EuerReportLine } from "@/domain/accounting/report/euer/report";
+import { euerReadWindow, loadEuerData } from "@/domain/accounting/report/euer/load";
+import { dbInternal } from "@/lib/db";
 import { REPORT_DISCLAIMER, REPORT_PARTIAL_WARNING } from "@/domain/accounting/report/common";
 import { mkPostingOrg } from "../helpers/posting-fixtures";
 import {
@@ -247,6 +249,69 @@ describe("EÜR-Bericht: Lader, Klärposten, Kopf, Schutz", () => {
     const r = await report(other.orgId, Y);
     expect(r.lines).toEqual([]);
     expect(r.complete).toBe(true);
+  });
+});
+
+describe("EÜR-Bericht: transitive Hülle (Sammelzahlung, Erstattung auf Gutschrift)", () => {
+  let o: ReportTestOrg;
+
+  beforeAll(async () => {
+    o = await mkReportOrg({ year: Y, nextYear: true, now: NOW, name: "EÜR Hülle GmbH" });
+    const inv = (iso: string, net: number, tax: number) =>
+      bookJournal(o, iso, [
+        { accountNumber: 1400, side: "D", amountCents: net + tax },
+        { accountNumber: 8400, side: "C", amountCents: net, taxCode: "UST19" },
+        { accountNumber: 1776, side: "C", amountCents: tax, taxCode: "UST19" },
+      ]);
+    // Sammelzahlung im Vorjahr über zwei Rechnungen (S: 1.000 €, S2: 200 €), Restzahlung 700 € auf S im Folgejahr.
+    const s = await inv(`${Y}-04-01`, 84_034, 15_966);
+    const s2 = await inv(`${Y}-04-02`, 16_807, 3_193);
+    await bookJournal(o, `${Y}-04-20`, [
+      { accountNumber: 1200, side: "D", amountCents: 50_000 },
+      { accountNumber: 1400, side: "C", amountCents: 30_000, settlesEntryId: s },
+      { accountNumber: 1400, side: "C", amountCents: 20_000, settlesEntryId: s2 },
+    ]);
+    await bookJournal(o, `${NEXT}-03-10`, [
+      { accountNumber: 1200, side: "D", amountCents: 70_000 },
+      { accountNumber: 1400, side: "C", amountCents: 70_000, settlesEntryId: s },
+    ]);
+    // Erstattung auf eine Gutschrift im Vorjahr: R 238 € bezahlt, Gutschrift 59,50 €, Erstattung 119 € → offen 59,50 €,
+    // im Folgejahr bezahlt (ohne die Erstattung wäre das eine Überzahlung).
+    const r = await inv(`${Y}-05-01`, 20_000, 3_800);
+    await bookJournal(o, `${Y}-05-10`, [
+      { accountNumber: 1200, side: "D", amountCents: 23_800 },
+      { accountNumber: 1400, side: "C", amountCents: 23_800, settlesEntryId: r },
+    ]);
+    const credit = await bookJournal(o, `${Y}-06-10`, [
+      { accountNumber: 8400, side: "D", amountCents: 5_000, taxCode: "UST19" },
+      { accountNumber: 1776, side: "D", amountCents: 950, taxCode: "UST19" },
+      { accountNumber: 1400, side: "C", amountCents: 5_950, settlesEntryId: r },
+    ]);
+    await bookJournal(o, `${Y}-07-10`, [
+      { accountNumber: 1400, side: "D", amountCents: 11_900, settlesEntryId: credit },
+      { accountNumber: 1200, side: "C", amountCents: 11_900 },
+    ]);
+    await bookJournal(o, `${NEXT}-04-10`, [
+      { accountNumber: 1200, side: "D", amountCents: 5_950 },
+      { accountNumber: 1400, side: "C", amountCents: 5_950, settlesEntryId: r },
+    ]);
+  }, 120_000);
+
+  it("verteilt die Restzahlung nach Sammelzahlung und Erstattung ohne Überzahlung", async () => {
+    const n = await report(o.orgId, NEXT);
+    expect(n.clarifications).toEqual([]);
+    expect(n.complete).toBe(true);
+    // Restzahlung 700 € auf S (Basis 840,34/159,66, Stand nach 300 € = 252,10/47,90): 588,24/111,76; Erstattungsfall 50,00/9,50.
+    expect(form(n, "Z15:ABZ")).toBe(58_824 + 5_000);
+    expect(form(n, "Z17:ABZ")).toBe(11_176 + 950);
+  });
+
+  it("meldet eine erreichte Rundengrenze der Hülle (nicht vollständig)", async () => {
+    const full = await dbInternal.$transaction((tx) => loadEuerData(tx, o.orgId, euerReadWindow(NEXT)));
+    expect(full.closureComplete).toBe(true);
+    const cut = await dbInternal.$transaction((tx) => loadEuerData(tx, o.orgId, euerReadWindow(NEXT), { maxRounds: 1 }));
+    expect(cut.closureComplete).toBe(false);
+    expect(cut.entries.length).toBeLessThan(full.entries.length);
   });
 });
 

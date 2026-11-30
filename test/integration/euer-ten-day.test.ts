@@ -11,7 +11,8 @@ import { AccountingError } from "@/domain/accounting/errors";
 import { NotFoundError } from "@/domain/errors";
 import { getEuerReport, type EuerReport } from "@/domain/accounting/report/euer/report";
 import { decideTenDay, listTenDayCandidates, EUER_YEAR_ENTITY } from "@/domain/accounting/report/euer/ten-day";
-import { bankCategory, bankIncomingPayment, incomingOpen, mkReportOrg, type ReportTestOrg } from "../helpers/accounting-report";
+import { setFiscalYearVat } from "@/domain/accounting/fiscal-year";
+import { bankCategory, bankIncomingPayment, bankUndo, incomingOpen, mkReportOrg, type ReportTestOrg } from "../helpers/accounting-report";
 
 const Y = 2481;
 const NEXT = 2482;
@@ -100,14 +101,14 @@ describe("10-Tage-Regel", () => {
     const replay = await decideTenDay(o.orgId, input, "tester", { now: NOW });
     expect(replay).toMatchObject({ id: c.id, replayed: true });
     expect(await code(() => decideTenDay(o.orgId, { ...input, dueDate: `${NEXT}-01-09` }, "tester", { now: NOW }))).toBe("IDEMPOTENCY_CONFLICT");
-    expect(await code(() => decideTenDay(o.orgId, { ...input, idempotencyKey: k() }, "tester", { now: NOW }))).toBe("VALIDATION");
+    expect(await code(() => decideTenDay(o.orgId, { ...input, idempotencyKey: k() }, "tester", { now: NOW }))).toBe("EUER_DECISION_STATE");
 
     const revokeInput = { journalEntryId: ust, targetYear: Y, dueDate: `${NEXT}-01-10`, decision: "REVOKED" as const, idempotencyKey: k() };
     const r = await decideTenDay(o.orgId, revokeInput, "tester", { now: NOW });
     expect(r).toMatchObject({ decision: "REVOKED", refDecisionId: c.id, targetYear: Y, replayed: false });
     expect(form(await report(o.orgId, Y), "Z59:ABZ")).toBe(0);
     expect(form(await report(o.orgId, NEXT), "Z59:ABZ")).toBe(30_000);
-    expect(await code(() => decideTenDay(o.orgId, { ...revokeInput, idempotencyKey: k() }, "tester", { now: NOW }))).toBe("VALIDATION");
+    expect(await code(() => decideTenDay(o.orgId, { ...revokeInput, idempotencyKey: k() }, "tester", { now: NOW }))).toBe("EUER_DECISION_STATE");
 
     // Append-only: beide Einträge bleiben; ChangeLog ohne Freitext.
     const rows = await dbInternal.euerYearDecision.findMany({ where: { orgId: o.orgId, journalEntryId: ust }, select: { id: true, decision: true, refDecisionId: true } });
@@ -148,5 +149,64 @@ describe("10-Tage-Regel", () => {
     expect(await code(() => decideTenDay(o.orgId, { journalEntryId: ust }, "tester", { now: NOW }))).toBe("VALIDATION");
     expect(await code(() => decideTenDay(o.orgId, { journalEntryId: ust, targetYear: Y, dueDate: `${NEXT}-01-10`, decision: "CONFIRMED", idempotencyKey: k() }, " ", { now: NOW }))).toBe("VALIDATION");
     expect(await code(() => listTenDayCandidates(o.orgId, 1999))).toBe("VALIDATION");
+  });
+});
+
+describe("10-Tage-Regel: Storno, Dauerfristverlängerung, Einnahmenseite", () => {
+  let o: ReportTestOrg;
+  let u1: string;
+  let u2: string;
+  let u3: string;
+  let income: string;
+
+  beforeAll(async () => {
+    o = await mkReportOrg({ year: Y, nextYear: true, now: NOW, name: "Zehn Tage Storno GmbH" });
+    u1 = await bankCategory(o, `${NEXT}-01-07`, "DBIT", 12_300, "UST_ZAHLUNG");
+    u2 = await bankCategory(o, `${NEXT}-01-08`, "DBIT", 4_500, "UST_ZAHLUNG");
+    u3 = await bankCategory(o, `${NEXT}-01-09`, "DBIT", 7_700, "UST_ZAHLUNG");
+    // Regelmäßig wiederkehrende Einnahme (§ 11 Abs. 1 S. 2 EStG): Kategorie im Test als wiederkehrend gekennzeichnet.
+    await dbInternal.bookingCategory.update({ where: { orgId_key: { orgId: o.orgId, key: "EINNAHME_19" } }, data: { recurring: true }, select: { id: true } });
+    income = await bankCategory(o, `${Y}-12-29`, "CRDT", 11_900, "EINNAHME_19");
+  }, 180_000);
+
+  it("lässt den Storno einer bestätigten Zahlung im selben Fenster der Bestätigung folgen", async () => {
+    await decideTenDay(o.orgId, { journalEntryId: u1, targetYear: Y, dueDate: `${NEXT}-01-10`, decision: "CONFIRMED", idempotencyKey: k() }, "tester", { now: NOW });
+    expect(form(await report(o.orgId, Y), "Z59:ABZ")).toBe(12_300);
+    const rev = await bankUndo(o, u1);
+    // Zahlung und Storno im selben Jahr: kein Rest im Vorjahr, keine Minderung im Folgejahr.
+    expect(form(await report(o.orgId, Y), "Z59:ABZ")).toBe(0);
+    expect(form(await report(o.orgId, NEXT), "Z59:ABZ")).toBe(4_500 + 7_700);
+    expect(await code(() => decideTenDay(o.orgId, { journalEntryId: rev, targetYear: Y, dueDate: `${NEXT}-01-10`, decision: "CONFIRMED", idempotencyKey: k() }, "tester", { now: NOW }))).toBe("EUER_DECISION_STATE");
+  });
+
+  it("lehnt die Bestätigung einer stornierten Zahlung ab", async () => {
+    await bankUndo(o, u2);
+    expect(await code(() => decideTenDay(o.orgId, { journalEntryId: u2, targetYear: Y, dueDate: `${NEXT}-01-10`, decision: "CONFIRMED", idempotencyKey: k() }, "tester", { now: NOW }))).toBe("EUER_DECISION_STATE");
+    expect((await listTenDayCandidates(o.orgId, Y)).map((c) => c.entryId)).not.toContain(u2);
+  });
+
+  it("berücksichtigt die Dauerfristverlängerung im Vorschlag der USt-Zahlung", async () => {
+    const sugg = async () => (await listTenDayCandidates(o.orgId, Y)).find((c) => c.entryId === u3)?.suggestion;
+    expect(await sugg()).toEqual({ targetYear: Y, dueDate: `${NEXT}-01-10`, basis: "CATEGORY" });
+    expect((await report(o.orgId, Y)).notices.map((n) => n.code)).toContain("TEN_DAY_OPEN");
+    // Vierteljährlich mit Dauerfrist: 4. Quartal erst am 10.02. fällig → kein Vorschlag, kein Dauerhinweis.
+    await setFiscalYearVat(o.orgId, Y, { vatPeriod: "QUARTER", permanentExtension: true }, "tester", { now: NOW });
+    expect(await sugg()).toEqual({ targetYear: null, dueDate: null, basis: null });
+    expect((await report(o.orgId, Y)).notices.map((n) => n.code)).not.toContain("TEN_DAY_OPEN");
+    // Monatlich mit Dauerfrist: nur die November-Voranmeldung ist am 10.01. fällig.
+    await setFiscalYearVat(o.orgId, Y, { vatPeriod: "MONTH", permanentExtension: true }, "tester", { now: NOW });
+    expect(await sugg()).toEqual({ targetYear: Y, dueDate: `${NEXT}-01-10`, basis: "CATEGORY_NOVEMBER" });
+  });
+
+  it("gilt auch für regelmäßig wiederkehrende Einnahmen", async () => {
+    const c = (await listTenDayCandidates(o.orgId, Y)).find((x) => x.entryId === income);
+    expect(c).toMatchObject({ categoryKeys: ["EINNAHME_19"], amountCents: 11_900, allowedTargetYear: NEXT });
+    expect(c?.suggestion).toEqual({ targetYear: null, dueDate: null, basis: null });
+    expect(form(await report(o.orgId, Y), "Z15:ABZ")).toBe(10_000);
+    await decideTenDay(o.orgId, { journalEntryId: income, targetYear: NEXT, dueDate: `${NEXT}-01-02`, decision: "CONFIRMED", idempotencyKey: k() }, "tester", { now: NOW });
+    expect(form(await report(o.orgId, Y), "Z15:ABZ")).toBe(0);
+    const n = await report(o.orgId, NEXT);
+    expect(form(n, "Z15:ABZ")).toBe(10_000);
+    expect(form(n, "Z17:ABZ")).toBe(1_900);
   });
 });

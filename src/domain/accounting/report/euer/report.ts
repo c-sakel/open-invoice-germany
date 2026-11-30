@@ -34,6 +34,7 @@ export const EUER_NOTICE_CODES = [
   "TEN_DAY_OPEN",
   "PERIOD_BEFORE_START",
   "PERIOD_NOT_ENDED",
+  "LOAD_INCOMPLETE",
 ] as const;
 export type EuerNoticeCode = (typeof EUER_NOTICE_CODES)[number];
 
@@ -46,6 +47,7 @@ export const EUER_NOTICE_TEXT: Readonly<Record<EuerNoticeCode, string>> = {
   TEN_DAY_OPEN: "Zahlungen vom 22.12. bis 10.01. mit wiederkehrender Kategorie: Zuordnung nach der 10-Tage-Regel prüfen und bestätigen.",
   PERIOD_BEFORE_START: "Das Jahr beginnt vor dem Buchführungsbeginn; Zahlungen davor fehlen.",
   PERIOD_NOT_ENDED: "Das Jahr ist noch nicht beendet; die Werte können sich ändern.",
+  LOAD_INCOMPLETE: "Nicht alle verknüpften Zahlungen und Ausgleichsbuchungen konnten geladen werden (Grenze erreicht); die Werte sind unvollständig.",
 };
 
 export interface EuerNotice {
@@ -134,7 +136,7 @@ export interface EuerReport {
   neutral: { amountCents: number; breakdown: EuerBreakdownItem[] };
   clarifications: EuerReportClarification[];
   notices: EuerNotice[];
-  /** true, solange kein Klärposten ≠ 0 ist. */
+  /** true, solange kein Klärposten ≠ 0 ist und die Hülle vollständig geladen wurde. */
   complete: boolean;
   /** Kanonische Werte (Schlüssel nach Zeile und Spalte, Cent) und ihr SHA-256. */
   values: Record<string, number>;
@@ -344,7 +346,9 @@ export async function getEuerReport(orgId: string, raw: EuerReportOptions): Prom
     else if (formYear !== year) notice("FORM_YEAR_DIFFERS");
     if (clarifications.some((c) => c.code === "GWG_YEAR_MISMATCH")) notice("GWG_YEAR");
     const candidates = await tenDayCandidatesWithinTx(tx, orgId, year, data, comp.effects);
-    if (candidates.some((c) => c.decision === null)) notice("TEN_DAY_OPEN");
+    // Nur, wenn ein Verschiebungsvorschlag offen ist (sonst gäbe es keine Abhilfe).
+    if (candidates.some((c) => c.decision === null && c.suggestion.targetYear !== null)) notice("TEN_DAY_OPEN");
+    if (!data.closureComplete) notice("LOAD_INCOMPLETE");
     if (settings.bookkeepingStart !== null && settings.bookkeepingStart.getTime() > berlinMidnight(year, 1, 1).getTime()) notice("PERIOD_BEFORE_START");
     if (now.getTime() < berlinMidnight(year + 1, 1, 1).getTime()) notice("PERIOD_NOT_ENDED");
 
@@ -353,7 +357,7 @@ export async function getEuerReport(orgId: string, raw: EuerReportOptions): Prom
     for (const c of clarifications) values[`K:${c.code}`] = c.amountCents;
 
     const partial = fy.completeness === "PARTIAL";
-    const complete = summary.complete;
+    const complete = summary.complete && data.closureComplete;
     return {
       year,
       formYear,

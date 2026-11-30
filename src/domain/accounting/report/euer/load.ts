@@ -10,6 +10,8 @@
  *   Herkunfts-Id das Original und sein Storno;
  * - alle Buchungen mit einer Zeile, die eine Buchung dieser Gruppe ausgleicht (frühere Zahlungen für den kumulierten
  *   Stand, Gutschriften, Umbuchungen, Stornos von Zahlungen).
+ * Die Ausgleichsbuchungen werden selbst wieder Knoten der Hülle (transitiv bis zur geschlossenen Hülle); Rundengrenze
+ * `EUER_LOAD_MAX_ROUNDS`, bei Überschreitung `closureComplete = false` (Bericht: Klärhinweis, nicht vollständig).
  * Buchungen außerhalb des Fensters wirken nur in anderen Jahren oder über den Stand ihrer Gruppe; spätere geldlose
  * Buchungen ändern das Berichtsjahr nicht (Ruling P3), daher genügt die Hülle.
  *
@@ -40,7 +42,17 @@ export interface EuerActiveDecision {
   createdBy: string;
 }
 
+/** Höchstzahl der Runden der Hülle (Schutz gegen unbegrenzte Ketten von Sammelzahlungen). */
+export const EUER_LOAD_MAX_ROUNDS = 200;
+
+export interface EuerLoadOptions {
+  /** Nur für Tests: abweichende Rundengrenze. */
+  maxRounds?: number;
+}
+
 export interface EuerLoadResult {
+  /** false: Rundengrenze der Hülle erreicht, die Werte können unvollständig sein (Klärhinweis im Bericht). */
+  closureComplete: boolean;
   entries: EuerJournalEntry[];
   byId: Map<string, EuerJournalEntry>;
   /** Aktive (bestätigte, nicht widerrufene) Entscheidungen je Buchung. */
@@ -126,7 +138,8 @@ function toEntry(row: EntryRow, accounts: ReadonlyMap<string, AccountRef>): Euer
 }
 
 /** Lädt die Buchungen für die EÜR (Grundmenge + Hülle) und die aktiven Entscheidungen der 10-Tage-Regel. */
-export async function loadEuerData(tx: Tx, orgId: string, seed: EuerLoadSeed): Promise<EuerLoadResult> {
+export async function loadEuerData(tx: Tx, orgId: string, seed: EuerLoadSeed, options: EuerLoadOptions = {}): Promise<EuerLoadResult> {
+  const maxRounds = options.maxRounds ?? EUER_LOAD_MAX_ROUNDS;
   const accountRows = await tx.ledgerAccount.findMany({ where: { orgId }, select: { id: true, kind: true, systemKey: true } });
   const accounts = new Map<string, AccountRef>(accountRows.map((a) => [a.id, { kind: narrowKind(a.kind), systemKey: a.systemKey }]));
   const byId = new Map<string, EuerJournalEntry>();
@@ -170,10 +183,17 @@ export async function loadEuerData(tx: Tx, orgId: string, seed: EuerLoadSeed): P
   };
   collectTargets(baseEntries);
 
+  let rounds = 0;
+  let closureComplete = true;
   for (;;) {
     const round = [...targets].filter((id) => !grouped.has(id));
     targets.clear();
     if (round.length === 0) break;
+    if (rounds >= maxRounds) {
+      closureComplete = false;
+      break;
+    }
+    rounds += 1;
     for (const id of round) grouped.add(id);
     await fetchByIds(round);
     const roundEntries = present(round);
@@ -205,6 +225,9 @@ export async function loadEuerData(tx: Tx, orgId: string, seed: EuerLoadSeed): P
       for (const r of rows) settlerIds.add(r.entryId);
     }
     await fetchByIds([...settlerIds]);
+    // Transitiv: Ausgleichsbuchungen sind selbst Knoten der Hülle (ihre weiteren Ziele, ihre Gruppe und die Buchungen,
+    // die sie ausgleichen, z. B. Erstattung auf eine Gutschrift, Sammelzahlung über mehrere Rechnungen).
+    for (const id of settlerIds) if (!grouped.has(id)) targets.add(id);
   }
 
   // Aktive Entscheidungen der 10-Tage-Regel.
@@ -219,5 +242,5 @@ export async function loadEuerData(tx: Tx, orgId: string, seed: EuerLoadSeed): P
     for (const r of rows) decisions.set(r.journalEntryId, r);
   }
 
-  return { entries: [...byId.values()], byId, decisions };
+  return { closureComplete, entries: [...byId.values()], byId, decisions };
 }

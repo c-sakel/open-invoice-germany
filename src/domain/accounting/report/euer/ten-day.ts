@@ -4,7 +4,10 @@
  * Vorschlag nur für Geldbuchungen mit Buchungstag 22.12. bis 10.01. (Berliner Kalender), deren direkte oder verteilte
  * Wirkungen eine Kategorie mit „regelmäßig wiederkehrend“ (Stand beim Vorschlag) oder die USt-Zahlung tragen. Das
  * vorgeschlagene Zieljahr kommt aus der Fälligkeit des ausgeglichenen Belegs (Eingangsbeleg: wirksame Fälligkeit,
- * Rechnung: Fälligkeit), sonst bei der USt-Zahlung im Januar aus der Kategorie (Vorjahr, gesetzliche Fälligkeit 10.01.).
+ * Rechnung: Fälligkeit), sonst bei der USt-Zahlung im Januar aus der Kategorie: Vorjahr mit gesetzlicher Fälligkeit 10.01.
+ * (§ 18 Abs. 1 UStG, ohne Verschiebung nach § 108 Abs. 3 AO, BFH X R 2/21) — ohne Dauerfristverlängerung (Dezember bzw.
+ * 4. Quartal); mit Dauerfristverlängerung ist der letzte Zeitraum erst am 10.02. fällig: monatlich bleibt nur die
+ * November-Voranmeldung (Basis CATEGORY_NOVEMBER), vierteljährlich kein Vorschlag; keine Voranmeldung → kein Vorschlag.
  * Nie automatisch: erst die Bestätigung des Bedieners je Buchung (Fälligkeitstag im selben Fenster, Zieljahr = das andere
  * Jahr des Fensters) wirkt; das Zieljahr ersetzt dann das Buchungsjahr für alle EÜR-Wirkungen dieser Buchung.
  *
@@ -73,7 +76,14 @@ export interface TenDaySuggestion {
   targetYear: number | null;
   /** Fälligkeitstag `JJJJ-MM-TT` aus Beleg bzw. Kategorie, sonst null. */
   dueDate: string | null;
-  basis: "DUE_DATE" | "CATEGORY" | null;
+  /** CATEGORY_NOVEMBER: monatlich mit Dauerfristverlängerung, nur die November-Voranmeldung ist am 10.01. fällig. */
+  basis: "DUE_DATE" | "CATEGORY" | "CATEGORY_NOVEMBER" | null;
+}
+
+/** Voranmeldungszeitraum und Dauerfristverlängerung eines Jahres (Geschäftsjahr, sonst Einstellung der Firma). */
+export interface TenDayVatInfo {
+  vatPeriod: "MONTH" | "QUARTER" | "NONE" | null;
+  permanentExtension: boolean;
 }
 
 export interface TenDayDecisionView {
@@ -156,7 +166,7 @@ async function dueDatesOf(tx: Tx, orgId: string, settled: readonly EuerJournalEn
   return due;
 }
 
-function suggestionFor(entry: EuerJournalEntry, categoryKeys: readonly string[], dueDates: readonly Date[]): TenDaySuggestion {
+function suggestionFor(entry: EuerJournalEntry, categoryKeys: readonly string[], dueDates: readonly Date[], vatPrior: TenDayVatInfo | undefined): TenDaySuggestion {
   const bookingYear = berlinParts(entry.bookingDate).year;
   const boundary = tenDayBoundary(entry.bookingDate);
   if (dueDates.length > 0) {
@@ -169,9 +179,15 @@ function suggestionFor(entry: EuerJournalEntry, categoryKeys: readonly string[],
     const shifts = dueBoundary !== null && dueBoundary === boundary && dueYear !== bookingYear;
     return { targetYear: shifts ? dueYear : null, dueDate: first, basis: "DUE_DATE" };
   }
-  if (categoryKeys.includes(VAT_PAYMENT_CATEGORY) && boundary === bookingYear) {
-    // USt-Zahlung im Januar: Vorauszahlung des Vorjahres, gesetzliche Fälligkeit am 10. Tag nach Ablauf (§ 18 Abs. 1 UStG).
-    return { targetYear: bookingYear - 1, dueDate: `${bookingYear}-01-${String(TEN_DAY_WINDOW.endDay).padStart(2, "0")}`, basis: "CATEGORY" };
+  if (categoryKeys.includes(VAT_PAYMENT_CATEGORY) && boundary === bookingYear && vatPrior !== undefined) {
+    // USt-Zahlung im Januar: Vorauszahlung des Vorjahres, gesetzliche Fälligkeit am 10. Tag nach Ablauf (§ 18 Abs. 1 UStG);
+    // mit Dauerfristverlängerung (§ 46 UStDV) einen Monat später.
+    const due = `${bookingYear}-01-${String(TEN_DAY_WINDOW.endDay).padStart(2, "0")}`;
+    const { vatPeriod, permanentExtension } = vatPrior;
+    if (vatPeriod === "MONTH" || vatPeriod === "QUARTER") {
+      if (!permanentExtension) return { targetYear: bookingYear - 1, dueDate: due, basis: "CATEGORY" };
+      if (vatPeriod === "MONTH") return { targetYear: bookingYear - 1, dueDate: due, basis: "CATEGORY_NOVEMBER" };
+    }
   }
   return { targetYear: null, dueDate: null, basis: null };
 }
@@ -184,6 +200,8 @@ export interface TenDayCandidatesInput {
   dueDates: ReadonlyMap<string, Date>;
   /** Jahreswechsel der Fenster, die betrachtet werden. */
   boundaries: ReadonlySet<number>;
+  /** Umsatzsteuer-Angaben je Jahr (für den Vorschlag der USt-Zahlung: Jahr vor der Januarzahlung). */
+  vatByYear: ReadonlyMap<number, TenDayVatInfo>;
 }
 
 /** Vorschläge (rein) aus geladenen Buchungen und den Wirkungen des Rechenkerns. */
@@ -224,7 +242,7 @@ export function tenDayCandidatesFrom(input: TenDayCandidatesInput): TenDayCandid
         categoryKeys,
         allowedTargetYear: bookingYear === boundary ? boundary - 1 : boundary,
         window: { from: `${boundary - 1}-12-${TEN_DAY_WINDOW.startDay}`, to: `${boundary}-01-${String(TEN_DAY_WINDOW.endDay).padStart(2, "0")}` },
-        suggestion: suggestionFor(e, categoryKeys, dueDates),
+        suggestion: suggestionFor(e, categoryKeys, dueDates, input.vatByYear.get(bookingYear - 1)),
         decision: active === null ? null : decisionView(active),
       },
     });
@@ -242,7 +260,23 @@ export async function tenDayCandidatesWithinTx(tx: Tx, orgId: string, year: numb
     return s === undefined ? [] : [s];
   });
   const dueDates = await dueDatesOf(tx, orgId, settled);
-  return tenDayCandidatesFrom({ data, effects, qualifying, dueDates, boundaries: new Set([year, year + 1]) });
+  const vatByYear = new Map<number, TenDayVatInfo>();
+  for (const y of [year - 1, year]) vatByYear.set(y, await vatInfoOf(tx, orgId, y));
+  return tenDayCandidatesFrom({ data, effects, qualifying, dueDates, boundaries: new Set([year, year + 1]), vatByYear });
+}
+
+function narrowVatPeriod(v: string | null | undefined): TenDayVatInfo["vatPeriod"] {
+  return v === "MONTH" || v === "QUARTER" || v === "NONE" ? v : null;
+}
+
+/** Zeitraum und Dauerfrist eines Jahres: Geschäftsjahr, sonst Einstellung der Firma (wie die USt-Voranmeldung). */
+async function vatInfoOf(tx: Tx, orgId: string, year: number): Promise<TenDayVatInfo> {
+  const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year } }, select: { vatPeriod: true, permanentExtension: true } });
+  const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { vatPeriod: true, permanentExtension: true } });
+  return {
+    vatPeriod: narrowVatPeriod(fy?.vatPeriod) ?? narrowVatPeriod(settings?.vatPeriod),
+    permanentExtension: fy?.permanentExtension ?? settings?.permanentExtension ?? false,
+  };
 }
 
 async function assertEnabledWithinTx(tx: Tx, orgId: string): Promise<void> {
@@ -319,7 +353,8 @@ function resultOf(row: DecisionRow, replayed: boolean): TenDayDecisionResult {
 
 /**
  * Bestätigt oder widerruft die Jahreszuordnung einer Geldbuchung nach der 10-Tage-Regel.
- * Fehler: VALIDATION (Eingabe, Zieljahr, Storno, Zustand), NotFoundError (Buchung nicht in der Firma),
+ * Fehler: VALIDATION (Eingabe, Zieljahr), EUER_DECISION_STATE (schon bestätigt, Widerruf ohne passende aktive Bestätigung,
+ * Storno- oder stornierte Buchung), NotFoundError (Buchung nicht in der Firma),
  * EUER_DECISION_WINDOW (Buchung keine Zahlung im Fenster, Fälligkeit außerhalb), EUER_DECISION_CATEGORY,
  * FISCAL_YEAR_MISSING (Zieljahr), IDEMPOTENCY_CONFLICT, NOT_SET_UP/NOT_ENABLED.
  */
@@ -367,7 +402,7 @@ export async function decideTenDay(orgId: string, raw: unknown, actor: string, o
       let row: DecisionRow;
       if (input.decision === "REVOKED") {
         // Widerruf nur auf eine aktive Bestätigung derselben Zuordnung.
-        if (!active || active.targetYear !== input.targetYear || active.dueDate.getTime() !== dueDate.getTime()) throw new AccountingError("VALIDATION");
+        if (!active || active.targetYear !== input.targetYear || active.dueDate.getTime() !== dueDate.getTime()) throw new AccountingError("EUER_DECISION_STATE");
         row = await tx.euerYearDecision.create({
           data: {
             id,
@@ -385,7 +420,7 @@ export async function decideTenDay(orgId: string, raw: unknown, actor: string, o
           select: DECISION_SELECT,
         });
       } else {
-        if (entry.reversesEntryId !== null || entry.reversedBy !== null) throw new AccountingError("VALIDATION");
+        if (entry.reversesEntryId !== null || entry.reversedBy !== null) throw new AccountingError("EUER_DECISION_STATE");
         const boundary = tenDayBoundary(entry.bookingDate);
         if (boundary === null) throw new AccountingError("EUER_DECISION_WINDOW");
         if (tenDayBoundary(dueDate) !== boundary) throw new AccountingError("EUER_DECISION_WINDOW");
@@ -395,7 +430,7 @@ export async function decideTenDay(orgId: string, raw: unknown, actor: string, o
         if (loaded === undefined || !isMoneyEntry(loaded)) throw new AccountingError("EUER_DECISION_WINDOW");
         const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year: input.targetYear } }, select: { id: true } });
         if (!fy) throw new AccountingError("FISCAL_YEAR_MISSING");
-        if (active) throw new AccountingError("VALIDATION");
+        if (active) throw new AccountingError("EUER_DECISION_STATE");
         const org = await tx.organization.findUnique({ where: { id: orgId }, select: { smallBusiness: true } });
         const comp = computeEuer({ entries: data.entries, yearDecisions: new Map(), formYear: input.targetYear, smallBusiness: org?.smallBusiness ?? false });
         const categories = categoriesOf(
