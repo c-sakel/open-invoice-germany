@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   assertMethodLimits,
   assertPoolElection,
-  distributePoolYear,
   gwgAmount,
+  poolAssetSchedule,
+  poolAssetSchedules,
   poolSchedule,
-  poolTotalCents,
 } from "@/domain/accounting/asset/pool";
 import { AccountingError } from "@/domain/accounting/errors";
 
@@ -45,94 +45,49 @@ describe("Sammelposten Grenzen", () => {
   });
 });
 
-describe("poolSchedule", () => {
-  it("3 × 333,33: Fünftel kumuliert 200,00/200,00/199,99/200,00/200,00, Σ = 999,99", () => {
-    const s = poolSchedule(99_999, 2026);
-    expect(s).toEqual([
-      { year: 2026, amountCents: 20_000 },
-      { year: 2027, amountCents: 20_000 },
-      { year: 2028, amountCents: 19_999 },
-      { year: 2029, amountCents: 20_000 },
-      { year: 2030, amountCents: 20_000 },
+describe("Sammelposten je Gut kumuliert", () => {
+  it("3 × 333,33: je Gut 66,67/66,66/66,67/66,66/66,67, Pool 200,01/199,98/200,01/199,98/200,01 (Σ 999,99)", () => {
+    const assets = [1, 2, 3].map((number) => ({ number, costCents: 33_333 }));
+    for (const g of poolAssetSchedules(assets, 2026)) {
+      expect(g.years.map((y) => y.amountCents)).toEqual([6_667, 6_666, 6_667, 6_666, 6_667]);
+      expect(sum(g.years.map((y) => y.amountCents))).toBe(33_333);
+    }
+    const pool = poolSchedule(assets, 2026);
+    expect(pool).toEqual([
+      { year: 2026, amountCents: 20_001 },
+      { year: 2027, amountCents: 19_998 },
+      { year: 2028, amountCents: 20_001 },
+      { year: 2029, amountCents: 19_998 },
+      { year: 2030, amountCents: 20_001 },
     ]);
-    expect(sum(s.map((x) => x.amountCents))).toBe(99_999);
+    expect(sum(pool.map((x) => x.amountCents))).toBe(99_999);
   });
-  it("Eigenschaften: Σ = Pool, nie negativ, 5 Jahre", () => {
-    for (const total of [1, 2, 3, 4, 5, 6, 25_001, 99_999, 100_000, 345_677]) {
-      const s = poolSchedule(total, 2026);
+  it("Eigenschaft: Σ je Gut = AK, nie negativ, 5 Jahre ab Poolyear", () => {
+    for (const cost of [1, 2, 3, 4, 5, 6, 25_001, 33_333, 99_999, 100_000]) {
+      const s = poolAssetSchedule(cost, 2026);
       expect(s).toHaveLength(5);
-      expect(sum(s.map((x) => x.amountCents))).toBe(total);
+      expect(sum(s.map((x) => x.amountCents))).toBe(cost);
       s.forEach((x, i) => {
         expect(x.amountCents).toBeGreaterThanOrEqual(0);
         expect(x.year).toBe(2026 + i);
       });
     }
   });
-});
-
-describe("distributePoolYear", () => {
-  const three = [
-    { number: 3, costCents: 33_333 },
-    { number: 1, costCents: 33_333 },
-    { number: 2, costCents: 33_333 },
-  ];
-  it("Σ der Güter = Jahresbetrag, deterministisch nach Anlagennummer", () => {
-    const r = distributePoolYear(19_999, three);
-    expect(sum(r.map((x) => x.amountCents))).toBe(19_999);
-    expect(r.map((x) => x.number)).toEqual([1, 2, 3]);
-    expect(r.map((x) => x.amountCents)).toEqual([6_667, 6_666, 6_666]);
-  });
-  it("Reihenfolge der Eingabe ändert das Ergebnis nicht", () => {
-    const a = distributePoolYear(19_999, three);
-    const b = distributePoolYear(19_999, [...three].reverse());
-    expect(b).toEqual(a);
-  });
-  it("größter Rest zuerst", () => {
-    const r = distributePoolYear(100, [
-      { number: 1, costCents: 30_000 },
-      { number: 2, costCents: 60_000 },
-      { number: 3, costCents: 10_000 },
-    ]);
-    expect(r.map((x) => x.amountCents)).toEqual([30, 60, 10]);
-    const r2 = distributePoolYear(10, [
-      { number: 1, costCents: 26_000 },
-      { number: 2, costCents: 26_000 },
-      { number: 3, costCents: 48_000 },
-    ]);
-    // 2,6 / 2,6 / 4,8 -> Floors 2/2/4, Rest 2: größte Reste 0,8 (Nr. 3) und 0,6 (Nr. 1)
-    expect(r2.map((x) => x.amountCents)).toEqual([3, 2, 5]);
-  });
-  it("stornierte Güter zählen nicht, abgegangene weiter", () => {
-    const r = distributePoolYear(10_000, [
-      { number: 1, costCents: 30_000 },
-      { number: 2, costCents: 30_000, cancelled: true },
-      { number: 3, costCents: 30_000, disposed: true },
-    ]);
-    expect(r.map((x) => x.number)).toEqual([1, 3]);
-    expect(r.map((x) => x.amountCents)).toEqual([5_000, 5_000]);
-    expect(poolTotalCents([{ number: 1, costCents: 30_000 }, { number: 2, costCents: 30_000, cancelled: true }, { number: 3, costCents: 30_000, disposed: true }])).toBe(60_000);
-  });
-  it("kein Gut: Betrag 0 ok, sonst Fehler", () => {
-    expect(distributePoolYear(0, [])).toEqual([]);
-    expect(() => distributePoolYear(5, [])).toThrow(RangeError);
-  });
-  it("Eigenschaft: Summe exakt, nie negativ, Abweichung vom Idealanteil unter 1 Cent", () => {
-    const assets = [
-      { number: 4, costCents: 25_001 },
-      { number: 7, costCents: 99_999 },
-      { number: 9, costCents: 33_333 },
-      { number: 11, costCents: 100_000 },
+  it("Pool = Σ Güter; abgegangene bleiben, stornierte entfallen ganz bzw. ab Stornojahr ohne Umverteilung", () => {
+    const base = [
+      { number: 2, costCents: 30_000 },
+      { number: 1, costCents: 30_000, disposed: true },
     ];
-    const totalCost = sum(assets.map((a) => a.costCents));
-    for (let amount = 0; amount <= 500; amount++) {
-      const r = distributePoolYear(amount, assets);
-      expect(sum(r.map((x) => x.amountCents))).toBe(amount);
-      r.forEach((x, i) => {
-        expect(x.amountCents).toBeGreaterThanOrEqual(0);
-        const ideal = (amount * (assets[i]?.costCents ?? 0)) / totalCost;
-        expect(Math.abs(x.amountCents - ideal)).toBeLessThan(1);
-      });
-    }
+    expect(poolSchedule(base, 2026).map((x) => x.amountCents)).toEqual([12_000, 12_000, 12_000, 12_000, 12_000]);
+    expect(poolSchedule([...base, { number: 3, costCents: 50_000, cancelled: true }], 2026)).toEqual(poolSchedule(base, 2026));
+    const late = poolSchedule([...base, { number: 3, costCents: 50_000, cancelledFromYear: 2028 }], 2026).map((x) => x.amountCents);
+    expect(late).toEqual([22_000, 22_000, 12_000, 12_000, 12_000]);
+    expect(poolAssetSchedules(base, 2026).map((g) => g.number)).toEqual([1, 2]);
+  });
+  it("int4: über 2.147.483.647 Cent -> Fehler", () => {
+    expect(codeOf(() => assertMethodLimits("LINEAR", 2_147_483_648))).toBe("ASSET_LIMIT");
+    expect(codeOf(() => assertMethodLimits("LINEAR", 2_147_483_647))).toBeNull();
+    expect(() => poolAssetSchedule(2_147_483_648, 2026)).toThrow(RangeError);
   });
 });
 

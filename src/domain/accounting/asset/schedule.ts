@@ -6,6 +6,7 @@
  */
 import { berlinYear } from "@/lib/berlin-time";
 import { mulDivRoundHalfUp } from "@/lib/money";
+import { MAX_JOURNAL_CENTS } from "@/domain/accounting/constants";
 import { AccountingError } from "@/domain/accounting/errors";
 import { ASSET_GROUPS, type AssetGroup } from "@/schemas/accounting-report";
 
@@ -47,6 +48,7 @@ function cumulative(basis: number, startIdx: number, months: number, throughIdx:
 
 function build(basisCents: number, start: YearMonth, months: number): DepreciationSchedule {
   assertPositiveInt(basisCents, "Betrag");
+  if (basisCents > MAX_JOURNAL_CENTS) throw new RangeError(`Betrag über der Grenze von ${MAX_JOURNAL_CENTS} Cent: ${basisCents}`);
   assertPositiveInt(months, "Monate");
   const startIdx = monthIndex(start);
   const lastIdx = startIdx + months - 1;
@@ -156,14 +158,16 @@ function eventYear(e: AssetEventFact): number {
 
 /**
  * Gruppensummen für den Anlagenspiegel des Jahres: Beginn (Buchwert 31.12. Vorjahr), Zugänge (Basis im Anschaffungsjahr),
- * AfA des Jahres, Abgänge (Restbuchwert zum Abgang) und Ende. Stornierte Anlagegüter bleiben außen vor.
+ * AfA des Jahres, Abgänge (Restbuchwert zum Abgang) und Ende. Stornierte Anlagegüter zählen erst ab dem Jahr der Stornierung nicht mehr.
  */
 export function aveurGroupTotals(assets: readonly AveurAsset[], year: number): AveurTotals {
   const result = { total: emptyRow() } as AveurTotals;
   for (const g of ASSET_GROUPS) result[g] = emptyRow();
   for (const asset of assets) {
     const active = activeEvents(asset.events);
-    if (active.some((e) => e.kind === "CANCEL")) continue;
+    // Storno schließt das Gut erst ab dem Jahr der Stornierung aus; frühere Jahre zählen weiter.
+    const cancel = active.find((e) => e.kind === "CANCEL");
+    if (cancel && eventYear(cancel) <= year) continue;
     const acqYear = berlinYear(asset.acquisitionDate);
     if (acqYear > year) continue;
     const disposal = active.find((e) => e.kind === "DISPOSAL");

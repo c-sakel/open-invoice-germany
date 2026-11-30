@@ -66,6 +66,14 @@ describe("linearSchedule", () => {
   });
 });
 
+describe("int4", () => {
+  it("Grenze 2.147.483.647 mal 600 Monate rechnet exakt, darüber Fehler", () => {
+    const s = linearSchedule({ costCents: 2_147_483_647, startMonth: { year: 2026, month: 1 }, usefulLifeMonths: 600 });
+    expect(sum(amounts(s))).toBe(2_147_483_647);
+    expect(() => linearSchedule({ costCents: 2_147_483_648, startMonth: { year: 2026, month: 1 }, usefulLifeMonths: 12 })).toThrow(RangeError);
+  });
+});
+
 describe("openingSchedule", () => {
   it("Altbestand 500,00 mit 7 Monaten ab September: Sep–Dez 4/7, Rest 3/7", () => {
     const s = openingSchedule({ bookValueCents: 50_000, startMonth: { year: 2026, month: 9 }, remainingMonths: 7 });
@@ -208,6 +216,19 @@ describe("aveurGroupTotals", () => {
     expect(t.VEHICLE).toEqual({ beginCents: 200_000, additionsCents: 0, afaCents: 50_000, disposalsCents: 150_000, endCents: 0 });
     expect(t.INTANGIBLE).toEqual({ beginCents: 0, additionsCents: 0, afaCents: 0, disposalsCents: 0, endCents: 0 });
     expect(t.total.endCents).toBe(86_667);
+  });
+
+  it("Storno in 2027: Gut zählt 2026 noch, ab 2027 nicht mehr", () => {
+    const cancelled = [
+      {
+        group: "OFFICE" as const,
+        basisCents: 50_000,
+        acquisitionDate: d(2026, 5, 1),
+        events: [{ id: "k", kind: "CANCEL" as const, eventDate: d(2027, 2, 2), year: null, amountCents: 0, reversesEventId: null }],
+      },
+    ];
+    expect(aveurGroupTotals(cancelled, 2026).OFFICE).toEqual({ beginCents: 0, additionsCents: 50_000, afaCents: 0, disposalsCents: 0, endCents: 50_000 });
+    expect(aveurGroupTotals(cancelled, 2027).total).toEqual({ beginCents: 0, additionsCents: 0, afaCents: 0, disposalsCents: 0, endCents: 0 });
   });
 
   it("Ende des Vorjahres = Beginn des Folgejahres; Ende = Buchwert am 31.12.", () => {
