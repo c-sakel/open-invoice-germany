@@ -36,16 +36,25 @@ export interface ElectionFact {
   cancelled?: boolean;
 }
 
+/** Gut, das im Jahr der Poolwahl in den Sammelposten gehört: GWG über 250,00 bzw. linear über 250,00 bis 1.000,00. */
+function poolBound(method: AssetMethod, costCents: number): boolean {
+  if (method === "GWG") return costCents > GWG_REGISTER_MIN_CENTS;
+  if (method === "LINEAR") return costCents > POOL_MIN_EXCL_CENTS && costCents <= POOL_MAX_NET_CENTS;
+  return false;
+}
+
 /**
- * Poolwahl je Wirtschaftsjahr einheitlich: Sammelposten im Jahr sperrt GWG über 250,00 im selben Jahr und umgekehrt.
- * GWG bis 250,00 bleibt in jedem Fall zulässig; stornierte Güter zählen nicht.
+ * Poolwahl je Wirtschaftsjahr einheitlich (§ 6 Abs. 2a S. 5 EStG: für alle Güter des Jahres über 250,00 bis 1.000,00):
+ * Sammelposten im Jahr sperrt GWG über 250,00 und lineare AfA über 250,00 bis 1.000,00 im selben Jahr und umgekehrt.
+ * GWG bis 250,00 und lineare AfA bis 250,00 oder über 1.000,00 bleiben in jedem Fall zulässig; stornierte Güter zählen
+ * nicht. Altbestand gehört nicht in die Wahl (der Aufrufer prüft ihn nicht und gibt ihn nicht mit).
  */
 export function assertPoolElection(year: number, method: AssetMethod, costCents: number, existing: readonly ElectionFact[]): void {
   const sameYear = existing.filter((e) => e.year === year && !e.cancelled);
-  if (method === "POOL" && sameYear.some((e) => e.method === "GWG" && e.costCents > GWG_REGISTER_MIN_CENTS)) {
+  if (method === "POOL" && sameYear.some((e) => poolBound(e.method, e.costCents))) {
     throw new AccountingError("POOL_ELECTION_CONFLICT");
   }
-  if (method === "GWG" && costCents > GWG_REGISTER_MIN_CENTS && sameYear.some((e) => e.method === "POOL")) {
+  if (poolBound(method, costCents) && sameYear.some((e) => e.method === "POOL")) {
     throw new AccountingError("POOL_ELECTION_CONFLICT");
   }
 }

@@ -217,6 +217,21 @@ describe("von Hand und Altbestand", () => {
     expect(await code(createFixedAsset(p.orgId, await manual(p, { method: "POOL", usefulLifeMonths: undefined, costCents: 50_000, ledgerAccountId: acc }), "tester", opts))).toBe("POOL_ELECTION_CONFLICT");
   });
 
+  it("Poolwahl gilt für alle Güter über 250 bis 1.000 EUR des Jahres (§ 6 Abs. 2a S. 5 EStG): auch LINEAR, in beide Richtungen", async () => {
+    const p = await mkBankAccountingOrg({ year: 2477, name: "Anlagen Poolwahl linear" });
+    const acc = await accountId(p.orgId, 485);
+    await createFixedAsset(p.orgId, await manual(p, { method: "POOL", usefulLifeMonths: undefined, costCents: 40_000, ledgerAccountId: acc }), "tester", opts);
+    expect(await code(createFixedAsset(p.orgId, await manual(p, { costCents: 60_000, usefulLifeMonths: 36 }), "tester", opts))).toBe("POOL_ELECTION_CONFLICT");
+    expect(await code(createFixedAsset(p.orgId, await manual(p, { costCents: 120_000, usefulLifeMonths: 36 }), "tester", opts))).toBe("OK");
+    expect(await code(createFixedAsset(p.orgId, await manual(p, { costCents: 20_000, usefulLifeMonths: 36 }), "tester", opts))).toBe("OK");
+
+    const q = await mkBankAccountingOrg({ year: 2477, name: "Anlagen Poolwahl linear zuerst" });
+    expect(await code(createFixedAsset(q.orgId, await manual(q, { costCents: 90_000, usefulLifeMonths: 36 }), "tester", opts))).toBe("OK");
+    expect(await code(createFixedAsset(q.orgId, await manual(q, { method: "POOL", usefulLifeMonths: undefined, costCents: 50_000, ledgerAccountId: await accountId(q.orgId, 485) }), "tester", opts))).toBe(
+      "POOL_ELECTION_CONFLICT",
+    );
+  });
+
   it("Altbestand (Ruling P8): Kauf 05/2024 für 1.200,00, Übernahme 09/2026 mit Restbuchwert 500,00 und 7 Restmonaten", async () => {
     const alt = await setupAccountingOrg({ year: 2027, start: "2026-09-01", enabled: true, name: "Anlagen Altbestand" });
     const altOpts = { now: new Date("2027-06-15T08:00:00.000Z") };

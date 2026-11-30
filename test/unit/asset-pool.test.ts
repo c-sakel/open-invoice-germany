@@ -110,6 +110,18 @@ describe("assertPoolElection", () => {
     expect(codeOf(() => assertPoolElection(2027, "POOL", 40_000, [gwgBig]))).toBeNull();
     expect(codeOf(() => assertPoolElection(2026, "POOL", 40_000, [pool]))).toBeNull();
     expect(codeOf(() => assertPoolElection(2026, "POOL", 40_000, [{ ...gwgBig, cancelled: true }]))).toBeNull();
-    expect(codeOf(() => assertPoolElection(2026, "LINEAR", 40_000, [gwgBig, pool]))).toBeNull();
+    expect(codeOf(() => assertPoolElection(2026, "LINEAR", 40_000, [gwgBig]))).toBeNull();
+    expect(codeOf(() => assertPoolElection(2027, "LINEAR", 40_000, [pool]))).toBeNull();
+  });
+  it("§ 6 Abs. 2a S. 5 EStG: Pool-Jahr sperrt LINEAR über 250,00 bis 1.000,00 und umgekehrt", () => {
+    expect(codeOf(() => assertPoolElection(2026, "LINEAR", 60_000, [pool]))).toBe("POOL_ELECTION_CONFLICT");
+    expect(codeOf(() => assertPoolElection(2026, "LINEAR", 100_000, [pool]))).toBe("POOL_ELECTION_CONFLICT");
+    expect(codeOf(() => assertPoolElection(2026, "POOL", 40_000, [{ year: 2026, method: "LINEAR", costCents: 90_000 }]))).toBe("POOL_ELECTION_CONFLICT");
+  });
+  it("LINEAR bis 250,00 oder über 1.000,00 und stornierte LINEAR-Güter kollidieren nicht", () => {
+    expect(codeOf(() => assertPoolElection(2026, "LINEAR", 25_000, [pool]))).toBeNull();
+    expect(codeOf(() => assertPoolElection(2026, "LINEAR", 100_001, [pool]))).toBeNull();
+    expect(codeOf(() => assertPoolElection(2026, "POOL", 40_000, [{ year: 2026, method: "LINEAR", costCents: 150_000 }]))).toBeNull();
+    expect(codeOf(() => assertPoolElection(2026, "POOL", 40_000, [{ year: 2026, method: "LINEAR", costCents: 90_000, cancelled: true }]))).toBeNull();
   });
 });
