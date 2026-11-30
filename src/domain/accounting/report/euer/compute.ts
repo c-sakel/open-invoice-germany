@@ -1,5 +1,5 @@
 /**
- * EÜR-Rechenkern (rein, aus dem Journal; § 4 Abs. 3, § 11 EStG; Plan 24d D2, Spec 3.6).
+ * EÜR-Rechenkern (rein, aus dem Journal; § 4 Abs. 3, § 11 EStG; Plan 24d D2, Spec 3.6; Rulings P3/P4 des Ledgers).
  *
  * Vorzeichen: Wirkungen sind Haben-positiv (Einnahmen +, Ausgaben −). Geldfluss einer Buchung = Σ Geldzeilen Soll-positiv
  * (Zufluss +). Invariante D2 (g): je Geldbuchung Σ Wirkungen (inkl. neutraler und Klärposten) = Geldfluss.
@@ -7,18 +7,24 @@
  * (a) Geldbuchung = Buchung mit einer Zeile auf einem Konto der Art MONEY. Ihre Zeilen auf Forderungen/Verbindlichkeiten
  *     (Systemschlüssel RECEIVABLES/PAYABLES, „OP-Zeilen“) mit `settlesEntryId` werden auf die Basis der ausgeglichenen
  *     Buchung S verteilt; alle übrigen Nicht-Geld-Zeilen zählen direkt am Buchungstag (Skonto, Kategorie, Steuer, Privat).
- * (b) Basis von S = Nicht-OP-Zeilen von S (ohne eigenen Ausgleichsverweis) plus Zeilen aller geldlosen Buchungen mit
- *     `settlesEntryId` = S (Gutschrift, Ist-Umbuchung, Abschlagsverrechnung), aggregiert je aufgelöstem Ziel
- *     (Zeile + Spalte bzw. EÜR-Schlüssel) und Schlüssel/Kategorie; T = OP-Zeilen derselben Menge.
- * (c) Verteilung kumuliert über alle Zahlungen auf S in der Reihenfolge (Buchungstag, Jahr, Nummer), jahresübergreifend
- *     (`distribute.ts`). P > T → Klärposten OVERPAID.
- * (d) S storniert: genau eine aktive Ersatzbuchung mit gleicher Herkunft und Herkunfts-Id → Zahlungen auf S und Ersatz
- *     gemeinsam über die Basis des Ersatzes verteilt (`redistributed`); sonst Klärposten SETTLED_ENTRY_REVERSED.
+ * (b) Basis von S = Nicht-OP-Zeilen von S plus ALLE Zeilen jeder geldlosen Buchung mit einem Ausgleichsverweis auf S
+ *     (Gutschrift, Ist-Umbuchung, Abschlagsverrechnung, Teilausgleich per Handbuchung; Ruling P4: buchungs-, nicht
+ *     zeilenbezogen), aggregiert je aufgelöstem Ziel (Zeile + Spalte bzw. EÜR-Schlüssel), Schlüssel und Kategorie;
+ *     T = OP-Zeilen derselben Menge. Jede Buchung ist ausgeglichen, daher gilt Σ Basis = T.
+ * (c) Zeitbezug (Ruling P3): die Wirkung von Zahlung j ergibt sich aus dem Stand zu ihrem Zeitpunkt — Basis_j/T_j nur aus
+ *     Buchungen der Gruppe mit Reihenfolge (Buchungstag, Jahr, Nummer) ≤ j; Anteil = Stand(Basis_j, P_j) − Stand(Basis_{j−1},
+ *     P_{j−1}) mit P kumuliert (größter Rest, `distribute.ts`). Spätere geldlose Buchungen ändern nie Wirkungen früherer
+ *     Zahlungen; sie wirken über die Differenz bei der nächsten Zahlung bzw. Erstattung. Stand außerhalb [0, T] → OVERPAID.
+ * (d) Gruppe = Buchungen gleicher Herkunft + Herkunfts-Id (Original, Storno, Ersatzbuchung) samt ihrer Ausgleichsbuchungen.
+ *     Nach einem Storno mit genau einer aktiven Ersatzbuchung verteilt die nächste Zahlung über deren Basis (`redistributed`);
+ *     ohne aktive Buchung → Überschuss als SETTLED_ENTRY_REVERSED, mehrere aktive → ganze Zahlung SETTLED_ENTRY_REVERSED.
  * (e) Geldlose Buchungen ohne OP-Zeile und ohne Ausgleichsverweis (AfA, Restbuchwert, Wertabgabe) zählen am Buchungstag;
- *     geldlose mit OP-Zeile (Rechnung, offener Beleg) nur über (b).
- * (f) Klärposten statt Raten: OVERPAID, OPEN_ITEM_UNSETTLED, EUER_KEY_MISSING, LINE_AMBIGUOUS, SETTLED_ENTRY_MISSING,
- *     SETTLED_ENTRY_REVERSED, GWG_YEAR_MISMATCH, NOT_DEDUCTIBLE_LINE_MISSING (Ruling: Spalte „nicht abziehbar“ nur in
- *     den Zeilen 63/64/68) und BASIS_MISMATCH (Basis ≠ offener Posten, z. B. Teilausgleich; nie anteilig geraten).
+ *     geldlose mit OP-Zeile (Rechnung, offener Beleg) oder mit Ausgleichsverweis nur über (b).
+ * (f) Klärposten statt Raten: OVERPAID, OPEN_ITEM_UNSETTLED, EUER_KEY_MISSING, LINE_AMBIGUOUS, SETTLED_ENTRY_MISSING (auch:
+ *     zum Zahlungszeitpunkt noch nicht gebucht),
+ *     SETTLED_ENTRY_REVERSED, GWG_YEAR_MISMATCH, NOT_DEDUCTIBLE_LINE_MISSING (Spalte „nicht abziehbar“ nur in den
+ *     Zeilen 63/64/68) und BASIS_MISMATCH (ausgeglichene Buchung ist selbst eine Geldbuchung; Schutz: eine geldlose
+ *     Buchung, die mehrere Gruppen zugleich ausgleicht).
  *
  * Jahr einer Wirkung = Buchungsjahr (Berlin) der wirkenden Buchung bzw. das bestätigte Zieljahr (10-Tage-Regel, D10);
  * Monat bei abweichendem Zieljahr: 1 (Folgejahr) bzw. 12 (Vorjahr).
@@ -26,12 +32,12 @@
 import { berlinParts } from "@/lib/berlin-time";
 import type { JournalSide, LedgerKind } from "@/schemas/accounting";
 import { formSet } from "../forms";
-import { distributeCumulative, sumCents } from "./distribute";
+import { standAt, sumCents } from "./distribute";
 import {
   clarify,
   EUER_CLARIFICATION_CODES,
   EUER_CLARIFICATION_TEXTS,
-  resolveEuerTarget,
+  resolveEuerParts,
   targetLineKey,
   type EuerClarificationCode,
   type EuerResolveContext,
@@ -62,12 +68,16 @@ export interface EuerJournalEntry {
   fiscalYear: number;
   seq: number;
   reversesEntryId: string | null;
+  /** Nur informativ: der Rechenkern wertet Stornos zeitbezogen über die Storno-Buchung selbst aus (Ruling P3). */
   reversedById: string | null;
   lines: readonly EuerJournalLine[];
 }
 
 export interface EuerComputeInput {
-  /** Alle Buchungen der Firma bis zum Ende des Berichtsjahres samt der ausgeglichenen Buchungen (jahresübergreifend). */
+  /**
+   * Buchungen der Firma mindestens bis zum Ende des Berichtsjahres, jahresübergreifend (Vorjahre nötig für den kumulierten
+   * Stand). Spätere Buchungen ändern das Berichtsjahr nicht (Ruling P3, Eigenschaftstest).
+   */
   entries: readonly EuerJournalEntry[];
   /** Bestätigte Jahreszuordnungen (10-Tage-Regel): Buchung → Zieljahr. */
   yearDecisions: ReadonlyMap<string, number>;
@@ -140,10 +150,6 @@ function assertEntries(entries: readonly EuerJournalEntry[]): void {
   }
 }
 
-type Group =
-  | { kind: "OK"; baseId: string }
-  | { kind: "CLARIFY"; code: EuerClarificationCode };
-
 interface BaseItem {
   target: EuerTarget;
   euerKey: string | null;
@@ -152,11 +158,34 @@ interface BaseItem {
   cents: number;
 }
 
-interface GroupPayment {
-  entry: EuerJournalEntry;
-  /** Haben-positive Summe der OP-Zeilen dieser Zahlung auf die Gruppe. */
-  cents: number;
-  viaReversed: boolean;
+type GroupEvent =
+  | { kind: "SET"; entry: EuerJournalEntry; lines: EuerJournalLine[]; member: boolean }
+  | { kind: "PAY"; entry: EuerJournalEntry; cents: number; settledId: string };
+
+interface EffectMeta {
+  settled: string | null;
+  euerKey: string | null;
+  categoryKey: string | null;
+  source: EuerEffectSource;
+  redistributed: boolean;
+}
+
+/** Gruppe einer Buchung: Herkunft + Herkunfts-Id (Original, Storno, Ersatz), sonst die Buchung bzw. ihr Original. */
+function groupKey(e: EuerJournalEntry): string {
+  return e.originId === null ? `#${e.reversesEntryId ?? e.id}` : `${e.origin}\u0000${e.originId}`;
+}
+
+/** Stand (Haben-positiv je Basisschlüssel) bei kumuliert gezahltem P (Haben-positiv) und offenem Posten T (Soll-positiv). */
+function standOf(items: readonly BaseItem[], tSigned: number, paidCredit: number): number[] {
+  if (tSigned === 0) return items.map(() => 0);
+  const o = tSigned > 0 ? 1 : -1;
+  const total = o * tSigned;
+  const paid = Math.min(Math.max(o * paidCredit, 0), total);
+  return standAt(
+    items.map((i) => o * i.cents),
+    total,
+    paid,
+  ).map((v) => o * v);
 }
 
 export function computeEuer(input: EuerComputeInput): EuerComputation {
@@ -165,65 +194,6 @@ export function computeEuer(input: EuerComputeInput): EuerComputation {
   const ctx = (e: EuerJournalEntry): EuerResolveContext => ({ forms, smallBusiness: input.smallBusiness, flipSide: e.reversesEntryId !== null });
   const entries = [...input.entries].sort(byBookingOrder);
   const byId = new Map(entries.map((e) => [e.id, e]));
-  const reversed = new Set<string>();
-  for (const e of entries) {
-    if (e.reversedById !== null) reversed.add(e.id);
-    if (e.reversesEntryId !== null) reversed.add(e.reversesEntryId);
-  }
-  // Index je Herkunft + Herkunfts-Id: aktive Buchungen und ersetzte (stornierte) Originale (Plan D2 d).
-  const originKey = (e: EuerJournalEntry): string | null => (e.originId === null ? null : `${e.origin}\u0000${e.originId}`);
-  const activeByOrigin = new Map<string, EuerJournalEntry[]>();
-  const replacedByOrigin = new Map<string, string[]>();
-  for (const e of entries) {
-    const k = originKey(e);
-    if (k === null || e.reversesEntryId !== null) continue;
-    if (reversed.has(e.id)) {
-      const list = replacedByOrigin.get(k) ?? [];
-      list.push(e.id);
-      replacedByOrigin.set(k, list);
-    } else {
-      const list = activeByOrigin.get(k) ?? [];
-      list.push(e);
-      activeByOrigin.set(k, list);
-    }
-  }
-  const membersOf = (base: EuerJournalEntry): Set<string> => {
-    const k = originKey(base);
-    return new Set<string>([base.id, ...(k === null ? [] : (replacedByOrigin.get(k) ?? []))]);
-  };
-  // Zeilen geldloser Buchungen mit Ausgleichsverweis, je ausgeglichener Buchung (Buchungsreihenfolge).
-  const settlingLines = new Map<string, { e: EuerJournalEntry; l: EuerJournalLine }[]>();
-  for (const e of entries) {
-    if (isMoneyEntry(e)) continue;
-    for (const l of e.lines) {
-      if (l.settlesEntryId === null) continue;
-      const list = settlingLines.get(l.settlesEntryId) ?? [];
-      list.push({ e, l });
-      settlingLines.set(l.settlesEntryId, list);
-    }
-  }
-
-  const groupCache = new Map<string, Group>();
-  const groupOf = (settledId: string): Group => {
-    const cached = groupCache.get(settledId);
-    if (cached) return cached;
-    const s = byId.get(settledId);
-    let g: Group;
-    if (s === undefined) g = { kind: "CLARIFY", code: "SETTLED_ENTRY_MISSING" };
-    else {
-      let base: EuerJournalEntry | null = s;
-      if (reversed.has(s.id)) {
-        const k = originKey(s);
-        const candidates = k === null ? [] : (activeByOrigin.get(k) ?? []);
-        base = candidates.length === 1 ? candidates[0] : null;
-      }
-      if (base === null) g = { kind: "CLARIFY", code: "SETTLED_ENTRY_REVERSED" };
-      else if (isMoneyEntry(base)) g = { kind: "CLARIFY", code: "BASIS_MISMATCH" };
-      else g = { kind: "OK", baseId: base.id };
-    }
-    groupCache.set(settledId, g);
-    return g;
-  };
 
   const effects: EuerEffect[] = [];
   const yearMonth = (e: EuerJournalEntry): { year: number; month: number } => {
@@ -232,12 +202,7 @@ export function computeEuer(input: EuerComputeInput): EuerComputation {
     if (target === undefined || target === year) return { year, month };
     return { year: target, month: target > year ? 1 : 12 };
   };
-  const push = (
-    e: EuerJournalEntry,
-    target: EuerTarget,
-    cents: number,
-    p: { settled: string | null; euerKey: string | null; categoryKey: string | null; source: EuerEffectSource; redistributed: boolean },
-  ): void => {
+  const push = (e: EuerJournalEntry, target: EuerTarget, cents: number, p: EffectMeta): void => {
     if (cents === 0) return;
     const { year, month } = yearMonth(e);
     effects.push({
@@ -254,17 +219,20 @@ export function computeEuer(input: EuerComputeInput): EuerComputation {
       redistributed: p.redistributed,
     });
   };
-  const direct = (e: EuerJournalEntry, l: EuerJournalLine): void =>
-    push(e, resolveEuerTarget(l, ctx(e)), creditSigned(l), {
-      settled: null,
-      euerKey: l.euerKey,
-      categoryKey: l.categoryKey,
-      source: "DIRECT",
-      redistributed: false,
-    });
+  const direct = (e: EuerJournalEntry, l: EuerJournalLine): void => {
+    for (const part of resolveEuerParts(l, creditSigned(l), ctx(e))) {
+      push(e, part.target, part.cents, { settled: null, euerKey: l.euerKey, categoryKey: l.categoryKey, source: "DIRECT", redistributed: false });
+    }
+  };
 
-  // Zahlungen je Gruppe (Reihenfolge = Buchungsreihenfolge) und direkte Wirkungen.
-  const payments = new Map<string, GroupPayment[]>();
+  // Ereignisse je Gruppe in Buchungsreihenfolge; Gruppen ohne Zahlung bleiben ohne Wirkung.
+  const events = new Map<string, GroupEvent[]>();
+  const addEvent = (key: string, ev: GroupEvent): void => {
+    const list = events.get(key) ?? [];
+    list.push(ev);
+    events.set(key, list);
+  };
+
   for (const e of entries) {
     if (isMoneyEntry(e)) {
       const opBySettled = new Map<string, number>();
@@ -281,77 +249,114 @@ export function computeEuer(input: EuerComputeInput): EuerComputation {
         opBySettled.set(l.settlesEntryId, sumCents([opBySettled.get(l.settlesEntryId) ?? 0, creditSigned(l)]));
       }
       for (const [settledId, cents] of opBySettled) {
-        const g = groupOf(settledId);
-        if (g.kind === "CLARIFY") {
-          push(e, clarify(g.code), cents, { settled: settledId, euerKey: null, categoryKey: null, source: "DISTRIBUTED", redistributed: false });
-          continue;
-        }
-        const list = payments.get(g.baseId) ?? [];
-        list.push({ entry: e, cents, viaReversed: settledId !== g.baseId });
-        payments.set(g.baseId, list);
+        const s = byId.get(settledId);
+        const meta: EffectMeta = { settled: settledId, euerKey: null, categoryKey: null, source: "DISTRIBUTED", redistributed: false };
+        if (s === undefined) push(e, clarify("SETTLED_ENTRY_MISSING"), cents, meta);
+        else if (isMoneyEntry(s)) push(e, clarify("BASIS_MISMATCH"), cents, meta);
+        else addEvent(groupKey(s), { kind: "PAY", entry: e, cents, settledId });
       }
       continue;
     }
-    // Geldlose Buchung (e): ohne eigene offene OP-Zeile zählen die Zeilen ohne Ausgleichsverweis am Buchungstag.
-    const ownOpenItem = e.lines.some((l) => isOp(l) && l.settlesEntryId === null);
-    if (ownOpenItem) continue;
-    for (const l of e.lines) if (l.settlesEntryId === null) direct(e, l);
+    // Geldlose Buchung: mit Ausgleichsverweis ganz in die Gruppe der ausgeglichenen Buchung (P4), mit eigener OP-Zeile
+    // in die eigene Gruppe, sonst am Buchungstag (e).
+    const routed = new Map<string, EuerJournalLine[]>();
+    const route = (key: string, l: EuerJournalLine): void => {
+      const list = routed.get(key) ?? [];
+      list.push(l);
+      routed.set(key, list);
+    };
+    let home: string | null = null;
+    for (const l of e.lines) {
+      const s = l.settlesEntryId === null ? undefined : byId.get(l.settlesEntryId);
+      if (s === undefined) continue;
+      home ??= groupKey(s);
+      route(groupKey(s), l);
+    }
+    if (home !== null) {
+      // Zeilen ohne (auflösbaren) Verweis gehören zur Gruppe des ersten Verweises. Gleicht eine Buchung mehrere Gruppen
+      // aus, passt Basis ≠ T ab hier → BASIS_MISMATCH für spätere Zahlungen dieser Gruppen (zeitbezogen, nie rückwirkend).
+      for (const l of e.lines) if (l.settlesEntryId === null || !byId.has(l.settlesEntryId)) route(home, l);
+      for (const [key, lines] of routed) addEvent(key, { kind: "SET", entry: e, lines, member: false });
+    } else if (e.lines.some(isOp)) {
+      addEvent(groupKey(e), { kind: "SET", entry: e, lines: [...e.lines], member: true });
+    } else {
+      for (const l of e.lines) direct(e, l);
+    }
   }
 
-  for (const [baseId, list] of payments) {
-    const base = byId.get(baseId);
-    if (base === undefined) throw new Error("EÜR: Basisbuchung fehlt");
-    distributeGroup(base, list);
-  }
+  for (const list of events.values()) runGroup(list);
 
-  function distributeGroup(base: EuerJournalEntry, list: readonly GroupPayment[]): void {
-    const members = membersOf(base);
-    const setLines: { e: EuerJournalEntry; l: EuerJournalLine }[] = [];
-    for (const l of base.lines) if (l.settlesEntryId === null) setLines.push({ e: base, l });
-    const settling = [...members].flatMap((m) => settlingLines.get(m) ?? []).sort((a, b) => byBookingOrder(a.e, b.e));
-    for (const x of settling) setLines.push(x);
-
+  function runGroup(list: readonly GroupEvent[]): void {
     const items: BaseItem[] = [];
     const index = new Map<string, number>();
-    const opParts: number[] = [];
-    for (const { e, l } of setLines) {
-      if (isOp(l)) {
-        opParts.push(-creditSigned(l));
+    let tSigned = 0;
+    let paid = 0;
+    let prevStand: number[] = [];
+    let live = 0;
+    let reversalSeen = false;
+    let memberSeen = false;
+    let baseEntry: EuerJournalEntry | null = null;
+
+    for (const ev of list) {
+      if (ev.kind === "SET") {
+        for (const l of ev.lines) {
+          if (isOp(l)) {
+            tSigned = sumCents([tSigned, -creditSigned(l)]);
+            continue;
+          }
+          for (const part of resolveEuerParts(l, creditSigned(l), ctx(ev.entry))) {
+            const key = `${targetLineKey(part.target)}|${l.euerKey ?? ""}|${l.categoryKey ?? ""}`;
+            const at = index.get(key);
+            if (at === undefined) {
+              index.set(key, items.length);
+              items.push({ target: part.target, euerKey: l.euerKey, categoryKey: l.categoryKey, cents: part.cents });
+            } else items[at].cents = sumCents([items[at].cents, part.cents]);
+          }
+        }
+        if (ev.member) {
+          memberSeen = true;
+          if (ev.entry.reversesEntryId === null) {
+            live += 1;
+            baseEntry = ev.entry;
+          } else {
+            live -= 1;
+            reversalSeen = true;
+          }
+        }
         continue;
       }
-      const target = resolveEuerTarget(l, ctx(e));
-      const key = `${targetLineKey(target)}|${l.euerKey ?? ""}|${l.categoryKey ?? ""}`;
-      const at = index.get(key);
-      if (at === undefined) {
-        index.set(key, items.length);
-        items.push({ target, euerKey: l.euerKey, categoryKey: l.categoryKey, cents: creditSigned(l) });
-      } else items[at].cents = sumCents([items[at].cents, creditSigned(l)]);
-    }
 
-    // Normierung auf die Richtung des offenen Postens (Forderung: +, Verbindlichkeit: −).
-    const tSigned = sumCents(opParts);
-    const o = tSigned >= 0 ? 1 : -1;
-    const total = o * tSigned;
-    const weights = items.map((i) => o * i.cents);
-    const redistributed = list.some((p) => p.viaReversed);
-    const docYear = berlinParts(base.documentDate).year;
-    const meta = (euerKey: string | null, categoryKey: string | null) => ({ settled: base.id, euerKey, categoryKey, source: "DISTRIBUTED" as const, redistributed });
-
-    if (sumCents(weights) !== total) {
-      for (const p of list) push(p.entry, clarify("BASIS_MISMATCH"), p.cents, meta(null, null));
-      return;
-    }
-    const steps = distributeCumulative(weights, total, list.map((p) => o * p.cents));
-    steps.forEach((step, j) => {
-      const p = list[j];
-      step.shares.forEach((share, k) => {
+      const settled = live === 1 && baseEntry !== null ? baseEntry.id : ev.settledId;
+      const redistributed = reversalSeen && live === 1;
+      const meta = (euerKey: string | null, categoryKey: string | null): EffectMeta => ({ settled, euerKey, categoryKey, source: "DISTRIBUTED", redistributed });
+      if (live > 1) {
+        // Mehrere aktive Buchungen derselben Herkunft: keine eindeutige Basis, Zahlung zählt nicht zum Stand.
+        push(ev.entry, clarify("SETTLED_ENTRY_REVERSED"), ev.cents, meta(null, null));
+        continue;
+      }
+      if (sumCents(items.map((i) => i.cents)) !== tSigned) {
+        // Jede Buchung ist ausgeglichen; Abweichung nur, wenn eine Buchung mehrere Gruppen ausgleicht.
+        push(ev.entry, clarify("BASIS_MISMATCH"), ev.cents, meta(null, null));
+        continue;
+      }
+      paid = sumCents([paid, ev.cents]);
+      const stand = standOf(items, tSigned, paid);
+      const shares = stand.map((v, k) => v - (prevStand[k] ?? 0));
+      prevStand = stand;
+      const payYear = yearMonth(ev.entry).year;
+      const docYear = baseEntry === null ? null : berlinParts(baseEntry.documentDate).year;
+      shares.forEach((share, k) => {
         const item = items[k];
         let target = item.target;
-        if (target.kind === "LINE" && isGwg(item) && yearMonth(p.entry).year !== docYear) target = clarify("GWG_YEAR_MISMATCH");
-        push(p.entry, target, o * share, meta(item.euerKey, item.categoryKey));
+        if (target.kind === "LINE" && isGwg(item) && docYear !== null && payYear !== docYear) target = clarify("GWG_YEAR_MISMATCH");
+        push(ev.entry, target, share, meta(item.euerKey, item.categoryKey));
       });
-      push(p.entry, clarify("OVERPAID"), o * step.overpaid, meta(null, null));
-    });
+      const over = ev.cents - sumCents(shares);
+      // Überschuss zeitbezogen benannt: ausgeglichene Buchung zum Zahlungszeitpunkt noch nicht gebucht, storniert ohne Ersatz
+      // oder überzahlt — so bleibt auch die Benennung eines Jahres von späteren Buchungen unberührt (Ruling P3).
+      const code: EuerClarificationCode = !memberSeen ? "SETTLED_ENTRY_MISSING" : live === 0 && reversalSeen ? "SETTLED_ENTRY_REVERSED" : "OVERPAID";
+      push(ev.entry, clarify(code), over, meta(null, null));
+    }
   }
 
   const violations = invariantViolations(entries, effects);
@@ -416,7 +421,7 @@ export interface EuerYearSummary {
   depositsCents: number;
   /** Σ Betriebseinnahmen − Σ abziehbare Betriebsausgaben laut Formularzeilen (ohne Klärposten); null ohne Formular. */
   surplusCents: number | null;
-  /** false, sobald ein Klärposten ≠ 0 im Jahr liegt. */
+  /** false, sobald die Summe eines Klärposten-Codes im Jahr ≠ 0 ist (D2 f). */
   complete: boolean;
 }
 
@@ -483,6 +488,6 @@ export function summarizeEuerYear(comp: EuerComputation, year: number): EuerYear
     withdrawalsCents: -privateSum("WITHDRAWAL"),
     depositsCents: privateSum("DEPOSIT"),
     surplusCents,
-    complete: !comp.effects.some((f) => f.year === year && f.target.kind === "CLARIFY" && f.amountCents !== 0),
+    complete: clarifications.every((c) => c.amountCents === 0),
   };
 }

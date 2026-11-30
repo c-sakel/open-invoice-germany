@@ -2,9 +2,10 @@
  * Eigenschaftstest der Invariante D2 (g): Für jede Geldbuchung ist die Summe aller EÜR-Wirkungen (inkl. neutraler und
  * Klärposten, Haben-positiv) gleich ihrem Geldfluss. Zufällige Teilzahlungsfolgen über Jahreswechsel, Skonto, Gutschriften,
  * Ist-Umbuchungen, Storno von Zahlungen und der ausgeglichenen Buchung (mit und ohne Ersatz), Überzahlung, Jahreszuordnung.
- * Fester Seed: reproduzierbar.
+ * Dazu Zeitbezug (Ruling P3): ein Jahr ändert sich durch spätere Buchungen nie. Fester Seed: reproduzierbar.
  */
 import { describe, expect, it } from "vitest";
+import { berlinParts } from "@/lib/berlin-time";
 import {
   computeEuer,
   invariantViolations,
@@ -176,6 +177,27 @@ describe("EÜR: Invariante D2 (g) je Geldbuchung (Eigenschaftstest)", () => {
     expect(clarified).toBeGreaterThan(10);
   });
 
+  it("200 Zufallsfälle: Jahr Y bleibt durch beliebige Buchungen nach Y unverändert (Ruling P3)", () => {
+    const r = rng(2026_1201);
+    let checked = 0;
+    for (let n = 0; n < 200; n++) {
+      // Mehrere Vorfälle je Fall, damit spätere Gutschriften, Stornos, Ersatz- und Ausgleichsbuchungen frühere Jahre treffen könnten.
+      const entries = [0, 1, 2].flatMap((k) => scenario(r, n * 10 + k).entries);
+      const smallBusiness = r.chance(0.2);
+      const full = computeEuer({ entries, yearDecisions: new Map(), formYear: 2026, smallBusiness });
+      for (const y of [2025, 2026, 2027]) {
+        const cut = entries.filter((e) => berlinParts(e.bookingDate).year <= y);
+        const part = computeEuer({ entries: cut, yearDecisions: new Map(), formYear: 2026, smallBusiness });
+        const a = summarizeEuerYear(full, y);
+        const b = summarizeEuerYear(part, y);
+        expect(b.totals, `Fall ${n}, Jahr ${y}`).toEqual(a.totals);
+        expect(b.clarifications, `Fall ${n}, Jahr ${y}`).toEqual(a.clarifications);
+        if (a.totals.length > 0 && cut.length < entries.length) checked += 1;
+      }
+    }
+    expect(checked).toBeGreaterThan(200);
+  });
+
   it("200 Zufallsfälle: gestückelte Vollzahlung über Jahre ergibt exakt die Basis wie eine Einmalzahlung", () => {
     const r = rng(77_2026);
     for (let n = 0; n < 200; n++) {
@@ -201,7 +223,8 @@ describe("EÜR: Invariante D2 (g) je Geldbuchung (Eigenschaftstest)", () => {
       while (rest > 0) {
         const c = r.chance(0.3) ? rest : r.int(1, rest);
         rest -= c;
-        parts.push(entry(`P${n}_${j}`, r.pick(DATES), [[A.bank, "D", c], [A.debtor, "C", c, { settles: s.id }]], { origin: "PAYMENT" }));
+        // Zahlungen nach der Rechnung (Zeitbezug P3: vorher gibt es keine Basis).
+        parts.push(entry(`P${n}_${j}`, r.pick(DATES.slice(3)), [[A.bank, "D", c], [A.debtor, "C", c, { settles: s.id }]], { origin: "PAYMENT" }));
         j += 1;
       }
       const split = computeEuer({ entries: parts, yearDecisions: new Map(), formYear: 2026, smallBusiness: false });

@@ -202,34 +202,43 @@ describe("EÜR-Rechenkern: Eingangsseite und Direktbuchungen", () => {
   });
 });
 
-describe("EÜR-Rechenkern: Storno der ausgeglichenen Buchung (D2 d)", () => {
+describe("EÜR-Rechenkern: Storno der ausgeglichenen Buchung (D2 d, zeitbezogen P3)", () => {
   const s = () => entry("S1", "2026-06-01", [[A.debtor, "D", 11900], [A.rev19, "C", 10000], [A.vat19, "C", 1900]], { origin: "MANUAL", originId: "M1" });
+  const s2 = (id: string, date: string) =>
+    entry(id, date, [[A.debtor, "D", 11900], [A.rev19, "C", 8000], [A.vat19, "C", 1520], [A.revFree, "C", 2380]], { origin: "MANUAL", originId: "M1" });
 
-  it("mit genau einer Ersatzbuchung: Zahlungen werden umverteilt und gekennzeichnet", () => {
+  it("mit genau einer Ersatzbuchung: die nächste Zahlung verteilt über deren Basis (gekennzeichnet), frühere bleiben", () => {
     const [orig, rev] = reverse(s(), "S1R", "2026-06-15");
-    const repl = entry("S2", "2026-06-15", [[A.debtor, "D", 11900], [A.rev19, "C", 8000], [A.vat19, "C", 1520], [A.revFree, "C", 2380]], { origin: "MANUAL", originId: "M1" });
-    const comp = run([orig, pay("P1", "2026-06-10", "S1", 11900), rev, repl]);
+    const comp = run([orig, pay("P1", "2026-06-10", "S1", 5950), rev, s2("S2", "2026-06-15"), pay("P2", "2026-06-20", "S1", 5950)]);
+    expect(comp.effects.filter((e) => e.entryId === "P1").map((e) => [e.lineKey, e.amountCents, e.redistributed])).toEqual([
+      ["Z15:ABZ", 5000, false],
+      ["Z17:ABZ", 950, false],
+    ]);
+    expect(comp.effects.filter((e) => e.entryId === "P2").every((e) => e.redistributed && e.settledEntryId === "S2")).toBe(true);
     expect(year(comp, 2026)).toEqual({ "Z15:ABZ": 8000, "Z17:ABZ": 1520, "Z16:ABZ": 2380 });
-    expect(comp.effects.every((e) => e.redistributed && e.settledEntryId === "S2")).toBe(true);
     expect(summarizeEuerYear(comp, 2026).complete).toBe(true);
   });
 
-  it("ohne Ersatzbuchung: Klärposten SETTLED_ENTRY_REVERSED, nie still", () => {
+  it("Storno mit Ersatz nach der letzten Zahlung ändert frühere Wirkungen nicht", () => {
+    const [orig, rev] = reverse(s(), "S1R", "2027-01-15");
+    const comp = run([orig, pay("P1", "2026-06-10", "S1", 11900), rev, s2("S2", "2027-01-15")]);
+    expect(year(comp, 2026)).toEqual({ "Z15:ABZ": 10000, "Z17:ABZ": 1900 });
+    expect(year(comp, 2027)).toEqual({});
+  });
+
+  it("ohne Ersatzbuchung: spätere Zahlung → Klärposten SETTLED_ENTRY_REVERSED, nie still", () => {
     const [orig, rev] = reverse(s(), "S1R", "2026-06-15");
-    const comp = run([orig, pay("P1", "2026-06-10", "S1", 11900), rev]);
+    const comp = run([orig, pay("P1", "2026-06-10", "S1", 5000), rev, pay("P2", "2026-06-20", "S1", 6900)]);
     const sum = summarizeEuerYear(comp, 2026);
     expect(totals(sum)).toEqual({ "K:SETTLED_ENTRY_REVERSED": 11900 });
     expect(sum.complete).toBe(false);
-    expect(sum.clarifications).toEqual([
-      expect.objectContaining({ code: "SETTLED_ENTRY_REVERSED", amountCents: 11900, count: 1, entryIds: ["P1"] }),
-    ]);
+    expect(sum.clarifications).toEqual([expect.objectContaining({ code: "SETTLED_ENTRY_REVERSED", amountCents: 11900, count: 1, entryIds: ["P2"] })]);
   });
 
-  it("zwei aktive Ersatzbuchungen sind nicht eindeutig → Klärposten", () => {
+  it("zwei aktive Buchungen gleicher Herkunft sind nicht eindeutig → ganze Zahlung Klärposten", () => {
     const [orig, rev] = reverse(s(), "S1R", "2026-06-15");
-    const r1 = entry("S2", "2026-06-15", [[A.debtor, "D", 11900], [A.rev19, "C", 10000], [A.vat19, "C", 1900]], { origin: "MANUAL", originId: "M1" });
-    const r2 = entry("S3", "2026-06-16", [[A.debtor, "D", 11900], [A.rev19, "C", 10000], [A.vat19, "C", 1900]], { origin: "MANUAL", originId: "M1" });
-    expect(year(run([orig, pay("P1", "2026-06-10", "S1", 11900), rev, r1, r2]), 2026)).toEqual({ "K:SETTLED_ENTRY_REVERSED": 11900 });
+    const comp = run([orig, rev, s2("S2", "2026-06-15"), s2("S3", "2026-06-16"), pay("P1", "2026-06-20", "S1", 11900)]);
+    expect(year(comp, 2026)).toEqual({ "K:SETTLED_ENTRY_REVERSED": 11900 });
   });
 
   it("Storno einer Zahlung mindert den Stand", () => {
@@ -237,6 +246,70 @@ describe("EÜR-Rechenkern: Storno der ausgeglichenen Buchung (D2 d)", () => {
     const comp = run([invoice119("S1", "2026-03-01"), p, pr]);
     expect(year(comp, 2026)).toEqual({});
     expect(comp.effects.filter((e) => e.entryId === "P1R").map((e) => e.amountCents)).toEqual([-10000, -1900]);
+  });
+});
+
+describe("EÜR-Rechenkern: Zeitbezug (Ruling P3) und Ausgleich je Buchung (P4)", () => {
+  it("Storno-Gutschrift + Erstattung 1.190 € in 2027 nach Vollzahlung 2026: 2026 unverändert, 2027 mindert Zeilen 15/17", () => {
+    const s = entry("S1", "2026-11-01", [[A.debtor, "D", 119000], [A.rev19, "C", 100000], [A.vat19, "C", 19000]], { origin: "INVOICE" });
+    const cn = entry(
+      "G1",
+      "2027-01-10",
+      [[A.rev19, "D", 100000, { settles: "S1" }], [A.vat19, "D", 19000, { settles: "S1" }], [A.debtor, "C", 119000, { settles: "S1" }]],
+      { origin: "INVOICE", originId: "G1" },
+    );
+    const refund = entry("R1", "2027-01-20", [[A.debtor, "D", 119000, { settles: "S1" }], [A.bank, "C", 119000]], { origin: "MANUAL" });
+    const comp = run([s, pay("P1", "2026-12-15", "S1", 119000), cn, refund]);
+    expect(year(comp, 2026)).toEqual({ "Z15:ABZ": 100000, "Z17:ABZ": 19000 });
+    expect(year(comp, 2027)).toEqual({ "Z15:ABZ": -100000, "Z17:ABZ": -19000 });
+    expect(summarizeEuerYear(comp, 2027).complete).toBe(true);
+  });
+
+  it("Teilgutschrift 2027 nach Teilzahlung 100 € in 2026 lässt 2026 bei 88,50/11,50", () => {
+    const s = entry(
+      "S1",
+      "2026-11-01",
+      [[A.debtor, "D", 22600], [A.rev19, "C", 10000], [A.vat19, "C", 1900], [A.rev7, "C", 10000], [A.vat7, "C", 700]],
+      { origin: "INVOICE" },
+    );
+    const cn = entry(
+      "G1",
+      "2027-02-01",
+      [[A.rev7, "D", 5000, { settles: "S1" }], [A.vat7, "D", 350, { settles: "S1" }], [A.debtor, "C", 5350, { settles: "S1" }]],
+      { origin: "INVOICE", originId: "G1" },
+    );
+    const before = run([s, pay("P1", "2026-12-15", "S1", 10000)]);
+    const after = run([s, pay("P1", "2026-12-15", "S1", 10000), cn, pay("P2", "2027-02-10", "S1", 7250)]);
+    expect(year(before, 2026)).toEqual({ "Z15:ABZ": 8850, "Z17:ABZ": 1150 });
+    expect(year(after, 2026)).toEqual({ "Z15:ABZ": 8850, "Z17:ABZ": 1150 });
+    expect(year(after, 2027)).toEqual({ "Z15:ABZ": 6150, "Z17:ABZ": 1100 });
+  });
+
+  it("Forderungsverlust-Handbuchung 2027 nach Zahlung 595 € in 2026: 2026 Z15 500/Z17 95, 2027 ohne Wirkung", () => {
+    const s = entry("S1", "2026-10-01", [[A.debtor, "D", 119000], [A.rev19, "C", 100000], [A.vat19, "C", 19000]], { origin: "INVOICE" });
+    const loss = entry(
+      "M1",
+      "2027-03-01",
+      [[A.writeOff, "D", 50000], [A.vat19, "D", 9500], [A.debtor, "C", 59500, { settles: "S1" }]],
+      { origin: "MANUAL" },
+    );
+    const comp = run([s, pay("P1", "2026-11-15", "S1", 59500), loss]);
+    expect(year(comp, 2026)).toEqual({ "Z15:ABZ": 50000, "Z17:ABZ": 9500 });
+    expect(year(comp, 2027)).toEqual({});
+  });
+
+  it("Zahlung vor der ausgeglichenen Buchung (Reihenfolge): Stand ohne Basis → SETTLED_ENTRY_MISSING, wie ohne die Buchung", () => {
+    const comp = run([pay("P1", "2026-12-30", "S1", 11900), invoice119("S1", "2027-01-02")]);
+    expect(year(comp, 2026)).toEqual({ "K:SETTLED_ENTRY_MISSING": 11900 });
+    expect(year(run([pay("P1", "2026-12-30", "S1", 11900)]), 2026)).toEqual({ "K:SETTLED_ENTRY_MISSING": 11900 });
+  });
+
+  it("complete über die Summe je Klärposten-Code: Überzahlung + Rückzahlung im selben Jahr", () => {
+    const back = entry("R1", "2026-03-20", [[A.debtor, "D", 100, { settles: "S1" }], [A.bank, "C", 100]], { origin: "MANUAL" });
+    const sum = summarizeEuerYear(run([invoice119("S1", "2026-03-01"), pay("P1", "2026-03-10", "S1", 12000), back]), 2026);
+    expect(totals(sum)).toEqual({ "Z15:ABZ": 10000, "Z17:ABZ": 1900 });
+    expect(sum.clarifications).toEqual([expect.objectContaining({ code: "OVERPAID", amountCents: 0, count: 2 })]);
+    expect(sum.complete).toBe(true);
   });
 });
 
@@ -256,12 +329,28 @@ describe("EÜR-Rechenkern: Klärposten statt Raten (D2 f)", () => {
     expect(year(run([pay("P1", "2026-03-10", "X1", 5000)]), 2026)).toEqual({ "K:SETTLED_ENTRY_MISSING": 5000 });
   });
 
-  it("Basis passt nicht zum offenen Posten (Teilausgleich) bzw. ausgeglichene Geldbuchung → BASIS_MISMATCH, nie anteilig", () => {
-    const partial = entry("M1", "2026-03-05", [[A.rev19, "D", 1000, { settles: "S1" }], [A.privateDeposit, "C", 1000]], { origin: "MANUAL" });
-    const comp = run([invoice119("S1", "2026-03-01"), partial, pay("P1", "2026-03-10", "S1", 11900)]);
-    expect(year(comp, 2026)).toEqual({ "K:BASIS_MISMATCH": 11900, "P:DEPOSIT": 1000 });
+  it("ausgeglichene Buchung ist eine Geldbuchung → BASIS_MISMATCH", () => {
     const cashSale = entry("E1", "2026-03-01", [[A.bank, "D", 11900], [A.rev19, "C", 10000], [A.vat19, "C", 1900]], { origin: "BANK" });
     expect(year(run([cashSale, pay("P2", "2026-03-10", "E1", 500)]), 2026)).toEqual({ "Z15:ABZ": 10000, "Z17:ABZ": 1900, "K:BASIS_MISMATCH": 500 });
+  });
+
+  it("Teilausgleich per Handbuchung wird wie andere Ausgleichsbuchungen verteilt (ganze Buchung in der Basis)", () => {
+    const partial = entry("M1", "2026-03-05", [[A.rev19, "D", 1000, { settles: "S1" }], [A.privateDeposit, "C", 1000]], { origin: "MANUAL" });
+    const comp = run([invoice119("S1", "2026-03-01"), partial, pay("P1", "2026-03-10", "S1", 11900)]);
+    expect(year(comp, 2026)).toEqual({ "Z15:ABZ": 9000, "Z17:ABZ": 1900, "P:DEPOSIT": 1000 });
+  });
+
+  it("geldlose Buchung gleicht zwei Gruppen aus → BASIS_MISMATCH nur für spätere Zahlungen", () => {
+    const x = entry("M1", "2026-04-01", [[A.debtor, "D", 500, { settles: "S1" }], [A.debtor, "C", 500, { settles: "S2" }]], { origin: "MANUAL" });
+    const comp = run([
+      invoice119("S1", "2026-03-01"),
+      invoice119("S2", "2026-03-01"),
+      pay("P1", "2026-03-10", "S1", 5000),
+      x,
+      pay("P2", "2026-04-10", "S1", 6900),
+    ]);
+    expect(comp.effects.filter((e) => e.entryId === "P1").map((e) => e.lineKey)).toEqual(["Z15:ABZ", "Z17:ABZ"]);
+    expect(comp.effects.filter((e) => e.entryId === "P2").map((e) => [e.lineKey, e.amountCents])).toEqual([["K:BASIS_MISMATCH", 6900]]);
   });
 
   it("Aufwandskonto ohne Schlüssel → EUER_KEY_MISSING", () => {
@@ -275,12 +364,30 @@ describe("EÜR-Rechenkern: Klärposten statt Raten (D2 f)", () => {
     expect(comp.effects[0].target).toMatchObject({ kind: "CLARIFY", code: "LINE_AMBIGUOUS" });
   });
 
-  it("Bewirtung nicht abziehbar → Spalte NICHT_ABZ, zählt nicht zum Überschuss", () => {
-    const e = entry("E1", "2026-04-01", [[A.bewirtungAbz, "D", 7000], [A.bewirtungNichtAbz, "D", 3000], [A.bank, "C", 10000]], { origin: "BANK" });
+  it("Bewirtung nicht abziehbar → Spalte NICHT_ABZ (Anteil 0 und echtes Konto), zählt nicht zum Überschuss", () => {
+    const e = entry(
+      "E1",
+      "2026-04-01",
+      [[A.bewirtungAbz, "D", 7000], [A.bewirtungNichtAbz, "D", 3000], [A.bewirtungNichtAbzKonto, "D", 1000], [A.bank, "C", 11000]],
+      { origin: "BANK" },
+    );
     const sum = summarizeEuerYear(run([e]), 2026);
-    expect(totals(sum)).toEqual({ "Z64:ABZ": -7000, "Z64:NICHT_ABZ": -3000 });
+    expect(totals(sum)).toEqual({ "Z64:ABZ": -7000, "Z64:NICHT_ABZ": -4000 });
     expect(sum.totals.find((t) => t.lineKey === "Z64:NICHT_ABZ")?.target).toMatchObject({ kz: 165 });
     expect(sum.surplusCents).toBe(-7000);
+  });
+
+  it("teilweise abziehbar (1–9999 Basispunkte) in Zeile 63/64/68 → anteilig, abziehbarer Teil kaufmännisch gerundet", () => {
+    const e = entry("E1", "2026-04-01", [[A.bewirtung70, "D", 101], [A.bewirtung70, "D", 10000], [A.bank, "C", 10101]], { origin: "BANK" });
+    const comp = run([e]);
+    expect(comp.effects.map((x) => [x.lineKey, x.amountCents])).toEqual([
+      ["Z64:ABZ", -71],
+      ["Z64:NICHT_ABZ", -30],
+      ["Z64:ABZ", -7000],
+      ["Z64:NICHT_ABZ", -3000],
+    ]);
+    const gst = entry("E2", "2026-04-01", [[A.gewerbesteuer70, "D", 1000], [A.bank, "C", 1000]], { origin: "BANK" });
+    expect(year(run([gst]), 2026)).toEqual({ "Z68:NICHT_ABZ": -1000 });
   });
 
   it("nicht abziehbar in einer Zeile ohne diese Spalte → NOT_DEDUCTIBLE_LINE_MISSING", () => {

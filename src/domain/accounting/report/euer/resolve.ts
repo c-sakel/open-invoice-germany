@@ -6,11 +6,14 @@
  * - Zuordnung Schlüssel → Zeile ausschließlich über die Formulartabelle (`formSet(formYear).euer.resolve`), nie eine
  *   Standardzeile: nicht eindeutig → LINE_AMBIGUOUS, Erfolgs-/Steuerkonto ohne Schlüssel → EUER_KEY_MISSING.
  * - Privatkonten (Art PRIVATE bzw. Schlüssel NEUTRAL_PRIVAT): Soll = Entnahme (Zeile 107), Haben = Einlage (Zeile 108).
- * - Abzugsfähiger Anteil < 10000 Basispunkte → Spalte „nicht abziehbar“. Diese Spalte gibt es nur in den Zeilen mit
- *   eigener Kennzahl dafür (2026: 63, 64, 68); sonst Klärposten NOT_DEDUCTIBLE_LINE_MISSING statt Fehlerabbruch.
+ * - Abzugsfähiger Anteil < 10000 Basispunkte: Diese Spalte gibt es nur in den Zeilen mit eigener Kennzahl dafür
+ *   (2026: 63, 64, 68); dort 0 → ganz „nicht abziehbar“, 1–9999 → anteilig (`resolveEuerParts`, abziehbarer Teil
+ *   kaufmännisch gerundet = größter Rest bei zwei Teilen, Rest „nicht abziehbar“); in anderen Zeilen Klärposten
+ *   NOT_DEDUCTIBLE_LINE_MISSING statt Fehlerabbruch.
  * - Storno-Buchungen werden mit der Seite des Originals aufgelöst (`flipSide`), damit ein Storno dieselbe Zeile mindert
  *   (z. B. Storno einer USt-Zahlung mindert Zeile 59, statt als Erstattung in Zeile 18 zu erscheinen).
  */
+import { mulDivRoundHalfUp } from "@/lib/money";
 import type { JournalSide, LedgerKind } from "@/schemas/accounting";
 import { EUER_KEYS, type EuerKey } from "../../chart/euer-keys";
 import { taxCodeByValue } from "../../tax-code/codes";
@@ -37,7 +40,7 @@ export const EUER_CLARIFICATION_TEXTS: Readonly<Record<EuerClarificationCode, st
   OPEN_ITEM_UNSETTLED: "Zahlung auf Forderungen oder Verbindlichkeiten ohne ausgeglichene Buchung",
   EUER_KEY_MISSING: "Erfolgs- oder Steuerkonto ohne EÜR-Schlüssel",
   LINE_AMBIGUOUS: "Zeile der Anlage EÜR nicht eindeutig",
-  SETTLED_ENTRY_MISSING: "Ausgeglichene Buchung nicht vorhanden",
+  SETTLED_ENTRY_MISSING: "Ausgeglichene Buchung zum Zahlungszeitpunkt nicht vorhanden",
   SETTLED_ENTRY_REVERSED: "Ausgeglichene Buchung storniert, keine eindeutige Ersatzbuchung",
   GWG_YEAR_MISMATCH: "Geringwertiges Wirtschaftsgut: Belegjahr und Zahlungsjahr verschieden",
   NOT_DEDUCTIBLE_LINE_MISSING: "Nicht abziehbarer Anteil in einer Zeile ohne Spalte „nicht abziehbar“",
@@ -152,4 +155,39 @@ export function resolveEuerTarget(line: EuerResolvableLine, ctx: EuerResolveCont
       return { kind: "LINE", line: res.line, column: res.column, kz: res.kz, section: fl.section, basis: res.basis };
     }
   }
+}
+
+export interface EuerPart {
+  target: EuerTarget;
+  /** Haben-positiv. */
+  cents: number;
+}
+
+/**
+ * Ziel(e) einer Zeile mit Betrag (Haben-positiv). Teilweise abziehbar (1–9999 Basispunkte) in einer Zeile mit beiden
+ * Spalten → zwei Teile: abziehbar = round_half_up(|Betrag| × Anteil / 10000), Rest „nicht abziehbar“; sonst ein Teil.
+ */
+export function resolveEuerParts(line: EuerResolvableLine, cents: number, ctx: EuerResolveContext): EuerPart[] {
+  const target = resolveEuerTarget(line, ctx);
+  const bp = line.deductibleBasisPoints;
+  if (target.kind !== "LINE" || target.column !== "NICHT_ABZ" || bp <= 0 || bp >= 10000) return [{ target, cents }];
+  const fl = ctx.forms?.euer.line(target.line) ?? null;
+  const abzKz = fl?.kz.ABZ;
+  // Spalte NICHT_ABZ aus der Schlüsselzuordnung selbst (z. B. Gewerbesteuer, Bewirtung nicht abziehbar): ganz dort.
+  const fromKey = ctx.forms?.euer.resolve({
+    euerKey: line.euerKey,
+    taxCode: line.taxCode,
+    categoryKey: line.categoryKey,
+    accountKind: line.accountKind,
+    side: ctx.flipSide ? (line.side === "D" ? "C" : "D") : line.side,
+    smallBusiness: ctx.smallBusiness,
+  });
+  if (abzKz === undefined || (fromKey?.status === "LINE" && fromKey.column === "NICHT_ABZ")) return [{ target, cents }];
+  const sign = cents < 0 ? -1 : 1;
+  const abs = Math.abs(cents);
+  const abz = mulDivRoundHalfUp(abs, bp, 10000);
+  return [
+    { target: { ...target, column: "ABZ", kz: abzKz }, cents: sign * abz },
+    { target, cents: sign * (abs - abz) },
+  ];
 }

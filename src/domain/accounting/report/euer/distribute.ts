@@ -8,10 +8,10 @@
  * Negative Zahlungen (Gegenbuchung, Erstattung) mindern den Stand. Der kumulierte Stand wird auf [0, T] begrenzt;
  * der Teil einer Zahlung, der darüber hinausgeht (P > T, bzw. P < 0), ist Überschuss (`overpaid`, Klärposten OVERPAID).
  *
- * Rechenweg: `allocateProportional` (Normalfall, alle Gewichte ≥ 0, Produkte im sicheren Ganzzahlbereich); sonst
- * (Abzüge mit negativem Gewicht oder Produkte über 2^53) exakt per BigInt mit derselben Regel.
+ * Rechenweg: dieselbe Regel wie `allocateProportional` (src/lib/pricing/allocate.ts), aber durchgehend exakt per BigInt
+ * (Bruchteile als ganzzahlige Reste, auch für negative Gewichte aus Abzügen und Produkte über 2^53) — deterministisch,
+ * ohne Gleitkomma beim Vergleich der Reste.
  */
-import { allocateProportional } from "@/lib/pricing/allocate";
 
 export interface CumulativeStep {
   /** Anteil dieser Zahlung je Basisschlüssel (gleiche Reihenfolge wie die Gewichte). */
@@ -87,11 +87,6 @@ export function standAt(weights: readonly number[], total: number, paid: number)
   if (sumCents(weights) !== total) throw new RangeError("EÜR-Verteilung: Basis passt nicht zum offenen Posten");
   if (paid === 0) return weights.map(() => 0);
   if (paid === total) return [...weights];
-  const maxWeight = weights.reduce((m, w) => Math.max(m, Math.abs(w)), 0);
-  if (weights.every((w) => w >= 0) && Number.isSafeInteger(maxWeight * paid)) {
-    const fast = allocateProportional(paid, weights);
-    if (sumCents(fast) === paid) return fast;
-  }
   return largestRemainderBig(weights, total, paid);
 }
 
