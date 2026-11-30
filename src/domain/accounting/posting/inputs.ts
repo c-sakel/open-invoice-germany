@@ -182,6 +182,16 @@ function safeReason<T>(result: T | PostingBlocked, plan: OutgoingDocPlan | Outgo
   return result;
 }
 
+/**
+ * Ausweichdatum der Aufgabe (geschlossener Monat): Buchungsdatum aller Entwuerfe, auch der Umbuchung (`TAX_TRANSFER`);
+ * das Belegdatum bleibt unveraendert. Ohne Ausweichdatum unveraendert.
+ */
+export function withBookingDateOverride(plan: PostingPlan, override: Date | null): PostingPlan {
+  if (override === null || !("entries" in plan)) return plan;
+  const day = berlinDay(override);
+  return { ...plan, entries: plan.entries.map((e) => ({ ...e, bookingDate: day })) };
+}
+
 /** Buchung einer festgeschriebenen Ausgangsrechnung (auch Gutschrift, Storno, Abschlag, Schluss). */
 export async function planInvoiceTask(tx: Tx, orgId: string, invoiceId: string, env: PostingEnvironment): Promise<PostingPlan> {
   const [doc] = await loadDocInputs(tx, orgId, [invoiceId]);

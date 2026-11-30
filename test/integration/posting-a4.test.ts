@@ -91,7 +91,8 @@ describe("A4: Fakturierung läuft unverändert", () => {
       broken.on = false;
       spy.mockRestore();
     }
-    const r2 = await runPostingTasks({ orgId: x.orgId, now: PAID });
+    // Nach der Wartezeit (15 Minuten) wird erneut versucht.
+    const r2 = await runPostingTasks({ orgId: x.orgId, now: new Date(PAID.getTime() + 20 * 60_000) });
     expect(r2.blocked).toBe(0);
     expect((await tasksOf(x.orgId)).every((t) => t.status === "POSTED" || t.status === "SKIPPED")).toBe(true);
   });
