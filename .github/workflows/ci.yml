@@ -56,11 +56,11 @@ jobs:
           command -v xmllint || echo "::warning::xmllint nicht installiert - DTD-Test wird uebersprungen"
       # Pruefung eingehender E-Rechnungen: Validator + Konfiguration (feste Pruefsummen) und Java fuer die
       # Rundlauf-Tests (in CI ist ein fehlender Validator ein Fehler). Java 21 wie im ausgelieferten Image.
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: validation/.cache/einvoice-validator
           key: einvoice-validator-${{ hashFiles('scripts/fetch-einvoice-validator.sh') }}
@@ -81,11 +81,11 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npx prisma generate
       # incoming-engine-net braucht Java und den Validator (in CI Pflicht, kein stilles Skip).
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: validation/.cache/einvoice-validator
           key: einvoice-validator-${{ hashFiles('scripts/fetch-einvoice-validator.sh') }}
@@ -157,7 +157,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
