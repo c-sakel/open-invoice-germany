@@ -42,6 +42,7 @@
   "standard/invoice": "1d9145258a44ea8cdf514917e6403e5f6e42b53c178970c8aa239435e009d6d0",
   "standard/invoice-en": "d61e1f47a9b94471188baa3207c9fef4f73b27d995682e5f27f2908a82e68d41",
   "standard/invoice-nogiro": "ca2656b40fe409366db2cc248685b59d2caa46c1ebc7ba28833109cbdb3d8b60",
+  "standard/invoice-rundung": "73587de9363bf52a16c2a1045b6225f0ffca93e6c8e99baa50e13469d37bb7ab",
   "standard/invoice-zeitraum": "1f2148f4101cf94360da88a2a0a6932e8334a46868fc52ebc9f09894e13f7e66",
   "standard/quote": "cddced48489974693b1e02ff8fe04e84ea4e9e7f2d8cbc68248efef92668dadc"
 }

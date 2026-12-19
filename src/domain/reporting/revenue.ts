@@ -62,10 +62,13 @@ export function monthKey(d: Date): string {
  * Schlussrechnung genau den Netto-Auftragswert, ohne den Abschlag doppelt zu zaehlen.
  * `grossTotalCents === 0` liefert 0 (keine sinnvolle Bezugsgroesse fuer die Aufteilung).
  */
-export function netShareCents(inv: { netTotalCents: number; grossTotalCents: number; payableCents: number | null }): number {
+export function netShareCents(inv: { netTotalCents: number; grossTotalCents: number; payableCents: number | null; roundingCents?: number }): number {
   if (inv.payableCents === null) return inv.netTotalCents;
+  // Der Rundungsbetrag (BT-114) ist kein Entgelt: er bleibt beim Anteil aussen vor.
+  const base = inv.payableCents - (inv.roundingCents ?? 0);
   if (inv.grossTotalCents === 0) return 0;
-  return roundHalfUp((inv.netTotalCents * inv.payableCents) / inv.grossTotalCents);
+  if (base === inv.grossTotalCents) return inv.netTotalCents;
+  return roundHalfUp((inv.netTotalCents * base) / inv.grossTotalCents);
 }
 
 /**
@@ -79,6 +82,7 @@ export function signedRevenueShareCents(inv: {
   netTotalCents: number;
   grossTotalCents: number;
   payableCents: number | null;
+  roundingCents?: number;
   type: string;
 }): number {
   const share = netShareCents(inv);
@@ -105,7 +109,7 @@ export async function monthlyRevenue(orgId: string, opts: MonthlyRevenueOptions 
       ...(opts.customerId ? { customerId: opts.customerId } : {}),
       ...(opts.currency ? { currency: opts.currency } : {}),
     },
-    select: { issueDate: true, netTotalCents: true, grossTotalCents: true, payableCents: true, type: true },
+    select: { issueDate: true, netTotalCents: true, grossTotalCents: true, payableCents: true, roundingCents: true, type: true },
   });
 
   const buckets = new Map<string, MonthlyRevenuePoint>();
@@ -147,7 +151,7 @@ export async function monthlyRevenueByCurrency(orgId: string, opts: MonthlyReven
       ...(opts.customerId ? { customerId: opts.customerId } : {}),
       ...(opts.currency ? { currency: opts.currency } : {}),
     },
-    select: { issueDate: true, currency: true, netTotalCents: true, grossTotalCents: true, payableCents: true, type: true },
+    select: { issueDate: true, currency: true, netTotalCents: true, grossTotalCents: true, payableCents: true, roundingCents: true, type: true },
   });
 
   const currencies = new Set<string>(rows.map((r) => r.currency));

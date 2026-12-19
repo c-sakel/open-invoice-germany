@@ -243,6 +243,9 @@ describe("planOutgoingDocument", () => {
 
   it("Korrektur, Storno einer Schlussrechnung, nicht lesbare Aufschluesselung, Summenabweichung -> MANUAL", () => {
     expect(planOutgoingDocument(doc({ type: "CORRECTION" }), ctx())).toMatchObject({ kind: "MANUAL", reason: "Korrekturrechnung von Hand buchen", amountCents: 119000, currency: "EUR" });
+    // Rundungsbetrag BT-114: Forderung = Gesamtbetrag + Rundungsbetrag, kein Standardkonto -> von Hand.
+    expect(planOutgoingDocument(doc({ roundingCents: 1 }), ctx())).toMatchObject({ kind: "MANUAL", reason: "Beleg mit Rundungsbetrag von Hand buchen", amountCents: 119001 });
+    expect(planOutgoingDocument(doc({ roundingCents: 0 }), ctx()).kind).not.toBe("MANUAL");
     expect(planOutgoingDocument(doc({ type: "CREDIT_NOTE", correctsType: "FINAL", correctsNumber: "SR-1", breakdown: [{ taxCategory: "S", taxRate: 19, netCents: -1, taxCents: 0 }] }), ctx())).toMatchObject({
       kind: "MANUAL",
       reason: "Storno/Gutschrift einer Schlussrechnung von Hand buchen",

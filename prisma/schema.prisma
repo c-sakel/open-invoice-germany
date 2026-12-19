@@ -447,9 +447,14 @@ model Invoice {
   // Snapshot aus den FinalInvoiceDeduction-Zeilen zum Festschreibungszeitpunkt.
   prepaidCents              Int               @default(0)
   // Offener Betrag der Rechnung (brutto). NULL = grossTotalCents (Normalfall INVOICE/
-  // PARTIAL/DOWNPAYMENT); bei FINAL = grossTotalCents - prepaidCents. Zahlungen/
+  // PARTIAL/DOWNPAYMENT); bei FINAL = grossTotalCents - prepaidCents (+ roundingCents), mit Rundungsbetrag
+  // grossTotalCents + roundingCents. Zahlungen/
   // Mahnwesen rechnen mit COALESCE(payableCents, grossTotalCents).
   payableCents              Int?
+  // Rundungsbetrag (EN 16931 BT-114, Cent, mit Vorzeichen), nur aus der Brutto-Eingabe (max. 1 Cent je
+  // Steuersatz). 0 = keiner. Ist er gesetzt, steht der Zahlbetrag in payableCents:
+  // BT-115 = BT-112 - BT-113 + BT-114 (BR-CO-16). Ein Storno uebernimmt ihn mit umgekehrtem Vorzeichen.
+  roundingCents             Int               @default(0)
   // Skonto-Basis (brutto), beim Festschreiben eingefroren. NULL = Zahlbetrag (payableCents bzw. grossTotalCents).
   skontoBaseCents           Int?
   xmlFormat                 String? // XRECHNUNG | ZUGFERD

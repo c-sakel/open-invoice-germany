@@ -108,6 +108,8 @@ export const en: DocStrings = {
     },
     lineDiscount: (pct) => `less${pct} discount`,
     deduction: (number, date, gross, tax) => `less down payment invoice ${number} of ${date} –${gross} (VAT included ${tax})`,
+    rounding: "Rounding amount",
+    payable: "Amount due for payment",
     remaining: "Remaining amount",
     downpaymentTaxHint: "Down payment, tax is due upon receipt of payment (section 13 (1) no. 1 lit. a sentence 4 UStG).",
   },

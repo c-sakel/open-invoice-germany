@@ -164,8 +164,10 @@ export interface EInvoiceData {
   netTotalCents: number; // BT-106 / BT-109
   taxTotalCents: number; // BT-110
   grossTotalCents: number; // BT-112
-  payableCents: number; // BT-115
+  payableCents: number; // BT-115 = BT-112 - BT-113 + BT-114
   paidCents?: number; // BT-113
+  /** BT-114 Rundungsbetrag (mit Vorzeichen, Gutschrift gespiegelt wie die uebrigen Betraege); nur ausgegeben, wenn != 0. */
+  roundingCents?: number;
   iban?: string | null;
   bic?: string | null;
   bankName?: string | null;

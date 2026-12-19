@@ -177,6 +177,8 @@ function buildSample(opts: {
     bankName: string | null;
   };
   paidAmountCents?: number;
+  /** Rundungsbetrag BT-114 (Cent, mit Vorzeichen; Gutschrift gespiegelt wie die Betraege). */
+  roundingCents?: number;
   // Fix-Runde 1 (Befund A): Gutschrift — Betraege gespiegelt (negativ), quantityMilli
   // bleibt POSITIV (Bestandskonvention, siehe src/domain/invoice/cancel.ts).
   sign?: 1 | -1;
@@ -270,6 +272,7 @@ function buildSample(opts: {
     taxTotalCents: totals.taxTotalCents,
     grossTotalCents: totals.grossTotalCents,
     paidAmountCents: opts.paidAmountCents ?? 0,
+    roundingCents: opts.roundingCents ?? 0,
     taxBreakdownJson: JSON.stringify(totals.breakdown),
     documentChargeReason: opts.documentChargeReason ?? null,
     skonto1Permille: opts.skonto1?.permille ?? null,
@@ -861,6 +864,35 @@ const verbraucherVerzugshinweis = () =>
     lines: [{ description: "Beratung", quantityMilli: 1000, unit: "C62", unitNetPriceCents: 10000, taxRate: 19, taxCategory: "S" }],
   });
 
+// Rundungsbetrag (BT-114) aus der Brutto-Eingabe: 1 x 9,99 brutto zu 19 % ergibt netto 8,39 und USt 1,59
+// (BR-CO-17), Gesamtbetrag 9,98; der Rundungsbetrag +0,01 gleicht auf den Zahlbetrag 9,99 aus (BR-CO-16).
+const bruttoRundung = (extra: { paidAmountCents?: number } = {}) =>
+  buildSample({
+    number: "RE-2239-0001",
+    issueDate: new Date("2239-04-10"),
+    dueDate: new Date("2239-05-10"),
+    deliveryDate: new Date("2239-04-05"),
+    roundingCents: 1,
+    lines: [{ description: "Guthabenaufladung", quantityMilli: 1000, unit: "C62", unitNetPriceCents: 839, taxRate: 19, taxCategory: "S" }],
+    ...extra,
+  });
+
+// Storno dazu: Gutschrift mit gespiegeltem Rundungsbetrag (-0,01), im XML positiv wie alle Betraege.
+const bruttoRundungStorno = () =>
+  buildSample({
+    number: "GS-2239-0001",
+    type: "CREDIT_NOTE",
+    sign: -1,
+    issueDate: new Date("2239-04-12"),
+    dueDate: new Date("2239-04-12"),
+    deliveryDate: new Date("2239-04-05"),
+    precedingInvoiceNumber: "RE-2239-0001",
+    precedingInvoiceDate: new Date("2239-04-10"),
+    noPaymentTerms: true,
+    roundingCents: -1,
+    lines: [{ description: "Guthabenaufladung", quantityMilli: 1000, unit: "C62", unitNetPriceCents: 839, taxRate: 19, taxCategory: "S" }],
+  });
+
 // Namensraum aller Beispiele. "base" bleibt die reine Bestandsregression.
 const SAMPLES: Record<string, () => EInvoiceData> = {
   base: () => base,
@@ -902,6 +934,9 @@ const SAMPLES: Record<string, () => EInvoiceData> = {
   "online-zahlung-bt20": onlineZahlungBt20,
   "online-68": online68,
   "verbraucher-verzugshinweis": verbraucherVerzugshinweis,
+  "brutto-rundung-bt114": () => bruttoRundung(),
+  "brutto-rundung-bt114-bezahlt": () => bruttoRundung({ paidAmountCents: 999 }),
+  "brutto-rundung-bt114-storno": bruttoRundungStorno,
 };
 
 export const SAMPLE_NAMES = Object.keys(SAMPLES);

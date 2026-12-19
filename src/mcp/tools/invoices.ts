@@ -68,8 +68,9 @@ import {
   PaymentMethod,
 } from "@/schemas";
 import { OssCategorySchema } from "@/schemas/oss";
+import { payableBaseCents } from "@/domain/invoice/amounts";
 import { docLineSchema, editorLineSchema, ToolError, linePriceFields, describePriceInput, PRICE_NET_DESCRIPTION, PRICE_GROSS_DESCRIPTION, type McpToolsContext, type Result } from "./context";
-import { GrossDeviationError, assertGrossPatchDiscount, assertGrossPayment, resolvePriceInput } from "@/domain/document/price-input";
+import { GrossDeviationError, assertGrossPatchDiscount, assertGrossPayment, grossTargetOf, resolvePriceInput } from "@/domain/document/price-input";
 
 /** Kartenfelder (BG-18) — dieselben Zod-Objekte wie REST/Editor; nie mehr als die letzten 4 Ziffern. */
 const cardFieldShape = {
@@ -77,6 +78,11 @@ const cardFieldShape = {
   cardNetwork: invoiceCardFields.cardNetwork.describe("Kartenzahlung: Kartennetz, z. B. VISA oder MASTERCARD"),
   cardHolderName: invoiceCardFields.cardHolderName.describe("Kartenzahlung: Karteninhaber (BT-88)"),
 };
+
+/** Antworttext: Rundungsbetrag BT-114 und Zahlbetrag, nur wenn ein Rundungsbetrag gesetzt ist. */
+function roundingText(inv: { grossTotalCents: number; roundingCents: number }): string {
+  return inv.roundingCents !== 0 ? ` · Rundungsbetrag ${formatCents(inv.roundingCents)} · Zahlbetrag ${formatCents(inv.grossTotalCents + inv.roundingCents)}` : "";
+}
 
 export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): void {
   // ── create_invoice ───────────────────────────────────────────────────────────
@@ -253,24 +259,25 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
             payment,
             actor: MCP_ACTOR,
             createdBy: MCP_ACTOR,
+            grossTargetCents: grossTargetOf(priced),
             beforeCommit: async (tx, r) => {
               const inv = r.invoice;
               const state = inv.status === "PAID" ? " Status: bezahlt." : inv.status === "PARTIALLY_PAID" ? " Status: teilbezahlt." : "";
               const hint = r.warnings.length > 0 ? `\n\nHinweise (nicht blockierend):\n${r.warnings.map((w) => `- ${w}`).join("\n")}` : "";
               text =
-                `Festgeschrieben: ${inv.number} für ${customer.name} · Netto ${formatCents(inv.netTotalCents)} · USt ${formatCents(inv.taxTotalCents)} · Brutto ${formatCents(inv.grossTotalCents)}.${state}\n` +
-                `ID: ${inv.id}\nUnveränderbar (GoBD); Korrektur nur per Storno. Export mit export_invoice.${hint}${describePriceInput(priced, inv.grossTotalCents)}`;
+                `Festgeschrieben: ${inv.number} für ${customer.name} · Netto ${formatCents(inv.netTotalCents)} · USt ${formatCents(inv.taxTotalCents)} · Brutto ${formatCents(inv.grossTotalCents)}${roundingText(inv)}.${state}\n` +
+                `ID: ${inv.id}\nUnveränderbar (GoBD); Korrektur nur per Storno. Export mit export_invoice.${hint}${describePriceInput(priced, inv.grossTotalCents, inv.roundingCents)}`;
               await completeIdempotencyWithinTx(tx, org.id, key, 200, { text });
             },
           });
           return ctx.ok(text);
         }
-        const invoice = await createDraftInvoice(org.id, input, { actor: MCP_ACTOR });
+        const invoice = await createDraftInvoice(org.id, input, { actor: MCP_ACTOR, grossTargetCents: grossTargetOf(priced) });
         return ctx.ok(
           `Entwurf angelegt für ${customer.name}.\n` +
-            `ID: ${invoice.id}\nNetto: ${formatCents(invoice.netTotalCents)} · USt: ${formatCents(invoice.taxTotalCents)} · Brutto: ${formatCents(invoice.grossTotalCents)}\n` +
+            `ID: ${invoice.id}\nNetto: ${formatCents(invoice.netTotalCents)} · USt: ${formatCents(invoice.taxTotalCents)} · Brutto: ${formatCents(invoice.grossTotalCents)}${roundingText(invoice)}\n` +
             `Nächster Schritt: finalize_invoice (vergibt die Rechnungsnummer, macht GoBD-konform unveränderbar).` +
-            describePriceInput(priced, invoice.grossTotalCents),
+            describePriceInput(priced, invoice.grossTotalCents, invoice.roundingCents),
         );
       } catch (e) {
         // Reservierung freigeben (nur IN_PROGRESS; eine bereits committete DONE-Zeile bleibt stehen).
@@ -422,6 +429,8 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
               net: formatCents(inv.netTotalCents),
               tax: formatCents(inv.taxTotalCents),
               gross: formatCents(inv.grossTotalCents),
+              // Rundungsbetrag BT-114 und Zahlbetrag BT-115 nur, wenn ein Rundungsbetrag gesetzt ist.
+              ...(inv.roundingCents !== 0 ? { rounding: formatCents(inv.roundingCents), payable: formatCents(payableBaseCents(inv)) } : {}),
               cardPanTruncated: inv.cardPanTruncated ?? null,
               cardNetwork: inv.cardNetwork ?? null,
               cardHolderName: inv.cardHolderName ?? null,
@@ -884,8 +893,8 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
         const priced = resolvePriceInput(patch);
         assertGrossPatchDiscount(priced, inv);
 
-        const updated = await updateDraftInvoice(org.id, inv.id, priced.body as typeof patch, MCP_ACTOR);
-        return ctx.ok(`Entwurf aktualisiert: ${updated.number ?? "Entwurf " + updated.id.slice(0, 8)} · Netto ${formatCents(updated.netTotalCents)} · Brutto ${formatCents(updated.grossTotalCents)}.${describePriceInput(priced, updated.grossTotalCents)}`);
+        const updated = await updateDraftInvoice(org.id, inv.id, priced.body as typeof patch, MCP_ACTOR, { grossTargetCents: grossTargetOf(priced) });
+        return ctx.ok(`Entwurf aktualisiert: ${updated.number ?? "Entwurf " + updated.id.slice(0, 8)} · Netto ${formatCents(updated.netTotalCents)} · Brutto ${formatCents(updated.grossTotalCents)}${roundingText(updated)}.${describePriceInput(priced, updated.grossTotalCents, updated.roundingCents)}`);
       } catch (e) {
         if (e instanceof InvoiceUpdateError) return ctx.fail(e.message);
         if (e instanceof GrossDeviationError) return ctx.fail(e.message);

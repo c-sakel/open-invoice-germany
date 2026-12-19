@@ -138,6 +138,10 @@ export interface DocStrings {
     zeroRateLabel: Record<NoticeCategory, string>;
     lineDiscount: (pct: string) => string;
     deduction: (number: string, date: string, gross: string, tax: string) => string;
+    /** Rundungsbetrag BT-114 (nur wenn != 0). */
+    rounding: string;
+    /** Zahlbetrag BT-115 nach Rundungsbetrag. */
+    payable: string;
     remaining: string;
     downpaymentTaxHint: string;
   };

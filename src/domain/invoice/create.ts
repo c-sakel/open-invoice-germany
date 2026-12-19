@@ -22,6 +22,8 @@ import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { assertAllowedTaxRates, ratesOfLines } from "@/domain/settings/tax-rates";
 import { NotFoundError } from "@/domain/errors";
 import { normalizeCardFields } from "./direct-debit";
+import { draftPayableCents } from "./amounts";
+import { grossRoundingCents } from "@/domain/document/price-input";
 import type { CreateInvoiceInput } from "@/schemas";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -37,6 +39,12 @@ export interface CreateOptions {
   // von createInvoiceSchema — nur src/domain/recurring/run.ts setzt dieses Feld, kein
   // Bypass ueber Formular/REST/MCP moeglich.
   recurringInvoiceId?: string;
+  /**
+   * Brutto-Eingabe (REST/MCP, `resolvePriceInput`): Zielbetrag brutto. Die Differenz zum berechneten
+   * Gesamtbetrag (max. 1 Cent je Steuersatz) wird als Rundungsbetrag BT-114 gespeichert, sodass der
+   * Zahlbetrag BT-115 dem Ziel entspricht. Bewusst nicht Teil von createInvoiceSchema.
+   */
+  grossTargetCents?: number;
   // Herkunft je Position (Sammelrechnung): gleiche Laenge und Reihenfolge wie input.lines, intern.
   lineRecurringIds?: readonly (string | null)[];
   // Phase 14a, Task 1 (Fix-Welle 1, must): zusaetzlicher Kontext (z. B. { recurring, period })
@@ -211,6 +219,8 @@ export async function createDraftInvoiceWithinTx(
       chargeCents: input.documentChargeCents,
     },
   );
+  // Rundungsbetrag BT-114 nur bei Brutto-Eingabe (Ziel minus berechneter Gesamtbetrag), sonst 0.
+  const roundingCents = opts.grossTargetCents !== undefined ? grossRoundingCents(opts.grossTargetCents, totals) : 0;
 
   // Phase 18e: Kartenfelder nur bei Kartenmethode (48/54/55), sonst null (REST/MCP/UI gleich).
   const card = normalizeCardFields(method?.untdidCode, input);
@@ -262,6 +272,8 @@ export async function createDraftInvoiceWithinTx(
       taxTotalCents: totals.taxTotalCents,
       grossTotalCents: totals.grossTotalCents,
       taxBreakdownJson: JSON.stringify(totals.breakdown),
+      roundingCents,
+      payableCents: draftPayableCents(input.type, totals.grossTotalCents, roundingCents),
       lines: { create: lines },
     },
     include: { lines: { orderBy: { position: "asc" } } },
@@ -274,7 +286,7 @@ export async function createDraftInvoiceWithinTx(
     action: "CREATE",
     actor,
     at: now,
-    diff: { type: input.type, taxScheme: input.taxScheme, grossTotalCents: totals.grossTotalCents, ...(input.fxOverrideRate != null ? { fxOverrideMicros: input.fxOverrideRate } : {}), ...opts.changeLogExtra },
+    diff: { type: input.type, taxScheme: input.taxScheme, grossTotalCents: totals.grossTotalCents, ...(roundingCents !== 0 ? { roundingCents } : {}), ...(input.fxOverrideRate != null ? { fxOverrideMicros: input.fxOverrideRate } : {}), ...opts.changeLogExtra },
   });
   await logActivity(tx, {
     orgId,

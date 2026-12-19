@@ -92,7 +92,7 @@ export async function loadDocInputs(tx: Tx, orgId: string, ids: readonly string[
     select: {
       id: true, number: true, type: true, taxScheme: true, currency: true, issueDate: true, dueDate: true, customerId: true,
       buyerSnapshotJson: true, correctsInvoiceId: true, taxBreakdownJson: true, grossTotalCents: true, netTotalEurCents: true, taxTotalEurCents: true,
-      fxRateMicros: true, fxRateSource: true,
+      fxRateMicros: true, fxRateSource: true, roundingCents: true,
       customer: { select: { name: true } },
       finalDeductions: { select: { taxCategory: true, taxRate: true, grossCents: true, netCents: true, taxCents: true, downpaymentInvoiceId: true } },
       archivedDocuments: { where: { kind: "PDF" }, select: { sha256: true } },
@@ -128,6 +128,7 @@ export async function loadDocInputs(tx: Tx, orgId: string, ids: readonly string[
       breakdown: breakdown.items,
       breakdownUnreadable: !breakdown.ok,
       grossTotalCents: r.grossTotalCents,
+      roundingCents: r.roundingCents,
       netTotalEurCents: r.netTotalEurCents,
       taxTotalEurCents: r.taxTotalEurCents,
       fxRateMicros: r.fxRateMicros,

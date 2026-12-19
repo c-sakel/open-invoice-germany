@@ -58,6 +58,9 @@ interface InvoiceData {
   status: string;
   grossTargetCents?: number;
   grossDeviationCents?: number;
+  roundingCents?: number;
+  payableCents?: number | null;
+  payableTotalCents?: number;
   lines?: { unitNetPriceCents: number; unitNetPriceMilliCents: number | null }[];
 }
 const dataOf = async (res: Response) => ((await res.json()) as { data: InvoiceData }).data;
@@ -123,11 +126,14 @@ describe("REST: Rechnung mit Preisformen", () => {
     expect(stored.unitNetPriceMilliCents).toBe(839500);
   });
 
-  it("Brutto 1 x 9,99: Abweichung -1, Brutto 9,98", async () => {
+  it("Brutto 1 x 9,99: Abweichung -1, Brutto 9,98, Rundungsbetrag +1, Zahlbetrag 9,99", async () => {
     const d = await dataOf(await postInvoice(body([line({ unitGrossPriceCents: 999 })])));
     expect(d.grossTotalCents).toBe(998);
     expect(d.grossTargetCents).toBe(999);
     expect(d.grossDeviationCents).toBe(-1);
+    expect(d.roundingCents).toBe(1);
+    expect(d.payableCents).toBe(999);
+    expect(d.payableTotalCents).toBe(999);
   });
 
   it("Netto-Request: Antwort ohne Brutto-Felder (Schluessel wie vor 18f)", async () => {
@@ -144,23 +150,25 @@ describe("REST: Rechnung mit Preisformen", () => {
     expect(stored).toEqual({ unitNetPriceCents: 0, unitNetPriceMilliCents: 200 });
   });
 
-  it("finalize + payment 999 bei Abweichung -1: 400 GROSS_DEVIATION, nichts geschrieben; mit 998: 201 PAID", async () => {
+  it("finalize + payment 998 bei Abweichung -1: 400 GROSS_DEVIATION, nichts geschrieben; mit 999 (Zahlbetrag): 201 PAID", async () => {
     const before = await invoiceCount();
     const logs = await changeLogCount();
-    const bad = await postInvoice(body([line({ unitGrossPriceCents: 999 })], { finalize: true, payment: { method: "TRANSFER", amountCents: 999 } }), { key: "v18f6-a" });
+    const bad = await postInvoice(body([line({ unitGrossPriceCents: 999 })], { finalize: true, payment: { method: "TRANSFER", amountCents: 998 } }), { key: "v18f6-a" });
     expect(bad.status).toBe(400);
     const err = (await bad.json()) as { error: { code: string; message: string } };
     expect(err.error.code).toBe("GROSS_DEVIATION");
-    expect(err.error.message).toContain("9,98");
+    expect(err.error.message).toContain("9,99");
     expect(await invoiceCount()).toBe(before);
     expect(await changeLogCount()).toBe(logs);
 
-    const good = await postInvoice(body([line({ unitGrossPriceCents: 999 })], { finalize: true, payment: { method: "TRANSFER", amountCents: 998 } }), { key: "v18f6-b" });
+    const good = await postInvoice(body([line({ unitGrossPriceCents: 999 })], { finalize: true, payment: { method: "TRANSFER", amountCents: 999 } }), { key: "v18f6-b" });
     expect(good.status).toBe(201);
     const json = (await good.json()) as { data: InvoiceData };
     expect(json.data.status).toBe("PAID");
     expect(json.data.grossDeviationCents).toBe(-1);
     expect(json.data.grossTargetCents).toBe(999);
+    expect(json.data.roundingCents).toBe(1);
+    expect(json.data.payableTotalCents).toBe(999);
   });
 
   it("Validierung: Cent + Brutto, Brutto + Rabatt, Milli ueber Int32, ungueltiges JSON -> 400", async () => {
@@ -185,6 +193,8 @@ describe("REST: PATCH und Angebot", () => {
     const d = await dataOf(res);
     expect(d.grossTotalCents).toBe(998);
     expect(d.grossDeviationCents).toBe(-1);
+    expect(d.roundingCents).toBe(1);
+    expect(d.payableTotalCents).toBe(999);
   });
 
   it("PATCH ohne lines: keine Brutto-Felder", async () => {
@@ -219,11 +229,12 @@ describe("MCP: Preise", () => {
     expect(text(r)).toContain("0,002 €");
   });
 
-  it("create_invoice unitGrossPriceEuro 9.99: Umrechnung und Abweichungshinweis", async () => {
+  it("create_invoice unitGrossPriceEuro 9.99: Umrechnung, Rundungsbetrag und Zahlbetrag", async () => {
     const r = await callTool("create_invoice", mcpArgs([{ description: "Brutto", quantity: 1, unitGrossPriceEuro: 9.99, taxRatePercent: 19 }]));
     expect(r.isError).toBeFalsy();
     expect(text(r)).toContain("Bruttopreise je Steuersatz in Netto umgerechnet");
-    expect(text(r)).toContain("Bruttosumme weicht um -0,01 € ab");
+    expect(text(r)).toContain("Rundungsbetrag 0,01 €");
+    expect(text(r)).toContain("Zahlbetrag 9,99 €");
   });
 
   it("zu viele Nachkommastellen -> ToolError, keine Rechnung", async () => {
@@ -240,12 +251,15 @@ describe("MCP: Preise", () => {
     expect(text(r)).toContain("schließen sich aus");
   });
 
-  it("finalize + payment bei Abweichung: GROSS_DEVIATION-Text, nichts geschrieben", async () => {
+  it("finalize + payment bei Abweichung: Zahlung abweichend vom Zahlbetrag -> GROSS_DEVIATION-Text, nichts geschrieben; Zahlbetrag 9,99 -> bezahlt", async () => {
     const before = await invoiceCount();
-    const r = await callTool("create_invoice", mcpArgs([{ description: "B", quantity: 1, unitGrossPriceEuro: 9.99, taxRatePercent: 19 }], { finalize: true, idempotencyKey: "v18f6-m1", payment: { amountEuro: 9.99 }, deliveryDate: "2188-03-05" }));
+    const r = await callTool("create_invoice", mcpArgs([{ description: "B", quantity: 1, unitGrossPriceEuro: 9.99, taxRatePercent: 19 }], { finalize: true, idempotencyKey: "v18f6-m1", payment: { amountEuro: 9.98 }, deliveryDate: "2188-03-05" }));
     expect(r.isError).toBe(true);
-    expect(text(r)).toContain("9,98");
+    expect(text(r)).toContain("9,99");
     expect(await invoiceCount()).toBe(before);
+    const ok = await callTool("create_invoice", mcpArgs([{ description: "B", quantity: 1, unitGrossPriceEuro: 9.99, taxRatePercent: 19 }], { finalize: true, idempotencyKey: "v18f6-m2", payment: { amountEuro: 9.99 }, deliveryDate: "2188-03-05" }));
+    expect(ok.isError).toBeFalsy();
+    expect(text(ok)).toContain("Zahlbetrag 9,99 €");
   });
 
   it("update_invoice_draft: Sub-Cent bleibt erhalten, Brutto wird umgerechnet", async () => {
@@ -259,7 +273,7 @@ describe("MCP: Preise", () => {
     expect(stored.unitNetPriceMilliCents).toBe(200);
     const gross = await callTool("update_invoice_draft", { invoice: id, lines: [{ description: "Brutto", quantity: 1, unitGrossPriceEuro: 9.99, taxRatePercent: 19 }] });
     expect(gross.isError).toBeFalsy();
-    expect(text(gross)).toContain("Bruttosumme weicht um -0,01 € ab");
+    expect(text(gross)).toContain("Rundungsbetrag (BT-114) 0,01 €");
     const bad = await callTool("update_invoice_draft", { invoice: id, lines: [{ description: "X", quantity: 1, unitPriceEuro: 0.0000001 }] });
     expect(bad.isError).toBe(true);
   });

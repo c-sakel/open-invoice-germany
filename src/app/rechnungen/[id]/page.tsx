@@ -351,6 +351,7 @@ export default async function InvoiceDetail({
               netTotalCents={invoice.netTotalCents}
               breakdown={vm.breakdown}
               grossTotalCents={invoice.grossTotalCents}
+              roundingCents={invoice.roundingCents}
               payableBase={vm.payableBase}
               deductionsByInvoice={vm.deductionsByInvoice}
             />

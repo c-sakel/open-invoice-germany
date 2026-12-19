@@ -30,7 +30,7 @@ export async function getCancelPreview(invoiceId: string, orgId: string): Promis
     where: { id: invoiceId, orgId },
     select: {
       id: true, number: true, currency: true, type: true, status: true, fxRateMicros: true,
-      grossTotalCents: true, payableCents: true,
+      grossTotalCents: true, payableCents: true, roundingCents: true,
       payments: { select: { amountCents: true, method: true, isSkonto: true } },
       dunnings: { select: { level: true, stage: { select: { name: true, order: true } } } },
     },
@@ -44,7 +44,11 @@ export async function getCancelPreview(invoiceId: string, orgId: string): Promis
   const creditedCents = credits.reduce((s, c) => s + Math.abs(c.grossTotalCents), 0);
   const base = inv.type === "FINAL" ? (inv.payableCents ?? 0) : payableBaseCents(inv);
   // Wie cancelInvoice: Rest-Storno nur nach Teilgutschriften, sonst voller Betrag.
-  const stornoCents = credits.length > 0 ? Math.max(0, (inv.type === "FINAL" ? (inv.payableCents ?? 0) : inv.grossTotalCents) - creditedCents) : base;
+  // Der Rundungsbetrag (BT-114) geht mit dem Storno zurueck, auch beim Rest-Storno.
+  const stornoCents =
+    credits.length > 0
+      ? Math.max(0, (inv.type === "FINAL" ? (inv.payableCents ?? 0) - inv.roundingCents : inv.grossTotalCents) - creditedCents + inv.roundingCents)
+      : base;
 
   const paidCents = refundablePaidCents(inv.payments);
   const top = [...inv.dunnings].sort((a, b) => (b.stage?.order ?? b.level) - (a.stage?.order ?? a.level))[0];

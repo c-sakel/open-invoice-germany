@@ -15,6 +15,30 @@ export interface OpenAmountInvoice {
   payableCents: number | null;
 }
 
+/**
+ * Zahlbetrag nach EN 16931 BR-CO-16: BT-115 = BT-112 (Gesamtbetrag brutto) − BT-113 (bereits gezahlt/
+ * Abschlaege) + BT-114 (Rundungsbetrag). Der Rundungsbetrag entsteht nur bei Brutto-Eingabe (max. 1 Cent
+ * je Steuersatz, `src/domain/document/price-input.ts`) und geht nicht in Netto oder Steuer ein.
+ */
+export function payableAmountCents(grossTotalCents: number, prepaidCents: number, roundingCents: number): number {
+  return grossTotalCents - prepaidCents + roundingCents;
+}
+
+/**
+ * Wert der Spalte `payableCents` eines Entwurfs: NULL (= grossTotalCents), solange kein Rundungsbetrag
+ * gesetzt ist; mit Rundungsbetrag `grossTotalCents + roundingCents`. Eine Schlussrechnung bekommt ihren
+ * Zahlbetrag erst beim Festschreiben (Abzuege), ihr Entwurf bleibt NULL.
+ */
+export function draftPayableCents(type: string, grossTotalCents: number, roundingCents: number): number | null {
+  if (type === "FINAL" || roundingCents === 0) return null;
+  return payableAmountCents(grossTotalCents, 0, roundingCents);
+}
+
+/** Hoechstens 1 Cent Rundungsbetrag je Steuersatz (EN 16931 BT-114 nur fuer die Rundung des Zahlbetrags). */
+export function roundingWithinLimit(roundingCents: number, taxGroupCount: number): boolean {
+  return Math.abs(roundingCents) <= Math.max(0, taxGroupCount);
+}
+
 /** Bemessungsgrundlage fuer Zahlungen/PAID-Grenze/Skonto: `payableCents ?? grossTotalCents`. */
 export function payableBaseCents(invoice: Pick<OpenAmountInvoice, "grossTotalCents" | "payableCents">): number {
   return invoice.payableCents ?? invoice.grossTotalCents;

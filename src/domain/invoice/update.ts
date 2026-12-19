@@ -17,6 +17,8 @@ import { resolveLineOssCategories } from "@/domain/product/oss-snapshot";
 import { resolveBuyerSnapshot } from "@/domain/document/snapshot-input";
 import { NotFoundError } from "@/domain/errors";
 import { normalizeCardFields } from "./direct-debit";
+import { draftPayableCents } from "./amounts";
+import { grossRoundingCents } from "@/domain/document/price-input";
 import { assertAllowedTaxRates, ratesOfLines } from "@/domain/settings/tax-rates";
 import { updateInvoiceSchema, resolveLineCategories, type TaxScheme as TaxSchemeValue } from "@/schemas";
 import type { Prisma } from "@/generated/prisma/client";
@@ -36,7 +38,22 @@ type InvoiceWithLines = Prisma.InvoiceGetPayload<{ include: { lines: true } }>;
  * werden bei Angabe VOLLSTAENDIG ersetzt (deleteMany + create, wie updateDraftDocument);
  * Nicht-ITEM-Zeilen (HEADING/TEXT/SUBTOTAL) gehen nie in die Summen ein (§8).
  */
-export async function updateDraftInvoice(orgId: string, id: string, rawInput: unknown, actor: string): Promise<InvoiceWithLines> {
+export interface UpdateDraftInvoiceOptions {
+  /**
+   * Brutto-Eingabe (REST/MCP): Zielbrutto der neuen Positionen; die Differenz zum Gesamtbetrag wird als
+   * Rundungsbetrag BT-114 gespeichert (`grossRoundingCents`). Ohne Angabe gilt: neue Positionen oder ein
+   * geaenderter Gesamtbetrag setzen den Rundungsbetrag auf 0 (Nettobeleg).
+   */
+  grossTargetCents?: number;
+}
+
+export async function updateDraftInvoice(
+  orgId: string,
+  id: string,
+  rawInput: unknown,
+  actor: string,
+  opts: UpdateDraftInvoiceOptions = {},
+): Promise<InvoiceWithLines> {
   const input = updateInvoiceSchema.parse(rawInput);
   const now = new Date();
 
@@ -251,6 +268,17 @@ export async function updateDraftInvoice(orgId: string, id: string, rawInput: un
       data.taxTotalCents = totals.taxTotalCents;
       data.grossTotalCents = totals.grossTotalCents;
       data.taxBreakdownJson = JSON.stringify(totals.breakdown);
+      // Rundungsbetrag BT-114: aus der Brutto-Eingabe neu berechnet; neue Nettopositionen oder ein durch
+      // Rabatt/Aufschlag geaenderter Gesamtbetrag heben ihn auf (sonst bliebe ein veralteter Ausgleich stehen).
+      const roundingCents =
+        opts.grossTargetCents !== undefined
+          ? grossRoundingCents(opts.grossTargetCents, totals)
+          : !input.lines && totals.grossTotalCents === invoice.grossTotalCents
+            ? invoice.roundingCents
+            : 0;
+      if (roundingCents !== invoice.roundingCents) changedFields.push("roundingCents");
+      data.roundingCents = roundingCents;
+      data.payableCents = draftPayableCents(invoice.type, totals.grossTotalCents, roundingCents);
     }
 
     // Snapshot-Regel wie updateDraftDocument: Rechnungen bekommen ihren Kaeufer-/

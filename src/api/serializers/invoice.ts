@@ -100,6 +100,7 @@ export function serializeInvoice(inv: InvoiceWithOptionalRelations, embed: Set<s
     language: inv.language,
     paidAmountCents: inv.paidAmountCents,
     payableCents: inv.payableCents,
+    roundingCents: inv.roundingCents ?? 0,
     payableTotalCents: payableBaseCents(inv),
     skontoBaseCents: inv.skontoBaseCents ?? null,
     openAmountCents: Math.max(0, openAmountCents(inv)),
@@ -203,11 +204,15 @@ export const invoiceSchema = z.object({
     .number()
     .int()
     .nullable()
-    .describe("Abweichender Zahlbetrag in Cent, nur bei Abschlags-/Teilrechnungen gesetzt. null = kein abweichender Zahlbetrag, dann gilt grossTotalCents. Fuer einen immer gesetzten Wert payableTotalCents nutzen."),
+    .describe("Abweichender Zahlbetrag in Cent, gesetzt bei Schlussrechnungen (abzueglich Abschlaege) und bei Rechnungen mit Rundungsbetrag (roundingCents). null = kein abweichender Zahlbetrag, dann gilt grossTotalCents. Fuer einen immer gesetzten Wert payableTotalCents nutzen."),
+  roundingCents: z
+    .number()
+    .int()
+    .describe("Rundungsbetrag in Cent (EN 16931 BT-114, mit Vorzeichen; Lesefeld): gleicht bei Bruttopreisen die Abweichung von hoechstens 1 Cent je Steuersatz aus, sodass payableTotalCents dem Bruttozielbetrag entspricht (BT-115 = grossTotalCents - Abschlaege + roundingCents). 0 = kein Rundungsbetrag; ein Storno traegt ihn mit umgekehrtem Vorzeichen."),
   payableTotalCents: z
     .number()
     .int()
-    .describe("Immer gesetzter Zahlbetrag in Cent (Lesefeld): payableCents, falls gesetzt, sonst grossTotalCents."),
+    .describe("Immer gesetzter Zahlbetrag in Cent (Lesefeld, BT-115): payableCents, falls gesetzt, sonst grossTotalCents; enthaelt einen Rundungsbetrag (roundingCents)."),
   skontoBaseCents: z
     .number()
     .int()

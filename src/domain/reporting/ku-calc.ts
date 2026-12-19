@@ -19,8 +19,10 @@ export interface KuDoc {
   netTotalCents: number;
   grossTotalCents: number;
   netTotalEurCents: number | null;
-  /** Nur bei Schlussrechnungen gesetzt (Brutto abzueglich Abschlaege). */
+  /** Nur bei Schlussrechnungen gesetzt (Brutto abzueglich Abschlaege) bzw. bei Rundungsbetrag. */
   payableCents?: number | null;
+  /** Rundungsbetrag BT-114 (kein Entgelt); fehlt = 0. */
+  roundingCents?: number;
 }
 
 export interface KuPayment {
@@ -75,7 +77,8 @@ export function netEurOf(doc: KuDoc): number | null {
 export function paymentNetEurCents(p: KuPayment, doc: KuDoc): number | null {
   const net = netEurOf(doc);
   if (net === null) return null;
-  return mulDivRound(p.amountCents, net, doc.grossTotalCents);
+  // Bezugsgroesse inklusive Rundungsbetrag: eine Zahlung in Hoehe des Zahlbetrags ergibt genau das Netto.
+  return mulDivRound(p.amountCents, net, doc.grossTotalCents + (doc.roundingCents ?? 0));
 }
 
 /** Vorzeichenbehafteter Netto-Beitrag eines Belegs zum berechneten Umsatz (Gutschriften immer negativ). */
@@ -86,7 +89,7 @@ function invoicedContribution(doc: KuDoc): number | null {
   // Schlussrechnung: um bereits berechnete Abschlaege vermindert, sonst doppelt gezaehlt. Der Anteil net * payable / gross
   // ist bei gemischten Steuersaetzen eine Naeherung (Abschlaege werden nicht je Steuersatz zugeordnet).
   if (doc.type === "FINAL" && doc.payableCents != null && doc.grossTotalCents !== 0) {
-    value = mulDivRound(net, doc.payableCents, doc.grossTotalCents);
+    value = mulDivRound(net, doc.payableCents - (doc.roundingCents ?? 0), doc.grossTotalCents);
   }
   return doc.type === "CREDIT_NOTE" ? -Math.abs(value) : value;
 }

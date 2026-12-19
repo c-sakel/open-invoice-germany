@@ -7,7 +7,7 @@ import { parseEmbed } from "@/api/serializers/common";
 import { updateDraftInvoice } from "@/domain/invoice/update";
 import { updateInvoiceSchema } from "@/schemas";
 import { prisma } from "@/lib/db";
-import { apiInvoiceUpdateBodyDocSchema, assertGrossPatchDiscount, grossResponseFields, resolvePriceInput } from "@/domain/document/price-input";
+import { apiInvoiceUpdateBodyDocSchema, assertGrossPatchDiscount, grossResponseFields, grossTargetOf, resolvePriceInput } from "@/domain/document/price-input";
 import { NotFoundError } from "@/domain/errors";
 import { loadAutoSendView } from "@/domain/recurring/auto-send-view";
 
@@ -31,9 +31,9 @@ export const PATCH = withApi<{ id: string }>(async (_req, ctx) => {
   const priced = resolvePriceInput(ctx.body);
   assertGrossPatchDiscount(priced, existing);
   const input = updateInvoiceSchema.parse(priced.body);
-  await updateDraftInvoice(ctx.orgId, ctx.params.id, input, ctx.actor);
+  await updateDraftInvoice(ctx.orgId, ctx.params.id, input, ctx.actor, { grossTargetCents: grossTargetOf(priced) });
   const full = await prisma.invoice.findUniqueOrThrow({ where: { id: ctx.params.id } });
-  return apiData({ ...serializeInvoice(full, new Set()), ...grossResponseFields(priced, full.grossTotalCents) });
+  return apiData({ ...serializeInvoice(full, new Set()), ...grossResponseFields(priced, full.grossTotalCents, full.roundingCents) });
 }, { scope: "write" });
 
 export const spec = {
@@ -48,7 +48,7 @@ export const spec = {
   update: {
     path: "/api/v1/Invoice/{id}",
     method: "PATCH",
-    summary: "Rechnung aktualisieren (nur Entwurf)",
+    summary: "Rechnung aktualisieren (nur Entwurf). Bruttozeilen setzen den Rundungsbetrag roundingCents (BT-114) neu, Nettozeilen heben ihn auf",
     scope: "write",
     request: { body: apiInvoiceUpdateBodyDocSchema },
     response: apiDataResponseSchema(z.unknown()),

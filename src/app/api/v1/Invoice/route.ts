@@ -15,7 +15,7 @@ import { createInvoiceComplete } from "@/domain/invoice/create-complete";
 import { completeIdempotencyWithinTx, requireIdempotencyKey } from "@/api/idempotency";
 import { prisma } from "@/lib/db";
 import { loadAutoSendViews } from "@/domain/recurring/auto-send-view";
-import { apiInvoiceBodyDocSchema, GROSS_DISCOUNT_NOTICE, assertGrossPayment, grossResponseFields, resolvePriceInput } from "@/domain/document/price-input";
+import { apiInvoiceBodyDocSchema, GROSS_DISCOUNT_NOTICE, assertGrossPayment, grossResponseFields, grossRoundingNotice, grossTargetOf, resolvePriceInput } from "@/domain/document/price-input";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -49,10 +49,12 @@ export const POST = withApi(async (_req, ctx) => {
   const { finalize, payment, ...rest } = request;
   const invoiceInput: CreateInvoiceInput = rest;
   if (finalize) assertGrossPayment(priced, payment?.amountCents);
+  // Brutto-Eingabe: Abweichung zum Ziel als Rundungsbetrag BT-114 (Zahlbetrag = Bruttoziel).
+  const grossTargetCents = grossTargetOf(priced);
   if (!finalize) {
-    const invoice = await createDraftInvoice(ctx.orgId, invoiceInput, { actor: ctx.actor });
+    const invoice = await createDraftInvoice(ctx.orgId, invoiceInput, { actor: ctx.actor, grossTargetCents });
     const full = await prisma.invoice.findUniqueOrThrow({ where: { id: invoice.id } });
-    return apiData({ ...serializeInvoice(full, new Set()), ...grossResponseFields(priced, full.grossTotalCents) }, 201);
+    return apiData({ ...serializeInvoice(full, new Set()), ...grossResponseFields(priced, full.grossTotalCents, full.roundingCents) }, 201);
   }
   const key = requireIdempotencyKey(ctx.idempotencyKey, "Idempotency-Key ist bei finalize Pflicht.");
   // Antwort wird in der Transaktion gebaut und als DONE gespeichert (Replay); nach dem Commit wird nichts nachgeladen.
@@ -61,8 +63,12 @@ export const POST = withApi(async (_req, ctx) => {
     payment,
     actor: ctx.actor,
     createdBy: "api",
+    grossTargetCents,
     beforeCommit: async (tx, r) => {
-      body = { data: { ...serializeInvoice(r.invoice, new Set(["lines", "payments"])), ...grossResponseFields(priced, r.invoice.grossTotalCents) }, warnings: priced.mode === "GROSS" ? [...r.warnings, GROSS_DISCOUNT_NOTICE] : r.warnings };
+      const inv = r.invoice;
+      const grossWarnings =
+        priced.mode !== "GROSS" ? [] : inv.roundingCents !== 0 ? [GROSS_DISCOUNT_NOTICE, grossRoundingNotice(inv.roundingCents, priced.grossTargetCents ?? 0)] : [GROSS_DISCOUNT_NOTICE];
+      body = { data: { ...serializeInvoice(inv, new Set(["lines", "payments"])), ...grossResponseFields(priced, inv.grossTotalCents, inv.roundingCents) }, warnings: [...r.warnings, ...grossWarnings] };
       await completeIdempotencyWithinTx(tx, ctx.orgId, key, 201, body);
     },
   });
@@ -83,11 +89,11 @@ export const spec = {
   create: {
     path: "/api/v1/Invoice",
     method: "POST",
-    summary: "Rechnung anlegen (Entwurf) oder mit finalize: true atomar festschreiben und optional Zahlung erfassen — Idempotency-Key Pflicht bei finalize. Zeilen: Netto in Cent oder tausendstel Cent, alternativ Bruttopreise (Antwort mit grossTargetCents/grossDeviationCents; 400 GROSS_DEVIATION, wenn die Zahlung nicht zum Rechnungsbrutto passt)",
+    summary: "Rechnung anlegen (Entwurf) oder mit finalize: true atomar festschreiben und optional Zahlung erfassen — Idempotency-Key Pflicht bei finalize. Zeilen: Netto in Cent oder tausendstel Cent, alternativ Bruttopreise (Antwort mit grossTargetCents/grossDeviationCents; eine Abweichung von hoechstens 1 Cent je Steuersatz gleicht der Rundungsbetrag roundingCents (BT-114) aus, payableTotalCents = Bruttoziel; 400 GROSS_DEVIATION, wenn die Zahlung nicht zum Zahlbetrag passt)",
     scope: "write",
     request: { body: apiInvoiceBodyDocSchema },
     response: apiDataResponseSchema(z.unknown()),
     errors: [400, 401, 403, 404, 409, 429],
-    errorNotes: { 400: "Bruttopreise: error.code GROSS_DEVIATION_TOO_LARGE bei mehr als 1 Cent Abweichung je Steuersatz (Netto- oder Milli-Preis verwenden); bei finalize + payment GROSS_DEVIATION, wenn die Zahlung nicht zum Rechnungsbrutto passt." },
+    errorNotes: { 400: "Bruttopreise: error.code GROSS_DEVIATION_TOO_LARGE bei mehr als 1 Cent Abweichung je Steuersatz (Netto- oder Milli-Preis verwenden); bei finalize + payment GROSS_DEVIATION, wenn die Zahlung bei Rundungsbetrag nicht dem Zahlbetrag (= Bruttoziel) entspricht." },
   },
 } satisfies Record<string, RouteSpec>;

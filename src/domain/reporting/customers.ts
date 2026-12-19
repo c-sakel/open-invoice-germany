@@ -57,6 +57,7 @@ export async function topCustomers(orgId: string, opts: TopCustomersOptions = {}
       netTotalCents: true,
       grossTotalCents: true,
       payableCents: true,
+      roundingCents: true,
       type: true,
       customer: { select: { name: true } },
     },

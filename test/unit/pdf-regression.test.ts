@@ -57,6 +57,14 @@ function buildCases(): Case[] {
   });
   cases.push({ key: "standard/invoice-nogiro", render: () => renderInvoicePdf(referenzInvoice(), noGiroTheme("standard")) });
   cases.push({ key: "schlicht/invoice-nogiro", render: () => renderInvoicePdf(referenzInvoice(), noGiroTheme("schlicht")) });
+  // Rundungsbetrag BT-114 (Brutto-Eingabe): Zeilen Rundungsbetrag und Zahlbetrag unter dem Gesamtbetrag.
+  cases.push({
+    key: "standard/invoice-rundung",
+    render: () => {
+      const inv = referenzInvoice();
+      return renderInvoicePdf({ ...inv, roundingCents: 1, payableCents: inv.grossTotalCents + 1 }, referenzTheme({ compress: false, layoutId: "standard" }));
+    },
+  });
   return cases;
 }
 
@@ -81,7 +89,7 @@ describe("PDF-Regression der festen Layouts", () => {
     }
     expect(existsSync(FIXTURE)).toBe(true);
     const expected = JSON.parse(readFileSync(FIXTURE, "utf8")) as Record<string, string>;
-    expect(Object.keys(expected)).toHaveLength(45);
+    expect(Object.keys(expected)).toHaveLength(46);
     expect(sorted).toEqual(expected); // Sammelmeldung aller abweichenden Schluessel
   }, 120_000);
 });

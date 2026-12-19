@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { resolvePriceInput, assertGrossPayment, grossResponseFields, GrossDeviationError } from "@/domain/document/price-input";
+import { resolvePriceInput, assertGrossPayment, grossResponseFields, grossRoundingCents, grossTargetOf, GrossDeviationError } from "@/domain/document/price-input";
 import { euroToUnitPrice, euroToGrossCents, ToolError } from "@/mcp/tools/context";
 
 const base = { customerId: "c1", taxScheme: "REGULAR" };
@@ -131,16 +131,30 @@ describe("resolvePriceInput", () => {
 });
 
 describe("Hilfen der Antwort", () => {
-  it("assertGrossPayment: bei Abweichung nur das tatsaechliche Brutto", () => {
+  it("assertGrossPayment: bei Abweichung nur der Zahlbetrag (Bruttoziel inkl. Rundungsbetrag)", () => {
     const r = resolvePriceInput({ ...base, lines: [item({ unitGrossPriceCents: 999 })] });
-    expect(() => assertGrossPayment(r, 999)).toThrow(GrossDeviationError);
-    expect(() => assertGrossPayment(r, 998)).not.toThrow();
+    expect(() => assertGrossPayment(r, 998)).toThrow(GrossDeviationError);
+    expect(() => assertGrossPayment(r, 999)).not.toThrow();
     expect(() => assertGrossPayment(r, undefined)).not.toThrow();
+  });
+  it("grossRoundingCents: Ziel minus Brutto, hoechstens 1 Cent je Steuersatz", () => {
+    const one = { grossTotalCents: 998, breakdown: [{ taxRate: 19 }] };
+    expect(grossRoundingCents(999, one)).toBe(1);
+    expect(grossRoundingCents(998, one)).toBe(0);
+    expect(grossRoundingCents(997, one)).toBe(-1);
+    expect(() => grossRoundingCents(1000, one)).toThrow(GrossDeviationError);
+    expect(grossRoundingCents(1000, { grossTotalCents: 998, breakdown: [{ taxRate: 19 }, { taxRate: 7 }] })).toBe(2);
+  });
+  it("grossTargetOf: nur im Brutto-Modus", () => {
+    expect(grossTargetOf(resolvePriceInput({ ...base, lines: [item({ unitGrossPriceCents: 999 })] }))).toBe(999);
+    expect(grossTargetOf(resolvePriceInput({ ...base, lines: [item({ unitNetPriceCents: 5 })] }))).toBeUndefined();
   });
   it("grossResponseFields: leer bei Netto, sonst Ziel und tatsaechliche Abweichung", () => {
     expect(grossResponseFields(resolvePriceInput({ ...base, lines: [item({ unitNetPriceCents: 5 })] }), 6)).toEqual({});
     const g = resolvePriceInput({ ...base, lines: [item({ unitGrossPriceCents: 999 })] });
     expect(grossResponseFields(g, 998)).toMatchObject({ grossTargetCents: 999, grossDeviationCents: -1, grossExact: false });
+    const withRounding = grossResponseFields(g, 998, 1) as { grossNotices?: string[] };
+    expect(withRounding.grossNotices?.join(" ")).toContain("Rundungsbetrag");
   });
 });
 
