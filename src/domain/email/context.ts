@@ -231,6 +231,8 @@ export async function buildTemplateContext(
     // des Rests nach Abzug der Abschlaege (der Kunde wuerde zur erneuten Zahlung der
     // bereits geleisteten Abschlaege aufgefordert).
     const open = payableBaseCents(inv) - inv.paidAmountCents;
+    // Rechnungsbetrag inklusive Rundungsbetrag (BT-114), wie der Zahlbetrag auf dem Beleg; sonst der Gesamtbetrag.
+    const totalCents = inv.grossTotalCents + inv.roundingCents;
     const contact = parseContactSnapshot(inv.contactSnapshotJson, null, snapshotCtx);
     const customFields = buyer.customFields ?? (await parseCustomerCustomFields(orgId, inv.customer.customFieldsJson));
     return {
@@ -239,11 +241,11 @@ export async function buildTemplateContext(
         customField: customFields,
         company: { ...company, name: seller.legalName },
         payment,
-        document: docCtx(docType, inv.number, inv.issueDate, inv.dueDate, inv.grossTotalCents, inv.netTotalCents, inv.taxTotalCents, inv.currency, lang, servicePeriodText(inv.deliveryStart, inv.deliveryEnd, lang)),
+        document: docCtx(docType, inv.number, inv.issueDate, inv.dueDate, totalCents, inv.netTotalCents, inv.taxTotalCents, inv.currency, lang, servicePeriodText(inv.deliveryStart, inv.deliveryEnd, lang)),
         invoice: {
           number: inv.number ?? "",
           date: formatDateLang(inv.issueDate, lang),
-          total: formatMoneyLang(inv.grossTotalCents, inv.currency, lang),
+          total: formatMoneyLang(totalCents, inv.currency, lang),
           dueDate: formatDateLang(inv.dueDate, lang),
           openAmount: formatMoneyLang(open, inv.currency, lang),
           paymentLink: docType === "INVOICE" ? await mailPayLinkUrl(orgId, inv, open) : "",
@@ -278,7 +280,7 @@ export async function buildTemplateContext(
     // (ensureDunningSnapshots) traegt nur Kaeufer-/Verkaeuferdaten nach, claimBaseCents
     // bleibt dort 0 (nicht rekonstruierbar); `!= null` haette MIGRATION-Zeilen faelschlich
     // 0,00 € als offenen Betrag in der Mail zeigen lassen statt live zu berechnen.
-    const open = d.snapshotSource === "CREATE" ? d.claimBaseCents : inv.grossTotalCents - inv.paidAmountCents;
+    const open = d.snapshotSource === "CREATE" ? d.claimBaseCents : payableBaseCents(inv) - inv.paidAmountCents;
     const fees = d.lateFeeCents + d.flatFee40Cents + d.feeCents;
     const total = open + d.interestAmountCents + fees;
     const contact = parseContactSnapshot(inv.contactSnapshotJson, null, snapshotCtx);
@@ -293,7 +295,7 @@ export async function buildTemplateContext(
         invoice: {
           number: inv.number ?? "",
           date: formatDateLang(inv.issueDate, lang),
-          total: formatMoneyLang(inv.grossTotalCents, inv.currency, lang),
+          total: formatMoneyLang(inv.grossTotalCents + inv.roundingCents, inv.currency, lang),
           dueDate: formatDateLang(inv.dueDate, lang),
           openAmount: formatMoneyLang(open, inv.currency, lang),
           paymentLink: await mailPayLinkUrl(orgId, inv, payableBaseCents(inv) - inv.paidAmountCents),

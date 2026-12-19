@@ -103,9 +103,9 @@ export function validateXRechnung(data: EInvoiceData, xml: string): ValidationRe
   if (data.grossTotalCents !== data.netTotalCents + data.taxTotalCents)
     errors.push("BR-CO-15: Bruttobetrag ≠ Nettobetrag + Gesamtsteuer.");
 
-  const expectedPayable = data.grossTotalCents - (data.paidCents ?? 0);
+  const expectedPayable = data.grossTotalCents - (data.paidCents ?? 0) + (data.roundingCents ?? 0);
   if (data.payableCents !== expectedPayable)
-    errors.push("BR-CO-16: Zahlbetrag ≠ Bruttobetrag − Anzahlung.");
+    errors.push("BR-CO-16: Zahlbetrag ≠ Bruttobetrag − Anzahlung + Rundungsbetrag.");
 
   // BR-53: mit TaxCurrencyCode (BT-6) muss ein TaxTotal in genau dieser Waehrung vorliegen (BT-111).
   const taxCurrency = xml.match(/<cbc:TaxCurrencyCode>([^<]+)<\/cbc:TaxCurrencyCode>/)?.[1];

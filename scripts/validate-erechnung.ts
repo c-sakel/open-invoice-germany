@@ -6,7 +6,7 @@
  *   - CII: EN-16931-CII (KoSIT-Konfig)
  *
  * Aufruf:
- *   npm run validate:erechnung                # alle 38 Fixtures (75 XML: base nur UBL) erzeugen + prüfen
+ *   npm run validate:erechnung                # alle 43 Fixtures (85 XML: base nur UBL) erzeugen + prüfen
  *   npm run validate:erechnung -- pfad/zur.xml
  *
  * Exit 0 = bestanden, 1 = Verletzung(en). Schematrons landen in validation/.cache
@@ -98,7 +98,7 @@ async function validateFile(target: string): Promise<boolean> {
   return false;
 }
 
-// Fixture-Set: alle 38 Fixtures (75 XML: base nur UBL), siehe scripts/generate-sample-xrechnung.ts.
+// Fixture-Set: alle 43 Fixtures (85 XML: base nur UBL), siehe scripts/generate-sample-xrechnung.ts.
 const SAMPLE_NAMES = [
   "base",
   "line-discount",
@@ -139,6 +139,11 @@ const SAMPLE_NAMES = [
   "online-zahlung-bt20", // Online-Bezahllink: Satz am Ende von BT-20 nach den Skonto-Zeilen, BT-81 58 mit BG-17
   "online-68", // Zahlungsart ONLINE: BT-81 68 ohne BG-17
   "verbraucher-verzugshinweis", // Verzugshinweis (§ 286 Abs. 3 BGB) als letzte Zeile von BT-20 nach den Skonto-Zeilen
+  "brutto-rundung-bt114", // Rundungsbetrag BT-114 aus Brutto-Eingabe: 1 x 9,99 brutto, BT-112 9,98, BT-115 9,99
+  "brutto-rundung-bt114-bezahlt", // dieselbe Rechnung bezahlt: BT-113 9,99, BT-115 0 (BR-CO-16)
+  "brutto-rundung-bt114-storno", // Storno dazu: CreditNote mit gespiegeltem Rundungsbetrag
+  "brutto-gutschrift-ohne-bt114", // freistehende Gutschrift aus Brutto-Eingabe: kein Rundungsbetrag
+  "brutto-rundung-bt114-teilgutschrift", // volle Teilgutschrift uebernimmt einen negativen Rundungsbetrag
 ];
 
 async function main(): Promise<void> {

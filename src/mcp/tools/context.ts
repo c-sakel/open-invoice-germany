@@ -100,7 +100,7 @@ export function linePriceFields(
  * Antworthinweis zu Sub-Cent-Einzelpreisen und Bruttoumrechnung (leer bei reinen Cent-Nettopreisen).
  * `lines` sind die umgerechneten Zeilen (`priced.body.lines`), `actualGrossCents` das Rechnungsbrutto.
  */
-export function describePriceInput(priced: PriceInputResult, actualGrossCents?: number): string {
+export function describePriceInput(priced: PriceInputResult, actualGrossCents?: number, roundingCents = 0): string {
   const body = priced.body as { lines?: { lineType?: string; unitNetPriceCents?: number; unitNetPriceMilliCents?: number | null }[] };
   const parts: string[] = [];
   (body.lines ?? []).forEach((l, i) => {
@@ -114,7 +114,9 @@ export function describePriceInput(priced: PriceInputResult, actualGrossCents?: 
     parts.push(
       dev === 0
         ? `Bruttopreise je Steuersatz in Netto umgerechnet; Brutto ${formatCents(gross)} entspricht dem Ziel (exakt).`
-        : `Bruttopreise je Steuersatz in Netto umgerechnet; Hinweis: Bruttosumme weicht um ${formatCents(dev)} ab (Ziel ${formatCents(priced.grossTargetCents)}, Rechnung ${formatCents(gross)}; nicht exakt).`,
+        : roundingCents !== 0 && gross + roundingCents === priced.grossTargetCents
+          ? `Bruttopreise je Steuersatz in Netto umgerechnet; Gesamtbetrag ${formatCents(gross)}, Rundungsbetrag (BT-114) ${formatCents(roundingCents)}, Zahlbetrag ${formatCents(priced.grossTargetCents)} entspricht dem Ziel.`
+          : `Bruttopreise je Steuersatz in Netto umgerechnet; Hinweis: Bruttosumme weicht um ${formatCents(dev)} ab (Ziel ${formatCents(priced.grossTargetCents)}, Rechnung ${formatCents(gross)}; nicht exakt).`,
     );
     parts.push(GROSS_DISCOUNT_NOTICE);
   }
@@ -393,7 +395,7 @@ export async function buildEditorLinesPriced(orgId: string, inputLines: Paramete
 
 export const PRICE_NET_DESCRIPTION = "Nettopreis je Einheit in Euro, bis 5 Nachkommastellen (z. B. 0.002); mehr Stellen sind ein Fehler";
 export const PRICE_GROSS_DESCRIPTION =
-  "Bruttopreis je Einheit in Euro (höchstens 2 Nachkommastellen) statt unitPriceEuro; nur ohne Rabatte, wird je Steuersatz in Netto umgerechnet (Abweichung max. 1 Cent je Satz wird ausgewiesen)";
+  "Bruttopreis je Einheit in Euro (höchstens 2 Nachkommastellen) statt unitPriceEuro; nur ohne Rabatte, wird je Steuersatz in Netto umgerechnet (eine Abweichung von max. 1 Cent je Satz gleicht bei Rechnungen ein Rundungsbetrag BT-114 aus, der Zahlbetrag entspricht dann dem Bruttoziel; bei Angeboten wird sie nur ausgewiesen)";
 
 /** Positionsschema mit lineType (Ueberschrift/Text/Zwischensumme) fuer update_invoice_draft und create_recurring. */
 export const editorLineSchema = z.object({

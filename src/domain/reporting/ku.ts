@@ -43,6 +43,7 @@ const docSelect = {
   grossTotalCents: true,
   netTotalEurCents: true,
   payableCents: true,
+  roundingCents: true,
 } as const;
 
 async function hasKuDocumentInYear(orgId: string, year: number): Promise<boolean> {

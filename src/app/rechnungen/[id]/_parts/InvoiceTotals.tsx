@@ -15,6 +15,7 @@ export function InvoiceTotals({
   netTotalCents,
   breakdown,
   grossTotalCents,
+  roundingCents = 0,
   payableBase,
   deductionsByInvoice,
 }: {
@@ -27,6 +28,8 @@ export function InvoiceTotals({
   netTotalCents: number;
   breakdown: TaxBreakdownRow[];
   grossTotalCents: number;
+  /** Rundungsbetrag BT-114 (nur Brutto-Eingabe); 0 = keine Zeile. */
+  roundingCents?: number;
   payableBase: number;
   deductionsByInvoice: Map<string, DeductionSummary>;
 }) {
@@ -66,6 +69,18 @@ export function InvoiceTotals({
         <span>{type === "FINAL" ? "Gesamtleistung" : "Gesamt"}</span>
         <span className="tabular">{formatCents(grossTotalCents, currency)}</span>
       </div>
+      {roundingCents !== 0 && type !== "FINAL" && (
+        <>
+          <div className="flex justify-between text-ink-soft">
+            <span>Rundungsbetrag</span>
+            <span className="tabular">{formatCents(roundingCents, currency)}</span>
+          </div>
+          <div className="flex justify-between border-t border-rule pt-1 text-base font-semibold">
+            <span>Zahlbetrag</span>
+            <span className="tabular">{formatCents(payableBase, currency)}</span>
+          </div>
+        </>
+      )}
       {type === "FINAL" && deductionsByInvoice.size > 0 && (
         <>
           {[...deductionsByInvoice.values()].map((d) => (

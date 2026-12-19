@@ -81,6 +81,8 @@ export interface MapInput {
   // Eingefrorene Skonto-Basis (brutto) und Zahlbetrag der Festschreibung; NULL = Zahlbetrag.
   skontoBaseCents?: number | null;
   payableCents?: number | null;
+  // Rundungsbetrag BT-114 (nur Brutto-Eingabe bzw. dessen Storno); fehlt/0 = keiner.
+  roundingCents?: number;
   // Phase 5 — Abzugs-Snapshot je Abschlagsrechnung (bereits ueber alle Steuersaetze
   // aggregiert, siehe load.ts). Nur bei type FINAL gesetzt; NIE live nachgeladen.
   deductions?: Array<{ number: string; issueDate: Date; netCents: number; taxCents: number; grossCents: number }>;
@@ -286,7 +288,9 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
   // Konditionen gesetzt sind. Ohne Skonto ist paymentTermsNote === paymentTerms
   // (byte-identisch zum bisherigen Verhalten fuer Alt-Belege).
   // Skonto-Basis: eingefroren oder Zahlbetrag. BASISBETRAG nur, wenn sie vom Zahlbetrag BT-115 abweicht.
-  const bt115 = invoice.grossTotalCents - paidCents;
+  // BR-CO-16: BT-115 = BT-112 - BT-113 + BT-114 (Rundungsbetrag nur bei Brutto-Eingabe, sonst 0).
+  const roundingCents = invoice.roundingCents ?? 0;
+  const bt115 = invoice.grossTotalCents - paidCents + roundingCents;
   const skontoBase = resolveSkontoBase({
     grossTotalCents: invoice.grossTotalCents,
     payableCents: invoice.payableCents ?? (isFinal ? bt115 : null),
@@ -531,8 +535,9 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
     netTotalCents: invoice.netTotalCents,
     taxTotalCents: invoice.taxTotalCents,
     grossTotalCents: invoice.grossTotalCents,
-    payableCents: invoice.grossTotalCents - paidCents,
+    payableCents: bt115,
     paidCents,
+    ...(roundingCents !== 0 ? { roundingCents } : {}),
     iban: org.iban,
     bic: org.bic,
     bankName: org.bankName,

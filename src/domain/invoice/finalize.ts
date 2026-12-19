@@ -35,6 +35,7 @@ import { validateMandatoryFields } from "./mandatory";
 import { berlinCalendarDay, berlinDateKey } from "@/lib/berlin-time";
 import { FinalizeError } from "./finalize-error";
 import { buildDirectDebitSnapshot } from "./direct-debit";
+import { payableAmountCents, roundingAllowedFor, roundingWithinLimit } from "./amounts";
 import { DIRECT_DEBIT_CODE } from "@/lib/einvoice/payment-means";
 import { createPayLinkWithinTx, resolveForFinalizeWithinTx } from "@/domain/online-payment/pay-link";
 import { resolveConsumerDefaultNotice } from "./checks";
@@ -332,7 +333,7 @@ export async function finalizeWithinTx(
       throw e;
     }
 
-    payableCents = totals.grossTotalCents - prepaidCents;
+    payableCents = payableAmountCents(totals.grossTotalCents, prepaidCents, invoice.roundingCents);
     if (payableCents < 0) {
       throw new FinalizeError("Abschlaege uebersteigen die Gesamtleistung der Schlussrechnung.");
     }
@@ -347,6 +348,19 @@ export async function finalizeWithinTx(
       taxRate: d.taxRate,
       taxCategory: d.taxCategory,
     }));
+  }
+
+  // 2b') Rundungsbetrag BT-114 (nur aus der Brutto-Eingabe oder als Spiegel im Storno): Zahlbetrag
+  // BT-115 = BT-112 - BT-113 + BT-114 (EN 16931 BR-CO-16). Die Grenze (1 Cent je Steuersatz) gilt fuer
+  // Ausgangsrechnungen; ein Storno uebernimmt den Betrag des Originals unveraendert mit Gegenvorzeichen.
+  if (invoice.roundingCents !== 0) {
+    if (invoice.correctsInvoiceId == null && !roundingAllowedFor(invoice.type)) {
+      throw new FinalizeError("Ein Rundungsbetrag ist nur bei einer Rechnung zulaessig; Positionen neu speichern.");
+    }
+    if (invoice.correctsInvoiceId == null && !roundingWithinLimit(invoice.roundingCents, totals.breakdown.length)) {
+      throw new FinalizeError("Rundungsbetrag ist groesser als 1 Cent je Steuersatz; Positionen neu speichern.");
+    }
+    if (invoice.type !== "FINAL") payableCents = payableAmountCents(totals.grossTotalCents, 0, invoice.roundingCents);
   }
 
   // 2c) Phase 16b: Kurs + EUR-Summen einfrieren (§ 16 Abs. 6 UStG). VOR dem Claim, damit ein
@@ -417,6 +431,8 @@ export async function finalizeWithinTx(
       netTotalEurCents: fx.netTotalEurCents,
       skontoBaseCents,
       ...(invoice.type === "FINAL" ? { prepaidCents, payableCents } : {}),
+      // Rundungsbetrag: Zahlbetrag neu aus dem festgeschriebenen Gesamtbetrag (Entwurfswert nur Vorschau).
+      ...(invoice.type !== "FINAL" && invoice.roundingCents !== 0 ? { payableCents } : {}),
     },
   });
   if (claim.count === 0) {
@@ -480,6 +496,7 @@ export async function finalizeWithinTx(
       grossTotalCents: totals.grossTotalCents,
       snapshotSource,
       ...(skontoBaseCents !== null ? { skontoBaseCents } : {}),
+      ...(invoice.roundingCents !== 0 ? { roundingCents: invoice.roundingCents, payableCents } : {}),
       // Bezahllink: nur Anbieter und Dokumentanzeige, nie das Token.
       ...(payLinkChoice ? { payLink: { provider: payLinkChoice.provider, onDocument: payLinkChoice.onDocument } } : {}),
       // Phase 16b: eingefrorener Kurs in der Hash-Kette (nur Fremdwaehrung; EUR ohne Kurs).

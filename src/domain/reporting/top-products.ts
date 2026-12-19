@@ -44,7 +44,7 @@ export async function topProducts(orgId: string, opts: TopProductsOptions = {}):
       position: true,
       quantityMilli: true,
       lineNetCents: true,
-      invoice: { select: { currency: true, type: true, issueDate: true, grossTotalCents: true, payableCents: true } },
+      invoice: { select: { currency: true, type: true, issueDate: true, grossTotalCents: true, payableCents: true, roundingCents: true } },
     },
   });
 
@@ -53,8 +53,10 @@ export async function topProducts(orgId: string, opts: TopProductsOptions = {}):
     if (l.productId === null) continue;
     const inv = l.invoice;
     let net = l.lineNetCents;
-    if (inv.payableCents !== null) {
-      net = inv.grossTotalCents === 0 ? 0 : roundHalfUp((l.lineNetCents * inv.payableCents) / inv.grossTotalCents);
+    // Anteil nach Abzug der Abschlaege; der Rundungsbetrag (BT-114) ist kein Entgelt und bleibt aussen vor.
+    const base = inv.payableCents === null ? null : inv.payableCents - inv.roundingCents;
+    if (base !== null && (inv.grossTotalCents === 0 || base !== inv.grossTotalCents)) {
+      net = inv.grossTotalCents === 0 ? 0 : roundHalfUp((l.lineNetCents * base) / inv.grossTotalCents);
     }
     const credit = inv.type === "CREDIT_NOTE";
     const signedNet = credit ? -Math.abs(net) : net;

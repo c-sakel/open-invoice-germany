@@ -6,6 +6,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { formatCents } from "@/lib/money";
 import { recordPayment, PaymentError } from "@/domain/invoice/payment";
+import { payableBaseCents } from "@/domain/invoice/amounts";
 import { reversePayment } from "@/domain/invoice/payment-reversal";
 import { reversePaymentInputSchema } from "@/schemas/payment-correction";
 import { NotFoundError } from "@/domain/errors";
@@ -50,7 +51,7 @@ export function registerPaymentTools(server: McpServer, ctx: McpToolsContext): v
           { actor: MCP_ACTOR, orgId: org.id, createdBy: MCP_ACTOR },
         );
         const updated = result.payment;
-        const open = updated.grossTotalCents - updated.paidAmountCents;
+        const open = payableBaseCents(updated) - updated.paidAmountCents;
         const skontoNote = result.skontoPayment
           ? ` Skontoabzug ${formatCents(result.skontoPayment.amountCents)} automatisch gebucht — Rechnung vollstaendig bezahlt.`
           : result.skontoSuggestion

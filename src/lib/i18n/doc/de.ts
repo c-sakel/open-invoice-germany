@@ -105,6 +105,8 @@ export const de: DocStrings = {
     },
     lineDiscount: (pct) => `abzgl.${pct} Rabatt`,
     deduction: (number, date, gross, tax) => `abzüglich Abschlagsrechnung ${number} vom ${date} –${gross} (enthaltene USt ${tax})`,
+    rounding: "Rundungsbetrag",
+    payable: "Zahlbetrag",
     remaining: "Restbetrag",
     downpaymentTaxHint: "Anzahlung, Steuer wird mit Vereinnahmung geschuldet (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG).",
   },

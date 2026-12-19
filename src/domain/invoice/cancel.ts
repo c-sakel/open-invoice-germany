@@ -273,7 +273,8 @@ export async function cancelInvoice(invoiceId: string, opts: CancelOptions) {
     let stornoLines: StornoCreateLine[];
     if (summaryMode) {
       const creditedGrossCents = partialCredits.reduce((sum, c) => sum + Math.abs(c.grossTotalCents), 0);
-      const targetGrossCents = (isFinalStorno ? (original.payableCents ?? 0) : original.grossTotalCents) - creditedGrossCents;
+      // Gesamtbetrag ohne Rundungsbetrag (BT-114): den uebernimmt der Storno getrennt mit Gegenvorzeichen.
+      const targetGrossCents = (isFinalStorno ? (original.payableCents ?? 0) - original.roundingCents : original.grossTotalCents) - creditedGrossCents;
       if (isRestStorno && targetGrossCents <= 0) throw new CancelError("Rechnung ist bereits vollständig gutgeschrieben.");
       stornoLines = summaryStornoLines({
         taxBreakdownJson: original.taxBreakdownJson,
@@ -324,6 +325,8 @@ export async function cancelInvoice(invoiceId: string, opts: CancelOptions) {
         documentChargePermille: summaryMode ? 0 : original.documentChargePermille,
         documentChargeCents: summaryMode ? 0 : original.documentChargeCents,
         documentChargeReason: summaryMode ? null : original.documentChargeReason,
+        // Rundungsbetrag BT-114 mit umgekehrtem Vorzeichen: Original + Storno ergeben auch im Zahlbetrag 0.
+        roundingCents: -original.roundingCents,
         // Betragsspiegelbild: negierte Betraege, damit Original + Storno = 0 ergibt
         // (bei FINAL: Summe = -payableCents, siehe finalStornoLines). Zeilentyp/Langtext/
         // Artikelnummer bei einer normalen Rechnung 1:1 uebernommen (§8: die Struktur bleibt

@@ -10,9 +10,11 @@
  *
  * Beispiel: 2 x 9,99 EUR brutto bei 19 %: Ziel 19,98 -> Netto 16,79 -> Einzelpreis
  * 8,395 EUR (839.500 Milli-Cent); Brutto 16,79 + 3,19 = 19,98, Abweichung 0.
- * Eine Abweichung (max. 1 Cent je Steuersatz) wird ausgewiesen, nicht ueber BT-114
- * ausgeglichen (Ruling 2026-11-13, siehe COMPLIANCE § 16). Ist sie bei grossen Mengen nicht
- * mehr exakt loesbar und groesser als 1 Cent je Steuersatz, lehnt die API-Eingabe ab
+ * Beispiel 1 x 9,99 EUR brutto bei 19 %: Netto 8,39 -> USt 1,59 (BR-CO-17) -> Gesamtbetrag 9,98;
+ * die Abweichung -1 Cent gleicht bei Rechnungen der Rundungsbetrag BT-114 = +0,01 aus, der
+ * Zahlbetrag BT-115 ist 9,99 (EN 16931 BR-CO-16; Betreiber-Entscheidung 2026-12-19, siehe
+ * COMPLIANCE § 16, `grossRoundingCents` in `price-input.ts`). Die Steuer je Satz bleibt Netto x Satz.
+ * Ist die Abweichung bei grossen Mengen groesser als 1 Cent je Steuersatz, lehnt die API-Eingabe ab
  * (GROSS_DEVIATION_TOO_LARGE, `price-input.ts`).
  */
 import { MAX_UNIT_PRICE_MILLI_CENTS, milliCentsToCents, mulDivRoundHalfUp, normalizeMilli, roundHalfUp } from "../money";

@@ -17,6 +17,8 @@ import { resolveLineOssCategories } from "@/domain/product/oss-snapshot";
 import { resolveBuyerSnapshot } from "@/domain/document/snapshot-input";
 import { NotFoundError } from "@/domain/errors";
 import { normalizeCardFields } from "./direct-debit";
+import { draftPayableCents, roundingAllowedFor } from "./amounts";
+import { grossRoundingCents } from "@/domain/document/price-input";
 import { assertAllowedTaxRates, ratesOfLines } from "@/domain/settings/tax-rates";
 import { updateInvoiceSchema, resolveLineCategories, type TaxScheme as TaxSchemeValue } from "@/schemas";
 import type { Prisma } from "@/generated/prisma/client";
@@ -36,7 +38,22 @@ type InvoiceWithLines = Prisma.InvoiceGetPayload<{ include: { lines: true } }>;
  * werden bei Angabe VOLLSTAENDIG ersetzt (deleteMany + create, wie updateDraftDocument);
  * Nicht-ITEM-Zeilen (HEADING/TEXT/SUBTOTAL) gehen nie in die Summen ein (§8).
  */
-export async function updateDraftInvoice(orgId: string, id: string, rawInput: unknown, actor: string): Promise<InvoiceWithLines> {
+export interface UpdateDraftInvoiceOptions {
+  /**
+   * Brutto-Eingabe (REST/MCP): Zielbrutto der neuen Positionen; die Differenz zum Gesamtbetrag wird als
+   * Rundungsbetrag BT-114 gespeichert (`grossRoundingCents`). Ohne Angabe gilt: neue Positionen oder ein
+   * geaenderter Gesamtbetrag setzen den Rundungsbetrag auf 0 (Nettobeleg).
+   */
+  grossTargetCents?: number;
+}
+
+export async function updateDraftInvoice(
+  orgId: string,
+  id: string,
+  rawInput: unknown,
+  actor: string,
+  opts: UpdateDraftInvoiceOptions = {},
+): Promise<InvoiceWithLines> {
   const input = updateInvoiceSchema.parse(rawInput);
   const now = new Date();
 
@@ -251,6 +268,20 @@ export async function updateDraftInvoice(orgId: string, id: string, rawInput: un
       data.taxTotalCents = totals.taxTotalCents;
       data.grossTotalCents = totals.grossTotalCents;
       data.taxBreakdownJson = JSON.stringify(totals.breakdown);
+      // Rundungsbetrag BT-114: aus der Brutto-Eingabe neu berechnet. Ohne Brutto-Eingabe bleibt er stehen,
+      // solange Preise/Mengen/Steuer der Positionen und der Gesamtbetrag gleich bleiben (z. B. die Oberflaeche
+      // speichert nur Texte); geaenderte Positionen, Rabatt/Aufschlag oder ein anderer Belegtyp heben ihn auf.
+      const effectiveType = invoice.type;
+      const roundingCents = !roundingAllowedFor(effectiveType)
+        ? 0
+        : opts.grossTargetCents !== undefined
+          ? grossRoundingCents(opts.grossTargetCents, totals)
+          : totals.grossTotalCents === invoice.grossTotalCents && (!input.lines || samePricedLines(lines, invoice.lines))
+            ? invoice.roundingCents
+            : 0;
+      if (roundingCents !== invoice.roundingCents) changedFields.push("roundingCents");
+      data.roundingCents = roundingCents;
+      data.payableCents = draftPayableCents(effectiveType, totals.grossTotalCents, roundingCents);
     }
 
     // Snapshot-Regel wie updateDraftDocument: Rechnungen bekommen ihren Kaeufer-/
@@ -294,4 +325,38 @@ export async function updateDraftInvoice(orgId: string, id: string, rawInput: un
 
     return updated;
   }));
+}
+
+/** Gleiche Positionen im Sinne der Summen: Typ, Menge, Preis, Rabatt, Steuer und Zeilennetto je Position. */
+function samePricedLines(
+  next: ReadonlyArray<PricedLine>,
+  prev: ReadonlyArray<PricedLine>,
+): boolean {
+  if (next.length !== prev.length) return false;
+  return next.every((n, i) => {
+    const p = prev[i]!;
+    return (
+      n.lineType === p.lineType &&
+      n.quantityMilli === p.quantityMilli &&
+      n.unitNetPriceCents === p.unitNetPriceCents &&
+      (n.unitNetPriceMilliCents ?? null) === (p.unitNetPriceMilliCents ?? null) &&
+      n.taxRate === p.taxRate &&
+      n.taxCategory === p.taxCategory &&
+      n.discountPermille === p.discountPermille &&
+      n.discountCents === p.discountCents &&
+      n.lineNetCents === p.lineNetCents
+    );
+  });
+}
+
+interface PricedLine {
+  lineType: string;
+  quantityMilli: number;
+  unitNetPriceCents: number;
+  unitNetPriceMilliCents?: number | null;
+  taxRate: number;
+  taxCategory: string;
+  discountPermille: number;
+  discountCents: number;
+  lineNetCents: number;
 }

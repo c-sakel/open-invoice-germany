@@ -574,7 +574,14 @@ export async function renderInvoicePdf(data: EInvoiceData, theme: PdfTheme, opti
         sumRow(t.totals.zeroRateRow(t.totals.zeroRateLabel[tx.taxCategory as keyof typeof t.totals.zeroRateLabel]), money(0), false, true);
       }
     }
-    sumRow(isFinal ? t.totals.finalGross : (labels?.gross ?? t.totals.gross), money(data.grossTotalCents), true);
+    // Rundungsbetrag BT-114 (nur Brutto-Eingabe): Zeile zwischen Gesamtbetrag und Zahlbetrag; dann ist der
+    // Zahlbetrag die hervorgehobene Summe (bei der Schlussrechnung folgt er als Restbetrag nach den Abzuegen).
+    const rounding = data.roundingCents ?? 0;
+    sumRow(isFinal ? t.totals.finalGross : (labels?.gross ?? t.totals.gross), money(data.grossTotalCents), rounding === 0 || isFinal);
+    if (rounding !== 0 && !isFinal) {
+      sumRow(t.totals.rounding, money(rounding));
+      sumRow(t.totals.payable, money(data.grossTotalCents + rounding), true);
+    }
 
     // Phase 5 (§14 Abs. 5 S. 2 UStG) — je abgesetzter Abschlagsrechnung eine Abzugszeile,
     // dann fett der Restbetrag (= data.payableCents, aus dem Abzugs-Snapshot berechnet).
@@ -596,6 +603,7 @@ export async function renderInvoicePdf(data: EInvoiceData, theme: PdfTheme, opti
           }) + 4;
       }
       doc.fillColor("#000").fontSize(base);
+      if (rounding !== 0) sumRow(t.totals.rounding, money(rounding));
       sumRow(t.totals.remaining, money(data.payableCents), true);
     }
     // Phase 16b: Fremdwaehrungsbeleg — Kurs und USt in EUR direkt unter dem Summenblock

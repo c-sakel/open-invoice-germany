@@ -40,6 +40,8 @@ export interface DocInput {
   grossTotalCents?: number | null;
   /** Steueraufschluesselung nicht (vollstaendig) lesbar: nie teilweise buchen. */
   breakdownUnreadable?: boolean;
+  /** Rundungsbetrag BT-114 (Belegwaehrung); fehlt/0 = keiner. */
+  roundingCents?: number;
 }
 
 export interface PaymentInput {
@@ -287,6 +289,11 @@ export function planOutgoingDocument(doc: DocInput, ctx: PostingContext): Outgoi
   }
   if (doc.type === "CORRECTION") {
     return manual("Korrekturrechnung von Hand buchen", grossSum, doc.currency);
+  }
+  // Rundungsbetrag (BT-114): die Forderung weicht vom Gesamtbetrag ab; fuer den Ausgleich gibt es kein
+  // Standardkonto, daher nie automatisch buchen (nicht raten).
+  if ((doc.roundingCents ?? 0) !== 0) {
+    return manual("Beleg mit Rundungsbetrag von Hand buchen", grossSum + (doc.roundingCents ?? 0), doc.currency);
   }
   if (doc.type === "CREDIT_NOTE" && doc.correctsType === "FINAL") {
     return manual("Storno/Gutschrift einer Schlussrechnung von Hand buchen", grossSum, doc.currency);

@@ -15,6 +15,39 @@ export interface OpenAmountInvoice {
   payableCents: number | null;
 }
 
+/**
+ * Zahlbetrag nach EN 16931 BR-CO-16: BT-115 = BT-112 (Gesamtbetrag brutto) − BT-113 (bereits gezahlt/
+ * Abschlaege) + BT-114 (Rundungsbetrag). Der Rundungsbetrag entsteht nur bei Brutto-Eingabe (max. 1 Cent
+ * je Steuersatz, `src/domain/document/price-input.ts`) und geht nicht in Netto oder Steuer ein.
+ */
+export function payableAmountCents(grossTotalCents: number, prepaidCents: number, roundingCents: number): number {
+  return grossTotalCents - prepaidCents + roundingCents;
+}
+
+/**
+ * Wert der Spalte `payableCents` eines Entwurfs: NULL (= grossTotalCents), solange kein Rundungsbetrag
+ * gesetzt ist; mit Rundungsbetrag `grossTotalCents + roundingCents`. Eine Schlussrechnung bekommt ihren
+ * Zahlbetrag erst beim Festschreiben (Abzuege), ihr Entwurf bleibt NULL.
+ */
+export function draftPayableCents(type: string, grossTotalCents: number, roundingCents: number): number | null {
+  if (type === "FINAL" || roundingCents === 0) return null;
+  return payableAmountCents(grossTotalCents, 0, roundingCents);
+}
+
+/**
+ * Rundungsbetrag aus der Brutto-Eingabe nur bei einer normalen Rechnung. Eine freistehende Gutschrift,
+ * Abschlags-, Teil- oder Schlussrechnung weist die Abweichung (hoechstens 1 Cent je Steuersatz) nur aus.
+ * Ein Storno bzw. eine Teilgutschrift uebernimmt den Rundungsbetrag ihres Originals mit Gegenvorzeichen.
+ */
+export function roundingAllowedFor(type: string): boolean {
+  return type === "INVOICE";
+}
+
+/** Hoechstens 1 Cent Rundungsbetrag je Steuersatz (EN 16931 BT-114 nur fuer die Rundung des Zahlbetrags). */
+export function roundingWithinLimit(roundingCents: number, taxGroupCount: number): boolean {
+  return Math.abs(roundingCents) <= Math.max(0, taxGroupCount);
+}
+
 /** Bemessungsgrundlage fuer Zahlungen/PAID-Grenze/Skonto: `payableCents ?? grossTotalCents`. */
 export function payableBaseCents(invoice: Pick<OpenAmountInvoice, "grossTotalCents" | "payableCents">): number {
   return invoice.payableCents ?? invoice.grossTotalCents;
@@ -62,13 +95,20 @@ export function skontoTermsForInvoice(invoice: SkontoInvoice, openBeforeCents: n
     .filter((t) => t.payableCents >= 0);
 }
 
+/** Betrag einer Gutschrift (positiv) inklusive Rundungsbetrag: |Zahlbetrag|, ohne Rundungsbetrag |Gesamtbetrag|. */
+export function creditAmountCents(credit: Pick<OpenAmountInvoice, "grossTotalCents" | "payableCents">): number {
+  return Math.abs(payableBaseCents(credit));
+}
+
 /** Offener Rest (brutto) = Bemessungsgrundlage minus bereits erfasste Zahlungen. */
 export function openAmountCents(invoice: OpenAmountInvoice): number {
   return payableBaseCents(invoice) - invoice.paidAmountCents;
 }
 
 /**
- * Obergrenze fuer Gutschriften gegen eine Rechnung: der Rechnungsbetrag (brutto) selbst.
+ * Obergrenze fuer Gutschriften gegen eine Rechnung: der Rechnungsbetrag (brutto, BT-112) selbst. Ein
+ * Rundungsbetrag (BT-114) zaehlt hier nicht mit; die Gutschrift, die den Gesamtbetrag ausschoepft,
+ * uebernimmt ihn mit Gegenvorzeichen (`createPartialCreditNote`), sodass sie die Rechnung exakt schliesst.
  * Bei einer Schlussrechnung ist `payableCents` (= brutto - Abschlaege) NUR die Zahlungs-
  * grundlage; die Positionen der Schlussrechnung (und damit eine Gutschrift darauf) beziehen
  * sich auf den vollen Bruttobetrag. Verrechnet wird weiterhin nur gegen den offenen Rest.

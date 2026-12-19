@@ -87,15 +87,15 @@ describe("dunningSettingsInputSchema", () => {
 
 describe("dunningStateInputSchema", () => {
   it("state=PAUSED mit pausedUntil ist gueltig", () => {
-    expect(dunningStateInputSchema.safeParse({ state: "PAUSED", pausedUntil: "2026-12-01" }).success).toBe(true);
+    expect(dunningStateInputSchema.safeParse({ state: "PAUSED", pausedUntil: "2099-12-01" }).success).toBe(true);
   });
 
   it("state=ACTIVE mit pausedUntil wird abgelehnt", () => {
-    expect(dunningStateInputSchema.safeParse({ state: "ACTIVE", pausedUntil: "2026-12-01" }).success).toBe(false);
+    expect(dunningStateInputSchema.safeParse({ state: "ACTIVE", pausedUntil: "2099-12-01" }).success).toBe(false);
   });
 
   it("state=STOPPED mit pausedUntil wird abgelehnt", () => {
-    expect(dunningStateInputSchema.safeParse({ state: "STOPPED", pausedUntil: "2026-12-01" }).success).toBe(false);
+    expect(dunningStateInputSchema.safeParse({ state: "STOPPED", pausedUntil: "2099-12-01" }).success).toBe(false);
   });
 
   it("state=ACTIVE ohne pausedUntil ist gueltig", () => {

@@ -72,6 +72,7 @@ export async function customerOverview(orgId: string, customerId: string, now: D
       netTotalCents: true,
       paidAmountCents: true,
       payableCents: true,
+      roundingCents: true,
       type: true,
       updatedAt: true,
     },

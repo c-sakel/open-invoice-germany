@@ -5,13 +5,18 @@
  * Positionszeile in die Netto-Form (`unitNetPriceCents` + optional `unitNetPriceMilliCents`).
  * Bruttopreise (`unitGrossPriceCents` / `lineGrossCents`) werden je Steuersatz nach
  * EN 16931 BR-CO-17 umgerechnet (`resolveGrossLines`); eine verbleibende Abweichung (max. 1 Cent
- * je Steuersatz) wird als `grossDeviationCents` ausgewiesen (Ruling 2026-11-13: kein BT-114).
+ * je Steuersatz) wird als `grossDeviationCents` ausgewiesen und bei normalen Rechnungen (`roundingAllowedFor`) als Rundungsbetrag
+ * BT-114 ausgeglichen (Betreiber-Entscheidung 2026-12-19; EN 16931 BT-114/BT-115, BR-CO-16:
+ * Zahlbetrag = Gesamtbetrag brutto − bereits gezahlt + Rundungsbetrag), sodass der Zahlbetrag dem
+ * Bruttoziel entspricht (`grossRoundingCents`). Freistehende Gutschriften, Abschlags-/Teil-/Schlussrechnungen,
+ * Angebote und Auftragsbestaetigungen kennen keinen Rundungsbetrag; dort bleibt die Abweichung nur ausgewiesen.
  * Ohne `lines` (Teil-Update) und fuer reine Nettozeilen bleibt der Body unveraendert.
  */
 import { z } from "zod";
 import { MAX_UNIT_PRICE_MILLI_CENTS, formatCents, milliCentsToCents, normalizeMilli } from "@/lib/money";
 import { resolveGrossLines } from "@/lib/pricing/gross";
 import { defaultCategoryForScheme } from "@/lib/tax";
+import { roundingAllowedFor, roundingWithinLimit } from "@/domain/invoice/amounts";
 import {
   TaxCategory,
   TaxScheme,
@@ -292,29 +297,71 @@ export function resolvePriceInput(raw: unknown): PriceInputResult {
 }
 
 /**
- * Vor jeder Transaktion: Eine Zahlung beim atomaren Anlegen muss dem tatsaechlichen Rechnungsbrutto
- * entsprechen. Bei einer Brutto-Abweichung ist das Zielbrutto nicht der Rechnungsbetrag.
+ * Rundungsbetrag BT-114 einer Rechnung mit Brutto-Eingabe: Zielbrutto minus berechneter Gesamtbetrag
+ * (BT-112), damit der Zahlbetrag BT-115 = BT-112 + BT-114 dem Ziel entspricht (EN 16931 BR-CO-16). Die
+ * Steuer bleibt je Satz Netto x Satz gerundet (BR-CO-17). Hoechstens 1 Cent je Steuersatz, sonst
+ * `GROSS_DEVIATION_TOO_LARGE` (dieselbe Grenze wie `resolvePriceInput`).
  */
-export function assertGrossPayment(priced: PriceInputResult, paymentAmountCents: number | undefined): void {
+export function grossRoundingCents(targetGrossCents: number, totals: { grossTotalCents: number; breakdown: readonly unknown[] }): number {
+  const rounding = targetGrossCents - totals.grossTotalCents;
+  if (!roundingWithinLimit(rounding, totals.breakdown.length)) {
+    throw new GrossDeviationError(
+      `Die Umrechnung der Bruttopreise weicht um ${-rounding} Cent vom Bruttozielbetrag ${formatCents(targetGrossCents)} ab; als Rundungsbetrag ist hoechstens 1 Cent je Steuersatz zulaessig. Nettopreis oder Preis in tausendstel Cent verwenden.`,
+      "GROSS_DEVIATION_TOO_LARGE",
+    );
+  }
+  return rounding;
+}
+
+/** Brutto-Modus: Zielbrutto fuer `createDraftInvoice`/`updateDraftInvoice` (Rundungsbetrag BT-114), sonst undefined. */
+export function grossTargetOf(priced: PriceInputResult): number | undefined {
+  return priced.mode === "GROSS" && priced.grossTargetCents !== null ? priced.grossTargetCents : undefined;
+}
+
+/**
+ * Vor jeder Transaktion: Eine Zahlung beim atomaren Anlegen muss dem Zahlbetrag (BT-115, inklusive
+ * Rundungsbetrag BT-114) entsprechen, sobald die Umrechnung einen Rundungsbetrag braucht. Der Zahlbetrag
+ * ist dann genau das Zielbrutto.
+ */
+export function assertGrossPayment(priced: PriceInputResult, paymentAmountCents: number | undefined, invoiceType: string): void {
   if (priced.mode !== "GROSS" || paymentAmountCents === undefined) return;
   const target = priced.grossTargetCents ?? 0;
   const deviation = priced.predictedDeviationCents ?? 0;
-  if (deviation !== 0 && paymentAmountCents !== target + deviation) {
+  if (deviation === 0) return;
+  // Ohne Rundungsbetrag (kein normaler Rechnungstyp) ist der Zahlbetrag der tatsaechliche Gesamtbetrag.
+  if (!roundingAllowedFor(invoiceType)) {
+    if (paymentAmountCents !== target + deviation) {
+      throw new GrossDeviationError(
+        `Der Gesamtbetrag betraegt ${formatCents(target + deviation)} (Bruttoziel ${formatCents(target)}, ohne Rundungsbetrag bei diesem Belegtyp); ` +
+          `die Zahlung ${formatCents(paymentAmountCents)} passt nicht. Zahlung weglassen (voller Betrag) oder ${formatCents(target + deviation)} angeben.`,
+      );
+    }
+    return;
+  }
+  if (paymentAmountCents !== target) {
     throw new GrossDeviationError(
-      `Die Bruttosumme der Rechnung betraegt ${formatCents(target + deviation)} (Abweichung ${deviation} Cent zum Bruttozielbetrag ${formatCents(target)}); ` +
-        `die Zahlung ${formatCents(paymentAmountCents)} passt nicht. Zahlung weglassen (voller Betrag) oder ${formatCents(target + deviation)} angeben.`,
+      `Der Zahlbetrag der Rechnung betraegt ${formatCents(target)} (Gesamtbetrag ${formatCents(target + deviation)} zuzueglich Rundungsbetrag ${formatCents(-deviation)}); ` +
+        `die Zahlung ${formatCents(paymentAmountCents)} passt nicht. Zahlung weglassen (voller Betrag) oder ${formatCents(target)} angeben.`,
     );
   }
 }
 
+/** Hinweis bei Rundungsbetrag: der Zahlbetrag entspricht dem Bruttoziel. */
+export function grossRoundingNotice(roundingCents: number, targetGrossCents: number): string {
+  return `Rundungsbetrag (BT-114) ${formatCents(roundingCents)}: Zahlbetrag ${formatCents(targetGrossCents)} entspricht dem Bruttozielbetrag.`;
+}
+
 /**
- * Antwortfelder bei Bruttoeingabe: Ziel und tatsaechliche Abweichung `Rechnungsbrutto - Ziel`.
+ * Antwortfelder bei Bruttoeingabe: Ziel und tatsaechliche Abweichung `Rechnungsbrutto (BT-112) - Ziel`.
+ * Bei Rechnungen gleicht der Rundungsbetrag (`roundingCents`, BT-114) diese Abweichung aus; der Zahlbetrag
+ * (`payableTotalCents`) ist dann das Ziel. Angebote/Auftragsbestaetigungen haben keinen Rundungsbetrag.
  * Bei Netto-Eingabe leer (Antwortform unveraendert). Weicht die tatsaechliche Abweichung von der
  * vorhergesagten ab, wird der tatsaechliche Wert ausgewiesen (Log ohne Belegdaten).
  */
 export function grossResponseFields(
   priced: PriceInputResult,
   actualGrossCents: number,
+  roundingCents = 0,
 ): { grossTargetCents?: number; grossDeviationCents?: number; grossExact?: boolean; grossByTaxRate?: GrossGroupView[]; grossNotices?: string[] } {
   if (priced.mode !== "GROSS" || priced.grossTargetCents === null) return {};
   const grossDeviationCents = actualGrossCents - priced.grossTargetCents;
@@ -326,6 +373,6 @@ export function grossResponseFields(
     grossDeviationCents,
     grossExact: grossDeviationCents === 0 && priced.groups.every((g) => g.exact),
     grossByTaxRate: priced.groups,
-    grossNotices: [GROSS_DISCOUNT_NOTICE],
+    grossNotices: roundingCents !== 0 ? [GROSS_DISCOUNT_NOTICE, grossRoundingNotice(roundingCents, priced.grossTargetCents)] : [GROSS_DISCOUNT_NOTICE],
   };
 }

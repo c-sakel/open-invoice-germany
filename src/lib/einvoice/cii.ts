@@ -416,6 +416,9 @@ export function buildFacturXCII(data: EInvoiceData): string {
   sum.ele("ram:TaxTotalAmount", { currencyID: cur }).txt(amt(data.taxTotalCents)).up();
   // BT-111 — USt-Gesamtbetrag in EUR (zweites TaxTotalAmount direkt nach dem ersten).
   if (fx) sum.ele("ram:TaxTotalAmount", { currencyID: "EUR" }).txt(amt(fx.taxTotalEurCents)).up();
+  // BT-114 — Rundungsbetrag nur, wenn gesetzt; XSD-Reihenfolge: RoundingAmount vor GrandTotalAmount.
+  // Bei der Gutschrift wie alle Betraege gespiegelt (nicht Math.abs).
+  if (data.roundingCents) sum.ele("ram:RoundingAmount").txt(money(isCredit ? -data.roundingCents : data.roundingCents)).up();
   sum.ele("ram:GrandTotalAmount").txt(amt(data.grossTotalCents)).up();
   if (data.paidCents) sum.ele("ram:TotalPrepaidAmount").txt(amt(data.paidCents)).up();
   sum.ele("ram:DuePayableAmount").txt(amt(data.payableCents)).up();

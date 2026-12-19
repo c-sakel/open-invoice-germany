@@ -427,7 +427,7 @@ export function buildXRechnungUBL(data: EInvoiceData): string {
 
   // BG-22 — Gesamtsummen. Reihenfolge laut UBL-XSD (LegalMonetaryTotalType):
   // LineExtensionAmount, TaxExclusiveAmount, TaxInclusiveAmount, AllowanceTotalAmount,
-  // ChargeTotalAmount, PrepaidAmount, PayableAmount.
+  // ChargeTotalAmount, PrepaidAmount, PayableRoundingAmount, PayableAmount.
   const lineExtensionTotal = data.lineTotalCents ?? data.netTotalCents;
   const allowanceTotal = data.allowanceTotalCents ?? 0;
   const chargeTotal = data.chargeTotalCents ?? 0;
@@ -441,6 +441,9 @@ export function buildXRechnungUBL(data: EInvoiceData): string {
   if (allowanceTotal !== 0) mon.ele("cbc:AllowanceTotalAmount", { currencyID: cur }).txt(money(Math.abs(allowanceTotal))).up();
   if (chargeTotal !== 0) mon.ele("cbc:ChargeTotalAmount", { currencyID: cur }).txt(money(Math.abs(chargeTotal))).up();
   if (data.paidCents) mon.ele("cbc:PrepaidAmount", { currencyID: cur }).txt(amt(data.paidCents)).up();
+  // BT-114 — Rundungsbetrag nur, wenn gesetzt. Vorzeichen relativ zum Beleg: bei der CreditNote wie alle
+  // Betraege gespiegelt (nicht Math.abs — ein negativer Rundungsbetrag bleibt negativ).
+  if (data.roundingCents) mon.ele("cbc:PayableRoundingAmount", { currencyID: cur }).txt(money(isCredit ? -data.roundingCents : data.roundingCents)).up();
   mon.ele("cbc:PayableAmount", { currencyID: cur }).txt(amt(data.payableCents)).up();
   mon.up();
 
