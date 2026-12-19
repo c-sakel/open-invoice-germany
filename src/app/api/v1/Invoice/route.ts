@@ -48,7 +48,7 @@ export const POST = withApi(async (_req, ctx) => {
   // finalize/payment werden vor der Domain abgetrennt: createInvoiceComplete/createDraftInvoice sehen nur die Rechnungsfelder.
   const { finalize, payment, ...rest } = request;
   const invoiceInput: CreateInvoiceInput = rest;
-  if (finalize) assertGrossPayment(priced, payment?.amountCents);
+  if (finalize) assertGrossPayment(priced, payment?.amountCents, invoiceInput.type);
   // Brutto-Eingabe: Abweichung zum Ziel als Rundungsbetrag BT-114 (Zahlbetrag = Bruttoziel).
   const grossTargetCents = grossTargetOf(priced);
   if (!finalize) {

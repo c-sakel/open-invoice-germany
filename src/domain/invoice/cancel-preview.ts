@@ -44,11 +44,11 @@ export async function getCancelPreview(invoiceId: string, orgId: string): Promis
   const creditedCents = credits.reduce((s, c) => s + Math.abs(c.grossTotalCents), 0);
   const base = inv.type === "FINAL" ? (inv.payableCents ?? 0) : payableBaseCents(inv);
   // Wie cancelInvoice: Rest-Storno nur nach Teilgutschriften, sonst voller Betrag.
-  // Der Rundungsbetrag (BT-114) geht mit dem Storno zurueck, auch beim Rest-Storno.
-  const stornoCents =
-    credits.length > 0
-      ? Math.max(0, (inv.type === "FINAL" ? (inv.payableCents ?? 0) - inv.roundingCents : inv.grossTotalCents) - creditedCents + inv.roundingCents)
-      : base;
+  // Rest-Storno (Gesamtbetrag ohne Rundungsbetrag minus Gutschriften, BT-112): ist er erschoepft, gibt es
+  // keinen Storno (cancelInvoice lehnt ab). Sonst geht der Rundungsbetrag (BT-114) mit dem Storno zurueck;
+  // die ausschoepfende Teilgutschrift hat ihn dann bereits uebernommen.
+  const restGrossCents = (inv.type === "FINAL" ? (inv.payableCents ?? 0) - inv.roundingCents : inv.grossTotalCents) - creditedCents;
+  const stornoCents = credits.length > 0 ? (restGrossCents > 0 ? Math.max(0, restGrossCents + inv.roundingCents) : 0) : base;
 
   const paidCents = refundablePaidCents(inv.payments);
   const top = [...inv.dunnings].sort((a, b) => (b.stage?.order ?? b.level) - (a.stage?.order ?? a.level))[0];

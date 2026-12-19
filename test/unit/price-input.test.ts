@@ -133,9 +133,12 @@ describe("resolvePriceInput", () => {
 describe("Hilfen der Antwort", () => {
   it("assertGrossPayment: bei Abweichung nur der Zahlbetrag (Bruttoziel inkl. Rundungsbetrag)", () => {
     const r = resolvePriceInput({ ...base, lines: [item({ unitGrossPriceCents: 999 })] });
-    expect(() => assertGrossPayment(r, 998)).toThrow(GrossDeviationError);
-    expect(() => assertGrossPayment(r, 999)).not.toThrow();
-    expect(() => assertGrossPayment(r, undefined)).not.toThrow();
+    expect(() => assertGrossPayment(r, 998, "INVOICE")).toThrow(GrossDeviationError);
+    expect(() => assertGrossPayment(r, 999, "INVOICE")).not.toThrow();
+    expect(() => assertGrossPayment(r, undefined, "INVOICE")).not.toThrow();
+    // Ohne Rundungsbetrag (z. B. freistehende Gutschrift): der tatsaechliche Gesamtbetrag.
+    expect(() => assertGrossPayment(r, 999, "CREDIT_NOTE")).toThrow(GrossDeviationError);
+    expect(() => assertGrossPayment(r, 998, "CREDIT_NOTE")).not.toThrow();
   });
   it("grossRoundingCents: Ziel minus Brutto, hoechstens 1 Cent je Steuersatz", () => {
     const one = { grossTotalCents: 998, breakdown: [{ taxRate: 19 }] };

@@ -893,6 +893,36 @@ const bruttoRundungStorno = () =>
     lines: [{ description: "Guthabenaufladung", quantityMilli: 1000, unit: "C62", unitNetPriceCents: 839, taxRate: 19, taxCategory: "S" }],
   });
 
+// Freistehende Gutschrift aus Brutto-Eingabe (Betraege positiv wie per API angelegt): kein Rundungsbetrag,
+// die Abweichung (9,98 statt 9,99) bleibt ausgewiesen.
+const bruttoGutschriftOhneRundung = () =>
+  buildSample({
+    number: "GS-2239-0002",
+    type: "CREDIT_NOTE",
+    issueDate: new Date("2239-04-12"),
+    dueDate: new Date("2239-04-12"),
+    deliveryDate: new Date("2239-04-05"),
+    noPaymentTerms: true,
+    lines: [{ description: "Gutschrift Guthaben", quantityMilli: 1000, unit: "C62", unitNetPriceCents: 839, taxRate: 19, taxCategory: "S" }],
+  });
+
+// Teilgutschrift ueber den vollen Gesamtbetrag einer Rechnung mit negativem Rundungsbetrag (1,04 - 0,01 = 1,03):
+// die Gutschrift uebernimmt +0,01, Zahlbetrag 1,03.
+const bruttoRundungTeilgutschrift = () =>
+  buildSample({
+    number: "GS-2239-0003",
+    type: "CREDIT_NOTE",
+    sign: -1,
+    issueDate: new Date("2239-04-12"),
+    dueDate: new Date("2239-04-12"),
+    deliveryDate: new Date("2239-04-05"),
+    precedingInvoiceNumber: "RE-2239-0004",
+    precedingInvoiceDate: new Date("2239-04-10"),
+    noPaymentTerms: true,
+    roundingCents: 1,
+    lines: [{ description: "Guthabenaufladung", quantityMilli: 1000, unit: "C62", unitNetPriceCents: 87, taxRate: 19, taxCategory: "S" }],
+  });
+
 // Namensraum aller Beispiele. "base" bleibt die reine Bestandsregression.
 const SAMPLES: Record<string, () => EInvoiceData> = {
   base: () => base,
@@ -937,6 +967,8 @@ const SAMPLES: Record<string, () => EInvoiceData> = {
   "brutto-rundung-bt114": () => bruttoRundung(),
   "brutto-rundung-bt114-bezahlt": () => bruttoRundung({ paidAmountCents: 999 }),
   "brutto-rundung-bt114-storno": bruttoRundungStorno,
+  "brutto-gutschrift-ohne-bt114": bruttoGutschriftOhneRundung,
+  "brutto-rundung-bt114-teilgutschrift": bruttoRundungTeilgutschrift,
 };
 
 export const SAMPLE_NAMES = Object.keys(SAMPLES);

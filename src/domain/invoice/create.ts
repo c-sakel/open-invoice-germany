@@ -22,7 +22,7 @@ import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { assertAllowedTaxRates, ratesOfLines } from "@/domain/settings/tax-rates";
 import { NotFoundError } from "@/domain/errors";
 import { normalizeCardFields } from "./direct-debit";
-import { draftPayableCents } from "./amounts";
+import { draftPayableCents, roundingAllowedFor } from "./amounts";
 import { grossRoundingCents } from "@/domain/document/price-input";
 import type { CreateInvoiceInput } from "@/schemas";
 
@@ -220,7 +220,8 @@ export async function createDraftInvoiceWithinTx(
     },
   );
   // Rundungsbetrag BT-114 nur bei Brutto-Eingabe (Ziel minus berechneter Gesamtbetrag), sonst 0.
-  const roundingCents = opts.grossTargetCents !== undefined ? grossRoundingCents(opts.grossTargetCents, totals) : 0;
+  // Rundungsbetrag BT-114 nur fuer normale Rechnungen (`roundingAllowedFor`); sonst bleibt die Abweichung ausgewiesen.
+  const roundingCents = opts.grossTargetCents !== undefined && roundingAllowedFor(input.type) ? grossRoundingCents(opts.grossTargetCents, totals) : 0;
 
   // Phase 18e: Kartenfelder nur bei Kartenmethode (48/54/55), sonst null (REST/MCP/UI gleich).
   const card = normalizeCardFields(method?.untdidCode, input);

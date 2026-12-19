@@ -17,7 +17,7 @@ import { resolveLineOssCategories } from "@/domain/product/oss-snapshot";
 import { resolveBuyerSnapshot } from "@/domain/document/snapshot-input";
 import { NotFoundError } from "@/domain/errors";
 import { normalizeCardFields } from "./direct-debit";
-import { draftPayableCents } from "./amounts";
+import { draftPayableCents, roundingAllowedFor } from "./amounts";
 import { grossRoundingCents } from "@/domain/document/price-input";
 import { assertAllowedTaxRates, ratesOfLines } from "@/domain/settings/tax-rates";
 import { updateInvoiceSchema, resolveLineCategories, type TaxScheme as TaxSchemeValue } from "@/schemas";
@@ -268,17 +268,20 @@ export async function updateDraftInvoice(
       data.taxTotalCents = totals.taxTotalCents;
       data.grossTotalCents = totals.grossTotalCents;
       data.taxBreakdownJson = JSON.stringify(totals.breakdown);
-      // Rundungsbetrag BT-114: aus der Brutto-Eingabe neu berechnet; neue Nettopositionen oder ein durch
-      // Rabatt/Aufschlag geaenderter Gesamtbetrag heben ihn auf (sonst bliebe ein veralteter Ausgleich stehen).
-      const roundingCents =
-        opts.grossTargetCents !== undefined
+      // Rundungsbetrag BT-114: aus der Brutto-Eingabe neu berechnet. Ohne Brutto-Eingabe bleibt er stehen,
+      // solange Preise/Mengen/Steuer der Positionen und der Gesamtbetrag gleich bleiben (z. B. die Oberflaeche
+      // speichert nur Texte); geaenderte Positionen, Rabatt/Aufschlag oder ein anderer Belegtyp heben ihn auf.
+      const effectiveType = invoice.type;
+      const roundingCents = !roundingAllowedFor(effectiveType)
+        ? 0
+        : opts.grossTargetCents !== undefined
           ? grossRoundingCents(opts.grossTargetCents, totals)
-          : !input.lines && totals.grossTotalCents === invoice.grossTotalCents
+          : totals.grossTotalCents === invoice.grossTotalCents && (!input.lines || samePricedLines(lines, invoice.lines))
             ? invoice.roundingCents
             : 0;
       if (roundingCents !== invoice.roundingCents) changedFields.push("roundingCents");
       data.roundingCents = roundingCents;
-      data.payableCents = draftPayableCents(invoice.type, totals.grossTotalCents, roundingCents);
+      data.payableCents = draftPayableCents(effectiveType, totals.grossTotalCents, roundingCents);
     }
 
     // Snapshot-Regel wie updateDraftDocument: Rechnungen bekommen ihren Kaeufer-/
@@ -322,4 +325,38 @@ export async function updateDraftInvoice(
 
     return updated;
   }));
+}
+
+/** Gleiche Positionen im Sinne der Summen: Typ, Menge, Preis, Rabatt, Steuer und Zeilennetto je Position. */
+function samePricedLines(
+  next: ReadonlyArray<PricedLine>,
+  prev: ReadonlyArray<PricedLine>,
+): boolean {
+  if (next.length !== prev.length) return false;
+  return next.every((n, i) => {
+    const p = prev[i]!;
+    return (
+      n.lineType === p.lineType &&
+      n.quantityMilli === p.quantityMilli &&
+      n.unitNetPriceCents === p.unitNetPriceCents &&
+      (n.unitNetPriceMilliCents ?? null) === (p.unitNetPriceMilliCents ?? null) &&
+      n.taxRate === p.taxRate &&
+      n.taxCategory === p.taxCategory &&
+      n.discountPermille === p.discountPermille &&
+      n.discountCents === p.discountCents &&
+      n.lineNetCents === p.lineNetCents
+    );
+  });
+}
+
+interface PricedLine {
+  lineType: string;
+  quantityMilli: number;
+  unitNetPriceCents: number;
+  unitNetPriceMilliCents?: number | null;
+  taxRate: number;
+  taxCategory: string;
+  discountPermille: number;
+  discountCents: number;
+  lineNetCents: number;
 }

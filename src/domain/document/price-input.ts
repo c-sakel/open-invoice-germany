@@ -5,18 +5,18 @@
  * Positionszeile in die Netto-Form (`unitNetPriceCents` + optional `unitNetPriceMilliCents`).
  * Bruttopreise (`unitGrossPriceCents` / `lineGrossCents`) werden je Steuersatz nach
  * EN 16931 BR-CO-17 umgerechnet (`resolveGrossLines`); eine verbleibende Abweichung (max. 1 Cent
- * je Steuersatz) wird als `grossDeviationCents` ausgewiesen und bei Rechnungen als Rundungsbetrag
+ * je Steuersatz) wird als `grossDeviationCents` ausgewiesen und bei normalen Rechnungen (`roundingAllowedFor`) als Rundungsbetrag
  * BT-114 ausgeglichen (Betreiber-Entscheidung 2026-12-19; EN 16931 BT-114/BT-115, BR-CO-16:
  * Zahlbetrag = Gesamtbetrag brutto − bereits gezahlt + Rundungsbetrag), sodass der Zahlbetrag dem
- * Bruttoziel entspricht (`grossRoundingCents`). Angebote und Auftragsbestaetigungen kennen keinen
- * Rundungsbetrag; dort bleibt die Abweichung nur ausgewiesen.
+ * Bruttoziel entspricht (`grossRoundingCents`). Freistehende Gutschriften, Abschlags-/Teil-/Schlussrechnungen,
+ * Angebote und Auftragsbestaetigungen kennen keinen Rundungsbetrag; dort bleibt die Abweichung nur ausgewiesen.
  * Ohne `lines` (Teil-Update) und fuer reine Nettozeilen bleibt der Body unveraendert.
  */
 import { z } from "zod";
 import { MAX_UNIT_PRICE_MILLI_CENTS, formatCents, milliCentsToCents, normalizeMilli } from "@/lib/money";
 import { resolveGrossLines } from "@/lib/pricing/gross";
 import { defaultCategoryForScheme } from "@/lib/tax";
-import { roundingWithinLimit } from "@/domain/invoice/amounts";
+import { roundingAllowedFor, roundingWithinLimit } from "@/domain/invoice/amounts";
 import {
   TaxCategory,
   TaxScheme,
@@ -323,11 +323,22 @@ export function grossTargetOf(priced: PriceInputResult): number | undefined {
  * Rundungsbetrag BT-114) entsprechen, sobald die Umrechnung einen Rundungsbetrag braucht. Der Zahlbetrag
  * ist dann genau das Zielbrutto.
  */
-export function assertGrossPayment(priced: PriceInputResult, paymentAmountCents: number | undefined): void {
+export function assertGrossPayment(priced: PriceInputResult, paymentAmountCents: number | undefined, invoiceType: string): void {
   if (priced.mode !== "GROSS" || paymentAmountCents === undefined) return;
   const target = priced.grossTargetCents ?? 0;
   const deviation = priced.predictedDeviationCents ?? 0;
-  if (deviation !== 0 && paymentAmountCents !== target) {
+  if (deviation === 0) return;
+  // Ohne Rundungsbetrag (kein normaler Rechnungstyp) ist der Zahlbetrag der tatsaechliche Gesamtbetrag.
+  if (!roundingAllowedFor(invoiceType)) {
+    if (paymentAmountCents !== target + deviation) {
+      throw new GrossDeviationError(
+        `Der Gesamtbetrag betraegt ${formatCents(target + deviation)} (Bruttoziel ${formatCents(target)}, ohne Rundungsbetrag bei diesem Belegtyp); ` +
+          `die Zahlung ${formatCents(paymentAmountCents)} passt nicht. Zahlung weglassen (voller Betrag) oder ${formatCents(target + deviation)} angeben.`,
+      );
+    }
+    return;
+  }
+  if (paymentAmountCents !== target) {
     throw new GrossDeviationError(
       `Der Zahlbetrag der Rechnung betraegt ${formatCents(target)} (Gesamtbetrag ${formatCents(target + deviation)} zuzueglich Rundungsbetrag ${formatCents(-deviation)}); ` +
         `die Zahlung ${formatCents(paymentAmountCents)} passt nicht. Zahlung weglassen (voller Betrag) oder ${formatCents(target)} angeben.`,

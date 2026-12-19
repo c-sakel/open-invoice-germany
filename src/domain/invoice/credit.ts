@@ -13,7 +13,8 @@ import { appendChangeLog } from "@/domain/audit";
 import { logActivity } from "@/domain/activity/log";
 import { linkDocuments } from "@/domain/relations";
 import { NotFoundError } from "@/domain/errors";
-import { creditCapCents, openAmountCents, payableBaseCents } from "@/domain/invoice/amounts";
+import { creditAmountCents, creditCapCents, openAmountCents, payableBaseCents } from "@/domain/invoice/amounts";
+import { computeTaxBreakdown } from "@/lib/tax";
 import { incrementPaidAmount } from "./paid-amount";
 import { disablePayLinkWithinTx } from "@/domain/online-payment/pay-link";
 import { cancelOpenAttemptsAfterCommit } from "@/domain/online-payment/cancel-open";
@@ -77,7 +78,7 @@ export async function createPartialCreditNote(
       where: { id: invoiceId },
       select: {
         id: true, orgId: true, customerId: true, language: true, number: true, taxScheme: true, currency: true, status: true, type: true, fxRateMicros: true,
-        grossTotalCents: true, paidAmountCents: true, payableCents: true,
+        grossTotalCents: true, paidAmountCents: true, payableCents: true, roundingCents: true,
         sellerSnapshotJson: true, buyerSnapshotJson: true, contactSnapshotJson: true,
         documentDiscountPermille: true, documentDiscountCents: true,
         documentChargePermille: true, documentChargeCents: true, documentChargeReason: true,
@@ -133,6 +134,28 @@ export async function createPartialCreditNote(
     const categoryNotes = categoryNoticesToPrint(input.lines.map((l) => l.taxCategory), noticesSoFar, resolveDocLanguage(original.language));
     const notes = [`Teilgutschrift zu Rechnung ${original.number}.`, input.notes, extraNotes, ...categoryNotes].filter(Boolean).join(" ");
 
+    // Bisher festgeschriebene Gutschriften (BT-112, ohne Rundungsbetrag) gegen die Obergrenze.
+    const earlier = await tx.invoice.aggregate({
+      where: { correctsInvoiceId: original.id, type: "CREDIT_NOTE", status: { notIn: ["DRAFT", "CANCELLED"] } },
+      _sum: { grossTotalCents: true },
+    });
+    const creditedBefore = Math.abs(earlier._sum.grossTotalCents ?? 0);
+    // Rundungsbetrag BT-114 des Originals: die Gutschrift, die den Gesamtbetrag ausschoepft, uebernimmt ihn
+    // mit Gegenvorzeichen. So schliesst sie die Rechnung exakt (offen 0, keine Scheinerstattung), und
+    // Obergrenze, Verrechnung, Rest-Storno und Vorschau rechnen mit denselben Betraegen.
+    const previewGross = Math.abs(
+      computeTaxBreakdown(
+        creditLines.map((l) => ({ lineNetCents: l.lineNetCents, taxRate: l.taxRate, taxCategory: l.taxCategory })),
+        {
+          discountPermille: original.documentDiscountPermille,
+          discountCents: documentDiscountCents,
+          chargePermille: original.documentChargePermille,
+          chargeCents: documentChargeCents,
+        },
+      ).grossTotalCents,
+    );
+    const takesRounding = original.roundingCents !== 0 && creditedBefore + previewGross === creditCapCents(original);
+
     const credit = await tx.invoice.create({
       data: {
         orgId: original.orgId,
@@ -154,6 +177,7 @@ export async function createPartialCreditNote(
         documentChargePermille: original.documentChargePermille,
         documentChargeCents,
         documentChargeReason: original.documentChargeReason,
+        roundingCents: takesRounding ? -original.roundingCents : 0,
         lines: {
           create: creditLines,
         },
@@ -170,12 +194,8 @@ export async function createPartialCreditNote(
     // Obergrenze: Σ|bisherige festgeschriebene Gutschriften| + |neue| <= Bemessungsgrundlage
     // des Originals (§ 14c UStG: keine Minderung ohne Grundlage). Bei Verstoss bricht der
     // throw die Transaktion ab -> Nummer und Beleg werden zurueckgerollt.
-    const earlier = await tx.invoice.aggregate({
-      where: { correctsInvoiceId: original.id, type: "CREDIT_NOTE", status: { notIn: ["DRAFT", "CANCELLED"] }, id: { not: finalized.id } },
-      _sum: { grossTotalCents: true },
-    });
-    const creditedBefore = Math.abs(earlier._sum.grossTotalCents ?? 0);
     const creditGross = Math.abs(finalized.grossTotalCents);
+    if (creditGross !== previewGross) throw new CreditError("Gutschriftsbetrag weicht von der Vorberechnung ab; bitte erneut versuchen.");
     const base = creditCapCents(original);
     if (creditedBefore + creditGross > base) {
       const remaining = Math.max(0, base - creditedBefore);
@@ -186,8 +206,10 @@ export async function createPartialCreditNote(
 
     // Verrechnung: der gutgeschriebene Betrag mindert zuerst den offenen Rest der Rechnung
     // (Zahlung "CREDIT_NOTE"); ein darueber hinausgehender Teil ist zu erstatten.
+    // Gutschriftsbetrag inklusive eines uebernommenen Rundungsbetrags (Zahlbetrag der Gutschrift).
+    const creditCents = creditAmountCents(finalized);
     const openBefore = openAmountCents(original);
-    const offsetCents = Math.min(creditGross, Math.max(openBefore, 0));
+    const offsetCents = Math.min(creditCents, Math.max(openBefore, 0));
     if (offsetCents > 0) {
       // Verrechnung ist keine Zahlung im Sinne der Regeln nach Zahlungseingang: es entstehen bewusst keine Laeufe.
       const offset = await tx.payment.create({
@@ -221,7 +243,7 @@ export async function createPartialCreditNote(
       // Bewusst KEIN Webhook (payment.recorded/invoice.paid): eine Verrechnung ist keine
       // Kundenzahlung; ein angebundener Shop wuerde sie sonst als Zahlungseingang deuten.
     }
-    const refundDueCents = creditGross - offsetCents;
+    const refundDueCents = creditCents - offsetCents;
 
     await linkDocuments(tx, { orgId: original.orgId, fromType: "INVOICE", fromId: finalized.id, toType: "INVOICE", toId: original.id, relationType: "CORRECTS" });
 

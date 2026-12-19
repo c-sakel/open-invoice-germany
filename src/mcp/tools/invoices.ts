@@ -253,7 +253,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
                 reference: args.payment.reference,
               })
             : undefined;
-          assertGrossPayment(priced, payment?.amountCents);
+          assertGrossPayment(priced, payment?.amountCents, input.type);
           let text = "";
           await createInvoiceComplete(org.id, input, {
             payment,

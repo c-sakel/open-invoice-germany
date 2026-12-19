@@ -18,13 +18,15 @@ import { buildXRechnungUBL } from "@/lib/einvoice/xrechnung";
 import { buildFacturXCII } from "@/lib/einvoice/cii";
 import { resolvePriceInput, grossTargetOf, GrossDeviationError } from "@/domain/document/price-input";
 import { netShareCents } from "@/domain/reporting/revenue";
+import { createPartialCreditNote } from "@/domain/invoice/credit";
+import { realValidatorEngine } from "../helpers/real-validator";
 import { createInvoiceSchema, type CreateInvoiceInput } from "@/schemas";
 
 const NOW = new Date("2239-04-10T10:00:00.000Z");
 
 async function makeOrg(name: string) {
   const org = await dbInternal.organization.create({
-    data: { legalName: name, addressLine1: "Teststr. 1", postalCode: "10115", city: "Berlin", vatId: "DE777888999", taxNumber: "44/444/44444", iban: "DE89370400440532013000" },
+    data: { legalName: name, addressLine1: "Teststr. 1", postalCode: "10115", city: "Berlin", vatId: "DE777888999", taxNumber: "44/444/44444", iban: "DE89370400440532013000", email: "rechnung@beispiel.example", phone: "030 1234567" },
   });
   const prefix = `R114-${org.id.slice(-6)}-`;
   await ensureOrgMasterdata(dbInternal, org.id);
@@ -38,15 +40,16 @@ async function makeOrg(name: string) {
     await dbInternal.numberRange.updateMany({ where: { orgId: org.id, docType, year: { not: 0 } }, data: { isActive: false } });
   }
   const customer = await dbInternal.customer.create({
-    data: { orgId: org.id, name: "Shop Kunde GmbH", addressLine1: "Marktplatz 2", postalCode: "20095", city: "Hamburg", type: "BUSINESS" },
+    data: { orgId: org.id, name: "Shop Kunde GmbH", addressLine1: "Marktplatz 2", postalCode: "20095", city: "Hamburg", type: "BUSINESS", email: "einkauf@kunde.example" },
   });
   return { orgId: org.id, customerId: customer.id };
 }
 
 /** Wie die REST-Route: Bruttozeilen je Steuersatz in Netto umrechnen, Ziel merken. */
-function grossInput(customerId: string, lines: Record<string, unknown>[]): { input: CreateInvoiceInput; grossTargetCents: number | undefined } {
+function grossInput(customerId: string, lines: Record<string, unknown>[], type = "INVOICE"): { input: CreateInvoiceInput; grossTargetCents: number | undefined } {
   const priced = resolvePriceInput({
     customerId,
+    type,
     issueDate: NOW,
     deliveryDate: new Date("2239-04-05"),
     lines: lines.map((l) => ({ description: "Guthaben", quantityMilli: 1000, unit: "C62", taxRate: 19, taxCategory: "S", ...l })),
@@ -163,3 +166,117 @@ describe("Rundungsbetrag BT-114", () => {
     await expect(createDraftInvoice(orgId, input, { actor: "test", grossTargetCents: 1001 })).rejects.toBeInstanceOf(GrossDeviationError);
   });
 });
+
+const credit1 = (netCents: number) => ({ lines: [{ description: "Guthaben", quantityMilli: 1000, unitNetPriceCents: netCents, taxRate: 19, taxCategory: "S" as const }] });
+const openOf = async (id: string) => {
+  const inv = await dbInternal.invoice.findUniqueOrThrow({ where: { id } });
+  return { open: (inv.payableCents ?? inv.grossTotalCents) - inv.paidAmountCents, status: inv.status };
+};
+
+describe("Rundungsbetrag BT-114: Belegtyp und Teilgutschrift", () => {
+  it("freistehende Gutschrift mit Bruttopreis: kein Rundungsbetrag, Abweichung bleibt; Zahlung = Gesamtbetrag", async () => {
+    const { orgId, customerId } = await makeOrg("Rundung Gutschrift GmbH");
+    const { input, grossTargetCents } = grossInput(customerId, [{ unitGrossPriceCents: 999 }], "CREDIT_NOTE");
+    const r = await createInvoiceComplete(orgId, input, { ...base, grossTargetCents });
+    expect(r.invoice.type).toBe("CREDIT_NOTE");
+    expect(r.invoice.grossTotalCents).toBe(998);
+    expect(r.invoice.roundingCents).toBe(0);
+    expect(r.invoice.payableCents).toBeNull();
+    const loaded = await loadEInvoiceData(r.invoice.id, orgId);
+    expect(buildXRechnungUBL(loaded!.data)).not.toContain("PayableRoundingAmount");
+    expect(buildFacturXCII(loaded!.data)).not.toContain("RoundingAmount");
+  });
+
+  it("Teilgutschrift ueber den vollen Gesamtbetrag (Rundung +1): uebernimmt -0,01, Rechnung exakt geschlossen, kein Rest-Storno", async () => {
+    const { orgId, customerId } = await makeOrg("Rundung Teil Plus GmbH");
+    const { input, grossTargetCents } = grossInput(customerId, [{ unitGrossPriceCents: 999 }]);
+    const r = await createInvoiceComplete(orgId, input, { ...base, grossTargetCents });
+    expect(r.invoice.roundingCents).toBe(1);
+    const c = await createPartialCreditNote(r.invoice.id, credit1(839), { orgId, actor: "test", now: NOW });
+    expect(c.creditNote.grossTotalCents).toBe(-998);
+    expect(c.creditNote.roundingCents).toBe(-1);
+    expect(c.creditNote.payableCents).toBe(-999);
+    expect(c.offsetCents).toBe(999);
+    expect(c.refundDueCents).toBe(0);
+    expect(await openOf(r.invoice.id)).toEqual({ open: 0, status: "PAID" });
+    expect((await getCancelPreview(r.invoice.id, orgId)).stornoCents).toBe(0);
+    await expect(cancelInvoice(r.invoice.id, { orgId, actor: "test", now: NOW })).rejects.toThrow("vollständig gutgeschrieben");
+  });
+
+  it("Teilgutschrift ueber den vollen Gesamtbetrag (Rundung -1): verrechnet 1,03, keine Scheinerstattung", async () => {
+    const { orgId, customerId } = await makeOrg("Rundung Teil Minus GmbH");
+    const { input, grossTargetCents } = grossInput(customerId, [{ unitGrossPriceCents: 103 }]);
+    const r = await createInvoiceComplete(orgId, input, { ...base, grossTargetCents });
+    expect(r.invoice.grossTotalCents).toBe(104);
+    expect(r.invoice.roundingCents).toBe(-1);
+    expect(r.invoice.payableCents).toBe(103);
+    const c = await createPartialCreditNote(r.invoice.id, credit1(87), { orgId, actor: "test", now: NOW });
+    expect(c.creditNote.roundingCents).toBe(1);
+    expect(c.creditNote.payableCents).toBe(-103);
+    expect(c.offsetCents).toBe(103);
+    expect(c.refundDueCents).toBe(0);
+    expect(await openOf(r.invoice.id)).toEqual({ open: 0, status: "PAID" });
+    expect((await getCancelPreview(r.invoice.id, orgId)).stornoCents).toBe(0);
+  });
+
+  it.each([
+    { label: "+1", gross: 999, partNet: 400 },
+    { label: "-1", gross: 103, partNet: 40 },
+  ])("Teilgutschrift, dann Rest-Storno (Rundung $label): Vorschau = Storno, Rechnung exakt geschlossen", async ({ gross, partNet }) => {
+    const { orgId, customerId } = await makeOrg(`Rundung Rest ${gross} GmbH`);
+    const { input, grossTargetCents } = grossInput(customerId, [{ unitGrossPriceCents: gross }]);
+    const r = await createInvoiceComplete(orgId, input, { ...base, grossTargetCents });
+    const c = await createPartialCreditNote(r.invoice.id, credit1(partNet), { orgId, actor: "test", now: NOW });
+    expect(c.creditNote.roundingCents).toBe(0);
+    const openAfterCredit = (await openOf(r.invoice.id)).open;
+    const preview = await getCancelPreview(r.invoice.id, orgId);
+    expect(preview.stornoCents).toBe(openAfterCredit);
+    await cancelInvoice(r.invoice.id, { orgId, actor: "test", now: NOW });
+    const storno = await dbInternal.invoice.findFirstOrThrow({ where: { orgId, correctsInvoiceId: r.invoice.id, id: { not: c.creditNote.id } } });
+    expect(storno.roundingCents).toBe(-r.invoice.roundingCents);
+    expect(Math.abs(storno.payableCents ?? storno.grossTotalCents)).toBe(preview.stornoCents);
+    // Summe der Zahlbetraege: Rechnung + Gutschrift + Storno = 0.
+    expect((r.invoice.payableCents ?? 0) + (c.creditNote.payableCents ?? c.creditNote.grossTotalCents) + (storno.payableCents ?? storno.grossTotalCents)).toBe(0);
+  });
+
+  it("Oberflaeche speichert den Entwurf mit unveraenderten Positionen: Rundungsbetrag bleibt; geaenderter Preis hebt ihn auf", async () => {
+    const { orgId, customerId } = await makeOrg("Rundung Oberflaeche GmbH");
+    const { input, grossTargetCents } = grossInput(customerId, [{ unitGrossPriceCents: 999 }]);
+    const draft = await createDraftInvoice(orgId, input, { actor: "test", grossTargetCents });
+    const same = [{ description: "Neuer Text", quantityMilli: 1000, unit: "C62", unitNetPriceCents: 839, taxRate: 19, taxCategory: "S" }];
+    const kept = await updateDraftInvoice(orgId, draft.id, { lines: same, subject: "Shop" }, "test");
+    expect(kept.roundingCents).toBe(1);
+    expect(kept.payableCents).toBe(999);
+    const changed = await updateDraftInvoice(orgId, draft.id, { lines: [{ ...same[0], unitNetPriceCents: 840 }] }, "test");
+    expect(changed.roundingCents).toBe(0);
+    expect(changed.payableCents).toBeNull();
+  });
+});
+
+const real = realValidatorEngine();
+
+describe.skipIf(real === null)("Rundungsbetrag BT-114 mit dem echten Validator", () => {
+  const valid = async (xml: string) => {
+    const out = await real!.run(xml, { timeoutMs: 120_000 });
+    if ("notChecked" in out) throw new Error(`nicht geprueft: ${String(out.notChecked)}`);
+    const errors = out.findings.filter((f) => f.level !== "WARNING").map((f) => `${f.ruleId}: ${f.text}`);
+    expect({ formatErrors: out.formatErrors, ruleErrors: out.ruleErrors, errors }).toEqual({ formatErrors: 0, ruleErrors: 0, errors: [] });
+  };
+
+  it("Rechnung, freistehende Brutto-Gutschrift, Teilgutschrift und Storno mit Rundungsbetrag sind gueltig (UBL und CII)", async () => {
+    const { orgId, customerId } = await makeOrg("Rundung Validator GmbH");
+    const inv = await createInvoiceComplete(orgId, grossInput(customerId, [{ unitGrossPriceCents: 999 }]).input, { ...base, grossTargetCents: 999 });
+    const gs = grossInput(customerId, [{ unitGrossPriceCents: 999 }], "CREDIT_NOTE");
+    const free = await createInvoiceComplete(orgId, gs.input, { ...base, grossTargetCents: gs.grossTargetCents });
+    const minus = await createInvoiceComplete(orgId, grossInput(customerId, [{ unitGrossPriceCents: 103 }]).input, { ...base, grossTargetCents: 103 });
+    const part = await createPartialCreditNote(minus.invoice.id, credit1(87), { orgId, actor: "test", now: NOW });
+    await cancelInvoice(inv.invoice.id, { orgId, actor: "test", now: NOW });
+    const storno = await dbInternal.invoice.findFirstOrThrow({ where: { orgId, correctsInvoiceId: inv.invoice.id } });
+    for (const id of [inv.invoice.id, free.invoice.id, minus.invoice.id, part.creditNote.id, storno.id]) {
+      const data = (await loadEInvoiceData(id, orgId))!.data;
+      await valid(buildXRechnungUBL(data));
+      await valid(buildFacturXCII(data));
+    }
+  }, 600_000);
+});
+

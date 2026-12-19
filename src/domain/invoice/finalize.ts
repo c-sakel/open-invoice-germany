@@ -35,7 +35,7 @@ import { validateMandatoryFields } from "./mandatory";
 import { berlinCalendarDay, berlinDateKey } from "@/lib/berlin-time";
 import { FinalizeError } from "./finalize-error";
 import { buildDirectDebitSnapshot } from "./direct-debit";
-import { payableAmountCents, roundingWithinLimit } from "./amounts";
+import { payableAmountCents, roundingAllowedFor, roundingWithinLimit } from "./amounts";
 import { DIRECT_DEBIT_CODE } from "@/lib/einvoice/payment-means";
 import { createPayLinkWithinTx, resolveForFinalizeWithinTx } from "@/domain/online-payment/pay-link";
 import { resolveConsumerDefaultNotice } from "./checks";
@@ -354,6 +354,9 @@ export async function finalizeWithinTx(
   // BT-115 = BT-112 - BT-113 + BT-114 (EN 16931 BR-CO-16). Die Grenze (1 Cent je Steuersatz) gilt fuer
   // Ausgangsrechnungen; ein Storno uebernimmt den Betrag des Originals unveraendert mit Gegenvorzeichen.
   if (invoice.roundingCents !== 0) {
+    if (invoice.correctsInvoiceId == null && !roundingAllowedFor(invoice.type)) {
+      throw new FinalizeError("Ein Rundungsbetrag ist nur bei einer Rechnung zulaessig; Positionen neu speichern.");
+    }
     if (invoice.correctsInvoiceId == null && !roundingWithinLimit(invoice.roundingCents, totals.breakdown.length)) {
       throw new FinalizeError("Rundungsbetrag ist groesser als 1 Cent je Steuersatz; Positionen neu speichern.");
     }
