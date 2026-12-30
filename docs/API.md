@@ -651,7 +651,9 @@ Optionaler JSON-Body `{ "reason": "…" }` (max. 500 Zeichen): der Stornogrund s
 festgeschriebene Teilgutschriften, erstattet das Storno nur den Rest (Summe aller
 Gutschriften = Rechnungsbetrag); ist die Rechnung vollständig gutgeschrieben, antwortet
 die API mit 409. Eine Abschlagsrechnung, die in einer nicht stornierten Schlussrechnung
-verrechnet ist, lässt sich nicht stornieren (409). Die Storno-Gutschrift trägt keine
+verrechnet ist, lässt sich nicht stornieren (409): zuerst die Schlussrechnung stornieren,
+danach den Abschlag. Ist ein Rest wegen der Steuerrundung nicht genau erreichbar, trägt die
+Storno-Gutschrift (oder die letzte Teilgutschrift) einen `roundingCents`. Sie trägt keine
 Zahlungsbedingungen des Originals.
 
 ## Gegenbuchung, Archiv, Prüfung, Health
