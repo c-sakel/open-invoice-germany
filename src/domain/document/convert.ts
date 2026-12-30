@@ -14,6 +14,7 @@ import { linkDocuments } from "@/domain/relations";
 import { createBusinessDocumentWithinTx } from "@/domain/document/create";
 import { createDeliveryNoteWithinTx } from "@/domain/delivery-note/create";
 import { remainingQuantities, assertNoOverDelivery, loadSourceLines, type DeliverySourceType } from "@/domain/delivery-note/quantities";
+import { assertChainNotOverbilled, lockQuoteChains } from "@/domain/invoice/chain-billing";
 import { activeQuoteInvoices, deliveryNotePartials, invoiceLabel } from "@/domain/invoice/quote-billing";
 import { pickTextTemplate } from "@/domain/text-template/pick";
 import { resolveDocLanguage } from "@/lib/i18n/doc";
@@ -65,11 +66,13 @@ export async function convertDocumentToInvoice(orgId: string, documentId: string
 
   return withChangeLogRetry(() => dbInternal.$transaction(async (tx) => {
     // Zeilensperre (17b) als erste Anweisung: serialisiert parallele Umwandlungen unter Postgres;
-    // die convertedToInvoiceId-Pruefung unten liest erst nach der Sperre.
-    await lockRow(tx, "Quote", documentId, orgId);
+    // die Pruefungen unten lesen erst nach der Sperre.
+    await lockQuoteChains(tx, orgId, [documentId]);
     const q = await tx.quote.findFirst({ where: { id: documentId, orgId }, include: { lines: { orderBy: { position: "asc" } } } });
     if (!q) throw new ConvertError("Dokument nicht gefunden.");
-    if (q.convertedToInvoiceId) throw new ConvertError("Dokument wurde bereits in eine Rechnung umgewandelt.");
+    const linked = await activeQuoteInvoices(tx, orgId, documentId);
+    // Nach dem Storno der Rechnung ist die Leistung wieder offen (`linked` kennt nur nicht stornierte).
+    if (linked.converted[0]) throw new ConvertError(`Dokument wurde bereits in eine Rechnung umgewandelt: ${invoiceLabel(linked.converted[0])}.`);
 
     {
       const eff = effectiveQuoteStatus({ status: q.status, validUntil: q.validUntil }, now);
@@ -80,7 +83,6 @@ export async function convertDocumentToInvoice(orgId: string, documentId: string
     }
 
     // Bereits (teil-)berechnete Leistung nicht ein zweites Mal voll berechnen.
-    const linked = await activeQuoteInvoices(tx, orgId, documentId);
     if (linked.finals[0]) throw new ConvertError(`Zu ${q.number} besteht bereits die Schlussrechnung ${invoiceLabel(linked.finals[0])}.`);
     if (linked.downpayments[0]) {
       throw new ConvertError(`Zu ${q.number} besteht die Abschlagsrechnung ${invoiceLabel(linked.downpayments[0])}. Bitte den Rest ueber die Schlussrechnung abrechnen.`);
@@ -189,6 +191,7 @@ export async function convertDocumentToInvoice(orgId: string, documentId: string
     // mehr aus einem eigenen CONVERTED-Status) — nur die Verknuepfung wird gesetzt.
     await tx.quote.update({ where: { id: documentId }, data: { convertedToInvoiceId: invoice.id } });
     await linkDocuments(tx, { orgId: q.orgId, fromType: "QUOTE", fromId: documentId, toType: "INVOICE", toId: invoice.id, relationType: "CONVERTED_TO" });
+    await assertChainNotOverbilled(tx, orgId, [documentId], invoice.id, (m) => new ConvertError(m));
     await appendChangeLog(tx, {
       orgId: q.orgId,
       entity: "INVOICE",

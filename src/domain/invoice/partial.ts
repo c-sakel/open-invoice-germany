@@ -18,12 +18,12 @@
 import { lockRow } from "@/lib/db-lock";
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
-import { formatCents, roundHalfUp } from "@/lib/money";
+import { roundHalfUp } from "@/lib/money";
 import { computeTaxBreakdown, type TaxBreakdownEntry } from "@/lib/tax";
 import { formatTaxPercent } from "@/lib/tax-rate";
 import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { computeLineNet } from "@/lib/pricing/line";
-import { splitByTaxRate, fitSplitsToRest, exceededBucket, formatPermilleDE, type BilledNets, type TaxRateSplit } from "@/lib/pricing/partial";
+import { splitByTaxRate, fitSplitsToRest, exceededBucket, type BilledNets, type TaxRateSplit } from "@/lib/pricing/partial";
 import { PricingError } from "@/lib/pricing/errors";
 import type { RateBucket } from "@/lib/pricing/allocate";
 import { withChangeLogRetry } from "@/lib/chain-retry";
@@ -32,7 +32,9 @@ import { linkDocuments } from "@/domain/relations";
 import { createDraftInvoiceWithinTx } from "@/domain/invoice/create";
 import { setQuoteStatusWithinTx } from "@/domain/document/status";
 import { billedQuantitiesAllPaths, type PartialSourceType } from "@/domain/invoice/billed-quantities";
-import { assertDeliverySourcesOpen, assertQuoteNotOverbilled } from "@/domain/invoice/delivery-billing";
+import { assertChainNotOverbilled, lockQuoteChains, quotesOfInvoice } from "@/domain/invoice/chain-billing";
+import { assertDeliverySourcesOpen } from "@/domain/invoice/delivery-billing";
+import { shareLabel } from "@/domain/invoice/share-label";
 import { activeQuoteInvoices, finalizedFinal, invoiceLabel } from "@/domain/invoice/quote-billing";
 import { NotFoundError } from "@/domain/errors";
 import { ratesOfLines } from "@/domain/settings/tax-rates";
@@ -416,10 +418,14 @@ function splitLinesForShareMode(
     throw e;
   }
 
-  const label =
+  const label = shareLabel(
+    "PARTIAL",
     input.mode === "PERCENT"
-      ? `Teilleistung ${formatPermilleDE(input.permille!)} % zu ${source.number}`
-      : `Teilleistung ${formatCents(input.amountCents!)} ${input.mode === "GROSS_AMOUNT" ? "brutto" : "netto"} zu ${source.number}`;
+      ? { permille: input.permille! }
+      : { amountCents: input.amountCents!, isGross: input.mode === "GROSS_AMOUNT", currency: source.currency ?? "EUR" },
+    source.number,
+    resolveDocLanguage(source.language),
+  );
 
   const lines: BuiltLine[] = splits
     .filter((s) => s.netCents > 0 || s.taxCents > 0)
@@ -667,7 +673,8 @@ export async function createPartialInvoice(orgId: string, rawInput: unknown, opt
 
   return withChangeLogRetry(() => dbInternal.$transaction(async (tx) => {
     // Zeilensperre (17b) schliesst das Fenster unter Postgres (SQLite: No-op).
-    await lockRow(tx, input.sourceType === "QUOTE" ? "Quote" : "DeliveryNote", input.sourceId, orgId);
+    if (input.sourceType === "QUOTE") await lockQuoteChains(tx, orgId, [input.sourceId]);
+    else await lockRow(tx, "DeliveryNote", input.sourceId, orgId);
     const source = await loadPartialSource(tx, orgId, input.sourceType, input.sourceId);
     const adjustedTotals = sourceAdjustedTotals(source);
 
@@ -794,8 +801,9 @@ export async function createPartialInvoice(orgId: string, rawInput: unknown, opt
       relationType: "PARTIAL_OF",
     });
 
-    // Ein Angebot laesst sich direkt und ueber seine Lieferscheine berechnen: beide Wege zusammen hoechstens 100 %.
-    await assertQuoteNotOverbilled(tx, orgId, input.sourceType, input.sourceId, invoice.id, (m) => new PartialInvoiceError(m));
+    // Direkt, ueber Lieferscheine und ueber Angebot bzw. AB derselben Kette: alle Wege zusammen hoechstens 100 %.
+    const quoteIds = await quotesOfInvoice(tx, orgId, { id: invoice.id, type: "PARTIAL", sourceType: input.sourceType, sourceId: input.sourceId });
+    await assertChainNotOverbilled(tx, orgId, quoteIds, invoice.id, (m) => new PartialInvoiceError(m));
 
     if (input.sourceType === "QUOTE" && (source.status === "DRAFT" || source.status === "SENT")) {
       await setQuoteStatusWithinTx(tx, orgId, input.sourceId, "ACCEPTED", { actor, now });

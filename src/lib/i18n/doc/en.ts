@@ -86,6 +86,10 @@ export const en: DocStrings = {
   },
   lines: {
     servicePeriod: (from, to) => `Service period: ${from} – ${to}`,
+    partialShare: (amount, source) => `Partial supply ${amount} of ${source}`,
+    downpaymentShare: (amount, source) => `Down payment ${amount} on ${source}`,
+    shareNet: "net",
+    shareGross: "gross",
   },
   columns: {
     pos: "Item",

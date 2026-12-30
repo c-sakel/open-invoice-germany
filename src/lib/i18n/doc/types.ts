@@ -137,6 +137,11 @@ export interface DocStrings {
   lines: {
     /** Leistungszeitraum je Position (BG-26); Datumsangaben sind bereits formatiert. */
     servicePeriod: (from: string, to: string) => string;
+    /** Anteil als eine Position der Teil- bzw. Abschlagsrechnung; `amount` ist fertig formatiert. */
+    partialShare: (amount: string, source: string) => string;
+    downpaymentShare: (amount: string, source: string) => string;
+    shareNet: string;
+    shareGross: string;
   };
   totals: {
     /** Kleinunternehmer: ohne "netto". */

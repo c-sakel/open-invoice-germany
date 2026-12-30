@@ -36,7 +36,8 @@ import { validateMandatoryFields } from "./mandatory";
 import { berlinCalendarDay, berlinDateKey } from "@/lib/berlin-time";
 import { FinalizeError } from "./finalize-error";
 import { buildDirectDebitSnapshot } from "./direct-debit";
-import { activeQuoteInvoices, effectiveDownpayments, finalizedFinal, invoiceLabel } from "./quote-billing";
+import { assertChainNotOverbilled, lockQuoteChains, quotesOfInvoice } from "./chain-billing";
+import { activeQuoteInvoices, downpaymentExcess, effectiveDownpayments, finalizedFinal, invoiceLabel, quoteTotals } from "./quote-billing";
 import { assertDeliverySourcesOpen, assertNotBilledViaDeliveryNotes } from "./delivery-billing";
 import { payableAmountCents, roundingAllowedFor, roundingWithinLimit } from "./amounts";
 import { DIRECT_DEBIT_CODE } from "@/lib/einvoice/payment-means";
@@ -80,21 +81,30 @@ export interface FinalizeOptions {
  */
 async function assertSourceNotSettled(
   tx: Prisma.TransactionClient,
-  invoice: { id: string; orgId: string; type: string; sourceType: string | null; sourceId: string | null; lines: { id: string; lineType: string; sourceLineId: string | null }[] },
+  invoice: { id: string; orgId: string; type: string; sourceType: string | null; sourceId: string | null; netTotalCents: number; grossTotalCents: number; lines: { id: string; lineType: string; sourceLineId: string | null }[] },
 ): Promise<void> {
   const { orgId, type, sourceType, sourceId } = invoice;
   const toError = (m: string) => new FinalizeError(m);
-  if (type === "DOWNPAYMENT" && sourceId) {
-    await lockRow(tx, "Quote", sourceId, orgId);
-    const final = finalizedFinal(await activeQuoteInvoices(tx, orgId, sourceId));
-    if (final) throw new FinalizeError(`Zu dieser Quelle besteht bereits die Schlussrechnung ${invoiceLabel(final)} — der Abschlag waere dort nicht abgezogen.`);
-  } else if (type === "PARTIAL" && sourceType === "DELIVERY_NOTE" && sourceId) {
+  const quoteIds = await quotesOfInvoice(tx, orgId, invoice);
+  if (type === "PARTIAL" && sourceType === "DELIVERY_NOTE" && sourceId) {
     await lockRow(tx, "DeliveryNote", sourceId, orgId);
     const noteLineIds = invoice.lines.flatMap((l) => (l.sourceLineId ? [l.sourceLineId] : []));
     await assertDeliverySourcesOpen(tx, orgId, sourceId, noteLineIds.length > 0 ? noteLineIds : undefined, toError);
+  }
+  await lockQuoteChains(tx, orgId, quoteIds);
+  if (type === "DOWNPAYMENT" && sourceId) {
+    const final = finalizedFinal(await activeQuoteInvoices(tx, orgId, sourceId));
+    if (final) throw new FinalizeError(`Zu dieser Quelle besteht bereits die Schlussrechnung ${invoiceLabel(final)} — der Abschlag waere dort nicht abgezogen.`);
+    const quote = await tx.quote.findFirst({ where: { id: sourceId, orgId }, include: { lines: true } });
+    if (quote) {
+      const earlier = await effectiveDownpayments(tx, orgId, sourceId);
+      const excess = downpaymentExcess(quoteTotals(quote), [...earlier.flatMap((d) => d.rows), { netCents: invoice.netTotalCents, grossCents: invoice.grossTotalCents }], earlier.length + 1);
+      if (excess) throw new FinalizeError(excess);
+    }
   } else if (type === "INVOICE") {
     await assertNotBilledViaDeliveryNotes(tx, orgId, invoice.id, invoice.lines.map((l) => l.id), toError);
   }
+  await assertChainNotOverbilled(tx, orgId, quoteIds, invoice.id, toError, { finalizedOnly: true });
 }
 
 export async function finalizeWithinTx(

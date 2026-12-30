@@ -154,11 +154,16 @@ describe("Abschlaege decken die Gesamtleistung", () => {
     await finalizeInvoice((await createFinalInvoice(orgId, { sourceType: "QUOTE", sourceId: q.id }, opts)).id, opts);
   });
 
-  it("zwei offene Entwuerfe ueber 100 % lehnt die Schlussrechnung ab", async () => {
+  it("Abschlaege ueber 100 % aus der Zeit vor der Pruefung lehnt weiterhin die Schlussrechnung ab", async () => {
     const q = await makeQuote([item({ unitNetPriceCents: 100_000 })]);
-    const drafts = [];
-    for (let i = 0; i < 2; i += 1) drafts.push(await createDownpaymentInvoice(orgId, { sourceType: "QUOTE", sourceId: q.id, mode: "PERCENT", permille: 600 }, opts));
-    for (const d of drafts) await finalizeInvoice(d.id, opts);
+    const [a, b] = [500, 500].map((permille) => ({ sourceType: "QUOTE", sourceId: q.id, mode: "PERCENT", permille }));
+    const first = await createDownpaymentInvoice(orgId, a, opts);
+    await finalizeInvoice((await createDownpaymentInvoice(orgId, b, opts)).id, opts);
+    await finalizeInvoice(first.id, opts);
+    // Bestand nachstellen: der zweite Abschlag gehoert zu einem weiteren Beleg und wird erst nachtraeglich verknuepft.
+    const other = await makeQuote([item({ unitNetPriceCents: 100_000 })]);
+    const third = await finalizeInvoice((await createDownpaymentInvoice(orgId, { ...a, sourceId: other.id }, opts)).id, opts);
+    await dbInternal.documentRelation.create({ data: { orgId, fromType: "INVOICE", fromId: third.id, toType: "QUOTE", toId: q.id, relationType: "DOWNPAYMENT_OF" } });
     const f = await createFinalInvoice(orgId, { sourceType: "QUOTE", sourceId: q.id }, opts);
     await expect(finalizeInvoice(f.id, opts)).rejects.toThrow(/uebersteigen/);
   });

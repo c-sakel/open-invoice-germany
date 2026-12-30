@@ -77,7 +77,7 @@ export interface ConvertTargets {
  * Ziele fuer die "Umwandeln"-Aktion eines Angebots/einer AB (ConvertMenu-Props
  * showToOrderConfirmation/showToInvoice/showToDeliveryNote). Nur fuer kind "QUOTE" —
  * andere Belegarten liefern immer drei `false`. `convertedToInvoiceId` sperrt AB/Rechnung
- * (bereits umgewandelt), `hasBilling` (bereits Teil-, Abschlags- oder Schlussrechnung)
+ * (bereits umgewandelt, solange `hasBilling` nicht ausdruecklich `false` ist), `hasBilling` (bereits Teil-, Abschlags- oder Schlussrechnung)
  * sperrt NUR die Rechnung — die AB-Erzeugung haengt nicht an der Abrechnung.
  *
  * Fix-Welle M5: `deliveryNote` folgt jetzt EXAKT der serverseitigen Regel in
@@ -93,7 +93,8 @@ export function convertTargets(doc: ActionableDoc & { convertedToInvoiceId?: str
   if (doc.kind !== "QUOTE") return { orderConfirmation: false, invoice: false, deliveryNote: false };
   const isAngebot = doc.type === "ANGEBOT";
   const isAB = doc.type === "AUFTRAGSBESTAETIGUNG";
-  const converted = doc.convertedToInvoiceId != null;
+  // Ist die Rechnung aus der Umwandlung storniert, besteht kein Abrechnungsstand mehr: wieder umwandelbar.
+  const converted = doc.convertedToInvoiceId != null && doc.hasBilling !== false;
   const hasBilling = doc.hasBilling === true;
   return {
     orderConfirmation: isAngebot && !converted && ANGEBOT_TO_AB_STATUSES.has(doc.status),

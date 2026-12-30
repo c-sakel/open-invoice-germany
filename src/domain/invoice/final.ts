@@ -6,13 +6,13 @@
  * ANLAGE: mindestens eine festgeschriebene, nicht stornierte Abschlagsrechnung UND keine
  * bereits bestehende, nicht stornierte Schlussrechnung auf derselben Quelle.
  */
-import { lockRow } from "@/lib/db-lock";
 import { dbInternal } from "@/lib/db";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { appendChangeLog } from "@/domain/audit";
 import { linkDocuments } from "@/domain/relations";
 import { createDraftInvoiceWithinTx } from "@/domain/invoice/create";
+import { assertChainNotOverbilled, lockQuoteChains } from "@/domain/invoice/chain-billing";
 import { activeQuoteInvoices, FINALIZED_INVOICE_STATUSES, invoiceLabel } from "@/domain/invoice/quote-billing";
 import { NotFoundError } from "@/domain/errors";
 import { ratesOfLines } from "@/domain/settings/tax-rates";
@@ -41,7 +41,7 @@ export async function createFinalInvoice(orgId: string, rawInput: unknown, opts:
 
   return withChangeLogRetry(() => dbInternal.$transaction(async (tx) => {
     // Zeilensperre (17b) schliesst das Fenster unter Postgres (SQLite: No-op).
-    await lockRow(tx, "Quote", input.sourceId, orgId);
+    await lockQuoteChains(tx, orgId, [input.sourceId]);
     const quote = await tx.quote.findFirst({ where: { id: input.sourceId, orgId }, include: { lines: { orderBy: { position: "asc" } } } });
     if (!quote) throw new NotFoundError(`Angebot/Auftragsbestaetigung ${input.sourceId} nicht gefunden.`);
     if (!QUOTE_KINDS_ALLOWED.has(quote.kind)) {
@@ -122,6 +122,7 @@ export async function createFinalInvoice(orgId: string, rawInput: unknown, opts:
     });
 
     await linkDocuments(tx, { orgId, fromType: "INVOICE", fromId: invoice.id, toType: "QUOTE", toId: input.sourceId, relationType: "FINAL_FOR" });
+    await assertChainNotOverbilled(tx, orgId, [input.sourceId], invoice.id, (m) => new FinalInvoiceError(m));
 
     await appendChangeLog(tx, {
       orgId,

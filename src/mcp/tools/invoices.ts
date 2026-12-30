@@ -788,6 +788,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
               billedPercent: billing.billedPermille / 10,
               downpaymentGross: formatCents(billing.downpaymentGrossCents),
               invoiceIds: billing.invoiceIds,
+              billedViaRelatedDocuments: billing.viaChain.map((d) => ({ document: d.number ?? d.id, invoices: d.invoices.map((i) => i.number ?? i.id) })),
             },
             null,
             2,

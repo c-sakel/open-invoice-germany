@@ -223,6 +223,20 @@ describe("Parallele Zugriffe unter PostgreSQL", () => {
     }
   });
 
+  it("Rechnung aus Angebot parallel zur Rechnung aus dessen Auftragsbestaetigung -> genau eine", async () => {
+    for (let round = 0; round < 5; round++) {
+      const s = await newScenario();
+      const ab = await convertDocument(s.orgId, { fromType: "QUOTE", fromId: s.quote.id, toKind: "AUFTRAGSBESTAETIGUNG" }, { now: s.now });
+      const rs = await Promise.allSettled([
+        convertDocumentToInvoice(s.orgId, s.quote.id, { now: s.now }),
+        convertDocumentToInvoice(s.orgId, ab.id, { now: s.now }),
+      ]);
+      expect(fulfilled<unknown>(rs), describeFailures(rs)).toHaveLength(1);
+      expect(rejected(rs)[0].reason).toBeInstanceOf(ConvertError);
+      expect(await dbInternal.invoice.count({ where: { orgId: s.orgId } })).toBe(1);
+    }
+  });
+
   it("Rechnung aus Angebot parallel zur Rechnung aus dessen Lieferschein -> genau eine", async () => {
     for (let round = 0; round < 5; round++) {
       const s = await newScenario();

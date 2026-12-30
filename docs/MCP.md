@@ -242,7 +242,7 @@ Das Kundenportal gibt Kunden über einen persönlichen Link Einsicht in ihre Rec
 | `create_partial_invoice` | Teilrechnung aus einem Angebot/einer AB oder einem Lieferschein — Prozent, Netto-/Bruttobetrag, oder einzelne Positionen/Mengen | „Erstelle eine Teilrechnung über 30 Prozent aus Angebot ANG-2026-00123." |
 | `create_downpayment_invoice` | Abschlagsrechnung vor Leistungserbringung (nur aus Angebot/AB) — löst § 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG aus | „Erstelle eine Abschlagsrechnung über 30 Prozent." |
 | `create_final_invoice` | Schlussrechnung über die Gesamtleistung — setzt mindestens eine festgeschriebene, nicht stornierte Abschlagsrechnung voraus; setzt die Abschläge samt Steuer automatisch ab (§ 14 Abs. 5 UStG) | „Erstelle die Schlussrechnung für den Auftrag von Müller GmbH." |
-| `get_billing_state` | Abrechnungsstand eines Angebots/einer AB (NONE/PARTIAL/FULL, abgerechnetes Promille, Summe der Abschläge) | „Wie viel ist von Angebot ANG-2026-00123 schon abgerechnet?" |
+| `get_billing_state` | Abrechnungsstand eines Angebots/einer AB (NONE/PARTIAL/FULL, abgerechneter Anteil in Prozent, Summe der Abschläge, `billedViaRelatedDocuments`: über Angebot bzw. AB derselben Kette berechnet) | „Wie viel ist von Angebot ANG-2026-00123 schon abgerechnet?" |
 
 ### Zahlungen
 

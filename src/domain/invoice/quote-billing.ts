@@ -5,7 +5,7 @@
  * auf die Quelle.
  */
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
-import type { TaxBreakdownEntry } from "@/lib/tax";
+import { computeTaxBreakdown, type TaxBreakdownEntry } from "@/lib/tax";
 import { listRelations } from "@/domain/relations";
 
 type Tx = Prisma.TransactionClient;
@@ -110,15 +110,16 @@ export interface EffectiveDownpayment {
  * Wirksame Abschlaege einer Quelle: je Steuersatz der ausgewiesene Betrag minus festgeschriebene Gutschriften dazu.
  * Eine Zeile kann negativ sein, wenn aeltere Gutschriften einen Satz ueberziehen; das meldet der Aufrufer. Einzelne
  * Cent, die nur aus der Rundung mehrerer Gutschriften stammen (hoechstens 1 je Gutschrift), werden auf 0 gesetzt.
+ * Mit `includeDrafts` zaehlen auch Entwuerfe (deren `number` leer ist).
  */
-export async function effectiveDownpayments(db: Db, orgId: string, quoteId: string): Promise<EffectiveDownpayment[]> {
+export async function effectiveDownpayments(db: Db, orgId: string, quoteId: string, opts: { includeDrafts?: boolean } = {}): Promise<EffectiveDownpayment[]> {
   const relations = await db.documentRelation.findMany({
     where: { orgId, relationType: "DOWNPAYMENT_OF", fromType: "INVOICE", toType: "QUOTE", toId: quoteId },
     select: { fromId: true },
   });
   if (relations.length === 0) return [];
   const invoices = await db.invoice.findMany({
-    where: { id: { in: relations.map((r) => r.fromId) }, orgId, status: { in: FINALIZED_INVOICE_STATUSES } },
+    where: { id: { in: relations.map((r) => r.fromId) }, orgId, status: { in: opts.includeDrafts ? [...FINALIZED_INVOICE_STATUSES, "DRAFT"] : FINALIZED_INVOICE_STATUSES } },
     select: { id: true, number: true, issueDate: true, partialPermille: true, fxRateMicros: true, taxBreakdownJson: true },
     orderBy: [{ issueDate: "asc" }, { createdAt: "asc" }],
   });
@@ -148,7 +149,7 @@ export async function effectiveDownpayments(db: Db, orgId: string, quoteId: stri
     }
     return {
       id: inv.id,
-      number: inv.number as string,
+      number: inv.number ?? "",
       issueDate: inv.issueDate,
       partialPermille: inv.partialPermille,
       fxRateMicros: inv.fxRateMicros,
@@ -156,6 +157,31 @@ export async function effectiveDownpayments(db: Db, orgId: string, quoteId: stri
       creditNumbers: own.map((c) => c.number as string),
     };
   });
+}
+
+/** Gesamtleistung eines Angebots nach Beleg-Rabatt/-Aufschlag, je Steuersatz und in Summe. */
+export function quoteTotals(quote: {
+  documentDiscountPermille: number;
+  documentDiscountCents: number;
+  documentChargePermille: number;
+  documentChargeCents: number;
+  lines: readonly { lineType: string; lineNetCents: number; taxRate: number; taxCategory: string }[];
+}) {
+  return computeTaxBreakdown(
+    quote.lines.filter((l) => l.lineType === "ITEM").map((l) => ({ lineNetCents: l.lineNetCents, taxRate: l.taxRate, taxCategory: l.taxCategory })),
+    { discountPermille: quote.documentDiscountPermille, discountCents: quote.documentDiscountCents, chargePermille: quote.documentChargePermille, chargeCents: quote.documentChargeCents },
+  );
+}
+
+/**
+ * Meldung, wenn Abschlaege zusammen ueber der Gesamtleistung liegen, sonst null. Netto gilt die Grenze exakt; brutto
+ * darf jeder Abschlag je Steuersatz 1 Cent darueber liegen, weil jede Rechnung ihre Steuer selbst rundet.
+ */
+export function downpaymentExcess(totals: ReturnType<typeof quoteTotals>, rows: readonly { netCents: number; grossCents: number }[], count: number): string | null {
+  const netCents = rows.reduce((s, r) => s + r.netCents, 0);
+  const grossCents = rows.reduce((s, r) => s + r.grossCents, 0);
+  if (netCents <= totals.netTotalCents && grossCents <= totals.grossTotalCents + count * totals.breakdown.length) return null;
+  return `Die Summe der Abschlaege (${grossCents} Cent, auch nicht festgeschriebene) wuerde die Gesamtleistung (${totals.grossTotalCents} Cent) uebersteigen.`;
 }
 
 /**
