@@ -858,6 +858,8 @@ An Mollie gehen nur Betrag, Währung, die Bezeichnung „Rechnung <Nummer>", die
 
 Der Export erzeugt eine **Datei für deinen Steuerberater** (Buchungsstapel im DATEV-Format). Der Export selbst bucht nichts (die Vorerfassung steht unter Buchhaltung, verbindlich ist die Buchführung der Kanzlei), meldet nichts an DATEV und ruft nichts im Netz ab. Die Einrichtung stimmst du mit dem Steuerberater ab.
 
+**Mit eingeschalteter Buchhaltung** ist dieser Export gesperrt: Der Stapel kommt dann aus dem Journal (`Buchhaltung → DATEV-Stapel`, Abschnitt 6j). Beide Wege nebeneinander würden dieselben Vorgänge doppelt übergeben. Die Einstellungen und die Bestätigung hier gelten für beide Wege.
+
 ### Einrichten
 1. **Einstellungen:** Beraternummer, Mandantennummer, Sachkontenlänge, Wirtschaftsjahr, Debitoren (je Kunde ein Personenkonto oder ein Sammeldebitor), Bank- und Kassenkonto, optional Diktatkürzel. „Zahlungen exportieren“ ist **standardmäßig aus**: Bucht die Kanzlei die Zahlungen selbst aus dem Kontoauszug, würden Geldbuchungen doppelt entstehen. Beim Einschalten merkt sich die Anwendung den Zeitpunkt: Der erstmalige Export eines Monats enthält alle Zahlungen; Nachträge und Wiederholungen von Monaten, die vor dem Einschalten exportiert wurden, enthalten keine Zahlungen (Hinweis im Protokoll). Das Kassenkonto aus den Einstellungen nimmt Barzahlungen auf; Zahlungsarten ohne Kontenzuordnung (z. B. Karte) werden als Handbuchung gemeldet, nie auf die Bank gebucht.
 2. **Vorlage:** SKR03 oder SKR04 übernehmen. Die Vorlage ist **nur ein Vorschlag** und keine Bestätigung. Für Differenzbesteuerung gibt es bewusst kein Konto; das nennt der Steuerberater. Das Skontokonto muss im DATEV-Stamm der Kanzlei angelegt sein.
@@ -938,8 +940,26 @@ Ein blockierter Vorgang hindert Festschreiben und Zahlungen nie; er wartet nur i
 ### Perioden: schließen, öffnen, übergeben (`Buchhaltung → Perioden`)
 - **Schließen:** Monate werden **der Reihe nach** geschlossen (alle Vormonate ab Buchführungsbeginn zuerst, der Monat muss abgelaufen sein). Offene oder blockierte Aufgaben im Monat verhindern das Schließen; die Seite nennt sie mit Link nach „Buchungen klären“. Danach bucht nichts mit Datum in diesem Monat.
 - **Wieder öffnen:** jeder Monat mit Pflichtgrund. Wird ein bereits übergebener Monat geöffnet, markiert ihn die Anwendung als **Nachtrag** und verlangt dafür eine Bestätigung; die nächste Übergabe hebt die Markierung auf.
-- **An Kanzlei übergeben:** nur aus „Geschlossen“; mit Bestätigungsdialog. Das ist eine Markierung, kein Export: Die Übergabe der Daten selbst läuft über den DATEV-Export (6i) bzw. den Prüferexport. Übergeben heißt „der Kanzlei gemeldet“, nicht „unveränderbar“; ein Wiederöffnen bleibt mit Grund möglich.
-- REST und MCP lesen und schließen Perioden; Wiederöffnen und Übergabe gibt es nur hier.
+- **An Kanzlei übergeben:** nur aus „Geschlossen“; mit Bestätigungsdialog. Der Knopf setzt nur den Vermerk und erzeugt keine Datei. Den Vermerk samt Datei setzt der DATEV-Stapel (siehe unten); von Hand brauchst du ihn nur, wenn die Kanzlei die Buchungen auf anderem Weg erhält. Übergeben heißt „der Kanzlei gemeldet“, nicht „unveränderbar“; ein Wiederöffnen bleibt mit Grund möglich.
+- REST und MCP lesen und schließen Perioden; Wiederöffnen und den Vermerk von Hand gibt es nur hier.
+
+### DATEV-Stapel (`Buchhaltung → DATEV-Stapel`)
+Übergibt einen geschlossenen Monat aus dem Journal an die Kanzlei, mit allen Buchungen: Rechnungen, Belege, Zahlungen, Bank, Kasse, Abschreibung, Wertabgaben und Handbuchungen. Es entsteht eine Datei; eine Verbindung zu DATEV gibt es nicht. **Vorerfassung, verbindlich ist die Buchführung der Kanzlei.**
+
+1. **Einrichten:** Beraternummer, Mandantennummer, Debitoren und Bestätigung unter `Einstellungen → DATEV` (6i). Unter „Kreditoren“ auf dieser Seite wählst du Sammelkreditor oder eine Nummer je Lieferant. Den Sammelkreditor braucht auch „je Lieferant“, für Belege ohne zugeordneten Lieferanten. Alle Nummern stimmst du mit der Kanzlei ab.
+2. **Vorschau:** Sie nennt alles, was fehlt: Monat nicht geschlossen, offene oder blockierte Buchungsaufgaben, fehlende Angaben. Sie schreibt nichts.
+3. **An Kanzlei übergeben:** Der Stapel wird unveränderlich abgelegt, der Monat gilt mit Zeitpunkt als übergeben. Herunterladen kannst du ihn unter „Protokoll“ beliebig oft; neu erstellen lässt er sich nicht.
+
+Das ZIP enthält Buchungsstapel, Debitoren und Kreditoren (bei Nummern je Kunde bzw. Lieferant), Kontenbeschriftungen, `kontensummen.csv` zum Abgleich (Soll und Haben je Konto wie im Journal) und `protokoll.csv` (jede Buchung mit Hinweisen). Begründungen und interne Notizen stehen nicht darin.
+
+- **Nachträge:** Buchst du nach der Übergabe in den Monat (Wiederöffnen als Nachtrag), kommt nur das Neue mit dem nächsten Stapel als eigene Datei „…_Nachtrag“ mit. Eine Meldung erinnert daran.
+- **Belege:** „Belege“ lädt ein ZIP mit den Belegdateien zu diesem Stapel. Mit „Beleglinks setzen“ (Voreinstellung) verweist jede Buchung auf ihren Beleg; die Kanzlei liest das Belegpaket vor dem Stapel ein. Die Belegnummer steht zusätzlich im Dateinamen. Was im Archiv fehlt, nennt `fehlende-belege.csv`.
+- **Umsteigen vom bisherigen Export:** Was die Kanzlei schon mit dem bisherigen Export bekommen hat, steht nie im Stapel; die Vorschau nennt die Anzahl. Hat sie Zahlungen dieser Monate selbst gebucht, kläre vor der Übergabe, ob der Stapel sie noch enthalten soll.
+- **Von Hand als übergeben markierter Monat:** Der Stapel verlangt eine Bestätigung, dass die Kanzlei die Buchungen noch nicht hat.
+- **Unvollständiges Geschäftsjahr:** Es wird nicht übergeben, bis die Vollständigkeit bestätigt ist.
+- **Erster Stapel:** Lass ihn von der Kanzlei probeweise einlesen und mit `kontensummen.csv` vergleichen, bevor du dich darauf verlässt.
+
+Auch per REST (`/api/v1/Accounting/DatevBatch`, Scope `admin`, siehe [API.md](API.md)) und MCP ([MCP.md](MCP.md)).
 
 ### Zeitnähe
 Auf Journal und „Buchungen klären“ zeigt eine Karte Belege, die länger als 10 Tage ungebucht sind, und Aufgaben, die länger als 10 Tage warten, mit den ältesten Einträgen. Das ist ein Hinweis auf zeitnahe Erfassung, keine Sperre.
@@ -1033,7 +1053,7 @@ Je Geschäftsjahr: Voranmeldungszeitraum (monatlich oder vierteljährlich), Daue
 - **Umsatzsteuer:** Zeitraum wählen. Die Seite zeigt die Zeilen und Kennzahlen des Vordrucks USt 1 A 2026: Bemessungsgrundlagen in vollen Euro (abgeschnitten, der Cent-Wert steht darunter, die Rundung ist als „ungeprüft“ markiert), Steuer in Cent, Kennzahl 83 (Rest), Fälligkeit (mit Hinweis, dass Landesfeiertage nicht berücksichtigt sind), Hinweise je Rechnung und die Sondervorauszahlung. Die Umsätze von Kleinunternehmern (Kennzahl 48) stehen dort nicht.
 - **ZM:** Zeilen je USt-IdNr. und Art (L = Lieferung, S = sonstige Leistung) in vollen Euro; Rechnungen ohne gültige USt-IdNr. stehen als Klärposten. Die Schaltfläche „CSV für das Portal“ erzeugt die Importdatei (UTF-8, Komma), sobald nichts zu klären ist und der Meldezeitraum zu Ende ist; die „Prüfansicht“ als CSV gibt es jederzeit. Du lädst die Datei selbst im Portal hoch.
 - **Kurzauswertung:** Einnahmen und Ausgaben je Kategorie und Monat mit Vorjahr und Summe (gleich dem Überschuss der EÜR); keine BWA.
-- **Summen und Salden:** je Konto Vortrag (nur Bestandskonten), Soll, Haben und Saldo. Der Knopf **Journal-Export** lädt das Jahr für die Kanzlei als ZIP: Buchungssätze (Soll an Haben), Journalzeilen, Saldenliste, Kontenplan und eine LIESMICH. Netto und Steuer stehen getrennt; beim Einlesen in DATEV muss die Automatik der Konten aufgehoben werden. Was schon mit dem DATEV-Export übergeben wurde, ist gekennzeichnet.
+- **Summen und Salden:** je Konto Vortrag (nur Bestandskonten), Soll, Haben und Saldo. Der Knopf **Journal-Export** lädt das Jahr für die Kanzlei als ZIP: Buchungssätze (Soll an Haben), Journalzeilen, Saldenliste, Kontenplan und eine LIESMICH. Netto und Steuer stehen getrennt; beim Einlesen in DATEV muss die Automatik der Konten aufgehoben werden. Zum Einlesen in DATEV ist der DATEV-Stapel gedacht. Was schon übergeben wurde, ist gekennzeichnet.
 - **Als übermittelt markieren:** Nachdem du eine Voranmeldung, ZM oder EÜR selbst abgegeben hast, hältst du die Werte hier fest (erst nach Ende des Zeitraums, mit Bestätigung). Es ist ein Merker, keine Übermittlung. Ändert eine spätere Buchung einen Wert, zeigt die Seite „berichtigte Meldung nötig“ mit der Differenz je Zeile; die Berichtigung markierst du erneut.
 - **Gut zu wissen:** Wird eine bezahlte Buchung ohne Ersatz storniert, erscheint ein Klärposten im Jahr der Zahlung. Die Kennzahlen 45 und 60 sind bei Ist-Versteuerung vorläufig nach dem Rechnungsdatum gemeldet; kläre den Zeitpunkt mit dem Steuerberater. Auch per REST ([API.md](API.md)) und MCP ([MCP.md](MCP.md)).
 

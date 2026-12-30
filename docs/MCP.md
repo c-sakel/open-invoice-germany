@@ -91,6 +91,10 @@ Die Tools sind in `src/mcp/server.ts` über Bereichsmodule unter `src/mcp/tools/
 | `update_datev_settings` | DATEV-Einstellungen im Teil-Update ändern; macht eine bestehende Bestätigung hinfällig (bestätigt wird nur in der Oberfläche) | „Setze die Beraternummer für DATEV." |
 | `update_datev_mapping` | Gesamte DATEV-Kontenzuordnung atomar ersetzen; macht eine bestehende Bestätigung hinfällig | „Ordne 19 % Umsatz dem Konto 8400 zu." |
 | `apply_datev_template` | Kontenrahmen SKR03/SKR04 als Vorschlag übernehmen (fehlende Zeilen ergänzen, keine Bestätigung) | „Übernimm die SKR03-Vorlage." |
+| `export_datev_journal` | Nur mit eingeschalteter Buchhaltung, dann statt `export_datev`: geschlossenen Monat mit allen Buchungen des Journals samt Nachträgen als DATEV-Stapel übergeben und als ZIP schreiben; `dryRun` liefert die Vorschau mit allen Prüfungen, `receipts` schreibt zusätzlich das Belegpaket. Jede Buchung wird nur einmal übergeben | „Prüfe, ob März an die Kanzlei übergeben werden kann." |
+| `get_datev_journal_status` | Übergabestand je Monat eines Jahres und Kreditoren-Einstellungen | „Welche Monate 2026 hat die Kanzlei schon?" |
+| `update_datev_journal_settings` | Sammelkreditor oder Kreditor je Lieferant, Nummer des Sammelkreditors | „Setze den Sammelkreditor auf 70000." |
+| `set_datev_creditor_account` | Kreditorennummer eines Lieferanten setzen oder löschen (nach der ersten Übergabe gesperrt) | „Gib dem Lieferanten die Kreditorennummer 70012." |
 | `get_accounting_status` | Buchhaltungsstatus lesen: eingerichtet, eingeschaltet, Kontenrahmen, Geschäftsjahre, Zähler der Buchungsaufgaben je Status und Hinweis zur Zeitnähe (nur lesend; Einrichten, Einschalten und Nachbuchen gibt es nur in der Oberfläche) | „Ist die Buchhaltung eingeschaltet?" |
 | `list_journal_entries` | Journalbuchungen mit Zeilen (Konto, Soll/Haben, Cent, Steuerschlüssel, Kennzahl) und Herkunftsverweis, neueste zuerst; Filter `year`, `month`, `origin`, Seiten per `limit` und `cursor` | „Zeig die Buchungen vom März 2026." |
 | `get_journal_entry` | Eine Journalbuchung mit allen Zeilen lesen | „Zeig die Buchung 12/2026." |
