@@ -238,6 +238,9 @@ export const LEDGER_KIND_LABEL: Readonly<Record<LedgerKind, string>> = {
 
 export const MONTH_LABEL: readonly string[] = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 
+/** „März 2026“ aus `2026-03`. */
+export const monthName = (m: string): string => `${MONTH_LABEL[Number(m.slice(5, 7)) - 1] ?? m} ${m.slice(0, 4)}`;
+
 export const TAX_CODE_LABEL: Readonly<Record<TaxCodeValue, string>> = {
   UST19: "Umsatzsteuer 19 %",
   UST7: "Umsatzsteuer 7 %",
