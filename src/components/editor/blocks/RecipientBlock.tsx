@@ -13,7 +13,7 @@
  * Funktion nicht).
  */
 import { useEffect, useRef, useState } from "react";
-import { clampTaxRate, type DraftState, type DraftAction, type DraftLine, type LineType } from "@/lib/editor/draft";
+import { type DraftState, type DraftAction, type DraftLine, type LineType } from "@/lib/editor/draft";
 import { newLineKey } from "@/lib/editor/ids";
 import type { EditorMode } from "@/lib/editor/constants";
 import { CustomerPicker } from "../CustomerPicker";
@@ -48,11 +48,9 @@ function discountPercentOf(c: { defaultDiscountPermille?: number | null } | unde
   return c?.defaultDiscountPermille ? fromPermille(c.defaultDiscountPermille) : "";
 }
 
-// Phase 12c — hier WIRD geklemmt (anders als beim Laden eines bestehenden Belegs, siehe
-// `initialLineToDraftLine`): `toDraftLine` liefert Zeilen fuer die Uebernahme in einen
-// NEUEN Beleg (`applyTakeOver`, nur `!isEdit`) — ein inzwischen aus der Org-Liste
-// entfernter Satz soll dort nicht unbemerkt wieder auftauchen.
-function toDraftLine(l: TakeOverLineDTO, allowedTaxRates: readonly number[]): DraftLine {
+// Der Satz der Vorlage bleibt stehen: ein inzwischen nicht mehr freigegebener Satz erscheint als
+// "nicht mehr zulässig" und wird beim Speichern abgelehnt, statt still ein anderer Satz zu werden.
+function toDraftLine(l: TakeOverLineDTO): DraftLine {
   return {
     key: newLineKey(),
     lineType: l.lineType as LineType,
@@ -62,10 +60,11 @@ function toDraftLine(l: TakeOverLineDTO, allowedTaxRates: readonly number[]): Dr
     quantity: fromMilli(l.quantityMilli),
     unit: l.unit,
     price: fromPrice(l),
-    taxRate: clampTaxRate(l.taxRate, allowedTaxRates),
+    taxRate: l.taxRate,
     discountPercent: fromPermille(l.discountPermille),
     discountAmount: fromCents(l.discountCents),
-    productId: null,
+    productId: l.productId ?? null,
+    ossCategory: l.ossCategory,
   };
 }
 
@@ -160,7 +159,7 @@ export function RecipientBlock({
 
   function applyTakeOver(prefill: TakeOverPrefillDTO) {
     const next: DraftState = { ...draft, dirty: true };
-    if (prefill.lines?.length) next.lines = prefill.lines.map((l) => toDraftLine(l, draft.allowedTaxRates));
+    if (prefill.lines?.length) next.lines = prefill.lines.map(toDraftLine);
     // Fix 1 (Koordinator-Ruling): `buildTakeOverPrefill` (src/domain/document/take-over.ts)
     // liest `headerText`/`footerText` bereits fuer BEIDE Quellbelege (Invoice UND Quote,
     // L127-129/147-149) — seit HeadTextBlock Kopftext an `headerText` bindet (statt vorher
@@ -175,6 +174,18 @@ export function RecipientBlock({
     if (prefill.documentDiscount) {
       next.documentDiscountPercent = fromPermille(prefill.documentDiscount.permille);
       next.documentDiscountAmount = fromCents(prefill.documentDiscount.cents);
+    }
+    if (prefill.documentCharge) {
+      next.documentChargePercent = fromPermille(prefill.documentCharge.permille);
+      next.documentChargeAmount = fromCents(prefill.documentCharge.cents);
+      next.documentChargeReason = prefill.documentCharge.reason ?? "";
+    }
+    if (mode === "INVOICE" && prefill.skonto) {
+      const { permille1, days1, permille2, days2 } = prefill.skonto;
+      next.skonto1Percent = permille1 ? fromPermille(permille1) : "";
+      next.skonto1Days = days1 ? String(days1) : "";
+      next.skonto2Percent = permille2 ? fromPermille(permille2) : "";
+      next.skonto2Days = days2 ? String(days2) : "";
     }
     dispatch({ type: "replace", state: next });
   }

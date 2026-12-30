@@ -36,7 +36,7 @@
  * entfaellt nur der Langtext: `deliveryNoteLineInputSchema` kennt kein `descriptionLong`,
  * ein Eintrag wuerde beim Speichern still verworfen (M1, Abschluss-Review).
  */
-import { clampTaxRate, type DraftLine, type DraftAction, type LineType } from "@/lib/editor/draft";
+import { type DraftLine, type DraftAction, type LineType } from "@/lib/editor/draft";
 import { taxRateOptions } from "@/lib/editor/constants";
 import type { EditorMode } from "@/lib/editor/constants";
 import { toMilli, toPrice, priceFieldError, centsOrZero, permilleOrZero, fromCents } from "@/lib/editor/parse";
@@ -276,18 +276,17 @@ export function LineRow({
                 value={line.articleNumber}
                 onChange={(e) => patch({ articleNumber: e.target.value })}
               />
-              {products.length > 0 && (
-                <div className="mt-1">
-                  <ProductPicker
-                    products={products}
-                    taxRates={taxRates}
-                    onPick={(p) => dispatch({ type: "applyProduct", key: line.key, product: p })}
-                    onCreated={onProductCreated}
-                    autoFocus={autoFocusProduct}
-                    taxScheme={taxScheme}
-                  />
-                </div>
-              )}
+              {/* Auch ohne Artikel sichtbar: "+ Neues Produkt" legt den ersten an. */}
+              <div className="mt-1">
+                <ProductPicker
+                  products={products}
+                  taxRates={taxRates}
+                  onPick={(p) => dispatch({ type: "applyProduct", key: line.key, product: p })}
+                  onCreated={onProductCreated}
+                  autoFocus={autoFocusProduct}
+                  taxScheme={taxScheme}
+                />
+              </div>
             </td>
             <td data-label="Menge" className={`order-3 col-span-2 ${cell}`}>
               {recurring && (
@@ -341,7 +340,7 @@ export function LineRow({
                   aria-label="USt-Satz"
                   value={taxDisabled ? 0 : line.taxRate}
                   disabled={taxDisabled}
-                  onChange={(e) => patch({ taxRate: clampTaxRate(Number(e.target.value), taxRates) })}
+                  onChange={(e) => patch({ taxRate: Number(e.target.value) })}
                 >
                   {taxOptions.map((o) => (
                     <option key={o.value} value={o.value}>

@@ -76,8 +76,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
           documentChargePermille: args.documentChargePercent ? Math.round(args.documentChargePercent * 10) : undefined,
           documentChargeCents: args.documentChargeEuro ? ctx.euroToCents(args.documentChargeEuro) : undefined,
           documentChargeReason: args.documentChargeReason,
-          // Verhalten unveraendert: Artikelnummer nur fuer Lieferschein-Tools (Phase 17b).
-          lines: lines.map((l) => ({ ...l, articleNumber: undefined })),
+          lines,
         });
         const input = createDocumentSchema.parse(priced.body);
         const doc = await createBusinessDocument(org.id, input);

@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatCents, parseDecimalInput } from "@/lib/money";
-import { taxRateOptions } from "@/lib/editor/constants";
+import { defaultTaxRate, taxRateOptions } from "@/lib/editor/constants";
 import { UnitSelect } from "@/components/editor/blocks/UnitSelect";
 
 interface LineState {
@@ -15,8 +15,8 @@ interface LineState {
   taxRate: number;
 }
 
-function emptyLine(defaultTaxRate: number): LineState {
-  return { description: "", quantity: "1", unit: "C62", price: "0", taxRate: defaultTaxRate };
+function emptyLine(taxRate: number): LineState {
+  return { description: "", quantity: "1", unit: "C62", price: "0", taxRate };
 }
 
 export function PartialCreditForm({
@@ -47,7 +47,8 @@ export function PartialCreditForm({
 }) {
   const router = useRouter();
   const orgOptions = taxRateOptions(taxRates);
-  const defaultTaxRate = orgOptions[0]?.value ?? 19;
+  // Neue Zeile: der Satz der Rechnung, die gutgeschrieben wird.
+  const newLineTaxRate = initialLines[0]?.taxRate ?? defaultTaxRate(taxRates);
   // Saetze der Original-Rechnung (§8, K1: Teilgutschrift darf jeden dort verwendeten
   // Satz erben, auch wenn er inzwischen aus der Org-Liste entfernt wurde) — als "geerbt"
   // ergaenzt, statt sie ueber die Auswahl unerreichbar zu machen.
@@ -59,7 +60,7 @@ export function PartialCreditForm({
     ];
     return withInherited.some((o) => o.value === rate) ? withInherited : [...withInherited, { value: rate, label: `${rate}% (nicht mehr zulässig)` }];
   }
-  const [lines, setLines] = useState<LineState[]>(initialLines.length ? initialLines : [emptyLine(defaultTaxRate)]);
+  const [lines, setLines] = useState<LineState[]>(initialLines.length ? initialLines : [emptyLine(newLineTaxRate)]);
   const [notes, setNotes] = useState("");
   const [fxRate, setFxRate] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -141,7 +142,7 @@ export function PartialCreditForm({
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-semibold text-ink">Gutschrift-Positionen</h2>
-          <button type="button" onClick={() => setLines((ls) => [...ls, emptyLine(defaultTaxRate)])} className="text-sm font-medium text-pen hover:underline">
+          <button type="button" onClick={() => setLines((ls) => [...ls, emptyLine(newLineTaxRate)])} className="text-sm font-medium text-pen hover:underline">
             + Position
           </button>
         </div>

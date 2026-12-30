@@ -7,11 +7,14 @@
  */
 import { useRef, useState } from "react";
 import { createProductInline, type CreateProductInlineResult } from "@/app/actions/masterdata";
-import { taxRateOptions } from "@/lib/editor/constants";
+import { defaultTaxRate, taxRateOptions } from "@/lib/editor/constants";
+import { LONG_TEXT_MAX } from "@/schemas";
 
 export interface InlineProduct {
   id: string;
   name: string;
+  description: string | null;
+  articleNumber: string | null;
   unit: string;
   netPriceCents: number;
   priceIncludesTax: boolean;
@@ -32,8 +35,8 @@ export function NewProductDialog({
   const [articleNumber, setArticleNumber] = useState("");
   const [unit, setUnit] = useState("C62");
   const [netPrice, setNetPrice] = useState("");
-  // Phase 12c — startet auf dem hoechsten org-eigenen Satz statt dem festen Regelsatz 19.
-  const [taxRate, setTaxRate] = useState(() => taxRateOptions(taxRates)[0]?.value ?? 19);
+  const [description, setDescription] = useState("");
+  const [taxRate, setTaxRate] = useState(() => defaultTaxRate(taxRates));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,6 +59,7 @@ export function NewProductDialog({
     setError(null);
     const result: CreateProductInlineResult = await createProductInline({
       name,
+      description: description.trim() || undefined,
       articleNumber: articleNumber || undefined,
       unit,
       netPrice,
@@ -70,6 +74,7 @@ export function NewProductDialog({
     }
     onCreated(result.product);
     setName("");
+    setDescription("");
     setArticleNumber("");
     setNetPrice("");
     close();
@@ -93,7 +98,8 @@ export function NewProductDialog({
         ref={dialogRef}
         className="w-full max-w-md rounded-lg border border-rule p-0 backdrop:bg-ink/40"
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !busy) {
+          // In der Beschreibung ist Enter ein Zeilenumbruch.
+          if (e.key === "Enter" && !busy && !(e.target instanceof HTMLTextAreaElement)) {
             e.preventDefault();
             void submit();
           }
@@ -110,6 +116,11 @@ export function NewProductDialog({
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium text-ink-soft">Bezeichnung</span>
             <input className={input} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium text-ink-soft">Beschreibung (optional)</span>
+            <textarea className={input} rows={2} maxLength={LONG_TEXT_MAX} value={description} onChange={(e) => setDescription(e.target.value)} />
+            <span className="text-xs text-ink-muted">Steht auf dem Beleg als Langtext unter der Bezeichnung.</span>
           </label>
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium text-ink-soft">Artikelnummer (optional)</span>

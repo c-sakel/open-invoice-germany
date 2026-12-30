@@ -28,7 +28,7 @@ beforeAll(async () => {
   await dbInternal.contactPerson.create({ data: { orgId: orgB, customerId: foreignId, firstName: "Fritz", lastName: "Fremd", isDefault: true } });
   await dbInternal.product.createMany({
     data: [
-      { orgId: orgA, name: "Beratung", unit: "HUR", netPriceCents: 9000, taxRate: 19, articleNumber: "ART-77" },
+      { orgId: orgA, name: "Beratung", unit: "HUR", netPriceCents: 9000, taxRate: 19, articleNumber: "ART-77", description: "Vor Ort" },
       { orgId: orgA, name: "Alt", unit: "C62", netPriceCents: 100, taxRate: 19, isArchived: true },
       { orgId: orgB, name: "Beratung Fremd", unit: "HUR", netPriceCents: 1, taxRate: 19 },
     ],
@@ -96,7 +96,8 @@ describe("lookupProducts", () => {
     expect(byName.map((p) => p.name)).toEqual(["Beratung"]);
     const byNo = await lookupProducts(orgA, { q: "ART-77" });
     expect(byNo).toHaveLength(1);
-    expect(Object.keys(byNo[0] ?? {}).sort()).toEqual(["articleNumber", "id", "isArchived", "name", "netPriceCents", "priceIncludesTax", "taxRate", "unit"]);
+    expect(Object.keys(byNo[0] ?? {}).sort()).toEqual(["articleNumber", "description", "id", "isArchived", "name", "netPriceCents", "priceIncludesTax", "taxRate", "unit"]);
+    expect(byNo[0]?.description).toBe("Vor Ort");
     expect((await lookupProducts(orgA, { q: "Alt" })).length).toBe(0);
   });
   it("ids loest auch archivierte eigene Produkte auf, nie fremde", async () => {

@@ -9,7 +9,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { PROJECT_ROOT } from "../bootstrap";
 import { dbInternal } from "@/lib/db";
-import { effectiveTaxScheme, productPriceForScheme } from "@/lib/small-business";
+import { effectiveTaxScheme } from "@/lib/small-business";
 import { formatCents } from "@/lib/money";
 import { serializeDirectDebit } from "@/api/serializers/invoice";
 import { defaultCategoryForScheme } from "@/lib/tax";
@@ -70,7 +70,7 @@ import {
 } from "@/schemas";
 import { OssCategorySchema } from "@/schemas/oss";
 import { payableBaseCents } from "@/domain/invoice/amounts";
-import { docLineSchema, editorLineSchema, ToolError, linePriceFields, describePriceInput, PRICE_NET_DESCRIPTION, PRICE_GROSS_DESCRIPTION, type McpToolsContext, type Result } from "./context";
+import { fieldsFromProduct, docLineSchema, editorLineSchema, ToolError, linePriceFields, describePriceInput, PRICE_NET_DESCRIPTION, PRICE_GROSS_DESCRIPTION, type McpToolsContext, type Result } from "./context";
 import { GrossDeviationError, assertGrossPatchDiscount, assertGrossPayment, grossTargetOf, resolvePriceInput } from "@/domain/document/price-input";
 
 /** Kartenfelder (BG-18) — dieselben Zod-Objekte wie REST/Editor; nie mehr als die letzten 4 Ziffern. */
@@ -104,7 +104,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
               quantity: z.number().describe("Menge, z. B. 3 oder 2.5"),
               unitPriceEuro: z.number().optional().describe(`${PRICE_NET_DESCRIPTION} (oder productName nutzen)`),
               unitGrossPriceEuro: z.number().min(0).optional().describe(PRICE_GROSS_DESCRIPTION),
-              productName: z.string().optional().describe("Name einer gespeicherten Leistung — Preis/Einheit/Steuersatz werden übernommen"),
+              productName: z.string().optional().describe("Name einer gespeicherten Leistung — Preis, Einheit, Steuersatz, Artikelnummer und Beschreibung (Langtext) werden übernommen"),
               unit: z.string().optional(),
               taxRatePercent: TaxRate.optional(),
               discountPercent: z.number().min(0).max(100).optional(),
@@ -165,40 +165,19 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
         }
         const customer = await ctx.resolveCustomer(org.id, args.customer);
         const scheme = args.taxScheme ?? effectiveTaxScheme(org);
-        const isRegular = scheme === "REGULAR";
         const category = defaultCategoryForScheme(scheme);
         const products = await dbInternal.product.findMany({ where: { orgId: org.id, isArchived: false } });
 
         const lines = args.lines.map((l, idx) => {
-          let productPrice: ReturnType<typeof productPriceForScheme> | undefined;
-          let unit = l.unit;
-          let taxRatePercent: number | undefined = l.taxRatePercent;
-          let description = l.description;
-          let productId: string | undefined;
           const ownPrice = linePriceFields(idx, l.unitPriceEuro, l.unitGrossPriceEuro, true);
-          if (l.productName) {
-            const p = products.find((x) => x.name.toLowerCase() === l.productName!.toLowerCase());
-            // Mit eigenem Preis bleibt ein unbekannter Produktname folgenlos (wie bisher).
-            if (!p && !ownPrice) throw new ToolError(`Produkt "${l.productName}" (Position ${idx + 1}) nicht gefunden.`);
-            if (p) productId = p.id; // Phase 16e: OSS-Kategorie-Snapshot aus dem Produkt (auch bei eigenem Preis)
-            if (p && !ownPrice) {
-              productPrice = productPriceForScheme(p, scheme);
-              unit = unit ?? p.unit;
-              taxRatePercent = taxRatePercent ?? p.taxRate;
-              description = description || p.name;
-            }
-          }
+          const { productPrice, ...fields } = fieldsFromProduct(products, idx, l, ownPrice !== null && ownPrice !== undefined, scheme);
           const price = ownPrice ?? productPrice ?? null;
           if (!price) throw new ToolError(`Position ${idx + 1} braucht unitPriceEuro, unitGrossPriceEuro oder productName.`);
           return {
-            productId,
+            ...fields,
             ossCategory: l.ossCategory,
-            description,
             quantityMilli: ctx.qtyToMilli(l.quantity),
-            unit: unit ?? "C62",
             ...price,
-            // Phase 12c: Fallback bleibt 19 — assertAllowedTaxRates entscheidet, ob der Satz freigegeben ist.
-            taxRate: isRegular ? (taxRatePercent ?? 19) : 0,
             taxCategory: category,
             discountPermille: l.discountPercent ? Math.round(l.discountPercent * 10) : 0,
             discountCents: l.discountAmount ? ctx.euroToCents(l.discountAmount) : 0,

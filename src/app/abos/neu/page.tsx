@@ -6,6 +6,7 @@ import { getActiveOrg } from "@/lib/org";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { NewRecurringForm } from "@/components/NewRecurringForm";
 import { NeedOrgNotice } from "@/components/NeedOrgNotice";
+import { EDITOR_PRODUCT_SELECT } from "@/domain/product/lookup";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,7 @@ export default async function NeuesAboPage() {
     dbInternal.customer.count({ where: { orgId, isArchived: false } }),
     dbInternal.product.findMany({
       where: { orgId, isArchived: false },
-      select: { id: true, name: true, unit: true, netPriceCents: true, priceIncludesTax: true, taxRate: true },
+      select: EDITOR_PRODUCT_SELECT,
       orderBy: { name: "asc" },
       take: PRODUCT_OPTIONS_LIMIT,
     }),

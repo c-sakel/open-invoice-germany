@@ -60,6 +60,7 @@ export type EditorCustomerContext = z.infer<typeof editorCustomerContextSchema>;
 export const productLookupRowSchema = z.object({
   id: z.string(),
   name: z.string(),
+  description: z.string().nullable(),
   unit: z.string(),
   netPriceCents: z.number().int(),
   priceIncludesTax: z.boolean(),

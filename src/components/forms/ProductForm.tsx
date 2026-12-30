@@ -5,7 +5,7 @@ import { productEndPriceCents } from "@/lib/small-business";
 import { saveProduct } from "@/app/actions/masterdata";
 import type { ActionResult } from "@/app/actions/result";
 import { OSS_CATEGORY_LABELS, type OssCategory } from "@/schemas/oss";
-import { taxRateOptions } from "@/lib/editor/constants";
+import { defaultTaxRate, taxRateOptions } from "@/lib/editor/constants";
 import { TextField, SelectField, TextAreaField, CheckboxField, SubmitButton, ErrorBanner } from "./fields";
 
 export interface ProductFormData {
@@ -46,14 +46,14 @@ export function ProductForm({
       ? [...baseOptions, { value: String(product.taxRate), label: `${product.taxRate}% (nicht mehr zulässig)` }]
       : baseOptions;
 
-  const initialRate = product ? String(product.taxRate) : String(options.find((o) => o.value === "19")?.value ?? options[0]?.value ?? 19);
+  const initialRate = product ? String(product.taxRate) : String(defaultTaxRate(taxRates));
   // Kleinunternehmer sehen und pflegen immer den Endpreis, auch bei frueher netto erfassten Produkten.
   const initialPrice = product ? ((smallBusiness ? productEndPriceCents(product) : product.netPriceCents) / 100).toFixed(2) : "";
   const taxRateField = (
     <SelectField
       label="USt-Satz"
       name="taxRate"
-      defaultValue={smallBusiness || product ? initialRate : String(options[0]?.value ?? 19)}
+      defaultValue={initialRate}
       options={options}
       hint={smallBusiness ? "Erscheint auf keinem Beleg. Er zählt erst, wenn du zur Regelbesteuerung wechselst: Dein Endpreis bleibt dann gleich, die USt wird herausgerechnet." : undefined}
     />
@@ -66,7 +66,7 @@ export function ProductForm({
 
       <div className="grid gap-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 sm:grid-cols-2">
         <TextField label="Bezeichnung" name="name" defaultValue={product?.name} required className="sm:col-span-2" />
-        <TextAreaField label="Beschreibung" name="description" defaultValue={product?.description} className="sm:col-span-2" />
+        <TextAreaField label="Beschreibung" name="description" defaultValue={product?.description} className="sm:col-span-2" hint="Wird bei der Auswahl des Artikels in den Langtext der Position übernommen." />
         <TextField
           label="Artikelnummer"
           name="articleNumber"

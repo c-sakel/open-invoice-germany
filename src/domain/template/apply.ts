@@ -73,6 +73,7 @@ export async function applyTemplate(
       orgId,
       {
         customerId,
+        language: payload.language,
         headerText: payload.headerText,
         footerText: payload.footerText,
         notes: payload.notes,

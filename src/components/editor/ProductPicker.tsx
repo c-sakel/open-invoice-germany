@@ -4,7 +4,7 @@
  * Produkt-Picker des Editors: Huelle um `SearchSelect` (Tastatur, Bottom-Sheet mobil). Bis
  * `PRODUCT_OPTIONS_LIMIT - 1` Produkte (Props) wird clientseitig gefiltert, sonst serverseitig
  * ueber `/api/lookup/products` (Name + Artikelnummer, „zuletzt verwendet“ per `ids`). Die Wahl
- * uebernimmt das Produkt (Preis/Einheit/Steuersatz) und leert das Feld wieder. „Neues Produkt“
+ * uebernimmt das Produkt (Langtext/Artikelnummer/Preis/Einheit/Steuersatz) und leert das Feld wieder. „Neues Produkt“
  * bleibt als Dialog neben dem Feld (wie beim Kunden-Picker, damit der Fokus nicht verloren geht).
  *
  * `autoFocus`: „+ Produkt auswählen“ in `LineItemsEditor` legt eine neue Zeile an und fokussiert
@@ -23,6 +23,8 @@ import { productLookupRowsSchema } from "@/schemas/lookup";
 export interface ProductOption {
   id: string;
   name: string;
+  /** Wird in den Langtext der Position uebernommen. */
+  description?: string | null;
   unit: string;
   netPriceCents: number;
   /** true: `netPriceCents` ist der Endpreis (Kleinunternehmer). */
@@ -90,19 +92,22 @@ export function ProductPicker({
   return (
     <div ref={wrapRef} className="flex items-start gap-2">
       <div className="min-w-0 flex-1">
-        <SearchSelect
-          label="Produkt suchen"
-          placeholder="Produkt suchen…"
-          value={null}
-          options={options}
-          search={clientSide ? undefined : search}
-          loadByIds={clientSide ? undefined : loadByIds}
-          recentKey={clientSide ? undefined : "product"}
-          onChange={(id) => {
-            const product = id ? (seen.current.get(id) ?? products.find((p) => p.id === id)) : undefined;
-            if (product) onPick(product);
-          }}
-        />
+        {/* Ohne Artikel gibt es nichts zu suchen, nur anzulegen. */}
+        {products.length > 0 && (
+          <SearchSelect
+            label="Produkt suchen"
+            placeholder="Produkt suchen…"
+            value={null}
+            options={options}
+            search={clientSide ? undefined : search}
+            loadByIds={clientSide ? undefined : loadByIds}
+            recentKey={clientSide ? undefined : "product"}
+            onChange={(id) => {
+              const product = id ? (seen.current.get(id) ?? products.find((p) => p.id === id)) : undefined;
+              if (product) onPick(product);
+            }}
+          />
+        )}
       </div>
       <NewProductDialog
         taxRates={taxRates}

@@ -1,7 +1,6 @@
 /** Phase 12c, Task 6 — Editor-Optionen und Clamping aus der Org-Liste. */
 import { describe, it, expect } from "vitest";
-import { taxRateOptions, FALLBACK_TAX_RATES } from "@/lib/editor/constants";
-import { clampTaxRate } from "@/lib/editor/draft";
+import { defaultTaxRate, taxRateOptions, FALLBACK_TAX_RATES } from "@/lib/editor/constants";
 
 describe("taxRateOptions", () => {
   it("erzeugt absteigende Optionen mit Prozentbeschriftung", () => {
@@ -24,16 +23,13 @@ describe("taxRateOptions", () => {
   });
 });
 
-describe("clampTaxRate", () => {
-  it("laesst freigegebene Saetze durch", () => {
-    expect(clampTaxRate(10, [0, 7, 10, 19])).toBe(10);
+describe("defaultTaxRate", () => {
+  it("nimmt den Regelsatz 19 %, auch wenn hoehere EU-Saetze freigegeben sind", () => {
+    expect(defaultTaxRate([17, 19, 25, 27])).toBe(19);
+    expect(defaultTaxRate([0, 7, 19])).toBe(19);
   });
-  it("faellt auf den hoechsten freigegebenen Satz zurueck, wenn der Wert unbekannt ist", () => {
-    expect(clampTaxRate(10, [0, 7, 19])).toBe(19);
-    expect(clampTaxRate(Number.NaN, [0, 7, 19])).toBe(19);
-  });
-  it("ohne Liste gilt weiterhin 19/7/0", () => {
-    expect(clampTaxRate(7, [])).toBe(7);
-    expect(clampTaxRate(10, [])).toBe(19);
+  it("ohne 19 % den hoechsten freigegebenen Satz, ohne Liste den Regelsatz", () => {
+    expect(defaultTaxRate([0, 10, 20])).toBe(20);
+    expect(defaultTaxRate([])).toBe(19);
   });
 });

@@ -27,6 +27,15 @@ export const PRODUCT_OPTIONS_LIMIT = 50;
 
 export const FALLBACK_TAX_RATES: readonly number[] = [19, 7, 0];
 
+/**
+ * Vorbelegung neuer Positionen und Artikel: der Regelsatz 19 %, sofern freigegeben, sonst der hoechste freigegebene
+ * Satz. Nicht einfach der hoechste: mit eingetragenen EU-Saetzen (z. B. 27 %) waere das fast immer falsch.
+ */
+export function defaultTaxRate(rates: readonly number[]): number {
+  const list = rates.length > 0 ? rates : FALLBACK_TAX_RATES;
+  return list.includes(19) ? 19 : Math.max(...list);
+}
+
 export function taxRateOptions(rates: readonly number[]): { value: number; label: string }[] {
   const source = rates.length > 0 ? rates : FALLBACK_TAX_RATES;
   // M4 (Fix-Welle 12c): `assertAllowedTaxRates` laesst 0 % IMMER zu (Gliederungszeilen,

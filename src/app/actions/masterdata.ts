@@ -307,7 +307,10 @@ export interface CreateProductInlineInput {
   differential: boolean;
 }
 export type CreateProductInlineResult =
-  | { ok: true; product: { id: string; name: string; unit: string; netPriceCents: number; priceIncludesTax: boolean; taxRate: number } }
+  | {
+      ok: true;
+      product: { id: string; name: string; description: string | null; articleNumber: string | null; unit: string; netPriceCents: number; priceIncludesTax: boolean; taxRate: number };
+    }
   | { ok: false; error: string };
 
 /**
@@ -341,7 +344,18 @@ export async function createProductInline(input: CreateProductInlineInput): Prom
     const org = await requireActionOrg();
     const product = await createProduct(org.id, v);
     revalidatePath("/produkte");
-    return { ok: true, product: { id: product.id, name: product.name, unit: product.unit, netPriceCents: product.netPriceCents, priceIncludesTax: product.priceIncludesTax, taxRate: product.taxRate } };
+    return { ok: true, product: {
+        id: product.id,
+        name: product.name,
+        description: product.description,
+        // Auch die automatisch vergebene Nummer: sonst fehlte sie auf der Position.
+        articleNumber: product.articleNumber,
+        unit: product.unit,
+        netPriceCents: product.netPriceCents,
+        priceIncludesTax: product.priceIncludesTax,
+        taxRate: product.taxRate,
+      },
+    };
   } catch (e) {
     if (e instanceof TaxRateNotAllowedError) return { ok: false, error: e.message };
     console.error("createProductInline:", describeError(e));

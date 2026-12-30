@@ -9,6 +9,7 @@ import { loadDocumentSettings } from "@/domain/document/settings";
 import { listAttachments } from "@/domain/attachment/manage";
 import { listLayouts } from "@/lib/pdf/layouts/registry";
 import { deliveryNoteScheme } from "@/lib/small-business";
+import { EDITOR_PRODUCT_SELECT } from "@/domain/product/lookup";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ export default async function LieferscheinBearbeitenPage({ params }: { params: P
     loadEditorCustomerBootstrap(org.id, dn.customerId, true),
     dbInternal.product.findMany({
       where: { orgId: org.id, isArchived: false },
-      select: { id: true, name: true, unit: true, netPriceCents: true, priceIncludesTax: true, taxRate: true, articleNumber: true },
+      select: EDITOR_PRODUCT_SELECT,
       orderBy: { name: "asc" },
       take: PRODUCT_OPTIONS_LIMIT,
     }),

@@ -758,7 +758,7 @@ describe("OSS-Kategorie in MCP-Positionen (Phase 16e, Fix-Welle)", () => {
       data: { orgId, name: "MCP-OSS-Kunde AG", addressLine1: "OSS-Weg 1", postalCode: "50667", city: "Köln", type: "BUSINESS" },
     });
     customerName = c.name;
-    await dbInternal.product.create({ data: { orgId, name: PRODUCT, netPriceCents: 10000, taxRate: 19, ossCategory: "ELECTRONIC_SERVICE" } });
+    await dbInternal.product.create({ data: { orgId, name: PRODUCT, description: "Umfang des Dienstes", articleNumber: "MCP-OSS-1", netPriceCents: 10000, taxRate: 19, ossCategory: "ELECTRONIC_SERVICE" } });
   });
 
   it("create_document: Produkt-Snapshot und explizite Kategorie je Position", async () => {
@@ -811,5 +811,28 @@ describe("OSS-Kategorie in MCP-Positionen (Phase 16e, Fix-Welle)", () => {
     expect(res.isError).toBeFalsy();
     const rows = await dbInternal.invoiceLine.findMany({ where: { invoiceId: draft.id }, orderBy: { position: "asc" }, select: { ossCategory: true } });
     expect(rows.map((r) => r.ossCategory)).toEqual(["ELECTRONIC_SERVICE", "GOODS_DISTANCE"]);
+  });
+
+  it("productName uebernimmt Artikelnummer und Beschreibung (Langtext) in Rechnung, Angebot und Abo", async () => {
+    const expected = { articleNumber: "MCP-OSS-1", descriptionLong: "Umfang des Dienstes" };
+    const select = { articleNumber: true, descriptionLong: true } as const;
+    const line = { description: "Dienst", quantity: 1, productName: PRODUCT, taxRatePercent: 19 };
+    const newest = { orderBy: { createdAt: "desc" }, select: { id: true } } as const;
+
+    expect((await callTool("create_invoice", { customer: customerName, lines: [line] })).isError).toBeFalsy();
+    const inv = await dbInternal.invoice.findFirstOrThrow({ where: { orgId, customer: { name: customerName } }, ...newest });
+    expect(await dbInternal.invoiceLine.findFirst({ where: { invoiceId: inv.id }, select })).toEqual(expected);
+
+    expect((await callTool("create_document", { kind: "ANGEBOT", customer: customerName, lines: [line] })).isError).toBeFalsy();
+    const q = await dbInternal.quote.findFirstOrThrow({ where: { orgId, customer: { name: customerName } }, ...newest });
+    expect(await dbInternal.quoteLine.findFirst({ where: { quoteId: q.id }, select })).toEqual(expected);
+
+    // Eigene Angaben gewinnen, ein leerer Langtext unterdrueckt die Beschreibung.
+    const own = [{ ...line, articleNumber: "EIGEN" }, { ...line, descriptionLong: "" }];
+    expect((await callTool("create_recurring", { customer: customerName, title: "MCP-Langtext", startDate: "2069-05-01", lines: own })).isError).toBeFalsy();
+    const rec = await dbInternal.recurringInvoice.findFirstOrThrow({ where: { orgId, title: "MCP-Langtext" }, select: { id: true } });
+    const rows = await dbInternal.recurringInvoiceLine.findMany({ where: { recurringInvoiceId: rec.id }, orderBy: { position: "asc" }, select });
+    expect(rows[0]).toEqual({ articleNumber: "EIGEN", descriptionLong: "Umfang des Dienstes" });
+    expect(rows[1]!.descriptionLong || null).toBeNull();
   });
 });

@@ -19,7 +19,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 import { dbInternal } from "@/lib/db";
 import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
-import { createCustomerInline } from "@/app/actions/masterdata";
+import { createCustomerInline, createProductInline } from "@/app/actions/masterdata";
 import { GET as textTemplatesGet } from "@/app/api/text-templates/route";
 
 beforeAll(async () => {
@@ -74,6 +74,21 @@ describe("createCustomerInline", () => {
       const row = await dbInternal.customer.findUnique({ where: { id: r.customer.id } });
       expect(row?.type).toBe("CONSUMER");
     }
+  });
+});
+
+describe("createProductInline", () => {
+  it("liefert Beschreibung und automatisch vergebene Artikelnummer fuer die Position zurueck", async () => {
+    const r = await createProductInline({ name: "Wartung", description: "Monatlich, inkl. Updates", unit: "C62", netPrice: "12,50", taxRate: 19, differential: false });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const row = await dbInternal.product.findUniqueOrThrow({ where: { id: r.product.id } });
+    expect(row.articleNumber).toMatch(/\S/);
+    expect(r.product).toMatchObject({ description: "Monatlich, inkl. Updates", articleNumber: row.articleNumber, netPriceCents: 1250 });
+  });
+  it("lehnt eine Beschreibung ab, die nicht in den Langtext passt", async () => {
+    const r = await createProductInline({ name: "Lang", description: "x".repeat(5001), unit: "C62", netPrice: "1", taxRate: 19, differential: false });
+    expect(r.ok).toBe(false);
   });
 });
 

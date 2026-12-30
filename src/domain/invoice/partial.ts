@@ -20,6 +20,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { formatCents, roundHalfUp } from "@/lib/money";
 import { computeTaxBreakdown } from "@/lib/tax";
+import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { computeLineNet } from "@/lib/pricing/line";
 import { splitByTaxRate, formatPermilleDE, type TaxRateSplit } from "@/lib/pricing/partial";
 import { PricingError } from "@/lib/pricing/errors";
@@ -51,6 +52,8 @@ const DELIVERY_NOTE_STATUS_ALLOWED = new Set(["CREATED", "SENT", "DELIVERED"]);
 interface PartialSourceLine {
   id: string;
   description: string;
+  descriptionLong?: string | null;
+  articleNumber?: string | null;
   unit: string;
   quantityMilli: number;
   // B12 (Fix-Welle): DeliveryNoteLine.unitNetPriceCents/taxRate sind nullable
@@ -78,6 +81,10 @@ interface PartialSource {
   number: string;
   status: string;
   taxScheme: string;
+  language: string;
+  subject: string | null;
+  /** Bestellnummer des Kunden (Angebot: Kundenreferenz). */
+  orderNumber: string | null;
   /** null: keine Quelle mit Waehrung (manueller Lieferschein) -> Kette Kunde > Einstellung > EUR. */
   currency: string | null;
   headerText: string | null;
@@ -104,6 +111,8 @@ interface PartialSource {
 }
 
 interface OriginLine {
+  description: string;
+  descriptionLong: string | null;
   quantityMilli: number;
   unitNetPriceCents: number;
   unitNetPriceMilliCents: number | null;
@@ -115,6 +124,8 @@ interface OriginLine {
 }
 
 interface DeliveryNoteOrigin {
+  subject: string | null;
+  orderNumber: string | null;
   taxScheme: string;
   currency: string;
   paymentTerms: string | null;
@@ -133,22 +144,22 @@ async function loadDeliveryNoteOrigin(
 ): Promise<DeliveryNoteOrigin | null> {
   if (!n.sourceId || (n.sourceType !== "QUOTE" && n.sourceType !== "INVOICE")) return null;
   const sourceId = n.sourceId;
-  const head =
+  const head: (Omit<DeliveryNoteOrigin, "lines" | "orderNumber"> & { customerId: string; customerReference?: string | null; orderNumber?: string | null }) | null =
     n.sourceType === "QUOTE"
       ? await tx.quote.findFirst({
           where: { id: sourceId, orgId },
-          select: { customerId: true, taxScheme: true, currency: true, paymentTerms: true, billingAddressId: true },
+          select: { customerId: true, taxScheme: true, currency: true, paymentTerms: true, billingAddressId: true, subject: true, customerReference: true },
         })
       : await tx.invoice.findFirst({
           where: { id: sourceId, orgId },
-          select: { customerId: true, taxScheme: true, currency: true, paymentTerms: true, billingAddressId: true },
+          select: { customerId: true, taxScheme: true, currency: true, paymentTerms: true, billingAddressId: true, subject: true, orderNumber: true },
         });
   if (!head || head.customerId !== n.customerId) return null;
 
   const ids = n.lines
     .filter((l) => l.sourceLineId && (l.sourceId == null || l.sourceId === sourceId))
     .map((l) => l.sourceLineId as string);
-  const lineSelect = { id: true, quantityMilli: true, unitNetPriceCents: true, unitNetPriceMilliCents: true, taxRate: true, taxCategory: true, ossCategory: true, discountPermille: true, discountCents: true } as const;
+  const lineSelect = { id: true, description: true, descriptionLong: true, quantityMilli: true, unitNetPriceCents: true, unitNetPriceMilliCents: true, taxRate: true, taxCategory: true, ossCategory: true, discountPermille: true, discountCents: true } as const;
   const srcLines =
     ids.length === 0
       ? []
@@ -157,6 +168,8 @@ async function loadDeliveryNoteOrigin(
         : await tx.invoiceLine.findMany({ where: { id: { in: ids }, invoice: { id: sourceId, orgId } }, select: lineSelect });
 
   return {
+    subject: head.subject,
+    orderNumber: head.customerReference ?? head.orderNumber ?? null,
     taxScheme: head.taxScheme,
     currency: head.currency,
     paymentTerms: head.paymentTerms,
@@ -194,6 +207,9 @@ async function loadPartialSource(
       number: q.number ?? "",
       status: q.status,
       taxScheme: q.taxScheme,
+      language: q.language,
+      subject: q.subject,
+      orderNumber: q.customerReference,
       currency: q.currency,
       headerText: q.headerText,
       footerText: q.footerText,
@@ -213,6 +229,8 @@ async function loadPartialSource(
         .map((l) => ({
           id: l.id,
           description: l.description,
+          descriptionLong: l.descriptionLong,
+          articleNumber: l.articleNumber,
           unit: l.unit,
           quantityMilli: l.quantityMilli,
           ...linePriceFields(l),
@@ -254,6 +272,9 @@ async function loadPartialSource(
     return {
       id: l.id,
       description: l.description,
+      // Der Lieferschein fuehrt keinen Langtext: er kommt aus der Quellposition, solange die Bezeichnung dieselbe ist.
+      descriptionLong: src?.description === l.description ? src.descriptionLong : null,
+      articleNumber: l.articleNumber,
       unit: l.unit,
       quantityMilli: l.quantityMilli,
       unitNetPriceCents: l.unitNetPriceCents,
@@ -277,6 +298,9 @@ async function loadPartialSource(
     // Lieferschein-PDF druckt Preise fest in EUR; ein manueller Lieferschein ergibt daher
     // keine Kundenwaehrung (Ruling Fix-Welle 2, 18a).
     taxScheme: origin?.taxScheme ?? "REGULAR",
+    language: n.language,
+    subject: origin?.subject ?? null,
+    orderNumber: origin?.orderNumber ?? null,
     currency: origin?.currency ?? "EUR",
     headerText: n.headerText,
     footerText: n.footerText,
@@ -298,6 +322,8 @@ async function loadPartialSource(
 
 interface BuiltLine {
   description: string;
+  descriptionLong?: string | null;
+  articleNumber?: string | null;
   unit: string;
   quantityMilli: number;
   unitNetPriceCents: number;
@@ -502,6 +528,8 @@ function positionLinesForMode(input: CreatePartialInvoiceInput, source: PartialS
       }
       lines.push({
         description: src.description,
+        descriptionLong: src.descriptionLong,
+        articleNumber: src.articleNumber,
         unit: src.unit,
         quantityMilli: src.quantityMilli,
         unitNetPriceCents: src.unitNetPriceCents,
@@ -529,6 +557,8 @@ function positionLinesForMode(input: CreatePartialInvoiceInput, source: PartialS
       }
       lines.push({
         description: src.description,
+        descriptionLong: src.descriptionLong,
+        articleNumber: src.articleNumber,
         unit: src.unit,
         quantityMilli: q.quantityMilli,
         unitNetPriceCents: src.unitNetPriceCents,
@@ -596,6 +626,9 @@ export async function createPartialInvoice(orgId: string, rawInput: unknown, opt
       type: "PARTIAL",
       taxScheme: source.taxScheme as CreateInvoiceInput["taxScheme"],
       currency: source.currency ?? undefined,
+      language: resolveDocLanguage(source.language),
+      subject: source.subject ?? undefined,
+      orderNumber: source.orderNumber ?? undefined,
       // Leistungszeitpunkt (§14 Abs.4 Nr.6): Quote/DeliveryNote fuehren kein eigenes
       // Lieferdatum-Feld je Teilrechnungs-Anteil — Ersatzweise das Anlagedatum, analog
       // convertDocumentToInvoice (issueDate: now ohne eigenes deliveryDate).
@@ -622,6 +655,8 @@ export async function createPartialInvoice(orgId: string, rawInput: unknown, opt
       lines: built.lines.map((l) => ({
         lineType: "ITEM",
         description: l.description,
+        descriptionLong: l.descriptionLong ?? undefined,
+        articleNumber: l.articleNumber ?? undefined,
         quantityMilli: l.quantityMilli,
         unit: l.unit,
         ...linePriceFields(l),

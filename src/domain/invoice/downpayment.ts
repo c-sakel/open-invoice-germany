@@ -19,6 +19,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { formatCents } from "@/lib/money";
 import { computeTaxBreakdown } from "@/lib/tax";
+import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { splitByTaxRate, formatPermilleDE, type TaxRateSplit } from "@/lib/pricing/partial";
 import { PricingError } from "@/lib/pricing/errors";
 import type { RateBucket } from "@/lib/pricing/allocate";
@@ -142,6 +143,9 @@ export async function createDownpaymentInvoice(orgId: string, rawInput: unknown,
       type: "DOWNPAYMENT",
       taxScheme: quote.taxScheme as CreateInvoiceInput["taxScheme"],
       currency: quote.currency,
+      language: resolveDocLanguage(quote.language),
+      subject: quote.subject ?? undefined,
+      orderNumber: quote.customerReference ?? undefined,
       // Leistungszeitpunkt (§14 Abs.4 Nr.6): Quote fuehrt kein eigenes Lieferdatum —
       // Ersatzweise das Anlagedatum (analog createPartialInvoice).
       deliveryDate: now,

@@ -9,6 +9,7 @@
  */
 import { z } from "zod";
 import { dbInternal } from "@/lib/db";
+import type { Prisma } from "@/generated/prisma/client";
 import { getActiveOrg } from "@/lib/org";
 import { productPriceForScheme } from "@/lib/small-business";
 import { defaultCategoryForScheme } from "@/lib/tax";
@@ -234,6 +235,35 @@ export async function resolveDocForAttachment(orgId: string, docType: Attachment
   }
 }
 
+type CatalogProduct = Prisma.ProductGetPayload<object>;
+
+/**
+ * Felder einer Position aus dem per `productName` genannten Artikel — dieselbe Uebernahme wie die Artikelauswahl im
+ * Editor. Eigene Angaben gewinnen einzeln: ein eigener Preis ersetzt nur den Preis, Steuersatz und Einheit bleiben
+ * die des Artikels (sonst wuerde ein 7-%-Artikel mit 19 % berechnet).
+ */
+export function fieldsFromProduct(
+  products: readonly CatalogProduct[],
+  idx: number,
+  l: { productName?: string; description: string; descriptionLong?: string; articleNumber?: string; unit?: string; taxRatePercent?: number },
+  hasOwnPrice: boolean,
+  scheme: string,
+) {
+  const p = l.productName ? products.find((x) => x.name.toLowerCase() === l.productName!.toLowerCase()) : undefined;
+  // Mit eigenem Preis bleibt ein unbekannter Produktname folgenlos.
+  if (l.productName && !p && !hasOwnPrice) throw new ToolError(`Produkt "${l.productName}" (Position ${idx + 1}) nicht gefunden.`);
+  return {
+    productId: p?.id, // Phase 16e: OSS-Kategorie-Snapshot aus dem Produkt
+    description: l.description || (p?.name ?? ""),
+    descriptionLong: l.descriptionLong ?? p?.description ?? undefined,
+    articleNumber: l.articleNumber ?? p?.articleNumber ?? undefined,
+    unit: l.unit ?? p?.unit ?? "C62",
+    // Phase 12c: Fallback bleibt 19 — assertAllowedTaxRates entscheidet, ob der Satz freigegeben ist.
+    taxRate: scheme === "REGULAR" ? (l.taxRatePercent ?? p?.taxRate ?? 19) : 0,
+    productPrice: p && !hasOwnPrice ? productPriceForScheme(p, scheme) : null,
+  };
+}
+
 /** Wandelt MCP-Positionen (mit €/Menge oder Katalog-Verweis) in DB-Positionen um (ohne `scheme` Regelbesteuerung; Kleinunternehmer: Endpreis des Produkts, Satz 0). Exportiert für Unit-Tests. */
 async function buildSimpleLinesImpl(
   orgId: string,
@@ -252,42 +282,18 @@ async function buildSimpleLinesImpl(
   allowGross: boolean,
   scheme: string = "REGULAR",
 ) {
-  const isRegular = scheme === "REGULAR";
   const taxCategory = defaultCategoryForScheme(scheme);
   const products = await dbInternal.product.findMany({ where: { orgId, isArchived: false } });
   return inputLines.map((l, idx) => {
-    let productPrice: ReturnType<typeof productPriceForScheme> | undefined;
-    let unit = l.unit;
-    let taxRate = l.taxRatePercent;
-    let description = l.description;
-    let productId: string | undefined;
-    let articleNumber: string | undefined;
     const ownPrice = linePriceFields(idx, l.unitPriceEuro, l.unitGrossPriceEuro, allowGross);
-    if (l.productName) {
-      const p = products.find((x) => x.name.toLowerCase() === l.productName!.toLowerCase());
-      // Mit eigenem Preis bleibt ein unbekannter Produktname folgenlos (wie create_invoice).
-      if (!p && !ownPrice) throw new ToolError(`Produkt "${l.productName}" (Position ${idx + 1}) nicht gefunden.`);
-      if (p) productId = p.id; // Phase 16e: OSS-Kategorie-Snapshot aus dem Produkt
-      if (p?.articleNumber) articleNumber = p.articleNumber; // Phase 17b: Lieferschein-Tools reichen sie weiter
-      if (p && !ownPrice) {
-        productPrice = productPriceForScheme(p, scheme);
-        unit = unit ?? p.unit;
-        taxRate = taxRate ?? p.taxRate;
-        description = description || p.name;
-      }
-    }
+    const { productPrice, ...fields } = fieldsFromProduct(products, idx, l, ownPrice !== null && ownPrice !== undefined, scheme);
     const price = ownPrice ?? productPrice ?? null;
     if (!price) throw new ToolError(`Position ${idx + 1} braucht unitPriceEuro, unitGrossPriceEuro oder productName.`);
     return {
-      productId,
-      articleNumber,
+      ...fields,
       ossCategory: l.ossCategory,
-      description,
       quantityMilli: qtyToMilli(l.quantity),
-      unit: unit ?? "C62",
       ...price,
-      // Phase 12c: Fallback bleibt 19 — assertAllowedTaxRates entscheidet, ob der Satz freigegeben ist.
-      taxRate: isRegular ? (taxRate ?? 19) : 0,
       taxCategory,
       discountPermille: l.discountPercent ? Math.round(l.discountPercent * 10) : 0,
       discountCents: l.discountAmount ? euroToCents(l.discountAmount) : 0,
@@ -317,7 +323,6 @@ async function buildEditorLinesImpl(
   allowGross: boolean,
   scheme: string = "REGULAR",
 ) {
-  const isRegular = scheme === "REGULAR";
   const taxCategory = defaultCategoryForScheme(scheme);
   const products = await dbInternal.product.findMany({ where: { orgId, isArchived: false } });
   return inputLines.map((l, idx) => {
@@ -337,39 +342,17 @@ async function buildEditorLinesImpl(
         discountCents: 0,
       };
     }
-    let productPrice: ReturnType<typeof productPriceForScheme> | undefined;
-    let unit = l.unit;
-    let taxRate = l.taxRatePercent;
-    let description = l.description;
-    let productId: string | undefined;
     const ownPrice = linePriceFields(idx, l.unitPriceEuro, l.unitGrossPriceEuro, allowGross);
-    if (l.productName) {
-      const p = products.find((x) => x.name.toLowerCase() === l.productName!.toLowerCase());
-      // Mit eigenem Preis bleibt ein unbekannter Produktname folgenlos (wie create_invoice).
-      if (!p && !ownPrice) throw new ToolError(`Produkt "${l.productName}" (Position ${idx + 1}) nicht gefunden.`);
-      if (p) productId = p.id; // Phase 16e: OSS-Kategorie-Snapshot aus dem Produkt
-      if (p && !ownPrice) {
-        productPrice = productPriceForScheme(p, scheme);
-        unit = unit ?? p.unit;
-        taxRate = taxRate ?? p.taxRate;
-        description = description || p.name;
-      }
-    }
+    const { productPrice, ...fields } = fieldsFromProduct(products, idx, l, ownPrice !== null && ownPrice !== undefined, scheme);
     if (l.quantity == null) throw new ToolError(`Position ${idx + 1} (ITEM) braucht "quantity".`);
     const price = ownPrice ?? productPrice ?? null;
     if (!price) throw new ToolError(`Position ${idx + 1} braucht unitPriceEuro, unitGrossPriceEuro oder productName.`);
     return {
       lineType: "ITEM" as const,
-      productId,
+      ...fields,
       ossCategory: l.ossCategory,
-      description,
-      descriptionLong: l.descriptionLong,
-      articleNumber: l.articleNumber,
       quantityMilli: qtyToMilli(l.quantity),
-      unit: unit ?? "C62",
       ...price,
-      // Phase 12c: Fallback bleibt 19 — assertAllowedTaxRates entscheidet, ob der Satz freigegeben ist.
-      taxRate: isRegular ? (taxRate ?? 19) : 0,
       taxCategory,
       discountPermille: l.discountPercent ? Math.round(l.discountPercent * 10) : 0,
       discountCents: l.discountAmount ? euroToCents(l.discountAmount) : 0,
@@ -409,7 +392,7 @@ export const PRICE_GROSS_DESCRIPTION =
 export const editorLineSchema = z.object({
   lineType: LineType.default("ITEM"),
   description: z.string(),
-  descriptionLong: z.string().optional().describe("Rich-Text-Langbeschreibung (Markdown-Teilmenge)"),
+  descriptionLong: z.string().optional().describe("Rich-Text-Langbeschreibung (Markdown-Teilmenge); ohne Angabe bei productName die Beschreibung des Artikels, leerer Text unterdrückt sie"),
   articleNumber: z.string().optional(),
   quantity: z.number().optional().describe("Menge (Pflicht bei ITEM)"),
   unitPriceEuro: z.number().optional().describe(PRICE_NET_DESCRIPTION),

@@ -6,6 +6,7 @@ import { getActiveOrg } from "@/lib/org";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { NewRecurringForm, type RecurringInitialValues } from "@/components/NewRecurringForm";
 import { fromPrice } from "@/lib/editor/parse";
+import { EDITOR_PRODUCT_SELECT } from "@/domain/product/lookup";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ export default async function AboBearbeitenPage({ params }: { params: Promise<{ 
   const docSettings = await loadDocumentSettings(org.id);
   const products = await dbInternal.product.findMany({
     where: { orgId: org.id, isArchived: false },
-    select: { id: true, name: true, unit: true, netPriceCents: true, priceIncludesTax: true, taxRate: true },
+    select: EDITOR_PRODUCT_SELECT,
     orderBy: { name: "asc" },
       take: PRODUCT_OPTIONS_LIMIT,
   });

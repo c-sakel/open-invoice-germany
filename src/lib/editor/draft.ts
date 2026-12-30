@@ -12,13 +12,13 @@
  * Beleg-Rabatt (Kundenkomfort-Facts).
  */
 import { optionalSelectValue } from "@/lib/forms/optional-select";
-import { SCHEME_CATEGORY, schemeNoticeFor, FALLBACK_TAX_RATES, type EditorMode } from "./constants";
+import { SCHEME_CATEGORY, schemeNoticeFor, defaultTaxRate, FALLBACK_TAX_RATES, type EditorMode } from "./constants";
 import type { DocLanguage } from "@/lib/i18n/doc/types";
 import { notesStateDeliveryTime, swapSchemeNotice, withSchemeNotice } from "@/domain/invoice/mandatory";
 import { toCents, toMilli, toPermille, fromCents, fromPrice, fromMilli, fromPermille, centsOrZero, milliOrZero, permilleOrZero, priceFieldError, priceFieldsOrZero, normalizePriceInput, toPrice, PRICE_FIELD_ERROR } from "./parse";
 import { newLineKey } from "./ids";
 import { blockRange, isNoopMove, slotToMoveTarget } from "./reorder";
-import type { TaxScheme } from "@/schemas";
+import { LONG_TEXT_MAX, type TaxScheme } from "@/schemas";
 import { productPriceForScheme, type ProductPrice } from "@/lib/small-business";
 
 export type LineType = "ITEM" | "HEADING" | "TEXT" | "SUBTOTAL";
@@ -144,10 +144,9 @@ export interface DraftState {
   grossDisplay: boolean;
   dirty: boolean;
   /** Phase 12c — die org-eigene Steuersatz-Liste (`DocumentSettings.taxRates`), zum
-   *  Draft-Aufbau eingefroren: `applyProduct` (Reducer kennt die Liste nicht anders) und
-   *  `RecipientBlock`s Uebernahme-Vorschlag (`toDraftLine`, Neuanlage) klemmen neue Werte
-   *  darauf. Bereits gespeicherte Zeilen (`draftFrom…`) werden NICHT geklemmt — ihr Satz
-   *  bleibt sichtbar/aenderbar, auch wenn die Liste ihn inzwischen nicht mehr enthaelt
+   *  Draft-Aufbau eingefroren: Grundlage der Vorbelegung neuer Zeilen (`defaultTaxRate`).
+   *  Saetze aus Artikeln, Vorlagen und gespeicherten Zeilen werden NICHT angepasst — sie
+   *  bleiben sichtbar/aenderbar, auch wenn die Liste ihn inzwischen nicht mehr enthaelt
    *  (GoBD, §51: ein Beleg verliert seinen Satz nicht, weil die Organisation die Liste
    *  aendert — spiegelt `assertAllowedTaxRates`s `existing`-Ausnahme). */
   allowedTaxRates: number[];
@@ -182,21 +181,13 @@ export type DraftAction =
   | {
       type: "applyProduct";
       key: string;
-      product: { id: string; name: string; unit: string; netPriceCents: number; priceIncludesTax?: boolean; taxRate: number; articleNumber?: string | null };
+      product: { id: string; name: string; description?: string | null; unit: string; netPriceCents: number; priceIncludesTax?: boolean; taxRate: number; articleNumber?: string | null };
     }
   | { type: "replace"; state: DraftState }
   /** Kundenvorgabe uebernehmen (Neuanlage, Waehrung noch nicht selbst gewaehlt); leer = Server-Kette. */
   | { type: "suggestCurrency"; value: string }
   | { type: "suggestLanguage"; value: "" | DocLanguage }
   | { type: "markSaved" };
-
-/** Phase 12c — haelt einen Satz in der org-eigenen Liste. Unbekannte Werte (z. B. aus einem
- *  Produktstamm, dessen Satz inzwischen entfernt wurde) fallen auf den hoechsten
- *  freigegebenen Satz zurueck; Zod/assertAllowedTaxRates entscheiden beim Speichern. */
-export function clampTaxRate(n: number, allowed: readonly number[]): number {
-  const list = allowed.length > 0 ? allowed : FALLBACK_TAX_RATES;
-  return list.includes(n) ? n : Math.max(...list);
-}
 
 function emptyLine(lineType: LineType = "ITEM", allowed: readonly number[] = FALLBACK_TAX_RATES): DraftLine {
   return {
@@ -208,7 +199,7 @@ function emptyLine(lineType: LineType = "ITEM", allowed: readonly number[] = FAL
     quantity: "1",
     unit: "C62",
     price: "0",
-    taxRate: clampTaxRate(19, allowed),
+    taxRate: defaultTaxRate(allowed),
     discountPercent: "0",
     discountAmount: "0",
     productId: null,
@@ -463,9 +454,12 @@ export function draftReducer(state: DraftState, action: DraftAction): DraftState
           // selbst getippt hat, wird nicht ueberschrieben — nur wenn das Feld noch leer
           // ist oder die Zeile bereits von einem (anderen) Produkt uebernommen wurde.
           const takeOverDescription = l.description.trim() === "" || Boolean(l.productId);
+          // Langtext nach derselben Regel; ein Artikel ohne Beschreibung leert den Text des vorherigen Artikels.
+          const takeOverLongText = l.descriptionLong.trim() === "" || Boolean(l.productId);
           return {
             ...l,
             description: takeOverDescription ? action.product.name : l.description,
+            descriptionLong: takeOverLongText ? (action.product.description ?? "") : l.descriptionLong,
             // Kleinunternehmer: Endpreis, sonst Netto.
             price: fromPrice(productPriceForScheme(action.product, state.taxScheme)),
             productPrice: {
@@ -474,7 +468,9 @@ export function draftReducer(state: DraftState, action: DraftAction): DraftState
               taxRate: action.product.taxRate,
             },
             unit: action.product.unit,
-            taxRate: clampTaxRate(action.product.taxRate, state.allowedTaxRates),
+            // Nie still auf einen anderen Satz wechseln: ein nicht freigegebener Satz bleibt sichtbar
+            // ("nicht mehr zulässig") und assertAllowedTaxRates lehnt ihn beim Speichern mit Hinweis ab.
+            taxRate: action.product.taxRate,
             articleNumber: action.product.articleNumber ?? "",
             productId: action.product.id,
             // Produktwahl: Kategorie wird beim Speichern frisch aus dem Produkt uebernommen.
@@ -644,6 +640,8 @@ export function toDocumentPayload(d: DraftState, isEdit: boolean): Record<string
     discountPermille: l.lineType === "ITEM" ? permilleOrZero(l.discountPercent) : 0,
     discountCents: l.lineType === "ITEM" ? centsOrZero(l.discountAmount) : 0,
     ossCategory: l.lineType === "ITEM" ? l.ossCategory : undefined,
+    // Nur zur Ableitung der OSS-Kategorie beim Speichern; QuoteLine selbst hat keinen Produktbezug.
+    productId: l.lineType === "ITEM" ? (l.productId ?? undefined) : undefined,
   }));
 
   const shared: Record<string, unknown> = {
@@ -733,6 +731,9 @@ export function validateDraft(d: DraftState): string[] {
     }
     if (toPrice(l.price) === null) {
       problems.push(`Position ${idx + 1}: ${priceFieldError(l.price) ?? PRICE_FIELD_ERROR} (z. B. 1.234,56 oder 0,002).`);
+    }
+    if (d.mode !== "DELIVERY_NOTE" && l.descriptionLong.length > LONG_TEXT_MAX) {
+      problems.push(`Position ${idx + 1}: Langtext ist zu lang (höchstens ${LONG_TEXT_MAX} Zeichen).`);
     }
     if (l.discountPercent.trim() && toPermille(l.discountPercent) === null) {
       problems.push(`Position ${idx + 1}: Rabatt in % ist ungültig (z. B. 2,5).`);
@@ -889,7 +890,7 @@ function roundTrip(s: string | undefined, parse: (s: string) => number | null, f
   return n === null ? s : format(n);
 }
 
-// Phase 12c — BEWUSST kein `clampTaxRate` hier: eine bereits gespeicherte Zeile behaelt
+// Phase 12c — BEWUSST keine Anpassung an die Org-Liste hier: eine bereits gespeicherte Zeile behaelt
 // ihren Satz beim Oeffnen im Editor, auch wenn er nicht (mehr) in der Org-Liste steht
 // (GoBD, §51 — spiegelt `assertAllowedTaxRates`s `existing`-Ausnahme, siehe
 // `DraftState.allowedTaxRates`-Kommentar). `LineRow` zeigt einen solchen Satz als

@@ -9,6 +9,7 @@
 import { dbInternal } from "@/lib/db";
 import { NotFoundError } from "@/domain/errors";
 import { logActivity, type ActivityEntityType } from "@/domain/activity/log";
+import { parseOss } from "@/domain/product/oss-snapshot";
 import type { InvoiceLineInput } from "@/schemas";
 
 export type TakeOverDocumentKind = "INVOICE" | "QUOTE" | "ORDER_CONFIRMATION";
@@ -69,6 +70,9 @@ export interface TakeOverPrefill {
   paymentTerms?: string | null;
   deliveryTerms?: string | null;
   documentDiscount?: { permille: number; cents: number };
+  documentCharge?: { permille: number; cents: number; reason: string | null };
+  /** Nur aus Rechnungen (Angebote kennen kein Skonto), mit den Zahlungsbedingungen. */
+  skonto?: { permille1: number | null; days1: number | null; permille2: number | null; days2: number | null };
 }
 
 function toLineInput(l: {
@@ -85,6 +89,7 @@ function toLineInput(l: {
   taxCategory: string;
   discountPermille: number;
   discountCents: number;
+  ossCategory?: string | null;
 }, prices: boolean): InvoiceLineInput {
   return {
     lineType: l.lineType as InvoiceLineInput["lineType"],
@@ -103,6 +108,7 @@ function toLineInput(l: {
     taxCategory: l.taxCategory as InvoiceLineInput["taxCategory"],
     discountPermille: l.lineType === "ITEM" && !prices ? 0 : l.discountPermille,
     discountCents: l.lineType === "ITEM" && !prices ? 0 : l.discountCents,
+    ossCategory: l.lineType === "ITEM" ? parseOss(l.ossCategory) : undefined,
   };
 }
 
@@ -131,10 +137,12 @@ export async function buildTakeOverPrefill(orgId: string, docId: string, opts: T
     }
     if (opts.terms) {
       result.paymentTerms = invoice.paymentTerms;
+      result.skonto = { permille1: invoice.skonto1Permille, days1: invoice.skonto1Days, permille2: invoice.skonto2Permille, days2: invoice.skonto2Days };
       // Invoice kennt kein eigenes deliveryTerms-Feld (nur Quote) — bleibt unbelegt.
     }
     if (opts.prices) {
       result.documentDiscount = { permille: invoice.documentDiscountPermille, cents: invoice.documentDiscountCents };
+      result.documentCharge = { permille: invoice.documentChargePermille, cents: invoice.documentChargeCents, reason: invoice.documentChargeReason };
     }
   } else {
     const quote = await dbInternal.quote.findFirst({
@@ -155,6 +163,7 @@ export async function buildTakeOverPrefill(orgId: string, docId: string, opts: T
     }
     if (opts.prices) {
       result.documentDiscount = { permille: quote.documentDiscountPermille, cents: quote.documentDiscountCents };
+      result.documentCharge = { permille: quote.documentChargePermille, cents: quote.documentChargeCents, reason: quote.documentChargeReason };
     }
   }
 

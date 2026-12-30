@@ -17,6 +17,7 @@ export interface TakeOverLineDTO {
   taxCategory: string;
   discountPermille: number;
   discountCents: number;
+  ossCategory?: string;
 }
 
 export interface TakeOverPrefillDTO {
@@ -26,6 +27,8 @@ export interface TakeOverPrefillDTO {
   paymentTerms?: string | null;
   deliveryTerms?: string | null;
   documentDiscount?: { permille: number; cents: number };
+  documentCharge?: { permille: number; cents: number; reason: string | null };
+  skonto?: { permille1: number | null; days1: number | null; permille2: number | null; days2: number | null };
 }
 
 interface LastDocumentDTO {
