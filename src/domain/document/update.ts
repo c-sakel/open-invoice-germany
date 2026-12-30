@@ -10,7 +10,8 @@ import { computeTaxBreakdown } from "@/lib/tax";
 import { appendChangeLog } from "@/domain/audit";
 import { StatusTransitionError } from "@/domain/document/status";
 import { resolveBuyerSnapshot } from "@/domain/document/snapshot-input";
-import { deliveredLineIds, matchLines, normalizeLines } from "@/domain/document/lines";
+import { matchLines, normalizeLines } from "@/domain/document/lines";
+import { noteLinesOfSource, reattachNoteLines } from "@/domain/delivery-note/source-lines";
 import { resolveLineOssCategories } from "@/domain/product/oss-snapshot";
 import { NotFoundError } from "@/domain/errors";
 import { lockRow } from "@/lib/db-lock";
@@ -105,8 +106,11 @@ export async function updateDraftDocument(orgId: string, id: string, rawInput: u
         ? normalizeLines(resolveLineCategories(input.lines, input.taxScheme ?? quote.taxScheme as TaxSchemeValue))
         : null;
       const ossCategories = normalizedInput ? await resolveLineOssCategories(tx, orgId, normalizedInput) : [];
-      const delivered = normalizedInput ? await deliveredLineIds(tx, orgId, quote.lines.map((l) => l.id)) : null;
-      const keptIds = normalizedInput && delivered ? matchLines(quote.lines, normalizedInput, (l) => delivered.has(l.id)).map((l) => l?.id) : [];
+      // Gelieferte Positionen behalten ihre Id, sonst liessen sie sich ein zweites Mal liefern und berechnen.
+      const noteLines = normalizedInput ? await noteLinesOfSource(tx, orgId, "QUOTE", quote.lines.map((l) => ({ ...l, docId: id }))) : [];
+      const delivered = new Set(noteLines.map((l) => l.sourceLineId));
+      const keptIds = normalizedInput ? matchLines(quote.lines, normalizedInput, (l) => delivered.has(l.id), { loose: true }).map((l) => l?.id) : [];
+      await reattachNoteLines(tx, noteLines, new Set(keptIds.flatMap((k) => k ?? [])));
       const lines = normalizedInput
         ? normalizedInput.map((l, i) => ({
             id: keptIds[i],

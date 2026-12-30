@@ -7,6 +7,7 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { NotFoundError } from "@/domain/errors";
 import { lockRows } from "@/lib/db-lock";
+import { noteLinesOfSource } from "@/domain/delivery-note/source-lines";
 
 export class OverDeliveryError extends Error {
   constructor(message: string) {
@@ -82,7 +83,7 @@ export async function loadSourceLines(
 // DRAFT (Formular-Zwischenspeicherung, Task 5) ist noch kein wirksamer Beleg und CANCELLED
 // ist storniert — beide zaehlen NICHT mit (nicht nur "!= CANCELLED", sonst wuerde ein
 // DRAFT-Duplikat faelschlich die Restmenge reduzieren).
-const DELIVERED_STATUSES = ["CREATED", "SENT", "DELIVERED"] as const;
+const DELIVERED_STATUSES = ["CREATED", "SENT", "DELIVERED"];
 
 /**
  * Restmenge je Quellposition: bestellte Menge minus die Summe der DeliveryNoteLine-Mengen
@@ -91,16 +92,11 @@ const DELIVERED_STATUSES = ["CREATED", "SENT", "DELIVERED"] as const;
  */
 export async function remainingQuantities(orgId: string, sourceType: DeliverySourceType, sourceId: string, db: Db = dbInternal): Promise<RemainingQuantity[]> {
   const { lines } = await loadSourceLines(orgId, sourceType, sourceId, db);
-  const ids = lines.map((l) => l.id);
-
-  const delivered = ids.length
-    ? await db.deliveryNoteLine.groupBy({
-        by: ["sourceLineId"],
-        where: { sourceLineId: { in: ids }, deliveryNote: { orgId, status: { in: [...DELIVERED_STATUSES] } } },
-        _sum: { quantityMilli: true },
-      })
-    : [];
-  const deliveredMap = new Map<string, number>(delivered.map((d) => [d.sourceLineId as string, d._sum.quantityMilli ?? 0]));
+  const deliveredMap = new Map<string, number>();
+  for (const l of await noteLinesOfSource(db, orgId, sourceType, lines.map((line) => ({ ...line, docId: sourceId })))) {
+    if (!DELIVERED_STATUSES.includes(l.deliveryNote.status)) continue;
+    deliveredMap.set(l.sourceLineId, (deliveredMap.get(l.sourceLineId) ?? 0) + l.quantityMilli);
+  }
 
   return lines.map((l) => {
     const deliveredMilli = deliveredMap.get(l.id) ?? 0;

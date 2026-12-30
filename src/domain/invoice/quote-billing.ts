@@ -7,6 +7,7 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { computeTaxBreakdown, type TaxBreakdownEntry } from "@/lib/tax";
 import { listRelations } from "@/domain/relations";
+import { noteLinesOfSource } from "@/domain/delivery-note/source-lines";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -65,13 +66,9 @@ export interface DeliveryNoteLineBilling {
 }
 
 /** Teilrechnungen aus Lieferscheinen, die Positionen dieses Angebots liefern. */
-export async function deliveryNotePartials(db: Db, orgId: string, quoteLineIds: readonly string[]): Promise<DeliveryNoteLineBilling> {
-  const noteLines = quoteLineIds.length
-    ? await db.deliveryNoteLine.findMany({
-        where: { sourceLineId: { in: [...quoteLineIds] }, deliveryNote: { orgId } },
-        select: { id: true, sourceLineId: true, deliveryNoteId: true },
-      })
-    : [];
+export async function deliveryNotePartials(db: Db, orgId: string, quoteId: string): Promise<DeliveryNoteLineBilling> {
+  const quoteLines = await db.quoteLine.findMany({ where: { quoteId, quote: { orgId } }, orderBy: { position: "asc" } });
+  const noteLines = await noteLinesOfSource(db, orgId, "QUOTE", quoteLines.map((l) => ({ ...l, docId: quoteId })));
   const noteIds = [...new Set(noteLines.map((l) => l.deliveryNoteId))];
   const partials = noteIds.length
     ? await db.invoice.findMany({
@@ -81,7 +78,7 @@ export async function deliveryNotePartials(db: Db, orgId: string, quoteLineIds: 
       })
     : [];
   return {
-    quoteLineByNoteLine: new Map(noteLines.map((l) => [l.id, l.sourceLineId as string])),
+    quoteLineByNoteLine: new Map(noteLines.map((l) => [l.id, l.sourceLineId])),
     partials: partials.map((p) => ({ id: p.id, number: p.number, sourceId: p.sourceId as string })),
   };
 }

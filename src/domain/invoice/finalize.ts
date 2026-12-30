@@ -102,7 +102,7 @@ async function assertSourceNotSettled(
       if (excess) throw new FinalizeError(excess);
     }
   } else if (type === "INVOICE") {
-    await assertNotBilledViaDeliveryNotes(tx, orgId, invoice.id, invoice.lines.map((l) => l.id), toError);
+    await assertNotBilledViaDeliveryNotes(tx, orgId, invoice.id, toError);
   }
   await assertChainNotOverbilled(tx, orgId, quoteIds, invoice.id, toError, { finalizedOnly: true });
 }

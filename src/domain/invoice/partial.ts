@@ -31,6 +31,7 @@ import { appendChangeLog } from "@/domain/audit";
 import { linkDocuments } from "@/domain/relations";
 import { createDraftInvoiceWithinTx } from "@/domain/invoice/create";
 import { setQuoteStatusWithinTx } from "@/domain/document/status";
+import { noteLinesOfSource } from "@/domain/delivery-note/source-lines";
 import { billedQuantitiesAllPaths, type PartialSourceType } from "@/domain/invoice/billed-quantities";
 import { assertChainNotOverbilled, lockQuoteChains, quotesOfInvoice } from "@/domain/invoice/chain-billing";
 import { assertDeliverySourcesOpen } from "@/domain/invoice/delivery-billing";
@@ -145,7 +146,7 @@ interface DeliveryNoteOrigin {
 async function loadDeliveryNoteOrigin(
   tx: Prisma.TransactionClient,
   orgId: string,
-  n: { customerId: string; sourceType: string | null; sourceId: string | null; lines: { sourceLineId: string | null; sourceType: string | null; sourceId: string | null }[] },
+  n: { customerId: string; sourceType: string | null; sourceId: string | null; },
 ): Promise<DeliveryNoteOrigin | null> {
   if (!n.sourceId || (n.sourceType !== "QUOTE" && n.sourceType !== "INVOICE")) return null;
   const sourceId = n.sourceId;
@@ -161,16 +162,14 @@ async function loadDeliveryNoteOrigin(
         });
   if (!head || head.customerId !== n.customerId) return null;
 
-  const ids = n.lines
-    .filter((l) => l.sourceLineId && (l.sourceId == null || l.sourceId === sourceId))
-    .map((l) => l.sourceLineId as string);
-  const lineSelect = { id: true, description: true, descriptionLong: true, quantityMilli: true, unitNetPriceCents: true, unitNetPriceMilliCents: true, taxRate: true, taxCategory: true, ossCategory: true, discountPermille: true, discountCents: true } as const;
+  const lineSelect = { id: true, lineType: true, description: true, descriptionLong: true, articleNumber: true, unit: true, quantityMilli: true, unitNetPriceCents: true, unitNetPriceMilliCents: true, taxRate: true, taxCategory: true, ossCategory: true, discountPermille: true, discountCents: true } as const;
+  const orderBy = { position: "asc" } as const;
   const srcLines =
-    ids.length === 0
-      ? []
-      : n.sourceType === "QUOTE"
-        ? await tx.quoteLine.findMany({ where: { id: { in: ids }, quote: { id: sourceId, orgId } }, select: lineSelect })
-        : await tx.invoiceLine.findMany({ where: { id: { in: ids }, invoice: { id: sourceId, orgId } }, select: lineSelect });
+    n.sourceType === "QUOTE"
+      ? await tx.quoteLine.findMany({ where: { quote: { id: sourceId, orgId } }, select: lineSelect, orderBy })
+      : await tx.invoiceLine.findMany({ where: { invoice: { id: sourceId, orgId } }, select: lineSelect, orderBy });
+  const byId = new Map(srcLines.map((l) => [l.id, l]));
+  const noteLines = await noteLinesOfSource(tx, orgId, n.sourceType, srcLines.map((l) => ({ ...l, docId: sourceId })));
 
   return {
     subject: head.subject,
@@ -179,7 +178,7 @@ async function loadDeliveryNoteOrigin(
     currency: head.currency,
     paymentTerms: head.paymentTerms,
     billingAddressId: head.billingAddressId,
-    lines: new Map(srcLines.map((l) => [l.id, l])),
+    lines: new Map(noteLines.flatMap((l) => { const src = byId.get(l.sourceLineId); return src ? [[l.id, src] as const] : []; })),
   };
 }
 
@@ -266,7 +265,7 @@ async function loadPartialSource(
   // org-gescoped). Ohne passende Quelle bleiben die Standardwerte.
   const origin = await loadDeliveryNoteOrigin(tx, orgId, n);
   const lines = n.lines.map((l) => {
-    const src = l.sourceLineId ? origin?.lines.get(l.sourceLineId) : undefined;
+    const src = origin?.lines.get(l.id);
     const sameRate = src != null && l.taxRate != null && l.taxRate === src.taxRate;
     const samePrice = sameRate && l.unitNetPriceCents != null && l.unitNetPriceCents === src.unitNetPriceCents;
     // Phase 18f: der Lieferschein fuehrt nur den Cent-Preis; bei gleichem Cent-Preis gilt der

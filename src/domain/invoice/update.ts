@@ -12,7 +12,8 @@ import { withChangeLogRetry } from "@/lib/chain-retry";
 import { appendChangeLog } from "@/domain/audit";
 import { assertOverrideAllowed } from "@/domain/fx/correction";
 import { logActivity } from "@/domain/activity/log";
-import { deliveredLineIds, matchLines, normalizeLines } from "@/domain/document/lines";
+import { matchLines, normalizeLines } from "@/domain/document/lines";
+import { noteLinesOfSource, reattachNoteLines } from "@/domain/delivery-note/source-lines";
 import { resolveLineOssCategories } from "@/domain/product/oss-snapshot";
 import { resolveBuyerSnapshot } from "@/domain/document/snapshot-input";
 import { NotFoundError } from "@/domain/errors";
@@ -217,8 +218,11 @@ export async function updateDraftInvoice(
       const ossCategories = normalizedInput ? await resolveLineOssCategories(tx, orgId, normalizedInput) : [];
       // Teilrechnung: der Bezug zur Quellposition ueberlebt das Speichern, sonst zaehlt die Menge nicht mehr als berechnet.
       const sourceLineIds = normalizedInput ? matchLines(invoice.lines, normalizedInput, (l) => l.sourceLineId !== null).map((l) => l?.sourceLineId ?? null) : [];
-      const delivered = normalizedInput ? await deliveredLineIds(tx, orgId, invoice.lines.map((l) => l.id)) : null;
-      const keptIds = normalizedInput && delivered ? matchLines(invoice.lines, normalizedInput, (l) => delivered.has(l.id)).map((l) => l?.id) : [];
+      // Gelieferte Positionen behalten ihre Id, sonst liessen sie sich ein zweites Mal liefern und berechnen.
+      const noteLines = normalizedInput ? await noteLinesOfSource(tx, orgId, "INVOICE", invoice.lines.map((l) => ({ ...l, docId: id }))) : [];
+      const delivered = new Set(noteLines.map((l) => l.sourceLineId));
+      const keptIds = normalizedInput ? matchLines(invoice.lines, normalizedInput, (l) => delivered.has(l.id), { loose: true }).map((l) => l?.id) : [];
+      await reattachNoteLines(tx, noteLines, new Set(keptIds.flatMap((k) => k ?? [])));
       const lines = normalizedInput
         ? normalizedInput.map((l, i) => ({
             id: keptIds[i],

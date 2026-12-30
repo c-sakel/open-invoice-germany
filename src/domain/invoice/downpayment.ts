@@ -65,7 +65,7 @@ export async function createDownpaymentInvoice(orgId: string, rawInput: unknown,
     // Kein Mischen von Teil- und Abschlagsrechnungen auf derselben Quelle (Ruling); stornierte zaehlen nicht.
     // Gelesen wird ueber tx, also auf dem Stand, auf dem auch geschrieben wird.
     const linked = await activeQuoteInvoices(tx, orgId, input.sourceId);
-    const partials = [...linked.partials, ...(await deliveryNotePartials(tx, orgId, quote.lines.map((l) => l.id))).partials];
+    const partials = [...linked.partials, ...(await deliveryNotePartials(tx, orgId, quote.id)).partials];
     if (partials.length > 0) {
       throw new DownpaymentInvoiceError("Auf dieser Quelle bestehen bereits Teilrechnungen — Teil- und Abschlagsrechnungen koennen nicht gemischt werden.");
     }

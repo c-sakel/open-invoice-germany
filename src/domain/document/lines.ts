@@ -7,7 +7,6 @@
  * normalizeLines wiederholt die Regel defensiv fuer Aufrufer, die nicht ueber Zod
  * gelaufene Daten weiterreichen (z. B. beim Zusammenbauen aus mehreren Quellen).
  */
-import type { Prisma } from "@/generated/prisma/client";
 import type { InvoiceLineInput, LineType } from "@/schemas";
 import { milliCentsToCents, normalizeMilli } from "@/lib/money";
 
@@ -117,36 +116,44 @@ export function computeSubtotals(lines: readonly LineForSubtotal[]): number[] {
   return result;
 }
 
-type MatchableLine = { lineType: string; description: string; articleNumber?: string | null; unit: string; taxRate: number; unitNetPriceCents: number };
+type MatchableLine = { lineType: string; description: string; articleNumber?: string | null; unit: string; taxRate: number; unitNetPriceCents: number; quantityMilli: number };
+type MatchRule = (old: MatchableLine, line: MatchableLine, sameIndex: boolean) => boolean;
+
+const sameText: MatchRule = (o, l) => o.description === l.description;
+const sameArticle: MatchRule = (o, l) => (o.articleNumber ?? "") === (l.articleNumber ?? "");
+const sameKind: MatchRule = (o, l) => o.unit === l.unit && o.taxRate === l.taxRate;
+const MATCH_RULES: MatchRule[] = [
+  (o, l, i) => sameText(o, l, i) && sameArticle(o, l, i) && sameKind(o, l, i) && o.unitNetPriceCents === l.unitNetPriceCents && o.quantityMilli === l.quantityMilli,
+  (o, l, i) => sameText(o, l, i) && sameArticle(o, l, i) && sameKind(o, l, i),
+  sameText,
+  (o, l, i) => !!l.articleNumber && sameArticle(o, l, i),
+  (o, l, i) => i && (o.unitNetPriceCents === l.unitNetPriceCents || (o.unit === l.unit && o.quantityMilli === l.quantityMilli)),
+];
+/** Gelieferte Positionen: im Zweifel ist es dieselbe Leistung, sonst liesse sie sich ein zweites Mal berechnen. */
+const LOOSE_RULES: MatchRule[] = [(o, l) => o.unit === l.unit && (o.unitNetPriceCents === l.unitNetPriceCents || o.quantityMilli === l.quantityMilli), (_o, _l, i) => i];
 
 /**
  * Bisherige Position je neuer Position eines Entwurfs (Positionen werden beim Speichern vollstaendig ersetzt): zuerst
- * ueber gleiche Bezeichnung/Artikelnummer, dann ueber gleiche Stelle bei gleichem Preis (geaenderter Text). Jede
- * bisherige Position, die `carries` erfuellt (also einen Bezug traegt), wird hoechstens einmal vergeben.
+ * unveraenderte, dann gleiche Bezeichnung oder Artikelnummer, dann gleiche Stelle bei gleichem Preis oder gleicher Menge.
+ * Jede bisherige Position wird hoechstens einmal vergeben, auch eine ohne Bezug: sonst erbte eine unveraenderte Position
+ * den Bezug einer geloeschten. Geliefert wird nur, was `carries` erfuellt. Mit `loose` genuegt zuletzt eine aehnliche Position oder die Stelle.
  */
-export function matchLines<T extends MatchableLine>(before: readonly T[], after: readonly MatchableLine[], carries: (line: T) => boolean): (T | null)[] {
-  const open = new Set(before.filter(carries));
-  const result = after.map((): T | null => null);
-  const assign = (matches: (old: T, line: MatchableLine, index: number) => boolean): void => {
-    after.forEach((line, i) => {
-      if (result[i] || line.lineType !== "ITEM") return;
-      const old = [...open].find((o) => o.unit === line.unit && o.taxRate === line.taxRate && matches(o, line, i));
+export function matchLines<T extends MatchableLine>(before: readonly T[], after: readonly MatchableLine[], carries: (line: T) => boolean, opts: { loose?: boolean } = {}): (T | null)[] {
+  const oldItems = before.filter((l) => l.lineType === "ITEM");
+  const newItems = after.filter((l) => l.lineType === "ITEM");
+  const open = new Set(oldItems);
+  const matched = new Map<MatchableLine, T>();
+  for (const matches of opts.loose ? [...MATCH_RULES, ...LOOSE_RULES] : MATCH_RULES) {
+    newItems.forEach((line, i) => {
+      if (matched.has(line)) return;
+      const old = [...open].find((o) => matches(o, line, oldItems[i] === o));
       if (!old) return;
-      result[i] = old;
+      matched.set(line, old);
       open.delete(old);
     });
-  };
-  assign((o, l) => o.description === l.description && (o.articleNumber ?? "") === (l.articleNumber ?? ""));
-  assign((o, l, i) => before[i] === o && o.unitNetPriceCents === l.unitNetPriceCents);
-  return result;
-}
-
-/**
- * Positionen, auf die ein Lieferschein verweist (`DeliveryNoteLine.sourceLineId`). Sie behalten beim Speichern des
- * Entwurfs ihre Id: sonst gaelten sie als nicht geliefert und liessen sich ein zweites Mal liefern und berechnen.
- */
-export async function deliveredLineIds(tx: Prisma.TransactionClient, orgId: string, lineIds: readonly string[]): Promise<Set<string>> {
-  if (lineIds.length === 0) return new Set();
-  const rows = await tx.deliveryNoteLine.findMany({ where: { sourceLineId: { in: [...lineIds] }, deliveryNote: { orgId } }, select: { sourceLineId: true } });
-  return new Set(rows.flatMap((r) => r.sourceLineId ?? []));
+  }
+  return after.map((l) => {
+    const old = matched.get(l);
+    return old && carries(old) ? old : null;
+  });
 }

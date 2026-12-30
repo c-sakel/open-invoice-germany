@@ -12,6 +12,7 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { lockRow } from "@/lib/db-lock";
 import { chunkIds, collectByIdSet } from "@/lib/id-filter";
 import { formatQuantity, MILLI, mulDivRoundHalfUp, roundHalfUp } from "@/lib/money";
+import { noteLineSource, noteLinesOfSource } from "@/domain/delivery-note/source-lines";
 import { isShareLine } from "@/domain/invoice/share-label";
 import { FINALIZED_INVOICE_STATUSES, invoiceLabel } from "@/domain/invoice/quote-billing";
 
@@ -99,6 +100,19 @@ export async function lockQuoteChains(tx: Tx, orgId: string, quoteIds: readonly 
   for (const id of [...new Set(quoteIds)].filter((q) => !roots.has(q)).sort()) await lockRow(tx, "Quote", id, orgId);
 }
 
+/** Angebote/ABs, deren Positionen diese Lieferscheine liefern (auch wenn der Bezug zur Position verwaist ist). */
+async function quotesOfNotes(db: Db, orgId: string, noteIds: readonly string[]): Promise<string[]> {
+  const noteLines = await inChunks(noteIds, (c) =>
+    db.deliveryNoteLine.findMany({
+      where: { deliveryNoteId: { in: c }, sourceLineId: { not: null }, deliveryNote: { orgId } },
+      select: { sourceType: true, sourceId: true, sourceLineId: true, deliveryNote: { select: { sourceType: true, sourceId: true } } },
+    }));
+  const quoteLines = await inChunks(noteLines.map((l) => l.sourceLineId as string), (c) =>
+    db.quoteLine.findMany({ where: { id: { in: c }, quote: { orgId } }, select: { quoteId: true } }));
+  const named = noteLines.map((l) => noteLineSource(l, l.deliveryNote)).flatMap((s) => (s.type === "QUOTE" && s.id ? [s.id] : []));
+  return [...new Set([...quoteLines.map((l) => l.quoteId), ...named])];
+}
+
 /**
  * Laedt die Ketten zu diesen Belegen, mit `null` alle Ketten der Organisation, die eine Rechnung haben. Feste Zahl von
  * Sammelabfragen (in Bloecken), unabhaengig von der Zahl der Ketten.
@@ -119,11 +133,7 @@ export async function loadQuoteChains(db: Db, orgId: string, quoteIds: readonly 
       }),
       await db.invoice.findMany({ where: { orgId, type: "PARTIAL", sourceType: "DELIVERY_NOTE", status: { not: "CANCELLED" } }, select: { sourceId: true } }),
     ];
-    const noteLines = await inChunks(noteInvoices.flatMap((i) => i.sourceId ?? []), (c) =>
-      db.deliveryNoteLine.findMany({ where: { deliveryNoteId: { in: c }, sourceLineId: { not: null }, deliveryNote: { orgId } }, select: { sourceLineId: true } }));
-    const quoteLines = await inChunks(noteLines.map((l) => l.sourceLineId as string), (c) =>
-      db.quoteLine.findMany({ where: { id: { in: c }, quote: { orgId } }, select: { quoteId: true } }));
-    seeds = [...new Set([...relations.map((r) => (r.fromType === "QUOTE" ? r.fromId : r.toId)), ...quoteLines.map((l) => l.quoteId)])];
+    seeds = [...new Set([...relations.map((r) => (r.fromType === "QUOTE" ? r.fromId : r.toId)), ...(await quotesOfNotes(db, orgId, noteInvoices.flatMap((i) => i.sourceId ?? [])))])];
   }
 
   const roots = [...new Set((await rootsOf(db, orgId, seeds)).values())];
@@ -159,14 +169,13 @@ export async function loadQuoteChains(db: Db, orgId: string, quoteIds: readonly 
   ];
 
   // Lieferscheine: Position -> Quellposition; nur Lieferscheine mit Teilrechnung zaehlen.
-  const linkedNoteIds = [...new Set((await inChunks(lines.map((l) => l.id), (c) =>
-    db.deliveryNoteLine.findMany({ where: { sourceLineId: { in: c }, deliveryNote: { orgId } }, select: { deliveryNoteId: true }, distinct: ["deliveryNoteId"] }))).map((l) => l.deliveryNoteId))];
-  const noteInvoices = await inChunks(linkedNoteIds, (c) =>
+  const sourced = new Map((await noteLinesOfSource(db, orgId, "QUOTE", lines.map((l) => ({ ...l, docId: l.quoteId })))).map((l) => [l.id, l]));
+  const noteInvoices = await inChunks([...sourced.values()].map((l) => l.deliveryNoteId), (c) =>
     db.invoice.findMany({ where: { orgId, type: "PARTIAL", sourceType: "DELIVERY_NOTE", sourceId: { in: c }, status: { not: "CANCELLED" } }, select: invoiceSelect }));
   const noteLines = await inChunks(noteInvoices.map((i) => i.sourceId as string), (c) => db.deliveryNoteLine.findMany({ where: { deliveryNoteId: { in: c } }, select: noteLineSelect }));
   const quoteOfLine = new Map(lines.map((l) => [l.id, l.quoteId]));
   const noteLinesOf = new Map<string, NoteLine[]>();
-  for (const l of noteLines) push(noteLinesOf, l.deliveryNoteId, l);
+  for (const l of noteLines) push(noteLinesOf, l.deliveryNoteId, { ...l, sourceLineId: sourced.get(l.id)?.sourceLineId ?? l.sourceLineId });
   const notePartialsOf = new Map<string, ChainDoc["notePartials"]>();
   for (const invoice of noteInvoices) {
     const own = noteLinesOf.get(invoice.sourceId as string) ?? [];
@@ -469,9 +478,7 @@ export async function quotesOfInvoice(db: Db, orgId: string, invoice: { id: stri
   }
   if (!["PARTIAL", "DOWNPAYMENT", "FINAL"].includes(invoice.type) || !invoice.sourceId) return [];
   if (invoice.sourceType !== "DELIVERY_NOTE") return [invoice.sourceId];
-  const noteLines = await db.deliveryNoteLine.findMany({ where: { deliveryNoteId: invoice.sourceId, sourceLineId: { not: null }, deliveryNote: { orgId } }, select: { sourceLineId: true } });
-  const quoteLines = await db.quoteLine.findMany({ where: { id: { in: noteLines.map((l) => l.sourceLineId as string) }, quote: { orgId } }, select: { quoteId: true } });
-  return [...new Set(quoteLines.map((l) => l.quoteId))];
+  return quotesOfNotes(db, orgId, [invoice.sourceId]);
 }
 
 /** Was von einem Beleg der Kette berechnet ist, mit dem Anteil der uebrigen Belege. */

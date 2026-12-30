@@ -5,6 +5,7 @@
  */
 import type { Prisma } from "@/generated/prisma/client";
 import { lockRows } from "@/lib/db-lock";
+import { noteLinesOfSource } from "@/domain/delivery-note/source-lines";
 import { lockQuoteChains } from "@/domain/invoice/chain-billing";
 import { activeQuoteInvoices, finalizedFinal, FINALIZED_INVOICE_STATUSES, invoiceLabel } from "@/domain/invoice/quote-billing";
 
@@ -21,18 +22,22 @@ export async function assertDeliverySourcesOpen(tx: Tx, orgId: string, noteId: s
   if (!note) return;
   const lines = note.lines
     .filter((l) => l.sourceLineId && (!noteLineIds || noteLineIds.includes(l.id)))
-    .map((l) => ({ description: l.description, lineId: l.sourceLineId as string, type: l.sourceType ?? note.sourceType, id: l.sourceId ?? note.sourceId }))
+    .map((l) => ({ noteLineId: l.id, type: l.sourceType ?? note.sourceType, id: l.sourceId ?? note.sourceId }))
     .filter((l): l is typeof l & { type: "QUOTE" | "INVOICE"; id: string } => l.id != null && (l.type === "QUOTE" || l.type === "INVOICE"));
   await lockRows(tx, orgId, lines.filter((l) => l.type === "INVOICE").map((l) => ({ table: "Invoice", id: l.id })));
   await lockQuoteChains(tx, orgId, lines.filter((l) => l.type === "QUOTE").map((l) => l.id));
 
-  const invoiceLineIds = lines.filter((l) => l.type === "INVOICE").map((l) => l.lineId);
-  const billed = invoiceLineIds.length
-    ? await tx.invoiceLine.findFirst({
-        where: { id: { in: invoiceLineIds }, invoice: { orgId, status: { in: FINALIZED_INVOICE_STATUSES } } },
-        select: { description: true, invoice: { select: { number: true } } },
+  const invoiceIds = new Set(lines.filter((l) => l.type === "INVOICE").map((l) => l.id));
+  const invoiceLines = invoiceIds.size
+    ? await tx.invoiceLine.findMany({
+        where: { invoiceId: { in: [...invoiceIds] }, invoice: { orgId, status: { in: FINALIZED_INVOICE_STATUSES } } },
+        include: { invoice: { select: { number: true } } },
+        orderBy: { position: "asc" },
       })
-    : null;
+    : [];
+  const wanted = new Set(lines.map((l) => l.noteLineId));
+  const hit = (await noteLinesOfSource(tx, orgId, "INVOICE", invoiceLines.map((l) => ({ ...l, docId: l.invoiceId })))).find((l) => wanted.has(l.id));
+  const billed = hit && invoiceLines.find((l) => l.id === hit.sourceLineId);
   if (billed) throw toError(`Position "${billed.description}" ist bereits mit der Rechnung ${billed.invoice.number} berechnet.`);
 
   for (const quoteId of new Set(lines.filter((l) => l.type === "QUOTE").map((l) => l.id))) {
@@ -51,10 +56,9 @@ export async function assertDeliverySourcesOpen(tx: Tx, orgId: string, noteId: s
  * Gegenrichtung: der Lieferschein stammt aus einem Rechnungsentwurf und wurde schon ueber eine festgeschriebene
  * Teilrechnung berechnet. Dann darf derselbe Entwurf nicht mehr festgeschrieben werden.
  */
-export async function assertNotBilledViaDeliveryNotes(tx: Tx, orgId: string, invoiceId: string, lineIds: readonly string[], toError: ToError): Promise<void> {
-  const noteLines = lineIds.length
-    ? await tx.deliveryNoteLine.findMany({ where: { sourceLineId: { in: [...lineIds] }, deliveryNote: { orgId } }, select: { id: true, deliveryNoteId: true, description: true } })
-    : [];
+export async function assertNotBilledViaDeliveryNotes(tx: Tx, orgId: string, invoiceId: string, toError: ToError): Promise<void> {
+  const invoiceLines = await tx.invoiceLine.findMany({ where: { invoiceId, invoice: { orgId } }, orderBy: { position: "asc" } });
+  const noteLines = await noteLinesOfSource(tx, orgId, "INVOICE", invoiceLines.map((l) => ({ ...l, docId: invoiceId })));
   if (noteLines.length === 0) return;
   await lockRows(tx, orgId, [{ table: "Invoice", id: invoiceId }]);
   const partials = await tx.invoice.findMany({

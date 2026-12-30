@@ -49,8 +49,7 @@ export async function billedQuantities(
 export async function billedQuantitiesAllPaths(orgId: string, sourceType: PartialSourceType, sourceId: string, db: Db = dbInternal): Promise<Map<string, number>> {
   const billed = await billedQuantities(orgId, sourceType, sourceId, db);
   if (sourceType !== "QUOTE") return billed;
-  const quoteLines = await db.quoteLine.findMany({ where: { quoteId: sourceId, quote: { orgId } }, select: { id: true } });
-  const { quoteLineByNoteLine, partials } = await deliveryNotePartials(db, orgId, quoteLines.map((l) => l.id));
+  const { quoteLineByNoteLine, partials } = await deliveryNotePartials(db, orgId, sourceId);
   const rows = await db.invoiceLine.findMany({
     where: { invoiceId: { in: partials.map((p) => p.id) }, sourceLineId: { in: [...quoteLineByNoteLine.keys()] } },
     select: { sourceLineId: true, quantityMilli: true },

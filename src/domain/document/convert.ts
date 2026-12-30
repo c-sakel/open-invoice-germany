@@ -87,7 +87,7 @@ export async function convertDocumentToInvoice(orgId: string, documentId: string
     if (linked.downpayments[0]) {
       throw new ConvertError(`Zu ${q.number} besteht die Abschlagsrechnung ${invoiceLabel(linked.downpayments[0])}. Bitte den Rest ueber die Schlussrechnung abrechnen.`);
     }
-    const partial = linked.partials[0] ?? (await deliveryNotePartials(tx, orgId, q.lines.map((l) => l.id))).partials[0];
+    const partial = linked.partials[0] ?? (await deliveryNotePartials(tx, orgId, q.id)).partials[0];
     if (partial) throw new ConvertError(`Zu ${q.number} besteht die Teilrechnung ${invoiceLabel(partial)}. Bitte den Rest als weitere Teilrechnung abrechnen.`);
 
     // Nicht-ITEM-Zeilen (HEADING/TEXT/SUBTOTAL) gehen nie in Summen/Steuerberechnung ein (§8).

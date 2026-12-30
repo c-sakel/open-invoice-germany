@@ -180,6 +180,73 @@ describe("Teilrechnung zum Angebot beim Festschreiben", () => {
   });
 });
 
+describe("Lieferschein und spaeter bearbeiteter Entwurf", () => {
+  const cable = item({ description: "Kabel", quantityMilli: 100_000, unit: "MTR", unitNetPriceCents: 500 });
+
+  it.each([
+    ["Einheit", { unit: "C62" }],
+    ["Steuersatz", { taxRate: 7 }],
+    ["Text und Preis", { description: "Montage vor Ort", unitNetPriceCents: 12_000 }],
+    ["alles", { description: "Aufbau", unitNetPriceCents: 12_000, quantityMilli: 9000, unit: "C62", taxRate: 7 }],
+  ])("Rechnungsentwurf, geaendert: %s — nur ein Weg wird berechnet", async (_name, change) => {
+    const inv = await invoice([item()]);
+    const dn = await deliver("INVOICE", inv.id);
+    await updateDraftInvoice(orgId, inv.id, { lines: [lineInput(inv.lines[0], change)] }, "test");
+    await finalize((await partial(dn.id, { mode: "PERCENT", permille: 1000 }, "DELIVERY_NOTE")).id);
+    await expect(finalize(inv.id)).rejects.toThrow(/ueber den Lieferschein/);
+  });
+
+  it("eine unveraenderte Position erbt nicht den Bezug der geloeschten", async () => {
+    const other = item({ description: "Anfahrt" });
+    const inv = await invoice([item(), other]);
+    const dn = await convertDocument(orgId, { fromType: "INVOICE", fromId: inv.id, toKind: "DELIVERY_NOTE", quantities: [{ sourceLineId: inv.lines[0].id, quantityMilli: 10_000 }] }, opts);
+    await updateDraftInvoice(orgId, inv.id, { lines: [lineInput(inv.lines[1])] }, "test");
+    expect((await remainingQuantities(orgId, "INVOICE", inv.id)).map((r) => r.remainingMilli)).toEqual([10_000]);
+    await finalize((await partial(dn.id, { mode: "PERCENT", permille: 1000 }, "DELIVERY_NOTE")).id);
+    await finalize(inv.id);
+  });
+
+  /** Bestand vor der Korrektur: die Position wurde neu angelegt, der Lieferschein zeigt ins Leere. */
+  const orphan = (noteId: string, lineId: string) => dbInternal.deliveryNoteLine.updateMany({ where: { deliveryNoteId: noteId, sourceLineId: lineId }, data: { sourceLineId: `weg-${lineId}` } });
+
+  it("verwaister Bezug zur Rechnung: beide Reihenfolgen gesperrt, Restmenge stimmt", async () => {
+    const make = async () => {
+      const inv = await invoice([item(), cable]);
+      const dn = await deliver("INVOICE", inv.id);
+      for (const l of inv.lines) await orphan(dn.id, l.id);
+      return { inv, dn };
+    };
+    const a = await make();
+    expect((await remainingQuantities(orgId, "INVOICE", a.inv.id)).map((r) => r.remainingMilli)).toEqual([0, 0]);
+    const p = await partial(a.dn.id, { mode: "PERCENT", permille: 1000 }, "DELIVERY_NOTE");
+    await finalize(p.id);
+    await expect(finalize(a.inv.id)).rejects.toThrow(/ueber den Lieferschein/);
+
+    const b = await make();
+    await finalize(b.inv.id);
+    await expect(partial(b.dn.id, { mode: "PERCENT", permille: 1000 }, "DELIVERY_NOTE")).rejects.toThrow(/bereits mit der Rechnung/);
+  });
+
+  it("verwaister Bezug zum Angebot: Mengen zaehlen zusammen, die Umwandlung ist gesperrt", async () => {
+    const q = await makeQuote();
+    const dn = await deliver("QUOTE", q.id);
+    await orphan(dn.id, q.lines[0].id);
+    await finalize((await partial(dn.id, { mode: "POSITIONS", lineIds: [dn.lines[0].id] }, "DELIVERY_NOTE")).id);
+    await expect(toInvoice(q.id)).rejects.toThrow(/Teilrechnung/);
+    await expect(partial(q.id, { mode: "PERCENT", permille: 100 })).rejects.toThrow(/Lieferscheine/);
+    await expect(partial(q.id, { mode: "POSITIONS", lineIds: [q.lines[0].id] })).rejects.toThrow(/abgerechnet/);
+  });
+
+  it("Speichern des Entwurfs haengt einen verwaisten Bezug wieder an", async () => {
+    const q = await makeQuote([item(), cable]);
+    const dn = await deliver("QUOTE", q.id);
+    for (const l of q.lines) await orphan(dn.id, l.id);
+    const saved = await updateDraftDocument(orgId, q.id, { lines: [cable, item({ description: "Montage vor Ort", unitNetPriceCents: 9000 })] }, "test");
+    const noteLines = await dbInternal.deliveryNoteLine.findMany({ where: { deliveryNoteId: dn.id }, orderBy: { position: "asc" } });
+    expect(noteLines.map((l) => l.sourceLineId)).toEqual([saved.lines[1].id, saved.lines[0].id]);
+  });
+});
+
 describe("Teilgutschrift und Rest", () => {
   it("ein ueberzogener Steuersatz aus frueheren Gutschriften sperrt die uebrigen nicht", async () => {
     const inv = await issued([item({ quantityMilli: 1000 }), item({ description: "Buch", quantityMilli: 1000, taxRate: 7 })]);
