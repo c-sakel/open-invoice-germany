@@ -340,18 +340,18 @@ describe("Ein- und Ausschalten", () => {
     expect(status.canEnableReason).toBe("NOT_SET_UP");
   });
 
-  it("ohne Umgebungsvariable ENABLE_LOCKED, mit Variable aber unbestaetigter Zuordnung MAPPING_UNCONFIRMED, mit beidem eingeschaltet", async () => {
+  it("ACCOUNTING_ENABLE=0 sperrt (ENABLE_LOCKED); ohne Sperre, aber mit unbestaetigter Zuordnung MAPPING_UNCONFIRMED", async () => {
     const org = await setupAccountingOrg({ year: YEAR, name: "Enable Kette" });
     let message = "";
     try {
-      await setAccountingEnabled(org.orgId, true, "tester", { env: {} });
+      await setAccountingEnabled(org.orgId, true, "tester", { env: { ACCOUNTING_ENABLE: "0" } });
     } catch (e) {
       if (e instanceof AccountingError) message = e.message;
     }
-    expect(message).toBe("Einschalten ist erst mit dem Journal-Export möglich");
-    expect(await code(setAccountingEnabled(org.orgId, true, "tester", { env: { ACCOUNTING_ENABLE: "0" } }))).toBe("ENABLE_LOCKED");
-    expect((await getAccountingStatus(org.orgId, { env: {} })).canEnableReason).toBe("ENABLE_LOCKED");
+    expect(message).toBe("Der Betreiber hat das Einschalten der Buchhaltung gesperrt");
+    expect((await getAccountingStatus(org.orgId, { env: { ACCOUNTING_ENABLE: "0" } })).canEnableReason).toBe("ENABLE_LOCKED");
 
+    expect(await code(setAccountingEnabled(org.orgId, true, "tester", { env: {} }))).toBe("MAPPING_UNCONFIRMED");
     expect(await code(setAccountingEnabled(org.orgId, true, "tester", { env: ENV_ON }))).toBe("MAPPING_UNCONFIRMED");
     expect((await getAccountingStatus(org.orgId, { env: ENV_ON })).canEnableReason).toBe("MAPPING_UNCONFIRMED");
     expect((await dbInternal.accountingSettings.findUniqueOrThrow({ where: { orgId: org.orgId }, select: { enabled: true } })).enabled).toBe(false);

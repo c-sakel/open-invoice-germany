@@ -49,6 +49,8 @@ export interface ReceiveOptions {
   capture?: { pages: number; pageSha256: string[] };
   /** Herkunft bei Kanal MAILBOX; erscheint im Aenderungsprotokoll (ohne Betreff und Absenderadresse). */
   source?: { inboundAttachmentId: string; mailInternalDate: Date | null; fetchedAt: Date; senderDomain: string | null };
+  /** Herkunft bei Kanal PLUGIN: Belegquelle und Kennung beim Anbieter; erscheint im Aenderungsprotokoll. */
+  plugin?: { pluginId: string; externalId: string };
   /** Weitere Schreibvorgaenge in derselben Transaktion (nach dem Anlegen, vor dem Aenderungsprotokoll). */
   withinTx?: (tx: Prisma.TransactionClient, incomingInvoiceId: string) => Promise<void>;
 }
@@ -353,6 +355,7 @@ export async function receiveIncomingInvoice(orgId: string, bytes: Uint8Array, o
             kind: cls.kind,
             docType,
             ...(opts.capture ? { capture: { pages: opts.capture.pages, pageSha256: opts.capture.pageSha256 } } : {}),
+            ...(opts.plugin ? { plugin: { pluginId: opts.plugin.pluginId, externalId: opts.plugin.externalId } } : {}),
             ...(opts.source
               ? {
                   source: {

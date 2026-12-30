@@ -164,7 +164,7 @@ export const incomingHeaderSchema = z.object({
   objectName: z.literal("IncomingInvoice"),
   id: z.string(),
   receivedAt: z.string().nullable(),
-  channel: z.enum(["UPLOAD", "API", "MCP", "MAILBOX"]).describe("Eingangskanal"),
+  channel: z.enum(["UPLOAD", "API", "MCP", "MAILBOX", "PLUGIN"]).describe("Eingangskanal"),
   originalFileName: z.string(),
   originalMime: z.string(),
   originalSize: z.number().int(),

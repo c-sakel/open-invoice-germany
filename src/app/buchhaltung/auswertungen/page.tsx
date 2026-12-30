@@ -19,6 +19,7 @@ const CARDS = [
   { href: `${BASE}/umsatzsteuer`, title: "Umsatzsteuer-Voranmeldung", text: "Werte je Zeile und Kennzahl, Fälligkeit, Sondervorauszahlung." },
   { href: `${BASE}/zm`, title: "Zusammenfassende Meldung", text: "Je USt-IdNr. und Art mit CSV für das Portal." },
   { href: `${BASE}/kurzauswertung`, title: "Kurzauswertung", text: "Einnahmen und Ausgaben je Kategorie und Monat mit Vorjahr." },
+  { href: `${BASE}/salden`, title: "Summen und Salden", text: "Vortrag, Soll, Haben und Saldo je Konto, dazu der Journal-Export für die Kanzlei." },
   { href: `${BASE}/zehn-tage`, title: "10-Tage-Regel", text: "Zahlungen um den Jahreswechsel dem Jahr der Fälligkeit zuordnen." },
 ] as const;
 

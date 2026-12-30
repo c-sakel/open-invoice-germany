@@ -86,9 +86,10 @@ describe("nav — Belege und Einstellungsreiter Auslesen", () => {
 
 
 describe("nav — Buchhaltung (Phase 24b1)", () => {
-  it("Bereich Buchhaltung führt auf das Journal und ist dort aktiv", () => {
+  it("Bereich Buchhaltung beginnt mit der Finanzübersicht (ohne Einschalten nutzbar) und dem Journal", () => {
     const g = NAV_GROUPS.find((x) => x.label === "Buchhaltung");
-    expect(g?.items[0]?.href).toBe("/buchhaltung/journal");
+    expect(g?.items.slice(0, 2).map((i) => i.href)).toEqual(["/buchhaltung/uebersicht", "/buchhaltung/journal"]);
+    expect(activeGroupKey("/buchhaltung/uebersicht", "?year=2026")).toBe(g?.key);
     expect(activeGroupKey("/buchhaltung/journal", "?year=2026")).toBe(g?.key);
   });
   it("Einstellungsreiter buchhaltung vorhanden und genau einer Gruppe zugeordnet", () => {
@@ -99,9 +100,10 @@ describe("nav — Buchhaltung (Phase 24b1)", () => {
 });
 
 describe("nav — Buchhaltung (Phase 24b2)", () => {
-  it("Journal, Buchungen klären (mit Zähler), Belege fehlen (mit Zähler), Kasse, Perioden, Handbuchung in dieser Reihenfolge", () => {
+  it("Finanzübersicht, Journal, Buchungen klären (mit Zähler), Belege fehlen (mit Zähler), Kasse, Perioden, Handbuchung in dieser Reihenfolge", () => {
     const g = NAV_GROUPS.find((x) => x.label === "Buchhaltung");
     expect(g?.items.map((i) => [i.href, i.label])).toEqual([
+      ["/buchhaltung/uebersicht", "Finanzübersicht"],
       ["/buchhaltung/journal", "Journal"],
       ["/buchhaltung/klaeren", "Buchungen klären"],
       ["/buchhaltung/belege-fehlen", "Belege fehlen"],

@@ -17,6 +17,7 @@ import { runArchiveJob } from "./archive-job";
 import { processOnlinePaymentPolls } from "@/domain/online-payment/poll";
 import { processPaymentRuleRuns } from "@/domain/payment-rule/execute";
 import { runMailboxJob } from "@/domain/mailbox/job";
+import { runPluginsJob } from "@/domain/plugin/job";
 import { runExtractionJob } from "@/domain/incoming/extract/job";
 import { runBankFetchJob } from "@/domain/bank-fetch/job";
 import { runAccountingJob } from "@/domain/accounting/posting/runner";
@@ -75,6 +76,8 @@ export const jobs: Record<SchedulerJob, (now: Date) => Promise<Record<string, un
     const result = await runMailboxJob(now);
     return { ...result };
   },
+  // Belegquellen (Plugins) vor dem Auslesen, damit neue Belege im selben Lauf ausgelesen werden.
+  plugins: async (now) => ({ ...(await runPluginsJob(now)) }),
   extraction: async (now) => {
     const result = await runExtractionJob(now);
     return { ...result };

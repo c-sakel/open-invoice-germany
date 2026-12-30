@@ -187,6 +187,7 @@ export function historyText(h: { action: string; summary: Record<string, unknown
     return names.length > 0 ? `Geändert: ${[...new Set(names)].join(", ")}` : "Geändert";
   }
   if (h.action === "CREATE") return "Eingang";
+  if (h.action === "FORWARD") return "Per E-Mail weitergeleitet (Plugin)";
   return h.action;
 }
 

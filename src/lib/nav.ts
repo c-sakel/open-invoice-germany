@@ -61,6 +61,7 @@ export const SETTINGS_KEYS = [
   "bankregeln",
   "kontoabruf",
   "auslesen",
+  "plugins",
   "konto",
 ] as const;
 export type SettingsKey = (typeof SETTINGS_KEYS)[number];
@@ -96,6 +97,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: "Buchhaltung",
     icon: "order",
     items: [
+      // Ohne eingeschaltete Buchhaltung nutzbar, deshalb zuerst.
+      { href: "/buchhaltung/uebersicht", label: "Finanzübersicht", icon: "home" },
       { href: "/buchhaltung/journal", label: "Journal", icon: "order" },
       { href: "/buchhaltung/klaeren", label: "Buchungen klären", icon: "bell", badge: "clarify" },
       { href: "/buchhaltung/belege-fehlen", label: "Belege fehlen", icon: "bell", badge: "receipts" },
@@ -161,6 +164,7 @@ export const SETTINGS_ITEMS: readonly SettingsNavItem[] = [
   { href: "/einstellungen/buchhaltung/bankregeln", label: "Bankregeln", key: "bankregeln" },
   { href: "/einstellungen/kontoabruf", label: "Kontoabruf", key: "kontoabruf" },
   { href: "/einstellungen/auslesen", label: "Belege auslesen", key: "auslesen" },
+  { href: "/einstellungen/plugins", label: "Plugins", key: "plugins" },
   // Task 9 (R12): einzige Einstellungsseite OHNE Organisationsbezug — das eigene
   // Anmeldekonto (Passwort). `SettingsTabs` rueckt sie deshalb optisch nach rechts ab.
   { href: "/einstellungen/konto", label: "Konto", key: "konto" },
@@ -175,7 +179,7 @@ export const SETTINGS_GROUPS: readonly { label: string; keys: readonly SettingsK
   { label: "Firma", keys: ["stammdaten", "marke", "briefpapier", "zahlungsmethoden", "online-zahlung"] },
   { label: "Belege", keys: ["belege", "nummernkreise", "kurse", "vorlagen", "textvorlagen", "mahnwesen", "kundenfelder", "tags"] },
   { label: "Kommunikation", keys: ["email", "post", "postfach", "kundenportal", "benachrichtigungen"] },
-  { label: "System", keys: ["automatisierung", "zahlungsregeln", "api", "webhooks", "pruefung", "datev", "buchhaltung", "geldkonten", "bankregeln", "kontoabruf", "auslesen", "konto"] },
+  { label: "System", keys: ["automatisierung", "zahlungsregeln", "api", "webhooks", "pruefung", "datev", "buchhaltung", "geldkonten", "bankregeln", "kontoabruf", "auslesen", "plugins", "konto"] },
 ];
 
 function splitHref(href: string): { path: string; params: URLSearchParams } {

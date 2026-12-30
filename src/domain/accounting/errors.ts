@@ -98,7 +98,7 @@ export type AccountingErrorCode = (typeof ACCOUNTING_ERROR_CODES)[number];
 export const ACCOUNTING_ERROR_MESSAGES: Readonly<Record<AccountingErrorCode, string>> = {
   NOT_SET_UP: "Die Buchhaltung ist noch nicht eingerichtet.",
   NOT_ENABLED: "Die Buchhaltung ist nicht eingeschaltet.",
-  ENABLE_LOCKED: "Einschalten ist erst mit dem Journal-Export möglich",
+  ENABLE_LOCKED: "Der Betreiber hat das Einschalten der Buchhaltung gesperrt",
   CHART_LOCKED: "Der Kontenrahmen ist nach der ersten Buchung gesperrt.",
   START_LOCKED: "Der Buchführungsbeginn ist nach der ersten Buchung gesperrt.",
   CHART_MISMATCH: "Der Kontenrahmen stimmt nicht mit den DATEV-Einstellungen überein.",

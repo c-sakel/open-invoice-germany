@@ -61,7 +61,7 @@ export const MAX_JOURNAL_CENTS = 2_147_483_647;
 /** Buchungsaufgaben je Lauf. */
 export const POSTING_BATCH = 500;
 
-/** Umgebungsvariable, die das Einschalten in Produktion freigibt. */
+/** Umgebungsvariable, mit der der Betreiber das Einschalten sperrt ("0"). */
 export const ACCOUNTING_ENABLE_ENV = "ACCOUNTING_ENABLE";
 
 /** Je Lauf und Herkunft neu geprueft gesperrte Aufgaben (Budget gegen Dauerlauf). */

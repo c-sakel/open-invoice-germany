@@ -49,7 +49,7 @@ function entry(over: Partial<JournalEntryView> = {}): JournalEntryView {
 describe("accounting-ui Hilfen", () => {
   it("Texte: Hinweis Vorerfassung und gesperrtes Einschalten", () => {
     expect(ui.ACCOUNTING_DISCLAIMER).toContain("Vorerfassung, verbindlich ist die Buchführung der Kanzlei");
-    expect(ui.ENABLE_LOCKED_TEXT).toContain("erst mit dem Journal-Export möglich");
+    expect(ui.ENABLE_LOCKED_TEXT).toContain("hat das Einschalten der Buchhaltung gesperrt");
   });
   it("Herkunftslink: Rechnung direkt, Zahlung über Rechnung, sonst keiner", () => {
     const pay = new Map([["p1", "inv9"]]);
@@ -114,7 +114,7 @@ describe("Assistent und Einstellungen", () => {
   };
   it("Schalter gesperrt mit Sperrtext, Knopf Bestand aufbauen gesperrt, Folgejahr anlegbar", () => {
     const html = renderToStaticMarkup(<AccountingSettingsPanel initial={view} />);
-    expect(html).toContain("erst mit dem Journal-Export möglich");
+    expect(html).toContain("hat das Einschalten der Buchhaltung gesperrt");
     expect(html).toMatch(/role="switch"[^>]* disabled=""/);
     expect(html).toContain("Bestand aufbauen");
     expect(html).toContain("Jahr 2027 anlegen");

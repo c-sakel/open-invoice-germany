@@ -96,6 +96,8 @@ model Organization {
   inboundMailboxSettings  InboundMailboxSettings?
   inboundMailMessages     InboundMailMessage[]
   inboundMailAttachments  InboundMailAttachment[]
+  pluginConnections       PluginConnection[]
+  pluginDocuments         PluginDocument[]
   bankFetchSettings       BankFetchSettings?
   bankConnections         BankConnection[]
   bankConnectionAccounts  BankConnectionAccount[]
@@ -2197,7 +2199,7 @@ model IncomingInvoice {
   orgId             String
   org               Organization                @relation(fields: [orgId], references: [id], onDelete: Restrict)
   receivedAt        DateTime // Annahmezeitpunkt, unveraenderlich
-  channel           String // UPLOAD | API | MCP | MAILBOX | FORM
+  channel           String // UPLOAD | API | MCP | MAILBOX | FORM | PLUGIN
   originalFileName  String // bereinigt, max. 200
   originalMime      String
   originalSize      Int
@@ -2260,6 +2262,7 @@ model IncomingInvoice {
   allocations       IncomingAllocation[]
   payments          IncomingPayment[]
   bankAssignments   BankAssignment[]
+  pluginDocuments   PluginDocument[]
 
   @@unique([orgId, originalSha256])
   @@index([orgId, status, receivedAt])
@@ -3064,4 +3067,53 @@ model EuerYearDecision {
   createdAt      DateTime          @default(now())
 
   @@index([orgId, journalEntryId])
+}
+
+/// Belegquelle (Plugin) je Firma; Standard aus. Geheimnisse und Tokens nur verschluesselt.
+model PluginConnection {
+  id                  String       @id @default(cuid())
+  orgId               String
+  org                 Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  pluginId            String // Kennung aus src/lib/plugin/registry.ts
+  enabled             Boolean      @default(false)
+  configJson          String       @default("{}") // nur nicht geheime Felder
+  secretsEnc          String? // JSON der geheimen Felder
+  tokenEnc            String? // JSON { accessToken, refreshToken, expiresAt }
+  connectedAt         DateTime?
+  oauthStateHash      String? // SHA-256 des laufenden Anmeldevorgangs, einmal gueltig
+  oauthStateExpiresAt DateTime?
+  setupPublicKey      String? // oeffentlicher Schluessel (PEM), falls der Anbieter einen verlangt
+  setupDoneAt         DateTime?
+  fetchSince          DateTime? // Kalendertag, aeltere Belege werden nicht abgerufen
+  syncedUntil         DateTime? // Stichtag des letzten vollstaendigen Abrufs
+  lastRunAt           DateTime?
+  lastRunOk           Boolean?
+  lastRunError        String? // nur Fehlercode
+  lastRunFetched      Int          @default(0)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  @@unique([orgId, pluginId])
+}
+
+/// Protokoll je Beleg des Anbieters: verhindert doppelten Abruf und zeigt Fehlschlaege.
+model PluginDocument {
+  id                String           @id @default(cuid())
+  orgId             String
+  org               Organization     @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  pluginId          String
+  externalId        String // Kennung des Belegs beim Anbieter
+  label             String? // z. B. Ladeort
+  documentDate      DateTime?
+  status            String // RECEIVED | DUPLICATE | FAILED
+  reason            String? // fester Code
+  attempts          Int              @default(1)
+  incomingInvoiceId String? // angenommener oder schon vorhandener Beleg
+  incomingInvoice   IncomingInvoice? @relation(fields: [incomingInvoiceId], references: [id], onDelete: Restrict)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@unique([orgId, pluginId, externalId])
+  @@index([orgId, pluginId, createdAt])
+  @@index([incomingInvoiceId])
 }

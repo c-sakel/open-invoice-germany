@@ -6,6 +6,7 @@ const ITEMS = [
   { href: "/buchhaltung/auswertungen/umsatzsteuer", label: "Umsatzsteuer" },
   { href: "/buchhaltung/auswertungen/zm", label: "ZM" },
   { href: "/buchhaltung/auswertungen/kurzauswertung", label: "Kurzauswertung" },
+  { href: "/buchhaltung/auswertungen/salden", label: "Summen und Salden" },
   { href: "/buchhaltung/auswertungen/zehn-tage", label: "10-Tage-Regel" },
 ] as const;
 

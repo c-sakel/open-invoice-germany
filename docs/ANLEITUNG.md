@@ -366,6 +366,29 @@ Ist die Sichtung voll (500 Anlagen oder 2 GB), pausiert der Abruf, bis Anlagen e
 - **Prüfer abschalten oder fehlt:** Mit `INCOMING_VALIDATION=off` entfällt die Prüfung (Status „nicht geprüft“); Betriebshinweise in [BETRIEB-VORLAGE.md](BETRIEB-VORLAGE.md).
 - Grenzen: [LIMITATIONEN.md](LIMITATIONEN.md#belege), rechtlicher Hintergrund: [COMPLIANCE.md](../COMPLIANCE.md) Abschnitt 4.
 
+### Belege direkt beim Anbieter abrufen (`Einstellungen → Plugins`)
+
+Plugins holen Rechnungen über die offizielle Schnittstelle eines Anbieters ab und legen sie unter Belege ab (Kanal „Plugin“). Jedes Plugin ist ab Werk **aus**. Gebucht oder bezahlt wird dabei nichts.
+
+**Tesla Supercharger** (nur Ladevorgänge; Abos wie Premium-Konnektivität sind nicht enthalten):
+
+1. **Voraussetzung:** Die Instanz ist unter einer https-Adresse aus dem Internet erreichbar und `APP_BASE_URL` ist gesetzt. Tesla ruft bei der Registrierung einmal einen öffentlichen Schlüssel unter `/.well-known/appspecific/com.tesla.3p.public-key.pem` ab.
+2. **Anwendung anlegen:** Lege unter developer.tesla.com eine eigene Anwendung an. Die Werte für „Allowed Origin“ und „Allowed Redirect URI“ zeigt die Seite des Plugins an.
+3. **Eintragen und registrieren:** Trage Client-ID und Client-Secret ein, speichere und klicke „Bei Tesla registrieren“ (einmalig).
+4. **Verbinden:** „Mit Konto verbinden“ führt zur Anmeldung bei Tesla und zurück. Dein Tesla-Passwort sieht die Anwendung nie.
+5. **Einschalten:** „Belege ab“ legt fest, ab welchem Tag abgerufen wird. Ohne Angabe beginnt der Abruf am Tag des Einschaltens. Der Abruf läuft danach alle sechs Stunden oder mit „Jetzt abrufen“, höchstens 20 Belege je Lauf.
+
+**DATEV Upload Mail** (Belege an die Kanzlei weiterleiten):
+
+1. Richte in DATEV Unternehmen online die Upload-Mail-Adresse ein und trage dort die Absenderadresse aus Einstellungen → E-Mail als erlaubten Absender ein.
+2. Trage die Adresse unter Einstellungen → Plugins → DATEV Upload Mail ein. Sie wird verschlüsselt gespeichert und nie wieder angezeigt.
+3. Wähle, wann weitergeleitet wird (nach der Freigabe, nach der Prüfung oder sofort) und ob alle oder nur von Plugins abgerufene Belege gehen. Leitet schon ein anderes Programm Belege weiter, vermeidest du so doppelte.
+4. Einschalten. Jeder Beleg geht einzeln und genau einmal hinaus; der Verlauf des Belegs und die Liste auf der Plugin-Seite zeigen den Versand.
+
+Steht ein Beleg auf „Unklar“, hat der Mailserver den Empfang nicht bestätigt. Sieh dann in DATEV nach und lade ihn bei Bedarf selbst hoch; er wird nie automatisch ein zweites Mal gesendet.
+
+Schlägt ein Beleg fünfmal fehl, versucht der automatische Abruf ihn nicht mehr; „Jetzt abrufen“ versucht ihn erneut. Grenzen: siehe `docs/LIMITATIONEN.md`.
+
 ## 2d. Konten automatisch abrufen (`Einstellungen → Kontoabruf`)
 
 Optional und ab Werk **aus**. Die Anwendung ruft Umsätze deiner **eigenen** Konten per FinTS 3.0 (PIN/TAN) ab und legt sie in den Bankabgleich (`Bankabgleich`, Herkunft „Kontoabruf“). Sie liest nur; sie sendet nie Überweisungen oder Lastschriften. Gebucht wird weiterhin erst nach deiner Bestätigung.
@@ -862,7 +885,7 @@ Voraussetzung: DATEV-Einstellungen (siehe 6i); die Bestätigung der Kontenzuordn
 Nach der ersten Buchung sind Kontenrahmen, Beginn und die Versteuerung des Jahres gesperrt. Ab dem 1. Dezember erinnert die Anwendung an das fehlende Folgejahr; es wird unter „Einstellungen → Buchhaltung“ angelegt (Versteuerung ist wieder Pflichtwahl).
 
 ### Einschalten und Bestand aufbauen
-- **Buchhaltung aktiv:** Der Schalter ist gesperrt, solange die Einrichtung fehlt, die Kontenzuordnung nicht bestätigt ist oder der Betreiber das Einschalten nicht freigegeben hat (Umgebung `ACCOUNTING_ENABLE=1`; in Produktion erst mit dem Journal-Export vorgesehen). Beim Einschalten legt jede Festschreibung und Zahlung eine Buchungsaufgabe an.
+- **Buchhaltung aktiv:** Der Schalter ist gesperrt, solange die Einrichtung fehlt, die Kontenzuordnung nicht bestätigt ist oder der Betreiber das Einschalten gesperrt hat (Umgebung `ACCOUNTING_ENABLE=0`). Beim Einschalten legt jede Festschreibung und Zahlung eine Buchungsaufgabe an.
 - **Bestand aufbauen:** Bucht die vorhandenen festgeschriebenen Belege und Zahlungen ab dem Buchführungsbeginn nach Beleg- bzw. Zahlungsdatum nach. Das geht nur bei eingeschalteter Buchhaltung, in Schritten und beliebig oft (er legt nur Fehlendes an und bucht nur Offenes). Belege vor dem Beginn werden nie gebucht. Was die Kanzlei schon per DATEV-Export erhalten hat, wird im Journal als bereits übergeben gekennzeichnet.
 - **Jetzt buchen:** Auf der Journalseite verarbeitet der Knopf die offenen Aufgaben sofort; sonst erledigt es der Scheduler-Job `accounting`.
 
@@ -965,6 +988,16 @@ Die Karte **Zeitnähe** zählt zusätzlich Bankumsätze, die älter als zehn Tag
 
 ---
 
+## 6m. Finanzübersicht (`Buchhaltung → Finanzübersicht`)
+
+Diese Seite braucht **keine eingeschaltete Buchhaltung**. Sie rechnet aus Rechnungen, Zahlungen und Belegen:
+- **Einnahmen, Ausgaben, Ergebnis je Monat:** Einnahmen nach Zahlungseingang, Ausgaben nach Belegdatum, beides netto (Kleinunternehmer: Ausgaben brutto).
+- **Umsatzsteuer vorausplanen:** je Voranmeldungszeitraum Umsatzsteuer, Vorsteuer, voraussichtliche Zahlung oder Erstattung und der Abgabetag. Zwischen Ist und Soll schaltest du um; Zeitraum und Dauerfristverlängerung kommen aus Einstellungen → Buchhaltung (sonst vierteljährlich).
+- **EÜR vorbereiten:** was vor dem Abschluss noch offen ist (Belege ohne Betrag, ungeprüft, ohne Steuerangabe oder in Fremdwährung, Entwürfe, unbezahlte Rechnungen), und **vermutlich fehlende Belege**: Lieferanten, die fast jeden Monat eine Rechnung schicken, mit den Monaten, in denen keine da ist.
+- **Größte Lieferanten** des Jahres.
+
+Das ist eine **Schätzung**, keine Anlage EÜR und keine Voranmeldung. Abschreibungen, private Anteile, Bankgebühren, § 13b und Zahlungen ohne Beleg fehlen. „CSV herunterladen“ gibt die Monatstabelle aus.
+
 ## 6l. Anlagen, EÜR, Umsatzsteuer-Werte und ZM (Menü „Buchhaltung“)
 
 Diese Seiten gibt es nur bei eingeschalteter Buchhaltung. **Alles hier ist eine Vorerfassung, verbindlich ist die Buchführung der Kanzlei.** Die Anwendung übermittelt nichts an das Finanzamt; sie liefert Werte, die du mit deinem Steuerberater abgleichst. Jede Ansicht trägt den Hinweis; Jahre, in denen die Buchführung nicht am 1. Januar begann, tragen zusätzlich „unvollständig, nicht zur Abgabe“. Keine Steuerberatung.
@@ -989,6 +1022,7 @@ Je Geschäftsjahr: Voranmeldungszeitraum (monatlich oder vierteljährlich), Daue
 - **Umsatzsteuer:** Zeitraum wählen. Die Seite zeigt die Zeilen und Kennzahlen des Vordrucks USt 1 A 2026: Bemessungsgrundlagen in vollen Euro (abgeschnitten, der Cent-Wert steht darunter, die Rundung ist als „ungeprüft“ markiert), Steuer in Cent, Kennzahl 83 (Rest), Fälligkeit (mit Hinweis, dass Landesfeiertage nicht berücksichtigt sind), Hinweise je Rechnung und die Sondervorauszahlung. Die Umsätze von Kleinunternehmern (Kennzahl 48) stehen dort nicht.
 - **ZM:** Zeilen je USt-IdNr. und Art (L = Lieferung, S = sonstige Leistung) in vollen Euro; Rechnungen ohne gültige USt-IdNr. stehen als Klärposten. Die Schaltfläche „CSV für das Portal“ erzeugt die Importdatei (UTF-8, Komma), sobald nichts zu klären ist und der Meldezeitraum zu Ende ist; die „Prüfansicht“ als CSV gibt es jederzeit. Du lädst die Datei selbst im Portal hoch.
 - **Kurzauswertung:** Einnahmen und Ausgaben je Kategorie und Monat mit Vorjahr und Summe (gleich dem Überschuss der EÜR); keine BWA.
+- **Summen und Salden:** je Konto Vortrag (nur Bestandskonten), Soll, Haben und Saldo. Der Knopf **Journal-Export** lädt das Jahr für die Kanzlei als ZIP: Buchungssätze (Soll an Haben), Journalzeilen, Saldenliste, Kontenplan und eine LIESMICH. Netto und Steuer stehen getrennt; beim Einlesen in DATEV muss die Automatik der Konten aufgehoben werden. Was schon mit dem DATEV-Export übergeben wurde, ist gekennzeichnet.
 - **Als übermittelt markieren:** Nachdem du eine Voranmeldung, ZM oder EÜR selbst abgegeben hast, hältst du die Werte hier fest (erst nach Ende des Zeitraums, mit Bestätigung). Es ist ein Merker, keine Übermittlung. Ändert eine spätere Buchung einen Wert, zeigt die Seite „berichtigte Meldung nötig“ mit der Differenz je Zeile; die Berichtigung markierst du erneut.
 - **Gut zu wissen:** Wird eine bezahlte Buchung ohne Ersatz storniert, erscheint ein Klärposten im Jahr der Zahlung. Die Kennzahlen 45 und 60 sind bei Ist-Versteuerung vorläufig nach dem Rechnungsdatum gemeldet; kläre den Zeitpunkt mit dem Steuerberater. Auch per REST ([API.md](API.md)) und MCP ([MCP.md](MCP.md)).
 

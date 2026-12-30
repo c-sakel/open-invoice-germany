@@ -24,7 +24,7 @@ import type {
 export const ACCOUNTING_DISCLAIMER = "Vorerfassung, verbindlich ist die Buchführung der Kanzlei.";
 
 /** Text neben dem gesperrten Schalter (Umgebungsfreigabe fehlt). */
-export const ENABLE_LOCKED_TEXT = "Einschalten ist erst mit dem Journal-Export möglich.";
+export const ENABLE_LOCKED_TEXT = "Der Betreiber hat das Einschalten der Buchhaltung gesperrt.";
 
 export const GENERIC_ACCOUNTING_ERROR = "Die Aktion ist fehlgeschlagen. Details stehen im Serverprotokoll.";
 
