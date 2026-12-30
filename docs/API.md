@@ -900,12 +900,12 @@ Vorerfassung, verbindlich ist die Buchführung der Kanzlei: jede Berichtsantwort
 
 | Endpunkt | Zweck |
 |---|---|
-| `GET /api/v1/Accounting/Report/Euer?year&formYear` | Einnahmenüberschussrechnung: Zeilen der Anlage EÜR mit Aufriss je Buchung, Summen, Klärposten, Hinweise, `complete`, `valuesSha256`; ohne Tabelle des Formularjahrs Werte je Schlüssel (Code `FORM_YEAR_MISSING` als Hinweis) |
-| `GET /api/v1/Accounting/Report/VatReturn?year&period&formYear` | Werte der Umsatzsteuer-Voranmeldung (`period` `01` bis `12` oder `Q1` bis `Q4`): Kennzahlen, Zeilen mit Formularwert in vollen Euro und Cent, Steuer, Fälligkeit, Hinweise (`ROUNDING_UNVERIFIED`, `IST_TIMING_UNRESOLVED`, `KU_NOT_REPORTED`, …) |
+| `GET /api/v1/Accounting/Report/Euer?year&formYear` | Einnahmenüberschussrechnung: Zeilen der Anlage EÜR mit Aufriss je Buchung, Summen, Klärposten, Hinweise, `complete`, `valuesSha256`; ohne `formYear` gilt das Berichtsjahr, für 2027 der Vordruck 2026 (Hinweis `FORM_YEAR_PENDING`, solange der Vordruck 2027 nicht veröffentlicht ist); ohne Tabelle des Formularjahrs Werte je Schlüssel (Code `FORM_YEAR_MISSING` als Hinweis) |
+| `GET /api/v1/Accounting/Report/VatReturn?year&period&formYear` | Werte der Umsatzsteuer-Voranmeldung (`period` `01` bis `12` oder `Q1` bis `Q4`): Kennzahlen, Zeilen mit Formularwert in vollen Euro und Cent, Steuer, Fälligkeit, Hinweise (`FORM_UNVERIFIED` für 2027: Zeilen noch nicht am Vordruck geprüft, `ROUNDING_UNVERIFIED`, `IST_TIMING_UNRESOLVED`, `KU_NOT_REPORTED`, …) |
 | `GET /api/v1/Accounting/Report/SpecialPrepayment?year&formYear` | Sondervorauszahlung: anzumelden?, festgesetzter Wert, Vorschlag (ein Elftel), Fälligkeit |
 | `GET /api/v1/Accounting/Report/Zm?year&period` | ZM-Werte je USt-IdNr. und Art (`L`, `S`) in vollen Euro, Klärposten (`ZM_VAT_ID_MISSING`), Warnungen (`ZM_MONTHLY_REQUIRED`), Hinweise je Rechnung |
 | `GET /api/v1/Accounting/Report/Zm/csv?year&period` | die Importdatei für das Portal (`text/csv`, UTF-8 ohne BOM, Dateiname `zm-<Jahr>-<Zeitraum>.csv`); mit Klärposten `400`; vor dem Ende des Meldezeitraums und für Kleinunternehmer `409` |
-| `GET /api/v1/Accounting/Report/Summary?year&formYear` | Kurzauswertung: Einnahmen und Ausgaben je Kategorie und Monat, Summe, Vorjahr (keine BWA) |
+| `GET /api/v1/Accounting/Report/Summary?year&formYear` | Kurzauswertung: Einnahmen und Ausgaben je Kategorie und Monat, Summe, Vorjahr (keine BWA); `header.formNote` nennt einen noch nicht veröffentlichten Vordruck |
 | `GET /api/v1/Accounting/Report/Snapshot?kind&year&periodKey` | als übermittelt markierte Meldungen (`kind` `USTVA`, `ZM`, `EUER`, `SVZ`) mit festgehaltenen Werten und Berichtigungskette; nur lesen |
 | `GET /api/v1/Accounting/Report/Deviation?kind&year&periodKey&formYear` | Abweichung der Neuberechnung von der letzten Meldung je Kennzahl, Zeile oder USt-IdNr. („berichtigte Meldung nötig“) |
 | `GET`/`POST /api/v1/Accounting/Report/TenDay` | Vorschläge der 10-Tage-Regel eines Jahres (`year`) bzw. Entscheidung je Geldbuchung (`journalEntryId`, `targetYear`, `dueDate`, `decision` `CONFIRMED` oder `REVOKED`) |
