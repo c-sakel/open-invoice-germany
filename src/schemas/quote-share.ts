@@ -4,7 +4,9 @@
  * Eingabe selbst (Lastenheft 50/55) — kein Bypass ueber Route oder MCP.
  */
 import { z } from "zod";
+import { MAX_TAX_RATES } from "@/lib/tax-rate";
 import { OssCountModeSchema } from "./oss";
+import { taxRateSchema } from "./tax-rate";
 
 /** Automatik nach Online-Annahme eines Angebots. */
 export const OnQuoteAccept = z.enum(["NONE", "ORDER_CONFIRMATION", "INVOICE"]);
@@ -21,12 +23,12 @@ export const kuExternalRevenueSchema = z
   .record(z.string().regex(/^20\d\d$/, "Jahr im Format 20JJ"), z.number().int().min(0).max(2_147_483_647))
   .refine((r) => Object.keys(r).length <= 10, "Hoechstens 10 Jahre");
 
-// Phase 12c, §33 — org-eigene Liste erlaubter Steuersaetze (ganze Prozentwerte, 1..10
-// Eintraege). KEIN `.transform` (Ruling): ein ZodPipe wird von `partialInputShape`
+// Phase 12c, §33 — org-eigene Liste erlaubter Steuersaetze (Prozentwerte mit hoechstens
+// zwei Nachkommastellen, 1..30 Eintraege). KEIN `.transform` (Ruling): ein ZodPipe wird von `partialInputShape`
 // (src/mcp/tools/partial-input.ts, unwrappt nur ZodDefault) und zod-to-openapi nur
 // unsauber abgebildet. Sortierung/Deduplizierung uebernimmt normalizeTaxRates,
 // aufgerufen in saveDocumentSettings.
-export const taxRatesSchema = z.array(z.number().int().min(0).max(100)).min(1).max(10);
+export const taxRatesSchema = z.array(taxRateSchema).min(1).max(MAX_TAX_RATES, `Höchstens ${MAX_TAX_RATES} Steuersätze`);
 
 /** Dedupliziert und sortiert aufsteigend — reine Funktion, kein Zod-Transform (s. o.). */
 export function normalizeTaxRates(rates: readonly number[]): number[] {
@@ -74,8 +76,7 @@ export const documentSettingsInputSchema = z.object({
   recurringAutoFinalizeDefault: z.boolean().default(false),
   /** Default fuer RecurringInvoice.autoSend bei neuen Dauerauftraegen. */
   recurringAutoSendDefault: z.boolean().default(false),
-  // Phase 12c, §33 — nur ganze Prozentwerte; alle taxRate-Spalten sind Int und die
-  // Rechenkette arbeitet mit net * rate / 100.
+  // Phase 12c, §33 — Prozentwerte mit hoechstens zwei Nachkommastellen (z. B. 25.5 fuer Finnland).
   taxRates: taxRatesSchema.default([19, 7, 0]),
   /**
    * Phase 16b: Kursquelle fuer Fremdwaehrungsbelege (§ 16 Abs. 6 UStG). `BMF_MONTHLY` = amtlicher

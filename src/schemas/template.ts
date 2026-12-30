@@ -8,7 +8,7 @@
  * nachtrag.md), niemals nur einmal beim Schreiben vertraut.
  */
 import { z } from "zod";
-import { TaxScheme, invoiceLineDerivableSchema, resolveLineCategories } from "@/schemas";
+import { DocLanguageSchema, TaxScheme, invoiceLineDerivableSchema, resolveLineCategories } from "@/schemas";
 import { TagDocType } from "@/schemas/tag";
 
 // Dieselben Grenzen wie documentAdjustmentFields/skontoFields (src/schemas/index.ts,
@@ -24,6 +24,9 @@ export const documentTemplatePayloadSchema = z
     customerId: z.string().min(1).optional(),
     currency: z.string().length(3).optional(),
     taxScheme: TaxScheme.optional(),
+    /** Sprache der gespeicherten Texte; ohne Angabe gilt die Sprache des Kunden. */
+    language: DocLanguageSchema.optional(),
+    consumerRetentionHint: z.boolean().optional(),
     subject: z.string().max(200).optional(),
     headerText: z.string().max(5000).optional(),
     footerText: z.string().max(5000).optional(),

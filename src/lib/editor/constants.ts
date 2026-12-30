@@ -8,6 +8,7 @@
 import { TaxScheme as TaxSchemeSchema, type TaxScheme, type TaxCategory } from "@/schemas";
 import type { DocLanguage } from "@/lib/i18n/doc/types";
 import { defaultCategoryForScheme } from "@/lib/tax";
+import { formatTaxPercent } from "@/lib/tax-rate";
 import { SCHEME_NOTICE as MANDATORY_SCHEME_NOTICE, SCHEME_NOTICE_BY_LANG } from "@/domain/invoice/mandatory";
 
 export type EditorMode = "INVOICE" | "DOCUMENT" | "DELIVERY_NOTE";
@@ -27,13 +28,22 @@ export const PRODUCT_OPTIONS_LIMIT = 50;
 
 export const FALLBACK_TAX_RATES: readonly number[] = [19, 7, 0];
 
+/**
+ * Vorbelegung neuer Positionen und Artikel: der Regelsatz 19 %, sofern freigegeben, sonst der hoechste freigegebene
+ * Satz. Nicht einfach der hoechste: mit eingetragenen EU-Saetzen (z. B. 27 %) waere das fast immer falsch.
+ */
+export function defaultTaxRate(rates: readonly number[]): number {
+  const list = rates.length > 0 ? rates : FALLBACK_TAX_RATES;
+  return list.includes(19) ? 19 : Math.max(...list);
+}
+
 export function taxRateOptions(rates: readonly number[]): { value: number; label: string }[] {
   const source = rates.length > 0 ? rates : FALLBACK_TAX_RATES;
   // M4 (Fix-Welle 12c): `assertAllowedTaxRates` laesst 0 % IMMER zu (Gliederungszeilen,
   // Nullsatz-Schemata — tax-rates.ts:41) und `LineRow` setzt bei `taxDisabled` den Wert
   // hart auf 0. Nimmt eine Organisation 0 aus ihrer eigenen Liste heraus, fehlte bislang
   // die passende <option>, der Browser zeigte dann die erste Option statt 0 an.
-  return [...new Set([...source, 0])].sort((a, b) => b - a).map((value) => ({ value, label: `${value}%` }));
+  return [...new Set([...source, 0])].sort((a, b) => b - a).map((value) => ({ value, label: formatTaxPercent(value) }));
 }
 
 // UN/ECE Rec 20 Einheiten-Codes (Teilmenge, siehe Hinweistext in

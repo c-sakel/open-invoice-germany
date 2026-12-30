@@ -11,6 +11,7 @@ import { loadPrintSettings, effectivePrintOptions } from "@/domain/settings/prin
 import { printOptionsOverrideSchema } from "@/schemas";
 import { listLayouts } from "@/lib/pdf/layouts/registry";
 import { fromPrice } from "@/lib/editor/parse";
+import { EDITOR_PRODUCT_SELECT } from "@/domain/product/lookup";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,7 @@ export default async function BearbeitenPage({ params }: { params: Promise<{ id:
     loadEditorCustomerBootstrap(org.id, q.customerId, true),
     dbInternal.product.findMany({
       where: { orgId: org.id, isArchived: false },
-      select: { id: true, name: true, unit: true, netPriceCents: true, priceIncludesTax: true, taxRate: true, articleNumber: true },
+      select: EDITOR_PRODUCT_SELECT,
       orderBy: { name: "asc" },
       take: PRODUCT_OPTIONS_LIMIT,
     }),

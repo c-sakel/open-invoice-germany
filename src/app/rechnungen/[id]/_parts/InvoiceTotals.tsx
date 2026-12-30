@@ -1,5 +1,6 @@
 // src/app/rechnungen/[id]/_parts/InvoiceTotals.tsx
 import { formatCents } from "@/lib/money";
+import { formatTaxPercent } from "@/lib/tax-rate";
 import { deDate, type DeductionSummary, type TaxBreakdownRow } from "./invoice-view-model";
 
 /** Summenblock einer Rechnung (Phase 11d, Task 3) — unveraendert aus der frueheren
@@ -63,10 +64,10 @@ export function InvoiceTotals({
         </div>
       )}
       {breakdown
-        .filter((b) => b.taxCents > 0)
+        .filter((b) => b.taxCents !== 0)
         .map((b) => (
           <div key={b.taxRate} className="flex justify-between text-ink-soft">
-            <span>zzgl. {b.taxRate}% USt</span>
+            <span>zzgl. {formatTaxPercent(b.taxRate)} USt</span>
             <span className="tabular">{formatCents(b.taxCents, currency)}</span>
           </div>
         ))}

@@ -7,6 +7,7 @@ import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-sessio
 import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
 import { organizationSchema, customerSchema, productSchema, type CustomerInput } from "@/schemas";
 import { parseEuroToCents } from "@/lib/money";
+import { parseTaxRateInput } from "@/lib/tax-rate";
 import { syncSmallBusiness } from "@/lib/small-business";
 import { archiveCustomer as archiveCustomerDomain } from "@/domain/customer/archive";
 import { createCustomer, CustomerValidationError } from "@/domain/customer/save";
@@ -255,7 +256,8 @@ export async function saveProduct(_prev: ActionResult, fd: FormData): Promise<Ac
   } catch {
     return { ok: false, error: "Ungültiger Preis (z. B. 1.234,56 oder 1234.56)." };
   }
-  const taxRate = Number(str(fd, "taxRate") ?? "19");
+  const taxRate = parseTaxRateInput(str(fd, "taxRate") ?? "19");
+  if (taxRate === null) return { ok: false, error: "Ungültiger Steuersatz (0 bis 100, höchstens 2 Nachkommastellen, z. B. 25,5)." };
   const parsed = productSchema.safeParse({
     name: str(fd, "name"),
     description: str(fd, "description"),
@@ -307,7 +309,10 @@ export interface CreateProductInlineInput {
   differential: boolean;
 }
 export type CreateProductInlineResult =
-  | { ok: true; product: { id: string; name: string; unit: string; netPriceCents: number; priceIncludesTax: boolean; taxRate: number } }
+  | {
+      ok: true;
+      product: { id: string; name: string; description: string | null; articleNumber: string | null; unit: string; netPriceCents: number; priceIncludesTax: boolean; taxRate: number };
+    }
   | { ok: false; error: string };
 
 /**
@@ -341,7 +346,18 @@ export async function createProductInline(input: CreateProductInlineInput): Prom
     const org = await requireActionOrg();
     const product = await createProduct(org.id, v);
     revalidatePath("/produkte");
-    return { ok: true, product: { id: product.id, name: product.name, unit: product.unit, netPriceCents: product.netPriceCents, priceIncludesTax: product.priceIncludesTax, taxRate: product.taxRate } };
+    return { ok: true, product: {
+        id: product.id,
+        name: product.name,
+        description: product.description,
+        // Auch die automatisch vergebene Nummer: sonst fehlte sie auf der Position.
+        articleNumber: product.articleNumber,
+        unit: product.unit,
+        netPriceCents: product.netPriceCents,
+        priceIncludesTax: product.priceIncludesTax,
+        taxRate: product.taxRate,
+      },
+    };
   } catch (e) {
     if (e instanceof TaxRateNotAllowedError) return { ok: false, error: e.message };
     console.error("createProductInline:", describeError(e));

@@ -97,6 +97,44 @@ describe("editor/draft", () => {
     s = draftReducer(s, { type: "applyProduct", key: s.lines[0]!.key, product: { id: "p1", name: "Lizenz", unit: "C62", netPriceCents: 24000, taxRate: 19, articleNumber: "LZ-1" } });
     expect(s.lines[0]).toMatchObject({ description: "Lizenz", price: "240,00", unit: "C62", taxRate: 19, articleNumber: "LZ-1", productId: "p1" });
   });
+  describe("applyProduct: Langtext und Steuersatz", () => {
+    const product = { id: "p1", name: "Lizenz", description: "**Umfang**\n- Updates", unit: "C62", netPriceCents: 24000, taxRate: 19, articleNumber: "LZ-1" };
+    const apply = (s: ReturnType<typeof emptyDraft>, p: Partial<Omit<typeof product, "description">> & { description?: string | null } = {}) =>
+      draftReducer(s, { type: "applyProduct", key: s.lines[0]!.key, product: { ...product, ...p } });
+    const patch = (s: ReturnType<typeof emptyDraft>, p: object) => draftReducer(s, { type: "setLine", key: s.lines[0]!.key, patch: p });
+
+    it("uebernimmt die Artikelbeschreibung in den Langtext bis in die Payload", () => {
+      const s = apply(emptyDraft("INVOICE"));
+      expect(s.lines[0]!.descriptionLong).toBe(product.description);
+      expect((toInvoicePayload(s, false).lines as { descriptionLong?: string }[])[0]!.descriptionLong).toBe(product.description);
+    });
+    it("ueberschreibt einen selbst getippten Langtext nicht", () => {
+      const s = apply(patch(emptyDraft("INVOICE"), { descriptionLong: "Eigener Text" }));
+      expect(s.lines[0]).toMatchObject({ description: "Lizenz", descriptionLong: "Eigener Text" });
+    });
+    it("ein anderer Artikel ersetzt den Langtext, einer ohne Beschreibung leert ihn", () => {
+      let s = apply(emptyDraft("INVOICE"));
+      s = apply(s, { id: "p2", name: "Wartung", description: "Monatlich" });
+      expect(s.lines[0]!.descriptionLong).toBe("Monatlich");
+      s = apply(s, { id: "p3", name: "Kabel", description: null });
+      expect(s.lines[0]!.descriptionLong).toBe("");
+    });
+    it("behaelt einen nicht freigegebenen Satz, statt still den hoechsten zu setzen", () => {
+      const eu = emptyDraft("INVOICE", { allowedTaxRates: [17, 19, 25, 27] });
+      expect(eu.lines[0]!.taxRate).toBe(19);
+      expect(apply(eu, { taxRate: 7 }).lines[0]!.taxRate).toBe(7);
+      expect(apply(eu, { taxRate: 0 }).lines[0]!.taxRate).toBe(0);
+    });
+    it("Angebote reichen den Artikel fuer die OSS-Kategorie weiter", () => {
+      const s = { ...apply(emptyDraft("DOCUMENT")), customerId: "c1" };
+      expect((toDocumentPayload(s, false).lines as { productId?: string }[])[0]!.productId).toBe("p1");
+    });
+    it("meldet einen zu langen Langtext vor dem Speichern (Lieferscheine kennen keinen)", () => {
+      const long = "x".repeat(5001);
+      expect(validateDraft(apply(emptyDraft("INVOICE"), { description: long })).join()).toContain("Langtext ist zu lang");
+      expect(validateDraft(apply(emptyDraft("DELIVERY_NOTE"), { description: long })).join()).not.toContain("Langtext");
+    });
+  });
   it("toInvoicePayload ergibt ein gueltiges createInvoiceSchema-Objekt (Neuanlage) und updateInvoiceSchema (Bearbeiten)", () => {
     const s = invoiceDraft();
     const create = createInvoiceSchema.safeParse(toInvoicePayload(s, false));

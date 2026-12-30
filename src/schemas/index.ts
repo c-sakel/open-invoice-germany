@@ -15,6 +15,7 @@ import { CARD_NETWORK_PATTERN, truncatePanInput } from "@/lib/payment-card";
 import { parseRateMicros } from "@/domain/fx/decimal";
 import { DOC_LANGUAGES } from "@/lib/i18n/doc";
 import { OssCategorySchema } from "./oss";
+import { taxRateSchema } from "./tax-rate";
 import { EAS_CODES, validateEndpoint } from "@/lib/einvoice/eas";
 import { MAX_UNIT_PRICE_MILLI_CENTS, milliCentsToCents } from "@/lib/money";
 
@@ -142,7 +143,7 @@ export type TaxCategory = z.infer<typeof TaxCategory>;
 
 // Phase 12c: keine Literal-Union mehr — die zulaessige Menge ist org-abhaengig und wird
 // von assertAllowedTaxRates geprueft, nicht von Zod.
-export const TaxRate = z.number().int().min(0).max(100);
+export const TaxRate = taxRateSchema;
 
 // Positionstyp (Phase 4b) — HEADING/TEXT/SUBTOTAL tragen nie Betraege, gehen nie in
 // Summen, XML oder Steuerberechnung (Lastenheft §8: kein Menge-0-Workaround).
@@ -364,9 +365,16 @@ export const customerSchema = customerFieldsSchema.superRefine((v, ctx) => {
 });
 export type CustomerInput = z.infer<typeof customerSchema>;
 
+/** Obergrenze des Langtexts einer Position; gilt auch fuer die Artikelbeschreibung, die dorthin uebernommen wird. */
+export const LONG_TEXT_MAX = 5000;
+
 export const productSchema = z.object({
   name: z.string().min(1),
-  description: z.string().optional(),
+  description: z
+    .string()
+    .max(LONG_TEXT_MAX, `Beschreibung: höchstens ${LONG_TEXT_MAX} Zeichen`)
+    .optional()
+    .describe("Beschreibung; wird bei der Artikelauswahl im Editor und per productName (MCP) in den Langtext der Position übernommen"),
   // Frei vergebene Artikelnummer (Phase 4b) — wird als Snapshot in Positionen uebernommen,
   // kein Live-Bezug zum Produktstamm.
   articleNumber: z.string().max(60).optional(),
@@ -388,7 +396,7 @@ export const invoiceLineBaseShape = {
     productId: z.string().optional(),
     description: z.string().min(1),
     // Rich-Text-Langbeschreibung (Markdown-Teilmenge, §9) — optionaler Zusatztext zur Position.
-    descriptionLong: z.string().max(5000).optional(),
+    descriptionLong: z.string().max(LONG_TEXT_MAX).optional(),
     // Artikelnummer-Snapshot zum Erfassungszeitpunkt (unabhaengig vom Produktstamm).
     articleNumber: z.string().max(60).optional(),
     quantityMilli: z.number().int(),
@@ -1074,7 +1082,7 @@ export const deliveryNoteLineInputSchema = z.object({
   sourceId: z.string().optional(),
   sourceLineId: z.string().optional(),
   unitNetPriceCents: z.number().int().optional(),
-  taxRate: z.number().int().optional(),
+  taxRate: TaxRate.optional(),
 });
 export const createDeliveryNoteSchema = z.object({
   customerId: z.string().min(1),

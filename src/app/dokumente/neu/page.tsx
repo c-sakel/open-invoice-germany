@@ -8,6 +8,7 @@ import { loadEditorCustomerBootstrap } from "@/domain/customer/lookup";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { listLayouts } from "@/lib/pdf/layouts/registry";
 import { effectiveTaxScheme } from "@/lib/small-business";
+import { EDITOR_PRODUCT_SELECT } from "@/domain/product/lookup";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,7 @@ export default async function NeuesDokumentPage() {
     dbInternal.customer.count({ where: { orgId, isArchived: false } }),
     dbInternal.product.findMany({
       where: { orgId, isArchived: false },
-      select: { id: true, name: true, unit: true, netPriceCents: true, priceIncludesTax: true, taxRate: true, articleNumber: true },
+      select: EDITOR_PRODUCT_SELECT,
       orderBy: { name: "asc" },
       take: PRODUCT_OPTIONS_LIMIT,
     }),

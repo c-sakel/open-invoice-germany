@@ -15,6 +15,7 @@ import path from "node:path";
 import { Readable, type Writable } from "node:stream";
 import { dbInternal } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
+import { formatTaxRate } from "@/lib/tax-rate";
 import { ZipWriter } from "@/lib/zip/writer";
 import { getArchivedInvoiceFile } from "@/domain/invoice/archive-read";
 import { getIncomingFile } from "@/domain/incoming/files";
@@ -97,7 +98,7 @@ const INVOICE_COLUMNS: readonly CsvColumn[] = [
 ];
 const LINE_COLUMNS: readonly CsvColumn[] = [
   t("beleg"), { name: "position", type: "int" }, t("positionsart"), t("artikelnummer"), t("beschreibung"), { name: "menge", type: "quantity" }, t("einheit"),
-  amount("einzelpreis_netto"), { name: "steuersatz", type: "int" }, t("steuerkategorie"), { name: "rabatt_promille", type: "int" }, amount("rabatt_betrag"), amount("zeilensumme_netto"),
+  amount("einzelpreis_netto"), { name: "steuersatz", type: "rate" }, t("steuerkategorie"), { name: "rabatt_promille", type: "int" }, amount("rabatt_betrag"), amount("zeilensumme_netto"),
   // Phase 18f: ungerundeter Einzelpreis (5 Nachkommastellen), leer bei Cent-Preisen; Endspalte, Bestandsspalten unveraendert.
   { name: "einzelpreis_exakt", type: "amount5" },
 ];
@@ -982,7 +983,7 @@ export async function buildAuditExport(
       for (const l of inv.lines) {
         await add("positionen.csv", [
           nr, l.position, l.lineType, l.articleNumber, l.description, formatMilliDe(l.quantityMilli), l.unit, formatCentsDe(l.unitNetPriceCents),
-          l.taxRate, l.taxCategory, l.discountPermille, formatCentsDe(l.discountCents), formatCentsDe(l.lineNetCents),
+          formatTaxRate(l.taxRate), l.taxCategory, l.discountPermille, formatCentsDe(l.discountCents), formatCentsDe(l.lineNetCents),
           l.unitNetPriceMilliCents === null ? null : formatMilliCentsDe(l.unitNetPriceMilliCents),
         ]);
       }

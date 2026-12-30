@@ -63,7 +63,7 @@ Viele Kunden auf einmal: `Kunden → Importieren` (siehe „Export und Import (C
 **Kundenliste und Suche:** Die Liste zeigt 50 Kunden je Seite; unten blätterst du weiter. Das Suchfeld durchsucht Name, Kundennummer, E-Mail, Ort und USt-IdNr. ohne Beachtung der Groß-/Kleinschreibung. Mit `?archiviert=1` (Filter „archiviert“) zeigt die Liste archivierte Kunden; sie tragen das Kennzeichen „archiviert“ am Namen. **Kundenauswahl in Formularen:** Im Belegeditor, beim neuen Abo, in den Listenfiltern (Kunde) und beim Zuordnen eines Lieferanten zu einer Eingangsrechnung tippst du einen Teil von Name, Nummer, E-Mail oder Ort; die Treffer kommen beim Tippen vom Server (höchstens 20). Mit Pfeil runter/hoch wählst du, `Enter` übernimmt, `Esc` schließt, `Pos1`/`Ende` springen an Anfang und Ende. Bei leerem Feld erscheinen zuletzt verwendete Einträge (nur in diesem Browser gespeichert). Eine getroffene Kundenwahl lässt sich über das Kreuz im Feld wieder leeren; neue Kunden aus dem Editor übernehmen die Vorgaben der Einstellungen. Auf dem Handy öffnet sich die Auswahl am unteren Bildrand. Unter SQLite (Solo-Betrieb) unterscheidet die Suche bei Umlauten die Schreibweise, unter PostgreSQL nicht (siehe LIMITATIONEN).
 
 ### Schritt 3 — (optional) Produkte anlegen (`Produkte`)
-Ein Katalog spart Tipparbeit — du kannst Positionen aber auch direkt in der Rechnung eintippen. Eine Produktliste lässt sich per `Produkte → Importieren` als CSV einlesen (siehe „Export und Import (CSV)“ unten).
+Ein Katalog spart Tipparbeit — du kannst Positionen aber auch direkt in der Rechnung eintippen. Die **Beschreibung** eines Artikels erscheint beim Auswählen als Langtext der Position (nicht im Lieferschein), zusammen mit Artikelnummer, Einheit, Preis und Steuersatz. Eine Produktliste lässt sich per `Produkte → Importieren` als CSV einlesen (siehe „Export und Import (CSV)“ unten).
 
 ### Schritt 4 — Rechnung erstellen (`Neue Rechnung`)
 Der Editor ist derselbe für Rechnung, Angebot/AB/Proforma und Lieferschein, läuft einspaltig (ein Block unter dem anderen) und bietet folgende Punkte: Kunde per Suche wählen (oder direkt im Editor über „+ Neuer Kunde" anlegen, ohne die Seite zu verlassen), Steuerschema, **Rechnungsdatum** (leer = Datum der Anlage) und **Leistungsdatum** — ein Haken „entspricht dem Rechnungsdatum" koppelt das Leistungsdatum ans Rechnungsdatum, bis du ihn entfernst, dann bleibt dein zuletzt eingetragenes Leistungsdatum stehen. **„Fällig am"** ist ein gekoppeltes Paar aus Datum **und** Tageszahl: gibst du ein Datum ein, springt die Tageszahl (Abstand zum Rechnungsdatum) automatisch mit, gibst du stattdessen eine Tageszahl ein (z. B. „14"), berechnet sich das Datum daraus. Ein Feld **„Betreff"** erscheint als eigene fette Zeile über dem Kopftext im PDF **und** — sofern gefüllt — als Notiz in der E-Rechnung (XRechnung/ZUGFeRD).
@@ -253,7 +253,7 @@ Spalten Produkte:
 | Artikelnummer | nein | Text, je Organisation eindeutig |
 | Beschreibung | nein | Text |
 | Einheit | nein | Einheit wie in der App, z. B. `Std` |
-| Steuersatz (%) | nein | Ganzzahl 0–100, muss freigegeben sein |
+| Steuersatz (%) | nein | 0–100, höchstens 2 Nachkommastellen, z. B. `19` oder `25,5`; muss freigegeben sein |
 | Steuerkategorie | nein | `S` (Standard), bei den übrigen Kategorien 0 % |
 | Differenzbesteuerung | nein | `ja` / `nein` |
 | OSS-Kategorie | nein | wie im Produktformular |
@@ -660,7 +660,8 @@ White-Label für deine Instanz — unabhängig vom Briefpapier (Abschnitt 6, das
 
 ### Steuersätze (`Einstellungen → Belege`)
 Die Liste der für neue Beleg-Positionen wählbaren Umsatzsteuersätze ist **je Organisation** konfigurierbar:
-- **1 bis 10 Einträge**, jeweils eine **ganze Zahl zwischen 0 und 100** (Prozent). Vorgabe bei einer neuen Organisation: **19, 7, 0**.
+- **1 bis 30 Einträge**, jeweils **0 bis 100 Prozent mit höchstens 2 Nachkommastellen**, z. B. `25,5` für Finnland oder `8,1` für die Schweiz (Komma oder Punkt). Vorgabe bei einer neuen Organisation: **19, 7, 0**.
+- Die Steuer wird je Satz kaufmännisch auf den Cent gerundet: 19,99 € netto zu 25,5 % ergeben 5,10 € Steuer und 25,09 € brutto. Auf dem Beleg steht „25,5 %" (englisch „25.5%").
 - Ein Satz lässt sich **nicht** entfernen, solange nur noch ein einziger übrig bliebe (mindestens ein Satz ist immer nötig).
 - **Bereits ausgestellte Belege behalten ihren Satz**, auch wenn er später aus der Liste entfernt wird (GoBD, § 51) — Editor, Produktformular und Abo-Formular zeigen einen solchen Satz auf einem bestehenden Entwurf/Datensatz zusätzlich als „**19 % (nicht mehr zulässig)**" in der Auswahl an, damit er beim Speichern nicht verloren geht, aber niemand ihn neu auswählen kann.
 - **Teilgutschrift** (`/rechnungen/[id]/teilgutschrift`): die Auswahl bietet zusätzlich zur Org-Liste jeden auf der Original-Rechnung tatsächlich verwendeten Satz als „**geerbt**" an, auch wenn er nicht mehr in der Org-Liste steht — eine Teilgutschrift muss immer zum selben Satz möglich sein wie die Original-Position.

@@ -111,21 +111,6 @@ function isDigits(s: string): boolean {
   return true;
 }
 
-/** "19", "19 %", "7,0" -> Ganzzahl; Nachkommastellen nur als Nullen; sonst null. */
-export function parseTaxRateCell(v: string): number | null {
-  let t = v.trim();
-  if (t.endsWith("%")) t = t.slice(0, -1).trimEnd();
-  if (t.length === 0 || t.length > 8) return null;
-  let sep = t.indexOf(",");
-  if (sep < 0) sep = t.indexOf(".");
-  const intPart = sep < 0 ? t : t.slice(0, sep);
-  const frac = sep < 0 ? "" : t.slice(sep + 1);
-  if (!isDigits(intPart) || intPart.length > 3) return null;
-  if (sep >= 0 && (!isDigits(frac) || frac.replace(/0/g, "") !== "")) return null;
-  const n = Number(intPart);
-  return n >= 0 && n <= 100 ? n : null;
-}
-
 export function parseIntCell(v: string, min: number, max: number): number | null {
   const t = v.trim();
   const neg = t.startsWith("-");

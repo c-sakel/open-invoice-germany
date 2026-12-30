@@ -6,6 +6,7 @@ import { currencyOptions } from "@/lib/currencies";
 import { draftLinesFromInitial, draftLinesToPayload, draftReducer, emptyDraft, type DraftState, type InitialLineLike } from "@/lib/editor/draft";
 import { shouldBlockEnterSubmit } from "@/lib/editor/enter-guard";
 import { computeDraftTotals } from "@/lib/editor/totals";
+import type { ProductOption } from "@/components/editor/ProductPicker";
 import { LineItemsEditor } from "@/components/editor/blocks/LineItemsEditor";
 import { EditorCurrencyContext } from "@/components/editor/currency-context";
 import { formatCents, parseDecimalInput } from "@/lib/money";
@@ -62,14 +63,6 @@ interface TimingConflict {
   nextPeriod: { start: string; end: string } | null;
 }
 
-interface ProductOption {
-  id: string;
-  name: string;
-  unit: string;
-  netPriceCents: number;
-  priceIncludesTax?: boolean;
-  taxRate: number;
-}
 function todayISO(): string {
   return berlinDateKey(new Date());
 }
@@ -188,6 +181,8 @@ export function NewRecurringForm({
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [collectiveBilling, setCollectiveBilling] = useState(initial?.collectiveBilling ?? false);
   const [invoiceHeading, setInvoiceHeading] = useState(initial?.invoiceHeading ?? "");
+  // Hier neu angelegte Artikel bleiben ohne Neuladen in der Auswahl (wie DocumentEditor).
+  const [productList, setProductList] = useState<ProductOption[]>(products);
   const [draft, dispatch] = useReducer(draftReducer, undefined, () =>
     emptyDraft("INVOICE", {
       taxScheme: (initial?.taxScheme ?? defaultTaxScheme) as "REGULAR",
@@ -683,7 +678,7 @@ export function NewRecurringForm({
       </div>
 
       <EditorCurrencyContext.Provider value={draft.currency || defaultCurrency}>
-        <LineItemsEditor draft={draft} dispatch={dispatch} products={products} taxRates={taxRates} mode="INVOICE" totals={totals} recurring />
+        <LineItemsEditor draft={draft} dispatch={dispatch} products={productList} onProductCreated={(p) => setProductList((list) => [...list, p])} taxRates={taxRates} mode="INVOICE" totals={totals} recurring />
       </EditorCurrencyContext.Provider>
 
       <label className="flex flex-col gap-1 text-sm">

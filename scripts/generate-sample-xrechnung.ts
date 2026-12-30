@@ -923,11 +923,26 @@ const bruttoRundungTeilgutschrift = () =>
     lines: [{ description: "Guthabenaufladung", quantityMilli: 1000, unit: "C62", unitNetPriceCents: 87, taxRate: 19, taxCategory: "S" }],
   });
 
+// Steuersatz mit Nachkommastellen (Finnland 25,5 %) neben 19 %, mit Belegrabatt: BT-152/BT-119 als "25.5".
+const satzMitKomma = () =>
+  buildSample({
+    number: "RE-2395-0001",
+    issueDate: new Date("2395-04-10"),
+    dueDate: new Date("2395-05-10"),
+    deliveryDate: new Date("2395-04-05"),
+    adjustments: { discountPermille: 100 },
+    lines: [
+      { description: "Guthabenaufladung", quantityMilli: 1000, unit: "C62", unitNetPriceCents: 1999, taxRate: 25.5, taxCategory: "S" },
+      { description: "Beratung", quantityMilli: 1000, unit: "HUR", unitNetPriceCents: 9500, taxRate: 19, taxCategory: "S" },
+    ],
+  });
+
 // Namensraum aller Beispiele. "base" bleibt die reine Bestandsregression.
 const SAMPLES: Record<string, () => EInvoiceData> = {
   base: () => base,
   "line-discount": lineDiscount,
   "doc-discount-two-rates": docDiscountTwoRates,
+  "satz-mit-komma": satzMitKomma,
   charge,
   "skonto-two-terms": skontoTwoTerms,
   cash,

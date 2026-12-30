@@ -11,6 +11,8 @@
  * gespeichert.
  */
 import { dbInternal } from "@/lib/db";
+import { resolveDocLanguage } from "@/lib/i18n/doc";
+import { parseOss } from "@/domain/product/oss-snapshot";
 import { NotFoundError } from "@/domain/errors";
 import { documentTemplatePayloadSchema, type DocumentTemplatePayload } from "@/schemas/template";
 import type { TagDocType } from "@/schemas/tag";
@@ -31,6 +33,7 @@ async function loadInvoicePayload(orgId: string, docId: string): Promise<SourceP
 
   const payload = documentTemplatePayloadSchema.parse({
     customerId: src.customerId,
+    language: resolveDocLanguage(src.language),
     currency: src.currency,
     taxScheme: src.taxScheme,
     subject: src.subject ?? undefined,
@@ -39,6 +42,7 @@ async function loadInvoicePayload(orgId: string, docId: string): Promise<SourceP
     notes: src.notes ?? undefined,
     paymentTerms: src.paymentTerms ?? undefined,
     paymentMethodId: src.paymentMethodId ?? undefined,
+    consumerRetentionHint: src.consumerRetentionHint || undefined,
     documentDiscountPermille: src.documentDiscountPermille,
     documentDiscountCents: src.documentDiscountCents,
     documentChargePermille: src.documentChargePermille,
@@ -60,6 +64,7 @@ async function loadInvoicePayload(orgId: string, docId: string): Promise<SourceP
       taxCategory: l.taxCategory,
       discountPermille: l.discountPermille,
       discountCents: l.discountCents,
+      ossCategory: parseOss(l.ossCategory),
     })),
   });
   return { payload, kind: null, customerId: src.customerId };
@@ -74,6 +79,7 @@ async function loadQuotePayload(orgId: string, docId: string): Promise<SourcePay
 
   const payload = documentTemplatePayloadSchema.parse({
     customerId: src.customerId,
+    language: resolveDocLanguage(src.language),
     currency: src.currency,
     taxScheme: src.taxScheme,
     subject: src.subject ?? undefined,
@@ -99,6 +105,7 @@ async function loadQuotePayload(orgId: string, docId: string): Promise<SourcePay
       taxCategory: l.taxCategory,
       discountPermille: l.discountPermille,
       discountCents: l.discountCents,
+      ossCategory: parseOss(l.ossCategory),
     })),
   });
   return { payload, kind: src.kind, customerId: src.customerId };
@@ -115,6 +122,7 @@ async function loadDeliveryNotePayload(orgId: string, docId: string): Promise<So
   // discount* — invoiceLineInputSchema vergibt hier die Defaults (ITEM/S/0/0).
   const payload = documentTemplatePayloadSchema.parse({
     customerId: src.customerId,
+    language: resolveDocLanguage(src.language),
     headerText: src.headerText ?? undefined,
     footerText: src.footerText ?? undefined,
     notes: src.notes ?? undefined,

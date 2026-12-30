@@ -7,7 +7,8 @@
  * dann herausgerechnet. Netto gepflegte Produkte behalten umgekehrt ihren Endpreis.
  */
 import type { TaxScheme } from "@/schemas";
-import { MAX_UNIT_PRICE_MILLI_CENTS, milliCentsToCents, mulDivRoundHalfUp, normalizeMilli } from "@/lib/money";
+import { MAX_UNIT_PRICE_MILLI_CENTS, milliCentsToCents, normalizeMilli } from "@/lib/money";
+import { grossOf, netOfGross } from "@/lib/tax-rate";
 
 /** Steuerschema fuer neue Belege. Das Haekchen "Kleinunternehmer" gilt auch, wenn das Standardschema noch auf Regelbesteuerung steht. */
 export function effectiveTaxScheme(org: { smallBusiness?: boolean | null; defaultTaxScheme?: string | null }): TaxScheme {
@@ -35,7 +36,7 @@ export interface ProductPrice {
 
 /** Endpreis des Produkts in Cent (bei Nettopflege Netto plus Steuersatz, kaufmaennisch gerundet). */
 export function productEndPriceCents(p: ProductPrice): number {
-  return p.priceIncludesTax ? p.netPriceCents : mulDivRoundHalfUp(p.netPriceCents, 100 + p.taxRate, 100);
+  return p.priceIncludesTax ? p.netPriceCents : grossOf(p.netPriceCents, p.taxRate);
 }
 
 /**
@@ -47,7 +48,7 @@ export function productPriceForScheme(p: ProductPrice, scheme: string): { unitNe
   if (scheme === "KLEINUNTERNEHMER") return whole(productEndPriceCents(p));
   // § 25a: der Preis ist immer der volle Verkaufspreis, Steuer wird nicht ausgewiesen.
   if (!p.priceIncludesTax || scheme === "DIFFERENZ") return whole(p.netPriceCents);
-  const milli = normalizeMilli(mulDivRoundHalfUp(p.netPriceCents, 100_000, 100 + p.taxRate));
-  if (milli === null || p.netPriceCents < 0 || milli > MAX_UNIT_PRICE_MILLI_CENTS) return whole(mulDivRoundHalfUp(p.netPriceCents, 100, 100 + p.taxRate));
+  const milli = normalizeMilli(netOfGross(p.netPriceCents, p.taxRate, 1000));
+  if (milli === null || p.netPriceCents < 0 || milli > MAX_UNIT_PRICE_MILLI_CENTS) return whole(netOfGross(p.netPriceCents, p.taxRate));
   return { unitNetPriceCents: milliCentsToCents(milli), unitNetPriceMilliCents: milli };
 }

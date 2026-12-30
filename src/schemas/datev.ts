@@ -4,6 +4,7 @@
  * Eine Bestaetigung (`confirmedHash`) ist nie Eingabe, sie entsteht nur serverseitig.
  */
 import { z } from "zod";
+import { isTaxRate } from "@/lib/tax-rate";
 
 const optInt = (min: number, max: number, message: string) =>
   z.number(message).int(message).min(min, message).max(max, message).nullable();
@@ -54,7 +55,7 @@ export function isValidMappingKey(kind: DatevMappingKind, key: string): boolean 
   const parts = key.split("|");
   if (parts.length !== 3) return false;
   const [scheme, category, rate] = parts;
-  return (TAX_SCHEMES as readonly string[]).includes(scheme) && /^[A-Z]{1,2}$/.test(category) && /^(0|[1-9]\d?(\.\d{1,2})?)$/.test(rate);
+  return (TAX_SCHEMES as readonly string[]).includes(scheme) && /^[A-Z]{1,2}$/.test(category) && String(Number(rate)) === rate && isTaxRate(Number(rate));
 }
 
 export const datevMappingRowSchema = z

@@ -4,6 +4,7 @@
  * § 14 Abs. 4 Nr. 8, § 14a UStG) erkennt nur die deutsche Formulierung, und der
  * Rechnungsempfaenger im Inland/Zoll kann sie so nachvollziehen.
  */
+import { formatTaxPercent } from "@/lib/tax-rate";
 import type { DocStrings } from "./types";
 
 const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -68,7 +69,7 @@ export const en: DocStrings = {
       colNetto: "Total price",
       colPosSuffix: ".",
       net: "Total net",
-      taxRow: (rate) => `plus VAT ${rate}%`,
+      taxRow: (rate) => `plus VAT ${formatTaxPercent(rate, "en")}`,
       gross: "Total gross",
       giroCaption: "GiroCode",
     },
@@ -99,7 +100,7 @@ export const en: DocStrings = {
     finalNet: "Total supply (net)",
     finalTotal: "Total supply",
     finalGross: "Total supply (gross)",
-    taxRow: (rate) => `plus ${rate}% VAT`,
+    taxRow: (rate) => `plus ${formatTaxPercent(rate, "en")} VAT`,
     zeroRateRow: (label) => `VAT 0 % (${label})`,
     zeroRateLabel: {
       G: "tax-exempt export",

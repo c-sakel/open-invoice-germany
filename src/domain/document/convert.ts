@@ -104,8 +104,10 @@ export async function convertDocumentToInvoice(orgId: string, documentId: string
     // danach die Org-weite Standard-Zahlungsmethode (Phase 7, `defaultPaymentMethodId`).
     const customer = await tx.customer.findUnique({
       where: { id: q.customerId },
-      select: { defaultPaymentMethodId: true, defaultPaymentTermsDays: true },
+      select: { defaultPaymentMethodId: true, defaultPaymentTermsDays: true, orderReference: true },
     });
+    // Das Angebot kennt keine Lieferadresse: wie bei direkt angelegten Rechnungen gilt die Vorgabe des Kunden.
+    const shipping = await tx.customerAddress.findFirst({ where: { orgId, customerId: q.customerId, type: "SHIPPING", isDefault: true }, select: { id: true } });
     const paymentMethodId = customer?.defaultPaymentMethodId ?? settings.defaultPaymentMethodId ?? undefined;
     const method = paymentMethodId
       ? await tx.paymentMethod.findFirst({ where: { id: paymentMethodId, orgId }, select: { paymentTermsDays: true } })
@@ -130,6 +132,12 @@ export async function convertDocumentToInvoice(orgId: string, documentId: string
         issueDate: now,
         dueDate,
         deliveryDate,
+        // Kopfangaben des Dokuments; `null` heisst "nicht gewaehlt" und bleibt so (wie partial.ts).
+        subject: q.subject,
+        orderNumber: q.customerReference ?? customer?.orderReference,
+        contactPersonId: q.contactPersonId,
+        billingAddressId: q.billingAddressId,
+        shippingAddressId: shipping?.id ?? null,
         notes: q.notes,
         internalNotes: q.internalNotes,
         headerText,
@@ -276,18 +284,24 @@ async function convertToDeliveryNote(orgId: string, input: ConvertDocumentInput,
     // Zeilensperre (17b, W1): serialisiert parallele Lieferscheine aus derselben Quelle unter Postgres (SQLite: No-op).
     await lockRow(tx, fromType === "QUOTE" ? "Quote" : "Invoice", fromId, orgId);
     let sourceLanguage: string | undefined;
+    let contactPersonId: string | undefined;
+    let shippingAddressId: string | undefined;
     if (fromType === "QUOTE") {
-      const src = await tx.quote.findFirst({ where: { id: fromId, orgId }, select: { status: true, validUntil: true, language: true } });
+      const src = await tx.quote.findFirst({ where: { id: fromId, orgId }, select: { status: true, validUntil: true, language: true, contactPersonId: true } });
       if (!src) throw new ConvertError("Dokument nicht gefunden.");
       sourceLanguage = src.language;
+      contactPersonId = src.contactPersonId ?? undefined;
       const eff = effectiveQuoteStatus({ status: src.status, validUntil: src.validUntil }, opts.now);
       if (!QUOTE_TO_DELIVERY_NOTE_STATUSES.has(eff)) {
         throw new ConvertError(`Dokument im Status "${eff}" kann nicht in einen Lieferschein umgewandelt werden.`);
       }
     } else {
-      const src = await tx.invoice.findFirst({ where: { id: fromId, orgId }, select: { status: true, language: true } });
+      const src = await tx.invoice.findFirst({ where: { id: fromId, orgId }, select: { status: true, language: true, contactPersonId: true, shippingAddressId: true, shippingAddress: { select: { type: true } } } });
       if (!src) throw new ConvertError("Rechnung nicht gefunden.");
       sourceLanguage = src.language;
+      contactPersonId = src.contactPersonId ?? undefined;
+      // Eine Rechnung darf an eine Rechnungsadresse liefern, der Lieferschein nicht: dann gilt die Vorgabe des Kunden.
+      if (src.shippingAddress && src.shippingAddress.type !== "BILLING") shippingAddressId = src.shippingAddressId ?? undefined;
       if (src.status === "CANCELLED") {
         throw new ConvertError("Stornierte Rechnung kann nicht in einen Lieferschein umgewandelt werden.");
       }
@@ -324,6 +338,9 @@ async function convertToDeliveryNote(orgId: string, input: ConvertDocumentInput,
       {
         customerId,
         language: resolveDocLanguage(sourceLanguage),
+        // Ohne Angabe an der Quelle greift die Vorgabe des Kunden.
+        contactPersonId,
+        shippingAddressId,
         sourceType: fromType,
         sourceId: fromId,
         deliveryDate: input.deliveryDate,

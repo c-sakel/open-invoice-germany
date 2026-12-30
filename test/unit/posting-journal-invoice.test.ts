@@ -188,6 +188,13 @@ describe.each<[Taxation]>([["SOLL"], ["IST"]])("Rechnungsbuchung (%s)", (taxatio
     expect(invoiceEntry(d, taxation)).toMatchObject({ blocked: true, reasonCode: "MISSING_TAX_ACCOUNT" });
   });
 
+  it("25,5 % ohne Systemkonto blockiert mit lesbarem Satz", () => {
+    const d = doc({ breakdown: [{ taxCategory: "S", taxRate: 25.5, netCents: 1999, taxCents: 510 }] });
+    expect(invoiceEntry(d, taxation)).toMatchObject({ blocked: true, reasonCode: "MISSING_MAPPING" });
+    const plan = planOutgoingDocument(d, journalCtx({}, [{ kind: "REVENUE", key: "REGULAR|S|25.5", account: ACC.rev19, buKey: null }]));
+    expect(journalInvoiceEntry({ doc: d, plan, taxation, accounts })).toMatchObject({ blocked: true, reasonCode: "MISSING_TAX_ACCOUNT", reasonText: "Für den Steuersatz 25,5 % gibt es kein Umsatzsteuerkonto, von Hand buchen" });
+  });
+
   it("fehlendes Steuerkonto der Versteuerungsart blockiert", () => {
     const missing = taxation === "SOLL" ? { VAT_OUT_19: null } : { VAT_OUT_NOT_DUE_19: null };
     const r = journalInvoiceEntry({ doc: doc(), plan: planOutgoingDocument(doc(), journalCtx()), taxation, accounts: skr03Accounts(missing) });

@@ -1,4 +1,5 @@
 import type { IncomingView } from "@/schemas/incoming";
+import { parseTaxRateInput, formatTaxRate } from "@/lib/tax-rate";
 import { formatIncomingMoney, formatIsoDay, sizeLabel } from "./incoming-ui";
 
 type Party = NonNullable<IncomingView["seller"]>;
@@ -19,6 +20,12 @@ function PartyBlock({ title, party }: { title: string; party: Party | null }) {
       {party.contact?.email ? <p className="text-ink-soft break-all">{party.contact.email}</p> : null}
     </div>
   );
+}
+
+/** Satz aus der Datei: "25.5" als "25,5 %"; ganze Saetze und Unlesbares bleiben im Wortlaut. */
+function rateText(raw: string): string {
+  const rate = parseTaxRateInput(raw);
+  return `${rate === null || Number.isInteger(rate) ? raw : formatTaxRate(rate)} %`;
 }
 
 function Fact({ label, value }: { label: string; value: string | null }) {
@@ -108,7 +115,7 @@ export function IncomingInvoiceView({ view, downloadId }: Props) {
                     </td>
                     <td className="py-1 pr-3">{[l.quantity, l.unitCode].filter(Boolean).join(" ") || "–"}</td>
                     <td className="py-1 pr-3">{l.unitPrice ?? "–"}</td>
-                    <td className="py-1 pr-3">{[l.vatCategory, l.vatRate ? `${l.vatRate} %` : null].filter(Boolean).join(" ") || "–"}</td>
+                    <td className="py-1 pr-3">{[l.vatCategory, l.vatRate ? rateText(l.vatRate) : null].filter(Boolean).join(" ") || "–"}</td>
                     <td className="py-1 text-right">{money(l.netCents)}</td>
                   </tr>
                 ))}
@@ -124,7 +131,7 @@ export function IncomingInvoiceView({ view, downloadId }: Props) {
           <ul className="space-y-1">
             {view.taxes.map((x, i) => (
               <li key={i} className="break-words text-ink-soft">
-                {[x.category, x.rate ? `${x.rate} %` : null].filter(Boolean).join(" ") || "–"}: Basis {money(x.basisCents)}, Steuer {money(x.taxCents)}
+                {[x.category, x.rate ? rateText(x.rate) : null].filter(Boolean).join(" ") || "–"}: Basis {money(x.basisCents)}, Steuer {money(x.taxCents)}
                 {x.exemptionReason ? ` — ${x.exemptionReason}` : ""}
               </li>
             ))}

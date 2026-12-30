@@ -12,6 +12,7 @@
  */
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
+import { formatTaxRate } from "@/lib/tax-rate";
 import { loadDocumentSettings } from "@/domain/document/settings";
 
 export class TaxRateNotAllowedError extends Error {
@@ -43,7 +44,7 @@ export async function assertAllowedTaxRates(
   for (const r of opts.existing ?? []) allowed.add(r);
   for (const rate of candidates) {
     if (!allowed.has(rate)) {
-      throw new TaxRateNotAllowedError(`Steuersatz ${rate} % ist für diese Organisation nicht freigegeben (Einstellungen → Belege).`);
+      throw new TaxRateNotAllowedError(`Steuersatz ${formatTaxRate(rate)} % ist für diese Organisation nicht freigegeben (Einstellungen → Belege).`);
     }
   }
 }

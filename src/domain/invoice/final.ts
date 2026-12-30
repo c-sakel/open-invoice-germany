@@ -9,6 +9,7 @@
 import { lockRow } from "@/lib/db-lock";
 import { dbInternal } from "@/lib/db";
 import { withChangeLogRetry } from "@/lib/chain-retry";
+import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { appendChangeLog } from "@/domain/audit";
 import { linkDocuments, listRelations } from "@/domain/relations";
 import { createDraftInvoiceWithinTx } from "@/domain/invoice/create";
@@ -79,6 +80,9 @@ export async function createFinalInvoice(orgId: string, rawInput: unknown, opts:
       type: "FINAL",
       taxScheme: quote.taxScheme as CreateInvoiceInput["taxScheme"],
       currency: quote.currency,
+      language: resolveDocLanguage(quote.language),
+      subject: quote.subject ?? undefined,
+      orderNumber: quote.customerReference ?? undefined,
       // Leistungszeitpunkt (§14 Abs.4 Nr.6): Quote fuehrt kein eigenes Lieferdatum —
       // Ersatzweise das Anlagedatum (analog createPartialInvoice/createDownpaymentInvoice).
       deliveryDate: now,

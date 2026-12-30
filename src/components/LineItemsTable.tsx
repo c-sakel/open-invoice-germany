@@ -15,6 +15,7 @@ import { computeSubtotals, type LineForSubtotal } from "@/domain/document/lines"
 import { formatCents, formatQuantity, formatUnitPrice } from "@/lib/money";
 import { unitLabel } from "@/lib/units";
 import { docLocale, formatDocMoney, type DocLanguage, type DocStrings } from "@/lib/i18n/doc";
+import { formatTaxPercent } from "@/lib/tax-rate";
 
 /** Spaltenbeschriftung; Default ist die bisherige deutsche Beschriftung. */
 export type LineItemsTableLabels = Pick<DocStrings["columns"], "description" | "articleNumber" | "quantity" | "unitPrice" | "vat" | "net" | "amount">;
@@ -146,7 +147,7 @@ export function LineItemsTable({
                   {l.variableQuantityText ?? `${qty(l.quantityMilli)} ${unitLabel(l.unit, lang ?? "de")}`}
                 </td>
                 <td className="tabular px-4 py-2 text-right">{unitPrice(l)}</td>
-                {!hideTax && <td className="tabular px-4 py-2 text-right">{l.taxRate}%</td>}
+                {!hideTax && <td className="tabular px-4 py-2 text-right">{formatTaxPercent(l.taxRate)}</td>}
                 <td className="tabular px-4 py-2 text-right">{l.variableQuantityText ? "–" : money(l.lineNetCents)}</td>
               </tr>
             );

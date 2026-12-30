@@ -34,7 +34,7 @@ export const productSchema = z.object({
   unit: z.string(),
   netPriceCents: z.number().int().describe("Preis je Einheit in Cent; netto, bei priceIncludesTax der Endpreis"),
   priceIncludesTax: z.boolean().describe("true: netPriceCents ist der Endpreis (Kleinunternehmer § 19 UStG)"),
-  taxRate: z.number().int(),
+  taxRate: z.number().describe("Steuersatz in Prozent, bis zu 2 Nachkommastellen (z. B. 25.5)"),
   taxCategory: z.string(),
   differential: z.boolean(),
   ossCategory: z.string(),

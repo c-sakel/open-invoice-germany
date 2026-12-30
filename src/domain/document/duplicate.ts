@@ -5,6 +5,7 @@
  */
 import { dbInternal } from "@/lib/db";
 import { computeTaxBreakdown } from "@/lib/tax";
+import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { appendChangeLog } from "@/domain/audit";
 import { logActivity } from "@/domain/activity/log";
 import { linkDocuments } from "@/domain/relations";
@@ -113,6 +114,9 @@ async function duplicateDeliveryNote(orgId: string, id: string, actor: string, n
         showTax: src.showTax,
         showArticleNumber: src.showArticleNumber,
         showDescription: src.showDescription,
+        showDeliveryAddress: src.showDeliveryAddress,
+        contactPersonId: src.contactPersonId,
+        shippingAddressId: src.shippingAddressId,
         notes: src.notes,
         internalNotes: src.internalNotes,
         headerText: src.headerText,
@@ -173,11 +177,20 @@ async function duplicateInvoice(orgId: string, id: string, actor: string, now: D
       type: src.type as CreateInvoiceInput["type"],
       taxScheme: src.taxScheme as CreateInvoiceInput["taxScheme"],
       currency: src.currency,
+      language: resolveDocLanguage(src.language),
       issueDate: now,
       deliveryDate: src.deliveryDate ?? undefined,
       deliveryStart: src.deliveryStart ?? undefined,
       deliveryEnd: src.deliveryEnd ?? undefined,
       buyerReference: src.buyerReference ?? undefined,
+      subject: src.subject ?? undefined,
+      orderNumber: src.orderNumber ?? undefined,
+      internalReference: src.internalReference ?? undefined,
+      // `null` direkt weitergeben: sonst wuerde die Kundenvorgabe eine bewusst leere Auswahl fuellen.
+      contactPersonId: src.contactPersonId,
+      billingAddressId: src.billingAddressId,
+      shippingAddressId: src.shippingAddressId,
+      consumerRetentionHint: src.consumerRetentionHint,
       notes: src.notes ?? undefined,
       paymentTerms: src.paymentTerms ?? undefined,
       headerText: src.headerText ?? undefined,
@@ -195,6 +208,7 @@ async function duplicateInvoice(orgId: string, id: string, actor: string, now: D
       paymentMethodId: src.paymentMethodId ?? undefined,
       lines: src.lines.map((l) => ({
         lineType: l.lineType as CreateInvoiceInput["lines"][number]["lineType"],
+        productId: l.productId ?? undefined,
         description: l.description,
         descriptionLong: l.descriptionLong ?? undefined,
         articleNumber: l.articleNumber ?? undefined,
