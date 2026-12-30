@@ -7,7 +7,10 @@
  * 2. Steueraufteilung aus E-Rechnung bzw. Auslesen je Satz: 19 -> VST19, 7 -> VST7, 0 -> VST0; E-Rechnung Kategorie AE ->
  *    RC13B_EU bei USt-IdNr. eines anderen EU-Staats, sonst RC13B_OTHER; K -> IGE19 (IGE7 nur bei Satz 7). Kategorie dabei
  *    immer `SONSTIGER_AUFWAND` (keine Branchen-Kategorie raten).
- * 3. Ohne Daten: eine Zeile über das Brutto mit VST19 zurückgerechnet.
+ *    Ohne Steuerkategorie (ausgelesenes PDF, Erfassung von Hand) weist ein Satz von 0 % bei einem Lieferanten im Ausland auf
+ *    § 13b hin (EU -> RC13B_EU, Drittland -> RC13B_OTHER); ein fremder Steuersatz eines Lieferanten im Ausland ist keine
+ *    deutsche Vorsteuer -> NO_VST über das Brutto.
+ * 3. Ohne Daten: eine Zeile über das Brutto mit VST19 zurückgerechnet, bei einem Lieferanten im Ausland § 13b.
  * Bewirtung (`BEWIRTUNG_ABZ`) wird in 70 % abzugsfähig / 30 % nicht abzugsfähig geteilt, Summen exakt.
  */
 import { mulDivRoundHalfUp } from "@/lib/money";
@@ -79,13 +82,25 @@ export function isForeignEuVatId(vatId: string | null): boolean {
   return prefix !== "DE" && EU_VAT_PREFIXES.has(prefix);
 }
 
+/** Präfixe von Lieferanten im Drittland: Großbritannien, Schweiz, Norwegen und das EU-Verfahren für Drittlandsunternehmer („EU…“). */
+const THIRD_COUNTRY_PREFIXES = /^(GB|CHE|NO|EU)\d/;
+
+/** § 13b-Schlüssel nach der USt-IdNr. eines Lieferanten im Ausland; deutsch oder unbekannt: null. */
+function foreignSupplierCode(vatId: string | null): "RC13B_EU" | "RC13B_OTHER" | null {
+  if (vatId === null) return null;
+  if (isForeignEuVatId(vatId)) return "RC13B_EU";
+  return THIRD_COUNTRY_PREFIXES.test(vatId.replace(/[^A-Za-z0-9]/g, "").toUpperCase()) ? "RC13B_OTHER" : null;
+}
+
 /** Steuerschlüssel aus einer Steuerzeile der E-Rechnung bzw. des Auslesens. */
 export function taxCodeForRate(rateBasisPoints: number, category: string | null | undefined, supplierVatId: string | null): TaxCodeValue {
   const cat = (category ?? "").trim().toUpperCase();
   if (cat === "AE") return isForeignEuVatId(supplierVatId) ? "RC13B_EU" : "RC13B_OTHER";
   if (cat === "K") return rateBasisPoints === 700 ? "IGE7" : "IGE19";
   if (rateBasisPoints === 700) return "VST7";
-  if (rateBasisPoints === 0) return "VST0";
+  const foreign = foreignSupplierCode(supplierVatId);
+  if (rateBasisPoints === 0) return cat === "" && foreign !== null ? foreign : "VST0";
+  if (rateBasisPoints !== 1900 && foreign !== null) return "NO_VST";
   return "VST19";
 }
 
@@ -174,15 +189,24 @@ export function suggestAllocations(input: SuggestAllocationsInput): SuggestedAll
     const gross = input.doc.grossCents;
     if (historyMain !== null) lines = [lineFromGross(historyMain.categoryKey, historyMain.code, gross)];
     else {
-      // (3) Ohne Daten: eine Zeile Brutto mit VST19 zurückgerechnet.
-      const vst19 = taxCodeByValue("VST19");
-      if (vst19 === null) throw new AccountingError("VALIDATION");
-      lines = [lineFromGross(FALLBACK_CATEGORY_KEY, vst19, gross)];
+      // (3) Ohne Daten: eine Zeile Brutto mit VST19 zurückgerechnet, Lieferant im Ausland: § 13b.
+      const fallback = taxCodeByValue(foreignSupplierCode(input.doc.supplierVatId) ?? "VST19");
+      if (fallback === null) throw new AccountingError("VALIDATION");
+      lines = [lineFromGross(FALLBACK_CATEGORY_KEY, fallback, gross)];
     }
   } else {
     lines = [];
   }
   return lines.flatMap((l) => splitEntertainment(l));
+}
+
+/**
+ * Hinweis „§ 13b fehlt“: die E-Rechnung weist die Steuerschuld des Empfängers aus (Kategorie AE), aber keine Zeile der
+ * Kontierung bucht Steuer nach § 13b. Die Summe stimmt dann trotzdem (0 % Steuer im Beleg). Nur Hinweis, kein Fehler.
+ */
+export function reverseChargeHint(lines: readonly { taxCode: string }[], taxes: readonly SuggestionTaxLine[] | null): "REVERSE_CHARGE_MISSING" | null {
+  if (lines.length === 0 || !(taxes ?? []).some((t) => (t.category ?? "").trim().toUpperCase() === "AE")) return null;
+  return lines.some((l) => taxCodeByValue(l.taxCode)?.reverseCharge === true) ? null : "REVERSE_CHARGE_MISSING";
 }
 
 /** Kontierungszeile für den Vergleich mit der Steueraufteilung (Steuer = gespeicherte Steuer der Zeile). */

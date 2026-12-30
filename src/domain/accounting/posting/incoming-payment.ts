@@ -87,6 +87,8 @@ interface BookedGroup {
   /** § 13b/ig. Erwerb: Konten des Paars und Steuer. */
   pairOut: number | null;
   pairIn: number | null;
+  /** Kennzahl der Soll-Seite des Paars (null: Kleinunternehmer ohne Vorsteuerabzug). */
+  pairInKz: string | null;
   pairCents: number;
 }
 
@@ -131,6 +133,7 @@ function parseBooking(booking: IncomingBookingRef, dir: 1 | -1): ParsedBooking {
           inputCents: 0,
           pairOut: null,
           pairIn: null,
+          pairInKz: null,
           pairCents: 0,
         };
         groups.set(key, g);
@@ -146,15 +149,17 @@ function parseBooking(booking: IncomingBookingRef, dir: 1 | -1): ParsedBooking {
       const key = `-|-|${code.code}`;
       g = groups.get(key) ?? null;
       if (g === null) {
-        g = { code, expense: null, expenseCents: 0, inputAccount: null, inputCents: 0, pairOut: null, pairIn: null, pairCents: 0 };
+        g = { code, expense: null, expenseCents: 0, inputAccount: null, inputCents: 0, pairOut: null, pairIn: null, pairInKz: null, pairCents: 0 };
         groups.set(key, g);
       }
       current = g;
     }
     const isInput = code.vatKzInput !== null && l.vatKz === String(code.vatKzInput);
     if (isSelfAssessed(code)) {
-      if (isInput) g.pairIn = sameOrSet(g.pairIn, l.accountNumber);
-      else {
+      if (l.vatKz !== kzText(code.vatKzBase)) {
+        g.pairIn = sameOrSet(g.pairIn, l.accountNumber);
+        g.pairInKz = l.vatKz;
+      } else {
         g.pairOut = sameOrSet(g.pairOut, l.accountNumber);
         g.pairCents -= v; // Umsatzsteuer steht im Haben
       }
@@ -188,6 +193,7 @@ interface InputBucket {
 interface PairBucket {
   out: number;
   in: number;
+  inKz: string | null;
   code: TaxCode;
   members: BookedGroup[];
   target: number;
@@ -244,7 +250,7 @@ function skontoLines(parsed: ParsedBooking, settling: readonly IncomingBookedLin
         const prior = settling.filter((l) => l.categoryKey === null && l.accountNumber === out && l.taxCode === g.code.code).reduce((s, l) => s + debitSigned(l), 0);
         const priorIn = settling.filter((l) => l.categoryKey === null && l.accountNumber === inAccount && l.taxCode === g.code.code).reduce((s, l) => s + creditSigned(l), 0);
         if (priorIn !== prior) fail("VALIDATION");
-        b = { out, in: inAccount, code: g.code, members: [], target: 0, prior, targetBase: 0, priorBase: 0 };
+        b = { out, in: inAccount, inKz: g.pairInKz, code: g.code, members: [], target: 0, prior, targetBase: 0, priorBase: 0 };
         pairBuckets.set(k, b);
       }
       b.members.push(g);
@@ -305,7 +311,7 @@ function skontoLines(parsed: ParsedBooking, settling: readonly IncomingBookedLin
     if (delta !== 0) {
       lines.push(
         signedLine(delta, false, { accountNumber: b.out, taxCode: b.code.code, vatKz: baseKz, vatBaseCents: -baseDelta, settlesEntryId: settles }),
-        signedLine(delta, true, { accountNumber: b.in, taxCode: b.code.code, vatKz: kzText(b.code.vatKzInput), settlesEntryId: settles }),
+        signedLine(delta, true, { accountNumber: b.in, taxCode: b.code.code, vatKz: b.inKz, settlesEntryId: settles }),
       );
       continue;
     }

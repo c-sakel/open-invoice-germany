@@ -260,10 +260,10 @@ export const TAX_CODE_LABEL: Readonly<Record<TaxCodeValue, string>> = {
   EUST: "Einfuhrumsatzsteuer (Betrag laut Bescheid)",
 };
 
-/** Steuerschlüssel für eine Handbuchung: Einnahme (IN) braucht Ausgangsschlüssel, Ausgabe (OUT) Eingangsschlüssel; § 13b, ig. Erwerb und EUSt nur über den Eingangsbeleg. */
+/** Steuerschlüssel für eine Handbuchung: Einnahme (IN) braucht Ausgangsschlüssel, Ausgabe (OUT) Eingangsschlüssel (auch § 13b und ig. Erwerb: gezahlter Betrag = Netto); EUSt nur über den Eingangsbeleg. */
 export function taxCodesForFlow(flow: "IN" | "OUT"): TaxCode[] {
   const side = flow === "OUT" ? "IN" : "OUT";
-  return TAX_CODE_LIST.filter((t) => t.side === side && t.counterAccountKey === null && !t.directAmount);
+  return TAX_CODE_LIST.filter((t) => t.side === side && !t.directAmount);
 }
 
 /** Meldung zu einem Buchhaltungsfehler: feste Texte; nur die Zähler der offenen Aufgaben und die Änderung der Vorschau werden aus den festen Kennungen übernommen. */

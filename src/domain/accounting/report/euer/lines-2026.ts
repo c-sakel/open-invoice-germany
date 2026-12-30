@@ -170,6 +170,9 @@ export function resolveEuerLine(input: EuerLineInput): EuerLineResolution {
     return { status: "NEUTRAL", reason: "Konto ohne EÜR-Schlüssel und ohne Erfolgswirkung" };
   }
   const code = taxCode === null ? null : taxCodeByValue(taxCode);
+  // Kleinunternehmer: die nicht abziehbare Steuer nach § 13b/ig. Erwerb steht als Steuerzeile (ohne Kategorie) auf dem
+  // Aufwandskonto. Auch sie fliesst erst mit der Zahlung an das Finanzamt ab (Zeile 59), sonst zählte sie doppelt.
+  if (accountKind === "EXPENSE" && categoryKey === null && code !== null && SELF_ASSESSED.has(code.code)) return { status: "NEUTRAL", reason: SELF_ASSESSED_REASON };
 
   switch (euerKey) {
     case "BE_UMSATZ_STPFL":

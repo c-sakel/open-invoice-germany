@@ -22,6 +22,8 @@ export interface CashEntryInput {
   /** Geldkonto der Kasse (Kontonummer). */
   cashAccount: number;
   accounts: readonly ManualAccount[];
+  /** Kleinunternehmer (§ 19 UStG): § 13b/ig. Erwerb ohne Vorsteuerabzug. */
+  smallBusiness?: boolean;
   cashEntryId: string;
   text: string;
 }
@@ -34,7 +36,7 @@ export function planCashEntry(input: CashEntryInput): JournalEntryDraft {
   const lines = planCategoryLines(
     { category: input.category, flow: input.direction, grossCents: input.amountCents, moneyAccountNumber: input.cashAccount, taxCode: input.taxCode },
     input.accounts,
-    { flowMismatchCode: "BANK_DIRECTION_MISMATCH", bankRules: true },
+    { flowMismatchCode: "BANK_DIRECTION_MISMATCH", bankRules: true, smallBusiness: input.smallBusiness === true },
   );
   return { origin: "CASH", originId: id, documentDate: day, bookingDate: day, text: journalText(input.text), lines };
 }

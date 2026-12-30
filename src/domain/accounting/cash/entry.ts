@@ -127,7 +127,7 @@ export interface BookedCashEntry {
 
 /** Bucht einen Kategorie-/Differenz-Eintrag: Plan, Bestandsprüfung, Journal, Nummer, Eintrag, ChangeLog. */
 export async function bookCashEntryWithinTx(tx: Tx, p: BookCashEntryParams): Promise<BookedCashEntry> {
-  const { categories, accounts } = await loadCategoryContext(tx, p.orgId);
+  const { categories, accounts, smallBusiness } = await loadCategoryContext(tx, p.orgId);
   const found = categories.find((c) => c.key === p.categoryKey);
   // Eine Kassendifferenz ist nicht steuerbar: nie Steuerschlüssel, nie Kennzahl, unabhängig vom Standard der Kategorie.
   const category = p.kind === "COUNT_DIFF" && found !== undefined ? { ...found, defaultTaxCode: null } : found;
@@ -139,6 +139,7 @@ export async function bookCashEntryWithinTx(tx: Tx, p: BookCashEntryParams): Pro
     ...(p.taxCode !== undefined && p.kind !== "COUNT_DIFF" ? { taxCode: p.taxCode } : {}),
     cashAccount: p.book.accountNumber,
     accounts,
+    smallBusiness,
     cashEntryId: p.id,
     text: p.text,
   });
