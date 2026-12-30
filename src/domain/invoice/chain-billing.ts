@@ -11,7 +11,7 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { lockRow } from "@/lib/db-lock";
 import { chunkIds, collectByIdSet } from "@/lib/id-filter";
-import { formatQuantity, MILLI, roundHalfUp } from "@/lib/money";
+import { formatQuantity, MILLI, mulDivRoundHalfUp, roundHalfUp } from "@/lib/money";
 import { isShareLine } from "@/domain/invoice/share-label";
 import { FINALIZED_INVOICE_STATUSES, invoiceLabel } from "@/domain/invoice/quote-billing";
 
@@ -361,6 +361,35 @@ function overrun(claims: readonly Claim[], mine: Claim, services: ServiceMap): {
   return u.valueCents > services.totalCents + u.contributions ? { valueCents: u.valueCents } : null;
 }
 
+/**
+ * Positionen, fuer die diese Teilrechnung mehr verlangt als vereinbart: Netto der verknuepften Positionen nach Belegrabatt
+ * und -aufschlag gegen den Wert derselben Menge im Beleg. Ein im Lieferschein gesetzter hoeherer Preis gilt als vereinbart.
+ */
+function priceExcess(doc: ChainDoc, invoiceId: string): { names: string[]; billedCents: number; agreedCents: number } | null {
+  const note = doc.notePartials.find((p) => p.invoice.id === invoiceId);
+  const invoice = note?.invoice ?? doc.partials.find((i) => i.id === invoiceId);
+  if (!invoice) return null;
+  const ownLines = new Map(doc.lines.map((l) => [l.id, l]));
+  const noteLines = new Map((note?.noteLines ?? []).map((l) => [l.id, l]));
+  const adjusted = (cents: number, netTotalCents: number, lineTotalCents: number): number =>
+    lineTotalCents > 0 ? mulDivRoundHalfUp(cents, netTotalCents, lineTotalCents) : cents;
+  const invoiceLineTotal = invoice.lines.reduce((s, l) => s + l.lineNetCents, 0);
+  const docLineTotal = doc.lines.reduce((s, l) => s + l.lineNetCents, 0);
+  const rows = invoice.lines.flatMap((l) => {
+    const noteLine = noteLines.get(l.sourceLineId ?? "");
+    const line = ownLines.get((note ? noteLine?.sourceLineId : l.sourceLineId) ?? "");
+    if (!line) return [];
+    const agreed = adjusted(valueOf(line, l.quantityMilli), note ? docLineTotal : doc.netTotalCents, docLineTotal);
+    const viaNote = roundHalfUp((l.quantityMilli * (noteLine?.unitNetPriceCents ?? 0)) / MILLI);
+    return [{ name: line.description, billedCents: adjusted(l.lineNetCents, invoice.netTotalCents, invoiceLineTotal), agreedCents: Math.max(agreed, viaNote) }];
+  });
+  const billedCents = rows.reduce((s, r) => s + r.billedCents, 0);
+  const agreedCents = rows.reduce((s, r) => s + r.agreedCents, 0);
+  // Je Position 1 Cent Rundung aus Menge und Belegrabatt.
+  if (billedCents <= agreedCents + 2 * rows.length) return null;
+  return { names: rows.filter((r) => r.billedCents > r.agreedCents).map((r) => r.name), billedCents, agreedCents };
+}
+
 const docLabel = (d: ChainDoc): string => d.number ?? (d.kind === "AUFTRAGSBESTAETIGUNG" ? "Auftragsbestaetigung (Entwurf)" : "Angebot (Entwurf)");
 const KIND_LABEL: Record<string, string> = { PARTIAL: "Teilrechnung", DOWNPAYMENT: "Abschlagsrechnung", FINAL: "Schlussrechnung" };
 const invoiceText = (i: ChainInvoice): string => `${KIND_LABEL[i.type] ?? "Rechnung"} ${invoiceLabel(i)}`;
@@ -382,7 +411,8 @@ function conflictMessage(others: readonly Claim[], chain: QuoteChain): string {
  * Wirft, wenn die (bereits gespeicherte und verknuepfte) Rechnung `invoiceId` zusammen mit den uebrigen Rechnungen
  * der Kette mehr berechnet als Angebot und ABs nennen. Beim Anlegen zaehlen auch Entwuerfe, beim Festschreiben
  * (`finalizedOnly`) nur festgeschriebene Rechnungen: von zwei widerspruechlichen Entwuerfen bleibt einer moeglich.
- * Bewertet wird mit den Angebotspreisen; ein geaenderter Preis zaehlt also nicht als Mehrmenge.
+ * Bewertet wird mit den Angebotspreisen. Eine Teilrechnung, deren Entwurf von Hand verteuert wurde (Preis, Rabatt,
+ * Aufschlag), wird beim Festschreiben abgelehnt; eine frei ergaenzte Position ist eine bewusste Mehrleistung.
  */
 export async function assertChainNotOverbilled(
   tx: Tx,
@@ -411,6 +441,13 @@ export async function assertChainNotOverbilled(
           throw toError(`Position "${service.description}" aus ${docLabel(doc)} waere mit Menge ${formatQuantity(milli)} statt ${formatQuantity(service.quantityMilli)} berechnet (alle Teilrechnungen direkt und ueber Lieferscheine zusammen).`);
         }
         throw toError(`Die Teilrechnungen zu ${docLabel(doc)}, direkt und ueber Lieferscheine zusammen (${ownOverrun.valueCents} Cent netto), wuerden die Gesamtleistung (${ownServices(doc).totalCents} Cent netto) uebersteigen.`);
+      }
+
+      const price = opts.finalizedOnly ? priceExcess(doc, invoiceId) : null;
+      if (price) {
+        throw toError(
+          `Fuer "${price.names.join('", "')}" aus ${docLabel(doc)} wuerde mehr berechnet als dort vereinbart (${price.billedCents} statt ${price.agreedCents} Cent netto). Eine Mehrleistung bitte als zusaetzliche Position eintragen.`,
+        );
       }
 
       const others = claims.filter((c) => c.doc !== doc);

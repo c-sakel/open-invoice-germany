@@ -133,6 +133,53 @@ describe("Abschlag und Schlussrechnung zusammen hoechstens einmal erstattet", ()
   });
 });
 
+describe("Teilrechnung zum Angebot beim Festschreiben", () => {
+  it("nachtraeglich erhoehte Menge oder erhoehter Preis: abgelehnt; freie Zusatzposition erlaubt", async () => {
+    const q = await makeQuote([item({ quantityMilli: 1000, unitNetPriceCents: 100_000, unit: "C62" })]);
+    const p = await partial(q.id, { mode: "POSITIONS", lineIds: [q.lines[0].id] });
+    const save = (...lines: unknown[]) => updateDraftInvoice(orgId, p.id, { lines }, "test");
+    await save(lineInput(p.lines[0], { quantityMilli: 1500 }));
+    await expect(finalize(p.id)).rejects.toThrow(/Menge 1,5 statt 1/);
+    await save(lineInput(p.lines[0], { unitNetPriceCents: 150_000 }));
+    await expect(finalize(p.id)).rejects.toThrow(/Montage.*mehr berechnet.*150000 statt 100000.*zusaetzliche Position/);
+    await save(lineInput(p.lines[0], { description: "Montage und Einweisung", unitNetPriceCents: 150_000 }));
+    await expect(finalize(p.id)).rejects.toThrow(/zusaetzliche Position/);
+    // Aufschlag auf den ganzen Beleg wirkt wie ein hoeherer Preis.
+    await updateDraftInvoice(orgId, p.id, { lines: [lineInput(p.lines[0])], documentChargePermille: 500 }, "test");
+    await expect(finalize(p.id)).rejects.toThrow(/zusaetzliche Position/);
+    await updateDraftInvoice(orgId, p.id, { lines: [lineInput(p.lines[0]), lineInput(p.lines[0], { description: "Einweisung", unitNetPriceCents: 50_000 })], documentChargePermille: 0 }, "test");
+    expect((await finalize(p.id)).grossTotalCents).toBe(178_500);
+  });
+
+  it("zwei Teilrechnungen: der Preis zaehlt je Menge, ein Nachlass bleibt moeglich", async () => {
+    const q = await makeQuote();
+    const take = (quantityMilli: number) => partial(q.id, { mode: "QUANTITIES", quantities: [{ sourceLineId: q.lines[0].id, quantityMilli }] });
+    const [a, b] = [await take(4000), await take(6000)];
+    await updateDraftInvoice(orgId, a.id, { lines: [lineInput(a.lines[0], { unitNetPriceCents: 9000 })] }, "test");
+    await finalize(a.id);
+    await updateDraftInvoice(orgId, b.id, { lines: [lineInput(b.lines[0], { unitNetPriceCents: 11_000 })] }, "test");
+    await expect(finalize(b.id)).rejects.toThrow(/zusaetzliche Position/);
+  });
+
+  it("alter Entwurf neben der festgeschriebenen Umwandlungsrechnung: abgelehnt", async () => {
+    const q = await makeQuote();
+    const old = await partial(q.id, { mode: "PERCENT", permille: 1000 });
+    // Bestand vor der Sperre: Umwandlung trotz offenem Entwurf.
+    await dbInternal.invoice.update({ where: { id: old.id }, data: { status: "CANCELLED" } });
+    const full = await finalize(await toInvoice(q.id));
+    await dbInternal.invoice.update({ where: { id: old.id }, data: { status: "DRAFT" } });
+    await expect(finalize(old.id)).rejects.toThrow(new RegExp(`bereits berechnet.*${full.number}`));
+  });
+
+  it("Teilrechnung aus dem Lieferschein eines Angebots: hoeherer Preis abgelehnt", async () => {
+    const q = await makeQuote();
+    const dn = await deliver("QUOTE", q.id);
+    const p = await partial(dn.id, { mode: "POSITIONS", lineIds: [dn.lines[0].id] }, "DELIVERY_NOTE");
+    await updateDraftInvoice(orgId, p.id, { lines: [lineInput(p.lines[0], { unitNetPriceCents: 15_000 })] }, "test");
+    await expect(finalize(p.id)).rejects.toThrow(/zusaetzliche Position/);
+  });
+});
+
 describe("Teilgutschrift und Rest", () => {
   it("ein ueberzogener Steuersatz aus frueheren Gutschriften sperrt die uebrigen nicht", async () => {
     const inv = await issued([item({ quantityMilli: 1000 }), item({ description: "Buch", quantityMilli: 1000, taxRate: 7 })]);
