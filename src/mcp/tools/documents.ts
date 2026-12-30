@@ -28,7 +28,7 @@ import { findLastDocumentForCustomer, buildTakeOverPrefill, type TakeOverDocumen
 import { NotFoundError, InvalidOperationError, EInvoiceInvalidError } from "@/domain/errors";
 import { getDocumentFile } from "@/api/files";
 import { currencyCodeSchema, DocLanguageSchema, TaxScheme, createDocumentSchema, createDeliveryNoteSchema, documentStatusActionSchema, updateDeliveryNoteSchema, convertDocumentBodySchema } from "@/schemas";
-import { docLineSchema, documentDiscountFields, ToolError, describePriceInput, type McpToolsContext, type Result } from "./context";
+import { docLineSchema, documentDiscountFields, editorLineView, ToolError, describePriceInput, type McpToolsContext, type Result } from "./context";
 import { GrossDeviationError, resolvePriceInput } from "@/domain/document/price-input";
 
 const MAX_FILE_BASE64_BYTES = 10 * 1024 * 1024; // 10 MB, Global Constraint (plan-header.md)
@@ -152,7 +152,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
     "get_quote",
     {
       title: "Angebot/AB/Proforma anzeigen",
-      description: "Zeigt Details eines Angebots/einer Auftragsbestaetigung/Proforma (Status, Nummer, Positionen, Summen).",
+      description: "Zeigt Details eines Angebots/einer Auftragsbestaetigung/Proforma (Status, Nummer, Positionen, Summen). lines enthält je Position die id (für create_partial_invoice), Preis, Rabatte, Steuersatz und -kategorie, Artikelnummer und Langtext.",
       inputSchema: { document: z.string().describe("Dokument-Nummer oder -ID") },
     },
     async ({ document }): Promise<Result> => {
@@ -173,10 +173,17 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
               status: q.status,
               customer: q.customer.name,
               validUntil: q.validUntil ? q.validUntil.toISOString().slice(0, 10) : null,
+              taxScheme: q.taxScheme,
+              currency: q.currency,
+              // Belegrabatt/-aufschlag: ohne sie ergibt die Summe der Positionen nicht den Nettobetrag.
+              ...(q.documentDiscountPermille ? { documentDiscountPercent: q.documentDiscountPermille / 10 } : {}),
+              ...(q.documentDiscountCents ? { documentDiscountAmount: q.documentDiscountCents / 100 } : {}),
+              ...(q.documentChargePermille ? { documentChargePercent: q.documentChargePermille / 10 } : {}),
+              ...(q.documentChargeCents ? { documentChargeAmount: q.documentChargeCents / 100 } : {}),
               net: formatCents(q.netTotalCents),
               tax: formatCents(q.taxTotalCents),
               gross: formatCents(q.grossTotalCents),
-              lines: q.lines.map((l) => ({ description: l.description, qty: l.quantityMilli / 1000, unit: l.unit, net: formatCents(l.lineNetCents) })),
+              lines: q.lines.map(editorLineView),
             },
             null,
             2,
@@ -194,7 +201,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
     "get_delivery_note",
     {
       title: "Lieferschein anzeigen",
-      description: "Zeigt Details eines Lieferscheins (Status, Nummer, Positionen, Quelle).",
+      description: "Zeigt Details eines Lieferscheins (Status, Nummer, Positionen, Quelle). lines enthält je Position die Felder, die update_delivery_note annimmt, dazu die id (für create_partial_invoice).",
       inputSchema: { document: z.string().describe("Lieferschein-Nummer oder -ID") },
     },
     async ({ document }): Promise<Result> => {
@@ -216,7 +223,17 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
               deliveryDate: dn.deliveryDate ? dn.deliveryDate.toISOString().slice(0, 10) : null,
               sourceType: dn.sourceType,
               sourceId: dn.sourceId,
-              lines: dn.lines.map((l) => ({ description: l.description, qty: l.quantityMilli / 1000, unit: l.unit })),
+              lines: dn.lines.map((l) => ({
+                id: l.id,
+                description: l.description,
+                ...(l.articleNumber ? { articleNumber: l.articleNumber } : {}),
+                quantity: l.quantityMilli / 1000,
+                qty: l.quantityMilli / 1000,
+                unit: l.unit,
+                ...(l.unitNetPriceCents !== null ? { unitPriceEuro: l.unitNetPriceCents / 100 } : {}),
+                ...(l.taxRate !== null ? { taxRatePercent: l.taxRate } : {}),
+                ...(l.sourceLineId ? { sourceType: l.sourceType, sourceId: l.sourceId, sourceLineId: l.sourceLineId } : {}),
+              })),
             },
             null,
             2,
@@ -401,7 +418,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
         id: z.string().describe("Lieferschein-ID oder -Nummer"),
         customer: z.string().optional().describe("Kundenname oder -ID (Kundenwechsel)"),
         lines: z
-          .array(docLineSchema.extend({ sourceLineId: z.string().optional().describe("Quellposition (Angebot/Rechnung) der Zeile; ohne Angabe bleibt der Bezug einer unveraenderten Zeile an gleicher Stelle erhalten") }))
+          .array(docLineSchema.extend({ articleNumber: z.string().optional().describe("Artikelnummer; ohne Angabe die des Artikels aus productName"), sourceLineId: z.string().optional().describe("Quellposition (Angebot/Rechnung) der Zeile; ohne Angabe bleibt der Bezug einer unveraenderten Zeile an gleicher Stelle erhalten") }))
           .min(1)
           .optional(),
         deliveryDate: z.string().optional().describe("YYYY-MM-DD"),

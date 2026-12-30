@@ -9,7 +9,7 @@
  */
 import { z } from "zod";
 import { dbInternal } from "@/lib/db";
-import type { InvoiceLine, Prisma } from "@/generated/prisma/client";
+import type { InvoiceLine, Prisma, QuoteLine } from "@/generated/prisma/client";
 import { getActiveOrg } from "@/lib/org";
 import { productPriceForScheme } from "@/lib/small-business";
 import { defaultCategoryForScheme } from "@/lib/tax";
@@ -268,6 +268,8 @@ export function fieldsFromProduct(
     unit: l.unit ?? p?.unit ?? "C62",
     // Phase 12c: Fallback bleibt 19 — assertAllowedTaxRates entscheidet, ob der Satz freigegeben ist.
     taxRate: scheme === "REGULAR" ? (l.taxRatePercent ?? p?.taxRate ?? 19) : 0,
+    // Kategorie des Artikels (z. B. Z bei 0 %) nur mit dessen Satz und in der Regelbesteuerung, sonst die des Schemas.
+    taxCategory: scheme === "REGULAR" && p && (l.taxRatePercent ?? p.taxRate) === p.taxRate ? (p.taxCategory as z.infer<typeof TaxCategory>) : defaultCategoryForScheme(scheme),
     productPrice: p && !hasOwnPrice ? productPriceForScheme(p, scheme) : null,
   };
 }
@@ -281,6 +283,7 @@ async function buildSimpleLinesImpl(
     unitPriceEuro?: number;
     unitGrossPriceEuro?: number;
     productName?: string;
+    articleNumber?: string;
     unit?: string;
     taxRatePercent?: number;
     discountPercent?: number;
@@ -290,7 +293,6 @@ async function buildSimpleLinesImpl(
   allowGross: boolean,
   scheme: string = "REGULAR",
 ) {
-  const taxCategory = defaultCategoryForScheme(scheme);
   const products = await dbInternal.product.findMany({ where: { orgId, isArchived: false } });
   return inputLines.map((l, idx) => {
     const ownPrice = linePriceFields(idx, l.unitPriceEuro, l.unitGrossPriceEuro, allowGross);
@@ -302,7 +304,6 @@ async function buildSimpleLinesImpl(
       ossCategory: l.ossCategory,
       quantityMilli: qtyToMilli(l.quantity),
       ...price,
-      taxCategory,
       discountPermille: l.discountPercent ? Math.round(l.discountPercent * 10) : 0,
       discountCents: l.discountAmount ? euroToCents(l.discountAmount) : 0,
     };
@@ -374,7 +375,7 @@ async function buildEditorLinesImpl(
       servicePeriodStart: parseDateInput(l.servicePeriodStart),
       servicePeriodEnd: parseDateInput(l.servicePeriodEnd),
       recurringInvoiceId: l.recurringInvoiceId,
-      taxCategory: l.taxCategory ?? taxCategory,
+      taxCategory: l.taxCategory ?? fields.taxCategory,
       discountPermille: l.discountPercent ? Math.round(l.discountPercent * 10) : 0,
       discountCents: l.discountAmount ? euroToCents(l.discountAmount) : 0,
     };
@@ -440,8 +441,15 @@ export function dateText(d: Date | null): string | null {
   return d?.toISOString().replace(/T00:00:00\.000Z$/, "") ?? null;
 }
 
+type ReadableLine = Omit<QuoteLine, "quoteId"> & Partial<Pick<InvoiceLine, "productId" | "servicePeriodStart" | "servicePeriodEnd" | "recurringInvoiceId">>;
+
+/** Anzeige einer Position in get_invoice/get_quote: alle Eingabefelder, dazu Id, Menge und Nettobetrag. */
+export function editorLineView(l: ReadableLine) {
+  return { id: l.id, ...editorLineOf(l), qty: l.quantityMilli / 1000, net: formatCents(l.lineNetCents) };
+}
+
 /** Position eines Entwurfs in genau der Form, die update_invoice_draft annimmt. */
-export function editorLineOf(l: InvoiceLine): z.infer<typeof invoiceDraftLineSchema> {
+export function editorLineOf(l: ReadableLine): z.infer<typeof invoiceDraftLineSchema> {
   const text = {
     lineType: l.lineType as z.infer<typeof LineType>,
     description: l.description,

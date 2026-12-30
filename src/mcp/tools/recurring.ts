@@ -20,16 +20,32 @@ import { listUsageQuerySchema } from "@/schemas/recurring-usage";
 import { intervalLabel } from "@/lib/recurring";
 import { NotFoundError, InvalidOperationError } from "@/domain/errors";
 import { TaxRateNotAllowedError } from "@/domain/settings/tax-rates";
-import { MissedPeriodsChoice, BillingTiming, RecurInterval, TaxScheme, currencyCodeSchema, DocLanguageSchema, createRecurringSchema, updateRecurringSchema } from "@/schemas";
+import { MissedPeriodsChoice, BillingTiming, RecurInterval, TaxCategory, TaxScheme, currencyCodeSchema, DocLanguageSchema, createRecurringSchema, updateRecurringSchema } from "@/schemas";
 import { findPreviewBasis, type PreviewBasis } from "@/domain/recurring/last-billed";
-import { serializeNextPeriods } from "@/api/serializers/recurring";
+import type { RecurringInvoiceLine } from "@/generated/prisma/client";
+import { serializeNextPeriods, serializeRecurringLine } from "@/api/serializers/recurring";
 import { editorLineSchema, ToolError, type McpToolsContext, type Result } from "./context";
 
-/** Abo-Positionsschema: Positionsschema des Editors plus Abrechnungsart (Phase 18f). */
+const PERIOD_BY_RUN = "Leistungszeitraum nicht je Position angeben: jede Rechnung des Abos trägt ihren Abrechnungszeitraum (billingTiming, nextPeriods in list_recurring).";
+
+/** Ein mitgegebener Zeitraum wuerde nie wirken: ablehnen statt still verwerfen. */
+function assertNoLinePeriod(lines: readonly { servicePeriodStart?: unknown; servicePeriodEnd?: unknown }[] | undefined): void {
+  if (lines?.some((l) => l.servicePeriodStart !== undefined || l.servicePeriodEnd !== undefined)) throw new ToolError(PERIOD_BY_RUN);
+}
+
+/** Abo-Positionsschema: Positionsschema des Editors plus Steuerkategorie und Abrechnungsart (Phase 18f). */
 const recurringEditorLineSchema = editorLineSchema.extend({
+  taxCategory: TaxCategory.optional().describe("Steuerkategorie (S, AE, K, G, E, Z, O); ohne Angabe die des Artikels bzw. des Steuerschemas"),
+  servicePeriodStart: z.string().optional().describe("Nicht zulässig: den Leistungszeitraum setzt jeder Lauf"),
+  servicePeriodEnd: z.string().optional().describe("Nicht zulässig: den Leistungszeitraum setzt jeder Lauf"),
   billing: z.enum(["FIXED", "USAGE"]).optional().describe("FIXED (Standard) oder USAGE: Menge ergibt sich beim Lauf aus dem erfassten Verbrauch (record_usage); dann quantity weglassen, unitPriceEuro Pflicht (bis 5 Nachkommastellen, z. B. 0.002)"),
   usageUnitLabel: z.string().trim().min(1).max(40).optional().describe("Anzeigeeinheit des Verbrauchs, z. B. 'Aufrufe' (nur bei USAGE)"),
 });
+
+/** Abo-Position in der Eingabeform von update_recurring_invoice (leere Felder entfallen). */
+function updateLineOf(l: RecurringInvoiceLine) {
+  return Object.fromEntries(Object.entries(serializeRecurringLine(l)).filter(([k, v]) => k !== "position" && v !== null));
+}
 
 /** Menge als Dezimalzahl mit hoechstens 3 Nachkommastellen -> tausendstel Einheiten; sonst ToolError (kein stilles Runden). */
 function exactQuantityMilli(q: number): number {
@@ -84,6 +100,7 @@ export function registerRecurringTools(server: McpServer, ctx: McpToolsContext):
     async (args): Promise<Result> => {
       try {
         const org = await ctx.requireOrg();
+        assertNoLinePeriod(args.lines);
         const customer = await ctx.resolveCustomer(org.id, args.customer);
         // USAGE-Zeilen tragen keine Menge (Menge 0, ergibt sich beim Lauf); die Abrechnungsart wird nach dem Preisbau angehaengt.
         const taxScheme = args.taxScheme ?? effectiveTaxScheme(org);
@@ -146,10 +163,13 @@ export function registerRecurringTools(server: McpServer, ctx: McpToolsContext):
     "list_recurring",
     {
       title: "Abos auflisten",
-      description: "Listet die Abos / wiederkehrenden Rechnungen mit Status, Rhythmus, Abrechnungsart (billingTiming) und den nächsten Leistungszeiträumen (nextPeriods).",
-      inputSchema: { status: z.enum(["ACTIVE", "PAUSED", "ENDED"]).optional() },
+      description: "Listet die Abos / wiederkehrenden Rechnungen mit Status, Rhythmus, Abrechnungsart (billingTiming) und den nächsten Leistungszeiträumen (nextPeriods). Mit recurring nur dieses Abo samt Positionen (lines: id, Preis, Steuersatz und -kategorie, Rabatte, Abrechnungsart in der Eingabeform von update_recurring_invoice).",
+      inputSchema: {
+        status: z.enum(["ACTIVE", "PAUSED", "ENDED"]).optional(),
+        recurring: z.string().optional().describe("Abo-ID oder Titel: nur dieses Abo, mit Positionen"),
+      },
     },
-    async ({ status }): Promise<Result> => {
+    async ({ status, recurring }): Promise<Result> => {
       // Testbarkeit-Fix (Task 2, wie get_status in system.ts): ctx.requireOrg() statt
       // ungescoptem dbInternal.organization.findFirst() — respektiert die in Tests gemockte
       // aktive Org, Produktivverhalten (Single-Tenant) identisch.
@@ -159,9 +179,15 @@ export function registerRecurringTools(server: McpServer, ctx: McpToolsContext):
       } catch {
         return ctx.fail("Kein Unternehmen eingerichtet. Zuerst setup_company.");
       }
+      let id: string | undefined;
+      try {
+        if (recurring) id = (await ctx.resolveRecurring(org.id, recurring)).id;
+      } catch (e) {
+        return e instanceof ToolError ? ctx.fail(e.message) : ctx.failUnknown(e);
+      }
       const recs = await dbInternal.recurringInvoice.findMany({
-        where: { orgId: org.id, ...(status ? { status } : {}) },
-        include: { customer: { select: { name: true } } },
+        where: { orgId: org.id, ...(status ? { status } : {}), ...(id ? { id } : {}) },
+        include: { customer: { select: { name: true } }, lines: { orderBy: { position: "asc" } } },
         orderBy: { nextRunDate: "asc" },
       });
       // Vorschau wie der Lauf: nur aktive, nachtraeglich abgerechnete Bestandsabos ohne Ankertag brauchen eine Abfrage.
@@ -182,6 +208,7 @@ export function registerRecurringTools(server: McpServer, ctx: McpToolsContext):
             autoFinalize: r.autoFinalize,
             collectiveBilling: r.collectiveBilling,
             invoiceHeading: r.invoiceHeading,
+            ...(id ? { taxScheme: r.taxScheme, currency: r.currency, lines: r.lines.map(updateLineOf) } : {}),
           })),
           null,
           2,
@@ -265,6 +292,7 @@ export function registerRecurringTools(server: McpServer, ctx: McpToolsContext):
       try {
         const org = await ctx.requireOrg();
         const { recurring, ...patch } = args;
+        assertNoLinePeriod(patch.lines);
         const updated = await updateRecurringInvoice(org.id, recurring, patch, MCP_ACTOR);
         const cust = updated.autoSend ? await dbInternal.customer.findFirst({ where: { id: updated.customerId, orgId: org.id }, select: { email: true, invoiceEmail: true } }) : null;
         return ctx.ok(`Abo aktualisiert: ${updated.title} (${updated.status}).` + (updated.autoSend && cust && !(cust.invoiceEmail ?? cust.email ?? "").trim() ? NO_MAIL_HINT : ""));

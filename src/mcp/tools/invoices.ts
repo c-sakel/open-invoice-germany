@@ -74,7 +74,7 @@ import {
 } from "@/schemas";
 import { OssCategorySchema } from "@/schemas/oss";
 import { payableBaseCents } from "@/domain/invoice/amounts";
-import { dateText, fieldsFromProduct, docLineSchema, documentDiscountFields, editorLineOf, invoiceDraftLineSchema, ToolError, linePriceFields, describePriceInput, PRICE_NET_DESCRIPTION, PRICE_GROSS_DESCRIPTION, type McpToolsContext, type Result } from "./context";
+import { dateText, fieldsFromProduct, docLineSchema, documentDiscountFields, editorLineView, invoiceDraftLineSchema, ToolError, linePriceFields, describePriceInput, PRICE_NET_DESCRIPTION, PRICE_GROSS_DESCRIPTION, type McpToolsContext, type Result } from "./context";
 import { GrossDeviationError, assertGrossPatchDiscount, assertGrossPayment, grossTargetOf, resolvePriceInput } from "@/domain/document/price-input";
 
 /** Kartenfelder (BG-18) — dieselben Zod-Objekte wie REST/Editor; nie mehr als die letzten 4 Ziffern. */
@@ -418,7 +418,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
     {
       title: "Rechnung anzeigen",
       description:
-        "Zeigt Details einer Rechnung (Status, Nummer, Positionen, Summen, Zahlungen mit ID — die ID dient reverse_payment). lines enthaelt je Position alle Felder, die update_invoice_draft annimmt (qty und net sind nur Anzeige); bei Entwuerfen steht unter draft dasselbe fuer die Kopffelder.",
+        "Zeigt Details einer Rechnung (Status, Nummer, Positionen, Summen, Zahlungen mit ID — die ID dient reverse_payment). lines enthaelt je Position alle Felder, die update_invoice_draft annimmt (id, qty und net sind nur Anzeige); bei Entwuerfen steht unter draft dasselbe fuer die Kopffelder.",
       inputSchema: { invoice: z.string().describe("Rechnungs-ID oder -Nummer") },
     },
     async ({ invoice }): Promise<Result> => {
@@ -457,7 +457,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
               cardHolderName: inv.cardHolderName ?? null,
               directDebit: serializeDirectDebit(inv.directDebitSnapshotJson ?? null),
               autoSend: autoSend ? { ...publicAutoSend(autoSend), text: autoSendLabel(autoSend) } : null,
-              lines: inv.lines.map((l) => ({ ...editorLineOf(l), qty: l.quantityMilli / 1000, net: formatCents(l.lineNetCents) })),
+              lines: inv.lines.map(editorLineView),
               ...(inv.status === "DRAFT" ? { draft: draftInputOf(inv) } : {}),
               payments: inv.payments.map((p) => ({
                 id: p.id,

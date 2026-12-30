@@ -60,7 +60,7 @@ beforeAll(async () => {
   productId = (await dbInternal.product.create({ data: { orgId, name: "Archivartikel", description: "Artikeltext", netPriceCents: 1, isArchived: true } })).id;
   recurringId = (
     await dbInternal.recurringInvoice.create({
-      data: { orgId, customerId, title: "Abo", interval: "MONTH", startDate: NOW, nextRunDate: NOW, paymentTermsDays: 14, taxScheme: "REGULAR" } as never,
+      data: { orgId, customerId, title: "Abo", interval: "MONTHLY", startDate: NOW, nextRunDate: NOW, paymentTermsDays: 14, taxScheme: "REGULAR" } as never,
     })
   ).id;
 });
@@ -175,5 +175,47 @@ describe("Belegrabatt 0 schaltet den Kundenrabatt ab", () => {
     expect((await dbInternal.invoice.findUniqueOrThrow({ where: { id } })).documentDiscountPermille).toBe(permille);
     await ok("create_document", { kind: "ANGEBOT", ...base, ...discount });
     expect((await dbInternal.quote.findFirstOrThrow({ where: { orgId }, orderBy: { createdAt: "desc" } })).documentDiscountPermille).toBe(permille);
+  });
+});
+
+describe("Positionen in get_quote, get_delivery_note und list_recurring", () => {
+  it("get_quote nennt je Position Id, Preis, Rabatt, Satz, Kategorie, Artikelnummer und Langtext", async () => {
+    await ok("create_document", { kind: "ANGEBOT", customer: customerId, documentDiscountPercent: 5, lines: [{ description: "Zaehler", quantity: 2, unitPriceEuro: 0.002, taxRatePercent: 7, discountPercent: 10 }] });
+    const q = await dbInternal.quote.findFirstOrThrow({ where: { orgId }, orderBy: { createdAt: "desc" }, include: { lines: true } });
+    await dbInternal.quoteLine.update({ where: { id: q.lines[0]!.id }, data: { articleNumber: "Z-1", descriptionLong: "Lang" } });
+    const shown = JSON.parse(await ok("get_quote", { document: q.id }));
+    expect(shown).toMatchObject({ taxScheme: "REGULAR", currency: "EUR", documentDiscountPercent: 5 });
+    expect(shown.lines).toEqual([
+      expect.objectContaining({ id: q.lines[0]!.id, lineType: "ITEM", description: "Zaehler", descriptionLong: "Lang", articleNumber: "Z-1", quantity: 2, qty: 2, unitPriceEuro: 0.002, taxRatePercent: 7, taxCategory: "S", discountPercent: 10 }),
+    ]);
+  });
+
+  it("get_delivery_note: unveraendert zurueckgesendet aendert den Entwurf nicht", async () => {
+    await ok("create_delivery_note", { customer: customerId, draft: true, lines: [{ description: "Ware", quantity: 1.5, unitPriceEuro: 12.34, taxRatePercent: 7, unit: "KGM" }] });
+    const load = () => dbInternal.deliveryNote.findFirstOrThrow({ where: { orgId }, orderBy: { createdAt: "desc" }, include: { lines: { orderBy: { position: "asc" }, omit: { id: true } } } });
+    const { id } = await load();
+    await dbInternal.deliveryNoteLine.updateMany({ where: { deliveryNoteId: id }, data: { articleNumber: "W-1" } });
+    const before = (await load()).lines;
+    const shown = JSON.parse(await ok("get_delivery_note", { document: id }));
+    expect(shown.lines[0]).toMatchObject({ id: expect.any(String), articleNumber: "W-1", quantity: 1.5, unitPriceEuro: 12.34, taxRatePercent: 7 });
+    await ok("update_delivery_note", { id, lines: shown.lines });
+    expect((await load()).lines).toEqual(before);
+  });
+
+  it("Abo: Steuerkategorie wird uebernommen und angezeigt, ein eigener Zeitraum abgelehnt", async () => {
+    await dbInternal.product.create({ data: { orgId, name: "Nullsatzartikel", netPriceCents: 1000, taxRate: 0, taxCategory: "Z" } });
+    const abo = { customer: customerId, title: "Kategorie-Abo", startDate: "2397-06-01" };
+    const line = { description: "Leistung", quantity: 1, unitPriceEuro: 10, taxRatePercent: 0 };
+    const period = await call("create_recurring", { ...abo, lines: [{ ...line, servicePeriodStart: "2397-06-01", servicePeriodEnd: "2397-06-30" }] });
+    expect(period).toMatchObject({ isError: true, text: expect.stringContaining("Abrechnungszeitraum") });
+    await ok("create_recurring", { ...abo, lines: [{ ...line, taxCategory: "AE" }, { description: "", quantity: 1, productName: "Nullsatzartikel" }, { ...line, taxRatePercent: 19 }] });
+    const [shown] = JSON.parse(await ok("list_recurring", { recurring: "Kategorie-Abo" }));
+    expect(shown.lines.map((l: Row) => [l.taxRate, l.taxCategory])).toEqual([[0, "AE"], [0, "Z"], [19, "S"]]);
+    expect(shown.nextPeriods[0]).toMatchObject({ start: "2397-06-01", end: "2397-06-30" });
+    // Die gezeigten Positionen lassen sich unveraendert zuruecksenden, die Ids bleiben.
+    await ok("update_recurring_invoice", { recurring: shown.id, lines: shown.lines });
+    expect(JSON.parse(await ok("list_recurring", { recurring: shown.id }))[0].lines).toEqual(shown.lines);
+    expect((await call("update_recurring_invoice", { recurring: shown.id, lines: [{ ...shown.lines[0], servicePeriodStart: "2397-06-01", servicePeriodEnd: "2397-06-30" }] })).isError).toBe(true);
+    expect(JSON.parse(await ok("list_recurring", {}))[0].lines).toBeUndefined();
   });
 });
