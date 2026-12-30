@@ -16,6 +16,7 @@ import { runPostingTasks } from "@/domain/accounting/posting/runner";
 import { assignBankTransaction, undoBankAssignment } from "@/domain/accounting/bank/assign";
 import { createCashBook } from "@/domain/accounting/cash/book";
 import { addCashEntry } from "@/domain/accounting/cash/entry";
+import type { AccountingChart, AccountingTaxation } from "@/schemas/accounting";
 import type { AllocationLineInput } from "@/schemas/accounting-incoming";
 import { mkBankAccountingOrg, mkAccountingTx, type BankAccountingOrg } from "./bank-accounting";
 import { bookedIncomingFixture } from "./accounting-incoming";
@@ -39,9 +40,10 @@ export function atOf(iso: string): Date {
 }
 
 /** Firma fuer Berichte: Jahr `year`, optional Folgejahr (Soll, vollstaendig). */
-export async function mkReportOrg(opts: { year: number; nextYear?: boolean; name?: string; now: Date }): Promise<ReportTestOrg> {
-  const o = await mkBankAccountingOrg({ year: opts.year, name: opts.name ?? `Auswertung ${randomUUID().slice(0, 6)}` });
-  if (opts.nextYear) await createFiscalYear(o.orgId, { year: opts.year + 1, taxation: "SOLL", completeness: "COMPLETE" }, "test", { now: opts.now });
+export async function mkReportOrg(opts: { year: number; nextYear?: boolean; name?: string; now: Date; start?: string; chart?: AccountingChart; taxation?: AccountingTaxation }): Promise<ReportTestOrg> {
+  const { year, start, chart, taxation } = opts;
+  const o = await mkBankAccountingOrg({ year, start, chart, taxation, name: opts.name ?? `Auswertung ${randomUUID().slice(0, 6)}` });
+  if (opts.nextYear) await createFiscalYear(o.orgId, { year: year + 1, taxation: taxation ?? "SOLL", completeness: "COMPLETE" }, "test", { now: opts.now });
   return { ...o, now: opts.now };
 }
 
