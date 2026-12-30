@@ -31,7 +31,7 @@
  */
 import { berlinParts } from "@/lib/berlin-time";
 import type { JournalSide, LedgerKind } from "@/schemas/accounting";
-import { formSet } from "../forms";
+import { euerForms } from "../forms";
 import { standAt, sumCents } from "./distribute";
 import { CLASSIFICATION_BASIS } from "./lines-2026";
 import {
@@ -192,7 +192,7 @@ function standOf(items: readonly BaseItem[], tSigned: number, paidCredit: number
 
 export function computeEuer(input: EuerComputeInput): EuerComputation {
   assertEntries(input.entries);
-  const forms = formSet(input.formYear);
+  const forms = euerForms(input.formYear);
   const ctx = (e: EuerJournalEntry): EuerResolveContext => ({ forms, smallBusiness: input.smallBusiness, flipSide: e.reversesEntryId !== null });
   const entries = [...input.entries].sort(byBookingOrder);
   const byId = new Map(entries.map((e) => [e.id, e]));

@@ -2,7 +2,7 @@
  * Steuerschlüssel als feste Codeliste (nicht in der Datenbank). Jeder Schlüssel liefert Steuerkonto (Systemschlüssel),
  * Kennzahlen der Umsatzsteuer-Voranmeldung und ZM-Relevanz.
  *
- * Kennzahlen gelten ab Vordruck 2026 (USt 1 A). Vor der Übernahme in COMPLIANCE am amtlichen Vordruck prüfen.
+ * Kennzahlen gelten ab Vordruck 2026 (USt 1 A); für 2027 siehe report/vat/ustva-2027.ts. Vor der Übernahme in COMPLIANCE am amtlichen Vordruck prüfen.
  * Ein neues Formularjahr ist eine neue Version dieser Liste; der Snapshot an der Journalzeile bleibt unverändert.
  *
  * Kennzahl-Felder: vatKzBase = Bemessungsgrundlage (Netto), vatKzTax = Steuerbetrag, vatKzInput = abziehbare Vorsteuer.

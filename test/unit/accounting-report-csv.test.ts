@@ -162,7 +162,7 @@ const row = (over: Partial<RegisterRow>): RegisterRow => ({
 });
 
 const register: AssetRegister = {
-  year: 2026, formYear: 2026, formYearMissing: false,
+  year: 2026, formYear: 2026, formYearMissing: false, formNote: null,
   assets: [row({}), row({ id: "a2", number: 2, name: EVIL, disposal: { date: "2026-05-02", kind: "SALE" }, disposalCents: 5_000 })],
   groups: {} as AssetRegister["groups"],
   pools: [],
@@ -203,7 +203,7 @@ describe("Anlagen-, AVEÜR- und GWG-CSV", () => {
 
 const summary: SummaryReport = {
   year: 2026, formYear: 2026,
-  header: { disclaimer: REPORT_DISCLAIMER, partialWarning: null, partial: false, complete: true, note: SUMMARY_NOTE },
+  header: { disclaimer: REPORT_DISCLAIMER, partialWarning: null, partial: false, complete: true, note: SUMMARY_NOTE, formNote: null },
   rows: [
     { rowKey: "INCOME:EINNAHME_19", direction: "INCOME", categoryKey: "EINNAHME_19", label: "Erlöse 19 %", line: null, euerKey: null, monthsCents: [0, 10_000, ...Array<number>(10).fill(0)], totalCents: 10_000, previousTotalCents: 4_000 },
     { rowKey: "EXPENSE:Z34", direction: "EXPENSE", categoryKey: null, label: "=Abschreibung", line: 34, euerKey: null, monthsCents: [...Array<number>(11).fill(0), 2_500], totalCents: 2_500, previousTotalCents: null },

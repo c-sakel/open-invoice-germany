@@ -41,9 +41,9 @@ import { AccountingError } from "../errors";
 import { canonicalJson, diffValues, parseCanonicalValues, sha256Hex, sourceHash, valuesSha256, type CanonicalValues, type SourceEntry, type ValueDifference } from "./canonical";
 import { REPORT_TX_OPTIONS } from "./common";
 import { periodRange } from "./deadlines";
-import { formSet } from "./forms";
+import { defaultEuerFormYear, euerForms, ustvaForms } from "./forms";
 import { euerReportWithinTx } from "./euer/report";
-import { specialPrepaymentWithinTx } from "./vat/prepayment";
+import { prepaymentValueKey, specialPrepaymentWithinTx } from "./vat/prepayment";
 import { assertReportEnabled, truncateToEuro, vatReturnWithinTx, yearRange } from "./vat/report";
 import { zmReportWithinTx } from "./zm/report";
 
@@ -227,11 +227,26 @@ function withoutCorrectionMark(kind: ReportKind, values: CanonicalValues): Canon
   return values;
 }
 
+/**
+ * Meldung im Formularstand der Neuberechnung (nur Vergleich): Eine Sondervorauszahlung, die vor Erscheinen der
+ * Formulartabelle markiert wurde (`NONE`, Schlüssel `Kz38`), sagt dasselbe aus wie die Zeile mit Kz 38 des Vordrucks. Ohne
+ * die Umschlüsselung meldete eine nachgelieferte Tabelle eine Berichtigung ohne geänderten Wert.
+ */
+function atCurrentForm(view: SnapshotView, cur: Computed): SnapshotView {
+  if (view.kind !== "SVZ" || view.formVersion !== NO_FORM_VERSION || cur.formYear === null) return view;
+  const key = prepaymentValueKey(cur.formYear);
+  return { ...view, formVersion: cur.formVersion, values: Object.fromEntries(Object.entries(view.values).map(([k, v]) => [k === "Kz38" ? key : k, v])) };
+}
+
 /** Formularstand, den ein Aufruf erwartet (Idempotenz-Vergleich). */
 function expectedFormVersion(kind: ReportKind, year: number, formYear: number | undefined): string {
   if (kind === "ZM") return ZM_FORM_VERSION;
+  if (kind === "EUER") {
+    const fy = formYear ?? defaultEuerFormYear(year);
+    return euerForms(fy) ? String(fy) : NO_FORM_VERSION;
+  }
   const fy = kind === "SVZ" ? year : (formYear ?? year);
-  return formSet(fy) ? String(fy) : NO_FORM_VERSION;
+  return ustvaForms(fy) ? String(fy) : NO_FORM_VERSION;
 }
 
 /**
@@ -246,7 +261,7 @@ export function formUnitOf(kind: ReportKind, key: string, formYear: number | nul
   if (/^Kz\d+\.Bemessung$/.test(key)) return "EURO";
   const m = /^Z(\d+)\.Kz(\d+)$/.exec(key);
   if (!m || formYear === null) return "CENT";
-  const line = formSet(formYear)?.ustva.lines.find((l) => l.line === Number(m[1])) ?? null;
+  const line = ustvaForms(formYear)?.ustva.lines.find((l) => l.line === Number(m[1])) ?? null;
   return line !== null && (line.kind === "BASE_TAX" || line.kind === "BASE") && line.kz === Number(m[2]) ? "EURO" : "CENT";
 }
 
@@ -318,7 +333,7 @@ async function computeWithinTx(
   switch (kind) {
     case "USTVA": {
       const { report, sourceEntryIds } = await vatReturnWithinTx(tx, orgId, { year, period: periodKey, formYear, now });
-      const form = formSet(report.formYear);
+      const form = ustvaForms(report.formYear);
       return {
         values: report.values,
         valuesSha256: valuesSha256(report.values),
@@ -359,7 +374,7 @@ async function computeWithinTx(
     }
     case "SVZ": {
       const view = await specialPrepaymentWithinTx(tx, orgId, year, { now });
-      const form = formSet(year);
+      const form = ustvaForms(year);
       const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year } }, select: { id: true } });
       // Quelle: Einstellungen des Jahres samt festgesetztem Betrag und Vorjahresgrundlage des Vorschlags (Zeile 8).
       const settings = canonicalJson({
@@ -434,8 +449,9 @@ export async function markReportSubmitted(orgId: string, raw: unknown, actor: st
       if (head) {
         const headView = toView(head);
         // Keine neue Aussage: gleiche Vordruckwerte, gleicher Formularstand, gleiche Vollständigkeit -> Replay.
-        const sameState = headView.formVersion === cur.formVersion && headView.partial === cur.partial;
-        if (sameState && !formDifferences(headView.kind, headView.values, cur.values, cur.formYear).some((d) => d.affectsForm)) return { ...headView, replayed: true };
+        const comparable = atCurrentForm(headView, cur);
+        const sameState = comparable.formVersion === cur.formVersion && comparable.partial === cur.partial;
+        if (sameState && !formDifferences(headView.kind, comparable.values, cur.values, cur.formYear).some((d) => d.affectsForm)) return { ...headView, replayed: true };
       }
 
       const values: Record<string, number> = head && cur.correctionKey !== null ? { ...cur.values, [cur.correctionKey]: 1 } : cur.values;
@@ -536,8 +552,9 @@ export async function getReportDeviation(orgId: string, raw: unknown, options: S
     const snapshot = head ? toView(head) : null;
     const snapshotForm = snapshot !== null && (kind === "USTVA" || kind === "EUER") && /^\d{4}$/.test(snapshot.formVersion) ? Number(snapshot.formVersion) : undefined;
     const cur = await computeWithinTx(tx, orgId, kind, year, periodKey, parsed.data.formYear ?? snapshotForm, now, bookkeepingStart);
-    const differences: DeviationLine[] = snapshot === null ? [] : formDifferences(kind, snapshot.values, cur.values, cur.formYear);
-    const stateChanged = snapshot !== null && (snapshot.formVersion !== cur.formVersion || snapshot.partial !== cur.partial);
+    const comparable = snapshot === null ? null : atCurrentForm(snapshot, cur);
+    const differences: DeviationLine[] = comparable === null ? [] : formDifferences(kind, comparable.values, cur.values, cur.formYear);
+    const stateChanged = comparable !== null && (comparable.formVersion !== cur.formVersion || comparable.partial !== cur.partial);
     const correctionNeeded = stateChanged || differences.some((d) => d.affectsForm);
     return {
       kind,
@@ -584,7 +601,7 @@ export function describeValueKey(kind: ReportKind, key: string, formYear: number
     return EMPTY_INFO;
   }
   if (kind === "EUER") {
-    const forms = formYear === null ? null : formSet(formYear);
+    const forms = formYear === null ? null : euerForms(formYear);
     let m = /^Z(\d+):(ABZ|NICHT_ABZ)$/.exec(key);
     if (m) {
       const line = Number(m[1]);

@@ -29,7 +29,7 @@ import { AccountingError } from "../../errors";
 import { readFiscalYearVat, type FiscalVatPeriod } from "../../fiscal-year";
 import { taxCodeByValue } from "../../tax-code/codes";
 import { LANDESFEIERTAGE_HINWEIS, periodMonths, periodRange, vatReturnDue, type ReportPeriod } from "../deadlines";
-import { formSet } from "../forms";
+import { ustvaForms } from "../forms";
 import { ROUNDING } from "../forms/sources";
 import type { UstvaFormLine, UstvaLineKind } from "../forms/types";
 
@@ -48,12 +48,13 @@ export const VAT_NOTICE_CODES = [
   "PERIOD_BEFORE_START",
   "PERIOD_NOT_ENDED",
   "FORM_YEAR_MISSING",
+  "FORM_UNVERIFIED",
   "ROUNDING_UNVERIFIED",
 ] as const;
 export type VatNoticeCode = (typeof VAT_NOTICE_CODES)[number];
 
-/** Feste Hinweistexte (keine Betraege, Namen oder Nummern). */
-export const VAT_NOTICE_TEXT: Readonly<Record<VatNoticeCode, string>> = {
+/** Feste Hinweistexte (keine Betraege, Namen oder Nummern); FORM_UNVERIFIED: Text je Formularjahr (`unverifiedNote`). */
+export const VAT_NOTICE_TEXT: Readonly<Record<Exclude<VatNoticeCode, "FORM_UNVERIFIED">, string>> = {
   IST_TIMING_UNRESOLVED:
     "Ist-Versteuerung: Kz 45 und Kz 60 vorläufig nach Rechnungsdatum gemeldet; der Meldezeitpunkt ist mit der Kanzlei zu klären.",
   KU_NOT_REPORTED: "Umsätze nach § 19 UStG (Zeile 23, Kz 48) nicht ausgewiesen",
@@ -492,7 +493,7 @@ async function deliveryNotices(
   return out.sort((a, b) => (a.invoiceNumber ?? "").localeCompare(b.invoiceNumber ?? "") || (a.kz ?? 0) - (b.kz ?? 0));
 }
 
-function notice(code: VatNoticeCode): VatNotice {
+function notice(code: keyof typeof VAT_NOTICE_TEXT): VatNotice {
   return { code, text: VAT_NOTICE_TEXT[code] };
 }
 
@@ -537,7 +538,7 @@ export async function vatReturnWithinTx(tx: Tx, orgId: string, input: GetVatRetu
 
   const { from, to } = periodRange(year, period);
   const data = await loadVatPeriodData(tx, orgId, from, to);
-  const form = formSet(formYear);
+  const form = ustvaForms(formYear);
   const { totals, clarifications } = sumVatKzLines(data.lines, form ? form.ustva.lineByKz : null);
 
   const kzTotals: VatKzTotal[] = [...totals.entries()]
@@ -555,6 +556,7 @@ export async function vatReturnWithinTx(tx: Tx, orgId: string, input: GetVatRetu
     lines = ev.lines;
     kz39 = toNumber(ev.kz39);
     kz83 = toNumber(ev.kz83);
+    if (form.unverifiedNote !== null) notices.push({ code: "FORM_UNVERIFIED", text: form.unverifiedNote });
     notices.push(notice("ROUNDING_UNVERIFIED"));
   } else {
     notices.push(notice("FORM_YEAR_MISSING"));

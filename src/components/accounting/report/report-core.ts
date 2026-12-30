@@ -9,7 +9,7 @@ import { describeError } from "@/lib/safe-error";
 import { NotFoundError } from "@/domain/errors";
 import { AccountingError, ACCOUNTING_ERROR_MESSAGES, type AccountingErrorCode } from "@/domain/accounting/errors";
 import { getAccountingSettings } from "@/domain/accounting/settings";
-import { FORM_YEARS } from "@/domain/accounting/report/forms";
+import { EUER_FORM_YEARS, USTVA_FORM_YEARS } from "@/domain/accounting/report/forms";
 import { SNAPSHOT_BLOCK_REASONS, SNAPSHOT_BLOCK_TEXT, markReportSubmitted, type SnapshotBlockReason } from "@/domain/accounting/report/snapshot";
 import { decideTenDay } from "@/domain/accounting/report/euer/ten-day";
 import { snapshotMarkSchema, tenDayDecisionSchema } from "@/schemas/accounting-report";
@@ -30,7 +30,7 @@ export function reportErrorMessage(code: AccountingErrorCode, details: readonly 
     return reason !== undefined ? SNAPSHOT_BLOCK_TEXT[reason] : ACCOUNTING_ERROR_MESSAGES.SNAPSHOT_STATE;
   }
   if (code === "FORM_YEAR_MISSING") {
-    return `Für das gewählte Formularjahr liegt keine Formulartabelle vor. Bitte ein Formularjahr mit Tabelle wählen (vorhanden: ${FORM_YEARS.join(", ")}); ohne Tabelle gibt es keine Werte im Vordruck und keine Meldung.`;
+    return `Für das gewählte Formularjahr liegt keine Formulartabelle vor. Bitte ein Formularjahr mit Tabelle wählen (vorhanden: Anlage EÜR ${EUER_FORM_YEARS.join(", ")}; Umsatzsteuer-Voranmeldung ${USTVA_FORM_YEARS.join(", ")}); ohne Tabelle gibt es keine Werte im Vordruck und keine Meldung.`;
   }
   if (code === "PREVIEW_CHANGED") return "Die Werte haben sich seit der Anzeige geändert. Bitte die Seite neu laden und die Werte erneut prüfen.";
   if (code === "ZM_PERIOD_MISSING") return "Der Meldezeitraum der Zusammenfassenden Meldung ist nicht festgelegt. Bitte unter Einstellungen → Buchhaltung monatlich oder vierteljährlich wählen.";

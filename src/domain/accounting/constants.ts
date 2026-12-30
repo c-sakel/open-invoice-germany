@@ -102,7 +102,10 @@ export const CASH_CURRENT_DAYS = 1;
 export const BALANCE_CODES = ["OPBD", "CLBD", "ITBD", "CLAV", "PRCD", "ITAV"] as const;
 export type BalanceCode = (typeof BALANCE_CODES)[number];
 
-/** Auswertung (Anlagen, EÜR, USt-VA, ZM). */
+/**
+ * Auswertung (Anlagen, EÜR, USt-VA, ZM). Die Beträge gelten auch 2027 (geprüft 2026-12-30: § 6 EStG, § 18 UStG und § 19 UStG auf
+ * gesetze-im-internet.de; Vorbehalt zum Jahressteuergesetz 2026 siehe COMPLIANCE.md Abschnitt 29).
+ */
 /** Geringwertiges Wirtschaftsgut: Anschaffungskosten netto bis 800 EUR (§ 6 Abs. 2 S. 1 EStG), Sofortabschreibung im Anschaffungsjahr. */
 export const GWG_MAX_NET_CENTS = 80_000;
 

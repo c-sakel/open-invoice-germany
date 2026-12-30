@@ -20,7 +20,7 @@ import { AccountingError } from "../../errors";
 import { readFiscalYearVat, type FiscalVatPeriod } from "../../fiscal-year";
 import { LANDESFEIERTAGE_HINWEIS, specialPrepaymentDue } from "../deadlines";
 import { valuesSha256 } from "../canonical";
-import { formSet } from "../forms";
+import { ustvaForms } from "../forms";
 import { ROUNDING } from "../forms/sources";
 import { assertReportEnabled, evaluateUstvaForm, loadVatPeriodData, REPORT_TX_OPTIONS, sumVatKzLines, toNumber, yearRange } from "./report";
 
@@ -81,7 +81,7 @@ export const PREPAYMENT_ROUNDING_NOTE = "Rundung des Elftels amtlich nicht beleg
 
 /** Schlüssel der Sondervorauszahlung: Zeile + Kz 38 der USt 1 H des Formularjahres, ohne Tabelle nur die Kennzahl. */
 export function prepaymentValueKey(formYear: number): string {
-  const line = formSet(formYear)?.ustva.prepaymentLines.find((l) => l.kz === 38) ?? null;
+  const line = ustvaForms(formYear)?.ustva.prepaymentLines.find((l) => l.kz === 38) ?? null;
   return line === null ? "Kz38" : `Z${line.line}.Kz38`;
 }
 
@@ -112,7 +112,7 @@ export async function specialPrepaymentWithinTx(tx: Prisma.TransactionClient, or
 
   if (missing === null) {
     const priorVat = await readFiscalYearVat(tx, orgId, priorYear);
-    const form = formSet(formYear);
+    const form = ustvaForms(formYear);
     if (priorVat.vatPeriod === "NONE") missing = "PRIOR_YEAR_NO_RETURNS";
     else if (!form) missing = "FORM_YEAR_MISSING";
     else {
