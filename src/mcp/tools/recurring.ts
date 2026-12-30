@@ -291,7 +291,7 @@ export function registerRecurringTools(server: McpServer, ctx: McpToolsContext):
     {
       title: "Abo-Status setzen (pausieren/fortsetzen/beenden)",
       description:
-        "Setzt den Status eines Abos auf ACTIVE (laeuft normal weiter), PAUSED (keine Rechnungen bis zum erneuten Aktivieren) oder ENDED (dauerhaft beendet). Duenner Wrapper um update_recurring_invoice — identische Domain-Funktion, kein Bypass. Beim Fortsetzen eines pausierten Abos mit versäumten Zeiträumen ist missedPeriods (SKIP oder BILL) Pflicht.",
+        "Setzt den Status eines Abos auf ACTIVE (laeuft normal weiter), PAUSED (keine Rechnungen bis zum erneuten Aktivieren) oder ENDED (dauerhaft beendet). Duenner Wrapper um update_recurring_invoice — identische Domain-Funktion, kein Bypass. Beim Fortsetzen eines pausierten oder beendeten Abos mit versäumten Zeiträumen ist missedPeriods (SKIP oder BILL) Pflicht.",
       inputSchema: {
         recurring: z.string().describe("Abo-ID oder -Titel"),
         state: z.enum(["ACTIVE", "PAUSED", "ENDED"]),

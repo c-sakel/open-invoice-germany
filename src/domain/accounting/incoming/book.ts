@@ -19,6 +19,7 @@ import { dbInternal } from "@/lib/db";
 import { lockOrganization, lockRow } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { berlinDateKey, berlinMidnight, berlinParts, berlinYear } from "@/lib/berlin-time";
+import { smallBusinessOn } from "@/domain/accounting/tax-code/small-business";
 import { appendChangeLog } from "@/domain/audit";
 import { NotFoundError } from "@/domain/errors";
 import { AccountingError } from "@/domain/accounting/errors";
@@ -163,8 +164,8 @@ export async function bookIncomingInvoiceWithinTx(
   const categories = await loadIncomingCategories(tx, orgId);
   const accounts = await loadSystemAccounts(tx, orgId);
   const taxation = await taxationOf(tx, orgId, bookingDate ?? berlinDay(header.issueDate));
-  // Kleinunternehmer-Status aus den aktuellen Stammdaten (wie Wertabgaben und Auswertungen).
-  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { smallBusiness: true } });
+  // Kleinunternehmer-Status des Belegjahrs (Leistungsbezug), nicht des Buchungstags.
+  const smallBusiness = await smallBusinessOn(tx, orgId, header.issueDate);
   const draft = planIncomingEntry({
     doc: {
       id: row.id,
@@ -181,7 +182,7 @@ export async function bookIncomingInvoiceWithinTx(
     mode: input.mode,
     moneyAccount,
     taxation,
-    smallBusiness: org?.smallBusiness ?? false,
+    smallBusiness,
     ...(bookingDate !== undefined ? { bookingDate } : {}),
   });
   const res = await writeJournalEntryWithinTx(tx, orgId, draft, { actor, now });

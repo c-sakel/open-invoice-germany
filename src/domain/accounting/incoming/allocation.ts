@@ -14,8 +14,9 @@ import { canonicalize } from "@/domain/changelog";
 import { NotFoundError } from "@/domain/errors";
 import { AccountingError } from "@/domain/accounting/errors";
 import { assertOwnReceiptTaxCode, computeLineTax, incomingTaxCode } from "@/domain/accounting/posting/incoming";
+import { assertInputTaxAllowed, smallBusinessOn } from "@/domain/accounting/tax-code/small-business";
 import { allocationSaveSchema } from "@/schemas/accounting-incoming";
-import { allocationBlockers, INCOMING_DOC_SELECT, INCOMING_ENTITY, isAccountingEnabled, loadIncomingCategories, usableIncomingCategory } from "./read";
+import { allocationBlockers, effectiveHeader, INCOMING_DOC_SELECT, INCOMING_ENTITY, isAccountingEnabled, loadIncomingCategories, usableIncomingCategory } from "./read";
 
 export interface WriteOptions {
   now?: Date;
@@ -86,11 +87,13 @@ export async function saveIncomingAllocation(orgId: string, id: string, raw: unk
       const blockers = allocationBlockers(enabled, row);
       if (blockers[0] !== undefined) throw new AccountingError(blockers[0]);
 
+      const smallBusiness = await smallBusinessOn(tx, orgId, effectiveHeader(row).issueDate ?? now);
       const categories = new Map((await loadIncomingCategories(tx, orgId)).map((c) => [c.key, c]));
       const lines: SavedAllocationLine[] = input.lines.map((l, i) => {
         if (!usableIncomingCategory(categories.get(l.categoryKey))) throw new AccountingError("CATEGORY_UNUSABLE");
         const code = incomingTaxCode(l.taxCode);
         assertOwnReceiptTaxCode(row.docType, code);
+        assertInputTaxAllowed(code.code, smallBusiness);
         const taxCents = computeLineTax(l, code);
         const text = l.text !== undefined && l.text.length > 0 ? l.text : null;
         return { lineNo: i + 1, categoryKey: l.categoryKey, netCents: l.netCents, taxCode: code.code, taxCents, text };

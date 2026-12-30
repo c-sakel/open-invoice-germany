@@ -18,7 +18,9 @@
  *   `REVERSAL`; danach ist das Jahr erneut buchbar (nächste Generation). ChangeLog `FIXED_ASSET`/`DEPRECIATION_REVERSE`.
  *
  * Gebucht wird je Jahr der Planbetrag; fehlt eine AfA eines früheren Planjahres (z. B. nach Storno), wartet das Gut
- * (`PRIOR_YEAR_MISSING`), damit Buchwert und Journal übereinstimmen (gleiche Regel wie beim Abgang).
+ * (`PRIOR_YEAR_MISSING`), damit Buchwert und Journal übereinstimmen (gleiche Regel wie beim Abgang). Mindert Skonto die
+ * Anschaffungskosten nach der AfA des Jahres, bucht ein weiterer Lauf des Jahres den Unterschied (auch negativ); ist der
+ * Dezember schon geschlossen, gleicht das Folgejahr aus.
  */
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -37,6 +39,7 @@ import { cleanActor, parseOrValidation, resolveNow, type WriteOptions } from "..
 import { assertBookableWithinTx } from "../journal/bookable";
 import { reverseJournalEntryWithinTx, writeJournalEntryWithinTx } from "../journal/write";
 import { assertNotAfterTomorrow } from "../manual-entry";
+import { costChangesByLine, reducedCents, withCostChanges } from "./cost-changes";
 import {
   assetAccountNumber,
   depreciationEventKey,
@@ -90,7 +93,7 @@ export interface DepreciationPreviewItem {
   name: string;
   method: AssetMethod;
   group: AssetGroup;
-  /** Zu buchender Betrag; bei „schon gebucht“/„abgegangen“ die gebuchte AfA des Jahres, sonst der Planbetrag. */
+  /** Zu buchender Betrag (negativ: Berichtigung nach Skonto); bei „schon gebucht“/„abgegangen“ die gebuchte AfA des Jahres, sonst der Planbetrag. */
   amountCents: number;
   /** AfA-Konto (Soll) und Anlagekonto (Haben); null, wenn nicht gebucht wird. */
   debitAccount: number | null;
@@ -121,6 +124,11 @@ export interface DepreciationPreview {
   totalCents: number;
   /** Buchungszeilen auf Anlagekonten ohne Anlagegut (Buchungstag bis 31.12. des Jahres, neueste zuerst, höchstens 1.000). */
   candidates: DepreciationCandidate[];
+  /**
+   * Gutschriften des Lieferanten auf Anlagekonten im Jahr (Haben mit Kategorie). Sie lassen sich keinem Anlagegut sicher
+   * zuordnen und mindern dessen Anschaffungskosten deshalb nicht von selbst: nur Hinweis, nicht Teil des Hashes.
+   */
+  credits: DepreciationCandidate[];
   /**
    * Was den Lauf jetzt verhindert (Fehlercodes) bzw. für einzelne Güter aufhält (`PRIOR_YEAR_MISSING`: AfA eines früheren
    * Jahres fehlt, erst dieses Jahr laufen lassen); leer = alles buchbar.
@@ -220,33 +228,37 @@ function planItem(asset: AssetRow, events: readonly EventRow[], year: number, ch
     // Datenfehler (Eröffnung fehlt): ohne Restbuchwert kein Plan; nur anzeigen, solange das Gut nicht storniert ist.
     return cancel ? null : { ...base, amountCents: 0, reason: "OPENING_ENTRY_MISSING" };
   }
-  const planned = plannedYears(planFacts(asset));
+  const planned = plannedYears(planFacts(asset, events));
   const plannedCents = planned.find((y) => y.year === year)?.amountCents ?? 0;
   const booked = bookedIn(year);
+  // Anschaffungskosten nachträglich gemindert (Skonto): das Jahr wird auf den neuen Plan berichtigt, auch wenn schon gebucht.
+  const correction = asset.costChanges.length > 0 ? plannedCents - booked : 0;
+  const corrects = correction !== 0 && (hasBooking(year) || (method !== "POOL" && disposal !== undefined && disposal.year !== null && disposal.year <= year));
 
   if (cancel) {
     if (plannedCents === 0 || (cancel.year ?? 0) < year) return null;
     return { ...base, amountCents: plannedCents, reason: "CANCELLED" };
   }
-  if (method !== "POOL" && disposal && disposal.year !== null && disposal.year <= year) {
+  if (!corrects && method !== "POOL" && disposal && disposal.year !== null && disposal.year <= year) {
     // Abgang bucht die AfA des Abgangsjahres selbst; danach keine AfA mehr.
     if (disposal.year < year) return null;
     return { ...base, amountCents: booked, reason: "DISPOSED" };
   }
-  if (hasBooking(year)) return { ...base, amountCents: booked, reason: "ALREADY_BOOKED" };
-  if (plannedCents === 0) return null;
-  if (planned.some((y) => y.year < year && y.amountCents > 0 && !hasBooking(y.year))) return { ...base, amountCents: plannedCents, reason: "PRIOR_YEAR_MISSING" };
+  if (!corrects && hasBooking(year)) return { ...base, amountCents: booked, reason: "ALREADY_BOOKED" };
+  const amountCents = corrects ? correction : plannedCents;
+  if (amountCents === 0) return null;
+  if (planned.some((y) => y.year < year && y.amountCents !== 0 && !hasBooking(y.year))) return { ...base, amountCents, reason: "PRIOR_YEAR_MISSING" };
   let debit: number;
   let credit: number;
   try {
     debit = resolveAssetAccount(depreciationPurpose(method, group), chart, accounts);
     credit = assetAccountNumber(asset.ledgerAccount.number, accounts);
   } catch (e) {
-    if (e instanceof AccountingError && e.code === "ASSET_ACCOUNT_MISSING") return { ...base, amountCents: plannedCents, reason: "ACCOUNT_MISSING" };
+    if (e instanceof AccountingError && e.code === "ASSET_ACCOUNT_MISSING") return { ...base, amountCents, reason: "ACCOUNT_MISSING" };
     throw e;
   }
   const generation = events.filter((e) => e.kind === "DEPRECIATION" && e.year === year).length;
-  return { ...base, amountCents: plannedCents, debitAccount: debit, creditAccount: credit, generation, reason: null };
+  return { ...base, amountCents, debitAccount: debit, creditAccount: credit, generation, reason: null };
 }
 
 /** Kanonische Liste ohne Bezeichnungen (Stammtexte ändern die Buchung nicht). */
@@ -282,7 +294,7 @@ async function blockersWithinTx(tx: Tx, orgId: string, year: number, now: Date, 
 async function previewWithinTx(tx: Tx, orgId: string, year: number, now: Date): Promise<{ preview: DepreciationPreview; plans: ItemPlan[] }> {
   const chart = await chartWithinTx(tx, orgId);
   const accounts = await loadAssetLedgerWithinTx(tx, orgId);
-  const assets = await tx.fixedAsset.findMany({ where: { orgId }, orderBy: { number: "asc" }, select: ASSET_SELECT });
+  const assets = await withCostChanges(tx, orgId, await tx.fixedAsset.findMany({ where: { orgId }, orderBy: { number: "asc" }, select: ASSET_SELECT }));
   const events = await tx.assetEvent.findMany({ where: { orgId }, orderBy: [{ eventDate: "asc" }, { createdAt: "asc" }, { id: "asc" }], select: EVENT_SELECT });
   const byAsset = new Map<string, EventRow[]>();
   for (const e of events) byAsset.set(e.assetId, [...(byAsset.get(e.assetId) ?? []), e]);
@@ -295,13 +307,28 @@ async function previewWithinTx(tx: Tx, orgId: string, year: number, now: Date): 
   const items = plans.map((p) => p.item);
   const booking = items.filter((i) => i.reason === null);
 
-  const lines = await tx.journalLine.findMany({
-    where: { AND: [candidateLineWhere(orgId), { entry: { bookingDate: { lt: berlinMidnight(year + 1, 1, 1) } } }] },
+  const listArgs = {
     orderBy: [{ entry: { bookingDate: "desc" } }, { entryId: "asc" }, { lineNo: "asc" }],
     take: CANDIDATE_LIMIT,
     select: { id: true, entryId: true, accountNumber: true, amountCents: true, entry: { select: { bookingDate: true, text: true } } },
+  } satisfies Prisma.JournalLineFindManyArgs;
+  const nextYear = berlinMidnight(year + 1, 1, 1);
+  const lines = await tx.journalLine.findMany({ where: { AND: [candidateLineWhere(orgId), { entry: { bookingDate: { lt: nextYear } } }] }, ...listArgs });
+  const creditLines = await tx.journalLine.findMany({
+    where: {
+      orgId,
+      side: "C",
+      euerKey: "NEUTRAL_ANLAGE",
+      ledgerAccount: { kind: "ASSET" },
+      categoryKey: { not: null },
+      settlesEntryId: null,
+      entry: { bookingDate: { gte: berlinMidnight(year, 1, 1), lt: nextYear }, reversesEntryId: null, reversedBy: { is: null } },
+    },
+    ...listArgs,
   });
-  const candidates = lines.map((l) => ({ lineId: l.id, journalEntryId: l.entryId, bookingDate: berlinDateKey(l.entry.bookingDate), accountNumber: l.accountNumber, amountCents: l.amountCents, text: l.entry.text }));
+  const changes = await costChangesByLine(tx, orgId, lines.map((l) => l.id));
+  const view = (l: (typeof lines)[number]): DepreciationCandidate => ({ lineId: l.id, journalEntryId: l.entryId, bookingDate: berlinDateKey(l.entry.bookingDate), accountNumber: l.accountNumber, amountCents: l.amountCents - reducedCents(changes.get(l.id) ?? []), text: l.entry.text });
+  const candidates = lines.map(view);
 
   return {
     preview: {
@@ -311,6 +338,7 @@ async function previewWithinTx(tx: Tx, orgId: string, year: number, now: Date): 
       count: booking.length,
       totalCents: booking.reduce((s, i) => s + i.amountCents, 0),
       candidates,
+      credits: creditLines.map(view),
       blockers: await blockersWithinTx(tx, orgId, year, now, items),
       previewHash: previewHashOf(year, items, candidates),
     },

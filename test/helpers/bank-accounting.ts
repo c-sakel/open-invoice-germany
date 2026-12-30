@@ -10,6 +10,7 @@ import { AccountingError } from "@/domain/accounting/errors";
 import { BankAllocationError, BankConflictError } from "@/domain/bank/errors";
 import { NotFoundError } from "@/domain/errors";
 import { getDatevSettings } from "@/domain/export/datev/settings";
+import type { AccountingChart, AccountingTaxation } from "@/schemas/accounting";
 import { mkPostingOrg, type PostingTestOrg } from "./posting-fixtures";
 
 /** Fiktive IBANs (gueltige Pruefziffer). */
@@ -27,9 +28,9 @@ export interface BankAccountingOrg extends PostingTestOrg {
   year: number;
 }
 
-/** Firma mit Buchhaltung (SKR03, Beginn 01.01. des Jahres) und Bankkonto der Einstellungen an IBAN A. */
-export async function mkBankAccountingOrg(opts: { year: number; enabled?: boolean; name?: string }): Promise<BankAccountingOrg> {
-  const o = await mkPostingOrg({ year: opts.year, enabled: opts.enabled ?? true, name: opts.name ?? `Bankzuordnung ${randomUUID().slice(0, 6)}` });
+/** Firma mit Buchhaltung (Standard: SKR03, Soll, Beginn 01.01. des Jahres) und Bankkonto der Einstellungen an IBAN A. */
+export async function mkBankAccountingOrg(opts: { year: number; enabled?: boolean; name?: string; start?: string; chart?: AccountingChart; taxation?: AccountingTaxation }): Promise<BankAccountingOrg> {
+  const o = await mkPostingOrg({ ...opts, enabled: opts.enabled ?? true, name: opts.name ?? `Bankzuordnung ${randomUUID().slice(0, 6)}` });
   const bank = (await getDatevSettings(o.orgId)).bankAccount ?? 0;
   if (bank <= 0) throw new Error("Bankkonto der Einstellungen fehlt");
   await setLedgerIban(o.orgId, { accountNumber: bank, iban: TEST_IBANS.A }, "test");

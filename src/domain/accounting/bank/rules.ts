@@ -157,13 +157,13 @@ async function loadRuleWithinTx(tx: Tx, orgId: string, id: string): Promise<Rule
  * (Kern: `VALIDATION`) heißt hier `RULE_INVALID`.
  */
 async function assertRuleCategoryWithinTx(tx: Tx, orgId: string, input: { direction: BankDirection | null; categoryKey: string; taxCode: string | null }): Promise<BankCategoryRef> {
-  const { categories, accounts } = await loadCategoryContext(tx, orgId);
+  const { categories, accounts, smallBusiness } = await loadCategoryContext(tx, orgId);
   const category = categories.find((c) => c.key === input.categoryKey);
   const directions: BankDirection[] = input.direction !== null ? [input.direction] : ["DBIT", "CRDT"];
   let failure: AccountingError | null = null;
   for (const d of directions) {
     try {
-      assertCategoryUsableForFlow(category, accounts, flowOfDirection(d), input.taxCode);
+      assertCategoryUsableForFlow(category, accounts, flowOfDirection(d), input.taxCode, smallBusiness);
       if (category) return category;
     } catch (e) {
       if (!(e instanceof AccountingError)) throw e;

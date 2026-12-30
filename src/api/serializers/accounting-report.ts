@@ -311,6 +311,7 @@ export const depreciationPreviewSchema = loose(
     count: z.number().int(),
     totalCents: cents,
     candidates: z.array(z.looseObject({})),
+    credits: z.array(z.looseObject({})).describe("Gutschriften des Lieferanten auf Anlagekonten im Jahr; mindern die Anschaffungskosten eines Anlageguts nicht von selbst."),
     blockers: z.array(z.string()).describe("Fehlercodes, die den Lauf verhindern (leer = buchbar)."),
     previewHash: z.string().describe("SHA-256 der Vorschau; der Lauf braucht genau diesen Hash."),
   },

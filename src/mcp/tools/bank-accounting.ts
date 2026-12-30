@@ -93,7 +93,7 @@ export function registerBankAccountingTools(server: McpServer, ctx: McpToolsCont
     "link_bank_receipt",
     ...def(
       "Beleg an eine Bankzuordnung verknüpfen",
-      "Verknüpft einen Eingangsbeleg (incomingInvoiceId) mit einer Kategorie-Zuordnung (assignmentId) des Umsatzes. Der Brutto-Betrag des Belegs muss dem der Zuordnung entsprechen (sonst RECEIPT_AMOUNT_MISMATCH). idempotencyKey ist Pflicht.",
+      "Verknüpft einen Eingangsbeleg (incomingInvoiceId) mit einer Kategorie-Zuordnung (assignmentId) des Umsatzes. Der Brutto-Betrag des Belegs muss dem der Zuordnung entsprechen (sonst RECEIPT_AMOUNT_MISMATCH), seine Umsatzsteuer mindestens der gebuchten Vorsteuer (sonst RECEIPT_TAX_MISMATCH). idempotencyKey ist Pflicht.",
       { ...txShape, assignmentId: bankApiIdSchema, incomingInvoiceId: bankApiIdSchema, idempotencyKey: bankIdempotencyKey },
       (orgId, { transactionId, ...body }) => linkTransactionReceipt(orgId, transactionId, body, body.idempotencyKey, MCP_ACTOR),
     ),
@@ -103,7 +103,7 @@ export function registerBankAccountingTools(server: McpServer, ctx: McpToolsCont
     "link_cash_receipt",
     ...def(
       "Beleg an einen Kasseneintrag verknüpfen",
-      "Verknüpft einen Eingangsbeleg (incomingInvoiceId) nachträglich mit einem Kategorie-Eintrag (cashEntryId) des Kassenbuchs (cashBookId). Der Brutto-Betrag des Belegs muss dem des Eintrags entsprechen (sonst RECEIPT_AMOUNT_MISMATCH). idempotencyKey ist Pflicht.",
+      "Verknüpft einen Eingangsbeleg (incomingInvoiceId) nachträglich mit einem Kategorie-Eintrag (cashEntryId) des Kassenbuchs (cashBookId). Der Brutto-Betrag des Belegs muss dem des Eintrags entsprechen (sonst RECEIPT_AMOUNT_MISMATCH), seine Umsatzsteuer mindestens der gebuchten Vorsteuer (sonst RECEIPT_TAX_MISMATCH). idempotencyKey ist Pflicht.",
       { ...cashShape, cashEntryId: bankApiIdSchema, incomingInvoiceId: bankApiIdSchema, idempotencyKey: bankIdempotencyKey },
       (orgId, { cashBookId, cashEntryId, ...body }) => linkCashEntryReceipt(orgId, cashBookId, cashEntryId, body, body.idempotencyKey, MCP_ACTOR),
     ),

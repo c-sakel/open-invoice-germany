@@ -438,6 +438,31 @@ describe("Eigenbeleg nie mit Vorsteuer (§ 15 Abs. 1 Nr. 1 UStG)", () => {
     expect(await code(createOwnReceipt(o.orgId, ownForm(2_380, { cashEntryId: withVst.id }), "tester", { now: NOW }))).toBe("OWN_RECEIPT_INPUT_TAX");
   });
 
+  it("Beleg mit weniger Umsatzsteuer als gebucht wird abgelehnt (Bank und Kasse); bekannt aus Datei oder Erfassung", async () => {
+    const gross = 11_900;
+    const link = (assignmentId: string, incomingInvoiceId: string) => linkReceipt(o.orgId, { assignmentId, incomingInvoiceId, idempotencyKey: key() }, "tester", { now: NOW });
+    const manual = (extra: Record<string, unknown>) => JSON.stringify({ supplierName: "Lieferant Muster", number: "M-1", issueDate: "2466-05-26", grossCents: gross, currency: "EUR", ibanConfirmed: false, ...extra });
+    const booked = await assigned(o, "BUEROBEDARF", gross, "2466-05-27", "DBIT", { taxCode: "VST19" });
+    const none = await receipt(o, gross, "2466-05-26", { taxCents: 0 });
+    await expect(link(booked.assignmentId, none)).rejects.toMatchObject({ code: "RECEIPT_TAX_MISMATCH", details: ["Zuordnung zurücknehmen und Beleg kontiert buchen."] });
+    for (const extra of [{ taxCents: 779 }, { taxes: [{ rateBasisPoints: 700, netCents: 11_121, taxCents: 779 }] }]) {
+      expect(await code(link(booked.assignmentId, await receipt(o, gross, "2466-05-26", { manualJson: manual(extra) })))).toBe("RECEIPT_TAX_MISMATCH");
+    }
+    expect((await link(booked.assignmentId, await receipt(o, gross, "2466-05-26", { taxCents: 1_899 }))).replayed).toBe(false); // Rundung
+    // Ohne Vorsteuer oder mit § 13b gebucht: ein Beleg ohne Steuer passt.
+    for (const [category, taxCode] of [["BUEROBEDARF", "NO_VST"], ["FREMDLEISTUNG_13B_EU", "RC13B_EU"]]) {
+      const free = await assigned(o, category, gross, "2466-05-27", "DBIT", { taxCode });
+      expect((await link(free.assignmentId, await receipt(o, gross, "2466-05-26", { taxCents: 0 }))).mode).toBe("BANK");
+    }
+
+    const entry = (receiptId?: string, taxCode?: string) =>
+      addCashEntry(o.orgId, { cashBookId: cashBook, date: "2466-05-27", direction: "OUT", amountCents: gross, categoryKey: "BUEROBEDARF", ...(taxCode ? { taxCode } : {}), ...(receiptId ? { receiptId } : {}), text: "Bar", idempotencyKey: key() }, "tester", { now: NOW });
+    expect(await code(entry(none))).toBe("RECEIPT_TAX_MISMATCH");
+    const later = await entry();
+    expect(await code(linkReceipt(o.orgId, { cashEntryId: later.id, incomingInvoiceId: none, idempotencyKey: key() }, "tester", { now: NOW }))).toBe("RECEIPT_TAX_MISMATCH");
+    expect((await entry(none, "NO_VST")).receiptId).toBe(none);
+  });
+
   it("Kontierung eines Eigenbelegs nur mit Schlüsseln ohne Vorsteuer; Kategorie kommt bei Verknüpfung aus der Buchung", async () => {
     const own = await createOwnReceipt(o.orgId, ownForm(1_190), "tester", { now: NOW });
     for (const taxCode of ["VST19", "VST7", "RC13B_EU", "IGE19"]) {

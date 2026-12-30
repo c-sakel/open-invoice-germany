@@ -13,10 +13,12 @@
  * Konto muss im Kontenplan der Firma mit dieser Nummer, Art EXPENSE und dem erwarteten EÜR-Schlüssel stehen und darf nicht
  * archiviert sein; sonst `ASSET_ACCOUNT_MISSING`.
  */
+import { MAX_JOURNAL_CENTS, POOL_YEARS } from "@/domain/accounting/constants";
 import { AccountingError } from "@/domain/accounting/errors";
 import type { JournalEntryDraft } from "@/domain/accounting/journal/draft";
 import type { EuerKey } from "@/domain/accounting/chart/euer-keys";
 import { berlinMidnight, berlinParts } from "@/lib/berlin-time";
+import { mulDivRoundHalfUp } from "@/lib/money";
 import type { AccountingChart, LedgerKind } from "@/schemas/accounting";
 import type { AssetGroup, AssetMethod, AssetSource } from "@/schemas/accounting-report";
 import { linearSchedule, openingSchedule, type DepreciationSchedule, type YearAmount, type YearMonth } from "../asset/schedule";
@@ -113,6 +115,11 @@ export interface AssetPlanFacts {
   /** Altbestand: Übernahmetag (Buchungstag der Eröffnung); sonst null. */
   openingDate: Date | null;
   poolYear: number | null;
+  /** Nachträgliche Minderung der Anschaffungskosten je Jahr der Buchung (Skonto), nur Güter aus einer Buchungszeile. */
+  costChanges?: readonly { year: number; cents: number }[];
+  /** Gebuchte (aktive) AfA je Jahr und Abgang; nur mit `costChanges` von Belang. */
+  bookedByYear?: ReadonlyMap<number, number>;
+  disposal?: { year: number; amountCents: number } | null;
 }
 
 /**
@@ -149,8 +156,57 @@ export function monthlySchedule(a: AssetPlanFacts): DepreciationSchedule | null 
   return linearSchedule({ costCents: a.costCents, startMonth: start, usefulLifeMonths: a.usefulLifeMonths });
 }
 
+/** Plan eines Jahres nach Änderung der Anschaffungskosten. */
+export interface PlanStep extends YearAmount {
+  /** Zu verteilender Rest zu Jahresbeginn nach den Änderungen des Jahres. */
+  restCents: number;
+  /** AfA vom Jahresanfang bis einschließlich Monat 1 bis 12 (Abgang). */
+  throughMonth: (month: number) => number;
+}
+
+/**
+ * Plan mit nachträglichen Änderungen: Eine Minderung wirkt im Jahr ihrer Buchung, als wäre sie zu dessen Beginn (bzw. bei der
+ * Anschaffung) eingetreten; der Rest verteilt sich auf die übrigen Monate (Sammelposten: übrige Jahre). Weicht die gebuchte
+ * AfA eines Jahres vom Plan ab (Skonto erst nach dem Lauf gebucht), verteilt sich der Unterschied ebenso ab dem Folgejahr. Ist
+ * nichts mehr zu verteilen, gleicht das Jahr die Abweichung in einem Betrag aus (negativ = zu viel abgeschrieben).
+ */
+export function planSteps(a: AssetPlanFacts): PlanStep[] {
+  const pool = a.method === "POOL";
+  const schedule = pool ? null : monthlySchedule(a);
+  const start = schedule?.start ?? { year: a.poolYear ?? acquisitionMonth(a.acquisitionDate).year, month: 1 };
+  const months = schedule?.months ?? POOL_YEARS * 12;
+  const startIdx = start.year * 12 + start.month - 1;
+  const endIdx = startIdx + months - 1;
+  const changes = a.costChanges ?? [];
+  const disposal = pool ? null : (a.disposal ?? null);
+  const lastYear = Math.max(Math.floor(endIdx / 12), ...changes.map((c) => c.year), ...(a.bookedByYear?.keys() ?? []));
+  let rest = schedule?.basisCents ?? a.costCents;
+  let seg: { basis: number; startIdx: number; months: number } | null = null;
+  const out: PlanStep[] = [];
+  for (let year = start.year; year <= lastYear || rest !== 0; year++) {
+    const change = changes.filter((c) => (year === start.year ? c.year <= year : c.year === year)).reduce((s, c) => s + c.cents, 0);
+    rest -= change;
+    const from = Math.max(startIdx, year * 12);
+    if (seg === null || change !== 0) seg = { basis: rest, startIdx: from, months: endIdx - from + 1 };
+    const s = seg;
+    const atOnce = s.months <= 0 || s.basis <= 0;
+    const through = (idx: number): number => mulDivRoundHalfUp(s.basis, Math.min(s.months, Math.max(0, idx - s.startIdx + 1)), s.months);
+    const throughMonth = (month: number): number => (atOnce ? s.basis : through(year * 12 + month - 1) - through(from - 1));
+    // Ab dem Abgang gibt es nichts mehr zu verteilen: AfA des Abgangsjahres = Rest ohne den gebuchten Restbuchwert.
+    const gone = disposal !== null && year >= disposal.year;
+    const goneCents = disposal !== null && year === disposal.year ? disposal.amountCents : 0;
+    const planned = gone ? rest - goneCents : throughMonth(12);
+    out.push({ year, amountCents: planned, restCents: rest, throughMonth });
+    const used = a.bookedByYear?.get(year) ?? planned;
+    rest -= used + goneCents;
+    if (used !== planned || atOnce || gone) seg = { basis: rest, startIdx: (year + 1) * 12, months: gone ? 0 : endIdx - (year + 1) * 12 + 1 };
+  }
+  return out;
+}
+
 /** Geplante AfA je Jahr (ohne Abgang): linear/Altbestand/GWG aus dem Monatsplan, Sammelposten je Gut in Fünfteln ab Poolyear. */
 export function plannedYears(a: AssetPlanFacts): YearAmount[] {
+  if ((a.costChanges ?? []).length > 0) return planSteps(a).map(({ year, amountCents }) => ({ year, amountCents }));
   if (a.method === "POOL") return poolAssetSchedule(a.costCents, a.poolYear ?? acquisitionMonth(a.acquisitionDate).year);
   return monthlySchedule(a)?.years ?? [];
 }
@@ -187,13 +243,13 @@ function requireEventId(id: string): string {
   return v;
 }
 
-function checkAmount(amountCents: number): void {
-  if (!Number.isSafeInteger(amountCents) || amountCents < 1) throw new AccountingError("AMOUNT_INVALID");
+function checkAmount(amountCents: number, min: number): void {
+  if (!Number.isSafeInteger(amountCents) || amountCents === 0 || amountCents < min) throw new AccountingError("AMOUNT_INVALID");
 }
 
-/** AfA-Buchung: D AfA-Konto / C Anlagekonto. */
+/** AfA-Buchung: D AfA-Konto / C Anlagekonto; negativer Betrag (Berichtigung nach Skonto) mit getauschten Seiten. */
 export function planDepreciation(input: DepreciationPlanInput): JournalEntryDraft {
-  checkAmount(input.amountCents);
+  checkAmount(input.amountCents, -MAX_JOURNAL_CENTS);
   const debit = resolveAssetAccount(depreciationPurpose(input.asset.method, input.asset.group), input.chart, input.accounts);
   const credit = assetAccountNumber(input.asset.accountNumber, input.accounts);
   return {
@@ -203,8 +259,8 @@ export function planDepreciation(input: DepreciationPlanInput): JournalEntryDraf
     bookingDate: input.day,
     text: journalText(`Abschreibung ${input.year} Anlagegut Nr. ${input.asset.number}`),
     lines: [
-      { accountNumber: debit, side: "D", amountCents: input.amountCents },
-      { accountNumber: credit, side: "C", amountCents: input.amountCents },
+      { accountNumber: input.amountCents > 0 ? debit : credit, side: "D", amountCents: Math.abs(input.amountCents) },
+      { accountNumber: input.amountCents > 0 ? credit : debit, side: "C", amountCents: Math.abs(input.amountCents) },
     ],
   };
 }
@@ -254,7 +310,7 @@ export function openingKey(assetId: string): string {
 
 /** Eröffnung Altbestand: D Anlagekonto / C Saldenvorträge (Systemkonto OPENING), Herkunft IMPORT. */
 export function planOpening(input: OpeningPlanInput): JournalEntryDraft {
-  checkAmount(input.bookValueCents);
+  checkAmount(input.bookValueCents, 1);
   const debit = assetAccountNumber(input.accountNumber, input.accounts);
   const opening = input.accounts.find((a) => a.systemKey === "OPENING");
   if (!opening) throw new AccountingError("ACCOUNT_UNKNOWN");

@@ -13,6 +13,8 @@ import { TAX_CODE_LIST } from "@/domain/accounting/tax-code/codes";
 import { saveIncomingAllocation } from "@/domain/accounting/incoming/allocation";
 import { bookIncomingInvoice, reverseIncomingBooking } from "@/domain/accounting/incoming/book";
 import { recordIncomingPayment, reverseIncomingPayment } from "@/domain/accounting/incoming/payment";
+import { smallBusinessOn } from "@/domain/accounting/tax-code/small-business";
+import { withoutDeduction } from "@/domain/accounting/incoming/suggest-rules";
 import { getIncomingAccounting, isAccountingEnabled, loadIncomingCategories, usableIncomingCategory, type IncomingAccountingView } from "@/domain/accounting/incoming/read";
 import { accountingErrorText } from "@/components/accounting/accounting-ui";
 import { NOT_FOUND_TEXT, PAYMENT_NOT_FOUND_TEXT } from "./incoming-accounting-ui";
@@ -125,7 +127,7 @@ export async function loadIncomingPanelCore(orgId: string, id: string, opts: { p
   if (!(await isAccountingEnabled(dbInternal, orgId))) return null;
   const view = await getIncomingAccounting(orgId, id, opts);
   if (!view.enabled) return null;
-  const [usable, names, accounts] = await Promise.all([
+  const [usable, names, accounts, smallBusiness] = await Promise.all([
     loadIncomingCategories(dbInternal, orgId),
     dbInternal.bookingCategory.findMany({ where: { orgId, archived: false }, orderBy: { name: "asc" }, select: { key: true, name: true, defaultTaxCode: true } }),
     dbInternal.ledgerAccount.findMany({
@@ -133,11 +135,12 @@ export async function loadIncomingPanelCore(orgId: string, id: string, opts: { p
       orderBy: { number: "asc" },
       select: { number: true, name: true, systemKey: true },
     }),
+    smallBusinessOn(dbInternal, orgId, view.header.issueDate ?? undefined),
   ]);
   const ok = new Set(usable.filter((c) => usableIncomingCategory(c)).map((c) => c.key));
   return {
     view: serializeAccountingView(view),
-    categories: names.filter((c) => ok.has(c.key)),
+    categories: names.filter((c) => ok.has(c.key)).map((c) => ({ ...c, defaultTaxCode: smallBusiness ? withoutDeduction(c.defaultTaxCode) : c.defaultTaxCode })),
     taxCodes: TAX_CODE_LIST.filter((t) => t.side === "IN").map((t) => ({ code: t.code, directAmount: t.directAmount, rateBasisPoints: t.rateBasisPoints, selfAssessed: t.counterAccountKey !== null })),
     moneyAccounts: accounts,
     today: berlinDateKey(opts.now ?? new Date()),

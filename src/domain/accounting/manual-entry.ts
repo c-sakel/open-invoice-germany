@@ -25,6 +25,7 @@ import { lockOrganization, lockRow } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { berlinMidnight, berlinParts, berlinYear } from "@/lib/berlin-time";
 import { taxCodeByValue } from "@/domain/accounting/tax-code/codes";
+import { smallBusinessOn } from "./tax-code/small-business";
 import { AccountingError } from "./errors";
 import { CATEGORY_DIRECTIONS, LEDGER_KINDS, manualEntrySchema, type ManualEntryInput } from "@/schemas/accounting";
 import { planManualEntry, type ManualAccount, type ManualCategory } from "./posting/manual";
@@ -92,14 +93,14 @@ async function assertEnabledWithinTx(tx: Prisma.TransactionClient, orgId: string
   if (!s.enabled) throw new AccountingError("NOT_ENABLED");
 }
 
-async function loadContext(tx: Prisma.TransactionClient, orgId: string): Promise<{ categories: ManualCategory[]; accounts: ManualAccount[]; smallBusiness: boolean }> {
-  const [cats, accs, org] = await Promise.all([
+async function loadContext(tx: Prisma.TransactionClient, orgId: string, day: Date): Promise<{ categories: ManualCategory[]; accounts: ManualAccount[]; smallBusiness: boolean }> {
+  const [cats, accs, smallBusiness] = await Promise.all([
     tx.bookingCategory.findMany({
       where: { orgId },
       select: { key: true, direction: true, defaultTaxCode: true, deductibleBasisPoints: true, archived: true, ledgerAccount: { select: { number: true } } },
     }),
     tx.ledgerAccount.findMany({ where: { orgId }, select: { number: true, kind: true, systemKey: true, archived: true } }),
-    tx.organization.findUnique({ where: { id: orgId }, select: { smallBusiness: true } }),
+    smallBusinessOn(tx, orgId, day),
   ]);
   const categories: ManualCategory[] = [];
   for (const c of cats) {
@@ -120,7 +121,7 @@ async function loadContext(tx: Prisma.TransactionClient, orgId: string): Promise
     if (!kind) continue;
     accounts.push({ number: a.number, kind, systemKey: a.systemKey, archived: a.archived });
   }
-  return { categories, accounts, smallBusiness: org?.smallBusiness ?? false };
+  return { categories, accounts, smallBusiness };
 }
 
 /** Das Konto eines Kassenbuchs wird nur über das Kassenbuch bebucht (D11); ohne Kassenbuch bleibt das Kassenkonto frei. */
@@ -214,8 +215,8 @@ export async function createManualEntry(orgId: string, raw: unknown, actor: stri
         },
       });
 
-      const ctx = await loadContext(tx, orgId);
       const bookingDay = new Date(`${input.date}T12:00:00.000Z`);
+      const ctx = await loadContext(tx, orgId, bookingDay);
       const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year: berlinYear(bookingDay) } }, select: { taxation: true } });
       // Replay haengt nicht an aktuellen Stammdaten: fehlendes Jahr ist nur ohne vorhandene Buchung ein Fehler.
       if (!fy && !existing) throw new AccountingError("FISCAL_YEAR_MISSING");

@@ -168,6 +168,47 @@ export function firstStichtag(
   return { stichtag, anchorDay: l.getDate() === 1 ? 31 : stichtag.getDate() };
 }
 
+export interface IntervalSchedule {
+  timing: BillingTiming;
+  nextRunDate: Date;
+  interval: RecurInterval;
+  intervalCount: number;
+  anchorDay: number | null;
+  /** Ende des zuletzt abgerechneten Zeitraums (nur Abos ohne Ankertag), siehe `billingPeriod`. */
+  previousEnd?: Date | null;
+}
+
+/** Stichtag und Ankertag stehen noch so, wie sie bei der Anlage berechnet wurden (kein Lauf, nichts uebersprungen). */
+export function isInitialSchedule(rec: IntervalSchedule, startDate: Date): boolean {
+  return firstStichtag(rec.timing, startDate, rec.interval, rec.intervalCount).stichtag.getTime() === rec.nextRunDate.getTime();
+}
+
+/**
+ * Stichtag und Ankertag nach einem Intervallwechsel im laufenden Abo: der naechste Zeitraum schliesst
+ * ohne Luecke und ohne Ueberlappung an den letzten an.
+ * ADVANCE: der Stichtag IST der Beginn des naechsten Zeitraums und bleibt. ARREARS: der Zeitraum endet am
+ * Stichtag und wird rueckwaerts gerechnet; der Stichtag rueckt deshalb auf (Beginn des offenen Zeitraums
+ * - 1 Tag) + neues Intervall.
+ */
+export function rescheduleInterval(
+  rec: IntervalSchedule,
+  next: { interval: RecurInterval; intervalCount: number },
+): { nextRunDate: Date; anchorDay: number | null } {
+  // Letzter Tag, der nicht mehr zum offenen Zeitraum gehoert (ADVANCE: der Stichtag selbst traegt den Rhythmus).
+  const base =
+    rec.timing === "ARREARS"
+      ? addDays(billingPeriod("ARREARS", rec.nextRunDate, rec.interval, rec.intervalCount, rec.anchorDay, null, rec.previousEnd).start, -1)
+      : rec.nextRunDate;
+  let anchorDay: number | null = null;
+  if (isMonthBased(next.interval)) {
+    if (isMonthBased(rec.interval)) anchorDay = rec.anchorDay ?? base.getDate();
+    // Aus taeglich/woechentlich: Anker wie bei der Anlage (Beginn am 1. = Monatsletzter).
+    else anchorDay = rec.timing === "ARREARS" && addDays(base, 1).getDate() === 1 ? 31 : base.getDate();
+  }
+  const nextRunDate = rec.timing === "ARREARS" ? advanceDate(base, next.interval, next.intervalCount, anchorDay) : rec.nextRunDate;
+  return { nextRunDate, anchorDay };
+}
+
 /** Meldung, wenn der Leistungsbeginn bei nachtraeglicher Abrechnung nicht moeglich ist (R8), sonst null. */
 export function validateLeistungsbeginn(timing: BillingTiming, start: Date, interval: RecurInterval): string | null {
   if (timing === "ARREARS" && isMonthBased(interval) && start.getDate() >= 29) {

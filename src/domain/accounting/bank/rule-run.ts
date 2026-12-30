@@ -126,7 +126,7 @@ async function loadActiveRules(orgId: string): Promise<LoadedRule[]> {
 function ruleUsableFor(rule: RuleForMatch, row: { kind: string }, direction: BankDirection, ctx: CategoryContext): boolean {
   const category = ctx.categories.find((c) => c.key === rule.categoryKey);
   if (row.kind !== "REGULAR" && category?.direction !== "TRANSFER") return false;
-  return bankCategoryUsable(category, ctx.accounts, direction, rule.taxCode);
+  return bankCategoryUsable(category, ctx.accounts, direction, rule.taxCode, ctx.smallBusiness);
 }
 
 function isUniqueViolation(e: unknown): boolean {
@@ -254,7 +254,7 @@ async function assertStillAutoBookable(tx: Prisma.TransactionClient, orgId: stri
   if (current.autoBookEnabledAt === null || row.createdAt.getTime() < current.autoBookEnabledAt.getTime()) throw new RuleChangedError();
   const ctx = await loadCategoryContext(tx, orgId);
   const category = ctx.categories.find((k) => k.key === current.categoryKey);
-  if (!category || category.receiptRequired || !bankCategoryUsable(category, ctx.accounts, direction, current.taxCode)) throw new RuleChangedError();
+  if (!category || category.receiptRequired || !bankCategoryUsable(category, ctx.accounts, direction, current.taxCode, ctx.smallBusiness)) throw new RuleChangedError();
 }
 
 async function decideAndBook(c: Candidate, d: DecisionInputs): Promise<"booked" | "declined" | "stale"> {
@@ -267,7 +267,7 @@ async function decideAndBook(c: Candidate, d: DecisionInputs): Promise<"booked" 
     tx: c.rtx,
     matches: c.matches,
     category: {
-      usable: single !== null && bankCategoryUsable(category, d.ctx.accounts, c.direction, single.taxCode),
+      usable: single !== null && bankCategoryUsable(category, d.ctx.accounts, c.direction, single.taxCode, d.ctx.smallBusiness),
       receiptRequired: category?.receiptRequired ?? false,
     },
     suggestions: d.debit.get(row.id) ?? [],

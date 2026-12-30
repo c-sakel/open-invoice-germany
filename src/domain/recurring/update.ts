@@ -9,16 +9,17 @@ import { resolveLineOssCategories } from "@/domain/product/oss-snapshot";
 import { dbInternal } from "@/lib/db";
 import { itemTaxRates, planLineSync, toRecurringLineRows } from "@/domain/recurring/lines";
 import { lockRow } from "@/lib/db-lock";
-import { addDays, isMonthBased, normalizeToNoon, periodRange, type BillingTiming, type RecurInterval } from "@/lib/recurring";
+import { addDays, isInitialSchedule, isMonthBased, normalizeToNoon, periodRange, rescheduleInterval, type BillingTiming, type RecurInterval } from "@/lib/recurring";
 import { assertTimingFitsLines, resolveFirstSchedule, timingChangeDetails } from "@/domain/recurring/timing";
 import { RecurringMissedPeriodsError, RecurringTimingChangeError } from "@/domain/recurring/errors";
 import { resumePausedRecurringWithinTx } from "@/domain/recurring/resume";
 import { countMissedStichtage } from "@/domain/payment-rule/resume-plan";
 import { effectiveAnchorDay } from "@/domain/recurring/usage-period";
-import { findLastBilled } from "@/domain/recurring/last-billed";
+import { findLastBilled, findLastBilledEnd } from "@/domain/recurring/last-billed";
 import { updateRecurringSchema, resolveLineCategories, type TaxScheme as TaxSchemeValue, type UpdateRecurringInput } from "@/schemas";
 import { NotFoundError, InvalidOperationError } from "@/domain/errors";
 import { RecurringError } from "@/domain/recurring/create";
+import { formatDocDate } from "@/lib/i18n/doc";
 import { logActivity } from "@/domain/activity/log";
 import { assertAllowedTaxRates, ratesOfLines } from "@/domain/settings/tax-rates";
 
@@ -37,6 +38,7 @@ export async function updateRecurringInvoice(orgId: string, id: string, raw: unk
         endDate: true,
         issuedCount: true,
         status: true,
+        autoSend: true,
         interval: true,
         intervalCount: true,
         anchorDay: true,
@@ -71,9 +73,23 @@ export async function updateRecurringInvoice(orgId: string, id: string, raw: unk
       );
     }
 
+    // Versand setzt Festschreibung voraus (wie bei der Anlage): autoSend erzwingt autoFinalize. Nur das Abschalten
+    // der Festschreibung bei weiter eingeschaltetem Versand ist ein Widerspruch und wird gemeldet.
+    if (input.autoFinalize === false && input.autoSend === undefined && existing.autoSend) {
+      throw new RecurringError("Automatischer Versand setzt die automatische Festschreibung voraus. Zuerst autoSend ausschalten.");
+    }
+    const autoFinalize = input.autoSend === true ? true : input.autoFinalize;
+
+    const endDate = input.endDate === undefined ? undefined : input.endDate ? normalizeToNoon(input.endDate) : null;
+    const effectiveEndDate = endDate === undefined ? existing.endDate : endDate;
+    const activating = input.status === "ACTIVE" && existing.status !== "ACTIVE";
+    if (activating && existing.status === "ENDED" && effectiveEndDate && existing.nextRunDate > effectiveEndDate) {
+      throw new InvalidOperationError("Abo kann nicht reaktiviert werden: Das Enddatum liegt vor dem nächsten Stichtag. Zuerst das Enddatum ändern oder entfernen.");
+    }
+
     let resumedWithMissed = false;
-    // Fortsetzen (PAUSED -> ACTIVE) mit Rueckstand: Auswahl Pflicht, Umsetzung ueber den gemeinsamen Fortsetzen-Pfad.
-    if (input.status === "ACTIVE" && existing.status === "PAUSED") {
+    // Fortsetzen (PAUSED/ENDED -> ACTIVE) mit Rueckstand: Auswahl Pflicht, Umsetzung ueber den gemeinsamen Fortsetzen-Pfad.
+    if (activating) {
       const now = opts.now ?? new Date();
       const missed = countMissedStichtage({
         nextRunDate: existing.nextRunDate,
@@ -83,8 +99,8 @@ export async function updateRecurringInvoice(orgId: string, id: string, raw: unk
         now,
       });
       if (missed > 0) {
-        if (input.missedPeriods === undefined) throw new RecurringMissedPeriodsError(missed);
-        const res = await resumePausedRecurringWithinTx(tx, orgId, id, { missedPeriods: input.missedPeriods, now, actor, strict: true });
+        if (input.missedPeriods === undefined) throw new RecurringMissedPeriodsError(missed, existing.status === "ENDED" ? "beendet" : "pausiert");
+        const res = await resumePausedRecurringWithinTx(tx, orgId, id, { missedPeriods: input.missedPeriods, now, actor, strict: true, allowEnded: true, endDate });
         if (!res.resumed && res.ended) throw new RecurringError(res.note);
         if (!res.resumed && res.blocked) {
           throw new InvalidOperationError(
@@ -100,8 +116,6 @@ export async function updateRecurringInvoice(orgId: string, id: string, raw: unk
     const startDate = input.startDate === undefined ? undefined : normalizeToNoon(input.startDate);
     const effectiveStartDate = startDate ?? existing.startDate;
 
-    const endDate = input.endDate === undefined ? undefined : input.endDate ? normalizeToNoon(input.endDate) : null;
-    const effectiveEndDate = endDate === undefined ? existing.endDate : endDate;
     if (effectiveEndDate && effectiveEndDate < effectiveStartDate) {
       throw new RecurringError("Enddatum liegt vor dem Startdatum.");
     }
@@ -132,10 +146,23 @@ export async function updateRecurringInvoice(orgId: string, id: string, raw: unk
     const intervalChanged =
       (input.interval !== undefined && input.interval !== existing.interval) ||
       (input.intervalCount !== undefined && input.intervalCount !== existing.intervalCount);
+    const currentAnchor = effectiveAnchorDay(existing, existing.lines.some((l) => l.billing === "USAGE"));
+    const currentSchedule = {
+      timing: currentTiming,
+      nextRunDate: existing.nextRunDate,
+      interval: existing.interval as RecurInterval,
+      intervalCount: existing.intervalCount,
+      anchorDay: currentAnchor,
+    };
+    // Ohne Rechnung, aber mit bereits weitergerücktem Stichtag (übersprungene Zeiträume, Perioden ohne Verbrauch):
+    // ein reiner Intervallwechsel schließt an, statt die übersprungenen Zeiträume wieder zu öffnen.
+    const advancedWithoutInvoice = existing.issuedCount === 0 && !legacySchedule && !isInitialSchedule(currentSchedule, existing.startDate);
     const reschedule =
       existing.issuedCount === 0 &&
-      (startDate !== undefined || timingChanged || (!legacySchedule && (intervalChanged || anchorInput != null)));
-    if (resumedWithMissed && reschedule) {
+      (startDate !== undefined || timingChanged || (!legacySchedule && ((intervalChanged && !advancedWithoutInvoice) || anchorInput != null)));
+    // Intervallwechsel im laufenden Abo: der nächste Zeitraum schließt lückenlos an den letzten an.
+    const continueSchedule = intervalChanged && !reschedule && (existing.issuedCount > 0 || advancedWithoutInvoice);
+    if (resumedWithMissed && (reschedule || continueSchedule)) {
       throw new InvalidOperationError(
         "Fortsetzen mit versäumten Zeiträumen und Änderung von Startdatum, Intervall, Ankertag oder Abrechnungsart sind nicht in einem Schritt möglich. Zuerst fortsetzen, dann ändern.",
       );
@@ -146,7 +173,28 @@ export async function updateRecurringInvoice(orgId: string, id: string, raw: unk
       const first = resolveFirstSchedule(effectiveTiming, effectiveStartDate, effectiveInterval, effectiveCount, anchorInput);
       nextRunDate = first.stichtag;
       derivedAnchorDay = first.anchorDay;
-    } else if (anchorInput != null && anchorInput !== existing.anchorDay) {
+    } else if (continueSchedule) {
+      // Beim gleichzeitigen Wechsel der Abrechnungsart bleibt der Stichtag stehen (Rückfrage unten zeigt Lücke/Überlappung).
+      const previousEnd = !timingChanged && currentTiming === "ARREARS" && currentAnchor === null ? await findLastBilledEnd(tx, orgId, id) : null;
+      const cont = rescheduleInterval(
+        { ...currentSchedule, timing: timingChanged ? "ADVANCE" : currentTiming, previousEnd },
+        { interval: effectiveInterval, intervalCount: effectiveCount },
+      );
+      nextRunDate = cont.nextRunDate;
+      derivedAnchorDay = cont.anchorDay;
+      if (existing.status !== "ENDED" && effectiveEndDate && cont.nextRunDate > effectiveEndDate && existing.nextRunDate <= effectiveEndDate) {
+        throw new RecurringError(
+          `Mit dem neuen Intervall liegt der nächste Stichtag (${formatDocDate(cont.nextRunDate, "de")}) nach dem Enddatum. Der offene Zeitraum bis zum Enddatum ließe sich so nicht abrechnen: Enddatum anpassen oder ein kürzeres Intervall wählen.`,
+        );
+      }
+      if (activating) {
+        const now = opts.now ?? new Date();
+        if (countMissedStichtage({ nextRunDate: cont.nextRunDate, interval: effectiveInterval, intervalCount: effectiveCount, anchorDay: cont.anchorDay, now }) > 0) {
+          throw new InvalidOperationError("Fortsetzen und Intervall ändern sind hier nicht in einem Schritt möglich: Nach dem Wechsel gäbe es versäumte Zeiträume. Zuerst fortsetzen, dann ändern.");
+        }
+      }
+    }
+    if (!reschedule && anchorInput != null && anchorInput !== (derivedAnchorDay !== undefined ? derivedAnchorDay : existing.anchorDay)) {
       // Ohne Neuberechnung gilt dieselbe Regel wie bei der Anlage: Ankertag nur wie berechnet.
       throw new RecurringError("Ankertag muss dem Tag des ersten Stichtags entsprechen.");
     }
@@ -173,7 +221,7 @@ export async function updateRecurringInvoice(orgId: string, id: string, raw: unk
             stichtag: existing.nextRunDate,
             interval: effectiveInterval,
             count: effectiveCount,
-            anchorDay: anchorInput !== undefined ? anchorInput : existing.anchorDay,
+            anchorDay: derivedAnchorDay !== undefined ? derivedAnchorDay : anchorInput !== undefined ? anchorInput : existing.anchorDay,
             endDate: effectiveEndDate,
           }),
         );
@@ -261,7 +309,7 @@ export async function updateRecurringInvoice(orgId: string, id: string, raw: unk
         ...(endDate !== undefined ? { endDate } : {}),
         ...(input.maxRuns !== undefined ? { maxRuns: input.maxRuns } : {}),
         ...(input.paymentTermsDays !== undefined ? { paymentTermsDays: input.paymentTermsDays } : {}),
-        ...(input.autoFinalize !== undefined ? { autoFinalize: input.autoFinalize } : {}),
+        ...(autoFinalize !== undefined ? { autoFinalize } : {}),
         ...(input.autoSend !== undefined ? { autoSend: input.autoSend } : {}),
         ...(input.emailTemplateId !== undefined ? { emailTemplateId: input.emailTemplateId } : {}),
         ...(input.showPeriodText !== undefined ? { showPeriodText: input.showPeriodText } : {}),

@@ -16,6 +16,7 @@ import { INCOMING_CATEGORY_DIRECTIONS, payableOf } from "@/domain/accounting/pos
 import type { IncomingCategoryRef } from "@/domain/accounting/posting/incoming";
 import { loadSystemAccounts } from "@/domain/accounting/posting/inputs";
 import { taxCodeByValue } from "@/domain/accounting/tax-code/codes";
+import { smallBusinessOn } from "@/domain/accounting/tax-code/small-business";
 import { entertainmentSplitHint, rateSplitHint, reverseChargeHint, suggestAllocations, type SuggestedAllocationLine, type SuggestionTaxLine, type SupplierHistoryLine } from "./suggest-rules";
 import { isForeignSupplierDocument } from "@/domain/plugin/store";
 import { parseManual } from "@/domain/incoming/update";
@@ -46,6 +47,7 @@ export const INCOMING_DOC_SELECT = {
   issueDate: true,
   currency: true,
   grossCents: true,
+  taxCents: true,
   supplierName: true,
   supplierVatId: true,
   supplierContactId: true,
@@ -78,6 +80,8 @@ export interface EffectiveHeader {
   number: string | null;
   supplierName: string | null;
   supplierVatId: string | null;
+  /** Ausgewiesene Umsatzsteuer (E-Rechnung, sonst Erfassung von Hand); null = nicht bekannt. */
+  taxCents: number | null;
   /** Steueraufteilung der Erfassung von Hand (nur Vorschlag). */
   manualTaxes: SuggestionTaxLine[] | null;
 }
@@ -96,6 +100,7 @@ export function effectiveHeader(row: IncomingDocRow): EffectiveHeader {
     number: row.number ?? manual?.number ?? null,
     supplierName: row.supplierName ?? manual?.supplierName ?? null,
     supplierVatId: row.supplierVatId ?? manual?.supplierVatId ?? null,
+    taxCents: row.taxCents ?? manual?.taxCents ?? (manual?.taxes && manual.taxes.length > 0 ? manual.taxes.reduce((s, t) => s + t.taxCents, 0) : null),
     manualTaxes: manual?.taxes && manual.taxes.length > 0 ? manual.taxes.map((t) => ({ ...t })) : null,
   };
 }
@@ -339,11 +344,12 @@ async function supplierHistory(orgId: string, row: IncomingDocRow, header: Effec
 }
 
 async function computeSuggestion(orgId: string, row: IncomingDocRow, header: EffectiveHeader, eInvoice: SuggestionTaxLine[] | null): Promise<SuggestedAllocationLine[]> {
-  const [taxes, history, categories, foreignSupplier] = await Promise.all([
+  const [taxes, history, categories, foreignSupplier, smallBusiness] = await Promise.all([
     suggestionTaxes(orgId, row, header, eInvoice),
     supplierHistory(orgId, row, header),
     dbInternal.bookingCategory.findMany({ where: { orgId }, select: { key: true, direction: true, archived: true } }),
     isForeignSupplierDocument(orgId, row.id),
+    smallBusinessOn(dbInternal, orgId, header.issueDate ?? undefined),
   ]);
   try {
     return suggestAllocations({
@@ -352,6 +358,7 @@ async function computeSuggestion(orgId: string, row: IncomingDocRow, header: Eff
       supplierHistory: history,
       categories,
       foreignSupplier,
+      smallBusiness,
     });
   } catch (e) {
     if (e instanceof AccountingError) return [];
