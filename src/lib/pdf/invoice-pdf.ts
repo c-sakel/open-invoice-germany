@@ -105,6 +105,7 @@ function buildItemColumns(
   labels: PdfLayout["labels"],
   t: DocStrings,
   layout: PdfLayout,
+  cellSize: number,
 ): { columns: ItemColumn[]; x: Partial<Record<ItemColumn["key"], number>> } {
   const showArticleNumber = options.showArticleNumber && data.lines.some((l) => lineType(l) === "ITEM" && l.articleNumber);
   const noTax = isSmallBusinessDocument(data);
@@ -167,7 +168,9 @@ function buildItemColumns(
   // "Einzel"/"Netto" sind jetzt ueber `layout.labels` ueberschreibbar (`schlicht` nutzt
   // "Einzelpreis"/"Gesamtpreis", siehe schlicht.ts).
   columns.push({ key: "einzel", header: labels?.colEinzel ?? t.columns.unitPrice, width: 70, align: "right" });
-  if (showTax) columns.push({ key: "ust", header: t.columns.vat, width: 35, align: "right" });
+  // Ein Satz mit Nachkommastellen ("12,25 %") braucht bei groesserer Schrift mehr Platz; ganze Saetze unveraendert.
+  const ustWidth = data.lines.some((l) => !Number.isInteger(l.taxRate)) ? Math.max(35, 4 * cellSize) : 35;
+  if (showTax) columns.push({ key: "ust", header: t.columns.vat, width: ustWidth, align: "right" });
   if (showNetto) columns.push({ key: "netto", header: labels?.colNetto ?? (noTax ? t.columns.amount : t.columns.net), width: 70, align: "right" });
 
   const fixedSum = columns.reduce((sum, c) => sum + (c.key === "desc" ? 0 : c.width), 0);
@@ -324,7 +327,7 @@ export async function renderInvoicePdf(data: EInvoiceData, theme: PdfTheme, opti
   });
 
   // Positions-Tabelle — Spalten nach Druckoptionen (§36).
-  const { columns, x: colX } = buildItemColumns(data, theme.options, right - left - 4, labels, t, layout);
+  const { columns, x: colX } = buildItemColumns(data, theme.options, right - left - 4, labels, t, layout, base - 1);
   const tableX = left + 4;
 
   // Manuelle Paginierung: pdfkit bricht bei einem `doc.text(...)` nahe dem unteren Rand
@@ -485,7 +488,12 @@ export async function renderInvoicePdf(data: EInvoiceData, theme: PdfTheme, opti
       doc.text(`${formatQuantity(line.quantityMilli, locale)}${colX.einheit == null ? ` ${unitLabel(line.unit, lang)}` : ""}`, tableX + colX.menge!, y, { width: colWidth.menge, align: "right" });
       if (colX.einheit != null) doc.text(unitLabel(line.unit, lang), tableX + colX.einheit, y, { width: colWidth.einheit });
       if (colX.einzel != null) doc.text(line.unitNetPriceMilliCents != null ? formatUnitPrice(line, cur, locale) : money(line.unitNetPriceCents), tableX + colX.einzel, y, { width: colWidth.einzel, align: "right" });
-      if (colX.ust != null) doc.text(formatTaxPercent(line.taxRate, lang), tableX + colX.ust, y, { width: colWidth.ust, align: "right" });
+      if (colX.ust != null) {
+        // Schmale Design-Spalte: der Satz ragt nach links, statt in die naechste Zeile umzubrechen.
+        const cell = formatTaxPercent(line.taxRate, lang);
+        const over = Number.isInteger(line.taxRate) ? 0 : Math.max(0, doc.widthOfString(cell) + 1 - colWidth.ust!);
+        doc.text(cell, tableX + colX.ust - over, y, { width: colWidth.ust! + over, align: "right" });
+      }
       if (colX.rabatt != null && line.discountCents) {
         const cell = line.discountPermille ? `${formatQuantity(line.discountPermille * 100, locale)} %` : `–${money(Math.abs(line.discountCents))}`;
         doc.text(cell, tableX + colX.rabatt, y, { width: colWidth.rabatt, align: "right" });
