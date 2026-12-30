@@ -249,7 +249,7 @@ describe("Stammdaten", () => {
   it("Produkte: Cent, Einheit, Differenzbesteuerung, OSS-Code", async () => {
     await dbInternal.product.create({ data: { orgId, name: "Stunde", articleNumber: "A-1", unit: "HUR", netPriceCents: 1999, taxRate: 19, taxCategory: "S", differential: true, ossCategory: "ELECTRONIC_SERVICE" } });
     const { csv } = await exportFromApiFilter(orgId, "products", {});
-    expect(csv.startsWith("Artikelnummer;Bezeichnung;Beschreibung;Einheit;Nettopreis;Steuersatz (%);Steuerkategorie;Differenzbesteuerung;OSS-Kategorie;Archiviert;Angelegt am\r\n")).toBe(true);
+    expect(csv.startsWith("Artikelnummer;Bezeichnung;Beschreibung;Einheit;Nettopreis;Steuersatz (%);Steuerkategorie;Differenzbesteuerung;OSS-Kategorie;Archiviert;Angelegt am;Preis ist Endpreis\r\n")).toBe(true);
     expect(dataLines(csv)[0].startsWith("A-1;Stunde;;HUR;19,99;19;S;ja;ELECTRONIC_SERVICE;nein;")).toBe(true);
   });
 

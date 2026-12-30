@@ -20,6 +20,7 @@ interface QuoteForStatusCard {
   validUntil: Date | null;
   deliveryTerms: string | null;
   paymentTerms: string | null;
+  taxScheme: string;
   netTotalCents: number;
   taxTotalCents: number;
   grossTotalCents: number;
@@ -128,7 +129,7 @@ export function DocumentStatusCard({
     ),
   });
   customerRows.push({ label: "Datum", value: deDate(q.issueDate) });
-  customerRows.push({ label: "Brutto", value: <span className="text-base font-semibold">{formatCents(q.grossTotalCents, q.currency)}</span> });
+  customerRows.push({ label: q.taxScheme === "KLEINUNTERNEHMER" ? "Gesamtbetrag" : "Brutto", value: <span className="text-base font-semibold">{formatCents(q.grossTotalCents, q.currency)}</span> });
 
   const detailRows: StatusRow[] = [];
   if (q.subject) detailRows.push({ label: "Betreff", value: q.subject });
@@ -136,8 +137,10 @@ export function DocumentStatusCard({
   if (q.validUntil) detailRows.push({ label: "Gültig bis", value: deDate(q.validUntil) });
   if (q.deliveryTerms) detailRows.push({ label: "Lieferbedingungen", value: q.deliveryTerms });
   if (q.paymentTerms) detailRows.push({ label: "Zahlungsbedingungen", value: q.paymentTerms });
-  detailRows.push({ label: "Netto", value: formatCents(q.netTotalCents, q.currency) });
-  detailRows.push({ label: "USt", value: formatCents(q.taxTotalCents, q.currency) });
+  if (q.taxScheme !== "KLEINUNTERNEHMER") {
+    detailRows.push({ label: "Netto", value: formatCents(q.netTotalCents, q.currency) });
+    detailRows.push({ label: "USt", value: formatCents(q.taxTotalCents, q.currency) });
+  }
 
   return (
     <>

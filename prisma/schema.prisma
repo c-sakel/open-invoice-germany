@@ -232,7 +232,8 @@ model Product {
   description   String?
   articleNumber String? // frei vergebene Artikelnummer, Snapshot in Positionen (Phase 4b)
   unit          String       @default("C62") // UN/ECE Rec 20: C62=Stück, HUR=Stunde, KGM=kg, MTR=m …
-  netPriceCents Int
+  netPriceCents Int // Preis je Einheit in Cent: netto, bei priceIncludesTax der Endpreis
+  priceIncludesTax Boolean   @default(false) // Endpreis (Kleinunternehmer § 19 bzw. Brutto-Pflege)
   taxRate       Int          @default(19) // 19 | 7 | 0
   taxCategory   String       @default("S") // UNTDID 5305: S | AE | K | G | E | Z
   differential  Boolean      @default(false) // §25a Differenzbesteuerung

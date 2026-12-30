@@ -371,7 +371,8 @@ export const productSchema = z.object({
   // kein Live-Bezug zum Produktstamm.
   articleNumber: z.string().max(60).optional(),
   unit: z.string().default("C62"),
-  netPriceCents: z.number().int(),
+  netPriceCents: z.number().int().describe("Preis je Einheit in Cent; netto, bei priceIncludesTax der Endpreis"),
+  priceIncludesTax: z.boolean().optional().describe("true: Der Preis ist der Endpreis. Ohne Angabe beim Anlegen true für Kleinunternehmer (§ 19 UStG), sonst false; beim Ändern unverändert"),
   taxRate: TaxRate.default(19),
   taxCategory: TaxCategory.default("S"),
   differential: z.boolean().default(false),

@@ -75,7 +75,9 @@ export function LineItemsEditor({
   /** Phase 18f — Abo-Editor: Abrechnungsart je Position. */
   recurring?: boolean;
 }) {
-  const taxDisabled = mode === "INVOICE" && draft.taxScheme !== "REGULAR";
+  const taxDisabled = draft.taxScheme !== "REGULAR";
+  // Kleinunternehmer: ein Preis, keine Steuer (weder Satz noch netto/brutto).
+  const hideTax = draft.taxScheme === "KLEINUNTERNEHMER";
   const allowOtherTypes = mode !== "DELIVERY_NOTE";
   const showDiscount = mode !== "DELIVERY_NOTE";
 
@@ -133,27 +135,29 @@ export function LineItemsEditor({
         {/* Task 3 (Ruling): Kontrollkaestchen "Brutto anzeigen" ersetzt durch einen
             Segmentumschalter — gleiche Aktion (`grossDisplay`, reine Anzeige, Preisfeld
             bleibt immer netto), nur andere Bedienung. */}
-        <div className="flex items-center gap-2 text-xs text-ink-muted" title="Reine Anzeige — die Eingabe bleibt immer netto.">
-          <span>Preise:</span>
-          <div className="inline-flex overflow-hidden rounded-md border border-rule-strong">
-            <button
-              type="button"
-              aria-pressed={!draft.grossDisplay}
-              onClick={() => dispatch({ type: "set", field: "grossDisplay", value: false })}
-              className={`px-2 py-1 ${!draft.grossDisplay ? "bg-pen text-on-accent" : "bg-sheet text-ink-soft hover:bg-paper"}`}
-            >
-              netto
-            </button>
-            <button
-              type="button"
-              aria-pressed={draft.grossDisplay}
-              onClick={() => dispatch({ type: "set", field: "grossDisplay", value: true })}
-              className={`border-l border-rule-strong px-2 py-1 ${draft.grossDisplay ? "bg-pen text-on-accent" : "bg-sheet text-ink-soft hover:bg-paper"}`}
-            >
-              brutto
-            </button>
+        {!hideTax && (
+          <div className="flex items-center gap-2 text-xs text-ink-muted" title="Reine Anzeige — die Eingabe bleibt immer netto.">
+            <span>Preise:</span>
+            <div className="inline-flex overflow-hidden rounded-md border border-rule-strong">
+              <button
+                type="button"
+                aria-pressed={!draft.grossDisplay}
+                onClick={() => dispatch({ type: "set", field: "grossDisplay", value: false })}
+                className={`px-2 py-1 ${!draft.grossDisplay ? "bg-pen text-on-accent" : "bg-sheet text-ink-soft hover:bg-paper"}`}
+              >
+                netto
+              </button>
+              <button
+                type="button"
+                aria-pressed={draft.grossDisplay}
+                onClick={() => dispatch({ type: "set", field: "grossDisplay", value: true })}
+                className={`border-l border-rule-strong px-2 py-1 ${draft.grossDisplay ? "bg-pen text-on-accent" : "bg-sheet text-ink-soft hover:bg-paper"}`}
+              >
+                brutto
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Container-Query statt Viewport-Breite: die Seitenleiste verengt den Editor, das
@@ -166,8 +170,8 @@ export function LineItemsEditor({
               <th scope="col" className="py-1.5 pr-2">Beschreibung</th>
               <th scope="col" className="w-20 py-1.5 pr-2">Menge</th>
               <th scope="col" className="w-24 py-1.5 pr-2">Einheit</th>
-              <th scope="col" className="w-28 py-1.5 pr-2">{draft.grossDisplay ? "Preis (brutto)" : "Preis (netto)"}</th>
-              <th scope="col" className="w-[4.5rem] py-1.5 pr-2">USt.</th>
+              <th scope="col" className="w-28 py-1.5 pr-2">{hideTax ? "Preis" : draft.grossDisplay ? "Preis (brutto)" : "Preis (netto)"}</th>
+              {!hideTax && <th scope="col" className="w-[4.5rem] py-1.5 pr-2">USt.</th>}
               {showDiscount && (
                 <th scope="col" className="w-28 py-1.5 pr-2">Rabatt</th>
               )}
@@ -186,7 +190,8 @@ export function LineItemsEditor({
                 itemPos={itemPositions[index] ?? null}
                 isLast={index === draft.lines.length - 1}
                 taxDisabled={taxDisabled}
-                grossDisplay={draft.grossDisplay}
+                taxScheme={draft.taxScheme}
+                grossDisplay={draft.grossDisplay && !hideTax}
                 products={products}
                 dispatch={dispatch}
                 subtotalCents={totals.subtotals[index] ?? 0}

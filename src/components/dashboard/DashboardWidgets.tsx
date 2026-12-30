@@ -175,9 +175,9 @@ export function DashboardWidgets({
         </Link>
       </div>
 
-      <Card title="Umsatz je Monat (netto) mit Vorjahr" action={<CsvLink href={`/api/reports/revenue.csv?months=24&currency=${encodeURIComponent(currency)}`} what="Umsatz je Monat" />}>
+      <Card title={smallBusiness?.applies ? "Umsatz je Monat mit Vorjahr" : "Umsatz je Monat (netto) mit Vorjahr"} action={<CsvLink href={`/api/reports/revenue.csv?months=24&currency=${encodeURIComponent(currency)}`} what="Umsatz je Monat" />}>
         <ResponsiveBarChart
-          title="Umsatz je Monat (netto, 12 Monate)"
+          title={smallBusiness?.applies ? "Umsatz je Monat (12 Monate)" : "Umsatz je Monat (netto, 12 Monate)"}
           data={current}
           compare={prior}
           compareLabel="Vorjahr"
@@ -210,9 +210,9 @@ export function DashboardWidgets({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Top 5 Kunden (netto, 12 Monate)" action={<CsvLink href="/api/reports/top-customers.csv?months=12&limit=5" what="Top 5 Kunden" />}>
+        <Card title={smallBusiness?.applies ? "Top 5 Kunden (12 Monate)" : "Top 5 Kunden (netto, 12 Monate)"} action={<CsvLink href="/api/reports/top-customers.csv?months=12&limit=5" what="Top 5 Kunden" />}>
           <ResponsiveBarChart
-            title="Top 5 Kunden (netto, 12 Monate)"
+            title={smallBusiness?.applies ? "Top 5 Kunden (12 Monate)" : "Top 5 Kunden (netto, 12 Monate)"}
             data={topCustomerChartData(top)}
             orientation="horizontal"
             hideTitle

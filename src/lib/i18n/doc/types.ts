@@ -116,6 +116,7 @@ export interface DocStrings {
     unitPrice: string;
     vat: string;
     net: string;
+    amount: string;
     unit: string;
     discount: string;
   };
@@ -124,6 +125,8 @@ export interface DocStrings {
     servicePeriod: (from: string, to: string) => string;
   };
   totals: {
+    /** Kleinunternehmer: ohne "netto". */
+    subtotal: string;
     subtotalNet: string;
     lessDiscount: string;
     surcharge: string;
@@ -131,13 +134,14 @@ export interface DocStrings {
     net: string;
     gross: string;
     finalNet: string;
+    finalTotal: string;
     finalGross: string;
     taxRow: (rate: number) => string;
     /** Umsatzsteuer-0-%-Zeile je Befreiungskategorie. */
     zeroRateRow: (label: string) => string;
     zeroRateLabel: Record<NoticeCategory, string>;
     lineDiscount: (pct: string) => string;
-    deduction: (number: string, date: string, gross: string, tax: string) => string;
+    deduction: (number: string, date: string, gross: string, tax: string | null) => string;
     /** Rundungsbetrag BT-114 (nur wenn != 0). */
     rounding: string;
     /** Zahlbetrag BT-115 nach Rundungsbetrag. */

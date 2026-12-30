@@ -67,6 +67,7 @@ interface ProductOption {
   name: string;
   unit: string;
   netPriceCents: number;
+  priceIncludesTax?: boolean;
   taxRate: number;
 }
 function todayISO(): string {
@@ -692,7 +693,7 @@ export function NewRecurringForm({
 
       <div className="flex items-center justify-between border-t border-rule pt-4">
         <span className="text-sm text-ink-muted">
-          Nettosumme je Rechnung: <span className="tabular font-medium text-ink">{formatCents(totals.netCents, currency)}</span>
+          {taxScheme === "KLEINUNTERNEHMER" ? "Summe" : "Nettosumme"} je Rechnung: <span className="tabular font-medium text-ink">{formatCents(totals.netCents, currency)}</span>
         </span>
         <button type="submit" disabled={busy} className="rounded-md bg-pen px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
           {busy ? "Speichert…" : mode === "edit" ? "Änderungen speichern" : "Abo anlegen"}

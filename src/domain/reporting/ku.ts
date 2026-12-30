@@ -4,6 +4,7 @@
  * die Rechenlogik liegt in `ku-calc.ts`.
  */
 import { dbInternal } from "@/lib/db";
+import { effectiveTaxScheme } from "@/lib/small-business";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { KU_NOTICE } from "@/schemas/small-business";
 import { berlinYear, berlinYearStart } from "@/lib/berlin-time";
@@ -61,8 +62,8 @@ export async function kuThreshold(orgId: string, year: number, opts: { quickIfNo
   const settings = await loadDocumentSettings(orgId);
 
   // Billige Vorpruefung: ohne Standardschema Kleinunternehmer und ohne solchen Beleg im Jahr kommt die Regelung nicht in Frage.
-  const org = await dbInternal.organization.findUnique({ where: { id: orgId }, select: { defaultTaxScheme: true } });
-  const orgApplies = org?.defaultTaxScheme === "KLEINUNTERNEHMER";
+  const org = await dbInternal.organization.findUnique({ where: { id: orgId }, select: { defaultTaxScheme: true, smallBusiness: true } });
+  const orgApplies = org !== null && effectiveTaxScheme(org) === "KLEINUNTERNEHMER";
   if (opts.quickIfNotApplicable && !orgApplies && !(await hasKuDocumentInYear(orgId, year))) {
     const external = settings.kuExternalRevenue;
     return {

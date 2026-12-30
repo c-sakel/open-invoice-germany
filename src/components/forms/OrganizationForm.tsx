@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import { effectiveTaxScheme } from "@/lib/small-business";
 import { saveOrganization } from "@/app/actions/masterdata";
 import type { ActionResult } from "@/app/actions/result";
 import { EasSchemeField } from "./EasSchemeField";
@@ -33,6 +34,8 @@ export interface OrgFormData {
 
 export function OrganizationForm({ org }: { org?: OrgFormData | null }) {
   const [state, action] = useActionState<ActionResult, FormData>(saveOrganization, { ok: false });
+  // Haekchen und Standardschema beschreiben dieselbe Entscheidung und folgen einander.
+  const [taxScheme, setTaxScheme] = useState<string>(effectiveTaxScheme(org ?? {}));
 
   return (
     <form action={action} className="space-y-6">
@@ -63,14 +66,22 @@ export function OrganizationForm({ org }: { org?: OrgFormData | null }) {
           <SelectField
             label="Standard-Steuerschema"
             name="defaultTaxScheme"
-            defaultValue={org?.defaultTaxScheme}
+            value={taxScheme}
+            onChange={(e) => setTaxScheme(e.target.value)}
+            hint="Vorgabe für neue Rechnungen, Angebote und Abos."
             options={[
               { value: "REGULAR", label: "Regelbesteuerung" },
               { value: "KLEINUNTERNEHMER", label: "Kleinunternehmer (§ 19)" },
               { value: "DIFFERENZ", label: "Differenzbesteuerung (§ 25a)" },
             ]}
           />
-          <CheckboxField label="Kleinunternehmer nach § 19 UStG" name="smallBusiness" defaultChecked={org?.smallBusiness} hint="Keine USt ausweisen, Pflichthinweis auf Rechnungen." />
+          <CheckboxField
+            label="Kleinunternehmer nach § 19 UStG"
+            name="smallBusiness"
+            checked={taxScheme === "KLEINUNTERNEHMER"}
+            onChange={(e) => setTaxScheme(e.target.checked ? "KLEINUNTERNEHMER" : "REGULAR")}
+            hint="Keine USt ausweisen, Pflichthinweis auf Belegen. In Produkten trägst du deine Endpreise ein."
+          />
         </div>
       </section>
 

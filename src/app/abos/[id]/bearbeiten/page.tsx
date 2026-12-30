@@ -29,7 +29,7 @@ export default async function AboBearbeitenPage({ params }: { params: Promise<{ 
   const docSettings = await loadDocumentSettings(org.id);
   const products = await dbInternal.product.findMany({
     where: { orgId: org.id, isArchived: false },
-    select: { id: true, name: true, unit: true, netPriceCents: true, taxRate: true },
+    select: { id: true, name: true, unit: true, netPriceCents: true, priceIncludesTax: true, taxRate: true },
     orderBy: { name: "asc" },
       take: PRODUCT_OPTIONS_LIMIT,
   });

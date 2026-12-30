@@ -11,6 +11,7 @@ import { MCP_ACTOR } from "../actor";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { dbInternal } from "@/lib/db";
+import { effectiveTaxScheme } from "@/lib/small-business";
 import { createRecurring, RecurringError } from "@/domain/recurring/create";
 import { emitRecurringNow, isSkipped, runDueRecurring } from "@/domain/recurring/run";
 import { updateRecurringInvoice } from "@/domain/recurring/update";
@@ -85,9 +86,11 @@ export function registerRecurringTools(server: McpServer, ctx: McpToolsContext):
         const org = await ctx.requireOrg();
         const customer = await ctx.resolveCustomer(org.id, args.customer);
         // USAGE-Zeilen tragen keine Menge (Menge 0, ergibt sich beim Lauf); die Abrechnungsart wird nach dem Preisbau angehaengt.
+        const taxScheme = args.taxScheme ?? effectiveTaxScheme(org);
         const built = await ctx.buildEditorLines(
           org.id,
           args.lines.map((l) => (l.billing === "USAGE" ? { ...l, quantity: 0 } : l)),
+          taxScheme,
         );
         const lines = built.map((b, i) => {
           const src = args.lines[i];
@@ -110,7 +113,7 @@ export function registerRecurringTools(server: McpServer, ctx: McpToolsContext):
           autoSend: args.autoSend,
           emailTemplateId: args.emailTemplateId,
           showPeriodText: args.showPeriodText,
-          taxScheme: args.taxScheme ?? org.defaultTaxScheme ?? "REGULAR",
+          taxScheme,
           currency: args.currency,
           language: args.language,
           notes: args.notes,

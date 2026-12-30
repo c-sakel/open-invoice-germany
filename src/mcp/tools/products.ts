@@ -65,7 +65,7 @@ export function registerProductTools(server: McpServer, ctx: McpToolsContext): v
               {
                 total: result.total,
                 nextCursor: result.nextCursor ?? null,
-                rows: result.rows.map((p) => ({ id: p.id, name: p.name, unit: p.unit, netPrice: formatCents(p.netPriceCents), taxRate: p.taxRate, differential: p.differential })),
+                rows: result.rows.map((p) => ({ id: p.id, name: p.name, unit: p.unit, netPrice: formatCents(p.netPriceCents), priceIncludesTax: p.priceIncludesTax, taxRate: p.taxRate, differential: p.differential })),
               },
               null,
               2,
@@ -80,7 +80,7 @@ export function registerProductTools(server: McpServer, ctx: McpToolsContext): v
       const filtered = query ? all.filter((p) => p.name.toLowerCase().includes(query.toLowerCase())) : all;
       return ctx.ok(
         JSON.stringify(
-          filtered.map((p) => ({ id: p.id, name: p.name, unit: p.unit, netPrice: formatCents(p.netPriceCents), taxRate: p.taxRate, differential: p.differential })),
+          filtered.map((p) => ({ id: p.id, name: p.name, unit: p.unit, netPrice: formatCents(p.netPriceCents), priceIncludesTax: p.priceIncludesTax, taxRate: p.taxRate, differential: p.differential })),
           null,
           2,
         ),
@@ -100,8 +100,8 @@ export function registerProductTools(server: McpServer, ctx: McpToolsContext): v
       // Aufrufer uebergibt netPriceEuro (Euro statt Cent) und taxRatePercent (leitet
       // taxCategory ab). Lookup-Feld "name" bleibt ueber productSchema (min(1)) Pflicht.
       inputSchema: {
-        ...productSchema.omit({ netPriceCents: true, taxRate: true, taxCategory: true }).shape,
-        netPriceEuro: z.number().describe("Nettopreis in Euro, z. B. 95 oder 95.50"),
+        ...productSchema.omit({ netPriceCents: true, priceIncludesTax: true, taxRate: true, taxCategory: true }).shape,
+        netPriceEuro: z.number().describe("Preis in Euro, z. B. 95 oder 95.50: netto, beim Kleinunternehmer (oder mit priceIncludesTax) der Endpreis"),
         taxRatePercent: TaxRate.default(19),
       },
     },
@@ -148,7 +148,7 @@ export function registerProductTools(server: McpServer, ctx: McpToolsContext): v
         "Aktualisiert ein bestehendes Produkt gezielt per ID oder Name (anders als upsert_product KEIN Anlegen). Nicht angegebene Felder bleiben unveraendert.",
       inputSchema: {
         product: z.string().describe("Produkt-ID oder -Name"),
-        ...productSchema.partial().omit({ netPriceCents: true, taxRate: true, taxCategory: true }).shape,
+        ...productSchema.partial().omit({ netPriceCents: true, priceIncludesTax: true, taxRate: true, taxCategory: true }).shape,
         netPriceEuro: z.number().optional(),
         taxRatePercent: TaxRate.optional(),
       },

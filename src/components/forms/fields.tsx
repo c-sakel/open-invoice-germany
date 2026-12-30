@@ -80,12 +80,13 @@ export function SelectField({
   options,
   hint,
   className,
+  value,
   onChange,
-}: Omit<BaseField, "placeholder" | "required"> & { options: { value: string; label: string }[]; onChange?: (e: React.ChangeEvent<HTMLSelectElement>) => void }) {
+}: Omit<BaseField, "placeholder" | "required"> & { value?: string; options: { value: string; label: string }[]; onChange?: (e: React.ChangeEvent<HTMLSelectElement>) => void }) {
   return (
     <label className={`flex flex-col gap-1 text-sm ${className ?? ""}`}>
       <span className="font-medium text-ink-soft">{label}</span>
-      <select className={inputCls} name={name} defaultValue={defaultValue ?? options[0]?.value} onChange={onChange}>
+      <select className={inputCls} name={name} {...(value !== undefined ? { value } : { defaultValue: defaultValue ?? options[0]?.value })} onChange={onChange}>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -97,10 +98,24 @@ export function SelectField({
   );
 }
 
-export function CheckboxField({ label, name, defaultChecked, hint }: { label: string; name: string; defaultChecked?: boolean; hint?: string }) {
+export function CheckboxField({
+  label,
+  name,
+  defaultChecked,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string;
+  name: string;
+  defaultChecked?: boolean;
+  hint?: string;
+  checked?: boolean;
+  onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+}) {
   return (
     <label className="flex items-start gap-2 text-sm">
-      <input type="checkbox" name={name} defaultChecked={defaultChecked} className="mt-1 h-4 w-4 rounded-[var(--radius-control)] border-rule-strong" />
+      <input type="checkbox" name={name} {...(checked !== undefined ? { checked } : { defaultChecked })} onChange={onChange} className="mt-1 h-4 w-4 rounded-[var(--radius-control)] border-rule-strong" />
       <span>
         <span className="font-medium text-ink-soft">{label}</span>
         {hint && <span className="block text-xs text-ink-muted">{hint}</span>}

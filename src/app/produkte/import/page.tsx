@@ -15,7 +15,8 @@ export default function ProdukteImportPage() {
           <h1 className="text-2xl font-bold tracking-tight">Produkte importieren</h1>
         </div>
         <div className="space-y-2 text-sm text-ink-soft">
-          <p>Pflichtspalten: Bezeichnung, Nettopreis (z. B. 95,00). Optional: Artikelnummer, Beschreibung, Einheit, Steuersatz, Steuerkategorie, Differenzbesteuerung.</p>
+          <p>Pflichtspalten: Bezeichnung, Nettopreis (z. B. 95,00). Optional: Artikelnummer, Beschreibung, Einheit, Steuersatz, Steuerkategorie, Differenzbesteuerung, Preis ist Endpreis (ja/nein).</p>
+          <p>Kleinunternehmer (§ 19 UStG): In der Preisspalte stehen deine Endpreise. Sie erscheinen unverändert auf den Belegen.</p>
           <p>Bestehende Datensätze werden nicht geändert; die Datei wird erst nach der Vorschau und ohne Fehler importiert (alle Zeilen oder keine). Die Datei selbst wird nicht gespeichert. Höchstens 2 MB und 2.000 Zeilen, UTF-8 oder Windows-1252, Trennzeichen Semikolon oder Komma.</p>
           <p>
             <a href="/api/imports/products" download className="underline underline-offset-2">

@@ -36,6 +36,13 @@ export function productRowToInput(cells: readonly string[], index: ColumnIndex):
     if (cents === null) errors.push({ column: h("netPrice"), message: "Ungültiger Betrag (z. B. 1.234,56)" });
     else input.netPriceCents = cents;
   }
+  // Leer: createProductWithinTx entscheidet nach der Organisation (Kleinunternehmer: Endpreis).
+  const incl = get("priceIncludesTax");
+  if (incl !== undefined && incl.trim() !== "") {
+    const yes = parseYesNoCell(incl);
+    if (yes === null) errors.push({ column: h("priceIncludesTax"), message: "ja oder nein erwartet" });
+    else input.priceIncludesTax = yes;
+  }
   const rate = get("taxRate");
   if (rate !== undefined) {
     const n = parseTaxRateCell(rate);

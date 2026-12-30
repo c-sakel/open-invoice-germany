@@ -1,5 +1,6 @@
 import { PRODUCT_OPTIONS_LIMIT } from "@/lib/editor/constants";
 import Link from "next/link";
+import { deliveryNoteScheme } from "@/lib/small-business";
 import { getActiveOrg } from "@/lib/org";
 import { dbInternal } from "@/lib/db";
 import { DocumentEditor } from "@/components/editor/DocumentEditor";
@@ -12,9 +13,11 @@ export const dynamic = "force-dynamic";
 
 export default async function NeuerLieferscheinPage() {
   let orgId: string;
+  let taxScheme: ReturnType<typeof deliveryNoteScheme>;
   try {
     const org = await getActiveOrg();
     orgId = org.id;
+    taxScheme = deliveryNoteScheme(org);
   } catch {
     return <NeedOrgNotice />;
   }
@@ -23,7 +26,7 @@ export default async function NeuerLieferscheinPage() {
     dbInternal.customer.count({ where: { orgId, isArchived: false } }),
     dbInternal.product.findMany({
       where: { orgId, isArchived: false },
-      select: { id: true, name: true, unit: true, netPriceCents: true, taxRate: true, articleNumber: true },
+      select: { id: true, name: true, unit: true, netPriceCents: true, priceIncludesTax: true, taxRate: true, articleNumber: true },
       orderBy: { name: "asc" },
       take: PRODUCT_OPTIONS_LIMIT,
     }),
@@ -50,6 +53,7 @@ export default async function NeuerLieferscheinPage() {
     <DocumentEditor
       mode="DELIVERY_NOTE"
       initial={emptyDraft("DELIVERY_NOTE", {
+        taxScheme,
         showPrices: docSettings.dnShowPrices,
         showArticleNumber: docSettings.dnShowArticleNumber,
         showDeliveryAddress: docSettings.dnShowDeliveryAddress,

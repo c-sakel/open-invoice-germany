@@ -403,7 +403,9 @@ export function renderDeliveryNotePdf(data: DeliveryNotePdfData, theme: PdfTheme
         sumRow(t.totals.gross, money(breakdown.grossTotalCents), true);
       } else {
         const net = data.lines.reduce((sum, l) => sum + lineNetCents(l), 0);
-        sumRow(t.totals.net, money(net), true);
+        // Kleinunternehmer (alle Zeilen ohne Steuersatz): eine Summe ohne "netto".
+        const priced = data.lines.filter((l) => l.unitNetPriceCents != null);
+        sumRow(priced.length > 0 && priced.every((l) => l.taxRate === 0) ? t.totals.gross : t.totals.net, money(net), true);
       }
       doc.font("Helvetica");
     }

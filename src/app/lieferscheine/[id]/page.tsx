@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getActiveOrg } from "@/lib/org";
+import { effectiveTaxScheme } from "@/lib/small-business";
 import { dbInternal } from "@/lib/db";
 import { StatusBadge } from "@/components/StatusBadge";
 import { DocumentActions } from "@/components/DocumentActions";
@@ -214,7 +215,7 @@ export default async function LieferscheinDetail({
             showArticleNumber={dn.showArticleNumber}
             showDescription={dn.showDescription}
             showPrices={dn.showPrices}
-            showTax={dn.showTax}
+            showTax={dn.showTax && effectiveTaxScheme(org) !== "KLEINUNTERNEHMER"}
           />
           {dn.footerText && <p className="whitespace-pre-line text-sm text-ink-soft">{dn.footerText}</p>}
           {dn.notes && <p className="text-sm text-ink-soft">{dn.notes}</p>}

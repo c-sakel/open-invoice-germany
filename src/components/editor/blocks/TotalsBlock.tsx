@@ -42,6 +42,8 @@ export function TotalsBlock({ totals, draft, smallAmount = false }: { totals: Dr
     return <div className="rounded-lg border border-stamp/30 bg-stamp/10 p-4 text-sm text-stamp">{totals.error}</div>;
   }
 
+  // Kleinunternehmer: eine Summe, keine Steuer.
+  const hideTax = draft.taxScheme === "KLEINUNTERNEHMER";
   const hint = draft.mode === "INVOICE" ? skontoHint(draft) : null;
 
   return (
@@ -62,20 +64,24 @@ export function TotalsBlock({ totals, draft, smallAmount = false }: { totals: Dr
           <span className="tabular-nums">+ {euro(sym, totals.chargeCents)}</span>
         </div>
       )}
-      <div className="flex justify-between border-t border-rule pt-1">
-        <span>Netto</span>
-        <span className="tabular-nums font-medium">{euro(sym, totals.netCents)}</span>
-      </div>
-      {totals.taxRows.map((r) => (
-        <div key={r.rate} className="flex justify-between text-ink-muted">
-          <span>
-            USt {r.rate} % <span className="text-ink-muted">(Basis {euro(sym, r.baseCents)})</span>
-          </span>
-          <span className="tabular-nums">{euro(sym, r.taxCents)}</span>
-        </div>
-      ))}
+      {!hideTax && (
+        <>
+          <div className="flex justify-between border-t border-rule pt-1">
+            <span>Netto</span>
+            <span className="tabular-nums font-medium">{euro(sym, totals.netCents)}</span>
+          </div>
+          {totals.taxRows.map((r) => (
+            <div key={r.rate} className="flex justify-between text-ink-muted">
+              <span>
+                USt {r.rate} % <span className="text-ink-muted">(Basis {euro(sym, r.baseCents)})</span>
+              </span>
+              <span className="tabular-nums">{euro(sym, r.taxCents)}</span>
+            </div>
+          ))}
+        </>
+      )}
       <div className="flex justify-between border-t border-rule pt-1 text-base font-semibold text-ink">
-        <span>Brutto</span>
+        <span>{hideTax ? "Gesamtbetrag" : "Brutto"}</span>
         <span className="tabular-nums">{euro(sym, totals.grossCents)}</span>
       </div>
       {hint && <p className="border-t border-rule pt-1 text-xs text-ink-muted">{hint}</p>}

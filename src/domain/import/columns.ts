@@ -36,6 +36,7 @@ export const PRODUCT_IMPORT_COLUMNS: readonly ImportColumn[] = [
   { key: "description", header: "Beschreibung", aliases: [] },
   { key: "unit", header: "Einheit", aliases: ["ME"] },
   { key: "netPrice", header: "Nettopreis", aliases: ["Preis netto", "Einzelpreis"], required: true },
+  { key: "priceIncludesTax", header: "Preis ist Endpreis", aliases: [] },
   { key: "taxRate", header: "Steuersatz (%)", aliases: ["Steuersatz", "USt-Satz", "MwSt"] },
   { key: "taxCategory", header: "Steuerkategorie", aliases: [] },
   { key: "marginScheme", header: "Differenzbesteuerung", aliases: [] },

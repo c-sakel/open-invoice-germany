@@ -60,9 +60,9 @@ export function SmallBusinessCard({ ku }: { ku: KuThreshold }) {
       <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
         <dt className="text-ink-soft">Grenze {ku.year}{foundingYear ? " (Gründungsjahr)" : ""}</dt>
         <dd className="tabular text-right">{formatCents(ku.currentLimitCents, "EUR")}</dd>
-        <dt className="text-ink-soft">Vereinnahmt {ku.year} (netto)</dt>
+        <dt className="text-ink-soft">Vereinnahmt {ku.year}</dt>
         <dd className="tabular text-right">{formatCents(current.totalReceivedCents, "EUR")}</dd>
-        <dt className="text-ink-soft">Berechnet {ku.year} (netto)</dt>
+        <dt className="text-ink-soft">Berechnet {ku.year}</dt>
         <dd className="tabular text-right">{formatCents(current.totalInvoicedCents, "EUR")}</dd>
         <dt className="text-ink-soft">davon außerhalb des Programms</dt>
         <dd className="tabular text-right">{formatCents(current.externalCents, "EUR")}</dd>

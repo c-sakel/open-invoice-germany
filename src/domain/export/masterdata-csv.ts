@@ -123,6 +123,7 @@ export async function productsCsv(orgId: string, rawFilter: unknown, opts: { lim
       description: true,
       unit: true,
       netPriceCents: true,
+      priceIncludesTax: true,
       taxRate: true,
       taxCategory: true,
       differential: true,
@@ -145,6 +146,8 @@ export async function productsCsv(orgId: string, rawFilter: unknown, opts: { lim
     col("OSS-Kategorie", "text", (r) => r.ossCategory),
     col("Archiviert", "bool", (r) => r.isArchived),
     col("Angelegt am", "berlinDate", (r) => r.createdAt),
+    // true: der Betrag in "Nettopreis" ist der Endpreis (Kleinunternehmer).
+    col("Preis ist Endpreis", "bool", (r) => r.priceIncludesTax),
   ];
   return { csv: csvTable(columns, rows), rows: rows.length };
 }

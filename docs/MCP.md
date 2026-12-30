@@ -200,7 +200,7 @@ Das Kundenportal gibt Kunden über einen persönlichen Link Einsicht in ihre Rec
 
 | Tool | Zweck | Beispiel |
 |---|---|---|
-| `create_document` | Angebot / Auftragsbestätigung / Proforma anlegen (optional `currency`) | „Erstelle für Müller GmbH ein Angebot über 10 Stunden Beratung zu 95 Euro." |
+| `create_document` | Angebot / Auftragsbestätigung / Proforma anlegen (optional `currency`, `taxScheme`; ohne Angabe das Schema des Unternehmens) | „Erstelle für Müller GmbH ein Angebot über 10 Stunden Beratung zu 95 Euro." |
 | `list_documents` | Angebote/AB/Proformas auflisten (Filter u. a. Status, Kunde). Abgleich: mit `updatedSince` (ISO 8601 mit Zone) kommen geänderte Datensätze aufsteigend nach `updatedAt`, `nextCursor` als `cursor` für die Folgeseite, `limit` 1 bis 200 (ohne `updatedSince` oder `cursor` wird `limit` abgelehnt), `includeArchived`; `sort`/`offset` sind im Abgleich nicht erlaubt | „Welche Angebote sind noch offen?" |
 | `get_quote` | Details eines Angebots/einer AB/Proforma anzeigen | „Zeig mir Angebot ANG-2026-00123." |
 | `get_delivery_note` | Details eines Lieferscheins anzeigen | „Zeig mir Lieferschein LS-2026-00045." |
@@ -542,7 +542,7 @@ Eine E-Mail-Vorlage vom Typ Zahlungsbestätigung lässt sich nur in der Oberflä
 
 - **Festschreiben blockt** bei fehlenden Pflichtangaben (z. B. Leistungsdatum, Steuernummer) und liefert die genaue Liste zurück — der Assistent ergänzt und versucht es erneut.
 - **Festgeschriebene Rechnungen sind unveränderbar** (GoBD) — Korrektur nur per Storno/Gutschrift/Korrekturrechnung.
-- **Steuerschema** (Kleinunternehmer, Reverse Charge …) ergänzt automatisch den Pflichthinweis und weist keine USt aus.
+- **Steuerschema** (Kleinunternehmer, Reverse Charge …) ergänzt automatisch den Pflichthinweis und weist keine USt aus. Ohne Angabe gilt das Schema des Unternehmens. Beim Kleinunternehmer ist der Produktpreis der Endpreis (`priceIncludesTax`) und steht unverändert im Beleg, ebenso `unitPriceEuro`. Bei Regelbesteuerung wird die USt aus einem solchen Endpreis herausgerechnet.
   Für Dienstleistungen an Drittland-Kunden: `taxScheme` `NICHT_STEUERBAR` (Positionen mit `taxCategory` `O`, 0 %); `AUSFUHR`/`G` nur für Warenlieferungen.
 
 ## 5. Grenzen

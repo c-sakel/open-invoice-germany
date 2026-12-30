@@ -7,6 +7,7 @@ import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-sessio
 import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
 import { organizationSchema, customerSchema, productSchema, type CustomerInput } from "@/schemas";
 import { parseEuroToCents } from "@/lib/money";
+import { syncSmallBusiness } from "@/lib/small-business";
 import { archiveCustomer as archiveCustomerDomain } from "@/domain/customer/archive";
 import { createCustomer, CustomerValidationError } from "@/domain/customer/save";
 import { updateCustomerWithDatev } from "@/domain/customer/update-with-datev";
@@ -61,7 +62,7 @@ export async function saveOrganization(_prev: ActionResult, fd: FormData): Promi
     if (first && first.path[0] === "sepaCreditorId") return { ok: false, error: first.message };
     return { ok: false, error: firstError(parsed.error.issues) };
   }
-  const v = parsed.data;
+  const v = syncSmallBusiness(parsed.data);
   const data = {
     legalName: v.legalName,
     ownerName: v.ownerName ?? null,
@@ -252,7 +253,7 @@ export async function saveProduct(_prev: ActionResult, fd: FormData): Promise<Ac
   try {
     netPriceCents = parseEuroToCents(priceRaw);
   } catch {
-    return { ok: false, error: "Ungültiger Nettopreis (z. B. 1.234,56 oder 1234.56)." };
+    return { ok: false, error: "Ungültiger Preis (z. B. 1.234,56 oder 1234.56)." };
   }
   const taxRate = Number(str(fd, "taxRate") ?? "19");
   const parsed = productSchema.safeParse({
@@ -261,6 +262,8 @@ export async function saveProduct(_prev: ActionResult, fd: FormData): Promise<Ac
     articleNumber: str(fd, "articleNumber"),
     unit: str(fd, "unit") ?? "C62",
     netPriceCents,
+    // "gross" = Endpreis (Kleinunternehmer), "net" = netto; ohne Feld entscheidet createProduct.
+    priceIncludesTax: str(fd, "priceMode") === undefined ? undefined : str(fd, "priceMode") === "gross",
     taxRate,
     taxCategory: taxRate === 0 ? "Z" : "S",
     differential: fd.get("differential") === "on",
@@ -299,11 +302,12 @@ export interface CreateProductInlineInput {
   articleNumber?: string;
   unit: string;
   netPrice: string; // Euro, Komma oder Punkt (wie ProductForm)
+  priceIncludesTax?: boolean; // true: Endpreis (Kleinunternehmer)
   taxRate: number;
   differential: boolean;
 }
 export type CreateProductInlineResult =
-  | { ok: true; product: { id: string; name: string; unit: string; netPriceCents: number; taxRate: number } }
+  | { ok: true; product: { id: string; name: string; unit: string; netPriceCents: number; priceIncludesTax: boolean; taxRate: number } }
   | { ok: false; error: string };
 
 /**
@@ -317,7 +321,7 @@ export async function createProductInline(input: CreateProductInlineInput): Prom
   try {
     netPriceCents = parseEuroToCents(input.netPrice);
   } catch {
-    return { ok: false, error: "Ungültiger Nettopreis (z. B. 1.234,56 oder 1234.56)." };
+    return { ok: false, error: "Ungültiger Preis (z. B. 1.234,56 oder 1234.56)." };
   }
   const parsed = productSchema.safeParse({
     name: input.name,
@@ -325,6 +329,7 @@ export async function createProductInline(input: CreateProductInlineInput): Prom
     articleNumber: input.articleNumber,
     unit: input.unit || "C62",
     netPriceCents,
+    priceIncludesTax: input.priceIncludesTax,
     taxRate: input.taxRate,
     taxCategory: input.taxRate === 0 ? "Z" : "S",
     differential: input.differential,
@@ -336,7 +341,7 @@ export async function createProductInline(input: CreateProductInlineInput): Prom
     const org = await requireActionOrg();
     const product = await createProduct(org.id, v);
     revalidatePath("/produkte");
-    return { ok: true, product: { id: product.id, name: product.name, unit: product.unit, netPriceCents: product.netPriceCents, taxRate: product.taxRate } };
+    return { ok: true, product: { id: product.id, name: product.name, unit: product.unit, netPriceCents: product.netPriceCents, priceIncludesTax: product.priceIncludesTax, taxRate: product.taxRate } };
   } catch (e) {
     if (e instanceof TaxRateNotAllowedError) return { ok: false, error: e.message };
     console.error("createProductInline:", describeError(e));

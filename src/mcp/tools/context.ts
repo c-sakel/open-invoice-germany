@@ -10,6 +10,8 @@
 import { z } from "zod";
 import { dbInternal } from "@/lib/db";
 import { getActiveOrg } from "@/lib/org";
+import { productPriceForScheme } from "@/lib/small-business";
+import { defaultCategoryForScheme } from "@/lib/tax";
 import { MAX_UNIT_PRICE_MILLI_CENTS, formatCents, formatUnitPrice, roundHalfUp } from "@/lib/money";
 import { GROSS_DISCOUNT_NOTICE, type PriceInputResult } from "@/domain/document/price-input";
 import { LineType, TaxRate } from "@/schemas";
@@ -232,7 +234,7 @@ export async function resolveDocForAttachment(orgId: string, docType: Attachment
   }
 }
 
-/** Wandelt MCP-Positionen (mit €/Menge oder Katalog-Verweis) in DB-Positionen um (Schema REGULAR, Kategorie S). Exportiert für Unit-Tests. */
+/** Wandelt MCP-Positionen (mit €/Menge oder Katalog-Verweis) in DB-Positionen um (ohne `scheme` Regelbesteuerung; Kleinunternehmer: Endpreis des Produkts, Satz 0). Exportiert für Unit-Tests. */
 async function buildSimpleLinesImpl(
   orgId: string,
   inputLines: {
@@ -248,10 +250,13 @@ async function buildSimpleLinesImpl(
     ossCategory?: OssCategory;
   }[],
   allowGross: boolean,
+  scheme: string = "REGULAR",
 ) {
+  const isRegular = scheme === "REGULAR";
+  const taxCategory = defaultCategoryForScheme(scheme);
   const products = await dbInternal.product.findMany({ where: { orgId, isArchived: false } });
   return inputLines.map((l, idx) => {
-    let productCents: number | undefined;
+    let productPrice: ReturnType<typeof productPriceForScheme> | undefined;
     let unit = l.unit;
     let taxRate = l.taxRatePercent;
     let description = l.description;
@@ -265,13 +270,13 @@ async function buildSimpleLinesImpl(
       if (p) productId = p.id; // Phase 16e: OSS-Kategorie-Snapshot aus dem Produkt
       if (p?.articleNumber) articleNumber = p.articleNumber; // Phase 17b: Lieferschein-Tools reichen sie weiter
       if (p && !ownPrice) {
-        productCents = p.netPriceCents;
+        productPrice = productPriceForScheme(p, scheme);
         unit = unit ?? p.unit;
         taxRate = taxRate ?? p.taxRate;
         description = description || p.name;
       }
     }
-    const price = ownPrice ?? (productCents !== undefined ? { unitNetPriceCents: productCents } : null);
+    const price = ownPrice ?? productPrice ?? null;
     if (!price) throw new ToolError(`Position ${idx + 1} braucht unitPriceEuro, unitGrossPriceEuro oder productName.`);
     return {
       productId,
@@ -282,8 +287,8 @@ async function buildSimpleLinesImpl(
       unit: unit ?? "C62",
       ...price,
       // Phase 12c: Fallback bleibt 19 — assertAllowedTaxRates entscheidet, ob der Satz freigegeben ist.
-      taxRate: taxRate ?? 19,
-      taxCategory: "S",
+      taxRate: isRegular ? (taxRate ?? 19) : 0,
+      taxCategory,
       discountPermille: l.discountPercent ? Math.round(l.discountPercent * 10) : 0,
       discountCents: l.discountAmount ? euroToCents(l.discountAmount) : 0,
     };
@@ -310,7 +315,10 @@ async function buildEditorLinesImpl(
     ossCategory?: OssCategory;
   }[],
   allowGross: boolean,
+  scheme: string = "REGULAR",
 ) {
+  const isRegular = scheme === "REGULAR";
+  const taxCategory = defaultCategoryForScheme(scheme);
   const products = await dbInternal.product.findMany({ where: { orgId, isArchived: false } });
   return inputLines.map((l, idx) => {
     const lineType = l.lineType ?? "ITEM";
@@ -324,12 +332,12 @@ async function buildEditorLinesImpl(
         unit: l.unit ?? "C62",
         unitNetPriceCents: 0,
         taxRate: 0,
-        taxCategory: "S",
+        taxCategory,
         discountPermille: 0,
         discountCents: 0,
       };
     }
-    let productCents: number | undefined;
+    let productPrice: ReturnType<typeof productPriceForScheme> | undefined;
     let unit = l.unit;
     let taxRate = l.taxRatePercent;
     let description = l.description;
@@ -341,14 +349,14 @@ async function buildEditorLinesImpl(
       if (!p && !ownPrice) throw new ToolError(`Produkt "${l.productName}" (Position ${idx + 1}) nicht gefunden.`);
       if (p) productId = p.id; // Phase 16e: OSS-Kategorie-Snapshot aus dem Produkt
       if (p && !ownPrice) {
-        productCents = p.netPriceCents;
+        productPrice = productPriceForScheme(p, scheme);
         unit = unit ?? p.unit;
         taxRate = taxRate ?? p.taxRate;
         description = description || p.name;
       }
     }
     if (l.quantity == null) throw new ToolError(`Position ${idx + 1} (ITEM) braucht "quantity".`);
-    const price = ownPrice ?? (productCents !== undefined ? { unitNetPriceCents: productCents } : null);
+    const price = ownPrice ?? productPrice ?? null;
     if (!price) throw new ToolError(`Position ${idx + 1} braucht unitPriceEuro, unitGrossPriceEuro oder productName.`);
     return {
       lineType: "ITEM" as const,
@@ -361,8 +369,8 @@ async function buildEditorLinesImpl(
       unit: unit ?? "C62",
       ...price,
       // Phase 12c: Fallback bleibt 19 — assertAllowedTaxRates entscheidet, ob der Satz freigegeben ist.
-      taxRate: taxRate ?? 19,
-      taxCategory: "S",
+      taxRate: isRegular ? (taxRate ?? 19) : 0,
+      taxCategory,
       discountPermille: l.discountPercent ? Math.round(l.discountPercent * 10) : 0,
       discountCents: l.discountAmount ? euroToCents(l.discountAmount) : 0,
     };
@@ -375,22 +383,22 @@ function netOnly<T extends object>(l: T): Extract<T, { unitNetPriceCents: number
   return l as Extract<T, { unitNetPriceCents: number }>;
 }
 
-/** Wandelt MCP-Positionen (mit €/Menge oder Katalog-Verweis) in DB-Positionen um (Schema REGULAR, Kategorie S). Exportiert für Unit-Tests. */
-export async function buildSimpleLines(orgId: string, inputLines: Parameters<typeof buildSimpleLinesImpl>[1]) {
-  return (await buildSimpleLinesImpl(orgId, inputLines, false)).map(netOnly);
+/** Wandelt MCP-Positionen (mit €/Menge oder Katalog-Verweis) in DB-Positionen um (ohne `scheme` Regelbesteuerung; Kleinunternehmer: Endpreis des Produkts, Satz 0). Exportiert für Unit-Tests. */
+export async function buildSimpleLines(orgId: string, inputLines: Parameters<typeof buildSimpleLinesImpl>[1], scheme?: string) {
+  return (await buildSimpleLinesImpl(orgId, inputLines, false, scheme)).map(netOnly);
 }
 
 /** Wie buildSimpleLines, lässt aber `unitGrossPriceEuro` zu (Zeile trägt dann `unitGrossPriceCents`); Aufrufer müssen `resolvePriceInput` anwenden. */
-export async function buildSimpleLinesPriced(orgId: string, inputLines: Parameters<typeof buildSimpleLinesImpl>[1]) {
-  return buildSimpleLinesImpl(orgId, inputLines, true);
+export async function buildSimpleLinesPriced(orgId: string, inputLines: Parameters<typeof buildSimpleLinesImpl>[1], scheme?: string) {
+  return buildSimpleLinesImpl(orgId, inputLines, true, scheme);
 }
 
-export async function buildEditorLines(orgId: string, inputLines: Parameters<typeof buildEditorLinesImpl>[1]) {
-  return (await buildEditorLinesImpl(orgId, inputLines, false)).map(netOnly);
+export async function buildEditorLines(orgId: string, inputLines: Parameters<typeof buildEditorLinesImpl>[1], scheme?: string) {
+  return (await buildEditorLinesImpl(orgId, inputLines, false, scheme)).map(netOnly);
 }
 
-export async function buildEditorLinesPriced(orgId: string, inputLines: Parameters<typeof buildEditorLinesImpl>[1]) {
-  return buildEditorLinesImpl(orgId, inputLines, true);
+export async function buildEditorLinesPriced(orgId: string, inputLines: Parameters<typeof buildEditorLinesImpl>[1], scheme?: string) {
+  return buildEditorLinesImpl(orgId, inputLines, true, scheme);
 }
 
 export const PRICE_NET_DESCRIPTION = "Nettopreis je Einheit in Euro, bis 5 Nachkommastellen (z. B. 0.002); mehr Stellen sind ein Fehler";

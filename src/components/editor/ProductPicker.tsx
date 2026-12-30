@@ -15,6 +15,8 @@ import { useCallback, useEffect, useRef } from "react";
 import { SearchSelect, type SearchSelectOption } from "@/components/ui/SearchSelect";
 import { NewProductDialog, type InlineProduct } from "./NewProductDialog";
 import { unitLabel } from "@/lib/units";
+import { productPriceForScheme } from "@/lib/small-business";
+import { fromPrice } from "@/lib/editor/parse";
 import { PRODUCT_OPTIONS_LIMIT } from "@/lib/editor/constants";
 import { productLookupRowsSchema } from "@/schemas/lookup";
 
@@ -23,12 +25,15 @@ export interface ProductOption {
   name: string;
   unit: string;
   netPriceCents: number;
+  /** true: `netPriceCents` ist der Endpreis (Kleinunternehmer). */
+  priceIncludesTax?: boolean;
   taxRate: number;
   articleNumber?: string | null;
 }
 
-function toOption(p: ProductOption): SearchSelectOption {
-  const price = `${(p.netPriceCents / 100).toFixed(2)} € / ${unitLabel(p.unit)}`;
+/** Preis wie er uebernommen wird: Netto, beim Kleinunternehmer der Endpreis. */
+function toOption(p: ProductOption, taxScheme: string): SearchSelectOption {
+  const price = `${fromPrice(productPriceForScheme(p, taxScheme))} € / ${unitLabel(p.unit)}`;
   return { id: p.id, label: p.name, subtitle: p.articleNumber ? `${p.articleNumber} · ${price}` : price };
 }
 
@@ -44,6 +49,7 @@ export function ProductPicker({
   onPick,
   onCreated,
   autoFocus,
+  taxScheme = "REGULAR",
 }: {
   products: ProductOption[];
   /** Phase 12c — durchgereicht an `NewProductDialog` (org-eigene Steuersatz-Liste). */
@@ -51,6 +57,8 @@ export function ProductPicker({
   onPick: (p: ProductOption) => void;
   onCreated?: (p: InlineProduct) => void;
   autoFocus?: boolean;
+  /** Steuerschema des Belegs (Kleinunternehmer: Endpreis statt Netto). */
+  taxScheme?: string;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   // Zuletzt gesehene Produkte je Id (Props + Suchtreffer), damit die Wahl den vollen Datensatz liefert.
@@ -66,18 +74,18 @@ export function ProductPicker({
   const search = useCallback(async (q: string, signal: AbortSignal) => {
     const rows = await fetchProducts(`q=${encodeURIComponent(q)}`, signal);
     for (const r of rows) seen.current.set(r.id, r);
-    return rows.map(toOption);
-  }, []);
+    return rows.map((r) => toOption(r, taxScheme));
+  }, [taxScheme]);
 
   const loadByIds = useCallback(async (ids: string[]) => {
     const rows = await fetchProducts(`ids=${encodeURIComponent(ids.join(","))}`);
     // Archivierte duerfen nicht mehr uebernommen werden.
     const active = rows.filter((r) => !r.isArchived);
     for (const r of active) seen.current.set(r.id, r);
-    return active.map(toOption);
-  }, []);
+    return active.map((r) => toOption(r, taxScheme));
+  }, [taxScheme]);
 
-  const options = clientSide ? products.map(toOption) : undefined;
+  const options = clientSide ? products.map((p) => toOption(p, taxScheme)) : undefined;
 
   return (
     <div ref={wrapRef} className="flex items-start gap-2">
@@ -98,6 +106,7 @@ export function ProductPicker({
       </div>
       <NewProductDialog
         taxRates={taxRates}
+        smallBusiness={taxScheme === "KLEINUNTERNEHMER"}
         onCreated={(p) => {
           onCreated?.(p);
           onPick(p);

@@ -40,6 +40,7 @@ export default async function AboDetail({ params }: { params: Promise<{ id: stri
     },
   });
   if (!rec) notFound();
+  const isSmallBusiness = rec.taxScheme === "KLEINUNTERNEHMER";
   const [invoices, partners] = await Promise.all([
     listRecurringInvoices(org.id, rec.id),
     rec.collectiveBilling ? listCollectivePartners(org.id, rec.id) : Promise.resolve([]),
@@ -259,10 +260,10 @@ export default async function AboDetail({ params }: { params: Promise<{ id: stri
         </dl>
       </div>
 
-      <LineItemsTable lines={tableLines} currency={rec.currency} />
+      <LineItemsTable lines={tableLines} currency={rec.currency} hideTax={isSmallBusiness} />
       <div className="ml-auto max-w-xs text-sm">
         <div className="flex justify-between border-t border-rule pt-1 font-semibold">
-          <span>{hasUsage ? "Netto je Rechnung (ohne Verbrauch)" : "Netto je Rechnung"}</span>
+          <span>{`${isSmallBusiness ? "Betrag" : "Netto"} je Rechnung${hasUsage ? " (ohne Verbrauch)" : ""}`}</span>
           <span className="tabular">{formatCents(net, rec.currency)}</span>
         </div>
       </div>
@@ -293,7 +294,7 @@ export default async function AboDetail({ params }: { params: Promise<{ id: stri
                   <th className="px-4 py-2">Rechnungsdatum</th>
                   <th className="px-4 py-2">Leistungszeitraum</th>
                   <th className="px-4 py-2">Status</th>
-                  <th className="px-4 py-2 text-right">Brutto</th>
+                  <th className="px-4 py-2 text-right">{isSmallBusiness ? "Betrag" : "Brutto"}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-rule">

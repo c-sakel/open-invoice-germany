@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { CsvLink } from "@/components/ui/CsvLink";
 import { getActiveOrg } from "@/lib/org";
+import { effectiveTaxScheme } from "@/lib/small-business";
 import { dbInternal } from "@/lib/db";
 import { listInvoices, invoiceStatusTabCounts, invoiceListHeadline, type InvoiceListRow } from "@/domain/invoice/list";
 import { availableActions } from "@/domain/document/actions";
@@ -119,6 +120,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
   const detailHref = (id: string) => `/rechnungen/${id}${liste ? `?liste=${encodeURIComponent(liste)}` : ""}`;
 
   const org = await getActiveOrg();
+  const isSmallBusiness = effectiveTaxScheme(org) === "KLEINUNTERNEHMER";
   const now = new Date();
   // Fix-Welle (B1): rohe searchParams enthalten bei jedem FilterBar-Submit leere Strings
   // ("Alle" im <select>) — parseListQuery entfernt sie, ein verbleibender ZodError
@@ -168,7 +170,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
   const headlineItems: HeadlineItem[] = [
     { label: "Belege", value: String(headline.count) },
     {
-      label: "Brutto gesamt",
+      label: isSmallBusiness ? "Betrag gesamt" : "Brutto gesamt",
       value: formatCents(headline.grossCents, headline.currency),
       hint: headline.mixedCurrency ? "gemischte Währungen" : undefined,
     },
@@ -296,7 +298,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
           />
         ),
     },
-    { key: "gross", header: "Brutto", mobile: "amount", cell: (inv) => <span className="font-medium">{formatCents(inv.grossTotalCents, inv.currency)}</span> },
+    { key: "gross", header: isSmallBusiness ? "Betrag" : "Brutto", mobile: "amount", cell: (inv) => <span className="font-medium">{formatCents(inv.grossTotalCents, inv.currency)}</span> },
     {
       key: "open",
       header: "Offen",

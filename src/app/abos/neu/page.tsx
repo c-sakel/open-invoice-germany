@@ -1,5 +1,6 @@
 import { PRODUCT_OPTIONS_LIMIT } from "@/lib/editor/constants";
 import Link from "next/link";
+import { effectiveTaxScheme } from "@/lib/small-business";
 import { dbInternal } from "@/lib/db";
 import { getActiveOrg } from "@/lib/org";
 import { loadDocumentSettings } from "@/domain/document/settings";
@@ -14,7 +15,7 @@ export default async function NeuesAboPage() {
   try {
     const org = await getActiveOrg();
     orgId = org.id;
-    defaultTaxScheme = org.defaultTaxScheme;
+    defaultTaxScheme = effectiveTaxScheme(org);
   } catch {
     return <NeedOrgNotice />;
   }
@@ -25,7 +26,7 @@ export default async function NeuesAboPage() {
     dbInternal.customer.count({ where: { orgId, isArchived: false } }),
     dbInternal.product.findMany({
       where: { orgId, isArchived: false },
-      select: { id: true, name: true, unit: true, netPriceCents: true, taxRate: true },
+      select: { id: true, name: true, unit: true, netPriceCents: true, priceIncludesTax: true, taxRate: true },
       orderBy: { name: "asc" },
       take: PRODUCT_OPTIONS_LIMIT,
     }),
