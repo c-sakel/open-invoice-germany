@@ -2,7 +2,6 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { requireActionOrg } from "@/lib/auth/require-session";
 import {
   savePaymentMethod,
@@ -13,16 +12,12 @@ import {
   PaymentMethodInUseError,
 } from "@/domain/payment-method/manage";
 import type { ActionResult } from "./result";
-import { describeError } from "@/lib/safe-error";
+import { actionError } from "./action-error";
 
 function str(fd: FormData, key: string): string | undefined {
   const v = fd.get(key);
   const s = typeof v === "string" ? v.trim() : "";
   return s === "" ? undefined : s;
-}
-function firstError(issues: { message: string; path: PropertyKey[] }[]): string {
-  const i = issues[0];
-  return i ? `${i.path.join(".") || "Eingabe"}: ${i.message}` : "Ungültige Eingabe";
 }
 
 /** Legt eine Zahlungsmethode an oder aktualisiert sie (id gesetzt = Update). */
@@ -53,9 +48,7 @@ export async function savePaymentMethodAction(_prev: ActionResult, fd: FormData)
     if (e instanceof PaymentMethodNotFoundError) return { ok: false, error: "Zahlungsmethode nicht gefunden." };
     if (e instanceof SystemPaymentMethodProtectedError) return { ok: false, error: e.message };
     if (e instanceof PaymentMethodCodeConflictError) return { ok: false, error: e.message };
-    if (e instanceof z.ZodError) return { ok: false, error: firstError(e.issues) };
-    console.error("savePaymentMethodAction:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    return actionError(e, "savePaymentMethodAction", "Speichern fehlgeschlagen.");
   }
   revalidatePath("/einstellungen/zahlungsmethoden");
   redirect("/einstellungen/zahlungsmethoden?saved=1");
@@ -73,8 +66,7 @@ export async function deletePaymentMethodAction(_prev: ActionResult, fd: FormDat
     if (e instanceof PaymentMethodNotFoundError) return { ok: false, error: "Zahlungsmethode nicht gefunden." };
     if (e instanceof SystemPaymentMethodProtectedError) return { ok: false, error: e.message };
     if (e instanceof PaymentMethodInUseError) return { ok: false, error: e.message };
-    console.error("deletePaymentMethodAction:", describeError(e));
-    return { ok: false, error: "Löschen fehlgeschlagen." };
+    return actionError(e, "deletePaymentMethodAction", "Löschen fehlgeschlagen.");
   }
   revalidatePath("/einstellungen/zahlungsmethoden");
   return { ok: true };

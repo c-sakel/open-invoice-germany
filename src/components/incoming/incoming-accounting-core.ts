@@ -18,6 +18,7 @@ import { withoutDeduction } from "@/domain/accounting/incoming/suggest-rules";
 import { getIncomingAccounting, isAccountingEnabled, loadIncomingCategories, usableIncomingCategory, type IncomingAccountingView, type SuggestedPaymentMethod } from "@/domain/accounting/incoming/read";
 import { accountingErrorText } from "@/components/accounting/accounting-ui";
 import { NOT_FOUND_TEXT, PAYMENT_NOT_FOUND_TEXT } from "./incoming-accounting-ui";
+import { firstError } from "@/lib/forms/issue-text";
 
 export type UiResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -26,7 +27,7 @@ const GENERIC = "Die Aktion ist fehlgeschlagen. Details stehen im Serverprotokol
 const idSchema = z.string("Ungültiger Beleg.").trim().min(1, "Ungültiger Beleg.").max(64, "Ungültiger Beleg.");
 
 export function failure(e: unknown, what: string): { ok: false; error: string } {
-  if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
+  if (e instanceof ZodError) return { ok: false, error: firstError(e.issues) };
   if (e instanceof AccountingError) {
     const first = Array.isArray(e.details) && typeof e.details[0] === "string" ? e.details[0] : null;
     return { ok: false, error: e.code === "VALIDATION" && first !== null ? first : accountingErrorText(e.code) };

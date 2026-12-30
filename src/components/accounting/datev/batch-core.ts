@@ -16,6 +16,7 @@ import { DatevError, DatevExportError } from "@/domain/export/datev/errors";
 import { listDatevExports } from "@/domain/export/datev/run";
 import { toHistoryRow, type HistoryRowDto } from "@/domain/export/datev/ui";
 import { creditorAccountSchema, journalBatchRequestSchema, journalBatchSettingsSchema } from "@/schemas/accounting-datev";
+import { firstError } from "@/lib/forms/issue-text";
 
 /** Höchstzahl der Lieferanten in der Nummernliste; darüber nennt die Seite die Restzahl. */
 export const SUPPLIER_LIMIT = 200;
@@ -36,7 +37,7 @@ export interface BatchPageDto {
 }
 
 function failure(e: unknown, what: string): { ok: false; error: string } {
-  if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
+  if (e instanceof ZodError) return { ok: false, error: firstError(e.issues) };
   if (e instanceof AccountingError) return { ok: false, error: accountingErrorMessage(e.code, e.details) };
   if (e instanceof DatevExportError || e instanceof DatevError) return { ok: false, error: e.message };
   console.error(`DATEV-Stapel ${what}:`, describeError(e));

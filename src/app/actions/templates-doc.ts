@@ -14,12 +14,11 @@
 import { revalidatePath } from "next/cache";
 import { requireActionOrg } from "@/lib/auth/require-session";
 import { saveTemplateFromDocument, deleteTemplate, renameTemplate, TemplateNameConflictError } from "@/domain/template/save";
-import { z } from "zod";
 import { applyTemplate, TemplateCustomerRequiredError } from "@/domain/template/apply";
 import { NotFoundError } from "@/domain/errors";
 import { TaxRateNotAllowedError } from "@/domain/settings/tax-rates";
 import type { TagDocType } from "@/schemas/tag";
-import { describeError } from "@/lib/safe-error";
+import { actionError } from "./action-error";
 
 export interface TemplateActionResult {
   ok: boolean;
@@ -41,8 +40,7 @@ export async function saveTemplateFromDocumentAction(input: { docType: TagDocTyp
   } catch (e) {
     if (e instanceof NotFoundError) return { ok: false, error: "Beleg nicht gefunden." };
     if (e instanceof TemplateNameConflictError) return { ok: false, error: e.message };
-    console.error("saveTemplateFromDocumentAction:", describeError(e));
-    return { ok: false, error: "Vorlage konnte nicht gespeichert werden." };
+    return actionError(e, "saveTemplateFromDocumentAction", "Vorlage konnte nicht gespeichert werden.");
   }
   revalidatePath("/vorlagen");
   return { ok: true };
@@ -56,9 +54,7 @@ export async function renameTemplateAction(input: { id: string; name: string }):
   } catch (e) {
     if (e instanceof NotFoundError) return { ok: false, error: "Vorlage nicht gefunden." };
     if (e instanceof TemplateNameConflictError) return { ok: false, error: e.message };
-    if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültiger Name." };
-    console.error("renameTemplateAction:", describeError(e));
-    return { ok: false, error: "Umbenennen fehlgeschlagen." };
+    return actionError(e, "renameTemplateAction", "Umbenennen fehlgeschlagen.");
   }
   revalidatePath("/vorlagen");
   return { ok: true };
@@ -71,8 +67,7 @@ export async function deleteTemplateAction(input: { id: string }): Promise<Templ
     await deleteTemplate(org.id, input.id);
   } catch (e) {
     if (e instanceof NotFoundError) return { ok: false, error: "Vorlage nicht gefunden." };
-    console.error("deleteTemplateAction:", describeError(e));
-    return { ok: false, error: "Löschen fehlgeschlagen." };
+    return actionError(e, "deleteTemplateAction", "Löschen fehlgeschlagen.");
   }
   revalidatePath("/vorlagen");
   return { ok: true };
@@ -90,8 +85,7 @@ export async function applyTemplateAction(input: { id: string }): Promise<ApplyT
     if (e instanceof NotFoundError) return { ok: false, error: "Vorlage nicht gefunden." };
     if (e instanceof TemplateCustomerRequiredError) return { ok: false, error: e.message };
     if (e instanceof TaxRateNotAllowedError) return { ok: false, error: e.message };
-    console.error("applyTemplateAction:", describeError(e));
-    return { ok: false, error: "Beleg konnte nicht erzeugt werden." };
+    return actionError(e, "applyTemplateAction", "Beleg konnte nicht erzeugt werden.");
   }
 }
 

@@ -19,6 +19,7 @@ import { countMissingReceipts } from "@/domain/accounting/bank/receipts";
 import { ledgerIbanSchema, bankRuleAutoBookSchema, bankRuleSchema, bankRuleUpdateSchema, cashBookSchema, cashCountSchema, cashEntrySchema, cashReverseSchema } from "@/schemas/bank-accounting";
 import { bankCashErrorMessage, NOT_FOUND_TEXT } from "./bank-cash-ui";
 import { GENERIC_ACCOUNTING_ERROR } from "./accounting-ui";
+import { firstError } from "@/lib/forms/issue-text";
 
 export type UiResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -27,7 +28,7 @@ interface NowOption {
 }
 
 export function bankCashFailure(e: unknown, what: string): { ok: false; error: string } {
-  if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
+  if (e instanceof ZodError) return { ok: false, error: firstError(e.issues) };
   if (e instanceof AccountingError) return { ok: false, error: bankCashErrorMessage(e.code, e.details) };
   if (e instanceof NotFoundError) return { ok: false, error: NOT_FOUND_TEXT };
   console.error(`Buchhaltung ${what}:`, describeError(e));

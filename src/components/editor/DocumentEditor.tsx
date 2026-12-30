@@ -35,6 +35,7 @@ import { FootTextBlock } from "./blocks/FootTextBlock";
 import { PreviewSheet } from "./blocks/PreviewSheet";
 import { MoreOptions } from "./blocks/MoreOptions";
 import { AttachmentsBlock } from "./blocks/AttachmentsBlock";
+import { issueText, type IssueLike } from "@/lib/forms/issue-text";
 import { EditorCurrencyContext } from "./currency-context";
 
 // M4 (Abschluss-Review): kein `export` mehr — kein Importer (die Seiten importieren nur
@@ -98,33 +99,6 @@ const DETAIL_BASE_PATH: Record<EditorMode, string> = {
   DOCUMENT: "/dokumente",
   DELIVERY_NOTE: "/lieferscheine",
 };
-
-/** Rohe Zod-`issues` (nicht `.flatten()`), wie sie `/api/invoices`, `/api/documents` und
- *  `/api/delivery-notes` bei einem 400 zurueckgeben (`{ error, issues: e.issues }`). */
-interface SaveErrorIssue {
-  path: (string | number)[];
-  message: string;
-}
-
-/** I4 (Abschluss-Review): dieselbe Idee wie `PreviewSheet`s `flattenDetails` — Zod-Issues
- *  mit Feldbezug auflisten statt nur "Validierung fehlgeschlagen" ohne jeden Hinweis zu
- *  zeigen. Andere Response-Form als PreviewSheet (rohe `issues`, kein `.flatten()`), daher
- *  ein eigener kleiner Helfer statt Wiederverwendung von `flattenDetails`. */
-/** Lesbare Feldnamen fuer die Kartenfelder (statt Feldpfad wie "cardPanTruncated"). */
-const ISSUE_FIELD_LABELS: Record<string, string> = {
-  cardPanTruncated: "Letzte 4 Ziffern",
-  cardNetwork: "Kartennetz",
-  cardHolderName: "Karteninhaber",
-};
-
-function flattenIssues(issues: SaveErrorIssue[] | undefined): string[] {
-  if (!issues) return [];
-  return issues.map((i) => {
-    const label = i.path.length > 0 ? ISSUE_FIELD_LABELS[String(i.path[i.path.length - 1])] : undefined;
-    if (label) return `${label}: ${i.message}`;
-    return i.path.length > 0 ? `${i.path.join(".")}: ${i.message}` : i.message;
-  });
-}
 
 /** Antwort der Speicher-Routen (`initial`, siehe src/lib/editor/initial.ts) als Entwurf. */
 function draftFromSaved(initial: unknown, draft: DraftState, taxRates: readonly number[]): DraftState {
@@ -330,8 +304,8 @@ export function DocumentEditor({
           : await fetch("/api/delivery-notes", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
       }
       if (!res.ok) {
-        const j = (await res.json().catch(() => ({}))) as { error?: string; issues?: SaveErrorIssue[] };
-        setError([j.error ?? "Speichern fehlgeschlagen.", ...flattenIssues(j.issues)].join("\n"));
+        const j = (await res.json().catch(() => ({}))) as { error?: string; issues?: IssueLike[] };
+        setError([j.error ?? "Speichern fehlgeschlagen.", ...(j.issues ?? []).map(issueText)].join("\n"));
         setSaving(false);
         return null;
       }

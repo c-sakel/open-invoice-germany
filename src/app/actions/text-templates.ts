@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { requireActionOrg } from "@/lib/auth/require-session";
 import {
   saveTextTemplate,
@@ -12,16 +11,12 @@ import {
   TemplateNameConflictError,
 } from "@/domain/text-template/manage";
 import type { ActionResult } from "./result";
-import { describeError } from "@/lib/safe-error";
+import { actionError } from "./action-error";
 
 function str(fd: FormData, key: string): string | undefined {
   const v = fd.get(key);
   const s = typeof v === "string" ? v.trim() : "";
   return s === "" ? undefined : s;
-}
-function firstError(issues: { message: string; path: PropertyKey[] }[]): string {
-  const i = issues[0];
-  return i ? `${i.path.join(".") || "Eingabe"}: ${i.message}` : "Ungültige Eingabe";
 }
 
 /** Legt eine Dokumenttextvorlage an oder aktualisiert sie. */
@@ -42,9 +37,7 @@ export async function saveTextTemplateAction(_prev: ActionResult, fd: FormData):
   } catch (e) {
     if (e instanceof TemplateNameConflictError) return { ok: false, error: e.message };
     if (e instanceof TemplateNotFoundError) return { ok: false, error: "Vorlage nicht gefunden." };
-    if (e instanceof z.ZodError) return { ok: false, error: firstError(e.issues) };
-    console.error("saveTextTemplateAction:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    return actionError(e, "saveTextTemplateAction", "Speichern fehlgeschlagen.");
   }
   revalidatePath("/einstellungen/textvorlagen");
   return { ok: true };
@@ -61,8 +54,7 @@ export async function deleteTextTemplateAction(_prev: ActionResult, fd: FormData
   } catch (e) {
     if (e instanceof TemplateNotFoundError) return { ok: false, error: "Vorlage nicht gefunden." };
     if (e instanceof SystemTemplateProtectedError) return { ok: false, error: e.message };
-    console.error("deleteTextTemplateAction:", describeError(e));
-    return { ok: false, error: "Löschen fehlgeschlagen." };
+    return actionError(e, "deleteTextTemplateAction", "Löschen fehlgeschlagen.");
   }
   revalidatePath("/einstellungen/textvorlagen");
   return { ok: true };
@@ -78,8 +70,7 @@ export async function setDefaultTextTemplateAction(_prev: ActionResult, fd: Form
     await setDefaultTextTemplate(org.id, id);
   } catch (e) {
     if (e instanceof TemplateNotFoundError) return { ok: false, error: "Vorlage nicht gefunden." };
-    console.error("setDefaultTextTemplateAction:", describeError(e));
-    return { ok: false, error: "Aktion fehlgeschlagen." };
+    return actionError(e, "setDefaultTextTemplateAction", "Aktion fehlgeschlagen.");
   }
   revalidatePath("/einstellungen/textvorlagen");
   return { ok: true };

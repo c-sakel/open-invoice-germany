@@ -46,6 +46,7 @@ import {
   type VatPeriod,
 } from "@/schemas/accounting";
 import { accountingErrorMessage, GENERIC_ACCOUNTING_ERROR } from "./accounting-ui";
+import { firstError } from "@/lib/forms/issue-text";
 
 export type UiResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -77,7 +78,7 @@ export interface AccountingViewDto {
 }
 
 function failure(e: unknown, what: string): { ok: false; error: string } {
-  if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
+  if (e instanceof ZodError) return { ok: false, error: firstError(e.issues) };
   if (e instanceof AccountingError) return { ok: false, error: accountingErrorMessage(e.code, e.details) };
   console.error(`Buchhaltung ${what}:`, describeError(e));
   return { ok: false, error: GENERIC_ACCOUNTING_ERROR };

@@ -15,6 +15,7 @@ import { PortalError } from "@/domain/portal/errors";
 import { assertPortalCustomer } from "@/domain/portal/access";
 import { createPortalLink, requirePortalBaseUrl, revealPortalUrl, revokePortalLink } from "@/domain/portal/link";
 import { sendPortalLinkEmail } from "@/domain/portal/mail";
+import { firstError } from "@/lib/forms/issue-text";
 
 type Fail = { ok: false; error: string };
 export type PortalActionResult = { ok: true } | Fail;
@@ -23,7 +24,7 @@ const idSchema = z.string().trim().min(1).max(64);
 const recipientSchema = z.string().trim().email("Bitte eine gültige E-Mail-Adresse eingeben.").max(254);
 
 function errorText(e: unknown): string {
-  if (e instanceof ZodError) return e.issues[0]?.message ?? "Ungültige Eingabe.";
+  if (e instanceof ZodError) return firstError(e.issues);
   if (e instanceof RateLimitError) return "Zu viele Portal-Mails an diesen Kunden. Bitte später erneut versuchen.";
   if (e instanceof PortalError || e instanceof NotFoundError || e instanceof MailNotConfiguredError) return e.message;
   console.error("portal action:", describeError(e));
