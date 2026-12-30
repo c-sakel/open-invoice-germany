@@ -8,6 +8,8 @@
  *    RC13B_EU bei USt-IdNr. eines anderen EU-Staats, sonst RC13B_OTHER; K -> IGE19 (IGE7 nur bei Satz 7). Kategorie dabei
  *    immer `SONSTIGER_AUFWAND` (keine Branchen-Kategorie raten).
  * 3. Ohne Daten: eine Zeile über das Brutto mit VST19 zurückgerechnet.
+ * Beleg eines ausländischen Anbieters (`foreignSupplier`) ohne Historie: nur ausgewiesene Steuer über 0 wird vorgeschlagen; Regel 3
+ * und Satz 0 ohne Steuerkategorie entfallen, weil § 13b in Betracht kommt und der Beleg das nicht sicher hergibt.
  * Bewirtung (`BEWIRTUNG_ABZ`) wird in 70 % abzugsfähig / 30 % nicht abzugsfähig geteilt, Summen exakt.
  */
 import { mulDivRoundHalfUp } from "@/lib/money";
@@ -51,6 +53,8 @@ export interface SuggestAllocationsInput {
   /** Kontierung der letzten gebuchten Rechnung desselben Lieferanten; leer/null = keine. */
   supplierHistory: readonly SupplierHistoryLine[] | null;
   categories: readonly SuggestCategoryRef[];
+  /** Beleg aus einer Belegquelle im Ausland: Umsatzsteuer nicht raten. */
+  foreignSupplier?: boolean;
 }
 
 export interface SuggestedAllocationLine {
@@ -163,9 +167,10 @@ export function suggestAllocations(input: SuggestAllocationsInput): SuggestedAll
   let lines: SuggestedAllocationLine[];
   if (taxes.length > 0) {
     // (2) Steueraufteilung je Satz; Kategorie und Schlüssel aus der Historie, wenn sie den Satz kennt.
-    lines = taxes.map((t) => {
+    lines = taxes.flatMap((t) => {
       const known = history.get(t.rateBasisPoints);
       if (known) return lineFor(known.categoryKey, known.code, t.netCents, t.taxCents);
+      if (input.foreignSupplier && t.rateBasisPoints === 0 && !t.category) return [];
       const code = taxCodeByValue(taxCodeForRate(t.rateBasisPoints, t.category, input.doc.supplierVatId));
       if (code === null) throw new AccountingError("VALIDATION");
       return lineFor(FALLBACK_CATEGORY_KEY, code, t.netCents, t.taxCents);
@@ -173,6 +178,7 @@ export function suggestAllocations(input: SuggestAllocationsInput): SuggestedAll
   } else if (isCents(input.doc.grossCents) && input.doc.grossCents > 0) {
     const gross = input.doc.grossCents;
     if (historyMain !== null) lines = [lineFromGross(historyMain.categoryKey, historyMain.code, gross)];
+    else if (input.foreignSupplier) lines = [];
     else {
       // (3) Ohne Daten: eine Zeile Brutto mit VST19 zurückgerechnet.
       const vst19 = taxCodeByValue("VST19");
