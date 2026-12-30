@@ -6,11 +6,22 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Ein neuer Push auf denselben Pull Request bricht den ueberholten Lauf ab; main laeuft immer zu Ende.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Statische Pruefungen und Build laufen parallel zu den Test-Shards.
   build-check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Je Runner laufen die Pruefungen gleichzeitig; der Build bekommt einen eigenen. api:check vergleicht das
+        # Generat aus src/app/api/v1/**/route.ts mit openapi/openapi.json.
+        checks: ["typecheck lint api:check", "build"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -19,18 +30,27 @@ jobs:
           cache: npm
       - run: npm install --no-audit --no-fund # nicht npm ci: saxon-js zieht plattformspezifische optionale Deps
       - run: npx prisma generate
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm run build
+      - name: ${{ matrix.checks }}
         env:
           DATABASE_URL: "file:./dev.db"
-      - name: OpenAPI-Drift-Check (Generat aus src/app/api/v1/**/route.ts == openapi/openapi.json)
-        run: npm run api:check
-        env:
-          DATABASE_URL: "file:./dev.db"
+          CHECKS: ${{ matrix.checks }}
+        run: |
+          pids=()
+          for s in $CHECKS; do
+            npm run "$s" > "$RUNNER_TEMP/${s/:/-}.log" 2>&1 &
+            pids+=("$s:$!")
+          done
+          rc=0
+          for p in "${pids[@]}"; do
+            s=${p%:*}
+            if wait "${p##*:}"; then r=ok; else r=FEHLER; rc=1; fi
+            echo "::group::$s $r"; cat "$RUNNER_TEMP/${s/:/-}.log"; echo "::endgroup::"
+            [ "$r" = ok ] || echo "::error::$s fehlgeschlagen"
+          done
+          exit "$rc"
 
-  # Gesamte Testsuite in 4 Shards auf getrennten Runnern (je eigene prisma/test.db; test/global-setup.ts
-  # legt sie je Runner neu an, die Shards teilen keinen Zustand).
+  # Gesamte Testsuite in 4 Shards auf getrennten Runnern, je Runner ein Testprozess pro Kern mit eigener
+  # Datenbank (test/global-setup.ts); Shards und Prozesse teilen keinen Zustand.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -91,56 +111,27 @@ jobs:
           key: einvoice-validator-${{ hashFiles('scripts/fetch-einvoice-validator.sh') }}
       - run: scripts/fetch-einvoice-validator.sh validation/.cache/einvoice-validator
       - name: Unit-Tests in Europe/Berlin
-        run: TZ=Europe/Berlin npx vitest run test/unit --coverage --coverage.reporter=text-summary --coverage.reporter=html
-      - name: Coverage-Bericht hochladen
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-unit
-          path: coverage/
-          if-no-files-found: ignore
-
-  # EN-16931-/XRechnung-Schematron per SaxonJS ueber alle Fixtures, auf 4 Runner verteilt.
-  erechnung-schematron:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm install --no-audit --no-fund
-      - run: npx prisma generate
-      - name: EN-16931-Schematron-Validierung (offiziell, via SaxonJS, ohne Java)
-        run: npm run validate:erechnung
-        env:
-          ERECHNUNG_SHARD: ${{ matrix.shard }}/4
+        run: TZ=Europe/Berlin npx vitest run test/unit
 
   # Sammel-Job: behaelt den Namen des Pflicht-Checks (Branch-Schutz) und wird nur gruen,
   # wenn ALLE Teil-Jobs gruen sind (uebersprungen/abgebrochen zaehlt als Fehler).
   build-test:
     if: always()
-    needs: [build-check, test, unit-berlin, erechnung-schematron]
+    needs: [build-check, test, unit-berlin]
     runs-on: ubuntu-latest
     steps:
       - name: Ergebnisse der Teil-Jobs pruefen
         env:
-          RESULTS: ${{ needs.build-check.result }} ${{ needs.test.result }} ${{ needs.unit-berlin.result }} ${{ needs.erechnung-schematron.result }}
+          RESULTS: ${{ needs.build-check.result }} ${{ needs.test.result }} ${{ needs.unit-berlin.result }}
         run: |
           echo "Ergebnisse: $RESULTS"
           for r in $RESULTS; do
             [ "$r" = "success" ] || { echo "::error::Ein Teil-Job ist nicht gruen ($r)"; exit 1; }
           done
 
-  # Zusätzliche XRechnung-CIUS-/XSD-Prüfung mit dem offiziellen KoSIT-Validator (Java) —
-  # der EINZIGE Lauf mit echter XSD-Prüfung (SaxonJS im build-test-Job prüft nur
-  # Schematron, siehe docs/LIMITATIONEN.md „E-Rechnung"). Prüft ALLE Fixtures aus
-  # scripts/validate-erechnung.ts (dieselbe Liste wie npm run validate:erechnung), nicht nur „base".
+  # E-Rechnungs-Prüfung mit dem offiziellen KoSIT-Validator (Java): XSD, EN-16931-Schematron und
+  # XRechnung-CIUS. Prüft ALLE Fixtures aus scripts/validate-erechnung.ts (UBL und CII). Dieselben
+  # Schematron-Regeln per SaxonJS (npm run validate:erechnung) sind für die lokale Prüfung ohne Java da.
   # Harte Sperre (kein continue-on-error): Validator 1.6.3 + Konfiguration 2026-08-31
   # (dieselben Pins wie unten) läuft stabil unter Java 17.
   xrechnung-kosit:
@@ -244,10 +235,15 @@ jobs:
             && echo "Schemadateien sind deckungsgleich."
 
   # Laeuft immer auf push nach main/manuell; auf Pull Requests nur bei Aenderungen an Schema, Migrationen,
-  # Testskript, Workflow oder Abhaengigkeiten (uebersprungene Schritte lassen den Pflicht-Check gruen).
-  postgres-migrations:
+  # Testskripten, Workflow oder Abhaengigkeiten (uebersprungene Schritte lassen den Pflicht-Check gruen).
+  # Die Faelle sind auf 2 Runner und dort auf einen Prozess je Kern verteilt.
+  postgres-migrations-part:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -261,7 +257,7 @@ jobs:
         run: |
           run=true
           if [ "$EVENT" = "pull_request" ]; then
-            if git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -Eq '^(prisma/|scripts/test-postgres-migrations\.sh$|\.github/workflows/ci\.yml$|package(-lock)?\.json$)'; then
+            if git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -Eq '^(prisma/|scripts/(test-postgres-migrations(-parallel)?|db-prepare)\.sh$|\.github/workflows/ci\.yml$|package(-lock)?\.json$)'; then
               run=true
             else
               run=false
@@ -277,7 +273,17 @@ jobs:
       - if: steps.scope.outputs.run == 'true'
         run: npm install --no-audit --no-fund
       - if: steps.scope.outputs.run == 'true'
-        run: ./scripts/test-postgres-migrations.sh
+        run: ./scripts/test-postgres-migrations-parallel.sh ${{ matrix.part }}/2
+
+  # Sammel-Job mit dem Namen des Pflicht-Checks (Branch-Schutz).
+  postgres-migrations:
+    if: always()
+    needs: postgres-migrations-part
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULT: ${{ needs.postgres-migrations-part.result }}
+        run: test "$RESULT" = success
 
   postgres-race:
     runs-on: ubuntu-latest
