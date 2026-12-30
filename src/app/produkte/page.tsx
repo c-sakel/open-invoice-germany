@@ -9,6 +9,7 @@ import { unitLabel } from "@/lib/units";
 import { archiveProduct } from "@/app/actions/masterdata";
 import { DataTable } from "@/components/ui/DataTable";
 import { loadDocumentSettings } from "@/domain/document/settings";
+import { effectiveTaxScheme, productEndPriceCents, productPriceForScheme } from "@/lib/small-business";
 import { topProducts } from "@/domain/reporting/top-products";
 
 export const dynamic = "force-dynamic";
@@ -26,9 +27,11 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
 
   // G12: Umsatz je Produkt (12 Monate) in Standardwaehrung — Inline-Balken relativ zum Maximum.
   let currency = "EUR";
+  let smallBusiness = false;
   const revenueByProduct = new Map<string, number>();
   try {
     const org = await getActiveOrg();
+    smallBusiness = effectiveTaxScheme(org) === "KLEINUNTERNEHMER";
     currency = (await loadDocumentSettings(org.id)).defaultCurrency;
     const top = await topProducts(org.id, { limit: 10 });
     for (const t of top) if (t.currency === currency) revenueByProduct.set(t.productId, t.netCents);
@@ -40,7 +43,7 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
   const products = await prisma.product.findMany({
     where: { isArchived: false },
     orderBy: { name: "asc" },
-    select: { id: true, name: true, unit: true, netPriceCents: true, taxRate: true, differential: true },
+    select: { id: true, name: true, unit: true, netPriceCents: true, priceIncludesTax: true, taxRate: true, differential: true },
   });
 
   return (
@@ -85,8 +88,18 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
               ),
             },
             { key: "unit", header: "Einheit", mobile: "meta", cell: (p) => <span className="text-ink-soft">{unitLabel(p.unit)}</span> },
-            { key: "net", header: "Netto", mobile: "amount", cell: (p) => formatCents(p.netPriceCents) },
-            { key: "tax", header: "USt", align: "right", mobile: "meta", cell: (p) => `${p.taxRate}%` },
+            // Kleinunternehmer sehen nur den Endpreis, ohne Steuersatz.
+            ...(smallBusiness
+              ? [{ key: "end", header: "Endpreis", mobile: "amount" as const, cell: (p: (typeof products)[number]) => formatCents(productEndPriceCents(p)) }]
+              : [
+                  {
+                    key: "net",
+                    header: "Netto",
+                    mobile: "amount" as const,
+                    cell: (p: (typeof products)[number]) => formatCents(productPriceForScheme(p, "REGULAR").unitNetPriceCents),
+                  },
+                  { key: "tax", header: "USt", align: "right" as const, mobile: "meta" as const, cell: (p: (typeof products)[number]) => `${p.taxRate}%` },
+                ]),
             {
               key: "revenue",
               header: "Umsatz 12 M (Top 10)",

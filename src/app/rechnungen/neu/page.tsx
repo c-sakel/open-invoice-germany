@@ -9,6 +9,7 @@ import { loadDocumentSettings } from "@/domain/document/settings";
 import { listLayouts } from "@/lib/pdf/layouts/registry";
 import { loadEditorCustomerBootstrap } from "@/domain/customer/lookup";
 import { emptyDraft } from "@/lib/editor/draft";
+import { effectiveTaxScheme } from "@/lib/small-business";
 
 export const dynamic = "force-dynamic";
 
@@ -21,9 +22,11 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
   const { customerId } = await searchParams;
 
   let orgId: string;
+  let taxScheme: ReturnType<typeof effectiveTaxScheme>;
   try {
     const org = await getActiveOrg();
     orgId = org.id;
+    taxScheme = effectiveTaxScheme(org);
   } catch {
     return <NeedOrgNotice />;
   }
@@ -32,7 +35,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
     prisma.customer.count({ where: { orgId, isArchived: false } }),
     prisma.product.findMany({
       where: { orgId, isArchived: false },
-      select: { id: true, name: true, unit: true, netPriceCents: true, taxRate: true, articleNumber: true },
+      select: { id: true, name: true, unit: true, netPriceCents: true, priceIncludesTax: true, taxRate: true, articleNumber: true },
       orderBy: { name: "asc" },
       take: PRODUCT_OPTIONS_LIMIT,
     }),
@@ -62,7 +65,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
 
   // Nur uebernehmen, wenn der Kunde tatsaechlich zu dieser Organisation gehoert (und
   // nicht archiviert ist) — dieselben Defaults wie der interne Fallback in DocumentEditor
-  // (initial ?? emptyDraft(mode, { allowedTaxRates: taxRates, deliveryDateFollowsIssue:
+  // (initial ?? emptyDraft(mode, { taxScheme, allowedTaxRates: taxRates, deliveryDateFollowsIssue:
   // autoDeliveryDate })), nur mit vorbelegtem customerId.
   // Kundenwaehrung (Kette Kunde > Einstellung > EUR) wird mit vorbelegt, damit die Anzeige
   // im Editor der spaeter gespeicherten Waehrung entspricht.
@@ -70,6 +73,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
   const initial = presetCustomer
     ? emptyDraft("INVOICE", {
         customerId: presetCustomer.id,
+        taxScheme,
         currency: presetCustomer.defaultCurrency ?? "",
         // Phase 16b: Sprache des vorgewaehlten Kunden (de/en) — der Pflichthinweis folgt ihr.
         language: presetCustomer.language === "en" ? "en" : "",
@@ -85,6 +89,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
       customers={customers}
       products={products}
       taxRates={documentSettings.taxRates}
+      defaultTaxScheme={taxScheme}
       defaultCurrency={documentSettings.defaultCurrency}
       paymentMethods={paymentMethodOptions}
       invoiceDueDays={documentSettings.invoiceDueDays}

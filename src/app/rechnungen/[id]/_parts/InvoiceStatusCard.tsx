@@ -144,7 +144,7 @@ export function InvoiceStatusCard({
       ),
     },
     { label: "Rechnungsdatum", value: deDate(invoice.issueDate) },
-    { label: "Brutto", value: <span className="text-base font-semibold">{formatCents(invoice.grossTotalCents, invoice.currency)}</span> },
+    { label: invoice.taxScheme === "KLEINUNTERNEHMER" ? "Gesamtbetrag" : "Brutto", value: <span className="text-base font-semibold">{formatCents(invoice.grossTotalCents, invoice.currency)}</span> },
   ];
   if (showPaymentBlock) {
     customerRows.push(

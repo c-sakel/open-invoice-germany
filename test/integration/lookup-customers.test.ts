@@ -96,7 +96,7 @@ describe("lookupProducts", () => {
     expect(byName.map((p) => p.name)).toEqual(["Beratung"]);
     const byNo = await lookupProducts(orgA, { q: "ART-77" });
     expect(byNo).toHaveLength(1);
-    expect(Object.keys(byNo[0] ?? {}).sort()).toEqual(["articleNumber", "id", "isArchived", "name", "netPriceCents", "taxRate", "unit"]);
+    expect(Object.keys(byNo[0] ?? {}).sort()).toEqual(["articleNumber", "id", "isArchived", "name", "netPriceCents", "priceIncludesTax", "taxRate", "unit"]);
     expect((await lookupProducts(orgA, { q: "Alt" })).length).toBe(0);
   });
   it("ids loest auch archivierte eigene Produkte auf, nie fremde", async () => {

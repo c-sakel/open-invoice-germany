@@ -26,7 +26,7 @@ import { addressCountryLine } from "../countries";
 import { paymentMeansPdfText } from "./payment-means-text";
 import { buildEpcPayload, EpcError } from "./epc";
 import { renderGiroCode, qrPng } from "./giro";
-import { categoryNoticesToPrint } from "@/domain/invoice/mandatory";
+import { categoryNoticesToPrint, noticeContained } from "@/domain/invoice/mandatory";
 import { docStrings, docLocale, formatDocDate, formatDocMoney, resolveDocLanguage, type DocLanguage, type DocStrings } from "@/lib/i18n/doc";
 import { fxOf, fxPdfRateLine } from "@/lib/einvoice/fx-note";
 import { layoutForTheme } from "./layouts/registry";
@@ -88,6 +88,11 @@ interface ItemColumn {
   align?: "left" | "right";
 }
 
+/** Beleg eines Kleinunternehmers (§ 19 UStG, § 34a UStDV): ein Betrag, kein Steuersatz, kein "netto"/"brutto". */
+function isSmallBusinessDocument(data: EInvoiceData): boolean {
+  return data.taxSubtotals.length > 0 && data.taxSubtotals.every((x) => x.taxCategory === "E" && x.taxCents === 0) && noticeContained("KLEINUNTERNEHMER", data.notes ?? "");
+}
+
 /** Baut die Spalten der Positions-Tabelle je nach Druckoptionen (§36) — Artikelnummer
  *  nur, wenn sowohl die Option an ist als auch mindestens eine Zeile eine Nummer trägt;
  *  USt-Satz-/Netto-Spalte je nach `showTaxRatePerLine`/`showLineTotals`. Überschüssiger
@@ -101,7 +106,8 @@ function buildItemColumns(
   layout: PdfLayout,
 ): { columns: ItemColumn[]; x: Partial<Record<ItemColumn["key"], number>> } {
   const showArticleNumber = options.showArticleNumber && data.lines.some((l) => lineType(l) === "ITEM" && l.articleNumber);
-  const showTax = options.showTaxRatePerLine;
+  const noTax = isSmallBusinessDocument(data);
+  const showTax = options.showTaxRatePerLine && !noTax;
   // Rabattspalte nur, wenn mindestens eine Position einen Rabatt traegt.
   const showDiscount = data.lines.some((l) => lineType(l) === "ITEM" && Boolean(l.discountCents));
   const showNetto = options.showLineTotals;
@@ -140,7 +146,7 @@ function buildItemColumns(
       unitPrice: labels?.colEinzel ?? t.columns.unitPrice,
       taxRate: t.columns.vat,
       discount: t.columns.discount,
-      total: labels?.colNetto ?? t.columns.net,
+      total: labels?.colNetto ?? (noTax ? t.columns.amount : t.columns.net),
     };
     const leftAligned = new Set<LayoutColumnKey>(["pos", "article", "description", "unit"]);
     const resolved = resolveConfiguredColumns(layout.columns, visible, contentWidth, GAP);
@@ -161,7 +167,7 @@ function buildItemColumns(
   // "Einzelpreis"/"Gesamtpreis", siehe schlicht.ts).
   columns.push({ key: "einzel", header: labels?.colEinzel ?? t.columns.unitPrice, width: 70, align: "right" });
   if (showTax) columns.push({ key: "ust", header: t.columns.vat, width: 35, align: "right" });
-  if (showNetto) columns.push({ key: "netto", header: labels?.colNetto ?? t.columns.net, width: 70, align: "right" });
+  if (showNetto) columns.push({ key: "netto", header: labels?.colNetto ?? (noTax ? t.columns.amount : t.columns.net), width: 70, align: "right" });
 
   const fixedSum = columns.reduce((sum, c) => sum + (c.key === "desc" ? 0 : c.width), 0);
   const totalGaps = (columns.length - 1) * GAP;
@@ -546,6 +552,7 @@ export async function renderInvoicePdf(data: EInvoiceData, theme: PdfTheme, opti
       doc.text(value, sumValueX, y, { width: sumValueWidth, align: "right" });
       y += 16;
     };
+    const noTax = isSmallBusinessDocument(data);
     const lineTotal = data.lineTotalCents ?? data.netTotalCents;
     const allowanceTotal = data.allowanceTotalCents ?? 0;
     const chargeTotal = data.chargeTotalCents ?? 0;
@@ -553,7 +560,7 @@ export async function renderInvoicePdf(data: EInvoiceData, theme: PdfTheme, opti
     // vorzeichenrichtig ausgegeben (Zwischensumme -100,00 / Rabatt +10,00 / Netto -90,00),
     // nur die Sichtbarkeit prueft den Betrag.
     if (allowanceTotal !== 0 || chargeTotal !== 0) {
-      sumRow(t.totals.subtotalNet, money(lineTotal));
+      sumRow(noTax ? t.totals.subtotal : t.totals.subtotalNet, money(lineTotal));
       if (allowanceTotal !== 0) sumRow(t.totals.lessDiscount, money(-allowanceTotal));
       if (chargeTotal !== 0) {
         const chargeReason = data.documentCharges?.[0]?.reason;
@@ -565,7 +572,7 @@ export async function renderInvoicePdf(data: EInvoiceData, theme: PdfTheme, opti
     // (Fix-Welle, Abschluss-Review Block 3) unveraendert bleibt, auch bei einem Layout mit
     // eigenen `labels` (z. B. `schlicht`) — nur der Nicht-FINAL-Wortlaut ist ueberschreibbar.
     const isFinal = data.type === "FINAL";
-    sumRow(isFinal ? t.totals.finalNet : (labels?.net ?? t.totals.net), money(data.netTotalCents));
+    if (!noTax) sumRow(isFinal ? t.totals.finalNet : (labels?.net ?? t.totals.net), money(data.netTotalCents));
     for (const tx of data.taxSubtotals) {
       if (tx.taxCents > 0) sumRow(labels?.taxRow?.(tx.taxRate) ?? t.totals.taxRow(tx.taxRate), money(tx.taxCents));
       // A2: 0-%-Gruppe mit Befreiungs-/Nichtsteuerbarkeitsgrund -> Zeile mit benannter Kategorie
@@ -577,7 +584,7 @@ export async function renderInvoicePdf(data: EInvoiceData, theme: PdfTheme, opti
     // Rundungsbetrag BT-114 (nur Brutto-Eingabe): Zeile zwischen Gesamtbetrag und Zahlbetrag; dann ist der
     // Zahlbetrag die hervorgehobene Summe (bei der Schlussrechnung folgt er als Restbetrag nach den Abzuegen).
     const rounding = data.roundingCents ?? 0;
-    sumRow(isFinal ? t.totals.finalGross : (labels?.gross ?? t.totals.gross), money(data.grossTotalCents), rounding === 0 || isFinal);
+    sumRow(isFinal ? (noTax ? t.totals.finalTotal : t.totals.finalGross) : noTax ? t.totals.gross : (labels?.gross ?? t.totals.gross), money(data.grossTotalCents), rounding === 0 || isFinal);
     if (rounding !== 0 && !isFinal) {
       sumRow(t.totals.rounding, money(rounding));
       sumRow(t.totals.payable, money(data.grossTotalCents + rounding), true);
@@ -590,7 +597,7 @@ export async function renderInvoicePdf(data: EInvoiceData, theme: PdfTheme, opti
       for (const d of data.deductions) {
         // Fix-Runde 1, Punkt 7 — "–" (En-Dash, U+2013) statt "−" (Minuszeichen, U+2212):
         // Letzteres fehlt im Glyphensatz von Helvetica (pdfkit-Standardschrift).
-        const deductionText = t.totals.deduction(d.number, docDate(d.issueDate, lang), money(d.grossCents), money(d.taxCents));
+        const deductionText = t.totals.deduction(d.number, docDate(d.issueDate, lang), money(d.grossCents), noTax && d.taxCents === 0 ? null : money(d.taxCents));
         y = ensurePlainSpace(y, 16);
         y =
           renderPlainTextPdf(doc, deductionText, y, {

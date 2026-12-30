@@ -49,7 +49,7 @@ Beim ersten Start wirst du hierher geführt. Trage deine Firmendaten ein. Pflich
 - optional: **E-Rechnung-Adresse** (BT-34) mit Schema, z. B. `9930` für deine USt-IdNr.; ohne Eintrag wird deine Firmen-E-Mail als `EM` verwendet
 - optional: **Gläubiger-ID (SEPA)** — nur nötig, wenn du Rechnungen per Lastschrift einziehst. Die App prüft Format und Prüfziffer (Beispiel `DE98ZZZ09999999999`; Leerzeichen und Kleinbuchstaben werden beim Speichern normalisiert, eine ungültige ID wird mit Fehlermeldung abgelehnt)
 
-Wähle dein **Standard-Steuerschema** (Regelbesteuerung oder Kleinunternehmer § 19). Speichern → fertig.
+Wähle dein **Standard-Steuerschema** (Regelbesteuerung oder Kleinunternehmer § 19). Speichern → fertig. Das Schema gilt als Vorgabe für neue Rechnungen, Angebote und Abos und lässt sich je Beleg ändern.
 
 ### Schritt 2 — Kunden anlegen (`Kunden → Neuer Kunde`)
 Name, Anschrift, Typ (B2B/B2C). Das **Land** wählst du aus einer Liste (Suche nach deutschem Namen oder Ländercode, z. B. „Österr“ oder „AT“); gespeichert wird der Zwei-Buchstaben-Code. Ein früher frei eingetragener Wert außerhalb der Liste bleibt sichtbar und erhalten, bis du bewusst ein anderes Land wählst. Die USt-IdNr. ist nur bei innergemeinschaftlichen Lieferungen/Leistungen Pflicht. Für Behörden trägst du die **Leitweg-ID** ein (sie wird mit Prüfziffer kontrolliert und als BT-10 sowie als elektronische Adresse mit Schema `0204` in die XRechnung geschrieben). Für Empfänger im Peppol-Netz hinterlegst du die **Peppol-ID** samt **Schema** (z. B. `0088` für eine GLN); die **Handelsregisternummer** (BT-47) genügt bei Reverse Charge anstelle der USt-IdNr. Ohne Peppol-ID und Leitweg-ID wird die E-Mail-Adresse des Kunden als elektronische Adresse verwendet — fehlt auch sie, warnt dich die App beim Festschreiben, weil die XRechnung dann die Prüfung nicht besteht.
@@ -248,7 +248,8 @@ Spalten Produkte:
 | Kopf | Pflicht | Format |
 |---|---|---|
 | Bezeichnung | ja | Text |
-| Nettopreis | ja | Betrag, z. B. `95,00` oder `1.234,56` |
+| Nettopreis | ja | Betrag, z. B. `95,00` oder `1.234,56`; als Kleinunternehmer der Endpreis |
+| Preis ist Endpreis | nein | `ja` / `nein`; leer: `ja` bei Kleinunternehmern, sonst `nein` |
 | Artikelnummer | nein | Text, je Organisation eindeutig |
 | Beschreibung | nein | Text |
 | Einheit | nein | Einheit wie in der App, z. B. `Std` |
@@ -440,7 +441,7 @@ Im Beleg-Editor wählst du unter „Steuerschema" eine von **acht** Optionen —
 | Auswahl im Editor | Bedeutung |
 |---|---|
 | Regelbesteuerung | Normalfall, 19 %/7 %. Kein Pflichthinweis. |
-| Kleinunternehmer (§ 19) | Kein USt-Ausweis; Pflichthinweis wird eingefügt. |
+| Kleinunternehmer (§ 19) | Kein USt-Ausweis; Pflichthinweis wird eingefügt. Du trägst Endpreise ein, zum Beispiel 142,80 €. Genau dieser Betrag steht im Beleg, ohne Steuersatz und ohne „netto“ und „brutto“. Wechselst du später zur Regelbesteuerung, bleibt der Endpreis gleich (120,00 € netto plus 22,80 € USt). |
 | Differenzbesteuerung (§ 25a) | Gebrauchtwaren/Kunst/Sammlerstücke; kein USt-Ausweis, Marge nicht sichtbar. |
 | Reverse Charge (§ 13b) | Steuerschuld geht auf den Empfänger über; braucht dessen USt-IdNr. |
 | Innergem. Lieferung (§ 6a) | Steuerfreie EU-Warenlieferung; braucht USt-IdNr. beider Seiten + Leistungsdatum/-zeitraum. |

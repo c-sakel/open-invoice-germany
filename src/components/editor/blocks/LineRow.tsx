@@ -70,6 +70,8 @@ interface LineRowProps {
   itemPos: number | null;
   isLast: boolean;
   taxDisabled: boolean;
+  /** Steuerschema des Belegs, fuer die Preisanzeige der Produktsuche. */
+  taxScheme?: string;
   grossDisplay: boolean;
   products: ProductOption[];
   dispatch: (action: DraftAction) => void;
@@ -101,6 +103,7 @@ export function LineRow({
   itemPos,
   isLast,
   taxDisabled,
+  taxScheme,
   grossDisplay,
   products,
   dispatch,
@@ -139,6 +142,7 @@ export function LineRow({
     dispatch({ type: "setLine", key: line.key, patch: { lineType } });
   }
 
+  const hideTax = taxScheme === "KLEINUNTERNEHMER";
   const effectiveRate = taxDisabled ? 0 : line.taxRate;
   // Phase 12c — eine bereits gespeicherte Zeile kann einen Satz tragen, der (inzwischen)
   // nicht mehr in der Org-Liste steht (`initialLineToDraftLine` klemmt ihn bewusst NICHT,
@@ -280,6 +284,7 @@ export function LineRow({
                     onPick={(p) => dispatch({ type: "applyProduct", key: line.key, product: p })}
                     onCreated={onProductCreated}
                     autoFocus={autoFocusProduct}
+                    taxScheme={taxScheme}
                   />
                 </div>
               )}
@@ -318,7 +323,7 @@ export function LineRow({
             <td data-label="Einheit" className={`order-3 col-span-2 ${cell}`}>
               <UnitSelect value={line.unit} onChange={(v) => patch({ unit: v })} />
             </td>
-            <td data-label={grossDisplay ? "Preis (brutto)" : "Preis (netto)"} className={`order-3 col-span-2 ${cell}`}>
+            <td data-label={hideTax ? "Preis" : grossDisplay ? "Preis (brutto)" : "Preis (netto)"} className={`order-3 col-span-2 ${cell}`}>
               <input
                 className={fieldCls}
                 aria-label="Preis"
@@ -329,21 +334,23 @@ export function LineRow({
               {priceError && <div role="alert" className="mt-0.5 text-[11px] text-red-700">{priceError}</div>}
               {grossHint && <div className="mt-0.5 text-[11px] text-ink-muted">{grossHint}</div>}
             </td>
-            <td data-label="USt." className={`order-3 col-span-2 ${cell}`}>
-              <select
-                className={fieldCls}
-                aria-label="USt-Satz"
-                value={taxDisabled ? 0 : line.taxRate}
-                disabled={taxDisabled}
-                onChange={(e) => patch({ taxRate: clampTaxRate(Number(e.target.value), taxRates) })}
-              >
-                {taxOptions.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </td>
+            {!hideTax && (
+              <td data-label="USt." className={`order-3 col-span-2 ${cell}`}>
+                <select
+                  className={fieldCls}
+                  aria-label="USt-Satz"
+                  value={taxDisabled ? 0 : line.taxRate}
+                  disabled={taxDisabled}
+                  onChange={(e) => patch({ taxRate: clampTaxRate(Number(e.target.value), taxRates) })}
+                >
+                  {taxOptions.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </td>
+            )}
             {showDiscount && (
               <td data-label="Rabatt" className={`order-3 col-span-2 ${cell}`}>
                 <LineDiscountField line={line} dispatch={dispatch} />

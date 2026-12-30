@@ -8,6 +8,7 @@ import { loadEditorCustomerBootstrap } from "@/domain/customer/lookup";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { listAttachments } from "@/domain/attachment/manage";
 import { listLayouts } from "@/lib/pdf/layouts/registry";
+import { deliveryNoteScheme } from "@/lib/small-business";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,7 @@ export default async function LieferscheinBearbeitenPage({ params }: { params: P
     loadEditorCustomerBootstrap(org.id, dn.customerId, true),
     dbInternal.product.findMany({
       where: { orgId: org.id, isArchived: false },
-      select: { id: true, name: true, unit: true, netPriceCents: true, taxRate: true, articleNumber: true },
+      select: { id: true, name: true, unit: true, netPriceCents: true, priceIncludesTax: true, taxRate: true, articleNumber: true },
       orderBy: { name: "asc" },
       take: PRODUCT_OPTIONS_LIMIT,
     }),
@@ -72,7 +73,7 @@ export default async function LieferscheinBearbeitenPage({ params }: { params: P
   return (
     <DocumentEditor
       mode="DELIVERY_NOTE"
-      initial={draftFromDeliveryNote(initial, docSettings.taxRates)}
+      initial={draftFromDeliveryNote(initial, docSettings.taxRates, deliveryNoteScheme(org))}
       customers={customers}
       products={products}
       taxRates={docSettings.taxRates}

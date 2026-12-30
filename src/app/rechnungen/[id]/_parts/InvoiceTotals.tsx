@@ -18,6 +18,7 @@ export function InvoiceTotals({
   roundingCents = 0,
   payableBase,
   deductionsByInvoice,
+  hideTax = false,
 }: {
   currency: string;
   type: string;
@@ -32,6 +33,8 @@ export function InvoiceTotals({
   roundingCents?: number;
   payableBase: number;
   deductionsByInvoice: Map<string, DeductionSummary>;
+  /** Kleinunternehmer (§ 19 UStG): keine Netto- und Steuerzeile. */
+  hideTax?: boolean;
 }) {
   return (
     <div className="ml-auto max-w-xs space-y-1 text-sm">
@@ -53,10 +56,12 @@ export function InvoiceTotals({
           )}
         </>
       )}
-      <div className="flex justify-between">
-        <span className="text-ink-soft">Netto</span>
-        <span className="tabular font-medium">{formatCents(netTotalCents, currency)}</span>
-      </div>
+      {!hideTax && (
+        <div className="flex justify-between">
+          <span className="text-ink-soft">Netto</span>
+          <span className="tabular font-medium">{formatCents(netTotalCents, currency)}</span>
+        </div>
+      )}
       {breakdown
         .filter((b) => b.taxCents > 0)
         .map((b) => (
@@ -89,7 +94,7 @@ export function InvoiceTotals({
                 abzüglich Abschlagsrechnung {d.number} vom {deDate(d.issueDate)}
               </span>
               <span className="tabular">
-                −{formatCents(d.grossCents, currency)} (enthaltene USt {formatCents(d.taxCents, currency)})
+                −{formatCents(d.grossCents, currency)} {hideTax ? "" : `(enthaltene USt ${formatCents(d.taxCents, currency)})`}
               </span>
             </div>
           ))}

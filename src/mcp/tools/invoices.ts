@@ -9,10 +9,11 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { PROJECT_ROOT } from "../bootstrap";
 import { dbInternal } from "@/lib/db";
+import { effectiveTaxScheme, productPriceForScheme } from "@/lib/small-business";
 import { formatCents } from "@/lib/money";
 import { serializeDirectDebit } from "@/api/serializers/invoice";
 import { defaultCategoryForScheme } from "@/lib/tax";
-import { SCHEME_NOTICE_BY_LANG, SCHEME_NOTICE_ACCEPTED, normalizeNotice, swapSchemeNotice } from "@/domain/invoice/mandatory";
+import { swapSchemeNotice, withSchemeNotice } from "@/domain/invoice/mandatory";
 import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { createDraftInvoice } from "@/domain/invoice/create";
 import { createInvoiceComplete } from "@/domain/invoice/create-complete";
@@ -163,13 +164,13 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
           reservedOrgId = org.id;
         }
         const customer = await ctx.resolveCustomer(org.id, args.customer);
-        const scheme = args.taxScheme ?? org.defaultTaxScheme ?? "REGULAR";
+        const scheme = args.taxScheme ?? effectiveTaxScheme(org);
         const isRegular = scheme === "REGULAR";
         const category = defaultCategoryForScheme(scheme);
         const products = await dbInternal.product.findMany({ where: { orgId: org.id, isArchived: false } });
 
         const lines = args.lines.map((l, idx) => {
-          let productCents: number | undefined;
+          let productPrice: ReturnType<typeof productPriceForScheme> | undefined;
           let unit = l.unit;
           let taxRatePercent: number | undefined = l.taxRatePercent;
           let description = l.description;
@@ -181,13 +182,13 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
             if (!p && !ownPrice) throw new ToolError(`Produkt "${l.productName}" (Position ${idx + 1}) nicht gefunden.`);
             if (p) productId = p.id; // Phase 16e: OSS-Kategorie-Snapshot aus dem Produkt (auch bei eigenem Preis)
             if (p && !ownPrice) {
-              productCents = p.netPriceCents;
+              productPrice = productPriceForScheme(p, scheme);
               unit = unit ?? p.unit;
               taxRatePercent = taxRatePercent ?? p.taxRate;
               description = description || p.name;
             }
           }
-          const price = ownPrice ?? (productCents !== undefined ? { unitNetPriceCents: productCents } : null);
+          const price = ownPrice ?? productPrice ?? null;
           if (!price) throw new ToolError(`Position ${idx + 1} braucht unitPriceEuro, unitGrossPriceEuro oder productName.`);
           return {
             productId,
@@ -204,14 +205,9 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
           };
         });
 
-        // M6 (Fix-Welle Final-Review): denselben SCHEME_NOTICE_ACCEPTED-Check wie
-        // src/lib/editor/draft.ts#toInvoicePayload (Fix 1, Task 5) — nur voranstellen, wenn
-        // `args.notes` noch KEINE fuer das Schema zulaessige Formulierung enthaelt, sonst
-        // wuerde ein MCP-Aufruf mit bereits korrektem Hinweistext ihn verdoppeln.
+        // Pflichthinweis des Schemas nur voranstellen, wenn `args.notes` noch keine zulaessige Formulierung enthaelt.
         const language = args.language ?? resolveDocLanguage(customer.language);
-        const notice = SCHEME_NOTICE_BY_LANG[language][scheme];
-        const noticeAccepted = (SCHEME_NOTICE_ACCEPTED[scheme] ?? []).some((re) => re.test(normalizeNotice(args.notes ?? "")));
-        const notes = notice && !noticeAccepted ? `${notice}${args.notes ? " — " + args.notes : ""}` : args.notes;
+        const notes = withSchemeNotice(args.notes, scheme, language);
         const paymentMethod = args.paymentMethod ? await ctx.resolvePaymentMethod(org.id, args.paymentMethod) : null;
 
         const priced = resolvePriceInput({
@@ -799,7 +795,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
       try {
         const org = await ctx.requireOrg();
         const inv = await ctx.resolveInvoice(org.id, args.invoice);
-        const built = await ctx.buildSimpleLines(org.id, args.lines);
+        const built = await ctx.buildSimpleLines(org.id, args.lines, inv.taxScheme);
         // Teilgutschriften rechnen in ganzen Cent: ein Sub-Cent-Preis wuerde sonst still gerundet.
         built.forEach((l, i) => {
           if ("unitNetPriceMilliCents" in l && l.unitNetPriceMilliCents != null) {
@@ -878,18 +874,15 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
           // Sprachwechsel: der Pflichthinweis folgt der neuen Sprache (nur der automatisch gesetzte
           // Hinweis wird ersetzt, nie doppelt vorangestellt, Nutzertext bleibt).
           const before = args.notes ?? inv.notes ?? "";
-          let notes = swapSchemeNotice(before, inv.taxScheme, resolveDocLanguage(inv.language), args.language);
-          const notice = SCHEME_NOTICE_BY_LANG[args.language][inv.taxScheme];
-          if (notice && !(SCHEME_NOTICE_ACCEPTED[inv.taxScheme] ?? []).some((re) => re.test(normalizeNotice(notes)))) {
-            notes = `${notice}${notes ? " — " + notes : ""}`;
-          }
+          const swapped = swapSchemeNotice(before, inv.taxScheme, resolveDocLanguage(inv.language), args.language);
+          const notes = withSchemeNotice(swapped, inv.taxScheme, args.language) ?? "";
           if (notes !== (inv.notes ?? "") || args.notes !== undefined) patch.notes = notes;
         }
         if (args.fxOverrideRate !== undefined) patch.fxOverrideRate = args.fxOverrideRate;
         if (args.cardPanTruncated !== undefined) patch.cardPanTruncated = args.cardPanTruncated;
         if (args.cardNetwork !== undefined) patch.cardNetwork = args.cardNetwork;
         if (args.cardHolderName !== undefined) patch.cardHolderName = args.cardHolderName;
-        if (args.lines) patch.lines = await ctx.buildEditorLinesPriced(org.id, args.lines);
+        if (args.lines) patch.lines = await ctx.buildEditorLinesPriced(org.id, args.lines, inv.taxScheme);
         const priced = resolvePriceInput(patch);
         assertGrossPatchDiscount(priced, inv);
 

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getActiveOrg } from "@/lib/org";
+import { effectiveTaxScheme } from "@/lib/small-business";
 import { customerOverview } from "@/domain/customer/overview";
 import { NotFoundError } from "@/domain/errors";
 import { monthlyRevenue } from "@/domain/reporting/revenue";
@@ -41,6 +42,8 @@ function deDate(d: Date) {
 export default async function KundeDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const org = await getActiveOrg();
+  const isSmallBusiness = effectiveTaxScheme(org) === "KLEINUNTERNEHMER";
+  const amountHeader = isSmallBusiness ? "Betrag" : "Brutto";
 
   let overview;
   try {
@@ -102,7 +105,7 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
           <Kpi label="Davon überfällig" value={formatCents(kpis.overdueCents)} tone={kpis.overdueCents > 0 ? "stamp" : "default"} />
         </Card>
         <Card>
-          <Kpi label="Nettoumsatz" value={formatCents(kpis.totalRevenueCents)} />
+          <Kpi label={isSmallBusiness ? "Umsatz" : "Nettoumsatz"} value={formatCents(kpis.totalRevenueCents)} />
         </Card>
       </div>
 
@@ -171,9 +174,9 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
         </div>
       </Card>
 
-      <Card title="Umsatz je Monat (netto) mit Vorjahr" action={<CsvLink href={`/api/reports/revenue.csv?months=24&customerId=${encodeURIComponent(id)}&currency=${encodeURIComponent(currency)}`} what="Umsatz dieses Kunden" />}>
+      <Card title={isSmallBusiness ? "Umsatz je Monat mit Vorjahr" : "Umsatz je Monat (netto) mit Vorjahr"} action={<CsvLink href={`/api/reports/revenue.csv?months=24&customerId=${encodeURIComponent(id)}&currency=${encodeURIComponent(currency)}`} what="Umsatz dieses Kunden" />}>
         <ResponsiveBarChart
-          title="Umsatz je Monat (netto, 12 Monate)"
+          title={isSmallBusiness ? "Umsatz je Monat (12 Monate)" : "Umsatz je Monat (netto, 12 Monate)"}
           data={current}
           compare={prior}
           compareLabel="Vorjahr"
@@ -188,6 +191,7 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
             label: `Rechnungen (${overview.invoices.length})`,
             content: (
               <DocTable
+                amountHeader={amountHeader}
                 caption="Rechnungen"
                 emptyText="Keine Rechnungen."
                 rows={overview.invoices.map((r) => ({
@@ -206,6 +210,7 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
             label: `Angebote (${overview.quotes.length})`,
             content: (
               <DocTable
+                amountHeader={amountHeader}
                 caption="Angebote"
                 emptyText="Keine Angebote."
                 rows={overview.quotes.map((q) => ({
@@ -224,6 +229,7 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
             label: `Lieferscheine (${overview.deliveryNotes.length})`,
             content: (
               <DocTable
+                amountHeader={amountHeader}
                 caption="Lieferscheine"
                 emptyText="Keine Lieferscheine."
                 rows={overview.deliveryNotes.map((n) => ({
@@ -242,6 +248,7 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
             label: `Abos (${overview.recurring.length})`,
             content: (
               <DocTable
+                amountHeader={amountHeader}
                 caption="Abos"
                 emptyText="Keine Abos."
                 dateHeader="Nächste Ausführung"
@@ -272,7 +279,7 @@ interface DocRow {
 }
 
 /** Belegliste eines Kunden-Tabs: Tabelle ab `sm`, darunter Karten (DataTable). */
-function DocTable({ rows, caption, emptyText, dateHeader = "Datum" }: { rows: DocRow[]; caption: string; emptyText: string; dateHeader?: string }) {
+function DocTable({ rows, caption, emptyText, dateHeader = "Datum", amountHeader }: { rows: DocRow[]; caption: string; emptyText: string; dateHeader?: string; amountHeader: string }) {
   return (
     <div className="rounded-[var(--radius-card)] bg-sheet px-2 shadow-[var(--shadow-card)] sm:px-3">
       <DataTable
@@ -292,7 +299,7 @@ function DocTable({ rows, caption, emptyText, dateHeader = "Datum" }: { rows: Do
             ),
           },
           { key: "date", header: dateHeader, mobile: "meta", cell: (r) => <span className="text-ink-muted">{r.date}</span> },
-          { key: "amount", header: "Brutto", mobile: "amount", cell: (r) => r.amount ?? "" },
+          { key: "amount", header: amountHeader, mobile: "amount", cell: (r) => r.amount ?? "" },
           { key: "status", header: "Status", mobile: "meta", cell: (r) => <StatusBadge status={r.status} /> },
         ]}
       />

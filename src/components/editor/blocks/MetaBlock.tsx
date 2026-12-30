@@ -122,7 +122,7 @@ export function MetaBlock({
           </EditorField>
         )}
 
-        {mode === "INVOICE" && (
+        {mode !== "DELIVERY_NOTE" && (
           <EditorField label="Steuerschema">
             {(id) => (
               <select

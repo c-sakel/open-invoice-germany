@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { dbInternal } from "@/lib/db";
+import { syncSmallBusiness } from "@/lib/small-business";
 import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
 import { dashboardSummary } from "@/domain/dashboard/summary";
 import { runReport, reportQueryFieldsSchema } from "@/domain/reporting/query";
@@ -111,7 +112,7 @@ export function registerSystemTools(server: McpServer, ctx: McpToolsContext): vo
         bankName: z.string().optional(),
         accountHolder: z.string().optional().describe("Kontoinhaber/-in fuer GiroCode/Fusszeile/E-Rechnung (leer = Firmenname)"),
         sepaCreditorId: organizationFieldsSchema.shape.sepaCreditorId.describe("SEPA-Gläubiger-ID für Lastschriften (BT-90); ohne Angabe bleibt der Bestand, Leeren nur in der Oberfläche"),
-        smallBusiness: z.boolean().default(false).describe("Kleinunternehmer nach § 19 UStG"),
+        smallBusiness: z.boolean().default(false).describe("Kleinunternehmer nach § 19 UStG; setzt das Standardschema auf KLEINUNTERNEHMER, falls es REGULAR ist"),
         defaultTaxScheme: TaxScheme.default("REGULAR"),
         electronicAddress: z.string().optional().describe("E-Rechnung-Adresse (BT-34); ohne Angabe bleibt der Bestand erhalten, bei Neuanlage gilt die E-Mail"),
         electronicAddressScheme: z.string().optional().describe("EAS-Code zu electronicAddress, z. B. EM, 9930, 0204; nur zusammen mit electronicAddress"),
@@ -119,7 +120,7 @@ export function registerSystemTools(server: McpServer, ctx: McpToolsContext): vo
     },
     async (args): Promise<Result> => {
       try {
-        const v = organizationSchema.parse({ ...args, email: args.email ?? "" });
+        const v = syncSmallBusiness(organizationSchema.parse({ ...args, email: args.email ?? "" }));
         // Fix-Welle Punkt 7: dieselbe Org-Aufloesung wie ctx.requireOrg() (getActiveOrg,
         // findFirst orderBy createdAt asc) statt eines eigenen ungescopten/ungeordneten
         // dbInternal.organization.findFirst() — sonst kann (in der geteilten Test-DB, aber

@@ -8,6 +8,9 @@ import { MCP_ACTOR } from "../actor";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { dbInternal } from "@/lib/db";
+import { deliveryNoteScheme, effectiveTaxScheme } from "@/lib/small-business";
+import { resolveDocLanguage } from "@/lib/i18n/doc";
+import { withSchemeNotice } from "@/domain/invoice/mandatory";
 import { formatCents } from "@/lib/money";
 import { listQuotes } from "@/domain/document/list";
 import { syncToolShape } from "./sync-shape";
@@ -24,7 +27,7 @@ import { duplicateDocument, type DuplicatableType } from "@/domain/document/dupl
 import { findLastDocumentForCustomer, buildTakeOverPrefill, type TakeOverDocumentKind } from "@/domain/document/take-over";
 import { NotFoundError, InvalidOperationError, EInvoiceInvalidError } from "@/domain/errors";
 import { getDocumentFile } from "@/api/files";
-import { currencyCodeSchema, DocLanguageSchema, createDocumentSchema, createDeliveryNoteSchema, documentStatusActionSchema, updateDeliveryNoteSchema, convertDocumentBodySchema } from "@/schemas";
+import { currencyCodeSchema, DocLanguageSchema, TaxScheme, createDocumentSchema, createDeliveryNoteSchema, documentStatusActionSchema, updateDeliveryNoteSchema, convertDocumentBodySchema } from "@/schemas";
 import { docLineSchema, ToolError, describePriceInput, type McpToolsContext, type Result } from "./context";
 import { GrossDeviationError, resolvePriceInput } from "@/domain/document/price-input";
 
@@ -43,6 +46,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
         customer: z.string().describe("Kundenname oder -ID"),
         lines: z.array(docLineSchema).min(1),
         validUntil: z.string().optional().describe("Gültig bis YYYY-MM-DD (für Angebote)"),
+        taxScheme: TaxScheme.optional().describe("Steuerschema; ohne Angabe das Schema des Unternehmens (Kleinunternehmer: Endpreise ohne Umsatzsteuer, Pflichthinweis automatisch)"),
         currency: currencyCodeSchema.optional().describe("ISO-4217-Code (3 Grossbuchstaben, z. B. USD); ohne Angabe: Kunde > Einstellung > EUR"),
         notes: z.string().optional(),
         documentDiscountPercent: z.number().min(0).max(100).optional().describe("Belegrabatt in Prozent (auf alle Steuersaetze proportional verteilt)"),
@@ -57,15 +61,16 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
       try {
         const org = await ctx.requireOrg();
         const customer = await ctx.resolveCustomer(org.id, args.customer);
-        const lines = await ctx.buildSimpleLinesPriced(org.id, args.lines);
+        const taxScheme = args.taxScheme ?? effectiveTaxScheme(org);
+        const lines = await ctx.buildSimpleLinesPriced(org.id, args.lines, taxScheme);
         const priced = resolvePriceInput({
           language: args.language,
           kind: args.kind,
           customerId: customer.id,
-          taxScheme: "REGULAR",
+          taxScheme,
           currency: args.currency,
           validUntil: ctx.parseDateInput(args.validUntil),
-          notes: args.notes,
+          notes: withSchemeNotice(args.notes, taxScheme, args.language ?? resolveDocLanguage(customer.language)),
           documentDiscountPermille: args.documentDiscountPercent ? Math.round(args.documentDiscountPercent * 10) : undefined,
           documentDiscountCents: args.documentDiscountEuro ? ctx.euroToCents(args.documentDiscountEuro) : undefined,
           documentChargePermille: args.documentChargePercent ? Math.round(args.documentChargePercent * 10) : undefined,
@@ -359,7 +364,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
       try {
         const org = await ctx.requireOrg();
         const customer = await ctx.resolveCustomer(org.id, args.customer);
-        const lines = await ctx.buildSimpleLines(org.id, args.lines);
+        const lines = await ctx.buildSimpleLines(org.id, args.lines, deliveryNoteScheme(org));
         const input = createDeliveryNoteSchema.parse({
           customerId: customer.id,
           deliveryDate: ctx.parseDateInput(args.deliveryDate),
@@ -412,7 +417,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
         const org = await ctx.requireOrg();
         const ref = await ctx.resolveDeliveryNote(org.id, args.id);
         const customer = args.customer ? await ctx.resolveCustomer(org.id, args.customer) : null;
-        const lines = args.lines ? await ctx.buildSimpleLines(org.id, args.lines) : undefined;
+        const lines = args.lines ? await ctx.buildSimpleLines(org.id, args.lines, deliveryNoteScheme(org)) : undefined;
         // Quellbezug: explizites sourceLineId, sonst die bisherige Zeile gleicher Position mit gleicher Beschreibung.
         // Der Kopf behaelt seine Quelle; ohne Bezug greift die Restmengenpruefung bei MARK_CREATED nicht.
         const head = args.lines

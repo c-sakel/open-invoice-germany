@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { CsvLink } from "@/components/ui/CsvLink";
 import { getActiveOrg } from "@/lib/org";
+import { effectiveTaxScheme } from "@/lib/small-business";
 import { listQuotes, quoteStatusTabCounts, quoteListHeadline, type QuoteListResult, type QuoteListHeadline } from "@/domain/document/list";
 import { availableActions, convertTargets } from "@/domain/document/actions";
 import { billingStateIndex, billingFilterIds } from "@/domain/document/billing-state";
@@ -79,6 +80,7 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
   const detailHref = (id: string) => `/dokumente/${id}${liste ? `?liste=${encodeURIComponent(liste)}` : ""}`;
 
   const org = await getActiveOrg();
+  const isSmallBusiness = effectiveTaxScheme(org) === "KLEINUNTERNEHMER";
   const now = new Date();
   const rawFilter = parseListQuery(sp);
   // Fix-Welle M2: `customerId` kann seit Fix M2 ein getippter Kundenname statt einer Id
@@ -129,7 +131,7 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
   const headlineItems: HeadlineItem[] = [
     { label: "Belege", value: String(headline.count) },
     {
-      label: "Brutto gesamt",
+      label: isSmallBusiness ? "Betrag gesamt" : "Brutto gesamt",
       value: formatCents(headline.grossCents, headline.currency),
       hint: headline.mixedCurrency ? "gemischte Währungen" : undefined,
     },
@@ -193,7 +195,7 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
         );
       },
     },
-    { key: "gross", header: "Brutto", mobile: "amount", cell: (d) => <span className="font-medium">{formatCents(d.grossTotalCents, d.currency)}</span> },
+    { key: "gross", header: isSmallBusiness ? "Betrag" : "Brutto", mobile: "amount", cell: (d) => <span className="font-medium">{formatCents(d.grossTotalCents, d.currency)}</span> },
     {
       key: "actions",
       header: "Aktionen",

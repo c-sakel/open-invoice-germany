@@ -14,10 +14,19 @@ export interface InlineProduct {
   name: string;
   unit: string;
   netPriceCents: number;
+  priceIncludesTax: boolean;
   taxRate: number;
 }
 
-export function NewProductDialog({ onCreated, taxRates }: { onCreated: (p: InlineProduct) => void; taxRates: readonly number[] }) {
+export function NewProductDialog({
+  onCreated,
+  taxRates,
+  smallBusiness = false,
+}: {
+  onCreated: (p: InlineProduct) => void;
+  taxRates: readonly number[];
+  smallBusiness?: boolean;
+}) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState("");
   const [articleNumber, setArticleNumber] = useState("");
@@ -40,7 +49,7 @@ export function NewProductDialog({ onCreated, taxRates }: { onCreated: (p: Inlin
     // Kein `required` an den Feldern: Der Dialog sitzt auch in Formularen (Abo-Editor); ein
     // verstecktes Pflichtfeld wuerde dort das Absenden des ganzen Formulars blockieren.
     if (!name.trim() || !netPrice.trim()) {
-      setError("Bitte Bezeichnung und Nettopreis ausfüllen.");
+      setError("Bitte Bezeichnung und Preis ausfüllen.");
       return;
     }
     setBusy(true);
@@ -50,6 +59,7 @@ export function NewProductDialog({ onCreated, taxRates }: { onCreated: (p: Inlin
       articleNumber: articleNumber || undefined,
       unit,
       netPrice,
+      priceIncludesTax: smallBusiness,
       taxRate,
       differential: false,
     });
@@ -105,26 +115,29 @@ export function NewProductDialog({ onCreated, taxRates }: { onCreated: (p: Inlin
             <span className="font-medium text-ink-soft">Artikelnummer (optional)</span>
             <input className={input} value={articleNumber} onChange={(e) => setArticleNumber(e.target.value)} />
           </label>
-          <div className="grid grid-cols-3 gap-2">
+          <div className={smallBusiness ? "grid grid-cols-2 gap-2" : "grid grid-cols-3 gap-2"}>
             <label className="flex flex-col gap-1 text-sm">
               <span className="font-medium text-ink-soft">Einheit</span>
               <input className={input} value={unit} onChange={(e) => setUnit(e.target.value)} />
             </label>
             <label className="flex flex-col gap-1 text-sm">
-              <span className="font-medium text-ink-soft">Preis netto €</span>
+              <span className="font-medium text-ink-soft">{smallBusiness ? "Endpreis €" : "Preis netto €"}</span>
               <input className={input} value={netPrice} onChange={(e) => setNetPrice(e.target.value)} placeholder="0,00" />
             </label>
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="font-medium text-ink-soft">USt-Satz</span>
-              <select className={input} value={taxRate} onChange={(e) => setTaxRate(Number(e.target.value))}>
-                {taxRateOptions(taxRates).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {!smallBusiness && (
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="font-medium text-ink-soft">USt-Satz</span>
+                <select className={input} value={taxRate} onChange={(e) => setTaxRate(Number(e.target.value))}>
+                  {taxRateOptions(taxRates).map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
+          {smallBusiness && <p className="text-xs text-ink-muted">Genau dieser Betrag steht auf dem Beleg, ohne Umsatzsteuer.</p>}
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={close} className="text-sm text-ink-muted hover:text-ink">
               Abbrechen

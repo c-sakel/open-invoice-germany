@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { productEndPriceCents } from "@/lib/small-business";
 import { saveProduct } from "@/app/actions/masterdata";
 import type { ActionResult } from "@/app/actions/result";
 import { OSS_CATEGORY_LABELS, type OssCategory } from "@/schemas/oss";
@@ -14,6 +15,8 @@ export interface ProductFormData {
   articleNumber: string | null;
   unit: string;
   netPriceCents: number;
+  /** true: `netPriceCents` ist der Endpreis. */
+  priceIncludesTax: boolean;
   taxRate: number;
   differential: boolean;
   ossCategory?: string;
@@ -22,12 +25,15 @@ export interface ProductFormData {
 export function ProductForm({
   product,
   taxRates,
+  smallBusiness = false,
 }: {
   product?: ProductFormData | null;
   /** Org-eigene Steuersatz-Liste (Phase 12c, Fix-Welle I2) — dieselbe Quelle
    *  (`taxRateOptions`, `@/lib/editor/constants`) wie der Beleg-Editor; die Server-Seite
    *  laedt sie ueber `loadDocumentSettings`. Ersetzt die vorher fest verdrahteten 19/7/0. */
   taxRates: readonly number[];
+  /** Kleinunternehmer (§ 19): Endpreis statt Netto, Steuersatz nur als Vormerkung. */
+  smallBusiness?: boolean;
 }) {
   const [state, action] = useActionState<ActionResult, FormData>(saveProduct, { ok: false });
   const baseOptions = taxRateOptions(taxRates).map((o) => ({ value: String(o.value), label: o.label }));
@@ -39,6 +45,19 @@ export function ProductForm({
     product && !baseOptions.some((o) => o.value === String(product.taxRate))
       ? [...baseOptions, { value: String(product.taxRate), label: `${product.taxRate}% (nicht mehr zulässig)` }]
       : baseOptions;
+
+  const initialRate = product ? String(product.taxRate) : String(options.find((o) => o.value === "19")?.value ?? options[0]?.value ?? 19);
+  // Kleinunternehmer sehen und pflegen immer den Endpreis, auch bei frueher netto erfassten Produkten.
+  const initialPrice = product ? ((smallBusiness ? productEndPriceCents(product) : product.netPriceCents) / 100).toFixed(2) : "";
+  const taxRateField = (
+    <SelectField
+      label="USt-Satz"
+      name="taxRate"
+      defaultValue={smallBusiness || product ? initialRate : String(options[0]?.value ?? 19)}
+      options={options}
+      hint={smallBusiness ? "Erscheint auf keinem Beleg. Er zählt erst, wenn du zur Regelbesteuerung wechselst: Dein Endpreis bleibt dann gleich, die USt wird herausgerechnet." : undefined}
+    />
+  );
 
   return (
     <form action={action} className="space-y-5">
@@ -61,13 +80,35 @@ export function ProductForm({
           defaultValue={product?.unit ?? "C62"}
           hint="z. B. C62 = Stück, HUR = Stunde, KGM = kg, MTR = m, DAY = Tag"
         />
-        <TextField label="Nettopreis (€)" name="netPrice" defaultValue={product ? (product.netPriceCents / 100).toFixed(2) : ""} required placeholder="0,00" />
-        <SelectField
-          label="USt-Satz"
-          name="taxRate"
-          defaultValue={product ? String(product.taxRate) : String(options[0]?.value ?? 19)}
-          options={options}
+        <TextField
+          label={smallBusiness ? "Endpreis (€)" : "Preis (€)"}
+          name="netPrice"
+          defaultValue={initialPrice}
+          required
+          placeholder="0,00"
+          hint={smallBusiness ? "Genau dieser Betrag steht auf Angebot und Rechnung, ohne Umsatzsteuer." : undefined}
         />
+        {smallBusiness ? (
+          <input type="hidden" name="priceMode" value="gross" />
+        ) : (
+          <SelectField
+            label="Der Preis ist"
+            name="priceMode"
+            defaultValue={product?.priceIncludesTax ? "gross" : "net"}
+            options={[
+              { value: "net", label: "netto" },
+              { value: "gross", label: "Endpreis (inkl. USt)" },
+            ]}
+          />
+        )}
+        {smallBusiness ? (
+          <details className="text-sm sm:col-span-2">
+            <summary className="cursor-pointer text-ink-muted">Für einen späteren Wechsel zur Regelbesteuerung</summary>
+            <div className="mt-2 sm:w-1/2">{taxRateField}</div>
+          </details>
+        ) : (
+          taxRateField
+        )}
         <CheckboxField label="Differenzbesteuerung (§ 25a)" name="differential" defaultChecked={product?.differential} hint="Für Gebrauchtwaren/Refurb." />
         <SelectField
           label="OSS-Kategorie"

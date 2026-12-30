@@ -1,8 +1,8 @@
 /**
  * Live-Summen für den Beleg-Editor — reine Funktion (kein `useMemo`, keine
  * React-Abhängigkeit), damit `DocumentEditor` sie ohne doppelte Berechnung als Prop
- * weiterreichen kann. DOCUMENT/DELIVERY_NOTE werden wie REGULAR behandelt (kein
- * Steuerschema-Wechsel für diese Belegarten).
+ * weiterreichen kann. Alle Belegarten rechnen nach dem Steuerschema des Entwurfs
+ * (Lieferscheine: Regelbesteuerung oder Kleinunternehmer aus den Stammdaten).
  *
  * Anders als die Formulare heute (die eine ungültige Eingabe stillschweigend als 0
  * behandeln) meldet `computeDraftTotals` eine ungültige Positionsmenge/-preis als
@@ -49,7 +49,7 @@ function zeroTotals(lineCount: number, error: string): DraftTotals {
 
 export function computeDraftTotals(d: DraftState): DraftTotals {
   try {
-    const isRegular = d.mode === "INVOICE" ? d.taxScheme === "REGULAR" : true;
+    const isRegular = d.taxScheme === "REGULAR";
     const itemLines = d.lines.filter((l) => l.lineType === "ITEM");
 
     const lineResults = itemLines.map((l) => {

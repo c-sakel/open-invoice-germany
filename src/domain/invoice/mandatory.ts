@@ -124,6 +124,12 @@ export function noticeContained(scheme: string, text: string): boolean {
   return accepted.some((re) => re.test(normalized));
 }
 
+/** Stellt den Pflichthinweis des Schemas voran, sofern der Text noch keine zulaessige Formulierung enthaelt. */
+export function withSchemeNotice(notes: string | undefined, scheme: string, lang: DocLanguage): string | undefined {
+  const notice = SCHEME_NOTICE_BY_LANG[lang][scheme];
+  return notice && !noticeContained(scheme, notes ?? "") ? `${notice}${notes ? " — " + notes : ""}` : notes || undefined;
+}
+
 /**
  * Pflichthinweis je UNTDID-5305-Steuerkategorie (A2): auch bei Regelbesteuerung (taxScheme
  * REGULAR) und Positionen mit 0 % ist der Grund der Steuerfreiheit bzw. Nichtsteuerbarkeit

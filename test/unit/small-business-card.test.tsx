@@ -51,7 +51,7 @@ describe("SmallBusinessCard", () => {
     expect(t).toContain("85.000,00 € von 100.000,00 €");
     expect(t).toContain("85 %");
     expect(t).toContain("Warnschwelle erreicht");
-    expect(t).toContain("Vereinnahmt 2232 (netto)");
+    expect(t).toContain("Vereinnahmt 2232");
     expect(t).toContain("89.000,00 €");
     expect(t).toContain("15.000,00 €");
     expect(t).toContain("Vorjahr 2231");

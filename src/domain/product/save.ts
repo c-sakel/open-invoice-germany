@@ -11,6 +11,7 @@
 import { dbInternal } from "@/lib/db";
 import { productSchema, type ProductInput } from "@/schemas";
 import { assignArticleNumber } from "@/domain/numbering/ranges";
+import { effectiveTaxScheme } from "@/lib/small-business";
 import { NotFoundError } from "@/domain/errors";
 import { assertAllowedTaxRates } from "@/domain/settings/tax-rates";
 import type { Prisma, Product } from "@/generated/prisma/client";
@@ -30,12 +31,19 @@ function toCreateData(v: ProductInput) {
   };
 }
 
+async function isSmallBusiness(tx: Prisma.TransactionClient, orgId: string): Promise<boolean> {
+  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { smallBusiness: true, defaultTaxScheme: true } });
+  return org !== null && effectiveTaxScheme(org) === "KLEINUNTERNEHMER";
+}
+
 /** Legt ein Produkt in einer bestehenden Transaktion an (Artikelnummer per Nummernkreis, falls leer).
  *  Die Steuersatz-Freigabe prueft der Aufrufer. */
 export async function createProductWithinTx(tx: Prisma.TransactionClient, orgId: string, v: ProductInput): Promise<Product> {
   const data = toCreateData(v);
+  // Kleinunternehmer pflegen Endpreise; eine ausdrueckliche Angabe gewinnt.
+  const priceIncludesTax = v.priceIncludesTax ?? (await isSmallBusiness(tx, orgId));
   const articleNumber = data.articleNumber ?? (await assignArticleNumber(tx, orgId));
-  return tx.product.create({ data: { ...data, articleNumber, orgId } });
+  return tx.product.create({ data: { ...data, priceIncludesTax, articleNumber, orgId } });
 }
 
 /** Legt ein neues Produkt an. Artikelnummer per Nummernkreis (PRODUCT), sofern im Input

@@ -81,6 +81,7 @@ export default async function InvoiceDetail({
     },
   });
   if (!invoice) notFound();
+  const isSmallBusiness = invoice.taxScheme === "KLEINUNTERNEHMER";
 
   const vm = buildInvoiceViewModel(invoice);
   const archive = await prisma.archivedDocument.findFirst({
@@ -337,10 +338,10 @@ export default async function InvoiceDetail({
       <DetailSection id="beleg" title="Beleg">
         <InternalNotesBox notes={invoice.internalNotes} />
 
-        <CollapsibleSection title="Positionen" summary={`${invoice.lines.length} ${invoice.lines.length === 1 ? "Position" : "Positionen"} · Netto ${formatCents(invoice.netTotalCents, invoice.currency)}`}>
+        <CollapsibleSection title="Positionen" summary={`${invoice.lines.length} ${invoice.lines.length === 1 ? "Position" : "Positionen"} · ${isSmallBusiness ? "" : "Netto "}${formatCents(invoice.netTotalCents, invoice.currency)}`}>
           <div className="space-y-4">
             {invoice.headerText && <p className="whitespace-pre-line text-sm text-ink-soft">{invoice.headerText}</p>}
-            <LineItemsTable lines={invoice.lines} currency={invoice.currency} />
+            <LineItemsTable lines={invoice.lines} currency={invoice.currency} hideTax={isSmallBusiness} />
             <InvoiceTotals
               currency={invoice.currency}
               type={invoice.type}
@@ -354,6 +355,7 @@ export default async function InvoiceDetail({
               roundingCents={invoice.roundingCents}
               payableBase={vm.payableBase}
               deductionsByInvoice={vm.deductionsByInvoice}
+              hideTax={isSmallBusiness}
             />
             {invoice.footerText && <p className="whitespace-pre-line text-sm text-ink-soft">{invoice.footerText}</p>}
             {invoice.notes && <p className="text-sm text-ink-soft">{invoice.notes}</p>}

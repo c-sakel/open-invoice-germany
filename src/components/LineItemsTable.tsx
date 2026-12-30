@@ -17,7 +17,7 @@ import { unitLabel } from "@/lib/units";
 import { docLocale, formatDocMoney, type DocLanguage, type DocStrings } from "@/lib/i18n/doc";
 
 /** Spaltenbeschriftung; Default ist die bisherige deutsche Beschriftung. */
-export type LineItemsTableLabels = Pick<DocStrings["columns"], "description" | "articleNumber" | "quantity" | "unitPrice" | "vat" | "net">;
+export type LineItemsTableLabels = Pick<DocStrings["columns"], "description" | "articleNumber" | "quantity" | "unitPrice" | "vat" | "net" | "amount">;
 
 const DEFAULT_LABELS: LineItemsTableLabels = {
   description: "Beschreibung",
@@ -26,6 +26,7 @@ const DEFAULT_LABELS: LineItemsTableLabels = {
   unitPrice: "Einzel",
   vat: "USt",
   net: "Netto",
+  amount: "Betrag",
 };
 
 const KNOWN_LINE_TYPES = new Set<LineForSubtotal["lineType"]>(["ITEM", "HEADING", "TEXT", "SUBTOTAL"]);
@@ -63,12 +64,15 @@ export function LineItemsTable({
   currency,
   labels = DEFAULT_LABELS,
   lang,
+  hideTax = false,
 }: {
   lines: readonly LineItemsTableLine[];
   currency: string;
   labels?: LineItemsTableLabels;
   /** Belegsprache fuer Betrags-/Mengenformat; ohne Angabe wie bisher deutsch. */
   lang?: DocLanguage;
+  /** Kleinunternehmer (§ 19 UStG): keine Steuerspalte, "Betrag" statt "Netto". */
+  hideTax?: boolean;
 }) {
   const money = (cents: number) => (lang ? formatDocMoney(cents, currency, lang) : formatCents(cents, currency));
   const unitPrice = (l: LineItemsTableLine) => formatUnitPrice(l, currency, lang ? docLocale(lang) : "de-DE");
@@ -77,7 +81,7 @@ export function LineItemsTable({
   const subtotals = computeSubtotals(normalized);
   const showArticleNumber = normalized.some((l) => l.lineType === "ITEM" && l.articleNumber);
   // Beschreibung + ggf. Artikelnummer + USt + Netto (+ Menge/Einzel je nach Layout).
-  const totalColumns = showArticleNumber ? 6 : 5;
+  const totalColumns = (showArticleNumber ? 6 : 5) - (hideTax ? 1 : 0);
 
   return (
     <div className="overflow-hidden rounded-[var(--radius-card)] border border-rule bg-sheet">
@@ -88,8 +92,8 @@ export function LineItemsTable({
             {showArticleNumber && <th className="px-4 py-2">{labels.articleNumber}</th>}
             <th className="px-4 py-2 text-right">{labels.quantity}</th>
             <th className="px-4 py-2 text-right">{labels.unitPrice}</th>
-            <th className="px-4 py-2 text-right">{labels.vat}</th>
-            <th className="px-4 py-2 text-right">{labels.net}</th>
+            {!hideTax && <th className="px-4 py-2 text-right">{labels.vat}</th>}
+            <th className="px-4 py-2 text-right">{hideTax ? labels.amount : labels.net}</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-rule">
@@ -142,7 +146,7 @@ export function LineItemsTable({
                   {l.variableQuantityText ?? `${qty(l.quantityMilli)} ${unitLabel(l.unit, lang ?? "de")}`}
                 </td>
                 <td className="tabular px-4 py-2 text-right">{unitPrice(l)}</td>
-                <td className="tabular px-4 py-2 text-right">{l.taxRate}%</td>
+                {!hideTax && <td className="tabular px-4 py-2 text-right">{l.taxRate}%</td>}
                 <td className="tabular px-4 py-2 text-right">{l.variableQuantityText ? "–" : money(l.lineNetCents)}</td>
               </tr>
             );

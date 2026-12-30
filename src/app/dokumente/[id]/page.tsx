@@ -61,6 +61,7 @@ export default async function DokumentDetail({
     include: { lines: { orderBy: { position: "asc" } }, customer: true, contactPerson: true, billingAddress: true },
   });
   if (!q) notFound();
+  const isSmallBusiness = q.taxScheme === "KLEINUNTERNEHMER";
 
   const status = effectiveQuoteStatus({ status: q.status, validUntil: q.validUntil });
   const billing = q.kind !== "PROFORMA" ? await billingStateFor(org.id, "QUOTE", q.id) : null;
@@ -219,20 +220,24 @@ export default async function DokumentDetail({
 
         <CollapsibleSection
           title="Positionen"
-          summary={`${q.lines.length} ${q.lines.length === 1 ? "Position" : "Positionen"} · Netto ${formatCents(q.netTotalCents, q.currency)}`}
+          summary={`${q.lines.length} ${q.lines.length === 1 ? "Position" : "Positionen"} · ${isSmallBusiness ? "" : "Netto "}${formatCents(q.netTotalCents, q.currency)}`}
         >
           <div className="space-y-4">
             {q.headerText && <p className="whitespace-pre-line text-sm text-ink-soft">{q.headerText}</p>}
-            <LineItemsTable lines={q.lines} currency={q.currency} />
+            <LineItemsTable lines={q.lines} currency={q.currency} hideTax={isSmallBusiness} />
             <div className="ml-auto max-w-xs space-y-1 text-sm">
-              <div className="flex justify-between">
-                <span className="text-ink-soft">Netto</span>
-                <span className="tabular font-medium">{formatCents(q.netTotalCents, q.currency)}</span>
-              </div>
-              <div className="flex justify-between text-ink-soft">
-                <span>zzgl. USt</span>
-                <span className="tabular">{formatCents(q.taxTotalCents, q.currency)}</span>
-              </div>
+              {!isSmallBusiness && (
+                <>
+                  <div className="flex justify-between">
+                    <span className="text-ink-soft">Netto</span>
+                    <span className="tabular font-medium">{formatCents(q.netTotalCents, q.currency)}</span>
+                  </div>
+                  <div className="flex justify-between text-ink-soft">
+                    <span>zzgl. USt</span>
+                    <span className="tabular">{formatCents(q.taxTotalCents, q.currency)}</span>
+                  </div>
+                </>
+              )}
               <div className="flex justify-between border-t border-rule pt-1 text-base font-semibold">
                 <span>Gesamt</span>
                 <span className="tabular">{formatCents(q.grossTotalCents, q.currency)}</span>

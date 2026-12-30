@@ -14,11 +14,12 @@
 import { optionalSelectValue } from "@/lib/forms/optional-select";
 import { SCHEME_CATEGORY, schemeNoticeFor, FALLBACK_TAX_RATES, type EditorMode } from "./constants";
 import type { DocLanguage } from "@/lib/i18n/doc/types";
-import { SCHEME_NOTICE_ACCEPTED, normalizeNotice, notesStateDeliveryTime, swapSchemeNotice } from "@/domain/invoice/mandatory";
-import { toCents, toMilli, toPermille, fromCents, fromMilli, fromPermille, centsOrZero, milliOrZero, permilleOrZero, priceFieldError, priceFieldsOrZero, normalizePriceInput, toPrice, PRICE_FIELD_ERROR } from "./parse";
+import { notesStateDeliveryTime, swapSchemeNotice, withSchemeNotice } from "@/domain/invoice/mandatory";
+import { toCents, toMilli, toPermille, fromCents, fromPrice, fromMilli, fromPermille, centsOrZero, milliOrZero, permilleOrZero, priceFieldError, priceFieldsOrZero, normalizePriceInput, toPrice, PRICE_FIELD_ERROR } from "./parse";
 import { newLineKey } from "./ids";
 import { blockRange, isNoopMove, slotToMoveTarget } from "./reorder";
 import type { TaxScheme } from "@/schemas";
+import { productPriceForScheme, type ProductPrice } from "@/lib/small-business";
 
 export type LineType = "ITEM" | "HEADING" | "TEXT" | "SUBTOTAL";
 
@@ -37,6 +38,8 @@ export interface DraftLine {
   productId?: string | null;
   /** Phase 16e: OSS-Kategorie-Snapshot der Position (aus dem gespeicherten Beleg); `undefined` = aus Produkt ableiten. */
   ossCategory?: string;
+  /** Preis und Steuersatz des uebernommenen Produkts (nur in dieser Sitzung) — Grundlage der Umrechnung beim Schemawechsel. */
+  productPrice?: ProductPrice;
   /** Phase 17b: Quellbezug einer Lieferschein-Zeile (Teillieferung); bleibt beim Bearbeiten erhalten. */
   source?: { type: "QUOTE" | "INVOICE"; id: string; lineId: string } | null;
   /** Phase 18f (nur Abo-Editor): Abrechnungsart; `undefined` = fest. */
@@ -179,7 +182,7 @@ export type DraftAction =
   | {
       type: "applyProduct";
       key: string;
-      product: { id: string; name: string; unit: string; netPriceCents: number; taxRate: number; articleNumber?: string | null };
+      product: { id: string; name: string; unit: string; netPriceCents: number; priceIncludesTax?: boolean; taxRate: number; articleNumber?: string | null };
     }
   | { type: "replace"; state: DraftState }
   /** Kundenvorgabe uebernehmen (Neuanlage, Waehrung noch nicht selbst gewaehlt); leer = Server-Kette. */
@@ -348,12 +351,24 @@ function withLanguage(state: DraftState, next: "" | DocLanguage): DraftState {
   const from = effectiveLanguage(state.language);
   const to = effectiveLanguage(next);
   let notes = state.notes;
-  if (state.mode === "INVOICE" && from !== to) {
+  if (state.mode !== "DELIVERY_NOTE" && from !== to) {
     notes = swapSchemeNotice(notes, state.taxScheme, from, to);
     const newNotice = schemeNoticeFor(state.taxScheme, to);
     if (newNotice && notes.trim() === "" && to === "en") notes = newNotice;
   }
   return { ...state, language: next, notes };
+}
+
+/**
+ * Schemawechsel: Produktpreise, die der Nutzer nicht geaendert hat, folgen dem Schema (Endpreis beim
+ * Kleinunternehmer, sonst Netto). Selbst eingetippte Preise bleiben stehen.
+ */
+function withTaxScheme(state: DraftState, next: TaxScheme): DraftState {
+  const lines = state.lines.map((l) => {
+    if (!l.productPrice || l.price !== fromPrice(productPriceForScheme(l.productPrice, state.taxScheme))) return l;
+    return { ...l, price: fromPrice(productPriceForScheme(l.productPrice, next)) };
+  });
+  return { ...state, taxScheme: next, lines };
 }
 
 export function draftReducer(state: DraftState, action: DraftAction): DraftState {
@@ -376,6 +391,9 @@ export function draftReducer(state: DraftState, action: DraftAction): DraftState
       // Kopplung nicht geloest hat. Bewusst hier und nicht in MetaBlock: sonst muesste
       // jede weitere Stelle, die `issueDate` setzt (z. B. eine Vorlage in 13d), die
       // Kopplung nachbauen.
+      if (action.field === "taxScheme") {
+        return { ...withTaxScheme(state, action.value as TaxScheme), dirty: true };
+      }
       if (action.field === "issueDate" && state.deliveryDateFollowsIssue) {
         return { ...state, issueDate: action.value as string, deliveryDate: action.value as string, dirty: true };
       }
@@ -448,7 +466,13 @@ export function draftReducer(state: DraftState, action: DraftAction): DraftState
           return {
             ...l,
             description: takeOverDescription ? action.product.name : l.description,
-            price: fromCents(action.product.netPriceCents),
+            // Kleinunternehmer: Endpreis, sonst Netto.
+            price: fromPrice(productPriceForScheme(action.product, state.taxScheme)),
+            productPrice: {
+              netPriceCents: action.product.netPriceCents,
+              priceIncludesTax: action.product.priceIncludesTax,
+              taxRate: action.product.taxRate,
+            },
             unit: action.product.unit,
             taxRate: clampTaxRate(action.product.taxRate, state.allowedTaxRates),
             articleNumber: action.product.articleNumber ?? "",
@@ -535,17 +559,13 @@ export function draftLacksDeliveryInfo(
   return !notesStateDeliveryTime(d.notes);
 }
 
-export function toInvoicePayload(d: DraftState, isEdit: boolean): Record<string, unknown> {
-  const notice = schemeNoticeFor(d.taxScheme, effectiveLanguage(d.language));
-  // Fix 1 (Koordinator, Task 5): notice nur voranstellen, wenn `notes` noch KEINE fuer das
-  // Schema zulaessige Formulierung enthaelt (SCHEME_NOTICE_ACCEPTED, dieselbe Pruefung wie
-  // validateMandatoryFields und der "Pflichthinweis einfuegen"-Knopf in MoreOptions.tsx) —
-  // sonst wuerde jeder Speicher-Durchlauf (inkl. Bearbeiten eines bereits gespeicherten
-  // Entwurfs) den Hinweis erneut voranstellen und `notes` bei jedem Save verdoppeln.
-  const accepted = SCHEME_NOTICE_ACCEPTED[d.taxScheme] ?? [];
-  const hasAcceptedNotice = accepted.some((re) => re.test(normalizeNotice(d.notes)));
-  const finalNotes = notice && !hasAcceptedNotice ? `${notice}${d.notes ? " — " + d.notes : ""}` : d.notes || undefined;
+/** Hinweistext samt Pflichthinweis des Steuerschemas (Rechnungen und Angebote). */
+function notesWithSchemeNotice(d: DraftState): string | undefined {
+  return withSchemeNotice(d.notes, d.taxScheme, effectiveLanguage(d.language));
+}
 
+export function toInvoicePayload(d: DraftState, isEdit: boolean): Record<string, unknown> {
+  const finalNotes = notesWithSchemeNotice(d);
   const lines = draftLinesToPayload(d.lines, d.taxScheme);
 
   const shared: Record<string, unknown> = {
@@ -610,6 +630,7 @@ export function toInvoicePayload(d: DraftState, isEdit: boolean): Record<string,
 }
 
 export function toDocumentPayload(d: DraftState, isEdit: boolean): Record<string, unknown> {
+  const isRegular = d.taxScheme === "REGULAR";
   const lines = d.lines.map((l) => ({
     lineType: l.lineType,
     description: l.description,
@@ -618,8 +639,8 @@ export function toDocumentPayload(d: DraftState, isEdit: boolean): Record<string
     quantityMilli: l.lineType === "ITEM" ? milliOrZero(l.quantity) : 0,
     unit: l.unit || "C62",
     ...(l.lineType === "ITEM" ? priceFieldsOrZero(l.price) : { unitNetPriceCents: 0, unitNetPriceMilliCents: null }),
-    taxRate: l.lineType === "ITEM" ? l.taxRate : 0,
-    taxCategory: "S",
+    taxRate: l.lineType === "ITEM" && isRegular ? l.taxRate : 0,
+    taxCategory: SCHEME_CATEGORY[d.taxScheme] ?? "S",
     discountPermille: l.lineType === "ITEM" ? permilleOrZero(l.discountPercent) : 0,
     discountCents: l.lineType === "ITEM" ? centsOrZero(l.discountAmount) : 0,
     ossCategory: l.lineType === "ITEM" ? l.ossCategory : undefined,
@@ -627,7 +648,7 @@ export function toDocumentPayload(d: DraftState, isEdit: boolean): Record<string
 
   const shared: Record<string, unknown> = {
     customerId: d.customerId,
-    taxScheme: "REGULAR",
+    taxScheme: d.taxScheme,
     currency: d.currency || undefined,
     language: d.language || undefined,
     subject: d.subject || undefined,
@@ -644,7 +665,7 @@ export function toDocumentPayload(d: DraftState, isEdit: boolean): Record<string
     documentChargePermille: permilleOrZero(d.documentChargePercent),
     documentChargeCents: centsOrZero(d.documentChargeAmount),
     documentChargeReason: d.documentChargeReason || undefined,
-    notes: d.notes || undefined,
+    notes: notesWithSchemeNotice(d),
     internalNotes: d.internalNotes || undefined,
     lines,
   };
@@ -687,7 +708,7 @@ export function toDeliveryNotePayload(d: DraftState, isEdit = false): Record<str
         quantityMilli: milliOrZero(l.quantity),
         unit: l.unit,
         unitNetPriceCents: priceFieldsOrZero(l.price).unitNetPriceCents, // Lieferschein: nur Cent (dokumentierte Grenze)
-        taxRate: l.taxRate,
+        taxRate: d.taxScheme === "REGULAR" ? l.taxRate : 0,
         ...(l.source ? { sourceType: l.source.type, sourceId: l.source.id, sourceLineId: l.source.lineId } : {}),
       })),
   };
@@ -836,6 +857,8 @@ export interface DocumentInitialLike {
   id: string;
   kind: string;
   customerId: string;
+  /** Steuerschema des gespeicherten Dokuments; ohne Angabe Regelbesteuerung. */
+  taxScheme?: string;
   /** ISO-4217-Code des gespeicherten Dokuments. */
   currency?: string;
   /** Belegsprache (Snapshot). */
@@ -968,6 +991,7 @@ export function draftFromDocument(initial: DocumentInitialLike, taxRates: readon
     id: initial.id,
     kind,
     customerId: initial.customerId ?? "",
+    taxScheme: (initial.taxScheme as TaxScheme | undefined) ?? "REGULAR",
     currency: initial.currency ?? "",
     currencyTouched: true,
     language: initial.language === "en" ? "en" : "de",
@@ -1029,9 +1053,13 @@ export interface DeliveryNoteInitialLike {
   }[];
 }
 
-export function draftFromDeliveryNote(initial: DeliveryNoteInitialLike, taxRates: readonly number[] = FALLBACK_TAX_RATES): DraftState {
+export function draftFromDeliveryNote(
+  initial: DeliveryNoteInitialLike,
+  taxRates: readonly number[] = FALLBACK_TAX_RATES,
+  taxScheme: TaxScheme = "REGULAR",
+): DraftState {
   const allowedTaxRates = [...taxRates];
-  const base = emptyDraft("DELIVERY_NOTE", { allowedTaxRates });
+  const base = emptyDraft("DELIVERY_NOTE", { allowedTaxRates, taxScheme });
   const fallbackRate = emptyLine("ITEM", allowedTaxRates).taxRate;
   return {
     ...base,

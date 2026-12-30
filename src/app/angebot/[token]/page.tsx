@@ -61,6 +61,7 @@ export default async function AngebotPage({ params }: { params: Promise<{ token:
 
   const { link, quote } = resolved;
   const data = buildDocEInvoiceData(quote);
+  const isSmallBusiness = quote.taxScheme === "KLEINUNTERNEHMER";
   const lang = resolveDocLanguage(data.language);
   const ds = docStrings(lang);
   const t = ds.publicOffer;
@@ -126,17 +127,21 @@ export default async function AngebotPage({ params }: { params: Promise<{ token:
 
       {data.headerText && <p className="whitespace-pre-line text-sm text-ink-soft">{data.headerText}</p>}
 
-      <LineItemsTable lines={data.lines} currency={data.currency} labels={ds.columns} lang={lang} />
+      <LineItemsTable lines={data.lines} currency={data.currency} labels={ds.columns} lang={lang} hideTax={isSmallBusiness} />
 
       <div className="ml-auto max-w-xs space-y-1 text-sm">
-        <div className="flex justify-between">
-          <span className="text-ink-soft">{t.net}</span>
-          <span className="tabular font-medium">{money(data.netTotalCents)}</span>
-        </div>
-        <div className="flex justify-between text-ink-soft">
-          <span>{t.vat}</span>
-          <span className="tabular">{money(data.taxTotalCents)}</span>
-        </div>
+        {!isSmallBusiness && (
+          <>
+            <div className="flex justify-between">
+              <span className="text-ink-soft">{t.net}</span>
+              <span className="tabular font-medium">{money(data.netTotalCents)}</span>
+            </div>
+            <div className="flex justify-between text-ink-soft">
+              <span>{t.vat}</span>
+              <span className="tabular">{money(data.taxTotalCents)}</span>
+            </div>
+          </>
+        )}
         <div className="flex justify-between border-t border-rule pt-1 text-base font-semibold">
           <span>{t.gross}</span>
           <span className="tabular">{money(data.grossTotalCents)}</span>
@@ -144,6 +149,7 @@ export default async function AngebotPage({ params }: { params: Promise<{ token:
       </div>
 
       {data.footerText && <p className="whitespace-pre-line text-sm text-ink-soft">{data.footerText}</p>}
+      {isSmallBusiness && data.notes && <p className="whitespace-pre-line text-sm text-ink-soft">{data.notes}</p>}
 
       <DecisionForm token={token} lang={lang} strings={t.form} />
     </div>

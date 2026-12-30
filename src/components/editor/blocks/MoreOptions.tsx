@@ -90,10 +90,10 @@ export function MoreOptions({
   const printApiKind = mode === "INVOICE" ? "invoices" : "documents";
   const showPrintOptions = mode !== "DELIVERY_NOTE";
   // Fix 1 (Koordinator-Ruling): "Hinweis / Notiz" bindet an `notes` — ein von
-  // `headerText` (jetzt `HeadTextBlock`) unabhaengiges Feld. Bei INVOICE zusaetzlich der
+  // `headerText` (jetzt `HeadTextBlock`) unabhaengiges Feld. Ausser beim Lieferschein zusaetzlich der
   // bestehende Pflichthinweis-Automatismus (Kleinunternehmer/Reverse-Charge/
   // Differenzbesteuerung, `toInvoicePayload` haengt ihn vor `notes`).
-  const notice = mode === "INVOICE" ? schemeNoticeFor(draft.taxScheme, draft.language === "en" ? "en" : "de") : undefined;
+  const notice = mode !== "DELIVERY_NOTE" ? schemeNoticeFor(draft.taxScheme, draft.language === "en" ? "en" : "de") : undefined;
 
   return (
     <details className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4">

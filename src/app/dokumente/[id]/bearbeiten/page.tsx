@@ -30,7 +30,7 @@ export default async function BearbeitenPage({ params }: { params: Promise<{ id:
     loadEditorCustomerBootstrap(org.id, q.customerId, true),
     dbInternal.product.findMany({
       where: { orgId: org.id, isArchived: false },
-      select: { id: true, name: true, unit: true, netPriceCents: true, taxRate: true, articleNumber: true },
+      select: { id: true, name: true, unit: true, netPriceCents: true, priceIncludesTax: true, taxRate: true, articleNumber: true },
       orderBy: { name: "asc" },
       take: PRODUCT_OPTIONS_LIMIT,
     }),
@@ -43,6 +43,7 @@ export default async function BearbeitenPage({ params }: { params: Promise<{ id:
   const documentInitial: DocumentInitialLike = {
     id: q.id,
     kind: q.kind,
+    taxScheme: q.taxScheme,
     currency: q.currency,
     language: q.language,
     customerId: q.customerId,

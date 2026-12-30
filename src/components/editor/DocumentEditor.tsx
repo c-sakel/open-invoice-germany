@@ -56,6 +56,8 @@ interface DocumentEditorProps {
    *  damit ein spaeteres, zum Draft-Aufbau eingefrorenes `allowedTaxRates` die Anzeige
    *  nicht von der aktuellen Serverliste abkoppelt. */
   taxRates: number[];
+  /** Steuerschema neuer Belege aus den Stammdaten (`effectiveTaxScheme`); greift nur ohne `initial`. */
+  defaultTaxScheme?: DraftState["taxScheme"];
   paymentMethods?: PaymentMethodOption[];
   /** Fix-Welle 1, M2 (Abschluss-Review Phase 13b): `DocumentSettings.invoiceDueDays` —
    *  dritte Stufe der Faelligkeits-Vorbelegungskette in `MetaBlock` (Kunde > Zahlungs-
@@ -130,6 +132,7 @@ export function DocumentEditor({
   customers: initialCustomers,
   products,
   taxRates,
+  defaultTaxScheme = "REGULAR",
   paymentMethods = [],
   invoiceDueDays,
   defaultCurrency,
@@ -146,7 +149,7 @@ export function DocumentEditor({
 }: DocumentEditorProps) {
   const router = useRouter();
   const { setUnsaved } = useShell();
-  const [draft, dispatch] = useReducer(draftReducer, initial ?? emptyDraft(mode, { allowedTaxRates: taxRates, deliveryDateFollowsIssue: autoDeliveryDate }));
+  const [draft, dispatch] = useReducer(draftReducer, initial ?? emptyDraft(mode, { taxScheme: defaultTaxScheme, allowedTaxRates: taxRates, deliveryDateFollowsIssue: autoDeliveryDate }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);

@@ -14,6 +14,6 @@ export async function lookupProducts(orgId: string, raw: unknown) {
     },
     orderBy: [{ name: "asc" }, { id: "asc" }],
     take: limit,
-    select: { id: true, name: true, unit: true, netPriceCents: true, taxRate: true, articleNumber: true, isArchived: true },
+    select: { id: true, name: true, unit: true, netPriceCents: true, priceIncludesTax: true, taxRate: true, articleNumber: true, isArchived: true },
   });
 }

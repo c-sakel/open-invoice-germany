@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getActiveOrg } from "@/lib/org";
 import { loadDocumentSettings } from "@/domain/document/settings";
+import { effectiveTaxScheme } from "@/lib/small-business";
 import { ProductForm } from "@/components/forms/ProductForm";
 import { PageContainer } from "@/components/PageContainer";
 
@@ -24,7 +25,7 @@ export default async function ProduktBearbeitenPage({ params }: { params: Promis
           </Link>
           <h1 className="text-2xl font-bold tracking-tight">Produkt bearbeiten</h1>
         </div>
-        <ProductForm product={product} taxRates={taxRates} />
+        <ProductForm product={product} taxRates={taxRates} smallBusiness={effectiveTaxScheme(org) === "KLEINUNTERNEHMER"} />
       </div>
     </PageContainer>
   );
