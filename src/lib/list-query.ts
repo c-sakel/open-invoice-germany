@@ -14,6 +14,12 @@
 import { z } from "zod";
 import { parseEuroToCents } from "@/lib/money";
 
+/** Link auf eine Liste (oder ihren CSV-Export) mit den gesetzten Filterwerten; leere fallen weg. */
+export function listHref(basePath: string, params: Record<string, string | undefined>): string {
+  const query = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => Boolean(e[1]))).toString();
+  return query ? `${basePath}?${query}` : basePath;
+}
+
 /**
  * Fix-Welle M2: Betragsfelder ("minCents"/"maxCents") tolerant vom getippten Euro-Text
  * ("12,50", "1.234,56", "12") auf Integer-Cent abbilden — dieselbe Abbildung, die

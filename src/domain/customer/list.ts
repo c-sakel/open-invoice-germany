@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { customerListPageSchema } from "@/schemas/customer-list";
 import { prisma, ciContains } from "@/lib/db";
+import { loadContactRoles, matchesRole } from "@/domain/customer/roles";
 import { nextSyncCursor, resolveSyncWindow, syncFilterShape, syncWhere, SYNC_ORDER_BY } from "@/domain/sync/updated-since";
 import type { Customer } from "@/generated/prisma/client";
 
@@ -109,28 +110,40 @@ export function customerListWhere(orgId: string, q: string | undefined, archived
   };
 }
 
-/** Eine Seite der Kundenliste (50 Zeilen), sortiert nach Name. */
+/** Eine Seite der Kundenliste (50 Zeilen), sortiert nach Name, je Zeile mit abgeleiteter Rolle. */
 export async function listCustomersPage(orgId: string, raw: unknown) {
   const input = customerListPageSchema.parse(raw);
   const where = customerListWhere(orgId, input.q, input.archiviert === "1");
-  const [total, rows] = await Promise.all([
-    prisma.customer.count({ where }),
-    prisma.customer.findMany({
-      where,
-      orderBy: [{ name: "asc" }, { id: "asc" }],
-      skip: input.offset,
-      take: CUSTOMER_LIST_PAGE_SIZE,
-      select: {
-        id: true,
-        name: true,
-        city: true,
-        type: true,
-        vatId: true,
-        customerNumber: true,
-        isArchived: true,
-        contacts: { where: { isDefault: true }, select: { firstName: true, lastName: true }, take: 1 },
-      },
-    }),
-  ]);
+  const orderBy: Prisma.CustomerOrderByWithRelationInput[] = [{ name: "asc" }, { id: "asc" }];
+
+  let total: number;
+  let pageIds: string[] | null = null;
+  if (input.rolle) {
+    // Filter und Seitenschnitt hier statt in der Datenbank: `supplierContactId` ist keine Relation, und lange
+    // `in`-/`notIn`-Listen teilt Prisma auf (dann stimmt `skip`/`take` nicht) oder lehnt sie ab.
+    const rolle = input.rolle;
+    const [ids, roleOf] = await Promise.all([prisma.customer.findMany({ where, orderBy, select: { id: true } }), loadContactRoles(orgId)]);
+    const hits = ids.filter((c) => matchesRole(roleOf(c.id), rolle));
+    total = hits.length;
+    pageIds = hits.slice(input.offset, input.offset + CUSTOMER_LIST_PAGE_SIZE).map((c) => c.id);
+  } else {
+    total = await prisma.customer.count({ where });
+  }
+  const found = await prisma.customer.findMany({
+    ...(pageIds ? { where: { orgId, id: { in: pageIds } } } : { where, skip: input.offset, take: CUSTOMER_LIST_PAGE_SIZE }),
+    orderBy,
+    select: {
+      id: true,
+      name: true,
+      city: true,
+      type: true,
+      vatId: true,
+      customerNumber: true,
+      isArchived: true,
+      contacts: { where: { isDefault: true }, select: { firstName: true, lastName: true }, take: 1 },
+    },
+  });
+  const roleOf = await loadContactRoles(orgId, found.map((c) => c.id));
+  const rows = found.map((c) => ({ ...c, role: roleOf(c.id) }));
   return { rows, total, limit: CUSTOMER_LIST_PAGE_SIZE, offset: input.offset, q: input.q ?? "" };
 }

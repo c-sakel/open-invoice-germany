@@ -2,7 +2,7 @@
  * Lesende Abfragen der Postfach-Anlagen fuer REST, MCP und Oberflaeche. Alles ist auf die Organisation begrenzt;
  * der Pfad der Zwischenablage verlaesst nie diese Schicht.
  */
-import { dbInternal } from "@/lib/db";
+import { ciContains, dbInternal } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { NotFoundError } from "@/domain/errors";
 import { nextSyncCursor, resolveSyncWindow, syncWhere, SYNC_ORDER_BY } from "@/domain/sync/updated-since";
@@ -106,4 +106,20 @@ export async function getStagedFile(orgId: string, id: string): Promise<{ bytes:
   } catch {
     throw new InboundMailError("STAGING_MISSING");
   }
+}
+
+export const INBOUND_PAGE_SIZE = 50;
+
+/** Eine Seite der Sichtung (Oberflaeche): Anlagen in einem der Status, neueste zuerst; Suche in Dateiname, Betreff und Absender-Domain. */
+export async function listInboundPage(orgId: string, statuses: string[], opts: { q?: string; offset?: number } = {}): Promise<{ rows: InboundAttachmentRow[]; total: number }> {
+  const where: Prisma.InboundMailAttachmentWhereInput = {
+    orgId,
+    status: { in: statuses },
+    ...(opts.q ? { OR: [{ fileName: ciContains(opts.q) }, { message: { subject: ciContains(opts.q) } }, { message: { senderDomain: ciContains(opts.q) } }] } : {}),
+  };
+  const [total, rows] = await Promise.all([
+    dbInternal.inboundMailAttachment.count({ where }),
+    dbInternal.inboundMailAttachment.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "asc" }], skip: opts.offset ?? 0, take: INBOUND_PAGE_SIZE, select: ROW_SELECT }),
+  ]);
+  return { rows: rows.map(toInboundAttachmentRow), total };
 }

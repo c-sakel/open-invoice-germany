@@ -1,6 +1,8 @@
 import { PageHeader } from "@/components/PageHeader";
 import { getActiveOrg } from "@/lib/org";
 import Link from "next/link";
+import { ListSearch } from "@/components/list/ListSearch";
+import { searchParam } from "@/schemas/list-search";
 import { BANK_DIRECTION_FILTERS, BANK_TABS, listBankPage, type BankDirectionFilter, type BankTab } from "@/domain/bank/list";
 import { returnSuggestionsForRows } from "@/domain/bank/return";
 import { suggestionsForPage } from "@/domain/bank/suggest";
@@ -18,14 +20,15 @@ import { BankFetchSection } from "@/components/bank-fetch/BankFetchSection";
 
 export const dynamic = "force-dynamic";
 
-export default async function BankabgleichPage({ searchParams }: { searchParams: Promise<{ tab?: string; page?: string; dir?: string }> }) {
-  const { tab: rawTab, page: rawPage, dir: rawDir } = await searchParams;
+export default async function BankabgleichPage({ searchParams }: { searchParams: Promise<{ tab?: string; page?: string; dir?: string; q?: string }> }) {
+  const { tab: rawTab, page: rawPage, dir: rawDir, q: rawQ } = await searchParams;
+  const q = searchParam(rawQ);
   const tab: BankTab = BANK_TABS.find((t) => t === rawTab) ?? "OPEN";
   const org = await getActiveOrg();
   const catalog = await loadBankCatalog(org.id);
   // Die Richtung gibt es nur mit Buchhaltung (ohne sie werden nur Eingaenge gespeichert).
   const direction: BankDirectionFilter = catalog.enabled ? (BANK_DIRECTION_FILTERS.find((d) => d === rawDir) ?? "ALL") : "ALL";
-  const data = await listBankPage(org.id, tab, Number(rawPage ?? "1"), direction);
+  const data = await listBankPage(org.id, tab, Number(rawPage ?? "1"), direction, q);
   const extras = await loadRowAccounting(org.id, data.rows.map((r) => r.id), catalog.enabled);
 
   const suggestions = await suggestionsForPage(org.id, data.rows.filter((r) => r.direction === "CRDT" && extras.kinds.get(r.id) !== "OWN_RETURN").map((r) => r.id));
@@ -72,7 +75,14 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
           </Link>
         </p>
       )}
+      <ListSearch
+        basePath="/bankabgleich"
+        q={q}
+        placeholder="Suche nach Name, IBAN, Verwendungszweck, Betrag…"
+        keep={{ tab: tab === "OPEN" ? undefined : tab, dir: direction === "ALL" ? undefined : direction }}
+      />
       <BankTransactionTable
+        q={q}
         rows={rows}
         tab={tab}
         counts={data.counts}

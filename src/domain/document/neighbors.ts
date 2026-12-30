@@ -41,6 +41,8 @@ export const ALLOWED_KEYS = new Set([
   "eInvoice",
   // Phase 13d (Task 4): Tag-Filter (src/domain/tag/list.ts#docIdsForTag).
   "tag",
+  // Rolle der Kontaktliste (nur CSV-Export der Kunden, Belegfilter ignorieren sie).
+  "rolle",
 ]);
 /** Hoechstens so viele Ids je Nachbarabfrage (Phase 17c: nur `select { id, <Sortfeld> }`, daher
  *  deutlich mehr als die 200 Zeilen des Listenschemas). Liegt der aktuelle Beleg dahinter,

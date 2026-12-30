@@ -3,10 +3,14 @@
  * JSON-Listen (`contactListFilterSchema`, `productListFilterSchema`; `limit`/`offset` werden
  * ignoriert), Sortierung Name aufsteigend, dann Id. Org-Scope in jeder Abfrage. Interne Notizen
  * (`Customer.notes`) stehen in keiner Spalte. Die Kundenspalten beginnen mit den 17 Spalten, die
- * der Import (Task 4) liest.
+ * der Import (Task 4) liest. Die Oberflaeche uebergibt mit `opts.where` die Bedingung ihrer Listenseite, damit die
+ * Datei genau die gefilterte Liste enthaelt (die Suche der Seite umfasst mehr Felder als die der API).
  */
 import { prisma, ciContains } from "@/lib/db";
+import type { Prisma } from "@/generated/prisma/client";
 import { contactListFilterSchema } from "@/domain/customer/list";
+import { CONTACT_ROLE_LABEL, loadContactRoles, matchesRole } from "@/domain/customer/roles";
+import type { ContactRoleFilter } from "@/schemas/customer-list";
 import { productListFilterSchema } from "@/domain/product/list";
 import { listCustomFieldDefinitions, customFieldValuesFromJson, toLike } from "@/domain/customer/custom-fields";
 import { col, csvTable, type CsvColumn } from "./csv-writer";
@@ -22,22 +26,29 @@ function fieldCell(value: unknown): string | null {
   return String(value);
 }
 
-export async function contactsCsv(orgId: string, rawFilter: unknown, opts: { limit?: number; hint?: string } = {}): Promise<{ csv: string; rows: number }> {
+export async function contactsCsv(
+  orgId: string,
+  rawFilter: unknown,
+  opts: { limit?: number; hint?: string; where?: Prisma.CustomerWhereInput; role?: ContactRoleFilter } = {},
+): Promise<{ csv: string; rows: number }> {
   const limit = opts.limit ?? EXPORT_ROW_LIMIT;
   const filter = contactListFilterSchema.parse(rawFilter);
-  const where = {
+  const where = opts.where ?? {
     orgId,
     ...(filter.includeArchived ? {} : { isArchived: false }),
     ...(filter.search
       ? { OR: [{ name: ciContains(filter.search) }, { customerNumber: ciContains(filter.search) }, { email: ciContains(filter.search) }] }
       : {}),
   };
-  const [rows, definitions] = await Promise.all([
+  const { role } = opts;
+  const [found, definitions, roleOf] = await Promise.all([
     prisma.customer.findMany({
       where,
       orderBy: [{ name: "asc" }, { id: "asc" }],
-      take: limit + 1,
+      // Mit Rollenfilter zaehlt die Obergrenze erst nach dem Filtern.
+      ...(role ? {} : { take: limit + 1 }),
       select: {
+        id: true,
         customerNumber: true,
         type: true,
         name: true,
@@ -64,7 +75,9 @@ export async function contactsCsv(orgId: string, rawFilter: unknown, opts: { lim
       },
     }),
     listCustomFieldDefinitions(orgId, { activeOnly: true }),
+    loadContactRoles(orgId),
   ]);
+  const rows = role ? found.filter((r) => matchesRole(roleOf(r.id), role)) : found;
   if (rows.length > limit) throw tooLarge(limit, opts.hint);
   const likes = definitions.map(toLike);
   type R = (typeof rows)[number];
@@ -100,15 +113,20 @@ export async function contactsCsv(orgId: string, rawFilter: unknown, opts: { lim
     col("Sprache", "text", (r) => r.language),
     col("Archiviert", "bool", (r) => r.isArchived),
     col("Angelegt am", "berlinDate", (r) => r.createdAt),
+    col("Rolle", "text", (r) => CONTACT_ROLE_LABEL[roleOf(r.id)]),
     ...likes.map((d) => col<R>(`Kundenfeld: ${d.label}`, "text", (r) => fieldCell(valuesOf(r)[d.key]))),
   ];
   return { csv: csvTable(columns, rows), rows: rows.length };
 }
 
-export async function productsCsv(orgId: string, rawFilter: unknown, opts: { limit?: number; hint?: string } = {}): Promise<{ csv: string; rows: number }> {
+export async function productsCsv(
+  orgId: string,
+  rawFilter: unknown,
+  opts: { limit?: number; hint?: string; where?: Prisma.ProductWhereInput } = {},
+): Promise<{ csv: string; rows: number }> {
   const limit = opts.limit ?? EXPORT_ROW_LIMIT;
   const filter = productListFilterSchema.parse(rawFilter);
-  const where = {
+  const where = opts.where ?? {
     orgId,
     ...(filter.includeArchived ? {} : { isArchived: false }),
     ...(filter.search ? { OR: [{ name: ciContains(filter.search) }, { articleNumber: ciContains(filter.search) }] } : {}),
