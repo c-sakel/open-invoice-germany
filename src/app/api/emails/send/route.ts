@@ -6,7 +6,7 @@ import { DocumentNotFoundError } from "@/domain/email/context";
 import { AutoSendRunningError } from "@/domain/recurring/auto-send-guard";
 import { MailNotConfiguredError } from "@/domain/email/settings";
 import { sendEmailInputSchema, type SendEmailRawInput } from "@/schemas/email";
-import { StandardAttachmentSelectionError, type Attachment } from "@/domain/email/attachments";
+import { resolveStandardAttachmentSelection, StandardAttachmentSelectionError, type Attachment } from "@/domain/email/attachments";
 import { DunningError } from "@/domain/dunning/create";
 import { FinalizeError } from "@/domain/invoice/finalize-error";
 import { DeliveryNoteValidationError } from "@/domain/delivery-note/errors";
@@ -97,7 +97,9 @@ export async function POST(req: Request) {
   try {
     const org = await getActiveOrg();
     const actor = await requireSessionActor();
-    const result = await sendDocumentEmail(org.id, actor, rawPayload, extra);
+    // Fehlt die Auswahl der Standardanhaenge, gilt die Vorbelegung des Dialogs; eine leere Liste heisst bewusst ohne.
+    const standardAttachments = rawPayload.standardAttachments ?? (await resolveStandardAttachmentSelection(org.id, parsed.data.docType, parsed.data.docId, undefined));
+    const result = await sendDocumentEmail(org.id, actor, { ...rawPayload, standardAttachments }, extra);
     return NextResponse.json(result);
   } catch (e) {
     if (e instanceof AuthRequiredError) return authRequiredResponse();

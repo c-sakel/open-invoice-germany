@@ -522,15 +522,19 @@ describe("/api/v1/Quote/{id}/* (Angebot)", () => {
     expect(spec.create.response.safeParse(parsedBody).success).toBe(true);
   });
 
-  it("send versendet das Angebot", async () => {
+  it("send versendet das Angebot: ohne Angabe mit PDF, mit leerer Liste ohne, unbekannter Wert 400", async () => {
     const doc = await createBusinessDocument(orgId, documentInput());
-    const before = sentMails.length;
-    const res = await QuoteSend(
-      req(`http://x/api/v1/Quote/${doc.id}/send`, { method: "POST", token, body: { to: ["kunde@example.com"], subject: "Ihr Angebot", body: "Anbei." } }),
-      ctx1(doc.id),
-    );
-    expect(res.status).toBe(200);
-    expect(sentMails.length).toBe(before + 1);
+    const send = async (extra: Record<string, unknown>) => {
+      const before = sentMails.length;
+      const res = await QuoteSend(
+        req(`http://x/api/v1/Quote/${doc.id}/send`, { method: "POST", token, body: { to: ["kunde@example.com"], subject: "Ihr Angebot", body: "Anbei.", ...extra } }),
+        ctx1(doc.id),
+      );
+      return { status: res.status, files: sentMails.slice(before).map((m) => (m.attachments ?? []).map((a) => a.filename)) };
+    };
+    expect(await send({})).toEqual({ status: 200, files: [[`${doc.number}.pdf`]] });
+    expect(await send({ standardAttachments: [] })).toEqual({ status: 200, files: [[]] });
+    expect(await send({ standardAttachments: ["quatsch"] })).toEqual({ status: 400, files: [] });
   });
 
   it("partial-invoice legt eine Teilrechnung an", async () => {

@@ -962,7 +962,8 @@ Fremde oder unbekannte Kennungen liefern `404`. `GET /api/v1/Accounting/Period` 
 - Die meisten Aktions-Endpunkte (`/finalize`, `/cancel`, `/credit`, `/convert`,
   `/status`, `/duplicate`, …) liefern die **vollständige, aktualisierte Ressource**
   (nicht nur ein Teilobjekt) — Ausnahmen mit einem kleinen, expliziten
-  Antwortobjekt: `/send` (`{emailLogId, status}`), `/payment`
+  Antwortobjekt: `/send` (`{emailLogId, status}`; ohne `standardAttachments` geht
+  das PDF mit, `[]` heißt bewusst ohne), `/payment`
   (`{payment, invoice}` — `payment` ist trotz des Feldnamens die aktualisierte
   Rechnung, siehe `/api/docs`), `/dunning` (`{dunning}`), `/share-link`
   (`{url, token?, expiresAt}`). Datei-Endpunkte (`/pdf`, `/xrechnung`,
