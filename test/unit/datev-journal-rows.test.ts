@@ -5,13 +5,14 @@ import { datevAutomaticCode } from "@/domain/accounting/chart/datev-automatic";
 import { batchRows, simulate, type RowSourceLine } from "@/domain/accounting/datev/rows";
 
 const TAX03 = new Set([1571, 1572, 1574, 1576, 1577, 1588, 1761, 1766, 1771, 1772, 1774, 1776, 1787]);
-const ctx = { chart: "SKR03" as const, taxAccounts: TAX03 };
+const ctx = { chart: "SKR03" as "SKR03" | "SKR04", taxAccounts: TAX03 };
+const SKR04 = { chart: "SKR04" as const, taxAccounts: new Set([1401, 1402, 1404, 1406, 1407, 3801, 3802, 3804, 3806, 3837]) };
 
 const line = (account: number, side: "D" | "C", amountCents: number, taxCode: string | null = null, extra: Partial<RowSourceLine> = {}): RowSourceLine => ({ account, side, amountCents, taxCode, vatKz: null, ...extra });
 
 /** Kurzform: Konto, Gegenkonto, Seite, Betrag, Schlüssel. */
-function run(lines: RowSourceLine[]) {
-  const r = batchRows(ctx, lines);
+function run(lines: RowSourceLine[], c = ctx) {
+  const r = batchRows(c, lines);
   // Gegenprobe unabhängig von der Prüfung im Code.
   const want = new Map<string, number>();
   for (const l of lines) {
@@ -19,7 +20,7 @@ function run(lines: RowSourceLine[]) {
     want.set(id, (want.get(id) ?? 0) + (l.side === "D" ? l.amountCents : -l.amountCents));
   }
   const nonZero = (m: ReadonlyMap<string, number>) => Object.fromEntries([...m].filter(([, v]) => v !== 0).sort());
-  expect(nonZero(simulate("SKR03", r.rows))).toEqual(nonZero(want));
+  expect(nonZero(simulate(c.chart, r.rows))).toEqual(nonZero(want));
   return { rows: r.rows.map((x) => [x.account, x.counterAccount, x.side, x.cents, x.buKey]), openKz: r.openKz };
 }
 
@@ -44,6 +45,13 @@ describe("Zeilen des DATEV-Stapels", () => {
     expect(self("RC13B_OTHER", 1577, 1787, 1900).rows).toEqual([[70001, 4900, "H", 10000, "0511"]]);
     expect(self("IGE19", 1574, 1774, 1900).rows).toEqual([[70001, 4900, "H", 10000, "0019"]]);
     expect(self("IGE7", 1572, 1772, 700).rows).toEqual([[70001, 4900, "H", 10000, "0018"]]);
+  });
+
+  it("SKR04: Automatikkonto, Vorsteuerschlüssel, § 13b und Wertabgabe des Kleinunternehmers", () => {
+    expect(run([line(1200, "D", 11900, null, debtor), line(4400, "C", 10000, "UST19"), line(3806, "C", 1900, "UST19", { vatKz: "81" })], SKR04)).toEqual({ rows: [[10001, 4400, "S", 11900, null]], openKz: [] });
+    expect(run([line(6815, "D", 10000, "VST19"), line(1406, "D", 1900, "VST19", { vatKz: "66" }), line(3300, "C", 11900, null, creditor)], SKR04).rows).toEqual([[70001, 6815, "H", 11900, "0009"]]);
+    expect(run([line(5900, "D", 10000, "RC13B_EU"), line(3837, "C", 1900, "RC13B_EU", { vatKz: "46" }), line(1407, "D", 1900, "RC13B_EU", { vatKz: "67" }), line(3300, "C", 10000, null, creditor)], SKR04)).toEqual({ rows: [[70001, 5900, "H", 10000, "0506"]], openKz: [] });
+    expect(run([line(2100, "D", 10000), line(4620, "C", 10000, "UST0_KU")], SKR04).rows).toEqual([[2100, 4620, "S", 10000, "0040"]]);
   });
 
   it("Kleinunternehmer mit § 13b: getrennte Zeilen ohne Vorsteuer, Kennzahl als Hinweis", () => {
