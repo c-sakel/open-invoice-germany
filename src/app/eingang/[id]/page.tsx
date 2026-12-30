@@ -6,6 +6,7 @@ import { NotFoundError, ArchiveTamperedError } from "@/domain/errors";
 import { getIncomingInvoiceDetail } from "@/domain/incoming/list";
 import { serializeIncomingDetail } from "@/api/serializers/incoming";
 import { IncomingInvoiceView } from "@/components/incoming/IncomingInvoiceView";
+import { IncomingDocument } from "@/components/incoming/IncomingDocument";
 import { ValidationResult } from "@/components/incoming/ValidationResult";
 import { RevalidateButton } from "@/components/incoming/RevalidateButton";
 import { AutoRefresh } from "@/components/incoming/AutoRefresh";
@@ -52,6 +53,8 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
 
   const manualShown = manualAllowed(detail);
   const plain = detail.kind === "OTHER";
+  // Reine XML-Rechnung: Die Lesefassung steht an der Stelle des Belegs.
+  const xmlOnly = detail.originalMime === "application/xml";
   const [extractions, aiStatus] = await Promise.all([getIncomingExtractions(org.id, id), getExtractionStatus(org.id)]);
   const runs = extractions.rows.slice(0, 5).map((r) => ({ id: r.id, source: r.source, status: r.status, reason: r.reason, createdAt: r.createdAt.toISOString() }));
   // Kontierung und Buchung nur bei eingeschalteter Buchhaltung.
@@ -81,6 +84,17 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
       />
       <AutoRefresh active={detail.validationStatus === "PENDING"} />
 
+      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="min-w-0 lg:sticky lg:top-4 lg:h-[calc(100dvh-2rem)]">
+        <IncomingDocument
+          id={detail.id}
+          fileName={detail.originalFileName}
+          mime={detail.originalMime}
+          size={detail.originalSize}
+          reading={xmlOnly ? <IncomingInvoiceView view={detail.view} downloadId={detail.id} /> : undefined}
+        />
+      </div>
+      <div className="min-w-0 space-y-6">
       {detail.channel === "MAILBOX" && detail.mailSource ? (
         <p role="note" className="rounded-md border border-rule bg-paper px-3 py-2 text-sm text-ink-soft [overflow-wrap:anywhere]">
           Herkunft: {mailOriginText(detail.mailSource, formatReceivedAt)}
@@ -157,13 +171,17 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
         </ul>
       </section>
 
-      <section aria-label="Lesefassung" className="space-y-3">
-        <h2 className="text-base font-medium text-ink">Lesefassung</h2>
-        <p className="text-xs text-ink-muted">Maßgeblich ist die Originaldatei.</p>
-        <IncomingInvoiceView view={detail.view} downloadId={detail.id} />
-      </section>
+      {xmlOnly ? null : (
+        <section aria-label="Lesefassung" className="space-y-3">
+          <h2 className="text-base font-medium text-ink">Lesefassung</h2>
+          <p className="text-xs text-ink-muted">Maßgeblich ist die Originaldatei.</p>
+          <IncomingInvoiceView view={detail.view} downloadId={detail.id} />
+        </section>
+      )}
 
       <IncomingHistory history={detail.history} />
+      </div>
+      </div>
     </div>
   );
 }

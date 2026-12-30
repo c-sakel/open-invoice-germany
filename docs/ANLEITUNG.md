@@ -321,9 +321,10 @@ Die Liste zeigt neueste zuerst Lieferant, Rechnungsnummer, Datum, Betrag, Art (z
 
 ### Detailansicht und Druckansicht
 
+- **Beleg auf der Seite:** Das PDF oder Foto steht links neben den Angaben, am Handy darüber; dort blendest du es mit „Beleg ausblenden“ aus. Bei einer reinen XML-Rechnung steht an dieser Stelle die Lesefassung. Zeigt dein Browser keine PDFs auf der Seite an (viele Handys), öffnet „In neuem Tab öffnen“ die Datei.
 - **Lesefassung:** Lieferant und Empfänger, Rechnungsdaten, Positionen, Steuern, Summen (mit rechnerischer Gegenprobe), Zahlungsangaben und Hinweise zur Datei. Eine Rechnung vom Typ 389 trägt den Hinweis, dass sie vom Kunden über deine Leistung ausgestellt wurde; MINIMUM-Profile sind gekennzeichnet. Texte aus der Datei erscheinen nur als Text. Maßgeblich bleibt die Originaldatei.
 - **Prüfergebnis:** Befunde mit Regel, Stelle und Text, Prüfer und Version, Zeitpunkt. Jede Prüfung wird als eigene Zeile festgehalten; „Erneut prüfen“ (höchstens 10 je Minute) ergänzt eine weitere.
-- **Dateien:** Originaldatei, Rechnungs-XML und eingebettete Anlagen als Download. Vor der Ausgabe wird die Datei gegen ihre Prüfsumme geprüft.
+- **Dateien:** Originaldatei, Rechnungs-XML und eingebettete Anlagen als Download. Vor der Anzeige und vor jeder Ausgabe wird die Datei gegen ihre Prüfsumme geprüft.
 - **Druckansicht:** eine druckbare Fassung der Lesefassung samt Prüfergebnis (Browser-Druck).
 
 ### Bearbeiten und freigeben

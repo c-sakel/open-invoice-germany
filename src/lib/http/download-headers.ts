@@ -1,6 +1,7 @@
 /**
  * Kopfzeilen fuer die Ausgabe fremder Dateien (Eingangsrechnungen, Anlagen): nie inline, nie
  * zwischenspeichern, kein Erraten des Typs und keine Ausfuehrung von Inhalten im Browser.
+ * Einzige Ausnahme ist die Vorschau der Originaldatei auf der Belegseite (`incoming-preview.ts`: nur PDF, PNG, JPEG).
  */
 import { contentDispositionAttachment } from "./content-disposition";
 

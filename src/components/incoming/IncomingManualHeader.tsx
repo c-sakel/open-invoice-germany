@@ -174,11 +174,11 @@ export function IncomingManualHeader({ id, manual, editable, docType = "INVOICE"
             {mark("tax")}
           </label>
 
-          <fieldset className="space-y-2 sm:col-span-2" aria-describedby={describedBy("taxes")}>
+          <fieldset className="min-w-0 space-y-2 sm:col-span-2" aria-describedby={describedBy("taxes")}>
             <legend className="font-medium text-ink-soft">Steuer je Satz (optional, höchstens {MAX_MASK_TAX_ROWS})</legend>
             {mark("taxes")}
             {s.taxes.map((t, i) => (
-              <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] items-end gap-2">
+              <div key={i} className="grid grid-cols-3 items-end gap-2 [&_input]:min-w-0">
                 <label className="flex flex-col gap-1">
                   <span className="text-xs text-ink-muted">Satz in %</span>
                   <input className={inputCls} inputMode="decimal" value={t.rate} onChange={(e) => setS((c) => ({ ...c, taxes: c.taxes.map((x, j) => (j === i ? { ...x, rate: e.target.value } : x)) }))} />
@@ -191,7 +191,7 @@ export function IncomingManualHeader({ id, manual, editable, docType = "INVOICE"
                   <span className="text-xs text-ink-muted">Steuer</span>
                   <input className={inputCls} inputMode="decimal" value={t.tax} onChange={(e) => setS((c) => ({ ...c, taxes: c.taxes.map((x, j) => (j === i ? { ...x, tax: e.target.value } : x)) }))} />
                 </label>
-                <Button variant="quiet" aria-label={`Steuersatz ${i + 1} entfernen`} onClick={() => setS((c) => ({ ...c, taxes: c.taxes.filter((_, j) => j !== i) }))}>
+                <Button variant="quiet" size="sm" className="col-span-3 justify-self-end" aria-label={`Steuersatz ${i + 1} entfernen`} onClick={() => setS((c) => ({ ...c, taxes: c.taxes.filter((_, j) => j !== i) }))}>
                   Entfernen
                 </Button>
               </div>
