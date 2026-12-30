@@ -379,6 +379,16 @@ Plugins holen Rechnungen bei einem Anbieter ab und legen sie unter Belege ab (Ka
 4. **Verbinden:** „Mit Konto verbinden“ führt zur Anmeldung bei Tesla und zurück. Dein Tesla-Passwort sieht die Anwendung nie.
 5. **Einschalten:** „Belege ab“ legt fest, ab welchem Tag abgerufen wird. Ohne Angabe beginnt der Abruf am Tag des Einschaltens. Der Abruf läuft danach alle sechs Stunden oder mit „Jetzt abrufen“, höchstens 20 Belege je Lauf.
 
+**Cloudflare** (Belege aus dem Abrechnungsverlauf; bisher nur mit Attrappen getestet, siehe [LIMITATIONEN.md](LIMITATIONEN.md#belege)):
+
+1. **Token anlegen:** Im Cloudflare-Dashboard unter „My Profile → API Tokens → Create Token → Custom token“. Setze als einzige Berechtigung „Account → Billing → Read“ und wähle nur das gewünschte Konto aus. Den Global API Key brauchst du nicht.
+2. **Eintragen:** Trage das Token ein und speichere. Es wird verschlüsselt abgelegt und nie wieder angezeigt. Die Konto-ID kann leer bleiben, wenn das Token genau ein Konto sieht.
+3. **Testen und einschalten:** „Verbindung testen“ liest den Abrechnungsverlauf, übernimmt aber nichts. Ob Cloudflare auch die PDF herausgibt, zeigt erst der Abruf. Danach „Einschalten“. Der Abruf läuft täglich oder mit „Jetzt abrufen“, höchstens 20 Belege je Lauf. Eine öffentliche Adresse der Instanz ist nicht nötig.
+4. **Liste prüfen:** Rechnungsnummer, Text und Betrag aus dem Abrechnungsverlauf stehen nur in der Liste des Plugins, die Kopfdaten des Belegs liest die Anwendung wie sonst aus der PDF. Steht ein Eintrag auf „Fehlgeschlagen“, lade die PDF bei Cloudflare unter „Billing → Invoices and documents“ herunter und lade sie unter Belege hoch.
+5. **Umsatzsteuer:** Weist ein Beleg keine Steuer aus, schlägt die Kontierung hier bewusst nichts vor, auch keine Vorsteuer. Ob § 13b UStG gilt, entscheidest du anhand des Belegs. Belege in USD lassen sich in der Buchhaltung nicht buchen.
+
+„Trennen“ löscht auch das gespeicherte Token. Widerrufe es zusätzlich bei Cloudflare, wenn du es nicht mehr brauchst.
+
 **Amazon (Browser-Erweiterung)** (normales Konto bei amazon.de, ohne Amazon Business):
 
 1. **Vorher lesen:** Die Amazon-Nutzungsbedingungen erlauben keine Programme, die Daten automatisch auslesen. Die Erweiterung arbeitet deshalb nur auf deinen Klick und nur mit den angehakten Bestellungen. Ob du sie nutzt, entscheidest du.
