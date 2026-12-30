@@ -19,6 +19,8 @@ import { getExtractionStatus } from "@/domain/extraction/status";
 import { IncomingBookingPanel } from "@/components/incoming/IncomingBookingPanel";
 import { IncomingAccountingPayments } from "@/components/incoming/IncomingAccountingPayments";
 import { loadIncomingPanelCore } from "@/components/incoming/incoming-accounting-core";
+import { IncomingLearning } from "@/components/incoming/IncomingLearning";
+import { loadLearningCore } from "@/components/incoming/incoming-learning-core";
 import { IncomingNote } from "@/components/incoming/IncomingNote";
 import { IncomingHistory } from "@/components/incoming/IncomingHistory";
 import { girocodeImages } from "@/components/incoming/girocode-image";
@@ -56,6 +58,7 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
   const runs = extractions.rows.slice(0, 5).map((r) => ({ id: r.id, source: r.source, status: r.status, reason: r.reason, createdAt: r.createdAt.toISOString() }));
   // Kontierung und Buchung nur bei eingeschalteter Buchhaltung.
   const accounting = await loadIncomingPanelCore(org.id, id);
+  const learning = accounting ? await loadLearningCore(org.id, id) : null;
   const isBooked = accounting?.view.booking != null;
   // Gebuchter Beleg: Zuordnung, Belegtyp und Kopfdaten erst nach Storno der Buchung.
   const editable = EDITABLE_STATUSES.includes(detail.status) && !isBooked;
@@ -131,6 +134,7 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
           <IncomingAccountingPayments key={`z-${accounting.view.booking?.entryId ?? "ungebucht"}`} id={detail.id} dto={accounting} />
         </>
       ) : null}
+      {learning ? <IncomingLearning id={detail.id} learning={learning} /> : null}
       <IncomingNote id={detail.id} initial={detail.internalNote} />
 
       <ValidationResult status={detail.validationStatus} validation={detail.validation} />
