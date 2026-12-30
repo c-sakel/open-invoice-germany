@@ -164,7 +164,7 @@ describe("Buchungsformular", () => {
   });
 
   it("Begründung und Zahlweg des Vorschlags werden gezeigt, sobald das Lesemodell sie liefert", () => {
-    const extra = { suggestionReason: "wie bei den letzten 3 Belegen dieses Lieferanten", suggestedPaymentMethod: { mode: "PAID", moneyAccountNumber: 1890 } };
+    const extra = { suggestionReason: "wie bei den letzten 3 Belegen dieses Lieferanten", suggestedPaymentMethod: { method: "PRIVATE" as const, mode: "PAID" as const, moneyAccountNumber: 1890 } };
     render(<IncomingBookingPanel id="inc1" dto={{ ...dto({ suggestion }), ...extra }} />);
     expect(screen.getByText(/wie bei den letzten 3 Belegen dieses Lieferanten/)).toBeTruthy();
     expect(value("Zahlweg")).toBe("1890");
