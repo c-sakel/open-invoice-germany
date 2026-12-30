@@ -2,7 +2,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getActiveOrg } from "@/lib/org";
-import { loadDocumentSettings } from "@/domain/document/settings";
 import { creditCapCents, openAmountCents } from "@/domain/invoice/amounts";
 import { PartialCreditForm } from "@/components/PartialCreditForm";
 
@@ -16,7 +15,6 @@ export default async function TeilgutschriftPage({ params }: { params: Promise<{
     include: { lines: { orderBy: { position: "asc" } } },
   });
   if (!inv) notFound();
-  const { taxRates } = await loadDocumentSettings(org.id);
 
   if (inv.status === "CANCELLED") {
     return (
@@ -42,15 +40,14 @@ export default async function TeilgutschriftPage({ params }: { params: Promise<{
 
   // Teilgutschrift nur ueber ITEM-Positionen — HEADING/TEXT/SUBTOTAL tragen keinen Betrag
   // und werden hier nicht angeboten (§8, K1).
-  const initialLines = inv.lines
-    .filter((l) => l.lineType === "ITEM")
-    .map((l) => ({
-      description: l.description,
-      quantity: String(l.quantityMilli / 1000),
-      unit: l.unit,
-      price: (Math.abs(l.unitNetPriceCents) / 100).toFixed(2),
-      taxRate: l.taxRate,
-    }));
+  const items = inv.lines.filter((l) => l.lineType === "ITEM");
+  const adjustments = {
+    lineNetCents: items.reduce((sum, l) => sum + l.lineNetCents, 0),
+    discountPermille: inv.documentDiscountPermille,
+    discountCents: inv.documentDiscountCents,
+    chargePermille: inv.documentChargePermille,
+    chargeCents: inv.documentChargeCents,
+  };
 
   return (
     <div className="space-y-6">
@@ -60,7 +57,7 @@ export default async function TeilgutschriftPage({ params }: { params: Promise<{
         </Link>
         <h1 className="text-2xl font-bold tracking-tight">Teilgutschrift</h1>
       </div>
-      <PartialCreditForm invoiceId={id} remainingCents={remainingCents} openCents={openAmountCents(inv)} currency={inv.currency} fxRateMissing={inv.currency !== "EUR" && inv.fxRateMicros == null} initialLines={initialLines} taxRates={taxRates} />
+      <PartialCreditForm invoiceId={id} remainingCents={remainingCents} openCents={openAmountCents(inv)} currency={inv.currency} fxRateMissing={inv.currency !== "EUR" && inv.fxRateMicros == null} items={items} adjustments={adjustments} />
     </div>
   );
 }

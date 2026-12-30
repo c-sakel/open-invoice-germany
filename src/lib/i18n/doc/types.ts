@@ -83,6 +83,15 @@ export interface DocStrings {
   recurring: {
     periodHeader: (from: string, to: string) => string;
   };
+  /** Bezugstexte auf Storno und Teilgutschrift. */
+  corrections: {
+    partialCredit: (number: string) => string;
+    /** `credits`: Nummern der frueheren Teilgutschriften beim Rest-Storno, sonst null. */
+    cancellation: (number: string, credits: string | null) => string;
+    reason: (reason: string) => string;
+    remainderAfterCredit: (number: string) => string;
+    remainderOfFinal: (number: string, afterCredit: boolean) => string;
+  };
   sourceLabels: {
     ANGEBOT: string;
     AUFTRAGSBESTAETIGUNG: string;

@@ -209,7 +209,7 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
           isDraft: d.effectiveStatus === "DRAFT",
           hasEmailLog: d.hasEmailLog,
         });
-        // Nachtrag Punkt 1: convertedToInvoiceId/billingFull an convertTargets, damit CONVERT im
+        // Nachtrag Punkt 1: convertedToInvoiceId/hasBilling an convertTargets, damit CONVERT im
         // Zeilenmenue erscheint — der alte "Lieferschein erzeugen"-Eintrag in RowActionsMenu ist
         // mit `!convert` bewacht, es entsteht kein Doppeleintrag.
         const billingState = index.states.get(d.id) ?? "NONE";
@@ -219,7 +219,7 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
           status: d.effectiveStatus,
           isDraft: d.effectiveStatus === "DRAFT",
           convertedToInvoiceId: d.convertedToInvoiceId,
-          billingFull: billingState === "FULL",
+          hasBilling: billingState !== "NONE",
         });
         return (
           <RowActionsMenu

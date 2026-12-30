@@ -191,7 +191,13 @@ Zahlungen mit `method: "CREDIT_NOTE"` entstehen automatisch, wenn eine Teilgutsc
 kein Geldeingang; Anzeige „Verrechnung Gutschrift“). Die Rechnung wird dann `PARTIALLY_PAID`
 bzw. `PAID`; ein darüber hinausgehender Gutschriftsbetrag ist zu erstatten. Die Summe aller
 Gutschriften darf den Rechnungsbetrag nicht übersteigen, auf stornierte Rechnungen ist keine
-Teilgutschrift möglich (jeweils 409). In der E-Rechnung des Originals zählen Verrechnungen
+Teilgutschrift möglich (jeweils 409). Steuersatz und -kategorie jeder Position müssen auf der
+Rechnung vorkommen, und je Steuersatz ist höchstens der dort berechnete Betrag gutschreibbar
+(sonst 409); ohne `taxCategory` gilt die Kategorie, die die Rechnung zu diesem Satz ausweist (bis
+dahin stillschweigend `S`). Optional je Position: `sourceLineId` (Rechnungsposition, liefert
+Artikelnummer, Langtext, Produkt und Leistungszeitraum), `unitNetPriceMilliCents`,
+`discountPermille` und `discountCents`. Ein Abschlag, der in einer nicht stornierten
+Schlussrechnung verrechnet ist, lässt sich nicht gutschreiben (409). In der E-Rechnung des Originals zählen Verrechnungen
 nicht als bezahlt (BT-113). Hinweis: Eine Gutschrift über den vollen Betrag setzt das Original auf `PAID`, obwohl
 kein Geldeingang erfolgt ist (reine Verrechnung); als Obergrenze für Gutschriften gilt der Rechnungsbetrag
 (bei Schlussrechnungen der volle Bruttobetrag, nicht der um Abschläge reduzierte Zahlbetrag).
@@ -341,7 +347,7 @@ Bei Bruttoeingabe enthält die Antwort zusätzlich `grossTargetCents` (Summe der
 
 **Atomarer Aufruf mit Zahlung:** Bei `finalize: true` und `payment.amountCents` wird die Anfrage **vor** der Transaktion mit `400` und `error.code = GROSS_DEVIATION` abgelehnt, wenn die Abweichung nicht 0 ist und der Zahlbetrag nicht dem Bruttozielbetrag (= Zahlbetrag inklusive Rundungsbetrag) entspricht (`assertGrossPayment`, `src/domain/document/price-input.ts:326`). Die Meldung nennt den Zahlbetrag; ohne `payment.amountCents` wird der volle Zahlbetrag gebucht.
 
-In den Antworten tragen Rechnungs- und Angebotszeilen `unitNetPriceMilliCents` (`null` bei ganzem Cent), Rechnungszeilen zusätzlich `servicePeriodStart`/`-End`. Abo-Zeilen tragen `id`, `billing` (`FIXED` | `USAGE`), `usageUnitLabel` und `unitNetPriceMilliCents`; im Request nehmen sie dieselben Felder an (`USAGE` nur für `ITEM`, Menge `0`; bleibt die `id` einer Zeile im `PUT` erhalten, bleibt ihr Verbrauch zugeordnet). Teilgutschrift und Lieferschein rechnen in ganzen Cent.
+In den Antworten tragen Rechnungs- und Angebotszeilen `unitNetPriceMilliCents` (`null` bei ganzem Cent), Rechnungszeilen zusätzlich `servicePeriodStart`/`-End`. Abo-Zeilen tragen `id`, `billing` (`FIXED` | `USAGE`), `usageUnitLabel` und `unitNetPriceMilliCents`; im Request nehmen sie dieselben Felder an (`USAGE` nur für `ITEM`, Menge `0`; bleibt die `id` einer Zeile im `PUT` erhalten, bleibt ihr Verbrauch zugeordnet). Teilgutschrift-Positionen nehmen `unitNetPriceMilliCents` ebenfalls an, der Lieferschein rechnet in ganzen Cent.
 
 ## Verbrauch (`Recurring/{id}/usage`)
 

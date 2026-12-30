@@ -228,7 +228,7 @@ describe("Teilgutschrift erbt den Pflichthinweis des Originals (17a)", () => {
   async function partial(original: { id: string; orgId: string }, notes?: string, taxCategory = "AE") {
     const res = await createPartialCreditNote(
       original.id,
-      { notes, lines: [{ description: "Teilrueckgabe", quantityMilli: 500, unitNetPriceCents: 10000, taxRate: taxCategory === "S" ? 19 : 0, taxCategory }] },
+      { notes, lines: [{ description: "Teilrueckgabe", quantityMilli: 500, unitNetPriceCents: 10000, taxRate: 0, taxCategory }] },
       { orgId: original.orgId, now: NOW },
     );
     return dbInternal.invoice.findUniqueOrThrow({ where: { id: res.creditNote.id }, select: { notes: true } });

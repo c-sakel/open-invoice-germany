@@ -205,3 +205,16 @@ export function applyDocumentAdjustments(
     chargeCentsFixed,
   );
 }
+
+/**
+ * Verteilt einen Beleg-Festbetrag (documentDiscountCents/documentChargeCents) proportional
+ * zum Verhaeltnis von Teilgutschrift-Positionsnetto zu Original-Positionsnetto (Ruling
+ * Fix-Runde 1, Koordinator): `round(amountCents * creditLineTotal / originalLineTotal)`.
+ * Ist `originalLineTotal` 0 (z. B. reine 0%-Rechnung), ist das Ergebnis 0 — es gibt keine
+ * sinnvolle Bezugsgroesse fuer die Aufteilung. Prozentwerte (…Permille) werden davon NICHT
+ * beruehrt und bleiben unveraendert (sie wirken bereits proportional auf die neue Basis).
+ */
+export function proportionalCents(amountCents: number, creditLineTotal: number, originalLineTotal: number): number {
+  if (originalLineTotal === 0) return 0;
+  return roundHalfUp((amountCents * creditLineTotal) / originalLineTotal);
+}

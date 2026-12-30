@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { NotFoundError } from "@/domain/errors";
-import { payableBaseCents, refundablePaidCents } from "./amounts";
+import { payableBaseCents, refundablePaidCents, stornoRefundCents } from "./amounts";
 
 export interface CancelPreview {
   invoiceId: string;
@@ -14,7 +14,7 @@ export interface CancelPreview {
   creditedCents: number;
   /** Tatsaechliche Zahlungen (ohne Verrechnungen mit Teilgutschriften). */
   paidCents: number;
-  /** Zu erstattender Betrag: Zahlungen ohne Verrechnungen. */
+  /** Mit dem Storno zu erstatten: Zahlungen ohne Verrechnungen, ohne den schon per Teilgutschrift erstatteten Teil. */
   refundDueCents: number;
   /** Hoechste laufende Mahnstufe (Name) oder null. */
   dunningLabel: string | null;
@@ -63,7 +63,7 @@ export async function getCancelPreview(invoiceId: string, orgId: string): Promis
     stornoCents,
     creditedCents,
     paidCents,
-    refundDueCents: paidCents,
+    refundDueCents: stornoRefundCents(inv.payments, stornoCents, credits.length > 0),
     dunningLabel,
     fxRateMissing: inv.currency !== "EUR" && inv.fxRateMicros == null,
     cancellable: inv.status !== "DRAFT" && inv.status !== "CANCELLED" && inv.type !== "CREDIT_NOTE",

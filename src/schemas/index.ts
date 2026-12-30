@@ -817,8 +817,15 @@ export const partialCreditSchema = z.object({
         quantityMilli: z.number().int().refine((v) => v !== 0, "Menge darf nicht 0 sein"),
         unit: z.string().default("C62"),
         unitNetPriceCents: z.number().int(),
+        /** Einzelpreis in tausendstel Cent; `unitNetPriceCents` ist dann dessen Rundung. */
+        unitNetPriceMilliCents: z.number().int().nullish(),
+        discountPermille: z.number().int().min(0).max(1000).optional(),
+        discountCents: z.number().int().min(0).optional(),
         taxRate: TaxRate,
-        taxCategory: TaxCategory.default("S"),
+        /** Ohne Angabe die Kategorie, die die Rechnung zu diesem Steuersatz ausweist. */
+        taxCategory: TaxCategory.optional(),
+        /** Position der Rechnung, die gutgeschrieben wird. */
+        sourceLineId: z.string().min(1).max(64).optional(),
       }),
     )
     .min(1),

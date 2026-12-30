@@ -14,6 +14,7 @@ import { linkDocuments } from "@/domain/relations";
 import { createBusinessDocumentWithinTx } from "@/domain/document/create";
 import { createDeliveryNoteWithinTx } from "@/domain/delivery-note/create";
 import { remainingQuantities, assertNoOverDelivery, loadSourceLines, type DeliverySourceType } from "@/domain/delivery-note/quantities";
+import { activeQuoteInvoices, deliveryNotePartials, invoiceLabel } from "@/domain/invoice/quote-billing";
 import { pickTextTemplate } from "@/domain/text-template/pick";
 import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { setQuoteStatusWithinTx, effectiveQuoteStatus } from "@/domain/document/status";
@@ -23,6 +24,7 @@ import { parseOss } from "@/domain/product/oss-snapshot";
 import { convertDocumentSchema, type ConvertDocumentInput, type TaxCategory } from "@/schemas";
 import type { Invoice, Quote, DeliveryNote } from "@/generated/prisma/client";
 import { linePriceFields } from "@/domain/document/lines";
+import { frozenPrintOptionsSchema } from "@/schemas/settings";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -76,6 +78,15 @@ export async function convertDocumentToInvoice(orgId: string, documentId: string
         throw new ConvertError(`Dokument im Status "${eff}" kann nicht in eine Rechnung umgewandelt werden.`);
       }
     }
+
+    // Bereits (teil-)berechnete Leistung nicht ein zweites Mal voll berechnen.
+    const linked = await activeQuoteInvoices(tx, orgId, documentId);
+    if (linked.finals[0]) throw new ConvertError(`Zu ${q.number} besteht bereits die Schlussrechnung ${invoiceLabel(linked.finals[0])}.`);
+    if (linked.downpayments[0]) {
+      throw new ConvertError(`Zu ${q.number} besteht die Abschlagsrechnung ${invoiceLabel(linked.downpayments[0])}. Bitte den Rest ueber die Schlussrechnung abrechnen.`);
+    }
+    const partial = linked.partials[0] ?? (await deliveryNotePartials(tx, orgId, q.lines.map((l) => l.id))).partials[0];
+    if (partial) throw new ConvertError(`Zu ${q.number} besteht die Teilrechnung ${invoiceLabel(partial)}. Bitte den Rest als weitere Teilrechnung abrechnen.`);
 
     // Nicht-ITEM-Zeilen (HEADING/TEXT/SUBTOTAL) gehen nie in Summen/Steuerberechnung ein (§8).
     const itemLines = q.lines.filter((l) => l.lineType === "ITEM");
@@ -194,6 +205,17 @@ export async function convertDocumentToInvoice(orgId: string, documentId: string
 }
 
 /**
+ * Druckoptionen des Angebots fuer die AB. Nach dem Versand sind sie samt aufgeloestem Layout eingefroren; das Layout
+ * entfaellt dann, weil sonst die Layout-Zuordnung der Auftragsbestaetigung nicht mehr greift.
+ */
+function inheritedPrintOptions(src: { status: string; printOptionsJson: string | null }): string | null {
+  if (!src.printOptionsJson || src.status === "DRAFT") return src.printOptionsJson;
+  const parsed = frozenPrintOptionsSchema.safeParse(JSON.parse(src.printOptionsJson));
+  if (!parsed.success) return null;
+  return JSON.stringify({ ...parsed.data, layoutId: undefined, layoutVersionId: undefined });
+}
+
+/**
  * Wandelt ein Angebot in eine Auftragsbestaetigung um: neues Dokument mit kopierten
  * Positionen (createBusinessDocument uebernimmt Nummernkreis, Snapshot und AB-Textvorlage),
  * Relation CONVERTED_TO. Das Angebot wird — sofern noch nicht entschieden — auf ACCEPTED
@@ -260,10 +282,13 @@ async function convertQuoteToOrderConfirmation(orgId: string, fromId: string, op
       { actor, now, inheritedTaxRates: ratesOfLines(src.lines) },
     );
 
+    const printOptionsJson = inheritedPrintOptions(src);
+    if (printOptionsJson) await tx.quote.update({ where: { id: ab.id }, data: { printOptionsJson } });
+
     await linkDocuments(tx, { orgId, fromType: "QUOTE", fromId, toType: "QUOTE", toId: ab.id, relationType: "CONVERTED_TO" });
     await logActivity(tx, { orgId, entityType: "QUOTE", entityId: fromId, type: "CONVERTED", actor, at: now, data: { toOrderConfirmation: ab.id } });
 
-    return ab;
+    return { ...ab, printOptionsJson };
   }));
 }
 

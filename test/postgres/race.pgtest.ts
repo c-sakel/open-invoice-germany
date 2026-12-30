@@ -19,7 +19,8 @@ import { OverDeliveryError } from "@/domain/delivery-note/quantities";
 import { setDeliveryNoteStatus } from "@/domain/document/status";
 import { createDownpaymentInvoice } from "@/domain/invoice/downpayment";
 import { createFinalInvoice } from "@/domain/invoice/final";
-import { createPartialInvoice } from "@/domain/invoice/partial";
+import { createPartialInvoice, PartialInvoiceError } from "@/domain/invoice/partial";
+import { createPartialCreditNote, CreditError } from "@/domain/invoice/credit";
 import { finalizeInvoice } from "@/domain/invoice/finalize";
 import { createDraftInvoice } from "@/domain/invoice/create";
 import { createInvoiceSchema } from "@/schemas";
@@ -207,6 +208,70 @@ describe("Parallele Zugriffe unter PostgreSQL", () => {
     const s = await newScenario();
     const rs = await parallel(() => createPartialInvoice(s.orgId, { sourceType: "QUOTE", sourceId: s.quote.id, mode: "PERCENT", permille: 600 }, { now: s.now }));
     expect(fulfilled(rs), describeFailures(rs)).toHaveLength(1);
+  });
+
+  it("Teilrechnung und Umwandlung desselben Angebots parallel -> genau eine der beiden", async () => {
+    for (let round = 0; round < 5; round++) {
+      const s = await newScenario();
+      const rs = await Promise.allSettled([
+        createPartialInvoice(s.orgId, { sourceType: "QUOTE", sourceId: s.quote.id, mode: "PERCENT", permille: 500 }, { now: s.now }),
+        convertDocumentToInvoice(s.orgId, s.quote.id, { now: s.now }),
+      ]);
+      expect(fulfilled<unknown>(rs), describeFailures(rs)).toHaveLength(1);
+      expect(rejected(rs)[0].reason).toSatisfy((e: unknown) => e instanceof ConvertError || e instanceof PartialInvoiceError);
+      expect(await dbInternal.invoice.count({ where: { orgId: s.orgId } })).toBe(1);
+    }
+  });
+
+  it("Rechnung aus Angebot parallel zur Rechnung aus dessen Lieferschein -> genau eine", async () => {
+    for (let round = 0; round < 5; round++) {
+      const s = await newScenario();
+      const note = await convertDocument(s.orgId, { fromType: "QUOTE", fromId: s.quote.id, toKind: "DELIVERY_NOTE" }, { now: s.now });
+      await setDeliveryNoteStatus(s.orgId, note.id, "DELIVERED", { now: s.now });
+      const noteLine = await dbInternal.deliveryNoteLine.findFirstOrThrow({ where: { deliveryNoteId: note.id } });
+      const rs = await Promise.allSettled([
+        convertDocumentToInvoice(s.orgId, s.quote.id, { now: s.now }),
+        createPartialInvoice(s.orgId, { sourceType: "DELIVERY_NOTE", sourceId: note.id, mode: "POSITIONS", lineIds: [noteLine.id] }, { now: s.now }),
+      ]);
+      expect(fulfilled<unknown>(rs), describeFailures(rs)).toHaveLength(1);
+      expect(rejected(rs)[0].reason).toSatisfy((e: unknown) => e instanceof ConvertError || e instanceof PartialInvoiceError);
+      expect(await dbInternal.invoice.count({ where: { orgId: s.orgId } })).toBe(1);
+    }
+  });
+
+  it("Abschlag festschreiben parallel zur Schlussrechnung -> abgezogen oder abgelehnt, nie beides verloren", async () => {
+    for (let round = 0; round < 5; round++) {
+      const s = await newScenario();
+      const first = await createDownpaymentInvoice(s.orgId, { sourceType: "QUOTE", sourceId: s.quote.id, mode: "PERCENT", permille: 300 }, { now: s.now });
+      await finalizeInvoice(first.id, { now: s.now });
+      const final = await createFinalInvoice(s.orgId, { sourceType: "QUOTE", sourceId: s.quote.id }, { now: s.now });
+      const second = await createDownpaymentInvoice(s.orgId, { sourceType: "QUOTE", sourceId: s.quote.id, mode: "PERCENT", permille: 200 }, { now: s.now });
+      const [down, settle] = await Promise.allSettled([finalizeInvoice(second.id, { now: s.now }), finalizeInvoice(final.id, { now: s.now })]);
+      expect(settle.status, describeFailures([settle])).toBe("fulfilled");
+      const done = await dbInternal.invoice.findFirstOrThrow({ where: { id: final.id } });
+      // Angebot 119,00 EUR brutto: 30 % (35,70) immer, 20 % (23,80) nur, wenn der Abschlag zuerst dran war.
+      expect(done.payableCents).toBe(down.status === "fulfilled" ? 5950 : 8330);
+      const secondAfter = await dbInternal.invoice.findFirstOrThrow({ where: { id: second.id }, select: { status: true } });
+      expect(secondAfter.status).toBe(down.status === "fulfilled" ? "FINALIZED" : "DRAFT");
+    }
+  });
+
+  it("Gutschrift auf einen Abschlag parallel zur Schlussrechnung -> beruecksichtigt oder abgelehnt", async () => {
+    for (let round = 0; round < 5; round++) {
+      const s = await newScenario();
+      const dp = await createDownpaymentInvoice(s.orgId, { sourceType: "QUOTE", sourceId: s.quote.id, mode: "PERCENT", permille: 500 }, { now: s.now });
+      await finalizeInvoice(dp.id, { now: s.now });
+      const final = await createFinalInvoice(s.orgId, { sourceType: "QUOTE", sourceId: s.quote.id }, { now: s.now });
+      const [credit, settle] = await Promise.allSettled([
+        createPartialCreditNote(dp.id, { lines: [{ description: "Nachlass", quantityMilli: 1000, unitNetPriceCents: 1000, taxRate: 19 }] }, { now: s.now, orgId: s.orgId }),
+        finalizeInvoice(final.id, { now: s.now }),
+      ]);
+      expect(settle.status, describeFailures([settle])).toBe("fulfilled");
+      if (credit.status === "rejected") expect(credit.reason).toBeInstanceOf(CreditError);
+      const done = await dbInternal.invoice.findFirstOrThrow({ where: { id: final.id } });
+      // 119,00 - 59,50 = 59,50; mit Gutschrift ueber 11,90 brutto sind es 71,40.
+      expect(done.payableCents).toBe(credit.status === "fulfilled" ? 7140 : 5950);
+    }
   });
 
   it("Zahlung 5x voller Betrag parallel -> genau ein Payment, paidAmountCents = Brutto, PAID", async () => {

@@ -40,7 +40,7 @@ function docSelect(withLines: boolean) {
     correctsInvoiceId: true,
     // Positionen nur im Modus BY_PRODUCT noetig (take 0 -> leere Liste, gleicher Ergebnistyp).
     lines: { select: { lineType: true, lineNetCents: true, ossCategory: true }, take: withLines ? undefined : 0 },
-    finalDeductions: { select: { downpaymentInvoiceId: true } },
+    finalDeductions: { select: { downpaymentInvoiceId: true, netCents: true } },
   } as const;
 }
 
@@ -51,6 +51,8 @@ function loadRows(where: Record<string, unknown>, withLines: boolean) {
 }
 
 function toDoc(row: OssRow): OssDoc {
+  const deductedNetCents = new Map<string, number>();
+  for (const d of row.finalDeductions) deductedNetCents.set(d.downpaymentInvoiceId, (deductedNetCents.get(d.downpaymentInvoiceId) ?? 0) + d.netCents);
   let buyer: OssDoc["buyer"] = null;
   if (row.buyerSnapshotJson) {
     try {
@@ -77,7 +79,8 @@ function toDoc(row: OssRow): OssDoc {
     documentChargeCents: row.documentChargeCents,
     lines: row.lines,
     correctsInvoiceId: row.correctsInvoiceId,
-    deductedDownpaymentIds: [...new Set(row.finalDeductions.map((d) => d.downpaymentInvoiceId))],
+    deductedDownpaymentIds: [...deductedNetCents.keys()],
+    deductedNetCents,
   };
 }
 
