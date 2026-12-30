@@ -937,6 +937,20 @@ const satzMitKomma = () =>
     ],
   });
 
+// Zahlungsmethode mit eigenem Konto (BT-84/BT-86), Kaeufer-Ansprechpartner (BT-56), Faelligkeit ohne
+// Zahlungsbedingungstext (nur BT-9 erfuellt BR-CO-25).
+const eigenesKonto = () =>
+  buildSample({
+    number: "RE-2402-0001",
+    issueDate: new Date("2402-04-10"),
+    dueDate: new Date("2402-05-10"),
+    deliveryDate: new Date("2402-04-05"),
+    noPaymentTerms: true,
+    customer: { ...CUSTOMER, contactName: "Kim Beispiel" },
+    paymentMethod: { code: "TRANSFER", name: "Überweisung", invoiceText: null, untdidCode: "58", bankIban: "DE89370400440532013000", bankBic: "COBADEFFXXX", bankName: "Zweitbank" },
+    lines: [{ description: "Beratung", quantityMilli: 1000, unit: "HUR", unitNetPriceCents: 9500, taxRate: 19, taxCategory: "S" }],
+  });
+
 // Namensraum aller Beispiele. "base" bleibt die reine Bestandsregression.
 const SAMPLES: Record<string, () => EInvoiceData> = {
   base: () => base,
@@ -984,6 +998,7 @@ const SAMPLES: Record<string, () => EInvoiceData> = {
   "brutto-rundung-bt114-storno": bruttoRundungStorno,
   "brutto-gutschrift-ohne-bt114": bruttoGutschriftOhneRundung,
   "brutto-rundung-bt114-teilgutschrift": bruttoRundungTeilgutschrift,
+  "eigenes-konto-ansprechpartner": eigenesKonto,
 };
 
 export const SAMPLE_NAMES = Object.keys(SAMPLES);

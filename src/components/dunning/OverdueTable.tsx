@@ -49,6 +49,7 @@ export function OverdueTable({
           <PaymentForm
             invoiceId={paymentRow.invoiceId}
             openCents={paymentRow.openCents}
+            currency={paymentRow.currency}
             methods={paymentMethods}
             defaultMethod={paymentMethods[0]?.code ?? "TRANSFER"}
           />
@@ -72,7 +73,7 @@ export function OverdueTable({
               ),
             },
             { key: "customer", header: "Kunde", mobile: "meta", cell: (r) => <span className="break-words text-ink-soft">{r.customerName}</span> },
-            { key: "open", header: "Offen", mobile: "amount", cell: (r) => formatCents(r.openCents) },
+            { key: "open", header: "Offen", mobile: "amount", cell: (r) => formatCents(r.openCents, r.currency) },
             {
               key: "due",
               header: "Fällig seit",

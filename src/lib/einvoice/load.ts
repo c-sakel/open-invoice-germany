@@ -106,11 +106,11 @@ function aggregateDeductions(
 }
 
 /**
- * Entwurfsvorschau bei Lastschrift (Methode 59, keine Gutschrift): Zahlungsmethoden- und
- * Lastschrift-Snapshot live bauen (rein, nichts speichern), damit die Vorschau dem spaeteren
- * Beleg entspricht. Andere Methoden bleiben unveraendert.
+ * Entwurfsvorschau bei Lastschrift (Methode 59) oder Methode mit eigener IBAN (keine Gutschrift):
+ * Zahlungsmethoden- und Lastschrift-Snapshot live bauen (rein, nichts speichern), damit die Vorschau
+ * dem spaeteren Beleg entspricht. Andere Methoden bleiben unveraendert.
  */
-async function previewDirectDebit(invoice: {
+async function previewPaymentMethod(invoice: {
   orgId: string;
   type: string;
   paymentMethodId: string | null;
@@ -122,7 +122,8 @@ async function previewDirectDebit(invoice: {
     where: { id: invoice.paymentMethodId, orgId: invoice.orgId },
     select: { code: true, name: true, invoiceText: true, untdidCode: true, bankIban: true, bankBic: true, bankName: true },
   });
-  if (!pm || pm.untdidCode !== DIRECT_DEBIT_CODE) return null;
+  if (!pm || (pm.untdidCode !== DIRECT_DEBIT_CODE && !pm.bankIban)) return null;
+  if (pm.untdidCode !== DIRECT_DEBIT_CODE) return { paymentMethodSnapshotJson: JSON.stringify(pm), directDebitSnapshotJson: null };
   const snap = buildDirectDebitSnapshot(invoice.org, invoice.customer);
   return { paymentMethodSnapshotJson: JSON.stringify(pm), directDebitSnapshotJson: snap ? JSON.stringify(snap) : null };
 }
@@ -159,10 +160,10 @@ export async function loadEInvoiceData(invoiceId: string, orgId?: string) {
   });
   // Nur Entwuerfe rechnen live; festgeschriebene Belege tragen den eingefrorenen Snapshot.
   const draftFx = invoice.status === "DRAFT" && invoice.fxRateMicros == null ? await previewFx(invoice) : null;
-  // Lastschrift-Entwurf: Snapshot live bauen (rein, nichts speichern), damit die Vorschau dem
+  // Entwurf mit Lastschrift oder eigenem Konto: Snapshot live bauen (rein, nichts speichern), damit die Vorschau dem
   // spaeteren Beleg entspricht. Festgeschriebene Belege lesen unveraendert nur ihren Snapshot.
-  const liveDirectDebit =
-    invoice.status === "DRAFT" && invoice.paymentMethodSnapshotJson == null ? await previewDirectDebit(invoice) : null;
+  const livePaymentMethod =
+    invoice.status === "DRAFT" && invoice.paymentMethodSnapshotJson == null ? await previewPaymentMethod(invoice) : null;
   const payLinkUrl = await documentPayLinkUrl(invoice.orgId, invoice, openAmountCents(invoice));
   // § 286 Abs. 3 BGB: festgeschrieben nur der eingefrorene Wert; Entwurf Vorgabe oder Kundentyp + Einstellung.
   const consumerDefaultNotice = resolveConsumerDefaultNotice({
@@ -180,7 +181,7 @@ export async function loadEInvoiceData(invoiceId: string, orgId?: string) {
     consumerDefaultNotice,
     ...draftFx,
     payLinkUrl,
-    ...(liveDirectDebit ?? {}),
+    ...(livePaymentMethod ?? {}),
     paidAmountCents: invoice.paidAmountCents - (offsets._sum.amountCents ?? 0),
     deductions: invoice.type === "FINAL" ? aggregateDeductions(invoice.finalDeductions) : undefined,
     sourceNumber,

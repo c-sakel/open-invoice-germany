@@ -15,27 +15,29 @@ const BUCKETS: { key: keyof Aging; label: string; color: string }[] = [
 ];
 
 /** Alterstruktur der ueberfaelligen Rechnungen als Segmente (Betrag je Altersklasse, Anzahl im Label). */
-export function agingSegments(aging: Aging): StackedSegment[] {
+export function agingSegments(aging: Aging, currency = "EUR"): StackedSegment[] {
   return BUCKETS.map((b) => ({
     key: b.key,
     label: `${b.label} (${aging[b.key].count})`,
     value: aging[b.key].cents,
-    valueLabel: formatCents(aging[b.key].cents),
+    valueLabel: formatCents(aging[b.key].cents, currency),
     color: b.color,
   }));
 }
 
 export function OverviewWidgets({ widgets }: { widgets: DunningOverview["widgets"] }) {
+  const total = formatCents(widgets.openTotalCents, widgets.currency);
+  const others = widgets.otherCurrencies.map((o) => formatCents(o.openTotalCents, o.currency)).join(" · ");
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <Card>
         <Kpi label="Überfällige Rechnungen" value={widgets.overdueCount} />
       </Card>
       <Card>
-        <Kpi label="Offener Gesamtbetrag" value={formatCents(widgets.openTotalCents)} tone={widgets.openTotalCents > 0 ? "stamp" : "default"} />
+        <Kpi label="Offener Gesamtbetrag" value={total} hint={others ? `Dazu: ${others}` : undefined} tone={widgets.openTotalCents > 0 ? "stamp" : "default"} />
       </Card>
       <Card className="sm:col-span-2 lg:col-span-1">
-        <StackedBar title="Alterstruktur" segments={agingSegments(widgets.aging)} totalLabel={formatCents(widgets.openTotalCents)} />
+        <StackedBar title={others ? `Alterstruktur (${widgets.currency})` : "Alterstruktur"} segments={agingSegments(widgets.aging, widgets.currency)} totalLabel={total} />
       </Card>
     </div>
   );

@@ -29,7 +29,7 @@ import { checkBaseRateNotifications } from "@/domain/dunning/base-rate-notify";
 import { checkKuNotifications } from "@/domain/reporting/ku-notify";
 import { pendingSupplements } from "@/domain/accounting/datev/run";
 import { datevStatus } from "@/domain/export/datev/late";
-import { berlinDateKey } from "@/lib/berlin-time";
+import { berlinDateKey, berlinDayStart } from "@/lib/berlin-time";
 import { countMissingReceipts } from "@/domain/accounting/bank/receipts";
 import { RECEIPT_MISSING_NOTIFY_DAYS } from "@/domain/accounting/constants";
 import { checkReportDueNotifications } from "@/domain/accounting/report/vat/due-notify";
@@ -159,7 +159,7 @@ async function processQuoteExpiring(orgId: string, now: Date, enabled: Set<Notif
 
   const windowEnd = new Date(now.getTime() + QUOTE_EXPIRING_WINDOW_DAYS * DAY_MS);
   const candidates = await dbInternal.quote.findMany({
-    where: { orgId, status: { in: ["DRAFT", "SENT"] }, validUntil: { not: null, gte: now, lte: windowEnd } },
+    where: { orgId, status: { in: ["DRAFT", "SENT"] }, validUntil: { not: null, gte: berlinDayStart(now), lte: windowEnd } },
     select: { id: true, number: true, validUntil: true },
   });
 
