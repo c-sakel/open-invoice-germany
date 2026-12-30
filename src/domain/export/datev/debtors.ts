@@ -17,6 +17,15 @@ export async function setCustomerDatevAccount(orgId: string, customerId: string,
   await dbInternal.$transaction((tx) => setCustomerDatevAccountWithinTx(tx, orgId, customerId, account, actor));
 }
 
+/** Steht eine Buchung dieses Kontakts auf dem Sammelkonto schon in einem Stapel aus dem Journal? Dann ist seine Nummer fest. */
+export async function inJournalBatchWithinTx(tx: Tx, orgId: string, customerId: string, systemKey: "RECEIVABLES" | "PAYABLES"): Promise<boolean> {
+  const hit = await tx.journalLine.findFirst({
+    where: { orgId, customerId, ledgerAccount: { systemKey }, entry: { exportItems: { some: { kind: "JOURNAL" } } } },
+    select: { id: true },
+  });
+  return hit !== null;
+}
+
 /** Wie `setCustomerDatevAccount`, in der Transaktion des Aufrufers (nimmt die Organisationssperre selbst). */
 export async function setCustomerDatevAccountWithinTx(tx: Tx, orgId: string, customerId: string, account: number | null, actor: string): Promise<void> {
   if (account !== null && (!Number.isInteger(account) || account < 1)) throw new DatevError("VALIDATION", "Debitorennummer: ganze Zahl ab 1.");
@@ -25,7 +34,7 @@ export async function setCustomerDatevAccountWithinTx(tx: Tx, orgId: string, cus
   if (!customer) throw new DatevError("NOT_FOUND", "Kunde nicht gefunden.");
   if (customer.datevAccount === account) return;
   const used = await tx.datevExportItem.findFirst({ where: { orgId, customerId }, select: { id: true } });
-  if (used) throw new DatevError("DEBTOR_LOCKED", "Die Debitorennummer ist nach dem ersten Export gesperrt.");
+  if (used || (await inJournalBatchWithinTx(tx, orgId, customerId, "RECEIVABLES"))) throw new DatevError("DEBTOR_LOCKED", "Die Debitorennummer ist nach dem ersten Export gesperrt.");
   if (account !== null) {
     const settings = await getDatevSettings(orgId, tx);
     const { debtorMin, debtorMax } = accountRules(settings.accountLength);

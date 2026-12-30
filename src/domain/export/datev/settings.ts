@@ -68,10 +68,10 @@ const DEFAULTS: DatevConfigSettings = {
 /** Kleinstes zulaessiges Sachkonto: 4 Stellen (kuerzere wuerden beim Auffuellen zu einem anderen Konto). */
 export const SACH_MIN = 1000;
 
-/** Kontenbereiche je Sachkontenlaenge: Sachkonten 1000..10^n-1, Personenkonten 10^n..7*10^n-1 (ab 7*10^n Kreditoren). */
-export function accountRules(len: number): { sachMax: number; debtorMin: number; debtorMax: number } {
+/** Kontenbereiche je Sachkontenlaenge: Sachkonten 1000..10^n-1, Debitoren 10^n..7*10^n-1, Kreditoren 7*10^n..10^(n+1)-1. */
+export function accountRules(len: number): { sachMax: number; debtorMin: number; debtorMax: number; creditorMin: number; creditorMax: number } {
   const p = 10 ** len;
-  return { sachMax: p - 1, debtorMin: p, debtorMax: 7 * p - 1 };
+  return { sachMax: p - 1, debtorMin: p, debtorMax: 7 * p - 1, creditorMin: 7 * p, creditorMax: 10 * p - 1 };
 }
 
 type SettingsRow = DatevConfigSettings & { confirmedHash: string | null; confirmedAt: Date | null; confirmedNote: string | null };
@@ -142,7 +142,13 @@ export function assertSettingsAccounts(s: DatevConfigSettings): void {
  * eingestellte Kontenlaenge aufgefuellt werden (Padding mit Nullen rechts), nicht hier in der Zuordnung.
  */
 async function assertAccountLengthChange(tx: Prisma.TransactionClient, orgId: string, length: number): Promise<void> {
-  const { sachMax, debtorMin, debtorMax } = accountRules(length);
+  const { sachMax, debtorMin, debtorMax, creditorMin, creditorMax } = accountRules(length);
+  const outside = { OR: [{ datevCreditorAccount: { lt: creditorMin } }, { datevCreditorAccount: { gt: creditorMax } }] };
+  const collective = await tx.accountingSettings.findUnique({ where: { orgId }, select: { collectiveCreditorAccount: true } });
+  const sammel = collective?.collectiveCreditorAccount ?? null;
+  if ((await tx.customer.count({ where: { orgId, ...outside } })) > 0 || (sammel !== null && (sammel < creditorMin || sammel > creditorMax))) {
+    throw new DatevError("ACCOUNT_OUT_OF_RANGE", `Kontenlaenge ${length}: vergebene Kreditorennummern liegen ausserhalb ${creditorMin}..${creditorMax}.`);
+  }
   const customers = await tx.customer.findMany({
     where: { orgId, datevAccount: { not: null } },
     select: { customerNumber: true, name: true, datevAccount: true },

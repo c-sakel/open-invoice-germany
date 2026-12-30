@@ -139,6 +139,7 @@ export const ACTIVITY_TYPES = {
   DATEV_TEMPLATE_APPLIED: "DATEV: Kontenvorlage uebernommen",
   DATEV_MAPPING_CONFIRMED: "DATEV: Kontenzuordnung bestaetigt",
   DATEV_DEBTOR_ACCOUNT_SET: "DATEV: Debitorennummer geaendert",
+  DATEV_CREDITOR_ACCOUNT_SET: "DATEV: Kreditorennummer geaendert",
   DATEV_EXPORT_CREATED: "DATEV: Export erstellt",
   // Postfach-Abruf (entityType INBOUND_MAIL, entityId = Anlage; Daten ohne Betreff, Absenderadresse und Grundtext).
   INBOUND_MAIL_ACCEPTED: "Postfach-Anlage uebernommen",

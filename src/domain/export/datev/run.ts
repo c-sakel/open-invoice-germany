@@ -6,6 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { dbInternal } from "@/lib/db";
+import { berlinMonthKey } from "@/lib/berlin-time";
 import { lockOrganization } from "@/lib/db-lock";
 import { appendChangeLog } from "@/domain/audit";
 import { logActivity } from "@/domain/activity/log";
@@ -23,6 +24,8 @@ const TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 } as const;
 
 export interface DatevExportView {
   id: string;
+  /** DOCUMENT = bisheriger Export der Ausgangsseite, JOURNAL = Stapel aus dem Journal der Buchhaltung. */
+  source: "DOCUMENT" | "JOURNAL";
   mode: "PERIOD" | "SUPPLEMENT";
   fromMonth: string;
   toMonth: string;
@@ -40,12 +43,13 @@ export interface DatevExportView {
 }
 
 const EXPORT_SELECT = {
-  id: true, mode: true, fromMonth: true, toMonth: true, repeat: true, lineCount: true, itemCount: true, manualCount: true,
+  id: true, source: true, mode: true, fromMonth: true, toMonth: true, repeat: true, lineCount: true, itemCount: true, manualCount: true,
   debtorCount: true, sha256: true, filesJson: true, createdBy: true, createdAt: true,
 } as const;
 
 interface ExportRow {
   id: string;
+  source: string;
   mode: string;
   fromMonth: string;
   toMonth: string;
@@ -70,6 +74,7 @@ function toView(row: ExportRow): DatevExportView {
   }
   return {
     id: row.id,
+    source: row.source === "JOURNAL" ? "JOURNAL" : "DOCUMENT",
     mode: row.mode === "SUPPLEMENT" ? "SUPPLEMENT" : "PERIOD",
     fromMonth: row.fromMonth,
     toMonth: row.toMonth,
@@ -212,9 +217,9 @@ export async function readDatevExportFile(orgId: string, exportId: string): Prom
   return { bytes, filename: `DATEV-Export_${range}${row.mode === "SUPPLEMENT" ? "_Nachtrag" : ""}_${row.id.slice(0, 8)}.zip` };
 }
 
-export async function listDatevExports(orgId: string, page: { limit?: number; offset?: number } = {}): Promise<DatevExportView[]> {
+export async function listDatevExports(orgId: string, page: { limit?: number; offset?: number; source?: DatevExportView["source"] } = {}): Promise<DatevExportView[]> {
   const rows = await dbInternal.datevExport.findMany({
-    where: { orgId },
+    where: { orgId, ...(page.source ? { source: page.source } : {}) },
     select: EXPORT_SELECT,
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: Math.min(Math.max(page.limit ?? 50, 1), 200),
@@ -249,8 +254,9 @@ export async function listDatevExportItems(
   exportId: string,
   page: { limit?: number; offset?: number } = {},
 ): Promise<{ total: number; items: DatevExportItemView[] }> {
-  const owned = await dbInternal.datevExport.findFirst({ where: { id: exportId, orgId }, select: { id: true } });
+  const owned = await dbInternal.datevExport.findFirst({ where: { id: exportId, orgId }, select: { source: true } });
   if (!owned) throw new DatevExportError("NOT_FOUND", "Export nicht gefunden.");
+  if (owned.source === "JOURNAL") return listJournalItems(orgId, exportId, page);
   const where = { orgId, exportId };
   const [total, items] = await Promise.all([
     dbInternal.datevExportItem.count({ where }),
@@ -263,4 +269,34 @@ export async function listDatevExportItems(
     }),
   ]);
   return { total, items };
+}
+
+/** Posten eines Stapels aus dem Journal: je Buchung einer, Schluessel `journal:<Nr>/<Jahr>`. */
+async function listJournalItems(orgId: string, exportId: string, page: { limit?: number; offset?: number }): Promise<{ total: number; items: DatevExportItemView[] }> {
+  const where = { orgId, datevExportId: exportId, kind: "JOURNAL" };
+  const [total, rows] = await Promise.all([
+    dbInternal.journalExportItem.count({ where }),
+    dbInternal.journalExportItem.findMany({
+      where,
+      select: { journalEntry: { select: { seq: true, fiscalYear: true, bookingDate: true, lines: { where: { side: "D" }, select: { amountCents: true } } } } },
+      orderBy: [{ journalEntry: { fiscalYear: "asc" } }, { journalEntry: { seq: "asc" } }],
+      take: Math.min(Math.max(page.limit ?? 200, 1), 1000),
+      skip: Math.max(page.offset ?? 0, 0),
+    }),
+  ]);
+  return {
+    total,
+    items: rows.map(({ journalEntry: e }) => ({
+      itemKey: `journal:${e.seq}/${e.fiscalYear}`,
+      invoiceId: null,
+      paymentId: null,
+      customerId: null,
+      month: berlinMonthKey(e.bookingDate),
+      status: "EXPORTED",
+      lineCount: 0,
+      amountCents: e.lines.reduce((s, l) => s + l.amountCents, 0),
+      reason: null,
+      warning: null,
+    })),
+  };
 }

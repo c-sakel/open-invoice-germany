@@ -31,6 +31,9 @@ export type DatevExportErrorCode =
   | "MISSING_DEBTOR"
   | "AMOUNT_OUT_OF_RANGE"
   | "ACCOUNT_TOO_LONG"
+  | "CHECKS_FAILED"
+  | "REPLACED_BY_JOURNAL"
+  | "RECEIPTS_TOO_LARGE"
   | "NOT_FOUND"
   | "FILE_TAMPERED";
 
@@ -44,6 +47,6 @@ export class DatevExportError extends Error {
   ) {
     super(message);
     this.name = "DatevExportError";
-    this.status = code === "NOT_FOUND" ? 404 : code === "ALREADY_EXPORTED" || code === "NOTHING_TO_EXPORT" ? 409 : code === "FILE_TAMPERED" ? 500 : 422;
+    this.status = code === "NOT_FOUND" ? 404 : code === "ALREADY_EXPORTED" || code === "NOTHING_TO_EXPORT" || code === "REPLACED_BY_JOURNAL" ? 409 : code === "FILE_TAMPERED" ? 500 : 422;
   }
 }
