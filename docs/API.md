@@ -896,7 +896,7 @@ Beträge sind Integer-Cent. Das Journal ist unveränderlich; Korrekturen erschei
 
 | Endpunkt | Zweck |
 |---|---|
-| `GET`/`PUT /api/v1/IncomingInvoice/{id}/allocation` | Kontierung lesen (mit Vorschlag, Sperrgründen) bzw. ersetzen (1 bis 50 Zeilen: Kategorie, Netto, Steuerschlüssel); ein gebuchter Beleg liefert `409` `INCOMING_BOOKED` |
+| `GET`/`PUT /api/v1/IncomingInvoice/{id}/allocation` | Kontierung lesen (mit Vorschlag, dessen Grund `suggestionReason`, üblichem Zahlweg `suggestedPaymentMethod` und Sperrgründen) bzw. ersetzen (1 bis 50 Zeilen: Kategorie, Netto, Steuerschlüssel); ein gebuchter Beleg liefert `409` `INCOMING_BOOKED` |
 | `POST /api/v1/IncomingInvoice/{id}/booking` | buchen: `mode` `OPEN` oder `PAID` (mit Geldkonto), Buchungsdatum; Summenabweichung `ALLOCATION_SUM_MISMATCH`, Fremdwährung `CURRENCY_UNSUPPORTED` |
 | `POST /api/v1/IncomingInvoice/{id}/booking/reverse` | Belegbuchung stornieren (Begründung Pflicht, `PAYMENTS_EXIST` bei aktiven Zahlungen) |
 | `GET`/`POST /api/v1/IncomingInvoice/{id}/payment` | Zahlungen mit offenem Betrag und Skonto-Vorschlag lesen bzw. erfassen (Betrag, Skonto, Zahltag, Geldkonto, `idempotencyKey`); `OVERPAYMENT` bei Überzahlung |

@@ -17,7 +17,7 @@ export interface SupplierContactView {
 
 export interface SupplierSuggestionView extends SupplierContactView {
   vatId: string | null;
-  match: "VAT_ID" | "NAME";
+  match: "VAT_ID" | "IBAN" | "NAME";
 }
 
 interface Props {
@@ -115,7 +115,7 @@ export function IncomingSupplier({ id, editable, contact, suggestions }: Props) 
                     <span className="min-w-0 break-words">
                       {s.name}
                       {s.customerNumber ? <span className="text-ink-soft"> ({s.customerNumber})</span> : null}
-                      <span className="block text-xs text-ink-muted">{s.match === "VAT_ID" ? "gleiche USt-IdNr." : "ähnlicher Name"}</span>
+                      <span className="block text-xs text-ink-muted">{s.match === "VAT_ID" ? "gleiche USt-IdNr." : s.match === "IBAN" ? "gleiche IBAN wie ein früherer Beleg, bitte prüfen" : "ähnlicher Name"}</span>
                     </span>
                     <Button variant="secondary" size="sm" disabled={busy} onClick={() => void assign(s.id)}>
                       Zuordnen

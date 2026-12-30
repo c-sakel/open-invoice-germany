@@ -5,6 +5,8 @@ import { prisma } from "@/lib/db";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { getAccountingSettings } from "@/domain/accounting/settings";
 import { listBankRuleHits, listBankRules } from "@/domain/accounting/bank/rules";
+import { listLearnedSuppliers } from "@/domain/accounting/incoming/supplier-rule";
+import { LearnedSuppliers } from "@/components/accounting/bank/LearnedSuppliers";
 import { SettingsTabs } from "@/components/SettingsTabs";
 import { Card } from "@/components/ui/Card";
 import { defaultTaxCodeFor } from "@/domain/accounting/tax-code/small-business";
@@ -22,6 +24,7 @@ export default async function BankRulesPage() {
   const settings = await getAccountingSettings(org.id);
   const setUp = settings.setupCompletedAt !== null;
   const enabled = setUp && settings.enabled;
+  const learned = setUp ? await listLearnedSuppliers(org.id) : [];
   const [rules, hits, categories] = setUp
     ? await Promise.all([
         listBankRules(org.id, { includeArchived: true }),
@@ -73,6 +76,12 @@ export default async function BankRulesPage() {
           <BankRuleTable rules={rows} categories={categories} enabled={enabled} />
           <Card title="Regel anlegen">
             <BankRuleForm categories={categories.map((c) => ({ ...c, defaultTaxCode: defaultTaxCodeFor(c.defaultTaxCode, org.smallBusiness) }))} initialKey={randomUUID()} enabled={enabled} />
+          </Card>
+          <Card title="Gelernte Vorschläge für Belege">
+            <p className="mb-3 max-w-3xl text-sm text-ink-soft">
+              Für neue Belege schlägt die App vor, was bei den letzten fünf Buchungen desselben Lieferanten am häufigsten war, oder die feste Vorgabe „immer so“ vom Beleg. Gebucht wird nie von selbst. „Vergessen“ ändert keine Buchung.
+            </p>
+            <LearnedSuppliers rows={learned} enabled={enabled} />
           </Card>
           <section aria-label="Trefferprotokoll" className="space-y-2">
             <h2 className="text-[15px] font-semibold">Trefferprotokoll</h2>

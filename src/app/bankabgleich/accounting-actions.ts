@@ -13,6 +13,7 @@ import { isSameOriginHeaders } from "@/lib/http/same-origin";
 import type { AssignableIncomingHit } from "@/domain/accounting/bank/suggest-debit";
 import {
   assignCore,
+  createRuleFromLearnedCore,
   linkReceiptCore,
   loadAssignContextCore,
   searchIncomingCore,
@@ -86,4 +87,15 @@ export async function searchIncomingAction(txId: unknown, query: unknown): Promi
   const g = await guard();
   if (!g) return { ok: false, error: FORBIDDEN };
   return searchIncomingCore(g.orgId, txId, query);
+}
+
+export async function createRuleFromLearnedAction(txId: unknown): Promise<UiResult<{ ruleId: string }>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await createRuleFromLearnedCore(g.orgId, g.actor, txId);
+  if (r.ok) {
+    revalidatePath("/bankabgleich");
+    revalidatePath("/einstellungen/buchhaltung/bankregeln");
+  }
+  return r;
 }

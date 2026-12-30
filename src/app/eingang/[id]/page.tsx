@@ -24,6 +24,8 @@ import { getExtractionStatus } from "@/domain/extraction/status";
 import { IncomingBookingPanel } from "@/components/incoming/IncomingBookingPanel";
 import { IncomingAccountingPayments } from "@/components/incoming/IncomingAccountingPayments";
 import { loadIncomingPanelCore } from "@/components/incoming/incoming-accounting-core";
+import { IncomingLearning } from "@/components/incoming/IncomingLearning";
+import { loadLearningCore } from "@/components/incoming/incoming-learning-core";
 import { IncomingNote } from "@/components/incoming/IncomingNote";
 import { IncomingHistory } from "@/components/incoming/IncomingHistory";
 import { girocodeImages } from "@/components/incoming/girocode-image";
@@ -64,6 +66,7 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
   const runs = extractions.rows.slice(0, 5).map((r) => ({ id: r.id, source: r.source, status: r.status, reason: r.reason, createdAt: r.createdAt.toISOString() }));
   // Kontierung und Buchung nur bei eingeschalteter Buchhaltung.
   const accounting = await loadIncomingPanelCore(org.id, id);
+  const learning = accounting ? await loadLearningCore(org.id, id) : null;
   const isBooked = accounting?.view.booking != null;
   const position = { id: detail.id, receivedAt: new Date(detail.receivedAt ?? 0) };
   const [neighbors, nextOpen] = await Promise.all([incomingNeighbors(org.id, position), accounting ? nextOpenIncoming(org.id, position) : null]);
@@ -189,6 +192,11 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
               <p role="note" className="text-sm text-ink-muted">
                 Der Beleg ist gebucht: Lieferanten-Zuordnung, Belegtyp und Angaben zum Beleg sind erst nach dem Storno der Buchung änderbar.
               </p>
+            ) : null}
+            {learning ? (
+              <IncomingFold title="Vorschläge für diesen Lieferanten" summary={learning.pinned !== null ? "Vorgabe" : learning.bookings > 0 ? "gelernt" : "noch nichts gelernt"}>
+                <IncomingLearning id={detail.id} learning={learning} />
+              </IncomingFold>
             ) : null}
             {header && !needsHeader ? (
               <IncomingFold title="Angaben zum Beleg" summary={manual ? "von Hand erfasst" : "nicht erfasst"}>

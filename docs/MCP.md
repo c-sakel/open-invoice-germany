@@ -101,7 +101,7 @@ Die Tools sind in `src/mcp/server.ts` über Bereichsmodule unter `src/mcp/tools/
 | `list_ledger_accounts` | Sachkonten nach Kontonummer (Filter `kind`, `includeArchived`) | „Welche Erlöskonten gibt es?" |
 | `list_booking_categories` | Buchungskategorien (Richtung, Konto, Steuerschlüssel, abzugsfähiger Anteil) | „Welche Buchungskategorien gibt es?" |
 | `list_posting_tasks` | Buchungsaufgaben (Rechnung/Zahlung zu Journal) mit Statusfilter; blockierte tragen Grundcode und festen Grundtext | „Welche Buchungsaufgaben sind blockiert?" |
-| `get_incoming_accounting` | Kontierung, Kontierungsvorschlag, Buchung, Zahlungen mit offenem Betrag, Skonto-Vorschlag und Sperrgründe einer Eingangsrechnung lesen | „Wie ist die Eingangsrechnung von Müller kontiert?" |
+| `get_incoming_accounting` | Kontierung, Kontierungsvorschlag mit Grund (`suggestionReason`) und üblichem Zahlweg (`suggestedPaymentMethod`), Buchung, Zahlungen mit offenem Betrag, Skonto-Vorschlag und Sperrgründe einer Eingangsrechnung lesen | „Wie ist die Eingangsrechnung von Müller kontiert?" |
 | `save_incoming_allocation` | Kontierung einer Eingangsrechnung speichern (1 bis 50 Zeilen mit Kategorie, Netto, Steuerschlüssel); ein gebuchter Beleg ist gesperrt | „Kontiere die Rechnung auf Büromaterial, 100 Euro netto, 19 %." |
 | `book_incoming_invoice` | Kontierte Eingangsrechnung buchen (`mode` OPEN oder PAID, bei PAID mit Geldkonto) | „Buche die Eingangsrechnung als offen." |
 | `reverse_incoming_booking` | Belegbuchung per Gegenbuchung stornieren (Begründung Pflicht, nicht mit aktiven Zahlungen) | „Storniere die Buchung der Eingangsrechnung, falsch kontiert." |

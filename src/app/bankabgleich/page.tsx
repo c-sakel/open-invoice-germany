@@ -46,7 +46,7 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
     origin: originById.get(r.importId),
     kind: extras.kinds.get(r.id) ?? ("REGULAR" as const),
     ...(catalog.enabled
-      ? { debitSuggestions: extras.debit.get(r.id) ?? [], ruleSuggestion: extras.rules.get(r.id) ?? null, assignments: extras.assignments.get(r.id) ?? [] }
+      ? { debitSuggestions: extras.debit.get(r.id) ?? [], ruleSuggestion: extras.rules.get(r.id) ?? null, learnedSuggestion: extras.learned.get(r.id) ?? null, assignments: extras.assignments.get(r.id) ?? [] }
       : {}),
   }));
   const fetchSettings = await loadBankFetchSettings(org.id);

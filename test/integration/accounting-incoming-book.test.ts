@@ -370,7 +370,7 @@ describe("Buchung stornieren", () => {
 describe("Vorschlag, Rollback, Kette", () => {
   it("Vorschlag wird nur gelesen; Lieferantenhistorie vor Bruttozeile", async () => {
     const supplier = await mkSupplier(orgId, "Historie Muster KG");
-    const id = await invoice({ supplierContactId: supplier, grossCents: 11900 });
+    const id = await invoice({ supplierContactId: supplier, supplierName: "Historie Muster KG", grossCents: 11900 });
     const logsBefore = await dbInternal.changeLog.count({ where: { orgId } });
     const view = await getIncomingAccounting(orgId, id);
     expect(view.suggestion).toEqual([{ categoryKey: "SONSTIGER_AUFWAND", netCents: 10000, taxCode: "VST19", taxCents: 1900, source: "SUGGESTION" }]);
