@@ -124,6 +124,8 @@ curl -s -X POST "$BASE/api/v1/Invoice" \
 
 Antwort enthält `data.id` (Rechnung, Status `DRAFT`, noch keine Rechnungsnummer).
 
+**Steuersatz (`taxRate`):** Prozentzahl von 0 bis 100 mit höchstens 2 Nachkommastellen, z. B. `19` oder `25.5` (`25.50` ist gleichwertig, `25.555` ergibt `400`). Der Satz muss freigegeben sein (`documents.taxRates`, sonst `409`). Die Steuer wird je Satz kaufmännisch auf den Cent gerundet: Netto 1999 zu 25.5 ergibt `taxTotalCents` 510 und `grossTotalCents` 2509. Alle `…Cents`-Felder bleiben ganze Zahlen.
+
 **Kunden im Ausland (Webshop-Anbindung):** Das Steuerschema (`taxScheme`) muss gesetzt werden; fehlt `lines[].taxCategory`, wird sie aus dem Schema abgeleitet (z. B. `NICHT_STEUERBAR` → `O`, `AUSFUHR` → `G`, `IG_LIEFERUNG` → `K`). Eine ausdrücklich gesetzte Kategorie bleibt unverändert. Bei einem Teil-Update ohne `taxScheme` wird gegen das gespeicherte Schema des Belegs abgeleitet.
 
 | Fall | `taxScheme` | `lines[].taxCategory` / `taxRate` | Hinweis |
@@ -578,7 +580,7 @@ Proforma haben keinen eigenen `print-options`-Endpunkt.
 
 `GET`/`PATCH /api/v1/Settings` (Scope `admin`) bündelt vier Fragmente unter je
 einem Schlüssel: `documents` (u. a. `taxRates` — die org-eigene Liste
-freigegebener Steuersätze, 1–10 ganze Prozentwerte 0–100, Default `[19, 7, 0]`),
+freigegebener Steuersätze, 1–30 Prozentwerte 0–100 mit höchstens 2 Nachkommastellen, Default `[19, 7, 0]`),
 `branding` (u. a. `appName`/`appShortName`/`faviconPath`/
 `appLogoPath` — Marke/White-Label; `appName`/`appShortName` sind per
 `PATCH` schreibbar, `faviconPath`/`appLogoPath` nur lesbar — Datei-Upload läuft

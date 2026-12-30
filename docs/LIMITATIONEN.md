@@ -174,7 +174,8 @@ Datumsangaben zu Altbelegen beziehen sich auf den Programmstand; maßgeblich ist
 - **Guards und verschachtelte Schreibzugriffe:** Die Guards in `src/lib/db.ts` (Prisma-Query-Extensions) greifen nur bei Top-Level-Aufrufen; verschachtelte Schreibzugriffe (z. B. `layoutDesign.update({ data: { versions: { update } } })`) werden nicht abgefangen. Die Domain-Services nutzen keine verschachtelten Schreibzugriffe auf geschützte Modelle; das gilt projektweit wie bei den bestehenden GoBD-Guards.
 
 ## Marke & Steuersätze
-- **Steuersätze sind auf ganze Prozentwerte 0–100 beschränkt; Dezimalsätze (z. B. 5,5 % FR) sind nicht abbildbar, weil alle `taxRate`-Spalten `Int` sind.**
+- **Steuersätze haben höchstens 2 Nachkommastellen** (0–100, z. B. 25,5 % Finnland); mehr Stellen werden abgelehnt, nicht gerundet. Eine Organisation gibt höchstens 30 Sätze frei.
+- **Andere Sätze als 19 % und 7 % bucht die Buchhaltung nicht selbst:** Umsätze zu ausländischen Sätzen (z. B. 25,5 %) erscheinen unter „Buchungen klären“ und sind von Hand zu buchen. Für den DATEV-Export lässt sich dem Satz ein Konto zuordnen.
 - **Kundenspezifische Steuersätze gibt es nicht — die Liste gilt org-weit.**
 - **Das Favicon muss ein quadratisches PNG sein; SVG ist bewusst nicht erlaubt (same-origin ausgeliefertes SVG ist ein XSS-Vektor).**
 - **Die AGPL-Herkunftszeile ist nicht abschaltbar.**

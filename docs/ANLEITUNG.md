@@ -253,7 +253,7 @@ Spalten Produkte:
 | Artikelnummer | nein | Text, je Organisation eindeutig |
 | Beschreibung | nein | Text |
 | Einheit | nein | Einheit wie in der App, z. B. `Std` |
-| Steuersatz (%) | nein | Ganzzahl 0–100, muss freigegeben sein |
+| Steuersatz (%) | nein | 0–100, höchstens 2 Nachkommastellen, z. B. `19` oder `25,5`; muss freigegeben sein |
 | Steuerkategorie | nein | `S` (Standard), bei den übrigen Kategorien 0 % |
 | Differenzbesteuerung | nein | `ja` / `nein` |
 | OSS-Kategorie | nein | wie im Produktformular |
@@ -660,7 +660,8 @@ White-Label für deine Instanz — unabhängig vom Briefpapier (Abschnitt 6, das
 
 ### Steuersätze (`Einstellungen → Belege`)
 Die Liste der für neue Beleg-Positionen wählbaren Umsatzsteuersätze ist **je Organisation** konfigurierbar:
-- **1 bis 10 Einträge**, jeweils eine **ganze Zahl zwischen 0 und 100** (Prozent). Vorgabe bei einer neuen Organisation: **19, 7, 0**.
+- **1 bis 30 Einträge**, jeweils **0 bis 100 Prozent mit höchstens 2 Nachkommastellen**, z. B. `25,5` für Finnland oder `8,1` für die Schweiz (Komma oder Punkt). Vorgabe bei einer neuen Organisation: **19, 7, 0**.
+- Die Steuer wird je Satz kaufmännisch auf den Cent gerundet: 19,99 € netto zu 25,5 % ergeben 5,10 € Steuer und 25,09 € brutto. Auf dem Beleg steht „25,5 %" (englisch „25.5%").
 - Ein Satz lässt sich **nicht** entfernen, solange nur noch ein einziger übrig bliebe (mindestens ein Satz ist immer nötig).
 - **Bereits ausgestellte Belege behalten ihren Satz**, auch wenn er später aus der Liste entfernt wird (GoBD, § 51) — Editor, Produktformular und Abo-Formular zeigen einen solchen Satz auf einem bestehenden Entwurf/Datensatz zusätzlich als „**19 % (nicht mehr zulässig)**" in der Auswahl an, damit er beim Speichern nicht verloren geht, aber niemand ihn neu auswählen kann.
 - **Teilgutschrift** (`/rechnungen/[id]/teilgutschrift`): die Auswahl bietet zusätzlich zur Org-Liste jeden auf der Original-Rechnung tatsächlich verwendeten Satz als „**geerbt**" an, auch wenn er nicht mehr in der Org-Liste steht — eine Teilgutschrift muss immer zum selben Satz möglich sein wie die Original-Position.
