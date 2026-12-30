@@ -68,6 +68,7 @@ import { bookedIncomingFixture, grossOf, mkIncoming, mkSupplier, systemAccount }
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { assignBankTransaction, undoBankAssignment } from "@/domain/accounting/bank/assign";
+import { createNotification } from "@/domain/notifications/create";
 import { archiveBankRule, createBankRule, setRuleAutoBook, updateBankRule } from "@/domain/accounting/bank/rules";
 import { runAutoBook } from "@/domain/accounting/bank/rule-run";
 import { createCashBook } from "@/domain/accounting/cash/book";
@@ -1739,5 +1740,16 @@ describe("Anlagen, AfA-Lauf, Meldungen, 10-Tage-Entscheidung und Wertabgabe unte
     expect(new Set(fulfilled(many).map((r) => r.value.id)).size).toBe(N);
     expect(await dbInternal.journalEntry.count({ where: { orgId: o.orgId, origin: "MANUAL" } })).toBe(3 + N);
     await expectCleanJournal(o.orgId);
+  });
+});
+
+describe("Benachrichtigungen: gleicher Schluessel", () => {
+  it("parallel genau eine Meldung, danach kein abgelehnter Anlegeversuch mehr", async () => {
+    const org = await dbInternal.organization.create({ data: { legalName: "Race Meldungen", addressLine1: "A", postalCode: "1", city: "A" } });
+    const input = { orgId: org.id, type: "INVOICE_OVERDUE" as const, title: "Probe", dedupeKey: "race" };
+    const rs = await Promise.all(Array.from({ length: 5 }, () => createNotification(input)));
+    expect(rs.filter((r) => r !== null)).toHaveLength(1);
+    expect(await createNotification(input)).toBeNull();
+    expect(await dbInternal.notification.count({ where: { orgId: org.id } })).toBe(1);
   });
 });
