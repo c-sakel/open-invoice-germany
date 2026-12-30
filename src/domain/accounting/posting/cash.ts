@@ -22,7 +22,7 @@ export interface CashEntryInput {
   /** Geldkonto der Kasse (Kontonummer). */
   cashAccount: number;
   accounts: readonly ManualAccount[];
-  /** Kleinunternehmer (§ 19 UStG): § 13b/ig. Erwerb ohne Vorsteuerabzug. */
+  /** Kleinunternehmer (§ 19 UStG): nie Vorsteuerabzug. */
   smallBusiness?: boolean;
   cashEntryId: string;
   text: string;

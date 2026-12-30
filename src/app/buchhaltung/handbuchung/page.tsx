@@ -4,6 +4,7 @@ import { getActiveOrg } from "@/lib/org";
 import { prisma } from "@/lib/db";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { getAccountingSettings } from "@/domain/accounting/settings";
+import { defaultTaxCodeFor } from "@/domain/accounting/tax-code/small-business";
 import { ManualEntryForm } from "@/components/accounting/ManualEntryForm";
 import { ACCOUNTING_DISCLAIMER } from "@/components/accounting/accounting-ui";
 
@@ -41,7 +42,7 @@ export default async function ManualEntryPage() {
           </Link>
         </p>
       ) : (
-        <ManualEntryForm categories={categories} accounts={accounts} today={berlinDateKey(new Date())} initialKey={randomUUID()} enabled={enabled} />
+        <ManualEntryForm categories={categories.map((c) => ({ ...c, defaultTaxCode: defaultTaxCodeFor(c.defaultTaxCode, org.smallBusiness) }))} accounts={accounts} today={berlinDateKey(new Date())} initialKey={randomUUID()} enabled={enabled} />
       )}
     </div>
   );

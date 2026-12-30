@@ -33,7 +33,7 @@ import { allocationBlockers, effectiveHeader, INCOMING_DOC_SELECT, INCOMING_ENTI
 import { cleanActor, parseOrValidation, resolveNow, type WriteOptions } from "../incoming/allocation";
 import { planDay } from "../posting/bank";
 import { planCashEntry } from "../posting/cash";
-import { effectiveTaxCode, loadCategoryContext } from "../bank/targets/category";
+import { effectiveTaxCode, loadCategoryContext, sameTaxCode } from "../bank/targets/category";
 import { assertAccountingEnabledWithinTx, loadCashBookWithinTx, type CashBookRef } from "./book";
 import { assetHintForEntryWithinTx } from "../asset/read";
 import type { AssetHint } from "../posting/asset";
@@ -127,7 +127,7 @@ export interface BookedCashEntry {
 
 /** Bucht einen Kategorie-/Differenz-Eintrag: Plan, Bestandsprüfung, Journal, Nummer, Eintrag, ChangeLog. */
 export async function bookCashEntryWithinTx(tx: Tx, p: BookCashEntryParams): Promise<BookedCashEntry> {
-  const { categories, accounts, smallBusiness } = await loadCategoryContext(tx, p.orgId);
+  const { categories, accounts, smallBusiness } = await loadCategoryContext(tx, p.orgId, planDay(p.day));
   const found = categories.find((c) => c.key === p.categoryKey);
   // Eine Kassendifferenz ist nicht steuerbar: nie Steuerschlüssel, nie Kennzahl, unabhängig vom Standard der Kategorie.
   const category = p.kind === "COUNT_DIFF" && found !== undefined ? { ...found, defaultTaxCode: null } : found;
@@ -293,8 +293,7 @@ export async function addCashEntry(orgId: string, raw: unknown, actor: string, o
 
       const existing = await tx.cashEntry.findFirst({ where: { id, orgId }, select: ENTRY_SELECT });
       if (existing) {
-        const { categories } = await loadCategoryContext(tx, orgId);
-        const category = categories.find((c) => c.key === input.categoryKey);
+        const context = await loadCategoryContext(tx, orgId, planDay(input.date));
         const same =
           existing.cashBookId === book.id &&
           existing.kind === "CATEGORY" &&
@@ -303,7 +302,7 @@ export async function addCashEntry(orgId: string, raw: unknown, actor: string, o
           existing.amountCents === input.amountCents &&
           existing.categoryKey === input.categoryKey &&
           existing.text === input.text &&
-          existing.taxCode === effectiveTaxCode(category, input.taxCode) &&
+          sameTaxCode(context, input.categoryKey, input.taxCode, existing.taxCode) &&
           (existing.journalEntry.incomingBooked?.id ?? null) === (input.receiptId ?? null);
         if (!same) throw new AccountingError("IDEMPOTENCY_CONFLICT");
         return withAssetHint(tx, orgId, toResult(existing, existing.journalEntry.incomingBooked?.id ?? null, true));
@@ -313,7 +312,7 @@ export async function addCashEntry(orgId: string, raw: unknown, actor: string, o
       assertNotFuture(input.date, now);
       if (input.receiptId !== undefined) {
         // Steuerschlüssel, mit dem der Eintrag gebucht würde (Eingabe oder Standard der Kategorie): Eigenbeleg nie mit Vorsteuer.
-        const { categories } = await loadCategoryContext(tx, orgId);
+        const { categories } = await loadCategoryContext(tx, orgId, planDay(input.date));
         const taxCode = effectiveTaxCode(categories.find((c) => c.key === input.categoryKey), input.taxCode);
         await assertReceiptLinkableWithinTx(tx, orgId, input.receiptId, input.direction, input.amountCents, { taxCode });
       }

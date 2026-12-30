@@ -10,6 +10,7 @@ import { getAccountingSettings } from "@/domain/accounting/settings";
 import { listCashBook, listCashBooks } from "@/domain/accounting/cash/read";
 import { listCashReceiptOptions } from "@/domain/accounting/cash/receipt-options";
 import { CashBookTable, type CashRowDto } from "@/components/accounting/cash/CashBookTable";
+import { defaultTaxCodeFor } from "@/domain/accounting/tax-code/small-business";
 import { CashEntryForm } from "@/components/accounting/cash/CashEntryForm";
 import { CashCountDialog } from "@/components/accounting/cash/CashCountDialog";
 import { Card } from "@/components/ui/Card";
@@ -81,7 +82,9 @@ export default async function CashBookPage({ params, searchParams }: { params: P
       where: { orgId: org.id, archived: false, ledgerAccountId: { not: null } },
       select: { key: true, name: true, direction: true, defaultTaxCode: true },
     })
-  ).sort((a, b) => a.name.localeCompare(b.name, "de"));
+  )
+    .map((c) => ({ ...c, defaultTaxCode: defaultTaxCodeFor(c.defaultTaxCode, org.smallBusiness) }))
+    .sort((a, b) => a.name.localeCompare(b.name, "de"));
   const receipts = (await listCashReceiptOptions(org.id)).map((r) => ({
     id: r.id,
     label: `${r.number ?? "ohne Nummer"}${r.supplierName ? `, ${r.supplierName}` : ""} (${formatCents(r.grossCents)})`,

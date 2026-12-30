@@ -15,6 +15,8 @@
  *   voller Höhe, dazu Haben Umsatzsteuer (Basis-Kz und Bemessungsgrundlage) und Soll Vorsteuer gleich hoch; der Abzug
  *   verlangt keine ordnungsgemäße Rechnung (§ 15 Abs. 1 Satz 1 Nr. 3 und 4 UStG). Kleinunternehmer: Soll-Seite auf dem
  *   Kategoriekonto statt Vorsteuer (kein Abzug), wie beim Eingangsbeleg.
+ * - Kleinunternehmer: Vorsteuer 19/7 % als Standard der Kategorie entfällt (NO_VST, Brutto in den Aufwand), ausdrücklich
+ *   angegeben -> `SMALL_BUSINESS_INPUT_TAX`.
  * - Einfuhrumsatzsteuer: Betrag aus dem Zollbescheid, nur über den Eingangsbeleg (`IMPORT_VAT_VIA_RECEIPT`).
  * - Privat (`PRIVATENTNAHME`: D Entnahmekonto, C Geld; `PRIVATEINLAGE`: D Geld, C Einlagekonto), Umbuchung und Steuerzahlung:
  *   ohne Steuerschlüssel; ein angegebener Schlüssel -> VALIDATION, der Standardschlüssel der Kategorie entfällt.
@@ -32,6 +34,7 @@ import { mulDivRoundHalfUp } from "@/lib/money";
 import { berlinMidnight } from "@/lib/berlin-time";
 import type { CategoryDirection, LedgerKind, ManualEntryInput } from "@/schemas/accounting";
 import { journalText, type Taxation } from "./journal-common";
+import { assertInputTaxAllowed, defaultTaxCodeFor } from "@/domain/accounting/tax-code/small-business";
 import { isTaxSystemKey } from "./kz";
 
 export interface ManualCategory {
@@ -59,7 +62,7 @@ export interface ManualContext {
    * Umsatzsteuer ist bei Soll und Ist sofort fällig (siehe Kopfkommentar). Für Aufrufer und Prüfung mitgeführt.
    */
   taxation: Taxation;
-  /** Kleinunternehmer (§ 19 UStG): § 13b/ig. Erwerb ohne Vorsteuerabzug. */
+  /** Kleinunternehmer (§ 19 UStG): nie Vorsteuerabzug. */
   smallBusiness?: boolean;
 }
 
@@ -159,23 +162,24 @@ export interface CategoryPlanOptions {
    * (ASSET) ist seit Plan 24d D8 Ziel, wie jede Ausgabe nur in Richtung OUT und mit Vorsteuer wie EXPENSE.
    */
   bankRules?: boolean;
-  /** Kleinunternehmer (§ 19 UStG): § 13b/ig. Erwerb ohne Vorsteuerabzug. */
+  /** Kleinunternehmer (§ 19 UStG): nie Vorsteuerabzug. */
   smallBusiness?: boolean;
 }
 
 /** Steuerschlüssel: muss zur Richtung passen; EUSt nur über den Eingangsbeleg. */
-function resolveTaxCode(input: CategoryPlanInput, category: ManualCategory): TaxCode | null {
+function resolveTaxCode(input: CategoryPlanInput, category: ManualCategory, smallBusiness: boolean): TaxCode | null {
   if (withoutTax(category.direction)) {
     if (input.taxCode !== undefined) fail("VALIDATION");
     return null;
   }
-  const value = input.taxCode ?? category.defaultTaxCode;
+  const value = input.taxCode ?? defaultTaxCodeFor(category.defaultTaxCode, smallBusiness);
   if (value === null || value === undefined) return null;
   const code = taxCodeByValue(value);
   if (code === null) fail("VALIDATION");
   if (code.side !== (input.flow === "OUT" ? "IN" : "OUT")) fail("VALIDATION");
   // Betrag aus dem Zollbescheid (EUSt), nicht aus dem gezahlten Betrag ableitbar: nur über den Eingangsbeleg.
   if (code.directAmount) fail("IMPORT_VAT_VIA_RECEIPT");
+  assertInputTaxAllowed(code.code, smallBusiness);
   return code;
 }
 
@@ -229,7 +233,7 @@ export function planCategoryLines(input: CategoryPlanInput, accounts: readonly M
   const money = moneyAccount(accounts, input.moneyAccountNumber);
   if (money === categoryAccount.number) fail("VALIDATION");
 
-  const code = resolveTaxCode(input, category);
+  const code = resolveTaxCode(input, category, options.smallBusiness === true);
   const gross = input.grossCents;
   const rate = code?.rateBasisPoints ?? 0;
   if (code !== null && code.counterAccountKey !== null) return selfAssessedLines(code, code.counterAccountKey, category, categoryAccount.number, money, gross, accounts, options.smallBusiness === true);
@@ -322,11 +326,11 @@ export function planManualEntry(input: ManualEntryInput, ctx: ManualContext): Jo
  * Archiviert, ohne Konto oder Steuerkonto -> CATEGORY_UNUSABLE; Richtung passt nicht (z. B. Anlagenkauf als Einnahme)
  * -> BANK_DIRECTION_MISMATCH.
  */
-export function assertCategoryUsableForFlow(category: ManualCategory | undefined, accounts: readonly ManualAccount[], flow: "IN" | "OUT", taxCode?: string | null): void {
+export function assertCategoryUsableForFlow(category: ManualCategory | undefined, accounts: readonly ManualAccount[], flow: "IN" | "OUT", taxCode?: string | null, smallBusiness = false): void {
   if (!category || category.archived || category.accountNumber === null) fail("CATEGORY_UNUSABLE");
   const account = accounts.find((a) => a.number === category.accountNumber);
   if (!account || account.archived || isTaxSystemKey(account.systemKey)) fail("CATEGORY_UNUSABLE");
   if (!flowAllowed(category, account, flow) || !bankFlowAllowed(category, flow)) fail("BANK_DIRECTION_MISMATCH");
   // Steuerschlüssel (z. B. aus einer Regel): bekannt, passend zur Richtung, für die Kategorie zulässig (sonst VALIDATION).
-  resolveTaxCode({ category, flow, grossCents: 1, moneyAccountNumber: 0, taxCode: taxCode ?? undefined }, category);
+  resolveTaxCode({ category, flow, grossCents: 1, moneyAccountNumber: 0, taxCode: taxCode ?? undefined }, category, smallBusiness);
 }

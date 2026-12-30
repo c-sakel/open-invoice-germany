@@ -47,9 +47,9 @@ export interface BankCategoryEntryInput {
   /** Geldkonto des Bankkontos (Kontonummer). */
   moneyAccount: number;
   accounts: readonly ManualAccount[];
-  /** Mitgeführt für Aufrufer und Prüfung; ohne Einfluss auf die Zeilen (Einnahme ist sofort fällig). */
-  /** Kleinunternehmer (§ 19 UStG): § 13b/ig. Erwerb ohne Vorsteuerabzug. */
+  /** Kleinunternehmer (§ 19 UStG): nie Vorsteuerabzug. */
   smallBusiness?: boolean;
+  /** Mitgeführt für Aufrufer und Prüfung; ohne Einfluss auf die Zeilen (Einnahme ist sofort fällig). */
   taxation: Taxation;
   assignmentId: string;
   text: string;
@@ -66,9 +66,9 @@ function requireId(id: string): string {
 }
 
 /** Kann die Kategorie für diese Richtung gebucht werden? (Regeln, Vorabprüfung ohne Zeilen.) */
-export function bankCategoryUsable(category: ManualCategory | undefined, accounts: readonly ManualAccount[], direction: BankDirection, taxCode?: string | null): boolean {
+export function bankCategoryUsable(category: ManualCategory | undefined, accounts: readonly ManualAccount[], direction: BankDirection, taxCode?: string | null, smallBusiness = false): boolean {
   try {
-    assertCategoryUsableForFlow(category, accounts, flowOfDirection(direction), taxCode);
+    assertCategoryUsableForFlow(category, accounts, flowOfDirection(direction), taxCode, smallBusiness);
     return true;
   } catch (e) {
     if (e instanceof AccountingError) return false;

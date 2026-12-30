@@ -114,7 +114,7 @@ export async function getBankTransactionAccounting(orgId: string, txId: string):
       select: { id: true, kind: true, invoiceId: true, paymentId: true, amountCents: true, confirmedAt: true, invoice: { select: { number: true } } },
     }),
     iban.length === 0 ? Promise.resolve(null) : dbInternal.ledgerAccount.findFirst({ where: { orgId, iban, archived: false }, select: { number: true, name: true } }),
-    loadCategoryContext(dbInternal, orgId),
+    loadCategoryContext(dbInternal, orgId, t.bookingDate),
   ]);
 
   const direction: BankDirection | null = t.direction === "DBIT" || t.direction === "CRDT" ? t.direction : null;
@@ -122,7 +122,7 @@ export async function getBankTransactionAccounting(orgId: string, txId: string):
     direction === null
       ? []
       : ctx.categories
-          .filter((c) => (t.kind !== "OWN_RETURN" || c.direction === "TRANSFER") && bankCategoryUsable(c, ctx.accounts, direction))
+          .filter((c) => (t.kind !== "OWN_RETURN" || c.direction === "TRANSFER") && bankCategoryUsable(c, ctx.accounts, direction, null, ctx.smallBusiness))
           .map((c) => ({ key: c.key, name: c.name, direction: c.direction, defaultTaxCode: c.defaultTaxCode, receiptRequired: c.receiptRequired }));
 
   return {

@@ -20,11 +20,12 @@ import { NotFoundError } from "@/domain/errors";
 import { normalizeIban } from "@/lib/iban";
 import { AccountingError } from "../../errors";
 import { reverseJournalEntryWithinTx, writeJournalEntryWithinTx } from "../../journal/write";
-import { planBankCategoryEntry } from "../../posting/bank";
+import { planBankCategoryEntry, planDay } from "../../posting/bank";
 import type { ManualAccount, ManualCategory } from "../../posting/manual";
 import { resolveBankMoneyAccount } from "../money-accounts";
 import { lockRows } from "@/lib/db-lock";
 import { releaseReceiptsWithinTx } from "../../cash/entry";
+import { defaultTaxCodeFor, smallBusinessOn } from "../../tax-code/small-business";
 import type { AssignmentRow, TargetHandler, Tx } from "../assign-targets";
 import { assetHintForEntryWithinTx } from "../../asset/read";
 import type { AssetHint } from "../../posting/asset";
@@ -39,20 +40,20 @@ export interface BankCategoryRef extends ManualCategory {
 export interface CategoryContext {
   categories: BankCategoryRef[];
   accounts: ManualAccount[];
-  /** Kleinunternehmer (§ 19 UStG, aktuelle Stammdaten): § 13b/ig. Erwerb ohne Vorsteuerabzug. */
+  /** Kleinunternehmer (§ 19 UStG) im Jahr des Buchungstags: nie Vorsteuerabzug, Standardschlüssel ohne Vorsteuer. */
   smallBusiness: boolean;
 }
 
-/** Kategorien (mit Name und Belegpflicht) und Kontenplan der Firma. */
-export async function loadCategoryContext(tx: Tx, orgId: string): Promise<CategoryContext> {
-  const [cats, accs, org] = await Promise.all([
+/** Kategorien (mit Name und Belegpflicht) und Kontenplan der Firma; `day` = Buchungstag (Kleinunternehmer-Status des Jahres). */
+export async function loadCategoryContext(tx: Tx, orgId: string, day?: Date): Promise<CategoryContext> {
+  const [cats, accs, smallBusiness] = await Promise.all([
     tx.bookingCategory.findMany({
       where: { orgId },
       orderBy: { key: "asc" },
       select: { key: true, name: true, direction: true, defaultTaxCode: true, deductibleBasisPoints: true, receiptRequired: true, archived: true, ledgerAccount: { select: { number: true } } },
     }),
     tx.ledgerAccount.findMany({ where: { orgId }, select: { number: true, kind: true, systemKey: true, archived: true } }),
-    tx.organization.findUnique({ where: { id: orgId }, select: { smallBusiness: true } }),
+    smallBusinessOn(tx, orgId, day),
   ]);
   const categories: BankCategoryRef[] = [];
   for (const c of cats) {
@@ -63,7 +64,7 @@ export async function loadCategoryContext(tx: Tx, orgId: string): Promise<Catego
       name: c.name,
       direction,
       accountNumber: c.ledgerAccount?.number ?? null,
-      defaultTaxCode: c.defaultTaxCode,
+      defaultTaxCode: defaultTaxCodeFor(c.defaultTaxCode, smallBusiness),
       deductibleBasisPoints: c.deductibleBasisPoints,
       receiptRequired: c.receiptRequired,
       archived: c.archived,
@@ -74,7 +75,7 @@ export async function loadCategoryContext(tx: Tx, orgId: string): Promise<Catego
     const kind = LEDGER_KINDS.find((k) => k === a.kind);
     if (kind) accounts.push({ number: a.number, kind, systemKey: a.systemKey, archived: a.archived });
   }
-  return { categories, accounts, smallBusiness: org?.smallBusiness ?? false };
+  return { categories, accounts, smallBusiness };
 }
 
 /** Richtungen ohne Steuerschlüssel (wie der Kategorie-Kern). */
@@ -86,6 +87,15 @@ function withoutTax(category: ManualCategory): boolean {
 export function effectiveTaxCode(category: ManualCategory | undefined, taxCode: string | undefined): string | null {
   if (!category || withoutTax(category)) return null;
   return taxCode ?? category.defaultTaxCode ?? null;
+}
+
+/**
+ * Wiederholung derselben Eingabe: gleicher Steuerschlüssel wie gespeichert? Ohne Angabe zählt bei Kleinunternehmern auch die
+ * früher als Standard gebuchte Vorsteuer 19/7 %; die Buchung bleibt bestehen.
+ */
+export function sameTaxCode(ctx: CategoryContext, categoryKey: string, input: string | undefined, stored: string | null): boolean {
+  const effective = effectiveTaxCode(ctx.categories.find((c) => c.key === categoryKey), input);
+  return stored === effective || (input === undefined && ctx.smallBusiness && defaultTaxCodeFor(stored, true) === effective);
 }
 
 /**
@@ -214,7 +224,7 @@ export const categoryTarget: TargetHandler<BankCategoryLine> = {
   },
   async assign(ctx, line, assignmentId) {
     const { tx, orgId, bankTx } = ctx;
-    const { categories, accounts, smallBusiness } = await loadCategoryContext(tx, orgId);
+    const { categories, accounts, smallBusiness } = await loadCategoryContext(tx, orgId, planDay(ctx.day));
     const category = categories.find((c) => c.key === line.categoryKey);
     if (bankTx.kind === "OWN_RETURN" && category !== undefined && category.direction !== "TRANSFER") throw new AccountingError("CATEGORY_UNUSABLE");
     if (line.counterpartTransactionId !== undefined) {
@@ -249,8 +259,8 @@ export const categoryTarget: TargetHandler<BankCategoryLine> = {
   async sameAsStored(ctx, line, row) {
     if (row.target !== "CATEGORY" || row.categoryKey !== line.categoryKey) return false;
     if ((line.counterpartTransactionId ?? null) !== row.counterpartTransactionId || (line.ruleId ?? null) !== row.ruleId) return false;
-    const { categories } = await loadCategoryContext(ctx.tx, ctx.orgId);
-    return effectiveTaxCode(categories.find((c) => c.key === line.categoryKey), line.taxCode) === row.taxCode;
+    const ctxCategories = await loadCategoryContext(ctx.tx, ctx.orgId, ctx.bankTx.bookingDate);
+    return sameTaxCode(ctxCategories, line.categoryKey, line.taxCode, row.taxCode);
   },
   async undo(ctx, row: AssignmentRow, undoId) {
     if (row.journalEntryId === null) throw new AccountingError("ASSIGNMENT_STATE");

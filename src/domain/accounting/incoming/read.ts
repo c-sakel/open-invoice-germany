@@ -16,6 +16,7 @@ import { INCOMING_CATEGORY_DIRECTIONS, payableOf } from "@/domain/accounting/pos
 import type { IncomingCategoryRef } from "@/domain/accounting/posting/incoming";
 import { loadSystemAccounts } from "@/domain/accounting/posting/inputs";
 import { taxCodeByValue } from "@/domain/accounting/tax-code/codes";
+import { smallBusinessOn } from "@/domain/accounting/tax-code/small-business";
 import { entertainmentSplitHint, rateSplitHint, reverseChargeHint, suggestAllocations, type SuggestedAllocationLine, type SuggestionTaxLine, type SupplierHistoryLine } from "./suggest-rules";
 import { isForeignSupplierDocument } from "@/domain/plugin/store";
 import { parseManual } from "@/domain/incoming/update";
@@ -339,11 +340,12 @@ async function supplierHistory(orgId: string, row: IncomingDocRow, header: Effec
 }
 
 async function computeSuggestion(orgId: string, row: IncomingDocRow, header: EffectiveHeader, eInvoice: SuggestionTaxLine[] | null): Promise<SuggestedAllocationLine[]> {
-  const [taxes, history, categories, foreignSupplier] = await Promise.all([
+  const [taxes, history, categories, foreignSupplier, smallBusiness] = await Promise.all([
     suggestionTaxes(orgId, row, header, eInvoice),
     supplierHistory(orgId, row, header),
     dbInternal.bookingCategory.findMany({ where: { orgId }, select: { key: true, direction: true, archived: true } }),
     isForeignSupplierDocument(orgId, row.id),
+    smallBusinessOn(dbInternal, orgId, header.issueDate ?? undefined),
   ]);
   try {
     return suggestAllocations({
@@ -352,6 +354,7 @@ async function computeSuggestion(orgId: string, row: IncomingDocRow, header: Eff
       supplierHistory: history,
       categories,
       foreignSupplier,
+      smallBusiness,
     });
   } catch (e) {
     if (e instanceof AccountingError) return [];

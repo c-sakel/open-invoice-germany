@@ -13,6 +13,7 @@
  * 3. Ohne Daten: eine Zeile über das Brutto mit VST19 zurückgerechnet, bei einem Lieferanten im Ausland § 13b.
  * Beleg eines ausländischen Anbieters (`foreignSupplier`) ohne Historie und ohne ausländische USt-IdNr.: nur ausgewiesene Steuer
  * über 0 wird vorgeschlagen; Regel 3 und Satz 0 ohne Steuerkategorie entfallen, weil offen ist, welcher § 13b-Schlüssel gilt.
+ * Kleinunternehmer: VST19/VST7 werden zu VST_NICHT_ABZ/VST_NICHT_ABZ7, EUST zu NO_VST (kein Abzug, § 19 UStG).
  * Bewirtung (`BEWIRTUNG_ABZ`) wird in 70 % abzugsfähig / 30 % nicht abzugsfähig geteilt, Summen exakt.
  */
 import { mulDivRoundHalfUp } from "@/lib/money";
@@ -58,6 +59,8 @@ export interface SuggestAllocationsInput {
   categories: readonly SuggestCategoryRef[];
   /** Beleg aus einer Belegquelle im Ausland: Umsatzsteuer nicht raten. */
   foreignSupplier?: boolean;
+  /** Kleinunternehmer (§ 19 UStG): statt Vorsteuer „nicht abziehbar“, die Steuer gehört zum Aufwand. */
+  smallBusiness?: boolean;
 }
 
 export interface SuggestedAllocationLine {
@@ -159,15 +162,26 @@ export function entertainmentSplitHint(lines: readonly { categoryKey: string; ne
   return Math.abs(b - expected) <= abz.length + nicht.length ? null : "ENTERTAINMENT_UNSPLIT";
 }
 
+const WITHOUT_DEDUCTION: Partial<Record<TaxCodeValue, TaxCodeValue>> = { VST19: "VST_NICHT_ABZ", VST7: "VST_NICHT_ABZ7", EUST: "NO_VST" };
+
+/** Schlüssel ohne Vorsteuerabzug mit gleichem Satz (Kleinunternehmer); andere Schlüssel bleiben. */
+export function withoutDeduction(value: string | null): string | null {
+  return value === null ? null : (WITHOUT_DEDUCTION[value as TaxCodeValue] ?? value);
+}
+
 /** Kontierungsvorschlag (siehe Kopfkommentar). Leer, wenn weder Steuerzeilen noch Brutto vorliegen. */
 export function suggestAllocations(input: SuggestAllocationsInput): SuggestedAllocationLine[] {
+  const codeFor = (value: string): TaxCode | null => {
+    const effective = input.smallBusiness === true ? withoutDeduction(value) : value;
+    return effective === null ? null : taxCodeByValue(effective);
+  };
   const usable = new Set(input.categories.filter((c) => !c.archived && INCOMING_CATEGORY_DIRECTIONS.has(c.direction)).map((c) => c.key));
 
   // (1) Lieferantenhistorie: je ausgewiesenem Satz die Zeile mit dem größten Netto (bei Gleichstand die erste).
   const history = new Map<number, { categoryKey: string; code: TaxCode; netCents: number }>();
   let historyMain: { categoryKey: string; code: TaxCode; netCents: number } | null = null;
   for (const h of input.supplierHistory ?? []) {
-    const code = taxCodeByValue(h.taxCode);
+    const code = codeFor(h.taxCode);
     if (code === null || code.side !== "IN" || !usable.has(h.categoryKey) || !isCents(h.netCents)) continue;
     const entry = { categoryKey: h.categoryKey, code, netCents: h.netCents };
     const rate = invoiceRateOf(code);
@@ -187,7 +201,7 @@ export function suggestAllocations(input: SuggestAllocationsInput): SuggestedAll
       const known = history.get(t.rateBasisPoints);
       if (known) return lineFor(known.categoryKey, known.code, t.netCents, t.taxCents);
       if (originUnclear && t.rateBasisPoints === 0 && !t.category) return [];
-      const code = taxCodeByValue(taxCodeForRate(t.rateBasisPoints, t.category, input.doc.supplierVatId));
+      const code = codeFor(taxCodeForRate(t.rateBasisPoints, t.category, input.doc.supplierVatId));
       if (code === null) throw new AccountingError("VALIDATION");
       return lineFor(FALLBACK_CATEGORY_KEY, code, t.netCents, t.taxCents);
     });
@@ -197,7 +211,7 @@ export function suggestAllocations(input: SuggestAllocationsInput): SuggestedAll
     else if (originUnclear) lines = [];
     else {
       // (3) Ohne Daten: eine Zeile Brutto mit VST19 zurückgerechnet, Lieferant im Ausland: § 13b.
-      const fallback = taxCodeByValue(foreignSupplierCode(input.doc.supplierVatId) ?? "VST19");
+      const fallback = codeFor(foreignSupplierCode(input.doc.supplierVatId) ?? "VST19");
       if (fallback === null) throw new AccountingError("VALIDATION");
       lines = [lineFromGross(FALLBACK_CATEGORY_KEY, fallback, gross)];
     }

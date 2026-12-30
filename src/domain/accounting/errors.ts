@@ -70,6 +70,7 @@ export const ACCOUNTING_ERROR_CODES = [
   "CASH_ACCOUNT_MISMATCH",
   "OWN_RECEIPT_INPUT_TAX",
   "IMPORT_VAT_VIA_RECEIPT",
+  "SMALL_BUSINESS_INPUT_TAX",
   "TRANSIT_ACCOUNT",
   "COUNTERPART_RESERVED",
   "ASSET_STATE",
@@ -166,6 +167,8 @@ export const ACCOUNTING_ERROR_MESSAGES: Readonly<Record<AccountingErrorCode, str
   CASH_ACCOUNT_MISMATCH: "Das Kassenkonto der DATEV-Einstellungen fehlt oder weicht vom Konto des Kassenbuchs ab.",
   OWN_RECEIPT_INPUT_TAX: "Ein Eigenbeleg berechtigt nicht zum Vorsteuerabzug; ohne Vorsteuer buchen (Zuordnung zurücknehmen und neu zuordnen).",
   IMPORT_VAT_VIA_RECEIPT: "Einfuhrumsatzsteuer wird nur über den Eingangsbeleg gebucht: Der Betrag kommt aus dem Zollbescheid.",
+  SMALL_BUSINESS_INPUT_TAX:
+    "Kleinunternehmer (§ 19 UStG) dürfen keine Vorsteuer abziehen: „Ohne Vorsteuer“ bzw. beim Eingangsbeleg „Vorsteuer nicht abziehbar“ wählen.",
   TRANSIT_ACCOUNT: "Das Geldtransitkonto kann weder eine IBAN noch ein Kassenbuch erhalten.",
   COUNTERPART_RESERVED: "Der Umsatz ist Gegenumsatz einer Umbuchung und kann nur als deren Gegenseite (Umbuchung, gleicher Betrag) zugeordnet werden.",
   ASSET_STATE: "Das Anlagegut hat nicht den erforderlichen Zustand.",
