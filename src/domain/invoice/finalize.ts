@@ -12,7 +12,8 @@
  */
 import { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
-import { computeTaxBreakdown, type TaxBreakdownEntry } from "@/lib/tax";
+import { computeTaxBreakdown } from "@/lib/tax";
+import { lockRow, lockRows } from "@/lib/db-lock";
 import { assignDocumentNumber } from "@/domain/numbering/ranges";
 import { appendChangeLog } from "@/domain/audit";
 import { withChangeLogRetry, CHAIN_RETRY_ATTEMPTS } from "@/lib/chain-retry";
@@ -22,7 +23,7 @@ import { emitEvent } from "@/domain/webhook/emit";
 import { serializeInvoice } from "@/api/serializers/invoice";
 import { buildSellerSnapshot, buildContactSnapshot } from "@/domain/snapshot";
 import { resolveBuyerSnapshot } from "@/domain/document/snapshot-input";
-import { deductionsFor, type DeductionInput } from "@/lib/pricing/partial";
+import { capRoundingExcess, deductionsFor, type DeductionInput } from "@/lib/pricing/partial";
 import { PricingError } from "@/lib/pricing/errors";
 import type { RateBucket } from "@/lib/pricing/allocate";
 import type { SnapshotSource } from "@/schemas";
@@ -35,6 +36,8 @@ import { validateMandatoryFields } from "./mandatory";
 import { berlinCalendarDay, berlinDateKey } from "@/lib/berlin-time";
 import { FinalizeError } from "./finalize-error";
 import { buildDirectDebitSnapshot } from "./direct-debit";
+import { activeQuoteInvoices, effectiveDownpayments, finalizedFinal, invoiceLabel } from "./quote-billing";
+import { assertDeliverySourcesOpen, assertNotBilledViaDeliveryNotes } from "./delivery-billing";
 import { payableAmountCents, roundingAllowedFor, roundingWithinLimit } from "./amounts";
 import { DIRECT_DEBIT_CODE } from "@/lib/einvoice/payment-means";
 import { createPayLinkWithinTx, resolveForFinalizeWithinTx } from "@/domain/online-payment/pay-link";
@@ -47,8 +50,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Berliner Kalendertag (ohne Uhrzeit) als Millisekunden-Zeitstempel — fuer den
  *  tagesgenauen Vergleich "Entwurf-issueDate liegt in der Vergangenheit" (refreshIssueDateOnFinalize). */
 const berlinDay = (d: Date): number => berlinCalendarDay(d).getTime();
-
-const FINALIZED_DOWNPAYMENT_STATUSES = new Set(["FINALIZED", "SENT", "PARTIALLY_PAID", "PAID"]);
 
 export { FinalizeError };
 
@@ -73,6 +74,29 @@ export interface FinalizeOptions {
   issueDate?: Date;
 }
 
+/**
+ * Zwischen Anlage und Festschreiben kann dieselbe Leistung auf einem anderen Weg berechnet worden sein (auch
+ * parallel). Deshalb hier noch einmal pruefen, unter Zeilensperre auf der Quelle und vor der Nummernvergabe.
+ */
+async function assertSourceNotSettled(
+  tx: Prisma.TransactionClient,
+  invoice: { id: string; orgId: string; type: string; sourceType: string | null; sourceId: string | null; lines: { id: string; lineType: string; sourceLineId: string | null }[] },
+): Promise<void> {
+  const { orgId, type, sourceType, sourceId } = invoice;
+  const toError = (m: string) => new FinalizeError(m);
+  if (type === "DOWNPAYMENT" && sourceId) {
+    await lockRow(tx, "Quote", sourceId, orgId);
+    const final = finalizedFinal(await activeQuoteInvoices(tx, orgId, sourceId));
+    if (final) throw new FinalizeError(`Zu dieser Quelle besteht bereits die Schlussrechnung ${invoiceLabel(final)} — der Abschlag waere dort nicht abgezogen.`);
+  } else if (type === "PARTIAL" && sourceType === "DELIVERY_NOTE" && sourceId) {
+    await lockRow(tx, "DeliveryNote", sourceId, orgId);
+    const noteLineIds = invoice.lines.flatMap((l) => (l.sourceLineId ? [l.sourceLineId] : []));
+    await assertDeliverySourcesOpen(tx, orgId, sourceId, noteLineIds.length > 0 ? noteLineIds : undefined, toError);
+  } else if (type === "INVOICE") {
+    await assertNotBilledViaDeliveryNotes(tx, orgId, invoice.id, invoice.lines.map((l) => l.id), toError);
+  }
+}
+
 export async function finalizeWithinTx(
   tx: Prisma.TransactionClient,
   invoiceId: string,
@@ -88,6 +112,8 @@ export async function finalizeWithinTx(
   if (!invoice) throw new FinalizeError("Rechnung nicht gefunden.");
   if (invoice.status !== "DRAFT")
     throw new FinalizeError(`Nur Entwürfe können festgeschrieben werden (Status: ${invoice.status}).`);
+
+  await assertSourceNotSettled(tx, invoice);
 
   // 1b) refreshIssueDateOnFinalize (Phase 7, §33): ein Entwurf-Rechnungsdatum, das
   // gegenueber dem TATSAECHLICHEN Berliner Kalendertag ("heute", Systemuhr — bewusst NICHT
@@ -276,6 +302,7 @@ export async function finalizeWithinTx(
   let payableCents: number | null = null;
   // Phase 16b: je Abschlag-Steuerzeile der eingefrorene Kurs DIESES Abschlags (EUR-Ausweis, siehe snapshot.ts).
   const deductionFx: DeductionFxEntry[] = [];
+  let creditedDownpayments: { number: string; creditNotes: string[] }[] = [];
   let finalDeductionRows: Array<{
     downpaymentInvoiceId: string;
     number: string;
@@ -290,33 +317,19 @@ export async function finalizeWithinTx(
   if (invoice.type === "FINAL") {
     if (!invoice.sourceId) throw new FinalizeError("Schlussrechnung ohne Quellangebot kann nicht festgeschrieben werden.");
 
-    const downpaymentRelations = await tx.documentRelation.findMany({
-      where: { orgId: invoice.orgId, relationType: "DOWNPAYMENT_OF", fromType: "INVOICE", toType: "QUOTE", toId: invoice.sourceId },
-    });
-    const downpaymentIds = downpaymentRelations.map((r) => r.fromId);
-    const downpayments = downpaymentIds.length
-      ? await tx.invoice.findMany({
-          where: { id: { in: downpaymentIds }, orgId: invoice.orgId, status: { in: [...FINALIZED_DOWNPAYMENT_STATUSES] } },
-        })
-      : [];
+    // Quelle, dann Abschlaege sperren: weder ein weiterer Abschlag noch eine Gutschrift dazu laeuft parallel.
+    await lockRow(tx, "Quote", invoice.sourceId, invoice.orgId);
+    const linked = await activeQuoteInvoices(tx, invoice.orgId, invoice.sourceId);
+    await lockRows(tx, invoice.orgId, linked.downpayments.map((d) => ({ table: "Invoice", id: d.id })));
+    const downpayments = await effectiveDownpayments(tx, invoice.orgId, invoice.sourceId);
 
-    const deductionInputs: Array<DeductionInput & { downpaymentInvoiceId: string; number: string; issueDate: Date }> = [];
-    for (const dp of downpayments) {
-      const breakdown = JSON.parse(dp.taxBreakdownJson) as TaxBreakdownEntry[];
-      for (const entry of breakdown) {
-        deductionInputs.push({
-          downpaymentInvoiceId: dp.id,
-          number: dp.number!,
-          issueDate: dp.issueDate,
-          taxRate: entry.taxRate,
-          taxCategory: entry.taxCategory,
-          netCents: entry.netCents,
-          taxCents: entry.taxCents,
-          grossCents: entry.netCents + entry.taxCents,
-        });
-        deductionFx.push({ taxCents: entry.taxCents, fxRateMicros: dp.fxRateMicros });
-      }
+    const overCredited = downpayments.find((d) => d.rows.some((r) => r.netCents < 0 || r.taxCents < 0));
+    if (overCredited) {
+      throw new FinalizeError(
+        `Die Gutschriften ${overCredited.creditNumbers.join(", ")} uebersteigen den Abschlag ${overCredited.number} in mindestens einem Steuersatz — der Abzug kann nicht ermittelt werden.`,
+      );
     }
+    creditedDownpayments = downpayments.filter((d) => d.creditNumbers.length > 0).map((d) => ({ number: d.number, creditNotes: d.creditNumbers }));
 
     const finalBuckets: RateBucket[] = totals.breakdown.map((b) => ({
       key: `${b.taxCategory}:${b.taxRate}`,
@@ -324,6 +337,21 @@ export async function finalizeWithinTx(
       taxRate: b.taxRate,
       netCents: b.netCents,
     }));
+
+    // Abschlag abzueglich seiner Gutschriften; ein voll gutgeschriebener Abschlag entfaellt.
+    const deductionInputs = capRoundingExcess(
+      finalBuckets,
+      downpayments.flatMap((d) =>
+        d.rows.map((r): DeductionInput & { downpaymentInvoiceId: string; number: string; issueDate: Date; fxRateMicros: number | null } => ({
+          ...r,
+          downpaymentInvoiceId: d.id,
+          number: d.number,
+          issueDate: d.issueDate,
+          fxRateMicros: d.fxRateMicros,
+        })),
+      ),
+    ).filter((r) => r.grossCents !== 0);
+    deductionFx.push(...deductionInputs.map((r) => ({ taxCents: r.taxCents, fxRateMicros: r.fxRateMicros })));
 
     try {
       const summary = deductionsFor(finalBuckets, deductionInputs);
@@ -402,12 +430,15 @@ export async function finalizeWithinTx(
     ((invoice.skonto2Permille ?? 0) > 0 && (invoice.skonto2Days ?? 0) > 0);
   const skontoBaseCents = hasSkonto ? (payableCents ?? totals.grossTotalCents) : null;
 
+  // Deckt der Abzug die Schlussrechnung vollstaendig, ist nichts mehr zu zahlen.
+  const status = invoice.type === "FINAL" && payableCents === 0 ? "PAID" : "FINALIZED";
+
   // 3) Atomarer Status-Claim: nur wenn noch DRAFT. Verhindert unter Nebenläufigkeit
   //    (Postgres READ COMMITTED) doppelte Festschreibung + doppelten Nummern-Verbrauch.
   const claim = await tx.invoice.updateMany({
     where: { id: invoiceId, status: "DRAFT" },
     data: {
-      status: "FINALIZED",
+      status,
       finalizedAt: now,
       issueDate,
       dueDate,
@@ -492,7 +523,7 @@ export async function finalizeWithinTx(
     at: now,
     diff: {
       number,
-      status: "FINALIZED",
+      status,
       grossTotalCents: totals.grossTotalCents,
       snapshotSource,
       ...(skontoBaseCents !== null ? { skontoBaseCents } : {}),
@@ -519,7 +550,7 @@ export async function finalizeWithinTx(
       // in die (davon unabhaengige) `FinalInvoiceDeduction`-Tabelle. Nur bei type FINAL
       // nicht-leer; bei allen anderen Rechnungstypen bleiben es leere Defaults.
       ...(invoice.type === "FINAL"
-        ? { prepaidCents, payableCents, deductedInvoiceNumbers: finalDeductionRows.map((r) => r.number) }
+        ? { prepaidCents, payableCents, deductedInvoiceNumbers: finalDeductionRows.map((r) => r.number), ...(creditedDownpayments.length > 0 ? { creditedDownpayments } : {}) }
         : {}),
     },
   });

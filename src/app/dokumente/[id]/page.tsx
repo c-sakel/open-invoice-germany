@@ -74,7 +74,7 @@ export default async function DokumentDetail({
     status,
     isDraft: status === "DRAFT",
     convertedToInvoiceId: q.convertedToInvoiceId,
-    billingFull: billing != null && billing.state === "FULL",
+    hasBilling: billing != null && billing.state !== "NONE",
   });
   // Task 4: Teil-/Abschlags-/Schlussrechnung nur fuer Angebot/AB, solange noch nicht voll
   // abgerechnet — Teil- und Abschlagsrechnungen werden nie gemischt (Task-2-Ruling).

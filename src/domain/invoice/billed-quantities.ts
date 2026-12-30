@@ -12,6 +12,7 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { loadSourceLines } from "@/domain/delivery-note/quantities";
+import { deliveryNotePartials } from "@/domain/invoice/quote-billing";
 import { NotFoundError } from "@/domain/errors";
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -43,6 +44,23 @@ export async function billedQuantities(
   return new Map(rows.filter((r) => r.sourceLineId != null).map((r) => [r.sourceLineId as string, r._sum.quantityMilli ?? 0]));
 }
 
+/** Wie `billedQuantities`, bei einem Angebot zusaetzlich mit den Mengen, die ueber seine Lieferscheine berechnet sind. */
+export async function billedQuantitiesAllPaths(orgId: string, sourceType: PartialSourceType, sourceId: string, db: Db = dbInternal): Promise<Map<string, number>> {
+  const billed = await billedQuantities(orgId, sourceType, sourceId, db);
+  if (sourceType !== "QUOTE") return billed;
+  const quoteLines = await db.quoteLine.findMany({ where: { quoteId: sourceId, quote: { orgId } }, select: { id: true } });
+  const { quoteLineByNoteLine, partials } = await deliveryNotePartials(db, orgId, quoteLines.map((l) => l.id));
+  const rows = await db.invoiceLine.findMany({
+    where: { invoiceId: { in: partials.map((p) => p.id) }, sourceLineId: { in: [...quoteLineByNoteLine.keys()] } },
+    select: { sourceLineId: true, quantityMilli: true },
+  });
+  for (const r of rows) {
+    const id = quoteLineByNoteLine.get(r.sourceLineId as string) as string;
+    billed.set(id, (billed.get(id) ?? 0) + r.quantityMilli);
+  }
+  return billed;
+}
+
 export interface BilledLineDetail {
   sourceLineId: string;
   description: string;
@@ -61,7 +79,7 @@ export interface BilledLineDetail {
  */
 export async function billedLineDetails(orgId: string, sourceId: string, db: Db = dbInternal): Promise<BilledLineDetail[]> {
   const { lines } = await loadSourceLines(orgId, "QUOTE", sourceId, db);
-  const billed = await billedQuantities(orgId, "QUOTE", sourceId, db);
+  const billed = await billedQuantitiesAllPaths(orgId, "QUOTE", sourceId, db);
   return lines.map((l) => {
     const billedMilli = billed.get(l.id) ?? 0;
     return {

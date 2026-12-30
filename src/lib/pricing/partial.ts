@@ -210,6 +210,69 @@ export function splitByTaxRate(buckets: readonly RateBucket[], share: ShareInput
     : splitByNetAmount(buckets, share.amountCents);
 }
 
+/** Bereits berechnetes Netto je Steuersatz-Bucket (`RateBucket.key`) und Zahl der Rechnungen, aus denen es stammt. */
+export interface BilledNets {
+  netByKey: ReadonlyMap<string, number>;
+  count: number;
+}
+
+/**
+ * Passt einen neuen Anteil an den noch nicht berechneten Rest je Steuersatz an. Jede Rechnung rundet fuer sich;
+ * ohne diesen Schritt ergibt 30/30/40 % auf 10,05 EUR 3,02 + 3,02 + 4,02 = 10,06 EUR.
+ *   - `closing` (Prozentanteile ergeben zusammen 100 %): die letzte Rechnung bekommt genau den Rest.
+ *   - Festbetrag, dessen Verteilung ueber alle Saetze in einem Satz keinen Platz mehr hat: Verteilung auf die Reste.
+ *   - sonst wird nur ein Rundungsueberhang (hoechstens 1 Cent je beteiligter Rechnung und Satz) gekappt.
+ * Eine echte Ueberschreitung bleibt stehen; die Pruefung (`exceededBucket`) lehnt sie ab.
+ */
+export function fitSplitsToRest(
+  buckets: readonly RateBucket[],
+  splits: readonly TaxRateSplit[],
+  share: ShareInput,
+  billed: BilledNets,
+  closing: boolean,
+): TaxRateSplit[] {
+  if (billed.count === 0) return [...splits];
+  const tolerance = billed.count + 1;
+  const rest = buckets.map((b) => b.netCents - (billed.netByKey.get(b.key) ?? 0));
+  const withNet = (s: TaxRateSplit, netCents: number): TaxRateSplit => {
+    const taxCents = taxOf(netCents, s.taxRate);
+    return { ...s, netCents, taxCents, grossCents: netCents + taxCents };
+  };
+
+  // Nur wenn der Rest dem Anteil bis auf Rundung entspricht (ein bearbeiteter Entwurf darf den Rest nicht aufblaehen).
+  if (closing && splits.every((s, i) => rest[i] >= 0 && Math.abs(rest[i] - s.netCents) <= tolerance)) {
+    return splits.map((s, i) => withNet(s, rest[i]));
+  }
+
+  const room = rest.map((r) => Math.max(0, r));
+  let fitted = [...splits];
+  if (!("permille" in share) && splits.some((s, i) => s.netCents > room[i])) {
+    const restBuckets = buckets.map((b, i) => ({ ...b, netCents: room[i] }));
+    const max = restBuckets.reduce((s, b) => s + (share.isGross ? grossOf(b.netCents, b.taxRate) : b.netCents), 0);
+    // Brutto: der Rest laut Rechnungssummen weicht durch die Steuerrundung je Rechnung um einzelne Cent ab.
+    const amountCents = share.isGross && share.amountCents - max <= tolerance ? Math.min(share.amountCents, max) : share.amountCents;
+    if (amountCents <= max) fitted = splitByTaxRate(restBuckets, { amountCents, isGross: share.isGross });
+    if (!share.isGross) return fitted;
+  }
+  return fitted.map((s, i) => (s.netCents > room[i] && s.netCents - room[i] <= tolerance ? withNet(s, room[i]) : s));
+}
+
+/** Erster Steuersatz, in dem bereits berechnetes plus neues Netto das Netto der Quelle uebersteigt, oder null. */
+export function exceededBucket(
+  buckets: readonly RateBucket[],
+  added: readonly { key: string; netCents: number }[],
+  billed: BilledNets,
+): { key: string; billedNetCents: number; sourceNetCents: number } | null {
+  const sourceByKey = new Map(buckets.map((b) => [b.key, b.netCents]));
+  for (const a of added) {
+    if (a.netCents <= 0) continue;
+    const billedNetCents = (billed.netByKey.get(a.key) ?? 0) + a.netCents;
+    const sourceNetCents = sourceByKey.get(a.key) ?? 0;
+    if (billedNetCents > sourceNetCents) return { key: a.key, billedNetCents, sourceNetCents };
+  }
+  return null;
+}
+
 /** Eine bereits ausgewiesene Abschlagszeile (Snapshot einer Abschlagsrechnung je Steuersatz). */
 export interface DeductionInput {
   taxRate: number;
@@ -243,6 +306,32 @@ export interface DeductionsSummary {
 
 function bucketKey(taxRate: number, taxCategory: string): string {
   return `${taxRate}|${taxCategory}`;
+}
+
+/**
+ * Kappt einen Rundungsüberhang der Abschläge: zwei Abschläge zu 50 % auf 10,01 € ergeben 5,01 + 5,01 = 10,02 €.
+ * Übersteigen Netto oder Steuer eines Satzes die Gesamtleistung um höchstens 1 Cent je Abschlag, wird der Abzug
+ * beginnend beim letzten Abschlag auf die Gesamtleistung begrenzt (Zahlbetrag 0 statt negativ). Alles darüber
+ * bleibt unverändert und wird von `deductionsFor` abgelehnt.
+ */
+export function capRoundingExcess<T extends DeductionInput>(finalBuckets: readonly RateBucket[], downpayments: readonly T[]): T[] {
+  const rows = downpayments.map((d) => ({ ...d }));
+  for (const b of finalBuckets) {
+    const own = rows.filter((r) => r.taxRate === b.taxRate && r.taxCategory === b.taxCategory);
+    let netExcess = own.reduce((s, r) => s + r.netCents, 0) - b.netCents;
+    let taxExcess = own.reduce((s, r) => s + r.taxCents, 0) - taxOf(b.netCents, b.taxRate);
+    if (netExcess > own.length || taxExcess > own.length) continue;
+    for (const r of [...own].reverse()) {
+      const net = Math.min(r.netCents, Math.max(0, netExcess));
+      const tax = Math.min(r.taxCents, Math.max(0, taxExcess));
+      r.netCents -= net;
+      r.taxCents -= tax;
+      r.grossCents = r.netCents + r.taxCents;
+      netExcess -= net;
+      taxExcess -= tax;
+    }
+  }
+  return rows;
 }
 
 /**

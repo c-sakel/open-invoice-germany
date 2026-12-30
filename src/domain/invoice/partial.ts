@@ -8,7 +8,7 @@
  *     je Bucket ausgewiesen ("Teilleistung ... zu <Quelle Nr.>").
  *   - POSITIONS/QUANTITIES: einzelne Positionen (voll) bzw. Teilmengen einzelner
  *     Positionen werden 1:1 aus der Quelle kopiert; die bereits abgerechnete Menge wird
- *     gegen `billedQuantities` geprueft (keine Doppelabrechnung).
+ *     gegen `billedQuantitiesAllPaths` geprueft (keine Doppelabrechnung).
  *
  * Laeuft komplett in einer Transaktion: Quelle laden+pruefen, Rechnung anlegen
  * (ueber `createDraftInvoiceWithinTx`, das bereits Kunde/Zahlungsmethode/ChangeLog
@@ -19,18 +19,21 @@ import { lockRow } from "@/lib/db-lock";
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { formatCents, roundHalfUp } from "@/lib/money";
-import { computeTaxBreakdown } from "@/lib/tax";
+import { computeTaxBreakdown, type TaxBreakdownEntry } from "@/lib/tax";
+import { formatTaxPercent } from "@/lib/tax-rate";
 import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { computeLineNet } from "@/lib/pricing/line";
-import { splitByTaxRate, formatPermilleDE, type TaxRateSplit } from "@/lib/pricing/partial";
+import { splitByTaxRate, fitSplitsToRest, exceededBucket, formatPermilleDE, type BilledNets, type TaxRateSplit } from "@/lib/pricing/partial";
 import { PricingError } from "@/lib/pricing/errors";
 import type { RateBucket } from "@/lib/pricing/allocate";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { appendChangeLog } from "@/domain/audit";
-import { linkDocuments, listRelations } from "@/domain/relations";
+import { linkDocuments } from "@/domain/relations";
 import { createDraftInvoiceWithinTx } from "@/domain/invoice/create";
 import { setQuoteStatusWithinTx } from "@/domain/document/status";
-import { billedQuantities, type PartialSourceType } from "@/domain/invoice/billed-quantities";
+import { billedQuantitiesAllPaths, type PartialSourceType } from "@/domain/invoice/billed-quantities";
+import { assertDeliverySourcesOpen, assertQuoteNotOverbilled } from "@/domain/invoice/delivery-billing";
+import { activeQuoteInvoices, finalizedFinal, invoiceLabel } from "@/domain/invoice/quote-billing";
 import { NotFoundError } from "@/domain/errors";
 import { ratesOfLines } from "@/domain/settings/tax-rates";
 import { parseOss } from "@/domain/product/oss-snapshot";
@@ -194,13 +197,14 @@ async function loadPartialSource(
     if (!QUOTE_STATUS_ALLOWED.has(q.status)) {
       throw new PartialInvoiceError(`Angebot/Auftragsbestaetigung im Status "${q.status}" kann nicht teilweise abgerechnet werden.`);
     }
-    // Keine Vermischung Teil-/Abschlagsrechnung auf derselben Quelle (Ruling Task-2-Facts).
-    // B13 (Fix-Welle): tx statt dbInternal — das Mischverbot-Pruefung liest damit
-    // innerhalb derselben Transaktion, in der auch geschrieben wird.
-    const relations = await listRelations(orgId, "QUOTE", sourceId, tx);
-    const hasDownpayment = relations.some((r) => r.fromType === "INVOICE" && r.toType === "QUOTE" && r.toId === sourceId && r.relationType === "DOWNPAYMENT_OF");
-    if (hasDownpayment) {
+    // Keine Vermischung Teil-/Abschlagsrechnung auf derselben Quelle (Ruling Task-2-Facts); stornierte zaehlen nicht.
+    const linked = await activeQuoteInvoices(tx, orgId, sourceId);
+    if (linked.downpayments.length > 0) {
       throw new PartialInvoiceError("Auf dieser Quelle bestehen bereits Abschlagsrechnungen — Teil- und Abschlagsrechnungen koennen nicht gemischt werden.");
+    }
+    const full = linked.converted[0] ?? finalizedFinal(linked);
+    if (full) {
+      throw new PartialInvoiceError(`${q.number} ist bereits mit der Rechnung ${invoiceLabel(full)} voll berechnet — keine Teilrechnung mehr moeglich.`);
     }
     return {
       customerId: q.customerId,
@@ -396,20 +400,17 @@ function assertAllLinesPriced(source: PartialSource): void {
 function splitLinesForShareMode(
   input: CreatePartialInvoiceInput,
   source: PartialSource,
-  adjustedTotals: ReturnType<typeof sourceAdjustedTotals>,
+  buckets: RateBucket[],
+  earlier: EarlierPartials,
 ): BuiltResult {
   assertAllLinesPriced(source);
-  const buckets: RateBucket[] = adjustedTotals.breakdown.map((b) => ({
-    key: `${b.taxCategory}:${b.taxRate}`,
-    taxCategory: b.taxCategory,
-    taxRate: b.taxRate,
-    netCents: b.netCents,
-  }));
 
   const share = input.mode === "PERCENT" ? { permille: input.permille! } : { amountCents: input.amountCents!, isGross: input.mode === "GROSS_AMOUNT" };
   let splits: TaxRateSplit[];
   try {
-    splits = splitByTaxRate(buckets, share);
+    // Ergeben alle Teilrechnungen zusammen 100 %, ist die letzte der Rest je Steuersatz.
+    const closing = input.mode === "PERCENT" && earlier.permille !== null && earlier.permille + input.permille! === 1000;
+    splits = fitSplitsToRest(buckets, splitByTaxRate(buckets, share), share, earlier.billed, closing);
   } catch (e) {
     if (e instanceof PricingError) throw new PartialInvoiceError(e.message);
     throw e;
@@ -459,11 +460,13 @@ function splitLinesForShareMode(
  * den Kunden ueberhoeht abrechnen. Permille-Anteile werden 1:1 uebernommen (sie
  * skalieren automatisch mit der kleineren abgerechneten Netto-Basis); feste Cent-
  * Anteile werden proportional zum Anteil des abgerechneten Zeilen-Nettos (NACH
- * Zeilenrabatt, VOR Beleganpassung) am gesamten Quell-Netto aufgeteilt (roundHalfUp).
+ * Zeilenrabatt, VOR Beleganpassung) am gesamten Quell-Netto aufgeteilt, kumulativ gerundet
+ * ueber die bereits berechneten Zeilen (`billedBeforeCents`): die Summe trifft den Quellbetrag genau.
  */
 function documentAdjustmentForBilledLines(
   source: PartialSource,
   builtLines: readonly BuiltLine[],
+  billedBeforeCents: number,
 ): Pick<BuiltResult, "documentDiscountPermille" | "documentDiscountCents" | "documentChargePermille" | "documentChargeCents"> {
   const totalSourceNetCents = source.lines.reduce((s, l) => s + l.lineNetCents, 0);
   if (totalSourceNetCents <= 0) {
@@ -483,9 +486,9 @@ function documentAdjustmentForBilledLines(
   );
   return {
     documentDiscountPermille: source.documentDiscountPermille,
-    documentDiscountCents: roundHalfUp((source.documentDiscountCents * billedNetCents) / totalSourceNetCents),
+    documentDiscountCents: cumulativeDiscountShare(source.documentDiscountCents, totalSourceNetCents, billedBeforeCents, billedNetCents),
     documentChargePermille: source.documentChargePermille,
-    documentChargeCents: roundHalfUp((source.documentChargeCents * billedNetCents) / totalSourceNetCents),
+    documentChargeCents: cumulativeDiscountShare(source.documentChargeCents, totalSourceNetCents, billedBeforeCents, billedNetCents),
   };
 }
 
@@ -504,7 +507,8 @@ function assertLinePriced(src: PartialSourceLine): asserts src is PartialSourceL
 
 /**
  * Festbetragsrabatt einer Teilmenge, kumulativ gerundet: die Summe aller Teilrechnungen
- * einer Quellzeile ergibt exakt den Quellrabatt (kein Cent-Drift bei 3 x 1/3).
+ * einer Quellzeile ergibt exakt den Quellrabatt (kein Cent-Drift bei 3 x 1/3). Fuer den Beleg-Rabatt/-Aufschlag
+ * steht statt der Menge das Zeilen-Netto.
  */
 export function cumulativeDiscountShare(totalCents: number, sourceQtyMilli: number, billedBeforeMilli: number, partMilli: number): number {
   if (totalCents === 0 || sourceQtyMilli <= 0) return 0;
@@ -513,7 +517,40 @@ export function cumulativeDiscountShare(totalCents: number, sourceQtyMilli: numb
   return after - before;
 }
 
-function positionLinesForMode(input: CreatePartialInvoiceInput, source: PartialSource, billed: Map<string, number>): BuiltResult {
+/**
+ * Einzeln gerundete Teilmengen koennen zusammen ueber dem Quellbetrag liegen (0,5 + 0,5 Stk. zu 10,01 EUR ergeben
+ * 5,01 + 5,01). Der Ueberhang, hoechstens 1 Cent je beteiligter Rechnung und Zeile, geht als Positionsrabatt ab.
+ */
+function trimRoundingExcess(built: BuiltResult, buckets: readonly RateBucket[], billed: BilledNets): void {
+  if (billed.count === 0) return;
+  const lineNet = (l: BuiltLine): number => computeLineNet(l).lineNetCents;
+  for (let round = 0; round < 5; round += 1) {
+    let changed = false;
+    const totals = computeTaxBreakdown(
+      built.lines.map((l) => ({ lineNetCents: lineNet(l), taxRate: l.taxRate, taxCategory: l.taxCategory })),
+      {
+        discountPermille: built.documentDiscountPermille,
+        discountCents: built.documentDiscountCents,
+        chargePermille: built.documentChargePermille,
+        chargeCents: built.documentChargeCents,
+      },
+    );
+    for (const b of totals.breakdown) {
+      const key = `${b.taxCategory}:${b.taxRate}`;
+      const rest = (buckets.find((s) => s.key === key)?.netCents ?? 0) - (billed.netByKey.get(key) ?? 0);
+      const excess = b.netCents - rest;
+      const own = built.lines.filter((l) => l.taxRate === b.taxRate && l.taxCategory === b.taxCategory);
+      if (excess <= 0 || excess > billed.count + own.length) continue;
+      const largest = own.reduce((a, l) => (lineNet(l) > lineNet(a) ? l : a));
+      if (lineNet(largest) <= excess) continue;
+      largest.discountCents += excess;
+      changed = true;
+    }
+    if (!changed) return;
+  }
+}
+
+function positionLinesForMode(input: CreatePartialInvoiceInput, source: PartialSource, billed: Map<string, number>, buckets: RateBucket[], earlier: EarlierPartials): BuiltResult {
   const byId = new Map(source.lines.map((l) => [l.id, l]));
   const lines: BuiltLine[] = [];
 
@@ -579,25 +616,43 @@ function positionLinesForMode(input: CreatePartialInvoiceInput, source: PartialS
   }
 
   if (lines.length === 0) throw new PartialInvoiceError("Mindestens eine Position ist erforderlich.");
-  return { lines, partialPermille: null, ...documentAdjustmentForBilledLines(source, lines) };
+  const built: BuiltResult = { lines, partialPermille: null, ...documentAdjustmentForBilledLines(source, lines, earlier.lineNetCents) };
+  trimRoundingExcess(built, buckets, earlier.billed);
+  return built;
+}
+
+interface EarlierPartials {
+  billed: BilledNets;
+  grossCents: number;
+  /** Summe der Prozentanteile; null, wenn mindestens eine Teilrechnung keinen Prozentanteil traegt. */
+  permille: number | null;
+  /** Zeilen-Netto (vor Beleganpassung) der Positions-/Mengen-Teilrechnungen. */
+  lineNetCents: number;
 }
 
 /**
- * Bruttosumme aller aktiven (nicht stornierten) Teilrechnungen dieser Quelle — Grundlage
- * des kumulativen Ueberbuchungs-Guards (Fix-Runde 1, HIGH). DRAFT zaehlt bereits mit
- * (analog `billedQuantities`/`billingStateFor`s `billedPermille`).
+ * Aktive (nicht stornierte) Teilrechnungen dieser Quelle — Grundlage des kumulativen Ueberbuchungs-Guards
+ * (Fix-Runde 1, HIGH) und des Rests je Steuersatz. DRAFT zaehlt bereits mit (analog `billedQuantities`/
+ * `billingStateFor`s `billedPermille`).
  */
-async function activePartialGrossCents(
-  tx: Prisma.TransactionClient,
-  orgId: string,
-  sourceType: PartialSourceType,
-  sourceId: string,
-): Promise<number> {
+async function loadEarlierPartials(tx: Prisma.TransactionClient, orgId: string, sourceType: PartialSourceType, sourceId: string): Promise<EarlierPartials> {
   const active = await tx.invoice.findMany({
     where: { orgId, sourceType, sourceId, type: "PARTIAL", status: { not: "CANCELLED" } },
-    select: { grossTotalCents: true },
+    select: { grossTotalCents: true, partialPermille: true, taxBreakdownJson: true, lines: { select: { lineNetCents: true, sourceLineId: true } } },
   });
-  return active.reduce((s, i) => s + i.grossTotalCents, 0);
+  const netByKey = new Map<string, number>();
+  for (const inv of active) {
+    for (const e of JSON.parse(inv.taxBreakdownJson) as TaxBreakdownEntry[]) {
+      const key = `${e.taxCategory}:${e.taxRate}`;
+      netByKey.set(key, (netByKey.get(key) ?? 0) + e.netCents);
+    }
+  }
+  return {
+    billed: { netByKey, count: active.length },
+    grossCents: active.reduce((s, i) => s + i.grossTotalCents, 0),
+    permille: active.every((i) => i.partialPermille !== null) ? active.reduce((s, i) => s + (i.partialPermille ?? 0), 0) : null,
+    lineNetCents: active.flatMap((i) => i.lines).reduce((s, l) => s + (l.sourceLineId ? l.lineNetCents : 0), 0),
+  };
 }
 
 export interface CreatePartialInvoiceOptions {
@@ -616,10 +671,22 @@ export async function createPartialInvoice(orgId: string, rawInput: unknown, opt
     const source = await loadPartialSource(tx, orgId, input.sourceType, input.sourceId);
     const adjustedTotals = sourceAdjustedTotals(source);
 
+    if (input.sourceType === "DELIVERY_NOTE") {
+      const chosen = input.lineIds ?? input.quantities?.map((q) => q.sourceLineId);
+      await assertDeliverySourcesOpen(tx, orgId, input.sourceId, chosen, (m) => new PartialInvoiceError(m));
+    }
+    const buckets: RateBucket[] = adjustedTotals.breakdown.map((b) => ({
+      key: `${b.taxCategory}:${b.taxRate}`,
+      taxCategory: b.taxCategory,
+      taxRate: b.taxRate,
+      netCents: b.netCents,
+    }));
+    const earlier = await loadEarlierPartials(tx, orgId, input.sourceType, input.sourceId);
+
     const isShareMode = input.mode === "PERCENT" || input.mode === "NET_AMOUNT" || input.mode === "GROSS_AMOUNT";
     const built = isShareMode
-      ? splitLinesForShareMode(input, source, adjustedTotals)
-      : positionLinesForMode(input, source, await billedQuantities(orgId, input.sourceType, input.sourceId, tx));
+      ? splitLinesForShareMode(input, source, buckets, earlier)
+      : positionLinesForMode(input, source, await billedQuantitiesAllPaths(orgId, input.sourceType, input.sourceId, tx), buckets, earlier);
 
     const createInput: CreateInvoiceInput = {
       customerId: source.customerId,
@@ -674,14 +741,21 @@ export async function createPartialInvoice(orgId: string, rawInput: unknown, opt
     // PERCENT/NET_AMOUNT/GROSS_AMOUNT) — ohne ihn liess sich dieselbe Quelle per
     // POSITIONS/QUANTITIES nach einer bereits ausgeschoepften PERCENT-Teilrechnung
     // (sourceLineId = null, von `billedQuantities` nicht erfasst) beliebig oft ueber
-    // 100 % hinaus abrechnen. Vergleich auf dem tatsaechlich persistierten
-    // `invoice.grossTotalCents` (nicht einer separat vorgerechneten Schaetzung) —
-    // ein Verstoss wirft und rollt die ganze Transaktion zurueck (Invoice nie sichtbar).
-    const existingActiveGrossCents = await activePartialGrossCents(tx, orgId, input.sourceType, input.sourceId);
+    // 100 % hinaus abrechnen. Vergleich auf den tatsaechlich persistierten Summen der Rechnung (nicht auf einer
+    // separat vorgerechneten Schaetzung) — ein Verstoss wirft und rollt die ganze Transaktion zurueck.
+    // Netto gilt die Grenze je Steuersatz exakt. Brutto darf jede Rechnung je Steuersatz 1 Cent darueber liegen,
+    // weil sie ihre Steuer selbst rundet (3 x 10,03 EUR netto zu 19 %: 35,82 statt 35,81 EUR).
     const sourceGrossCents = adjustedTotals.grossTotalCents;
-    if (existingActiveGrossCents + invoice.grossTotalCents > sourceGrossCents) {
+    const sumGrossCents = earlier.grossCents + invoice.grossTotalCents;
+    const added = JSON.parse(invoice.taxBreakdownJson) as TaxBreakdownEntry[];
+    const exceeded = exceededBucket(buckets, added.map((e) => ({ key: `${e.taxCategory}:${e.taxRate}`, netCents: e.netCents })), earlier.billed);
+    if (sumGrossCents > sourceGrossCents + (earlier.billed.count + 1) * buckets.length) {
+      throw new PartialInvoiceError(`Die Summe der Teilrechnungen (${sumGrossCents} Cent) wuerde die Gesamtleistung (${sourceGrossCents} Cent) uebersteigen.`);
+    }
+    if (exceeded) {
+      const rate = formatTaxPercent(Number(exceeded.key.split(":")[1]));
       throw new PartialInvoiceError(
-        `Die Summe der Teilrechnungen (${existingActiveGrossCents + invoice.grossTotalCents} Cent) wuerde die Gesamtleistung (${sourceGrossCents} Cent) uebersteigen.`,
+        `Die Summe der Teilrechnungen (${exceeded.billedNetCents} Cent netto zu ${rate}) wuerde die Gesamtleistung zu diesem Steuersatz (${exceeded.sourceNetCents} Cent netto) uebersteigen.`,
       );
     }
 
@@ -719,6 +793,9 @@ export async function createPartialInvoice(orgId: string, rawInput: unknown, opt
       toId: input.sourceId,
       relationType: "PARTIAL_OF",
     });
+
+    // Ein Angebot laesst sich direkt und ueber seine Lieferscheine berechnen: beide Wege zusammen hoechstens 100 %.
+    await assertQuoteNotOverbilled(tx, orgId, input.sourceType, input.sourceId, invoice.id, (m) => new PartialInvoiceError(m));
 
     if (input.sourceType === "QUOTE" && (source.status === "DRAFT" || source.status === "SENT")) {
       await setQuoteStatusWithinTx(tx, orgId, input.sourceId, "ACCEPTED", { actor, now });

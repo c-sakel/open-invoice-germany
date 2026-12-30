@@ -14,6 +14,7 @@ import { linkDocuments } from "@/domain/relations";
 import { createBusinessDocumentWithinTx } from "@/domain/document/create";
 import { createDeliveryNoteWithinTx } from "@/domain/delivery-note/create";
 import { remainingQuantities, assertNoOverDelivery, loadSourceLines, type DeliverySourceType } from "@/domain/delivery-note/quantities";
+import { activeQuoteInvoices, deliveryNotePartials, invoiceLabel } from "@/domain/invoice/quote-billing";
 import { pickTextTemplate } from "@/domain/text-template/pick";
 import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { setQuoteStatusWithinTx, effectiveQuoteStatus } from "@/domain/document/status";
@@ -76,6 +77,15 @@ export async function convertDocumentToInvoice(orgId: string, documentId: string
         throw new ConvertError(`Dokument im Status "${eff}" kann nicht in eine Rechnung umgewandelt werden.`);
       }
     }
+
+    // Bereits (teil-)berechnete Leistung nicht ein zweites Mal voll berechnen.
+    const linked = await activeQuoteInvoices(tx, orgId, documentId);
+    if (linked.finals[0]) throw new ConvertError(`Zu ${q.number} besteht bereits die Schlussrechnung ${invoiceLabel(linked.finals[0])}.`);
+    if (linked.downpayments[0]) {
+      throw new ConvertError(`Zu ${q.number} besteht die Abschlagsrechnung ${invoiceLabel(linked.downpayments[0])}. Bitte den Rest ueber die Schlussrechnung abrechnen.`);
+    }
+    const partial = linked.partials[0] ?? (await deliveryNotePartials(tx, orgId, q.lines.map((l) => l.id))).partials[0];
+    if (partial) throw new ConvertError(`Zu ${q.number} besteht die Teilrechnung ${invoiceLabel(partial)}. Bitte den Rest als weitere Teilrechnung abrechnen.`);
 
     // Nicht-ITEM-Zeilen (HEADING/TEXT/SUBTOTAL) gehen nie in Summen/Steuerberechnung ein (§8).
     const itemLines = q.lines.filter((l) => l.lineType === "ITEM");
