@@ -63,6 +63,7 @@ import { POST as InvoicePost } from "@/app/api/v1/Invoice/route";
 import { GET as InvoiceGet } from "@/app/api/v1/Invoice/[id]/route";
 import { POST as PaymentPost } from "@/app/api/v1/Invoice/[id]/payment/route";
 import { server } from "@/mcp/server";
+import { formatCents } from "@/lib/money";
 import { parsePdf, testPdfTheme } from "../helpers/pdf-theme";
 
 const NOW = new Date("2395-03-10T10:00:00.000Z");
@@ -207,6 +208,10 @@ describe("Festschreiben, Storno, Teilgutschrift", () => {
     const credit = await dbInternal.invoice.findFirstOrThrow({ where: { correctsInvoiceId: inv.id }, include: { lines: true } });
     expect(totals(credit)).toEqual(totals(fin).map((v) => -v));
     expect(credit.lines[0].taxRate).toBe(25.5);
+    // Negative Betraege: die Steuerzeile gehoert auch ins Storno-PDF.
+    const pdf = await pdfText(await getArchivedInvoiceFile(orgId, credit.id, "PDF"));
+    expect(pdf).toContain("25,5 % USt");
+    expect(pdf).toContain(formatCents(credit.taxTotalCents).replace(/\u00a0/g, " "));
   });
   it("Teilgutschrift und Storno des Rests ergeben zusammen den Rechnungsbetrag", async () => {
     const inv = await draft([line({ quantityMilli: 3000 }), line({ description: "Beratung", taxRate: 7 })]);

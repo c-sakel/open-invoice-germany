@@ -64,7 +64,7 @@ export function InvoiceTotals({
         </div>
       )}
       {breakdown
-        .filter((b) => b.taxCents > 0)
+        .filter((b) => b.taxCents !== 0)
         .map((b) => (
           <div key={b.taxRate} className="flex justify-between text-ink-soft">
             <span>zzgl. {formatTaxPercent(b.taxRate)} USt</span>

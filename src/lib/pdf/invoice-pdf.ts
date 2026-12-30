@@ -583,7 +583,7 @@ export async function renderInvoicePdf(data: EInvoiceData, theme: PdfTheme, opti
     const isFinal = data.type === "FINAL";
     if (!noTax) sumRow(isFinal ? t.totals.finalNet : (labels?.net ?? t.totals.net), money(data.netTotalCents));
     for (const tx of data.taxSubtotals) {
-      if (tx.taxCents > 0) sumRow(labels?.taxRow?.(tx.taxRate) ?? t.totals.taxRow(tx.taxRate), money(tx.taxCents), false, true);
+      if (tx.taxCents !== 0) sumRow(labels?.taxRow?.(tx.taxRate) ?? t.totals.taxRow(tx.taxRate), money(tx.taxCents), false, true);
       // A2: 0-%-Gruppe mit Befreiungs-/Nichtsteuerbarkeitsgrund -> Zeile mit benannter Kategorie
       // statt keiner Steuerzeile. E (Kleinunternehmer § 19 / § 25a) bleibt ohne USt-Zeile ("kein Ausweis").
       else if (tx.taxCategory !== "E" && tx.taxCategory !== "S" && t.totals.zeroRateLabel[tx.taxCategory as keyof typeof t.totals.zeroRateLabel]) {
