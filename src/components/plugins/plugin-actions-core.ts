@@ -5,6 +5,7 @@ import { rateLimit, RateLimitError } from "@/lib/rate-limit";
 import { PluginError, type PluginTransport } from "@/lib/plugin/types";
 import { disconnectPlugin, savePluginSettings, setPluginEnabled, type PluginView } from "@/domain/plugin/settings";
 import { registerPlugin, startPluginConnect } from "@/domain/plugin/connect";
+import { createPushKey } from "@/domain/plugin/push";
 import { runPluginNow, type PluginRunDeps } from "@/domain/plugin/job";
 import { requirePlugin } from "@/domain/plugin/store";
 import { GENERIC_PLUGIN_ERROR, pluginErrorText, runResultText } from "./plugin-ui";
@@ -44,6 +45,8 @@ export const setPluginEnabledCore = (orgId: string, actor: string, id: string, e
 export const disconnectPluginCore = (orgId: string, actor: string, id: string) => attempt(async () => toPluginClientView(await disconnectPlugin(orgId, id, actor)));
 export const connectPluginCore = (orgId: string, id: string) => attempt(() => startPluginConnect(orgId, id));
 
+export const createPushKeyCore = (orgId: string, actor: string, id: string) => attempt(() => createPushKey(orgId, id, actor));
+
 export const registerPluginCore = (orgId: string, actor: string, id: string, transport?: PluginTransport) =>
   attempt(async () => {
     limitProvider(orgId);
@@ -57,5 +60,5 @@ export const fetchPluginNowCore = (orgId: string, id: string, deps: PluginRunDep
     const r = await runPluginNow(orgId, id, new Date(), deps);
     if (r.locked) return "Ein Lauf ist bereits aktiv.";
     if (r.result.error !== null) throw new PluginError(r.result.error);
-    return runResultText(requirePlugin(id).kind, r.result);
+    return runResultText(requirePlugin(id).kind === "SOURCE" ? "SOURCE" : "TARGET", r.result);
   });

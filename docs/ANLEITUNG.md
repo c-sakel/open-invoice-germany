@@ -368,7 +368,7 @@ Ist die Sichtung voll (500 Anlagen oder 2 GB), pausiert der Abruf, bis Anlagen e
 
 ### Belege direkt beim Anbieter abrufen (`Einstellungen → Plugins`)
 
-Plugins holen Rechnungen über die offizielle Schnittstelle eines Anbieters ab und legen sie unter Belege ab (Kanal „Plugin“). Jedes Plugin ist ab Werk **aus**. Gebucht oder bezahlt wird dabei nichts.
+Plugins holen Rechnungen bei einem Anbieter ab und legen sie unter Belege ab (Kanal „Plugin“). Jedes Plugin ist ab Werk **aus**. Gebucht oder bezahlt wird dabei nichts.
 
 **Tesla Supercharger** (nur Ladevorgänge; Abos wie Premium-Konnektivität sind nicht enthalten):
 
@@ -377,6 +377,16 @@ Plugins holen Rechnungen über die offizielle Schnittstelle eines Anbieters ab u
 3. **Eintragen und registrieren:** Trage Client-ID und Client-Secret ein, speichere und klicke „Bei Tesla registrieren“ (einmalig).
 4. **Verbinden:** „Mit Konto verbinden“ führt zur Anmeldung bei Tesla und zurück. Dein Tesla-Passwort sieht die Anwendung nie.
 5. **Einschalten:** „Belege ab“ legt fest, ab welchem Tag abgerufen wird. Ohne Angabe beginnt der Abruf am Tag des Einschaltens. Der Abruf läuft danach alle sechs Stunden oder mit „Jetzt abrufen“, höchstens 20 Belege je Lauf.
+
+**Amazon (Browser-Erweiterung)** (normales Konto bei amazon.de, ohne Amazon Business):
+
+1. **Vorher lesen:** Die Amazon-Nutzungsbedingungen erlauben keine Programme, die Daten automatisch auslesen. Die Erweiterung arbeitet deshalb nur auf deinen Klick und nur mit den angehakten Bestellungen. Ob du sie nutzt, entscheidest du.
+2. **Installieren:** Lade die Erweiterung auf der Seite des Plugins herunter und entpacke sie. Öffne in Chrome `chrome://extensions`, schalte den Entwicklermodus ein und wähle „Entpackte Erweiterung laden“.
+3. **Verbinden:** Erzeuge auf der Seite des Plugins einen Schlüssel und trage ihn mit der Adresse dieser Instanz in der Erweiterung ein. Der Schlüssel erlaubt nur das Einliefern von Belegen; gespeichert wird hier nur seine Prüfsumme.
+4. **Übertragen:** Öffne bei Amazon „Meine Bestellungen“, klicke auf das Symbol der Erweiterung, hake die geschäftlichen Bestellungen an und klicke „Übertragen“. Für ältere Bestellungen blätterst du bei Amazon weiter und liest die Liste neu.
+5. **Ohne Rechnung:** Hat ein Händler keine Rechnung hinterlegt, steht das an der Bestellung. Fordere sie dann bei ihm an; eine Bestellübersicht ist keine Rechnung.
+
+Dein Amazon-Passwort und deine Anmeldung bleiben im Browser. Angenommene Belege lassen sich nicht löschen, nur ablehnen; hake private Bestellungen deshalb nicht an.
 
 **DATEV Upload Mail** (Belege an die Kanzlei weiterleiten):
 

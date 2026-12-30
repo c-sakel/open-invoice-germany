@@ -2,7 +2,7 @@
 import { dbInternal } from "@/lib/db";
 import type { MailProvider } from "@/lib/mail/provider";
 import { PLUGINS } from "@/lib/plugin/registry";
-import type { PluginTransport } from "@/lib/plugin/types";
+import { PluginError, type PluginTransport } from "@/lib/plugin/types";
 import { withJobLock } from "@/domain/scheduler/lock";
 import { forwardForOrg } from "./forward";
 import { fetchPluginForOrg, type PluginRunResult } from "./run";
@@ -28,6 +28,7 @@ export interface PluginRunDeps {
 
 function runOne(orgId: string, pluginId: string, now: Date, deps: PluginRunDeps, manual: boolean): Promise<PluginRunResult> {
   const plugin = requirePlugin(pluginId);
+  if (plugin.kind === "PUSH") throw new PluginError("DISABLED");
   return plugin.kind === "SOURCE" ? fetchPluginForOrg(orgId, pluginId, now, deps.transport, manual) : forwardForOrg(orgId, plugin, now, deps.mail, manual);
 }
 
@@ -35,6 +36,8 @@ export async function runPluginsJob(now: Date, deps: PluginRunDeps = {}): Promis
   const summary = { plugins: 0, received: 0, forwarded: 0, failed: 0, errors: 0 };
   // Reihenfolge der Registrierung: Quellen vor Zielen.
   for (const plugin of PLUGINS) {
+    // Belege der Browser-Erweiterung kommen auf Klick herein, hier gibt es nichts abzurufen.
+    if (plugin.kind === "PUSH") continue;
     const rows = await dbInternal.pluginConnection.findMany({
       // Ohne Anmeldung hat eine Quelle nichts abzurufen; die abgelaufene Anmeldung hat der letzte Lauf gemeldet.
       where: { pluginId: plugin.id, enabled: true, ...(plugin.kind === "SOURCE" ? { tokenEnc: { not: null } } : {}) },

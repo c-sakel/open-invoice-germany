@@ -9,8 +9,15 @@ import { formatReceivedAt } from "@/components/incoming/incoming-ui";
 import { toPluginClientView } from "@/components/plugins/plugin-actions-core";
 import { documentStatusLabel, pluginErrorText } from "@/components/plugins/plugin-ui";
 import { PluginSettingsForm } from "@/components/plugins/PluginSettingsForm";
+import { PushPluginPanel } from "@/components/plugins/PushPluginPanel";
 
 export const dynamic = "force-dynamic";
+
+/** Kalendertage liegen auf Mitternacht UTC und haben keine Uhrzeit. */
+function documentDateText(d: Date): string {
+  const iso = d.toISOString();
+  return iso.endsWith("T00:00:00.000Z") ? iso.slice(0, 10).split("-").reverse().join(".") : formatReceivedAt(iso);
+}
 
 export default async function PluginPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ verbunden?: string | string[]; fehler?: string | string[] }> }) {
   const { id } = await params;
@@ -55,12 +62,16 @@ export default async function PluginPage({ params, searchParams }: { params: Pro
           ))}
         </ol>
         <a href={plugin.docsUrl} target="_blank" rel="noopener noreferrer" className="underline">
-          Dokumentation des Anbieters
+          {plugin.kind === "PUSH" ? "Bestellungen beim Anbieter öffnen" : "Dokumentation des Anbieters"}
         </a>
       </section>
-      <PluginSettingsForm initial={toPluginClientView(view)} fields={fields} sinceLabel={plugin.sinceLabel} sinceHelp={plugin.sinceHelp} />
+      {plugin.kind === "PUSH" ? (
+        <PushPluginPanel view={toPluginClientView(view)} notice={plugin.notice} />
+      ) : (
+        <PluginSettingsForm initial={toPluginClientView(view)} fields={fields} sinceLabel={plugin.sinceLabel} sinceHelp={plugin.sinceHelp} />
+      )}
       <section className="max-w-3xl space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
-        <h2 className="font-semibold text-ink">{plugin.kind === "SOURCE" ? "Abgerufene Belege" : "Weitergeleitete Belege"}</h2>
+        <h2 className="font-semibold text-ink">{plugin.kind === "SOURCE" ? "Abgerufene Belege" : plugin.kind === "PUSH" ? "Übertragene Belege" : "Weitergeleitete Belege"}</h2>
         {documents.length === 0 ? (
           <p className="text-ink-muted">Noch keine Belege.</p>
         ) : (
@@ -68,7 +79,7 @@ export default async function PluginPage({ params, searchParams }: { params: Pro
             {documents.map((d) => (
               <li key={d.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2">
                 <span className="min-w-0 [overflow-wrap:anywhere]">
-                  {d.documentDate ? `${formatReceivedAt(d.documentDate.toISOString())} · ` : ""}
+                  {d.documentDate ? `${documentDateText(d.documentDate)} · ` : ""}
                   {d.label ?? "Beleg"}
                 </span>
                 <span className="text-ink-soft">

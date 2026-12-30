@@ -4,7 +4,7 @@ import { dbInternal } from "@/lib/db";
 import { decryptSecret, encryptSecret, PLUGIN_SECRET_PURPOSE } from "@/lib/crypto/secrets";
 import { NotFoundError } from "@/domain/errors";
 import { findPlugin } from "@/lib/plugin/registry";
-import { PluginError, type Plugin, type PluginConfig, type PluginTokens, type ReceiptSourcePlugin } from "@/lib/plugin/types";
+import { PluginError, type Plugin, type PluginConfig, type PluginTokens, type ReceiptPushPlugin, type ReceiptSourcePlugin } from "@/lib/plugin/types";
 
 export function requirePlugin(id: string): Plugin {
   const plugin = findPlugin(id);
@@ -16,6 +16,13 @@ export function requirePlugin(id: string): Plugin {
 export function requireSource(id: string): ReceiptSourcePlugin {
   const plugin = requirePlugin(id);
   if (plugin.kind !== "SOURCE") throw new NotFoundError("Plugin nicht gefunden.");
+  return plugin;
+}
+
+/** Nur Plugins, die Belege von einer Browser-Erweiterung annehmen. */
+export function requirePush(id: string): ReceiptPushPlugin {
+  const plugin = requirePlugin(id);
+  if (plugin.kind !== "PUSH") throw new NotFoundError("Plugin nicht gefunden.");
   return plugin;
 }
 
