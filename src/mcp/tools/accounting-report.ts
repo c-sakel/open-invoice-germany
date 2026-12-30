@@ -301,7 +301,7 @@ export function registerAccountingReportTools(server: McpServer, ctx: McpToolsCo
     "run_depreciation",
     ...defStrict(
       "Abschreibungslauf buchen",
-      "Bucht den Abschreibungslauf eines Jahres (year, previewHash der zuvor gelesenen Vorschau): je Anlagegut eine Buchung zum 31.12., genau einmal je Gut und Jahr. Hat sich die Vorschau geändert, wird nichts gebucht (PREVIEW_CHANGED). idempotencyKey ist Pflicht.",
+      "Bucht den Abschreibungslauf eines Jahres (year, previewHash der zuvor gelesenen Vorschau): je Anlagegut eine Buchung zum 31.12., genau einmal je Gut und Jahr (nach später gebuchtem Skonto eine weitere über den Unterschied). Hat sich die Vorschau geändert, wird nichts gebucht (PREVIEW_CHANGED). idempotencyKey ist Pflicht.",
       depreciationRunSchema,
       (orgId, body) => runDepreciationAction(orgId, body, body.idempotencyKey, MCP_ACTOR),
     ),

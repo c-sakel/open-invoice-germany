@@ -931,8 +931,8 @@ Vorerfassung, verbindlich ist die Buchführung der Kanzlei: jede Berichtsantwort
 | `GET`/`PATCH /api/v1/Accounting/FixedAsset/{id}` | ein Anlagegut mit Plan je Jahr und Ereignissen; ändern nur `name`, `inventoryNo`, `note` (Betrag, Datum und Methode lehnt die Schnittstelle mit `400` ab) |
 | `POST /api/v1/Accounting/FixedAsset/{id}/dispose` | Abgang (`date`, `kind` `SALE` oder `SCRAP`, `reason`) mit zeitanteiliger AfA und Restbuchwert |
 | `POST /api/v1/Accounting/FixedAsset/{id}/cancel` | Anlagegut stornieren (`reason`), nur ohne aktive AfA (`409` `DEPRECIATION_EXISTS`) |
-| `GET /api/v1/Accounting/Depreciation/preview?year` | AfA-Vorschau: je Gut Betrag, Konten, Auslassungsgrund (`reason`), `previewHash`, `blockers` |
-| `POST /api/v1/Accounting/Depreciation/run` | AfA des Jahres buchen (`year`, `previewHash`); `409` `PREVIEW_CHANGED`, wenn sich die Vorschau geändert hat; je Gut und Jahr höchstens eine aktive Buchung |
+| `GET /api/v1/Accounting/Depreciation/preview?year` | AfA-Vorschau: je Gut Betrag, Konten, Auslassungsgrund (`reason`), `previewHash`, `blockers`; `credits` nennt Gutschriften des Lieferanten auf Anlagekonten (nur Hinweis) |
+| `POST /api/v1/Accounting/Depreciation/run` | AfA des Jahres buchen (`year`, `previewHash`); `409` `PREVIEW_CHANGED`, wenn sich die Vorschau geändert hat; je Gut und Jahr genau eine Buchung, nach später gebuchtem Skonto je Lauf eine weitere über den Unterschied (auch negativ) |
 | `POST /api/v1/Accounting/Depreciation/{eventId}/reverse` | AfA eines Guts und Jahres per Gegenbuchung stornieren (`year`, `reason`), nur bei offenem Dezember |
 | `GET /api/v1/Accounting/AssetRegister?year&formYear` | Anlagenverzeichnis des Jahres mit den Werten der Anlage AVEÜR und dem Verzeichnis der geringwertigen Güter |
 | `GET /api/v1/Accounting/AssetCandidate` | Buchungszeilen von Anlagekäufen ohne Anlagegut |

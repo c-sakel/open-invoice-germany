@@ -5,7 +5,8 @@
  * `createFixedAsset` (Buchhaltung eingeschaltet):
  * - `LINE` (D8): Buchungszeile der Firma (sonst 404); Soll-Zeile auf einem Konto der Art ASSET mit EÜR-Schlüssel
  *   `NEUTRAL_ANLAGE`, Buchung aktiv (weder Storno noch storniert, nicht Herkunft IMPORT) -> sonst `ASSET_LINE_INVALID`; je Zeile
- *   höchstens ein Anlagegut (`ASSET_LINE_TAKEN`). Anschaffungskosten = Zeilenbetrag, Konto = Zeilenkonto, Anschaffungstag
+ *   höchstens ein Anlagegut (`ASSET_LINE_TAKEN`). Anschaffungskosten = Zeilenbetrag abzüglich Skonto (auch später gebuchtes,
+ *   siehe `cost-changes.ts`), Konto = Zeilenkonto, Anschaffungstag
  *   Vorgabe Belegdatum, änderbar um höchstens 366 Tage.
  * - `MANUAL`: Konto der Firma der Art ASSET, nicht archiviert (`ASSET_ACCOUNT_MISSING`); keine Buchung (der Kauf ist
  *   anderweitig gebucht).
@@ -32,12 +33,13 @@ import { canonicalize } from "@/domain/changelog";
 import { NotFoundError } from "@/domain/errors";
 import { fixedAssetCreateSchema, fixedAssetPatchSchema, type AssetMethod, type FixedAssetCreateInput } from "@/schemas/accounting-report";
 import { ACCOUNTING_CHARTS } from "@/schemas/accounting";
-import { POOL_MAX_NET_CENTS, POOL_MIN_EXCL_CENTS } from "@/domain/accounting/constants";
+import { POOL_MIN_EXCL_CENTS } from "@/domain/accounting/constants";
 import { AccountingError } from "../errors";
 import { assertNotFuture } from "../cash/entry";
 import { cleanActor, parseOrValidation, resolveNow, type WriteOptions } from "../incoming/allocation";
 import { writeJournalEntryWithinTx } from "../journal/write";
 import { assetAccountNumber, assetDay, planOpening } from "../posting/asset";
+import { costChangesByLine, reducedCents, withCostChanges } from "./cost-changes";
 import { assertMethodLimits, assertPoolElection, type ElectionFact } from "./pool";
 import {
   ASSET_LINE_NOT_FOUND,
@@ -137,7 +139,10 @@ async function loadSettingsWithinTx(tx: Tx, orgId: string): Promise<Settings> {
 }
 
 interface Resolved {
+  /** Betrag bei Anlage (LINE: Zeilenbetrag; Skonto liest `withCostChanges` aus dem Journal). */
   costCents: number;
+  /** Schon gebuchtes Skonto der Zeile: mindert die Anschaffungskosten für Grenzen und Poolwahl. */
+  reducedCents: number;
   acquisitionDate: Date;
   /** Altbestand: Übernahmetag (Tag der Eröffnungsbuchung, Beginn der Rest-AfA); sonst null. */
   openingDate: Date | null;
@@ -173,7 +178,8 @@ async function resolveLine(tx: Tx, orgId: string, input: Extract<FixedAssetCreat
     acquisitionDate = assetDay(input.acquisitionDate);
     if (Math.abs(calendarIndex(acquisitionDate) - calendarIndex(e.documentDate)) > LINE_DATE_TOLERANCE_DAYS) throw new AccountingError("VALIDATION");
   }
-  return { costCents: line.amountCents, acquisitionDate, openingDate: null, ledgerAccountId: line.ledgerAccountId, accountNumber: line.accountNumber, acquisitionLineId: line.id };
+  const changes = (await costChangesByLine(tx, orgId, [line.id])).get(line.id) ?? [];
+  return { costCents: line.amountCents, reducedCents: reducedCents(changes), acquisitionDate, openingDate: null, ledgerAccountId: line.ledgerAccountId, accountNumber: line.accountNumber, acquisitionLineId: line.id };
 }
 
 /** Anlagekonto der Firma: Art ASSET mit EÜR-Schlüssel NEUTRAL_ANLAGE, nicht archiviert; fremde/unbekannte Id ebenfalls `ASSET_ACCOUNT_MISSING`. */
@@ -193,14 +199,15 @@ async function electionFactsWithinTx(tx: Tx, orgId: string, year: number): Promi
       orgId,
       source: { not: "OPENING" },
       acquisitionDate: { gte: berlinYearStart(year), lt: berlinYearStart(year + 1) },
-      OR: [{ method: { in: ["GWG", "POOL"] } }, { method: "LINEAR", costCents: { gt: POOL_MIN_EXCL_CENTS, lte: POOL_MAX_NET_CENTS } }],
+      // Obergrenze nicht in der Abfrage: Skonto kann ein Gut unter 1.000,00 bringen (geprüft in `assertPoolElection`).
+      OR: [{ method: { in: ["GWG", "POOL"] } }, { method: "LINEAR", costCents: { gt: POOL_MIN_EXCL_CENTS } }],
     },
-    select: { method: true, costCents: true, acquisitionDate: true, assetEvents: { select: { id: true, kind: true, reversesEventId: true } } },
+    select: { method: true, costCents: true, acquisitionDate: true, acquisitionLineId: true, assetEvents: { select: { id: true, kind: true, reversesEventId: true } } },
   });
-  return rows.map((r) => ({
+  return (await withCostChanges(tx, orgId, rows)).map((r) => ({
     year: berlinYear(r.acquisitionDate),
     method: asMethod(r.method),
-    costCents: r.costCents,
+    costCents: r.costCents - reducedCents(r.costChanges),
     cancelled: activeEvents(r.assetEvents).some((e) => e.kind === "CANCEL"),
   }));
 }
@@ -237,6 +244,7 @@ export async function createFixedAsset(orgId: string, raw: unknown, actor: strin
         const account = await resolveAccount(tx, orgId, input.ledgerAccountId);
         resolved = {
           costCents: input.costCents,
+          reducedCents: 0,
           acquisitionDate: assetDay(input.acquisitionDate),
           openingDate: input.source === "OPENING" ? takeoverDay(settings.bookkeepingStart, input.takeoverMonth) : null,
           ledgerAccountId: account.id,
@@ -259,9 +267,10 @@ export async function createFixedAsset(orgId: string, raw: unknown, actor: strin
       }
 
       const method: AssetMethod = input.method;
-      assertMethodLimits(method, resolved.costCents);
+      const effectiveCents = resolved.costCents - resolved.reducedCents;
+      assertMethodLimits(method, effectiveCents);
       const year = berlinYear(resolved.acquisitionDate);
-      if (input.source !== "OPENING") assertPoolElection(year, method, resolved.costCents, await electionFactsWithinTx(tx, orgId, year));
+      if (input.source !== "OPENING") assertPoolElection(year, method, effectiveCents, await electionFactsWithinTx(tx, orgId, year));
 
       const max = await tx.fixedAsset.aggregate({ where: { orgId }, _max: { number: true } });
       const number = (max._max.number ?? 0) + 1;
@@ -312,6 +321,7 @@ export async function createFixedAsset(orgId: string, raw: unknown, actor: strin
           method,
           group: input.group,
           costCents: resolved.costCents,
+          ...(resolved.reducedCents !== 0 ? { reducedCents: resolved.reducedCents } : {}),
           acquisitionDate: day,
           accountNumber: resolved.accountNumber,
           usefulLifeMonths: input.usefulLifeMonths ?? null,

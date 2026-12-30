@@ -390,7 +390,7 @@ Berichte und Aktionen mit denselben Funktionen und Zod-Schemas wie die REST-Endp
 | `cancel_fixed_asset` | Anlagegut stornieren (`reason`), solange keine AfA gebucht und kein Abgang erfasst ist | „Storniere das Anlagegut, es war ein Versehen." |
 | `list_asset_candidates` | Anschaffungen auf Anlagekonten ohne Anlagegut (`lineId`); nur lesend | „Gibt es Anschaffungen ohne Anlagegut?" |
 | `preview_depreciation` | Vorschau des Abschreibungslaufs (`year`) mit Blockern und `previewHash`; nur lesend | „Was würde der Abschreibungslauf 2026 buchen?" |
-| `run_depreciation` | Abschreibungslauf buchen (`year`, `previewHash` der Vorschau): je Gut genau eine Buchung zum 31.12.; geänderte Vorschau -> `PREVIEW_CHANGED` | „Buche die Abschreibung für 2026." |
+| `run_depreciation` | Abschreibungslauf buchen (`year`, `previewHash` der Vorschau): je Gut genau eine Buchung zum 31.12., nach später gebuchtem Skonto eine weitere über den Unterschied; geänderte Vorschau -> `PREVIEW_CHANGED` | „Buche die Abschreibung für 2026." |
 | `reverse_depreciation` | Gebuchte Abschreibung per Gegenbuchung aufheben (`eventId`, `year`, `reason`) | „Hebe die Abschreibung des Notebooks auf." |
 | `get_asset_register` | Anlagenverzeichnis eines Jahres mit Werten der Anlage AVEÜR (`year`, optional `formYear`); nur lesend | „Zeig das Anlagenverzeichnis 2026." |
 | `book_withdrawal` | Unentgeltliche Wertabgabe buchen (`categoryKey`, `date`, `netCents` Bemessungsgrundlage netto, `reason`) | „Buche die private Entnahme von Ware, netto 120 Euro." |
