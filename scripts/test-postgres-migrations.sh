@@ -18,34 +18,6 @@ fail() { echo "FEHLGESCHLAGEN: $1" >&2; exit 1; }
 TABLES_BASE=71  # Tabellenstand vor Zahlungsanbieter
 TABLES_EXPECTED=$((TABLES_BASE + 5 + 4 + 2 + 3 + 4 + 1 + 2 + 8 + 3 + 7 + 4 + 2))  # Zahlungsanbieter: PaymentProviderSettings, PaymentProviderAccount, InvoicePayLink, PaymentProviderAttempt, PaymentProviderEvent (76; Stripe: nur Spalten); DATEV: 4 Tabellen (80); Eingangsrechnungen: IncomingInvoice, IncomingInvoiceValidation (82); Postfach-Abruf: InboundMailboxSettings, InboundMailMessage, InboundMailAttachment (85); Kontoabruf: BankFetchSettings, BankConnection, BankConnectionAccount, BankFetchRun (89); Zustellung: InvoiceAutoSend (90); Belege: IncomingExtraction, ExtractionSettings (92); Buchhaltung: AccountingSettings, FiscalYear, LedgerAccount, BookingCategory, JournalEntry, JournalLine, PostingTask, JournalExportItem (100); Buchhaltung Eingang: AccountingPeriod, IncomingAllocation, IncomingPayment (103); Bank und Kasse: BankStatementBalance, BankAssignment, BankRule, BankRuleHit, CashBook, CashEntry, CashCount (110); Auswertung: FixedAsset, AssetEvent, TaxReportSnapshot, EuerYearDecision (114); Belegquellen: PluginConnection, PluginDocument (116)
 
-echo "==> Fall 37: Kundenportal — Einstellungen, Links, Abrufprotokoll"
-# Praeambel woertlich wie Fall 36, Ausschluss nur der Kundenportal-Migration. Bestand: Organisation mit Kunde.
-docker exec "$CONTAINER" psql -U oig -d openinvoice \
-  -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' >/dev/null
-npx prisma db execute --url "$DATABASE_URL" \
-  --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
-npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen)$' | sort); do
-  apply_and_mark "$MIG"
-done
-docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
-INSERT INTO "Organization" ("id","legalName","addressLine1","postalCode","city","updatedAt")
-  VALUES ('org37x','Bestand Siebenunddreissig GmbH','Weg 37','99937','Bestadt',NOW());
-INSERT INTO "Customer" ("id","orgId","name","addressLine1","postalCode","city","countryCode","updatedAt")
-  VALUES ('cust37x','org37x','Siebenunddreissig-Kunde GmbH','Kundenweg 37','99937','Bestadt','DE',NOW());
-SQL
-npx prisma migrate deploy --config prisma.postgres.config.ts >/dev/null \
-  || fail "Kundenportal-Migration ist auf der Bestands-DB fehlgeschlagen"
-PT37=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from information_schema.tables where table_schema='public' and table_name in ('CustomerPortalSettings','CustomerPortalLink','CustomerPortalEvent')")
-[ "$PT37" = "3" ] || fail "Portal-Tabellen fehlen (gefunden $PT37, erwartet 3)"
-docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL' || fail "Portal-Zeilen nicht speicherbar"
-INSERT INTO "CustomerPortalSettings" ("id","orgId","updatedAt") VALUES ('ps37','org37x',NOW());
-INSERT INTO "CustomerPortalLink" ("id","orgId","customerId","tokenHash","tokenEnc","expiresAt","createdBy")
-  VALUES ('pl37','org37x','cust37x','hash37','enc37',NOW() + interval '365 days','user');
-INSERT INTO "CustomerPortalEvent" ("id","orgId","linkId","kind") VALUES ('pe37','org37x','pl37','VIEW');
-SQL
-PS37=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select \"enabled\"::text || '|' || \"linkDays\" || '|' || \"showDunnings\"::text || '|' || \"showEInvoice\"::text from \"CustomerPortalSettings\" where id='ps37'")
-[ "$PS37" = "false|365|true|true" ] || fail "Portal-Einstellungen ohne Standardwerte ('$PS37'), erwartet false|365|true|true"
 # Erwartet einen Fehler mit passender Ursache (SQL ueber stdin); ein Tippfehler im SQL darf den Test nicht gruen machen.
 pg_expect_error() {
   local out
@@ -1584,6 +1556,34 @@ COUNT36=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count
 [ "$COUNT36" = "$TABLES_EXPECTED" ] || fail "erwartet $TABLES_EXPECTED Tabellen nach Phase 18f, gefunden $COUNT36"
 echo "    ok — Bestand ohne Milli-Preis und FIXED, RecurringUsage mit Unique je Abo, SET NULL fuer Entwurf/Zeile, RESTRICT fuer Abo, ${TABLES_EXPECTED} Tabellen"
 
+echo "==> Fall 37: Kundenportal — Einstellungen, Links, Abrufprotokoll"
+# Praeambel woertlich wie Fall 36, Ausschluss nur der Kundenportal-Migration. Bestand: Organisation mit Kunde.
+docker exec "$CONTAINER" psql -U oig -d openinvoice \
+  -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' >/dev/null
+npx prisma db execute --url "$DATABASE_URL" \
+  --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
+npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen)$' | sort); do
+  apply_and_mark "$MIG"
+done
+docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
+INSERT INTO "Organization" ("id","legalName","addressLine1","postalCode","city","updatedAt")
+  VALUES ('org37x','Bestand Siebenunddreissig GmbH','Weg 37','99937','Bestadt',NOW());
+INSERT INTO "Customer" ("id","orgId","name","addressLine1","postalCode","city","countryCode","updatedAt")
+  VALUES ('cust37x','org37x','Siebenunddreissig-Kunde GmbH','Kundenweg 37','99937','Bestadt','DE',NOW());
+SQL
+npx prisma migrate deploy --config prisma.postgres.config.ts >/dev/null \
+  || fail "Kundenportal-Migration ist auf der Bestands-DB fehlgeschlagen"
+PT37=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from information_schema.tables where table_schema='public' and table_name in ('CustomerPortalSettings','CustomerPortalLink','CustomerPortalEvent')")
+[ "$PT37" = "3" ] || fail "Portal-Tabellen fehlen (gefunden $PT37, erwartet 3)"
+docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL' || fail "Portal-Zeilen nicht speicherbar"
+INSERT INTO "CustomerPortalSettings" ("id","orgId","updatedAt") VALUES ('ps37','org37x',NOW());
+INSERT INTO "CustomerPortalLink" ("id","orgId","customerId","tokenHash","tokenEnc","expiresAt","createdBy")
+  VALUES ('pl37','org37x','cust37x','hash37','enc37',NOW() + interval '365 days','user');
+INSERT INTO "CustomerPortalEvent" ("id","orgId","linkId","kind") VALUES ('pe37','org37x','pl37','VIEW');
+SQL
+PS37=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select \"enabled\"::text || '|' || \"linkDays\" || '|' || \"showDunnings\"::text || '|' || \"showEInvoice\"::text from \"CustomerPortalSettings\" where id='ps37'")
+[ "$PS37" = "false|365|true|true" ] || fail "Portal-Einstellungen ohne Standardwerte ('$PS37'), erwartet false|365|true|true"
 pg_expect_error 'duplicate key value violates unique constraint "CustomerPortalLink_tokenHash_key"' "Doppelter tokenHash wurde nicht abgewiesen" <<'SQL'
 INSERT INTO "CustomerPortalLink" ("id","orgId","customerId","tokenHash","tokenEnc","expiresAt","createdBy")
   VALUES ('pl37dup','org37x','cust37x','hash37','enc37',NOW(),'user');
