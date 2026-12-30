@@ -164,6 +164,12 @@ export async function updateDraftInvoice(
       fxOverrideChange = { fxOverrideMicrosBefore: invoice.fxOverrideMicros, fxOverrideMicros: null };
     }
 
+    // Ein geleertes Skonto-Ziel gilt immer als Paar (Satz und Tage). Skonto 2 ohne Skonto 1 gibt es nicht.
+    if (input.skonto1Permille === null || input.skonto1Days === null) input.skonto1Permille = input.skonto1Days = null;
+    if (input.skonto2Permille === null || input.skonto2Days === null) input.skonto2Permille = input.skonto2Days = null;
+    if (input.skonto1Days === null && (input.skonto2Days !== undefined ? input.skonto2Days : invoice.skonto2Days) !== null) {
+      throw new InvoiceUpdateError("Skonto 2 ist nur zusammen mit Skonto 1 zulaessig; bitte auch Skonto 2 leeren.");
+    }
     if (input.skonto1Permille !== undefined) { data.skonto1Permille = input.skonto1Permille; changedFields.push("skonto1Permille"); }
     if (input.skonto1Days !== undefined) { data.skonto1Days = input.skonto1Days; changedFields.push("skonto1Days"); }
     if (input.skonto2Permille !== undefined) { data.skonto2Permille = input.skonto2Permille; changedFields.push("skonto2Permille"); }
@@ -201,6 +207,12 @@ export async function updateDraftInvoice(
       const normalizedInput = input.lines
         ? normalizeLines(resolveLineCategories(input.lines, input.taxScheme ?? invoice.taxScheme as TaxSchemeValue))
         : null;
+      // Herkunft aus einem Abo (Sammelrechnung): nur unveraendert uebernehmen, nie neu setzen.
+      const knownOrigins = new Set(invoice.lines.map((l) => l.recurringInvoiceId));
+      const origins = (input.lines ?? []).map((l) => l.recurringInvoiceId ?? null);
+      if (origins.some((o) => o !== null && !knownOrigins.has(o))) {
+        throw new InvoiceUpdateError("recurringInvoiceId einer Position muss zu einer Position dieses Entwurfs gehoeren.");
+      }
       // Phase 16e: OSS-Kategorie-Snapshot neu aufloesen (explizit > Produkt der Org > null).
       const ossCategories = normalizedInput ? await resolveLineOssCategories(tx, orgId, normalizedInput) : [];
       const lines = normalizedInput
@@ -222,7 +234,7 @@ export async function updateDraftInvoice(
             discountPermille: l.discountPermille,
             discountCents: l.discountCents,
             ossCategory: l.lineType === "ITEM" ? ossCategories[i] : null,
-            recurringInvoiceId: null,
+            recurringInvoiceId: origins[i],
             lineNetCents: l.lineType === "ITEM" ? computeLineNet(l).lineNetCents : 0,
           }))
         : invoice.lines.map((l) => ({

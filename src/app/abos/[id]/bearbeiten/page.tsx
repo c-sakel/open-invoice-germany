@@ -70,6 +70,7 @@ export default async function AboBearbeitenPage({ params }: { params: Promise<{ 
       unit: l.unit,
       price: fromPrice(l),
       taxRate: l.taxRate,
+      taxCategory: l.taxCategory,
       discountPercent: (l.discountPermille / 10).toString(),
       discountAmount: (l.discountCents / 100).toFixed(2),
       ossCategory: l.ossCategory,

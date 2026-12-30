@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { useRouter } from "next/navigation";
 import { finalizeAction } from "@/app/actions/invoices";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
-import { draftReducer, emptyDraft, toInvoicePayload, toDocumentPayload, toDeliveryNotePayload, validateDraft, shouldSkipQuickSave, type DraftState } from "@/lib/editor/draft";
+import { draftReducer, emptyDraft, toInvoicePayload, toDocumentPayload, toDeliveryNotePayload, validateDraft, shouldSkipQuickSave, mergeSavedDraft, draftFromInvoice, draftFromDocument, draftFromDeliveryNote, type DraftState, type InvoiceInitialLike, type DocumentInitialLike, type DeliveryNoteInitialLike } from "@/lib/editor/draft";
 import { computeDraftTotals } from "@/lib/editor/totals";
 import type { EditorMode } from "@/lib/editor/constants";
 import type { EffectivePrintOptions } from "@/lib/pdf/theme";
@@ -124,6 +124,13 @@ function flattenIssues(issues: SaveErrorIssue[] | undefined): string[] {
     if (label) return `${label}: ${i.message}`;
     return i.path.length > 0 ? `${i.path.join(".")}: ${i.message}` : i.message;
   });
+}
+
+/** Antwort der Speicher-Routen (`initial`, siehe src/lib/editor/initial.ts) als Entwurf. */
+function draftFromSaved(initial: unknown, draft: DraftState, taxRates: readonly number[]): DraftState {
+  if (draft.mode === "INVOICE") return draftFromInvoice(initial as InvoiceInitialLike, taxRates);
+  if (draft.mode === "DOCUMENT") return draftFromDocument(initial as DocumentInitialLike, taxRates);
+  return draftFromDeliveryNote(initial as DeliveryNoteInitialLike, taxRates, draft.taxScheme);
 }
 
 export function DocumentEditor({
@@ -328,11 +335,12 @@ export function DocumentEditor({
         setSaving(false);
         return null;
       }
-      const id = isEdit ? draft.id! : ((await res.json()) as { id: string }).id;
+      const saved = (await res.json()) as { id: string; initial: unknown };
+      const id = saved.id;
       // `replace` statt `set` — `set` setzt IMMER dirty:true, und ein gerade gespeicherter
-      // Entwurf ist nicht "ungespeichert" (dasselbe Argument wie bei den
-      // Vorbelegungs-Effekten oben).
-      dispatch({ type: "replace", state: { ...draftRef.current, id, dirty: false } });
+      // Entwurf ist nicht "ungespeichert". Der gespeicherte Stand kommt vom Server (Kundenvorgaben,
+      // Vorlagentexte), Eingaben waehrend des Speicherns bleiben (`mergeSavedDraft`).
+      dispatch({ type: "replace", state: mergeSavedDraft(draft, draftRef.current, draftFromSaved(saved.initial, draft, taxRates)) });
       if (opts.navigate !== false) {
         router.push(`${DETAIL_BASE_PATH[mode]}/${id}`);
         router.refresh();

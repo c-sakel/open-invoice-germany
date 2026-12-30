@@ -139,6 +139,12 @@ export function RecipientBlock({
     if (draft.shippingAddressId && !ctx.addresses.some((a) => a.id === draft.shippingAddressId)) {
       dispatch({ type: "set", field: "shippingAddressId", value: "" });
     }
+    // Entwurf bearbeiten: ein leeres Feld heisst dort "keine". Beim Kundenwechsel deshalb die Vorgaben des neuen
+    // Kunden sichtbar einsetzen (bei Neuanlage setzt sie der Server).
+    if (isEdit && mode === "DELIVERY_NOTE" && id !== draft.customerId) {
+      dispatch({ type: "set", field: "contactPersonId", value: ctx.contacts.find((c) => c.isDefault)?.id ?? "" });
+      dispatch({ type: "set", field: "shippingAddressId", value: ctx.addresses.find((a) => a.type === "SHIPPING" && a.isDefault)?.id ?? "" });
+    }
     if (!isEdit) {
       if (mode === "INVOICE" || mode === "DOCUMENT") {
         dispatch({ type: "suggestCurrency", value: customer.defaultCurrency ?? "" });

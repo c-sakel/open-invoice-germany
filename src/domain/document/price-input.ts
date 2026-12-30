@@ -23,8 +23,11 @@ import {
   TaxScheme,
   documentObjectSchema,
   atomicPaymentSchema,
+  documentClearableFields,
+  invoiceClearableFields,
   invoiceHeaderFields,
   invoiceLineBaseShape,
+  invoiceUpdateLineExtra,
 } from "@/schemas";
 
 /** Preisfelder einer API-Zeile (Netto in Cent/Milli-Cent oder Brutto je Einheit/Zeile). */
@@ -62,13 +65,14 @@ export const apiInvoiceBodyDocSchema = z.object({
 
 /** Nur fuer Spec/OpenAPI: Body von PATCH /api/v1/Invoice/{id}. */
 export const apiInvoiceUpdateBodyDocSchema = z
-  .object({ ...invoiceHeaderFields, lines: z.array(apiLineDocSchema).min(1).optional() })
+  .object({ ...invoiceHeaderFields, lines: z.array(apiLineDocSchema.extend(invoiceUpdateLineExtra)).min(1).optional() })
   .partial()
   // Wie updateInvoiceSchema: "nicht gesetzt = unveraendert", keine Defaults beim Teil-Update.
   .extend({
     taxScheme: TaxScheme.optional(),
     documentChargePermille: z.number().int().min(0).max(1000).optional(),
     documentChargeCents: z.number().int().nonnegative().optional(),
+    ...invoiceClearableFields,
   })
   .omit({ type: true });
 
@@ -83,6 +87,7 @@ export const apiDocumentUpdateBodyDocSchema = documentObjectSchema
     taxScheme: TaxScheme.optional(),
     documentChargePermille: z.number().int().min(0).max(1000).optional(),
     documentChargeCents: z.number().int().nonnegative().optional(),
+    ...documentClearableFields,
     lines: z.array(apiLineDocSchema).min(1).optional(),
   });
 

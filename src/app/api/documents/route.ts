@@ -7,6 +7,7 @@ import { getActiveOrg } from "@/lib/org";
 import { parseListQuery } from "@/lib/list-query";
 import { AuthRequiredError, authRequiredResponse, requireSessionActor } from "@/lib/auth/require-session";
 import { describeError } from "@/lib/safe-error";
+import { documentInitial } from "@/lib/editor/initial";
 
 export const runtime = "nodejs";
 
@@ -37,7 +38,7 @@ export async function POST(req: Request) {
     const actor = await requireSessionActor();
     const input = createDocumentSchema.parse(await req.json());
     const doc = await createBusinessDocument(org.id, input, { actor });
-    return NextResponse.json({ id: doc.id, number: doc.number, kind: doc.kind }, { status: 201 });
+    return NextResponse.json({ id: doc.id, number: doc.number, kind: doc.kind, initial: documentInitial(doc) }, { status: 201 });
   } catch (e) {
     if (e instanceof AuthRequiredError) return authRequiredResponse();
     if (e instanceof z.ZodError) {

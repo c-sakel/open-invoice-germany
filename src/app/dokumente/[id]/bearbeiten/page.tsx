@@ -3,14 +3,14 @@ import { notFound, redirect } from "next/navigation";
 import { getActiveOrg } from "@/lib/org";
 import { dbInternal } from "@/lib/db";
 import { DocumentEditor } from "@/components/editor/DocumentEditor";
-import { draftFromDocument, type DocumentInitialLike } from "@/lib/editor/draft";
+import { draftFromDocument } from "@/lib/editor/draft";
+import { documentInitial } from "@/lib/editor/initial";
 import { loadEditorCustomerBootstrap } from "@/domain/customer/lookup";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { listAttachments } from "@/domain/attachment/manage";
 import { loadPrintSettings, effectivePrintOptions } from "@/domain/settings/print";
 import { printOptionsOverrideSchema } from "@/schemas";
 import { listLayouts } from "@/lib/pdf/layouts/registry";
-import { fromPrice } from "@/lib/editor/parse";
 import { EDITOR_PRODUCT_SELECT } from "@/domain/product/lookup";
 
 export const dynamic = "force-dynamic";
@@ -41,44 +41,6 @@ export default async function BearbeitenPage({ params }: { params: Promise<{ id:
 
   const { customers, contacts, addresses } = bootstrap;
 
-  const documentInitial: DocumentInitialLike = {
-    id: q.id,
-    kind: q.kind,
-    taxScheme: q.taxScheme,
-    currency: q.currency,
-    language: q.language,
-    customerId: q.customerId,
-    subject: q.subject ?? "",
-    customerReference: q.customerReference ?? "",
-    contactPersonId: q.contactPersonId ?? "",
-    billingAddressId: q.billingAddressId ?? "",
-    validUntil: q.validUntil ? q.validUntil.toISOString().slice(0, 10) : "",
-    headerText: q.headerText ?? "",
-    footerText: q.footerText ?? "",
-    deliveryTerms: q.deliveryTerms ?? "",
-    paymentTerms: q.paymentTerms ?? "",
-    notes: q.notes ?? "",
-    internalNotes: q.internalNotes ?? "",
-    documentDiscountPercent: (q.documentDiscountPermille / 10).toString(),
-    documentDiscountAmount: (q.documentDiscountCents / 100).toFixed(2),
-    documentChargePercent: (q.documentChargePermille / 10).toString(),
-    documentChargeAmount: (q.documentChargeCents / 100).toFixed(2),
-    documentChargeReason: q.documentChargeReason ?? "",
-    lines: q.lines.map((l) => ({
-      lineType: l.lineType as "ITEM" | "HEADING" | "TEXT" | "SUBTOTAL",
-      description: l.description,
-      descriptionLong: l.descriptionLong ?? "",
-      articleNumber: l.articleNumber ?? "",
-      quantity: (l.quantityMilli / 1000).toString(),
-      unit: l.unit,
-      price: fromPrice(l),
-      taxRate: l.taxRate,
-      discountPercent: (l.discountPermille / 10).toString(),
-      discountAmount: (l.discountCents / 100).toFixed(2),
-      ossCategory: l.ossCategory,
-    })),
-  };
-
   const printSettings = await loadPrintSettings(org.id);
   const effectivePrint = effectivePrintOptions(printSettings, q.printOptionsJson);
   let printOverride: ReturnType<typeof printOptionsOverrideSchema.parse> = {};
@@ -91,7 +53,7 @@ export default async function BearbeitenPage({ params }: { params: Promise<{ id:
   return (
     <DocumentEditor
       mode="DOCUMENT"
-      initial={draftFromDocument(documentInitial, documentSettings.taxRates)}
+      initial={draftFromDocument(documentInitial(q), documentSettings.taxRates)}
       customers={customers}
       products={products}
       taxRates={documentSettings.taxRates}

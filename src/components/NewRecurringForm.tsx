@@ -188,7 +188,7 @@ export function NewRecurringForm({
       taxScheme: (initial?.taxScheme ?? defaultTaxScheme) as "REGULAR",
       currency: initial?.currency ?? defaultCurrency,
       allowedTaxRates: [...taxRates],
-      lines: draftLinesFromInitial(initial?.lines, taxRates),
+      lines: draftLinesFromInitial(initial?.lines, taxRates, (initial?.taxScheme ?? defaultTaxScheme) as "REGULAR"),
     }),
   );
   const totals = useMemo(() => computeDraftTotals(draft), [draft]);

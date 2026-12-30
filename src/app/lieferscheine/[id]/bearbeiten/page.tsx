@@ -3,7 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { getActiveOrg } from "@/lib/org";
 import { dbInternal } from "@/lib/db";
 import { DocumentEditor } from "@/components/editor/DocumentEditor";
-import { draftFromDeliveryNote, localDateOnly, type DeliveryNoteInitialLike } from "@/lib/editor/draft";
+import { draftFromDeliveryNote } from "@/lib/editor/draft";
+import { deliveryNoteInitial } from "@/lib/editor/initial";
 import { loadEditorCustomerBootstrap } from "@/domain/customer/lookup";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { listAttachments } from "@/domain/attachment/manage";
@@ -40,41 +41,10 @@ export default async function LieferscheinBearbeitenPage({ params }: { params: P
 
   const { customers, contacts, addresses } = bootstrap;
 
-  const initial: DeliveryNoteInitialLike = {
-    id: dn.id,
-    customerId: dn.customerId,
-    language: dn.language,
-    contactPersonId: dn.contactPersonId ?? "",
-    shippingAddressId: dn.shippingAddressId ?? "",
-    deliveryDate: dn.deliveryDate ? localDateOnly(dn.deliveryDate) : "",
-    shippingDate: dn.shippingDate ? localDateOnly(dn.shippingDate) : "",
-    headerText: dn.headerText ?? "",
-    footerText: dn.footerText ?? "",
-    notes: dn.notes ?? "",
-    internalNotes: dn.internalNotes ?? "",
-    showPrices: dn.showPrices,
-    showTax: dn.showTax,
-    showArticleNumber: dn.showArticleNumber,
-    showDescription: dn.showDescription,
-    showDeliveryAddress: dn.showDeliveryAddress,
-    lines: dn.lines.map((l) => ({
-      description: l.description,
-      articleNumber: l.articleNumber ?? "",
-      quantity: (l.quantityMilli / 1000).toString(),
-      unit: l.unit,
-      price: l.unitNetPriceCents === null ? "" : (l.unitNetPriceCents / 100).toFixed(2),
-      taxRate: l.taxRate,
-      source:
-        (l.sourceType === "QUOTE" || l.sourceType === "INVOICE") && l.sourceId && l.sourceLineId
-          ? { type: l.sourceType, id: l.sourceId, lineId: l.sourceLineId }
-          : null,
-    })),
-  };
-
   return (
     <DocumentEditor
       mode="DELIVERY_NOTE"
-      initial={draftFromDeliveryNote(initial, docSettings.taxRates, deliveryNoteScheme(org))}
+      initial={draftFromDeliveryNote(deliveryNoteInitial(dn), docSettings.taxRates, deliveryNoteScheme(org))}
       customers={customers}
       products={products}
       taxRates={docSettings.taxRates}
