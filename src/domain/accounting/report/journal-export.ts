@@ -5,7 +5,7 @@
  * Bewusst ein neutrales CSV-Format und kein DATEV-Buchungsstapel: Netto und Steuer stehen in getrennten Buchungssätzen, das
  * Journal kennt die Steuer schon. Beim Einlesen in ein Programm mit Automatikkonten muss die Automatik aufgehoben werden,
  * sonst rechnet es die Steuer ein zweites Mal. Welcher Schlüssel das tut, legt die Kanzlei fest (nie geraten); der Hinweis
- * steht in der LIESMICH. Der DATEV-Export der Ausgangsseite (`export/datev`) bleibt davon unberührt.
+ * steht in der LIESMICH. Der DATEV-Stapel (`accounting/datev`) bleibt davon unberührt.
  */
 import { Writable } from "node:stream";
 import type { Prisma } from "@/generated/prisma/client";
@@ -123,7 +123,7 @@ const readme = (r: BalanceReport, entryCount: number, now: Date): string =>
     "Netto und Steuer stehen in getrennten Buchungssätzen. Beim Einlesen in ein Programm mit Automatikkonten",
     "(zum Beispiel DATEV) muss die Automatik für diese Buchungen aufgehoben werden, sonst wird die Steuer",
     "ein zweites Mal gerechnet.",
-    "Wurden Rechnungen und Zahlungen schon mit dem DATEV-Export übergeben, dürfen sie nicht noch einmal",
+    "Wurden Buchungen schon mit dem DATEV-Export oder dem DATEV-Stapel übergeben, dürfen sie nicht noch einmal",
     "eingelesen werden. Die Spalte „Schon per DATEV-Export übergeben“ kennzeichnet sie.",
     "",
     "Dateien: UTF-8, Semikolon, Dezimalkomma. Beträge in Euro.",
@@ -158,13 +158,13 @@ export async function buildJournalExport(orgId: string, year: number, now: Date 
       if (page.length < PAGE) break;
       after = page[page.length - 1].seq;
     }
-    const legacy = await tx.journalExportItem.findMany({ where: { orgId, kind: "LEGACY", journalEntry: { fiscalYear: year } }, select: { journalEntryId: true } });
+    const exported = await tx.journalExportItem.findMany({ where: { orgId, journalEntry: { fiscalYear: year } }, select: { journalEntryId: true } });
     return {
       entries: rows,
       balances: report,
       accounts: await tx.ledgerAccount.findMany({ where: { orgId }, orderBy: { number: "asc" }, select: { number: true, name: true, kind: true, defaultTaxCode: true, archived: true } }),
       numbers: await documentNumbers(tx, orgId, year),
-      handedOver: new Set(legacy.map((l) => l.journalEntryId)),
+      handedOver: new Set(exported.map((l) => l.journalEntryId)),
     };
   }, REPORT_TX_OPTIONS);
 
