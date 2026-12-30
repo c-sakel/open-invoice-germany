@@ -37,6 +37,7 @@ beforeAll(async () => {
   orgId = org.id;
   await ensureOrgMasterdata(dbInternal, orgId);
   await updateNumberRange(orgId, "INVOICE", { pattern: "{PREFIX}{SEQ:5}", prefix: "AVT-", seqPadding: 5, yearlyReset: false, nextValue: 1 }, "system");
+  await updateNumberRange(orgId, "CREDIT_NOTE", { pattern: "{PREFIX}{SEQ:5}", prefix: "AVTG-", seqPadding: 5, yearlyReset: false, nextValue: 1 }, "system");
   await updateNumberRange(orgId, "DUNNING", { pattern: "{PREFIX}{SEQ:5}", prefix: "AVTM-", seqPadding: 5, yearlyReset: false, nextValue: 1 }, "system");
   await saveMailSettings(orgId, { host: "localhost", port: 2525, security: "NONE", fromName: "Versandtest GmbH", fromEmail: "rechnung@example.org", defaultCc: "", defaultBcc: "", copyToSelf: false });
   const c = await dbInternal.customer.create({
@@ -178,7 +179,7 @@ describe("Z6/V3: Mahnung nur, solange etwas offen ist", () => {
     const { inv, dunning } = await dunned();
     const pre = await prefillEmail(orgId, { docType: "DUNNING", docId: dunning.id });
     if (what === "bezahlt") await recordPayment(inv.id, recordPaymentSchema.parse({ amountCents: inv.grossTotalCents }));
-    else await cancelInvoice(inv.id, { orgId, reason: "Test" });
+    else await cancelInvoice(inv.id, { orgId, reason: "Test", now: NOW });
     const provider = createMemoryProvider();
     await expect(sendDunning(orgId, dunning.id, { actor: "tester", provider })).rejects.toBeInstanceOf(DunningError);
     await expect(
