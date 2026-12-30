@@ -554,7 +554,7 @@ export async function renderInvoicePdf(data: EInvoiceData, theme: PdfTheme, opti
       // (siehe oben) — bei den Defaults (fontSizePt 10, `standard`/`kompakt`s eigener
       // fontDelta bereits in `base` eingerechnet) identisch zum bisherigen Wert 10.
       doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(base);
-      // wideLabel: die Zeile "Umsatzsteuer 0 % (Grund)" ist laenger als die Standardspalte; links vom
+      // wideLabel: "Umsatzsteuer 0 % (Grund)" und "zzgl. Umsatzsteuer 12,25 %" sind laenger als die Standardspalte; links vom
       // Summenblock ist Platz (oberhalb steht nur die Positionstabelle).
       const labelX = wideLabel ? sumLabelX - 70 : sumLabelX;
       doc.text(label, labelX, y, { width: wideLabel ? sumLabelWidth + 70 : sumLabelWidth, align: "right" });
@@ -583,7 +583,7 @@ export async function renderInvoicePdf(data: EInvoiceData, theme: PdfTheme, opti
     const isFinal = data.type === "FINAL";
     if (!noTax) sumRow(isFinal ? t.totals.finalNet : (labels?.net ?? t.totals.net), money(data.netTotalCents));
     for (const tx of data.taxSubtotals) {
-      if (tx.taxCents > 0) sumRow(labels?.taxRow?.(tx.taxRate) ?? t.totals.taxRow(tx.taxRate), money(tx.taxCents));
+      if (tx.taxCents > 0) sumRow(labels?.taxRow?.(tx.taxRate) ?? t.totals.taxRow(tx.taxRate), money(tx.taxCents), false, true);
       // A2: 0-%-Gruppe mit Befreiungs-/Nichtsteuerbarkeitsgrund -> Zeile mit benannter Kategorie
       // statt keiner Steuerzeile. E (Kleinunternehmer § 19 / § 25a) bleibt ohne USt-Zeile ("kein Ausweis").
       else if (tx.taxCategory !== "E" && tx.taxCategory !== "S" && t.totals.zeroRateLabel[tx.taxCategory as keyof typeof t.totals.zeroRateLabel]) {

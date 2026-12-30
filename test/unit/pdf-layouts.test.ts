@@ -395,3 +395,13 @@ describe("Wasserzeichen (Phase 11c, Task 2)", () => {
     expect(pdf.text).not.toContain("VORSCHAU");
   });
 });
+
+describe("Steuerzeilen im Summenblock", () => {
+  it.each(["schlicht", "standard"] as const)("brechen bei 12 pt nicht um und verdecken nichts (%s)", async (id) => {
+    const d = sampleInvoice();
+    d.taxSubtotals = [19, 25.5, 12.25].map((taxRate) => ({ taxRate, taxCategory: "S", netCents: 2500, taxCents: 100 }));
+    const base = testPdfTheme();
+    const { text } = await parsePdf(await renderInvoicePdf(d, testPdfTheme({ layoutId: id, brand: { ...base.brand, fontSizePt: 12 } })));
+    for (const rate of ["19%", "25,5 %", "12,25 %"]) expect(text.replaceAll("\u00a0", " ")).toMatch(new RegExp(`zzgl\\. (Umsatzsteuer )?${rate}`));
+  });
+});
