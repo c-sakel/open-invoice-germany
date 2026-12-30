@@ -31,12 +31,6 @@ beforeAll(async () => {
   orgId = org.id;
   await ensureOrgMasterdata(dbInternal, orgId);
   // Test-Isolation: der Runner-Job "recurring" laeuft OHNE Org-Filter (wie in Produktion).
-  // ACTIVE-Abos anderer Testdateien (gemeinsame Test-DB, Dateireihenfolge nicht
-  // deterministisch) wuerden zum Stichtag 2051 mit abgearbeitet und ihre Rechnungen im
-  // Nummernkreis 2051 IHRER Org nummeriert — `Invoice.number` ist aber GLOBAL eindeutig
-  // (docs/LIMITATIONEN.md), RE-2051-0001 kollidiert dann mit dieser Org: Job FAILED,
-  // "Lock stale"/"Jobreihenfolge" scheitern (CI-Befund PR #13–#17). Fremde Abos pausieren.
-  await dbInternal.recurringInvoice.updateMany({ where: { orgId: { not: orgId }, status: "ACTIVE" }, data: { status: "PAUSED" } });
   await saveMailSettings(orgId, {
     host: "localhost",
     port: 2525,
@@ -256,7 +250,7 @@ describe("Phase 6 — runScheduledJobs (scheduler/runner.ts)", () => {
     const results = await runScheduledJobs({ trigger: "MANUAL", now });
     expect(results.map((r) => r.job)).toEqual(["fx", "recurring", "auto-send", "dunning", "postal", "archive", "mailbox", "plugins", "extraction", "bank-fetch", "online-payments", "payment-rules", "accounting", "notifications", "webhooks", "audit", "cleanup"]);
     expect(results.every((r) => r.ok)).toBe(true);
-  }, 60_000); // voller Lauf über alle Organisationen der gemeinsamen Test-DB
+  });
 });
 
 // Phase 7, Task 2 (§33) — RecurringInvoice.autoSend: `runDueRecurring` versendet die

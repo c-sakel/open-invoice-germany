@@ -51,7 +51,7 @@ describe("Vorpruefung gegen Endlosschleifen der Bibliothek (Mutationstest)", () 
       ref.worker.on("message", (m: { r: string }) => pending?.(m.r));
     };
     spawn();
-    const run = (text: string): Promise<string> =>
+    const run = (text: string, limitMs = 300): Promise<string> =>
       new Promise((resolve) => {
         const id = ++nextId;
         const timer = setTimeout(() => {
@@ -59,7 +59,7 @@ describe("Vorpruefung gegen Endlosschleifen der Bibliothek (Mutationstest)", () 
           void ref.worker?.terminate();
           spawn();
           resolve("HANG");
-        }, 300);
+        }, limitMs);
         pending = (r) => {
           clearTimeout(timer);
           pending = null;
@@ -80,10 +80,13 @@ describe("Vorpruefung gegen Endlosschleifen der Bibliothek (Mutationstest)", () 
         else s.splice(p, 0, chars[Math.floor(rnd() * chars.length)] ?? "x");
       }
       const text = s.join("");
-      if ((await run(text)) === "HANG") {
-        hangs++;
-        if (countSegmentEnds(text, 20_000) !== -1) missed.push(text.slice(0, 200));
-      }
+      if ((await run(text)) !== "HANG") continue;
+      const rejected = countSegmentEnds(text, 20_000) === -1;
+      // Unter Last dauert auch eine harmlose Eingabe laenger als 300 ms: was zaehlt (der erste Haenger und jeder
+      // von der Vorpruefung durchgelassene), muss die lange Grenze ebenfalls reissen.
+      if ((!rejected || hangs === 0) && (await run(text, 10_000)) !== "HANG") continue;
+      hangs++;
+      if (!rejected) missed.push(text.slice(0, 200));
     }
     void ref.worker?.terminate();
     expect(missed).toEqual([]);
