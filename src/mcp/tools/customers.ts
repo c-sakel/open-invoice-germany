@@ -32,12 +32,14 @@ import { RateLimitError } from "@/lib/rate-limit";
 import { NotFoundError, InvalidOperationError } from "@/domain/errors";
 import {
   customerFieldsSchema,
+  CustomerType,
   customerAddressInputSchema,
   contactPersonInputSchema,
   customFieldDefinitionInputSchema,
   customFieldsReorderSchema,
   customerDefaultsInputSchema,
 } from "@/schemas";
+import { partialInputShape, patchShape } from "@/schemas/partial-input";
 import { ToolError, type McpToolsContext, type Result } from "./context";
 
 export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): void {
@@ -99,7 +101,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Kunde anlegen/aktualisieren",
       description:
-        "Legt einen Kunden an oder aktualisiert ihn (Match per exaktem Namen). Für rechtssichere Rechnungen sind Name + vollständige Anschrift nötig.",
+        "Legt einen Kunden an oder aktualisiert ihn (Match per exaktem Namen; dabei bleiben nicht angegebene Felder unverändert). Für rechtssichere Rechnungen sind Name + vollständige Anschrift nötig. Ohne Angabe gilt bei der Anlage type BUSINESS und countryCode DE.",
       // Fix-Welle Punkt 8: Feldliste aus customerSchema komponiert statt handgepflegtem
       // inline-Zod (analog update_customer/Fix-Runde 1) — sonst driften upsert_customer und
       // customerSchema/saveCustomer auseinander (z. B. fehlten hier bisher addressLine2,
@@ -108,6 +110,9 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
       // Namen/Code (defaultPaymentMethod), keine interne ID.
       inputSchema: {
         ...customerFieldsSchema.omit({ defaultPaymentMethodId: true }).shape,
+        // Ohne Default: sonst setzte jede Aktualisierung Art und Land zurueck (die Anlage kennt sie aus dem Domain-Schema).
+        type: CustomerType.optional(),
+        countryCode: z.string().length(2).optional(),
         defaultPaymentMethod: z.string().optional().describe("Name oder Code der Standard-Zahlungsmethode"),
       },
     },
@@ -125,7 +130,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
         // Semantik: Schluessel vorhanden -> Feld anfassen) eine bestehende Standard-
         // Zahlungsmethode faelschlich auf null zuruecksetzen, nur weil der Aufrufer das
         // Feld schlicht nicht mitgegeben hat.
-        const payload = { ...rest, email: rest.email ?? "", ...(method ? { defaultPaymentMethodId: method.id } : {}) };
+        const payload = { ...rest, ...(method ? { defaultPaymentMethodId: method.id } : {}) };
         const existing = (await dbInternal.customer.findMany({ where: { orgId: org.id, isArchived: false } })).find(
           (c) => c.name.toLowerCase() === (rest.name ?? "").toLowerCase(),
         );
@@ -172,7 +177,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
   );
 
   // ── update_customer ──────────────────────────────────────────────────────────
-  // Fix-Runde 1 (Koordinator, Task 1): Feldliste jetzt aus customerSchema.partial()
+  // Fix-Runde 1 (Koordinator, Task 1): Feldliste jetzt aus customerFieldsSchema
   // komponiert statt handgepflegtem inline-Zod — sonst geht z. B. die E-Mail-Format-
   // Pruefung verloren und die Felder driften auseinander (§55, dieselbe Validierung wie
   // upsert_customer/saveCustomer). defaultPaymentMethodId bleibt ausgenommen: der MCP-
@@ -185,7 +190,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
         "Aktualisiert einen bestehenden Kunden gezielt per ID oder Name (anders als upsert_customer KEIN Anlegen). Nicht angegebene Felder bleiben unveraendert.",
       inputSchema: {
         customer: z.string().describe("Kunden-ID oder -Name"),
-        ...customerFieldsSchema.partial().omit({ defaultPaymentMethodId: true }).shape,
+        ...partialInputShape(customerFieldsSchema.omit({ defaultPaymentMethodId: true })),
         defaultPaymentMethod: z.string().optional().describe("Name oder Code der Standard-Zahlungsmethode"),
         datevAccount: datevAccountInputSchema.optional().describe("DATEV-Debitorennummer (null = entfernen); nach dem ersten DATEV-Export gesperrt"),
       },
@@ -287,11 +292,11 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Kunden-Zusatzadresse anlegen/aktualisieren",
       description:
-        "Legt eine Zusatzadresse eines Kunden an (ohne id) oder ersetzt eine bestehende vollstaendig (mit id, §29). isDefault: true verdraengt den bisherigen Default desselben Typs.",
+        "Legt eine Zusatzadresse eines Kunden an (ohne id) oder aendert eine bestehende (mit id, §29: nicht angegebene Felder bleiben unveraendert, null leert). Pflicht bei der Anlage: type, addressLine1, postalCode, city. isDefault: true verdraengt den bisherigen Default desselben Typs.",
       inputSchema: {
         customer: z.string().describe("Kundenname oder -ID"),
         id: z.string().optional().describe("Adress-ID fuer ein Update; ohne id wird eine neue Adresse angelegt"),
-        ...customerAddressInputSchema.shape,
+        ...patchShape(customerAddressInputSchema),
       },
     },
     async ({ customer, id, ...args }): Promise<Result> => {
@@ -334,7 +339,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
 
   // ── set_default_address ────────────────────────────────────────────────────────
   // Nit (Fix-Welle): fehlte bisher als eigenes MCP-Tool — upsert_customer_address deckt
-  // isDefault zwar mit ab, aber nur zusammen mit einem vollstaendigen Ersatz der Adresse
+  // isDefault zwar mit ab, aber nur ueber die Adressaenderung
   // (§55, keine Bypass-Pfade — nutzt denselben Domain-Aufruf wie das UI).
   server.registerTool(
     "set_default_address",
@@ -385,11 +390,11 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Ansprechpartner anlegen/aktualisieren",
       description:
-        "Legt einen Ansprechpartner eines Kunden an (ohne id) oder ersetzt einen bestehenden vollstaendig (mit id, §30). isDefault: true verdraengt den bisherigen kundenweiten Default.",
+        "Legt einen Ansprechpartner eines Kunden an (ohne id) oder aendert einen bestehenden (mit id, §30: nicht angegebene Felder bleiben unveraendert, null leert). Pflicht bei der Anlage: firstName, lastName. isDefault: true verdraengt den bisherigen kundenweiten Default.",
       inputSchema: {
         customer: z.string().describe("Kundenname oder -ID"),
         id: z.string().optional().describe("Ansprechpartner-ID fuer ein Update; ohne id wird ein neuer angelegt"),
-        ...contactPersonInputSchema.shape,
+        ...patchShape(contactPersonInputSchema),
       },
     },
     async ({ customer, id, ...args }): Promise<Result> => {
@@ -504,10 +509,10 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Kundenfeld-Definition anlegen/aktualisieren",
       description:
-        "Legt eine Kundenfeld-Definition an (ohne id) oder ersetzt eine bestehende vollstaendig (mit id, §31). key ist je Organisation eindeutig; options nur bei type SELECT.",
+        "Legt eine Kundenfeld-Definition an (ohne id) oder aendert eine bestehende (mit id, §31: nicht angegebene Felder bleiben unveraendert). Pflicht bei der Anlage: key, label, type. key ist je Organisation eindeutig; options nur bei type SELECT.",
       inputSchema: {
         id: z.string().optional().describe("Definitions-ID fuer ein Update; ohne id wird eine neue Definition angelegt"),
-        ...customFieldDefinitionInputSchema.shape,
+        ...patchShape(customFieldDefinitionInputSchema),
       },
     },
     async ({ id, ...args }): Promise<Result> => {

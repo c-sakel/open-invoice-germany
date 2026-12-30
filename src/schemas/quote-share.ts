@@ -25,7 +25,7 @@ export const kuExternalRevenueSchema = z
 
 // Phase 12c, §33 — org-eigene Liste erlaubter Steuersaetze (Prozentwerte mit hoechstens
 // zwei Nachkommastellen, 1..30 Eintraege). KEIN `.transform` (Ruling): ein ZodPipe wird von `partialInputShape`
-// (src/mcp/tools/partial-input.ts, unwrappt nur ZodDefault) und zod-to-openapi nur
+// (src/schemas/partial-input.ts, unwrappt nur ZodDefault) und zod-to-openapi nur
 // unsauber abgebildet. Sortierung/Deduplizierung uebernimmt normalizeTaxRates,
 // aufgerufen in saveDocumentSettings.
 export const taxRatesSchema = z.array(taxRateSchema).min(1).max(MAX_TAX_RATES, `Höchstens ${MAX_TAX_RATES} Steuersätze`);

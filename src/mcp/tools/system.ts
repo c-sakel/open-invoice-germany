@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { dbInternal } from "@/lib/db";
+import type { Organization } from "@/generated/prisma/client";
 import { syncSmallBusiness } from "@/lib/small-business";
 import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
 import { dashboardSummary } from "@/domain/dashboard/summary";
@@ -15,6 +16,16 @@ import { listApiRequestLogs } from "@/domain/api-log/list";
 import { apiRequestLogFilterSchema } from "@/schemas/api-log";
 import { organizationSchema, organizationFieldsSchema, TaxScheme } from "@/schemas";
 import { ToolError, type McpToolsContext, type Result } from "./context";
+
+/** Gespeichertes Land und Steuerangaben als Grundlage einer Aenderung. Nennt der Aufruf nur eine von beiden
+ *  Steuerangaben, folgt die andere ihr (sonst liesse sich die Kleinunternehmerregelung nicht abschalten). */
+function storedCompany(org: Organization, given: { smallBusiness?: boolean; defaultTaxScheme?: string }) {
+  return {
+    country: org.country,
+    smallBusiness: given.defaultTaxScheme === "REGULAR" ? false : org.smallBusiness,
+    defaultTaxScheme: given.smallBusiness === false && org.defaultTaxScheme === "KLEINUNTERNEHMER" ? "REGULAR" : org.defaultTaxScheme,
+  };
+}
 
 export function registerSystemTools(server: McpServer, ctx: McpToolsContext): void {
   // ── get_status ──────────────────────────────────────────────────────────────
@@ -96,13 +107,14 @@ export function registerSystemTools(server: McpServer, ctx: McpToolsContext): vo
     {
       title: "Eigenes Unternehmen einrichten/ändern",
       description:
-        "Legt die Absender-Stammdaten an oder aktualisiert sie (erscheinen als Pflichtangaben auf jeder Rechnung, § 14 UStG). Steuernummer ODER USt-IdNr. ist Pflicht.",
+        "Legt die Absender-Stammdaten an oder aktualisiert sie (erscheinen als Pflichtangaben auf jeder Rechnung, § 14 UStG). Steuernummer ODER USt-IdNr. ist Pflicht. Bei einem bestehenden Unternehmen bleiben nicht angegebene Felder unverändert, eine leere Angabe leert E-Mail, Telefon, Steuernummer, USt-IdNr. und Bankangaben.",
       inputSchema: {
         legalName: z.string().describe("Firmenname"),
         addressLine1: z.string().describe("Straße und Hausnummer"),
         postalCode: z.string(),
         city: z.string(),
-        country: z.string().length(2).default("DE"),
+        // Ohne Defaults: die SDK setzte sie sonst auch bei einer Aenderung ein. Bei der Einrichtung gelten die aus organizationSchema.
+        country: z.string().length(2).optional().describe("Ländercode, ohne Angabe bei der Einrichtung DE"),
         taxNumber: z.string().optional().describe("Steuernummer (alternativ zur USt-IdNr.)"),
         vatId: z.string().optional().describe("USt-IdNr., z. B. DE123456789"),
         email: z.string().optional(),
@@ -112,15 +124,14 @@ export function registerSystemTools(server: McpServer, ctx: McpToolsContext): vo
         bankName: z.string().optional(),
         accountHolder: z.string().optional().describe("Kontoinhaber/-in fuer GiroCode/Fusszeile/E-Rechnung (leer = Firmenname)"),
         sepaCreditorId: organizationFieldsSchema.shape.sepaCreditorId.describe("SEPA-Gläubiger-ID für Lastschriften (BT-90); ohne Angabe bleibt der Bestand, Leeren nur in der Oberfläche"),
-        smallBusiness: z.boolean().default(false).describe("Kleinunternehmer nach § 19 UStG; setzt das Standardschema auf KLEINUNTERNEHMER, falls es REGULAR ist"),
-        defaultTaxScheme: TaxScheme.default("REGULAR"),
+        smallBusiness: z.boolean().optional().describe("Kleinunternehmer nach § 19 UStG; true setzt das Standardschema auf KLEINUNTERNEHMER, falls es REGULAR ist, false setzt es von KLEINUNTERNEHMER auf REGULAR"),
+        defaultTaxScheme: TaxScheme.optional().describe("Standard-Steuerschema, ohne Angabe bei der Einrichtung REGULAR"),
         electronicAddress: z.string().optional().describe("E-Rechnung-Adresse (BT-34); ohne Angabe bleibt der Bestand erhalten, bei Neuanlage gilt die E-Mail"),
         electronicAddressScheme: z.string().optional().describe("EAS-Code zu electronicAddress, z. B. EM, 9930, 0204; nur zusammen mit electronicAddress"),
       },
     },
     async (args): Promise<Result> => {
       try {
-        const v = syncSmallBusiness(organizationSchema.parse({ ...args, email: args.email ?? "" }));
         // Fix-Welle Punkt 7: dieselbe Org-Aufloesung wie ctx.requireOrg() (getActiveOrg,
         // findFirst orderBy createdAt asc) statt eines eigenen ungescopten/ungeordneten
         // dbInternal.organization.findFirst() — sonst kann (in der geteilten Test-DB, aber
@@ -134,6 +145,11 @@ export function registerSystemTools(server: McpServer, ctx: McpToolsContext): vo
         } catch {
           existing = null;
         }
+        const given = Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined)) as typeof args;
+        const v = syncSmallBusiness(organizationSchema.parse({ ...(existing ? storedCompany(existing, given) : {}), ...given }));
+        // Bestand: nur genannte Felder schreiben; Einrichtung: alles, Fehlendes als null.
+        const text = (key: "email" | "phone" | "taxNumber" | "vatId" | "iban" | "bic" | "bankName" | "accountHolder") =>
+          existing && !(key in given) ? {} : { [key]: v[key] || null };
         // BT-34: ausdrueckliche Angabe setzt, sonst bleibt der Bestand; Neuanlage: E-Mail/EM.
         const endpoint = v.electronicAddress
           ? { electronicAddress: v.electronicAddress, electronicAddressScheme: v.electronicAddressScheme ?? "EM" }
@@ -146,16 +162,16 @@ export function registerSystemTools(server: McpServer, ctx: McpToolsContext): vo
           postalCode: v.postalCode,
           city: v.city,
           country: v.country,
-          email: v.email || null,
-          phone: v.phone ?? null,
-          taxNumber: v.taxNumber ?? null,
-          vatId: v.vatId ?? null,
           smallBusiness: v.smallBusiness,
           defaultTaxScheme: v.defaultTaxScheme,
-          iban: v.iban ?? null,
-          bic: v.bic ?? null,
-          bankName: v.bankName ?? null,
-          accountHolder: v.accountHolder ?? null,
+          ...text("email"),
+          ...text("phone"),
+          ...text("taxNumber"),
+          ...text("vatId"),
+          ...text("iban"),
+          ...text("bic"),
+          ...text("bankName"),
+          ...text("accountHolder"),
           // Gläubiger-ID: ausdrueckliche Angabe setzt, ohne Schluessel bleibt der Bestand (Neuanlage: leer).
           ...(v.sepaCreditorId ? { sepaCreditorId: v.sepaCreditorId } : existing ? {} : { sepaCreditorId: null }),
           ...endpoint,

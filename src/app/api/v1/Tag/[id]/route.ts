@@ -13,6 +13,7 @@ import { serializeTag, tagSchema } from "@/api/serializers/tag";
 import { getTagRow } from "@/domain/tag/list";
 import { saveTag, deleteTag, TagNotFoundError, TagNameConflictError } from "@/domain/tag/manage";
 import { tagInputSchema } from "@/schemas/tag";
+import { patchShape } from "@/schemas/partial-input";
 import { NotFoundError, InvalidOperationError } from "@/domain/errors";
 
 export const runtime = "nodejs";
@@ -64,7 +65,7 @@ export const spec = {
     method: "PATCH",
     summary: "Tag aktualisieren (Name/Farbe)",
     scope: "write",
-    request: { body: tagInputSchema },
+    request: { body: z.object(patchShape(tagInputSchema)) },
     response: apiDataResponseSchema(tagSchema),
     errors: [400, 401, 403, 404, 409, 429],
   },

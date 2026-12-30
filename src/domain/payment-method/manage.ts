@@ -7,7 +7,8 @@
 import { Prisma } from "@/generated/prisma/client";
 import type { PaymentMethod } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
-import { paymentMethodSchema, type PaymentMethodInput } from "@/schemas";
+import { paymentMethodSchema } from "@/schemas";
+import { parsePatch } from "@/schemas/partial-input";
 
 export class PaymentMethodNotFoundError extends Error {}
 /** Systemmethoden (isSystem) duerfen nur in name/description/paymentTermsDays/invoiceText/
@@ -25,18 +26,18 @@ export async function listPaymentMethods(orgId: string): Promise<PaymentMethod[]
 }
 
 /**
- * Legt eine Zahlungsmethode an (kein `id`) oder aendert sie (`id` gesetzt). Bei einer
+ * Legt eine Zahlungsmethode an (kein `id`) oder aendert sie (`id` gesetzt, Teil-Update:
+ * weggelassen = unveraendert, null leert). Bei einer
  * Systemmethode werden code/untdidCode/sortOrder aus der Eingabe ignoriert — diese
  * bleiben aus den Systemstammdaten (SYSTEM_PAYMENT_METHODS) bestehen.
  */
 export async function savePaymentMethod(orgId: string, id: string | null, rawInput: unknown): Promise<PaymentMethod> {
-  const input: PaymentMethodInput = paymentMethodSchema.parse(rawInput);
-
   try {
     return await dbInternal.$transaction(async (tx) => {
       if (id) {
         const existing = await tx.paymentMethod.findFirst({ where: { id, orgId } });
         if (!existing) throw new PaymentMethodNotFoundError("Zahlungsmethode nicht gefunden.");
+        const input = parsePatch(paymentMethodSchema, existing, rawInput);
 
         const data: Prisma.PaymentMethodUncheckedUpdateInput = {
           name: input.name,
@@ -48,7 +49,7 @@ export async function savePaymentMethod(orgId: string, id: string | null, rawInp
           bankBic: input.bankBic,
           bankName: input.bankName,
           isActive: input.isActive,
-          ...(input.onlineProvider !== undefined ? { onlineProvider: input.onlineProvider } : {}),
+          onlineProvider: input.onlineProvider,
         };
         // Nur eine Nicht-Systemmethode darf Code/UNTDID-Code/Sortierung aendern.
         if (!existing.isSystem) {
@@ -59,6 +60,7 @@ export async function savePaymentMethod(orgId: string, id: string | null, rawInp
         return tx.paymentMethod.update({ where: { id: existing.id }, data });
       }
 
+      const input = parsePatch(paymentMethodSchema, null, rawInput);
       return tx.paymentMethod.create({
         data: {
           orgId,
@@ -75,7 +77,7 @@ export async function savePaymentMethod(orgId: string, id: string | null, rawInp
           isSystem: false,
           isActive: input.isActive,
           sortOrder: input.sortOrder,
-          onlineProvider: input.onlineProvider ?? null,
+          onlineProvider: input.onlineProvider,
         },
       });
     });

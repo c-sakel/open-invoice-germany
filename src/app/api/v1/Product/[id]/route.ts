@@ -4,6 +4,7 @@ import { apiData } from "@/api/response";
 import { apiDataResponseSchema, type RouteSpec } from "@/api/spec";
 import { serializeProduct } from "@/api/serializers/product";
 import { productSchema } from "@/schemas";
+import { partialInputShape } from "@/schemas/partial-input";
 import { dbInternal } from "@/lib/db";
 import { updateProduct } from "@/domain/product/save";
 import { NotFoundError } from "@/domain/errors";
@@ -36,7 +37,7 @@ export const spec = {
     method: "PATCH",
     summary: "Produkt aktualisieren",
     scope: "write",
-    request: { body: productSchema.partial() },
+    request: { body: z.object(partialInputShape(productSchema)) },
     response: apiDataResponseSchema(z.unknown()),
     errors: [400, 401, 403, 404, 429],
   },

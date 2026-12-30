@@ -1,6 +1,6 @@
 /**
  * Fix-Welle (Abschluss-Review Phase 11b, Block 1 "Minor"): `partialInputShape` unwrappt
- * nur ein TOP-LEVEL `ZodDefault` je Feld (siehe Kommentar in src/mcp/tools/partial-input.ts)
+ * nur ein TOP-LEVEL `ZodDefault` je Feld (siehe Kommentar in src/schemas/partial-input.ts)
  * — ein `.default(...)` innerhalb eines verschachtelten Objekts oder hinter einem weiteren
  * Wrapper wuerde stillschweigend denselben "Teil-Update setzt auf Default zurueck"-Fehler
  * reproduzieren, den `partialInputShape` fuer die MCP-Tools eigentlich beheben soll. Dieser
@@ -19,7 +19,7 @@ import {
   dunningSettingsInputSchema,
   dunningStageFieldsSchema,
 } from "@/schemas";
-import { partialInputShape } from "@/mcp/tools/partial-input";
+import { partialInputShape } from "@/schemas/partial-input";
 
 /**
  * Je EIN Aufruf je Schema (statt einer gemeinsamen Sammlung durchiteriert) — eine

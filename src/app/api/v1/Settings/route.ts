@@ -10,8 +10,8 @@
  * dem aktuellen Stand UND muss dafuer das ROHE, ungemergte `raw.dunning` sehen (Erkennung
  * eines Altschreibvorgangs auf `baseInterestRateBp`/`baseRateValidFrom` — ein solcher
  * Schreibvorgang legt zusaetzlich einen `BaseInterestRate`-Eintrag an, siehe dortiger
- * Kommentar). Ein lokales `mergeSentFields(current, raw.dunning, v.dunning)` wie bei den
- * drei anderen Fragmenten wuerde diese Unterscheidung genau an dieser Stelle wieder
+ * Kommentar). Ein lokales Zusammenfuehren wie bei den drei anderen Fragmenten
+ * wuerde diese Unterscheidung genau an dieser Stelle wieder
  * einebnen (das gemergte Ergebnis enthaelt IMMER alle Feldnamen).
  */
 import { z } from "zod";
@@ -23,6 +23,7 @@ import { loadBrandingSettings, saveBrandingSettings } from "@/domain/settings/br
 import { loadPrintSettings, savePrintSettings } from "@/domain/settings/print";
 import { loadDunningSettings, saveDunningSettings } from "@/domain/dunning/settings";
 import { documentSettingsInputSchema, brandingSettingsInputSchema, printSettingsInputSchema, dunningSettingsInputSchema } from "@/schemas";
+import { partialInputShape } from "@/schemas/partial-input";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,9 +45,7 @@ export const GET = withApi(async (_req, ctx) => {
 // Fix-Welle (Fix 1): logoPath/backgroundPath/faviconPath/appLogoPath sind NIE per API
 // schreibbar — dieselbe Regel wie im MCP-Tool update_branding_settings
 // (src/mcp/tools/settings.ts). `.omit(...)` entfernt sie bereits aus dem Zod-Schema, ein
-// mitgeschickter Wert wird beim `.parse()` unten stillschweigend verworfen (kein
-// Passthrough) — `mergeSentFields` uebernimmt danach ohnehin nur Schluessel, die im
-// GEPARSTEN Ergebnis vorkommen, also nie diese vier. Nur die Upload-Route
+// mitgeschickter Wert wird beim `.parse()` unten verworfen (kein Passthrough). Nur die Upload-Route
 // (POST /api/settings/branding/upload) setzt sie.
 const brandingPatchSchema = brandingSettingsInputSchema.omit({
   logoPath: true,
@@ -55,51 +54,23 @@ const brandingPatchSchema = brandingSettingsInputSchema.omit({
   appLogoPath: true,
 });
 
+// Ohne Defaults (partialInputShape): das geparste Fragment enthaelt genau die gesendeten Felder,
+// alles andere bleibt beim Zusammenfuehren mit dem gespeicherten Stand erhalten.
 const patchBodySchema = z.object({
-  documents: documentSettingsInputSchema.partial().optional(),
-  branding: brandingPatchSchema.partial().optional(),
-  print: printSettingsInputSchema.partial().optional(),
-  dunning: dunningSettingsInputSchema.partial().optional(),
+  documents: z.object(partialInputShape(documentSettingsInputSchema)).optional(),
+  branding: z.object(partialInputShape(brandingPatchSchema)).optional(),
+  print: z.object(partialInputShape(printSettingsInputSchema)).optional(),
+  dunning: z.object(partialInputShape(dunningSettingsInputSchema)).optional(),
 });
-
-/**
- * Fix-Welle (Blocking 1): `documentSettingsInputSchema.partial()` etc. machen jedes Feld
- * OPTIONAL, aber jedes Feld traegt bereits `.default(...)` (dieselben Schemas erzeugen
- * auch `DEFAULT_*_SETTINGS`) — beim Parsen wird ein FEHLENDES Feld deshalb trotzdem mit
- * seinem Default befuellt, NICHT einfach weggelassen (`.optional()` wrapt hier aussen um
- * ein bereits defaultetes Feld, das Default greift also weiterhin bei Abwesenheit).
- * `parsed` (das Ergebnis von `xSchema.partial().parse(raw)`) enthaelt daher IMMER alle
- * Felder — nicht nur die tatsaechlich gesendeten. Nur die Feldnamen, die im ROHEN
- * (ungeparsten) Request-Body wirklich vorkommen, duerfen den geladenen Stand ueberschreiben;
- * alle anderen Schluessel in `parsed` sind Defaults, keine Nutzereingabe, und wuerden bei
- * direktem Spread ueber `current` echte, gespeicherte Werte stillschweigend loeschen.
- */
-function mergeSentFields<T extends Record<string, unknown>>(current: T, raw: unknown, parsed: Partial<T>): T {
-  if (!raw || typeof raw !== "object") return current;
-  const merged: T = { ...current };
-  for (const key of Object.keys(raw as Record<string, unknown>)) {
-    if (key in parsed) (merged as Record<string, unknown>)[key] = (parsed as Record<string, unknown>)[key];
-  }
-  return merged;
-}
 
 export const PATCH = withApi(async (_req, ctx) => {
   const v = patchBodySchema.parse(ctx.body);
   const raw = (ctx.body && typeof ctx.body === "object" ? (ctx.body as Record<string, unknown>) : {}) as Record<string, unknown>;
 
-  if (v.documents) {
-    const current = await loadDocumentSettings(ctx.orgId);
-    await saveDocumentSettings(ctx.orgId, mergeSentFields(current, raw.documents, v.documents));
-  }
-  if (v.branding) {
-    const current = await loadBrandingSettings(ctx.orgId);
-    await saveBrandingSettings(ctx.orgId, mergeSentFields(current, raw.branding, v.branding));
-  }
-  if (v.print) {
-    const current = await loadPrintSettings(ctx.orgId);
-    await savePrintSettings(ctx.orgId, mergeSentFields(current, raw.print, v.print));
-  }
-  // Bewusst OHNE mergeSentFields hier — siehe Modulkommentar (R6-Altschreibweg-Erkennung
+  if (v.documents) await saveDocumentSettings(ctx.orgId, { ...(await loadDocumentSettings(ctx.orgId)), ...v.documents });
+  if (v.branding) await saveBrandingSettings(ctx.orgId, { ...(await loadBrandingSettings(ctx.orgId)), ...v.branding });
+  if (v.print) await savePrintSettings(ctx.orgId, { ...(await loadPrintSettings(ctx.orgId)), ...v.print });
+  // Bewusst OHNE Zusammenfuehren hier — siehe Modulkommentar (R6-Altschreibweg-Erkennung
   // braucht das rohe raw.dunning, saveDunningSettings merged selbst).
   if (v.dunning) {
     await saveDunningSettings(ctx.orgId, raw.dunning);

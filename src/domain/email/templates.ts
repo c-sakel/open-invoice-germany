@@ -6,7 +6,8 @@
  * ist nur UX; diese Funktion ist die eigentliche Durchsetzung.
  */
 import { dbInternal } from "@/lib/db";
-import { emailTemplateInputSchema, type EmailTemplateInput, type EmailTemplateDocType } from "@/schemas/email";
+import { emailTemplateInputSchema } from "@/schemas/email";
+import { parsePatch } from "@/schemas/partial-input";
 import { Prisma, type EmailTemplate } from "@/generated/prisma/client";
 
 export class TemplateNotFoundError extends Error {}
@@ -19,68 +20,34 @@ export class SystemTemplateProtectedError extends Error {}
  *  fuer Anwender verstaendliche Meldung. */
 export class TemplateNameConflictError extends Error {}
 
-/** Legt eine Vorlage an oder aktualisiert sie. Wird `isDefault` gesetzt, werden alle
- *  anderen Vorlagen desselben Dokumenttyps in derselben Transaktion auf `false` gesetzt. */
-export async function saveEmailTemplate(orgId: string, rawInput: EmailTemplateInput): Promise<EmailTemplate> {
-  const input = emailTemplateInputSchema.parse(rawInput);
-
+/** Legt eine Vorlage an oder aktualisiert sie (mit `id`: Teil-Update, weggelassen = unveraendert,
+ *  null leert). Wird `isDefault` gesetzt, werden alle anderen Vorlagen desselben Dokumenttyps
+ *  in derselben Transaktion auf `false` gesetzt. */
+export async function saveEmailTemplate(orgId: string, rawInput: unknown): Promise<EmailTemplate> {
+  const id = (rawInput as { id?: string } | null)?.id;
   try {
-    return await saveEmailTemplateTx(orgId, input);
+    return await dbInternal.$transaction(async (tx) => {
+      const existing = id ? await tx.emailTemplate.findFirst({ where: { id, orgId } }) : null;
+      if (id && !existing) throw new TemplateNotFoundError("Vorlage nicht gefunden.");
+      const input = parsePatch(emailTemplateInputSchema, existing, rawInput);
+      // docType/language sind unveraenderlich: der bestehende Wert gewinnt.
+      const docType = existing?.docType ?? input.docType;
+      const language = existing?.language ?? input.language ?? "de";
+
+      if (input.isDefault) {
+        await tx.emailTemplate.updateMany({ where: { orgId, docType, language }, data: { isDefault: false } });
+      }
+      const data = { name: input.name, subject: input.subject, body: input.body, signature: input.signature, isDefault: input.isDefault };
+      return existing
+        ? tx.emailTemplate.update({ where: { id: existing.id }, data })
+        : tx.emailTemplate.create({ data: { orgId, docType, language, ...data } });
+    });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       throw new TemplateNameConflictError("Es gibt bereits eine Vorlage dieses Namens für diesen Dokumenttyp.");
     }
     throw e;
   }
-}
-
-async function saveEmailTemplateTx(orgId: string, input: EmailTemplateInput): Promise<EmailTemplate> {
-  return dbInternal.$transaction(async (tx) => {
-    let templateId = input.id;
-    let docType: EmailTemplateDocType = input.docType;
-    let language: string = input.language ?? "de";
-
-    if (templateId) {
-      const existing = await tx.emailTemplate.findFirst({ where: { id: templateId, orgId } });
-      if (!existing) throw new Error("Vorlage nicht gefunden.");
-      // docType ist unveraenderlich: der bestehende Wert gewinnt, der Eingabewert wird ignoriert.
-      docType = existing.docType as EmailTemplateDocType;
-      language = existing.language; // wie docType unveraenderlich
-      await tx.emailTemplate.update({
-        where: { id: templateId },
-        data: {
-          name: input.name,
-          subject: input.subject,
-          body: input.body,
-          signature: input.signature ?? null,
-          isDefault: input.isDefault,
-        },
-      });
-    } else {
-      const created = await tx.emailTemplate.create({
-        data: {
-          orgId,
-          docType,
-          language,
-          name: input.name,
-          subject: input.subject,
-          body: input.body,
-          signature: input.signature ?? null,
-          isDefault: input.isDefault,
-        },
-      });
-      templateId = created.id;
-    }
-
-    if (input.isDefault) {
-      await tx.emailTemplate.updateMany({
-        where: { orgId, docType, language, id: { not: templateId } },
-        data: { isDefault: false },
-      });
-    }
-
-    return tx.emailTemplate.findUniqueOrThrow({ where: { id: templateId } });
-  });
 }
 
 /**

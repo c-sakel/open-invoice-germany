@@ -5,6 +5,7 @@ import { apiDataResponseSchema, type RouteSpec } from "@/api/spec";
 import { serializeEmailTemplate } from "@/api/serializers/email-template";
 import { saveEmailTemplate, TemplateNotFoundError, SystemTemplateProtectedError, TemplateNameConflictError } from "@/domain/email/templates";
 import { emailTemplateInputSchema } from "@/schemas";
+import { patchShape } from "@/schemas/partial-input";
 import { dbInternal } from "@/lib/db";
 import { NotFoundError, InvalidOperationError } from "@/domain/errors";
 
@@ -20,9 +21,8 @@ export const GET = withApi<{ id: string }>(async (_req, ctx) => {
 export const PATCH = withApi<{ id: string }>(async (_req, ctx) => {
   const existing = await dbInternal.emailTemplate.findFirst({ where: { id: ctx.params.id, orgId: ctx.orgId } });
   if (!existing) throw new NotFoundError("Vorlage nicht gefunden.");
-  const input = emailTemplateInputSchema.parse({ ...(ctx.body as object), id: ctx.params.id });
   try {
-    const updated = await saveEmailTemplate(ctx.orgId, input);
+    const updated = await saveEmailTemplate(ctx.orgId, { ...(ctx.body as object), id: ctx.params.id });
     return apiData(serializeEmailTemplate(updated));
   } catch (e) {
     if (e instanceof TemplateNotFoundError) throw new NotFoundError("Vorlage nicht gefunden.");
@@ -45,7 +45,7 @@ export const spec = {
     method: "PATCH",
     summary: "E-Mail-Vorlage aktualisieren",
     scope: "write",
-    request: { body: emailTemplateInputSchema },
+    request: { body: z.object(patchShape(emailTemplateInputSchema)) },
     response: apiDataResponseSchema(z.unknown()),
     errors: [400, 401, 403, 404, 409, 429],
   },

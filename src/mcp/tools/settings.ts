@@ -26,7 +26,7 @@ import { ToolError, type McpToolsContext, type Result } from "./context";
 // einem eigenen Modul, damit `dunning.ts#update_dunning_stage` (dieselbe Teil-Update-
 // Problematik, siehe dort) sie ebenfalls nutzen kann — siehe partial-input.ts fuer die
 // ausfuehrliche Begruendung.
-import { partialInputShape } from "./partial-input";
+import { partialInputShape } from "@/schemas/partial-input";
 
 export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): void {
   // ── get_settings ─────────────────────────────────────────────────────────────

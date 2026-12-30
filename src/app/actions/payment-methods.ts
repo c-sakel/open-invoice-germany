@@ -28,16 +28,17 @@ function firstError(issues: { message: string; path: PropertyKey[] }[]): string 
 /** Legt eine Zahlungsmethode an oder aktualisiert sie (id gesetzt = Update). */
 export async function savePaymentMethodAction(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
   const id = str(fd, "id") ?? null;
+  // Leere Felder ausdruecklich als null: ein weggelassenes Feld bliebe beim Aendern unveraendert.
   const raw = {
     code: str(fd, "code"),
     name: str(fd, "name"),
-    description: str(fd, "description"),
-    paymentTermsDays: str(fd, "paymentTermsDays") ? Number(str(fd, "paymentTermsDays")) : undefined,
-    invoiceText: str(fd, "invoiceText"),
-    bankAccountRef: str(fd, "bankAccountRef"),
-    bankIban: str(fd, "bankIban"),
-    bankBic: str(fd, "bankBic"),
-    bankName: str(fd, "bankName"),
+    description: str(fd, "description") ?? null,
+    paymentTermsDays: str(fd, "paymentTermsDays") ? Number(str(fd, "paymentTermsDays")) : null,
+    invoiceText: str(fd, "invoiceText") ?? null,
+    bankAccountRef: str(fd, "bankAccountRef") ?? null,
+    bankIban: str(fd, "bankIban") ?? null,
+    bankBic: str(fd, "bankBic") ?? null,
+    bankName: str(fd, "bankName") ?? null,
     untdidCode: str(fd, "untdidCode") ?? "ZZZ",
     // Leer = keine Vorgabe (NULL).
     onlineProvider: str(fd, "onlineProvider") ?? null,

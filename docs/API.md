@@ -69,6 +69,15 @@ Fehler — einheitlich für jeden Endpunkt:
   `Idempotent-Replayed: true`. Bei `POST /api/v1/Invoice` mit `finalize` und bei
   `POST /api/v1/Contact/bulk` ist der Header **Pflicht** (fehlt er: `400`).
 
+## Teil-Updates (`PATCH`)
+
+`PATCH` ist überall ein Teil-Update:
+
+- Ein **weggelassenes** Feld bleibt unverändert, auch wenn es beim Anlegen einen Vorgabewert hat (Land `DE`, `isDefault`, `isActive`, Steuersatz …).
+- **`null`** leert ein optionales Feld (`ContactAddress`, `ContactPerson`, `PaymentMethod`, `TextTemplate`, `EmailTemplate`, Entwürfe von `Invoice`, `Quote` und `OrderConfirmation`; bei `DeliveryNote` die beiden Datumsfelder). Bei `Contact` und den Texten eines Lieferscheins leert ein leerer Text. Pflichtfelder lassen sich nicht leeren (`400`).
+- **Positionen** (`lines`) sind eine Liste und werden als Ganzes ersetzt: jede Zeile vollständig mitschicken. Zeilen eines Rechnungsentwurfs aus einem Abo tragen `recurringInvoiceId`; wer sie weglässt, löst die Verbindung zum Abo.
+- Ausnahme: `PATCH …/print-options` ersetzt die Druckoptionen des Belegs vollständig.
+
 ## Interaktive Dokumentation
 
 `GET /api/docs` — Swagger-UI (Session-Login oder API-Schlüssel), interaktiv gegen
