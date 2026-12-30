@@ -7,6 +7,7 @@ import { dbInternal } from "@/lib/db";
 import { InvalidOperationError, NotFoundError } from "@/domain/errors";
 import { getArchivedInvoiceFile } from "@/domain/invoice/archive-read";
 import { getArchivedDunningPdf } from "@/domain/dunning/archive";
+import { dunningBlockedReason } from "@/domain/dunning/sendable";
 import { sha256Hex } from "@/lib/archive/storage";
 import { countPdfPages } from "@/lib/pdf/page-count";
 import { buyerSnapshotSchema } from "@/schemas";
@@ -121,7 +122,7 @@ export async function loadPostalDocument(orgId: string, docType: PostalDocType, 
       number: true,
       invoiceId: true,
       buyerSnapshotJson: true,
-      invoice: { select: { status: true, buyerSnapshotJson: true, customer: { select: CUSTOMER_SELECT } } },
+      invoice: { select: { status: true, grossTotalCents: true, paidAmountCents: true, payableCents: true, buyerSnapshotJson: true, customer: { select: CUSTOMER_SELECT } } },
     },
   });
   if (!d) throw new NotFoundError("Mahnung nicht gefunden.");
@@ -131,6 +132,6 @@ export async function loadPostalDocument(orgId: string, docType: PostalDocType, 
     { docType, docId: d.id, docNumber: d.number ?? d.id, invoiceId: d.invoiceId },
     pickAddress(d.buyerSnapshotJson, fallback),
     pdf,
-    d.invoice.status === "PAID" || d.invoice.status === "CANCELLED" ? ["Rechnung bezahlt/storniert - Mahnung nicht senden"] : [],
+    dunningBlockedReason(d.invoice) ? ["Rechnung bezahlt/storniert - Mahnung nicht senden"] : [],
   );
 }

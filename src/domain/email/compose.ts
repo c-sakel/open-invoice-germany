@@ -12,7 +12,7 @@ import { loadDocumentSettings } from "@/domain/document/settings";
 import { ensureOrgEmailTemplates } from "@/domain/masterdata/ensure";
 import { DEFAULT_DUNNING_STAGES, EN_DUNNING_TEMPLATE_NAME_BY_ORDER } from "@/domain/masterdata/defaults";
 import { resolveDocLanguage, type DocLanguage } from "@/lib/i18n/doc";
-import { renderTemplate } from "@/lib/template/render";
+import { renderTemplate, type TemplateContext } from "@/lib/template/render";
 import { revealShareLinkToken, createShareLink } from "@/domain/quote-share/link";
 import { effectiveQuoteStatus } from "@/domain/document/status";
 import { appBaseUrlFromEnv } from "@/lib/http/base-url";
@@ -199,6 +199,77 @@ async function pickTemplate(orgId: string, docType: EmailDocType, docId: string,
   return dbInternal.emailTemplate.findFirst({ where: { orgId, docType, language: "de", isDefault: true }, orderBy: { createdAt: "asc" } });
 }
 
+export interface MailText {
+  subject: string;
+  body: string;
+  signature: string;
+}
+
+/** Betreff, Text und Signatur aus der Vorlage (`templateId`, sonst Standard des Belegtyps). */
+async function renderMailText(
+  orgId: string,
+  docType: EmailDocType,
+  docId: string,
+  ctx: TemplateContext,
+  templateId: string | undefined,
+  offerLink: string | undefined,
+): Promise<MailText & { warnings: string[]; templateId?: string }> {
+  let template = await pickTemplate(orgId, docType, docId, templateId);
+  if (!template) {
+    await ensureOrgEmailTemplates(dbInternal, orgId);
+    template = await pickTemplate(orgId, docType, docId, templateId);
+  }
+  if (!template) return { subject: "", body: "", signature: "", warnings: [] };
+
+  const subj = renderTemplate(template.subject, ctx);
+  // Ohne ermittelbare Angebots-URL bleibt der Platzhalter nicht als leere Stelle im
+  // Fliesstext stehen ("Sie koennen das Angebot hier einsehen: ") — stattdessen wird
+  // die komplette Zeile mit `{{offer.link}}` VOR dem Rendern entfernt.
+  let rawBody = template.body;
+  if (docType === "ANGEBOT" && !offerLink && /\{\{\s*offer\.link\s*\}\}/.test(rawBody)) {
+    rawBody = rawBody
+      .split("\n")
+      .filter((line) => !/\{\{\s*offer\.link\s*\}\}/.test(line))
+      .join("\n");
+  }
+  const bod = renderTemplate(rawBody, ctx);
+  const sig = template.signature ? renderTemplate(template.signature, ctx) : { text: "", warnings: [] };
+  return {
+    subject: subj.text,
+    body: bod.text,
+    signature: sig.text,
+    warnings: [...subj.warnings, ...bod.warnings, ...sig.warnings],
+    templateId: template.id,
+  };
+}
+
+/** Vorlagentext eines Rechnungsbelegs im jetzigen Zustand (Entwurf: ohne Nummer); Grundlage fuer `carryOverMailText`. */
+export async function currentMailText(orgId: string, docType: "INVOICE" | "CREDIT_NOTE", docId: string, templateId?: string): Promise<MailText> {
+  const { ctx } = await buildTemplateContext(orgId, docType, docId);
+  return renderMailText(orgId, docType, docId, ctx, templateId, undefined);
+}
+
+/**
+ * Zieht einen Mailtext vom Entwurfs- auf den Festschreibestand nach (Rein, autoFinalizeOnSend): `before`/`after` sind
+ * dieselbe Vorlage vor und nach dem Festschreiben. Unveraendert uebernommener Text wird ganz ersetzt. Hat der Nutzer
+ * den Text geaendert, werden nur die Zeilen ersetzt, die noch woertlich aus der Vorlage stammen; seine eigenen Zeilen
+ * bleiben unangetastet.
+ */
+export function carryOverMailText(text: string, before: string, after: string): string {
+  const norm = (s: string) => s.replace(/\r\n/g, "\n");
+  const [t, b, a] = [norm(text), norm(before), norm(after)];
+  if (b === a) return text;
+  if (t.trim() === b.trim()) return a;
+  const [bl, al] = [b.split("\n"), a.split("\n")];
+  if (bl.length !== al.length) return text;
+  const map = new Map<string, string>();
+  // Leerzeilen und mehrdeutige Zeilen nie ersetzen.
+  bl.forEach((line, i) => {
+    if (line.trim()) map.set(line, map.has(line) && map.get(line) !== al[i] ? line : al[i]!);
+  });
+  return t.split("\n").map((line) => map.get(line) ?? line).join("\n");
+}
+
 /** Baut die Vorbelegung entweder aus einem Beleg (docType/docId) oder aus einem
  *  bestehenden Versandprotokoll (logId, fuer den Wiederversand). */
 export async function prefillEmail(orgId: string, source: PrefillSource | { logId: string }): Promise<PrefillResult> {
@@ -256,38 +327,7 @@ export async function prefillEmail(orgId: string, source: PrefillSource | { logI
   const offerLink = await resolveOfferLink(orgId, docType, docId);
   const { ctx, customerEmail, customerCc } = await buildTemplateContext(orgId, docType, docId, { offerLink });
 
-  let template = await pickTemplate(orgId, docType, docId, templateId);
-  if (!template) {
-    await ensureOrgEmailTemplates(dbInternal, orgId);
-    template = await pickTemplate(orgId, docType, docId, templateId);
-  }
-
-  const warnings: string[] = [];
-  let subject = "";
-  let body = "";
-  let signature = "";
-  if (template) {
-    const subj = renderTemplate(template.subject, ctx);
-    // Ohne ermittelbare Angebots-URL bleibt der Platzhalter nicht als leere Stelle im
-    // Fliesstext stehen ("Sie koennen das Angebot hier einsehen: ") — stattdessen wird
-    // die komplette Zeile mit `{{offer.link}}` VOR dem Rendern entfernt.
-    let rawBody = template.body;
-    if (docType === "ANGEBOT" && !offerLink && /\{\{\s*offer\.link\s*\}\}/.test(rawBody)) {
-      rawBody = rawBody
-        .split("\n")
-        .filter((line) => !/\{\{\s*offer\.link\s*\}\}/.test(line))
-        .join("\n");
-    }
-    const bod = renderTemplate(rawBody, ctx);
-    subject = subj.text;
-    body = bod.text;
-    warnings.push(...subj.warnings, ...bod.warnings);
-    if (template.signature) {
-      const sig = renderTemplate(template.signature, ctx);
-      signature = sig.text;
-      warnings.push(...sig.warnings);
-    }
-  }
+  const mail = await renderMailText(orgId, docType, docId, ctx, templateId, offerLink);
 
   const attachments = await buildStandardAttachments(orgId, docType, docId);
   const documentAttachments = (await listAttachments(orgId, attachmentDocTypeFor(docType), docId)).map((a) => ({
@@ -307,15 +347,15 @@ export async function prefillEmail(orgId: string, source: PrefillSource | { logI
     // Org-weiten Standard-CC vor; ohne Kundenvorgabe bleibt MailSettings.defaultCc der Fallback.
     cc: customerCc ? splitAddresses(customerCc) : splitAddresses(settings.defaultCc),
     bcc: splitAddresses(settings.defaultBcc),
-    subject,
-    body,
-    signature,
+    subject: mail.subject,
+    body: mail.body,
+    signature: mail.signature,
     copyToSelf: settings.copyToSelf,
     attachments: attachments.map((a) => ({ filename: a.filename, size: a.content.length })),
     defaultStandardAttachments: defaultStandardAttachmentFilenames(attachments, eInvoiceDefault),
     documentAttachments,
-    warnings,
-    templateId: template?.id,
+    warnings: mail.warnings,
+    templateId: mail.templateId,
     templates: await templatesOf(orgId, docType),
   };
 }

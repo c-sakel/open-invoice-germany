@@ -108,7 +108,7 @@ export function SendEmailDialog({
       }
       const res = await fetch(`/api/emails/prefill?${params.toString()}`);
       const j = await res.json();
-      if (res.status === 409) {
+      if (j.error === "MAIL_NOT_CONFIGURED") {
         setNotConfigured(true);
         return;
       }
@@ -214,6 +214,12 @@ export function SendEmailDialog({
       }
       if (j.status === "FAILED") {
         setSendError(j.error ?? "Versand fehlgeschlagen.");
+        // Der Entwurf ist jetzt festgeschrieben: nachgezogenen Text (mit Nummer) fuer den erneuten Versuch uebernehmen.
+        if (j.finalizedText) {
+          setSubject(j.finalizedText.subject);
+          setBody(j.finalizedText.body);
+          setSignature(j.finalizedText.signature);
+        }
         return;
       }
       close();

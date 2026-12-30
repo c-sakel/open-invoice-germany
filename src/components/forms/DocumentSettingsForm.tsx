@@ -98,7 +98,7 @@ export function DocumentSettingsForm({ settings, paymentMethods = [] }: { settin
           />
         )}
         <CheckboxField
-          label="Rechnung nach dem Versand automatisch festschreiben"
+          label="Rechnungsentwurf beim Versand automatisch festschreiben"
           name="autoFinalizeOnSend"
           defaultChecked={settings.autoFinalizeOnSend}
         />

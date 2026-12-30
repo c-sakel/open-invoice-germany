@@ -163,6 +163,9 @@ Alternativ per HTTP (mit Header `Authorization: Bearer $CRON_SECRET`, sofern `CR
 
 ---
 
+### E-Mail: Entwurf senden, gesperrte Mahnungen
+Ist unter Einstellungen → Belege „Rechnungsentwurf beim Versand automatisch festschreiben" eingeschaltet, schreibt das Senden eines Rechnungsentwurfs ihn zuerst fest und verschickt das PDF der festgeschriebenen Rechnung. Betreff und Text werden mit Nummer und Datum neu aus der Vorlage gefüllt; Zeilen, die du selbst geändert hast, bleiben unverändert. Fehlt ein ausgewählter Standardanhang, bricht der Versand mit einer Meldung ab. Eine Mahnung lässt sich nicht mehr senden, wenn ihre Rechnung inzwischen bezahlt oder storniert ist.
+
 ### E-Mail: HTML-Version (`Einstellungen → E-Mail`)
 Unter „HTML-Version“ schaltest du mit **„HTML-Version mitsenden“** (Standard **aus**) einen zusätzlichen HTML-Teil für ausgehende Mails ein: Beleg-Mails, Angebots-Benachrichtigungen, Tages-Digest und die Testmail. Der Text bleibt unverändert enthalten, das Mailprogramm zeigt die HTML-Fassung nur zusätzlich an. Die **Vorschau** daneben zeigt Text- und HTML-Fassung mit einem Beispieltext. Die HTML-Fassung enthält **kein Logo, keine Bilder, keine externen Inhalte und kein Tracking**; Formatierungen aus den Vorlagen erscheinen als Text, Web- und Mailadressen als sichtbare Links in deiner Markenfarbe (sofern sie genug Kontrast hat). Die **Passwort-Reset-Mail** bleibt immer reiner Text. Nach dem Einschalten prüfst du die Darstellung am besten mit „Testmail senden“.
 

@@ -6,7 +6,10 @@ import { DocumentNotFoundError } from "@/domain/email/context";
 import { AutoSendRunningError } from "@/domain/recurring/auto-send-guard";
 import { MailNotConfiguredError } from "@/domain/email/settings";
 import { sendEmailInputSchema, type SendEmailRawInput } from "@/schemas/email";
-import type { Attachment } from "@/domain/email/attachments";
+import { StandardAttachmentSelectionError, type Attachment } from "@/domain/email/attachments";
+import { DunningError } from "@/domain/dunning/create";
+import { FinalizeError } from "@/domain/invoice/finalize-error";
+import { DeliveryNoteValidationError } from "@/domain/delivery-note/errors";
 import { MAX_ATTACHMENT_FILE_BYTES, MAX_EMAIL_EXTRA_ATTACHMENTS_TOTAL_BYTES } from "@/lib/attachments/mime";
 import { describeError } from "@/lib/safe-error";
 
@@ -107,7 +110,11 @@ export async function POST(req: Request) {
     if (e instanceof AutoSendRunningError) {
       return NextResponse.json({ error: e.message }, { status: 409 });
     }
-    if (e instanceof EmailAttachmentsTooLargeError) {
+    // Bezahlte/stornierte Rechnung zur Mahnung bzw. gescheitertes automatisches Festschreiben: Grund im Dialog zeigen.
+    if (e instanceof DunningError || e instanceof FinalizeError) {
+      return NextResponse.json({ error: e.message }, { status: 409 });
+    }
+    if (e instanceof EmailAttachmentsTooLargeError || e instanceof StandardAttachmentSelectionError || e instanceof DeliveryNoteValidationError) {
       return NextResponse.json({ error: e.message }, { status: 400 });
     }
     console.error("POST /api/emails/send:", describeError(e));

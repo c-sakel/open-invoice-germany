@@ -266,7 +266,7 @@ Das Kundenportal gibt Kunden über einen persönlichen Link Einsicht in ihre Rec
 
 | Tool | Zweck | Beispiel |
 |---|---|---|
-| `send_email` | Beleg (Angebot/AB/Proforma, Rechnung/Gutschrift, Lieferschein, Mahnung) per E-Mail versenden — `docId` per Nummer oder ID, Betreff/Text/Empfänger frei wählbar. Ein Rechnungs-/Gutschrift-**Entwurf** wird je nach Einstellung `autoFinalizeOnSend` (§33) vor dem Versand automatisch festgeschrieben oder unverändert als Entwurf verschickt | „Sende RE-2026-00342 per E-Mail an buchhaltung@mueller.de." |
+| `send_email` | Beleg (Angebot/AB/Proforma, Rechnung/Gutschrift, Lieferschein, Mahnung) per E-Mail versenden — `docId` per Nummer oder ID, Betreff/Text/Empfänger frei wählbar. Ein Rechnungs-/Gutschrift-**Entwurf** wird je nach Einstellung `autoFinalizeOnSend` (§33) vor dem Versand automatisch festgeschrieben (Vorlagentext wird dann mit Nummer/Datum nachgezogen, eigener Text bleibt) oder unverändert als Entwurf verschickt. Ein fehlender Standardanhang und eine Mahnung zu einer bezahlten/stornierten Rechnung werden abgelehnt | „Sende RE-2026-00342 per E-Mail an buchhaltung@mueller.de." |
 
 ### Dateien
 

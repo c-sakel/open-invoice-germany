@@ -12,7 +12,7 @@ import { withDraftPreviewSnapshots } from "@/domain/delivery-note/parties";
 import { buildDeliveryNotePdfData } from "@/lib/pdf/delivery-note-data";
 import { dbInternal } from "@/lib/db";
 import { loadDocumentSettings } from "@/domain/document/settings";
-import { parseBuyerSnapshot, buildBuyerSnapshot } from "@/domain/snapshot";
+import { invoiceTypesFor } from "@/domain/email/context";
 import { loadPdfTheme } from "@/domain/settings/theme";
 import { invoiceTypeToLayoutDocType } from "@/domain/settings/layout";
 import type { EmailDocType } from "@/schemas/email";
@@ -34,6 +34,9 @@ export function attachmentDocTypeFor(docType: EmailDocType): AttachmentDocType {
   if (docType === "DELIVERY_NOTE") return "DELIVERY_NOTE";
   return "QUOTE"; // ANGEBOT | AUFTRAGSBESTAETIGUNG | PROFORMA
 }
+
+/** Entwurfs-PDF einer Rechnung; nach dem Festschreiben heisst dasselbe PDF `<Nummer>.pdf`. */
+const DRAFT_PDF_SUFFIX = "-ENTWURF.pdf";
 
 const safe = (s: string) => s.replace(/[^A-Za-z0-9._-]/g, "_");
 
@@ -86,11 +89,8 @@ export async function buildStandardAttachments(
   const EMPTY = Buffer.alloc(0);
   const lazy = (fn: () => Promise<Buffer>): Promise<Buffer> => (render ? fn() : Promise.resolve(EMPTY));
   if (docType === "INVOICE" || docType === "CREDIT_NOTE") {
-    // Invoice.type kennt INVOICE, CREDIT_NOTE und CORRECTION (Korrekturrechnung).
-    // Fuer den E-Mail-Dokumenttyp INVOICE zaehlen sowohl INVOICE als auch CORRECTION.
-    const okTypes = docType === "CREDIT_NOTE" ? ["CREDIT_NOTE"] : ["INVOICE", "CORRECTION"];
     const loaded = await loadEInvoiceData(docId);
-    if (!loaded || loaded.invoice.orgId !== orgId || !okTypes.includes(loaded.invoice.type)) return [];
+    if (!loaded || loaded.invoice.orgId !== orgId || !invoiceTypesFor(docType).includes(loaded.invoice.type)) return [];
     const { invoice, data } = loaded;
     const base = safe(invoice.number ?? "Entwurf");
     // Jeder Nicht-Entwurf (festgeschrieben, versendet, (teil)bezahlt, storniert) -> das
@@ -98,13 +98,12 @@ export async function buildStandardAttachments(
     const finalized = invoice.status !== "DRAFT";
     if (!finalized) {
       const theme = await loadPdfTheme(orgId, invoice.printOptionsJson, invoiceTypeToLayoutDocType(invoice.type), { issued: invoice.status !== "DRAFT" });
-      return [{ filename: `${base}-ENTWURF.pdf`, contentType: "application/pdf", content: await lazy(() => renderInvoicePdf(data, theme)) }];
+      return [{ filename: `${base}${DRAFT_PDF_SUFFIX}`, contentType: "application/pdf", content: await lazy(() => renderInvoicePdf(data, theme)) }];
     }
     const out: Attachment[] = [{ filename: `${base}.pdf`, contentType: "application/pdf", content: await lazy(() => getArchivedInvoiceFile(orgId, invoice.id, "PDF")) }];
-    // Leitweg-ID aus dem Kaeufer-Snapshot (nicht aus dem Stamm) — festgeschriebene Belege
-    // duerfen durch spaetere Stammdatenaenderungen nicht rueckwirkend die Anhaenge aendern.
-    const buyer = parseBuyerSnapshot(invoice.buyerSnapshotJson, buildBuyerSnapshot(invoice.customer), `email:${docType}:${docId}`);
-    if (buyer.leitwegId) {
+    // BT-10 wie im XML: Leitweg-ID am Beleg, sonst aus dem Kaeufer-Snapshot (nicht aus dem Stamm) — festgeschriebene
+    // Belege duerfen durch spaetere Stammdatenaenderungen nicht rueckwirkend die Anhaenge aendern.
+    if (data.buyerReference) {
       const xml = render ? (await getArchivedInvoiceFile(orgId, invoice.id, "UBL")).toString("utf8") : "";
       // onEInvoiceInvalid (Task-3-Brief): EN-16931-Kernvalidierung beim Versand, wie schon
       // im XRechnung-Export (GET .../xrechnung, ?validate=1). Blockt den Versand NICHT
@@ -179,6 +178,21 @@ export class StandardAttachmentSelectionError extends Error {
     this.name = "StandardAttachmentSelectionError";
     this.available = available;
   }
+}
+
+/**
+ * Waehlt die Standardanhaenge zur Auswahl (Dateinamen). Das Entwurfs-PDF steht fuer das Rechnungs-PDF: wurde der
+ * Entwurf inzwischen festgeschrieben (autoFinalizeOnSend, anderer Tab), geht `<Nummer>.pdf` mit. Ein nicht
+ * vorhandener Name wirft — sonst ginge die Mail ohne den gewaehlten Anhang raus.
+ */
+export function pickStandardAttachments<T extends { filename: string; contentType: string }>(available: T[], selected: string[]): T[] {
+  const hits = selected.map((name) => {
+    const exact = available.find((a) => a.filename === name);
+    return exact ?? (name.endsWith(DRAFT_PDF_SUFFIX) ? available.find((a) => a.contentType === "application/pdf") : undefined);
+  });
+  const unknown = selected.filter((_, i) => !hits[i]);
+  if (unknown.length) throw new StandardAttachmentSelectionError(unknown, available.map((a) => a.filename));
+  return available.filter((a) => hits.includes(a));
 }
 
 /**

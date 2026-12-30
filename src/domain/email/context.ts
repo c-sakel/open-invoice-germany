@@ -35,6 +35,11 @@ export interface TemplateContextResult {
 
 export class DocumentNotFoundError extends Error {}
 
+/** `Invoice.type`-Werte je Mail-Belegtyp. Eine Liste fuer Kontext, Anhaenge und Versand, damit sie nicht auseinanderlaufen. */
+export function invoiceTypesFor(docType: "INVOICE" | "CREDIT_NOTE"): string[] {
+  return docType === "CREDIT_NOTE" ? ["CREDIT_NOTE"] : ["INVOICE", "CORRECTION", "PARTIAL", "DOWNPAYMENT", "FINAL"];
+}
+
 /** Vorname/Nachname aus dem Ansprechpartnernamen — am ersten Leerzeichen getrennt, sonst leer. */
 function splitContactName(contactName: string | null | undefined): { firstName: string; lastName: string } {
   if (!contactName) return { firstName: "", lastName: "" };
@@ -219,8 +224,7 @@ export async function buildTemplateContext(
     // Nicht-Gutschrift-Typen (B2, Fix-Welle) — sonst waere ausgerechnet die
     // Schlussrechnung, die § 14 Abs. 5 UStG zwingend an den Kunden gehen muss, per Mail
     // unversendbar ("Rechnung nicht gefunden").
-    const okTypes = docType === "CREDIT_NOTE" ? ["CREDIT_NOTE"] : ["INVOICE", "CORRECTION", "PARTIAL", "DOWNPAYMENT", "FINAL"];
-    const inv = await dbInternal.invoice.findFirst({ where: { id: docId, orgId, type: { in: okTypes } }, include: { customer: true } });
+    const inv = await dbInternal.invoice.findFirst({ where: { id: docId, orgId, type: { in: invoiceTypesFor(docType) } }, include: { customer: true } });
     if (!inv) throw new DocumentNotFoundError("Rechnung nicht gefunden");
     const lang = resolveDocLanguage(inv.language);
     const snapshotCtx = `email:${docType}:${docId}`;
