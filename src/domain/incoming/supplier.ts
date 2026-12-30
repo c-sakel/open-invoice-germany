@@ -122,7 +122,7 @@ export async function createContactFromIncoming(
     countryCode: overrides.countryCode ?? emptyToUndefined(party?.address?.countryCode),
     email: overrides.email ?? emptyToUndefined(party?.contact?.email),
     phone: emptyToUndefined(party?.contact?.phone),
-    vatId: overrides.vatId ?? emptyToUndefined(party?.vatId),
+    vatId: overrides.vatId ?? emptyToUndefined(party?.vatId) ?? manual?.supplierVatId,
   };
   const parsed = customerSchema.safeParse(candidate);
   const missing = new Set<string>();

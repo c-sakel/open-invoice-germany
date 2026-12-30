@@ -214,6 +214,13 @@ describe("Lieferant", () => {
     expect(await code(createContactFromIncoming(orgId, id, {}, actor, NOW))).toBe("ALREADY_ASSIGNED");
   });
 
+  it("von Hand erfasste USt-IdNr. geht in den neuen Kontakt", async () => {
+    const id = await receive(png());
+    await updateIncomingInvoice(orgId, id, { manual: { supplierName: "Hand Eingabe KG", supplierVatId: "DE812345678", number: "N-7", issueDate: "2241-03-01", grossCents: 100 } }, actor, NOW);
+    const r = await createContactFromIncoming(orgId, id, { addressLine1: "Weg 1", postalCode: "10115", city: "Berlin", countryCode: "DE" }, actor, NOW);
+    expect(await dbInternal.customer.findUniqueOrThrow({ where: { id: r.contactId } })).toMatchObject({ name: "Hand Eingabe KG", vatId: "DE812345678" });
+  });
+
   it("ohne Anschrift: CONTACT_INCOMPLETE mit Feldern, mit Ueberschreibungen ok", async () => {
     const id = await receive(png());
     await updateIncomingInvoice(orgId, id, { manual: { supplierName: "Nur Name KG", number: "N-1", issueDate: "2241-03-01", grossCents: 100 } }, actor, NOW);

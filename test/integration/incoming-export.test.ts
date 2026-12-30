@@ -90,7 +90,7 @@ beforeAll(async () => {
     ids.scan,
     {
       internalNote: NOTE,
-      manual: { supplierName: '=HYPERLINK("x")', number: "H-2242", issueDate: "2242-02-01", grossCents: 11900, currency: "EUR", dueDate: "2242-03-01" },
+      manual: { supplierName: '=HYPERLINK("x")', number: "H-2242", issueDate: "2242-02-01", grossCents: 11900, netCents: 10123, taxCents: 1777, supplierVatId: "DE812345678", currency: "EUR", dueDate: "2242-03-01" },
     },
     actor,
     DAY,
@@ -133,6 +133,8 @@ describe("Uebergabe-ZIP", () => {
     expect(csv).toContain("'=HYPERLINK");
     expect(csv.split("\r\n").filter(Boolean)).toHaveLength(4);
     expect(csv).toContain(";ja;"); // von_hand_erfasst
+    // Von Hand erfasste USt-IdNr., Netto und Steuer stehen in der Tabelle.
+    for (const value of ["DE812345678", ";101,23;17,77;119,00;"]) expect(csv).toContain(value);
     const handoverHead = csv.replace(/^\uFEFF/, "").split("\r\n")[0];
     // Bestandsspalten unveraendert, belegtyp neu am Ende.
     expect(handoverHead).toBe(`${HANDOVER_HEAD_BEFORE};belegtyp`);
@@ -205,6 +207,7 @@ describe("Pruefer-Export", () => {
         expect(files.map((n) => sha(z.read(n)))).toContain(row.originalSha256);
       }
       const csv = z.read("eingangsrechnungen.csv").toString("utf8");
+      for (const value of ["DE812345678", "101,23", "17,77"]) expect(csv).toContain(value);
       const lines = csv.split("\r\n").filter(Boolean);
       expect(lines[0].startsWith("eingang_id;eingang_am;kanal;datei_im_export;")).toBe(true);
       expect(lines[0]).toBe(`${AUDIT_HEAD_BEFORE};belegtyp`);
