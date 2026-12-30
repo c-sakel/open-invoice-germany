@@ -24,7 +24,8 @@ export function requiresOriginCheck(method: string, pathname: string): boolean {
 // "/api/health" (Phase 16a, Task 8): Erreichbarkeitspruefung fuer Monitoring/Docker, liefert nur
 // {"status"} ohne Daten; bewusst EXAKT (kein Praefix) — /api/health/x und /api/healthz bleiben geschuetzt.
 // "/api/live" (Liveness ohne Datenbank) ebenfalls exakt.
-const PUBLIC_EXACT = new Set(["/", "/api/health", "/api/live"]);
+// Oeffentlicher Schluessel zur Registrierung der Belegquelle Tesla (nur der oeffentliche Teil, sonst 404): exakt dieser Pfad.
+const PUBLIC_EXACT = new Set(["/", "/api/health", "/api/live", "/.well-known/appspecific/com.tesla.3p.public-key.pem"]);
 // /api/cron ist nicht sessiongeschützt, sondern via CRON_SECRET in der Route.
 // /angebot/ (öffentliche Angebotsseite) und /api/public/ (öffentliche PDF-/Entscheidungs-
 // Aktionen, Phase 3b) sind bewusst die einzigen ohne-Login-Präfixe für Kundenzugriff —

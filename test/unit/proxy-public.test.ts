@@ -37,6 +37,17 @@ describe("PUBLIC_PREFIXES", () => {
   });
 });
 
+describe("Schluessel zur Registrierung der Belegquelle Tesla", () => {
+  it("genau dieser Pfad ist ohne Anmeldung erreichbar, Nachbarn und der Rueckweg der Anmeldung nicht", async () => {
+    const key = "/.well-known/appspecific/com.tesla.3p.public-key.pem";
+    const status = async (p: string) => (await proxy(new NextRequest(`https://rechnung.example.org${p}`))).status;
+    expect(await status(key)).toBe(200);
+    expect(await status(`${key}/x`)).toBe(307);
+    expect(await status("/.well-known/appspecific/x")).toBe(307);
+    expect(await status("/api/plugins/oauth/callback?state=x&code=y")).toBe(401);
+  });
+});
+
 describe("/api/health (Phase 16a, Task 8)", () => {
   async function pass(pathname: string): Promise<boolean> {
     const res = await proxy(new NextRequest(`http://localhost${pathname}`));

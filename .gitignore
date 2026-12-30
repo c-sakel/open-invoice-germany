@@ -23,6 +23,8 @@
 # misc
 .DS_Store
 *.pem
+# Ordnername der Route fuer den oeffentlichen Schluessel (kein Schluessel im Repository)
+!src/app/.well-known/appspecific/com.tesla.3p.public-key.pem/
 
 # debug
 npm-debug.log*

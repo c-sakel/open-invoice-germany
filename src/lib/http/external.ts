@@ -30,12 +30,12 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_MAX_BYTES = 2 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
 
-async function readLimited(res: Response, maxBytes: number): Promise<string> {
+async function readLimitedBytes(res: Response, maxBytes: number): Promise<Buffer> {
   const declared = Number(res.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) {
     throw new ExternalHttpError(`Antwort zu gross (${declared} Bytes, erlaubt ${maxBytes}).`);
   }
-  if (!res.body) return "";
+  if (!res.body) return Buffer.alloc(0);
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -49,7 +49,11 @@ async function readLimited(res: Response, maxBytes: number): Promise<string> {
     }
     chunks.push(value);
   }
-  return Buffer.concat(chunks).toString("utf8");
+  return Buffer.concat(chunks);
+}
+
+async function readLimited(res: Response, maxBytes: number): Promise<string> {
+  return (await readLimitedBytes(res, maxBytes)).toString("utf8");
 }
 
 export async function externalFetch(url: string, opts: ExternalFetchOptions = {}): Promise<string> {
@@ -146,6 +150,42 @@ export async function externalRequest(
   }
   try {
     return { status: res.status, text: await readLimited(res, maxBytes) };
+  } catch (e) {
+    if (e instanceof ExternalHttpError) throw e;
+    throw new ExternalHttpError("Antwort nicht lesbar.");
+  }
+}
+
+/**
+ * Wie der Aufruf einer Anbieter-API, aber mit unveraenderten Antwort-Bytes (Dateien, z. B. PDF der Belegquellen).
+ * Gleiche Grenzen: nur https, keine Weiterleitung, Groesse und Laufzeit begrenzt, Fehlertexte ohne Header und Body.
+ */
+export async function externalBytes(
+  url: string,
+  opts: { method: "GET" | "POST"; headers?: Record<string, string>; body?: string; timeoutMs?: number; maxBytes?: number; fetchImpl?: typeof fetch },
+): Promise<{ status: number; bytes: Uint8Array }> {
+  if (!opts.fetchImpl && (process.env.VITEST || process.env.NODE_ENV === "test")) {
+    throw new ExternalHttpError("Netzzugriff in dieser Umgebung gesperrt.");
+  }
+  if (new URL(url).protocol !== "https:") throw new ExternalHttpError("Nur HTTPS erlaubt.");
+  let res: Response;
+  try {
+    res = await (opts.fetchImpl ?? fetch)(url, {
+      method: opts.method,
+      redirect: "manual",
+      signal: AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
+      ...(opts.headers ? { headers: opts.headers } : {}),
+      ...(opts.body !== undefined ? { body: opts.body } : {}),
+    });
+  } catch {
+    throw new ExternalHttpError("Abruf fehlgeschlagen.");
+  }
+  if (res.status >= 300 && res.status < 400) {
+    await res.body?.cancel();
+    throw new ExternalHttpError("Weiterleitung abgelehnt.", res.status);
+  }
+  try {
+    return { status: res.status, bytes: await readLimitedBytes(res, opts.maxBytes ?? DEFAULT_MAX_BYTES) };
   } catch (e) {
     if (e instanceof ExternalHttpError) throw e;
     throw new ExternalHttpError("Antwort nicht lesbar.");

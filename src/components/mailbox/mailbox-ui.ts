@@ -151,6 +151,7 @@ export const CHANNEL_LABELS: Record<string, string> = {
   MCP: "MCP",
   MAILBOX: "Postfach",
   FORM: "Formular (Eigenbeleg)",
+  PLUGIN: "Plugin",
 };
 
 export function channelLabel(channel: string): string {

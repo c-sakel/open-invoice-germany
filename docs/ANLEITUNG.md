@@ -366,6 +366,20 @@ Ist die Sichtung voll (500 Anlagen oder 2 GB), pausiert der Abruf, bis Anlagen e
 - **Prüfer abschalten oder fehlt:** Mit `INCOMING_VALIDATION=off` entfällt die Prüfung (Status „nicht geprüft“); Betriebshinweise in [BETRIEB-VORLAGE.md](BETRIEB-VORLAGE.md).
 - Grenzen: [LIMITATIONEN.md](LIMITATIONEN.md#belege), rechtlicher Hintergrund: [COMPLIANCE.md](../COMPLIANCE.md) Abschnitt 4.
 
+### Belege direkt beim Anbieter abrufen (`Einstellungen → Plugins`)
+
+Plugins holen Rechnungen über die offizielle Schnittstelle eines Anbieters ab und legen sie unter Belege ab (Kanal „Plugin“). Jedes Plugin ist ab Werk **aus**. Gebucht oder bezahlt wird dabei nichts.
+
+**Tesla Supercharger** (nur Ladevorgänge; Abos wie Premium-Konnektivität sind nicht enthalten):
+
+1. **Voraussetzung:** Die Instanz ist unter einer https-Adresse aus dem Internet erreichbar und `APP_BASE_URL` ist gesetzt. Tesla ruft bei der Registrierung einmal einen öffentlichen Schlüssel unter `/.well-known/appspecific/com.tesla.3p.public-key.pem` ab.
+2. **Anwendung anlegen:** Lege unter developer.tesla.com eine eigene Anwendung an. Die Werte für „Allowed Origin“ und „Allowed Redirect URI“ zeigt die Seite des Plugins an.
+3. **Eintragen und registrieren:** Trage Client-ID und Client-Secret ein, speichere und klicke „Bei Tesla registrieren“ (einmalig).
+4. **Verbinden:** „Mit Konto verbinden“ führt zur Anmeldung bei Tesla und zurück. Dein Tesla-Passwort sieht die Anwendung nie.
+5. **Einschalten:** „Belege ab“ legt fest, ab welchem Tag abgerufen wird. Ohne Angabe beginnt der Abruf am Tag des Einschaltens. Der Abruf läuft danach alle sechs Stunden oder mit „Jetzt abrufen“, höchstens 20 Belege je Lauf.
+
+Schlägt ein Beleg fünfmal fehl, versucht der automatische Abruf ihn nicht mehr; „Jetzt abrufen“ versucht ihn erneut. Grenzen: siehe `docs/LIMITATIONEN.md`.
+
 ## 2d. Konten automatisch abrufen (`Einstellungen → Kontoabruf`)
 
 Optional und ab Werk **aus**. Die Anwendung ruft Umsätze deiner **eigenen** Konten per FinTS 3.0 (PIN/TAN) ab und legt sie in den Bankabgleich (`Bankabgleich`, Herkunft „Kontoabruf“). Sie liest nur; sie sendet nie Überweisungen oder Lastschriften. Gebucht wird weiterhin erst nach deiner Bestätigung.
