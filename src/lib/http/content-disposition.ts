@@ -16,9 +16,18 @@ function encodeRfc5987(filename: string): string {
   return encodeURIComponent(filename).replace(/['()*!]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
-/** Baut den vollstaendigen `Content-Disposition: attachment; ...`-Headerwert. */
-export function contentDispositionAttachment(filename: string): string {
+function contentDisposition(kind: "attachment" | "inline", filename: string): string {
   const fallback = asciiFallback(filename);
   const encoded = encodeRfc5987(filename);
-  return `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`;
+  return `${kind}; filename="${fallback}"; filename*=UTF-8''${encoded}`;
+}
+
+/** Baut den vollstaendigen `Content-Disposition: attachment; ...`-Headerwert. */
+export function contentDispositionAttachment(filename: string): string {
+  return contentDisposition("attachment", filename);
+}
+
+/** Wie `contentDispositionAttachment`, aber zur Anzeige im Browser (nur fuer geprueft anzeigbare Typen). */
+export function contentDispositionInline(filename: string): string {
+  return contentDisposition("inline", filename);
 }

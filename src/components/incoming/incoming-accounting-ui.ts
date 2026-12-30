@@ -101,6 +101,7 @@ export interface LineCalc {
 export function calcLine(l: AllocLineState): LineCalc {
   const code = taxCodeByValue(l.taxCode);
   const net = l.net.trim() === "" ? null : parseCentsInput(l.net);
+  if (l.taxCode === "") return { netCents: net, taxCents: null, payableCents: null, error: null };
   if (code === null || code.side !== "IN") return { netCents: net, taxCents: null, payableCents: null, error: "Steuerschlüssel ungültig." };
   if (net === null) return { netCents: null, taxCents: null, payableCents: null, error: l.net.trim() === "" ? null : "Netto: Betrag prüfen (z. B. 1.234,56)." };
   let given: number | undefined;
@@ -152,6 +153,7 @@ export function buildAllocationInput(lines: readonly AllocLineState[]): BuiltAll
     if (l.categoryKey === "") return { ok: false, error: `Zeile ${no}: Bitte eine Kategorie wählen.` };
     const c = calcLine(l);
     if (c.error !== null) return { ok: false, error: `Zeile ${no}: ${c.error}` };
+    if (l.taxCode === "") return { ok: false, error: `Zeile ${no}: Bitte die Umsatzsteuer wählen.` };
     if (c.netCents === null) return { ok: false, error: `Zeile ${no}: Bitte das Netto angeben.` };
     const code = taxCodeByValue(l.taxCode);
     if (code === null) return { ok: false, error: `Zeile ${no}: Steuerschlüssel ungültig.` };

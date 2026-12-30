@@ -321,9 +321,11 @@ Die Liste zeigt neueste zuerst Lieferant, Rechnungsnummer, Datum, Betrag, Art (z
 
 ### Detailansicht und Druckansicht
 
+- **Beleg auf der Seite:** Das PDF oder Foto steht links neben den Angaben, am Handy darüber; dort blendest du es mit „Beleg ausblenden“ aus. Bei einer reinen XML-Rechnung steht an dieser Stelle die Lesefassung. Zeigt dein Browser keine PDFs auf der Seite an (viele Handys), öffnet „In neuem Tab öffnen“ die Datei.
+- **Aufbau:** Neben dem Beleg stehen oben Lieferant, Nummer, Datum, Betrag und Status, darunter die nächste Aufgabe (Angaben ergänzen, buchen), dann Bearbeitung und Zahlung. Lieferant, Belegtyp, Lesefassung, Prüfergebnis, Dateien, Notiz und Verlauf klappst du bei Bedarf auf. Warnungen (Dublette, geänderte IBAN, nicht bestandene Prüfung, Hinweise zur Datei) bleiben immer sichtbar. Mit ‹ und › oder Alt+Pfeil blätterst du durch die Belege.
 - **Lesefassung:** Lieferant und Empfänger, Rechnungsdaten, Positionen, Steuern, Summen (mit rechnerischer Gegenprobe), Zahlungsangaben und Hinweise zur Datei. Eine Rechnung vom Typ 389 trägt den Hinweis, dass sie vom Kunden über deine Leistung ausgestellt wurde; MINIMUM-Profile sind gekennzeichnet. Texte aus der Datei erscheinen nur als Text. Maßgeblich bleibt die Originaldatei.
 - **Prüfergebnis:** Befunde mit Regel, Stelle und Text, Prüfer und Version, Zeitpunkt. Jede Prüfung wird als eigene Zeile festgehalten; „Erneut prüfen“ (höchstens 10 je Minute) ergänzt eine weitere.
-- **Dateien:** Originaldatei, Rechnungs-XML und eingebettete Anlagen als Download. Vor der Ausgabe wird die Datei gegen ihre Prüfsumme geprüft.
+- **Dateien:** Originaldatei, Rechnungs-XML und eingebettete Anlagen als Download. Vor der Anzeige und vor jeder Ausgabe wird die Datei gegen ihre Prüfsumme geprüft.
 - **Druckansicht:** eine druckbare Fassung der Lesefassung samt Prüfergebnis (Browser-Druck).
 
 ### Bearbeiten und freigeben
@@ -339,7 +341,7 @@ Jede Eingangsrechnung hat einen Bearbeitungsstatus: **Neu**, **Geprüft**, **Fre
 
 Im Detail ordnest du die Rechnung einem vorhandenen **Kontakt** zu (Auswahl mit Suche; Vorschläge nach USt-IdNr. oder Name) oder legst aus den Angaben der Rechnung einen neuen an. Fehlt etwas Pflichtiges (z. B. das Land), fragt das Formular nach; geraten wird nichts. Kunden und Lieferanten sind dieselben Kontakte: Ist der Lieferant schon als Kunde angelegt, ordne ihn zu, statt ihn doppelt anzulegen. Ein neu angelegter Kontakt bekommt die nächste Kundennummer. Die Zuordnung ist in „Neu“ und „Geprüft“ änderbar. Die Seite des Kontakts (`Kunden → <Kontakt>`) zeigt über „Eingangsbelege anzeigen“ nur seine Belege.
 
-### Kopfdaten von Hand
+### Kopfdaten von Hand („Angaben zum Beleg“)
 
 Liefert die Datei weder Rechnungsnummer noch Betrag (sonstige PDF oder Bilder, nicht auslesbare E-Rechnung), erfasst du Lieferant, USt-IdNr., Nummer, Datum, Brutto-, Netto- und Steuerbetrag, Währung, Fälligkeit und IBAN selbst (auch aus einem Vorschlag, siehe oben). Die Angaben sind als „von Hand erfasst“ gekennzeichnet. Liefert die Datei die Daten, bleibt sie maßgeblich und die Erfassung ist gesperrt.
 
@@ -946,9 +948,13 @@ Eine Buchung wird nie geändert oder gelöscht. Korrekturen sind **Gegenbuchunge
 - Die Konten und Nummern sind ein Vorschlag; der Steuerberater nimmt sie ab. Siehe [LIMITATIONEN.md](LIMITATIONEN.md) „Buchhaltung“.
 
 ### Belege kontieren, buchen und bezahlen (`Belege → Beleg öffnen`)
-Bei eingeschalteter Buchhaltung zeigt jeder Eingangsbeleg den Block **Kontierung und Buchung** (Vorerfassung, verbindlich ist die Buchführung der Kanzlei).
-1. **Kontieren:** Je Zeile wählst du Kategorie, Netto, Steuerschlüssel und Text (1 bis 50 Zeilen). Die Steuer wird vorbelegt und ist änderbar; die **Summe muss dem Belegbrutto entsprechen**, sonst bleibt „Buchen“ gesperrt. „Vorschlag übernehmen“ füllt die Zeilen nur als markierten Vorschlag; erst **Speichern** übernimmt ihn. „Bewirtung 70/30“ teilt eine Zeile in abziehbar und nicht abziehbar.
-2. **Buchen:** *Offen* (Verbindlichkeit gegen Aufwand und Vorsteuer, Zahlung folgt) oder *sofort bezahlt* mit Geldkonto. „**Privat bezahlt (Einlage)**“ bucht gegen das Einlagekonto. Das Buchungsdatum ist der Berliner Tag (höchstens morgen); es muss in einem offenen Monat liegen. Eine Bestätigung schließt den Schritt ab. Fremdwährungsbelege und der Belegtyp „Sonstiger Beleg“ sind nicht buchbar: Buche sie mit dem gezahlten Euro-Betrag über die Bankzuordnung, die Kasse oder von Hand, auch mit § 13b. **Nach der Buchung** sind Kontierung und Lieferantenzuordnung gesperrt; ändern geht nur über Storno.
+Bei eingeschalteter Buchhaltung zeigt jeder Eingangsbeleg den Block **Buchung** (Vorerfassung, verbindlich ist die Buchführung der Kanzlei). Fehlen Betrag oder Datum, speicherst du zuerst die „Angaben zum Beleg“.
+1. **Prüfen:** Kategorie, Umsatzsteuer und Zahlweg sind vorausgefüllt und als **Vorschlag** markiert, soweit sich etwas ableiten lässt; sonst wählst du selbst. Bei Quittungen und Eigenbelegen fragt die Anwendung den Zahlweg immer ab, wenn sie ihn nicht kennt. Wechselst du die Umsatzsteuer, rechnet sie Netto und Steuer aus dem Belegbrutto neu. Unter „**Details**“ stehen Netto, Steuerbetrag, Buchungstext, Buchungsdatum und „Auf mehrere Kategorien aufteilen“ (bis 50 Teile). Bei Teilen muss die **Summe dem Belegbrutto entsprechen**, sonst bleibt das Buchen gesperrt; „Rest … in Teil …“ füllt den letzten Teil auf. „Bewirtung 70/30 aufteilen“ trennt den abziehbaren vom nicht abziehbaren Anteil.
+2. **Speichern und buchen:** Ein Knopf, danach nennt eine Bestätigung Betrag, Kategorie, Steuer, Zahlweg und Datum in einem Satz. Erst „**Jetzt buchen**“ bucht, nie die Anwendung von selbst. Ein Doppelklick bucht nicht zweimal. Scheitert das Buchen (zum Beispiel wegen eines geschlossenen Monats), bleibt die Kontierung gespeichert und die Meldung sagt es. „Nur speichern“ legt die Kontierung ohne Buchung ab.
+   - **Zahlweg:** *Noch nicht bezahlt* bucht eine Verbindlichkeit, die Zahlung folgt. *Bezahlt über …* bucht direkt gegen das Geldkonto, „**Privat bezahlt (Einlage)**“ gegen das Einlagekonto. Konten mit IBAN laufen über den Bankabgleich, Kassen über das Kassenbuch; sie sind hier sichtbar, aber nicht wählbar.
+   - **Buchungsdatum:** Ohne Eingabe gilt das Belegdatum (höchstens morgen, Berliner Tag); es muss in einem offenen Monat liegen.
+   - **Nicht buchbar** sind Fremdwährungsbelege und der Belegtyp „Sonstiger Beleg“: Buche sie mit dem gezahlten Euro-Betrag über die Bankzuordnung, die Kasse oder von Hand, auch mit § 13b.
+   - **Nach der Buchung** sind Kontierung und Lieferantenzuordnung gesperrt; ändern geht nur über Storno. „**Nächster offener Beleg**“ führt zum nächsten ungebuchten Beleg.
 3. **Bezahlen:** Unter „Zahlungen“ erfasst du Betrag, Skonto, Zahltag und Geldkonto. Der Hinweis „Skonto übernehmen“ schlägt die passende Stufe der Zahlungsbedingung vor; er prüft nichts. Das Skonto mindert Aufwand und Vorsteuer der Belegbuchung anteilig und ist nur ab dem Buchungsdatum der Belegbuchung möglich. Mehr als der offene Betrag ist nicht zahlbar. Ein **Doppelklick legt keine zweite Zahlung an**: Jeder Aufruf des Formulars trägt eine eigene Kennung, ein wiederholtes Absenden wird erkannt.
 4. **Stornieren:** „Zahlung stornieren“ und „Buchung stornieren“ erzeugen Gegenbuchungen mit Pflichtbegründung. Die Belegbuchung lässt sich erst stornieren, wenn keine aktive Zahlung mehr besteht. Liegt das Datum in einem geschlossenen Monat, wird die Gegenbuchung im nächsten offenen Monat gebucht und das mitgeteilt.
 

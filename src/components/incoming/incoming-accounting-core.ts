@@ -56,6 +56,8 @@ export interface MoneyAccountDto {
   name: string;
   /** BANK | CASH | PRIVATE_DEPOSIT | null */
   systemKey: string | null;
+  /** Direkt nicht waehlbar: BANK = Konto mit IBAN (nur ueber den Bankabgleich), CASHBOOK = Kasse (nur ueber das Kassenbuch). */
+  blockedVia?: "BANK" | "CASHBOOK" | null;
 }
 
 export interface IncomingPanelDto {
@@ -133,7 +135,7 @@ export async function loadIncomingPanelCore(orgId: string, id: string, opts: { p
     dbInternal.ledgerAccount.findMany({
       where: { orgId, archived: false, OR: [{ kind: "MONEY" }, { systemKey: { in: ["BANK", "CASH", "PRIVATE_DEPOSIT"] } }] },
       orderBy: { number: "asc" },
-      select: { number: true, name: true, systemKey: true },
+      select: { number: true, name: true, systemKey: true, iban: true, cashBook: { select: { id: true } } },
     }),
     smallBusinessOn(dbInternal, orgId, view.header.issueDate ?? undefined),
   ]);
@@ -142,7 +144,8 @@ export async function loadIncomingPanelCore(orgId: string, id: string, opts: { p
     view: serializeAccountingView(view),
     categories: names.filter((c) => ok.has(c.key)).map((c) => ({ ...c, defaultTaxCode: smallBusiness ? withoutDeduction(c.defaultTaxCode) : c.defaultTaxCode })),
     taxCodes: TAX_CODE_LIST.filter((t) => t.side === "IN").map((t) => ({ code: t.code, directAmount: t.directAmount, rateBasisPoints: t.rateBasisPoints, selfAssessed: t.counterAccountKey !== null })),
-    moneyAccounts: accounts,
+    // Gleiche Regel wie `assertMoneyAccount`: Die Oberflaeche bietet nichts an, was der Dienst ablehnt.
+    moneyAccounts: accounts.map(({ iban, cashBook, ...a }) => ({ ...a, blockedVia: cashBook !== null ? ("CASHBOOK" as const) : iban !== null ? ("BANK" as const) : null })),
     today: berlinDateKey(opts.now ?? new Date()),
   };
 }
@@ -176,6 +179,36 @@ export async function bookCore(orgId: string, actor: string, id: unknown, input:
     return { ok: true, data: { seq: r.seq, fiscalYear: r.fiscalYear } };
   } catch (e) {
     return failure(e, "Buchen");
+  }
+}
+
+/** Ergebnis von „Speichern und buchen“; `saved` = die Kontierung steht, auch wenn das Buchen scheitert. */
+export type SaveAndBookResult = { ok: true; data: BookDto } | { ok: false; error: string; saved: boolean };
+
+const SAVED_NOT_BOOKED = "Die Kontierung ist gespeichert, gebucht wurde nichts.";
+const SAVED_UNKNOWN = "Die Kontierung ist gespeichert. Bitte die Seite neu laden und nachsehen, ob der Beleg gebucht wurde.";
+
+/**
+ * Kontierung speichern und genau diese buchen: zwei Transaktionen nacheinander. Scheitert das Buchen, bleibt die
+ * Kontierung stehen und die Meldung sagt es. Doppelte Aufrufe bucht der Dienst nicht (`INCOMING_BOOKED` unter Sperre).
+ */
+export async function saveAndBookCore(orgId: string, actor: string, id: unknown, allocation: unknown, booking: unknown, opts: CoreOptions = {}): Promise<SaveAndBookResult> {
+  let incomingId: string;
+  let sha256: string;
+  try {
+    incomingId = idSchema.parse(id);
+    sha256 = (await saveIncomingAllocation(orgId, incomingId, allocation, actor, opts)).sha256;
+  } catch (e) {
+    return { ...failure(e, "Kontierung"), saved: false };
+  }
+  try {
+    const r = await bookIncomingInvoice(orgId, incomingId, booking, actor, { ...opts, expectedAllocationSha256: sha256 });
+    return { ok: true, data: { seq: r.seq, fiscalYear: r.fiscalYear } };
+  } catch (e) {
+    const { error } = failure(e, "Buchen");
+    if (e instanceof AccountingError && e.code === "INCOMING_BOOKED") return { ok: false, error, saved: false };
+    // Bei einem unbekannten Fehler (z. B. Verbindungsabbruch) ist offen, ob die Buchung geschrieben wurde.
+    return { ok: false, error: `${error} ${e instanceof AccountingError || e instanceof NotFoundError ? SAVED_NOT_BOOKED : SAVED_UNKNOWN}`, saved: true };
   }
 }
 

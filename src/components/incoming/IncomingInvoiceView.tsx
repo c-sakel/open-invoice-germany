@@ -38,8 +38,46 @@ function Fact({ label, value }: { label: string; value: string | null }) {
   );
 }
 
+function SelfBilledNote() {
+  return (
+    <p role="note" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-ink">
+      Gutschrift im Selbstabrechnungsverfahren: Diese Rechnung wurde vom Kunden über Ihre Leistung ausgestellt.
+    </p>
+  );
+}
+
+function HintList({ view }: { view: IncomingView }) {
+  if (view.hints.length === 0) return null;
+  return (
+    <section aria-label="Hinweise" className="space-y-1">
+      <h3 className="text-sm font-medium text-ink">Hinweise</h3>
+      <ul className="space-y-1">
+        {view.hints.map((h, i) => (
+          <li key={`${h.code}-${h.field ?? ""}-${i}`} className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-ink">
+            {h.text}
+            {h.field ? <span className="text-ink-muted"> ({h.field})</span> : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Hinweise der Lesefassung fuer sich: Auf der Belegseite bleiben sie sichtbar, auch wenn die Lesefassung zugeklappt ist. */
+export function IncomingNotices({ view }: { view: IncomingView }) {
+  if (!view.selfBilled && view.hints.length === 0) return null;
+  return (
+    <div className="space-y-2 text-sm">
+      {view.selfBilled ? <SelfBilledNote /> : null}
+      <HintList view={view} />
+    </div>
+  );
+}
+
 interface Props {
   view: IncomingView;
+  /** false, wenn die Seite die Hinweise selbst zeigt (`IncomingNotices`). */
+  notices?: boolean;
   /** Mit Id werden die eingebetteten Anlagen als Download angeboten (nicht in der Druckansicht). */
   downloadId?: string;
 }
@@ -48,7 +86,7 @@ interface Props {
  * Lesefassung einer Eingangsrechnung. Alle Werte aus der Datei erscheinen ausschließlich als Text
  * (React escaped); externe Verweise (BT-124) sind nie Links. Maßgeblich ist die Originaldatei.
  */
-export function IncomingInvoiceView({ view, downloadId }: Props) {
+export function IncomingInvoiceView({ view, downloadId, notices = true }: Props) {
   const cur = view.currency;
   const money = (c: number | null) => formatIncomingMoney(c, cur);
   const t = view.totals;
@@ -57,11 +95,7 @@ export function IncomingInvoiceView({ view, downloadId }: Props) {
       <section aria-label="Kennzeichnung" className="space-y-2">
         <p className="font-medium text-ink">{view.designationText}</p>
         {view.typeText && !view.selfBilled ? <p className="text-ink-soft">{view.typeText}{view.typeCode ? ` (Typ ${view.typeCode})` : ""}</p> : null}
-        {view.selfBilled ? (
-          <p role="note" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-ink">
-            Gutschrift im Selbstabrechnungsverfahren: Diese Rechnung wurde vom Kunden über Ihre Leistung ausgestellt.
-          </p>
-        ) : null}
+        {view.selfBilled && notices ? <SelfBilledNote /> : null}
       </section>
 
       <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-3">
@@ -210,19 +244,7 @@ export function IncomingInvoiceView({ view, downloadId }: Props) {
         </section>
       )}
 
-      {view.hints.length > 0 && (
-        <section aria-label="Hinweise" className="space-y-1">
-          <h3 className="text-sm font-medium text-ink">Hinweise</h3>
-          <ul className="space-y-1">
-            {view.hints.map((h, i) => (
-              <li key={`${h.code}-${h.field ?? ""}-${i}`} className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-ink">
-                {h.text}
-                {h.field ? <span className="text-ink-muted"> ({h.field})</span> : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {notices ? <HintList view={view} /> : null}
     </div>
   );
 }

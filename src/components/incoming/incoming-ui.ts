@@ -104,7 +104,7 @@ export const GIROCODE_BLOCK_TEXT: Record<string, string> = {
   CREDIT_NOTE: "Gutschrift des Lieferanten — keine Überweisung nötig.",
   NO_RECIPIENT: "Kein GiroCode: Die Rechnung nennt keinen Zahlungsempfänger.",
   EPC_LIMIT: "Kein GiroCode: Name oder Verwendungszweck sind zu lang.",
-  IBAN_UNCONFIRMED: "Kein GiroCode: Die IBAN ist noch nicht mit dem Beleg abgeglichen. Bitte in den Kopfdaten bestätigen.",
+  IBAN_UNCONFIRMED: "Kein GiroCode: Die IBAN ist noch nicht mit dem Beleg abgeglichen. Bitte unter „Angaben zum Beleg“ bestätigen.",
 };
 
 /** Belegtypen (wie im Schema); Anzeigenamen für Auswahl und Liste. */
