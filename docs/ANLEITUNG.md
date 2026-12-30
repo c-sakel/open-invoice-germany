@@ -999,7 +999,7 @@ Das ZIP enthält Buchungsstapel, Debitoren und Kreditoren (bei Nummern je Kunde 
 
 - **Nachträge:** Buchst du nach der Übergabe in den Monat (Wiederöffnen als Nachtrag), kommt nur das Neue mit dem nächsten Stapel als eigene Datei „…_Nachtrag“ mit. Eine Meldung erinnert daran.
 - **Belege:** „Belege“ lädt ein ZIP mit den Belegdateien zu diesem Stapel. Mit „Beleglinks setzen“ (Voreinstellung) verweist jede Buchung auf ihren Beleg; die Kanzlei liest das Belegpaket vor dem Stapel ein. Die Belegnummer steht zusätzlich im Dateinamen. Was im Archiv fehlt, nennt `fehlende-belege.csv`.
-- **Umsteigen vom bisherigen Export:** Was die Kanzlei schon mit dem bisherigen Export bekommen hat, steht nie im Stapel; die Vorschau nennt die Anzahl. Hat sie Zahlungen dieser Monate selbst gebucht, kläre vor der Übergabe, ob der Stapel sie noch enthalten soll.
+- **Umsteigen vom bisherigen Export:** Was die Kanzlei schon mit dem bisherigen Export bekommen hat, steht nie im Stapel; die Vorschau nennt die Anzahl. Kommt zu einer solchen Rechnung später eine Zahlung oder Gutschrift aus dem Journal, bucht der Stapel die Umsatzsteuer nicht noch einmal um; das Protokoll nennt die betroffenen Buchungen. Hat sie Zahlungen dieser Monate selbst gebucht, kläre vor der Übergabe, ob der Stapel sie noch enthalten soll.
 - **Von Hand als übergeben markierter Monat:** Der Stapel verlangt eine Bestätigung, dass die Kanzlei die Buchungen noch nicht hat.
 - **Unvollständiges Geschäftsjahr:** Es wird nicht übergeben, bis die Vollständigkeit bestätigt ist.
 - **Erster Stapel:** Lass ihn von der Kanzlei probeweise einlesen und mit `kontensummen.csv` vergleichen, bevor du dich darauf verlässt.

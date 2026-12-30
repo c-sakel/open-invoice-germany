@@ -332,7 +332,9 @@ export async function recordJournalExportItemsWithinTx(
   const taken = new Set(existing.map((e) => `${e.journalEntryId}\u0000${e.datevExportId ?? ""}`));
   const fresh = [...unique.entries()].filter(([k]) => !taken.has(k)).map(([, m]) => m);
   if (fresh.length === 0) return 0;
-  if (kind === "JOURNAL" && (await tx.journalExportItem.count({ where: { orgId, journalEntryId: { in: entryIds } } })) > 0) throw new AccountingError("VALIDATION");
+  // Umbuchungen kennt der Altexport nicht; ein aelterer Vermerk LEGACY (nach der Zahlung) steht ihrer Uebergabe nicht entgegen.
+  const handedOver = { orgId, journalEntryId: { in: entryIds }, OR: [{ kind: "JOURNAL" }, { journalEntry: { origin: { not: "TAX_TRANSFER" } } }] };
+  if (kind === "JOURNAL" && (await tx.journalExportItem.count({ where: handedOver })) > 0) throw new AccountingError("VALIDATION");
   await tx.journalExportItem.createMany({
     data: fresh.map((m) => ({ orgId, journalEntryId: m.journalEntryId, datevExportId: m.datevExportId, kind, handoverKey: kind === "JOURNAL" ? m.journalEntryId : null })),
   });
