@@ -20,6 +20,7 @@ import { DOC_TYPE_LABEL, docTypeLabel } from "@/lib/email/doc-type-labels";
 import { revealPortalUrl } from "@/domain/portal/link";
 import { loadPortalSettings } from "@/domain/portal/settings";
 import { appBaseUrlFromEnv } from "@/lib/http/base-url";
+import { parsePaymentMethodSnapshot, payeeAccount, type PayeeAccount } from "@/lib/payee-account";
 
 export { DOC_TYPE_LABEL };
 
@@ -140,6 +141,8 @@ export interface DocumentTextContextInput {
   totals?: { netCents: number; taxCents: number; grossCents: number } | null;
   currency: string;
   seller: SellerSnapshot;
+  /** Konto fuer {{payment.*}} (Zahlungsmethode mit eigener IBAN); fehlt es, das Firmenkonto. */
+  paymentAccount?: Pick<PayeeAccount, "iban" | "bic">;
   buyer: BuyerSnapshot;
   /** Ansprechpartner-Snapshot (Phase 8a, §30) — optional, Aufrufer ohne Kontaktbezug lassen es weg. */
   contact?: ContactSnapshot | null;
@@ -162,7 +165,8 @@ export function buildDocumentTextContext(input: DocumentTextContextInput): Templ
     iban: input.seller.iban ?? "",
     bic: input.seller.bic ?? "",
   };
-  const payment = { iban: input.seller.iban ?? "", bic: input.seller.bic ?? "" };
+  const account = input.paymentAccount ?? input.seller;
+  const payment = { iban: account.iban ?? "", bic: account.bic ?? "" };
   const dueOrValid = input.dueDate ?? input.validUntil ?? null;
 
   return {
@@ -217,6 +221,11 @@ export async function buildTemplateContext(
   const org = await dbInternal.organization.findUniqueOrThrow({ where: { id: orgId } });
   const company = { name: org.legalName, email: org.email ?? "", phone: org.phone ?? "", iban: org.iban ?? "", bic: org.bic ?? "" };
   const payment = { iban: org.iban ?? "", bic: org.bic ?? "" };
+  // Rechnung und Mahnung nennen das Konto ihrer Zahlungsmethode, wie auf dem Beleg.
+  const paymentOf = (snapshotJson: string | null) => {
+    const account = payeeAccount(org, parsePaymentMethodSnapshot(snapshotJson));
+    return { iban: account.iban ?? "", bic: account.bic ?? "" };
+  };
 
   if (docType === "INVOICE" || docType === "CREDIT_NOTE") {
     // Invoice.type kennt INVOICE, CREDIT_NOTE, CORRECTION und (Phase 5) PARTIAL/
@@ -244,7 +253,7 @@ export async function buildTemplateContext(
         customer: customerCtx(buyer, inv.customer, customFields),
         customField: customFields,
         company: { ...company, name: seller.legalName },
-        payment,
+        payment: paymentOf(inv.paymentMethodSnapshotJson),
         document: docCtx(docType, inv.number, inv.issueDate, inv.dueDate, totalCents, inv.netTotalCents, inv.taxTotalCents, inv.currency, lang, servicePeriodText(inv.deliveryStart, inv.deliveryEnd, lang)),
         invoice: {
           number: inv.number ?? "",
@@ -294,7 +303,7 @@ export async function buildTemplateContext(
         customer: customerCtx(buyer, inv.customer, customFields),
         customField: customFields,
         company: { ...company, name: seller.legalName },
-        payment,
+        payment: paymentOf(inv.paymentMethodSnapshotJson),
         document: docCtx("DUNNING", d.number, d.sentAt, d.dueDate, total, null, null, inv.currency, lang),
         invoice: {
           number: inv.number ?? "",

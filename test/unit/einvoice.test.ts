@@ -393,7 +393,7 @@ describe("Endpoint (BT-34/BT-49) und BT-47 (Phase 17a, Task 4)", () => {
       seller: { ...data.seller, endpoint: null },
       buyer: { ...data.buyer, endpoint: null },
     });
-    expect(xml).not.toContain("URIUniversalCommunication");
+    expect(xml).not.toContain("<ram:URIUniversalCommunication");
   });
 });
 

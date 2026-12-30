@@ -13,6 +13,7 @@ import { exemptionReasonCode, exemptionReasonText, hasNotSubjectToVat } from "./
 import { docStrings } from "@/lib/i18n/doc";
 import { fxOf, fxRateNoteText } from "./fx-note";
 import { milliCentsToDecimal } from "@/lib/money";
+import { normalizeIban } from "@/lib/iban";
 import type { EInvoiceData, EInvoiceLine } from "./types";
 
 type XmlNode = ReturnType<typeof create>;
@@ -94,6 +95,15 @@ function appendUri(parent: XmlNode, party: EInvoiceData["seller"]) {
         : null;
   if (!endpoint) return;
   parent.ele("ram:URIUniversalCommunication").ele("ram:URIID", { schemeID: endpoint.scheme }).txt(endpoint.id).up().up();
+}
+
+/** BG-6 (Verkaeufer) / BG-9 (Kaeufer, nur Name BT-56): TradePartyType verlangt den Kontakt vor der Anschrift. */
+function appendContact(parent: XmlNode, contact: { name: string; phone?: string | null; email?: string | null }) {
+  const c = parent.ele("ram:DefinedTradeContact");
+  c.ele("ram:PersonName").txt(contact.name).up();
+  if (contact.phone) c.ele("ram:TelephoneUniversalCommunication").ele("ram:CompleteNumber").txt(contact.phone).up().up();
+  if (contact.email) c.ele("ram:EmailURIUniversalCommunication").ele("ram:URIID").txt(contact.email).up().up();
+  c.up();
 }
 
 function appendAddress(parent: XmlNode, party: EInvoiceData["seller"]) {
@@ -237,6 +247,7 @@ export function buildFacturXCII(data: EInvoiceData): string {
     seller.ele("ram:ID").txt(sellerId).up();
   }
   seller.ele("ram:Name").txt(data.seller.name).up();
+  appendContact(seller, { name: data.seller.contactName ?? data.seller.name, phone: data.seller.phone, email: data.seller.email });
   appendAddress(seller, data.seller);
   appendUri(seller, data.seller);
   if (data.seller.vatId && !omitVatIds) {
@@ -253,6 +264,7 @@ export function buildFacturXCII(data: EInvoiceData): string {
   if (data.buyer.legalRegistrationId) {
     buyer.ele("ram:SpecifiedLegalOrganization").ele("ram:ID").txt(data.buyer.legalRegistrationId).up().up();
   }
+  if (data.buyer.contactName) appendContact(buyer, { name: data.buyer.contactName });
   appendAddress(buyer, data.buyer);
   appendUri(buyer, data.buyer);
   if (data.buyer.vatId && !omitVatIds) {
@@ -340,6 +352,8 @@ export function buildFacturXCII(data: EInvoiceData): string {
       acc.ele("ram:IBANID").txt(pmMeans.iban).up();
       if (pmMeans.accountName) acc.ele("ram:AccountName").txt(pmMeans.accountName).up();
       acc.up();
+      // BT-86 — BIC: CII-XSD nach PayeePartyCreditorFinancialAccount.
+      if (pmMeans.bic?.trim()) pm.ele("ram:PayeeSpecifiedCreditorFinancialInstitution").ele("ram:BICID").txt(normalizeIban(pmMeans.bic)).up().up();
     }
     pm.up();
   } else if (data.iban) {
@@ -394,11 +408,12 @@ export function buildFacturXCII(data: EInvoiceData): string {
   }
   // BT-20 — Zahlungsbedingungen (Skonto-Syntax siehe mapper.ts).
   const paymentTermsNote = data.paymentTermsNote ?? data.paymentTerms;
-  // BT-89 (Mandatsreferenz) lebt in SpecifiedTradePaymentTerms: Description vor DirectDebitMandateID.
+  // BT-89 (Mandatsreferenz) lebt in SpecifiedTradePaymentTerms: Description, DueDateDateTime (BT-9), DirectDebitMandateID.
   const mandateRef = data.paymentMeans?.directDebit?.mandateReference;
-  if (paymentTermsNote || mandateRef) {
+  if (paymentTermsNote || mandateRef || data.dueDate) {
     const terms = set.ele("ram:SpecifiedTradePaymentTerms");
     if (paymentTermsNote) terms.ele("ram:Description").txt(paymentTermsNote).up();
+    if (data.dueDate) terms.ele("ram:DueDateDateTime").ele("udt:DateTimeString", { format: "102" }).txt(ciiDate(data.dueDate)).up().up();
     if (mandateRef) terms.ele("ram:DirectDebitMandateID").txt(mandateRef).up();
     terms.up();
   }

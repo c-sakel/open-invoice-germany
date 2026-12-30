@@ -15,6 +15,7 @@ import { daysBetween } from "@/lib/dunning";
 import { payableBaseCents } from "@/domain/invoice/amounts";
 import { parseSellerSnapshot, parseBuyerSnapshot, buildSellerSnapshot, buildBuyerSnapshot } from "@/domain/snapshot";
 import { interestSegmentsSchema } from "@/schemas";
+import { parsePaymentMethodSnapshot, payeeAccount } from "@/lib/payee-account";
 import type { DunningPdfData } from "./dunning-pdf";
 import { resolveDocLanguage } from "@/lib/i18n/doc";
 
@@ -83,10 +84,8 @@ export function buildDunningPdfData(d: DunningRow, inv: InvoiceRow): DunningPdfD
       phone: seller.phone,
       taxNumber: seller.taxNumber,
       vatId: seller.vatId,
-      iban: seller.iban,
-      bic: seller.bic,
-      bankName: seller.bankName,
-      accountHolder: seller.accountHolder,
+      // Dasselbe Konto wie auf der Rechnung (Zahlungsmethode mit eigener IBAN).
+      ...payeeAccount(seller, parsePaymentMethodSnapshot(inv.paymentMethodSnapshotJson)),
     },
     buyer: {
       name: buyer.name,

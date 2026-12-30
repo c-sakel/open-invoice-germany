@@ -536,7 +536,7 @@ Neben dem Schalter „GiroCode anzeigen" legt **„GiroCode-Größe (mm)"** unte
 ### GiroCode-Voraussetzungen
 Der GiroCode (QR-Code für „Scannen & Bezahlen" in Banking-Apps, Standard EPC069-12) erscheint auf einer Rechnung nur, wenn **alle** Punkte erfüllt sind:
 - „GiroCode anzeigen" ist unter **Druckoptionen** aktiv,
-- eine **IBAN** ist hinterlegt (Organisation oder Zahlungsmethode),
+- eine **IBAN** ist hinterlegt (Organisation oder Zahlungsmethode). Hat die gewählte Zahlungsmethode eine eigene IBAN, nennen PDF, GiroCode, E-Rechnung, Mahnung und der Platzhalter `{{payment.iban}}` dieses Konto; trage dort auch BIC und Bank ein, sonst fehlen sie auf dem Beleg,
 - die Rechnungswährung ist **EUR**,
 - es besteht noch ein **offener Betrag** (> 0 €),
 - der Belegtyp ist zahlungsrelevant (reguläre Rechnung, Teil-/Abschlags-/Schlussrechnung, Korrektur — nicht Gutschrift).

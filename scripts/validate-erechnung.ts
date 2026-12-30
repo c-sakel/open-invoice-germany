@@ -6,7 +6,7 @@
  *   - CII: EN-16931-CII (KoSIT-Konfig)
  *
  * Aufruf:
- *   npm run validate:erechnung                # alle 45 Fixtures (89 XML: base nur UBL) erzeugen + prüfen
+ *   npm run validate:erechnung                # alle 46 Fixtures (91 XML: base nur UBL) erzeugen + prüfen
  *   npm run validate:erechnung -- pfad/zur.xml
  *
  * Exit 0 = bestanden, 1 = Verletzung(en). Schematrons landen in validation/.cache
@@ -98,7 +98,7 @@ async function validateFile(target: string): Promise<boolean> {
   return false;
 }
 
-// Fixture-Set: alle 45 Fixtures (89 XML: base nur UBL), siehe scripts/generate-sample-xrechnung.ts.
+// Fixture-Set: alle 46 Fixtures (91 XML: base nur UBL), siehe scripts/generate-sample-xrechnung.ts.
 const SAMPLE_NAMES = [
   "base",
   "line-discount",
@@ -145,6 +145,7 @@ const SAMPLE_NAMES = [
   "brutto-gutschrift-ohne-bt114", // freistehende Gutschrift aus Brutto-Eingabe: kein Rundungsbetrag
   "brutto-rundung-bt114-teilgutschrift", // volle Teilgutschrift uebernimmt einen negativen Rundungsbetrag
   "satz-mit-komma", // Steuersatz 25,5 % (Finnland) neben 19 %, BT-119/BT-152 "25.5"
+  "eigenes-konto-ansprechpartner", // Konto der Zahlungsmethode (BT-84/BT-86), BT-56, BT-9 ohne BT-20
 ];
 
 async function main(): Promise<void> {
