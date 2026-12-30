@@ -1150,7 +1150,7 @@ SRCVAL=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select coales
 [ "$SRCVAL" = "<null>|<null>" ] || fail "QuoteLine/RecurringInvoiceLine.ossCategory abweichend ('$SRCVAL'), erwartet <null>|<null>"
 NSVAL=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select string_agg(\"enabledTypesJson\", ' ' order by id) from \"NotificationSettings\" where id in ('ns28','ns28b')")
 # Fall 28 laeuft am Ende mit ALLEN Migrationen: spaetere Migrationen ergaenzen weitere Typen.
-[ "$NSVAL" = '["INVOICE_OVERDUE","QUOTE_EXPIRING","OSS_THRESHOLD","POSTAL_FAILED","POSTAL_PENDING","DUNNING_NOT_SENT","PAYMENT_RULE","PAYMENT_RULE_FAILED","ONLINE_OVERPAYMENT","ONLINE_PAYMENT_ISSUE","DATEV_LATE_ITEMS","KU_THRESHOLD","INCOMING_DUE","INBOUND_MAIL_NEW","INBOUND_MAIL_ERROR","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD"] ["OSS_THRESHOLD","POSTAL_FAILED","POSTAL_PENDING","DUNNING_NOT_SENT","PAYMENT_RULE","PAYMENT_RULE_FAILED","ONLINE_OVERPAYMENT","ONLINE_PAYMENT_ISSUE","DATEV_LATE_ITEMS","KU_THRESHOLD","INCOMING_DUE","INBOUND_MAIL_NEW","INBOUND_MAIL_ERROR","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD"]' ] || fail "NotificationSettings.enabledTypesJson ohne OSS_THRESHOLD/Postversand-/Zahlungsregel-/Online-Zahlungs-/DATEV-/Umsatzgrenzen-Typen ergaenzt ('$NSVAL')"
+[ "$NSVAL" = '["INVOICE_OVERDUE","QUOTE_EXPIRING","OSS_THRESHOLD","POSTAL_FAILED","POSTAL_PENDING","DUNNING_NOT_SENT","PAYMENT_RULE","PAYMENT_RULE_FAILED","ONLINE_OVERPAYMENT","ONLINE_PAYMENT_ISSUE","DATEV_LATE_ITEMS","KU_THRESHOLD","INCOMING_DUE","INBOUND_MAIL_NEW","INBOUND_MAIL_ERROR","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD","PLUGIN_NEW","PLUGIN_ERROR"] ["OSS_THRESHOLD","POSTAL_FAILED","POSTAL_PENDING","DUNNING_NOT_SENT","PAYMENT_RULE","PAYMENT_RULE_FAILED","ONLINE_OVERPAYMENT","ONLINE_PAYMENT_ISSUE","DATEV_LATE_ITEMS","KU_THRESHOLD","INCOMING_DUE","INBOUND_MAIL_NEW","INBOUND_MAIL_ERROR","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD","PLUGIN_NEW","PLUGIN_ERROR"]' ] || fail "NotificationSettings.enabledTypesJson ohne OSS_THRESHOLD/Postversand-/Zahlungsregel-/Online-Zahlungs-/DATEV-/Umsatzgrenzen-Typen ergaenzt ('$NSVAL')"
 COUNT28=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from information_schema.tables where table_schema='public'")
 [ "$COUNT28" = "$TABLES_EXPECTED" ] || fail "erwartet weiterhin ${TABLES_EXPECTED} Tabellen nach Phase 16e (nur sechs Spalten), gefunden $COUNT28"
 echo "    ok — DocumentSettings ALL_EU_B2C/80, Product.ossCategory=NONE, InvoiceLine.ossCategory NULL auf Bestandszeilen, OSS_THRESHOLD in NotificationSettings ergaenzt, ${TABLES_EXPECTED} Tabellen"
@@ -1337,7 +1337,7 @@ CHVAL=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select \"deliv
 STVAL=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select \"channel\"||'|'||\"postFallback\"::text from \"DunningStage\" where id='ds32'")
 [ "$STVAL" = "CUSTOMER|true" ] || fail "DunningStage-Bestand abweichend ('$STVAL'), erwartet CUSTOMER|true"
 NS32=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select \"enabledTypesJson\" from \"NotificationSettings\" where id='ns32'")
-[ "$NS32" = '["INVOICE_OVERDUE","POSTAL_FAILED","POSTAL_PENDING","DUNNING_NOT_SENT","PAYMENT_RULE","PAYMENT_RULE_FAILED","ONLINE_OVERPAYMENT","ONLINE_PAYMENT_ISSUE","DATEV_LATE_ITEMS","KU_THRESHOLD","INCOMING_DUE","INBOUND_MAIL_NEW","INBOUND_MAIL_ERROR","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD"]' ] || fail "NotificationSettings.enabledTypesJson ohne Postversand-/Zahlungsregel-/Online-Zahlungs-/DATEV-/Umsatzgrenzen-Typen ergaenzt ('$NS32')"
+[ "$NS32" = '["INVOICE_OVERDUE","POSTAL_FAILED","POSTAL_PENDING","DUNNING_NOT_SENT","PAYMENT_RULE","PAYMENT_RULE_FAILED","ONLINE_OVERPAYMENT","ONLINE_PAYMENT_ISSUE","DATEV_LATE_ITEMS","KU_THRESHOLD","INCOMING_DUE","INBOUND_MAIL_NEW","INBOUND_MAIL_ERROR","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD","PLUGIN_NEW","PLUGIN_ERROR"]' ] || fail "NotificationSettings.enabledTypesJson ohne Postversand-/Zahlungsregel-/Online-Zahlungs-/DATEV-/Umsatzgrenzen-Typen ergaenzt ('$NS32')"
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
 INSERT INTO "PostalSettings" ("id","orgId","updatedAt") VALUES ('ps32','org32',NOW());
 SQL
@@ -1989,7 +1989,7 @@ for COL44 in "DocumentSettings|consumerDefaultNotice|boolean|NO" "Invoice|consum
   [ "$T44" = "$DT44|$NL44" ] || fail "$TBL44.$CN44 hat '$T44', erwartet $DT44|$NL44"
 done
 NT44=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select string_agg(\"enabledTypesJson\", ';' order by id) from \"NotificationSettings\" where id in ('ns44a','ns44b')")
-[ "$NT44" = '["INVOICE_OVERDUE","KU_THRESHOLD","INCOMING_DUE","INBOUND_MAIL_NEW","INBOUND_MAIL_ERROR","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD"];["KU_THRESHOLD","INCOMING_DUE","INBOUND_MAIL_NEW","INBOUND_MAIL_ERROR","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD"]' ] || fail "enabledTypesJson nach Migration '$NT44'"
+[ "$NT44" = '["INVOICE_OVERDUE","KU_THRESHOLD","INCOMING_DUE","INBOUND_MAIL_NEW","INBOUND_MAIL_ERROR","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD","PLUGIN_NEW","PLUGIN_ERROR"];["KU_THRESHOLD","INCOMING_DUE","INBOUND_MAIL_NEW","INBOUND_MAIL_ERROR","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD","PLUGIN_NEW","PLUGIN_ERROR"]' ] || fail "enabledTypesJson nach Migration '$NT44'"
 COUNT44=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from information_schema.tables where table_schema='public'")
 [ "$COUNT44" = "$TABLES_EXPECTED" ] || fail "erwartet $TABLES_EXPECTED Tabellen nach Pflichtpruefungen, gefunden $COUNT44"
 echo "    ok — Bestandszeile 80|NULL|{}|false (boolean), Beleg-Verzugshinweis NULL, Benachrichtigungstyp je Organisation ergaenzt, ${TABLES_EXPECTED} Tabellen"
@@ -2067,7 +2067,7 @@ D46=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select ('in46a' 
 B46=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select ((\"dueAt\" IS NULL)::text || '|' || status) from \"IncomingInvoice\" where id='in46b'")
 [ "$B46" = "true|NEW" ] || fail "Eingang ohne Faelligkeit '$B46'"
 NT46=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select string_agg(\"enabledTypesJson\", ';' order by id) from \"NotificationSettings\" where id in ('ns46a','ns46b')")
-[ "$NT46" = '["INVOICE_OVERDUE","INCOMING_DUE","INBOUND_MAIL_NEW","INBOUND_MAIL_ERROR","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD"];["INCOMING_DUE","INBOUND_MAIL_NEW","INBOUND_MAIL_ERROR","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD"]' ] || fail "enabledTypesJson nach Migration '$NT46'"
+[ "$NT46" = '["INVOICE_OVERDUE","INCOMING_DUE","INBOUND_MAIL_NEW","INBOUND_MAIL_ERROR","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD","PLUGIN_NEW","PLUGIN_ERROR"];["INCOMING_DUE","INBOUND_MAIL_NEW","INBOUND_MAIL_ERROR","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD","PLUGIN_NEW","PLUGIN_ERROR"]' ] || fail "enabledTypesJson nach Migration '$NT46'"
 for COL46 in "IncomingInvoice|dueAt|timestamp without time zone|YES" "IncomingInvoice|paidMarkedAt|timestamp without time zone|YES" "IncomingInvoice|internalNote|text|YES" "IncomingInvoice|supplierContactId|text|YES"; do
   IFS='|' read -r TBL46 CN46 DT46 NL46 <<<"$COL46"
   T46=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select data_type || '|' || is_nullable from information_schema.columns where table_schema='public' and table_name='$TBL46' and column_name='$CN46'")
@@ -2101,7 +2101,7 @@ SQL
 npx prisma migrate deploy --config prisma.postgres.config.ts >/dev/null \
   || fail "Migration Postfach-Abruf ist auf der Bestands-DB fehlgeschlagen"
 NT47=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select string_agg(\"enabledTypesJson\", ';' order by id) from \"NotificationSettings\" where id in ('ns47a','ns47b')")
-[ "$NT47" = '["INVOICE_OVERDUE","INCOMING_DUE","INBOUND_MAIL_NEW","INBOUND_MAIL_ERROR","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD"];["INBOUND_MAIL_NEW","INBOUND_MAIL_ERROR","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD"]' ] || fail "enabledTypesJson nach Migration '$NT47'"
+[ "$NT47" = '["INVOICE_OVERDUE","INCOMING_DUE","INBOUND_MAIL_NEW","INBOUND_MAIL_ERROR","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD","PLUGIN_NEW","PLUGIN_ERROR"];["INBOUND_MAIL_NEW","INBOUND_MAIL_ERROR","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD","PLUGIN_NEW","PLUGIN_ERROR"]' ] || fail "enabledTypesJson nach Migration '$NT47'"
 for TYPE47 in INBOUND_MAIL_NEW INBOUND_MAIL_ERROR; do
   N47=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from \"NotificationSettings\" where id in ('ns47a','ns47b') and \"enabledTypesJson\" like '%\"$TYPE47\"%' and length(\"enabledTypesJson\") - length(replace(\"enabledTypesJson\", '\"$TYPE47\"', '')) = length('\"$TYPE47\"')")
   [ "$N47" = "2" ] || fail "$TYPE47 nicht genau einmal je Organisation ($N47 von 2)"
@@ -2157,7 +2157,7 @@ SQL
 npx prisma migrate deploy --config prisma.postgres.config.ts >/dev/null \
   || fail "Migration Kontoabruf ist auf der Bestands-DB fehlgeschlagen"
 NT48=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select string_agg(\"enabledTypesJson\", ';' order by id) from \"NotificationSettings\" where id in ('ns48a','ns48b')")
-[ "$NT48" = '["INVOICE_OVERDUE","INBOUND_MAIL_NEW","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD"];["BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD"]' ] || fail "enabledTypesJson nach Migration '$NT48'"
+[ "$NT48" = '["INVOICE_OVERDUE","INBOUND_MAIL_NEW","BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD","PLUGIN_NEW","PLUGIN_ERROR"];["BANK_FETCH_ACTION","BANK_FETCH_ERROR","WEBHOOK_DEAD","PLUGIN_NEW","PLUGIN_ERROR"]' ] || fail "enabledTypesJson nach Migration '$NT48'"
 for TYPE48 in BANK_FETCH_ACTION BANK_FETCH_ERROR; do
   N48=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from \"NotificationSettings\" where id in ('ns48a','ns48b') and \"enabledTypesJson\" like '%\"$TYPE48\"%' and length(\"enabledTypesJson\") - length(replace(\"enabledTypesJson\", '\"$TYPE48\"', '')) = length('\"$TYPE48\"')")
   [ "$N48" = "2" ] || fail "$TYPE48 nicht genau einmal je Organisation ($N48 von 2)"
@@ -2287,7 +2287,7 @@ SQL
 npx prisma migrate deploy --config prisma.postgres.config.ts >/dev/null \
   || fail "Migration Zustellung und Alarme ist auf der Bestands-DB fehlgeschlagen"
 NT51=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select string_agg(\"enabledTypesJson\", ';' order by id) from \"NotificationSettings\" where id in ('ns51a','ns51b')")
-[ "$NT51" = '["INVOICE_OVERDUE","WEBHOOK_DEAD"];["WEBHOOK_DEAD"]' ] || fail "enabledTypesJson nach Migration '$NT51'"
+[ "$NT51" = '["INVOICE_OVERDUE","WEBHOOK_DEAD","PLUGIN_NEW","PLUGIN_ERROR"];["WEBHOOK_DEAD","PLUGIN_NEW","PLUGIN_ERROR"]' ] || fail "enabledTypesJson nach Migration '$NT51'"
 N51=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from \"NotificationSettings\" where id in ('ns51a','ns51b') and length(\"enabledTypesJson\") - length(replace(\"enabledTypesJson\", '\"WEBHOOK_DEAD\"', '')) = length('\"WEBHOOK_DEAD\"')")
 [ "$N51" = "2" ] || fail "WEBHOOK_DEAD nicht genau einmal je Organisation ($N51 von 2)"
 AE51=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select string_agg(\"alarmEmail\"::text || '|' || coalesce(\"lastAlarmMailAt\"::text, 'null'), ';' order by id) from \"NotificationSettings\" where id in ('ns51a','ns51b')")
