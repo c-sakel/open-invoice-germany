@@ -6,9 +6,9 @@ import {
   normalizeHeader,
   parseCustomerTypeCell,
   parseIntCell,
-  parseTaxRateCell,
   parseYesNoCell,
 } from "@/domain/import/columns";
+import { parseTaxRateInput } from "@/lib/tax-rate";
 
 describe("normalizeHeader", () => {
   it("normalisiert Umlaute und Sonderzeichen", () => {
@@ -59,13 +59,15 @@ describe("Zellkonverter", () => {
     expect(parseYesNoCell("vielleicht")).toBeNull();
   });
   it("Steuersatz", () => {
-    expect(parseTaxRateCell("19")).toBe(19);
-    expect(parseTaxRateCell("19 %")).toBe(19);
-    expect(parseTaxRateCell("7,0")).toBe(7);
-    expect(parseTaxRateCell("19,5 %")).toBeNull();
-    expect(parseTaxRateCell("abc")).toBeNull();
-    expect(parseTaxRateCell("")).toBeNull();
-    expect(parseTaxRateCell("101")).toBeNull();
+    expect(parseTaxRateInput("19")).toBe(19);
+    expect(parseTaxRateInput("19 %")).toBe(19);
+    expect(parseTaxRateInput("7,0")).toBe(7);
+    expect(parseTaxRateInput("25,5 %")).toBe(25.5);
+    expect(parseTaxRateInput("25.50")).toBe(25.5);
+    expect(parseTaxRateInput("25,555")).toBeNull();
+    expect(parseTaxRateInput("abc")).toBeNull();
+    expect(parseTaxRateInput("")).toBeNull();
+    expect(parseTaxRateInput("101")).toBeNull();
   });
   it("Ganzzahl", () => {
     expect(parseIntCell("14", 0, 365)).toBe(14);

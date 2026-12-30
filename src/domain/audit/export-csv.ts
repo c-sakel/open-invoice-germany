@@ -5,7 +5,7 @@
 export type CsvValue = string | number | null;
 
 /** Spaltentyp fuer die Beschreibung in `index.xml`. */
-export type CsvColumnType = "text" | "int" | "amount" | "amount5" | "quantity" | "date" | "datetime";
+export type CsvColumnType = "text" | "int" | "amount" | "amount5" | "quantity" | "rate" | "date" | "datetime";
 
 export interface CsvColumn {
   name: string;

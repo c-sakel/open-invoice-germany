@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatCents, parseDecimalInput } from "@/lib/money";
 import { defaultTaxRate, taxRateOptions } from "@/lib/editor/constants";
+import { formatTaxPercent } from "@/lib/tax-rate";
 import { UnitSelect } from "@/components/editor/blocks/UnitSelect";
 
 interface LineState {
@@ -58,7 +59,7 @@ export function PartialCreditForm({
       ...orgOptions,
       ...[...inheritedRates].filter((r) => !orgOptions.some((o) => o.value === r)).map((r) => ({ value: r, label: `${r}% (geerbt)` })),
     ];
-    return withInherited.some((o) => o.value === rate) ? withInherited : [...withInherited, { value: rate, label: `${rate}% (nicht mehr zulässig)` }];
+    return withInherited.some((o) => o.value === rate) ? withInherited : [...withInherited, { value: rate, label: `${formatTaxPercent(rate)} (nicht mehr zulässig)` }];
   }
   const [lines, setLines] = useState<LineState[]>(initialLines.length ? initialLines : [emptyLine(newLineTaxRate)]);
   const [notes, setNotes] = useState("");

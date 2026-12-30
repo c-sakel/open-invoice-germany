@@ -3,6 +3,7 @@
  * delivery-note-pdf.ts, dunning-pdf.ts, footer.ts, layouts/shared.ts, marks.ts,
  * mandatory.ts, exemption.ts und lib/dunning.ts uebernommen (keine Textaenderung).
  */
+import { formatTaxPercent } from "@/lib/tax-rate";
 import type { DocStrings } from "./types";
 
 export const de: DocStrings = {
@@ -65,7 +66,7 @@ export const de: DocStrings = {
       colNetto: "Gesamtpreis",
       colPosSuffix: ".",
       net: "Gesamtbetrag netto",
-      taxRow: (rate) => `zzgl. Umsatzsteuer ${rate}%`,
+      taxRow: (rate) => `zzgl. Umsatzsteuer ${formatTaxPercent(rate)}`,
       gross: "Gesamtbetrag brutto",
       giroCaption: "GiroCode",
     },
@@ -96,7 +97,7 @@ export const de: DocStrings = {
     finalNet: "Gesamtleistung netto",
     finalTotal: "Gesamtleistung",
     finalGross: "Gesamtleistung brutto",
-    taxRow: (rate) => `zzgl. ${rate}% USt`,
+    taxRow: (rate) => `zzgl. ${formatTaxPercent(rate)} USt`,
     zeroRateRow: (label) => `Umsatzsteuer 0 % (${label})`,
     zeroRateLabel: {
       G: "steuerfreie Ausfuhr",

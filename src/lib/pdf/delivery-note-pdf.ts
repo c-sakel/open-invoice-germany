@@ -25,6 +25,7 @@ import { buildFooterColumns, mandatoryTaxMetaRows } from "./footer";
 import { renderPlainTextPdf } from "@/lib/richtext";
 import { drawWrappedLine, wrapRuns } from "./text-wrap";
 import { docStrings, docLocale, formatDocDate, resolveDocLanguage, type DocLanguage } from "@/lib/i18n/doc";
+import { formatTaxPercent } from "@/lib/tax-rate";
 
 export interface DeliveryNotePdfLine {
   pos: number;
@@ -161,7 +162,7 @@ export function buildColumns(data: DeliveryNotePdfData, contentWidth: number, co
       render: (l) => (l.unitNetPriceCents != null ? formatCents(l.unitNetPriceCents, cur, locale) : ""),
     });
     if (data.showTax) {
-      columns.push({ header: t.vat, width: 35, align: "right", render: (l) => (l.taxRate != null ? `${l.taxRate}%` : "") });
+      columns.push({ header: t.vat, width: 35, align: "right", render: (l) => (l.taxRate != null ? formatTaxPercent(l.taxRate, lang) : "") });
     }
     columns.push({ header: t.net, width: 70, align: "right", render: (l) => (l.unitNetPriceCents != null ? formatCents(lineNetCents(l), cur, locale) : "") });
   }
@@ -198,7 +199,7 @@ function buildConfiguredColumns(data: DeliveryNotePdfData, contentWidth: number,
     qty: { header: t.quantity, align: "right", render: (l) => `${formatQuantity(l.quantityMilli, locale)}${hasUnitColumn ? "" : ` ${unitLabel(l.unit, lang)}`}` },
     unit: { header: t.unit, render: (l) => unitLabel(l.unit, lang) },
     unitPrice: { header: t.unitPrice, align: "right", render: (l) => (l.unitNetPriceCents != null ? formatCents(l.unitNetPriceCents, cur, locale) : "") },
-    taxRate: { header: t.vat, align: "right", render: (l) => (l.taxRate != null ? `${l.taxRate}%` : "") },
+    taxRate: { header: t.vat, align: "right", render: (l) => (l.taxRate != null ? formatTaxPercent(l.taxRate, lang) : "") },
     discount: { header: t.discount, align: "right", render: () => "" },
     total: { header: t.net, align: "right", render: (l) => (l.unitNetPriceCents != null ? formatCents(lineNetCents(l), cur, locale) : "") },
   };

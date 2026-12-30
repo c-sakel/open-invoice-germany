@@ -1,6 +1,7 @@
 // src/app/lieferscheine/[id]/_parts/DeliveryNoteLines.tsx
 import { formatCents, formatQuantity } from "@/lib/money";
 import { unitLabel } from "@/lib/units";
+import { formatTaxPercent } from "@/lib/tax-rate";
 import { DataTable, type DataColumn } from "@/components/ui/DataTable";
 
 export interface DeliveryNoteLineRow {
@@ -53,7 +54,7 @@ export function DeliveryNoteLines({
   if (showPrices) {
     columns.push({ key: "price", header: "Einzel", align: "right", mobile: "meta", cell: (l) => (l.unitNetPriceCents != null ? formatCents(l.unitNetPriceCents) : "") });
     if (showTax) {
-      columns.push({ key: "tax", header: "USt", align: "right", mobile: "meta", cell: (l) => (l.taxRate != null ? `${l.taxRate}%` : "") });
+      columns.push({ key: "tax", header: "USt", align: "right", mobile: "meta", cell: (l) => (l.taxRate != null ? formatTaxPercent(l.taxRate) : "") });
     }
   }
   return (

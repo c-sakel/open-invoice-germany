@@ -14,6 +14,7 @@
 import type { DraftState } from "@/lib/editor/draft";
 import type { DraftTotals } from "@/lib/editor/totals";
 import { fromCents } from "@/lib/editor/parse";
+import { formatTaxRate } from "@/lib/tax-rate";
 import { SMALL_AMOUNT_LIMIT_CENTS } from "@/domain/invoice/checks";
 import { useEditorCurrencySymbol } from "../currency-context";
 
@@ -73,7 +74,7 @@ export function TotalsBlock({ totals, draft, smallAmount = false }: { totals: Dr
           {totals.taxRows.map((r) => (
             <div key={r.rate} className="flex justify-between text-ink-muted">
               <span>
-                USt {r.rate} % <span className="text-ink-muted">(Basis {euro(sym, r.baseCents)})</span>
+                USt {formatTaxRate(r.rate)} % <span className="text-ink-muted">(Basis {euro(sym, r.baseCents)})</span>
               </span>
               <span className="tabular-nums">{euro(sym, r.taxCents)}</span>
             </div>

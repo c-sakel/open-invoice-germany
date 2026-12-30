@@ -531,7 +531,7 @@ describe("/api/v1/Invoice", () => {
   });
 
   it("Create mit ungueltiger taxRate -> 400", async () => {
-    // Phase 12c: TaxRate ist keine Literal-Union mehr (z.number().int().min(0).max(100)) —
+    // Phase 12c: TaxRate ist keine Literal-Union mehr (taxRateSchema, 0 bis 100) —
     // 101 bleibt am Zod-Boundary ungueltig (400); ein syntaktisch gueltiger, aber fuer die
     // Org nicht freigegebener Satz (z. B. 5) wird jetzt von assertAllowedTaxRates im
     // Domain-Kern abgelehnt (409 CONFLICT, siehe test/integration/tax-rates-enforcement.test.ts).
@@ -903,7 +903,7 @@ describe("/api/v1/Settings", () => {
   });
 
   // M9 (Abschluss-Review Phase 12c, Fix-Welle): die Kanten von taxRatesSchema (leer,
-  // >10 Eintraege, ausserhalb 0..100, Nicht-Ganzzahl) sind in test/unit/tax-rates.test.ts
+  // >30 Eintraege, ausserhalb 0..100, mehr als 2 Nachkommastellen) sind in test/unit/tax-rates.test.ts
   // abgedeckt, aber nie ueber einen tatsaechlichen Schreibpfad — hier auf Routen-Ebene.
   it("Patch mit documents.taxRates: [] -> 400 (taxRatesSchema.min(1))", async () => {
     const res = await SettingsUpdate(

@@ -6,6 +6,7 @@
  * der Import (Task 4) liest.
  */
 import { prisma, ciContains } from "@/lib/db";
+import { formatTaxRate } from "@/lib/tax-rate";
 import { contactListFilterSchema } from "@/domain/customer/list";
 import { productListFilterSchema } from "@/domain/product/list";
 import { listCustomFieldDefinitions, customFieldValuesFromJson, toLike } from "@/domain/customer/custom-fields";
@@ -140,7 +141,7 @@ export async function productsCsv(orgId: string, rawFilter: unknown, opts: { lim
     col("Beschreibung", "text", (r) => r.description),
     col("Einheit", "text", (r) => r.unit),
     col("Nettopreis", "cents", (r) => r.netPriceCents),
-    col("Steuersatz (%)", "int", (r) => r.taxRate),
+    col("Steuersatz (%)", "text", (r) => formatTaxRate(r.taxRate)),
     col("Steuerkategorie", "text", (r) => r.taxCategory),
     col("Differenzbesteuerung", "bool", (r) => r.differential),
     col("OSS-Kategorie", "text", (r) => r.ossCategory),

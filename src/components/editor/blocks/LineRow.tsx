@@ -41,6 +41,7 @@ import { taxRateOptions } from "@/lib/editor/constants";
 import type { EditorMode } from "@/lib/editor/constants";
 import { toMilli, toPrice, priceFieldError, centsOrZero, permilleOrZero, fromCents } from "@/lib/editor/parse";
 import { computeLineNet } from "@/lib/pricing/line";
+import { formatTaxPercent } from "@/lib/tax-rate";
 import { inputDenseCls } from "@/components/forms/fields";
 import { RichTextField } from "../RichTextField";
 import { ProductPicker, type ProductOption } from "../ProductPicker";
@@ -151,7 +152,7 @@ export function LineRow({
   const baseTaxOptions = taxRateOptions(taxRates);
   const taxOptions = baseTaxOptions.some((o) => o.value === line.taxRate)
     ? baseTaxOptions
-    : [...baseTaxOptions, { value: line.taxRate, label: `${line.taxRate}% (nicht mehr zulässig)` }];
+    : [...baseTaxOptions, { value: line.taxRate, label: `${formatTaxPercent(line.taxRate)} (nicht mehr zulässig)` }];
   const qtyMilli = toMilli(line.quantity);
   const price = toPrice(line.price);
   const priceCents = price === null ? null : price.cents;

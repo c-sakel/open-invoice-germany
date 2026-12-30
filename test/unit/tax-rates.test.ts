@@ -7,11 +7,13 @@ describe("taxRatesSchema (Phase 12c)", () => {
   it("Default ist [19,7,0]", () => {
     expect(documentSettingsInputSchema.parse({}).taxRates).toEqual([19, 7, 0]);
   });
-  it("1..10 Eintraege, 0..100, ganzzahlig", () => {
-    for (const bad of [[], [19, 7, 0, 5, 10, 12, 13, 16, 20, 21, 22], [101], [-1], [5.5]]) {
+  it("1..30 Eintraege, 0..100, hoechstens 2 Nachkommastellen", () => {
+    for (const bad of [[], Array.from({ length: 31 }, (_, i) => i), [101], [-1], [25.555], ["19"]]) {
       expect(taxRatesSchema.safeParse(bad).success).toBe(false);
     }
     expect(taxRatesSchema.parse([19, 7, 0])).toEqual([19, 7, 0]);
+    expect(taxRatesSchema.parse([25.5, 5.5, 0])).toEqual([25.5, 5.5, 0]);
+    expect(taxRatesSchema.parse(Array.from({ length: 30 }, (_, i) => i))).toHaveLength(30);
   });
   it("normalizeTaxRates dedupliziert und sortiert aufsteigend", () => {
     expect(normalizeTaxRates([19, 19, 7])).toEqual([7, 19]);
@@ -20,8 +22,8 @@ describe("taxRatesSchema (Phase 12c)", () => {
 });
 
 describe("TaxRate ist keine Union mehr", () => {
-  it("akzeptiert jeden ganzzahligen Satz 0..100", () => {
-    for (const ok of [0, 7, 10, 19, 100]) expect(TaxRate.parse(ok)).toBe(ok);
-    for (const bad of [-1, 101, 5.5]) expect(TaxRate.safeParse(bad).success).toBe(false);
+  it("akzeptiert Saetze 0..100 mit hoechstens zwei Nachkommastellen", () => {
+    for (const ok of [0, 0.01, 7, 10, 19, 25.5, 8.1, 100]) expect(TaxRate.parse(ok)).toBe(ok);
+    for (const bad of [-1, 101, 25.555, 100.01, Number.NaN]) expect(TaxRate.safeParse(bad).success).toBe(false);
   });
 });

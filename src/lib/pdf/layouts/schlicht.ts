@@ -4,6 +4,7 @@
  * Titel fett-kursiv, Tabellenkopf nur kursiv mit Linie, fette Positionstitel, vierspaltige
  * Fusszeile in Primaerfarbe.
  */
+import { formatTaxPercent } from "@/lib/tax-rate";
 import type { PdfLayout } from "./types";
 import { drawHeaderLogo, drawMetaTable, drawFooterColumns, drawSubject } from "./shared";
 import { drawDinAddress, dinBodyTop, infoBlockX } from "./din-address";
@@ -69,7 +70,7 @@ export const schlichtLayout: PdfLayout = {
     colNetto: "Gesamtpreis",
     colPosSuffix: ".",
     net: "Gesamtbetrag netto",
-    taxRow: (rate) => `zzgl. Umsatzsteuer ${rate}%`,
+    taxRow: (rate) => `zzgl. Umsatzsteuer ${formatTaxPercent(rate)}`,
     gross: "Gesamtbetrag brutto",
     giroCaption: "GiroCode",
   },

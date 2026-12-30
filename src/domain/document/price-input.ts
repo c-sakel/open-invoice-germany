@@ -16,6 +16,7 @@ import { z } from "zod";
 import { MAX_UNIT_PRICE_MILLI_CENTS, formatCents, milliCentsToCents, normalizeMilli } from "@/lib/money";
 import { resolveGrossLines } from "@/lib/pricing/gross";
 import { defaultCategoryForScheme } from "@/lib/tax";
+import { formatTaxRate } from "@/lib/tax-rate";
 import { roundingAllowedFor, roundingWithinLimit } from "@/domain/invoice/amounts";
 import {
   TaxCategory,
@@ -257,7 +258,7 @@ export function resolvePriceInput(raw: unknown): PriceInputResult {
       const tooLarge = res.groups.find((g) => Math.abs(g.deviationCents) > 1);
       if (tooLarge) {
         throw new GrossDeviationError(
-          `Die Umrechnung der Bruttopreise ist bei dieser Menge nicht exakt (Abweichung ${tooLarge.deviationCents} Cent bei ${tooLarge.taxRate} % Steuer, erlaubt ist hoechstens 1 Cent je Steuersatz). Nettopreis oder Preis in tausendstel Cent verwenden.`,
+          `Die Umrechnung der Bruttopreise ist bei dieser Menge nicht exakt (Abweichung ${tooLarge.deviationCents} Cent bei ${formatTaxRate(tooLarge.taxRate)} % Steuer, erlaubt ist hoechstens 1 Cent je Steuersatz). Nettopreis oder Preis in tausendstel Cent verwenden.`,
           "GROSS_DEVIATION_TOO_LARGE",
         );
       }

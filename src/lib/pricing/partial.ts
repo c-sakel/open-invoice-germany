@@ -23,7 +23,7 @@
  *
  *   c) Festbetrag brutto (`{ amountCents, isGross: true }`): der Bruttobetrag wird
  *      Largest-Remainder-proportional zum BRUTTO-Gewicht der Buckets verteilt
- *      (Gewicht = netCents * (100 + taxRate), ganzzahlig — vermeidet Floats und ist
+ *      (Gewicht = netCents * (100 + taxRate), bei Nachkommastellen mal 100, immer ganzzahlig — vermeidet Floats und ist
  *      proportional zum tatsächlichen Bruttoanteil des Buckets an der Gesamtleistung).
  *      Je Bucket wird danach ein Netto zurueckgerechnet und ueber `reconcileNetsForGross`
  *      (Fix-Welle, B5) so nachjustiert, dass `net_i + roundHalfUp(net_i*taxRate_i/100)`
@@ -63,6 +63,7 @@
  *              (4.000,00 € / 760,00 € / 4.760,00 €)
  */
 import { roundHalfUp } from "../money";
+import { grossFactors, grossOf, netOfGross, taxOf } from "../tax-rate";
 import { allocateProportional, type RateBucket } from "./allocate";
 import { PricingError } from "./errors";
 
@@ -96,7 +97,7 @@ function splitByPermille(buckets: readonly RateBucket[], permille: number): TaxR
   }
   return buckets.map((b) => {
     const netCents = roundHalfUp((b.netCents * permille) / 1000);
-    const taxCents = roundHalfUp((netCents * b.taxRate) / 100);
+    const taxCents = taxOf(netCents, b.taxRate);
     return { key: b.key, taxRate: b.taxRate, taxCategory: b.taxCategory, netCents, taxCents, grossCents: netCents + taxCents };
   });
 }
@@ -110,21 +111,22 @@ function splitByNetAmount(buckets: readonly RateBucket[], amountCents: number): 
   const nets = allocateProportional(amountCents, weights);
   return buckets.map((b, i) => {
     const netCents = nets[i];
-    const taxCents = roundHalfUp((netCents * b.taxRate) / 100);
+    const taxCents = taxOf(netCents, b.taxRate);
     return { key: b.key, taxRate: b.taxRate, taxCategory: b.taxCategory, netCents, taxCents, grossCents: netCents + taxCents };
   });
 }
 
 function splitByGrossAmount(buckets: readonly RateBucket[], amountCents: number): TaxRateSplit[] {
-  const grossSum = buckets.reduce((s, b) => s + roundHalfUp((b.netCents * (100 + b.taxRate)) / 100), 0);
+  const grossSum = buckets.reduce((s, b) => s + grossOf(b.netCents, b.taxRate), 0);
   if (amountCents > grossSum) {
     throw new PricingError(`Betrag (${amountCents} Cent) übersteigt die Bruttosumme (${grossSum} Cent)`);
   }
   // Ganzzahliges Gewicht proportional zum Bruttoanteil des Buckets — vermeidet Floats,
   // das Verhältnis der Gewichte zueinander bleibt identisch zu netCents * (1 + taxRate/100).
-  const weights = buckets.map((b) => b.netCents * (100 + b.taxRate));
+  const factors = grossFactors(buckets.map((b) => b.taxRate));
+  const weights = buckets.map((b, i) => b.netCents * factors[i]);
   const grosses = allocateProportional(amountCents, weights);
-  const naiveNets = grosses.map((g, i) => roundHalfUp((g * 100) / (100 + buckets[i].taxRate)));
+  const naiveNets = grosses.map((g, i) => netOfGross(g, buckets[i].taxRate));
 
   // B5 (Fix-Welle): `naiveNets` allein garantiert NICHT, dass die tatsaechlich
   // persistierte Bruttosumme exakt `amountCents` trifft — der Downstream-Persistenzpfad
@@ -143,7 +145,7 @@ function splitByGrossAmount(buckets: readonly RateBucket[], amountCents: number)
 
   return buckets.map((b, i) => {
     const netCents = nets[i];
-    const taxCents = roundHalfUp((netCents * b.taxRate) / 100);
+    const taxCents = taxOf(netCents, b.taxRate);
     return { key: b.key, taxRate: b.taxRate, taxCategory: b.taxCategory, netCents, taxCents, grossCents: netCents + taxCents };
   });
 }
@@ -165,9 +167,8 @@ function splitByGrossAmount(buckets: readonly RateBucket[], amountCents: number)
  * `docs/LIMITATIONEN.md` dokumentiert, statt eine (falsche) Exaktheit zu behaupten.
  */
 export function reconcileNetsForGross(buckets: readonly { netCents: number; taxRate: number }[], targetGrossCents: number): number[] {
-  const grossFor = (netCents: number, taxRate: number) => netCents + roundHalfUp((netCents * taxRate) / 100);
   const nets = buckets.map((b) => b.netCents);
-  const actual = nets.map((n, i) => grossFor(n, buckets[i].taxRate));
+  const actual = nets.map((n, i) => grossOf(n, buckets[i].taxRate));
   let diff = targetGrossCents - actual.reduce((s, v) => s + v, 0);
 
   if (diff !== 0) {
@@ -175,7 +176,7 @@ export function reconcileNetsForGross(buckets: readonly { netCents: number; taxR
       for (let i = 0; i < buckets.length; i++) {
         const candidateNet = nets[i] + delta;
         if (candidateNet < 0) continue;
-        const candidateGross = grossFor(candidateNet, buckets[i].taxRate);
+        const candidateGross = grossOf(candidateNet, buckets[i].taxRate);
         if (diff - (candidateGross - actual[i]) === 0) {
           nets[i] = candidateNet;
           diff = 0;
@@ -291,7 +292,7 @@ export function deductionsFor(
 
   const perRate: DeductionRateResult[] = finalBuckets.map((b) => {
     const key = bucketKey(b.taxRate, b.taxCategory);
-    const grossCents = roundHalfUp((b.netCents * (100 + b.taxRate)) / 100);
+    const grossCents = grossOf(b.netCents, b.taxRate);
     const taxCents = grossCents - b.netCents;
     const deducted = deductedByKey.get(key) ?? { netCents: 0, taxCents: 0, grossCents: 0 };
 
@@ -362,7 +363,7 @@ export function bucketsFromLines(lines: readonly BucketableLine[]): RateBucket[]
  * (Fix-Runde 1, HIGH) und fuer die 100-%-Abschlagsgrenze.
  */
 export function bucketsGrossTotalCents(buckets: readonly RateBucket[]): number {
-  return buckets.reduce((s, b) => s + roundHalfUp((b.netCents * (100 + b.taxRate)) / 100), 0);
+  return buckets.reduce((s, b) => s + grossOf(b.netCents, b.taxRate), 0);
 }
 
 /**

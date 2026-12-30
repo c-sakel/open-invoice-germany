@@ -8,7 +8,7 @@
  * KoSIT-Validator). Lokal hält dieser Check die wichtigsten Fehler ab.
  */
 import { create } from "xmlbuilder2";
-import { roundHalfUp } from "@/lib/money";
+import { taxOf } from "@/lib/tax-rate";
 import type { EInvoiceData } from "./types";
 
 export interface ValidationResult {
@@ -95,7 +95,7 @@ export function validateXRechnung(data: EInvoiceData, xml: string): ValidationRe
     errors.push(`BR-CO-14: Σ Steuerbeträge (${subTax}) ≠ Gesamtsteuerbetrag (${data.taxTotalCents}).`);
 
   for (const t of data.taxSubtotals) {
-    const expected = roundHalfUp((t.netCents * t.taxRate) / 100);
+    const expected = taxOf(t.netCents, t.taxRate);
     if (expected !== t.taxCents)
       errors.push(`BR-S-08: Steuer für Kategorie ${t.taxCategory}/${t.taxRate}% erwartet ${expected}, ist ${t.taxCents}.`);
   }

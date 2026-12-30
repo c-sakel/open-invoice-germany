@@ -6,6 +6,7 @@ import { saveProduct } from "@/app/actions/masterdata";
 import type { ActionResult } from "@/app/actions/result";
 import { OSS_CATEGORY_LABELS, type OssCategory } from "@/schemas/oss";
 import { defaultTaxRate, taxRateOptions } from "@/lib/editor/constants";
+import { formatTaxPercent } from "@/lib/tax-rate";
 import { TextField, SelectField, TextAreaField, CheckboxField, SubmitButton, ErrorBanner } from "./fields";
 
 export interface ProductFormData {
@@ -43,7 +44,7 @@ export function ProductForm({
   // ihn stillschweigend zu verlieren (M4-Klasse).
   const options =
     product && !baseOptions.some((o) => o.value === String(product.taxRate))
-      ? [...baseOptions, { value: String(product.taxRate), label: `${product.taxRate}% (nicht mehr zulässig)` }]
+      ? [...baseOptions, { value: String(product.taxRate), label: `${formatTaxPercent(product.taxRate)} (nicht mehr zulässig)` }]
       : baseOptions;
 
   const initialRate = product ? String(product.taxRate) : String(defaultTaxRate(taxRates));

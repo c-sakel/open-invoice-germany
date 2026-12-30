@@ -29,6 +29,7 @@ import { renderGiroCode, qrPng } from "./giro";
 import { categoryNoticesToPrint, noticeContained } from "@/domain/invoice/mandatory";
 import { docStrings, docLocale, formatDocDate, formatDocMoney, resolveDocLanguage, type DocLanguage, type DocStrings } from "@/lib/i18n/doc";
 import { fxOf, fxPdfRateLine } from "@/lib/einvoice/fx-note";
+import { formatTaxPercent } from "@/lib/tax-rate";
 import { layoutForTheme } from "./layouts/registry";
 import { resolveConfiguredColumns, mergeFooterColumns } from "./layouts/columns";
 import { DEFAULT_BLOCKS, type LayoutBlockKey, type LayoutColumnKey } from "@/schemas/layout-design";
@@ -484,7 +485,7 @@ export async function renderInvoicePdf(data: EInvoiceData, theme: PdfTheme, opti
       doc.text(`${formatQuantity(line.quantityMilli, locale)}${colX.einheit == null ? ` ${unitLabel(line.unit, lang)}` : ""}`, tableX + colX.menge!, y, { width: colWidth.menge, align: "right" });
       if (colX.einheit != null) doc.text(unitLabel(line.unit, lang), tableX + colX.einheit, y, { width: colWidth.einheit });
       if (colX.einzel != null) doc.text(line.unitNetPriceMilliCents != null ? formatUnitPrice(line, cur, locale) : money(line.unitNetPriceCents), tableX + colX.einzel, y, { width: colWidth.einzel, align: "right" });
-      if (colX.ust != null) doc.text(`${line.taxRate}%`, tableX + colX.ust, y, { width: colWidth.ust, align: "right" });
+      if (colX.ust != null) doc.text(formatTaxPercent(line.taxRate, lang), tableX + colX.ust, y, { width: colWidth.ust, align: "right" });
       if (colX.rabatt != null && line.discountCents) {
         const cell = line.discountPermille ? `${formatQuantity(line.discountPermille * 100, locale)} %` : `–${money(Math.abs(line.discountCents))}`;
         doc.text(cell, tableX + colX.rabatt, y, { width: colWidth.rabatt, align: "right" });

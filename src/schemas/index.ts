@@ -15,6 +15,7 @@ import { CARD_NETWORK_PATTERN, truncatePanInput } from "@/lib/payment-card";
 import { parseRateMicros } from "@/domain/fx/decimal";
 import { DOC_LANGUAGES } from "@/lib/i18n/doc";
 import { OssCategorySchema } from "./oss";
+import { taxRateSchema } from "./tax-rate";
 import { EAS_CODES, validateEndpoint } from "@/lib/einvoice/eas";
 import { MAX_UNIT_PRICE_MILLI_CENTS, milliCentsToCents } from "@/lib/money";
 
@@ -142,7 +143,7 @@ export type TaxCategory = z.infer<typeof TaxCategory>;
 
 // Phase 12c: keine Literal-Union mehr — die zulaessige Menge ist org-abhaengig und wird
 // von assertAllowedTaxRates geprueft, nicht von Zod.
-export const TaxRate = z.number().int().min(0).max(100);
+export const TaxRate = taxRateSchema;
 
 // Positionstyp (Phase 4b) — HEADING/TEXT/SUBTOTAL tragen nie Betraege, gehen nie in
 // Summen, XML oder Steuerberechnung (Lastenheft §8: kein Menge-0-Workaround).
@@ -1081,7 +1082,7 @@ export const deliveryNoteLineInputSchema = z.object({
   sourceId: z.string().optional(),
   sourceLineId: z.string().optional(),
   unitNetPriceCents: z.number().int().optional(),
-  taxRate: z.number().int().optional(),
+  taxRate: TaxRate.optional(),
 });
 export const createDeliveryNoteSchema = z.object({
   customerId: z.string().min(1),

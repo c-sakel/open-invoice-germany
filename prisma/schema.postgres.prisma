@@ -3,6 +3,8 @@
 //   - KEINE Prisma-enums  -> String + Zod-Validierung (src/schemas)
 //   - KEIN Decimal        -> Integer-Cent (…Cents) für Geld
 //   - KEINE Float-Mengen  -> Integer-Milliunits (quantityMilli, 1/1000)
+//   - Steuersaetze        -> Prozentzahl mit hoechstens 2 Nachkommastellen (Float); gerechnet wird
+//                            immer ueber ganze Basispunkte (src/lib/tax-rate.ts)
 //   - KEIN Json-Typ       -> serialisierter String (…Json), via Zod geparst
 // Begründung + Rechtsbezug: siehe COMPLIANCE.md und docs/ARCHITEKTUR.md
 
@@ -234,7 +236,7 @@ model Product {
   unit          String       @default("C62") // UN/ECE Rec 20: C62=Stück, HUR=Stunde, KGM=kg, MTR=m …
   netPriceCents Int // Preis je Einheit in Cent: netto, bei priceIncludesTax der Endpreis
   priceIncludesTax Boolean   @default(false) // Endpreis (Kleinunternehmer § 19 bzw. Brutto-Pflege)
-  taxRate       Int          @default(19) // 19 | 7 | 0
+  taxRate       Float        @default(19) // Prozent, hoechstens 2 Nachkommastellen (19 | 7 | 25.5)
   taxCategory   String       @default("S") // UNTDID 5305: S | AE | K | G | E | Z
   differential  Boolean      @default(false) // §25a Differenzbesteuerung
   ossCategory   String       @default("NONE") // Phase 16e, § 3c Abs. 4 UStG: NONE | GOODS_DISTANCE | ELECTRONIC_SERVICE
@@ -344,7 +346,7 @@ model QuoteLine {
   quantityMilli          Int // 1/1000 Einheit
   unit                   String  @default("C62")
   unitNetPriceCents      Int
-  taxRate                Int
+  taxRate                Float
   taxCategory            String  @default("S")
   discountPermille       Int     @default(0) // 0..1000 (= 0..100 %)
   discountCents          Int     @default(0) // zusaetzlicher Festbetragsrabatt (Cent)
@@ -516,7 +518,7 @@ model FinalInvoiceDeduction {
   netCents             Int
   taxCents             Int
   grossCents           Int
-  taxRate              Int
+  taxRate              Float
   taxCategory          String
   createdAt            DateTime @default(now())
 
@@ -537,7 +539,7 @@ model InvoiceLine {
   quantityMilli          Int
   unit                   String    @default("C62")
   unitNetPriceCents      Int
-  taxRate                Int
+  taxRate                Float
   taxCategory            String    @default("S")
   discountPermille       Int       @default(0)
   discountCents          Int       @default(0) // zusaetzlicher Festbetragsrabatt (Cent)
@@ -748,7 +750,7 @@ model RecurringInvoiceLine {
   quantityMilli          Int
   unit                   String           @default("C62")
   unitNetPriceCents      Int
-  taxRate                Int
+  taxRate                Float
   taxCategory            String           @default("S")
   discountPermille       Int              @default(0)
   ossCategory            String? // Phase 16e: Snapshot, wird in Rechnungspositionen uebernommen
@@ -882,7 +884,7 @@ model DeliveryNoteLine {
   quantityMilli     Int
   unit              String       @default("C62")
   unitNetPriceCents Int?
-  taxRate           Int?
+  taxRate           Float?
 
   @@index([deliveryNoteId])
 }
@@ -1276,8 +1278,9 @@ model DocumentSettings {
   recurringInsertPeriodText    Boolean      @default(true)
   recurringAutoFinalizeDefault Boolean      @default(false)
   recurringAutoSendDefault     Boolean      @default(false)
-  /// Phase 12c — freigegebene Steuersaetze der Organisation als JSON-Array ganzer
-  /// Prozentwerte (taxRatesSchema, 1..10 Eintraege, 0..100). Wirkt nur auf neue/geaenderte
+  /// Phase 12c — freigegebene Steuersaetze der Organisation als JSON-Array von
+  /// Prozentwerten (taxRatesSchema, 1..30 Eintraege, 0..100, hoechstens 2 Nachkommastellen).
+  /// Wirkt nur auf neue/geaenderte
   /// Entwuerfe: ein festgeschriebener Beleg behaelt seinen Satz (GoBD, §51).
   taxRatesJson                 String       @default("[19,7,0]")
   // Phase 16b: Kursquelle fuer Fremdwaehrungsbelege (BMF-Monatskurs oder EZB-Tageskurs).

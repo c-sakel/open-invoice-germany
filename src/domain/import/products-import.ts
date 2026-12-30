@@ -5,9 +5,10 @@
  */
 import { productSchema, type ProductInput } from "@/schemas";
 import { parseDecimalInput } from "@/lib/money";
+import { parseTaxRateInput } from "@/lib/tax-rate";
 import { isKnownUnitCode, unitCodeFromInput } from "@/lib/units";
 import { assertAllowedTaxRates, TaxRateNotAllowedError } from "@/domain/settings/tax-rates";
-import { PRODUCT_IMPORT_COLUMNS, parseTaxRateCell, parseYesNoCell } from "./columns";
+import { PRODUCT_IMPORT_COLUMNS, parseYesNoCell } from "./columns";
 import { cellValue, controlCharProblems, headerOf, zodProblems, type ColumnIndex, type ImportRowError, type ParsedRow, type RowProblem } from "./types";
 import type { ImportDb, ValidatedRows } from "./contacts-import";
 
@@ -45,8 +46,8 @@ export function productRowToInput(cells: readonly string[], index: ColumnIndex):
   }
   const rate = get("taxRate");
   if (rate !== undefined) {
-    const n = parseTaxRateCell(rate);
-    if (n === null) errors.push({ column: h("taxRate"), message: "Ganzzahliger Steuersatz von 0 bis 100 erwartet" });
+    const n = parseTaxRateInput(rate);
+    if (n === null) errors.push({ column: h("taxRate"), message: "Steuersatz von 0 bis 100 mit höchstens 2 Nachkommastellen erwartet" });
     else input.taxRate = n;
   }
   const margin = parseYesNoCell(get("marginScheme") ?? "");

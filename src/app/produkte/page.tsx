@@ -10,6 +10,7 @@ import { archiveProduct } from "@/app/actions/masterdata";
 import { DataTable } from "@/components/ui/DataTable";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { effectiveTaxScheme, productEndPriceCents, productPriceForScheme } from "@/lib/small-business";
+import { formatTaxPercent } from "@/lib/tax-rate";
 import { topProducts } from "@/domain/reporting/top-products";
 
 export const dynamic = "force-dynamic";
@@ -98,7 +99,7 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
                     mobile: "amount" as const,
                     cell: (p: (typeof products)[number]) => formatCents(productPriceForScheme(p, "REGULAR").unitNetPriceCents),
                   },
-                  { key: "tax", header: "USt", align: "right" as const, mobile: "meta" as const, cell: (p: (typeof products)[number]) => `${p.taxRate}%` },
+                  { key: "tax", header: "USt", align: "right" as const, mobile: "meta" as const, cell: (p: (typeof products)[number]) => formatTaxPercent(p.taxRate) },
                 ]),
             {
               key: "revenue",

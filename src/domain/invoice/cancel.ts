@@ -8,7 +8,7 @@
  */
 import { lockRow } from "@/lib/db-lock";
 import { dbInternal } from "@/lib/db";
-import { roundHalfUp } from "@/lib/money";
+import { grossOf } from "@/lib/tax-rate";
 import type { TaxBreakdownEntry } from "@/lib/tax";
 import { reconcileNetsForGross } from "@/lib/pricing/partial";
 import { appendChangeLog } from "@/domain/audit";
@@ -156,8 +156,8 @@ function summaryStornoLines(input: {
   // net + round(net * satz) ueberspringt einzelne Bruttowerte), darf der Storno den Rest NIE
   // ueber-erstatten: dann das Netto schrittweise senken, bis die Summe <= Ziel ist (Abweichung
   // hoechstens wenige Cent zugunsten der Rechnung; BR-CO-17 verbietet einen "krummen" Steuerbetrag).
-  const grossOf = (nets: readonly number[]) => nets.reduce((sum, n, i) => sum + n + roundHalfUp((n * breakdown[i].taxRate) / 100), 0);
-  for (let guard = 0; guard < 20 && grossOf(reconciledNets) > input.targetGrossCents; guard++) {
+  const grossSum = (nets: readonly number[]) => nets.reduce((sum, n, i) => sum + grossOf(n, breakdown[i].taxRate), 0);
+  for (let guard = 0; guard < 20 && grossSum(reconciledNets) > input.targetGrossCents; guard++) {
     const idx = reconciledNets.findIndex((n) => n > 0);
     if (idx < 0) break;
     reconciledNets[idx] -= 1;

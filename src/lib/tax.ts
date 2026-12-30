@@ -5,7 +5,7 @@
  * Position) — so verlangt es EN 16931 (BG-23 VAT BREAKDOWN) und es vermeidet
  * Rundungsdifferenzen zwischen Summe-der-Positionen und Gesamtsteuer.
  */
-import { roundHalfUp } from "./money";
+import { taxOf } from "./tax-rate";
 import { applyDocumentAdjustments, type DocumentAdjustments, type RateBucket } from "./pricing/allocate";
 
 /** UNTDID-5305 Steuerkategorie-Codes (Teilmenge). */
@@ -20,7 +20,7 @@ export type TaxCategory =
 
 export interface TaxLineInput {
   lineNetCents: number;
-  taxRate: number; // Prozent, ganzzahlig 0–100 (org-eigene Liste, siehe domain/settings/tax-rates.ts)
+  taxRate: number; // Prozent 0–100, hoechstens 2 Nachkommastellen (org-eigene Liste, siehe domain/settings/tax-rates.ts)
   taxCategory: TaxCategory | string;
 }
 
@@ -90,7 +90,7 @@ export function computeTaxBreakdown(
   const breakdown: TaxBreakdownEntry[] = [];
 
   for (const b of adjusted) {
-    const taxCents = roundHalfUp((b.adjustedNetCents * b.taxRate) / 100);
+    const taxCents = taxOf(b.adjustedNetCents, b.taxRate);
     netTotalCents += b.adjustedNetCents;
     taxTotalCents += taxCents;
     allowanceTotalCents += b.allowanceCents;

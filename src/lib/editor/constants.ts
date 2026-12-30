@@ -8,6 +8,7 @@
 import { TaxScheme as TaxSchemeSchema, type TaxScheme, type TaxCategory } from "@/schemas";
 import type { DocLanguage } from "@/lib/i18n/doc/types";
 import { defaultCategoryForScheme } from "@/lib/tax";
+import { formatTaxPercent } from "@/lib/tax-rate";
 import { SCHEME_NOTICE as MANDATORY_SCHEME_NOTICE, SCHEME_NOTICE_BY_LANG } from "@/domain/invoice/mandatory";
 
 export type EditorMode = "INVOICE" | "DOCUMENT" | "DELIVERY_NOTE";
@@ -42,7 +43,7 @@ export function taxRateOptions(rates: readonly number[]): { value: number; label
   // Nullsatz-Schemata — tax-rates.ts:41) und `LineRow` setzt bei `taxDisabled` den Wert
   // hart auf 0. Nimmt eine Organisation 0 aus ihrer eigenen Liste heraus, fehlte bislang
   // die passende <option>, der Browser zeigte dann die erste Option statt 0 an.
-  return [...new Set([...source, 0])].sort((a, b) => b - a).map((value) => ({ value, label: `${value}%` }));
+  return [...new Set([...source, 0])].sort((a, b) => b - a).map((value) => ({ value, label: formatTaxPercent(value) }));
 }
 
 // UN/ECE Rec 20 Einheiten-Codes (Teilmenge, siehe Hinweistext in

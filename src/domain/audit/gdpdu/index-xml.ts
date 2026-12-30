@@ -310,6 +310,7 @@ function columnType(c: CsvColumn): string {
     case "int":
       return "<Numeric/>";
     case "amount":
+    case "rate": // Steuersatz in Prozent: "19" oder "25,5"
       return "<Numeric><Accuracy>2</Accuracy></Numeric>";
     case "amount5":
       // Phase 18f: exakter Einzelpreis (tausendstel Cent = 5 Nachkommastellen in EUR); maschinelle

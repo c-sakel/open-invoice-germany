@@ -79,7 +79,7 @@ export const quoteLineSchema = z.object({
   unit: z.string(),
   unitNetPriceCents: z.number().int(),
   unitNetPriceMilliCents: z.number().int().nullable(),
-  taxRate: z.number().int(),
+  taxRate: z.number().describe("Steuersatz in Prozent, bis zu 2 Nachkommastellen (z. B. 25.5)"),
   taxCategory: z.string(),
   discountPermille: z.number().int(),
   discountCents: z.number().int(),
@@ -105,5 +105,5 @@ export const deliveryNoteLineSchema = z.object({
   quantityMilli: z.number().int(),
   unit: z.string(),
   unitNetPriceCents: z.number().int().nullable(),
-  taxRate: z.number().int().nullable(),
+  taxRate: z.number().nullable().describe("Steuersatz in Prozent, bis zu 2 Nachkommastellen (z. B. 25.5)"),
 });

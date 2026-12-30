@@ -19,6 +19,7 @@
  */
 import { MAX_UNIT_PRICE_MILLI_CENTS, milliCentsToCents, mulDivRoundHalfUp, normalizeMilli, roundHalfUp } from "../money";
 import { computeTaxBreakdown } from "../tax";
+import { netOfGross } from "../tax-rate";
 import { allocateProportional } from "./allocate";
 import { reconcileNetsForGross } from "./partial";
 
@@ -118,7 +119,7 @@ export function resolveGrossLines(lines: readonly GrossLineInput[]): GrossResolu
   for (const g of groups.values()) {
     const groupTargets = g.indices.map((i) => targets[i]);
     const gross = groupTargets.reduce((a, b) => a + b, 0);
-    const n0 = mulDivRoundHalfUp(gross, 100, 100 + g.rate);
+    const n0 = netOfGross(gross, g.rate);
     const net = reconcileNetsForGross([{ netCents: n0, taxRate: g.rate }], gross)[0];
     const lineNets = allocateProportional(net, groupTargets);
     g.indices.forEach((lineIdx, k) => {

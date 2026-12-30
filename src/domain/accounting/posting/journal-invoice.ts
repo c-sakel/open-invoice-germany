@@ -20,6 +20,7 @@
  */
 import type { DocInput, OutgoingDocPlan } from "./outgoing";
 import { mulDivRoundHalfUp } from "@/lib/money";
+import { formatTaxRate } from "@/lib/tax-rate";
 import { outgoingTaxCode } from "@/domain/accounting/tax-code/outgoing";
 import type { TaxCode } from "@/domain/accounting/tax-code/codes";
 import type { JournalEntryDraft, JournalLineDraft } from "@/domain/accounting/journal/draft";
@@ -75,9 +76,9 @@ function resolveTax(scheme: string, category: string, rate: number, taxEur: numb
   const code = outgoingTaxCode(scheme, category, rate);
   if (code === null) {
     if (scheme === "REGULAR" && category === "S" && rate > 0) {
-      return blocked("MISSING_TAX_ACCOUNT", `Für den Steuersatz ${rate} % gibt es kein Umsatzsteuerkonto, von Hand buchen`);
+      return blocked("MISSING_TAX_ACCOUNT", `Für den Steuersatz ${formatTaxRate(rate)} % gibt es kein Umsatzsteuerkonto, von Hand buchen`);
     }
-    return blocked("MANUAL_REQUIRED", `Steuerfall ${scheme} ${category} ${rate} % ist nicht automatisch buchbar, von Hand buchen`);
+    return blocked("MANUAL_REQUIRED", `Steuerfall ${scheme} ${category} ${formatTaxRate(rate)} % ist nicht automatisch buchbar, von Hand buchen`);
   }
   if (code.rateBasisPoints === 0) {
     if (taxEur !== 0) return blocked("MANUAL_REQUIRED", "Steuerfreie Gruppe mit Steuerbetrag, von Hand buchen");
@@ -89,7 +90,7 @@ function resolveTax(scheme: string, category: string, rate: number, taxEur: numb
   if (n === null) {
     return blocked(
       "MISSING_TAX_ACCOUNT",
-      taxation === "SOLL" ? `Kein Umsatzsteuerkonto für ${rate} % eingerichtet` : `Kein Konto „Umsatzsteuer nicht fällig“ für ${rate} % eingerichtet`,
+      taxation === "SOLL" ? `Kein Umsatzsteuerkonto für ${formatTaxRate(rate)} % eingerichtet` : `Kein Konto „Umsatzsteuer nicht fällig“ für ${formatTaxRate(rate)} % eingerichtet`,
     );
   }
   return { code, taxAccount: n };
@@ -275,7 +276,7 @@ function deductionTransfer(input: InvoiceJournalInput, plan: BookPlan, day: Date
     if (rest <= 0) continue;
     const voKey = vatOutKey(code.rateBasisPoints);
     const vatOut = voKey === null ? null : account(accounts, voKey);
-    if (vatOut === null) return blocked("MISSING_TAX_ACCOUNT", `Kein Umsatzsteuerkonto für ${d.taxRate} % eingerichtet`);
+    if (vatOut === null) return blocked("MISSING_TAX_ACCOUNT", `Kein Umsatzsteuerkonto für ${formatTaxRate(d.taxRate)} % eingerichtet`);
     const tax = Math.min(rest, d.taxEur);
     const netOpen = flows.filter((f) => f.taxCode === code.code && !taxAccounts.has(f.accountNumber)).reduce((s, f) => s + creditSigned(f), 0);
     const reported = ref.ledger.settling

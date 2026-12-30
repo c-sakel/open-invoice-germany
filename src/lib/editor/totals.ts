@@ -16,6 +16,7 @@
 import { computeLineNet } from "@/lib/pricing/line";
 import { applyDocumentAdjustments, type RateBucket } from "@/lib/pricing/allocate";
 import { PricingError } from "@/lib/pricing/errors";
+import { taxOf } from "@/lib/tax-rate";
 import { computeSubtotals } from "@/domain/document/lines";
 import { toMilli, toPrice, centsOrZero, permilleOrZero } from "./parse";
 import { SCHEME_CATEGORY } from "./constants";
@@ -97,7 +98,7 @@ export function computeDraftTotals(d: DraftState): DraftTotals {
 
     const taxRows = adjusted.map((b) => ({
       rate: b.taxRate,
-      taxCents: Math.round((b.adjustedNetCents * b.taxRate) / 100),
+      taxCents: taxOf(b.adjustedNetCents, b.taxRate),
       baseCents: b.adjustedNetCents,
     }));
 
