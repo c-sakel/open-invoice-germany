@@ -36,7 +36,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: docker-${{ github.ref }}
+  # Eigene Gruppe je Ausloeser: ein manueller Lauf wartet nicht auf den Pruef-Lauf desselben main-Pushs.
+  group: docker-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -77,7 +78,7 @@ jobs:
               "completed success") break ;;
               completed*) echo "CI fuer $GITHUB_SHA ist nicht gruen — kein Release."; exit 1 ;;
             esac
-            sleep 60
+            sleep 15
           done
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Bauen
@@ -195,7 +196,8 @@ jobs:
   build:
     name: Bauen (${{ matrix.platform }})
     if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
-    needs: test
+    # Laeuft gleichzeitig mit "test": hochgeladen wird nur per Digest ohne Tag. Sichtbar wird ein Release erst im
+    # Job "merge", der auf Test UND CI wartet.
     strategy:
       fail-fast: true
       matrix:
@@ -265,7 +267,7 @@ jobs:
 
   merge:
     name: Veroeffentlichen
-    needs: build
+    needs: [test, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

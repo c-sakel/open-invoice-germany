@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Testet den Postgres-Migrationspfad gegen einen Wegwerf-Container.
 # Voraussetzung: laufender Docker-Daemon. Aufruf: ./scripts/test-postgres-migrations.sh
+# Parallel (CI): ./scripts/test-postgres-migrations-parallel.sh. Dafuer gilt: Ein Fall, der auf dem Datenbestand des
+# vorigen aufbaut, leert die Datenbank nicht; ein Fall mit "DROP SCHEMA" laeuft ohne alle vorigen.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "${MIGTEST_ROOT:-$(dirname "$0")/..}"
 
-CONTAINER=oig-migtest
-PORT=55433
+CONTAINER=${MIGTEST_CONTAINER:-oig-migtest}
+PORT=${MIGTEST_PORT:-55433}
 export DATABASE_URL="postgresql://oig:test@localhost:${PORT}/openinvoice?schema=public"
 
 cleanup() { docker rm -f "$CONTAINER" >/dev/null 2>&1 || true; }
@@ -50,7 +52,7 @@ docker run -d --name "$CONTAINER" \
   -p "${PORT}:5432" postgres:16-alpine >/dev/null
 ready=0
 for _ in $(seq 1 60); do
-  docker exec "$CONTAINER" pg_isready -U oig -d openinvoice >/dev/null 2>&1 && { ready=1; break; }
+  docker exec "$CONTAINER" pg_isready -h 127.0.0.1 -U oig -d openinvoice >/dev/null 2>&1 && { ready=1; break; }  # -h: erst nach dem Initialisierungslauf
   sleep 1
 done
 [ "$ready" = "1" ] || fail "PostgreSQL wurde nicht bereit"

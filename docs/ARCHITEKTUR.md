@@ -537,8 +537,8 @@ Die oben skizzierte Mustang-Sidecar-Empfehlung wurde **nicht** umgesetzt. Stattd
 2. **CII** (Factur-X/EN-16931-Profil) — `src/lib/einvoice/cii.ts`, ebenfalls per `xmlbuilder2`; Gutschriften mit positiven Beträgen + TypeCode 381.
 3. **ZUGFeRD-Einbettung** — `src/lib/einvoice/zugferd.ts` reicht das CII-XML als `attachments`-Option an `renderInvoicePdf` durch; `doc.file(...)` (pdfkit-nativ, siehe unten) bettet es als Anhang (`factur-x.xml`, `AFRelationship: Alternative`) direkt beim Rendern ein. Der eingebettete XML-Teil bleibt führend (BMF 15.10.2025).
 4. **Kernregelprüfung** — `src/lib/einvoice/en16931-core.ts` prüft die wichtigsten EN-16931-Geschäftsregeln lokal, ohne Java.
-5. **Schematron-Validierung in CI** — per SaxonJS (`npm run validate:erechnung`, `scripts/validate-erechnung.ts`), gegen die offiziellen EN-16931/XRechnung-CIUS-Regeln, ohne Java-Laufzeit.
-6. **KoSIT-Validator** (Java) läuft in CI als unabhängiger Cross-Check zusätzlich zu SaxonJS.
+5. **Schematron-Validierung lokal** — per SaxonJS (`npm run validate:erechnung`, `scripts/validate-erechnung.ts`), gegen die offiziellen EN-16931/XRechnung-CIUS-Regeln, ohne Java-Laufzeit.
+6. **KoSIT-Validator** (Java) ist die harte Prüfung in CI: dieselben Fixtures (UBL und CII), XSD, EN-16931-Schematron und XRechnung-CIUS.
 
 Damit entfällt der JVM-Sidecar vollständig.
 
