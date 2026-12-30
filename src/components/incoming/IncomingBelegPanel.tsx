@@ -64,7 +64,7 @@ export function IncomingBelegPanel({ id, docType, editable, plain, ai, runs }: P
       if (!r.ok) setError(r.error);
       else if (r.data.status === "FAILED") setError(extractionErrorText(r.data.reason));
       else if (r.data.status === "EMPTY") setMessage("Es wurden keine Angaben gefunden.");
-      else setMessage("Auslesen abgeschlossen. Die Vorschläge stehen in den Kopfdaten und werden erst mit dem Speichern übernommen.");
+      else setMessage("Auslesen abgeschlossen. Die Vorschläge stehen unter „Angaben zum Beleg“ und werden erst mit dem Speichern übernommen.");
       router.refresh();
     } catch {
       setError("Das Auslesen konnte nicht ausgeführt werden.");

@@ -36,12 +36,14 @@ interface Props {
   allowedActions: IncomingActionName[];
   /** Heutiger Berliner Kalendertag, Vorbelegung des Zahltags. */
   today: string;
+  /** Hauptaktion der Seite ist etwas anderes (Buchen): Weiterschalten nur als Nebenaktion. */
+  secondary?: boolean;
 }
 
 const DIALOG_ACTIONS: readonly IncomingActionName[] = ["REJECT", "REVERT", "MARK_PAID"];
 
 /** Aktionsknöpfe aus den erlaubten Aktionen; Ablehnen und Zurücksetzen verlangen einen Grund, "bezahlt" ein Datum und einen Vermerk. */
-export function IncomingWorkflow({ id, workflow, allowedActions, today, paidNote: savedPaidNote = null }: Props) {
+export function IncomingWorkflow({ id, workflow, allowedActions, today, paidNote: savedPaidNote = null, secondary = false }: Props) {
   const router = useRouter();
   const rejectRef = useRef<HTMLDialogElement>(null);
   const revertRef = useRef<HTMLDialogElement>(null);
@@ -129,7 +131,7 @@ export function IncomingWorkflow({ id, workflow, allowedActions, today, paidNote
       {allowedActions.length > 0 ? (
         <div className="flex flex-wrap gap-2">
           {allowedActions.map((a) => (
-            <Button key={a} variant={a === "REJECT" ? "danger-quiet" : a === "REVERT" ? "secondary" : "primary"} disabled={busy} onClick={() => open(a)}>
+            <Button key={a} variant={a === "REJECT" ? "danger-quiet" : a === "REVERT" || secondary ? "secondary" : "primary"} disabled={busy} onClick={() => open(a)}>
               {ACTION_LABELS[a]}
             </Button>
           ))}

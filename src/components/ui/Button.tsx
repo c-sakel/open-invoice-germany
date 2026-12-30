@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, Ref } from "react";
 
 export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger-quiet";
 export type ButtonSize = "sm" | "md";
@@ -26,6 +26,8 @@ export function buttonClass(variant: ButtonVariant, size: ButtonSize = "md"): st
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant: ButtonVariant;
   size?: ButtonSize;
+  /** z. B. um den Fokus nach einer Aktion zu setzen. */
+  ref?: Ref<HTMLButtonElement>;
 }
 
 export function Button({ variant, size = "md", className, type = "button", ...rest }: ButtonProps) {
