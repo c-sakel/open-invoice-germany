@@ -97,6 +97,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: "Buchhaltung",
     icon: "order",
     items: [
+      // Ohne eingeschaltete Buchhaltung nutzbar, deshalb zuerst.
+      { href: "/buchhaltung/uebersicht", label: "Finanzübersicht", icon: "home" },
       { href: "/buchhaltung/journal", label: "Journal", icon: "order" },
       { href: "/buchhaltung/klaeren", label: "Buchungen klären", icon: "bell", badge: "clarify" },
       { href: "/buchhaltung/belege-fehlen", label: "Belege fehlen", icon: "bell", badge: "receipts" },

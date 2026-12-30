@@ -53,3 +53,17 @@ export function zmPortalResponse(bytes: Uint8Array, filename: string): NextRespo
     },
   });
 }
+
+/** ZIP als Anhang (Journal-Export). */
+export function zipResponse(bytes: Uint8Array, filename: string): NextResponse {
+  if (!/^[A-Za-z0-9._-]+$/.test(filename)) throw new Error("Ungueltiger Dateiname");
+  return new NextResponse(Buffer.from(bytes), {
+    status: 200,
+    headers: {
+      "content-type": "application/zip",
+      "x-content-type-options": "nosniff",
+      "content-disposition": `attachment; filename="${filename}"`,
+      "cache-control": "no-store",
+    },
+  });
+}

@@ -231,7 +231,7 @@ Der Abruf von Bankumsätzen ist ab Werk **aus** (Einstellungen → Kontoabruf). 
 
 Die Buchhaltung ist ab Werk **aus** (Einstellungen → Buchhaltung). Wer sie einschaltet, beachtet:
 
-1. **Freigabe (`.env`):** `ACCOUNTING_ENABLE=1` erlaubt das Einschalten. Ohne den Eintrag bleibt der Schalter gesperrt, Einrichten ist trotzdem möglich. In Produktion bleibt der Eintrag leer, bis der Journal-Export vorliegt. Eine Änderung wirkt nach einem Neustart.
+1. **Sperre (`.env`):** `ACCOUNTING_ENABLE=0` sperrt das Einschalten, Einrichten ist trotzdem möglich. Ohne den Eintrag schaltet die Firma die Buchhaltung selbst ein. Eine Änderung wirkt nach einem Neustart.
 2. **Scheduler:** Der Job `accounting` bucht die offenen Aufgaben aller Firmen mit eingeschalteter Buchhaltung seriell (höchstens 500 je Lauf) und erinnert ab dem 1. Dezember an das fehlende Folgejahr. Er läuft im Takt des Schedulers nach den Zahlungsaktionen.
 3. **Wächter:** Ein Bruch der Kettenprüfung (`CHAIN_BROKEN`, auch bei Abweichung im Journal) alarmiert wie bisher.
 4. **Sicherung:** Das Journal liegt in der Datenbank; die Sicherung bleibt unverändert. Einen Restore-Test prüft die Kettenprüfung (Einstellungen → Prüfung).

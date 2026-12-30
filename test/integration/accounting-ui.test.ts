@@ -94,11 +94,11 @@ describe("Einrichtung über den Kern der Actions", () => {
 });
 
 describe("Einschalten", () => {
-  it("ohne Freigabe der Umgebung: Sperrtext (Journal-Export)", async () => {
+  it("vom Betreiber gesperrt (ACCOUNTING_ENABLE=0): Sperrtext", async () => {
     const o = await setupAccountingOrg({ year: YEAR, name: "Oberfläche Schalter GmbH" });
-    const r = await setEnabledCore(o.orgId, "tester", { on: true }, { env: {} });
-    expect(r).toEqual({ ok: false, error: expect.stringContaining("erst mit dem Journal-Export möglich") });
-    expect((await loadAccountingViewCore(o.orgId, { env: {} })).canEnableReason).toBe("ENABLE_LOCKED");
+    const r = await setEnabledCore(o.orgId, "tester", { on: true }, { env: { ACCOUNTING_ENABLE: "0" } });
+    expect(r).toEqual({ ok: false, error: expect.stringContaining("hat das Einschalten der Buchhaltung gesperrt") });
+    expect((await loadAccountingViewCore(o.orgId, { env: { ACCOUNTING_ENABLE: "0" } })).canEnableReason).toBe("ENABLE_LOCKED");
     expect((await dbInternal.accountingSettings.findUnique({ where: { orgId: o.orgId }, select: { enabled: true } }))?.enabled).toBe(false);
   });
 

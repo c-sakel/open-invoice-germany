@@ -1,8 +1,8 @@
 /**
  * Einstellungen und Status der Buchhaltung je Firma; Ein-/Ausschalten.
  *
- * Einschalten nur nach der Einrichtung, mit `ACCOUNTING_ENABLE=1` (solange der Journal-Export nicht freigegeben ist) und mit
- * bestaetigter DATEV-Kontenzuordnung. Ausschalten jederzeit; das Journal bleibt unveraendert. In der Aus-Phase entstehen
+ * Einschalten nur nach der Einrichtung und mit bestaetigter DATEV-Kontenzuordnung; der Betreiber kann es mit
+ * `ACCOUNTING_ENABLE=0` sperren. Ausschalten jederzeit; das Journal bleibt unveraendert. In der Aus-Phase entstehen
  * keine Buchungsaufgaben; beim Wiedereinschalten werden sie fuer alle Vorgaenge seit dem letzten Ausschalten nachgeholt.
  */
 import type { Prisma } from "@/generated/prisma/client";
@@ -108,7 +108,7 @@ export async function getAccountingSettings(orgId: string): Promise<AccountingSe
 }
 
 function enableAllowedByEnv(env: Readonly<Record<string, string | undefined>>): boolean {
-  return env[ACCOUNTING_ENABLE_ENV] === "1";
+  return env[ACCOUNTING_ENABLE_ENV] !== "0";
 }
 
 export async function getAccountingStatus(orgId: string, options: EnvOptions = {}): Promise<AccountingStatus> {
