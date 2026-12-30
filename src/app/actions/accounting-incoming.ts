@@ -1,7 +1,7 @@
 "use server";
 
 /**
- * Server-Actions der Eingangsseite (Kontierung speichern, Buchen, Buchung stornieren, Zahlung erfassen, Zahlung stornieren):
+ * Server-Actions der Eingangsseite (Kontierung speichern, Buchen, beides zusammen, Buchung stornieren, Zahlung erfassen, Zahlung stornieren):
  * Same-Origin, Organisation und Benutzer aus der Sitzung, Zod in den Domaindiensten. Ohne Sitzung wird mit festem Fehler
  * abgebrochen. Es gibt keinen Weg, Journalbuchungen zu bearbeiten.
  */
@@ -15,10 +15,12 @@ import {
   reverseBookingCore,
   reversePaymentCore,
   saveAllocationCore,
+  saveAndBookCore,
   type BookDto,
   type PaymentDto,
   type ReverseDto,
   type SaveAllocationDto,
+  type SaveAndBookResult,
   type UiResult,
 } from "@/components/incoming/incoming-accounting-core";
 
@@ -50,6 +52,14 @@ export async function bookIncomingAction(id: unknown, input: unknown): Promise<U
   if (!g) return { ok: false, error: FORBIDDEN };
   const r = await bookCore(g.orgId, g.actor, id, input);
   if (r.ok) refresh(id);
+  return r;
+}
+
+export async function saveAndBookIncomingAction(id: unknown, allocation: unknown, booking: unknown): Promise<SaveAndBookResult> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN, saved: false };
+  const r = await saveAndBookCore(g.orgId, g.actor, id, allocation, booking);
+  if (r.ok || r.saved) refresh(id);
   return r;
 }
 
