@@ -7,6 +7,7 @@
  * normalizeLines wiederholt die Regel defensiv fuer Aufrufer, die nicht ueber Zod
  * gelaufene Daten weiterreichen (z. B. beim Zusammenbauen aus mehreren Quellen).
  */
+import type { Prisma } from "@/generated/prisma/client";
 import type { InvoiceLineInput, LineType } from "@/schemas";
 import { milliCentsToCents, normalizeMilli } from "@/lib/money";
 
@@ -114,4 +115,38 @@ export function computeSubtotals(lines: readonly LineForSubtotal[]): number[] {
   }
 
   return result;
+}
+
+type MatchableLine = { lineType: string; description: string; articleNumber?: string | null; unit: string; taxRate: number; unitNetPriceCents: number };
+
+/**
+ * Bisherige Position je neuer Position eines Entwurfs (Positionen werden beim Speichern vollstaendig ersetzt): zuerst
+ * ueber gleiche Bezeichnung/Artikelnummer, dann ueber gleiche Stelle bei gleichem Preis (geaenderter Text). Jede
+ * bisherige Position, die `carries` erfuellt (also einen Bezug traegt), wird hoechstens einmal vergeben.
+ */
+export function matchLines<T extends MatchableLine>(before: readonly T[], after: readonly MatchableLine[], carries: (line: T) => boolean): (T | null)[] {
+  const open = new Set(before.filter(carries));
+  const result = after.map((): T | null => null);
+  const assign = (matches: (old: T, line: MatchableLine, index: number) => boolean): void => {
+    after.forEach((line, i) => {
+      if (result[i] || line.lineType !== "ITEM") return;
+      const old = [...open].find((o) => o.unit === line.unit && o.taxRate === line.taxRate && matches(o, line, i));
+      if (!old) return;
+      result[i] = old;
+      open.delete(old);
+    });
+  };
+  assign((o, l) => o.description === l.description && (o.articleNumber ?? "") === (l.articleNumber ?? ""));
+  assign((o, l, i) => before[i] === o && o.unitNetPriceCents === l.unitNetPriceCents);
+  return result;
+}
+
+/**
+ * Positionen, auf die ein Lieferschein verweist (`DeliveryNoteLine.sourceLineId`). Sie behalten beim Speichern des
+ * Entwurfs ihre Id: sonst gaelten sie als nicht geliefert und liessen sich ein zweites Mal liefern und berechnen.
+ */
+export async function deliveredLineIds(tx: Prisma.TransactionClient, orgId: string, lineIds: readonly string[]): Promise<Set<string>> {
+  if (lineIds.length === 0) return new Set();
+  const rows = await tx.deliveryNoteLine.findMany({ where: { sourceLineId: { in: [...lineIds] }, deliveryNote: { orgId } }, select: { sourceLineId: true } });
+  return new Set(rows.flatMap((r) => r.sourceLineId ?? []));
 }

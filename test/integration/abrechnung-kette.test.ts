@@ -12,6 +12,8 @@ import { createBusinessDocument } from "@/domain/document/create";
 import { updateDraftDocument } from "@/domain/document/update";
 import { convertDocument, ConvertError } from "@/domain/document/convert";
 import { billingStateFor, billingStateIndex } from "@/domain/document/billing-state";
+import { remainingQuantities } from "@/domain/delivery-note/quantities";
+import { createDraftInvoice } from "@/domain/invoice/create";
 import { updateDraftInvoice } from "@/domain/invoice/update";
 import { finalizeInvoice } from "@/domain/invoice/finalize";
 import { cancelInvoice } from "@/domain/invoice/cancel";
@@ -19,6 +21,7 @@ import { createPartialInvoice } from "@/domain/invoice/partial";
 import { createDownpaymentInvoice } from "@/domain/invoice/downpayment";
 import { createFinalInvoice } from "@/domain/invoice/final";
 import { billedLineDetails } from "@/domain/invoice/billed-quantities";
+import type { CreateInvoiceInput } from "@/schemas";
 
 const FIX = new Date("2285-05-01T10:00:00.000Z");
 const opts = { now: FIX };
@@ -217,6 +220,31 @@ describe("Grenzen beim Festschreiben eines von Hand geaenderten Entwurfs", () =>
     await expect(finalize(p.id)).rejects.toThrow(/uebersteigen/);
     await updateDraftInvoice(orgId, p.id, { lines: [lineInput(p.lines[0]), lineInput(p.lines[0], { description: "Versand", unitNetPriceCents: 900 })] }, "test");
     await finalize(p.id);
+  });
+});
+
+describe("Entwurf nach dem Lieferschein bearbeitet", () => {
+  it("Rechnungsentwurf: gelieferte Menge und Sperre bleiben erhalten", async () => {
+    const inv = await createDraftInvoice(orgId, { customerId, issueDate: FIX, deliveryDate: FIX, lines: [item(), cable()] } as unknown as CreateInvoiceInput);
+    const dn = await convertDocument(orgId, { fromType: "INVOICE", fromId: inv.id, toKind: "DELIVERY_NOTE" }, opts);
+    const [a, b] = inv.lines;
+    // Reihenfolge getauscht, danach Text geaendert und eine freie Position ergaenzt.
+    await updateDraftInvoice(orgId, inv.id, { lines: [lineInput(b), lineInput(a)] }, "test");
+    await updateDraftInvoice(orgId, inv.id, { lines: [lineInput(b, { description: "Kabel 3 m" }), lineInput(a), lineInput(a, { description: "Anfahrt", quantityMilli: 1000 })] }, "test");
+    const saved = await dbInternal.invoiceLine.findMany({ where: { invoiceId: inv.id }, orderBy: { position: "asc" } });
+    expect(saved.map((l) => l.id).slice(0, 2)).toEqual([b.id, a.id]);
+    expect((await remainingQuantities(orgId, "INVOICE", inv.id)).map((r) => r.remainingMilli)).toEqual([0, 0, 1000]);
+    await finalize((await partial(dn.id, { mode: "PERCENT", permille: 1000 }, "DELIVERY_NOTE")).id);
+    await expect(finalize(inv.id)).rejects.toThrow(/ueber den Lieferschein/);
+  });
+
+  it("Angebotsentwurf: die gelieferte Menge bleibt am Angebot", async () => {
+    const q = await makeQuote();
+    const dn = await deliver(q.id);
+    await updateDraftDocument(orgId, q.id, { lines: [cable(), item()] }, "test");
+    expect((await remainingQuantities(orgId, "QUOTE", q.id)).map((r) => r.remainingMilli)).toEqual([100_000, 0]);
+    await partial(dn.id, { mode: "POSITIONS", lineIds: dn.lineIds }, "DELIVERY_NOTE");
+    await expect(toInvoice(q.id)).rejects.toThrow(/Teilrechnung/);
   });
 });
 

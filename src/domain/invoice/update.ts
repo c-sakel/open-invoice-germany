@@ -12,7 +12,7 @@ import { withChangeLogRetry } from "@/lib/chain-retry";
 import { appendChangeLog } from "@/domain/audit";
 import { assertOverrideAllowed } from "@/domain/fx/correction";
 import { logActivity } from "@/domain/activity/log";
-import { normalizeLines } from "@/domain/document/lines";
+import { deliveredLineIds, matchLines, normalizeLines } from "@/domain/document/lines";
 import { resolveLineOssCategories } from "@/domain/product/oss-snapshot";
 import { resolveBuyerSnapshot } from "@/domain/document/snapshot-input";
 import { NotFoundError } from "@/domain/errors";
@@ -31,29 +31,6 @@ export class InvoiceUpdateError extends Error {
 }
 
 type InvoiceWithLines = Prisma.InvoiceGetPayload<{ include: { lines: true } }>;
-
-type MatchableLine = { lineType: string; description: string; articleNumber?: string | null; unit: string; taxRate: number; unitNetPriceCents: number };
-
-/**
- * Quellposition (`sourceLineId`) je neuer Zeile: zuerst ueber gleiche Bezeichnung/Artikelnummer, dann ueber gleiche
- * Stelle bei gleichem Preis (geaenderter Text). Jede bisherige Zeile vergibt ihren Bezug hoechstens einmal.
- */
-function carryOverSourceLines(before: readonly (MatchableLine & { sourceLineId: string | null })[], after: readonly MatchableLine[]): (string | null)[] {
-  const open = new Set(before.filter((l) => l.sourceLineId));
-  const result = after.map((): string | null => null);
-  const assign = (matches: (old: MatchableLine, line: MatchableLine, index: number) => boolean): void => {
-    after.forEach((line, i) => {
-      if (result[i] || line.lineType !== "ITEM") return;
-      const old = [...open].find((o) => o.unit === line.unit && o.taxRate === line.taxRate && matches(o, line, i));
-      if (!old) return;
-      result[i] = old.sourceLineId;
-      open.delete(old);
-    });
-  };
-  assign((o, l) => o.description === l.description && (o.articleNumber ?? "") === (l.articleNumber ?? ""));
-  assign((o, l, i) => before[i] === o && o.unitNetPriceCents === l.unitNetPriceCents);
-  return result;
-}
 
 /**
  * Aktualisiert einen Rechnungsentwurf. Nur `status === "DRAFT"` darf bearbeitet werden —
@@ -239,9 +216,12 @@ export async function updateDraftInvoice(
       // Phase 16e: OSS-Kategorie-Snapshot neu aufloesen (explizit > Produkt der Org > null).
       const ossCategories = normalizedInput ? await resolveLineOssCategories(tx, orgId, normalizedInput) : [];
       // Teilrechnung: der Bezug zur Quellposition ueberlebt das Speichern, sonst zaehlt die Menge nicht mehr als berechnet.
-      const sourceLineIds = normalizedInput ? carryOverSourceLines(invoice.lines, normalizedInput) : [];
+      const sourceLineIds = normalizedInput ? matchLines(invoice.lines, normalizedInput, (l) => l.sourceLineId !== null).map((l) => l?.sourceLineId ?? null) : [];
+      const delivered = normalizedInput ? await deliveredLineIds(tx, orgId, invoice.lines.map((l) => l.id)) : null;
+      const keptIds = normalizedInput && delivered ? matchLines(invoice.lines, normalizedInput, (l) => delivered.has(l.id)).map((l) => l?.id) : [];
       const lines = normalizedInput
         ? normalizedInput.map((l, i) => ({
+            id: keptIds[i],
             position: l.position,
             lineType: l.lineType,
             productId: l.productId,

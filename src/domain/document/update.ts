@@ -10,7 +10,7 @@ import { computeTaxBreakdown } from "@/lib/tax";
 import { appendChangeLog } from "@/domain/audit";
 import { StatusTransitionError } from "@/domain/document/status";
 import { resolveBuyerSnapshot } from "@/domain/document/snapshot-input";
-import { normalizeLines } from "@/domain/document/lines";
+import { deliveredLineIds, matchLines, normalizeLines } from "@/domain/document/lines";
 import { resolveLineOssCategories } from "@/domain/product/oss-snapshot";
 import { NotFoundError } from "@/domain/errors";
 import { lockRow } from "@/lib/db-lock";
@@ -105,8 +105,11 @@ export async function updateDraftDocument(orgId: string, id: string, rawInput: u
         ? normalizeLines(resolveLineCategories(input.lines, input.taxScheme ?? quote.taxScheme as TaxSchemeValue))
         : null;
       const ossCategories = normalizedInput ? await resolveLineOssCategories(tx, orgId, normalizedInput) : [];
+      const delivered = normalizedInput ? await deliveredLineIds(tx, orgId, quote.lines.map((l) => l.id)) : null;
+      const keptIds = normalizedInput && delivered ? matchLines(quote.lines, normalizedInput, (l) => delivered.has(l.id)).map((l) => l?.id) : [];
       const lines = normalizedInput
         ? normalizedInput.map((l, i) => ({
+            id: keptIds[i],
             position: l.position,
             lineType: l.lineType,
             description: l.description,
