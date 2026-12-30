@@ -132,17 +132,17 @@ describe("Aufbereitung", () => {
   });
   it("statusDonutData buendelt Offen/Ueberfaellig/Bezahlt mit festen Farben", () => {
     const data = statusDonutData([
-      { status: "OPEN", label: "Offen", count: 3, openCents: 1000 },
-      { status: "DUE", label: "Fällig heute", count: 1, openCents: 500 },
-      { status: "OVERDUE", label: "Überfällig", count: 2, openCents: 900 },
-      { status: "PAID", label: "Bezahlt", count: 5, openCents: 0 },
+      { status: "OPEN", label: "Offen", currency: "EUR", count: 3, openCents: 1000 },
+      { status: "DUE", label: "Fällig heute", currency: "EUR", count: 1, openCents: 500 },
+      { status: "OVERDUE", label: "Überfällig", currency: "EUR", count: 2, openCents: 900 },
+      { status: "PAID", label: "Bezahlt", currency: "EUR", count: 5, openCents: 0 },
     ]);
     expect(data.map((d) => d.label)).toEqual(["Offen", "Überfällig", "Bezahlt"]);
     expect(data[0].value).toBe(4); // OPEN + DUE
     expect(data[1].color).toBeTruthy();
   });
   it("topCustomerChartData kuerzt lange Kundennamen fuer die Achse", () => {
-    const data = topCustomerChartData([{ customerId: "c1", name: "Ein sehr langer Kundenname GmbH & Co. KG", netCents: 100, invoiceCount: 1 }]);
+    const data = topCustomerChartData([{ customerId: "c1", name: "Ein sehr langer Kundenname GmbH & Co. KG", currency: "EUR", netCents: 100, invoiceCount: 1 }]);
     expect(data[0].label.length).toBeLessThanOrEqual(24);
     expect(data[0].valueLabel).toContain("€");
   });

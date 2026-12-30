@@ -5,10 +5,12 @@
  * (`netShareCents`): bei `payableCents` (Schlussrechnung einer Abschlagskette) proportional
  * zu `payableCents / grossTotalCents`, damit der Abschlag nicht doppelt zaehlt. Gutschriften
  * und Stornos zaehlen negativ (`-Math.abs`). `name` stammt aus der jüngsten Zeile.
+ * Belegrabatt/-aufschlag wirken anteilig (Verhaeltnis Netto nach/vor Anpassung der Steuergruppe).
  * `limit` gilt je Waehrung, Sortierung absteigend nach Netto.
  */
 import { dbInternal } from "@/lib/db";
 import { roundHalfUp } from "@/lib/money";
+import type { TaxBreakdownEntry } from "@/lib/tax";
 import { berlinMonthStart } from "@/lib/berlin-time";
 
 export interface TopProduct {
@@ -23,6 +25,15 @@ export interface TopProductsOptions {
   months?: number;
   limit?: number;
   now?: Date;
+}
+
+/** Positionsnetto nach Belegrabatt/-aufschlag, anteilig in der Steuergruppe der Position. */
+function adjustedLineNet(l: { lineNetCents: number; taxRate: number; taxCategory: string }, breakdownJson: string): number {
+  const groups = JSON.parse(breakdownJson) as Partial<TaxBreakdownEntry>[];
+  const g = groups.find((e) => e.taxRate === l.taxRate && e.taxCategory === l.taxCategory);
+  // Ohne Anpassung (oder Altbeleg ohne baseNetCents) bleibt das Positionsnetto.
+  if (!g?.baseNetCents || g.netCents === undefined || g.netCents === g.baseNetCents) return l.lineNetCents;
+  return roundHalfUp((l.lineNetCents * g.netCents) / g.baseNetCents);
 }
 
 export async function topProducts(orgId: string, opts: TopProductsOptions = {}): Promise<TopProduct[]> {
@@ -44,7 +55,9 @@ export async function topProducts(orgId: string, opts: TopProductsOptions = {}):
       position: true,
       quantityMilli: true,
       lineNetCents: true,
-      invoice: { select: { currency: true, type: true, issueDate: true, grossTotalCents: true, payableCents: true, roundingCents: true } },
+      taxRate: true,
+      taxCategory: true,
+      invoice: { select: { currency: true, type: true, issueDate: true, grossTotalCents: true, payableCents: true, roundingCents: true, taxBreakdownJson: true } },
     },
   });
 
@@ -52,11 +65,11 @@ export async function topProducts(orgId: string, opts: TopProductsOptions = {}):
   for (const l of lines) {
     if (l.productId === null) continue;
     const inv = l.invoice;
-    let net = l.lineNetCents;
+    let net = adjustedLineNet(l, inv.taxBreakdownJson);
     // Anteil nach Abzug der Abschlaege; der Rundungsbetrag (BT-114) ist kein Entgelt und bleibt aussen vor.
     const base = inv.payableCents === null ? null : inv.payableCents - inv.roundingCents;
     if (base !== null && (inv.grossTotalCents === 0 || base !== inv.grossTotalCents)) {
-      net = inv.grossTotalCents === 0 ? 0 : roundHalfUp((l.lineNetCents * base) / inv.grossTotalCents);
+      net = inv.grossTotalCents === 0 ? 0 : roundHalfUp((net * base) / inv.grossTotalCents);
     }
     const credit = inv.type === "CREDIT_NOTE";
     const signedNet = credit ? -Math.abs(net) : net;

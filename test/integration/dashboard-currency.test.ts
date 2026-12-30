@@ -7,6 +7,7 @@ import { finalizeInvoice } from "@/domain/invoice/finalize";
 import { dashboardSummary } from "@/domain/dashboard/summary";
 import { monthlyRevenue } from "@/domain/reporting/revenue";
 import { topCustomers } from "@/domain/reporting/customers";
+import { statusCounts } from "@/domain/reporting/status";
 import { createInvoiceSchema } from "@/schemas";
 
 const NOW = new Date(2112, 4, 15, 10, 0, 0);
@@ -51,5 +52,11 @@ describe("Dashboard nur Standardwaehrung", () => {
     expect(rev[0].netCents).toBe(50000);
     const top = await topCustomers(org.id, { now: NOW, currency: "EUR" });
     expect(top[0].netCents).toBe(10000);
+
+    // Ohne Waehrungsfilter (REST/MCP): je Waehrung eigene Zeilen, nie addiert.
+    const all = await topCustomers(org.id, { now: NOW, limit: 1 });
+    expect(all.map((r) => [r.currency, r.netCents])).toEqual([["EUR", 10000], ["USD", 50000]]);
+    const open = (await statusCounts(org.id, NOW)).filter((r) => r.openCents > 0);
+    expect(open.map((r) => [r.currency, r.count, r.openCents])).toEqual([["EUR", 1, 11900], ["USD", 1, 59500]]);
   });
 });

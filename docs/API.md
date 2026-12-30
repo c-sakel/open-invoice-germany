@@ -422,7 +422,7 @@ Parameter (Query):
 |---|---|---|
 | `type` | ja | `revenue` \| `top-customers` \| `status` \| `payment-behaviour` \| `cash-in` \| `quote-outcome` \| `top-products` \| `recurring-run-rate` |
 | `months` | nein | Anzahl Kalendermonate rückwirkend (1–36, Default 12) — **nur bei `revenue`, `top-customers`, `cash-in`, `quote-outcome` und `top-products` zulässig** |
-| `limit` | nein | Anzahl Zeilen (1–50, Default 5; bei `top-products` Default 10, je Währung) — **nur bei `top-customers` und `top-products` zulässig** |
+| `limit` | nein | Anzahl Zeilen (1–50, Default 5; bei `top-products` Default 10; jeweils je Währung) — **nur bei `top-customers` und `top-products` zulässig** |
 | `customerId` | nein | auf einen Kunden einschränken — **nur bei `revenue` und `payment-behaviour` zulässig** |
 | `currency` | nein | nur Belege dieser Währung (ISO-4217, Großbuchstaben, z. B. `EUR`) — **nur bei `revenue` zulässig**; ohne Angabe je Währung eigene Zeilen |
 
@@ -435,10 +435,10 @@ zutreffender Parameter wird nie still ignoriert.
 - **`revenue`** — Netto-Umsatz je Kalendermonat und Währung (Feld `currency`, nie über
   Währungen addiert), lückenlos je Währung (auch Monate ohne Beleg als 0), Entwürfe ausgeschlossen, Gutschriften/Stornos bereits mit ihrem
   (negativen) Vorzeichen enthalten.
-- **`top-customers`** — die `limit` umsatzstärksten Kunden (netto) im Zeitraum,
-  absteigend sortiert.
+- **`top-customers`** — je Währung (Feld `currency`) die `limit` umsatzstärksten Kunden
+  (netto) im Zeitraum, absteigend sortiert.
 - **`status`** — Anzahl Rechnungen je effektivem Status (inkl. fällig/überfällig-
-  Ableitung) sowie der offene Betrag je Status.
+  Ableitung) sowie der offene Betrag, je Status und Währung (Feld `currency`) eine Zeile.
 - **`payment-behaviour`** — Ø Tage bis zur Zahlung und Pünktlichkeitsanteil (0–1)
   über als `PAID` abgeschlossene Rechnungen; beide Felder sind `null` ohne
   auswertbare Datengrundlage (keine bezahlte Rechnung bzw. keine mit
@@ -454,13 +454,13 @@ zutreffender Parameter wird nie still ignoriert.
   `acceptedPermille` (angenommen ÷ entschieden, ‰, `null` ohne Entscheidung).
 - **`top-products`** — Nettoumsatz und Menge (Milli-Einheiten) je Produkt und Währung
   (nur Positionen mit Produktbezug, ohne Entwürfe, Gutschriften/Stornos negativ,
-  Schlussrechnungen anteilig zum zahlbaren Betrag), absteigend nach Netto, `limit` je
+  Schlussrechnungen anteilig zum zahlbaren Betrag, nach Belegrabatt/-aufschlag), absteigend nach Netto, `limit` je
   Währung.
 - **`recurring-run-rate`** — monatlich wiederkehrender Netto-Umsatz je Währung
   (`monthlyNetCents`, `activeCount`) über aktive Abos; Intervalle werden auf einen Monat
   umgerechnet, je Abo einmal kaufmännisch gerundet. Abos mit abgelaufenem Enddatum zählen nicht; ein Abo mit unbekanntem Intervall wird übersprungen und in `skipped` gezählt. Kein Zeitraumparameter.
 
-Währungen werden bei allen vier neuen Typen nie gemischt: je Währung eigene Zeilen.
+Beträge werden nie über Währungen addiert: je Währung eigene Zeilen.
 
 **CSV:** `GET /api/v1/Report?type=<typ>&format=csv` (für jeden `type`, Scope `read`) liefert statt JSON `text/csv; charset=utf-8` als Anhang `auswertung-<typ>-<Berliner Datum>.csv` (`src/domain/reporting/csv.ts`): UTF-8 mit BOM, Semikolon, `\r\n`, deutsche Spaltenköpfe je Typ, Geld als `1234,56`, Menge mit drei Nachkommastellen, Textzellen mit führendem `=`, `+`, `-`, `@` oder Tab werden mit `'` entschärft (Formelschutz). `format` ist bei jedem Typ zulässig (nicht in den typabhängigen Parametern), ungültige Werte liefern 400. Die OpenAPI-Spezifikation führt dafür neben `application/json` auch `text/csv`. Dieselbe Tabelle gibt die Oberfläche über die Session-Route `GET /api/reports/<typ>.csv` aus (kein Bearer-Zugriff).
 

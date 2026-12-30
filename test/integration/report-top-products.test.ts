@@ -35,10 +35,10 @@ async function mkOrg(name: string, vat: string): Promise<Org> {
 function ln(productId: string | undefined, netCents: number, description = "Posten", quantityMilli = 1000) {
   return { productId, description, quantityMilli, unit: "C62", unitNetPriceCents: netCents, taxRate: 19 as const, taxCategory: "S" as const, discountPermille: 0 };
 }
-async function invoice(o: Org, lines: ReturnType<typeof ln>[], issueDate: Date, opts: { currency?: string; finalize?: boolean } = {}) {
+async function invoice(o: Org, lines: ReturnType<typeof ln>[], issueDate: Date, opts: { currency?: string; finalize?: boolean; discountPermille?: number } = {}) {
   const inv = await createDraftInvoice(
     o.orgId,
-    createInvoiceSchema.parse({ customerId: o.customerId, type: "INVOICE", taxScheme: "REGULAR", currency: opts.currency ?? "EUR", issueDate, lines, ...(opts.currency && opts.currency !== "EUR" ? { fxOverrideRate: "1,1" } : {}) }),
+    createInvoiceSchema.parse({ customerId: o.customerId, type: "INVOICE", taxScheme: "REGULAR", currency: opts.currency ?? "EUR", issueDate, lines, documentDiscountPermille: opts.discountPermille ?? 0, ...(opts.currency && opts.currency !== "EUR" ? { fxOverrideRate: "1,1" } : {}) }),
     { now: issueDate },
   );
   if (opts.finalize !== false) await finalizeInvoice(inv.id, { now: issueDate });
@@ -70,6 +70,13 @@ describe("topProducts", () => {
     await dbInternal.invoice.update({ where: { id: inv.id }, data: { payableCents: 5950 } });
     const rows = await topProducts(o.orgId, { months: 6, now: NOW });
     expect(rows.find((r) => r.productId === "pP")?.netCents).toBe(5000);
+  });
+
+  it("Belegrabatt mindert den Produktumsatz anteilig", async () => {
+    const o = await mkOrg("TopP R GmbH", "DE833333339");
+    await invoice(o, [ln("pR1", 100000), ln("pR2", 50000)], MARCH, { discountPermille: 200 });
+    const rows = await topProducts(o.orgId, { months: 6, now: NOW });
+    expect(rows.map((r) => [r.productId, r.netCents])).toEqual([["pR1", 80000], ["pR2", 40000]]);
   });
 
   it("Zeilen ohne productId fehlen", async () => {
