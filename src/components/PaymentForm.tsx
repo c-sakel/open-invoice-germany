@@ -26,12 +26,15 @@ interface PaymentMethodOption {
 export function PaymentForm({
   invoiceId,
   openCents,
+  currency = "EUR",
   methods,
   defaultMethod,
   onDone,
 }: {
   invoiceId: string;
   openCents: number;
+  /** Waehrung der Rechnung (nur Anzeige). */
+  currency?: string;
   /** Aktive Zahlungsmethoden der Organisation OHNE den Systemcode SKONTO. */
   methods: PaymentMethodOption[];
   /** Vorbelegung: Kunden-Standard -> Methode der Rechnung -> "TRANSFER" (siehe Aufrufer). */
@@ -116,7 +119,7 @@ export function PaymentForm({
     <form onSubmit={submit} className="space-y-2">
       <div className="flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium text-ink-soft">Zahlung erfassen (€)</span>
+          <span className="font-medium text-ink-soft">Zahlung erfassen ({currency === "EUR" ? "€" : currency})</span>
           <span className="flex items-center gap-1">
             <input className="w-28 rounded-md border border-rule-strong px-3 py-2 text-sm" value={amount} onChange={(e) => setAmount(e.target.value)} />
             {/* Phase 8b (§42): "Restbetrag uebernehmen" — setzt den vollen offenen Betrag,
@@ -174,7 +177,7 @@ export function PaymentForm({
           <input type="checkbox" className="mt-0.5 h-4 w-4 rounded-[var(--radius-control)] border-rule-strong" checked={applySkonto} onChange={(e) => setApplySkonto(e.target.checked)} />
           <span>
             {(suggestion.permille / 10).toString().replace(".", ",")} % Skonto möglich (Frist {new Intl.DateTimeFormat("de-DE").format(new Date(suggestion.dueDate))}). Rest{" "}
-            {formatCents(suggestion.restCents)} als Skonto verbuchen?
+            {formatCents(suggestion.restCents, currency)} als Skonto verbuchen?
           </span>
         </label>
       )}

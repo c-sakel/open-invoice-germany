@@ -12,8 +12,9 @@
  * Transaktions-Overhead zu ueberspringen, bevor `createDunning` ueberhaupt aufgerufen wird.
  */
 import { dbInternal } from "@/lib/db";
-import { createDunning, DunningError, DUNNABLE_TYPES } from "@/domain/dunning/create";
+import { createDunning, DunningError, DunningFxError, DUNNABLE_TYPES } from "@/domain/dunning/create";
 import { sendDunning } from "@/domain/dunning/send";
+import { dunningMailRetries, notifyDunningMailFailed } from "@/domain/dunning/mail-retry";
 import { dunningScheduleFor, latestDunning, reachedStageIds, type StageLike } from "@/domain/dunning/schedule";
 import { loadDunningSettings } from "@/domain/dunning/settings";
 import { ensureDunningSnapshots } from "@/domain/dunning/snapshot";
@@ -169,6 +170,19 @@ async function processCandidate(
     stageId = created.stage.id;
     result.created.push(dunningId);
   } catch (e) {
+    if (e instanceof DunningFxError) {
+      // Nicht still ueberspringen: ohne Kurs entsteht nie eine Mahnung, bis jemand eingreift.
+      result.errors.push({ invoiceId: candidate.id, message: e.message });
+      await notifyPostal(orgId, {
+        type: "DUNNING_NOT_SENT",
+        title: "Mahnung nicht erstellt",
+        body: e.message,
+        invoiceId: candidate.id,
+        dedupeKey: `dunning-fx-missing:${candidate.id}`,
+        at: now,
+      });
+      return;
+    }
     if (e instanceof DunningError) {
       bump(result.skipped, categorizeDunningError(e.message));
       return;
@@ -184,9 +198,17 @@ async function processCandidate(
   const stageRow = stages.find((s) => s.id === stageId);
   if (!stageRow?.autoSend) return;
 
+  let hasEmail: boolean;
   try {
     // Empfaenger wie im manuellen Versand (Ansprechpartner > Rechnungs-E-Mail > E-Mail), nicht nur `customer.email`.
-    const hasEmail = await dunningHasEmail(orgId, dunningId);
+    hasEmail = await dunningHasEmail(orgId, dunningId);
+  } catch (e) {
+    result.errors.push({ invoiceId: candidate.id, message: e instanceof Error ? e.message : String(e) });
+    await notifyDunningMailFailed(orgId, { invoiceId: candidate.id, dunningId, outcome: undefined, now });
+    return;
+  }
+
+  try {
     // Postversand aus: Post-Kanaele (Stufe/Kunde) fallen auf das Bestandsverhalten zurueck (E-Mail oder
     // NO_RECIPIENT); sonst entstuende ein "wartet auf Bestaetigung" mit leerer Sammelliste.
     const postOn = postal.settings.enabled;
@@ -211,19 +233,36 @@ async function processCandidate(
       return;
     }
 
-    if (channels.email) {
-      const sendResult = await sendDunning(orgId, dunningId, { actor: "scheduler", provider });
-      if (sendResult.status === "SENT") {
-        result.sent.push(dunningId);
-      } else {
-        result.errors.push({ invoiceId: candidate.id, message: sendResult.error ?? "Versand fehlgeschlagen." });
-      }
-    }
+    if (channels.email) await mailDunning(orgId, candidate.id, dunningId, now, provider, result);
 
     if (channels.post) await handlePost(orgId, candidate.id, dunningId, now, result, postal);
   } catch (e) {
     result.errors.push({ invoiceId: candidate.id, message: e instanceof Error ? e.message : String(e) });
   }
+}
+
+/** Ein Mailversuch der Automatik; wirft nie, jeder Fehlschlag wird gemeldet (ein Postkanal laeuft danach trotzdem). */
+async function mailDunning(
+  orgId: string,
+  invoiceId: string,
+  dunningId: string,
+  now: Date,
+  provider: MailProvider | undefined,
+  result: RunDunningJobResult,
+): Promise<void> {
+  let outcome: "NOT_SENT" | "UNKNOWN" | undefined;
+  try {
+    const res = await sendDunning(orgId, dunningId, { actor: "scheduler", provider });
+    if (res.status === "SENT") {
+      result.sent.push(dunningId);
+      return;
+    }
+    outcome = res.outcome;
+    result.errors.push({ invoiceId, message: res.error ?? "Versand fehlgeschlagen." });
+  } catch (e) {
+    result.errors.push({ invoiceId, message: e instanceof Error ? e.message : String(e) });
+  }
+  await notifyDunningMailFailed(orgId, { invoiceId, dunningId, outcome, now });
 }
 
 /** Postkanal: mit beiden Schaltern Auftrag (Trockenlauf/TEST/LIVE je Modus), sonst "Post ausstehend". */
@@ -315,6 +354,11 @@ export async function runDunningJob(now: Date = new Date(), opts: RunDunningJobO
     const stages: AutoStage[] = stageRows.map((r) => ({ ...r, channel: asStageChannel(r.channel) }));
     // Einmal je Organisation laden; der Postversand prueft Schalter und Modus je Beleg erneut frisch.
     const postalSettings = await loadPostalSettings(org.id);
+
+    // Zuerst gescheiterte Mahn-Mails wiederholen (nur sicher nicht angenommene, siehe mail-retry.ts).
+    if (settings.autoSend) {
+      for (const r of await dunningMailRetries(org.id, now)) await mailDunning(org.id, r.invoiceId, r.dunningId, now, opts.provider, result);
+    }
 
     const candidates = await dunningCandidates(org.id, now);
 

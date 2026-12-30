@@ -44,7 +44,7 @@ export function registerDunningTools(server: McpServer, ctx: McpToolsContext): v
         const res = await createDunning(inv.id, { actor: MCP_ACTOR, force, createdBy: MCP_ACTOR, orgId: org.id });
         const d = res.dunning;
         const zins = res.stage.calculateInterest ? dunningInterestNote(d, (x) => x.toISOString().slice(0, 10)) : "";
-        return ctx.ok(`${res.stage.name} ${d.number} erstellt · offen ${formatCents(res.openAmountCents)} · Gesamtforderung ${formatCents(res.totalCents)}${zins}.`);
+        return ctx.ok(`${res.stage.name} ${d.number} erstellt · offen ${formatCents(res.openAmountCents, res.currency)} · Gesamtforderung ${formatCents(res.totalCents, res.currency)}${zins}.`);
       } catch (e) {
         if (e instanceof NotFoundError) return ctx.fail(e.message);
         if (e instanceof DunningError) return ctx.fail(e.message);
@@ -127,7 +127,8 @@ export function registerDunningTools(server: McpServer, ctx: McpToolsContext): v
               rows: overview.rows.map((r) => ({
                 invoice: r.number ?? r.invoiceId,
                 customer: r.customerName,
-                openAmount: formatCents(r.openCents),
+                openAmount: formatCents(r.openCents, r.currency),
+                currency: r.currency,
                 daysOverdue: r.daysOverdue,
                 currentStage: r.currentStage?.name ?? null,
                 nextStage: r.nextStage?.name ?? null,
