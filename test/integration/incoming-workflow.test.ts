@@ -221,6 +221,15 @@ describe("Lieferant", () => {
     expect(await dbInternal.customer.findUniqueOrThrow({ where: { id: r.contactId } })).toMatchObject({ name: "Hand Eingabe KG", vatId: "DE812345678" });
   });
 
+  it("von Hand erfasste Angaben schlagen den Kontakt vor", async () => {
+    const byVat = await dbInternal.customer.create({ data: { orgId, name: "Firmiert anders", vatId: "DE 822 345 679", addressLine1: "a", postalCode: "1", city: "c" }, select: { id: true } });
+    const byName = await dbInternal.customer.create({ data: { orgId, name: "Papierladen Muster", addressLine1: "a", postalCode: "1", city: "c" }, select: { id: true } });
+    const id = await receive(png());
+    await updateIncomingInvoice(orgId, id, { manual: { supplierName: "Papierladen Muster GmbH", supplierVatId: "DE822345679", number: "N-8", issueDate: "2241-03-01", grossCents: 100 } }, actor, NOW);
+    const d = await getIncomingInvoiceDetail(orgId, id, { ibanMode: "masked" }, NOW);
+    expect(d.suggestions.map((x) => [x.id, x.match])).toEqual([[byVat.id, "VAT_ID"], [byName.id, "NAME"]]);
+  });
+
   it("ohne Anschrift: CONTACT_INCOMPLETE mit Feldern, mit Ueberschreibungen ok", async () => {
     const id = await receive(png());
     await updateIncomingInvoice(orgId, id, { manual: { supplierName: "Nur Name KG", number: "N-1", issueDate: "2241-03-01", grossCents: 100 } }, actor, NOW);

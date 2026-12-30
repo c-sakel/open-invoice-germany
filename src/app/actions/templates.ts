@@ -1,12 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { dbInternal } from "@/lib/db";
 import { requireActionOrg } from "@/lib/auth/require-session";
 import { emailTemplateInputSchema } from "@/schemas/email";
 import {
   saveEmailTemplate,
   deleteEmailTemplate,
+  setDefaultEmailTemplate,
   TemplateNotFoundError,
   SystemTemplateProtectedError,
   TemplateNameConflictError,
@@ -74,22 +74,16 @@ export async function deleteEmailTemplateAction(_prev: ActionResult, fd: FormDat
   return { ok: true };
 }
 
-/** Setzt eine Vorlage als Standard fuer ihren Dokumenttyp; alle anderen Vorlagen desselben
- *  Typs werden in derselben Transaktion auf `isDefault = false` gesetzt. */
+/** Setzt eine Vorlage als Standard fuer ihren Dokumenttyp in ihrer Sprache. */
 export async function setDefaultEmailTemplateAction(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
   const id = str(fd, "id");
   if (!id) return { ok: false, error: "Vorlage nicht gefunden." };
 
   try {
     const org = await requireActionOrg();
-    const tpl = await dbInternal.emailTemplate.findFirst({ where: { id, orgId: org.id } });
-    if (!tpl) return { ok: false, error: "Vorlage nicht gefunden." };
-
-    await dbInternal.$transaction(async (tx) => {
-      await tx.emailTemplate.updateMany({ where: { orgId: org.id, docType: tpl.docType }, data: { isDefault: false } });
-      await tx.emailTemplate.update({ where: { id: tpl.id }, data: { isDefault: true } });
-    });
+    await setDefaultEmailTemplate(org.id, id);
   } catch (e) {
+    if (e instanceof TemplateNotFoundError) return { ok: false, error: "Vorlage nicht gefunden." };
     console.error("setDefaultEmailTemplateAction:", describeError(e));
     return { ok: false, error: "Aktion fehlgeschlagen." };
   }

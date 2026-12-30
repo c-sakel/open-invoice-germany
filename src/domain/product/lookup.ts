@@ -10,6 +10,7 @@ export const EDITOR_PRODUCT_SELECT = {
   netPriceCents: true,
   priceIncludesTax: true,
   taxRate: true,
+  taxCategory: true,
   articleNumber: true,
 } as const;
 

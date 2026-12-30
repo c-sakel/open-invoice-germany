@@ -50,6 +50,16 @@ export async function saveEmailTemplate(orgId: string, rawInput: unknown): Promi
   }
 }
 
+/** Setzt eine Vorlage als Standard ihres Dokumenttyps in ihrer Sprache; der Standard anderer Sprachen bleibt. */
+export async function setDefaultEmailTemplate(orgId: string, id: string): Promise<void> {
+  await dbInternal.$transaction(async (tx) => {
+    const tpl = await tx.emailTemplate.findFirst({ where: { id, orgId } });
+    if (!tpl) throw new TemplateNotFoundError("Vorlage nicht gefunden.");
+    await tx.emailTemplate.updateMany({ where: { orgId, docType: tpl.docType, language: tpl.language }, data: { isDefault: false } });
+    await tx.emailTemplate.update({ where: { id: tpl.id }, data: { isDefault: true } });
+  });
+}
+
 /**
  * Loescht eine Vorlage (Lastenheft 17). Eine Systemvorlage darf nur geloescht werden,
  * wenn fuer denselben Dokumenttyp bereits eine ANDERE Vorlage als Standard markiert ist.

@@ -19,6 +19,7 @@ export interface InlineProduct {
   netPriceCents: number;
   priceIncludesTax: boolean;
   taxRate: number;
+  taxCategory: string;
 }
 
 export function NewProductDialog({

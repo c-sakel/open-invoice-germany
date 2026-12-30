@@ -311,7 +311,7 @@ export async function getIncomingInvoiceDetail(
     header.supplierContactId !== null
       ? dbInternal.customer.findFirst({ where: { id: header.supplierContactId, orgId }, select: { id: true, name: true, customerNumber: true } })
       : Promise.resolve(null),
-    header.supplierContactId === null && editable ? suggestSupplierContacts(orgId, header) : Promise.resolve([]),
+    header.supplierContactId === null && editable ? suggestSupplierContacts(orgId, withManualSupplier(header, header.manualJson)) : Promise.resolve([]),
   ]);
   const warn = ibanWarning(currentIban, previous);
   const ibanOut: IbanWarning | null =

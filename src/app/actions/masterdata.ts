@@ -311,7 +311,7 @@ export interface CreateProductInlineInput {
 export type CreateProductInlineResult =
   | {
       ok: true;
-      product: { id: string; name: string; description: string | null; articleNumber: string | null; unit: string; netPriceCents: number; priceIncludesTax: boolean; taxRate: number };
+      product: { id: string; name: string; description: string | null; articleNumber: string | null; unit: string; netPriceCents: number; priceIncludesTax: boolean; taxRate: number; taxCategory: string };
     }
   | { ok: false; error: string };
 
@@ -356,6 +356,7 @@ export async function createProductInline(input: CreateProductInlineInput): Prom
         netPriceCents: product.netPriceCents,
         priceIncludesTax: product.priceIncludesTax,
         taxRate: product.taxRate,
+        taxCategory: product.taxCategory,
       },
     };
   } catch (e) {

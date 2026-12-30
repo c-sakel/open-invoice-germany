@@ -65,6 +65,7 @@ export const productLookupRowSchema = z.object({
   netPriceCents: z.number().int(),
   priceIncludesTax: z.boolean(),
   taxRate: z.number(),
+  taxCategory: z.string(),
   articleNumber: z.string().nullable(),
   isArchived: z.boolean(),
 });

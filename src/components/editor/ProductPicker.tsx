@@ -30,6 +30,7 @@ export interface ProductOption {
   /** true: `netPriceCents` ist der Endpreis (Kleinunternehmer). */
   priceIncludesTax?: boolean;
   taxRate: number;
+  taxCategory?: string;
   articleNumber?: string | null;
 }
 

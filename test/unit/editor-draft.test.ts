@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { takeOverDraftLine } from "@/components/editor/blocks/RecipientBlock";
 import {
   draftLacksDeliveryInfo,
   type DraftLine,
@@ -99,7 +100,7 @@ describe("editor/draft", () => {
   });
   describe("applyProduct: Langtext und Steuersatz", () => {
     const product = { id: "p1", name: "Lizenz", description: "**Umfang**\n- Updates", unit: "C62", netPriceCents: 24000, taxRate: 19, articleNumber: "LZ-1" };
-    const apply = (s: ReturnType<typeof emptyDraft>, p: Partial<Omit<typeof product, "description">> & { description?: string | null } = {}) =>
+    const apply = (s: ReturnType<typeof emptyDraft>, p: Partial<Omit<typeof product, "description">> & { description?: string | null; taxCategory?: string } = {}) =>
       draftReducer(s, { type: "applyProduct", key: s.lines[0]!.key, product: { ...product, ...p } });
     const patch = (s: ReturnType<typeof emptyDraft>, p: object) => draftReducer(s, { type: "setLine", key: s.lines[0]!.key, patch: p });
 
@@ -124,6 +125,21 @@ describe("editor/draft", () => {
       expect(eu.lines[0]!.taxRate).toBe(19);
       expect(apply(eu, { taxRate: 7 }).lines[0]!.taxRate).toBe(7);
       expect(apply(eu, { taxRate: 0 }).lines[0]!.taxRate).toBe(0);
+    });
+    it("0-%-Artikel: Kategorie des Artikels in der Regelbesteuerung, sonst die des Schemas; anderer Satz verwirft sie", () => {
+      const zero = apply(emptyDraft("INVOICE"), { taxRate: 0, taxCategory: "Z" });
+      const line = (s: ReturnType<typeof emptyDraft>) => (toInvoicePayload(s, false).lines as { taxRate: number; taxCategory: string }[])[0]!;
+      expect(line(zero)).toMatchObject({ taxRate: 0, taxCategory: "Z" });
+      expect(line({ ...zero, taxScheme: "KLEINUNTERNEHMER" })).toMatchObject({ taxRate: 0, taxCategory: "E" });
+      expect(line(patch(zero, { taxRate: 19 }))).toMatchObject({ taxRate: 19, taxCategory: "S" });
+      expect(line(apply(zero, { taxRate: 19, taxCategory: "S" }))).toMatchObject({ taxRate: 19, taxCategory: "S" });
+    });
+    it("Uebernahme vom letzten Beleg: Kategorie nur im Steuerschema der Quelle", () => {
+      const dto = { lineType: "ITEM" as const, description: "Anlage", quantityMilli: 1000, unit: "C62", unitNetPriceCents: 1000, taxRate: 0, taxCategory: "Z", discountPermille: 0, discountCents: 0 };
+      const category = (l: object, scheme: string | undefined) =>
+        (toInvoicePayload({ ...emptyDraft("INVOICE"), lines: [takeOverDraftLine({ ...dto, ...l }, scheme)] }, false).lines as { taxCategory: string }[])[0]!.taxCategory;
+      expect(category({}, "REGULAR")).toBe("Z");
+      expect(category({ taxCategory: "AE" }, "REVERSE_CHARGE")).toBe("S");
     });
     it("Angebote reichen den Artikel fuer die OSS-Kategorie weiter", () => {
       const s = { ...apply(emptyDraft("DOCUMENT")), customerId: "c1" };

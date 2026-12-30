@@ -190,7 +190,7 @@ export type DraftAction =
   | {
       type: "applyProduct";
       key: string;
-      product: { id: string; name: string; description?: string | null; unit: string; netPriceCents: number; priceIncludesTax?: boolean; taxRate: number; articleNumber?: string | null };
+      product: { id: string; name: string; description?: string | null; unit: string; netPriceCents: number; priceIncludesTax?: boolean; taxRate: number; taxCategory?: string; articleNumber?: string | null };
     }
   | { type: "replace"; state: DraftState }
   /** Kundenvorgabe uebernehmen (Neuanlage, Waehrung noch nicht selbst gewaehlt); leer = Server-Kette. */
@@ -487,7 +487,10 @@ export function draftReducer(state: DraftState, action: DraftAction): DraftState
             productId: action.product.id,
             // Produktwahl: Kategorie wird beim Speichern frisch aus dem Produkt uebernommen.
             ossCategory: undefined,
-            storedTax: undefined,
+            // Kategorie des Produkts (z. B. Z bei 0 %) gilt nur in der Regelbesteuerung; jedes andere Schema bestimmt sie selbst.
+            storedTax: action.product.taxCategory
+              ? { scheme: "REGULAR", rate: action.product.taxRate, lineType: "ITEM", category: action.product.taxCategory }
+              : undefined,
             taxRateUnset: undefined,
           };
         }),
