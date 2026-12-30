@@ -24,6 +24,7 @@ import { parseOss } from "@/domain/product/oss-snapshot";
 import { convertDocumentSchema, type ConvertDocumentInput, type TaxCategory } from "@/schemas";
 import type { Invoice, Quote, DeliveryNote } from "@/generated/prisma/client";
 import { linePriceFields } from "@/domain/document/lines";
+import { frozenPrintOptionsSchema } from "@/schemas/settings";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -204,6 +205,17 @@ export async function convertDocumentToInvoice(orgId: string, documentId: string
 }
 
 /**
+ * Druckoptionen des Angebots fuer die AB. Nach dem Versand sind sie samt aufgeloestem Layout eingefroren; das Layout
+ * entfaellt dann, weil sonst die Layout-Zuordnung der Auftragsbestaetigung nicht mehr greift.
+ */
+function inheritedPrintOptions(src: { status: string; printOptionsJson: string | null }): string | null {
+  if (!src.printOptionsJson || src.status === "DRAFT") return src.printOptionsJson;
+  const parsed = frozenPrintOptionsSchema.safeParse(JSON.parse(src.printOptionsJson));
+  if (!parsed.success) return null;
+  return JSON.stringify({ ...parsed.data, layoutId: undefined, layoutVersionId: undefined });
+}
+
+/**
  * Wandelt ein Angebot in eine Auftragsbestaetigung um: neues Dokument mit kopierten
  * Positionen (createBusinessDocument uebernimmt Nummernkreis, Snapshot und AB-Textvorlage),
  * Relation CONVERTED_TO. Das Angebot wird — sofern noch nicht entschieden — auf ACCEPTED
@@ -270,10 +282,13 @@ async function convertQuoteToOrderConfirmation(orgId: string, fromId: string, op
       { actor, now, inheritedTaxRates: ratesOfLines(src.lines) },
     );
 
+    const printOptionsJson = inheritedPrintOptions(src);
+    if (printOptionsJson) await tx.quote.update({ where: { id: ab.id }, data: { printOptionsJson } });
+
     await linkDocuments(tx, { orgId, fromType: "QUOTE", fromId, toType: "QUOTE", toId: ab.id, relationType: "CONVERTED_TO" });
     await logActivity(tx, { orgId, entityType: "QUOTE", entityId: fromId, type: "CONVERTED", actor, at: now, data: { toOrderConfirmation: ab.id } });
 
-    return ab;
+    return { ...ab, printOptionsJson };
   }));
 }
 
