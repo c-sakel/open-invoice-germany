@@ -10,6 +10,9 @@ import { CamtFormatError, MAX_CAMT_ENTRIES } from "./errors";
 
 export { transactionFingerprints } from "./fingerprint";
 
+/** Merkmale, die der Import vor der Korrektur (Vorzeichen, Betrag und Gegenpartei je Einzelposten) gespeichert haette. */
+export type LegacyTransaction = Omit<ParsedTransaction, "legacy">;
+
 export interface ParsedTransaction {
   bookingDate: Date;
   valueDate: Date | null;
@@ -32,6 +35,11 @@ export interface ParsedTransaction {
   acctSvcrRef: string | null;
   bankTxCode: string | null;
   returnReason: string | null;
+  /**
+   * Nur gesetzt, wenn frueher anders gelesen: so stehen Bestandsumsaetze in der Datenbank. Der Import erkennt sie
+   * daran wieder (mehrere, wenn der Eintrag heute als ein Umsatz, frueher aber je Einzelposten gelesen wurde).
+   */
+  legacy?: LegacyTransaction[];
 }
 
 /** Saldo einer Meldung (nur mit `includeDebits`); Betrag vorzeichenbehaftet (DBIT negativ), |Cent| <= int4. */
@@ -64,6 +72,8 @@ export interface ParsedCamt {
   skippedReasons: Record<string, number>;
   /** Verworfene Salden mit |Cent| > int4 (Warnung BALANCE_OUT_OF_RANGE); ohne `includeDebits` immer 0. */
   balanceOutOfRange: number;
+  /** Sammeleintraege, deren Einzelposten nicht den gebuchten Betrag ergeben: als ein Umsatz uebernommen (Warnung BATCH_MERGED). */
+  mergedBatches: number;
 }
 
 export interface ParseCamtOptions {
@@ -164,6 +174,7 @@ const txDtlsSchema = z
   .object({
     Refs: z.object({ EndToEndId: optText, AcctSvcrRef: optText }).passthrough().optional(),
     Amt: amount.optional(),
+    CdtDbtInd: optText,
     AmtDtls: z.object({ TxAmt: z.object({ Amt: amount.optional() }).passthrough().optional() }).passthrough().optional(),
     BkTxCd: bkTxCd.optional(),
     RltdPties: z
@@ -313,12 +324,35 @@ function entryStatus(e: Entry): string {
   return v.trim();
 }
 
-function counterparty(d: TxDtls | undefined): { name: string | null; iban: string | null } {
+type Party = { name: string | null; iban: string | null };
+
+/** Gegenpartei wie vor der Korrektur gelesen (immer zuerst der Zahler), nur fuer die Wiedererkennung von Bestandsumsaetzen. */
+function legacyCounterparty(d: TxDtls | undefined): Party {
   const rp = d?.RltdPties;
   const name = rp?.Dbtr?.Nm ?? rp?.Dbtr?.Pty?.Nm ?? rp?.Cdtr?.Nm ?? rp?.Cdtr?.Pty?.Nm;
   const iban = normIban(rp?.DbtrAcct?.Id?.IBAN) ?? normIban(rp?.CdtrAcct?.Id?.IBAN);
   const n = name ? clean(name).slice(0, 140) : "";
   return { name: n || null, iban };
+}
+
+/**
+ * Gegenpartei aus Sicht des Kontos: bei Gutschriften der Zahler (Dbtr), bei Belastungen der Empfaenger (Cdtr). Rueckgaben
+ * und Rueckbuchungen nennen die Parteien der urspruenglichen Zahlung, dort ist es umgekehrt. Das eigene Konto ist nie die
+ * Gegenpartei; die andere Seite gilt nur, wenn sie erkennbar nicht das eigene Konto ist (bei Rueckgaben: fremd sein kann).
+ */
+function counterparty(d: TxDtls | undefined, dir: "CRDT" | "DBIT", returned: boolean, ownIban: string): Party {
+  const rp = d?.RltdPties;
+  const read = (p: { Nm?: string; Pty?: { Nm?: string } } | undefined, a: { Id?: { IBAN?: string } } | undefined): Party => ({
+    name: clean(p?.Nm ?? p?.Pty?.Nm ?? "").slice(0, 140) || null,
+    iban: normIban(a?.Id?.IBAN),
+  });
+  const dbtr = read(rp?.Dbtr, rp?.DbtrAcct);
+  const cdtr = read(rp?.Cdtr, rp?.CdtrAcct);
+  const [first, second] = (dir === "CRDT") !== returned ? [dbtr, cdtr] : [cdtr, dbtr];
+  const present = (p: Party): boolean => (p.name !== null || p.iban !== null) && p.iban !== ownIban;
+  if (present(first)) return first;
+  if (present(second) && (second.iban !== null || returned)) return second;
+  return { name: null, iban: null };
 }
 
 function remittanceOf(d: TxDtls | undefined): string {
@@ -328,15 +362,49 @@ function remittanceOf(d: TxDtls | undefined): string {
   return clean(parts.join(" ")).slice(0, MAX_REMITTANCE);
 }
 
-function unitAmount(d: TxDtls | undefined, e: Entry, single: boolean): { cents: number; currency: string } | null {
-  const a = d?.Amt ?? d?.AmtDtls?.TxAmt?.Amt ?? (single ? e.Amt : undefined);
+type Money = { cents: number; currency: string };
+
+function readMoney(a: z.infer<typeof amount> | undefined): Money | null {
   if (!a) return null;
   const currency = a["@Ccy"].trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) throw new CamtFormatError("Ungueltiger Betrag in der Datei.", "BAD_AMOUNT");
   return { cents: parseCamtAmount(a["#"]), currency };
 }
 
-type Counters = { entries: number; skipped: number; reasons: Record<string, number>; balanceOutOfRange: number };
+/** Wie `readMoney`, unlesbar = null: ein Betrag stoert erst, wenn der Umsatz auch uebernommen wird. */
+function tryMoney(a: z.infer<typeof amount> | undefined): Money | null {
+  try {
+    return readMoney(a);
+  } catch (e) {
+    if (e instanceof CamtFormatError) return null;
+    throw e;
+  }
+}
+
+/** Betrag des Einzelpostens (V08+: Amt, V02: AmtDtls/TxAmt). */
+const detailAmount = (d: TxDtls | undefined): Money | null => tryMoney(d?.Amt ?? d?.AmtDtls?.TxAmt?.Amt);
+
+type Direction = "CRDT" | "DBIT";
+const isDirection = (v: string | undefined): v is Direction => v === "CRDT" || v === "DBIT";
+/** Richtung des Einzelpostens; ohne eigene Angabe (immer in Version 02) die des Eintrags. */
+const detailDirection = (d: TxDtls | undefined, entryDir: Direction): Direction => {
+  const own = d?.CdtDbtInd?.trim();
+  return isDirection(own) ? own : entryDir;
+};
+
+/** Ergeben die Einzelposten mit Vorzeichen genau den gebuchten Betrag (gleiche Waehrung)? Unlesbare Betraege meldet erst der Umsatz. */
+function detailsMatchEntry(details: readonly TxDtls[], booked: Money, dir: Direction): boolean {
+  let sum = 0;
+  for (const d of details) {
+    const a = detailAmount(d);
+    if (!a) return true;
+    if (a.currency !== booked.currency) return false;
+    sum += detailDirection(d, dir) === dir ? a.cents : -a.cents;
+  }
+  return sum === booked.cents;
+}
+
+type Counters = { entries: number; skipped: number; reasons: Record<string, number>; balanceOutOfRange: number; mergedBatches: number };
 
 function skip(counters: Counters, reason: string): void {
   counters.skipped++;
@@ -387,6 +455,8 @@ function parseBalances(raw: unknown, counters: Counters): ParsedBalance[] {
   return out;
 }
 
+const LEGACY_FIELDS = ["amountCents", "currency", "direction", "counterpartyName", "counterpartyIban"] as const;
+
 function parseStatement(st: Stmt, counters: Counters, includeDebits: boolean): ParsedStatement {
   const accountIban = normIban(st.Acct?.Id?.IBAN);
   if (!accountIban) throw new CamtFormatError("Die Datei enthaelt keine gueltige Konto-IBAN.", "NO_IBAN");
@@ -410,40 +480,30 @@ function parseStatement(st: Stmt, counters: Counters, includeDebits: boolean): P
         throw new CamtFormatError("Einzelbuchungen eines Eintrags sind nur teilweise mit Betrag angegeben.", "BAD_AMOUNT");
       }
     }
-    const units: Array<TxDtls | undefined> = details.length > 0 ? details : [undefined];
-    for (const d of units) {
+    const booked = tryMoney(e.Amt);
+    const read = (d: TxDtls | undefined, unitDir: Direction, amt: Money, legacy: boolean): LegacyTransaction | string => {
       const hasReturnInfo = d?.RtrInf !== undefined;
       let isReturn = isReversal || hasReturnInfo || bankCodeIsReturn(d?.BkTxCd, e.BkTxCd);
+      const returned = isReturn;
       let kind: ParsedTransaction["kind"] = "REGULAR";
       // Gutschrift mit Rueckgabeinfo: Rueckgabe einer eigenen Zahlung, kein Zahlungseingang.
-      if (dir === "CRDT" && isReturn && !isReversal) {
-        if (!includeDebits) {
-          skip(counters, "RETURN_OF_OUTGOING");
-          continue;
-        }
+      if (unitDir === "CRDT" && isReturn && !isReversal) {
+        if (!includeDebits) return "RETURN_OF_OUTGOING";
         kind = "OWN_RETURN";
         isReturn = false;
       }
-      if (dir === "DBIT" && !isReturn && !includeDebits) {
-        skip(counters, "OUTGOING");
-        continue;
-      }
-      const amt = unitAmount(d, e, units.length === 1);
-      if (!amt) throw new CamtFormatError("Ungueltiger Betrag in der Datei.", "BAD_AMOUNT");
-      if (amt.cents === 0) {
-        skip(counters, "ZERO_AMOUNT");
-        continue;
-      }
-      const cp = counterparty(d);
+      if (unitDir === "DBIT" && !isReturn && !includeDebits) return "OUTGOING";
+      if (amt.cents === 0) return "ZERO_AMOUNT";
+      const cp = legacy ? legacyCounterparty(d) : counterparty(d, unitDir, returned, accountIban);
       const e2e = d?.Refs?.EndToEndId?.trim();
       const rtr = d?.RtrInf;
       const reason = rtr && typeof rtr !== "string" ? (rtr.Rsn?.Cd ?? rtr.Rsn?.Prtry) : undefined;
-      transactions.push({
+      return {
         bookingDate,
         valueDate,
         amountCents: amt.cents,
         currency: amt.currency,
-        direction: dir,
+        direction: unitDir,
         kind,
         isReturn,
         isReversal,
@@ -454,7 +514,42 @@ function parseStatement(st: Stmt, counters: Counters, includeDebits: boolean): P
         acctSvcrRef: clean(d?.Refs?.AcctSvcrRef ?? e.AcctSvcrRef ?? "").slice(0, 100) || null,
         bankTxCode: txCode(d?.BkTxCd) ?? txCode(e.BkTxCd),
         returnReason: reason ? clean(reason).slice(0, 100) || null : null,
-      });
+      };
+    };
+    /** Fruehere Lesart: Richtung des Eintrags, Betrag des Einzelpostens auch in fremder Waehrung, Zahler vor Empfaenger. */
+    const readLegacy = (d: TxDtls | undefined, single: boolean): LegacyTransaction | null => {
+      const amt = detailAmount(d) ?? (single ? booked : null);
+      const t = amt ? read(d, dir, amt, true) : null;
+      return t === null || typeof t === "string" ? null : t;
+    };
+
+    // Gebucht ist der Betrag des Eintrags: er gilt bei einem einzelnen Posten immer. Mehrere Posten muessen ihn mit
+    // Vorzeichen ergeben; sonst (fremde Waehrung, fehlende Vorzeichen, Entgelte) wird der Eintrag ein Umsatz.
+    const parts = details;
+    const merge = parts.length > 1 && booked !== null && !detailsMatchEntry(parts, booked, dir);
+    if (merge) {
+      // Partei, Referenz und Rueckgabekennzeichen einzelner Posten gelten nicht fuer die ganze Summe.
+      const allReturned = parts.every((p) => p.RtrInf !== undefined);
+      details = [{ ...mergedDetails(parts), Refs: undefined, RltdPties: undefined, BkTxCd: undefined, ...(allReturned ? {} : { RtrInf: undefined }) }];
+    }
+    const units: Array<TxDtls | undefined> = details.length > 0 ? details : [undefined];
+    for (const d of units) {
+      const single = units.length === 1;
+      const amt = single ? (booked ?? detailAmount(d)) : detailAmount(d);
+      const unit = read(d, single && booked !== null ? dir : detailDirection(d, dir), amt ?? { cents: 0, currency: "" }, false);
+      if (unit === "OUTGOING" || unit === "RETURN_OF_OUTGOING") {
+        skip(counters, unit);
+        continue;
+      }
+      if (!amt) throw new CamtFormatError("Ungueltiger Betrag in der Datei.", "BAD_AMOUNT");
+      if (typeof unit === "string") {
+        skip(counters, unit);
+        continue;
+      }
+      const legacy = (merge ? parts.map((p) => readLegacy(p, false)) : [readLegacy(d, single)]).filter((t): t is LegacyTransaction => t !== null);
+      const changed = legacy.length > 1 || legacy.some((t) => LEGACY_FIELDS.some((f) => t[f] !== unit[f]));
+      if (merge) counters.mergedBatches++;
+      transactions.push(changed ? { ...unit, legacy } : unit);
     }
   }
   const seq = st.ElctrncSeqNb ?? st.LglSeqNb;
@@ -507,7 +602,7 @@ export function parseCamt(xml: string, options: ParseCamtOptions = {}): ParsedCa
   const stmts = container.data[childKey] ?? [];
   if (stmts.length === 0) throw new CamtFormatError("Die Datei enthaelt keinen Kontoauszug.", "MALFORMED");
 
-  const counters: Counters = { entries: 0, skipped: 0, reasons: {}, balanceOutOfRange: 0 };
+  const counters: Counters = { entries: 0, skipped: 0, reasons: {}, balanceOutOfRange: 0, mergedBatches: 0 };
   const statements = stmts.map((s) => parseStatement(s as Stmt, counters, includeDebits));
   return {
     format,
@@ -517,5 +612,6 @@ export function parseCamt(xml: string, options: ParseCamtOptions = {}): ParsedCa
     skippedCount: counters.skipped,
     skippedReasons: counters.reasons,
     balanceOutOfRange: counters.balanceOutOfRange,
+    mergedBatches: counters.mergedBatches,
   };
 }
