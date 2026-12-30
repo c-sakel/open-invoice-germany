@@ -1018,7 +1018,7 @@ Unter **Einstellungen → Buchhaltung → Bankregeln** legst du Regeln an: Name,
 
 ### Belege fehlen und Eigenbeleg
 Unter **Buchhaltung → Belege fehlen** stehen Kategorie-Buchungen von Bank und Kasse, für die die Kategorie einen Beleg verlangt und noch keiner hängt (älteste zuerst). Das ist ein **Hinweis, keine Sperre**; ab sieben Tagen erinnert eine Benachrichtigung, der Zähler steht im Menü.
-- **Beleg verknüpfen:** Die Zeile zeigt bis zu drei passende ungebuchte Belege (Bruttobetrag gleich, Belegdatum höchstens 30 Tage vor oder nach der Buchung) und eine freie Suche. Der Bruttobetrag des Belegs muss dem der Buchung entsprechen. Es werden keine Skonto-Beträge vorgeschlagen.
+- **Beleg verknüpfen:** Die Zeile zeigt bis zu drei passende ungebuchte Belege (Bruttobetrag gleich, Belegdatum höchstens 30 Tage vor oder nach der Buchung) und eine freie Suche. Der Bruttobetrag des Belegs muss dem der Buchung entsprechen, und der Beleg muss mindestens so viel Umsatzsteuer ausweisen, wie die Buchung als Vorsteuer abzieht. Sonst nimmst du die Zuordnung zurück und buchst über den Beleg. Es werden keine Skonto-Beträge vorgeschlagen.
 - **Eigenbeleg:** Für eine **Ausgabe ohne Originalbeleg** erzeugst du einen Eigenbeleg (Datum, Brutto, Empfänger, Begründung, Kategorie): ein PDF als Ersatzbeleg, das im Belegarchiv liegt und auf Wunsch sofort mit der Buchung verknüpft wird. Er berechtigt **nicht zum Vorsteuerabzug**; der Betrag wird brutto als Aufwand gebucht. Für Einnahmen gibt es keinen Eigenbeleg.
 
 ### Saldo-Abgleich

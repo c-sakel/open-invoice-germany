@@ -480,6 +480,7 @@ Der Buchhaltungskern führt ein Journal für die **Ausgangsseite** (festgeschrie
 - **Kein Löschen, kein Ändern:** Buchungen werden nur per Gegenbuchung korrigiert.
 
 ### Bank mit Ausgängen, Regeln, fehlende Belege und Kassenbuch
+- **Steuer des verknüpften Belegs:** Geprüft wird nur, wenn die Steuer aus der E-Rechnung oder der Erfassung von Hand bekannt ist. Bei einem PDF oder Foto ohne erfasste Steuer (auch bei nur ausgelesenen Werten) prüfst du selbst, ob die Buchung zur ausgewiesenen Umsatzsteuer passt; schon verknüpfte Belege prüft die Anwendung nicht nachträglich.
 - **Belege fehlen ist ein Hinweis, keine Sperre:** Eine Buchung bleibt auch ohne Beleg gültig; die Liste und die Benachrichtigung (ab sieben Tagen) erinnern nur.
 - **Beim Verknüpfen fehlender Belege keine Skonto-Vorschläge:** Der Bruttobetrag des Belegs muss dem der Buchung entsprechen. Ein Beleg mit Skonto wird über „Beleg“ als Zahlung zugeordnet, nicht nachträglich verknüpft.
 - **Eigenbeleg nur für Ausgaben**, ohne Vorsteuerabzug; ob ein Eigenbeleg im Einzelfall genügt, entscheidet der Steuerberater. Ein Eigenbeleg ersetzt keinen Beleg, der sich beschaffen lässt.

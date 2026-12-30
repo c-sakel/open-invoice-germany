@@ -13,6 +13,8 @@ import type { AllocationLineInput, IncomingBookingMode } from "@/schemas/account
 export interface MkIncomingOptions {
   issueDate: Date | null;
   grossCents: number | null;
+  /** Ausgewiesene Steuer laut Datei (Standard: unbekannt). */
+  taxCents?: number | null;
   currency?: string | null;
   docType?: "INVOICE" | "RECEIPT" | "CREDIT_NOTE" | "OWN_RECEIPT" | "OTHER";
   status?: string;
@@ -46,6 +48,7 @@ export async function mkIncoming(orgId: string, opts: MkIncomingOptions): Promis
       currency: opts.currency === undefined ? "EUR" : opts.currency,
       grossCents: opts.grossCents,
       payableCents: opts.grossCents,
+      taxCents: opts.taxCents ?? null,
       supplierName: opts.supplierName === undefined ? "Lieferant Muster GmbH" : opts.supplierName,
       supplierVatId: opts.supplierVatId ?? null,
       supplierContactId: opts.supplierContactId ?? null,

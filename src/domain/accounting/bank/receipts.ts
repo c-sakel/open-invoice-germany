@@ -11,7 +11,7 @@
  *
  * `linkReceipt` (Sperrreihenfolge D12: Org -> Umsatz -> Beleg bzw. Org -> Beleg -> Kasse): hängt einen ungebuchten Beleg an die
  * Geldbuchung einer Kategorie-Zuordnung (`bookingMode BANK`) oder eines Kasseneintrags (`bookingMode CASH`); ein Beleg je
- * Buchung, Brutto = Betrag, EUR, buchbar. Abweichender Betrag -> `RECEIPT_AMOUNT_MISMATCH` mit Hinweis. Die Rücknahme der
+ * Buchung, Brutto = Betrag, EUR, buchbar. Abweichender Betrag -> `RECEIPT_AMOUNT_MISMATCH`, weniger Steuer als gebucht -> `RECEIPT_TAX_MISMATCH`, je mit Hinweis. Die Rücknahme der
  * Zuordnung bzw. das Storno des Eintrags löst die Verknüpfung (Zielhandler). Idempotenz über den Zustand: derselbe Beleg an
  * derselben Buchung -> `replayed`. ChangeLog `INCOMING_INVOICE`/`LINK`.
  *
@@ -57,7 +57,7 @@ const MAX_LIMIT = 100;
 const CANDIDATE_BLOCK = 500;
 const SUGGEST_DOC_TYPES = ["INVOICE", "RECEIPT", "CREDIT_NOTE", "OWN_RECEIPT"] as const;
 
-/** Hinweis bei abweichendem Betrag (feste Zeile, die Oberfläche zeigt das erste Detail). */
+/** Hinweis bei abweichendem Betrag oder abweichender Steuer (feste Zeile, die Oberfläche zeigt das erste Detail). */
 export const RECEIPT_MISMATCH_HINT = "Zuordnung zurücknehmen und Beleg kontiert buchen.";
 /** Hinweis, wenn ein Eigenbeleg an eine Buchung mit Vorsteuer soll. */
 export const RECEIPT_INPUT_TAX_HINT = "Zuordnung zurücknehmen und ohne Vorsteuer buchen.";
@@ -435,6 +435,7 @@ async function assertLinkable(tx: Tx, orgId: string, receiptId: string, directio
   } catch (e) {
     if (e instanceof AccountingError && e.code === "RECEIPT_AMOUNT_MISMATCH") throw new AccountingError("RECEIPT_AMOUNT_MISMATCH", [RECEIPT_MISMATCH_HINT]);
     if (e instanceof AccountingError && e.code === "OWN_RECEIPT_INPUT_TAX") throw new AccountingError("OWN_RECEIPT_INPUT_TAX", [RECEIPT_INPUT_TAX_HINT]);
+    if (e instanceof AccountingError && e.code === "RECEIPT_TAX_MISMATCH") throw new AccountingError("RECEIPT_TAX_MISMATCH", [RECEIPT_MISMATCH_HINT]);
     throw e;
   }
 }

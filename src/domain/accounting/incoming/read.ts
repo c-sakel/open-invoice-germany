@@ -47,6 +47,7 @@ export const INCOMING_DOC_SELECT = {
   issueDate: true,
   currency: true,
   grossCents: true,
+  taxCents: true,
   supplierName: true,
   supplierVatId: true,
   supplierContactId: true,
@@ -79,6 +80,8 @@ export interface EffectiveHeader {
   number: string | null;
   supplierName: string | null;
   supplierVatId: string | null;
+  /** Ausgewiesene Umsatzsteuer (E-Rechnung, sonst Erfassung von Hand); null = nicht bekannt. */
+  taxCents: number | null;
   /** Steueraufteilung der Erfassung von Hand (nur Vorschlag). */
   manualTaxes: SuggestionTaxLine[] | null;
 }
@@ -97,6 +100,7 @@ export function effectiveHeader(row: IncomingDocRow): EffectiveHeader {
     number: row.number ?? manual?.number ?? null,
     supplierName: row.supplierName ?? manual?.supplierName ?? null,
     supplierVatId: row.supplierVatId ?? manual?.supplierVatId ?? null,
+    taxCents: row.taxCents ?? manual?.taxCents ?? (manual?.taxes && manual.taxes.length > 0 ? manual.taxes.reduce((s, t) => s + t.taxCents, 0) : null),
     manualTaxes: manual?.taxes && manual.taxes.length > 0 ? manual.taxes.map((t) => ({ ...t })) : null,
   };
 }
