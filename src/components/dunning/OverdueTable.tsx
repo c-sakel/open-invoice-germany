@@ -20,6 +20,7 @@ function deDate(iso: string | null) {
 export function OverdueTable({
   rows,
   paymentMethods,
+  emptyText = "Keine überfälligen Rechnungen.",
 }: {
   rows: (Omit<DunningOverviewRow, "dueDate" | "nextDunningAt" | "pausedUntil" | "lastContactAt"> & {
     dueDate: string;
@@ -28,6 +29,7 @@ export function OverdueTable({
     lastContactAt: string | null;
   })[];
   paymentMethods: { code: string; name: string }[];
+  emptyText?: string;
 }) {
   const [paymentRowId, setPaymentRowId] = useState<string | null>(null);
 
@@ -57,7 +59,7 @@ export function OverdueTable({
           caption="Überfällige Rechnungen"
           rows={rows}
           rowKey={(r) => r.invoiceId}
-          empty={{ text: "Keine überfälligen Rechnungen." }}
+          empty={{ text: emptyText }}
           columns={[
             {
               key: "number",

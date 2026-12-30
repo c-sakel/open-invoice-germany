@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getActiveOrg } from "@/lib/org";
 import { effectiveTaxScheme } from "@/lib/small-business";
+import { dbInternal } from "@/lib/db";
+import { CONTACT_ROLE_LABEL, loadContactRoles } from "@/domain/customer/roles";
 import { customerOverview } from "@/domain/customer/overview";
 import { NotFoundError } from "@/domain/errors";
 import { monthlyRevenue } from "@/domain/reporting/revenue";
@@ -68,6 +70,7 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
   const portalEvents = await labelPortalEvents(org.id, portalEventRows.items);
 
   const { customer, kpis } = overview;
+  const [roleOf, incomingCount] = await Promise.all([loadContactRoles(org.id, [id]), dbInternal.incomingInvoice.count({ where: { orgId: org.id, supplierContactId: id } })]);
   const hasVatId = Boolean(customer.vatId?.trim());
   const vatChecks = hasVatId ? await listVatIdChecks(org.id, id, 10) : [];
   const { current, prior } = revenueWithPriorYear(revenue);
@@ -90,6 +93,7 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
           </Link>
           <h1 className="min-w-0 break-words text-2xl font-bold tracking-tight">{customer.name}</h1>
           {customer.customerNumber && <span className="text-sm text-ink-muted">{customer.customerNumber}</span>}
+          <span className="rounded bg-well px-1.5 py-0.5 text-xs font-medium text-ink-soft">{CONTACT_ROLE_LABEL[roleOf(id)]}</span>
           {customer.isArchived && <StatusBadge status="ARCHIVED" />}
         </div>
         <Link href={`/kunden/${id}/bearbeiten`} className="rounded-md border border-rule-strong bg-sheet px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
@@ -109,7 +113,16 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
         </Card>
       </div>
 
-      {resolveBuyerEndpoint(customer) === null && (
+      {incomingCount > 0 && (
+        <p className="text-sm text-ink-soft">
+          Lieferant:{" "}
+          <Link href={`/eingang?kontakt=${id}`} className="font-medium text-pen hover:underline">
+            {incomingCount === 1 ? "1 Eingangsbeleg" : `${incomingCount} Eingangsbelege`} anzeigen
+          </Link>
+        </p>
+      )}
+
+      {resolveBuyerEndpoint(customer) === null && roleOf(id) !== "LIEFERANT" && (
         <p className="text-sm text-ink-soft">Für XRechnung E-Mail, Leitweg-ID oder Peppol-ID hinterlegen.</p>
       )}
 

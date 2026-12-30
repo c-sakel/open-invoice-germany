@@ -10,18 +10,28 @@ import { Pagination } from "@/components/list/Pagination";
 import { CUSTOMER_LIST_PAGE_SIZE, listCustomersPage } from "@/domain/customer/list";
 import { customerListPageSchema } from "@/schemas/customer-list";
 import { DataTable } from "@/components/ui/DataTable";
+import { ListSearch } from "@/components/list/ListSearch";
+import { CONTACT_ROLE_LABEL } from "@/domain/customer/roles";
+import { dropInvalidFilterKeys, listHref } from "@/lib/list-query";
+import { searchParam } from "@/schemas/list-search";
 
 export const dynamic = "force-dynamic";
 
+const ROLE_TABS = [
+  { value: undefined, label: "Alle" },
+  { value: "kunden", label: "Kunden" },
+  { value: "lieferanten", label: "Lieferanten" },
+] as const;
+
 export default async function KundenPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const parsed = customerListPageSchema.safeParse({ q: sp.q, offset: sp.offset, archiviert: sp.archiviert });
-  const input = parsed.success ? parsed.data : customerListPageSchema.parse({});
+  const raw = { q: searchParam(sp.q), offset: sp.offset || undefined, archiviert: sp.archiviert || undefined, rolle: sp.rolle || undefined };
+  const parsed = customerListPageSchema.safeParse(raw);
+  // Ein ungueltiger Wert aus der Adresszeile verwirft nur sich selbst, nicht die Suche.
+  const input = parsed.success ? parsed.data : customerListPageSchema.parse(dropInvalidFilterKeys(raw, parsed.error));
   const query = input.q ?? "";
-  const exportParams = new URLSearchParams();
-  if (query) exportParams.set("q", query);
-  if (input.archiviert === "1") exportParams.set("archiviert", "1");
-  const exportQuery = exportParams.size > 0 ? `?${exportParams.toString()}` : "";
+  const filters = { q: query, archiviert: input.archiviert, rolle: input.rolle };
+  const filtered = query !== "" || input.rolle !== undefined;
 
   let page: Awaited<ReturnType<typeof listCustomersPage>> = { rows: [], total: 0, limit: CUSTOMER_LIST_PAGE_SIZE, offset: 0, q: query };
   const org = await getActiveOrg().catch(() => null);
@@ -40,11 +50,11 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Kunden"
-        subtitle={`${page.total} Kunden`}
+        title="Kunden und Lieferanten"
+        subtitle={`${page.total} ${page.total === 1 ? "Kontakt" : "Kontakte"}`}
         actions={
           <>
-            <CsvLink href={"/api/exports/kunden.csv" + exportQuery} what="Kunden" />
+            <CsvLink href={listHref("/api/exports/kunden.csv", filters)} what="Kunden" />
             <Link href="/kunden/import" className="text-sm text-ink-soft underline-offset-2 hover:underline">
               Importieren
             </Link>
@@ -55,25 +65,40 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
         }
       />
 
-      <form method="get" className="flex gap-2">
-        <input
-          type="search"
-          name="q"
-          defaultValue={query}
-          placeholder="Suche nach Name, Nr., E-Mail, Ort, USt-IdNr.…"
-          className="w-full max-w-sm rounded-md border border-rule-strong px-3 py-2 text-sm focus:border-pen sm:w-80"
-        />
-        <button type="submit" className="rounded-md border border-rule-strong px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
-          Suchen
-        </button>
-      </form>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-ink-muted">
+          Ein Kontakt kann Kunde und Lieferant zugleich sein. Die Rolle ergibt sich aus den Belegen: Lieferant ist, wem ein Eingangsbeleg zugeordnet ist.
+        </p>
+        <Link href={listHref("/kunden", { ...filters, archiviert: input.archiviert ? undefined : "1" })} className="text-sm font-medium text-pen hover:underline">
+          {input.archiviert ? "Archivierte ausblenden" : "Archivierte anzeigen"}
+        </Link>
+      </div>
+
+      <nav aria-label="Rolle" className="flex flex-wrap gap-2 text-sm">
+        {ROLE_TABS.map((t) => (
+          <Link
+            key={t.label}
+            href={listHref("/kunden", { ...filters, rolle: t.value })}
+            aria-current={t.value === input.rolle ? "page" : undefined}
+            className={`rounded-md border px-3 py-1 ${t.value === input.rolle ? "border-pen bg-pen/10 font-medium text-ink" : "border-rule text-ink-soft hover:bg-paper"}`}
+          >
+            {t.label}
+          </Link>
+        ))}
+      </nav>
+
+      <ListSearch basePath="/kunden" q={query} placeholder="Suche nach Name, Nr., E-Mail, Ort, USt-IdNr.…" keep={{ archiviert: input.archiviert, rolle: input.rolle }} />
 
       <div className="rounded-[var(--radius-card)] bg-sheet px-2 shadow-[var(--shadow-card)] sm:px-3">
         <DataTable
-          caption="Kunden"
+          caption="Kunden und Lieferanten"
           rows={customers}
           rowKey={(c) => c.id}
-          empty={{ text: "Noch keine Kunden. Lege deinen ersten Kunden an.", action: { label: "Neu anlegen", href: "/kunden/neu" } }}
+          empty={
+            filtered || page.total > 0
+              ? { text: "Keine Kontakte zu dieser Suche oder diesem Filter.", action: { label: "Alle anzeigen", href: "/kunden" } }
+              : { text: "Noch keine Kunden. Lege deinen ersten Kunden an.", action: { label: "Neu anlegen", href: "/kunden/neu" } }
+          }
           columns={[
             { key: "nr", header: "Nr.", mobile: "meta", cell: (c) => <span className="text-ink-muted">{c.customerNumber ?? "—"}</span> },
             {
@@ -90,6 +115,7 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
               ),
             },
             { key: "city", header: "Ort", mobile: "meta", cell: (c) => <span className="text-ink-soft">{c.city}</span> },
+            { key: "role", header: "Rolle", mobile: "meta", cell: (c) => <span className="text-ink-soft">{CONTACT_ROLE_LABEL[c.role]}</span> },
             { key: "type", header: "Typ", mobile: "meta", cell: (c) => <span className="text-ink-soft">{c.type === "BUSINESS" ? "B2B" : "B2C"}</span> },
             {
               key: "contact",
@@ -108,7 +134,7 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
             },
           ]}
         />
-        <Pagination basePath="/kunden" searchParams={{ q: query, archiviert: input.archiviert }} total={page.total} limit={page.limit} offset={page.offset} />
+        <Pagination basePath="/kunden" searchParams={filters} total={page.total} limit={page.limit} offset={page.offset} />
       </div>
     </div>
   );

@@ -2,7 +2,8 @@
  * Journal lesen: Liste (Jahr/Monat/Herkunft, Cursor), Einzelbuchung, Kontensaldo. Nur lesend, immer im Org-Scope.
  */
 import type { z } from "zod";
-import { prisma } from "@/lib/db";
+import { ciContains, prisma } from "@/lib/db";
+import type { Prisma } from "@/generated/prisma/client";
 import { berlinMidnight } from "@/lib/berlin-time";
 import { AccountingError } from "@/domain/accounting/errors";
 import { journalListQuerySchema } from "@/schemas/accounting";
@@ -122,14 +123,22 @@ function toView(row: EntryRow): JournalEntryView {
 /** Abfrage im Eingabeformat von `journalListQuerySchema` (`limit` optional, Standard 50). */
 export type JournalListInput = z.input<typeof journalListQuerySchema>;
 
-/** Buchungen der Firma, neueste zuerst (Jahr, Nummer absteigend); Monat nur zusammen mit Jahr. */
-export async function listJournalEntries(orgId: string, input: JournalListInput): Promise<JournalListResult> {
+/** Suche der Oberflaeche: Buchungs- und Zeilentext, eine ganze Zahl auch als Kontonummer. */
+function journalSearchWhere(q: string): Prisma.JournalEntryWhereInput {
+  const account = /^\d{1,9}$/.test(q) ? Number(q) : null;
+  return {
+    OR: [{ text: ciContains(q) }, { lines: { some: { text: ciContains(q) } } }, ...(account !== null ? [{ lines: { some: { accountNumber: account } } }] : [])],
+  };
+}
+
+/** Buchungen der Firma, neueste zuerst (Jahr, Nummer absteigend); Monat nur zusammen mit Jahr. `opts.q`: Suche der Oberflaeche. */
+export async function listJournalEntries(orgId: string, input: JournalListInput, opts: { q?: string } = {}): Promise<JournalListResult> {
   const parsed = journalListQuerySchema.safeParse(input);
   if (!parsed.success) throw new AccountingError("VALIDATION");
   const q = parsed.data;
   if (q.month !== undefined && q.year === undefined) throw new AccountingError("VALIDATION");
 
-  const where: { orgId: string; fiscalYear?: number; origin?: string; bookingDate?: { gte: Date; lt: Date } } = { orgId };
+  const where: Prisma.JournalEntryWhereInput = { orgId, ...(opts.q ? journalSearchWhere(opts.q) : {}) };
   if (q.year !== undefined) where.fiscalYear = q.year;
   if (q.origin !== undefined) where.origin = q.origin;
   if (q.year !== undefined && q.month !== undefined) {

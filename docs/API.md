@@ -692,7 +692,7 @@ Ein Portal-Link gibt einem Kunden ohne Anmeldung Einsicht in seine festgeschrieb
 
 ## CSV-Export und -Import
 
-**Export:** Die Listen `Invoice`, `Quote`, `OrderConfirmation`, `DeliveryNote`, `Contact` und `Product` (`GET /api/v1/<Ressource>?format=csv`, Scope `read`) liefern dieselbe Auswahl wie die JSON-Liste mit denselben Filtern, aber ohne Paginierung (`limit`, `offset`, `embed` entfallen) als `text/csv` (Semikolon, UTF-8 mit BOM). Höchstens 20.000 Zeilen, darüber `413`; 30 Exporte je Minute und Organisation (`429`). `format` darf nur `json` oder `csv` sein (sonst `400`).
+**Export:** Die Listen `Invoice`, `Quote`, `OrderConfirmation`, `DeliveryNote`, `Contact` und `Product` (`GET /api/v1/<Ressource>?format=csv`, Scope `read`) liefern dieselbe Auswahl wie die JSON-Liste mit denselben Filtern, aber ohne Paginierung (`limit`, `offset`, `embed` entfallen) als `text/csv` (Semikolon, UTF-8 mit BOM). Der Kontakt-Export enthält zusätzlich die Spalte „Rolle“ (Kunde, Lieferant, Kunde und Lieferant; aus den Belegen abgeleitet). Höchstens 20.000 Zeilen, darüber `413`; 30 Exporte je Minute und Organisation (`429`). `format` darf nur `json` oder `csv` sein (sonst `400`).
 
 **Import:** `POST /api/v1/Contact/import` und `POST /api/v1/Product/import` (Scope `write`), JSON-Body `{ "csv": "<Text>", "fileName"?, "dryRun"?, "expectedHash"?, "allowRepeat"? }`:
 - `dryRun` ist standardmäßig `true` und liefert nur die Vorschau (`preview` mit `fileHash`, `totalRows`, `validRows`, `errorCount`, `errors[]` je Zeile/Spalte, `ignoredColumns`; nie Beispielzeilen).

@@ -3,7 +3,8 @@
  * Cursor = Id der letzten Zeile; ein fremder oder unbekannter Cursor ist ein Validierungsfehler.
  */
 import { z } from "zod";
-import { dbInternal } from "@/lib/db";
+import { ciContains, dbInternal } from "@/lib/db";
+import { parseDecimalInput } from "@/lib/money";
 import { NotFoundError } from "@/domain/errors";
 import { bankListQuerySchema } from "@/schemas/bank";
 import type { Prisma } from "@/generated/prisma/client";
@@ -160,9 +161,26 @@ export interface BankPage {
   counts: Record<BankTab, number>;
 }
 
-/** Eine Seite Umsaetze fuer die Oberflaeche (50 je Seite) samt Zuordnungen und Zaehlern je Reiter. */
-export async function listBankPage(orgId: string, tab: BankTab, page: number, direction: BankDirectionFilter = "ALL"): Promise<BankPage> {
-  const directionWhere = direction === "ALL" ? {} : { direction };
+/** Suche der Umsatzliste: Name, IBAN, Verwendungszweck, End-to-End-Referenz; eine reine Zahl trifft auch den Betrag. */
+function bankSearchWhere(q: string): Prisma.BankTransactionWhereInput {
+  const term = q.trim();
+  if (term === "") return {};
+  const cents = /^\d[\d.]*(,\d{1,2})?$|^\d+\.\d{2}$/.test(term) ? parseDecimalInput(term, 2) : null;
+  return {
+    OR: [
+      { counterpartyName: ciContains(term) },
+      { counterpartyIban: ciContains(term.replace(/\s/g, "")) },
+      { remittance: ciContains(term) },
+      { endToEndId: ciContains(term) },
+      // Betraege sind 32-Bit-Ganzzahlen; groessere Zahlen (Kontonummern) nur als Text suchen.
+      ...(cents !== null && cents <= 2_147_483_647 ? [{ amountCents: cents }] : []),
+    ],
+  };
+}
+
+/** Eine Seite Umsaetze fuer die Oberflaeche (50 je Seite) samt Zuordnungen und Zaehlern je Reiter (Zaehler mit Suche und Richtung). */
+export async function listBankPage(orgId: string, tab: BankTab, page: number, direction: BankDirectionFilter = "ALL", q = ""): Promise<BankPage> {
+  const directionWhere: Prisma.BankTransactionWhereInput = { ...(direction === "ALL" ? {} : { direction }), ...bankSearchWhere(q) };
   const grouped = await dbInternal.bankTransaction.groupBy({ by: ["status"], where: { orgId, ...directionWhere }, _count: { _all: true } });
   const byStatus = new Map(grouped.map((g) => [g.status, g._count._all]));
   const counts = Object.fromEntries(BANK_TABS.map((t) => [t, TAB_STATUSES[t].reduce((s, st) => s + (byStatus.get(st) ?? 0), 0)])) as Record<BankTab, number>;

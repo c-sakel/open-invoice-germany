@@ -5,7 +5,7 @@
  * "naechste Stufe faellig ab" auf der Uebersicht exakt dem entspricht, was
  * `createDunning` tatsaechlich anwenden wuerde.
  */
-import { dbInternal } from "@/lib/db";
+import { ciContains, dbInternal } from "@/lib/db";
 import { openAmountCents as computeOpenAmountCents } from "@/domain/invoice/amounts";
 import { dunningScheduleFor, reachedStageIds, type StageLike } from "@/domain/dunning/schedule";
 import { loadDunningSettings } from "@/domain/dunning/settings";
@@ -17,6 +17,8 @@ import { utcDateOnly } from "@/lib/date-only";
 export interface DunningOverviewFilter {
   customerId?: string;
   state?: "ACTIVE" | "PAUSED" | "STOPPED";
+  /** Suche in Rechnungsnummer, Kundenname und Kundennummer. */
+  q?: string;
   /** Filtert auf die AKTUELLE Mahnstufe (order der letzten erstellten Mahnung); Rechnungen
    *  ohne bisherige Mahnung (currentStage === null) matchen nie. */
   stageOrder?: number;
@@ -98,6 +100,9 @@ export async function loadDunningOverview(orgId: string, now: Date = new Date(),
       OR: [{ dueDate: { lte: now } }, { dueDate: null, issueDate: { lte: now } }],
       ...(filter.customerId ? { customerId: filter.customerId } : {}),
       ...(filter.state ? { dunningState: filter.state } : {}),
+      ...(filter.q
+        ? { AND: [{ OR: [{ number: ciContains(filter.q) }, { customer: { name: ciContains(filter.q) } }, { customer: { customerNumber: ciContains(filter.q) } }] }] }
+        : {}),
     },
     select: {
       id: true,

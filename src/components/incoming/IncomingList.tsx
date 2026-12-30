@@ -1,5 +1,7 @@
 import Link from "next/link";
 import type { serializeIncomingHeader } from "@/api/serializers/incoming";
+import { listHref } from "@/lib/list-query";
+import { LIST_SEARCH_MAX } from "@/schemas/list-search";
 import {
   INCOMING_TABS,
   TAB_LABELS,
@@ -38,16 +40,29 @@ interface Props {
   today: string;
   /** Namen zugeordneter Kontakte je Kontakt-Id. */
   contactNames?: Record<string, string>;
+  /** Suchtext ("" = keine Suche). */
+  q?: string;
+  /** Nur Belege dieses Lieferanten (Kontakt). */
+  contact?: { id: string; name: string } | null;
 }
 
-function href(tab: IncomingTab, pruefung: ValidationFilter | null, belegtyp: DocTypeValue | null, page?: number): string {
-  const q = new URLSearchParams();
-  if (tab !== "ALL") q.set("tab", tab);
-  if (pruefung) q.set("pruefung", pruefung);
-  if (belegtyp) q.set("belegtyp", belegtyp);
-  if (page && page > 1) q.set("page", String(page));
-  const s = q.toString();
-  return s === "" ? "/eingang" : `/eingang?${s}`;
+interface Filters {
+  tab: IncomingTab;
+  pruefung: ValidationFilter | null;
+  belegtyp: DocTypeValue | null;
+  q: string;
+  contactId: string | undefined;
+}
+
+function href(f: Filters, page?: number): string {
+  return listHref("/eingang", {
+    tab: f.tab === "ALL" ? undefined : f.tab,
+    pruefung: f.pruefung ?? undefined,
+    belegtyp: f.belegtyp ?? undefined,
+    q: f.q,
+    kontakt: f.contactId,
+    page: page && page > 1 ? String(page) : undefined,
+  });
 }
 
 /** Lieferant der Zeile: Datei, sonst Kopfdaten von Hand (gekennzeichnet), sonst zugeordneter Kontakt. */
@@ -59,14 +74,16 @@ export function supplierOf(r: IncomingRowView, contactNames: Record<string, stri
 }
 
 /** Liste der Belege mit Reitern nach Bearbeitungsstatus und Filter nach Prüfstatus. Texte aus Dateien erscheinen nur als Text. */
-export function IncomingList({ rows, tab, counts, validationCounts, pruefung, belegtyp = null, page, pageCount, today, contactNames }: Props) {
+export function IncomingList({ rows, tab, counts, validationCounts, pruefung, belegtyp = null, page, pageCount, today, contactNames, q = "", contact = null }: Props) {
+  const filters: Filters = { tab, pruefung, belegtyp, q, contactId: contact?.id };
+  const filtered = q !== "" || contact !== null || pruefung !== null || belegtyp !== null;
   return (
     <div className="space-y-4">
       <nav aria-label="Bearbeitungsstatus" className="flex flex-wrap gap-2 text-sm">
         {INCOMING_TABS.map((t) => (
           <Link
             key={t}
-            href={href(t, pruefung, belegtyp)}
+            href={href({ ...filters, tab: t })}
             aria-current={t === tab ? "page" : undefined}
             className={`rounded-md border px-3 py-1 ${t === tab ? "border-pen bg-pen/10 font-medium text-ink" : "border-rule text-ink-soft hover:bg-paper"}`}
           >
@@ -77,6 +94,17 @@ export function IncomingList({ rows, tab, counts, validationCounts, pruefung, be
 
       <form method="get" action="/eingang" className="flex flex-wrap items-center gap-2 text-sm">
         {tab !== "ALL" ? <input type="hidden" name="tab" value={tab} /> : null}
+        {contact ? <input type="hidden" name="kontakt" value={contact.id} /> : null}
+        <input
+          key={q}
+          type="search"
+          name="q"
+          defaultValue={q}
+          maxLength={LIST_SEARCH_MAX}
+          aria-label="Suche"
+          placeholder="Suche nach Lieferant, Nummer, Dateiname…"
+          className="w-full max-w-sm rounded-md border border-rule-strong px-3 py-2 text-sm focus:border-pen sm:w-80"
+        />
         <label className="flex items-center gap-2">
           <span className="text-ink-soft">Prüfung</span>
           <select name="pruefung" defaultValue={pruefung ?? ""} className="rounded-md border border-rule-strong bg-sheet px-2 py-1.5 text-sm">
@@ -100,9 +128,20 @@ export function IncomingList({ rows, tab, counts, validationCounts, pruefung, be
           </select>
         </label>
         <button type="submit" className="rounded-md border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-paper">
-          Filtern
+          Suchen
         </button>
+        {filtered ? (
+          <Link href={href({ tab, pruefung: null, belegtyp: null, q: "", contactId: undefined })} className="text-ink-muted hover:text-ink">
+            Filter zurücksetzen
+          </Link>
+        ) : null}
       </form>
+
+      {contact ? (
+        <p className="text-sm text-ink-soft">
+          Nur Belege des Lieferanten <span className="font-medium text-ink">{contact.name}</span>.
+        </p>
+      ) : null}
 
       {rows.length === 0 ? (
         <p className="rounded-md border border-rule bg-paper px-3 py-6 text-center text-sm text-ink-muted">Keine Belege in dieser Ansicht.</p>
@@ -150,11 +189,11 @@ export function IncomingList({ rows, tab, counts, validationCounts, pruefung, be
 
       {pageCount > 1 && (
         <nav aria-label="Seiten" className="flex items-center justify-between text-sm">
-          {page > 1 ? <Link href={href(tab, pruefung, belegtyp, page - 1)} className="underline">← Vorherige</Link> : <span />}
+          {page > 1 ? <Link href={href(filters, page - 1)} className="underline">← Vorherige</Link> : <span />}
           <span className="text-ink-muted">
             Seite {page} von {pageCount}
           </span>
-          {page < pageCount ? <Link href={href(tab, pruefung, belegtyp, page + 1)} className="underline">Nächste →</Link> : <span />}
+          {page < pageCount ? <Link href={href(filters, page + 1)} className="underline">Nächste →</Link> : <span />}
         </nav>
       )}
     </div>

@@ -6,7 +6,10 @@
  */
 import { describe, it, expect, beforeAll } from "vitest";
 import { dbInternal } from "@/lib/db";
-import { runCleanupJob, WEBHOOK_DELIVERY_RETENTION_MS, API_IDEMPOTENCY_RETENTION_MS } from "@/domain/scheduler/cleanup";
+import { promises as fs } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { removeStaleTempDirs, runCleanupJob, WEBHOOK_DELIVERY_RETENTION_MS, API_IDEMPOTENCY_RETENTION_MS } from "@/domain/scheduler/cleanup";
 import { runScheduledJobs } from "@/domain/scheduler/runner";
 
 const NOW = new Date("2078-01-15T10:00:00.000Z");
@@ -87,5 +90,24 @@ describe("runCleanupJob", () => {
     const results = await runScheduledJobs({ trigger: "MANUAL", now: NOW, jobs: ["cleanup"] });
     expect(results.map((r) => r.job)).toEqual(["cleanup"]);
     expect(results[0].ok).toBe(true);
+  });
+});
+
+describe("removeStaleTempDirs", () => {
+  it("loescht nur eigene Arbeitsverzeichnisse, die aelter als 24 h sind", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "oig-cleanup-test-"));
+    try {
+      const old = new Date(Date.now() - 25 * 60 * 60 * 1000);
+      for (const name of ["oig-audit-export-alt", "oig-validate-neu", "fremd-alt"]) {
+        await fs.mkdir(path.join(root, name));
+        await fs.writeFile(path.join(root, name, "x"), "x");
+        if (name.endsWith("alt")) await fs.utimes(path.join(root, name), old, old);
+      }
+      expect(await removeStaleTempDirs(root)).toBe(1);
+      expect((await fs.readdir(root)).sort()).toEqual(["fremd-alt", "oig-validate-neu"]);
+      expect(await removeStaleTempDirs(path.join(root, "fehlt"))).toBe(0);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
   });
 });

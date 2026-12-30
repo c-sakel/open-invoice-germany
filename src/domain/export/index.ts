@@ -11,6 +11,10 @@ import { berlinDateKey } from "@/lib/berlin-time";
 import { listInvoiceIds } from "@/domain/invoice/list";
 import { listQuoteIds, listDeliveryNoteIds } from "@/domain/document/list";
 import { listIdsFromPageQuery, type NeighborKind } from "@/domain/document/neighbors";
+import { customerListWhere } from "@/domain/customer/list";
+import { productListWhere } from "@/domain/product/list";
+import { customerListPageSchema } from "@/schemas/customer-list";
+import { productListPageSchema } from "@/schemas/product-list";
 import { contactsCsv, productsCsv } from "./masterdata-csv";
 import { deliveryNotesCsv, invoicesCsv, quotesCsv } from "./documents-csv";
 import { ExportTooLargeError } from "./errors";
@@ -94,12 +98,15 @@ export async function exportFromPageQuery(
   const now = opts.now ?? new Date();
   const filename = exportFilename(resource, now);
 
-  if (resource === "contacts" || resource === "products") {
-    const q = params.get("q");
-    const filter: Record<string, unknown> = q ? { search: q } : {};
-    if (params.get("archiviert") === "1") filter.includeArchived = true;
-    if (resource === "contacts") return { ...(await contactsCsv(orgId, filter)), filename };
-    return { ...(await productsCsv(orgId, filter)), filename };
+  // Dieselbe Bedingung wie die Listenseite (ungueltige Werte: ZodError -> 400); `offset` zaehlt nicht.
+  const pageQuery = { q: params.get("q") ?? undefined, archiviert: params.get("archiviert") === "1" ? "1" : undefined };
+  if (resource === "contacts") {
+    const f = customerListPageSchema.parse({ ...pageQuery, rolle: params.get("rolle") || undefined });
+    return { ...(await contactsCsv(orgId, {}, { where: customerListWhere(orgId, f.q, f.archiviert === "1"), role: f.rolle })), filename };
+  }
+  if (resource === "products") {
+    const f = productListPageSchema.parse(pageQuery);
+    return { ...(await productsCsv(orgId, {}, { where: productListWhere(orgId, f.q, f.archiviert === "1") })), filename };
   }
 
   const kind: NeighborKind = resource === "invoices" ? "INVOICE" : resource === "documents" ? "QUOTE" : "DELIVERY_NOTE";

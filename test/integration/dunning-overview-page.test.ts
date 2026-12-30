@@ -69,4 +69,14 @@ describe("loadDunningOverview seitenweise", () => {
     const o = await loadDunningOverview(org.orgId, NOW, { limit: DUNNING_ALL_ROWS });
     expect(o.rows).toHaveLength(COUNT);
   });
+
+  it("Suche nach Rechnungsnummer und Kunde", async () => {
+    const all = await loadDunningOverview(org.orgId, NOW, { limit: DUNNING_ALL_ROWS });
+    const row = all.rows[0]!;
+    const hit = await loadDunningOverview(org.orgId, NOW, { q: row.number! });
+    expect(hit.rows.map((r) => r.invoiceId)).toContain(row.invoiceId);
+    expect(hit.total).toBeLessThan(COUNT);
+    expect((await loadDunningOverview(org.orgId, NOW, { q: row.customerName.toLowerCase() })).total).toBe(all.rows.filter((r) => r.customerName === row.customerName).length);
+    expect((await loadDunningOverview(org.orgId, NOW, { q: "gibtsnicht" })).total).toBe(0);
+  });
 });

@@ -97,6 +97,11 @@ export function IncomingSupplier({ id, editable, contact, suggestions }: Props) 
       ) : (
         <p className="text-ink-soft">Noch keinem Kontakt zugeordnet.</p>
       )}
+      {!contact || editable ? (
+        <p className="text-xs text-ink-muted">
+          Kunden und Lieferanten stehen in einer gemeinsamen Liste (Menü „Kunden“). Ein Kontakt kann beides zugleich sein: Ist der Lieferant dort schon als Kunde angelegt, ordnen Sie ihn zu, statt ihn neu anzulegen.
+        </p>
+      ) : null}
       {!editable ? <p className="text-xs text-ink-muted">Die Zuordnung ist gesperrt — zuerst zurücksetzen.</p> : null}
 
       {editable && !contact ? (
@@ -122,7 +127,7 @@ export function IncomingSupplier({ id, editable, contact, suggestions }: Props) 
           ) : null}
 
           <div className="space-y-2">
-            <p className="font-medium text-ink-soft">Kontakt suchen</p>
+            <p className="font-medium text-ink-soft">Vorhandenen Kontakt suchen</p>
             <CustomerPicker label="Kontakt suchen" value={pick} onChange={(ctx) => setPick(ctx?.customer.id ?? "")} disabled={busy} />
             <div className="flex flex-wrap gap-2">
               <Button variant="primary" disabled={busy || pick === ""} onClick={() => void assign(pick)}>
@@ -132,6 +137,7 @@ export function IncomingSupplier({ id, editable, contact, suggestions }: Props) 
                 Als Kontakt anlegen
               </Button>
             </div>
+            <p className="text-xs text-ink-muted">„Als Kontakt anlegen“ übernimmt Name und Anschrift aus dem Beleg und vergibt die nächste Kundennummer.</p>
           </div>
 
           {form ? (

@@ -45,9 +45,10 @@ export interface BankAccountingUi {
   direction: BankDirectionKey;
 }
 
-function hrefFor(tab: string, direction: BankDirectionKey, page?: number): string {
+function hrefFor(tab: string, direction: BankDirectionKey, search: string, page?: number): string {
   const q = new URLSearchParams({ tab });
   if (direction !== "ALL") q.set("dir", direction);
+  if (search) q.set("q", search);
   if (page !== undefined && page > 1) q.set("page", String(page));
   return `/bankabgleich?${q.toString()}`;
 }
@@ -292,6 +293,7 @@ export function BankTransactionTable({
   page,
   pageCount,
   accounting = null,
+  q = "",
 }: {
   rows: BankRowView[];
   tab: BankTabKey;
@@ -299,6 +301,8 @@ export function BankTransactionTable({
   page: number;
   pageCount: number;
   accounting?: BankAccountingUi | null;
+  /** Suchtext der Seite ("" = keine Suche), bleibt in den Reiter- und Seitenlinks. */
+  q?: string;
 }) {
   const direction: BankDirectionKey = accounting?.direction ?? "ALL";
   const router = useRouter();
@@ -342,7 +346,7 @@ export function BankTransactionTable({
           {(Object.keys(BANK_DIRECTION_LABELS) as BankDirectionKey[]).map((d) => (
             <Link
               key={d}
-              href={hrefFor(tab, d)}
+              href={hrefFor(tab, d, q)}
               aria-current={d === direction ? "page" : undefined}
               className={`rounded-md border px-3 py-1 ${d === direction ? "border-pen bg-pen/10 font-medium text-ink" : "border-rule text-ink-soft hover:bg-paper"}`}
             >
@@ -355,7 +359,7 @@ export function BankTransactionTable({
         {(Object.keys(BANK_TAB_LABELS) as BankTabKey[]).map((t) => (
           <Link
             key={t}
-            href={hrefFor(t, direction)}
+            href={hrefFor(t, direction, q)}
             aria-current={t === tab ? "page" : undefined}
             className={`rounded-md border px-3 py-1 ${t === tab ? "border-pen bg-pen/10 font-medium text-ink" : "border-rule text-ink-soft hover:bg-paper"}`}
           >
@@ -403,11 +407,11 @@ export function BankTransactionTable({
 
       {pageCount > 1 && (
         <nav aria-label="Seiten" className="flex items-center justify-between text-sm">
-          {page > 1 ? <Link href={hrefFor(tab, direction, page - 1)} className="underline">← Vorherige</Link> : <span />}
+          {page > 1 ? <Link href={hrefFor(tab, direction, q, page - 1)} className="underline">← Vorherige</Link> : <span />}
           <span className="text-ink-muted">
             Seite {page} von {pageCount}
           </span>
-          {page < pageCount ? <Link href={hrefFor(tab, direction, page + 1)} className="underline">Nächste →</Link> : <span />}
+          {page < pageCount ? <Link href={hrefFor(tab, direction, q, page + 1)} className="underline">Nächste →</Link> : <span />}
         </nav>
       )}
     </div>
