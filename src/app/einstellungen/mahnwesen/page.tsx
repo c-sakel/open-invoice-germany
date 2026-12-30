@@ -2,7 +2,7 @@ import { getActiveOrg } from "@/lib/org";
 import { SettingsTabs } from "@/components/SettingsTabs";
 import { listDunningStages } from "@/domain/dunning/stages";
 import { loadDunningSettings } from "@/domain/dunning/settings";
-import { listBaseRates, missingBaseRateHalfYear, rateForDate } from "@/domain/dunning/base-rate";
+import { listBaseRates, missingBaseRateHalfYear, publishedBaseRateHint, rateForDate } from "@/domain/dunning/base-rate";
 import { DunningStagesEditor } from "@/components/dunning/DunningStagesEditor";
 import { DunningSettingsForm } from "@/components/dunning/DunningSettingsForm";
 import { BaseRateTable } from "@/components/dunning/BaseRateTable";
@@ -32,6 +32,7 @@ export default async function DunningSettingsPage() {
           <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
             Für das {missing.label} ist kein Basiszinssatz hinterlegt.
             {lastRatePercent ? ` Bis zur Eingabe wird mit dem letzten Satz (${lastRatePercent} %) gerechnet.` : ""}
+            {publishedBaseRateHint(missing.validFrom)}
           </p>
         )}
         <BaseRateTable initial={baseRates.map((r) => ({ id: r.id, validFrom: r.validFrom.toISOString().slice(0, 10), rateBp: r.rateBp, source: r.source }))} />

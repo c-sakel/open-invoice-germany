@@ -7,6 +7,8 @@
  *   Vordruck Anlage EÜR = PDF-Seiten 3–6, Anlage AVEÜR = PDF-Seiten 7–10, Anleitung zur Anlage EÜR = PDF-Seiten 14–27.
  * - USt 1 A / USt 1 H 2026: PDF des BMF-Schreibens heruntergeladen, SHA-256 geprüft, jede Zeile in report/vat/ustva-2026.ts gegen
  *   den Text geprüft. USt 1 A = PDF-Seiten 4–6, USt 1 H = PDF-Seite 7, Anleitung USt 1 E = PDF-Seiten 8–15, USt 5 E = PDF-Seite 16.
+ * - USt 1 A / USt 1 H 2027 (2026-12-30): nur das Schreiben (Wiedergabe) und die ELSTER-Anleitung gelesen, der Vordruck selbst
+ *   nicht; Umfang der Prüfung in report/vat/ustva-2027.ts, Zeilen dort verified = false.
  * - ZM-Import: HTML-Quelltext der Hilfeseite „Import von Meldelisten zur Zusammenfassenden Meldung“ geladen; Kopfzeilen und
  *   Spaltenbezeichnungen aus dem Beispiel (Element `pre`) nach Entfernen der HTML-Auszeichnung übernommen.
  * - Gesetzestexte von gesetze-im-internet.de geladen und die verwendeten Werte am Wortlaut geprüft.
@@ -34,6 +36,32 @@ export const FORM_SOURCES = {
     formVersion: "Dezember 2025",
     guideVersion: null,
     retrieved: "2026-11-30",
+  },
+  USTVA_2027: {
+    title: "Muster der Vordrucke im Umsatzsteuer-Voranmeldungs- und -Vorauszahlungsverfahren 2027 (USt 1 A, USt 1 H, USt 1 E, USt 5 E)",
+    issuer: "Bundesministerium der Finanzen",
+    /** Wiedergabe bei DATEV; andere Wiedergaben nennen III C 3 - S 7344/00040/009/031. Am Original zu klären. */
+    reference: "III C 3 - S 7344/00039/008/033",
+    /** Datum des Schreibens; veröffentlicht am 22.12.2026. */
+    date: "2026-12-18",
+    url: "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2026-12-22-vordruckmuster-USt-voranmeldung-2027.pdf?__blob=publicationFile",
+    /** null: PDF nicht abrufbar; Inhalt des Schreibens nach der Wiedergabe unter readVia gelesen. */
+    sha256: null,
+    readVia: "https://www.datev.de/web/de/berufsgruppenuebergreifend/nachrichten/ndsr/steuern/Muster-Vordrucke-Umsatzsteuer-Voranmeldungs-und-Vorauszahlungsverfahren-2027",
+    formVersion: null,
+    guideVersion: null,
+    retrieved: "2026-12-30",
+  },
+  USTVA_GUIDE_2027: {
+    title: "Mein ELSTER Hilfe: Anleitung zur UStVA (Umsatzsteuer-Voranmeldung) 2027",
+    issuer: "ELSTER",
+    reference: null,
+    date: null,
+    url: "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ustva_2027",
+    sha256: null,
+    formVersion: null,
+    guideVersion: null,
+    retrieved: "2026-12-30",
   },
   ZM_IMPORT_HELP: {
     title: "Mein ELSTER Hilfe: Import von Meldelisten zur Zusammenfassenden Meldung",

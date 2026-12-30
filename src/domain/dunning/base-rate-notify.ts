@@ -5,7 +5,7 @@
  */
 import { dbInternal } from "@/lib/db";
 import { createNotification } from "@/domain/notifications/create";
-import { loadBaseRates, missingBaseRateHalfYear, rateForDate } from "@/domain/dunning/base-rate";
+import { loadBaseRates, missingBaseRateHalfYear, publishedBaseRateHint, rateForDate } from "@/domain/dunning/base-rate";
 
 /** Legt hoechstens eine neue Benachrichtigung je Halbjahr an; liefert die Anzahl neu angelegter Eintraege. */
 export async function checkBaseRateNotifications(orgId: string, now: Date): Promise<number> {
@@ -21,7 +21,7 @@ export async function checkBaseRateNotifications(orgId: string, now: Date): Prom
     orgId,
     type: "BASE_RATE_MISSING",
     title: `Basiszinssatz für ${missing.label} fehlt`,
-    body: `Bis zur Eingabe wird mit dem letzten Satz (${(last.rateBp / 100).toFixed(2).replace(".", ",")} %) gerechnet. Bitte den neuen Satz unter Einstellungen → Mahnwesen eintragen.`,
+    body: `Bis zur Eingabe wird mit dem letzten Satz (${(last.rateBp / 100).toFixed(2).replace(".", ",")} %) gerechnet.${publishedBaseRateHint(missing.validFrom)} Bitte den neuen Satz unter Einstellungen → Mahnwesen eintragen.`,
     link: "/einstellungen/mahnwesen",
     dedupeKey: `BASE_RATE_MISSING:${missing.validFrom.getUTCFullYear()}-H${half}`,
     at: now,

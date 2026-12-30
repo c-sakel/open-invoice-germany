@@ -7,7 +7,8 @@
  * - Kopf: fester Text „Vorerfassung, verbindlich ist die Buchführung der Kanzlei“, bei PARTIAL zusätzlich
  *   „unvollständig, nicht zur Abgabe“; `complete` = kein Klärposten ≠ 0 (D2 f). Rundung: Cent (Vordruck Anlage EÜR:
  *   Spalten EUR und Ct), keine Rundung.
- * - Formularjahr: Parameter (Standard = Berichtsjahr). Ausdrücklich angefragtes Formularjahr ohne Tabelle →
+ * - Formularjahr: Parameter (Standard = Berichtsjahr; ist dessen Vordruck noch nicht veröffentlicht, die letzte bekannte
+ *   Fassung mit Hinweis FORM_YEAR_PENDING). Ausdrücklich angefragtes Formularjahr ohne Tabelle →
  *   FORM_YEAR_MISSING; ohne Anfrage und ohne Tabelle → Schlüsselansicht (Werte je EÜR-Schlüssel) mit Hinweis.
  * - 10-Tage-Regel: nur bestätigte Zuordnungen wirken (D10); offene Vorschläge als Hinweis.
  * - Summen nur in JavaScript (Rechenkern exakt, BigInt-Pfad bei großen Werten), nie in der Datenbank.
@@ -20,7 +21,7 @@ import { berlinMidnight, berlinParts } from "@/lib/berlin-time";
 import { AccountingError } from "../../errors";
 import { valuesSha256 } from "../canonical";
 import { reportHeaderTexts, REPORT_TX_OPTIONS } from "../common";
-import { formSet } from "../forms";
+import { defaultEuerFormYear, euerFormPendingText, euerForms, type EuerFormSet } from "../forms";
 import type { EuerColumn, EuerFormLine } from "../forms/types";
 import { computeEuer, summarizeEuerYear, type EuerEffect, type EuerEffectSource, type EuerJournalEntry, type EuerTotal } from "./compute";
 import { sumCents } from "./distribute";
@@ -31,6 +32,7 @@ import { isoDayBerlin, tenDayCandidatesWithinTx, yearDecisionMap } from "./ten-d
 export const EUER_NOTICE_CODES = [
   "FORM_YEAR_MISSING",
   "FORM_YEAR_DIFFERS",
+  "FORM_YEAR_PENDING",
   "GWG_YEAR",
   "TEN_DAY_OPEN",
   "PERIOD_BEFORE_START",
@@ -39,8 +41,8 @@ export const EUER_NOTICE_CODES = [
 ] as const;
 export type EuerNoticeCode = (typeof EUER_NOTICE_CODES)[number];
 
-/** Feste Hinweistexte (keine Beträge, Namen oder Nummern). */
-export const EUER_NOTICE_TEXT: Readonly<Record<EuerNoticeCode, string>> = {
+/** Feste Hinweistexte (keine Beträge, Namen oder Nummern); FORM_YEAR_PENDING nennt die Jahre (`euerFormPendingText`). */
+export const EUER_NOTICE_TEXT: Readonly<Record<Exclude<EuerNoticeCode, "FORM_YEAR_PENDING">, string>> = {
   FORM_YEAR_MISSING: "Für das Berichtsjahr liegt keine Formulartabelle der Anlage EÜR vor; Werte nur je EÜR-Schlüssel.",
   FORM_YEAR_DIFFERS: "Die Werte sind nach der Formulartabelle eines anderen Jahres zugeordnet; Zeilen vor der Übernahme prüfen.",
   GWG_YEAR:
@@ -146,7 +148,7 @@ export interface EuerReport {
 
 export interface EuerReportOptions {
   year: number;
-  /** Formularjahr; ohne Angabe das Berichtsjahr. */
+  /** Formularjahr; ohne Angabe das Berichtsjahr bzw. die letzte bekannte Fassung (`defaultEuerFormYear`). */
   formYear?: number;
   now: Date;
 }
@@ -216,7 +218,7 @@ function breakdownOf(effects: readonly EuerEffect[], bc: BreakdownContext): Euer
     .map((x) => x.item);
 }
 
-function reportLine(t: EuerTotal, forms: ReturnType<typeof formSet>, breakdown: EuerBreakdownItem[]): EuerReportLine | null {
+function reportLine(t: EuerTotal, forms: EuerFormSet | null, breakdown: EuerBreakdownItem[]): EuerReportLine | null {
   const target = t.target;
   if (target.kind === "LINE") {
     const fl = forms?.euer.line(target.line) ?? null;
@@ -290,9 +292,9 @@ export async function euerReportWithinTx(tx: Prisma.TransactionClient, orgId: st
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new AccountingError("VALIDATION");
   const { year } = parsed.data;
   const requested = parsed.data.formYear;
-  if (requested !== undefined && formSet(requested) === null) throw new AccountingError("FORM_YEAR_MISSING");
-  const formYear = requested ?? year;
-  const forms = formSet(formYear);
+  if (requested !== undefined && euerForms(requested) === null) throw new AccountingError("FORM_YEAR_MISSING");
+  const formYear = requested ?? defaultEuerFormYear(year);
+  const forms = euerForms(formYear);
 
   const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true, setupCompletedAt: true, bookkeepingStart: true } });
   if (!settings || settings.setupCompletedAt === null) throw new AccountingError("NOT_SET_UP");
@@ -341,10 +343,12 @@ export async function euerReportWithinTx(tx: Prisma.TransactionClient, orgId: st
   };
 
   const notices: EuerNotice[] = [];
-  const notice = (code: EuerNoticeCode): void => {
+  const notice = (code: keyof typeof EUER_NOTICE_TEXT): void => {
     notices.push({ code, text: EUER_NOTICE_TEXT[code] });
   };
+  const pending = euerFormPendingText(year, formYear);
   if (forms === null) notice("FORM_YEAR_MISSING");
+  else if (pending !== null) notices.push({ code: "FORM_YEAR_PENDING", text: pending });
   else if (formYear !== year) notice("FORM_YEAR_DIFFERS");
   if (clarifications.some((c) => c.code === "GWG_YEAR_MISMATCH")) notice("GWG_YEAR");
   const candidates = await tenDayCandidatesWithinTx(tx, orgId, year, data, comp.effects);

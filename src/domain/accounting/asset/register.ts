@@ -7,7 +7,7 @@
  *   Jahres (gebucht, daneben die geplante), Abgang (Restbuchwert) und Buchwert am Ende. Stornierte Güter zählen in keinem Jahr
  *   (Storno = Korrektur, das Gut hat so nie bestanden), abgegangene nach dem Abgangsjahr nicht mehr. Sammelposten: der Abgang mindert den Pool nicht
  *   (§ 6 Abs. 2a S. 3 EStG), das Gut bleibt fünf Jahre im Verzeichnis.
- * - AVEÜR (Formularjahr, Standard = Berichtsjahr; fehlt die Tabelle -> `formYearMissing`, keine Zeilen): Gruppenzeilen aus den
+ * - AVEÜR (Formularjahr, Standard = Berichtsjahr, vor Veröffentlichung des Vordrucks die letzte bekannte Fassung mit `formNote`; fehlt die Tabelle -> `formYearMissing`, keine Zeilen): Gruppenzeilen aus den
  *   linear abgeschriebenen Gütern einschließlich Altbestand (ohne GWG, ohne Sammelposten; Sonderabschreibung § 7g immer 0),
  *   Sammelpostenzeilen nach Alter des Postens (Bildung im Berichtsjahr = Zeilen „aus <Formularjahr>“, ein Jahr älter = Zeilen
  *   „aus <Formularjahr − 1>“ usw.), Summenzeilen.
@@ -20,7 +20,7 @@ import { berlinDateKey, berlinYear, berlinYearStart } from "@/lib/berlin-time";
 import { GWG_REGISTER_MIN_CENTS, POOL_YEARS } from "@/domain/accounting/constants";
 import { type AssetGroup, type AssetMethod, type AssetSource, type DisposalKind } from "@/schemas/accounting-report";
 import type { AveuerLineKind } from "../report/forms/types";
-import { formSet } from "../report/forms";
+import { defaultEuerFormYear, euerFormPendingText, euerForms } from "../report/forms";
 import { AccountingError } from "../errors";
 import { assetBasis, plannedYears } from "../posting/asset";
 import { aveurGroupTotals, type AssetEventFact, type AveurRow, type AveurTotals } from "./schedule";
@@ -98,6 +98,8 @@ export interface AssetRegister {
   year: number;
   formYear: number;
   formYearMissing: boolean;
+  /** Hinweis, wenn der Vordruck des Berichtsjahres noch nicht veröffentlicht ist (Zeilen der letzten Fassung), sonst null. */
+  formNote: string | null;
   assets: RegisterRow[];
   groups: AveurTotals;
   pools: PoolSummary[];
@@ -250,7 +252,7 @@ function poolValue(kind: AveuerLineKind, s: PoolSummary | undefined): number | n
 
 /** Werte der AVEÜR-Zeilen eines Formularjahres (rein). */
 export function aveuerValues(formYear: number, year: number, rows: readonly RegisterRow[], groups: AveurTotals): AveuerValueLine[] | null {
-  const form = formSet(formYear);
+  const form = euerForms(formYear);
   if (form === null) return null;
   const cost: Record<AssetGroup, number> = { INTANGIBLE: 0, VEHICLE: 0, OFFICE: 0, OTHER: 0 };
   for (const r of rows) if (r.method === "LINEAR" && r.hint === null) cost[r.group] += r.costCents;
@@ -283,7 +285,7 @@ export interface RegisterOptions {
 
 export async function assetRegister(orgId: string, year: number, options: RegisterOptions = {}): Promise<AssetRegister> {
   const y = checkedYear(year, "year");
-  const formYear = checkedYear(options.formYear ?? y, "formYear");
+  const formYear = checkedYear(options.formYear ?? defaultEuerFormYear(y), "formYear");
   const from = berlinYearStart(y);
   const to = berlinYearStart(y + 1);
 
@@ -334,6 +336,6 @@ export async function assetRegister(orgId: string, year: number, options: Regist
     }
     gwg.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.assetNumber ?? 0) - (b.assetNumber ?? 0)));
 
-    return { year: y, formYear, formYearMissing: aveuer === null, assets: rows, groups, pools: poolSummaries(rows), aveuer, gwg };
+    return { year: y, formYear, formYearMissing: aveuer === null, formNote: euerFormPendingText(y, formYear), assets: rows, groups, pools: poolSummaries(rows), aveuer, gwg };
   });
 }

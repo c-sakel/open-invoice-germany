@@ -63,6 +63,7 @@ export function euerCsv(report: EuerReport): string {
   rows.push(euerRow({ satzart: "KOPF", bezeichnung: report.header.disclaimer }));
   if (report.header.partialWarning !== null) rows.push(euerRow({ satzart: "KOPF", bezeichnung: report.header.partialWarning }));
   rows.push(euerRow({ satzart: "KOPF", bezeichnung: `Berichtsjahr ${report.year}, Formularjahr ${report.formYear}${report.formAvailable ? "" : " (Formulartabelle fehlt, Werte je EÜR-Schlüssel)"}` }));
+  for (const n of report.notices) if (n.code === "FORM_YEAR_PENDING") rows.push(euerRow({ satzart: "KOPF", bezeichnung: n.text }));
   rows.push(euerRow({ satzart: "KOPF", bezeichnung: report.header.rounding.note, hinweis: report.header.rounding.verified ? null : "Rundung nicht amtlich belegt" }));
   rows.push(euerRow({ satzart: "KOPF", bezeichnung: report.complete ? "vollständig" : "unvollständig, Klärposten offen" }));
   rows.push(euerRow({ satzart: "KOPF", bezeichnung: EUER_CSV_BREAKDOWN_NOTE }));
@@ -153,6 +154,7 @@ export function vatReturnCsv(report: VatReturnReport): string {
       bezeichnung: `Voranmeldungszeitraum ${isoDayDe(report.from)} bis ${isoDayDe(report.to)} (${report.vatPeriod === "MONTH" ? "monatlich" : "vierteljährlich"}${report.permanentExtension ? ", Dauerfristverlängerung" : ""}), Versteuerung ${report.taxation === "IST" ? "nach vereinnahmten Entgelten" : "nach vereinbarten Entgelten"}, Formularjahr ${report.formYear}`,
     }),
   );
+  for (const n of report.notices) if (n.code === "FORM_UNVERIFIED") rows.push(vatRow({ satzart: "KOPF", bezeichnung: n.text }));
   rows.push(vatRow({ satzart: "KOPF", bezeichnung: `Fällig am ${isoDayDe(report.due)}: ${report.dueNote}` }));
   rows.push(vatRow({ satzart: "KOPF", bezeichnung: report.rounding.note, hinweis: report.rounding.verified ? null : "Rundung nicht amtlich belegt" }));
   rows.push(vatRow({ satzart: "KOPF", bezeichnung: report.complete ? "vollständig" : "unvollständig, Klärposten offen" }));
@@ -320,7 +322,7 @@ export function aveuerCsv(register: AssetRegister): string {
       col("Gruppe", "text", (r) => r.group),
       col("Sammelposten Jahr (Vordruck)", "int", (r) => r.formPoolYear),
       col("Wert", "cents", (r) => r.valueCents),
-      col("Hinweis", "text", (r) => (r.verified ? null : "Zeilenzuordnung nicht verifiziert")),
+      col("Hinweis", "text", (r) => (r.verified ? register.formNote : "Zeilenzuordnung nicht verifiziert")),
     ],
     lines,
   );
@@ -364,6 +366,7 @@ export function summaryCsv(report: SummaryReport): string {
   if (report.header.partialWarning !== null) rows.push(summaryRow({ satzart: "KOPF", bezeichnung: report.header.partialWarning }));
   rows.push(summaryRow({ satzart: "KOPF", bezeichnung: report.header.note }));
   rows.push(summaryRow({ satzart: "KOPF", bezeichnung: `Jahr ${report.year}, Formularjahr ${report.formYear}${report.previous === null ? ", ohne Vorjahr" : `, Vorjahr ${report.previous.year}`}` }));
+  if (report.header.formNote !== null) rows.push(summaryRow({ satzart: "KOPF", bezeichnung: report.header.formNote }));
   rows.push(summaryRow({ satzart: "KOPF", bezeichnung: report.header.complete ? "vollständig" : "unvollständig, Klärposten offen" }));
   for (const r of report.rows) {
     rows.push(

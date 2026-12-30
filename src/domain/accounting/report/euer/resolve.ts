@@ -3,7 +3,7 @@
  * Fehlt die Formulartabelle des Formularjahres (FORM_YEAR_MISSING), nur der EÜR-Schlüssel.
  *
  * Regeln (Plan 24d D1, D2 f/g, Rulings des Ledgers):
- * - Zuordnung Schlüssel → Zeile ausschließlich über die Formulartabelle (`formSet(formYear).euer.resolve`), nie eine
+ * - Zuordnung Schlüssel → Zeile ausschließlich über die Formulartabelle (`euerForms(formYear).euer.resolve`), nie eine
  *   Standardzeile: nicht eindeutig → LINE_AMBIGUOUS, Erfolgs-/Steuerkonto ohne Schlüssel → EUER_KEY_MISSING.
  * - Privatkonten (Art PRIVATE bzw. Schlüssel NEUTRAL_PRIVAT): Soll = Entnahme (Zeile 107), Haben = Einlage (Zeile 108).
  * - Abzugsfähiger Anteil < 10000 Basispunkte: Diese Spalte gibt es nur in den Zeilen mit eigener Kennzahl dafür
@@ -17,7 +17,7 @@ import { mulDivRoundHalfUp } from "@/lib/money";
 import type { JournalSide, LedgerKind } from "@/schemas/accounting";
 import { EUER_KEYS, type EuerKey } from "../../chart/euer-keys";
 import { taxCodeByValue } from "../../tax-code/codes";
-import type { FormSet } from "../forms";
+import type { EuerFormSet } from "../forms";
 import type { EuerColumn, EuerFormLine } from "../forms/types";
 
 export const EUER_CLARIFICATION_CODES = [
@@ -86,7 +86,7 @@ export interface EuerResolvableLine {
 
 export interface EuerResolveContext {
   /** Formulartabellen des Formularjahres; null = FORM_YEAR_MISSING (nur EÜR-Schlüssel). */
-  forms: FormSet | null;
+  forms: EuerFormSet | null;
   /** Umsatzsteuerlicher Kleinunternehmer (§ 19 Abs. 1 UStG) im Berichtsjahr. */
   smallBusiness: boolean;
   /** Zeile einer Storno-Buchung: mit der Seite des Originals auflösen. */

@@ -1,5 +1,5 @@
 import { getActiveOrg } from "@/lib/org";
-import { FORM_YEARS } from "@/domain/accounting/report/forms";
+import { defaultEuerFormYear, EUER_FORM_YEARS } from "@/domain/accounting/report/forms";
 import { getSummary, type SummaryReport } from "@/domain/accounting/report/summary";
 import { GateNotice, ReportError } from "@/components/accounting/report/GateNotice";
 import { FormYearNav, ReportHeader, YearNav } from "@/components/accounting/report/ReportHeader";
@@ -15,7 +15,8 @@ export default async function SummaryPage({ searchParams }: { searchParams: Prom
   const org = await getActiveOrg();
   const sp = await searchParams;
   const ctx = await loadReportContext(org.id, sp);
-  const formYears = [...new Set([...FORM_YEARS, ctx.formYear ?? ctx.year])].sort((a, b) => a - b);
+  const formYear = ctx.formYear ?? defaultEuerFormYear(ctx.year);
+  const formYears = [...new Set([...EUER_FORM_YEARS, formYear])].sort((a, b) => a - b);
 
   let report: SummaryReport | null = null;
   let error: string | null = null;
@@ -33,7 +34,7 @@ export default async function SummaryPage({ searchParams }: { searchParams: Prom
       <YearNav base={BASE} years={ctx.years} year={ctx.year} />
       {!ctx.enabled && <GateNotice setUp={ctx.setUp} />}
       {error !== null && <ReportError text={error} />}
-      {ctx.enabled && error !== null && <FormYearNav base={BASE} years={formYears} year={ctx.year} formYear={ctx.formYear ?? ctx.year} />}
+      {ctx.enabled && error !== null && <FormYearNav base={BASE} years={formYears} year={ctx.year} formYear={formYear} />}
       {report !== null && (
         <>
           <ReportHeader
@@ -42,7 +43,7 @@ export default async function SummaryPage({ searchParams }: { searchParams: Prom
             partialWarning={report.header.partialWarning}
             meta={`Berichtsjahr ${report.year}, Formularjahr ${report.formYear}`}
             complete={report.header.complete}
-            notices={[]}
+            notices={report.header.formNote === null ? [] : [{ code: "FORM_YEAR_PENDING", text: report.header.formNote }]}
             csvHref={`${BASE}/csv?year=${report.year}${ctx.formYear !== undefined ? `&formYear=${ctx.formYear}` : ""}`}
           >
             <FormYearNav base={BASE} years={formYears} year={report.year} formYear={report.formYear} />

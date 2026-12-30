@@ -79,7 +79,8 @@ export interface UstvaFormLine {
   note?: string;
   verified: boolean;
   source: FormSourceId;
-  page: number;
+  /** null: Seite unbekannt, weil das PDF des Vordrucks nicht vorlag. */
+  page: number | null;
 }
 
 /** Ankreuz-/Kennzeichenzeile des Vordrucks (z. B. „Berichtigte Anmeldung“, Kz 10, Eintrag 1 = Ja). */
@@ -91,5 +92,6 @@ export interface UstvaMarkLine {
   value: 1;
   verified: boolean;
   source: FormSourceId;
-  page: number;
+  /** null: Seite unbekannt, weil das PDF des Vordrucks nicht vorlag. */
+  page: number | null;
 }
