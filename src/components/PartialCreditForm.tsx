@@ -12,6 +12,7 @@ export function PartialCreditForm({
   invoiceId,
   items,
   adjustments,
+  rest,
   remainingCents,
   openCents,
   currency,
@@ -29,6 +30,8 @@ export function PartialCreditForm({
   items: Parameters<typeof creditLineFromItem>[0][];
   /** Belegrabatt und -aufschlag der Rechnung: wirken anteilig auch auf die Gutschrift. */
   adjustments: CreditAdjustments;
+  /** Betraege der Rechnung und bisherige Gutschriften: die Vorschau rechnet damit wie beim Speichern. */
+  rest: NonNullable<Parameters<typeof creditTotals>[2]>;
 }) {
   const router = useRouter();
   // Gutschreiben laesst sich nur, was die Rechnung ausweist: ihre Steuersaetze samt Kategorie.
@@ -50,7 +53,7 @@ export function PartialCreditForm({
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ id: string; number: string; offsetCents: number; refundDueCents: number } | null>(null);
 
-  const totals = creditTotals(lines, adjustments);
+  const totals = creditTotals(lines, adjustments, rest);
 
   function patchLine(i: number, patch: Partial<CreditLineState>) {
     setLines((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));

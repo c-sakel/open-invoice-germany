@@ -25,7 +25,7 @@
  * Gemischte Vorzeichen (mind. ein Bucket > 0 und einer < 0) sind bei einer
  * Anpassung ≠ 0 unzulässig → `PricingError`.
  */
-import { roundHalfUp } from "../money";
+import { mulDivRoundHalfUp, roundHalfUp } from "../money";
 import { PricingError } from "./errors";
 
 /**
@@ -207,14 +207,12 @@ export function applyDocumentAdjustments(
 }
 
 /**
- * Verteilt einen Beleg-Festbetrag (documentDiscountCents/documentChargeCents) proportional
- * zum Verhaeltnis von Teilgutschrift-Positionsnetto zu Original-Positionsnetto (Ruling
- * Fix-Runde 1, Koordinator): `round(amountCents * creditLineTotal / originalLineTotal)`.
- * Ist `originalLineTotal` 0 (z. B. reine 0%-Rechnung), ist das Ergebnis 0 — es gibt keine
- * sinnvolle Bezugsgroesse fuer die Aufteilung. Prozentwerte (…Permille) werden davon NICHT
- * beruehrt und bleiben unveraendert (sie wirken bereits proportional auf die neue Basis).
+ * Anteil eines Festbetrags fuer einen Teil der Quelle, kumulativ gerundet: die Summe ueber alle Teile ergibt exakt den
+ * Betrag (kein Cent-Drift bei 3 x 1/3). Bezug ist die Menge einer Position oder das Zeilennetto des Belegs. Fuer den
+ * ersten Teil (`before` 0) gleich `round(total * part / source)`; ohne Bezugsgroesse 0.
  */
-export function proportionalCents(amountCents: number, creditLineTotal: number, originalLineTotal: number): number {
-  if (originalLineTotal === 0) return 0;
-  return roundHalfUp((amountCents * creditLineTotal) / originalLineTotal);
+export function cumulativeShare(totalCents: number, source: number, before: number, part: number): number {
+  if (totalCents === 0 || source <= 0) return 0;
+  const upTo = (n: number): number => mulDivRoundHalfUp(totalCents, Math.min(n, source), source);
+  return upTo(before + part) - upTo(before);
 }

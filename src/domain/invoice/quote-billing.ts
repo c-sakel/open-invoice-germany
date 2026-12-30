@@ -183,22 +183,3 @@ export function downpaymentExcess(totals: ReturnType<typeof quoteTotals>, rows: 
   if (netCents <= totals.netTotalCents && grossCents <= totals.grossTotalCents + count * totals.breakdown.length) return null;
   return `Die Summe der Abschlaege (${grossCents} Cent, auch nicht festgeschriebene) wuerde die Gesamtleistung (${totals.grossTotalCents} Cent) uebersteigen.`;
 }
-
-/**
- * Nicht stornierte Schlussrechnung, in der ein Abschlag verrechnet ist, oder null. Eine vollstaendig gutgeschriebene
- * Schlussrechnung ist wirtschaftlich aufgehoben und nicht mehr stornierbar; sie sperrt ihre Abschlaege nicht dauerhaft.
- */
-export async function settlingFinalOf(tx: Tx, downpaymentId: string): Promise<{ number: string | null } | null> {
-  const deductions = await tx.finalInvoiceDeduction.findMany({
-    where: { downpaymentInvoiceId: downpaymentId, finalInvoice: { status: { not: "CANCELLED" } } },
-    select: { finalInvoice: { select: { id: true, number: true, grossTotalCents: true, payableCents: true } } },
-  });
-  for (const { finalInvoice } of deductions) {
-    const credited = await tx.invoice.aggregate({
-      where: { correctsInvoiceId: finalInvoice.id, type: "CREDIT_NOTE", status: { notIn: ["DRAFT", "CANCELLED"] } },
-      _sum: { grossTotalCents: true },
-    });
-    if (Math.abs(credited._sum.grossTotalCents ?? 0) < (finalInvoice.payableCents ?? finalInvoice.grossTotalCents)) return finalInvoice;
-  }
-  return null;
-}

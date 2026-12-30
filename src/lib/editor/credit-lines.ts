@@ -4,7 +4,8 @@
  */
 import { roundHalfUp } from "@/lib/money";
 import { computeLineNet } from "@/lib/pricing/line";
-import { proportionalCents } from "@/lib/pricing/allocate";
+import { cumulativeShare } from "@/lib/pricing/allocate";
+import { planCredit, type CreditBasis, type CreditedState } from "@/lib/pricing/credit";
 import { computeTaxBreakdown } from "@/lib/tax";
 import { fromCents, fromMilli, fromPermille, fromPrice, priceFieldsOrZero, toCents, toMilli, toPermille, toPrice } from "./parse";
 
@@ -88,17 +89,29 @@ export function creditLinePayload(l: CreditLineState) {
   };
 }
 
-/** Summen der Gutschrift einschliesslich Belegrabatt/-aufschlag; null, solange eine Eingabe nicht lesbar ist. */
-export function creditTotals(lines: readonly CreditLineState[], adj: CreditAdjustments): { netCents: number; taxCents: number; grossCents: number } | null {
+/**
+ * Summen der Gutschrift einschliesslich Belegrabatt/-aufschlag; null, solange eine Eingabe nicht lesbar ist. Mit `rest`
+ * wie beim Speichern gegen den noch offenen Rest gerechnet (Rundungscent, letzte Gutschrift).
+ */
+export function creditTotals(
+  lines: readonly CreditLineState[],
+  adj: CreditAdjustments,
+  rest?: Pick<CreditBasis, "grossCents" | "roundingCents" | "rates"> & { credited: CreditedState },
+): { netCents: number; taxCents: number; grossCents: number } | null {
   if (!lines.every(creditLineValid)) return null;
   try {
-    const items = lines.map((l) => ({ lineNetCents: computeLineNet(creditLinePayload(l)).lineNetCents, taxRate: l.taxRate, taxCategory: l.taxCategory }));
+    const inputs = lines.map((l) => ({ ...creditLinePayload(l), taxRate: l.taxRate, taxCategory: l.taxCategory }));
+    if (rest) {
+      const plan = planCredit(inputs, { ...adj, ...rest }, rest.credited);
+      return { netCents: plan.totals.netTotalCents, taxCents: plan.totals.taxTotalCents, grossCents: plan.amountCents };
+    }
+    const items = inputs.map((l) => ({ lineNetCents: computeLineNet(l).lineNetCents, taxRate: l.taxRate, taxCategory: l.taxCategory }));
     const net = items.reduce((sum, l) => sum + l.lineNetCents, 0);
     const totals = computeTaxBreakdown(items, {
       discountPermille: adj.discountPermille,
-      discountCents: proportionalCents(adj.discountCents, net, adj.lineNetCents),
+      discountCents: cumulativeShare(adj.discountCents, adj.lineNetCents, 0, net),
       chargePermille: adj.chargePermille,
-      chargeCents: proportionalCents(adj.chargeCents, net, adj.lineNetCents),
+      chargeCents: cumulativeShare(adj.chargeCents, adj.lineNetCents, 0, net),
     });
     return { netCents: totals.netTotalCents, taxCents: totals.taxTotalCents, grossCents: totals.grossTotalCents };
   } catch {

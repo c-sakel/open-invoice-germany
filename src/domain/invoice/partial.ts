@@ -25,7 +25,7 @@ import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { computeLineNet } from "@/lib/pricing/line";
 import { splitByTaxRate, fitSplitsToRest, exceededBucket, type BilledNets, type TaxRateSplit } from "@/lib/pricing/partial";
 import { PricingError } from "@/lib/pricing/errors";
-import type { RateBucket } from "@/lib/pricing/allocate";
+import { cumulativeShare, type RateBucket } from "@/lib/pricing/allocate";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { appendChangeLog } from "@/domain/audit";
 import { linkDocuments } from "@/domain/relations";
@@ -492,9 +492,9 @@ function documentAdjustmentForBilledLines(
   );
   return {
     documentDiscountPermille: source.documentDiscountPermille,
-    documentDiscountCents: cumulativeDiscountShare(source.documentDiscountCents, totalSourceNetCents, billedBeforeCents, billedNetCents),
+    documentDiscountCents: cumulativeShare(source.documentDiscountCents, totalSourceNetCents, billedBeforeCents, billedNetCents),
     documentChargePermille: source.documentChargePermille,
-    documentChargeCents: cumulativeDiscountShare(source.documentChargeCents, totalSourceNetCents, billedBeforeCents, billedNetCents),
+    documentChargeCents: cumulativeShare(source.documentChargeCents, totalSourceNetCents, billedBeforeCents, billedNetCents),
   };
 }
 
@@ -512,23 +512,11 @@ function assertLinePriced(src: PartialSourceLine): asserts src is PartialSourceL
 }
 
 /**
- * Festbetragsrabatt einer Teilmenge, kumulativ gerundet: die Summe aller Teilrechnungen
- * einer Quellzeile ergibt exakt den Quellrabatt (kein Cent-Drift bei 3 x 1/3). Fuer den Beleg-Rabatt/-Aufschlag
- * steht statt der Menge das Zeilen-Netto.
- */
-export function cumulativeDiscountShare(totalCents: number, sourceQtyMilli: number, billedBeforeMilli: number, partMilli: number): number {
-  if (totalCents === 0 || sourceQtyMilli <= 0) return 0;
-  const after = roundHalfUp((totalCents * (billedBeforeMilli + partMilli)) / sourceQtyMilli);
-  const before = roundHalfUp((totalCents * billedBeforeMilli) / sourceQtyMilli);
-  return after - before;
-}
-
-/**
  * Einzeln gerundete Teilmengen koennen zusammen ueber dem Quellbetrag liegen (0,5 + 0,5 Stk. zu 10,01 EUR ergeben
- * 5,01 + 5,01). Der Ueberhang, hoechstens 1 Cent je beteiligter Rechnung und Zeile, geht als Positionsrabatt ab.
+ * 5,01 + 5,01); auch der Belegrabatt einer einzelnen Position rundet anders als der des ganzen Angebots. Der Ueberhang,
+ * hoechstens 1 Cent je beteiligter Rechnung und Zeile, geht als Positionsrabatt ab.
  */
 function trimRoundingExcess(built: BuiltResult, buckets: readonly RateBucket[], billed: BilledNets): void {
-  if (billed.count === 0) return;
   const lineNet = (l: BuiltLine): number => computeLineNet(l).lineNetCents;
   for (let round = 0; round < 5; round += 1) {
     let changed = false;
@@ -616,7 +604,7 @@ function positionLinesForMode(input: CreatePartialInvoiceInput, source: PartialS
         discountPermille: src.discountPermille,
         // Kumulativ gerundet (Cent-Drift): Anteil = round(gesamt * nachher / Quelle) -
         // round(gesamt * vorher / Quelle); `billed` kommt aus derselben Transaktion.
-        discountCents: cumulativeDiscountShare(src.discountCents, src.quantityMilli, billedMilli, q.quantityMilli),
+        discountCents: cumulativeShare(src.discountCents, src.quantityMilli, billedMilli, q.quantityMilli),
       });
     }
   }

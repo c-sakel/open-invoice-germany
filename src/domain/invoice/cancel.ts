@@ -9,7 +9,7 @@
 import { lockRow } from "@/lib/db-lock";
 import { dbInternal } from "@/lib/db";
 import { grossOf } from "@/lib/tax-rate";
-import type { TaxBreakdownEntry } from "@/lib/tax";
+import { rateKey, type CreditedState } from "@/lib/pricing/credit";
 import { reconcileNetsForGross } from "@/lib/pricing/partial";
 import { appendChangeLog } from "@/domain/audit";
 import { withChangeLogRetry, CHAIN_RETRY_ATTEMPTS } from "@/lib/chain-retry";
@@ -24,7 +24,7 @@ import { disablePayLinkWithinTx } from "@/domain/online-payment/pay-link";
 import { cancelOpenAttemptsAfterCommit } from "@/domain/online-payment/cancel-open";
 import { correctionFxOverride } from "@/domain/fx/correction";
 import { creditAmountCents, stornoRefundCents } from "./amounts";
-import { settlingFinalOf } from "./quote-billing";
+import { downpaymentSettlement, isRoundingCent, loadCredited, lockSettlingFinals, stornoRest } from "./credit-rest";
 import { linePriceFields } from "@/domain/document/lines";
 
 /** Zeilentypen, die keinen Betrag tragen (§8: HEADING/TEXT/SUBTOTAL nie in Summen/XML). */
@@ -92,98 +92,53 @@ function mirrorLines(original: { lines: readonly { position: number; lineType: s
  *   - FINAL-Rechnungen (Restbetrag nach Abzug der Abschlaege) und
  *   - Rechnungen mit festgeschriebenen Teilgutschriften (Rest-Storno, nur der noch nicht
  *     gutgeschriebene Teil wird erstattet).
- * Je Satz:
- *   net = -(rateNetAfterAdjustments - deductedNetForRate - creditedNetForRate)
- * `rateNetAfterAdjustments` kommt direkt aus dem beim Festschreiben gespeicherten
- * `taxBreakdownJson` (bereits NACH Beleg-Rabatt/-Aufschlag), `deductedNetForRate` aus den
- * `FinalInvoiceDeduction`-Zeilen, `creditedNetForRate` aus den `taxBreakdownJson` der
- * festgeschriebenen Teilgutschriften (Betraege positiv gerechnet). Die Summe ueber alle
- * Zeilen ergibt exakt `-targetGrossCents`; das Storno-Dokument selbst traegt
- * documentDiscount/Charge = 0, weil die Beleganpassung bereits in den Bucket-Betraegen steckt.
+ * Je Satz: net = -(Netto laut `taxBreakdownJson`, also nach Beleg-Rabatt/-Aufschlag, minus Abzug der Abschlaege minus
+ * Teilgutschriften), siehe `stornoRest`. Das Storno-Dokument selbst traegt documentDiscount/Charge = 0. Der Zahlbetrag
+ * trifft den Rest immer genau: ist er mit ganzzahligem Netto nicht erreichbar (ein Steuersatz: net + round(net * satz)
+ * ueberspringt einzelne Bruttowerte, und einen krummen Steuerbetrag verbietet BR-CO-17), gleicht der Aufrufer die
+ * uebrigen Cent als Rundungsbetrag (BT-114) aus. Netto und Steuer werden dabei nie ueber den Rest hinaus erstattet.
  */
-function summaryStornoLines(input: {
-  taxBreakdownJson: string;
-  targetGrossCents: number;
-  description: string;
-  finalDeductions: readonly { taxRate: number; taxCategory: string; netCents: number; taxCents: number }[];
-  credits: readonly { taxBreakdownJson: string }[];
-}): StornoCreateLine[] {
-  const breakdown = JSON.parse(input.taxBreakdownJson) as TaxBreakdownEntry[];
-
-  const deductedByRate = new Map<string, { netCents: number; taxCents: number }>();
-  for (const d of input.finalDeductions) {
-    const key = `${d.taxCategory}:${d.taxRate}`;
-    const acc = deductedByRate.get(key) ?? { netCents: 0, taxCents: 0 };
-    acc.netCents += d.netCents;
-    acc.taxCents += d.taxCents;
-    deductedByRate.set(key, acc);
+function summaryStornoLines(rest: ReturnType<typeof stornoRest>["nets"], targetGrossCents: number, description: string, credited: CreditedState, isRestStorno: boolean): StornoCreateLine[] {
+  const known = new Set(rest.map((r) => rateKey(r.entry)));
+  if (Object.keys(credited.netByKey).some((key) => !known.has(key))) {
+    throw new CancelError("Eine Teilgutschrift enthält einen Steuersatz, der in der Rechnung nicht vorkommt — der Restbetrag kann nicht ermittelt werden.");
   }
-
-  // Bereits gutgeschriebene Nettobetraege je Bucket (Gutschrift-Breakdowns tragen negative
-  // Betraege -> Betrag positiv rechnen).
-  const creditedNetByRate = new Map<string, number>();
-  for (const credit of input.credits) {
-    for (const e of JSON.parse(credit.taxBreakdownJson) as TaxBreakdownEntry[]) {
-      const key = `${e.taxCategory}:${e.taxRate}`;
-      creditedNetByRate.set(key, (creditedNetByRate.get(key) ?? 0) + Math.abs(e.netCents));
-    }
+  const buckets = rest.map(({ entry, netCents }) => ({ taxRate: entry.taxRate, netCents: isRoundingCent(netCents, credited) ? 0 : netCents }));
+  if (credited.creditCount > 0 && buckets.some((b) => b.netCents < 0)) {
+    throw new CancelError(
+      `Die Teilgutschriften übersteigen den Rechnungsbetrag in mindestens einem Steuersatz — ein Storno des Rests ist nicht möglich. Den Rest von ${targetGrossCents} Cent bitte als Teilgutschrift zurücknehmen.`,
+    );
   }
-  const originalKeys = new Set(breakdown.map((e) => `${e.taxCategory}:${e.taxRate}`));
-  for (const key of creditedNetByRate.keys()) {
-    if (!originalKeys.has(key)) {
-      throw new CancelError("Eine Teilgutschrift enthält einen Steuersatz, der in der Rechnung nicht vorkommt — der Restbetrag kann nicht ermittelt werden.");
-    }
-  }
-
-  // B6 (Fix-Welle): `entry.netCents - deducted.netCents` allein garantiert NICHT, dass
-  // die Summe der Storno-Zeilen nach der erneuten Steuerberechnung beim Festschreiben
-  // des Stornos (`finalizeWithinTx` -> `computeTaxBreakdown`) exakt dem Zielbetrag
-  // entspricht — zwei unabhaengig gerundete Steuerbetraege muessen sich nicht zur selben
-  // Rundung addieren. `reconcileNetsForGross` (src/lib/pricing/partial.ts) verschiebt bei
-  // Bedarf EIN Steuersatz-Bucket um ±1 Cent Netto, damit die Summe wieder exakt trifft. Bei
-  // GENAU EINEM Steuersatz ist das rechnerisch nicht immer moeglich — die kleinstmoegliche
-  // Abweichung (i. d. R. ±1 Cent) bleibt dann bestehen (dokumentierte Ausnahme,
-  // docs/LIMITATIONEN.md, ARCHITEKTUR.md).
-  const naiveNets = breakdown.map((entry) => {
-    const key = `${entry.taxCategory}:${entry.taxRate}`;
-    const deducted = deductedByRate.get(key) ?? { netCents: 0, taxCents: 0 };
-    return entry.netCents - deducted.netCents - (creditedNetByRate.get(key) ?? 0);
-  });
-  if (input.credits.length > 0 && naiveNets.some((n) => n < 0)) {
-    throw new CancelError("Die Teilgutschriften übersteigen den Rechnungsbetrag in mindestens einem Steuersatz — der Restbetrag kann nicht ermittelt werden.");
-  }
-  const rateBuckets = breakdown.map((entry, i) => ({ netCents: naiveNets[i], taxRate: entry.taxRate }));
-  const reconciledNets = reconcileNetsForGross(rateBuckets, input.targetGrossCents);
-  // Ist der Zielbetrag mit ganzzahligem Netto nicht erreichbar (ein Steuersatz: die Funktion
-  // net + round(net * satz) ueberspringt einzelne Bruttowerte), darf der Storno den Rest NIE
-  // ueber-erstatten: dann das Netto schrittweise senken, bis die Summe <= Ziel ist (Abweichung
-  // hoechstens wenige Cent zugunsten der Rechnung; BR-CO-17 verbietet einen "krummen" Steuerbetrag).
-  const grossSum = (nets: readonly number[]) => nets.reduce((sum, n, i) => sum + grossOf(n, breakdown[i].taxRate), 0);
-  for (let guard = 0; guard < 20 && grossSum(reconciledNets) > input.targetGrossCents; guard++) {
-    const idx = reconciledNets.findIndex((n) => n > 0);
+  // Zwei unabhaengig gerundete Steuerbetraege addieren sich nicht immer zum Ziel: ein Netto um 1 Cent verschieben,
+  // danach senken, bis die Summe nicht mehr ueber dem Ziel liegt.
+  const nets = reconcileNetsForGross(buckets, targetGrossCents);
+  const grossSum = (): number => nets.reduce((sum, n, i) => sum + grossOf(n, buckets[i].taxRate), 0);
+  for (let guard = 0; guard < 20 && grossSum() > targetGrossCents; guard++) {
+    const idx = nets.findIndex((n) => n > 0);
     if (idx < 0) break;
-    reconciledNets[idx] -= 1;
+    nets[idx] -= 1;
   }
 
-  const lines = breakdown.map((entry, i) => ({ entry, remainingNetCents: reconciledNets[i] }));
-  // Rest-Storno: vollstaendig gutgeschriebene Saetze entfallen (keine 0-Zeilen im Beleg).
-  const kept = input.credits.length > 0 ? lines.filter((l) => l.remainingNetCents !== 0) : lines;
+  const lines = rest.map(({ entry }, i) => ({ entry, netCents: nets[i] }));
+  // Rest-Storno: vollstaendig gutgeschriebene Saetze entfallen (keine 0-Zeilen im Beleg), ausser es bleibt nur ein
+  // Rundungsbetrag.
+  const open = isRestStorno ? lines.filter((l) => l.netCents !== 0) : lines;
 
-  return kept.map(({ entry, remainingNetCents }, i) => ({
+  return (open.length > 0 ? open : lines.slice(0, 1)).map(({ entry, netCents }, i) => ({
     position: i + 1,
     lineType: "ITEM",
     productId: null,
-    description: input.description,
+    description,
     descriptionLong: null,
     articleNumber: null,
     quantityMilli: 1000,
     unit: "C62",
-    unitNetPriceCents: -remainingNetCents,
+    unitNetPriceCents: netCents === 0 ? 0 : -netCents,
     taxRate: entry.taxRate,
     taxCategory: entry.taxCategory,
     discountPermille: 0,
     discountCents: 0,
-    lineNetCents: -remainingNetCents,
+    lineNetCents: netCents === 0 ? 0 : -netCents,
   }));
 }
 
@@ -234,20 +189,21 @@ export async function cancelInvoice(invoiceId: string, opts: CancelOptions) {
 
     // B7: Abschlagsrechnung, die in einer nicht stornierten Schlussrechnung verrechnet ist,
     // darf nicht storniert werden (die Schlussrechnung zoege sonst einen stornierten Abschlag ab).
-    if (original.type === "DOWNPAYMENT") {
-      const final = await settlingFinalOf(tx, original.id);
-      if (final) {
-        throw new CancelError(`Abschlag ist in Schlussrechnung ${final.number ?? "(ohne Nummer)"} verrechnet — zuerst die Schlussrechnung stornieren.`);
-      }
+    // Ist die Schlussrechnung selbst schon durch Gutschriften aufgehoben, erstattet das Storno nur noch deren Rest.
+    if (original.type === "DOWNPAYMENT") await lockSettlingFinals(tx, original.orgId, original.id);
+    const settlement = original.type === "DOWNPAYMENT" ? await downpaymentSettlement(tx, original.id) : null;
+    if (settlement?.cancelFinalFirst) {
+      throw new CancelError(`Abschlag ist in Schlussrechnung ${settlement.number} verrechnet — zuerst die Schlussrechnung stornieren, danach den Abschlag.`);
     }
 
     // B6: bereits festgeschriebene Teilgutschriften -> Rest-Storno (nur der noch nicht
     // gutgeschriebene Betrag wird erstattet, Summe aller Gutschriften = Originalbetrag).
     const partialCredits = await tx.invoice.findMany({
       where: { correctsInvoiceId: original.id, type: "CREDIT_NOTE", status: { not: "DRAFT" } },
-      select: { number: true, grossTotalCents: true, taxBreakdownJson: true },
+      select: { number: true },
       orderBy: { createdAt: "asc" },
     });
+    const credited = await loadCredited(tx, original.id);
 
     // Phase 5 (Fix-Runde 1, MEDIUM — Ruling Koordinator): Storno einer Schlussrechnung
     // erstattet nur den tatsaechlich offenen Rest (payableCents), nicht die volle
@@ -256,30 +212,29 @@ export async function cancelInvoice(invoiceId: string, opts: CancelOptions) {
     // fuer den Rest-Storno nach Teilgutschriften. documentDiscount/Charge = 0 auf dem
     // Storno-Dokument, weil die Beleganpassung bereits im taxBreakdownJson eingepreist ist.
     const isFinalStorno = original.type === "FINAL";
-    const isRestStorno = partialCredits.length > 0;
+    const rest = stornoRest(original, credited, settlement);
+    const isRestStorno = partialCredits.length > 0 || rest.reduced;
     const summaryMode = isFinalStorno || isRestStorno;
+    const creditNumbers = [...partialCredits.map((c) => c.number), ...(rest.reduced ? (settlement?.creditNumbers ?? []) : [])];
 
     const texts = docStrings(resolveDocLanguage(original.language)).corrections;
-    let stornoLines: StornoCreateLine[];
+    let stornoLines = mirrorLines(original);
+    let roundingCents = -original.roundingCents;
     if (summaryMode) {
-      const creditedGrossCents = partialCredits.reduce((sum, c) => sum + Math.abs(c.grossTotalCents), 0);
-      // Gesamtbetrag ohne Rundungsbetrag (BT-114): den uebernimmt der Storno getrennt mit Gegenvorzeichen.
-      const targetGrossCents = (isFinalStorno ? (original.payableCents ?? 0) - original.roundingCents : original.grossTotalCents) - creditedGrossCents;
-      if (isRestStorno && targetGrossCents <= 0) throw new CancelError("Rechnung ist bereits vollständig gutgeschrieben.");
-      stornoLines = summaryStornoLines({
-        taxBreakdownJson: original.taxBreakdownJson,
-        targetGrossCents,
-        description: isFinalStorno ? texts.remainderOfFinal(original.number ?? "", isRestStorno) : texts.remainderAfterCredit(original.number ?? ""),
-        finalDeductions: isFinalStorno ? original.finalDeductions : [],
-        credits: partialCredits,
-      });
-    } else {
-      stornoLines = mirrorLines(original);
+      const { targetCents, nets } = rest;
+      if (isRestStorno && targetCents <= 0) {
+        const how = settlement ? ` Erstattet wurde über die Gutschriften ${creditNumbers.join(", ")} (Schlussrechnung ${settlement.number}).` : isFinalStorno ? " Verrechnete Abschläge lassen sich über den Abschlag oder als Gutschrift zur Schlussrechnung zurücknehmen." : "";
+        throw new CancelError(`Rechnung ist bereits vollständig gutgeschrieben.${how}`);
+      }
+      const description = isFinalStorno ? texts.remainderOfFinal(original.number ?? "", isRestStorno) : texts.remainderAfterCredit(original.number ?? "");
+      // Gesamtbetrag ohne Rundungsbetrag (BT-114); der geht getrennt mit Gegenvorzeichen zurueck.
+      stornoLines = summaryStornoLines(nets, Math.max(0, targetCents - original.roundingCents), description, credited, isRestStorno);
+      roundingCents = stornoLines.reduce((sum, l) => sum + grossOf(-l.lineNetCents, l.taxRate), 0) - targetCents;
     }
 
     const reason = opts.reason?.trim() || undefined;
     const notes = [
-      texts.cancellation(original.number ?? "", isRestStorno ? partialCredits.map((c) => c.number).join(", ") : null),
+      texts.cancellation(original.number ?? "", isRestStorno ? creditNumbers.join(", ") : null),
       reason ? texts.reason(reason) : null,
       original.notes,
     ];
@@ -321,8 +276,8 @@ export async function cancelInvoice(invoiceId: string, opts: CancelOptions) {
         documentChargePermille: summaryMode ? 0 : original.documentChargePermille,
         documentChargeCents: summaryMode ? 0 : original.documentChargeCents,
         documentChargeReason: summaryMode ? null : original.documentChargeReason,
-        // Rundungsbetrag BT-114 mit umgekehrtem Vorzeichen: Original + Storno ergeben auch im Zahlbetrag 0.
-        roundingCents: -original.roundingCents,
+        // Rundungsbetrag BT-114: Original, Gutschriften und Storno ergeben auch im Zahlbetrag genau 0.
+        roundingCents: roundingCents === 0 ? 0 : roundingCents,
         // Betragsspiegelbild: negierte Betraege, damit Original + Storno = 0 ergibt
         // (bei FINAL: Summe = -payableCents, siehe finalStornoLines). Zeilentyp/Langtext/
         // Artikelnummer bei einer normalen Rechnung 1:1 uebernommen (§8: die Struktur bleibt

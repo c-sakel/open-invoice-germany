@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { prisma } from "@/lib/db";
+import { dbInternal, prisma } from "@/lib/db";
 import { getActiveOrg } from "@/lib/org";
 import { creditCapCents, openAmountCents } from "@/domain/invoice/amounts";
+import { creditableRestCents, loadCreditedService } from "@/domain/invoice/credit-rest";
+import type { TaxBreakdownEntry } from "@/lib/tax";
 import { PartialCreditForm } from "@/components/PartialCreditForm";
 
 export const dynamic = "force-dynamic";
@@ -32,11 +34,9 @@ export default async function TeilgutschriftPage({ params }: { params: Promise<{
     );
   }
 
-  const credits = await prisma.invoice.aggregate({
-    where: { correctsInvoiceId: inv.id, type: "CREDIT_NOTE", status: { not: "DRAFT" } },
-    _sum: { grossTotalCents: true },
-  });
-  const remainingCents = Math.max(0, creditCapCents(inv) - Math.abs(credits._sum.grossTotalCents ?? 0));
+  const credited = await loadCreditedService(dbInternal, inv);
+  const remainingCents = creditableRestCents(inv, credited);
+  const rates = (JSON.parse(inv.taxBreakdownJson) as TaxBreakdownEntry[]).map(({ taxCategory, taxRate, netCents }) => ({ taxCategory, taxRate, netCents }));
 
   // Teilgutschrift nur ueber ITEM-Positionen — HEADING/TEXT/SUBTOTAL tragen keinen Betrag
   // und werden hier nicht angeboten (§8, K1).
@@ -57,7 +57,7 @@ export default async function TeilgutschriftPage({ params }: { params: Promise<{
         </Link>
         <h1 className="text-2xl font-bold tracking-tight">Teilgutschrift</h1>
       </div>
-      <PartialCreditForm invoiceId={id} remainingCents={remainingCents} openCents={openAmountCents(inv)} currency={inv.currency} fxRateMissing={inv.currency !== "EUR" && inv.fxRateMicros == null} items={items} adjustments={adjustments} />
+      <PartialCreditForm invoiceId={id} remainingCents={remainingCents} openCents={openAmountCents(inv)} currency={inv.currency} fxRateMissing={inv.currency !== "EUR" && inv.fxRateMicros == null} items={items} adjustments={adjustments} rest={{ grossCents: creditCapCents(inv), roundingCents: inv.roundingCents, rates, credited }} />
     </div>
   );
 }

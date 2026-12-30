@@ -7,14 +7,14 @@
 import { lockRow } from "@/lib/db-lock";
 import { dbInternal } from "@/lib/db";
 import { computeLineNet } from "@/lib/pricing/line";
-import { proportionalCents } from "@/lib/pricing/allocate";
+import { planCredit, rateKey, type CreditPlan } from "@/lib/pricing/credit";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { appendChangeLog } from "@/domain/audit";
 import { logActivity } from "@/domain/activity/log";
 import { linkDocuments } from "@/domain/relations";
 import { NotFoundError } from "@/domain/errors";
 import { creditAmountCents, creditCapCents, openAmountCents, payableBaseCents } from "@/domain/invoice/amounts";
-import { computeTaxBreakdown, type TaxBreakdownEntry } from "@/lib/tax";
+import type { TaxBreakdownEntry } from "@/lib/tax";
 import { incrementPaidAmount } from "./paid-amount";
 import { disablePayLinkWithinTx } from "@/domain/online-payment/pay-link";
 import { cancelOpenAttemptsAfterCommit } from "@/domain/online-payment/cancel-open";
@@ -24,8 +24,8 @@ import { SCHEME_NOTICE_BY_LANG, categoryNoticesToPrint, noticeContained } from "
 import { docStrings, resolveDocLanguage } from "@/lib/i18n/doc";
 import { formatTaxPercent } from "@/lib/tax-rate";
 import { assertMilliConsistent, linePriceFields } from "@/domain/document/lines";
-import { settlingFinalOf } from "./quote-billing";
-import type { InvoiceLine } from "@/generated/prisma/client";
+import { downpaymentSettlement, loadCreditedService, lockSettlingFinals } from "./credit-rest";
+import type { InvoiceLine, Prisma } from "@/generated/prisma/client";
 import { correctionFxOverride } from "@/domain/fx/correction";
 import { enqueuePostingWithinTx } from "@/domain/accounting/posting/enqueue";
 
@@ -89,6 +89,24 @@ function creditCategory(line: PartialCreditLine, index: number, source: Original
   );
 }
 
+/**
+ * Eine Schlussrechnung zieht den Abschlag in voller Hoehe ab; eine spaetere Gutschrift dazu fehlte dort. Erst wenn die
+ * Schlussrechnung selbst durch Gutschriften aufgehoben ist, laesst sich deren Rest auch hier erstatten.
+ */
+async function assertDownpaymentCreditable(tx: Prisma.TransactionClient, downpayment: { id: string; orgId: string }, plan: CreditPlan): Promise<void> {
+  await lockSettlingFinals(tx, downpayment.orgId, downpayment.id);
+  const settlement = await downpaymentSettlement(tx, downpayment.id);
+  if (!settlement) return;
+  if (settlement.cancelFinalFirst) {
+    throw new CreditError(`Abschlag ist in Schlussrechnung ${settlement.number} verrechnet — die Gutschrift bitte zur Schlussrechnung anlegen oder diese zuerst stornieren.`);
+  }
+  if (plan.amountCents > settlement.restCents || plan.totals.breakdown.some((b) => b.netCents > (settlement.netByKey[rateKey(b)] ?? 0))) {
+    throw new CreditError(
+      `Abschlag ist in Schlussrechnung ${settlement.number} verrechnet, deren Gutschriften (${settlement.creditNumbers.join(", ")}) ihn schon ganz oder teilweise erstatten: verfügbar sind zusammen noch ${settlement.restCents} Cent.`,
+    );
+  }
+}
+
 export async function createPartialCreditNote(
   invoiceId: string,
   input: PartialCreditInput,
@@ -125,14 +143,6 @@ export async function createPartialCreditNote(
     if (original.status === "CANCELLED") throw new CreditError("Rechnung ist storniert.");
     if (original.status === "DRAFT") throw new CreditError("Nur festgeschriebene Rechnungen können (teil-)gutgeschrieben werden.");
     if (original.type === "CREDIT_NOTE") throw new CreditError("Eine Gutschrift kann nicht gutgeschrieben werden.");
-    // Die Schlussrechnung hat den Abschlag in voller Hoehe abgezogen; eine spaetere Gutschrift dazu fehlte dort.
-    const final = original.type === "DOWNPAYMENT" ? await settlingFinalOf(tx, original.id) : null;
-    if (final) {
-      throw new CreditError(
-        `Abschlag ist in Schlussrechnung ${final.number ?? "(ohne Nummer)"} verrechnet — die Gutschrift bitte zur Schlussrechnung anlegen oder diese zuerst stornieren.`,
-      );
-    }
-
     // Phase 12c Fix 1: Saetze der Teilgutschrift-Positionen pruefen, BEVOR irgendetwas
     // geschrieben wird. Die Saetze des Originals gelten als geerbt (GoBD) — eine
     // Gutschrift gegen eine alte, inzwischen aus der Org-Liste entfernte Rechnung (z. B.
@@ -144,34 +154,70 @@ export async function createPartialCreditNote(
     const originalLineTotal = original.lines.reduce((s, l) => s + l.lineNetCents, 0);
 
     const items = original.lines.filter((l) => l.lineType === "ITEM");
-    const creditLines = input.lines.map((l, i) => {
+    const requested = input.lines.map((l, i) => {
       const source = originalLineOf(l, i, items);
       const unitNetPriceCents = Math.abs(l.unitNetPriceCents);
       const unitNetPriceMilliCents = l.unitNetPriceMilliCents == null ? null : Math.abs(l.unitNetPriceMilliCents);
       assertMilliConsistent({ unitNetPriceCents, unitNetPriceMilliCents });
-      const discounts = { discountPermille: l.discountPermille ?? 0, discountCents: l.discountCents ?? 0 };
       return {
-        position: i + 1,
-        productId: source?.productId ?? null,
-        description: l.description,
-        descriptionLong: source?.description === l.description ? source.descriptionLong : null,
-        articleNumber: source?.articleNumber ?? null,
+        source,
+        input: l,
         quantityMilli: l.quantityMilli,
-        unit: l.unit ?? "C62",
-        ...linePriceFields({ unitNetPriceCents, unitNetPriceMilliCents }, -1),
+        unitNetPriceCents,
+        unitNetPriceMilliCents,
         taxRate: l.taxRate,
         taxCategory: creditCategory(l, i, source, items),
-        ...discounts,
-        lineNetCents: -computeLineNet({ quantityMilli: l.quantityMilli, unitNetPriceCents, unitNetPriceMilliCents, ...discounts }).lineNetCents,
-        ossCategory: source?.ossCategory ?? null,
-        servicePeriodStart: source?.servicePeriodStart ?? null,
-        servicePeriodEnd: source?.servicePeriodEnd ?? null,
+        discountPermille: l.discountPermille ?? 0,
+        discountCents: l.discountCents ?? 0,
       };
     });
-    const creditLineTotal = -creditLines.reduce((sum, l) => sum + l.lineNetCents, 0);
 
-    const documentDiscountCents = proportionalCents(original.documentDiscountCents, creditLineTotal, originalLineTotal);
-    const documentChargeCents = proportionalCents(original.documentChargeCents, creditLineTotal, originalLineTotal);
+    // Gegen den Rest gerechnet: je Steuersatz und in Summe hoechstens, was die Rechnung ausweist (sonst liesse sich der
+    // Rest weder stornieren noch als Abschlag verrechnen); die ausschoepfende Gutschrift schliesst sie genau (offen 0)
+    // und uebernimmt auch den Rundungsbetrag BT-114 des Originals mit Gegenvorzeichen.
+    const credited = await loadCreditedService(tx, original);
+    const plan = planCredit(requested, {
+      lineNetCents: originalLineTotal,
+      grossCents: creditCapCents(original),
+      roundingCents: original.roundingCents,
+      rates: JSON.parse(original.taxBreakdownJson) as TaxBreakdownEntry[],
+      discountPermille: original.documentDiscountPermille,
+      discountCents: original.documentDiscountCents,
+      chargePermille: original.documentChargePermille,
+      chargeCents: original.documentChargeCents,
+    }, credited);
+    if (original.type === "DOWNPAYMENT") await assertDownpaymentCreditable(tx, original, plan);
+    if (plan.exceeded && plan.restCents > 0) {
+      throw new CreditError(
+        `Die Gutschriften übersteigen den Betrag der Rechnung ${original.number} zum Steuersatz ${formatTaxPercent(plan.exceeded.taxRate)}: verfügbar sind dort noch ${plan.exceeded.restNetCents} Cent netto.`,
+      );
+    }
+    // Bis auf 0 gekuerzt: der Cent ist durch fruehere Rundung schon gutgeschrieben.
+    const usedUp = plan.totals.grossTotalCents === 0 && plan.discountCents.some((d, i) => d !== requested[i].discountCents);
+    if (usedUp || plan.totals.grossTotalCents > plan.restCents) {
+      throw new CreditError(
+        `Gutschrift übersteigt den gutschreibbaren Rest der Rechnung ${original.number}: verfügbar ${plan.restCents} Cent, beantragt ${plan.totals.grossTotalCents} Cent (bereits gutgeschrieben ${credited.amountCents} Cent).`,
+      );
+    }
+
+    const creditLines = requested.map(({ source, input: l, ...r }, i) => ({
+      position: i + 1,
+      productId: source?.productId ?? null,
+      description: l.description,
+      descriptionLong: source?.description === l.description ? source.descriptionLong : null,
+      articleNumber: source?.articleNumber ?? null,
+      quantityMilli: r.quantityMilli,
+      unit: l.unit ?? "C62",
+      ...linePriceFields(r, -1),
+      taxRate: r.taxRate,
+      taxCategory: r.taxCategory,
+      discountPermille: r.discountPermille,
+      discountCents: plan.discountCents[i],
+      lineNetCents: 0 - computeLineNet({ ...r, discountCents: plan.discountCents[i] }).lineNetCents,
+      ossCategory: source?.ossCategory ?? null,
+      servicePeriodStart: source?.servicePeriodStart ?? null,
+      servicePeriodEnd: source?.servicePeriodEnd ?? null,
+    }));
 
     const language = resolveDocLanguage(original.language);
     // Pflichthinweis des Originals (z. B. Steuerschuldnerschaft) erbt die Teilgutschrift.
@@ -183,36 +229,6 @@ export async function createPartialCreditNote(
     const noticesSoFar = [input.notes, extraNotes].filter(Boolean).join(" ");
     const categoryNotes = categoryNoticesToPrint(creditLines.map((l) => l.taxCategory), noticesSoFar, language);
     const notes = [docStrings(language).corrections.partialCredit(original.number ?? ""), input.notes, extraNotes, ...categoryNotes].filter(Boolean).join(" ");
-
-    // Bisher festgeschriebene Gutschriften (BT-112, ohne Rundungsbetrag) gegen die Obergrenze.
-    const earlier = await tx.invoice.findMany({
-      where: { correctsInvoiceId: original.id, type: "CREDIT_NOTE", status: { notIn: ["DRAFT", "CANCELLED"] } },
-      select: { grossTotalCents: true, taxBreakdownJson: true },
-    });
-    const creditedBefore = Math.abs(earlier.reduce((sum, c) => sum + c.grossTotalCents, 0));
-    // Rundungsbetrag BT-114 des Originals: die Gutschrift, die den Gesamtbetrag ausschoepft, uebernimmt ihn
-    // mit Gegenvorzeichen. So schliesst sie die Rechnung exakt (offen 0, keine Scheinerstattung), und
-    // Obergrenze, Verrechnung, Rest-Storno und Vorschau rechnen mit denselben Betraegen.
-    const preview = computeTaxBreakdown(
-      creditLines.map((l) => ({ lineNetCents: l.lineNetCents, taxRate: l.taxRate, taxCategory: l.taxCategory })),
-      {
-        discountPermille: original.documentDiscountPermille,
-        discountCents: documentDiscountCents,
-        chargePermille: original.documentChargePermille,
-        chargeCents: documentChargeCents,
-      },
-    );
-    const previewGross = Math.abs(preview.grossTotalCents);
-    // Auch je Steuersatz nicht mehr als berechnet (Rundung: 1 Cent je Gutschrift); sonst liesse sich der Rest der
-    // Rechnung weder stornieren noch als Abschlag verrechnen.
-    const billed = JSON.parse(original.taxBreakdownJson) as TaxBreakdownEntry[];
-    const credited = [...earlier.flatMap((c) => JSON.parse(c.taxBreakdownJson) as TaxBreakdownEntry[]), ...preview.breakdown];
-    const exceeded = billed.find((r) => {
-      const sum = credited.filter((e) => e.taxRate === r.taxRate && e.taxCategory === r.taxCategory).reduce((n, e) => n - e.netCents, 0);
-      return sum > r.netCents + earlier.length + 1;
-    });
-    if (exceeded) throw new CreditError(`Die Gutschriften übersteigen den Betrag der Rechnung ${original.number} zum Steuersatz ${formatTaxPercent(exceeded.taxRate)}.`);
-    const takesRounding = original.roundingCents !== 0 && creditedBefore + previewGross === creditCapCents(original);
 
     const credit = await tx.invoice.create({
       data: {
@@ -234,14 +250,13 @@ export async function createPartialCreditNote(
         correctsInvoiceId: original.id,
         fxOverrideMicros: correctionFxOverride(original, input.fxOverrideRate, (m) => new CreditError(m)),
         // Prozentwerte unveraendert uebernehmen (applyDocumentAdjustments ist vorzeichen-
-        // invariant, siehe Ruling Task-1-Review); Festbetraege proportional zum Verhaeltnis
-        // Teilgutschrift-/Original-Positionsnetto (Ruling Fix-Runde 1).
+        // invariant, siehe Ruling Task-1-Review); Festbetraege anteilig zum Positionsnetto, kumulativ gerundet.
         documentDiscountPermille: original.documentDiscountPermille,
-        documentDiscountCents,
+        documentDiscountCents: plan.documentDiscountCents,
         documentChargePermille: original.documentChargePermille,
-        documentChargeCents,
+        documentChargeCents: plan.documentChargeCents,
         documentChargeReason: original.documentChargeReason,
-        roundingCents: takesRounding ? -original.roundingCents : 0,
+        roundingCents: plan.roundingCents,
         lines: {
           create: creditLines,
         },
@@ -255,18 +270,8 @@ export async function createPartialCreditNote(
       inheritSnapshotFrom: { sellerSnapshotJson: original.sellerSnapshotJson, buyerSnapshotJson: original.buyerSnapshotJson, contactSnapshotJson: original.contactSnapshotJson },
     });
 
-    // Obergrenze: Σ|bisherige festgeschriebene Gutschriften| + |neue| <= Bemessungsgrundlage
-    // des Originals (§ 14c UStG: keine Minderung ohne Grundlage). Bei Verstoss bricht der
-    // throw die Transaktion ab -> Nummer und Beleg werden zurueckgerollt.
-    const creditGross = Math.abs(finalized.grossTotalCents);
-    if (creditGross !== previewGross) throw new CreditError("Gutschriftsbetrag weicht von der Vorberechnung ab; bitte erneut versuchen.");
-    const base = creditCapCents(original);
-    if (creditedBefore + creditGross > base) {
-      const remaining = Math.max(0, base - creditedBefore);
-      throw new CreditError(
-        `Gutschrift übersteigt den gutschreibbaren Rest der Rechnung ${original.number}: verfügbar ${remaining} Cent, beantragt ${creditGross} Cent (bereits gutgeschrieben ${creditedBefore} Cent).`,
-      );
-    }
+    // Bei Abweichung bricht der throw die Transaktion ab -> Nummer und Beleg werden zurueckgerollt.
+    if (creditAmountCents(finalized) !== plan.amountCents) throw new CreditError("Gutschriftsbetrag weicht von der Vorberechnung ab; bitte erneut versuchen.");
 
     // Verrechnung: der gutgeschriebene Betrag mindert zuerst den offenen Rest der Rechnung
     // (Zahlung "CREDIT_NOTE"); ein darueber hinausgehender Teil ist zu erstatten.

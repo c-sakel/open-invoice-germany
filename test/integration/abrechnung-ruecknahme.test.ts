@@ -1,0 +1,221 @@
+/**
+ * Ruecknahme und Grenzen der Abrechnung: Abschlag und Schlussrechnung zusammen hoechstens einmal erstattet, der Rest
+ * einer Rechnung geht genau auf 0 auf, von Hand erhoehte Teilrechnungen und verlorene Lieferscheinbezuege.
+ *
+ * Eigenes Jahr 2286 (Invoice.number global eindeutig).
+ */
+import { describe, it, expect, beforeAll } from "vitest";
+import { dbInternal } from "@/lib/db";
+import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
+import { createBusinessDocument } from "@/domain/document/create";
+import { updateDraftDocument } from "@/domain/document/update";
+import { convertDocument } from "@/domain/document/convert";
+import { remainingQuantities } from "@/domain/delivery-note/quantities";
+import { createDraftInvoice } from "@/domain/invoice/create";
+import { updateDraftInvoice } from "@/domain/invoice/update";
+import { finalizeInvoice } from "@/domain/invoice/finalize";
+import { cancelInvoice } from "@/domain/invoice/cancel";
+import { getCancelPreview } from "@/domain/invoice/cancel-preview";
+import { creditAmountCents, openAmountCents } from "@/domain/invoice/amounts";
+import { createPartialCreditNote, type PartialCreditLine } from "@/domain/invoice/credit";
+import { createPartialInvoice } from "@/domain/invoice/partial";
+import { createDownpaymentInvoice } from "@/domain/invoice/downpayment";
+import { createFinalInvoice } from "@/domain/invoice/final";
+import type { CreateInvoiceInput } from "@/schemas";
+import type { TaxBreakdownEntry } from "@/lib/tax";
+
+const FIX = new Date("2286-05-01T10:00:00.000Z");
+const opts = { now: FIX };
+
+let orgId: string;
+let customerId: string;
+
+const item = (over: Record<string, unknown> = {}) => ({
+  lineType: "ITEM" as const, description: "Montage", quantityMilli: 10_000, unit: "HUR", unitNetPriceCents: 10_000, taxRate: 19, taxCategory: "S" as const, discountPermille: 0, discountCents: 0, ...over,
+});
+type Item = ReturnType<typeof item>;
+const makeQuote = (lines = [item()], over: Record<string, unknown> = {}) => createBusinessDocument(orgId, { kind: "ANGEBOT", customerId, taxScheme: "REGULAR", lines, ...over }, opts);
+const partial = (sourceId: string, over: Record<string, unknown>, sourceType = "QUOTE") => createPartialInvoice(orgId, { sourceType, sourceId, ...over }, opts);
+const finalize = (id: string) => finalizeInvoice(id, opts);
+const cancel = (id: string) => cancelInvoice(id, { orgId, now: FIX });
+const credit = (id: string, lines: PartialCreditLine[]) => createPartialCreditNote(id, { lines }, { orgId, now: FIX });
+const toInvoice = async (fromId: string) => (await convertDocument(orgId, { fromType: "QUOTE", fromId, toKind: "INVOICE" }, opts)).id;
+const invoice = async (lines: Item[], over: Record<string, unknown> = {}) =>
+  createDraftInvoice(orgId, { customerId, issueDate: FIX, deliveryDate: FIX, lines, ...over } as unknown as CreateInvoiceInput);
+const issued = async (lines: Item[], over: Record<string, unknown> = {}) => finalize((await invoice(lines, over)).id);
+const downAndFinal = async (quoteId: string, permille: number) => {
+  const down = await finalize((await createDownpaymentInvoice(orgId, { sourceType: "QUOTE", sourceId: quoteId, mode: "PERCENT", permille }, opts)).id);
+  const final = await finalize((await createFinalInvoice(orgId, { sourceType: "QUOTE", sourceId: quoteId }, opts)).id);
+  return { down, final };
+};
+const creditLine = (netCents: number, taxRate = 19, over: Partial<PartialCreditLine> = {}): PartialCreditLine => ({ description: "Nachlass", quantityMilli: 1000, unitNetPriceCents: netCents, taxRate, ...over });
+const lineInput = (l: { description: string; quantityMilli: number; unit: string; unitNetPriceCents: number; taxRate: number; taxCategory: string }, over: Record<string, unknown> = {}) => ({
+  lineType: "ITEM", description: l.description, quantityMilli: l.quantityMilli, unit: l.unit, unitNetPriceCents: l.unitNetPriceCents, taxRate: l.taxRate, taxCategory: l.taxCategory, ...over,
+});
+/** Summe aller Gutschriften und Stornos zu diesen Rechnungen (positiv), als Zahlbetrag. */
+const refunded = async (...ids: string[]) =>
+  (await dbInternal.invoice.findMany({ where: { correctsInvoiceId: { in: ids }, type: "CREDIT_NOTE" } })).reduce((s, c) => s + creditAmountCents(c), 0);
+const deliver = async (fromType: "QUOTE" | "INVOICE", fromId: string) => {
+  const dn = await convertDocument(orgId, { fromType, fromId, toKind: "DELIVERY_NOTE" }, opts);
+  return { id: dn.id, lines: await dbInternal.deliveryNoteLine.findMany({ where: { deliveryNoteId: dn.id }, orderBy: { position: "asc" } }) };
+};
+
+beforeAll(async () => {
+  const org = await dbInternal.organization.create({
+    data: { legalName: "Ruecknahme Test GmbH", addressLine1: "Musterweg 1", postalCode: "20095", city: "Hamburg", vatId: "DE123456789", taxNumber: "33/123/45678" },
+  });
+  orgId = org.id;
+  const customer = await dbInternal.customer.create({
+    data: { orgId, name: "Muster Kunde AG", addressLine1: "Marktplatz 2", postalCode: "20095", city: "Hamburg", type: "BUSINESS" },
+  });
+  customerId = customer.id;
+  await ensureOrgMasterdata(dbInternal, orgId);
+});
+
+describe("Abschlag und Schlussrechnung zusammen hoechstens einmal erstattet", () => {
+  it("100 % Abschlag: gesperrt, solange die Schlussrechnung gilt; danach beide zurueckgenommen", async () => {
+    const { down, final } = await downAndFinal((await makeQuote()).id, 1000);
+    expect(final).toMatchObject({ payableCents: 0, status: "PAID" });
+    await expect(cancel(down.id)).rejects.toThrow(new RegExp(`${final.number}.*zuerst die Schlussrechnung stornieren`));
+    await expect(credit(down.id, [creditLine(1000)])).rejects.toThrow(new RegExp(`${final.number}.*zuerst stornieren`));
+    await cancel(final.id);
+    await cancel(down.id);
+    expect(await refunded(down.id, final.id)).toBe(119_000);
+  });
+
+  it("100 % Abschlag, Gutschrift zur Schlussrechnung: das Storno des Abschlags erstattet nur den Rest", async () => {
+    const { down, final } = await downAndFinal((await makeQuote()).id, 1000);
+    const c = await credit(final.id, [creditLine(30_000)]);
+    await expect(credit(down.id, [creditLine(70_100)])).rejects.toThrow(new RegExp(`${final.number}.*83300 Cent`));
+    expect((await getCancelPreview(down.id, orgId)).stornoCents).toBe(83_300);
+    const { creditNote } = await cancel(down.id);
+    expect(creditNote.grossTotalCents).toBe(-83_300);
+    expect(creditNote.notes).toContain(c.creditNote.number);
+    await expect(credit(final.id, [creditLine(100)])).rejects.toThrow(/übersteig/);
+    expect(await refunded(down.id, final.id)).toBe(119_000);
+  });
+
+  it("alles ueber die Schlussrechnung gutgeschrieben: der Abschlag ist mit erstattet", async () => {
+    const { down, final } = await downAndFinal((await makeQuote()).id, 1000);
+    await credit(final.id, [creditLine(30_000)]);
+    await credit(final.id, [creditLine(70_000)]);
+    await expect(cancel(down.id)).rejects.toThrow(new RegExp(`vollständig gutgeschrieben.*${final.number}`));
+    expect(await refunded(down.id, final.id)).toBe(119_000);
+  });
+
+  it("90 % Abschlag, Schlussrechnung voll gutgeschrieben: keine zweite Erstattung ueber den Abschlag", async () => {
+    const { down, final } = await downAndFinal((await makeQuote()).id, 900);
+    await credit(final.id, [creditLine(100_000)]);
+    await expect(cancel(down.id)).rejects.toThrow(new RegExp(`${final.number}`));
+    await expect(credit(down.id, [creditLine(100)])).rejects.toThrow(new RegExp(`${final.number}`));
+    expect(await refunded(down.id, final.id)).toBe(119_000);
+  });
+
+  it("nur der Zahlbetrag gutgeschrieben: Abschlag stornierbar, danach ist die Schlussrechnung ausgeschoepft", async () => {
+    const { down, final } = await downAndFinal((await makeQuote()).id, 900);
+    await credit(final.id, [creditLine(10_000)]);
+    await cancel(down.id);
+    await expect(credit(final.id, [creditLine(100)])).rejects.toThrow(/übersteig/);
+    expect(await refunded(down.id, final.id)).toBe(119_000);
+  });
+
+  it("gilt je Steuersatz", async () => {
+    const q = await makeQuote([item(), item({ description: "Buch", unit: "C62", taxRate: 7 })]);
+    const { down, final } = await downAndFinal(q.id, 900);
+    // Zahlbetrag 226,00 EUR; die Gutschrift von 238,00 EUR geht nur auf den 19-%-Teil.
+    await credit(final.id, [creditLine(20_000)]);
+    await expect(credit(down.id, [creditLine(80_100)])).rejects.toThrow(/Schlussrechnung/);
+    await credit(down.id, [creditLine(90_000, 7)]);
+    await expect(credit(final.id, [creditLine(10_001, 7)])).rejects.toThrow(/übersteig/);
+    expect((await cancel(down.id)).creditNote.netTotalCents).toBe(-80_000);
+    await credit(final.id, [creditLine(10_000, 7)]);
+    expect(await refunded(down.id, final.id)).toBe(final.grossTotalCents);
+  });
+});
+
+describe("Teilgutschrift und Rest", () => {
+  it("ein ueberzogener Steuersatz aus frueheren Gutschriften sperrt die uebrigen nicht", async () => {
+    const inv = await issued([item({ quantityMilli: 1000 }), item({ description: "Buch", quantityMilli: 1000, taxRate: 7 })]);
+    const old = await credit(inv.id, [creditLine(5000, 7)]);
+    // Bestand vor der Pruefung je Satz: 120 EUR auf 100 EUR zu 7 %.
+    await dbInternal.invoice.update({
+      where: { id: old.creditNote.id },
+      data: { netTotalCents: -12_000, taxTotalCents: -840, grossTotalCents: -12_840, taxBreakdownJson: JSON.stringify([{ taxCategory: "S", taxRate: 7, netCents: -12_000, taxCents: -840, baseNetCents: -12_000, allowanceCents: 0, chargeCents: 0 }]) },
+    });
+    await expect(credit(inv.id, [creditLine(100, 7)])).rejects.toThrow(/zum Steuersatz 7/);
+    await credit(inv.id, [creditLine(5000)]);
+  });
+
+  const half = item({ description: "Kabel", quantityMilli: 1000, unitNetPriceCents: 1001 });
+  const other = item({ description: "Montage", quantityMilli: 1000 });
+  const twoHalves = async () => {
+    const inv = await issued([half, other]);
+    for (let i = 0; i < 2; i += 1) await credit(inv.id, [creditLine(1001, 19, { description: "Kabel", quantityMilli: 500 })]);
+    return inv;
+  };
+
+  it("zwei halbe Gutschriften zu 10,01 EUR, danach Rest-Storno: genau der Rechnungsbetrag", async () => {
+    for (const lines of [[half, other], [half, item({ ...other, taxRate: 7 })], [half]]) {
+      const inv = await issued(lines);
+      await credit(inv.id, [creditLine(1001, 19, { description: "Kabel", quantityMilli: 500 })]);
+      if (lines.length > 1) await credit(inv.id, [creditLine(1001, 19, { description: "Kabel", quantityMilli: 500 })]);
+      const { stornoCents } = await getCancelPreview(inv.id, orgId);
+      expect(creditAmountCents((await cancel(inv.id)).creditNote)).toBe(stornoCents);
+      expect(await refunded(inv.id)).toBe(inv.grossTotalCents);
+    }
+  });
+
+  it("zwei halbe Gutschriften, danach die letzte Position: Rechnung geschlossen", async () => {
+    const inv = await twoHalves();
+    await credit(inv.id, [creditLine(10_000, 19, { description: "Montage" })]);
+    expect(await refunded(inv.id)).toBe(inv.grossTotalCents);
+    const after = await dbInternal.invoice.findUniqueOrThrow({ where: { id: inv.id } });
+    expect([after.status, openAmountCents(after)]).toEqual(["PAID", 0]);
+    await expect(credit(inv.id, [creditLine(1)])).rejects.toThrow(/übersteig/);
+  });
+
+  it("drei Positionen einzeln: die Steuerrundung bleibt nicht als Cent stehen", async () => {
+    for (const cents of [1003, 1001, 333]) {
+      const lines = [0, 1, 2].map((i) => item({ description: `Teil ${i}`, quantityMilli: 1000, unitNetPriceCents: cents }));
+      const inv = await issued(lines);
+      for (const l of lines) await credit(inv.id, [creditLine(cents, 19, { description: l.description })]);
+      expect(await refunded(inv.id)).toBe(inv.grossTotalCents);
+      const notes = await dbInternal.invoice.findMany({ where: { correctsInvoiceId: inv.id } });
+      expect(-notes.reduce((s, n) => s + n.grossTotalCents, 0)).toBeLessThanOrEqual(inv.grossTotalCents);
+    }
+  });
+
+  it("fester Belegrabatt: ueber alle Gutschriften genau einmal", async () => {
+    const lines = [0, 1, 2].map((i) => item({ description: `Teil ${i}`, quantityMilli: 1000 }));
+    const inv = await issued(lines, { documentDiscountCents: 1000 });
+    for (const l of lines) await credit(inv.id, [creditLine(10_000, 19, { description: l.description })]);
+    const notes = await dbInternal.invoice.findMany({ where: { correctsInvoiceId: inv.id } });
+    expect(notes.reduce((s, n) => s + n.documentDiscountCents, 0)).toBe(1000);
+    expect(await refunded(inv.id)).toBe(inv.grossTotalCents);
+  });
+
+  it("Storno der Schlussrechnung trifft den Zahlbetrag genau, auch wenn er netto nicht erreichbar ist", async () => {
+    const { final } = await downAndFinal((await makeQuote([item({ quantityMilli: 1000, unitNetPriceCents: 246_900 })])).id, 500);
+    expect(final.payableCents).toBe(146_905);
+    expect(creditAmountCents((await cancel(final.id)).creditNote)).toBe(146_905);
+  });
+
+  it("schon ausgestellte Gutschriften mit Ueberhang von 1 Cent: Rest-Storno moeglich", async () => {
+    const inv = await issued([half, item({ ...other, taxRate: 7 })]);
+    const c = await credit(inv.id, [creditLine(1001)]);
+    const row: TaxBreakdownEntry = { taxCategory: "S", taxRate: 19, netCents: -1002, taxCents: -190, baseNetCents: -1002, allowanceCents: 0, chargeCents: 0 };
+    await dbInternal.invoice.update({ where: { id: c.creditNote.id }, data: { netTotalCents: -1002, grossTotalCents: -1192, taxBreakdownJson: JSON.stringify([row]) } });
+    await cancel(inv.id);
+    expect(await refunded(inv.id)).toBe(inv.grossTotalCents);
+  });
+});
+
+describe("Teilrechnung ueber eine Position mit Belegrabatt", () => {
+  it("die erste Teilrechnung geht nicht an 1 Cent Rundung verloren", async () => {
+    const q = await makeQuote([item({ quantityMilli: 4000, unitNetPriceCents: 1001 }), item({ description: "Buch", quantityMilli: 7000, unitNetPriceCents: 799, taxRate: 7 })], { documentDiscountPermille: 100 });
+    const a = await finalize((await partial(q.id, { mode: "POSITIONS", lineIds: [q.lines[0].id] })).id);
+    expect(a.netTotalCents).toBe(3603);
+    const b = await finalize((await partial(q.id, { mode: "POSITIONS", lineIds: [q.lines[1].id] })).id);
+    expect(a.grossTotalCents + b.grossTotalCents).toBe(q.grossTotalCents);
+  });
+});
