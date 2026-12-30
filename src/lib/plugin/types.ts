@@ -34,7 +34,11 @@ export type PluginErrorCode =
   | "MAIL_UNCLEAR"
   | "FORMAT_NOT_ACCEPTED"
   | "FILE_UNREADABLE"
-  | "KEY_MISSING";
+  | "KEY_MISSING"
+  | "TOKEN_REJECTED"
+  | "ACCOUNT_UNCLEAR"
+  | "NO_DOCUMENT"
+  | "DOCUMENT_UNAVAILABLE";
 
 /** Fehler mit festem Code; Antworttexte des Anbieters werden nie uebernommen. */
 export class PluginError extends Error {
@@ -114,22 +118,40 @@ interface PluginBase {
 }
 
 /** Holt Belege bei einem Anbieter ab. */
-export interface ReceiptSourcePlugin extends PluginBase {
+interface ReceiptSourceBase extends PluginBase {
   kind: "SOURCE";
   /** Einzige Rechnernamen, die der Transport fuer dieses Plugin erlaubt. */
   allowedHosts: ReadonlySet<string>;
   /** Mindestabstand zwischen zwei automatischen Abrufen. */
   pollHours: number;
-  oauth: {
-    authorizeUrl(config: PluginConfig, redirectUri: string, state: string): string;
-    exchangeCode(ctx: PluginContext, code: string, redirectUri: string): Promise<PluginTokens>;
-    refresh(ctx: PluginContext, refreshToken: string): Promise<PluginTokens>;
-  };
+  /** Anbieter im Ausland (§ 13b UStG moeglich): ohne Steuer auf dem Beleg wird keine Vorsteuer vorgeschlagen. */
+  foreignSupplier?: true;
   /** Einmalige Registrierung der Anwendung beim Anbieter, falls noetig. */
   register?: { label: string; run(ctx: PluginContext, domain: string): Promise<void> };
   list(session: PluginSession, since: Date, page: number): Promise<{ documents: SourceDocument[]; hasMore: boolean }>;
   download(session: PluginSession, doc: Pick<SourceDocument, "externalId">): Promise<Uint8Array>;
 }
+
+/** Zugang ueber eine Anmeldung beim Anbieter (OAuth). */
+export interface ReceiptOAuthSourcePlugin extends ReceiptSourceBase {
+  oauth: {
+    authorizeUrl(config: PluginConfig, redirectUri: string, state: string): string;
+    exchangeCode(ctx: PluginContext, code: string, redirectUri: string): Promise<PluginTokens>;
+    refresh(ctx: PluginContext, refreshToken: string): Promise<PluginTokens>;
+  };
+}
+
+/** Zugang ueber ein festes API-Token aus den Einstellungen; verbunden gilt es nach einem erfolgreichen Test. */
+export interface ReceiptTokenSourcePlugin extends ReceiptSourceBase {
+  oauth?: undefined;
+  apiToken: {
+    /** Geheimes Feld mit dem Token. */
+    field: string;
+    /** Ergaenzt vor jedem Lauf fehlende Angaben, z. B. die Konto-ID. */
+    prepare(ctx: PluginContext): Promise<PluginConfig>;
+  };
+}
+export type ReceiptSourcePlugin = ReceiptOAuthSourcePlugin | ReceiptTokenSourcePlugin;
 
 export interface ForwardFile {
   bytes: Uint8Array;

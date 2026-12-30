@@ -4,7 +4,7 @@ import { NotFoundError } from "@/domain/errors";
 import { rateLimit, RateLimitError } from "@/lib/rate-limit";
 import { PluginError, type PluginTransport } from "@/lib/plugin/types";
 import { disconnectPlugin, savePluginSettings, setPluginEnabled, type PluginView } from "@/domain/plugin/settings";
-import { registerPlugin, startPluginConnect } from "@/domain/plugin/connect";
+import { registerPlugin, startPluginConnect, testPluginConnection } from "@/domain/plugin/connect";
 import { createPushKey } from "@/domain/plugin/push";
 import { runPluginNow, type PluginRunDeps } from "@/domain/plugin/job";
 import { requirePlugin } from "@/domain/plugin/store";
@@ -51,6 +51,13 @@ export const registerPluginCore = (orgId: string, actor: string, id: string, tra
   attempt(async () => {
     limitProvider(orgId);
     await registerPlugin(orgId, id, actor, new Date(), transport);
+    return null;
+  });
+
+export const testPluginCore = (orgId: string, actor: string, id: string, transport?: PluginTransport) =>
+  attempt(async () => {
+    limitProvider(orgId);
+    await testPluginConnection(orgId, id, actor, new Date(), transport);
     return null;
   });
 

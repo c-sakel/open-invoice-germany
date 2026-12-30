@@ -5,10 +5,12 @@
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { dbInternal } from "@/lib/db";
 import { appBaseUrlFromEnv } from "@/lib/http/base-url";
+import { NotFoundError } from "@/domain/errors";
 import { logActivity } from "@/domain/activity/log";
 import { createPluginTransport } from "@/lib/plugin/transport";
 import { PluginError, type PluginTransport } from "@/lib/plugin/types";
-import { findConnection, requireConfig, requireSource, writeTokens } from "./store";
+import { openSession } from "./run";
+import { findConnection, requireConfig, requireOAuthSource, requireSource, writeTokens } from "./store";
 import { OAUTH_STATE_TTL_MS } from "./limits";
 
 export const PLUGIN_CALLBACK_PATH = "/api/plugins/oauth/callback";
@@ -34,7 +36,7 @@ function requireOrigin(): string {
 const hashState = (state: string) => createHash("sha256").update(state).digest("hex");
 
 export async function startPluginConnect(orgId: string, pluginId: string, now: Date = new Date()): Promise<{ url: string }> {
-  const plugin = requireSource(pluginId);
+  const plugin = requireOAuthSource(pluginId);
   const row = await findConnection(orgId, pluginId);
   const config = requireConfig(plugin, row);
   const redirectUri = `${requireOrigin()}${PLUGIN_CALLBACK_PATH}`;
@@ -64,7 +66,7 @@ export async function finishPluginConnect(
   try {
     if (row.oauthStateExpiresAt === null || row.oauthStateExpiresAt.getTime() < now.getTime()) throw new PluginError("STATE_INVALID");
     if (!input.code || input.code.length > 4000) throw new PluginError("AUTH_REJECTED");
-    const plugin = requireSource(row.pluginId);
+    const plugin = requireOAuthSource(row.pluginId);
     const config = requireConfig(plugin, row);
     const redirectUri = `${requireOrigin()}${PLUGIN_CALLBACK_PATH}`;
     const tokens = await plugin.oauth.exchangeCode({ config, now, transport: transport ?? createPluginTransport(plugin.allowedHosts) }, input.code, redirectUri);
@@ -101,6 +103,19 @@ export async function registerPlugin(orgId: string, pluginId: string, actor: str
   const saved = await dbInternal.pluginConnection.updateMany({ where: { id: row.id, configJson: row.configJson, secretsEnc: row.secretsEnc }, data: { setupDoneAt: now } });
   if (saved.count !== 1) throw new PluginError("CONFLICT");
   await logActivity(dbInternal, { orgId, entityType: "PLUGIN", entityId: row.id, type: "STATUS_CHANGED", actor, at: now, data: { pluginId, registered: true } });
+}
+
+/** „Verbindung testen“ bei Quellen mit API-Token: liest die erste Seite der Belegliste; gespeichert wird nur der Erfolg. */
+export async function testPluginConnection(orgId: string, pluginId: string, actor: string, now: Date = new Date(), transport?: PluginTransport): Promise<void> {
+  const plugin = requireSource(pluginId);
+  if (plugin.oauth) throw new NotFoundError("Plugin nicht gefunden.");
+  const row = await findConnection(orgId, pluginId);
+  if (!row) throw new PluginError("NOT_CONFIGURED");
+  await plugin.list(await openSession(plugin, row, now, transport), now, 1);
+  // Zugangsdaten waehrend des Tests geaendert: das Ergebnis gilt nicht fuer den neuen Stand.
+  const saved = await dbInternal.pluginConnection.updateMany({ where: { id: row.id, configJson: row.configJson, secretsEnc: row.secretsEnc }, data: { connectedAt: row.connectedAt ?? now, lastRunOk: null, lastRunError: null } });
+  if (saved.count !== 1) throw new PluginError("CONFLICT");
+  if (row.connectedAt === null) await logActivity(dbInternal, { orgId, entityType: "PLUGIN", entityId: row.id, type: "STATUS_CHANGED", actor, at: now, data: { pluginId, connected: true } });
 }
 
 export async function getPluginPublicKey(orgId: string, pluginId: string): Promise<string | null> {

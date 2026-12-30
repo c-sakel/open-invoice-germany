@@ -57,6 +57,15 @@ describe("suggestAllocations", () => {
     expect(lines).toEqual([{ categoryKey: "SONSTIGER_AUFWAND", netCents: 2000, taxCode: "VST7", taxCents: 140, source: "SUGGESTION" }]);
   });
 
+  it("Auslaendischer Anbieter: Steuer nur, wenn der Beleg sie ausweist oder die Historie sie kennt", () => {
+    const foreign = (over: Partial<SuggestAllocationsInput>) => suggest({ doc: { grossCents: 2500, supplierVatId: null }, foreignSupplier: true, ...over });
+    expect(foreign({})).toEqual([]);
+    expect(foreign({ extraction: { taxes: [{ rateBasisPoints: 0, netCents: 2500, taxCents: 0 }] } })).toEqual([]);
+    expect(foreign({ extraction: { taxes: [{ rateBasisPoints: 1900, netCents: 2101, taxCents: 399 }] } })).toMatchObject([{ taxCode: "VST19", taxCents: 399 }]);
+    expect(foreign({ extraction: { taxes: [{ rateBasisPoints: 0, netCents: 2500, taxCents: 0, category: "AE" }] } })).toMatchObject([{ taxCode: "RC13B_OTHER" }]);
+    expect(foreign({ supplierHistory: [{ categoryKey: "SOFTWARE", taxCode: "RC13B_OTHER", netCents: 2500 }] })).toMatchObject([{ categoryKey: "SOFTWARE", taxCode: "RC13B_OTHER", netCents: 2500 }]);
+  });
+
   it("Auslesen ohne Historie: 19 -> VST19, 7 -> VST7, 0 -> VST0, Kategorie immer SONSTIGER_AUFWAND", () => {
     const lines = suggest({
       extraction: {

@@ -11,7 +11,7 @@ import { loadNotificationSettings } from "@/domain/notifications/settings";
 import { IncomingBusyError, IncomingDuplicateError, IncomingFormatError } from "@/domain/incoming/errors";
 import { receiveIncomingInvoice } from "@/domain/incoming/receive";
 import { createPluginTransport } from "@/lib/plugin/transport";
-import { PluginError, type Plugin, type PluginContext, type PluginErrorCode, type PluginSession, type PluginTransport, type ReceiptSourcePlugin, type SourceDocument } from "@/lib/plugin/types";
+import { PluginError, type Plugin, type PluginContext, type PluginErrorCode, type PluginSession, type PluginTransport, type ReceiptOAuthSourcePlugin, type ReceiptSourcePlugin, type SourceDocument } from "@/lib/plugin/types";
 import { findConnection, readTokens, requireConfig, requireSource, writeTokens, type ConnectionRow } from "./store";
 import { LOOKBACK_MS, MAX_DOCUMENT_ATTEMPTS, MAX_DOCUMENTS_PER_RUN, MAX_PAGES_PER_RUN, TOKEN_MIN_LEFT_MS } from "./limits";
 
@@ -34,8 +34,8 @@ export async function notifyPlugin(orgId: string, plugin: Plugin, type: "PLUGIN_
   }
 }
 
-/** Gueltiges Zugangstoken; ein erneuertes Paar wird gespeichert, bevor es benutzt wird (das alte ist dann verbraucht). */
-async function accessToken(plugin: ReceiptSourcePlugin, row: ConnectionRow, ctx: PluginContext): Promise<string> {
+/** Gueltiges Zugangstoken einer Anmeldung; ein erneuertes Paar wird gespeichert, bevor es benutzt wird (das alte ist dann verbraucht). */
+async function accessToken(plugin: ReceiptOAuthSourcePlugin, row: ConnectionRow, ctx: PluginContext): Promise<string> {
   if (row.tokenEnc === null) throw new PluginError("NOT_CONNECTED");
   const tokens = readTokens(row.tokenEnc);
   if (tokens.expiresAt.getTime() - ctx.now.getTime() > TOKEN_MIN_LEFT_MS) return tokens.accessToken;
@@ -46,13 +46,20 @@ async function accessToken(plugin: ReceiptSourcePlugin, row: ConnectionRow, ctx:
   return next.accessToken;
 }
 
+/** Zugang fuer einen Lauf: Konfiguration, Transport und Token (aus der Anmeldung oder das hinterlegte API-Token). */
+export async function openSession(plugin: ReceiptSourcePlugin, row: ConnectionRow, now: Date, transport?: PluginTransport): Promise<PluginSession> {
+  const ctx: PluginContext = { config: requireConfig(plugin, row), now, transport: transport ?? createPluginTransport(plugin.allowedHosts) };
+  if (plugin.oauth) return { ...ctx, accessToken: await accessToken(plugin, row, ctx) };
+  return { ...ctx, config: await plugin.apiToken.prepare(ctx), accessToken: ctx.config[plugin.apiToken.field] ?? "" };
+}
+
 /** Sammelt noch nicht erledigte Belege ab `since`; `more`, wenn die Grenze je Lauf erreicht ist. */
 async function pending(orgId: string, plugin: ReceiptSourcePlugin, session: PluginSession, since: Date, retryFailed: boolean): Promise<{ documents: SourceDocument[]; more: boolean }> {
   const out = new Map<string, SourceDocument>();
   for (let page = 1; page <= MAX_PAGES_PER_RUN; page += 1) {
     const r = await plugin.list(session, since, page);
     const known = await dbInternal.pluginDocument.findMany({
-      where: { orgId, pluginId: plugin.id, externalId: { in: r.documents.map((d) => d.externalId) }, OR: [{ status: { not: "FAILED" } }, ...(retryFailed ? [] : [{ attempts: { gte: MAX_DOCUMENT_ATTEMPTS } }])] },
+      where: { orgId, pluginId: plugin.id, externalId: { in: r.documents.map((d) => d.externalId) }, OR: [{ status: { not: "FAILED" } }, { reason: "NO_DOCUMENT" }, ...(retryFailed ? [] : [{ attempts: { gte: MAX_DOCUMENT_ATTEMPTS } }])] },
       select: { externalId: true },
     });
     const done = new Set(known.map((k) => k.externalId));
@@ -109,13 +116,15 @@ export async function acceptDocument(orgId: string, pluginId: string, doc: Sourc
   }
 }
 
+const DOCUMENT_ERRORS: ReadonlySet<PluginErrorCode> = new Set(["NOT_A_PDF", "TOO_LARGE", "PROVIDER_ERROR", "NO_DOCUMENT", "DOCUMENT_UNAVAILABLE"]);
+
 async function takeDocument(orgId: string, plugin: ReceiptSourcePlugin, session: PluginSession, doc: SourceDocument): Promise<Outcome> {
   let bytes: Uint8Array;
   try {
     bytes = await plugin.download(session, doc);
   } catch (e) {
     // Nur Fehler dieses einen Belegs; Anmelde-, Netz- und Limitfehler beenden den Lauf und zaehlen nicht als Versuch.
-    if (e instanceof PluginError && (e.code === "NOT_A_PDF" || e.code === "TOO_LARGE" || e.code === "PROVIDER_ERROR")) return recordDocument(orgId, plugin.id, doc, "FAILED", e.code, null);
+    if (e instanceof PluginError && DOCUMENT_ERRORS.has(e.code)) return recordDocument(orgId, plugin.id, doc, "FAILED", e.code, null);
     throw e;
   }
   return acceptDocument(orgId, plugin.id, doc, bytes);
@@ -124,6 +133,8 @@ async function takeDocument(orgId: string, plugin: ReceiptSourcePlugin, session:
 const ERROR_TITLES: Partial<Record<PluginErrorCode, string>> = {
   AUTH_EXPIRED: "Die Anmeldung ist abgelaufen. Bitte neu verbinden.",
   SCOPE_MISSING: "Dem Konto fehlt die Berechtigung. Bitte neu verbinden.",
+  TOKEN_REJECTED: "Das API-Token wurde abgelehnt. Bitte Token und Berechtigung prüfen.",
+  ACCOUNT_UNCLEAR: "Das Konto ist nicht eindeutig. Bitte die Konto-ID eintragen.",
   NOT_REGISTERED: "Die Anwendung ist beim Anbieter noch nicht registriert.",
   SECRET_UNREADABLE: "Die gespeicherten Zugangsdaten sind nicht lesbar. Bitte neu eingeben.",
 };
@@ -135,9 +146,7 @@ export async function fetchPluginForOrg(orgId: string, pluginId: string, now: Da
   const row = await findConnection(orgId, pluginId);
   if (!row || !row.enabled) return { ...result, error: "DISABLED" };
   try {
-    const config = requireConfig(plugin, row);
-    const ctx: PluginContext = { config, now, transport: transport ?? createPluginTransport(plugin.allowedHosts) };
-    const session: PluginSession = { ...ctx, accessToken: await accessToken(plugin, row, ctx) };
+    const session = await openSession(plugin, row, now, transport);
     const begin = row.fetchSince ?? row.connectedAt ?? now;
     const since = row.syncedUntil ? new Date(Math.max(begin.getTime(), row.syncedUntil.getTime() - LOOKBACK_MS)) : begin;
     const todo = await pending(orgId, plugin, session, since, retryFailed);

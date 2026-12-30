@@ -10,7 +10,7 @@ import { logActivity } from "@/domain/activity/log";
 import { PLUGINS } from "@/lib/plugin/registry";
 import { PluginError, type Plugin, type PluginField } from "@/lib/plugin/types";
 import { pluginSettingsInputSchema } from "@/schemas/plugin";
-import { findConnection, parseRecord, readSecrets, requireConfig, requirePlugin, writeSecrets, type ConnectionRow } from "./store";
+import { findConnection, isConnected, parseRecord, readSecrets, requireConfig, requirePlugin, writeSecrets, type ConnectionRow } from "./store";
 import { MAX_FETCH_SINCE_DAYS } from "./limits";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -25,6 +25,8 @@ export interface PluginView {
   connected: boolean;
   registered: boolean;
   registerLabel: string | null;
+  /** Der Zugang ist ein API-Token statt einer Anmeldung beim Anbieter. */
+  usesApiToken: boolean;
   /** Nur nicht geheime Werte. */
   values: Record<string, string>;
   /** Geheime Felder, fuer die ein Wert hinterlegt ist. */
@@ -59,9 +61,10 @@ function toView(plugin: Plugin, row: ConnectionRow | null): PluginView {
     enabled: row?.enabled ?? false,
     configured,
     // Ein Ziel braucht keine Anmeldung beim Anbieter.
-    connected: plugin.kind === "TARGET" ? configured : row?.tokenEnc != null,
+    connected: plugin.kind === "TARGET" ? configured : isConnected(plugin, row),
     registered: plugin.kind !== "SOURCE" || plugin.register === undefined || row?.setupDoneAt != null,
     registerLabel: plugin.kind === "SOURCE" ? (plugin.register?.label ?? null) : null,
+    usesApiToken: plugin.kind === "SOURCE" && !plugin.oauth,
     values,
     storedSecrets,
     fetchSince: row?.fetchSince?.toISOString().slice(0, 10) ?? null,
@@ -157,7 +160,7 @@ export async function setPluginEnabled(orgId: string, pluginId: string, enabled:
   }
   if (enabled) {
     requireConfig(plugin, row);
-    if (plugin.kind === "SOURCE" && row.tokenEnc === null) throw new PluginError("NOT_CONNECTED");
+    if (plugin.kind === "SOURCE" && !isConnected(plugin, row)) throw new PluginError("NOT_CONNECTED");
     if (plugin.kind === "PUSH" && row.tokenEnc === null) throw new PluginError("KEY_MISSING");
     if (plugin.kind === "TARGET" && (await describeMailSettings(orgId)) === null) throw new PluginError("MAIL_NOT_CONFIGURED");
   }
@@ -168,14 +171,14 @@ export async function setPluginEnabled(orgId: string, pluginId: string, enabled:
   return getPlugin(orgId, pluginId);
 }
 
-/** Vergisst die Anmeldung beim Anbieter und schaltet den Abruf aus; angenommene Belege bleiben unveraendert. */
+/** Vergisst die Anmeldung beim Anbieter (bei einem API-Token das Token selbst) und schaltet den Abruf aus; angenommene Belege bleiben unveraendert. */
 export async function disconnectPlugin(orgId: string, pluginId: string, actor: string, now: Date = new Date()): Promise<PluginView> {
-  requirePlugin(pluginId);
+  const plugin = requirePlugin(pluginId);
   const row = await findConnection(orgId, pluginId);
   if (row) {
     await dbInternal.pluginConnection.update({
       where: { id: row.id },
-      data: { enabled: false, tokenEnc: null, connectedAt: null, oauthStateHash: null, oauthStateExpiresAt: null },
+      data: { enabled: false, tokenEnc: null, connectedAt: null, oauthStateHash: null, oauthStateExpiresAt: null, ...(plugin.kind === "SOURCE" && !plugin.oauth ? { secretsEnc: null } : {}) },
       select: { id: true },
     });
     await logActivity(dbInternal, { orgId, entityType: "PLUGIN", entityId: row.id, type: "REVOKED", actor, at: now, data: { pluginId } });

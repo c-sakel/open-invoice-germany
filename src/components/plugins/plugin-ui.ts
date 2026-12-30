@@ -32,6 +32,10 @@ const TEXTS: Record<PluginErrorCode, string> = {
   FORMAT_NOT_ACCEPTED: "Dieses Format nimmt der Empfänger per E-Mail nicht an. Bitte dort selbst hochladen.",
   FILE_UNREADABLE: "Die Datei konnte nicht gelesen werden.",
   KEY_MISSING: "Bitte zuerst einen Schlüssel erzeugen.",
+  TOKEN_REJECTED: "Der Anbieter hat das API-Token abgelehnt. Bitte prüfen, ob es gültig ist, die nötige Berechtigung hat und zu diesem Konto gehört.",
+  ACCOUNT_UNCLEAR: "Das Konto ließ sich nicht eindeutig bestimmen. Bitte die Konto-ID eintragen oder prüfen.",
+  NO_DOCUMENT: "Der Anbieter führt zu diesem Eintrag (noch) keine PDF. Folgt eine, erscheint sie als eigener Eintrag.",
+  DOCUMENT_UNAVAILABLE: "Der Anbieter gibt diese PDF über die Schnittstelle nicht heraus. Bitte dort selbst herunterladen und unter Belege hochladen.",
 };
 
 export function pluginErrorText(code: string | null): string {
