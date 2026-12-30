@@ -11,6 +11,6 @@ export interface ChartRow {
   systemKey?: SystemKey;
   euerKey?: EuerKey;
   defaultTaxCode?: TaxCodeValue;
-  /** Automatikkonto (AM): Steuer ergibt sich aus dem Konto, im Export kein BU-Schlüssel. */
+  /** Automatikkonto (AM/AV): Steuer ergibt sich aus dem Konto, im Export kein BU-Schlüssel (siehe `datev-automatic.ts`). */
   automatic?: boolean;
 }
