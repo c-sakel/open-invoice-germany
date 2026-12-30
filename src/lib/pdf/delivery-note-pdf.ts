@@ -399,7 +399,7 @@ export function renderDeliveryNotePdf(data: DeliveryNotePdfData, theme: PdfTheme
         );
         sumRow(t.totals.net, money(breakdown.netTotalCents));
         for (const tx of breakdown.breakdown) {
-          if (tx.taxCents > 0) sumRow(t.totals.taxRow(tx.taxRate), money(tx.taxCents));
+          if (tx.taxCents !== 0) sumRow(t.totals.taxRow(tx.taxRate), money(tx.taxCents));
         }
         sumRow(t.totals.gross, money(breakdown.grossTotalCents), true);
       } else {
