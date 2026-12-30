@@ -70,7 +70,7 @@ export function registerDatevTools(server: McpServer, ctx: McpToolsContext): voi
     {
       title: "DATEV-Export erzeugen",
       description:
-        "Erzeugt den DATEV-Export (ZIP: Buchungsstapel je Monat, Debitoren, Protokoll; Datei, kein Netzaufruf) fuer die Berliner Monate from..to (JJJJ-MM, ohne laufenden Monat) und schreibt ihn nach outputDir (absolutes, existierendes Verzeichnis; Default <Projekt>/exports; Datei datev-<from>-<to>[-nachtrag]-<Export-Id>.zip, nie ueberschrieben). mode PERIOD = Zeitraum, SUPPLEMENT = Nachtraege in bereits exportierten Monaten. Bereits exportierte Monate nur mit repeat=true. dryRun=true liefert nur die Vorschau (Zaehler, Hinweise, Handbuchungen) und schreibt nichts. Ohne in der Oberflaeche bestaetigte Kontenzuordnung gesperrt (NOT_CONFIRMED), mit eingeschalteter Buchhaltung ebenso (REPLACED_BY_JOURNAL, dann export_datev_journal).",
+        "Erzeugt den DATEV-Export (ZIP: Buchungsstapel je Monat, Debitoren, Protokoll; Datei, kein Netzaufruf) fuer die Berliner Monate from..to (JJJJ-MM, ohne laufenden Monat) und schreibt ihn nach outputDir (absolutes, existierendes Verzeichnis; Default <Projekt>/exports; Datei datev-<from>-<to>[-nachtrag]-<Export-Id>.zip, nie ueberschrieben). mode PERIOD = Zeitraum, SUPPLEMENT = Nachtraege in bereits exportierten Monaten. Bereits exportierte Monate nur mit repeat=true. dryRun=true liefert nur die Vorschau (Zaehler, Hinweise, Handbuchungen) und schreibt nichts. Ohne in der Oberflaeche bestaetigte Kontenzuordnung gesperrt (NOT_CONFIRMED), mit eingeschalteter Buchhaltung ebenso ab dem Buchfuehrungsbeginn (REPLACED_BY_JOURNAL, dann export_datev_journal); Vorgaenge davor bleiben hier.",
       inputSchema: exportInput.shape,
     },
     async (args): Promise<Result> => {

@@ -14,12 +14,12 @@ import { runAccountingBackfill } from "@/domain/accounting/backfill";
 import { confirmIstCredit, resolveManually } from "@/domain/accounting/clarify";
 import { saveCreditorSettings } from "@/domain/accounting/datev/creditors";
 import { planJournalBatch, runJournalBatch } from "@/domain/accounting/datev/run";
-import { createFiscalYear } from "@/domain/accounting/fiscal-year";
+import { confirmFiscalYearComplete, createFiscalYear } from "@/domain/accounting/fiscal-year";
 import { createManualEntry, reverseJournalEntry } from "@/domain/accounting/manual-entry";
 import { setAccountingEnabled } from "@/domain/accounting/settings";
 import { createBusinessDocument } from "@/domain/document/create";
 import { DatevExportError } from "@/domain/export/datev/errors";
-import { runDatevExport } from "@/domain/export/datev/run";
+import { datevStatus, planDatevExport, runDatevExport } from "@/domain/export/datev/run";
 import { confirmDatevMapping, saveDatevSettings } from "@/domain/export/datev/settings";
 import { cancelInvoice } from "@/domain/invoice/cancel";
 import { createPartialCreditNote } from "@/domain/invoice/credit";
@@ -27,6 +27,7 @@ import { createDownpaymentInvoice } from "@/domain/invoice/downpayment";
 import { createFinalInvoice } from "@/domain/invoice/final";
 import { finalizeInvoice } from "@/domain/invoice/finalize";
 import { reversePayment } from "@/domain/invoice/payment-reversal";
+import { runNotificationsJob } from "@/domain/notifications/job";
 import type { AccountingTaxation } from "@/schemas/accounting";
 import { closeMonth } from "../helpers/bank-accounting";
 import { batchFiles, batchRowsOf, datevBalances, type BatchRow } from "../helpers/datev-batch";
@@ -289,5 +290,106 @@ describe("Schicksal einzelner Buchungen", () => {
     expect(await next()).toBe(0);
     await dbInternal.fiscalYear.updateMany({ where: { orgId: o.orgId, year: Y }, data: { completeness: "COMPLETE" } });
     expect(await next()).toBe(1);
+  }, 60_000);
+});
+
+describe("Buchführungsbeginn mitten im Monat (18.04.)", () => {
+  const START = `${Y}-04-18`;
+  const period = (from: string, to = from) => ({ mode: "PERIOD", from: `${Y}-${from}`, to: `${Y}-${to}` });
+  const work = async (orgId: string) => {
+    let more = true;
+    while (more) more = (await runAccountingBackfill(orgId, { now: NOW })).remaining > 0;
+  };
+
+  /** Beginn nach dem 01.01.: das Jahr ist zunaechst unvollstaendig und geht erst nach der Bestaetigung in den Stapel. */
+  const complete = (orgId: string) => confirmFiscalYearComplete(orgId, Y, "Ausgaben ab dem Beginn vollständig erfasst", "tester", { now: NOW });
+
+  it.each<AccountingTaxation>(["SOLL", "IST"])("bisheriger Export bis zum Vortag, Journal ab dem Beginn: jeder Vorgang genau einmal (%s)", async (taxation) => {
+    const o = await mkOrg(`Beginn ${taxation}`, taxation, true, START);
+    const across = await mkPostingInvoice(o, day("04-02"));
+    const settled = await mkPostingInvoice(o, day("04-02"));
+    const last = await mkPostingInvoice(o, day("04-17"), { taxRate: 7 });
+    const first = await mkPostingInvoice(o, day("04-18"), { taxRate: 7 });
+    await enable(o.orgId);
+    const payAcross = await pay(o, across.id, across.grossCents, day("05-02"));
+    await pay(o, settled.id, settled.grossCents, day("04-10"));
+    await pay(o, last.id, last.grossCents, day("04-17"));
+    await pay(o, first.id, first.grossCents, day("05-03"));
+    await work(o.orgId);
+
+    const rows = await legacyExport(o.orgId, [4]);
+    expect(new Set(rows.map((r) => r.number)).size).toBe(3);
+    const task = await dbInternal.postingTask.findFirstOrThrow({ where: { orgId: o.orgId, status: "BLOCKED" }, select: { id: true, originId: true, reasonCode: true } });
+    expect(task).toMatchObject({ originId: payAcross.recorded.id, reasonCode: "PRE_START_INVOICE" });
+    await resolveManually(o.orgId, task.id, { reason: "Geldeingang zur Rechnung vor dem Beginn", lines: [{ accountNumber: 1200, side: "D", amountCents: 11_900 }, { accountNumber: 1400, side: "C", amountCents: 11_900 }] }, "tester", { now: NOW });
+    await complete(o.orgId);
+    rows.push(...(await batches(o.orgId, [4, 5])));
+
+    const sums = datevBalances(rows);
+    expect(at(sums, 1200)).toBe(2 * 11_900 + 2 * 10_700);
+    expect(at(sums, 1400)).toBe(0);
+    expect([at(sums, 8400), at(sums, 8300)]).toEqual([-20_000, -20_000]);
+    expect([at(sums, 1776), at(sums, 1771)]).toEqual([-3_800, -1_400]);
+    expect(at(sums, 1766, 1761)).toBe(0);
+  }, 60_000);
+
+  it("Soll: Schlussrechnung und Gutschrift nach dem Beginn zu Belegen davor", async () => {
+    const o = await mkOrg("Beginn Abschlag", "SOLL", true, START);
+    const quote = await createBusinessDocument(
+      o.orgId,
+      { kind: "ANGEBOT", customerId: o.customerId, taxScheme: "REGULAR", currency: "EUR", lines: [{ lineType: "ITEM", description: "Montage", quantityMilli: 1000, unit: "C62", unitNetPriceCents: 100_000, taxRate: 19, taxCategory: "S", discountPermille: 0, discountCents: 0 }] },
+      { now: day("04-02") },
+    );
+    const source = { sourceType: "QUOTE" as const, sourceId: quote.id };
+    const dp = await finalizeInvoice((await createDownpaymentInvoice(o.orgId, { ...source, mode: "PERCENT", permille: 300 }, { now: day("04-02") })).id, { now: day("04-02"), actor: "tester" });
+    await pay(o, dp.id, 35_700, day("04-10"));
+    const inv = await mkPostingInvoice(o, day("04-03"));
+    await enable(o.orgId);
+    const final = await finalizeInvoice((await createFinalInvoice(o.orgId, source, { now: day("05-04") })).id, { now: day("05-04"), actor: "tester" });
+    await pay(o, final.id, 83_300, day("05-20"));
+    await createPartialCreditNote(inv.id, { lines: [{ description: "Nachlass", quantityMilli: 1000, unit: "C62", unitNetPriceCents: 5_000, taxRate: 19 }] }, { orgId: o.orgId, now: day("05-06") });
+    await work(o.orgId);
+    await complete(o.orgId);
+    const rows = [...(await legacyExport(o.orgId, [4])), ...(await batches(o.orgId, [4, 5]))];
+    const sums = datevBalances(rows);
+    expect(0 - at(sums, ...TAX)).toBe(19_000 + 950);
+    expect(at(sums, 1766, 1761)).toBe(0);
+    expect(at(sums, 8400)).toBe(-105_000);
+    expect(at(sums, 1200)).toBe(119_000);
+    expect(at(sums, 1400)).toBe(5_950);
+  }, 60_000);
+
+  it("ab dem Beginn gesperrt, davor offen: Lauf, Vorschau, Stand, Nachtrag und Meldung", async () => {
+    const o = await mkOrg("Beginn Grenze", "SOLL", true, START);
+    const inv = await mkPostingInvoice(o, day("04-02"));
+    await mkPostingInvoice(o, day("04-18"));
+    await enable(o.orgId);
+    expect(await datevStatus(o.orgId, NOW)).toMatchObject({ replacedByJournal: true, replacedFrom: START, pendingLate: [] });
+    for (const req of [period("05"), period("04", "05"), { ...period("05"), mode: "SUPPLEMENT" }]) {
+      await expect(runDatevExport(o.orgId, req, "tester", NOW)).rejects.toMatchObject({ code: "REPLACED_BY_JOURNAL", message: expect.stringContaining(`18.04.${Y}`) });
+      await expect(planDatevExport(o.orgId, req, NOW)).rejects.toMatchObject({ code: "REPLACED_BY_JOURNAL" });
+    }
+    expect((await planDatevExport(o.orgId, period("03", "04"), NOW)).items.map((i) => i.key)).toEqual([`doc:${inv.id}`]);
+    const run = await runDatevExport(o.orgId, period("04"), "tester", NOW);
+    const protocol = (await batchFiles(o.orgId, run.id)).get("protokoll.csv")?.toString("utf8") ?? "";
+    expect(protocol).toContain(`Nur Vorgaenge vor dem Buchfuehrungsbeginn am 18.04.${Y}`);
+
+    await pay(o, inv.id, 1_000, day("04-17"));
+    await pay(o, inv.id, 2_000, day("04-18"));
+    expect((await datevStatus(o.orgId, NOW)).pendingLate).toEqual([{ month: `${Y}-04`, count: 1, amountCents: 1_000 }]);
+    await runNotificationsJob(NOW, { orgId: o.orgId });
+    await runNotificationsJob(NOW, { orgId: o.orgId });
+    expect(await dbInternal.notification.findMany({ where: { orgId: o.orgId, type: "DATEV_LATE_ITEMS" }, select: { link: true } })).toEqual([{ link: "/einstellungen/datev" }]);
+    expect(await runDatevExport(o.orgId, { ...period("04"), mode: "SUPPLEMENT" }, "tester", NOW)).toMatchObject({ itemCount: 1 });
+    expect((await datevStatus(o.orgId, NOW)).pendingLate).toEqual([]);
+  }, 60_000);
+
+  it("Beginn am Monatsersten: der Vormonat bleibt offen, der Monat selbst gesperrt", async () => {
+    const o = await mkOrg("Beginn Monatserster", "SOLL", true, `${Y}-04-01`);
+    await mkPostingInvoice(o, day("03-31"));
+    await mkPostingInvoice(o, day("04-01"));
+    await enable(o.orgId);
+    expect(await runDatevExport(o.orgId, period("03"), "tester", NOW)).toMatchObject({ itemCount: 1 });
+    await expect(runDatevExport(o.orgId, period("04"), "tester", NOW)).rejects.toMatchObject({ code: "REPLACED_BY_JOURNAL" });
   }, 60_000);
 });

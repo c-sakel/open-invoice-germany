@@ -190,25 +190,31 @@ async function processKuThreshold(orgId: string, now: Date, enabled: Set<Notific
   if (created > 0) byType.KU_THRESHOLD = (byType.KU_THRESHOLD ?? 0) + created;
 }
 
-/** Nachtraege in bereits exportierten DATEV-Monaten: eine Meldung je Berliner Tag, solange welche offen sind. */
+/** Nachtraege in bereits exportierten DATEV-Monaten: je Weg zur Kanzlei eine Meldung je Berliner Tag, solange welche offen sind. */
 export async function processDatevLateItems(orgId: string, now: Date, enabled: Set<NotificationType>, byType: Record<string, number>): Promise<void> {
   if (!enabled.has("DATEV_LATE_ITEMS")) return;
   const status = await datevStatus(orgId, now);
-  // Mit Buchhaltung: Nachbuchungen in Monate, die schon mit einem Stapel aus dem Journal übergeben sind.
-  const late = status.replacedByJournal ? await pendingSupplements(orgId) : status.pendingLate;
-  const total = late.reduce((s, p) => s + p.count, 0);
-  if (total === 0) return;
-  const res = await createNotification({
-    orgId,
-    type: "DATEV_LATE_ITEMS",
-    title: `${total} Buchungen in bereits exportierten Monaten (${late.map((p) => p.month).join(", ")}) — Nachtrag exportieren`,
-    link: status.replacedByJournal ? "/buchhaltung/datev" : "/einstellungen/datev",
-    entityType: "DATEV",
-    entityId: orgId,
-    dedupeKey: `datev:late:${berlinDateKey(now)}`,
-    at: now,
-  });
-  if (res) bump(byType, "DATEV_LATE_ITEMS");
+  // Mit Buchhaltung: Nachbuchungen in Monate, die schon mit einem Stapel aus dem Journal übergeben sind; der bisherige Export
+  // meldet daneben nur noch Vorgaenge vor dem Buchfuehrungsbeginn.
+  const sources = [
+    { late: status.pendingLate, link: "/einstellungen/datev", key: status.replacedByJournal ? "late-vor-beginn" : "late" },
+    ...(status.replacedByJournal ? [{ late: await pendingSupplements(orgId), link: "/buchhaltung/datev", key: "late" }] : []),
+  ];
+  for (const { late, link, key } of sources) {
+    const total = late.reduce((s, p) => s + p.count, 0);
+    if (total === 0) continue;
+    const res = await createNotification({
+      orgId,
+      type: "DATEV_LATE_ITEMS",
+      title: `${total} Buchungen in bereits exportierten Monaten (${late.map((p) => p.month).join(", ")}) — Nachtrag exportieren`,
+      link,
+      entityType: "DATEV",
+      entityId: orgId,
+      dedupeKey: `datev:${key}:${berlinDateKey(now)}`,
+      at: now,
+    });
+    if (res) bump(byType, "DATEV_LATE_ITEMS");
+  }
 }
 
 /**

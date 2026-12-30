@@ -33,6 +33,7 @@ import { POST as OldPost } from "@/app/api/v1/DatevExport/route";
 import { GET as SessionReceipts } from "@/app/api/datev/[id]/receipts/route";
 import { incomingOpen, mkReportOrg, type ReportTestOrg } from "../helpers/accounting-report";
 import { closeMonth } from "../helpers/bank-accounting";
+import { mkPostingInvoice, mkPostingOrg } from "../helpers/posting-fixtures";
 
 const Y = 2093;
 const NOW = new Date(`${Y + 1}-02-10T10:00:00.000Z`);
@@ -225,6 +226,17 @@ describe("Oberfläche", () => {
     expect(html).not.toContain("Übergabestand");
     const old = renderToStaticMarkup(await (await import("@/app/einstellungen/datev/page")).default());
     expect(old).toContain("Bis (Monat)");
+  });
+
+  it("Vorgänge vor dem Buchführungsbeginn: bisherige Seite bietet den Export bis dahin weiter an", async () => {
+    const mid = await mkPostingOrg({ year: Y, start: `${Y}-04-18` });
+    await mkPostingInvoice(mid, new Date(`${Y}-04-02T10:00:00.000Z`));
+    session.orgId = mid.orgId;
+    const html = renderToStaticMarkup(await (await import("@/app/einstellungen/datev/page")).default());
+    expect(html).toContain(`vor dem Buchführungsbeginn am 18.04.${Y}`);
+    expect(html).toContain('href="/buchhaltung/datev"');
+    expect(html.match(new RegExp(`type="month"[^>]*value="${Y}-04"`, "g"))).toHaveLength(2);
+    session.orgId = o.orgId;
   });
 
   it("Nachbuchung in einen übergebenen Monat: eine Meldung mit Link auf die Seite", async () => {
