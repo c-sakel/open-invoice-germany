@@ -2,6 +2,7 @@ import { configDefaults, defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
+import { TEST_WORKERS } from "./test/test-db";
 
 export default defineConfig({
   test: {
@@ -11,10 +12,11 @@ export default defineConfig({
     hookTimeout: 30_000,
     environment: "node",
     globalSetup: ["./test/global-setup.ts"],
+    // worker-db-setup zuerst: eigene Datenbank je Prozess, bevor ein Modul den Client anlegt.
     // Phase 17c: Transaktions-Guard (globaler Client in $transaction -> Fehler).
-    setupFiles: ["./test/helpers/tx-guard-setup.ts"],
+    setupFiles: ["./test/helpers/worker-db-setup.ts", "./test/helpers/tx-guard-setup.ts"],
     env: {
-      // Separate Test-DB (löst relativ zum Schema-Verzeichnis auf -> prisma/test.db)
+      // Vorlage (prisma/test.db); worker-db-setup setzt je Prozess eine eigene Kopie.
       DATABASE_URL: "file:./test.db",
       // Phase 16a: Belegarchiv der Tests nie unter ./data/archive ablegen.
       // Phase 16b: Wechselkurs-Abruf (EZB) nie aus der Testsuite heraus ins Netz.
@@ -29,8 +31,9 @@ export default defineConfig({
       INCOMING_EXTRACTION_AFTER_RECEIVE: "0",
       ARCHIVE_DIR: path.join(os.tmpdir(), "oig-test-archive"),
     },
-    // SQLite verträgt keine parallelen Writer -> Test-Files seriell
-    fileParallelism: false,
+    // SQLite verträgt keine parallelen Writer: jeder Prozess hat seine eigene Datei, Dateien eines
+    // Prozesses laufen nacheinander. TEST_WORKERS=1 stellt den seriellen Lauf her.
+    maxWorkers: TEST_WORKERS,
     // Agent-Worktrees im lokalen Werkzeugordner sind vollstaendige Repo-Kopien — nie mitlaufen lassen.
     exclude: [...configDefaults.exclude, ".claude/**"],
   },

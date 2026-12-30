@@ -10,7 +10,7 @@ import { createSessionToken } from "@/lib/auth/session";
 import { userIdFromToken } from "@/lib/auth/server";
 import { hashPassword } from "@/lib/auth/password";
 
-const DB_URL = "file:" + path.resolve("prisma/test.db");
+const DB_URL = "file:" + path.resolve("prisma", process.env.DATABASE_URL!.slice("file:".length));
 const SCRIPT = "scripts/disable-2fa.sh";
 const LOCK_UNTIL = new Date("2099-01-01T00:00:00.000Z");
 let counter = 0;

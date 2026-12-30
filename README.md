@@ -274,7 +274,7 @@ Validates the generated XRechnung against the **official Schematron rules** in p
 - **EN-16931 UBL Schematron** (ConnectingEurope) and
 - **XRechnung CIUS / BR-DE** (official KoSIT config 3.0.2; requires `unzip`).
 
-This is essentially the same Schematron check as the **[KoSIT validator](https://github.com/itplr-kosit/validator)** — and runs as a **hard gate in CI**. The KoSIT validator (Java) additionally runs there as an independent cross-check (also covering the upstream XSD check). Fast core rules are part of `npm test`.
+This is essentially the same Schematron check as the **[KoSIT validator](https://github.com/itplr-kosit/validator)** for local checks without Java. In CI the KoSIT validator is the **hard gate** for the same samples (including the XSD check). Fast core rules are part of `npm test`.
 
 ### Checking incoming invoices
 

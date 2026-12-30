@@ -276,7 +276,7 @@ Prüft die erzeugte XRechnung gegen die **offiziellen Schematron-Regeln** in pur
 - **EN-16931-UBL-Schematron** (ConnectingEurope) und
 - **XRechnung-CIUS / BR-DE** (offizielle KoSIT-Konfiguration 3.0.2; benötigt `unzip`).
 
-Das ist im Kern dieselbe Schematron-Prüfung wie der **[KoSIT-Validator](https://github.com/itplr-kosit/validator)** — und läuft als **harter Gate in der CI**. Der KoSIT-Validator (Java) läuft dort zusätzlich als unabhängiger Cross-Check (deckt auch die vorgelagerte XSD-Prüfung ab). Schnelle Kernregeln sind Teil von `npm test`.
+Das ist im Kern dieselbe Schematron-Prüfung wie der **[KoSIT-Validator](https://github.com/itplr-kosit/validator)** für die lokale Prüfung ohne Java. In der CI ist der KoSIT-Validator der **harte Gate** für dieselben Beispiele (samt XSD-Prüfung). Schnelle Kernregeln sind Teil von `npm test`.
 
 ### Eingangsrechnungen prüfen
 

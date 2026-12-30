@@ -125,7 +125,7 @@ describe("Kettenpruefung", () => {
   it("CLI: Exit 0 bei intakter Kette, Exit 1 mit Bruch-ID und Alarm nach Manipulation", async () => {
     const script = path.join(process.cwd(), "scripts", "verify-chain.ts");
     const run = () =>
-      execFileAsync("npx", ["tsx", script, "--org", orgId], { env: { ...process.env, DATABASE_URL: "file:./test.db" }, cwd: process.cwd() }).then(
+      execFileAsync("npx", ["tsx", script, "--org", orgId], { env: { ...process.env }, cwd: process.cwd() }).then(
         (r) => ({ code: 0, out: r.stdout }),
         (e: { code?: number; stdout?: string }) => ({ code: e.code ?? -1, out: e.stdout ?? "" }),
       );

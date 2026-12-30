@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Testet den Postgres-Migrationspfad gegen einen Wegwerf-Container.
 # Voraussetzung: laufender Docker-Daemon. Aufruf: ./scripts/test-postgres-migrations.sh
+# Parallel (CI): ./scripts/test-postgres-migrations-parallel.sh. Dafuer gilt: Ein Fall, der auf dem Datenbestand des
+# vorigen aufbaut, leert die Datenbank nicht; ein Fall mit "DROP SCHEMA" laeuft ohne alle vorigen.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "${MIGTEST_ROOT:-$(dirname "$0")/..}"
 
-CONTAINER=oig-migtest
-PORT=55433
+CONTAINER=${MIGTEST_CONTAINER:-oig-migtest}
+PORT=${MIGTEST_PORT:-55433}
 export DATABASE_URL="postgresql://oig:test@localhost:${PORT}/openinvoice?schema=public"
 
 cleanup() { docker rm -f "$CONTAINER" >/dev/null 2>&1 || true; }
@@ -16,11 +18,21 @@ fail() { echo "FEHLGESCHLAGEN: $1" >&2; exit 1; }
 TABLES_BASE=71  # Tabellenstand vor Zahlungsanbieter
 TABLES_EXPECTED=$((TABLES_BASE + 5 + 4 + 2 + 3 + 4 + 1 + 2 + 8 + 3 + 7 + 4 + 2))  # Zahlungsanbieter: PaymentProviderSettings, PaymentProviderAccount, InvoicePayLink, PaymentProviderAttempt, PaymentProviderEvent (76; Stripe: nur Spalten); DATEV: 4 Tabellen (80); Eingangsrechnungen: IncomingInvoice, IncomingInvoiceValidation (82); Postfach-Abruf: InboundMailboxSettings, InboundMailMessage, InboundMailAttachment (85); Kontoabruf: BankFetchSettings, BankConnection, BankConnectionAccount, BankFetchRun (89); Zustellung: InvoiceAutoSend (90); Belege: IncomingExtraction, ExtractionSettings (92); Buchhaltung: AccountingSettings, FiscalYear, LedgerAccount, BookingCategory, JournalEntry, JournalLine, PostingTask, JournalExportItem (100); Buchhaltung Eingang: AccountingPeriod, IncomingAllocation, IncomingPayment (103); Bank und Kasse: BankStatementBalance, BankAssignment, BankRule, BankRuleHit, CashBook, CashEntry, CashCount (110); Auswertung: FixedAsset, AssetEvent, TaxReportSnapshot, EuerYearDecision (114); Belegquellen: PluginConnection, PluginDocument (116)
 
+# Erwartet einen Fehler mit passender Ursache (SQL ueber stdin); ein Tippfehler im SQL darf den Test nicht gruen machen.
+pg_expect_error() {
+  local out
+  if out=$(docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q 2>&1); then
+    fail "$2 (es gab keinen Fehler)"
+  fi
+  echo "$out" | grep -Eq "$1" || fail "$2 — falsche Fehlerursache: $out"
+}
+
 # Portabel: macOS hat kein timeout(1). Beendet den Befehl nach N Sekunden.
 run_with_timeout() {
   local secs=$1; shift
   "$@" & local pid=$!
-  ( sleep "$secs"; kill "$pid" 2>/dev/null ) & local killer=$!
+  # Ausgabe umleiten: sonst haelt das verwaiste sleep die Pipe von $(...) bis zum Ende der Frist offen.
+  ( sleep "$secs"; kill "$pid" ) >/dev/null 2>&1 & local killer=$!
   wait "$pid"; local rc=$?
   kill "$killer" 2>/dev/null; wait "$killer" 2>/dev/null || true
   return $rc
@@ -50,7 +62,7 @@ docker run -d --name "$CONTAINER" \
   -p "${PORT}:5432" postgres:16-alpine >/dev/null
 ready=0
 for _ in $(seq 1 60); do
-  docker exec "$CONTAINER" pg_isready -U oig -d openinvoice >/dev/null 2>&1 && { ready=1; break; }
+  docker exec "$CONTAINER" pg_isready -h 127.0.0.1 -U oig -d openinvoice >/dev/null 2>&1 && { ready=1; break; }  # -h: erst nach dem Initialisierungslauf
   sleep 1
 done
 [ "$ready" = "1" ] || fail "PostgreSQL wurde nicht bereit"
@@ -1573,14 +1585,6 @@ INSERT INTO "CustomerPortalEvent" ("id","orgId","linkId","kind") VALUES ('pe37',
 SQL
 PS37=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select \"enabled\"::text || '|' || \"linkDays\" || '|' || \"showDunnings\"::text || '|' || \"showEInvoice\"::text from \"CustomerPortalSettings\" where id='ps37'")
 [ "$PS37" = "false|365|true|true" ] || fail "Portal-Einstellungen ohne Standardwerte ('$PS37'), erwartet false|365|true|true"
-# Erwartet einen Fehler mit passender Ursache (SQL ueber stdin); ein Tippfehler im SQL darf den Test nicht gruen machen.
-pg_expect_error() {
-  local out
-  if out=$(docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q 2>&1); then
-    fail "$2 (es gab keinen Fehler)"
-  fi
-  echo "$out" | grep -Eq "$1" || fail "$2 — falsche Fehlerursache: $out"
-}
 pg_expect_error 'duplicate key value violates unique constraint "CustomerPortalLink_tokenHash_key"' "Doppelter tokenHash wurde nicht abgewiesen" <<'SQL'
 INSERT INTO "CustomerPortalLink" ("id","orgId","customerId","tokenHash","tokenEnc","expiresAt","createdBy")
   VALUES ('pl37dup','org37x','cust37x','hash37','enc37',NOW(),'user');
