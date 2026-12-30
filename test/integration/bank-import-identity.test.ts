@@ -196,3 +196,68 @@ describe("Gegenpartei", () => {
     expect([r.importedCount, r.duplicateCount]).toEqual([1, 1]);
   });
 });
+
+describe("Wechsel des Auszugsformats: Bestand mit eigenen Angaben oder ohne IBAN", () => {
+  // Bestand wie frueher gelesen; der neue Auszug nennt dieselbe Zahlung vollstaendig bzw. mit anderer eigener Seite.
+  const paid = (cdtr: Who, dbtr?: Who): Entry => ({ amt: "20.00", dir: "DBIT", details: [{ dbtr, cdtr }] });
+  const got = (dbtr: Who, cdtr?: Who): Entry => ({ amt: "50.00", details: [{ dbtr, cdtr }] });
+  const stored = (e: Entry, name: string | null, iban: string | null): LegacyTransaction => ({ ...txs(camt([e]))[0], legacy: undefined, counterpartyName: name, counterpartyIban: iban }) as LegacyTransaction;
+  const orgWithDebits = async (): Promise<string> => {
+    const orgId = await mkOrg();
+    await dbInternal.accountingSettings.create({ data: { orgId, enabled: true } });
+    return orgId;
+  };
+
+  const cases: Array<[string, Entry, string | null, string | null]> = [
+    ["Gutschrift, Zahler mit eigener IBAN", got(A, OWN), A.name, IBAN],
+    ["Gutschrift, nur eigene IBAN", got(A), null, IBAN],
+    ["Belastung, eigene Firma mit eigener IBAN", paid(B), "Umsatz GmbH", IBAN],
+    ["Belastung, eigene Firma ohne IBAN", paid(B), "Umsatz GmbH", null],
+    ["Belastung, abweichender eigener Name ohne IBAN, neuer Auszug mit IBAN", paid(B, OWN), OWN.name, null],
+    ["Belastung, eigene Firma mit IBAN der Gegenpartei", paid({ name: B.name }), "UMSATZ GMBH", B.iban],
+  ];
+  for (const [title, entry, name, iban] of cases) {
+    it(`${title}: kein zweites Mal, zwei gleiche Umsätze bleiben zwei`, async () => {
+      const orgId = await orgWithDebits();
+      await storeLegacy(orgId, [stored(entry, name, iban)]);
+      const r = await run(orgId, camt([entry]));
+      expect([r.importedCount, r.duplicateCount]).toEqual([0, 1]);
+      const twice = await run(orgId, camt([entry, entry]));
+      expect([twice.importedCount, twice.duplicateCount]).toEqual([1, 1]);
+      const again = await run(orgId, camt([entry, entry], 2));
+      expect([again.importedCount, again.duplicateCount]).toEqual([0, 2]);
+    });
+  }
+
+  it("Sammler in früherer Lesart ohne IBAN wird erkannt; fehlt ein Teil, ist er neu", async () => {
+    const orgId = await orgWithDebits();
+    const usd: Entry = { amt: "92.00", details: [{ txAmt: "100.00", ccy: "USD", dbtr: A, ref: "INV-7" }] };
+    const batch: Entry = { amt: "90.00", details: [{ txAmt: "100.00", dbtr: A, ref: "RE-1" }, { txAmt: "10.00", dbtr: B, ref: "RE-2" }] };
+    for (const e of [usd, batch]) {
+      const old = (txs(camt([e], 2))[0].legacy ?? []).map((t) => ({ ...t, counterpartyIban: null }));
+      await storeLegacy(orgId, old);
+      const r = await run(orgId, camt([e], 2));
+      expect([r.importedCount, r.duplicateCount]).toEqual([0, 1]);
+    }
+    const other = await orgWithDebits();
+    await storeLegacy(other, (txs(camt([batch], 2))[0].legacy ?? []).slice(0, 1));
+    expect((await run(other, camt([batch], 2))).importedCount).toBe(1);
+  });
+
+  it("eindeutige Gegenpartei geht vor: eigene Angaben nehmen keinem bekannten Umsatz den Platz weg", async () => {
+    for (const order of [[A, B], [B, A]]) {
+      const orgId = await orgWithDebits();
+      await storeLegacy(orgId, [stored(paid(B), OWN.name, IBAN), stored(paid(A), "Zahler Alpha", null)]);
+      const r = await run(orgId, camt(order.map((w) => paid(w, OWN))));
+      expect([r.importedCount, r.duplicateCount]).toEqual([0, 2]);
+    }
+  });
+
+  it("anderer Zahler mit eigener IBAN im Bestand bleibt ein eigener Umsatz", async () => {
+    const orgId = await orgWithDebits();
+    await storeLegacy(orgId, [stored(got(A, OWN), A.name, IBAN)]);
+    const r = await run(orgId, camt([got(B, OWN), got(A, OWN)]));
+    expect([r.importedCount, r.duplicateCount]).toEqual([1, 1]);
+    expect(await names(orgId)).toEqual([A.name, B.name]);
+  });
+});
