@@ -19,6 +19,7 @@ export function serializeQuoteLine(l: QuoteLine) {
     discountPermille: l.discountPermille,
     discountCents: l.discountCents,
     lineNetCents: l.lineNetCents,
+    ossCategory: l.ossCategory,
   };
 }
 
@@ -84,13 +85,13 @@ export const quoteLineSchema = z.object({
   discountPermille: z.number().int(),
   discountCents: z.number().int(),
   lineNetCents: z.number().int(),
+  ossCategory: z.string().nullable(),
 });
 
 export const invoiceLineSchema = quoteLineSchema.extend({
   productId: z.string().nullable(),
   servicePeriodStart: z.string().nullable(),
   servicePeriodEnd: z.string().nullable(),
-  ossCategory: z.string().nullable(),
   recurringInvoiceId: z.string().nullable().describe("Herkunft der Position bei Sammelrechnungen: Id des Abos, aus dem der Block stammt."),
 });
 

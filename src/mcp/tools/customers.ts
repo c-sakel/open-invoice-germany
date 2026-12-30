@@ -152,7 +152,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
       title: "Kunden sammelweise anlegen",
       description:
         `Legt 1 bis ${CONTACTS_BULK_MAX} Kunden in einem Schritt an, alles oder nichts (nur Anlage, kein Update; Duplikate und Fehler lehnen die gesamte Sammelanlage ab). ` +
-        "Jeder Eintrag hat die Felder von upsert_customer (Pflicht: name, addressLine1, postalCode, city; optional type, countryCode, email, vatId, leitwegId, customerNumber, …); " +
+        "Jeder Eintrag hat die Felder von upsert_customer (Pflicht: name, addressLine1, postalCode, city; optional type, countryCode, email, vatId, leitwegId, customerNumber, defaultPaymentMethod, …); " +
         "ohne customerNumber vergibt der Nummernkreis die Nummer. Fehler werden mit Index (ab 0), Feld und Meldung je Eintrag gemeldet.",
       inputSchema: {
         contacts: z.array(z.record(z.string(), z.unknown())).min(1).max(CONTACTS_BULK_MAX).describe("Kunden (Felder wie upsert_customer)"),
@@ -161,7 +161,23 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
     async (args): Promise<Result> => {
       try {
         const org = await ctx.requireOrg();
-        const created = await createContactsBulk(org.id, { contacts: args.contacts }, { actor: MCP_ACTOR, source: "MCP" });
+        // defaultPaymentMethod (Name/Code wie upsert_customer) je Eintrag in die Id aufloesen; Unbekanntes lehnt alles ab.
+        const contacts: Record<string, unknown>[] = [];
+        const problems: string[] = [];
+        for (const [i, { defaultPaymentMethod: ref, ...contact }] of args.contacts.entries()) {
+          if (ref !== undefined && ref !== null && ref !== "") {
+            try {
+              if (typeof ref !== "string") throw new ToolError("Name oder Code als Text erwartet.");
+              contact.defaultPaymentMethodId = (await ctx.resolvePaymentMethod(org.id, ref)).id;
+            } catch (e) {
+              if (!(e instanceof ToolError)) throw e;
+              problems.push(`Eintrag ${i}, defaultPaymentMethod: ${e.message}`);
+            }
+          }
+          contacts.push(contact);
+        }
+        if (problems.length > 0) return ctx.fail([`Sammelanlage abgelehnt: ${problems.length} Fehler.`, ...problems.slice(0, 20)].join("\n"));
+        const created = await createContactsBulk(org.id, { contacts }, { actor: MCP_ACTOR, source: "MCP" });
         return ctx.ok(`${created.length} Kunden angelegt: ${created.map((c) => c.id).join(", ")}.`);
       } catch (e) {
         if (e instanceof ContactsBulkRejectedError) {

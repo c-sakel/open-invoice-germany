@@ -1057,7 +1057,8 @@ const recurringObjectSchema = z.object({
   taxScheme: TaxScheme.default("REGULAR"),
   // Phase 7 Fix-Runde 1: siehe invoiceHeaderFields — Fallback DocumentSettings.defaultCurrency.
   currency: currencyCodeSchema.optional(),
-  paymentTermsDays: z.number().int().min(0).max(365).default(14),
+  paymentTermsDays: z.number().int().min(0).max(365).optional()
+    .describe("Zahlungsziel in Tagen; ohne Angabe gilt das des Kunden, dann der Zahlungsmethode, dann der Einstellungen."),
   // Ohne explizite Angabe greifen recurringAutoFinalizeDefault/recurringAutoSendDefault
   // (Phase 7, §33) — bewusst KEIN `.default()`, sonst koennte die Domain nicht mehr
   // unterscheiden, ob der Aufrufer bewusst false gewaehlt hat.
