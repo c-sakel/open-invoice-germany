@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import { upsertBaseRateAction, deleteBaseRateAction } from "@/app/actions/base-interest-rate";
 import type { ActionResult } from "@/app/actions/result";
+import { ActionForm } from "@/components/forms/ActionForm";
 
 export interface BaseRateRow {
   id: string;
@@ -44,7 +45,7 @@ function RateRow({ row, isLast }: { row: BaseRateRow; isLast: boolean }) {
     <tr className="border-b border-rule align-top">
       <td className="px-3 py-2 text-ink-soft">{row.validFrom}</td>
       <td className="px-3 py-2" colSpan={2}>
-        <form action={saveAction} className="flex flex-wrap items-center gap-2">
+        <ActionForm action={saveAction} state={saveState} className="flex flex-wrap items-center gap-2">
           <input type="hidden" name="validFrom" value={row.validFrom} />
           <input
             type="number"
@@ -66,7 +67,7 @@ function RateRow({ row, isLast }: { row: BaseRateRow; isLast: boolean }) {
             aria-label={`Quelle — gültig ab ${row.validFrom}`}
           />
           <CompactSubmitButton>Speichern</CompactSubmitButton>
-        </form>
+        </ActionForm>
         {saveState.error && <p className="mt-1 text-xs text-stamp">{saveState.error}</p>}
       </td>
       <td className="px-3 py-2 text-right">
@@ -88,7 +89,7 @@ function RateRow({ row, isLast }: { row: BaseRateRow; isLast: boolean }) {
 function NewRateForm() {
   const [state, action] = useActionState<ActionResult, FormData>(upsertBaseRateAction, { ok: false });
   return (
-    <form action={action} className="flex flex-wrap items-end gap-2 rounded-lg border border-dashed border-rule-strong bg-paper p-3">
+    <ActionForm action={action} state={state} className="flex flex-wrap items-end gap-2 rounded-lg border border-dashed border-rule-strong bg-paper p-3">
       <label className="flex flex-col gap-1 text-xs text-ink-soft">
         Gültig ab
         <input type="date" name="validFrom" required className="rounded-md border border-rule-strong px-2 py-1 text-sm" />
@@ -103,7 +104,7 @@ function NewRateForm() {
       </label>
       <CompactSubmitButton>Anlegen</CompactSubmitButton>
       {state.error && <p className="w-full text-xs text-stamp">{state.error}</p>}
-    </form>
+    </ActionForm>
   );
 }
 

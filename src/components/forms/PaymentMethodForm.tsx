@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { savePaymentMethodAction } from "@/app/actions/payment-methods";
 import type { ActionResult } from "@/app/actions/result";
+import { ActionForm } from "./ActionForm";
 import { TextField, TextAreaField, SelectField, CheckboxField, SubmitButton, ErrorBanner } from "./fields";
 
 export interface PaymentMethodFormData {
@@ -29,7 +30,7 @@ export function PaymentMethodForm({ method }: { method?: PaymentMethodFormData |
   const isSystem = method?.isSystem ?? false;
 
   return (
-    <form action={action} className="space-y-5">
+    <ActionForm action={action} state={state} className="space-y-5">
       <ErrorBanner message={state.error} />
       {method && <input type="hidden" name="id" value={method.id} />}
 
@@ -84,6 +85,6 @@ export function PaymentMethodForm({ method }: { method?: PaymentMethodFormData |
       </div>
 
       <SubmitButton>Zahlungsmethode speichern</SubmitButton>
-    </form>
+    </ActionForm>
   );
 }

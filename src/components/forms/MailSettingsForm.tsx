@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { saveMailSettingsAction } from "@/app/actions/email";
 import type { ActionResult } from "@/app/actions/result";
+import { ActionForm } from "./ActionForm";
 import { MailHtmlPreview } from "@/components/settings/MailHtmlPreview";
 import { TextField, SelectField, CheckboxField, SubmitButton, ErrorBanner } from "./fields";
 
@@ -25,7 +26,7 @@ export function MailSettingsForm({ settings, primaryColor }: { settings?: MailSe
   const [state, action] = useActionState<ActionResult, FormData>(saveMailSettingsAction, { ok: false });
 
   return (
-    <form action={action} className="space-y-6">
+    <ActionForm action={action} state={state} className="space-y-6">
       <ErrorBanner message={state.error} />
       {state.ok && <p className="text-sm text-ledger">Einstellungen gespeichert.</p>}
 
@@ -79,6 +80,6 @@ export function MailSettingsForm({ settings, primaryColor }: { settings?: MailSe
       </section>
 
       <SubmitButton>Einstellungen speichern</SubmitButton>
-    </form>
+    </ActionForm>
   );
 }

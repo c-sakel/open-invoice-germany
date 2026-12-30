@@ -86,7 +86,8 @@ export function SelectField({
   return (
     <label className={`flex flex-col gap-1 text-sm ${className ?? ""}`}>
       <span className="font-medium text-ink-soft">{label}</span>
-      <select className={inputCls} name={name} {...(value !== undefined ? { value } : { defaultValue: defaultValue ?? options[0]?.value })} onChange={onChange}>
+      {/* key: React uebernimmt bei <select> eine geaenderte Vorgabe nicht (anders als bei input/textarea); nach dem Speichern stuende sonst wieder der alte Wert da. */}
+      <select key={defaultValue ?? ""} className={inputCls} name={name} {...(value !== undefined ? { value } : { defaultValue: defaultValue ?? options[0]?.value })} onChange={onChange}>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
