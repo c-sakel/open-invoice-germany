@@ -3,7 +3,11 @@
  * alle Zeilen tragen `source: "SUGGESTION"`.
  *
  * Rangfolge:
- * 1. Letzte gebuchte Kontierung desselben Lieferanten: Kategorie + Steuerschlüssel je Satz (Satz, den der Beleg ausweist).
+ * 0. Feste Vorgabe „immer so“: Kategorie für alle Sätze, Steuerschlüssel nur beim passenden Satz.
+ * 1. Gelernte Kontierung desselben Lieferanten (`learn.ts`): Kategorie + Steuerschlüssel je Satz (Satz, den der Beleg ausweist).
+ *    § 13b und ig. Erwerb des Belegs gehen vor: Sprechen Steuerkategorie AE/K oder 0 % eines Lieferanten im Ausland dafür,
+ *    bleibt von der Historie nur die Kategorie. Bei `categoryOnly` (nur gleicher Name, gleiche Wörter) kommt der
+ *    Steuerschlüssel nie aus der Historie.
  * 2. Steueraufteilung aus E-Rechnung bzw. Auslesen je Satz: 19 -> VST19, 7 -> VST7, 0 -> VST0; E-Rechnung Kategorie AE ->
  *    RC13B_EU bei USt-IdNr. eines anderen EU-Staats, sonst RC13B_OTHER; K -> IGE19 (IGE7 nur bei Satz 7). Kategorie dabei
  *    immer `SONSTIGER_AUFWAND` (keine Branchen-Kategorie raten).
@@ -37,25 +41,35 @@ export interface SuggestionTaxLine {
   category?: string | null;
 }
 
-/** Kontierungszeile der letzten gebuchten Rechnung desselben Lieferanten. */
+/** Gelernte Kontierungszeile desselben Lieferanten. */
 export interface SupplierHistoryLine {
   categoryKey: string;
   taxCode: string;
   netCents: number;
+  /** Wiederkehrender Buchungstext (nur Vorschlag). */
+  text?: string;
 }
 
 export interface SuggestCategoryRef {
   key: string;
   direction: string;
   archived: boolean;
+  /** Kategorien mit Standardschlüssel § 13b/ig. Erwerb werden nie mit einem anderen Schlüssel aus dem Beleg vorgeschlagen. */
+  defaultTaxCode?: string | null;
 }
 
 export interface SuggestAllocationsInput {
   doc: { grossCents: number | null; supplierVatId: string | null };
   /** Zusammengeführtes Ausleseergebnis bzw. Steueraufteilung der E-Rechnung; null = keine Daten. */
   extraction: { taxes: readonly SuggestionTaxLine[] } | null;
-  /** Kontierung der letzten gebuchten Rechnung desselben Lieferanten; leer/null = keine. */
+  /** Gelernte Kontierung desselben Lieferanten je Satz; leer/null = keine. */
   supplierHistory: readonly SupplierHistoryLine[] | null;
+  /** Gelernte Hauptkontierung (Beleg ohne Steueraufteilung); fehlt sie, zählt die Zeile mit dem größten Netto. */
+  historyMain?: SupplierHistoryLine | null;
+  /** Feste Vorgabe des Nutzers oder Kategorie aus Stichwörtern: gilt für alle Sätze; `taxCode` null = aus dem Beleg. */
+  pinned?: { categoryKey: string; taxCode: string | null } | null;
+  /** Schwacher Treffer (nur gleicher Name, gleiche Wörter): nur die Kategorie, nie Steuerschlüssel oder Text. */
+  categoryOnly?: boolean;
   categories: readonly SuggestCategoryRef[];
   /** Beleg aus einer Belegquelle im Ausland: Umsatzsteuer nicht raten. */
   foreignSupplier?: boolean;
@@ -69,7 +83,14 @@ export interface SuggestedAllocationLine {
   taxCode: TaxCodeValue;
   /** Nur bei Schlüsseln mit ausgewiesener Steuer (VST19/VST7/VST_NICHT_ABZ, EUST); sonst rechnet das System. */
   taxCents?: number;
+  text?: string;
   source: "SUGGESTION";
+}
+
+export interface SuggestionResult {
+  lines: SuggestedAllocationLine[];
+  /** Gelernte Zeile (oder die Vorgabe) hinter dem größten Teilbetrag; null = nichts Gelerntes verwendet. */
+  learned: SupplierHistoryLine | "PINNED" | null;
 }
 
 function isCents(v: unknown): v is number {
@@ -171,54 +192,95 @@ export function withoutDeduction(value: string | null): string | null {
 
 /** Kontierungsvorschlag (siehe Kopfkommentar). Leer, wenn weder Steuerzeilen noch Brutto vorliegen. */
 export function suggestAllocations(input: SuggestAllocationsInput): SuggestedAllocationLine[] {
+  return suggestWithSource(input).lines;
+}
+
+interface HistoryEntry {
+  line: SupplierHistoryLine;
+  code: TaxCode;
+}
+
+/** Kontierungsvorschlag und ob Gelerntes darin steckt (für die Begründung). */
+export function suggestWithSource(input: SuggestAllocationsInput): SuggestionResult {
   const codeFor = (value: string): TaxCode | null => {
     const effective = input.smallBusiness === true ? withoutDeduction(value) : value;
     return effective === null ? null : taxCodeByValue(effective);
   };
-  const usable = new Set(input.categories.filter((c) => !c.archived && INCOMING_CATEGORY_DIRECTIONS.has(c.direction)).map((c) => c.key));
+  const categoryOnly = input.categoryOnly === true;
+  const usable = new Map(input.categories.filter((c) => !c.archived && INCOMING_CATEGORY_DIRECTIONS.has(c.direction)).map((c) => [c.key, c]));
+  const entryOf = (h: SupplierHistoryLine): HistoryEntry | null => {
+    const code = codeFor(h.taxCode);
+    return code === null || code.side !== "IN" || !usable.has(h.categoryKey) || !isCents(h.netCents) ? null : { line: h, code };
+  };
+
+  // (0) Vorgabe, nur mit nutzbarer Kategorie.
+  const pinned = input.pinned && usable.has(input.pinned.categoryKey) ? input.pinned : null;
+  const pinnedCode = pinned === null || pinned.taxCode === null ? null : codeFor(pinned.taxCode);
 
   // (1) Lieferantenhistorie: je ausgewiesenem Satz die Zeile mit dem größten Netto (bei Gleichstand die erste).
-  const history = new Map<number, { categoryKey: string; code: TaxCode; netCents: number }>();
-  let historyMain: { categoryKey: string; code: TaxCode; netCents: number } | null = null;
+  const history = new Map<number, HistoryEntry>();
+  let historyMain = input.historyMain ? entryOf(input.historyMain) : null;
   for (const h of input.supplierHistory ?? []) {
-    const code = codeFor(h.taxCode);
-    if (code === null || code.side !== "IN" || !usable.has(h.categoryKey) || !isCents(h.netCents)) continue;
-    const entry = { categoryKey: h.categoryKey, code, netCents: h.netCents };
-    const rate = invoiceRateOf(code);
+    const entry = entryOf(h);
+    if (entry === null) continue;
+    const rate = invoiceRateOf(entry.code);
     const prev = history.get(rate);
-    if (!prev || entry.netCents > prev.netCents) history.set(rate, entry);
-    if (historyMain === null || entry.netCents > historyMain.netCents) historyMain = entry;
+    if (!prev || h.netCents > prev.line.netCents) history.set(rate, entry);
+    if (input.historyMain === undefined && (historyMain === null || h.netCents > historyMain.line.netCents)) historyMain = entry;
   }
 
   const taxes = (input.extraction?.taxes ?? []).filter(
     (t) => isCents(t.rateBasisPoints) && t.rateBasisPoints <= 10000 && isCents(t.netCents) && isCents(t.taxCents),
   );
   const originUnclear = input.foreignSupplier === true && foreignSupplierCode(input.doc.supplierVatId) === null;
-  let lines: SuggestedAllocationLine[];
-  if (taxes.length > 0) {
-    // (2) Steueraufteilung je Satz; Kategorie und Schlüssel aus der Historie, wenn sie den Satz kennt.
-    lines = taxes.flatMap((t) => {
-      const known = history.get(t.rateBasisPoints);
-      if (known) return lineFor(known.categoryKey, known.code, t.netCents, t.taxCents);
-      if (originUnclear && t.rateBasisPoints === 0 && !t.category) return [];
-      const code = codeFor(taxCodeForRate(t.rateBasisPoints, t.category, input.doc.supplierVatId));
-      if (code === null) throw new AccountingError("VALIDATION");
-      return lineFor(FALLBACK_CATEGORY_KEY, code, t.netCents, t.taxCents);
-    });
-  } else if (isCents(input.doc.grossCents) && input.doc.grossCents > 0) {
-    const gross = input.doc.grossCents;
-    if (historyMain !== null) lines = [lineFromGross(historyMain.categoryKey, historyMain.code, gross)];
-    else if (originUnclear) lines = [];
-    else {
-      // (3) Ohne Daten: eine Zeile Brutto mit VST19 zurückgerechnet, Lieferant im Ausland: § 13b.
-      const fallback = codeFor(foreignSupplierCode(input.doc.supplierVatId) ?? "VST19");
-      if (fallback === null) throw new AccountingError("VALIDATION");
-      lines = [lineFromGross(FALLBACK_CATEGORY_KEY, fallback, gross)];
+
+  type Choice = { categoryKey: string; code: TaxCode; learned: SuggestionResult["learned"]; text?: string };
+  /** Schlüssel aus dem Beleg mit gelernter Kategorie; eine § 13b-/Erwerbs-Kategorie passt nur zu einem solchen Schlüssel. */
+  const fromDocument = (derived: TaxCode | null, categoryKey: string | null, learned: SuggestionResult["learned"]): Choice | null => {
+    if (derived === null) return null;
+    const std = categoryKey === null ? null : taxCodeByValue(usable.get(categoryKey)?.defaultTaxCode ?? "");
+    if (categoryKey === null || (std !== null && isSelfAssessed(std) && !isSelfAssessed(derived))) return { categoryKey: FALLBACK_CATEGORY_KEY, code: derived, learned: null };
+    return { categoryKey, code: derived, learned };
+  };
+  /** `derived`: Schlüssel aus dem Beleg (null = offen); `explicit`: Steuerkategorie AE/K der E-Rechnung; `rate`: null ohne Aufteilung. */
+  const choose = (derived: TaxCode | null, entry: HistoryEntry | null, rate: number | null, explicit: boolean): Choice | null => {
+    const contradicts = (code: TaxCode): boolean =>
+      derived !== null && isSelfAssessed(derived) && (!isSelfAssessed(code) || code.reverseCharge !== derived.reverseCharge);
+    if (pinned !== null && categoryOnly) return fromDocument(derived, pinned.categoryKey, "PINNED");
+    if (pinned !== null) {
+      const fits = pinnedCode !== null && (rate === null || invoiceRateOf(pinnedCode) === rate) && !(explicit && contradicts(pinnedCode));
+      const code = fits ? pinnedCode : derived;
+      return code === null ? null : { categoryKey: pinned.categoryKey, code, learned: "PINNED" };
     }
-  } else {
-    lines = [];
+    if (entry === null || categoryOnly || (rate !== null && contradicts(entry.code))) return fromDocument(derived, entry?.line.categoryKey ?? null, entry?.line ?? null);
+    return { categoryKey: entry.line.categoryKey, code: entry.code, learned: entry.line, ...(entry.line.text !== undefined ? { text: entry.line.text } : {}) };
+  };
+
+  const out: { line: SuggestedAllocationLine; learned: SuggestionResult["learned"]; cents: number }[] = [];
+  const push = (c: Choice, line: SuggestedAllocationLine): void => {
+    out.push({ line: c.text !== undefined ? { ...line, text: c.text } : line, learned: c.learned, cents: line.netCents + (line.taxCents ?? 0) });
+  };
+  if (taxes.length > 0) {
+    // (2) Steueraufteilung je Satz; Kategorie und Schlüssel aus der Historie, wenn sie den Satz (oder den Schlüssel) kennt.
+    for (const t of taxes) {
+      const cat = (t.category ?? "").trim().toUpperCase();
+      const open = originUnclear && t.rateBasisPoints === 0 && cat === "";
+      const derived = open ? null : codeFor(taxCodeForRate(t.rateBasisPoints, cat, input.doc.supplierVatId));
+      if (derived === null && !open) throw new AccountingError("VALIDATION");
+      const known = history.get(t.rateBasisPoints) ?? null;
+      const sameCode = known === null && derived !== null ? ([...history.values()].find((h) => h.code.code === derived.code) ?? null) : known;
+      const c = choose(derived, sameCode, t.rateBasisPoints, cat === "AE" || cat === "K");
+      if (c !== null) push(c, lineFor(c.categoryKey, c.code, t.netCents, t.taxCents));
+    }
+  } else if (isCents(input.doc.grossCents) && input.doc.grossCents > 0) {
+    // (3) Ohne Daten: eine Zeile Brutto mit VST19 zurückgerechnet, Lieferant im Ausland: § 13b.
+    const derived = originUnclear ? null : codeFor(foreignSupplierCode(input.doc.supplierVatId) ?? "VST19");
+    if (derived === null && !originUnclear) throw new AccountingError("VALIDATION");
+    const c = choose(derived, historyMain, null, false);
+    if (c !== null) push(c, lineFromGross(c.categoryKey, c.code, input.doc.grossCents));
   }
-  return lines.flatMap((l) => splitEntertainment(l));
+  const main = out.reduce<(typeof out)[number] | null>((max, l) => (l.learned !== null && (max === null || l.cents > max.cents) ? l : max), null);
+  return { lines: out.flatMap((o) => splitEntertainment(o.line)), learned: main?.learned ?? null };
 }
 
 /**

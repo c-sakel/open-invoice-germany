@@ -15,7 +15,8 @@ import { ibanWarning, previousSupplierIban, withManualSupplier, type IbanWarning
 import { asDocType } from "./doc-type";
 import { buildPaymentInstruction, type PaymentInstruction } from "./payment-instruction";
 import { parseSkontoTerms, skontoSchedule, type SkontoTerm } from "./skonto";
-import { suggestSupplierContacts, type SupplierSuggestion } from "./supplier";
+import type { SupplierSuggestion } from "./supplier";
+import { suggestContactsForDocument } from "./supplier-history";
 import { EDITABLE_STATUSES, parseManual } from "./update";
 import { allowedActions, INCOMING_OPEN_STATUSES, type IncomingAction, type IncomingStatus } from "./workflow";
 
@@ -311,7 +312,7 @@ export async function getIncomingInvoiceDetail(
     header.supplierContactId !== null
       ? dbInternal.customer.findFirst({ where: { id: header.supplierContactId, orgId }, select: { id: true, name: true, customerNumber: true } })
       : Promise.resolve(null),
-    header.supplierContactId === null && editable ? suggestSupplierContacts(orgId, header) : Promise.resolve([]),
+    header.supplierContactId === null && editable ? suggestContactsForDocument(orgId, id) : Promise.resolve([]),
   ]);
   const warn = ibanWarning(currentIban, previous);
   const ibanOut: IbanWarning | null =

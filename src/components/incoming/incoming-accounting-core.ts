@@ -15,7 +15,7 @@ import { bookIncomingInvoice, reverseIncomingBooking } from "@/domain/accounting
 import { recordIncomingPayment, reverseIncomingPayment } from "@/domain/accounting/incoming/payment";
 import { smallBusinessOn } from "@/domain/accounting/tax-code/small-business";
 import { withoutDeduction } from "@/domain/accounting/incoming/suggest-rules";
-import { getIncomingAccounting, isAccountingEnabled, loadIncomingCategories, usableIncomingCategory, type IncomingAccountingView } from "@/domain/accounting/incoming/read";
+import { getIncomingAccounting, isAccountingEnabled, loadIncomingCategories, usableIncomingCategory, type IncomingAccountingView, type SuggestedPaymentMethod } from "@/domain/accounting/incoming/read";
 import { accountingErrorText } from "@/components/accounting/accounting-ui";
 import { NOT_FOUND_TEXT, PAYMENT_NOT_FOUND_TEXT } from "./incoming-accounting-ui";
 
@@ -25,7 +25,7 @@ const GENERIC = "Die Aktion ist fehlgeschlagen. Details stehen im Serverprotokol
 
 const idSchema = z.string("Ungültiger Beleg.").trim().min(1, "Ungültiger Beleg.").max(64, "Ungültiger Beleg.");
 
-function failure(e: unknown, what: string): { ok: false; error: string } {
+export function failure(e: unknown, what: string): { ok: false; error: string } {
   if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
   if (e instanceof AccountingError) {
     const first = Array.isArray(e.details) && typeof e.details[0] === "string" ? e.details[0] : null;
@@ -66,9 +66,16 @@ export interface IncomingPanelDto {
   moneyAccounts: MoneyAccountDto[];
   /** Heutiger Berliner Tag. */
   today: string;
+  /** Woher der Vorschlag stammt; null oder fehlend = nichts Gelerntes verwendet. */
+  suggestionReason?: string | null;
+  /** Zahlweg wie bei den letzten Belegen dieses Lieferanten (nur Vorschlag). */
+  suggestedPaymentMethod?: SuggestedPaymentMethod | null;
 }
 
-export type SerializedAccountingView = Omit<IncomingAccountingView, "header" | "allocation" | "booking" | "payments"> & {
+/** Lesemodell ohne Begründung und Zahlweg (stehen direkt am DTO). */
+type AccountingViewCore = Omit<IncomingAccountingView, "suggestionReason" | "suggestedPaymentMethod">;
+
+export type SerializedAccountingView = Omit<AccountingViewCore, "header" | "allocation" | "booking" | "payments"> & {
   header: { issueDay: string | null; grossCents: number | null; currency: string | null };
   allocation: { lines: IncomingAccountingView["allocation"]["lines"] };
   booking: {
@@ -92,7 +99,7 @@ export type SerializedAccountingView = Omit<IncomingAccountingView, "header" | "
   }[];
 };
 
-export function serializeAccountingView(v: IncomingAccountingView): SerializedAccountingView {
+export function serializeAccountingView(v: AccountingViewCore): SerializedAccountingView {
   return {
     ...v,
     header: { issueDay: v.header.issueDate ? berlinDateKey(v.header.issueDate) : null, grossCents: v.header.grossCents, currency: v.header.currency },
@@ -125,7 +132,7 @@ export function serializeAccountingView(v: IncomingAccountingView): SerializedAc
 export async function loadIncomingPanelCore(orgId: string, id: string, opts: { payDay?: string; now?: Date } = {}): Promise<IncomingPanelDto | null> {
   // Eine billige Abfrage vorab: bei ausgeschalteter Buchhaltung kein Lesemodell.
   if (!(await isAccountingEnabled(dbInternal, orgId))) return null;
-  const view = await getIncomingAccounting(orgId, id, opts);
+  const { suggestionReason, suggestedPaymentMethod, ...view } = await getIncomingAccounting(orgId, id, opts);
   if (!view.enabled) return null;
   const [usable, names, accounts, smallBusiness] = await Promise.all([
     loadIncomingCategories(dbInternal, orgId),
@@ -144,6 +151,8 @@ export async function loadIncomingPanelCore(orgId: string, id: string, opts: { p
     taxCodes: TAX_CODE_LIST.filter((t) => t.side === "IN").map((t) => ({ code: t.code, directAmount: t.directAmount, rateBasisPoints: t.rateBasisPoints, selfAssessed: t.counterAccountKey !== null })),
     moneyAccounts: accounts,
     today: berlinDateKey(opts.now ?? new Date()),
+    suggestionReason,
+    suggestedPaymentMethod,
   };
 }
 

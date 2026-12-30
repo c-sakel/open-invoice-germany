@@ -119,6 +119,7 @@ model Organization {
   bankStatementBalances   BankStatementBalance[]
   bankAssignments         BankAssignment[]
   bankRules               BankRule[]
+  incomingSupplierRules   IncomingSupplierRule[]
   bankRuleHits            BankRuleHit[]
   cashBooks               CashBook[]
   cashEntries             CashEntry[]
@@ -2814,6 +2815,25 @@ model BankStatementBalance {
 
   @@index([orgId, accountIban, balanceDate])
   @@index([importId])
+}
+
+// Lernende Buchungsvorschlaege: feste Vorgabe ("immer so") und Stichtag ("vergessen") je Lieferant. Nur Vorschlag, nie Buchung.
+model IncomingSupplierRule {
+  id           String       @id @default(cuid())
+  orgId        String
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  kind         String // CONTACT | VAT | IBAN | NAME (Merkmal, an dem der Lieferant erkannt wird)
+  key          String // Kontakt-Id, USt-IdNr. normalisiert, HMAC der IBAN oder Name normalisiert
+  label        String // Anzeigename
+  categoryKey  String? // feste Vorgabe; null = nur Stichtag
+  taxCode      String? // null = Steuerschluessel aus dem Beleg
+  forgetBefore DateTime? // Buchungen bis zu diesem Zeitpunkt zaehlen nicht mehr fuer Vorschlaege
+  createdBy    String
+  updatedBy    String
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@unique([orgId, kind, key])
 }
 
 /// Bank 2.0: Zuordnung eines Bankumsatzes (append-only; Rueckgaengig als UNDO-Zeile).

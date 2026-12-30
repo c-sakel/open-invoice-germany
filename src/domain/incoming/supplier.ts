@@ -20,7 +20,8 @@ export interface SupplierSuggestion {
   name: string;
   customerNumber: string | null;
   vatId: string | null;
-  match: "VAT_ID" | "NAME";
+  /** IBAN: gleiche IBAN wie ein früherer, diesem Kontakt zugeordneter Beleg. */
+  match: "VAT_ID" | "IBAN" | "NAME";
 }
 
 const MAX_SUGGESTIONS = 5;

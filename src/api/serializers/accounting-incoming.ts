@@ -39,7 +39,11 @@ export function serializeIncomingAccounting(v: IncomingAccountingView) {
       updatedAt: iso(v.allocation.updatedAt),
       updatedBy: v.allocation.updatedBy,
     },
-    suggestion: v.suggestion.map((s) => ({ categoryKey: s.categoryKey, netCents: s.netCents, taxCode: s.taxCode as string, taxCents: s.taxCents ?? null })),
+    suggestion: v.suggestion.map((s) => ({ categoryKey: s.categoryKey, netCents: s.netCents, taxCode: s.taxCode as string, taxCents: s.taxCents ?? null, text: s.text ?? null })),
+    suggestionReason: v.suggestionReason,
+    suggestedPaymentMethod: v.suggestedPaymentMethod
+      ? { method: v.suggestedPaymentMethod.method as string, mode: v.suggestedPaymentMethod.mode as string, moneyAccountNumber: v.suggestedPaymentMethod.moneyAccountNumber }
+      : null,
     booking: v.booking
       ? {
           entryId: v.booking.entryId,
@@ -119,8 +123,17 @@ export const incomingAccountingSchema = z.object({
     updatedBy: z.string().nullable(),
   }),
   suggestion: z
-    .array(z.object({ categoryKey: z.string(), netCents: z.number().int(), taxCode: z.string(), taxCents: z.number().int().nullable() }))
+    .array(z.object({ categoryKey: z.string(), netCents: z.number().int(), taxCode: z.string(), taxCents: z.number().int().nullable(), text: z.string().nullable() }))
     .describe("Kontierungsvorschlag (nur gelesen, leer bei gebuchtem Beleg)."),
+  suggestionReason: z.string().nullable().describe("Woher der Vorschlag stammt, z. B. „wie bei den letzten 3 Belegen dieses Lieferanten“; null = nichts Gelerntes verwendet."),
+  suggestedPaymentMethod: z
+    .object({
+      method: z.string().describe("OPEN | BANK | CASH | PRIVATE."),
+      mode: z.string().describe("OPEN | PAID."),
+      moneyAccountNumber: z.number().int().nullable().describe("Konto für PAID; null, wenn über den Bankumsatz oder das Kassenbuch gebucht wird."),
+    })
+    .nullable()
+    .describe("Zahlweg wie bei den letzten Belegen dieses Lieferanten (nur Vorschlag, wird nie gebucht)."),
   booking: z
     .object({
       entryId: z.string(),
