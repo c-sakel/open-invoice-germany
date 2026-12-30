@@ -328,7 +328,7 @@ echo "    ok — Phase-7-Migration auf einer Bestands-DB angewendet, DocumentSet
 echo "==> Fall 10 (Fix-Welle B3/S1): NumberRange.isActive-Default, Customer.defaultPaymentTermsDays nullable, aktive-Zeile-Switch"
 ISACTIVE_DEFAULT=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc \
   "select column_default from information_schema.columns where table_name='NumberRange' and column_name='isActive'")
-echo "$ISACTIVE_DEFAULT" | grep -q "^true" || fail "NumberRange.isActive hat Default '$ISACTIVE_DEFAULT', erwartet true"
+grep -q "^true" <<<"$ISACTIVE_DEFAULT" || fail "NumberRange.isActive hat Default '$ISACTIVE_DEFAULT', erwartet true"
 PTD_NULLABLE=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc \
   "select is_nullable from information_schema.columns where table_name='Customer' and column_name='defaultPaymentTermsDays'")
 [ "$PTD_NULLABLE" = "YES" ] || fail "Customer.defaultPaymentTermsDays ist NOT NULL, erwartet nullable (B3-Fix-Welle S1)"
@@ -889,7 +889,7 @@ SQL
 USAGE=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select \"usageCount\", coalesce(\"lastUsedAt\"::text,'<null>') from \"DocumentTemplate\" where id='tpl22'")
 [ "$USAGE" = "0|<null>" ] || fail "DocumentTemplate-Defaults abweichend ('$USAGE'), erwartet 0|<null>"
 DUP=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "insert into \"DocumentTemplate\" (\"id\",\"orgId\",\"name\",\"docType\",\"payloadJson\",\"updatedAt\") values ('tpl22b','org22','Wartung monatlich','QUOTE','{}',NOW())" 2>&1 || true)
-echo "$DUP" | grep -q "duplicate key" || fail "Unique (orgId,name) auf DocumentTemplate greift nicht"
+grep -q "duplicate key" <<<"$DUP" || fail "Unique (orgId,name) auf DocumentTemplate greift nicht"
 COUNT22=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from information_schema.tables where table_schema='public'")
 [ "$COUNT22" = "$TABLES_EXPECTED" ] || fail "erwartet ${TABLES_EXPECTED} Tabellen nach Phase 13d/Vorlagen, gefunden $COUNT22"
 echo "    ok — DocumentTemplate mit Unique (orgId,name) und usageCount-Default 0, ${TABLES_EXPECTED} Tabellen"
@@ -916,7 +916,7 @@ INSERT INTO "DocumentTag" ("id","orgId","tagId","docType","docId") VALUES ('dt23
 SQL
 [ "$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select color from \"Tag\" where id='tag23'")" = "slate" ] || fail "Tag.color-Default ist nicht slate"
 DUP2=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "insert into \"DocumentTag\" (\"id\",\"orgId\",\"tagId\",\"docType\",\"docId\") values ('dt23b','org23','tag23','INVOICE','inv23')" 2>&1 || true)
-echo "$DUP2" | grep -q "duplicate key" || fail "Unique (orgId,tagId,docType,docId) greift nicht — Doppelzuordnung moeglich"
+grep -q "duplicate key" <<<"$DUP2" || fail "Unique (orgId,tagId,docType,docId) greift nicht — Doppelzuordnung moeglich"
 docker exec "$CONTAINER" psql -U oig -d openinvoice -q -c "DELETE FROM \"Tag\" WHERE id='tag23'" >/dev/null
 LEFT=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from \"DocumentTag\" where \"tagId\"='tag23'")
 [ "$LEFT" = "0" ] || fail "Cascade fehlt: nach dem Tag-Loeschen bleiben $LEFT Zuordnungen"
@@ -969,7 +969,7 @@ BIRVAL=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select \"rate
 BIRSRC=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select \"source\" from \"BaseInterestRate\" where \"orgId\"='org24'")
 [ "$BIRSRC" = "Migration Phase 14a" ] || fail "Hotfix-Migration hat eine NICHT betroffene BaseInterestRate.source-Zeile veraendert ('$BIRSRC')"
 DUP3=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "insert into \"BaseInterestRate\" (\"id\",\"orgId\",\"validFrom\",\"rateBp\",\"updatedAt\") values ('bir24b','org24','1970-01-01',150,NOW())" 2>&1 || true)
-echo "$DUP3" | grep -q "duplicate key" || fail "Unique (orgId, validFrom) auf BaseInterestRate greift nicht"
+grep -q "duplicate key" <<<"$DUP3" || fail "Unique (orgId, validFrom) auf BaseInterestRate greift nicht"
 DUNSEG=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select \"interestSegmentsJson\" from \"Dunning\" where id='dun24'")
 [ -z "$DUNSEG" ] || fail "erwartet NULL interestSegmentsJson fuer Bestands-Dunning dun24, gefunden '$DUNSEG'"
 COUNT24=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from information_schema.tables where table_schema='public'")
@@ -1031,7 +1031,7 @@ INSERT INTO "Payment" ("id","invoiceId","amountCents","method") VALUES ('pay26c'
 INSERT INTO "Payment" ("id","invoiceId","amountCents","method","provider","providerPaymentId") VALUES ('pay26d','inv26',400,'CARD','PSP_A','tr_1');
 SQL
 DUPPAY=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "insert into \"Payment\" (\"id\",\"invoiceId\",\"amountCents\",\"method\",\"provider\",\"providerPaymentId\") values ('pay26e','inv26',400,'CARD','PSP_A','tr_1')" 2>&1 || true)
-echo "$DUPPAY" | grep -q "duplicate key" || fail "Unique (provider, providerPaymentId) auf Payment greift nicht"
+grep -q "duplicate key" <<<"$DUPPAY" || fail "Unique (provider, providerPaymentId) auf Payment greift nicht"
 for TBL in ChainVerification ArchivedDocument SystemMarker; do
   EXISTS=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select to_regclass('\"$TBL\"') is not null")
   [ "$EXISTS" = "t" ] || fail "Tabelle $TBL fehlt nach der Phase-16a-Migration"
@@ -1095,13 +1095,13 @@ INSERT INTO "EmailTemplate" ("id","orgId","name","docType","subject","body","lan
   VALUES ('et27en','org27','Standard','INVOICE','Subject','Text','en',NOW());
 SQL
 DUPET=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "insert into \"EmailTemplate\" (\"id\",\"orgId\",\"name\",\"docType\",\"subject\",\"body\",\"language\",\"updatedAt\") values ('et27dup','org27','Standard','INVOICE','X','Y','de',NOW())" 2>&1 || true)
-echo "$DUPET" | grep -q "duplicate key" || fail "Unique (orgId, docType, language, name) auf EmailTemplate greift nicht"
+grep -q "duplicate key" <<<"$DUPET" || fail "Unique (orgId, docType, language, name) auf EmailTemplate greift nicht"
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
 INSERT INTO "TextTemplate" ("id","orgId","name","docType","position","body","language","updatedAt")
   VALUES ('tt27en','org27','Standard','INVOICE','HEAD','Dear','en',NOW());
 SQL
 DUPTT=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "insert into \"TextTemplate\" (\"id\",\"orgId\",\"name\",\"docType\",\"position\",\"body\",\"language\",\"updatedAt\") values ('tt27dup','org27','Standard','INVOICE','HEAD','X','de',NOW())" 2>&1 || true)
-echo "$DUPTT" | grep -q "duplicate key" || fail "Unique (orgId, docType, position, language, name) auf TextTemplate greift nicht"
+grep -q "duplicate key" <<<"$DUPTT" || fail "Unique (orgId, docType, position, language, name) auf TextTemplate greift nicht"
 OLDIDX=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from pg_indexes where indexname in ('EmailTemplate_orgId_docType_name_key','TextTemplate_orgId_docType_position_name_key')")
 [ "$OLDIDX" = "0" ] || fail "alte Vorlagen-Indizes noch vorhanden"
 EXISTS=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select to_regclass('\"ExchangeRate\"') is not null")
