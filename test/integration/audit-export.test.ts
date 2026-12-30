@@ -309,7 +309,7 @@ describe.skipIf(!hasUnzip)("Pruefer-Export", () => {
 });
 
 const ASSET_TAX_FILES = ["anlagen.csv", "anlagen_ereignisse.csv", "steuermeldungen.csv", "euer_jahreszuordnung.csv"];
-const JOURNAL_FILES = ["journal.csv", "journalzeilen.csv", "konten.csv", "kategorien.csv", "kontierung.csv", "eingang_zahlungen.csv", "perioden.csv"];
+const JOURNAL_FILES = ["journal.csv", "journalzeilen.csv", "konten.csv", "kategorien.csv", "kontierung.csv", "eingang_zahlungen.csv", "perioden.csv", "beleg_vorgaben.csv"];
 
 describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () => {
   let acc: string;
@@ -335,6 +335,10 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () 
     const stornoed = await bookedIncomingFixture({ orgId: acc, year: 2449, mode: "OPEN", lines: [{ categoryKey: "BUEROBEDARF", netCents: 2000, taxCode: "VST19" }] });
     await reverseIncomingBooking(acc, stornoed.incomingId, { reason: "Falscher Beleg" }, "test", { now: new Date(Date.UTC(2449, 5, 2, 8)) });
     await closePeriod(acc, 2449, 1, "tester", { now: new Date(Date.UTC(2449, 5, 2, 8)) });
+    await dbInternal.incomingSupplierRule.create({
+      data: { orgId: acc, kind: "VAT", key: "DE999999999", label: "Lieferant Muster", categoryKey: "BUEROBEDARF", taxCode: "VST19", createdBy: "test", updatedBy: "test" },
+      select: { id: true },
+    });
     plainOrgId = (await setupAccountingOrg({ year: 2449, name: "Export ohne Journal" })).orgId;
     resetRateLimits();
   });
@@ -348,7 +352,7 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () 
   }
   const rows = (csv: string) => csv.split("\r\n").filter(Boolean).map((l) => l.split(";"));
 
-  it("enthaelt die sieben Journal-Dateien mit Kopfzeilen; Summe Soll = Summe Haben je Buchung", async () => {
+  it("enthaelt die acht Journal-Dateien mit Kopfzeilen; Summe Soll = Summe Haben je Buchung", async () => {
     const z = await exportOf(acc, "2449-01-01", "2449-12-31");
     for (const f of JOURNAL_FILES) expect(z.names, f).toContain(f);
     expect(z.read("journal.csv").split("\r\n")[0]).toBe("nr;jahr;belegdatum;buchungsdatum;text;herkunft;herkunfts_id;storno_von;grund;sha256;akteur;erfasst_am");
@@ -370,6 +374,7 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () 
     expect(z.read("kontierung.csv")).toContain(bookedId);
     expect(rows(z.read("eingang_zahlungen.csv")).length).toBe(2);
     expect(rows(z.read("perioden.csv"))[1].slice(0, 3)).toEqual(["2449", "1", "CLOSED"]);
+    expect(rows(z.read("beleg_vorgaben.csv"))[1].slice(1, 7)).toEqual(["VAT", "DE999999999", "Lieferant Muster", "BUEROBEDARF", "VST19", ""]);
     expect(z.read("konten.csv")).toContain(";");
     expect(rows(z.read("kategorien.csv")).length).toBeGreaterThan(1);
     for (const n of z.names) {
@@ -423,7 +428,7 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () 
   it.skipIf(!hasXmllint)("index.xml beschreibt alle 27 Tabellen und ist DTD-gueltig", async () => {
     const z = await exportOf(acc, "2449-01-01", "2449-12-31");
     const xml = z.read("index.xml");
-    expect((xml.match(/<Table>/g) ?? []).length).toBe(27);
+    expect((xml.match(/<Table>/g) ?? []).length).toBe(28);
     for (const f of [...JOURNAL_FILES, ...ASSET_TAX_FILES]) expect(xml).toContain(`<URL>${f}</URL>`);
     expect(xml).toContain("<Name>grund</Name>");
     const dir = mkdtempSync(path.join(workDir, "idx-j-"));
