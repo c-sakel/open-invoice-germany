@@ -458,6 +458,8 @@ export function draftReducer(state: DraftState, action: DraftAction): DraftState
       return { ...state, lines, dirty: true };
     }
     case "applyProduct": {
+      // Ein Lieferschein speichert keinen Langtext, ein Text nur aus Leerzeichen ist keiner.
+      const productText = state.mode === "DELIVERY_NOTE" || !action.product.description?.trim() ? "" : action.product.description;
       return {
         ...state,
         lines: state.lines.map((l) => {
@@ -471,7 +473,7 @@ export function draftReducer(state: DraftState, action: DraftAction): DraftState
           return {
             ...l,
             description: takeOverDescription ? action.product.name : l.description,
-            descriptionLong: takeOverLongText ? (action.product.description ?? "") : l.descriptionLong,
+            descriptionLong: takeOverLongText ? productText : l.descriptionLong,
             // Kleinunternehmer: Endpreis, sonst Netto.
             price: fromPrice(productPriceForScheme(action.product, state.taxScheme)),
             productPrice: {
@@ -525,7 +527,7 @@ function draftLinePayload(l: DraftLine, taxScheme: TaxScheme) {
   return {
     lineType: l.lineType,
     description: l.description,
-    descriptionLong: l.descriptionLong || undefined,
+    descriptionLong: l.descriptionLong.trim() ? l.descriptionLong : undefined,
     articleNumber: l.articleNumber || undefined,
     quantityMilli: l.lineType === "ITEM" ? milliOrZero(l.quantity) : 0,
     unit: l.unit || "C62",

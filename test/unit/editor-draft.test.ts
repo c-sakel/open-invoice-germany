@@ -120,6 +120,12 @@ describe("editor/draft", () => {
       s = apply(s, { id: "p3", name: "Kabel", description: null });
       expect(s.lines[0]!.descriptionLong).toBe("");
     });
+    it("ein Langtext nur aus Leerzeichen gilt als leer, ein Lieferschein bekommt keinen", () => {
+      expect(apply(emptyDraft("INVOICE"), { description: " \n " }).lines[0]!.descriptionLong).toBe("");
+      const typed = patch(emptyDraft("INVOICE"), { descriptionLong: "  " });
+      expect((toInvoicePayload(typed, false).lines as { descriptionLong?: string }[])[0]!.descriptionLong).toBeUndefined();
+      expect(apply(emptyDraft("DELIVERY_NOTE")).lines[0]!.descriptionLong).toBe("");
+    });
     it("behaelt einen nicht freigegebenen Satz, statt still den hoechsten zu setzen", () => {
       const eu = emptyDraft("INVOICE", { allowedTaxRates: [17, 19, 25, 27] });
       expect(eu.lines[0]!.taxRate).toBe(19);
