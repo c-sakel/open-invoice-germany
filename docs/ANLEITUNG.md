@@ -337,7 +337,7 @@ Jede Eingangsrechnung hat einen Bearbeitungsstatus: **Neu**, **Geprüft**, **Fre
 
 ### Lieferant zuordnen
 
-Im Detail ordnest du die Rechnung einem vorhandenen **Kontakt** zu (Auswahl mit Suche; Vorschläge nach USt-IdNr. oder Name) oder legst aus den Angaben der Rechnung einen neuen an. Fehlt etwas Pflichtiges (z. B. das Land), fragt das Formular nach; geraten wird nichts. Kunden und Lieferanten sind dieselben Kontakte: Ist der Lieferant schon als Kunde angelegt, ordne ihn zu, statt ihn doppelt anzulegen. Ein neu angelegter Kontakt bekommt die nächste Kundennummer. Die Zuordnung ist in „Neu“ und „Geprüft“ änderbar. Die Seite des Kontakts (`Kunden → <Kontakt>`) zeigt über „Eingangsbelege anzeigen“ nur seine Belege.
+Im Detail ordnest du die Rechnung einem vorhandenen **Kontakt** zu (Auswahl mit Suche; Vorschläge nach USt-IdNr., IBAN oder Name, auch aus früheren Zuordnungen) oder legst aus den Angaben der Rechnung einen neuen an. Fehlt etwas Pflichtiges (z. B. das Land), fragt das Formular nach; geraten wird nichts. Kunden und Lieferanten sind dieselben Kontakte: Ist der Lieferant schon als Kunde angelegt, ordne ihn zu, statt ihn doppelt anzulegen. Ein neu angelegter Kontakt bekommt die nächste Kundennummer. Die Zuordnung ist in „Neu“ und „Geprüft“ änderbar. Die Seite des Kontakts (`Kunden → <Kontakt>`) zeigt über „Eingangsbelege anzeigen“ nur seine Belege.
 
 ### Kopfdaten von Hand
 
@@ -952,6 +952,17 @@ Bei eingeschalteter Buchhaltung zeigt jeder Eingangsbeleg den Block **Kontierung
 3. **Bezahlen:** Unter „Zahlungen“ erfasst du Betrag, Skonto, Zahltag und Geldkonto. Der Hinweis „Skonto übernehmen“ schlägt die passende Stufe der Zahlungsbedingung vor; er prüft nichts. Das Skonto mindert Aufwand und Vorsteuer der Belegbuchung anteilig und ist nur ab dem Buchungsdatum der Belegbuchung möglich. Mehr als der offene Betrag ist nicht zahlbar. Ein **Doppelklick legt keine zweite Zahlung an**: Jeder Aufruf des Formulars trägt eine eigene Kennung, ein wiederholtes Absenden wird erkannt.
 4. **Stornieren:** „Zahlung stornieren“ und „Buchung stornieren“ erzeugen Gegenbuchungen mit Pflichtbegründung. Die Belegbuchung lässt sich erst stornieren, wenn keine aktive Zahlung mehr besteht. Liegt das Datum in einem geschlossenen Monat, wird die Gegenbuchung im nächsten offenen Monat gebucht und das mitgeteilt.
 
+### Vorschläge, die mitlernen
+Der Vorschlag richtet sich nach deinen eigenen Buchungen. Gebucht wird nie von selbst, und kein externer Dienst ist beteiligt.
+- **Welcher Lieferant?** Erkannt wird er am zugeordneten Kontakt, sonst an der USt-IdNr., sonst an der bestätigten IBAN, zuletzt am gleichen Namen. Bei bloßem Namen kommt nur die Kategorie, der Steuerschlüssel immer aus dem Beleg.
+- **Welche Buchung?** Es zählen die letzten fünf nicht stornierten Buchungen dieses Lieferanten, je Steuersatz die häufigste Kontierung, bei Gleichstand die neueste. Eine einzelne Ausnahme verstellt den Vorschlag also nicht dauerhaft. Ein Buchungstext kommt mit, wenn du ihn mindestens zweimal gleich verwendet hast.
+- **Was geht vor?** Die Angaben des Belegs: ausgewiesene Steuer, § 13b und innergemeinschaftlicher Erwerb. Kleinunternehmer bekommen nie Vorsteuer vorgeschlagen, archivierte Kategorien erscheinen nie.
+- **Unbekannter Lieferant:** Kommt ein Wort aus den Positionen der E-Rechnung in mindestens zwei deiner Buchungen vor und immer mit derselben Kategorie, wird diese vorgeschlagen, mit der Bitte zu prüfen. Sonst bleibt es bei „Sonstige betriebliche Aufwendungen“.
+- **Immer so vorschlagen:** legt die gespeicherte Kontierung eines Belegs für den Lieferanten fest. Das geht mit genau einer Kategorie.
+- **Gelerntes vergessen:** Vorgabe und bisherige Buchungen zählen für Vorschläge nicht mehr; die Buchungen selbst bleiben unverändert.
+
+Eine Übersicht aller gelernten Lieferanten mit „Vergessen“ steht unter **Einstellungen → Buchhaltung → Bankregeln**.
+
 ### Handbuchung und Privat (`Buchhaltung → Handbuchung`)
 Für alles ohne Beleg im System: **Kategorie** (Betrag brutto, Richtung, Steuerschlüssel, Geldkonto) oder **Kontenpaar** (frei, mehrere Zeilen mit Summenprüfung). Schnellwahl **Privatentnahme** und **Privateinlage**. Pflicht sind Datum und Begründung. Die Seite vergibt je Aufruf eine Kennung; zweimal Absenden ergibt eine Buchung. Bei Leistungen nach **§ 13b** und innergemeinschaftlichem Erwerb gibst du den gezahlten Betrag ein (die Rechnung enthält keine Steuer); Steuer und Vorsteuer bucht das System gleich hoch dazu. Kleinunternehmer schulden die Steuer ebenfalls, ziehen sie aber nicht ab. Auch sonst ziehen sie keine Vorsteuer ab: Der Standard der Kategorie bucht den ganzen Bruttobetrag als Ausgabe, ein Vorsteuerschlüssel wird abgelehnt (beim Eingangsbeleg „Vorsteuer nicht abziehbar“ nehmen, so schlägt es das System vor). Das gilt genauso für Bankzuordnung und Kasse. Einfuhrumsatzsteuer geht nur über den Eingangsbeleg (Betrag aus dem Zollbescheid); Sammel- und Steuersystemkonten sind gesperrt. Eine Handbuchung (und eine gelöste Klärbuchung) stornierst du im Journal mit „Gegenbuchen“ und Begründung.
 
@@ -1024,6 +1035,7 @@ Der Dialog sendet den erwarteten Stand mit; hat sich der Umsatz inzwischen geän
 Unter **Einstellungen → Buchhaltung → Bankregeln** legst du Regeln an: Name, Priorität (1 bis 1000), mindestens eine Bedingung (Richtung, eigene IBAN, Gegenkonto-IBAN, Text im Verwendungszweck, Betragsspanne), Kategorie und Steuerschlüssel. Eine Regel **schlägt vor**; der Vorschlag steht in der Umsatzzeile und wird erst mit deiner Bestätigung gebucht. Die IBAN-Bedingungen sind nicht wieder lesbar (nur ein Hash wird gespeichert): beim Ändern bleiben sie ohne Angabe bestehen.
 - **Autobuchung** (ab Werk aus): je Regel einschaltbar, mit Obergrenze je Umsatz (höchstens 500 EUR) und ausdrücklicher Bestätigung. Sie bucht nur Ausgaben ohne Belegpflicht, nur passende neue Umsätze ab dem Einschalten und nur, wenn alle Voraussetzungen erfüllt sind (Geldkonto, offener Monat). Jede Regeländerung setzt den Zeitpunkt neu.
 - **Die Entscheidung je Umsatz ist endgültig:** Hat eine Autobuchung einen Umsatz einmal erfasst, bucht keine Regel ihn danach erneut, auch nicht nach einer Rücknahme.
+- **Gelernt statt Regel:** Passt keine Regel, schlägt die Umsatzzeile die Kategorie vor, die bei den letzten fünf zugeordneten Umsätzen mit derselben Gegenkonto-IBAN und Richtung überwog. „**Regel daraus anlegen**“ macht daraus eine Regel ohne Autobuchung. Bei Gleichstand, Umbuchungen, Zahlungsdiensten (z. B. PayPal) und Umsätzen, die du meist einem Beleg zuordnest, gibt es keinen Vorschlag.
 - Das **Trefferprotokoll** der Regel zeigt jeden Vorschlag, jede Autobuchung und jedes Überspringen mit festem Grund.
 
 ### Belege fehlen und Eigenbeleg
