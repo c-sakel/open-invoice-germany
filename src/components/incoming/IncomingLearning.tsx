@@ -47,7 +47,7 @@ export function IncomingLearning({ id, learning }: { id: string; learning: Suppl
         <>
           <p className="text-ink-soft">
             {pinned !== null ? `Immer so: ${postingLabel(pinned)}.` : bookings > 0 ? `Gelernt aus ${bookings === 1 ? "der letzten Buchung" : `den letzten ${bookings} Buchungen`}.` : "Noch nichts gelernt."}{" "}
-            <span className="text-ink-muted">Erkannt an: {KEY_KIND_LABEL[kind]}. Gebucht wird nie von selbst.</span>
+            <span className="text-ink-muted">(erkannt an: {KEY_KIND_LABEL[kind]}) Gebucht wird nie von selbst.</span>
           </p>
           {kind === "NAME" ? <p className="text-xs text-ink-muted">Bei gleichem Namen wird nur die Kategorie vorgeschlagen, der Steuerschlüssel kommt aus dem Beleg.</p> : null}
           <div className="flex flex-wrap items-center gap-2">

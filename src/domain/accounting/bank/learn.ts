@@ -24,6 +24,8 @@ export interface LearnedBankSuggestion {
 }
 
 const MAX_PREVIOUS = 2000;
+/** Zahlungsdienste als Gegenpartei: dieselbe IBAN für viele Empfänger. */
+const PAYMENT_SERVICE = /\b(paypal|klarna|adyen|sumup|amazon pay(ments)?)\b/i;
 
 const reasonOf = (count: number, total: number): string =>
   total === 1 ? "wie beim letzten Umsatz mit dieser IBAN" : count < total ? `wie bei ${count} der letzten ${total} Umsätze mit dieser IBAN` : `wie bei den letzten ${total} Umsätzen mit dieser IBAN`;
@@ -37,7 +39,7 @@ export async function learnedBankSuggestions(orgId: string, txIds: readonly stri
       where: { orgId, id: { in: [...txIds] }, status: { in: ["OPEN", "PARTIAL"] }, kind: "REGULAR", counterpartyIban: { not: null } },
       select: { id: true, direction: true, counterpartyIban: true, counterpartyName: true, remittance: true },
     })
-  ).filter((t) => providerPayoutHint(t) === null);
+  ).filter((t) => providerPayoutHint(t) === null && !PAYMENT_SERVICE.test(t.counterpartyName ?? ""));
   if (open.length === 0) return out;
 
   const active = { kind: "ASSIGN", undoneBy: { is: null } };
