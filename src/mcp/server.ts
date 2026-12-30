@@ -61,7 +61,7 @@ import { registerAccountingReportTools } from "./tools/accounting-report";
 
 // Exportiert fuer Integrationstests (test/integration/mcp-*.test.ts): erlaubt,
 // registrierte Tool-Handler direkt aufzurufen, ohne einen Stdio-Transport zu starten.
-export const server = new McpServer({ name: "open-invoice-germany", version: "1.2.0" });
+export const server = new McpServer({ name: "open-invoice-germany", version: "1.3.0" });
 
 // Re-Export fuer bestehende Tests (test/integration/mcp-server.test.ts importiert
 // buildSimpleLines direkt aus "@/mcp/server").
