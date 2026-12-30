@@ -122,46 +122,48 @@ export function ShareLinkPanelClient({ documentId, initialLinks }: { documentId:
       {initialLinks.length === 0 ? (
         <p className="text-ink-muted">Noch kein Link erzeugt.</p>
       ) : (
-        <table className="w-full text-xs">
-          <thead className="text-left uppercase tracking-wide text-ink-muted">
-            <tr>
-              <th className="py-1 pr-2">Erstellt</th>
-              <th className="py-1 pr-2">Läuft ab</th>
-              <th className="py-1 pr-2">Aufrufe</th>
-              <th className="py-1 pr-2">Status</th>
-              <th className="py-1 pr-2">Entscheider</th>
-              <th className="py-1"></th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-rule">
-            {initialLinks.map((l) => (
-              <tr key={l.id}>
-                <td className="py-1.5 pr-2 text-ink-soft">{deDateTime(l.createdAt)}</td>
-                <td className="py-1.5 pr-2 text-ink-soft">{deDateTime(l.expiresAt)}</td>
-                <td className="tabular py-1.5 pr-2 text-ink-soft">{l.viewCount}</td>
-                <td className="py-1.5 pr-2 text-ink-soft">{statusLabel(l)}</td>
-                <td className="py-1.5 pr-2 text-ink-soft">{l.deciderName ?? "—"}</td>
-                <td className="py-1.5 text-right space-x-3">
-                  {statusLabel(l) === "Aktiv" && (
-                    <button
-                      type="button"
-                      onClick={() => reveal(l.id)}
-                      disabled={revealing === l.id}
-                      className="text-pen hover:underline disabled:opacity-60"
-                    >
-                      {revealing === l.id ? "Lade…" : "Link anzeigen"}
-                    </button>
-                  )}
-                  {!l.revokedAt && !l.decidedAt && (
-                    <button type="button" onClick={() => revoke(l.id)} className="text-stamp hover:underline">
-                      Widerrufen
-                    </button>
-                  )}
-                </td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="text-left uppercase tracking-wide text-ink-muted">
+              <tr>
+                <th className="py-1 pr-2">Erstellt</th>
+                <th className="py-1 pr-2">Läuft ab</th>
+                <th className="py-1 pr-2">Aufrufe</th>
+                <th className="py-1 pr-2">Status</th>
+                <th className="py-1 pr-2">Entscheider</th>
+                <th className="py-1"></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-rule">
+              {initialLinks.map((l) => (
+                <tr key={l.id}>
+                  <td className="py-1.5 pr-2 text-ink-soft">{deDateTime(l.createdAt)}</td>
+                  <td className="py-1.5 pr-2 text-ink-soft">{deDateTime(l.expiresAt)}</td>
+                  <td className="tabular py-1.5 pr-2 text-ink-soft">{l.viewCount}</td>
+                  <td className="py-1.5 pr-2 text-ink-soft">{statusLabel(l)}</td>
+                  <td className="py-1.5 pr-2 text-ink-soft">{l.deciderName ?? "—"}</td>
+                  <td className="py-1.5 text-right space-x-3">
+                    {statusLabel(l) === "Aktiv" && (
+                      <button
+                        type="button"
+                        onClick={() => reveal(l.id)}
+                        disabled={revealing === l.id}
+                        className="text-pen hover:underline disabled:opacity-60"
+                      >
+                        {revealing === l.id ? "Lade…" : "Link anzeigen"}
+                      </button>
+                    )}
+                    {!l.revokedAt && !l.decidedAt && (
+                      <button type="button" onClick={() => revoke(l.id)} className="text-stamp hover:underline">
+                        Widerrufen
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       <dialog ref={dialogRef} className="w-full max-w-lg rounded-lg border border-rule p-5 backdrop:bg-ink/40">

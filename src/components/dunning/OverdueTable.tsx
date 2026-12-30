@@ -5,7 +5,7 @@ import Link from "next/link";
 import { formatCents } from "@/lib/money";
 import { DunningActions } from "@/components/dunning/DunningActions";
 import { PaymentForm } from "@/components/PaymentForm";
-import { DataTable } from "@/components/ui/DataTable";
+import { DataTable, nameCellCls } from "@/components/ui/DataTable";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/StatusBadge";
 import type { DunningOverviewRow } from "@/domain/dunning/overview";
@@ -72,7 +72,7 @@ export function OverdueTable({
                 </Link>
               ),
             },
-            { key: "customer", header: "Kunde", mobile: "meta", cell: (r) => <span className="break-words text-ink-soft">{r.customerName}</span> },
+            { key: "customer", header: "Kunde", mobile: "meta", cell: (r) => <span className={`${nameCellCls} text-ink-soft`}>{r.customerName}</span> },
             { key: "open", header: "Offen", mobile: "amount", cell: (r) => formatCents(r.openCents, r.currency) },
             {
               key: "due",

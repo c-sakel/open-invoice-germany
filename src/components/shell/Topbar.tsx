@@ -94,21 +94,21 @@ export function Topbar({ orgName, unreadCount, appVersion, brand }: Props) {
   return (
     <>
       <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-rule bg-paper px-4 py-2 lg:hidden">
-        <button type="button" aria-label="Menü" onClick={() => setOpen(true)} className="grid h-10 w-10 place-items-center rounded-md text-ink-soft hover:bg-well focus-visible:outline focus-visible:outline-2 focus-visible:outline-pen">
+        <button type="button" aria-label="Menü" onClick={() => setOpen(true)} className="grid h-10 w-10 shrink-0 place-items-center rounded-md text-ink-soft hover:bg-well focus-visible:outline focus-visible:outline-2 focus-visible:outline-pen">
           <NavIcon name="menu" className="h-5 w-5" />
         </button>
-        <Link href="/" className="flex items-center font-semibold tracking-tight">
+        <Link href="/" className="flex min-w-0 items-center font-semibold tracking-tight">
           {/* Betreiber-Ruling (2026-09-09): mit hinterlegtem Logo NUR das Bild, kein
               zusaetzlicher Name daneben — der Name bleibt fuer Screenreader am `alt`
               des Bilds (analog Sidebar.tsx). */}
           {brand.hasAppLogo ? (
             // eslint-disable-next-line @next/next/no-img-element -- kein optimierbares statisches Asset (Route liefert dynamisch aus der DB)
-            <img src="/api/branding/appLogo" alt={brand.appName} className="h-6 w-auto" />
+            <img src="/api/branding/appLogo" alt={brand.appName} className="h-6 w-auto max-w-full object-contain" />
           ) : (
-            brand.appName
+            <span className="truncate">{brand.appName}</span>
           )}
         </Link>
-        <div className="ml-auto">
+        <div className="ml-auto shrink-0">
           <SearchTrigger compact />
         </div>
       </header>

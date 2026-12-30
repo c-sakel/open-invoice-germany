@@ -141,36 +141,38 @@ export function BulkCancelDialog({ ids, onDone }: { ids: string[]; onDone: () =>
               {loading && <p className="text-ink-muted">Lade Angaben …</p>}
               {loadError && <p className="text-stamp">{loadError}</p>}
               {data && (
-                <table className="w-full text-xs">
-                  <caption className="sr-only">Vorschau der Stornos</caption>
-                  <thead>
-                    <tr className="text-left text-ink-muted">
-                      <th scope="col" className="py-1 pr-2 font-medium">Nummer</th>
-                      <th scope="col" className="py-1 pr-2 text-right font-medium">Storno-Betrag</th>
-                      <th scope="col" className="py-1 pr-2 text-right font-medium">Zu erstatten</th>
-                      <th scope="col" className="py-1 font-medium">Hinweis</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.previews.map((p) => (
-                      <tr key={p.invoiceId} className="border-t border-rule">
-                        <td className="py-1 pr-2">{p.number ?? "Entwurf"}</td>
-                        <td className="tabular py-1 pr-2 text-right">{formatCents(p.stornoCents, p.currency)}</td>
-                        <td className="tabular py-1 pr-2 text-right">{formatCents(p.refundDueCents, p.currency)}</td>
-                        <td className="py-1 text-stamp">
-                          {!p.cancellable ? "nicht stornierbar" : p.fxRateMissing ? "Kurs fehlt — bitte einzeln stornieren" : ""}
-                        </td>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <caption className="sr-only">Vorschau der Stornos</caption>
+                    <thead>
+                      <tr className="text-left text-ink-muted">
+                        <th scope="col" className="py-1 pr-2 font-medium">Nummer</th>
+                        <th scope="col" className="py-1 pr-2 text-right font-medium">Storno-Betrag</th>
+                        <th scope="col" className="py-1 pr-2 text-right font-medium">Zu erstatten</th>
+                        <th scope="col" className="py-1 font-medium">Hinweis</th>
                       </tr>
-                    ))}
-                    {data.missing.map((id) => (
-                      <tr key={id} className="border-t border-rule">
-                        <td className="py-1 pr-2">{id}</td>
-                        <td colSpan={2} />
-                        <td className="py-1 text-stamp">nicht gefunden</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {data.previews.map((p) => (
+                        <tr key={p.invoiceId} className="border-t border-rule">
+                          <td className="py-1 pr-2">{p.number ?? "Entwurf"}</td>
+                          <td className="tabular py-1 pr-2 text-right">{formatCents(p.stornoCents, p.currency)}</td>
+                          <td className="tabular py-1 pr-2 text-right">{formatCents(p.refundDueCents, p.currency)}</td>
+                          <td className="py-1 text-stamp">
+                            {!p.cancellable ? "nicht stornierbar" : p.fxRateMissing ? "Kurs fehlt — bitte einzeln stornieren" : ""}
+                          </td>
+                        </tr>
+                      ))}
+                      {data.missing.map((id) => (
+                        <tr key={id} className="border-t border-rule">
+                          <td className="py-1 pr-2">{id}</td>
+                          <td colSpan={2} />
+                          <td className="py-1 text-stamp">nicht gefunden</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
               <p className="text-xs text-ink-muted">
                 Je Rechnung entsteht eine eigene Stornorechnung. Kein Versand — Stornorechnungen bei Bedarf einzeln senden.

@@ -390,7 +390,7 @@ export function ConvertMenu({
                 <input type="date" className="rounded-md border border-rule-strong px-3 py-2 text-sm" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} />
               </label>
 
-              <div className="overflow-hidden rounded-lg border border-rule">
+              <div className="overflow-x-auto rounded-lg border border-rule">
                 <table className="w-full text-sm">
                   <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
                     <tr>
@@ -484,7 +484,7 @@ export function ConvertMenu({
               )}
 
               {partialMode === "POSITIONS" && (
-                <div className="overflow-hidden rounded-lg border border-rule">
+                <div className="overflow-x-auto rounded-lg border border-rule">
                   <table className="w-full text-sm">
                     <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
                       <tr>
@@ -518,7 +518,7 @@ export function ConvertMenu({
               )}
 
               {partialMode === "QUANTITIES" && (
-                <div className="overflow-hidden rounded-lg border border-rule">
+                <div className="overflow-x-auto rounded-lg border border-rule">
                   <table className="w-full text-sm">
                     <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
                       <tr>

@@ -83,6 +83,22 @@ body {
  * `max-w-*` aus `@layer utilities` wieder gewinnt.
  */
 @layer base {
+  /* Lange Woerter (Namen, Adressen) brechen um, statt die Seite aufzuschieben; Eingabefelder bleiben in ihrem Raster. */
+  body {
+    overflow-wrap: break-word;
+  }
+  main :where(h1, h2, h3, p, dd, aside) {
+    overflow-wrap: anywhere;
+  }
+  main :where(label, form, fieldset, section, aside) {
+    min-width: 0;
+  }
+  input,
+  select,
+  textarea {
+    max-width: 100%;
+  }
+
   :focus-visible,
   summary:focus-visible,
   [role="tab"]:focus-visible {

@@ -9,7 +9,7 @@ import { ArchiveCustomerButton } from "./ArchiveCustomerButton";
 import { Pagination } from "@/components/list/Pagination";
 import { CUSTOMER_LIST_PAGE_SIZE, listCustomersPage } from "@/domain/customer/list";
 import { customerListPageSchema } from "@/schemas/customer-list";
-import { DataTable } from "@/components/ui/DataTable";
+import { DataTable, nameCellCls } from "@/components/ui/DataTable";
 import { ListSearch } from "@/components/list/ListSearch";
 import { CONTACT_ROLE_LABEL } from "@/domain/customer/roles";
 import { dropInvalidFilterKeys, listHref } from "@/lib/list-query";
@@ -107,7 +107,7 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
               mobile: "title",
               cell: (c) => (
                 <span className="inline-flex flex-wrap items-center gap-2">
-                  <Link prefetch={false} href={`/kunden/${c.id}`} className="break-words font-medium text-pen hover:underline">
+                  <Link prefetch={false} href={`/kunden/${c.id}`} className={`${nameCellCls} font-medium text-pen hover:underline`}>
                     {c.name}
                   </Link>
                   {c.isArchived && <StatusBadge status="ARCHIVED" />}

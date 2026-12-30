@@ -16,7 +16,7 @@ import { FilterBar, type FilterField } from "@/components/list/FilterBar";
 import { Pagination } from "@/components/list/Pagination";
 import { RowActionsMenu } from "@/components/list/RowActionsMenu";
 import { StatusTabs, type StatusTab } from "@/components/list/StatusTabs";
-import { DataTable, type DataColumn } from "@/components/ui/DataTable";
+import { DataTable, nameCellCls, type DataColumn } from "@/components/ui/DataTable";
 import { ListHeadline, type HeadlineItem } from "@/components/list/ListHeadline";
 import { parseListQuery, runListFilter } from "@/lib/list-query";
 import { buildListeParam } from "@/domain/document/neighbors";
@@ -179,7 +179,7 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
       },
     },
     { key: "kind", header: "Art", mobile: "meta", cell: (d) => <span className="text-ink-soft">{KIND_LABEL[d.kind] ?? d.kind}</span> },
-    { key: "customer", header: "Kunde", mobile: "meta", cell: (d) => <span className="break-words text-ink-soft">{d.customerName}</span> },
+    { key: "customer", header: "Kunde", mobile: "meta", cell: (d) => <span className={`${nameCellCls} text-ink-soft`}>{d.customerName}</span> },
     {
       key: "status",
       header: "Status",
