@@ -31,7 +31,8 @@ pg_expect_error() {
 run_with_timeout() {
   local secs=$1; shift
   "$@" & local pid=$!
-  ( sleep "$secs"; kill "$pid" 2>/dev/null ) & local killer=$!
+  # Ausgabe umleiten: sonst haelt das verwaiste sleep die Pipe von $(...) bis zum Ende der Frist offen.
+  ( sleep "$secs"; kill "$pid" ) >/dev/null 2>&1 & local killer=$!
   wait "$pid"; local rc=$?
   kill "$killer" 2>/dev/null; wait "$killer" 2>/dev/null || true
   return $rc

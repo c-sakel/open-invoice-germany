@@ -16,6 +16,12 @@ jobs:
   build-check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Je Runner laufen die Pruefungen gleichzeitig; der Build bekommt einen eigenen. api:check vergleicht das
+        # Generat aus src/app/api/v1/**/route.ts mit openapi/openapi.json.
+        checks: ["typecheck lint api:check", "build"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -24,17 +30,14 @@ jobs:
           cache: npm
       - run: npm install --no-audit --no-fund # nicht npm ci: saxon-js zieht plattformspezifische optionale Deps
       - run: npx prisma generate
-      # Unabhaengige Pruefungen gleichzeitig; die Ausgabe bleibt je Pruefung zusammen. api:check vergleicht das
-      # Generat aus src/app/api/v1/**/route.ts mit openapi/openapi.json.
-      - name: Typen, Lint, Build und OpenAPI-Drift
+      - name: ${{ matrix.checks }}
         env:
           DATABASE_URL: "file:./dev.db"
+          CHECKS: ${{ matrix.checks }}
         run: |
           pids=()
-          for s in typecheck lint build api:check; do
-            # Der Client ist schon erzeugt: "next build" direkt, damit die anderen Pruefungen ihn nicht halb geschrieben sehen.
-            if [ "$s" = build ]; then cmd="npx next build"; else cmd="npm run $s"; fi
-            $cmd > "$RUNNER_TEMP/${s/:/-}.log" 2>&1 &
+          for s in $CHECKS; do
+            npm run "$s" > "$RUNNER_TEMP/${s/:/-}.log" 2>&1 &
             pids+=("$s:$!")
           done
           rc=0
