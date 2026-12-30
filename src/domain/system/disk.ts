@@ -49,7 +49,7 @@ export function diskLabel(d: DiskState): string {
 /** Belegter Platz und Anteil der eigenen Dateien als Satz; leer, wenn der Anteil nicht ermittelt wurde. */
 export function ownUsageText(d: DiskState): string {
   if (d.ownBytes === null) return "";
-  return `Belegt sind ${formatBytes(d.totalBytes - d.freeBytes)}, davon ${d.ownComplete ? "" : "mindestens "}${formatBytes(d.ownBytes)} durch die Dateien dieses Programms.`;
+  return `Belegt oder reserviert sind ${formatBytes(d.totalBytes - d.freeBytes)}, davon ${d.ownComplete ? "" : "mindestens "}${formatBytes(d.ownBytes)} durch die Dateien dieses Programms.`;
 }
 
 /** Weniger als ein Viertel des belegten Platzes stammt von den Dateien der Anwendung. */

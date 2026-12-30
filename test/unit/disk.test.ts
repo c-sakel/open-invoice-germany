@@ -39,7 +39,7 @@ describe("Meldung", () => {
     const m = diskLowMessage(disk());
     expect(m.title).toBe("Speicherplatz knapp: 960 MB von 8 GB frei");
     expect(m.body).toContain("Datenträger mit dem Belegarchiv und den Anhängen");
-    expect(m.body).toContain("Belegt sind 7,1 GB, davon 12 MB durch die Dateien dieses Programms.");
+    expect(m.body).toContain("Belegt oder reserviert sind 7,1 GB, davon 12 MB durch die Dateien dieses Programms.");
     expect(m.body).toContain("docker image prune");
   });
 

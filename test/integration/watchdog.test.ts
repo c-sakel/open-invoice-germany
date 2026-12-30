@@ -87,7 +87,7 @@ describe("runWatchdog", () => {
     expect(await count("DISK_LOW")).toBe(1);
     expect(await dbInternal.notification.findFirstOrThrow({ where: { orgId, type: "DISK_LOW" }, select: { title: true, body: true } })).toMatchObject({
       title: "Speicherplatz knapp: 1 GB von 10 GB frei",
-      body: expect.stringContaining("Belegt sind 9 GB, davon 0 MB durch die Dateien dieses Programms."),
+      body: expect.stringContaining("Belegt oder reserviert sind 9 GB, davon 0 MB durch die Dateien dieses Programms."),
     });
   });
 
