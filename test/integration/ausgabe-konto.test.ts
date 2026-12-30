@@ -45,6 +45,24 @@ const draft = (paymentMethodId: string | undefined) =>
     lines: [{ description: "Beratung", quantityMilli: 1000, unit: "HUR", unitNetPriceCents: 10000, taxRate: 19, taxCategory: "S", discountPermille: 0, discountCents: 0 }],
   } as CreateInvoiceInput);
 
+describe("Platzhalter in Zahlungsbedingungen", () => {
+  it("werden an der Rechnung wie am Angebot aufgeloest, in PDF-Text und BT-20, auch vor den Skonto-Zeilen", async () => {
+    const terms = "Zahlbar bis {{document.dueDate}} auf {{payment.iban}}, {{customer.name}}.";
+    const resolved = `Zahlbar bis ${DUE.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" })} auf ${OWN.iban}, Kunde GmbH.`;
+    const inv = await createDraftInvoice(orgId, {
+      customerId, type: "INVOICE", taxScheme: "REGULAR", currency: "EUR", issueDate: NOW, deliveryDate: NOW, dueDate: DUE, paymentMethodId: methodId, paymentTerms: terms, skonto1Permille: 20, skonto1Days: 7,
+      lines: [{ description: "Beratung", quantityMilli: 1000, unit: "HUR", unitNetPriceCents: 10000, taxRate: 19, taxCategory: "S", discountPermille: 0, discountCents: 0 }],
+    } as CreateInvoiceInput);
+    await finalizeInvoice(inv.id, { now: NOW });
+    const data = (await loadEInvoiceData(inv.id, orgId))!.data;
+    expect(data.paymentTerms).toBe(resolved);
+    expect(data.paymentTermsHuman).toMatch(new RegExp(`^${resolved.replace(/[.]/g, "\\.")}\n`));
+    expect(data.paymentTermsNote).toContain(`#SKONTO#TAGE=7#PROZENT=2.00#\n${resolved}`);
+    // Der gespeicherte Text bleibt die Vorlage.
+    expect((await dbInternal.invoice.findUniqueOrThrow({ where: { id: inv.id } })).paymentTerms).toBe(terms);
+  });
+});
+
 describe("Konto der Zahlungsmethode", () => {
   it("steht in Entwurf, Rechnung, Mail und Mahnung", async () => {
     const inv = await draft(methodId);

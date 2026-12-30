@@ -299,6 +299,27 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
     ? deductions.map((d) => ({ number: d.number, issueDate: d.issueDate }))
     : undefined;
 
+  const pm = parsePaymentMethodSnapshot(invoice.paymentMethodSnapshotJson);
+  // Ein Konto fuer PDF, GiroCode und XML: das der Zahlungsmethode, sonst das der Firma.
+  const account = payeeAccount(org, pm);
+  // Platzhalter mit einem DB-freien Kontext aus den bereits aufgeloesten Snapshot-Werten aufloesen. Kopf- und
+  // Fusstext gehen NUR ins PDF, die Zahlungsbedingungen auch ins XML (BT-20).
+  const emailDocType: EmailDocType = invoice.type === "CREDIT_NOTE" ? "CREDIT_NOTE" : "INVOICE";
+  const textCtx = buildDocumentTextContext({
+    docType: emailDocType,
+    number: invoice.number,
+    issueDate: invoice.issueDate,
+    dueDate: invoice.dueDate,
+    totals: { netCents: invoice.netTotalCents, taxCents: invoice.taxTotalCents, grossCents: invoice.grossTotalCents },
+    currency: invoice.currency,
+    seller: org,
+    paymentAccount: account,
+    buyer: customer,
+    contact,
+    language: lang,
+  });
+  const paymentTerms = invoice.paymentTerms ? renderTemplate(invoice.paymentTerms, textCtx).text : invoice.paymentTerms;
+
   // Phase 4a — Skonto (BT-20): #SKONTO#-Syntax vor dem Menschentext, sofern Skonto-
   // Konditionen gesetzt sind. Ohne Skonto ist paymentTermsNote === paymentTerms
   // (byte-identisch zum bisherigen Verhalten fuer Alt-Belege).
@@ -326,9 +347,9 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
   // den Skonto-Hinweis komplett entfallen, sobald `paymentTerms` gesetzt war).
   const skontoHumanText = skTerms.length > 0 ? paymentTermsText(skTerms, invoice.dueDate, lang, invoice.currency) : null;
   const paymentTermsHuman =
-    invoice.paymentTerms && skontoHumanText
-      ? `${invoice.paymentTerms}\n${skontoHumanText}`
-      : (invoice.paymentTerms ?? skontoHumanText);
+    paymentTerms && skontoHumanText
+      ? `${paymentTerms}\n${skontoHumanText}`
+      : (paymentTerms ?? skontoHumanText);
   // Storno-/Gutschriftbelege tragen (seit dem Storno-Fix) keine Zahlungsbedingungen des
   // Originals. EN 16931 BR-CO-25 verlangt bei positivem Zahlbetrag (BT-115, Gutschriften
   // fuehren positive Betraege) Faelligkeit (BT-9) ODER Zahlungsbedingungen (BT-20); eine
@@ -368,9 +389,6 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
   // gewaehlt ist (PaymentMethod kennt keinen eigenen Kontoinhaber).
   const payeeAccountName = resolvePayeeName(org.accountHolder, org.legalName);
   const NO_ACCOUNT_FALLBACK: EInvoicePaymentMeans = { code: "1", iban: null, bic: null, accountName: null };
-  const pm = parsePaymentMethodSnapshot(invoice.paymentMethodSnapshotJson);
-  // Ein Konto fuer PDF, GiroCode und XML: das der Zahlungsmethode, sonst das der Firma.
-  const account = payeeAccount(org, pm);
   let paymentMeans: EInvoicePaymentMeans = org.iban
     ? { code: "58", iban: org.iban, bic: org.bic, accountName: payeeAccountName }
     : NO_ACCOUNT_FALLBACK;
@@ -412,22 +430,6 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
     }
   }
 
-  // Kopf-/Fusstext: Platzhalter mit einem DB-freien Kontext aus den bereits aufgeloesten
-  // Snapshot-Werten aufloesen — Ruling: das Ergebnis geht NUR ins PDF, nie ins XML.
-  const emailDocType: EmailDocType = invoice.type === "CREDIT_NOTE" ? "CREDIT_NOTE" : "INVOICE";
-  const textCtx = buildDocumentTextContext({
-    docType: emailDocType,
-    number: invoice.number,
-    issueDate: invoice.issueDate,
-    dueDate: invoice.dueDate,
-    totals: { netCents: invoice.netTotalCents, taxCents: invoice.taxTotalCents, grossCents: invoice.grossTotalCents },
-    currency: invoice.currency,
-    seller: org,
-    paymentAccount: account,
-    buyer: customer,
-    contact,
-    language: lang,
-  });
   const headerText = invoice.headerText ? renderTemplate(invoice.headerText, textCtx).text : null;
   const footerText = invoice.footerText ? renderTemplate(invoice.footerText, textCtx).text : null;
 
@@ -467,7 +469,7 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
     // B2G: Leitweg-ID des Kunden als Buyer reference (BT-10), sonst explizit gesetzter Wert.
     buyerReference: invoice.buyerReference ?? customer.leitwegId,
     orderNumber: invoice.orderNumber ?? null,
-    paymentTerms: invoice.paymentTerms,
+    paymentTerms,
     paymentTermsNote,
     paymentTermsHuman,
     ...(payLinkUrl ? { payLinkUrl } : {}),

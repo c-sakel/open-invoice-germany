@@ -19,8 +19,8 @@ import { logActivity } from "@/domain/activity/log";
 import { emitEvent } from "@/domain/webhook/emit";
 import { serializeDunning } from "@/api/serializers/dunning";
 import { openAmountCents as computeOpenAmountCents } from "@/domain/invoice/amounts";
-import { buildSellerSnapshot, parseContactSnapshot } from "@/domain/snapshot";
-import { resolveBuyerSnapshot } from "@/domain/document/snapshot-input";
+import { buildSellerSnapshot } from "@/domain/snapshot";
+import { dunningBuyerSnapshot } from "@/domain/dunning/snapshot";
 import { fromEurCents } from "@/domain/fx/convert";
 import { formatDateDe } from "@/lib/template/format";
 import { NotFoundError } from "@/domain/errors";
@@ -268,14 +268,7 @@ export async function createDunning(invoiceId: string, opts: DunningOptions = {}
     const newDueDate = new Date(mahnDay.getTime() + stage.newDueDays * 24 * 60 * 60 * 1000);
 
     const sellerSnapshotJson = JSON.stringify(buildSellerSnapshot(inv.org));
-    // Anschrift der Mahnung (Entscheidung): hat die Rechnung eine eigene Rechnungsadresse, gilt deren AKTUELLER Stand,
-    // sonst die aktuelle Stammadresse des Kunden — bewusst nicht der Snapshot der Rechnung, damit ein umgezogener Kunde
-    // die Mahnung unter der neuen Adresse bekommt. Der Ansprechpartner kommt von der Rechnung (deren Snapshot, falls die
-    // Person inzwischen geloescht ist).
-    const buyer = await resolveBuyerSnapshot(tx, inv.orgId, inv.customer, null, inv.billingAddressId);
-    const contact = parseContactSnapshot(inv.contactSnapshotJson, null, `dunning-create:${invoiceId}`);
-    if (contact) buyer.contactName = `${contact.firstName} ${contact.lastName}`.trim();
-    const buyerSnapshotJson = JSON.stringify(buyer);
+    const buyerSnapshotJson = JSON.stringify(await dunningBuyerSnapshot(tx, inv));
 
     const layoutSelection = await resolveLayoutSelection(tx, inv.orgId, { ref: layoutRef });
 

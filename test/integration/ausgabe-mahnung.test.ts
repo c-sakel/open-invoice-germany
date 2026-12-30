@@ -7,6 +7,7 @@ import { finalizeInvoice } from "@/domain/invoice/finalize";
 import { createDunning, DunningFxError } from "@/domain/dunning/create";
 import { runDunningJob } from "@/domain/dunning/auto";
 import { dunningMailRetryDue } from "@/domain/dunning/mail-retry";
+import { ensureDunningSnapshots } from "@/domain/dunning/snapshot";
 import { loadDunningOverview } from "@/domain/dunning/overview";
 import { saveDunningSettings } from "@/domain/dunning/settings";
 import { saveMailSettings } from "@/domain/email/settings";
@@ -77,6 +78,22 @@ describe("F4: Anschrift der Mahnung", () => {
     await dbInternal.customer.update({ where: { id: c.id }, data: { addressLine1: "Neuweg 2" } });
     const { dunning } = await createDunning(inv.id, { now: NOW, force: true });
     expect(JSON.parse(dunning.buyerSnapshotJson!)).toMatchObject({ addressLine1: "Neuweg 2", contactName: "Stamm Kontakt" });
+  });
+});
+
+describe("Alte Mahnung ohne Snapshot", () => {
+  it("wird mit Rechnungsadresse und Ansprechpartner der Rechnung nachgetragen, sonst mit der Stammadresse", async () => {
+    const orgId = await makeOrg();
+    const c = await makeCustomer(orgId);
+    const contact = await dbInternal.contactPerson.create({ data: { orgId, customerId: c.id, firstName: "Erika", lastName: "Beispiel" } });
+    const adr = await dbInternal.customerAddress.create({ data: { orgId, customerId: c.id, type: "BILLING", addressLine1: "Rechnungsweg 5", postalCode: "50667", city: "Köln", countryCode: "DE" } });
+    const own = await invoice(orgId, c.id, { billingAddressId: adr.id, contactPersonId: contact.id });
+    const master = await invoice(orgId, c.id);
+    const legacy = await Promise.all([own, master].map((i) => dbInternal.dunning.create({ data: { invoiceId: i.id, level: 0 } })));
+    expect(await ensureDunningSnapshots(orgId)).toBe(2);
+    const buyers = await Promise.all(legacy.map(async (d) => JSON.parse((await dbInternal.dunning.findUniqueOrThrow({ where: { id: d.id } })).buyerSnapshotJson!) as BuyerSnapshot));
+    expect(buyers[0]).toMatchObject({ addressLine1: "Rechnungsweg 5", city: "Köln", contactName: "Erika Beispiel" });
+    expect(buyers[1]).toMatchObject({ addressLine1: "Altweg 1", city: "Hamburg", contactName: "Stamm Kontakt" });
   });
 });
 

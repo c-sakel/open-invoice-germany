@@ -242,7 +242,7 @@ async function buildInvoicePreview(orgId: string, org: Awaited<ReturnType<typeof
   // Phase 13b — Betreff fuers PDF (drawSubject); toInvoicePayload sendet ihn bereits.
   data.subject = payload.subject ?? null;
   data.dueDate = payload.dueDate ?? null;
-  data.paymentTermsHuman = payload.paymentTerms ?? null;
+  data.paymentTermsHuman = renderPreviewText(payload.paymentTerms, textCtx);
   data.deliveryDate = payload.deliveryDate ?? null;
   data.orderNumber = payload.orderNumber ?? null;
   data.buyerReference = payload.buyerReference ?? customer.leitwegId;
