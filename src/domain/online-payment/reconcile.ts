@@ -327,13 +327,18 @@ async function reconcileOnce(
     if ("needsConfirm" in out) return NEEDS_CONFIRM;
     if (out.duplicate) return { result: "IGNORED", paymentId: null, duplicate: true };
     if ("refConflict" in out) {
+      // Jeder Abgleich trifft erneut auf den Konflikt: nur das erste Mal protokollieren.
+      const conflictId = `${eventId}#conflict`;
       try {
-        await dbInternal.paymentProviderEvent.create({
-          data: { orgId, provider, eventId: `${eventId}#conflict`, type: "payment.status", objectId: state.objectId, attemptId: attempt.id, receivedAt: now, result: "IGNORED", detail: "Zahlungs-Id bereits einem anderen Vorgang zugeordnet; nichts gebucht" },
-          select: { id: true },
-        });
+        const logged = await dbInternal.paymentProviderEvent.findUnique({ where: { provider_eventId: { provider, eventId: conflictId } }, select: { id: true } });
+        if (!logged) {
+          await dbInternal.paymentProviderEvent.create({
+            data: { orgId, provider, eventId: conflictId, type: "payment.status", objectId: state.objectId, attemptId: attempt.id, receivedAt: now, result: "IGNORED", detail: "Zahlungs-Id bereits einem anderen Vorgang zugeordnet; nichts gebucht" },
+            select: { id: true },
+          });
+        }
       } catch {
-        // bereits protokolliert
+        // gleichzeitig protokolliert
       }
       await reportProviderProblem(orgId, "Online-Zahlung pruefen", "Die Zahlungs-Id des Anbieters ist bereits einem anderen Bezahlvorgang zugeordnet; es wurde nichts gebucht.", now, `refclash:${state.objectId}`).catch((e: unknown) => {
         console.error("reconcileAttempt: Meldung nicht gespeichert", describeError(e));

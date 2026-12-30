@@ -5,7 +5,7 @@
  * Testjahr 2067 (Plan-Header). EIN gemeinsamer Org fuer die gesamte Datei (`Invoice.number`
  * global eindeutig, Muster dunning-engine.test.ts/activity-timeline.test.ts).
  */
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import { dbInternal } from "@/lib/db";
 import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
 import { createDraftInvoice } from "@/domain/invoice/create";
@@ -17,7 +17,7 @@ import { runNotificationsJob } from "@/domain/notifications/job";
 import { loadNotificationSettings, saveNotificationSettings, ALL_NOTIFICATION_TYPES } from "@/domain/notifications/settings";
 import { markEmailBounced } from "@/domain/email/email-log";
 import { sendDocumentEmail } from "@/domain/email/send";
-import { markRead, listNotifications, unreadCount } from "@/domain/notifications/create";
+import { createNotification, markRead, listNotifications, unreadCount } from "@/domain/notifications/create";
 import { saveMailSettings } from "@/domain/email/settings";
 import { createMemoryProvider } from "@/lib/mail/memory";
 import { createInvoiceSchema, type CreateInvoiceInput, type CreateDocumentInput } from "@/schemas";
@@ -97,6 +97,22 @@ describe("runNotificationsJob — Kandidaten, Dedupe, Typen-Schalter", () => {
     expect(dueTodayCountAfter).toBe(1);
     expect(overdueCountAfter).toBe(1);
     expect(second.errors).toEqual([]);
+  });
+
+  it("bekannter Schluessel: kein Anlegeversuch, den die Datenbank ablehnen muss; gleichzeitig nur ein Eintrag", async () => {
+    const input = { orgId, type: "INVOICE_OVERDUE" as const, title: "Probe", dedupeKey: "PROBE:bekannt", at: FIX_DATE };
+    expect(await createNotification(input)).not.toBeNull();
+    const create = vi.spyOn(dbInternal.notification, "create");
+    try {
+      expect(await createNotification(input)).toBeNull();
+      expect(create).not.toHaveBeenCalled();
+    } finally {
+      create.mockRestore();
+    }
+    const parallel = await Promise.all(Array.from({ length: 5 }, () => createNotification({ ...input, dedupeKey: "PROBE:gleichzeitig" })));
+    expect(parallel.filter((r) => r !== null)).toHaveLength(1);
+    expect(await dbInternal.notification.count({ where: { orgId, dedupeKey: "PROBE:gleichzeitig" } })).toBe(1);
+    await dbInternal.notification.deleteMany({ where: { orgId, dedupeKey: { startsWith: "PROBE:" } } });
   });
 
   it("Typen-Schalter aus: deaktivierter Typ erzeugt keine Benachrichtigung", async () => {

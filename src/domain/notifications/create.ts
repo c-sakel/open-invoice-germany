@@ -5,7 +5,9 @@
  * ein zweiter Versuch mit demselben Schluessel INNERHALB derselben Org (z. B. der
  * naechste Job-Lauf fuer dieselbe ueberfaellige Rechnung) erzeugt KEINEN zweiten Eintrag
  * und wirft auch keinen Fehler (analog dem Dedup-Muster in `src/domain/attachment/
- * manage.ts`, addAttachment).
+ * manage.ts`, addAttachment). Der bekannte Schluessel wird vorher gelesen: die wiederkehrenden Laeufe legen
+ * sonst jede alte Meldung erneut an, und jede Ablehnung steht als Fehler im PostgreSQL-Log. Die Eindeutigkeit
+ * in der Datenbank entscheidet weiterhin, wenn zwei Laeufe gleichzeitig anlegen.
  */
 import { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
@@ -25,6 +27,11 @@ export interface CreateNotificationInput {
 
 /** Legt eine Benachrichtigung an; liefert `null`, wenn `dedupeKey` bereits existiert. */
 export async function createNotification(input: CreateNotificationInput): Promise<{ id: string } | null> {
+  const known = await dbInternal.notification.findUnique({
+    where: { orgId_dedupeKey: { orgId: input.orgId, dedupeKey: input.dedupeKey } },
+    select: { id: true },
+  });
+  if (known) return null;
   try {
     const row = await dbInternal.notification.create({
       data: {
@@ -43,7 +50,7 @@ export async function createNotification(input: CreateNotificationInput): Promis
     return row;
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-      return null; // bereits vorhanden (Dedupe) — kein Fehler, kein zweiter Eintrag.
+      return null; // gleichzeitig angelegt (Dedupe) — kein Fehler, kein zweiter Eintrag.
     }
     throw e;
   }
