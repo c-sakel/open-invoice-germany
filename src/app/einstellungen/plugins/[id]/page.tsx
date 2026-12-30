@@ -49,7 +49,7 @@ export default async function PluginPage({ params, searchParams }: { params: Pro
           Das Konto ist verbunden. Der Abruf kann jetzt eingeschaltet werden.
         </p>
       ) : null}
-      {origin === null && plugin.kind === "SOURCE" ? (
+      {origin === null && plugin.kind === "SOURCE" && plugin.oauth ? (
         <p role="alert" className="max-w-3xl rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-ink">
           {pluginErrorText("BASE_URL_MISSING")}
         </p>

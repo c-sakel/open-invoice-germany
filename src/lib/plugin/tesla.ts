@@ -9,7 +9,7 @@
  * gespeichert; signierte Fahrzeugbefehle kann die Anwendung damit nicht erzeugen.
  */
 import { z } from "zod";
-import { PluginError, type PluginConfig, type PluginContext, type PluginResponse, type PluginSession, type PluginTokens, type ReceiptSourcePlugin, type SourceDocument } from "./types";
+import { PluginError, type PluginConfig, type PluginContext, type PluginResponse, type PluginSession, type PluginTokens, type ReceiptOAuthSourcePlugin, type SourceDocument } from "./types";
 
 const AUTHORIZE_URL = "https://auth.tesla.com/oauth2/v3/authorize";
 const TOKEN_URL = "https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token";
@@ -115,7 +115,7 @@ export function parseChargingHistory(body: unknown): { documents: SourceDocument
 
 const authHeader = (session: PluginSession) => ({ authorization: `Bearer ${session.accessToken}` });
 
-export const teslaPlugin: ReceiptSourcePlugin = {
+export const teslaPlugin: ReceiptOAuthSourcePlugin = {
   kind: "SOURCE",
   id: "tesla-supercharger",
   name: "Tesla Supercharger",

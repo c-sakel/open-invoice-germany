@@ -40,7 +40,7 @@ export async function runPluginsJob(now: Date, deps: PluginRunDeps = {}): Promis
     if (plugin.kind === "PUSH") continue;
     const rows = await dbInternal.pluginConnection.findMany({
       // Ohne Anmeldung hat eine Quelle nichts abzurufen; die abgelaufene Anmeldung hat der letzte Lauf gemeldet.
-      where: { pluginId: plugin.id, enabled: true, ...(plugin.kind === "SOURCE" ? { tokenEnc: { not: null } } : {}) },
+      where: { pluginId: plugin.id, enabled: true, ...(plugin.kind !== "SOURCE" ? {} : plugin.oauth ? { tokenEnc: { not: null } } : { connectedAt: { not: null } }) },
       select: { orgId: true, lastRunAt: true, lastRunOk: true, syncedUntil: true },
       orderBy: { orgId: "asc" },
     });
