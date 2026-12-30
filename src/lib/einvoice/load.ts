@@ -79,13 +79,23 @@ async function previewFx(invoice: {
   }
 }
 
+interface AggregatedDeduction {
+  downpaymentInvoiceId: string;
+  number: string;
+  issueDate: Date;
+  netCents: number;
+  taxCents: number;
+  grossCents: number;
+  creditNumbers?: string[];
+}
+
 /** Aggregiert die (ggf. je Steuersatz mehrfachen) Abzugs-Snapshot-Zeilen einer
  * Abschlagsrechnung zu EINEM Eintrag über alle Steuersätze (netCents/taxCents/grossCents
  * summiert) — Reihenfolge/Werte für BG-3, BT-22-Aufstellung und PDF-Abzugsblock. */
 function aggregateDeductions(
   rows: { downpaymentInvoiceId: string; number: string; issueDate: Date; netCents: number; taxCents: number; grossCents: number }[],
-): { number: string; issueDate: Date; netCents: number; taxCents: number; grossCents: number }[] {
-  const byDownpayment = new Map<string, { number: string; issueDate: Date; netCents: number; taxCents: number; grossCents: number }>();
+): AggregatedDeduction[] {
+  const byDownpayment = new Map<string, AggregatedDeduction>();
   for (const row of rows) {
     const existing = byDownpayment.get(row.downpaymentInvoiceId);
     if (existing) {
@@ -94,6 +104,7 @@ function aggregateDeductions(
       existing.grossCents += row.grossCents;
     } else {
       byDownpayment.set(row.downpaymentInvoiceId, {
+        downpaymentInvoiceId: row.downpaymentInvoiceId,
         number: row.number,
         issueDate: row.issueDate,
         netCents: row.netCents,
@@ -103,6 +114,31 @@ function aggregateDeductions(
     }
   }
   return [...byDownpayment.values()].sort((a, b) => a.issueDate.getTime() - b.issueDate.getTime() || a.number.localeCompare(b.number));
+}
+
+/**
+ * Abzuege einer Schlussrechnung mit den Gutschriften, um die ein Abschlag darin gemindert ist. Der Abzugs-Snapshot
+ * bleibt massgeblich: genannt werden Gutschriften nur, wenn sie den Unterschied zum Abschlagsbetrag erklaeren
+ * (aeltere Schlussrechnungen haben den vollen Abschlag abgezogen).
+ */
+async function deductionsWithCredits(orgId: string, rows: Parameters<typeof aggregateDeductions>[0]): Promise<AggregatedDeduction[]> {
+  const deductions = aggregateDeductions(rows);
+  const ids = deductions.map((d) => d.downpaymentInvoiceId);
+  const [originals, credits] = await Promise.all([
+    dbInternal.invoice.findMany({ where: { orgId, id: { in: ids } }, select: { id: true, grossTotalCents: true } }),
+    dbInternal.invoice.findMany({
+      where: { orgId, type: "CREDIT_NOTE", correctsInvoiceId: { in: ids }, status: { notIn: ["DRAFT", "CANCELLED"] } },
+      select: { number: true, correctsInvoiceId: true, grossTotalCents: true },
+      orderBy: { createdAt: "asc" },
+    }),
+  ]);
+  return deductions.map((d) => {
+    const own = credits.filter((c) => c.correctsInvoiceId === d.downpaymentInvoiceId);
+    const original = originals.find((o) => o.id === d.downpaymentInvoiceId)?.grossTotalCents ?? d.grossCents;
+    const remaining = original + own.reduce((s, c) => s + c.grossTotalCents, 0);
+    const explained = Math.abs(d.grossCents - remaining) < Math.abs(d.grossCents - original);
+    return explained ? { ...d, creditNumbers: own.map((c) => c.number as string) } : d;
+  });
 }
 
 /**
@@ -183,7 +219,7 @@ export async function loadEInvoiceData(invoiceId: string, orgId?: string) {
     payLinkUrl,
     ...(livePaymentMethod ?? {}),
     paidAmountCents: invoice.paidAmountCents - (offsets._sum.amountCents ?? 0),
-    deductions: invoice.type === "FINAL" ? aggregateDeductions(invoice.finalDeductions) : undefined,
+    deductions: invoice.type === "FINAL" ? await deductionsWithCredits(invoice.orgId, invoice.finalDeductions) : undefined,
     sourceNumber,
     sourceLabel,
   });

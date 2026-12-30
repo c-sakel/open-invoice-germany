@@ -86,7 +86,7 @@ export interface MapInput {
   roundingCents?: number;
   // Phase 5 — Abzugs-Snapshot je Abschlagsrechnung (bereits ueber alle Steuersaetze
   // aggregiert, siehe load.ts). Nur bei type FINAL gesetzt; NIE live nachgeladen.
-  deductions?: Array<{ number: string; issueDate: Date; netCents: number; taxCents: number; grossCents: number }>;
+  deductions?: Array<{ number: string; issueDate: Date; netCents: number; taxCents: number; grossCents: number; creditNumbers?: string[] }>;
   // Phase 5 — Quellbeleg (Angebot/Auftragsbestaetigung/Lieferschein) bei
   // type PARTIAL/DOWNPAYMENT/FINAL. NUR fuers PDF, geht NICHT ins XML.
   sourceNumber?: string | null;
@@ -292,7 +292,7 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
   const paidCents = isFinal ? (invoice.prepaidCents ?? 0) : invoice.paidAmountCents;
   const deductions: EInvoiceDeduction[] | undefined =
     isFinal && invoice.deductions?.length
-      ? invoice.deductions.map((d) => ({ number: d.number, issueDate: d.issueDate, netCents: d.netCents, taxCents: d.taxCents, grossCents: d.grossCents }))
+      ? invoice.deductions.map((d) => ({ number: d.number, issueDate: d.issueDate, netCents: d.netCents, taxCents: d.taxCents, grossCents: d.grossCents, creditNumbers: d.creditNumbers }))
       : undefined;
   // BG-3 (mehrfach) — je abgesetzter Abschlagsrechnung ein Vorgaenger-Eintrag.
   const precedingInvoices = deductions?.length

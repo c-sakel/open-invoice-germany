@@ -44,6 +44,7 @@ export const en: DocStrings = {
   },
   meta: {
     invoiceDate: "Invoice date",
+    quoteDate: "Quotation date",
     date: "Date",
     deliveryDate: "Date of supply",
     servicePeriod: "Service period",
@@ -175,6 +176,7 @@ export const en: DocStrings = {
     allowanceReason: "Discount",
     chargeReason: "Surcharge",
     deductionsPrefix: "Deductions: ",
+    deductionAfterCredit: (numbers) => `reduced by credit note ${numbers}`,
     deductionLine: (number, date, net, tax, gross) => `${number} dated ${date}: ${net} net + ${tax} VAT = ${gross}`,
   },
   paymentTerms: {

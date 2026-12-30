@@ -55,7 +55,8 @@ export interface DocStrings {
   };
   meta: {
     invoiceDate: string;
-    /** Datum bei Mahnung/Lieferschein. */
+    quoteDate: string;
+    /** Datum bei Mahnung, Lieferschein, Auftragsbestaetigung und Proforma. */
     date: string;
     deliveryDate: string;
     /** Leistungszeitraum (BG-14) im Kopf. */
@@ -199,6 +200,8 @@ export interface DocStrings {
     chargeReason: string;
     /** BT-22-Abzugsaufstellung: Praefix, Betraege/Datum bereits formatiert. */
     deductionsPrefix: string;
+    /** Zusatz zum Abzug: der Abschlag ist um diese Gutschriften gemindert. */
+    deductionAfterCredit: (creditNumbers: string) => string;
     deductionLine: (number: string, date: string, net: string, tax: string, gross: string) => string;
   };
   paymentTerms: {

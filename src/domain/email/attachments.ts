@@ -156,7 +156,7 @@ export async function buildStandardAttachments(
       : null;
     const theme = await loadPdfTheme(orgId, dn.printOptionsJson, "DELIVERY_NOTE", { issued: dn.status !== "DRAFT" });
     const source = await loadDeliveryNoteSource(orgId, dn);
-    const pdf = await lazy(async () => renderDeliveryNotePdf(buildDeliveryNotePdfData(await withDraftPreviewSnapshots(dn, dn.customer), dn.org, dn.customer, null, shippingAddress, source?.currency), theme));
+    const pdf = await lazy(async () => renderDeliveryNotePdf(buildDeliveryNotePdfData(await withDraftPreviewSnapshots(dn, dn.customer), dn.org, dn.customer, source?.number, shippingAddress, source?.currency), theme));
     return [{ filename: `${safe(dn.number ?? "Lieferschein")}.pdf`, contentType: "application/pdf", content: pdf }];
   }
 

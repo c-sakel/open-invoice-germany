@@ -26,7 +26,8 @@ function date(d: Date, lang: DocLanguage): string {
 export function deductionsNoteText(deductions: EInvoiceDeduction[], lang: DocLanguage = "de"): string {
   const n = docStrings(lang).notes;
   const parts = deductions.map((d) =>
-    n.deductionLine(d.number, date(d.issueDate, lang), money(d.netCents, lang), money(d.taxCents, lang), money(d.grossCents, lang)),
+    n.deductionLine(d.number, date(d.issueDate, lang), money(d.netCents, lang), money(d.taxCents, lang), money(d.grossCents, lang)) +
+    (d.creditNumbers?.length ? ` (${n.deductionAfterCredit(d.creditNumbers.join(", "))})` : ""),
   );
   return `${n.deductionsPrefix}${parts.join("; ")}`;
 }

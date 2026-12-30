@@ -73,6 +73,10 @@ function documentNumberLabel(data: EInvoiceData, t: DocStrings): string {
   if (data.type === "CREDIT_NOTE") return data.creditNoteKind === "KORREKTUR" ? t.numberLabels.CREDIT_NOTE_CORRECTION : t.numberLabels.CANCELLATION;
   return (t.numberLabels as unknown as Record<string, string>)[data.type] ?? t.numberLabels.DOCUMENT;
 }
+function documentDateLabel(data: EInvoiceData, t: DocStrings): string {
+  if (data.type === "ANGEBOT") return t.meta.quoteDate;
+  return data.type === "AUFTRAGSBESTAETIGUNG" || data.type === "PROFORMA" ? t.meta.date : t.meta.invoiceDate;
+}
 
 // Phase 7 (§37) — GiroCode nur für die Rechnungs-Familie, nie für Gutschrift oder
 // Geschäftsdokumente (Angebot/AB/Proforma erzeugen ohnehin kein giroAmountCents).
@@ -270,7 +274,7 @@ export async function renderInvoicePdf(data: EInvoiceData, theme: PdfTheme, opti
     chromeStartY = typeof chromeResult === "number" ? chromeResult : undefined;
   });
 
-  const meta: KopfMetaRow[] = [{ label: t.meta.invoiceDate, value: docDate(data.issueDate, lang) }];
+  const meta: KopfMetaRow[] = [{ label: documentDateLabel(data, t), value: docDate(data.issueDate, lang) }];
   if (data.deliveryDate) meta.push({ label: t.meta.deliveryDate, value: docDate(data.deliveryDate, lang) });
   // BG-14: Leistungszeitraum im Kopf (Abo-Rechnungen tragen nur den Zeitraum, kein Leistungsdatum).
   if (data.deliveryStart && data.deliveryEnd) {
@@ -614,7 +618,8 @@ export async function renderInvoicePdf(data: EInvoiceData, theme: PdfTheme, opti
       for (const d of data.deductions) {
         // Fix-Runde 1, Punkt 7 — "–" (En-Dash, U+2013) statt "−" (Minuszeichen, U+2212):
         // Letzteres fehlt im Glyphensatz von Helvetica (pdfkit-Standardschrift).
-        const deductionText = t.totals.deduction(d.number, docDate(d.issueDate, lang), money(d.grossCents), noTax && d.taxCents === 0 ? null : money(d.taxCents));
+        const credited = d.creditNumbers?.length ? `, ${t.notes.deductionAfterCredit(d.creditNumbers.join(", "))}` : "";
+        const deductionText = t.totals.deduction(d.number, docDate(d.issueDate, lang), money(d.grossCents), noTax && d.taxCents === 0 ? null : money(d.taxCents)) + credited;
         y = ensurePlainSpace(y, 16);
         y =
           renderPlainTextPdf(doc, deductionText, y, {

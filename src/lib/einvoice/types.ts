@@ -248,6 +248,8 @@ export interface EInvoiceDeduction {
   netCents: number;
   taxCents: number;
   grossCents: number;
+  /** Nummern der Gutschriften, um die der Abschlag im Abzug gemindert ist. */
+  creditNumbers?: string[];
 }
 
 /** Eingefrorener (bzw. bei Entwuerfen live ermittelter) EUR-Umrechnungs-Snapshot. */
