@@ -3,16 +3,42 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import type { BrandingSettingsInput } from "@/schemas";
+import type { BrandingSettingsInput, PrintSettingsInput } from "@/schemas";
 import { parseClampedNumberInput } from "@/lib/forms/clamped-number-input";
+
+type PrintLines = Pick<PrintSettingsInput, "showSenderLine" | "showFooter">;
+
+/** Aendert nur diese zwei Druckoptionen; die uebrigen kommen frisch vom Server, damit nichts ueberschrieben wird. */
+async function savePrintLines(lines: PrintLines): Promise<boolean> {
+  const current = await fetch("/api/settings/print", { cache: "no-store" });
+  const { settings } = (await current.json().catch(() => ({}))) as { settings?: PrintSettingsInput };
+  if (!current.ok || !settings) return false;
+  const res = await fetch("/api/settings/print", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ...settings, ...lines }),
+  });
+  return res.ok;
+}
 
 /** Briefpapier-Einstellungen (§35): Logo-/Hintergrund-Upload, Farbe, Ränder, Fußzeilen.
  *  Die Live-Vorschau (vormals eine feste PDF-Vorschau hier im Formular) lebt seit Phase 11b,
  *  Task 7 im Reiter "Layouts" (Galerie mit iframe-Vorschau je Belegtyp) — kein doppelter
  *  Vorschau-Mechanismus mehr. */
-export function BrandingForm({ initial, cmykWarning }: { initial: BrandingSettingsInput; cmykWarning?: { logo: boolean; background: boolean } }) {
+export function BrandingForm({
+  initial,
+  initialPrint,
+  cmykWarning,
+}: {
+  initial: BrandingSettingsInput;
+  /** Absender- und Fußzeile lassen sich hier wie im Reiter "Druckoptionen" abschalten (dieselben Schalter). */
+  initialPrint: PrintLines;
+  cmykWarning?: { logo: boolean; background: boolean };
+}) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
+  const [print, setPrint] = useState<PrintLines>({ showSenderLine: initialPrint.showSenderLine, showFooter: initialPrint.showFooter });
+  const [savedPrint, setSavedPrint] = useState(print);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState<"logo" | "background" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -56,6 +82,13 @@ export function BrandingForm({ initial, cmykWarning }: { initial: BrandingSettin
         return;
       }
       setValues(j.settings);
+      if (print.showSenderLine !== savedPrint.showSenderLine || print.showFooter !== savedPrint.showFooter) {
+        if (!(await savePrintLines(print))) {
+          setError("Absender- und Fußzeile konnten nicht gespeichert werden. Bitte erneut versuchen.");
+          return;
+        }
+        setSavedPrint(print);
+      }
       setSaved(true);
       router.refresh();
     } catch {
@@ -229,16 +262,29 @@ export function BrandingForm({ initial, cmykWarning }: { initial: BrandingSettin
 
       <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
         <h2 className="font-semibold text-ink">Absenderzeile &amp; Fußzeile</h2>
+        <p className="text-xs text-ink-muted">Steht beides schon auf dem Hintergrundbild, hier abschalten.</p>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={!print.showSenderLine} onChange={(e) => setPrint((p) => ({ ...p, showSenderLine: !e.target.checked }))} className="h-4 w-4 rounded border-rule-strong" />
+          <span className="text-ink-soft">Keine Absenderzeile erzeugen</span>
+        </label>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-ink-soft">Absenderzeile</span>
           <input
             value={values.senderLine ?? ""}
             onChange={(e) => setField("senderLine", e.target.value || null)}
-            className="rounded border border-rule-strong px-2 py-1"
-            placeholder="Firma · Straße · PLZ Ort"
+            disabled={!print.showSenderLine}
+            className="rounded border border-rule-strong px-2 py-1 disabled:bg-paper disabled:text-ink-muted"
+            placeholder="leer = automatisch: Firma · Straße · PLZ Ort"
           />
         </label>
-        <fieldset className="flex flex-col gap-2 text-sm">
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" checked={!print.showFooter} onChange={(e) => setPrint((p) => ({ ...p, showFooter: !e.target.checked }))} className="mt-0.5 h-4 w-4 rounded border-rule-strong" />
+          <span className="text-ink-soft">
+            Keine Fußzeile erzeugen
+            <span className="block text-xs text-ink-muted">Steuernummer und USt-IdNr. stehen dann oben bei den Belegdaten, weil sie auf jeder Rechnung Pflicht sind.</span>
+          </span>
+        </label>
+        <fieldset className="flex flex-col gap-2 text-sm disabled:opacity-60" disabled={!print.showFooter}>
           <legend className="font-medium text-ink-soft">Fußzeile</legend>
           <label className="flex items-center gap-2">
             <input
@@ -269,7 +315,7 @@ export function BrandingForm({ initial, cmykWarning }: { initial: BrandingSettin
                 value={values[k] ?? ""}
                 onChange={(e) => setField(k, e.target.value || null)}
                 rows={2}
-                disabled={values.footerMode !== "CUSTOM"}
+                disabled={!print.showFooter || values.footerMode !== "CUSTOM"}
                 className="rounded border border-rule-strong px-2 py-1 disabled:bg-paper disabled:text-ink-muted"
               />
             </label>

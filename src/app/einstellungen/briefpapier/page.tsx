@@ -57,7 +57,7 @@ export default async function BriefpapierPage({ searchParams }: { searchParams: 
       <SettingsTabs active="briefpapier" />
       <PageHeader title="Briefpapier" subtitle="Layout, Logo, Farben und Druckoptionen für alle Belege." />
       <BriefpapierTabs active={active} />
-      {active === "briefpapier" && <BrandingForm initial={branding} cmykWarning={cmykWarning} />}
+      {active === "briefpapier" && <BrandingForm initial={branding} initialPrint={print} cmykWarning={cmykWarning} />}
       {active === "layouts" && <LayoutGallery initial={branding} layouts={listLayouts().map((l) => ({ ...l, kind: "preset" as const }))} designs={designs} />}
       {active === "druckoptionen" && <PrintSettingsForm initial={print} />}
     </div>
