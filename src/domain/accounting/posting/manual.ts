@@ -11,8 +11,11 @@
  *   Steuerfreie Schlüssel: Kennzahl der Bemessungsgrundlage an der Erlöszeile.
  * - Steuer aus Brutto: `mulDivRoundHalfUp(brutto, satz, 10000 + satz)`; ist sie 0 (Kleinstbetrag), trägt die Erlöszeile die Kz.
  * - Schlüssel passt nicht zur Richtung (Ausgabe braucht Eingangsschlüssel, Einnahme Ausgangsschlüssel) -> VALIDATION.
- *   § 13b, ig. Erwerb und Einfuhrumsatzsteuer brauchen Netto bzw. Bescheid aus dem Eingangsbeleg und sind hier nicht
- *   zulässig (VALIDATION, Buchung über den Eingangsbeleg).
+ * - § 13b und ig. Erwerb (nur Ausgabe): der gezahlte Betrag ist das Netto (die Rechnung weist keine Steuer aus). Aufwand in
+ *   voller Höhe, dazu Haben Umsatzsteuer (Basis-Kz und Bemessungsgrundlage) und Soll Vorsteuer gleich hoch; der Abzug
+ *   verlangt keine ordnungsgemäße Rechnung (§ 15 Abs. 1 Satz 1 Nr. 3 und 4 UStG). Kleinunternehmer: Soll-Seite auf dem
+ *   Kategoriekonto statt Vorsteuer (kein Abzug), wie beim Eingangsbeleg.
+ * - Einfuhrumsatzsteuer: Betrag aus dem Zollbescheid, nur über den Eingangsbeleg (`IMPORT_VAT_VIA_RECEIPT`).
  * - Privat (`PRIVATENTNAHME`: D Entnahmekonto, C Geld; `PRIVATEINLAGE`: D Geld, C Einlagekonto), Umbuchung und Steuerzahlung:
  *   ohne Steuerschlüssel; ein angegebener Schlüssel -> VALIDATION, der Standardschlüssel der Kategorie entfällt.
  * - Geldkonto nur Art MONEY oder Systemkonto BANK/CASH, nicht archiviert, verschieden vom Kategoriekonto.
@@ -56,6 +59,8 @@ export interface ManualContext {
    * Umsatzsteuer ist bei Soll und Ist sofort fällig (siehe Kopfkommentar). Für Aufrufer und Prüfung mitgeführt.
    */
   taxation: Taxation;
+  /** Kleinunternehmer (§ 19 UStG): § 13b/ig. Erwerb ohne Vorsteuerabzug. */
+  smallBusiness?: boolean;
 }
 
 type CategoryInput = Extract<ManualEntryInput, { mode: "CATEGORY" }>;
@@ -154,9 +159,11 @@ export interface CategoryPlanOptions {
    * (ASSET) ist seit Plan 24d D8 Ziel, wie jede Ausgabe nur in Richtung OUT und mit Vorsteuer wie EXPENSE.
    */
   bankRules?: boolean;
+  /** Kleinunternehmer (§ 19 UStG): § 13b/ig. Erwerb ohne Vorsteuerabzug. */
+  smallBusiness?: boolean;
 }
 
-/** Steuerschlüssel: muss zur Richtung passen; § 13b/ig. Erwerb/EUSt nur über den Eingangsbeleg. */
+/** Steuerschlüssel: muss zur Richtung passen; EUSt nur über den Eingangsbeleg. */
 function resolveTaxCode(input: CategoryPlanInput, category: ManualCategory): TaxCode | null {
   if (withoutTax(category.direction)) {
     if (input.taxCode !== undefined) fail("VALIDATION");
@@ -167,9 +174,44 @@ function resolveTaxCode(input: CategoryPlanInput, category: ManualCategory): Tax
   const code = taxCodeByValue(value);
   if (code === null) fail("VALIDATION");
   if (code.side !== (input.flow === "OUT" ? "IN" : "OUT")) fail("VALIDATION");
-  // Steuer und Vorsteuer zugleich (§ 13b, ig. Erwerb) bzw. Betrag aus dem Bescheid (EUSt): nur über den Eingangsbeleg.
-  if (code.counterAccountKey !== null || code.directAmount) fail("VALIDATION");
+  // Betrag aus dem Zollbescheid (EUSt), nicht aus dem gezahlten Betrag ableitbar: nur über den Eingangsbeleg.
+  if (code.directAmount) fail("IMPORT_VAT_VIA_RECEIPT");
   return code;
+}
+
+/** Ausgabe mit § 13b bzw. ig. Erwerb: gezahlter Betrag = Netto, Steuer und Vorsteuer (Kleinunternehmer: Aufwand) gleich hoch. */
+function selfAssessedLines(
+  code: TaxCode,
+  outKey: SystemKey,
+  category: ManualCategory,
+  categoryAccount: number,
+  money: number,
+  net: number,
+  accounts: readonly ManualAccount[],
+  smallBusiness: boolean,
+): JournalLineDraft[] {
+  const tax = mulDivRoundHalfUp(net, code.rateBasisPoints, 10000);
+  const kzOf = (n: number | null): string | null => (n === null ? null : String(n));
+  const expense: JournalLineDraft = {
+    accountNumber: categoryAccount,
+    side: "D",
+    amountCents: net,
+    taxCode: code.code,
+    categoryKey: category.key,
+    deductibleBasisPoints: category.deductibleBasisPoints,
+  };
+  const paid: JournalLineDraft = { accountNumber: money, side: "C", amountCents: net };
+  // Steuer gerundet 0 (Kleinstbetrag): die Bemessungsgrundlage trägt die Aufwandszeile.
+  if (tax === 0) return [{ ...expense, vatKz: kzOf(code.vatKzBase), vatBaseCents: net }, paid];
+  if (code.taxAccountKey === null) fail("ACCOUNT_UNKNOWN");
+  return [
+    expense,
+    { accountNumber: systemAccount(accounts, outKey), side: "C", amountCents: tax, taxCode: code.code, vatKz: kzOf(code.vatKzBase), vatBaseCents: net },
+    smallBusiness
+      ? { accountNumber: categoryAccount, side: "D", amountCents: tax, taxCode: code.code }
+      : { accountNumber: systemAccount(accounts, code.taxAccountKey), side: "D", amountCents: tax, taxCode: code.code, vatKz: kzOf(code.vatKzInput) },
+    paid,
+  ];
 }
 
 /** Kategorie-Kern (rein): Zeilen einer Ausgabe/Einnahme über Kategorie und Geldkonto, siehe Kopfkommentar. */
@@ -190,6 +232,7 @@ export function planCategoryLines(input: CategoryPlanInput, accounts: readonly M
   const code = resolveTaxCode(input, category);
   const gross = input.grossCents;
   const rate = code?.rateBasisPoints ?? 0;
+  if (code !== null && code.counterAccountKey !== null) return selfAssessedLines(code, code.counterAccountKey, category, categoryAccount.number, money, gross, accounts, options.smallBusiness === true);
   // Steuerzeile nur mit eigenem Steuerkonto (VST19/7, UST19/7); VST_NICHT_ABZ hat keins: Brutto in den Aufwand.
   const taxKey = code !== null && rate > 0 ? code.taxAccountKey : null;
   const tax = taxKey === null ? 0 : mulDivRoundHalfUp(gross, rate, 10000 + rate);
@@ -241,6 +284,7 @@ function categoryLines(input: CategoryInput, ctx: ManualContext): JournalLineDra
       taxCode: input.taxCode,
     },
     ctx.accounts,
+    { smallBusiness: ctx.smallBusiness === true },
   );
 }
 

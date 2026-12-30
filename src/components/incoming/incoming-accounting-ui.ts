@@ -17,6 +17,7 @@ export const INCOMING_DISCLAIMER = "Vorerfassung, verbindlich ist die Buchführu
 export const HINT_TEXT = {
   ENTERTAINMENT_UNSPLIT: "Bewirtung nicht geteilt: nur 70 % der Bewirtungskosten sind abzugsfähig, 30 % gehören auf „Bewirtung nicht abzugsfähig“.",
   RATE_SPLIT_DIFFERS: "Die Aufteilung nach Steuersätzen weicht von der Steueraufteilung der E-Rechnung ab. Bitte prüfen.",
+  REVERSE_CHARGE_MISSING: "Die E-Rechnung weist die Steuerschuldnerschaft des Leistungsempfängers aus, die Kontierung enthält aber keine Zeile nach § 13b. Bitte prüfen.",
 } as const;
 
 export const NOT_FOUND_TEXT = "Eingangsrechnung nicht gefunden.";

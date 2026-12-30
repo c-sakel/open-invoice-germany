@@ -7,7 +7,8 @@ function period(r: HistoryRowDto): string {
   return r.fromMonth === r.toMonth ? m(r.fromMonth) : `${m(r.fromMonth)} bis ${m(r.toMonth)}`;
 }
 
-export function DatevHistory({ rows }: { rows: HistoryRowDto[] }) {
+/** `receipts`: Läufe aus dem Journal, statt der Handbuchungen mit Link auf das Belegpaket. */
+export function DatevHistory({ rows, receipts = false }: { rows: HistoryRowDto[]; receipts?: boolean }) {
   return (
     <div className="rounded-[var(--radius-card)] bg-sheet px-2 sm:px-3">
       <DataTable
@@ -30,7 +31,7 @@ export function DatevHistory({ rows }: { rows: HistoryRowDto[] }) {
             ),
           },
           { key: "lines", header: "Zeilen", align: "right", mobile: "meta", cell: (r) => r.lineCount },
-          { key: "manual", header: "Manuell", align: "right", mobile: "meta", cell: (r) => r.manualCount },
+          ...(receipts ? [] : [{ key: "manual", header: "Manuell", align: "right" as const, mobile: "meta" as const, cell: (r: HistoryRowDto) => r.manualCount }]),
           {
             key: "sha",
             header: "SHA-256",
@@ -46,9 +47,16 @@ export function DatevHistory({ rows }: { rows: HistoryRowDto[] }) {
             header: "Download",
             mobile: "meta",
             cell: (r) => (
-              <a className="font-medium text-pen hover:underline" href={`/api/datev/${r.id}/file`}>
-                ZIP
-              </a>
+              <span className="space-x-3">
+                <a className="font-medium text-pen hover:underline" href={`/api/datev/${r.id}/file`}>
+                  ZIP
+                </a>
+                {receipts && (
+                  <a className="font-medium text-pen hover:underline" href={`/api/datev/${r.id}/receipts`}>
+                    Belege
+                  </a>
+                )}
+              </span>
             ),
           },
         ]}

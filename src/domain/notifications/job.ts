@@ -27,6 +27,7 @@ import { withHtmlPart } from "@/domain/email/html-part";
 import { checkOssNotifications } from "@/domain/reporting/oss-notify";
 import { checkBaseRateNotifications } from "@/domain/dunning/base-rate-notify";
 import { checkKuNotifications } from "@/domain/reporting/ku-notify";
+import { pendingSupplements } from "@/domain/accounting/datev/run";
 import { datevStatus } from "@/domain/export/datev/late";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { countMissingReceipts } from "@/domain/accounting/bank/receipts";
@@ -193,13 +194,15 @@ async function processKuThreshold(orgId: string, now: Date, enabled: Set<Notific
 export async function processDatevLateItems(orgId: string, now: Date, enabled: Set<NotificationType>, byType: Record<string, number>): Promise<void> {
   if (!enabled.has("DATEV_LATE_ITEMS")) return;
   const status = await datevStatus(orgId, now);
-  const total = status.pendingLate.reduce((s, p) => s + p.count, 0);
+  // Mit Buchhaltung: Nachbuchungen in Monate, die schon mit einem Stapel aus dem Journal übergeben sind.
+  const late = status.replacedByJournal ? await pendingSupplements(orgId) : status.pendingLate;
+  const total = late.reduce((s, p) => s + p.count, 0);
   if (total === 0) return;
   const res = await createNotification({
     orgId,
     type: "DATEV_LATE_ITEMS",
-    title: `${total} Buchungen in bereits exportierten Monaten (${status.pendingLate.map((p) => p.month).join(", ")}) — Nachtrag exportieren`,
-    link: "/einstellungen/datev",
+    title: `${total} Buchungen in bereits exportierten Monaten (${late.map((p) => p.month).join(", ")}) — Nachtrag exportieren`,
+    link: status.replacedByJournal ? "/buchhaltung/datev" : "/einstellungen/datev",
     entityType: "DATEV",
     entityId: orgId,
     dedupeKey: `datev:late:${berlinDateKey(now)}`,

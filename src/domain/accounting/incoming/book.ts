@@ -163,6 +163,8 @@ export async function bookIncomingInvoiceWithinTx(
   const categories = await loadIncomingCategories(tx, orgId);
   const accounts = await loadSystemAccounts(tx, orgId);
   const taxation = await taxationOf(tx, orgId, bookingDate ?? berlinDay(header.issueDate));
+  // Kleinunternehmer-Status aus den aktuellen Stammdaten (wie Wertabgaben und Auswertungen).
+  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { smallBusiness: true } });
   const draft = planIncomingEntry({
     doc: {
       id: row.id,
@@ -179,6 +181,7 @@ export async function bookIncomingInvoiceWithinTx(
     mode: input.mode,
     moneyAccount,
     taxation,
+    smallBusiness: org?.smallBusiness ?? false,
     ...(bookingDate !== undefined ? { bookingDate } : {}),
   });
   const res = await writeJournalEntryWithinTx(tx, orgId, draft, { actor, now });

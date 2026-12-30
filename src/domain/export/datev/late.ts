@@ -27,7 +27,7 @@ export interface ExportedMonth {
 /** Je Monat der juengste Zeitraum-Lauf (Modus PERIOD), der ihn abdeckt. */
 export async function exportedMonths(db: Tx, orgId: string): Promise<Map<string, ExportedMonth>> {
   const runs = await db.datevExport.findMany({
-    where: { orgId, mode: "PERIOD" },
+    where: { orgId, mode: "PERIOD", source: "DOCUMENT" },
     select: { id: true, fromMonth: true, toMonth: true, createdAt: true, filesJson: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
@@ -105,14 +105,23 @@ export async function supplementCandidates(
   return { docs, payments };
 }
 
+/** Hat die Buchhaltung den Export der Ausgangsseite abgelöst (eingeschaltet oder schon ein Stapel aus dem Journal übergeben)? */
+export async function documentExportReplaced(tx: Tx, orgId: string): Promise<boolean> {
+  const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true } });
+  return settings?.enabled === true || (await tx.datevExport.count({ where: { orgId, source: "JOURNAL" } })) > 0;
+}
+
 export interface DatevStatus {
   confirmed: boolean;
+  /** Der Buchungsstapel kommt aus dem Journal der Buchhaltung; dieser Export ist gesperrt, seine Nachträge entfallen. */
+  replacedByJournal: boolean;
   exportedMonths: { month: string; exportId: string; createdAt: Date }[];
   pendingLate: { month: string; count: number; amountCents: number }[];
 }
 
 export async function datevStatus(orgId: string, now: Date, db: Tx = dbInternal): Promise<DatevStatus> {
   const settings = await getDatevSettings(orgId, db);
+  const replacedByJournal = await documentExportReplaced(db, orgId);
   const coverage = await exportedMonths(db, orgId);
   const months = [...coverage.keys()].sort();
   const exported = months.map((m) => {
@@ -120,7 +129,7 @@ export async function datevStatus(orgId: string, now: Date, db: Tx = dbInternal)
     return { month: m, exportId: e.exportId, createdAt: e.createdAt };
   });
   const pending = new Map<string, { count: number; amountCents: number }>();
-  if (months.length > 0) {
+  if (months.length > 0 && !replacedByJournal) {
     const cand = await supplementCandidates(db, orgId, new Set(months), settings.exportPayments, settings.exportPaymentsSince, coverage, now);
     const bump = (month: string, cents: number) => {
       const cur = pending.get(month) ?? { count: 0, amountCents: 0 };
@@ -133,6 +142,7 @@ export async function datevStatus(orgId: string, now: Date, db: Tx = dbInternal)
   }
   return {
     confirmed: settings.confirmed,
+    replacedByJournal,
     exportedMonths: exported,
     pendingLate: [...pending.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([month, v]) => ({ month, ...v })),
   };

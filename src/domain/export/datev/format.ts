@@ -123,8 +123,8 @@ export function datevFile(
 }
 
 export interface DatevHeaderInput {
-  /** 21 = Buchungsstapel (Version 13), 16 = Debitoren/Kreditoren (Version 5). */
-  category: 21 | 16;
+  /** 21 = Buchungsstapel (Version 13), 16 = Debitoren/Kreditoren (Version 5), 20 = Kontenbeschriftungen (Version 3). */
+  category: 21 | 16 | 20;
   createdAt: Date;
   consultantNumber: number;
   clientNumber: number;
@@ -137,6 +137,8 @@ export interface DatevHeaderInput {
   lockBatch: boolean;
   chart: "SKR03" | "SKR04";
 }
+
+const FORMAT_NAME = { 21: ['"Buchungsstapel"', "13"], 16: ['"Debitoren/Kreditoren"', "5"], 20: ['"Kontenbeschriftungen"', "3"] } as const;
 
 const berlinClock = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/Berlin",
@@ -163,7 +165,7 @@ function intInRange(v: number, min: number, max: number, what: string): number {
 
 /**
  * Kopfzeile mit 31 Feldern (Version 700). Stapel: Buchungstyp 1 (Finanzbuchfuehrung), Rechnungslegungszweck 0,
- * Festschreibung ausdruecklich 0 oder 1, WKZ "EUR". Debitoren: Felder 15-21 und 23-26 leer, Felder 17/18/22/24
+ * Festschreibung ausdruecklich 0 oder 1, WKZ "EUR". Stammdaten: Felder 15-21 und 23-26 leer, Felder 17/18/22/24
  * als leere Textzellen (Aufbau wie Musterdatei).
  */
 export function headerLine(h: DatevHeaderInput): string {
@@ -176,8 +178,7 @@ export function headerLine(h: DatevHeaderInput): string {
     '"EXTF"',
     "700",
     String(h.category),
-    h.category === 21 ? '"Buchungsstapel"' : '"Debitoren/Kreditoren"',
-    h.category === 21 ? "13" : "5",
+    ...FORMAT_NAME[h.category],
     timestamp(h.createdAt),
     "", // 7 Importiert (Leerfeld)
     '"RE"', // 8 Herkunft

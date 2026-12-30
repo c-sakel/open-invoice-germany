@@ -103,7 +103,7 @@ interface TaskBucket {
  * Offene (PENDING/BLOCKED) Buchungsaufgaben mit Berliner Monat der Buchung: Ausweichdatum der Aufgabe
  * (`bookingDateOverride`, "im nächsten offenen Monat buchen"), sonst Datum der Quelle (Rechnung issueDate, Zahlung paidAt).
  */
-async function openTaskBuckets(client: Client, orgId: string): Promise<{ buckets: TaskBucket[]; unresolved: number }> {
+export async function openTaskBuckets(client: Client, orgId: string): Promise<{ buckets: TaskBucket[]; unresolved: number }> {
   const tasks = await client.postingTask.findMany({
     where: { orgId, status: { in: ["PENDING", "BLOCKED"] } },
     select: { origin: true, originId: true, status: true, bookingDateOverride: true },
@@ -339,7 +339,7 @@ export async function listPeriods(orgId: string, input: { year: number }): Promi
 }
 
 /** Eingerichtet und eingeschaltet (REST/MCP rufen die Dienste direkt auf), sonst NOT_SET_UP bzw. NOT_ENABLED. */
-async function assertEnabledWithinTx(tx: Client, orgId: string): Promise<void> {
+export async function assertEnabledWithinTx(tx: Client, orgId: string): Promise<void> {
   const s = await tx.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true, setupCompletedAt: true } });
   if (!s || s.setupCompletedAt === null) throw new AccountingError("NOT_SET_UP");
   if (!s.enabled) throw new AccountingError("NOT_ENABLED");
@@ -481,25 +481,18 @@ export async function handOverPeriod(orgId: string, year: number, month: number,
     dbInternal.$transaction(async (tx) => {
       await lockOrganization(tx, orgId);
       await assertEnabledWithinTx(tx, orgId);
-      const row = await tx.accountingPeriod.findUnique({
-        where: { orgId_year_month: { orgId, year: v.year, month: v.month } },
-        select: { id: true, status: true },
-      });
-      if (!row || row.status !== "CLOSED") throw new AccountingError("PERIOD_NOT_CLOSED");
-      await tx.accountingPeriod.update({
-        where: { id: row.id },
-        data: { handedOverAt: now, handedOverBy: who, supplementOpen: false },
-        select: { id: true },
-      });
-      await appendChangeLog(tx, {
-        orgId,
-        entity: PERIOD_ENTITY,
-        entityId: row.id,
-        action: "HANDOVER",
-        actor: who,
-        at: now,
-        diff: { year: v.year, month: v.month },
-      });
+      await markHandedOverWithinTx(tx, orgId, v.year, v.month, who, now);
     }),
   );
+}
+
+/**
+ * Übergabevermerk eines geschlossenen Monats (von Hand oder durch den DATEV-Stapel); ein offener Nachtrag gilt damit als
+ * erledigt. Organisationssperre und Prüfung „eingeschaltet“ hält der Aufrufer.
+ */
+export async function markHandedOverWithinTx(tx: Prisma.TransactionClient, orgId: string, year: number, month: number, who: string, now: Date): Promise<void> {
+  const row = await tx.accountingPeriod.findUnique({ where: { orgId_year_month: { orgId, year, month } }, select: { id: true, status: true } });
+  if (!row || row.status !== "CLOSED") throw new AccountingError("PERIOD_NOT_CLOSED");
+  await tx.accountingPeriod.update({ where: { id: row.id }, data: { handedOverAt: now, handedOverBy: who, supplementOpen: false }, select: { id: true } });
+  await appendChangeLog(tx, { orgId, entity: PERIOD_ENTITY, entityId: row.id, action: "HANDOVER", actor: who, at: now, diff: { year, month } });
 }

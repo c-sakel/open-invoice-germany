@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   rateSplitHint,
+  reverseChargeHint,
   entertainmentSplitHint,
   isForeignEuVatId,
   splitEntertainment,
@@ -219,6 +220,31 @@ describe("Hilfen", () => {
     expect(taxCodeForRate(0, "ae", "ATU1")).toBe("RC13B_EU");
     expect(taxCodeForRate(700, "K", null)).toBe("IGE7");
     expect(taxCodeForRate(0, "K", null)).toBe("IGE19");
+  });
+
+  it("ohne Steuerkategorie (ausgelesenes PDF): 0 % eines Lieferanten im Ausland -> § 13b, fremder Satz -> NO_VST", () => {
+    expect(taxCodeForRate(0, null, "IE1234567X")).toBe("RC13B_EU");
+    expect(taxCodeForRate(0, null, "CHE-123.456.789")).toBe("RC13B_OTHER");
+    expect(taxCodeForRate(0, null, "EU123456789")).toBe("RC13B_OTHER");
+    expect(taxCodeForRate(0, null, "DE123456789")).toBe("VST0");
+    expect(taxCodeForRate(0, "E", "IE1234567X")).toBe("VST0");
+    expect(taxCodeForRate(1900, null, "IE1234567X")).toBe("VST19");
+    expect(taxCodeForRate(2100, null, "NL123456789B01")).toBe("NO_VST");
+    const nl = suggest({ extraction: { taxes: [{ rateBasisPoints: 2100, netCents: 10000, taxCents: 2100 }] }, doc: { grossCents: 12100, supplierVatId: "NL123456789B01" } });
+    expect(nl).toEqual([{ categoryKey: "SONSTIGER_AUFWAND", netCents: 12100, taxCode: "NO_VST", source: "SUGGESTION" }]);
+    bookable(nl, 12100);
+    const none = suggest({ doc: { grossCents: 5000, supplierVatId: "IE1234567X" } });
+    expect(none).toEqual([{ categoryKey: "SONSTIGER_AUFWAND", netCents: 5000, taxCode: "RC13B_EU", source: "SUGGESTION" }]);
+    bookable(none, 5000);
+  });
+
+  it("Hinweis § 13b fehlt: E-Rechnung mit Kategorie AE, Kontierung ohne § 13b", () => {
+    const ae = [{ rateBasisPoints: 0, netCents: 10000, taxCents: 0, category: "AE" }];
+    expect(reverseChargeHint([{ taxCode: "VST0" }], ae)).toBe("REVERSE_CHARGE_MISSING");
+    expect(reverseChargeHint([{ taxCode: "RC13B_OTHER" }], ae)).toBeNull();
+    expect(reverseChargeHint([], ae)).toBeNull();
+    expect(reverseChargeHint([{ taxCode: "VST0" }], [{ ...ae[0], category: "E" }])).toBeNull();
+    expect(reverseChargeHint([{ taxCode: "VST0" }], null)).toBeNull();
   });
 });
 

@@ -48,6 +48,8 @@ export interface BankCategoryEntryInput {
   moneyAccount: number;
   accounts: readonly ManualAccount[];
   /** Mitgeführt für Aufrufer und Prüfung; ohne Einfluss auf die Zeilen (Einnahme ist sofort fällig). */
+  /** Kleinunternehmer (§ 19 UStG): § 13b/ig. Erwerb ohne Vorsteuerabzug. */
+  smallBusiness?: boolean;
   taxation: Taxation;
   assignmentId: string;
   text: string;
@@ -82,7 +84,7 @@ export function planBankCategoryEntry(input: BankCategoryEntryInput): JournalEnt
   const lines = planCategoryLines(
     { category: input.category, flow, grossCents: input.amountCents, moneyAccountNumber: input.moneyAccount, taxCode: input.taxCode },
     input.accounts,
-    { flowMismatchCode: "BANK_DIRECTION_MISMATCH", bankRules: true },
+    { flowMismatchCode: "BANK_DIRECTION_MISMATCH", bankRules: true, smallBusiness: input.smallBusiness === true },
   );
   return { origin: "BANK", originId: requireId(input.assignmentId), documentDate: day, bookingDate: day, text: journalText(input.text), lines };
 }

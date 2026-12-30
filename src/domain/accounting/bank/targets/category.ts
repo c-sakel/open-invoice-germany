@@ -39,17 +39,20 @@ export interface BankCategoryRef extends ManualCategory {
 export interface CategoryContext {
   categories: BankCategoryRef[];
   accounts: ManualAccount[];
+  /** Kleinunternehmer (§ 19 UStG, aktuelle Stammdaten): § 13b/ig. Erwerb ohne Vorsteuerabzug. */
+  smallBusiness: boolean;
 }
 
 /** Kategorien (mit Name und Belegpflicht) und Kontenplan der Firma. */
 export async function loadCategoryContext(tx: Tx, orgId: string): Promise<CategoryContext> {
-  const [cats, accs] = await Promise.all([
+  const [cats, accs, org] = await Promise.all([
     tx.bookingCategory.findMany({
       where: { orgId },
       orderBy: { key: "asc" },
       select: { key: true, name: true, direction: true, defaultTaxCode: true, deductibleBasisPoints: true, receiptRequired: true, archived: true, ledgerAccount: { select: { number: true } } },
     }),
     tx.ledgerAccount.findMany({ where: { orgId }, select: { number: true, kind: true, systemKey: true, archived: true } }),
+    tx.organization.findUnique({ where: { id: orgId }, select: { smallBusiness: true } }),
   ]);
   const categories: BankCategoryRef[] = [];
   for (const c of cats) {
@@ -71,7 +74,7 @@ export async function loadCategoryContext(tx: Tx, orgId: string): Promise<Catego
     const kind = LEDGER_KINDS.find((k) => k === a.kind);
     if (kind) accounts.push({ number: a.number, kind, systemKey: a.systemKey, archived: a.archived });
   }
-  return { categories, accounts };
+  return { categories, accounts, smallBusiness: org?.smallBusiness ?? false };
 }
 
 /** Richtungen ohne Steuerschlüssel (wie der Kategorie-Kern). */
@@ -211,7 +214,7 @@ export const categoryTarget: TargetHandler<BankCategoryLine> = {
   },
   async assign(ctx, line, assignmentId) {
     const { tx, orgId, bankTx } = ctx;
-    const { categories, accounts } = await loadCategoryContext(tx, orgId);
+    const { categories, accounts, smallBusiness } = await loadCategoryContext(tx, orgId);
     const category = categories.find((c) => c.key === line.categoryKey);
     if (bankTx.kind === "OWN_RETURN" && category !== undefined && category.direction !== "TRANSFER") throw new AccountingError("CATEGORY_UNUSABLE");
     if (line.counterpartTransactionId !== undefined) {
@@ -230,6 +233,7 @@ export const categoryTarget: TargetHandler<BankCategoryLine> = {
       moneyAccount: ctx.moneyAccount,
       accounts,
       taxation: ctx.taxation,
+      smallBusiness,
       assignmentId,
       text: ctx.text,
     });

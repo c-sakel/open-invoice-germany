@@ -238,6 +238,9 @@ export const LEDGER_KIND_LABEL: Readonly<Record<LedgerKind, string>> = {
 
 export const MONTH_LABEL: readonly string[] = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 
+/** „März 2026“ aus `2026-03`. */
+export const monthName = (m: string): string => `${MONTH_LABEL[Number(m.slice(5, 7)) - 1] ?? m} ${m.slice(0, 4)}`;
+
 export const TAX_CODE_LABEL: Readonly<Record<TaxCodeValue, string>> = {
   UST19: "Umsatzsteuer 19 %",
   UST7: "Umsatzsteuer 7 %",
@@ -260,10 +263,10 @@ export const TAX_CODE_LABEL: Readonly<Record<TaxCodeValue, string>> = {
   EUST: "Einfuhrumsatzsteuer (Betrag laut Bescheid)",
 };
 
-/** Steuerschlüssel für eine Handbuchung: Einnahme (IN) braucht Ausgangsschlüssel, Ausgabe (OUT) Eingangsschlüssel; § 13b, ig. Erwerb und EUSt nur über den Eingangsbeleg. */
+/** Steuerschlüssel für eine Handbuchung: Einnahme (IN) braucht Ausgangsschlüssel, Ausgabe (OUT) Eingangsschlüssel (auch § 13b und ig. Erwerb: gezahlter Betrag = Netto); EUSt nur über den Eingangsbeleg. */
 export function taxCodesForFlow(flow: "IN" | "OUT"): TaxCode[] {
   const side = flow === "OUT" ? "IN" : "OUT";
-  return TAX_CODE_LIST.filter((t) => t.side === side && t.counterAccountKey === null && !t.directAmount);
+  return TAX_CODE_LIST.filter((t) => t.side === side && !t.directAmount);
 }
 
 /** Meldung zu einem Buchhaltungsfehler: feste Texte; nur die Zähler der offenen Aufgaben und die Änderung der Vorschau werden aus den festen Kennungen übernommen. */

@@ -819,7 +819,7 @@ Ein `Idempotency-Key` wird bei diesen schreibenden Aufrufen ignoriert. Fehler `4
 
 ## DATEV-Export
 
-Datei-Export für den Steuerberater (kein Netzaufruf). Alle Endpunkte brauchen den Scope `admin`. Die **Bestätigung der Kontenzuordnung gibt es nur in der Oberfläche**; Bestätigungsfelder (`confirmed`, `confirmedNote`, ...) werden mit `400` abgelehnt, und jede Änderung über die API macht eine bestehende Bestätigung hinfällig. Ohne Bestätigung ist der Export gesperrt (`NOT_CONFIRMED`).
+Datei-Export für den Steuerberater (kein Netzaufruf). Alle Endpunkte brauchen den Scope `admin`. Die **Bestätigung der Kontenzuordnung gibt es nur in der Oberfläche**; Bestätigungsfelder (`confirmed`, `confirmedNote`, ...) werden mit `400` abgelehnt, und jede Änderung über die API macht eine bestehende Bestätigung hinfällig. Ohne Bestätigung ist der Export gesperrt (`NOT_CONFIRMED`). Mit eingeschalteter Buchhaltung antwortet `POST /api/v1/DatevExport` mit `409` (`REPLACED_BY_JOURNAL`); dann gilt der Stapel aus dem Journal (siehe unten).
 
 | Endpunkt | Zweck |
 |---|---|
@@ -832,6 +832,20 @@ Datei-Export für den Steuerberater (kein Netzaufruf). Alle Endpunkte brauchen d
 | `GET /api/v1/DatevExport/{id}/file` | ZIP herunterladen; die Prüfsumme wird gegen das Protokoll geprüft (`FILE_TAMPERED`, wenn die Archivdatei abweicht) |
 
 Das Protokoll ist unveränderlich. Fälle ohne sichere Abbildung stehen als Handbuchungen im Lauf (`manual`).
+
+### DATEV-Stapel aus dem Journal
+
+Nur mit eingeschalteter Buchhaltung, Scope `admin`. Vorerfassung, verbindlich ist die Buchführung der Kanzlei.
+
+| Endpunkt | Zweck |
+|---|---|
+| `GET /api/v1/Accounting/DatevBatch?year=` | Übergabestand der zwölf Monate (`state`: `RUNNING`, `NOT_CLOSED`, `READY`, `HANDED_OVER`, `SUPPLEMENT`, `PARTIAL`, `EMPTY`) mit Anzahl noch nicht übergebener Buchungen |
+| `POST /api/v1/Accounting/DatevBatch` | Monat übergeben: `month` (`JJJJ-MM`), `receiptLinks` (Standard `true`), `includeHandedOver` (Monat wurde nur von Hand markiert), `dryRun` (Vorschau mit `checks`, schreibt nichts). Fehlt etwas: `422` `CHECKS_FAILED` mit Liste in `error.details.issues`; schon alles übergeben: `409` `NOTHING_TO_EXPORT` |
+| `GET /api/v1/Accounting/DatevBatch/{id}/receipts` | Belegpaket (ZIP) zu einem Stapel |
+| `GET` / `PUT /api/v1/Accounting/DatevBatch/settings` | Kreditoren: `creditorMode` (`COLLECTIVE`/`PERSONAL`), `collectiveCreditorAccount` |
+| `PUT /api/v1/Accounting/DatevBatch/creditor` | Kreditorennummer eines Kontakts setzen (`contactId`, `account`; `null` löscht), nach der ersten Übergabe gesperrt |
+
+Protokoll und Stapel-ZIP liefern `GET /api/v1/DatevExport` und `GET /api/v1/DatevExport/{id}/file` (Feld `source`: `JOURNAL`).
 
 ## Buchhaltung
 

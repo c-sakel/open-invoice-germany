@@ -317,6 +317,11 @@ export function IncomingBookingPanel({ id, dto }: { id: string; dto: IncomingPan
               {HINT_TEXT.RATE_SPLIT_DIFFERS}
             </p>
           ) : null}
+          {view.hints.includes("REVERSE_CHARGE_MISSING") ? (
+            <p role="note" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-xs text-ink">
+              {HINT_TEXT.REVERSE_CHARGE_MISSING}
+            </p>
+          ) : null}
 
           <p role={diffBad ? "alert" : "status"} className={diffBad ? "font-medium text-red-900" : "text-ink-soft"}>
             {gross === null

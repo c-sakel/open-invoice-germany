@@ -79,8 +79,8 @@ describe("Kontenvorlagen", () => {
 
 describe("Kontenbereiche", () => {
   it("accountRules", () => {
-    expect(accountRules(4)).toEqual({ sachMax: 9999, debtorMin: 10000, debtorMax: 69999 });
-    expect(accountRules(6)).toEqual({ sachMax: 999999, debtorMin: 1000000, debtorMax: 6999999 });
+    expect(accountRules(4)).toEqual({ sachMax: 9999, debtorMin: 10000, debtorMax: 69999, creditorMin: 70000, creditorMax: 99999 });
+    expect(accountRules(6)).toEqual({ sachMax: 999999, debtorMin: 1000000, debtorMax: 6999999, creditorMin: 7000000, creditorMax: 9999999 });
   });
 });
 

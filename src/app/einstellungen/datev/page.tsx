@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getActiveOrg } from "@/lib/org";
 import { SettingsTabs } from "@/components/SettingsTabs";
 import { Card } from "@/components/ui/Card";
@@ -28,7 +29,7 @@ export default async function DatevSettingsPage() {
     listDatevMapping(org.id),
     listUsedMappingKeys(org.id),
     datevStatus(org.id, now),
-    listDatevExports(org.id, { limit: 50 }),
+    listDatevExports(org.id, { limit: 50, source: "DOCUMENT" }),
   ]);
   const chart = settings.chartOfAccounts === "SKR03" || settings.chartOfAccounts === "SKR04" ? settings.chartOfAccounts : null;
   const rows = buildMappingRows({ chart, mapping, used });
@@ -99,7 +100,16 @@ export default async function DatevSettingsPage() {
       </Card>
 
       <Card title="Export">
-        <DatevExportPanel confirmed={info.confirmed} defaultMonth={previousMonth(now)} pendingLate={status.pendingLate} />
+        {status.replacedByJournal ? (
+          <p className="text-sm">
+            Mit der Buchhaltung kommt der Buchungsstapel aus dem Journal. Der bisherige Export der Ausgangsseite ist gesperrt, damit kein Vorgang doppelt übergeben wird.{" "}
+            <Link href="/buchhaltung/datev" className="font-medium text-pen hover:underline">
+              Zum DATEV-Stapel
+            </Link>
+          </p>
+        ) : (
+          <DatevExportPanel confirmed={info.confirmed} defaultMonth={previousMonth(now)} pendingLate={status.pendingLate} />
+        )}
       </Card>
 
       <Card title="Protokoll">

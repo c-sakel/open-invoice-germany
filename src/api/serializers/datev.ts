@@ -4,6 +4,10 @@ import { iso } from "./common";
 import type { DatevExportItemView, DatevExportView, DatevPlan, DatevStatus } from "@/domain/export/datev/run";
 import type { DatevSettingsView } from "@/domain/export/datev/settings";
 import type { DatevMappingView } from "@/domain/export/datev/mapping";
+import { DATEV_FILE_KINDS } from "@/domain/export/datev/stored";
+import type { JournalBatchPlan } from "@/domain/accounting/datev/batch";
+import type { BatchMonthStatus } from "@/domain/accounting/datev/run";
+import type { CreditorSettings } from "@/domain/accounting/datev/creditors";
 
 export function serializeDatevSettings(v: DatevSettingsView) {
   return {
@@ -79,7 +83,7 @@ export const datevTemplateResultSchema = z.object({
 
 const fileSchema = z.object({
   name: z.string(),
-  kind: z.enum(["BOOKINGS", "DEBTORS", "PROTOCOL"]),
+  kind: z.enum(DATEV_FILE_KINDS),
   month: z.string().nullable(),
   lineCount: z.number().int(),
   sha256: z.string(),
@@ -99,6 +103,7 @@ export function serializeDatevExport(v: DatevExportView) {
   return {
     objectName: "DatevExport" as const,
     id: v.id,
+    source: v.source,
     mode: v.mode,
     fromMonth: v.fromMonth,
     toMonth: v.toMonth,
@@ -119,6 +124,7 @@ export function serializeDatevExport(v: DatevExportView) {
 export const datevExportSchema = z.object({
   objectName: z.literal("DatevExport"),
   id: z.string(),
+  source: z.enum(["DOCUMENT", "JOURNAL"]).describe("DOCUMENT: Export der Ausgangsseite ohne Buchhaltung; JOURNAL: Stapel aus dem Journal der Buchhaltung."),
   mode: z.enum(["PERIOD", "SUPPLEMENT"]),
   fromMonth: z.string(),
   toMonth: z.string(),
@@ -199,6 +205,7 @@ export function serializeDatevStatus(s: DatevStatus) {
   return {
     objectName: "DatevStatus" as const,
     confirmed: s.confirmed,
+    replacedByJournal: s.replacedByJournal,
     exportedMonths: s.exportedMonths.map((m) => ({ month: m.month, exportId: m.exportId, createdAt: iso(m.createdAt) })),
     pendingLate: s.pendingLate,
   };
@@ -207,8 +214,57 @@ export function serializeDatevStatus(s: DatevStatus) {
 export const datevStatusSchema = z.object({
   objectName: z.literal("DatevStatus"),
   confirmed: z.boolean(),
+  replacedByJournal: z.boolean().describe("Mit eingeschalteter Buchhaltung kommt der Stapel aus dem Journal (Accounting/DatevBatch); dieser Export ist dann gesperrt."),
   exportedMonths: z.array(z.object({ month: z.string(), exportId: z.string(), createdAt: z.string().nullable() })),
   pendingLate: z.array(z.object({ month: z.string(), count: z.number().int(), amountCents: z.number().int() })).describe("Nachtraege in bereits exportierten Monaten."),
+});
+
+// ── Stapel aus dem Journal (Buchhaltung eingeschaltet) ──────────────────────────────────────
+
+export const BATCH_DISCLAIMER = "Vorerfassung, verbindlich ist die Buchführung der Kanzlei.";
+
+export function serializeJournalBatchPlan(p: JournalBatchPlan) {
+  return { objectName: "DatevJournalPlan" as const, disclaimer: BATCH_DISCLAIMER, ready: p.entryCount > 0 && p.checks.every((c) => c.level !== "ERROR"), ...p };
+}
+
+export const journalBatchPlanSchema = z.object({
+  objectName: z.literal("DatevJournalPlan"),
+  disclaimer: z.string(),
+  ready: z.boolean().describe("Es gibt etwas zu übergeben und keine Prüfung steht auf ERROR."),
+  month: z.string(),
+  supplementMonths: z.array(z.string()).describe("Früher übergebene Monate, deren neue Buchungen als Nachtrag mitkommen."),
+  checks: z.array(z.object({ code: z.string(), level: z.enum(["ERROR", "HINT"]), message: z.string() })),
+  entryCount: z.number().int(),
+  supplementCount: z.number().int(),
+  lineCount: z.number().int(),
+  legacyCount: z.number().int().describe("Buchungen des Monats, die schon mit dem bisherigen Export übergeben wurden und deshalb fehlen."),
+  newDebtors: z.number().int(),
+  newCreditors: z.number().int(),
+  personCount: z.number().int(),
+  files: z.array(fileSchema),
+});
+
+export function serializeBatchMonth(m: BatchMonthStatus) {
+  return { objectName: "DatevJournalMonth" as const, ...m, handedOverAt: iso(m.handedOverAt) };
+}
+
+export const batchMonthSchema = z.object({
+  objectName: z.literal("DatevJournalMonth"),
+  month: z.string(),
+  state: z.enum(["RUNNING", "NOT_CLOSED", "READY", "HANDED_OVER", "SUPPLEMENT", "PARTIAL", "EMPTY"]),
+  openEntries: z.number().int().describe("Buchungen, die noch in keinem Export stehen."),
+  handedOverAt: z.string().nullable(),
+  exportId: z.string().nullable().describe("Erster Stapel aus dem Journal mit diesem Monat; null bei Übergabe von Hand."),
+});
+
+export function serializeCreditorSettings(s: CreditorSettings) {
+  return { objectName: "DatevCreditorSettings" as const, ...s };
+}
+
+export const creditorSettingsSchema = z.object({
+  objectName: z.literal("DatevCreditorSettings"),
+  creditorMode: z.enum(["COLLECTIVE", "PERSONAL"]),
+  collectiveCreditorAccount: z.number().int().nullable(),
 });
 
 /** Aenderungen an den Einstellungen, die nur die Oberflaeche setzt: 400 mit festem Text. */

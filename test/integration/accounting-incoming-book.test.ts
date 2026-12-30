@@ -402,7 +402,7 @@ describe("Vorschlag, Rollback, Kette", () => {
     // Abweichende Satzaufteilung (19 % statt § 13b): nur Hinweis, Summe stimmt
     await save(id, [{ categoryKey: "SONSTIGER_AUFWAND", netCents: 36471, taxCode: "VST19" }]);
     const differs = await getIncomingAccounting(orgId, id);
-    expect(differs.hints).toEqual(["RATE_SPLIT_DIFFERS"]);
+    expect(differs.hints).toEqual(["RATE_SPLIT_DIFFERS", "REVERSE_CHARGE_MISSING"]);
     expect(differs.blockers).toEqual([]);
     await save(id, view.suggestion.map((l) => ({ categoryKey: l.categoryKey, netCents: l.netCents, taxCode: l.taxCode })));
     expect((await getIncomingAccounting(orgId, id)).hints).toEqual([]);

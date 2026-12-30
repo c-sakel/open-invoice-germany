@@ -31,21 +31,21 @@ import { assignDebtorAccountsWithinTx } from "./debtors";
 import { DatevExportError } from "./errors";
 import { BOOKING_FIELDS, DEBTOR_FIELDS } from "./fields";
 import { datevFile, encodeCp1252, headerLine, unmappableChars, type CellValue } from "./format";
-import { exportedMonths, nextMonth, supplementCandidates } from "./late";
+import { documentExportReplaced, exportedMonths, nextMonth, supplementCandidates } from "./late";
 import { listDocRefs, listPaymentRefs, loadDocInputs, loadPaymentInputs, monthOf, monthStartOf } from "./load";
 import { getDatevSettings, toConfig } from "./settings";
-import type { StoredExport } from "./stored";
+import type { DatevFileKind, StoredExport } from "./stored";
 
 type Tx = Prisma.TransactionClient;
 
 export const DATEV_MAX_MONTHS = 12;
-const EMPTY_SHA = createHash("sha256").update("").digest("hex");
+export const EMPTY_SHA = createHash("sha256").update("").digest("hex");
 const NOT_CONFIRMED_MESSAGE =
   "Kontenzuordnung nicht bestaetigt — mit dem Steuerberater abstimmen und unter Einstellungen → DATEV bestaetigen";
 
 export interface PlannedFile {
   name: string;
-  kind: "BOOKINGS" | "DEBTORS" | "PROTOCOL";
+  kind: DatevFileKind;
   month: string | null;
   lineCount: number;
   sha256: string;
@@ -114,16 +114,16 @@ function monthsBetween(from: string, to: string): string[] {
   return out;
 }
 
-const sha = (b: Buffer | string): string => createHash("sha256").update(b).digest("hex");
+export const sha = (b: Buffer | string): string => createHash("sha256").update(b).digest("hex");
 
 /** Inhalt ohne Kopfzeile (Zeitstempel im Kopf soll den Vergleich nicht stoeren). */
-function contentSha(file: Buffer): string {
+export function contentSha(file: Buffer): string {
   const nl = file.indexOf("\r\n");
   return sha(nl < 0 ? file : file.subarray(nl + 2));
 }
 
 /** Beginn des Wirtschaftsjahres, das `month` enthaelt. */
-function fiscalYearStart(month: string, startMonth: number): Date {
+export function fiscalYearStart(month: string, startMonth: number): Date {
   const [y, m] = month.split("-").map(Number);
   return berlinMidnight(m >= startMonth ? y : y - 1, startMonth, 1);
 }
@@ -165,7 +165,7 @@ export function mergeIssues(issues: readonly DatevIssue[]): DatevIssue[] {
   return [...groups.values()].sort((a, b) => (a.code + (a.key ?? a.message) < b.code + (b.key ?? b.message) ? -1 : 1));
 }
 
-async function collectZip(entries: { name: string; data: Buffer }[], modified: Date): Promise<Buffer> {
+export async function collectZip(entries: { name: string; data: Buffer }[], modified: Date): Promise<Buffer> {
   const chunks: Buffer[] = [];
   const out = new Writable({
     write(chunk: Buffer, _enc, cb) {
@@ -203,9 +203,15 @@ const PROTOCOL_COLUMNS = [
   col<ProtocolRow>("Grund/Hinweis", "text", (r) => r.note),
 ];
 
-function monthLabel(month: string): string {
+export function monthLabel(month: string): string {
   // Bezeichnung erlaubt kein "-" (Ausdruck [\w.-/ ]): Punkt als Trenner.
   return `${month.slice(5, 7)}.${month.slice(0, 4)}`;
+}
+
+async function assertDocumentExportAllowedWithinTx(tx: Tx, orgId: string): Promise<void> {
+  if (await documentExportReplaced(tx, orgId)) {
+    throw new DatevExportError("REPLACED_BY_JOURNAL", "Mit der Buchhaltung kommt der Buchungsstapel aus dem Journal (Buchhaltung → DATEV-Stapel). Der bisherige Export würde dieselben Vorgänge doppelt übergeben.");
+  }
 }
 
 /**
@@ -213,6 +219,7 @@ function monthLabel(month: string): string {
  * und ungueltigem Zeitraum; Buchungsfehler (fehlende Konten) stehen in `plan.issues`, dann entstehen keine Dateien.
  */
 export async function buildDatevRun(tx: Tx, orgId: string, req: DatevExportRequest, now: Date): Promise<BuiltRun> {
+  await assertDocumentExportAllowedWithinTx(tx, orgId);
   const settings = await getDatevSettings(orgId, tx);
   if (!settings.exists || !settings.confirmed) throw new DatevExportError("NOT_CONFIRMED", NOT_CONFIRMED_MESSAGE);
   const { consultantNumber, clientNumber, chartOfAccounts } = settings;

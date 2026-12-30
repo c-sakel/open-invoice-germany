@@ -16,7 +16,7 @@ import { INCOMING_CATEGORY_DIRECTIONS, payableOf } from "@/domain/accounting/pos
 import type { IncomingCategoryRef } from "@/domain/accounting/posting/incoming";
 import { loadSystemAccounts } from "@/domain/accounting/posting/inputs";
 import { taxCodeByValue } from "@/domain/accounting/tax-code/codes";
-import { entertainmentSplitHint, rateSplitHint, suggestAllocations, type SuggestedAllocationLine, type SuggestionTaxLine, type SupplierHistoryLine } from "./suggest-rules";
+import { entertainmentSplitHint, rateSplitHint, reverseChargeHint, suggestAllocations, type SuggestedAllocationLine, type SuggestionTaxLine, type SupplierHistoryLine } from "./suggest-rules";
 import { isForeignSupplierDocument } from "@/domain/plugin/store";
 import { parseManual } from "@/domain/incoming/update";
 import { hasInvoiceXml, readParsedIncoming } from "@/domain/incoming/list";
@@ -265,7 +265,7 @@ function isIsoDay(v: string): boolean {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 }
 
-export type IncomingAccountingHint = "ENTERTAINMENT_UNSPLIT" | "RATE_SPLIT_DIFFERS";
+export type IncomingAccountingHint = "ENTERTAINMENT_UNSPLIT" | "RATE_SPLIT_DIFFERS" | "REVERSE_CHARGE_MISSING";
 
 type ParsedEInvoice = NonNullable<Awaited<ReturnType<typeof readParsedIncoming>>>;
 
@@ -426,6 +426,8 @@ export async function getIncomingAccounting(orgId: string, id: string, opts: Inc
   if (entertainment !== null) hints.push(entertainment);
   const split = rateSplitHint(lines, eInvoice);
   if (split !== null) hints.push(split);
+  const reverseCharge = reverseChargeHint(lines, eInvoice);
+  if (reverseCharge !== null) hints.push(reverseCharge);
 
   // Skonto nur für offen gebuchte Rechnungen ohne EUSt-Zeile (sonst lehnt die Buchungsregel Skonto ab).
   const skontoPossible =

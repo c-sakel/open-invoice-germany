@@ -30,7 +30,11 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
     <div className="space-y-6">
       <h1 className="text-2xl font-bold tracking-tight">Perioden</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
-        {ACCOUNTING_DISCLAIMER} Monate werden der Reihe nach geschlossen und danach an die Kanzlei übergeben. Ein übergebener Monat kann nur mit Nachtrag wieder geöffnet werden.
+        {ACCOUNTING_DISCLAIMER} Monate werden der Reihe nach geschlossen und danach an die Kanzlei übergeben. Die Übergabe als Datei läuft über den{" "}
+        <Link href="/buchhaltung/datev" className="font-medium text-pen hover:underline">
+          DATEV-Stapel
+        </Link>
+        ; „An Kanzlei übergeben“ setzt nur den Vermerk, wenn die Kanzlei die Buchungen auf anderem Weg erhält. Ein übergebener Monat kann nur mit Nachtrag wieder geöffnet werden.
       </p>
       {!setUp ? (
         <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">

@@ -84,7 +84,7 @@ export async function loadBankCatalog(orgId: string): Promise<BankCatalogDto> {
   return {
     enabled: true,
     cashBooks: books.filter((b) => !b.archived && b.currency === "EUR").map((b) => ({ id: b.id, name: b.name })),
-    taxCodes: TAX_CODE_LIST.filter((t) => !t.directAmount && t.counterAccountKey === null).map((t) => ({ code: t.code, side: t.side, rateBasisPoints: t.rateBasisPoints })),
+    taxCodes: TAX_CODE_LIST.filter((t) => !t.directAmount).map((t) => ({ code: t.code, side: t.side, rateBasisPoints: t.rateBasisPoints })),
   };
 }
 
