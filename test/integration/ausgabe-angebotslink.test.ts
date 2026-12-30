@@ -14,6 +14,7 @@ import { prefillEmail } from "@/domain/email/compose";
 import { createShareLink, resolveShareToken, ShareLinkError } from "@/domain/quote-share/link";
 import { createDraftInvoice } from "@/domain/invoice/create";
 import { finalizeInvoice } from "@/domain/invoice/finalize";
+import { updateNumberRange } from "@/domain/numbering/ranges";
 import { createPortalLink, resolvePortalToken } from "@/domain/portal/link";
 import { savePortalSettings } from "@/domain/portal/settings";
 import { loadPortalView } from "@/domain/portal/view";
@@ -39,6 +40,9 @@ beforeAll(async () => {
   });
   orgId = org.id;
   await ensureOrgMasterdata(dbInternal, orgId);
+  for (const [type, prefix] of [["INVOICE", "AAL-"], ["DUNNING", "AALM-"]] as const) {
+    await updateNumberRange(orgId, type, { pattern: "{PREFIX}{SEQ:5}", prefix, seqPadding: 5, yearlyReset: false, nextValue: 1 }, "system");
+  }
   await saveMailSettings(orgId, { host: "localhost", port: 2525, security: "NONE", fromName: "Fristtest GmbH", fromEmail: "rechnung@example.org", defaultCc: "", defaultBcc: "", copyToSelf: false });
   await saveDocumentSettings(orgId, { shareLinkDefaultOn: true });
   const c = await dbInternal.customer.create({

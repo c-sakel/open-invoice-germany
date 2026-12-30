@@ -34,6 +34,8 @@ export function buildDeliveryNotePdfData(
    * Live-Fallback (siehe Routen/attachments.ts), diese Funktion bleibt selbst DB-frei.
    */
   shippingAddressFallback: ShippingAddressRow | null = null,
+  /** Waehrung des Quellbelegs (`loadDeliveryNoteSource`); ein Lieferschein ohne Quelle fuehrt EUR. */
+  currency = "EUR",
 ): DeliveryNotePdfData {
   const ctx = dn.id;
   const language = resolveDocLanguage(dn.language);
@@ -49,7 +51,7 @@ export function buildDeliveryNotePdfData(
     issueDate: dn.issueDate,
     dueDate: dn.deliveryDate ?? null,
     totals: null,
-    currency: "EUR",
+    currency,
     seller,
     buyer,
     contact,
@@ -64,7 +66,7 @@ export function buildDeliveryNotePdfData(
     issueDate: dn.issueDate,
     deliveryDate: dn.deliveryDate,
     shippingDate: dn.shippingDate,
-    currency: "EUR",
+    currency,
     seller: {
       name: seller.legalName,
       addressLine1: seller.addressLine1,
@@ -129,6 +131,7 @@ export function buildDeliveryNotePdfData(
         : null,
     headerText,
     footerText,
+    notes: dn.notes,
     sourceNumber,
   };
 }

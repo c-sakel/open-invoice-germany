@@ -30,6 +30,7 @@ import { tagsForDocuments } from "@/domain/tag/list";
 import { SaveTemplateDialog } from "@/components/templates/SaveTemplateDialog";
 import { DeliveryNoteStatusCard } from "./_parts/DeliveryNoteStatusCard";
 import { DeliveryNoteLines } from "./_parts/DeliveryNoteLines";
+import { loadDeliveryNoteSource } from "@/domain/delivery-note/source";
 
 export const dynamic = "force-dynamic";
 
@@ -79,14 +80,12 @@ export default async function LieferscheinDetail({
   const canBillDeliveryNote = DELIVERY_NOTE_PARTIAL_INVOICE_STATUSES.has(dn.status);
   const allowShareModes = dn.lines.length > 0 && dn.lines.every((l) => l.unitNetPriceCents != null);
 
-  let sourceLabel: { href: string; text: string } | null = null;
-  if (dn.sourceType === "QUOTE" && dn.sourceId) {
-    const src = await dbInternal.quote.findFirst({ where: { id: dn.sourceId, orgId: org.id }, select: { number: true } });
-    if (src) sourceLabel = { href: `/dokumente/${dn.sourceId}`, text: src.number ?? "Quelldokument" };
-  } else if (dn.sourceType === "INVOICE" && dn.sourceId) {
-    const src = await dbInternal.invoice.findFirst({ where: { id: dn.sourceId, orgId: org.id }, select: { number: true } });
-    if (src) sourceLabel = { href: `/rechnungen/${dn.sourceId}`, text: src.number ?? "Quellrechnung" };
-  }
+  const source = await loadDeliveryNoteSource(org.id, dn);
+  const sourceLabel =
+    source &&
+    (dn.sourceType === "QUOTE"
+      ? { href: `/dokumente/${dn.sourceId}`, text: source.number ?? "Quelldokument" }
+      : { href: `/rechnungen/${dn.sourceId}`, text: source.number ?? "Quellrechnung" });
 
   const { prevId, nextId, backQuery } = await loadNeighbors("DELIVERY_NOTE", org.id, id, liste);
   const navHref = (targetId: string) => `/lieferscheine/${targetId}${liste ? `?liste=${encodeURIComponent(liste)}` : ""}`;
@@ -212,6 +211,7 @@ export default async function LieferscheinDetail({
           {dn.headerText && <p className="whitespace-pre-line text-sm text-ink-soft">{dn.headerText}</p>}
           <DeliveryNoteLines
             lines={dn.lines}
+            currency={source?.currency ?? "EUR"}
             showArticleNumber={dn.showArticleNumber}
             showDescription={dn.showDescription}
             showPrices={dn.showPrices}

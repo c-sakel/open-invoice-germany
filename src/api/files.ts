@@ -22,6 +22,7 @@ import { validateXRechnung } from "@/lib/einvoice/en16931-core";
 import { renderInvoicePdf } from "@/lib/pdf/invoice-pdf";
 import { buildDocEInvoiceData } from "@/domain/document/pdf-data";
 import { withDraftPreviewSnapshots } from "@/domain/delivery-note/parties";
+import { loadDeliveryNoteSource } from "@/domain/delivery-note/source";
 import { buildDeliveryNotePdfData } from "@/lib/pdf/delivery-note-data";
 import { renderDeliveryNotePdf } from "@/lib/pdf/delivery-note-pdf";
 import { loadPdfTheme } from "@/domain/settings/theme";
@@ -113,14 +114,7 @@ export async function getDocumentFile(orgId: string, kind: DocumentFileKind, doc
       include: { lines: { orderBy: { position: "asc" } }, org: true, customer: true },
     });
     if (!dn) throw new NotFoundError("Lieferschein nicht gefunden.");
-    let sourceNumber: string | null = null;
-    if (dn.sourceType === "QUOTE" && dn.sourceId) {
-      const q = await dbInternal.quote.findFirst({ where: { id: dn.sourceId, orgId }, select: { number: true } });
-      sourceNumber = q?.number ?? null;
-    } else if (dn.sourceType === "INVOICE" && dn.sourceId) {
-      const src = await dbInternal.invoice.findFirst({ where: { id: dn.sourceId, orgId }, select: { number: true } });
-      sourceNumber = src?.number ?? null;
-    }
+    const source = await loadDeliveryNoteSource(orgId, dn);
     const shippingAddress = dn.showDeliveryAddress
       ? await dbInternal.customerAddress.findFirst({
           where: { orgId, customerId: dn.customerId, type: "SHIPPING", isDefault: true },
@@ -128,7 +122,7 @@ export async function getDocumentFile(orgId: string, kind: DocumentFileKind, doc
         })
       : null;
     const theme = await loadPdfTheme(orgId, dn.printOptionsJson, "DELIVERY_NOTE", { issued: dn.status !== "DRAFT" });
-    const buffer = await renderDeliveryNotePdf(buildDeliveryNotePdfData(await withDraftPreviewSnapshots(dn, dn.customer), dn.org, dn.customer, sourceNumber, shippingAddress), theme);
+    const buffer = await renderDeliveryNotePdf(buildDeliveryNotePdfData(await withDraftPreviewSnapshots(dn, dn.customer), dn.org, dn.customer, source?.number, shippingAddress, source?.currency), theme);
     return { buffer, mimeType: "application/pdf", filenameBase: sanitizeFilename(dn.number ?? "lieferschein") };
   }
 

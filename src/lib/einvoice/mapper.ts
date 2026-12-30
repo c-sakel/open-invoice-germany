@@ -201,6 +201,20 @@ function grossOfLine(l: { quantityMilli: number; unitNetPriceCents: number; unit
   return negative ? -gross : gross;
 }
 
+/** BG-27 einer Position: Betrag vor Rabatt, Rabattbetrag und (nur bei rein prozentualem Rabatt) der Satz. */
+export function lineDiscount(
+  l: Parameters<typeof grossOfLine>[0] & { lineNetCents: number; discountPermille?: number; discountCents?: number },
+): Pick<EInvoiceLine, "grossLineCents" | "discountCents" | "discountPermille"> {
+  const grossLineCents = grossOfLine(l);
+  return {
+    grossLineCents,
+    discountCents: grossLineCents - l.lineNetCents,
+    // MultiplierFactorNumeric nur bei REIN prozentualem Rabatt (kein zusaetzlicher
+    // Festbetrag) — sonst ist die Prozent/Betrag-Beziehung nicht mehr exakt.
+    discountPermille: !l.discountCents && l.discountPermille ? l.discountPermille : undefined,
+  };
+}
+
 const FX_SOURCES = new Set<string>(["BMF_MONTHLY", "ECB_DAILY", "MANUAL"]);
 
 /** BT-6/BT-111: nur Fremdwaehrungsbelege mit vollstaendigem Snapshot tragen EUR-Daten. */
@@ -507,12 +521,6 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
       ...(customer.legalRegistrationId ? { legalRegistrationId: customer.legalRegistrationId } : {}),
     },
     lines: invoice.lines.map((l) => {
-      const grossLineCents = grossOfLine(l);
-      const discountCents = grossLineCents - l.lineNetCents;
-      // MultiplierFactorNumeric nur bei REIN prozentualem Rabatt (kein zusaetzlicher
-      // Festbetrag) — sonst ist die Prozent/Betrag-Beziehung nicht mehr exakt.
-      const discountPermille =
-        !l.discountCents && l.discountPermille ? l.discountPermille : undefined;
       return {
         id: l.id,
         description: l.description,
@@ -526,9 +534,7 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
         lineNetCents: l.lineNetCents,
         taxRate: l.taxRate,
         taxCategory: l.taxCategory,
-        grossLineCents,
-        discountCents,
-        discountPermille,
+        ...lineDiscount(l),
         lineType: toLineType(l.lineType),
         descriptionLong: l.descriptionLong ?? null,
         articleNumber: l.articleNumber ?? null,

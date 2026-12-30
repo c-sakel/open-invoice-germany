@@ -69,6 +69,11 @@ export interface DocStrings {
     buyerVatId: string;
     reference: string;
     referenceDocument: string;
+    /** Bestellnummer des Kunden (BT-13). */
+    orderNumber: string;
+    /** Kaeuferreferenz (BT-10) ohne Leitweg-Format bzw. Kundenreferenz am Angebot. */
+    customerReference: string;
+    leitwegId: string;
     /** "zu <Beleg> <Nummer>" */
     referenceValue: (sourceLabel: string, number: string) => string;
     /** Fallback fuer den Namen des Bezugsbelegs. */
@@ -173,6 +178,8 @@ export interface DocStrings {
     /** § 286 Abs. 3 BGB: Verzugshinweis fuer Verbraucher (PDF und BT-20). */
     consumerDefaultNotice: string;
     /** BG-20/BG-27 Grund eines Rabatts. */
+    /** Lieferbedingungen am Angebot/an der AB (nur PDF). */
+    deliveryTerms: (text: string) => string;
     allowanceReason: string;
     /** BG-21 Grund eines Aufschlags ohne eigenen Freitext. */
     chargeReason: string;

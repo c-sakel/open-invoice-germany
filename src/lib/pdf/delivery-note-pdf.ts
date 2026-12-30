@@ -101,6 +101,8 @@ export interface DeliveryNotePdfData {
   deliveryAddress?: DeliveryNotePdfShippingAddress | null;
   headerText?: string | null;
   footerText?: string | null;
+  /** "Hinweis / Notiz" fuer den Empfaenger, wie auf der Rechnung; NIE die interne Notiz (`internalNotes`). */
+  notes?: string | null;
   // Nummer des Quellbelegs (Angebot/Rechnung) — Aufloesung von sourceType/sourceId
   // kommt erst mit der Route (Task 5), hier nur durchgereicht.
   sourceNumber?: string | null;
@@ -419,7 +421,13 @@ export function renderDeliveryNotePdf(data: DeliveryNotePdfData, theme: PdfTheme
       y = ensurePlainSpace(y, 30);
       y += 10;
       doc.fontSize(base - 1).fillColor(noteInk);
-      renderPlainTextPdf(doc, data.footerText, y, { x: left, width: right - left, fontSize: base - 1, ensureSpace: ensurePlainSpace, color: noteInk });
+      y = renderPlainTextPdf(doc, data.footerText, y, { x: left, width: right - left, fontSize: base - 1, ensureSpace: ensurePlainSpace, color: noteInk });
+    }
+    if (data.notes) {
+      y = ensurePlainSpace(y, 30);
+      y += 10;
+      doc.fontSize(base - 1).fillColor(noteInk);
+      renderPlainTextPdf(doc, data.notes, y, { x: left, width: right - left, fontSize: base - 1, ensureSpace: ensurePlainSpace, color: noteInk });
     }
 
     // Fix-Runde 1 (Koordinator, Punkt 6): Fusszeile auf JEDER Seite — `layout.drawFooter`

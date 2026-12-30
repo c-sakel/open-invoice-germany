@@ -4,6 +4,7 @@ import { dbInternal } from "@/lib/db";
 import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
 import { createDraftInvoice } from "@/domain/invoice/create";
 import { finalizeInvoice } from "@/domain/invoice/finalize";
+import { updateNumberRange } from "@/domain/numbering/ranges";
 import { createDunning } from "@/domain/dunning/create";
 import { buildTemplateContext } from "@/domain/email/context";
 import { loadEInvoiceData } from "@/lib/einvoice/load";
@@ -24,6 +25,9 @@ beforeAll(async () => {
   });
   orgId = org.id;
   await ensureOrgMasterdata(dbInternal, orgId);
+  for (const [type, prefix] of [["INVOICE", "AKT-"], ["DUNNING", "AKTM-"]] as const) {
+    await updateNumberRange(orgId, type, { pattern: "{PREFIX}{SEQ:5}", prefix, seqPadding: 5, yearlyReset: false, nextValue: 1 }, "system");
+  }
   methodId = (
     await dbInternal.paymentMethod.create({
       data: { orgId, code: "ZWEITKONTO", name: "Überweisung Zweitkonto", untdidCode: "58", bankIban: OWN.iban, bankBic: OWN.bic, bankName: "Zweitbank" },
