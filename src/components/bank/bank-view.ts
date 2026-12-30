@@ -69,6 +69,15 @@ export interface RuleSuggestionView {
   autoBook: boolean;
 }
 
+/** Vorschlag aus frueheren Zuordnungen derselben Gegenkonto-IBAN (ohne passende Regel). */
+export interface LearnedBankSuggestionView {
+  categoryKey: string;
+  categoryName: string;
+  categoryDirection: string;
+  taxCode: string | null;
+  reason: string;
+}
+
 export interface BankRowView {
   id: string;
   bookingDate: string;
@@ -96,6 +105,7 @@ export interface BankRowView {
   /** Nur bei eingeschalteter Buchhaltung. */
   debitSuggestions?: DebitSuggestionView[];
   ruleSuggestion?: RuleSuggestionView | null;
+  learnedSuggestion?: LearnedBankSuggestionView | null;
   assignments?: BankAssignmentView[];
 }
 
@@ -218,6 +228,11 @@ export function categoryDirectionsFor(kind: AssignLineKind): readonly string[] {
   if (kind === "TAX") return ["TAX"];
   if (kind === "TRANSFER") return ["TRANSFER"];
   return [];
+}
+
+/** Zeilenart zur Richtung einer Kategorie (Umkehrung von `categoryDirectionsFor`). */
+export function assignKindForDirection(direction: string): AssignLineKind {
+  return ASSIGN_LINE_KINDS.find((k) => categoryDirectionsFor(k).includes(direction)) ?? "CATEGORY";
 }
 
 /** Zeilen, die fuer einen Umsatz in Frage kommen (Rueckgabe eigener Zahlung: nur Umbuchung/Kategorie der Art Umbuchung). */

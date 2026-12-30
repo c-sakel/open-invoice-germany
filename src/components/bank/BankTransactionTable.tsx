@@ -14,6 +14,7 @@ import {
   undoAction,
   type BulkConfirmView,
 } from "@/app/bankabgleich/actions";
+import { createRuleFromLearnedAction } from "@/app/bankabgleich/accounting-actions";
 import { BankAssignDialog } from "./BankAssignDialog";
 import { BankAssignmentList } from "./BankAssignmentList";
 import { BankMatchDialog } from "./BankMatchDialog";
@@ -138,6 +139,18 @@ function BankRow({ row, exec, accounting }: { row: BankRowView; exec: Exec; acco
         {accounting && open && row.ruleSuggestion && (
           <p className="text-xs text-ink-muted">
             <span className="rounded bg-pen/10 px-1.5 py-0.5 font-medium text-pen">Regel</span> „{row.ruleSuggestion.ruleName}“ schlägt Kategorie {row.ruleSuggestion.categoryName} vor.
+          </p>
+        )}
+        {accounting && open && row.learnedSuggestion && (
+          <p className="text-xs text-ink-muted">
+            <span className="rounded bg-well px-1.5 py-0.5 font-medium text-ink-soft">Gelernt</span> Kategorie {row.learnedSuggestion.categoryName}, {row.learnedSuggestion.reason}.{" "}
+            <button
+              type="button"
+              onClick={() => void exec(createRuleFromLearnedAction(row.id), () => "Regel angelegt. Sie schlägt nur vor; ändern können Sie sie unter Bankregeln.")}
+              className="font-medium text-pen underline hover:text-pen-strong"
+            >
+              Regel daraus anlegen
+            </button>
           </p>
         )}
         {accounting && <BankAssignmentList row={row} onDone={(m) => void exec(Promise.resolve({ ok: true as const, data: m }), (d) => d)} />}
