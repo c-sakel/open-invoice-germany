@@ -9,7 +9,7 @@ import { loadPrintSettings, savePrintSettings, setPrintOptions } from "@/domain/
 import { loadBrandingSettings, saveBrandingSettings } from "@/domain/settings/branding";
 import { listNumberRanges, updateNumberRange } from "@/domain/numbering/ranges";
 import { loadDunningSettings, saveDunningSettings } from "@/domain/dunning/settings";
-import { listBaseRates, upsertBaseRate, deleteBaseRate, missingBaseRateHalfYear } from "@/domain/dunning/base-rate";
+import { listBaseRates, upsertBaseRate, deleteBaseRate, missingBaseRateHalfYear, publishedBaseRateHint } from "@/domain/dunning/base-rate";
 import { NotFoundError, InvalidOperationError, ValidationError } from "@/domain/errors";
 import {
   documentSettingsInputSchema,
@@ -296,7 +296,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
         if (missing) {
           content.push({
             type: "text",
-            text: `Warnung: Für das ${missing.label} ist kein Basiszinssatz gepflegt; bis zur Eingabe wird mit dem letzten Satz gerechnet.`,
+            text: `Warnung: Für das ${missing.label} ist kein Basiszinssatz gepflegt; bis zur Eingabe wird mit dem letzten Satz gerechnet.${publishedBaseRateHint(missing.validFrom)}`,
           });
         }
         return { content };
