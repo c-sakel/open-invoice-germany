@@ -18,11 +18,13 @@ import { linkDocuments } from "@/domain/relations";
 import { emitEvent } from "@/domain/webhook/emit";
 import { serializeInvoice } from "@/api/serializers/invoice";
 import { NotFoundError } from "@/domain/errors";
+import { docStrings, resolveDocLanguage } from "@/lib/i18n/doc";
 import { finalizeWithinTx, loadFinalizedInvoice } from "./finalize";
 import { disablePayLinkWithinTx } from "@/domain/online-payment/pay-link";
 import { cancelOpenAttemptsAfterCommit } from "@/domain/online-payment/cancel-open";
 import { correctionFxOverride } from "@/domain/fx/correction";
-import { refundablePaidCents } from "./amounts";
+import { creditAmountCents, stornoRefundCents } from "./amounts";
+import { settlingFinalOf } from "./quote-billing";
 import { linePriceFields } from "@/domain/document/lines";
 
 /** Zeilentypen, die keinen Betrag tragen (§8: HEADING/TEXT/SUBTOTAL nie in Summen/XML). */
@@ -233,22 +235,9 @@ export async function cancelInvoice(invoiceId: string, opts: CancelOptions) {
     // B7: Abschlagsrechnung, die in einer nicht stornierten Schlussrechnung verrechnet ist,
     // darf nicht storniert werden (die Schlussrechnung zoege sonst einen stornierten Abschlag ab).
     if (original.type === "DOWNPAYMENT") {
-      const deduction = await tx.finalInvoiceDeduction.findFirst({
-        where: { downpaymentInvoiceId: original.id, finalInvoice: { status: { not: "CANCELLED" } } },
-        select: { finalInvoice: { select: { id: true, number: true, grossTotalCents: true, payableCents: true } } },
-      });
-      // Eine vollstaendig gutgeschriebene Schlussrechnung ist wirtschaftlich aufgehoben und
-      // nicht mehr stornierbar -> ihre Abschlaege duerfen nicht dauerhaft gesperrt bleiben.
-      let finalFullyCredited = false;
-      if (deduction) {
-        const fc = await tx.invoice.aggregate({
-          where: { correctsInvoiceId: deduction.finalInvoice.id, type: "CREDIT_NOTE", status: { notIn: ["DRAFT", "CANCELLED"] } },
-          _sum: { grossTotalCents: true },
-        });
-        finalFullyCredited = Math.abs(fc._sum.grossTotalCents ?? 0) >= (deduction.finalInvoice.payableCents ?? deduction.finalInvoice.grossTotalCents);
-      }
-      if (deduction && !finalFullyCredited) {
-        throw new CancelError(`Abschlag ist in Schlussrechnung ${deduction.finalInvoice.number ?? "(ohne Nummer)"} verrechnet — zuerst die Schlussrechnung stornieren.`);
+      const final = await settlingFinalOf(tx, original.id);
+      if (final) {
+        throw new CancelError(`Abschlag ist in Schlussrechnung ${final.number ?? "(ohne Nummer)"} verrechnet — zuerst die Schlussrechnung stornieren.`);
       }
     }
 
@@ -270,6 +259,7 @@ export async function cancelInvoice(invoiceId: string, opts: CancelOptions) {
     const isRestStorno = partialCredits.length > 0;
     const summaryMode = isFinalStorno || isRestStorno;
 
+    const texts = docStrings(resolveDocLanguage(original.language)).corrections;
     let stornoLines: StornoCreateLine[];
     if (summaryMode) {
       const creditedGrossCents = partialCredits.reduce((sum, c) => sum + Math.abs(c.grossTotalCents), 0);
@@ -279,9 +269,7 @@ export async function cancelInvoice(invoiceId: string, opts: CancelOptions) {
       stornoLines = summaryStornoLines({
         taxBreakdownJson: original.taxBreakdownJson,
         targetGrossCents,
-        description: isFinalStorno
-          ? `Storno Schlussrechnung ${original.number} – Restbetrag nach Abzug der Abschlagsrechnungen${isRestStorno ? " und Teilgutschriften" : ""}`
-          : `Storno Rechnung ${original.number} – Restbetrag nach Teilgutschrift`,
+        description: isFinalStorno ? texts.remainderOfFinal(original.number ?? "", isRestStorno) : texts.remainderAfterCredit(original.number ?? ""),
         finalDeductions: isFinalStorno ? original.finalDeductions : [],
         credits: partialCredits,
       });
@@ -290,7 +278,11 @@ export async function cancelInvoice(invoiceId: string, opts: CancelOptions) {
     }
 
     const reason = opts.reason?.trim() || undefined;
-    const creditRef = isRestStorno ? ` (Restbetrag nach Teilgutschrift ${partialCredits.map((c) => c.number).join(", ")})` : "";
+    const notes = [
+      texts.cancellation(original.number ?? "", isRestStorno ? partialCredits.map((c) => c.number).join(", ") : null),
+      reason ? texts.reason(reason) : null,
+      original.notes,
+    ];
 
     const credit = await tx.invoice.create({
       data: {
@@ -306,7 +298,11 @@ export async function cancelInvoice(invoiceId: string, opts: CancelOptions) {
         deliveryStart: original.deliveryStart,
         deliveryEnd: original.deliveryEnd,
         buyerReference: original.buyerReference,
-        notes: `Storno zu Rechnung ${original.number}${creditRef}.${reason ? ` Grund: ${reason}` : ""}${original.notes ? " " + original.notes : ""}`,
+        orderNumber: original.orderNumber,
+        subject: original.subject,
+        internalReference: original.internalReference,
+        consumerRetentionHint: original.consumerRetentionHint,
+        notes: notes.filter(Boolean).join(" "),
         // B8: ein Storno traegt keine Zahlungsbedingungen des Originals.
         paymentTerms: null,
         correctsInvoiceId: original.id,
@@ -392,7 +388,7 @@ export async function cancelInvoice(invoiceId: string, opts: CancelOptions) {
       where: { invoiceId: original.id },
       select: { amountCents: true, method: true, isSkonto: true },
     });
-    const refundDueCents = refundablePaidCents(payments);
+    const refundDueCents = stornoRefundCents(payments, creditAmountCents(finalizedCredit), isRestStorno);
 
     return { originalId: original.id, originalNumber: original.number, creditNote: finalizedCredit, refundDueCents };
   }), {
@@ -409,7 +405,10 @@ export async function cancelInvoice(invoiceId: string, opts: CancelOptions) {
         where: { invoiceId: done.id },
         select: { amountCents: true, method: true, isSkonto: true },
       });
-      return { originalId: done.id, originalNumber: done.number, creditNote, refundDueCents: refundablePaidCents(payments) };
+      const credits = await dbInternal.invoice.count({
+        where: { correctsInvoiceId: done.id, type: "CREDIT_NOTE", status: { not: "DRAFT" }, id: { not: creditNote.id } },
+      });
+      return { originalId: done.id, originalNumber: done.number, creditNote, refundDueCents: stornoRefundCents(payments, creditAmountCents(creditNote), credits > 0) };
     },
   });
   cancelOpenAttemptsAfterCommit(opts.orgId, invoiceId);

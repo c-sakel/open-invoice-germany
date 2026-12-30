@@ -775,19 +775,21 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
         const org = await ctx.requireOrg();
         const inv = await ctx.resolveInvoice(org.id, args.invoice);
         const built = await ctx.buildSimpleLines(org.id, args.lines, inv.taxScheme);
-        // Teilgutschriften rechnen in ganzen Cent: ein Sub-Cent-Preis wuerde sonst still gerundet.
+        // Preise hier nur in ganzen Cent: ein Sub-Cent-Preis wird abgelehnt, nie still gerundet.
         built.forEach((l, i) => {
           if ("unitNetPriceMilliCents" in l && l.unitNetPriceMilliCents != null) {
             throw new ToolError(`Position ${i + 1}: Teilgutschriften unterstützen nur Preise in ganzen Cent (höchstens 2 Nachkommastellen).`);
           }
         });
+        // Ohne Steuerkategorie: sie kommt aus der Rechnung (die Eingabe kennt sie nicht).
         const lines = built.map((l) => ({
           description: l.description,
           quantityMilli: l.quantityMilli,
           unit: l.unit,
           unitNetPriceCents: l.unitNetPriceCents,
+          discountPermille: l.discountPermille,
+          discountCents: l.discountCents,
           taxRate: l.taxRate,
-          taxCategory: l.taxCategory,
         }));
         const fx = partialCreditSchema.shape.fxOverrideRate.parse(args.fxOverrideRate);
         const res = await createPartialCreditNote(inv.id, { lines, notes: args.notes, fxOverrideRate: fx }, { actor: MCP_ACTOR, orgId: org.id });

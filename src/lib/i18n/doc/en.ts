@@ -61,6 +61,13 @@ export const en: DocStrings = {
     deliveryNoteAddress: "Delivery address:",
   },
   recurring: { periodHeader: (from, to) => `Service period ${from} – ${to}` },
+  corrections: {
+    partialCredit: (number) => `Partial credit note for invoice ${number}.`,
+    cancellation: (number, credits) => `Cancellation of invoice ${number}${credits ? ` (remaining amount after partial credit note ${credits})` : ""}.`,
+    reason: (reason) => `Reason: ${reason}`,
+    remainderAfterCredit: (number) => `Cancellation of invoice ${number} – remaining amount after partial credit note`,
+    remainderOfFinal: (number, afterCredit) => `Cancellation of final invoice ${number} – remaining amount after deduction of down payment invoices${afterCredit ? " and partial credit notes" : ""}`,
+  },
   sourceLabels: { ANGEBOT: "quotation", AUFTRAGSBESTAETIGUNG: "order", PROFORMA: "proforma invoice", DELIVERY_NOTE: "delivery note" },
   system: { draftNumber: "DRAFT", previewWatermark: "PREVIEW" },
   layoutLabels: {

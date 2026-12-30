@@ -58,6 +58,13 @@ export const de: DocStrings = {
     deliveryNoteAddress: "Lieferadresse:",
   },
   recurring: { periodHeader: (from, to) => `Leistungszeitraum ${from} – ${to}` },
+  corrections: {
+    partialCredit: (number) => `Teilgutschrift zu Rechnung ${number}.`,
+    cancellation: (number, credits) => `Storno zu Rechnung ${number}${credits ? ` (Restbetrag nach Teilgutschrift ${credits})` : ""}.`,
+    reason: (reason) => `Grund: ${reason}`,
+    remainderAfterCredit: (number) => `Storno Rechnung ${number} – Restbetrag nach Teilgutschrift`,
+    remainderOfFinal: (number, afterCredit) => `Storno Schlussrechnung ${number} – Restbetrag nach Abzug der Abschlagsrechnungen${afterCredit ? " und Teilgutschriften" : ""}`,
+  },
   sourceLabels: { ANGEBOT: "Angebot", AUFTRAGSBESTAETIGUNG: "Auftrag", PROFORMA: "Proforma-Rechnung", DELIVERY_NOTE: "Lieferschein" },
   system: { draftNumber: "ENTWURF", previewWatermark: "VORSCHAU" },
   layoutLabels: {

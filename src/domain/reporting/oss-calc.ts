@@ -31,6 +31,8 @@ export interface OssDoc {
   correctsInvoiceId: string | null;
   /** Nur bei FINAL befuellt, sonst []. */
   deductedDownpaymentIds: readonly string[];
+  /** Je Abschlag das in der Schlussrechnung abgezogene Netto (fehlt: der volle Abschlag). */
+  deductedNetCents?: ReadonlyMap<string, number>;
 }
 
 export type OssYearSum = {
@@ -135,7 +137,9 @@ function contribution(
       const dp = related.get(id);
       const dpOwn = dp ? ownEurCents(dp, mode) : null;
       if (dpOwn === null) return null;
-      deducted += dpOwn;
+      // Nach einer Gutschrift zieht die Schlussrechnung nur den Rest des Abschlags ab; die Gutschrift zaehlt selbst.
+      const net = doc.deductedNetCents?.get(id) ?? dp!.netTotalCents;
+      deducted += net === dp!.netTotalCents ? dpOwn : mulDivRound(dpOwn, net, dp!.netTotalCents);
     }
     return own - deducted;
   }
