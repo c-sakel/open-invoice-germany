@@ -14,8 +14,9 @@ export interface BaseRateRow {
   source: string | null;
 }
 
+/** Vorgabe eines Zahlenfelds: mit Punkt, ein Komma liesse das Feld leer. */
 function percentOf(rateBp: number): string {
-  return (rateBp / 100).toFixed(2).replace(".", ",");
+  return (rateBp / 100).toFixed(2);
 }
 
 function CompactSubmitButton({ children, tone = "primary" }: { children: React.ReactNode; tone?: "primary" | "danger" }) {
