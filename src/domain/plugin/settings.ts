@@ -60,7 +60,7 @@ function toView(plugin: Plugin, row: ConnectionRow | null): PluginView {
     configured,
     // Ein Ziel braucht keine Anmeldung beim Anbieter.
     connected: plugin.kind === "TARGET" ? configured : row?.tokenEnc != null,
-    registered: plugin.kind === "TARGET" || plugin.register === undefined || row?.setupDoneAt != null,
+    registered: plugin.kind !== "SOURCE" || plugin.register === undefined || row?.setupDoneAt != null,
     registerLabel: plugin.kind === "SOURCE" ? (plugin.register?.label ?? null) : null,
     values,
     storedSecrets,
@@ -158,6 +158,7 @@ export async function setPluginEnabled(orgId: string, pluginId: string, enabled:
   if (enabled) {
     requireConfig(plugin, row);
     if (plugin.kind === "SOURCE" && row.tokenEnc === null) throw new PluginError("NOT_CONNECTED");
+    if (plugin.kind === "PUSH" && row.tokenEnc === null) throw new PluginError("KEY_MISSING");
     if (plugin.kind === "TARGET" && (await describeMailSettings(orgId)) === null) throw new PluginError("MAIL_NOT_CONFIGURED");
   }
   // Ohne Angabe beginnt der Abruf am Tag des Einschaltens: aeltere Belege koennen schon anderswo erfasst sein.

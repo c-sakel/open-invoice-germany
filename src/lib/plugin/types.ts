@@ -33,7 +33,8 @@ export type PluginErrorCode =
   | "MAIL_NOT_SENT"
   | "MAIL_UNCLEAR"
   | "FORMAT_NOT_ACCEPTED"
-  | "FILE_UNREADABLE";
+  | "FILE_UNREADABLE"
+  | "KEY_MISSING";
 
 /** Fehler mit festem Code; Antworttexte des Anbieters werden nie uebernommen. */
 export class PluginError extends Error {
@@ -148,4 +149,15 @@ export interface ReceiptTargetPlugin extends PluginBase {
   convert(file: ForwardFile): Uint8Array | null;
 }
 
-export type Plugin = ReceiptSourcePlugin | ReceiptTargetPlugin;
+/** Nimmt Belege an, die eine mitgelieferte Browser-Erweiterung auf Klick des Nutzers schickt; ruft selbst nie etwas ab. */
+export interface ReceiptPushPlugin extends PluginBase {
+  kind: "PUSH";
+  /** Hinweis, den der Nutzer vor der Einrichtung lesen soll. */
+  notice: string;
+  /** Quelltext der Erweiterung unter `public/erweiterung/<dir>/`. */
+  extension: { dir: string; files: readonly string[]; downloadName: string };
+  /** Erlaubte Form der Belegkennung. */
+  externalId: RegExp;
+}
+
+export type Plugin = ReceiptSourcePlugin | ReceiptTargetPlugin | ReceiptPushPlugin;

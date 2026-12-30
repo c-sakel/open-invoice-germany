@@ -3078,7 +3078,7 @@ model PluginConnection {
   enabled             Boolean      @default(false)
   configJson          String       @default("{}") // nur nicht geheime Felder
   secretsEnc          String? // JSON der geheimen Felder
-  tokenEnc            String? // JSON { accessToken, refreshToken, expiresAt }
+  tokenEnc            String? // JSON { accessToken, refreshToken, expiresAt }; bei Plugins mit Browser-Erweiterung nur die Pruefsumme des Schluessels
   connectedAt         DateTime?
   oauthStateHash      String? // SHA-256 des laufenden Anmeldevorgangs, einmal gueltig
   oauthStateExpiresAt DateTime?

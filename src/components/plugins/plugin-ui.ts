@@ -31,6 +31,7 @@ const TEXTS: Record<PluginErrorCode, string> = {
   MAIL_UNCLEAR: "Der Ausgang ist unklar. Bitte in DATEV nachsehen und den Beleg bei Bedarf selbst hochladen.",
   FORMAT_NOT_ACCEPTED: "Dieses Format nimmt der Empfänger per E-Mail nicht an. Bitte dort selbst hochladen.",
   FILE_UNREADABLE: "Die Datei konnte nicht gelesen werden.",
+  KEY_MISSING: "Bitte zuerst einen Schlüssel erzeugen.",
 };
 
 export function pluginErrorText(code: string | null): string {

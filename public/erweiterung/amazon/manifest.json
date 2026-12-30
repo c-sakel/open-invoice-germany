@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "OpenInvoice: Belege von Amazon",
+  "version": "1.0.0",
+  "description": "Überträgt Rechnungen ausgewählter Amazon-Bestellungen auf Klick an die eigene OpenInvoice-Instanz.",
+  "minimum_chrome_version": "120",
+  "permissions": ["storage", "scripting"],
+  "host_permissions": ["https://www.amazon.de/*"],
+  "optional_host_permissions": ["https://*/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Belege an OpenInvoice übertragen" }
+}

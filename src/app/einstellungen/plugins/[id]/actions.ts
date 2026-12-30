@@ -9,6 +9,7 @@ import { isSameOriginHeaders } from "@/lib/http/same-origin";
 import { pluginIdSchema } from "@/schemas/plugin";
 import {
   connectPluginCore,
+  createPushKeyCore,
   disconnectPluginCore,
   fetchPluginNowCore,
   registerPluginCore,
@@ -48,6 +49,10 @@ export async function disconnectPluginAction(id: unknown): Promise<PluginUiResul
 
 export async function registerPluginAction(id: unknown): Promise<PluginUiResult<null>> {
   return run(id, (orgId, actor, pluginId) => registerPluginCore(orgId, actor, pluginId));
+}
+
+export async function createPushKeyAction(id: unknown): Promise<PluginUiResult<string>> {
+  return run(id, createPushKeyCore);
 }
 
 export async function connectPluginAction(id: unknown): Promise<PluginUiResult<{ url: string }>> {

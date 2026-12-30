@@ -66,48 +66,59 @@ async function pending(orgId: string, plugin: ReceiptSourcePlugin, session: Plug
   return { documents: [...out.values()], more: true };
 }
 
-type Outcome = "RECEIVED" | "DUPLICATE" | "FAILED";
+export type Outcome = "RECEIVED" | "DUPLICATE" | "FAILED";
+
+/** Haelt das Ergebnis je Beleg des Anbieters fest. */
+async function recordDocument(orgId: string, pluginId: string, doc: SourceDocument, status: Outcome, reason: PluginErrorCode | null, incomingInvoiceId: string | null): Promise<Outcome> {
+  const data = { label: doc.label, documentDate: doc.documentDate, status, reason, incomingInvoiceId };
+  await dbInternal.pluginDocument.upsert({
+    where: { orgId_pluginId_externalId: { orgId, pluginId, externalId: doc.externalId } },
+    create: { orgId, pluginId, externalId: doc.externalId, ...data },
+    update: { ...data, attempts: { increment: 1 } },
+    select: { id: true },
+  });
+  return status;
+}
+
+/** Nimmt eine Datei wie einen Upload an und protokolliert sie; wirft BUSY, wenn die Annahme ausgelastet ist. */
+export async function acceptDocument(orgId: string, pluginId: string, doc: SourceDocument, bytes: Uint8Array): Promise<Outcome> {
+  try {
+    await receiveIncomingInvoice(orgId, bytes, {
+      channel: "PLUGIN",
+      fileName: doc.fileName,
+      actor: `plugin:${pluginId}`,
+      docType: doc.kind,
+      plugin: { pluginId, externalId: doc.externalId },
+      // In derselben Transaktion wie der Beleg: kein Beleg ohne Protokollzeile und umgekehrt.
+      withinTx: async (tx, incomingInvoiceId) => {
+        const data = { label: doc.label, documentDate: doc.documentDate, status: "RECEIVED", reason: null, incomingInvoiceId };
+        await tx.pluginDocument.upsert({
+          where: { orgId_pluginId_externalId: { orgId, pluginId, externalId: doc.externalId } },
+          create: { orgId, pluginId, externalId: doc.externalId, ...data },
+          update: { ...data, attempts: { increment: 1 } },
+          select: { id: true },
+        });
+      },
+    });
+    return "RECEIVED";
+  } catch (e) {
+    if (e instanceof IncomingDuplicateError) return recordDocument(orgId, pluginId, doc, "DUPLICATE", null, e.existingId);
+    if (e instanceof IncomingFormatError) return recordDocument(orgId, pluginId, doc, "FAILED", "FILE_REJECTED", null);
+    if (e instanceof IncomingBusyError || e instanceof RateLimitError) throw new PluginError("BUSY");
+    throw e;
+  }
+}
 
 async function takeDocument(orgId: string, plugin: ReceiptSourcePlugin, session: PluginSession, doc: SourceDocument): Promise<Outcome> {
-  const key = { orgId_pluginId_externalId: { orgId, pluginId: plugin.id, externalId: doc.externalId } };
-  const base = { label: doc.label, documentDate: doc.documentDate };
-  const record = async (status: Outcome, reason: string | null, incomingInvoiceId: string | null) => {
-    await dbInternal.pluginDocument.upsert({
-      where: key,
-      create: { orgId, pluginId: plugin.id, externalId: doc.externalId, ...base, status, reason, incomingInvoiceId },
-      update: { ...base, status, reason, incomingInvoiceId, attempts: { increment: 1 } },
-      select: { id: true },
-    });
-    return status;
-  };
   let bytes: Uint8Array;
   try {
     bytes = await plugin.download(session, doc);
   } catch (e) {
     // Nur Fehler dieses einen Belegs; Anmelde-, Netz- und Limitfehler beenden den Lauf und zaehlen nicht als Versuch.
-    if (e instanceof PluginError && (e.code === "NOT_A_PDF" || e.code === "TOO_LARGE" || e.code === "PROVIDER_ERROR")) return record("FAILED", e.code, null);
+    if (e instanceof PluginError && (e.code === "NOT_A_PDF" || e.code === "TOO_LARGE" || e.code === "PROVIDER_ERROR")) return recordDocument(orgId, plugin.id, doc, "FAILED", e.code, null);
     throw e;
   }
-  try {
-    await receiveIncomingInvoice(orgId, bytes, {
-      channel: "PLUGIN",
-      fileName: doc.fileName,
-      actor: `plugin:${plugin.id}`,
-      docType: doc.kind,
-      plugin: { pluginId: plugin.id, externalId: doc.externalId },
-      // In derselben Transaktion wie der Beleg: kein Beleg ohne Protokollzeile und umgekehrt.
-      withinTx: async (tx, incomingInvoiceId) => {
-        const data = { ...base, status: "RECEIVED", reason: null, incomingInvoiceId };
-        await tx.pluginDocument.upsert({ where: key, create: { orgId, pluginId: plugin.id, externalId: doc.externalId, ...data }, update: { ...data, attempts: { increment: 1 } }, select: { id: true } });
-      },
-    });
-    return "RECEIVED";
-  } catch (e) {
-    if (e instanceof IncomingDuplicateError) return record("DUPLICATE", null, e.existingId);
-    if (e instanceof IncomingFormatError) return record("FAILED", "FILE_REJECTED", null);
-    if (e instanceof IncomingBusyError || e instanceof RateLimitError) throw new PluginError("BUSY");
-    throw e;
-  }
+  return acceptDocument(orgId, plugin.id, doc, bytes);
 }
 
 const ERROR_TITLES: Partial<Record<PluginErrorCode, string>> = {
