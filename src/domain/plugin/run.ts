@@ -11,11 +11,12 @@ import { loadNotificationSettings } from "@/domain/notifications/settings";
 import { IncomingBusyError, IncomingDuplicateError, IncomingFormatError } from "@/domain/incoming/errors";
 import { receiveIncomingInvoice } from "@/domain/incoming/receive";
 import { createPluginTransport } from "@/lib/plugin/transport";
-import { PluginError, type PluginContext, type PluginErrorCode, type PluginSession, type PluginTransport, type ReceiptSourcePlugin, type SourceDocument } from "@/lib/plugin/types";
-import { findConnection, readTokens, requireConfig, requirePlugin, writeTokens, type ConnectionRow } from "./store";
+import { PluginError, type Plugin, type PluginContext, type PluginErrorCode, type PluginSession, type PluginTransport, type ReceiptSourcePlugin, type SourceDocument } from "@/lib/plugin/types";
+import { findConnection, readTokens, requireConfig, requireSource, writeTokens, type ConnectionRow } from "./store";
 import { LOOKBACK_MS, MAX_DOCUMENT_ATTEMPTS, MAX_DOCUMENTS_PER_RUN, MAX_PAGES_PER_RUN, TOKEN_MIN_LEFT_MS } from "./limits";
 
 export interface PluginRunResult {
+  /** Uebernommene (Quelle) bzw. gesendete Belege (Ziel). */
   received: number;
   duplicates: number;
   failed: number;
@@ -24,7 +25,7 @@ export interface PluginRunResult {
   error: PluginErrorCode | null;
 }
 
-async function notify(orgId: string, plugin: ReceiptSourcePlugin, type: "PLUGIN_NEW" | "PLUGIN_ERROR", title: string, link: string, key: string, now: Date): Promise<void> {
+export async function notifyPlugin(orgId: string, plugin: Plugin, type: "PLUGIN_NEW" | "PLUGIN_ERROR", title: string, link: string, key: string, now: Date): Promise<void> {
   try {
     if (!(await loadNotificationSettings(orgId)).enabledTypes.includes(type)) return;
     await createNotification({ orgId, type, title, link, entityType: "PLUGIN", dedupeKey: `${type}:${plugin.id}:${key}`, at: now });
@@ -118,7 +119,7 @@ const ERROR_TITLES: Partial<Record<PluginErrorCode, string>> = {
 
 /** `retryFailed`: von Hand ausgeloest, versucht auch Belege, die der Job nach mehreren Fehlern aufgegeben hat. */
 export async function fetchPluginForOrg(orgId: string, pluginId: string, now: Date, transport?: PluginTransport, retryFailed = false): Promise<PluginRunResult> {
-  const plugin = requirePlugin(pluginId);
+  const plugin = requireSource(pluginId);
   const result: PluginRunResult = { received: 0, duplicates: 0, failed: 0, more: false, error: null };
   const row = await findConnection(orgId, pluginId);
   if (!row || !row.enabled) return { ...result, error: "DISABLED" };
@@ -150,8 +151,8 @@ export async function fetchPluginForOrg(orgId: string, pluginId: string, now: Da
   });
   const day = berlinDateKey(now);
   const settings = `/einstellungen/plugins/${plugin.id}`;
-  if (result.error !== null) await notify(orgId, plugin, "PLUGIN_ERROR", `${plugin.name}: ${ERROR_TITLES[result.error] ?? "Der Abruf ist fehlgeschlagen."}`, settings, `${result.error}:${day}`, now);
-  if (result.failed > 0) await notify(orgId, plugin, "PLUGIN_ERROR", `${plugin.name}: Nicht alle Belege konnten geladen werden.`, settings, `DOCUMENTS:${day}`, now);
-  if (result.received > 0) await notify(orgId, plugin, "PLUGIN_NEW", `${plugin.name}: Neue Belege warten auf Prüfung.`, "/eingang", day, now);
+  if (result.error !== null) await notifyPlugin(orgId, plugin, "PLUGIN_ERROR", `${plugin.name}: ${ERROR_TITLES[result.error] ?? "Der Abruf ist fehlgeschlagen."}`, settings, `${result.error}:${day}`, now);
+  if (result.failed > 0) await notifyPlugin(orgId, plugin, "PLUGIN_ERROR", `${plugin.name}: Nicht alle Belege konnten geladen werden.`, settings, `DOCUMENTS:${day}`, now);
+  if (result.received > 0) await notifyPlugin(orgId, plugin, "PLUGIN_NEW", `${plugin.name}: Neue Belege warten auf Prüfung.`, "/eingang", day, now);
   return result;
 }

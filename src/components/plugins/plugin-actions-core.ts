@@ -5,7 +5,8 @@ import { rateLimit, RateLimitError } from "@/lib/rate-limit";
 import { PluginError, type PluginTransport } from "@/lib/plugin/types";
 import { disconnectPlugin, savePluginSettings, setPluginEnabled, type PluginView } from "@/domain/plugin/settings";
 import { registerPlugin, startPluginConnect } from "@/domain/plugin/connect";
-import { runPluginNow } from "@/domain/plugin/job";
+import { runPluginNow, type PluginRunDeps } from "@/domain/plugin/job";
+import { requirePlugin } from "@/domain/plugin/store";
 import { GENERIC_PLUGIN_ERROR, pluginErrorText, runResultText } from "./plugin-ui";
 
 export interface PluginClientView extends Omit<PluginView, "lastRunAt"> {
@@ -50,11 +51,11 @@ export const registerPluginCore = (orgId: string, actor: string, id: string, tra
     return null;
   });
 
-export const fetchPluginNowCore = (orgId: string, id: string, transport?: PluginTransport): Promise<PluginUiResult<string>> =>
+export const fetchPluginNowCore = (orgId: string, id: string, deps: PluginRunDeps = {}): Promise<PluginUiResult<string>> =>
   attempt(async () => {
     limitProvider(orgId);
-    const r = await runPluginNow(orgId, id, new Date(), transport);
-    if (r.locked) return "Ein Abruf läuft bereits.";
+    const r = await runPluginNow(orgId, id, new Date(), deps);
+    if (r.locked) return "Ein Lauf ist bereits aktiv.";
     if (r.result.error !== null) throw new PluginError(r.result.error);
-    return runResultText(r.result);
+    return runResultText(requirePlugin(id).kind, r.result);
   });

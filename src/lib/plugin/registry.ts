@@ -1,9 +1,11 @@
-/** Alle eingebauten Belegquellen. Ein neues Plugin braucht nur ein Modul und einen Eintrag hier. */
+/** Alle eingebauten Plugins. Ein neues Plugin braucht nur ein Modul und einen Eintrag hier. */
+import { datevMailPlugin } from "./datev-mail";
 import { teslaPlugin } from "./tesla";
-import type { ReceiptSourcePlugin } from "./types";
+import type { Plugin } from "./types";
 
-export const RECEIPT_SOURCES: readonly ReceiptSourcePlugin[] = [teslaPlugin];
+/** Quellen vor Zielen: neue Belege koennen im selben Lauf weitergegeben werden. */
+export const PLUGINS: readonly Plugin[] = [teslaPlugin, datevMailPlugin];
 
-export function findReceiptSource(id: string): ReceiptSourcePlugin | null {
-  return RECEIPT_SOURCES.find((p) => p.id === id) ?? null;
+export function findPlugin(id: string): Plugin | null {
+  return PLUGINS.find((p) => p.id === id) ?? null;
 }

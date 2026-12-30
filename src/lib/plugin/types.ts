@@ -28,7 +28,12 @@ export type PluginErrorCode =
   | "DISABLED"
   | "BUSY"
   | "FILE_REJECTED"
-  | "FETCH_SINCE_INVALID";
+  | "FETCH_SINCE_INVALID"
+  | "MAIL_NOT_CONFIGURED"
+  | "MAIL_NOT_SENT"
+  | "MAIL_UNCLEAR"
+  | "FORMAT_NOT_ACCEPTED"
+  | "FILE_UNREADABLE";
 
 /** Fehler mit festem Code; Antworttexte des Anbieters werden nie uebernommen. */
 export class PluginError extends Error {
@@ -91,7 +96,8 @@ export interface PluginSession extends PluginContext {
   accessToken: string;
 }
 
-export interface ReceiptSourcePlugin {
+/** Angaben, die jedes Plugin fuer Einstellungen und Oberflaeche liefert. */
+interface PluginBase {
   id: string;
   name: string;
   summary: string;
@@ -101,6 +107,14 @@ export interface ReceiptSourcePlugin {
   setupSteps: readonly string[];
   /** Aendert sich eines dieser Felder, gelten Anmeldung und Registrierung nicht mehr. */
   credentialKeys: readonly string[];
+  /** Beschriftung und Erklaerung des Startdatums. */
+  sinceLabel: string;
+  sinceHelp: string;
+}
+
+/** Holt Belege bei einem Anbieter ab. */
+export interface ReceiptSourcePlugin extends PluginBase {
+  kind: "SOURCE";
   /** Einzige Rechnernamen, die der Transport fuer dieses Plugin erlaubt. */
   allowedHosts: ReadonlySet<string>;
   /** Mindestabstand zwischen zwei automatischen Abrufen. */
@@ -115,3 +129,23 @@ export interface ReceiptSourcePlugin {
   list(session: PluginSession, since: Date, page: number): Promise<{ documents: SourceDocument[]; hasMore: boolean }>;
   download(session: PluginSession, doc: Pick<SourceDocument, "externalId">): Promise<Uint8Array>;
 }
+
+export interface ForwardFile {
+  bytes: Uint8Array;
+  mime: string;
+}
+
+/** Gibt vorhandene Belege per E-Mail weiter; der Versand laeuft ueber die Mail-Einstellungen der Firma. */
+export interface ReceiptTargetPlugin extends PluginBase {
+  kind: "TARGET";
+  /** Empfaengeradresse aus der Konfiguration; sie wird nie angezeigt oder protokolliert. */
+  recipient(config: PluginConfig): string;
+  /** Belegstatus, ab dem weitergegeben wird. */
+  statuses(config: PluginConfig): readonly string[];
+  /** Nur Belege dieses Eingangskanals (null = alle). */
+  channel(config: PluginConfig): string | null;
+  /** Datei im Format des Empfaengers; `null`, wenn er dieses Format nicht annimmt. */
+  convert(file: ForwardFile): Uint8Array | null;
+}
+
+export type Plugin = ReceiptSourcePlugin | ReceiptTargetPlugin;

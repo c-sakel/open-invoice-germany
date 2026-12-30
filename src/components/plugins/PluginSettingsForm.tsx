@@ -27,7 +27,7 @@ export interface PluginFieldView {
 }
 
 /** Zugangsdaten, Anmeldung und Schalter eines Plugins. Geheimnisse werden nie vorbefüllt und nie zurückgegeben. */
-export function PluginSettingsForm({ initial, fields }: { initial: PluginClientView; fields: PluginFieldView[] }) {
+export function PluginSettingsForm({ initial, fields, sinceLabel, sinceHelp }: { initial: PluginClientView; fields: PluginFieldView[]; sinceLabel: string; sinceHelp: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [values, setValues] = useState<Record<string, string>>(initial.values);
@@ -35,6 +35,8 @@ export function PluginSettingsForm({ initial, fields }: { initial: PluginClientV
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const view = initial;
+  const source = view.kind === "SOURCE";
+  const noun = source ? "Der Abruf" : "Die Weiterleitung";
   const secretKeys = fields.filter((f) => f.type === "secret").map((f) => f.key);
 
   function run<T>(fn: () => Promise<{ ok: true; data: T } | { ok: false; error: string }>, done: (data: T) => string | null) {
@@ -64,7 +66,7 @@ export function PluginSettingsForm({ initial, fields }: { initial: PluginClientV
       () => setPluginEnabledAction(view.id, enabled),
       (v) => {
         setFetchSince(v.fetchSince ?? "");
-        return enabled ? "Der Abruf ist eingeschaltet." : "Der Abruf ist ausgeschaltet.";
+        return `${noun} ist ${enabled ? "eingeschaltet" : "ausgeschaltet"}.`;
       },
     );
   }
@@ -74,14 +76,18 @@ export function PluginSettingsForm({ initial, fields }: { initial: PluginClientV
       <section aria-label="Status" className="max-w-3xl space-y-2 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
         <h2 className="font-semibold text-ink">Status</h2>
         <p role="status" className={`rounded-md border p-3 font-medium ${view.enabled ? "border-ledger/30 bg-ledger/10 text-ledger" : "border-rule bg-paper text-ink-soft"}`}>
-          {view.enabled ? "Der Abruf ist eingeschaltet." : "Der Abruf ist ausgeschaltet."}
+          {`${noun} ist ${view.enabled ? "eingeschaltet" : "ausgeschaltet"}.`}
         </p>
         <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-[max-content_1fr]">
-          <dt className="text-ink-muted">Konto</dt>
-          <dd>{view.connected ? "verbunden" : "nicht verbunden"}</dd>
-          <dt className="text-ink-muted">Letzter Abruf</dt>
+          {source ? (
+            <>
+              <dt className="text-ink-muted">Konto</dt>
+              <dd>{view.connected ? "verbunden" : "nicht verbunden"}</dd>
+            </>
+          ) : null}
+          <dt className="text-ink-muted">Letzter Lauf</dt>
           <dd className="min-w-0 [overflow-wrap:anywhere]">
-            {view.lastRunAt === null ? "noch nicht erfolgt" : `${formatReceivedAt(view.lastRunAt)}: ${view.lastRunError === null ? `${view.lastRunFetched} neue Beleg(e)` : pluginErrorText(view.lastRunError)}`}
+            {view.lastRunAt === null ? "noch nicht erfolgt" : `${formatReceivedAt(view.lastRunAt)}: ${view.lastRunError === null ? `${view.lastRunFetched} ${source ? "neue Beleg(e)" : "Beleg(e) gesendet"}` : pluginErrorText(view.lastRunError)}`}
           </dd>
         </dl>
       </section>
@@ -128,9 +134,9 @@ export function PluginSettingsForm({ initial, fields }: { initial: PluginClientV
             );
           })}
           <label className="flex min-w-0 flex-col gap-1 text-sm">
-            <span className="font-medium text-ink-soft">Belege ab</span>
+            <span className="font-medium text-ink-soft">{sinceLabel}</span>
             <input className={`${inputCls} w-full min-w-0`} type="date" value={fetchSince} onChange={(e) => setFetchSince(e.target.value)} />
-            <span className="text-xs text-ink-muted">Leer: ab dem Tag des Einschaltens. Bei einem früheren Datum können Belege kommen, die du schon anderswo gebucht oder weitergeleitet hast.</span>
+            <span className="text-xs text-ink-muted">{sinceHelp}</span>
           </label>
         </div>
         <Button type="submit" variant="primary" disabled={pending}>
@@ -139,30 +145,32 @@ export function PluginSettingsForm({ initial, fields }: { initial: PluginClientV
       </form>
 
       <section className="max-w-3xl space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
-        <h2 className="font-semibold text-ink">Verbinden, einschalten, abrufen</h2>
-        <p className="text-xs text-ink-muted">Ändern sich die Zugangsdaten, muss das Konto neu verbunden werden.</p>
+        <h2 className="font-semibold text-ink">{source ? "Verbinden, einschalten, abrufen" : "Einschalten, weiterleiten"}</h2>
+        <p className="text-xs text-ink-muted">{source ? "Ändern sich die Zugangsdaten, muss das Konto neu verbunden werden." : "Ändert sich die Adresse, muss die Weiterleitung neu eingeschaltet werden."}</p>
         <div className="flex flex-wrap gap-2">
           {view.registerLabel ? (
             <Button type="button" variant="secondary" disabled={pending || !view.configured} onClick={() => run(() => registerPluginAction(view.id), () => "Die Anwendung ist registriert.")}>
               {view.registered ? `${view.registerLabel} (erledigt)` : view.registerLabel}
             </Button>
           ) : null}
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={pending || !view.configured}
-            onClick={() =>
-              run(
-                () => connectPluginAction(view.id),
-                (d) => {
-                  window.location.assign(d.url);
-                  return null;
-                },
-              )
-            }
-          >
-            {view.connected ? "Neu verbinden" : "Mit Konto verbinden"}
-          </Button>
+          {source ? (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={pending || !view.configured}
+              onClick={() =>
+                run(
+                  () => connectPluginAction(view.id),
+                  (d) => {
+                    window.location.assign(d.url);
+                    return null;
+                  },
+                )
+              }
+            >
+              {view.connected ? "Neu verbinden" : "Mit Konto verbinden"}
+            </Button>
+          ) : null}
           {view.enabled ? (
             <Button type="button" variant="secondary" disabled={pending} onClick={() => toggle(false)}>
               Ausschalten
@@ -173,9 +181,9 @@ export function PluginSettingsForm({ initial, fields }: { initial: PluginClientV
             </Button>
           )}
           <Button type="button" variant="secondary" disabled={pending || !view.enabled} onClick={() => run(() => fetchPluginNowAction(view.id), (text) => text)}>
-            Jetzt abrufen
+            {source ? "Jetzt abrufen" : "Jetzt weiterleiten"}
           </Button>
-          {view.connected ? (
+          {source && view.connected ? (
             <Button type="button" variant="secondary" disabled={pending} onClick={() => run(() => disconnectPluginAction(view.id), () => "Die Verbindung ist getrennt.")}>
               Trennen
             </Button>

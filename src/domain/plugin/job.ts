@@ -1,9 +1,12 @@
-/** Scheduler-Job `plugins`: ruft faellige Belegquellen aller Firmen nacheinander ab. Summary nur mit Zahlen. */
+/** Scheduler-Job `plugins`: ruft faellige Belegquellen aller Firmen ab und gibt danach Belege an Ziele weiter. Summary nur mit Zahlen. */
 import { dbInternal } from "@/lib/db";
-import { findReceiptSource } from "@/lib/plugin/registry";
+import type { MailProvider } from "@/lib/mail/provider";
+import { PLUGINS } from "@/lib/plugin/registry";
 import type { PluginTransport } from "@/lib/plugin/types";
 import { withJobLock } from "@/domain/scheduler/lock";
+import { forwardForOrg } from "./forward";
 import { fetchPluginForOrg, type PluginRunResult } from "./run";
+import { requirePlugin } from "./store";
 import { RETRY_AFTER_ERROR_MS } from "./limits";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -17,33 +20,47 @@ export function isPluginDue(c: { lastRunAt: Date | null; lastRunOk: boolean | nu
   return age >= pollHours * HOUR_MS;
 }
 
-export async function runPluginsJob(now: Date, transport?: PluginTransport): Promise<{ sources: number; received: number; failed: number; errors: number }> {
-  const summary = { sources: 0, received: 0, failed: 0, errors: 0 };
-  // Ohne Anmeldung gibt es nichts abzurufen; die abgelaufene Anmeldung hat der letzte Lauf gemeldet.
-  const rows = await dbInternal.pluginConnection.findMany({
-    where: { enabled: true, tokenEnc: { not: null } },
-    select: { orgId: true, pluginId: true, lastRunAt: true, lastRunOk: true, syncedUntil: true },
-    orderBy: [{ orgId: "asc" }, { pluginId: "asc" }],
-  });
-  for (const row of rows) {
-    const plugin = findReceiptSource(row.pluginId);
-    if (!plugin || !isPluginDue(row, plugin.pollHours, now)) continue;
-    summary.sources += 1;
-    try {
-      const r = await fetchPluginForOrg(row.orgId, row.pluginId, now, transport);
-      summary.received += r.received;
-      summary.failed += r.failed;
-      if (r.error !== null) summary.errors += 1;
-    } catch (e) {
-      summary.errors += 1;
-      console.error("Belegquelle: Abruf fehlgeschlagen", row.pluginId, e instanceof Error ? e.name : "unbekannt");
+/** Nur fuer Tests: Attrappen statt Netz. */
+export interface PluginRunDeps {
+  transport?: PluginTransport;
+  mail?: MailProvider;
+}
+
+function runOne(orgId: string, pluginId: string, now: Date, deps: PluginRunDeps, manual: boolean): Promise<PluginRunResult> {
+  const plugin = requirePlugin(pluginId);
+  return plugin.kind === "SOURCE" ? fetchPluginForOrg(orgId, pluginId, now, deps.transport, manual) : forwardForOrg(orgId, plugin, now, deps.mail, manual);
+}
+
+export async function runPluginsJob(now: Date, deps: PluginRunDeps = {}): Promise<{ plugins: number; received: number; forwarded: number; failed: number; errors: number }> {
+  const summary = { plugins: 0, received: 0, forwarded: 0, failed: 0, errors: 0 };
+  // Reihenfolge der Registrierung: Quellen vor Zielen.
+  for (const plugin of PLUGINS) {
+    const rows = await dbInternal.pluginConnection.findMany({
+      // Ohne Anmeldung hat eine Quelle nichts abzurufen; die abgelaufene Anmeldung hat der letzte Lauf gemeldet.
+      where: { pluginId: plugin.id, enabled: true, ...(plugin.kind === "SOURCE" ? { tokenEnc: { not: null } } : {}) },
+      select: { orgId: true, lastRunAt: true, lastRunOk: true, syncedUntil: true },
+      orderBy: { orgId: "asc" },
+    });
+    for (const row of rows) {
+      // Ziele pruefen bei jedem Lauf des Schedulers auf neue Belege (nur Datenbank).
+      if (!isPluginDue(row, plugin.kind === "SOURCE" ? plugin.pollHours : 0, now)) continue;
+      summary.plugins += 1;
+      try {
+        const r = await runOne(row.orgId, plugin.id, now, deps, false);
+        summary[plugin.kind === "SOURCE" ? "received" : "forwarded"] += r.received;
+        summary.failed += r.failed;
+        if (r.error !== null) summary.errors += 1;
+      } catch (e) {
+        summary.errors += 1;
+        console.error("Plugin: Lauf fehlgeschlagen", plugin.id, e instanceof Error ? e.name : "unbekannt");
+      }
     }
   }
   return summary;
 }
 
-/** „Jetzt abrufen“ fuer eine Quelle der eigenen Firma, unter derselben Sperre wie der Job. */
-export async function runPluginNow(orgId: string, pluginId: string, now: Date = new Date(), transport?: PluginTransport): Promise<{ locked: true } | { locked: false; result: PluginRunResult }> {
-  const r = await withJobLock("plugins", "MANUAL", now, async () => ({ ...(await fetchPluginForOrg(orgId, pluginId, now, transport, true)) }));
+/** „Jetzt abrufen“ bzw. „Jetzt weiterleiten“ fuer die eigene Firma, unter derselben Sperre wie der Job. */
+export async function runPluginNow(orgId: string, pluginId: string, now: Date = new Date(), deps: PluginRunDeps = {}): Promise<{ locked: true } | { locked: false; result: PluginRunResult }> {
+  const r = await withJobLock("plugins", "MANUAL", now, async () => ({ ...(await runOne(orgId, pluginId, now, deps, true)) }));
   return r.locked ? { locked: true } : { locked: false, result: r.value };
 }

@@ -3,12 +3,19 @@ import { z } from "zod";
 import { dbInternal } from "@/lib/db";
 import { decryptSecret, encryptSecret, PLUGIN_SECRET_PURPOSE } from "@/lib/crypto/secrets";
 import { NotFoundError } from "@/domain/errors";
-import { findReceiptSource } from "@/lib/plugin/registry";
-import { PluginError, type PluginConfig, type PluginTokens, type ReceiptSourcePlugin } from "@/lib/plugin/types";
+import { findPlugin } from "@/lib/plugin/registry";
+import { PluginError, type Plugin, type PluginConfig, type PluginTokens, type ReceiptSourcePlugin } from "@/lib/plugin/types";
 
-export function requirePlugin(id: string): ReceiptSourcePlugin {
-  const plugin = findReceiptSource(id);
+export function requirePlugin(id: string): Plugin {
+  const plugin = findPlugin(id);
   if (!plugin) throw new NotFoundError("Plugin nicht gefunden.");
+  return plugin;
+}
+
+/** Nur Plugins, die Belege abholen (Anmeldung, Registrierung, Abruf). */
+export function requireSource(id: string): ReceiptSourcePlugin {
+  const plugin = requirePlugin(id);
+  if (plugin.kind !== "SOURCE") throw new NotFoundError("Plugin nicht gefunden.");
   return plugin;
 }
 
@@ -44,7 +51,7 @@ export function writeSecrets(values: Record<string, string>): string | null {
 }
 
 /** Alle Feldwerte samt Vorgaben; wirft NOT_CONFIGURED, wenn ein Pflichtfeld fehlt. */
-export function requireConfig(plugin: ReceiptSourcePlugin, row: ConnectionRow | null): PluginConfig {
+export function requireConfig(plugin: Plugin, row: ConnectionRow | null): PluginConfig {
   const values: Record<string, string> = row ? { ...parseRecord(row.configJson), ...readSecrets(row.secretsEnc) } : {};
   for (const f of plugin.fields) {
     if (!values[f.key] && f.defaultValue !== undefined) values[f.key] = f.defaultValue;

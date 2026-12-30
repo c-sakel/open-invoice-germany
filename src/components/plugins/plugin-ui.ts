@@ -26,20 +26,26 @@ const TEXTS: Record<PluginErrorCode, string> = {
   BUSY: "Die Belegannahme ist gerade ausgelastet. Der nächste Lauf macht weiter.",
   FILE_REJECTED: "Die Datei wurde nicht angenommen.",
   FETCH_SINCE_INVALID: "Der Abrufbeginn darf nicht in der Zukunft und höchstens drei Jahre zurück liegen.",
+  MAIL_NOT_CONFIGURED: "Bitte zuerst unter Einstellungen → E-Mail den Mailversand einrichten.",
+  MAIL_NOT_SENT: "Der Mailserver hat die E-Mail nicht angenommen.",
+  MAIL_UNCLEAR: "Der Ausgang ist unklar. Bitte in DATEV nachsehen und den Beleg bei Bedarf selbst hochladen.",
+  FORMAT_NOT_ACCEPTED: "Dieses Format nimmt der Empfänger per E-Mail nicht an. Bitte dort selbst hochladen.",
+  FILE_UNREADABLE: "Die Datei konnte nicht gelesen werden.",
 };
 
 export function pluginErrorText(code: string | null): string {
   return code !== null && Object.hasOwn(TEXTS, code) ? TEXTS[code as PluginErrorCode] : GENERIC_PLUGIN_ERROR;
 }
 
-const DOCUMENT_STATUS: Record<string, string> = { RECEIVED: "Übernommen", DUPLICATE: "Schon vorhanden", FAILED: "Fehlgeschlagen" };
+const DOCUMENT_STATUS: Record<string, string> = { RECEIVED: "Übernommen", DUPLICATE: "Schon vorhanden", FAILED: "Fehlgeschlagen", SENDING: "Wird gesendet", SENT: "Weitergeleitet", SKIPPED: "Nicht weitergeleitet", UNCLEAR: "Unklar" };
 export function documentStatusLabel(status: string): string {
   return DOCUMENT_STATUS[status] ?? status;
 }
 
-export function runResultText(r: { received: number; duplicates: number; failed: number; more: boolean }): string {
-  const parts = [`${r.received} neue Beleg(e)`];
+export function runResultText(kind: "SOURCE" | "TARGET", r: { received: number; duplicates: number; failed: number; more: boolean }): string {
+  const source = kind === "SOURCE";
+  const parts = [`${r.received} ${source ? "neue Beleg(e)" : "Beleg(e) gesendet"}`];
   if (r.duplicates > 0) parts.push(`${r.duplicates} schon vorhanden`);
-  if (r.failed > 0) parts.push(`${r.failed} fehlgeschlagen`);
-  return `Abruf abgeschlossen: ${parts.join(", ")}.${r.more ? " Es stehen weitere Belege aus, der nächste Lauf macht weiter." : ""}`;
+  if (r.failed > 0) parts.push(`${r.failed} ${source ? "fehlgeschlagen" : "nicht weitergeleitet"}`);
+  return `${source ? "Abruf" : "Weiterleitung"} abgeschlossen: ${parts.join(", ")}.${r.more ? " Es stehen weitere Belege aus, der nächste Lauf macht weiter." : ""}`;
 }

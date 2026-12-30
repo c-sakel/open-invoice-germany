@@ -232,7 +232,7 @@ describe("Abruf", () => {
     expect(tesla.count("/invoice/f1")).toBe(5);
     // Von Hand geht es weiter.
     tesla.invoices[0]!.pdf = pdf("f1");
-    expect(await runPluginNow(orgId, ID, later(10), tesla.transport)).toMatchObject({ locked: false, result: { received: 1, failed: 0 } });
+    expect(await runPluginNow(orgId, ID, later(10), { transport: tesla.transport })).toMatchObject({ locked: false, result: { received: 1, failed: 0 } });
     expect(await dbInternal.notification.count({ where: { orgId, type: "PLUGIN_ERROR" } })).toBe(1);
   });
 
@@ -272,7 +272,7 @@ describe("Abruf", () => {
   it("ausgeschaltet: keine Anfrage; Fehler des Anbieters erscheint als fester Text", async () => {
     const { orgId, tesla } = await ready("Aus");
     tesla.listStatus = 429;
-    expect(await fetchPluginNowCore(orgId, ID, tesla.transport)).toMatchObject({ ok: false, error: expect.stringContaining("keine weiteren Anfragen") });
+    expect(await fetchPluginNowCore(orgId, ID, { transport: tesla.transport })).toMatchObject({ ok: false, error: expect.stringContaining("keine weiteren Anfragen") });
     await setPluginEnabled(orgId, ID, false, "tester", NOW);
     const before = tesla.seen.length;
     expect(await fetchPluginForOrg(orgId, ID, NOW, tesla.transport)).toMatchObject({ error: "DISABLED" });
@@ -294,14 +294,14 @@ describe("Job", () => {
   it("laeuft nur bei Faelligkeit; „Jetzt abrufen“ nutzt dieselbe Sperre", async () => {
     const { orgId, tesla } = await ready("Job");
     tesla.invoices = [{ id: "j1", pdf: pdf("j1") }];
-    expect(await runPluginsJob(NOW, tesla.transport)).toEqual({ sources: 1, received: 1, failed: 0, errors: 0 });
-    expect(await runPluginsJob(later(30), tesla.transport)).toMatchObject({ sources: 0 });
+    expect(await runPluginsJob(NOW, { transport: tesla.transport })).toEqual({ plugins: 1, received: 1, forwarded: 0, failed: 0, errors: 0 });
+    expect(await runPluginsJob(later(30), { transport: tesla.transport })).toMatchObject({ plugins: 0 });
     await dbInternal.schedulerLock.create({ data: { job: "plugins", runId: "fremd-lauf", lockedAt: new Date() } });
     try {
-      expect(await runPluginNow(orgId, ID, new Date(), tesla.transport)).toEqual({ locked: true });
+      expect(await runPluginNow(orgId, ID, new Date(), { transport: tesla.transport })).toEqual({ locked: true });
     } finally {
       await dbInternal.schedulerLock.deleteMany({ where: { job: "plugins" } });
     }
-    expect(await runPluginNow(orgId, ID, later(31), tesla.transport)).toMatchObject({ locked: false, result: { received: 0, error: null } });
+    expect(await runPluginNow(orgId, ID, later(31), { transport: tesla.transport })).toMatchObject({ locked: false, result: { received: 0, error: null } });
   });
 });

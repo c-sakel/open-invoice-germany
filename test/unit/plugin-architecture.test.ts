@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { RECEIPT_SOURCES } from "@/lib/plugin/registry";
+import { PLUGINS } from "@/lib/plugin/registry";
 
 const ROOT = path.resolve(__dirname, "../..");
 function walk(dir: string): string[] {
@@ -35,10 +35,10 @@ describe("Architektur der Plugins", () => {
     expect(users.filter((f) => !f.startsWith("src/domain/plugin/") && f !== "src/lib/crypto/secrets.ts")).toEqual([]);
   });
   it("Kennungen sind eindeutig, Rechnernamen fest", () => {
-    expect(new Set(RECEIPT_SOURCES.map((p) => p.id)).size).toBe(RECEIPT_SOURCES.length);
-    for (const p of RECEIPT_SOURCES) {
+    expect(new Set(PLUGINS.map((p) => p.id)).size).toBe(PLUGINS.length);
+    for (const p of PLUGINS) {
       expect(p.id).toMatch(/^[a-z0-9-]{1,60}$/);
-      expect([...p.allowedHosts].every((h) => /^[a-z0-9.-]+\.[a-z]+$/.test(h))).toBe(true);
+      if (p.kind === "SOURCE") expect([...p.allowedHosts].every((h) => /^[a-z0-9.-]+\.[a-z]+$/.test(h))).toBe(true);
       for (const k of p.credentialKeys) expect(p.fields.map((f) => f.key)).toContain(k);
     }
   });

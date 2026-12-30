@@ -1,13 +1,14 @@
 /**
- * Einstellungen der Belegquellen je Firma: Felder speichern, ein- und ausschalten, trennen. Geheimnisse werden nur
+ * Einstellungen der Plugins je Firma: Felder speichern, ein- und ausschalten, trennen. Geheimnisse werden nur
  * verschluesselt abgelegt und nie ausgegeben; Fehler des Anbieters stehen nur als fester Code in der Datenbank.
  */
 import { ZodError } from "zod";
 import { dbInternal } from "@/lib/db";
 import { berlinCalendarDay } from "@/lib/berlin-time";
+import { describeMailSettings } from "@/domain/email/settings";
 import { logActivity } from "@/domain/activity/log";
-import { RECEIPT_SOURCES } from "@/lib/plugin/registry";
-import { PluginError, type PluginField, type ReceiptSourcePlugin } from "@/lib/plugin/types";
+import { PLUGINS } from "@/lib/plugin/registry";
+import { PluginError, type Plugin, type PluginField } from "@/lib/plugin/types";
 import { pluginSettingsInputSchema } from "@/schemas/plugin";
 import { findConnection, parseRecord, readSecrets, requireConfig, requirePlugin, writeSecrets, type ConnectionRow } from "./store";
 import { MAX_FETCH_SINCE_DAYS } from "./limits";
@@ -16,6 +17,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface PluginView {
   id: string;
+  kind: Plugin["kind"];
   name: string;
   summary: string;
   enabled: boolean;
@@ -34,7 +36,7 @@ export interface PluginView {
   lastRunFetched: number;
 }
 
-function toView(plugin: ReceiptSourcePlugin, row: ConnectionRow | null): PluginView {
+function toView(plugin: Plugin, row: ConnectionRow | null): PluginView {
   let configured = false;
   let storedSecrets: string[] = [];
   let secretError: string | null = null;
@@ -51,13 +53,15 @@ function toView(plugin: ReceiptSourcePlugin, row: ConnectionRow | null): PluginV
   for (const f of plugin.fields) if (f.type !== "secret") values[f.key] = stored[f.key] ?? f.defaultValue ?? "";
   return {
     id: plugin.id,
+    kind: plugin.kind,
     name: plugin.name,
     summary: plugin.summary,
     enabled: row?.enabled ?? false,
     configured,
-    connected: row?.tokenEnc != null,
-    registered: plugin.register === undefined || row?.setupDoneAt != null,
-    registerLabel: plugin.register?.label ?? null,
+    // Ein Ziel braucht keine Anmeldung beim Anbieter.
+    connected: plugin.kind === "TARGET" ? configured : row?.tokenEnc != null,
+    registered: plugin.kind === "TARGET" || plugin.register === undefined || row?.setupDoneAt != null,
+    registerLabel: plugin.kind === "SOURCE" ? (plugin.register?.label ?? null) : null,
     values,
     storedSecrets,
     fetchSince: row?.fetchSince?.toISOString().slice(0, 10) ?? null,
@@ -70,7 +74,7 @@ function toView(plugin: ReceiptSourcePlugin, row: ConnectionRow | null): PluginV
 
 export async function listPlugins(orgId: string): Promise<PluginView[]> {
   const rows = await dbInternal.pluginConnection.findMany({ where: { orgId } });
-  return RECEIPT_SOURCES.map((p) => toView(p, rows.find((r) => r.pluginId === p.id) ?? null));
+  return PLUGINS.map((p) => toView(p, rows.find((r) => r.pluginId === p.id) ?? null));
 }
 
 export async function getPlugin(orgId: string, pluginId: string): Promise<PluginView> {
@@ -153,7 +157,8 @@ export async function setPluginEnabled(orgId: string, pluginId: string, enabled:
   }
   if (enabled) {
     requireConfig(plugin, row);
-    if (row.tokenEnc === null) throw new PluginError("NOT_CONNECTED");
+    if (plugin.kind === "SOURCE" && row.tokenEnc === null) throw new PluginError("NOT_CONNECTED");
+    if (plugin.kind === "TARGET" && (await describeMailSettings(orgId)) === null) throw new PluginError("MAIL_NOT_CONFIGURED");
   }
   // Ohne Angabe beginnt der Abruf am Tag des Einschaltens: aeltere Belege koennen schon anderswo erfasst sein.
   const since = enabled && row.fetchSince === null ? { fetchSince: berlinCalendarDay(now) } : {};

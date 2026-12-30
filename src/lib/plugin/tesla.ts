@@ -116,6 +116,7 @@ export function parseChargingHistory(body: unknown): { documents: SourceDocument
 const authHeader = (session: PluginSession) => ({ authorization: `Bearer ${session.accessToken}` });
 
 export const teslaPlugin: ReceiptSourcePlugin = {
+  kind: "SOURCE",
   id: "tesla-supercharger",
   name: "Tesla Supercharger",
   summary: "Holt die Rechnungen für das Laden am Supercharger aus deinem Tesla-Konto. Abos (Premium-Konnektivität, FSD) sind nicht enthalten.",
@@ -127,6 +128,8 @@ export const teslaPlugin: ReceiptSourcePlugin = {
     { key: "vin", label: "Fahrgestellnummer (optional)", type: "text", required: false, maxLength: 17, pattern: /^[A-HJ-NPR-Z0-9]{17}$/, help: "Nur Ladevorgänge dieses Fahrzeugs. Leer: alle Fahrzeuge des Kontos." },
   ],
   credentialKeys: ["clientId", "clientSecret", "region"],
+  sinceLabel: "Belege ab",
+  sinceHelp: "Leer: ab dem Tag des Einschaltens. Bei einem früheren Datum können Belege kommen, die du schon anderswo gebucht oder weitergeleitet hast.",
   setupSteps: [
     "Unter developer.tesla.com mit deinem Tesla-Konto anmelden und eine Anwendung anlegen.",
     "Als „Allowed Origin“ {origin} und als „Allowed Redirect URI“ {redirectUri} eintragen.",

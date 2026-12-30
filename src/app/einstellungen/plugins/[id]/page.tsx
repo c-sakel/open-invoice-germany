@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getActiveOrg } from "@/lib/org";
 import { SettingsTabs } from "@/components/SettingsTabs";
-import { findReceiptSource } from "@/lib/plugin/registry";
+import { findPlugin } from "@/lib/plugin/registry";
 import { getPlugin, listPluginDocuments } from "@/domain/plugin/settings";
 import { PLUGIN_CALLBACK_PATH, pluginOrigin } from "@/domain/plugin/connect";
 import { formatReceivedAt } from "@/components/incoming/incoming-ui";
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 export default async function PluginPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ verbunden?: string | string[]; fehler?: string | string[] }> }) {
   const { id } = await params;
-  const plugin = findReceiptSource(id);
+  const plugin = findPlugin(id);
   if (!plugin) notFound();
   const query = await searchParams;
   const org = await getActiveOrg();
@@ -42,7 +42,7 @@ export default async function PluginPage({ params, searchParams }: { params: Pro
           Das Konto ist verbunden. Der Abruf kann jetzt eingeschaltet werden.
         </p>
       ) : null}
-      {origin === null ? (
+      {origin === null && plugin.kind === "SOURCE" ? (
         <p role="alert" className="max-w-3xl rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-ink">
           {pluginErrorText("BASE_URL_MISSING")}
         </p>
@@ -58,11 +58,11 @@ export default async function PluginPage({ params, searchParams }: { params: Pro
           Dokumentation des Anbieters
         </a>
       </section>
-      <PluginSettingsForm initial={toPluginClientView(view)} fields={fields} />
+      <PluginSettingsForm initial={toPluginClientView(view)} fields={fields} sinceLabel={plugin.sinceLabel} sinceHelp={plugin.sinceHelp} />
       <section className="max-w-3xl space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
-        <h2 className="font-semibold text-ink">Abgerufene Belege</h2>
+        <h2 className="font-semibold text-ink">{plugin.kind === "SOURCE" ? "Abgerufene Belege" : "Weitergeleitete Belege"}</h2>
         {documents.length === 0 ? (
-          <p className="text-ink-muted">Noch keine Belege abgerufen.</p>
+          <p className="text-ink-muted">Noch keine Belege.</p>
         ) : (
           <ul className="divide-y divide-rule">
             {documents.map((d) => (

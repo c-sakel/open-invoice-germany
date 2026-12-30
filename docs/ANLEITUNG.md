@@ -378,6 +378,15 @@ Plugins holen Rechnungen über die offizielle Schnittstelle eines Anbieters ab u
 4. **Verbinden:** „Mit Konto verbinden“ führt zur Anmeldung bei Tesla und zurück. Dein Tesla-Passwort sieht die Anwendung nie.
 5. **Einschalten:** „Belege ab“ legt fest, ab welchem Tag abgerufen wird. Ohne Angabe beginnt der Abruf am Tag des Einschaltens. Der Abruf läuft danach alle sechs Stunden oder mit „Jetzt abrufen“, höchstens 20 Belege je Lauf.
 
+**DATEV Upload Mail** (Belege an die Kanzlei weiterleiten):
+
+1. Richte in DATEV Unternehmen online die Upload-Mail-Adresse ein und trage dort die Absenderadresse aus Einstellungen → E-Mail als erlaubten Absender ein.
+2. Trage die Adresse unter Einstellungen → Plugins → DATEV Upload Mail ein. Sie wird verschlüsselt gespeichert und nie wieder angezeigt.
+3. Wähle, wann weitergeleitet wird (nach der Freigabe, nach der Prüfung oder sofort) und ob alle oder nur von Plugins abgerufene Belege gehen. Leitet schon ein anderes Programm Belege weiter, vermeidest du so doppelte.
+4. Einschalten. Jeder Beleg geht einzeln und genau einmal hinaus; der Verlauf des Belegs und die Liste auf der Plugin-Seite zeigen den Versand.
+
+Steht ein Beleg auf „Unklar“, hat der Mailserver den Empfang nicht bestätigt. Sieh dann in DATEV nach und lade ihn bei Bedarf selbst hoch; er wird nie automatisch ein zweites Mal gesendet.
+
 Schlägt ein Beleg fünfmal fehl, versucht der automatische Abruf ihn nicht mehr; „Jetzt abrufen“ versucht ihn erneut. Grenzen: siehe `docs/LIMITATIONEN.md`.
 
 ## 2d. Konten automatisch abrufen (`Einstellungen → Kontoabruf`)

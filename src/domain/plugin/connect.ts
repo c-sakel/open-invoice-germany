@@ -8,7 +8,7 @@ import { appBaseUrlFromEnv } from "@/lib/http/base-url";
 import { logActivity } from "@/domain/activity/log";
 import { createPluginTransport } from "@/lib/plugin/transport";
 import { PluginError, type PluginTransport } from "@/lib/plugin/types";
-import { findConnection, requireConfig, requirePlugin, writeTokens } from "./store";
+import { findConnection, requireConfig, requireSource, writeTokens } from "./store";
 import { OAUTH_STATE_TTL_MS } from "./limits";
 
 export const PLUGIN_CALLBACK_PATH = "/api/plugins/oauth/callback";
@@ -34,7 +34,7 @@ function requireOrigin(): string {
 const hashState = (state: string) => createHash("sha256").update(state).digest("hex");
 
 export async function startPluginConnect(orgId: string, pluginId: string, now: Date = new Date()): Promise<{ url: string }> {
-  const plugin = requirePlugin(pluginId);
+  const plugin = requireSource(pluginId);
   const row = await findConnection(orgId, pluginId);
   const config = requireConfig(plugin, row);
   const redirectUri = `${requireOrigin()}${PLUGIN_CALLBACK_PATH}`;
@@ -64,7 +64,7 @@ export async function finishPluginConnect(
   try {
     if (row.oauthStateExpiresAt === null || row.oauthStateExpiresAt.getTime() < now.getTime()) throw new PluginError("STATE_INVALID");
     if (!input.code || input.code.length > 4000) throw new PluginError("AUTH_REJECTED");
-    const plugin = requirePlugin(row.pluginId);
+    const plugin = requireSource(row.pluginId);
     const config = requireConfig(plugin, row);
     const redirectUri = `${requireOrigin()}${PLUGIN_CALLBACK_PATH}`;
     const tokens = await plugin.oauth.exchangeCode({ config, now, transport: transport ?? createPluginTransport(plugin.allowedHosts) }, input.code, redirectUri);
@@ -87,7 +87,7 @@ export async function finishPluginConnect(
  * nur der oeffentliche Teil gespeichert; der private wird verworfen, signierte Befehle sind damit unmoeglich.
  */
 export async function registerPlugin(orgId: string, pluginId: string, actor: string, now: Date = new Date(), transport?: PluginTransport): Promise<void> {
-  const plugin = requirePlugin(pluginId);
+  const plugin = requireSource(pluginId);
   if (!plugin.register) return;
   const row = await findConnection(orgId, pluginId);
   const config = requireConfig(plugin, row);
