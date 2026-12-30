@@ -78,6 +78,19 @@ describe("Phase 6 — SchedulerLock (Fix Runde 1, atomarer Erwerb via Unique-Con
     expect(remainingLock).toBeNull(); // im finally freigegeben.
   });
 
+  it("(a2) Sperre einer anderen Instanz: skipped:locked, ohne erneutes Anlegen", async () => {
+    await dbInternal.schedulerLock.create({ data: { job: "dunning", runId: "andere-instanz", lockedAt: new Date() } });
+    const create = vi.spyOn(dbInternal.schedulerLock, "create");
+    try {
+      const [r] = await runScheduledJobs({ jobs: ["dunning"], trigger: "MANUAL", now: new Date("2051-07-01T12:00:00.000Z") });
+      expect(r.summary.skipped).toBe("locked");
+      expect(create).not.toHaveBeenCalled();
+    } finally {
+      create.mockRestore();
+      await dbInternal.schedulerLock.deleteMany({ where: { job: "dunning", runId: "andere-instanz" } });
+    }
+  });
+
   it("(b) Lock aelter als 30 Minuten wird uebernommen", async () => {
     const started = new Date(Date.now() - 31 * 60_000); // 31 Min alt -> stale (Zeit der Sperre ist Wanduhr, nicht `now`)
     const now = new Date("2051-07-02T09:31:00.000Z");

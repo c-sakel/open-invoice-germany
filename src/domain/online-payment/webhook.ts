@@ -170,13 +170,20 @@ async function reportQuietly(orgId: string, title: string, body: string, now: Da
   }
 }
 
+/**
+ * Protokolliert eine verworfene Benachrichtigung einmal je Objekt und Grund. Anbieter wiederholen Benachrichtigungen; der
+ * bekannte Eintrag wird vorher gelesen, sonst steht jede Wiederholung als Fehler im PostgreSQL-Log.
+ */
 async function recordIgnored(orgId: string, provider: string, objectId: string, attemptId: string, code: string, detail: string, now: Date): Promise<void> {
+  const eventId = `${objectId}:${code}`;
   try {
+    const known = await dbInternal.paymentProviderEvent.findUnique({ where: { provider_eventId: { provider, eventId } }, select: { id: true } });
+    if (known) return;
     await dbInternal.paymentProviderEvent.create({
-      data: { orgId, provider, eventId: `${objectId}:${code}`, type: "payment.status", objectId, attemptId, receivedAt: now, result: "IGNORED", detail },
+      data: { orgId, provider, eventId, type: "payment.status", objectId, attemptId, receivedAt: now, result: "IGNORED", detail },
       select: { id: true },
     });
   } catch {
-    // Duplikat (bereits protokolliert) oder Protokollfehler: ohne Folgen fuer die Antwort.
+    // Gleichzeitig protokolliert oder Protokollfehler: ohne Folgen fuer die Antwort.
   }
 }
