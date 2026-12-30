@@ -18,15 +18,52 @@ export interface SystemHealth {
   backup: { lastOkAt: string } | null;
 }
 
-/** Freier Platz des Dateisystems unter `dir`; `ratio` = frei / gesamt (null, wenn nicht ermittelbar). */
-export async function diskSpace(dir: string): Promise<{ freeBytes: number; ratio: number | null } | null> {
+export interface DiskSpace {
+  freeBytes: number;
+  totalBytes: number;
+  /** Frei / gesamt; null, wenn die Gesamtgroesse nicht ermittelbar ist. */
+  ratio: number | null;
+  /** Kennung des Dateisystems: gleiche Werte liegen auf demselben Datentraeger. */
+  device: string;
+}
+
+/** Freier Platz des Dateisystems unter `dir` (null, wenn nicht ermittelbar). */
+export async function diskSpace(dir: string): Promise<DiskSpace | null> {
   try {
-    const s = await fs.statfs(dir);
+    const [s, st] = await Promise.all([fs.statfs(dir), fs.stat(dir)]);
     const total = Number(s.blocks);
-    return { freeBytes: Number(s.bavail) * Number(s.bsize), ratio: total > 0 ? Number(s.bavail) / total : null };
+    const bsize = Number(s.bsize);
+    return { freeBytes: Number(s.bavail) * bsize, totalBytes: total * bsize, ratio: total > 0 ? Number(s.bavail) / total : null, device: String(st.dev) };
   } catch {
     return null;
   }
+}
+
+export interface DirectoryUsage {
+  bytes: number;
+  /** false = Zaehlung bei `maxEntries` abgebrochen, `bytes` ist eine Untergrenze. */
+  complete: boolean;
+}
+
+/** Summe der Dateigroessen unter `dir` (ohne Verknuepfungen zu folgen); null, wenn das Verzeichnis nicht lesbar ist. */
+export async function directoryUsage(dir: string, maxEntries = 100_000): Promise<DirectoryUsage | null> {
+  let bytes = 0;
+  let seen = 0;
+  try {
+    const stack = [dir];
+    for (let current = stack.pop(); current !== undefined; current = stack.pop()) {
+      for await (const entry of await fs.opendir(current)) {
+        if (++seen > maxEntries) return { bytes, complete: false };
+        const abs = path.join(current, entry.name);
+        if (entry.isDirectory()) stack.push(abs);
+        // Eine zwischenzeitlich geloeschte Datei (Zwischenablage) zaehlt nicht.
+        else if (entry.isFile()) bytes += (await fs.stat(abs).catch(() => null))?.size ?? 0;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return { bytes, complete: true };
 }
 
 /** Verzeichnis der Anhaenge (wie `src/lib/attachments/storage.ts`). */

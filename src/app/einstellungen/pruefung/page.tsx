@@ -8,9 +8,9 @@ import { AUDIT_EXPORT_MAX_PENDING } from "@/domain/audit/export";
 import { Card } from "@/components/ui/Card";
 import { DataTable } from "@/components/ui/DataTable";
 import { berlinDateKey } from "@/lib/berlin-time";
-import { archiveRoot } from "@/lib/archive/storage";
-import { attachmentsDir, diskSpace, readBackupStatus } from "@/domain/system/health";
-import { WATCHDOG_BACKUP_MAX_AGE_MS, WATCHDOG_MIN_FREE_RATIO } from "@/domain/system/watchdog";
+import { readBackupStatus } from "@/domain/system/health";
+import { diskAdvice, diskLabel, formatBytes, isDiskLow, ownUsageText } from "@/domain/system/disk";
+import { loadDisks, WATCHDOG_BACKUP_MAX_AGE_MS } from "@/domain/system/watchdog";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +22,7 @@ export default async function PruefungSettingsPage() {
     dbInternal.invoice.count({ where: issued }),
     dbInternal.invoice.count({ where: { ...issued, archivedDocuments: { some: {} } } }),
   ]);
-  const [backup, archiveDisk, attachmentsDisk] = await Promise.all([readBackupStatus(), diskSpace(archiveRoot()), diskSpace(attachmentsDir())]);
+  const [backup, disks] = await Promise.all([readBackupStatus(), loadDisks("always")]);
   const backupAgeMs = backup ? new Date().getTime() - Date.parse(backup.lastOkAt) : null;
   const backupOk = backupAgeMs !== null && backupAgeMs <= WATCHDOG_BACKUP_MAX_AGE_MS;
   const today = berlinDateKey(new Date());
@@ -78,18 +78,21 @@ export default async function PruefungSettingsPage() {
               <span className="text-ink-soft">nicht überwacht (BACKUP_STATUS_FILE nicht gesetzt)</span>
             )}
           </p>
-          {[
-            { label: "Belegarchiv", disk: archiveDisk },
-            { label: "Anhänge", disk: attachmentsDisk },
-          ].map(({ label, disk }) => {
-            const low = disk?.ratio != null && disk.ratio < WATCHDOG_MIN_FREE_RATIO;
+          {disks.length === 0 && <p>Freier Speicherplatz: <span className="text-ink-soft">nicht ermittelbar</span></p>}
+          {disks.map((disk) => {
+            const low = isDiskLow(disk);
             return (
-              <p key={label}>
-                Freier Platz {label}:{" "}
-                <span className={`font-medium ${low ? "text-stamp" : "text-ledger"}`}>
-                  {disk ? `${(disk.freeBytes / 1024 ** 3).toFixed(1)} GB${disk.ratio != null ? ` (${Math.round(disk.ratio * 100)} %)` : ""}${low ? ", knapp" : ""}` : "nicht ermittelbar"}
-                </span>
-              </p>
+              <div key={disk.volumes.join("+")}>
+                <p>
+                  {diskLabel(disk)}:{" "}
+                  <span className={`font-medium ${low ? "text-stamp" : "text-ledger"}`}>
+                    {formatBytes(disk.freeBytes)} von {formatBytes(disk.totalBytes)} frei{low ? ", knapp" : ""}
+                  </span>
+                </p>
+                <p className="text-ink-soft">
+                  {ownUsageText(disk)} {low && diskAdvice(disk)}
+                </p>
+              </div>
             );
           })}
         </div>

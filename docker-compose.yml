@@ -12,10 +12,18 @@
 # davorsetzen (X-Forwarded-Proto weiterreichen, siehe README).
 # (Fuer den Solo-Betrieb ohne Server genuegt SQLite — siehe README, kein Docker noetig.)
 
+# Containerprotokolle begrenzen (Docker schreibt sie sonst unbegrenzt in eine Datei): hoechstens 3 x 10 MB je Dienst.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: oig
       POSTGRES_DB: openinvoice
@@ -35,6 +43,7 @@ services:
     image: ghcr.io/c-sakel/open-invoice-germany:${OIG_VERSION:-1}
     build: .
     restart: unless-stopped
+    logging: *logging
     # Laufende Hintergrundaufgaben (z. B. Versand) duerfen beim Stoppen bis zu 45 s zu Ende laufen.
     stop_grace_period: 60s
     depends_on:

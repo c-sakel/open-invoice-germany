@@ -478,6 +478,7 @@ Im Beleg-Editor wählst du unter „Steuerschema" eine von **acht** Optionen —
 - **Prüfer-Export:** Zeitraum wählen (höchstens 3 Jahre) und das ZIP laden (CSV-Tabellen, `index.xml`, Kettenprüfung, archivierte Belege) — für die Datenträgerüberlassung an die Betriebsprüfung. Nicht in Excel o. Ä. öffnen, sondern an den Prüfer bzw. Steuerberater weitergeben (`liesmich.txt` im ZIP). `index.xml` vorab vom Steuerberater abnehmen lassen.
 - **Belegansicht:** festgeschriebene Rechnungen zeigen „Archiviert am …“; ab dann liefern PDF und XML immer exakt den archivierten Stand.
 - **Datensicherung:** Vorlage und Restore-Test siehe [BETRIEB-VORLAGE.md](BETRIEB-VORLAGE.md); gesichert werden Datenbank, Anhänge, Belegarchiv und `.env`. Das Offsite-Ziel legt der Betreiber fest.
+- **Speicherplatz:** Unter „Sicherung und Speicherplatz“ steht, wie viel auf dem Datenträger frei ist und wie viel davon Anhänge und Belegarchiv belegen (ohne Datenbank). Wird der Platz knapp, kommt eine Benachrichtigung mit denselben Zahlen und einem Rat. Belegt das Programm selbst nur wenig, sind es meist alte Docker-Images: `docker image prune` auf dem Server ausführen. Schwellen und weitere Hinweise: [BETRIEB-VORLAGE.md](BETRIEB-VORLAGE.md), Abschnitt „Speicherplatz“.
 
 ---
 

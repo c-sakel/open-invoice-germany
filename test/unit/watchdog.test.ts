@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { evaluateWatchdog, type WatchdogInput } from "@/domain/system/watchdog";
+import { GB, type DiskState } from "@/domain/system/disk";
 
 const NOW = new Date("2330-05-10T12:00:00.000Z");
 const ago = (h: number, m = 0) => new Date(NOW.getTime() - (h * 60 + m) * 60_000);
@@ -31,9 +32,10 @@ describe("evaluateWatchdog", () => {
     expect(evaluateWatchdog(input({ startedAt: ago(37), backup: { configured: true, lastOkAt: null } }))).toHaveLength(1);
   });
 
-  it("Speicher: 0,149 -> Befund, 0,15 -> nichts, null -> nichts", () => {
-    expect(evaluateWatchdog(input({ disks: [{ volume: "archive", freeRatio: 0.149 }] }))).toEqual([{ kind: "DISK_LOW", volume: "archive", freeRatio: 0.149 }]);
-    expect(evaluateWatchdog(input({ disks: [{ volume: "attachments", freeRatio: 0.15 }] }))).toEqual([]);
-    expect(evaluateWatchdog(input({ disks: [{ volume: "attachments", freeRatio: null }] }))).toEqual([]);
+  it("Speicher: knapper Datentraeger -> Befund mit seinen Angaben, sonst nichts", () => {
+    const disk = (freeBytes: number): DiskState => ({ volumes: ["archive", "attachments"], freeBytes, totalBytes: 8 * GB, ownBytes: null, ownComplete: true });
+    expect(evaluateWatchdog(input({ disks: [disk(GB)] }))).toEqual([{ kind: "DISK_LOW", disk: disk(GB) }]);
+    expect(evaluateWatchdog(input({ disks: [disk(2 * GB)] }))).toEqual([]);
+    expect(evaluateWatchdog(input({ disks: [] }))).toEqual([]);
   });
 });

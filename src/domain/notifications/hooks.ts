@@ -20,6 +20,7 @@ import { checkKuNotifications } from "@/domain/reporting/ku-notify";
 import { createNotification } from "@/domain/notifications/create";
 import { berlinDateKey } from "@/lib/berlin-time";
 import type { WatchdogFinding } from "@/domain/system/watchdog";
+import { diskLowMessage } from "@/domain/system/disk";
 import { isMandatoryNotificationType, loadNotificationSettings, type NotificationType } from "@/domain/notifications/settings";
 
 async function safeNotify(orgId: string, type: NotificationType, fn: () => Promise<unknown>): Promise<void> {
@@ -376,7 +377,7 @@ export async function onWebhookDead(orgId: string, input: { endpointId: string; 
 
 /**
  * Befund des Waechters (system/watchdog.ts): Pflicht-Alarm fuer JEDE Organisation (instanzweit), eine Meldung je
- * Typ, Gegenstand und Berliner Tag. Nur feste Bausteine, nie Servertext.
+ * Typ, Gegenstand und Berliner Tag. Nur feste Bausteine und Groessenangaben, nie Servertext.
  */
 export async function onWatchdogFinding(finding: WatchdogFinding, at: Date): Promise<void> {
   const day = berlinDateKey(at);
@@ -399,9 +400,8 @@ export async function onWatchdogFinding(finding: WatchdogFinding, at: Date): Pro
     link = "/einstellungen/pruefung";
   } else {
     type = "DISK_LOW";
-    subject = finding.volume;
-    title = finding.volume === "archive" ? "Speicherplatz des Belegarchivs knapp" : "Speicherplatz der Anhänge knapp";
-    body = "Weniger als 15 % des Speicherplatzes sind frei. Bitte Speicher erweitern, bevor Dokumente nicht mehr abgelegt werden können.";
+    subject = finding.disk.volumes.join("+");
+    ({ title, body } = diskLowMessage(finding.disk));
     link = "/einstellungen/pruefung";
   }
   try {
