@@ -19,6 +19,7 @@ import { berlinMonthStart } from "@/lib/berlin-time";
 export interface TopCustomer {
   customerId: string;
   name: string;
+  currency: string;
   netCents: number;
   invoiceCount: number;
 }
@@ -32,7 +33,7 @@ export interface TopCustomersOptions {
 }
 
 /**
- * Die `limit` (Default 5) umsatzstaerksten Kunden der letzten `months` Kalendermonate
+ * Je Waehrung (nie addiert, Waehrungen alphabetisch) die `limit` (Default 5) umsatzstaerksten Kunden der letzten `months` Kalendermonate
  * (Default 12, gleiches Fenster wie `monthlyRevenue`), absteigend nach Netto-Umsatz
  * sortiert. Nur `status !== "DRAFT"` (CANCELLED zaehlt mit, siehe Modulkommentar).
  * `limit` wird hier NICHT validiert (z. B. negative/sehr grosse Werte) — das uebernimmt die
@@ -54,6 +55,7 @@ export async function topCustomers(orgId: string, opts: TopCustomersOptions = {}
     },
     select: {
       customerId: true,
+      currency: true,
       netTotalCents: true,
       grossTotalCents: true,
       payableCents: true,
@@ -65,11 +67,13 @@ export async function topCustomers(orgId: string, opts: TopCustomersOptions = {}
 
   const buckets = new Map<string, TopCustomer>();
   for (const r of rows) {
-    const existing = buckets.get(r.customerId) ?? { customerId: r.customerId, name: r.customer.name, netCents: 0, invoiceCount: 0 };
+    const key = `${r.currency}\u0000${r.customerId}`;
+    const existing = buckets.get(key) ?? { customerId: r.customerId, name: r.customer.name, currency: r.currency, netCents: 0, invoiceCount: 0 };
     existing.netCents += signedRevenueShareCents(r);
     existing.invoiceCount += 1;
-    buckets.set(r.customerId, existing);
+    buckets.set(key, existing);
   }
 
-  return [...buckets.values()].sort((a, b) => b.netCents - a.netCents).slice(0, limit);
+  const sorted = [...buckets.values()].sort((a, b) => b.netCents - a.netCents);
+  return [...new Set(sorted.map((r) => r.currency))].sort().flatMap((c) => sorted.filter((r) => r.currency === c).slice(0, limit));
 }

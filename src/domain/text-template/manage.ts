@@ -7,7 +7,8 @@
 import { Prisma } from "@/generated/prisma/client";
 import type { TextTemplate } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
-import { textTemplateInputSchema, type TextTemplateInput } from "@/schemas";
+import { textTemplateInputSchema } from "@/schemas";
+import { parsePatch } from "@/schemas/partial-input";
 import { DEFAULT_TEXT_TEMPLATES } from "./defaults";
 
 export class TemplateNotFoundError extends Error {}
@@ -26,41 +27,28 @@ function isSystemTemplate(t: { name: string; docType: string; position: string }
   return t.name === SYSTEM_TEMPLATE_NAME && SYSTEM_COMBOS.has(`${t.docType}|${t.position}`);
 }
 
-/** Legt eine Vorlage an oder aktualisiert sie. Wird `isDefault` gesetzt, werden alle
+/** Legt eine Vorlage an oder aktualisiert sie (mit `id`: Teil-Update). Wird `isDefault` gesetzt, werden alle
  *  anderen Vorlagen derselben (docType, position)-Kombination in derselben Transaktion
  *  auf `false` gesetzt. */
 export async function saveTextTemplate(orgId: string, rawInput: unknown): Promise<TextTemplate> {
-  const input: TextTemplateInput = textTemplateInputSchema.parse(rawInput);
+  const id = (rawInput as { id?: string } | null)?.id;
 
   try {
     return await dbInternal.$transaction(async (tx) => {
-      let docType = input.docType;
-      let position = input.position;
-      let language: string = input.language ?? "de";
-
-      if (input.id) {
-        const existing = await tx.textTemplate.findFirst({ where: { id: input.id, orgId } });
-        if (!existing) throw new TemplateNotFoundError("Vorlage nicht gefunden.");
-        // docType/position sind unveraenderlich: der bestehende Wert gewinnt.
-        docType = existing.docType as TextTemplateInput["docType"];
-        position = existing.position as TextTemplateInput["position"];
-        language = existing.language; // wie docType/position unveraenderlich
-
-        if (input.isDefault) {
-          await tx.textTemplate.updateMany({ where: { orgId, docType, position, language }, data: { isDefault: false } });
-        }
-        return tx.textTemplate.update({
-          where: { id: input.id },
-          data: { name: input.name, body: input.body, isDefault: input.isDefault },
-        });
-      }
+      const existing = id ? await tx.textTemplate.findFirst({ where: { id, orgId } }) : null;
+      if (id && !existing) throw new TemplateNotFoundError("Vorlage nicht gefunden.");
+      const input = parsePatch(textTemplateInputSchema, existing, rawInput);
+      // docType/position/language sind unveraenderlich: der bestehende Wert gewinnt.
+      const { docType, position } = existing ?? input;
+      const language = existing?.language ?? input.language ?? "de";
 
       if (input.isDefault) {
         await tx.textTemplate.updateMany({ where: { orgId, docType, position, language }, data: { isDefault: false } });
       }
-      return tx.textTemplate.create({
-        data: { orgId, docType, position, language, name: input.name, body: input.body, isDefault: input.isDefault },
-      });
+      const data = { name: input.name, body: input.body, isDefault: input.isDefault };
+      return existing
+        ? tx.textTemplate.update({ where: { id: existing.id }, data })
+        : tx.textTemplate.create({ data: { orgId, docType, position, language, ...data } });
     });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {

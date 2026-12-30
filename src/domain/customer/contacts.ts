@@ -6,6 +6,7 @@
 import { dbInternal } from "@/lib/db";
 import { NotFoundError } from "@/domain/errors";
 import { contactPersonInputSchema } from "@/schemas";
+import { parsePatch } from "@/schemas/partial-input";
 
 async function requireCustomer(orgId: string, customerId: string) {
   const customer = await dbInternal.customer.findFirst({ where: { id: customerId, orgId } });
@@ -31,7 +32,7 @@ export async function listContacts(orgId: string, customerId: string) {
 /** Legt einen neuen Ansprechpartner an. `isDefault: true` setzt den bisherigen Default zurueck (Tx). */
 export async function createContact(orgId: string, customerId: string, rawInput: unknown) {
   await requireCustomer(orgId, customerId);
-  const input = contactPersonInputSchema.parse(rawInput);
+  const input = parsePatch(contactPersonInputSchema, null, rawInput);
   return dbInternal.$transaction(async (tx) => {
     if (input.isDefault) {
       await tx.contactPerson.updateMany({ where: { orgId, customerId, isDefault: true }, data: { isDefault: false } });
@@ -40,11 +41,11 @@ export async function createContact(orgId: string, customerId: string, rawInput:
   });
 }
 
-/** Aktualisiert einen bestehenden Ansprechpartner; `isDefault: true` verdraengt den bisherigen Default (Tx). */
+/** Teil-Update eines Ansprechpartners (weggelassen = unveraendert, null leert); `isDefault: true` verdraengt den bisherigen Default (Tx). */
 export async function updateContact(orgId: string, customerId: string, id: string, rawInput: unknown) {
   await requireCustomer(orgId, customerId);
-  await requireContact(orgId, customerId, id);
-  const input = contactPersonInputSchema.parse(rawInput);
+  const existing = await requireContact(orgId, customerId, id);
+  const input = parsePatch(contactPersonInputSchema, existing, rawInput);
   return dbInternal.$transaction(async (tx) => {
     if (input.isDefault) {
       await tx.contactPerson.updateMany({

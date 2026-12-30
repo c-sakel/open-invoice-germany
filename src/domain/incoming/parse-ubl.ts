@@ -134,7 +134,8 @@ export function parseUbl(root: XmlElement, ctx: ParseCtx): ParsedBody {
   );
 
   const payeeEl = find(root, NS, "cac:PayeeParty");
-  const dueDate = ctx.date(textAt(root, NS, "cbc:DueDate"), "iso", "dueDate");
+  // CreditNote kennt kein cbc:DueDate am Kopf: BT-9 steht dort unter PaymentMeans.
+  const dueDate = ctx.date(textAt(root, NS, "cbc:DueDate") ?? textAt(root, NS, "cac:PaymentMeans/cbc:PaymentDueDate"), "iso", "dueDate");
   const lm = "cac:LegalMonetaryTotal/";
   return {
     typeCode: ctx.str(textAt(root, NS, credit ? "cbc:CreditNoteTypeCode" : "cbc:InvoiceTypeCode"), "typeCode", 20),

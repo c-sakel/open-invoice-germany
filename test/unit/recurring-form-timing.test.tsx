@@ -145,6 +145,23 @@ describe("Abo-Formular: Abrechnungsart und Vorschau", () => {
 });
 
 describe("Abo-Formular: Payload", () => {
+  it("Zahlungsziel kommt vom Kunden, eine eigene Eingabe bleibt", async () => {
+    const customer = {
+      id: "c1", name: "Kunde", customerNumber: null, email: null, invoiceEmail: null, defaultPaymentMethodId: null, defaultDiscountPermille: null,
+      defaultCurrency: null, language: null, defaultPaymentTermsDays: 30, addressLine1: null, postalCode: null, city: null, countryCode: null, vatId: null, isArchived: false,
+    };
+    fetchMock.mockImplementation(async () => json({ customer, contacts: [], addresses: [] }));
+    render(<NewRecurringForm products={[]} taxRates={[19, 7, 0]} invoiceDueDays={21} />);
+    const terms = () => screen.getByLabelText("Zahlungsziel (Tage)") as HTMLInputElement;
+    expect(terms().value).toBe("21");
+    fireEvent.click(screen.getByRole("button", { name: "Kunde wählen" }));
+    await waitFor(() => expect(terms().value).toBe("30"));
+    fireEvent.change(terms(), { target: { value: "7" } });
+    fireEvent.click(screen.getByRole("button", { name: "Kunde wählen" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(terms().value).toBe("7");
+  });
+
   it("Zahlungsziel 0 bleibt 0 (kein Rückfall auf 14)", async () => {
     expect(parsePaymentTermsDays("0")).toBe(0);
     expect(parsePaymentTermsDays("")).toBe(14);

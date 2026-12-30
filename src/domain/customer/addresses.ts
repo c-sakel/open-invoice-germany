@@ -9,6 +9,7 @@
 import { dbInternal } from "@/lib/db";
 import { NotFoundError } from "@/domain/errors";
 import { customerAddressInputSchema, type AddressType } from "@/schemas";
+import { parsePatch } from "@/schemas/partial-input";
 
 async function requireCustomer(orgId: string, customerId: string) {
   const customer = await dbInternal.customer.findFirst({ where: { id: customerId, orgId } });
@@ -34,7 +35,7 @@ export async function listAddresses(orgId: string, customerId: string) {
 /** Legt eine neue Adresse an. `isDefault: true` setzt den bisherigen Default desselben Typs zurueck (Tx). */
 export async function createAddress(orgId: string, customerId: string, rawInput: unknown) {
   await requireCustomer(orgId, customerId);
-  const input = customerAddressInputSchema.parse(rawInput);
+  const input = parsePatch(customerAddressInputSchema, null, rawInput);
   return dbInternal.$transaction(async (tx) => {
     if (input.isDefault) {
       await tx.customerAddress.updateMany({
@@ -46,11 +47,11 @@ export async function createAddress(orgId: string, customerId: string, rawInput:
   });
 }
 
-/** Aktualisiert eine bestehende Adresse; `isDefault: true` verdraengt den bisherigen Default desselben Typs (Tx). */
+/** Teil-Update einer bestehenden Adresse (weggelassen = unveraendert, null leert); `isDefault: true` verdraengt den bisherigen Default desselben Typs (Tx). */
 export async function updateAddress(orgId: string, customerId: string, id: string, rawInput: unknown) {
   await requireCustomer(orgId, customerId);
-  await requireAddress(orgId, customerId, id);
-  const input = customerAddressInputSchema.parse(rawInput);
+  const existing = await requireAddress(orgId, customerId, id);
+  const input = parsePatch(customerAddressInputSchema, existing, rawInput);
   return dbInternal.$transaction(async (tx) => {
     if (input.isDefault) {
       await tx.customerAddress.updateMany({

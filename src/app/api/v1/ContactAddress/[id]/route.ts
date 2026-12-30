@@ -5,6 +5,7 @@ import { apiDataResponseSchema, type RouteSpec } from "@/api/spec";
 import { serializeContactAddress } from "@/api/serializers/contact";
 import { updateAddress } from "@/domain/customer/addresses";
 import { customerAddressInputSchema } from "@/schemas";
+import { patchShape } from "@/schemas/partial-input";
 import { dbInternal } from "@/lib/db";
 import { NotFoundError } from "@/domain/errors";
 
@@ -20,8 +21,7 @@ export const GET = withApi<{ id: string }>(async (_req, ctx) => {
 export const PATCH = withApi<{ id: string }>(async (_req, ctx) => {
   const row = await dbInternal.customerAddress.findFirst({ where: { id: ctx.params.id, orgId: ctx.orgId } });
   if (!row) throw new NotFoundError("Adresse nicht gefunden.");
-  const input = customerAddressInputSchema.parse(ctx.body);
-  const updated = await updateAddress(ctx.orgId, row.customerId, ctx.params.id, input);
+  const updated = await updateAddress(ctx.orgId, row.customerId, ctx.params.id, ctx.body);
   return apiData(serializeContactAddress(updated));
 }, { scope: "write" });
 
@@ -39,7 +39,7 @@ export const spec = {
     method: "PATCH",
     summary: "Zusatzadresse aktualisieren",
     scope: "write",
-    request: { body: customerAddressInputSchema },
+    request: { body: z.object(patchShape(customerAddressInputSchema)) },
     response: apiDataResponseSchema(z.unknown()),
     errors: [400, 401, 403, 404, 429],
   },

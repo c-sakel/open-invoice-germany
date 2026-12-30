@@ -14,7 +14,7 @@ import { createCustomer, CustomerValidationError } from "@/domain/customer/save"
 import { updateCustomerWithDatev } from "@/domain/customer/update-with-datev";
 import { DatevError } from "@/domain/export/datev/errors";
 import { archiveProduct as archiveProductDomain } from "@/domain/product/archive";
-import { createProduct, updateProduct } from "@/domain/product/save";
+import { categoryForRate, createProduct, updateProduct } from "@/domain/product/save";
 import { TaxRateNotAllowedError } from "@/domain/settings/tax-rates";
 import type { ActionResult } from "./result";
 import { describeError } from "@/lib/safe-error";
@@ -258,7 +258,7 @@ export async function saveProduct(_prev: ActionResult, fd: FormData): Promise<Ac
   }
   const taxRate = parseTaxRateInput(str(fd, "taxRate") ?? "19");
   if (taxRate === null) return { ok: false, error: "Ungültiger Steuersatz (0 bis 100, höchstens 2 Nachkommastellen, z. B. 25,5)." };
-  const parsed = productSchema.safeParse({
+  const parsed = productSchema.omit({ taxCategory: true }).safeParse({
     name: str(fd, "name"),
     description: str(fd, "description"),
     articleNumber: str(fd, "articleNumber"),
@@ -267,7 +267,6 @@ export async function saveProduct(_prev: ActionResult, fd: FormData): Promise<Ac
     // "gross" = Endpreis (Kleinunternehmer), "net" = netto; ohne Feld entscheidet createProduct.
     priceIncludesTax: str(fd, "priceMode") === undefined ? undefined : str(fd, "priceMode") === "gross",
     taxRate,
-    taxCategory: taxRate === 0 ? "Z" : "S",
     differential: fd.get("differential") === "on",
     ossCategory: str(fd, "ossCategory"),
   });
@@ -280,11 +279,12 @@ export async function saveProduct(_prev: ActionResult, fd: FormData): Promise<Ac
     // ausschliesslich in src/domain/product/save.ts — dieselbe Funktion nutzen MCP-Tools
     // und die v1-API.
     if (id) {
-      const res = await dbInternal.product.findFirst({ where: { id, orgId: org.id }, select: { id: true } });
+      const res = await dbInternal.product.findFirst({ where: { id, orgId: org.id }, select: { taxCategory: true } });
       if (!res) return { ok: false, error: "Produkt nicht gefunden." };
-      await updateProduct(org.id, id, v);
+      // Das Formular kennt keine Kategorie: eine gespeicherte 0-%-Kategorie bleibt erhalten.
+      await updateProduct(org.id, id, { ...v, taxCategory: categoryForRate(v.taxRate, res.taxCategory) });
     } else {
-      await createProduct(org.id, v);
+      await createProduct(org.id, { ...v, taxCategory: categoryForRate(v.taxRate) });
     }
   } catch (e) {
     // Fix-Welle 12c (I2): TaxRateNotAllowedError trug eine praezise, fuer den Nutzer

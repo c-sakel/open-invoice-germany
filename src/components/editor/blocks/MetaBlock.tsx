@@ -164,7 +164,8 @@ export function MetaBlock({
         <EditorField label="Belegsprache" hint="Sprache von PDF, XML-Hinweisen und Pflichthinweis; leer = Sprache des Kunden">
           {(id) => (
             <select id={id} className={inputCls} value={draft.language} onChange={(e) => dispatch({ type: "set", field: "language", value: e.target.value === "en" ? "en" : e.target.value === "de" ? "de" : "" })}>
-              <option value="">Wie Kunde</option>
+              {/* Ein gespeicherter Beleg hat immer eine feste Sprache. */}
+              {!isEdit && <option value="">Wie Kunde</option>}
               <option value="de">Deutsch</option>
               <option value="en">English</option>
             </select>

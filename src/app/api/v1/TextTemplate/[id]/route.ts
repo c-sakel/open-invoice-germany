@@ -5,6 +5,7 @@ import { apiDataResponseSchema, type RouteSpec } from "@/api/spec";
 import { serializeTextTemplate } from "@/api/serializers/text-template";
 import { saveTextTemplate, TemplateNotFoundError, SystemTemplateProtectedError, TemplateNameConflictError } from "@/domain/text-template/manage";
 import { textTemplateInputSchema } from "@/schemas";
+import { patchShape } from "@/schemas/partial-input";
 import { dbInternal } from "@/lib/db";
 import { NotFoundError, InvalidOperationError } from "@/domain/errors";
 
@@ -44,7 +45,7 @@ export const spec = {
     method: "PATCH",
     summary: "Textvorlage aktualisieren",
     scope: "write",
-    request: { body: textTemplateInputSchema },
+    request: { body: z.object(patchShape(textTemplateInputSchema)) },
     response: apiDataResponseSchema(z.unknown()),
     errors: [400, 401, 403, 404, 409, 429],
   },

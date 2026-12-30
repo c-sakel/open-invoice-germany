@@ -55,7 +55,8 @@ export function computeDraftTotals(d: DraftState): DraftTotals {
 
     const lineResults = itemLines.map((l) => {
       const quantityMilli = toMilli(l.quantity);
-      const price = toPrice(l.price);
+      // Lieferschein-Positionen duerfen ohne Preis bleiben.
+      const price = d.mode === "DELIVERY_NOTE" && l.price.trim() === "" ? { cents: 0, milliCents: null } : toPrice(l.price);
       if (quantityMilli === null || price === null) {
         throw new Error(`Ungültige Eingabe in Position "${l.description || "(ohne Bezeichnung)"}".`);
       }

@@ -277,6 +277,14 @@ export function LineRow({
                 value={line.articleNumber}
                 onChange={(e) => patch({ articleNumber: e.target.value })}
               />
+              {mode === "INVOICE" && (line.servicePeriodStart || line.servicePeriodEnd) && (
+                <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-ink-muted">
+                  Leistungszeitraum
+                  <input type="date" aria-label="Leistungszeitraum von" className={inputDenseCls} value={line.servicePeriodStart ?? ""} onChange={(e) => patch({ servicePeriodStart: e.target.value })} />
+                  bis
+                  <input type="date" aria-label="Leistungszeitraum bis" className={inputDenseCls} value={line.servicePeriodEnd ?? ""} onChange={(e) => patch({ servicePeriodEnd: e.target.value })} />
+                </div>
+              )}
               {/* Auch ohne Artikel sichtbar: "+ Neues Produkt" legt den ersten an. */}
               <div className="mt-1">
                 <ProductPicker
@@ -339,10 +347,15 @@ export function LineRow({
                 <select
                   className={fieldCls}
                   aria-label="USt-Satz"
-                  value={taxDisabled ? 0 : line.taxRate}
+                  value={taxDisabled ? 0 : line.taxRateUnset ? "" : line.taxRate}
                   disabled={taxDisabled}
                   onChange={(e) => patch({ taxRate: Number(e.target.value) })}
                 >
+                  {line.taxRateUnset && !taxDisabled && (
+                    <option value="" disabled>
+                      ohne
+                    </option>
+                  )}
                   {taxOptions.map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}

@@ -56,6 +56,14 @@ describe("parseIncomingXml", () => {
     expect(r.seller.address).toMatchObject({ city: "Lüneburg", postalCode: "21337", countryCode: "DE" });
   });
 
+  it("Gutschrift: Faelligkeit aus PaymentMeans (BT-9), Rechnung weiter aus DueDate", () => {
+    const due = "<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode><cbc:PaymentDueDate>2034-08-01</cbc:PaymentDueDate>";
+    const withDue = (name: string) => parseIncomingXml(fx(name).replace("<cbc:PaymentMeansCode>58</cbc:PaymentMeansCode>", due));
+    const note = withDue("gen-credit-note-doc-discount-ubl.xml");
+    expect([note.dueDate, note.payment.dueDate]).toEqual(["2034-08-01", "2034-08-01"]);
+    expect(withDue("gen-doc-discount-two-rates-ubl.xml").dueDate).toBe("2034-07-09");
+  });
+
   it("Sub-Cent-Einzelpreise und Mengen bleiben als Text erhalten", () => {
     const r = parseIncomingXml(fx("gen-abo-verbrauch-subcent-cii.xml"));
     expect(r.lines.map((l) => l.unitPrice)).toEqual(["29.00", "0.00200", "0.01234"]);

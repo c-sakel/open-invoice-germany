@@ -22,7 +22,7 @@ import { ToolError, type McpToolsContext, type Result } from "./context";
 // Update stillschweigend auf ihren Default zuruecksetzen, selbst wenn der Aufrufer sie
 // nicht mitschickte — auf der Produktivinstanz mit aktivem Scheduler haette das eine vom
 // Betreiber deaktivierte Mahnstufe unbeabsichtigt wieder aktiviert.
-import { partialInputShape } from "./partial-input";
+import { partialInputShape } from "@/schemas/partial-input";
 
 export function registerDunningTools(server: McpServer, ctx: McpToolsContext): void {
   // ── create_dunning ───────────────────────────────────────────────────────────

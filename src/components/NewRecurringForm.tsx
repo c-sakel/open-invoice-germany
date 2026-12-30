@@ -3,7 +3,7 @@
 import { useMemo, useReducer, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { currencyOptions } from "@/lib/currencies";
-import { draftLinesFromInitial, draftLinesToPayload, draftReducer, emptyDraft, type DraftState, type InitialLineLike } from "@/lib/editor/draft";
+import { draftLinesFromInitial, draftLinesToPayload, draftReducer, emptyDraft, resolveDueDays, type DraftState, type InitialLineLike } from "@/lib/editor/draft";
 import { shouldBlockEnterSubmit } from "@/lib/editor/enter-guard";
 import { computeDraftTotals } from "@/lib/editor/totals";
 import type { ProductOption } from "@/components/editor/ProductPicker";
@@ -115,6 +115,9 @@ export function NewRecurringForm({
   taxRates,
   defaultCurrency = "EUR",
   defaultTaxScheme = "REGULAR",
+  paymentMethods = [],
+  defaultPaymentMethodId = null,
+  invoiceDueDays,
 }: {
   products: ProductOption[];
   /** INVOICE-Vorlagen der Organisation (Phase 8b, §43: emailTemplateId — Auswahl fuer den
@@ -149,6 +152,10 @@ export function NewRecurringForm({
   defaultCurrency?: string;
   /** Organization.defaultTaxScheme — Vorbelegung des Steuerschemas neuer Abos. */
   defaultTaxScheme?: string;
+  /** Zahlungsmethoden, Standardmethode und Frist der Einstellungen fuer die Vorbelegung des Zahlungsziels. */
+  paymentMethods?: readonly { id: string; paymentTermsDays: number | null }[];
+  defaultPaymentMethodId?: string | null;
+  invoiceDueDays?: number;
 }) {
   const router = useRouter();
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -168,7 +175,13 @@ export function NewRecurringForm({
   const timingDialog = useRef<ConfirmDialogHandle>(null);
   const [timingConflict, setTimingConflict] = useState<TimingConflict | null>(null);
   const pendingPatch = useRef<Record<string, unknown> | null>(null);
-  const [paymentTermsDays, setPaymentTermsDays] = useState(String(initial?.paymentTermsDays ?? 14));
+  // Zahlungsziel: dieselbe Kette wie bei der Rechnung und auf dem Server; eine eigene Eingabe bleibt erhalten.
+  const inheritedTerms = (customer?: { defaultPaymentTermsDays: number | null; defaultPaymentMethodId: string | null }) => {
+    const methodId = customer?.defaultPaymentMethodId ?? defaultPaymentMethodId;
+    return String(resolveDueDays(customer?.defaultPaymentTermsDays, paymentMethods.find((m) => m.id === methodId)?.paymentTermsDays, invoiceDueDays));
+  };
+  const [paymentTermsDays, setPaymentTermsDays] = useState(() => (initial ? String(initial.paymentTermsDays) : inheritedTerms()));
+  const [termsTouched, setTermsTouched] = useState(mode === "edit");
   const [autoFinalize, setAutoFinalize] = useState(initial?.autoFinalize ?? defaultAutoFinalize);
   const [autoSend, setAutoSend] = useState(initial?.autoSend ?? defaultAutoSend);
   const [emailTemplateId, setEmailTemplateId] = useState(initial?.emailTemplateId ?? "");
@@ -189,7 +202,7 @@ export function NewRecurringForm({
       taxScheme: (initial?.taxScheme ?? defaultTaxScheme) as "REGULAR",
       currency: initial?.currency ?? defaultCurrency,
       allowedTaxRates: [...taxRates],
-      lines: draftLinesFromInitial(initial?.lines, taxRates),
+      lines: draftLinesFromInitial(initial?.lines, taxRates, (initial?.taxScheme ?? defaultTaxScheme) as "REGULAR"),
     }),
   );
   const totals = useMemo(() => computeDraftTotals(draft), [draft]);
@@ -273,6 +286,7 @@ export function NewRecurringForm({
     setCustomerEmail(undefined);
     const pick = ++customerPick.current;
     if (!currencyTouched) changeCurrency(defaultCurrency);
+    if (!termsTouched) setPaymentTermsDays(inheritedTerms());
     if (!id) return;
     try {
       const res = await fetch(`/api/lookup/customers/${encodeURIComponent(id)}`, { headers: { accept: "application/json" } });
@@ -287,8 +301,9 @@ export function NewRecurringForm({
       setCustomerEmail(ctx.customer.invoiceEmail?.trim() ? ctx.customer.invoiceEmail : ctx.customer.email);
       // Manuelle Waehrungswahl bleibt erhalten.
       if (!currencyTouched) changeCurrency(ctx.customer.defaultCurrency ?? defaultCurrency);
+      if (!termsTouched) setPaymentTermsDays(inheritedTerms(ctx.customer));
     } catch {
-      // Waehrung bleibt bei der Einstellung; der Server wendet die Kette Kunde > Einstellung > EUR an.
+      // Waehrung und Zahlungsziel bleiben bei der Einstellung; der Server wendet die Kundenvorgaben an.
     }
   }
 
@@ -407,7 +422,8 @@ export function NewRecurringForm({
       billingTiming: effectiveTiming,
       endDate: endDate || undefined,
       maxRuns: maxRuns ? Number(maxRuns) : undefined,
-      paymentTermsDays: parsePaymentTermsDays(paymentTermsDays),
+      // Nur eine eigene Eingabe senden; sonst (auch geleert) greift die Server-Kette.
+      paymentTermsDays: termsTouched && paymentTermsDays.trim() !== "" ? parsePaymentTermsDays(paymentTermsDays) : undefined,
       autoFinalize,
       autoSend,
       emailTemplateId: emailTemplateId || undefined,
@@ -595,7 +611,10 @@ export function NewRecurringForm({
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium text-ink-soft">Zahlungsziel (Tage)</span>
-          <input className={input} type="number" min={0} max={365} value={paymentTermsDays} onChange={(e) => setPaymentTermsDays(e.target.value)} />
+          <input className={input} type="number" min={0} max={365} value={paymentTermsDays} onChange={(e) => {
+            setTermsTouched(true);
+            setPaymentTermsDays(e.target.value);
+          }} />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium text-ink-soft">Maximale Läufe (optional)</span>

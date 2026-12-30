@@ -71,7 +71,7 @@ export const reportQueryFieldsSchema = z.object({
       "Art der Auswertung: revenue (Umsatz je Monat und Währung), top-customers, status (Belege je Status), payment-behaviour, cash-in (Zahlungseingang je Monat und Währung, ohne Skonto/Gutschrift-Verrechnung, Gegenbuchungen negativ), quote-outcome (Angebotsquote), top-products (Nettoumsatz je Produkt), recurring-run-rate (monatlich wiederkehrender Netto-Umsatz aktiver Abos).",
     ),
   months: z.coerce.number().int().min(1).max(36).optional().describe("Anzahl Kalendermonate rückwirkend (1–36, Default 12) — nur bei revenue, top-customers, cash-in, quote-outcome und top-products zulässig."),
-  limit: z.coerce.number().int().min(1).max(50).optional().describe("Maximale Anzahl Zeilen (1–50, Default 5; bei top-products Default 10, je Währung) — nur bei top-customers und top-products zulässig."),
+  limit: z.coerce.number().int().min(1).max(50).optional().describe("Maximale Anzahl Zeilen (1–50, Default 5; bei top-products Default 10; jeweils je Währung) — nur bei top-customers und top-products zulässig."),
   format: z.enum(["json", "csv"]).optional().describe("Ausgabeformat: json (Default) oder csv (deutsches Format, Semikolon, Dezimalkomma) — bei jedem type zulässig; wird von den Aufrufern (REST/MCP) gelesen, nicht von runReport."),
   customerId: z.string().min(1).optional().describe("Auf einen Kunden einschränken — nur bei revenue und payment-behaviour zulässig."),
   currency: z.string().regex(/^[A-Z]{3}$/, "Währung als dreistelliger Großbuchstaben-Code (z. B. EUR).").optional().describe("Nur Belege dieser Währung (ISO-4217, z. B. EUR) — nur bei revenue zulässig; ohne Angabe je Währung eine eigene Zeilenreihe."),

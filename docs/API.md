@@ -69,6 +69,15 @@ Fehler — einheitlich für jeden Endpunkt:
   `Idempotent-Replayed: true`. Bei `POST /api/v1/Invoice` mit `finalize` und bei
   `POST /api/v1/Contact/bulk` ist der Header **Pflicht** (fehlt er: `400`).
 
+## Teil-Updates (`PATCH`)
+
+`PATCH` ist überall ein Teil-Update:
+
+- Ein **weggelassenes** Feld bleibt unverändert, auch wenn es beim Anlegen einen Vorgabewert hat (Land `DE`, `isDefault`, `isActive`, Steuersatz …).
+- **`null`** leert ein optionales Feld (`ContactAddress`, `ContactPerson`, `PaymentMethod`, `TextTemplate`, `EmailTemplate`, Entwürfe von `Invoice`, `Quote` und `OrderConfirmation`; bei `DeliveryNote` die beiden Datumsfelder). Bei `Contact` und den Texten eines Lieferscheins leert ein leerer Text. Pflichtfelder lassen sich nicht leeren (`400`).
+- **Positionen** (`lines`) sind eine Liste und werden als Ganzes ersetzt: jede Zeile vollständig mitschicken. Zeilen eines Rechnungsentwurfs aus einem Abo tragen `recurringInvoiceId`; wer sie weglässt, löst die Verbindung zum Abo.
+- Ausnahme: `PATCH …/print-options` ersetzt die Druckoptionen des Belegs vollständig.
+
 ## Interaktive Dokumentation
 
 `GET /api/docs` — Swagger-UI (Session-Login oder API-Schlüssel), interaktiv gegen
@@ -419,7 +428,7 @@ Parameter (Query):
 |---|---|---|
 | `type` | ja | `revenue` \| `top-customers` \| `status` \| `payment-behaviour` \| `cash-in` \| `quote-outcome` \| `top-products` \| `recurring-run-rate` |
 | `months` | nein | Anzahl Kalendermonate rückwirkend (1–36, Default 12) — **nur bei `revenue`, `top-customers`, `cash-in`, `quote-outcome` und `top-products` zulässig** |
-| `limit` | nein | Anzahl Zeilen (1–50, Default 5; bei `top-products` Default 10, je Währung) — **nur bei `top-customers` und `top-products` zulässig** |
+| `limit` | nein | Anzahl Zeilen (1–50, Default 5; bei `top-products` Default 10; jeweils je Währung) — **nur bei `top-customers` und `top-products` zulässig** |
 | `customerId` | nein | auf einen Kunden einschränken — **nur bei `revenue` und `payment-behaviour` zulässig** |
 | `currency` | nein | nur Belege dieser Währung (ISO-4217, Großbuchstaben, z. B. `EUR`) — **nur bei `revenue` zulässig**; ohne Angabe je Währung eigene Zeilen |
 
@@ -432,10 +441,10 @@ zutreffender Parameter wird nie still ignoriert.
 - **`revenue`** — Netto-Umsatz je Kalendermonat und Währung (Feld `currency`, nie über
   Währungen addiert), lückenlos je Währung (auch Monate ohne Beleg als 0), Entwürfe ausgeschlossen, Gutschriften/Stornos bereits mit ihrem
   (negativen) Vorzeichen enthalten.
-- **`top-customers`** — die `limit` umsatzstärksten Kunden (netto) im Zeitraum,
-  absteigend sortiert.
+- **`top-customers`** — je Währung (Feld `currency`) die `limit` umsatzstärksten Kunden
+  (netto) im Zeitraum, absteigend sortiert.
 - **`status`** — Anzahl Rechnungen je effektivem Status (inkl. fällig/überfällig-
-  Ableitung) sowie der offene Betrag je Status.
+  Ableitung) sowie der offene Betrag, je Status und Währung (Feld `currency`) eine Zeile.
 - **`payment-behaviour`** — Ø Tage bis zur Zahlung und Pünktlichkeitsanteil (0–1)
   über als `PAID` abgeschlossene Rechnungen; beide Felder sind `null` ohne
   auswertbare Datengrundlage (keine bezahlte Rechnung bzw. keine mit
@@ -451,13 +460,13 @@ zutreffender Parameter wird nie still ignoriert.
   `acceptedPermille` (angenommen ÷ entschieden, ‰, `null` ohne Entscheidung).
 - **`top-products`** — Nettoumsatz und Menge (Milli-Einheiten) je Produkt und Währung
   (nur Positionen mit Produktbezug, ohne Entwürfe, Gutschriften/Stornos negativ,
-  Schlussrechnungen anteilig zum zahlbaren Betrag), absteigend nach Netto, `limit` je
+  Schlussrechnungen anteilig zum zahlbaren Betrag, nach Belegrabatt/-aufschlag), absteigend nach Netto, `limit` je
   Währung.
 - **`recurring-run-rate`** — monatlich wiederkehrender Netto-Umsatz je Währung
   (`monthlyNetCents`, `activeCount`) über aktive Abos; Intervalle werden auf einen Monat
   umgerechnet, je Abo einmal kaufmännisch gerundet. Abos mit abgelaufenem Enddatum zählen nicht; ein Abo mit unbekanntem Intervall wird übersprungen und in `skipped` gezählt. Kein Zeitraumparameter.
 
-Währungen werden bei allen vier neuen Typen nie gemischt: je Währung eigene Zeilen.
+Beträge werden nie über Währungen addiert: je Währung eigene Zeilen.
 
 **CSV:** `GET /api/v1/Report?type=<typ>&format=csv` (für jeden `type`, Scope `read`) liefert statt JSON `text/csv; charset=utf-8` als Anhang `auswertung-<typ>-<Berliner Datum>.csv` (`src/domain/reporting/csv.ts`): UTF-8 mit BOM, Semikolon, `\r\n`, deutsche Spaltenköpfe je Typ, Geld als `1234,56`, Menge mit drei Nachkommastellen, Textzellen mit führendem `=`, `+`, `-`, `@` oder Tab werden mit `'` entschärft (Formelschutz). `format` ist bei jedem Typ zulässig (nicht in den typabhängigen Parametern), ungültige Werte liefern 400. Die OpenAPI-Spezifikation führt dafür neben `application/json` auch `text/csv`. Dieselbe Tabelle gibt die Oberfläche über die Session-Route `GET /api/reports/<typ>.csv` aus (kein Bearer-Zugriff).
 
@@ -500,6 +509,8 @@ Jede Rechnungsantwort trägt `smallAmount` (Kleinbetragsrechnung, § 33 UStDV, n
 Weitere Felder: `ossCategory` (`NONE` | `GOODS_DISTANCE` | `ELECTRONIC_SERVICE`) an `Product` (Standard `NONE`) und an Positionen (Lese- und Schreibfeld; ohne Angabe übernimmt eine Position mit `productId` die Kategorie des Produkts als Snapshot, ohne Produkt bleibt sie leer). Die Belegeinstellungen (`/api/settings/documents`) tragen `ossCountMode` (Standard `ALL_EU_B2C`) und `ossWarnPercent` (ganze Zahl 1–99, Standard 80).
 
 ### Abo-Positionen (`Recurring`)
+
+**Zahlungsziel:** `POST /api/v1/Recurring` ohne `paymentTermsDays` übernimmt das Zahlungsziel wie eine neue Rechnung: Kunde, dann Zahlungsmethode, dann Einstellungen, sonst 14 Tage. Danach gilt der im Abo gespeicherte Wert.
 
 **Abrechnungsart und Zeiträume:** `POST` und `PATCH /api/v1/Recurring` nehmen `billingTiming` (`ADVANCE` im Voraus, `ARREARS` nachträglich) entgegen. Ohne Angabe gilt `ADVANCE`; hat das Abo Verbrauchspositionen, gilt `ARREARS` (`ADVANCE` zusammen mit Verbrauch ergibt 400). Frühere Versionen rechneten nachträglich ab; die Standardänderung betrifft nur neu angelegte Abos, bestehende bleiben nachträglich. Jede Antwort enthält `billingTiming` und `nextPeriods` (drei Einträge `{ runDate, start, end, clippedByEndDate }`, Datumsangaben `YYYY-MM-DD`, Beginn und Ende einschließlich). Ein Wechsel der Abrechnungsart nach der ersten Rechnung braucht `acknowledgeTimingChange: true` im `PATCH`; sonst antwortet die API mit 409 (`TIMING_CHANGE_UNACKNOWLEDGED`) und liefert die Lücke oder Überschneidung (`gapDays`). `anchorDay` wird bei neuen Abos aus dem Leistungsbeginn abgeleitet; ein abweichender Wert ergibt 400 (früher war jeder Tag 1 bis 28 frei wählbar), bei täglichem und wöchentlichem Rhythmus wird die Angabe ignoriert, und bei Bestandsabos ist eine Änderung des Ankertags nicht möglich (400). Bei nachträglicher Abrechnung muss der Leistungsbeginn (`startDate`) monatlich, vierteljährlich und jährlich auf den 1. bis 28. fallen.
 

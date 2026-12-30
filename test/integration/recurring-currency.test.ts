@@ -61,6 +61,21 @@ describe("createRecurring: Waehrungskette", () => {
   });
 });
 
+describe("createRecurring: Zahlungsziel wie bei der Rechnung", () => {
+  it("Eingabe > Kunde > Zahlungsmethode > Einstellung", async () => {
+    const base = { orgId, addressLine1: "Weg 1", postalCode: "10115", city: "Berlin", type: "BUSINESS" as const };
+    const method = await dbInternal.paymentMethod.create({ data: { orgId, code: "ABO45", name: "Abo 45 Tage", untdidCode: "58", paymentTermsDays: 45 } });
+    const own = await dbInternal.customer.create({ data: { ...base, name: "Frist-Kunde", defaultPaymentTermsDays: 30, defaultPaymentMethodId: method.id } });
+    const viaMethod = await dbInternal.customer.create({ data: { ...base, name: "Methoden-Kunde", defaultPaymentMethodId: method.id } });
+    await saveDocumentSettings(orgId, { invoiceDueDays: 21 });
+    const terms = async (customerId: string, extra: Partial<CreateRecurringInput> = {}) => (await createRecurring(orgId, input(customerId, extra))).paymentTermsDays;
+    expect(await terms(own.id)).toBe(30);
+    expect(await terms(own.id, { paymentTermsDays: 0 })).toBe(0);
+    expect(await terms(viaMethod.id)).toBe(45);
+    expect(await terms(plainCustomerId)).toBe(21);
+  });
+});
+
 describe("updateRecurringInvoice: currency", () => {
   it("aendert die Waehrung und schreibt einen Activity-Eintrag", async () => {
     const rec = await createRecurring(orgId, input(plainCustomerId));

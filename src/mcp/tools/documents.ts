@@ -28,7 +28,7 @@ import { findLastDocumentForCustomer, buildTakeOverPrefill, type TakeOverDocumen
 import { NotFoundError, InvalidOperationError, EInvoiceInvalidError } from "@/domain/errors";
 import { getDocumentFile } from "@/api/files";
 import { currencyCodeSchema, DocLanguageSchema, TaxScheme, createDocumentSchema, createDeliveryNoteSchema, documentStatusActionSchema, updateDeliveryNoteSchema, convertDocumentBodySchema } from "@/schemas";
-import { docLineSchema, ToolError, describePriceInput, type McpToolsContext, type Result } from "./context";
+import { docLineSchema, documentDiscountFields, ToolError, describePriceInput, type McpToolsContext, type Result } from "./context";
 import { GrossDeviationError, resolvePriceInput } from "@/domain/document/price-input";
 
 const MAX_FILE_BASE64_BYTES = 10 * 1024 * 1024; // 10 MB, Global Constraint (plan-header.md)
@@ -49,7 +49,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
         taxScheme: TaxScheme.optional().describe("Steuerschema; ohne Angabe das Schema des Unternehmens (Kleinunternehmer: Endpreise ohne Umsatzsteuer, Pflichthinweis automatisch)"),
         currency: currencyCodeSchema.optional().describe("ISO-4217-Code (3 Grossbuchstaben, z. B. USD); ohne Angabe: Kunde > Einstellung > EUR"),
         notes: z.string().optional(),
-        documentDiscountPercent: z.number().min(0).max(100).optional().describe("Belegrabatt in Prozent (auf alle Steuersaetze proportional verteilt)"),
+        documentDiscountPercent: z.number().min(0).max(100).optional().describe("Belegrabatt in Prozent (auf alle Steuersaetze proportional verteilt); ohne jede Rabattangabe gilt der Standardrabatt des Kunden, 0 schaltet ihn ab"),
         documentDiscountEuro: z.number().min(0).optional().describe("Zusaetzlicher Belegrabatt als Festbetrag in Euro"),
         documentChargePercent: z.number().min(0).max(100).optional().describe("Belegaufschlag in Prozent (nach Rabatt berechnet)"),
         documentChargeEuro: z.number().min(0).optional().describe("Zusaetzlicher Belegaufschlag als Festbetrag in Euro"),
@@ -71,8 +71,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
           currency: args.currency,
           validUntil: ctx.parseDateInput(args.validUntil),
           notes: withSchemeNotice(args.notes, taxScheme, args.language ?? resolveDocLanguage(customer.language)),
-          documentDiscountPermille: args.documentDiscountPercent ? Math.round(args.documentDiscountPercent * 10) : undefined,
-          documentDiscountCents: args.documentDiscountEuro ? ctx.euroToCents(args.documentDiscountEuro) : undefined,
+          ...documentDiscountFields(args),
           documentChargePermille: args.documentChargePercent ? Math.round(args.documentChargePercent * 10) : undefined,
           documentChargeCents: args.documentChargeEuro ? ctx.euroToCents(args.documentChargeEuro) : undefined,
           documentChargeReason: args.documentChargeReason,

@@ -23,7 +23,7 @@ export default async function NeuesAboPage() {
 
   const docSettings = await loadDocumentSettings(orgId);
 
-  const [customerCount, products, emailTemplates] = await Promise.all([
+  const [customerCount, products, emailTemplates, paymentMethods] = await Promise.all([
     dbInternal.customer.count({ where: { orgId, isArchived: false } }),
     dbInternal.product.findMany({
       where: { orgId, isArchived: false },
@@ -33,6 +33,7 @@ export default async function NeuesAboPage() {
     }),
     // Phase 8b (§43): INVOICE-Vorlagen fuer emailTemplateId (nur relevant bei autoSend).
     dbInternal.emailTemplate.findMany({ where: { orgId, docType: "INVOICE" }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    dbInternal.paymentMethod.findMany({ where: { orgId }, select: { id: true, paymentTermsDays: true } }),
   ]);
 
   if (customerCount === 0) {
@@ -64,6 +65,9 @@ export default async function NeuesAboPage() {
         taxRates={docSettings.taxRates}
         defaultCurrency={docSettings.defaultCurrency}
         defaultTaxScheme={defaultTaxScheme}
+        paymentMethods={paymentMethods}
+        defaultPaymentMethodId={docSettings.defaultPaymentMethodId}
+        invoiceDueDays={docSettings.invoiceDueDays}
       />
     </div>
   );

@@ -9,7 +9,10 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { PROJECT_ROOT } from "../bootstrap";
 import { dbInternal } from "@/lib/db";
+import type { Invoice } from "@/generated/prisma/client";
 import { effectiveTaxScheme } from "@/lib/small-business";
+import { categoryForRate } from "@/domain/product/save";
+import { formatTaxRate } from "@/lib/tax-rate";
 import { formatCents } from "@/lib/money";
 import { serializeDirectDebit } from "@/api/serializers/invoice";
 import { defaultCategoryForScheme } from "@/lib/tax";
@@ -54,6 +57,7 @@ import { autoSendLabel, loadAutoSendView, publicAutoSend, retryAutoSendInputSche
 import {
   TaxScheme,
   TaxRate,
+  TaxCategory,
   createInvoiceSchema,
   createPartialInvoiceSchema,
   createDownpaymentInvoiceSchema,
@@ -70,7 +74,7 @@ import {
 } from "@/schemas";
 import { OssCategorySchema } from "@/schemas/oss";
 import { payableBaseCents } from "@/domain/invoice/amounts";
-import { fieldsFromProduct, docLineSchema, editorLineSchema, ToolError, linePriceFields, describePriceInput, PRICE_NET_DESCRIPTION, PRICE_GROSS_DESCRIPTION, type McpToolsContext, type Result } from "./context";
+import { dateText, fieldsFromProduct, docLineSchema, documentDiscountFields, editorLineOf, invoiceDraftLineSchema, ToolError, linePriceFields, describePriceInput, PRICE_NET_DESCRIPTION, PRICE_GROSS_DESCRIPTION, type McpToolsContext, type Result } from "./context";
 import { GrossDeviationError, assertGrossPatchDiscount, assertGrossPayment, grossTargetOf, resolvePriceInput } from "@/domain/document/price-input";
 
 /** Kartenfelder (BG-18) — dieselben Zod-Objekte wie REST/Editor; nie mehr als die letzten 4 Ziffern. */
@@ -83,6 +87,49 @@ const cardFieldShape = {
 /** Antworttext: Rundungsbetrag BT-114 und Zahlbetrag, nur wenn ein Rundungsbetrag gesetzt ist. */
 function roundingText(inv: { grossTotalCents: number; roundingCents: number }): string {
   return inv.roundingCents !== 0 ? ` · Rundungsbetrag ${formatCents(inv.roundingCents)} · Zahlbetrag ${formatCents(inv.grossTotalCents + inv.roundingCents)}` : "";
+}
+
+/**
+ * Steuersatz und Kategorie einer Gutschriftposition aus dem Original. Ohne Angabe nur, wenn das Original genau eine
+ * Kombination kennt; nie ein angenommener Regelsatz (eine 7-%-Rechnung darf nicht mit 19 % gutgeschrieben werden).
+ */
+async function creditTaxResolver(inv: Invoice) {
+  const pairs = await dbInternal.invoiceLine.findMany({
+    where: { invoiceId: inv.id, lineType: "ITEM" },
+    distinct: ["taxRate", "taxCategory"],
+    select: { taxRate: true, taxCategory: true },
+  });
+  const listed = pairs.map((p) => `${formatTaxRate(p.taxRate)} (${p.taxCategory})`).join(", ");
+  return (l: { taxRatePercent?: number; taxCategory?: string }, idx: number): { taxRate: number; taxCategory: string } => {
+    const { taxRatePercent: rate, taxCategory: category } = l;
+    const matches = pairs.filter((p) => (rate === undefined || p.taxRate === rate) && (category === undefined || p.taxCategory === category));
+    if (matches.length === 1) return matches[0];
+    if (matches.length > 1) {
+      throw new ToolError(`Position ${idx + 1}: Die Rechnung hat mehrere Steuersätze oder Kategorien (${listed}). Bitte taxRatePercent${rate === undefined ? "" : " und taxCategory"} angeben.`);
+    }
+    // Abweichender Satz: die Freigabe prueft die Domain (TaxRateNotAllowedError).
+    if (rate !== undefined && inv.taxScheme === "REGULAR") return { taxRate: rate, taxCategory: category ?? categoryForRate(rate) };
+    throw new ToolError(`Position ${idx + 1}: Steuersatz oder Kategorie kommt auf der Rechnung nicht vor (${listed}).`);
+  };
+}
+
+/** Kopffelder eines Entwurfs in der Eingabeform von update_invoice_draft: unveraendert zurueckgesendet aendert er nichts. */
+function draftInputOf(inv: Invoice) {
+  return {
+    subject: inv.subject,
+    orderNumber: inv.orderNumber,
+    internalReference: inv.internalReference,
+    buyerReference: inv.buyerReference,
+    notes: inv.notes,
+    internalNotes: inv.internalNotes,
+    paymentTerms: inv.paymentTerms,
+    dueDate: dateText(inv.dueDate),
+    deliveryDate: dateText(inv.deliveryDate),
+    consumerRetentionHint: inv.consumerRetentionHint,
+    consumerDefaultNotice: inv.consumerDefaultNotice,
+    language: inv.language,
+    ...(inv.fxOverrideMicros === null ? {} : { fxOverrideRate: String(inv.fxOverrideMicros / 1_000_000) }),
+  };
 }
 
 export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): void {
@@ -119,7 +166,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
         currency: currencyCodeSchema.optional().describe("ISO-4217-Code (3 Grossbuchstaben, z. B. USD); ohne Angabe: Kunde > Einstellung > EUR"),
         notes: z.string().optional(),
         paymentTerms: z.string().optional(),
-        documentDiscountPercent: z.number().min(0).max(100).optional().describe("Belegrabatt in Prozent (auf alle Steuersaetze proportional verteilt)"),
+        documentDiscountPercent: z.number().min(0).max(100).optional().describe("Belegrabatt in Prozent (auf alle Steuersaetze proportional verteilt); ohne jede Rabattangabe gilt der Standardrabatt des Kunden, 0 schaltet ihn ab"),
         documentDiscountEuro: z.number().min(0).optional().describe("Zusaetzlicher Belegrabatt als Festbetrag in Euro"),
         documentChargePercent: z.number().min(0).max(100).optional().describe("Belegaufschlag in Prozent (nach Rabatt berechnet)"),
         documentChargeEuro: z.number().min(0).optional().describe("Zusaetzlicher Belegaufschlag als Festbetrag in Euro"),
@@ -198,8 +245,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
           dueDate: ctx.parseDateInput(args.dueDate),
           notes,
           paymentTerms: args.paymentTerms,
-          documentDiscountPermille: args.documentDiscountPercent ? Math.round(args.documentDiscountPercent * 10) : undefined,
-          documentDiscountCents: args.documentDiscountEuro ? ctx.euroToCents(args.documentDiscountEuro) : undefined,
+          ...documentDiscountFields(args),
           documentChargePermille: args.documentChargePercent ? Math.round(args.documentChargePercent * 10) : undefined,
           documentChargeCents: args.documentChargeEuro ? ctx.euroToCents(args.documentChargeEuro) : undefined,
           documentChargeReason: args.documentChargeReason,
@@ -372,7 +418,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
     {
       title: "Rechnung anzeigen",
       description:
-        "Zeigt Details einer Rechnung (Status, Nummer, Positionen, Summen, Zahlungen mit ID — die ID dient reverse_payment).",
+        "Zeigt Details einer Rechnung (Status, Nummer, Positionen, Summen, Zahlungen mit ID — die ID dient reverse_payment). lines enthaelt je Position alle Felder, die update_invoice_draft annimmt (qty und net sind nur Anzeige); bei Entwuerfen steht unter draft dasselbe fuer die Kopffelder.",
       inputSchema: { invoice: z.string().describe("Rechnungs-ID oder -Nummer") },
     },
     async ({ invoice }): Promise<Result> => {
@@ -411,7 +457,8 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
               cardHolderName: inv.cardHolderName ?? null,
               directDebit: serializeDirectDebit(inv.directDebitSnapshotJson ?? null),
               autoSend: autoSend ? { ...publicAutoSend(autoSend), text: autoSendLabel(autoSend) } : null,
-              lines: inv.lines.map((l) => ({ description: l.description, qty: l.quantityMilli / 1000, unit: l.unit, net: formatCents(l.lineNetCents) })),
+              lines: inv.lines.map((l) => ({ ...editorLineOf(l), qty: l.quantityMilli / 1000, net: formatCents(l.lineNetCents) })),
+              ...(inv.status === "DRAFT" ? { draft: draftInputOf(inv) } : {}),
               payments: inv.payments.map((p) => ({
                 id: p.id,
                 kind: p.kind,
@@ -762,7 +809,15 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
         "Erstellt eine Teilgutschrift zu einer festgeschriebenen Rechnung über die angegebenen Positionen (Beträge positiv angeben). Das Original bleibt erhalten. Für einen VOLL-Storno: cancel_invoice.",
       inputSchema: {
         invoice: z.string().describe("Rechnungs-ID oder -Nummer"),
-        lines: z.array(docLineSchema).min(1).describe("Zu erstattende Positionen"),
+        lines: z
+          .array(
+            docLineSchema.extend({
+              taxRatePercent: TaxRate.optional().describe("Steuersatz; ohne Angabe der des Originals (Pflicht, wenn das Original mehrere Sätze hat)"),
+              taxCategory: TaxCategory.optional().describe("Nur nötig, wenn das Original zu diesem Satz mehrere Steuerkategorien hat"),
+            }),
+          )
+          .min(1)
+          .describe("Zu erstattende Positionen"),
         notes: z.string().optional().describe("Grund der Gutschrift"),
         fxOverrideRate: z
           .string()
@@ -774,6 +829,8 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
       try {
         const org = await ctx.requireOrg();
         const inv = await ctx.resolveInvoice(org.id, args.invoice);
+        const taxOf = await creditTaxResolver(inv);
+        const taxes = args.lines.map(taxOf);
         const built = await ctx.buildSimpleLines(org.id, args.lines, inv.taxScheme);
         // Preise hier nur in ganzen Cent: ein Sub-Cent-Preis wird abgelehnt, nie still gerundet.
         built.forEach((l, i) => {
@@ -781,15 +838,15 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
             throw new ToolError(`Position ${i + 1}: Teilgutschriften unterstützen nur Preise in ganzen Cent (höchstens 2 Nachkommastellen).`);
           }
         });
-        // Ohne Steuerkategorie: sie kommt aus der Rechnung (die Eingabe kennt sie nicht).
-        const lines = built.map((l) => ({
+        // Steuersatz und -kategorie kommen aus der Rechnung.
+        const lines = built.map((l, i) => ({
           description: l.description,
           quantityMilli: l.quantityMilli,
           unit: l.unit,
           unitNetPriceCents: l.unitNetPriceCents,
           discountPermille: l.discountPermille,
           discountCents: l.discountCents,
-          taxRate: l.taxRate,
+          ...taxes[i],
         }));
         const fx = partialCreditSchema.shape.fxOverrideRate.parse(args.fxOverrideRate);
         const res = await createPartialCreditNote(inv.id, { lines, notes: args.notes, fxOverrideRate: fx }, { actor: MCP_ACTOR, orgId: org.id });
@@ -814,23 +871,23 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
     {
       title: "Rechnungsentwurf bearbeiten",
       description:
-        "Aktualisiert einen Rechnungsentwurf (nur DRAFT — festgeschriebene Rechnungen sind unveraenderbar, GoBD). Nicht angegebene Felder bleiben unveraendert. Wird 'lines' angegeben, werden ALLE Positionen ersetzt; lineType erlaubt Ueberschriften/Textbloecke/Zwischensummen (HEADING/TEXT/SUBTOTAL, tragen nie einen Betrag).",
+        "Aktualisiert einen Rechnungsentwurf (nur DRAFT — festgeschriebene Rechnungen sind unveraenderbar, GoBD). Nicht angegebene Felder bleiben unveraendert, null oder leerer Text leert ein Feld. Wird 'lines' angegeben, werden ALLE Positionen ersetzt: die Positionen aus get_invoice (lines) vollstaendig zuruecksenden und nur das Gewuenschte aendern; lineType erlaubt Ueberschriften/Textbloecke/Zwischensummen (HEADING/TEXT/SUBTOTAL, tragen nie einen Betrag).",
       inputSchema: {
         invoice: z.string().describe("Rechnungsnummer oder ID"),
-        subject: z.string().optional().describe("Betreff"),
-        orderNumber: z.string().optional().describe("Bestellnummer (BT-13)"),
-        internalReference: z.string().optional(),
-        buyerReference: z.string().optional().describe("Leitweg-ID-Override (BT-10)"),
-        notes: z.string().optional(),
-        internalNotes: z.string().optional().describe("Nur intern sichtbar, erscheint nie im Beleg/E-Mail"),
-        paymentTerms: z.string().optional(),
-        dueDate: z.string().optional().describe("YYYY-MM-DD oder 'heute'"),
-        deliveryDate: z.string().optional().describe("YYYY-MM-DD oder 'heute'"),
+        subject: z.string().nullable().optional().describe("Betreff"),
+        orderNumber: z.string().nullable().optional().describe("Bestellnummer (BT-13)"),
+        internalReference: z.string().nullable().optional(),
+        buyerReference: z.string().nullable().optional().describe("Leitweg-ID-Override (BT-10)"),
+        notes: z.string().nullable().optional(),
+        internalNotes: z.string().nullable().optional().describe("Nur intern sichtbar, erscheint nie im Beleg/E-Mail"),
+        paymentTerms: z.string().nullable().optional(),
+        dueDate: z.string().nullable().optional().describe("YYYY-MM-DD oder 'heute'"),
+        deliveryDate: z.string().nullable().optional().describe("YYYY-MM-DD oder 'heute'"),
         consumerRetentionHint: z.boolean().optional().describe("§ 14b Abs. 1 S. 5: Hinweis auf zweijaehrige Aufbewahrungspflicht (Bauleistung an Privatperson)"),
         consumerDefaultNotice: z.boolean().nullable().optional().describe("§ 286 Abs. 3 BGB: Verzugshinweis fuer Verbraucher auf dem Beleg; ohne Angabe/null automatisch (Kundentyp Verbraucher und Einstellung)"),
         language: DocLanguageSchema.optional().describe("Belegsprache de|en des Entwurfs"),
         fxOverrideRate: z.string().nullable().optional().describe("Kurs manuell (z. B. \"1,25\"); null entfernt den manuellen Kurs. Nur bei Fremdwaehrung."),
-        lines: z.array(editorLineSchema).optional(),
+        lines: z.array(invoiceDraftLineSchema).optional(),
         ...cardFieldShape,
       },
     },
@@ -839,22 +896,19 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
         const org = await ctx.requireOrg();
         const inv = await ctx.resolveInvoice(org.id, args.invoice);
         const patch: Record<string, unknown> = {};
-        if (args.subject !== undefined) patch.subject = args.subject;
-        if (args.orderNumber !== undefined) patch.orderNumber = args.orderNumber;
-        if (args.internalReference !== undefined) patch.internalReference = args.internalReference;
-        if (args.buyerReference !== undefined) patch.buyerReference = args.buyerReference;
-        if (args.notes !== undefined) patch.notes = args.notes;
-        if (args.internalNotes !== undefined) patch.internalNotes = args.internalNotes;
-        if (args.paymentTerms !== undefined) patch.paymentTerms = args.paymentTerms;
-        if (args.dueDate !== undefined) patch.dueDate = ctx.parseDateInput(args.dueDate);
-        if (args.deliveryDate !== undefined) patch.deliveryDate = ctx.parseDateInput(args.deliveryDate);
+        for (const key of ["subject", "orderNumber", "internalReference", "buyerReference", "notes", "internalNotes", "paymentTerms"] as const) {
+          if (args[key] !== undefined) patch[key] = args[key] || null;
+        }
+        for (const key of ["dueDate", "deliveryDate"] as const) {
+          if (args[key] !== undefined) patch[key] = args[key] ? ctx.parseDateInput(args[key]) : null;
+        }
         if (args.consumerRetentionHint !== undefined) patch.consumerRetentionHint = args.consumerRetentionHint;
         if (args.consumerDefaultNotice !== undefined) patch.consumerDefaultNotice = args.consumerDefaultNotice;
         if (args.language !== undefined) {
           patch.language = args.language;
           // Sprachwechsel: der Pflichthinweis folgt der neuen Sprache (nur der automatisch gesetzte
           // Hinweis wird ersetzt, nie doppelt vorangestellt, Nutzertext bleibt).
-          const before = args.notes ?? inv.notes ?? "";
+          const before = (args.notes !== undefined ? args.notes : inv.notes) ?? "";
           const swapped = swapSchemeNotice(before, inv.taxScheme, resolveDocLanguage(inv.language), args.language);
           const notes = withSchemeNotice(swapped, inv.taxScheme, args.language) ?? "";
           if (notes !== (inv.notes ?? "") || args.notes !== undefined) patch.notes = notes;

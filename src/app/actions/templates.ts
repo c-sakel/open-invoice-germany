@@ -34,7 +34,7 @@ export async function saveEmailTemplateAction(_prev: ActionResult, fd: FormData)
     language: str(fd, "language"),
     subject: str(fd, "subject"),
     body: str(fd, "body"),
-    signature: str(fd, "signature"),
+    signature: str(fd, "signature") ?? "",
     isDefault: fd.get("isDefault") === "on",
   });
   if (!parsed.success) return { ok: false, error: firstError(parsed.error.issues) };

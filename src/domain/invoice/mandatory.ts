@@ -85,6 +85,21 @@ export function swapSchemeNotice(notes: string, scheme: string, from: DocLanguag
   return notes;
 }
 
+/**
+ * Schemawechsel am Entwurf: entfernt NUR den automatisch gesetzten Pflichthinweis des alten Schemas (je Sprache,
+ * allein oder als Praefix `<Hinweis> — <Nutzertext>`); eigener Text bleibt unangetastet.
+ */
+export function stripSchemeNotice(notes: string, scheme: string): string {
+  const trimmed = notes.trim();
+  for (const byScheme of Object.values(SCHEME_NOTICE_BY_LANG)) {
+    const notice = byScheme[scheme];
+    if (!notice) continue;
+    if (trimmed === notice) return "";
+    if (trimmed.startsWith(`${notice} — `)) return trimmed.slice(notice.length + 3);
+  }
+  return notes;
+}
+
 /** § 14b Abs. 1 Satz 5 UStG (§ 14 Abs. 4 Nr. 9) — Text fuer PDF UND beide XML-Formate. */
 export const CONSUMER_RETENTION_HINT = docStrings("de").notes.consumerRetentionHint;
 

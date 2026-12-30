@@ -1035,9 +1035,9 @@ export async function buildAuditExport(
       await add("eingangsrechnungen.csv", [
         r.id, formatDateTimeDe(r.receivedAt), r.channel, rel, r.originalFileName, r.originalMime, r.originalSize, r.originalSha256, r.xmlSha256,
         r.kind, r.syntax, r.profile, r.isEInvoice ? "ja" : "nein", r.typeCode, head.number, d(head.issueDate), d(head.dueAt), head.currency,
-        r.netCents === null ? null : formatCentsDe(r.netCents), r.taxCents === null ? null : formatCentsDe(r.taxCents),
+        head.netCents === null ? null : formatCentsDe(head.netCents), head.taxCents === null ? null : formatCentsDe(head.taxCents),
         head.grossCents === null ? null : formatCentsDe(head.grossCents), head.payableCents === null ? null : formatCentsDe(head.payableCents),
-        head.supplierName, r.supplierVatId, r.supplierTaxNumber, r.validationStatus, r.status, r.supplierContactId, head.manual ? "ja" : "nein",
+        head.supplierName, head.supplierVatId, r.supplierTaxNumber, r.validationStatus, r.status, r.supplierContactId, head.manual ? "ja" : "nein",
         r.checkedAt ? formatDateTimeDe(r.checkedAt) : null, r.checkedBy, r.approvedAt ? formatDateTimeDe(r.approvedAt) : null, r.approvedBy,
         r.rejectedAt ? formatDateTimeDe(r.rejectedAt) : null, r.rejectedBy, r.rejectReason, r.paidMarkedAt ? formatDateTimeDe(r.paidMarkedAt) : null,
         r.duplicateOf ? (r.duplicateOf.number ?? r.duplicateOf.id) : null, r.docType,

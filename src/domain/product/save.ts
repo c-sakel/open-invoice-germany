@@ -57,6 +57,13 @@ export async function createProduct(orgId: string, rawInput: unknown): Promise<P
   return dbInternal.$transaction((tx) => createProductWithinTx(tx, orgId, v));
 }
 
+/** Kategorie zum Steuersatz, wenn die Eingabe keine kennt (Formular, MCP): bei 0 % bleibt eine
+ *  gespeicherte 0-%-Kategorie (AE, K, G, E, O) erhalten, sonst gilt Z. */
+export function categoryForRate(taxRate: number, stored?: string | null): string {
+  if (taxRate !== 0) return "S";
+  return stored && stored !== "S" ? stored : "Z";
+}
+
 const NULLABLE_ON_EMPTY = new Set(["description", "articleNumber"]);
 
 export async function updateProduct(orgId: string, id: string, rawInput: unknown): Promise<Product> {

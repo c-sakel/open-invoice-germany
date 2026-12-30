@@ -56,9 +56,12 @@ export interface EffectiveHeader {
   issueDate: Date | null;
   dueAt: Date | null;
   currency: string | null;
+  netCents: number | null;
+  taxCents: number | null;
   grossCents: number | null;
   payableCents: number | null;
   supplierName: string | null;
+  supplierVatId: string | null;
   manual: boolean;
 }
 
@@ -71,9 +74,12 @@ export function effectiveHeader(r: IncomingExportRow): EffectiveHeader {
     issueDate: fill(r.issueDate, m ? new Date(`${m.issueDate}T00:00:00.000Z`) : null),
     dueAt: r.dueAt,
     currency: fill(r.currency, m?.currency),
+    netCents: fill(r.netCents, m?.netCents),
+    taxCents: fill(r.taxCents, m?.taxCents),
     grossCents: fill(r.grossCents, m?.grossCents),
     payableCents: fill(r.payableCents, m?.grossCents),
     supplierName: fill(r.supplierName, m?.supplierName),
+    supplierVatId: fill(r.supplierVatId, m?.supplierVatId),
     manual: false,
   };
   out.manual = m !== null && (r.number === null || r.issueDate === null || r.grossCents === null || r.supplierName === null || r.currency === null);

@@ -12,9 +12,10 @@ import { formatCents } from "@/lib/money";
 import { archiveProduct } from "@/domain/product/archive";
 import { listProductsApi } from "@/domain/product/list";
 import { syncToolShape } from "./sync-shape";
-import { createProduct, updateProduct } from "@/domain/product/save";
+import { categoryForRate, createProduct, updateProduct } from "@/domain/product/save";
 import { TaxRateNotAllowedError } from "@/domain/settings/tax-rates";
 import { productSchema, TaxRate } from "@/schemas";
+import { partialInputShape } from "@/schemas/partial-input";
 import { ToolError, type McpToolsContext, type Result } from "./context";
 
 async function resolveProduct(orgId: string, ref: string) {
@@ -93,16 +94,18 @@ export function registerProductTools(server: McpServer, ctx: McpToolsContext): v
     "upsert_product",
     {
       title: "Produkt/Leistung speichern",
-      description: "Speichert eine wiederkehrende Leistung/ein Produkt im Katalog (Match per exaktem Namen). ossCategory (NONE | GOODS_DISTANCE | ELECTRONIC_SERVICE) steuert die Zaehlung in der OSS-Schwelle (Modus BY_PRODUCT).",
+      description: "Speichert eine wiederkehrende Leistung/ein Produkt im Katalog (Match per exaktem Namen; dabei bleiben nicht angegebene Felder unverändert). Ohne Angabe gilt bei der Anlage: 19 %, Einheit C62, keine Differenzbesteuerung. ossCategory (NONE | GOODS_DISTANCE | ELECTRONIC_SERVICE) steuert die Zaehlung in der OSS-Schwelle (Modus BY_PRODUCT).",
       // Fix-Welle Punkt 8: Feldliste aus productSchema komponiert statt handgepflegtem
       // inline-Zod (analog update_product) — sonst driften upsert_product und productSchema
       // auseinander. netPriceCents/taxRate/taxCategory bleiben ausgenommen: der MCP-
       // Aufrufer uebergibt netPriceEuro (Euro statt Cent) und taxRatePercent (leitet
       // taxCategory ab). Lookup-Feld "name" bleibt ueber productSchema (min(1)) Pflicht.
       inputSchema: {
-        ...productSchema.omit({ netPriceCents: true, priceIncludesTax: true, taxRate: true, taxCategory: true }).shape,
-        netPriceEuro: z.number().describe("Preis in Euro, z. B. 95 oder 95.50: netto, beim Kleinunternehmer (oder mit priceIncludesTax) der Endpreis"),
-        taxRatePercent: TaxRate.default(19),
+        // Ohne Defaults, sonst setzte jede Aktualisierung Einheit und Differenzbesteuerung zurueck.
+        ...partialInputShape(productSchema.omit({ netPriceCents: true, taxRate: true, taxCategory: true })),
+        name: productSchema.shape.name,
+        netPriceEuro: z.number().describe("Preis in Euro, z. B. 95 oder 95.50: netto, mit priceIncludesTax der Endpreis. Ohne priceIncludesTax gilt bei der Anlage die Voreinstellung (Kleinunternehmer: Endpreis), beim Aktualisieren die gespeicherte Preisart"),
+        taxRatePercent: TaxRate.optional(),
       },
     },
     async (args): Promise<Result> => {
@@ -116,11 +119,15 @@ export function registerProductTools(server: McpServer, ctx: McpToolsContext): v
         // Deklaration). Anlage/Aenderung selbst laeuft ueber
         // src/domain/product/save.ts (Fix-Runde 1, Koordinator-Ruling a, 2026-09-04) —
         // kein eigenes Feld-Mapping/Prisma-Write mehr hier.
-        const taxRate = TaxRate.default(19).parse(taxRatePercent);
-        const payload = { ...rest, netPriceCents: ctx.euroToCents(netPriceEuro), taxRate, taxCategory: taxRate === 0 ? "Z" : "S" };
+        const taxRate = TaxRate.optional().parse(taxRatePercent);
         const existing = (await dbInternal.product.findMany({ where: { orgId: org.id, isArchived: false } })).find(
           (p) => p.name.toLowerCase() === (rest.name ?? "").toLowerCase(),
         );
+        const payload = {
+          ...rest,
+          netPriceCents: ctx.euroToCents(netPriceEuro),
+          ...(taxRate === undefined ? {} : { taxRate, taxCategory: categoryForRate(taxRate, existing?.taxCategory) }),
+        };
         const product = existing ? await updateProduct(org.id, existing.id, payload) : await createProduct(org.id, payload);
         return ctx.ok(`Produkt ${existing ? "aktualisiert" : "gespeichert"}: ${product.name} — ${formatCents(product.netPriceCents)} / ${product.unit}.`);
       } catch (e) {
@@ -135,7 +142,7 @@ export function registerProductTools(server: McpServer, ctx: McpToolsContext): v
   );
 
   // ── update_product ───────────────────────────────────────────────────────────
-  // Fix-Runde 1 (Koordinator, Task 1): Feldliste jetzt aus productSchema.partial()
+  // Fix-Runde 1 (Koordinator, Task 1): Feldliste jetzt aus productSchema
   // komponiert statt handgepflegtem inline-Zod (analog update_customer) — sonst driften
   // die Felder auseinander. netPriceCents/taxRate/taxCategory bleiben ausgenommen: der
   // MCP-Aufrufer uebergibt netPriceEuro (Euro statt Cent) und taxRatePercent (leitet
@@ -148,8 +155,8 @@ export function registerProductTools(server: McpServer, ctx: McpToolsContext): v
         "Aktualisiert ein bestehendes Produkt gezielt per ID oder Name (anders als upsert_product KEIN Anlegen). Nicht angegebene Felder bleiben unveraendert.",
       inputSchema: {
         product: z.string().describe("Produkt-ID oder -Name"),
-        ...productSchema.partial().omit({ netPriceCents: true, priceIncludesTax: true, taxRate: true, taxCategory: true }).shape,
-        netPriceEuro: z.number().optional(),
+        ...partialInputShape(productSchema.omit({ netPriceCents: true, taxRate: true, taxCategory: true })),
+        netPriceEuro: z.number().optional().describe("Preis in Euro; ohne priceIncludesTax bleibt die gespeicherte Preisart (netto oder Endpreis)"),
         taxRatePercent: TaxRate.optional(),
       },
     },
@@ -166,7 +173,7 @@ export function registerProductTools(server: McpServer, ctx: McpToolsContext): v
         if (netPriceEuro !== undefined) payload.netPriceCents = ctx.euroToCents(netPriceEuro);
         if (taxRatePercent !== undefined) {
           payload.taxRate = taxRatePercent;
-          payload.taxCategory = taxRatePercent === 0 ? "Z" : "S";
+          payload.taxCategory = categoryForRate(taxRatePercent, existing.taxCategory);
         }
         const product = await updateProduct(org.id, existing.id, payload);
         return ctx.ok(`Produkt aktualisiert: ${product.name} — ${formatCents(product.netPriceCents)} / ${product.unit}.`);

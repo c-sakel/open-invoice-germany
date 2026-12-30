@@ -71,7 +71,7 @@ export function registerRecurringTools(server: McpServer, ctx: McpToolsContext):
         taxScheme: TaxScheme.optional().describe("Steuerschema der erzeugten Rechnungen; ohne Angabe das Schema des Unternehmens (sonst REGULAR)"),
         showPeriodText: z.boolean().optional().describe("Leistungszeitraum zusätzlich als Text im Kopftext der Rechnung (ohne Angabe: Org-Standard)"),
         emailTemplateId: z.string().optional().describe("E-Mail-Vorlage für den automatischen Versand (autoSend); ohne Angabe die Standardvorlage"),
-        paymentTermsDays: z.number().int().min(0).max(365).default(14),
+        paymentTermsDays: z.number().int().min(0).max(365).optional().describe("Zahlungsziel in Tagen; ohne Angabe: Kunde > Zahlungsmethode > Einstellung > 14"),
         autoFinalize: z.boolean().optional().describe("true = erzeugte Rechnungen sofort festschreiben (ohne Angabe: Org-Standard aus den Einstellungen)"),
         autoSend: z.boolean().optional().describe("true = erzeugte Rechnungen automatisch per E-Mail versenden (ohne Angabe: Org-Standard aus den Einstellungen)"),
         currency: currencyCodeSchema.optional().describe("ISO-4217-Code (3 Grossbuchstaben, z. B. USD); ohne Angabe: Kunde > Einstellung > EUR"),

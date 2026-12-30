@@ -5,7 +5,6 @@ import { apiDataResponseSchema, type RouteSpec } from "@/api/spec";
 import { serializeInvoice } from "@/api/serializers/invoice";
 import { parseEmbed } from "@/api/serializers/common";
 import { updateDraftInvoice } from "@/domain/invoice/update";
-import { updateInvoiceSchema } from "@/schemas";
 import { prisma } from "@/lib/db";
 import { apiInvoiceUpdateBodyDocSchema, assertGrossPatchDiscount, grossResponseFields, grossTargetOf, resolvePriceInput } from "@/domain/document/price-input";
 import { NotFoundError } from "@/domain/errors";
@@ -30,8 +29,8 @@ export const PATCH = withApi<{ id: string }>(async (_req, ctx) => {
   if (!existing) throw new NotFoundError("Rechnung nicht gefunden.");
   const priced = resolvePriceInput(ctx.body);
   assertGrossPatchDiscount(priced, existing);
-  const input = updateInvoiceSchema.parse(priced.body);
-  await updateDraftInvoice(ctx.orgId, ctx.params.id, input, ctx.actor, { grossTargetCents: grossTargetOf(priced) });
+  // Die Domain prueft den Rohwert selbst; zweimal geparst waere fxOverrideRate schon eine Zahl und wuerde abgelehnt.
+  await updateDraftInvoice(ctx.orgId, ctx.params.id, priced.body, ctx.actor, { grossTargetCents: grossTargetOf(priced) });
   const full = await prisma.invoice.findUniqueOrThrow({ where: { id: ctx.params.id } });
   return apiData({ ...serializeInvoice(full, new Set()), ...grossResponseFields(priced, full.grossTotalCents, full.roundingCents) });
 }, { scope: "write" });
