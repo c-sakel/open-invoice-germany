@@ -134,6 +134,8 @@ Für regelmäßige Leistungen (Wartung, Retainer, Miete): Lege ein **Abo** an �
 
 **Abrechnungsart umstellen:** Hat das Abo schon Rechnungen erzeugt, fragt ein Dialog nach und zeigt die Lücke oder Überschneidung zum zuletzt abgerechneten Zeitraum; erst nach Bestätigung wird gespeichert.
 
+**Intervall ändern:** Hat das Abo schon Rechnungen erzeugt, beginnt der nächste Zeitraum am Tag nach dem letzten; bei nachträglicher Abrechnung rückt der Stichtag entsprechend. Beispiel: monatlich abgerechnet bis 31.03., Wechsel auf vierteljährlich, nächste Rechnung am 30.06. für April bis Juni. Die Vorschau im Formular zeigt die neuen Zeiträume vor dem Speichern.
+
 **Pausiertes Abo fortsetzen:** Liegen versäumte Stichtage hinter dir, fragt der Dialog, ob du sie überspringen oder nachträglich abrechnen willst (keine Vorbelegung, du musst wählen; bei automatischem Festschreiben oder Versand nennt der Dialog die Folgen).
 
 **Sammelrechnung:** Mehrere Abos desselben Kunden können in **einer** Rechnung abgerechnet werden. Dafür im Abo-Formular „Sammelrechnung" einschalten und eine **Blocküberschrift** eintragen (Pflicht, höchstens 200 Zeichen). Die Überschrift ist öffentlich und steht auf der Rechnung. Jedes Abo bildet einen Block aus Überschrift, Positionen und Zwischensumme; die Rechnung trägt den Gesamtzeitraum aller Blöcke.

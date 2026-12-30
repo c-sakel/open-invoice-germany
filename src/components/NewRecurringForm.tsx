@@ -19,6 +19,7 @@ import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/Confirm
 import {
   firstStichtag,
   previewPeriods,
+  rescheduleInterval,
   unbilledRest,
   validateLeistungsbeginn,
   type BillingTiming,
@@ -215,7 +216,22 @@ export function NewRecurringForm({
     const useStored = mode === "edit" && stored !== null && ((initial?.issuedCount ?? 0) > 0 || unchanged);
     const problem = useStored ? null : validateLeistungsbeginn(effectiveTiming, start, iv);
     if (problem) return { problem, periods: [] as ReturnType<typeof previewPeriods>, rest: null as ReturnType<typeof unbilledRest> };
-    const first = useStored && stored ? { stichtag: stored, anchorDay: initial?.anchorDay ?? null } : firstStichtag(effectiveTiming, start, iv, count);
+    let first = useStored && stored ? { stichtag: stored, anchorDay: initial?.anchorDay ?? null } : firstStichtag(effectiveTiming, start, iv, count);
+    // Intervallwechsel im laufenden Abo: wie beim Speichern schließt der nächste Zeitraum an den letzten an.
+    if (useStored && stored && initial && (interval !== initial.interval || count !== initial.intervalCount)) {
+      const currentTiming = initial.billingTiming ?? "ARREARS";
+      const cont = rescheduleInterval(
+        {
+          timing: effectiveTiming === currentTiming ? currentTiming : "ADVANCE",
+          nextRunDate: stored,
+          interval: initial.interval as RecurInterval,
+          intervalCount: initial.intervalCount,
+          anchorDay: initial.anchorDay ?? null,
+        },
+        { interval: iv, intervalCount: count },
+      );
+      first = { stichtag: cont.nextRunDate, anchorDay: cont.anchorDay };
+    }
     const periods = previewPeriods(
       {
         billingTiming: effectiveTiming,
