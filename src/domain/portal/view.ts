@@ -107,6 +107,7 @@ export async function loadPortalView(link: ResolvedPortalLink, now: Date = new D
       dueDate: true,
       currency: true,
       grossTotalCents: true,
+      roundingCents: true,
       payableCents: true,
       paidAmountCents: true,
       sellerSnapshotJson: true,
@@ -132,7 +133,8 @@ export async function loadPortalView(link: ResolvedPortalLink, now: Date = new D
       issueDate: inv.issueDate,
       dueDate: inv.dueDate,
       currency: inv.currency,
-      grossCents: inv.grossTotalCents,
+      // Wie auf dem Beleg: inklusive Rundungsbetrag (BT-114).
+      grossCents: inv.grossTotalCents + inv.roundingCents,
       openCents: open,
       publicStatus,
       files: [...invoiceFiles],

@@ -96,6 +96,8 @@ async function resolveOfferLink(orgId: string, docType: EmailDocType, docId: str
     return `${baseUrl}/angebot/${token}`;
   }
 
+  // Abgelaufenes Angebot: kein neuer Link (er waere sofort tot, und jede Vorbelegung legte einen weiteren an).
+  if (eff === "EXPIRED") return undefined;
   const settings = await loadDocumentSettings(orgId);
   if (!settings.shareLinkDefaultOn) return undefined;
   try {

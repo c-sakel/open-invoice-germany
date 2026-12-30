@@ -14,6 +14,7 @@ import { ACTIVITY_TYPES, type ActivityEntityType, type ActivityType } from "@/do
 import { dunningScheduleFor, latestDunning, reachedStageIds } from "@/domain/dunning/schedule";
 import { loadDunningSettings } from "@/domain/dunning/settings";
 import { openAmountCents } from "@/domain/invoice/amounts";
+import { quoteValidityEnd } from "@/domain/document/status";
 import { formatCents } from "@/lib/money";
 
 export type TimelineKind = "INVOICE" | "QUOTE" | "DELIVERY_NOTE";
@@ -152,7 +153,7 @@ async function invoiceMilestones(orgId: string, invoiceId: string, now: Date): P
 async function quoteMilestones(orgId: string, quoteId: string, now: Date): Promise<TimelineEntry[]> {
   const q = await dbInternal.quote.findFirst({ where: { id: quoteId, orgId }, select: { validUntil: true, status: true } });
   if (!q?.validUntil) return [];
-  const expired = q.validUntil.getTime() < now.getTime();
+  const expired = quoteValidityEnd(q.validUntil).getTime() < now.getTime();
   return [
     {
       at: q.validUntil,

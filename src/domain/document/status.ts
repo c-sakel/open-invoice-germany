@@ -17,6 +17,7 @@ import { NotFoundError } from "@/domain/errors";
 import { freezeDocumentLayout } from "@/domain/document/freeze-layout";
 import { invoiceTypeToLayoutDocType } from "@/domain/settings/layout";
 import { lockRow } from "@/lib/db-lock";
+import { berlinCalendarDay, berlinDayEnd } from "@/lib/berlin-time";
 import { assertSourceQuantitiesWithinTx } from "@/domain/delivery-note/quantities";
 import { buildDeliveryNoteSnapshots } from "@/domain/delivery-note/parties";
 import { serializeDeliveryNote } from "@/api/serializers/delivery-note";
@@ -287,15 +288,21 @@ export async function setArchived(
   });
 }
 
+/** Letzter Moment der Gueltigkeit: Ende des Berliner Kalendertags von `validUntil`. */
+export function quoteValidityEnd(validUntil: Date): Date {
+  return berlinDayEnd(berlinCalendarDay(validUntil));
+}
+
 /**
  * Leitet den tatsaechlich wirksamen Status eines Angebots ab: EXPIRED ist kein
  * gespeicherter Status, sondern ergibt sich, wenn DRAFT/SENT noch aktiv ist und
- * `validUntil` verstrichen ist. Tagesgenauer Vergleich in UTC — Europe/Berlin-
- * Grenzfaelle (Mitternacht) sind fuer ein Gueltigkeitsdatum ohne Uhrzeit nicht relevant.
+ * `validUntil` verstrichen ist. Der letzte Gueltigkeitstag zaehlt ganz mit: abgelaufen ist
+ * das Angebot erst mit dem Ende dieses Berliner Kalendertags (`quoteValidityEnd`), nicht
+ * schon um 00:00 UTC. Listenfilter (`quoteStatusWhere`) mit derselben Grenze.
  */
 export function effectiveQuoteStatus(q: { status: string; validUntil: Date | null }, now: Date = new Date()): QuoteStatus {
   const status = QuoteStatus.parse(q.status);
-  if ((status === "DRAFT" || status === "SENT") && q.validUntil && q.validUntil.getTime() < now.getTime()) {
+  if ((status === "DRAFT" || status === "SENT") && q.validUntil && quoteValidityEnd(q.validUntil).getTime() < now.getTime()) {
     return "EXPIRED";
   }
   return status;

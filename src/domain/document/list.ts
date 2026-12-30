@@ -10,6 +10,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { prisma, ciContains } from "@/lib/db";
 import { QuoteStatus, DeliveryNoteStatus } from "@/schemas";
 import { effectiveQuoteStatus } from "@/domain/document/status";
+import { berlinDayStart } from "@/lib/berlin-time";
 import { billingFilterIds } from "@/domain/document/billing-state";
 import { docIdsForTag } from "@/domain/tag/list";
 import { nextSyncCursor, resolveSyncWindow, syncWhere, SYNC_ORDER_BY, SYNC_SORT_SPEC, syncFilterShape } from "@/domain/sync/updated-since";
@@ -97,7 +98,7 @@ export interface QuoteListResult {
  * `status`/`validUntil` (Phase 13a, Task 3 — herausgezogen aus `listQuotes`, damit
  * `quoteStatusTabCounts` dieselbe Statuslogik wiederverwendet). EXPIRED ist kein
  * gespeicherter Status (effectiveQuoteStatus) — als Filter uebersetzt in "status
- * DRAFT/SENT UND validUntil < now"; alle anderen Filterwerte sind direkte Statuswerte.
+ * DRAFT/SENT UND validUntil vor dem heutigen Berliner Tag"; alle anderen Filterwerte sind direkte Statuswerte.
  *
  * Bewusst OHNE "billed"/"partially-billed" (Task 5, Step 5): das ist der Belegstatus, der
  * Abrechnungsstand ist eine andere Achse (`billingStateIndex`, s. `quoteStatusTabCounts`
@@ -107,11 +108,12 @@ export interface QuoteListResult {
  */
 function quoteStatusWhere(status: QuoteListFilter["status"], now: Date): Prisma.QuoteWhereInput | undefined {
   if (status === "all") return undefined;
-  if (status === "EXPIRED") return { status: { in: ["DRAFT", "SENT"] }, validUntil: { lt: now } };
+  const today = berlinDayStart(now);
+  if (status === "EXPIRED") return { status: { in: ["DRAFT", "SENT"] }, validUntil: { lt: today } };
   if (status === "DRAFT" || status === "SENT") {
     // DRAFT/SENT im Filter meint "aktiv und NICHT abgelaufen" — sonst wuerde ein
     // abgelaufenes SENT-Angebot doppelt (unter SENT und EXPIRED) auftauchen.
-    return { status, OR: [{ validUntil: null }, { validUntil: { gte: now } }] };
+    return { status, OR: [{ validUntil: null }, { validUntil: { gte: today } }] };
   }
   return { status };
 }

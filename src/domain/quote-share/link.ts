@@ -11,7 +11,7 @@ import { appendChangeLog } from "@/domain/audit";
 import { logActivity } from "@/domain/activity/log";
 import { NotFoundError } from "@/domain/errors";
 import { generateToken, hashToken } from "@/domain/quote-share/token";
-import { effectiveQuoteStatus } from "@/domain/document/status";
+import { effectiveQuoteStatus, quoteValidityEnd } from "@/domain/document/status";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { createShareLinkInputSchema } from "@/schemas/quote-share";
 import { encryptSecret, decryptSecret } from "@/lib/crypto/secrets";
@@ -36,7 +36,7 @@ const CREATE_ALLOWED_STATUS = new Set(["DRAFT", "SENT", "EXPIRED"]);
 
 /**
  * Erzeugt einen Annahme-Link fuer ein Angebot (kind === "ANGEBOT"). `expiresAt` ist das
- * Minimum aus `validUntil` (falls gesetzt) und `now + expiresInDays` (Eingabe oder
+ * Minimum aus dem Ende des letzten Gueltigkeitstags (falls gesetzt) und `now + expiresInDays` (Eingabe oder
  * DocumentSettings.shareLinkDays) — ein Link darf ein bereits abgelaufenes Angebot nicht
  * ueberleben. Gibt `{ link, token }` zurueck; der Klartext-Token wird NIE gespeichert.
  */
@@ -61,10 +61,16 @@ export async function createShareLink(
     throw new ShareLinkError(`Angebot im Status "${eff}" kann keinen Annahme-Link erhalten.`);
   }
 
+  // Ein Link zu einem abgelaufenen Angebot waere sofort ungueltig: lieber klar ablehnen.
+  if (eff === "EXPIRED") {
+    throw new ShareLinkError("Das Angebot ist abgelaufen. Bitte zuerst „Gültig bis“ verlängern, dann den Annahme-Link erzeugen.");
+  }
+
   const settings = await loadDocumentSettings(orgId);
   const days = input.expiresInDays ?? settings.shareLinkDays;
   const byDuration = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
-  const expiresAt = quote.validUntil && quote.validUntil.getTime() < byDuration.getTime() ? quote.validUntil : byDuration;
+  const validityEnd = quote.validUntil ? quoteValidityEnd(quote.validUntil) : null;
+  const expiresAt = validityEnd && validityEnd.getTime() < byDuration.getTime() ? validityEnd : byDuration;
 
   const token = generateToken();
   const tokenHash = hashToken(token);
@@ -156,7 +162,9 @@ function isLinkCurrentlyValid(
   now: Date,
 ): boolean {
   if (link.revokedAt) return false;
-  if (link.expiresAt.getTime() < now.getTime()) return false;
+  // Links von vor der Tagesend-Regel tragen `validUntil` selbst (00:00 UTC): auch sie gelten bis zum Ende des letzten Tages.
+  const expiresAt = quote.validUntil && link.expiresAt.getTime() === quote.validUntil.getTime() ? quoteValidityEnd(quote.validUntil) : link.expiresAt;
+  if (expiresAt.getTime() < now.getTime()) return false;
   if (quote.archivedAt) return false;
   if (quote.status === "CANCELLED") return false;
   // G2: Der Effektivstatus (inkl. abgeleitetem EXPIRED aus validUntil) muss weiterhin

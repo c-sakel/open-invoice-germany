@@ -82,6 +82,12 @@ export function berlinYearStart(year: number): Date {
   return berlinMidnight(year, 1, 1);
 }
 
+/** 00:00 Uhr des laufenden Berliner Tages. Ein reines Datum `d` (UTC-Mitternacht) liegt genau dann davor, wenn sein Tag vorbei ist. */
+export function berlinDayStart(now: Date): Date {
+  const { year, month, day } = berlinParts(now);
+  return berlinMidnight(year, month, day);
+}
+
 /** Letzte Millisekunde des Berliner Tages; Kalendertag = UTC-Datum von `calendarDate` (date-only-Konvention). */
 export function berlinDayEnd(calendarDate: Date): Date {
   const next = berlinMidnight(calendarDate.getUTCFullYear(), calendarDate.getUTCMonth() + 1, calendarDate.getUTCDate() + 1);
