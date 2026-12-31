@@ -250,9 +250,9 @@ describe("Zuordnungsdialog", () => {
 });
 
 describe("Navigation und Rechnungsansicht", () => {
-  it("Bankabgleich steht unter Verkauf nach Mahnwesen", () => {
-    const labels = NAV_GROUPS.find((g) => g.key === "verkauf")!.items.map((i) => i.label);
-    expect(labels.indexOf("Bankabgleich")).toBe(labels.indexOf("Mahnwesen") + 1);
+  it("Bankabgleich steht unter Buchhaltung als „Zahlungen“ nach „Belege“", () => {
+    const items = NAV_GROUPS.find((g) => g.key === "buchhaltung")!.items;
+    expect(items.slice(0, 2).map((i) => [i.href, i.label])).toEqual([["/eingang", "Belege"], ["/bankabgleich", "Zahlungen"]]);
   });
 
   it("Zahlungen mit provider BANK zeigen Bankabgleich", () => {

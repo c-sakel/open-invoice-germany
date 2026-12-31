@@ -2,7 +2,9 @@
 import { Suspense, type ReactNode } from "react";
 import type { Brand } from "@/domain/settings/brand";
 import { SOURCE_URL } from "@/domain/settings/brand";
+import type { UpdateNotice } from "@/domain/system/update-check";
 import { DEFAULT_APP_NAME } from "@/lib/brand-defaults";
+import { BottomNav } from "./BottomNav";
 import { CommandPalette } from "./CommandPalette";
 import { ShellProvider } from "./ShellProvider";
 import { Sidebar } from "./Sidebar";
@@ -12,19 +14,20 @@ interface Props {
   orgName: string;
   unreadCount: number;
   appVersion: string;
+  update: UpdateNotice | null;
   brand: Brand;
   children: ReactNode;
 }
 
 /**
- * App-Shell (Phase 11a): Sidebar links ab `lg`, darunter Topbar + Drawer. `Sidebar` nutzt
+ * App-Shell (Phase 11a): Sidebar links ab `lg`, darunter Topbar, untere Leiste (`BottomNav`) und Menue als Drawer. `Sidebar` nutzt
  * `useSearchParams` und braucht deshalb eine Suspense-Grenze (Next App Router). Die
  * Befehlspalette (Task 5 Fix 1) haengt am `ShellProvider`-Kontext: genau EINE
  * `CommandPalette`-Instanz hier, ausserhalb von Sidebar/Topbar; deren `SearchTrigger`-Buttons
  * (Sidebar, Topbar, Drawer-Sidebar) oeffnen sie ueber den geteilten Kontext, statt jeweils
  * eine eigene Instanz mit eigenem Zustand mitzubringen.
  */
-export function AppShell({ orgName, unreadCount, appVersion, brand, children }: Props) {
+export function AppShell({ orgName, unreadCount, appVersion, update, brand, children }: Props) {
   return (
     <ShellProvider>
       <a
@@ -36,14 +39,15 @@ export function AppShell({ orgName, unreadCount, appVersion, brand, children }: 
       <div className="flex min-h-screen">
         <div className="sticky top-0 hidden h-screen lg:block">
           <Suspense fallback={<div className="h-full w-60 border-r border-rule bg-paper" />}>
-            <Sidebar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} brand={brand} />
+            <Sidebar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} update={update} brand={brand} />
           </Suspense>
         </div>
-        <div className="flex min-w-0 flex-1 flex-col">
+        {/* Unterhalb `lg` Platz fuer die untere Leiste, damit sie nie Inhalt verdeckt. */}
+        <div className="flex min-w-0 flex-1 flex-col pb-[var(--bottom-nav)]">
           <Suspense fallback={null}>
-            <Topbar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} brand={brand} />
+            <Topbar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} update={update} brand={brand} />
           </Suspense>
-          <main id="hauptinhalt" tabIndex={-1} className="mx-auto w-full max-w-[1600px] flex-1 px-6 py-8">{children}</main>
+          <main id="hauptinhalt" tabIndex={-1} className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
           <footer className="mx-auto w-full max-w-[1600px] px-6 py-6 text-xs text-ink-muted">
             {/* M1 (Fix-Welle 12c): ohne eigenen Instanznamen zeigte die Fusszeile den
                 Produktnamen doppelt ("OpenInvoice Germany · powered by OpenInvoice
@@ -56,6 +60,9 @@ export function AppShell({ orgName, unreadCount, appVersion, brand, children }: 
           </footer>
         </div>
       </div>
+      <Suspense fallback={null}>
+        <BottomNav />
+      </Suspense>
       <CommandPalette />
     </ShellProvider>
   );

@@ -17,19 +17,13 @@ import type { NotificationType } from "@/domain/notifications/settings";
 import { REPORT_NOTIFY_DAYS } from "../../constants";
 import { readFiscalYearVat } from "../../fiscal-year";
 import { getZmReport } from "../zm/report";
-import { periodRange, specialPrepaymentDue, vatReturnDue, zmDue, type ReportPeriod } from "../deadlines";
+import { periodRange, reportPeriodsOf, specialPrepaymentDue, vatReturnDue, zmDue, type ReportPeriod } from "../deadlines";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const MONTHS: readonly ReportPeriod[] = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"];
-const QUARTERS: readonly ReportPeriod[] = ["Q1", "Q2", "Q3", "Q4"];
 
 export interface ReportDueResult {
   VAT_RETURN_DUE: number;
   ZM_DUE: number;
-}
-
-function periodsOf(kind: "MONTH" | "QUARTER"): readonly ReportPeriod[] {
-  return kind === "MONTH" ? MONTHS : QUARTERS;
 }
 
 function periodLabel(year: number, period: ReportPeriod): string {
@@ -76,7 +70,7 @@ export async function checkReportDueNotifications(orgId: string, now: Date, enab
     const vat = await readFiscalYearVat(dbInternal, orgId, year);
 
     if (wantVat && vat.vatPeriod !== "NONE") {
-      for (const period of periodsOf(vat.vatPeriod)) {
+      for (const period of reportPeriodsOf(vat.vatPeriod)) {
         if (periodRange(year, period).to.getTime() <= start) continue;
         const due = vatReturnDue(year, period, vat.permanentExtension);
         if (!inWindow(due, todayUtc)) continue;
@@ -84,8 +78,8 @@ export async function checkReportDueNotifications(orgId: string, now: Date, enab
           orgId,
           type: "VAT_RETURN_DUE",
           title: `Umsatzsteuer-Voranmeldung ${periodLabel(year, period)} fällig am ${germanDay(due)}`,
-          body: "Werte unter Buchhaltung, Auswertungen, Umsatzsteuer prüfen und übermitteln. Vorerfassung, verbindlich ist die Buchführung der Kanzlei.",
-          link: `/buchhaltung/auswertungen/umsatzsteuer?year=${year}&period=${period}`,
+          body: "Unter Buchhaltung, Umsatzsteuer Schritt für Schritt vorbereiten und selbst übermitteln. Vorerfassung, verbindlich ist die Buchführung der Kanzlei.",
+          link: `/buchhaltung/umsatzsteuer?year=${year}&period=${period}`,
           entityType: "VAT_RETURN",
           entityId: orgId,
           dedupeKey: `VAT_RETURN_DUE:${year}:${period}`,
@@ -114,7 +108,7 @@ export async function checkReportDueNotifications(orgId: string, now: Date, enab
     }
 
     if (wantZm && zmPeriod !== null) {
-      for (const period of periodsOf(zmPeriod)) {
+      for (const period of reportPeriodsOf(zmPeriod)) {
         if (periodRange(year, period).to.getTime() <= start) continue;
         const due = zmDue(year, period);
         if (!inWindow(due, todayUtc)) continue;
