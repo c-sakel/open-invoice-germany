@@ -1,10 +1,12 @@
 /**
- * Vorschlag fuer den Code eines Lagerorts aus seinem Namen: "Regal A, Fach 3" -> "RAF-3". Rein, laeuft auch im Browser.
+ * Vorschlag fuer den Code eines Lagerorts aus seinem Namen: "Regal A, Fach 3" -> "RAF-3", "Werkstatt" -> "WERKSTATT". Rein, laeuft auch im Browser.
  */
 export function suggestLocationCode(name: string): string {
   const plain = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss").toUpperCase();
+  const words = plain.split(/[^A-Z0-9]+/).filter(Boolean);
+  if (words.length === 1) return words[0].slice(0, 10);
   let out = "";
-  for (const word of plain.split(/[^A-Z0-9]+/).filter(Boolean)) {
+  for (const word of words) {
     if (/^\d/.test(word)) out += (out ? "-" : "") + word;
     else out += word.length <= 2 ? word : word[0];
   }
