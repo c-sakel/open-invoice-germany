@@ -93,8 +93,8 @@ describe("Lieferant wiedererkennen", () => {
 
   it("bestätigte IBAN: Treffer mit Begründung; unbestätigt nie; gespeichert wird nur der Prüfwert", async () => {
     const id = await booked(o, withIban(TEST_IBANS.C, "Iban Muster"), [L("FACHLITERATUR", "VST7", 10_000)]);
-    const next = withIban(TEST_IBANS.C, "Ganz anders geschrieben");
-    // Der Name des neuen Belegs darf abweichen.
+    // Andere Schreibweise desselben Namens.
+    const next = withIban(TEST_IBANS.C, "MUSTER, Iban GmbH");
     expect(await suggest(o, next)).toMatchObject({ lines: [["FACHLITERATUR", "VST7"]], reason: "gleiche IBAN, wie beim letzten Beleg" });
     const open = JSON.parse(next.manualJson!);
     expect((await suggest(o, { manualJson: JSON.stringify({ ...open, ibanConfirmed: false }) })).reason).toBeNull();
@@ -109,6 +109,24 @@ describe("Lieferant wiedererkennen", () => {
     await booked(o, withIban(TEST_IBANS.D, "Haendler Eins Muster"), [L("SOFTWARE")]);
     await booked(o, withIban(TEST_IBANS.D, "Haendler Zwei Muster"), [L("SOFTWARE")]);
     expect(await suggest(o, withIban(TEST_IBANS.D, "Haendler Drei Muster"))).toMatchObject(NOTHING);
+  });
+
+  it("IBAN eines Zahlungsdienstes: Kategorie, Steuer und Vorgabe gehen nie auf einen anders benannten Lieferanten über", async () => {
+    const own = await org("Lernen Zahlungsdienst");
+    const id = await booked(own, withIban(TEST_IBANS.D, "Alpenbuch Verlag GmbH"), [L("FACHLITERATUR", "VST7")]);
+    const other = withIban(TEST_IBANS.D, "Kabelwerk Muster KG");
+    expect(await suggest(own, other)).toMatchObject(NOTHING);
+    // Auch nicht bei bekannter USt-IdNr. nur auf dem neuen Beleg oder einem gemeinsamen Allerweltswort.
+    expect(await suggest(own, withIban(TEST_IBANS.D, "Kabelwerk Muster KG", { supplierVatId: "DE866666666" }))).toMatchObject(NOTHING);
+    expect(await suggest(own, withIban(TEST_IBANS.D, "Muster Verlag GmbH"))).toMatchObject(NOTHING);
+    expect((await suggest(own, withIban(TEST_IBANS.D, "Alpenbuch"))).lines).toEqual([["FACHLITERATUR", "VST7"]]);
+
+    await pinSupplierPosting(own, id, "tester", { now: tick() });
+    expect(await suggest(own, other)).toMatchObject(NOTHING);
+    expect((await suggest(own, withIban(TEST_IBANS.D, "Alpenbuch Verlag"))).reason).toBe("feste Vorgabe für diesen Lieferanten");
+    // Vergessen beim anderen Lieferanten lässt die Vorgabe stehen.
+    await forgetSupplier(own, await doc(own, withIban(TEST_IBANS.D, "Kabelwerk Muster KG", { supplierVatId: "DE866666666" })), "tester", { now: tick() });
+    expect((await suggest(own, withIban(TEST_IBANS.D, "Alpenbuch Verlag"))).reason).toBe("feste Vorgabe für diesen Lieferanten");
   });
 
   it("gleicher Name ohne Rechtsform: nur Kategorie, Steuer aus dem Beleg, kein Zahlweg, Prüfhinweis", async () => {
@@ -164,6 +182,20 @@ describe("Lieferant wiedererkennen", () => {
     expect((await suggest(o, { ...s, grossCents: 10_000 })).lines).toEqual([["SOFTWARE", "RC13B_EU"]]);
     // Nur über den Namen erkannt: Schlüssel allein aus dem Beleg.
     expect((await suggest(o, { supplierName: "Wien Muster" })).lines).toEqual([["SOFTWARE", "VST19"]]);
+  });
+
+  it("EU-Lieferant, 0 % ohne Steuerkategorie: ig. Erwerb nur bei eindeutiger eigener Historie, der Grund ist genannt", async () => {
+    const s = { supplierName: "Linz Muster", supplierVatId: "ATU22222222", grossCents: 10_000 };
+    const zero = { ...s, manualJson: JSON.stringify({ supplierName: "Linz Muster", issueDate: `${YEAR}-03-10`, grossCents: 10_000, currency: "EUR", taxes: [{ rateBasisPoints: 0, netCents: 10_000, taxCents: 0 }] }) };
+    expect((await suggest(o, zero)).lines).toEqual([["SONSTIGER_AUFWAND", "RC13B_EU"]]);
+    await booked(o, s, [L("BUEROBEDARF", "IGE19")]);
+    expect(await suggest(o, zero)).toMatchObject({
+      lines: [["BUEROBEDARF", "IGE19"]],
+      reason: "wie beim letzten Beleg dieses Lieferanten; innergemeinschaftlicher Erwerb wie bisher, bei einer Dienstleistung § 13b wählen",
+    });
+    // Auch eine Dienstleistung gebucht: nicht mehr eindeutig, es bleibt bei § 13b.
+    await booked(o, s, [L("BUEROBEDARF", "IGE19", 9_000), L("SOFTWARE", "RC13B_EU", 1_000)]);
+    expect(await suggest(o, zero)).toMatchObject({ lines: [["BUEROBEDARF", "RC13B_EU"]], reason: "wie bei den letzten 2 Belegen dieses Lieferanten; Steuer nach den Angaben des Belegs" });
   });
 });
 

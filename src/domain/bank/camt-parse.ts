@@ -11,7 +11,12 @@ import { CamtFormatError, MAX_CAMT_ENTRIES } from "./errors";
 export { transactionFingerprints } from "./fingerprint";
 
 /** Merkmale, die der Import vor der Korrektur (Vorzeichen, Betrag und Gegenpartei je Einzelposten) gespeichert haette. */
-export type LegacyTransaction = Omit<ParsedTransaction, "legacy">;
+export type LegacyTransaction = Omit<ParsedTransaction, "legacy"> & {
+  /** Gegenpartei dieses Teils nach heutiger Lesart (die fruehere nennt bei Belastungen oft die eigene Firma). */
+  actual?: Party;
+};
+
+type Party = { name: string | null; iban: string | null };
 
 export interface ParsedTransaction {
   bookingDate: Date;
@@ -324,8 +329,6 @@ function entryStatus(e: Entry): string {
   return v.trim();
 }
 
-type Party = { name: string | null; iban: string | null };
-
 /** Gegenpartei wie vor der Korrektur gelesen (immer zuerst der Zahler), nur fuer die Wiedererkennung von Bestandsumsaetzen. */
 function legacyCounterparty(d: TxDtls | undefined): Party {
   const rp = d?.RltdPties;
@@ -494,7 +497,8 @@ function parseStatement(st: Stmt, counters: Counters, includeDebits: boolean): P
       }
       if (unitDir === "DBIT" && !isReturn && !includeDebits) return "OUTGOING";
       if (amt.cents === 0) return "ZERO_AMOUNT";
-      const cp = legacy ? legacyCounterparty(d) : counterparty(d, unitDir, returned, accountIban);
+      const actual = counterparty(d, legacy ? detailDirection(d, unitDir) : unitDir, returned, accountIban);
+      const cp = legacy ? legacyCounterparty(d) : actual;
       const e2e = d?.Refs?.EndToEndId?.trim();
       const rtr = d?.RtrInf;
       const reason = rtr && typeof rtr !== "string" ? (rtr.Rsn?.Cd ?? rtr.Rsn?.Prtry) : undefined;
@@ -514,6 +518,7 @@ function parseStatement(st: Stmt, counters: Counters, includeDebits: boolean): P
         acctSvcrRef: clean(d?.Refs?.AcctSvcrRef ?? e.AcctSvcrRef ?? "").slice(0, 100) || null,
         bankTxCode: txCode(d?.BkTxCd) ?? txCode(e.BkTxCd),
         returnReason: reason ? clean(reason).slice(0, 100) || null : null,
+        ...(legacy ? { actual } : {}),
       };
     };
     /** Fruehere Lesart: Richtung des Eintrags, Betrag des Einzelpostens auch in fremder Waehrung, Zahler vor Empfaenger. */

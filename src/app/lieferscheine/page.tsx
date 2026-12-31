@@ -39,7 +39,7 @@ const STATUS_TAB_LABEL: Record<string, string> = {
 };
 
 function deDate(d: Date | null) {
-  return d ? new Intl.DateTimeFormat("de-DE").format(d) : "—";
+  return d ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" }).format(d) : "—";
 }
 
 type SP = Record<string, string | string[] | undefined>;

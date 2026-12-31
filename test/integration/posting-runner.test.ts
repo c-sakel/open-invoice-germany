@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { dbInternal } from "@/lib/db";
 import { processPostingTask, runPostingTasks } from "@/domain/accounting/posting/runner";
 import { createFiscalYear } from "@/domain/accounting/fiscal-year";
+import { resolveManually } from "@/domain/accounting/clarify";
 import { closePeriod, reopenPeriod } from "@/domain/accounting/period";
 import { resetPostingTaskWithinTx } from "@/domain/accounting/posting/reset-task";
 import { reversePayment } from "@/domain/invoice/payment-reversal";
@@ -215,6 +216,14 @@ describe("Soll-Versteuerung: Abschlag nach der Schlussrechnung", () => {
     };
     return { dp, final };
   }
+
+  it("Abschlag vor dem Buchführungsbeginn bezahlt: Klärfall auch bei Soll", async () => {
+    const o = await mkPostingOrg({ year: 2428, taxation: "SOLL", name: "Abschlag Vorkasse GmbH", start: "2428-03-01" });
+    const { dp } = await dpSetup(o);
+    const p = await pay(o, dp.id, 35700, new Date("2428-02-20T10:00:00.000Z"));
+    await run(o.orgId);
+    expect(await taskFor(o.orgId, "PAYMENT", p.recorded.id)).toMatchObject({ status: "BLOCKED", reasonCode: "MANUAL_REQUIRED", reasonText: expect.stringContaining("Zahlung vor, Rechnung nach dem Buchführungsbeginn") });
+  });
 
   it("Rückbelastung einer Abschlagszahlung nach der Schlussrechnung: MANUAL_REQUIRED; vor der Schlussrechnung gebucht", async () => {
     const o = await mkPostingOrg({ year: 2428, taxation: "SOLL", name: "Abschlag Rueck GmbH" });
@@ -450,6 +459,49 @@ describe("Budgets, Änderungsprüfung, Sonderfälle", () => {
     expect(await taskFor(o.orgId, "PAYMENT", pb.recorded.id)).toMatchObject({ status: "BLOCKED", reasonCode: "PRE_START_INVOICE" });
     expect(await taskFor(o.orgId, "INVOICE", c.id)).toMatchObject({ status: "SKIPPED", reasonCode: "BEFORE_START", reasonText: "Vor dem Buchführungsbeginn, wird nicht gebucht" });
     expect(await entriesFor(o.orgId, "INVOICE", a.id)).toHaveLength(0);
+  });
+
+  it("Zahlung vor, Rechnung nach dem Beginn: Klärfall, solange die Umsatzsteuer auf „nicht fällig“ steht; sonst übergangen", async () => {
+    const vorkasse = new Date("2428-02-20T10:00:00.000Z");
+    const start = "2428-03-01";
+    const [i, s] = await Promise.all([mkPostingOrg({ year: 2428, taxation: "IST", name: "Vorkasse Ist GmbH", start }), mkPostingOrg({ year: 2428, taxation: "SOLL", name: "Vorkasse Soll GmbH", start })]);
+    const inv = await mkPostingInvoice(i, ISSUE);
+    const p = await pay(i, inv.id, inv.grossCents, vorkasse);
+    // Zurückgebuchte Vorkasse: nichts vereinnahmt, kein Klärfall.
+    const back = await mkPostingInvoice(i, ISSUE);
+    const bp = await pay(i, back.id, back.grossCents, vorkasse);
+    const br = await reversePayment(bp.recorded.id, { reason: "Rücklastschrift" }, { actor: "tester", orgId: i.orgId, now: vorkasse });
+    const sollInv = await mkPostingInvoice(s, ISSUE);
+    const sp = await pay(s, sollInv.id, sollInv.grossCents, vorkasse);
+    await run(i.orgId);
+    await run(s.orgId);
+
+    const task = await taskFor(i.orgId, "PAYMENT", p.recorded.id);
+    expect(task).toMatchObject({ status: "BLOCKED", reasonCode: "MANUAL_REQUIRED", reasonText: expect.stringContaining("Zahlung vor, Rechnung nach dem Buchführungsbeginn") });
+    for (const [o, id] of [[i, bp.recorded.id], [i, br.reversal.id], [s, sp.recorded.id]] as const) expect(await taskFor(o.orgId, "PAYMENT", id)).toMatchObject({ status: "SKIPPED", reasonCode: "BEFORE_START" });
+
+    // Der Monat der Rechnung lässt sich erst nach der Klärung schließen.
+    const later = { now: new Date("2428-04-10T10:00:00.000Z") };
+    await expect(closePeriod(i.orgId, 2428, 3, "tester", later)).rejects.toMatchObject({ code: "PERIOD_OPEN_TASKS" });
+    const acc = await systemAccounts(i.orgId);
+    const [entry] = await entriesFor(i.orgId, "INVOICE", inv.id);
+    await resolveManually(
+      i.orgId,
+      task!.id,
+      {
+        reason: "Vorkasse, Steuer mit der Rechnung angemeldet",
+        date: "2428-03-02",
+        lines: [
+          { accountNumber: acc.VAT_OUT_NOT_DUE_19, side: "D", amountCents: 1900, taxCode: "UST19", settlesEntryId: entry.id },
+          { accountNumber: acc.VAT_OUT_19, side: "C", amountCents: 1900, taxCode: "UST19", vatBaseCents: 10000, settlesEntryId: entry.id },
+        ],
+      },
+      "tester",
+      later,
+    );
+    expect(await taskFor(i.orgId, "PAYMENT", p.recorded.id)).toMatchObject({ status: "POSTED" });
+    expect((await entriesFor(i.orgId, "PAYMENT", p.recorded.id))[0].lines).toContainEqual(expect.objectContaining({ vatKz: "81", vatBaseCents: 10000 }));
+    await closePeriod(i.orgId, 2428, 3, "tester", later);
   });
 
   it("Ist: vorhandene Zahlungsbuchung ohne Umbuchung (Fremdpfad) gilt nicht als erledigt", async () => {

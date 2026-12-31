@@ -7,6 +7,7 @@ import { NotFoundError } from "@/domain/errors";
 import { getActiveOrg } from "@/lib/org";
 import { AuthRequiredError, authRequiredResponse, requireSessionActor } from "@/lib/auth/require-session";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 
@@ -40,7 +41,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (e instanceof AuthRequiredError) return authRequiredResponse();
     if (e instanceof SyntaxError) return NextResponse.json({ error: "Ungültiges JSON im Request-Body." }, { status: 400 });
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     if (e instanceof NotFoundError) {
       return NextResponse.json({ error: e.message }, { status: 404 });

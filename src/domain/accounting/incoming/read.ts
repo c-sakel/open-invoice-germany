@@ -18,7 +18,7 @@ import { loadSystemAccounts } from "@/domain/accounting/posting/inputs";
 import { taxCodeByValue } from "@/domain/accounting/tax-code/codes";
 import { smallBusinessOn } from "@/domain/accounting/tax-code/small-business";
 import { entertainmentSplitHint, rateSplitHint, reverseChargeHint, suggestWithSource, type SuggestedAllocationLine, type SuggestionTaxLine } from "./suggest-rules";
-import { keywordCategory, keywordsOf, learnPayment, learnPostings, reasonText, type PaymentMethod, type SuggestionBasis } from "./learn";
+import { keywordCategory, keywordsOf, learnPayment, learnPostings, onlyAcquisitions, reasonText, type PaymentMethod, type SuggestionBasis } from "./learn";
 import { loadKeywordBookings, loadMoneyAccounts, loadSupplierLearning, type LoadedBooking, type MoneyAccountInfo } from "./learn-read";
 import { isForeignSupplierDocument } from "@/domain/plugin/store";
 import { parseManual } from "@/domain/incoming/update";
@@ -351,11 +351,12 @@ async function computeSuggestion(orgId: string, row: IncomingDocRow, header: Eff
   const foundBy = pin?.kind ?? learning?.foundBy ?? null;
   const categoryOnly = keyword !== null || foundBy === "NAME";
   try {
-    const { lines, learned } = suggestWithSource({
+    const { lines, learned, taxNote } = suggestWithSource({
       doc: { grossCents: header.grossCents, supplierVatId: header.supplierVatId },
       extraction: taxes === null ? null : { taxes },
       supplierHistory: posted.lines,
       historyMain: posted.main,
+      onlyAcquisitions: onlyAcquisitions(bookings),
       pinned: pin?.categoryKey ? { categoryKey: pin.categoryKey, taxCode: pin.taxCode } : keyword !== null ? { categoryKey: keyword.categoryKey, taxCode: null } : null,
       categoryOnly,
       categories,
@@ -366,7 +367,7 @@ async function computeSuggestion(orgId: string, row: IncomingDocRow, header: Eff
     const from = [...posted.lines, ...(posted.main !== null ? [posted.main] : [])].find((l) => l === learned);
     let basis: SuggestionBasis | null = null;
     if (learned === "PINNED") basis = keyword !== null ? { type: "KEYWORDS", words: keyword.words } : { type: "PINNED", kind: foundBy! };
-    else if (from !== undefined && foundBy !== null) basis = { type: "HISTORY", kind: foundBy, count: from.count, total: from.total };
+    else if (from !== undefined && foundBy !== null) basis = { type: "HISTORY", kind: foundBy, count: from.count, total: from.total, ...(taxNote !== undefined ? { taxNote } : {}) };
     return { lines, reason: basis === null ? null : reasonText(basis), payment: categoryOnly ? null : suggestedPayment(row.docType, bookings, accounts) };
   } catch (e) {
     if (e instanceof AccountingError) return NO_SUGGESTION;

@@ -6,6 +6,7 @@ import { loadBrandingSettings, saveBrandingSettings } from "@/domain/settings/br
 import { pngSize } from "@/lib/images/png-size";
 import { jpegComponents } from "@/lib/images/jpeg-info";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 
@@ -116,7 +117,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: e.message }, { status: 400 });
     }
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     console.error("POST /api/settings/branding/upload:", describeError(e));
     return NextResponse.json({ error: "Datei konnte nicht gespeichert werden." }, { status: 500 });

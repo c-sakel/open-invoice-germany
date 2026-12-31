@@ -13,7 +13,7 @@
  * funktion mit genau einem Satz — bestehende Aufrufer/Tests bleiben unveraendert gruen.
  */
 import { roundHalfUp } from "./money";
-import { utcDateOnly } from "./date-only";
+import { calendarDay } from "./date-only";
 import { allocateProportional } from "./pricing/allocate";
 import { rateForDate, type BaseRateEntry } from "@/domain/dunning/base-rate";
 import type { InterestSegment } from "@/schemas";
@@ -101,7 +101,7 @@ export interface ComputeInterestSegmentsResult {
 export function computeInterestSegments(input: ComputeInterestSegmentsInput): ComputeInterestSegmentsResult {
   const { openAmountCents, isConsumer, rates } = input;
   const pointsBp = (isConsumer ? 5 : 9) * 100;
-  // Fix-Welle 4 (should 1): auf UTC-Kalendertagsgrenzen normalisieren, BEVOR an den
+  // Fix-Welle 4 (should 1): auf Berliner Kalendertage normalisieren, BEVOR an den
   // Basiszinssatz-Wechseln geschnitten wird — `input.from`/`input.to` koennen eine
   // Uhrzeit tragen (z. B. `invoice.dueDate` bei einem Abo-Lauf,
   // src/domain/recurring/run.ts, oder das `now` der Mahnung). Ohne Normalisierung
@@ -109,8 +109,8 @@ export function computeInterestSegments(input: ComputeInterestSegmentsInput): Co
   // Abschnittstage konnte dadurch bis zu einen Tag kleiner sein als `totalDays`
   // (Zinsverlust). Mit Normalisierung ist die Summe der Abschnittstage immer exakt
   // `totalDays`.
-  const from = new Date(utcDateOnly(input.from));
-  const to = new Date(utcDateOnly(input.to));
+  const from = new Date(calendarDay(input.from));
+  const to = new Date(calendarDay(input.to));
   const totalDays = Math.max(0, daysBetween(from, to));
 
   if (totalDays === 0) {

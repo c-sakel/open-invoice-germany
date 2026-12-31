@@ -61,7 +61,7 @@ const STATUS_TAB_LABEL: Record<InvoiceListStatusFilter, string> = {
 };
 
 function deDate(d: Date | null) {
-  return d ? new Intl.DateTimeFormat("de-DE").format(d) : "—";
+  return d ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" }).format(d) : "—";
 }
 
 /** Filterwerte ohne `status` (Task 8, Brief): die Tab-Zaehler gelten fuer JEDEN Tab

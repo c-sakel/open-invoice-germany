@@ -5,7 +5,7 @@
  * dran ist und ob sie bereits faellig ist.
  */
 
-import { berlinParts } from "@/lib/berlin-time";
+import { calendarDay } from "@/lib/date-only";
 
 export interface StageLike {
   id: string;
@@ -41,23 +41,6 @@ export interface DunningSchedule<S extends StageLike = StageLike> {
 
 function addDays(d: Date, days: number): Date {
   return new Date(d.getTime() + days * 24 * 60 * 60 * 1000);
-}
-
-/** Berliner Kalendertag von `now` als UTC-Mitternacht-Zeitstempel (Y-M-D aus berlinParts). `dueAt`
- *  ist ein reines Kalenderdatum (UTC-Mitternacht, Faelligkeit/daysAfterDue) und wird weiter per
- *  UTC-Datum gelesen; nur der Bezugstag `now` zaehlt nach Berliner Kalender. */
-function berlinDateOnly(d: Date): number {
-  const p = berlinParts(d);
-  return Date.UTC(p.year, p.month - 1, p.day);
-}
-
-/** Kalenderdatum eines Datums-Feldes (UTC-Mitternacht) als Zeitstempel. */
-function utcDateOnly(d: Date): number {
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-}
-
-function daysBetweenDates(from: Date, to: Date): number {
-  return Math.floor((to.getTime() - from.getTime()) / (1000 * 60 * 60 * 24));
 }
 
 /** `stageId`s aller bestehenden Mahnungen (Altmahnungen ohne `stageId` werden ignoriert). */
@@ -128,7 +111,7 @@ export function dunningScheduleFor<S extends StageLike>(input: DunningScheduleIn
       .filter((s) => s.enabled && s.order > afterOrder && !reached.has(s.id))
       .sort((a, b) => a.order - b.order)[0] ?? null;
 
-  const daysOverdue = daysBetweenDates(input.invoiceDueDate, input.now);
+  const daysOverdue = (calendarDay(input.now) - calendarDay(input.invoiceDueDate)) / (24 * 60 * 60 * 1000);
 
   if (!nextStage) {
     return { nextStage: null, dueAt: null, isDue: false, daysOverdue };
@@ -137,7 +120,7 @@ export function dunningScheduleFor<S extends StageLike>(input: DunningScheduleIn
   const base = input.lastDunning ? (input.lastDunning.dueDate ?? input.lastDunning.sentAt) : input.invoiceDueDate;
   const grace = nextStage.order === 0 ? input.gracePeriodDays : 0;
   const dueAt = addDays(base, nextStage.daysAfterDue + grace);
-  const isDue = berlinDateOnly(input.now) >= utcDateOnly(dueAt);
+  const isDue = calendarDay(input.now) >= calendarDay(dueAt);
 
   return { nextStage, dueAt, isDue, daysOverdue };
 }

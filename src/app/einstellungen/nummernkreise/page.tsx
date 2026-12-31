@@ -1,3 +1,4 @@
+import { berlinYear } from "@/lib/berlin-time";
 import { getActiveOrg } from "@/lib/org";
 import { listNumberRanges } from "@/domain/numbering/ranges";
 import { SettingsTabs } from "@/components/SettingsTabs";
@@ -7,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export default async function NumberRangesPage() {
   const org = await getActiveOrg();
-  const year = new Date().getFullYear();
+  const year = berlinYear(new Date());
   const ranges = await listNumberRanges(org.id, year);
 
   return (

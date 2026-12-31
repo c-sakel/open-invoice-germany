@@ -6,6 +6,7 @@ import { skontoCheckQuerySchema } from "@/schemas";
 import { detectSkonto } from "@/lib/pricing/skonto";
 import { payableBaseCents, skontoTermsForInvoice } from "@/domain/invoice/amounts";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 
@@ -56,7 +57,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     });
   } catch (e) {
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     console.error("GET /api/invoices/[id]/skonto-check:", describeError(e));
     return NextResponse.json({ error: "Interner Fehler" }, { status: 500 });

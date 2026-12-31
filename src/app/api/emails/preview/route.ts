@@ -5,6 +5,7 @@ import { buildTemplateContext, sampleTemplateContext, DocumentNotFoundError } fr
 import { renderTemplate } from "@/lib/template/render";
 import { EmailTemplateDocType } from "@/schemas/email";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 
@@ -21,7 +22,7 @@ export async function POST(req: Request) {
   const json = await req.json().catch(() => null);
   const parsed = bodySchema.safeParse(json);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Validierung fehlgeschlagen: " + parsed.error.issues[0]?.message }, { status: 400 });
+    return validationResponse(parsed.error);
   }
   const { docType, docId, subject, body, signature, sample } = parsed.data;
 

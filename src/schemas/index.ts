@@ -2,6 +2,7 @@
  * Zod-Schemas — Validierung an jedem Boundary (API-Routes, Formulare).
  * Ersetzen zugleich die fehlenden Prisma-Enums (DB hält Strings).
  */
+import { berlinCalendarDay } from "@/lib/berlin-time";
 import { z } from "zod";
 import { onlineProviderChoiceSchema } from "./online-payment";
 import { syncFilterShape } from "@/domain/sync/updated-since";
@@ -1342,9 +1343,7 @@ export const dunningStateInputSchema = z
           message: "pausedUntil ist bei state=PAUSED Pflicht.",
         });
       } else {
-        const today = new Date();
-        const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
-        if (new Date(v.pausedUntil).getTime() <= todayUtc) {
+        if (new Date(v.pausedUntil).getTime() <= berlinCalendarDay(new Date()).getTime()) {
           ctx.addIssue({
             code: "custom",
             path: ["pausedUntil"],

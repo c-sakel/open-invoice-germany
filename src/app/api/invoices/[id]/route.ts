@@ -6,6 +6,7 @@ import { updateDraftInvoice, InvoiceUpdateError } from "@/domain/invoice/update"
 import { NotFoundError } from "@/domain/errors";
 import { describeError } from "@/lib/safe-error";
 import { invoiceInitial } from "@/lib/editor/initial";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 
@@ -24,7 +25,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   } catch (e) {
     if (e instanceof AuthRequiredError) return authRequiredResponse();
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     if (e instanceof InvoiceUpdateError) {
       return NextResponse.json({ error: e.message }, { status: 409 });

@@ -25,6 +25,22 @@ export function issueText(issue: IssueLike): string {
   return standard && !message.startsWith("Ungültige") ? `Ungültige Eingabe: ${message}` : message;
 }
 
+const MAX_TEXTS = 3;
+
+/** Alle Befunde in einer Zeile ("PLZ: Angabe fehlt; Land: Genau 2 Zeichen"), ab dem vierten nur noch die Anzahl. */
+export function issuesText(issues: readonly IssueLike[]): string {
+  const texts = [...new Set(issues.map(issueText))];
+  if (texts.length <= 1) return firstError(issues);
+  const shown = texts.slice(0, MAX_TEXTS).map((t) => t.replace(/\.$/, "")).join("; ");
+  const rest = texts.length - MAX_TEXTS;
+  return rest > 0 ? `${shown}; und ${rest} weitere` : shown;
+}
+
+/** Fehlertext einer Antwort fuer Formulare mit Platz: je Befund eine Zeile, sonst der Text der Antwort. */
+export function responseErrorText(body: { error?: string; issues?: readonly IssueLike[] }, fallback: string): string {
+  return body.issues && body.issues.length > 0 ? [...new Set(body.issues.map(issueText))].join("\n") : (body.error ?? fallback);
+}
+
 /** Erste Meldung eines `ZodError` fuer Server-Aktionen. */
 export function firstError(issues: readonly IssueLike[]): string {
   const first = issues[0];

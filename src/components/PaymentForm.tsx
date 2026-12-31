@@ -176,7 +176,7 @@ export function PaymentForm({
         <label className="flex items-start gap-2 rounded-md border border-ledger/30 bg-ledger/10 p-2 text-xs text-ledger">
           <input type="checkbox" className="mt-0.5 h-4 w-4 rounded-[var(--radius-control)] border-rule-strong" checked={applySkonto} onChange={(e) => setApplySkonto(e.target.checked)} />
           <span>
-            {(suggestion.permille / 10).toString().replace(".", ",")} % Skonto möglich (Frist {new Intl.DateTimeFormat("de-DE").format(new Date(suggestion.dueDate))}). Rest{" "}
+            {(suggestion.permille / 10).toString().replace(".", ",")} % Skonto möglich (Frist {new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" }).format(new Date(suggestion.dueDate))}). Rest{" "}
             {formatCents(suggestion.restCents, currency)} als Skonto verbuchen?
           </span>
         </label>

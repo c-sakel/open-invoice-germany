@@ -6,7 +6,8 @@
  * 0. Feste Vorgabe „immer so“: Kategorie für alle Sätze, Steuerschlüssel nur beim passenden Satz.
  * 1. Gelernte Kontierung desselben Lieferanten (`learn.ts`): Kategorie + Steuerschlüssel je Satz (Satz, den der Beleg ausweist).
  *    § 13b und ig. Erwerb des Belegs gehen vor: Sprechen Steuerkategorie AE/K oder 0 % eines Lieferanten im Ausland dafür,
- *    bleibt von der Historie nur die Kategorie. Bei `categoryOnly` (nur gleicher Name, gleiche Wörter) kommt der
+ *    bleibt von der Historie nur die Kategorie. Ausnahme: 0 % eines EU-Lieferanten ohne Steuerkategorie sagt nicht, ob Ware
+ *    oder Dienstleistung; war bisher alles ig. Erwerb (`onlyAcquisitions`), bleibt es dabei. Bei `categoryOnly` (nur gleicher Name, gleiche Wörter) kommt der
  *    Steuerschlüssel nie aus der Historie.
  * 2. Steueraufteilung aus E-Rechnung bzw. Auslesen je Satz: 19 -> VST19, 7 -> VST7, 0 -> VST0; E-Rechnung Kategorie AE ->
  *    RC13B_EU bei USt-IdNr. eines anderen EU-Staats, sonst RC13B_OTHER; K -> IGE19 (IGE7 nur bei Satz 7). Kategorie dabei
@@ -68,6 +69,8 @@ export interface SuggestAllocationsInput {
   historyMain?: SupplierHistoryLine | null;
   /** Feste Vorgabe des Nutzers oder Kategorie aus Stichwörtern: gilt für alle Sätze; `taxCode` null = aus dem Beleg. */
   pinned?: { categoryKey: string; taxCode: string | null } | null;
+  /** Beim selben Lieferanten bisher nur ig. Erwerb gebucht, nie § 13b (`learn.ts`). */
+  onlyAcquisitions?: boolean;
   /** Schwacher Treffer (nur gleicher Name, gleiche Wörter): nur die Kategorie, nie Steuerschlüssel oder Text. */
   categoryOnly?: boolean;
   categories: readonly SuggestCategoryRef[];
@@ -91,6 +94,11 @@ export interface SuggestionResult {
   lines: SuggestedAllocationLine[];
   /** Gelernte Zeile (oder die Vorgabe) hinter dem größten Teilbetrag; null = nichts Gelerntes verwendet. */
   learned: SupplierHistoryLine | "PINNED" | null;
+  /**
+   * Umgang mit dem Steuerschlüssel der gelernten Zeile: ig. Erwerb wie bisher, obwohl der Beleg auch § 13b bedeuten kann, oder
+   * Schlüssel nach den Angaben des Belegs statt wie bisher. Fehlt, wenn es nichts zu sagen gibt.
+   */
+  taxNote?: "ACQUISITION_AS_BEFORE" | "TAX_FROM_DOCUMENT";
 }
 
 function isCents(v: unknown): v is number {
@@ -102,6 +110,9 @@ export function invoiceRateOf(code: TaxCode): number {
   if (code.directAmount || isSelfAssessed(code)) return 0;
   return code.rateBasisPoints;
 }
+
+/** Innergemeinschaftlicher Erwerb (Erwerbssteuer, nicht § 13b). */
+export const isAcquisition = (code: TaxCode): boolean => isSelfAssessed(code) && !code.reverseCharge;
 
 /** USt-IdNr. eines anderen EU-Mitgliedstaats (nicht DE). */
 export function isForeignEuVatId(vatId: string | null): boolean {
@@ -234,7 +245,7 @@ export function suggestWithSource(input: SuggestAllocationsInput): SuggestionRes
   );
   const originUnclear = input.foreignSupplier === true && foreignSupplierCode(input.doc.supplierVatId) === null;
 
-  type Choice = { categoryKey: string; code: TaxCode; learned: SuggestionResult["learned"]; text?: string };
+  type Choice = { categoryKey: string; code: TaxCode; learned: SuggestionResult["learned"]; text?: string; taxNote?: SuggestionResult["taxNote"] };
   /** Schlüssel aus dem Beleg mit gelernter Kategorie; eine § 13b-/Erwerbs-Kategorie passt nur zu einem solchen Schlüssel. */
   const fromDocument = (derived: TaxCode | null, categoryKey: string | null, learned: SuggestionResult["learned"]): Choice | null => {
     if (derived === null) return null;
@@ -252,13 +263,19 @@ export function suggestWithSource(input: SuggestAllocationsInput): SuggestionRes
       const code = fits ? pinnedCode : derived;
       return code === null ? null : { categoryKey: pinned.categoryKey, code, learned: "PINNED" };
     }
-    if (entry === null || categoryOnly || (rate !== null && contradicts(entry.code))) return fromDocument(derived, entry?.line.categoryKey ?? null, entry?.line ?? null);
-    return { categoryKey: entry.line.categoryKey, code: entry.code, learned: entry.line, ...(entry.line.text !== undefined ? { text: entry.line.text } : {}) };
+    if (entry === null || categoryOnly) return fromDocument(derived, entry?.line.categoryKey ?? null, entry?.line ?? null);
+    const differs = rate !== null && contradicts(entry.code);
+    const asBefore = differs && !explicit && derived?.code === "RC13B_EU" && input.onlyAcquisitions === true && isAcquisition(entry.code);
+    if (differs && !asBefore) {
+      const c = fromDocument(derived, entry.line.categoryKey, entry.line);
+      return c === null ? null : { ...c, taxNote: "TAX_FROM_DOCUMENT" };
+    }
+    return { categoryKey: entry.line.categoryKey, code: entry.code, learned: entry.line, ...(entry.line.text !== undefined ? { text: entry.line.text } : {}), ...(asBefore ? { taxNote: "ACQUISITION_AS_BEFORE" as const } : {}) };
   };
 
-  const out: { line: SuggestedAllocationLine; learned: SuggestionResult["learned"]; cents: number }[] = [];
+  const out: { line: SuggestedAllocationLine; learned: SuggestionResult["learned"]; taxNote: SuggestionResult["taxNote"]; cents: number }[] = [];
   const push = (c: Choice, line: SuggestedAllocationLine): void => {
-    out.push({ line: c.text !== undefined ? { ...line, text: c.text } : line, learned: c.learned, cents: line.netCents + (line.taxCents ?? 0) });
+    out.push({ line: c.text !== undefined ? { ...line, text: c.text } : line, learned: c.learned, taxNote: c.taxNote, cents: line.netCents + (line.taxCents ?? 0) });
   };
   if (taxes.length > 0) {
     // (2) Steueraufteilung je Satz; Kategorie und Schlüssel aus der Historie, wenn sie den Satz (oder den Schlüssel) kennt.
@@ -280,7 +297,7 @@ export function suggestWithSource(input: SuggestAllocationsInput): SuggestionRes
     if (c !== null) push(c, lineFromGross(c.categoryKey, c.code, input.doc.grossCents));
   }
   const main = out.reduce<(typeof out)[number] | null>((max, l) => (l.learned !== null && (max === null || l.cents > max.cents) ? l : max), null);
-  return { lines: out.flatMap((o) => splitEntertainment(o.line)), learned: main?.learned ?? null };
+  return { lines: out.flatMap((o) => splitEntertainment(o.line)), learned: main?.learned ?? null, ...(main?.taxNote !== undefined ? { taxNote: main.taxNote } : {}) };
 }
 
 /**

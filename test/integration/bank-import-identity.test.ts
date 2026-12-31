@@ -7,6 +7,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { dbInternal } from "@/lib/db";
 import { resetRateLimits } from "@/lib/rate-limit";
 import { importBankStatement } from "@/domain/bank/import";
+import { notifyFetchDoubtful } from "@/domain/bank-fetch/notify";
 import { parseCamt, transactionFingerprints, type LegacyTransaction } from "@/domain/bank/camt-parse";
 
 const IBAN = "DE89370400440532013000";
@@ -259,5 +260,88 @@ describe("Wechsel des Auszugsformats: Bestand mit eigenen Angaben oder ohne IBAN
     const r = await run(orgId, camt([got(B, OWN), got(A, OWN)]));
     expect([r.importedCount, r.duplicateCount]).toEqual([1, 1]);
     expect(await names(orgId)).toEqual([A.name, B.name]);
+  });
+});
+
+describe("Gleiche Merkmale in getrennten Auszügen: verschiedene Empfänger sind nie derselbe Umsatz", () => {
+  // Der eigene Name steht in den Stammdaten: die frühere Lesart der Belastung nennt niemanden als Gegenpartei.
+  const paid = (cdtr: Who, dbtr: Who = { name: "Umsatz GmbH", iban: IBAN }): Entry => ({ amt: "20.00", dir: "DBIT", details: [{ dbtr, cdtr }] });
+  const got = (dbtr: Who): Entry => ({ amt: "50.00", details: [{ dbtr }] });
+  const orgWithDebits = async (): Promise<string> => {
+    const orgId = await mkOrg();
+    await dbInternal.accountingSettings.create({ data: { orgId, enabled: true } });
+    return orgId;
+  };
+  const both = async (first: Entry, second: Entry) => {
+    const orgId = await orgWithDebits();
+    await run(orgId, camt([first]));
+    const r = await run(orgId, camt([second]));
+    return { orgId, r, all: await names(orgId) };
+  };
+
+  it("zwei Überweisungen an verschiedene Empfänger: die zweite kommt hinzu", async () => {
+    for (const own of [undefined, OWN, { name: "Umsatz GmbH" }, {}]) {
+      const { r, all } = await both(paid(A, own), paid(B, own));
+      expect([r.importedCount, r.duplicateCount, r.doubtful]).toEqual([1, 0, []]);
+      expect(all).toEqual([A.name, B.name]);
+    }
+  });
+
+  it("auch ohne IBAN und auch bei gemeinsamer IBAN (Zahlungsdienst), wenn die Namen eindeutig verschieden sind", async () => {
+    expect((await both(paid({ name: "Anna Schulz" }), paid({ name: "Bernd Maier" }))).r).toMatchObject({ importedCount: 1, duplicateCount: 0 });
+    const { r } = await both(paid({ name: "Bäckerei Krume", iban: A.iban }), paid({ name: "Druckhaus Nord", iban: A.iban }));
+    expect(r).toMatchObject({ importedCount: 1, duplicateCount: 0, warnings: expect.arrayContaining(["DOUBTFUL_IMPORTED"]) });
+    expect(r.doubtful).toMatchObject([{ counterpartyName: "Druckhaus Nord", knownCounterpartyName: "Bäckerei Krume", imported: true }]);
+  });
+
+  const doubt: Array<[string, Who, Who]> = [
+    ["Umlaut anders geschrieben", { name: "Mueller" }, { name: "Müller" }],
+    ["Vor- und Nachname vertauscht", { name: "Max Mustermann" }, { name: "Mustermann, Max" }],
+    ["Name gekürzt", { name: "Zahler Alpha" }, { name: "Zahler Alpha Handels KG" }],
+    ["Gegenpartei fehlt im Bestand", {}, A],
+  ];
+  for (const [title, a, b] of doubt) {
+    it(`${title}: übersprungen, aber genannt`, async () => {
+      for (const make of [paid, got]) {
+        const { r } = await both(make(a), make(b));
+        expect([r.importedCount, r.duplicateCount]).toEqual([0, 1]);
+        expect(r.warnings).toContain("DOUBTFUL_SKIPPED");
+        expect(r.doubtful).toMatchObject([
+          { bookingDate: "2457-03-02", amountCents: make === paid ? 2000 : 5000, counterpartyName: b.name, knownCounterpartyName: a.name ?? null, imported: false },
+        ]);
+      }
+    });
+  }
+
+  it("ähnlicher Name ohne IBAN: übernommen und als mögliche Dublette genannt", async () => {
+    const { r } = await both(got({ name: "Autohaus Berg GmbH" }), got({ name: "Berg Fahrzeuge KG" }));
+    expect([r.importedCount, r.duplicateCount]).toEqual([1, 0]);
+    expect(r.doubtful).toMatchObject([{ counterpartyName: "Berg Fahrzeuge KG", knownCounterpartyName: "Autohaus Berg GmbH", imported: true }]);
+  });
+
+  it("derselbe Umsatz erneut: kein Hinweis, auch wenn nur ein Auszug die IBAN nennt", async () => {
+    for (const second of [paid(A), paid({ name: "ZAHLER ALPHA GMBH" })]) {
+      const { r } = await both(paid(A), second);
+      expect([r.importedCount, r.duplicateCount, r.doubtful, r.doubtfulCount]).toEqual([0, 1, [], 0]);
+    }
+  });
+
+  it("Vorschau nennt die zweifelhaften Umsätze schon vor dem Import; das Protokoll hält sie fest", async () => {
+    const orgId = await orgWithDebits();
+    await run(orgId, camt([got({ name: "Mueller" })]));
+    const xml = camt([got({ name: "Müller" })]);
+    const preview = await importBankStatement(orgId, new TextEncoder().encode(xml), { actor: "t", source: "UI", now: NOW, dryRun: true });
+    expect(preview.doubtful).toHaveLength(1);
+    const r = await run(orgId, xml);
+    const log = await dbInternal.activityLog.findFirstOrThrow({ where: { orgId, entityId: r.importId ?? "" }, select: { dataJson: true } });
+    expect(JSON.parse(log.dataJson ?? "{}")).toMatchObject({ doubtful: [{ bookingDate: "2457-03-02", amountCents: 5000, counterpartyName: "Müller", imported: false }] });
+  });
+
+  it("automatischer Abruf: je zweifelhaftem Umsatz genau eine Benachrichtigung, auch bei überlappendem Abruf", async () => {
+    const { orgId, r } = await both(got({ name: "Mueller" }), got({ name: "Müller" }));
+    for (let i = 0; i < 2; i++) await notifyFetchDoubtful(orgId, "zugang", r, NOW);
+    const notes = await dbInternal.notification.findMany({ where: { orgId, type: "BANK_FETCH_ACTION" }, select: { title: true, link: true } });
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({ link: "/bankabgleich", title: expect.stringMatching(/02\.03\.2457.*50,00.*Müller \(vorhanden: Mueller\)/) });
   });
 });

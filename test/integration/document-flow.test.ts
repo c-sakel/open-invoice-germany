@@ -9,6 +9,7 @@
  * Finalisierungen in Folge-Aenderungen, daher eigenes Jahr.
  */
 import { describe, it, expect, beforeAll, vi } from "vitest";
+import { berlinDayPlus } from "@/lib/berlin-time";
 import { dbInternal } from "@/lib/db";
 import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
 import { createBusinessDocument } from "@/domain/document/create";
@@ -461,7 +462,8 @@ describe("Fix-Runde 1 -- F3: Rechnungs-Duplikat vollstaendig", () => {
     // Phase 7 (§33): dueDate wird NICHT von der Quelle uebernommen, sondern beim Anlegen
     // des Duplikats neu aus DocumentSettings.invoiceDueDays (Default 14 Tage) berechnet —
     // die dueDate der Quelle (2031-06-01) darf hier nicht wieder auftauchen.
-    expect(copy.dueDate?.toISOString()).toBe(new Date(FIX_DATE.getTime() + 14 * 24 * 60 * 60 * 1000).toISOString());
+    // Gespeichert wird der reine Tag (UTC-Mitternacht), nicht die Uhrzeit der Anlage.
+    expect(copy.dueDate?.toISOString()).toBe(berlinDayPlus(FIX_DATE, 14).toISOString());
   });
 });
 

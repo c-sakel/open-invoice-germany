@@ -9,7 +9,7 @@
  * Tag 0 eingeschlossen) zeigen kann, waehrend die Mahnuebersicht weiterhin ihre
  * bisherigen 4 Buckets (Grenzen 7/30/60, `daysOverdue >= 1`, §25) unveraendert liefert.
  *
- * Fix-Welle (S7): Tagesgrenzen in UTC (utcDateOnly, siehe src/lib/date-only.ts) statt
+ * Fix-Welle (S7): Tagesgrenzen nach Berliner Kalender (calendarDay, siehe src/lib/date-only.ts) statt
  * lokaler Zeit — einheitlich mit invoice/status.ts, invoice/list.ts, dunning/schedule.ts,
  * invoice/finalize.ts, notifications/job.ts.
  */
@@ -19,7 +19,8 @@ import { openAmountCents } from "@/domain/invoice/amounts";
 import { effectiveQuoteStatus } from "@/domain/document/status";
 import { dunningCandidateWhere } from "@/domain/dunning/auto";
 import { monthlyRevenue } from "@/domain/reporting/revenue";
-import { utcDateOnly, utcDateOnlyPlusDays } from "@/lib/date-only";
+import { berlinDayStart } from "@/lib/berlin-time";
+import { calendarDay } from "@/lib/date-only";
 
 export interface AgingBucket {
   /** Deutsches Anzeigelabel, aus `bounds`/`minDays` abgeleitet (z. B. "8–30 Tage"). */
@@ -60,9 +61,9 @@ export function agingBuckets(
   }));
   buckets.push({ label: `> ${bounds[bounds.length - 1]} Tage`, count: 0, cents: 0 });
 
-  const today = utcDateOnly(now);
+  const today = calendarDay(now);
   for (const row of rows) {
-    const daysOverdue = Math.round((today - utcDateOnly(row.dueDate)) / (1000 * 60 * 60 * 24));
+    const daysOverdue = Math.round((today - calendarDay(row.dueDate)) / (1000 * 60 * 60 * 24));
     if (daysOverdue < minDays) continue;
     let idx = bounds.findIndex((bound) => daysOverdue <= bound);
     if (idx === -1) idx = buckets.length - 1;
@@ -117,8 +118,8 @@ export async function dashboardSummary(orgId: string, now: Date = new Date(), op
   // Faellig in den naechsten 7 Tagen (heute eingeschlossen), unabhaengig vom effektiven
   // Status — nur PAID/CANCELLED ausgenommen (§45). Eigene Query (breiter als `openish`,
   // schliesst z. B. DRAFT mit gesetztem Zahlungsziel ein).
-  const today = new Date(utcDateOnly(now));
-  const weekEnd = new Date(utcDateOnlyPlusDays(now, 8)); // exklusiv: +7 Tage inklusive
+  const today = berlinDayStart(now);
+  const weekEnd = berlinDayStart(now, 8); // exklusiv: +7 Tage inklusive
 
   // Alle voneinander unabhaengigen Abfragen laufen gemeinsam; die Auswertung darunter bleibt
   // unveraendert. Umsatz laufender Monat ("Nettoumsatz", Fix I3, Abschluss-Review): ruft

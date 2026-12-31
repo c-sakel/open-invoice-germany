@@ -4,6 +4,8 @@
  */
 import type { Prisma } from "@/generated/prisma/client";
 import { normalizeVatId } from "@/lib/vat-id";
+import { LEGAL_FORM_TOKENS } from "@/lib/legal-form";
+import { normalizeRuleText } from "@/domain/bank/rule-match";
 import { bankIbanHash } from "@/domain/bank/suggest";
 import { ibanOfPayment, withManualSupplier } from "./payment-check";
 import { normalizeName } from "./receive";
@@ -40,3 +42,16 @@ export function supplierKeysOf(row: Omit<KeyRow, "id">): { keys: SupplierKeys; n
 /** Anderer Kontakt oder andere USt-IdNr.: nicht derselbe Lieferant, auch wenn IBAN oder Name gleich sind. */
 export const contradictingSupplier = (mine: SupplierKeys, theirs: SupplierKeys): boolean =>
   (["CONTACT", "VAT"] as const).some((k) => mine[k] !== undefined && theirs[k] !== undefined && mine[k] !== theirs[k]);
+
+const nameWords = (name: string | null): string[] => normalizeRuleText(name ?? "").split(/[^\p{L}\p{N}]+/u).filter((w) => w !== "" && !LEGAL_FORM_TOKENS.has(w));
+
+/**
+ * Beide Namen bekannt und keiner im anderen enthalten (Schreibweise, Reihenfolge und Rechtsform egal): Eine gleiche IBAN
+ * gehört dann zu verschiedenen Lieferanten (Zahlungsdienst, Factoring).
+ */
+export function contradictingName(mine: string | null, theirs: string | null): boolean {
+  const [a, b] = [nameWords(mine), nameWords(theirs)];
+  if (a.length === 0 || b.length === 0) return false;
+  const [p, q] = [a.join(""), b.join("")];
+  return !(p.startsWith(q) || q.startsWith(p) || a.every((w) => b.includes(w)) || b.every((w) => a.includes(w)));
+}

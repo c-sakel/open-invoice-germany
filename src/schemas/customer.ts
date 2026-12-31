@@ -48,7 +48,7 @@ const CUSTOM_FIELD_KEY_RE = /^[a-z][a-z0-9_]{1,39}$/;
 
 export const customFieldDefinitionInputSchema = z
   .object({
-    key: z.string().regex(CUSTOM_FIELD_KEY_RE, "key muss mit einem Kleinbuchstaben beginnen und darf nur a-z, 0-9, _ enthalten (2-40 Zeichen)."),
+    key: z.string().regex(CUSTOM_FIELD_KEY_RE, "Schlüssel muss mit einem Kleinbuchstaben beginnen und darf nur a-z, 0-9, _ enthalten (2-40 Zeichen)."),
     label: z.string().min(1).max(60),
     type: CustomFieldType,
     options: z.array(z.string().min(1)).min(1).max(50).optional(),

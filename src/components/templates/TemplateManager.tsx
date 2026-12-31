@@ -30,7 +30,7 @@ function artLabel(t: TemplateManagerItem): string {
 }
 
 function deDate(d: Date | null): string {
-  return d ? new Intl.DateTimeFormat("de-DE").format(d) : "—";
+  return d ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" }).format(d) : "—";
 }
 
 /**

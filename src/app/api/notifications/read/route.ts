@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getActiveOrg } from "@/lib/org";
 import { markRead } from "@/domain/notifications/create";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
     const count = await markRead(org.id, input);
     return NextResponse.json({ count });
   } catch (e) {
-    if (e instanceof z.ZodError) return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+    if (e instanceof z.ZodError) return validationResponse(e);
     console.error("POST /api/notifications/read:", describeError(e));
     return NextResponse.json({ error: "Interner Fehler" }, { status: 500 });
   }

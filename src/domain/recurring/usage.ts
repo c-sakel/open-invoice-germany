@@ -9,7 +9,7 @@ import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { lockRow } from "@/lib/db-lock";
-import { berlinCalendarDay } from "@/lib/berlin-time";
+import { berlinCalendarDay, berlinDayStart } from "@/lib/berlin-time";
 import { normalizeToNoon } from "@/lib/recurring";
 import { logActivity } from "@/domain/activity/log";
 import { listUsageQuerySchema, recordUsageSchema, voidUsageSchema, type UsageSource } from "@/schemas/recurring-usage";
@@ -286,7 +286,7 @@ export async function collectBillableUsage(
   periodEnd: Date,
 ): Promise<Map<string, BillableLineUsage>> {
   const rows = await tx.recurringUsage.findMany({
-    where: { recurringInvoiceId: recurringId, invoiceId: null, voidedAt: null, recurringLineId: { not: null }, periodEnd: { lte: periodEnd } },
+    where: { recurringInvoiceId: recurringId, invoiceId: null, voidedAt: null, recurringLineId: { not: null }, periodEnd: { lt: berlinDayStart(periodEnd, 1) } },
     orderBy: [{ periodStart: "asc" }, { id: "asc" }],
     select: { id: true, recurringLineId: true, quantityMilli: true, periodStart: true, periodEnd: true },
   });

@@ -15,7 +15,7 @@ import { toEurCents } from "@/domain/fx/convert";
 import { formatRate, parseRateMicros } from "@/domain/fx/decimal";
 import { formatCents } from "@/lib/money";
 import type { DraftState, DraftAction } from "@/lib/editor/draft";
-import { localDateOnly } from "@/lib/editor/draft";
+import { berlinDateKey } from "@/lib/berlin-time";
 
 function overrideMicros(raw: string): number | null {
   if (raw.trim() === "") return null;
@@ -39,7 +39,7 @@ export function FxPreview({
   taxCents: number;
   dispatch: (action: DraftAction) => void;
 }) {
-  const stichtag = draft.deliveryDate || draft.deliveryEnd || draft.issueDate || localDateOnly(new Date());
+  const stichtag = draft.deliveryDate || draft.deliveryEnd || draft.issueDate || berlinDateKey(new Date());
   const [lookup, setLookup] = useState<{ key: string; result: FxPreviewResult } | null>(null);
   const key = `${currency}|${stichtag}`;
   const errorId = useId();

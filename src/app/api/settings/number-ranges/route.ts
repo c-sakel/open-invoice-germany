@@ -1,3 +1,4 @@
+import { berlinYear } from "@/lib/berlin-time";
 import { NextResponse } from "next/server";
 import { getActiveOrg } from "@/lib/org";
 import { listNumberRanges } from "@/domain/numbering/ranges";
@@ -9,7 +10,7 @@ export async function GET(req: Request) {
   const org = await getActiveOrg();
   const url = new URL(req.url);
   const yearParam = url.searchParams.get("year");
-  const year = yearParam ? Number(yearParam) : new Date().getFullYear();
+  const year = yearParam ? Number(yearParam) : berlinYear(new Date());
   if (!Number.isInteger(year)) {
     return NextResponse.json({ error: "year muss eine ganze Zahl sein." }, { status: 400 });
   }

@@ -7,6 +7,7 @@
  * (src/domain/document/duplicate.ts), damit Erstellung, Relation und ChangeLog
  * atomar bleiben (Lastenheft 50).
  */
+import { berlinDayPlus } from "@/lib/berlin-time";
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { computeLineNet } from "@/lib/pricing/line";
@@ -26,7 +27,6 @@ import { draftPayableCents, roundingAllowedFor } from "./amounts";
 import { grossRoundingCents } from "@/domain/document/price-input";
 import type { CreateInvoiceInput } from "@/schemas";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface CreateOptions {
   actor?: string;
@@ -148,7 +148,7 @@ export async function createDraftInvoiceWithinTx(
   // konstruktionsbedingt nie vor dem Rechnungsdatum, da sie stets als issueDate + Tage
   // berechnet wird.
   const paymentTermsDays = customer.defaultPaymentTermsDays ?? method?.paymentTermsDays ?? settings.invoiceDueDays ?? 14;
-  const dueDate = input.dueDate ?? new Date(issueDate.getTime() + paymentTermsDays * DAY_MS);
+  const dueDate = input.dueDate ?? berlinDayPlus(issueDate, paymentTermsDays);
 
   // autoDeliveryDate (Phase 7, §33): fehlt jedes der drei Leistungsdatum-Felder, wird das
   // Rechnungsdatum als Leistungsdatum uebernommen, wenn die Einstellung aktiv ist.

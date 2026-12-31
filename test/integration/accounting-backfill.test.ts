@@ -155,6 +155,17 @@ async function fingerprints(orgId: string, customerId: string): Promise<Record<s
 }
 
 describe("Bestandsaufbau", () => {
+  it("Vorkasse vor dem Beginn auf eine Rechnung danach wird bei Ist zum Klärfall, bei Soll übergangen", async () => {
+    for (const [taxation, expected] of [["IST", { status: "BLOCKED", reasonCode: "MANUAL_REQUIRED" }], ["SOLL", { status: "SKIPPED", reasonCode: "BEFORE_START" }]] as const) {
+      const o = await mkPostingOrg({ year: 2429, taxation, enabled: false, start: START, name: `Vorkasse ${taxation} GmbH` });
+      const inv = await mkPostingInvoice(o, d("03-05"));
+      const p = await pay(o, inv.id, inv.grossCents, d("02-20"));
+      await enable(o.orgId, d("06-01"));
+      await runAccountingBackfill(o.orgId, { now: RUN });
+      expect(await taskFor(o.orgId, "PAYMENT", p.recorded.id), taxation).toMatchObject(expected);
+    }
+  }, 60_000);
+
   it("bucht genau die Herkuenfte ab Beginn; Zahlung auf Altbeleg PRE_START_INVOICE; zweiter Lauf bucht nichts; D = C; Forderungen = offene Posten", async () => {
     const { o, b } = await bestandOrg("Bestand Eins GmbH");
     const res = await runAccountingBackfill(o.orgId, { now: RUN });

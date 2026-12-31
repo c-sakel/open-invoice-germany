@@ -33,7 +33,7 @@ import { labelPortalEvents } from "@/domain/portal/event-labels";
 export const dynamic = "force-dynamic";
 
 function deDate(d: Date) {
-  return new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" }).format(d);
+  return new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeZone: "Europe/Berlin" }).format(d);
 }
 
 /**

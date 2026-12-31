@@ -530,7 +530,7 @@ Für eigene Layouts: Name vergeben, optional **„Aus Vorlage“** wählen (übe
 ### Nummernkreise (`Einstellungen → Nummernkreise`)
 Tabelle mit **neun** Nummernkreisen: Angebote, Auftragsbestätigungen, Proforma-Rechnungen, Lieferscheine, Rechnungen, Gutschriften, Mahnungen sowie **Kundennummern** und **Artikelnummern**. Je Zeile editierbar:
 - **Muster** — z. B. `RE-{YYYY}-{SEQ:5}` (Jahr + 5-stellig auf 0 aufgefüllt) oder `KD-{SEQ:5}` (ohne Jahr). Der Platzhalter `{SEQ}`/`{SEQ:n}` ist Pflicht.
-- **Präfix**, **Nachkommastellen der laufenden Nummer** (Padding), **jahresabhängig zurücksetzen** (an/aus).
+- **Präfix**, **Nachkommastellen der laufenden Nummer** (Padding), **jahresabhängig zurücksetzen** (an/aus). Zum Jahreswechsel (00:00 Uhr Berliner Zeit) beginnt nur der Zähler neu; Muster, Präfix und Stellenzahl gelten weiter.
 - **Nächste Nummer** — die App zeigt zur Kontrolle eine Vorschau der als Nächstes vergebenen Nummer.
 - **Zurückdrehen ist gesperrt**: eine bereits vergebene Nummer kann nicht erneut ausgegeben werden (GoBD/§ 14 Abs. 4 Nr. 4 UStG für Rechnungen; bei den übrigen Nummernkreisen aus Nachvollziehbarkeitsgründen ebenso gesperrt). Jede Änderung wird protokolliert.
 - Rechnungs-/Gutschriftnummern bleiben weiterhin **erst beim Festschreiben** vergeben; Angebots-/AB-/Lieferschein- sowie Kunden-/Artikelnummern **bei Erstellung** — siehe [COMPLIANCE.md](../COMPLIANCE.md) Abschnitt 6.
@@ -771,7 +771,7 @@ Unter **„Bankabgleich"** (Hauptmenü) liest die App Kontoauszüge deiner Bank 
 
 - Exportiere im Onlinebanking den Kontoauszug als **CAMT.053** (Tagesauszug) oder **CAMT.054** (Einzelbuchungsmitteilung), Format **XML**, Zeichensatz **UTF-8**. Unterstützt sind die Versionen 02 bis 13.
 - **Kein ZIP:** Liefert die Bank ein Archiv, entpacke es vorher und lade die XML-Datei hoch. Die Datei darf höchstens 10 MB groß sein. MT940, CSV und camt.052 werden nicht gelesen.
-- Auf der Seite wählst du die Datei aus. Es erscheint zuerst eine **Vorschau** (Format, Konto, neue Umsätze, Duplikate, verworfene Einträge nach Grund, Warnungen). Erst **„Importieren"** speichert die Umsätze. Dieselbe Datei wird nur einmal importiert; bereits bekannte Umsätze aus einer anderen, überlappenden Datei werden als Duplikate erkannt und nicht doppelt angelegt.
+- Auf der Seite wählst du die Datei aus. Es erscheint zuerst eine **Vorschau** (Format, Konto, neue Umsätze, Duplikate, verworfene Einträge nach Grund, Warnungen). Erst **„Importieren"** speichert die Umsätze. Dieselbe Datei wird nur einmal importiert; bereits bekannte Umsätze aus einer anderen, überlappenden Datei werden als Duplikate erkannt und nicht doppelt angelegt. Lässt die Gegenpartei keine sichere Aussage zu (z. B. „Mueller“ und „Müller“ ohne IBAN), steht der Umsatz unter **„Bitte prüfen“** mit Tag, Betrag, Empfänger und dem Hinweis, ob er übersprungen oder als mögliche Dublette übernommen wurde.
 - Importiert werden **gebuchte Gutschriften** (Zahlungseingänge) und **Rückbuchungen**. Bei eingeschalteter Buchhaltung (siehe 6k) kommen Belastungen, Rückgaben eigener Überweisungen und die Salden des Auszugs hinzu und die Datei wird aufbewahrt; sonst werden Belastungen, Rückgaben eigener Überweisungen, nicht gebuchte Einträge und Beträge von 0 verworfen und nur gezählt.
 - Warnungen weisen z. B. auf ein unbekanntes Konto (IBAN weder bei der Firma noch bei einer Zahlungsart hinterlegt), mehrere Konten in einer Datei, Fremdwährungen oder enthaltene Rückbuchungen hin.
 
@@ -977,7 +977,7 @@ Was der Lauf nicht sicher buchen kann, steht hier mit festem Grund, Hinweis, Que
 - **Erneut versuchen** (einzeln, nach Grund oder „Alle erneut versuchen“).
 - **Konto nachtragen:** fehlende Kontonummer mit Name und Art; wartende Aufgaben werden freigegeben.
 - **Im nächsten offenen Monat buchen** (Grund „Monat geschlossen“): bucht mit dem ersten Tag des nächsten offenen Monats; das Belegdatum bleibt.
-- **Von Hand auflösen:** eigene Buchungszeilen mit Summenprüfung und Begründung (z. B. Rechnung vor dem Buchführungsbeginn, Differenzbesteuerung).
+- **Von Hand auflösen:** eigene Buchungszeilen mit Summenprüfung und Begründung (z. B. Rechnung vor dem Buchführungsbeginn, Vorkasse vor dem Beginn bei Ist-Versteuerung, Differenzbesteuerung).
 - **Gutschrift nach Steuerumbuchung** (Ist-Versteuerung): Vorschau mit Zeilen, dann Bestätigung; ändert sich die Vorschau, musst du neu bestätigen. Siehe LIMITATIONEN.
 - **Erledigen** mit Begründung, wenn der Vorgang von Hand gebucht wurde.
 Ein blockierter Vorgang hindert Festschreiben und Zahlungen nie; er wartet nur im Journal. Blockierte Aufgaben werden mit wachsender Wartezeit erneut versucht und haben ein eigenes Budget je Lauf.

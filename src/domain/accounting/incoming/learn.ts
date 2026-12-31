@@ -13,7 +13,8 @@
  */
 import type { SupplierKeyKind } from "@/domain/incoming/supplier-keys";
 import { taxCodeByValue } from "@/domain/accounting/tax-code/codes";
-import { ENTERTAINMENT_KEY, ENTERTAINMENT_NON_DEDUCTIBLE_KEY, FALLBACK_CATEGORY_KEY, invoiceRateOf, withoutDeduction, type SupplierHistoryLine } from "./suggest-rules";
+import { isSelfAssessed } from "@/domain/accounting/posting/incoming";
+import { ENTERTAINMENT_KEY, ENTERTAINMENT_NON_DEDUCTIBLE_KEY, FALLBACK_CATEGORY_KEY, invoiceRateOf, isAcquisition, withoutDeduction, type SuggestionResult, type SupplierHistoryLine } from "./suggest-rules";
 
 /** So viele Buchungen zählen für den Vorschlag. */
 export const LEARN_BOOKINGS = 5;
@@ -124,6 +125,12 @@ export function learnPostings(bookings: readonly LearnBooking[], usable: Readonl
   return { lines: [...byRate.values()].map((votes) => winner(votes)!), main: winner(mains) };
 }
 
+/** In den letzten Buchungen ig. Erwerb und keine einzige Zeile nach § 13b: Der Lieferant liefert Ware. */
+export function onlyAcquisitions(bookings: readonly LearnBooking[]): boolean {
+  const codes = bookings.slice(0, LEARN_BOOKINGS).flatMap((b) => b.lines.map((l) => taxCodeByValue(l.taxCode))).filter((c) => c !== null && isSelfAssessed(c));
+  return codes.length > 0 && codes.every((c) => c !== null && isAcquisition(c));
+}
+
 /** Häufigster Zahlweg der letzten Buchungen, bei Gleichstand der neueste. */
 export function learnPayment(bookings: readonly LearnBooking[]): LearnedPayment | null {
   const payments = bookings.slice(0, LEARN_BOOKINGS).flatMap((b) => (b.payment === null ? [] : [b.payment]));
@@ -170,16 +177,22 @@ export function keywordCategory(words: ReadonlySet<string>, bookings: readonly K
 /** Woran der Vorschlag festgemacht ist. */
 export type SuggestionBasis =
   | { type: "PINNED"; kind: SupplierKeyKind }
-  | { type: "HISTORY"; kind: SupplierKeyKind; count: number; total: number }
+  | { type: "HISTORY"; kind: SupplierKeyKind; count: number; total: number; taxNote?: SuggestionResult["taxNote"] }
   | { type: "KEYWORDS"; words: readonly string[] };
 
 const lastDocuments = (count: number, total: number): string =>
   count < total ? `wie bei ${count} der letzten ${total} Belege` : count === 1 ? "wie beim letzten Beleg" : `wie bei den letzten ${count} Belegen`;
+
+const TAX_NOTES: Record<NonNullable<SuggestionResult["taxNote"]>, string> = {
+  ACQUISITION_AS_BEFORE: "; innergemeinschaftlicher Erwerb wie bisher, bei einer Dienstleistung § 13b wählen",
+  TAX_FROM_DOCUMENT: "; Steuer nach den Angaben des Belegs",
+};
 
 /** Begründung für die Oberfläche, REST und MCP. */
 export function reasonText(b: SuggestionBasis): string {
   if (b.type === "KEYWORDS") return `gleiche Wörter wie in früheren Buchungen (${b.words.slice(0, 3).join(", ")}), bitte prüfen`;
   if (b.kind === "NAME") return b.type === "PINNED" ? "feste Vorgabe, gleicher Name, bitte prüfen" : "gleicher Name, bitte prüfen";
   if (b.type === "PINNED") return "feste Vorgabe für diesen Lieferanten";
-  return b.kind === "IBAN" ? `gleiche IBAN, ${lastDocuments(b.count, b.total)}` : `${lastDocuments(b.count, b.total)} dieses Lieferanten`;
+  const note = b.taxNote === undefined ? "" : TAX_NOTES[b.taxNote];
+  return b.kind === "IBAN" ? `gleiche IBAN, ${lastDocuments(b.count, b.total)}${note}` : `${lastDocuments(b.count, b.total)} dieses Lieferanten${note}`;
 }

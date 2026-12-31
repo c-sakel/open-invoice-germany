@@ -38,11 +38,13 @@ describe("relativeDueLabel (Phase 13a, Task 2)", () => {
   });
 
   it("Jahreswechsel", () => {
-    expect(relativeDueLabel(d(2065, 0, 2), new Date(Date.UTC(2064, 11, 31, 23, 0))).text).toBe("in 2 Tagen");
+    expect(relativeDueLabel(d(2065, 0, 2), new Date(Date.UTC(2064, 11, 31, 22, 0))).text).toBe("in 2 Tagen");
+    expect(relativeDueLabel(d(2065, 0, 2), new Date(Date.UTC(2064, 11, 31, 23, 0))).text).toBe("morgen fällig"); // 00:00 Uhr in Berlin
   });
 
-  it("Tagesrand (23:59 desselben Kalendertags zaehlt als heute)", () => {
-    expect(relativeDueLabel(d(2064, 2, 15), new Date(Date.UTC(2064, 2, 15, 23, 59))).days).toBe(0);
+  it("Tagesrand (23:59 Uhr Berliner Zeit zaehlt als heute, 00:59 Uhr als morgen)", () => {
+    expect(relativeDueLabel(d(2064, 2, 15), new Date(Date.UTC(2064, 2, 15, 22, 59))).days).toBe(0);
+    expect(relativeDueLabel(d(2064, 2, 15), new Date(Date.UTC(2064, 2, 15, 23, 59))).days).toBe(-1);
   });
 });
 

@@ -2,6 +2,7 @@
  * Abrechnungsart und erster Stichtag eines Abos (Anlage und Änderung teilen denselben Pfad).
  * `validateLeistungsbeginn` läuft immer VOR `firstStichtag`.
  */
+import { calendarDay } from "@/lib/date-only";
 import { billingPeriod, firstStichtag, isMonthBased, validateLeistungsbeginn, type BillingTiming, type RecurInterval } from "@/lib/recurring";
 import { RecurringError, type TimingChangeDetails } from "@/domain/recurring/errors";
 
@@ -33,7 +34,7 @@ export function resolveFirstSchedule(
   return first;
 }
 
-const dayNumber = (d: Date): number => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
+const dayNumber = (d: Date): number => calendarDay(d) / 86_400_000;
 
 /** Lücke/Überlappung zwischen letztem abgerechneten und nächstem Zeitraum (inklusive Grenzen). */
 export function timingChangeDetails(

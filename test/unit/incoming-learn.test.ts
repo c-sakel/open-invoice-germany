@@ -1,6 +1,6 @@
 /** Lernregeln der Buchungsvorschläge (rein): Mehrheit der letzten fünf, Text, Zahlweg, Stichwörter, Begründung. */
 import { describe, expect, it } from "vitest";
-import { keywordCategory, keywordsOf, learnPayment, learnPostings, mergedLines, mostFrequent, reasonText, type LearnBooking, type LearnBookingLine } from "@/domain/accounting/incoming/learn";
+import { keywordCategory, keywordsOf, learnPayment, learnPostings, mergedLines, mostFrequent, onlyAcquisitions, reasonText, type LearnBooking, type LearnBookingLine } from "@/domain/accounting/incoming/learn";
 
 const usable = new Set(["SOFTWARE", "BUEROBEDARF", "FACHLITERATUR", "BEWIRTUNG_ABZ", "BEWIRTUNG_NICHT_ABZ", "FREMDLEISTUNG", "SONSTIGER_AUFWAND"]);
 const line = (categoryKey: string, taxCode = "VST19", netCents = 1000, text: string | null = null): LearnBookingLine => ({ categoryKey, taxCode, netCents, text });
@@ -64,6 +64,13 @@ describe("Kontierung aus den letzten Buchungen", () => {
   it("archivierte Kategorien und Ausgangsschlüssel zählen nicht", () => {
     expect(learnPostings([booking(line("ALT")), booking(line("SOFTWARE", "UST19"))], usable, false)).toEqual({ lines: [], main: null });
     expect(learn([booking(line("ALT")), booking(line("ALT")), booking(line("SOFTWARE"))]).main).toMatchObject({ categoryKey: "SOFTWARE", count: 1, total: 1 });
+  });
+
+  it("nur ig. Erwerb: eine Zeile nach § 13b macht die Historie mehrdeutig", () => {
+    const ware = booking(line("BUEROBEDARF", "IGE19"), line("BUEROBEDARF", "VST0"));
+    expect(onlyAcquisitions([ware, booking(line("FACHLITERATUR", "IGE7"))])).toBe(true);
+    expect(onlyAcquisitions([ware, booking(line("SOFTWARE", "IGE19", 900), line("SOFTWARE", "RC13B_EU", 1))])).toBe(false);
+    expect(onlyAcquisitions([booking(line("SOFTWARE"))])).toBe(false);
   });
 
   it("Kleinunternehmer: nie Vorsteuer aus der Historie", () => {

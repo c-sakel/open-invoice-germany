@@ -1,4 +1,6 @@
-/** Ergebnis eines Kontoabrufs je Konto (nur Zahlen, Codes und die maskierte IBAN; nie Banktexte). */
+import type { DoubtfulTransaction } from "@/domain/bank/doubtful";
+
+/** Ergebnis eines Kontoabrufs je Konto (Zahlen, Codes, die maskierte IBAN und die zweifelhaften Umsaetze; sonst keine Banktexte). */
 export interface RunSummary {
   runId: string;
   accountId: string | null;
@@ -16,5 +18,8 @@ export interface RunSummary {
   importId: string | null;
   importedCount: number;
   duplicateCount: number;
+  /** Zweifelhafte Umsaetze dieses Abrufs (hoechstens 100 einzeln), nicht im Protokoll gespeichert. */
+  doubtfulCount: number;
+  doubtful: DoubtfulTransaction[];
   scaUsed: boolean;
 }

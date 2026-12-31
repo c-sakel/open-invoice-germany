@@ -206,7 +206,7 @@ describe("Texte, Warnungen, Protokoll", () => {
     expect(html).toContain("DE89 **** 3000");
     expect(html).toContain(ui.bankFetchErrorText("SCA_REQUIRED"));
     const list = renderToStaticMarkup(
-      <FetchRunSummaryList runs={[{ runId: "r", accountId: "a1", iban: "DE89 **** 3000", result: "OK", bankCodes: [], from: "2256-02-01T00:00:00.000Z", to: "2256-03-01T00:00:00.000Z", gapBefore: null, documents: 1, bytes: 10, importId: "i1", importedCount: 2, duplicateCount: 1, scaUsed: false }]} />,
+      <FetchRunSummaryList runs={[{ runId: "r", accountId: "a1", iban: "DE89 **** 3000", result: "OK", bankCodes: [], from: "2256-02-01T00:00:00.000Z", to: "2256-03-01T00:00:00.000Z", gapBefore: null, documents: 1, bytes: 10, importId: "i1", importedCount: 2, duplicateCount: 1, doubtfulCount: 0, doubtful: [], scaUsed: false }]} />,
     );
     expect(list).toContain("2 neu, 1 Dubletten");
     expect(list).toContain('href="/bankabgleich"');

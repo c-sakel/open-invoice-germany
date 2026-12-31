@@ -9,6 +9,7 @@ import { AuthRequiredError, authRequiredResponse, requireSessionActor } from "@/
 import { parseListQuery } from "@/lib/list-query";
 import { describeError } from "@/lib/safe-error";
 import { deliveryNoteInitial } from "@/lib/editor/initial";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 
@@ -41,7 +42,7 @@ export async function POST(req: Request) {
     if (e instanceof AuthRequiredError) return authRequiredResponse();
     if (e instanceof SyntaxError) return NextResponse.json({ error: "Ungültiges JSON im Request-Body." }, { status: 400 });
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     if (e instanceof DeliveryNoteValidationError) {
       return NextResponse.json({ error: e.message }, { status: 400 });

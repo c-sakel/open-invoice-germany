@@ -8,7 +8,7 @@ import { StatusCard, type StatusRow } from "@/components/detail/StatusCard";
 import { TagPicker, type TagPickerItem } from "@/components/tags/TagPicker";
 
 function deDate(d: Date | null): string {
-  return d ? new Intl.DateTimeFormat("de-DE").format(d) : "—";
+  return d ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" }).format(d) : "—";
 }
 
 interface DeliveryNoteForStatusCard {

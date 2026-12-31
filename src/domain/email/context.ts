@@ -6,6 +6,7 @@
  * internalNotes wird hier NIE gelesen — der Kontext darf interne Notizen nie enthalten
  * (48).
  */
+import { berlinDayPlus } from "@/lib/berlin-time";
 import { dbInternal } from "@/lib/db";
 import { payableBaseCents } from "@/domain/invoice/amounts";
 import { mailPayLinkUrl } from "@/domain/online-payment/document-link";
@@ -389,8 +390,7 @@ export async function buildTemplateContext(
  */
 export function sampleTemplateContext(docType: EmailTemplateDocType): TemplateContext {
   const today = new Date();
-  const dueDate = new Date(today);
-  dueDate.setDate(dueDate.getDate() + 14);
+  const dueDate = berlinDayPlus(today, 14);
 
   const company = { name: "Muster GmbH", email: "kontakt@muster-gmbh.de", phone: "+49 30 1234567", iban: "DE12 3456 7890 1234 5678 90", bic: "MUSTDE00XXX" };
   const payment = { iban: company.iban, bic: company.bic };

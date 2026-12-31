@@ -6,6 +6,7 @@ import { getActiveOrg } from "@/lib/org";
 import { dbInternal } from "@/lib/db";
 import { TaxRateNotAllowedError } from "@/domain/settings/tax-rates";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 
@@ -17,7 +18,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ id: rec.id, title: rec.title, nextRunDate: rec.nextRunDate }, { status: 201 });
   } catch (e) {
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     // Fix-Welle 12c (I2): sonst unter den generischen 400-Zweig gefallen — derselbe
     // Konflikt liefert am /api/v1-Zwilling bereits 409 (src/api/errors.ts).

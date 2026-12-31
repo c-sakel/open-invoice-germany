@@ -5,6 +5,7 @@
  * je Waehrung eine Zeile (keine Mischung). ACTIVE-Abos mit abgelaufenem `endDate` (vor heute, UTC)
  * zaehlen nicht; Abos mit unbekanntem Intervall werden uebersprungen und in `skipped` gezaehlt.
  */
+import { berlinCalendarDay } from "@/lib/berlin-time";
 import { dbInternal } from "@/lib/db";
 import { roundHalfUp } from "@/lib/money";
 import { computeLineNet } from "@/lib/pricing/line";
@@ -39,7 +40,7 @@ export function monthlyRunRateCents(
 }
 
 export async function recurringRunRate(orgId: string, now: Date = new Date()): Promise<RunRateRow[]> {
-  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const today = berlinCalendarDay(now);
   const subs = await dbInternal.recurringInvoice.findMany({
     where: { orgId, status: "ACTIVE", OR: [{ endDate: null }, { endDate: { gte: today } }] },
     select: {

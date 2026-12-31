@@ -5,6 +5,7 @@ import { NotFoundError } from "@/domain/errors";
 import { buildDraftPreview, PREVIEW_KINDS, type PreviewBody } from "@/domain/settings/preview-draft";
 import { layoutIdSchema } from "@/schemas/settings";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -63,7 +64,7 @@ export async function POST(req: Request) {
     });
   } catch (e) {
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", details: e.flatten() }, { status: 400 });
+      return validationResponse(e);
     }
     if (e instanceof NotFoundError) {
       return NextResponse.json({ error: e.message }, { status: 404 });

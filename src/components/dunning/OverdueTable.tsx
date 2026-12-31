@@ -11,7 +11,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import type { DunningOverviewRow } from "@/domain/dunning/overview";
 
 function deDate(iso: string | null) {
-  return iso ? new Intl.DateTimeFormat("de-DE").format(new Date(iso)) : "—";
+  return iso ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" }).format(new Date(iso)) : "—";
 }
 
 /** Zeilen der /mahnwesen-Uebersicht — serverseitig gerendete Daten (loadDunningOverview),

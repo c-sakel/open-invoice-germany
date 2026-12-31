@@ -8,6 +8,7 @@ import { AuthRequiredError, authRequiredResponse, requireSessionActor } from "@/
 import { resolveBaseUrl } from "@/lib/http/base-url";
 import { SecretsUnavailableError } from "@/lib/crypto/secrets";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 
@@ -58,7 +59,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   } catch (e) {
     if (e instanceof AuthRequiredError) return authRequiredResponse();
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     if (e instanceof NotFoundError) return NextResponse.json({ error: e.message }, { status: 404 });
     if (e instanceof ShareLinkError) return NextResponse.json({ error: e.message }, { status: 409 });

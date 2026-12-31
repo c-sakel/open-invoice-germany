@@ -102,6 +102,8 @@ interface TaskBucket {
 /**
  * Offene (PENDING/BLOCKED) Buchungsaufgaben mit Berliner Monat der Buchung: Ausweichdatum der Aufgabe
  * (`bookingDateOverride`, "im nächsten offenen Monat buchen"), sonst Datum der Quelle (Rechnung issueDate, Zahlung paidAt).
+ * Eine Zahlung vor dem Buchfuehrungsbeginn auf eine Rechnung danach zaehlt im Monat der Rechnung: der frueheste Monat, der
+ * sich schliessen laesst und in dem ihre Umsatzsteuer zu klaeren ist.
  */
 export async function openTaskBuckets(client: Client, orgId: string): Promise<{ buckets: TaskBucket[]; unresolved: number }> {
   const tasks = await client.postingTask.findMany({
@@ -110,14 +112,15 @@ export async function openTaskBuckets(client: Client, orgId: string): Promise<{ 
   });
   const invoiceIds = tasks.filter((t) => t.origin === "INVOICE").map((t) => t.originId);
   const paymentIds = tasks.filter((t) => t.origin === "PAYMENT").map((t) => t.originId);
+  const start = (await client.accountingSettings.findUnique({ where: { orgId }, select: { bookkeepingStart: true } }))?.bookkeepingStart ?? null;
   const dates = new Map<string, Date>();
   for (const ids of chunks(invoiceIds)) {
     const rows = await client.invoice.findMany({ where: { orgId, id: { in: ids } }, select: { id: true, issueDate: true } });
     for (const r of rows) dates.set(`INVOICE:${r.id}`, r.issueDate);
   }
   for (const ids of chunks(paymentIds)) {
-    const rows = await client.payment.findMany({ where: { id: { in: ids }, invoice: { orgId } }, select: { id: true, paidAt: true } });
-    for (const r of rows) dates.set(`PAYMENT:${r.id}`, r.paidAt);
+    const rows = await client.payment.findMany({ where: { id: { in: ids }, invoice: { orgId } }, select: { id: true, paidAt: true, invoice: { select: { issueDate: true } } } });
+    for (const r of rows) dates.set(`PAYMENT:${r.id}`, start !== null && r.paidAt < start && r.invoice.issueDate >= start ? r.invoice.issueDate : r.paidAt);
   }
   const out: TaskBucket[] = [];
   let unresolved = 0;
