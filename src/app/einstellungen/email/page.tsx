@@ -8,7 +8,7 @@ import { TestMailForm } from "@/components/forms/TestMailForm";
 export const dynamic = "force-dynamic";
 
 function deDateTime(d: Date | null) {
-  return d ? new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" }).format(d) : null;
+  return d ? new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Berlin" }).format(d) : null;
 }
 
 export default async function MailSettingsPage() {

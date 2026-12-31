@@ -17,7 +17,7 @@ export interface ShareLinkRow {
 
 function deDateTime(iso: string | null): string {
   if (!iso) return "—";
-  return new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+  return new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Berlin" }).format(new Date(iso));
 }
 
 function statusLabel(l: ShareLinkRow): string {

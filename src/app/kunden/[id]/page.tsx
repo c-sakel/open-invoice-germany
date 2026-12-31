@@ -138,7 +138,7 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
               errorCode: c.errorCode,
               requestIdentifier: c.requestIdentifier,
               trigger: c.trigger,
-              checkedAtLabel: new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" }).format(c.checkedAt),
+              checkedAtLabel: new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Berlin" }).format(c.checkedAt),
             }))}
           />
         </Card>

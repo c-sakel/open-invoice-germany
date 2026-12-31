@@ -14,7 +14,7 @@ interface Notification {
 }
 
 function deDateTime(iso: string) {
-  return new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+  return new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Berlin" }).format(new Date(iso));
 }
 
 /** Volle Benachrichtigungsliste (`/benachrichtigungen`, Task 4) — einzeln oder alle als

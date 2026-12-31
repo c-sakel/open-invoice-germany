@@ -8,7 +8,7 @@ export interface VersionInfo {
   createdAt: string;
 }
 
-const formatDate = (iso: string) => new Date(iso).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
+const formatDate = (iso: string) => new Date(iso).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Berlin" });
 
 export function VersionList({
   versions,

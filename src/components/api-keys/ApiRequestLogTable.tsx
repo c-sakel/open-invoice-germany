@@ -175,7 +175,7 @@ export function ApiRequestLogTable({
                   }}
                   className="cursor-pointer hover:bg-paper focus:outline focus:outline-2 focus:outline-offset-[-2px] focus:outline-pen"
                 >
-                  <td className="px-2 py-1">{new Date(r.createdAt).toLocaleString("de-DE")}</td>
+                  <td className="px-2 py-1">{new Date(r.createdAt).toLocaleString("de-DE", { timeZone: "Europe/Berlin" })}</td>
                   <td className="px-2 py-1 font-mono">{r.method}</td>
                   <td className="px-2 py-1 font-mono">{r.path}</td>
                   <td className={`px-2 py-1 font-semibold ${statusCls(r.status)}`}>{r.status}</td>

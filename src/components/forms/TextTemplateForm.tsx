@@ -77,7 +77,7 @@ export function TextTemplateForm({
                   readOnly
                   className="rounded-md border border-rule-strong bg-well px-3 py-2 text-sm text-ink-soft"
                 />
-                <span className="text-xs text-ink-muted">Dokumenttyp und Position koennen nach dem Anlegen nicht mehr geaendert werden.</span>
+                <span className="text-xs text-ink-muted">Dokumenttyp und Position können nach dem Anlegen nicht mehr geändert werden.</span>
               </label>
               <input type="hidden" name="docType" value={docType} />
               <input type="hidden" name="position" value={template.position} />
@@ -128,7 +128,7 @@ export function TextTemplateForm({
           />
         </label>
 
-        <CheckboxField label="Als Standard fuer Dokumenttyp und Position verwenden" name="isDefault" defaultChecked={template?.isDefault} />
+        <CheckboxField label="Als Standard für Dokumenttyp und Position verwenden" name="isDefault" defaultChecked={template?.isDefault} />
 
         <div className="flex items-center gap-3">
           <SubmitButton>Vorlage speichern</SubmitButton>
