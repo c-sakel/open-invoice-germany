@@ -217,7 +217,7 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
       )}
 
       {candidates.length > 0 && (
-        <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-[var(--radius-card)] border border-rule-strong bg-sheet p-3 text-sm shadow-sm">
+        <div className="sticky bottom-[calc(var(--bottom-nav)+0.75rem)] z-10 flex flex-wrap items-center gap-3 rounded-[var(--radius-card)] border border-rule-strong bg-sheet p-3 text-sm shadow-sm">
           <Button variant="primary" disabled={selected.length === 0 || bulkBusy} onClick={() => bulkRef.current?.open()}>
             Ausgewählte übernehmen ({selected.length})
           </Button>

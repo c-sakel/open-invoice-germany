@@ -119,7 +119,7 @@ export default async function EingangDetailPage({ params, searchParams }: { para
       <div className="space-y-2">
         <DetailNav
           backHref={fromBank ? "/bankabgleich" : "/eingang"}
-          backLabel={fromBank ? "Bankabgleich" : "Belege"}
+          backLabel={fromBank ? "Zahlungen" : "Belege"}
           prevHref={neighbors.prevId ? `/eingang/${neighbors.prevId}` : null}
           nextHref={neighbors.nextId ? `/eingang/${neighbors.nextId}` : null}
         />

@@ -792,7 +792,7 @@ Auf der Kundenkarte stehen die letzten Abrufe. Protokolliert werden das Öffnen 
 
 ## 6g. Bankabgleich
 
-Unter **Buchhaltung → Zahlungen** (Seite „Bankabgleich“) liest die App Kontoauszüge deiner Bank und schlägt vor, welche Rechnung ein Zahlungseingang bezahlt. **Gebucht wird nie automatisch**: jede Zuordnung bestätigst du selbst, einzeln oder gesammelt für ausgewählte sichere Vorschläge.
+Unter **Buchhaltung → Zahlungen** liest die App Kontoauszüge deiner Bank und schlägt vor, welche Rechnung ein Zahlungseingang bezahlt. **Gebucht wird nie automatisch**: jede Zuordnung bestätigst du selbst, einzeln oder gesammelt für ausgewählte sichere Vorschläge.
 
 ### Kontoauszug exportieren und hochladen
 

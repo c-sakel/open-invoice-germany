@@ -266,7 +266,7 @@ describe("Artikelformular und Menue", () => {
     expect(screen.getByLabelText(/^Lagerort/)).toBeTruthy();
   });
   it("Menuepunkt „Lager“ nur, wenn das Lager genutzt wird", () => {
-    const shell = (showStock: boolean) => <ShellProvider><Sidebar orgName="Muster" unreadCount={0} appVersion="1" brand={{ appName: "Muster", appShortName: "M", hasAppLogo: false }} showStock={showStock} /></ShellProvider>;
+    const shell = (showStock: boolean) => <ShellProvider><Sidebar update={null} orgName="Muster" unreadCount={0} appVersion="1" brand={{ appName: "Muster", appShortName: "M", hasAppLogo: false }} showStock={showStock} /></ShellProvider>;
     const { rerender } = render(shell(false));
     expect(screen.queryByRole("link", { name: "Lager" })).toBeNull();
     rerender(shell(true));
