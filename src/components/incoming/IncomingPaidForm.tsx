@@ -96,13 +96,13 @@ export function IncomingPaidForm({ ids, today, accounts, lastAccount = null, onD
 }
 
 /** Knopf „Als bezahlt“ an der Zeile. */
-export function RowPaid({ id, label, today, accounts, lastAccount }: { id: string; label: string } & Pick<FormProps, "today" | "accounts" | "lastAccount">) {
+export function RowPaid({ id, label, today, accounts, lastAccount, size = "md" }: { id: string; label: string; size?: "sm" | "md" } & Pick<FormProps, "today" | "accounts" | "lastAccount">) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   return (
     <>
-      <Button variant="secondary" className="min-h-11 shrink-0 sm:min-h-0" aria-label={`Als bezahlt markieren: ${label}`} onClick={() => setOpen(true)}>
+      <Button variant="secondary" size={size} className={size === "sm" ? "min-h-11 shrink-0 md:min-h-8" : "min-h-11 shrink-0 sm:min-h-0"} aria-label={`Als bezahlt markieren: ${label}`} onClick={() => setOpen(true)}>
         Als bezahlt
       </Button>
       <RowPaymentDialog

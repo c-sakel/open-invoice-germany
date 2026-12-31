@@ -1,15 +1,19 @@
 /**
- * Filter der Belegliste für Links aus den Auswertungen: Belegdatum (`von`, `bis`) und Kategorie der Kontierung (`kategorie`,
+ * Filter der Belegliste (Links aus den Auswertungen und Filterleiste): Belegdatum (`von`, `bis`, auch nur eines davon) und Kategorie der Kontierung (`kategorie`,
  * "ohne" = noch keine). Trifft genau die Belege, die dort als Ausgabe zählen (ohne Abgelehnte und Dubletten).
  */
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { SYSTEM_CATEGORIES } from "@/domain/accounting/category/system-categories";
 import { berlinMidnight } from "@/lib/berlin-time";
+import { WITHOUT_CATEGORY } from "@/lib/incoming-category";
 import { addIsoDays, addIsoMonths, formatIsoDayDe, isIsoDay } from "@/lib/iso-day";
 
-export const WITHOUT_CATEGORY = "ohne";
+export { WITHOUT_CATEGORY };
 const MAX_PARTS = 400;
+/** Grenzen für Handeingaben bei offenem Zeitraum (Suche nach Datumsanfängen). */
+const OPEN_FROM = "2000-01-01";
+const OPEN_TO = "2099-12-31";
 
 /** Datumsanfänge, die zusammen genau `from` bis `to` treffen: ganze Jahre, ganze Monate, sonst Tage. */
 export function isoPrefixes(from: string, to: string): string[] {
@@ -49,15 +53,17 @@ export async function incomingReportFilter(orgId: string, raw: { kategorie?: unk
     labels.push(category === null ? "ohne Kategorie" : `Kategorie ${category.name}`);
     and.push(category === null ? { allocations: { none: {} }, bookedEntryId: null } : { allocations: { some: { categoryKey: key } } });
   }
-  if (isIsoDay(von) && isIsoDay(bis) && von <= bis) {
-    params.von = von;
-    params.bis = bis;
-    labels.push(`Belegdatum ${formatIsoDayDe(von)} bis ${formatIsoDayDe(bis)}`);
+  const from = isIsoDay(von) ? von : null;
+  const to = isIsoDay(bis) ? bis : null;
+  if ((from !== null || to !== null) && (from ?? OPEN_FROM) <= (to ?? OPEN_TO)) {
+    if (from !== null) params.von = from;
+    if (to !== null) params.bis = to;
+    labels.push(`Belegdatum ${[from && (to ? formatIsoDayDe(from) : `ab ${formatIsoDayDe(from)}`), to && `bis ${formatIsoDayDe(to)}`].filter(Boolean).join(" ")}`);
     const at = (day: string, offset: number): Date => berlinMidnight(Number(day.slice(0, 4)), Number(day.slice(5, 7)), Number(day.slice(8, 10)) + offset);
     // Handeingaben tragen das Datum nur im JSON.
-    const byHand = isoPrefixes(von, bis).map((d) => ({ issueDate: null, manualJson: { contains: `"issueDate":"${d}` } }));
-    and.push({ OR: [{ issueDate: { gte: at(von, 0), lt: at(bis, 1) } }, ...byHand] });
+    const byHand = isoPrefixes(from ?? OPEN_FROM, to ?? OPEN_TO).map((d) => ({ issueDate: null, manualJson: { contains: `"issueDate":"${d}` } }));
+    and.push({ OR: [{ issueDate: { not: null, ...(from ? { gte: at(from, 0) } : {}), ...(to ? { lt: at(to, 1) } : {}) } }, ...byHand] });
   }
   if (and.length === 0) return null;
-  return { where: { AND: [{ status: { not: "REJECTED" }, duplicateOfId: null, docType: { not: "OTHER" } }, ...and] }, params, label: `Aus der Auswertung: ${labels.join(", ")}.` };
+  return { where: { AND: [{ status: { not: "REJECTED" }, duplicateOfId: null, docType: { not: "OTHER" } }, ...and] }, params, label: `Nur ${labels.join(", ")}. Abgelehnte und doppelte Belege fehlen hier.` };
 }

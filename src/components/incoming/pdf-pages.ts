@@ -19,7 +19,7 @@ export function pageScale(width: number, height: number): number {
  * Zeichnet die Seiten nacheinander und meldet jede als Blob. Liefert die Seitenzahl der Datei; wirft, wenn die Datei nicht
  * lesbar ist. `signal` bricht ab, dann kommt keine Seite mehr.
  */
-export async function renderPdfPages(url: string, signal: AbortSignal, onPage: (image: Blob) => void): Promise<number> {
+export async function renderPdfPages(url: string, signal: AbortSignal, onPage: (image: Blob) => void, maxPages: number = MAX_PDF_PAGES): Promise<number> {
   const res = await fetch(url, { signal });
   if (!res.ok) throw new Error(`Beleg nicht geladen (${res.status})`);
   const data = new Uint8Array(await res.arrayBuffer());
@@ -32,7 +32,7 @@ export async function renderPdfPages(url: string, signal: AbortSignal, onPage: (
   signal.addEventListener("abort", stop, { once: true });
   try {
     const doc = await task.promise;
-    for (let n = 1; n <= Math.min(doc.numPages, MAX_PDF_PAGES); n += 1) {
+    for (let n = 1; n <= Math.min(doc.numPages, maxPages); n += 1) {
       const page = await doc.getPage(n);
       const size = page.getViewport({ scale: 1 });
       const viewport = page.getViewport({ scale: pageScale(size.width, size.height) });

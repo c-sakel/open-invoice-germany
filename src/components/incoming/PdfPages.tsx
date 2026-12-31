@@ -12,8 +12,8 @@ export function PdfLoading({ more = false }: { more?: boolean }) {
   );
 }
 
-/** PDF-Seiten untereinander als Bilder. `onFail`: Datei nicht darstellbar (z. B. mit Kennwort). */
-export function PdfPages({ src, fileName, onFail }: { src: string; fileName: string; onFail: () => void }) {
+/** PDF-Seiten untereinander als Bilder, hoechstens `maxPages`. `onFail`: Datei nicht darstellbar (z. B. mit Kennwort). */
+export function PdfPages({ src, fileName, onFail, maxPages = MAX_PDF_PAGES }: { src: string; fileName: string; onFail: () => void; maxPages?: number }) {
   const [pages, setPages] = useState<string[]>([]);
   const [total, setTotal] = useState<number | null>(null);
 
@@ -23,7 +23,7 @@ export function PdfPages({ src, fileName, onFail }: { src: string; fileName: str
     renderPdfPages(src, abort.signal, (image) => {
       urls.push(URL.createObjectURL(image));
       setPages([...urls]);
-    })
+    }, maxPages)
       .then((n) => {
         if (!abort.signal.aborted) setTotal(n);
       })
@@ -38,7 +38,7 @@ export function PdfPages({ src, fileName, onFail }: { src: string; fileName: str
     };
     // onFail setzt nur einen Zustand; ein neuer Verweis darf nicht neu zeichnen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [src]);
+  }, [src, maxPages]);
 
   return (
     <div className="space-y-2">
@@ -47,9 +47,9 @@ export function PdfPages({ src, fileName, onFail }: { src: string; fileName: str
       ))}
       {total === null ? (
         <PdfLoading more={pages.length > 0} />
-      ) : total > MAX_PDF_PAGES ? (
-        <p className="p-4 text-center text-sm text-ink-soft">
-          Hier stehen die ersten {MAX_PDF_PAGES} von {total} Seiten. Alle Seiten: „In neuem Tab öffnen“.
+      ) : total > maxPages ? (
+        <p className={`text-center text-sm text-ink-soft ${maxPages === 1 ? "p-2" : "p-4"}`}>
+          {maxPages === 1 ? `Seite 1 von ${total}` : `Hier stehen die ersten ${maxPages} von ${total} Seiten. Alle Seiten: „In neuem Tab öffnen“.`}
         </p>
       ) : null}
     </div>

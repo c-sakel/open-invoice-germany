@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRole } from "@/components/auth/RoleProvider";
+import { PageHeader } from "@/components/PageHeader";
 import { Button, buttonClass } from "@/components/ui/Button";
+import { canWrite } from "@/lib/auth/roles";
 import { CameraCapture, DocTypeChoice } from "./CameraCapture";
 import { bookAllLabel, bookingHref, classifyUploadReply, planUploads, validationLabel, MAX_UPLOAD_FILES, type UploadOutcome } from "./incoming-ui";
 
@@ -21,7 +24,8 @@ interface Props {
 }
 
 /**
- * Ablagefeld: mehrere Dateien (höchstens 20), eine nach der anderen an die Annahme; Ergebnis je Datei. Der Belegtyp ist vorbelegt
+ * Kopf der Belegseite mit "Beleg scannen" und "Dateien hochladen"; Dateien lassen sich auch auf die ganze Seite ziehen.
+ * Mehrere Dateien (höchstens 20), eine nach der anderen an die Annahme; Ergebnis je Datei. Der Belegtyp ist vorbelegt
  * und gilt für den ganzen Stapel (bei einer E-Rechnung gilt der Typ der Datei). Dazu der Scanner für Belege auf Papier.
  */
 export function IncomingDropzone({ booking = false, scan = false }: Props) {
@@ -69,51 +73,81 @@ export function IncomingDropzone({ booking = false, scan = false }: Props) {
     if (input.current) input.current.value = "";
   }
 
-  function onDrop(e: DragEvent<HTMLDivElement>) {
-    e.preventDefault();
-    setOver(false);
-    if (!busy) pick(e.dataTransfer.files);
-  }
+  const allowed = canWrite(useRole());
+  useEffect(() => {
+    if (!allowed) return;
+    let gone: ReturnType<typeof setTimeout> | undefined;
+    const withFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") ?? false;
+    // `dragover` kommt laufend; bleibt es aus, ist die Datei wieder ausserhalb des Fensters.
+    function onOver(e: DragEvent) {
+      if (!withFiles(e)) return;
+      e.preventDefault();
+      setOver(true);
+      clearTimeout(gone);
+      gone = setTimeout(() => setOver(false), 250);
+    }
+    function onDrop(e: DragEvent) {
+      if (!withFiles(e)) return;
+      e.preventDefault();
+      clearTimeout(gone);
+      setOver(false);
+      if (!busy && !document.querySelector("dialog[open]")) pick(e.dataTransfer?.files ?? null);
+    }
+    window.addEventListener("dragover", onOver);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      clearTimeout(gone);
+      window.removeEventListener("dragover", onOver);
+      window.removeEventListener("drop", onDrop);
+    };
+  });
 
   // Reihenfolge der Annahme = Reihenfolge beim Buchen; mögliche Dubletten und „Sonstige Belege“ werden nicht gebucht.
   const accepted = busy || docType === "OTHER" ? [] : entries.flatMap((e) => (e.outcome?.kind === "accepted" ? [e.outcome.id] : []));
 
   return (
     <div className="space-y-3">
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={onDrop}
-        className={`space-y-3 rounded-[var(--radius-card)] border border-dashed p-4 text-center text-sm sm:py-6 ${over ? "border-pen bg-pen/10" : "border-rule-strong bg-sheet"}`}
-      >
-        <p className="hidden text-ink-soft sm:block">Belege hierher ziehen oder auswählen</p>
-        <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-          <CameraCapture booking={booking} autoOpen={scan} />
-          <Button variant="secondary" disabled={busy} onClick={() => input.current?.click()} className="min-h-12 sm:order-first sm:min-h-0 sm:bg-pen sm:text-on-accent sm:ring-0 sm:hover:bg-pen-strong/90">
-            Dateien hochladen
-          </Button>
+      <PageHeader
+        title="Belege"
+        actions={
+          allowed ? (
+            <>
+              <CameraCapture booking={booking} autoOpen={scan} triggerClassName="min-h-11 sm:min-h-10 sm:bg-sheet sm:text-ink sm:ring-1 sm:ring-inset sm:ring-rule-strong sm:hover:bg-well" />
+              <Button variant="secondary" disabled={busy} onClick={() => input.current?.click()} className="min-h-11 sm:min-h-10 sm:bg-pen sm:text-on-accent sm:ring-0 sm:hover:bg-pen-strong/90">
+                Dateien hochladen
+              </Button>
+            </>
+          ) : null
+        }
+      />
+      {allowed ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 rounded-[var(--radius-card)] border border-dashed border-rule-strong px-3 py-1.5 text-sm">
+          <p className="hidden text-ink-soft sm:block">
+            Oder Dateien einfach auf diese Seite ziehen: PDF, E-Rechnung (XML) oder Bild, bis {MAX_UPLOAD_FILES} Dateien, je bis 15 MB
+          </p>
+          <DocTypeChoice id="ablage-belegtyp" value={docType} onChange={setDocType} disabled={busy} hint="Gilt für die nächsten Dateien. Bei einer E-Rechnung gilt der Typ aus der Datei." />
         </div>
-        <input
-          id="incoming-files"
-          ref={input}
-          type="file"
-          multiple
-          accept=".xml,.pdf,.png,.jpg,.jpeg,text/xml,application/xml,application/pdf,image/png,image/jpeg"
-          aria-label="Dateien auswählen"
-          tabIndex={-1}
-          className="hidden"
-          onChange={(e) => pick(e.target.files)}
-        />
-        <p className="text-xs text-ink-muted">PDF, E-Rechnung (XML) oder Bild; bis {MAX_UPLOAD_FILES} Dateien, je bis 15 MB</p>
-        <DocTypeChoice id="ablage-belegtyp" value={docType} onChange={setDocType} disabled={busy} hint="Gilt für die nächsten Dateien. Bei einer E-Rechnung gilt der Typ aus der Datei." />
-      </div>
+      ) : null}
+      <input
+        id="incoming-files"
+        ref={input}
+        type="file"
+        multiple
+        accept=".xml,.pdf,.png,.jpg,.jpeg,text/xml,application/xml,application/pdf,image/png,image/jpeg"
+        aria-label="Dateien auswählen"
+        tabIndex={-1}
+        className="hidden"
+        onChange={(e) => pick(e.target.files)}
+      />
+      {over ? (
+        <div className="pointer-events-none fixed inset-2 m-0 z-50 grid place-items-center rounded-[var(--radius-card)] border-2 border-dashed border-pen bg-pen-wash/90 text-lg font-semibold text-pen">
+          {busy ? "Bitte warten, bis die laufenden Dateien fertig sind" : "Dateien hier loslassen"}
+        </div>
+      ) : null}
       <div aria-live="polite" className="space-y-2">
-        {message ? <p className="text-sm text-red-700">{message}</p> : null}
+        {message ? <p className="text-sm text-stamp">{message}</p> : null}
         {booking && accepted.length > 0 ? (
-          <Link href={accepted.length > 1 ? bookingHref(accepted[0]!, 1) : `/eingang/${accepted[0]!}`} className={`${buttonClass("primary")} min-h-12 w-full sm:min-h-0 sm:w-auto`}>
+          <Link href={accepted.length > 1 ? bookingHref(accepted[0]!, 1) : `/eingang/${accepted[0]!}`} className={`${buttonClass("primary")} min-h-12 w-full sm:min-h-10 sm:w-auto`}>
             {bookAllLabel(accepted.length)}
           </Link>
         ) : null}
@@ -169,6 +203,6 @@ function OutcomeText({ entry }: { entry: Entry }) {
         </span>
       );
     case "rejected":
-      return <span className="text-red-700">abgelehnt: {o.text}</span>;
+      return <span className="text-stamp">abgelehnt: {o.text}</span>;
   }
 }
