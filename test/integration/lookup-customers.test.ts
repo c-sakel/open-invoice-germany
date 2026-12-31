@@ -96,7 +96,7 @@ describe("lookupProducts", () => {
     expect(byName.map((p) => p.name)).toEqual(["Beratung"]);
     const byNo = await lookupProducts(orgA, { q: "ART-77" });
     expect(byNo).toHaveLength(1);
-    expect(Object.keys(byNo[0] ?? {}).sort()).toEqual(["articleNumber", "description", "id", "isArchived", "name", "netPriceCents", "priceIncludesTax", "taxCategory", "taxRate", "unit"]);
+    expect(Object.keys(byNo[0] ?? {}).sort()).toEqual(["articleNumber", "description", "id", "isArchived", "name", "netPriceCents", "priceIncludesTax", "stockMilli", "taxCategory", "taxRate", "unit"]);
     expect(byNo[0]?.description).toBe("Vor Ort");
     expect((await lookupProducts(orgA, { q: "Alt" })).length).toBe(0);
   });

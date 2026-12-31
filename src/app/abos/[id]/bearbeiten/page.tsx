@@ -1,4 +1,3 @@
-import { PRODUCT_OPTIONS_LIMIT } from "@/lib/editor/constants";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { dbInternal } from "@/lib/db";
@@ -6,7 +5,7 @@ import { getActiveOrg } from "@/lib/org";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { NewRecurringForm, type RecurringInitialValues } from "@/components/NewRecurringForm";
 import { fromPrice } from "@/lib/editor/parse";
-import { EDITOR_PRODUCT_SELECT } from "@/domain/product/lookup";
+import { loadEditorProducts } from "@/domain/product/lookup";
 
 export const dynamic = "force-dynamic";
 
@@ -28,12 +27,7 @@ export default async function AboBearbeitenPage({ params }: { params: Promise<{ 
   if (!rec) notFound();
 
   const docSettings = await loadDocumentSettings(org.id);
-  const products = await dbInternal.product.findMany({
-    where: { orgId: org.id, isArchived: false },
-    select: EDITOR_PRODUCT_SELECT,
-    orderBy: { name: "asc" },
-      take: PRODUCT_OPTIONS_LIMIT,
-  });
+  const products = await loadEditorProducts(org.id);
   const emailTemplates = await dbInternal.emailTemplate.findMany({
     where: { orgId: org.id, docType: "INVOICE" },
     select: { id: true, name: true },

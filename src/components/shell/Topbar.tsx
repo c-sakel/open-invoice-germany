@@ -16,10 +16,11 @@ interface Props {
   appVersion: string;
   update: UpdateNotice | null;
   brand: Brand;
+  showStock?: boolean;
 }
 
 /** Schmale Kopfleiste unterhalb `lg` und das Menue als Drawer; geoeffnet wird es in der unteren Leiste (`BottomNav`). */
-export function Topbar({ orgName, unreadCount, appVersion, update, brand }: Props) {
+export function Topbar({ orgName, unreadCount, appVersion, update, brand, showStock }: Props) {
   const { searchOpen, menuOpen: open, setMenuOpen } = useShell();
   const panelRef = useRef<HTMLDivElement>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
@@ -111,7 +112,7 @@ export function Topbar({ orgName, unreadCount, appVersion, update, brand }: Prop
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
           <button type="button" aria-label="Menü schließen" onClick={close} className="absolute inset-0 bg-ink/40" />
           <div ref={panelRef} className="absolute inset-y-0 left-0 shadow-xl">
-            <Sidebar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} update={update} brand={brand} drawer onClose={close} />
+            <Sidebar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} update={update} brand={brand} showStock={showStock} drawer onClose={close} />
           </div>
         </div>
       )}

@@ -44,6 +44,7 @@ import { DIRECT_DEBIT_CODE } from "@/lib/einvoice/payment-means";
 import { createPayLinkWithinTx, resolveForFinalizeWithinTx } from "@/domain/online-payment/pay-link";
 import { resolveConsumerDefaultNotice } from "./checks";
 import { resolveFxSnapshot, deductedTaxEurCents, type DeductionFxEntry } from "@/domain/fx/snapshot";
+import { bookSaleWithinTx } from "@/domain/stock/document";
 import { enqueuePostingWithinTx } from "@/domain/accounting/posting/enqueue";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -493,6 +494,8 @@ export async function finalizeWithinTx(
   // vergeben (das ignorierte "jaehrlich zuruecksetzen = aus" komplett).
   const number = await assignDocumentNumber(tx, invoice.orgId, docType, now);
   await tx.invoice.update({ where: { id: invoiceId }, data: { number } });
+  // Lagerbestand: Abgang der Artikel mit Bestandsfuehrung, in derselben Transaktion (Bestand unter null haelt nie auf).
+  await bookSaleWithinTx(tx, { orgId: invoice.orgId, invoiceId, type: invoice.type, lines: invoice.lines, actor, now });
   // Buchhaltung (Outbox): nur eine Buchungsaufgabe, wenn eingeschaltet; gebucht wird im seriellen Lauf (A4).
   await enqueuePostingWithinTx(tx, { orgId: invoice.orgId, origin: "INVOICE", originId: invoiceId, createdBy: actor });
 

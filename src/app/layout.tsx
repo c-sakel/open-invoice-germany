@@ -9,6 +9,7 @@ import { AppShell } from "@/components/shell/AppShell";
 import { SlimShell } from "@/components/shell/SlimShell";
 import { getUpdateNotice } from "@/domain/system/update-check";
 import { unreadCount } from "@/domain/notifications/create";
+import { stockInUse } from "@/domain/stock/levels";
 import { PUBLIC_NO_NAV_HEADER, PATHNAME_HEADER } from "@/proxy";
 import { dbInternal } from "@/lib/db";
 import { DEFAULT_APP_NAME, DEFAULT_BRAND, getOrgAndBrand, safeBrand } from "@/domain/settings/brand";
@@ -117,13 +118,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // (nicht der Produktname) traegt die Sidebar-Zeile — ein leerer Wert blendet sie aus.
   let orgName = "";
   let unread = 0;
+  let showStock = false;
   let brand = DEFAULT_BRAND;
   const result = await getOrgAndBrand();
   if (result) {
     orgName = result.org.legalName;
     brand = result.brand;
     try {
-      unread = await unreadCount(result.org.id);
+      [unread, showStock] = await Promise.all([unreadCount(result.org.id), stockInUse(result.org.id)]);
     } catch {
       // Benachrichtigungszaehler ist best effort — Shell trotzdem rendern
     }
@@ -132,7 +134,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="de">
       <body className="min-h-screen bg-paper text-ink font-sans antialiased">
-        <AppShell orgName={orgName} unreadCount={unread} appVersion={pkg.version} update={getUpdateNotice(pkg.version)} brand={brand}>
+        <AppShell orgName={orgName} unreadCount={unread} appVersion={pkg.version} update={getUpdateNotice(pkg.version)} brand={brand} showStock={showStock}>
           {children}
         </AppShell>
       </body>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { dbInternal } from "@/lib/db";
 import { loadDocumentSettings } from "@/domain/document/settings";
+import { listLocations } from "@/domain/stock/locations";
 import { effectiveTaxScheme } from "@/lib/small-business";
 import { ProductForm } from "@/components/forms/ProductForm";
 import { NeedOrgNotice } from "@/components/NeedOrgNotice";
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function NeuesProduktPage() {
   const org = await dbInternal.organization.findFirst({ select: { id: true, smallBusiness: true, defaultTaxScheme: true } });
   if (!org) return <NeedOrgNotice />;
-  const { taxRates } = await loadDocumentSettings(org.id);
+  const [{ taxRates }, locations] = await Promise.all([loadDocumentSettings(org.id), listLocations(org.id)]);
 
   return (
     <PageContainer width="form">
@@ -22,7 +23,7 @@ export default async function NeuesProduktPage() {
           </Link>
           <h1 className="text-2xl font-bold tracking-tight">Neues Produkt</h1>
         </div>
-        <ProductForm taxRates={taxRates} smallBusiness={effectiveTaxScheme(org) === "KLEINUNTERNEHMER"} />
+        <ProductForm taxRates={taxRates} smallBusiness={effectiveTaxScheme(org) === "KLEINUNTERNEHMER"} locations={locations} />
       </div>
     </PageContainer>
   );

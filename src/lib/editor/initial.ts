@@ -37,6 +37,7 @@ function lineInitial(l: Omit<QuoteRow["lines"][number], "quoteId">): InitialLine
     discountPercent: (l.discountPermille / 10).toString(),
     discountAmount: (l.discountCents / 100).toFixed(2),
     ossCategory: l.ossCategory,
+    productId: l.productId,
   };
 }
 
@@ -140,6 +141,7 @@ export function deliveryNoteInitial(dn: DeliveryNoteRow): DeliveryNoteInitialLik
     lines: dn.lines.map((l) => ({
       description: l.description,
       articleNumber: l.articleNumber ?? "",
+      productId: l.productId,
       quantity: (l.quantityMilli / 1000).toString(),
       unit: l.unit,
       price: l.unitNetPriceCents === null ? "" : (l.unitNetPriceCents / 100).toFixed(2),

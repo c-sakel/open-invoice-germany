@@ -32,6 +32,7 @@ function toDeliveryNoteLine(l: DocumentTemplatePayload["lines"][number]) {
   return {
     description: l.description,
     articleNumber: l.articleNumber,
+    productId: l.productId,
     quantityMilli: l.quantityMilli,
     unit: l.unit,
     unitNetPriceCents: l.unitNetPriceCents,

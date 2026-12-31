@@ -19,6 +19,8 @@ export interface NavItem {
   badge?: "notifications" | "clarify" | "receipts";
   /** Weitere Suchwoerter (fruehere Namen, Alltagswoerter) fuer die Seitensuche. */
   keywords?: string;
+  /** Erscheint nur, wenn das Lager genutzt wird (`stockInUse`). */
+  onlyWithStock?: true;
 }
 
 export interface NavGroup {
@@ -91,6 +93,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { href: "/mahnwesen", label: "Mahnungen", icon: "dunning", keywords: "mahnwesen zahlungserinnerung überfällig" },
       { href: "/kunden", label: "Kunden", icon: "customer", keywords: "kontakte lieferanten adressen" },
       { href: "/produkte", label: "Produkte", icon: "product", keywords: "artikel leistungen preise" },
+      { href: "/lager", label: "Lager", icon: "product", keywords: "bestand etiketten lagerort inventur barcode", onlyWithStock: true },
     ],
   },
   {

@@ -17,17 +17,20 @@ import { productListPageSchema } from "@/schemas/product-list";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { effectiveTaxScheme, productEndPriceCents, productPriceForScheme } from "@/lib/small-business";
 import { formatTaxPercent } from "@/lib/tax-rate";
+import { isLow, productsTracked, trackedTotals } from "@/domain/stock/levels";
+import { productStockPath } from "@/domain/stock/scan";
+import { fromMilli } from "@/lib/editor/parse";
 import { topProducts } from "@/domain/reporting/top-products";
 
 export const dynamic = "force-dynamic";
 
-export default async function ProduktePage({ searchParams }: { searchParams: Promise<{ q?: string; offset?: string; archiviert?: string }> }) {
+export default async function ProduktePage({ searchParams }: { searchParams: Promise<{ q?: string; offset?: string; archiviert?: string; bestand?: string }> }) {
   const sp = await searchParams;
-  const raw = { q: searchParam(sp.q), offset: sp.offset || undefined, archiviert: sp.archiviert || undefined };
+  const raw = { q: searchParam(sp.q), offset: sp.offset || undefined, archiviert: sp.archiviert || undefined, bestand: sp.bestand || undefined };
   const parsed = productListPageSchema.safeParse(raw);
   const input = parsed.success ? parsed.data : productListPageSchema.parse(dropInvalidFilterKeys(raw, parsed.error));
   const query = input.q ?? "";
-  const filters = { q: query, archiviert: input.archiviert };
+  const filters = { q: query, archiviert: input.archiviert, bestand: input.bestand };
 
   let page: Awaited<ReturnType<typeof listProductsPage>> = { rows: [], total: 0, limit: PRODUCT_LIST_PAGE_SIZE, offset: 0 };
   let currency = "EUR";
@@ -47,6 +50,9 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
     for (const t of top) if (t.currency === currency) revenueByProduct.set(t.productId, t.netCents);
   }
   const products = page.rows;
+  const stock = org ? await trackedTotals(org.id, products) : new Map<string, number>();
+  // Spalte und Filter erscheinen nur, wenn ueberhaupt ein Artikel Bestand fuehrt.
+  const showStock = stock.size > 0 || (org !== null && (await productsTracked(org.id)));
   const maxRevenue = Math.max(0, ...revenueByProduct.values());
 
   return (
@@ -68,10 +74,17 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <ListSearch basePath="/produkte" q={query} placeholder="Suche nach Name, Artikelnummer, Beschreibung…" keep={{ archiviert: input.archiviert }} />
-        <Link href={listHref("/produkte", { q: query, archiviert: input.archiviert ? undefined : "1" })} className="text-sm font-medium text-pen hover:underline">
-          {input.archiviert ? "Archivierte ausblenden" : "Archivierte anzeigen"}
-        </Link>
+        <ListSearch basePath="/produkte" q={query} placeholder="Suche nach Name, Artikelnummer, Beschreibung…" keep={{ archiviert: input.archiviert, bestand: input.bestand }} />
+        <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium text-pen">
+          {showStock && (
+            <Link href={listHref("/produkte", { ...filters, bestand: input.bestand ? undefined : "niedrig" })} className="hover:underline">
+              {input.bestand ? "Alle Artikel anzeigen" : "Bald leer"}
+            </Link>
+          )}
+          <Link href={listHref("/produkte", { ...filters, archiviert: input.archiviert ? undefined : "1" })} className="hover:underline">
+            {input.archiviert ? "Archivierte ausblenden" : "Archivierte anzeigen"}
+          </Link>
+        </div>
       </div>
 
       <div className="rounded-[var(--radius-card)] bg-sheet px-2 shadow-[var(--shadow-card)] sm:px-3">
@@ -80,7 +93,9 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
           rows={products}
           rowKey={(p) => p.id}
           empty={
-            query || page.total > 0
+            input.bestand && !query
+              ? { text: "Nichts ist knapp.", action: { label: "Alle anzeigen", href: "/produkte" } }
+              : query || page.total > 0
               ? { text: "Keine Produkte auf dieser Seite oder zu dieser Suche.", action: { label: "Alle anzeigen", href: "/produkte" } }
               : {
                   text: "Noch keine Produkte. Ein Katalog ist optional — du kannst Positionen auch direkt in der Rechnung eintippen.",
@@ -120,6 +135,26 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
                   },
                   { key: "tax", header: "USt", align: "right" as const, mobile: "meta" as const, cell: (p: (typeof products)[number]) => formatTaxPercent(p.taxRate) },
                 ]),
+            ...(showStock
+              ? [
+                  {
+                    key: "stock",
+                    header: "Bestand",
+                    align: "right" as const,
+                    mobile: "meta" as const,
+                    cell: (p: (typeof products)[number]) => {
+                      const milli = stock.get(p.id);
+                      if (milli === undefined) return <span className="hidden text-ink-muted md:inline">—</span>;
+                      return (
+                        <Link prefetch={false} href={productStockPath(p.id)} className={`whitespace-nowrap hover:underline ${isLow(p, milli) ? "font-semibold text-stamp" : "text-ink-soft"}`}>
+                          <span className="md:hidden">Bestand </span>
+                          {fromMilli(milli)}
+                        </Link>
+                      );
+                    },
+                  },
+                ]
+              : []),
             {
               key: "revenue",
               header: "Umsatz 12 M (Top 10)",

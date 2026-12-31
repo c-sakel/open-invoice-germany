@@ -29,6 +29,7 @@ export interface SourceLine {
   description: string;
   unit: string;
   articleNumber: string | null;
+  productId: string | null;
   quantityMilli: number;
   unitNetPriceCents: number;
   taxRate: number;
@@ -62,7 +63,7 @@ export async function loadSourceLines(
       // SUBTOTAL tragen keine Menge und duerfen keine Lieferschein-Restmenge erzeugen (§8).
       lines: q.lines
         .filter((l) => l.lineType === "ITEM")
-        .map((l) => ({ id: l.id, description: l.description, unit: l.unit, articleNumber: l.articleNumber, quantityMilli: l.quantityMilli, unitNetPriceCents: l.unitNetPriceCents, taxRate: l.taxRate })),
+        .map((l) => ({ id: l.id, description: l.description, unit: l.unit, articleNumber: l.articleNumber, productId: l.productId, quantityMilli: l.quantityMilli, unitNetPriceCents: l.unitNetPriceCents, taxRate: l.taxRate })),
     };
   }
   const inv = await db.invoice.findFirst({
@@ -75,7 +76,7 @@ export async function loadSourceLines(
     // W3: siehe oben.
     lines: inv.lines
       .filter((l) => l.lineType === "ITEM")
-      .map((l) => ({ id: l.id, description: l.description, unit: l.unit, articleNumber: l.articleNumber, quantityMilli: l.quantityMilli, unitNetPriceCents: l.unitNetPriceCents, taxRate: l.taxRate })),
+      .map((l) => ({ id: l.id, description: l.description, unit: l.unit, articleNumber: l.articleNumber, productId: l.productId, quantityMilli: l.quantityMilli, unitNetPriceCents: l.unitNetPriceCents, taxRate: l.taxRate })),
   };
 }
 

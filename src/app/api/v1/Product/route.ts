@@ -5,7 +5,7 @@ import { withApi } from "@/api/auth";
 import { queryObject } from "@/api/query";
 import { apiData, apiList } from "@/api/response";
 import { apiDataResponseSchema, apiListResponseSchema, type RouteSpec } from "@/api/spec";
-import { serializeProduct } from "@/api/serializers/product";
+import { serializeProducts } from "@/api/serializers/product";
 import { listProductsApi, productListFilterSchema } from "@/domain/product/list";
 import { createProduct } from "@/domain/product/save";
 import { productSchema } from "@/schemas";
@@ -18,12 +18,13 @@ export const GET = withApi(async (req, ctx) => {
   const csv = await csvListResponse(ctx.orgId, "products", searchParams);
   if (csv) return csv;
   const result = await listProductsApi(ctx.orgId, queryObject(searchParams, ["includeArchived"]));
-  return apiList(result.rows.map(serializeProduct), result);
+  return apiList(await serializeProducts(ctx.orgId, result.rows), result);
 }, { scope: "read" });
 
 export const POST = withApi(async (_req, ctx) => {
   const created = await createProduct(ctx.orgId, ctx.body);
-  return apiData(serializeProduct(created), 201);
+  const [data] = await serializeProducts(ctx.orgId, [created]);
+  return apiData(data, 201);
 }, { scope: "write" });
 
 export const spec = {

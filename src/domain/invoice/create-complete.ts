@@ -20,7 +20,7 @@ import { kickPaymentRules } from "@/domain/payment-rule/kick";
 import { createDraftInvoiceWithinTx } from "@/domain/invoice/create";
 import { finalizeWithinTx } from "@/domain/invoice/finalize";
 import { recordPaymentWithinTx, PaymentError, type PaymentCreatedBy } from "@/domain/invoice/payment";
-import { collectFinalizeWarningsFor, documentCheckWarnings, insertMeansWarnings, paymentMeansWarnings, MEANS_WARNING_SELECT } from "@/domain/invoice/finalize-warnings";
+import { collectFinalizeWarningsFor, documentCheckWarnings, insertMeansWarnings, paymentMeansWarnings, stockFinalizeWarnings, MEANS_WARNING_SELECT } from "@/domain/invoice/finalize-warnings";
 import { payableBaseCents } from "@/domain/invoice/amounts";
 import { onInvoiceFinalizedKu, onInvoiceFinalizedOss } from "@/domain/notifications/hooks";
 import { recordPaymentSchema, type AtomicPaymentInput, type CreateInvoiceInput } from "@/schemas";
@@ -107,7 +107,8 @@ export async function createInvoiceComplete(
       { taxScheme: inv.taxScheme, currency: inv.currency, issueDate: inv.issueDate, deliveryDate: inv.deliveryDate, deliveryEnd: inv.deliveryEnd, netTotalCents: 0 },
       now ?? new Date(),
     );
-    for (const w of extra) result.warnings.push(w.message);
+    const stock = await stockFinalizeWarnings(orgId, inv.type, inv.lines, { alreadyBooked: true });
+    for (const w of [...extra, ...stock]) result.warnings.push(w.message);
   } catch {
     // Hinweise blockieren nie.
   }

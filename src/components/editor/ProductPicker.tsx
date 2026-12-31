@@ -16,7 +16,7 @@ import { SearchSelect, type SearchSelectOption } from "@/components/ui/SearchSel
 import { NewProductDialog, type InlineProduct } from "./NewProductDialog";
 import { unitLabel } from "@/lib/units";
 import { productPriceForScheme } from "@/lib/small-business";
-import { fromPrice } from "@/lib/editor/parse";
+import { fromMilli, fromPrice } from "@/lib/editor/parse";
 import { PRODUCT_OPTIONS_LIMIT } from "@/lib/editor/constants";
 import { productLookupRowsSchema } from "@/schemas/lookup";
 
@@ -32,12 +32,20 @@ export interface ProductOption {
   taxRate: number;
   taxCategory?: string;
   articleNumber?: string | null;
+  /** Bestand in 1/1000 Einheit, nur bei Artikeln mit Bestandsfuehrung. */
+  stockMilli?: number | null;
+}
+
+/** "noch 12 Stk" bzw. "nicht auf Lager"; ohne Bestandsfuehrung nichts. */
+function stockText(p: ProductOption): string | null {
+  if (p.stockMilli == null) return null;
+  return p.stockMilli > 0 ? `noch ${fromMilli(p.stockMilli)} ${unitLabel(p.unit)}` : "nicht auf Lager";
 }
 
 /** Preis wie er uebernommen wird: Netto, beim Kleinunternehmer der Endpreis. */
 function toOption(p: ProductOption, taxScheme: string): SearchSelectOption {
   const price = `${fromPrice(productPriceForScheme(p, taxScheme))} € / ${unitLabel(p.unit)}`;
-  return { id: p.id, label: p.name, subtitle: p.articleNumber ? `${p.articleNumber} · ${price}` : price };
+  return { id: p.id, label: p.name, subtitle: [p.articleNumber, price, stockText(p)].filter(Boolean).join(" · ") };
 }
 
 async function fetchProducts(query: string, signal?: AbortSignal): Promise<(ProductOption & { isArchived: boolean })[]> {

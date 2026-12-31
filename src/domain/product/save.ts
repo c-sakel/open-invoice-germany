@@ -12,7 +12,8 @@ import { dbInternal } from "@/lib/db";
 import { productSchema, type ProductInput } from "@/schemas";
 import { assignArticleNumber } from "@/domain/numbering/ranges";
 import { effectiveTaxScheme } from "@/lib/small-business";
-import { NotFoundError } from "@/domain/errors";
+import { NotFoundError, ValidationError } from "@/domain/errors";
+import { normalizeGtin } from "@/lib/gtin";
 import { assertAllowedTaxRates } from "@/domain/settings/tax-rates";
 import type { Prisma, Product } from "@/generated/prisma/client";
 
@@ -28,7 +29,17 @@ function toCreateData(v: ProductInput) {
     differential: v.differential,
     // undefined -> DB-Default NONE
     ossCategory: v.ossCategory,
+    gtin: v.gtin ? normalizeGtin(v.gtin) : null,
+    trackStock: v.trackStock ?? false,
+    minStockMilli: v.minStockMilli ?? null,
+    defaultLocationId: v.defaultLocationId || null,
   };
+}
+
+/** Standard-Lagerort: aktiver Ort derselben Organisation (sonst koennte eine fremde Id gespeichert werden). */
+async function assertDefaultLocation(db: Prisma.TransactionClient, orgId: string, id: string | null | undefined, current?: string | null): Promise<void> {
+  if (!id || id === current) return;
+  if (!(await db.storageLocation.findFirst({ where: { id, orgId, isArchived: false }, select: { id: true } }))) throw new ValidationError("Lagerort nicht gefunden oder archiviert.");
 }
 
 async function isSmallBusiness(tx: Prisma.TransactionClient, orgId: string): Promise<boolean> {
@@ -40,6 +51,7 @@ async function isSmallBusiness(tx: Prisma.TransactionClient, orgId: string): Pro
  *  Die Steuersatz-Freigabe prueft der Aufrufer. */
 export async function createProductWithinTx(tx: Prisma.TransactionClient, orgId: string, v: ProductInput): Promise<Product> {
   const data = toCreateData(v);
+  await assertDefaultLocation(tx, orgId, data.defaultLocationId);
   // Kleinunternehmer pflegen Endpreise; eine ausdrueckliche Angabe gewinnt.
   const priceIncludesTax = v.priceIncludesTax ?? (await isSmallBusiness(tx, orgId));
   const articleNumber = data.articleNumber ?? (await assignArticleNumber(tx, orgId));
@@ -64,7 +76,7 @@ export function categoryForRate(taxRate: number, stored?: string | null): string
   return stored && stored !== "S" ? stored : "Z";
 }
 
-const NULLABLE_ON_EMPTY = new Set(["description", "articleNumber"]);
+const NULLABLE_ON_EMPTY = new Set(["description", "articleNumber", "gtin", "minStockMilli", "defaultLocationId"]);
 
 export async function updateProduct(orgId: string, id: string, rawInput: unknown): Promise<Product> {
   const raw = rawInput && typeof rawInput === "object" ? (rawInput as Record<string, unknown>) : {};
@@ -79,11 +91,15 @@ export async function updateProduct(orgId: string, id: string, rawInput: unknown
     await assertAllowedTaxRates(dbInternal, orgId, [v.taxRate], { existing: [existing.taxRate] });
   }
 
+  await assertDefaultLocation(dbInternal, orgId, v.defaultLocationId, existing.defaultLocationId);
+
   const patch: Record<string, unknown> = {};
   for (const key of Object.keys(raw)) {
     if (!(key in v)) continue;
     let value = (v as Record<string, unknown>)[key];
     if (NULLABLE_ON_EMPTY.has(key)) value = value ?? null;
+    if (key === "gtin" && typeof value === "string") value = normalizeGtin(value) || null;
+    if (key === "defaultLocationId") value = value || null;
     patch[key] = value;
   }
   return dbInternal.product.update({ where: { id: existing.id }, data: patch });

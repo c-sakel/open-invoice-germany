@@ -5,6 +5,10 @@ import { getActiveOrg } from "@/lib/org";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { effectiveTaxScheme } from "@/lib/small-business";
 import { ProductForm } from "@/components/forms/ProductForm";
+import { ProductStock } from "@/components/stock/ProductStock";
+import { Card } from "@/components/ui/Card";
+import { listLocations } from "@/domain/stock/locations";
+import { productStockView } from "@/domain/stock/views";
 import { PageContainer } from "@/components/PageContainer";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +18,7 @@ export default async function ProduktBearbeitenPage({ params }: { params: Promis
   const org = await getActiveOrg();
   const product = await prisma.product.findFirst({ where: { id, orgId: org.id } });
   if (!product) notFound();
-  const { taxRates } = await loadDocumentSettings(org.id);
+  const [{ taxRates }, stock, locations] = await Promise.all([loadDocumentSettings(org.id), product.trackStock ? productStockView(org.id, id) : null, listLocations(org.id)]);
 
   return (
     <PageContainer width="form">
@@ -25,7 +29,19 @@ export default async function ProduktBearbeitenPage({ params }: { params: Promis
           </Link>
           <h1 className="text-2xl font-bold tracking-tight">Produkt bearbeiten</h1>
         </div>
-        <ProductForm product={product} taxRates={taxRates} smallBusiness={effectiveTaxScheme(org) === "KLEINUNTERNEHMER"} />
+        {stock && (
+          <Card
+            title="Lagerbestand"
+            action={
+              <Link href={`/lager/etiketten?artikel=${id}`} className="text-sm font-medium text-pen hover:underline">
+                Etikett drucken
+              </Link>
+            }
+          >
+            <ProductStock view={stock} />
+          </Card>
+        )}
+        <ProductForm product={product} taxRates={taxRates} smallBusiness={effectiveTaxScheme(org) === "KLEINUNTERNEHMER"} locations={locations} />
       </div>
     </PageContainer>
   );

@@ -17,6 +17,7 @@ import { buildDirectDebitSnapshot } from "./direct-debit";
 import { issueDeadline, isIssueDeadlineMissed } from "./checks";
 import { effectiveDownpayments } from "./quote-billing";
 import { kuThreshold } from "@/domain/reporting/ku";
+import { stockWarnings, type StockLine } from "@/domain/stock/document";
 import { KU_NOTICE } from "@/schemas/small-business";
 import { berlinCalendarDay, berlinYear } from "@/lib/berlin-time";
 
@@ -25,7 +26,7 @@ const RECENT_VALID_MS = 24 * 60 * 60 * 1000;
 const VIES_TIMEOUT_MS = 8_000;
 
 /** Bekannte Hinweiscodes. Nur diese Codes duerfen in der URL der Rechnungsseite stehen (kein Klartext). */
-export const FINALIZE_WARNING_CODES = ["adresse", "vies-ungueltig", "vies-fehler", "vies-limit", "karte-unvollstaendig", "lastschrift-unvollstaendig", "lastschrift-faelligkeit", "ausstellfrist", "ku-grenze"] as const;
+export const FINALIZE_WARNING_CODES = ["adresse", "vies-ungueltig", "vies-fehler", "vies-limit", "karte-unvollstaendig", "lastschrift-unvollstaendig", "lastschrift-faelligkeit", "ausstellfrist", "ku-grenze", "lager-leer", "lager-einheit"] as const;
 export type FinalizeWarningCode = (typeof FINALIZE_WARNING_CODES)[number];
 
 export interface FinalizeWarning {
@@ -54,6 +55,10 @@ export function finalizeWarningMessage(code: FinalizeWarningCode, vatId = "", de
       return "SEPA-Lastschrift: Gläubiger-ID der Firma oder Mandat (Referenz, IBAN) des Kunden fehlen – die E-Rechnung weist die Zahlungsart als „nicht festgelegt“ (Code 1) aus.";
     case "ausstellfrist":
       return "Ausstellfrist überschritten: bei innergemeinschaftlichen Lieferungen und Leistungen ist die Rechnung bis zum 15. Tag des Folgemonats auszustellen (§ 14a Abs. 1, 3 UStG).";
+    case "lager-leer":
+      return `Lagerbestand unter null${detail ? ` (${detail})` : ""}: Laut Programm ist nicht genug da. Die Rechnung ist trotzdem gültig; bitte den Bestand im Lager zählen.`;
+    case "lager-einheit":
+      return `Lagerbestand nicht verändert${detail ? ` (${detail})` : ""}: Die Einheit auf der Rechnung ist eine andere als am Artikel. Bitte den Abgang im Lager von Hand buchen.`;
     case "ku-grenze":
       return `Kleinunternehmerregelung: Laut Programm ist eine Umsatzgrenze des § 19 Abs. 1 UStG überschritten. ${KU_NOTICE}`;
   }
@@ -226,6 +231,7 @@ export async function collectFinalizeWarnings(
       select: {
         id: true, status: true, sourceId: true, taxScheme: true, currency: true, issueDate: true, deliveryDate: true, deliveryEnd: true, netTotalCents: true,
         ...MEANS_WARNING_SELECT,
+        lines: { select: STOCK_LINE_SELECT },
       },
     });
     if (!invoice || invoice.status !== "DRAFT") return [];
@@ -233,11 +239,27 @@ export async function collectFinalizeWarnings(
 
     await collectCustomerWarnings(orgId, customer, invoice.taxScheme, invoiceId, () => paymentMeansWarnings(invoice), opts, warnings);
     warnings.push(...(await documentCheckWarnings(orgId, invoice, opts.now ?? new Date())));
+    warnings.push(...(await stockFinalizeWarnings(orgId, invoice.type, invoice.lines)));
   } catch {
     // Warnungen sind Zusatzinformation und duerfen das Festschreiben nie verhindern;
     // bis dahin gesammelte Hinweise bleiben erhalten (wie vor 18d).
   }
   return warnings;
+}
+
+const STOCK_LINE_SELECT = { id: true, lineType: true, productId: true, quantityMilli: true, unit: true, unitNetPriceCents: true } as const;
+
+/** Lagerbestand unter null bzw. nicht umrechenbare Einheit. `alreadyBooked`: die Rechnung ist schon festgeschrieben. */
+export async function stockFinalizeWarnings(orgId: string, type: string, lines: readonly StockLine[], opts: { alreadyBooked?: boolean } = {}): Promise<FinalizeWarning[]> {
+  try {
+    const { belowZero, otherUnit } = await stockWarnings(dbInternal, orgId, type, lines, opts);
+    const warn = (code: FinalizeWarningCode, names: string[]): FinalizeWarning[] =>
+      names.length > 0 ? [{ code, message: finalizeWarningMessage(code, "", names.slice(0, 5).join(", ") + (names.length > 5 ? ` und ${names.length - 5} weitere` : "")) }] : [];
+    return [...warn("lager-leer", belowZero), ...warn("lager-einheit", otherUnit)];
+  } catch {
+    // Hinweise blockieren nie.
+    return [];
+  }
 }
 
 interface CheckWarningInvoice {

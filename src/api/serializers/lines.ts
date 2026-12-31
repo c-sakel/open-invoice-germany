@@ -7,6 +7,7 @@ export function serializeQuoteLine(l: QuoteLine) {
     id: l.id,
     position: l.position,
     lineType: l.lineType,
+    productId: l.productId,
     description: l.description,
     descriptionLong: l.descriptionLong,
     articleNumber: l.articleNumber,
@@ -55,6 +56,7 @@ export function serializeDeliveryNoteLine(l: DeliveryNoteLine) {
     sourceType: l.sourceType,
     sourceId: l.sourceId,
     sourceLineId: l.sourceLineId,
+    productId: l.productId,
     description: l.description,
     articleNumber: l.articleNumber,
     quantityMilli: l.quantityMilli,
@@ -73,6 +75,7 @@ export const quoteLineSchema = z.object({
   id: z.string(),
   position: z.number().int(),
   lineType: z.string(),
+  productId: z.string().nullable(),
   description: z.string(),
   descriptionLong: z.string().nullable(),
   articleNumber: z.string().nullable(),
@@ -89,7 +92,6 @@ export const quoteLineSchema = z.object({
 });
 
 export const invoiceLineSchema = quoteLineSchema.extend({
-  productId: z.string().nullable(),
   servicePeriodStart: z.string().nullable(),
   servicePeriodEnd: z.string().nullable(),
   recurringInvoiceId: z.string().nullable().describe("Herkunft der Position bei Sammelrechnungen: Id des Abos, aus dem der Block stammt."),
@@ -101,6 +103,7 @@ export const deliveryNoteLineSchema = z.object({
   sourceType: z.string().nullable(),
   sourceId: z.string().nullable(),
   sourceLineId: z.string().nullable(),
+  productId: z.string().nullable(),
   description: z.string(),
   articleNumber: z.string().nullable(),
   quantityMilli: z.number().int(),

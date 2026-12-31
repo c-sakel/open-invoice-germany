@@ -1067,6 +1067,15 @@ Dockerfile               # Next.js-standalone-Image, Nicht-root, Whitelist in .d
 
 ---
 
+## Lager (`src/domain/stock/`, `src/lib/label/`)
+
+- **Bestand = Summe der Bewegungen.** `StockMovement` ist append-only (der geschützte Client sperrt Ändern und Löschen, der interne schreibt nur über `book.ts` und `document.ts`); einen gespeicherten Bestandswert gibt es nicht. Mengen in 1/1000 Einheit wie auf dem Beleg.
+- **Belege:** `document.ts` bucht in der Transaktion des Festschreibens, des Stornos und der Teilgutschrift. `dedupeKey` (eindeutig je Firma) verhindert doppelte Buchungen; `originLineId` verbindet Rückgaben mit dem Verkauf, damit nie mehr zurückkommt als verkauft wurde.
+- **Artikelbezug:** `productId` steht an den Positionen aller Belegarten und wandert durch Umwandeln, Kopieren und Abo-Läufe mit. Er dient nur dem Lager; Texte und Preise bleiben Snapshots.
+- **Hinweise statt Sperren:** `stockWarnings` liefert `lager-leer` und `lager-einheit` an die Festschreibe-Hinweise.
+- **Etiketten:** `label-layout.ts` legt Text, QR-Code und Strichcode in Millimetern fest; PDF (`label-pdf.ts`) und Bildschirmvorschau zeichnen dieselben Marken als Vektoren. Bogen und Rollen stehen mit Quelle in `templates.ts`.
+- **Migration:** `20261231200000_lagerbestand` (SQLite und Postgres).
+
 ## DATEV-Export (`src/domain/export/datev/`)
 
 Datenfluss: festgeschriebene Belege und Zahlungen -> Buchungen (`bookings.ts`, reine Funktionen) -> Dateien (Buchungsstapel je Monat, Debitorenstamm, Protokoll als ZIP, `format.ts`/`cp1252.ts`) -> Belegarchiv (write-once, `datev/` im Archiv-Volume). Der Export verändert nie einen Beleg und ruft nichts im Netz auf.
