@@ -30,7 +30,7 @@ import {
 } from "@/components/dashboard/chart-data";
 
 function deDate(d: Date) {
-  return new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" }).format(d);
+  return new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeZone: "Europe/Berlin" }).format(d);
 }
 
 const DOC_HREF: Record<string, (id: string) => string> = {

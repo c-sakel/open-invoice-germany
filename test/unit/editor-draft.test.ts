@@ -16,9 +16,9 @@ import {
   dueDaysFrom,
   dueDateFromDays,
   resolveDueDays,
-  localDateOnly,
   shouldSkipQuickSave,
 } from "@/lib/editor/draft";
+import { invoiceInitial } from "@/lib/editor/initial";
 import { createInvoiceSchema, updateInvoiceSchema, createDocumentSchema, createDeliveryNoteSchema, updateDeliveryNoteSchema } from "@/schemas";
 
 function invoiceDraft() {
@@ -466,12 +466,14 @@ describe("editor/draft", () => {
   });
 
   // S1 (Abschluss-Review Phase 13b): issueDate ist ein echter Zeitstempel (anders als
-  // deliveryDate/dueDate, die bereits UTC-Mitternacht sind) — localDateOnly liest den
-  // Kalendertag ueber die LOKALEN Date-Getter (wie die PDF-Ausgabe, Intl.DateTimeFormat
-  // ohne timeZone-Option), nicht ueber getUTC*.
-  it("localDateOnly liest den Kalendertag ueber lokale Date-Getter (S1)", () => {
-    expect(localDateOnly(new Date(2066, 8, 10, 23, 30))).toBe("2066-09-10");
-    expect(localDateOnly(new Date(2066, 0, 5, 0, 0))).toBe("2066-01-05");
+  // deliveryDate/dueDate, die bereits UTC-Mitternacht sind) — der Editor zeigt den Berliner
+  // Kalendertag wie PDF und XML, unabhaengig von der Zeitzone des Servers oder Browsers.
+  it("Rechnungsdatum im Editor ist der Berliner Kalendertag (S1)", () => {
+    const issue = (at: string) => invoiceInitial({ issueDate: new Date(at), lines: [] } as never).issueDate;
+    expect(issue("2066-09-10T21:30:00.000Z")).toBe("2066-09-10");
+    expect(issue("2066-09-10T22:30:00.000Z")).toBe("2066-09-11");
+    expect(issue("2065-12-31T23:30:00.000Z")).toBe("2066-01-01");
+    expect(issue("2066-01-05T00:00:00.000Z")).toBe("2066-01-05");
   });
   it("Waehrung: Neuanlage ohne Auswahl sendet undefined, mit Auswahl den Code", () => {
     const d = invoiceDraft();

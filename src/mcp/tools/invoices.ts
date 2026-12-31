@@ -2,6 +2,7 @@
 //    Gutschrift, Export, Liste) ────────────────────────────────────────────────
 // Task 1 (Phase 9): reiner Move aus server.ts — Verhalten unveraendert.
 import { mkdirSync, writeFileSync } from "node:fs";
+import { berlinDateKey } from "@/lib/berlin-time";
 import { MCP_ACTOR } from "../actor";
 import path from "node:path";
 import { z } from "zod";
@@ -463,7 +464,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
                 id: p.id,
                 kind: p.kind,
                 amountCents: p.amountCents,
-                paidAt: p.paidAt.toISOString().slice(0, 10),
+                paidAt: berlinDateKey(p.paidAt),
                 method: p.method,
                 reversesPaymentId: p.reversesPaymentId,
               })),
@@ -547,8 +548,8 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
                 number: r.number,
                 type: r.type,
                 customer: r.customerName,
-                issueDate: r.issueDate.toISOString().slice(0, 10),
-                dueDate: r.dueDate ? r.dueDate.toISOString().slice(0, 10) : null,
+                issueDate: berlinDateKey(r.issueDate),
+                dueDate: r.dueDate ? berlinDateKey(r.dueDate) : null,
                 gross: formatCents(r.grossTotalCents),
                 open: formatCents(r.openCents),
                 status: r.effectiveStatus,

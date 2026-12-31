@@ -1,12 +1,12 @@
 /**
  * Relative Faelligkeit fuer Listen und Belegansicht (Phase 13a). Bewusst reine
  * Tagesdifferenz statt Intl.RelativeTimeFormat (das ab ~7 Tagen auf Wochen/Monate
- * umschaltet — fuer ein Zahlungsziel unbrauchbar). Tagesgrenze in UTC ueber utcDateOnly:
+ * umschaltet — fuer ein Zahlungsziel unbrauchbar). Tagesgrenze nach Berliner Kalender ueber calendarDay:
  * dieselbe Konvention wie effectiveInvoiceStatus/listInvoices/dunning (date-only.ts) —
  * sonst zeigt die Liste nachts zwei Stunden "ueberfaellig", waehrend der Mahnlauf noch
  * "nicht faellig" sagt.
  */
-import { utcDateOnly } from "./date-only";
+import { calendarDay } from "./date-only";
 
 export interface RelativeDue {
   text: string;
@@ -28,7 +28,7 @@ export function relativeDueLabel(due: Date | null | undefined, now: Date | undef
 export function relativeDueLabel(due: Date | null | undefined, now: Date = new Date(), status?: string): RelativeDue | null {
   if (status !== undefined && !OPEN_DUE_STATUSES.has(status)) return null;
   if (!due) return { text: "—", overdue: false, days: null };
-  const days = Math.round((utcDateOnly(due) - utcDateOnly(now)) / DAY_MS);
+  const days = Math.round((calendarDay(due) - calendarDay(now)) / DAY_MS);
   if (days === 0) return { text: "heute fällig", overdue: false, days };
   if (days === 1) return { text: "morgen fällig", overdue: false, days };
   if (days > 1) return { text: `in ${days} Tagen`, overdue: false, days };

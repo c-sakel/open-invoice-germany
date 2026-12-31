@@ -5,6 +5,7 @@
  * braucht der Scheduler (Task 3) eine tatsaechliche Zeile zum Lesen/Sperren je
  * Organisation — deshalb legt `loadDunningSettings` sie beim ersten Zugriff idempotent an.
  */
+import { berlinDateKey } from "@/lib/berlin-time";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { dunningSettingsInputSchema, type DunningSettingsInput } from "@/schemas";
@@ -124,7 +125,7 @@ export async function saveDunningSettings(orgId: string, rawInput: unknown): Pro
       await upsertBaseRate(
         orgId,
         {
-          validFrom: input.baseRateValidFrom ?? new Date().toISOString().slice(0, 10),
+          validFrom: input.baseRateValidFrom ?? berlinDateKey(new Date()),
           rateBp: input.baseInterestRateBp,
           source: "Altschreibweg (Mahnwesen-Einstellungen)",
         },

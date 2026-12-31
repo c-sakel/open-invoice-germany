@@ -9,7 +9,7 @@ import { parseBuyerSnapshot, parseContactSnapshot } from "@/domain/snapshot";
 import type { BuyerSnapshot } from "@/schemas";
 
 function deDate(d: Date | null): string {
-  return d ? new Intl.DateTimeFormat("de-DE").format(d) : "—";
+  return d ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" }).format(d) : "—";
 }
 
 interface QuoteForStatusCard {

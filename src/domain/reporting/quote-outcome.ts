@@ -8,7 +8,7 @@
 import { dbInternal } from "@/lib/db";
 import { roundHalfUp } from "@/lib/money";
 import { effectiveQuoteStatus } from "@/domain/document/status";
-import { berlinMonthStart } from "@/lib/berlin-time";
+import { berlinCalendarDay, berlinMonthStart } from "@/lib/berlin-time";
 
 export interface QuoteBucket {
   count: number;
@@ -34,7 +34,7 @@ export async function quoteOutcome(orgId: string, opts: QuoteOutcomeOptions = {}
   const now = opts.now ?? new Date();
   const end = berlinMonthStart(now, 1);
   const start = berlinMonthStart(now, -(months - 1));
-  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const today = berlinCalendarDay(now);
 
   const quotes = await dbInternal.quote.findMany({
     where: { orgId, kind: "ANGEBOT", status: { notIn: ["DRAFT", "CANCELLED"] }, issueDate: { gte: start, lt: end } },

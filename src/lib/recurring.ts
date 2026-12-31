@@ -4,11 +4,13 @@
  * `advanceDate` schiebt einen Stichtag um ein Intervall weiter. Monatsbasierte
  * Intervalle klemmen den Tag an den Monatsletzten (31.01. + 1 Monat → 28./29.02.),
  * damit nie ein ungültiges Datum entsteht. Optional fixiert `anchorDay` den Tag
- * (z. B. immer der 1.). Gerechnet wird in lokaler Zeit — konsistent mit der
- * Belegnummern-Logik (src/domain/numbering.ts).
+ * (z. B. immer der 1.). Gelesen und verglichen wird der Berliner Kalendertag; gespeichert
+ * wird 12:00 Uhr Prozesszeit dieses Tages. Bestand aus einem Prozess mit anderer Zeitzone
+ * zaehlt deshalb gleich.
  */
 
 import { berlinParts } from "@/lib/berlin-time";
+import { calendarDay } from "@/lib/date-only";
 
 // Phase 8b (§43): DAY ergaenzt WEEKLY/MONTHLY/QUARTERLY/YEARLY um "+intervalCount Tage".
 export type RecurInterval = "DAY" | "WEEKLY" | "MONTHLY" | "QUARTERLY" | "YEARLY";
@@ -54,18 +56,18 @@ export function normalizeToNoon(d: Date): Date {
   return new Date(year, month - 1, day, 12, 0, 0, 0);
 }
 
+/** Tag im Monat nach Berliner Kalender. */
+const dayOfMonth = (d: Date): number => berlinParts(d).day;
+
 export function advanceDate(from: Date, interval: RecurInterval, count = 1, anchorDay?: number | null): Date {
-  if (interval === "DAY") {
-    return new Date(from.getFullYear(), from.getMonth(), from.getDate() + count, 12, 0, 0, 0);
-  }
-  if (interval === "WEEKLY") {
-    return new Date(from.getFullYear(), from.getMonth(), from.getDate() + 7 * count, 12, 0, 0, 0);
-  }
+  if (interval === "DAY") return addDays(from, count);
+  if (interval === "WEEKLY") return addDays(from, 7 * count);
+  const { year, month, day: fromDay } = berlinParts(from);
   const months = MONTHS_PER[interval] * count;
-  const totalMonth = from.getMonth() + months;
-  const targetYear = from.getFullYear() + Math.floor(totalMonth / 12);
+  const totalMonth = month - 1 + months;
+  const targetYear = year + Math.floor(totalMonth / 12);
   const targetMonth = ((totalMonth % 12) + 12) % 12;
-  const desiredDay = anchorDay ?? from.getDate();
+  const desiredDay = anchorDay ?? fromDay;
   const lastDayOfMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
   const day = Math.min(desiredDay, lastDayOfMonth);
   return new Date(targetYear, targetMonth, day, 12, 0, 0, 0);
@@ -104,7 +106,8 @@ export const isMonthBased = (i: RecurInterval): boolean => i === "MONTHLY" || i 
 
 /** Kalendertage addieren (12:00-normalisiert, zeitzonen- und DST-sicher). */
 export function addDays(d: Date, n: number): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 12, 0, 0, 0);
+  const { year, month, day } = berlinParts(d);
+  return new Date(year, month - 1, day + n, 12, 0, 0, 0);
 }
 
 /** Naechster Stichtag nach `stichtag` (= advanceDate, mit Ankertag ohne Drift). */
@@ -131,16 +134,16 @@ export function billingPeriod(
 ): { start: Date; end: Date; clippedByEndDate: boolean } {
   if (timing === "ARREARS") {
     let start = addDays(advanceDate(stichtag, interval, -count, anchorDay), 1);
-    if (anchorDay === null && isMonthBased(interval) && previousEnd && start.getTime() <= previousEnd.getTime()) {
+    if (anchorDay === null && isMonthBased(interval) && previousEnd && calendarDay(start) <= calendarDay(previousEnd)) {
       const after = addDays(previousEnd, 1);
-      if (after.getTime() <= stichtag.getTime()) start = after;
+      if (calendarDay(after) <= calendarDay(stichtag)) start = after;
     }
     return { start, end: stichtag, clippedByEndDate: false };
   }
   const start = stichtag;
   let end = addDays(advanceDate(stichtag, interval, count, anchorDay), -1);
   let clipped = false;
-  if (endDate && endDate.getTime() < end.getTime()) {
+  if (endDate && calendarDay(endDate) < calendarDay(end)) {
     end = endDate;
     clipped = true;
   }
@@ -158,14 +161,14 @@ export function firstStichtag(
   interval: RecurInterval,
   count: number,
 ): { stichtag: Date; anchorDay: number | null } {
-  const l = new Date(leistungsbeginn.getFullYear(), leistungsbeginn.getMonth(), leistungsbeginn.getDate(), 12, 0, 0, 0);
+  const l = normalizeToNoon(leistungsbeginn);
   const monthBased = isMonthBased(interval);
   if (timing === "ADVANCE") {
-    return { stichtag: l, anchorDay: monthBased ? l.getDate() : null };
+    return { stichtag: l, anchorDay: monthBased ? dayOfMonth(l) : null };
   }
-  const stichtag = addDays(advanceDate(l, interval, count, monthBased ? l.getDate() : null), -1);
+  const stichtag = addDays(advanceDate(l, interval, count, monthBased ? dayOfMonth(l) : null), -1);
   if (!monthBased) return { stichtag, anchorDay: null };
-  return { stichtag, anchorDay: l.getDate() === 1 ? 31 : stichtag.getDate() };
+  return { stichtag, anchorDay: dayOfMonth(l) === 1 ? 31 : dayOfMonth(stichtag) };
 }
 
 export interface IntervalSchedule {
@@ -180,7 +183,7 @@ export interface IntervalSchedule {
 
 /** Stichtag und Ankertag stehen noch so, wie sie bei der Anlage berechnet wurden (kein Lauf, nichts uebersprungen). */
 export function isInitialSchedule(rec: IntervalSchedule, startDate: Date): boolean {
-  return firstStichtag(rec.timing, startDate, rec.interval, rec.intervalCount).stichtag.getTime() === rec.nextRunDate.getTime();
+  return calendarDay(firstStichtag(rec.timing, startDate, rec.interval, rec.intervalCount).stichtag) === calendarDay(rec.nextRunDate);
 }
 
 /**
@@ -201,9 +204,9 @@ export function rescheduleInterval(
       : rec.nextRunDate;
   let anchorDay: number | null = null;
   if (isMonthBased(next.interval)) {
-    if (isMonthBased(rec.interval)) anchorDay = rec.anchorDay ?? base.getDate();
+    if (isMonthBased(rec.interval)) anchorDay = rec.anchorDay ?? dayOfMonth(base);
     // Aus taeglich/woechentlich: Anker wie bei der Anlage (Beginn am 1. = Monatsletzter).
-    else anchorDay = rec.timing === "ARREARS" && addDays(base, 1).getDate() === 1 ? 31 : base.getDate();
+    else anchorDay = rec.timing === "ARREARS" && dayOfMonth(addDays(base, 1)) === 1 ? 31 : dayOfMonth(base);
   }
   const nextRunDate = rec.timing === "ARREARS" ? advanceDate(base, next.interval, next.intervalCount, anchorDay) : rec.nextRunDate;
   return { nextRunDate, anchorDay };
@@ -211,7 +214,7 @@ export function rescheduleInterval(
 
 /** Meldung, wenn der Leistungsbeginn bei nachtraeglicher Abrechnung nicht moeglich ist (R8), sonst null. */
 export function validateLeistungsbeginn(timing: BillingTiming, start: Date, interval: RecurInterval): string | null {
-  if (timing === "ARREARS" && isMonthBased(interval) && start.getDate() >= 29) {
+  if (timing === "ARREARS" && isMonthBased(interval) && dayOfMonth(start) >= 29) {
     return "Bei nachträglicher Abrechnung muss der Leistungsbeginn zwischen dem 1.–28. eines Monats liegen.";
   }
   return null;
@@ -243,7 +246,7 @@ export function previewPeriods(
   let s = rec.nextRunDate;
   let previousEnd = rec.previousEnd ?? null;
   while (out.length < limit) {
-    if (rec.endDate && s.getTime() > rec.endDate.getTime()) break;
+    if (rec.endDate && calendarDay(s) > calendarDay(rec.endDate)) break;
     const p = billingPeriod(rec.billingTiming, s, rec.interval, rec.intervalCount, rec.anchorDay, rec.endDate, previousEnd);
     out.push({ runDate: s, ...p });
     previousEnd = p.end;
@@ -264,12 +267,12 @@ export function unbilledRest(rec: PreviewInput): { start: Date; end: Date } | nu
   let last: Date | null = null;
   let s = rec.nextRunDate;
   let n = 0;
-  while (n < limit && n < cap && s.getTime() <= rec.endDate.getTime()) {
+  while (n < limit && n < cap && calendarDay(s) <= calendarDay(rec.endDate)) {
     last = s;
     s = nextStichtag(s, rec.interval, rec.intervalCount, rec.anchorDay);
     n++;
   }
-  if (!last || (n >= cap && s.getTime() <= rec.endDate.getTime())) return null;
+  if (!last || (n >= cap && calendarDay(s) <= calendarDay(rec.endDate))) return null;
   const start = addDays(last, 1);
-  return start.getTime() <= rec.endDate.getTime() ? { start, end: rec.endDate } : null;
+  return calendarDay(start) <= calendarDay(rec.endDate) ? { start, end: rec.endDate } : null;
 }

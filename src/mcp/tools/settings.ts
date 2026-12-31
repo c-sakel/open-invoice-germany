@@ -1,5 +1,6 @@
 // ── Einstellungen (Beleg-Defaults, Druck, Briefpapier, Nummernkreise, Mahnwesen) ─
 // Task 1 (Phase 9): reiner Move aus server.ts — Verhalten unveraendert.
+import { berlinYear } from "@/lib/berlin-time";
 import { z } from "zod";
 import { MCP_ACTOR } from "../actor";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -52,7 +53,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
           case "branding":
             return ctx.ok(JSON.stringify(await loadBrandingSettings(org.id), null, 2));
           case "numberRanges":
-            return ctx.ok(JSON.stringify(await listNumberRanges(org.id, year ?? new Date().getFullYear()), null, 2));
+            return ctx.ok(JSON.stringify(await listNumberRanges(org.id, year ?? berlinYear(new Date())), null, 2));
           case "dunning":
             return ctx.ok(JSON.stringify(await loadDunningSettings(org.id), null, 2));
         }
@@ -179,7 +180,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
     async ({ docType, ...args }): Promise<Result> => {
       try {
         const org = await ctx.requireOrg();
-        const year = new Date().getFullYear();
+        const year = berlinYear(new Date());
         const ranges = await listNumberRanges(org.id, year);
         const current = ranges.find((r) => r.docType === docType);
         if (!current) return ctx.fail(`Unbekannter Nummernkreis-Typ "${docType}".`);

@@ -4,7 +4,8 @@
  */
 import { AUTO_SEND_ACTOR } from "./auto-send-guard";
 import type { Prisma } from "@/generated/prisma/client";
-import { berlinCalendarDay } from "@/lib/berlin-time";
+import { berlinCalendarDay, berlinDayPlus, berlinDayStart } from "@/lib/berlin-time";
+import { calendarDay } from "@/lib/date-only";
 import { billingPeriod, nextStichtag, type BillingTiming, type RecurInterval } from "@/lib/recurring";
 import { docStrings, formatDocDate, resolveDocLanguage } from "@/lib/i18n/doc";
 import { createDraftInvoiceWithinTx } from "@/domain/invoice/create";
@@ -24,7 +25,6 @@ import { enqueueAutoSendWithinTx } from "./auto-send";
 import { effectiveAnchorDay } from "./usage-period";
 import { findLastBilled } from "./last-billed";
 
-export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Akteur der Mail-Protokolle des automatischen Versands (Abgrenzung zum manuellen Versand). */
 export { AUTO_SEND_ACTOR };
@@ -106,7 +106,7 @@ export async function advanceEmptyPeriod(
   anchorDay: number | null,
 ): Promise<{ ended: boolean }> {
   const next = nextStichtag(periodDate, rec.interval as RecurInterval, rec.intervalCount, anchorDay);
-  const ended = rec.endDate ? next > rec.endDate : false;
+  const ended = rec.endDate ? calendarDay(next) > calendarDay(rec.endDate) : false;
   await tx.recurringInvoice.update({
     where: { id: rec.id },
     data: { nextRunDate: next, status: ended ? "ENDED" : "ACTIVE" },
@@ -125,13 +125,13 @@ export async function advanceAfterEmit(
   const next = nextStichtag(periodDate, rec.interval as RecurInterval, rec.intervalCount, anchorDay);
   // issuedCount VOR dem Erhoehen ist die Anzahl der bereits vorherigen Laeufe.
   const issuedCountAfter = rec.issuedCount + 1;
-  const endedByDate = rec.endDate ? next > rec.endDate : false;
+  const endedByDate = rec.endDate ? calendarDay(next) > calendarDay(rec.endDate) : false;
   const reachedMaxRuns = rec.maxRuns != null && issuedCountAfter >= rec.maxRuns;
   // Verbrauch nach dem Ende der letzten Periode darf nicht still offen bleiben: das Abo bleibt dann aktiv
   // und rechnet ihn im naechsten Lauf ab (auch ueber maxRuns hinaus).
   const openAfterEnd = reachedMaxRuns && !endedByDate
     ? await tx.recurringUsage.count({
-        where: { recurringInvoiceId: rec.id, orgId: rec.orgId, invoiceId: null, voidedAt: null, recurringLineId: { not: null }, periodEnd: { gt: periodDate } },
+        where: { recurringInvoiceId: rec.id, orgId: rec.orgId, invoiceId: null, voidedAt: null, recurringLineId: { not: null }, periodEnd: { gte: berlinDayStart(periodDate, 1) } },
       })
     : 0;
   const ended = endedByDate || (reachedMaxRuns && openAfterEnd === 0);
@@ -176,7 +176,7 @@ export function buildSingleInvoiceInput(
     deliveryStart: built.period.start,
     deliveryEnd: built.period.end,
     // dueDate explizit aus der Abo-Zusage, sonst wuerde die Kundenvorgabe sie ueberstimmen.
-    dueDate: new Date(now.getTime() + rec.paymentTermsDays * DAY_MS),
+    dueDate: berlinDayPlus(now, rec.paymentTermsDays),
     notes: rec.notes ?? undefined,
     headerText,
     documentChargePermille: 0,

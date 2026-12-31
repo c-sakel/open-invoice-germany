@@ -10,7 +10,7 @@ import { prisma, ciContains } from "@/lib/db";
 import { invoiceListFilterSchema, InvoiceListStatusFilter, type InvoiceListFilter } from "@/schemas";
 import { effectiveInvoiceStatus, isPartiallyPaid, type EffectiveInvoiceStatus } from "@/domain/invoice/status";
 import { openAmountCents, payableBaseCents } from "@/domain/invoice/amounts";
-import { utcDateOnlyPlusDays } from "@/lib/date-only";
+import { berlinDayStart } from "@/lib/berlin-time";
 import { docIdsForTag } from "@/domain/tag/list";
 import { nextSyncCursor, resolveSyncWindow, syncWhere, SYNC_ORDER_BY, SYNC_SORT_SPEC } from "@/domain/sync/updated-since";
 import { collectByIdSet, compareBySort, countByIdSet, orderedIdsByIdSet, pageByIdSet, type IdCond, type IdSet, type SortSpec } from "@/lib/id-filter";
@@ -60,7 +60,7 @@ export interface InvoiceListResult {
 
 /**
  * Uebersetzt den Status-Filter in ein Prisma-`where` auf `status`/`dueDate`. Tagesgrenzen
- * in UTC (S7 — einheitliche Konvention, siehe src/lib/date-only.ts).
+ * nach Berliner Kalender (S7 — einheitliche Konvention, siehe src/lib/date-only.ts).
  * "open"/"due"/"overdue" gelten fuer FINALIZED/SENT/PARTIALLY_PAID (siehe
  * effectiveInvoiceStatus, S1: eine teilbezahlte Rechnung mit Restbetrag ist weiterhin
  * faellig/ueberfaellig) — dueDate `null` zaehlt dabei zu "open" (kein Zahlungsziel gesetzt).
@@ -74,8 +74,8 @@ function statusWhere(status: InvoiceListFilter["status"], now: Date): Prisma.Inv
   // Gutschriften (Storno- und Teilgutschriften), ohne Entwuerfe — Tab "Gutschriften" (17b).
   if (status === "credit") return { type: "CREDIT_NOTE", status: { not: "DRAFT" } };
 
-  const today = new Date(utcDateOnlyPlusDays(now, 0));
-  const tomorrow = new Date(utcDateOnlyPlusDays(now, 1));
+  const today = berlinDayStart(now);
+  const tomorrow = berlinDayStart(now, 1);
   // Gutschriften/Stornobelege sind keine Forderungen (R2) -> aus offen/faellig/ueberfaellig ausgeschlossen.
   const openOrDue = { type: { not: "CREDIT_NOTE" }, status: { in: ["FINALIZED", "SENT", "PARTIALLY_PAID"] } };
 

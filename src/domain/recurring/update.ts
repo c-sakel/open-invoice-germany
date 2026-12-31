@@ -6,6 +6,8 @@
  * festgeschrieben und bleiben von dieser Aenderung unberuehrt.
  */
 import { resolveLineOssCategories } from "@/domain/product/oss-snapshot";
+import { berlinDayStart } from "@/lib/berlin-time";
+import { calendarDay } from "@/lib/date-only";
 import { dbInternal } from "@/lib/db";
 import { itemTaxRates, planLineSync, toRecurringLineRows } from "@/domain/recurring/lines";
 import { lockRow } from "@/lib/db-lock";
@@ -140,7 +142,7 @@ export async function updateRecurringInvoice(orgId: string, id: string, raw: unk
     // Bestandsabo (vor der Abrechnungsart angelegt: nachträglich, kein Anker, Stichtag = Start) bleibt bei reinen
     // Intervall-/Ankeränderungen auf der alten Semantik (sonst würden Starttage 29.–31. plötzlich abgelehnt).
     const legacySchedule =
-      existing.billingTiming === "ARREARS" && existing.anchorDay === null && existing.nextRunDate.getTime() === existing.startDate.getTime();
+      existing.billingTiming === "ARREARS" && existing.anchorDay === null && calendarDay(existing.nextRunDate) === calendarDay(existing.startDate);
     // Ankertag nur bei monats-/quartals-/jahresbasiertem Rhythmus; bei DAY/WEEKLY wird eine Angabe ignoriert.
     const anchorInput = isMonthBased(effectiveInterval) ? input.anchorDay : undefined;
     const intervalChanged =
@@ -234,7 +236,7 @@ export async function updateRecurringInvoice(orgId: string, id: string, raw: unk
       (input.interval !== undefined && input.interval !== existing.interval) ||
       (input.intervalCount !== undefined && input.intervalCount !== existing.intervalCount) ||
       (newAnchorDay !== undefined && newAnchorDay !== existing.anchorDay) ||
-      (nextRunDate !== undefined && nextRunDate.getTime() !== existing.nextRunDate.getTime());
+      (nextRunDate !== undefined && calendarDay(nextRunDate) !== calendarDay(existing.nextRunDate));
     if (scheduleChanged) {
       const openUsage = await tx.recurringUsage.count({ where: { recurringInvoiceId: id, orgId, invoiceId: null, voidedAt: null } });
       if (openUsage > 0) {
@@ -243,7 +245,7 @@ export async function updateRecurringInvoice(orgId: string, id: string, raw: unk
     }
     // Phase 18f: Ein frueheres Enddatum oder das Beenden des Abos wuerde offene Verbraeuche nach dem neuen
     // Ende bzw. ueberhaupt nie mehr abrechnen — ablehnen statt still offen stehen lassen.
-    const endsEarlier = endDate !== undefined && endDate !== null && (existing.endDate === null || endDate.getTime() < existing.endDate.getTime());
+    const endsEarlier = endDate !== undefined && endDate !== null && (existing.endDate === null || calendarDay(endDate) < calendarDay(existing.endDate));
     const endsNow = input.status === "ENDED" && existing.status !== "ENDED";
     if (endsEarlier || endsNow) {
       const stranded = await tx.recurringUsage.count({
@@ -252,7 +254,7 @@ export async function updateRecurringInvoice(orgId: string, id: string, raw: unk
           orgId,
           invoiceId: null,
           voidedAt: null,
-          ...(endsNow ? {} : { periodEnd: { gt: endDate as Date } }),
+          ...(endsNow ? {} : { periodEnd: { gte: berlinDayStart(endDate as Date, 1) } }),
         },
       });
       if (stranded > 0) {

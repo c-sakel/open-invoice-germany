@@ -4,6 +4,7 @@
  * Konvertierung schreibt eine DocumentRelation (src/domain/relations.ts) und einen
  * ChangeLog-Eintrag in derselben Transaktion wie die jeweilige Schreiboperation.
  */
+import { berlinDayPlus } from "@/lib/berlin-time";
 import { lockRow } from "@/lib/db-lock";
 import { dbInternal } from "@/lib/db";
 import { computeTaxBreakdown } from "@/lib/tax";
@@ -27,7 +28,6 @@ import type { Invoice, Quote, DeliveryNote } from "@/generated/prisma/client";
 import { linePriceFields } from "@/domain/document/lines";
 import { frozenPrintOptionsSchema } from "@/schemas/settings";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export class ConvertError extends Error {
   constructor(message: string) {
@@ -130,7 +130,7 @@ export async function convertDocumentToInvoice(orgId: string, documentId: string
     // createDraftInvoiceWithinTx: Customer.defaultPaymentTermsDays > Zahlungsmethode >
     // invoiceDueDays > 14 Tage.
     const paymentTermsDays = customer?.defaultPaymentTermsDays ?? method?.paymentTermsDays ?? settings.invoiceDueDays ?? 14;
-    const dueDate = new Date(now.getTime() + paymentTermsDays * DAY_MS);
+    const dueDate = berlinDayPlus(now, paymentTermsDays);
     const deliveryDate = settings.autoDeliveryDate ? now : undefined;
 
     const invoice = await tx.invoice.create({

@@ -2,9 +2,10 @@
  * Gespeicherter Entwurf (Datenbankzeile) -> Startwerte des Editors. Eine Quelle fuer die Bearbeiten-Seiten und fuer
  * die Antwort auf das Speichern ohne Navigation (`mergeSavedDraft`), damit nie ein Feld nur an einer Stelle fehlt.
  */
+import { berlinDateKey } from "@/lib/berlin-time";
 import type { Prisma } from "@/generated/prisma/client";
 import { formatRate } from "@/domain/fx/decimal";
-import { localDateOnly, type DeliveryNoteInitialLike, type DocumentInitialLike, type InitialLineLike, type InvoiceInitialLike } from "./draft";
+import type { DeliveryNoteInitialLike, DocumentInitialLike, InitialLineLike, InvoiceInitialLike } from "./draft";
 import { fromPrice } from "./parse";
 
 type InvoiceRow = Prisma.InvoiceGetPayload<{ include: { lines: true } }>;
@@ -19,7 +20,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 function dayOf(d: Date | null): string {
   if (!d) return "";
-  return d.getTime() % DAY_MS === 0 ? d.toISOString().slice(0, 10) : localDateOnly(d);
+  return d.getTime() % DAY_MS === 0 ? d.toISOString().slice(0, 10) : berlinDateKey(d);
 }
 
 function lineInitial(l: Omit<QuoteRow["lines"][number], "quoteId">): InitialLineLike {
@@ -54,8 +55,8 @@ export function invoiceInitial(inv: InvoiceRow): InvoiceInitialLike {
     contactPersonId: inv.contactPersonId ?? "",
     billingAddressId: inv.billingAddressId ?? "",
     shippingAddressId: inv.shippingAddressId ?? "",
-    // `issueDate` ist ein echter Zeitstempel: derselbe Kalendertag wie im PDF (siehe `localDateOnly`).
-    issueDate: localDateOnly(inv.issueDate),
+    // `issueDate` ist ein echter Zeitstempel: derselbe Kalendertag wie im PDF (Berliner Tag).
+    issueDate: berlinDateKey(inv.issueDate),
     deliveryStart: dayOf(inv.deliveryStart),
     deliveryEnd: dayOf(inv.deliveryEnd),
     deliveryDate: dayOf(inv.deliveryDate),

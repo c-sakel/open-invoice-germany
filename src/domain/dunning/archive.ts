@@ -8,6 +8,7 @@
  * (sha256, source); Mahnungen von vor der Archiv-Epoche tragen `source = BACKFILL`
  * (nachgerendert mit dem Stand zum Zeitpunkt der Nacharchivierung, siehe LIMITATIONEN).
  */
+import { berlinYear } from "@/lib/berlin-time";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { dbInternal } from "@/lib/db";
 import { appendChangeLog } from "@/domain/audit";
@@ -50,7 +51,7 @@ export async function ensureDunningArchive(orgId: string, dunningId: string): Pr
     const bytes = await renderDunningPdf(buildDunningPdfData(d, d.invoice), theme);
     const sha256 = sha256Hex(bytes);
     const stem = (d.number ?? d.id).replace(/[^A-Za-z0-9._-]/g, "_");
-    const relPath = `${orgId}/${d.createdAt.getUTCFullYear()}/${stem}-${sha256.slice(0, 12)}.pdf`;
+    const relPath = `${orgId}/${berlinYear(d.createdAt)}/${stem}-${sha256.slice(0, 12)}.pdf`;
     await writeArchiveFile(relPath, bytes);
     const marker = await dbInternal.systemMarker.findUnique({ where: { key: ARCHIVE_EPOCH_KEY }, select: { at: true } });
     const source = marker && d.createdAt.getTime() < marker.at.getTime() ? "BACKFILL" : "OUTPUT";

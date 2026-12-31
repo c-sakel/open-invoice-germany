@@ -7,6 +7,8 @@
  * Stichtage entstehen per `advanceDate` ab `S_0` — genau wie im Lauf (`nextRunDate` wird
  * vom Stichtag aus fortgeschrieben).
  */
+import { berlinParts } from "@/lib/berlin-time";
+import { calendarDay } from "@/lib/date-only";
 import { advanceDate, periodRange, type RecurInterval } from "@/lib/recurring";
 import { UsageError } from "./usage-error";
 
@@ -20,7 +22,7 @@ export const MAX_USAGE_PERIOD_STEPS = 400;
  */
 export function effectiveAnchorDay(rec: { anchorDay: number | null; startDate: Date }, hasUsageLines: boolean): number | null {
   if (rec.anchorDay !== null) return rec.anchorDay;
-  return hasUsageLines ? rec.startDate.getDate() : null;
+  return hasUsageLines ? berlinParts(rec.startDate).day : null;
 }
 
 export interface UsagePeriodRecurring {
@@ -37,18 +39,18 @@ export interface UsagePeriodRecurring {
 export function resolveUsagePeriod(rec: UsagePeriodRecurring, usageDay: Date): { periodStart: Date; periodEnd: Date } {
   const interval = rec.interval as RecurInterval;
   const first = periodRange(rec.nextRunDate, interval, rec.intervalCount, rec.anchorDay);
-  if (usageDay.getTime() <= first.start.getTime()) {
+  if (calendarDay(usageDay) <= calendarDay(first.start)) {
     throw new UsageError("PERIOD_BILLED", "Der Zeitraum ist bereits abgerechnet.");
   }
   let periodStart = first.start;
   let periodEnd = rec.nextRunDate;
   let steps = 0;
-  while (usageDay.getTime() > periodEnd.getTime()) {
+  while (calendarDay(usageDay) > calendarDay(periodEnd)) {
     if (++steps > MAX_USAGE_PERIOD_STEPS) throw new UsageError("IN_FUTURE", "Der Verbrauchstag liegt zu weit in der Zukunft.");
     periodStart = periodEnd;
     periodEnd = advanceDate(periodEnd, interval, rec.intervalCount, rec.anchorDay);
   }
-  if (rec.endDate && periodEnd.getTime() > rec.endDate.getTime()) {
+  if (rec.endDate && calendarDay(periodEnd) > calendarDay(rec.endDate)) {
     throw new UsageError("AFTER_END", "Der Verbrauchstag liegt nach dem Ende des Abos.");
   }
   if (rec.maxRuns != null) {

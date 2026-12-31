@@ -12,6 +12,7 @@ import { deliveryNoteScheme, effectiveTaxScheme } from "@/lib/small-business";
 import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { withSchemeNotice } from "@/domain/invoice/mandatory";
 import { formatCents } from "@/lib/money";
+import { berlinDateKey } from "@/lib/berlin-time";
 import { listQuotes } from "@/domain/document/list";
 import { syncToolShape } from "./sync-shape";
 import { createBusinessDocument } from "@/domain/document/create";
@@ -172,7 +173,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
               kind: q.kind,
               status: q.status,
               customer: q.customer.name,
-              validUntil: q.validUntil ? q.validUntil.toISOString().slice(0, 10) : null,
+              validUntil: q.validUntil ? berlinDateKey(q.validUntil) : null,
               taxScheme: q.taxScheme,
               currency: q.currency,
               // Belegrabatt/-aufschlag: ohne sie ergibt die Summe der Positionen nicht den Nettobetrag.
@@ -220,7 +221,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
               number: dn.number,
               status: dn.status,
               customer: dn.customer.name,
-              deliveryDate: dn.deliveryDate ? dn.deliveryDate.toISOString().slice(0, 10) : null,
+              deliveryDate: dn.deliveryDate ? berlinDateKey(dn.deliveryDate) : null,
               sourceType: dn.sourceType,
               sourceId: dn.sourceId,
               lines: dn.lines.map((l) => ({
@@ -574,7 +575,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
         const { link, token } = await createShareLink(org.id, doc.id, { expiresInDays }, { actor: MCP_ACTOR });
         const baseUrl = appBaseUrlFromEnv();
         const url = baseUrl ? `${baseUrl}/angebot/${token}` : `(APP_BASE_URL nicht gesetzt) /angebot/${token}`;
-        return ctx.ok(`Annahme-Link erzeugt fuer ${doc.number ?? doc.id} · gueltig bis ${link.expiresAt.toISOString().slice(0, 10)} · ${url}`);
+        return ctx.ok(`Annahme-Link erzeugt fuer ${doc.number ?? doc.id} · gueltig bis ${berlinDateKey(link.expiresAt)} · ${url}`);
       } catch (e) {
         if (e instanceof ShareLinkError) return ctx.fail(e.message);
         if (e instanceof SecretsUnavailableError) return ctx.fail(e.message);
@@ -632,7 +633,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
               : l.expiresAt.getTime() < Date.now()
                 ? "abgelaufen"
                 : "aktiv";
-          return `• ${l.id} · ${status} · erzeugt ${l.createdAt.toISOString().slice(0, 10)} · laeuft ab ${l.expiresAt.toISOString().slice(0, 10)} · ${l.viewCount} Aufruf(e)`;
+          return `• ${l.id} · ${status} · erzeugt ${berlinDateKey(l.createdAt)} · laeuft ab ${berlinDateKey(l.expiresAt)} · ${l.viewCount} Aufruf(e)`;
         });
         return ctx.ok(lines.join("\n"));
       } catch (e) {

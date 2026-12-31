@@ -7,7 +7,7 @@ import { formatDateTimeDe } from "@/domain/audit/export-csv";
 import { AUDIT_EXPORT_MAX_PENDING } from "@/domain/audit/export";
 import { Card } from "@/components/ui/Card";
 import { DataTable } from "@/components/ui/DataTable";
-import { berlinDateKey } from "@/lib/berlin-time";
+import { berlinDateKey, berlinYear } from "@/lib/berlin-time";
 import { readBackupStatus } from "@/domain/system/health";
 import { diskAdvice, diskLabel, formatBytes, isDiskLow, ownUsageText } from "@/domain/system/disk";
 import { loadDisks, WATCHDOG_BACKUP_MAX_AGE_MS } from "@/domain/system/watchdog";
@@ -26,7 +26,7 @@ export default async function PruefungSettingsPage() {
   const backupAgeMs = backup ? new Date().getTime() - Date.parse(backup.lastOkAt) : null;
   const backupOk = backupAgeMs !== null && backupAgeMs <= WATCHDOG_BACKUP_MAX_AGE_MS;
   const today = berlinDateKey(new Date());
-  const yearStart = `${new Date().getUTCFullYear()}-01-01`;
+  const yearStart = `${berlinYear(new Date())}-01-01`;
 
   return (
     <div className="space-y-6">

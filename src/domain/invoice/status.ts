@@ -2,7 +2,7 @@
  * Dynamischer Rechnungsstatus (Phase 8b, §39). "fällig"/"überfällig" wird NIE
  * gespeichert (Global Constraint des Plans) — er ergibt sich ausschließlich aus
  * `status` + `dueDate` zum Anzeigezeitpunkt. Analog zu `effectiveQuoteStatus`
- * (src/domain/document/status.ts): reine Funktion, tagesgenauer Vergleich in UTC
+ * (src/domain/document/status.ts): reine Funktion, tagesgenauer Vergleich nach Berliner Kalender
  * (Fix-Welle S7 — einheitliche Konvention mit dunning/schedule.ts, invoice/finalize.ts,
  * lib/pricing/skonto.ts, notifications/job.ts; siehe src/lib/date-only.ts).
  *
@@ -18,7 +18,7 @@
  * Aufrufer, die den Teilzahlungs-Hinweis separat anzeigen wollen (z. B. StatusBadge
  * "Überfällig · teilbezahlt").
  */
-import { utcDateOnly } from "@/lib/date-only";
+import { calendarDay } from "@/lib/date-only";
 
 export type EffectiveInvoiceStatus =
   | "DRAFT"
@@ -78,8 +78,8 @@ export function effectiveInvoiceStatus(
   // anzeigen wollen.
   if (!inv.dueDate) return "OPEN";
 
-  const today = utcDateOnly(now);
-  const due = utcDateOnly(inv.dueDate);
+  const today = calendarDay(now);
+  const due = calendarDay(inv.dueDate);
 
   if (due < today) return "OVERDUE";
   if (due === today) return "DUE";

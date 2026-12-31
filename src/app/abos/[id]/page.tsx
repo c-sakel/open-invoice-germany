@@ -26,7 +26,7 @@ const STATUS_LABEL: Record<string, { text: string; cls: string }> = {
 };
 
 function deDate(d: Date | null) {
-  return d ? new Intl.DateTimeFormat("de-DE").format(d) : "—";
+  return d ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" }).format(d) : "—";
 }
 
 export default async function AboDetail({ params }: { params: Promise<{ id: string }> }) {

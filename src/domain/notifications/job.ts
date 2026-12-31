@@ -30,6 +30,7 @@ import { checkKuNotifications } from "@/domain/reporting/ku-notify";
 import { pendingSupplements } from "@/domain/accounting/datev/run";
 import { datevStatus } from "@/domain/export/datev/late";
 import { berlinDateKey, berlinDayStart } from "@/lib/berlin-time";
+import { calendarDay } from "@/lib/date-only";
 import { countMissingReceipts } from "@/domain/accounting/bank/receipts";
 import { RECEIPT_MISSING_NOTIFY_DAYS } from "@/domain/accounting/constants";
 import { checkReportDueNotifications } from "@/domain/accounting/report/vat/due-notify";
@@ -37,10 +38,6 @@ import { checkReportDueNotifications } from "@/domain/accounting/report/vat/due-
 const DUNNABLE_STATUSES = new Set(["FINALIZED", "SENT", "PARTIALLY_PAID"]);
 const QUOTE_EXPIRING_WINDOW_DAYS = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-function utcDateOnly(d: Date): number {
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-}
 
 export interface RunNotificationsJobOptions {
   provider?: MailProvider;
@@ -67,11 +64,11 @@ async function processDueAndOverdue(orgId: string, now: Date, enabled: Set<Notif
     select: { id: true, number: true, dueDate: true, grossTotalCents: true, paidAmountCents: true, payableCents: true },
   });
 
-  const today = utcDateOnly(now);
+  const today = calendarDay(now);
   for (const inv of candidates) {
     if (!inv.dueDate) continue;
     if (openAmountCents(inv) <= 0) continue;
-    const due = utcDateOnly(inv.dueDate);
+    const due = calendarDay(inv.dueDate);
 
     if (enabled.has("INVOICE_DUE_TODAY") && due === today) {
       const res = await createNotification({
