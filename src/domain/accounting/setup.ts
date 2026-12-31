@@ -2,7 +2,7 @@
  * Einrichtungsassistent der Buchhaltung (Backend): Vorschau (rein lesend) und Einrichtung in einer Transaktion.
  *
  * - Kontenrahmen = DATEV-Einstellung `chartOfAccounts` (leer: Vorlage wird in derselben Transaktion uebernommen;
- *   abweichend: CHART_MISMATCH). Nach der ersten Buchung sind Kontenrahmen und Beginn gesperrt (CHART_LOCKED/START_LOCKED).
+ *   abweichend: CHART_MISMATCH). Nach der ersten Buchung sind Kontenrahmen und Beginn hier gesperrt (CHART_LOCKED/START_LOCKED).
  * - Konten und Kategorien: nur fehlende werden angelegt, vorhandene nie ueberschrieben. Konten ohne belegte Nummer
  *   (und DATEV-Konten ausserhalb des Rahmens) nennt der Bediener; es wird nie geraten.
  * - Geschaeftsjahre vom Beginnjahr bis zum laufenden Jahr, je Jahr mit gewaehlter Versteuerung. Das Beginnjahr mit
@@ -391,10 +391,12 @@ export async function completeAccountingSetup(
 }
 
 /**
- * Buchfuehrungsbeginn nach der Einrichtung aendern, solange nichts gebucht ist (START_LOCKED). Das Beginnjahr muss als
+ * Buchfuehrungsbeginn nach der Einrichtung aendern. Ist schon gebucht, geht es nur noch nach hinten (START_LOCKED), hoechstens
+ * bis zum Tag der ersten Buchung (START_AFTER_BOOKING) und ohne geschlossene Monate (START_PERIOD_CLOSED): Das Journal bleibt
+ * dabei unberuehrt, und keine Buchung liegt vor dem Beginn. Das Beginnjahr muss als
  * Geschaeftsjahr angelegt sein (die Versteuerung wird nie geraten), der Tag nicht in der Zukunft liegen. Jahre, die der neue
  * Beginn nicht ganz abdeckt, werden PARTIAL, ganz abgedeckte COMPLETE; geaenderte Jahre verlieren eine fruehere Bestaetigung.
- * Wegen des alten Beginns uebergangene Aufgaben werden wieder offen; der naechste Lauf prueft sie neu.
+ * Wegen des alten Beginns uebergangene und blockierte Aufgaben werden wieder offen; der naechste Lauf prueft sie neu.
  */
 export async function changeBookkeepingStart(orgId: string, rawInput: unknown, actor: string, options: { now?: Date } = {}): Promise<void> {
   const parsed = bookkeepingStartSchema.safeParse(rawInput);
@@ -410,7 +412,12 @@ export async function changeBookkeepingStart(orgId: string, rawInput: unknown, a
       const row = await tx.accountingSettings.findUnique({ where: { orgId }, select: { id: true, bookkeepingStart: true, setupCompletedAt: true } });
       if (!row?.setupCompletedAt) throw new AccountingError("NOT_SET_UP");
       if (row.bookkeepingStart?.getTime() === start.getTime()) return;
-      if (await hasJournalEntries(tx, orgId)) throw new AccountingError("START_LOCKED");
+      const first = await tx.journalEntry.findFirst({ where: { orgId }, orderBy: { bookingDate: "asc" }, select: { bookingDate: true } });
+      if (first) {
+        if (row.bookkeepingStart === null || start.getTime() < row.bookkeepingStart.getTime()) throw new AccountingError("START_LOCKED");
+        if (first.bookingDate.getTime() < start.getTime()) throw new AccountingError("START_AFTER_BOOKING");
+        if ((await tx.accountingPeriod.count({ where: { orgId, status: "CLOSED" } })) > 0) throw new AccountingError("START_PERIOD_CLOSED");
+      }
       const years = await tx.fiscalYear.findMany({ where: { orgId }, select: { year: true, completeness: true } });
       if (!years.some((y) => y.year === startYear)) throw new AccountingError("FISCAL_YEAR_MISSING");
       const changedYears: { year: number; completeness: string }[] = [];
@@ -426,7 +433,7 @@ export async function changeBookkeepingStart(orgId: string, rawInput: unknown, a
       }
       await tx.accountingSettings.update({ where: { orgId }, data: { bookkeepingStart: start }, select: { id: true } });
       await tx.postingTask.updateMany({
-        where: { orgId, status: "SKIPPED", reasonCode: "BEFORE_START" },
+        where: { orgId, OR: [{ status: "SKIPPED", reasonCode: "BEFORE_START" }, { status: "BLOCKED" }] },
         data: { status: "PENDING", reasonCode: null, reasonText: null, retryAfter: null, attempts: 0 },
       });
       await appendChangeLog(tx, {

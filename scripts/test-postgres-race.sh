@@ -6,7 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CONTAINER=oig-racetest
-PORT=55434
+# Unter 32768: darueber vergibt das System Ports fuer ausgehende Verbindungen, der Start scheitert dann zufaellig.
+PORT=25434
 # Kleiner Pool wie auf einem 2-Kern-Runner (Prisma: Kerne*2+1 = 5): bildet das Risiko ab,
 # dass Abfragen in einer Transaktion ausserhalb von tx eine Verbindung brauchen (Pool-Deadlock).
 POOL_LIMIT="${RACE_CONNECTION_LIMIT:-5}"

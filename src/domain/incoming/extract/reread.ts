@@ -14,6 +14,8 @@ import { extractIncoming, LOCAL_SOURCES } from "./run";
 
 /** Wer gerade erst gelesen wurde, liefert dasselbe Ergebnis noch einmal; so kommt auch jeder weitere Lauf bei den uebrigen Belegen an. */
 const RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
+/** Was vor dem Start dieses Servers gelesen wurde, kann von einer aelteren Version stammen: nach einem Update sofort wieder dran. */
+const STARTED_AT_MS = Date.now() - process.uptime() * 1000;
 /** Frische Belege gehoeren der Warteschlange der Annahme. */
 const MIN_AGE_MS = 2 * 60_000;
 
@@ -47,7 +49,7 @@ function withoutAmount(orgId: string, now: Date): Prisma.IncomingInvoiceWhereInp
   };
 }
 
-const recentlyRead = (now: Date): Prisma.IncomingExtractionWhereInput => ({ source: { in: LOCAL_SOURCES }, createdAt: { gt: new Date(now.getTime() - RETRY_AFTER_MS) } });
+const recentlyRead = (now: Date): Prisma.IncomingExtractionWhereInput => ({ source: { in: LOCAL_SOURCES }, createdAt: { gt: new Date(Math.max(now.getTime() - RETRY_AFTER_MS, STARTED_AT_MS)) } });
 
 export interface RereadState {
   /** Belege ohne Betrag, die ein Lauf jetzt lesen wuerde. */

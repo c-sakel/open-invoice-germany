@@ -87,6 +87,9 @@ describe("Belege ohne Betrag neu auslesen", () => {
     await waitForReread(orgId);
     expect(await rereadState(orgId)).toMatchObject({ open: 0, unreadable: 3 });
     expect(await rereadState(orgId, new Date(Date.now() + 25 * 3_600_000))).toMatchObject({ open: 3, unreadable: 0 });
+    // Vor dem Start dieses Servers gelesen (aeltere Version): nach einem Update sofort wieder dran.
+    await dbInternal.incomingExtraction.updateMany({ where: { orgId }, data: { createdAt: new Date(Date.now() - process.uptime() * 1000 - 60_000) } });
+    expect(await rereadState(orgId)).toMatchObject({ open: 3, unreadable: 0 });
   });
 
   it("wird ein Beleg nach dem Klick von Hand erfasst, liest der Lauf ihn nicht mehr", async () => {

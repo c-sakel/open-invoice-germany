@@ -3,7 +3,9 @@
 # Voraussetzung: laufender Docker-Daemon. Aufruf: ./scripts/test-postgres-migrations.sh
 # Parallel (CI): ./scripts/test-postgres-migrations-parallel.sh. Dafuer gilt: Ein Fall, der auf dem Datenbestand des
 # vorigen aufbaut, leert die Datenbank nicht; ein Fall mit "DROP SCHEMA" laeuft ohne alle vorigen.
-set -euo pipefail
+set -Eeuo pipefail
+# Bricht ein Befehl ohne eigene Meldung ab (z. B. docker exec), steht sonst nur "exit 1" im CI-Log.
+trap 'echo "ABBRUCH (Status $?) in Zeile $LINENO: ${BASH_COMMAND:0:200}" >&2' ERR
 cd "${MIGTEST_ROOT:-$(dirname "$0")/..}"
 
 CONTAINER=${MIGTEST_CONTAINER:-oig-migtest}

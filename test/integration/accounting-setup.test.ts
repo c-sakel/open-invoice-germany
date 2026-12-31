@@ -323,7 +323,7 @@ describe("Einrichtung der Buchhaltung", () => {
     expect((await dbInternal.accountingSettings.findUniqueOrThrow({ where: { orgId }, select: { chart: true } })).chart).toBe("SKR04");
   });
 
-  it("Buchfuehrungsbeginn nach der Einrichtung aendern: Jahr wird unvollstaendig und zurueck, nach der ersten Buchung gesperrt", async () => {
+  it("Buchfuehrungsbeginn nach der Einrichtung aendern: Jahr wird unvollstaendig und zurueck, nach der ersten Buchung nur noch bis zu deren Tag nach hinten", async () => {
     const orgId = await newOrg("Beginn aendern");
     expect(await code(changeBookkeepingStart(orgId, { bookkeepingStart: `${YEAR}-02-01` }, "tester", { now: NOW }))).toBe("NOT_SET_UP");
     await completeAccountingSetup(orgId, input(), "tester", { now: NOW });
@@ -345,8 +345,19 @@ describe("Einrichtung der Buchhaltung", () => {
     expect(await code(changeBookkeepingStart(orgId, { bookkeepingStart: `${YEAR + 1}-01-01` }, "tester", { now: NOW }))).toBe("VALIDATION");
     expect(await code(changeBookkeepingStart(orgId, { bookkeepingStart: "18.09." }, "tester", { now: NOW }))).toBe("VALIDATION");
     await book(orgId, "INV-1", berlinMidnight(YEAR, 3, 10));
-    expect(await code(changeBookkeepingStart(orgId, { bookkeepingStart: `${YEAR}-02-01` }, "tester", { now: NOW }))).toBe("START_LOCKED");
+    const change = (day: string) => code(changeBookkeepingStart(orgId, { bookkeepingStart: `${YEAR}-${day}` }, "tester", { now: NOW }));
+    expect(await change("03-11")).toBe("START_AFTER_BOOKING");
+    await dbInternal.accountingPeriod.create({ data: { orgId, year: YEAR, month: 1, status: "CLOSED" } });
+    expect(await change("03-10")).toBe("START_PERIOD_CLOSED");
     expect(await state()).toEqual(before);
+    await dbInternal.accountingPeriod.updateMany({ where: { orgId }, data: { status: "OPEN" } });
+    await dbInternal.postingTask.create({ data: { orgId, origin: "INVOICE", originId: "blocked", status: "BLOCKED", reasonCode: "MANUAL_REQUIRED", createdBy: "tester" } });
+    const journal = await dbInternal.journalEntry.findMany({ where: { orgId } });
+    expect(await change("03-10")).toBe("OK");
+    expect(await state()).toEqual({ start: berlinMidnight(YEAR, 3, 10), completeness: "PARTIAL" });
+    expect(await dbInternal.journalEntry.findMany({ where: { orgId } })).toEqual(journal);
+    expect(await dbInternal.postingTask.findFirst({ where: { orgId, originId: "blocked" }, select: { status: true, reasonCode: true } })).toEqual({ status: "PENDING", reasonCode: null });
+    expect(await change("03-09")).toBe("START_LOCKED");
   });
 
   it("DATEV-Kontenrahmenwechsel ohne Buchung bleibt moeglich", async () => {

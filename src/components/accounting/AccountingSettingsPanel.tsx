@@ -99,6 +99,8 @@ export function AccountingSettingsPanel({ initial }: { initial: AccountingViewDt
     });
   }
 
+  const first = view.firstBookingDay;
+  const startFixed = first !== null && view.bookkeepingStart !== null && first <= view.bookkeepingStart;
   const blockText = view.canEnableReason ? (BLOCK_TEXT[view.canEnableReason] ?? null) : null;
 
   return (
@@ -114,7 +116,7 @@ export function AccountingSettingsPanel({ initial }: { initial: AccountingViewDt
           <dt className="text-ink-muted">Buchführungsbeginn</dt>
           <dd className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {view.bookkeepingStart ? dayLabel(view.bookkeepingStart) : "–"}
-            {!view.startLocked && newStart === null && (
+            {newStart === null && !startFixed && (
               <Button variant="quiet" size="sm" disabled={pending} onClick={() => setNewStart(view.bookkeepingStart ?? "")}>
                 Ändern
               </Button>
@@ -125,7 +127,7 @@ export function AccountingSettingsPanel({ initial }: { initial: AccountingViewDt
               <div className="flex flex-wrap items-end gap-2">
                 <label className="flex flex-col gap-1">
                   <span className="text-xs text-ink-muted">Neuer Buchführungsbeginn</span>
-                  <input className={inputCls} type="date" value={newStart} onChange={(e) => setNewStart(e.target.value)} />
+                  <input className={inputCls} type="date" value={newStart} min={first === null ? undefined : (view.bookkeepingStart ?? undefined)} max={first ?? undefined} onChange={(e) => setNewStart(e.target.value)} />
                 </label>
                 <Button variant="primary" disabled={pending} onClick={saveStart}>
                   Speichern
@@ -134,7 +136,9 @@ export function AccountingSettingsPanel({ initial }: { initial: AccountingViewDt
                   Abbrechen
                 </Button>
               </div>
-              <p className="text-xs text-ink-muted">Nimm den ersten Tag, ab dem alle Rechnungen in diesem Tool stehen. Liegt er nicht am 1. Januar, gilt das Jahr als unvollständig. Nach der ersten Buchung ist der Beginn fest.</p>
+              <p className="text-xs text-ink-muted">Nimm den ersten Tag, ab dem alle Rechnungen in diesem Tool stehen. Liegt er nicht am 1. Januar, gilt das Jahr als unvollständig.{" "}
+                {first === null ? "Nach der ersten Buchung lässt er sich nur noch nach hinten verschieben." : `Weil schon gebucht ist, geht es nur noch nach hinten, höchstens bis zur ersten Buchung am ${dayLabel(first)}.`}
+              </p>
             </dd>
           )}
           <dt className="text-ink-muted">Voranmeldung</dt>
