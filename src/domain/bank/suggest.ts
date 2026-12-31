@@ -29,7 +29,8 @@ export function bankIbanHash(iban: string | null | undefined): string | null {
   }
 }
 
-function snapshotName(json: string | null, fallback: string): string {
+/** Name des Kaeufers aus dem festgeschriebenen Stand der Rechnung, sonst `fallback`. */
+export function snapshotName(json: string | null, fallback: string): string {
   if (!json) return fallback;
   try {
     const parsed = buyerSnapshotSchema.safeParse(JSON.parse(json));
