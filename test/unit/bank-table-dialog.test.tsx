@@ -8,8 +8,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import type { BankProposal } from "@/domain/accounting/bank/proposal";
 import type { BankRowView } from "@/components/bank/bank-view";
 
-const calls = vi.hoisted(() => ({ accept: [] as unknown[], assign: [] as unknown[][], push: [] as string[], refresh: 0 }));
-const reply = vi.hoisted(() => ({ accept: null as unknown, assign: null as unknown, context: null as unknown, hits: [] as unknown[] }));
+const calls = vi.hoisted(() => ({ accept: [] as unknown[], assign: [] as unknown[][], push: [] as string[], link: [] as unknown[], refresh: 0 }));
+const reply = vi.hoisted(() => ({ accept: null as unknown, assign: null as unknown, context: null as unknown, link: null as unknown, hits: [] as unknown[] }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => calls.refresh++, push: (h: string) => calls.push.push(h) }) }));
 vi.mock("@/app/bankabgleich/accounting-actions", () => ({
   acceptProposalsAction: async (i: { items: Array<{ transactionId: string }> }) => {
@@ -20,6 +20,8 @@ vi.mock("@/app/bankabgleich/accounting-actions", () => ({
   assignAction: async (...a: unknown[]) => (calls.assign.push(a), reply.assign ?? { ok: true, data: { assignments: 1, receiptMissing: false, ownReceipt: null, restCents: 0, status: "MATCHED", replayed: false } }),
   loadAssignContextAction: async () => reply.context,
   searchIncomingAction: async () => ({ ok: true, data: reply.hits }),
+  linkReceiptAction: async (i: unknown) => (calls.link.push(i), reply.link ?? { ok: true, data: { mode: "BANK", replayed: false } }),
+  ownReceiptAction: async () => ({ ok: false, error: "x" }),
   createRuleFromLearnedAction: async () => ({ ok: true, data: { ruleId: "r" } }),
   undoAssignmentAction: async () => ({ ok: true, data: {} }),
 }));
@@ -33,6 +35,8 @@ vi.mock("@/app/bankabgleich/actions", () => ({
 }));
 
 const { BankTransactionTable } = await import("@/components/bank/BankTransactionTable");
+
+const { MissingReceiptsList } = await import("@/components/bank/MissingReceiptsList");
 
 const CONTEXT = {
   ok: true,
@@ -59,8 +63,8 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  calls.accept.length = calls.assign.length = calls.push.length = calls.refresh = 0;
-  Object.assign(reply, { accept: null, assign: null, context: CONTEXT, hits: [] });
+  calls.accept.length = calls.assign.length = calls.push.length = calls.link.length = calls.refresh = 0;
+  Object.assign(reply, { accept: null, assign: null, link: null, context: CONTEXT, hits: [] });
 });
 reply.context = CONTEXT;
 
@@ -260,5 +264,24 @@ describe("Zuordnungsdialog", () => {
       expect((await d.findByRole("alert")).textContent).toBe("Dieses Format wird nicht angenommen.");
       expect(calls.push).toEqual([]);
     });
+  });
+});
+
+describe("Belege fehlen: Beleg nachreichen", () => {
+  const missing = { source: "BANK" as const, id: "asg1", transactionId: "t1", cashBookId: null, day: "2472-05-20", direction: "OUT" as const, amountCents: 5950, counterparty: "Papierhandel Muster", categoryKey: "BUEROBEDARF", categoryName: "Bürobedarf", ageDays: 12, suggestions: [] };
+
+  it("hochgeladen: passt der Betrag noch nicht, bleibt der Beleg offen stehen und lässt sich danach verknüpfen", async () => {
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ result: { id: "neu1" } }), { status: 201 }));
+    reply.link = { ok: false, error: "Der Betrag weicht ab." };
+    render(<MissingReceiptsList rows={[missing]} nextCursor={null} />);
+    fireEvent.change(screen.getByLabelText("Belegdatei"), { target: { files: [new File(["x"], "r.pdf", { type: "application/pdf" })] } });
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("gespeichert, aber noch nicht verknüpft. Der Betrag weicht ab.");
+    expect(within(alert).getByRole("link").getAttribute("href")).toBe("/eingang/neu1");
+    reply.link = null;
+    fireEvent.click(within(alert).getByRole("button", { name: "Jetzt verknüpfen" }));
+    await screen.findByText("Beleg verknüpft.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(calls.link).toMatchObject([{ assignmentId: "asg1", incomingInvoiceId: "neu1" }, { assignmentId: "asg1", incomingInvoiceId: "neu1" }]);
   });
 });

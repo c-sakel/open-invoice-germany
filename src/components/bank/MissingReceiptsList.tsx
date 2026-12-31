@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Button } from "@/components/ui/Button";
 import { formatCents } from "@/lib/money";
 import { newUuid } from "@/lib/uuid";
 import { linkReceiptAction } from "@/app/bankabgleich/accounting-actions";
@@ -10,6 +11,7 @@ import type { MissingReceiptRow } from "@/domain/accounting/bank/receipts";
 import { incomingReasonLabel } from "./bank-view";
 import type { OwnReceiptResultDto } from "./bank-accounting-core";
 import { OwnReceiptForm } from "./OwnReceiptForm";
+import { ReceiptUpload } from "./ReceiptUpload";
 
 const dayFmt = new Intl.DateTimeFormat("de-DE", { timeZone: "UTC" });
 const fmtDay = (iso: string): string => dayFmt.format(new Date(`${iso}T00:00:00.000Z`));
@@ -27,25 +29,37 @@ export function MissingReceiptsList({ rows, nextCursor }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [formFor, setFormFor] = useState<string | null>(null);
+  /** Hochgeladen, aber noch nicht verknuepft (Betrag fehlt oder weicht ab). */
+  const [pending, setPending] = useState<{ row: string; id: string; reason: string } | null>(null);
 
-  async function link(r: MissingReceiptRow, incomingInvoiceId: string) {
-    setBusy(`${rowKey(r)}:${incomingInvoiceId}`);
-    setError(null);
+  /** Verknuepfen; Rueckgabe: Grund, warum es nicht geklappt hat. */
+  async function tryLink(r: MissingReceiptRow, incomingInvoiceId: string): Promise<string | null> {
     try {
       const res = await linkReceiptAction({
         ...(r.source === "BANK" ? { assignmentId: r.id } : { cashEntryId: r.id }),
         incomingInvoiceId,
         idempotencyKey: newUuid(),
       });
-      if (res.ok) {
-        setNotice(res.data.replayed ? "Der Beleg war bereits verknüpft." : "Beleg verknüpft.");
-        router.refresh();
-      } else setError(res.error);
+      if (!res.ok) return res.error;
+      setNotice(res.data.replayed ? "Der Beleg war bereits verknüpft." : "Beleg verknüpft.");
+      setPending(null);
+      router.refresh();
+      return null;
     } catch {
-      setError("Die Anfrage ist fehlgeschlagen.");
-    } finally {
-      setBusy(null);
+      return "Die Anfrage ist fehlgeschlagen.";
     }
+  }
+
+  async function link(r: MissingReceiptRow, incomingInvoiceId: string) {
+    setBusy(`${rowKey(r)}:${incomingInvoiceId}`);
+    setError(await tryLink(r, incomingInvoiceId));
+    setBusy(null);
+  }
+
+  async function uploaded(r: MissingReceiptRow, incomingInvoiceId: string) {
+    setError(null);
+    const reason = await tryLink(r, incomingInvoiceId);
+    if (reason !== null) setPending({ row: rowKey(r), id: incomingInvoiceId, reason });
   }
 
   function done(r: OwnReceiptResultDto) {
@@ -109,8 +123,23 @@ export function MissingReceiptsList({ rows, nextCursor }: Props) {
                   ))}
                 </ul>
               ) : (
-                <p className="text-xs text-ink-muted">Kein passender Beleg mit gleichem Betrag gefunden. Belege erfassen Sie unter „Belege“.</p>
+                <p className="text-xs text-ink-muted">Kein passender Beleg mit gleichem Betrag gefunden.</p>
               )}
+              {pending?.row === k ? (
+                <div role="alert" className="space-y-1 rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-ink">
+                  <p>Der Beleg ist gespeichert, aber noch nicht verknüpft. {pending.reason}</p>
+                  <p>
+                    <Link href={`/eingang/${encodeURIComponent(pending.id)}`} className="font-medium text-pen underline">
+                      Am Beleg Betrag und Datum prüfen
+                    </Link>
+                    , danach hier noch einmal verknüpfen.
+                  </p>
+                  <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => void uploaded(r, pending.id)}>
+                    Jetzt verknüpfen
+                  </Button>
+                </div>
+              ) : null}
+              <ReceiptUpload creditNote={r.direction === "IN"} disabled={busy !== null} onUploaded={(id) => uploaded(r, id)} />
               {r.direction === "OUT" &&
                 (formFor === k ? (
                   <OwnReceiptForm
