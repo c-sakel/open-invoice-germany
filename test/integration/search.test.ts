@@ -148,6 +148,8 @@ describe("globalSearch", () => {
     expect(invoices.hits[0]!.title).toBe(invoiceNumber);
     expect(invoices.hits[0]!.subtitle).toContain("Zebra Logistik AG");
     expect(invoices.hits[0]!.href).toMatch(/^\/rechnungen\//);
+    // Status auf Deutsch, nie der interne Wert.
+    expect(invoices.hits[0]!.subtitle).not.toMatch(/[A-Z]{4,}$/);
 
     const byCustomer = await globalSearch(orgId, { q: "Zebra Logistik", limit: 8 });
     expect(byCustomer.groups.find((g) => g.key === "invoices")!.hits.length).toBeGreaterThanOrEqual(1);

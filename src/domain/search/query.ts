@@ -5,6 +5,7 @@
  * nativ). Es werden NUR Nummer, Kundenname, Name, Artikel-/Kundennummer und E-Mail
  * durchsucht — nie interne Notizen (§48).
  */
+import { statusLabel } from "@/lib/status-label";
 import { dbInternal, ciContains } from "@/lib/db";
 import type { SearchQuery } from "@/schemas/search";
 
@@ -84,7 +85,7 @@ export async function globalSearch(orgId: string, input: SearchQuery): Promise<S
         hits: invoices.map((i) => ({
           id: i.id,
           title: i.number ?? "Entwurf",
-          subtitle: `${INVOICE_TYPE_LABEL[i.type] ?? i.type} · ${i.customer.name} · ${i.status}`,
+          subtitle: `${INVOICE_TYPE_LABEL[i.type] ?? i.type} · ${i.customer.name} · ${statusLabel(i.status)}`,
           href: `/rechnungen/${i.id}`,
         })),
       },
@@ -94,7 +95,7 @@ export async function globalSearch(orgId: string, input: SearchQuery): Promise<S
         hits: documents.map((d) => ({
           id: d.id,
           title: d.number ?? "Entwurf",
-          subtitle: `${KIND_LABEL[d.kind] ?? d.kind} · ${d.customer.name} · ${d.status}`,
+          subtitle: `${KIND_LABEL[d.kind] ?? d.kind} · ${d.customer.name} · ${statusLabel(d.status)}`,
           href: `/dokumente/${d.id}`,
         })),
       },
@@ -104,7 +105,7 @@ export async function globalSearch(orgId: string, input: SearchQuery): Promise<S
         hits: deliveryNotes.map((n) => ({
           id: n.id,
           title: n.number ?? "Entwurf",
-          subtitle: `${n.customer.name} · ${n.status}`,
+          subtitle: `${n.customer.name} · ${statusLabel(n.status)}`,
           href: `/lieferscheine/${n.id}`,
         })),
       },
