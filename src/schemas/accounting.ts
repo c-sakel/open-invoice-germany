@@ -96,6 +96,9 @@ export const accountingSetupSchema = z.object({
 });
 export type AccountingSetupInput = z.infer<typeof accountingSetupSchema>;
 
+/** Buchfuehrungsbeginn nach der Einrichtung aendern (nur vor der ersten Buchung). */
+export const bookkeepingStartSchema = z.object({ bookkeepingStart: isoDay });
+
 export const fiscalYearCreateSchema = fiscalYearInputSchema;
 export type FiscalYearCreateInput = z.infer<typeof fiscalYearCreateSchema>;
 

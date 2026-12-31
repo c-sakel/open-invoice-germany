@@ -15,11 +15,11 @@ import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { lockOrganization } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
-import { berlinMidnight, berlinYear } from "@/lib/berlin-time";
+import { berlinDateKey, berlinMidnight, berlinYear } from "@/lib/berlin-time";
 import { appendChangeLog } from "@/domain/audit";
 import { applyDatevTemplateWithinTx } from "@/domain/export/datev/mapping";
 import { datevTemplateRows, TEMPLATE_BANK_ACCOUNT, TEMPLATE_CASH_ACCOUNT } from "@/domain/export/datev/templates";
-import { accountingSetupSchema, type AccountingChart, type AccountingSetupInput, type LedgerKind } from "@/schemas/accounting";
+import { accountingSetupSchema, bookkeepingStartSchema, type AccountingChart, type AccountingSetupInput, type LedgerKind } from "@/schemas/accounting";
 import { chartRows, type ChartRow } from "./chart";
 import { writeJournalEntryWithinTx } from "./journal/write";
 import { AccountingError } from "./errors";
@@ -386,6 +386,58 @@ export async function completeAccountingSetup(
         openingEntryId: opening.id,
         openingExisted: opening.existed,
       };
+    }),
+  );
+}
+
+/**
+ * Buchfuehrungsbeginn nach der Einrichtung aendern, solange nichts gebucht ist (START_LOCKED). Das Beginnjahr muss als
+ * Geschaeftsjahr angelegt sein (die Versteuerung wird nie geraten), der Tag nicht in der Zukunft liegen. Jahre, die der neue
+ * Beginn nicht ganz abdeckt, werden PARTIAL, ganz abgedeckte COMPLETE; geaenderte Jahre verlieren eine fruehere Bestaetigung.
+ * Wegen des alten Beginns uebergangene Aufgaben werden wieder offen; der naechste Lauf prueft sie neu.
+ */
+export async function changeBookkeepingStart(orgId: string, rawInput: unknown, actor: string, options: { now?: Date } = {}): Promise<void> {
+  const parsed = bookkeepingStartSchema.safeParse(rawInput);
+  const who = actor.trim();
+  if (!parsed.success || who.length === 0 || who.length > 200) throw new AccountingError("VALIDATION");
+  const day = parsed.data.bookkeepingStart;
+  const now = options.now ?? new Date();
+  const { start, year: startYear, isJanuaryFirst } = parseStart(day);
+  if (start.getTime() > now.getTime()) throw new AccountingError("VALIDATION");
+  await withChangeLogRetry(() =>
+    dbInternal.$transaction(async (tx) => {
+      await lockOrganization(tx, orgId);
+      const row = await tx.accountingSettings.findUnique({ where: { orgId }, select: { id: true, bookkeepingStart: true, setupCompletedAt: true } });
+      if (!row?.setupCompletedAt) throw new AccountingError("NOT_SET_UP");
+      if (row.bookkeepingStart?.getTime() === start.getTime()) return;
+      if (await hasJournalEntries(tx, orgId)) throw new AccountingError("START_LOCKED");
+      const years = await tx.fiscalYear.findMany({ where: { orgId }, select: { year: true, completeness: true } });
+      if (!years.some((y) => y.year === startYear)) throw new AccountingError("FISCAL_YEAR_MISSING");
+      const changedYears: { year: number; completeness: string }[] = [];
+      for (const y of years) {
+        const completeness = y.year < startYear || (y.year === startYear && !isJanuaryFirst) ? "PARTIAL" : "COMPLETE";
+        if (y.completeness === completeness) continue;
+        await tx.fiscalYear.update({
+          where: { orgId_year: { orgId, year: y.year } },
+          data: { completeness, completenessConfirmedAt: null, completenessConfirmedBy: null, completenessReason: null },
+          select: { id: true },
+        });
+        changedYears.push({ year: y.year, completeness });
+      }
+      await tx.accountingSettings.update({ where: { orgId }, data: { bookkeepingStart: start }, select: { id: true } });
+      await tx.postingTask.updateMany({
+        where: { orgId, status: "SKIPPED", reasonCode: "BEFORE_START" },
+        data: { status: "PENDING", reasonCode: null, reasonText: null, retryAfter: null, attempts: 0 },
+      });
+      await appendChangeLog(tx, {
+        orgId,
+        entity: ACCOUNTING_SETTINGS_ENTITY,
+        entityId: row.id,
+        action: "BOOKKEEPING_START",
+        actor: who,
+        at: now,
+        diff: { from: row.bookkeepingStart ? berlinDateKey(row.bookkeepingStart) : null, to: day, years: changedYears },
+      });
     }),
   );
 }

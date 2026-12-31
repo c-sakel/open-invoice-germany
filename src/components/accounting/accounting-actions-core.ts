@@ -8,7 +8,7 @@ import { describeError } from "@/lib/safe-error";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { AccountingError } from "@/domain/accounting/errors";
 import { getAccountingSettings, getAccountingStatus, setAccountingEnabled, type EnvOptions } from "@/domain/accounting/settings";
-import { completeAccountingSetup, previewAccountingSetup, type AccountingSetupPreview, type AccountingSetupResult } from "@/domain/accounting/setup";
+import { changeBookkeepingStart, completeAccountingSetup, previewAccountingSetup, type AccountingSetupPreview, type AccountingSetupResult } from "@/domain/accounting/setup";
 import { confirmFiscalYearComplete, createFiscalYear, suggestNextFiscalYear } from "@/domain/accounting/fiscal-year";
 import { runAccountingBackfill } from "@/domain/accounting/backfill";
 import { runPostingTasks } from "@/domain/accounting/posting/runner";
@@ -28,6 +28,7 @@ import { logActivity } from "@/domain/activity/log";
 import { dbInternal } from "@/lib/db";
 import { getDatevSettings } from "@/domain/export/datev/settings";
 import {
+  bookkeepingStartSchema,
   accountingSetupSchema,
   fiscalYearCompleteSchema,
   fiscalYearCreateSchema,
@@ -64,6 +65,8 @@ export interface AccountingViewDto {
   chart: AccountingChart | null;
   /** Berliner Tag `JJJJ-MM-TT`. */
   bookkeepingStart: string | null;
+  /** Schon gebucht: Kontenrahmen und Beginn sind gesperrt. */
+  startLocked: boolean;
   vatPeriod: VatPeriod;
   permanentExtension: boolean;
   creditorMode: CreditorMode;
@@ -85,7 +88,12 @@ function failure(e: unknown, what: string): { ok: false; error: string } {
 }
 
 export async function loadAccountingViewCore(orgId: string, options: EnvOptions = {}): Promise<AccountingViewDto> {
-  const [status, suggestion, datev] = await Promise.all([getAccountingStatus(orgId, options), suggestNextFiscalYear(orgId), getDatevSettings(orgId)]);
+  const [status, suggestion, datev, firstEntry] = await Promise.all([
+    getAccountingStatus(orgId, options),
+    suggestNextFiscalYear(orgId),
+    getDatevSettings(orgId),
+    dbInternal.journalEntry.findFirst({ where: { orgId }, select: { id: true } }),
+  ]);
   const s = status.settings;
   const m = status.missingAccounts;
   return {
@@ -93,6 +101,7 @@ export async function loadAccountingViewCore(orgId: string, options: EnvOptions 
     enabled: s.enabled,
     chart: s.chart,
     bookkeepingStart: s.bookkeepingStart ? berlinDateKey(s.bookkeepingStart) : null,
+    startLocked: firstEntry !== null,
     vatPeriod: s.vatPeriod,
     permanentExtension: s.permanentExtension,
     creditorMode: s.creditorMode,
@@ -125,6 +134,15 @@ export async function completeSetupCore(orgId: string, actor: string, input: unk
     return { ok: true, data: await completeAccountingSetup(orgId, accountingSetupSchema.parse(input), actor) };
   } catch (e) {
     return failure(e, "Einrichtung");
+  }
+}
+
+export async function changeStartCore(orgId: string, actor: string, input: unknown): Promise<UiResult<AccountingViewDto>> {
+  try {
+    await changeBookkeepingStart(orgId, bookkeepingStartSchema.parse(input), actor);
+    return { ok: true, data: await loadAccountingViewCore(orgId) };
+  } catch (e) {
+    return failure(e, "Buchführungsbeginn");
   }
 }
 

@@ -16,6 +16,7 @@ import {
   clarifyCountCore,
   closePeriodCore,
   type ClosedPeriodDto,
+  changeStartCore,
   completeSetupCore,
   confirmIstCreditCore,
   confirmYearCore,
@@ -70,6 +71,14 @@ export async function completeAccountingSetupAction(input: unknown): Promise<UiR
   const g = await guard();
   if (!g) return { ok: false, error: FORBIDDEN };
   const r = await completeSetupCore(g.orgId, g.actor, input);
+  if (r.ok) refresh();
+  return r;
+}
+
+export async function changeBookkeepingStartAction(input: unknown): Promise<UiResult<AccountingViewDto>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await changeStartCore(g.orgId, g.actor, input);
   if (r.ok) refresh();
   return r;
 }
