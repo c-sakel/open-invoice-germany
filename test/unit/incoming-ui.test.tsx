@@ -388,10 +388,11 @@ describe("Lieferant, Kopfdaten, Notiz, Übergabe", () => {
   it("nächster Schritt je Beleg in Alltagssprache", () => {
     const base = { status: "NEW", docType: "INVOICE", validationStatus: "NOT_APPLICABLE", duplicate: false, hasAmount: true, accounting: "ON" as const, booked: false };
     const text = (over: Partial<Parameters<typeof nextStep>[0]>) => nextStep({ ...base, ...over });
-    expect(text({})).toEqual({ text: "Buchen", done: false });
+    expect(text({})).toEqual({ text: "Prüfen und buchen", done: false });
     expect(text({ hasAmount: false })).toEqual({ text: "Betrag eintragen", done: false });
+    expect(text({ hasAmount: false, suggested: true })).toEqual({ text: "Prüfen und buchen", done: false }); // Betrag erkannt
     expect(text({ booked: true })).toEqual({ text: "Gebucht", done: true });
-    expect(text({ status: "PAID" })).toEqual({ text: "Buchen", done: false }); // bezahlt vermerkt ist noch nicht gebucht
+    expect(text({ status: "PAID" })).toEqual({ text: "Prüfen und buchen", done: false }); // bezahlt vermerkt ist noch nicht gebucht
     expect(text({ status: "REJECTED" }).done).toBe(true);
     expect(text({ docType: "OTHER" })).toEqual({ text: "Wird nicht gebucht", done: true });
     expect(text({ duplicate: true }).text).toBe("Doppelt? Prüfen");

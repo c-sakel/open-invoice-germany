@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { fullQuad, isUsableQuad, type Quad } from "@/lib/scan/geometry";
 import { detectInPhoto, encodeJpeg, loadPhoto, releaseCanvas, renderPage, type Photo } from "@/lib/scan/photo";
 import type { ScanFilter } from "@/lib/scan/enhance";
 import { CornerEditor } from "./scan/CornerEditor";
-import { DOC_TYPE_OPTIONS, bookingHref, classifyUploadReply, docTypeText, type UploadOutcome } from "./incoming-ui";
+import { DOC_TYPE_OPTIONS, bookingHref, classifyUploadReply, docTypeText, type DocTypeValue, type UploadOutcome } from "./incoming-ui";
 import { addPages, movePage, removePage, suggestDocType } from "./capture-ui";
 
 interface Page {
@@ -65,13 +65,20 @@ interface Props {
   booking?: boolean;
   /** Direkteinstieg ueber /eingang?scan=1 (Startbildschirm). */
   autoOpen?: boolean;
+  /** Fester Belegtyp statt des Vorschlags aus dem Format (Geldeingang: Gutschrift). */
+  docType?: DocTypeValue;
+  /** Aussehen des Startknopfs, wo der Scanner nicht der Hauptknopf der Seite ist. */
+  triggerClassName?: string;
+  /** Der Beleg liegt im Archiv (neu oder schon vorhanden): Der Scanner schliesst und der Aufrufer macht weiter. */
+  onReceived?: (incomingInvoiceId: string) => void;
 }
 
 /**
  * Beleg-Scanner: Foto ueber die Kamera-App des Geraets (keine Kamera-Berechtigung noetig), Rand erkennen und pruefen,
  * Seite entzerren, mehrere Seiten zu einem Beleg. Gerechnet wird auf dem Geraet; gesendet werden nur die fertigen Seiten.
  */
-export function CameraCapture({ booking = false, autoOpen = false }: Props) {
+export function CameraCapture({ booking = false, autoOpen = false, docType: fixedType, triggerClassName, onReceived }: Props) {
+  const uid = useId();
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const discard = useRef<ConfirmDialogHandle>(null);
@@ -300,7 +307,7 @@ export function CameraCapture({ booking = false, autoOpen = false }: Props) {
     if (!locked) requestClose();
   }
 
-  const type = docType ?? suggestDocType(pages);
+  const type = docType ?? fixedType ?? suggestDocType(pages);
 
   async function send() {
     if (pages.length === 0 || busy) return;
@@ -314,6 +321,11 @@ export function CameraCapture({ booking = false, autoOpen = false }: Props) {
       if (!alive()) return;
       if (result.kind === "rejected") {
         setMessage(result.text);
+        return;
+      }
+      if (onReceived) {
+        close();
+        onReceived(result.id);
         return;
       }
       reset();
@@ -339,14 +351,13 @@ export function CameraCapture({ booking = false, autoOpen = false }: Props) {
   return (
     <>
       {/* Am Handy der Hauptknopf; am Rechner ist das Hochladen der uebliche Weg. */}
-      <Button variant="primary" onClick={takePhoto} className="h-14 w-full text-base sm:h-auto sm:w-auto sm:bg-sheet sm:text-sm sm:text-ink sm:ring-1 sm:ring-rule-strong sm:ring-inset sm:hover:bg-well">
+      <Button variant="primary" onClick={takePhoto} className={triggerClassName ?? "h-14 w-full text-base sm:h-auto sm:w-auto sm:bg-sheet sm:text-sm sm:text-ink sm:ring-1 sm:ring-rule-strong sm:ring-inset sm:hover:bg-well"}>
         <CameraIcon className="h-6 w-6 sm:h-5 sm:w-5" /> Beleg scannen
       </Button>
 
-
       <dialog
         ref={dialog}
-        aria-labelledby="scan-titel"
+        aria-labelledby={`${uid}-titel`}
         className="m-0 h-dvh max-h-none w-full max-w-none bg-paper p-0 text-left text-ink sm:m-auto sm:h-[min(56rem,calc(100dvh-2rem))] sm:max-w-3xl sm:rounded-[var(--radius-dialog)]"
         onCancel={onCancel}
       >
@@ -355,7 +366,7 @@ export function CameraCapture({ booking = false, autoOpen = false }: Props) {
         <input ref={gallery} type="file" multiple accept="image/jpeg,image/png" aria-label="Vorhandene Fotos wählen" tabIndex={-1} className="hidden" onChange={(e) => pick(e.target.files, e.target)} />
         <div className="flex h-full flex-col">
           <header className="flex shrink-0 items-center justify-between gap-2 border-b border-rule px-4 py-2">
-            <h2 id="scan-titel" ref={heading} tabIndex={-1} className="text-base font-semibold outline-none">
+            <h2 id={`${uid}-titel`} ref={heading} tabIndex={-1} className="text-base font-semibold outline-none">
               {title[step]}
             </h2>
             <Button variant="quiet" className="min-h-11" disabled={busy === "Beleg wird gesendet …"} onClick={requestClose}>
@@ -402,7 +413,7 @@ export function CameraCapture({ booking = false, autoOpen = false }: Props) {
                       key={f.value}
                       className={`flex min-h-10 flex-1 cursor-pointer items-center justify-center rounded px-1 text-center text-[13px] leading-tight has-focus-visible:outline-2 has-focus-visible:outline-focus ${page.filter === f.value ? "bg-sheet font-medium text-ink shadow-[var(--shadow-card)]" : "text-ink-soft"}`}
                     >
-                      <input type="radio" name="scan-filter" className="sr-only" checked={page.filter === f.value} onChange={() => void change({ filter: f.value })} />
+                      <input type="radio" name={`${uid}-filter`} className="sr-only" checked={page.filter === f.value} onChange={() => void change({ filter: f.value })} />
                       {f.label}
                     </label>
                   ))}
@@ -447,7 +458,7 @@ export function CameraCapture({ booking = false, autoOpen = false }: Props) {
                     </div>
                   </div>
                 ) : null}
-                <DocTypeChoice id="scan-belegtyp" value={type} onChange={setDocType} disabled={locked} />
+                <DocTypeChoice id={`${uid}-belegtyp`} value={type} onChange={setDocType} disabled={locked} />
               </div>
             ) : null}
 

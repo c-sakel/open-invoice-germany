@@ -12,6 +12,7 @@ export const MAX_MASK_TAX_ROWS = 5;
 export const ORIGIN_MARK: Record<ExtractionOrigin, string> = {
   EINVOICE: "Vorschlag aus E-Rechnung",
   PDF_TEXT: "Vorschlag aus PDF-Text",
+  OCR: "Aus dem Foto gelesen, bitte prüfen",
   AI: "KI-Vorschlag",
 };
 
@@ -143,6 +144,32 @@ export function initialMask(manual: MaskManual | null, merged: MergedSuggestion 
     }
   }
   return { state, origins, extractionId: best };
+}
+
+/**
+ * Wer den Bruttobetrag aendert, ohne Netto und Steuer anzufassen, meint nicht die alte Aufteilung: Sie faellt dann weg, statt
+ * als Summenfehler in den eingeklappten Angaben zu haengen.
+ */
+export function withoutStaleSplit(s: MaskState, { state }: MaskInitial): MaskState {
+  const untouched = s.net === state.net && s.tax === state.tax && JSON.stringify(s.taxes) === JSON.stringify(state.taxes);
+  if (!untouched || parseDecimalInput(s.gross, 2) === parseDecimalInput(state.gross, 2)) return s;
+  return { ...s, net: "", tax: "", taxes: [] };
+}
+
+/** Kurzfassung der eingeklappten „Weiteren Angaben“; leer, wenn dort nichts steht. */
+export function extraSummary(s: MaskState): string {
+  const taxes = s.taxes.filter((t) => t.tax.trim() !== "" || t.net.trim() !== "").map((t) => `${t.rate.trim().replace(/,00$/, "")} % Steuer ${t.tax.trim()}`);
+  const iban = s.iban.replace(/\s+/g, "");
+  return [
+    s.currency.trim() === "EUR" ? null : `Währung ${s.currency.trim()}`,
+    s.dueDate === "" ? null : `Fällig ${s.dueDate.split("-").reverse().join(".")}`,
+    s.supplierVatId.trim() === "" ? null : `USt-IdNr. ${s.supplierVatId.trim()}`,
+    s.net.trim() === "" ? null : `Netto ${s.net.trim()}`,
+    ...(taxes.length > 0 ? taxes : [s.tax.trim() === "" ? null : `Steuer ${s.tax.trim()}`]),
+    iban === "" ? null : `IBAN ${iban.slice(0, 4)} … ${iban.slice(-4)}${s.ibanConfirmed ? "" : " (unbestätigt)"}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 const same = (a: string, b: string): boolean => a.trim() === b.trim();

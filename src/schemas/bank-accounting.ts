@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { MAX_JOURNAL_CENTS, AUTO_BOOK_HARD_MAX_CENTS } from "@/domain/accounting/constants";
 import { TAX_CODE_LIST, type TaxCodeValue } from "@/domain/accounting/tax-code/codes";
-import { allocationSaveSchema } from "@/schemas/accounting-incoming";
+import { allocationSaveSchema, fxSettled } from "@/schemas/accounting-incoming";
 import { isValidIban, normalizeIban } from "@/lib/iban";
 
 const CENTS_MESSAGE = "Betrag: ganze Cent von 0 bis 21474836,47 EUR";
@@ -55,11 +55,13 @@ const incomingPaymentLine = z.object({
   incomingInvoiceId: id,
   amountCents: positiveCents,
   skontoCents: cents.default(0),
+  fxSettled,
 });
 const incomingPaidLine = z.object({
   target: z.literal("INCOMING_PAID"),
   incomingInvoiceId: id,
   amountCents: positiveCents,
+  fxSettled,
 });
 const categoryLine = z.object({
   target: z.literal("CATEGORY"),
@@ -91,6 +93,7 @@ export const receiptPaymentSchema = z.object({
   transactionId: id,
   amountCents: positiveCents,
   skontoCents: cents,
+  fxSettled,
   expectedAllocatedCents: cents,
   idempotencyKey: bankIdempotencyKey,
   allocation: allocationSaveSchema.optional(),

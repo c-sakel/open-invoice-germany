@@ -9,7 +9,7 @@ import type { ExtractionTransport } from "@/lib/extraction/types";
 import { ExtractionError, IncomingBusyError } from "../errors";
 import { AUTO_EXTRACT_BATCH, AUTO_EXTRACT_RUN_MS } from "../limits";
 import { autoExtractAi } from "./queue";
-import { extractIncomingOnce } from "./run";
+import { extractIncomingOnce, LOCAL_SOURCES } from "./run";
 
 const WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 /** Frische Belege gehoeren der Warteschlange der Annahme; der Nachlauf fasst sie erst nach dieser Zeit an. */
@@ -41,7 +41,7 @@ export async function runExtractionJob(now: Date, opts: { transport?: Extraction
   let cursor: string | undefined;
   for (let scanned = 0; budget > 0 && scanned < MAX_SCAN; scanned += PAGE) {
     const page = await dbInternal.incomingInvoice.findMany({
-      where: { ...window, extractions: { none: { source: { in: ["EINVOICE", "PDF_TEXT"] } } } },
+      where: { ...window, extractions: { none: { source: { in: LOCAL_SOURCES } } } },
       orderBy: [{ receivedAt: "asc" }, { id: "asc" }],
       take: PAGE,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),

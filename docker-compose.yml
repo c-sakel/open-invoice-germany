@@ -63,6 +63,7 @@ services:
       SCHEDULER_INTERVAL_MINUTES: ${SCHEDULER_INTERVAL_MINUTES:-}
       # Hinweis auf neue Versionen (taegliche Abfrage bei GitHub); "off" schaltet sie ab.
       UPDATE_CHECK: ${UPDATE_CHECK:-}
+      RECEIPT_OCR: ${RECEIPT_OCR:-}
     volumes:
       # Beleganhaenge und write-once-Belegarchiv (GoBD) — zusammen mit oig-db sichern.
       - oig-attachments:/app/data/attachments

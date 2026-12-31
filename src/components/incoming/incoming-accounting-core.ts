@@ -12,20 +12,23 @@ import { AccountingError } from "@/domain/accounting/errors";
 import { TAX_CODE_LIST } from "@/domain/accounting/tax-code/codes";
 import { saveIncomingAllocation } from "@/domain/accounting/incoming/allocation";
 import { bookIncomingInvoice, reverseIncomingBooking } from "@/domain/accounting/incoming/book";
+import { getIncomingFx, setIncomingFxRate, type IncomingFxView } from "@/domain/accounting/incoming/fx";
 import { recordIncomingPayment, reverseIncomingPayment } from "@/domain/accounting/incoming/payment";
 import { bookReceiptWithPayment, paymentsForReceipt, type ReceiptPaymentMatch } from "@/domain/accounting/bank/receipt-payment";
 import { smallBusinessOn } from "@/domain/accounting/tax-code/small-business";
 import { withoutDeduction } from "@/domain/accounting/incoming/suggest-rules";
 import { getIncomingAccounting, isAccountingEnabled, loadIncomingCategories, usableIncomingCategory, type IncomingAccountingView, type SuggestedPaymentMethod } from "@/domain/accounting/incoming/read";
 import { accountingErrorText } from "@/components/accounting/accounting-ui";
+import { IncomingWorkflowError } from "@/domain/incoming/errors";
 import { NOT_FOUND_TEXT, PAYMENT_NOT_FOUND_TEXT } from "./incoming-accounting-ui";
+import { WORKFLOW_TEXT } from "./workflow-text";
 import { firstError } from "@/lib/forms/issue-text";
 
 export type UiResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
 const GENERIC = "Die Aktion ist fehlgeschlagen. Details stehen im Serverprotokoll.";
 
-const idSchema = z.string("Ungültiger Beleg.").trim().min(1, "Ungültiger Beleg.").max(64, "Ungültiger Beleg.");
+export const idSchema = z.string("Ungültiger Beleg.").trim().min(1, "Ungültiger Beleg.").max(64, "Ungültiger Beleg.");
 
 export function failure(e: unknown, what: string): { ok: false; error: string } {
   if (e instanceof ZodError) return { ok: false, error: firstError(e.issues) };
@@ -33,6 +36,7 @@ export function failure(e: unknown, what: string): { ok: false; error: string } 
     const first = Array.isArray(e.details) && typeof e.details[0] === "string" ? e.details[0] : null;
     return { ok: false, error: e.code === "VALIDATION" && first !== null ? first : accountingErrorText(e.code) };
   }
+  if (e instanceof IncomingWorkflowError) return { ok: false, error: WORKFLOW_TEXT[e.code] };
   if (e instanceof NotFoundError) return { ok: false, error: NOT_FOUND_TEXT };
   console.error(`Eingangsbuchung ${what}:`, describeError(e));
   return { ok: false, error: GENERIC };
@@ -62,6 +66,21 @@ export interface MoneyAccountDto {
   blockedVia?: "BANK" | "CASHBOOK" | null;
 }
 
+/** Kurs fuer die Anzeige; `day` = Tag bzw. Monatserster (JJJJ-MM-TT). */
+export interface FxRateDto {
+  rateMicros: number;
+  source: string;
+  day: string | null;
+}
+
+/** Beleg in Fremdwaehrung: Originalbetrag, vorgeschlagener und gespeicherter Kurs. */
+export interface ForeignReceiptDto {
+  currency: string;
+  grossCents: number;
+  proposal: FxRateDto | null;
+  current: FxRateDto | null;
+}
+
 export interface IncomingPanelDto {
   /** Lesemodell (Daten als ISO-Text, Berliner Tage als JJJJ-MM-TT). */
   view: SerializedAccountingView;
@@ -74,13 +93,17 @@ export interface IncomingPanelDto {
   suggestionReason?: string | null;
   /** Zahlweg wie bei den letzten Belegen dieses Lieferanten (nur Vorschlag). */
   suggestedPaymentMethod?: SuggestedPaymentMethod | null;
+  /** Nur bei einem Beleg in Fremdwaehrung mit Betrag und Datum. */
+  foreign?: ForeignReceiptDto | null;
 }
 
 /** Lesemodell ohne Begründung und Zahlweg (stehen direkt am DTO). */
 type AccountingViewCore = Omit<IncomingAccountingView, "suggestionReason" | "suggestedPaymentMethod">;
 
-export type SerializedAccountingView = Omit<AccountingViewCore, "header" | "allocation" | "booking" | "payments"> & {
+export type SerializedAccountingView = Omit<AccountingViewCore, "header" | "fx" | "allocation" | "booking" | "payments"> & {
   header: { issueDay: string | null; grossCents: number | null; currency: string | null };
+  /** Nur bei Fremdwaehrung mit gespeichertem Kurs: Betrag in der Belegwaehrung und Kurs. */
+  fx?: { currency: string; grossCents: number; rateMicros: number } | null;
   allocation: { lines: IncomingAccountingView["allocation"]["lines"] };
   booking: {
     entryId: string;
@@ -95,6 +118,7 @@ export type SerializedAccountingView = Omit<AccountingViewCore, "header" | "allo
     id: string;
     amountCents: number;
     skontoCents: number;
+    fxDifferenceCents?: number;
     paidDay: string;
     moneyAccountNumber: number;
     reversesPaymentId: string | null;
@@ -107,6 +131,7 @@ export function serializeAccountingView(v: AccountingViewCore): SerializedAccoun
   return {
     ...v,
     header: { issueDay: v.header.issueDate ? berlinDateKey(v.header.issueDate) : null, grossCents: v.header.grossCents, currency: v.header.currency },
+    fx: v.fx === null ? null : { currency: v.fx.currency, grossCents: v.fx.grossCents, rateMicros: v.fx.rateMicros },
     allocation: { lines: v.allocation.lines },
     booking: v.booking
       ? {
@@ -123,6 +148,7 @@ export function serializeAccountingView(v: AccountingViewCore): SerializedAccoun
       id: p.id,
       amountCents: p.amountCents,
       skontoCents: p.skontoCents,
+      fxDifferenceCents: p.fxDifferenceCents,
       paidDay: berlinDateKey(p.paidAt),
       moneyAccountNumber: p.moneyAccountNumber,
       reversesPaymentId: p.reversesPaymentId,
@@ -132,12 +158,17 @@ export function serializeAccountingView(v: AccountingViewCore): SerializedAccoun
   };
 }
 
-/** Lesemodell plus Auswahllisten; null, wenn die Buchhaltung nicht eingeschaltet ist (Panel dann nicht anzeigen). */
-export async function loadIncomingPanelCore(orgId: string, id: string, opts: { payDay?: string; now?: Date } = {}): Promise<IncomingPanelDto | null> {
-  // Eine billige Abfrage vorab: bei ausgeschalteter Buchhaltung kein Lesemodell.
-  if (!(await isAccountingEnabled(dbInternal, orgId))) return null;
-  const { suggestionReason, suggestedPaymentMethod, ...view } = await getIncomingAccounting(orgId, id, opts);
-  if (!view.enabled) return null;
+function foreignDto(v: IncomingFxView | null): ForeignReceiptDto | null {
+  if (v === null) return null;
+  const rate = (r: { rateMicros: number; source: string; rateDate: Date | null } | null): FxRateDto | null =>
+    r === null ? null : { rateMicros: r.rateMicros, source: r.source, day: r.rateDate?.toISOString().slice(0, 10) ?? null };
+  return { currency: v.currency, grossCents: v.grossCents, proposal: rate(v.proposal), current: rate(v.current) };
+}
+
+export type BookingChoices = Pick<IncomingPanelDto, "categories" | "moneyAccounts">;
+
+/** Kategorien und Geldkonten zur Auswahl; `day` = Belegdatum (Kleinunternehmer-Stand), Standard heute. */
+export async function loadBookingChoices(orgId: string, day?: Date): Promise<BookingChoices> {
   const [usable, names, accounts, smallBusiness] = await Promise.all([
     loadIncomingCategories(dbInternal, orgId),
     dbInternal.bookingCategory.findMany({ where: { orgId, archived: false }, orderBy: { name: "asc" }, select: { key: true, name: true, defaultTaxCode: true } }),
@@ -146,18 +177,32 @@ export async function loadIncomingPanelCore(orgId: string, id: string, opts: { p
       orderBy: { number: "asc" },
       select: { number: true, name: true, systemKey: true, iban: true, cashBook: { select: { id: true } } },
     }),
-    smallBusinessOn(dbInternal, orgId, view.header.issueDate ?? undefined),
+    smallBusinessOn(dbInternal, orgId, day),
   ]);
   const ok = new Set(usable.filter((c) => usableIncomingCategory(c)).map((c) => c.key));
   return {
-    view: serializeAccountingView(view),
     categories: names.filter((c) => ok.has(c.key)).map((c) => ({ ...c, defaultTaxCode: smallBusiness ? withoutDeduction(c.defaultTaxCode) : c.defaultTaxCode })),
-    taxCodes: TAX_CODE_LIST.filter((t) => t.side === "IN").map((t) => ({ code: t.code, directAmount: t.directAmount, rateBasisPoints: t.rateBasisPoints, selfAssessed: t.counterAccountKey !== null })),
     // Gleiche Regel wie `assertMoneyAccount`: Die Oberflaeche bietet nichts an, was der Dienst ablehnt.
     moneyAccounts: accounts.map(({ iban, cashBook, ...a }) => ({ ...a, blockedVia: cashBook !== null ? ("CASHBOOK" as const) : iban !== null ? ("BANK" as const) : null })),
+  };
+}
+
+/** Lesemodell plus Auswahllisten; null, wenn die Buchhaltung nicht eingeschaltet ist (Panel dann nicht anzeigen). */
+export async function loadIncomingPanelCore(orgId: string, id: string, opts: { payDay?: string; now?: Date; assumeManualJson?: string } = {}): Promise<IncomingPanelDto | null> {
+  // Eine billige Abfrage vorab: bei ausgeschalteter Buchhaltung kein Lesemodell.
+  if (!(await isAccountingEnabled(dbInternal, orgId))) return null;
+  const { suggestionReason, suggestedPaymentMethod, ...view } = await getIncomingAccounting(orgId, id, opts);
+  if (!view.enabled) return null;
+  const isForeign = view.fx !== null || (view.header.currency !== null && view.header.currency !== "EUR");
+  const [choices, foreign] = await Promise.all([loadBookingChoices(orgId, view.header.issueDate ?? undefined), isForeign ? getIncomingFx(orgId, id, opts) : null]);
+  return {
+    view: serializeAccountingView(view),
+    ...choices,
+    taxCodes: TAX_CODE_LIST.filter((t) => t.side === "IN").map((t) => ({ code: t.code, directAmount: t.directAmount, rateBasisPoints: t.rateBasisPoints, selfAssessed: t.counterAccountKey !== null })),
     today: berlinDateKey(opts.now ?? new Date()),
     suggestionReason,
     suggestedPaymentMethod,
+    foreign: foreignDto(foreign),
   };
 }
 
@@ -176,6 +221,16 @@ export async function saveAllocationCore(orgId: string, actor: string, id: unkno
     return { ok: true, data: { lineCount: r.lines.length } };
   } catch (e) {
     return failure(e, "Kontierung");
+  }
+}
+
+/** Kurs am Beleg in Fremdwaehrung speichern. */
+export async function saveFxRateCore(orgId: string, actor: string, id: unknown, input: unknown, opts: CoreOptions = {}): Promise<UiResult<null>> {
+  try {
+    await setIncomingFxRate(orgId, idSchema.parse(id), input, actor, opts);
+    return { ok: true, data: null };
+  } catch (e) {
+    return failure(e, "Kurs");
   }
 }
 
@@ -242,6 +297,7 @@ function wantedProblem(tx: { status: string; restCents: number; day: string }, v
   const { header, booking } = view;
   if (tx.restCents <= 0 || (tx.status !== "OPEN" && tx.status !== "PARTIAL")) return "Die Zahlung ist inzwischen zugeordnet.";
   if (booking !== null && (view.openCents ?? 0) <= 0) return "Dieser Beleg ist schon als bezahlt gebucht. Die Zahlung gehört vermutlich zu einem anderen Beleg.";
+  if (header.currency !== null && header.currency !== "EUR") return "Bitte zuerst den Wechselkurs übernehmen, dann wird sie hier angeboten.";
   if (header.grossCents === null) return "Bitte zuerst Betrag und Datum des Belegs speichern, dann wird sie hier angeboten.";
   if (header.issueDay !== null && header.issueDay > tx.day) return "Das Belegdatum liegt nach der Zahlung. Bitte das Datum prüfen.";
   if (tx.restCents !== (view.openCents ?? header.grossCents)) {
@@ -252,15 +308,16 @@ function wantedProblem(tx: { status: string; restCents: number; day: string }, v
 }
 
 /** Passende Bankzahlungen zum Beleg; `wantedId` = Zahlung aus dem Bankabgleich (Adresse der Seite, ungeprueft). */
-export async function loadReceiptPaymentsCore(orgId: string, view: SerializedAccountingView, wantedId?: string): Promise<ReceiptPaymentsDto> {
+export async function loadReceiptPaymentsCore(orgId: string, view: SerializedAccountingView, wantedId?: string, assumeManualJson?: string): Promise<ReceiptPaymentsDto> {
   const open = view.booking === null || (view.booking.mode === "OPEN" && (view.openCents ?? 0) > 0);
-  const matches = open ? await paymentsForReceipt(orgId, view.id) : [];
+  const wanted = wantedId === undefined || wantedId === "" || wantedId.length > 64 ? undefined : wantedId;
+  const matches = open ? await paymentsForReceipt(orgId, view.id, wanted, assumeManualJson) : [];
   const strong = matches.filter((m) => m.strong);
   const plain: ReceiptPaymentsDto = { matches, preselected: strong.length === 1 ? strong[0]!.transactionId : null, wanted: null };
-  if (wantedId === undefined || wantedId === "" || wantedId.length > 64) return plain;
-  if (matches.some((m) => m.transactionId === wantedId)) return { ...plain, preselected: wantedId };
+  if (wanted === undefined) return plain;
+  if (matches.some((m) => m.transactionId === wanted)) return { ...plain, preselected: wanted };
   const tx = await dbInternal.bankTransaction.findFirst({
-    where: { orgId, id: wantedId },
+    where: { orgId, id: wanted },
     select: { status: true, bookingDate: true, amountCents: true, allocatedCents: true, counterpartyName: true },
   });
   const restCents = tx === null ? 0 : tx.amountCents - tx.allocatedCents;

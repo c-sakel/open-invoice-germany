@@ -24,6 +24,6 @@ export const spec = {
     request: { body: incomingBookSchema },
     response: apiDataResponseSchema(incomingBookingSchema),
     errors: [400, 401, 403, 404, 409, 429],
-    errorNotes: { 400: "Idempotency-Key fehlt (Pflicht) oder Eingabe ungültig.", 409: "Nicht kontiert, Summe weicht ab, Beleg gebucht, Periode geschlossen, Währung nicht EUR u. a. (Code in error.reason)." },
+    errorNotes: { 400: "Idempotency-Key fehlt (Pflicht) oder Eingabe ungültig.", 409: "Nicht kontiert, Summe weicht ab, Beleg gebucht, Periode geschlossen, Fremdwährung ohne Kurs u. a. (Code in error.reason)." },
   },
 } satisfies Record<string, RouteSpec>;

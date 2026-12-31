@@ -1,6 +1,6 @@
 /**
- * Auslese-Dienst: liest die Kopfdaten eines Belegs aus (lokal aus der E-Rechnung oder dem PDF-Text, optional ueber den
- * konfigurierten Auslesedienst) und legt jedes Ergebnis als EINE neue, unveraenderliche Zeile ab (`IncomingExtraction`).
+ * Auslese-Dienst: liest die Kopfdaten eines Belegs aus (lokal aus der E-Rechnung, dem PDF-Text oder per Texterkennung aus
+ * dem Foto, optional ueber den konfigurierten Auslesedienst) und legt jedes Ergebnis als EINE neue, unveraenderliche Zeile ab (`IncomingExtraction`).
  * Die Rechnung selbst wird nie geaendert: ein Ergebnis ist nur ein Vorschlag fuer die Erfassungsmaske.
  * Der Beleginhalt ist Daten; Fehler tragen nur feste Codes, nie Eingabe- oder Antwortinhalt.
  */
@@ -23,12 +23,13 @@ import { parseIncomingXml } from "../parse";
 import { suggestionFromEInvoice } from "./from-einvoice";
 import { extractHeader, type HeuristicContext } from "./heuristic";
 import { checkSuggestion } from "./plausibility";
+import { recognizeText, type OcrImage } from "./ocr";
 import { extractPdfJpegs } from "./pdf-images";
 import { extractPdfText } from "./pdf-text";
 
 export type ExtractMode = "LOCAL" | "AI";
 export type ExtractTrigger = "RECEIVE" | "MANUAL" | "AUTO" | "API" | "MCP";
-export type ExtractionSource = "EINVOICE" | "PDF_TEXT" | "AI";
+export type ExtractionSource = "EINVOICE" | "PDF_TEXT" | "OCR" | "AI";
 export type ExtractionRunStatus = "OK" | "EMPTY" | "IMPLAUSIBLE" | "FAILED";
 
 export interface ExtractOptions {
@@ -73,7 +74,8 @@ interface InvoiceRow {
 
 const NOT_FOUND = "Eingangsrechnung nicht gefunden.";
 const EDITABLE = new Set(["NEW", "CHECKED"]);
-const LOCAL_SOURCES = ["EINVOICE", "PDF_TEXT"];
+/** Quellen des lokalen Auslesens (ohne fremden Dienst); je Beleg ein automatischer Lauf. */
+export const LOCAL_SOURCES = ["EINVOICE", "PDF_TEXT", "OCR"];
 
 function isNothing(s: ExtractionSuggestion): boolean {
   return (
@@ -131,17 +133,44 @@ async function localEInvoice(orgId: string, inv: InvoiceRow, ctx: HeuristicConte
   }
 }
 
+const noText = (source: "PDF_TEXT" | "OCR", extra: Partial<Outcome> = {}): Outcome => ({ source, status: "EMPTY", reason: "NO_TEXT", suggestion: null, hints: ["NO_TEXT"], plausible: false, ...extra });
+
+/** Foto oder Scan: Texterkennung auf diesem Server. Ohne das Programm bleibt es bei „kein lesbarer Text“ (mit Hinweis). */
+async function localImages(images: OcrImage[], ctx: HeuristicContext, started: number): Promise<Outcome> {
+  const res = await recognizeText(images);
+  const durationMs = Date.now() - started;
+  if (res.status === "UNAVAILABLE") return noText("PDF_TEXT", { hints: ["NO_TEXT", "OCR_UNAVAILABLE"], durationMs });
+  if (res.status === "UNREADABLE") {
+    if (res.reason === "BUSY") throw new IncomingBusyError();
+    return failed("OCR", res.reason, { durationMs });
+  }
+  const lines = res.pages.flat();
+  if (lines.join("").replace(/\s+/g, "").length < MIN_TEXT_CHARS) return noText("OCR", { pages: res.pages.length, durationMs });
+  const checked = extractHeader(lines, ctx, { ocr: true });
+  const hints = new Set<ExtractionHintCode>(["OCR_CHECK", ...checked.hints]);
+  if (res.truncated) hints.add("TEXT_TRUNCATED");
+  return fromChecked("OCR", { ...checked, hints: [...hints] }, { pages: res.pages.length, durationMs });
+}
+
 async function localText(orgId: string, inv: InvoiceRow, ctx: HeuristicContext): Promise<Outcome> {
-  if (inv.originalMime !== "application/pdf") return { source: "PDF_TEXT", status: "EMPTY", reason: "NO_TEXT", suggestion: null, hints: ["NO_TEXT"], plausible: false };
+  const image = inv.originalMime === "image/jpeg" || inv.originalMime === "image/png" ? inv.originalMime : null;
+  if (image === null && inv.originalMime !== "application/pdf") return noText("PDF_TEXT");
   const file = await getIncomingFile(orgId, inv.id, "original");
   const started = Date.now();
+  if (image !== null) return localImages([{ mime: image, data: file.bytes }], ctx, started);
   const res = await extractPdfText(file.bytes);
   if (res.status === "UNREADABLE") {
     // Ausgelastet ist kein Ergebnis: ohne Zeile bleiben, spaeter erneut versuchen.
     if (res.reason === "BUSY") throw new IncomingBusyError();
     return failed("PDF_TEXT", res.reason, { durationMs: Date.now() - started });
   }
-  if (res.status === "NO_TEXT") return { source: "PDF_TEXT", status: "EMPTY", reason: "NO_TEXT", suggestion: null, hints: ["NO_TEXT"], plausible: false, durationMs: Date.now() - started };
+  if (res.status === "NO_TEXT") {
+    // Gescanntes PDF: die Seitenbilder lesen. Andere Bildarten als JPEG liefert der Scanner nicht, dann bleibt es beim leeren Ergebnis.
+    const pages = await extractPdfJpegs(file.bytes);
+    if (pages.status === "UNREADABLE" && pages.reason === "BUSY") throw new IncomingBusyError();
+    if (pages.status !== "OK" || pages.images.length === 0) return noText("PDF_TEXT", { durationMs: Date.now() - started });
+    return localImages(pages.images.map((data) => ({ mime: "image/jpeg" as const, data })), ctx, started);
+  }
   const checked = extractHeader(res.pages.flat(), ctx);
   const hints = res.truncated && !checked.hints.includes("TEXT_TRUNCATED") ? [...checked.hints, "TEXT_TRUNCATED" as const] : checked.hints;
   return fromChecked("PDF_TEXT", { ...checked, hints }, { pages: res.pages.length, durationMs: Date.now() - started });

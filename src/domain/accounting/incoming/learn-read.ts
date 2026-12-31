@@ -15,6 +15,7 @@ import { ciContains, dbInternal } from "@/lib/db";
 import { describeError } from "@/lib/safe-error";
 import { hasInvoiceXml, readParsedIncoming } from "@/domain/incoming/list";
 import { firstNameToken } from "@/domain/incoming/supplier";
+import { parseManual } from "@/domain/incoming/update";
 import { contradictingName, contradictingSupplier, SUPPLIER_KEY_KINDS, SUPPLIER_KEY_SELECT, supplierKeysOf, type SupplierKeyKind, type SupplierKeys } from "@/domain/incoming/supplier-keys";
 import { keywordsOf, LEARN_BOOKINGS, mergedLines, type KeywordBooking, type LearnBooking, type LearnedPayment } from "./learn";
 
@@ -136,6 +137,8 @@ function paymentOf(mode: string | null, accountNumbers: readonly number[], accou
 
 export interface LoadedBooking extends LearnBooking {
   credit: boolean;
+  /** Brutto des Belegs (Datei, sonst Erfassung von Hand). */
+  grossCents: number | null;
 }
 
 /** Kontierung und Zahlweg gebuchter Belege in der Reihenfolge der Ids. */
@@ -145,6 +148,8 @@ export async function loadBookings(orgId: string, ids: readonly string[], accoun
     select: {
       id: true,
       docType: true,
+      grossCents: true,
+      manualJson: true,
       bookingMode: true,
       allocations: { orderBy: { lineNo: "asc" }, select: { categoryKey: true, taxCode: true, netCents: true, text: true } },
       bookedEntry: { select: { lines: { orderBy: { lineNo: "asc" }, select: { accountNumber: true } } } },
@@ -155,7 +160,7 @@ export async function loadBookings(orgId: string, ids: readonly string[], accoun
     const r = byId.get(id);
     return r === undefined
       ? []
-      : [{ lines: r.allocations, credit: r.docType === "CREDIT_NOTE", payment: paymentOf(r.bookingMode, (r.bookedEntry?.lines ?? []).map((l) => l.accountNumber), accounts) }];
+      : [{ lines: r.allocations, credit: r.docType === "CREDIT_NOTE", grossCents: r.grossCents ?? parseManual(r.manualJson)?.grossCents ?? null, payment: paymentOf(r.bookingMode, (r.bookedEntry?.lines ?? []).map((l) => l.accountNumber), accounts) }];
   });
 }
 
@@ -169,10 +174,11 @@ export interface SupplierLearning {
   rules: SupplierRuleRow[];
 }
 
-/** Lieferant, Vorgabe (nur mit nutzbarer Kategorie) und letzte Buchungen eines Belegs; unbekannter Beleg: null. */
-export async function loadSupplierLearning(orgId: string, id: string, usable: ReadonlySet<string>, accounts: ReadonlyMap<number, MoneyAccountInfo>): Promise<SupplierLearning | null> {
-  const row = await dbInternal.incomingInvoice.findFirst({ where: { id, orgId }, select: SUPPLIER_KEY_SELECT });
-  if (row === null) return null;
+/** Lieferant, Vorgabe (nur mit nutzbarer Kategorie) und letzte Buchungen eines Belegs; unbekannter Beleg: null. `assumeManualJson`: noch nicht gespeicherte Angaben. */
+export async function loadSupplierLearning(orgId: string, id: string, usable: ReadonlySet<string>, accounts: ReadonlyMap<number, MoneyAccountInfo>, assumeManualJson?: string): Promise<SupplierLearning | null> {
+  const stored = await dbInternal.incomingInvoice.findFirst({ where: { id, orgId }, select: SUPPLIER_KEY_SELECT });
+  if (stored === null) return null;
+  const row = assumeManualJson === undefined ? stored : { ...stored, manualJson: assumeManualJson };
   const rules = await loadSupplierRules(orgId);
   const supplier = supplierKeysOf(row);
   const { keys } = supplier;

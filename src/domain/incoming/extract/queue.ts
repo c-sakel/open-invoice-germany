@@ -17,6 +17,8 @@ const SERVICE_FAILURES = new Set(["TIMEOUT", "AUTH", "HOST_NOT_ALLOWED", "NETWOR
 
 /** Ab dieser Laenge wird nicht weiter eingereiht (Speicher); der Nachlauf holt die uebrigen. */
 const MAX_QUEUED = 200;
+/** So lange nach der Annahme zeigt die Oberflaeche „wird gelesen“ statt der leeren Maske. */
+const READING_WINDOW_MS = 45_000;
 const STATE_KEY = Symbol.for("oig.incomingExtraction.queue");
 interface QueueState {
   tail: Promise<void>;
@@ -66,6 +68,11 @@ async function processOne(incomingInvoiceId: string): Promise<void> {
     throw e;
   }
   await autoExtractAi(row.orgId, incomingInvoiceId, row.createdBy, "RECEIVE");
+}
+
+/** Wird dieser frisch angenommene Beleg vermutlich gerade gelesen? Nur fuer die Anzeige: kurz nach der Annahme, noch ohne Ergebnis. */
+export function isBeingRead(receivedAt: Date | null, results: number, now = new Date()): boolean {
+  return process.env.INCOMING_EXTRACTION_AFTER_RECEIVE !== "0" && results === 0 && receivedAt !== null && now.getTime() - receivedAt.getTime() < READING_WINDOW_MS;
 }
 
 /** Reiht das Auslesen eines angenommenen Belegs ein. Fehler werden nur mit Art und Code protokolliert (nie mit Inhalt). */

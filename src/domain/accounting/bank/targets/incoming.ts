@@ -8,6 +8,7 @@
  * - INCOMING_PAID (D7): ungebuchter Beleg mit gespeicherter Kontierung wird sofort bezahlt gebucht (`bookIncomingInvoiceWithinTx`,
  *   Modus PAID gegen das Geldkonto der IBAN, Buchungstag des Umsatzes); Belegbrutto = Betrag (`RECEIPT_AMOUNT_MISMATCH`).
  *   Die Belegbuchung ist die Geldbuchung der Zuordnung.
+ * - Beleg in Fremdwährung mit `fxSettled`: Der Umsatz bezahlt ihn vollständig, der Unterschied ist Kursdifferenz.
  * - Rücknahme: Gegenbuchung der Zahlung (`reverseIncomingPaymentWithinTx`, Beleg wieder offen) bzw. Storno der Belegbuchung
  *   (`reverseIncomingBookingWithinTx`, Beleg wieder ungebucht).
  *
@@ -50,7 +51,7 @@ export const incomingPaymentTarget: TargetHandler<IncomingPaymentLine> = {
 
   async assign(ctx, line, assignmentId) {
     assertDirection(ctx.bankTx, await loadDocType(ctx.tx, ctx.orgId, line.incomingInvoiceId));
-    const input: IncomingPaymentInput = { amountCents: line.amountCents, skontoCents: line.skontoCents, paidAt: ctx.day, moneyAccountNumber: ctx.moneyAccount };
+    const input: IncomingPaymentInput = { amountCents: line.amountCents, skontoCents: line.skontoCents, paidAt: ctx.day, moneyAccountNumber: ctx.moneyAccount, ...(line.fxSettled ? { fxSettled: true } : {}) };
     const res = await recordIncomingPaymentWithinTx(ctx.tx, ctx.orgId, line.incomingInvoiceId, input, ctx.actor, ctx.now, assignmentId, { via: "BANK" });
     // Eine Zahlung mit der Zuordnungs-Id ohne Zuordnungszeile wäre ein unstimmiger Zustand (die Wiederholung prüft der Rahmen).
     if (res.replayed) throw new AccountingError("ASSIGNMENT_STATE");
@@ -59,8 +60,8 @@ export const incomingPaymentTarget: TargetHandler<IncomingPaymentLine> = {
 
   async sameAsStored(ctx, line, row) {
     if (row.target !== "INCOMING_PAYMENT" || row.incomingInvoiceId !== line.incomingInvoiceId || row.incomingPaymentId === null) return false;
-    const p = await ctx.tx.incomingPayment.findFirst({ where: { id: row.incomingPaymentId, orgId: ctx.orgId }, select: { incomingInvoiceId: true, amountCents: true, skontoCents: true } });
-    return p !== null && p.incomingInvoiceId === line.incomingInvoiceId && p.amountCents === line.amountCents && p.skontoCents === line.skontoCents;
+    const p = await ctx.tx.incomingPayment.findFirst({ where: { id: row.incomingPaymentId, orgId: ctx.orgId }, select: { incomingInvoiceId: true, amountCents: true, skontoCents: true, fxDifferenceCents: true } });
+    return p !== null && (p.fxDifferenceCents === 0 || line.fxSettled === true) && p.incomingInvoiceId === line.incomingInvoiceId && p.amountCents === line.amountCents && p.skontoCents === line.skontoCents;
   },
 
   async undo(ctx, row) {
@@ -90,7 +91,7 @@ export const incomingPaidTarget: TargetHandler<IncomingPaidLine> = {
       { mode: "PAID", moneyAccountNumber: ctx.moneyAccount, bookingDate: ctx.day },
       ctx.actor,
       ctx.now,
-      { via: "BANK", expectedGrossCents: line.amountCents },
+      { via: "BANK", expectedGrossCents: line.amountCents, fxSettled: line.fxSettled === true },
     );
     return { journalEntryId: res.entryId, incomingInvoiceId: line.incomingInvoiceId };
   },

@@ -48,9 +48,14 @@ RUN set -eu; cd .next/standalone; \
              src/workers/mail-worker.mjs \
              src/workers/fints-worker.mjs \
              src/workers/pdf-text-worker.mjs \
+             src/workers/ocr-image-worker.mjs \
              src/workers/child-guard.mjs \
              node_modules/pdfjs-dist/legacy/build/pdf.mjs \
              node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs \
+             node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs \
+             node_modules/pdfjs-dist/wasm/jbig2_nowasm_fallback.js \
+             node_modules/pdfjs-dist/wasm/openjpeg_nowasm_fallback.js \
+             node_modules/pdfjs-dist/legacy/image_decoders/pdf.image_decoders.mjs \
              node_modules/lib-fints/package.json \
              node_modules/lib-fints/dist/index.js \
              node_modules/postal-mime/package.json \
@@ -138,11 +143,13 @@ RUN jlink --add-modules java.base,java.xml,java.compiler,java.desktop,java.loggi
 FROM base AS runner
 
 # tini als PID 1: leitet SIGTERM an Node weiter und raeumt Zombie-Prozesse ab.
+# tesseract mit deutschen und englischen Sprachdaten: Texterkennung fuer Belegfotos (etwa 100 MB, abschaltbar mit RECEIPT_OCR=off).
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     rm -f /etc/apt/apt.conf.d/docker-clean \
  && apt-get update \
- && apt-get install -y --no-install-recommends tini
+ && apt-get install -y --no-install-recommends tini tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng \
+ && tesseract --list-langs | grep -qx deu && tesseract --list-langs | grep -qx eng
 
 ENV NODE_ENV=production \
     CHECKPOINT_DISABLE=1 \

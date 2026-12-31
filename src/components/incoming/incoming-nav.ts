@@ -5,6 +5,7 @@
  */
 import { dbInternal } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
+import { EDITABLE_STATUSES } from "@/domain/incoming/update";
 import type { NextOpenDto } from "./IncomingBookingPanel";
 import { bookingHref } from "./incoming-ui";
 
@@ -49,6 +50,13 @@ export async function nextOpenIncoming(orgId: string, current: Position): Promis
   ]);
   const next = following ?? first;
   return next ? { id: next.id, count } : null;
+}
+
+/** Buchhaltung aus: naechster Beleg ohne E-Rechnung, dessen Angaben noch fehlen; am Ende wieder von oben. */
+export async function nextUnrecorded(orgId: string, current: Position): Promise<string | null> {
+  const where: Prisma.IncomingInvoiceWhereInput = { orgId, kind: "OTHER", manualJson: null, docType: { not: "OTHER" }, status: { in: [...EDITABLE_STATUSES] }, duplicateOfId: null, id: { not: current.id } };
+  const find = (more: Prisma.IncomingInvoiceWhereInput[]) => dbInternal.incomingInvoice.findFirst({ where: { ...where, AND: more }, orderBy: NEWEST_FIRST, select: { id: true } });
+  return ((await find([after(current)])) ?? (await find([])))?.id ?? null;
 }
 
 export interface AccountingScope {

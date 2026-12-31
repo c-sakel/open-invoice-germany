@@ -3,6 +3,8 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { PdfViewToolbar, previewLinkCls } from "@/components/detail/PdfViewToolbar";
 import { sizeLabel } from "./incoming-ui";
+import { PdfLoading, PdfPages } from "./PdfPages";
+import { ZoomImage } from "./ZoomImage";
 
 interface Props {
   id: string;
@@ -13,14 +15,38 @@ interface Props {
   reading?: ReactNode;
 }
 
-const noSubscribe = () => () => undefined;
+/** Handy, Tablet oder schmales Fenster: Dort zeigen Browser PDFs in der Seite gar nicht oder nur mit der ersten Seite. */
+const SMALL_OR_TOUCH = "(max-width: 1023px), (pointer: coarse)";
 
-/** Kann der Browser PDFs in der Seite anzeigen? Viele Handys koennen es nicht (`navigator.pdfViewerEnabled`). */
-function usePdfViewer(): boolean {
+function subscribe(onChange: () => void): () => void {
+  const query = window.matchMedia?.(SMALL_OR_TOUCH);
+  query?.addEventListener("change", onChange);
+  return () => query?.removeEventListener("change", onChange);
+}
+
+/** Womit PDFs erscheinen: Betrachter des Browsers oder Seiten als Bild; `null`, bis der Browser das weiss. */
+function usePdfMode(): "viewer" | "images" | null {
   return useSyncExternalStore(
-    noSubscribe,
-    () => navigator.pdfViewerEnabled !== false,
-    () => true,
+    subscribe,
+    () => (navigator.pdfViewerEnabled === false || window.matchMedia?.(SMALL_OR_TOUCH).matches ? "images" : "viewer"),
+    () => null,
+  );
+}
+
+/** Rahmen fuer Bilder: oben Links zum Original, darunter rollbar. */
+function ImageFrame({ preview, original, children }: { preview: string; original: string; children: ReactNode }) {
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <a href={preview} target="_blank" rel="noreferrer" className={previewLinkCls}>
+          In neuem Tab öffnen
+        </a>
+        <a href={original} download className={previewLinkCls}>
+          Herunterladen
+        </a>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-rule bg-well">{children}</div>
+    </div>
   );
 }
 
@@ -36,13 +62,13 @@ function Notice({ children, href, download, action }: { children: ReactNode; hre
 }
 
 /**
- * Der Beleg selbst: PDF im Betrachter des Browsers, Foto als Bild, reine XML-Rechnung als Lesefassung. Andere Dateien
+ * Der Beleg selbst: PDF im Betrachter des Browsers bzw. am Handy als Seitenbilder, Foto als Bild, reine XML-Rechnung als Lesefassung. Andere Dateien
  * nennt ein Hinweis mit Download. Auf schmalen Bildschirmen ein- und ausklappbar.
  */
 export function IncomingDocument({ id, fileName, mime, size, reading }: Props) {
   const [open, setOpen] = useState(true);
   const [failed, setFailed] = useState(false);
-  const pdfViewer = usePdfViewer();
+  const pdfMode = usePdfMode();
   const base = `/api/incoming-invoices/${encodeURIComponent(id)}`;
   const preview = `${base}/preview`;
   const original = `${base}/file?kind=original`;
@@ -57,38 +83,23 @@ export function IncomingDocument({ id, fileName, mime, size, reading }: Props) {
       </div>
     );
   } else if (mime === "application/pdf") {
-    body = pdfViewer ? (
-      <PdfViewToolbar src={preview} title={`Beleg ${fileName}`} downloadHref={original} fill />
-    ) : (
-      <Notice href={preview} download={false} action="In neuem Tab öffnen">
-        Dieser Browser zeigt PDFs nicht direkt auf der Seite an.
-      </Notice>
-    );
+    body =
+      pdfMode === "viewer" ? (
+        <PdfViewToolbar src={preview} title={`Beleg ${fileName}`} downloadHref={original} fill />
+      ) : failed ? (
+        <Notice href={preview} download={false} action="In neuem Tab öffnen">
+          Das PDF lässt sich hier nicht anzeigen.
+        </Notice>
+      ) : (
+        <ImageFrame preview={preview} original={original}>
+          {pdfMode === null ? <PdfLoading /> : <PdfPages src={preview} fileName={fileName} onFail={() => setFailed(true)} />}
+        </ImageFrame>
+      );
   } else if (image && !failed) {
     body = (
-      <div className="flex h-full min-h-0 flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <a href={preview} target="_blank" rel="noreferrer" className={previewLinkCls}>
-            In neuem Tab öffnen
-          </a>
-          <a href={original} download className={previewLinkCls}>
-            Herunterladen
-          </a>
-        </div>
-        <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-rule bg-well">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={preview}
-            alt={`Foto des Belegs ${fileName}`}
-            // Der Fehler kann vor dem Anbinden von onError eintreten: beim Einhaengen nachsehen.
-            ref={(el) => {
-              if (el?.complete && el.naturalWidth === 0) setFailed(true);
-            }}
-            onError={() => setFailed(true)}
-            className="mx-auto h-auto max-w-full"
-          />
-        </div>
-      </div>
+      <ImageFrame preview={preview} original={original}>
+        <ZoomImage src={preview} alt={`Foto des Belegs ${fileName}`} onError={() => setFailed(true)} />
+      </ImageFrame>
     );
   } else {
     body = (

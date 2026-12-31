@@ -126,11 +126,6 @@ export function parseDocTypeFilter(v: string | undefined): DocTypeValue | null {
   return DOC_TYPE_OPTIONS.find((o) => o.value === v)?.value ?? null;
 }
 
-/** Bei diesen Belegtypen ist die Belegnummer Pflicht. */
-export function numberRequiredFor(docType: string): boolean {
-  return docType === "INVOICE" || docType === "CREDIT_NOTE";
-}
-
 /** Feste Texte der Hinweise zu Ausleseergebnissen. */
 export const EXTRACTION_HINT_TEXT: Record<string, string> = {
   SUM_MISMATCH: "Netto und Steuer ergeben nicht den Bruttobetrag. Bitte die Summen am Beleg prüfen.",
@@ -142,13 +137,15 @@ export const EXTRACTION_HINT_TEXT: Record<string, string> = {
   VAT_OWN: "Die gefundene USt-IdNr. ist Ihre eigene und wurde nicht vorgeschlagen.",
   TEXT_TRUNCATED: "Der Text des Belegs war sehr lang; es wurde nur ein Teil ausgelesen.",
   NO_TEXT: "Im Beleg wurde kein lesbarer Text gefunden.",
+  OCR_CHECK: "Die Angaben wurden aus dem Foto gelesen. Bitte mit dem Beleg vergleichen.",
+  OCR_UNAVAILABLE: "Fotos kann dieser Server nicht lesen. Bitte die Angaben eintippen.",
 };
 
 export function extractionHintText(code: string): string {
   return EXTRACTION_HINT_TEXT[code] ?? "Bitte die Angaben am Beleg prüfen.";
 }
 
-export const EXTRACTION_SOURCE_LABEL: Record<string, string> = { EINVOICE: "E-Rechnung", PDF_TEXT: "PDF-Text", AI: "KI" };
+export const EXTRACTION_SOURCE_LABEL: Record<string, string> = { EINVOICE: "E-Rechnung", PDF_TEXT: "PDF-Text", OCR: "Foto gelesen", AI: "KI" };
 export const EXTRACTION_STATUS_LABEL: Record<string, string> = { OK: "ausgelesen", EMPTY: "nichts gefunden", IMPLAUSIBLE: "unplausibel", FAILED: "fehlgeschlagen" };
 
 export const CONTACT_FIELD_LABELS: Record<string, string> = {
@@ -211,6 +208,11 @@ export function formatIncomingMoney(cents: number | null, currency: string | nul
   }
 }
 
+/** Betrag mit ISO-Kuerzel statt Zeichen („20,00 USD“): eindeutig bei mehreren Waehrungen mit gleichem Zeichen. */
+export function foreignMoney(cents: number, currency: string): string {
+  return `${new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100)} ${currency}`;
+}
+
 /** ISO-Kalendertag (YYYY-MM-DD) als TT.MM.JJJJ. */
 export function formatIsoDay(v: string | null): string {
   if (v === null) return "–";
@@ -266,6 +268,8 @@ export interface NextStepInput {
   /** "ON" = Buchhaltung an und der Beleg faellt in ihren Zeitraum. */
   accounting: "ON" | "OFF";
   booked: boolean;
+  /** Der Betrag ist erkannt, aber noch nicht uebernommen. */
+  suggested?: boolean;
 }
 
 /** Naechster Schritt je Beleg in Alltagssprache; `done` = nichts mehr zu tun. */
@@ -277,9 +281,9 @@ export function nextStep(r: NextStepInput): { text: string; done: boolean } {
   if (r.validationStatus === "INVALID") return { text: "Fehler ansehen", done: false };
   if (r.accounting === "ON") {
     if (r.docType === "OTHER") return { text: "Wird nicht gebucht", done: true };
-    return { text: r.hasAmount ? "Buchen" : "Betrag eintragen", done: false };
+    return { text: r.hasAmount || r.suggested ? "Prüfen und buchen" : "Betrag eintragen", done: false };
   }
-  if (!r.hasAmount && r.docType !== "OTHER") return { text: "Betrag eintragen", done: false };
+  if (!r.hasAmount && r.docType !== "OTHER") return { text: r.suggested ? "Angaben prüfen" : "Betrag eintragen", done: false };
   if (r.status === "NEW") return { text: "Prüfen", done: false };
   return { text: r.status === "CHECKED" ? "Freigeben" : "Bezahlen", done: false };
 }

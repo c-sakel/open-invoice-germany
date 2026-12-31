@@ -10,7 +10,7 @@
  * Lieferanten-IBAN: Zahlungsdaten der Datei bzw. bestätigte IBAN der Erfassung von Hand, dazu die Gegenkonten aktiver
  * Zuordnungen früherer Belege desselben Lieferanten (Kontakt); verglichen wird nur der HMAC (`bankIbanHash`), nie die IBAN.
  * Nur bestätigbare Vorschläge: Belegdatum spätestens am Buchungstag des Umsatzes, INCOMING_PAID nur bei Rest ≥ Brutto
- * (Betrag = Brutto, sonst `RECEIPT_AMOUNT_MISMATCH`). Buchhaltung aus -> leere Vorschlagslisten (Ziele wären nicht zuordenbar).
+ * (Betrag = Brutto, sonst `RECEIPT_AMOUNT_MISMATCH`; Beleg in Fremdwährung: höchstens 10 % daneben, Kursdifferenz). Buchhaltung aus -> leere Vorschlagslisten (Ziele wären nicht zuordenbar).
  */
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
@@ -21,7 +21,9 @@ import { bankIbanHash } from "@/domain/bank/suggest";
 import { issueDayOf, suggestIncomingForTransaction, type IncomingCandidate, type IncomingDocType, type IncomingSuggestion } from "@/domain/bank/match-incoming";
 import { ibanOfPayment } from "@/domain/incoming/payment-check";
 import { parseSkontoTerms, type SkontoTerm } from "@/domain/incoming/skonto";
-import { ACTIVE_PAYMENT_WHERE, effectiveHeader, INCOMING_DOC_SELECT, isAccountingEnabled, loadSystemAccounts } from "../incoming/read";
+import { FX_SUGGEST_MAX_BP } from "../constants";
+import { skontoTermsInEur, withinFxTolerance } from "../incoming/fx-amounts";
+import { ACTIVE_PAYMENT_WHERE, effectiveHeader, INCOMING_DOC_SELECT, isAccountingEnabled, loadSystemAccounts, settledCentsOf } from "../incoming/read";
 
 export type DebitSuggestionTarget = "INCOMING_PAYMENT" | "INCOMING_PAID";
 
@@ -32,6 +34,8 @@ export interface DebitSuggestion extends IncomingSuggestion {
   supplierName: string | null;
   /** Offener Rest (gebucht) bzw. Brutto (ungebucht) in Cent. */
   openCents: number;
+  /** Nur bei Belegen in Fremdwährung: Originalbetrag. */
+  original?: { currency: string; grossCents: number };
 }
 
 const BLOCK = 500;
@@ -65,14 +69,14 @@ function skontoTermsOf(paymentJson: string | null): SkontoTerm[] {
   }
 }
 
-async function loadCandidateRows(orgId: string, onlyId?: string): Promise<CandidateRow[]> {
+async function loadCandidateRows(orgId: string, onlyIds?: readonly string[]): Promise<CandidateRow[]> {
   const out: CandidateRow[] = [];
   let cursor: string | undefined;
   for (;;) {
     const rows = await dbInternal.incomingInvoice.findMany({
       where: {
         orgId,
-        ...(onlyId !== undefined ? { AND: [{ id: onlyId }] } : {}),
+        ...(onlyIds !== undefined ? { AND: [{ id: { in: [...onlyIds] } }] } : {}),
         docType: { in: [...BOOKABLE_DOC_TYPES] },
         status: { not: "REJECTED" },
         duplicateOfId: null,
@@ -104,17 +108,17 @@ async function payableByEntry(orgId: string, entryIds: readonly string[], payabl
   return out;
 }
 
-/** Summe der aktiven Zahlungen (Betrag + Skonto) und Anzahl je Beleg. */
+/** Summe der aktiven Zahlungen (Betrag, Skonto, Kursdifferenz) und Anzahl je Beleg. */
 async function settledByInvoice(orgId: string, ids: readonly string[]): Promise<Map<string, { cents: number; count: number }>> {
   const out = new Map<string, { cents: number; count: number }>();
   for (let i = 0; i < ids.length; i += BLOCK) {
     const rows = await dbInternal.incomingPayment.findMany({
       where: { orgId, incomingInvoiceId: { in: ids.slice(i, i + BLOCK) }, ...ACTIVE_PAYMENT_WHERE },
-      select: { incomingInvoiceId: true, amountCents: true, skontoCents: true },
+      select: { incomingInvoiceId: true, amountCents: true, skontoCents: true, fxDifferenceCents: true },
     });
     for (const r of rows) {
       const cur = out.get(r.incomingInvoiceId) ?? { cents: 0, count: 0 };
-      out.set(r.incomingInvoiceId, { cents: cur.cents + r.amountCents + r.skontoCents, count: cur.count + 1 });
+      out.set(r.incomingInvoiceId, { cents: cur.cents + settledCentsOf(r), count: cur.count + 1 });
     }
   }
   return out;
@@ -139,8 +143,8 @@ async function historyHashesBySupplier(orgId: string): Promise<Map<string, Set<s
   return out;
 }
 
-async function loadCandidates(orgId: string, onlyId?: string): Promise<LoadedCandidate[]> {
-  const rows = await loadCandidateRows(orgId, onlyId);
+async function loadCandidates(orgId: string, onlyIds?: readonly string[], assumeManualJson?: string): Promise<LoadedCandidate[]> {
+  const rows = (await loadCandidateRows(orgId, onlyIds)).map((r) => (assumeManualJson !== undefined ? { ...r, manualJson: assumeManualJson } : r));
   const accounts = await loadSystemAccounts(dbInternal, orgId);
   const bookedRows = rows.filter((r) => r.bookedEntryId !== null);
   const payable = await payableByEntry(orgId, bookedRows.map((r) => r.bookedEntryId!), accounts.PAYABLES);
@@ -165,7 +169,7 @@ async function loadCandidates(orgId: string, onlyId?: string): Promise<LoadedCan
       openCents = base - (s?.cents ?? 0);
       target = "INCOMING_PAYMENT";
       hasPayments = (s?.count ?? 0) > 0;
-      if (r.docType !== "CREDIT_NOTE") skontoTerms = skontoTermsOf(r.paymentJson);
+      if (r.docType !== "CREDIT_NOTE") skontoTerms = skontoTermsInEur(skontoTermsOf(r.paymentJson), header.fx);
     }
     if (openCents <= 0) continue;
     out.push({
@@ -180,6 +184,7 @@ async function loadCandidates(orgId: string, onlyId?: string): Promise<LoadedCan
         issueDate: header.issueDate,
         skontoTerms,
         hasPayments,
+        original: header.fx === null ? null : { currency: header.fx.currency, grossCents: header.fx.grossCents },
       },
       target,
       fileIbanHash: bankIbanHash(ibanOfPayment(r.paymentJson, r.manualJson)),
@@ -191,9 +196,11 @@ async function loadCandidates(orgId: string, onlyId?: string): Promise<LoadedCan
 
 /**
  * Vorschläge je Bankumsatz der Firma (höchstens fünf je Umsatz, deterministisch). Fremde oder unbekannte Umsatz-Ids fehlen
- * im Ergebnis; eigene, nicht vorschlagsfähige Umsätze erhalten eine leere Liste. `incomingInvoiceId`: nur dieser Beleg.
+ * im Ergebnis; eigene, nicht vorschlagsfähige Umsätze erhalten eine leere Liste. `incomingInvoiceId`: nur dieser Beleg, mit
+ * `assumeManualJson` so, als wären diese Angaben von Hand schon gespeichert (nur Anzeige).
+ * `chosenTxId`: Umsatz, den der Mensch selbst zu diesem Beleg gebracht hat (Kursdifferenz ohne weiteren Hinweis).
  */
-export async function suggestDebitMatches(orgId: string, txIds: readonly string[], options: { incomingInvoiceId?: string } = {}): Promise<Map<string, DebitSuggestion[]>> {
+export async function suggestDebitMatches(orgId: string, txIds: readonly string[], options: { incomingInvoiceId?: string; chosenTxId?: string; assumeManualJson?: string } = {}): Promise<Map<string, DebitSuggestion[]>> {
   const ids = [...new Set(txIds.filter((id) => typeof id === "string" && id.length > 0 && id.length <= 64))].slice(0, MAX_TX_IDS);
   const result = new Map<string, DebitSuggestion[]>();
   if (ids.length === 0) return result;
@@ -208,7 +215,7 @@ export async function suggestDebitMatches(orgId: string, txIds: readonly string[
   );
   if (suggestable.length === 0 || !(await isAccountingEnabled(dbInternal, orgId))) return result;
 
-  const candidates = await loadCandidates(orgId, options.incomingInvoiceId);
+  const candidates = await loadCandidates(orgId, options.incomingInvoiceId === undefined ? undefined : [options.incomingInvoiceId], options.assumeManualJson);
   if (candidates.length === 0) return result;
   const history = await historyHashesBySupplier(orgId);
   const byId = new Map(candidates.map((c) => [c.candidate.id, c]));
@@ -220,7 +227,7 @@ export async function suggestDebitMatches(orgId: string, txIds: readonly string[
     const bookingDay = berlinDateKey(t.bookingDate);
     // Nur bestätigbare Vorschläge: kein Beleg mit Datum nach dem Buchungstag, sofort bezahlt nur, wenn der Rest das Brutto deckt.
     const usable = candidates.filter(
-      (c) => (issueDayOf(c.candidate) ?? "") <= bookingDay && (c.target !== "INCOMING_PAID" || restCents >= c.candidate.openCents),
+      (c) => (issueDayOf(c.candidate) ?? "") <= bookingDay && (c.target !== "INCOMING_PAID" || restCents >= c.candidate.openCents || (c.candidate.original != null && withinFxTolerance(c.candidate.openCents, restCents, FX_SUGGEST_MAX_BP))),
     );
     const forTx: IncomingCandidate[] = usable.map((c) => {
       const known = ibanHash !== null && (c.fileIbanHash === ibanHash || (c.supplierContactId !== null && (history.get(c.supplierContactId)?.has(ibanHash) ?? false)));
@@ -229,7 +236,7 @@ export async function suggestDebitMatches(orgId: string, txIds: readonly string[
     const suggestions = suggestIncomingForTransaction(
       { bookingDate: t.bookingDate, amountCents: restCents, currency: t.currency, direction, counterpartyName: t.counterpartyName, counterpartyIbanHash: ibanHash, remittance: t.remittance },
       forTx,
-      { ibanHash },
+      { ibanHash, fxChosen: options.chosenTxId === t.id },
     );
     result.set(
       t.id,
@@ -237,8 +244,8 @@ export async function suggestDebitMatches(orgId: string, txIds: readonly string[
         const c = byId.get(s.incomingInvoiceId);
         if (c === undefined) return [];
         // Ohne Betragsgleichheit höchstens den offenen Rest vorschlagen (Rest des Umsatzes kann mehrere Belege decken).
-        const paymentCents = s.skontoCents > 0 ? s.paymentCents : Math.min(s.paymentCents, c.candidate.openCents);
-        return [{ ...s, paymentCents, target: c.target, number: c.candidate.number, supplierName: c.candidate.supplierName, openCents: c.candidate.openCents }];
+        const paymentCents = s.skontoCents > 0 || s.fxDifferenceCents !== undefined ? s.paymentCents : Math.min(s.paymentCents, c.candidate.openCents);
+        return [{ ...s, paymentCents, target: c.target, number: c.candidate.number, supplierName: c.candidate.supplierName, openCents: c.candidate.openCents, ...(c.candidate.original ? { original: c.candidate.original } : {}) }];
       }),
     );
   }
@@ -252,14 +259,50 @@ export interface OpenIncoming {
   currency: string;
   openCents: number;
   target: DebitSuggestionTarget;
+  /** Beleg in Fremdwährung (Beträge hier in Euro). */
+  foreign: boolean;
+}
+
+export interface OpenIncomingRow {
+  id: string;
+  docType: string;
+  number: string | null;
+  supplierName: string | null;
+  issueDate: Date | null;
+  currency: string;
+  openCents: number;
+  /** false = noch nicht gebucht, `openCents` ist dann das Brutto. */
+  booked: boolean;
+  hasPayments: boolean;
+}
+
+/** Alle Belege der Firma mit offenem Rest (gebucht) bzw. noch nicht gebucht; auch ohne eingeschaltete Buchhaltung. */
+export async function listOpenIncoming(orgId: string, onlyId?: string): Promise<OpenIncomingRow[]> {
+  return (await loadCandidates(orgId, onlyId === undefined ? undefined : [onlyId])).map(({ candidate: c, target }) => ({
+    id: c.id,
+    docType: c.docType,
+    number: c.number,
+    supplierName: c.supplierName,
+    issueDate: c.issueDate,
+    currency: c.currency,
+    openCents: c.openCents,
+    booked: target === "INCOMING_PAYMENT",
+    hasPayments: target === "INCOMING_PAYMENT" && c.hasPayments,
+  }));
 }
 
 /** Offener Betrag eines zuordenbaren Belegs der Firma; null, wenn er (noch) nicht zugeordnet werden kann. */
-export async function openIncoming(orgId: string, incomingInvoiceId: string): Promise<OpenIncoming | null> {
-  const c = (await loadCandidates(orgId, incomingInvoiceId))[0];
+export async function openIncoming(orgId: string, incomingInvoiceId: string, assumeManualJson?: string): Promise<OpenIncoming | null> {
+  const c = (await loadCandidates(orgId, [incomingInvoiceId], assumeManualJson))[0];
   if (c === undefined) return null;
-  const { docType, issueDate, currency, openCents } = c.candidate;
-  return { docType, issueDay: issueDate === null ? null : berlinDateKey(issueDate), currency, openCents, target: c.target };
+  const { docType, issueDate, currency, openCents, original } = c.candidate;
+  return { docType, issueDay: issueDate === null ? null : berlinDateKey(issueDate), currency, openCents, target: c.target, foreign: original != null };
+}
+
+/** Offener Betrag offen gebuchter Belege der Firma (höchstens eine Listenseite); bezahlte fehlen im Ergebnis. */
+export async function openBookedCents(orgId: string, incomingInvoiceIds: readonly string[]): Promise<Map<string, number>> {
+  if (incomingInvoiceIds.length === 0) return new Map();
+  return new Map((await loadCandidates(orgId, incomingInvoiceIds)).flatMap((c) => (c.target === "INCOMING_PAYMENT" ? [[c.candidate.id, c.candidate.openCents]] : [])));
 }
 
 export interface AssignableIncomingHit {
@@ -270,6 +313,8 @@ export interface AssignableIncomingHit {
   docType: string;
   /** Offener Rest (gebucht) bzw. Brutto (ungebucht). */
   openCents: number;
+  /** Nur bei Belegen in Fremdwährung: Originalbetrag. */
+  original?: { currency: string; grossCents: number };
 }
 
 const SEARCH_MAX = 20;
@@ -290,7 +335,7 @@ export async function searchAssignableIncoming(orgId: string, rawQuery: string, 
     const hit =
       (c.candidate.number ?? "").toLowerCase().includes(q) || (c.candidate.supplierName ?? "").toLowerCase().includes(q) || (cents !== null && c.candidate.openCents === cents);
     if (!hit) continue;
-    out.push({ incomingInvoiceId: c.candidate.id, target: c.target, number: c.candidate.number, supplierName: c.candidate.supplierName, docType: c.candidate.docType, openCents: c.candidate.openCents });
+    out.push({ incomingInvoiceId: c.candidate.id, target: c.target, number: c.candidate.number, supplierName: c.candidate.supplierName, docType: c.candidate.docType, openCents: c.candidate.openCents, ...(c.candidate.original ? { original: c.candidate.original } : {}) });
     if (out.length >= SEARCH_MAX) break;
   }
   return out;

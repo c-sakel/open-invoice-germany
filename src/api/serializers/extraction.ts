@@ -2,7 +2,7 @@ import "../openapi-zod-init";
 import { z } from "zod";
 import { extractionHintCodeSchema, extractionSuggestionSchema, type ExtractionSuggestion } from "@/schemas/extraction";
 import type { IncomingExtractionRow } from "@/domain/incoming/extract/read";
-import type { MergedSuggestion } from "@/domain/incoming/extract/merge";
+import { EXTRACTION_ORIGINS, type ExtractionOrigin, type MergedSuggestion } from "@/domain/incoming/extract/merge";
 import type { ExtractionStatus } from "@/domain/extraction/status";
 import { maskIban } from "@/lib/iban";
 import { iso } from "./common";
@@ -31,9 +31,9 @@ export function serializeExtractionRow(r: IncomingExtractionRow) {
   };
 }
 
-/** Zusammengefuehrter Vorschlag mit Herkunft je Feld; die IBAN ist maskiert, `ibanUnconfirmed` kennzeichnet KI-IBANs. */
+/** Zusammengefuehrter Vorschlag mit Herkunft je Feld; die IBAN ist maskiert, `ibanUnconfirmed` kennzeichnet IBANs aus KI und Texterkennung. */
 export function serializeMergedSuggestion(m: MergedSuggestion) {
-  const fields: Record<string, { value: unknown; origin: "EINVOICE" | "AI" | "PDF_TEXT"; extractionId: string }> = {};
+  const fields: Record<string, { value: unknown; origin: ExtractionOrigin; extractionId: string }> = {};
   for (const [key, entry] of Object.entries(m.fields)) {
     if (entry === undefined) continue;
     fields[key] = { value: key === "iban" && typeof entry.value === "string" ? maskIban(entry.value) : entry.value, origin: entry.origin, extractionId: entry.extractionId };
@@ -65,7 +65,7 @@ export function serializeExtractionStatus(s: ExtractionStatus) {
 // ── OpenAPI-Schemas ──────────────────────────────────────────────────────────────
 export const extractionRowSchema = z.object({
   id: z.string(),
-  source: z.enum(["EINVOICE", "PDF_TEXT", "AI"]),
+  source: z.enum(EXTRACTION_ORIGINS),
   status: z.enum(["OK", "EMPTY", "IMPLAUSIBLE", "FAILED"]),
   reason: z.string().nullable().describe("Fester Code, z. B. NO_TEXT, NOTHING_FOUND, TIMEOUT"),
   suggestion: extractionSuggestionSchema.nullable().describe("Vorschlag; IBAN maskiert. Nie eine Buchung"),
@@ -79,13 +79,13 @@ export const extractionRowSchema = z.object({
   createdAt: z.string().nullable(),
 });
 
-const originSchema = z.enum(["EINVOICE", "AI", "PDF_TEXT"]);
+const originSchema = z.enum(EXTRACTION_ORIGINS);
 
 export const mergedSuggestionSchema = z.object({
   fields: z.record(z.string(), z.object({ value: z.unknown(), origin: originSchema, extractionId: z.string() })).describe("Wert und Herkunft je Feld; IBAN maskiert"),
   hints: z.array(extractionHintCodeSchema),
   plausible: z.boolean(),
-  ibanUnconfirmed: z.boolean().describe("IBAN stammt aus der KI-Auslesung: gilt als unbestaetigt"),
+  ibanUnconfirmed: z.boolean().describe("IBAN stammt aus der KI-Auslesung oder der Texterkennung: gilt als unbestaetigt"),
 });
 
 export const incomingExtractionsSchema = z.object({ extractions: z.array(extractionRowSchema), merged: mergedSuggestionSchema });

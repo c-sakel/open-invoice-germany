@@ -10,7 +10,7 @@ import { IncomingInvoiceView, IncomingNotices } from "@/components/incoming/Inco
 import { IncomingDocument } from "@/components/incoming/IncomingDocument";
 import { IncomingFacts } from "@/components/incoming/IncomingFacts";
 import { IncomingFold } from "@/components/incoming/IncomingFold";
-import { bookingQueue, incomingNeighbors, nextOpenIncoming, queueNextOpen } from "@/components/incoming/incoming-nav";
+import { bookingQueue, incomingNeighbors, nextOpenIncoming, nextUnrecorded, queueNextOpen } from "@/components/incoming/incoming-nav";
 import { IncomingQueueBar } from "@/components/incoming/IncomingQueueBar";
 import { ValidationResult } from "@/components/incoming/ValidationResult";
 import { RevalidateButton } from "@/components/incoming/RevalidateButton";
@@ -18,31 +18,39 @@ import { AutoRefresh } from "@/components/incoming/AutoRefresh";
 import { IncomingWorkflow } from "@/components/incoming/IncomingWorkflow";
 import { IncomingSupplier } from "@/components/incoming/IncomingSupplier";
 import { IncomingPayment } from "@/components/incoming/IncomingPayment";
+import { IncomingMoneyLinks, IncomingTransferNote, loadMoneyLinks } from "@/components/incoming/IncomingMoneyLinks";
 import { IncomingManualHeader } from "@/components/incoming/IncomingManualHeader";
 import { IncomingBelegPanel } from "@/components/incoming/IncomingBelegPanel";
 import { getIncomingExtractions } from "@/domain/incoming/extract/read";
+import { isBeingRead } from "@/domain/incoming/extract/queue";
 import { getExtractionStatus } from "@/domain/extraction/status";
 import { IncomingBookingPanel } from "@/components/incoming/IncomingBookingPanel";
 import { IncomingAccountingPayments } from "@/components/incoming/IncomingAccountingPayments";
 import { loadIncomingPanelCore, loadReceiptPaymentsCore } from "@/components/incoming/incoming-accounting-core";
+import { taxLinesInEur } from "@/domain/accounting/incoming/fx-amounts";
 import { IncomingLearning } from "@/components/incoming/IncomingLearning";
 import { loadLearningCore } from "@/components/incoming/incoming-learning-core";
 import { IncomingNote } from "@/components/incoming/IncomingNote";
 import { IncomingHistory } from "@/components/incoming/IncomingHistory";
 import { girocodeImages } from "@/components/incoming/girocode-image";
 import { rateBasisPoints } from "@/domain/incoming/extract/from-einvoice";
-import { formatIncomingMoney, formatIsoDay, formatLabel, formatReceivedAt, numberRequiredFor, parseQueuePosition, sizeLabel, statusLabel, validationLabel } from "@/components/incoming/incoming-ui";
+import { extractionHintText, formatIncomingMoney, formatIsoDay, formatLabel, formatReceivedAt, parseQueuePosition, sizeLabel, statusLabel, validationLabel } from "@/components/incoming/incoming-ui";
 import { channelLabel, mailOriginText } from "@/components/mailbox/mailbox-ui";
 import { berlinDateKey } from "@/lib/berlin-time";
+import { BookedNotice } from "@/components/incoming/BookedNotice";
+import { loadBookedNotice } from "@/components/incoming/incoming-book-core";
+import { assumedManual } from "@/components/incoming/assumed-manual";
+import { numberRequired } from "@/domain/incoming/number-rule";
 import { EDITABLE_STATUSES, manualAllowed } from "@/domain/incoming/update";
 
 export const dynamic = "force-dynamic";
 
-export default async function EingangDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ zahlung?: string | string[]; reihe?: string | string[] }> }) {
+export default async function EingangDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ zahlung?: string | string[]; reihe?: string | string[]; gebucht?: string | string[] }> }) {
   const { id } = await params;
-  const { zahlung, reihe } = (await searchParams) ?? {};
+  const { zahlung, reihe, gebucht } = (await searchParams) ?? {};
   // Aus dem Bankabgleich: die Zahlung, zu der dieser Beleg gehoert.
-  const fromBank = typeof zahlung === "string" && zahlung !== "";
+  const fromBank = typeof zahlung === "string" && zahlung !== "" ? zahlung : null;
+  const justBooked = typeof gebucht === "string" && gebucht !== "" ? gebucht : null;
   const queuePos = parseQueuePosition(reihe);
   const org = await getActiveOrg();
   let detail;
@@ -70,15 +78,23 @@ export default async function EingangDetailPage({ params, searchParams }: { para
   const [extractions, aiStatus] = await Promise.all([getIncomingExtractions(org.id, id), getExtractionStatus(org.id)]);
   const runs = extractions.rows.slice(0, 5).map((r) => ({ id: r.id, source: r.source, status: r.status, reason: r.reason, createdAt: r.createdAt.toISOString() }));
   // Kontierung und Buchung nur bei eingeschalteter Buchhaltung.
-  const accounting = await loadIncomingPanelCore(org.id, id);
-  const payments = accounting ? await loadReceiptPaymentsCore(org.id, accounting.view, fromBank ? zahlung : undefined) : null;
+  // Noch nichts gespeichert: Vorschlag und passende Bankzahlung gelten schon fuer die erkannten Angaben.
+  // Fremdwaehrung: Der Kurs gehoert zu gespeicherten Angaben, deshalb gilt hier nichts vorab.
+  const recognized = plain && detail.manual === null ? assumedManual(extractions.merged) : null;
+  const assumed = recognized?.manual.currency === "EUR" ? recognized : null;
+  const assumeManualJson = assumed ? JSON.stringify(assumed.manual) : undefined;
+  const accounting = await loadIncomingPanelCore(org.id, id, assumeManualJson === undefined ? {} : { assumeManualJson });
+  const payments = accounting ? await loadReceiptPaymentsCore(org.id, accounting.view, fromBank ?? undefined, assumeManualJson) : null;
   const learning = accounting ? await loadLearningCore(org.id, id) : null;
+  const moneyLinks = await loadMoneyLinks(org.id, id);
   const isBooked = accounting?.view.booking != null;
   const position = { id: detail.id, receivedAt: new Date(detail.receivedAt ?? 0) };
-  const [neighbors, anyOpen, queue] = await Promise.all([
+  const [neighbors, anyOpen, queue, unrecorded, bookedNotice] = await Promise.all([
     incomingNeighbors(org.id, position),
     accounting ? nextOpenIncoming(org.id, position) : null,
     accounting && queuePos !== null ? bookingQueue(org.id, position, queuePos) : null,
+    accounting ? null : nextUnrecorded(org.id, position),
+    accounting && justBooked ? loadBookedNotice(org.id, justBooked) : null,
   ]);
   // In der Reihe geht es nach dem Buchen dort weiter; am Ende der Reihe bleiben die uebersprungenen Belege erreichbar.
   const nextOpen = (queue && queueNextOpen(queue)) ?? anyOpen;
@@ -98,10 +114,16 @@ export default async function EingangDetailPage({ params, searchParams }: { para
   const receiptTaxes = eTaxes.length > 0 ? eTaxes : (manual?.taxes ?? extractions.merged.fields.taxes?.value ?? []);
   // Fehlen die Angaben noch, sind sie der erste Schritt; sonst stehen sie eingeklappt weiter unten.
   const needsHeader = manualShown && editable && manual === null;
+  // Mit Buchhaltung stehen die Angaben im Buchungsformular: ein Schritt statt zwei. Fehlt nur noch der Kurs, steht er zuerst da.
+  const inForm = accounting !== null && manualShown && editable && !accounting.view.blockers.includes("INCOMING_NOT_BOOKABLE") && accounting.foreign?.current !== null;
   const invalid = detail.validationStatus === "INVALID";
   const suggestion = detail.supplierContact ? null : detail.suggestions[0];
 
-  const header = manualShown ? (
+  // Frisch angenommen: kurz auf das Auslesen warten, statt eine leere Maske zu zeigen, die sich gleich von selbst fuellt.
+  const reading = needsHeader && plain && isBeingRead(detail.receivedAt ? new Date(detail.receivedAt) : null, runs.length);
+  const photoUnread = needsHeader && extractions.rows[0]?.hints.includes("OCR_UNAVAILABLE");
+
+  const header = manualShown && !inForm ? (
     <IncomingManualHeader
       key={`${JSON.stringify(manual)}|${runs[0]?.id ?? ""}`}
       id={detail.id}
@@ -110,11 +132,13 @@ export default async function EingangDetailPage({ params, searchParams }: { para
       docType={detail.view.docType}
       merged={extractions.merged}
       prefill={plain}
+      nextHref={manual === null && unrecorded ? `/eingang/${unrecorded}` : null}
     />
   ) : null;
 
   return (
     <div className="space-y-6">
+      {justBooked && accounting ? <BookedNotice key={justBooked} id={justBooked} booked={bookedNotice} /> : null}
       {queue ? <IncomingQueueBar queue={queue} booked={isBooked} /> : null}
       <div className="space-y-2">
         <DetailNav
@@ -133,7 +157,7 @@ export default async function EingangDetailPage({ params, searchParams }: { para
           }
         />
       </div>
-      <AutoRefresh active={detail.validationStatus === "PENDING"} />
+      <AutoRefresh active={detail.validationStatus === "PENDING" || reading} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="min-w-0 lg:sticky lg:top-4 lg:h-[calc(100dvh-2rem)]">
@@ -147,18 +171,18 @@ export default async function EingangDetailPage({ params, searchParams }: { para
         </div>
 
         <div className="min-w-0 space-y-4 [&>section]:rounded-[var(--radius-card)] [&>section]:bg-sheet">
-          <IncomingFacts
+          {inForm ? null : <IncomingFacts
             facts={{
               supplier,
               number: detail.number ?? manual?.number ?? null,
-              numberRequired: numberRequiredFor(detail.view.docType),
+              numberRequired: numberRequired(detail.view.docType, grossCents, detail.currency ?? manual?.currency ?? null),
               issueDay: issueDay ? formatIsoDay(issueDay) : null,
               dueDay: dueDay ? formatIsoDay(dueDay) : null,
               gross: grossCents === null ? null : formatIncomingMoney(grossCents, detail.currency ?? manual?.currency ?? null),
               status: `${statusLabel(detail.status)}${isBooked ? ", gebucht" : ""}`,
               manual: manualShown && manual !== null,
             }}
-          />
+          />}
 
           {/* Was geprueft werden muss, bleibt immer sichtbar und steht nie in einem eingeklappten Block. */}
           {detail.duplicateOfId ? (
@@ -183,10 +207,20 @@ export default async function EingangDetailPage({ params, searchParams }: { para
           ) : null}
           <IncomingNotices view={detail.view} />
 
-          {needsHeader ? header : null}
+          {reading ? (
+            <p role="status" className="rounded-md border border-rule bg-sheet px-3 py-2 text-sm text-ink-soft">
+              Der Beleg wird gerade gelesen. Die Angaben erscheinen gleich hier.
+            </p>
+          ) : null}
+          {photoUnread ? (
+            <p role="note" className="text-sm text-ink-muted">
+              {extractionHintText("OCR_UNAVAILABLE")}
+            </p>
+          ) : null}
+          {needsHeader && !reading ? header : null}
           {accounting ? (
             <>
-              <IncomingBookingPanel key={detail.id} id={detail.id} dto={accounting} taxes={receiptTaxes} eInvoice={eTaxes.length > 0} nextOpen={nextOpen} payments={payments} fromBank={fromBank} />
+              <IncomingBookingPanel key={`${detail.id}|${runs[0]?.id ?? ""}`} id={detail.id} dto={accounting} header={inForm ? { manual, merged: extractions.merged, prefill: plain } : null} taxes={taxLinesInEur(receiptTaxes, accounting.view.fx ?? null)} eInvoice={eTaxes.length > 0} nextOpen={nextOpen} payments={payments} fromBank={fromBank} />
               <IncomingAccountingPayments key={`z-${accounting.view.booking?.entryId ?? "ungebucht"}`} id={detail.id} dto={accounting} />
             </>
           ) : null}
@@ -198,7 +232,9 @@ export default async function EingangDetailPage({ params, searchParams }: { para
             today={berlinDateKey(new Date())}
             secondary={needsHeader || accounting !== null}
           />
+          <IncomingTransferNote links={moneyLinks} />
           <IncomingPayment payment={detail.payment} images={images} skonto={detail.skonto} ibanWarning={detail.ibanWarning} />
+          <IncomingMoneyLinks id={detail.id} links={moneyLinks} recurring={supplier !== null && grossCents !== null && grossCents > 0 && !["CREDIT_NOTE", "OTHER"].includes(detail.view.docType) && detail.status !== "REJECTED"} />
 
           <div className="space-y-2">
             {isBooked ? (

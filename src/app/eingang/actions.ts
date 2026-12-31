@@ -12,7 +12,7 @@ import { isSameOriginHeaders } from "@/lib/http/same-origin";
 import { RateLimitError } from "@/lib/rate-limit";
 import { describeError } from "@/lib/safe-error";
 import { ArchiveTamperedError, NotFoundError } from "@/domain/errors";
-import { INCOMING_BOOKED_TEXT, IncomingBusyError, IncomingWorkflowError, type IncomingWorkflowCode } from "@/domain/incoming/errors";
+import { IncomingBusyError, IncomingWorkflowError } from "@/domain/incoming/errors";
 import { changeIncomingStatus } from "@/domain/incoming/status";
 import { updateIncomingInvoice } from "@/domain/incoming/update";
 import { createContactFromIncoming } from "@/domain/incoming/supplier";
@@ -21,8 +21,10 @@ import { extractInputSchema } from "@/schemas/extraction";
 import { extractIncoming } from "@/domain/incoming/extract/run";
 import { ExtractionError } from "@/domain/incoming/errors";
 import { extractionErrorText } from "@/components/extraction/extraction-ui";
+import { extractionHintText } from "@/components/incoming/incoming-ui";
 import { requestIncomingValidation } from "@/domain/incoming/validate";
 import { firstError } from "@/lib/forms/issue-text";
+import { WORKFLOW_TEXT } from "@/components/incoming/workflow-text";
 
 export type RevalidateIncomingResult =
   | { ok: true; data: { result: string; validationId: string | null } }
@@ -58,24 +60,6 @@ export type IncomingContactResult =
   | { ok: false; error: string; missing?: string[]; prefill?: Record<string, string> };
 
 const NOT_FOUND = "Beleg nicht gefunden.";
-
-const WORKFLOW_TEXT: Record<IncomingWorkflowCode, string> = {
-  INVALID_TRANSITION: "Diese Aktion ist im aktuellen Status nicht möglich.",
-  REASON_REQUIRED: "Bitte einen Grund angeben (3 bis 500 Zeichen).",
-  PAID_DATE_INVALID: "Das Zahldatum ist ungültig oder liegt in der Zukunft.",
-  NOTE_TOO_LONG: "Der Vermerk ist zu lang (höchstens 500 Zeichen).",
-  STATUS_CONFLICT: "Die Rechnung wurde zwischenzeitlich geändert. Bitte die Seite neu laden.",
-  STATUS_LOCKED: "Das ist in diesem Status gesperrt. Zuerst zurücksetzen.",
-  MANUAL_NOT_ALLOWED: "Die Datei enthält bereits Kopfdaten; sie können nicht von Hand erfasst werden.",
-  CONTACT_NOT_FOUND: "Kontakt nicht gefunden.",
-  ALREADY_ASSIGNED: "Die Rechnung ist bereits einem Kontakt zugeordnet.",
-  CONTACT_INCOMPLETE: "Für den Kontakt fehlen Angaben.",
-  DOC_TYPE_FROM_FILE: "Bei einer E-Rechnung folgt der Belegtyp aus der Datei.",
-  NUMBER_REQUIRED: "Für diesen Belegtyp ist die Belegnummer Pflicht.",
-  MANUAL_SUM_MISMATCH: "Netto, Steuer und Brutto gehen nicht auf.",
-  EXTRACTION_NOT_FOUND: "Das Ausleseergebnis gehört nicht zu dieser Rechnung.",
-  INCOMING_BOOKED: INCOMING_BOOKED_TEXT,
-};
 
 async function guard(): Promise<{ orgId: string; actor: string }> {
   const h = await headers();
@@ -143,10 +127,10 @@ export async function setIncomingDocTypeAction(id: unknown, docType: unknown): P
 }
 
 export type ExtractIncomingResult =
-  | { ok: true; data: { status: "OK" | "EMPTY" | "IMPLAUSIBLE" | "FAILED"; reason: string | null } }
+  | { ok: true; data: { status: "OK" | "EMPTY" | "IMPLAUSIBLE" | "FAILED"; /** Fertiger Satz bei FAILED und EMPTY. */ message: string | null } }
   | { ok: false; error: string };
 
-/** Auslesen anstoßen: LOCAL liest den PDF-Text, AI nutzt den eingerichteten Auslesedienst. Das Ergebnis ist nur ein Vorschlag. */
+/** Auslesen anstoßen: LOCAL liest PDF-Text oder Foto auf diesem Server, AI nutzt den eingerichteten Auslesedienst. Das Ergebnis ist nur ein Vorschlag. */
 export async function extractIncomingAction(id: unknown, input: unknown): Promise<ExtractIncomingResult> {
   try {
     const parsedId = idSchema.parse(id);
@@ -154,7 +138,9 @@ export async function extractIncomingAction(id: unknown, input: unknown): Promis
     const { orgId, actor } = await guard();
     const r = await extractIncoming(orgId, parsedId, { mode: parsed.mode, trigger: "MANUAL", actor });
     refresh(parsedId);
-    return { ok: true, data: { status: r.status, reason: r.reason } };
+    const message =
+      r.status === "FAILED" ? extractionErrorText(r.reason, r.source) : r.status === "EMPTY" ? (r.hints.includes("OCR_UNAVAILABLE") ? extractionHintText("OCR_UNAVAILABLE") : "Es wurden keine Angaben gefunden.") : null;
+    return { ok: true, data: { status: r.status, message } };
   } catch (e) {
     if (e instanceof ExtractionError) return { ok: false, error: extractionErrorText(e.code) };
     if (e instanceof RateLimitError) return { ok: false, error: "Zu viele Anfragen — bitte kurz warten." };

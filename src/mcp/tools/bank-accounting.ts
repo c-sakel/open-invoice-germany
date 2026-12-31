@@ -73,7 +73,7 @@ export function registerBankAccountingTools(server: McpServer, ctx: McpToolsCont
     "assign_bank_transaction",
     ...def(
       "Bankumsatz zuordnen",
-      "Ordnet einen Umsatz zu (assignments 1 bis 20): target INCOMING_PAYMENT oder INCOMING_PAID (incomingInvoiceId, amountCents, bei INCOMING_PAYMENT optional skontoCents), CATEGORY (categoryKey, amountCents, optional taxCode, counterpartTransactionId) oder CASH (cashBookId, amountCents). expectedAllocatedCents ist Pflicht (Schutz vor parallelen Änderungen). idempotencyKey (8 bis 100 Zeichen) macht den Aufruf wiederholbar: gleiche Daten liefern das bisherige Ergebnis (replayed). Autobuchung und IBAN-Zuordnung gibt es nur in der Oberfläche.",
+      "Ordnet einen Umsatz zu (assignments 1 bis 20): target INCOMING_PAYMENT oder INCOMING_PAID (incomingInvoiceId, amountCents, bei INCOMING_PAYMENT optional skontoCents; bei einem Beleg in Fremdwährung fxSettled true, wenn er damit vollständig bezahlt ist: der Unterschied zum Euro-Betrag wird als Kursdifferenz gebucht), CATEGORY (categoryKey, amountCents, optional taxCode, counterpartTransactionId) oder CASH (cashBookId, amountCents). expectedAllocatedCents ist Pflicht (Schutz vor parallelen Änderungen). idempotencyKey (8 bis 100 Zeichen) macht den Aufruf wiederholbar: gleiche Daten liefern das bisherige Ergebnis (replayed). Autobuchung und IBAN-Zuordnung gibt es nur in der Oberfläche.",
       { ...txShape, ...bankAssignSchema.shape },
       (orgId, { transactionId, ...body }) => assignTransaction(orgId, transactionId, body, body.idempotencyKey, MCP_ACTOR, "mcp"),
     ),

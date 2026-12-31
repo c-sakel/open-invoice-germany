@@ -20,8 +20,18 @@ const TEXT: Record<ExtractionErrorCode, string> = {
   TOO_LARGE: "Der Beleg ist für die Auslesung zu groß.",
 };
 
-export function extractionErrorText(code: string | null): string {
+/** Gründe der Texterkennung auf dem eigenen Server; TIMEOUT und TOO_LARGE teilen sich beide Wege. */
+const OCR_TEXT: Record<string, string> = {
+  BROKEN: "Das Bild lässt sich nicht lesen. Bitte die Angaben eintippen oder den Beleg neu fotografieren.",
+  TOO_LARGE: "Das Bild ist zu groß zum Lesen. Bitte kleiner aufnehmen oder die Angaben eintippen.",
+  TIMEOUT: "Das Lesen hat zu lange gedauert. Bitte später erneut versuchen oder die Angaben eintippen.",
+  MEMORY: "Das Bild braucht zum Lesen zu viel Speicher. Bitte die Angaben eintippen.",
+  OCR_FAILED: "Der Text im Foto ließ sich nicht lesen. Bitte die Angaben eintippen.",
+};
+
+export function extractionErrorText(code: string | null, source?: string): string {
   if (code === null) return GENERIC_EXTRACTION_ERROR;
+  if (source === "OCR" && OCR_TEXT[code]) return OCR_TEXT[code];
   return (TEXT as Record<string, string | undefined>)[code] ?? GENERIC_EXTRACTION_ERROR;
 }
 

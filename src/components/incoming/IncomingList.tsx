@@ -1,8 +1,13 @@
 import Link from "next/link";
 import type { serializeIncomingHeader } from "@/api/serializers/incoming";
 import { buttonClass } from "@/components/ui/Button";
+import { ListSelectionProvider, SelectionCheckbox } from "@/components/list/ListSelection";
 import { listHref } from "@/lib/list-query";
 import { LIST_SEARCH_MAX } from "@/schemas/list-search";
+import { IncomingBulkBar, type BulkOptions } from "./IncomingBulkBar";
+import { RowPaid } from "./IncomingPaidForm";
+import type { CategorySuggestions, ListRowExtras } from "./incoming-list-core";
+import { RowCategorySuggestion, SuggestedChip } from "./RowCategory";
 import {
   INCOMING_TABS,
   TAB_LABELS,
@@ -24,7 +29,7 @@ import {
 } from "./incoming-ui";
 
 /** Zeile der Liste: Kopfdaten plus Belegtyp, Buchungsstand und ob der Beleg in die Buchhaltung gehoert. */
-export type IncomingRowView = ReturnType<typeof serializeIncomingHeader> & { docType?: string; booked?: boolean; accounting?: "ON" | "OFF" };
+export type IncomingRowView = ReturnType<typeof serializeIncomingHeader> & { docType?: string; booked?: boolean; accounting?: "ON" | "OFF"; extras?: ListRowExtras };
 
 interface Props {
   rows: IncomingRowView[];
@@ -46,6 +51,10 @@ interface Props {
   q?: string;
   /** Nur Belege dieses Lieferanten (Kontakt). */
   contact?: { id: string; name: string } | null;
+  /** Auswahllisten fuer Mehrfachauswahl und „Als bezahlt“; ohne sie gibt es beides nicht. */
+  bulk?: BulkOptions;
+  /** Kategorievorschlaege, die nach der Liste ankommen. */
+  suggestions?: Promise<CategorySuggestions>;
 }
 
 interface Filters {
@@ -75,8 +84,11 @@ export function supplierOf(r: IncomingRowView, contactNames: Record<string, stri
   return { name: c ?? null, manual: false };
 }
 
+/** Nichts mehr zu tun: gebucht und bezahlt bzw. als bezahlt vermerkt. */
+const paidUp = (r: IncomingRowView): boolean => (r.booked ? (r.extras?.openCents ?? null) === null : r.accounting !== "ON" && r.status === "PAID");
+
 /** Liste der Belege mit Reitern nach Bearbeitungsstatus und Filter nach Prüfstatus. Texte aus Dateien erscheinen nur als Text. */
-export function IncomingList({ rows, tab, counts, validationCounts, pruefung, belegtyp = null, page, pageCount, today, contactNames, q = "", contact = null }: Props) {
+export function IncomingList({ rows, tab, counts, validationCounts, pruefung, belegtyp = null, page, pageCount, today, contactNames, q = "", contact = null, bulk, suggestions }: Props) {
   const filters: Filters = { tab, pruefung, belegtyp, q, contactId: contact?.id };
   const filtered = q !== "" || contact !== null || pruefung !== null || belegtyp !== null;
   return (
@@ -155,69 +167,90 @@ export function IncomingList({ rows, tab, counts, validationCounts, pruefung, be
       {rows.length === 0 ? (
         <p className="rounded-md border border-rule bg-paper px-3 py-6 text-center text-sm text-ink-muted">Keine Belege in dieser Ansicht.</p>
       ) : (
-        <ul className="space-y-2">
-          {rows.map((r) => {
-            const supplier = supplierOf(r, contactNames);
-            const overdue = isOverdue(r.status, r.dueAt, today);
-            const amount = r.payableCents ?? r.grossCents ?? r.manual?.grossCents ?? null;
-            const number = r.number ?? r.manual?.number ?? null;
-            const docType = r.docType ?? "INVOICE";
-            const step = nextStep({
-              status: r.status,
-              docType,
-              validationStatus: r.validationStatus,
-              duplicate: r.duplicateOfId !== null,
-              hasAmount: amount !== null,
-              accounting: r.accounting ?? "OFF",
-              booked: r.booked ?? false,
-            });
-            const name = supplier.name ?? "Lieferant unbekannt";
-            return (
-              <li key={r.id} className="rounded-[var(--radius-card)] border border-rule bg-sheet p-3 text-sm sm:p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <Link href={`/eingang/${r.id}`} className="font-medium text-ink underline [overflow-wrap:anywhere]">
-                      {name}
-                    </Link>
-                    {supplier.manual ? <span className="ml-2 text-xs text-ink-muted">(von Hand)</span> : null}
-                    {/* Ohne Nummer hilft der Dateiname beim Wiedererkennen. */}
-                    <p className="text-ink-soft [overflow-wrap:anywhere]">{number !== null ? `Nummer: ${number}` : r.originalFileName}</p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="font-medium whitespace-nowrap text-ink tabular-nums">{amount === null ? "Betrag fehlt" : formatIncomingMoney(amount, r.currency ?? r.manual?.currency ?? null)}</p>
-                    {r.dueAt ? (
-                      <p className="text-ink-muted">
-                        fällig {formatIsoDay(r.dueAt)}
-                        {overdue ? <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-xs font-medium text-red-900">überfällig</span> : null}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
-                <div className="mt-2 flex items-end justify-between gap-3">
-                  <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
-                    <span className="font-medium text-ink-soft">{statusLabel(r.status)}</span>
-                    <span>{docTypeText(docType)}</span>
-                    <span>Eingang {formatReceivedAt(r.receivedAt)}</span>
-                    <span className="hidden min-w-0 max-w-full [overflow-wrap:anywhere] sm:inline">{formatLabel(r)}</span>
-                    <span className="hidden sm:inline">Prüfung: {validationLabel(r.validationStatus)}</span>
-                    {r.duplicateOfId ? (
-                      <Link href={`/eingang/${r.duplicateOfId}`} className="text-seal underline">
-                        Mögliche Dublette
+        <ListSelectionProvider selectableIds={bulk ? rows.filter((r) => r.status !== "REJECTED" && !paidUp(r)).map((r) => r.id) : []}>
+          <ul className="space-y-2">
+            {rows.map((r) => {
+              const supplier = supplierOf(r, contactNames);
+              const overdue = isOverdue(r.status, r.dueAt, today);
+              const guess = r.extras?.suggested ?? null;
+              const savedAmount = r.payableCents ?? r.grossCents ?? r.manual?.grossCents ?? null;
+              const amount = savedAmount ?? guess?.grossCents ?? null;
+              const number = r.number ?? r.manual?.number ?? guess?.number ?? null;
+              const openCents = r.extras?.openCents ?? null;
+              const docType = r.docType ?? "INVOICE";
+              const step = nextStep({
+                status: r.status,
+                docType,
+                validationStatus: r.validationStatus,
+                duplicate: r.duplicateOfId !== null,
+                hasAmount: savedAmount !== null,
+                suggested: guess?.grossCents != null,
+                accounting: r.accounting ?? "OFF",
+                booked: r.booked ?? false,
+              });
+              const name = supplier.name ?? guess?.supplierName ?? "Lieferant unbekannt";
+              // Bezahlen direkt an der Zeile: gebucht und offen oder, ohne Buchhaltung, noch nicht vermerkt.
+              const payable = bulk !== undefined && (r.accounting === "ON" ? openCents !== null : r.status !== "PAID" && r.status !== "REJECTED" && savedAmount !== null);
+              return (
+                <li key={r.id} className="rounded-[var(--radius-card)] border border-rule bg-sheet p-3 text-sm sm:p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <label className="mr-2 inline-flex cursor-pointer p-1 align-middle empty:hidden">
+                        <SelectionCheckbox id={r.id} label={`${name} auswählen`} />
+                      </label>
+                      <Link href={`/eingang/${r.id}`} className="font-medium text-ink underline [overflow-wrap:anywhere]">
+                        {name}
                       </Link>
-                    ) : null}
+                      {supplier.manual ? <span className="ml-2 text-xs text-ink-muted">(von Hand)</span> : guess ? <SuggestedChip /> : null}
+                      {/* Ohne Nummer hilft der Dateiname beim Wiedererkennen. */}
+                      <p className="text-ink-soft [overflow-wrap:anywhere]">{number !== null ? `Nummer: ${number}` : r.originalFileName}</p>
+                      {r.extras?.category ? (
+                        <p className="text-ink-soft [overflow-wrap:anywhere]">{r.extras.category}</p>
+                      ) : suggestions && !step.done ? (
+                        <RowCategorySuggestion id={r.id} suggestions={suggestions} />
+                      ) : null}
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="font-medium whitespace-nowrap text-ink tabular-nums">{amount === null ? "Betrag fehlt" : formatIncomingMoney(amount, r.currency ?? r.manual?.currency ?? guess?.currency ?? null)}</p>
+                      {openCents !== null ? <p className="whitespace-nowrap text-ink-muted tabular-nums">offen {formatIncomingMoney(openCents, "EUR")}</p> : null}
+                      {r.dueAt ? (
+                        <p className="text-ink-muted">
+                          fällig {formatIsoDay(r.dueAt)}
+                          {overdue ? <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-xs font-medium text-red-900">überfällig</span> : null}
+                        </p>
+                      ) : null}
+                    </div>
                   </div>
-                  {step.done ? (
-                    <span className="shrink-0 text-ink-muted">{step.text}</span>
-                  ) : (
-                    <Link href={`/eingang/${r.id}`} aria-label={`${step.text}: ${name}`} className={`${buttonClass("secondary")} min-h-11 shrink-0 sm:min-h-0`}>
-                      {step.text}
-                    </Link>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                  <div className="mt-2 flex items-end justify-between gap-3">
+                    <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
+                      <span className="font-medium text-ink-soft">{statusLabel(r.status)}</span>
+                      <span>{docTypeText(docType)}</span>
+                      <span>Eingang {formatReceivedAt(r.receivedAt)}</span>
+                      <span className="hidden min-w-0 max-w-full [overflow-wrap:anywhere] sm:inline">{formatLabel(r)}</span>
+                      <span className="hidden sm:inline">Prüfung: {validationLabel(r.validationStatus)}</span>
+                      {r.duplicateOfId ? (
+                        <Link href={`/eingang/${r.duplicateOfId}`} className="text-seal underline">
+                          Mögliche Dublette
+                        </Link>
+                      ) : null}
+                    </div>
+                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                      {payable && bulk ? <RowPaid id={r.id} label={name} today={today} accounts={r.accounting === "ON" ? bulk.moneyAccounts : []} lastAccount={bulk.lastAccount} /> : null}
+                      {step.done ? (
+                        <span className="shrink-0 text-ink-muted">{r.booked && r.extras && openCents === null ? "Gebucht und bezahlt" : step.text}</span>
+                      ) : (
+                        <Link href={`/eingang/${r.id}`} aria-label={`${step.text}: ${name}`} className={`${buttonClass("secondary")} min-h-11 shrink-0 sm:min-h-0`}>
+                          {step.text}
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {bulk ? <IncomingBulkBar options={bulk} /> : null}
+        </ListSelectionProvider>
       )}
 
       {pageCount > 1 && (

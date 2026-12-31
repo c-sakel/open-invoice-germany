@@ -101,6 +101,11 @@ jobs:
             'find /app \( -path /app/node_modules -o -path /app/public/icons \) -prune -o -type f \( -name "*.md" -o -name "*.png" -o -name "*.test.*" -o -name "*.tsx" -o -name ".env*" -o -name "*.db" -o -path "/app/docs/*" -o -path "/app/test/*" -o -path "/app/src/*.ts" \) -print')
           if [ -n "$stray" ]; then echo "Unerwartete Dateien im Image:"; echo "$stray"; exit 1; fi
           docker image inspect oig:ci --format 'Groesse: {{.Size}} Bytes'
+      - name: Texterkennung im Image (Nutzer node, ohne Netz)
+        run: |
+          set -eu
+          text=$(docker run --rm -i --network none --user 1000:1000 --entrypoint /usr/bin/tesseract oig:ci stdin stdout -l deu+eng --psm 6 < test/fixtures/ocr/kassenbon-schraeg.jpg)
+          echo "$text" | grep -q "SUMME" && echo "$text" | grep -q "8,40"
       - name: Pruefer fuer Eingangsrechnungen im Image (Nutzer node, Image-Laufzeit)
         run: |
           set -eu

@@ -74,7 +74,7 @@ describe("Belegtyp aendern", () => {
 });
 
 describe("Kopfdaten von Hand", () => {
-  it("Quittung ohne Nummer ok, Rechnung und Gutschrift ohne Nummer NUMBER_REQUIRED", async () => {
+  it("Quittung ohne Nummer ok, Rechnung ueber 250 EUR und Gutschrift ohne Nummer NUMBER_REQUIRED", async () => {
     const q = await rcv(orgA, "RECEIPT");
     expect(await code(updateIncomingInvoice(orgA, q, { manual: manual() }, actor, NOW))).toBe("OK");
     const eigen = await rcv(orgA, "OWN_RECEIPT");
@@ -82,15 +82,18 @@ describe("Kopfdaten von Hand", () => {
     const sonst = await rcv(orgA, "OTHER");
     expect(await code(updateIncomingInvoice(orgA, sonst, { manual: manual() }, actor, NOW))).toBe("OK");
     const inv = await rcv(orgA, "INVOICE");
-    expect(await code(updateIncomingInvoice(orgA, inv, { manual: manual() }, actor, NOW))).toBe("NUMBER_REQUIRED");
+    expect(await code(updateIncomingInvoice(orgA, inv, { manual: manual({ grossCents: 25001 }) }, actor, NOW))).toBe("NUMBER_REQUIRED");
     expect(await code(updateIncomingInvoice(orgA, inv, { manual: manual({ number: "R-1" }) }, actor, NOW))).toBe("OK");
+    // Kleinbetragsrechnung (§ 33 UStDV): bis einschliesslich 250 EUR, in fremder Waehrung nicht
+    expect(await code(updateIncomingInvoice(orgA, inv, { manual: manual({ grossCents: 100, currency: "USD" }) }, actor, NOW))).toBe("NUMBER_REQUIRED");
+    expect(await code(updateIncomingInvoice(orgA, inv, { manual: manual({ grossCents: 25000 }) }, actor, NOW))).toBe("OK");
     const gu = await rcv(orgA, "CREDIT_NOTE");
     expect(await code(updateIncomingInvoice(orgA, gu, { manual: manual() }, actor, NOW))).toBe("NUMBER_REQUIRED");
   });
 
   it("Typwechsel auf Rechnung mit vorhandenen Kopfdaten ohne Nummer wird abgelehnt", async () => {
     const id = await rcv(orgA, "RECEIPT");
-    await updateIncomingInvoice(orgA, id, { manual: manual() }, actor, NOW);
+    await updateIncomingInvoice(orgA, id, { manual: manual({ grossCents: 25001 }) }, actor, NOW);
     expect(await code(updateIncomingInvoice(orgA, id, { docType: "INVOICE" }, actor, NOW))).toBe("NUMBER_REQUIRED");
   });
 

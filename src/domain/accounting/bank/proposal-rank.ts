@@ -2,7 +2,7 @@
  * Der eine Vorschlag je Bankumsatz (rein, ohne Datenbank): Kundenrechnung, Eingangsbeleg, Buchungsregel oder gelernte
  * Kategorie. `SURE` darf gesammelt uebernommen werden, `CHECK` nur einzeln nach Ansicht.
  *
- * Reihenfolge: sichere Kundenrechnung, Eingangsbeleg mit passendem Betrag (auch mit Skonto) oder passender Nummer,
+ * Reihenfolge: sichere Kundenrechnung, Eingangsbeleg mit passendem Betrag (auch mit Skonto oder Kursdifferenz) oder passender Nummer,
  * uebrige Kundenrechnung, Regel, gelernte Kategorie. Belege, bei denen nur Name oder Konto passt, sind kein Vorschlag.
  * SURE nur ohne Widerspruch:
  * - Rechnung: genau ein sicherer Treffer ohne Skonto und kein Eingangsbeleg mit gleichem Betrag.
@@ -37,7 +37,7 @@ export interface RankInput {
 }
 
 export const BACKING: ReadonlySet<IncomingReason> = new Set(["NUMBER", "IBAN", "NAME"]);
-const AMOUNT_REASONS: ReadonlySet<SuggestionReason | IncomingReason> = new Set(["AMOUNT", "SKONTO", "SPLIT"]);
+const AMOUNT_REASONS: ReadonlySet<SuggestionReason | IncomingReason> = new Set(["AMOUNT", "SKONTO", "FX", "SPLIT"]);
 
 const claimKey = (transactionId: string, incomingInvoiceId: string): string => `${transactionId}:${incomingInvoiceId}`;
 

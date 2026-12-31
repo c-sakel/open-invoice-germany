@@ -2,7 +2,7 @@
  * Offene-Weiterleitung-Schutz (Phase 17d): nur relative Pfade der eigenen Instanz.
  * Erlaubt "/…"; nie "//…", "/\\…", absolute URLs, Steuerzeichen.
  */
-export function safeRedirectPath(from: string | null | undefined, fallback: string = "/rechnungen"): string {
+export function safeRedirectPath(from: string | null | undefined, fallback: string = "/"): string {
   if (typeof from !== "string" || from.length === 0) return fallback;
   if (!from.startsWith("/")) return fallback;
   if (from.startsWith("//") || from.startsWith("/\\")) return fallback;

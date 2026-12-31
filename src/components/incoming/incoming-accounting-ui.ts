@@ -209,10 +209,12 @@ export interface PaymentFormState {
   paidAt: string;
   moneyAccountNumber: string;
   note: string;
+  /** Beleg in Fremdwaehrung: Mit dieser Zahlung ist er bezahlt, der Unterschied ist Kursdifferenz. */
+  fxSettled?: boolean;
 }
 
 export type BuiltPayment =
-  | { ok: true; input: { amountCents: number; skontoCents: number; paidAt: string; moneyAccountNumber: number; note?: string } }
+  | { ok: true; input: { amountCents: number; skontoCents: number; paidAt: string; moneyAccountNumber: number; fxSettled?: true; note?: string } }
   | { ok: false; error: string };
 
 export function buildPaymentInput(f: PaymentFormState): BuiltPayment {
@@ -225,7 +227,7 @@ export function buildPaymentInput(f: PaymentFormState): BuiltPayment {
   const account = Number(f.moneyAccountNumber);
   if (!Number.isInteger(account) || account < 1) return { ok: false, error: "Bitte das Geldkonto wählen." };
   const note = f.note.trim();
-  return { ok: true, input: { amountCents: amount, skontoCents: skonto, paidAt: f.paidAt, moneyAccountNumber: account, ...(note !== "" ? { note } : {}) } };
+  return { ok: true, input: { amountCents: amount, skontoCents: skonto, paidAt: f.paidAt, moneyAccountNumber: account, ...(f.fxSettled ? { fxSettled: true as const } : {}), ...(note !== "" ? { note } : {}) } };
 }
 
 /** Anzeigenamen der Steuerschlüssel: eine Quelle (accounting-ui), hier nur der Zugriff per freiem Text. */

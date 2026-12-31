@@ -8,6 +8,8 @@ import { providerPayoutHint, type Suggestion } from "@/domain/bank/match";
 import type { ReturnSuggestion } from "@/domain/bank/return";
 import { formatCents, parseDecimalInput } from "@/lib/money";
 import type { BankProposal, ProposalNote } from "@/domain/accounting/bank/proposal";
+import { FX_DIFFERENCE_MAX_BP } from "@/domain/accounting/constants";
+import { withinFxTolerance } from "@/domain/accounting/incoming/fx-amounts";
 import { taxPlainLabel } from "@/components/incoming/incoming-booking-ui";
 import type { BankAssignmentLineInput } from "@/schemas/bank-accounting";
 
@@ -58,6 +60,9 @@ export interface DebitSuggestionView {
   paymentCents: number;
   skontoCents: number;
   openCents: number;
+  /** Nur Beleg in Fremdwaehrung: Unterschied der Zahlung zum offenen Betrag und Originalbetrag. */
+  fxDifferenceCents?: number;
+  original?: { currency: string; grossCents: number };
   reasons: string[];
 }
 
@@ -195,6 +200,7 @@ export const INCOMING_REASON_LABELS: Record<string, string> = {
   IBAN: "Bekanntes Konto des Lieferanten",
   AMOUNT: "Betrag passt",
   SKONTO: "Betrag passt mit Skonto",
+  FX: "Betrag passt bis auf die Kursdifferenz",
   NAME: "Name passt",
   DATE_FAR: "Belegdatum weit entfernt",
 };
@@ -254,10 +260,21 @@ export interface AssignLineDraft {
   incomingInvoiceId?: string;
   receiptTarget?: "INCOMING_PAYMENT" | "INCOMING_PAID";
   skontoInput?: string;
+  /** Beleg in Fremdwaehrung: offener Euro-Betrag; weicht die Zahlung ab, ist der Unterschied auf Wunsch Kursdifferenz. */
+  fxOpenCents?: number;
+  fxSettled?: boolean;
   categoryKey?: string;
   taxCode?: string;
   counterpartTransactionId?: string;
   cashBookId?: string;
+}
+
+/** Kursdifferenz einer Belegzeile (offen minus Zahlung und Skonto); 0 = keine oder zu gross fuer eine Kursdifferenz. */
+export function fxGapCents(d: AssignLineDraft): number {
+  const paid = parseDecimalInput(d.amountInput, 2);
+  if (d.fxOpenCents === undefined || paid === null) return 0;
+  const settled = paid + (parseDecimalInput(d.skontoInput ?? "", 2) ?? 0);
+  return withinFxTolerance(d.fxOpenCents, settled, FX_DIFFERENCE_MAX_BP) ? d.fxOpenCents - settled : 0;
 }
 
 /** Eine Entwurfszeile in die Eingabe der Domain; Betrag ueber `parseDecimalInput` (nie `parseFloat`). */
@@ -266,10 +283,11 @@ export function draftToLine(d: AssignLineDraft): { ok: true; line: BankAssignmen
   if (cents === null || cents <= 0) return { ok: false, error: "Bitte einen Betrag größer 0 eingeben." };
   if (d.kind === "RECEIPT") {
     if (!d.incomingInvoiceId || !d.receiptTarget) return { ok: false, error: "Bitte einen Beleg wählen." };
-    if (d.receiptTarget === "INCOMING_PAID") return { ok: true, cents, line: { target: "INCOMING_PAID", incomingInvoiceId: d.incomingInvoiceId, amountCents: cents } };
+    const fx = d.fxSettled && fxGapCents(d) !== 0 ? { fxSettled: true } : {};
+    if (d.receiptTarget === "INCOMING_PAID") return { ok: true, cents, line: { target: "INCOMING_PAID", incomingInvoiceId: d.incomingInvoiceId, amountCents: cents, ...fx } };
     const skonto = d.skontoInput && d.skontoInput.trim() !== "" ? parseDecimalInput(d.skontoInput, 2) : 0;
     if (skonto === null || skonto < 0) return { ok: false, error: "Ungültiger Skonto-Betrag." };
-    return { ok: true, cents, line: { target: "INCOMING_PAYMENT", incomingInvoiceId: d.incomingInvoiceId, amountCents: cents, skontoCents: skonto } };
+    return { ok: true, cents, line: { target: "INCOMING_PAYMENT", incomingInvoiceId: d.incomingInvoiceId, amountCents: cents, skontoCents: skonto, ...fx } };
   }
   if (d.kind === "CASH") {
     if (!d.cashBookId) return { ok: false, error: "Bitte ein Kassenbuch wählen." };
@@ -327,7 +345,7 @@ export function proposalText(p: BankProposal, currency: string): string {
   }
   if (p.kind === "CATEGORY") return withTax(p.categoryName, p.taxCode);
   const number = p.number === null ? "" : ` ${p.number}`;
-  return `Beleg${number} von ${p.supplierName ?? "unbekanntem Lieferanten"}${p.skontoCents > 0 ? ` mit ${formatCents(p.skontoCents, currency)} Skonto` : ""}`;
+  return `Beleg${number} von ${p.supplierName ?? "unbekanntem Lieferanten"}${p.skontoCents > 0 ? ` mit ${formatCents(p.skontoCents, currency)} Skonto` : ""}${p.fxDifferenceCents ? ` mit ${formatCents(Math.abs(p.fxDifferenceCents), currency)} Kursdifferenz` : ""}`;
 }
 
 /** „Bankgebühren, ohne Vorsteuer“ */

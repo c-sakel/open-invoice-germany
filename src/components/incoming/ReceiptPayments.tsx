@@ -13,9 +13,9 @@ import { newUuid } from "@/lib/uuid";
 import type { AllocationSaveInput } from "@/schemas/accounting-incoming";
 import type { BookDto, ReceiptPaymentsDto, UiResult, WantedPaymentDto } from "./incoming-accounting-core";
 
-/** „12.03.2026, 119,00 €, Muster GmbH“ */
-export const paymentLabel = (p: { day: string; amountCents: number; counterpartyName: string | null }): string =>
-  [dayLabel(p.day), formatCents(p.amountCents), p.counterpartyName].filter(Boolean).join(", ");
+/** „12.03.2026, 119,00 €, Muster GmbH“, bei Fremdwaehrung dazu „0,54 € Kursdifferenz“ */
+export const paymentLabel = (p: { day: string; amountCents: number; counterpartyName: string | null; fxDifferenceCents?: number }): string =>
+  [dayLabel(p.day), formatCents(p.amountCents), p.counterpartyName, p.fxDifferenceCents ? `${formatCents(Math.abs(p.fxDifferenceCents))} Kursdifferenz` : null].filter(Boolean).join(", ");
 
 const NO_ANSWER = "Keine Antwort vom Server. Bitte die Seite neu laden und nachsehen, ob Beleg und Zahlung gebucht wurden.";
 
@@ -32,6 +32,7 @@ export function useBookWithPayment(id: string): (payment: ReceiptPaymentMatch, a
         transactionId: payment.transactionId,
         amountCents: payment.amountCents,
         skontoCents: payment.skontoCents,
+        ...(payment.fxDifferenceCents === undefined ? {} : { fxSettled: true }),
         expectedAllocatedCents: payment.allocatedCents,
         idempotencyKey: key.current,
         ...(allocation === undefined ? {} : { allocation }),

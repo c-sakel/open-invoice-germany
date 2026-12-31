@@ -9,11 +9,11 @@ describe("safeRedirectPath", () => {
   it.each(["//evil.example", "/\\evil", "https://evil.example", "javascript:alert(1)", "", "/a\nb", "/a\\b"])(
     "faellt bei %j auf den Default zurueck",
     (v) => {
-      expect(safeRedirectPath(v)).toBe("/rechnungen");
+      expect(safeRedirectPath(v)).toBe("/");
     },
   );
   it("undefined/null -> Fallback, eigener Fallback", () => {
-    expect(safeRedirectPath(undefined)).toBe("/rechnungen");
+    expect(safeRedirectPath(undefined)).toBe("/");
     expect(safeRedirectPath(null, "/x")).toBe("/x");
   });
 });

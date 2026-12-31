@@ -83,6 +83,13 @@ export const AUTO_BOOK_HARD_MAX_CENTS = 50_000;
 /** Skonto wird bis zu diesem Anteil (Basispunkte, 3 %) des Rechnungsbetrags vorgeschlagen. */
 export const SKONTO_SUGGEST_MAX_BP = 300;
 
+/**
+ * Belege in Fremdwährung: Abweichung zwischen offenem und gezahltem Euro-Betrag (Basispunkte), bis zu der eine Zahlung
+ * vorgeschlagen (10 %) bzw. der Unterschied als Kursdifferenz gebucht wird (20 %; mehr ist eher ein falscher Kurs oder Beleg).
+ */
+export const FX_SUGGEST_MAX_BP = 1_000;
+export const FX_DIFFERENCE_MAX_BP = 2_000;
+
 /** Belegvorschlaege: Tage Abstand zwischen Rechnungs- und Buchungsdatum. */
 export const RECEIPT_SUGGEST_DAYS = 30;
 

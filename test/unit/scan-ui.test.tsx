@@ -24,6 +24,7 @@ vi.mock("@/lib/scan/photo", () => ({
 }));
 
 const { CameraCapture } = await import("@/components/incoming/CameraCapture");
+const { ReceiptUpload } = await import("@/components/bank/ReceiptUpload");
 const { IncomingDropzone } = await import("@/components/incoming/IncomingDropzone");
 const { CornerEditor } = await import("@/components/incoming/scan/CornerEditor");
 
@@ -187,6 +188,39 @@ describe("Scanner", () => {
     expect(container.querySelector("dialog")!.open).toBe(true);
     expect(screen.getByRole("button", { name: "Foto aufnehmen" })).toBeTruthy();
     expect(window.location.search).toBe("");
+  });
+});
+
+describe("Scanner an der Zahlung", () => {
+  it("scannen, senden, schliessen und den Beleg an die Zahlung melden; Geldeingang als Gutschrift", async () => {
+    fetchMock.mockResolvedValueOnce(accepted("b1")).mockResolvedValueOnce(reply(409, { code: "ALREADY_RECEIVED", incomingInvoiceId: "alt" }));
+    const seen = vi.fn();
+    const { container } = render(<ReceiptUpload creditNote onUploaded={seen} />);
+    // Nur am Handy; am Rechner bleibt das Hochladen.
+    expect(screen.getByRole("button", { name: "Beleg scannen" }).className).toContain("sm:hidden");
+    for (const id of ["b1", "alt"]) {
+      shoot("a.jpg");
+      await ready("Zuschnitt passt");
+      press("Zuschnitt passt");
+      await ready("Fertig, senden");
+      press("Fertig, senden");
+      await waitFor(() => expect(seen).toHaveBeenLastCalledWith(id));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Beleg scannen" })).toBeTruthy());
+      expect(container.querySelector("dialog")!.open).toBe(false);
+    }
+    expect(fetchMock.mock.calls[0]![0]).toBe("/api/incoming-invoices/capture");
+    expect((fetchMock.mock.calls[0]![1].body as FormData).get("docType")).toBe("CREDIT_NOTE");
+  });
+
+  it("scheitert das Verknüpfen, steht es da und der Beleg gilt als gespeichert", async () => {
+    fetchMock.mockResolvedValueOnce(accepted("b1"));
+    render(<ReceiptUpload onUploaded={() => Promise.reject(new Error("offline"))} />);
+    shoot("a.jpg");
+    await ready("Zuschnitt passt");
+    press("Zuschnitt passt");
+    await ready("Fertig, senden");
+    press("Fertig, senden");
+    await screen.findByText(/gespeichert, aber noch nicht verknüpft/);
   });
 });
 

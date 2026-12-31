@@ -25,13 +25,14 @@ import { buyerOf, monthOf, monthStartOf } from "@/domain/export/datev/load";
 import { collectZip, contentSha, EMPTY_SHA, fiscalYearStart, monthLabel, padAccount, sha, type PlannedFile } from "@/domain/export/datev/plan";
 import { accountRules, getDatevSettings, toConfig, type DatevSettingsView } from "@/domain/export/datev/settings";
 import { storedExportSchema, type StoredExport } from "@/domain/export/datev/stored";
+import { parseManual } from "@/domain/incoming/update";
 import type { AccountingChart } from "@/schemas/accounting";
 import type { JournalBatchRequest } from "@/schemas/accounting-datev";
 import { AccountingError } from "../errors";
 import { openTaskBuckets } from "../period";
 import { taxCodeByValue } from "../tax-code/codes";
 import { assignCreditorAccountsWithinTx, creditorSettings, type CreditorSettings } from "./creditors";
-import { receiptGuid } from "./receipts";
+import { receiptGuid, receiptNumber } from "./receipts";
 import { withLegacyTax } from "./legacy-tax";
 import { batchRows, type EntryRows, type RowSourceLine } from "./rows";
 
@@ -70,12 +71,14 @@ export interface BuiltBatch {
 const ENTRY_SELECT = {
   id: true, seq: true, fiscalYear: true, documentDate: true, bookingDate: true, text: true, origin: true, originId: true, reversesEntryId: true,
   reversesEntry: { select: { seq: true, fiscalYear: true } },
-  incomingBooked: { select: { id: true, number: true, supplierVatId: true } },
-  incomingPayment: { select: { incomingInvoice: { select: { number: true } } } },
-  lines: { orderBy: { lineNo: "asc" }, select: { accountNumber: true, side: true, amountCents: true, taxCode: true, vatKz: true, customerId: true, settlesEntry: { select: { origin: true, originId: true } } } },
+  incomingBooked: { select: { id: true, number: true, manualJson: true, supplierVatId: true } },
+  incomingPayment: { select: { incomingInvoice: { select: { number: true, manualJson: true } } } },
+  lines: { orderBy: { lineNo: "asc" }, select: { accountNumber: true, side: true, amountCents: true, taxCode: true, vatKz: true, customerId: true, settlesEntry: { select: { origin: true, originId: true, seq: true, fiscalYear: true } } } },
 } as const;
 
 type Entry = Prisma.JournalEntryGetPayload<{ select: typeof ENTRY_SELECT }>;
+
+const journalRef = (e: { seq: number; fiscalYear: number }): string => `J${e.fiscalYear}-${e.seq}`;
 
 const LEGACY_ITEM = { kind: "LEGACY" } as const;
 
@@ -327,10 +330,12 @@ export async function buildJournalBatch(tx: Tx, orgId: string, req: JournalBatch
   const cellsOf = (e: Entry): ReadonlyMap<number, CellValue>[] => {
     const invoice = invoices.get(e.id);
     const incoming = e.incomingBooked;
-    const number = invoice?.number ?? incoming?.number ?? e.incomingPayment?.incomingInvoice.number ?? null;
+    const number = invoice?.number ?? receiptNumber(incoming) ?? receiptNumber(e.incomingPayment?.incomingInvoice) ?? null;
+    // Beleg ohne Nummer (Quittung, Kleinbetrag): Beleg und Zahlung tragen dieselbe Journalnummer, die des Belegs.
+    const booking = e.incomingPayment ? e.lines.find((l) => l.settlesEntry !== null)?.settlesEntry : null;
     const lines: RowSourceLine[] = e.lines.map((l) => ({ account: l.accountNumber, person: personOf(l), side: l.side, amountCents: l.amountCents, taxCode: l.taxCode, vatKz: l.vatKz }));
     const r = batchRows(rowCtx, lines);
-    const eu = euVatId(r, invoice ? invoice.vatId : (incoming?.supplierVatId ?? null));
+    const eu = euVatId(r, invoice ? invoice.vatId : (incoming ? (incoming.supplierVatId ?? parseManual(incoming.manualJson)?.supplierVatId ?? null) : null));
     const receipt = e.reversesEntryId !== null ? null : e.origin === "INVOICE" && invoice ? receiptGuid("INVOICE", invoice.id) : incoming ? receiptGuid("INCOMING", incoming.id) : null;
     const info: [string, string][] = [["Journal-Nr", entryNo(e)]];
     if (berlinDateKey(e.documentDate) !== berlinDateKey(e.bookingDate)) info.push(["Belegdatum", berlinDateKey(e.documentDate)]);
@@ -361,7 +366,7 @@ export async function buildJournalBatch(tx: Tx, orgId: string, req: JournalBatch
         [7, x.accountIsPerson ? x.account : padAccount(x.account, settings.accountLength)],
         [8, x.counterIsPerson ? x.counterAccount : padAccount(x.counterAccount, settings.accountLength)],
         [10, ddmm(e.bookingDate)],
-        [11, belegfeld(number ?? `J${e.fiscalYear}-${e.seq}`)],
+        [11, belegfeld(number ?? journalRef(booking ?? e))],
         [14, text(e.text, 60)],
         [114, settings.lockBatch ? 1 : 0],
       ]);

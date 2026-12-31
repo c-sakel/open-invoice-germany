@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { CameraCapture } from "@/components/incoming/CameraCapture";
 import { classifyUploadReply } from "@/components/incoming/incoming-ui";
 import { Button } from "@/components/ui/Button";
 
@@ -15,12 +16,24 @@ interface Props {
   onUploaded: (incomingInvoiceId: string) => void | Promise<void>;
 }
 
-/** Einen Beleg hochladen; am Handy bietet die Dateiauswahl auch die Kamera an. */
+/** Einen Beleg hochladen; am Handy zusaetzlich mit dem Beleg-Scanner aufnehmen (Rand, Zuschnitt, mehrere Seiten). */
 export function ReceiptUpload({ creditNote = false, variant = "secondary", disabled = false, onUploaded }: Props) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  async function received(incomingInvoiceId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await onUploaded(incomingInvoiceId);
+    } catch {
+      setError("Der Beleg ist gespeichert, aber noch nicht verknüpft. Bitte noch einmal versuchen.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function upload(file: File) {
     setBusy(true);
@@ -59,9 +72,12 @@ export function ReceiptUpload({ creditNote = false, variant = "secondary", disab
           if (file) void upload(file);
         }}
       />
-      <Button variant={variant} size="sm" disabled={disabled || busy} onClick={() => input.current?.click()}>
-        {busy ? "Wird hochgeladen …" : "Beleg hochladen oder fotografieren"}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {disabled || busy ? null : <CameraCapture docType={creditNote ? "CREDIT_NOTE" : undefined} triggerClassName="min-h-11 sm:hidden" onReceived={(incomingInvoiceId) => void received(incomingInvoiceId)} />}
+        <Button variant={variant} size="sm" className="max-sm:min-h-11" disabled={disabled || busy} onClick={() => input.current?.click()}>
+          {busy ? "Wird gespeichert …" : "Beleg hochladen"}
+        </Button>
+      </div>
       {error ? (
         <p role="alert" className="text-sm text-stamp">
           {error}

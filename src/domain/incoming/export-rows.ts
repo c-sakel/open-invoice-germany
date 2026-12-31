@@ -8,6 +8,10 @@ import { berlinDateKey } from "@/lib/berlin-time";
 import { parseManual } from "./update";
 
 export const INCOMING_EXPORT_SELECT = {
+  fxCurrency: true,
+  fxRateMicros: true,
+  fxRateDate: true,
+  fxRateSource: true,
   id: true,
   receivedAt: true,
   channel: true,

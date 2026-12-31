@@ -26,6 +26,7 @@ export function serializeIncomingAccounting(v: IncomingAccountingView) {
     docType: v.docType,
     status: v.status,
     header: { issueDate: v.header.issueDate ? day(v.header.issueDate) : null, grossCents: v.header.grossCents, currency: v.header.currency },
+    fx: v.fx ? { currency: v.fx.currency, grossCents: v.fx.grossCents, rateMicros: v.fx.rateMicros, rateDate: v.fx.rateDate ? day(v.fx.rateDate) : null, source: v.fx.source as string } : null,
     allocation: {
       lines: v.allocation.lines.map((l) => ({
         lineNo: l.lineNo,
@@ -75,6 +76,7 @@ function serializeIncomingPaymentRow(p: IncomingAccountingView["payments"][numbe
     id: p.id,
     amountCents: p.amountCents,
     skontoCents: p.skontoCents,
+    fxDifferenceCents: p.fxDifferenceCents,
     paidAt: day(p.paidAt),
     moneyAccountNumber: p.moneyAccountNumber,
     journalEntryId: p.journalEntryId,
@@ -86,10 +88,13 @@ function serializeIncomingPaymentRow(p: IncomingAccountingView["payments"][numbe
   };
 }
 
-const paymentRowSchema = z.object({
+const fxDifferenceSchema = z.number().int().describe("Kursdifferenz eines Belegs in Fremdwährung: ausgeglichen, aber nicht gezahlt; negativ = mehr gezahlt als offen.");
+
+export const paymentRowSchema = z.object({
   id: z.string(),
   amountCents: z.number().int(),
   skontoCents: z.number().int(),
+  fxDifferenceCents: fxDifferenceSchema,
   paidAt: z.string().describe("Zahltag (JJJJ-MM-TT)."),
   moneyAccountNumber: z.number().int(),
   journalEntryId: z.string(),
@@ -106,7 +111,17 @@ export const incomingAccountingSchema = z.object({
   enabled: z.boolean().describe("Die Buchhaltung ist eingeschaltet."),
   docType: z.string(),
   status: z.string(),
-  header: z.object({ issueDate: z.string().nullable(), grossCents: z.number().int().nullable(), currency: z.string().nullable() }),
+  header: z.object({ issueDate: z.string().nullable(), grossCents: z.number().int().nullable(), currency: z.string().nullable() }).describe("Wirksame Kopfdaten; bei Fremdwährung mit Kurs in Euro."),
+  fx: z
+    .object({
+      currency: z.string(),
+      grossCents: z.number().int().describe("Betrag in der Belegwährung."),
+      rateMicros: z.number().int().describe("Fremdwährung je Euro in Millionsteln (1,0840 = 1084000)."),
+      rateDate: z.string().nullable(),
+      source: z.string().describe("BMF_MONTHLY | ECB_DAILY | MANUAL."),
+    })
+    .nullable()
+    .describe("Belegwährung und Kurs; null bei Euro und ohne Kurs (dann Sperrgrund CURRENCY_UNSUPPORTED)."),
   allocation: z.object({
     lines: z.array(
       z.object({
@@ -221,6 +236,7 @@ export function serializePaymentResult(r: RecordIncomingPaymentResult) {
     bookingDate: day(r.bookingDate),
     amountCents: r.amountCents,
     skontoCents: r.skontoCents,
+    fxDifferenceCents: r.fxDifferenceCents,
     openCents: r.openCents,
     replayed: r.replayed,
   };
@@ -237,6 +253,7 @@ export const incomingPaymentBookingSchema = z.object({
   bookingDate: z.string(),
   amountCents: z.number().int(),
   skontoCents: z.number().int(),
+  fxDifferenceCents: fxDifferenceSchema,
   openCents: z.number().int().describe("Offener Betrag nach dieser Zahlung."),
   replayed: z.boolean().describe("Die Idempotenz-Id war mit gleichen Daten schon verbucht; nichts neu geschrieben."),
 });

@@ -10,6 +10,7 @@ import { listCashBooks } from "@/domain/accounting/cash/read";
 import { CASH_ACTIVE_DAYS, CASH_CURRENT_DAYS } from "@/domain/accounting/constants";
 import { openVatReturns, type OpenVatReturn } from "@/domain/accounting/report/vat/open-returns";
 import { invoiceStatusWhere } from "@/domain/invoice/list";
+import { expenseTodos, listExpenses } from "@/domain/expense/overview";
 
 export type TodoKey =
   | "RECEIPTS_BOOK"
@@ -19,6 +20,8 @@ export type TodoKey =
   | "PAYMENT_RETURNS"
   | "MISSING_RECEIPTS"
   | "CLARIFY"
+  | "EXPENSE_MISSING"
+  | "EXPENSE_REMINDER"
   | "INVOICES_OVERDUE"
   | "INVOICE_DRAFTS"
   | "CASH"
@@ -76,7 +79,7 @@ export async function dashboardTodo(orgId: string, now: Date = new Date()): Prom
   const startDay = start ? new Date(`${berlinDateKey(start)}T00:00:00.000Z`) : null;
   const receipts = { orgId, docType: { not: "OTHER" }, duplicateOfId: null };
 
-  const [toBook, toCheck, mailbox, payments, returns, missing, clarify, overdue, drafts, cash, vat] = await Promise.all([
+  const [toBook, toCheck, mailbox, payments, returns, missing, clarify, overdue, drafts, cash, vat, expenses] = await Promise.all([
     accounting
       ? dbInternal.incomingInvoice.count({
           where: {
@@ -100,6 +103,7 @@ export async function dashboardTodo(orgId: string, now: Date = new Date()): Prom
     dbInternal.invoice.count({ where: { orgId, status: "DRAFT" } }),
     accounting ? cashBooksToCheck(orgId, now) : [],
     accounting ? openVatReturns(orgId, now) : [],
+    listExpenses(orgId, now).then(expenseTodos),
   ]);
 
   const vatItem: TodoItem = { key: "VAT_RETURN", count: vat.length, vat: vat[0] };
@@ -112,6 +116,8 @@ export async function dashboardTodo(orgId: string, now: Date = new Date()): Prom
     { key: "PAYMENT_RETURNS", count: returns },
     { key: "MISSING_RECEIPTS", count: missing },
     { key: "CLARIFY", count: clarify },
+    { key: "EXPENSE_MISSING", count: expenses.missing.length },
+    { key: "EXPENSE_REMINDER", count: expenses.reminders.length },
     { key: "INVOICES_OVERDUE", count: overdue },
     { key: "INVOICE_DRAFTS", count: drafts },
     { key: "CASH", count: cash.length, cash: cash[0] },

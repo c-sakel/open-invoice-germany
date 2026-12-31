@@ -13,6 +13,7 @@ import { extractionSuggestionSchema, type ExtractionSuggestion } from "@/schemas
 import { asDocType, docTypeFromTypeCode, type DocType } from "./doc-type";
 import { INCOMING_BOOKED_TEXT, IncomingWorkflowError } from "./errors";
 import { INCOMING_HEADER_SELECT, type IncomingHeaderRow } from "./header";
+import { numberRequired } from "./number-rule";
 
 export const EDITABLE_STATUSES: readonly string[] = ["NEW", "CHECKED"];
 
@@ -31,13 +32,10 @@ export function parseManual(json: string | null): IncomingManual | null {
   }
 }
 
-/** Belegtypen, bei denen die Nummer Pflicht ist; bei Quittung, Eigenbeleg und Sonstigem ist sie optional. */
-const NUMBER_REQUIRED_TYPES: ReadonlySet<DocType> = new Set<DocType>(["INVOICE", "CREDIT_NOTE"]);
-
 /** Pflichtangaben und Summenprobe der Kopfdaten von Hand (Cent exakt, keine Rundung). */
 export function validateManualHeader(manual: IncomingManual, docType: DocType): void {
-  if (NUMBER_REQUIRED_TYPES.has(docType) && manual.number === undefined) {
-    throw new IncomingWorkflowError("Fuer diesen Belegtyp ist die Belegnummer Pflicht.", "NUMBER_REQUIRED");
+  if (manual.number === undefined && numberRequired(docType, manual.grossCents, manual.currency)) {
+    throw new IncomingWorkflowError("Bei Gutschriften und Rechnungen ueber 250 EUR ist die Belegnummer Pflicht.", "NUMBER_REQUIRED");
   }
   const bad = (): never => {
     throw new IncomingWorkflowError("Netto, Steuer und Brutto gehen nicht auf.", "MANUAL_SUM_MISMATCH");
@@ -98,7 +96,7 @@ export async function updateIncomingInvoice(orgId: string, id: string, raw: unkn
     id.length <= 64
       ? await dbInternal.incomingInvoice.findFirst({
           where: { id, orgId },
-          select: { status: true, kind: true, docType: true, typeCode: true, number: true, payableCents: true, dueDate: true, supplierContactId: true, internalNote: true, manualJson: true, bookedEntryId: true },
+          select: { status: true, kind: true, docType: true, typeCode: true, number: true, payableCents: true, dueDate: true, supplierContactId: true, internalNote: true, manualJson: true, bookedEntryId: true, fxRateMicros: true },
         })
       : null;
   if (!row) throw new NotFoundError("Eingangsrechnung nicht gefunden.");
@@ -108,7 +106,7 @@ export async function updateIncomingInvoice(orgId: string, id: string, raw: unkn
     if (row.bookedEntryId !== null) throw new IncomingWorkflowError(INCOMING_BOOKED_TEXT, "INCOMING_BOOKED");
   };
 
-  const data: { docType?: string; supplierContactId?: string | null; internalNote?: string | null; manualJson?: string | null; dueAt?: Date | null } = {};
+  const data: { docType?: string; supplierContactId?: string | null; internalNote?: string | null; manualJson?: string | null; dueAt?: Date | null; fxCurrency?: null; fxRateMicros?: null; fxRateDate?: null; fxRateSource?: null } = {};
   const diff: Record<string, unknown> = {};
 
   if (input.docType !== undefined && input.docType !== row.docType) {
@@ -151,7 +149,13 @@ export async function updateIncomingInvoice(orgId: string, id: string, raw: unkn
       }
       data.manualJson = nextJson;
       if (row.dueDate === null) data.dueAt = input.manual?.dueDate ? isoToDate(input.manual.dueDate) : null;
-      diff.manual = { from: parseManual(row.manualJson), to: input.manual };
+      const before = parseManual(row.manualJson);
+      diff.manual = { from: before, to: input.manual };
+      // Der Kurs einer Fremdwaehrung gehoert zu Waehrung und Belegdatum: aendert sich eines davon, ist er neu zu bestaetigen.
+      if (row.fxRateMicros !== null && (before?.currency !== input.manual?.currency || before?.issueDate !== input.manual?.issueDate)) {
+        Object.assign(data, { fxCurrency: null, fxRateMicros: null, fxRateDate: null, fxRateSource: null });
+        diff.fxRateMicros = { from: row.fxRateMicros, to: null };
+      }
     }
   }
 

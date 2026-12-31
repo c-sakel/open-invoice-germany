@@ -18,6 +18,7 @@ import { dbInternal } from "@/lib/db";
 import { createApiKey } from "@/domain/api-key/create";
 import { server } from "@/mcp/server";
 import * as AllocationRoute from "@/app/api/v1/IncomingInvoice/[id]/allocation/route";
+import * as FxRateRoute from "@/app/api/v1/IncomingInvoice/[id]/exchange-rate/route";
 import * as BookingRoute from "@/app/api/v1/IncomingInvoice/[id]/booking/route";
 import * as BookingReverseRoute from "@/app/api/v1/IncomingInvoice/[id]/booking/reverse/route";
 import * as PaymentRoute from "@/app/api/v1/IncomingInvoice/[id]/payment/route";
@@ -370,7 +371,7 @@ describe("Perioden und Klaerung (REST)", () => {
 describe("MCP liefert dieselben Ergebnisse", () => {
   it("registriert genau die vorgesehenen Werkzeuge", () => {
     const expected = [
-      "get_incoming_accounting", "save_incoming_allocation", "book_incoming_invoice", "reverse_incoming_booking", "record_incoming_payment",
+      "get_incoming_accounting", "save_incoming_allocation", "set_incoming_exchange_rate", "book_incoming_invoice", "reverse_incoming_booking", "record_incoming_payment",
       "reverse_incoming_payment", "create_manual_entry", "reverse_journal_entry", "list_accounting_periods", "close_accounting_period",
       "list_clarifications", "retry_posting_tasks", "add_missing_account", "resolve_posting_task", "confirm_ist_credit",
       "book_posting_task_next_month", "dismiss_posting_task",
@@ -409,6 +410,25 @@ describe("MCP liefert dieselben Ergebnisse", () => {
     expect(rev).toMatchObject({ objectName: "JournalReversal", reversedPaymentId: mcpPayId });
     expect(json(await tool("reverse_incoming_booking", { id: inc, reason: REASON }))).toMatchObject({ objectName: "JournalReversal" });
     expect(text(await tool("get_incoming_accounting", { id: "gibt-es-nicht" }))).toContain("nicht gefunden");
+  });
+
+  it("Fremdwährung: Kurs über REST und MCP, danach Beträge in Euro; fxSettled bei der Zahlung", async () => {
+    const usd = () => mkIncoming(orgId, { issueDate: new Date(Date.UTC(YEAR, 2, 10, 10)), grossCents: 2000, currency: "USD" });
+    const inc = await usd();
+    const put = (body: unknown, extra = {}) => call(FxRateRoute.PUT, "PUT", id(inc), { body, key: null, ...extra });
+    expect((await put({})).status).toBe(400); // kein Kurs fuer diesen Monat gespeichert, also kein Vorschlag
+    expect((await put({ rate: "abc" })).status).toBe(400);
+    expect((await put({ rate: "1.084" }, { token: otherToken })).status).toBe(404);
+    const set = await put({ rate: "1.084" });
+    expect(set.body.data).toMatchObject({ header: { currency: "EUR", grossCents: 1845 }, fx: { currency: "USD", grossCents: 2000, rateMicros: 1_084_000, source: "MANUAL" }, blockers: ["ALLOCATION_MISSING"] });
+    const second = await usd();
+    expect(json(await tool("set_incoming_exchange_rate", { id: second, rate: "1,0840" }))).toMatchObject({ header: { currency: "EUR", grossCents: 1845 } });
+    expect(json(await tool("set_incoming_exchange_rate", { id: second, rate: null }))).toMatchObject({ header: { currency: "USD", grossCents: 2000 }, fx: null });
+    await call(AllocationRoute.PUT, "PUT", id(inc), { body: { lines: [{ ...LINES[0], netCents: 1550, taxCents: 295 }] }, key: null });
+    expect((await call(BookingRoute.POST, "POST", id(inc), { body: { mode: "OPEN" } })).status).toBe(200);
+    expect((await put({ rate: "1.09" })).body.error?.reason).toBe("INCOMING_BOOKED");
+    const pay = await call(PaymentRoute.POST, "POST", id(inc), { body: { amountCents: 1899, paidAt: `${YEAR}-03-21`, moneyAccountNumber: bank, fxSettled: true } });
+    expect(pay.body.data).toMatchObject({ amountCents: 1899, fxDifferenceCents: -54, openCents: 0 });
   });
 
   it("Handbuchung, Storno, Perioden und Klaerung per MCP", async () => {

@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { MAX_JOURNAL_CENTS } from "@/domain/accounting/constants";
+import { MAX_RATE_MICROS } from "@/domain/fx/decimal";
 import { TAX_CODE_LIST, type TaxCodeValue } from "@/domain/accounting/tax-code/codes";
 
 const CENTS_MESSAGE = "Betrag: ganze Cent von 0 bis 21474836,47 EUR";
@@ -61,12 +62,22 @@ export const incomingBookSchema = z
   });
 export type IncomingBookInput = z.infer<typeof incomingBookSchema>;
 
+const RATE_MESSAGE = "Kurs: Fremdwährung je Euro, größer als 0 und höchstens 2000";
+/** Kurs eines Belegs in Fremdwährung: Einheiten der Fremdwährung je EUR in Micros (1,0840 = 1084000); ohne Angabe gilt der Vorschlag, null entfernt ihn. */
+export const incomingFxRateSchema = z.object({
+  rateMicros: z.number(RATE_MESSAGE).int(RATE_MESSAGE).min(1, RATE_MESSAGE).max(MAX_RATE_MICROS, RATE_MESSAGE).nullable().optional(),
+});
+
+/** Beleg in Fremdwährung: Mit dieser Zahlung ist er vollständig bezahlt, der Unterschied wird als Kursdifferenz gebucht. */
+export const fxSettled = z.boolean("Kursdifferenz: ja oder nein").optional();
+
 const IDEMPOTENCY_MESSAGE = "Idempotenz-Id: UUID";
 
 export const incomingPaymentSchema = z
   .object({
     amountCents: cents,
     skontoCents: cents.default(0),
+    fxSettled,
     paidAt: isoDay,
     moneyAccountNumber: accountNumber,
     note: z.string("Notiz: höchstens 200 Zeichen").trim().max(200, "Notiz: höchstens 200 Zeichen").optional(),

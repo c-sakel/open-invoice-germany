@@ -264,6 +264,11 @@ export function BankTransactionRow({ row, exec, catalog, selection }: Props) {
             onSubmit={(reason) => exec(ignoreAction(row.id, { reason }), () => "Rückbuchung erledigt.")}
           />
         )}
+        {row.direction === "DBIT" && row.kind === "REGULAR" && !isReturn ? (
+          <Link prefetch={false} href={`/buchhaltung/regelmaessig/neu?zahlung=${encodeURIComponent(row.id)}`} aria-label={`${name}: kommt regelmäßig`} className={buttonClass("quiet", "sm")}>
+            Kommt regelmäßig
+          </Link>
+        ) : null}
       </div>
     </li>
   );

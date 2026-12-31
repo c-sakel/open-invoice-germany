@@ -10,6 +10,8 @@ import { IncomingDropzone } from "@/components/incoming/IncomingDropzone";
 import { IncomingList } from "@/components/incoming/IncomingList";
 import { IncomingHandoverForm } from "@/components/incoming/IncomingHandoverForm";
 import { accountingScope, bookingQueueStart } from "@/components/incoming/incoming-nav";
+import { loadBookingChoices } from "@/components/incoming/incoming-accounting-core";
+import { lastPaymentAccount, loadCategorySuggestions, loadListExtras } from "@/components/incoming/incoming-list-core";
 import { AutoRefresh } from "@/components/incoming/AutoRefresh";
 import { INCOMING_TABS, bookAllLabel, VALIDATION_FILTERS, parseDocTypeFilter, tabFilter, type IncomingTab, type ValidationFilter } from "@/components/incoming/incoming-ui";
 import { searchParam } from "@/schemas/list-search";
@@ -63,6 +65,14 @@ export default async function EingangPage({ searchParams }: { searchParams: Prom
     booked: booked.has(r.id),
     accounting: scope && (scope.bookkeepingStart === null || r.receivedAt >= scope.bookkeepingStart) ? ("ON" as const) : ("OFF" as const),
   }));
+  const inputs = rows.map((r) => ({ id: r.id, kind: r.kind, docType: r.docType, status: r.status, hasManual: r.manual !== null, duplicate: r.duplicateOfId !== null, booked: r.booked, accounting: r.accounting === "ON" }));
+  const [extras, choices, lastAccount] = await Promise.all([
+    loadListExtras(org.id, inputs),
+    scope ? loadBookingChoices(org.id) : { categories: [], moneyAccounts: [] },
+    scope ? lastPaymentAccount(org.id) : null,
+  ]);
+  // Nicht abwarten: Die Liste steht sofort da, die Kategorievorschlaege kommen nach.
+  const suggestions = scope ? loadCategorySuggestions(org.id, inputs, extras) : undefined;
   const contactIds = [...new Set(rows.map((r) => r.supplierContactId).filter((v): v is string => v !== null))];
   const contacts =
     contactIds.length === 0 ? [] : await dbInternal.customer.findMany({ where: { orgId: org.id, id: { in: contactIds } }, select: { id: true, name: true } });
@@ -90,7 +100,7 @@ subtitle="Rechnungen und Quittungen ablegen und bearbeiten. Die Originaldatei bl
         </p>
       ) : null}
       <AutoRefresh active={(validationCounts.PENDING ?? 0) > 0} />
-      <IncomingList rows={rows} tab={tab} counts={counts} validationCounts={validationCounts} pruefung={pruefung} belegtyp={belegtyp} page={page} pageCount={pageCount} today={today} contactNames={contactNames} q={q} contact={kontakt} />
+      <IncomingList rows={rows.map((r) => ({ ...r, extras: extras.rows[r.id] }))} bulk={{ ...choices, today, lastAccount }} suggestions={suggestions} tab={tab} counts={counts} validationCounts={validationCounts} pruefung={pruefung} belegtyp={belegtyp} page={page} pageCount={pageCount} today={today} contactNames={contactNames} q={q} contact={kontakt} />
       <IncomingHandoverForm defaultFrom={`${today.slice(0, 8)}01`} defaultTo={today} />
     </div>
   );

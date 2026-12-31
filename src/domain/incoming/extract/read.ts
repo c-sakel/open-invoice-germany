@@ -2,7 +2,7 @@
 import { dbInternal } from "@/lib/db";
 import { NotFoundError } from "@/domain/errors";
 import { extractionHintCodeSchema, extractionSuggestionSchema, type ExtractionHintCode, type ExtractionSuggestion } from "@/schemas/extraction";
-import { mergeSuggestions, type MergedSuggestion } from "./merge";
+import { isOrigin, mergeSuggestions, type ExtractionOrigin, type MergedSuggestion } from "./merge";
 
 export { getExtractionStatus } from "@/domain/extraction/status";
 
@@ -12,7 +12,7 @@ const MAX_ROWS = 100;
 
 export interface IncomingExtractionRow {
   id: string;
-  source: "EINVOICE" | "PDF_TEXT" | "AI";
+  source: ExtractionOrigin;
   status: "OK" | "EMPTY" | "IMPLAUSIBLE" | "FAILED";
   reason: string | null;
   suggestion: ExtractionSuggestion | null;
@@ -51,7 +51,7 @@ function parseHints(json: string): ExtractionHintCode[] {
 }
 
 function asSource(s: string): IncomingExtractionRow["source"] | null {
-  return s === "EINVOICE" || s === "PDF_TEXT" || s === "AI" ? s : null;
+  return isOrigin(s) ? s : null;
 }
 
 function asStatus(s: string): IncomingExtractionRow["status"] {

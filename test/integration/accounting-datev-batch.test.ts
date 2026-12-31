@@ -13,6 +13,8 @@ import { sha256Hex, writeArchiveFile } from "@/lib/archive/storage";
 import { AccountingError } from "@/domain/accounting/errors";
 import { journalBatchStatus, planJournalBatch, runJournalBatch } from "@/domain/accounting/datev/run";
 import { buildReceiptPackage, receiptGuid } from "@/domain/accounting/datev/receipts";
+import { saveIncomingAllocation } from "@/domain/accounting/incoming/allocation";
+import { bookIncomingInvoice } from "@/domain/accounting/incoming/book";
 import { saveCreditorSettings, setCreditorAccount } from "@/domain/accounting/datev/creditors";
 import { createManualEntry, reverseJournalEntry } from "@/domain/accounting/manual-entry";
 import { handOverPeriod, reopenPeriod } from "@/domain/accounting/period";
@@ -23,7 +25,7 @@ import { confirmDatevMapping, saveDatevSettings } from "@/domain/export/datev/se
 import { ensureInvoiceArchive } from "@/domain/invoice/archive";
 import { bankCategory, bankIncomingPayment, bookJournal, cashBookOf, cashEntry, depreciation, incomingOpen, invoiceBooked, invoicePaid, mkReportOrg, type ReportTestOrg } from "../helpers/accounting-report";
 import { closeMonth } from "../helpers/bank-accounting";
-import { mkSupplier } from "../helpers/accounting-incoming";
+import { mkIncoming, mkSupplier } from "../helpers/accounting-incoming";
 import { mkPostingInvoice, pay } from "../helpers/posting-fixtures";
 import { runPostingTasks } from "@/domain/accounting/posting/runner";
 import { batchFiles, batchRowsOf, datevBalances, exportedEntryIds, journalBalances, unquote } from "../helpers/datev-batch";
@@ -202,6 +204,27 @@ describe("jede Herkunft im Stapel", () => {
     }
     const foreign = await mkOrg("Stapel Fremd GmbH");
     expect(await codesOf(buildReceiptPackage(foreign.orgId, exportId))).toBe("NOT_FOUND");
+  });
+});
+
+describe("Belegnummer in Belegfeld 1", () => {
+  it("ohne Nummer tragen Beleg und Zahlung dieselbe Journalnummer; eine Nummer von Hand steht an beiden", async () => {
+    const o = await mkOrg("Stapel ohne Nummer GmbH");
+    const manualJson = (number?: string) => JSON.stringify({ supplierName: "Kiosk Muster", issueDate: `${MAR}-05`, grossCents: 11_900, currency: "EUR", ...(number ? { number } : {}) });
+    const book = async (number?: string) => {
+      const id = await mkIncoming(o.orgId, { issueDate: null, grossCents: null, number: null, currency: null, supplierName: null, manualJson: manualJson(number) });
+      await saveIncomingAllocation(o.orgId, id, { lines: [{ categoryKey: "BUEROBEDARF", netCents: 10_000, taxCode: "VST19" }] }, "test", { now: NOW });
+      const { entryId } = await bookIncomingInvoice(o.orgId, id, { mode: "OPEN", bookingDate: `${MAR}-05` }, "test", { now: NOW });
+      await bankIncomingPayment(o, `${MAR}-12`, id, 11_900);
+      return (await dbInternal.journalEntry.findUniqueOrThrow({ where: { id: entryId }, select: { seq: true } })).seq;
+    };
+    const seq = await book();
+    await book("KB-77");
+    await closeMonth(o.orgId, Y, 3);
+    const run = await runJournalBatch(o.orgId, { month: MAR }, "tester", NOW);
+    const fields = batchRowsOf((await batchFiles(o.orgId, run.id)).get(`EXTF_Buchungsstapel_${MAR}.csv`)!).map((r) => unquote(r.cells[10]));
+    expect([...new Set(fields)].sort()).toEqual([`J${Y}-${seq}`, "KB-77"].sort());
+    expect(fields.length).toBe(4);
   });
 });
 

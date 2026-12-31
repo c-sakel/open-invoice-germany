@@ -4,7 +4,7 @@ import { apiData } from "@/api/response";
 import { apiDataResponseSchema, type RouteSpec } from "@/api/spec";
 import { requireIdempotencyKey } from "@/api/idempotency";
 import { IDEMPOTENCY_REQUIRED, readIncomingAccounting, recordPayment } from "@/api/accounting-actions";
-import { incomingPaymentBookingSchema } from "@/api/serializers/accounting-incoming";
+import { incomingPaymentBookingSchema, paymentRowSchema } from "@/api/serializers/accounting-incoming";
 import { incomingPaymentSchema } from "@/schemas/accounting-incoming";
 import { z } from "zod";
 
@@ -15,21 +15,7 @@ const paymentListSchema = z.object({
   openCents: z.number().int().nullable().describe("Offener Betrag; null bei ungebuchtem Beleg."),
   openDirection: z.string().nullable().describe("PAYABLE | RECEIVABLE | null."),
   skontoSuggestion: z.object({ until: z.string(), percentBp: z.number().int(), discountCents: z.number().int(), payCents: z.number().int() }).nullable(),
-  payments: z.array(
-    z.object({
-      id: z.string(),
-      amountCents: z.number().int(),
-      skontoCents: z.number().int(),
-      paidAt: z.string(),
-      moneyAccountNumber: z.number().int(),
-      journalEntryId: z.string(),
-      reversesPaymentId: z.string().nullable(),
-      active: z.boolean(),
-      note: z.string().nullable(),
-      createdBy: z.string(),
-      createdAt: z.string().nullable(),
-    }),
-  ),
+  payments: z.array(paymentRowSchema),
 });
 
 export const GET = withApi<{ id: string }>(async (_req, ctx) => {
@@ -54,7 +40,7 @@ export const spec = {
   create: {
     path: "/api/v1/IncomingInvoice/{id}/payment",
     method: "POST",
-    summary: "Zahlung erfassen (Betrag, Skonto, Zahltag JJJJ-MM-TT, Geldkonto, Notiz). Idempotency-Key ist Pflicht; das Feld idempotencyKey (UUID) macht die Zahlung zusätzlich je Beleg wiederholbar",
+    summary: "Zahlung erfassen (Betrag, Skonto, Zahltag JJJJ-MM-TT, Geldkonto, Notiz; bei Fremdwährung fxSettled, wenn der Beleg damit bezahlt ist). Idempotency-Key ist Pflicht; das Feld idempotencyKey (UUID) macht die Zahlung zusätzlich je Beleg wiederholbar",
     scope: "write",
     request: { body: incomingPaymentSchema },
     response: apiDataResponseSchema(incomingPaymentBookingSchema),

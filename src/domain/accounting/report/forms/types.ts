@@ -15,7 +15,8 @@ export interface EuerFormLine {
   section: "BE" | "BA" | "BA_BESCHRAENKT" | "ENTNAHME_EINLAGE";
   verified: boolean;
   source: FormSourceId;
-  page: number;
+  /** Seite im amtlichen PDF; null = nicht am Vordruck geprüft. */
+  page: number | null;
 }
 
 export type AveuerGroup = "INTANGIBLE" | "VEHICLE" | "OFFICE" | "OTHER";

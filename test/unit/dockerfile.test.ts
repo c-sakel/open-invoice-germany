@@ -34,6 +34,8 @@ describe("Dockerfile", () => {
     "src/workers/incoming-worker.mjs",
     "src/workers/mail-worker.mjs",
     "src/workers/fints-worker.mjs",
+    "src/workers/ocr-image-worker.mjs",
+    "node_modules/pdfjs-dist/legacy/image_decoders/pdf.image_decoders.mjs",
     "node_modules/lib-fints/dist/index.js",
     "node_modules/postal-mime/dist/esm/postal-mime.js",
     "node_modules/imapflow/dist/esm/imap-flow.js",
@@ -76,6 +78,13 @@ describe("Dockerfile", () => {
     expect(runnerStage).toMatch(/EINVOICE_JAVA=\/opt\/jre\/bin\/java/);
     // Die Laufzeit-Stage bricht ab, wenn Java oder Validator fehlen.
     expect(runnerStage).toMatch(/\/opt\/jre\/bin\/java -version/);
+  });
+
+  it("Texterkennung: das Laufzeit-Image bringt tesseract mit Deutsch und Englisch mit, docker.yml liest damit einen Bon", () => {
+    expect(runnerStage).toMatch(/tini tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng/);
+    expect(runnerStage).toMatch(/tesseract --list-langs/);
+    expect(read(".github/workflows/docker.yml")).toMatch(/--entrypoint \/usr\/bin\/tesseract oig:ci stdin stdout/);
+    expect(existsSync(path.join(process.cwd(), "test/fixtures/ocr/kassenbon-schraeg.jpg"))).toBe(true);
   });
 
   it("Pruefartefakte: feste Pruefsummen, Lizenztexte liegen im Repository", () => {

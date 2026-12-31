@@ -11,7 +11,8 @@ import { formatCents } from "@/lib/money";
 import type { SuggestionTaxLine } from "@/domain/accounting/incoming/suggest-rules";
 import type { BookDto, IncomingPanelDto, ReceiptPaymentsDto } from "./incoming-accounting-core";
 import { BOOKING_MODE_LABEL, INCOMING_DISCLAIMER, taxCodeLabel } from "./incoming-accounting-ui";
-import { IncomingBookingForm } from "./IncomingBookingForm";
+import { IncomingBookingForm, type BookingHeader } from "./IncomingBookingForm";
+import { IncomingFxRate } from "./IncomingFxRate";
 import { LinkPayment, WantedPaymentNote } from "./ReceiptPayments";
 
 /** Naechster ungebuchter Beleg und wie viele ausser diesem noch offen sind. */
@@ -27,17 +28,20 @@ interface Props {
   eInvoice?: boolean;
   nextOpen?: NextOpenDto | null;
   payments?: ReceiptPaymentsDto | null;
-  /** Der Weg begann im Bankabgleich: Danach geht es dorthin zurueck. */
-  fromBank?: boolean;
+  /** Die Zahlung aus dem Bankabgleich, mit der der Weg begann: Danach geht es dorthin zurueck. */
+  fromBank?: string | null;
+  /** Angaben zum Beleg, die im selben Formular stehen (Belege ohne E-Rechnung). */
+  header?: BookingHeader | null;
 }
 
 const NOTE = "rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-ink";
 
 /**
- * Buchung eines Belegs (nur bei eingeschalteter Buchhaltung): vorausgefuelltes Formular mit einem Knopf und einer
- * Bestaetigung, danach die gebuchte Ansicht mit Storno. Die Meldung ueberlebt den Wechsel zwischen beiden.
+ * Buchung eines Belegs (nur bei eingeschalteter Buchhaltung): vorausgefuelltes Formular mit einem Knopf. Danach geht es zum
+ * naechsten offenen Beleg, dessen Seite die Meldung mit „Rückgängig“ zeigt (`gebucht` in der Adresse); ohne naechsten zeigt
+ * diese Seite die gebuchte Ansicht mit Storno.
  */
-export function IncomingBookingPanel({ id, dto, taxes = [], eInvoice = false, nextOpen, payments = null, fromBank = false }: Props) {
+export function IncomingBookingPanel({ id, dto, taxes = [], eInvoice = false, nextOpen, payments = null, fromBank = null, header = null }: Props) {
   const { view } = dto;
   const router = useRouter();
   const [done, setDone] = useState<BookDto | null>(null);
@@ -46,6 +50,22 @@ export function IncomingBookingPanel({ id, dto, taxes = [], eInvoice = false, ne
   const [reversing, setReversing] = useState(false);
   const [reason, setReason] = useState("");
   const statusRef = useRef<HTMLParagraphElement>(null);
+
+  const booking = view.booking;
+  const booked = booking ?? done;
+  const showForm = !booked && !view.blockers.includes("INCOMING_NOT_BOOKABLE") && (view.header.grossCents !== null || header !== null);
+  const nextId = fromBank ? null : (nextOpen?.id ?? null);
+
+  function onBooked(entry: BookDto) {
+    setMsg(null);
+    setDone(entry);
+    if (nextId !== null) {
+      router.push(`/eingang/${nextId}${nextId.includes("?") ? "&" : "?"}gebucht=${id}`);
+      return;
+    }
+    router.replace(`/eingang/${id}?gebucht=${id}${fromBank ? `&zahlung=${encodeURIComponent(fromBank)}` : ""}`);
+    router.refresh();
+  }
 
   // Nach dem Buchen den Fokus auf das Ergebnis setzen (Screenreader, Tastatur).
   useEffect(() => {
@@ -71,14 +91,16 @@ export function IncomingBookingPanel({ id, dto, taxes = [], eInvoice = false, ne
     }
   }
 
-  const booking = view.booking;
-  const booked = booking ?? done;
   const catName = (key: string) => dto.categories.find((c) => c.key === key)?.name ?? key;
 
   return (
     <section aria-label="Kontierung und Buchung" className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
-      <h2 className="text-base font-medium text-ink">Buchung</h2>
-      {payments?.wanted && !done ? <WantedPaymentNote wanted={payments.wanted} /> : null}
+      <h2 className="text-base font-medium text-ink">{booked || header === null ? "Buchung" : "Prüfen und buchen"}</h2>
+      {payments?.wanted && !done && !showForm ? <WantedPaymentNote wanted={payments.wanted} /> : null}
+
+      {dto.foreign && !view.blockers.includes("INCOMING_NOT_BOOKABLE") ? (
+        <IncomingFxRate key={`kurs-${dto.foreign.current?.rateMicros ?? 0}`} id={id} fx={dto.foreign} booked={!!booked} creditNote={view.docType === "CREDIT_NOTE"} />
+      ) : null}
 
       {booked ? (
         <div className="space-y-3">
@@ -174,12 +196,13 @@ export function IncomingBookingPanel({ id, dto, taxes = [], eInvoice = false, ne
               ? "Der Beleg ist abgelehnt und wird nicht gebucht."
               : "Der Beleg ist als mögliche Dublette markiert und wird nicht gebucht."}
         </p>
-      ) : view.header.grossCents === null ? (
+      ) : !showForm ? (
         <p role="note" className={NOTE}>
           Zuerst die Angaben zum Beleg speichern (Betrag und Datum), dann lässt er sich buchen.
         </p>
-      ) : (
-        <IncomingBookingForm id={id} dto={dto} taxes={taxes} eInvoice={eInvoice} payments={payments} onBooked={(r) => { setMsg(null); setDone(r); }} />
+      ) : dto.foreign && dto.foreign.current === null ? null : (
+        // Anderer Kurs, andere Betraege: Das Formular beginnt neu.
+        <IncomingBookingForm key={dto.foreign?.current?.rateMicros ?? 0} id={id} dto={dto} taxes={taxes} eInvoice={eInvoice} payments={payments} header={header} wantedPayment={fromBank} hasNext={nextId !== null} onBooked={onBooked} />
       )}
       {msg ? (
         <p role={msg.failed ? "alert" : "status"} className={msg.failed ? "text-stamp" : "text-ink-soft"}>

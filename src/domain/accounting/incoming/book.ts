@@ -4,13 +4,13 @@
  * - Sperrreihenfolge: Org-Sperre, dann Zeilensperre auf die Eingangsrechnung; Prüfen, Journalbuchung, Buchungsfelder und
  *   ChangeLog in EINER Transaktion (ein Fehler hinterlässt weder Buchung noch `bookedEntryId`, verbraucht keine Nummer).
  * - Buchen: Buchhaltung eingeschaltet, ungebucht, Belegtyp buchbar, nicht abgelehnt, keine Dublette, Kopf vollständig
- *   (Belegdatum, Brutto), Euro (D4), Kontierung passend; Buchungsregel `planIncomingEntry` (Kreditor-Sammelkonto mit
+ *   (Belegdatum, Brutto), Euro oder Fremdwährung mit Kurs (`fx.ts`, D4), Kontierung passend; Buchungsregel `planIncomingEntry` (Kreditor-Sammelkonto mit
  *   Lieferanten-Snapshot, D2), Buchungsdatum = Eingabe oder Belegdatum. ChangeLog `INCOMING_INVOICE`/`BOOK`.
  * - Storno: nur ohne aktive Zahlungen (`PAYMENTS_EXIST`); Generalumkehr über den Journal-Dienst (Datum ggf. in den
  *   nächsten offenen Monat verschoben, `shifted`); Buchungsfelder auf null, die Kontierung ist wieder änderbar.
  *   ChangeLog `BOOKING_REVERSED`. Eine Neubuchung erhält den Herkunftsschlüssel `INCOMING:<id>#<n>`.
  * - Bank (Ziel INCOMING_PAID, D7): `bookIncomingInvoiceWithinTx` mit Geldkonto der IBAN, Buchungstag des Umsatzes und
- *   Belegbrutto = zugeordneter Betrag (`RECEIPT_AMOUNT_MISMATCH`); Rücknahme über `reverseIncomingBookingWithinTx`.
+ *   Belegbrutto = zugeordneter Betrag (`RECEIPT_AMOUNT_MISMATCH`, in Fremdwährung mit `fxSettled` Kursdifferenz); Rücknahme über `reverseIncomingBookingWithinTx`.
  *   Direkter Storno eines Belegs mit aktiver Bankzuordnung oder Buchungsart BANK|CASH -> `BOOKED_VIA_BANK` (D6/D7).
  *   Geldkonto einer Kasse nur über das Kassenbuch (`CASH_VIA_CASHBOOK`), Konto mit IBAN nur über den Umsatz.
  * Schreiben der Buchungsfelder nur über `dbInternal` (der geschützte Client sperrt sie).
@@ -21,6 +21,7 @@ import { withChangeLogRetry } from "@/lib/chain-retry";
 import { berlinDateKey, berlinMidnight, berlinParts, berlinYear } from "@/lib/berlin-time";
 import { smallBusinessOn } from "@/domain/accounting/tax-code/small-business";
 import { appendChangeLog } from "@/domain/audit";
+import { formatCentsDe } from "@/domain/audit/export-csv";
 import { NotFoundError } from "@/domain/errors";
 import { AccountingError } from "@/domain/accounting/errors";
 import { reverseJournalEntryWithinTx, writeJournalEntryWithinTx } from "@/domain/accounting/journal/write";
@@ -28,6 +29,7 @@ import { berlinDay, type Taxation } from "@/domain/accounting/posting/journal-co
 import { planIncomingEntry } from "@/domain/accounting/posting/incoming";
 import { incomingBookSchema, reverseReasonSchema, type IncomingBookInput, type IncomingBookingMode } from "@/schemas/accounting-incoming";
 import type { Prisma } from "@/generated/prisma/client";
+import { assertFxDifference, fxAccountWithinTx, fxDiff } from "./fx";
 import { allocationSha256, assertIncomingId, cleanActor, parseOrValidation, resolveNow, type WriteOptions } from "./allocation";
 import {
   ACTIVE_PAYMENT_WHERE,
@@ -133,6 +135,8 @@ export interface BookIncomingWithinTxOptions {
   via?: IncomingWriteVia;
   /** Bankzuordnung (D7): Belegbrutto muss dem zugeordneten Betrag entsprechen, sonst `RECEIPT_AMOUNT_MISMATCH`. */
   expectedGrossCents?: number;
+  /** Beleg in Fremdwährung: `expectedGrossCents` bezahlt ihn vollständig, der Unterschied wird als Kursdifferenz gebucht. */
+  fxSettled?: boolean;
   /** Nur diese gespeicherte Kontierung buchen (Prüfsumme aus `saveIncomingAllocation`), sonst `VALIDATION` mit festem Hinweis. */
   expectedAllocationSha256?: string;
 }
@@ -161,7 +165,11 @@ export async function bookIncomingInvoiceWithinTx(
   const blockers = bookingBlockers(enabled, row, header, lines);
   if (blockers[0] !== undefined) throw new AccountingError(blockers[0]);
   if (header.issueDate === null || header.grossCents === null) throw new AccountingError("HEADER_MISSING");
-  if (opts.expectedGrossCents !== undefined && header.grossCents !== opts.expectedGrossCents) throw new AccountingError("RECEIPT_AMOUNT_MISMATCH");
+  const paidCents = opts.expectedGrossCents ?? header.grossCents;
+  if (paidCents !== header.grossCents) {
+    if (opts.fxSettled !== true || header.fx === null || input.mode !== "PAID") throw new AccountingError("RECEIPT_AMOUNT_MISMATCH");
+    assertFxDifference(header.grossCents, paidCents);
+  }
   if (opts.expectedAllocationSha256 !== undefined && allocationSha256(lines) !== opts.expectedAllocationSha256) throw new AccountingError("VALIDATION", [ALLOCATION_CHANGED_HINT]);
 
   const moneyAccount = input.mode === "PAID" && input.moneyAccountNumber !== undefined ? await assertMoneyAccount(tx, orgId, input.moneyAccountNumber, row.docType, via) : null;
@@ -172,6 +180,12 @@ export async function bookIncomingInvoiceWithinTx(
   const taxation = await taxationOf(tx, orgId, bookingDate ?? berlinDay(header.issueDate));
   // Kleinunternehmer-Status des Belegjahrs (Leistungsbezug), nicht des Buchungstags.
   const smallBusiness = await smallBusinessOn(tx, orgId, header.issueDate);
+  // Mehr gezahlt als verbucht ist bei der Rechnung ein Aufwand, bei der Erstattung einer Gutschrift ein Ertrag.
+  const fxDifferenceCents = header.grossCents - paidCents;
+  const fxPaid =
+    fxDifferenceCents === 0
+      ? undefined
+      : { paidCents, differenceAccount: await fxAccountWithinTx(tx, orgId, fxDifferenceCents > 0 === (row.docType !== "CREDIT_NOTE") ? "GAIN" : "LOSS", actor, now) };
   const draft = planIncomingEntry({
     doc: {
       id: row.id,
@@ -181,7 +195,9 @@ export async function bookIncomingInvoiceWithinTx(
       supplierContactId: row.supplierContactId,
       issueDate: header.issueDate,
       grossCents: header.grossCents,
+      ...(header.fx !== null ? { originalAmount: `${formatCentsDe(header.fx.grossCents)} ${header.fx.currency}` } : {}),
     },
+    ...(fxPaid !== undefined ? { fxPaid } : {}),
     lines: lines.map((l) => ({ categoryKey: l.categoryKey, netCents: l.netCents, taxCode: l.taxCode, taxCents: l.taxCents, text: l.text })),
     categories,
     accounts,
@@ -213,6 +229,7 @@ export async function bookIncomingInvoiceWithinTx(
       totalCents: res.totalCents,
       contentSha256: res.contentSha256,
       ...(moneyAccount !== null ? { moneyAccountNumber: moneyAccount } : {}),
+      ...(header.fx !== null ? { fx: fxDiff(header.fx), fxDifferenceCents } : {}),
       ...(via === "BANK" ? { via } : {}),
     },
   });

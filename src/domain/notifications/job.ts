@@ -10,6 +10,7 @@
  * kein zweites, abweichendes Kandidaten-Set.
  */
 import { processIncomingDue } from "@/domain/incoming/due-notify";
+import { processExpenses } from "@/domain/expense/notify";
 import { dbInternal } from "@/lib/db";
 import { runWatchdog } from "@/domain/system/watchdog";
 import { createNotification } from "@/domain/notifications/create";
@@ -33,6 +34,7 @@ import { berlinDateKey, berlinDayStart } from "@/lib/berlin-time";
 import { calendarDay } from "@/lib/date-only";
 import { countMissingReceipts } from "@/domain/accounting/bank/receipts";
 import { RECEIPT_MISSING_NOTIFY_DAYS } from "@/domain/accounting/constants";
+import { checkCustomerReminders } from "@/domain/customer/notes";
 import { checkReportDueNotifications } from "@/domain/accounting/report/vat/due-notify";
 
 const DUNNABLE_STATUSES = new Set(["FINALIZED", "SENT", "PARTIALLY_PAID"]);
@@ -319,6 +321,17 @@ export async function runNotificationsJob(now: Date = new Date(), opts: RunNotif
         await processIncomingDue(org.id, now, enabled, result.byType);
       } catch (e) {
         result.errors.push({ orgId: org.id, message: `Eingangsrechnungen: ${e instanceof Error ? e.message : String(e)}` });
+      }
+      try {
+        await processExpenses(org.id, now, enabled, result.byType);
+      } catch (e) {
+        result.errors.push({ orgId: org.id, message: `Regelmaessige Ausgaben: ${e instanceof Error ? e.name : "Fehler"}` });
+      }
+      try {
+        const reminders = await checkCustomerReminders(org.id, now);
+        if (reminders > 0) result.byType.CUSTOMER_REMINDER = reminders + (result.byType.CUSTOMER_REMINDER ?? 0);
+      } catch (e) {
+        result.errors.push({ orgId: org.id, message: `Kundennotizen: ${e instanceof Error ? e.name : "Fehler"}` });
       }
       try {
         await sendAlarmMailIfDue(org.id, now, opts.provider);

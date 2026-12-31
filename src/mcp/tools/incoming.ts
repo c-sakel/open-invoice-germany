@@ -238,7 +238,7 @@ export function registerIncomingTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Eingangsrechnung auslesen",
       description:
-        "Liest die Kopfdaten eines Belegs aus: `mode` LOCAL (E-Rechnung bzw. PDF-Text auf diesem Server) oder AI (konfigurierter Auslesedienst, nur wenn eingeschaltet, mit Tageslimit; nicht bei E-Rechnungen). " +
+        "Liest die Kopfdaten eines Belegs aus: `mode` LOCAL (E-Rechnung, PDF-Text oder Texterkennung aus dem Foto, auf diesem Server) oder AI (konfigurierter Auslesedienst, nur wenn eingeschaltet, mit Tageslimit; nicht bei E-Rechnungen). " +
         "Legt genau eine unveränderliche Ergebniszeile an; die Rechnung wird nicht geändert, das Ergebnis ist nur ein Vorschlag (IBAN maskiert). Nur bei NEW und CHECKED.",
       inputSchema: { incomingInvoiceId: idSchema, ...extractInputSchema.shape },
     },

@@ -1,14 +1,15 @@
 /**
  * Zusammenfuehrung der Ausleseergebnisse eines Belegs (rein, ohne Datenbank). Je Quelle zaehlt die neueste
  * brauchbare Zeile (OK oder IMPLAUSIBLE mit Vorschlag; FAILED und EMPTY werden ignoriert). Je Feld gilt die
- * Rangfolge E-Rechnung > KI > PDF-Text; ist ein Feld in der staerkeren Quelle leer, bleibt der Wert der naechsten.
+ * Rangfolge E-Rechnung > KI > PDF-Text > Texterkennung; ist ein Feld in der staerkeren Quelle leer, bleibt der Wert der naechsten.
  */
 import type { ExtractionHintCode, ExtractionSuggestion } from "@/schemas/extraction";
 
-export type ExtractionOrigin = "EINVOICE" | "AI" | "PDF_TEXT";
+export const EXTRACTION_ORIGINS = ["EINVOICE", "AI", "PDF_TEXT", "OCR"] as const;
+export type ExtractionOrigin = (typeof EXTRACTION_ORIGINS)[number];
 
 /** Rangfolge der Quellen, staerkste zuerst. */
-export const ORIGIN_PRIORITY: readonly ExtractionOrigin[] = ["EINVOICE", "AI", "PDF_TEXT"];
+export const ORIGIN_PRIORITY: readonly ExtractionOrigin[] = EXTRACTION_ORIGINS;
 
 export interface MergeRow {
   id: string;
@@ -31,7 +32,7 @@ export interface MergedSuggestion {
   /** false, wenn eine beteiligte Zeile unplausibel ist oder die zusammengesetzten Summen nicht aufgehen. */
   plausible: boolean;
   /**
-   * true, wenn die IBAN aus der KI stammt: sie gilt als unbestaetigt (Zahlungsdatei und GiroCode bleiben gesperrt, bis der
+   * true, wenn die IBAN aus der KI oder der Texterkennung stammt: sie gilt als unbestaetigt (Zahlungsdatei und GiroCode bleiben gesperrt, bis der
    * Bediener sie in der Maske bestaetigt, `ibanConfirmed`). Ohne IBAN false.
    */
   ibanUnconfirmed: boolean;
@@ -52,8 +53,8 @@ const FIELDS: readonly (keyof ExtractionSuggestion)[] = [
   "docType",
 ];
 
-function isOrigin(s: string): s is ExtractionOrigin {
-  return s === "EINVOICE" || s === "AI" || s === "PDF_TEXT";
+export function isOrigin(s: string): s is ExtractionOrigin {
+  return (EXTRACTION_ORIGINS as readonly string[]).includes(s);
 }
 
 function usable(r: MergeRow): boolean {
@@ -109,10 +110,13 @@ export function mergeSuggestions(rows: readonly MergeRow[]): MergedSuggestion {
     plausible = false;
     if (!hints.includes("SUM_MISMATCH")) hints.push("SUM_MISMATCH");
   }
-  return { fields: fields as MergedFields, hints, plausible, ibanUnconfirmed: fields.iban?.origin === "AI" };
+  return { fields: fields as MergedFields, hints, plausible, ibanUnconfirmed: fields.iban?.origin === "AI" || fields.iban?.origin === "OCR" };
 }
 
-/** Unvollstaendig im Sinne der automatischen KI-Auslesung: Lieferant, Datum oder Brutto fehlt. */
+/**
+ * Unvollstaendig im Sinne der automatischen KI-Auslesung: Lieferant, Datum oder Brutto fehlt. Werte aus der Texterkennung
+ * zaehlen als fehlend: sie gelten nie als sicher, und wer die Automatik eingeschaltet hat, bekommt sie fuer Fotos weiterhin.
+ */
 export function isIncompleteSuggestion(m: MergedSuggestion): boolean {
-  return m.fields.supplierName === undefined || m.fields.issueDate === undefined || m.fields.grossCents === undefined;
+  return [m.fields.supplierName, m.fields.issueDate, m.fields.grossCents].some((f) => f === undefined || f.origin === "OCR");
 }

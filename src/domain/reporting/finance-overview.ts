@@ -19,8 +19,10 @@ import { dbInternal } from "@/lib/db";
 import { berlinMidnight, berlinParts } from "@/lib/berlin-time";
 import { mulDivRoundHalfUp } from "@/lib/money";
 import { incomingManualSchema } from "@/schemas/incoming";
+import { incomingFxOf } from "@/domain/accounting/incoming/fx-amounts";
 import { getAccountingSettings } from "@/domain/accounting/settings";
 import { periodMonths, vatReturnDue } from "@/domain/accounting/report/deadlines";
+import { toEurCents } from "@/domain/fx/convert";
 import { netShareCents } from "./revenue";
 
 export const FINANCE_NOTE =
@@ -114,6 +116,7 @@ const TASK_EXAMPLES = 5;
 const RECEIPT_SELECT = {
   id: true, status: true, originalFileName: true, docType: true, typeCode: true, duplicateOfId: true, receivedAt: true, issueDate: true, currency: true,
   netCents: true, taxCents: true, grossCents: true, supplierName: true, manualJson: true, bookedEntryId: true,
+  fxCurrency: true, fxRateMicros: true, fxRateDate: true, fxRateSource: true,
 } as const;
 
 interface ReceiptRow {
@@ -132,6 +135,10 @@ interface ReceiptRow {
   supplierName: string | null;
   manualJson: string | null;
   bookedEntryId: string | null;
+  fxCurrency: string | null;
+  fxRateMicros: number | null;
+  fxRateDate: Date | null;
+  fxRateSource: string | null;
 }
 
 interface Receipt {
@@ -153,7 +160,7 @@ function manualOf(json: string | null): z.infer<typeof incomingManualSchema> | n
   }
 }
 
-/** Wirksame Kopfdaten (Datei vor Handeingabe, wie `effectiveHeader`), Gutschriften negativ. */
+/** Wirksame Kopfdaten (Datei vor Handeingabe, wie `effectiveHeader`), Gutschriften negativ, mit gespeichertem Kurs in Euro. */
 function readReceipt(row: ReceiptRow): Receipt {
   const m = manualOf(row.manualJson);
   const issue = row.issueDate ?? (m ? new Date(`${m.issueDate}T00:00:00.000Z`) : null);
@@ -163,12 +170,15 @@ function readReceipt(row: ReceiptRow): Receipt {
   const credit = row.docType === "CREDIT_NOTE" || row.typeCode === "381";
   const sign = (v: number | null): number | null => (v === null ? null : credit ? (v === 0 ? 0 : -Math.abs(v)) : v);
   const parts = issue === null ? null : berlinParts(issue);
+  const currency = row.currency ?? m?.currency ?? null;
+  const fx = incomingFxOf(row, currency, grossRaw);
+  const eur = (v: number | null): number | null => (v === null || fx === null ? v : toEurCents(v, fx.rateMicros));
   return {
     row,
     day: parts === null ? null : { year: parts.year, month: parts.month },
-    currency: row.currency ?? m?.currency ?? null,
-    grossCents: sign(grossRaw),
-    taxCents: sign(taxRaw),
+    currency: fx === null ? currency : "EUR",
+    grossCents: sign(eur(grossRaw)),
+    taxCents: sign(eur(taxRaw)),
     supplier: (row.supplierName ?? m?.supplierName ?? "").trim() || null,
   };
 }

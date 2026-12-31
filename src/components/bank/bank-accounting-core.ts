@@ -189,6 +189,8 @@ export async function loadRowAccounting(orgId: string, txIds: readonly string[],
         paymentCents: s.paymentCents,
         skontoCents: s.skontoCents,
         openCents: s.openCents,
+        ...(s.fxDifferenceCents === undefined ? {} : { fxDifferenceCents: s.fxDifferenceCents }),
+        ...(s.original ? { original: s.original } : {}),
         reasons: [...s.reasons],
       })),
     );

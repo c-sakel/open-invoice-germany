@@ -12,6 +12,7 @@
  *   Einfuhrumsatzsteuer sind für sie gesperrt (`SMALL_BUSINESS_INPUT_TAX`): „nicht abziehbar“ bzw. ohne Vorsteuer buchen.
  * - Gegenzeile: Haben Verbindlichkeiten (offen, Lieferant als Snapshot) bzw. Haben Geldkonto (sofort bezahlt),
  *   Betrag = Summe der zahlungswirksamen Beträge = Belegbrutto.
+ * - Beleg in Fremdwährung, sofort bezahlt: Haben Geldkonto mit dem gezahlten Euro-Betrag, davor die Kursdifferenz.
  * - Gutschrift des Lieferanten: alle Seiten getauscht, Bemessungsgrundlagen negativ.
  *
  * Reihenfolge der Zeilen (Vertrag mit `incoming-payment.ts`): je Kontierungszeile zuerst die Aufwandszeile (mit
@@ -65,6 +66,14 @@ export interface IncomingDocRef {
   issueDate: Date;
   /** Belegbrutto in Cent (> 0; bei Gutschrift der Gutschriftsbetrag positiv). */
   grossCents: number;
+  /** Beleg in Fremdwährung: Originalbetrag für den Buchungstext („20,00 USD“). */
+  originalAmount?: string;
+}
+
+/** Beleg in Fremdwährung sofort bezahlt: tatsächlich gezahlter Euro-Betrag und Konto für den Unterschied zum Belegbetrag. */
+export interface IncomingFxPaid {
+  paidCents: number;
+  differenceAccount: number;
 }
 
 export interface IncomingCategoryRef {
@@ -99,6 +108,8 @@ export interface PlanIncomingEntryInput {
   smallBusiness?: boolean;
   /** Buchungsdatum (Standard: Belegdatum); wird auf den Berliner Tag gesetzt. */
   bookingDate?: Date;
+  /** Nur bei PAID: der Unterschied zum Belegbetrag wird als Kursdifferenz gebucht (die Steuer bleibt unverändert). */
+  fxPaid?: IncomingFxPaid;
 }
 
 function fail(code: "VALIDATION" | "TAX_MISMATCH" | "ALLOCATION_SUM_MISMATCH" | "CATEGORY_UNUSABLE" | "ACCOUNT_UNKNOWN" | "INCOMING_NOT_BOOKABLE"): never {
@@ -231,6 +242,14 @@ function allocationLines(
   return { lines: compact(out), payable };
 }
 
+/**
+ * Kursdifferenz in Richtung Rechnung: weniger gezahlt als verbucht = Haben (Ertrag), mehr gezahlt = Soll (Aufwand). Ohne
+ * Steuerschlüssel und Kategorie: Kursänderungen zwischen Leistung und Zahlung ändern die Umsatzsteuer nicht (UStAE 16.4).
+ */
+export function fxDifferenceLine(differenceCents: number, accountNumber: number): JournalLineDraft {
+  return { accountNumber, side: differenceCents > 0 ? "C" : "D", amountCents: Math.abs(differenceCents) };
+}
+
 /** Journal-Entwurf eines Eingangsbelegs (Herkunft INCOMING, `originId` = Beleg-Id). Fehler als `AccountingError`. */
 export function planIncomingEntry(input: PlanIncomingEntryInput): JournalEntryDraft {
   const { doc, lines, categories, accounts, mode } = input;
@@ -263,7 +282,10 @@ export function planIncomingEntry(input: PlanIncomingEntryInput): JournalEntryDr
   } else {
     const money = input.moneyAccount;
     if (money === null || !Number.isInteger(money) || money < 1) fail("VALIDATION");
-    counter = { accountNumber: money, side: "C", amountCents: payableTotal };
+    const paid = input.fxPaid?.paidCents ?? payableTotal;
+    if (!isCents(paid) || paid === 0) fail("VALIDATION");
+    if (input.fxPaid !== undefined && paid !== payableTotal) journal.push(fxDifferenceLine(payableTotal - paid, input.fxPaid.differenceAccount));
+    counter = { accountNumber: money, side: "C", amountCents: paid };
   }
   journal.push(counter);
 
@@ -274,7 +296,7 @@ export function planIncomingEntry(input: PlanIncomingEntryInput): JournalEntryDr
     originId: doc.id,
     documentDate,
     bookingDate: input.bookingDate ? berlinDay(input.bookingDate) : documentDate,
-    text: incomingEntryText(doc),
+    text: doc.originalAmount === undefined ? incomingEntryText(doc) : journalText(`${incomingEntryText(doc)} (${doc.originalAmount})`),
     lines: result,
   };
 }

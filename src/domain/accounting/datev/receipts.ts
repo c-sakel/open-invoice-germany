@@ -15,9 +15,11 @@ import { readArchiveFile, sha256Hex } from "@/lib/archive/storage";
 import { col, csvTable, CSV_BOM } from "@/domain/export/csv-writer";
 import { DatevExportError } from "@/domain/export/datev/errors";
 import { collectZip } from "@/domain/export/datev/plan";
+import { parseManual } from "@/domain/incoming/update";
 import { getArchivedInvoiceFile } from "@/domain/invoice/archive-read";
 import { ArchiveTamperedError } from "@/domain/errors";
 import { xmlEscape } from "@/domain/audit/gdpdu/index-xml";
+import { berlinDayOfIso } from "../incoming/read";
 
 /** Obergrenze des Pakets im Speicher. */
 export const RECEIPTS_MAX_BYTES = 400 * 1024 * 1024;
@@ -27,6 +29,9 @@ export function receiptGuid(kind: "INVOICE" | "INCOMING", id: string): string {
   // RFC 9562, Version 8 (eigene Bildung), Variante 10.
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
+
+/** Belegnummer aus der Datei, sonst aus den Angaben von Hand. */
+export const receiptNumber = (r: { number: string | null; manualJson: string | null } | null | undefined): string | null => (r ? (r.number ?? parseManual(r.manualJson)?.number ?? null) : null);
 
 interface Receipt {
   guid: string;
@@ -43,14 +48,15 @@ const safe = (s: string): string => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").
 async function receiptsOf(orgId: string, exportId: string): Promise<Receipt[]> {
   const items = await dbInternal.journalExportItem.findMany({
     where: { orgId, datevExportId: exportId, kind: "JOURNAL", journalEntry: { reversesEntryId: null } },
-    select: { journalEntry: { select: { origin: true, originId: true, incomingBooked: { select: { id: true, number: true, supplierName: true, issueDate: true, receivedAt: true, originalPath: true, originalSha256: true, originalFileName: true } } } } },
+    select: { journalEntry: { select: { origin: true, originId: true, incomingBooked: { select: { id: true, number: true, manualJson: true, supplierName: true, issueDate: true, receivedAt: true, originalPath: true, originalSha256: true, originalFileName: true } } } } },
   });
   const out: Receipt[] = [];
   for (const { journalEntry: e } of items) {
     const i = e.incomingBooked;
     if (!i) continue;
+    const m = parseManual(i.manualJson);
     out.push({
-      guid: receiptGuid("INCOMING", i.id), kind: "Rechnungseingang", number: i.number, partner: i.supplierName ?? "", day: i.issueDate ?? i.receivedAt,
+      guid: receiptGuid("INCOMING", i.id), kind: "Rechnungseingang", number: receiptNumber(i), partner: i.supplierName ?? m?.supplierName ?? "", day: i.issueDate ?? (m ? berlinDayOfIso(m.issueDate) : null) ?? i.receivedAt,
       extension: /\.([A-Za-z0-9]{2,5})$/.exec(i.originalPath)?.[1]?.toLowerCase() ?? /\.([A-Za-z0-9]{2,5})$/.exec(i.originalFileName)?.[1]?.toLowerCase() ?? "pdf",
       read: async () => {
         const b = await readArchiveFile(i.originalPath);

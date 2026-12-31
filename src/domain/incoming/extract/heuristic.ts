@@ -22,6 +22,7 @@ const MONTHS: Record<string, number> = {
   januar: 1, jan: 1, februar: 2, feb: 2, maerz: 3, marz: 3, "märz": 3, mrz: 3, april: 4, apr: 4, mai: 5,
   juni: 6, jun: 6, juli: 7, jul: 7, august: 8, aug: 8, september: 9, sep: 9, sept: 9,
   oktober: 10, okt: 10, november: 11, nov: 11, dezember: 12, dez: 12,
+  january: 1, february: 2, march: 3, mar: 3, may: 5, june: 6, july: 7, october: 10, oct: 10, december: 12, dec: 12,
 };
 
 const pad2 = (n: number): string => String(n).padStart(2, "0");
@@ -50,6 +51,10 @@ function findDate(line: string, from = 0): string | null {
   for (const m of s.matchAll(/(?<!\d)(\d{1,2})\.?\s+(\p{L}{3,9})\.?\s+(\d{4})(?!\d)/gu)) {
     const mon = MONTHS[m[2].toLowerCase()];
     if (mon !== undefined) add(m.index, Number(m[3]), mon, Number(m[1]));
+  }
+  for (const m of s.matchAll(/(?<!\p{L})(\p{L}{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,\s?(\d{4})(?!\d)/gu)) {
+    const mon = MONTHS[m[1].toLowerCase()];
+    if (mon !== undefined) add(m.index, Number(m[3]), mon, Number(m[2]));
   }
   candidates.sort((a, b) => a.at - b.at);
   return candidates[0]?.iso ?? null;
@@ -91,15 +96,15 @@ const ISSUE_LABELS: RegExp[] = [
   /\brechnungs\s?datum\b/i,
   /\brechnung\s+vom\b/i,
   /\bbelegdatum\b/i,
-  /\binvoice\s+date\b/i,
+  /\b(?:invoice\s+date|issue\s+date|date\s+of\s+issue|date\s+paid)\b/i,
   /\bdatum\b/i,
 ];
-const DUE_LABEL = /(?:\bf(?:ä|ae)llig(?:keit(?:sdatum)?)?(?:\s+am)?|\bzahlbar\s+bis|\bzahlungsziel|\bdue\s+date)\s*[:.]?\s*/i;
+const DUE_LABEL = /(?:\bf(?:ä|ae)llig(?:keit(?:sdatum)?)?(?:\s+am)?|\bzahlbar\s+bis|\bzahlungsziel|\bdue\s+date|\bdate\s+due)\s*[:.]?\s*/i;
 
 const GROSS_STRONG =
-  /\b(?:gesamtbetrag|rechnungsbetrag|endbetrag|zahlbetrag|bruttobetrag|gesamtsumme|zu\s+zahlen(?:der)?(?:\s+betrag)?|amount\s+due)\b/i;
-const GROSS_WEAK = /\b(?:summe|total|gesamt|brutto)\b/i;
-const NET_LABEL = /(?:\bnetto|nettobetrag|nettosumme|zwischensumme\s+netto|\bzwischensumme\b|\bsumme\s+netto|\bgesamt\s?netto)/i;
+  /\b(?:gesamtbetrag|rechnungsbetrag|endbetrag|zahlbetrag|bruttobetrag|gesamtsumme|zu\s+zahlen(?:der)?(?:\s+betrag)?|endsumme|zahlsumme|amount\s+due|total\s+due|balance\s+due|grand\s+total)\b/i;
+const GROSS_WEAK = /\b(?:summe|total|gesamt|brutto|amount\s+paid)\b/i;
+const NET_LABEL = /(?:\bnetto|nettobetrag|nettosumme|zwischensumme\s+netto|\bzwischensumme\b|\bsumme\s+netto|\bgesamt\s?netto|\bsub-?total\b)/i;
 const TAX_WORD = /(?:\bmwst|\bust\b|umsatzsteuer|mehrwertsteuer|\bsteuer\b)/i;
 const EXCLUDE_TAX_LINE = /(?:skonto|rabatt|zinsen|discount|nachlass)/i;
 
@@ -148,8 +153,9 @@ function resolveTaxAmounts(bp: number, amounts: number[]): { net: number | null;
 
 const TAX_PERCENT = /(?<![\d.,])(\d{1,2}(?:[.,]\d{1,2})?)\s?%/;
 
+/** Steuerzeile: Wort „MwSt“ o. ae. oder das Kuerzel der Steuertabelle auf dem Kassenbon („A 19,0%“, „B= 7%“, „1: 19%“) bzw. der Satz am Zeilenanfang. */
 function lineLooksLikeTax(line: string): boolean {
-  return TAX_WORD.test(line) || /^[A-D]\s/.test(line);
+  return TAX_WORD.test(line) || /^[A-D]\s/.test(line) || /^(?:[A-E1-4]\s?[=:)]?\s*)?\d{1,2}(?:[.,]\d{1,2})?\s?%/.test(line);
 }
 
 const LEGAL_FORM =
@@ -219,8 +225,11 @@ function findVatId(lines: string[], ownVatIds: string[]): string | null {
 
 function findCurrency(text: string): string | null {
   if (/€|\bEUR\b/.test(text)) return "EUR";
-  const m = /\b(USD|CHF|GBP)\b/.exec(text);
-  return m === null ? null : m[1];
+  const m = /\b(USD|CHF|GBP|DKK|SEK|NOK|PLN|CZK|HUF)\b/.exec(text);
+  if (m !== null) return m[1];
+  // „$“ ohne Kuerzel davor (CA$, A$ …) gilt als US-Dollar.
+  if (/(?<!\p{L})(?:US)?\$/u.test(text) && !/(?!US)\p{L}{1,2}\$|\b(?:CAD|AUD|NZD|HKD|SGD)\b/u.test(text)) return "USD";
+  return text.includes("£") ? "GBP" : null;
 }
 
 function findDocType(lines: string[]): ExtractionSuggestion["docType"] {
@@ -228,11 +237,38 @@ function findDocType(lines: string[]): ExtractionSuggestion["docType"] {
   if (/\bgutschrift\b|\bcredit\s+note\b/i.test(head)) return "CREDIT_NOTE";
   if (/\bkassenbon\b|\bkassenzettel\b|\bquittung\b|\bbon-?\s?nr\b/i.test(head)) return "RECEIPT";
   if (/\brechnung\b|\binvoice\b/i.test(head)) return "INVOICE";
+  if (RECEIPT_WORDS.test(lines.join("\n"))) return "RECEIPT";
   return null;
 }
 
-export function extractHeader(rawLines: string[], ctx: HeuristicContext): PlausibilityResult {
-  const lines = rawLines.slice(0, MAX_LINES).map(cleanLine).filter((l) => l !== "");
+/** Woerter, die nur auf Kassenbons stehen; gelten nur, wenn der Kopf den Beleg nicht selbst Rechnung nennt. */
+const RECEIPT_WORDS = /\b(?:r(?:ü|ue?)ckgeld|gegeben|geg\.|kassenbeleg|kartenzahlung|girocard|kassierer(?:in)?|tse[- ]?(?:signatur|transaktion))/i;
+
+/** Kassenbons nennen das Datum oft ohne Beschriftung: Datum mit Uhrzeit in derselben Zeile, sonst das einzige Datum des Bons. */
+function receiptDate(lines: string[]): string | null {
+  const all = new Set<string>();
+  for (const l of lines) {
+    const d = findDate(l);
+    if (d === null) continue;
+    if (/(?<!\d)\d{1,2}:\d{2}(?!\d)/.test(l)) return d;
+    all.add(d);
+  }
+  return all.size === 1 ? [...all][0]! : null;
+}
+
+/** Belege nur mit Betraegen in englischer Schreibweise („$1,234.50“): in die deutsche umschreiben. Mit deutschen Betraegen bleibt alles. */
+function germanAmounts(lines: string[]): string[] {
+  if (lines.some((l) => findAmountsDe(l).length > 0)) return lines;
+  return lines.map((l) => l.replace(/(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d{1,7})\.(\d{2})(?!\d|[.,]\d)/g, (_m, whole: string, cents: string) => `${whole.replace(/,/g, "")},${cents}`));
+}
+
+export interface ExtractHeaderOptions {
+  /** Text aus der Texterkennung: einzelne Ziffern koennen falsch sein, Summen werden gegen die Steuertabelle geprueft. */
+  ocr?: boolean;
+}
+
+export function extractHeader(rawLines: string[], ctx: HeuristicContext, opts: ExtractHeaderOptions = {}): PlausibilityResult {
+  const lines = germanAmounts(rawLines.slice(0, MAX_LINES).map(cleanLine).filter((l) => l !== ""));
   const text = lines.join("\n");
 
   let issueDate: string | null = null;
@@ -241,26 +277,48 @@ export function extractHeader(rawLines: string[], ctx: HeuristicContext): Plausi
     if (issueDate !== null) break;
   }
   const dueDate = dateAfterLabel(lines, DUE_LABEL);
+  const foundType = findDocType(lines);
+  if (issueDate === null && foundType === "RECEIPT") issueDate = receiptDate(lines);
 
   // Summen: staerkstes Bruttolabel gewinnt, dort die letzte Fundstelle (Summen stehen unten).
   let strong: number | null = null;
   let weak: number | null = null;
   let net: number | null = null;
+  let subtotal: number | null = null;
+  let grossLine = "";
+  const grossSeen: number[] = [];
   const rawTaxes: RawTax[] = [];
   for (const line of lines) {
+    // Steuertabelle mit Satz, Netto und Steuer in einer Zeile, auch wenn dort „Netto“ oder „Brutto“ steht.
+    const table = TAX_PERCENT.exec(line);
+    if (table && lineLooksLikeTax(line) && !EXCLUDE_TAX_LINE.test(line)) {
+      const bp = percentToBp(table[1].replace(",", "."));
+      const amounts = findAmountsDe(line.slice(0, table.index) + " " + line.slice(table.index + table[0].length));
+      const row = bp === null || amounts.length < 2 ? null : resolveTaxAmounts(bp, amounts);
+      if (bp !== null && row !== null) {
+        rawTaxes.push({ bp, net: row.net, tax: row.tax });
+        continue;
+      }
+    }
     const isNet = NET_LABEL.test(line);
     const isStrong = GROSS_STRONG.test(line);
     const isWeak = GROSS_WEAK.test(line);
     if (isNet) {
       const v = lastAmount(line);
-      if (v !== null) net = Math.abs(v);
+      if (v !== null) {
+        if (/netto/i.test(line)) net = Math.abs(v);
+        else subtotal = Math.abs(v);
+      }
       continue;
     }
     if (isStrong || isWeak) {
       const v = lastAmount(line);
       if (v !== null) {
-        if (isStrong) strong = v;
-        else weak = v;
+        grossSeen.push(v);
+        // „Amount due 0.00“ auf einer bezahlten Rechnung ist nicht der Rechnungsbetrag.
+        if (isStrong && (v !== 0 || strong === null)) strong = v;
+        else if (!isStrong) weak = v;
+        if (v !== 0) grossLine = line;
       }
       continue;
     }
@@ -273,7 +331,16 @@ export function extractHeader(rawLines: string[], ctx: HeuristicContext): Plausi
       if (r !== null) rawTaxes.push({ bp, net: r.net, tax: r.tax });
     }
   }
-  const grossSigned = strong ?? weak;
+  const tableGross = rawTaxes.length > 0 && rawTaxes.every((t) => t.net !== null) ? rawTaxes.reduce((s, t) => s + t.net! + t.tax, 0) : null;
+  let grossSigned = strong === 0 ? (weak ?? strong) : (strong ?? weak);
+  // Texterkennung: stimmt eine der gelesenen Summen mit der Steuertabelle ueberein, gilt sie; ohne lesbare Summe gilt die Tabelle.
+  if (opts.ocr && tableGross !== null && (grossSigned === null || grossSeen.includes(tableGross))) grossSigned = tableGross;
+  // „Zwischensumme“ zaehlt als Netto, ausser sie ist schon der Gesamtbetrag (Kassenbon).
+  if (net === null && subtotal !== null && !(tableGross !== null && subtotal === grossSigned)) net = subtotal;
+  // Summenzeile unleserlich, aber Netto und genau eine Steuerzeile passen rechnerisch zusammen.
+  if (opts.ocr && grossSigned === null && net !== null && rawTaxes.length === 1 && Math.abs(Math.round((net * rawTaxes[0].bp) / 10_000) - rawTaxes[0].tax) <= 1) {
+    grossSigned = net + rawTaxes[0].tax;
+  }
   const negative = grossSigned !== null && grossSigned < 0;
   const gross = grossSigned === null ? null : Math.abs(grossSigned);
 
@@ -293,14 +360,14 @@ export function extractHeader(rawLines: string[], ctx: HeuristicContext): Plausi
   let taxCents = taxSum;
   if (taxCents === null && netCents !== null && gross !== null && gross >= netCents) taxCents = gross - netCents;
 
-  const docType = negative ? "CREDIT_NOTE" : findDocType(lines);
+  const docType = negative ? "CREDIT_NOTE" : foundType;
   const suggestion: ExtractionSuggestion = {
     supplierName: findSupplier(lines, ctx.ownNames),
     supplierVatId: findVatId(lines, ctx.ownVatIds),
     number: findNumber(lines),
     issueDate,
     dueDate,
-    currency: findCurrency(text),
+    currency: findCurrency(grossLine) ?? findCurrency(text),
     grossCents: gross,
     netCents,
     taxCents,

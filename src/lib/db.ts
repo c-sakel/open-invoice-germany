@@ -1255,7 +1255,9 @@ function assertLedgerIbanUntouched(data: unknown): void {
 
 const INCOMING_BOOKING_KEYS: readonly string[] = ["bookedEntryId", "bookedEntry", "bookedAt", "bookedBy", "bookingMode"];
 
-const INCOMING_DEEP_FORBIDDEN: ReadonlySet<string> = new Set([...INCOMING_BOOKING_KEYS, "payments", "allocations", "bankAssignments"]);
+const INCOMING_FX_KEYS: readonly string[] = ["fxCurrency", "fxRateMicros", "fxRateDate", "fxRateSource"];
+
+const INCOMING_DEEP_FORBIDDEN: ReadonlySet<string> = new Set([...INCOMING_BOOKING_KEYS, ...INCOMING_FX_KEYS, "payments", "allocations", "bankAssignments"]);
 
 /** Buchungsfelder, Zahlungen und Kontierungen werden in jeder Verschachtelungstiefe abgelehnt (auch ueber duplicates/duplicateOf). */
 function assertNoIncomingBookingDeep(data: unknown, depth = 0): void {

@@ -17,6 +17,7 @@ import {
   reversePaymentCore,
   saveAllocationCore,
   saveAndBookCore,
+  saveFxRateCore,
   type BookDto,
   type PaymentDto,
   type ReverseDto,
@@ -24,6 +25,17 @@ import {
   type SaveAndBookResult,
   type UiResult,
 } from "@/components/incoming/incoming-accounting-core";
+
+import {
+  bookReceiptCore,
+  previewReceiptCore,
+  saveReceiptCore,
+  undoReceiptBookingCore,
+  type BookReceiptInput,
+  type BookReceiptResult,
+  type ReceiptPreviewDto,
+  type SaveReceiptInput,
+} from "@/components/incoming/incoming-book-core";
 
 const FORBIDDEN = "Anfrage nicht zulässig.";
 
@@ -48,6 +60,15 @@ export async function saveIncomingAllocationAction(id: unknown, input: unknown):
   return r;
 }
 
+/** Wechselkurs an einem Beleg in Fremdwaehrung. */
+export async function saveIncomingFxRateAction(id: unknown, input: unknown): Promise<UiResult<null>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await saveFxRateCore(g.orgId, g.actor, id, input);
+  if (r.ok) refresh(id);
+  return r;
+}
+
 export async function bookIncomingAction(id: unknown, input: unknown): Promise<UiResult<BookDto>> {
   const g = await guard();
   if (!g) return { ok: false, error: FORBIDDEN };
@@ -61,6 +82,45 @@ export async function saveAndBookIncomingAction(id: unknown, allocation: unknown
   if (!g) return { ok: false, error: FORBIDDEN, saved: false };
   const r = await saveAndBookCore(g.orgId, g.actor, id, allocation, booking);
   if (r.ok || r.saved) refresh(id);
+  return r;
+}
+
+/** Angaben, Kontierung und Buchung in einem Aufruf; Auffaelligkeiten kommen zur Bestaetigung zurueck. */
+export async function bookReceiptAction(id: unknown, input: BookReceiptInput): Promise<BookReceiptResult> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN, saved: false };
+  const r = await bookReceiptCore(g.orgId, g.actor, id, input);
+  // Bei einer Rueckfrage bleibt die Seite stehen, damit die Eingaben nicht neu geladen werden.
+  if (r.ok || r.concerns === undefined) refresh(id);
+  if (r.ok) revalidatePath("/bankabgleich");
+  return r;
+}
+
+/** „Nur speichern“: Angaben und, soweit vollstaendig, die Kontierung. */
+export async function saveReceiptAction(id: unknown, input: SaveReceiptInput): Promise<UiResult<{ allocated: boolean }>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await saveReceiptCore(g.orgId, g.actor, id, input);
+  refresh(id);
+  return r;
+}
+
+/** Vorschlag und Bankzahlungen zu noch nicht gespeicherten Angaben (nur lesend). */
+export async function previewReceiptAction(id: unknown, manual: unknown, wantedPayment?: unknown): Promise<UiResult<ReceiptPreviewDto | null>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  return previewReceiptCore(g.orgId, id, manual, wantedPayment);
+}
+
+/** „Rueckgaengig“ direkt nach dem Buchen. */
+export async function undoReceiptBookingAction(id: unknown): Promise<UiResult<null>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await undoReceiptBookingCore(g.orgId, g.actor, id);
+  if (r.ok) {
+    refresh(id);
+    revalidatePath("/bankabgleich");
+  }
   return r;
 }
 

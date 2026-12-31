@@ -76,6 +76,17 @@ const dialog = (r: Row, extra: Partial<Parameters<typeof BankAssignDialog>[0]> =
   renderToStaticMarkup(<BankAssignDialog row={r} catalog={catalog} onDone={() => {}} {...extra} />);
 
 describe("Eingabemodell", () => {
+  it("draftToLine: Kursdifferenz nur bei Fremdwährung, mit Bestätigung und höchstens 20 %", () => {
+    const usd = { key: "a", kind: "RECEIPT" as const, amountInput: "18,99", incomingInvoiceId: "i1", receiptTarget: "INCOMING_PAID" as const, fxOpenCents: 1845, fxSettled: true };
+    expect(view.fxGapCents(usd)).toBe(-54);
+    expect(view.draftToLine(usd)).toEqual({ ok: true, cents: 1899, line: { target: "INCOMING_PAID", incomingInvoiceId: "i1", amountCents: 1899, fxSettled: true } });
+    expect(view.draftToLine({ ...usd, receiptTarget: "INCOMING_PAYMENT" })).toMatchObject({ line: { amountCents: 1899, skontoCents: 0, fxSettled: true } });
+    for (const over of [{ fxSettled: false }, { fxOpenCents: undefined }, { amountInput: "18,45" }, { amountInput: "10,00" }]) {
+      const r = view.draftToLine({ ...usd, ...over });
+      expect(r.ok && "fxSettled" in r.line).toBe(false);
+    }
+  });
+
   it("draftToLine: Beträge nur über parseDecimalInput, Fehler mit festem Text", () => {
     expect(view.draftToLine({ key: "a", kind: "CATEGORY", amountInput: "12,50", categoryKey: "BANKGEBUEHREN" })).toEqual({
       ok: true,

@@ -231,6 +231,25 @@ describe("Zuordnungsdialog", () => {
     ]);
   });
 
+  it("Beleg in Fremdwährung: ganzer Betrag und Kursdifferenz vorbelegt, abwählbar", async () => {
+    reply.hits = [{ incomingInvoiceId: "inc3", target: "INCOMING_PAID", number: "INV-9", supplierName: "Muster Inc.", docType: "INVOICE", openCents: 9700, original: { currency: "USD", grossCents: 10515 } }];
+    const d = await open(row("t1"));
+    fireEvent.click(d.getByRole("button", { name: /^Beleg vorhanden/ }));
+    fireEvent.click(d.getByRole("button", { name: "Suchen" }));
+    fireEvent.click(await d.findByRole("radio", { name: /Muster Inc\..*105,15 USD/ }));
+    const settled = d.getByRole<HTMLInputElement>("checkbox", { name: /vollständig bezahlt \(3,00.€ Kursdifferenz\)/ });
+    expect(settled.checked).toBe(true);
+    fireEvent.click(d.getByRole("button", { name: "Jetzt buchen" }));
+    await waitFor(() => expect(calls.assign).toHaveLength(1));
+    expect(line()).toEqual([{ target: "INCOMING_PAID", incomingInvoiceId: "inc3", amountCents: 10000, fxSettled: true }]);
+  });
+
+  it("Vorschlag mit Kursdifferenz: steht im Satz", () => {
+    table([row("t1", { proposal: receipt({ fxDifferenceCents: -54, reasons: ["NUMBER", "FX"] }) })]);
+    expect(screen.getByText(/Beleg R-123 von Muster GmbH mit 0,54.€ Kursdifferenz/)).toBeTruthy();
+    expect(screen.getByText(/Betrag passt bis auf die Kursdifferenz/)).toBeTruthy();
+  });
+
   it("Geldeingang: „Kunde hat bezahlt“ öffnet die Rechnungszuordnung", async () => {
     const d = await open(row("t1", { direction: "CRDT" }));
     fireEvent.click(d.getByRole("button", { name: /^Kunde hat bezahlt/ }));
