@@ -208,7 +208,7 @@ export const invoiceSchema = z.object({
   roundingCents: z
     .number()
     .int()
-    .describe("Rundungsbetrag in Cent (EN 16931 BT-114, mit Vorzeichen; Lesefeld): gleicht bei Bruttopreisen die Abweichung von hoechstens 1 Cent je Steuersatz aus, sodass payableTotalCents dem Bruttozielbetrag entspricht (BT-115 = grossTotalCents - Abschlaege + roundingCents). 0 = kein Rundungsbetrag; ein Storno traegt ihn mit umgekehrtem Vorzeichen."),
+    .describe("Rundungsbetrag in Cent (EN 16931 BT-114, mit Vorzeichen; Lesefeld): gleicht bei Bruttopreisen die Abweichung von hoechstens 1 Cent je Steuersatz aus, sodass payableTotalCents dem Bruttozielbetrag entspricht (BT-115 = grossTotalCents - Abschlaege + roundingCents). 0 = kein Rundungsbetrag; ein Storno traegt ihn mit umgekehrtem Vorzeichen. Storno und Teilgutschrift tragen ihn auch, wenn sich der Rest der Rechnung sonst nicht auf den Cent zuruecknehmen laesst."),
   payableTotalCents: z
     .number()
     .int()
