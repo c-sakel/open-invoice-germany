@@ -765,7 +765,7 @@ Auf der Kundenkarte stehen die letzten Abrufe. Protokolliert werden das Öffnen 
 
 ## 6g. Bankabgleich
 
-Unter **„Bankabgleich"** (Hauptmenü) liest die App Kontoauszüge deiner Bank und schlägt vor, welche Rechnung ein Zahlungseingang bezahlt. **Gebucht wird nie automatisch**: jede Zuordnung bestätigst du selbst, einzeln oder als Sammelbestätigung eindeutiger Vorschläge.
+Unter **„Bankabgleich"** (Hauptmenü) liest die App Kontoauszüge deiner Bank und schlägt vor, welche Rechnung ein Zahlungseingang bezahlt. **Gebucht wird nie automatisch**: jede Zuordnung bestätigst du selbst, einzeln oder gesammelt für ausgewählte sichere Vorschläge.
 
 ### Kontoauszug exportieren und hochladen
 
@@ -777,19 +777,24 @@ Unter **„Bankabgleich"** (Hauptmenü) liest die App Kontoauszüge deiner Bank 
 
 ### Vorschläge prüfen und bestätigen
 
-Jeder offene Umsatz zeigt Vorschläge mit Begründung und Sicherheit. **Sicher** ist ein Vorschlag nur bei genau einer vollständig genannten Rechnungsnummer mit passendem Betrag (offener Rest oder Skontobetrag); alles andere ist **möglich**. Die App wertet Rechnungsnummer im Verwendungszweck, passenden Betrag, ein gemerktes Gegenkonto des Kunden (nur als Hash), die Mandats-IBAN und die Ähnlichkeit des Namens aus. Du kannst:
+Vier Reiter ordnen die Zahlungen: **„Vorschlag prüfen“** (offene Zahlungen mit Vorschlag), **„Offen“** (alles, was noch nicht erledigt ist, auch Rückbuchungen), **„Erledigt“** und **„Alle“**. Jede offene Zahlung zeigt höchstens einen Vorschlag in einem Satz mit dem Grund darunter:
+
+- **„Übernehmen“** bucht genau diesen Vorschlag, **„Anders zuordnen“** öffnet die Auswahl, **„Ignorieren“** legt die Zahlung mit Grund beiseite.
+- **Mehrere auf einmal:** Kreuze Zahlungen an und tippe auf **„Ausgewählte übernehmen“**. Ankreuzen lassen sich nur sichere Vorschläge; unsichere („Bitte genau prüfen“) nie. Vorausgewählt ist nur, wobei danach auch kein Beleg mehr fehlt. Jede Zahlung wird einzeln gebucht, das Ergebnis steht je Zahlung darunter; klappt eine nicht, werden die anderen trotzdem gebucht.
+- Hat sich seit der Anzeige etwas geändert, bucht die App nicht, sondern bittet dich, den Vorschlag erneut anzusehen.
+
+Für Kundenrechnungen gilt: **Sicher** ist ein Vorschlag nur bei genau einer vollständig genannten Rechnungsnummer mit passendem Betrag (offener Rest oder Skontobetrag); alles andere ist **möglich**. Die App wertet Rechnungsnummer im Verwendungszweck, passenden Betrag, ein gemerktes Gegenkonto des Kunden (nur als Hash), die Mandats-IBAN und die Ähnlichkeit des Namens aus. Du kannst:
 
 - **Rechnung suchen:** Im Zuordnungsdialog startet `Enter` im Suchfeld die Suche.
 - **Zuordnung bestätigen:** bucht die Zahlung auf die Rechnung (Herkunft „Bank", Zahlungsreferenz = Verwendungszweck, gekürzt auf 140 Zeichen).
 - **Aufteilen:** ein Umsatz auf mehrere Rechnungen verteilen, auch mit Teilbeträgen. Die Summe darf den Umsatz nicht überschreiten.
 - **Skonto:** ein Vorschlag mit Skonto-Abzug wird **nur einzeln** bestätigt, nie in der Sammelbestätigung.
 - **Überzahlung:** Ein Überschuss wird **nie als Zahlung gebucht**. Der Umsatz bleibt teilweise zugeordnet („Teilweise"); den Rest klärst du selbst (z. B. Rückzahlung oder Zuordnung zu einer anderen Rechnung) oder markierst den Umsatz mit Begründung als **ignoriert**.
-- **Eindeutige Zuordnungen übernehmen:** bestätigt in einem Schritt alle Umsätze mit genau einem sicheren Vorschlag (höchstens 200 je Aufruf; bei mehr weist die App darauf hin) und zeigt einen Ergebnisbericht mit den übersprungenen Umsätzen.
 - **Ignorieren / wieder öffnen:** ein Umsatz ohne Rechnungsbezug (z. B. private Überweisung) wird mit Grund ignoriert (bei eingeschalteter Buchhaltung zusätzlich mit Grundart: doppelt erfasst, nicht buchungsrelevant oder sonstiges) und lässt sich wieder öffnen.
 
 ### Rückbuchungen und Rücklastschriften
 
-- Ein **Zahlungseingang bleibt der Rechnung zugeordnet**, auch wenn die Bank später zurückbucht. Kommt eine **Rücklastschrift** (Rückgabe einer Lastschrift, Umsatz als Belastung), erscheint sie im Reiter „Rückgaben" als „Rückbuchung – prüfen". Du wählst die betroffene Zahlung; die App **bucht sie per Gegenbuchung gegen** und hebt damit den Zahlungseingang auf. Die Rechnung ist danach wieder offen bzw. teilweise offen.
+- Ein **Zahlungseingang bleibt der Rechnung zugeordnet**, auch wenn die Bank später zurückbucht. Kommt eine **Rücklastschrift** (Rückgabe einer Lastschrift, Umsatz als Belastung), erscheint sie im Reiter „Offen“ als „Rückbuchung – prüfen". Du wählst die betroffene Zahlung; die App **bucht sie per Gegenbuchung gegen** und hebt damit den Zahlungseingang auf. Die Rechnung ist danach wieder offen bzw. teilweise offen.
 - Die Gegenbuchung trägt als Datum den **Buchungstag der Bank** der Rückbuchung, nicht den Tag der Bestätigung; Auswertungen zählen sie damit im Monat der Bankbuchung.
 - **Falsch bestätigt?** Eine bestätigte Rücklastschrift lässt sich nicht zurücknehmen: Die Gegenbuchung wird nicht erneut gegengebucht, der Rückbuchungs-Umsatz bleibt erledigt. Korrigiere, indem du die Zahlung an der Rechnung erneut erfasst (Zahlungsdialog). Eine bereits voll gegengebuchte Zahlung lässt sich in der Bankabgleich-Ansicht nicht mehr „zurücknehmen“; der Knopf wird dort nicht mehr angeboten.
 - **Rückgabegebühren** der Bank (Umsatz größer als die gegengebuchte Zahlung) werden **nicht gebucht**; die App meldet sie nur.
@@ -949,6 +954,9 @@ Eine Buchung wird nie geändert oder gelöscht. Korrekturen sind **Gegenbuchunge
 
 ### Belege kontieren, buchen und bezahlen (`Belege → Beleg öffnen`)
 Bei eingeschalteter Buchhaltung zeigt jeder Eingangsbeleg den Block **Buchung** (Vorerfassung, verbindlich ist die Buchführung der Kanzlei). Fehlen Betrag oder Datum, speicherst du zuerst die „Angaben zum Beleg“.
+
+**Schon vom Bankkonto bezahlt?** Findet die Anwendung im Bankabgleich eine offene Zahlung mit genau diesem Betrag, steht oben „**Passende Bankzahlung gefunden**“ mit Tag, Betrag und Name. „**Buchen und mit dieser Zahlung verknüpfen**“ erledigt beides in einem Schritt: nach einer Bestätigung wird der Beleg gebucht und die Zahlung zugeordnet, gebucht zum Tag der Zahlung. Geht eins von beiden nicht, wird nichts gebucht. Passen mehrere Zahlungen, wählst du selbst aus; „Keine davon“ bucht ohne Verknüpfung.
+
 1. **Prüfen:** Kategorie, Umsatzsteuer und Zahlweg sind vorausgefüllt und als **Vorschlag** markiert, soweit sich etwas ableiten lässt; sonst wählst du selbst. Bei Quittungen und Eigenbelegen fragt die Anwendung den Zahlweg immer ab, wenn sie ihn nicht kennt. Wechselst du die Umsatzsteuer, rechnet sie Netto und Steuer aus dem Belegbrutto neu. Unter „**Details**“ stehen Netto, Steuerbetrag, Buchungstext, Buchungsdatum und „Auf mehrere Kategorien aufteilen“ (bis 50 Teile). Bei Teilen muss die **Summe dem Belegbrutto entsprechen**, sonst bleibt das Buchen gesperrt; „Rest … in Teil …“ füllt den letzten Teil auf. „Bewirtung 70/30 aufteilen“ trennt den abziehbaren vom nicht abziehbaren Anteil.
 2. **Speichern und buchen:** Ein Knopf, danach nennt eine Bestätigung Betrag, Kategorie, Steuer, Zahlweg und Datum in einem Satz. Erst „**Jetzt buchen**“ bucht, nie die Anwendung von selbst. Ein Doppelklick bucht nicht zweimal. Scheitert das Buchen (zum Beispiel wegen eines geschlossenen Monats), bleibt die Kontierung gespeichert und die Meldung sagt es. „Nur speichern“ legt die Kontierung ohne Buchung ab.
    - **Zahlweg:** *Noch nicht bezahlt* bucht eine Verbindlichkeit, die Zahlung folgt. *Bezahlt über …* bucht direkt gegen das Geldkonto, „**Privat bezahlt (Einlage)**“ gegen das Einlagekonto. Konten mit IBAN laufen über den Bankabgleich, Kassen über das Kassenbuch; sie sind hier sichtbar, aber nicht wählbar.
@@ -1027,13 +1035,16 @@ Unter **Einstellungen → Buchhaltung → Geldkonten** ordnest du jeder Bank-IBA
 - Liegt ein Saldo des Auszugs außerhalb des Wertebereichs, wird er verworfen und die Vorschau nennt das als Warnung; er fehlt dann im Saldo-Abgleich. Ob Anfangssaldo plus Umsätze den Endsaldo ergeben, prüft der Import nicht; Abweichungen zeigt der Saldo-Abgleich gegen das Journal.
 
 ### Umsatz zuordnen
-Auf der Seite **Bankabgleich** schaltest du zwischen Eingängen und Ausgängen um. **„Anders zuordnen“** öffnet den Dialog; „Rechnung zuordnen“ bleibt der Weg für Kundenrechnungen. Im Dialog gibt es mehrere Zeilen mit Summe und Rest; die Summe darf den Umsatz nicht übersteigen. Zeilenarten:
-- **Beleg:** Zahlung zu einer gebuchten Eingangsrechnung, mit **Skonto** (nur ein Vorschlag mit passendem Satz wird angeboten) oder „bereits bezahlt“.
-- **Kategorie:** Buchungskategorie mit Steuerschlüssel (z. B. Bankgebühren, Zinsen); für Kategorien mit Belegpflicht kannst du den Beleg später verknüpfen.
+Auf der Seite **Bankabgleich** filterst du nach Eingängen und Ausgängen. **„Zuordnen“** (bei einem Vorschlag „Anders zuordnen“) fragt zuerst: **Wofür war die Zahlung?** Danach erscheinen nur die Felder, die dafür nötig sind:
+- **Kunde hat bezahlt** (nur Eingänge): Zahlung auf eine oder mehrere Rechnungen.
+- **Beleg vorhanden:** Beleg aus der Liste wählen oder suchen, mit **Skonto**, wenn ein passender Satz gefunden wird. Ist er noch nicht dabei: „**Beleg hochladen oder fotografieren**“. Der neue Beleg öffnet sich, und nach „Angaben speichern“ wird dort diese Zahlung zum Verknüpfen angeboten.
+- **Kategorie ohne Beleg:** Kategorie suchen (z. B. „parken“), die Umsatzsteuer ist vorausgefüllt. Verlangt die Kategorie einen Beleg, wählst du: „Ja, reiche ich nach“ (die Buchung steht bis dahin unter „Belege fehlen“) oder „Nein, es gibt keinen“. Dann legt die App mit Empfänger und Begründung gleich einen **Eigenbeleg** an, ohne Vorsteuerabzug.
 - **Privat:** Entnahme oder Einlage.
-- **Steuer:** Zahlung an das Finanzamt (Kategorie Umsatzsteuerzahlung u. ä.).
-- **Umbuchung:** Überweisung zwischen eigenen Konten; wähle den Gegenumsatz, beide Seiten werden gebucht und gepaart.
-- **Kasse:** Abhebung (Belastung → Kasseneingang) oder Einzahlung (Gutschrift → Kassenausgang) für ein Kassenbuch.
+- **Steuer:** Zahlung an das Finanzamt oder Erstattung.
+- **Zwischen eigenen Konten:** Wähle die Gegenbuchung auf dem anderen Konto; beide Seiten werden gebucht und gepaart.
+- **Barkasse:** Abhebung (Belastung → Kasseneingang) oder Einzahlung (Gutschrift → Kassenausgang) für ein Kassenbuch.
+
+Unter „**Aufteilen, Betrag oder Text ändern**“ verteilst du eine Zahlung auf mehrere Zeilen mit Summe und Rest; die Summe darf die Zahlung nicht übersteigen.
 
 Der Dialog sendet den erwarteten Stand mit; hat sich der Umsatz inzwischen geändert, wird nichts gebucht. Ein Doppelklick bucht nur einmal. Eine Zuordnung nimmst du mit **Begründung** (mindestens 10 Zeichen) zurück: die Anwendung bucht gegen. Liegt der Monat der Buchung im geschlossenen Zeitraum, rückt die Gegenbuchung in den nächsten offenen Monat. Rückgaben eigener Überweisungen lassen sich nur umbuchen, nicht einer Kundenrechnung zuordnen.
 
@@ -1047,6 +1058,7 @@ Unter **Einstellungen → Buchhaltung → Bankregeln** legst du Regeln an: Name,
 ### Belege fehlen und Eigenbeleg
 Unter **Buchhaltung → Belege fehlen** stehen Kategorie-Buchungen von Bank und Kasse, für die die Kategorie einen Beleg verlangt und noch keiner hängt (älteste zuerst). Das ist ein **Hinweis, keine Sperre**; ab sieben Tagen erinnert eine Benachrichtigung, der Zähler steht im Menü.
 - **Beleg verknüpfen:** Die Zeile zeigt bis zu drei passende ungebuchte Belege (Bruttobetrag gleich, Belegdatum höchstens 30 Tage vor oder nach der Buchung) und eine freie Suche. Der Bruttobetrag des Belegs muss dem der Buchung entsprechen, und der Beleg muss mindestens so viel Umsatzsteuer ausweisen, wie die Buchung als Vorsteuer abzieht. Sonst nimmst du die Zuordnung zurück und buchst über den Beleg. Es werden keine Skonto-Beträge vorgeschlagen.
+- **Beleg hochladen oder fotografieren:** direkt an der Zeile. Passt der neue Beleg nicht zur Buchung, bleibt er unter „Belege“ gespeichert, und die Meldung nennt den Grund.
 - **Eigenbeleg:** Für eine **Ausgabe ohne Originalbeleg** erzeugst du einen Eigenbeleg (Datum, Brutto, Empfänger, Begründung, Kategorie): ein PDF als Ersatzbeleg, das im Belegarchiv liegt und auf Wunsch sofort mit der Buchung verknüpft wird. Er berechtigt **nicht zum Vorsteuerabzug**; der Betrag wird brutto als Aufwand gebucht. Für Einnahmen gibt es keinen Eigenbeleg.
 
 ### Saldo-Abgleich
