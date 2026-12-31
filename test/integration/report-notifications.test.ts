@@ -73,8 +73,8 @@ describe("USt-Voranmeldung", () => {
     expect(n).toEqual([
       {
         title: "Umsatzsteuer-Voranmeldung 01/2483 fällig am 10.02.2483",
-        body: "Werte unter Buchhaltung, Auswertungen, Umsatzsteuer prüfen und übermitteln. Vorerfassung, verbindlich ist die Buchführung der Kanzlei.",
-        link: "/buchhaltung/auswertungen/umsatzsteuer?year=2483&period=01",
+        body: "Unter Buchhaltung, Umsatzsteuer Schritt für Schritt vorbereiten und selbst übermitteln. Vorerfassung, verbindlich ist die Buchführung der Kanzlei.",
+        link: "/buchhaltung/umsatzsteuer?year=2483&period=01",
         dedupeKey: "VAT_RETURN_DUE:2483:01",
       },
     ]);
