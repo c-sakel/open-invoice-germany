@@ -5,18 +5,19 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
 vi.mock("@/app/bankabgleich/accounting-actions", () => ({
   loadAssignContextAction: async () => ({ ok: true, data: { restCents: 0, allocatedCents: 0, moneyAccountMissing: false, categories: [], counterparts: [] } }),
   assignAction: async () => ({ ok: true, data: { assignments: 1, restCents: 0, status: "MATCHED", replayed: false } }),
   undoAssignmentAction: async () => ({ ok: true, data: { status: "OPEN", shifted: false, replayed: false } }),
   linkReceiptAction: async () => ({ ok: true, data: { mode: "BANK", replayed: false } }),
+  searchIncomingAction: async () => ({ ok: true, data: [] }),
+  acceptProposalsAction: async () => ({ ok: true, data: [] }),
   createRuleFromLearnedAction: async () => ({ ok: true, data: { ruleId: "r9" } }),
   ownReceiptAction: async () => ({ ok: true, data: { incomingInvoiceId: "x", reference: "EB-1", replayed: false, linked: true, linkProblem: null } }),
 }));
 vi.mock("@/app/bankabgleich/actions", () => ({
   confirmMatchAction: async () => ({ ok: true, data: { payments: 1 } }),
-  confirmUnambiguousAction: async () => ({ ok: true, data: { confirmed: 0, skipped: [], truncated: false, remaining: 0 } }),
   ignoreAction: async () => ({ ok: true, data: { status: "IGNORED" } }),
   reopenAction: async () => ({ ok: true, data: { status: "OPEN" } }),
   returnAction: async () => ({ ok: true, data: { feeCents: 0, partial: false } }),
@@ -121,53 +122,36 @@ describe("Eingabemodell", () => {
   });
 });
 
-describe("Zuordnungsdialog", () => {
-  it("zeigt Rest, Idempotenz-Feld, alle Zeilenarten und die Beleg-Auswahl", () => {
-    const html = dialog(
-      row({
-        debitSuggestions: [{ incomingInvoiceId: "i1", target: "INCOMING_PAYMENT", number: "ER-77", supplierName: "Lieferant Muster", paymentCents: 9800, skontoCents: 200, openCents: 10000, reasons: ["NUMBER", "SKONTO"] }],
-      }),
-    );
-    expect(html).toContain("Frei: ");
-    expect(html).toContain("100,00");
+describe("Zuordnungsdialog (Klickweg: bank-table-dialog.test.tsx)", () => {
+  it("beginnt mit der Frage und allen Antworten, mit Rest und Idempotenz-Feld, ohne Buchen-Knopf", () => {
+    const html = dialog(row());
+    expect(html).toContain("Wofür war die Zahlung?");
+    expect(html).toContain("Davon noch offen: 100,00");
     expect(html).toMatch(/<input type="hidden"[^>]*name="idempotencyKey"/);
-    for (const label of ["Beleg (Eingangsrechnung)", "Kategorie", "Privat", "Steuer", "Umbuchung (Gegenumsatz)", "Kasse"]) expect(html).toContain(label);
-    expect(html).toContain("ER-77");
-    expect(html).toContain("Belegnummer im Verwendungszweck");
-    expect(html).toContain("Skonto-Abzug");
-    expect(html).toContain("Zuordnung buchen");
+    for (const label of ["Beleg vorhanden", "Kategorie ohne Beleg", "Privat", "Steuer", "Zwischen eigenen Konten", "Barkasse"]) expect(html).toContain(`>${label}<`);
+    expect(html).not.toContain("Jetzt buchen");
+    expect(dialog(row(), { catalog: { ...catalog, cashBooks: [] } })).not.toContain(">Barkasse<");
   });
 
-  it("Regel-Vorschlag ist markiert; ohne Vorschlag eine leere Kategoriezeile", () => {
-    const withRule = dialog(row({ ruleSuggestion: { ruleId: "r1", ruleName: "Bankgebühren", categoryKey: "BANKGEBUEHREN", categoryName: "Bankgebühren", taxCode: null, autoBook: false } }));
-    expect(withRule).toContain("Vorschlag der Regel „Bankgebühren“");
-    expect(withRule).toContain("Gebucht wird erst nach Ihrer Bestätigung.");
+  it("Überzuordnung: Hinweis und gesperrter Knopf; Rest wird angezeigt", () => {
+    const over = dialog(row(), { initialLines: [{ key: "a", kind: "CATEGORY", amountInput: "150,00", categoryKey: "BANKGEBUEHREN" }] });
+    expect(over).toContain("übersteigt den freien Betrag");
+    expect(over).toMatch(/disabled=""[^>]*>Jetzt buchen/);
+    const ok = dialog(row(), { initialLines: [{ key: "a", kind: "CATEGORY", amountInput: "40,00", categoryKey: "BANKGEBUEHREN" }] });
+    expect(ok).not.toContain("übersteigt den freien Betrag");
+    expect(ok).toContain("Bleibt offen: 60,00");
   });
 
-  it("gelernter Vorschlag belegt Art, Kategorie und Schlüssel vor; Regel und Beleg gehen vor", () => {
-    const learned = { categoryKey: "SOFTWARE", categoryName: "Software und Lizenzen", categoryDirection: "EXPENSE", taxCode: "VST19", reason: "wie bei den letzten 3 Umsätzen mit dieser IBAN" };
-    const html = dialog(row({ learnedSuggestion: learned }));
-    expect(html).toContain("Vorschlag: Kategorie Software und Lizenzen, wie bei den letzten 3 Umsätzen mit dieser IBAN. Gebucht wird erst nach Ihrer Bestätigung.");
-    expect(html).toMatch(/<option value="VST19" selected="">/);
-    expect(dialog(row({ learnedSuggestion: { ...learned, categoryDirection: "PRIVATE", taxCode: null } }))).toMatch(/<option value="PRIVATE" selected="">/);
+  it("Zeilenart zur Kategorie-Richtung", () => {
+    expect(view.assignKindForDirection("PRIVATE")).toBe("PRIVATE");
     expect(view.assignKindForDirection("TAX")).toBe("TAX");
     expect(view.assignKindForDirection("ASSET")).toBe("CATEGORY");
   });
 
-  it("Überzuordnung: Hinweis und gesperrter Bestätigen-Knopf; Rest wird angezeigt", () => {
-    const over = dialog(row(), { initialLines: [{ key: "a", kind: "CATEGORY", amountInput: "150,00", categoryKey: "BANKGEBUEHREN" }] });
-    expect(over).toContain("übersteigt den freien Betrag");
-    expect(over).toMatch(/disabled=""[^>]*>Zuordnung buchen/);
-    const ok = dialog(row(), { initialLines: [{ key: "a", kind: "CATEGORY", amountInput: "40,00", categoryKey: "BANKGEBUEHREN" }] });
-    expect(ok).not.toContain("übersteigt den freien Betrag");
-    expect(ok).toContain("Rest 60,00");
-  });
-
-  it("Rückgabe eigener Zahlung: nur Umbuchung, Knopf „Rückgabe zuordnen“", () => {
+  it("Rückgabe eigener Zahlung: nur Umbuchung", () => {
     const html = dialog(row({ kind: "OWN_RETURN", direction: "CRDT", allocatedCents: 0 }));
-    expect(html).toContain("Rückgabe zuordnen");
-    expect(html).toContain("Umbuchung (Gegenumsatz)");
-    expect(html).not.toContain("Beleg (Eingangsrechnung)");
+    expect(html).toContain("Zwischen eigenen Konten");
+    expect(html).not.toContain("Beleg vorhanden");
     expect(html).not.toContain(">Privat<");
   });
 
@@ -199,49 +183,38 @@ describe("Zuordnungsliste", () => {
 });
 
 describe("Tabelle", () => {
-  const counts = { OPEN: 1, PARTIAL: 0, MATCHED: 0, IGNORED: 0, RETURN: 0 };
+  const counts = { REVIEW: 0, OPEN: 1, DONE: 0, ALL: 1 };
   const table = (rows: Row[], accounting: Parameters<typeof BankTransactionTable>[0]["accounting"]) =>
     renderToStaticMarkup(<BankTransactionTable rows={rows} tab="OPEN" counts={counts} page={1} pageCount={1} accounting={accounting} />);
+
+  const category = (over: object) => ({ kind: "CATEGORY", level: "SURE", acceptable: true, fingerprint: "f".repeat(64), notes: [], source: "RULE", ruleName: "Zinsen", reason: null, categoryName: "Zinserträge", taxCode: null, ...over }) as NonNullable<Row["proposal"]>;
 
   it("AUS: keine Richtung, kein Zuordnungsdialog, Knopf bleibt „Zuordnen“", () => {
     const html = table([row({ direction: "CRDT", allocatedCents: 0 })], null);
     expect(html).not.toContain("Anders zuordnen");
     expect(html).not.toContain('aria-label="Richtung"');
-    expect(html).not.toContain("Rechnung zuordnen");
+    expect(html).not.toContain("Wofür war die Zahlung?");
     expect(html).toContain(">Zuordnen<");
   });
 
-  it("AN: Richtung mit Links, Rechnung zuordnen + Anders zuordnen, Belegvorschlag, Regelmarke", () => {
-    const html = table(
-      [
-        row({
-          direction: "CRDT",
-          allocatedCents: 0,
-          ruleSuggestion: { ruleId: "r1", ruleName: "Zinsen", categoryKey: "ZINSERTRAG", categoryName: "Zinserträge", taxCode: null, autoBook: false },
-        }),
-        row({
-          id: "tx2",
-          debitSuggestions: [{ incomingInvoiceId: "i1", target: "INCOMING_PAID", number: "ER-5", supplierName: "Lieferant Muster", paymentCents: 12000, skontoCents: 0, openCents: 12000, reasons: ["AMOUNT"] }],
-        }),
-      ],
-      { catalog, direction: "DBIT" },
-    );
-    expect(html).toContain('aria-label="Richtung"');
-    expect(html).toContain('href="/bankabgleich?tab=OPEN&amp;dir=CRDT"');
-    expect(html).toContain('href="/bankabgleich?tab=PARTIAL&amp;dir=DBIT"');
-    expect(html).toContain("Rechnung zuordnen");
-    expect(html).toContain("Anders zuordnen");
-    expect(html).toContain("Beleg-Vorschlag: ER-5");
-    expect(html).toContain("schlägt Kategorie Zinserträge vor");
-    expect(html).not.toContain("Regel daraus anlegen");
+  it("AN: Richtung mit Links, Rechnungsweg nur beim Eingang, Vorschlag der Regel", () => {
+    const credit = table([row({ direction: "CRDT", allocatedCents: 0, proposal: category({}) })], { catalog, direction: "DBIT" });
+    expect(credit).toContain('aria-label="Richtung"');
+    expect(credit).toContain('href="/bankabgleich?tab=OPEN&amp;dir=CRDT"');
+    expect(credit).toContain('href="/bankabgleich?tab=REVIEW&amp;dir=DBIT"');
+    expect(credit).toContain("Kunde hat bezahlt");
+    expect(credit).toContain("Anders zuordnen");
+    expect(credit).toContain("Regel „Zinsen“");
+    expect(credit).not.toContain("Regel daraus anlegen");
+    expect(table([row()], { catalog, direction: "ALL" })).not.toContain("Kunde hat bezahlt");
   });
 
   it("AN: gelernter Vorschlag mit „Regel daraus anlegen“, nur bei offenen Umsätzen", () => {
-    const learnedSuggestion = { categoryKey: "SOFTWARE", categoryName: "Software", categoryDirection: "EXPENSE", taxCode: null, reason: "wie beim letzten Umsatz mit dieser IBAN" };
-    const html = table([row({ learnedSuggestion })], { catalog, direction: "DBIT" });
-    expect(html).toContain("Kategorie Software, wie beim letzten Umsatz mit dieser IBAN.");
+    const proposal = category({ source: "LEARNED", ruleName: null, categoryName: "Software", reason: "wie beim letzten Umsatz mit dieser IBAN" });
+    const html = table([row({ proposal })], { catalog, direction: "DBIT" });
+    expect(html).toContain("wie beim letzten Umsatz mit dieser IBAN.");
     expect(html).toContain("Regel daraus anlegen");
-    expect(table([row({ learnedSuggestion, status: "MATCHED" })], { catalog, direction: "DBIT" })).not.toContain("Regel daraus anlegen");
+    expect(table([row({ proposal, status: "MATCHED" })], { catalog, direction: "DBIT" })).not.toContain("Regel daraus anlegen");
   });
 
   it("AN: Ignorieren verlangt einen festen Grund; AUS: Bestandsdialog ohne Grund-Auswahl", () => {
@@ -257,7 +230,7 @@ describe("Tabelle", () => {
   it("Rückgabe eigener Zahlung wird nie einer Kundenrechnung zugeordnet", () => {
     const html = table([row({ kind: "OWN_RETURN", direction: "CRDT", allocatedCents: 0 })], { catalog, direction: "ALL" });
     expect(html).toContain("Rückgabe einer eigenen Zahlung");
-    expect(html).not.toContain("Rechnung zuordnen");
+    expect(html).not.toContain("Kunde hat bezahlt");
     expect(html).not.toContain(">Zuordnen<");
     expect(html).toContain("Rückgabe zuordnen");
   });

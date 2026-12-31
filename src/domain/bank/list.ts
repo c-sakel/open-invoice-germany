@@ -135,7 +135,8 @@ export async function getBankTransaction(orgId: string, id: string): Promise<{ t
   return { transaction, matches };
 }
 
-export const BANK_TABS = ["OPEN", "PARTIAL", "MATCHED", "IGNORED", "RETURN"] as const;
+/** Reiter der Oberflaeche: offene mit Vorschlag, alle offenen (auch teilweise zugeordnet und ungeklaerte Rueckbuchung), erledigt, alle. */
+export const BANK_TABS = ["REVIEW", "OPEN", "DONE", "ALL"] as const;
 export type BankTab = (typeof BANK_TABS)[number];
 export const BANK_PAGE_SIZE = 50;
 
@@ -143,14 +144,19 @@ export const BANK_PAGE_SIZE = 50;
 export const BANK_DIRECTION_FILTERS = ["ALL", "CRDT", "DBIT"] as const;
 export type BankDirectionFilter = (typeof BANK_DIRECTION_FILTERS)[number];
 
-/** Der Reiter „Rueckgaben" fasst offene und erledigte Rueckbuchungen zusammen. */
-const TAB_STATUSES: Record<BankTab, string[]> = {
-  OPEN: ["OPEN"],
-  PARTIAL: ["PARTIAL"],
-  MATCHED: ["MATCHED"],
-  IGNORED: ["IGNORED"],
-  RETURN: ["RETURN", "RETURN_DONE"],
-};
+const DONE_STATUSES = ["MATCHED", "IGNORED", "RETURN_DONE"];
+
+/** Bedingung je Reiter; REVIEW braucht die Ids der offenen Umsaetze mit Vorschlag (`openProposals`). */
+function tabWhere(tab: BankTab, reviewIds: readonly string[]): Prisma.BankTransactionWhereInput {
+  if (tab === "REVIEW") return { id: { in: [...reviewIds] }, status: { in: ["OPEN", "PARTIAL"] } };
+  if (tab === "OPEN") return { status: { notIn: DONE_STATUSES } };
+  return tab === "DONE" ? { status: { in: DONE_STATUSES } } : {};
+}
+
+/** Filter der Umsatzliste (Richtung und Suche). */
+export function bankFilterWhere(direction: BankDirectionFilter, q: string): Prisma.BankTransactionWhereInput {
+  return { ...(direction === "ALL" ? {} : { direction }), ...bankSearchWhere(q) };
+}
 
 export interface BankPage {
   rows: BankTransactionRow[];
@@ -179,16 +185,20 @@ function bankSearchWhere(q: string): Prisma.BankTransactionWhereInput {
 }
 
 /** Eine Seite Umsaetze fuer die Oberflaeche (50 je Seite) samt Zuordnungen und Zaehlern je Reiter (Zaehler mit Suche und Richtung). */
-export async function listBankPage(orgId: string, tab: BankTab, page: number, direction: BankDirectionFilter = "ALL", q = ""): Promise<BankPage> {
-  const directionWhere: Prisma.BankTransactionWhereInput = { ...(direction === "ALL" ? {} : { direction }), ...bankSearchWhere(q) };
-  const grouped = await dbInternal.bankTransaction.groupBy({ by: ["status"], where: { orgId, ...directionWhere }, _count: { _all: true } });
-  const byStatus = new Map(grouped.map((g) => [g.status, g._count._all]));
-  const counts = Object.fromEntries(BANK_TABS.map((t) => [t, TAB_STATUSES[t].reduce((s, st) => s + (byStatus.get(st) ?? 0), 0)])) as Record<BankTab, number>;
+export async function listBankPage(orgId: string, tab: BankTab, page: number, direction: BankDirectionFilter = "ALL", q = "", reviewIds: readonly string[] = []): Promise<BankPage> {
+  const filter = bankFilterWhere(direction, q);
+  const [grouped, review] = await Promise.all([
+    dbInternal.bankTransaction.groupBy({ by: ["status"], where: { orgId, ...filter }, _count: { _all: true } }),
+    reviewIds.length === 0 ? 0 : dbInternal.bankTransaction.count({ where: { orgId, AND: [filter, tabWhere("REVIEW", reviewIds)] } }),
+  ]);
+  const sum = (rows: typeof grouped) => rows.reduce((s, g) => s + g._count._all, 0);
+  const done = sum(grouped.filter((g) => DONE_STATUSES.includes(g.status)));
+  const counts: Record<BankTab, number> = { REVIEW: review, OPEN: sum(grouped) - done, DONE: done, ALL: sum(grouped) };
   const total = counts[tab];
   const pageCount = Math.max(1, Math.ceil(total / BANK_PAGE_SIZE));
   const current = Math.min(Math.max(1, Math.trunc(page) || 1), pageCount);
   const rows = await dbInternal.bankTransaction.findMany({
-    where: { orgId, ...directionWhere, status: { in: TAB_STATUSES[tab] } },
+    where: { orgId, AND: [filter, tabWhere(tab, reviewIds)] },
     select: BANK_TRANSACTION_SELECT,
     orderBy: [{ bookingDate: "desc" }, { id: "desc" }],
     take: BANK_PAGE_SIZE,

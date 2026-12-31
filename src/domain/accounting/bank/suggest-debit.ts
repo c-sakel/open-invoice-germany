@@ -65,13 +65,14 @@ function skontoTermsOf(paymentJson: string | null): SkontoTerm[] {
   }
 }
 
-async function loadCandidateRows(orgId: string): Promise<CandidateRow[]> {
+async function loadCandidateRows(orgId: string, onlyId?: string): Promise<CandidateRow[]> {
   const out: CandidateRow[] = [];
   let cursor: string | undefined;
   for (;;) {
     const rows = await dbInternal.incomingInvoice.findMany({
       where: {
         orgId,
+        ...(onlyId !== undefined ? { AND: [{ id: onlyId }] } : {}),
         docType: { in: [...BOOKABLE_DOC_TYPES] },
         status: { not: "REJECTED" },
         duplicateOfId: null,
@@ -138,8 +139,8 @@ async function historyHashesBySupplier(orgId: string): Promise<Map<string, Set<s
   return out;
 }
 
-async function loadCandidates(orgId: string): Promise<LoadedCandidate[]> {
-  const rows = await loadCandidateRows(orgId);
+async function loadCandidates(orgId: string, onlyId?: string): Promise<LoadedCandidate[]> {
+  const rows = await loadCandidateRows(orgId, onlyId);
   const accounts = await loadSystemAccounts(dbInternal, orgId);
   const bookedRows = rows.filter((r) => r.bookedEntryId !== null);
   const payable = await payableByEntry(orgId, bookedRows.map((r) => r.bookedEntryId!), accounts.PAYABLES);
@@ -190,9 +191,9 @@ async function loadCandidates(orgId: string): Promise<LoadedCandidate[]> {
 
 /**
  * Vorschläge je Bankumsatz der Firma (höchstens fünf je Umsatz, deterministisch). Fremde oder unbekannte Umsatz-Ids fehlen
- * im Ergebnis; eigene, nicht vorschlagsfähige Umsätze erhalten eine leere Liste.
+ * im Ergebnis; eigene, nicht vorschlagsfähige Umsätze erhalten eine leere Liste. `incomingInvoiceId`: nur dieser Beleg.
  */
-export async function suggestDebitMatches(orgId: string, txIds: readonly string[]): Promise<Map<string, DebitSuggestion[]>> {
+export async function suggestDebitMatches(orgId: string, txIds: readonly string[], options: { incomingInvoiceId?: string } = {}): Promise<Map<string, DebitSuggestion[]>> {
   const ids = [...new Set(txIds.filter((id) => typeof id === "string" && id.length > 0 && id.length <= 64))].slice(0, MAX_TX_IDS);
   const result = new Map<string, DebitSuggestion[]>();
   if (ids.length === 0) return result;
@@ -207,7 +208,7 @@ export async function suggestDebitMatches(orgId: string, txIds: readonly string[
   );
   if (suggestable.length === 0 || !(await isAccountingEnabled(dbInternal, orgId))) return result;
 
-  const candidates = await loadCandidates(orgId);
+  const candidates = await loadCandidates(orgId, options.incomingInvoiceId);
   if (candidates.length === 0) return result;
   const history = await historyHashesBySupplier(orgId);
   const byId = new Map(candidates.map((c) => [c.candidate.id, c]));
@@ -242,6 +243,23 @@ export async function suggestDebitMatches(orgId: string, txIds: readonly string[
     );
   }
   return result;
+}
+
+export interface OpenIncoming {
+  docType: string;
+  /** Berliner Belegtag (JJJJ-MM-TT) oder null. */
+  issueDay: string | null;
+  currency: string;
+  openCents: number;
+  target: DebitSuggestionTarget;
+}
+
+/** Offener Betrag eines zuordenbaren Belegs der Firma; null, wenn er (noch) nicht zugeordnet werden kann. */
+export async function openIncoming(orgId: string, incomingInvoiceId: string): Promise<OpenIncoming | null> {
+  const c = (await loadCandidates(orgId, incomingInvoiceId))[0];
+  if (c === undefined) return null;
+  const { docType, issueDate, currency, openCents } = c.candidate;
+  return { docType, issueDay: issueDate === null ? null : berlinDateKey(issueDate), currency, openCents, target: c.target };
 }
 
 export interface AssignableIncomingHit {

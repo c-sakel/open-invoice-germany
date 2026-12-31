@@ -21,6 +21,8 @@ export interface LearnedBankSuggestion {
   /** Null: Standard der Kategorie. */
   taxCode: string | null;
   reason: string;
+  /** Mindestens zwei Vorgänger und alle gleich zugeordnet. */
+  unanimous: boolean;
 }
 
 const MAX_PREVIOUS = 2000;
@@ -67,7 +69,7 @@ export async function learnedBankSuggestions(orgId: string, txIds: readonly stri
     // Schlüssel nicht mehr zulässig (z. B. Kleinunternehmer): Standard der Kategorie.
     const code = [taxCode, null].find((c) => bankCategoryUsable(category, accounts, direction, c, smallBusiness));
     if (code === undefined) continue;
-    out.set(t.id, { categoryKey: category.key, categoryName: category.name, categoryDirection: category.direction, taxCode: code, reason: reasonOf(best.count, last.length) });
+    out.set(t.id, { categoryKey: category.key, categoryName: category.name, categoryDirection: category.direction, taxCode: code, reason: reasonOf(best.count, last.length), unanimous: last.length > 1 && best.count === last.length });
   }
   return out;
 }

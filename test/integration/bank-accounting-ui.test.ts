@@ -90,7 +90,7 @@ describe("Seite", () => {
     const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) }));
     expect(html).toContain("Bankabgleich");
     expect(html).toContain("Zuordnen");
-    for (const forbidden of ["Saldo-Abgleich", "Anders zuordnen", "Richtung", "Nachlese", "Belege fehlen", "Rechnung zuordnen", "Vorerfassung"]) {
+    for (const forbidden of ["Saldo-Abgleich", "Anders zuordnen", "Richtung", "Nachlese", "Belege fehlen", "Kunde hat bezahlt", "Wofür war die Zahlung?", "Vorerfassung"]) {
       expect(html).not.toContain(forbidden);
     }
     expect(await loadBankCatalog(off.orgId)).toEqual({ enabled: false, cashBooks: [], taxCodes: [] });
@@ -100,7 +100,7 @@ describe("Seite", () => {
     await mkAccountingTx(o, { amountCents: 9900, day: `${YEAR}-05-03`, direction: "DBIT", remittance: "Bürobedarf Mai" });
     const { default: Page } = await import("@/app/bankabgleich/page");
     const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ dir: "DBIT" }) }));
-    for (const expected of ["Saldo-Abgleich", 'aria-label="Richtung"', "Eingänge", "Ausgänge", "Nachlese", "Anders zuordnen", "Vorerfassung, verbindlich ist die Buchführung der Kanzlei."]) {
+    for (const expected of ["Saldo-Abgleich", 'aria-label="Richtung"', "Eingänge", "Ausgänge", "Nachlese", "Wofür war die Zahlung?", "Vorerfassung, verbindlich ist die Buchführung der Kanzlei."]) {
       expect(html).toContain(expected);
     }
     expect(html).toContain('name="idempotencyKey"');
@@ -133,7 +133,34 @@ describe("Seite", () => {
     const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ q: "miete" }) }));
     expect(html).toContain("Miete Lager");
     expect(html).not.toContain("Strom");
-    expect(html).toContain("tab=MATCHED&amp;q=miete");
+    expect(html).toContain("tab=DONE&amp;q=miete");
+  });
+
+  it("beginnt bei den Vorschlägen; alte Reiter führen weiter; Übernehmen über die Action leert den Reiter", async () => {
+    const org = await mkBankAccountingOrg({ year: YEAR, name: "Bank Reiter" });
+    await createBankRule(org.orgId, { name: "Gebühren", direction: "DBIT", textContains: "kontoführung", categoryKey: "BANKGEBUEHREN", idempotencyKey: key() }, "tester", { now: NOW });
+    const tx = await mkAccountingTx(org, { amountCents: 490, day: `${YEAR}-05-02`, direction: "DBIT", remittance: "Kontoführung Mai" });
+    await mkAccountingTx(org, { amountCents: 800, day: `${YEAR}-05-02`, direction: "DBIT", remittance: "Etwas anderes", counterpartyIban: TEST_IBANS.C });
+    session.orgId = org.orgId;
+    const { default: Page } = await import("@/app/bankabgleich/page");
+    const open = async (tab?: string) => renderToStaticMarkup(await Page({ searchParams: Promise.resolve(tab ? { tab } : {}) }));
+    const first = await open();
+    expect(first).toContain("Vorschlag prüfen (1)");
+    expect(first).toContain("Offen (2)");
+    expect(first).toContain("Kontoführung Mai");
+    expect(first).not.toContain("Etwas anderes");
+    expect(await open("PARTIAL")).toContain("Etwas anderes");
+    const { bankProposals } = await import("@/domain/accounting/bank/proposal");
+    const fingerprint = (await bankProposals(org.orgId, [tx])).get(tx)!.fingerprint;
+    const a = await actions();
+    session.site = "cross-site";
+    expect(await a.acceptProposalsAction({ items: [{ transactionId: tx, fingerprint }] })).toEqual({ ok: false, error: "Anfrage nicht zulässig." });
+    session.site = "same-origin";
+    expect(await a.acceptProposalsAction({ items: [{ transactionId: tx, fingerprint }], onlySure: true })).toEqual({ ok: true, data: [{ transactionId: tx, ok: true, error: null }] });
+    const after = await open();
+    expect(after).toContain("Vorschlag prüfen (0)");
+    expect(after).toContain("Etwas anderes");
+    expect(await open("MATCHED")).toContain("Kontoführung Mai");
   });
 
   it("Rückgabe eigener Zahlung wird als OWN_RETURN gekennzeichnet; Vorschläge und Zuordnungen nur bei AN", async () => {
@@ -183,6 +210,29 @@ describe("Actions: Zuordnen und Rücknahme", () => {
     // Veralteter Stand (zweiter Tab): feste Meldung.
     const stale = await a.assignAction(txId, { expectedAllocatedCents: 0, idempotencyKey: key(), assignments: [{ target: "CATEGORY", categoryKey: "BANKGEBUEHREN", amountCents: 100 }] });
     expect(stale).toEqual({ ok: false, error: "Der Bankumsatz wurde inzwischen geändert; bitte neu laden." });
+  });
+
+  it("ohne Beleg: Hinweis auf den fehlenden Beleg, oder Eigenbeleg im selben Schritt (auch bei Wiederholung nur einer)", async () => {
+    const a = await actions();
+    const line = { target: "CATEGORY", categoryKey: "BUEROBEDARF", amountCents: 800 };
+    const later = await mkAccountingTx(o, { amountCents: 800, day: `${YEAR}-05-11`, direction: "DBIT" });
+    expect(await a.assignAction(later, { expectedAllocatedCents: 0, idempotencyKey: key(), assignments: [line] })).toMatchObject({ ok: true, data: { receiptMissing: true, ownReceipt: null } });
+
+    const txId = await mkAccountingTx(o, { amountCents: 800, day: `${YEAR}-05-11`, direction: "DBIT" });
+    const input = { expectedAllocatedCents: 0, idempotencyKey: key(), assignments: [{ ...line, taxCode: "NO_VST" }] };
+    // Unvollstaendige Angaben: nichts gebucht.
+    expect(await a.assignAction(txId, input, { payee: "Automat", reason: "kurz" })).toMatchObject({ ok: false });
+    expect(await assignedCount(txId)).toBe(0);
+    const wish = { payee: "Automat", reason: "Der Automat gibt keine Quittung aus" };
+    const r = await a.assignAction(txId, input, wish);
+    expect(r).toMatchObject({ ok: true, data: { receiptMissing: false, ownReceipt: { reference: expect.stringMatching(/^EB-/), problem: null } } });
+    expect(await a.assignAction(txId, input, wish)).toMatchObject({ ok: true, data: { replayed: true, ownReceipt: r.ok ? r.data.ownReceipt : null } });
+    expect(await dbInternal.incomingInvoice.count({ where: { orgId: o.orgId, docType: "OWN_RECEIPT", manualJson: { contains: "Automat" } } })).toBe(1);
+
+    // Mit Vorsteuer gebucht: Die Buchung steht, der Eigenbeleg nicht, und das wird gesagt.
+    const vat = await mkAccountingTx(o, { amountCents: 800, day: `${YEAR}-05-11`, direction: "DBIT" });
+    const half = await a.assignAction(vat, { ...input, idempotencyKey: key(), assignments: [{ ...line, taxCode: "VST19" }] }, wish);
+    expect(half).toMatchObject({ ok: true, data: { status: "MATCHED", receiptMissing: true, ownReceipt: { reference: null, problem: expect.any(String) } } });
   });
 
   it("ungültige Eingabe: Meldung des Schemas, nie der Servertext", async () => {

@@ -1,38 +1,49 @@
 "use client";
 
-import { CategoryPicker } from "@/components/accounting/CategoryPicker";
-import { taxPlainLabel } from "@/components/incoming/incoming-booking-ui";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { assignAction, loadAssignContextAction } from "@/app/bankabgleich/accounting-actions";
+import { CategoryPicker } from "@/components/accounting/CategoryPicker";
+import { taxPlainHelp, taxPlainLabel } from "@/components/incoming/incoming-booking-ui";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { formatCents } from "@/lib/money";
 import { newUuid } from "@/lib/uuid";
-import { assignAction, loadAssignContextAction, searchIncomingAction } from "@/app/bankabgleich/accounting-actions";
-import type { AssignContextDto, BankCatalogDto } from "./bank-accounting-core";
-import type { AssignableIncomingHit } from "@/domain/accounting/bank/suggest-debit";
+import type { AssignContextDto, AssignResultDto, BankCatalogDto } from "./bank-accounting-core";
+import { ReceiptPicker, type ReceiptChoice } from "./ReceiptPicker";
+import { ReceiptUpload } from "./ReceiptUpload";
 import {
-  ASSIGN_LINE_KIND_LABELS,
+  ASSIGN_KIND_TEXT,
   assignKindForDirection,
   assignKindsFor,
   categoryDirectionsFor,
   draftToLine,
-  incomingReasonLabel,
   restAfter,
   restCents,
   type AssignLineDraft,
   type AssignLineKind,
   type BankRowView,
-  type DebitSuggestionView,
 } from "./bank-view";
 
 interface Props {
   row: BankRowView;
   catalog: BankCatalogDto;
+  triggerLabel?: string;
+  /** Geldeingang: der Weg „Kunde hat eine Rechnung bezahlt“ (eigener Dialog). */
+  onMatchInvoice?: () => void;
   /** Rueckruf nach erfolgreicher Zuordnung (Meldung); der Aufrufer laedt die Seite neu. */
   onDone: (message: string) => void;
-  /** Vorbelegung (Tests). */
+  /** Vorbelegung (Tests): beginnt beim zweiten Schritt. */
   initialLines?: AssignLineDraft[];
   initialContext?: AssignContextDto;
 }
+
+const FIELD = "w-full rounded-md border border-rule-strong bg-paper px-2 py-1.5 text-sm";
+const LABEL = "mb-1 block font-medium text-ink-soft";
+const CARD = "block w-full rounded-md border border-rule-strong px-3 py-2 text-left hover:border-pen hover:bg-pen-wash";
+/** Eigenbeleg: nie Vorsteuer (§ 15 UStG). */
+const NO_INPUT_TAX = "NO_VST";
 
 const toInput = (cents: number): string => (cents / 100).toFixed(2).replace(".", ",");
 const dayFmt = new Intl.DateTimeFormat("de-DE", { timeZone: "UTC" });
@@ -40,113 +51,116 @@ const dayFmt = new Intl.DateTimeFormat("de-DE", { timeZone: "UTC" });
 let lineCounter = 0;
 const nextKey = (): string => `l${++lineCounter}`;
 
-function receiptLine(s: DebitSuggestionView): AssignLineDraft {
-  return {
-    key: nextKey(),
-    kind: "RECEIPT",
-    amountInput: toInput(s.paymentCents),
-    incomingInvoiceId: s.incomingInvoiceId,
-    receiptTarget: s.target,
-    ...(s.skontoCents > 0 ? { skontoInput: toInput(s.skontoCents) } : {}),
-  };
-}
-
-function initialDrafts(row: BankRowView): AssignLineDraft[] {
-  const rest = restCents(row);
-  const first = row.debitSuggestions?.[0];
-  if (first && row.kind !== "OWN_RETURN") return [receiptLine(first)];
-  const rule = row.ruleSuggestion;
-  if (rule) return [{ key: nextKey(), kind: "CATEGORY", amountInput: toInput(rest), categoryKey: rule.categoryKey, ...(rule.taxCode ? { taxCode: rule.taxCode } : {}) }];
-  const learned = row.learnedSuggestion;
-  if (learned) {
-    const kind = assignKindForDirection(learned.categoryDirection);
-    return [{ key: nextKey(), kind, amountInput: toInput(rest), categoryKey: learned.categoryKey, ...(learned.taxCode && kind === "CATEGORY" ? { taxCode: learned.taxCode } : {}) }];
-  }
-  return [{ key: nextKey(), kind: row.kind === "OWN_RETURN" ? "TRANSFER" : "CATEGORY", amountInput: toInput(rest) }];
+function doneMessage(d: AssignResultDto): string {
+  if (d.replayed) return "Die Zuordnung war bereits gebucht.";
+  if (d.ownReceipt?.problem) return `Gebucht, aber der Eigenbeleg fehlt: ${d.ownReceipt.problem} Er lässt sich unter „Belege fehlen“ nachholen.`;
+  if (d.ownReceipt?.reference) return `Gebucht, Eigenbeleg ${d.ownReceipt.reference} ist angelegt.`;
+  return d.receiptMissing ? "Gebucht. Der Beleg fehlt noch und steht unter „Belege fehlen“." : "Gebucht.";
 }
 
 /**
- * Zuordnung eines Umsatzes zu Belegen, Kategorien, Privat, Steuer, Umbuchung oder Kasse (mehrere Zeilen mit Rest).
- * Rechnungen an Kunden ordnet „Rechnung zuordnen“ zu. Je Dialogaufruf eine Idempotenz-Id (verstecktes Feld): ein
- * doppeltes Absenden bucht nur einmal. Der Server prueft Rest, Richtung, Periode und Geldkonto erneut.
+ * Umsatz zuordnen in zwei Schritten: erst „Wofür war die Zahlung?“, dann nur die Felder dieser Antwort. Aufteilen, anderer
+ * Betrag und Buchungstext sind eingeklappt. Je Dialogaufruf eine Idempotenz-Id: ein doppeltes Absenden bucht nur einmal. Der
+ * Server prueft Rest, Richtung, Periode und Geldkonto erneut.
  */
-export function BankAssignDialog({ row, catalog, onDone, initialLines, initialContext }: Props) {
+export function BankAssignDialog({ row, catalog, triggerLabel = "Anders zuordnen", onMatchInvoice, onDone, initialLines, initialContext }: Props) {
   const ref = useRef<ConfirmDialogHandle>(null);
-  const [lines, setLines] = useState<AssignLineDraft[]>(() => initialLines ?? initialDrafts(row));
+  const router = useRouter();
+  const rest = restCents(row);
+  const kinds = assignKindsFor(row).filter((k) => k !== "CASH" || catalog.cashBooks.length > 0);
+  const [lines, setLines] = useState<AssignLineDraft[]>(initialLines ?? []);
+  const [split, setSplit] = useState(initialLines !== undefined);
   const [context, setContext] = useState<AssignContextDto | null>(initialContext ?? null);
   const [idempotencyKey, setIdempotencyKey] = useState("");
   const [text, setText] = useState("");
+  const [noReceipt, setNoReceipt] = useState(false);
+  const [payee, setPayee] = useState("");
+  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<AssignableIncomingHit[]>([]);
-  const [searchMessage, setSearchMessage] = useState<string | null>(null);
 
-  const rest = restCents(row);
-  const after = restAfter(rest, lines);
+  const categoriesOf = (kind: AssignLineKind) => (context?.categories ?? []).filter((c) => categoryDirectionsFor(kind).includes(c.direction));
+  /** Gibt es fuer die Antwort nur eine Kategorie (z. B. Umbuchung), braucht niemand sie auszuwaehlen. */
+  const complete = (l: AssignLineDraft): AssignLineDraft => {
+    const only = l.kind === "CATEGORY" ? [] : categoriesOf(l.kind);
+    return l.categoryKey || only.length !== 1 ? l : { ...l, categoryKey: only[0]!.key };
+  };
+  const effective = lines.map(complete);
+  const first = effective[0];
+  const firstCategory = context?.categories.find((c) => c.key === first?.categoryKey);
+  const asksReceipt = !split && first?.kind === "CATEGORY" && row.direction === "DBIT" && firstCategory?.receiptRequired === true;
+  const ownReceipt = asksReceipt && noReceipt;
+  const after = restAfter(rest, effective);
   const over = after < 0;
-  const results = lines.map(draftToLine);
-  const allValid = lines.length > 0 && results.every((r) => r.ok);
-  const sum = results.reduce((s, r) => s + (r.ok ? r.cents : 0), 0);
-  const kinds = assignKindsFor(row);
-  const rule = row.ruleSuggestion ?? null;
-  const learned = row.learnedSuggestion ?? null;
+  const results = effective.map((l) => draftToLine(ownReceipt ? { ...l, taxCode: firstCategory?.defaultTaxCode ? NO_INPUT_TAX : "" } : l));
+  const ready = lines.length > 0 && results.every((r) => r.ok) && !over && (!ownReceipt || (payee.trim() !== "" && reason.trim().length >= 10));
+
+  /** Startwerte je Antwort: passender Beleg, Regel oder Gelerntes; sonst leer ueber den ganzen freien Betrag. */
+  function draftFor(kind: AssignLineKind, cents: number, key = nextKey()): AssignLineDraft {
+    const base: AssignLineDraft = { key, kind, amountInput: toInput(cents) };
+    const receipt = row.debitSuggestions?.[0];
+    if (kind === "RECEIPT") return receipt ? { ...base, ...receiptPatch(receipt, cents) } : base;
+    const rule = row.ruleSuggestion;
+    if (kind === "CATEGORY" && rule) return { ...base, categoryKey: rule.categoryKey, ...(rule.taxCode ? { taxCode: rule.taxCode } : {}) };
+    const learned = row.learnedSuggestion;
+    if (learned && assignKindForDirection(learned.categoryDirection) === kind) {
+      return { ...base, categoryKey: learned.categoryKey, ...(learned.taxCode && kind === "CATEGORY" ? { taxCode: learned.taxCode } : {}) };
+    }
+    return base;
+  }
+
+  function receiptPatch(c: ReceiptChoice, free: number): Pick<AssignLineDraft, "incomingInvoiceId" | "receiptTarget" | "amountInput" | "skontoInput"> {
+    return {
+      incomingInvoiceId: c.incomingInvoiceId,
+      receiptTarget: c.target,
+      amountInput: toInput(c.paymentCents ?? Math.min(c.openCents, Math.max(0, free))),
+      skontoInput: c.skontoCents ? toInput(c.skontoCents) : "",
+    };
+  }
+
+  function restart() {
+    setLines(kinds.length === 1 ? [draftFor(kinds[0]!, rest)] : []);
+    setSplit(false);
+    setNoReceipt(false);
+    setText("");
+    setReason("");
+    setPayee(row.counterpartyName ?? "");
+    setError(null);
+  }
 
   async function open() {
+    restart();
     setIdempotencyKey(newUuid());
-    setError(null);
     ref.current?.open();
-    const r = await loadAssignContextAction(row.id);
-    if (r.ok) setContext(r.data);
-    else setError(r.error);
-  }
-
-  async function search() {
-    setSearchMessage(null);
-    const r = await searchIncomingAction(row.id, query);
-    if (!r.ok) {
-      setHits([]);
-      setSearchMessage(r.error);
-      return;
+    try {
+      const r = await loadAssignContextAction(row.id);
+      if (r.ok) setContext(r.data);
+      else setError(r.error);
+    } catch {
+      setError("Die Kategorien konnten nicht geladen werden. Bitte den Dialog noch einmal öffnen.");
     }
-    setHits(r.data);
-    if (r.data.length === 0) setSearchMessage("Kein offener Beleg gefunden.");
   }
 
-  function pickHit(lineKey: string, h: AssignableIncomingHit) {
-    patch(lineKey, {
-      kind: "RECEIPT",
-      incomingInvoiceId: h.incomingInvoiceId,
-      receiptTarget: h.target,
-      amountInput: toInput(Math.min(h.openCents, Math.max(0, rest))),
-      skontoInput: "",
-    });
-  }
-
-  function patch(key: string, change: Partial<AssignLineDraft>) {
-    setLines((cur) => cur.map((l) => (l.key === key ? { ...l, ...change } : l)));
-  }
-
-  function addLine() {
-    const free = Math.max(0, after);
-    setLines((cur) => [...cur, { key: nextKey(), kind: kinds[0] === "TRANSFER" ? "TRANSFER" : "CATEGORY", amountInput: toInput(free) }]);
-  }
+  const patch = (key: string, change: Partial<AssignLineDraft>) => setLines((cur) => cur.map((l) => (l.key === key ? { ...l, ...change } : l)));
 
   async function submit() {
-    const built = results.flatMap((r) => (r.ok ? [r.line] : []));
-    if (built.length !== lines.length) return;
+    if (!ready) return;
     setBusy(true);
     setError(null);
     try {
-      const r = await assignAction(row.id, {
-        expectedAllocatedCents: row.allocatedCents,
-        idempotencyKey,
-        assignments: built,
-        ...(text.trim() !== "" ? { text: text.trim() } : {}),
-      });
+      const r = await assignAction(
+        row.id,
+        {
+          expectedAllocatedCents: row.allocatedCents,
+          idempotencyKey,
+          assignments: results.flatMap((x) => (x.ok ? [x.line] : [])),
+          ...(text.trim() !== "" ? { text: text.trim() } : {}),
+        },
+        ownReceipt ? { payee: payee.trim(), reason: reason.trim() } : undefined,
+      );
       if (r.ok) {
         ref.current?.close();
-        onDone(r.data.replayed ? "Die Zuordnung war bereits gebucht." : `${r.data.assignments} Zuordnung(en) gebucht.`);
+        onDone(doneMessage(r.data));
       } else {
         // Nichts geschrieben: neuer Schluessel fuer den naechsten Versuch (eine Aenderung am Inhalt waere sonst ein Konflikt).
         setIdempotencyKey(newUuid());
@@ -160,238 +174,301 @@ export function BankAssignDialog({ row, catalog, onDone, initialLines, initialCo
     }
   }
 
-  function onKind(l: AssignLineDraft, kind: AssignLineKind) {
-    const base: AssignLineDraft = { key: l.key, kind, amountInput: l.amountInput };
-    if (kind === "RECEIPT" && row.debitSuggestions?.[0]) {
-      const s = row.debitSuggestions[0];
-      patch(l.key, { ...receiptLine(s), key: l.key, kind });
-      return;
-    }
-    setLines((cur) => cur.map((x) => (x.key === l.key ? base : x)));
+  const textOf = (k: AssignLineKind) => ASSIGN_KIND_TEXT[k][row.direction === "CRDT" ? "in" : "out"];
+  const taxOptions = catalog.taxCodes.filter((t) => t.side === (row.direction === "CRDT" ? "OUT" : "IN"));
+
+  function receiptFields(l: AssignLineDraft, i: number) {
+    return (
+      <div className="space-y-3">
+        <ReceiptPicker
+          transactionId={row.id}
+          currency={row.currency}
+          suggestions={row.debitSuggestions ?? []}
+          value={l.incomingInvoiceId}
+          name={`beleg-${row.id}-${i}`}
+          onPick={(c) => patch(l.key, receiptPatch(c, rest))}
+        />
+        {!split ? (
+          <div className="space-y-1">
+            <p className="text-xs text-ink-muted">Noch nicht dabei?</p>
+            <ReceiptUpload creditNote={row.direction === "CRDT"} disabled={busy} onUploaded={(id) => router.push(receiptHref(id))} />
+          </div>
+        ) : null}
+        {l.receiptTarget === "INCOMING_PAID" && l.incomingInvoiceId ? (
+          <p className="text-xs text-ink-soft">
+            Dieser Beleg ist noch nicht gebucht. „Jetzt buchen“ nimmt die Kategorie, die am Beleg gespeichert ist.{" "}
+            <Link href={receiptHref(l.incomingInvoiceId)} className="font-medium text-pen underline">
+              Beleg zuerst ansehen
+            </Link>
+          </p>
+        ) : null}
+        {l.receiptTarget === "INCOMING_PAYMENT" && (split || l.skontoInput || after > 0) ? (
+          <label className="flex items-center gap-2">
+            <span className="font-medium text-ink-soft">Skonto-Abzug</span>
+            <input aria-label={lineLabel("Skonto", i)} inputMode="decimal" value={l.skontoInput ?? ""} onChange={(e) => patch(l.key, { skontoInput: e.target.value })} className={`${FIELD} max-w-28 text-right`} />
+          </label>
+        ) : null}
+      </div>
+    );
   }
 
-  const taxSide = row.direction === "CRDT" ? "OUT" : "IN";
-  const taxOptions = catalog.taxCodes.filter((t) => t.side === taxSide);
+  const receiptHref = (id: string) => `/eingang/${encodeURIComponent(id)}?zahlung=${encodeURIComponent(row.id)}`;
+  const lineLabel = (what: string, i: number) => (lines.length > 1 ? `${what} ${i + 1}` : what);
+
+  function categoryFields(l: AssignLineDraft, i: number) {
+    const categories = categoriesOf(l.kind);
+    const chosen = categories.find((c) => c.key === l.categoryKey);
+    const cents = results[i]?.ok === true ? results[i].cents : null;
+    const counterparts = (context?.counterparts ?? []).filter((c) => cents === null || c.amountCents === cents);
+    const learned = row.learnedSuggestion;
+    const taxCode = l.taxCode || chosen?.defaultTaxCode || "";
+    return (
+      <div className="space-y-3">
+        {context === null ? (
+          <p className="text-ink-muted">Kategorien werden geladen …</p>
+        ) : categories.length === 0 ? (
+          <p className="text-ink-muted">Keine passende Kategorie für diese Richtung.</p>
+        ) : l.kind !== "CATEGORY" && categories.length === 1 ? (
+          <p>
+            Wird gebucht als <strong>{categories[0]!.name}</strong>.
+          </p>
+        ) : (
+          <div>
+            <span className={LABEL}>Kategorie</span>
+            <CategoryPicker
+              label={lineLabel("Kategorie", i)}
+              value={l.categoryKey ?? ""}
+              onChange={(key) => patch(l.key, { categoryKey: key, taxCode: "" })}
+              categories={categories}
+              hints={Object.fromEntries(categories.flatMap((c) => (c.receiptRequired ? [[c.key, "Beleg erforderlich"]] : [])))}
+            />
+            {row.ruleSuggestion && row.ruleSuggestion.categoryKey === l.categoryKey ? (
+              <p className="mt-1 text-xs text-ink-muted">Vorschlag der Regel „{row.ruleSuggestion.ruleName}“</p>
+            ) : learned && learned.categoryKey === l.categoryKey ? (
+              <p className="mt-1 text-xs text-ink-muted">Vorschlag {learned.reason}</p>
+            ) : null}
+          </div>
+        )}
+        {l.kind === "CATEGORY" && chosen && !(ownReceipt && i === 0) ? (
+          <label className="block">
+            <span className={LABEL}>Umsatzsteuer</span>
+            <select aria-label={lineLabel("Umsatzsteuer", i)} value={l.taxCode ?? ""} onChange={(e) => patch(l.key, { taxCode: e.target.value })} className={FIELD}>
+              <option value="">{chosen.defaultTaxCode ? `Wie üblich: ${taxPlainLabel(chosen.defaultTaxCode)}` : "Wie üblich: keine"}</option>
+              {taxOptions.map((t) => (
+                <option key={t.code} value={t.code}>
+                  {taxPlainLabel(t.code)}
+                </option>
+              ))}
+            </select>
+            {taxPlainHelp(taxCode) ? <span className="mt-1 block text-xs text-ink-muted">{taxPlainHelp(taxCode)}</span> : null}
+          </label>
+        ) : null}
+        {l.kind === "TRANSFER" ? (
+          <label className="block">
+            <span className={LABEL}>Gegenbuchung auf dem anderen Konto</span>
+            <select aria-label={lineLabel("Gegenbuchung", i)} value={l.counterpartTransactionId ?? ""} onChange={(e) => patch(l.key, { counterpartTransactionId: e.target.value })} className={FIELD}>
+              <option value="">Noch nicht da, folgt später</option>
+              {counterparts.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {dayFmt.format(new Date(c.bookingDate))} · {formatCents(c.amountCents, row.currency)} · {c.accountIbanMasked}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </div>
+    );
+  }
+
+  function fieldsOf(l: AssignLineDraft, i: number) {
+    if (l.kind === "RECEIPT") return receiptFields(l, i);
+    if (l.kind !== "CASH") return categoryFields(l, i);
+    return (
+      <label className="block">
+        <span className={LABEL}>Kasse</span>
+        <select aria-label={lineLabel("Kasse", i)} value={l.cashBookId ?? ""} onChange={(e) => patch(l.key, { cashBookId: e.target.value })} className={FIELD}>
+          <option value="">Bitte wählen</option>
+          {catalog.cashBooks.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+
+  const receiptChoice = (
+    <fieldset className="space-y-2">
+      <legend className={LABEL}>Gibt es einen Beleg?</legend>
+      <label className="flex items-start gap-2">
+        <input type="radio" name={`belegfrage-${row.id}`} className="mt-1 accent-pen" checked={!noReceipt} onChange={() => setNoReceipt(false)} />
+        <span>Ja, reiche ich nach. Die Buchung steht bis dahin unter „Belege fehlen“.</span>
+      </label>
+      <label className="flex items-start gap-2">
+        <input type="radio" name={`belegfrage-${row.id}`} className="mt-1 accent-pen" checked={noReceipt} onChange={() => setNoReceipt(true)} />
+        <span>Nein, es gibt keinen. Stattdessen einen Eigenbeleg anlegen.</span>
+      </label>
+      {ownReceipt ? (
+        <div className="space-y-3 border-l-2 border-rule pl-3">
+          <label className="block">
+            <span className={LABEL}>Bezahlt an</span>
+            <input value={payee} maxLength={100} onChange={(e) => setPayee(e.target.value)} className={FIELD} />
+          </label>
+          <label className="block">
+            <span className={LABEL}>Warum gibt es keinen Beleg? (mindestens 10 Zeichen)</span>
+            <textarea value={reason} maxLength={500} rows={2} onChange={(e) => setReason(e.target.value)} className={FIELD} />
+          </label>
+          <p className="text-xs text-ink-muted">Mit einem Eigenbeleg gibt es keine Umsatzsteuer vom Finanzamt zurück. Der ganze Betrag zählt als Ausgabe.</p>
+        </div>
+      ) : null}
+    </fieldset>
+  );
+
+  const details = (
+    <div className="space-y-4">
+      {!split && first ? (
+        <>
+          <div className="flex items-center justify-between gap-3">
+            <p className="font-medium text-ink">{ASSIGN_KIND_TEXT[first.kind].label}</p>
+            {kinds.length > 1 ? (
+              <button type="button" onClick={restart} className="text-sm font-medium text-pen underline hover:text-pen-strong">
+                Andere Auswahl
+              </button>
+            ) : null}
+          </div>
+          {fieldsOf(first, 0)}
+          {asksReceipt ? receiptChoice : null}
+          {after > 0 && results[0]?.ok ? <p className="text-ink-soft">{formatCents(after, row.currency)} der Zahlung bleiben offen.</p> : null}
+        </>
+      ) : (
+        <>
+          <ul className="space-y-3">
+            {effective.map((l, i) => {
+              const res = results[i]!;
+              return (
+                <li key={l.key} className="space-y-3 rounded-md border border-rule p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select aria-label={`Art der Zuordnung ${i + 1}`} value={l.kind} onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { key: l.key, kind: e.target.value as AssignLineKind, amountInput: l.amountInput } : x)))} className={`${FIELD} min-w-0 flex-1`}>
+                      {kinds.map((k) => (
+                        <option key={k} value={k}>
+                          {ASSIGN_KIND_TEXT[k].label}
+                        </option>
+                      ))}
+                    </select>
+                    <input aria-label={`Betrag ${i + 1}`} inputMode="decimal" value={l.amountInput} onChange={(e) => patch(l.key, { amountInput: e.target.value })} className={`${FIELD} max-w-28 text-right`} />
+                  </div>
+                  {fieldsOf(l, i)}
+                  {!res.ok && l.amountInput.trim() !== "" ? <p className="text-xs text-ink-muted">{res.error}</p> : null}
+                  {lines.length > 1 ? (
+                    <button type="button" onClick={() => setLines(lines.filter((x) => x.key !== l.key))} className="text-xs text-ink-muted underline">
+                      Teil {i + 1} entfernen
+                    </button>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+          <Button variant="secondary" size="sm" onClick={() => setLines([...lines, { key: nextKey(), kind: kinds.includes("CATEGORY") ? "CATEGORY" : kinds[0]!, amountInput: toInput(Math.max(0, after)) }])}>
+            Teil hinzufügen
+          </Button>
+          <p aria-live="polite">
+            Zugeordnet {formatCents(rest - after, row.currency)} · <strong>Bleibt offen: {formatCents(Math.max(0, after), row.currency)}</strong>
+          </p>
+        </>
+      )}
+      {over ? (
+        <p role="alert" className="text-stamp">
+          Die Summe übersteigt den freien Betrag von {formatCents(rest, row.currency)}.
+        </p>
+      ) : null}
+      <details>
+        <summary className="w-fit cursor-pointer font-medium text-ink-soft hover:text-ink">{split ? "Buchungstext" : "Aufteilen, Betrag oder Text ändern"}</summary>
+        <div className="mt-3 space-y-3">
+          {!split ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setNoReceipt(false);
+                setSplit(true);
+              }}
+            >
+              Aufteilen oder Betrag ändern
+            </Button>
+          ) : null}
+          <label className="block">
+            <span className={LABEL}>Buchungstext (optional)</span>
+            <input value={text} maxLength={200} onChange={(e) => setText(e.target.value)} className={FIELD} />
+          </label>
+        </div>
+      </details>
+    </div>
+  );
 
   return (
     <>
-      <button type="button" onClick={() => void open()} className="text-sm font-medium text-pen underline hover:text-pen-strong">
-        {row.kind === "OWN_RETURN" ? "Rückgabe zuordnen" : "Anders zuordnen"}
-      </button>
+      <Button variant="secondary" size="sm" onClick={() => void open()}>
+        {triggerLabel}
+      </Button>
       <ConfirmDialog
         ref={ref}
-        title="Umsatz zuordnen"
+        title={lines.length === 0 ? "Wofür war die Zahlung?" : "Zahlung zuordnen"}
         size="md"
         busy={busy}
-        confirmLabel="Zuordnung buchen"
-        confirmDisabled={!allValid || over || idempotencyKey === ""}
+        hideConfirm={lines.length === 0}
+        confirmLabel="Jetzt buchen"
+        confirmDisabled={!ready || idempotencyKey === ""}
         onConfirm={() => void submit()}
         message={
-          <div className="space-y-3">
+          <div className="space-y-4">
             <input type="hidden" name="idempotencyKey" value={idempotencyKey} readOnly />
-            <p>
-              Betrag {formatCents(row.amountCents, row.currency)} · bereits zugeordnet {formatCents(row.allocatedCents, row.currency)} ·{" "}
-              <strong>Frei: {formatCents(rest, row.currency)}</strong>
-            </p>
-            {context?.moneyAccountMissing && (
+            <div>
+              <p className="flex justify-between gap-3 font-medium text-ink">
+                <span className="min-w-0 [overflow-wrap:anywhere]">{row.counterpartyName ?? "Unbekannt"}</span>
+                <span className="shrink-0 tabular-nums">{formatCents(row.amountCents, row.currency)}</span>
+              </p>
+              {row.allocatedCents > 0 ? <p>Davon noch offen: {formatCents(rest, row.currency)}</p> : null}
+            </div>
+            {context?.moneyAccountMissing ? (
               <p role="alert" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-seal">
-                Für das Bankkonto dieses Umsatzes ist kein Geldkonto hinterlegt. Die Zuordnung wird abgelehnt, bis in den Einstellungen unter Geldkonten die IBAN eingetragen ist.
+                Für dieses Bankkonto ist kein Geldkonto hinterlegt. Buchen geht erst, wenn in den Einstellungen unter Geldkonten die IBAN eingetragen ist.
               </p>
-            )}
-            {rule && (
-              <p className="text-xs text-ink-muted">
-                Vorschlag der Regel „{rule.ruleName}“: Kategorie {rule.categoryName}
-                {rule.autoBook ? " (Autobuchung aktiv)" : ""}. Gebucht wird erst nach Ihrer Bestätigung.
-              </p>
-            )}
-            {learned && (
-              <p className="text-xs text-ink-muted">
-                Vorschlag: Kategorie {learned.categoryName}, {learned.reason}. Gebucht wird erst nach Ihrer Bestätigung.
-              </p>
-            )}
-            <ul className="space-y-3">
-              {lines.map((l, i) => {
-                const categories = (context?.categories ?? []).filter((c) => categoryDirectionsFor(l.kind).includes(c.direction));
-                const res = results[i];
-                const lineCents = res?.ok === true ? res.cents : null;
-                const counterparts = (context?.counterparts ?? []).filter((c) => lineCents === null || c.amountCents === lineCents);
-                return (
-                  <li key={l.key} className="space-y-2 rounded-md border border-rule p-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <select
-                        aria-label={`Art der Zuordnung ${i + 1}`}
-                        value={l.kind}
-                        onChange={(e) => onKind(l, e.target.value as AssignLineKind)}
-                        className="rounded-md border border-rule-strong bg-paper px-2 py-1 text-sm"
-                      >
-                        {kinds.map((k) => (
-                          <option key={k} value={k}>
-                            {ASSIGN_LINE_KIND_LABELS[k]}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        aria-label={`Betrag ${i + 1}`}
-                        inputMode="decimal"
-                        value={l.amountInput}
-                        onChange={(e) => patch(l.key, { amountInput: e.target.value })}
-                        className="w-28 rounded-md border border-rule-strong bg-paper px-2 py-1 text-right text-sm"
-                      />
-                      {lines.length > 1 && (
-                        <button type="button" onClick={() => setLines((cur) => cur.filter((x) => x.key !== l.key))} className="text-xs text-ink-muted underline">
-                          Entfernen
-                        </button>
-                      )}
-                    </div>
-                    {l.kind === "RECEIPT" && (
-                      <div className="space-y-1">
-                        <select
-                          aria-label={`Beleg ${i + 1}`}
-                          value={l.incomingInvoiceId ?? ""}
-                          onChange={(e) => {
-                            const s = (row.debitSuggestions ?? []).find((x) => x.incomingInvoiceId === e.target.value);
-                            const h = hits.find((x) => x.incomingInvoiceId === e.target.value);
-                            if (s) patch(l.key, { ...receiptLine(s), key: l.key });
-                            else if (h) pickHit(l.key, h);
-                          }}
-                          className="w-full rounded-md border border-rule-strong bg-paper px-2 py-1 text-sm"
-                        >
-                          <option value="">Beleg wählen</option>
-                          {(row.debitSuggestions ?? []).map((s) => (
-                            <option key={s.incomingInvoiceId} value={s.incomingInvoiceId}>
-                              {s.number ?? "ohne Nummer"} · {s.supplierName ?? "Lieferant unbekannt"} · offen {formatCents(s.openCents, row.currency)} ·{" "}
-                              {s.reasons.map(incomingReasonLabel).join(", ")}
-                            </option>
-                          ))}
-                          {hits
-                            .filter((h) => !(row.debitSuggestions ?? []).some((s) => s.incomingInvoiceId === h.incomingInvoiceId))
-                            .map((h) => (
-                              <option key={h.incomingInvoiceId} value={h.incomingInvoiceId}>
-                                {h.number ?? "ohne Nummer"} · {h.supplierName ?? "Lieferant unbekannt"} · offen {formatCents(h.openCents, row.currency)} (Suche)
-                              </option>
-                            ))}
-                        </select>
-                        <div className="flex gap-2">
-                          <input
-                            aria-label="Beleg suchen"
-                            placeholder="Belegnummer, Lieferant oder Betrag"
-                            value={query}
-                            onChange={(e) => setQuery(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                void search();
-                              }
-                            }}
-                            className="min-w-0 flex-1 rounded-md border border-rule-strong bg-paper px-2 py-1 text-sm"
-                          />
-                          <button type="button" onClick={() => void search()} className="rounded-md border border-rule-strong px-3 py-1 text-sm hover:bg-paper">
-                            Suchen
-                          </button>
-                        </div>
-                        {searchMessage && <p className="text-xs text-ink-muted">{searchMessage}</p>}
-                        {l.receiptTarget === "INCOMING_PAYMENT" && (
-                          <label className="flex items-center gap-2 text-xs">
-                            Skonto-Abzug
-                            <input
-                              aria-label={`Skonto ${i + 1}`}
-                              inputMode="decimal"
-                              value={l.skontoInput ?? ""}
-                              onChange={(e) => patch(l.key, { skontoInput: e.target.value })}
-                              className="w-24 rounded-md border border-rule-strong bg-paper px-2 py-1 text-right text-sm"
-                            />
-                          </label>
-                        )}
-                        {l.receiptTarget === "INCOMING_PAID" && <p className="text-xs text-ink-muted">Der Beleg wird mit diesem Betrag sofort als bezahlt gebucht.</p>}
-                      </div>
-                    )}
-                    {(l.kind === "CATEGORY" || l.kind === "PRIVATE" || l.kind === "TAX" || l.kind === "TRANSFER") && (
-                      <div className="space-y-2">
-                        <CategoryPicker
-                          label={`Kategorie ${i + 1}`}
-                          value={l.categoryKey ?? ""}
-                          onChange={(key) => patch(l.key, { categoryKey: key })}
-                          categories={categories}
-                          hints={Object.fromEntries(
-                            categories.flatMap((c) => {
-                              const hint = [rule?.categoryKey === c.key ? "Vorschlag der Regel" : "", c.receiptRequired ? "Beleg erforderlich" : ""].filter(Boolean).join(" · ");
-                              return hint ? [[c.key, hint]] : [];
-                            }),
-                          )}
-                        />
-                        {context !== null && categories.length === 0 && <p className="text-xs text-ink-muted">Keine passende Kategorie für diese Richtung.</p>}
-                        {l.kind === "CATEGORY" && (
-                          <select
-                            aria-label={`Umsatzsteuer ${i + 1}`}
-                            value={l.taxCode ?? ""}
-                            onChange={(e) => patch(l.key, { taxCode: e.target.value })}
-                            className="w-full rounded-md border border-rule-strong bg-paper px-2 py-1 text-sm"
-                          >
-                            <option value="">Standard der Kategorie</option>
-                            {taxOptions.map((t) => (
-                              <option key={t.code} value={t.code}>
-                                {taxPlainLabel(t.code)}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                        {l.kind === "TRANSFER" && (
-                          <select
-                            aria-label={`Gegenumsatz ${i + 1}`}
-                            value={l.counterpartTransactionId ?? ""}
-                            onChange={(e) => patch(l.key, { counterpartTransactionId: e.target.value })}
-                            className="w-full rounded-md border border-rule-strong bg-paper px-2 py-1 text-sm"
-                          >
-                            <option value="">Ohne Gegenumsatz (Gegenseite folgt später)</option>
-                            {counterparts.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {dayFmt.format(new Date(c.bookingDate))} · {formatCents(c.amountCents, row.currency)} · {c.accountIbanMasked}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </div>
-                    )}
-                    {l.kind === "CASH" && (
-                      <select
-                        aria-label={`Kassenbuch ${i + 1}`}
-                        value={l.cashBookId ?? ""}
-                        onChange={(e) => patch(l.key, { cashBookId: e.target.value })}
-                        className="w-full rounded-md border border-rule-strong bg-paper px-2 py-1 text-sm"
-                      >
-                        <option value="">Kassenbuch wählen</option>
-                        {catalog.cashBooks.map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {b.name}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    {res !== undefined && !res.ok && l.amountInput.trim() !== "" && <p className="text-xs text-ink-muted">{res.error}</p>}
+            ) : null}
+            {lines.length === 0 ? (
+              <ul className="space-y-2">
+                {onMatchInvoice ? (
+                  <li>
+                    <button
+                      type="button"
+                      className={CARD}
+                      onClick={() => {
+                        ref.current?.close();
+                        onMatchInvoice();
+                      }}
+                    >
+                      <span className="block font-medium text-ink">Kunde hat bezahlt</span>
+                      <span className="block text-xs text-ink-muted">Eine oder mehrere eigene Rechnungen auswählen</span>
+                    </button>
                   </li>
-                );
-              })}
-            </ul>
-            <button type="button" onClick={addLine} className="text-sm font-medium text-pen underline">
-              Zeile hinzufügen
-            </button>
-            <p aria-live="polite" className="text-sm">
-              Summe {formatCents(sum, row.currency)} · <strong>Rest {formatCents(Math.max(0, after), row.currency)}</strong>
-            </p>
-            {over && (
-              <p role="alert" className="text-sm text-stamp">
-                Die Summe ({formatCents(sum, row.currency)}) übersteigt den freien Betrag. Überschüsse werden nie gebucht.
-              </p>
+                ) : null}
+                {kinds.map((k) => (
+                  <li key={k}>
+                    <button type="button" className={CARD} onClick={() => setLines([draftFor(k, rest)])}>
+                      <span className="block font-medium text-ink">{ASSIGN_KIND_TEXT[k].label}</span>
+                      <span className="block text-xs text-ink-muted">{textOf(k)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              details
             )}
-            <label className="block text-sm">
-              <span className="mb-1 block font-medium text-ink-soft">Buchungstext (optional)</span>
-              <input value={text} maxLength={200} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border border-rule-strong bg-paper px-2 py-1 text-sm" />
-            </label>
-            {error && (
-              <p role="alert" className="text-sm text-stamp">
+            {error ? (
+              <p role="alert" className="text-stamp">
                 {error}
               </p>
-            )}
+            ) : null}
           </div>
         }
       />

@@ -62,6 +62,11 @@ export interface BankAssignOptions {
    * Trefferprotokoll der Autobuchung. Wirft er, rollt die ganze Zuordnung zurück.
    */
   afterAssignWithinTx?: (tx: Tx, assignments: readonly AssignedLine[]) => Promise<void>;
+  /**
+   * Schritt in derselben Transaktion vor der Zuordnung, nach Sperren und Pruefung des Umsatzes (nicht bei Wiederholung), z. B.
+   * die Kontierung des Belegs speichern. Wirft er oder scheitert die Zuordnung, bleibt nichts davon stehen.
+   */
+  prepareWithinTx?: (tx: Tx) => Promise<void>;
 }
 
 export interface BankUndoOptions {
@@ -299,6 +304,7 @@ export async function assignBankTransaction(orgId: string, txId: string, raw: un
         );
       }
 
+      if (options.prepareWithinTx) await options.prepareWithinTx(tx);
       const moneyAccount = await resolveBankMoneyAccount(tx, orgId, bankTx.accountIban);
       const day = bankTx.bookingDate.toISOString().slice(0, 10);
       const bookable = await assertBookableWithinTx(tx, orgId, planDay(day), "POST", { now });
