@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Bankabgleich zum Klicken: Vorschlag je Zeile, Auswahl und Sammeluebernahme mit Ergebnis je Zeile, Zuordnungsdialog in zwei
+ * Bankabgleich zum Klicken: Vorschlag je Zeile, Menue, Sammeluebernahme mit Ergebnis je Zeile, Rueckweg, Zuordnungsdialog in zwei
  * Schritten, Eigenbeleg, Beleg-Upload zur Zahlung. Server-Actions gemockt, erfundene Werte.
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -8,15 +8,16 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import type { BankProposal } from "@/domain/accounting/bank/proposal";
 import type { BankRowView } from "@/components/bank/bank-view";
 
-const calls = vi.hoisted(() => ({ accept: [] as unknown[], assign: [] as unknown[][], push: [] as string[], link: [] as unknown[], refresh: 0 }));
-const reply = vi.hoisted(() => ({ accept: null as unknown, assign: null as unknown, context: null as unknown, link: null as unknown, hits: [] as unknown[] }));
+const calls = vi.hoisted(() => ({ accept: [] as unknown[], undo: [] as unknown[], assign: [] as unknown[][], push: [] as string[], link: [] as unknown[], refresh: 0 }));
+const reply = vi.hoisted(() => ({ accept: null as unknown, undo: null as unknown, assign: null as unknown, context: null as unknown, link: null as unknown, hits: [] as unknown[] }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => calls.refresh++, push: (h: string) => calls.push.push(h) }) }));
 vi.mock("@/app/bankabgleich/accounting-actions", () => ({
   acceptProposalsAction: async (i: { items: Array<{ transactionId: string }> }) => {
     calls.accept.push(i);
     if (reply.accept instanceof Error) throw reply.accept;
-    return reply.accept ?? { ok: true, data: i.items.map((x) => ({ transactionId: x.transactionId, ok: true, error: null })) };
+    return reply.accept ?? { ok: true, data: i.items.map((x) => ({ transactionId: x.transactionId, ok: true, error: null, undo: { matchIds: [], assignmentIds: [`asg-${x.transactionId}`] } })) };
   },
+  undoAcceptedAction: async (i: { items: Array<{ transactionId: string }> }) => (calls.undo.push(i), reply.undo ?? { ok: true, data: i.items.map((x) => ({ transactionId: x.transactionId, ok: true, error: null })) }),
   assignAction: async (...a: unknown[]) => (calls.assign.push(a), reply.assign ?? { ok: true, data: { assignments: 1, receiptMissing: false, ownReceipt: null, restCents: 0, status: "MATCHED", replayed: false } }),
   loadAssignContextAction: async () => reply.context,
   searchIncomingAction: async () => ({ ok: true, data: reply.hits }),
@@ -63,8 +64,8 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  calls.accept.length = calls.assign.length = calls.push.length = calls.link.length = calls.refresh = 0;
-  Object.assign(reply, { accept: null, assign: null, link: null, context: CONTEXT, hits: [] });
+  calls.accept.length = calls.undo.length = calls.assign.length = calls.push.length = calls.link.length = calls.refresh = 0;
+  Object.assign(reply, { accept: null, undo: null, assign: null, link: null, context: CONTEXT, hits: [] });
 });
 reply.context = CONTEXT;
 
@@ -79,73 +80,151 @@ const table = (rows: BankRowView[]) =>
   render(<BankTransactionTable rows={rows} tab="REVIEW" counts={{ REVIEW: rows.length, OPEN: rows.length, DONE: 0, ALL: rows.length }} page={1} pageCount={1} accounting={{ catalog, direction: "ALL" }} />);
 const box = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { name: new RegExp(name) });
 
+const menu = (name: string) => {
+  fireEvent.click(screen.getByRole("button", { name: `Mehr zu Partei ${name}` }));
+  return within(screen.getByRole("menu"));
+};
+
 describe("Vorschlag je Zeile", () => {
-  it("steht im Klartext mit Grund und Hinweisen; Übernehmen bucht genau den angezeigten", async () => {
+  it("steht im Klartext mit Grund und Hinweisen; Annehmen bucht genau den angezeigten und lässt sich zurücknehmen", async () => {
     table([row("t1", { proposal: category({ notes: ["RECEIPT_MISSING"] }) }), row("t2", { proposal: receipt() })]);
-    expect(screen.getByText("Bürobedarf, 19 % Umsatzsteuer")).toBeTruthy();
-    expect(screen.getByText("Beleg R-123 von Muster GmbH")).toBeTruthy();
-    expect(screen.getByText(/Regel „Büro“/)).toBeTruthy();
-    expect(screen.getByText("Beleg fehlt noch")).toBeTruthy();
-    fireEvent.click(screen.getAllByRole("button", { name: "Übernehmen" })[0]!);
-    await screen.findByText(/Partei t1, 100,00.*gebucht als Bürobedarf, 19 % Umsatzsteuer.*Der Beleg fehlt noch/);
+    const items = screen.getAllByRole("listitem").map((l) => l.textContent);
+    expect(items[0]).toContain("Kategorie Bürobedarf, 19 % Umsatzsteuer");
+    expect(items[0]).toContain("Regel „Büro“");
+    expect(items[0]).toContain("Beleg fehlt noch");
+    expect(items[1]).toContain("Beleg R-123 von Muster GmbH");
+    fireEvent.click(screen.getAllByRole("button", { name: "Annehmen" })[0]!);
+    const undo = await screen.findByRole("button", { name: "Rückgängig" });
+    expect(screen.getByRole("status").textContent).toContain("Gebucht: Partei t1, Kategorie Bürobedarf, 19 % Umsatzsteuer. Der Beleg fehlt noch.");
     expect(calls.accept).toEqual([{ items: [{ transactionId: "t1", fingerprint: "a".repeat(64) }] }]);
     expect(calls.refresh).toBe(1);
+    fireEvent.click(undo);
+    await screen.findByText("Zurückgenommen. Die Zahlung ist wieder offen.");
+    expect(calls.undo).toEqual([{ items: [{ transactionId: "t1", matchIds: [], assignmentIds: ["asg-t1"] }] }]);
+    expect(screen.queryByRole("button", { name: "Rückgängig" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Meldung schließen" }));
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("Rückgängig scheitert: sagt es und verweist auf die Buchung", async () => {
+    reply.undo = { ok: true, data: [{ transactionId: "t1", ok: false, error: "Der Monat ist geschlossen." }] };
+    table([row("t1", { proposal: category() })]);
+    fireEvent.click(screen.getByRole("button", { name: "Annehmen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Rückgängig" }));
+    await screen.findByText("Nicht zurückgenommen. Der Monat ist geschlossen.");
+    expect(screen.getByRole("link", { name: "Ansehen" }).getAttribute("href")).toBe("/bankabgleich?tab=DONE");
   });
 
   it("Ablehnung des Servers steht an der Zeile, nichts gilt als gebucht", async () => {
     reply.accept = { ok: true, data: [{ transactionId: "t1", ok: false, error: "Der Vorschlag gilt so nicht mehr." }] };
     table([row("t1", { proposal: category() })]);
-    fireEvent.click(screen.getByRole("button", { name: "Übernehmen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Annehmen" }));
     expect((await screen.findByRole("alert")).textContent).toContain("gilt so nicht mehr");
-    expect(screen.queryByText(/gebucht als/)).toBeNull();
+    expect(screen.queryByText(/Gebucht/)).toBeNull();
+  });
+
+  it("Unsicheres trägt „Bitte prüfen“; ohne Vorschlag heißt der Knopf „Zuordnen“", () => {
+    table([row("t1", { proposal: receipt({ level: "CHECK" }) }), row("t2")]);
+    const [first, second] = screen.getAllByRole("listitem");
+    expect(within(first!).getByText("Bitte prüfen")).toBeTruthy();
+    expect(within(first!).getByRole("button", { name: "Ändern" })).toBeTruthy();
+    expect(second!.textContent).toContain("Kein Vorschlag");
+    expect(within(second!).getByRole("button", { name: "Zuordnen" })).toBeTruthy();
+    expect(within(second!).queryByRole("button", { name: "Annehmen" })).toBeNull();
   });
 
   it("ungebuchter Beleg ohne Kategorie: führt mit der Zahlung zum Beleg statt zu buchen", () => {
     table([row("t1", { proposal: receipt({ acceptable: false, booked: false, level: "CHECK" }) })]);
-    expect(screen.queryByRole("button", { name: "Übernehmen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Annehmen" })).toBeNull();
     expect(screen.getByRole("link", { name: "Beleg prüfen" }).getAttribute("href")).toBe("/eingang/inc1?zahlung=t1");
   });
 });
 
-describe("Mehrfachauswahl", () => {
+describe("Menü der Zeile", () => {
+  it("enthält Ignorieren, Kommt regelmäßig und bei Gelerntem die Regel", async () => {
+    table([row("t1", { proposal: category({ source: "LEARNED", ruleName: null, reason: "wie beim letzten Mal" }) })]);
+    const items = menu("t1");
+    expect(items.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Ignorieren", "Kommt regelmäßig", "Regel daraus anlegen"]);
+    expect(items.getByRole("menuitem", { name: "Kommt regelmäßig" }).getAttribute("href")).toBe("/buchhaltung/regelmaessig/neu?zahlung=t1");
+    fireEvent.click(items.getByRole("menuitem", { name: "Regel daraus anlegen" }));
+    await screen.findByText(/Regel angelegt/);
+  });
+
+  it("Ignorieren öffnet den Dialog mit Pflichtgrund", async () => {
+    table([row("t1")]);
+    fireEvent.click(menu("t1").getByRole("menuitem", { name: "Ignorieren" }));
+    const d = within(screen.getByRole("dialog", { name: "Umsatz ignorieren" }));
+    const confirm = d.getByRole<HTMLButtonElement>("button", { name: "Ignorieren" });
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(d.getByLabelText("Grund"), { target: { value: "DUPLICATE" } });
+    fireEvent.change(d.getByLabelText("Begründung"), { target: { value: "steht doppelt" } });
+    fireEvent.click(confirm);
+    await screen.findByText("Umsatz ignoriert.");
+  });
+
+  it("Esc schließt das Menü; Eingänge ohne offene Punkte haben keines", () => {
+    table([row("t1"), row("t2", { direction: "CRDT", status: "MATCHED", allocatedCents: 10000 })]);
+    menu("t1");
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mehr zu Partei t2" })).toBeNull();
+  });
+});
+
+describe("Alle sicheren annehmen", () => {
   const rows = () => [
     row("sicher", { proposal: receipt({ fingerprint: "1".repeat(64) }) }),
+    row("auch", { proposal: receipt({ fingerprint: "4".repeat(64) }) }),
     row("ohnebeleg", { proposal: category({ fingerprint: "2".repeat(64), notes: ["RECEIPT_MISSING"] }) }),
     row("unsicher", { proposal: receipt({ level: "CHECK", fingerprint: "3".repeat(64) }) }),
     row("leer"),
   ];
+  const openBulk = () => fireEvent.click(screen.getByRole("button", { name: "Alle 2 sicheren annehmen" }));
 
-  it("vorausgewählt sind nur sichere ohne offene Punkte; Unsicheres ist gar nicht wählbar", () => {
+  it("Dialog: vorausgewählt sind nur sichere ohne offene Punkte; Unsicheres steht gar nicht zur Wahl", () => {
     table(rows());
-    expect(box("sicher").checked).toBe(true);
-    expect(box("ohnebeleg").checked).toBe(false);
+    openBulk();
+    expect(calls.accept).toEqual([]);
+    expect([box("Partei sicher").checked, box("Partei auch").checked, box("ohnebeleg").checked]).toEqual([true, true, false]);
     expect(screen.queryByRole("checkbox", { name: /Partei unsicher/ })).toBeNull();
     expect(screen.queryByRole("checkbox", { name: /Partei leer/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Abwählen" }));
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Ausgewählte übernehmen (0)" }).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Alle auswählen" }));
-    expect(screen.getByRole("button", { name: "Ausgewählte übernehmen (2)" })).toBeTruthy();
+    fireEvent.click(box("Partei sicher"));
+    fireEvent.click(box("Partei auch"));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Jetzt buchen" }).disabled).toBe(true);
+    // Erneutes Oeffnen beginnt mit der Vorauswahl.
+    openBulk();
+    expect(box("Partei sicher").checked).toBe(true);
   });
 
-  it("bucht nach Bestätigung und nennt je Zeile das Ergebnis", async () => {
+  it("bucht nach Bestätigung alle auf einmal und bietet einen gemeinsamen Rückweg", async () => {
+    table(rows());
+    openBulk();
+    fireEvent.click(screen.getByRole("button", { name: "Jetzt buchen" }));
+    await screen.findByText("2 Zahlungen gebucht.");
+    fireEvent.click(screen.getByRole("button", { name: "Rückgängig" }));
+    await screen.findByText("2 Zahlungen zurückgenommen. Sie sind wieder offen.");
+    expect(calls.undo).toMatchObject([{ items: [{ transactionId: "sicher" }, { transactionId: "auch" }] }]);
+  });
+
+  it("nennt je Zeile das Ergebnis, wenn etwas scheitert", async () => {
     reply.accept = { ok: true, data: [{ transactionId: "sicher", ok: false, error: "Der Monat ist geschlossen." }, { transactionId: "ohnebeleg", ok: true, error: null }] };
     table(rows());
+    openBulk();
+    fireEvent.click(box("Partei auch"));
     fireEvent.click(box("ohnebeleg"));
-    fireEvent.click(screen.getByRole("button", { name: "Ausgewählte übernehmen (2)" }));
-    expect(calls.accept).toEqual([]);
     const dialog = screen.getByRole("dialog", { name: "2 Zahlungen buchen?" });
     expect(dialog.textContent).toContain("Bei 1 fehlt noch ein Beleg");
     fireEvent.click(within(dialog).getByRole("button", { name: "Jetzt buchen" }));
     const summary = await screen.findByText(/1 von 2 Zahlungen gebucht\. 1 nicht gebucht:/);
     const items = within(summary.parentElement!).getAllByRole("listitem").map((l) => l.textContent);
-    expect(items).toEqual(["✗ Partei sicher, 100,00 €, Beleg R-123 von Muster GmbH: Der Monat ist geschlossen.", "✓ Partei ohnebeleg, 100,00 €, Bürobedarf, 19 % Umsatzsteuer: gebucht"].map((t) => expect.stringMatching(t.replace(/\s/g, "\\s"))));
+    expect(items).toEqual(["✗ Partei sicher, 100,00 €, Beleg R-123 von Muster GmbH: Der Monat ist geschlossen.", "✓ Partei ohnebeleg, 100,00 €, Kategorie Bürobedarf, 19 % Umsatzsteuer: gebucht"].map((t) => expect.stringMatching(t.replace(/\s/g, "\\s"))));
     expect(calls.accept).toEqual([{ items: [{ transactionId: "sicher", fingerprint: "1".repeat(64) }, { transactionId: "ohnebeleg", fingerprint: "2".repeat(64) }], onlySure: true }]);
   });
 
   it("keine Antwort: sagt offen, dass ein Teil gebucht sein kann", async () => {
     reply.accept = new Error("Netz weg");
     table(rows());
-    fireEvent.click(screen.getByRole("button", { name: "Ausgewählte übernehmen (1)" }));
+    openBulk();
     fireEvent.click(screen.getByRole("button", { name: "Jetzt buchen" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Ein Teil der Zahlungen kann gebucht sein");
   });
@@ -246,7 +325,7 @@ describe("Zuordnungsdialog", () => {
 
   it("Vorschlag mit Kursdifferenz: steht im Satz", () => {
     table([row("t1", { proposal: receipt({ fxDifferenceCents: -54, reasons: ["NUMBER", "FX"] }) })]);
-    expect(screen.getByText(/Beleg R-123 von Muster GmbH mit 0,54.€ Kursdifferenz/)).toBeTruthy();
+    expect(screen.getByRole("listitem").textContent).toMatch(/Beleg R-123 von Muster GmbH mit 0,54.€ Kursdifferenz/);
     expect(screen.getByText(/Betrag passt bis auf die Kursdifferenz/)).toBeTruthy();
   });
 

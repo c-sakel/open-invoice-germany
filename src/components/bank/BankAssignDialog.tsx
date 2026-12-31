@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { FX_DIFFERENCE_MAX_BP } from "@/domain/accounting/constants";
 import { withinFxTolerance } from "@/domain/accounting/incoming/fx-amounts";
+import { AmountText } from "./AmountText";
 import { formatCents } from "@/lib/money";
 import { newUuid } from "@/lib/uuid";
 import type { AssignContextDto, AssignResultDto, BankCatalogDto } from "./bank-accounting-core";
@@ -66,7 +67,7 @@ function doneMessage(d: AssignResultDto): string {
  * Betrag und Buchungstext sind eingeklappt. Je Dialogaufruf eine Idempotenz-Id: ein doppeltes Absenden bucht nur einmal. Der
  * Server prueft Rest, Richtung, Periode und Geldkonto erneut.
  */
-export function BankAssignDialog({ row, catalog, triggerLabel = "Anders zuordnen", onMatchInvoice, onDone, initialLines, initialContext }: Props) {
+export function BankAssignDialog({ row, catalog, triggerLabel = "Ändern", onMatchInvoice, onDone, initialLines, initialContext }: Props) {
   const ref = useRef<ConfirmDialogHandle>(null);
   const router = useRouter();
   const rest = restCents(row);
@@ -198,7 +199,7 @@ export function BankAssignDialog({ row, catalog, triggerLabel = "Anders zuordnen
         {l.incomingInvoiceId && fxGapCents(l) !== 0 ? (
           <label className="flex items-start gap-2">
             <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-pen" checked={l.fxSettled ?? false} onChange={(e) => patch(l.key, { fxSettled: e.target.checked })} />
-            <span>Damit ist der Beleg vollständig bezahlt ({formatCents(Math.abs(fxGapCents(l)))} Kursdifferenz)</span>
+            <span>Damit ist der Beleg vollständig bezahlt (<AmountText text={formatCents(Math.abs(fxGapCents(l)))} /> Kursdifferenz)</span>
           </label>
         ) : null}
         {!split ? (
@@ -283,7 +284,7 @@ export function BankAssignDialog({ row, catalog, triggerLabel = "Anders zuordnen
               <option value="">Noch nicht da, folgt später</option>
               {counterparts.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {dayFmt.format(new Date(c.bookingDate))} · {formatCents(c.amountCents, row.currency)} · {c.accountIbanMasked}
+                  {dayFmt.format(new Date(c.bookingDate))} · <AmountText text={formatCents(c.amountCents, row.currency)} /> · {c.accountIbanMasked}
                 </option>
               ))}
             </select>
@@ -352,7 +353,7 @@ export function BankAssignDialog({ row, catalog, triggerLabel = "Anders zuordnen
           </div>
           {fieldsOf(first, 0)}
           {asksReceipt ? receiptChoice : null}
-          {after > 0 && results[0]?.ok ? <p className="text-ink-soft">{formatCents(after, row.currency)} der Zahlung bleiben offen.</p> : null}
+          {after > 0 && results[0]?.ok ? <p className="tabular text-ink-soft">{formatCents(after, row.currency)} der Zahlung bleiben offen.</p> : null}
         </>
       ) : (
         <>
@@ -386,13 +387,13 @@ export function BankAssignDialog({ row, catalog, triggerLabel = "Anders zuordnen
             Teil hinzufügen
           </Button>
           <p aria-live="polite">
-            Zugeordnet {formatCents(rest - after, row.currency)} · <strong>Bleibt offen: {formatCents(Math.max(0, after), row.currency)}</strong>
+            Zugeordnet <AmountText text={formatCents(rest - after, row.currency)} /> · <strong className="tabular">Bleibt offen: {formatCents(Math.max(0, after), row.currency)}</strong>
           </p>
         </>
       )}
       {over ? (
         <p role="alert" className="text-stamp">
-          Die Summe übersteigt den freien Betrag von {formatCents(rest, row.currency)}.
+          Die Summe übersteigt den freien Betrag von <AmountText text={formatCents(rest, row.currency)} />.
         </p>
       ) : null}
       <details>
@@ -421,7 +422,7 @@ export function BankAssignDialog({ row, catalog, triggerLabel = "Anders zuordnen
 
   return (
     <>
-      <Button variant="secondary" size="sm" onClick={() => void open()}>
+      <Button variant="secondary" size="sm" className="max-lg:min-h-10 max-lg:flex-1" onClick={() => void open()}>
         {triggerLabel}
       </Button>
       <ConfirmDialog
@@ -439,9 +440,9 @@ export function BankAssignDialog({ row, catalog, triggerLabel = "Anders zuordnen
             <div>
               <p className="flex justify-between gap-3 font-medium text-ink">
                 <span className="min-w-0 [overflow-wrap:anywhere]">{row.counterpartyName ?? "Unbekannt"}</span>
-                <span className="shrink-0 tabular-nums">{formatCents(row.amountCents, row.currency)}</span>
+                <span className="tabular shrink-0 tabular-nums">{formatCents(row.amountCents, row.currency)}</span>
               </p>
-              {row.allocatedCents > 0 ? <p>Davon noch offen: {formatCents(rest, row.currency)}</p> : null}
+              {row.allocatedCents > 0 ? <p className="tabular">Davon noch offen: {formatCents(rest, row.currency)}</p> : null}
             </div>
             {context?.moneyAccountMissing ? (
               <p role="alert" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-seal">

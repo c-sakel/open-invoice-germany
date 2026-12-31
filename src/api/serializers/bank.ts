@@ -104,6 +104,7 @@ export function serializeBankImportResult(r: BankImportResult) {
       ? { importId: r.duplicateOf.importId, importedAt: iso(r.duplicateOf.importedAt), supplementPossible: r.duplicateOf.supplementPossible }
       : null,
     supplement: r.supplement ?? null,
+    ...(r.sample ? { sample: r.sample } : {}),
   };
 }
 
@@ -210,12 +211,25 @@ export const bankImportResultSchema = z.object({
   skippedCount: z.number().int(),
   skippedReasons: z.record(z.string(), z.number().int()),
   returnCount: z.number().int(),
-  warnings: z.array(z.string()).describe("Hinweise: UNKNOWN_ACCOUNT (IBAN ohne Geldkonto), MULTIPLE_ACCOUNTS, NOTHING_NEW (nichts Neues), NON_EUR, RETURNS (Rücklastschriften), BALANCE_OUT_OF_RANGE (Salden außerhalb des Wertebereichs wurden verworfen und fehlen im Saldo-Abgleich), BATCH_MERGED (Sammelbuchung, deren Einzelposten nicht den gebuchten Betrag ergeben, als ein Umsatz übernommen), DOUBTFUL_SKIPPED (zweifelhafte Umsätze als bereits bekannt übersprungen, siehe doubtful), DOUBTFUL_IMPORTED (angelegt, mögliche Dublette)."),
+  warnings: z.array(z.string()).describe("Hinweise: UNKNOWN_ACCOUNT (IBAN ohne Geldkonto), MULTIPLE_ACCOUNTS, NOTHING_NEW (nichts Neues), NON_EUR, RETURNS (Rücklastschriften), BALANCE_OUT_OF_RANGE (Salden außerhalb des Wertebereichs wurden verworfen und fehlen im Saldo-Abgleich), BATCH_MERGED (Sammelbuchung, deren Einzelposten nicht den gebuchten Betrag ergeben, als ein Umsatz übernommen), DOUBTFUL_SKIPPED (zweifelhafte Umsätze als bereits bekannt übersprungen, siehe doubtful), DOUBTFUL_IMPORTED (angelegt, mögliche Dublette); nur CSV: ACCOUNT_WITHOUT_IBAN (PayPal, feste Kennung statt IBAN), IMPACT_UNKNOWN (PayPal ohne Spalte zur Auswirkung auf das Guthaben), DATE_ORDER_ASSUMED (Tag und Monat nicht eindeutig, Tag zuerst angenommen)."),
   duplicateOf: z.object({ importId: z.string(), importedAt: z.string().nullable(), supplementPossible: z.boolean() }).nullable(),
   supplement: z
     .object({ debits: z.number().int(), credits: z.number().int(), ownReturns: z.number().int() })
     .nullable()
     .describe("Nur bei mode SUPPLEMENT (Nachlese): neu ergänzte Umsätze je Art (Belastungen, Gutschriften, eigene Rückgaben)."),
+  sample: z
+    .array(
+      z.object({
+        bookingDate: z.string().describe("JJJJ-MM-TT"),
+        amountCents: z.number().int(),
+        currency: z.string(),
+        direction: z.enum(["CRDT", "DBIT"]),
+        counterpartyName: z.string().nullable(),
+        remittance: z.string(),
+      }),
+    )
+    .optional()
+    .describe("Nur Vorschau einer CSV-Datei: die ersten gelesenen Umsätze zur Kontrolle"),
 });
 
 export const bankViewSchema = z.object({

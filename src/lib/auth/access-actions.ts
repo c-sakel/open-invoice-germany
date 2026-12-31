@@ -89,6 +89,7 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     loadAssignContextAction: "work",
     assignAction: "work",
     acceptProposalsAction: "work",
+    undoAcceptedAction: "work",
     undoAssignmentAction: "work",
     linkReceiptAction: "work",
     ownReceiptAction: "work",

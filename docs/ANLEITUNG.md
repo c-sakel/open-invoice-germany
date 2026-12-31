@@ -819,17 +819,21 @@ Unter **Bank** liest die App Kontoauszüge deiner Bank und schlägt vor, welche 
 ### Kontoauszug exportieren und hochladen
 
 - Exportiere im Onlinebanking den Kontoauszug als **CAMT.053** (Tagesauszug) oder **CAMT.054** (Einzelbuchungsmitteilung), Format **XML**, Zeichensatz **UTF-8**. Unterstützt sind die Versionen 02 bis 13.
-- **Kein ZIP:** Liefert die Bank ein Archiv, entpacke es vorher und lade die XML-Datei hoch. Die Datei darf höchstens 10 MB groß sein. MT940, CSV und camt.052 werden nicht gelesen.
-- Auf der Seite wählst du die Datei aus. Es erscheint zuerst eine **Vorschau** (Format, Konto, neue Umsätze, Duplikate, verworfene Einträge nach Grund, Warnungen). Erst **„Importieren"** speichert die Umsätze. Dieselbe Datei wird nur einmal importiert; bereits bekannte Umsätze aus einer anderen, überlappenden Datei werden als Duplikate erkannt und nicht doppelt angelegt. Lässt die Gegenpartei keine sichere Aussage zu (z. B. „Mueller“ und „Müller“ ohne IBAN), steht der Umsatz unter **„Bitte prüfen“** mit Tag, Betrag, Empfänger und dem Hinweis, ob er übersprungen oder als mögliche Dublette übernommen wurde.
+- **Kein ZIP:** Liefert die Bank ein Archiv, entpacke es vorher und lade die XML-Datei hoch. Die Datei darf höchstens 10 MB groß sein. MT940 wird nicht gelesen.
+- **CSV geht auch:** Bietet deine Bank kein CAMT an, nimm den CSV-Export. Die App erkennt Trennzeichen, Zeichensatz und Spalten selbst, auch wenn über der Kopfzeile noch Text steht. Erkennt sie die Spalten nicht, fragt sie **„Was steht in welcher Spalte?“** und zeigt dazu Beispiele aus der Datei. Steht das eigene Konto nicht in der Datei, wählst du es aus. Übernommen werden nur gebuchte Umsätze in Euro, Salden stehen nicht darin.
+- **PayPal:** Lade dort den Bericht der Aktivitäten als CSV herunter. Übernommen wird nur, was dein Guthaben ändert; die Gebühr wird ein eigener Umsatz. PayPal hat keine IBAN: Trage beim Geldkonto für PayPal die Kennung `XP40PAYPALEUR0000001` als IBAN ein.
+- **Noch nie importiert?** Dann zeigt die Seite Bank eine Anleitung in drei Schritten statt der Liste.
+- Auf der Seite wählst du die Datei aus oder ziehst sie hinein. Es erscheint zuerst eine **Vorschau** (Format, Konto, die ersten Zeilen, neue Umsätze, Duplikate, verworfene Einträge nach Grund, Warnungen). Erst **„Importieren"** speichert die Umsätze. Dieselbe Datei wird nur einmal importiert; bereits bekannte Umsätze aus einer anderen, überlappenden Datei werden als Duplikate erkannt und nicht doppelt angelegt. Lässt die Gegenpartei keine sichere Aussage zu (z. B. „Mueller“ und „Müller“ ohne IBAN), steht der Umsatz unter **„Bitte prüfen“** mit Tag, Betrag, Empfänger und dem Hinweis, ob er übersprungen oder als mögliche Dublette übernommen wurde.
 - Importiert werden **gebuchte Gutschriften** (Zahlungseingänge) und **Rückbuchungen**. Bei eingeschalteter Buchhaltung (siehe 6k) kommen Belastungen, Rückgaben eigener Überweisungen und die Salden des Auszugs hinzu und die Datei wird aufbewahrt; sonst werden Belastungen, Rückgaben eigener Überweisungen, nicht gebuchte Einträge und Beträge von 0 verworfen und nur gezählt.
-- Warnungen weisen z. B. auf ein unbekanntes Konto (IBAN weder bei der Firma noch bei einer Zahlungsart hinterlegt), mehrere Konten in einer Datei, Fremdwährungen oder enthaltene Rückbuchungen hin.
+- Warnungen weisen z. B. auf ein unbekanntes Konto (IBAN weder bei der Firma noch bei einer Zahlungsart oder einem Geldkonto hinterlegt), mehrere Konten in einer Datei, Fremdwährungen oder enthaltene Rückbuchungen hin.
 
 ### Vorschläge prüfen und bestätigen
 
 Vier Reiter ordnen die Zahlungen: **„Vorschlag prüfen“** (offene Zahlungen mit Vorschlag), **„Offen“** (alles, was noch nicht erledigt ist, auch Rückbuchungen), **„Erledigt“** und **„Alle“**. Jede offene Zahlung zeigt höchstens einen Vorschlag in einem Satz mit dem Grund darunter:
 
-- **„Übernehmen“** bucht genau diesen Vorschlag, **„Anders zuordnen“** öffnet die Auswahl, **„Ignorieren“** legt die Zahlung mit Grund beiseite.
-- **Mehrere auf einmal:** Kreuze Zahlungen an und tippe auf **„Ausgewählte übernehmen“**. Ankreuzen lassen sich nur sichere Vorschläge; unsichere („Bitte genau prüfen“) nie. Vorausgewählt ist nur, wobei danach auch kein Beleg mehr fehlt. Jede Zahlung wird einzeln gebucht, das Ergebnis steht je Zahlung darunter; klappt eine nicht, werden die anderen trotzdem gebucht.
+- **„Annehmen“** bucht genau diesen Vorschlag, **„Ändern“** öffnet die Auswahl. Selteneres wie **„Ignorieren“** (mit Grund beiseitelegen) steht im Menü **„⋯“** der Zeile.
+- **Vertippt?** Nach dem Annehmen erscheint unten „Gebucht“ mit **„Rückgängig“**. Das bucht die Zahlung per Gegenbuchung zurück, sie ist danach wieder offen.
+- **Mehrere auf einmal:** **„Alle … sicheren annehmen“** zeigt die sicheren Vorschläge der Seite in einem Fenster, dort kannst du einzelne abwählen. Unsichere („Bitte prüfen“) sind nie dabei. Vorausgewählt ist nur, wobei danach auch kein Beleg mehr fehlt. Jede Zahlung wird einzeln gebucht, das Ergebnis steht je Zahlung darunter; klappt eine nicht, werden die anderen trotzdem gebucht.
 - Hat sich seit der Anzeige etwas geändert, bucht die App nicht, sondern bittet dich, den Vorschlag erneut anzusehen.
 
 Für Kundenrechnungen gilt: **Sicher** ist ein Vorschlag nur bei genau einer vollständig genannten Rechnungsnummer mit passendem Betrag (offener Rest oder Skontobetrag); alles andere ist **möglich**. Die App wertet Rechnungsnummer im Verwendungszweck, passenden Betrag, ein gemerktes Gegenkonto des Kunden (nur als Hash), die Mandats-IBAN und die Ähnlichkeit des Namens aus. Du kannst:
@@ -843,7 +847,7 @@ Für Kundenrechnungen gilt: **Sicher** ist ein Vorschlag nur bei genau einer vol
 
 ### Rückbuchungen und Rücklastschriften
 
-- Ein **Zahlungseingang bleibt der Rechnung zugeordnet**, auch wenn die Bank später zurückbucht. Kommt eine **Rücklastschrift** (Rückgabe einer Lastschrift, Umsatz als Belastung), erscheint sie im Reiter „Offen“ als „Rückbuchung – prüfen". Du wählst die betroffene Zahlung; die App **bucht sie per Gegenbuchung gegen** und hebt damit den Zahlungseingang auf. Die Rechnung ist danach wieder offen bzw. teilweise offen.
+- Ein **Zahlungseingang bleibt der Rechnung zugeordnet**, auch wenn die Bank später zurückbucht. Kommt eine **Rücklastschrift** (Rückgabe einer Lastschrift, Umsatz als Belastung), erscheint sie im Reiter „Offen“ als „Rückbuchung prüfen“. Du wählst die betroffene Zahlung; die App **bucht sie per Gegenbuchung gegen** und hebt damit den Zahlungseingang auf. Die Rechnung ist danach wieder offen bzw. teilweise offen.
 - Die Gegenbuchung trägt als Datum den **Buchungstag der Bank** der Rückbuchung, nicht den Tag der Bestätigung; Auswertungen zählen sie damit im Monat der Bankbuchung.
 - **Falsch bestätigt?** Eine bestätigte Rücklastschrift lässt sich nicht zurücknehmen: Die Gegenbuchung wird nicht erneut gegengebucht, der Rückbuchungs-Umsatz bleibt erledigt. Korrigiere, indem du die Zahlung an der Rechnung erneut erfasst (Zahlungsdialog). Eine bereits voll gegengebuchte Zahlung lässt sich in der Bankabgleich-Ansicht nicht mehr „zurücknehmen“; der Knopf wird dort nicht mehr angeboten.
 - **Rückgabegebühren** der Bank (Umsatz größer als die gegengebuchte Zahlung) werden **nicht gebucht**; die App meldet sie nur.
@@ -1086,7 +1090,7 @@ Unter **Einstellungen → Buchhaltung → Geldkonten** ordnest du jeder Bank-IBA
 - Liegt ein Saldo des Auszugs außerhalb des Wertebereichs, wird er verworfen und die Vorschau nennt das als Warnung; er fehlt dann im Saldo-Abgleich. Ob Anfangssaldo plus Umsätze den Endsaldo ergeben, prüft der Import nicht; Abweichungen zeigt der Saldo-Abgleich gegen das Journal.
 
 ### Umsatz zuordnen
-Auf der Seite **Bankabgleich** filterst du nach Eingängen und Ausgängen. **„Zuordnen“** (bei einem Vorschlag „Anders zuordnen“) fragt zuerst: **Wofür war die Zahlung?** Danach erscheinen nur die Felder, die dafür nötig sind:
+Auf der Seite **Bankabgleich** filterst du nach Eingängen und Ausgängen. **„Zuordnen“** (bei einem Vorschlag „Ändern“) fragt zuerst: **Wofür war die Zahlung?** Danach erscheinen nur die Felder, die dafür nötig sind:
 - **Kunde hat bezahlt** (nur Eingänge): Zahlung auf eine oder mehrere Rechnungen.
 - **Beleg vorhanden:** Beleg aus der Liste wählen oder suchen, mit **Skonto**, wenn ein passender Satz gefunden wird. Ist er noch nicht dabei: „**Beleg hochladen**“, am Handy auch „**Beleg scannen**“. Der neue Beleg öffnet sich, und dort wird diese Zahlung zum Verknüpfen angeboten.
 - **Kategorie ohne Beleg:** Kategorie suchen (z. B. „parken“), die Umsatzsteuer ist vorausgefüllt. Verlangt die Kategorie einen Beleg, wählst du: „Ja, reiche ich nach“ (die Buchung steht bis dahin unter „Belege fehlen“) oder „Nein, es gibt keinen“. Dann legt die App mit Empfänger und Begründung gleich einen **Eigenbeleg** an, ohne Vorsteuerabzug.

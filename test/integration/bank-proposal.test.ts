@@ -12,7 +12,7 @@ import { acceptBankProposal, bankProposals, openProposals, type BankProposal } f
 import { createBankRule, updateBankRule } from "@/domain/accounting/bank/rules";
 import { saveIncomingAllocation } from "@/domain/accounting/incoming/allocation";
 import { listBankPage } from "@/domain/bank/list";
-import { acceptProposalsCore } from "@/components/bank/bank-accounting-core";
+import { acceptProposalsCore, undoAcceptedCore } from "@/components/bank/bank-accounting-core";
 import type { AllocationLineInput } from "@/schemas/accounting-incoming";
 import { bookedIncomingFixture, mkIncoming, mkSupplier } from "../helpers/accounting-incoming";
 import { TEST_IBANS, allocationInvariant, assignmentsOf, closeMonth, mkAccountingTx, mkBankAccountingOrg, txState, type BankAccountingOrg, type MkAccountingTx } from "../helpers/bank-accounting";
@@ -179,5 +179,52 @@ describe("Liste und Sammelübernahme", () => {
     expect((await txState(foreign)).status).toBe("OPEN");
     expect((await listBankPage(own.orgId, "DONE", 1)).counts).toEqual({ REVIEW: 0, OPEN: 2, DONE: 2, ALL: 4 });
     expect(await acceptProposalsCore(own.orgId, "tester", { items: [] })).toMatchObject({ ok: false });
+  });
+});
+
+describe("Rückgängig direkt nach dem Annehmen", () => {
+  const run = async (orgId: string, id: string) => {
+    const p = await one(id, orgId);
+    const r = await acceptProposalsCore(orgId, "tester", { items: [{ transactionId: id, fingerprint: p!.fingerprint }] }, { now: NOW });
+    if (!r.ok || !r.data[0]!.undo) throw new Error("nicht gebucht");
+    return { transactionId: id, ...r.data[0]!.undo };
+  };
+  const undo = (orgId: string, ...items: unknown[]) => undoAcceptedCore(orgId, "tester", { items }, { now: NOW });
+
+  it("Kundenrechnung: Zahlung wird gegengebucht, der Umsatz ist wieder offen; ein zweites Mal ändert nichts", async () => {
+    const issue = new Date(Date.UTC(YEAR, 2, 1, 10));
+    const b = await mkBankOrg("Rückweg Ausgang", issue);
+    const inv = await mkInvoice(b, issue);
+    const id = await mkBankTx(b, { amountCents: inv.grossCents, bookingDate: new Date(Date.UTC(YEAR, 2, 5)), remittance: inv.number, direction: "CRDT" });
+    expect(await one(id, b.orgId)).toMatchObject({ invoices: [{ customerName: expect.any(String) }] });
+    const item = await run(b.orgId, id);
+    expect(item.matchIds).toHaveLength(1);
+    expect(await undo(b.orgId, item)).toMatchObject({ ok: true, data: [{ ok: true }] });
+    expect(await txState(id)).toEqual({ status: "OPEN", allocatedCents: 0 });
+    expect(await dbInternal.payment.findMany({ where: { invoice: { orgId: b.orgId } }, select: { kind: true, amountCents: true }, orderBy: { createdAt: "asc" } })).toEqual([
+      { kind: "PAYMENT", amountCents: inv.grossCents },
+      { kind: "REVERSAL", amountCents: -inv.grossCents },
+    ]);
+    expect(await undo(b.orgId, item)).toMatchObject({ ok: true, data: [{ ok: false }] });
+    expect(await txState(id)).toEqual({ status: "OPEN", allocatedCents: 0 });
+  });
+
+  it("Kategorie und Beleg: Gegenbuchung im Journal; eine fremde Firma nimmt nichts zurück", async () => {
+    const own = await org("Rückweg Kategorie");
+    const other = await org("Rückweg Fremd");
+    await createBankRule(own.orgId, { name: "Gebühr", direction: "DBIT", textContains: "Kontoführung", categoryKey: "BANKGEBUEHREN" }, "tester");
+    const fee = await run(own.orgId, await debit({ amountCents: 101, remittance: "Kontoführung" }, own));
+    const { incomingId } = await bookedIncomingFixture({ orgId: own.orgId, year: YEAR, lines: LINES, mode: "OPEN", now: NOW });
+    const { number } = await dbInternal.incomingInvoice.findUniqueOrThrow({ where: { id: incomingId }, select: { number: true } });
+    const paid = await run(own.orgId, await debit({ remittance: `Rechnung ${number}` }, own));
+
+    expect(await undo(other.orgId, fee)).toMatchObject({ ok: true, data: [{ ok: false }] });
+    expect((await txState(fee.transactionId)).status).toBe("MATCHED");
+    expect(await undo(own.orgId, fee, paid)).toMatchObject({ ok: true, data: [{ ok: true }, { ok: true }] });
+    for (const { transactionId } of [fee, paid]) {
+      expect(await txState(transactionId)).toEqual({ status: "OPEN", allocatedCents: 0 });
+      expect((await dbInternal.bankAssignment.findMany({ where: { transactionId }, orderBy: { createdAt: "asc" } })).map((a) => a.kind)).toEqual(["ASSIGN", "UNDO"]);
+    }
+    expect(await undo(own.orgId)).toMatchObject({ ok: false });
   });
 });

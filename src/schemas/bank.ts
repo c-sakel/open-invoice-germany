@@ -2,6 +2,7 @@
  * Schemas des Bankabgleichs (Import, Zuordnung, Liste).
  */
 import { z } from "zod";
+import { isValidIban, normalizeIban } from "@/lib/iban";
 
 export const BANK_IMPORT_MAX_BASE64 = 14 * 1024 * 1024;
 
@@ -27,6 +28,15 @@ export const bankImportInputSchema = z.object({
   dryRun: z.boolean().default(false),
   /** SUPPLEMENT = Nachlese (nur bei eingeschalteter Buchhaltung). */
   mode: z.enum(["NORMAL", "SUPPLEMENT"]).default("NORMAL"),
+  /** Nur CSV: Konto, falls die Datei keines nennt. */
+  accountIban: z
+    .string()
+    .trim()
+    .max(50)
+    .transform(normalizeIban)
+    .refine(isValidIban, "Ungültige IBAN")
+    .optional()
+    .describe("Eigenes Konto (IBAN) der Umsätze; nötig, wenn eine CSV-Datei es nicht nennt (sonst 422 CSV_ACCOUNT_REQUIRED). Bei CAMT ohne Wirkung"),
 });
 export type BankImportInput = z.infer<typeof bankImportInputSchema>;
 

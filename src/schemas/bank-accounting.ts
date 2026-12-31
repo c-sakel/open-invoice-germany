@@ -117,6 +117,14 @@ export const acceptProposalsSchema = z.object({
   onlySure: z.boolean().default(false),
 });
 
+/** Rueckweg direkt nach dem Annehmen: die Zuordnungen, die die Annahme gemeldet hat. */
+export const undoAcceptedSchema = z.object({
+  items: z
+    .array(z.object({ transactionId: id, matchIds: z.array(id).max(20), assignmentIds: z.array(id).max(20) }))
+    .min(1, "Bitte mindestens eine Zahlung auswählen.")
+    .max(50, "Höchstens 50 Zahlungen auf einmal."),
+});
+
 export const bankUndoAssignmentSchema = z.object({
   assignmentId: id,
   reason,

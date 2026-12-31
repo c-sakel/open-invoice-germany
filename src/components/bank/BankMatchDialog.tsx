@@ -3,6 +3,7 @@
 import { useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
+import { AmountText } from "./AmountText";
 import { formatCents, parseDecimalInput } from "@/lib/money";
 import { searchInvoicesAction } from "@/app/bankabgleich/actions";
 import type { OpenInvoiceHit } from "@/domain/bank/suggest";
@@ -89,7 +90,7 @@ export function BankMatchDialog({ row, onConfirm, initialLines, triggerLabel = "
   return (
     <>
       {triggerLabel === null ? null : (
-        <Button variant="secondary" size="sm" onClick={() => ref.current?.open()}>
+        <Button variant="secondary" size="sm" className="max-lg:min-h-10 max-lg:flex-1" onClick={() => ref.current?.open()}>
           {triggerLabel}
         </Button>
       )}
@@ -104,8 +105,8 @@ export function BankMatchDialog({ row, onConfirm, initialLines, triggerLabel = "
         message={
           <div className="space-y-3">
             <p>
-              Betrag {formatCents(row.amountCents, row.currency)} · bereits zugeordnet {formatCents(row.allocatedCents, row.currency)} ·{" "}
-              <strong>Frei: {formatCents(rest, row.currency)}</strong>
+              Betrag <AmountText text={formatCents(row.amountCents, row.currency)} /> · bereits zugeordnet <AmountText text={formatCents(row.allocatedCents, row.currency)} /> ·{" "}
+              <strong className="tabular">Frei: {formatCents(rest, row.currency)}</strong>
             </p>
             {row.suggestions.length > 0 && (
               <div className="space-y-1">
@@ -150,7 +151,7 @@ export function BankMatchDialog({ row, onConfirm, initialLines, triggerLabel = "
             )}
             {over && (
               <p role="alert" className="text-sm text-stamp">
-                Die Summe ({formatCents(sum, row.currency)}) übersteigt den freien Betrag. Ein Überschuss wird nie als Zahlung gebucht.
+                Die Summe (<AmountText text={formatCents(sum, row.currency)} />) übersteigt den freien Betrag. Ein Überschuss wird nie als Zahlung gebucht.
               </p>
             )}
             <div className="space-y-1">
@@ -177,7 +178,7 @@ export function BankMatchDialog({ row, onConfirm, initialLines, triggerLabel = "
                 {hits.map((h) => (
                   <li key={h.id} className="flex items-center justify-between gap-2 text-xs">
                     <span>
-                      {h.number} · {h.customerName} · offen {formatCents(h.openCents, h.currency)}
+                      {h.number} · {h.customerName} · offen <AmountText text={formatCents(h.openCents, h.currency)} />
                     </span>
                     <button type="button" onClick={() => add(h)} className="text-pen underline">
                       Hinzufügen

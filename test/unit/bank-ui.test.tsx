@@ -16,6 +16,7 @@ vi.mock("@/app/bankabgleich/accounting-actions", () => ({
   assignAction: async () => ({ ok: false, error: "x" }),
   undoAssignmentAction: async () => ({ ok: false, error: "x" }),
   acceptProposalsAction: async () => ({ ok: false, error: "x" }),
+  undoAcceptedAction: async () => ({ ok: false, error: "x" }),
 }));
 vi.mock("@/app/bankabgleich/actions", () => ({
   confirmMatchAction: async () => ({ ok: true, data: { payments: 1 } }),
@@ -77,7 +78,7 @@ const counts = { REVIEW: 2, OPEN: 3, DONE: 2, ALL: 5 };
 
 /** Kundenrechnung als Vorschlag, wie ihn der Server ohne Buchhaltung liefert. */
 const proposal = (over: Partial<Extract<BankProposal, { kind: "INVOICE" }>> = {}): BankProposal => ({
-  kind: "INVOICE", level: "SURE", acceptable: true, fingerprint: "f".repeat(64), notes: [], invoices: [{ number: "RE-50001", amountCents: 123456, applySkonto: false }], reasons: ["NUMBER", "AMOUNT"], ...over,
+  kind: "INVOICE", level: "SURE", acceptable: true, fingerprint: "f".repeat(64), notes: [], invoices: [{ number: "RE-50001", amountCents: 123456, applySkonto: false, customerName: "Beispiel GmbH" }], reasons: ["NUMBER", "AMOUNT"], ...over,
 });
 
 function table(rows: ReturnType<typeof view>[], tab: "OPEN" | "DONE" = "OPEN") {
@@ -112,7 +113,7 @@ describe("Importergebnis", () => {
     expect(html).toMatch(/>2<\/span> verworfen/);
     expect(html).toContain("nicht bekannt");
     expect(html).toContain("Fremdwährung");
-    expect(html).toContain("Rückbuchung – prüfen");
+    expect(html).toContain("Rückbuchung prüfen");
     expect(html).toContain("1 × Belastungen");
     expect(html).toContain("1 × nicht gebuchte Umsätze");
   });
@@ -125,6 +126,15 @@ describe("Importergebnis", () => {
     expect(html).toContain("Müller (vorhanden: Mueller): übersprungen, gilt als bereits bekannt");
     expect(html).toContain("ohne Gegenpartei (vorhanden: Mueller): übernommen, mögliche Dublette");
     expect(html).toContain("und 1 weitere");
+  });
+
+  it("CSV: nennt die Bank und zeigt die ersten gelesenen Umsätze", () => {
+    const sample = [{ bookingDate: "2031-05-04", amountCents: 1234, currency: "EUR", direction: "DBIT" as const, counterpartyName: "Beispiel AG", remittance: "Miete" }];
+    const html = renderToStaticMarkup(<BankImportResult result={{ ...base, format: "CSV", schemaVersion: "volksbank", warnings: ["ACCOUNT_WITHOUT_IBAN"], sample }} />);
+    expect(html).toContain("CSV (Volksbank)");
+    expect(html).toContain("04.05.2031");
+    expect(html).toMatch(/−12,34/);
+    expect(html).toContain("XP40PAYPALEUR0000001");
   });
 
   it("weist auf eine bereits importierte Datei hin", () => {
@@ -141,22 +151,25 @@ describe("Umsatzliste", () => {
     expect(html).toContain("1.234,56");
     expect(html).not.toContain(RAW_IBAN);
     expect(html).toContain(maskIban(RAW_IBAN));
-    expect(html).toContain("Rechnung RE-50001");
+    expect(html).toContain("Rechnung RE-50001 von Beispiel GmbH");
     expect(html).toContain("Rechnungsnummer im Verwendungszweck");
     expect(html).toContain("Betrag passt");
-    expect(html).toContain(">Übernehmen<");
+    expect(html).toContain(">Annehmen<");
+    // Betraege lassen sich verbergen.
+    expect(html).toMatch(/class="tabular[^"]*"[^>]*>\+1\.234,56/);
   });
 
   it("zeigt Skonto im Vorschlag und in der Begruendung", () => {
-    const html = table([{ ...view(), proposal: proposal({ level: "CHECK", reasons: ["SKONTO"], invoices: [{ number: "RE-50001", amountCents: 100, applySkonto: true }] }) }]);
+    const html = table([{ ...view(), proposal: proposal({ level: "CHECK", reasons: ["SKONTO"], invoices: [{ number: "RE-50001", amountCents: 100, applySkonto: true, customerName: null }] }) }]);
     expect(html).toContain("RE-50001 mit Skonto-Abzug");
-    expect(html).toContain("Bitte genau prüfen.");
+    expect(html).toContain("Bitte prüfen");
   });
 
   it("Sammeluebernahme nur bei sicheren Vorschlaegen", () => {
-    expect(table([{ ...view(), proposal: proposal() }])).toContain("Ausgewählte übernehmen (1)");
-    expect(table([view({}, [])])).not.toContain("Ausgewählte übernehmen");
-    expect(table([{ ...view(), proposal: proposal({ level: "CHECK" }) }])).not.toContain("Ausgewählte übernehmen");
+    expect(table([{ ...view(), proposal: proposal() }])).toContain("1 sichere Zahlung annehmen");
+    expect(table([1, 2].map((n) => ({ ...view({ id: `ck${n}` }), proposal: proposal({ fingerprint: String(n).repeat(64) }) })))).toContain("Alle 2 sicheren annehmen");
+    expect(table([view({}, [])])).not.toContain("sicheren annehmen");
+    expect(table([{ ...view(), proposal: proposal({ level: "CHECK" }) }])).not.toContain("sicheren annehmen");
   });
 
   it("Unsicheres und Rueckbuchungen sind nie waehlbar, Vorschlaege ohne Beleg nie vorausgewaehlt", () => {
@@ -168,19 +181,19 @@ describe("Umsatzliste", () => {
     expect([selectable(noReceipt), preselected(noReceipt)]).toEqual([true, false]);
     const ret = { ...view({ status: "RETURN", direction: "DBIT" }), proposal: proposal() };
     expect(selectable(ret)).toBe(false);
-    expect(table([ret])).not.toMatch(/Übernehmen|übernehmen/);
+    expect(table([ret])).not.toMatch(/annehmen/i);
   });
 
   it("Rueckbuchung: Hinweis, Gegenbuchen nur bei Belastung, Erledigen mit Grund", () => {
     const rs: ReturnSuggestion = { paymentId: "ckpay0000000000000000001", invoiceId: "ckinv0000000000000000001", number: "RE-50001", amountCents: 5000, reason: "NUMBER" };
     const dbit = table([view({ status: "RETURN", direction: "DBIT", returnReason: "MS03" }, [], [], [rs])]);
-    expect(dbit).toContain("Rückbuchung – prüfen");
+    expect(dbit).toContain("Rückbuchung prüfen");
     expect(dbit).toContain("Gegenbuchen");
     expect(dbit).toContain("Erledigen mit Grund");
     expect(dbit).toContain("MS03");
     expect(dbit).toContain("RE-50001");
     const crdt = table([view({ status: "RETURN", direction: "CRDT" })]);
-    expect(crdt).toContain("Rückbuchung – prüfen");
+    expect(crdt).toContain("Rückbuchung prüfen");
     expect(crdt).toContain("Erledigen mit Grund");
     expect(crdt).not.toContain(">Gegenbuchen<");
   });
@@ -218,8 +231,9 @@ describe("Sammeluebernahme Ergebnis", () => {
   it("nennt Anzahl und je Zeile den Ausgang, Gescheitertes zuerst", () => {
     const html = renderToStaticMarkup(
       <BankBulkResult results={[{ id: "a", label: "Beispiel GmbH, 10,00 €", error: null }, { id: "b", label: "Muster AG, 20,00 €", error: "Der Monat ist geschlossen." }]} />,
-    );
+    ).replace(/<\/?span[^>]*>/g, "");
     expect(html).toContain("1 von 2 Zahlungen gebucht. 1 nicht gebucht:");
+    expect(html).toContain("Muster AG, 20,00 €: Der Monat ist geschlossen.");
     expect(html.indexOf("Muster AG, 20,00 €: Der Monat ist geschlossen.")).toBeLessThan(html.indexOf("Beispiel GmbH, 10,00 €: gebucht"));
     expect(html).toContain("Muster AG");
   });

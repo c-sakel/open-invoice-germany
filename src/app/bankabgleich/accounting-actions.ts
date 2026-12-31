@@ -19,6 +19,7 @@ import {
   loadAssignContextCore,
   searchIncomingCore,
   ownReceiptCore,
+  undoAcceptedCore,
   undoAssignmentCore,
   type AcceptRowDto,
   type AssignContextDto,
@@ -63,6 +64,17 @@ export async function acceptProposalsAction(input: unknown): Promise<UiResult<Ac
   const g = await guard();
   if (!g) return { ok: false, error: FORBIDDEN };
   const r = await acceptProposalsCore(g.orgId, g.actor, input);
+  refresh();
+  revalidatePath("/eingang");
+  revalidatePath("/rechnungen");
+  return r;
+}
+
+/** „Rückgängig“ in der Meldung nach dem Annehmen; auch ohne Buchhaltung (Kundenrechnungen). */
+export async function undoAcceptedAction(input: unknown): Promise<UiResult<AcceptRowDto[]>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await undoAcceptedCore(g.orgId, g.actor, input);
   refresh();
   revalidatePath("/eingang");
   revalidatePath("/rechnungen");

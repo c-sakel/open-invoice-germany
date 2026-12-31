@@ -1,6 +1,6 @@
 /**
- * /api/v1/BankStatement — Kontoauszug-Import (CAMT.053/.054) und Importliste.
- * POST: JSON `{ contentBase64, fileName?, dryRun? }` (Datei als Base64, dekodiert hoechstens 10 MB, Body
+ * /api/v1/BankStatement — Kontoauszug-Import (CAMT.052/.053/.054 oder CSV) und Importliste.
+ * POST: JSON `{ contentBase64, fileName?, dryRun?, accountIban? }` (Datei als Base64, dekodiert hoechstens 10 MB, Body
  * hoechstens 14 MB); `dryRun` liefert die Vorschau ohne zu speichern. Es wird nichts gebucht; die Umsaetze
  * landen in der Warteschlange. Scope `write` wie das CSV-Import und die Zahlungserfassung.
  */
@@ -31,7 +31,7 @@ export const POST = withApi((_req, ctx): Promise<NextResponse> =>
   withBankImportErrors(async () => {
     const input = bankImportInputSchema.parse(ctx.body);
     const bytes = decodeBase64Strict(input.contentBase64, MAX_CAMT_BYTES);
-    const result = await importBankStatement(ctx.orgId, bytes, { actor: ctx.actor, source: "API", fileName: input.fileName, dryRun: input.dryRun, mode: input.mode });
+    const result = await importBankStatement(ctx.orgId, bytes, { actor: ctx.actor, source: "API", fileName: input.fileName, dryRun: input.dryRun, mode: input.mode, accountIban: input.accountIban });
     return apiData(serializeBankImportResult(result), result.status === "imported" ? 201 : 200);
   }),
 { scope: "write", maxBodyBytes: BANK_IMPORT_MAX_BODY_BYTES });
@@ -49,14 +49,14 @@ export const spec = {
   import: {
     path: "/api/v1/BankStatement",
     method: "POST",
-    summary: "Kontoauszug (CAMT.053/.054, XML) als Base64 importieren; dryRun=true liefert nur die Vorschau. Es wird nichts gebucht. mode SUPPLEMENT (Nachlese) ergänzt aus einer bereits importierten Datei die bisher fehlenden Belastungen und Gutschriften, nur bei eingeschalteter Buchhaltung. Datei höchstens 10 MB (Body 14 MB)",
+    summary: "Kontoauszug (CAMT.052/.053/.054 als XML oder CSV einer Bank mit bekannten Spalten) als Base64 importieren; dryRun=true liefert nur die Vorschau. Es wird nichts gebucht. mode SUPPLEMENT (Nachlese) ergänzt aus einer bereits importierten Datei die bisher fehlenden Belastungen und Gutschriften, nur bei eingeschalteter Buchhaltung. Datei höchstens 10 MB (Body 14 MB)",
     scope: "write",
     request: { body: bankImportInputSchema },
     response: apiDataResponseSchema(bankImportResultSchema),
     errors: [400, 401, 403, 409, 413, 422, 429],
     errorNotes: {
       409: "ALREADY_IMPORTED: dieselbe Datei wurde schon importiert (details.importId). SUPPLEMENT_NOT_ENABLED: Nachlese (mode SUPPLEMENT) ohne eingeschaltete Buchhaltung.",
-      422: "Dateifehler mit fachlichem Code in error.reason (z. B. FORBIDDEN_MARKUP, ZIP_NOT_SUPPORTED, NOT_CAMT, UNSUPPORTED_VERSION).",
+      422: "Dateifehler mit fachlichem Code in error.reason (z. B. FORBIDDEN_MARKUP, ZIP_NOT_SUPPORTED, NOT_CAMT, UNSUPPORTED_VERSION; bei CSV BAD_AMOUNT, BAD_DATE, CSV_COLUMNS_UNKNOWN (Spalten nur in der Oberfläche von Hand zuordenbar), CSV_ACCOUNT_REQUIRED (accountIban angeben)).",
     },
   },
 } satisfies Record<string, RouteSpec>;

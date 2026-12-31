@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { buttonClass } from "@/components/ui/Button";
 import type { BankConnectionClientView } from "./bank-fetch-core";
 import { connectionStateText, connectionWarnings, formatDateTime } from "./bank-fetch-ui";
 import { BankFetchPanel } from "./BankFetchPanel";
@@ -7,9 +8,9 @@ import { BankFetchPanel } from "./BankFetchPanel";
 export function BankFetchSection({ connections }: { connections: BankConnectionClientView[] }) {
   if (connections.length === 0) return null;
   return (
-    <details className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
-      <summary className="cursor-pointer font-medium text-ink">Konten abrufen</summary>
-      <div className="mt-3 space-y-3">
+    <details className="min-w-0 text-sm open:w-full">
+      <summary className={`${buttonClass("secondary")} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>Konten abrufen</summary>
+      <div className="mt-3 space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-4">
         <ul className="space-y-1 text-ink-soft" aria-label="Status des Kontoabrufs">
           {connections.map((c) => {
             const warnings = connectionWarnings(c);

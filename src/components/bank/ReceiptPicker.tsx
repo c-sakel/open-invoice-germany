@@ -66,7 +66,7 @@ export function ReceiptPicker({ transactionId, currency, suggestions, value, nam
               <span className="min-w-0 flex-1">
                 <span className="flex justify-between gap-3 font-medium text-ink">
                   <span className="min-w-0 [overflow-wrap:anywhere]">{r.supplierName ?? "Lieferant unbekannt"}</span>
-                  <span className="shrink-0 tabular-nums">{formatCents(r.openCents, currency)}</span>
+                  <span className="tabular shrink-0">{formatCents(r.openCents, currency)}</span>
                 </span>
                 <span className="block text-xs text-ink-muted [overflow-wrap:anywhere]">{[r.number ?? "ohne Nummer", r.original ? foreignMoney(r.original.grossCents, r.original.currency) : "", r.hint].filter(Boolean).join(" · ")}</span>
               </span>
