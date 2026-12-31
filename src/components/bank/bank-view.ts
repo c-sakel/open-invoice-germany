@@ -6,6 +6,7 @@ import { maskIban } from "@/lib/iban";
 import type { BankMatchRow, BankTransactionRow } from "@/domain/bank/list";
 import { providerPayoutHint, type Suggestion } from "@/domain/bank/match";
 import type { ReturnSuggestion } from "@/domain/bank/return";
+import { PAYPAL_ACCOUNT_ID } from "@/domain/bank/csv/paypal";
 import { formatCents, parseDecimalInput } from "@/lib/money";
 import type { BankProposal, ProposalNote } from "@/domain/accounting/bank/proposal";
 import { FX_DIFFERENCE_MAX_BP } from "@/domain/accounting/constants";
@@ -177,11 +178,14 @@ export const RETURN_REASON_LABELS: Record<ReturnSuggestion["reason"], string> = 
 };
 
 export const IMPORT_WARNING_LABELS: Record<string, string> = {
+  ACCOUNT_WITHOUT_IBAN: `PayPal hat keine IBAN. Das Konto läuft hier unter der Kennung ${PAYPAL_ACCOUNT_ID}. Mit Buchhaltung: Trag sie einmal in den Einstellungen unter Geldkonten beim PayPal-Konto als IBAN ein, sonst wird nichts gebucht.`,
+  IMPACT_UNKNOWN: "Die Datei nennt nicht, ob ein Vorgang das Guthaben ändert. Bitte prüfe die Umsätze. Am besten lädst du bei PayPal den Bericht mit der Spalte „Auswirkung auf Guthaben“ herunter.",
+  DATE_ORDER_ASSUMED: "Tag und Monat sind in dieser Datei nicht eindeutig (z. B. 03/04). Wir lesen zuerst den Tag. Bitte prüfe die Daten unten.",
   UNKNOWN_ACCOUNT: "Das Konto der Datei ist bisher nicht bekannt. Bitte prüfen, ob es das richtige Geschäftskonto ist.",
   MULTIPLE_ACCOUNTS: "Die Datei enthält mehrere Konten.",
   NOTHING_NEW: "Die Datei enthält keine neuen Umsätze.",
   NON_EUR: "Die Datei enthält Umsätze in Fremdwährung. Sie werden nur mit Rechnungen in derselben Währung zugeordnet.",
-  RETURNS: "Die Datei enthält Rückbuchungen. Sie werden als „Rückbuchung – prüfen“ geführt und nie als Zahlung gebucht.",
+  RETURNS: "Die Datei enthält Rückbuchungen. Sie werden als „Rückbuchung prüfen“ geführt und nie als Zahlung gebucht.",
   BATCH_MERGED: "Mindestens eine Sammelbuchung wurde als ein Umsatz mit dem gebuchten Betrag übernommen, weil ihre Einzelposten zusammen einen anderen Betrag ergeben (z. B. Entgelt, fremde Währung oder fehlende Vorzeichen). Die Verwendungszwecke stehen gemeinsam an diesem Umsatz (gekürzt auf 500 Zeichen).",
   DOUBTFUL_SKIPPED: "Umsätze mit gleichem Tag, Betrag und Zweck wie ein vorhandener wurden als bereits bekannt übersprungen, obwohl die Gegenpartei keine sichere Aussage zulässt. Bitte die Liste unten prüfen.",
   DOUBTFUL_IMPORTED: "Neue Umsätze ähneln einem vorhandenen (mögliche Dublette). Bitte die Liste unten prüfen.",
@@ -318,6 +322,8 @@ export const SKIPPED_REASON_LABELS: Record<string, string> = {
   OUTGOING: "Belastungen (werden nicht gespeichert)",
   RETURN_OF_OUTGOING: "Rückbuchungen zu eigenen Belastungen",
   ZERO_AMOUNT: "Umsätze ohne Betrag",
+  NON_EUR: "Umsätze in fremder Währung (CSV nur in Euro)",
+  NO_BALANCE_EFFECT: "Vorgänge ohne Auswirkung auf das Guthaben (z. B. Vormerkungen)",
 };
 
 export function skippedReasonLabel(code: string): string {
@@ -338,17 +344,18 @@ export function isOpenRow(row: Pick<BankRowView, "status">): boolean {
   return row.status === "OPEN" || row.status === "PARTIAL";
 }
 
-/** Was gebucht wuerde, in einem Satzteil: „Bürobedarf, 19 % Umsatzsteuer“, „Beleg R-123 von Muster GmbH“. */
+/** Was gebucht wuerde, in einem Satzteil: „Kategorie Bürobedarf, 19 % Umsatzsteuer“, „Rechnung RE-123 von Muster GmbH“. */
 export function proposalText(p: BankProposal, currency: string): string {
   if (p.kind === "INVOICE") {
     const numbers = p.invoices.map((i) => i.number).join(", ");
-    return `${p.invoices.length === 1 ? "Rechnung" : "Rechnungen"} ${numbers}${p.invoices.some((i) => i.applySkonto) ? " mit Skonto-Abzug" : ""}`;
+    const customers = [...new Set(p.invoices.flatMap((i) => i.customerName ?? []))];
+    return `${p.invoices.length === 1 ? "Rechnung" : "Rechnungen"} ${numbers}${customers.length === 1 ? ` von ${customers[0]}` : ""}${p.invoices.some((i) => i.applySkonto) ? " mit Skonto-Abzug" : ""}`;
   }
   if (p.kind === "INCOME") {
     const numbers = p.incomes.flatMap((i) => (i.number === null ? [] : [i.number])).join(", ");
     return numbers === "" ? "Einnahme ohne Rechnungsnummer" : `${p.incomes.length === 1 ? "Hochgeladene Rechnung" : "Hochgeladene Rechnungen"} ${numbers}`;
   }
-  if (p.kind === "CATEGORY") return withTax(p.categoryName, p.taxCode);
+  if (p.kind === "CATEGORY") return `Kategorie ${withTax(p.categoryName, p.taxCode)}`;
   const number = p.number === null ? "" : ` ${p.number}`;
   return `Beleg${number} von ${p.supplierName ?? "unbekanntem Lieferanten"}${p.skontoCents > 0 ? ` mit ${formatCents(p.skontoCents, currency)} Skonto` : ""}${p.fxDifferenceCents ? ` mit ${formatCents(Math.abs(p.fxDifferenceCents), currency)} Kursdifferenz` : ""}`;
 }
@@ -370,6 +377,16 @@ export const PROPOSAL_NOTE_LABELS: Record<ProposalNote, string> = {
   RECEIPT_MISSING: "Beleg fehlt noch",
   MONTH_CLOSED: "Monat ist abgeschlossen",
 };
+
+/** Bezeichnung des Formats im Importergebnis; CAMT nennt seine Schemaversion. */
+const CSV_FORMAT_LABELS: Record<string, string> = {
+  "sparkasse-camt": "Sparkasse", "sparkasse-mt940": "Sparkasse", volksbank: "Volksbank", dkb: "DKB", ing: "ING", commerzbank: "Commerzbank", "deutsche-bank": "Deutsche Bank",
+  n26: "N26", paypal: "PayPal", qonto: "Qonto", moneymoney: "MoneyMoney", manuell: "von Hand zugeordnet",
+};
+export function importFormatLabel(format: string, version: string): string {
+  if (format !== "CSV") return `${format} ${version}`;
+  return CSV_FORMAT_LABELS[version] ? `CSV (${CSV_FORMAT_LABELS[version]})` : "CSV";
+}
 
 /** Nur sichere, uebernehmbare Vorschlaege lassen sich gesammelt uebernehmen. */
 export function selectable(row: BankRowView): boolean {

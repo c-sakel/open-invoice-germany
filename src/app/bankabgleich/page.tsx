@@ -1,4 +1,6 @@
+import { PageContainer } from "@/components/PageContainer";
 import { PageHeader } from "@/components/PageHeader";
+import { buttonClass } from "@/components/ui/Button";
 import { getActiveOrg } from "@/lib/org";
 import Link from "next/link";
 import { ListSearch } from "@/components/list/ListSearch";
@@ -7,6 +9,7 @@ import { BANK_DIRECTION_FILTERS, BANK_TABS, bankFilterWhere, listBankPage, type 
 import { returnSuggestionsForRows } from "@/domain/bank/return";
 import { suggestionsForPage } from "@/domain/bank/suggest";
 import { BankTransactionTable } from "@/components/bank/BankTransactionTable";
+import { BankFirstSteps } from "@/components/bank/BankFirstSteps";
 import { BankUploadForm } from "@/components/bank/BankUploadForm";
 import { BANK_DISCLAIMER, toBankRowView } from "@/components/bank/bank-view";
 import { loadBankCatalog, loadRowAccounting } from "@/components/bank/bank-accounting-core";
@@ -67,55 +70,61 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
 
   const [balance, missing] = catalog.enabled ? await Promise.all([getBalanceCheck(org.id), countMissingReceipts(org.id, 0, new Date())]) : [null, 0];
 
+  // „Noch nie etwas eingelesen“ ist etwas anderes als „alles zugeordnet“ (die Zaehler gelten nur fuer Suche und Richtung).
+  const empty = data.counts.ALL === 0 && (await dbInternal.bankTransaction.count({ where: { orgId: org.id }, take: 1 })) === 0;
+
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Bank"
-        subtitle={
-          catalog.enabled
-            ? `Zahlungen prüfen und buchen. ${BANK_DISCLAIMER}`
-            : "Kontoauszug (CAMT) importieren und Zahlungseingänge den Rechnungen zuordnen. Es wird nie automatisch gebucht."
-        }
-      />
-      <BankFetchSection connections={connections} />
-      <details open={data.counts.ALL === 0 && q === ""} className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
-        <summary className="cursor-pointer font-medium text-ink">Kontoauszug importieren</summary>
-        <div className="mt-3">
-          <BankUploadForm accountingEnabled={catalog.enabled} />
+    <PageContainer width="wide">
+      <div className="space-y-5">
+        <PageHeader
+          title="Bank"
+          subtitle={catalog.enabled ? `Zahlungen prüfen und buchen. ${BANK_DISCLAIMER}` : "Zahlungseingänge den Rechnungen zuordnen. Gebucht wird nur, was du annimmst."}
+        />
+        <div className="flex flex-wrap items-start gap-2 empty:hidden">
+          <BankFetchSection connections={connections} />
+          {empty ? null : (
+            <details className="min-w-0 text-sm open:w-full">
+              <summary className={`${buttonClass("secondary")} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>Kontoauszug importieren</summary>
+              <div className="mt-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-4">
+                <BankUploadForm accountingEnabled={catalog.enabled} />
+              </div>
+            </details>
+          )}
         </div>
-      </details>
-      {catalog.enabled && missing > 0 && (
-        <p role="status" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-sm text-seal">
-          Bei {missing} {missing === 1 ? "Buchung" : "Buchungen"} fehlt noch ein Beleg.{" "}
-          <Link href="/buchhaltung/belege-fehlen" className="font-medium underline">
-            Belege fehlen
-          </Link>
-        </p>
-      )}
-      <ListSearch
-        basePath="/bankabgleich"
-        q={q}
-        placeholder="Name, Zweck, IBAN oder Betrag"
-        keep={{ tab: chosen, dir: direction === "ALL" ? undefined : direction }}
-      />
-      <BankTransactionTable
-        q={q}
-        rows={rows}
-        tab={tab}
-        counts={data.counts}
-        page={data.page}
-        pageCount={data.pageCount}
-        accounting={catalog.enabled ? { catalog, direction } : null}
-        reviewTruncated={review.truncated}
-      />
-      {balance && (
-        <details open={balance.accounts.some((a) => a.status === "DEVIATION")} className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
-          <summary className="cursor-pointer font-medium text-ink">Stimmt der Kontostand?</summary>
-          <div className="mt-3">
-            <BalanceCheckCard check={balance} />
-          </div>
-        </details>
-      )}
-    </div>
+        {empty ? (
+          <BankFirstSteps accountingEnabled={catalog.enabled} fetchReady={connections.length > 0} />
+        ) : (
+          <>
+            {catalog.enabled && missing > 0 && (
+              <p role="status" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-sm text-seal">
+                Bei {missing} {missing === 1 ? "Buchung" : "Buchungen"} fehlt noch ein Beleg.{" "}
+                <Link href="/buchhaltung/belege-fehlen" className="font-medium underline">
+                  Belege fehlen
+                </Link>
+              </p>
+            )}
+            <BankTransactionTable
+              q={q}
+              search={<ListSearch basePath="/bankabgleich" q={q} placeholder="Name, Zweck, IBAN oder Betrag" keep={{ tab: chosen, dir: direction === "ALL" ? undefined : direction }} />}
+              rows={rows}
+              tab={tab}
+              counts={data.counts}
+              page={data.page}
+              pageCount={data.pageCount}
+              accounting={catalog.enabled ? { catalog, direction } : null}
+              reviewTruncated={review.truncated}
+            />
+          </>
+        )}
+        {balance && !empty && (
+          <details open={balance.accounts.some((a) => a.status === "DEVIATION")} className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
+            <summary className="cursor-pointer font-medium text-ink">Stimmt der Kontostand?</summary>
+            <div className="mt-3">
+              <BalanceCheckCard check={balance} />
+            </div>
+          </details>
+        )}
+      </div>
+    </PageContainer>
   );
 }

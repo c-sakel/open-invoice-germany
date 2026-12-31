@@ -66,7 +66,7 @@ function doneMessage(d: AssignResultDto): string {
  * Betrag und Buchungstext sind eingeklappt. Je Dialogaufruf eine Idempotenz-Id: ein doppeltes Absenden bucht nur einmal. Der
  * Server prueft Rest, Richtung, Periode und Geldkonto erneut.
  */
-export function BankAssignDialog({ row, catalog, triggerLabel = "Anders zuordnen", onMatchInvoice, onDone, initialLines, initialContext }: Props) {
+export function BankAssignDialog({ row, catalog, triggerLabel = "Ändern", onMatchInvoice, onDone, initialLines, initialContext }: Props) {
   const ref = useRef<ConfirmDialogHandle>(null);
   const router = useRouter();
   const rest = restCents(row);
@@ -421,7 +421,7 @@ export function BankAssignDialog({ row, catalog, triggerLabel = "Anders zuordnen
 
   return (
     <>
-      <Button variant="secondary" size="sm" onClick={() => void open()}>
+      <Button variant="secondary" size="sm" className="max-lg:min-h-10 max-lg:flex-1" onClick={() => void open()}>
         {triggerLabel}
       </Button>
       <ConfirmDialog
@@ -439,7 +439,7 @@ export function BankAssignDialog({ row, catalog, triggerLabel = "Anders zuordnen
             <div>
               <p className="flex justify-between gap-3 font-medium text-ink">
                 <span className="min-w-0 [overflow-wrap:anywhere]">{row.counterpartyName ?? "Unbekannt"}</span>
-                <span className="shrink-0 tabular-nums">{formatCents(row.amountCents, row.currency)}</span>
+                <span className="tabular shrink-0 tabular-nums">{formatCents(row.amountCents, row.currency)}</span>
               </p>
               {row.allocatedCents > 0 ? <p>Davon noch offen: {formatCents(rest, row.currency)}</p> : null}
             </div>

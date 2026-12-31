@@ -89,7 +89,7 @@ export function BankMatchDialog({ row, onConfirm, initialLines, triggerLabel = "
   return (
     <>
       {triggerLabel === null ? null : (
-        <Button variant="secondary" size="sm" onClick={() => ref.current?.open()}>
+        <Button variant="secondary" size="sm" className="max-lg:min-h-10 max-lg:flex-1" onClick={() => ref.current?.open()}>
           {triggerLabel}
         </Button>
       )}

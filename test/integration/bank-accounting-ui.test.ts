@@ -156,11 +156,33 @@ describe("Seite", () => {
     session.site = "cross-site";
     expect(await a.acceptProposalsAction({ items: [{ transactionId: tx, fingerprint }] })).toEqual({ ok: false, error: "Anfrage nicht zulässig." });
     session.site = "same-origin";
-    expect(await a.acceptProposalsAction({ items: [{ transactionId: tx, fingerprint }], onlySure: true })).toEqual({ ok: true, data: [{ transactionId: tx, ok: true, error: null }] });
+    const accepted = await a.acceptProposalsAction({ items: [{ transactionId: tx, fingerprint }], onlySure: true });
+    expect(accepted).toEqual({ ok: true, data: [{ transactionId: tx, ok: true, error: null, undo: { matchIds: [], assignmentIds: [expect.any(String)] } }] });
     const after = await open();
     expect(after).toContain("Vorschlag prüfen (0)");
     expect(after).toContain("Etwas anderes");
     expect(await open("MATCHED")).toContain("Kontoführung Mai");
+    // „Rückgängig“ in der Meldung: nur von der eigenen Seite, danach steht der Vorschlag wieder da.
+    const undo = { items: [{ transactionId: tx, ...(accepted.ok ? accepted.data[0]!.undo! : { matchIds: [], assignmentIds: [] }) }] };
+    session.site = "cross-site";
+    expect(await a.undoAcceptedAction(undo)).toEqual({ ok: false, error: "Anfrage nicht zulässig." });
+    session.site = "same-origin";
+    expect(await a.undoAcceptedAction(undo)).toEqual({ ok: true, data: [{ transactionId: tx, ok: true, error: null }] });
+    expect(await open()).toContain("Vorschlag prüfen (1)");
+  });
+
+  it("noch nie ein Umsatz: Anleitung in drei Schritten; mit Umsätzen auch ohne Treffer der Suche die Liste", async () => {
+    const org = await mkBankAccountingOrg({ year: YEAR, name: "Bank Leer" });
+    session.orgId = org.orgId;
+    const { default: Page } = await import("@/app/bankabgleich/page");
+    const open = async (params: { q?: string } = {}) => renderToStaticMarkup(await Page({ searchParams: Promise.resolve(params) }));
+    const empty = await open();
+    for (const expected of ["Hol die Datei aus dem Onlinebanking", "Leg sie hier ab", "Nimm die Vorschläge an", 'href="/einstellungen/kontoabruf"', "Nachlese"]) expect(empty).toContain(expected);
+    expect(empty).not.toContain("Alles zugeordnet");
+    await mkAccountingTx(org, { amountCents: 100, day: `${YEAR}-05-04`, direction: "CRDT", remittance: "Miete" });
+    const searched = await open({ q: "gibt es nicht" });
+    expect(searched).not.toContain("Leg sie hier ab");
+    expect(searched).toContain("Keine Umsätze in dieser Ansicht.");
   });
 
   it("Rückgabe eigener Zahlung wird als OWN_RETURN gekennzeichnet; Vorschläge und Zuordnungen nur bei AN", async () => {

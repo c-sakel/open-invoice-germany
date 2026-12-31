@@ -12,7 +12,7 @@ vi.mock("@/lib/auth/server", () => ({ getCurrentUserId: async () => "user-test" 
 import { dbInternal } from "@/lib/db";
 import { resetRateLimits } from "@/lib/rate-limit";
 import { POST } from "@/app/api/bank-statements/route";
-import { PAYPAL_ACCOUNT_ID } from "@/domain/bank/csv/parse";
+import { PAYPAL_ACCOUNT_ID } from "@/domain/bank/csv/paypal";
 import { importBankStatement, type BankImportOptions } from "@/domain/bank/import";
 import { buildCamt, type CamtBuilderEntry } from "../helpers/camt-builder";
 import { encodeCsv, lines, OTHER, OWN, PAYPAL_HEADER, SAMPLES, SHOP } from "../helpers/bank-csv";

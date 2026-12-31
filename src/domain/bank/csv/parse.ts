@@ -12,11 +12,9 @@ import { CamtFormatError } from "../errors";
 import { normalizeRuleText } from "../rule-match";
 import { CSV_MANUAL_ROLES, detectLayout, guessTable, headerKey, type CsvColumns, type CsvLayout, type CsvRole } from "./columns";
 import { CsvInputNeededError, type CsvMapping, type CsvTableInfo } from "./input";
+import { PAYPAL_ACCOUNT_ID } from "./paypal";
 import { readCsvRecords, type CsvRecord } from "./table";
 import { dayOrderOf, decimalMarkOf, isPendingText, parseCents, parseDay } from "./values";
-
-/** Kennung des PayPal-Guthabens in der Form einer IBAN (Land XP ist nicht vergeben), damit es ein Geldkonto haben kann. */
-export const PAYPAL_ACCOUNT_ID = "XP40PAYPALEUR0000001";
 
 export interface ParseCsvOptions {
   /** Wie bei CAMT: Belastungen nur bei eingeschalteter Buchhaltung. */
