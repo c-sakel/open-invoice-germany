@@ -294,6 +294,17 @@ describe("Gelerntes gegen Angaben des Belegs", () => {
     expect(run({ doc: { grossCents: 10000, supplierVatId: "CHE123456789" }, extraction: zero(null), supplierHistory: history }).lines[0]!.taxCode).toBe("RC13B_OTHER");
   });
 
+  it("0 % aus der EU ohne Steuerkategorie: eindeutiger ig. Erwerb der Historie geht vor § 13b, nie gegen AE oder im Drittland", () => {
+    const history = [{ ...software, taxCode: "IGE7", text: "Ware" }];
+    const codes = (over: Partial<SuggestAllocationsInput>) => run({ doc: EU, extraction: zero(null), supplierHistory: history, onlyAcquisitions: true, ...over }).lines.map((l) => l.taxCode);
+    expect(codes({})).toEqual(["IGE7"]);
+    expect(codes({ onlyAcquisitions: false })).toEqual(["RC13B_EU"]);
+    expect(codes({ extraction: zero("AE") })).toEqual(["RC13B_EU"]);
+    expect(codes({ categoryOnly: true })).toEqual(["RC13B_EU"]);
+    expect(codes({ doc: { ...EU, supplierVatId: "CHE123456789" } })).toEqual(["RC13B_OTHER"]);
+    expect(codes({ supplierHistory: [software] })).toEqual(["RC13B_EU"]);
+  });
+
   it("ausgewiesene Steuer schlägt eine Historie mit § 13b; deren Kategorie wird nicht mit Vorsteuer kombiniert", () => {
     const r = run({
       doc: { grossCents: 11900, supplierVatId: "ATU12345678" },

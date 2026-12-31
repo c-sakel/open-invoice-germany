@@ -183,6 +183,20 @@ describe("Lieferant wiedererkennen", () => {
     // Nur über den Namen erkannt: Schlüssel allein aus dem Beleg.
     expect((await suggest(o, { supplierName: "Wien Muster" })).lines).toEqual([["SOFTWARE", "VST19"]]);
   });
+
+  it("EU-Lieferant, 0 % ohne Steuerkategorie: ig. Erwerb nur bei eindeutiger eigener Historie, der Grund ist genannt", async () => {
+    const s = { supplierName: "Linz Muster", supplierVatId: "ATU22222222", grossCents: 10_000 };
+    const zero = { ...s, manualJson: JSON.stringify({ supplierName: "Linz Muster", issueDate: `${YEAR}-03-10`, grossCents: 10_000, currency: "EUR", taxes: [{ rateBasisPoints: 0, netCents: 10_000, taxCents: 0 }] }) };
+    expect((await suggest(o, zero)).lines).toEqual([["SONSTIGER_AUFWAND", "RC13B_EU"]]);
+    await booked(o, s, [L("BUEROBEDARF", "IGE19")]);
+    expect(await suggest(o, zero)).toMatchObject({
+      lines: [["BUEROBEDARF", "IGE19"]],
+      reason: "wie beim letzten Beleg dieses Lieferanten; innergemeinschaftlicher Erwerb wie bisher, bei einer Dienstleistung § 13b wählen",
+    });
+    // Auch eine Dienstleistung gebucht: nicht mehr eindeutig, es bleibt bei § 13b.
+    await booked(o, s, [L("BUEROBEDARF", "IGE19", 9_000), L("SOFTWARE", "RC13B_EU", 1_000)]);
+    expect(await suggest(o, zero)).toMatchObject({ lines: [["BUEROBEDARF", "RC13B_EU"]], reason: "wie bei den letzten 2 Belegen dieses Lieferanten; Steuer nach den Angaben des Belegs" });
+  });
 });
 
 describe("Zahlweg", () => {
