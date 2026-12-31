@@ -573,6 +573,14 @@ Alle Auswertungen sind eine **Vorerfassung**; verbindlich ist die Buchführung d
 - **QR-Code mit Link** nur mit gesetztem `APP_BASE_URL`; ohne diese Angabe steht nur der Code darin. Ändert sich die Adresse, führt der alte Link ins Leere; im Scanfeld wird das Etikett weiter erkannt.
 - **Handscanner** müssen dieselbe Tastaturbelegung haben wie der Rechner, sonst kommen Zeichen wie der Bindestrich falsch an. Einen Kamera-Scanner in der Anwendung gibt es nicht; die Kamera-App des Handys öffnet den QR-Link.
 
+## Offene Posten, Umsätze und Ausgaben, Planung
+
+- **Stichtag in der Vergangenheit:** Zahlungen und Stornos nach dem Stichtag zählen als noch nicht geschehen. Bei Belegen ohne Buchung gilt der Tag, an dem sie als bezahlt markiert wurden; zurückgenommene Zahlungen zu gebuchten Belegen und nachträglich geänderte Fälligkeiten stehen im heutigen Stand. Ein Stichtag in der Zukunft geht nicht.
+- **Gutschriften werden nicht abgezogen:** Nicht verrechnete Gutschriften und Erstattungen nach einem Storno stehen getrennt. Ob sie schon ausgezahlt sind, weiß das Programm nicht; sie bleiben deshalb stehen.
+- **Lieferantenseite:** Nicht gebuchte Rechnungen zählen voll bis zur Markierung als bezahlt (Teilzahlungen gibt es nur bei gebuchten Belegen). Quittungen und Eigenbelege gelten als bezahlt. Belege ohne Datum oder Betrag fehlen und werden gezählt. Belege ohne zugeordneten Kontakt stehen je Name als eigene Gruppe.
+- **Ausgaben je Kategorie und Planung:** Gebuchtes kommt aus dem Journal, der Rest aus Belegen und Rechnungen, jeweils nach Belegdatum und netto. Das weicht von der Finanzübersicht (Einnahmen nach Zahltag) und der EÜR ab. Der Klick auf eine Kategorie zeigt nur Belege; Buchungen ohne Beleg stehen im Journal.
+- **Planung nur in Euro:** Rechnungen und Belege in Fremdwährung ohne Kurs fehlen und werden gezählt. Beim Vorbefüllen bekommen noch nicht abgelaufene Monate den Durchschnitt der abgelaufenen. Der Plan hat feste Gruppen, keine eigenen und keine Varianten; es gibt ihn nur in der Oberfläche und als CSV, nicht per REST oder MCP. Offene Posten und Umsätze gibt es zusätzlich per REST (`/api/v1/Report/openItems`, `/api/v1/Report/breakdown`).
+
 ## Lieferanten bezahlen, regelmäßige Ausgaben und Geldvorschau
 - **Nur eine Datei, keine Zahlung.** Ob die Bank sie angenommen und ausgeführt hat, erfährt die Anwendung nur über den Kontoauszug. Statusmeldungen der Bank (pain.002) liest sie nicht.
 - **Nur SEPA-Überweisungen in Euro** in den Europäischen Wirtschaftsraum, Format pain.001.001.09, höchstens 100 je Datei. Keine Echtzeitüberweisung, kein Dauerauftrag, keine Fremdwährung; Konten außerhalb des EWR (etwa Schweiz, Großbritannien) sind ausgeschlossen, weil dafür die Anschrift Pflicht ist.

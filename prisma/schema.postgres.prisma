@@ -62,6 +62,7 @@ model Organization {
   recurringExpenses    RecurringExpense[]
   paymentOrders        PaymentOrder[]
   cashForecastSettings CashForecastSettings?
+  financePlanLines     FinancePlanLine[]
 
   documentRelations       DocumentRelation[]
   deliveryNotes           DeliveryNote[]
@@ -3482,4 +3483,20 @@ model CashForecastSettings {
   manualBalanceOn    DateTime // Kalendertag als UTC-Mitternacht
   updatedBy          String
   updatedAt          DateTime     @updatedAt
+}
+
+/// Jahresplan: geplante Einnahmen und Ausgaben (netto) je Kategoriegruppe und Monat. Reine Planung, nie Teil der Buchhaltung.
+model FinancePlanLine {
+  id         String       @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  year       Int
+  groupKey   String // PLAN_GROUPS in src/domain/planning/groups.ts
+  mode       String // YEARLY (gleichmaessig verteilt) | MONTHLY
+  monthsJson String // 12 Betraege in Cent, Januar zuerst
+  updatedBy  String
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@unique([orgId, year, groupKey])
 }

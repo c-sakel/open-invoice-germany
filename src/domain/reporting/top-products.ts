@@ -25,6 +25,10 @@ export interface TopProductsOptions {
   months?: number;
   limit?: number;
   now?: Date;
+  /** Fester Zeitraum statt der letzten `months` Monate. */
+  range?: { gte: Date; lt: Date };
+  /** Positionen ohne Artikel als eigene Zeile (`productId` ""), sonst fehlen sie. */
+  withoutProduct?: boolean;
 }
 
 /** Positionsnetto nach Belegrabatt/-aufschlag, anteilig in der Steuergruppe der Position. */
@@ -46,8 +50,8 @@ export async function topProducts(orgId: string, opts: TopProductsOptions = {}):
   const lines = await dbInternal.invoiceLine.findMany({
     where: {
       lineType: "ITEM",
-      productId: { not: null },
-      invoice: { orgId, status: { not: "DRAFT" }, issueDate: { gte: start, lt: end } },
+      ...(opts.withoutProduct ? {} : { productId: { not: null } }),
+      invoice: { orgId, status: { not: "DRAFT" }, issueDate: opts.range ?? { gte: start, lt: end } },
     },
     select: {
       productId: true,
@@ -63,7 +67,7 @@ export async function topProducts(orgId: string, opts: TopProductsOptions = {}):
 
   const acc = new Map<string, TopProduct & { latest: number; latestPos: number }>();
   for (const l of lines) {
-    if (l.productId === null) continue;
+    const productId = l.productId ?? "";
     const inv = l.invoice;
     let net = adjustedLineNet(l, inv.taxBreakdownJson);
     // Anteil nach Abzug der Abschlaege; der Rundungsbetrag (BT-114) ist kein Entgelt und bleibt aussen vor.
@@ -75,11 +79,11 @@ export async function topProducts(orgId: string, opts: TopProductsOptions = {}):
     const signedNet = credit ? -Math.abs(net) : net;
     const signedQty = credit ? -Math.abs(l.quantityMilli) : l.quantityMilli;
 
-    const key = `${inv.currency}\u0000${l.productId}`;
+    const key = `${inv.currency}\u0000${productId}`;
     const ts = inv.issueDate.getTime();
     const cur = acc.get(key);
     if (!cur) {
-      acc.set(key, { productId: l.productId, name: l.description, currency: inv.currency, netCents: signedNet, quantityMilli: signedQty, latest: ts, latestPos: l.position });
+      acc.set(key, { productId, name: l.description, currency: inv.currency, netCents: signedNet, quantityMilli: signedQty, latest: ts, latestPos: l.position });
       continue;
     }
     cur.netCents += signedNet;

@@ -14,6 +14,7 @@ import { loadBookingChoices } from "@/components/incoming/incoming-accounting-co
 import { lastPaymentAccount, loadCategorySuggestions, loadListExtras } from "@/components/incoming/incoming-list-core";
 import { AutoRefresh } from "@/components/incoming/AutoRefresh";
 import { INCOMING_TABS, bookAllLabel, VALIDATION_FILTERS, parseDocTypeFilter, tabFilter, type IncomingTab, type ValidationFilter } from "@/components/incoming/incoming-ui";
+import { incomingReportFilter } from "@/domain/incoming/report-filter";
 import { searchParam } from "@/schemas/list-search";
 import { asDocType } from "@/domain/incoming/doc-type";
 
@@ -21,8 +22,8 @@ export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 50;
 
-export default async function EingangPage({ searchParams }: { searchParams: Promise<{ tab?: string; pruefung?: string; page?: string; quelle?: string; belegtyp?: string; q?: string; kontakt?: string; scan?: string }> }) {
-  const { tab: rawTab, pruefung: rawPruefung, page: rawPage, quelle, belegtyp: rawBelegtyp, q: rawQ, kontakt: rawKontakt, scan } = await searchParams;
+export default async function EingangPage({ searchParams }: { searchParams: Promise<{ tab?: string; pruefung?: string; page?: string; quelle?: string; belegtyp?: string; q?: string; kontakt?: string; scan?: string; kategorie?: string; von?: string; bis?: string }> }) {
+  const { tab: rawTab, pruefung: rawPruefung, page: rawPage, quelle, belegtyp: rawBelegtyp, q: rawQ, kontakt: rawKontakt, scan, ...rawReport } = await searchParams;
   // Link aus den Benachrichtigungen des Postfach-Abrufs.
   if (quelle === "postfach") redirect("/eingang/postfach");
   const tab: IncomingTab = INCOMING_TABS.find((t) => t === rawTab) ?? "ALL";
@@ -35,7 +36,9 @@ export default async function EingangPage({ searchParams }: { searchParams: Prom
   const q = searchParam(rawQ);
   // Belege eines Lieferanten (Link von der Kontaktseite); eine unbekannte Id filtert nicht.
   const kontakt = rawKontakt ? await dbInternal.customer.findFirst({ where: { orgId: org.id, id: rawKontakt }, select: { id: true, name: true } }) : null;
-  const extra = { AND: [await incomingSearchWhere(org.id, q), ...(kontakt ? [{ supplierContactId: kontakt.id }] : [])] };
+  // Klick aus "Umsätze und Ausgaben": Belegdatum und Kategorie.
+  const report = await incomingReportFilter(org.id, rawReport);
+  const extra = { AND: [await incomingSearchWhere(org.id, q), ...(report ? [report.where] : []), ...(kontakt ? [{ supplierContactId: kontakt.id }] : [])] };
   const [data, counts, validationCounts, mailbox] = await Promise.all([
     listIncomingInvoices(
       org.id,
@@ -100,7 +103,7 @@ subtitle="Rechnungen und Quittungen ablegen und bearbeiten. Die Originaldatei bl
         </p>
       ) : null}
       <AutoRefresh active={(validationCounts.PENDING ?? 0) > 0} />
-      <IncomingList rows={rows.map((r) => ({ ...r, extras: extras.rows[r.id] }))} bulk={{ ...choices, today, lastAccount }} suggestions={suggestions} tab={tab} counts={counts} validationCounts={validationCounts} pruefung={pruefung} belegtyp={belegtyp} page={page} pageCount={pageCount} today={today} contactNames={contactNames} q={q} contact={kontakt} />
+      <IncomingList rows={rows.map((r) => ({ ...r, extras: extras.rows[r.id] }))} bulk={{ ...choices, today, lastAccount }} suggestions={suggestions} tab={tab} counts={counts} validationCounts={validationCounts} pruefung={pruefung} belegtyp={belegtyp} page={page} pageCount={pageCount} today={today} contactNames={contactNames} q={q} contact={kontakt} report={report} />
       <IncomingHandoverForm defaultFrom={`${today.slice(0, 8)}01`} defaultTo={today} />
     </div>
   );

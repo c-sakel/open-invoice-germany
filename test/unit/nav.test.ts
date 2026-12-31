@@ -105,6 +105,9 @@ describe("nav — einfaches Menü", () => {
       ["/buchhaltung/fahrten", "Fahrten & Reisen"],
       ["/buchhaltung/umsatzsteuer", "Umsatzsteuer"],
       ["/buchhaltung/uebersicht", "Finanzübersicht"],
+      ["/buchhaltung/offene-posten", "Offene Posten"],
+      ["/buchhaltung/umsaetze", "Umsätze und Ausgaben"],
+      ["/buchhaltung/planung", "Planung"],
     ]);
     expect(of("fortgeschritten")?.map(([href]) => href)).toEqual([
       "/buchhaltung/klaeren",

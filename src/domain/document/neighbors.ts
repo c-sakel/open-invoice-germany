@@ -34,6 +34,7 @@ export const ALLOWED_KEYS = new Set([
   "offset",
   "archiviert",
   "customerId",
+  "productId",
   // Phase 13a (Task 6): neue Filterfelder.
   "minCents",
   "maxCents",
