@@ -1,5 +1,5 @@
 /**
- * Kontoauszug-Import (CAMT.052/.053/.054) mit Vorschau. Schutz vor Doppelimport ueber den Datei-Hash
+ * Kontoauszug-Import (CAMT.052/.053/.054 oder CSV, `csv/parse.ts`) mit Vorschau. Schutz vor Doppelimport ueber den Datei-Hash
  * (je Organisation) und je Umsatz ueber Fingerabdruck und Gegenpartei (`import-match.ts`). Es wird nichts gebucht; Umsaetze landen
  * als OPEN (bzw. RETURN bei Rueckgaben) in der Warteschlange.
  *
@@ -16,11 +16,13 @@ import { rateLimit } from "@/lib/rate-limit";
 import { logActivity } from "@/domain/activity/log";
 import { sanitizeFileName } from "@/domain/import/types";
 import { decodeCamtBytes } from "./camt-xml";
+import { parseCsvStatement, PAYPAL_ACCOUNT_ID, type ParseCsvOptions } from "./csv/parse";
+import { decodeCsvText } from "./csv/table";
 import { parseCamt, type ParsedCamt, type ParsedTransaction } from "./camt-parse";
 import { fingerprintOf } from "./fingerprint";
 import type { DoubtfulTransaction } from "./doubtful";
-import { baseCounts, selectNewTransactions, type DoubtfulTx, type PlannedTx, type StoredByBase, type StoredTx } from "./import-match";
-import { CamtFormatError, MAX_CAMT_TOTAL_BYTES, MAX_STORED_TX } from "./errors";
+import { baseCounts, selectNewTransactions, type DoubtfulTx, type ImportSelection, type PlannedTx, type StoredByBase, type StoredFullTx, type StoredTx } from "./import-match";
+import { CamtFormatError, MAX_CAMT_BYTES, MAX_CAMT_TOTAL_BYTES, MAX_STORED_TX } from "./errors";
 import { archiveStatementFile, type ArchivedStatement } from "./statement-archive";
 import { berlinYear } from "@/lib/berlin-time";
 
@@ -64,10 +66,23 @@ export function supplementFileSha256(sourceSha256: string, n: number): string {
   return createHash("sha256").update(`supplement\n${sourceSha256}\n${n}`).digest("hex");
 }
 
-export type BankImportWarning = "UNKNOWN_ACCOUNT" | "MULTIPLE_ACCOUNTS" | "NOTHING_NEW" | "NON_EUR" | "RETURNS" | "BALANCE_OUT_OF_RANGE" | "BATCH_MERGED" | "DOUBTFUL_SKIPPED" | "DOUBTFUL_IMPORTED";
+export type BankImportWarning = "UNKNOWN_ACCOUNT" | "MULTIPLE_ACCOUNTS" | "NOTHING_NEW" | "NON_EUR" | "RETURNS" | "BALANCE_OUT_OF_RANGE" | "BATCH_MERGED" | "DOUBTFUL_SKIPPED" | "DOUBTFUL_IMPORTED"
+  | "ACCOUNT_WITHOUT_IBAN" | "IMPACT_UNKNOWN" | "DATE_ORDER_ASSUMED";
 
 /** Hoechstens so viele zweifelhafte Umsaetze werden einzeln genannt (`doubtfulCount` zaehlt alle). */
 export const MAX_DOUBTFUL_LISTED = 100;
+
+/** So viele gelesene Umsaetze zeigt die Vorschau einer CSV-Datei (Kontrolle von Tag, Vorzeichen und Text). */
+const SAMPLE_SIZE = 5;
+
+export interface BankImportSample {
+  bookingDate: string;
+  amountCents: number;
+  currency: string;
+  direction: "CRDT" | "DBIT";
+  counterpartyName: string | null;
+  remittance: string;
+}
 
 export interface BankImportResult {
   status: "preview" | "imported";
@@ -93,6 +108,8 @@ export interface BankImportResult {
   duplicateOf?: { importId: string; importedAt: Date; supplementPossible: boolean };
   /** Nur bei Nachlese: neu ergaenzte (bzw. in der Vorschau neue) Umsaetze je Art. */
   supplement?: { debits: number; credits: number; ownReturns: number };
+  /** Nur Vorschau einer CSV-Datei: die ersten gelesenen Umsaetze. */
+  sample?: BankImportSample[];
 }
 
 export interface BankImportOptions {
@@ -103,6 +120,9 @@ export interface BankImportOptions {
   now?: Date;
   /** NORMAL (Standard) oder SUPPLEMENT (Nachlese derselben Datei, nur bei eingeschalteter Buchhaltung). */
   mode?: BankImportMode;
+  /** Nur CSV: eigenes Konto, falls die Datei keines nennt, und Zuordnung der Spalten von Hand. */
+  accountIban?: string;
+  mapping?: ParseCsvOptions["mapping"];
 }
 
 const BLOCK = 500;
@@ -169,6 +189,34 @@ async function loadStored(db: Db, orgId: string, planned: readonly PlannedTx[]):
   return stored;
 }
 
+/**
+ * Bestand der jeweils anderen Quelle im Zeitraum der Datei: fuer eine CSV-Datei alle Umsaetze der Konten ausser denen aus
+ * demselben CSV-Format (`csvFormat`; dort genuegt die Merkmalsfolge), fuer CAMT und Kontoabruf nur, was aus CSV stammt (CAMT gegen CAMT bleibt unveraendert).
+ */
+async function loadOthers(db: Db, orgId: string, planned: readonly PlannedTx[], csvFormat: string | null): Promise<StoredFullTx[]> {
+  if (planned.length === 0) return [];
+  const accounts = [...new Set(planned.map((p) => p.accountIban))];
+  let [from, to] = [planned[0]!.tx.bookingDate, planned[0]!.tx.bookingDate];
+  for (const { tx } of planned) {
+    if (tx.bookingDate < from) from = tx.bookingDate;
+    if (tx.bookingDate > to) to = tx.bookingDate;
+  }
+  const out: StoredFullTx[] = [];
+  for (const block of chunks(accounts, BLOCK)) {
+    out.push(
+      ...(await db.bankTransaction.findMany({
+        where: { orgId, accountIban: { in: block }, bookingDate: { gte: from, lte: to }, import: csvFormat === null ? { format: "CSV" } : { NOT: { format: "CSV", schemaVersion: csvFormat } } },
+        select: {
+          fingerprint: true, currency: true, counterpartyName: true, counterpartyIban: true, accountIban: true,
+          bookingDate: true, amountCents: true, direction: true, remittance: true, endToEndId: true,
+        },
+        orderBy: [{ bookingDate: "asc" }, { id: "asc" }],
+      })),
+    );
+  }
+  return out;
+}
+
 /** Namen, unter denen die eigene Firma im Auszug steht (nie eine Gegenpartei). */
 async function ownNames(db: Db, orgId: string): Promise<string[]> {
   const org = await db.organization.findUnique({ where: { id: orgId }, select: { legalName: true, accountHolder: true, ownerName: true } });
@@ -213,6 +261,20 @@ interface ImportMeta {
   documents: readonly Uint8Array[];
 }
 
+/**
+ * CSV oder CAMT? Entscheidet allein der Inhalt: XML beginnt mit „<“. Andere bekannte Formate erhalten eine eigene Meldung;
+ * zu grosse Dateien und ZIP meldet `decodeCamtBytes`.
+ */
+function isCsvBytes(bytes: Uint8Array): boolean {
+  if (bytes.length > MAX_CAMT_BYTES || (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04)) return false;
+  const head = decodeCsvText(bytes.subarray(0, 400)).replace(/^\ufeff/, "").trimStart();
+  if (head.startsWith("<")) return false;
+  if (head.startsWith("%PDF")) throw new CamtFormatError("Das ist eine PDF-Datei. Bitte den Kontoauszug im Onlinebanking als CAMT oder CSV herunterladen.", "NOT_CAMT");
+  if (/^(?::20:|\{1:)/.test(head)) throw new CamtFormatError("MT940 wird nicht unterstützt. Bitte den Kontoauszug im Onlinebanking als CAMT oder CSV herunterladen.", "NOT_CAMT");
+  if (head.includes("\u0000")) throw new CamtFormatError("Die Datei ist weder ein CAMT-Kontoauszug noch eine CSV-Datei mit Umsätzen.", "MALFORMED");
+  return true;
+}
+
 export async function importBankStatement(
   orgId: string,
   bytes: Uint8Array,
@@ -220,12 +282,14 @@ export async function importBankStatement(
 ): Promise<BankImportResult> {
   rateLimit(`bank-import:${orgId}`, { limit: 10, windowMs: 60_000 });
 
-  const xml = decodeCamtBytes(bytes);
+  const csv = isCsvBytes(bytes);
   const fileSha256 = createHash("sha256").update(bytes).digest("hex");
   const includeDebits = await debitsEnabled(dbInternal, orgId);
   const supplement = opts.mode === "SUPPLEMENT";
   if (supplement && !includeDebits) throw new BankSupplementNotEnabledError();
-  const parsed = parseCamt(xml, { includeDebits });
+  const parsed = csv
+    ? parseCsvStatement(decodeCsvText(bytes), { includeDebits, fileName: opts.fileName, accountIban: opts.accountIban, mapping: opts.mapping })
+    : parseCamt(decodeCamtBytes(bytes), { includeDebits });
   return importParsed(orgId, [parsed], fileSha256, {
     origin: "UPLOAD",
     fileName: opts.fileName,
@@ -336,6 +400,7 @@ async function importParsed(
     mergedBatches: parsedList.reduce((n, p) => n + p.mergedBatches, 0),
   };
   const { includeDebits } = opts;
+  const csv = firstDoc.format === "CSV";
   // Salden nur mit Belastungen (der Parser liefert sonst keine).
   const balances = includeDebits
     ? parsed.statements.flatMap((st) =>
@@ -377,12 +442,14 @@ async function importParsed(
   ): BankImportResult => {
     const warnings: BankImportWarning[] = [];
     if (accounts.length > 1) warnings.push("MULTIPLE_ACCOUNTS");
-    if (accounts.some((a) => !known.has(normalizeIban(a)))) warnings.push("UNKNOWN_ACCOUNT");
+    if (accounts.includes(PAYPAL_ACCOUNT_ID)) warnings.push("ACCOUNT_WITHOUT_IBAN");
+    else if (accounts.some((a) => !known.has(normalizeIban(a)))) warnings.push("UNKNOWN_ACCOUNT");
     if (importedCount === 0) warnings.push("NOTHING_NEW");
     if (planned.some((p) => p.tx.currency !== "EUR")) warnings.push("NON_EUR");
     if (planned.some((p) => p.tx.isReturn)) warnings.push("RETURNS");
     if (parsed.balanceOutOfRange > 0) warnings.push("BALANCE_OUT_OF_RANGE");
     if (parsed.mergedBatches > 0) warnings.push("BATCH_MERGED");
+    warnings.push(...(firstDoc.notes ?? []));
     if (doubtful.some((d) => !d.imported)) warnings.push("DOUBTFUL_SKIPPED");
     if (doubtful.some((d) => d.imported)) warnings.push("DOUBTFUL_IMPORTED");
     return {
@@ -406,8 +473,23 @@ async function importParsed(
       skippedReasons: parsed.skippedReasons,
       returnCount: planned.filter((p) => p.tx.isReturn).length,
       warnings,
+      ...(csv && status === "preview"
+        ? {
+            sample: planned.slice(0, SAMPLE_SIZE).map(({ tx }) => ({
+              bookingDate: tx.bookingDate.toISOString().slice(0, 10),
+              amountCents: tx.amountCents,
+              currency: tx.currency,
+              direction: tx.direction,
+              counterpartyName: tx.counterpartyName,
+              remittance: tx.remittance,
+            })),
+          }
+        : {}),
     };
   };
+
+  const select = async (db: Db): Promise<ImportSelection> =>
+    selectNewTransactions(planned, await loadStored(db, orgId, planned), await ownNames(db, orgId), await loadOthers(db, orgId, planned, csv ? firstDoc.schemaVersion : null));
 
   const supplementMode = opts.supplementSource !== undefined;
   const existingImport = async (db: Db): Promise<{ id: string; createdAt: Date; debitsIncluded: boolean } | null> =>
@@ -432,7 +514,7 @@ async function importParsed(
         duplicateOf: { importId: prior.id, importedAt: prior.createdAt, supplementPossible: includeDebits && !prior.debitsIncluded },
       };
     }
-    const { fresh, doubtful } = selectNewTransactions(planned, await loadStored(dbInternal, orgId, planned), await ownNames(dbInternal, orgId));
+    const { fresh, doubtful } = await select(dbInternal);
     if (fresh.length > MAX_STORED_TX) {
       throw new CamtFormatError("Zu viele neue Umsaetze in einer Datei.", "TOO_MANY_ENTRIES");
     }
@@ -451,7 +533,7 @@ async function importParsed(
     archived = [];
     const now = opts.now ?? new Date();
     for (const [i, bytes] of opts.documents.entries()) {
-      const { sha256, path, size } = await archiveStatementFile(orgId, bytes, archiveYear(parsedList[i]!, now));
+      const { sha256, path, size } = await archiveStatementFile(orgId, bytes, archiveYear(parsedList[i]!, now), csv ? "csv" : "xml");
       archived.push({ sha256, path, size });
     }
   }
@@ -471,7 +553,7 @@ async function importParsed(
       // Schalter zwischenzeitlich umgelegt: nicht mit dem falschen Umfang importieren.
       if ((await debitsEnabled(tx, orgId)) !== includeDebits) throw new BankImportConflictError();
 
-      const { fresh, doubtful } = selectNewTransactions(planned, await loadStored(tx, orgId, planned), await ownNames(tx, orgId));
+      const { fresh, doubtful } = await select(tx);
       if (fresh.length > MAX_STORED_TX) {
         throw new CamtFormatError("Zu viele neue Umsaetze in einer Datei.", "TOO_MANY_ENTRIES");
       }

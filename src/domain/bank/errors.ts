@@ -16,7 +16,10 @@ export type CamtErrorCode =
   | "ACCOUNT_MISMATCH"
   | "TOO_MANY_DOCUMENTS"
   | "DOCUMENTS_TOO_LARGE"
-  | "MALFORMED";
+  | "MALFORMED"
+  | "CSV_COLUMNS_UNKNOWN"
+  | "CSV_ACCOUNT_REQUIRED"
+  | "CSV_ACCOUNT_UNKNOWN";
 
 export class CamtFormatError extends Error {
   readonly status = 422;

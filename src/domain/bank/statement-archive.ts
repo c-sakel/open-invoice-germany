@@ -1,6 +1,6 @@
 /**
  * Kontoauszug als Buchungsbeleg im write-once-Belegarchiv (nur bei eingeschalteter Buchhaltung).
- * Ablage unter `bank-statements/<orgId>/<jjjj>/<sha256>.xml` (Inhaltsadresse): gleicher Inhalt = bereits vorhanden ok,
+ * Ablage unter `bank-statements/<orgId>/<jjjj>/<sha256>.xml` bzw. `.csv` (Inhaltsadresse): gleicher Inhalt = bereits vorhanden ok,
  * abweichender Inhalt unter demselben Namen -> Fehler. Fehler werden als `BankStatementArchiveError` gemeldet
  * (feste Meldung ohne Pfad/Inhalt); der Import bricht dann ab (fail-closed).
  */
@@ -25,18 +25,20 @@ export class BankStatementArchiveError extends Error {
 const ORG_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const SHA_RE = /^[0-9a-f]{64}$/;
 
-export function statementArchivePath(orgId: string, year: number, sha256: string): string {
+export type StatementFileType = "xml" | "csv";
+
+export function statementArchivePath(orgId: string, year: number, sha256: string, type: StatementFileType = "xml"): string {
   if (!ORG_ID_RE.test(orgId) || !Number.isInteger(year) || year < 1000 || year > 9999 || !SHA_RE.test(sha256)) {
     throw new BankStatementArchiveError();
   }
-  return `bank-statements/${orgId}/${year}/${sha256}.xml`;
+  return `bank-statements/${orgId}/${year}/${sha256}.${type}`;
 }
 
 /** Legt die Auszugsdatei (Originalbytes) write-once ab; `created` = neu geschrieben. */
-export async function archiveStatementFile(orgId: string, bytes: Uint8Array, year: number): Promise<ArchivedStatement & { created: boolean }> {
+export async function archiveStatementFile(orgId: string, bytes: Uint8Array, year: number, type: StatementFileType = "xml"): Promise<ArchivedStatement & { created: boolean }> {
   const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const sha256 = sha256Hex(buf);
-  const path = statementArchivePath(orgId, year, sha256);
+  const path = statementArchivePath(orgId, year, sha256, type);
   try {
     const created = await writeArchiveFile(path, buf);
     return { sha256, path, size: buf.length, created };
