@@ -170,8 +170,12 @@ export function findBuyerAddress(rawLines: readonly string[], ownNames: string[]
       const labelled = BUYER_LABEL.exec(line);
       if (labelled && labelled[0].length > 2) {
         const rest = line.slice(labelled[0].length).trim();
-        if (rest !== "" && /[:]/.test(labelled[0])) block.push(rest);
-        break;
+        const colon = labelled[0].includes(":");
+        // Ohne Doppelpunkt und mit Text dahinter ist es ein Name („Kunde Beispiel“), kein Etikett.
+        if (rest === "" || colon) {
+          if (rest !== "") block.push(rest);
+          break;
+        }
       }
       if (BLOCK_STOP.test(line) || PLZ_CITY.test(line)) break;
       block.push(line);

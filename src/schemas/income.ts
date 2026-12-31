@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { MAX_JOURNAL_CENTS } from "@/domain/accounting/constants";
 import { INCOME_KINDS, INCOME_PAYMENT_METHODS, INCOME_TAX_SCHEMES } from "@/domain/income/types";
+import { MAX_INCOMING_REST_BODY_BYTES } from "@/domain/incoming/limits";
 import { isValidIsoDay } from "@/schemas/incoming";
 
 const AMOUNT = "Betrag: von 0,00 bis 21.474.836,47 EUR";
@@ -72,3 +73,13 @@ export const incomeReasonSchema = z.object({ reason: z.string(REASON).trim().min
 export const INCOME_LIST_FILTERS = ["all", "draft", "open", "overdue", "paid", "discarded"] as const;
 export type IncomeListFilter = (typeof INCOME_LIST_FILTERS)[number];
 export const INCOME_PAGE_SIZE = 25;
+
+/** REST: Rechnung als Base64 hochladen. */
+export const incomeUploadSchema = z
+  .object({
+    contentBase64: z.string().min(1).max(MAX_INCOMING_REST_BODY_BYTES),
+    fileName: z.string().trim().min(1).max(200),
+  })
+  .strict();
+
+export const incomeDiscardSchema = z.object({ discarded: z.boolean("discarded: true oder false.") }).strict();
