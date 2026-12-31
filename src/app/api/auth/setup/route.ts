@@ -3,6 +3,7 @@ import { z } from "zod";
 import { dbInternal } from "@/lib/db";
 import { hashPassword } from "@/lib/auth/password";
 import { setSession } from "@/lib/auth/server";
+import { instanceOrgId } from "@/domain/auth/instance";
 import { describeError } from "@/lib/safe-error";
 
 export const runtime = "nodejs";
@@ -15,7 +16,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Es existiert bereits ein Konto." }, { status: 409 });
     }
     const { email, password } = schema.parse(await req.json());
-    const user = await dbInternal.user.create({ data: { email, passwordHash: hashPassword(password) } });
+    const user = await dbInternal.user.create({ data: { email, passwordHash: hashPassword(password), role: "INHABER", orgId: await instanceOrgId() } });
     await setSession(user.id);
     return NextResponse.json({ ok: true });
   } catch (e) {

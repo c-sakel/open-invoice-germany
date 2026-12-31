@@ -2,7 +2,9 @@
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { dbInternal } from "@/lib/db";
+import { accessEnded } from "./access-ended";
 import { isSecureRequest } from "./cookie-secure";
+import { parseRole, type Role } from "./roles";
 import {
   MFA_COOKIE,
   MFA_MAX_AGE,
@@ -14,34 +16,61 @@ import {
   verifySessionToken,
 } from "./session";
 
+/** Wer gerade anfragt. Kommt je Anfrage aus der Datenbank, nie aus dem Token. */
+export interface Viewer {
+  id: string;
+  role: Role;
+  /** 2FA ist Pflicht, aber noch nicht eingerichtet: bis dahin nur das eigene Konto. */
+  mustSetupTotp: boolean;
+}
+
 /**
  * Kernpruefung OHNE `next/headers`-Abhaengigkeit (Task 9, R12) — dadurch direkt testbar
  * (next/headers#cookies() funktioniert nur innerhalb eines echten Next-Request-Kontexts,
  * siehe test/integration/login-route.test.ts). Verwirft eine Sitzung, deren Token-`pwc`
  * nicht mehr zum aktuellen `User.passwordChangedAt` passt — ein Passwortwechsel entwertet
- * damit sofort jede ANDERE Sitzung, ohne dass `src/proxy.ts` (Edge) selbst einen
- * Datenbankzugriff braucht. Alt-Token ohne `pwc` (vor Task 9 ausgestellt) gelten weiter,
+ * damit sofort jede ANDERE Sitzung. Alt-Token ohne `pwc` (vor Task 9 ausgestellt) gelten weiter,
  * solange `passwordChangedAt` noch NULL ist (kein Abbruch bestehender Sitzungen beim
  * Deploy).
+ *
+ * Ebenso endet die Sitzung sofort bei Sperre, Ablauf, Rollenwechsel (`sessionVersion`), unbekannter Rolle und bei einem
+ * Konto, das zu einem anderen als dem eingerichteten Unternehmen gehoert.
  */
-export async function userIdFromToken(token: string | undefined | null): Promise<string | null> {
+export async function viewerFromToken(token: string | undefined | null, now: Date = new Date()): Promise<Viewer | null> {
   const session = await verifySessionToken(token);
   if (!session) return null;
-  const user = await dbInternal.user.findUnique({ where: { id: session.uid }, select: { passwordChangedAt: true } });
+  const user = await dbInternal.user.findUnique({
+    where: { id: session.uid },
+    select: { passwordChangedAt: true, orgId: true, role: true, blockedAt: true, accessExpiresAt: true, sessionVersion: true, totpRequired: true, totpEnabledAt: true },
+  });
   if (!user) return null;
   const dbPwc = user.passwordChangedAt?.getTime() ?? null;
-  if (session.pwc !== dbPwc) return null;
-  return session.uid;
+  if (session.pwc !== dbPwc || session.sv !== user.sessionVersion) return null;
+  if (accessEnded(user, now)) return null;
+  const role = parseRole(user.role);
+  if (!role) return null;
+  if (user.orgId !== null) {
+    const org = await dbInternal.organization.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true } });
+    if (org?.id !== user.orgId) return null;
+  }
+  return { id: session.uid, role, mustSetupTotp: user.totpRequired && user.totpEnabledAt === null };
+}
+
+export async function userIdFromToken(token: string | undefined | null): Promise<string | null> {
+  return (await viewerFromToken(token))?.id ?? null;
 }
 
 /** `cache()` dedupliziert pro Request-Renderdurchlauf (Muster: `src/domain/settings/
  *  brand.ts#getOrgAndBrand`) — ohne sie wuerde JEDER Aufruf (Root-Layout UND die jeweilige
- *  Seite/Route rufen `getCurrentUserId()` ueblicherweise beide auf) seit Task 9 einen
- *  eigenen `User`-Lookup ausloesen. */
-export const getCurrentUserId = cache(async (): Promise<string | null> => {
+ *  Seite/Route) einen eigenen `User`-Lookup ausloesen. */
+export const getViewer = cache(async (): Promise<Viewer | null> => {
   const store = await cookies();
-  return userIdFromToken(store.get(SESSION_COOKIE)?.value);
+  return viewerFromToken(store.get(SESSION_COOKIE)?.value);
 });
+
+export async function getCurrentUserId(): Promise<string | null> {
+  return (await getViewer())?.id ?? null;
+}
 
 /**
  * Setzt das Session-Cookie fuer den aktuellen Browser. Liest `User.passwordChangedAt`
@@ -53,9 +82,9 @@ export const getCurrentUserId = cache(async (): Promise<string | null> => {
  * beim naechsten Zugriff ueber `userIdFromToken` verworfen.
  */
 export async function setSession(userId: string): Promise<void> {
-  const user = await dbInternal.user.findUnique({ where: { id: userId }, select: { passwordChangedAt: true } });
+  const user = await dbInternal.user.findUnique({ where: { id: userId }, select: { passwordChangedAt: true, sessionVersion: true } });
   const pwc = user?.passwordChangedAt?.getTime() ?? null;
-  const token = await createSessionToken(userId, pwc);
+  const token = await createSessionToken(userId, pwc, user?.sessionVersion ?? 0);
   const store = await cookies();
   store.set(SESSION_COOKIE, token, {
     httpOnly: true,

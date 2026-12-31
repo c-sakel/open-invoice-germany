@@ -29,6 +29,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ twoFactor: true });
     }
 
+    if (result.status === "access_ended") {
+      return NextResponse.json({ error: "Dein Zugang ist beendet. Frag die Person, die dich eingeladen hat." }, { status: 403 });
+    }
+
     // "invalid" (unbekannte E-Mail, falsches Passwort) und "locked" (Konto gesperrt) sind fuer
     // nicht angemeldete Clients nicht unterscheidbar: gleicher Status, gleicher Text, keine Restzeit.
     return NextResponse.json({ error: LOGIN_FAILED_MESSAGE }, { status: 401 });

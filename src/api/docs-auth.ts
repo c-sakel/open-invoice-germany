@@ -14,7 +14,8 @@
  * Schluessel OHNE `read` wird abgelehnt (faellt wie ein ungueltiger Token auf die
  * Session-Pruefung zurueck, siehe Kommentar bei `requireSessionOrApiKey`).
  */
-import { verifySessionToken, SESSION_COOKIE } from "@/lib/auth/session";
+import { userIdFromToken } from "@/lib/auth/server";
+import { SESSION_COOKIE } from "@/lib/auth/session";
 import { verifyApiToken } from "@/domain/api-key/verify";
 
 function readSessionCookie(req: Request): string | undefined {
@@ -46,6 +47,6 @@ export async function requireSessionOrApiKey(req: Request): Promise<boolean> {
       // faellt durch auf die Session-Pruefung, siehe Kommentar oben.
     }
   }
-  const userId = await verifySessionToken(readSessionCookie(req));
-  return !!userId;
+  // Gegen die Datenbank: eine gesperrte oder beendete Sitzung zaehlt nicht mehr.
+  return (await userIdFromToken(readSessionCookie(req))) !== null;
 }

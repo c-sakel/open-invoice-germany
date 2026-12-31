@@ -1,6 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth/session";
-import { userIdFromToken } from "@/lib/auth/server";
+import { viewerFromToken } from "@/lib/auth/server";
+import { ACTION_HEADER } from "@/lib/auth/action-names";
+import { FORBIDDEN_MESSAGE, TOTP_MESSAGE, judge, requiredAccess, type Verdict } from "@/lib/auth/gate";
+import { settingsHome } from "@/lib/auth/access-routes";
 import { portalSecurityHeaders } from "@/domain/portal/http";
 import { isSameOriginHeaders } from "@/lib/http/same-origin";
 import { applyCsp } from "@/lib/http/csp";
@@ -79,6 +82,34 @@ function originHost(origin: string | null): string | null {
   }
 }
 
+/** Bilder aus public/ (icons, layouts) braucht auch die Anmeldeseite; alles andere mit Dateiendung laeuft durch die Rechtepruefung. */
+const PUBLIC_FILES = /^\/(?:icons|layouts)\/[^/]+\.(?:svg|png)$/;
+
+/** Kann die Anfrage eine Server-Aktion ausloesen? Mit Kopfzeile (Browser mit JavaScript) oder als Formular auf einem Seitenpfad. */
+function mayRunAction(req: NextRequest): boolean {
+  if (req.method !== "POST") return false;
+  if (req.headers.has(ACTION_HEADER)) return true;
+  return !req.nextUrl.pathname.startsWith("/api/") && (req.headers.get("content-type") ?? "").toLowerCase().startsWith("multipart/form-data");
+}
+
+/** Antwort auf eine verbotene Anfrage: Text fuer Aktionen (Next.js zeigt ihn als Fehler), JSON fuer Routen, sonst eine Seite. */
+function denied(req: NextRequest, verdict: Exclude<Verdict, "ok">): NextResponse {
+  const { pathname } = req.nextUrl;
+  const message = verdict === "totp" ? TOTP_MESSAGE : FORBIDDEN_MESSAGE;
+  const noStore = { "cache-control": "private, no-store" };
+  if (mayRunAction(req)) return new NextResponse(message, { status: 403, headers: { ...noStore, "content-type": "text/plain" } });
+  if (pathname.startsWith("/api/") || !SAFE_METHODS.has(req.method)) return NextResponse.json({ error: message }, { status: 403, headers: noStore });
+  const url = req.nextUrl.clone();
+  url.search = "";
+  if (verdict === "totp") {
+    url.pathname = "/einstellungen/konto";
+    url.searchParams.set("pflicht", "2fa");
+  } else {
+    url.pathname = "/kein-zugriff";
+  }
+  return NextResponse.redirect(url);
+}
+
 /** Setzt die CSP auf jede Antwort (Seiten, Redirects, Fehler) — Details in src/lib/http/csp.ts. */
 export async function proxy(req: NextRequest) {
   const res = await proxyInner(req);
@@ -111,9 +142,25 @@ async function proxyInner(req: NextRequest) {
     return NextResponse.json({ error: "Herkunft nicht erlaubt" }, { status: 403 });
   }
 
+  if (SAFE_METHODS.has(req.method) && PUBLIC_FILES.test(pathname)) return NextResponse.next({ request: { headers } });
+
+  // Rechte (src/lib/auth/gate.ts): Rolle und Sperre stehen in der Datenbank und werden bei jeder Anfrage neu gelesen.
+  const access = requiredAccess({ method: req.method, pathname, actionId: req.headers.get(ACTION_HEADER), forwarded: req.headers.has("x-action-forwarded") });
+  const loadViewer = () => viewerFromToken(req.cookies.get(SESSION_COOKIE)?.value);
+
   const isPublic = PUBLIC_EXACT.has(pathname) || PUBLIC_PREFIXES.some((p) => matchesPublicPrefix(pathname, p));
 
   if (isPublic) {
+    // Auch ueber oeffentliche Pfade lassen sich Server-Aktionen aufrufen; "/" zeigt Angemeldeten die Startseite.
+    if (access.some((a) => a !== "public") && (mayRunAction(req) || pathname === "/")) {
+      const viewer = await loadViewer();
+      if (viewer) {
+        const verdict = judge(viewer, access);
+        if (verdict !== "ok") return denied(req, verdict);
+      } else if (req.headers.has(ACTION_HEADER)) {
+        return new NextResponse("Nicht angemeldet.", { status: 401, headers: { "cache-control": "private, no-store", "content-type": "text/plain" } });
+      }
+    }
     if (NO_NAV_PREFIXES.some((p) => pathname.startsWith(p))) {
       headers.set(PUBLIC_NO_NAV_HEADER, "1");
       const res = NextResponse.next({ request: { headers } });
@@ -149,7 +196,7 @@ async function proxyInner(req: NextRequest) {
     return res;
   }
 
-  // Fix-Welle 4 (must 2): `userIdFromToken` statt `verifySessionToken` — prueft neben
+  // Fix-Welle 4 (must 2): `viewerFromToken` (oben) statt `verifySessionToken` — prueft neben
   // Signatur/Ablauf zusaetzlich, ob das Token-`pwc` noch zum AKTUELLEN
   // `User.passwordChangedAt` passt (DB-Zugriff). Next.js 16 fuehrt Proxy-Dateien
   // grundsaetzlich in der Node.js-Laufzeit aus (nicht mehr optional Edge wie beim alten
@@ -160,8 +207,19 @@ async function proxyInner(req: NextRequest) {
   // nicht-oeffentlichen Pfad — Seiten (inkl. der darauf laufenden Server-Actions, die als
   // POST auf denselben Pfad ankommen) UND interne `/api/*`-Routen — statt nur beim
   // Seiten-Rendering (`getCurrentUserId()` im Root-Layout, das denselben Helfer nutzt).
-  const userId = await userIdFromToken(req.cookies.get(SESSION_COOKIE)?.value);
-  if (userId) return NextResponse.next({ request: { headers } });
+  const viewer = await loadViewer();
+  if (viewer) {
+    const verdict = judge(viewer, access);
+    if (verdict === "ok") return NextResponse.next({ request: { headers } });
+    // "Einstellungen" im Menue fuehrt alle, die keine Firmeneinstellungen sehen, zum eigenen Konto.
+    if (verdict === "forbidden" && pathname === "/einstellungen" && SAFE_METHODS.has(req.method)) {
+      const home = req.nextUrl.clone();
+      home.pathname = settingsHome(viewer.role);
+      home.search = "";
+      return NextResponse.redirect(home);
+    }
+    return denied(req, verdict);
+  }
 
   if (pathname.startsWith("/api/")) {
     return NextResponse.json({ error: "Nicht angemeldet" }, { status: 401 });
@@ -179,6 +237,11 @@ async function proxyInner(req: NextRequest) {
 export { PUBLIC_PREFIXES };
 
 export const config = {
-  // Alles außer Next-Interna und statischen Assets.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  // Alles außer Next-Interna. Dateiendungen sind bewusst NICHT ausgenommen: `/kunden/x.png` ist eine Seite, und Server-Aktionen
+  // laufen auf jedem Pfad. Aus demselben Grund greifen die beiden letzten Regeln auch auf den Next-Internas.
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico$).*)",
+    { source: "/(.*)", has: [{ type: "header", key: "next-action" }] },
+    { source: "/(.*)", has: [{ type: "header", key: "content-type", value: "[mM][uU][lL][tT][iI][pP][aA][rR][tT]/.*" }] },
+  ],
 };

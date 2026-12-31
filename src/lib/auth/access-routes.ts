@@ -1,0 +1,396 @@
+/**
+ * Zugriffsstufe je Seite und je Route (ausser /api/v1, dort gilt nur der API-Schluessel mit seinem Scope).
+ * Der Proxy schlaegt hier bei JEDER Anfrage nach; was fehlt, darf nur der Inhaber. access-coverage.test.ts zaehlt alle
+ * page.tsx/route.ts auf und schlaegt fehl, wenn eine ohne Eintrag dazukommt. Neue Seite oder Route: hier eintragen.
+ *
+ * `read` heisst ansehen und herunterladen und gilt nur fuer GET ohne fachliches Schreiben und ohne Zugangsdaten.
+ * GET-Routen, die schreiben (z. B. der Rueckweg der Plugin-Anmeldung) oder Geheimnisse liefern, sind hoeher eingestuft.
+ */
+import { allows, type Access, type Role } from "@/lib/auth/roles";
+
+export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+export const PAGE_ACCESS: Readonly<Record<string, Access>> = {
+  // Ohne Anmeldung
+  "/login": "public",
+  "/login/zweiter-faktor": "public",
+  "/login/passwort-vergessen": "public",
+  "/login/passwort-zuruecksetzen/[token]": "public",
+  "/login/einladung/[token]": "public",
+  "/setup": "public",
+  "/angebot/[token]": "public",
+  "/portal/[token]": "public",
+  "/zahlen/[token]": "public",
+
+  // Eigenes Konto
+  "/einstellungen/konto": "self",
+  "/kein-zugriff": "self",
+
+  // Verkauf
+  "/": "read",
+  "/rechnungen": "read",
+  "/rechnungen/[id]": "read",
+  "/rechnungen/neu": "work",
+  "/rechnungen/[id]/bearbeiten": "work",
+  "/rechnungen/[id]/teilgutschrift": "work",
+  "/dokumente": "read",
+  "/dokumente/[id]": "read",
+  "/dokumente/neu": "work",
+  "/dokumente/[id]/bearbeiten": "work",
+  "/lieferscheine": "read",
+  "/lieferscheine/[id]": "read",
+  "/lieferscheine/neu": "work",
+  "/lieferscheine/[id]/bearbeiten": "work",
+  "/abos": "read",
+  "/abos/[id]": "read",
+  "/abos/neu": "work",
+  "/abos/[id]/bearbeiten": "work",
+  "/mahnwesen": "read",
+  "/zeiten": "read",
+  "/vorlagen": "work",
+  "/emails/[id]": "work",
+  "/benachrichtigungen": "work",
+  "/kunden": "read",
+  "/kunden/[id]": "read",
+  "/kunden/neu": "work",
+  "/kunden/import": "work",
+  "/kunden/[id]/bearbeiten": "work",
+  "/produkte": "read",
+  "/produkte/[id]": "work",
+  "/produkte/neu": "work",
+  "/produkte/import": "work",
+  "/lager": "read",
+  "/lager/artikel/[id]": "read",
+  "/lager/orte": "read",
+  "/lager/orte/[id]": "read",
+  "/lager/etiketten": "work",
+
+  // Belege, Zahlungen, Buchhaltung
+  "/eingang": "read",
+  "/eingang/[id]": "read",
+  "/eingang/[id]/druck": "read",
+  "/eingang/postfach": "work",
+  "/bankabgleich": "read",
+  "/buchhaltung/uebersicht": "read",
+  "/buchhaltung/belege-fehlen": "read",
+  "/buchhaltung/ueberweisungen": "read",
+  "/buchhaltung/ueberweisungen/[id]": "read",
+  "/buchhaltung/regelmaessig": "read",
+  "/buchhaltung/regelmaessig/[id]": "read",
+  "/buchhaltung/regelmaessig/neu": "work",
+  "/buchhaltung/geldvorschau": "read",
+  "/buchhaltung/kasse": "read",
+  "/buchhaltung/kasse/[id]": "read",
+  "/buchhaltung/fahrten": "read",
+  "/buchhaltung/umsatzsteuer": "read",
+  "/buchhaltung/klaeren": "read",
+  "/buchhaltung/auswertungen": "read",
+  "/buchhaltung/auswertungen/euer": "read",
+  "/buchhaltung/auswertungen/kurzauswertung": "read",
+  "/buchhaltung/auswertungen/salden": "read",
+  "/buchhaltung/auswertungen/umsatzsteuer": "read",
+  "/buchhaltung/auswertungen/zehn-tage": "read",
+  "/buchhaltung/auswertungen/zm": "read",
+  "/buchhaltung/perioden": "read",
+  "/buchhaltung/datev": "read",
+  "/buchhaltung/journal": "read",
+  "/buchhaltung/anlagen": "read",
+  "/buchhaltung/anlagen/[id]": "read",
+  "/buchhaltung/anlagen/afa": "work",
+  "/buchhaltung/handbuchung": "work",
+  "/buchhaltung/wertabgabe": "work",
+
+  // Einstellungen: Texte, Kurse und Tags gehoeren zur taeglichen Arbeit, alles andere nur dem Inhaber
+  "/einstellungen/kurse": "work",
+  "/einstellungen/tags": "work",
+  "/einstellungen/textvorlagen": "work",
+  "/einstellungen/textvorlagen/[id]": "work",
+  "/einstellungen/vorlagen": "work",
+  "/einstellungen/vorlagen/[id]": "work",
+  "/einstellungen": "owner",
+  "/einstellungen/api": "owner",
+  "/einstellungen/auslesen": "owner",
+  "/einstellungen/automatisierung": "owner",
+  "/einstellungen/belege": "owner",
+  "/einstellungen/benachrichtigungen": "owner",
+  "/einstellungen/benutzer": "owner",
+  "/einstellungen/briefpapier": "owner",
+  "/einstellungen/briefpapier/designer": "owner",
+  "/einstellungen/buchhaltung": "owner",
+  "/einstellungen/buchhaltung/bankregeln": "owner",
+  "/einstellungen/buchhaltung/geldkonten": "owner",
+  "/einstellungen/datev": "owner",
+  "/einstellungen/dokumente": "owner",
+  "/einstellungen/druckoptionen": "owner",
+  "/einstellungen/email": "owner",
+  "/einstellungen/kontoabruf": "owner",
+  "/einstellungen/kundenfelder": "owner",
+  "/einstellungen/kundenportal": "owner",
+  "/einstellungen/mahnwesen": "owner",
+  "/einstellungen/marke": "owner",
+  "/einstellungen/nummernkreise": "owner",
+  "/einstellungen/online-zahlung": "owner",
+  "/einstellungen/plugins": "owner",
+  "/einstellungen/plugins/[id]": "owner",
+  "/einstellungen/post": "owner",
+  "/einstellungen/postfach": "owner",
+  "/einstellungen/pruefung": "owner",
+  "/einstellungen/webhooks": "owner",
+  "/einstellungen/zahlungsmethoden": "owner",
+  "/einstellungen/zahlungsmethoden/[id]": "owner",
+  "/einstellungen/zahlungsregeln": "owner",
+};
+
+const R = { GET: "read" } as const;
+const W = { POST: "work" } as const;
+
+export const ROUTE_ACCESS: Readonly<Record<string, Readonly<Partial<Record<Method, Access>>>>> = {
+  // Ohne Anmeldung oder mit eigener Pruefung in der Route (Cron-Geheimnis, Token im Link, Zwischen-Cookie, /api/docs)
+  "/.well-known/appspecific/com.tesla.3p.public-key.pem": { GET: "public" },
+  "/manifest.webmanifest": { GET: "public" },
+  "/api/health": { GET: "public" },
+  "/api/live": { GET: "public" },
+  "/api/auth/login": { POST: "public" },
+  "/api/auth/logout": { POST: "public" },
+  "/api/auth/password": { POST: "public" },
+  "/api/auth/password-reset/confirm": { POST: "public" },
+  "/api/auth/password-reset/request": { POST: "public" },
+  "/api/auth/invitation": { POST: "public" },
+  "/api/auth/second-factor": { POST: "public" },
+  "/api/auth/setup": { POST: "public" },
+  "/api/branding/appLogo": { GET: "public" },
+  "/api/branding/icon": { GET: "public" },
+  "/api/cron/run-all": { GET: "public", POST: "public" },
+  "/api/cron/run-dunning": { GET: "public", POST: "public" },
+  "/api/cron/run-recurring": { GET: "public", POST: "public" },
+  "/api/docs": { GET: "public" },
+  "/api/docs/assets/[...file]": { GET: "public" },
+  "/api/public/angebot/[token]/pdf": { GET: "public" },
+  "/api/public/payments/[provider]/[webhookPathId]": { POST: "public" },
+  "/api/public/plugin/[id]/beleg": { GET: "public", POST: "public" },
+  "/api/public/portal/[token]/[docType]/[docId]/[fileKind]": { GET: "public" },
+  "/zahlen/[token]/bezahlen": { POST: "public" },
+
+  // Eigenes Konto
+  "/api/account/totp/disable": { POST: "self" },
+  "/api/account/totp/enable": { POST: "self" },
+  "/api/account/totp/recovery-codes": { POST: "self" },
+  "/api/account/totp/setup": { POST: "self" },
+
+  // Ansehen und herunterladen; Aendern ist Arbeit
+  "/api/attachments": W,
+  "/api/attachments/[id]": { GET: "read", DELETE: "work" },
+  "/api/bank-statements": W,
+  "/api/customers/[id]/addresses": { GET: "read", POST: "work" },
+  "/api/customers/[id]/addresses/[addressId]": { PATCH: "work", DELETE: "work" },
+  "/api/customers/[id]/addresses/[addressId]/default": W,
+  "/api/customers/[id]/contacts": { GET: "read", POST: "work" },
+  "/api/customers/[id]/contacts/[contactId]": { PATCH: "work", DELETE: "work" },
+  "/api/customers/[id]/contacts/[contactId]/default": W,
+  "/api/customers/[id]/custom-fields": { PUT: "work" },
+  "/api/customers/[id]/defaults": { GET: "work", PUT: "work" },
+  "/api/customers/[id]/last-document": { GET: "work" },
+  "/api/customers/[id]/overview": R,
+  "/api/dashboard": R,
+  "/api/datev/[id]/file": R,
+  "/api/datev/[id]/receipts": R,
+  "/api/delivery-notes": { GET: "read", POST: "work" },
+  "/api/delivery-notes/[id]": { PATCH: "work" },
+  "/api/delivery-notes/[id]/billing": R,
+  "/api/delivery-notes/[id]/duplicate": W,
+  "/api/delivery-notes/[id]/partial-invoice": W,
+  "/api/delivery-notes/[id]/pdf": R,
+  "/api/delivery-notes/[id]/print-options": { PUT: "work" },
+  "/api/delivery-notes/[id]/status": W,
+  "/api/delivery-notes/[id]/timeline": R,
+  "/api/documents": { GET: "read", POST: "work" },
+  "/api/documents/[id]": { PATCH: "work" },
+  "/api/documents/[id]/billing": R,
+  "/api/documents/[id]/convert": W,
+  "/api/documents/[id]/downpayment-invoice": W,
+  "/api/documents/[id]/duplicate": W,
+  "/api/documents/[id]/final-invoice": W,
+  "/api/documents/[id]/partial-invoice": W,
+  "/api/documents/[id]/pdf": R,
+  "/api/documents/[id]/print-options": { PUT: "work" },
+  "/api/documents/[id]/remaining": { GET: "work" },
+  // Freigabelinks sind Zugangsdaten: nicht fuer reine Leser.
+  "/api/documents/[id]/share-links": { GET: "work", POST: "work" },
+  "/api/documents/[id]/share-links/[linkId]": { DELETE: "work" },
+  "/api/documents/[id]/share-links/[linkId]/token": { GET: "work" },
+  "/api/documents/[id]/status": W,
+  "/api/documents/[id]/take-over-prefill": W,
+  "/api/documents/[id]/timeline": R,
+  "/api/dunning/overview": R,
+  "/api/dunnings/[id]/pdf": R,
+  "/api/dunnings/[id]/send": W,
+  // Gesendete Mails enthalten Freigabe-, Portal- und Bezahllinks.
+  "/api/emails/[id]": { GET: "work" },
+  "/api/emails/prefill": { GET: "work" },
+  "/api/emails/preview": W,
+  "/api/emails/send": W,
+  "/api/exports/[file]": R,
+  "/api/imports/[resource]": { GET: "work", POST: "work" },
+  "/api/inbound-mail/[id]/file": { GET: "work" },
+  "/api/incoming-invoices": W,
+  "/api/incoming-invoices/[id]/attachment/[n]": R,
+  "/api/incoming-invoices/[id]/file": R,
+  "/api/incoming-invoices/[id]/preview": R,
+  "/api/incoming-invoices/capture": W,
+  "/api/incoming-invoices/export": R,
+  "/api/invoices": { GET: "read", POST: "work" },
+  "/api/invoices/[id]": { PATCH: "work" },
+  "/api/invoices/[id]/cancel": W,
+  "/api/invoices/[id]/cancel-preview": { GET: "work" },
+  "/api/invoices/[id]/credit": W,
+  "/api/invoices/[id]/delivery-note": W,
+  "/api/invoices/[id]/dunning": W,
+  "/api/invoices/[id]/dunning-state": W,
+  "/api/invoices/[id]/duplicate": W,
+  "/api/invoices/[id]/finalize": W,
+  "/api/invoices/[id]/payment": W,
+  "/api/invoices/[id]/payment/[pid]/reverse": W,
+  "/api/invoices/[id]/pdf": R,
+  "/api/invoices/[id]/print-options": { PUT: "work" },
+  "/api/invoices/[id]/remaining": { GET: "work" },
+  "/api/invoices/[id]/skonto-check": { GET: "work" },
+  "/api/invoices/[id]/timeline": R,
+  "/api/invoices/[id]/xrechnung": R,
+  "/api/invoices/[id]/zugferd": R,
+  "/api/invoices/bulk-cancel": W,
+  "/api/invoices/bulk-cancel/preview": W,
+  "/api/lager/etiketten": W,
+  "/api/lookup/customers": R,
+  "/api/lookup/customers/[id]": R,
+  "/api/lookup/products": R,
+  "/api/notifications": { GET: "work" },
+  "/api/notifications/read": W,
+  "/api/notifications/unread-count": R,
+  "/api/payment-orders/[id]/file": { GET: "work" },
+  "/api/pdf-assets/[version]/[file]": R,
+  "/api/pdf/preview": W,
+  "/api/recurring": { GET: "read", POST: "work" },
+  "/api/recurring/[id]": { PATCH: "work" },
+  "/api/recurring/[id]/run": W,
+  "/api/recurring/[id]/usage": W,
+  "/api/recurring/[id]/usage/[usageId]": { DELETE: "work" },
+  "/api/reports/[file]": R,
+  "/api/search": R,
+  "/api/text-templates": { GET: "work" },
+  "/api/text-templates/pick": { GET: "work" },
+  "/buchhaltung/auswertungen/euer/csv": R,
+  "/buchhaltung/auswertungen/journal-export": R,
+  "/buchhaltung/auswertungen/kurzauswertung/csv": R,
+  "/buchhaltung/auswertungen/salden/csv": R,
+  "/buchhaltung/auswertungen/umsatzsteuer/csv": R,
+  "/buchhaltung/auswertungen/zm/csv": R,
+  "/buchhaltung/uebersicht/csv": R,
+
+  // Einstellungen und Zugangsdaten
+  "/api/api-keys": { GET: "owner", POST: "owner" },
+  "/api/api-keys/[id]": { DELETE: "owner" },
+  "/api/custom-fields": { GET: "work", POST: "owner" },
+  "/api/custom-fields/[id]": { PATCH: "owner", DELETE: "owner" },
+  "/api/custom-fields/reorder": { POST: "owner" },
+  "/api/dunning-settings": { GET: "owner", PUT: "owner" },
+  "/api/dunning-stages": { GET: "owner", POST: "owner" },
+  "/api/dunning-stages/[id]": { PATCH: "owner", DELETE: "owner" },
+  "/api/dunning-stages/reorder": { POST: "owner" },
+  "/api/notification-settings": { GET: "owner", PUT: "owner" },
+  // GET, aber schreibend: speichert die Zugangsdaten der Belegquelle.
+  "/api/plugins/oauth/callback": { GET: "owner" },
+  "/api/scheduler/run": { POST: "owner" },
+  "/api/scheduler/runs": { GET: "owner" },
+  "/api/settings/api-log": { GET: "owner", PUT: "owner", DELETE: "owner" },
+  "/api/settings/api-log/[id]": { GET: "owner" },
+  "/api/settings/audit/chain": { GET: "owner", POST: "owner" },
+  "/api/settings/audit/export": { GET: "owner" },
+  "/api/settings/branding": { GET: "owner", PUT: "owner" },
+  "/api/settings/branding/preview": { GET: "owner" },
+  "/api/settings/branding/upload": { POST: "owner", DELETE: "owner" },
+  "/api/settings/documents": { GET: "owner", PUT: "owner" },
+  "/api/settings/layout-design/preview": { POST: "owner" },
+  "/api/settings/number-ranges": { GET: "owner" },
+  "/api/settings/number-ranges/[docType]": { PUT: "owner" },
+  "/api/settings/print": { GET: "owner", PUT: "owner" },
+  "/api/webhooks": { GET: "owner", POST: "owner" },
+  "/api/webhooks/[id]": { GET: "owner", PATCH: "owner" },
+  "/api/webhooks/[id]/deliveries": { GET: "owner" },
+  "/api/webhooks/[id]/deliveries/[deliveryId]/replay": { POST: "owner" },
+  "/api/webhooks/[id]/test": { POST: "owner" },
+  "/einstellungen/plugins/[id]/erweiterung": { GET: "owner" },
+};
+
+interface Compiled {
+  segments: string[];
+  methods: Partial<Record<string, Access>>;
+  page: boolean;
+}
+
+const split = (path: string): string[] => path.split("/").filter(Boolean);
+
+const COMPILED: readonly Compiled[] = [
+  ...Object.entries(PAGE_ACCESS).map(([path, access]) => ({ segments: split(path), methods: { GET: access }, page: true })),
+  ...Object.entries(ROUTE_ACCESS).map(([path, methods]) => ({ segments: split(path), methods, page: false })),
+];
+
+/** Wie Next.js: jedes Segment einmal dekodieren, damit `/rechnungen/%6Eeu` als `/rechnungen/neu` zaehlt. */
+function requestSegments(pathname: string): string[] {
+  return split(pathname).map((s) => {
+    try {
+      return decodeURIComponent(s);
+    } catch {
+      return s;
+    }
+  });
+}
+
+const isParam = (s: string): boolean => s.startsWith("[");
+
+/** Passt das Muster? Ergebnis ist die Rangfolge von Next.js je Segment (fest vor Platzhalter), sonst null. */
+function match(pattern: readonly string[], path: readonly string[]): string | null {
+  let rank = "";
+  for (let i = 0; i < pattern.length; i++) {
+    const p = pattern[i]!;
+    if (p.startsWith("[...")) return path.length > i ? `${rank}2` : null;
+    if (i >= path.length) return null;
+    if (isParam(p)) rank += "1";
+    else if (p === path[i]) rank += "0";
+    else return null;
+  }
+  return pattern.length === path.length ? rank : null;
+}
+
+function find(pathname: string): Compiled | null {
+  const path = requestSegments(pathname);
+  let best: { rank: string; entry: Compiled } | null = null;
+  for (const entry of COMPILED) {
+    const rank = match(entry.segments, path);
+    if (rank !== null && (!best || rank < best.rank)) best = { rank, entry };
+  }
+  return best?.entry ?? null;
+}
+
+/** Stufe fuer Methode und Pfad (ohne Query); unbekannter Pfad oder unbekannte Methode = nur Inhaber. */
+export function routeAccess(method: string, pathname: string): Access {
+  const verb = method.toUpperCase();
+  return find(pathname)?.methods[verb === "HEAD" || verb === "OPTIONS" ? "GET" : verb] ?? "owner";
+}
+
+/** Steht hinter dem Pfad eine bekannte Seite (und keine Route)? */
+export function isPage(pathname: string): boolean {
+  return find(pathname)?.page ?? false;
+}
+
+/**
+ * Darf die Rolle diese Seite oder diesen Download oeffnen? Fuer Menues, Knoepfe und Links; `href` darf Query und Anker haben.
+ * Die Durchsetzung passiert unabhaengig davon im Proxy.
+ */
+export function canAccess(role: Role, href: string): boolean {
+  return allows(role, routeAccess("GET", href.split(/[?#]/)[0] ?? "/"));
+}
+
+/** Einstieg in die Einstellungen: Stammdaten fuer Inhaber, sonst das eigene Konto. */
+export function settingsHome(role: Role): string {
+  return canAccess(role, "/einstellungen") ? "/einstellungen" : "/einstellungen/konto";
+}

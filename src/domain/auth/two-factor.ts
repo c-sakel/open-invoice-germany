@@ -25,6 +25,7 @@ import QRCode from "qrcode";
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
+import { accessEnded } from "@/lib/auth/access-ended";
 import { verifyPassword } from "@/lib/auth/password";
 import { decryptSecret, encryptSecret } from "@/lib/crypto/secrets";
 import { base32Decode, base32Encode, generateTotpSecret, matchTotp, otpauthUri } from "@/lib/auth/totp";
@@ -270,9 +271,10 @@ export async function verifySecondFactor(
 
   const user = await dbInternal.user.findUnique({
     where: { id: pending.uid },
-    select: { ...codeUserSelect, passwordChangedAt: true, failedLoginCount: true, lockedUntil: true },
+    select: { ...codeUserSelect, passwordChangedAt: true, failedLoginCount: true, lockedUntil: true, blockedAt: true, accessExpiresAt: true },
   });
-  if (!user || user.totpEnabledAt === null || (user.passwordChangedAt?.getTime() ?? null) !== pending.pwc) return { status: "expired" };
+  // Zwischen Passwort und Code gesperrt oder abgelaufen: wie eine abgelaufene Anmeldung.
+  if (!user || accessEnded(user, now) || user.totpEnabledAt === null || (user.passwordChangedAt?.getTime() ?? null) !== pending.pwc) return { status: "expired" };
 
   const lock = lockState(user, now);
   if (lock.isLocked) {

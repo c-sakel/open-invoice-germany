@@ -61,11 +61,13 @@ export interface SessionTokenPayload {
    * bleibt.
    */
   pwc: number | null;
+  /** `User.sessionVersion` beim Ausstellen; Sperre und Rollenwechsel zaehlen sie hoch und beenden damit jede Sitzung. */
+  sv: number;
 }
 
-export async function createSessionToken(userId: string, pwc: number | null = null): Promise<string> {
+export async function createSessionToken(userId: string, pwc: number | null = null, sv: number = 0): Promise<string> {
   const payload = b64urlEncode(
-    new TextEncoder().encode(JSON.stringify({ uid: userId, exp: Date.now() + SESSION_MAX_AGE * 1000, pwc })),
+    new TextEncoder().encode(JSON.stringify({ uid: userId, exp: Date.now() + SESSION_MAX_AGE * 1000, pwc, sv })),
   );
   const sig = b64urlEncode(await hmac(payload));
   return `${payload}.${sig}`;
@@ -83,13 +85,13 @@ export async function verifySessionToken(token: string | undefined | null): Prom
   if (diff !== 0) return null;
 
   try {
-    const data = JSON.parse(new TextDecoder().decode(b64urlToBytes(payload))) as { uid?: string; exp?: number; pwc?: number | null; typ?: string };
+    const data = JSON.parse(new TextDecoder().decode(b64urlToBytes(payload))) as { uid?: string; exp?: number; pwc?: number | null; sv?: number; typ?: string };
     // Phase 17d: Tokens mit `typ` (Zwischen-Token des zweiten Faktors) sind nie eine Sitzung.
     if (data.typ !== undefined) return null;
     if (!data.uid || typeof data.exp !== "number" || data.exp < Date.now()) return null;
     // Alt-Token (vor Task 9 ausgestellt) tragen kein `pwc` — behandelt wie `null`
     // (Konto ohne Passwortwechsel), siehe SessionTokenPayload-Doc.
-    return { uid: data.uid, pwc: typeof data.pwc === "number" ? data.pwc : null };
+    return { uid: data.uid, pwc: typeof data.pwc === "number" ? data.pwc : null, sv: typeof data.sv === "number" ? data.sv : 0 };
   } catch {
     return null;
   }

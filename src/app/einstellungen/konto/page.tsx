@@ -3,18 +3,19 @@ import { PasswordChangeForm } from "@/components/settings/PasswordChangeForm";
 import { TwoFactorSettings } from "@/components/settings/TwoFactorSettings";
 import { accountSecurityStatus } from "@/domain/auth/two-factor";
 import { passwordResetAvailability } from "@/domain/auth/password-reset";
-import { getCurrentUserId } from "@/lib/auth/server";
+import { ROLE_HINTS, ROLE_LABELS } from "@/lib/auth/roles";
+import { getViewer } from "@/lib/auth/server";
 
 /**
  * Konto (Phase 14a, Task 9, R12) — im Unterschied zu den anderen Einstellungsseiten KEINE
- * Organisationseinstellung, sondern das eigene Anmeldekonto (Single-User, siehe
- * LIMITATIONEN.md) — deshalb ohne `getActiveOrg()`.
+ * Organisationseinstellung, sondern das eigene Anmeldekonto; jede Rolle darf
+ * sie öffnen — deshalb ohne `getActiveOrg()`.
  */
 export const dynamic = "force-dynamic";
 
 export default async function AccountSettingsPage() {
-  const userId = await getCurrentUserId();
-  const security = userId ? await accountSecurityStatus(userId) : { totpEnabledAt: null, recoveryCodesRemaining: 0 };
+  const viewer = await getViewer();
+  const security = viewer ? await accountSecurityStatus(viewer.id) : { totpEnabledAt: null, recoveryCodesRemaining: 0 };
   const reset = await passwordResetAvailability();
   const resetText = reset.available
     ? "eingerichtet"
@@ -23,6 +24,16 @@ export default async function AccountSettingsPage() {
     <div className="space-y-6">
       <SettingsTabs active="konto" />
       <h1 className="text-2xl font-bold tracking-tight">Konto</h1>
+      {viewer?.mustSetupTotp && (
+        <p role="alert" className="rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-ink">
+          Für dein Konto ist die Zwei-Faktor-Anmeldung Pflicht. Richte sie hier unten ein, danach geht es weiter.
+        </p>
+      )}
+      {viewer && (
+        <p className="text-sm text-ink-soft">
+          Deine Rolle: <span className="font-medium text-ink">{ROLE_LABELS[viewer.role]}</span>. {ROLE_HINTS[viewer.role]}
+        </p>
+      )}
 
       <section className="space-y-3">
         <h2 className="text-sm font-semibold text-ink">Passwort ändern</h2>
