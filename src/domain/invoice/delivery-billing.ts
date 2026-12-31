@@ -6,7 +6,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { lockRows } from "@/lib/db-lock";
 import { noteLinesOfSource } from "@/domain/delivery-note/source-lines";
-import { lockQuoteChains } from "@/domain/invoice/chain-billing";
+import { lockQuoteChains, quotesOfNotes } from "@/domain/invoice/chain-billing";
 import { activeQuoteInvoices, finalizedFinal, FINALIZED_INVOICE_STATUSES, invoiceLabel } from "@/domain/invoice/quote-billing";
 
 type Tx = Prisma.TransactionClient;
@@ -24,8 +24,9 @@ export async function assertDeliverySourcesOpen(tx: Tx, orgId: string, noteId: s
     .filter((l) => l.sourceLineId && (!noteLineIds || noteLineIds.includes(l.id)))
     .map((l) => ({ noteLineId: l.id, type: l.sourceType ?? note.sourceType, id: l.sourceId ?? note.sourceId }))
     .filter((l): l is typeof l & { type: "QUOTE" | "INVOICE"; id: string } => l.id != null && (l.type === "QUOTE" || l.type === "INVOICE"));
+  // Reihenfolge wie beim Festschreiben einer Umwandlung: erst Angebote (auch hinter einer Rechnung), dann Rechnungen.
+  await lockQuoteChains(tx, orgId, await quotesOfNotes(tx, orgId, [noteId]));
   await lockRows(tx, orgId, lines.filter((l) => l.type === "INVOICE").map((l) => ({ table: "Invoice", id: l.id })));
-  await lockQuoteChains(tx, orgId, lines.filter((l) => l.type === "QUOTE").map((l) => l.id));
 
   const invoiceIds = new Set(lines.filter((l) => l.type === "INVOICE").map((l) => l.id));
   const invoiceLines = invoiceIds.size
@@ -66,7 +67,7 @@ export async function assertNotBilledViaDeliveryNotes(tx: Tx, orgId: string, inv
     select: { number: true, sourceId: true, lines: { where: { sourceLineId: { not: null } }, select: { sourceLineId: true } } },
   });
   for (const p of partials) {
-    const billedIds = p.lines.map((l) => l.sourceLineId);
+    const billedIds = p.lines.map((l) => l.sourceLineId).filter((id) => id !== p.sourceId);
     const hit = noteLines.find((l) => l.deliveryNoteId === p.sourceId && (billedIds.length === 0 || billedIds.includes(l.id)));
     if (hit) throw toError(`Position "${hit.description}" ist ueber den Lieferschein bereits mit der Teilrechnung ${p.number} berechnet.`);
   }

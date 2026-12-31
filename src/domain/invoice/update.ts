@@ -17,6 +17,7 @@ import { noteLinesOfSource, reattachNoteLines } from "@/domain/delivery-note/sou
 import { resolveLineOssCategories } from "@/domain/product/oss-snapshot";
 import { resolveBuyerSnapshot } from "@/domain/document/snapshot-input";
 import { NotFoundError } from "@/domain/errors";
+import { isShareLine } from "./share-label";
 import { normalizeCardFields } from "./direct-debit";
 import { draftPayableCents, roundingAllowedFor } from "./amounts";
 import { grossRoundingCents } from "@/domain/document/price-input";
@@ -217,7 +218,11 @@ export async function updateDraftInvoice(
       // Phase 16e: OSS-Kategorie-Snapshot neu aufloesen (explizit > Produkt der Org > null).
       const ossCategories = normalizedInput ? await resolveLineOssCategories(tx, orgId, normalizedInput) : [];
       // Teilrechnung: der Bezug zur Quellposition ueberlebt das Speichern, sonst zaehlt die Menge nicht mehr als berechnet.
-      const sourceLineIds = normalizedInput ? matchLines(invoice.lines, normalizedInput, (l) => l.sourceLineId !== null).map((l) => l?.sourceLineId ?? null) : [];
+      // Eine umbenannte Anteilsposition ("Teilleistung 30 % zu ...") verweist auf den ganzen Beleg, sonst gaelte sie als freie Zusatzposition.
+      const isShare = (l: { description: string; sourceLineId?: string | null }): boolean => invoice.type === "PARTIAL" && !l.sourceLineId && isShareLine(l.description);
+      const sourceLineIds = normalizedInput
+        ? matchLines(invoice.lines, normalizedInput, (l) => l.sourceLineId !== null || isShare(l)).map((l, i) => l && (l.sourceLineId ?? (isShare(normalizedInput[i]) ? null : invoice.sourceId)))
+        : [];
       // Gelieferte Positionen behalten ihre Id, sonst liessen sie sich ein zweites Mal liefern und berechnen.
       const noteLines = normalizedInput ? await noteLinesOfSource(tx, orgId, "INVOICE", invoice.lines.map((l) => ({ ...l, docId: id }))) : [];
       const delivered = new Set(noteLines.map((l) => l.sourceLineId));

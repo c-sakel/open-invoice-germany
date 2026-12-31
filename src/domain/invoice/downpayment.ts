@@ -24,7 +24,7 @@ import { linkDocuments } from "@/domain/relations";
 import { createDraftInvoiceWithinTx } from "@/domain/invoice/create";
 import { assertChainNotOverbilled, lockQuoteChains } from "@/domain/invoice/chain-billing";
 import { shareLabel } from "@/domain/invoice/share-label";
-import { activeQuoteInvoices, deliveryNotePartials, downpaymentExcess, effectiveDownpayments, finalizedFinal, invoiceLabel, quoteTotals } from "@/domain/invoice/quote-billing";
+import { activeQuoteInvoices, downpaymentExcess, effectiveDownpayments, finalizedFinal, invoiceLabel, quoteTotals } from "@/domain/invoice/quote-billing";
 import { setQuoteStatusWithinTx } from "@/domain/document/status";
 import { NotFoundError } from "@/domain/errors";
 import { ratesOfLines } from "@/domain/settings/tax-rates";
@@ -65,8 +65,7 @@ export async function createDownpaymentInvoice(orgId: string, rawInput: unknown,
     // Kein Mischen von Teil- und Abschlagsrechnungen auf derselben Quelle (Ruling); stornierte zaehlen nicht.
     // Gelesen wird ueber tx, also auf dem Stand, auf dem auch geschrieben wird.
     const linked = await activeQuoteInvoices(tx, orgId, input.sourceId);
-    const partials = [...linked.partials, ...(await deliveryNotePartials(tx, orgId, quote.id)).partials];
-    if (partials.length > 0) {
+    if (linked.partials.length > 0) {
       throw new DownpaymentInvoiceError("Auf dieser Quelle bestehen bereits Teilrechnungen — Teil- und Abschlagsrechnungen koennen nicht gemischt werden.");
     }
     if (linked.converted.length > 0) {

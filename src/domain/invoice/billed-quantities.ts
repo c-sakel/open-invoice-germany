@@ -13,7 +13,8 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { loadSourceLines } from "@/domain/delivery-note/quantities";
 import { chainUsage, loadQuoteChains } from "@/domain/invoice/chain-billing";
-import { deliveryNotePartials } from "@/domain/invoice/quote-billing";
+import { noteLinesOfSource, type NoteSourceLine, type NoteSourceType } from "@/domain/delivery-note/source-lines";
+import { chunkIds } from "@/lib/id-filter";
 import { NotFoundError } from "@/domain/errors";
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -45,20 +46,25 @@ export async function billedQuantities(
   return new Map(rows.filter((r) => r.sourceLineId != null).map((r) => [r.sourceLineId as string, r._sum.quantityMilli ?? 0]));
 }
 
-/** Wie `billedQuantities`, bei einem Angebot zusaetzlich mit den Mengen, die ueber seine Lieferscheine berechnet sind. */
-export async function billedQuantitiesAllPaths(orgId: string, sourceType: PartialSourceType, sourceId: string, db: Db = dbInternal): Promise<Map<string, number>> {
-  const billed = await billedQuantities(orgId, sourceType, sourceId, db);
-  if (sourceType !== "QUOTE") return billed;
-  const { quoteLineByNoteLine, partials } = await deliveryNotePartials(db, orgId, sourceId);
-  const rows = await db.invoiceLine.findMany({
-    where: { invoiceId: { in: partials.map((p) => p.id) }, sourceLineId: { in: [...quoteLineByNoteLine.keys()] } },
-    select: { sourceLineId: true, quantityMilli: true },
-  });
-  for (const r of rows) {
-    const id = quoteLineByNoteLine.get(r.sourceLineId as string) as string;
-    billed.set(id, (billed.get(id) ?? 0) + r.quantityMilli);
+/**
+ * Je Position eines Belegs (Angebot/AB oder Rechnung) die per Teilrechnung berechnete Menge: direkt und ueber seine
+ * Lieferscheine. `noteLines` sind alle Lieferscheinpositionen dazu.
+ */
+export async function billedOfSource(orgId: string, type: NoteSourceType, lines: readonly NoteSourceLine[], db: Db = dbInternal) {
+  const noteLines = await noteLinesOfSource(db, orgId, type, lines);
+  const sourceOf = new Map([...lines.map((l) => [l.id, l.id] as const), ...noteLines.map((l) => [l.id, l.sourceLineId] as const)]);
+  const milli = new Map<string, number>();
+  for (const chunk of chunkIds([...sourceOf.keys()])) {
+    const rows = await db.invoiceLine.findMany({
+      where: { sourceLineId: { in: chunk }, invoice: { orgId, type: "PARTIAL", status: { not: "CANCELLED" } } },
+      select: { sourceLineId: true, quantityMilli: true },
+    });
+    for (const r of rows) {
+      const id = sourceOf.get(r.sourceLineId as string) as string;
+      milli.set(id, (milli.get(id) ?? 0) + r.quantityMilli);
+    }
   }
-  return billed;
+  return { milli, noteLines };
 }
 
 export interface BilledLineDetail {

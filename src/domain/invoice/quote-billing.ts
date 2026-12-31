@@ -6,8 +6,9 @@
  */
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { computeTaxBreakdown, type TaxBreakdownEntry } from "@/lib/tax";
+import { rateKey } from "@/lib/pricing/credit";
+import { formatTaxPercent } from "@/lib/tax-rate";
 import { listRelations } from "@/domain/relations";
-import { noteLinesOfSource } from "@/domain/delivery-note/source-lines";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -56,31 +57,6 @@ export async function activeQuoteInvoices(tx: Tx, orgId: string, quoteId: string
 /** Festgeschriebene, nicht stornierte Schlussrechnung oder undefined (ein Entwurf sperrt nicht, er zieht spaeter alles ab). */
 export function finalizedFinal(q: Pick<QuoteInvoices, "finals">): LinkedInvoice | undefined {
   return q.finals.find((f) => isFinalized(f.status));
-}
-
-export interface DeliveryNoteLineBilling {
-  /** Quellposition des Angebots je Lieferscheinposition. */
-  quoteLineByNoteLine: Map<string, string>;
-  /** Nicht stornierte Teilrechnungen (auch Entwuerfe) aus Lieferscheinen mit mindestens einer dieser Positionen. */
-  partials: { id: string; number: string | null; sourceId: string }[];
-}
-
-/** Teilrechnungen aus Lieferscheinen, die Positionen dieses Angebots liefern. */
-export async function deliveryNotePartials(db: Db, orgId: string, quoteId: string): Promise<DeliveryNoteLineBilling> {
-  const quoteLines = await db.quoteLine.findMany({ where: { quoteId, quote: { orgId } }, orderBy: { position: "asc" } });
-  const noteLines = await noteLinesOfSource(db, orgId, "QUOTE", quoteLines.map((l) => ({ ...l, docId: quoteId })));
-  const noteIds = [...new Set(noteLines.map((l) => l.deliveryNoteId))];
-  const partials = noteIds.length
-    ? await db.invoice.findMany({
-        where: { orgId, type: "PARTIAL", sourceType: "DELIVERY_NOTE", sourceId: { in: noteIds }, status: { not: "CANCELLED" } },
-        select: { id: true, number: true, sourceId: true },
-        orderBy: { createdAt: "asc" },
-      })
-    : [];
-  return {
-    quoteLineByNoteLine: new Map(noteLines.map((l) => [l.id, l.sourceLineId])),
-    partials: partials.map((p) => ({ id: p.id, number: p.number, sourceId: p.sourceId as string })),
-  };
 }
 
 export interface EffectiveRateRow {
@@ -171,12 +147,19 @@ export function quoteTotals(quote: {
 }
 
 /**
- * Meldung, wenn Abschlaege zusammen ueber der Gesamtleistung liegen, sonst null. Netto gilt die Grenze exakt; brutto
- * darf jeder Abschlag je Steuersatz 1 Cent darueber liegen, weil jede Rechnung ihre Steuer selbst rundet.
+ * Meldung, wenn Abschlaege zusammen ueber der Gesamtleistung liegen, sonst null: insgesamt oder zu einem Steuersatz
+ * (nach einer Teilgutschrift zu nur einem Satz reicht die Summe nicht; die Schlussrechnung zieht je Satz ab). Netto gilt
+ * die Summe exakt; je Satz und brutto darf jeder Abschlag 1 Cent darueber liegen (Rundung).
  */
-export function downpaymentExcess(totals: ReturnType<typeof quoteTotals>, rows: readonly { netCents: number; grossCents: number }[], count: number): string | null {
+export function downpaymentExcess(totals: ReturnType<typeof quoteTotals>, rows: readonly { taxRate: number; taxCategory: string; netCents: number; taxCents: number }[], count: number): string | null {
+  for (const b of totals.breakdown) {
+    const netCents = rows.reduce((s, r) => s + (rateKey(r) === rateKey(b) ? r.netCents : 0), 0);
+    if (netCents > b.netCents + count) {
+      return `Die Summe der Abschlaege zu ${formatTaxPercent(b.taxRate)} (${netCents} Cent netto, auch nicht festgeschriebene) wuerde die Gesamtleistung zu diesem Steuersatz (${b.netCents} Cent netto) uebersteigen. Bitte einen festen Betrag waehlen: er wird auf die offenen Steuersaetze verteilt.`;
+    }
+  }
   const netCents = rows.reduce((s, r) => s + r.netCents, 0);
-  const grossCents = rows.reduce((s, r) => s + r.grossCents, 0);
+  const grossCents = netCents + rows.reduce((s, r) => s + r.taxCents, 0);
   if (netCents <= totals.netTotalCents && grossCents <= totals.grossTotalCents + count * totals.breakdown.length) return null;
   return `Die Summe der Abschlaege (${grossCents} Cent, auch nicht festgeschriebene) wuerde die Gesamtleistung (${totals.grossTotalCents} Cent) uebersteigen.`;
 }

@@ -12,7 +12,7 @@
  */
 import { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
-import { computeTaxBreakdown } from "@/lib/tax";
+import { computeTaxBreakdown, type TaxBreakdownEntry } from "@/lib/tax";
 import { lockRow, lockRows } from "@/lib/db-lock";
 import { assignDocumentNumber } from "@/domain/numbering/ranges";
 import { appendChangeLog } from "@/domain/audit";
@@ -36,7 +36,7 @@ import { validateMandatoryFields } from "./mandatory";
 import { berlinCalendarDay, berlinDateKey } from "@/lib/berlin-time";
 import { FinalizeError } from "./finalize-error";
 import { buildDirectDebitSnapshot } from "./direct-debit";
-import { assertChainNotOverbilled, lockQuoteChains, quotesOfInvoice } from "./chain-billing";
+import { assertChainNotOverbilled, lockQuoteChains, quotesOfInvoices } from "./chain-billing";
 import { activeQuoteInvoices, downpaymentExcess, effectiveDownpayments, finalizedFinal, invoiceLabel, quoteTotals } from "./quote-billing";
 import { assertDeliverySourcesOpen, assertNotBilledViaDeliveryNotes } from "./delivery-billing";
 import { payableAmountCents, roundingAllowedFor, roundingWithinLimit } from "./amounts";
@@ -81,14 +81,14 @@ export interface FinalizeOptions {
  */
 async function assertSourceNotSettled(
   tx: Prisma.TransactionClient,
-  invoice: { id: string; orgId: string; type: string; sourceType: string | null; sourceId: string | null; netTotalCents: number; grossTotalCents: number; lines: { id: string; lineType: string; sourceLineId: string | null }[] },
+  invoice: { id: string; orgId: string; type: string; sourceType: string | null; sourceId: string | null; taxBreakdownJson: string; lines: { sourceLineId: string | null }[] },
 ): Promise<void> {
   const { orgId, type, sourceType, sourceId } = invoice;
   const toError = (m: string) => new FinalizeError(m);
-  const quoteIds = await quotesOfInvoice(tx, orgId, invoice);
+  const quoteIds = await quotesOfInvoices(tx, orgId, [invoice.id]);
   if (type === "PARTIAL" && sourceType === "DELIVERY_NOTE" && sourceId) {
     await lockRow(tx, "DeliveryNote", sourceId, orgId);
-    const noteLineIds = invoice.lines.flatMap((l) => (l.sourceLineId ? [l.sourceLineId] : []));
+    const noteLineIds = invoice.lines.flatMap((l) => (l.sourceLineId && l.sourceLineId !== sourceId ? [l.sourceLineId] : []));
     await assertDeliverySourcesOpen(tx, orgId, sourceId, noteLineIds.length > 0 ? noteLineIds : undefined, toError);
   }
   await lockQuoteChains(tx, orgId, quoteIds);
@@ -98,7 +98,7 @@ async function assertSourceNotSettled(
     const quote = await tx.quote.findFirst({ where: { id: sourceId, orgId }, include: { lines: true } });
     if (quote) {
       const earlier = await effectiveDownpayments(tx, orgId, sourceId);
-      const excess = downpaymentExcess(quoteTotals(quote), [...earlier.flatMap((d) => d.rows), { netCents: invoice.netTotalCents, grossCents: invoice.grossTotalCents }], earlier.length + 1);
+      const excess = downpaymentExcess(quoteTotals(quote), [...earlier.flatMap((d) => d.rows), ...(JSON.parse(invoice.taxBreakdownJson) as TaxBreakdownEntry[])], earlier.length + 1);
       if (excess) throw new FinalizeError(excess);
     }
   } else if (type === "INVOICE") {
