@@ -74,7 +74,7 @@ export default async function DokumentDetail({
     status,
     isDraft: status === "DRAFT",
     convertedToInvoiceId: q.convertedToInvoiceId,
-    billingFull: billing != null && billing.state === "FULL",
+    hasBilling: billing != null && billing.state !== "NONE",
   });
   // Task 4: Teil-/Abschlags-/Schlussrechnung nur fuer Angebot/AB, solange noch nicht voll
   // abgerechnet — Teil- und Abschlagsrechnungen werden nie gemischt (Task-2-Ruling).
@@ -197,6 +197,22 @@ export default async function DokumentDetail({
           q.kind === "PROFORMA" ? (
             <div className="rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-seal">
               Proforma-Rechnung — keine Rechnung im Sinne des § 14 UStG, berechtigt nicht zum Vorsteuerabzug.
+            </div>
+          ) : billing && billing.viaChain.length > 0 ? (
+            <div className="rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-seal">
+              {billing.viaChain.map((d) => (
+                <p key={d.id}>
+                  Ganz oder teilweise berechnet über {KIND_TITLE[d.kind] ?? "Beleg"}{" "}
+                  <Link className="underline" href={`/dokumente/${d.id}`}>{d.number ?? "(Entwurf)"}</Link>:{" "}
+                  {d.invoices.map((i, n) => (
+                    <span key={i.id}>
+                      {n > 0 && ", "}
+                      <Link className="underline" href={`/rechnungen/${i.id}`}>{i.number ?? "Rechnungsentwurf"}</Link>
+                    </span>
+                  ))}
+                  . Die Leistung wird nur einmal berechnet.
+                </p>
+              ))}
             </div>
           ) : undefined
         }

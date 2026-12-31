@@ -7,7 +7,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { dbInternal } from "@/lib/db";
 import { setupAccountingOrg, type AccountingTestOrg } from "../helpers/accounting";
 import { bookedIncomingFixture, grossOf, mkIncoming, systemAccount } from "../helpers/accounting-incoming";
-import { bookCore, loadIncomingPanelCore, recordPaymentCore, reverseBookingCore, reversePaymentCore, saveAllocationCore } from "@/components/incoming/incoming-accounting-core";
+import { bookCore, loadIncomingPanelCore, recordPaymentCore, reverseBookingCore, reversePaymentCore, saveAllocationCore, saveAndBookCore } from "@/components/incoming/incoming-accounting-core";
+import { incomingNeighbors, nextOpenIncoming } from "@/components/incoming/incoming-nav";
+import { ALLOCATION_CHANGED_HINT, bookIncomingInvoice } from "@/domain/accounting/incoming/book";
 import type { AllocationLineInput } from "@/schemas/accounting-incoming";
 
 const session = vi.hoisted(() => ({ userId: null as string | null, orgId: "", site: "same-origin" as string }));
@@ -166,6 +168,100 @@ describe("Kontierung, Buchen, Storno, Zahlung über den Kern", () => {
   });
 });
 
+describe("Speichern und buchen in einem Schritt", () => {
+  const counts = async (id: string) => ({
+    allocations: await dbInternal.incomingAllocation.count({ where: { incomingInvoiceId: id } }),
+    entries: await dbInternal.journalEntry.count({ where: { orgId, originKey: { startsWith: `INCOMING:${id}` } } }),
+  });
+
+  it("speichert und bucht genau die übergebene Kontierung", async () => {
+    const id = await invoice();
+    const r = await saveAndBookCore(orgId, "u1", id, { lines: LINES }, { mode: "OPEN" }, { now });
+    expect(r).toMatchObject({ ok: true, data: { fiscalYear: YEAR } });
+    expect(await counts(id)).toEqual({ allocations: 1, entries: 1 });
+  });
+
+  it("scheitert das Buchen, bleibt die Kontierung und die Meldung sagt es", async () => {
+    const id = await invoice({ grossCents: GROSS + 100 });
+    const r = await saveAndBookCore(orgId, "u1", id, { lines: LINES }, { mode: "OPEN" }, { now });
+    expect(r).toEqual({ ok: false, saved: true, error: "Die Kontierung stimmt nicht mit dem Rechnungsbetrag überein. Die Kontierung ist gespeichert, gebucht wurde nichts." });
+    expect(await counts(id)).toEqual({ allocations: 1, entries: 0 });
+    expect((await loadIncomingPanelCore(orgId, id, { now }))?.view.booking).toBeNull();
+  });
+
+  it("scheitert das Speichern, wird nichts gebucht und die alte Kontierung bleibt", async () => {
+    const id = await invoice();
+    await saveAllocationCore(orgId, "u1", id, { lines: LINES }, { now });
+    const r = await saveAndBookCore(orgId, "u1", id, { lines: [{ ...LINES[0], categoryKey: "GIBT_ES_NICHT" }] }, { mode: "OPEN" }, { now });
+    expect(r).toMatchObject({ ok: false, saved: false });
+    expect(await counts(id)).toEqual({ allocations: 1, entries: 0 });
+    expect((await loadIncomingPanelCore(orgId, id, { now }))?.view.allocation.lines[0].categoryKey).toBe("BUEROBEDARF");
+  });
+
+  it("gleichzeitig und wiederholt aufgerufen entsteht genau eine Buchung", async () => {
+    const id = await invoice();
+    const call = () => saveAndBookCore(orgId, "u1", id, { lines: LINES }, { mode: "OPEN" }, { now });
+    const results = await Promise.all([call(), call()]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(await call()).toEqual({ ok: false, saved: false, error: "Die Eingangsrechnung ist bereits gebucht." });
+    expect(await counts(id)).toEqual({ allocations: 1, entries: 1 });
+  });
+
+  it("bucht nicht, wenn die Kontierung inzwischen ersetzt wurde", async () => {
+    const id = await invoice();
+    await saveAllocationCore(orgId, "u2", id, { lines: LINES }, { now });
+    await expect(bookIncomingInvoice(orgId, id, { mode: "OPEN" }, "u1", { now, expectedAllocationSha256: "0".repeat(64) })).rejects.toMatchObject({ code: "VALIDATION", details: [ALLOCATION_CHANGED_HINT] });
+    expect(await counts(id)).toEqual({ allocations: 1, entries: 0 });
+  });
+
+  it("fremde Firma: nicht gefunden, nichts geschrieben", async () => {
+    const other = await setupAccountingOrg({ year: YEAR, enabled: true, name: "Eingang fremd 2" });
+    const id = await invoice();
+    expect(await saveAndBookCore(other.orgId, "u1", id, { lines: LINES }, { mode: "OPEN" }, { now: other.now })).toEqual({ ok: false, saved: false, error: "Eingangsrechnung nicht gefunden." });
+    expect(await counts(id)).toEqual({ allocations: 0, entries: 0 });
+  });
+
+  it("Geldkonten nennen, warum sie direkt nicht wählbar sind", async () => {
+    const bank = await systemAccount(orgId, "BANK");
+    const id = await invoice();
+    await dbInternal.ledgerAccount.update({ where: { orgId_number: { orgId, number: bank } }, data: { iban: "DE02120300000000202051" } });
+    try {
+      const accounts = (await loadIncomingPanelCore(orgId, id, { now }))?.moneyAccounts ?? [];
+      expect(accounts.find((a) => a.number === bank)).toEqual({ number: bank, name: expect.any(String), systemKey: "BANK", blockedVia: "BANK" });
+      expect(accounts.find((a) => a.systemKey === "PRIVATE_DEPOSIT")?.blockedVia).toBeNull();
+    } finally {
+      await dbInternal.ledgerAccount.update({ where: { orgId_number: { orgId, number: bank } }, data: { iban: null } });
+    }
+  });
+});
+
+describe("Blättern und nächster offener Beleg", () => {
+  it("Reihenfolge wie die Liste, nur buchbare Belege der eigenen Firma, am Ende wieder von vorn", async () => {
+    const o = await setupAccountingOrg({ year: YEAR, enabled: true, name: "Eingang Blättern" });
+    const day = (d: number) => new Date(Date.UTC(YEAR, 2, d, 10));
+    const mk = async (d: number, data: Record<string, unknown> = {}) => {
+      const id = await invoice({}, o.orgId);
+      await dbInternal.incomingInvoice.update({ where: { id }, data: { receivedAt: day(d), ...data } });
+      return { id, receivedAt: day(d) };
+    };
+    const newest = await mk(20);
+    const rejected = await mk(19, { status: "REJECTED" });
+    const middle = await mk(18);
+    const other = await mk(17, { docType: "OTHER" });
+    const oldest = await mk(16);
+
+    expect(await incomingNeighbors(o.orgId, newest)).toEqual({ prevId: null, nextId: rejected.id });
+    expect(await incomingNeighbors(o.orgId, middle)).toEqual({ prevId: rejected.id, nextId: other.id });
+    expect(await incomingNeighbors(o.orgId, oldest)).toEqual({ prevId: other.id, nextId: null });
+
+    expect(await nextOpenIncoming(o.orgId, newest)).toEqual({ id: middle.id, count: 2 });
+    expect(await nextOpenIncoming(o.orgId, middle)).toEqual({ id: oldest.id, count: 2 });
+    expect(await nextOpenIncoming(o.orgId, oldest)).toEqual({ id: newest.id, count: 2 });
+    for (const x of [newest, oldest]) await dbInternal.incomingInvoice.update({ where: { id: x.id }, data: { status: "REJECTED" } });
+    expect(await nextOpenIncoming(o.orgId, middle)).toBeNull();
+  });
+});
+
 describe("Actions: Sitzung und Ursprung", () => {
   it("ohne Sitzung abgewiesen, keine Schreibwirkung", async () => {
     const a = await import("@/app/actions/accounting-incoming");
@@ -176,6 +272,7 @@ describe("Actions: Sitzung und Ursprung", () => {
     const calls = [
       a.saveIncomingAllocationAction(id, { lines: LINES }),
       a.bookIncomingAction(id, { mode: "OPEN" }),
+      a.saveAndBookIncomingAction(id, { lines: LINES }, { mode: "OPEN" }),
       a.reverseIncomingBookingAction(id, { reason: "Grund für das Storno" }),
       a.recordIncomingPaymentAction(id, {}),
       a.reverseIncomingPaymentAction(id, "x", { reason: "Grund für das Storno" }),
@@ -193,6 +290,7 @@ describe("Actions: Sitzung und Ursprung", () => {
     const forbidden = { ok: false, error: "Anfrage nicht zulässig." };
     expect(await a.saveIncomingAllocationAction(id, { lines: LINES })).toEqual(forbidden);
     expect(await a.bookIncomingAction(id, { mode: "OPEN" })).toEqual(forbidden);
+    expect(await a.saveAndBookIncomingAction(id, { lines: LINES }, { mode: "OPEN" })).toEqual({ ...forbidden, saved: false });
     expect(await a.reverseIncomingBookingAction(id, { reason: "Grund für das Storno" })).toEqual(forbidden);
     expect(await a.recordIncomingPaymentAction(id, {})).toEqual(forbidden);
     expect(await a.reverseIncomingPaymentAction(id, "x", { reason: "Grund für das Storno" })).toEqual(forbidden);
@@ -241,7 +339,12 @@ describe("Beleg-Detailseite", () => {
     const htmlBooked = renderToStaticMarkup(await Page({ params: Promise.resolve({ id: booked.incomingId }) }));
     expect(htmlBooked).toContain("Gebucht als");
     expect(htmlBooked).toContain("Zahlungen zur Buchung");
-    expect(htmlBooked).not.toContain("Kontierung speichern");
+    expect(htmlBooked).not.toContain("Speichern und buchen");
+    expect(htmlOn).toContain("Speichern und buchen");
+    expect(htmlOff).not.toContain("Speichern und buchen");
+    // Der Beleg steht vor der Buchung (am Handy darueber, sonst links).
+    expect(htmlOn.indexOf("/preview")).toBeGreaterThan(-1);
+    expect(htmlOn.indexOf('aria-label="Beleg"')).toBeLessThan(htmlOn.indexOf('aria-label="Kontierung und Buchung"'));
     expect(htmlBooked).toContain("erst nach dem Storno der Buchung änderbar");
     expect(htmlOn).not.toContain("erst nach dem Storno der Buchung änderbar");
   });

@@ -21,7 +21,7 @@ const STATUS_CLS: Record<string, string> = {
 };
 
 function deDateTime(iso: string | null) {
-  return iso ? new Intl.DateTimeFormat("de-DE", { dateStyle: "short", timeStyle: "medium" }).format(new Date(iso)) : "—";
+  return iso ? new Intl.DateTimeFormat("de-DE", { dateStyle: "short", timeStyle: "medium", timeZone: "Europe/Berlin" }).format(new Date(iso)) : "—";
 }
 
 /** Task 4: "Jetzt pruefen"-Knopf + Protokoll der letzten Laeufe — nutzt die bereits in

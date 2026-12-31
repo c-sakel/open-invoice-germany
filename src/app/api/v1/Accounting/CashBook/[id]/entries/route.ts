@@ -35,6 +35,6 @@ export const spec = {
     request: { body: cashEntryBodySchema },
     response: apiDataResponseSchema(cashEntryResultSchema),
     errors: [400, 401, 403, 404, 409, 429],
-    errorNotes: { 400: "Idempotency-Key fehlt (Pflicht) oder Eingabe ungültig.", 409: "CASH_NEGATIVE (Bestand würde negativ), CASH_BOOK_ARCHIVED, PERIOD_CLOSED, RECEIPT_AMOUNT_MISMATCH, NOT_ENABLED u. a. (Code in error.reason)." },
+    errorNotes: { 400: "Idempotency-Key fehlt (Pflicht) oder Eingabe ungültig.", 409: "CASH_NEGATIVE (Bestand würde negativ), CASH_BOOK_ARCHIVED, PERIOD_CLOSED, RECEIPT_AMOUNT_MISMATCH, RECEIPT_TAX_MISMATCH (Beleg weist weniger Steuer aus als gebucht), NOT_ENABLED u. a. (Code in error.reason)." },
   },
 } satisfies Record<string, RouteSpec>;

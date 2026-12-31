@@ -9,12 +9,14 @@
  */
 import { createHash } from "node:crypto";
 import { dbInternal } from "@/lib/db";
-import { buildStandardAttachments, attachmentDocTypeFor, type Attachment } from "@/domain/email/attachments";
+import { buildStandardAttachments, attachmentDocTypeFor, pickStandardAttachments, type Attachment } from "@/domain/email/attachments";
 import { loadAttachmentForSend } from "@/domain/attachment/manage";
-import { buildTemplateContext, DocumentNotFoundError } from "@/domain/email/context";
+import { buildTemplateContext, DocumentNotFoundError, invoiceTypesFor } from "@/domain/email/context";
+import { carryOverMailText, currentMailText, type MailText } from "@/domain/email/compose";
 import { loadMailSettings, MailNotConfiguredError } from "@/domain/email/settings";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { finalizeInvoice } from "@/domain/invoice/finalize";
+import { assertDunningSendable } from "@/domain/dunning/sendable";
 import { DeliveryNoteValidationError } from "@/domain/delivery-note/errors";
 import { createQueuedEmailLog, finishEmailLog } from "@/domain/email/email-log";
 import { setQuoteStatus, setDeliveryNoteStatus } from "@/domain/document/status";
@@ -31,6 +33,8 @@ export interface SendDocumentEmailResult {
   error?: string;
   /** Nur bei FAILED: NOT_SENT = sicher nicht angenommen, UNKNOWN = unklar (auch Nicht-SMTP-Fehler). */
   outcome?: "NOT_SENT" | "UNKNOWN";
+  /** Nur bei FAILED nach automatischem Festschreiben: nachgezogener Text (mit Nummer) fuer den erneuten Versuch. */
+  finalizedText?: MailText;
 }
 
 export class EmailAttachmentsTooLargeError extends Error {
@@ -60,11 +64,23 @@ export async function sendDocumentEmail(
   // Die Domain validiert selbst (G5, Lastenheft 55: kein Bypass ueber MCP oder eine
   // zukuenftige zweite Route). Die HTTP-Route parst zusaetzlich fuer eine fruehe 400-
   // Antwort — doppelt ist hier gewollt, massgeblich ist dieser Aufruf.
-  const input = sendEmailInputSchema.parse(rawInput);
+  let finalizedText: MailText | undefined;
+  let input = sendEmailInputSchema.parse(rawInput);
 
   const settings = await loadMailSettings(orgId);
   if (!settings) throw new MailNotConfiguredError();
   const prov = provider ?? createSmtpProvider(settings);
+
+  // G4: templateId/resendOfId auf Existenz UND Mandantenzugehoerigkeit pruefen, bevor
+  // festgeschrieben oder ein Log angelegt wird — verhindert Logs mit toten/fremden Fremdschluesseln.
+  if (input.templateId) {
+    const tpl = await dbInternal.emailTemplate.findFirst({ where: { id: input.templateId, orgId }, select: { id: true } });
+    if (!tpl) throw new DocumentNotFoundError("Vorlage nicht gefunden");
+  }
+  if (input.resendOfId) {
+    const resendOf = await dbInternal.emailLog.findFirst({ where: { id: input.resendOfId, orgId }, select: { id: true } });
+    if (!resendOf) throw new DocumentNotFoundError("Versandprotokoll nicht gefunden");
+  }
 
   // autoFinalizeOnSend (Phase 7, §33): ein Rechnungsentwurf (INVOICE-Familie:
   // INVOICE/CORRECTION/PARTIAL/DOWNPAYMENT/FINAL/CREDIT_NOTE) wird vor dem Versand
@@ -72,16 +88,29 @@ export async function sendDocumentEmail(
   // Festschreiben (z. B. fehlende Pflichtangaben) bricht den Versand mit derselben
   // Fehlerklasse ab — VOR jeder Log-Anlage, also ohne Eintrag im EmailLog.
   if (input.docType === "INVOICE" || input.docType === "CREDIT_NOTE") {
-    const okTypes = input.docType === "CREDIT_NOTE" ? ["CREDIT_NOTE"] : ["INVOICE", "CORRECTION", "PARTIAL", "DOWNPAYMENT", "FINAL"];
-    const inv = await dbInternal.invoice.findFirst({ where: { id: input.docId, orgId, type: { in: okTypes } }, select: { id: true, status: true } });
+    const inv = await dbInternal.invoice.findFirst({ where: { id: input.docId, orgId, type: { in: invoiceTypesFor(input.docType) } }, select: { id: true, status: true } });
     if (inv && inv.status === "DRAFT") {
       const docSettings = await loadDocumentSettings(orgId);
       if (docSettings.autoFinalizeOnSend) {
+        // Ein unbekannter Anhang bricht ab, BEVOR unwiderruflich festgeschrieben wird.
+        pickStandardAttachments(await buildStandardAttachments(orgId, input.docType, input.docId, { render: false }), input.standardAttachments);
+        // Betreff und Text entstanden aus dem Entwurf (ohne Nummer, ggf. altes Datum): nach dem Festschreiben nachziehen.
+        const before = await currentMailText(orgId, input.docType, input.docId, input.templateId);
         // Auto-Festschreiben bleibt ohne Festschreibe-Warnungen/VIES (kein Bediener, siehe finalize-warnings.ts).
         await finalizeInvoice(input.docId, { actor });
+        const after = await currentMailText(orgId, input.docType, input.docId, input.templateId);
+        finalizedText = {
+          subject: carryOverMailText(input.subject, before.subject, after.subject).trim(),
+          body: carryOverMailText(input.body, before.body, after.body),
+          signature: carryOverMailText(input.signature, before.signature, after.signature),
+        };
+        input = { ...input, ...finalizedText };
       }
     }
   }
+
+  // Mahnung zu einer inzwischen bezahlten oder stornierten Rechnung: nie senden, ebenfalls VOR jeder Log-Anlage.
+  if (input.docType === "DUNNING") await assertDunningSendable(orgId, input.docId);
 
   // Lieferschein-Entwurf (17b): ohne Nummer nicht versendbar — VOR jeder Log-Anlage ablehnen.
   if (input.docType === "DELIVERY_NOTE") {
@@ -100,23 +129,12 @@ export async function sendDocumentEmail(
   // da es bei fremder/erfundener docId still [] liefert statt zu werfen.
   const { docNumber } = await buildTemplateContext(orgId, input.docType, input.docId);
 
-  // G4: templateId/resendOfId auf Existenz UND Mandantenzugehoerigkeit pruefen, bevor
-  // ueberhaupt ein Log angelegt wird — verhindert Logs mit toten/fremden Fremdschluesseln.
-  if (input.templateId) {
-    const tpl = await dbInternal.emailTemplate.findFirst({ where: { id: input.templateId, orgId }, select: { id: true } });
-    if (!tpl) throw new DocumentNotFoundError("Vorlage nicht gefunden");
-  }
-  if (input.resendOfId) {
-    const resendOf = await dbInternal.emailLog.findFirst({ where: { id: input.resendOfId, orgId }, select: { id: true } });
-    if (!resendOf) throw new DocumentNotFoundError("Versandprotokoll nicht gefunden");
-  }
-
   const std = await buildStandardAttachments(orgId, input.docType, input.docId);
   // Zusaetzliche Beleganhaenge (Phase 4b, DocumentAttachment) — org- und beleggeprueft
   // ueber loadAttachmentForSend, damit keine fremde/erfundene id einen Anhang eines
   // anderen Belegs oder einer anderen Organisation mitversendet (Lastenheft §38).
   const stored = await loadAttachmentForSend(orgId, attachmentDocTypeFor(input.docType), input.docId, input.attachmentIds);
-  const attachments = [...std.filter((a) => input.standardAttachments.includes(a.filename)), ...stored, ...extra];
+  const attachments = [...pickStandardAttachments(std, input.standardAttachments), ...stored, ...extra];
 
   // G3: die Send-Route prueft nur die Zusatzanhaenge (extra) frueh gegen 20 MB — Standard-
   // (PDF/XML) und Beleganhaenge kommen erst HIER dazu. Massgeblich fuer den tatsaechlichen
@@ -214,6 +232,7 @@ export async function sendDocumentEmail(
     subject: input.subject,
     attachmentsMeta,
     htmlSha256,
+    outcome,
   }).catch(async (e: unknown) => {
     // Protokoll konnte nicht abgeschlossen werden: Ausgang nicht gesichert, nie automatisch wiederholen.
     await releaseLock("UNCLEAR");
@@ -243,5 +262,5 @@ export async function sendDocumentEmail(
     }
   }
 
-  return { logId: log.id, status, error, ...(outcome ? { outcome } : {}) };
+  return { logId: log.id, status, error, ...(outcome ? { outcome } : {}), ...(status === "FAILED" && finalizedText ? { finalizedText } : {}) };
 }

@@ -14,7 +14,8 @@ import { parseRichText, renderRichTextHtml } from "@/lib/richtext";
 import { computeSubtotals, type LineForSubtotal } from "@/domain/document/lines";
 import { formatCents, formatQuantity, formatUnitPrice } from "@/lib/money";
 import { unitLabel } from "@/lib/units";
-import { docLocale, formatDocMoney, type DocLanguage, type DocStrings } from "@/lib/i18n/doc";
+import { lineDiscount } from "@/lib/einvoice/mapper";
+import { docLocale, docStrings, formatDocMoney, type DocLanguage, type DocStrings } from "@/lib/i18n/doc";
 import { formatTaxPercent } from "@/lib/tax-rate";
 
 /** Spaltenbeschriftung; Default ist die bisherige deutsche Beschriftung. */
@@ -52,6 +53,9 @@ export interface LineItemsTableLine {
   unitNetPriceMilliCents?: number | null;
   taxRate: number;
   lineNetCents: number;
+  /** Positionsrabatt; angezeigt wird der Betrag aus Menge mal Einzelpreis minus Positionsbetrag. */
+  discountPermille?: number;
+  discountCents?: number;
   /** Phase 18f (Abo-Detail): Verbrauchsposition; Text statt Menge, Netto erst beim Lauf bekannt. */
   variableQuantityText?: string;
 }
@@ -78,6 +82,15 @@ export function LineItemsTable({
   const money = (cents: number) => (lang ? formatDocMoney(cents, currency, lang) : formatCents(cents, currency));
   const unitPrice = (l: LineItemsTableLine) => formatUnitPrice(l, currency, lang ? docLocale(lang) : "de-DE");
   const qty = (milli: number) => (lang ? formatQuantity(milli, docLocale(lang)) : formatQuantity(milli));
+  /** "abzgl. 10 % Rabatt –12,34 €"; der Satz steht nur bei rein prozentualem Rabatt. */
+  const discountText = (l: LineItemsTableLine): string | null => {
+    if (l.variableQuantityText || (!l.discountPermille && !l.discountCents)) return null;
+    const { grossLineCents = 0, discountCents = 0 } = lineDiscount(l);
+    if (discountCents === 0) return null;
+    const percentOnly = l.discountPermille && Math.abs(Math.abs(discountCents) - Math.abs(grossLineCents * l.discountPermille) / 1000) <= 0.5;
+    const pct = percentOnly ? ` ${qty((l.discountPermille ?? 0) * 100)} %` : "";
+    return `${docStrings(lang ?? "de").totals.lineDiscount(pct)} ${discountCents < 0 ? "+" : "–"}${money(Math.abs(discountCents))}`;
+  };
   const normalized = lines.map((l) => ({ ...l, lineType: toLineType(l.lineType) }));
   const subtotals = computeSubtotals(normalized);
   const showArticleNumber = normalized.some((l) => l.lineType === "ITEM" && l.articleNumber);
@@ -85,7 +98,7 @@ export function LineItemsTable({
   const totalColumns = (showArticleNumber ? 6 : 5) - (hideTax ? 1 : 0);
 
   return (
-    <div className="overflow-hidden rounded-[var(--radius-card)] border border-rule bg-sheet">
+    <div className="overflow-x-auto rounded-[var(--radius-card)] border border-rule bg-sheet">
       <table className="w-full text-sm">
         <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
           <tr>
@@ -133,7 +146,7 @@ export function LineItemsTable({
             // ITEM
             return (
               <tr key={l.id}>
-                <td className="px-4 py-2 text-ink-soft">
+                <td className="min-w-40 px-4 py-2 text-ink-soft [overflow-wrap:anywhere]">
                   {l.description}
                   {l.descriptionLong && (
                     <div
@@ -141,6 +154,7 @@ export function LineItemsTable({
                       dangerouslySetInnerHTML={{ __html: richTextHtml(l.descriptionLong) }}
                     />
                   )}
+                  {discountText(l) && <p className="mt-1 text-xs text-ink-muted">{discountText(l)}</p>}
                 </td>
                 {showArticleNumber && <td className="px-4 py-2 text-ink-muted">{l.articleNumber}</td>}
                 <td className="tabular px-4 py-2 text-right">

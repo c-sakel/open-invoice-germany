@@ -3,27 +3,16 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { formatCents, parseDecimalInput } from "@/lib/money";
-import { defaultTaxRate, taxRateOptions } from "@/lib/editor/constants";
+import { formatCents } from "@/lib/money";
 import { formatTaxPercent } from "@/lib/tax-rate";
+import { creditLineFromItem, creditLinePayload, creditLineValid, creditTotals, withQuantity, type CreditAdjustments, type CreditLineState } from "@/lib/editor/credit-lines";
 import { UnitSelect } from "@/components/editor/blocks/UnitSelect";
-
-interface LineState {
-  description: string;
-  quantity: string;
-  unit: string;
-  price: string;
-  taxRate: number;
-}
-
-function emptyLine(taxRate: number): LineState {
-  return { description: "", quantity: "1", unit: "C62", price: "0", taxRate };
-}
 
 export function PartialCreditForm({
   invoiceId,
-  initialLines,
-  taxRates,
+  items,
+  adjustments,
+  rest,
   remainingCents,
   openCents,
   currency,
@@ -37,42 +26,36 @@ export function PartialCreditForm({
   currency: string;
   /** Fremdwaehrungs-Altbeleg ohne Kurs-Snapshot: Kursfeld anbieten. */
   fxRateMissing?: boolean;
-  initialLines: LineState[];
-  /** Org-eigene Steuersatz-Liste (Phase 12c, Fix-Welle I2) — dieselbe Quelle
-   *  (`taxRateOptions`, `@/lib/editor/constants`) wie der Beleg-Editor; die Server-Seite
-   *  laedt sie ueber `loadDocumentSettings`. Ersetzt die vorher fest verdrahteten 19/7/0.
-   *  `createPartialCreditNote` erlaubt zusaetzlich JEDEN Satz der Original-Rechnung
-   *  (`existing: ratesOfLines(original.lines)`, domain/invoice/credit.ts) — dieselben
-   *  Saetze liefert `initialLines` bereits mit, siehe `inheritedRates` unten. */
-  taxRates: readonly number[];
+  /** Positionen der Rechnung (ohne Ueberschriften und Texte). */
+  items: Parameters<typeof creditLineFromItem>[0][];
+  /** Belegrabatt und -aufschlag der Rechnung: wirken anteilig auch auf die Gutschrift. */
+  adjustments: CreditAdjustments;
+  /** Betraege der Rechnung und bisherige Gutschriften: die Vorschau rechnet damit wie beim Speichern. */
+  rest: NonNullable<Parameters<typeof creditTotals>[2]>;
 }) {
   const router = useRouter();
-  const orgOptions = taxRateOptions(taxRates);
-  // Neue Zeile: der Satz der Rechnung, die gutgeschrieben wird.
-  const newLineTaxRate = initialLines[0]?.taxRate ?? defaultTaxRate(taxRates);
-  // Saetze der Original-Rechnung (§8, K1: Teilgutschrift darf jeden dort verwendeten
-  // Satz erben, auch wenn er inzwischen aus der Org-Liste entfernt wurde) — als "geerbt"
-  // ergaenzt, statt sie ueber die Auswahl unerreichbar zu machen.
-  const inheritedRates = new Set(initialLines.map((l) => l.taxRate));
-  function lineTaxOptions(rate: number) {
-    const withInherited = [
-      ...orgOptions,
-      ...[...inheritedRates].filter((r) => !orgOptions.some((o) => o.value === r)).map((r) => ({ value: r, label: `${r}% (geerbt)` })),
-    ];
-    return withInherited.some((o) => o.value === rate) ? withInherited : [...withInherited, { value: rate, label: `${formatTaxPercent(rate)} (nicht mehr zulässig)` }];
-  }
-  const [lines, setLines] = useState<LineState[]>(initialLines.length ? initialLines : [emptyLine(newLineTaxRate)]);
+  // Gutschreiben laesst sich nur, was die Rechnung ausweist: ihre Steuersaetze samt Kategorie.
+  const taxOptions = [...new Map(items.map((l) => [`${l.taxCategory}:${l.taxRate}`, l])).entries()].map(([key, l]) => ({
+    key,
+    taxRate: l.taxRate,
+    taxCategory: l.taxCategory,
+    label: l.taxCategory === "S" ? formatTaxPercent(l.taxRate) : `${formatTaxPercent(l.taxRate)} (${l.taxCategory})`,
+  }));
+  const emptyLine = (): CreditLineState => ({
+    description: "", quantity: "1", unit: "C62", price: "0", discountPercent: "0", discountAmount: "0", taxRate: taxOptions[0]?.taxRate ?? 0, taxCategory: taxOptions[0]?.taxCategory ?? "S",
+  });
+  const [lines, setLines] = useState<CreditLineState[]>(() => (items.length ? items.map(creditLineFromItem) : [emptyLine()]));
+  const showDiscounts = items.some((l) => l.discountPermille > 0 || l.discountCents > 0);
+  const hasAdjustments = adjustments.discountPermille > 0 || adjustments.discountCents > 0 || adjustments.chargePermille > 0 || adjustments.chargeCents > 0;
   const [notes, setNotes] = useState("");
   const [fxRate, setFxRate] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ id: string; number: string; offsetCents: number; refundDueCents: number } | null>(null);
 
-  const toCents = (s: string) => parseDecimalInput(s, 2) ?? 0;
-  const toMilli = (s: string) => parseDecimalInput(s, 3) ?? 0;
-  const netCents = lines.reduce((sum, l) => sum + Math.round((toMilli(l.quantity) * toCents(l.price)) / 1000), 0);
+  const totals = creditTotals(lines, adjustments, rest);
 
-  function patchLine(i: number, patch: Partial<LineState>) {
+  function patchLine(i: number, patch: Partial<CreditLineState>) {
     setLines((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
   }
 
@@ -80,22 +63,15 @@ export function PartialCreditForm({
     e.preventDefault();
     setBusy(true);
     setError(null);
-    if (lines.some((l) => parseDecimalInput(l.price, 2) === null || parseDecimalInput(l.quantity, 3) === null)) {
-      setError("Betrag oder Menge nicht lesbar – bitte z. B. 1.234,56 oder 1234.56 eingeben (Geld höchstens 2, Mengen höchstens 3 Nachkommastellen).");
+    if (!lines.every(creditLineValid)) {
+      setError("Preis, Menge oder Rabatt nicht lesbar – bitte z. B. 1.234,56 oder 1234.56 eingeben (Preis höchstens 5, Menge höchstens 3 Nachkommastellen, Rabatt 0 bis 100 %).");
       setBusy(false);
       return;
     }
     const body = {
       notes: notes || undefined,
       fxOverrideRate: fxRateMissing && fxRate.trim() ? fxRate.trim() : undefined,
-      lines: lines.map((l) => ({
-        description: l.description,
-        quantityMilli: toMilli(l.quantity),
-        unit: l.unit,
-        unitNetPriceCents: toCents(l.price),
-        taxRate: l.taxRate,
-        taxCategory: "S",
-      })),
+      lines: lines.map(creditLinePayload),
     };
     const res = await fetch(`/api/invoices/${invoiceId}/credit`, {
       method: "POST",
@@ -143,21 +119,29 @@ export function PartialCreditForm({
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-semibold text-ink">Gutschrift-Positionen</h2>
-          <button type="button" onClick={() => setLines((ls) => [...ls, emptyLine(newLineTaxRate)])} className="text-sm font-medium text-pen hover:underline">
+          <button type="button" onClick={() => setLines((ls) => [...ls, emptyLine()])} className="text-sm font-medium text-pen hover:underline">
             + Position
           </button>
         </div>
         {lines.map((line, i) => (
           <div key={i} className="grid grid-cols-12 gap-2 rounded-[var(--radius-card)] border border-rule bg-sheet p-3">
             <input className={`${input} col-span-12 sm:col-span-5`} placeholder="Beschreibung" value={line.description} onChange={(e) => patchLine(i, { description: e.target.value })} required />
-            <input className={`${input} col-span-4 sm:col-span-2`} placeholder="Menge" value={line.quantity} onChange={(e) => patchLine(i, { quantity: e.target.value })} />
+            <input className={`${input} col-span-4 sm:col-span-2`} placeholder="Menge" value={line.quantity} onChange={(e) => patchLine(i, withQuantity(line, e.target.value, items.find((o) => o.id === line.sourceLineId)))} />
             <div className="col-span-3 sm:col-span-1">
               <UnitSelect value={line.unit} onChange={(unit) => patchLine(i, { unit })} />
             </div>
             <input className={`${input} col-span-5 sm:col-span-2`} placeholder="Preis netto €" value={line.price} onChange={(e) => patchLine(i, { price: e.target.value })} />
-            <select className={`${input} col-span-8 sm:col-span-1`} value={line.taxRate} onChange={(e) => patchLine(i, { taxRate: Number(e.target.value) })}>
-              {lineTaxOptions(line.taxRate).map((o) => (
-                <option key={o.value} value={o.value}>
+            <select
+              className={`${input} col-span-8 sm:col-span-1`}
+              aria-label="Steuersatz"
+              value={`${line.taxCategory}:${line.taxRate}`}
+              onChange={(e) => {
+                const o = taxOptions.find((t) => t.key === e.target.value);
+                if (o) patchLine(i, { taxRate: o.taxRate, taxCategory: o.taxCategory });
+              }}
+            >
+              {taxOptions.map((o) => (
+                <option key={o.key} value={o.key}>
                   {o.label}
                 </option>
               ))}
@@ -165,6 +149,18 @@ export function PartialCreditForm({
             <button type="button" onClick={() => setLines((ls) => ls.filter((_, idx) => idx !== i))} className="col-span-4 text-sm text-stamp hover:underline sm:col-span-1" disabled={lines.length === 1}>
               ✕
             </button>
+            {showDiscounts && (
+              <>
+                <label className="col-span-6 flex items-center gap-2 text-sm text-ink-muted sm:col-span-3">
+                  Rabatt %
+                  <input className={`${input} w-full`} inputMode="decimal" value={line.discountPercent} onChange={(e) => patchLine(i, { discountPercent: e.target.value })} />
+                </label>
+                <label className="col-span-6 flex items-center gap-2 text-sm text-ink-muted sm:col-span-3">
+                  Rabatt fest
+                  <input className={`${input} w-full`} inputMode="decimal" value={line.discountAmount} onChange={(e) => patchLine(i, { discountAmount: e.target.value })} />
+                </label>
+              </>
+            )}
           </div>
         ))}
       </div>
@@ -184,7 +180,9 @@ export function PartialCreditForm({
 
       <div className="flex items-center justify-between border-t border-rule pt-4">
         <span className="text-sm text-ink-muted">
-          Gutschrift netto: <span className="tabular font-medium text-ink">{(netCents / 100).toFixed(2)} €</span>
+          Gutschrift: <span className="tabular font-medium text-ink">{totals ? formatCents(totals.grossCents, currency) : "–"}</span> brutto
+          {totals && ` (netto ${formatCents(totals.netCents, currency)})`}
+          {hasAdjustments && " · Rabatt und Aufschlag des Belegs sind anteilig eingerechnet"}
         </span>
         <button type="submit" disabled={busy} className="rounded-md bg-stamp px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-stamp disabled:opacity-60">
           {busy ? "…" : "Teilgutschrift erstellen"}

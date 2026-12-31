@@ -2,6 +2,7 @@
  * Zod-Schemas — Validierung an jedem Boundary (API-Routes, Formulare).
  * Ersetzen zugleich die fehlenden Prisma-Enums (DB hält Strings).
  */
+import { berlinCalendarDay } from "@/lib/berlin-time";
 import { z } from "zod";
 import { onlineProviderChoiceSchema } from "./online-payment";
 import { syncFilterShape } from "@/domain/sync/updated-since";
@@ -26,7 +27,7 @@ export const DocLanguageSchema = z.enum(DOC_LANGUAGES);
 export const currencyCodeSchema = z
   .string()
   .transform((s) => s.trim().toUpperCase())
-  .pipe(z.string().regex(/^[A-Z]{3}$/, "Waehrung: 3 Buchstaben (ISO 4217)"));
+  .pipe(z.string().regex(/^[A-Z]{3}$/, "Drei Buchstaben nach ISO 4217, z. B. EUR"));
 
 /** Kurs als Dezimalstring (Punkt oder Komma, max. 6 Nachkommastellen) -> Integer-Micros, 1..2e9.
  *  Hier statt in schemas/fx.ts, weil fx.ts diese Datei importiert (kein Importzyklus). */
@@ -38,7 +39,7 @@ export const rateDecimalSchema = z
     try {
       return parseRateMicros(s);
     } catch (e) {
-      ctx.addIssue({ code: "custom", message: e instanceof Error ? e.message : "Kurs ungueltig" });
+      ctx.addIssue({ code: "custom", message: e instanceof Error ? e.message : "Kurs ungültig" });
       return z.NEVER;
     }
   });
@@ -529,6 +530,17 @@ export function resolveLineCategories<L extends { taxCategory?: z.infer<typeof T
 
 export type InvoiceLineInput = z.infer<typeof invoiceLineInputSchema>;
 
+/**
+ * Teil-Update eines Belegs: `null` leert das Feld, Weglassen laesst es unveraendert. Beim Anlegen bleibt
+ * `null` unzulaessig (dort heisst "weggelassen", dass Kundenvorgabe bzw. Vorlage greifen).
+ */
+function clearable<Shape extends Record<string, z.ZodTypeAny>, K extends keyof Shape & string>(
+  shape: Shape,
+  keys: readonly K[],
+): { [P in K]: z.ZodOptional<z.ZodNullable<Shape[P]>> } {
+  return Object.fromEntries(keys.map((k) => [k, shape[k].nullable().optional()])) as unknown as { [P in K]: z.ZodOptional<z.ZodNullable<Shape[P]>> };
+}
+
 // ── Beleg-Rabatt/-Aufschlag + Skonto (Phase 4a) ─────────────────────────────
 // Gemeinsame Felder fuer Rechnung, Geschaeftsdokument und deren Update-Varianten.
 // Skonto-Ziel 2 ist nur zusammen mit Ziel 1 und mit laengerer Frist zulaessig
@@ -557,10 +569,21 @@ const skontoFields = {
   paymentMethodId: z.string().optional(),
 };
 
-function refineSkontoTargets<T extends { skonto1Permille?: number; skonto1Days?: number; skonto2Permille?: number; skonto2Days?: number }>(
-  input: T,
-  ctx: z.RefinementCtx<T>,
-): void {
+interface SkontoTargets {
+  skonto1Permille?: number | null;
+  skonto1Days?: number | null;
+  skonto2Permille?: number | null;
+  skonto2Days?: number | null;
+}
+
+// `null` (nur beim Teil-Update) leert das Ziel und zaehlt hier wie "nicht angegeben".
+function refineSkontoTargets<T extends SkontoTargets>(raw: T, ctx: z.RefinementCtx<T>): void {
+  const input = {
+    skonto1Permille: raw.skonto1Permille ?? undefined,
+    skonto1Days: raw.skonto1Days ?? undefined,
+    skonto2Permille: raw.skonto2Permille ?? undefined,
+    skonto2Days: raw.skonto2Days ?? undefined,
+  };
   const hasSkonto1 = input.skonto1Permille !== undefined || input.skonto1Days !== undefined;
   const hasSkonto2 = input.skonto2Permille !== undefined || input.skonto2Days !== undefined;
 
@@ -649,6 +672,41 @@ export const createInvoiceSchema = z
   .transform((v) => ({ ...v, lines: resolveLineCategories(v.lines, v.taxScheme) }));
 export type CreateInvoiceInput = z.infer<typeof createInvoiceSchema>;
 
+/** Kopffelder, die ein Teil-Update der Rechnung mit `null` leeren kann (auch fuer die OpenAPI-Beschreibung). */
+export const invoiceClearableFields = clearable(invoiceHeaderFields, [
+  "deliveryDate",
+  "deliveryStart",
+  "deliveryEnd",
+  "dueDate",
+  "buyerReference",
+  "subject",
+  "orderNumber",
+  "internalReference",
+  "notes",
+  "paymentTerms",
+  "headerText",
+  "footerText",
+  "internalNotes",
+  "documentChargeReason",
+  "skonto1Permille",
+  "skonto1Days",
+  "skonto2Permille",
+  "skonto2Days",
+  "paymentMethodId",
+]);
+
+/** Zusatzfelder einer Position beim Teil-Update der Rechnung. */
+export const invoiceUpdateLineExtra = {
+  recurringInvoiceId: z
+    .string()
+    .nullable()
+    .optional()
+    .describe("Herkunft der Position (Id des Abos) unveraendert zuruecksenden; nur Werte, die der Entwurf schon traegt. Ohne Angabe geht die Herkunft verloren"),
+};
+const invoiceUpdateLineSchema = z
+  .object({ ...invoiceLineBaseShape, ...invoiceUpdateLineExtra, taxCategory: TaxCategory.optional() })
+  .superRefine(refineInvoiceLine);
+
 // Partial-Update (Phase 4b, src/domain/invoice/update.ts) — nur fuer DRAFT-Rechnungen.
 // .partial() auf ...invoiceHeaderFields statt createInvoiceSchema.partial(), weil
 // createInvoiceSchema bereits ein ZodEffects (superRefine) ist und .partial() nur auf
@@ -656,7 +714,7 @@ export type CreateInvoiceInput = z.infer<typeof createInvoiceSchema>;
 export const updateInvoiceSchema = z
   .object({
     ...invoiceHeaderFields,
-    lines: z.array(invoiceLineDerivableSchema).min(1).optional(),
+    lines: z.array(invoiceUpdateLineSchema).min(1).optional(),
   })
   .partial()
   // zod 4: .partial() behaelt Defaults -> ein Update ohne Schema/Aufschlag wuerde sie auf
@@ -665,6 +723,7 @@ export const updateInvoiceSchema = z
     taxScheme: TaxScheme.optional(),
     documentChargePermille: z.number().int().min(0).max(1000).optional(),
     documentChargeCents: z.number().int().nonnegative().optional(),
+    ...invoiceClearableFields,
   })
   // Fix-Runde 1: `type` (INVOICE/CREDIT_NOTE/CORRECTION) ist beim Bearbeiten eines
   // Entwurfs NICHT aenderbar — die Rechnungsart wird bei der Anlage festgelegt (§14
@@ -777,11 +836,26 @@ export const documentObjectSchema = z.object({
 export const createDocumentSchema = documentObjectSchema.transform((v) => ({ ...v, lines: resolveLineCategories(v.lines, v.taxScheme) }));
 export type CreateDocumentInput = z.infer<typeof createDocumentSchema>;
 
+/** Kopffelder, die ein Teil-Update eines Angebots/einer Auftragsbestaetigung mit `null` leeren kann. */
+export const documentClearableFields = clearable(documentObjectSchema.shape, [
+  "validUntil",
+  "notes",
+  "internalNotes",
+  "subject",
+  "headerText",
+  "footerText",
+  "deliveryTerms",
+  "paymentTerms",
+  "customerReference",
+  "documentChargeReason",
+]);
+
 // Kategorie nur bei gesetztem Schema ableiten; sonst loest document/update.ts gegen das gespeicherte Schema auf.
 export const updateDocumentSchema = documentObjectSchema.omit({ kind: true }).partial().extend({
   taxScheme: TaxScheme.optional(),
   documentChargePermille: z.number().int().min(0).max(1000).optional(),
   documentChargeCents: z.number().int().nonnegative().optional(),
+  ...documentClearableFields,
   lines: z.array(invoiceLineDerivableSchema).min(1).optional(),
 }).transform((v) => (v.taxScheme !== undefined && v.lines ? { ...v, lines: resolveLineCategories(v.lines, v.taxScheme) } : v));
 export type UpdateDocumentInput = z.infer<typeof updateDocumentSchema>;
@@ -817,8 +891,15 @@ export const partialCreditSchema = z.object({
         quantityMilli: z.number().int().refine((v) => v !== 0, "Menge darf nicht 0 sein"),
         unit: z.string().default("C62"),
         unitNetPriceCents: z.number().int(),
+        /** Einzelpreis in tausendstel Cent; `unitNetPriceCents` ist dann dessen Rundung. */
+        unitNetPriceMilliCents: z.number().int().nullish(),
+        discountPermille: z.number().int().min(0).max(1000).optional(),
+        discountCents: z.number().int().min(0).optional(),
         taxRate: TaxRate,
-        taxCategory: TaxCategory.default("S"),
+        /** Ohne Angabe die Kategorie, die die Rechnung zu diesem Steuersatz ausweist. */
+        taxCategory: TaxCategory.optional(),
+        /** Position der Rechnung, die gutgeschrieben wird. */
+        sourceLineId: z.string().min(1).max(64).optional(),
       }),
     )
     .min(1),
@@ -984,7 +1065,8 @@ const recurringObjectSchema = z.object({
   taxScheme: TaxScheme.default("REGULAR"),
   // Phase 7 Fix-Runde 1: siehe invoiceHeaderFields — Fallback DocumentSettings.defaultCurrency.
   currency: currencyCodeSchema.optional(),
-  paymentTermsDays: z.number().int().min(0).max(365).default(14),
+  paymentTermsDays: z.number().int().min(0).max(365).optional()
+    .describe("Zahlungsziel in Tagen; ohne Angabe gilt das des Kunden, dann der Zahlungsmethode, dann der Einstellungen."),
   // Ohne explizite Angabe greifen recurringAutoFinalizeDefault/recurringAutoSendDefault
   // (Phase 7, §33) — bewusst KEIN `.default()`, sonst koennte die Domain nicht mehr
   // unterscheiden, ob der Aufrufer bewusst false gewaehlt hat.
@@ -1261,9 +1343,7 @@ export const dunningStateInputSchema = z
           message: "pausedUntil ist bei state=PAUSED Pflicht.",
         });
       } else {
-        const today = new Date();
-        const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
-        if (new Date(v.pausedUntil).getTime() <= todayUtc) {
+        if (new Date(v.pausedUntil).getTime() <= berlinCalendarDay(new Date()).getTime()) {
           ctx.addIssue({
             code: "custom",
             path: ["pausedUntil"],

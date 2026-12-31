@@ -82,6 +82,12 @@ export async function findLastBilled(
   return { period: best.period, deliveryDate: best.deliveryDate };
 }
 
+/** Ende der letzten Abrechnung (Bestand ohne Leistungszeitraum: Leistungsdatum = Stichtag), sonst null. */
+export async function findLastBilledEnd(tx: Prisma.TransactionClient, orgId: string, recurringId: string): Promise<Date | null> {
+  const last = await findLastBilled(tx, orgId, recurringId);
+  return last?.period?.end ?? last?.deliveryDate ?? null;
+}
+
 export interface PreviewBasis {
   /** Ende der letzten Abrechnung (nur wenn der Lauf daran anschliesst), sonst null. */
   previousEnd: Date | null;
@@ -101,8 +107,7 @@ export async function findPreviewBasis(
   const hasUsageLines = rec.anchorDay === null ? (await tx.recurringInvoiceLine.count({ where: { recurringInvoiceId: rec.id, billing: "USAGE" } })) > 0 : false;
   const anchorDay = effectiveAnchorDay(rec, hasUsageLines);
   if (rec.status !== "ACTIVE" || rec.billingTiming !== "ARREARS" || anchorDay !== null) return { previousEnd: null, anchorDay };
-  const last = await findLastBilled(tx, rec.orgId, rec.id);
-  return { previousEnd: last?.period?.end ?? last?.deliveryDate ?? null, anchorDay };
+  return { previousEnd: await findLastBilledEnd(tx, rec.orgId, rec.id), anchorDay };
 }
 
 /** Nur das Ende der letzten Abrechnung der Vorschau (siehe findPreviewBasis). */

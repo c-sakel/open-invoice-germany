@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { useRouter } from "next/navigation";
 import { finalizeAction } from "@/app/actions/invoices";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
-import { draftReducer, emptyDraft, toInvoicePayload, toDocumentPayload, toDeliveryNotePayload, validateDraft, shouldSkipQuickSave, type DraftState } from "@/lib/editor/draft";
+import { draftReducer, emptyDraft, toInvoicePayload, toDocumentPayload, toDeliveryNotePayload, validateDraft, shouldSkipQuickSave, mergeSavedDraft, draftFromInvoice, draftFromDocument, draftFromDeliveryNote, type DraftState, type InvoiceInitialLike, type DocumentInitialLike, type DeliveryNoteInitialLike } from "@/lib/editor/draft";
 import { computeDraftTotals } from "@/lib/editor/totals";
 import type { EditorMode } from "@/lib/editor/constants";
 import type { EffectivePrintOptions } from "@/lib/pdf/theme";
@@ -35,6 +35,7 @@ import { FootTextBlock } from "./blocks/FootTextBlock";
 import { PreviewSheet } from "./blocks/PreviewSheet";
 import { MoreOptions } from "./blocks/MoreOptions";
 import { AttachmentsBlock } from "./blocks/AttachmentsBlock";
+import { responseErrorText, type IssueLike } from "@/lib/forms/issue-text";
 import { EditorCurrencyContext } from "./currency-context";
 
 // M4 (Abschluss-Review): kein `export` mehr — kein Importer (die Seiten importieren nur
@@ -99,31 +100,11 @@ const DETAIL_BASE_PATH: Record<EditorMode, string> = {
   DELIVERY_NOTE: "/lieferscheine",
 };
 
-/** Rohe Zod-`issues` (nicht `.flatten()`), wie sie `/api/invoices`, `/api/documents` und
- *  `/api/delivery-notes` bei einem 400 zurueckgeben (`{ error, issues: e.issues }`). */
-interface SaveErrorIssue {
-  path: (string | number)[];
-  message: string;
-}
-
-/** I4 (Abschluss-Review): dieselbe Idee wie `PreviewSheet`s `flattenDetails` — Zod-Issues
- *  mit Feldbezug auflisten statt nur "Validierung fehlgeschlagen" ohne jeden Hinweis zu
- *  zeigen. Andere Response-Form als PreviewSheet (rohe `issues`, kein `.flatten()`), daher
- *  ein eigener kleiner Helfer statt Wiederverwendung von `flattenDetails`. */
-/** Lesbare Feldnamen fuer die Kartenfelder (statt Feldpfad wie "cardPanTruncated"). */
-const ISSUE_FIELD_LABELS: Record<string, string> = {
-  cardPanTruncated: "Letzte 4 Ziffern",
-  cardNetwork: "Kartennetz",
-  cardHolderName: "Karteninhaber",
-};
-
-function flattenIssues(issues: SaveErrorIssue[] | undefined): string[] {
-  if (!issues) return [];
-  return issues.map((i) => {
-    const label = i.path.length > 0 ? ISSUE_FIELD_LABELS[String(i.path[i.path.length - 1])] : undefined;
-    if (label) return `${label}: ${i.message}`;
-    return i.path.length > 0 ? `${i.path.join(".")}: ${i.message}` : i.message;
-  });
+/** Antwort der Speicher-Routen (`initial`, siehe src/lib/editor/initial.ts) als Entwurf. */
+function draftFromSaved(initial: unknown, draft: DraftState, taxRates: readonly number[]): DraftState {
+  if (draft.mode === "INVOICE") return draftFromInvoice(initial as InvoiceInitialLike, taxRates);
+  if (draft.mode === "DOCUMENT") return draftFromDocument(initial as DocumentInitialLike, taxRates);
+  return draftFromDeliveryNote(initial as DeliveryNoteInitialLike, taxRates, draft.taxScheme);
 }
 
 export function DocumentEditor({
@@ -323,16 +304,17 @@ export function DocumentEditor({
           : await fetch("/api/delivery-notes", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
       }
       if (!res.ok) {
-        const j = (await res.json().catch(() => ({}))) as { error?: string; issues?: SaveErrorIssue[] };
-        setError([j.error ?? "Speichern fehlgeschlagen.", ...flattenIssues(j.issues)].join("\n"));
+        const j = (await res.json().catch(() => ({}))) as { error?: string; issues?: IssueLike[] };
+        setError(responseErrorText(j, "Speichern fehlgeschlagen."));
         setSaving(false);
         return null;
       }
-      const id = isEdit ? draft.id! : ((await res.json()) as { id: string }).id;
+      const saved = (await res.json()) as { id: string; initial: unknown };
+      const id = saved.id;
       // `replace` statt `set` — `set` setzt IMMER dirty:true, und ein gerade gespeicherter
-      // Entwurf ist nicht "ungespeichert" (dasselbe Argument wie bei den
-      // Vorbelegungs-Effekten oben).
-      dispatch({ type: "replace", state: { ...draftRef.current, id, dirty: false } });
+      // Entwurf ist nicht "ungespeichert". Der gespeicherte Stand kommt vom Server (Kundenvorgaben,
+      // Vorlagentexte), Eingaben waehrend des Speicherns bleiben (`mergeSavedDraft`).
+      dispatch({ type: "replace", state: mergeSavedDraft(draft, draftRef.current, draftFromSaved(saved.initial, draft, taxRates)) });
       if (opts.navigate !== false) {
         router.push(`${DETAIL_BASE_PATH[mode]}/${id}`);
         router.refresh();

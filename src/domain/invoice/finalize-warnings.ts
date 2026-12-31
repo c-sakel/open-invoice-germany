@@ -15,6 +15,7 @@ import { checkVatId, VatCheckRateLimitError } from "@/domain/customer/vat-check"
 import { resolveSpecialMeans, DIRECT_DEBIT_CODE } from "@/lib/einvoice/payment-means";
 import { buildDirectDebitSnapshot } from "./direct-debit";
 import { issueDeadline, isIssueDeadlineMissed } from "./checks";
+import { effectiveDownpayments } from "./quote-billing";
 import { kuThreshold } from "@/domain/reporting/ku";
 import { KU_NOTICE } from "@/schemas/small-business";
 import { berlinCalendarDay, berlinYear } from "@/lib/berlin-time";
@@ -223,7 +224,7 @@ export async function collectFinalizeWarnings(
     const invoice = await dbInternal.invoice.findFirst({
       where: { id: invoiceId, orgId },
       select: {
-        id: true, status: true, taxScheme: true, currency: true, issueDate: true, deliveryDate: true, deliveryEnd: true, netTotalCents: true,
+        id: true, status: true, sourceId: true, taxScheme: true, currency: true, issueDate: true, deliveryDate: true, deliveryEnd: true, netTotalCents: true,
         ...MEANS_WARNING_SELECT,
       },
     });
@@ -240,6 +241,8 @@ export async function collectFinalizeWarnings(
 }
 
 interface CheckWarningInvoice {
+  type?: string;
+  sourceId?: string | null;
   taxScheme: string;
   currency: string;
   issueDate: Date | null;
@@ -267,7 +270,10 @@ export async function documentCheckWarnings(orgId: string, invoice: CheckWarning
   try {
     if (invoice.taxScheme === "KLEINUNTERNEHMER") {
       const ku = await kuThreshold(orgId, berlinYear(issueDate));
-      const ownNet = invoice.currency === "EUR" ? invoice.netTotalCents : 0;
+      // Die Abschlaege einer Schlussrechnung stehen schon im bisherigen Umsatz.
+      const downpayments = invoice.type === "FINAL" && invoice.sourceId ? await effectiveDownpayments(dbInternal, orgId, invoice.sourceId) : [];
+      const deductedNet = downpayments.flatMap((d) => d.rows).reduce((sum, r) => sum + r.netCents, 0);
+      const ownNet = invoice.currency === "EUR" ? invoice.netTotalCents - deductedNet : 0;
       if (ku.level === "EXCEEDED" || ku.current.totalInvoicedCents + ownNet > ku.currentLimitCents) {
         out.push({ code: "ku-grenze", message: finalizeWarningMessage("ku-grenze") });
       }

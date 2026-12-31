@@ -11,8 +11,9 @@ import { lineGrossCents } from "@/lib/pricing/line";
 import { skontoBaseCents as resolveSkontoBase } from "@/domain/invoice/amounts";
 import { skontoTerms, paymentTermsText, xrechnungSkontoNote } from "@/lib/pricing/skonto";
 import { resolvePayeeName } from "@/lib/payee-name";
+import { parsePaymentMethodSnapshot, payeeAccount } from "@/lib/payee-account";
 import { resolveBuyerEndpoint, resolveSellerEndpoint } from "./eas";
-import { taxBreakdownSchema, paymentMethodSnapshotSchema } from "@/schemas";
+import { taxBreakdownSchema } from "@/schemas";
 import type { BuyerSnapshot } from "@/schemas";
 import type { EmailDocType } from "@/schemas/email";
 import { docStrings, resolveDocLanguage, type DocLanguage } from "@/lib/i18n/doc";
@@ -85,7 +86,7 @@ export interface MapInput {
   roundingCents?: number;
   // Phase 5 — Abzugs-Snapshot je Abschlagsrechnung (bereits ueber alle Steuersaetze
   // aggregiert, siehe load.ts). Nur bei type FINAL gesetzt; NIE live nachgeladen.
-  deductions?: Array<{ number: string; issueDate: Date; netCents: number; taxCents: number; grossCents: number }>;
+  deductions?: Array<{ number: string; issueDate: Date; netCents: number; taxCents: number; grossCents: number; creditNumbers?: string[] }>;
   // Phase 5 — Quellbeleg (Angebot/Auftragsbestaetigung/Lieferschein) bei
   // type PARTIAL/DOWNPAYMENT/FINAL. NUR fuers PDF, geht NICHT ins XML.
   sourceNumber?: string | null;
@@ -200,6 +201,20 @@ function grossOfLine(l: { quantityMilli: number; unitNetPriceCents: number; unit
   return negative ? -gross : gross;
 }
 
+/** BG-27 einer Position: Betrag vor Rabatt, Rabattbetrag und (nur bei rein prozentualem Rabatt) der Satz. */
+export function lineDiscount(
+  l: Parameters<typeof grossOfLine>[0] & { lineNetCents: number; discountPermille?: number; discountCents?: number },
+): Pick<EInvoiceLine, "grossLineCents" | "discountCents" | "discountPermille"> {
+  const grossLineCents = grossOfLine(l);
+  return {
+    grossLineCents,
+    discountCents: grossLineCents - l.lineNetCents,
+    // MultiplierFactorNumeric nur bei REIN prozentualem Rabatt (kein zusaetzlicher
+    // Festbetrag) — sonst ist die Prozent/Betrag-Beziehung nicht mehr exakt.
+    discountPermille: !l.discountCents && l.discountPermille ? l.discountPermille : undefined,
+  };
+}
+
 const FX_SOURCES = new Set<string>(["BMF_MONTHLY", "ECB_DAILY", "MANUAL"]);
 
 /** BT-6/BT-111: nur Fremdwaehrungsbelege mit vollstaendigem Snapshot tragen EUR-Daten. */
@@ -277,12 +292,33 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
   const paidCents = isFinal ? (invoice.prepaidCents ?? 0) : invoice.paidAmountCents;
   const deductions: EInvoiceDeduction[] | undefined =
     isFinal && invoice.deductions?.length
-      ? invoice.deductions.map((d) => ({ number: d.number, issueDate: d.issueDate, netCents: d.netCents, taxCents: d.taxCents, grossCents: d.grossCents }))
+      ? invoice.deductions.map((d) => ({ number: d.number, issueDate: d.issueDate, netCents: d.netCents, taxCents: d.taxCents, grossCents: d.grossCents, creditNumbers: d.creditNumbers }))
       : undefined;
   // BG-3 (mehrfach) — je abgesetzter Abschlagsrechnung ein Vorgaenger-Eintrag.
   const precedingInvoices = deductions?.length
     ? deductions.map((d) => ({ number: d.number, issueDate: d.issueDate }))
     : undefined;
+
+  const pm = parsePaymentMethodSnapshot(invoice.paymentMethodSnapshotJson);
+  // Ein Konto fuer PDF, GiroCode und XML: das der Zahlungsmethode, sonst das der Firma.
+  const account = payeeAccount(org, pm);
+  // Platzhalter mit einem DB-freien Kontext aus den bereits aufgeloesten Snapshot-Werten aufloesen. Kopf- und
+  // Fusstext gehen NUR ins PDF, die Zahlungsbedingungen auch ins XML (BT-20).
+  const emailDocType: EmailDocType = invoice.type === "CREDIT_NOTE" ? "CREDIT_NOTE" : "INVOICE";
+  const textCtx = buildDocumentTextContext({
+    docType: emailDocType,
+    number: invoice.number,
+    issueDate: invoice.issueDate,
+    dueDate: invoice.dueDate,
+    totals: { netCents: invoice.netTotalCents, taxCents: invoice.taxTotalCents, grossCents: invoice.grossTotalCents },
+    currency: invoice.currency,
+    seller: org,
+    paymentAccount: account,
+    buyer: customer,
+    contact,
+    language: lang,
+  });
+  const paymentTerms = invoice.paymentTerms ? renderTemplate(invoice.paymentTerms, textCtx).text : invoice.paymentTerms;
 
   // Phase 4a — Skonto (BT-20): #SKONTO#-Syntax vor dem Menschentext, sofern Skonto-
   // Konditionen gesetzt sind. Ohne Skonto ist paymentTermsNote === paymentTerms
@@ -311,13 +347,13 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
   // den Skonto-Hinweis komplett entfallen, sobald `paymentTerms` gesetzt war).
   const skontoHumanText = skTerms.length > 0 ? paymentTermsText(skTerms, invoice.dueDate, lang, invoice.currency) : null;
   const paymentTermsHuman =
-    invoice.paymentTerms && skontoHumanText
-      ? `${invoice.paymentTerms}\n${skontoHumanText}`
-      : (invoice.paymentTerms ?? skontoHumanText);
+    paymentTerms && skontoHumanText
+      ? `${paymentTerms}\n${skontoHumanText}`
+      : (paymentTerms ?? skontoHumanText);
   // Storno-/Gutschriftbelege tragen (seit dem Storno-Fix) keine Zahlungsbedingungen des
   // Originals. EN 16931 BR-CO-25 verlangt bei positivem Zahlbetrag (BT-115, Gutschriften
-  // fuehren positive Betraege) Faelligkeit (BT-9) ODER Zahlungsbedingungen (BT-20) — die
-  // CII-Ausgabe kennt BT-9 fuer Gutschriften nicht. Nur XML (BT-20); das PDF zeigt weiterhin
+  // fuehren positive Betraege) Faelligkeit (BT-9) ODER Zahlungsbedingungen (BT-20); eine
+  // Gutschrift hat in der Regel keine Faelligkeit. Nur XML (BT-20); das PDF zeigt weiterhin
   // keinen Zahlungsbedingungstext.
   const creditFallbackNote =
     invoice.type === "CREDIT_NOTE" && !paymentTermsHuman ? CREDIT_FALLBACK_NOTE[lang] : null;
@@ -358,11 +394,9 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
     : NO_ACCOUNT_FALLBACK;
   let paymentMethodText: string | null = null;
   if (invoice.paymentMethodSnapshotJson) {
-    const pmParsed = paymentMethodSnapshotSchema.safeParse(tryParseJson(invoice.paymentMethodSnapshotJson));
-    if (pmParsed.success) {
-      const pm = pmParsed.data;
+    if (pm) {
       const code = pm.untdidCode || "58";
-      const iban = pm.bankIban ?? org.iban;
+      const { iban, bic } = account;
       const special = resolveSpecialMeans({
         code,
         invoiceType: invoice.type,
@@ -388,7 +422,7 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
         );
         paymentMeans = NO_ACCOUNT_FALLBACK;
       } else {
-        paymentMeans = { code, iban, bic: pm.bankBic ?? org.bic, accountName: payeeAccountName };
+        paymentMeans = { code, iban, bic, accountName: payeeAccountName };
       }
       paymentMethodText = pm.invoiceText;
     } else {
@@ -396,21 +430,6 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
     }
   }
 
-  // Kopf-/Fusstext: Platzhalter mit einem DB-freien Kontext aus den bereits aufgeloesten
-  // Snapshot-Werten aufloesen — Ruling: das Ergebnis geht NUR ins PDF, nie ins XML.
-  const emailDocType: EmailDocType = invoice.type === "CREDIT_NOTE" ? "CREDIT_NOTE" : "INVOICE";
-  const textCtx = buildDocumentTextContext({
-    docType: emailDocType,
-    number: invoice.number,
-    issueDate: invoice.issueDate,
-    dueDate: invoice.dueDate,
-    totals: { netCents: invoice.netTotalCents, taxCents: invoice.taxTotalCents, grossCents: invoice.grossTotalCents },
-    currency: invoice.currency,
-    seller: org,
-    buyer: customer,
-    contact,
-    language: lang,
-  });
   const headerText = invoice.headerText ? renderTemplate(invoice.headerText, textCtx).text : null;
   const footerText = invoice.footerText ? renderTemplate(invoice.footerText, textCtx).text : null;
 
@@ -450,7 +469,7 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
     // B2G: Leitweg-ID des Kunden als Buyer reference (BT-10), sonst explizit gesetzter Wert.
     buyerReference: invoice.buyerReference ?? customer.leitwegId,
     orderNumber: invoice.orderNumber ?? null,
-    paymentTerms: invoice.paymentTerms,
+    paymentTerms,
     paymentTermsNote,
     paymentTermsHuman,
     ...(payLinkUrl ? { payLinkUrl } : {}),
@@ -504,12 +523,6 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
       ...(customer.legalRegistrationId ? { legalRegistrationId: customer.legalRegistrationId } : {}),
     },
     lines: invoice.lines.map((l) => {
-      const grossLineCents = grossOfLine(l);
-      const discountCents = grossLineCents - l.lineNetCents;
-      // MultiplierFactorNumeric nur bei REIN prozentualem Rabatt (kein zusaetzlicher
-      // Festbetrag) — sonst ist die Prozent/Betrag-Beziehung nicht mehr exakt.
-      const discountPermille =
-        !l.discountCents && l.discountPermille ? l.discountPermille : undefined;
       return {
         id: l.id,
         description: l.description,
@@ -523,9 +536,7 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
         lineNetCents: l.lineNetCents,
         taxRate: l.taxRate,
         taxCategory: l.taxCategory,
-        grossLineCents,
-        discountCents,
-        discountPermille,
+        ...lineDiscount(l),
         lineType: toLineType(l.lineType),
         descriptionLong: l.descriptionLong ?? null,
         articleNumber: l.articleNumber ?? null,
@@ -538,10 +549,7 @@ export function buildEInvoiceData(invoice: MapInput): EInvoiceData {
     payableCents: bt115,
     paidCents,
     ...(roundingCents !== 0 ? { roundingCents } : {}),
-    iban: org.iban,
-    bic: org.bic,
-    bankName: org.bankName,
-    accountHolder: org.accountHolder,
+    ...account,
     documentAllowances,
     documentCharges,
     lineTotalCents,

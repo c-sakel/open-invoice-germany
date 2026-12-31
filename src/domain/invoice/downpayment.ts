@@ -7,26 +7,24 @@
  *
  * Ruling (Task-2-Facts, Koordinator): Abschlags- und Teilrechnungen werden nie auf
  * derselben Quelle gemischt (Fehler, sobald die jeweils andere Art bereits existiert).
- * Fuer die 100-%-Grenze zaehlen nur bereits FESTGESCHRIEBENE, nicht stornierte
- * Abschlaege — Entwuerfe werden erst beim eigenen Festschreiben erneut geprueft
- * (Race zwischen zwei gleichzeitig offenen Abschlags-Entwuerfen ist damit nicht
- * ausgeschlossen, wird aber beim Festschreiben des zweiten sichtbar, weil
- * `finalizeWithinTx` fuer FINAL-Rechnungen ohnehin die Summe der Abschlaege prueft —
- * fuer DOWNPAYMENT selbst gibt es keine analoge Nachpruefung, siehe Task-2-Report).
+ * Fuer die 100-%-Grenze zaehlen beim Anlegen alle nicht stornierten Abschlaege samt
+ * Entwuerfen, abzueglich ihrer Gutschriften; beim Festschreiben noch einmal die bereits
+ * festgeschriebenen (ein Entwurf kann von Hand erhoeht worden sein). Nach einer festgeschriebenen Schlussrechnung oder nach der
+ * Umwandlung der Quelle in eine Rechnung gibt es keinen Abschlag mehr (Anlage und Festschreiben).
  */
-import { lockRow } from "@/lib/db-lock";
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
-import { formatCents } from "@/lib/money";
-import { computeTaxBreakdown } from "@/lib/tax";
 import { resolveDocLanguage } from "@/lib/i18n/doc";
-import { splitByTaxRate, formatPermilleDE, type TaxRateSplit } from "@/lib/pricing/partial";
+import { splitByTaxRate, fitSplitsToRest, type BilledNets, type TaxRateSplit } from "@/lib/pricing/partial";
 import { PricingError } from "@/lib/pricing/errors";
 import type { RateBucket } from "@/lib/pricing/allocate";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { appendChangeLog } from "@/domain/audit";
-import { linkDocuments, listRelations } from "@/domain/relations";
+import { linkDocuments } from "@/domain/relations";
 import { createDraftInvoiceWithinTx } from "@/domain/invoice/create";
+import { assertChainNotOverbilled, lockQuoteChains } from "@/domain/invoice/chain-billing";
+import { shareLabel } from "@/domain/invoice/share-label";
+import { activeQuoteInvoices, downpaymentExcess, effectiveDownpayments, finalizedFinal, invoiceLabel, quoteTotals } from "@/domain/invoice/quote-billing";
 import { setQuoteStatusWithinTx } from "@/domain/document/status";
 import { NotFoundError } from "@/domain/errors";
 import { ratesOfLines } from "@/domain/settings/tax-rates";
@@ -41,7 +39,6 @@ export class DownpaymentInvoiceError extends Error {
 
 const QUOTE_KINDS_ALLOWED = new Set(["ANGEBOT", "AUFTRAGSBESTAETIGUNG"]);
 const QUOTE_STATUS_ALLOWED = new Set(["DRAFT", "SENT", "ACCEPTED"]);
-const FINALIZED_STATUSES = new Set(["FINALIZED", "SENT", "PARTIALLY_PAID", "PAID"]);
 
 export interface CreateDownpaymentInvoiceOptions {
   actor?: string;
@@ -55,7 +52,7 @@ export async function createDownpaymentInvoice(orgId: string, rawInput: unknown,
 
   return withChangeLogRetry(() => dbInternal.$transaction(async (tx: Prisma.TransactionClient) => {
     // Zeilensperre (17b) schliesst das Fenster unter Postgres (SQLite: No-op).
-    await lockRow(tx, "Quote", input.sourceId, orgId);
+    await lockQuoteChains(tx, orgId, [input.sourceId]);
     const quote = await tx.quote.findFirst({ where: { id: input.sourceId, orgId }, include: { lines: { orderBy: { position: "asc" } } } });
     if (!quote) throw new NotFoundError(`Angebot/Auftragsbestaetigung ${input.sourceId} nicht gefunden.`);
     if (!QUOTE_KINDS_ALLOWED.has(quote.kind)) {
@@ -65,13 +62,18 @@ export async function createDownpaymentInvoice(orgId: string, rawInput: unknown,
       throw new DownpaymentInvoiceError(`Angebot/Auftragsbestaetigung im Status "${quote.status}" kann nicht angezahlt werden.`);
     }
 
-    // Kein Mischen von Teil- und Abschlagsrechnungen auf derselben Quelle (Ruling).
-    // B13 (Fix-Welle): tx statt dbInternal — die Mischverbots-/100-%-Guards lesen
-    // damit innerhalb derselben Transaktion, in der auch geschrieben wird.
-    const relations = await listRelations(orgId, "QUOTE", input.sourceId, tx);
-    const hasPartial = relations.some((r) => r.fromType === "INVOICE" && r.toType === "QUOTE" && r.toId === input.sourceId && r.relationType === "PARTIAL_OF");
-    if (hasPartial) {
+    // Kein Mischen von Teil- und Abschlagsrechnungen auf derselben Quelle (Ruling); stornierte zaehlen nicht.
+    // Gelesen wird ueber tx, also auf dem Stand, auf dem auch geschrieben wird.
+    const linked = await activeQuoteInvoices(tx, orgId, input.sourceId);
+    if (linked.partials.length > 0) {
       throw new DownpaymentInvoiceError("Auf dieser Quelle bestehen bereits Teilrechnungen — Teil- und Abschlagsrechnungen koennen nicht gemischt werden.");
+    }
+    if (linked.converted.length > 0) {
+      throw new DownpaymentInvoiceError(`${quote.number} ist bereits mit der Rechnung ${invoiceLabel(linked.converted[0])} voll berechnet — kein Abschlag mehr moeglich.`);
+    }
+    const final = finalizedFinal(linked);
+    if (final) {
+      throw new DownpaymentInvoiceError(`Fuer ${quote.number} besteht bereits die Schlussrechnung ${invoiceLabel(final)} — kein Abschlag mehr moeglich.`);
     }
 
     // Fix-Runde 2 (Ruling Koordinator): Anteilsbasis ist die Gesamtleistung NACH
@@ -79,16 +81,7 @@ export async function createDownpaymentInvoice(orgId: string, rawInput: unknown,
     // wuerde z. B. eine 30 %-Abschlagsrechnung bei einer Quelle mit Beleg-Rabatt einen
     // zu hohen Betrag ausweisen (die 100-%-Grenze verglich ohnehin bereits
     // quote.grossTotalCents, war also inkonsistent zur Bucket-Basis).
-    const itemLines = quote.lines.filter((l) => l.lineType === "ITEM");
-    const adjustedTotals = computeTaxBreakdown(
-      itemLines.map((l) => ({ lineNetCents: l.lineNetCents, taxRate: l.taxRate, taxCategory: l.taxCategory })),
-      {
-        discountPermille: quote.documentDiscountPermille,
-        discountCents: quote.documentDiscountCents,
-        chargePermille: quote.documentChargePermille,
-        chargeCents: quote.documentChargeCents,
-      },
-    );
+    const adjustedTotals = quoteTotals(quote);
     if (adjustedTotals.breakdown.length === 0) throw new DownpaymentInvoiceError("Die Quelle enthaelt keine abrechenbaren Positionen.");
     const buckets: RateBucket[] = adjustedTotals.breakdown.map((b) => ({
       key: `${b.taxCategory}:${b.taxRate}`,
@@ -97,43 +90,40 @@ export async function createDownpaymentInvoice(orgId: string, rawInput: unknown,
       netCents: b.netCents,
     }));
 
+    // Alle nicht stornierten Abschlaege zaehlen fuer die 100-%-Grenze, auch Entwuerfe, mit dem Betrag, der nach
+    // ihren Gutschriften noch gilt.
+    const existing = await effectiveDownpayments(tx, orgId, input.sourceId, { includeDrafts: true });
+    const existingRows = existing.flatMap((d) => d.rows);
+    const netByKey = new Map<string, number>();
+    for (const r of existingRows) {
+      const key = `${r.taxCategory}:${r.taxRate}`;
+      netByKey.set(key, (netByKey.get(key) ?? 0) + r.netCents);
+    }
+    const billed: BilledNets = { netByKey, count: existing.length };
+    // Prozentanteile zusammen 100 %: der letzte Abschlag ist der Rest je Steuersatz (keine Rundungscent).
+    const closing =
+      input.mode === "PERCENT" &&
+      existing.every((d) => d.partialPermille !== null) &&
+      existing.reduce((s, d) => s + (d.partialPermille ?? 0), input.permille!) === 1000;
+
     const share = input.mode === "PERCENT" ? { permille: input.permille! } : { amountCents: input.amountCents!, isGross: input.amountIsGross };
     let splits: TaxRateSplit[];
     try {
-      splits = splitByTaxRate(buckets, share);
+      splits = fitSplitsToRest(buckets, splitByTaxRate(buckets, share), share, billed, closing);
     } catch (e) {
       if (e instanceof PricingError) throw new DownpaymentInvoiceError(e.message);
       throw e;
     }
 
-    const newGrossCents = splits.reduce((s, sp) => s + sp.grossCents, 0);
+    const excess = downpaymentExcess(adjustedTotals, [...existingRows, ...splits], existing.length + 1);
+    if (excess) throw new DownpaymentInvoiceError(excess);
 
-    // Nur festgeschriebene, nicht stornierte Abschlaege zaehlen fuer die 100-%-Grenze
-    // (Ruling Task-2-Facts) — Entwuerfe werden erst beim Festschreiben erneut geprueft.
-    const downpaymentIds = relations
-      .filter((r) => r.fromType === "INVOICE" && r.toType === "QUOTE" && r.toId === input.sourceId && r.relationType === "DOWNPAYMENT_OF")
-      .map((r) => r.fromId);
-    const existingFinalized = downpaymentIds.length
-      ? await tx.invoice.findMany({ where: { id: { in: downpaymentIds }, orgId, status: { in: [...FINALIZED_STATUSES] } }, select: { grossTotalCents: true } })
-      : [];
-    const existingGrossCents = existingFinalized.reduce((s, i) => s + i.grossTotalCents, 0);
-
-    // B14 (Fix-Welle): dieselbe Basis wie die Bucket-Aufteilung selbst
-    // (`adjustedTotals.grossTotalCents`, oben) statt der separat gelesenen
-    // `quote.grossTotalCents`-Spalte — beide sollten im Normalfall identisch sein, aber
-    // `partial.ts` wurde in Fix-Runde 2 bewusst auf die berechnete Basis umgestellt, um
-    // genau diese Inkonsistenzquelle auszuschliessen (Ruling Koordinator: Konsistenz).
-    const sourceGrossCents = adjustedTotals.grossTotalCents;
-    if (existingGrossCents + newGrossCents > sourceGrossCents) {
-      throw new DownpaymentInvoiceError(
-        `Die Summe der Abschlaege (${existingGrossCents + newGrossCents} Cent) wuerde die Gesamtleistung (${sourceGrossCents} Cent) uebersteigen.`,
-      );
-    }
-
-    const label =
-      input.mode === "PERCENT"
-        ? `Abschlag ${formatPermilleDE(input.permille!)} % auf ${quote.number}`
-        : `Abschlag ${formatCents(input.amountCents!)} ${input.amountIsGross ? "brutto" : "netto"} auf ${quote.number}`;
+    const label = shareLabel(
+      "DOWNPAYMENT",
+      input.mode === "PERCENT" ? { permille: input.permille! } : { amountCents: input.amountCents!, isGross: input.amountIsGross, currency: quote.currency },
+      quote.number ?? "",
+      resolveDocLanguage(quote.language),
+    );
 
     const lines = splits.filter((s) => s.netCents > 0 || s.taxCents > 0);
     if (lines.length === 0) throw new DownpaymentInvoiceError("Der berechnete Abschlag ergibt keine abrechenbare Position (Betrag 0).");
@@ -195,6 +185,7 @@ export async function createDownpaymentInvoice(orgId: string, rawInput: unknown,
     });
 
     await linkDocuments(tx, { orgId, fromType: "INVOICE", fromId: invoice.id, toType: "QUOTE", toId: input.sourceId, relationType: "DOWNPAYMENT_OF" });
+    await assertChainNotOverbilled(tx, orgId, [input.sourceId], invoice.id, (m) => new DownpaymentInvoiceError(m));
 
     if (quote.status === "DRAFT" || quote.status === "SENT") {
       await setQuoteStatusWithinTx(tx, orgId, input.sourceId, "ACCEPTED", { actor, now });

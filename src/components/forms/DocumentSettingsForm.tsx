@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { saveDocumentSettingsAction } from "@/app/actions/document-settings";
 import type { ActionResult } from "@/app/actions/result";
+import { ActionForm } from "./ActionForm";
 import { SelectField, TextField, CheckboxField, SubmitButton, ErrorBanner } from "./fields";
 import { TaxRatesField } from "@/components/settings/TaxRatesField";
 import type { DocumentSettingsInput } from "@/schemas";
@@ -22,7 +23,7 @@ export function DocumentSettingsForm({ settings, paymentMethods = [] }: { settin
   const [ossMode, setOssMode] = useState(settings.ossCountMode);
 
   return (
-    <form action={action} className="space-y-6">
+    <ActionForm action={action} state={state} className="space-y-6">
       <ErrorBanner message={state.error} />
       {state.ok && <p className="text-sm text-ledger">Einstellungen gespeichert.</p>}
 
@@ -98,7 +99,7 @@ export function DocumentSettingsForm({ settings, paymentMethods = [] }: { settin
           />
         )}
         <CheckboxField
-          label="Rechnung nach dem Versand automatisch festschreiben"
+          label="Rechnungsentwurf beim Versand automatisch festschreiben"
           name="autoFinalizeOnSend"
           defaultChecked={settings.autoFinalizeOnSend}
         />
@@ -219,6 +220,6 @@ export function DocumentSettingsForm({ settings, paymentMethods = [] }: { settin
       </section>
 
       <SubmitButton>Einstellungen speichern</SubmitButton>
-    </form>
+    </ActionForm>
   );
 }

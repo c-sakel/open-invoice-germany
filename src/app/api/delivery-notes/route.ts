@@ -8,6 +8,8 @@ import { getActiveOrg } from "@/lib/org";
 import { AuthRequiredError, authRequiredResponse, requireSessionActor } from "@/lib/auth/require-session";
 import { parseListQuery } from "@/lib/list-query";
 import { describeError } from "@/lib/safe-error";
+import { deliveryNoteInitial } from "@/lib/editor/initial";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 
@@ -35,12 +37,12 @@ export async function POST(req: Request) {
     const actor = await requireSessionActor();
     const input = createDeliveryNoteSchema.parse(await req.json());
     const note = await createDeliveryNote(org.id, input, { actor });
-    return NextResponse.json({ id: note.id, number: note.number, status: note.status }, { status: 201 });
+    return NextResponse.json({ id: note.id, number: note.number, status: note.status, initial: deliveryNoteInitial(note) }, { status: 201 });
   } catch (e) {
     if (e instanceof AuthRequiredError) return authRequiredResponse();
     if (e instanceof SyntaxError) return NextResponse.json({ error: "Ungültiges JSON im Request-Body." }, { status: 400 });
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     if (e instanceof DeliveryNoteValidationError) {
       return NextResponse.json({ error: e.message }, { status: 400 });

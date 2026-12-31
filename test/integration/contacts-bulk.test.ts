@@ -237,6 +237,18 @@ describe("MCP create_contacts", () => {
     expect(await dbInternal.customer.count({ where: { orgId, id: { in: ids } } })).toBe(2);
   });
 
+  it("defaultPaymentMethod (Name/Code) wird aufgeloest, Unbekanntes lehnt alles ab", async () => {
+    const method = await dbInternal.paymentMethod.create({ data: { orgId, code: "BULKPAY", name: "Bulk Zahlart", untdidCode: "58" } });
+    const ok = await callTool("create_contacts", { contacts: [base(51, { defaultPaymentMethod: "bulk zahlart" }), base(52, { defaultPaymentMethod: "BULKPAY" })] });
+    expect(ok.isError).toBeFalsy();
+    expect(await dbInternal.customer.count({ where: { orgId, defaultPaymentMethodId: method.id } })).toBe(2);
+    const before = await count();
+    const bad = await callTool("create_contacts", { contacts: [base(53), base(54, { defaultPaymentMethod: "Gibt es nicht" })] });
+    expect(bad.isError).toBe(true);
+    expect(bad.content[0]!.text).toContain("Eintrag 1, defaultPaymentMethod: Keine Zahlungsmethode");
+    expect(await count()).toBe(before);
+  });
+
   it("fehlerhaft -> isError mit Index, Feld, Meldung und gleicher Fehlerzahl wie REST", async () => {
     const payload = [base(41, { email: "kein-at" }), base(42), base(43, { email: "auch-kein-at" })];
     const res = await callTool("create_contacts", { contacts: payload });

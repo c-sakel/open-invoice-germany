@@ -53,15 +53,15 @@ export class RecurringTimingChangeError extends RecurringError {
 }
 
 /**
- * Fortsetzen eines pausierten Abos mit Rueckstand (naechster Stichtag liegt vor heute) ohne Auswahl:
+ * Fortsetzen eines pausierten (oder Reaktivieren eines beendeten) Abos mit Rueckstand (naechster Stichtag liegt vor heute) ohne Auswahl:
  * der Aufrufer muss `missedPeriods` (SKIP = ueberspringen, BILL = nachtraeglich abrechnen) angeben (REST/UI 409).
  */
 export class RecurringMissedPeriodsError extends RecurringError {
   readonly code = "MISSED_PERIODS_REQUIRED" as const;
   readonly missedCount: number;
-  constructor(missedCount: number) {
+  constructor(missedCount: number, state: "pausiert" | "beendet" = "pausiert") {
     super(
-      `Das Abo ist pausiert und hat ${missedCount} versäumte Zeiträume. Zum Fortsetzen missedPeriods angeben: SKIP (überspringen) oder BILL (nachträglich abrechnen).`,
+      `Das Abo ist ${state} und hat ${missedCount} versäumte Zeiträume. Zum Fortsetzen missedPeriods angeben: SKIP (überspringen) oder BILL (nachträglich abrechnen).`,
     );
     this.name = "RecurringMissedPeriodsError";
     this.missedCount = missedCount;

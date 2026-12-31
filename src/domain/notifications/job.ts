@@ -27,8 +27,10 @@ import { withHtmlPart } from "@/domain/email/html-part";
 import { checkOssNotifications } from "@/domain/reporting/oss-notify";
 import { checkBaseRateNotifications } from "@/domain/dunning/base-rate-notify";
 import { checkKuNotifications } from "@/domain/reporting/ku-notify";
+import { pendingSupplements } from "@/domain/accounting/datev/run";
 import { datevStatus } from "@/domain/export/datev/late";
-import { berlinDateKey } from "@/lib/berlin-time";
+import { berlinDateKey, berlinDayStart } from "@/lib/berlin-time";
+import { calendarDay } from "@/lib/date-only";
 import { countMissingReceipts } from "@/domain/accounting/bank/receipts";
 import { RECEIPT_MISSING_NOTIFY_DAYS } from "@/domain/accounting/constants";
 import { checkReportDueNotifications } from "@/domain/accounting/report/vat/due-notify";
@@ -36,10 +38,6 @@ import { checkReportDueNotifications } from "@/domain/accounting/report/vat/due-
 const DUNNABLE_STATUSES = new Set(["FINALIZED", "SENT", "PARTIALLY_PAID"]);
 const QUOTE_EXPIRING_WINDOW_DAYS = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-function utcDateOnly(d: Date): number {
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-}
 
 export interface RunNotificationsJobOptions {
   provider?: MailProvider;
@@ -66,11 +64,11 @@ async function processDueAndOverdue(orgId: string, now: Date, enabled: Set<Notif
     select: { id: true, number: true, dueDate: true, grossTotalCents: true, paidAmountCents: true, payableCents: true },
   });
 
-  const today = utcDateOnly(now);
+  const today = calendarDay(now);
   for (const inv of candidates) {
     if (!inv.dueDate) continue;
     if (openAmountCents(inv) <= 0) continue;
-    const due = utcDateOnly(inv.dueDate);
+    const due = calendarDay(inv.dueDate);
 
     if (enabled.has("INVOICE_DUE_TODAY") && due === today) {
       const res = await createNotification({
@@ -158,7 +156,7 @@ async function processQuoteExpiring(orgId: string, now: Date, enabled: Set<Notif
 
   const windowEnd = new Date(now.getTime() + QUOTE_EXPIRING_WINDOW_DAYS * DAY_MS);
   const candidates = await dbInternal.quote.findMany({
-    where: { orgId, status: { in: ["DRAFT", "SENT"] }, validUntil: { not: null, gte: now, lte: windowEnd } },
+    where: { orgId, status: { in: ["DRAFT", "SENT"] }, validUntil: { not: null, gte: berlinDayStart(now), lte: windowEnd } },
     select: { id: true, number: true, validUntil: true },
   });
 
@@ -189,23 +187,31 @@ async function processKuThreshold(orgId: string, now: Date, enabled: Set<Notific
   if (created > 0) byType.KU_THRESHOLD = (byType.KU_THRESHOLD ?? 0) + created;
 }
 
-/** Nachtraege in bereits exportierten DATEV-Monaten: eine Meldung je Berliner Tag, solange welche offen sind. */
+/** Nachtraege in bereits exportierten DATEV-Monaten: je Weg zur Kanzlei eine Meldung je Berliner Tag, solange welche offen sind. */
 export async function processDatevLateItems(orgId: string, now: Date, enabled: Set<NotificationType>, byType: Record<string, number>): Promise<void> {
   if (!enabled.has("DATEV_LATE_ITEMS")) return;
   const status = await datevStatus(orgId, now);
-  const total = status.pendingLate.reduce((s, p) => s + p.count, 0);
-  if (total === 0) return;
-  const res = await createNotification({
-    orgId,
-    type: "DATEV_LATE_ITEMS",
-    title: `${total} Buchungen in bereits exportierten Monaten (${status.pendingLate.map((p) => p.month).join(", ")}) — Nachtrag exportieren`,
-    link: "/einstellungen/datev",
-    entityType: "DATEV",
-    entityId: orgId,
-    dedupeKey: `datev:late:${berlinDateKey(now)}`,
-    at: now,
-  });
-  if (res) bump(byType, "DATEV_LATE_ITEMS");
+  // Mit Buchhaltung: Nachbuchungen in Monate, die schon mit einem Stapel aus dem Journal übergeben sind; der bisherige Export
+  // meldet daneben nur noch Vorgaenge vor dem Buchfuehrungsbeginn.
+  const sources = [
+    { late: status.pendingLate, link: "/einstellungen/datev", key: status.replacedByJournal ? "late-vor-beginn" : "late" },
+    ...(status.replacedByJournal ? [{ late: await pendingSupplements(orgId), link: "/buchhaltung/datev", key: "late" }] : []),
+  ];
+  for (const { late, link, key } of sources) {
+    const total = late.reduce((s, p) => s + p.count, 0);
+    if (total === 0) continue;
+    const res = await createNotification({
+      orgId,
+      type: "DATEV_LATE_ITEMS",
+      title: `${total} Buchungen in bereits exportierten Monaten (${late.map((p) => p.month).join(", ")}) — Nachtrag exportieren`,
+      link,
+      entityType: "DATEV",
+      entityId: orgId,
+      dedupeKey: `datev:${key}:${berlinDateKey(now)}`,
+      at: now,
+    });
+    if (res) bump(byType, "DATEV_LATE_ITEMS");
+  }
 }
 
 /**

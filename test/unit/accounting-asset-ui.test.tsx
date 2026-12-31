@@ -125,6 +125,7 @@ const preview: DepreciationPreview = {
   count: 1,
   totalCents: 33_333,
   candidates: [],
+  credits: [],
   blockers: ["PRIOR_YEAR_MISSING"],
   previewHash: "a".repeat(64),
   items: [

@@ -47,6 +47,8 @@ export interface BankCategoryEntryInput {
   /** Geldkonto des Bankkontos (Kontonummer). */
   moneyAccount: number;
   accounts: readonly ManualAccount[];
+  /** Kleinunternehmer (§ 19 UStG): nie Vorsteuerabzug. */
+  smallBusiness?: boolean;
   /** Mitgeführt für Aufrufer und Prüfung; ohne Einfluss auf die Zeilen (Einnahme ist sofort fällig). */
   taxation: Taxation;
   assignmentId: string;
@@ -64,9 +66,9 @@ function requireId(id: string): string {
 }
 
 /** Kann die Kategorie für diese Richtung gebucht werden? (Regeln, Vorabprüfung ohne Zeilen.) */
-export function bankCategoryUsable(category: ManualCategory | undefined, accounts: readonly ManualAccount[], direction: BankDirection, taxCode?: string | null): boolean {
+export function bankCategoryUsable(category: ManualCategory | undefined, accounts: readonly ManualAccount[], direction: BankDirection, taxCode?: string | null, smallBusiness = false): boolean {
   try {
-    assertCategoryUsableForFlow(category, accounts, flowOfDirection(direction), taxCode);
+    assertCategoryUsableForFlow(category, accounts, flowOfDirection(direction), taxCode, smallBusiness);
     return true;
   } catch (e) {
     if (e instanceof AccountingError) return false;
@@ -82,7 +84,7 @@ export function planBankCategoryEntry(input: BankCategoryEntryInput): JournalEnt
   const lines = planCategoryLines(
     { category: input.category, flow, grossCents: input.amountCents, moneyAccountNumber: input.moneyAccount, taxCode: input.taxCode },
     input.accounts,
-    { flowMismatchCode: "BANK_DIRECTION_MISMATCH", bankRules: true },
+    { flowMismatchCode: "BANK_DIRECTION_MISMATCH", bankRules: true, smallBusiness: input.smallBusiness === true },
   );
   return { origin: "BANK", originId: requireId(input.assignmentId), documentDate: day, bookingDate: day, text: journalText(input.text), lines };
 }

@@ -88,6 +88,8 @@ describe("Importergebnis", () => {
     entryCount: 9,
     importedCount: 5,
     duplicateCount: 2,
+    doubtfulCount: 0,
+    doubtful: [],
     skippedCount: 2,
     skippedReasons: { OUTGOING: 1, NOT_BOOKED: 1 },
     returnCount: 1,
@@ -107,6 +109,16 @@ describe("Importergebnis", () => {
     expect(html).toContain("Rückbuchung – prüfen");
     expect(html).toContain("1 × Belastungen");
     expect(html).toContain("1 × nicht gebuchte Umsätze");
+  });
+
+  it("nennt zweifelhafte Umsätze mit Tag, Betrag, Empfänger und was damit geschah", () => {
+    const row = { bookingDate: "2457-03-02", amountCents: 2000, currency: "EUR", direction: "DBIT" as const, counterpartyName: "Müller", knownCounterpartyName: "Mueller", imported: false };
+    const html = renderToStaticMarkup(<BankImportResult result={{ ...base, doubtfulCount: 3, doubtful: [row, { ...row, counterpartyName: null, imported: true }] }} />);
+    expect(html).toContain("02.03.2457");
+    expect(html).toContain(formatCents(-2000, "EUR"));
+    expect(html).toContain("Müller (vorhanden: Mueller): übersprungen, gilt als bereits bekannt");
+    expect(html).toContain("ohne Gegenpartei (vorhanden: Mueller): übernommen, mögliche Dublette");
+    expect(html).toContain("und 1 weitere");
   });
 
   it("weist auf eine bereits importierte Datei hin", () => {
@@ -258,6 +270,8 @@ describe("Nachlese und Saldenwarnung", () => {
     accountIban: "DE89 **** 3000",
     importedCount: 1,
     duplicateCount: 0,
+    doubtfulCount: 0,
+    doubtful: [],
     skippedCount: 0,
     skippedReasons: {},
     returnCount: 0,

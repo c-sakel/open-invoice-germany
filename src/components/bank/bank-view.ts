@@ -69,6 +69,15 @@ export interface RuleSuggestionView {
   autoBook: boolean;
 }
 
+/** Vorschlag aus frueheren Zuordnungen derselben Gegenkonto-IBAN (ohne passende Regel). */
+export interface LearnedBankSuggestionView {
+  categoryKey: string;
+  categoryName: string;
+  categoryDirection: string;
+  taxCode: string | null;
+  reason: string;
+}
+
 export interface BankRowView {
   id: string;
   bookingDate: string;
@@ -96,6 +105,7 @@ export interface BankRowView {
   /** Nur bei eingeschalteter Buchhaltung. */
   debitSuggestions?: DebitSuggestionView[];
   ruleSuggestion?: RuleSuggestionView | null;
+  learnedSuggestion?: LearnedBankSuggestionView | null;
   assignments?: BankAssignmentView[];
 }
 
@@ -163,6 +173,9 @@ export const IMPORT_WARNING_LABELS: Record<string, string> = {
   NOTHING_NEW: "Die Datei enthält keine neuen Umsätze.",
   NON_EUR: "Die Datei enthält Umsätze in Fremdwährung. Sie werden nur mit Rechnungen in derselben Währung zugeordnet.",
   RETURNS: "Die Datei enthält Rückbuchungen. Sie werden als „Rückbuchung – prüfen“ geführt und nie als Zahlung gebucht.",
+  BATCH_MERGED: "Mindestens eine Sammelbuchung wurde als ein Umsatz mit dem gebuchten Betrag übernommen, weil ihre Einzelposten zusammen einen anderen Betrag ergeben (z. B. Entgelt, fremde Währung oder fehlende Vorzeichen). Die Verwendungszwecke stehen gemeinsam an diesem Umsatz (gekürzt auf 500 Zeichen).",
+  DOUBTFUL_SKIPPED: "Umsätze mit gleichem Tag, Betrag und Zweck wie ein vorhandener wurden als bereits bekannt übersprungen, obwohl die Gegenpartei keine sichere Aussage zulässt. Bitte die Liste unten prüfen.",
+  DOUBTFUL_IMPORTED: "Neue Umsätze ähneln einem vorhandenen (mögliche Dublette). Bitte die Liste unten prüfen.",
   BALANCE_OUT_OF_RANGE: "Die Datei enthält Kontosalden außerhalb des zulässigen Bereichs. Diese Salden wurden verworfen und fehlen im Saldo-Abgleich.",
 };
 
@@ -217,6 +230,11 @@ export function categoryDirectionsFor(kind: AssignLineKind): readonly string[] {
   if (kind === "TAX") return ["TAX"];
   if (kind === "TRANSFER") return ["TRANSFER"];
   return [];
+}
+
+/** Zeilenart zur Richtung einer Kategorie (Umkehrung von `categoryDirectionsFor`). */
+export function assignKindForDirection(direction: string): AssignLineKind {
+  return ASSIGN_LINE_KINDS.find((k) => categoryDirectionsFor(k).includes(direction)) ?? "CATEGORY";
 }
 
 /** Zeilen, die fuer einen Umsatz in Frage kommen (Rueckgabe eigener Zahlung: nur Umbuchung/Kategorie der Art Umbuchung). */

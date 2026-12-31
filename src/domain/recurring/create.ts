@@ -17,7 +17,7 @@ import { RecurringError } from "@/domain/recurring/errors";
 export { RecurringError };
 
 export async function createRecurring(orgId: string, input: CreateRecurringInput) {
-  const customer = await dbInternal.customer.findFirst({ where: { id: input.customerId, orgId }, select: { id: true, defaultCurrency: true, language: true, isArchived: true } });
+  const customer = await dbInternal.customer.findFirst({ where: { id: input.customerId, orgId }, select: { id: true, defaultCurrency: true, defaultPaymentTermsDays: true, defaultPaymentMethodId: true, language: true, isArchived: true } });
   if (!customer) throw new RecurringError("Kunde nicht gefunden.");
   if (customer.isArchived) throw new RecurringError("Archivierte Kunden koennen keinem neuen Abo zugeordnet werden.");
   if (input.collectiveBilling === true && (input.invoiceHeading === undefined || input.invoiceHeading.trim() === "")) {
@@ -56,6 +56,12 @@ export async function createRecurring(orgId: string, input: CreateRecurringInput
   const ossCategories = await resolveLineOssCategories(dbInternal, orgId, input.lines);
   const lines = toRecurringLineRows(input.lines, ossCategories);
 
+  // Zahlungsziel wie bei der Rechnung (invoice/create.ts): Eingabe > Kunde > Zahlungsmethode > Einstellung > 14.
+  const methodId = customer.defaultPaymentMethodId ?? docSettings.defaultPaymentMethodId;
+  const method = methodId ? await dbInternal.paymentMethod.findFirst({ where: { id: methodId, orgId }, select: { paymentTermsDays: true } }) : null;
+  const paymentTermsDays =
+    input.paymentTermsDays ?? customer.defaultPaymentTermsDays ?? method?.paymentTermsDays ?? docSettings.invoiceDueDays ?? 14;
+
   return dbInternal.recurringInvoice.create({
     data: {
       orgId,
@@ -74,7 +80,7 @@ export async function createRecurring(orgId: string, input: CreateRecurringInput
       taxScheme: input.taxScheme,
       // Kette wie Rechnung/Beleg: Eingabe > Kundenvorgabe > DocumentSettings.defaultCurrency > EUR.
       currency: input.currency ?? customer.defaultCurrency ?? docSettings.defaultCurrency ?? "EUR",
-      paymentTermsDays: input.paymentTermsDays,
+      paymentTermsDays,
       autoFinalize,
       autoSend,
       emailTemplateId: input.emailTemplateId ?? null,

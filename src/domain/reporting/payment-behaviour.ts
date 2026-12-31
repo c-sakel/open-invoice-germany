@@ -1,7 +1,7 @@
 /**
  * Zahlungsverhalten fuer Auswertungen/Grafiken (Phase 12e, Task 3, §54). Rein lesend,
  * org-scoped (optional zusaetzlich auf einen Kunden eingeschraenkt), reine Funktion ueber
- * select-reduzierte Zeilen. Tagesgrenzen tagesgenau in UTC (utcDateOnly, siehe
+ * select-reduzierte Zeilen. Tagesgrenzen nach Berliner Kalender (calendarDay, siehe
  * src/lib/date-only.ts) — einheitlich mit invoice/status.ts, dashboard/summary.ts.
  *
  * Ruling (kein Doppelbau, §1.4): liefert bewusst KEIN `openCents` — den kennt
@@ -9,7 +9,7 @@
  * bereits. Die Kundenseite bezieht den offenen Betrag weiterhin aus `customerOverview`.
  */
 import { dbInternal } from "@/lib/db";
-import { utcDateOnly } from "@/lib/date-only";
+import { calendarDay } from "@/lib/date-only";
 import { roundHalfUp } from "@/lib/money";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -47,11 +47,11 @@ export async function paymentBehaviour(orgId: string, opts: { customerId?: strin
     if (!settledAt) continue; // keine Zahlungszeile -> kein Zahlungszeitpunkt, wird uebersprungen
 
     paidCount += 1;
-    sumDays += (utcDateOnly(settledAt) - utcDateOnly(inv.issueDate)) / DAY_MS;
+    sumDays += (calendarDay(settledAt) - calendarDay(inv.issueDate)) / DAY_MS;
 
     if (inv.dueDate) {
       withDueDate += 1;
-      if (utcDateOnly(settledAt) <= utcDateOnly(inv.dueDate)) onTimeCount += 1;
+      if (calendarDay(settledAt) <= calendarDay(inv.dueDate)) onTimeCount += 1;
     }
   }
 

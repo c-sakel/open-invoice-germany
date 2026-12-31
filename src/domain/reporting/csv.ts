@@ -33,12 +33,13 @@ export function reportToCsv(result: ReportResult): string {
           col("Kunden-ID", "text", (r) => r.customerId),
           col("Netto", "cents", (r) => r.netCents),
           col("Rechnungen", "int", (r) => r.invoiceCount),
+          col("Währung", "text", (r) => r.currency),
         ],
         result.rows,
       );
     case "status":
       return csvTable<Rows<"status">>(
-        [col("Status", "text", (r) => r.label), col("Anzahl", "int", (r) => r.count), col("Offen", "cents", (r) => r.openCents)],
+        [col("Status", "text", (r) => r.label), col("Anzahl", "int", (r) => r.count), col("Offen", "cents", (r) => r.openCents), col("Währung", "text", (r) => r.currency)],
         result.rows,
       );
     case "payment-behaviour":

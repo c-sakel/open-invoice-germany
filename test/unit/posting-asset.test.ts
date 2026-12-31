@@ -19,6 +19,7 @@ import {
   planDepreciation,
   planDisposal,
   planOpening,
+  planSteps,
   plannedYears,
   resolveAssetAccount,
   type AssetLedgerAccount,
@@ -160,6 +161,61 @@ describe("Plan je Gut und Schlüssel", () => {
     expectCode(() => monthlySchedule({ ...base, source: "OPENING", openingBookValueCents: 1, openingRemainingMonths: 1, openingDate: null }), "ASSET_STATE");
     expect(assetBasis({ ...base, source: "OPENING", openingBookValueCents: 50_000, openingRemainingMonths: 7, openingDate: assetDay("2477-09-01") })).toEqual({ basisCents: 50_000, startDate: assetDay("2477-09-01") });
     expect(assetBasis(base)).toEqual({ basisCents: 120_000, startDate: base.acquisitionDate });
+  });
+
+  it("ohne Kostenänderung liefert der Plan mit Änderungen dieselben Jahre wie der Monatsplan", () => {
+    for (const costCents of [1, 99, 33_333, 120_000]) {
+      for (const usefulLifeMonths of [1, 7, 12, 36, 97]) {
+        const facts = { ...base, costCents, usefulLifeMonths };
+        expect(planSteps(facts).map(({ year, amountCents }) => ({ year, amountCents }))).toEqual(plannedYears(facts));
+      }
+      const pool = { ...base, method: "POOL" as const, usefulLifeMonths: null, poolYear: 2477, costCents };
+      expect(planSteps(pool).map(({ year, amountCents }) => ({ year, amountCents }))).toEqual(plannedYears(pool));
+    }
+  });
+
+  it("Skonto: Jahr der Buchung zählt, Σ AfA = Kosten nach Skonto, egal wann gebucht und gelaufen wird", () => {
+    const changed = (cents: number, year: number, extra: Partial<AssetPlanFacts> = {}) => plannedYears({ ...base, costChanges: [{ year, cents }], ...extra });
+    // Im Anschaffungsjahr: wie von Anfang an 1.176,00.
+    expect(changed(2_400, 2477)).toEqual(plannedYears({ ...base, costCents: 117_600 }));
+    // Im Folgejahr: 2477 bleibt 333,33, der Rest 842,67 verteilt sich auf 26 Monate.
+    expect(changed(2_400, 2478).map((y) => y.amountCents)).toEqual([33_333, 38_892, 38_893, 6_482]);
+    const gwg = { method: "GWG" as const, usefulLifeMonths: null, costCents: 80_000 };
+    expect(changed(1_600, 2477, gwg)).toEqual([{ year: 2477, amountCents: 78_400 }]);
+    expect(changed(1_600, 2478, gwg)).toEqual([{ year: 2477, amountCents: 80_000 }, { year: 2478, amountCents: -1_600 }]);
+    // Gebuchte AfA zu hoch (Lauf vor dem Skonto, Jahr geschlossen): Ausgleich ab dem Folgejahr.
+    expect(changed(1_600, 2477, { ...gwg, bookedByYear: new Map([[2477, 80_000]]) })).toEqual([{ year: 2477, amountCents: 78_400 }, { year: 2478, amountCents: -1_600 }]);
+    // Abgang 2478 mit Restbuchwert 500,00, danach Skonto: der Unterschied trifft das Abgangsjahr bzw. das Jahr des Skontos.
+    const gone = { bookedByYear: new Map([[2477, 33_333], [2478, 36_667]]), disposal: { year: 2478, amountCents: 50_000 } };
+    expect(changed(2_400, 2478, gone).map((y) => y.amountCents).slice(0, 2)).toEqual([33_333, 34_267]);
+    expect(changed(2_400, 2479, gone).map((y) => y.amountCents).slice(0, 3)).toEqual([33_333, 36_667, -2_400]);
+
+    let seed = 7;
+    const rnd = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n;
+    for (let i = 0; i < 500; i++) {
+      const costCents = 1_000 + rnd(200_000);
+      const method = (["LINEAR", "GWG", "POOL"] as const)[rnd(3)];
+      const facts: AssetPlanFacts = { ...base, method, costCents, usefulLifeMonths: method === "LINEAR" ? 1 + rnd(60) : null, poolYear: method === "POOL" ? 2477 : null };
+      const booked = new Map<number, number>();
+      const changes: { year: number; cents: number }[] = [];
+      let total = 0;
+      for (let year = 2477; year < 2490; year++) {
+        const plan = () => plannedYears({ ...facts, costChanges: changes, bookedByYear: booked }).find((y) => y.year === year)?.amountCents ?? 0;
+        const add = () => {
+          const cents = rnd(Math.floor(costCents / 20));
+          changes.push({ year, cents });
+          total += cents;
+        };
+        if (rnd(4) === 0) add();
+        booked.set(year, plan());
+        // Skonto nach dem Lauf, mal mit, mal ohne Berichtigung im selben Jahr.
+        if (year < 2488 && rnd(5) === 0) {
+          add();
+          if (rnd(2) === 0) booked.set(year, plan());
+        }
+      }
+      expect([...booked.values()].reduce((s, v) => s + v, 0)).toBe(costCents - total);
+    }
   });
 
   it("Ereignisschlüssel und Tage", () => {

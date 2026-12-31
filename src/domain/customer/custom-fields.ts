@@ -18,6 +18,7 @@ import {
   type CustomFieldDefinitionLike,
   type CustomFieldType,
 } from "@/schemas";
+import { parsePatch } from "@/schemas/partial-input";
 
 type CustomFieldDefinitionRow = {
   id: string;
@@ -57,12 +58,17 @@ export async function listCustomFieldDefinitions(
 }
 
 /**
- * Legt eine Definition an (kein `id`) oder aktualisiert sie (mit `id`). `key` ist je
+ * Legt eine Definition an (kein `id`) oder aktualisiert sie (mit `id`, Teil-Update; ein
+ * Typwechsel weg von SELECT entfernt die Optionen). `key` ist je
  * Organisation eindeutig (@@unique([orgId, key])) — ein Konflikt wirft
  * InvalidOperationError (409), nicht die generische Prisma-Unique-Fehlermeldung.
  */
 export async function upsertCustomFieldDefinition(orgId: string, rawInput: unknown, id?: string) {
-  const input = customFieldDefinitionInputSchema.parse(rawInput);
+  const existing = id ? await dbInternal.customFieldDefinition.findFirst({ where: { id, orgId } }) : null;
+  if (id && !existing) throw new NotFoundError("Kundenfeld nicht gefunden.");
+  const type = (rawInput as { type?: string } | null)?.type ?? existing?.type;
+  const stored = existing && { ...existing, options: type === "SELECT" ? toLike(existing).options : undefined };
+  const input = parsePatch(customFieldDefinitionInputSchema, stored, rawInput);
 
   const conflict = await dbInternal.customFieldDefinition.findFirst({
     where: { orgId, key: input.key, ...(id ? { id: { not: id } } : {}) },
@@ -82,8 +88,6 @@ export async function upsertCustomFieldDefinition(orgId: string, rawInput: unkno
   };
 
   if (id) {
-    const existing = await dbInternal.customFieldDefinition.findFirst({ where: { id, orgId } });
-    if (!existing) throw new NotFoundError("Kundenfeld nicht gefunden.");
     return dbInternal.customFieldDefinition.update({ where: { id }, data });
   }
   return dbInternal.customFieldDefinition.create({ data: { orgId, ...data } });
@@ -129,6 +133,17 @@ export async function parseCustomerCustomFields(
   return customFieldValuesFromJson(json, definitions.map(toLike));
 }
 
+/** Gespeichertes Werte-JSON als Objekt; fehlendes oder defektes JSON ergibt {}. */
+function storedValues(json: string | null): Record<string, unknown> {
+  if (!json) return {};
+  try {
+    const raw: unknown = JSON.parse(json);
+    return typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
 /**
  * Reine Kernlogik von `parseCustomerCustomFields` (ohne Datenbankzugriff; Phase 18b: auch
  * fuer den CSV-Export, der die Definitionen einmal laedt): rohes JSON gegen die uebergebenen
@@ -136,18 +151,10 @@ export async function parseCustomerCustomFields(
  * Einzelwerte werden still uebergangen.
  */
 export function customFieldValuesFromJson(json: string | null, definitions: CustomFieldDefinitionLike[]): Record<string, unknown> {
-  if (!json) return {};
-  let raw: unknown;
-  try {
-    raw = JSON.parse(json);
-  } catch {
-    return {};
-  }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
-
+  const raw = storedValues(json);
   const result: Record<string, unknown> = {};
   for (const def of definitions) {
-    const value = (raw as Record<string, unknown>)[def.key];
+    const value = raw[def.key];
     if (value === undefined) continue;
     const singleFieldSchema = customFieldValuesSchema([{ ...def, required: false }]);
     const parsed = singleFieldSchema.safeParse({ [def.key]: value });
@@ -160,8 +167,8 @@ export function customFieldValuesFromJson(json: string | null, definitions: Cust
 
 /**
  * Validiert `raw` STRIKT gegen die aktiven Definitionen (unbekannte Keys/Tippfehler
- * werden abgelehnt, siehe customFieldValuesSchema) und speichert das Ergebnis als JSON
- * auf dem Kunden.
+ * werden abgelehnt, siehe customFieldValuesSchema) und ersetzt damit die Werte der aktiven
+ * Felder. Werte zu deaktivierten oder geloeschten Definitionen bleiben im JSON stehen.
  */
 export async function setCustomerCustomFields(orgId: string, customerId: string, raw: unknown) {
   const customer = await dbInternal.customer.findFirst({ where: { id: customerId, orgId } });
@@ -169,8 +176,10 @@ export async function setCustomerCustomFields(orgId: string, customerId: string,
   const definitions = (await listCustomFieldDefinitions(orgId, { activeOnly: true })).map(toLike);
   const schema = customFieldValuesSchema(definitions);
   const validated = schema.parse(raw);
+  const active = new Set(definitions.map((d) => d.key));
+  const kept = Object.entries(storedValues(customer.customFieldsJson)).filter(([key]) => !active.has(key));
   return dbInternal.customer.update({
     where: { id: customerId },
-    data: { customFieldsJson: JSON.stringify(validated) },
+    data: { customFieldsJson: JSON.stringify({ ...Object.fromEntries(kept), ...validated }) },
   });
 }

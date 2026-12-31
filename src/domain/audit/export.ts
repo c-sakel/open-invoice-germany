@@ -197,6 +197,9 @@ const TAX_REPORT_COLUMNS: readonly CsvColumn[] = [
 const EUER_YEAR_COLUMNS: readonly CsvColumn[] = [
   t("entscheidung_id"), t("buchung"), int("zieljahr"), date("faelligkeit"), t("entscheidung"), t("kategorie"), t("grund"), t("widerruf_von"), t("erfasst_von"), dt("erfasst_am"),
 ];
+const SUPPLIER_RULE_COLUMNS: readonly CsvColumn[] = [
+  t("vorgabe_id"), t("merkmal"), t("merkmal_wert"), t("lieferant"), t("kategorie"), t("steuerschluessel"), dt("vergessen_bis"), t("erstellt_von"), t("geaendert_von"), dt("erstellt_am"), dt("geaendert_am"),
+];
 
 type TableDef = { file: string; name: string; description: string; columns: readonly CsvColumn[] };
 
@@ -208,6 +211,7 @@ const JOURNAL_TABLES: readonly TableDef[] = [
   { file: "kontierung.csv", name: "Kontierung Eingangsbelege", description: "Kontierung gebuchter Eingangsbelege (Buchungsdatum im Zeitraum)", columns: ALLOCATION_COLUMNS },
   { file: "eingang_zahlungen.csv", name: "Zahlungen Eingangsbelege", description: "Zahlungen und Rueckbuchungen zu Eingangsbelegen (Buchungsdatum im Zeitraum)", columns: INCOMING_PAYMENT_COLUMNS },
   { file: "perioden.csv", name: "Buchungsperioden", description: "Geschlossene, wieder geoeffnete und uebergebene Buchungsmonate im Zeitraum", columns: PERIOD_COLUMNS },
+  { file: "beleg_vorgaben.csv", name: "Vorgaben fuer Belegvorschlaege", description: "Vorgaben je Lieferant fuer Buchungsvorschlaege (aktueller Stand): feste Kategorie oder Stichtag, bis zu dem fruehere Buchungen nicht mehr als Vorlage dienen; merkmal IBAN nur als Pruefwert (HMAC)", columns: SUPPLIER_RULE_COLUMNS },
 ];
 
 export const BANK_CASH_TABLES: readonly TableDef[] = [
@@ -311,7 +315,7 @@ const README = [
   "Interne Notizen sind nie enthalten.",
   "",
   "Sind Journalbuchungen vorhanden, liegen journal.csv und journalzeilen.csv (Buchungsdatum im Zeitraum), konten.csv,",
-  "kategorien.csv, kontierung.csv, eingang_zahlungen.csv und perioden.csv bei. Eine Buchung wird ueber jahr + nr benannt;",
+  "kategorien.csv, kontierung.csv, eingang_zahlungen.csv, perioden.csv und beleg_vorgaben.csv bei. Eine Buchung wird ueber jahr + nr benannt;",
   "je Buchung ist die Summe der Soll-Zeilen gleich der Summe der Haben-Zeilen. Die Spalte grund in journal.csv nennt die",
   "Pflichtbegruendung (Handbuchung, Storno, Buchung von Hand bei der Klaerung). Die Spalte sha256 ist die interne",
   "Pruefsumme der Buchung (gebildet ueber interne Ids); die Unveraenderlichkeit belegt kettenpruefung.txt.",
@@ -509,6 +513,12 @@ async function writeJournalTables(
     await add("perioden.csv", [
       p.year, p.month, p.status, p.closedAt ? formatDateTimeDe(p.closedAt) : null, p.closedBy, p.reopenedAt ? formatDateTimeDe(p.reopenedAt) : null, p.reopenedBy, p.reopenReason,
       p.handedOverAt ? formatDateTimeDe(p.handedOverAt) : null, p.handedOverBy, yn(p.supplementOpen),
+    ]);
+  }
+
+  for (const r of await dbInternal.incomingSupplierRule.findMany({ where: { orgId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] })) {
+    await add("beleg_vorgaben.csv", [
+      r.id, r.kind, r.key, r.label, r.categoryKey, r.taxCode, r.forgetBefore ? formatDateTimeDe(r.forgetBefore) : null, r.createdBy, r.updatedBy, formatDateTimeDe(r.createdAt), formatDateTimeDe(r.updatedAt),
     ]);
   }
 }
@@ -1035,9 +1045,9 @@ export async function buildAuditExport(
       await add("eingangsrechnungen.csv", [
         r.id, formatDateTimeDe(r.receivedAt), r.channel, rel, r.originalFileName, r.originalMime, r.originalSize, r.originalSha256, r.xmlSha256,
         r.kind, r.syntax, r.profile, r.isEInvoice ? "ja" : "nein", r.typeCode, head.number, d(head.issueDate), d(head.dueAt), head.currency,
-        r.netCents === null ? null : formatCentsDe(r.netCents), r.taxCents === null ? null : formatCentsDe(r.taxCents),
+        head.netCents === null ? null : formatCentsDe(head.netCents), head.taxCents === null ? null : formatCentsDe(head.taxCents),
         head.grossCents === null ? null : formatCentsDe(head.grossCents), head.payableCents === null ? null : formatCentsDe(head.payableCents),
-        head.supplierName, r.supplierVatId, r.supplierTaxNumber, r.validationStatus, r.status, r.supplierContactId, head.manual ? "ja" : "nein",
+        head.supplierName, head.supplierVatId, r.supplierTaxNumber, r.validationStatus, r.status, r.supplierContactId, head.manual ? "ja" : "nein",
         r.checkedAt ? formatDateTimeDe(r.checkedAt) : null, r.checkedBy, r.approvedAt ? formatDateTimeDe(r.approvedAt) : null, r.approvedBy,
         r.rejectedAt ? formatDateTimeDe(r.rejectedAt) : null, r.rejectedBy, r.rejectReason, r.paidMarkedAt ? formatDateTimeDe(r.paidMarkedAt) : null,
         r.duplicateOf ? (r.duplicateOf.number ?? r.duplicateOf.id) : null, r.docType,

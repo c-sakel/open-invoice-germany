@@ -12,7 +12,7 @@ import { updateNumberRange } from "@/domain/numbering/ranges";
 import { confirmDatevMapping } from "@/domain/export/datev/settings";
 import { listDatevMapping, saveDatevMapping } from "@/domain/export/datev/mapping";
 import type { CreateInvoiceInput } from "@/schemas";
-import type { AccountingTaxation } from "@/schemas/accounting";
+import type { AccountingChart, AccountingTaxation } from "@/schemas/accounting";
 import { setupAccountingOrg } from "./accounting";
 
 export interface PostingTestOrg {
@@ -23,10 +23,10 @@ export interface PostingTestOrg {
 
 let seq = 0;
 
-export async function mkPostingOrg(opts: { year: number; taxation?: AccountingTaxation; enabled?: boolean; name?: string; start?: string }): Promise<PostingTestOrg> {
+export async function mkPostingOrg(opts: { year: number; taxation?: AccountingTaxation; enabled?: boolean; name?: string; start?: string; chart?: AccountingChart }): Promise<PostingTestOrg> {
   seq += 1;
   const tag = `${randomUUID().slice(0, 4).toUpperCase()}${seq}`;
-  const o = await setupAccountingOrg({ year: opts.year, taxation: opts.taxation ?? "SOLL", enabled: opts.enabled ?? true, name: opts.name ?? `Buchungslauf ${tag}`, ...(opts.start ? { start: opts.start } : {}) });
+  const o = await setupAccountingOrg({ year: opts.year, taxation: opts.taxation ?? "SOLL", enabled: opts.enabled ?? true, name: opts.name ?? `Buchungslauf ${tag}`, ...(opts.start ? { start: opts.start } : {}), ...(opts.chart ? { chart: opts.chart } : {}) });
   await dbInternal.organization.update({ where: { id: o.orgId }, data: { vatId: "DE123456789", taxNumber: "33/123/45678" }, select: { id: true } });
   await ensureOrgMasterdata(dbInternal, o.orgId);
   const customer = await dbInternal.customer.create({

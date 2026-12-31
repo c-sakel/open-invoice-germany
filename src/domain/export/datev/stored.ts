@@ -1,9 +1,13 @@
 /** Gespeicherte Beschreibung eines Exportlaufs (`DatevExport.filesJson`), per Zod gelesen. */
 import { z } from "zod";
 
+/** CREDITORS, LABELS und TOTALS nur im Stapel aus dem Journal. */
+export const DATEV_FILE_KINDS = ["BOOKINGS", "DEBTORS", "CREDITORS", "LABELS", "TOTALS", "PROTOCOL"] as const;
+export type DatevFileKind = (typeof DATEV_FILE_KINDS)[number];
+
 export const storedFileSchema = z.object({
   name: z.string(),
-  kind: z.enum(["BOOKINGS", "DEBTORS", "PROTOCOL"]),
+  kind: z.enum(DATEV_FILE_KINDS),
   month: z.string().nullable(),
   lineCount: z.number().int(),
   sha256: z.string(),

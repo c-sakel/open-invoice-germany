@@ -3,8 +3,8 @@ import { z } from "zod";
 import { dbInternal } from "@/lib/db";
 import { decryptSecret, encryptSecret, PLUGIN_SECRET_PURPOSE } from "@/lib/crypto/secrets";
 import { NotFoundError } from "@/domain/errors";
-import { findPlugin } from "@/lib/plugin/registry";
-import { PluginError, type Plugin, type PluginConfig, type PluginTokens, type ReceiptPushPlugin, type ReceiptSourcePlugin } from "@/lib/plugin/types";
+import { findPlugin, PLUGINS } from "@/lib/plugin/registry";
+import { PluginError, type Plugin, type PluginConfig, type PluginTokens, type ReceiptOAuthSourcePlugin, type ReceiptPushPlugin, type ReceiptSourcePlugin } from "@/lib/plugin/types";
 
 export function requirePlugin(id: string): Plugin {
   const plugin = findPlugin(id);
@@ -19,6 +19,13 @@ export function requireSource(id: string): ReceiptSourcePlugin {
   return plugin;
 }
 
+/** Nur Quellen mit Anmeldung beim Anbieter. */
+export function requireOAuthSource(id: string): ReceiptOAuthSourcePlugin {
+  const plugin = requireSource(id);
+  if (!plugin.oauth) throw new NotFoundError("Plugin nicht gefunden.");
+  return plugin;
+}
+
 /** Nur Plugins, die Belege von einer Browser-Erweiterung annehmen. */
 export function requirePush(id: string): ReceiptPushPlugin {
   const plugin = requirePlugin(id);
@@ -30,6 +37,12 @@ export async function findConnection(orgId: string, pluginId: string) {
   return dbInternal.pluginConnection.findUnique({ where: { orgId_pluginId: { orgId, pluginId } } });
 }
 export type ConnectionRow = NonNullable<Awaited<ReturnType<typeof findConnection>>>;
+
+/** Zugang vorhanden: Anmeldung bzw. Schluessel hinterlegt, bei einem API-Token zuletzt erfolgreich getestet. */
+export function isConnected(plugin: Plugin, row: Pick<ConnectionRow, "tokenEnc" | "connectedAt"> | null): boolean {
+  if (row === null) return false;
+  return plugin.kind === "SOURCE" && !plugin.oauth ? row.connectedAt !== null : row.tokenEnc !== null;
+}
 
 const recordSchema = z.record(z.string(), z.string());
 
@@ -79,4 +92,10 @@ export function readTokens(enc: string): PluginTokens {
 }
 export function writeTokens(t: PluginTokens): string {
   return encryptSecret(JSON.stringify(t), PLUGIN_SECRET_PURPOSE);
+}
+
+/** Beleg stammt aus einer Quelle mit Sitz im Ausland (auch wenn dieselbe Datei schon vorher hochgeladen war). */
+export async function isForeignSupplierDocument(orgId: string, incomingInvoiceId: string): Promise<boolean> {
+  const pluginIds = PLUGINS.flatMap((p) => (p.kind === "SOURCE" && p.foreignSupplier ? [p.id] : []));
+  return (await dbInternal.pluginDocument.count({ where: { orgId, incomingInvoiceId, pluginId: { in: pluginIds } } })) > 0;
 }

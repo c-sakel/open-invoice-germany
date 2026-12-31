@@ -60,3 +60,59 @@ export function partialInputShape<Shape extends Record<string, z.ZodTypeAny>>(
   }
   return out as { [K in keyof Shape]: z.ZodOptional<UnwrapDefault<Shape[K]>> };
 }
+
+// ── Teil-Update auf gespeichertem Stand ──────────────────────────────────────────
+// Regel fuer alle PATCH-Routen und MCP-Aenderungen: weggelassen = unveraendert,
+// null (oder "") leert ein optionales Feld. Pflichtfelder und Felder mit Default lassen
+// sich nicht leeren.
+
+type PatchField<Field> = Field extends z.ZodDefault<infer Inner>
+  ? z.ZodOptional<Inner>
+  : Field extends z.ZodOptional<infer Inner extends z.ZodTypeAny>
+    ? z.ZodOptional<z.ZodNullable<Inner>>
+    : Field extends z.ZodTypeAny
+      ? z.ZodOptional<Field>
+      : never;
+
+/** Optional ohne Default, d. h. leerbar (auch hinter `.transform()`, z. B. die IBAN). */
+function isClearable(field: z.ZodTypeAny): boolean {
+  return !(field instanceof z.ZodDefault) && field.safeParse(undefined).success;
+}
+
+/** Eingabeform eines Teil-Updates: kein Pflichtfeld, keine Defaults, optionale Felder zusaetzlich mit null leerbar. */
+export function patchShape<Shape extends Record<string, z.ZodTypeAny>>(schema: { shape: Shape }): { [K in keyof Shape]: PatchField<Shape[K]> } {
+  const out: Record<string, z.ZodTypeAny> = {};
+  for (const [key, field] of Object.entries(schema.shape as Record<string, z.ZodTypeAny>)) {
+    if (field instanceof z.ZodDefault) out[key] = (field as z.ZodDefault<z.ZodTypeAny>).removeDefault().optional();
+    else if (field instanceof z.ZodOptional) out[key] = (field as z.ZodOptional<z.ZodTypeAny>).unwrap().nullable().optional();
+    else out[key] = isClearable(field) ? field.nullable().optional() : field.optional();
+  }
+  return out as { [K in keyof Shape]: PatchField<Shape[K]> };
+}
+
+/** Geparste Zeile: jedes leere optionale Feld ist ausdruecklich null (Prisma laesst undefined unveraendert). */
+type PatchRow<Out> = { [K in keyof Out]-?: undefined extends Out[K] ? Exclude<Out[K], undefined> | null : Out[K] };
+
+/**
+ * Wendet ein Teil-Update auf den gespeicherten Stand an und prueft das Ergebnis mit dem vollen Schema.
+ * `stored: null` = Neuanlage: Defaults greifen, Pflichtfelder werden verlangt.
+ */
+export function parsePatch<Shape extends Record<string, z.ZodTypeAny>, Out>(
+  schema: { shape: Shape; parse(value: unknown): Out },
+  stored: object | null,
+  raw: unknown,
+): PatchRow<Out> {
+  const clearable = Object.keys(schema.shape).filter((key) => isClearable(schema.shape[key]));
+  const given = Object.fromEntries(
+    Object.entries(raw && typeof raw === "object" ? raw : {})
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => [key, value === "" && clearable.includes(key) ? null : value]),
+  );
+  const patch = z.object(patchShape(schema)).parse(given);
+  const merged = Object.fromEntries(Object.entries({ ...stored, ...patch }).filter(([, value]) => value !== null && value !== undefined));
+  return { ...Object.fromEntries(clearable.map((key) => [key, null])), ...dropUndefined(schema.parse(merged) as object) } as PatchRow<Out>;
+}
+
+function dropUndefined(value: object): object {
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined));
+}

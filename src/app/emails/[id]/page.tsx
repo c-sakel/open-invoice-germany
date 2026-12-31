@@ -6,7 +6,7 @@ import { dbInternal } from "@/lib/db";
 export const dynamic = "force-dynamic";
 
 function deDateTime(d: Date | null) {
-  return d ? new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" }).format(d) : "—";
+  return d ? new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Berlin" }).format(d) : "—";
 }
 function formatKb(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;

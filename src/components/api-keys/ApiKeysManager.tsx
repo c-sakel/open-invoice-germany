@@ -19,11 +19,11 @@ interface KeyRow {
 
 function fmt(iso: string | null): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleString("de-DE");
+  return new Date(iso).toLocaleString("de-DE", { timeZone: "Europe/Berlin" });
 }
 
 /**
- * Einstellungen -> API (Phase 10, Task 1): Liste der API-Schluessel + Anlegen-Dialog,
+ * Einstellungen -> API (Phase 10, Task 1): Liste der API-Schlüssel + Anlegen-Dialog,
  * der das Klartext-Token EINMALIG anzeigt (danach nur noch der Praefix in der Liste).
  * Widerrufen mit Bestaetigung, analog DunningStagesEditor (Muster fuer Loeschen).
  */
@@ -74,7 +74,7 @@ export function ApiKeysManager({ initialKeys }: { initialKeys: KeyRow[] }) {
   }
 
   async function revoke(id: string) {
-    if (!confirm("Diesen API-Schluessel wirklich widerrufen? Er kann danach nicht mehr verwendet werden.")) return;
+    if (!confirm("Diesen API-Schlüssel wirklich widerrufen? Er kann danach nicht mehr verwendet werden.")) return;
     setBusyId(id);
     const res = await fetch(`/api/api-keys/${id}`, { method: "DELETE" });
     setBusyId(null);
@@ -135,45 +135,47 @@ export function ApiKeysManager({ initialKeys }: { initialKeys: KeyRow[] }) {
       </div>
       {error && <p className="text-sm text-stamp">{error}</p>}
 
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-rule text-left text-xs text-ink-muted">
-            <th className="py-1 pr-2">Name</th>
-            <th className="py-1 pr-2">Praefix</th>
-            <th className="py-1 pr-2">Scopes</th>
-            <th className="py-1 pr-2">Zuletzt genutzt</th>
-            <th className="py-1 pr-2">Laeuft ab</th>
-            <th className="py-1 pr-2">Status</th>
-            <th className="py-1" />
-          </tr>
-        </thead>
-        <tbody>
-          {keys.map((k) => (
-            <tr key={k.id} className="border-b border-rule">
-              <td className="py-1 pr-2">{k.name}</td>
-              <td className="py-1 pr-2 font-mono text-xs">oig_{k.prefix}…</td>
-              <td className="py-1 pr-2">{k.scopes.join(", ")}</td>
-              <td className="py-1 pr-2">{fmt(k.lastUsedAt)}</td>
-              <td className="py-1 pr-2">{fmt(k.expiresAt)}</td>
-              <td className="py-1 pr-2">{k.revokedAt ? "widerrufen" : "aktiv"}</td>
-              <td className="py-1 text-right">
-                {!k.revokedAt && (
-                  <button type="button" onClick={() => revoke(k.id)} disabled={busyId === k.id} className="text-xs font-medium text-stamp underline disabled:opacity-50">
-                    Widerrufen
-                  </button>
-                )}
-              </td>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-rule text-left text-xs text-ink-muted">
+              <th className="py-1 pr-2">Name</th>
+              <th className="py-1 pr-2">Praefix</th>
+              <th className="py-1 pr-2">Scopes</th>
+              <th className="py-1 pr-2">Zuletzt genutzt</th>
+              <th className="py-1 pr-2">Laeuft ab</th>
+              <th className="py-1 pr-2">Status</th>
+              <th className="py-1" />
             </tr>
-          ))}
-          {keys.length === 0 && (
-            <tr>
-              <td colSpan={7} className="py-3 text-center text-ink-muted">
-                Noch keine API-Schluessel.
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {keys.map((k) => (
+              <tr key={k.id} className="border-b border-rule">
+                <td className="py-1 pr-2">{k.name}</td>
+                <td className="py-1 pr-2 font-mono text-xs">oig_{k.prefix}…</td>
+                <td className="py-1 pr-2">{k.scopes.join(", ")}</td>
+                <td className="py-1 pr-2">{fmt(k.lastUsedAt)}</td>
+                <td className="py-1 pr-2">{fmt(k.expiresAt)}</td>
+                <td className="py-1 pr-2">{k.revokedAt ? "widerrufen" : "aktiv"}</td>
+                <td className="py-1 text-right">
+                  {!k.revokedAt && (
+                    <button type="button" onClick={() => revoke(k.id)} disabled={busyId === k.id} className="text-xs font-medium text-stamp underline disabled:opacity-50">
+                      Widerrufen
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {keys.length === 0 && (
+              <tr>
+                <td colSpan={7} className="py-3 text-center text-ink-muted">
+                  Noch keine API-Schlüssel.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

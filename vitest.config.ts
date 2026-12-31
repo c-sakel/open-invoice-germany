@@ -4,6 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { TEST_WORKERS } from "./test/test-db";
 
+// --max-old-space-size gilt prozessweit und hebelt die Heap-Grenze der Worker-Threads aus (src/lib/worker/isolated.ts);
+// steht die Option in der Umgebung, liefe der Test der Speichergrenze in die Zeitgrenze. CI setzt sie nicht.
+if (process.env.NODE_OPTIONS) {
+  process.env.NODE_OPTIONS = process.env.NODE_OPTIONS.replace(/--max[-_]old[-_]space[-_]size=\S+/g, "").trim();
+}
+
 export default defineConfig({
   test: {
     // CI-Runner sind deutlich langsamer als lokale Laeufe (Timeouts bei 5 s in
@@ -16,7 +22,7 @@ export default defineConfig({
     // Phase 17c: Transaktions-Guard (globaler Client in $transaction -> Fehler).
     setupFiles: ["./test/helpers/worker-db-setup.ts", "./test/helpers/tx-guard-setup.ts"],
     env: {
-      // Vorlage (prisma/test.db); worker-db-setup setzt je Prozess eine eigene Kopie.
+      // Vorlage (prisma/test.db); worker-db-setup legt je Testdatei eine frische Kopie an.
       DATABASE_URL: "file:./test.db",
       // Phase 16a: Belegarchiv der Tests nie unter ./data/archive ablegen.
       // Phase 16b: Wechselkurs-Abruf (EZB) nie aus der Testsuite heraus ins Netz.
@@ -31,8 +37,8 @@ export default defineConfig({
       INCOMING_EXTRACTION_AFTER_RECEIVE: "0",
       ARCHIVE_DIR: path.join(os.tmpdir(), "oig-test-archive"),
     },
-    // SQLite verträgt keine parallelen Writer: jeder Prozess hat seine eigene Datei, Dateien eines
-    // Prozesses laufen nacheinander. TEST_WORKERS=1 stellt den seriellen Lauf her.
+    // SQLite verträgt keine parallelen Writer: jeder Prozess hat seine eigene Datei, die Testdateien
+    // eines Prozesses laufen nacheinander. TEST_WORKERS=1 stellt den seriellen Lauf her.
     maxWorkers: TEST_WORKERS,
     // Agent-Worktrees im lokalen Werkzeugordner sind vollstaendige Repo-Kopien — nie mitlaufen lassen.
     exclude: [...configDefaults.exclude, ".claude/**"],

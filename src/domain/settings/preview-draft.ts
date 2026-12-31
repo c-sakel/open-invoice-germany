@@ -28,6 +28,7 @@ import { NotFoundError } from "@/domain/errors";
 import { computeLineNet } from "@/lib/pricing/line";
 import { normalizeLines } from "@/domain/document/lines";
 import { buildDocEInvoiceData } from "@/domain/document/pdf-data";
+import { loadDeliveryNoteSource } from "@/domain/delivery-note/source";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { loadPdfTheme } from "@/domain/settings/theme";
 import { invoiceTypeToLayoutDocType } from "@/domain/settings/layout";
@@ -183,6 +184,8 @@ function toEInvoiceLines(rawLines: InvoiceLineInput[]) {
     servicePeriodEnd: l.servicePeriodEnd ?? null,
     taxRate: l.taxRate,
     taxCategory: l.taxCategory,
+    discountPermille: l.discountPermille,
+    discountCents: l.discountCents,
     lineNetCents: l.lineType === "ITEM" ? computeLineNet(l).lineNetCents : 0,
   }));
 }
@@ -239,9 +242,10 @@ async function buildInvoicePreview(orgId: string, org: Awaited<ReturnType<typeof
   // Phase 13b — Betreff fuers PDF (drawSubject); toInvoicePayload sendet ihn bereits.
   data.subject = payload.subject ?? null;
   data.dueDate = payload.dueDate ?? null;
-  data.paymentTermsHuman = payload.paymentTerms ?? null;
+  data.paymentTermsHuman = renderPreviewText(payload.paymentTerms, textCtx);
   data.deliveryDate = payload.deliveryDate ?? null;
-  data.buyerReference = payload.buyerReference ?? null;
+  data.orderNumber = payload.orderNumber ?? null;
+  data.buyerReference = payload.buyerReference ?? customer.leitwegId;
   // GiroCode nur fuer die Rechnungs-Familie, nie fuer eine Gutschrift (analog
   // GIRO_ELIGIBLE_TYPES in invoice-pdf.ts).
   if (payload.type !== "CREDIT_NOTE") data.giroAmountCents = data.payableCents;
@@ -290,6 +294,9 @@ async function buildDocumentPreview(orgId: string, org: Awaited<ReturnType<typeo
   });
   data.headerText = renderPreviewText(payload.headerText, textCtx);
   data.footerText = renderPreviewText(payload.footerText, textCtx);
+  data.paymentTerms = renderPreviewText(payload.paymentTerms, textCtx);
+  data.deliveryTerms = renderPreviewText(payload.deliveryTerms, textCtx);
+  data.customerReference = payload.customerReference ?? null;
   // Phase 13b — Betreff fuers PDF (drawSubject); toDocumentPayload sendet ihn bereits.
   data.subject = payload.subject ?? null;
 
@@ -309,6 +316,10 @@ async function buildDeliveryNotePreview(orgId: string, org: Awaited<ReturnType<t
   // Zod-Schema-Default wie dort (false/true).
   const docSettings = await loadDocumentSettings(orgId);
   const issueDate = new Date();
+  // Der Editor schickt den Quellbezug je Position; alle zeigen auf dieselbe Quelle (assertLineSourcesMatchHead).
+  const origin = payload.sourceId ? payload : payload.lines.find((l) => l.sourceId);
+  const source = await loadDeliveryNoteSource(orgId, { sourceType: origin?.sourceType ?? null, sourceId: origin?.sourceId ?? null });
+  const currency = source?.currency ?? "EUR";
   const textCtx = await previewTextContext(orgId, org, customer, {
     docType: "DELIVERY_NOTE",
     customerId: payload.customerId,
@@ -317,7 +328,7 @@ async function buildDeliveryNotePreview(orgId: string, org: Awaited<ReturnType<t
     issueDate,
     dueDate: payload.deliveryDate ?? null,
     totals: null,
-    currency: "EUR",
+    currency,
     lang,
   });
 
@@ -327,7 +338,7 @@ async function buildDeliveryNotePreview(orgId: string, org: Awaited<ReturnType<t
     issueDate,
     deliveryDate: payload.deliveryDate ?? null,
     shippingDate: payload.shippingDate ?? null,
-    currency: "EUR",
+    currency,
     seller: {
       name: org.legalName,
       addressLine1: org.addressLine1,
@@ -365,6 +376,7 @@ async function buildDeliveryNotePreview(orgId: string, org: Awaited<ReturnType<t
     deliveryAddress: null,
     headerText: renderPreviewText(payload.headerText, textCtx),
     footerText: renderPreviewText(payload.footerText, textCtx),
+    notes: payload.notes ?? null,
     sourceNumber: null,
   };
 

@@ -27,7 +27,7 @@ const KIND_DOT: Record<TimelineEntry["kind"], string> = {
 };
 
 function deDateTime(iso: string) {
-  return new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+  return new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Berlin" }).format(new Date(iso));
 }
 
 /** Zeitstrahl eines Belegs (Task 4) — Rechnung/Angebot/AB/Lieferschein-Detail. */

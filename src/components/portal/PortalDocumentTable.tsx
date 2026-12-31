@@ -78,7 +78,7 @@ export function PortalDocumentTable({ documents, token, lang }: { documents: Por
         </li>
       ))}
     </ul>
-    <div className="hidden rounded-[var(--radius-card)] border border-rule bg-sheet md:block">
+    <div className="hidden overflow-x-auto rounded-[var(--radius-card)] border border-rule bg-sheet md:block">
       <table className="w-full text-left text-sm">
         <thead className="border-b border-rule text-ink-muted">
           <tr>

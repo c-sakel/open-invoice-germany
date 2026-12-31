@@ -370,7 +370,7 @@ describe("Buchung stornieren", () => {
 describe("Vorschlag, Rollback, Kette", () => {
   it("Vorschlag wird nur gelesen; Lieferantenhistorie vor Bruttozeile", async () => {
     const supplier = await mkSupplier(orgId, "Historie Muster KG");
-    const id = await invoice({ supplierContactId: supplier, grossCents: 11900 });
+    const id = await invoice({ supplierContactId: supplier, supplierName: "Historie Muster KG", grossCents: 11900 });
     const logsBefore = await dbInternal.changeLog.count({ where: { orgId } });
     const view = await getIncomingAccounting(orgId, id);
     expect(view.suggestion).toEqual([{ categoryKey: "SONSTIGER_AUFWAND", netCents: 10000, taxCode: "VST19", taxCents: 1900, source: "SUGGESTION" }]);
@@ -402,7 +402,7 @@ describe("Vorschlag, Rollback, Kette", () => {
     // Abweichende Satzaufteilung (19 % statt § 13b): nur Hinweis, Summe stimmt
     await save(id, [{ categoryKey: "SONSTIGER_AUFWAND", netCents: 36471, taxCode: "VST19" }]);
     const differs = await getIncomingAccounting(orgId, id);
-    expect(differs.hints).toEqual(["RATE_SPLIT_DIFFERS"]);
+    expect(differs.hints).toEqual(["RATE_SPLIT_DIFFERS", "REVERSE_CHARGE_MISSING"]);
     expect(differs.blockers).toEqual([]);
     await save(id, view.suggestion.map((l) => ({ categoryKey: l.categoryKey, netCents: l.netCents, taxCode: l.taxCode })));
     expect((await getIncomingAccounting(orgId, id)).hints).toEqual([]);

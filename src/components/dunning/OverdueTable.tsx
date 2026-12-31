@@ -5,13 +5,13 @@ import Link from "next/link";
 import { formatCents } from "@/lib/money";
 import { DunningActions } from "@/components/dunning/DunningActions";
 import { PaymentForm } from "@/components/PaymentForm";
-import { DataTable } from "@/components/ui/DataTable";
+import { DataTable, nameCellCls } from "@/components/ui/DataTable";
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/StatusBadge";
 import type { DunningOverviewRow } from "@/domain/dunning/overview";
 
 function deDate(iso: string | null) {
-  return iso ? new Intl.DateTimeFormat("de-DE").format(new Date(iso)) : "—";
+  return iso ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" }).format(new Date(iso)) : "—";
 }
 
 /** Zeilen der /mahnwesen-Uebersicht — serverseitig gerendete Daten (loadDunningOverview),
@@ -20,6 +20,7 @@ function deDate(iso: string | null) {
 export function OverdueTable({
   rows,
   paymentMethods,
+  emptyText = "Keine überfälligen Rechnungen.",
 }: {
   rows: (Omit<DunningOverviewRow, "dueDate" | "nextDunningAt" | "pausedUntil" | "lastContactAt"> & {
     dueDate: string;
@@ -28,6 +29,7 @@ export function OverdueTable({
     lastContactAt: string | null;
   })[];
   paymentMethods: { code: string; name: string }[];
+  emptyText?: string;
 }) {
   const [paymentRowId, setPaymentRowId] = useState<string | null>(null);
 
@@ -47,6 +49,7 @@ export function OverdueTable({
           <PaymentForm
             invoiceId={paymentRow.invoiceId}
             openCents={paymentRow.openCents}
+            currency={paymentRow.currency}
             methods={paymentMethods}
             defaultMethod={paymentMethods[0]?.code ?? "TRANSFER"}
           />
@@ -57,7 +60,7 @@ export function OverdueTable({
           caption="Überfällige Rechnungen"
           rows={rows}
           rowKey={(r) => r.invoiceId}
-          empty={{ text: "Keine überfälligen Rechnungen." }}
+          empty={{ text: emptyText }}
           columns={[
             {
               key: "number",
@@ -69,8 +72,8 @@ export function OverdueTable({
                 </Link>
               ),
             },
-            { key: "customer", header: "Kunde", mobile: "meta", cell: (r) => <span className="break-words text-ink-soft">{r.customerName}</span> },
-            { key: "open", header: "Offen", mobile: "amount", cell: (r) => formatCents(r.openCents) },
+            { key: "customer", header: "Kunde", mobile: "meta", cell: (r) => <span className={`${nameCellCls} text-ink-soft`}>{r.customerName}</span> },
+            { key: "open", header: "Offen", mobile: "amount", cell: (r) => formatCents(r.openCents, r.currency) },
             {
               key: "due",
               header: "Fällig seit",

@@ -5,6 +5,8 @@ import { AuthRequiredError, authRequiredResponse, requireSessionActor } from "@/
 import { updateDraftInvoice, InvoiceUpdateError } from "@/domain/invoice/update";
 import { NotFoundError } from "@/domain/errors";
 import { describeError } from "@/lib/safe-error";
+import { invoiceInitial } from "@/lib/editor/initial";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 
@@ -19,11 +21,11 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     const actor = await requireSessionActor();
     const body = await req.json();
     const updated = await updateDraftInvoice(org.id, id, body, actor);
-    return NextResponse.json({ id: updated.id, number: updated.number, status: updated.status });
+    return NextResponse.json({ id: updated.id, number: updated.number, status: updated.status, initial: invoiceInitial(updated) });
   } catch (e) {
     if (e instanceof AuthRequiredError) return authRequiredResponse();
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     if (e instanceof InvoiceUpdateError) {
       return NextResponse.json({ error: e.message }, { status: 409 });

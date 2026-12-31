@@ -9,6 +9,7 @@ import {
   registerPluginAction,
   savePluginAction,
   setPluginEnabledAction,
+  testPluginAction,
 } from "@/app/einstellungen/plugins/[id]/actions";
 import { ErrorBanner, inputCls } from "@/components/forms/fields";
 import { Button } from "@/components/ui/Button";
@@ -81,8 +82,8 @@ export function PluginSettingsForm({ initial, fields, sinceLabel, sinceHelp }: {
         <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-[max-content_1fr]">
           {source ? (
             <>
-              <dt className="text-ink-muted">Konto</dt>
-              <dd>{view.connected ? "verbunden" : "nicht verbunden"}</dd>
+              <dt className="text-ink-muted">{view.usesApiToken ? "Zugang" : "Konto"}</dt>
+              <dd>{view.usesApiToken ? (view.connected ? "getestet" : "nicht getestet") : view.connected ? "verbunden" : "nicht verbunden"}</dd>
             </>
           ) : null}
           <dt className="text-ink-muted">Letzter Lauf</dt>
@@ -145,15 +146,20 @@ export function PluginSettingsForm({ initial, fields, sinceLabel, sinceHelp }: {
       </form>
 
       <section className="max-w-3xl space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
-        <h2 className="font-semibold text-ink">{source ? "Verbinden, einschalten, abrufen" : "Einschalten, weiterleiten"}</h2>
-        <p className="text-xs text-ink-muted">{source ? "Ändern sich die Zugangsdaten, muss das Konto neu verbunden werden." : "Ändert sich die Adresse, muss die Weiterleitung neu eingeschaltet werden."}</p>
+        <h2 className="font-semibold text-ink">{view.usesApiToken ? "Testen, einschalten, abrufen" : source ? "Verbinden, einschalten, abrufen" : "Einschalten, weiterleiten"}</h2>
+        <p className="text-xs text-ink-muted">{view.usesApiToken ? "Ändern sich die Zugangsdaten, muss die Verbindung neu getestet werden. „Trennen“ löscht auch das gespeicherte Token." : source ? "Ändern sich die Zugangsdaten, muss das Konto neu verbunden werden." : "Ändert sich die Adresse, muss die Weiterleitung neu eingeschaltet werden."}</p>
         <div className="flex flex-wrap gap-2">
           {view.registerLabel ? (
             <Button type="button" variant="secondary" disabled={pending || !view.configured} onClick={() => run(() => registerPluginAction(view.id), () => "Die Anwendung ist registriert.")}>
               {view.registered ? `${view.registerLabel} (erledigt)` : view.registerLabel}
             </Button>
           ) : null}
-          {source ? (
+          {view.usesApiToken ? (
+            <Button type="button" variant="secondary" disabled={pending || !view.configured} onClick={() => run(() => testPluginAction(view.id), () => "Die Verbindung funktioniert. Der Abruf kann eingeschaltet werden.")}>
+              Verbindung testen
+            </Button>
+          ) : null}
+          {source && !view.usesApiToken ? (
             <Button
               type="button"
               variant="secondary"

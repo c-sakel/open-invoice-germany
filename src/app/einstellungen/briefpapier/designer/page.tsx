@@ -14,7 +14,7 @@ import { LayoutDesigner } from "@/components/settings/layout-designer/LayoutDesi
 
 export const dynamic = "force-dynamic";
 
-const dateFormat = new Intl.DateTimeFormat("de-DE", { dateStyle: "short" });
+const dateFormat = new Intl.DateTimeFormat("de-DE", { dateStyle: "short", timeZone: "Europe/Berlin" });
 
 /** Designer fuer versionierte PDF-Layout-Designs (Phase 16g); `?id=` waehlt ein Design, ohne `id` startet ein neues. */
 export default async function LayoutDesignerPage({ searchParams }: { searchParams: Promise<{ id?: string; from?: string }> }) {

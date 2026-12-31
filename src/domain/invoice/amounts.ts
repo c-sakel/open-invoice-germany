@@ -129,6 +129,21 @@ export function refundablePaidCents(payments: ReadonlyArray<{ amountCents: numbe
   );
 }
 
+/**
+ * Bei Storno zu erstatten: das eingegangene Geld, nach Teilgutschriften hoechstens der Betrag des Rest-Stornos
+ * ohne Skonto. Was eine Teilgutschrift vom gezahlten Betrag zurueckgibt, hat sie selbst schon als Erstattung gemeldet.
+ */
+export function stornoRefundCents(
+  payments: ReadonlyArray<{ amountCents: number; method: string; isSkonto?: boolean }>,
+  stornoCents: number,
+  hasPartialCredits: boolean,
+): number {
+  const paid = refundablePaidCents(payments);
+  if (!hasPartialCredits) return paid;
+  const skonto = payments.filter((p) => p.method === "SKONTO" || p.isSkonto).reduce((sum, p) => sum + p.amountCents, 0);
+  return Math.min(paid, Math.max(0, stornoCents - skonto));
+}
+
 /** Summe der Gegenbuchungen je Zahlung (positiv), fuer Anzeige und Korrektur-Angebot in der Belegansicht. */
 export function reversedCentsByPayment(
   payments: ReadonlyArray<{ kind: string; amountCents: number; reversesPaymentId: string | null }>,

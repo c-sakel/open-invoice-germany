@@ -4,7 +4,8 @@
  * Vorzeichen: Wirkungen sind Haben-positiv (Einnahmen +, Ausgaben −). Geldfluss einer Buchung = Σ Geldzeilen Soll-positiv
  * (Zufluss +). Invariante D2 (g): je Geldbuchung Σ Wirkungen (inkl. neutraler und Klärposten) = Geldfluss.
  *
- * (a) Geldbuchung = Buchung mit einer Zeile auf einem Konto der Art MONEY. Ihre Zeilen auf Forderungen/Verbindlichkeiten
+ * (a) Geldbuchung = Buchung mit einer Zeile auf einem Konto der Art MONEY oder Zahlung eines offenen Postens über ein
+ *     Privatkonto (privat bezahlter Beleg: Ausgabe und Einlage am Zahltag, Geldfluss 0). Ihre Zeilen auf Forderungen/Verbindlichkeiten
  *     (Systemschlüssel RECEIVABLES/PAYABLES, „OP-Zeilen“) mit `settlesEntryId` werden auf die Basis der ausgeglichenen
  *     Buchung S verteilt; alle übrigen Nicht-Geld-Zeilen zählen direkt am Buchungstag (Skonto, Kategorie, Steuer, Privat).
  * (b) Basis von S = Nicht-OP-Zeilen von S plus ALLE Zeilen jeder geldlosen Buchung mit einem Ausgleichsverweis auf S
@@ -31,7 +32,7 @@
  */
 import { berlinParts } from "@/lib/berlin-time";
 import type { JournalSide, LedgerKind } from "@/schemas/accounting";
-import { formSet } from "../forms";
+import { euerForms } from "../forms";
 import { standAt, sumCents } from "./distribute";
 import { CLASSIFICATION_BASIS } from "./lines-2026";
 import {
@@ -124,8 +125,16 @@ function isMoneyLine(l: EuerJournalLine): boolean {
   return l.accountKind === "MONEY";
 }
 
+/**
+ * Zahlung eines offenen Postens aus dem Privatvermögen (Einlage- statt Geldkonto): Die Ausgabe ist mit der Zahlung
+ * abgeflossen (§ 11 Abs. 2 EStG), der gleich hohe Zufluss ist die Einlage. Geldfluss des Betriebs 0, Wirkungen heben sich auf.
+ */
+function isPrivatePayment(e: EuerJournalEntry): boolean {
+  return e.lines.some((l) => isOp(l) && l.settlesEntryId !== null) && e.lines.some((l) => l.accountKind === "PRIVATE");
+}
+
 function isMoneyEntry(e: EuerJournalEntry): boolean {
-  return e.lines.some(isMoneyLine);
+  return e.lines.some(isMoneyLine) || isPrivatePayment(e);
 }
 
 function creditSigned(l: EuerJournalLine): number {
@@ -192,7 +201,7 @@ function standOf(items: readonly BaseItem[], tSigned: number, paidCredit: number
 
 export function computeEuer(input: EuerComputeInput): EuerComputation {
   assertEntries(input.entries);
-  const forms = formSet(input.formYear);
+  const forms = euerForms(input.formYear);
   const ctx = (e: EuerJournalEntry): EuerResolveContext => ({ forms, smallBusiness: input.smallBusiness, flipSide: e.reversesEntryId !== null });
   const entries = [...input.entries].sort(byBookingOrder);
   const byId = new Map(entries.map((e) => [e.id, e]));

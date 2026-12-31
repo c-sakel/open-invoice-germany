@@ -55,7 +55,8 @@ export interface DocStrings {
   };
   meta: {
     invoiceDate: string;
-    /** Datum bei Mahnung/Lieferschein. */
+    quoteDate: string;
+    /** Datum bei Mahnung, Lieferschein, Auftragsbestaetigung und Proforma. */
     date: string;
     deliveryDate: string;
     /** Leistungszeitraum (BG-14) im Kopf. */
@@ -69,6 +70,11 @@ export interface DocStrings {
     buyerVatId: string;
     reference: string;
     referenceDocument: string;
+    /** Bestellnummer des Kunden (BT-13). */
+    orderNumber: string;
+    /** Kaeuferreferenz (BT-10) ohne Leitweg-Format bzw. Kundenreferenz am Angebot. */
+    customerReference: string;
+    leitwegId: string;
     /** "zu <Beleg> <Nummer>" */
     referenceValue: (sourceLabel: string, number: string) => string;
     /** Fallback fuer den Namen des Bezugsbelegs. */
@@ -82,6 +88,15 @@ export interface DocStrings {
   /** Abo-Rechnungen (Datumsangaben bereits in der Belegsprache formatiert). */
   recurring: {
     periodHeader: (from: string, to: string) => string;
+  };
+  /** Bezugstexte auf Storno und Teilgutschrift. */
+  corrections: {
+    partialCredit: (number: string) => string;
+    /** `credits`: Nummern der frueheren Teilgutschriften beim Rest-Storno, sonst null. */
+    cancellation: (number: string, credits: string | null) => string;
+    reason: (reason: string) => string;
+    remainderAfterCredit: (number: string) => string;
+    remainderOfFinal: (number: string, afterCredit: boolean) => string;
   };
   sourceLabels: {
     ANGEBOT: string;
@@ -123,6 +138,11 @@ export interface DocStrings {
   lines: {
     /** Leistungszeitraum je Position (BG-26); Datumsangaben sind bereits formatiert. */
     servicePeriod: (from: string, to: string) => string;
+    /** Anteil als eine Position der Teil- bzw. Abschlagsrechnung; `amount` ist fertig formatiert. */
+    partialShare: (amount: string, source: string) => string;
+    downpaymentShare: (amount: string, source: string) => string;
+    shareNet: string;
+    shareGross: string;
   };
   totals: {
     /** Kleinunternehmer: ohne "netto". */
@@ -173,11 +193,15 @@ export interface DocStrings {
     /** § 286 Abs. 3 BGB: Verzugshinweis fuer Verbraucher (PDF und BT-20). */
     consumerDefaultNotice: string;
     /** BG-20/BG-27 Grund eines Rabatts. */
+    /** Lieferbedingungen am Angebot/an der AB (nur PDF). */
+    deliveryTerms: (text: string) => string;
     allowanceReason: string;
     /** BG-21 Grund eines Aufschlags ohne eigenen Freitext. */
     chargeReason: string;
     /** BT-22-Abzugsaufstellung: Praefix, Betraege/Datum bereits formatiert. */
     deductionsPrefix: string;
+    /** Zusatz zum Abzug: der Abschlag ist um diese Gutschriften gemindert. */
+    deductionAfterCredit: (creditNumbers: string) => string;
     deductionLine: (number: string, date: string, net: string, tax: string, gross: string) => string;
   };
   paymentTerms: {

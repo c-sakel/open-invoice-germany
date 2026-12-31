@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   rateSplitHint,
+  reverseChargeHint,
   entertainmentSplitHint,
   isForeignEuVatId,
   splitEntertainment,
   suggestAllocations,
+  suggestWithSource,
   taxCodeForRate,
   type SuggestAllocationsInput,
 } from "@/domain/accounting/incoming/suggest-rules";
@@ -55,6 +57,15 @@ describe("suggestAllocations", () => {
       extraction: { taxes: [{ rateBasisPoints: 700, netCents: 2000, taxCents: 140 }] },
     });
     expect(lines).toEqual([{ categoryKey: "SONSTIGER_AUFWAND", netCents: 2000, taxCode: "VST7", taxCents: 140, source: "SUGGESTION" }]);
+  });
+
+  it("Auslaendischer Anbieter: Steuer nur, wenn der Beleg sie ausweist oder die Historie sie kennt", () => {
+    const foreign = (over: Partial<SuggestAllocationsInput>) => suggest({ doc: { grossCents: 2500, supplierVatId: null }, foreignSupplier: true, ...over });
+    expect(foreign({})).toEqual([]);
+    expect(foreign({ extraction: { taxes: [{ rateBasisPoints: 0, netCents: 2500, taxCents: 0 }] } })).toEqual([]);
+    expect(foreign({ extraction: { taxes: [{ rateBasisPoints: 1900, netCents: 2101, taxCents: 399 }] } })).toMatchObject([{ taxCode: "VST19", taxCents: 399 }]);
+    expect(foreign({ extraction: { taxes: [{ rateBasisPoints: 0, netCents: 2500, taxCents: 0, category: "AE" }] } })).toMatchObject([{ taxCode: "RC13B_OTHER" }]);
+    expect(foreign({ supplierHistory: [{ categoryKey: "SOFTWARE", taxCode: "RC13B_OTHER", netCents: 2500 }] })).toMatchObject([{ categoryKey: "SOFTWARE", taxCode: "RC13B_OTHER", netCents: 2500 }]);
   });
 
   it("Auslesen ohne Historie: 19 -> VST19, 7 -> VST7, 0 -> VST0, Kategorie immer SONSTIGER_AUFWAND", () => {
@@ -211,6 +222,31 @@ describe("Hilfen", () => {
     expect(taxCodeForRate(700, "K", null)).toBe("IGE7");
     expect(taxCodeForRate(0, "K", null)).toBe("IGE19");
   });
+
+  it("ohne Steuerkategorie (ausgelesenes PDF): 0 % eines Lieferanten im Ausland -> § 13b, fremder Satz -> NO_VST", () => {
+    expect(taxCodeForRate(0, null, "IE1234567X")).toBe("RC13B_EU");
+    expect(taxCodeForRate(0, null, "CHE-123.456.789")).toBe("RC13B_OTHER");
+    expect(taxCodeForRate(0, null, "EU123456789")).toBe("RC13B_OTHER");
+    expect(taxCodeForRate(0, null, "DE123456789")).toBe("VST0");
+    expect(taxCodeForRate(0, "E", "IE1234567X")).toBe("VST0");
+    expect(taxCodeForRate(1900, null, "IE1234567X")).toBe("VST19");
+    expect(taxCodeForRate(2100, null, "NL123456789B01")).toBe("NO_VST");
+    const nl = suggest({ extraction: { taxes: [{ rateBasisPoints: 2100, netCents: 10000, taxCents: 2100 }] }, doc: { grossCents: 12100, supplierVatId: "NL123456789B01" } });
+    expect(nl).toEqual([{ categoryKey: "SONSTIGER_AUFWAND", netCents: 12100, taxCode: "NO_VST", source: "SUGGESTION" }]);
+    bookable(nl, 12100);
+    const none = suggest({ doc: { grossCents: 5000, supplierVatId: "IE1234567X" } });
+    expect(none).toEqual([{ categoryKey: "SONSTIGER_AUFWAND", netCents: 5000, taxCode: "RC13B_EU", source: "SUGGESTION" }]);
+    bookable(none, 5000);
+  });
+
+  it("Hinweis § 13b fehlt: E-Rechnung mit Kategorie AE, Kontierung ohne § 13b", () => {
+    const ae = [{ rateBasisPoints: 0, netCents: 10000, taxCents: 0, category: "AE" }];
+    expect(reverseChargeHint([{ taxCode: "VST0" }], ae)).toBe("REVERSE_CHARGE_MISSING");
+    expect(reverseChargeHint([{ taxCode: "RC13B_OTHER" }], ae)).toBeNull();
+    expect(reverseChargeHint([], ae)).toBeNull();
+    expect(reverseChargeHint([{ taxCode: "VST0" }], [{ ...ae[0], category: "E" }])).toBeNull();
+    expect(reverseChargeHint([{ taxCode: "VST0" }], null)).toBeNull();
+  });
 });
 
 describe("rateSplitHint", () => {
@@ -239,5 +275,72 @@ describe("rateSplitHint", () => {
     expect(rateSplitHint([{ netCents: 43400, taxCode: "IGE19", taxCents: 8246 }, { netCents: 0, taxCode: "EUST", taxCents: 500 }], zero)).toBeNull();
     expect(rateSplitHint([{ netCents: 43400, taxCode: "VST19", taxCents: 8246 }], null)).toBeNull();
     expect(rateSplitHint([], zero)).toBeNull();
+  });
+});
+
+describe("Gelerntes gegen Angaben des Belegs", () => {
+  const software = { categoryKey: "SOFTWARE", taxCode: "VST19", netCents: 5000 };
+  const zero = (category: string | null) => ({ taxes: [{ rateBasisPoints: 0, netCents: 10000, taxCents: 0, category }] });
+  const EU = { grossCents: 10000, supplierVatId: "ATU12345678" };
+  const run = (over: Partial<SuggestAllocationsInput>) => suggestWithSource({ doc: { grossCents: null, supplierVatId: null }, extraction: null, supplierHistory: null, categories, ...over });
+
+  it("Steuerkategorie AE/K und 0 % aus dem Ausland schlagen den Schlüssel der Historie, die Kategorie bleibt", () => {
+    const history = [{ ...software, taxCode: "VST0" }];
+    for (const [category, taxCode] of [["AE", "RC13B_EU"], ["K", "IGE19"], [null, "RC13B_EU"]] as const) {
+      const r = run({ doc: EU, extraction: zero(category), supplierHistory: history });
+      expect(r.lines, String(category)).toEqual([{ categoryKey: "SOFTWARE", netCents: 10000, taxCode, source: "SUGGESTION" }]);
+      expect(r.learned).toBe(history[0]);
+    }
+    expect(run({ doc: { grossCents: 10000, supplierVatId: "CHE123456789" }, extraction: zero(null), supplierHistory: history }).lines[0]!.taxCode).toBe("RC13B_OTHER");
+  });
+
+  it("0 % aus der EU ohne Steuerkategorie: eindeutiger ig. Erwerb der Historie geht vor § 13b, nie gegen AE oder im Drittland", () => {
+    const history = [{ ...software, taxCode: "IGE7", text: "Ware" }];
+    const codes = (over: Partial<SuggestAllocationsInput>) => run({ doc: EU, extraction: zero(null), supplierHistory: history, onlyAcquisitions: true, ...over }).lines.map((l) => l.taxCode);
+    expect(codes({})).toEqual(["IGE7"]);
+    expect(codes({ onlyAcquisitions: false })).toEqual(["RC13B_EU"]);
+    expect(codes({ extraction: zero("AE") })).toEqual(["RC13B_EU"]);
+    expect(codes({ categoryOnly: true })).toEqual(["RC13B_EU"]);
+    expect(codes({ doc: { ...EU, supplierVatId: "CHE123456789" } })).toEqual(["RC13B_OTHER"]);
+    expect(codes({ supplierHistory: [software] })).toEqual(["RC13B_EU"]);
+  });
+
+  it("ausgewiesene Steuer schlägt eine Historie mit § 13b; deren Kategorie wird nicht mit Vorsteuer kombiniert", () => {
+    const r = run({
+      doc: { grossCents: 11900, supplierVatId: "ATU12345678" },
+      extraction: { taxes: [{ rateBasisPoints: 1900, netCents: 10000, taxCents: 1900 }] },
+      supplierHistory: [{ categoryKey: "FREMDLEISTUNG_13B_EU", taxCode: "RC13B_EU", netCents: 5000 }],
+    });
+    expect(r).toEqual({ lines: [{ categoryKey: "SONSTIGER_AUFWAND", netCents: 10000, taxCode: "VST19", taxCents: 1900, source: "SUGGESTION" }], learned: null });
+  });
+
+  it("nur gleicher Name: Kategorie ja, Steuerschlüssel und Text nie", () => {
+    const history = [{ ...software, text: "Lizenz" }, { categoryKey: "FACHLITERATUR", taxCode: "VST7", netCents: 900 }];
+    const one = (rateBasisPoints: number, taxCents: number) => run({ categoryOnly: true, extraction: { taxes: [{ rateBasisPoints, netCents: 10000, taxCents }] }, supplierHistory: history }).lines;
+    expect(one(1900, 1900)).toEqual([{ categoryKey: "SOFTWARE", netCents: 10000, taxCode: "VST19", taxCents: 1900, source: "SUGGESTION" }]);
+    expect(run({ categoryOnly: true, doc: { grossCents: 11900, supplierVatId: null }, supplierHistory: [{ ...software, taxCode: "VST7" }] }).lines[0]).toMatchObject({ categoryKey: "SOFTWARE", taxCode: "VST19" });
+  });
+
+  it("Text der Historie nur zusammen mit ihrem Schlüssel", () => {
+    const history = [{ ...software, text: "Lizenz" }];
+    expect(run({ doc: { grossCents: 11900, supplierVatId: null }, supplierHistory: history }).lines[0]).toMatchObject({ text: "Lizenz", taxCode: "VST19" });
+    expect(run({ doc: EU, extraction: zero("AE"), supplierHistory: history }).lines[0]).not.toHaveProperty("text");
+  });
+
+  it("feste Vorgabe: Kategorie für jeden Satz, Schlüssel nur beim passenden Satz, nie gegen AE", () => {
+    const pinned = { categoryKey: "BUEROBEDARF", taxCode: "VST19" };
+    const r = run({ pinned, supplierHistory: [software], extraction: { taxes: [{ rateBasisPoints: 1900, netCents: 10000, taxCents: 1900 }, { rateBasisPoints: 700, netCents: 2000, taxCents: 140 }] } });
+    expect(r.lines.map((l) => [l.categoryKey, l.taxCode])).toEqual([["BUEROBEDARF", "VST19"], ["BUEROBEDARF", "VST7"]]);
+    expect(r.learned).toBe("PINNED");
+    expect(run({ pinned: { categoryKey: "BUEROBEDARF", taxCode: "VST0" }, doc: EU, extraction: zero("AE") }).lines[0]).toMatchObject({ categoryKey: "BUEROBEDARF", taxCode: "RC13B_EU" });
+    // Bewusste Vorgabe gegen die bloße Vermutung „0 % aus dem Ausland“.
+    expect(run({ pinned: { categoryKey: "BUEROBEDARF", taxCode: "NO_VST" }, doc: EU, extraction: zero(null) }).lines[0]).toMatchObject({ taxCode: "NO_VST" });
+  });
+
+  it("archivierte Vorgabe entfällt, Kleinunternehmer ohne Vorsteuer auch bei Vorgabe", () => {
+    const pinned = { categoryKey: "SOFTWARE", taxCode: "VST19" };
+    const archived = categories.map((c) => (c.key === "SOFTWARE" ? { ...c, archived: true } : c));
+    expect(run({ pinned, categories: archived, doc: { grossCents: 11900, supplierVatId: null } })).toMatchObject({ learned: null, lines: [{ categoryKey: "SONSTIGER_AUFWAND" }] });
+    expect(run({ pinned, smallBusiness: true, doc: { grossCents: 11900, supplierVatId: null } }).lines[0]!.taxCode).toBe("VST_NICHT_ABZ");
   });
 });

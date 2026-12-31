@@ -4,13 +4,14 @@ import { getActiveOrg } from "@/lib/org";
 import { saveCustomerDefaults, customerDefaultsFor } from "@/domain/customer/defaults";
 import { NotFoundError, InvalidOperationError } from "@/domain/errors";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function mapError(e: unknown, routeLabel: string) {
   if (e instanceof z.ZodError) {
-    return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+    return validationResponse(e);
   }
   if (e instanceof NotFoundError) {
     return NextResponse.json({ error: e.message }, { status: 404 });

@@ -110,7 +110,8 @@ describe("PATCH /api/invoices/[id]", () => {
     const res = await PATCH(patchRequest(invoice.id, { lines: [] }), ctx(invoice.id));
     expect(res.status).toBe(400);
     const json = await res.json();
-    expect(json.error).toBe("Validierung fehlgeschlagen");
+    expect(json.error).toBe("Positionen: Mindestens 1 Eintrag");
+    expect(json.issues).toEqual([expect.objectContaining({ code: "too_small", path: ["lines"] })]);
   });
 
   it("ignoriert ein mitgesendetes type-Feld (updateInvoiceSchema.omit)", async () => {

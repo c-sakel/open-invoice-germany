@@ -8,6 +8,7 @@
  */
 import { create } from "xmlbuilder2";
 import { milliCentsToDecimal, roundHalfUp } from "@/lib/money";
+import { normalizeIban } from "@/lib/iban";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { parseRichText, plainText } from "@/lib/richtext";
 import { deductionsNoteText } from "./deduction-note";
@@ -174,6 +175,8 @@ function appendParty(
     if (party.phone) contact.ele("cbc:Telephone").txt(party.phone).up();
     if (party.email) contact.ele("cbc:ElectronicMail").txt(party.email).up();
     contact.up();
+  } else if (party.contactName) {
+    p.ele("cac:Contact").ele("cbc:Name").txt(party.contactName).up().up(); // BT-56 (BG-9)
   }
 
   p.up();
@@ -340,6 +343,7 @@ export function buildXRechnungUBL(data: EInvoiceData): string {
       const acc = pm.ele("cac:PayeeFinancialAccount");
       acc.ele("cbc:ID").txt(pmMeans.iban).up();
       if (pmMeans.accountName) acc.ele("cbc:Name").txt(pmMeans.accountName).up();
+      if (pmMeans.bic?.trim()) acc.ele("cac:FinancialInstitutionBranch").ele("cbc:ID").txt(normalizeIban(pmMeans.bic)).up().up(); // BT-86
       acc.up();
     }
     // BG-19 (BR-DE-25-a): Mandatsreferenz BT-89, belastetes Konto BT-91.

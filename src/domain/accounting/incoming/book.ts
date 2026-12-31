@@ -19,6 +19,7 @@ import { dbInternal } from "@/lib/db";
 import { lockOrganization, lockRow } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { berlinDateKey, berlinMidnight, berlinParts, berlinYear } from "@/lib/berlin-time";
+import { smallBusinessOn } from "@/domain/accounting/tax-code/small-business";
 import { appendChangeLog } from "@/domain/audit";
 import { NotFoundError } from "@/domain/errors";
 import { AccountingError } from "@/domain/accounting/errors";
@@ -27,7 +28,7 @@ import { berlinDay, type Taxation } from "@/domain/accounting/posting/journal-co
 import { planIncomingEntry } from "@/domain/accounting/posting/incoming";
 import { incomingBookSchema, reverseReasonSchema, type IncomingBookInput, type IncomingBookingMode } from "@/schemas/accounting-incoming";
 import type { Prisma } from "@/generated/prisma/client";
-import { assertIncomingId, cleanActor, parseOrValidation, resolveNow, type WriteOptions } from "./allocation";
+import { allocationSha256, assertIncomingId, cleanActor, parseOrValidation, resolveNow, type WriteOptions } from "./allocation";
 import {
   ACTIVE_PAYMENT_WHERE,
   ALLOCATION_SELECT,
@@ -42,6 +43,9 @@ import {
 } from "./read";
 
 const NOT_FOUND = "Eingangsrechnung nicht gefunden.";
+
+/** Fester Hinweis: Zwischen Speichern und Buchen hat jemand anders die Kontierung ersetzt. */
+export const ALLOCATION_CHANGED_HINT = "Die Kontierung wurde inzwischen an anderer Stelle geändert. Bitte die Seite neu laden und prüfen.";
 
 export interface BookIncomingResult {
   entryId: string;
@@ -129,6 +133,8 @@ export interface BookIncomingWithinTxOptions {
   via?: IncomingWriteVia;
   /** Bankzuordnung (D7): Belegbrutto muss dem zugeordneten Betrag entsprechen, sonst `RECEIPT_AMOUNT_MISMATCH`. */
   expectedGrossCents?: number;
+  /** Nur diese gespeicherte Kontierung buchen (Prüfsumme aus `saveIncomingAllocation`), sonst `VALIDATION` mit festem Hinweis. */
+  expectedAllocationSha256?: string;
 }
 
 /**
@@ -156,6 +162,7 @@ export async function bookIncomingInvoiceWithinTx(
   if (blockers[0] !== undefined) throw new AccountingError(blockers[0]);
   if (header.issueDate === null || header.grossCents === null) throw new AccountingError("HEADER_MISSING");
   if (opts.expectedGrossCents !== undefined && header.grossCents !== opts.expectedGrossCents) throw new AccountingError("RECEIPT_AMOUNT_MISMATCH");
+  if (opts.expectedAllocationSha256 !== undefined && allocationSha256(lines) !== opts.expectedAllocationSha256) throw new AccountingError("VALIDATION", [ALLOCATION_CHANGED_HINT]);
 
   const moneyAccount = input.mode === "PAID" && input.moneyAccountNumber !== undefined ? await assertMoneyAccount(tx, orgId, input.moneyAccountNumber, row.docType, via) : null;
   const bookingDate = input.bookingDate !== undefined ? berlinDayOfIso(input.bookingDate) : undefined;
@@ -163,6 +170,8 @@ export async function bookIncomingInvoiceWithinTx(
   const categories = await loadIncomingCategories(tx, orgId);
   const accounts = await loadSystemAccounts(tx, orgId);
   const taxation = await taxationOf(tx, orgId, bookingDate ?? berlinDay(header.issueDate));
+  // Kleinunternehmer-Status des Belegjahrs (Leistungsbezug), nicht des Buchungstags.
+  const smallBusiness = await smallBusinessOn(tx, orgId, header.issueDate);
   const draft = planIncomingEntry({
     doc: {
       id: row.id,
@@ -179,6 +188,7 @@ export async function bookIncomingInvoiceWithinTx(
     mode: input.mode,
     moneyAccount,
     taxation,
+    smallBusiness,
     ...(bookingDate !== undefined ? { bookingDate } : {}),
   });
   const res = await writeJournalEntryWithinTx(tx, orgId, draft, { actor, now });
@@ -209,12 +219,12 @@ export async function bookIncomingInvoiceWithinTx(
   return { entryId: res.id, seq: res.seq, fiscalYear: res.fiscalYear, originKey: res.originKey, bookingDate: res.bookingDate, mode: input.mode, totalCents: res.totalCents };
 }
 
-export async function bookIncomingInvoice(orgId: string, id: string, raw: unknown, actor: string, opts: WriteOptions = {}): Promise<BookIncomingResult> {
+export async function bookIncomingInvoice(orgId: string, id: string, raw: unknown, actor: string, opts: WriteOptions & Pick<BookIncomingWithinTxOptions, "expectedAllocationSha256"> = {}): Promise<BookIncomingResult> {
   const input = parseOrValidation(() => incomingBookSchema.parse(raw));
   const who = cleanActor(actor);
   const now = resolveNow(opts);
   assertIncomingId(id);
-  return withChangeLogRetry(() => dbInternal.$transaction((tx) => bookIncomingInvoiceWithinTx(tx, orgId, id, input, who, now)));
+  return withChangeLogRetry(() => dbInternal.$transaction((tx) => bookIncomingInvoiceWithinTx(tx, orgId, id, input, who, now, { expectedAllocationSha256: opts.expectedAllocationSha256 })));
 }
 
 export interface ReverseIncomingBookingWithinTxOptions {

@@ -5,6 +5,7 @@ import { AuthRequiredError, authRequiredResponse, requireSessionActor } from "@/
 import { updateNumberRange, NUMBER_RANGE_DOC_TYPES } from "@/domain/numbering/ranges";
 import { InvalidOperationError } from "@/domain/errors";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ docType: string
   } catch (e) {
     if (e instanceof AuthRequiredError) return authRequiredResponse();
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     if (e instanceof InvalidOperationError) {
       return NextResponse.json({ error: e.message }, { status: 409 });

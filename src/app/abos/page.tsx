@@ -8,7 +8,7 @@ import { FilterBar, type FilterField } from "@/components/list/FilterBar";
 import { Pagination } from "@/components/list/Pagination";
 import { RowActionsMenu } from "@/components/list/RowActionsMenu";
 import { StatusTabs, type StatusTab } from "@/components/list/StatusTabs";
-import { DataTable } from "@/components/ui/DataTable";
+import { DataTable, nameCellCls } from "@/components/ui/DataTable";
 import { Card } from "@/components/ui/Card";
 import { Kpi } from "@/components/ui/Kpi";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -27,7 +27,7 @@ const STATUS_TAB_LABEL: Record<string, string> = {
 };
 
 function deDate(d: Date | null) {
-  return d ? new Intl.DateTimeFormat("de-DE").format(d) : "—";
+  return d ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" }).format(d) : "—";
 }
 
 type SP = Record<string, string | string[] | undefined>;
@@ -132,7 +132,7 @@ export default async function AbosPage({ searchParams }: { searchParams: Promise
               mobile: "title",
               cell: (r) => (
                 <span>
-                  <Link prefetch={false} href={`/abos/${r.id}`} className="break-words font-medium text-pen hover:underline">
+                  <Link prefetch={false} href={`/abos/${r.id}`} className={`${nameCellCls} font-medium text-pen hover:underline`}>
                     {r.title}
                   </Link>
                   {r.collectiveBilling && (
@@ -141,7 +141,7 @@ export default async function AbosPage({ searchParams }: { searchParams: Promise
                 </span>
               ),
             },
-            { key: "customer", header: "Kunde", mobile: "meta", cell: (r) => <span className="break-words text-ink-soft">{r.customerName}</span> },
+            { key: "customer", header: "Kunde", mobile: "meta", cell: (r) => <span className={`${nameCellCls} text-ink-soft`}>{r.customerName}</span> },
             {
               key: "next",
               header: "Nächste Rechnung",

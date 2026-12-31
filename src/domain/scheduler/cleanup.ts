@@ -14,9 +14,15 @@
  *
  * - 17b: haengengebliebene QUEUED-EmailLogs (> 15 min) werden vorab auf FAILED abgeglichen.
  *
+ * - Arbeitsverzeichnisse unter dem Temp-Verzeichnis, die ein abgebrochener Prozess hinterlassen hat (> 24 h);
+ *   im Regelfall raeumt jeder Vorgang sein Verzeichnis selbst weg.
+ *
  * Laeuft als LETZTER Job (JOB_ORDER, src/domain/scheduler/runner.ts, nach "webhooks") —
  * raeumt damit nie eine Zeile weg, die derselbe Lauf gerade erst als faellig behandelt hat.
  */
+import { promises as fs } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { dbInternal } from "@/lib/db";
 import { purgeApiRequestLogs } from "@/domain/api-log/purge";
 import { reconcileStaleQueuedEmails } from "@/domain/email/email-log";
@@ -31,7 +37,30 @@ export const PORTAL_EVENT_RETENTION_MS = 730 * 24 * 60 * 60 * 1000;
 export const SCHEDULER_RUN_OK_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 export const SCHEDULER_RUN_FAILED_RETENTION_MS = 365 * 24 * 60 * 60 * 1000;
 
+/** Praefixe der eigenen `mkdtemp`-Verzeichnisse (domain/audit/export, domain/incoming/engine und handover). */
+const TEMP_DIR_PREFIXES = ["oig-audit-csv-", "oig-audit-export-", "oig-validate-", "oig-incoming-handover-"];
+export const TEMP_DIR_RETENTION_MS = 24 * 60 * 60 * 1000;
+
+/** Loescht verwaiste Arbeitsverzeichnisse. Das Alter zaehlt nach der echten Uhr (Dateizeit), nicht nach `now` des Laufs. */
+export async function removeStaleTempDirs(root: string = os.tmpdir(), nowMs: number = Date.now()): Promise<number> {
+  let removed = 0;
+  for (const name of await fs.readdir(root).catch(() => [] as string[])) {
+    if (!TEMP_DIR_PREFIXES.some((p) => name.startsWith(p))) continue;
+    const abs = path.join(root, name);
+    try {
+      const st = await fs.lstat(abs);
+      if (!st.isDirectory() || nowMs - st.mtimeMs < TEMP_DIR_RETENTION_MS) continue;
+      await fs.rm(abs, { recursive: true, force: true });
+      removed++;
+    } catch (e) {
+      console.error("cleanup: Temp-Verzeichnis nicht entfernt:", e instanceof Error ? (e as NodeJS.ErrnoException).code : "unbekannt");
+    }
+  }
+  return removed;
+}
+
 export interface CleanupResult {
+  tempDirsDeleted: number;
   schedulerRunsDeleted: number;
   emailsReconciled: number;
   webhookDeliveriesDeleted: number;
@@ -83,7 +112,10 @@ export async function runCleanupJob(now: Date = new Date()): Promise<CleanupResu
     data: { tokenEnc: "" },
   });
 
+  const tempDirsDeleted = await removeStaleTempDirs();
+
   return {
+    tempDirsDeleted,
     schedulerRunsDeleted: schedulerRuns.count,
     emailsReconciled,
     webhookDeliveriesDeleted: webhookDeliveries.count,

@@ -6,9 +6,10 @@ import { finalizeInvoice, FinalizeError } from "@/domain/invoice/finalize";
 import { collectFinalizeWarnings, warningCodesParam, type FinalizeWarning } from "@/domain/invoice/finalize-warnings";
 import { ZodError } from "zod";
 import { cancelInvoice, CancelError } from "@/domain/invoice/cancel";
-import { NotFoundError } from "@/domain/errors";
 import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
 import { parseCancelFormData } from "@/schemas";
+import { issueText } from "@/lib/forms/issue-text";
+import { actionError } from "./action-error";
 
 export async function finalizeAction(formData: FormData) {
   const id = String(formData.get("id"));
@@ -20,7 +21,7 @@ export async function finalizeAction(formData: FormData) {
     warnings = await collectFinalizeWarnings(org.id, id);
     await finalizeInvoice(id, { actor });
   } catch (e) {
-    errorMessage = e instanceof FinalizeError ? e.message : "Festschreiben fehlgeschlagen.";
+    errorMessage = e instanceof FinalizeError ? e.message : actionError(e, "finalizeAction", "Festschreiben fehlgeschlagen.").error;
   }
   if (errorMessage) {
     redirect(`/rechnungen/${id}?error=${encodeURIComponent(errorMessage)}`);
@@ -45,11 +46,11 @@ export async function cancelAction(formData: FormData) {
     creditId = res.creditNote.id;
   } catch (e) {
     errorMessage =
-      e instanceof CancelError || e instanceof FinalizeError || e instanceof NotFoundError
+      e instanceof CancelError || e instanceof FinalizeError
         ? e.message
         : e instanceof ZodError
-          ? `Ungültige Eingabe für das Storno: ${e.issues.map((i) => i.message).join("; ")}`
-          : "Storno fehlgeschlagen.";
+          ? `Ungültige Eingabe für das Storno: ${e.issues.map(issueText).join("; ")}`
+          : actionError(e, "cancelAction", "Storno fehlgeschlagen.").error;
   }
   if (errorMessage) {
     redirect(`/rechnungen/${id}?error=${encodeURIComponent(errorMessage)}`);

@@ -109,6 +109,7 @@ describe("nav — Buchhaltung (Phase 24b2)", () => {
       ["/buchhaltung/belege-fehlen", "Belege fehlen"],
       ["/buchhaltung/kasse", "Kasse"],
       ["/buchhaltung/perioden", "Perioden"],
+      ["/buchhaltung/datev", "DATEV-Stapel"],
       ["/buchhaltung/handbuchung", "Handbuchung"],
       ["/buchhaltung/anlagen", "Anlagen"],
       ["/buchhaltung/wertabgabe", "Wertabgabe"],

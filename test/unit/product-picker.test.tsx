@@ -57,9 +57,9 @@ describe("ProductPicker", () => {
     const many: ProductOption[] = Array.from({ length: 50 }, (_, i) => ({ id: `m${i}`, name: `Artikel ${i}`, unit: "C62", netPriceCents: 100, taxRate: 19 }));
     const fetchMock = vi.fn(async (url: string) => {
       if (url.includes("q=A-100")) {
-        return json([{ id: "p1", name: "Beratung", unit: "HUR", netPriceCents: 9000, taxRate: 19, description: "Vor Ort", articleNumber: "A-100", priceIncludesTax: false, isArchived: false }]);
+        return json([{ id: "p1", name: "Beratung", unit: "HUR", netPriceCents: 9000, taxRate: 19, taxCategory: "S", description: "Vor Ort", articleNumber: "A-100", priceIncludesTax: false, isArchived: false }]);
       }
-      return json([{ id: "m0", name: "Artikel 0", unit: "C62", netPriceCents: 100, taxRate: 19, description: null, articleNumber: null, priceIncludesTax: false, isArchived: false }]);
+      return json([{ id: "m0", name: "Artikel 0", unit: "C62", netPriceCents: 100, taxRate: 19, taxCategory: "S", description: null, articleNumber: null, priceIncludesTax: false, isArchived: false }]);
     });
     vi.stubGlobal("fetch", fetchMock);
     const onPick = vi.fn();

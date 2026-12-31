@@ -3,8 +3,8 @@
  * Zahlungen, Sperrgründe) und die gemeinsamen Bausteine der Schreibdienste (`allocation.ts`, `book.ts`): wirksame
  * Kopfdaten (Datei vor Erfassung von Hand), Sperrgründe in fester Reihenfolge, Kategorien und Systemkonten.
  *
- * Der Vorschlag wird nur berechnet, nie gespeichert (`suggestAllocations` aus E-Rechnung/Auslesen und der letzten
- * gebuchten Kontierung desselben Lieferanten).
+ * Der Vorschlag wird nur berechnet, nie gespeichert: E-Rechnung/Auslesen (`suggest-rules.ts`), feste Vorgabe und die letzten
+ * Buchungen desselben Lieferanten (`learn.ts`, `learn-read.ts`).
  */
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
@@ -16,7 +16,11 @@ import { INCOMING_CATEGORY_DIRECTIONS, payableOf } from "@/domain/accounting/pos
 import type { IncomingCategoryRef } from "@/domain/accounting/posting/incoming";
 import { loadSystemAccounts } from "@/domain/accounting/posting/inputs";
 import { taxCodeByValue } from "@/domain/accounting/tax-code/codes";
-import { entertainmentSplitHint, rateSplitHint, suggestAllocations, type SuggestedAllocationLine, type SuggestionTaxLine, type SupplierHistoryLine } from "./suggest-rules";
+import { smallBusinessOn } from "@/domain/accounting/tax-code/small-business";
+import { entertainmentSplitHint, rateSplitHint, reverseChargeHint, suggestWithSource, type SuggestedAllocationLine, type SuggestionTaxLine } from "./suggest-rules";
+import { keywordCategory, keywordsOf, learnPayment, learnPostings, onlyAcquisitions, reasonText, type PaymentMethod, type SuggestionBasis } from "./learn";
+import { loadKeywordBookings, loadMoneyAccounts, loadSupplierLearning, type LoadedBooking, type MoneyAccountInfo } from "./learn-read";
+import { isForeignSupplierDocument } from "@/domain/plugin/store";
 import { parseManual } from "@/domain/incoming/update";
 import { hasInvoiceXml, readParsedIncoming } from "@/domain/incoming/list";
 import { getIncomingExtractions } from "@/domain/incoming/extract/read";
@@ -45,6 +49,7 @@ export const INCOMING_DOC_SELECT = {
   issueDate: true,
   currency: true,
   grossCents: true,
+  taxCents: true,
   supplierName: true,
   supplierVatId: true,
   supplierContactId: true,
@@ -77,6 +82,8 @@ export interface EffectiveHeader {
   number: string | null;
   supplierName: string | null;
   supplierVatId: string | null;
+  /** Ausgewiesene Umsatzsteuer (E-Rechnung, sonst Erfassung von Hand); null = nicht bekannt. */
+  taxCents: number | null;
   /** Steueraufteilung der Erfassung von Hand (nur Vorschlag). */
   manualTaxes: SuggestionTaxLine[] | null;
 }
@@ -95,6 +102,7 @@ export function effectiveHeader(row: IncomingDocRow): EffectiveHeader {
     number: row.number ?? manual?.number ?? null,
     supplierName: row.supplierName ?? manual?.supplierName ?? null,
     supplierVatId: row.supplierVatId ?? manual?.supplierVatId ?? null,
+    taxCents: row.taxCents ?? manual?.taxCents ?? (manual?.taxes && manual.taxes.length > 0 ? manual.taxes.reduce((s, t) => s + t.taxCents, 0) : null),
     manualTaxes: manual?.taxes && manual.taxes.length > 0 ? manual.taxes.map((t) => ({ ...t })) : null,
   };
 }
@@ -212,6 +220,10 @@ export interface IncomingAccountingView {
   allocation: { lines: AllocationView[]; updatedAt: Date | null; updatedBy: string | null };
   /** Kontierungsvorschlag (nur gelesen; leer bei gebuchtem Beleg). */
   suggestion: SuggestedAllocationLine[];
+  /** Woher der Vorschlag stammt, z. B. „wie bei den letzten 3 Belegen dieses Lieferanten“; null = nichts Gelerntes verwendet. */
+  suggestionReason: string | null;
+  /** Zahlweg wie bei den letzten Belegen dieses Lieferanten; null = unbekannt. */
+  suggestedPaymentMethod: SuggestedPaymentMethod | null;
   booking: IncomingBookingView | null;
   /** Offener Betrag (Modus OPEN: Kreditorzeile − aktive Zahlungen inkl. Skonto; PAID: 0; ungebucht: null). */
   openCents: number | null;
@@ -264,7 +276,7 @@ function isIsoDay(v: string): boolean {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 }
 
-export type IncomingAccountingHint = "ENTERTAINMENT_UNSPLIT" | "RATE_SPLIT_DIFFERS";
+export type IncomingAccountingHint = "ENTERTAINMENT_UNSPLIT" | "RATE_SPLIT_DIFFERS" | "REVERSE_CHARGE_MISSING";
 
 type ParsedEInvoice = NonNullable<Awaited<ReturnType<typeof readParsedIncoming>>>;
 
@@ -300,60 +312,76 @@ async function suggestionTaxes(orgId: string, row: IncomingDocRow, header: Effec
   return taxes.length > 0 ? taxes.map((t) => ({ ...t })) : null;
 }
 
-const compactVatId = (v: string): string => v.replace(/\s+/g, "").toUpperCase();
-
-/** Wie viele zuletzt gebuchte Belege ohne USt-IdNr. in der Spalte auf eine USt-IdNr. aus der Erfassung von Hand geprüft werden. */
-const MANUAL_HISTORY_SCAN = 200;
-
-/**
- * Kontierung der zuletzt gebuchten Rechnung desselben Lieferanten: zugeordneter Kontakt, sonst USt-IdNr. (aus der Datei oder
- * der Erfassung von Hand, ohne Leerzeichen/Groß-Klein verglichen).
- */
-async function supplierHistory(orgId: string, row: IncomingDocRow, header: EffectiveHeader): Promise<SupplierHistoryLine[] | null> {
-  const allocations = { orderBy: { lineNo: "asc" }, select: { categoryKey: true, taxCode: true, netCents: true } } as const;
-  const booked: Prisma.IncomingInvoiceWhereInput = { orgId, id: { not: row.id }, bookedEntryId: { not: null } };
-  const order: Prisma.IncomingInvoiceOrderByWithRelationInput[] = [{ bookedAt: "desc" }, { id: "desc" }];
-  if (row.supplierContactId !== null) {
-    const last = await dbInternal.incomingInvoice.findFirst({ where: { ...booked, supplierContactId: row.supplierContactId }, orderBy: order, select: { allocations } });
-    if (last) return last.allocations;
-  }
-  if (header.supplierVatId === null) return null;
-  const vat = compactVatId(header.supplierVatId);
-  const [byColumn, manualRows] = await Promise.all([
-    dbInternal.incomingInvoice.findFirst({ where: { ...booked, supplierVatId: { not: null } , OR: [{ supplierVatId: header.supplierVatId }, { supplierVatId: vat }] }, orderBy: order, select: { bookedAt: true, allocations } }),
-    dbInternal.incomingInvoice.findMany({
-      where: { ...booked, supplierVatId: null, manualJson: { not: null } },
-      orderBy: order,
-      take: MANUAL_HISTORY_SCAN,
-      select: { bookedAt: true, manualJson: true, allocations },
-    }),
-  ]);
-  const byManual = manualRows.find((r) => {
-    const m = parseManual(r.manualJson);
-    return m?.supplierVatId !== undefined && compactVatId(m.supplierVatId) === vat;
-  });
-  const candidates = [byColumn, byManual].filter((c): c is NonNullable<typeof c> => c !== null && c !== undefined);
-  candidates.sort((a, b) => (b.bookedAt?.getTime() ?? 0) - (a.bookedAt?.getTime() ?? 0));
-  return candidates[0]?.allocations ?? null;
+/** Vorgeschlagener Zahlweg (gelernt, nie gebucht). */
+export interface SuggestedPaymentMethod {
+  method: PaymentMethod;
+  mode: "OPEN" | "PAID";
+  /**
+   * Konto für „sofort bezahlt“. Null bei OPEN und wenn dieses Konto nicht am Beleg gebucht wird: Konto mit IBAN über die
+   * Zuordnung des Bankumsatzes, Kasse über das Kassenbuch.
+   */
+  moneyAccountNumber: number | null;
 }
 
-async function computeSuggestion(orgId: string, row: IncomingDocRow, header: EffectiveHeader, eInvoice: SuggestionTaxLine[] | null): Promise<SuggestedAllocationLine[]> {
-  const [taxes, history, categories] = await Promise.all([
-    suggestionTaxes(orgId, row, header, eInvoice),
-    supplierHistory(orgId, row, header),
-    dbInternal.bookingCategory.findMany({ where: { orgId }, select: { key: true, direction: true, archived: true } }),
+interface Suggestion {
+  lines: SuggestedAllocationLine[];
+  reason: string | null;
+  payment: SuggestedPaymentMethod | null;
+}
+
+const NO_SUGGESTION: Suggestion = { lines: [], reason: null, payment: null };
+
+/** Vorschlag aus Beleg, fester Vorgabe und eigenen früheren Buchungen (`learn.ts`), samt Begründung. */
+async function computeSuggestion(orgId: string, row: IncomingDocRow, header: EffectiveHeader, parsed: ParsedEInvoice | null): Promise<Suggestion> {
+  const [taxes, categories, foreignSupplier, smallBusiness, accounts] = await Promise.all([
+    suggestionTaxes(orgId, row, header, eInvoiceTaxes(parsed)),
+    dbInternal.bookingCategory.findMany({ where: { orgId }, select: { key: true, direction: true, archived: true, defaultTaxCode: true } }),
+    isForeignSupplierDocument(orgId, row.id),
+    smallBusinessOn(dbInternal, orgId, header.issueDate ?? undefined),
+    loadMoneyAccounts(orgId),
   ]);
+  const usable = new Set(categories.filter((c) => !c.archived && INCOMING_CATEGORY_DIRECTIONS.has(c.direction)).map((c) => c.key));
+  const learning = await loadSupplierLearning(orgId, row.id, usable, accounts);
+  const bookings = learning?.bookings ?? [];
+  const posted = learnPostings(bookings, usable, smallBusiness);
+  const pin = learning?.pinned ?? null;
+  // Unbekannter Lieferant: gleiche Wörter in eigenen Buchungen.
+  const words = pin === null && bookings.length === 0 ? keywordsOf((parsed?.lines ?? []).flatMap((l) => [l.name, l.description])) : new Set<string>();
+  const keyword = words.size > 0 ? keywordCategory(words, await loadKeywordBookings(orgId, row.id, learning?.rules ?? []), usable) : null;
+  const foundBy = pin?.kind ?? learning?.foundBy ?? null;
+  const categoryOnly = keyword !== null || foundBy === "NAME";
   try {
-    return suggestAllocations({
+    const { lines, learned, taxNote } = suggestWithSource({
       doc: { grossCents: header.grossCents, supplierVatId: header.supplierVatId },
       extraction: taxes === null ? null : { taxes },
-      supplierHistory: history,
+      supplierHistory: posted.lines,
+      historyMain: posted.main,
+      onlyAcquisitions: onlyAcquisitions(bookings),
+      pinned: pin?.categoryKey ? { categoryKey: pin.categoryKey, taxCode: pin.taxCode } : keyword !== null ? { categoryKey: keyword.categoryKey, taxCode: null } : null,
+      categoryOnly,
       categories,
+      foreignSupplier,
+      smallBusiness,
     });
+    if (lines.length === 0) return NO_SUGGESTION;
+    const from = [...posted.lines, ...(posted.main !== null ? [posted.main] : [])].find((l) => l === learned);
+    let basis: SuggestionBasis | null = null;
+    if (learned === "PINNED") basis = keyword !== null ? { type: "KEYWORDS", words: keyword.words } : { type: "PINNED", kind: foundBy! };
+    else if (from !== undefined && foundBy !== null) basis = { type: "HISTORY", kind: foundBy, count: from.count, total: from.total, ...(taxNote !== undefined ? { taxNote } : {}) };
+    return { lines, reason: basis === null ? null : reasonText(basis), payment: categoryOnly ? null : suggestedPayment(row.docType, bookings, accounts) };
   } catch (e) {
-    if (e instanceof AccountingError) return [];
+    if (e instanceof AccountingError) return NO_SUGGESTION;
     throw e;
   }
+}
+
+/** Zahlweg der letzten Buchungen; Gutschriften und Rechnungen getrennt, Gutschrift nie auf das Einlagekonto. */
+function suggestedPayment(docType: string, bookings: readonly LoadedBooking[], accounts: ReadonlyMap<number, MoneyAccountInfo>): SuggestedPaymentMethod | null {
+  const credit = docType === "CREDIT_NOTE";
+  const p = learnPayment(bookings.filter((b) => b.credit === credit));
+  if (p === null || (credit && p.method === "PRIVATE")) return null;
+  if (p.accountNumber === null) return { method: p.method, mode: "OPEN", moneyAccountNumber: null };
+  return { method: p.method, mode: "PAID", moneyAccountNumber: accounts.get(p.accountNumber)?.direct === true ? p.accountNumber : null };
 }
 
 /** Lesemodell eines Eingangsbelegs für die Buchhaltung (fremde Firma/unbekannt -> NotFoundError). */
@@ -423,6 +451,8 @@ export async function getIncomingAccounting(orgId: string, id: string, opts: Inc
   if (entertainment !== null) hints.push(entertainment);
   const split = rateSplitHint(lines, eInvoice);
   if (split !== null) hints.push(split);
+  const reverseCharge = reverseChargeHint(lines, eInvoice);
+  if (reverseCharge !== null) hints.push(reverseCharge);
 
   // Skonto nur für offen gebuchte Rechnungen ohne EUSt-Zeile (sonst lehnt die Buchungsregel Skonto ab).
   const skontoPossible =
@@ -432,6 +462,7 @@ export async function getIncomingAccounting(orgId: string, id: string, opts: Inc
     skontoPossible && parsed !== null && header.issueDate !== null
       ? skontoSuggestionFor(parseSkontoTerms(parsed.payment.terms).terms, berlinDateKey(header.issueDate), openCents, paymentViews.some((p) => p.active), payDay)
       : null;
+  const suggestion = row.bookedEntryId === null ? await computeSuggestion(orgId, row, header, parsed) : NO_SUGGESTION;
   return {
     id: row.id,
     enabled,
@@ -443,7 +474,9 @@ export async function getIncomingAccounting(orgId: string, id: string, opts: Inc
       updatedAt: lines.reduce<Date | null>((max, l) => (max === null || l.updatedAt > max ? l.updatedAt : max), null),
       updatedBy: lines[0]?.updatedBy ?? null,
     },
-    suggestion: row.bookedEntryId === null ? await computeSuggestion(orgId, row, header, eInvoice) : [],
+    suggestion: suggestion.lines,
+    suggestionReason: suggestion.reason,
+    suggestedPaymentMethod: suggestion.payment,
     booking,
     openCents,
     openDirection,

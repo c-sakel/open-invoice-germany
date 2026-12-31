@@ -15,6 +15,7 @@ import {
   registerPluginCore,
   savePluginCore,
   setPluginEnabledCore,
+  testPluginCore,
   type PluginClientView,
   type PluginUiResult,
 } from "@/components/plugins/plugin-actions-core";
@@ -49,6 +50,10 @@ export async function disconnectPluginAction(id: unknown): Promise<PluginUiResul
 
 export async function registerPluginAction(id: unknown): Promise<PluginUiResult<null>> {
   return run(id, (orgId, actor, pluginId) => registerPluginCore(orgId, actor, pluginId));
+}
+
+export async function testPluginAction(id: unknown): Promise<PluginUiResult<null>> {
+  return run(id, (orgId, actor, pluginId) => testPluginCore(orgId, actor, pluginId));
 }
 
 export async function createPushKeyAction(id: unknown): Promise<PluginUiResult<string>> {

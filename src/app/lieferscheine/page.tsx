@@ -20,7 +20,7 @@ import { FilterBar, type FilterField } from "@/components/list/FilterBar";
 import { Pagination } from "@/components/list/Pagination";
 import { RowActionsMenu } from "@/components/list/RowActionsMenu";
 import { StatusTabs, type StatusTab } from "@/components/list/StatusTabs";
-import { DataTable, type DataColumn } from "@/components/ui/DataTable";
+import { DataTable, nameCellCls, type DataColumn } from "@/components/ui/DataTable";
 import { ListHeadline, type HeadlineItem } from "@/components/list/ListHeadline";
 import { originsFor } from "@/domain/document/origin";
 import { parseListQuery, runListFilter } from "@/lib/list-query";
@@ -39,7 +39,7 @@ const STATUS_TAB_LABEL: Record<string, string> = {
 };
 
 function deDate(d: Date | null) {
-  return d ? new Intl.DateTimeFormat("de-DE").format(d) : "—";
+  return d ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" }).format(d) : "—";
 }
 
 type SP = Record<string, string | string[] | undefined>;
@@ -145,7 +145,7 @@ export default async function LieferscheinePage({ searchParams }: { searchParams
         );
       },
     },
-    { key: "customer", header: "Kunde", mobile: "meta", cell: (n) => <span className="break-words text-ink-soft">{n.customerName}</span> },
+    { key: "customer", header: "Kunde", mobile: "meta", cell: (n) => <span className={`${nameCellCls} text-ink-soft`}>{n.customerName}</span> },
     { key: "date", header: "Belegdatum", mobile: "meta", cell: (n) => <span className="text-ink-soft">{deDate(n.issueDate)}</span> },
     {
       key: "status",

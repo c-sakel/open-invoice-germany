@@ -1,13 +1,19 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { CsvLink } from "@/components/ui/CsvLink";
-import { prisma } from "@/lib/db";
 import { getActiveOrg } from "@/lib/org";
 import { ensureArticleNumbers } from "@/domain/numbering/ranges";
 import { formatCents } from "@/lib/money";
 import { unitLabel } from "@/lib/units";
 import { archiveProduct } from "@/app/actions/masterdata";
-import { DataTable } from "@/components/ui/DataTable";
+import { DataTable, nameCellCls } from "@/components/ui/DataTable";
+import { StatusBadge } from "@/components/StatusBadge";
+import { ListSearch } from "@/components/list/ListSearch";
+import { Pagination } from "@/components/list/Pagination";
+import { listProductsPage, PRODUCT_LIST_PAGE_SIZE } from "@/domain/product/list";
+import { dropInvalidFilterKeys, listHref } from "@/lib/list-query";
+import { searchParam } from "@/schemas/list-search";
+import { productListPageSchema } from "@/schemas/product-list";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { effectiveTaxScheme, productEndPriceCents, productPriceForScheme } from "@/lib/small-business";
 import { formatTaxPercent } from "@/lib/tax-rate";
@@ -15,46 +21,42 @@ import { topProducts } from "@/domain/reporting/top-products";
 
 export const dynamic = "force-dynamic";
 
-export default async function ProduktePage({ searchParams }: { searchParams: Promise<{ archiviert?: string }> }) {
-  const { archiviert } = await searchParams;
-  try {
-    const org = await getActiveOrg();
-    // Selbstheilung (Nit, Final-Review, analog Kundenliste): Bestandsprodukte ohne
-    // Artikelnummer bekommen beim ersten Laden der Liste eine — idempotent.
-    await ensureArticleNumbers(org.id);
-  } catch {
-    // Keine Organisation eingerichtet -> keine Produkte vorhanden, Liste bleibt leer.
-  }
+export default async function ProduktePage({ searchParams }: { searchParams: Promise<{ q?: string; offset?: string; archiviert?: string }> }) {
+  const sp = await searchParams;
+  const raw = { q: searchParam(sp.q), offset: sp.offset || undefined, archiviert: sp.archiviert || undefined };
+  const parsed = productListPageSchema.safeParse(raw);
+  const input = parsed.success ? parsed.data : productListPageSchema.parse(dropInvalidFilterKeys(raw, parsed.error));
+  const query = input.q ?? "";
+  const filters = { q: query, archiviert: input.archiviert };
 
-  // G12: Umsatz je Produkt (12 Monate) in Standardwaehrung — Inline-Balken relativ zum Maximum.
+  let page: Awaited<ReturnType<typeof listProductsPage>> = { rows: [], total: 0, limit: PRODUCT_LIST_PAGE_SIZE, offset: 0 };
   let currency = "EUR";
   let smallBusiness = false;
   const revenueByProduct = new Map<string, number>();
-  try {
-    const org = await getActiveOrg();
+  // Ohne eingerichtete Organisation bleibt die Liste leer; Datenbankfehler gehen an die Fehlerseite (wie bei den Kunden).
+  const org = await getActiveOrg().catch(() => null);
+  if (org) {
+    // Selbstheilung (Nit, Final-Review, analog Kundenliste): Bestandsprodukte ohne
+    // Artikelnummer bekommen beim ersten Laden der Liste eine — idempotent.
+    await ensureArticleNumbers(org.id);
+    page = await listProductsPage(org.id, input);
+    // G12: Umsatz je Produkt (12 Monate) in Standardwaehrung — Inline-Balken relativ zum Maximum.
     smallBusiness = effectiveTaxScheme(org) === "KLEINUNTERNEHMER";
     currency = (await loadDocumentSettings(org.id)).defaultCurrency;
     const top = await topProducts(org.id, { limit: 10 });
     for (const t of top) if (t.currency === currency) revenueByProduct.set(t.productId, t.netCents);
-  } catch {
-    // Keine Organisation eingerichtet -> keine Umsatzwerte.
   }
+  const products = page.rows;
   const maxRevenue = Math.max(0, ...revenueByProduct.values());
-
-  const products = await prisma.product.findMany({
-    where: { isArchived: false },
-    orderBy: { name: "asc" },
-    select: { id: true, name: true, unit: true, netPriceCents: true, priceIncludesTax: true, taxRate: true, differential: true },
-  });
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Produkte & Leistungen"
-        subtitle={`${products.length} Produkte`}
+        subtitle={`${page.total} ${page.total === 1 ? "Produkt" : "Produkte"}`}
         actions={
           <>
-            <CsvLink href={"/api/exports/produkte.csv" + (archiviert === "1" ? "?archiviert=1" : "")} what="Produkte" />
+            <CsvLink href={listHref("/api/exports/produkte.csv", filters)} what="Produkte" />
             <Link href="/produkte/import" className="text-sm text-ink-soft underline-offset-2 hover:underline">
               Importieren
             </Link>
@@ -65,26 +67,43 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
         }
       />
 
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <ListSearch basePath="/produkte" q={query} placeholder="Suche nach Name, Artikelnummer, Beschreibung…" keep={{ archiviert: input.archiviert }} />
+        <Link href={listHref("/produkte", { q: query, archiviert: input.archiviert ? undefined : "1" })} className="text-sm font-medium text-pen hover:underline">
+          {input.archiviert ? "Archivierte ausblenden" : "Archivierte anzeigen"}
+        </Link>
+      </div>
+
       <div className="rounded-[var(--radius-card)] bg-sheet px-2 shadow-[var(--shadow-card)] sm:px-3">
         <DataTable
           caption="Produkte und Leistungen"
           rows={products}
           rowKey={(p) => p.id}
-          empty={{
-            text: "Noch keine Produkte. Ein Katalog ist optional — du kannst Positionen auch direkt in der Rechnung eintippen.",
-            action: { label: "Neu anlegen", href: "/produkte/neu" },
-          }}
+          empty={
+            query || page.total > 0
+              ? { text: "Keine Produkte auf dieser Seite oder zu dieser Suche.", action: { label: "Alle anzeigen", href: "/produkte" } }
+              : {
+                  text: "Noch keine Produkte. Ein Katalog ist optional — du kannst Positionen auch direkt in der Rechnung eintippen.",
+                  action: { label: "Neu anlegen", href: "/produkte/neu" },
+                }
+          }
           columns={[
+            { key: "nr", header: "Nr.", mobile: "meta", cell: (p) => <span className="text-ink-muted">{p.articleNumber ?? "—"}</span> },
             {
               key: "name",
               header: "Bezeichnung",
               mobile: "title",
               cell: (p) => (
                 <>
-                  <Link prefetch={false} href={`/produkte/${p.id}`} className="break-words font-medium text-pen hover:underline">
+                  <Link prefetch={false} href={`/produkte/${p.id}`} className={`${nameCellCls} font-medium text-pen hover:underline`}>
                     {p.name}
                   </Link>
                   {p.differential && <span className="ml-2 rounded bg-well px-1.5 py-0.5 text-xs text-ink-soft">§ 25a</span>}
+                  {p.isArchived && (
+                    <span className="ml-2">
+                      <StatusBadge status="ARCHIVED" />
+                    </span>
+                  )}
                 </>
               ),
             },
@@ -124,7 +143,7 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
               header: "Aktion",
               align: "right",
               mobile: "meta",
-              cell: (p) => (
+              cell: (p) => p.isArchived ? <span className="text-xs text-ink-muted">—</span> : (
                 <form action={archiveProduct} className="inline">
                   <input type="hidden" name="id" value={p.id} />
                   <button className="inline-flex min-h-8 items-center text-xs text-ink-muted hover:text-stamp">Archivieren</button>
@@ -133,6 +152,7 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
             },
           ]}
         />
+        <Pagination basePath="/produkte" searchParams={filters} total={page.total} limit={page.limit} offset={page.offset} />
       </div>
     </div>
   );

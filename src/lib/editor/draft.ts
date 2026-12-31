@@ -14,7 +14,7 @@
 import { optionalSelectValue } from "@/lib/forms/optional-select";
 import { SCHEME_CATEGORY, schemeNoticeFor, defaultTaxRate, FALLBACK_TAX_RATES, type EditorMode } from "./constants";
 import type { DocLanguage } from "@/lib/i18n/doc/types";
-import { notesStateDeliveryTime, swapSchemeNotice, withSchemeNotice } from "@/domain/invoice/mandatory";
+import { notesStateDeliveryTime, stripSchemeNotice, swapSchemeNotice, withSchemeNotice } from "@/domain/invoice/mandatory";
 import { toCents, toMilli, toPermille, fromCents, fromPrice, fromMilli, fromPermille, centsOrZero, milliOrZero, permilleOrZero, priceFieldError, priceFieldsOrZero, normalizePriceInput, toPrice, PRICE_FIELD_ERROR } from "./parse";
 import { newLineKey } from "./ids";
 import { blockRange, isNoopMove, slotToMoveTarget } from "./reorder";
@@ -48,6 +48,15 @@ export interface DraftLine {
   usageUnitLabel?: string;
   /** Phase 18f (nur Abo-Editor): Id der gespeicherten Abo-Zeile; haelt den Verbrauch beim Speichern. */
   recurringLineId?: string;
+  /** Leistungszeitraum der Position (`yyyy-mm-dd`, nur Rechnungen). */
+  servicePeriodStart?: string;
+  servicePeriodEnd?: string;
+  /** Herkunft der Position aus einem Abo (Sammelrechnung); bleibt beim Bearbeiten erhalten. */
+  recurringInvoiceId?: string;
+  /** Gespeicherte Steuerkategorie; gilt nur, solange Schema, Satz und Zeilentyp unveraendert sind (z. B. Z bei 0 %). */
+  storedTax?: { scheme: TaxScheme; rate: number; lineType: LineType; category: string };
+  /** Nur Lieferschein: die gespeicherte Position hat keinen Steuersatz; bis der Nutzer einen waehlt, bleibt das so. */
+  taxRateUnset?: boolean;
 }
 
 export interface DraftState {
@@ -181,7 +190,7 @@ export type DraftAction =
   | {
       type: "applyProduct";
       key: string;
-      product: { id: string; name: string; description?: string | null; unit: string; netPriceCents: number; priceIncludesTax?: boolean; taxRate: number; articleNumber?: string | null };
+      product: { id: string; name: string; description?: string | null; unit: string; netPriceCents: number; priceIncludesTax?: boolean; taxRate: number; taxCategory?: string; articleNumber?: string | null };
     }
   | { type: "replace"; state: DraftState }
   /** Kundenvorgabe uebernehmen (Neuanlage, Waehrung noch nicht selbst gewaehlt); leer = Server-Kette. */
@@ -237,27 +246,6 @@ export function dueDateFromDays(issueDate: string, days: string): string {
  *  hat (`DraftState.dueDateTouched`). */
 export function resolveDueDays(customerDays: number | null | undefined, methodDays: number | null | undefined, settingsDays: number | null | undefined): number {
   return customerDays ?? methodDays ?? settingsDays ?? 14;
-}
-
-/** Kalendertag eines echten Zeitstempels in der LOKALEN Zeitzone (S1, Abschluss-Review
- *  Phase 13b) — im Unterschied zu deliveryDate/dueDate (bereits `z.coerce.date()`-
- *  Datumsangaben auf UTC-Mitternacht) ist `Invoice.issueDate` ein realer Zeitstempel
- *  (`now`, `invoice/create.ts:102`). `.toISOString().slice(0,10)` nimmt den UTC-Tag —
- *  das PDF formatiert `issueDate` dagegen ueber `Intl.DateTimeFormat("de-DE", …)` OHNE
- *  `timeZone`-Option (`invoice-pdf.ts:92`), also im lokalen Kalendertag des Laufzeit-
- *  Prozesses (produktiv Europe/Berlin). Ein zwischen 00:00 und 02:00 Berliner Zeit
- *  angelegter Entwurf liegt in UTC noch am Vortag — die Editor-Anzeige haette ein anderes
- *  Datum gezeigt als das PDF, und ein reines Oeffnen+Speichern (issueDate wird beim
- *  Bearbeiten immer mitgesendet) haette das korrekte Rechnungsdatum stillschweigend
- *  ueberschrieben. `getFullYear()/getMonth()/getDate()` nutzen dieselbe lokale Zeitzone
- *  wie `Intl.DateTimeFormat` ohne `timeZone`-Option — dieselbe Konvention, kein Abgleich
- *  noetig. NUR fuer `Invoice.issueDate` verwendet; deliveryDate/dueDate bleiben bei
- *  `utcDateOnly`/UTC (src/lib/date-only.ts), da sie bereits auf UTC-Mitternacht liegen. */
-export function localDateOnly(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
 }
 
 export function emptyDraft(mode: EditorMode, defaults?: Partial<DraftState>): DraftState {
@@ -351,7 +339,8 @@ function withLanguage(state: DraftState, next: "" | DocLanguage): DraftState {
 }
 
 /**
- * Schemawechsel: Produktpreise, die der Nutzer nicht geaendert hat, folgen dem Schema (Endpreis beim
+ * Schemawechsel: der automatische Pflichthinweis des alten Schemas faellt weg (den neuen ergaenzt das Speichern).
+ * Produktpreise, die der Nutzer nicht geaendert hat, folgen dem Schema (Endpreis beim
  * Kleinunternehmer, sonst Netto). Selbst eingetippte Preise bleiben stehen.
  */
 function withTaxScheme(state: DraftState, next: TaxScheme): DraftState {
@@ -359,7 +348,7 @@ function withTaxScheme(state: DraftState, next: TaxScheme): DraftState {
     if (!l.productPrice || l.price !== fromPrice(productPriceForScheme(l.productPrice, state.taxScheme))) return l;
     return { ...l, price: fromPrice(productPriceForScheme(l.productPrice, next)) };
   });
-  return { ...state, taxScheme: next, lines };
+  return { ...state, taxScheme: next, notes: next === state.taxScheme ? state.notes : stripSchemeNotice(state.notes, state.taxScheme), lines };
 }
 
 export function draftReducer(state: DraftState, action: DraftAction): DraftState {
@@ -401,7 +390,9 @@ export function draftReducer(state: DraftState, action: DraftAction): DraftState
     case "setLine":
       return {
         ...state,
-        lines: state.lines.map((l) => (l.key === action.key ? { ...l, ...action.patch } : l)),
+        lines: state.lines.map((l) =>
+          l.key === action.key ? { ...l, ...action.patch, ...(action.patch.taxRate !== undefined ? { taxRateUnset: undefined } : {}) } : l,
+        ),
         dirty: true,
       };
     case "addLine": {
@@ -446,6 +437,8 @@ export function draftReducer(state: DraftState, action: DraftAction): DraftState
       return { ...state, lines, dirty: true };
     }
     case "applyProduct": {
+      // Ein Lieferschein speichert keinen Langtext, ein Text nur aus Leerzeichen ist keiner.
+      const productText = state.mode === "DELIVERY_NOTE" || !action.product.description?.trim() ? "" : action.product.description;
       return {
         ...state,
         lines: state.lines.map((l) => {
@@ -459,7 +452,7 @@ export function draftReducer(state: DraftState, action: DraftAction): DraftState
           return {
             ...l,
             description: takeOverDescription ? action.product.name : l.description,
-            descriptionLong: takeOverLongText ? (action.product.description ?? "") : l.descriptionLong,
+            descriptionLong: takeOverLongText ? productText : l.descriptionLong,
             // Kleinunternehmer: Endpreis, sonst Netto.
             price: fromPrice(productPriceForScheme(action.product, state.taxScheme)),
             productPrice: {
@@ -475,6 +468,11 @@ export function draftReducer(state: DraftState, action: DraftAction): DraftState
             productId: action.product.id,
             // Produktwahl: Kategorie wird beim Speichern frisch aus dem Produkt uebernommen.
             ossCategory: undefined,
+            // Kategorie des Produkts (z. B. Z bei 0 %) gilt nur in der Regelbesteuerung; jedes andere Schema bestimmt sie selbst.
+            storedTax: action.product.taxCategory
+              ? { scheme: "REGULAR", rate: action.product.taxRate, lineType: "ITEM", category: action.product.taxCategory }
+              : undefined,
+            taxRateUnset: undefined,
           };
         }),
         dirty: true,
@@ -502,22 +500,28 @@ export type LinePayload = ReturnType<typeof draftLinePayload> & {
 };
 
 function draftLinePayload(l: DraftLine, taxScheme: TaxScheme) {
-  const isRegular = taxScheme === "REGULAR";
+  const taxRate = l.lineType === "ITEM" && taxScheme === "REGULAR" ? l.taxRate : 0;
+  const stored = l.storedTax;
+  const keepCategory = stored !== undefined && stored.scheme === taxScheme && stored.rate === taxRate && stored.lineType === l.lineType;
   return {
     lineType: l.lineType,
     description: l.description,
-    descriptionLong: l.descriptionLong || undefined,
+    descriptionLong: l.descriptionLong.trim() ? l.descriptionLong : undefined,
     articleNumber: l.articleNumber || undefined,
     quantityMilli: l.lineType === "ITEM" ? milliOrZero(l.quantity) : 0,
     unit: l.unit || "C62",
     ...(l.lineType === "ITEM" ? priceFieldsOrZero(l.price) : { unitNetPriceCents: 0, unitNetPriceMilliCents: null }),
-    taxRate: l.lineType === "ITEM" ? (isRegular ? l.taxRate : 0) : 0,
-    taxCategory: SCHEME_CATEGORY[taxScheme] ?? "S",
+    taxRate,
+    taxCategory: keepCategory ? stored.category : (SCHEME_CATEGORY[taxScheme] ?? "S"),
     discountPermille: l.lineType === "ITEM" ? permilleOrZero(l.discountPercent) : 0,
     discountCents: l.lineType === "ITEM" ? centsOrZero(l.discountAmount) : 0,
     ossCategory: l.lineType === "ITEM" ? l.ossCategory : undefined,
     // Snapshot-Bezug zum Produkt (kein Live-Lookup); Server leitet daraus die OSS-Kategorie ab.
     productId: l.lineType === "ITEM" ? (l.productId ?? undefined) : undefined,
+    ...(l.lineType === "ITEM" && (l.servicePeriodStart || l.servicePeriodEnd)
+      ? { servicePeriodStart: l.servicePeriodStart || undefined, servicePeriodEnd: l.servicePeriodEnd || undefined }
+      : {}),
+    ...(l.recurringInvoiceId ? { recurringInvoiceId: l.recurringInvoiceId } : {}),
   };
 }
 
@@ -563,6 +567,9 @@ function notesWithSchemeNotice(d: DraftState): string | undefined {
 export function toInvoicePayload(d: DraftState, isEdit: boolean): Record<string, unknown> {
   const finalNotes = notesWithSchemeNotice(d);
   const lines = draftLinesToPayload(d.lines, d.taxScheme);
+  // Bearbeiten: ein geleertes Feld geht als `null` an den Server (Weglassen hiesse "unveraendert").
+  const clearable = (v: string) => optionalSelectValue(v, isEdit);
+  const empty = isEdit ? null : undefined;
 
   const shared: Record<string, unknown> = {
     customerId: d.customerId,
@@ -571,10 +578,10 @@ export function toInvoicePayload(d: DraftState, isEdit: boolean): Record<string,
     language: d.language || undefined,
     // Phase 16b: manueller Kurs nur bei Fremdwaehrung; beim Bearbeiten loescht null ihn.
     fxOverrideRate: d.fxOverride.trim() && d.currency !== "EUR" ? d.fxOverride.trim() : isEdit && d.fxOverrideSaved ? null : undefined,
-    subject: d.subject || undefined,
-    orderNumber: d.orderNumber || undefined,
-    internalReference: d.internalReference || undefined,
-    buyerReference: d.buyerReference || undefined,
+    subject: clearable(d.subject),
+    orderNumber: clearable(d.orderNumber),
+    internalReference: clearable(d.internalReference),
+    buyerReference: clearable(d.buyerReference),
     contactPersonId: optionalSelectValue(d.contactPersonId, isEdit),
     billingAddressId: optionalSelectValue(d.billingAddressId, isEdit),
     shippingAddressId: optionalSelectValue(d.shippingAddressId, isEdit),
@@ -583,22 +590,22 @@ export function toInvoicePayload(d: DraftState, isEdit: boolean): Record<string,
     // `toDocumentPayload` bekommt bewusst KEIN issueDate: `createDocument` setzt es fest auf
     // `now` (document/create.ts:167) und kennt kein Eingabefeld dafuer.
     issueDate: d.issueDate || undefined,
-    deliveryStart: d.deliveryStart || undefined,
-    deliveryEnd: d.deliveryEnd || undefined,
-    deliveryDate: d.deliveryDate || undefined,
+    deliveryStart: clearable(d.deliveryStart),
+    deliveryEnd: clearable(d.deliveryEnd),
+    deliveryDate: clearable(d.deliveryDate),
     // Fix-Welle 1 (M2): bei Neuanlage nur senden, wenn der Nutzer Tage/Datum AKTIV
     // gesetzt hat (`dueDateTouched`, siehe Reducer `case "set"` und `DraftState`-Kommentar)
     // — sonst wuerde `MetaBlock`s reine Anzeige-Vorbelegung (dieselbe Kette wie der Server,
     // aber zum Ladezeitpunkt eingefroren) die serverseitige Prioritaetskette dauerhaft
     // ersetzen. Beim Bearbeiten unveraendert: ein bereits gespeichertes/angezeigtes
     // Zahlungsziel wird weiterhin immer mitgesendet (Bestandsverhalten).
-    dueDate: isEdit || d.dueDateTouched ? d.dueDate || undefined : undefined,
-    notes: finalNotes,
-    internalNotes: d.internalNotes || undefined,
+    dueDate: isEdit || d.dueDateTouched ? clearable(d.dueDate) : undefined,
+    notes: finalNotes ?? empty,
+    internalNotes: clearable(d.internalNotes),
     consumerRetentionHint: d.consumerRetentionHint,
     // Beim Bearbeiten setzt null die Vorgabe auf "automatisch" zurueck; bei Neuanlage genuegt das Weglassen.
     consumerDefaultNotice: isEdit ? d.consumerDefaultNotice : (d.consumerDefaultNotice ?? undefined),
-    paymentTerms: d.paymentTerms || undefined,
+    paymentTerms: clearable(d.paymentTerms),
     // Fix 2 (Task-1-Review): createDraftInvoice waehlt bei Neuanlage die INVOICE-HEAD/
     // FOOT-Textvorlage nur, wenn headerText/footerText UNDEFINED ist (`input.headerText
     // ?? pickTextTemplate(...)`) — ein leerer, aber gesetzter String wuerde die
@@ -610,12 +617,12 @@ export function toInvoicePayload(d: DraftState, isEdit: boolean): Record<string,
     documentDiscountCents: d.documentDiscountAmount.trim() ? centsOrZero(d.documentDiscountAmount) : isEdit ? 0 : undefined,
     documentChargePermille: permilleOrZero(d.documentChargePercent),
     documentChargeCents: centsOrZero(d.documentChargeAmount),
-    documentChargeReason: d.documentChargeReason || undefined,
-    skonto1Permille: d.skonto1Percent ? permilleOrZero(d.skonto1Percent) : undefined,
-    skonto1Days: daysOrUndefined(d.skonto1Days),
-    skonto2Permille: d.skonto2Percent ? permilleOrZero(d.skonto2Percent) : undefined,
-    skonto2Days: daysOrUndefined(d.skonto2Days),
-    paymentMethodId: d.paymentMethodId || undefined,
+    documentChargeReason: clearable(d.documentChargeReason),
+    skonto1Permille: d.skonto1Percent ? permilleOrZero(d.skonto1Percent) : empty,
+    skonto1Days: daysOrUndefined(d.skonto1Days) ?? empty,
+    skonto2Permille: d.skonto2Percent ? permilleOrZero(d.skonto2Percent) : empty,
+    skonto2Days: daysOrUndefined(d.skonto2Days) ?? empty,
+    paymentMethodId: clearable(d.paymentMethodId),
     cardPanTruncated: d.cardPanTruncated.trim() || null,
     cardNetwork: d.cardNetwork.trim() || null,
     cardHolderName: d.cardHolderName.trim() || null,
@@ -626,45 +633,32 @@ export function toInvoicePayload(d: DraftState, isEdit: boolean): Record<string,
 }
 
 export function toDocumentPayload(d: DraftState, isEdit: boolean): Record<string, unknown> {
-  const isRegular = d.taxScheme === "REGULAR";
-  const lines = d.lines.map((l) => ({
-    lineType: l.lineType,
-    description: l.description,
-    descriptionLong: l.descriptionLong || undefined,
-    articleNumber: l.articleNumber || undefined,
-    quantityMilli: l.lineType === "ITEM" ? milliOrZero(l.quantity) : 0,
-    unit: l.unit || "C62",
-    ...(l.lineType === "ITEM" ? priceFieldsOrZero(l.price) : { unitNetPriceCents: 0, unitNetPriceMilliCents: null }),
-    taxRate: l.lineType === "ITEM" && isRegular ? l.taxRate : 0,
-    taxCategory: SCHEME_CATEGORY[d.taxScheme] ?? "S",
-    discountPermille: l.lineType === "ITEM" ? permilleOrZero(l.discountPercent) : 0,
-    discountCents: l.lineType === "ITEM" ? centsOrZero(l.discountAmount) : 0,
-    ossCategory: l.lineType === "ITEM" ? l.ossCategory : undefined,
-    // Nur zur Ableitung der OSS-Kategorie beim Speichern; QuoteLine selbst hat keinen Produktbezug.
-    productId: l.lineType === "ITEM" ? (l.productId ?? undefined) : undefined,
-  }));
+  // Bearbeiten: ein geleertes Feld geht als `null` an den Server (Weglassen hiesse "unveraendert").
+  const clearable = (v: string) => optionalSelectValue(v, isEdit);
+  // productId dient nur der Ableitung der OSS-Kategorie beim Speichern; QuoteLine selbst hat keinen Produktbezug.
+  const lines = draftLinesToPayload(d.lines, d.taxScheme);
 
   const shared: Record<string, unknown> = {
     customerId: d.customerId,
     taxScheme: d.taxScheme,
     currency: d.currency || undefined,
     language: d.language || undefined,
-    subject: d.subject || undefined,
-    customerReference: d.customerReference || undefined,
+    subject: clearable(d.subject),
+    customerReference: clearable(d.customerReference),
     contactPersonId: optionalSelectValue(d.contactPersonId, isEdit),
     billingAddressId: optionalSelectValue(d.billingAddressId, isEdit),
-    validUntil: d.validUntil || undefined,
-    headerText: d.headerText || undefined,
-    footerText: d.footerText || undefined,
-    deliveryTerms: d.deliveryTerms || undefined,
-    paymentTerms: d.paymentTerms || undefined,
+    validUntil: clearable(d.validUntil),
+    headerText: clearable(d.headerText),
+    footerText: clearable(d.footerText),
+    deliveryTerms: clearable(d.deliveryTerms),
+    paymentTerms: clearable(d.paymentTerms),
     documentDiscountPermille: d.documentDiscountPercent.trim() ? permilleOrZero(d.documentDiscountPercent) : isEdit ? 0 : undefined,
     documentDiscountCents: d.documentDiscountAmount.trim() ? centsOrZero(d.documentDiscountAmount) : isEdit ? 0 : undefined,
     documentChargePermille: permilleOrZero(d.documentChargePercent),
     documentChargeCents: centsOrZero(d.documentChargeAmount),
-    documentChargeReason: d.documentChargeReason || undefined,
-    notes: notesWithSchemeNotice(d),
-    internalNotes: d.internalNotes || undefined,
+    documentChargeReason: clearable(d.documentChargeReason),
+    notes: notesWithSchemeNotice(d) ?? (isEdit ? null : undefined),
+    internalNotes: clearable(d.internalNotes),
     lines,
   };
 
@@ -705,8 +699,9 @@ export function toDeliveryNotePayload(d: DraftState, isEdit = false): Record<str
         articleNumber: l.articleNumber || undefined,
         quantityMilli: milliOrZero(l.quantity),
         unit: l.unit,
-        unitNetPriceCents: priceFieldsOrZero(l.price).unitNetPriceCents, // Lieferschein: nur Cent (dokumentierte Grenze)
-        taxRate: d.taxScheme === "REGULAR" ? l.taxRate : 0,
+        // Lieferschein: nur Cent (dokumentierte Grenze); leer = Position ohne Preis (nicht 0,00).
+        unitNetPriceCents: l.price.trim() === "" ? undefined : priceFieldsOrZero(l.price).unitNetPriceCents,
+        taxRate: l.taxRateUnset ? undefined : d.taxScheme === "REGULAR" ? l.taxRate : 0,
         ...(l.source ? { sourceType: l.source.type, sourceId: l.source.id, sourceLineId: l.source.lineId } : {}),
       })),
   };
@@ -719,6 +714,8 @@ export function toDeliveryNotePayload(d: DraftState, isEdit = false): Record<str
 export function validateDraft(d: DraftState): string[] {
   const problems: string[] = [];
   if (!d.customerId) problems.push("Kunde ist nicht ausgewählt.");
+  // Bei Neuanlage bedeutet leer "Datum der Anlage"; ein gespeicherter Beleg hat immer ein Datum.
+  if (d.mode === "INVOICE" && d.id && !d.issueDate) problems.push("Rechnungsdatum fehlt.");
 
   const itemLines = d.lines.filter((l) => l.lineType === "ITEM");
   if (itemLines.length === 0) {
@@ -729,7 +726,8 @@ export function validateDraft(d: DraftState): string[] {
     if (quantityMilli === null || quantityMilli === 0) {
       problems.push(`Position ${idx + 1}: Menge muss angegeben werden (ungleich 0).`);
     }
-    if (toPrice(l.price) === null) {
+    // Lieferschein-Positionen duerfen ohne Preis bleiben.
+    if (toPrice(l.price) === null && !(d.mode === "DELIVERY_NOTE" && l.price.trim() === "")) {
       problems.push(`Position ${idx + 1}: ${priceFieldError(l.price) ?? PRICE_FIELD_ERROR} (z. B. 1.234,56 oder 0,002).`);
     }
     if (d.mode !== "DELIVERY_NOTE" && l.descriptionLong.length > LONG_TEXT_MAX) {
@@ -794,6 +792,12 @@ export interface InitialLineLike {
   ossCategory?: string | null;
   /** Gespeicherte Produktreferenz (Snapshot); bleibt beim Bearbeiten erhalten. */
   productId?: string | null;
+  /** Gespeicherte Steuerkategorie (bleibt erhalten, solange Schema und Satz gleich bleiben). */
+  taxCategory?: string;
+  /** Leistungszeitraum der Position (`yyyy-mm-dd`) und Herkunft aus einem Abo (nur Rechnungen). */
+  servicePeriodStart?: string;
+  servicePeriodEnd?: string;
+  recurringInvoiceId?: string | null;
   /** Phase 18f (Abo-Editor): gespeicherte Zeilen-Id, Abrechnungsart und Einheitentext. */
   recurringLineId?: string;
   billing?: "FIXED" | "USAGE";
@@ -897,7 +901,7 @@ function roundTrip(s: string | undefined, parse: (s: string) => number | null, f
 // zusaetzliche, als "nicht mehr zulaessig" markierte Option, statt ihn hier stillschweigend
 // auf den hoechsten freigegebenen Satz zu aendern — Speichern ohne Aenderung an der Zeile
 // darf den Satz nicht verschieben.
-function initialLineToDraftLine(l: InitialLineLike): DraftLine {
+function initialLineToDraftLine(l: InitialLineLike, taxScheme: TaxScheme): DraftLine {
   return {
     key: newLineKey(),
     lineType: l.lineType,
@@ -912,13 +916,17 @@ function initialLineToDraftLine(l: InitialLineLike): DraftLine {
     discountAmount: roundTrip(l.discountAmount, toCents, fromCents),
     productId: l.productId ?? null,
     ossCategory: l.ossCategory ?? undefined,
+    ...(l.taxCategory ? { storedTax: { scheme: taxScheme, rate: l.taxRate, lineType: l.lineType, category: l.taxCategory } } : {}),
+    ...(l.servicePeriodStart ? { servicePeriodStart: l.servicePeriodStart } : {}),
+    ...(l.servicePeriodEnd ? { servicePeriodEnd: l.servicePeriodEnd } : {}),
+    ...(l.recurringInvoiceId ? { recurringInvoiceId: l.recurringInvoiceId } : {}),
     ...(l.recurringLineId ? { recurringLineId: l.recurringLineId } : {}),
     ...(l.billing === "USAGE" ? { billing: "USAGE" as const, usageUnitLabel: l.usageUnitLabel ?? "" } : {}),
   };
 }
 
-export function draftLinesFromInitial(lines: InitialLineLike[] | undefined, allowedTaxRates: readonly number[]): DraftLine[] {
-  return lines && lines.length ? lines.map(initialLineToDraftLine) : [emptyLine("ITEM", allowedTaxRates)];
+export function draftLinesFromInitial(lines: InitialLineLike[] | undefined, allowedTaxRates: readonly number[], taxScheme: TaxScheme = "REGULAR"): DraftLine[] {
+  return lines && lines.length ? lines.map((l) => initialLineToDraftLine(l, taxScheme)) : [emptyLine("ITEM", allowedTaxRates)];
 }
 
 export function draftFromInvoice(initial: InvoiceInitialLike, taxRates: readonly number[] = FALLBACK_TAX_RATES): DraftState {
@@ -977,7 +985,7 @@ export function draftFromInvoice(initial: InvoiceInitialLike, taxRates: readonly
     skonto1Days: initial.skonto1Days ?? "",
     skonto2Percent: roundTrip(initial.skonto2Percent, toPermille, fromPermille),
     skonto2Days: initial.skonto2Days ?? "",
-    lines: draftLinesFromInitial(initial.lines, allowedTaxRates),
+    lines: draftLinesFromInitial(initial.lines, allowedTaxRates, (initial.taxScheme as TaxScheme | undefined) ?? "REGULAR"),
     dirty: false,
   };
 }
@@ -1017,7 +1025,7 @@ export function draftFromDocument(initial: DocumentInitialLike, taxRates: readon
     documentChargePercent: roundTrip(initial.documentChargePercent, toPermille, fromPermille),
     documentChargeAmount: roundTrip(initial.documentChargeAmount, toCents, fromCents),
     documentChargeReason: initial.documentChargeReason ?? "",
-    lines: draftLinesFromInitial(initial.lines, allowedTaxRates),
+    lines: draftLinesFromInitial(initial.lines, allowedTaxRates, (initial.taxScheme as TaxScheme | undefined) ?? "REGULAR"),
     dirty: false,
   };
 }
@@ -1095,12 +1103,44 @@ export function draftFromDeliveryNote(
             taxRate: l.taxRate ?? fallbackRate,
             discountPercent: "",
             discountAmount: "",
-          }),
+          }, taxScheme),
+          ...(l.taxRate === null ? { taxRateUnset: true } : {}),
           source: l.source ?? null,
         }))
       : [emptyLine("ITEM", allowedTaxRates)],
     dirty: false,
   };
+}
+
+/** Reine Bedienzustaende bzw. beim Anlegen feste Angaben: der Server kennt sie nicht, der Editor behaelt sie. */
+const EDITOR_ONLY_FIELDS: ReadonlySet<keyof DraftState> = new Set([
+  "mode", "id", "type", "kind", "currencyTouched", "languageTouched", "deliveryDateFollowsIssue", "dueDateTouched",
+  "grossDisplay", "dirty", "allowedTaxRates", "lines",
+]);
+
+/**
+ * Nach dem Speichern ohne Navigation (Strg+S): den Entwurf vom Server uebernehmen. Der Server setzt beim Anlegen
+ * Kundenvorgaben (Rabatt, Ansprechpartner, Adressen, Texte), die der Editor sonst nicht kennt und die der naechste
+ * PATCH wieder loeschen wuerde. Was der Nutzer waehrend des Speicherns geaendert hat (`current` weicht von `sent` ab),
+ * bleibt stehen und gilt weiter als ungespeichert.
+ */
+export function mergeSavedDraft(sent: DraftState, current: DraftState, saved: DraftState): DraftState {
+  const next: DraftState = { ...current, id: saved.id };
+  let dirty = false;
+  for (const key of Object.keys(saved) as (keyof DraftState)[]) {
+    if (EDITOR_ONLY_FIELDS.has(key)) continue;
+    if (current[key] === sent[key]) Object.assign(next, { [key]: saved[key] });
+    else dirty = true;
+  }
+  // Zeilen: Schluessel (React-Fokus) und Produktpreis der Sitzung bleiben, der Rest kommt vom Server.
+  const sameCount = sent.lines.length === saved.lines.length;
+  next.lines = current.lines.map((l) => {
+    const i = sent.lines.indexOf(l);
+    if (i === -1 || !sameCount) return l;
+    return { ...saved.lines[i]!, key: l.key, productPrice: l.productPrice };
+  });
+  if (current.lines.length !== sent.lines.length || current.lines.some((l, i) => l !== sent.lines[i])) dirty = true;
+  return { ...next, dirty };
 }
 
 /** Strg+S ohne Aenderung an einem bereits gespeicherten Beleg schreibt nichts (kein ChangeLog-Eintrag mit leerem Diff). */

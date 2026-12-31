@@ -1,21 +1,16 @@
 "use server";
 
-import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { requireActionOrg } from "@/lib/auth/require-session";
 import { upsertBaseRate, deleteBaseRate } from "@/domain/dunning/base-rate";
 import { ValidationError, NotFoundError } from "@/domain/errors";
 import type { ActionResult } from "./result";
-import { describeError } from "@/lib/safe-error";
+import { actionError } from "./action-error";
 
 function str(fd: FormData, key: string): string | undefined {
   const v = fd.get(key);
   const s = typeof v === "string" ? v.trim() : "";
   return s === "" ? undefined : s;
-}
-
-function firstError(issues: { message: string }[]): string {
-  return issues[0]?.message ?? "Ungültige Eingabe";
 }
 
 /**
@@ -39,10 +34,8 @@ export async function upsertBaseRateAction(_prev: ActionResult, fd: FormData): P
     const org = await requireActionOrg();
     await upsertBaseRate(org.id, { validFrom, rateBp, source });
   } catch (e) {
-    if (e instanceof z.ZodError) return { ok: false, error: firstError(e.issues) };
     if (e instanceof ValidationError) return { ok: false, error: e.message };
-    console.error("upsertBaseRateAction:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    return actionError(e, "upsertBaseRateAction", "Speichern fehlgeschlagen.");
   }
   revalidatePath("/einstellungen/mahnwesen");
   return { ok: true };
@@ -59,8 +52,7 @@ export async function deleteBaseRateAction(_prev: ActionResult, fd: FormData): P
   } catch (e) {
     if (e instanceof NotFoundError) return { ok: false, error: e.message };
     if (e instanceof ValidationError) return { ok: false, error: e.message };
-    console.error("deleteBaseRateAction:", describeError(e));
-    return { ok: false, error: "Löschen fehlgeschlagen." };
+    return actionError(e, "deleteBaseRateAction", "Löschen fehlgeschlagen.");
   }
   revalidatePath("/einstellungen/mahnwesen");
   return { ok: true };

@@ -14,6 +14,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { type DraftState, type DraftAction, type DraftLine, type LineType } from "@/lib/editor/draft";
+import type { TaxScheme } from "@/schemas";
 import { newLineKey } from "@/lib/editor/ids";
 import type { EditorMode } from "@/lib/editor/constants";
 import { CustomerPicker } from "../CustomerPicker";
@@ -50,7 +51,8 @@ function discountPercentOf(c: { defaultDiscountPermille?: number | null } | unde
 
 // Der Satz der Vorlage bleibt stehen: ein inzwischen nicht mehr freigegebener Satz erscheint als
 // "nicht mehr zulässig" und wird beim Speichern abgelehnt, statt still ein anderer Satz zu werden.
-function toDraftLine(l: TakeOverLineDTO): DraftLine {
+// Die Steuerkategorie gilt nur zusammen mit dem Steuerschema der Quelle (z. B. Z bei 0 %).
+export function takeOverDraftLine(l: TakeOverLineDTO, sourceScheme: string | undefined): DraftLine {
   return {
     key: newLineKey(),
     lineType: l.lineType as LineType,
@@ -65,6 +67,7 @@ function toDraftLine(l: TakeOverLineDTO): DraftLine {
     discountAmount: fromCents(l.discountCents),
     productId: l.productId ?? null,
     ossCategory: l.ossCategory,
+    ...(sourceScheme ? { storedTax: { scheme: sourceScheme as TaxScheme, rate: l.taxRate, lineType: l.lineType as LineType, category: l.taxCategory } } : {}),
   };
 }
 
@@ -139,6 +142,12 @@ export function RecipientBlock({
     if (draft.shippingAddressId && !ctx.addresses.some((a) => a.id === draft.shippingAddressId)) {
       dispatch({ type: "set", field: "shippingAddressId", value: "" });
     }
+    // Entwurf bearbeiten: ein leeres Feld heisst dort "keine". Beim Kundenwechsel deshalb die Vorgaben des neuen
+    // Kunden sichtbar einsetzen (bei Neuanlage setzt sie der Server).
+    if (isEdit && mode === "DELIVERY_NOTE" && id !== draft.customerId) {
+      dispatch({ type: "set", field: "contactPersonId", value: ctx.contacts.find((c) => c.isDefault)?.id ?? "" });
+      dispatch({ type: "set", field: "shippingAddressId", value: ctx.addresses.find((a) => a.type === "SHIPPING" && a.isDefault)?.id ?? "" });
+    }
     if (!isEdit) {
       if (mode === "INVOICE" || mode === "DOCUMENT") {
         dispatch({ type: "suggestCurrency", value: customer.defaultCurrency ?? "" });
@@ -159,7 +168,7 @@ export function RecipientBlock({
 
   function applyTakeOver(prefill: TakeOverPrefillDTO) {
     const next: DraftState = { ...draft, dirty: true };
-    if (prefill.lines?.length) next.lines = prefill.lines.map(toDraftLine);
+    if (prefill.lines?.length) next.lines = prefill.lines.map((l) => takeOverDraftLine(l, prefill.taxScheme));
     // Fix 1 (Koordinator-Ruling): `buildTakeOverPrefill` (src/domain/document/take-over.ts)
     // liest `headerText`/`footerText` bereits fuer BEIDE Quellbelege (Invoice UND Quote,
     // L127-129/147-149) — seit HeadTextBlock Kopftext an `headerText` bindet (statt vorher

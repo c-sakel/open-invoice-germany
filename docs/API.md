@@ -52,7 +52,8 @@ Fehler — einheitlich für jeden Endpunkt:
 `NOT_FOUND` (404), `CONFLICT` (409), `RATE_LIMITED` (429),
 `IDEMPOTENCY_MISMATCH`/`IDEMPOTENCY_IN_PROGRESS` (409, siehe unten),
 `EINVOICE_INVALID` (409, EN-16931-Kernvalidierung bei `/xrechnung`/`/zugferd`) oder
-`INTERNAL` (500).
+`INTERNAL` (500). In `issues` sind `code` und `path` für Programme gedacht, `message` ist
+ein deutscher Text und kann sich ändern.
 
 ## Rate-Limit & Idempotenz
 
@@ -68,6 +69,15 @@ Fehler — einheitlich für jeden Endpunkt:
   Eine wiederholte (gespeicherte) Antwort trägt zusätzlich den Header
   `Idempotent-Replayed: true`. Bei `POST /api/v1/Invoice` mit `finalize` und bei
   `POST /api/v1/Contact/bulk` ist der Header **Pflicht** (fehlt er: `400`).
+
+## Teil-Updates (`PATCH`)
+
+`PATCH` ist überall ein Teil-Update:
+
+- Ein **weggelassenes** Feld bleibt unverändert, auch wenn es beim Anlegen einen Vorgabewert hat (Land `DE`, `isDefault`, `isActive`, Steuersatz …).
+- **`null`** leert ein optionales Feld (`ContactAddress`, `ContactPerson`, `PaymentMethod`, `TextTemplate`, `EmailTemplate`, Entwürfe von `Invoice`, `Quote` und `OrderConfirmation`; bei `DeliveryNote` die beiden Datumsfelder). Bei `Contact` und den Texten eines Lieferscheins leert ein leerer Text. Pflichtfelder lassen sich nicht leeren (`400`).
+- **Positionen** (`lines`) sind eine Liste und werden als Ganzes ersetzt: jede Zeile vollständig mitschicken. Zeilen eines Rechnungsentwurfs aus einem Abo tragen `recurringInvoiceId`; wer sie weglässt, löst die Verbindung zum Abo.
+- Ausnahme: `PATCH …/print-options` ersetzt die Druckoptionen des Belegs vollständig.
 
 ## Interaktive Dokumentation
 
@@ -191,7 +201,13 @@ Zahlungen mit `method: "CREDIT_NOTE"` entstehen automatisch, wenn eine Teilgutsc
 kein Geldeingang; Anzeige „Verrechnung Gutschrift“). Die Rechnung wird dann `PARTIALLY_PAID`
 bzw. `PAID`; ein darüber hinausgehender Gutschriftsbetrag ist zu erstatten. Die Summe aller
 Gutschriften darf den Rechnungsbetrag nicht übersteigen, auf stornierte Rechnungen ist keine
-Teilgutschrift möglich (jeweils 409). In der E-Rechnung des Originals zählen Verrechnungen
+Teilgutschrift möglich (jeweils 409). Steuersatz und -kategorie jeder Position müssen auf der
+Rechnung vorkommen, und je Steuersatz ist höchstens der dort berechnete Betrag gutschreibbar
+(sonst 409); ohne `taxCategory` gilt die Kategorie, die die Rechnung zu diesem Satz ausweist (bis
+dahin stillschweigend `S`). Optional je Position: `sourceLineId` (Rechnungsposition, liefert
+Artikelnummer, Langtext, Produkt und Leistungszeitraum), `unitNetPriceMilliCents`,
+`discountPermille` und `discountCents`. Ein Abschlag, der in einer nicht stornierten
+Schlussrechnung verrechnet ist, lässt sich nicht gutschreiben (409). In der E-Rechnung des Originals zählen Verrechnungen
 nicht als bezahlt (BT-113). Hinweis: Eine Gutschrift über den vollen Betrag setzt das Original auf `PAID`, obwohl
 kein Geldeingang erfolgt ist (reine Verrechnung); als Obergrenze für Gutschriften gilt der Rechnungsbetrag
 (bei Schlussrechnungen der volle Bruttobetrag, nicht der um Abschläge reduzierte Zahlbetrag).
@@ -341,7 +357,7 @@ Bei Bruttoeingabe enthält die Antwort zusätzlich `grossTargetCents` (Summe der
 
 **Atomarer Aufruf mit Zahlung:** Bei `finalize: true` und `payment.amountCents` wird die Anfrage **vor** der Transaktion mit `400` und `error.code = GROSS_DEVIATION` abgelehnt, wenn die Abweichung nicht 0 ist und der Zahlbetrag nicht dem Bruttozielbetrag (= Zahlbetrag inklusive Rundungsbetrag) entspricht (`assertGrossPayment`, `src/domain/document/price-input.ts:326`). Die Meldung nennt den Zahlbetrag; ohne `payment.amountCents` wird der volle Zahlbetrag gebucht.
 
-In den Antworten tragen Rechnungs- und Angebotszeilen `unitNetPriceMilliCents` (`null` bei ganzem Cent), Rechnungszeilen zusätzlich `servicePeriodStart`/`-End`. Abo-Zeilen tragen `id`, `billing` (`FIXED` | `USAGE`), `usageUnitLabel` und `unitNetPriceMilliCents`; im Request nehmen sie dieselben Felder an (`USAGE` nur für `ITEM`, Menge `0`; bleibt die `id` einer Zeile im `PUT` erhalten, bleibt ihr Verbrauch zugeordnet). Teilgutschrift und Lieferschein rechnen in ganzen Cent.
+In den Antworten tragen Rechnungs- und Angebotszeilen `unitNetPriceMilliCents` (`null` bei ganzem Cent), Rechnungszeilen zusätzlich `servicePeriodStart`/`-End`. Abo-Zeilen tragen `id`, `billing` (`FIXED` | `USAGE`), `usageUnitLabel` und `unitNetPriceMilliCents`; im Request nehmen sie dieselben Felder an (`USAGE` nur für `ITEM`, Menge `0`; bleibt die `id` einer Zeile im `PUT` erhalten, bleibt ihr Verbrauch zugeordnet). Teilgutschrift-Positionen nehmen `unitNetPriceMilliCents` ebenfalls an, der Lieferschein rechnet in ganzen Cent.
 
 ## Verbrauch (`Recurring/{id}/usage`)
 
@@ -413,7 +429,7 @@ Parameter (Query):
 |---|---|---|
 | `type` | ja | `revenue` \| `top-customers` \| `status` \| `payment-behaviour` \| `cash-in` \| `quote-outcome` \| `top-products` \| `recurring-run-rate` |
 | `months` | nein | Anzahl Kalendermonate rückwirkend (1–36, Default 12) — **nur bei `revenue`, `top-customers`, `cash-in`, `quote-outcome` und `top-products` zulässig** |
-| `limit` | nein | Anzahl Zeilen (1–50, Default 5; bei `top-products` Default 10, je Währung) — **nur bei `top-customers` und `top-products` zulässig** |
+| `limit` | nein | Anzahl Zeilen (1–50, Default 5; bei `top-products` Default 10; jeweils je Währung) — **nur bei `top-customers` und `top-products` zulässig** |
 | `customerId` | nein | auf einen Kunden einschränken — **nur bei `revenue` und `payment-behaviour` zulässig** |
 | `currency` | nein | nur Belege dieser Währung (ISO-4217, Großbuchstaben, z. B. `EUR`) — **nur bei `revenue` zulässig**; ohne Angabe je Währung eigene Zeilen |
 
@@ -426,10 +442,10 @@ zutreffender Parameter wird nie still ignoriert.
 - **`revenue`** — Netto-Umsatz je Kalendermonat und Währung (Feld `currency`, nie über
   Währungen addiert), lückenlos je Währung (auch Monate ohne Beleg als 0), Entwürfe ausgeschlossen, Gutschriften/Stornos bereits mit ihrem
   (negativen) Vorzeichen enthalten.
-- **`top-customers`** — die `limit` umsatzstärksten Kunden (netto) im Zeitraum,
-  absteigend sortiert.
+- **`top-customers`** — je Währung (Feld `currency`) die `limit` umsatzstärksten Kunden
+  (netto) im Zeitraum, absteigend sortiert.
 - **`status`** — Anzahl Rechnungen je effektivem Status (inkl. fällig/überfällig-
-  Ableitung) sowie der offene Betrag je Status.
+  Ableitung) sowie der offene Betrag, je Status und Währung (Feld `currency`) eine Zeile.
 - **`payment-behaviour`** — Ø Tage bis zur Zahlung und Pünktlichkeitsanteil (0–1)
   über als `PAID` abgeschlossene Rechnungen; beide Felder sind `null` ohne
   auswertbare Datengrundlage (keine bezahlte Rechnung bzw. keine mit
@@ -445,13 +461,13 @@ zutreffender Parameter wird nie still ignoriert.
   `acceptedPermille` (angenommen ÷ entschieden, ‰, `null` ohne Entscheidung).
 - **`top-products`** — Nettoumsatz und Menge (Milli-Einheiten) je Produkt und Währung
   (nur Positionen mit Produktbezug, ohne Entwürfe, Gutschriften/Stornos negativ,
-  Schlussrechnungen anteilig zum zahlbaren Betrag), absteigend nach Netto, `limit` je
+  Schlussrechnungen anteilig zum zahlbaren Betrag, nach Belegrabatt/-aufschlag), absteigend nach Netto, `limit` je
   Währung.
 - **`recurring-run-rate`** — monatlich wiederkehrender Netto-Umsatz je Währung
   (`monthlyNetCents`, `activeCount`) über aktive Abos; Intervalle werden auf einen Monat
   umgerechnet, je Abo einmal kaufmännisch gerundet. Abos mit abgelaufenem Enddatum zählen nicht; ein Abo mit unbekanntem Intervall wird übersprungen und in `skipped` gezählt. Kein Zeitraumparameter.
 
-Währungen werden bei allen vier neuen Typen nie gemischt: je Währung eigene Zeilen.
+Beträge werden nie über Währungen addiert: je Währung eigene Zeilen.
 
 **CSV:** `GET /api/v1/Report?type=<typ>&format=csv` (für jeden `type`, Scope `read`) liefert statt JSON `text/csv; charset=utf-8` als Anhang `auswertung-<typ>-<Berliner Datum>.csv` (`src/domain/reporting/csv.ts`): UTF-8 mit BOM, Semikolon, `\r\n`, deutsche Spaltenköpfe je Typ, Geld als `1234,56`, Menge mit drei Nachkommastellen, Textzellen mit führendem `=`, `+`, `-`, `@` oder Tab werden mit `'` entschärft (Formelschutz). `format` ist bei jedem Typ zulässig (nicht in den typabhängigen Parametern), ungültige Werte liefern 400. Die OpenAPI-Spezifikation führt dafür neben `application/json` auch `text/csv`. Dieselbe Tabelle gibt die Oberfläche über die Session-Route `GET /api/reports/<typ>.csv` aus (kein Bearer-Zugriff).
 
@@ -495,9 +511,13 @@ Weitere Felder: `ossCategory` (`NONE` | `GOODS_DISTANCE` | `ELECTRONIC_SERVICE`)
 
 ### Abo-Positionen (`Recurring`)
 
+**Zahlungsziel:** `POST /api/v1/Recurring` ohne `paymentTermsDays` übernimmt das Zahlungsziel wie eine neue Rechnung: Kunde, dann Zahlungsmethode, dann Einstellungen, sonst 14 Tage. Danach gilt der im Abo gespeicherte Wert.
+
 **Abrechnungsart und Zeiträume:** `POST` und `PATCH /api/v1/Recurring` nehmen `billingTiming` (`ADVANCE` im Voraus, `ARREARS` nachträglich) entgegen. Ohne Angabe gilt `ADVANCE`; hat das Abo Verbrauchspositionen, gilt `ARREARS` (`ADVANCE` zusammen mit Verbrauch ergibt 400). Frühere Versionen rechneten nachträglich ab; die Standardänderung betrifft nur neu angelegte Abos, bestehende bleiben nachträglich. Jede Antwort enthält `billingTiming` und `nextPeriods` (drei Einträge `{ runDate, start, end, clippedByEndDate }`, Datumsangaben `YYYY-MM-DD`, Beginn und Ende einschließlich). Ein Wechsel der Abrechnungsart nach der ersten Rechnung braucht `acknowledgeTimingChange: true` im `PATCH`; sonst antwortet die API mit 409 (`TIMING_CHANGE_UNACKNOWLEDGED`) und liefert die Lücke oder Überschneidung (`gapDays`). `anchorDay` wird bei neuen Abos aus dem Leistungsbeginn abgeleitet; ein abweichender Wert ergibt 400 (früher war jeder Tag 1 bis 28 frei wählbar), bei täglichem und wöchentlichem Rhythmus wird die Angabe ignoriert, und bei Bestandsabos ist eine Änderung des Ankertags nicht möglich (400). Bei nachträglicher Abrechnung muss der Leistungsbeginn (`startDate`) monatlich, vierteljährlich und jährlich auf den 1. bis 28. fallen.
 
-**Fortsetzen:** `POST /api/v1/Recurring/{id}/state` nimmt `{ "state", "missedPeriods" }`. Beim Fortsetzen eines pausierten Abos mit versäumten Stichtagen ist `missedPeriods` (`SKIP` oder `BILL`) Pflicht; fehlt es, antwortet die API mit 409 (`MISSED_PERIODS_REQUIRED`, `details.missedCount`). Früher erzeugte das Fortsetzen die versäumten Rechnungen ohne Rückfrage.
+**Intervallwechsel:** Ändert `PATCH /api/v1/Recurring/{id}` `interval` oder `intervalCount` nach der ersten Rechnung, schließt der nächste Zeitraum an den letzten an; bei `ARREARS` ändert sich dadurch `nextRunDate` (Antwort und `nextPeriods` zeigen den neuen Stand). Liegt der neue Stichtag nach `endDate`, antwortet die API mit einem Fehler. `autoSend: true` schaltet wie bei der Anlage `autoFinalize` ein; `autoFinalize: false` allein wird abgelehnt, solange `autoSend` aktiv ist.
+
+**Fortsetzen:** `POST /api/v1/Recurring/{id}/state` nimmt `{ "state", "missedPeriods" }`. Beim Fortsetzen eines pausierten oder Reaktivieren eines beendeten Abos mit versäumten Stichtagen ist `missedPeriods` (`SKIP` oder `BILL`) Pflicht; fehlt es, antwortet die API mit 409 (`MISSED_PERIODS_REQUIRED`, `details.missedCount`). Früher erzeugte das Fortsetzen die versäumten Rechnungen ohne Rückfrage.
 
 **Automatischer Versand:** `GET /api/v1/Invoice` und `GET /api/v1/Invoice/{id}` tragen das Feld `autoSend` (`null` ohne automatischen Versand, sonst `{ status, attempts, nextAttemptAt, lastError }`; `status` ist einer von `PENDING`, `SENDING`, `RETRY`, `NO_ADDRESS`, `SENT`, `UNCLEAR`, `GAVE_UP`, `BOUNCED`, `MANUAL_PENDING`, `DONE_MANUAL`, `CANCELLED`; `lastError` ist ein fester Fehlercode ohne Freitext). `POST /api/v1/Invoice/{id}/autoSend/retry` (Scope `send`) startet den Versand in den Zuständen `UNCLEAR`, `GAVE_UP`, `NO_ADDRESS` und `BOUNCED` neu und liefert den neuen `autoSend`-Stand. Im Zustand `UNCLEAR` verlangt die Route `{ "confirmUnclear": true }` nach Prüfung des E-Mail-Protokolls (sonst 409 `CONFIRM_REQUIRED`, weil die Mail doppelt ankommen kann); in allen anderen Zuständen antwortet sie mit 409 (`NOT_RETRYABLE`), ohne Automatik mit 404.
 
@@ -632,7 +652,9 @@ Optionaler JSON-Body `{ "reason": "…" }` (max. 500 Zeichen): der Stornogrund s
 festgeschriebene Teilgutschriften, erstattet das Storno nur den Rest (Summe aller
 Gutschriften = Rechnungsbetrag); ist die Rechnung vollständig gutgeschrieben, antwortet
 die API mit 409. Eine Abschlagsrechnung, die in einer nicht stornierten Schlussrechnung
-verrechnet ist, lässt sich nicht stornieren (409). Die Storno-Gutschrift trägt keine
+verrechnet ist, lässt sich nicht stornieren (409): zuerst die Schlussrechnung stornieren,
+danach den Abschlag. Ist ein Rest wegen der Steuerrundung nicht genau erreichbar, trägt die
+Storno-Gutschrift (oder die letzte Teilgutschrift) einen `roundingCents`. Sie trägt keine
 Zahlungsbedingungen des Originals.
 
 ## Gegenbuchung, Archiv, Prüfung, Health
@@ -692,7 +714,7 @@ Ein Portal-Link gibt einem Kunden ohne Anmeldung Einsicht in seine festgeschrieb
 
 ## CSV-Export und -Import
 
-**Export:** Die Listen `Invoice`, `Quote`, `OrderConfirmation`, `DeliveryNote`, `Contact` und `Product` (`GET /api/v1/<Ressource>?format=csv`, Scope `read`) liefern dieselbe Auswahl wie die JSON-Liste mit denselben Filtern, aber ohne Paginierung (`limit`, `offset`, `embed` entfallen) als `text/csv` (Semikolon, UTF-8 mit BOM). Höchstens 20.000 Zeilen, darüber `413`; 30 Exporte je Minute und Organisation (`429`). `format` darf nur `json` oder `csv` sein (sonst `400`).
+**Export:** Die Listen `Invoice`, `Quote`, `OrderConfirmation`, `DeliveryNote`, `Contact` und `Product` (`GET /api/v1/<Ressource>?format=csv`, Scope `read`) liefern dieselbe Auswahl wie die JSON-Liste mit denselben Filtern, aber ohne Paginierung (`limit`, `offset`, `embed` entfallen) als `text/csv` (Semikolon, UTF-8 mit BOM). Der Kontakt-Export enthält zusätzlich die Spalte „Rolle“ (Kunde, Lieferant, Kunde und Lieferant; aus den Belegen abgeleitet). Höchstens 20.000 Zeilen, darüber `413`; 30 Exporte je Minute und Organisation (`429`). `format` darf nur `json` oder `csv` sein (sonst `400`).
 
 **Import:** `POST /api/v1/Contact/import` und `POST /api/v1/Product/import` (Scope `write`), JSON-Body `{ "csv": "<Text>", "fileName"?, "dryRun"?, "expectedHash"?, "allowRepeat"? }`:
 - `dryRun` ist standardmäßig `true` und liefert nur die Vorschau (`preview` mit `fileHash`, `totalRows`, `validRows`, `errorCount`, `errors[]` je Zeile/Spalte, `ignoredColumns`; nie Beispielzeilen).
@@ -717,7 +739,7 @@ Kontoauszüge (CAMT.052/.053/.054, XML, UTF-8) importieren und Umsätze Rechnung
 
 | Endpunkt | Scope | Zweck |
 |---|---|---|
-| `POST /api/v1/BankStatement` | `write` | Import: `{ "contentBase64", "fileName"?, "dryRun"?, "mode"? }`, Datei dekodiert höchstens 10 MB, Body höchstens 14 MB (`413`). `201` importiert, `200` Vorschau, `409` `ALREADY_IMPORTED` (`details.importId`); `mode` `SUPPLEMENT` (Nachlese) trägt aus einer bereits importierten Datei die bisher fehlenden Belastungen und Gutschriften nach und ist nur bei eingeschalteter Buchhaltung möglich (sonst `409` `SUPPLEMENT_NOT_ENABLED`); Warnung `BALANCE_OUT_OF_RANGE`, wenn Salden außerhalb des Wertebereichs verworfen wurden (sie fehlen dann im Saldo-Abgleich; eine Plausibilitätsprüfung Anfangssaldo plus Umsätze gleich Endsaldo findet beim Import nicht statt), `422` Dateifehler mit `error.reason` (z. B. `FORBIDDEN_MARKUP`, `ZIP_NOT_SUPPORTED`, `NOT_CAMT`). Das Anfrageprotokoll schwärzt `contentBase64`. |
+| `POST /api/v1/BankStatement` | `write` | Import: `{ "contentBase64", "fileName"?, "dryRun"?, "mode"? }`, Datei dekodiert höchstens 10 MB, Body höchstens 14 MB (`413`). `201` importiert, `200` Vorschau, `409` `ALREADY_IMPORTED` (`details.importId`); `mode` `SUPPLEMENT` (Nachlese) trägt aus einer bereits importierten Datei die bisher fehlenden Belastungen und Gutschriften nach und ist nur bei eingeschalteter Buchhaltung möglich (sonst `409` `SUPPLEMENT_NOT_ENABLED`); Warnung `BATCH_MERGED`, wenn die Einzelposten einer Sammelbuchung nicht den gebuchten Betrag ergeben und sie deshalb als ein Umsatz übernommen wurde; Warnungen `DOUBTFUL_SKIPPED`/`DOUBTFUL_IMPORTED`, wenn ein Umsatz nur vermutlich schon vorhanden ist: `doubtful` nennt Tag, Betrag, Gegenpartei und ob er übersprungen (`imported: false`) oder als mögliche Dublette angelegt wurde, `doubtfulCount` zählt alle; Warnung `BALANCE_OUT_OF_RANGE`, wenn Salden außerhalb des Wertebereichs verworfen wurden (sie fehlen dann im Saldo-Abgleich; eine Plausibilitätsprüfung Anfangssaldo plus Umsätze gleich Endsaldo findet beim Import nicht statt), `422` Dateifehler mit `error.reason` (z. B. `FORBIDDEN_MARKUP`, `ZIP_NOT_SUPPORTED`, `NOT_CAMT`). Das Anfrageprotokoll schwärzt `contentBase64`. |
 | `GET /api/v1/BankStatement` | `read` | Importe (neueste zuerst, `limit`, `cursor`) |
 | `GET /api/v1/BankTransaction` | `read` | Umsätze (`status`, `from`, `to`, `limit`, `cursor`) |
 | `GET /api/v1/BankTransaction/{id}` | `read` | Umsatz mit Zuordnungen |
@@ -819,7 +841,7 @@ Ein `Idempotency-Key` wird bei diesen schreibenden Aufrufen ignoriert. Fehler `4
 
 ## DATEV-Export
 
-Datei-Export für den Steuerberater (kein Netzaufruf). Alle Endpunkte brauchen den Scope `admin`. Die **Bestätigung der Kontenzuordnung gibt es nur in der Oberfläche**; Bestätigungsfelder (`confirmed`, `confirmedNote`, ...) werden mit `400` abgelehnt, und jede Änderung über die API macht eine bestehende Bestätigung hinfällig. Ohne Bestätigung ist der Export gesperrt (`NOT_CONFIRMED`).
+Datei-Export für den Steuerberater (kein Netzaufruf). Alle Endpunkte brauchen den Scope `admin`. Die **Bestätigung der Kontenzuordnung gibt es nur in der Oberfläche**; Bestätigungsfelder (`confirmed`, `confirmedNote`, ...) werden mit `400` abgelehnt, und jede Änderung über die API macht eine bestehende Bestätigung hinfällig. Ohne Bestätigung ist der Export gesperrt (`NOT_CONFIRMED`). Mit eingeschalteter Buchhaltung antwortet `POST /api/v1/DatevExport` für Zeiträume ab dem Buchführungsbeginn mit `409` (`REPLACED_BY_JOURNAL`); dann gilt der Stapel aus dem Journal (siehe unten). Zeiträume davor bleiben offen, im Monat des Beginns nur mit den Vorgängen vor diesem Tag; der Beginn steht als `replacedFrom` in `DatevExport/status`.
 
 | Endpunkt | Zweck |
 |---|---|
@@ -832,6 +854,20 @@ Datei-Export für den Steuerberater (kein Netzaufruf). Alle Endpunkte brauchen d
 | `GET /api/v1/DatevExport/{id}/file` | ZIP herunterladen; die Prüfsumme wird gegen das Protokoll geprüft (`FILE_TAMPERED`, wenn die Archivdatei abweicht) |
 
 Das Protokoll ist unveränderlich. Fälle ohne sichere Abbildung stehen als Handbuchungen im Lauf (`manual`).
+
+### DATEV-Stapel aus dem Journal
+
+Nur mit eingeschalteter Buchhaltung, Scope `admin`. Vorerfassung, verbindlich ist die Buchführung der Kanzlei.
+
+| Endpunkt | Zweck |
+|---|---|
+| `GET /api/v1/Accounting/DatevBatch?year=` | Übergabestand der zwölf Monate (`state`: `RUNNING`, `NOT_CLOSED`, `READY`, `HANDED_OVER`, `SUPPLEMENT`, `PARTIAL`, `EMPTY`) mit Anzahl noch nicht übergebener Buchungen |
+| `POST /api/v1/Accounting/DatevBatch` | Monat übergeben: `month` (`JJJJ-MM`), `receiptLinks` (Standard `true`), `includeHandedOver` (Monat wurde nur von Hand markiert), `dryRun` (Vorschau mit `checks`, schreibt nichts). Fehlt etwas: `422` `CHECKS_FAILED` mit Liste in `error.details.issues`; schon alles übergeben: `409` `NOTHING_TO_EXPORT` |
+| `GET /api/v1/Accounting/DatevBatch/{id}/receipts` | Belegpaket (ZIP) zu einem Stapel |
+| `GET` / `PUT /api/v1/Accounting/DatevBatch/settings` | Kreditoren: `creditorMode` (`COLLECTIVE`/`PERSONAL`), `collectiveCreditorAccount` |
+| `PUT /api/v1/Accounting/DatevBatch/creditor` | Kreditorennummer eines Kontakts setzen (`contactId`, `account`; `null` löscht), nach der ersten Übergabe gesperrt |
+
+Protokoll und Stapel-ZIP liefern `GET /api/v1/DatevExport` und `GET /api/v1/DatevExport/{id}/file` (Feld `source`: `JOURNAL`).
 
 ## Buchhaltung
 
@@ -863,7 +899,7 @@ Beträge sind Integer-Cent. Das Journal ist unveränderlich; Korrekturen erschei
 
 | Endpunkt | Zweck |
 |---|---|
-| `GET`/`PUT /api/v1/IncomingInvoice/{id}/allocation` | Kontierung lesen (mit Vorschlag, Sperrgründen) bzw. ersetzen (1 bis 50 Zeilen: Kategorie, Netto, Steuerschlüssel); ein gebuchter Beleg liefert `409` `INCOMING_BOOKED` |
+| `GET`/`PUT /api/v1/IncomingInvoice/{id}/allocation` | Kontierung lesen (mit Vorschlag, dessen Grund `suggestionReason`, üblichem Zahlweg `suggestedPaymentMethod` und Sperrgründen) bzw. ersetzen (1 bis 50 Zeilen: Kategorie, Netto, Steuerschlüssel); ein gebuchter Beleg liefert `409` `INCOMING_BOOKED` |
 | `POST /api/v1/IncomingInvoice/{id}/booking` | buchen: `mode` `OPEN` oder `PAID` (mit Geldkonto), Buchungsdatum; Summenabweichung `ALLOCATION_SUM_MISMATCH`, Fremdwährung `CURRENCY_UNSUPPORTED` |
 | `POST /api/v1/IncomingInvoice/{id}/booking/reverse` | Belegbuchung stornieren (Begründung Pflicht, `PAYMENTS_EXIST` bei aktiven Zahlungen) |
 | `GET`/`POST /api/v1/IncomingInvoice/{id}/payment` | Zahlungen mit offenem Betrag und Skonto-Vorschlag lesen bzw. erfassen (Betrag, Skonto, Zahltag, Geldkonto, `idempotencyKey`); `OVERPAYMENT` bei Überzahlung |
@@ -878,7 +914,7 @@ Schreibende Aufrufe nur bei eingeschalteter Buchhaltung (sonst `409` `NOT_ENABLE
 | `GET /api/v1/BankTransaction/{id}/accounting` | Zuordnungsstand: Rest, Geldkonto, Zuordnungen (auch zurückgenommene), zulässige Ziele und Kategorien, Gegenumsatz-Vorschläge für Umbuchungen; liest nur |
 | `POST /api/v1/BankTransaction/{id}/assign` | zuordnen: `assignments` (1 bis 20) mit `target` `INCOMING_PAYMENT` (`incomingInvoiceId`, `amountCents`, optional `skontoCents`), `INCOMING_PAID`, `CATEGORY` (`categoryKey`, `amountCents`, optional `taxCode`, `counterpartTransactionId`) oder `CASH` (`cashBookId`, `amountCents`), dazu `expectedAllocatedCents` (Pflicht); `409` bei Überzuordnung oder paralleler Änderung |
 | `POST /api/v1/BankTransaction/{id}/assign/{assignmentId}/undo` | Zuordnung per Gegenbuchung zurücknehmen (`reason` 10 bis 500 Zeichen); liegt der Monat im geschlossenen Zeitraum, wird das Datum der Gegenbuchung verschoben (`shifted`) |
-| `POST /api/v1/BankTransaction/{id}/receipt` | Eingangsbeleg mit einer Kategorie-Zuordnung verknüpfen (`assignmentId`, `incomingInvoiceId`); Bruttobetrag muss übereinstimmen (`RECEIPT_AMOUNT_MISMATCH`) |
+| `POST /api/v1/BankTransaction/{id}/receipt` | Eingangsbeleg mit einer Kategorie-Zuordnung verknüpfen (`assignmentId`, `incomingInvoiceId`); Bruttobetrag muss übereinstimmen (`RECEIPT_AMOUNT_MISMATCH`), und der Beleg darf nicht weniger Umsatzsteuer ausweisen als gebucht (`RECEIPT_TAX_MISMATCH`) |
 | `GET /api/v1/Accounting/MissingReceipt?limit&cursor` | Kategorie-Buchungen von Bank und Kasse mit Belegpflicht ohne Beleg, älteste zuerst, mit höchstens 3 Belegvorschlägen je Zeile (ein Hinweis, keine Sperre) |
 | `POST /api/v1/Accounting/OwnReceipt` | Eigenbeleg für eine Ausgabe ohne Originalbeleg (`date`, `amountCents` brutto, `payee`, `reason`, optional `categoryKey`; ohne Steuerschlüssel, ein Eigenbeleg erzeugt nie Vorsteuer) mit Ersatzbeleg-PDF; optional sofort verknüpfen (`assignmentId` oder `cashEntryId`); `201` |
 | `GET /api/v1/Accounting/BalanceCheck` | Saldo-Abgleich je Bankkonto: Auszugssaldo, Journalsaldo, Differenz, Beginn der Abweichung, offene Umsätze und Umbuchungen |
@@ -902,12 +938,12 @@ Vorerfassung, verbindlich ist die Buchführung der Kanzlei: jede Berichtsantwort
 
 | Endpunkt | Zweck |
 |---|---|
-| `GET /api/v1/Accounting/Report/Euer?year&formYear` | Einnahmenüberschussrechnung: Zeilen der Anlage EÜR mit Aufriss je Buchung, Summen, Klärposten, Hinweise, `complete`, `valuesSha256`; ohne Tabelle des Formularjahrs Werte je Schlüssel (Code `FORM_YEAR_MISSING` als Hinweis) |
-| `GET /api/v1/Accounting/Report/VatReturn?year&period&formYear` | Werte der Umsatzsteuer-Voranmeldung (`period` `01` bis `12` oder `Q1` bis `Q4`): Kennzahlen, Zeilen mit Formularwert in vollen Euro und Cent, Steuer, Fälligkeit, Hinweise (`ROUNDING_UNVERIFIED`, `IST_TIMING_UNRESOLVED`, `KU_NOT_REPORTED`, …) |
+| `GET /api/v1/Accounting/Report/Euer?year&formYear` | Einnahmenüberschussrechnung: Zeilen der Anlage EÜR mit Aufriss je Buchung, Summen, Klärposten, Hinweise, `complete`, `valuesSha256`; ohne `formYear` gilt das Berichtsjahr, für 2027 der Vordruck 2026 (Hinweis `FORM_YEAR_PENDING`, solange der Vordruck 2027 nicht veröffentlicht ist); ohne Tabelle des Formularjahrs Werte je Schlüssel (Code `FORM_YEAR_MISSING` als Hinweis) |
+| `GET /api/v1/Accounting/Report/VatReturn?year&period&formYear` | Werte der Umsatzsteuer-Voranmeldung (`period` `01` bis `12` oder `Q1` bis `Q4`): Kennzahlen, Zeilen mit Formularwert in vollen Euro und Cent, Steuer, Fälligkeit, Hinweise (`FORM_UNVERIFIED` für 2027: Zeilen noch nicht am Vordruck geprüft, `ROUNDING_UNVERIFIED`, `IST_TIMING_UNRESOLVED`, `KU_NOT_REPORTED`, …) |
 | `GET /api/v1/Accounting/Report/SpecialPrepayment?year&formYear` | Sondervorauszahlung: anzumelden?, festgesetzter Wert, Vorschlag (ein Elftel), Fälligkeit |
 | `GET /api/v1/Accounting/Report/Zm?year&period` | ZM-Werte je USt-IdNr. und Art (`L`, `S`) in vollen Euro, Klärposten (`ZM_VAT_ID_MISSING`), Warnungen (`ZM_MONTHLY_REQUIRED`), Hinweise je Rechnung |
 | `GET /api/v1/Accounting/Report/Zm/csv?year&period` | die Importdatei für das Portal (`text/csv`, UTF-8 ohne BOM, Dateiname `zm-<Jahr>-<Zeitraum>.csv`); mit Klärposten `400`; vor dem Ende des Meldezeitraums und für Kleinunternehmer `409` |
-| `GET /api/v1/Accounting/Report/Summary?year&formYear` | Kurzauswertung: Einnahmen und Ausgaben je Kategorie und Monat, Summe, Vorjahr (keine BWA) |
+| `GET /api/v1/Accounting/Report/Summary?year&formYear` | Kurzauswertung: Einnahmen und Ausgaben je Kategorie und Monat, Summe, Vorjahr (keine BWA); `header.formNote` nennt einen noch nicht veröffentlichten Vordruck |
 | `GET /api/v1/Accounting/Report/Snapshot?kind&year&periodKey` | als übermittelt markierte Meldungen (`kind` `USTVA`, `ZM`, `EUER`, `SVZ`) mit festgehaltenen Werten und Berichtigungskette; nur lesen |
 | `GET /api/v1/Accounting/Report/Deviation?kind&year&periodKey&formYear` | Abweichung der Neuberechnung von der letzten Meldung je Kennzahl, Zeile oder USt-IdNr. („berichtigte Meldung nötig“) |
 | `GET`/`POST /api/v1/Accounting/Report/TenDay` | Vorschläge der 10-Tage-Regel eines Jahres (`year`) bzw. Entscheidung je Geldbuchung (`journalEntryId`, `targetYear`, `dueDate`, `decision` `CONFIRMED` oder `REVOKED`) |
@@ -915,8 +951,8 @@ Vorerfassung, verbindlich ist die Buchführung der Kanzlei: jede Berichtsantwort
 | `GET`/`PATCH /api/v1/Accounting/FixedAsset/{id}` | ein Anlagegut mit Plan je Jahr und Ereignissen; ändern nur `name`, `inventoryNo`, `note` (Betrag, Datum und Methode lehnt die Schnittstelle mit `400` ab) |
 | `POST /api/v1/Accounting/FixedAsset/{id}/dispose` | Abgang (`date`, `kind` `SALE` oder `SCRAP`, `reason`) mit zeitanteiliger AfA und Restbuchwert |
 | `POST /api/v1/Accounting/FixedAsset/{id}/cancel` | Anlagegut stornieren (`reason`), nur ohne aktive AfA (`409` `DEPRECIATION_EXISTS`) |
-| `GET /api/v1/Accounting/Depreciation/preview?year` | AfA-Vorschau: je Gut Betrag, Konten, Auslassungsgrund (`reason`), `previewHash`, `blockers` |
-| `POST /api/v1/Accounting/Depreciation/run` | AfA des Jahres buchen (`year`, `previewHash`); `409` `PREVIEW_CHANGED`, wenn sich die Vorschau geändert hat; je Gut und Jahr höchstens eine aktive Buchung |
+| `GET /api/v1/Accounting/Depreciation/preview?year` | AfA-Vorschau: je Gut Betrag, Konten, Auslassungsgrund (`reason`), `previewHash`, `blockers`; `credits` nennt Gutschriften des Lieferanten auf Anlagekonten (nur Hinweis) |
+| `POST /api/v1/Accounting/Depreciation/run` | AfA des Jahres buchen (`year`, `previewHash`); `409` `PREVIEW_CHANGED`, wenn sich die Vorschau geändert hat; je Gut und Jahr genau eine Buchung, nach später gebuchtem Skonto je Lauf eine weitere über den Unterschied (auch negativ) |
 | `POST /api/v1/Accounting/Depreciation/{eventId}/reverse` | AfA eines Guts und Jahres per Gegenbuchung stornieren (`year`, `reason`), nur bei offenem Dezember |
 | `GET /api/v1/Accounting/AssetRegister?year&formYear` | Anlagenverzeichnis des Jahres mit den Werten der Anlage AVEÜR und dem Verzeichnis der geringwertigen Güter |
 | `GET /api/v1/Accounting/AssetCandidate` | Buchungszeilen von Anlagekäufen ohne Anlagegut |
@@ -929,7 +965,8 @@ Fremde oder unbekannte Kennungen liefern `404`. `GET /api/v1/Accounting/Period` 
 - Die meisten Aktions-Endpunkte (`/finalize`, `/cancel`, `/credit`, `/convert`,
   `/status`, `/duplicate`, …) liefern die **vollständige, aktualisierte Ressource**
   (nicht nur ein Teilobjekt) — Ausnahmen mit einem kleinen, expliziten
-  Antwortobjekt: `/send` (`{emailLogId, status}`), `/payment`
+  Antwortobjekt: `/send` (`{emailLogId, status}`; ohne `standardAttachments` geht
+  das PDF mit, `[]` heißt bewusst ohne), `/payment`
   (`{payment, invoice}` — `payment` ist trotz des Feldnamens die aktualisierte
   Rechnung, siehe `/api/docs`), `/dunning` (`{dunning}`), `/share-link`
   (`{url, token?, expiresAt}`). Datei-Endpunkte (`/pdf`, `/xrechnung`,

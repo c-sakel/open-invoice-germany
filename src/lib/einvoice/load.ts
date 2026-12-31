@@ -79,13 +79,23 @@ async function previewFx(invoice: {
   }
 }
 
+interface AggregatedDeduction {
+  downpaymentInvoiceId: string;
+  number: string;
+  issueDate: Date;
+  netCents: number;
+  taxCents: number;
+  grossCents: number;
+  creditNumbers?: string[];
+}
+
 /** Aggregiert die (ggf. je Steuersatz mehrfachen) Abzugs-Snapshot-Zeilen einer
  * Abschlagsrechnung zu EINEM Eintrag über alle Steuersätze (netCents/taxCents/grossCents
  * summiert) — Reihenfolge/Werte für BG-3, BT-22-Aufstellung und PDF-Abzugsblock. */
 function aggregateDeductions(
   rows: { downpaymentInvoiceId: string; number: string; issueDate: Date; netCents: number; taxCents: number; grossCents: number }[],
-): { number: string; issueDate: Date; netCents: number; taxCents: number; grossCents: number }[] {
-  const byDownpayment = new Map<string, { number: string; issueDate: Date; netCents: number; taxCents: number; grossCents: number }>();
+): AggregatedDeduction[] {
+  const byDownpayment = new Map<string, AggregatedDeduction>();
   for (const row of rows) {
     const existing = byDownpayment.get(row.downpaymentInvoiceId);
     if (existing) {
@@ -94,6 +104,7 @@ function aggregateDeductions(
       existing.grossCents += row.grossCents;
     } else {
       byDownpayment.set(row.downpaymentInvoiceId, {
+        downpaymentInvoiceId: row.downpaymentInvoiceId,
         number: row.number,
         issueDate: row.issueDate,
         netCents: row.netCents,
@@ -106,11 +117,36 @@ function aggregateDeductions(
 }
 
 /**
- * Entwurfsvorschau bei Lastschrift (Methode 59, keine Gutschrift): Zahlungsmethoden- und
- * Lastschrift-Snapshot live bauen (rein, nichts speichern), damit die Vorschau dem spaeteren
- * Beleg entspricht. Andere Methoden bleiben unveraendert.
+ * Abzuege einer Schlussrechnung mit den Gutschriften, um die ein Abschlag darin gemindert ist. Der Abzugs-Snapshot
+ * bleibt massgeblich: genannt werden Gutschriften nur, wenn sie den Unterschied zum Abschlagsbetrag erklaeren
+ * (aeltere Schlussrechnungen haben den vollen Abschlag abgezogen).
  */
-async function previewDirectDebit(invoice: {
+async function deductionsWithCredits(orgId: string, rows: Parameters<typeof aggregateDeductions>[0]): Promise<AggregatedDeduction[]> {
+  const deductions = aggregateDeductions(rows);
+  const ids = deductions.map((d) => d.downpaymentInvoiceId);
+  const [originals, credits] = await Promise.all([
+    dbInternal.invoice.findMany({ where: { orgId, id: { in: ids } }, select: { id: true, grossTotalCents: true } }),
+    dbInternal.invoice.findMany({
+      where: { orgId, type: "CREDIT_NOTE", correctsInvoiceId: { in: ids }, status: { notIn: ["DRAFT", "CANCELLED"] } },
+      select: { number: true, correctsInvoiceId: true, grossTotalCents: true },
+      orderBy: { createdAt: "asc" },
+    }),
+  ]);
+  return deductions.map((d) => {
+    const own = credits.filter((c) => c.correctsInvoiceId === d.downpaymentInvoiceId);
+    const original = originals.find((o) => o.id === d.downpaymentInvoiceId)?.grossTotalCents ?? d.grossCents;
+    const remaining = original + own.reduce((s, c) => s + c.grossTotalCents, 0);
+    const explained = Math.abs(d.grossCents - remaining) < Math.abs(d.grossCents - original);
+    return explained ? { ...d, creditNumbers: own.map((c) => c.number as string) } : d;
+  });
+}
+
+/**
+ * Entwurfsvorschau bei Lastschrift (Methode 59) oder Methode mit eigener IBAN (keine Gutschrift):
+ * Zahlungsmethoden- und Lastschrift-Snapshot live bauen (rein, nichts speichern), damit die Vorschau
+ * dem spaeteren Beleg entspricht. Andere Methoden bleiben unveraendert.
+ */
+async function previewPaymentMethod(invoice: {
   orgId: string;
   type: string;
   paymentMethodId: string | null;
@@ -122,7 +158,8 @@ async function previewDirectDebit(invoice: {
     where: { id: invoice.paymentMethodId, orgId: invoice.orgId },
     select: { code: true, name: true, invoiceText: true, untdidCode: true, bankIban: true, bankBic: true, bankName: true },
   });
-  if (!pm || pm.untdidCode !== DIRECT_DEBIT_CODE) return null;
+  if (!pm || (pm.untdidCode !== DIRECT_DEBIT_CODE && !pm.bankIban)) return null;
+  if (pm.untdidCode !== DIRECT_DEBIT_CODE) return { paymentMethodSnapshotJson: JSON.stringify(pm), directDebitSnapshotJson: null };
   const snap = buildDirectDebitSnapshot(invoice.org, invoice.customer);
   return { paymentMethodSnapshotJson: JSON.stringify(pm), directDebitSnapshotJson: snap ? JSON.stringify(snap) : null };
 }
@@ -159,10 +196,10 @@ export async function loadEInvoiceData(invoiceId: string, orgId?: string) {
   });
   // Nur Entwuerfe rechnen live; festgeschriebene Belege tragen den eingefrorenen Snapshot.
   const draftFx = invoice.status === "DRAFT" && invoice.fxRateMicros == null ? await previewFx(invoice) : null;
-  // Lastschrift-Entwurf: Snapshot live bauen (rein, nichts speichern), damit die Vorschau dem
+  // Entwurf mit Lastschrift oder eigenem Konto: Snapshot live bauen (rein, nichts speichern), damit die Vorschau dem
   // spaeteren Beleg entspricht. Festgeschriebene Belege lesen unveraendert nur ihren Snapshot.
-  const liveDirectDebit =
-    invoice.status === "DRAFT" && invoice.paymentMethodSnapshotJson == null ? await previewDirectDebit(invoice) : null;
+  const livePaymentMethod =
+    invoice.status === "DRAFT" && invoice.paymentMethodSnapshotJson == null ? await previewPaymentMethod(invoice) : null;
   const payLinkUrl = await documentPayLinkUrl(invoice.orgId, invoice, openAmountCents(invoice));
   // § 286 Abs. 3 BGB: festgeschrieben nur der eingefrorene Wert; Entwurf Vorgabe oder Kundentyp + Einstellung.
   const consumerDefaultNotice = resolveConsumerDefaultNotice({
@@ -180,9 +217,9 @@ export async function loadEInvoiceData(invoiceId: string, orgId?: string) {
     consumerDefaultNotice,
     ...draftFx,
     payLinkUrl,
-    ...(liveDirectDebit ?? {}),
+    ...(livePaymentMethod ?? {}),
     paidAmountCents: invoice.paidAmountCents - (offsets._sum.amountCents ?? 0),
-    deductions: invoice.type === "FINAL" ? aggregateDeductions(invoice.finalDeductions) : undefined,
+    deductions: invoice.type === "FINAL" ? await deductionsWithCredits(invoice.orgId, invoice.finalDeductions) : undefined,
     sourceNumber,
     sourceLabel,
   });

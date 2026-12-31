@@ -6,6 +6,7 @@ import { getWebhookEndpoint, updateWebhookEndpoint } from "@/domain/webhook/endp
 import { NotFoundError } from "@/domain/errors";
 import { SsrfBlockedError } from "@/domain/webhook/ssrf";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,7 +36,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   } catch (e) {
     if (e instanceof AuthRequiredError) return authRequiredResponse();
     if (e instanceof NotFoundError) return NextResponse.json({ error: e.message }, { status: 404 });
-    if (e instanceof z.ZodError) return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+    if (e instanceof z.ZodError) return validationResponse(e);
     if (e instanceof SsrfBlockedError) return NextResponse.json({ error: e.message }, { status: 400 });
     console.error("PATCH /api/webhooks/[id]:", describeError(e));
     return NextResponse.json({ error: "Interner Fehler" }, { status: 500 });

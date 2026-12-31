@@ -9,6 +9,7 @@ import type { AssignContextDto, BankCatalogDto } from "./bank-accounting-core";
 import type { AssignableIncomingHit } from "@/domain/accounting/bank/suggest-debit";
 import {
   ASSIGN_LINE_KIND_LABELS,
+  assignKindForDirection,
   assignKindsFor,
   categoryDirectionsFor,
   draftToLine,
@@ -54,6 +55,11 @@ function initialDrafts(row: BankRowView): AssignLineDraft[] {
   if (first && row.kind !== "OWN_RETURN") return [receiptLine(first)];
   const rule = row.ruleSuggestion;
   if (rule) return [{ key: nextKey(), kind: "CATEGORY", amountInput: toInput(rest), categoryKey: rule.categoryKey, ...(rule.taxCode ? { taxCode: rule.taxCode } : {}) }];
+  const learned = row.learnedSuggestion;
+  if (learned) {
+    const kind = assignKindForDirection(learned.categoryDirection);
+    return [{ key: nextKey(), kind, amountInput: toInput(rest), categoryKey: learned.categoryKey, ...(learned.taxCode && kind === "CATEGORY" ? { taxCode: learned.taxCode } : {}) }];
+  }
   return [{ key: nextKey(), kind: row.kind === "OWN_RETURN" ? "TRANSFER" : "CATEGORY", amountInput: toInput(rest) }];
 }
 
@@ -82,6 +88,7 @@ export function BankAssignDialog({ row, catalog, onDone, initialLines, initialCo
   const sum = results.reduce((s, r) => s + (r.ok ? r.cents : 0), 0);
   const kinds = assignKindsFor(row);
   const rule = row.ruleSuggestion ?? null;
+  const learned = row.learnedSuggestion ?? null;
 
   async function open() {
     setIdempotencyKey(newUuid());
@@ -193,6 +200,11 @@ export function BankAssignDialog({ row, catalog, onDone, initialLines, initialCo
               <p className="text-xs text-ink-muted">
                 Vorschlag der Regel „{rule.ruleName}“: Kategorie {rule.categoryName}
                 {rule.autoBook ? " (Autobuchung aktiv)" : ""}. Gebucht wird erst nach Ihrer Bestätigung.
+              </p>
+            )}
+            {learned && (
+              <p className="text-xs text-ink-muted">
+                Vorschlag: Kategorie {learned.categoryName}, {learned.reason}. Gebucht wird erst nach Ihrer Bestätigung.
               </p>
             )}
             <ul className="space-y-3">

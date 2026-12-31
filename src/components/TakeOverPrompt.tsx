@@ -22,6 +22,7 @@ export interface TakeOverLineDTO {
 
 export interface TakeOverPrefillDTO {
   lines?: TakeOverLineDTO[];
+  taxScheme?: string;
   headerText?: string | null;
   footerText?: string | null;
   paymentTerms?: string | null;

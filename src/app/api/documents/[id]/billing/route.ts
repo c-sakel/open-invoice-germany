@@ -29,6 +29,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       downpaymentGrossCents: billing.downpaymentGrossCents,
       hasActiveFinal: billing.hasActiveFinal,
       invoiceIds: billing.invoiceIds,
+      viaChain: billing.viaChain,
       lines,
     });
   } catch (e) {

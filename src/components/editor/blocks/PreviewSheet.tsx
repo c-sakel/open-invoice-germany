@@ -52,13 +52,9 @@
 import { useEffect, useRef, useState } from "react";
 import { toInvoicePayload, toDocumentPayload, toDeliveryNotePayload, validateDraft, type DraftState } from "@/lib/editor/draft";
 import { previewPanelClass, PREVIEW_WIDE_KEY, type EditorMode } from "@/lib/editor/constants";
+import { responseErrorText, type IssueLike } from "@/lib/forms/issue-text";
 import { getFocusable } from "@/lib/focus";
 import type { LayoutId } from "@/lib/pdf/layouts/ids";
-
-interface ZodFlatten {
-  formErrors: string[];
-  fieldErrors: Record<string, string[] | undefined>;
-}
 
 type PreviewState = { status: "idle" } | { status: "loading" } | { status: "error"; message: string } | { status: "ready"; url: string };
 
@@ -71,12 +67,6 @@ function buildPreviewBody(mode: EditorMode, draft: DraftState, layoutId?: Layout
   const { internalNotes: _internalNotes, ...payload } = rawPayload;
   void _internalNotes;
   return { kind: mode, payload, layoutId };
-}
-
-function flattenDetails(details: ZodFlatten | undefined): string[] {
-  if (!details) return [];
-  const fieldLines = Object.entries(details.fieldErrors).flatMap(([field, messages]) => (messages ?? []).map((m) => `${field}: ${m}`));
-  return [...details.formErrors, ...fieldLines];
 }
 
 export function PreviewSheet({
@@ -215,8 +205,8 @@ export function PreviewSheet({
         const body = buildPreviewBody(mode, draft, layoutId);
         const res = await fetch("/api/pdf/preview", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: ctrl.signal });
         if (!res.ok) {
-          const j = (await res.json().catch(() => ({}))) as { error?: string; details?: ZodFlatten };
-          if (!cancelled) setState({ status: "error", message: [j.error ?? "Vorschau fehlgeschlagen.", ...flattenDetails(j.details)].join("\n") });
+          const j = (await res.json().catch(() => ({}))) as { error?: string; issues?: IssueLike[] };
+          if (!cancelled) setState({ status: "error", message: responseErrorText(j, "Vorschau fehlgeschlagen.") });
           return;
         }
         const blob = await res.blob();

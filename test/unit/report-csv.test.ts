@@ -31,13 +31,13 @@ describe("reportToCsv", () => {
   });
 
   it("top-customers: Kopfzeile, Formelschutz im Namen", () => {
-    const csv = reportToCsv({ objectName: R, type: "top-customers", rows: [{ customerId: "c1", name: "=SUMME(A1)", netCents: 100, invoiceCount: 1 }] });
-    expect(lines(csv)).toEqual(["Kunde;Kunden-ID;Netto;Rechnungen", "'=SUMME(A1);c1;1,00;1", ""]);
+    const csv = reportToCsv({ objectName: R, type: "top-customers", rows: [{ customerId: "c1", name: "=SUMME(A1)", currency: "USD", netCents: 100, invoiceCount: 1 }] });
+    expect(lines(csv)).toEqual(["Kunde;Kunden-ID;Netto;Rechnungen;Währung", "'=SUMME(A1);c1;1,00;1;USD", ""]);
   });
 
   it("status", () => {
-    const csv = reportToCsv({ objectName: R, type: "status", rows: [{ status: "OPEN", label: "Offen", count: 3, openCents: 1990 }] });
-    expect(lines(csv)).toEqual(["Status;Anzahl;Offen", "Offen;3;19,90", ""]);
+    const csv = reportToCsv({ objectName: R, type: "status", rows: [{ status: "OPEN", label: "Offen", currency: "EUR", count: 3, openCents: 1990 }] });
+    expect(lines(csv)).toEqual(["Status;Anzahl;Offen;Währung", "Offen;3;19,90;EUR", ""]);
   });
 
   it("payment-behaviour mit Werten und null", () => {

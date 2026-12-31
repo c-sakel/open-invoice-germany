@@ -130,6 +130,26 @@ export default async function AngebotPage({ params }: { params: Promise<{ token:
       <LineItemsTable lines={data.lines} currency={data.currency} labels={ds.columns} lang={lang} hideTax={isSmallBusiness} />
 
       <div className="ml-auto max-w-xs space-y-1 text-sm">
+        {(data.allowanceTotalCents ?? 0) + (data.chargeTotalCents ?? 0) > 0 && (
+          <>
+            <div className="flex justify-between text-ink-soft">
+              <span>{isSmallBusiness ? ds.totals.subtotal : ds.totals.subtotalNet}</span>
+              <span className="tabular">{money(data.lineTotalCents ?? data.netTotalCents)}</span>
+            </div>
+            {(data.allowanceTotalCents ?? 0) > 0 && (
+              <div className="flex justify-between text-ink-soft">
+                <span>{ds.totals.lessDiscount}</span>
+                <span className="tabular">–{money(data.allowanceTotalCents ?? 0)}</span>
+              </div>
+            )}
+            {(data.chargeTotalCents ?? 0) > 0 && (
+              <div className="flex justify-between text-ink-soft">
+                <span>{quote.documentChargeReason ? ds.totals.surchargeWithReason(quote.documentChargeReason) : ds.totals.surcharge}</span>
+                <span className="tabular">{money(data.chargeTotalCents ?? 0)}</span>
+              </div>
+            )}
+          </>
+        )}
         {!isSmallBusiness && (
           <>
             <div className="flex justify-between">

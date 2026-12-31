@@ -24,7 +24,8 @@ export function IncomingAccountingPayments({ id, dto }: { id: string; dto: Incom
   const open = view.openCents ?? 0;
   // Einlagekonto („privat bezahlt“) nur bei Zahlungen an den Lieferanten, nie bei Erstattungen (das wäre eine Entnahme).
   const accounts = view.openDirection === "RECEIVABLE" ? dto.moneyAccounts.filter((a) => a.systemKey !== "PRIVATE_DEPOSIT") : dto.moneyAccounts;
-  const bank = accounts.find((a) => a.systemKey === "BANK") ?? accounts.find((a) => a.systemKey !== "PRIVATE_DEPOSIT") ?? accounts[0];
+  const usable = accounts.filter((a) => !a.blockedVia);
+  const bank = usable.find((a) => a.systemKey === "BANK") ?? usable.find((a) => a.systemKey !== "PRIVATE_DEPOSIT") ?? usable[0];
   const [form, setForm] = useState<PaymentFormState>({ amount: open > 0 ? centsToInput(open) : "", skonto: "", paidAt: dto.today, moneyAccountNumber: String(bank?.number ?? ""), note: "" });
   // Eine Id je Formularaufruf: ein Doppelklick oder eine Wiederholung legt keine zweite Zahlung an.
   const [key, setKey] = useState<string>(newKey);
@@ -111,7 +112,7 @@ export function IncomingAccountingPayments({ id, dto }: { id: string; dto: Incom
             </div>
           ) : null}
           {open > 0 ? (
-            <div className="grid gap-2 sm:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-xs text-ink-muted">
                 Betrag
                 <input className={`${inputCls} mt-1 w-full text-right`} inputMode="decimal" aria-label="Zahlbetrag" value={form.amount} onChange={(e) => set({ amount: e.target.value })} />
@@ -127,14 +128,16 @@ export function IncomingAccountingPayments({ id, dto }: { id: string; dto: Incom
               <label className="text-xs text-ink-muted">
                 Geldkonto
                 <select className={`${inputCls} mt-1 w-full`} aria-label="Geldkonto der Zahlung" value={form.moneyAccountNumber} onChange={(e) => set({ moneyAccountNumber: e.target.value })}>
+                  {form.moneyAccountNumber === "" ? <option value="">Bitte wählen</option> : null}
                   {accounts.map((a) => (
-                    <option key={a.number} value={a.number}>
+                    <option key={a.number} value={a.number} disabled={!!a.blockedVia}>
                       {a.systemKey === "PRIVATE_DEPOSIT" ? `Privat bezahlt (Einlage), ${a.number} ${a.name}` : `${a.number} ${a.name}`}
+                      {a.blockedVia === "BANK" ? " – läuft über den Bankabgleich" : a.blockedVia === "CASHBOOK" ? " – läuft über das Kassenbuch" : ""}
                     </option>
                   ))}
                 </select>
               </label>
-              <label className="text-xs text-ink-muted sm:col-span-3">
+              <label className="text-xs text-ink-muted sm:col-span-2">
                 Notiz (optional)
                 <input className={`${inputCls} mt-1 w-full`} maxLength={200} aria-label="Zahlungsnotiz" value={form.note} onChange={(e) => set({ note: e.target.value })} />
               </label>

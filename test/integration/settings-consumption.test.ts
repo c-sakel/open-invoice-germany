@@ -23,6 +23,8 @@ import type { CreateInvoiceInput } from "@/schemas";
 
 const FIX_DATE = new Date("2054-03-10T10:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Faelligkeit und Gueltigkeit sind reine Kalendertage (UTC-Mitternacht), ohne die Uhrzeit des Belegs. */
+const dayPlus = (days: number): string => new Date(Date.UTC(2054, 2, 10 + days)).toISOString();
 
 let orgId: string;
 let customerId: string;
@@ -77,7 +79,7 @@ describe("Phase 7, Task 2 — Faelligkeit (invoiceDueDays, PaymentMethod-Priorit
   it("ohne explizite Faelligkeit/Zahlungsmethode: issueDate + DocumentSettings.invoiceDueDays", async () => {
     await saveDocumentSettings(orgId, { invoiceDueDays: 21 });
     const inv = await createDraftInvoice(orgId, invoiceInput({ issueDate: FIX_DATE }));
-    expect(inv.dueDate?.toISOString()).toBe(new Date(FIX_DATE.getTime() + 21 * DAY_MS).toISOString());
+    expect(inv.dueDate?.toISOString()).toBe(dayPlus(21));
     await saveDocumentSettings(orgId, { invoiceDueDays: 14 }); // zurueck auf Default
   });
 
@@ -87,7 +89,7 @@ describe("Phase 7, Task 2 — Faelligkeit (invoiceDueDays, PaymentMethod-Priorit
       data: { orgId, code: "VORKASSE_TEST", name: "Vorkasse Test", paymentTermsDays: 5 },
     });
     const inv = await createDraftInvoice(orgId, invoiceInput({ issueDate: FIX_DATE, paymentMethodId: method.id }));
-    expect(inv.dueDate?.toISOString()).toBe(new Date(FIX_DATE.getTime() + 5 * DAY_MS).toISOString());
+    expect(inv.dueDate?.toISOString()).toBe(dayPlus(5));
     await saveDocumentSettings(orgId, { invoiceDueDays: 14 });
   });
 
@@ -98,7 +100,7 @@ describe("Phase 7, Task 2 — Faelligkeit (invoiceDueDays, PaymentMethod-Priorit
     const custom = await makeCustomer(orgId);
     await dbInternal.customer.update({ where: { id: custom }, data: { defaultPaymentTermsDays: 30 } });
     const inv = await createDraftInvoice(orgId, invoiceInput({ customerId: custom, issueDate: FIX_DATE, paymentMethodId: method.id }));
-    expect(inv.dueDate?.toISOString()).toBe(new Date(FIX_DATE.getTime() + 30 * DAY_MS).toISOString());
+    expect(inv.dueDate?.toISOString()).toBe(dayPlus(30));
   });
 });
 
@@ -171,7 +173,7 @@ describe("Phase 7, Task 2 — quoteValidityDays", () => {
   it("Angebot ohne validUntil bekommt issueDate + quoteValidityDays", async () => {
     await saveDocumentSettings(orgId, { quoteValidityDays: 30 });
     const q = await createBusinessDocument(orgId, { kind: "ANGEBOT", customerId, taxScheme: "REGULAR", currency: "EUR", lines: [line] }, { now: FIX_DATE });
-    expect(q.validUntil?.toISOString()).toBe(new Date(FIX_DATE.getTime() + 30 * DAY_MS).toISOString());
+    expect(q.validUntil?.toISOString()).toBe(dayPlus(30));
   });
 
   it("Auftragsbestaetigung bekommt KEIN automatisches validUntil", async () => {

@@ -9,13 +9,13 @@
  */
 import { z } from "zod";
 import { dbInternal } from "@/lib/db";
-import type { Prisma } from "@/generated/prisma/client";
+import type { InvoiceLine, Prisma, QuoteLine } from "@/generated/prisma/client";
 import { getActiveOrg } from "@/lib/org";
 import { productPriceForScheme } from "@/lib/small-business";
 import { defaultCategoryForScheme } from "@/lib/tax";
 import { MAX_UNIT_PRICE_MILLI_CENTS, formatCents, formatUnitPrice, roundHalfUp } from "@/lib/money";
 import { GROSS_DISCOUNT_NOTICE, type PriceInputResult } from "@/domain/document/price-input";
-import { LineType, TaxRate } from "@/schemas";
+import { LineType, TaxCategory, TaxRate, invoiceUpdateLineExtra } from "@/schemas";
 import { OssCategorySchema, type OssCategory } from "@/schemas/oss";
 import type { AttachmentDocType } from "@/domain/attachment/manage";
 import type { MailProvider } from "@/lib/mail/provider";
@@ -124,6 +124,14 @@ export function describePriceInput(priced: PriceInputResult, actualGrossCents?: 
     parts.push(GROSS_DISCOUNT_NOTICE);
   }
   return parts.length > 0 ? `\n${parts.join("\n")}` : "";
+}
+
+/** Belegrabatt: 0 ist eine Angabe ("kein Rabatt"), nur ein fehlender Wert laesst die Kundenvorgabe gelten. */
+export function documentDiscountFields(args: { documentDiscountPercent?: number; documentDiscountEuro?: number }) {
+  return {
+    documentDiscountPermille: args.documentDiscountPercent === undefined ? undefined : Math.round(args.documentDiscountPercent * 10),
+    documentDiscountCents: args.documentDiscountEuro === undefined ? undefined : euroToCents(args.documentDiscountEuro),
+  };
 }
 
 export const qtyToMilli = (q: number) => roundHalfUp(q * 1000);
@@ -260,6 +268,8 @@ export function fieldsFromProduct(
     unit: l.unit ?? p?.unit ?? "C62",
     // Phase 12c: Fallback bleibt 19 — assertAllowedTaxRates entscheidet, ob der Satz freigegeben ist.
     taxRate: scheme === "REGULAR" ? (l.taxRatePercent ?? p?.taxRate ?? 19) : 0,
+    // Kategorie des Artikels (z. B. Z bei 0 %) nur mit dessen Satz und in der Regelbesteuerung, sonst die des Schemas.
+    taxCategory: scheme === "REGULAR" && p && (l.taxRatePercent ?? p.taxRate) === p.taxRate ? (p.taxCategory as z.infer<typeof TaxCategory>) : defaultCategoryForScheme(scheme),
     productPrice: p && !hasOwnPrice ? productPriceForScheme(p, scheme) : null,
   };
 }
@@ -273,6 +283,7 @@ async function buildSimpleLinesImpl(
     unitPriceEuro?: number;
     unitGrossPriceEuro?: number;
     productName?: string;
+    articleNumber?: string;
     unit?: string;
     taxRatePercent?: number;
     discountPercent?: number;
@@ -282,7 +293,6 @@ async function buildSimpleLinesImpl(
   allowGross: boolean,
   scheme: string = "REGULAR",
 ) {
-  const taxCategory = defaultCategoryForScheme(scheme);
   const products = await dbInternal.product.findMany({ where: { orgId, isArchived: false } });
   return inputLines.map((l, idx) => {
     const ownPrice = linePriceFields(idx, l.unitPriceEuro, l.unitGrossPriceEuro, allowGross);
@@ -294,7 +304,6 @@ async function buildSimpleLinesImpl(
       ossCategory: l.ossCategory,
       quantityMilli: qtyToMilli(l.quantity),
       ...price,
-      taxCategory,
       discountPermille: l.discountPercent ? Math.round(l.discountPercent * 10) : 0,
       discountCents: l.discountAmount ? euroToCents(l.discountAmount) : 0,
     };
@@ -319,13 +328,22 @@ async function buildEditorLinesImpl(
     discountPercent?: number;
     discountAmount?: number;
     ossCategory?: OssCategory;
+    productId?: string;
+    taxCategory?: z.infer<typeof TaxCategory>;
+    servicePeriodStart?: string;
+    servicePeriodEnd?: string;
+    recurringInvoiceId?: string | null;
   }[],
   allowGross: boolean,
   scheme: string = "REGULAR",
 ) {
   const taxCategory = defaultCategoryForScheme(scheme);
   const products = await dbInternal.product.findMany({ where: { orgId, isArchived: false } });
+  // Artikelbezug aus get_invoice: auch archivierte Artikel, aber nur solche der eigenen Organisation.
+  const refs = [...new Set(inputLines.flatMap((l) => l.productId ?? []))];
+  const known = new Set((refs.length ? await dbInternal.product.findMany({ where: { orgId, id: { in: refs } }, select: { id: true } }) : []).map((p) => p.id));
   return inputLines.map((l, idx) => {
+    if (l.productId && !known.has(l.productId)) throw new ToolError(`Position ${idx + 1}: Artikel "${l.productId}" nicht gefunden.`);
     const lineType = l.lineType ?? "ITEM";
     if (lineType !== "ITEM") {
       return {
@@ -337,7 +355,7 @@ async function buildEditorLinesImpl(
         unit: l.unit ?? "C62",
         unitNetPriceCents: 0,
         taxRate: 0,
-        taxCategory,
+        taxCategory: l.taxCategory ?? taxCategory,
         discountPermille: 0,
         discountCents: 0,
       };
@@ -350,10 +368,14 @@ async function buildEditorLinesImpl(
     return {
       lineType: "ITEM" as const,
       ...fields,
+      productId: l.productId ?? fields.productId,
       ossCategory: l.ossCategory,
       quantityMilli: qtyToMilli(l.quantity),
       ...price,
-      taxCategory,
+      servicePeriodStart: parseDateInput(l.servicePeriodStart),
+      servicePeriodEnd: parseDateInput(l.servicePeriodEnd),
+      recurringInvoiceId: l.recurringInvoiceId,
+      taxCategory: l.taxCategory ?? fields.taxCategory,
       discountPermille: l.discountPercent ? Math.round(l.discountPercent * 10) : 0,
       discountCents: l.discountAmount ? euroToCents(l.discountAmount) : 0,
     };
@@ -404,6 +426,52 @@ export const editorLineSchema = z.object({
   discountAmount: z.number().min(0).optional(),
   ossCategory: OssCategorySchema.optional().describe("OSS-Kategorie der Position (nur Zaehlmodus BY_PRODUCT); ohne Angabe aus dem Produkt"),
 });
+
+/** Positionen von update_invoice_draft: zusaetzlich alles, was get_invoice je Position liefert (unveraendert zuruecksendbar). */
+export const invoiceDraftLineSchema = editorLineSchema.extend({
+  productId: z.string().optional().describe("Artikelbezug der Position aus get_invoice; übernimmt keine Werte aus dem Artikel (dafür productName)"),
+  taxCategory: TaxCategory.optional().describe("Steuerkategorie (S, AE, K, G, E, Z, O); ohne Angabe die des Steuerschemas"),
+  servicePeriodStart: z.string().optional().describe("Leistungszeitraum der Position, Beginn (YYYY-MM-DD); nur zusammen mit servicePeriodEnd"),
+  servicePeriodEnd: z.string().optional().describe("Leistungszeitraum der Position, Ende (YYYY-MM-DD)"),
+  recurringInvoiceId: invoiceUpdateLineExtra.recurringInvoiceId,
+});
+
+/** Datum so, dass parseDateInput denselben Zeitpunkt liest: YYYY-MM-DD bei Mitternacht UTC, sonst mit Uhrzeit. */
+export function dateText(d: Date | null): string | null {
+  return d?.toISOString().replace(/T00:00:00\.000Z$/, "") ?? null;
+}
+
+type ReadableLine = Omit<QuoteLine, "quoteId"> & Partial<Pick<InvoiceLine, "productId" | "servicePeriodStart" | "servicePeriodEnd" | "recurringInvoiceId">>;
+
+/** Anzeige einer Position in get_invoice/get_quote: alle Eingabefelder, dazu Id, Menge und Nettobetrag. */
+export function editorLineView(l: ReadableLine) {
+  return { id: l.id, ...editorLineOf(l), qty: l.quantityMilli / 1000, net: formatCents(l.lineNetCents) };
+}
+
+/** Position eines Entwurfs in genau der Form, die update_invoice_draft annimmt. */
+export function editorLineOf(l: ReadableLine): z.infer<typeof invoiceDraftLineSchema> {
+  const text = {
+    lineType: l.lineType as z.infer<typeof LineType>,
+    description: l.description,
+    ...(l.descriptionLong ? { descriptionLong: l.descriptionLong } : {}),
+    ...(l.articleNumber ? { articleNumber: l.articleNumber } : {}),
+    unit: l.unit,
+  };
+  if (l.lineType !== "ITEM") return text;
+  return {
+    ...text,
+    ...(l.productId ? { productId: l.productId } : {}),
+    quantity: l.quantityMilli / 1000,
+    unitPriceEuro: l.unitNetPriceMilliCents === null ? l.unitNetPriceCents / 100 : l.unitNetPriceMilliCents / 100_000,
+    taxRatePercent: l.taxRate,
+    taxCategory: l.taxCategory as z.infer<typeof TaxCategory>,
+    discountPercent: l.discountPermille / 10,
+    discountAmount: l.discountCents / 100,
+    ...(l.ossCategory ? { ossCategory: l.ossCategory as OssCategory } : {}),
+    ...(l.servicePeriodStart && l.servicePeriodEnd ? { servicePeriodStart: dateText(l.servicePeriodStart)!, servicePeriodEnd: dateText(l.servicePeriodEnd)! } : {}),
+    ...(l.recurringInvoiceId ? { recurringInvoiceId: l.recurringInvoiceId } : {}),
+  };
+}
 
 /** Von mehreren Tool-Bereichen (documents/invoices) genutztes Positions-Eingabeschema. */
 export const docLineSchema = z.object({

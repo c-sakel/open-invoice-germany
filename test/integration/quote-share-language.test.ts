@@ -86,6 +86,23 @@ describe("Angebotsseite je Belegsprache", () => {
     }
   });
 
+  it("nennt Positions- und Belegrabatt", async () => {
+    const make = async (language: "de" | "en") => {
+      const q = await createBusinessDocument(
+        orgId,
+        { kind: "ANGEBOT", customerId, language, taxScheme: "REGULAR", currency: "EUR", lines: [{ ...line, unitNetPriceCents: 10000, discountPermille: 125 }, { ...line, unitNetPriceCents: 10000, discountCents: 1500 }], documentDiscountPermille: 100 },
+        { now: NOW },
+      );
+      return render((await createShareLink(orgId, q.id, {}, { now: NOW })).token);
+    };
+    const de = (await make("de")).replace(/\u00a0/g, " ");
+    expect(de).toContain("abzgl. 12,5 % Rabatt –12,50 €");
+    expect(de).toContain("abzgl. Rabatt –15,00 €");
+    expect(de).toContain("172,50 €"); // Zwischensumme vor dem Belegrabatt
+    expect(de).toContain("17,25 €");
+    expect(await make("en")).toContain("less 12.5 % discount –€12.50");
+  });
+
   it("entschiedener Link auf Englisch: Thank you", async () => {
     const token = await shareToken("en");
     await decideOffer(token, { decision: "ACCEPTED", name: "Erika Muster" }, { now: NOW });

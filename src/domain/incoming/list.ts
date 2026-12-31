@@ -15,7 +15,8 @@ import { ibanWarning, previousSupplierIban, withManualSupplier, type IbanWarning
 import { asDocType } from "./doc-type";
 import { buildPaymentInstruction, type PaymentInstruction } from "./payment-instruction";
 import { parseSkontoTerms, skontoSchedule, type SkontoTerm } from "./skonto";
-import { suggestSupplierContacts, type SupplierSuggestion } from "./supplier";
+import type { SupplierSuggestion } from "./supplier";
+import { suggestContactsForDocument } from "./supplier-history";
 import { EDITABLE_STATUSES, parseManual } from "./update";
 import { allowedActions, INCOMING_OPEN_STATUSES, type IncomingAction, type IncomingStatus } from "./workflow";
 
@@ -60,7 +61,40 @@ function dueWhere(kind: "DUE_SOON" | "OVERDUE", now: Date): Prisma.IncomingInvoi
   };
 }
 
-export async function listIncomingInvoices(orgId: string, rawFilter: unknown, now: Date = new Date()): Promise<IncomingListResult> {
+/** JSON-Rumpf der Kopfdaten von Hand: Suchtexte, die schon hierin vorkommen, treffen sonst jeden Beleg von Hand. */
+const MANUAL_JSON_FRAME =
+  '{"supplierName":"","number":"","issueDate":"","grossCents":0,"currency":"EUR","dueDate":"","supplierVatId":"","netCents":0,"taxCents":0,"taxes":[{"rateBasisPoints":0,"netCents":0,"taxCents":0}],"iban":"","ibanConfirmed":false,"ibanConfirmed":true}'.toLowerCase();
+
+/**
+ * Suche der Belegliste: Lieferant (Datei, von Hand, zugeordneter Kontakt), Belegnummer, USt-IdNr. und Dateiname.
+ * Leerer Text = keine Bedingung.
+ */
+export async function incomingSearchWhere(orgId: string, q: string): Promise<Prisma.IncomingInvoiceWhereInput> {
+  const term = q.trim();
+  if (term === "") return {};
+  const json = JSON.stringify(term).slice(1, -1);
+  const manual = MANUAL_JSON_FRAME.includes(term.toLowerCase())
+    ? [{ manualJson: ciContains(`"supplierName":"${json}`) }, { manualJson: ciContains(`"number":"${json}`) }]
+    : [{ manualJson: ciContains(json) }];
+  // Der Kontaktname steht nur dann in der Liste, wenn der Beleg selbst keinen Lieferanten nennt; nur diese Kontakte zaehlen.
+  const contactRows = await dbInternal.incomingInvoice.groupBy({ by: ["supplierContactId"], where: { orgId, supplierName: null, supplierContactId: { not: null } } });
+  const shown = new Set(contactRows.map((r) => r.supplierContactId));
+  const contacts =
+    shown.size === 0 ? [] : (await dbInternal.customer.findMany({ where: { orgId, name: ciContains(term) }, select: { id: true } })).filter((c) => shown.has(c.id));
+  return {
+    OR: [
+      { supplierName: ciContains(term) },
+      { supplierVatId: ciContains(term) },
+      { number: ciContains(term) },
+      { originalFileName: ciContains(term) },
+      ...manual,
+      ...(contacts.length > 0 ? [{ supplierName: null, supplierContactId: { in: contacts.map((c) => c.id) } }] : []),
+    ],
+  };
+}
+
+/** `extra`: zusaetzliche Bedingung der Oberflaeche (Suche), nicht Teil der API-Filter. */
+export async function listIncomingInvoices(orgId: string, rawFilter: unknown, now: Date = new Date(), extra: Prisma.IncomingInvoiceWhereInput = {}): Promise<IncomingListResult> {
   const filter = incomingListQuerySchema.parse(rawFilter ?? {});
   const sync = resolveSyncWindow(rawFilter, filter);
   const received = dayRange(filter.receivedFrom, filter.receivedTo);
@@ -72,7 +106,7 @@ export async function listIncomingInvoices(orgId: string, rawFilter: unknown, no
     ...(filter.docType ? { docType: filter.docType } : {}),
     ...(received ? { receivedAt: received } : {}),
     ...(filter.supplierContactId ? { supplierContactId: filter.supplierContactId } : {}),
-    ...(filter.due ? { AND: [dueWhere(filter.due, now)] } : {}),
+    AND: [extra, ...(filter.due ? [dueWhere(filter.due, now)] : [])],
     ...(filter.supplier ? { OR: [{ supplierName: ciContains(filter.supplier) }, { supplierVatId: ciContains(filter.supplier) }] } : {}),
   };
   const windowWhere: Prisma.IncomingInvoiceWhereInput = sync ? { AND: [where, syncWhere({ since: sync.since, after: null })] } : where;
@@ -278,7 +312,7 @@ export async function getIncomingInvoiceDetail(
     header.supplierContactId !== null
       ? dbInternal.customer.findFirst({ where: { id: header.supplierContactId, orgId }, select: { id: true, name: true, customerNumber: true } })
       : Promise.resolve(null),
-    header.supplierContactId === null && editable ? suggestSupplierContacts(orgId, header) : Promise.resolve([]),
+    header.supplierContactId === null && editable ? suggestContactsForDocument(orgId, id) : Promise.resolve([]),
   ]);
   const warn = ibanWarning(currentIban, previous);
   const ibanOut: IbanWarning | null =
@@ -316,10 +350,10 @@ export async function getIncomingInvoiceDetail(
 }
 
 /** Anzahl je Bearbeitungsstatus fuer die Reiter, dazu `DUE_SOON` (offen, faellig bis heute + 7 Tage, inkl. ueberfaellig). */
-export async function countIncomingByStatus(orgId: string, now: Date = new Date()): Promise<Record<string, number>> {
+export async function countIncomingByStatus(orgId: string, now: Date = new Date(), extra: Prisma.IncomingInvoiceWhereInput = {}): Promise<Record<string, number>> {
   const [groups, dueSoon] = await Promise.all([
-    dbInternal.incomingInvoice.groupBy({ by: ["status"], where: { orgId }, _count: { _all: true } }),
-    dbInternal.incomingInvoice.count({ where: { orgId, ...dueWhere("DUE_SOON", now) } }),
+    dbInternal.incomingInvoice.groupBy({ by: ["status"], where: { orgId, AND: [extra] }, _count: { _all: true } }),
+    dbInternal.incomingInvoice.count({ where: { orgId, AND: [extra, dueWhere("DUE_SOON", now)] } }),
   ]);
   const out: Record<string, number> = { DUE_SOON: dueSoon };
   for (const g of groups) out[g.status] = g._count._all;
@@ -327,8 +361,8 @@ export async function countIncomingByStatus(orgId: string, now: Date = new Date(
 }
 
 /** Anzahl je Pruefstatus fuer die Reiter der Oberflaeche (nur die eigene Organisation). */
-export async function countIncomingByValidationStatus(orgId: string): Promise<Record<string, number>> {
-  const groups = await dbInternal.incomingInvoice.groupBy({ by: ["validationStatus"], where: { orgId }, _count: { _all: true } });
+export async function countIncomingByValidationStatus(orgId: string, extra: Prisma.IncomingInvoiceWhereInput = {}): Promise<Record<string, number>> {
+  const groups = await dbInternal.incomingInvoice.groupBy({ by: ["validationStatus"], where: { orgId, AND: [extra] }, _count: { _all: true } });
   const out: Record<string, number> = {};
   for (const g of groups) out[g.validationStatus] = g._count._all;
   return out;

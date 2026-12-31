@@ -53,6 +53,16 @@ async function enable(orgId: string, now: Date, exportPayments = false): Promise
   await setAccountingEnabled(orgId, true, "test", { env: { ACCOUNTING_ENABLE: "1" }, now });
 }
 
+/** Bisheriger Export bei vorhandenem Journal: nur bei ausgeschalteter Buchhaltung, eingeschaltet lehnt er ab. */
+async function oldExport(orgId: string, month: string, now: Date) {
+  const request = { mode: "PERIOD", from: month, to: month };
+  await expect(runDatevExport(orgId, request, "tester", now)).rejects.toMatchObject({ code: "REPLACED_BY_JOURNAL" });
+  await setAccountingEnabled(orgId, false, "test", { now });
+  const x = await runDatevExport(orgId, request, "tester", now);
+  await setAccountingEnabled(orgId, true, "test", { env: { ACCOUNTING_ENABLE: "1" }, now });
+  return x;
+}
+
 interface Bestand {
   inv0: string;
   p0: string;
@@ -145,6 +155,17 @@ async function fingerprints(orgId: string, customerId: string): Promise<Record<s
 }
 
 describe("Bestandsaufbau", () => {
+  it("Vorkasse vor dem Beginn auf eine Rechnung danach wird bei Ist zum Klärfall, bei Soll übergangen", async () => {
+    for (const [taxation, expected] of [["IST", { status: "BLOCKED", reasonCode: "MANUAL_REQUIRED" }], ["SOLL", { status: "SKIPPED", reasonCode: "BEFORE_START" }]] as const) {
+      const o = await mkPostingOrg({ year: 2429, taxation, enabled: false, start: START, name: `Vorkasse ${taxation} GmbH` });
+      const inv = await mkPostingInvoice(o, d("03-05"));
+      const p = await pay(o, inv.id, inv.grossCents, d("02-20"));
+      await enable(o.orgId, d("06-01"));
+      await runAccountingBackfill(o.orgId, { now: RUN });
+      expect(await taskFor(o.orgId, "PAYMENT", p.recorded.id), taxation).toMatchObject(expected);
+    }
+  }, 60_000);
+
   it("bucht genau die Herkuenfte ab Beginn; Zahlung auf Altbeleg PRE_START_INVOICE; zweiter Lauf bucht nichts; D = C; Forderungen = offene Posten", async () => {
     const { o, b } = await bestandOrg("Bestand Eins GmbH");
     const res = await runAccountingBackfill(o.orgId, { now: RUN });
@@ -324,7 +345,7 @@ describe("Altexport (A5)", () => {
     expect(await dbInternal.journalExportItem.count({ where: { journalEntryId: { in: (await fresh()).map((e) => e.id) } } })).toBe(0);
 
     // Altexport nach der Buchung: Markierung ergaenzt, nur fuer diesen Monat.
-    const x2 = await runDatevExport(o.orgId, { mode: "PERIOD", from: `${y}-04`, to: `${y}-04` }, "tester", d("05-05", y));
+    const x2 = await oldExport(o.orgId, `${y}-04`, d("05-05", y));
     for (const e of await fresh()) {
       expect(await dbInternal.journalExportItem.findMany({ where: { journalEntryId: e.id }, select: { kind: true, datevExportId: true } })).toEqual([{ kind: "LEGACY", datevExportId: x2.id }]);
     }
@@ -398,7 +419,7 @@ describe("Altexport (A5)", () => {
     await runPostingTasks({ orgId: o.orgId, now: d("04-20", y) });
     await handBook(pv.recorded.id, v.id, d("04-06", y));
     expect(await legacyOf("PAYMENT", pv.recorded.id)).toEqual([]);
-    const x2 = await runDatevExport(o.orgId, { mode: "PERIOD", from: `${y}-04`, to: `${y}-04` }, "tester", d("05-05", y));
+    const x2 = await oldExport(o.orgId, `${y}-04`, d("05-05", y));
     expect(await dbInternal.datevExportItem.findFirst({ where: { exportId: x2.id, itemKey: `pay:${pv.recorded.id}` }, select: { status: true } })).toEqual({ status: "MANUAL" });
     expect(await legacyOf("INVOICE", v.id)).toEqual([{ kind: "LEGACY", datevExportId: x2.id }]);
     expect(await legacyOf("PAYMENT", pv.recorded.id)).toEqual([{ kind: "LEGACY", datevExportId: x2.id }]);

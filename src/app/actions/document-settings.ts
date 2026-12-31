@@ -1,17 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { requireActionOrg } from "@/lib/auth/require-session";
 import { loadDocumentSettings, saveDocumentSettings } from "@/domain/document/settings";
 import { parseKuExternalRows } from "@/lib/ku-external-input";
 import type { ActionResult } from "./result";
-import { describeError } from "@/lib/safe-error";
-
-function firstError(issues: { message: string; path: PropertyKey[] }[]): string {
-  const i = issues[0];
-  return i ? `${i.path.join(".") || "Eingabe"}: ${i.message}` : "Ungültige Eingabe";
-}
+import { actionError } from "./action-error";
 
 /** M5 (Fix-Welle 12c): Unterscheidet "Feld fehlt" (legitim — z. B. ein Formular ohne
  *  `TaxRatesField`) von "Feld ist da, aber kaputt" (Hidden-Input liefert theoretisch
@@ -53,8 +47,7 @@ export async function saveDocumentSettingsAction(_prev: ActionResult, fd: FormDa
   try {
     current = await loadDocumentSettings((await requireActionOrg()).id);
   } catch (e) {
-    console.error("saveDocumentSettingsAction:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    return actionError(e, "saveDocumentSettingsAction", "Speichern fehlgeschlagen.");
   }
   // Marker-Felder: fehlt der Abschnitt im Formular, bleiben die gespeicherten Werte erhalten.
   let kuWarnPercent = current.kuWarnPercent;
@@ -110,11 +103,7 @@ export async function saveDocumentSettingsAction(_prev: ActionResult, fd: FormDa
     const org = await requireActionOrg();
     await saveDocumentSettings(org.id, raw);
   } catch (e) {
-    if (e instanceof z.ZodError) {
-      return { ok: false, error: firstError(e.issues) };
-    }
-    console.error("saveDocumentSettingsAction:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    return actionError(e, "saveDocumentSettingsAction", "Speichern fehlgeschlagen.");
   }
   revalidatePath("/einstellungen/belege");
   return { ok: true };

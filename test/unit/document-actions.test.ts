@@ -148,10 +148,10 @@ describe("convertTargets", () => {
 
   it("umgewandelt / vollstaendig berechnet / AB / PROFORMA / storniert", () => {
     expect(convertTargets(quote("SENT", { convertedToInvoiceId: "inv1" })).orderConfirmation).toBe(false);
-    // Fix-Welle M5: billingFull sperrt NUR die Rechnung, nicht mehr den Lieferschein —
+    // Fix-Welle M5: hasBilling sperrt NUR die Rechnung, nicht mehr den Lieferschein —
     // convertTargets folgt jetzt exakt der serverseitigen Regel in convert.ts (nur
     // Status, kein Abrechnungsstand fuer die Lieferschein-Konvertierung).
-    expect(convertTargets(quote("ACCEPTED", { billingFull: true }))).toEqual({ orderConfirmation: true, invoice: false, deliveryNote: true });
+    expect(convertTargets(quote("ACCEPTED", { hasBilling: true }))).toEqual({ orderConfirmation: true, invoice: false, deliveryNote: true });
     expect(convertTargets({ ...quote("ACCEPTED"), type: "AUFTRAGSBESTAETIGUNG" }).invoice).toBe(false);
     expect(availableActions(quote("CANCELLED"))).not.toContain("CONVERT");
   });
@@ -165,8 +165,8 @@ describe("convertTargets", () => {
   });
 
   it("Fix-Welle M5: voll abgerechnetes Angebot/AB darf weiterhin einen Lieferschein erzeugen (Rechnung bleibt gesperrt)", () => {
-    expect(convertTargets(quote("SENT", { billingFull: true }))).toMatchObject({ invoice: false, deliveryNote: true });
-    expect(convertTargets({ ...quote("SENT", { billingFull: true }), type: "AUFTRAGSBESTAETIGUNG" })).toMatchObject({ invoice: false, deliveryNote: true });
+    expect(convertTargets(quote("SENT", { hasBilling: true }))).toMatchObject({ invoice: false, deliveryNote: true });
+    expect(convertTargets({ ...quote("SENT", { hasBilling: true }), type: "AUFTRAGSBESTAETIGUNG" })).toMatchObject({ invoice: false, deliveryNote: true });
   });
 });
 

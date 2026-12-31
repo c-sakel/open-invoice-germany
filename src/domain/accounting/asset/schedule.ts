@@ -143,6 +143,8 @@ export interface AveurAsset extends AssetBasisFacts {
    * Beginn, nicht als Zugang (das Gut war vor der Übernahme schon im Betriebsvermögen).
    */
   takeover?: boolean;
+  /** Nachträgliche Minderung der Anschaffungskosten (Skonto) je Jahr der Buchung. */
+  costChanges?: readonly { year: number; cents: number }[];
 }
 
 export interface AveurRow {
@@ -163,7 +165,7 @@ function eventYear(e: AssetEventFact): number {
 
 /**
  * Gruppensummen für den Anlagenspiegel des Jahres: Beginn (Buchwert 31.12. Vorjahr; Altbestand im Übernahmejahr: Restbuchwert),
- * Zugänge (Basis im Anschaffungsjahr, nie bei Altbestand),
+ * Zugänge (Basis im Anschaffungsjahr, nie bei Altbestand; später gebuchtes Skonto negativ),
  * AfA des Jahres, Abgänge (Restbuchwert zum Abgang) und Ende. Ein storniertes Anlagegut zählt in keinem Jahr: Storno ist eine
  * Korrektur (das Gut hat so nie bestanden, Storno nur ohne aktive AfA); ein Abgang zählt dagegen bis zum Abgangsjahr.
  */
@@ -184,10 +186,13 @@ export function aveurGroupTotals(assets: readonly AveurAsset[], year: number): A
     const afaYear = depreciation.filter((e) => eventYear(e) === year).reduce((s, e) => s + e.amountCents, 0);
     const row = emptyRow();
     const takeover = asset.takeover === true;
-    row.beginCents = acqYear < year || (takeover && acqYear === year) ? asset.basisCents - afaBefore : 0;
-    row.additionsCents = acqYear === year && !takeover ? asset.basisCents : 0;
+    const changes = asset.costChanges ?? [];
+    const reducedBefore = changes.reduce((s, c) => (c.year < year ? s + c.cents : s), 0);
+    const reduced = changes.reduce((s, c) => (c.year <= year ? s + c.cents : s), 0);
+    row.beginCents = acqYear < year || (takeover && acqYear === year) ? asset.basisCents - reducedBefore - afaBefore : 0;
+    row.additionsCents = acqYear === year && !takeover ? asset.basisCents - reduced : reducedBefore - reduced;
     row.afaCents = afaYear;
-    row.disposalsCents = disposalYear === year ? asset.basisCents - afaBefore - afaYear : 0;
+    row.disposalsCents = disposalYear === year ? asset.basisCents - reduced - afaBefore - afaYear : 0;
     row.endCents = row.beginCents + row.additionsCents - row.afaCents - row.disposalsCents;
     for (const target of [result[asset.group], result.total]) {
       target.beginCents += row.beginCents;

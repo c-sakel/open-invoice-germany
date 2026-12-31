@@ -26,7 +26,7 @@ const STATUS_LABEL: Record<string, { text: string; cls: string }> = {
 };
 
 function deDate(d: Date | null) {
-  return d ? new Intl.DateTimeFormat("de-DE").format(d) : "—";
+  return d ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" }).format(d) : "—";
 }
 
 export default async function AboDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -142,14 +142,14 @@ export default async function AboDetail({ params }: { params: Promise<{ id: stri
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <Link href="/abos" className="text-sm text-ink-muted hover:text-ink">
             ← Abos
           </Link>
           <h1 className="text-2xl font-bold tracking-tight">{rec.title}</h1>
           <span className={`rounded px-2 py-0.5 text-xs font-medium ${s.cls}`}>{s.text}</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link href={`/abos/${rec.id}/bearbeiten`} className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">
             Bearbeiten
           </Link>
@@ -286,7 +286,7 @@ export default async function AboDetail({ params }: { params: Promise<{ id: stri
         {invoices.length === 0 ? (
           <p className="text-sm text-ink-muted">Noch keine Rechnung erzeugt.</p>
         ) : (
-          <div className="overflow-hidden rounded-[var(--radius-card)] border border-rule bg-sheet">
+          <div className="overflow-x-auto rounded-[var(--radius-card)] border border-rule bg-sheet">
             <table className="w-full text-sm">
               <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
                 <tr>

@@ -18,6 +18,7 @@ import { resolvePayeeName } from "@/lib/payee-name";
 import { parseRichText, renderRichTextPdf, renderPlainTextPdf, measureRichTextPdf } from "@/lib/richtext";
 import { drawWrappedLine, wrapPlain, wrapRuns } from "./text-wrap";
 import { computeSubtotals } from "@/domain/document/lines";
+import { isValidLeitwegId } from "@/lib/einvoice/eas";
 import type { EInvoiceData, EInvoiceLine } from "@/lib/einvoice/types";
 import type { PdfTheme } from "./theme";
 import { mm, drawFoldMarks, drawPunchMark, drawPageNumbers, drawWatermark, concatPdfChunks } from "./marks";
@@ -71,6 +72,10 @@ function documentTitle(data: EInvoiceData, t: DocStrings): string {
 function documentNumberLabel(data: EInvoiceData, t: DocStrings): string {
   if (data.type === "CREDIT_NOTE") return data.creditNoteKind === "KORREKTUR" ? t.numberLabels.CREDIT_NOTE_CORRECTION : t.numberLabels.CANCELLATION;
   return (t.numberLabels as unknown as Record<string, string>)[data.type] ?? t.numberLabels.DOCUMENT;
+}
+function documentDateLabel(data: EInvoiceData, t: DocStrings): string {
+  if (data.type === "ANGEBOT") return t.meta.quoteDate;
+  return data.type === "AUFTRAGSBESTAETIGUNG" || data.type === "PROFORMA" ? t.meta.date : t.meta.invoiceDate;
 }
 
 // Phase 7 (§37) — GiroCode nur für die Rechnungs-Familie, nie für Gutschrift oder
@@ -269,13 +274,14 @@ export async function renderInvoicePdf(data: EInvoiceData, theme: PdfTheme, opti
     chromeStartY = typeof chromeResult === "number" ? chromeResult : undefined;
   });
 
-  const meta: KopfMetaRow[] = [{ label: t.meta.invoiceDate, value: docDate(data.issueDate, lang) }];
+  const meta: KopfMetaRow[] = [{ label: documentDateLabel(data, t), value: docDate(data.issueDate, lang) }];
   if (data.deliveryDate) meta.push({ label: t.meta.deliveryDate, value: docDate(data.deliveryDate, lang) });
   // BG-14: Leistungszeitraum im Kopf (Abo-Rechnungen tragen nur den Zeitraum, kein Leistungsdatum).
   if (data.deliveryStart && data.deliveryEnd) {
     meta.push({ label: t.meta.servicePeriod, value: `${docDate(data.deliveryStart, lang)}\u00A0–\u00A0${docDate(data.deliveryEnd, lang)}` }); // geschuetzte Leerzeichen: Zeitraum bricht nie mittendrin um
   }
   if (data.dueDate) meta.push({ label: t.meta.dueDate, value: docDate(data.dueDate, lang) });
+  if (data.validUntil) meta.push({ label: t.publicOffer.validUntil, value: docDate(data.validUntil, lang) });
   // Fix-Welle (Abschluss-Review Phase 11b, Block 3 — Referenzbeleg RE-2026-0001): nach den
   // Nummer-/Datumszeilen, fuer ALLE Layouts (die `meta`-Zeilen werden von jedem
   // `layout.drawKopf` gemeinsam genutzt) — "Ihre Kundennummer" nur, wenn der Kaeufer eine
@@ -283,6 +289,12 @@ export async function renderInvoicePdf(data: EInvoiceData, theme: PdfTheme, opti
   // Verkaeufer-Snapshot einen Kontaktnamen traegt (`data.seller.contactName`, aktuell ohne
   // eigene Datenquelle in den Buildern — siehe mapper.ts/pdf-data.ts).
   if (data.buyer.customerNumber) meta.push({ label: t.meta.customerNumber, value: data.buyer.customerNumber });
+  // Zuordnungsangaben des Kunden wie im XML (BT-13, BT-10); dieselbe Nummer in beiden Feldern steht nur einmal.
+  if (data.orderNumber) meta.push({ label: t.meta.orderNumber, value: data.orderNumber });
+  if (data.buyerReference && data.buyerReference !== data.orderNumber) {
+    meta.push({ label: isValidLeitwegId(data.buyerReference) ? t.meta.leitwegId : t.meta.customerReference, value: data.buyerReference });
+  }
+  if (data.customerReference) meta.push({ label: t.meta.customerReference, value: data.customerReference });
   if (data.seller.contactName) meta.push({ label: t.meta.contactPerson, value: data.seller.contactName });
   if (data.buyer.vatId) meta.push({ label: t.meta.buyerVatId, value: data.buyer.vatId });
   // § 14 Abs. 4 Nr. 2 UStG: ohne AUTO-Fusszeile stehen Steuernummer/USt-IdNr des Leistenden im Kopf.
@@ -606,7 +618,8 @@ export async function renderInvoicePdf(data: EInvoiceData, theme: PdfTheme, opti
       for (const d of data.deductions) {
         // Fix-Runde 1, Punkt 7 — "–" (En-Dash, U+2013) statt "−" (Minuszeichen, U+2212):
         // Letzteres fehlt im Glyphensatz von Helvetica (pdfkit-Standardschrift).
-        const deductionText = t.totals.deduction(d.number, docDate(d.issueDate, lang), money(d.grossCents), noTax && d.taxCents === 0 ? null : money(d.taxCents));
+        const credited = d.creditNumbers?.length ? `, ${t.notes.deductionAfterCredit(d.creditNumbers.join(", "))}` : "";
+        const deductionText = t.totals.deduction(d.number, docDate(d.issueDate, lang), money(d.grossCents), noTax && d.taxCents === 0 ? null : money(d.taxCents)) + credited;
         y = ensurePlainSpace(y, 16);
         y =
           renderPlainTextPdf(doc, deductionText, y, {
@@ -760,6 +773,11 @@ export async function renderInvoicePdf(data: EInvoiceData, theme: PdfTheme, opti
       y = ensurePlainSpace(y, 30);
       y += 5; // entspricht in etwa dem vorherigen `doc.moveDown(0.4)` bei 9pt Schrift
       y = renderPlainTextPdf(doc, paymentTermsHuman, y, { x: left, width: right - left, fontSize: base - 1, ensureSpace: ensurePlainSpace, color: ink });
+    }
+    if (data.deliveryTerms) {
+      y = ensurePlainSpace(y, 30);
+      y += 5;
+      y = renderPlainTextPdf(doc, t.notes.deliveryTerms(data.deliveryTerms), y, { x: left, width: right - left, fontSize: base - 1, ensureSpace: ensurePlainSpace, color: ink });
     }
     // § 286 Abs. 3 BGB: Verzugshinweis fuer Verbraucher, unabhaengig von showPaymentTermsText.
     if (data.consumerDefaultNotice) {

@@ -27,10 +27,8 @@ import { createShareLinkInputSchema } from "@/schemas/quote-share";
 import { createPartialInvoice } from "@/domain/invoice/partial";
 import { createDownpaymentInvoice } from "@/domain/invoice/downpayment";
 import { createFinalInvoice } from "@/domain/invoice/final";
-import { sendDocumentEmail, EmailAttachmentsTooLargeError } from "@/domain/email/send";
-import { DocumentNotFoundError } from "@/domain/email/context";
+import { sendActionBodySchema, sendActionResponseSchema, sendDocumentAction } from "@/api/send-email";
 import { resolveBaseUrl } from "@/lib/http/base-url";
-import type { SendEmailRawInput } from "@/schemas/email";
 import { serializeQuote, quoteSchema, orderConfirmationSchema } from "@/api/serializers/document";
 import { serializeInvoice, invoiceSchema } from "@/api/serializers/invoice";
 import { serializeDeliveryNote, deliveryNoteSchema } from "@/api/serializers/delivery-note";
@@ -214,52 +212,13 @@ export function makeShareLinkAction(resource: QuoteResourceName) {
   return { POST, spec };
 }
 
-const sendActionBodySchema = z.object({
-  to: z.array(z.string()).min(1),
-  cc: z.array(z.string()).optional(),
-  bcc: z.array(z.string()).optional(),
-  subject: z.string().min(1).max(300),
-  body: z.string().min(1).max(50000),
-  signature: z.string().max(5000).optional(),
-  copyToSelf: z.boolean().default(false),
-  standardAttachments: z.array(z.string()).optional(),
-  attachmentIds: z.array(z.string()).optional(),
-  templateId: z.string().optional(),
-});
-
-const sendActionResponseSchema = z.object({ emailLogId: z.string(), status: z.string() });
-
 /** POST /api/v1/{resource}/{id}/send — per E-Mail versenden (dieselbe Domain wie Invoice/{id}/send).
  *  Fix-Runde 1: Antwortfeld `logId` in `emailLogId` umbenannt (Koordinator-Vorgabe),
  *  analog zu `/Invoice/{id}/send`. */
 export function makeSendAction(resource: QuoteResourceName) {
   const POST = withApi<{ id: string }>(async (_req, ctx) => {
     const doc = await requireOwnedQuote(ctx.orgId, resource, ctx.params.id);
-    const body = sendActionBodySchema.parse(ctx.body);
-    const rawInput: SendEmailRawInput = {
-      docType: resource === "Quote" ? "ANGEBOT" : "AUFTRAGSBESTAETIGUNG",
-      docId: doc.id,
-      to: body.to.join(","),
-      cc: (body.cc ?? []).join(","),
-      bcc: (body.bcc ?? []).join(","),
-      subject: body.subject,
-      body: body.body,
-      signature: body.signature ?? "",
-      copyToSelf: body.copyToSelf,
-      standardAttachments: body.standardAttachments ?? [],
-      templateId: body.templateId,
-      attachmentIds: body.attachmentIds ?? [],
-      warnings: [],
-    };
-    try {
-      const result = await sendDocumentEmail(ctx.orgId, ctx.actor, rawInput, []);
-      if (result.status === "FAILED") throw new InvalidOperationError(result.error ?? "Versand fehlgeschlagen.");
-      return apiData({ emailLogId: result.logId, status: result.status });
-    } catch (e) {
-      if (e instanceof DocumentNotFoundError) throw new NotFoundError(e.message);
-      if (e instanceof EmailAttachmentsTooLargeError) throw new InvalidOperationError(e.message);
-      throw e;
-    }
+    return sendDocumentAction(ctx, kindFor(resource), doc.id);
   }, { scope: "send" });
 
   const spec = {

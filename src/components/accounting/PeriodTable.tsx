@@ -197,7 +197,7 @@ function PeriodRow({ row, enabled }: { row: PeriodRowDto; enabled: boolean }) {
           title={`${label} an die Kanzlei übergeben?`}
           message={
             <div className="space-y-2">
-              <p>Der Monat gilt danach als übergeben. Eine spätere Änderung ist nur noch als Nachtrag möglich.</p>
+              <p>Das setzt nur den Vermerk und erzeugt keine Datei; den Stapel erstellt die Seite „DATEV-Stapel“. Eine spätere Änderung ist nur noch als Nachtrag möglich.</p>
               <ErrorBanner message={error ?? undefined} />
             </div>
           }

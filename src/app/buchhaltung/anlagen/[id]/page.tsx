@@ -83,52 +83,56 @@ export default async function AssetDetailPage({ params }: { params: Promise<{ id
         {asset.plan.length === 0 ? (
           <p className="text-sm text-ink-muted">Kein Plan: die Eröffnungsbuchung des Altbestands fehlt oder das Anlagegut ist storniert.</p>
         ) : (
-          <table className="w-full max-w-xl text-left text-sm">
-            <caption className="sr-only">Abschreibungsplan</caption>
-            <thead className="border-b border-rule text-xs text-ink-muted">
-              <tr>
-                <th className="py-1 font-medium">Jahr</th>
-                <th className="py-1 text-right font-medium">Plan</th>
-                <th className="py-1 text-right font-medium">Gebucht</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-rule">
-              {asset.plan.map((p) => (
-                <tr key={p.year}>
-                  <td className="py-1 tabular-nums">{p.year}</td>
-                  <td className="py-1 text-right tabular-nums">{formatCents(p.plannedCents)}</td>
-                  <td className="py-1 text-right tabular-nums">{formatCents(p.bookedCents)}</td>
+          <div className="overflow-x-auto">
+            <table className="w-full max-w-xl text-left text-sm">
+              <caption className="sr-only">Abschreibungsplan</caption>
+              <thead className="border-b border-rule text-xs text-ink-muted">
+                <tr>
+                  <th className="py-1 font-medium">Jahr</th>
+                  <th className="py-1 text-right font-medium">Plan</th>
+                  <th className="py-1 text-right font-medium">Gebucht</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-rule">
+                {asset.plan.map((p) => (
+                  <tr key={p.year}>
+                    <td className="py-1 tabular-nums">{p.year}</td>
+                    <td className="py-1 text-right tabular-nums">{formatCents(p.plannedCents)}</td>
+                    <td className="py-1 text-right tabular-nums">{formatCents(p.bookedCents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
       <Card title="Ereignisse">
         {asset.events.length === 0 ? (
           <p className="text-sm text-ink-muted">Noch keine Ereignisse.</p>
         ) : (
-          <table className="w-full text-left text-sm">
-            <caption className="sr-only">Ereignisse</caption>
-            <thead className="border-b border-rule text-xs text-ink-muted">
-              <tr>
-                <th className="py-1 font-medium">Tag</th>
-                <th className="py-1 font-medium">Ereignis</th>
-                <th className="py-1 text-right font-medium">Betrag</th>
-                <th className="py-1 font-medium">Hinweis</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-rule">
-              {asset.events.map((e) => (
-                <tr key={e.id} className={e.reversed ? "text-ink-muted line-through" : undefined}>
-                  <td className="py-1">{dayLabel(e.date)}</td>
-                  <td className="py-1">{`${EVENT_KIND_LABEL[e.kind]}${e.year !== null ? ` ${e.year}` : ""}`}</td>
-                  <td className="py-1 text-right tabular-nums">{formatCents(e.amountCents)}</td>
-                  <td className="py-1">{e.reversed ? "gegengebucht" : (e.reason ?? "")}</td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <caption className="sr-only">Ereignisse</caption>
+              <thead className="border-b border-rule text-xs text-ink-muted">
+                <tr>
+                  <th className="py-1 font-medium">Tag</th>
+                  <th className="py-1 font-medium">Ereignis</th>
+                  <th className="py-1 text-right font-medium">Betrag</th>
+                  <th className="py-1 font-medium">Hinweis</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-rule">
+                {asset.events.map((e) => (
+                  <tr key={e.id} className={e.reversed ? "text-ink-muted line-through" : undefined}>
+                    <td className="py-1">{dayLabel(e.date)}</td>
+                    <td className="py-1">{`${EVENT_KIND_LABEL[e.kind]}${e.year !== null ? ` ${e.year}` : ""}`}</td>
+                    <td className="py-1 text-right tabular-nums">{formatCents(e.amountCents)}</td>
+                    <td className="py-1">{e.reversed ? "gegengebucht" : (e.reason ?? "")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
       {asset.status === "ACTIVE" && (

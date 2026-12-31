@@ -22,18 +22,21 @@ import { dbInternal } from "@/lib/db";
 import { lockOrganization, lockRow } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { berlinDateKey, berlinParts } from "@/lib/berlin-time";
+import { mulDivRoundHalfUp } from "@/lib/money";
 import { appendChangeLog } from "@/domain/audit";
 import { NotFoundError } from "@/domain/errors";
 import { cashEntrySchema, cashReverseSchema } from "@/schemas/bank-accounting";
 import { AccountingError } from "../errors";
-import { deductsInputTax } from "../tax-code/codes";
+import { TAX_TOLERANCE_CENTS } from "../constants";
+import { deductsInputTax, taxCodeByValue } from "../tax-code/codes";
+import { isInvoiceInputTax } from "../tax-code/small-business";
 import { cleanJournalText } from "../journal/draft";
 import { reverseJournalEntryWithinTx, writeJournalEntryWithinTx } from "../journal/write";
 import { allocationBlockers, effectiveHeader, INCOMING_DOC_SELECT, INCOMING_ENTITY } from "../incoming/read";
 import { cleanActor, parseOrValidation, resolveNow, type WriteOptions } from "../incoming/allocation";
 import { planDay } from "../posting/bank";
 import { planCashEntry } from "../posting/cash";
-import { effectiveTaxCode, loadCategoryContext } from "../bank/targets/category";
+import { effectiveTaxCode, loadCategoryContext, sameTaxCode } from "../bank/targets/category";
 import { assertAccountingEnabledWithinTx, loadCashBookWithinTx, type CashBookRef } from "./book";
 import { assetHintForEntryWithinTx } from "../asset/read";
 import type { AssetHint } from "../posting/asset";
@@ -127,7 +130,7 @@ export interface BookedCashEntry {
 
 /** Bucht einen Kategorie-/Differenz-Eintrag: Plan, Bestandsprüfung, Journal, Nummer, Eintrag, ChangeLog. */
 export async function bookCashEntryWithinTx(tx: Tx, p: BookCashEntryParams): Promise<BookedCashEntry> {
-  const { categories, accounts } = await loadCategoryContext(tx, p.orgId);
+  const { categories, accounts, smallBusiness } = await loadCategoryContext(tx, p.orgId, planDay(p.day));
   const found = categories.find((c) => c.key === p.categoryKey);
   // Eine Kassendifferenz ist nicht steuerbar: nie Steuerschlüssel, nie Kennzahl, unabhängig vom Standard der Kategorie.
   const category = p.kind === "COUNT_DIFF" && found !== undefined ? { ...found, defaultTaxCode: null } : found;
@@ -139,6 +142,7 @@ export async function bookCashEntryWithinTx(tx: Tx, p: BookCashEntryParams): Pro
     ...(p.taxCode !== undefined && p.kind !== "COUNT_DIFF" ? { taxCode: p.taxCode } : {}),
     cashAccount: p.book.accountNumber,
     accounts,
+    smallBusiness,
     cashEntryId: p.id,
     text: p.text,
   });
@@ -178,12 +182,22 @@ export async function bookCashEntryWithinTx(tx: Tx, p: BookCashEntryParams): Pro
 
 const RECEIPT_ENTITY_ACTION = "LINK";
 
-/** Steuer der Zielbuchung für die Eigenbeleg-Prüfung: Steuerschlüssel der geplanten Buchung bzw. die bestehende Buchung. */
+/** Steuer der Zielbuchung für die Prüfung gegen den Beleg: Steuerschlüssel der geplanten Buchung bzw. die bestehende Buchung. */
 export interface ReceiptBookingTax {
   /** Steuerschlüssel der noch zu schreibenden Buchung (Kasseneintrag). */
   taxCode?: string | null;
   /** Bestehende Geldbuchung (Bankzuordnung, Kasseneintrag): ihre Zeilen werden geprüft. */
   journalEntryId?: string;
+}
+
+/** Vorsteuer aus der Rechnung (19/7 %), die die geplante bzw. bestehende Buchung abzieht. § 13b und ig. Erwerb stehen nicht auf dem Beleg. */
+async function bookedInvoiceTaxWithinTx(tx: Tx, orgId: string, booking: ReceiptBookingTax, grossCents: number): Promise<number> {
+  if (booking.journalEntryId !== undefined) {
+    const lines = await tx.journalLine.findMany({ where: { orgId, entryId: booking.journalEntryId, side: "D", taxCode: { not: null }, vatKz: { not: null } }, select: { taxCode: true, amountCents: true } });
+    return lines.filter((l) => isInvoiceInputTax(l.taxCode)).reduce((s, l) => s + l.amountCents, 0);
+  }
+  const code = booking.taxCode != null && isInvoiceInputTax(booking.taxCode) ? taxCodeByValue(booking.taxCode) : null;
+  return code === null ? 0 : mulDivRoundHalfUp(grossCents, code.rateBasisPoints, 10000 + code.rateBasisPoints);
 }
 
 /** Enthält die Buchung abziehbare Vorsteuer (eine Zeile mit Vorsteuer-Schlüssel)? */
@@ -195,7 +209,8 @@ export async function journalHasInputTaxWithinTx(tx: Tx, orgId: string, journalE
 /**
  * Beleg für die Verknüpfung prüfen (D6): der Firma, ungebucht, buchbar, EUR, Brutto = Betrag, Belegart passend zur Richtung.
  * Ein Eigenbeleg (`OWN_RECEIPT`) deckt nie Vorsteuer (§ 15 Abs. 1 Nr. 1 UStG verlangt eine Rechnung): enthält die Zielbuchung
- * abziehbare Vorsteuer -> `OWN_RECEIPT_INPUT_TAX`.
+ * abziehbare Vorsteuer -> `OWN_RECEIPT_INPUT_TAX`. Weist ein anderer Beleg weniger Umsatzsteuer aus, als die Ausgabe an
+ * Vorsteuer abzieht (Toleranz wie bei der Kontierung) -> `RECEIPT_TAX_MISMATCH`; ist seine Steuer nicht bekannt, keine Prüfung.
  */
 export async function assertReceiptLinkableWithinTx(tx: Tx, orgId: string, receiptId: string, direction: CashDirection, amountCents: number, booking: ReceiptBookingTax = {}): Promise<void> {
   const row = await tx.incomingInvoice.findFirst({ where: { id: receiptId, orgId }, select: INCOMING_DOC_SELECT });
@@ -210,6 +225,8 @@ export async function assertReceiptLinkableWithinTx(tx: Tx, orgId: string, recei
   if (row.docType === "OWN_RECEIPT") {
     if (deductsInputTax(booking.taxCode)) throw new AccountingError("OWN_RECEIPT_INPUT_TAX");
     if (booking.journalEntryId !== undefined && (await journalHasInputTaxWithinTx(tx, orgId, booking.journalEntryId))) throw new AccountingError("OWN_RECEIPT_INPUT_TAX");
+  } else if (direction === "OUT" && header.taxCents !== null) {
+    if ((await bookedInvoiceTaxWithinTx(tx, orgId, booking, amountCents)) > header.taxCents + TAX_TOLERANCE_CENTS) throw new AccountingError("RECEIPT_TAX_MISMATCH");
   }
 }
 
@@ -292,8 +309,7 @@ export async function addCashEntry(orgId: string, raw: unknown, actor: string, o
 
       const existing = await tx.cashEntry.findFirst({ where: { id, orgId }, select: ENTRY_SELECT });
       if (existing) {
-        const { categories } = await loadCategoryContext(tx, orgId);
-        const category = categories.find((c) => c.key === input.categoryKey);
+        const context = await loadCategoryContext(tx, orgId, planDay(input.date));
         const same =
           existing.cashBookId === book.id &&
           existing.kind === "CATEGORY" &&
@@ -302,7 +318,7 @@ export async function addCashEntry(orgId: string, raw: unknown, actor: string, o
           existing.amountCents === input.amountCents &&
           existing.categoryKey === input.categoryKey &&
           existing.text === input.text &&
-          existing.taxCode === effectiveTaxCode(category, input.taxCode) &&
+          sameTaxCode(context, input.categoryKey, input.taxCode, existing.taxCode) &&
           (existing.journalEntry.incomingBooked?.id ?? null) === (input.receiptId ?? null);
         if (!same) throw new AccountingError("IDEMPOTENCY_CONFLICT");
         return withAssetHint(tx, orgId, toResult(existing, existing.journalEntry.incomingBooked?.id ?? null, true));
@@ -312,7 +328,7 @@ export async function addCashEntry(orgId: string, raw: unknown, actor: string, o
       assertNotFuture(input.date, now);
       if (input.receiptId !== undefined) {
         // Steuerschlüssel, mit dem der Eintrag gebucht würde (Eingabe oder Standard der Kategorie): Eigenbeleg nie mit Vorsteuer.
-        const { categories } = await loadCategoryContext(tx, orgId);
+        const { categories } = await loadCategoryContext(tx, orgId, planDay(input.date));
         const taxCode = effectiveTaxCode(categories.find((c) => c.key === input.categoryKey), input.taxCode);
         await assertReceiptLinkableWithinTx(tx, orgId, input.receiptId, input.direction, input.amountCents, { taxCode });
       }

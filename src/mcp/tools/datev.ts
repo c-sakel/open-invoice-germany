@@ -15,6 +15,7 @@ import {
   serializeDatevSettings,
   serializeDatevStatus,
 } from "@/api/serializers/datev";
+import { AccountingError } from "@/domain/accounting/errors";
 import { DatevError, DatevExportError } from "@/domain/export/datev/errors";
 import { applyDatevTemplate, listDatevMapping, saveDatevMapping } from "@/domain/export/datev/mapping";
 import { datevStatus, listDatevExports, planDatevExport, readDatevExportFile, runDatevExport } from "@/domain/export/datev/run";
@@ -24,7 +25,7 @@ import { datevExportRequestSchema, datevListQuerySchema, datevMappingPutSchema, 
 import { OutputDirError, resolveOutputDir as resolveOutputDirShared } from "./output-dir";
 import type { McpToolsContext, Result } from "./context";
 
-function datevFail(ctx: McpToolsContext, e: unknown): Result {
+export function datevFail(ctx: McpToolsContext, e: unknown): Result {
   if (e instanceof z.ZodError) return ctx.fail(`Validierung fehlgeschlagen: ${e.issues.map((i) => i.message).join("; ")}`);
   if (e instanceof DatevExportError) {
     const issues = e.details.issues?.length
@@ -33,13 +34,13 @@ function datevFail(ctx: McpToolsContext, e: unknown): Result {
     const months = e.details.months?.length ? ` (Monate: ${e.details.months.join(", ")})` : "";
     return ctx.fail(`${e.message} (${e.code})${months}${issues}`);
   }
-  if (e instanceof DatevError) return ctx.fail(`${e.message} (${e.code})`);
+  if (e instanceof DatevError || e instanceof AccountingError) return ctx.fail(`${e.message} (${e.code})`);
   if (e instanceof RateLimitError) return ctx.fail("Zu viele DATEV-Exporte (RATE_LIMITED). Bitte später erneut versuchen.");
   return ctx.failUnknown(e);
 }
 
 /** Zielverzeichnis pruefen (gemeinsame Pruefung, Fehler als DATEV-Validierungsfehler). */
-function resolveOutputDir(outputDir: string | undefined): string {
+export function resolveOutputDir(outputDir: string | undefined): string {
   try {
     return resolveOutputDirShared(outputDir);
   } catch (e) {
@@ -69,7 +70,7 @@ export function registerDatevTools(server: McpServer, ctx: McpToolsContext): voi
     {
       title: "DATEV-Export erzeugen",
       description:
-        "Erzeugt den DATEV-Export (ZIP: Buchungsstapel je Monat, Debitoren, Protokoll; Datei, kein Netzaufruf) fuer die Berliner Monate from..to (JJJJ-MM, ohne laufenden Monat) und schreibt ihn nach outputDir (absolutes, existierendes Verzeichnis; Default <Projekt>/exports; Datei datev-<from>-<to>[-nachtrag]-<Export-Id>.zip, nie ueberschrieben). mode PERIOD = Zeitraum, SUPPLEMENT = Nachtraege in bereits exportierten Monaten. Bereits exportierte Monate nur mit repeat=true. dryRun=true liefert nur die Vorschau (Zaehler, Hinweise, Handbuchungen) und schreibt nichts. Ohne in der Oberflaeche bestaetigte Kontenzuordnung gesperrt (NOT_CONFIRMED).",
+        "Erzeugt den DATEV-Export (ZIP: Buchungsstapel je Monat, Debitoren, Protokoll; Datei, kein Netzaufruf) fuer die Berliner Monate from..to (JJJJ-MM, ohne laufenden Monat) und schreibt ihn nach outputDir (absolutes, existierendes Verzeichnis; Default <Projekt>/exports; Datei datev-<from>-<to>[-nachtrag]-<Export-Id>.zip, nie ueberschrieben). mode PERIOD = Zeitraum, SUPPLEMENT = Nachtraege in bereits exportierten Monaten. Bereits exportierte Monate nur mit repeat=true. dryRun=true liefert nur die Vorschau (Zaehler, Hinweise, Handbuchungen) und schreibt nichts. Ohne in der Oberflaeche bestaetigte Kontenzuordnung gesperrt (NOT_CONFIRMED), mit eingeschalteter Buchhaltung ebenso ab dem Buchfuehrungsbeginn (REPLACED_BY_JOURNAL, dann export_datev_journal); Vorgaenge davor bleiben hier.",
       inputSchema: exportInput.shape,
     },
     async (args): Promise<Result> => {

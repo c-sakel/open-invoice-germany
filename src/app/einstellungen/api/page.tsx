@@ -16,13 +16,13 @@ export default async function ApiSettingsPage() {
       <SettingsTabs active="api" />
       <h1 className="text-2xl font-bold tracking-tight">API</h1>
       <p className="text-sm text-ink-soft">
-        API-Schluessel fuer den Zugriff auf <code className="rounded bg-well px-1">/api/v1</code>. Jeder Schluessel traegt eigene Scopes
+        API-Schlüssel für den Zugriff auf <code className="rounded bg-well px-1">/api/v1</code>. Jeder Schlüssel trägt eigene Scopes
         (read/write/send/admin) und kann jederzeit widerrufen werden. Das Token wird nur beim Erzeugen einmalig angezeigt — danach ist es nicht
         mehr abrufbar.
       </p>
 
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-ink">API-Schluessel</h2>
+        <h2 className="text-sm font-semibold text-ink">API-Schlüssel</h2>
         <ApiKeysManager
           initialKeys={keys.map((k) => ({
             id: k.id,

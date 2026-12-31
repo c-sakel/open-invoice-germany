@@ -44,6 +44,7 @@ export const en: DocStrings = {
   },
   meta: {
     invoiceDate: "Invoice date",
+    quoteDate: "Quotation date",
     date: "Date",
     deliveryDate: "Date of supply",
     servicePeriod: "Service period",
@@ -55,12 +56,22 @@ export const en: DocStrings = {
     buyerVatId: "Customer VAT ID",
     reference: "Reference",
     referenceDocument: "Reference document",
+    orderNumber: "Your order no.",
+    customerReference: "Your reference",
+    leitwegId: "Leitweg-ID",
     referenceValue: (sourceLabel, number) => `to ${sourceLabel} ${number}`,
     genericDocument: "document",
     deliveryAddress: "Delivery address:",
     deliveryNoteAddress: "Delivery address:",
   },
   recurring: { periodHeader: (from, to) => `Service period ${from} – ${to}` },
+  corrections: {
+    partialCredit: (number) => `Partial credit note for invoice ${number}.`,
+    cancellation: (number, credits) => `Cancellation of invoice ${number}${credits ? ` (remaining amount after partial credit note ${credits})` : ""}.`,
+    reason: (reason) => `Reason: ${reason}`,
+    remainderAfterCredit: (number) => `Cancellation of invoice ${number} – remaining amount after partial credit note`,
+    remainderOfFinal: (number, afterCredit) => `Cancellation of final invoice ${number} – remaining amount after deduction of down payment invoices${afterCredit ? " and partial credit notes" : ""}`,
+  },
   sourceLabels: { ANGEBOT: "quotation", AUFTRAGSBESTAETIGUNG: "order", PROFORMA: "proforma invoice", DELIVERY_NOTE: "delivery note" },
   system: { draftNumber: "DRAFT", previewWatermark: "PREVIEW" },
   layoutLabels: {
@@ -76,6 +87,10 @@ export const en: DocStrings = {
   },
   lines: {
     servicePeriod: (from, to) => `Service period: ${from} – ${to}`,
+    partialShare: (amount, source) => `Partial supply ${amount} of ${source}`,
+    downpaymentShare: (amount, source) => `Down payment ${amount} on ${source}`,
+    shareNet: "net",
+    shareGross: "gross",
   },
   columns: {
     pos: "Item",
@@ -157,9 +172,11 @@ export const en: DocStrings = {
     proformaHint: "Proforma invoice — not an invoice within the meaning of § 14 UStG (German VAT Act). Does not entitle to input tax deduction.",
     consumerRetentionHint: "You are required to retain this invoice for two years (§ 14b (1) sentence 5 UStG).",
     consumerDefaultNotice: "Notice pursuant to § 286 (3) German Civil Code (BGB): you will be in default at the latest if payment is not made within 30 days after the due date and receipt of this invoice.",
+    deliveryTerms: (text) => `Delivery terms: ${text}`,
     allowanceReason: "Discount",
     chargeReason: "Surcharge",
     deductionsPrefix: "Deductions: ",
+    deductionAfterCredit: (numbers) => `reduced by credit note ${numbers}`,
     deductionLine: (number, date, net, tax, gross) => `${number} dated ${date}: ${net} net + ${tax} VAT = ${gross}`,
   },
   paymentTerms: {

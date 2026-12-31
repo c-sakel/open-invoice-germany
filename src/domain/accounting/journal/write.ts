@@ -301,7 +301,8 @@ export interface JournalExportMark {
 
 /**
  * Vermerkt die Uebergabe von Buchungen in einem DATEV-Export (`JournalExportItem`, append-only). `LEGACY` = mit dem
- * bisherigen DATEV-Export (Altexport) uebergeben; solche Buchungen erscheinen in keinem neuen Stapel.
+ * bisherigen DATEV-Export (Altexport) uebergeben; solche Buchungen erscheinen in keinem neuen Stapel. `JOURNAL` = im Stapel
+ * aus dem Journal, je Buchung hoechstens einmal und nie nach `LEGACY` (`handoverKey` ist zusaetzlich eindeutig in der Datenbank).
  * Unter Org-Sperre, ohne Doppel (je Buchung und Export hoechstens ein Vermerk); Buchungen und Exporte muessen der
  * Firma gehoeren. Liefert die Zahl neu angelegter Vermerke.
  */
@@ -331,8 +332,11 @@ export async function recordJournalExportItemsWithinTx(
   const taken = new Set(existing.map((e) => `${e.journalEntryId}\u0000${e.datevExportId ?? ""}`));
   const fresh = [...unique.entries()].filter(([k]) => !taken.has(k)).map(([, m]) => m);
   if (fresh.length === 0) return 0;
+  // Umbuchungen kennt der Altexport nicht; ein aelterer Vermerk LEGACY (nach der Zahlung) steht ihrer Uebergabe nicht entgegen.
+  const handedOver = { orgId, journalEntryId: { in: entryIds }, OR: [{ kind: "JOURNAL" }, { journalEntry: { origin: { not: "TAX_TRANSFER" } } }] };
+  if (kind === "JOURNAL" && (await tx.journalExportItem.count({ where: handedOver })) > 0) throw new AccountingError("VALIDATION");
   await tx.journalExportItem.createMany({
-    data: fresh.map((m) => ({ orgId, journalEntryId: m.journalEntryId, datevExportId: m.datevExportId, kind })),
+    data: fresh.map((m) => ({ orgId, journalEntryId: m.journalEntryId, datevExportId: m.datevExportId, kind, handoverKey: kind === "JOURNAL" ? m.journalEntryId : null })),
   });
   return fresh.length;
 }

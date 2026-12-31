@@ -20,7 +20,8 @@ export interface SupplierSuggestion {
   name: string;
   customerNumber: string | null;
   vatId: string | null;
-  match: "VAT_ID" | "NAME";
+  /** IBAN: gleiche IBAN wie ein früherer, diesem Kontakt zugeordneter Beleg. */
+  match: "VAT_ID" | "IBAN" | "NAME";
 }
 
 const MAX_SUGGESTIONS = 5;
@@ -122,7 +123,7 @@ export async function createContactFromIncoming(
     countryCode: overrides.countryCode ?? emptyToUndefined(party?.address?.countryCode),
     email: overrides.email ?? emptyToUndefined(party?.contact?.email),
     phone: emptyToUndefined(party?.contact?.phone),
-    vatId: overrides.vatId ?? emptyToUndefined(party?.vatId),
+    vatId: overrides.vatId ?? emptyToUndefined(party?.vatId) ?? manual?.supplierVatId,
   };
   const parsed = customerSchema.safeParse(candidate);
   const missing = new Set<string>();

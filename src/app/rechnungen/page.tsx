@@ -22,7 +22,7 @@ import { StatusTabs } from "@/components/list/StatusTabs";
 import { ListHeadline, type HeadlineItem } from "@/components/list/ListHeadline";
 import { ListSelectionProvider, SelectionCheckbox } from "@/components/list/ListSelection";
 import { InvoiceSelectionBar } from "@/components/invoices/InvoiceSelectionBar";
-import { DataTable, type DataColumn } from "@/components/ui/DataTable";
+import { DataTable, nameCellCls, type DataColumn } from "@/components/ui/DataTable";
 import { Card } from "@/components/ui/Card";
 import { StackedBar } from "@/components/charts/StackedBar";
 import { BelegStreckeMini } from "@/components/BelegStreckeMini";
@@ -61,7 +61,7 @@ const STATUS_TAB_LABEL: Record<InvoiceListStatusFilter, string> = {
 };
 
 function deDate(d: Date | null) {
-  return d ? new Intl.DateTimeFormat("de-DE").format(d) : "—";
+  return d ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" }).format(d) : "—";
 }
 
 /** Filterwerte ohne `status` (Task 8, Brief): die Tab-Zaehler gelten fuer JEDEN Tab
@@ -265,8 +265,8 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
         );
       },
     },
-    { key: "type", header: "Typ", mobile: "hidden", cell: (inv) => <span className="text-ink-soft">{TYPE_LABEL[inv.type] ?? inv.type}</span> },
-    { key: "customer", header: "Kunde", mobile: "meta", cell: (inv) => <span className="break-words text-ink-soft">{inv.customerName}</span> },
+    { key: "type", header: "Typ", mobile: "hidden", wideOnly: true, cell: (inv) => <span className="text-ink-soft">{TYPE_LABEL[inv.type] ?? inv.type}</span> },
+    { key: "customer", header: "Kunde", mobile: "meta", cell: (inv) => <span className={`${nameCellCls} text-ink-soft`}>{inv.customerName}</span> },
     {
       key: "due",
       header: "Fällig",
@@ -303,6 +303,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
       key: "open",
       header: "Offen",
       align: "right",
+      wideOnly: true,
       mobile: "meta",
       cell: (inv) => <span className="text-ink-soft">{formatCents(inv.openCents, inv.currency)}</span>,
       mobileCell: (inv) =>

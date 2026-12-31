@@ -15,13 +15,16 @@ import { assignBankTransaction, undoBankAssignment } from "@/domain/accounting/b
 import { getBankTransactionAccounting } from "@/domain/accounting/bank/assign-read";
 import { linkReceipt, createOwnReceipt, RECEIPT_MISMATCH_HINT } from "@/domain/accounting/bank/receipts";
 import { searchAssignableIncoming, suggestDebitMatches, type AssignableIncomingHit } from "@/domain/accounting/bank/suggest-debit";
+import { learnedBankSuggestions } from "@/domain/accounting/bank/learn";
 import { ruleSuggestions } from "@/domain/accounting/bank/rule-run";
+import { createBankRule } from "@/domain/accounting/bank/rules";
 import { loadCategoryContext } from "@/domain/accounting/bank/targets/category";
 import { listCashBooks } from "@/domain/accounting/cash/read";
 import { IncomingDuplicateError } from "@/domain/incoming/errors";
 import { bankAssignSchema } from "@/schemas/bank-accounting";
 import { accountingErrorText } from "@/components/accounting/accounting-ui";
-import type { BankActionResult, BankAssignmentView, DebitSuggestionView, RuleSuggestionView } from "./bank-view";
+import type { BankActionResult, BankAssignmentView, DebitSuggestionView, LearnedBankSuggestionView, RuleSuggestionView } from "./bank-view";
+import { firstError } from "@/lib/forms/issue-text";
 
 export type UiResult<T> = BankActionResult<T>;
 
@@ -29,14 +32,15 @@ const GENERIC = "Die Aktion ist fehlgeschlagen. Details stehen im Serverprotokol
 const NOT_FOUND = "Der Eintrag wurde nicht gefunden.";
 const DUPLICATE = "Dieser Beleg wurde bereits angelegt.";
 const NOT_ENABLED = "Die Buchhaltung ist nicht eingeschaltet.";
+const NO_LEARNED = "Für diesen Umsatz gibt es keinen gelernten Vorschlag mehr. Bitte die Seite neu laden.";
 const MAX_ROWS = 200;
 
-const MISMATCH_TEXT = `${accountingErrorText("RECEIPT_AMOUNT_MISMATCH")} ${RECEIPT_MISMATCH_HINT}`;
+const HINTED = new Set<string>(["RECEIPT_AMOUNT_MISMATCH", "RECEIPT_TAX_MISMATCH"]);
 
 /** Nur feste Texte je Code; Domain-Details und Eingabeinhalte werden nie weitergegeben. */
 function failure(e: unknown, what: string): { ok: false; error: string } {
-  if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
-  if (e instanceof AccountingError) return { ok: false, error: e.code === "RECEIPT_AMOUNT_MISMATCH" ? MISMATCH_TEXT : accountingErrorText(e.code) };
+  if (e instanceof ZodError) return { ok: false, error: firstError(e.issues) };
+  if (e instanceof AccountingError) return { ok: false, error: HINTED.has(e.code) ? `${accountingErrorText(e.code)} ${RECEIPT_MISMATCH_HINT}` : accountingErrorText(e.code) };
   if (e instanceof NotFoundError) return { ok: false, error: NOT_FOUND };
   if (e instanceof IncomingDuplicateError) return { ok: false, error: DUPLICATE };
   console.error(`Bankzuordnung ${what}:`, describeError(e));
@@ -84,7 +88,7 @@ export async function loadBankCatalog(orgId: string): Promise<BankCatalogDto> {
   return {
     enabled: true,
     cashBooks: books.filter((b) => !b.archived && b.currency === "EUR").map((b) => ({ id: b.id, name: b.name })),
-    taxCodes: TAX_CODE_LIST.filter((t) => !t.directAmount && t.counterAccountKey === null).map((t) => ({ code: t.code, side: t.side, rateBasisPoints: t.rateBasisPoints })),
+    taxCodes: TAX_CODE_LIST.filter((t) => !t.directAmount).map((t) => ({ code: t.code, side: t.side, rateBasisPoints: t.rateBasisPoints })),
   };
 }
 
@@ -137,6 +141,8 @@ export interface RowAccountingExtras {
   kinds: Map<string, "REGULAR" | "OWN_RETURN">;
   debit: Map<string, DebitSuggestionView[]>;
   rules: Map<string, RuleSuggestionView>;
+  /** Aus frueheren Zuordnungen gelernt; nur ohne Regelvorschlag. */
+  learned: Map<string, LearnedBankSuggestionView>;
   assignments: Map<string, BankAssignmentView[]>;
 }
 
@@ -147,7 +153,7 @@ export interface RowAccountingExtras {
 export async function loadRowAccounting(orgId: string, txIds: readonly string[], enabled: boolean): Promise<RowAccountingExtras> {
   const ids = [...new Set(txIds)].slice(0, MAX_ROWS);
   const kinds = new Map<string, "REGULAR" | "OWN_RETURN">();
-  const out: RowAccountingExtras = { kinds, debit: new Map(), rules: new Map(), assignments: new Map() };
+  const out: RowAccountingExtras = { kinds, debit: new Map(), rules: new Map(), learned: new Map(), assignments: new Map() };
   if (ids.length === 0) return out;
   const rows = await dbInternal.bankTransaction.findMany({ where: { orgId, id: { in: ids } }, select: { id: true, kind: true } });
   for (const r of rows) kinds.set(r.id, r.kind === "OWN_RETURN" ? "OWN_RETURN" : "REGULAR");
@@ -183,6 +189,7 @@ export async function loadRowAccounting(orgId: string, txIds: readonly string[],
     );
   }
   for (const [id, r] of rules) out.rules.set(id, r);
+  out.learned = await learnedBankSuggestions(orgId, ids.filter((id) => !rules.has(id)), ctx);
   const names = new Map(ctx.categories.map((c) => [c.key, c.name]));
   for (const a of assigned) {
     const view: BankAssignmentView = {
@@ -206,6 +213,38 @@ export async function loadRowAccounting(orgId: string, txIds: readonly string[],
 }
 
 // ---------- Schreiben ----------
+
+/**
+ * Buchungsregel aus dem Lernvorschlag eines Umsatzes (gleiche Gegenkonto-IBAN und Richtung). Der Vorschlag wird hier neu
+ * berechnet, aus dem Browser kommt nur die Id. Die Autobuchung bleibt aus.
+ */
+export async function createRuleFromLearnedCore(orgId: string, actor: string, txId: unknown): Promise<UiResult<{ ruleId: string }>> {
+  try {
+    if (typeof txId !== "string" || txId === "" || txId.length > 64) return { ok: false, error: NOT_FOUND };
+    if (!(await isAccountingEnabled(dbInternal, orgId))) return { ok: false, error: NOT_ENABLED };
+    const [rules, learned, tx] = await Promise.all([
+      ruleSuggestions(orgId, [txId], { record: false }),
+      learnedBankSuggestions(orgId, [txId]),
+      dbInternal.bankTransaction.findFirst({ where: { orgId, id: txId }, select: { direction: true, counterpartyName: true, counterpartyIban: true } }),
+    ]);
+    const s = learned.get(txId);
+    if (!tx || !s || rules.has(txId)) return { ok: false, error: NO_LEARNED };
+    const rule = await createBankRule(
+      orgId,
+      {
+        name: (tx.counterpartyName?.trim() || s.categoryName).slice(0, 80).trim(),
+        direction: tx.direction,
+        counterpartyIban: tx.counterpartyIban,
+        categoryKey: s.categoryKey,
+        ...(s.taxCode !== null ? { taxCode: s.taxCode } : {}),
+      },
+      actor,
+    );
+    return { ok: true, data: { ruleId: rule.id } };
+  } catch (e) {
+    return failure(e, "Regel aus Vorschlag");
+  }
+}
 
 export interface AssignResultDto {
   assignments: number;

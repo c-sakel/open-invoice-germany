@@ -13,6 +13,7 @@
  * (Lastenheft 50). `createBusinessDocument` bleibt der oeffentliche Einstieg fuer
  * Aufrufer ohne eigene Transaktion und wickelt sie selbst ein.
  */
+import { berlinDayPlus } from "@/lib/berlin-time";
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { computeLineNet } from "@/lib/pricing/line";
@@ -31,7 +32,6 @@ import { assertAllowedTaxRates, ratesOfLines } from "@/domain/settings/tax-rates
 import { NotFoundError } from "@/domain/errors";
 import { createDocumentSchema, type SnapshotSource } from "@/schemas";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface CreateDocumentOptions {
   actor?: string;
@@ -153,7 +153,7 @@ export async function createBusinessDocumentWithinTx(
   // Ausstellungsdatum + Org-Einstellung vorbelegt.
   let validUntil = input.validUntil;
   if (!validUntil && input.kind === "ANGEBOT") {
-    validUntil = new Date(now.getTime() + settings.quoteValidityDays * DAY_MS);
+    validUntil = berlinDayPlus(now, settings.quoteValidityDays);
   }
 
   // Waehrung (§28): Eingabe > Customer.defaultCurrency > DocumentSettings.defaultCurrency.

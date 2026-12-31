@@ -1,6 +1,6 @@
 import { getActiveOrg } from "@/lib/org";
 import { getEuerReport, type EuerReport } from "@/domain/accounting/report/euer/report";
-import { FORM_YEARS } from "@/domain/accounting/report/forms";
+import { defaultEuerFormYear, EUER_FORM_YEARS } from "@/domain/accounting/report/forms";
 import { EuerTable } from "@/components/accounting/report/EuerTable";
 import { DeviationTable } from "@/components/accounting/report/DeviationTable";
 import { GateNotice, ReportError } from "@/components/accounting/report/GateNotice";
@@ -17,7 +17,8 @@ export default async function EuerPage({ searchParams }: { searchParams: Promise
   const org = await getActiveOrg();
   const sp = await searchParams;
   const ctx = await loadReportContext(org.id, sp);
-  const formYears = [...new Set([...FORM_YEARS, ctx.formYear ?? ctx.year])].sort((a, b) => a - b);
+  const formYear = ctx.formYear ?? defaultEuerFormYear(ctx.year);
+  const formYears = [...new Set([...EUER_FORM_YEARS, formYear])].sort((a, b) => a - b);
 
   let report: EuerReport | null = null;
   let error: string | null = null;
@@ -39,7 +40,7 @@ export default async function EuerPage({ searchParams }: { searchParams: Promise
       <YearNav base={BASE} years={ctx.years} year={ctx.year} />
       {!ctx.enabled && <GateNotice setUp={ctx.setUp} />}
       {error !== null && <ReportError text={error} />}
-      {ctx.enabled && error !== null && <FormYearNav base={BASE} years={formYears} year={ctx.year} formYear={ctx.formYear ?? ctx.year} />}
+      {ctx.enabled && error !== null && <FormYearNav base={BASE} years={formYears} year={ctx.year} formYear={formYear} />}
       {report !== null && panel !== null && (
         <>
           <ReportHeader

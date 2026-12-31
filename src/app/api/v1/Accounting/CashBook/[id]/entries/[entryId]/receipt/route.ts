@@ -26,7 +26,7 @@ export const spec = {
     errors: [400, 401, 403, 404, 409, 429],
     errorNotes: {
       400: "Idempotency-Key fehlt (Pflicht) oder Eingabe ungültig.",
-      409: "RECEIPT_AMOUNT_MISMATCH, ASSIGNMENT_STATE (Eintrag storniert, kein Kategorie-Eintrag oder schon mit anderem Beleg) u. a. (Code in error.reason).",
+      409: "RECEIPT_AMOUNT_MISMATCH, RECEIPT_TAX_MISMATCH (Beleg weist weniger Steuer aus als gebucht), ASSIGNMENT_STATE (Eintrag storniert, kein Kategorie-Eintrag oder schon mit anderem Beleg) u. a. (Code in error.reason).",
     },
   },
 } satisfies Record<string, RouteSpec>;

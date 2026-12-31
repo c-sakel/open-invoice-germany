@@ -13,9 +13,14 @@ export interface DataColumn<T> {
    *  Kartenliste werden beide ausgeliefert (CSS blendet eine aus); abweichende Varianten je
    *  Breite gehoeren hierher statt als versteckte Doppelung in `cell` (halbiert das Markup). */
   mobileCell?: (row: T) => ReactNode;
+  /** Nebenspalte: erscheint in der Tabelle erst auf breiten Fenstern. */
+  wideOnly?: boolean;
   /** Kopfzelle nur fuer Screenreader sichtbar (z. B. Auswahlspalte). */
   headerSrOnly?: boolean;
 }
+
+/** Zellinhalt mit Namen beliebiger Laenge: bricht um und behaelt eine lesbare Mindestbreite. */
+export const nameCellCls = "inline-block min-w-28 [overflow-wrap:anywhere]";
 
 interface DataTableProps<T> {
   rows: T[];
@@ -27,11 +32,13 @@ interface DataTableProps<T> {
   caption: string;
 }
 
+const visibility = <T,>(col: DataColumn<T>) => (col.wideOnly ? "hidden xl:table-cell" : "");
+
 function isRight<T>(col: DataColumn<T>): boolean {
   return col.align === "right" || col.mobile === "amount";
 }
 
-/** Tabelle ab `sm`, darunter Kartenliste aus denselben Spalten. Server-Komponente. */
+/** Tabelle ab `md`, darunter Kartenliste aus denselben Spalten. Server-Komponente. */
 export function DataTable<T>({ rows, columns, rowKey, rowHref, empty, caption }: DataTableProps<T>) {
   if (rows.length === 0) return <EmptyState text={empty.text} action={empty.action} />;
 
@@ -41,12 +48,12 @@ export function DataTable<T>({ rows, columns, rowKey, rowHref, empty, caption }:
 
   return (
     <>
-      <table className="hidden w-full text-sm sm:table">
+      <table className="hidden w-full text-sm md:table">
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="border-b border-rule-strong text-left text-[13px] font-medium text-ink-muted">
             {columns.map((c) => (
-              <th key={c.key} scope="col" className={`px-3 py-2 font-medium ${isRight(c) ? "text-right" : "text-left"}`}>
+              <th key={c.key} scope="col" className={`px-2 py-2 font-medium 2xl:px-3 ${visibility(c)} ${isRight(c) ? "text-right" : "text-left"}`}>
                 {c.headerSrOnly ? <span className="sr-only">{c.header}</span> : c.header}
               </th>
             ))}
@@ -58,7 +65,7 @@ export function DataTable<T>({ rows, columns, rowKey, rowHref, empty, caption }:
               {columns.map((c, i) => {
                 const content = c.cell(row);
                 return (
-                  <td key={c.key} className={isRight(c) ? "tabular whitespace-nowrap px-3 py-2.5 text-right" : "px-3 py-2.5"}>
+                  <td key={c.key} className={`px-2 py-2.5 2xl:px-3 ${visibility(c)} ${isRight(c) ? "tabular whitespace-nowrap text-right" : ""}`}>
                     {rowHref && i === 0 ? (
                       <Link prefetch={false} href={rowHref(row)} className="font-medium text-ink hover:text-pen">
                         {content}
@@ -73,7 +80,7 @@ export function DataTable<T>({ rows, columns, rowKey, rowHref, empty, caption }:
           ))}
         </tbody>
       </table>
-      <ul className="divide-y divide-rule sm:hidden" aria-label={caption}>
+      <ul className="divide-y divide-rule md:hidden" aria-label={caption}>
         {rows.map((row) => {
           const titleContent = titles.map((c) => <span key={c.key}>{(c.mobileCell ?? c.cell)(row)}</span>);
           return (

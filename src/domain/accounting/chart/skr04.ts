@@ -5,9 +5,9 @@
  * alle übrigen Nummern wurden gegen eine öffentliche Kontenrahmenliste (Open-Source-Datensatz l10n_de, Release 17.0, abgerufen 2026-11-29, Kontenrahmen SKR04, Stand der Veröffentlichung) SKR04 abgeglichen (Nummer UND Bezeichnung).
  * Nicht belegte Nummern stehen nicht in der Liste (nie raten). Eigene Konten legt der Assistent an. Ig. Erwerb 7 %: Nummer in der Liste nicht eindeutig belegt, daher null (Assistent fragt nach).
  * Ergänzung Anlagen/AfA/Wertabgaben (Nummer UND Bezeichnung erneut gegen l10n_de 17.0, SKR04, abgerufen 2026-11-30, geprüft; die Bezeichnungen sind die der Liste).
- * Wertabgabe Waren 7 %: in SKR04 liefert die Liste zwei Konten mit dieser Bezeichnung (4610 und 4616), daher null (Assistent fragt nach). Die neuen Zeilen tragen kein `automatic`, weil die Liste es nicht belegt.
+ * Wertabgabe Waren 7 %: in SKR04 liefert die Liste zwei Konten mit dieser Bezeichnung (4610 und 4616), daher null (Assistent fragt nach). `automatic` folgt `datev-automatic.ts` (Kontofunktionen AM/AV).
  * Restbuchwert-Konten sind Art EXPENSE (Sollbuchung beim Abgang), auch wenn die Liste 2315/4855 (Buchgewinn) dem Ertragsbereich zuordnet; 2310/6895 sind dort ebenfalls Aufwand.
- * automatic = Automatikkonto (AM): Steuer ergibt sich aus dem Konto, kein BU-Schlüssel im Export.
+ * automatic = Automatikkonto (AM/AV): Steuer ergibt sich aus dem Konto, kein BU-Schlüssel im Export.
  * Die Zeilen von SKR04 und SKR03 stehen in gleicher Reihenfolge (gleicher Sachverhalt je Zeile).
  */
 import type { ChartRow } from "./types";
@@ -49,15 +49,15 @@ export const SKR04_ROWS: readonly ChartRow[] = [
   { number: 4336, name: "Erlöse aus im anderen EU-Land steuerpflichtigen sonstigen Leistungen", kind: "REVENUE", automatic: true, euerKey: "BE_UMSATZ_STFREI", defaultTaxCode: "UST0_IG_LEISTUNG" },
   { number: 4337, name: "Erlöse aus Leistungen nach § 13b UStG", kind: "REVENUE", automatic: true, euerKey: "BE_UMSATZ_STFREI", defaultTaxCode: "UST0_13B" },
   { number: 4338, name: "Erlöse aus im Drittland steuerbaren Leistungen", kind: "REVENUE", automatic: true, euerKey: "BE_UMSATZ_STFREI", defaultTaxCode: "UST0_NICHT_STEUERBAR" },
-  { number: 4185, name: "Erlöse als Kleinunternehmer nach § 19 Abs. 1 UStG", kind: "REVENUE", automatic: true, euerKey: "BE_UMSATZ_STFREI", defaultTaxCode: "UST0_KU" },
+  { number: 4185, name: "Erlöse als Kleinunternehmer nach § 19 Abs. 1 UStG", kind: "REVENUE", euerKey: "BE_UMSATZ_STFREI", defaultTaxCode: "UST0_KU" },
   { number: 4700, name: "Erlösschmälerungen", kind: "REVENUE", euerKey: "BE_UMSATZ_STPFL" },
-  { number: 4736, name: "Gewährte Skonti 19 % USt", kind: "REVENUE", systemKey: "SKONTO_GRANTED_19", euerKey: "BE_UMSATZ_STPFL" },
-  { number: 4731, name: "Gewährte Skonti 7 % USt", kind: "REVENUE", systemKey: "SKONTO_GRANTED_7", euerKey: "BE_UMSATZ_STPFL" },
+  { number: 4736, name: "Gewährte Skonti 19 % USt", kind: "REVENUE", automatic: true, systemKey: "SKONTO_GRANTED_19", euerKey: "BE_UMSATZ_STPFL" },
+  { number: 4731, name: "Gewährte Skonti 7 % USt", kind: "REVENUE", automatic: true, systemKey: "SKONTO_GRANTED_7", euerKey: "BE_UMSATZ_STPFL" },
   { number: 4730, name: "Gewährte Skonti", kind: "REVENUE", systemKey: "SKONTO_GRANTED_0", euerKey: "BE_UMSATZ_STFREI" },
   { number: 4830, name: "Sonstige Erträge", kind: "REVENUE", euerKey: "BE_SONSTIGE" },
   { number: 7100, name: "Sonstige Zinsen und ähnliche Erträge", kind: "REVENUE", euerKey: "BE_ZINSEN" },
-  { number: 5400, name: "Wareneingang 19 % Vorsteuer", kind: "EXPENSE", euerKey: "BA_WARE", defaultTaxCode: "VST19" },
-  { number: 5300, name: "Wareneingang 7 % Vorsteuer", kind: "EXPENSE", euerKey: "BA_WARE", defaultTaxCode: "VST7" },
+  { number: 5400, name: "Wareneingang 19 % Vorsteuer", kind: "EXPENSE", automatic: true, euerKey: "BA_WARE", defaultTaxCode: "VST19" },
+  { number: 5300, name: "Wareneingang 7 % Vorsteuer", kind: "EXPENSE", automatic: true, euerKey: "BA_WARE", defaultTaxCode: "VST7" },
   { number: 5900, name: "Fremdleistungen", kind: "EXPENSE", euerKey: "BA_FREMDLEISTUNG", defaultTaxCode: "VST19" },
   { number: 6310, name: "Miete (unbewegliche Wirtschaftsgüter)", kind: "EXPENSE", euerKey: "BA_RAUM", defaultTaxCode: "VST19" },
   { number: 6325, name: "Gas, Strom, Wasser", kind: "EXPENSE", euerKey: "BA_RAUM", defaultTaxCode: "VST19" },
@@ -105,14 +105,14 @@ export const SKR04_ROWS: readonly ChartRow[] = [
   { number: 500, name: "Andere Anlagen, Betriebs- und Geschäftsausstattung", kind: "ASSET", euerKey: "NEUTRAL_ANLAGE" },
   { number: 6895, name: "Anlagenabgänge Sachanlagen (Restbuchwert bei Buchverlust)", kind: "EXPENSE", euerKey: "BA_RESTBUCHWERT" },
   { number: 4855, name: "Anlagenabgänge Sachanlagen (Restbuchwert bei Buchgewinn)", kind: "EXPENSE", euerKey: "BA_RESTBUCHWERT" },
-  { number: 4845, name: "Erlöse aus Verkäufen Sachanlagevermögen 19 % USt (bei Buchgewinn)", kind: "REVENUE", euerKey: "BE_ANLAGE_ABGANG", defaultTaxCode: "UST19" },
-  { number: 6885, name: "Erlöse aus Verkäufen Sachanlagevermögen 19 % USt (bei Buchverlust)", kind: "REVENUE", euerKey: "BE_ANLAGE_ABGANG", defaultTaxCode: "UST19" },
-  { number: 4620, name: "Entnahme durch den Unternehmer für Zwecke außerhalb des Unternehmens (Waren) 19 % USt", kind: "REVENUE", euerKey: "BE_ENTNAHME_SONST", defaultTaxCode: "UST19" },
+  { number: 4845, name: "Erlöse aus Verkäufen Sachanlagevermögen 19 % USt (bei Buchgewinn)", kind: "REVENUE", automatic: true, euerKey: "BE_ANLAGE_ABGANG", defaultTaxCode: "UST19" },
+  { number: 6885, name: "Erlöse aus Verkäufen Sachanlagevermögen 19 % USt (bei Buchverlust)", kind: "REVENUE", automatic: true, euerKey: "BE_ANLAGE_ABGANG", defaultTaxCode: "UST19" },
+  { number: 4620, name: "Entnahme durch den Unternehmer für Zwecke außerhalb des Unternehmens (Waren) 19 % USt", kind: "REVENUE", automatic: true, euerKey: "BE_ENTNAHME_SONST", defaultTaxCode: "UST19" },
   { number: null, name: "Entnahme durch den Unternehmer für Zwecke außerhalb des Unternehmens (Waren) 7 % USt", kind: "REVENUE", euerKey: "BE_ENTNAHME_SONST", defaultTaxCode: "UST7" },
-  { number: 4645, name: "Verwendung von Gegenständen für Zwecke außerhalb des Unternehmens 19 % USt (Kfz-Nutzung)", kind: "REVENUE", euerKey: "BE_ENTNAHME_KFZ", defaultTaxCode: "UST19" },
+  { number: 4645, name: "Verwendung von Gegenständen für Zwecke außerhalb des Unternehmens 19 % USt (Kfz-Nutzung)", kind: "REVENUE", automatic: true, euerKey: "BE_ENTNAHME_KFZ", defaultTaxCode: "UST19" },
   { number: 4639, name: "Verwendung von Gegenständen für Zwecke außerhalb des Unternehmens ohne USt (Kfz-Nutzung)", kind: "REVENUE", euerKey: "BE_ENTNAHME_KFZ" },
-  { number: 4646, name: "Verwendung von Gegenständen für Zwecke außerhalb des Unternehmens 19 % USt (Telefon-Nutzung)", kind: "REVENUE", euerKey: "BE_ENTNAHME_SONST", defaultTaxCode: "UST19" },
-  { number: 4660, name: "Unentgeltliche Erbringung einer sonstigen Leistung 19 % USt", kind: "REVENUE", euerKey: "BE_ENTNAHME_SONST", defaultTaxCode: "UST19" },
-  { number: 4650, name: "Unentgeltliche Erbringung einer sonstigen Leistung 7 % USt", kind: "REVENUE", euerKey: "BE_ENTNAHME_SONST", defaultTaxCode: "UST7" },
+  { number: 4646, name: "Verwendung von Gegenständen für Zwecke außerhalb des Unternehmens 19 % USt (Telefon-Nutzung)", kind: "REVENUE", automatic: true, euerKey: "BE_ENTNAHME_SONST", defaultTaxCode: "UST19" },
+  { number: 4660, name: "Unentgeltliche Erbringung einer sonstigen Leistung 19 % USt", kind: "REVENUE", automatic: true, euerKey: "BE_ENTNAHME_SONST", defaultTaxCode: "UST19" },
+  { number: 4650, name: "Unentgeltliche Erbringung einer sonstigen Leistung 7 % USt", kind: "REVENUE", automatic: true, euerKey: "BE_ENTNAHME_SONST", defaultTaxCode: "UST7" },
   { number: 4659, name: "Unentgeltliche Erbringung einer sonstigen Leistung ohne USt", kind: "REVENUE", euerKey: "BE_ENTNAHME_SONST" },
 ];

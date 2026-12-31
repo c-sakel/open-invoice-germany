@@ -32,7 +32,7 @@ import {
   MAX_TRANSIENT_ATTEMPTS_PER_DAY,
   TRANSIENT_RETRY_MIN_MS,
 } from "./limits";
-import { notifyFetchAction, notifyFetchBlocked, notifyFetchError, notifyFetchGap } from "./notify";
+import { notifyFetchAction, notifyFetchBlocked, notifyFetchDoubtful, notifyFetchError, notifyFetchGap } from "./notify";
 import type { RunSummary } from "./run-types";
 import { putSession, returnSession, setExpireHook, sweepSessions, takeSession, type FetchProgress, type LiveSession } from "./sessions";
 import { toPublicChallenge, type PublicChallenge } from "./setup";
@@ -113,13 +113,15 @@ async function loadAccounts(orgId: string, connectionId: string): Promise<Map<st
   return new Map(rows.map((r) => [r.id, r]));
 }
 
+type Doubts = Pick<RunSummary, "doubtful" | "doubtfulCount">;
+
 async function recordRun(
   ctx: Ctx,
   acc: AccountRef | null,
   window: FetchWindow | null,
   result: string,
   bankCodes: readonly string[],
-  extra: { documents?: number; bytes?: number; importId?: string | null; importedCount?: number; duplicateCount?: number; scaUsed?: boolean } = {},
+  extra: { documents?: number; bytes?: number; importId?: string | null; importedCount?: number; duplicateCount?: number; doubts?: Doubts; scaUsed?: boolean } = {},
 ): Promise<void> {
   const codes = bankCodes.filter((c) => /^\d{4}$/.test(c)).slice(0, 10);
   const row = await dbInternal.bankFetchRun.create({
@@ -158,6 +160,7 @@ async function recordRun(
     importId: extra.importId ?? null,
     importedCount: extra.importedCount ?? 0,
     duplicateCount: extra.duplicateCount ?? 0,
+    ...(extra.doubts ?? { doubtful: [], doubtfulCount: 0 }),
     scaUsed: extra.scaUsed ?? false,
   });
 }
@@ -176,6 +179,7 @@ async function finishAccount(ctx: Ctx, acc: AccountRef, window: FetchWindow, val
   let importId: string | null = null;
   let importedCount = 0;
   let duplicateCount = 0;
+  let doubts: Doubts = { doubtful: [], doubtfulCount: 0 };
   try {
     // Manueller Abruf mit Startdatum bei eingeschalteter Buchhaltung = Nachlese (nur Fehlendes ergaenzen).
     const settings = ctx.trigger === "MANUAL" && ctx.manualFrom !== undefined
@@ -191,6 +195,7 @@ async function finishAccount(ctx: Ctx, acc: AccountRef, window: FetchWindow, val
     importId = res.importId;
     importedCount = res.importedCount;
     duplicateCount = res.duplicateCount;
+    doubts = { doubtfulCount: res.doubtfulCount, doubtful: res.doubtful };
   } catch (e) {
     if (e instanceof BankImportDuplicateError) {
       // Derselbe Dokumentsatz wurde schon uebernommen: nichts Neues, kein Fehler.
@@ -207,8 +212,10 @@ async function finishAccount(ctx: Ctx, acc: AccountRef, window: FetchWindow, val
   // Import, Abrufstand und Laufzeile sind bewusst keine gemeinsame Transaktion (der Import hat eine eigene): bricht der
   // Vorgang dazwischen ab, erkennt der naechste Abruf die Umsaetze an den Fingerabdruecken als Dubletten.
   await dbInternal.bankConnectionAccount.updateMany({ where: { id: acc.id, orgId: ctx.orgId }, data: { lastFetchedTo: dayDate(window.to) } });
-  await recordRun(ctx, acc, window, "OK", bankCodes, { documents: value.documents.length, bytes: value.bytes, importId, importedCount, duplicateCount, scaUsed });
+  await recordRun(ctx, acc, window, "OK", bankCodes, { documents: value.documents.length, bytes: value.bytes, importId, importedCount, duplicateCount, doubts, scaUsed });
   ctx.anySuccess = true;
+  // Beim automatischen Abruf sieht niemand das Ergebnis: zweifelhafte Umsaetze einzeln melden.
+  if (ctx.trigger === "AUTO") await notifyFetchDoubtful(ctx.orgId, ctx.connectionId, doubts, ctx.now);
   // Die Bank (oder die Obergrenze) lieferte weniger Tage als die Luecke seit dem letzten Abruf: einmalig auf den Import hinweisen.
   if (window.gapBefore !== null) await notifyFetchGap(ctx.orgId, ctx.connectionId, window.gapBefore, ctx.now);
 }

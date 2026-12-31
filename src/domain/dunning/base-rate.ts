@@ -142,6 +142,23 @@ export function rateForDate<T extends BaseRateEntry>(rates: readonly T[], date: 
   return candidate;
 }
 
+/**
+ * Von der Deutschen Bundesbank bekannt gegebene Saetze (§ 247 Abs. 2 BGB), nur als Vorschlag im Hinweis auf einen
+ * fehlenden Satz: gerechnet wird allein mit der gepflegten Historie. Der Satz zum 01.01.2027 ist an der Pressemitteilung
+ * vom 22.12.2026 geprueft (https://www.bundesbank.de/de/presse/pressemitteilungen/bekanntgabe-des-basiszinssatzes-zum-1-januar-2027-anpassung-auf-2-02--1019710,
+ * abgerufen 2026-12-30; sie nennt 1,52 % als bisherigen Satz, bekannt gegeben am 30.06.2026).
+ */
+const PUBLISHED_BASE_RATES: Readonly<Record<string, { rateBp: number; announced: string }>> = {
+  "2026-07-01": { rateBp: 152, announced: "30.06.2026" },
+  "2027-01-01": { rateBp: 202, announced: "22.12.2026" },
+};
+
+/** Satzteil zum bekannt gegebenen Satz eines Halbjahres, z. B. fuer Hinweise; "" ohne hinterlegten Satz. */
+export function publishedBaseRateHint(validFrom: Date): string {
+  const p = PUBLISHED_BASE_RATES[validFrom.toISOString().slice(0, 10)];
+  return p === undefined ? "" : ` Die Deutsche Bundesbank hat ${(p.rateBp / 100).toFixed(2).replace(".", ",")} % bekannt gegeben (${p.announced}).`;
+}
+
 export interface MissingBaseRateHalfYear {
   /** Halbjahresbeginn (1.1./1.7.) als UTC-Mitternacht des Kalendertags, wie `validFrom`. */
   validFrom: Date;

@@ -12,6 +12,7 @@ import { deliveryNoteScheme, effectiveTaxScheme } from "@/lib/small-business";
 import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { withSchemeNotice } from "@/domain/invoice/mandatory";
 import { formatCents } from "@/lib/money";
+import { berlinDateKey } from "@/lib/berlin-time";
 import { listQuotes } from "@/domain/document/list";
 import { syncToolShape } from "./sync-shape";
 import { createBusinessDocument } from "@/domain/document/create";
@@ -28,7 +29,7 @@ import { findLastDocumentForCustomer, buildTakeOverPrefill, type TakeOverDocumen
 import { NotFoundError, InvalidOperationError, EInvoiceInvalidError } from "@/domain/errors";
 import { getDocumentFile } from "@/api/files";
 import { currencyCodeSchema, DocLanguageSchema, TaxScheme, createDocumentSchema, createDeliveryNoteSchema, documentStatusActionSchema, updateDeliveryNoteSchema, convertDocumentBodySchema } from "@/schemas";
-import { docLineSchema, ToolError, describePriceInput, type McpToolsContext, type Result } from "./context";
+import { docLineSchema, documentDiscountFields, editorLineView, ToolError, describePriceInput, type McpToolsContext, type Result } from "./context";
 import { GrossDeviationError, resolvePriceInput } from "@/domain/document/price-input";
 
 const MAX_FILE_BASE64_BYTES = 10 * 1024 * 1024; // 10 MB, Global Constraint (plan-header.md)
@@ -49,7 +50,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
         taxScheme: TaxScheme.optional().describe("Steuerschema; ohne Angabe das Schema des Unternehmens (Kleinunternehmer: Endpreise ohne Umsatzsteuer, Pflichthinweis automatisch)"),
         currency: currencyCodeSchema.optional().describe("ISO-4217-Code (3 Grossbuchstaben, z. B. USD); ohne Angabe: Kunde > Einstellung > EUR"),
         notes: z.string().optional(),
-        documentDiscountPercent: z.number().min(0).max(100).optional().describe("Belegrabatt in Prozent (auf alle Steuersaetze proportional verteilt)"),
+        documentDiscountPercent: z.number().min(0).max(100).optional().describe("Belegrabatt in Prozent (auf alle Steuersaetze proportional verteilt); ohne jede Rabattangabe gilt der Standardrabatt des Kunden, 0 schaltet ihn ab"),
         documentDiscountEuro: z.number().min(0).optional().describe("Zusaetzlicher Belegrabatt als Festbetrag in Euro"),
         documentChargePercent: z.number().min(0).max(100).optional().describe("Belegaufschlag in Prozent (nach Rabatt berechnet)"),
         documentChargeEuro: z.number().min(0).optional().describe("Zusaetzlicher Belegaufschlag als Festbetrag in Euro"),
@@ -71,8 +72,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
           currency: args.currency,
           validUntil: ctx.parseDateInput(args.validUntil),
           notes: withSchemeNotice(args.notes, taxScheme, args.language ?? resolveDocLanguage(customer.language)),
-          documentDiscountPermille: args.documentDiscountPercent ? Math.round(args.documentDiscountPercent * 10) : undefined,
-          documentDiscountCents: args.documentDiscountEuro ? ctx.euroToCents(args.documentDiscountEuro) : undefined,
+          ...documentDiscountFields(args),
           documentChargePermille: args.documentChargePercent ? Math.round(args.documentChargePercent * 10) : undefined,
           documentChargeCents: args.documentChargeEuro ? ctx.euroToCents(args.documentChargeEuro) : undefined,
           documentChargeReason: args.documentChargeReason,
@@ -153,7 +153,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
     "get_quote",
     {
       title: "Angebot/AB/Proforma anzeigen",
-      description: "Zeigt Details eines Angebots/einer Auftragsbestaetigung/Proforma (Status, Nummer, Positionen, Summen).",
+      description: "Zeigt Details eines Angebots/einer Auftragsbestaetigung/Proforma (Status, Nummer, Positionen, Summen). lines enthält je Position die id (für create_partial_invoice), Preis, Rabatte, Steuersatz und -kategorie, Artikelnummer und Langtext.",
       inputSchema: { document: z.string().describe("Dokument-Nummer oder -ID") },
     },
     async ({ document }): Promise<Result> => {
@@ -173,11 +173,18 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
               kind: q.kind,
               status: q.status,
               customer: q.customer.name,
-              validUntil: q.validUntil ? q.validUntil.toISOString().slice(0, 10) : null,
+              validUntil: q.validUntil ? berlinDateKey(q.validUntil) : null,
+              taxScheme: q.taxScheme,
+              currency: q.currency,
+              // Belegrabatt/-aufschlag: ohne sie ergibt die Summe der Positionen nicht den Nettobetrag.
+              ...(q.documentDiscountPermille ? { documentDiscountPercent: q.documentDiscountPermille / 10 } : {}),
+              ...(q.documentDiscountCents ? { documentDiscountAmount: q.documentDiscountCents / 100 } : {}),
+              ...(q.documentChargePermille ? { documentChargePercent: q.documentChargePermille / 10 } : {}),
+              ...(q.documentChargeCents ? { documentChargeAmount: q.documentChargeCents / 100 } : {}),
               net: formatCents(q.netTotalCents),
               tax: formatCents(q.taxTotalCents),
               gross: formatCents(q.grossTotalCents),
-              lines: q.lines.map((l) => ({ description: l.description, qty: l.quantityMilli / 1000, unit: l.unit, net: formatCents(l.lineNetCents) })),
+              lines: q.lines.map(editorLineView),
             },
             null,
             2,
@@ -195,7 +202,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
     "get_delivery_note",
     {
       title: "Lieferschein anzeigen",
-      description: "Zeigt Details eines Lieferscheins (Status, Nummer, Positionen, Quelle).",
+      description: "Zeigt Details eines Lieferscheins (Status, Nummer, Positionen, Quelle). lines enthält je Position die Felder, die update_delivery_note annimmt, dazu die id (für create_partial_invoice).",
       inputSchema: { document: z.string().describe("Lieferschein-Nummer oder -ID") },
     },
     async ({ document }): Promise<Result> => {
@@ -214,10 +221,20 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
               number: dn.number,
               status: dn.status,
               customer: dn.customer.name,
-              deliveryDate: dn.deliveryDate ? dn.deliveryDate.toISOString().slice(0, 10) : null,
+              deliveryDate: dn.deliveryDate ? berlinDateKey(dn.deliveryDate) : null,
               sourceType: dn.sourceType,
               sourceId: dn.sourceId,
-              lines: dn.lines.map((l) => ({ description: l.description, qty: l.quantityMilli / 1000, unit: l.unit })),
+              lines: dn.lines.map((l) => ({
+                id: l.id,
+                description: l.description,
+                ...(l.articleNumber ? { articleNumber: l.articleNumber } : {}),
+                quantity: l.quantityMilli / 1000,
+                qty: l.quantityMilli / 1000,
+                unit: l.unit,
+                ...(l.unitNetPriceCents !== null ? { unitPriceEuro: l.unitNetPriceCents / 100 } : {}),
+                ...(l.taxRate !== null ? { taxRatePercent: l.taxRate } : {}),
+                ...(l.sourceLineId ? { sourceType: l.sourceType, sourceId: l.sourceId, sourceLineId: l.sourceLineId } : {}),
+              })),
             },
             null,
             2,
@@ -402,7 +419,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
         id: z.string().describe("Lieferschein-ID oder -Nummer"),
         customer: z.string().optional().describe("Kundenname oder -ID (Kundenwechsel)"),
         lines: z
-          .array(docLineSchema.extend({ sourceLineId: z.string().optional().describe("Quellposition (Angebot/Rechnung) der Zeile; ohne Angabe bleibt der Bezug einer unveraenderten Zeile an gleicher Stelle erhalten") }))
+          .array(docLineSchema.extend({ articleNumber: z.string().optional().describe("Artikelnummer; ohne Angabe die des Artikels aus productName"), sourceLineId: z.string().optional().describe("Quellposition (Angebot/Rechnung) der Zeile; ohne Angabe bleibt der Bezug einer unveraenderten Zeile an gleicher Stelle erhalten") }))
           .min(1)
           .optional(),
         deliveryDate: z.string().optional().describe("YYYY-MM-DD"),
@@ -558,7 +575,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
         const { link, token } = await createShareLink(org.id, doc.id, { expiresInDays }, { actor: MCP_ACTOR });
         const baseUrl = appBaseUrlFromEnv();
         const url = baseUrl ? `${baseUrl}/angebot/${token}` : `(APP_BASE_URL nicht gesetzt) /angebot/${token}`;
-        return ctx.ok(`Annahme-Link erzeugt fuer ${doc.number ?? doc.id} · gueltig bis ${link.expiresAt.toISOString().slice(0, 10)} · ${url}`);
+        return ctx.ok(`Annahme-Link erzeugt fuer ${doc.number ?? doc.id} · gueltig bis ${berlinDateKey(link.expiresAt)} · ${url}`);
       } catch (e) {
         if (e instanceof ShareLinkError) return ctx.fail(e.message);
         if (e instanceof SecretsUnavailableError) return ctx.fail(e.message);
@@ -616,7 +633,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
               : l.expiresAt.getTime() < Date.now()
                 ? "abgelaufen"
                 : "aktiv";
-          return `• ${l.id} · ${status} · erzeugt ${l.createdAt.toISOString().slice(0, 10)} · laeuft ab ${l.expiresAt.toISOString().slice(0, 10)} · ${l.viewCount} Aufruf(e)`;
+          return `• ${l.id} · ${status} · erzeugt ${berlinDateKey(l.createdAt)} · laeuft ab ${berlinDateKey(l.expiresAt)} · ${l.viewCount} Aufruf(e)`;
         });
         return ctx.ok(lines.join("\n"));
       } catch (e) {

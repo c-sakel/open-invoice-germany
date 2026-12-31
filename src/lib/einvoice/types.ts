@@ -213,6 +213,10 @@ export interface EInvoiceData {
   // gehen NICHT ins XRechnung-/ZUGFeRD-XML.
   headerText?: string | null;
   footerText?: string | null;
+  /** Angebot/AB/Proforma, NUR PDF: letzter Gueltigkeitstag, Kundenreferenz, Lieferbedingungen. */
+  validUntil?: Date | null;
+  customerReference?: string | null;
+  deliveryTerms?: string | null;
   /** Phase 7 (§37) — offener Betrag zum Renderzeitpunkt (`payableBaseCents(invoice) -
    * invoice.paidAmountCents`), NUR fürs GiroCode-PDF-Layout, nicht ins XML. Nur von
    * `loadEInvoiceData` gesetzt (Rechnungen); Geschäftsdokumente (Angebot/AB/Proforma)
@@ -244,6 +248,8 @@ export interface EInvoiceDeduction {
   netCents: number;
   taxCents: number;
   grossCents: number;
+  /** Nummern der Gutschriften, um die der Abschlag im Abzug gemindert ist. */
+  creditNumbers?: string[];
 }
 
 /** Eingefrorener (bzw. bei Entwuerfen live ermittelter) EUR-Umrechnungs-Snapshot. */

@@ -17,8 +17,9 @@
  * Helfer aus `draft.ts`) statt der bisherigen drei Schnellknöpfe — deren Funktion steckt
  * jetzt vollständig im Tagesfeld.
  */
+import { berlinDateKey } from "@/lib/berlin-time";
 import { useEffect, useRef } from "react";
-import { dueDaysFrom, dueDateFromDays, resolveDueDays, localDateOnly, draftLacksDeliveryInfo, type DraftState, type DraftAction } from "@/lib/editor/draft";
+import { dueDaysFrom, dueDateFromDays, resolveDueDays, draftLacksDeliveryInfo, type DraftState, type DraftAction } from "@/lib/editor/draft";
 import type { EditorMode } from "@/lib/editor/constants";
 import { EditorField } from "../EditorField";
 import { inputCls } from "@/components/forms/fields";
@@ -69,11 +70,11 @@ export function MetaBlock({
   const selectedCustomer = customers.find((c) => c.id === draft.customerId);
   // `issueDate || heute` als Bezug: `createDraftInvoice` setzt bei leerem Feld genau das
   // (invoice/create.ts:102) — der Editor darf keine andere Frist zeigen als der
-  // gespeicherte Beleg (Ruling). N6 (Fix-Welle 1): `localDateOnly` statt UTC-Tag —
+  // gespeicherte Beleg (Ruling). N6 (Fix-Welle 1): `berlinDateKey` statt UTC-Tag —
   // dieselbe Begruendung wie bei S1 (`src/lib/editor/draft.ts`), hier nur fuer die
   // "heute"-Vorbelegung der Faelligkeitsfrist (kein Speicherpfad betroffen).
-  const issueRef = draft.issueDate || localDateOnly(new Date());
-  const deadline = mode === "INVOICE" ? draftIssueDeadline(draft, localDateOnly(new Date())) : null;
+  const issueRef = draft.issueDate || berlinDateKey(new Date());
+  const deadline = mode === "INVOICE" ? draftIssueDeadline(draft, berlinDateKey(new Date())) : null;
 
   // Vorbelegung der Tageszahl beim ersten Oeffnen einer Neuanlage (Ruling, Fix-Welle 1
   // M2): `draftRef` haelt denselben aktuellen Entwurf wie `DocumentEditor.tsx:145-148`
@@ -95,7 +96,7 @@ export function MetaBlock({
     if (mode !== "INVOICE" || isEdit) return;
     if (draftRef.current.dueDate.trim() !== "") return;
     const days = resolveDueDays(selectedCustomer?.defaultPaymentTermsDays, selectedMethod?.paymentTermsDays, invoiceDueDays);
-    const ref = draftRef.current.issueDate || localDateOnly(new Date());
+    const ref = draftRef.current.issueDate || berlinDateKey(new Date());
     const next = dueDateFromDays(ref, String(days));
     if (!next) return;
     dispatch({ type: "replace", state: { ...draftRef.current, dueDate: next } });
@@ -164,7 +165,8 @@ export function MetaBlock({
         <EditorField label="Belegsprache" hint="Sprache von PDF, XML-Hinweisen und Pflichthinweis; leer = Sprache des Kunden">
           {(id) => (
             <select id={id} className={inputCls} value={draft.language} onChange={(e) => dispatch({ type: "set", field: "language", value: e.target.value === "en" ? "en" : e.target.value === "de" ? "de" : "" })}>
-              <option value="">Wie Kunde</option>
+              {/* Ein gespeicherter Beleg hat immer eine feste Sprache. */}
+              {!isEdit && <option value="">Wie Kunde</option>}
               <option value="de">Deutsch</option>
               <option value="en">English</option>
             </select>

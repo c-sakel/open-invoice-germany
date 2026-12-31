@@ -6,9 +6,13 @@ import { DocumentNotFoundError } from "@/domain/email/context";
 import { AutoSendRunningError } from "@/domain/recurring/auto-send-guard";
 import { MailNotConfiguredError } from "@/domain/email/settings";
 import { sendEmailInputSchema, type SendEmailRawInput } from "@/schemas/email";
-import type { Attachment } from "@/domain/email/attachments";
+import { resolveStandardAttachmentSelection, StandardAttachmentSelectionError, type Attachment } from "@/domain/email/attachments";
+import { DunningError } from "@/domain/dunning/create";
+import { FinalizeError } from "@/domain/invoice/finalize-error";
+import { DeliveryNoteValidationError } from "@/domain/delivery-note/errors";
 import { MAX_ATTACHMENT_FILE_BYTES, MAX_EMAIL_EXTRA_ATTACHMENTS_TOTAL_BYTES } from "@/lib/attachments/mime";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 
@@ -68,7 +72,7 @@ export async function POST(req: Request) {
   // durchgereicht, nicht das hier bereits transformierte Ergebnis.
   const parsed = sendEmailInputSchema.safeParse(payloadJson);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Validierung fehlgeschlagen: " + (parsed.error.issues[0]?.message ?? "") }, { status: 400 });
+    return validationResponse(parsed.error);
   }
   const rawPayload = payloadJson as SendEmailRawInput;
 
@@ -94,7 +98,9 @@ export async function POST(req: Request) {
   try {
     const org = await getActiveOrg();
     const actor = await requireSessionActor();
-    const result = await sendDocumentEmail(org.id, actor, rawPayload, extra);
+    // Fehlt die Auswahl der Standardanhaenge, gilt die Vorbelegung des Dialogs; eine leere Liste heisst bewusst ohne.
+    const standardAttachments = rawPayload.standardAttachments ?? (await resolveStandardAttachmentSelection(org.id, parsed.data.docType, parsed.data.docId, undefined));
+    const result = await sendDocumentEmail(org.id, actor, { ...rawPayload, standardAttachments }, extra);
     return NextResponse.json(result);
   } catch (e) {
     if (e instanceof AuthRequiredError) return authRequiredResponse();
@@ -107,7 +113,11 @@ export async function POST(req: Request) {
     if (e instanceof AutoSendRunningError) {
       return NextResponse.json({ error: e.message }, { status: 409 });
     }
-    if (e instanceof EmailAttachmentsTooLargeError) {
+    // Bezahlte/stornierte Rechnung zur Mahnung bzw. gescheitertes automatisches Festschreiben: Grund im Dialog zeigen.
+    if (e instanceof DunningError || e instanceof FinalizeError) {
+      return NextResponse.json({ error: e.message }, { status: 409 });
+    }
+    if (e instanceof EmailAttachmentsTooLargeError || e instanceof StandardAttachmentSelectionError || e instanceof DeliveryNoteValidationError) {
       return NextResponse.json({ error: e.message }, { status: 400 });
     }
     console.error("POST /api/emails/send:", describeError(e));

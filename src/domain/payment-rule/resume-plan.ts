@@ -1,4 +1,5 @@
 /** Planung der Fortsetzung eines pausierten Abos ohne Nachholen versaeumter Perioden (rein). */
+import { calendarDay } from "@/lib/date-only";
 import { advanceDate, type RecurInterval } from "@/lib/recurring";
 import { berlinDateKey } from "@/lib/berlin-time";
 
@@ -36,7 +37,7 @@ export function planSkipMissed(input: SkipMissedInput): SkipMissedPlan {
     cur = advanceDate(cur, input.interval, input.intervalCount, input.anchorDay);
     skipped += 1;
   }
-  if (input.endDate && cur.getTime() > input.endDate.getTime()) {
+  if (input.endDate && calendarDay(cur) > calendarDay(input.endDate)) {
     return { kind: "ENDS", reason: "Das Enddatum liegt im uebersprungenen Zeitraum, das Abo bleibt pausiert." };
   }
   if (input.oldestOpenUsagePeriodEnd && localKey(input.oldestOpenUsagePeriodEnd) < localKey(cur)) {

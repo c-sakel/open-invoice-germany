@@ -6,6 +6,7 @@
  * internalNotes wird hier NIE gelesen — der Kontext darf interne Notizen nie enthalten
  * (48).
  */
+import { berlinDayPlus } from "@/lib/berlin-time";
 import { dbInternal } from "@/lib/db";
 import { payableBaseCents } from "@/domain/invoice/amounts";
 import { mailPayLinkUrl } from "@/domain/online-payment/document-link";
@@ -20,6 +21,7 @@ import { DOC_TYPE_LABEL, docTypeLabel } from "@/lib/email/doc-type-labels";
 import { revealPortalUrl } from "@/domain/portal/link";
 import { loadPortalSettings } from "@/domain/portal/settings";
 import { appBaseUrlFromEnv } from "@/lib/http/base-url";
+import { parsePaymentMethodSnapshot, payeeAccount, type PayeeAccount } from "@/lib/payee-account";
 
 export { DOC_TYPE_LABEL };
 
@@ -34,6 +36,11 @@ export interface TemplateContextResult {
 }
 
 export class DocumentNotFoundError extends Error {}
+
+/** `Invoice.type`-Werte je Mail-Belegtyp. Eine Liste fuer Kontext, Anhaenge und Versand, damit sie nicht auseinanderlaufen. */
+export function invoiceTypesFor(docType: "INVOICE" | "CREDIT_NOTE"): string[] {
+  return docType === "CREDIT_NOTE" ? ["CREDIT_NOTE"] : ["INVOICE", "CORRECTION", "PARTIAL", "DOWNPAYMENT", "FINAL"];
+}
 
 /** Vorname/Nachname aus dem Ansprechpartnernamen — am ersten Leerzeichen getrennt, sonst leer. */
 function splitContactName(contactName: string | null | undefined): { firstName: string; lastName: string } {
@@ -135,6 +142,8 @@ export interface DocumentTextContextInput {
   totals?: { netCents: number; taxCents: number; grossCents: number } | null;
   currency: string;
   seller: SellerSnapshot;
+  /** Konto fuer {{payment.*}} (Zahlungsmethode mit eigener IBAN); fehlt es, das Firmenkonto. */
+  paymentAccount?: Pick<PayeeAccount, "iban" | "bic">;
   buyer: BuyerSnapshot;
   /** Ansprechpartner-Snapshot (Phase 8a, §30) — optional, Aufrufer ohne Kontaktbezug lassen es weg. */
   contact?: ContactSnapshot | null;
@@ -157,7 +166,8 @@ export function buildDocumentTextContext(input: DocumentTextContextInput): Templ
     iban: input.seller.iban ?? "",
     bic: input.seller.bic ?? "",
   };
-  const payment = { iban: input.seller.iban ?? "", bic: input.seller.bic ?? "" };
+  const account = input.paymentAccount ?? input.seller;
+  const payment = { iban: account.iban ?? "", bic: account.bic ?? "" };
   const dueOrValid = input.dueDate ?? input.validUntil ?? null;
 
   return {
@@ -212,6 +222,11 @@ export async function buildTemplateContext(
   const org = await dbInternal.organization.findUniqueOrThrow({ where: { id: orgId } });
   const company = { name: org.legalName, email: org.email ?? "", phone: org.phone ?? "", iban: org.iban ?? "", bic: org.bic ?? "" };
   const payment = { iban: org.iban ?? "", bic: org.bic ?? "" };
+  // Rechnung und Mahnung nennen das Konto ihrer Zahlungsmethode, wie auf dem Beleg.
+  const paymentOf = (snapshotJson: string | null) => {
+    const account = payeeAccount(org, parsePaymentMethodSnapshot(snapshotJson));
+    return { iban: account.iban ?? "", bic: account.bic ?? "" };
+  };
 
   if (docType === "INVOICE" || docType === "CREDIT_NOTE") {
     // Invoice.type kennt INVOICE, CREDIT_NOTE, CORRECTION und (Phase 5) PARTIAL/
@@ -219,8 +234,7 @@ export async function buildTemplateContext(
     // Nicht-Gutschrift-Typen (B2, Fix-Welle) — sonst waere ausgerechnet die
     // Schlussrechnung, die § 14 Abs. 5 UStG zwingend an den Kunden gehen muss, per Mail
     // unversendbar ("Rechnung nicht gefunden").
-    const okTypes = docType === "CREDIT_NOTE" ? ["CREDIT_NOTE"] : ["INVOICE", "CORRECTION", "PARTIAL", "DOWNPAYMENT", "FINAL"];
-    const inv = await dbInternal.invoice.findFirst({ where: { id: docId, orgId, type: { in: okTypes } }, include: { customer: true } });
+    const inv = await dbInternal.invoice.findFirst({ where: { id: docId, orgId, type: { in: invoiceTypesFor(docType) } }, include: { customer: true } });
     if (!inv) throw new DocumentNotFoundError("Rechnung nicht gefunden");
     const lang = resolveDocLanguage(inv.language);
     const snapshotCtx = `email:${docType}:${docId}`;
@@ -240,7 +254,7 @@ export async function buildTemplateContext(
         customer: customerCtx(buyer, inv.customer, customFields),
         customField: customFields,
         company: { ...company, name: seller.legalName },
-        payment,
+        payment: paymentOf(inv.paymentMethodSnapshotJson),
         document: docCtx(docType, inv.number, inv.issueDate, inv.dueDate, totalCents, inv.netTotalCents, inv.taxTotalCents, inv.currency, lang, servicePeriodText(inv.deliveryStart, inv.deliveryEnd, lang)),
         invoice: {
           number: inv.number ?? "",
@@ -290,7 +304,7 @@ export async function buildTemplateContext(
         customer: customerCtx(buyer, inv.customer, customFields),
         customField: customFields,
         company: { ...company, name: seller.legalName },
-        payment,
+        payment: paymentOf(inv.paymentMethodSnapshotJson),
         document: docCtx("DUNNING", d.number, d.sentAt, d.dueDate, total, null, null, inv.currency, lang),
         invoice: {
           number: inv.number ?? "",
@@ -376,8 +390,7 @@ export async function buildTemplateContext(
  */
 export function sampleTemplateContext(docType: EmailTemplateDocType): TemplateContext {
   const today = new Date();
-  const dueDate = new Date(today);
-  dueDate.setDate(dueDate.getDate() + 14);
+  const dueDate = berlinDayPlus(today, 14);
 
   const company = { name: "Muster GmbH", email: "kontakt@muster-gmbh.de", phone: "+49 30 1234567", iban: "DE12 3456 7890 1234 5678 90", bic: "MUSTDE00XXX" };
   const payment = { iban: company.iban, bic: company.bic };

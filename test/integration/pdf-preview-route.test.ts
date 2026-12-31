@@ -82,7 +82,7 @@ describe("POST /api/pdf/preview", () => {
           taxScheme: "REGULAR",
           currency: "EUR",
           subject: "Test",
-          paymentTerms: "Zahlbar in 14 Tagen.",
+          paymentTerms: "Zahlbar in 14 Tagen, {{customer.name}} dankt.",
           internalNotes: "GEHEIM-NOTIZ",
           lines: [line],
         },
@@ -95,6 +95,7 @@ describe("POST /api/pdf/preview", () => {
     expect(text).toContain("ENTWURF");
     expect(text).toContain("Vorschau Kunde AG");
     expect(text).toContain("Beratung");
+    expect(text).toContain("Zahlbar in 14 Tagen, Vorschau Kunde AG dankt.");
     expect((text.match(/VORSCHAU/g) ?? []).length).toBeGreaterThanOrEqual(numpages);
     expect(text).not.toContain("GEHEIM");
     expect(await dbInternal.invoice.count()).toBe(before);

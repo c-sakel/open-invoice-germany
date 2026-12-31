@@ -4,11 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { IncomingPanelDto } from "@/components/incoming/incoming-accounting-core";
 
+const reply = vi.hoisted(() => ({ book: null as unknown }));
 const calls = vi.hoisted(() => ({ save: [] as unknown[][], book: [] as unknown[][], pay: [] as unknown[][], reversePay: [] as unknown[][], reverseBooking: [] as unknown[][] }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/app/actions/accounting-incoming", () => ({
   saveIncomingAllocationAction: async (...a: unknown[]) => (calls.save.push(a), { ok: true, data: { lineCount: 1 } }),
-  bookIncomingAction: async (...a: unknown[]) => (calls.book.push(a), { ok: true, data: { seq: 3, fiscalYear: 2451 } }),
+  saveAndBookIncomingAction: async (...a: unknown[]) => (calls.book.push(a), reply.book ?? { ok: true, data: { seq: 3, fiscalYear: 2451 } }),
   reverseIncomingBookingAction: async (...a: unknown[]) => (calls.reverseBooking.push(a), { ok: true, data: { seq: 4, fiscalYear: 2451, shifted: false } }),
   recordIncomingPaymentAction: async (...a: unknown[]) => (calls.pay.push(a), { ok: true, data: { openCents: 0, replayed: false } }),
   reverseIncomingPaymentAction: async (...a: unknown[]) => (calls.reversePay.push(a), { ok: true, data: { seq: 5, fiscalYear: 2451, shifted: false } }),
@@ -17,9 +18,12 @@ vi.mock("@/app/actions/accounting-incoming", () => ({
 const { IncomingBookingPanel } = await import("@/components/incoming/IncomingBookingPanel");
 const { IncomingAccountingPayments } = await import("@/components/incoming/IncomingAccountingPayments");
 const ui = await import("@/components/incoming/incoming-accounting-ui");
+const booking = await import("@/components/incoming/incoming-booking-ui");
+const { TAX_CODE_LIST } = await import("@/domain/accounting/tax-code/codes");
 
 afterEach(() => {
   cleanup();
+  reply.book = null;
   for (const k of Object.keys(calls) as (keyof typeof calls)[]) calls[k].length = 0;
 });
 
@@ -102,72 +106,239 @@ describe("Hilfen", () => {
   });
 });
 
-describe("Kontierungsformular", () => {
-  it("Summenabweichung sichtbar, Buchen gesperrt", () => {
+describe("Hilfen der Buchung", () => {
+  it("eine Zeile über das Belegbrutto: Summe stimmt für jeden Eingangsschlüssel exakt", () => {
+    const codes = TAX_CODE_LIST.filter((t) => t.side === "IN").map((t) => t.code);
+    for (const gross of [1, 99, 11900, 11901, 4760, 123457]) {
+      for (const code of codes) {
+        const line = booking.lineForGross(ui.emptyLine("BUEROBEDARF", ""), code, gross);
+        expect([code, gross, ui.totalsOf([line], gross).differenceCents]).toEqual([code, gross, 0]);
+      }
+    }
+  });
+
+  it("jeder Eingangsschlüssel hat einen verständlichen Namen und eine Erklärung", () => {
+    const labels = TAX_CODE_LIST.filter((t) => t.side === "IN").map((t) => booking.taxPlainLabel(t.code));
+    expect(new Set(labels).size).toBe(labels.length);
+    for (const t of TAX_CODE_LIST.filter((x) => x.side === "IN")) expect(booking.taxPlainHelp(t.code)).toBeTruthy();
+  });
+
+  it("Kategorie gibt den Schlüssel nur vor, soweit der Beleg es zulässt", () => {
+    const f = booking.taxCodeForCategory;
+    expect(f("", "VST19", [])).toBe("VST19");
+    expect(f("VST19", null, [1900])).toBe("VST19");
+    expect(f("VST19", "VST0", [])).toBe("VST0");
+    // Ausgewiesene 7 % schlagen die Vorgabe 19 %, die Art (nicht erstattet) bleibt.
+    expect(f("VST7", "VST19", [700])).toBe("VST7");
+    expect(f("VST7", "VST_NICHT_ABZ", [700])).toBe("VST_NICHT_ABZ7");
+    expect(f("VST_NICHT_ABZ7", "VST19", [700])).toBe("VST7");
+    // § 13b, ig. Erwerb und ohne Vorsteuer haengen am Lieferanten.
+    for (const c of ["RC13B_EU", "RC13B_OTHER", "IGE19", "EUST", "NO_VST"]) expect(f(c, "VST19", [])).toBe(c);
+  });
+
+  it("Zahlweg-Vorschlag: direkt nicht wählbares Konto wird zu offen, Unbekanntes zu keinem", () => {
+    const accounts = [{ number: 1200, name: "Bank", systemKey: "BANK", blockedVia: "BANK" as const }, { number: 1890, name: "Einlage", systemKey: "PRIVATE_DEPOSIT" }];
+    const way = (v: unknown) => booking.suggestionExtras({ ...dto(), suggestedPaymentMethod: v } as IncomingPanelDto, accounts).way;
+    expect([way("OPEN"), way("BANK"), way("PRIVATE_DEPOSIT"), way("CASH"), way(null), way({ mode: "PAID", moneyAccountNumber: 1890 })]).toEqual(["OPEN", "OPEN", "1890", null, null, "1890"]);
+  });
+});
+
+const button = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
+const value = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
+const suggestion = [{ categoryKey: "BUEROBEDARF", netCents: 10000, taxCode: "VST19" as const, taxCents: 1900, source: "SUGGESTION" as const }];
+const allocation = { lines: [{ categoryKey: "BUEROBEDARF", netCents: 10000, taxCode: "VST19" }] };
+
+describe("Buchungsformular", () => {
+  it("Vorschlag ist vorausgefüllt und markiert, ohne Klick wird nichts gespeichert oder gebucht", () => {
+    render(<IncomingBookingPanel id="inc1" dto={dto({ suggestion })} />);
+    expect(screen.getByText("Vorschlag")).toBeTruthy();
+    expect(screen.getByText(/gebucht ist noch nichts/)).toBeTruthy();
+    expect(value("Kategorie")).toBe("BUEROBEDARF");
+    expect(value("Umsatzsteuer")).toBe("VST19");
+    expect(value("Zahlweg")).toBe("OPEN");
+    expect(value("Netto")).toBe("100,00");
+    // Betraege, Text und Datum stehen eingeklappt unter „Details“.
+    expect(screen.getByLabelText("Netto").closest("details")?.open).toBe(false);
+    expect(calls.save).toHaveLength(0);
+    expect(calls.book).toHaveLength(0);
+  });
+
+  it("Begründung und Zahlweg des Vorschlags werden gezeigt, sobald das Lesemodell sie liefert", () => {
+    const extra = { suggestionReason: "wie bei den letzten 3 Belegen dieses Lieferanten", suggestedPaymentMethod: { method: "PRIVATE" as const, mode: "PAID" as const, moneyAccountNumber: 1890 } };
+    render(<IncomingBookingPanel id="inc1" dto={{ ...dto({ suggestion }), ...extra }} />);
+    expect(screen.getByText(/wie bei den letzten 3 Belegen dieses Lieferanten/)).toBeTruthy();
+    expect(value("Zahlweg")).toBe("1890");
+  });
+
+  it("ein Knopf, eine Bestätigung mit Kategorie, Betrag, Steuer und Zahlweg, dann ein Aufruf", async () => {
+    render(<IncomingBookingPanel id="inc1" dto={dto({ suggestion })} nextOpen={{ id: "inc2", count: 4 }} />);
+    fireEvent.click(button("Speichern und buchen"));
+    expect(calls.book).toHaveLength(0);
+    const sentence = screen.getByRole("group", { name: /Buchen/ }).textContent ?? "";
+    expect(sentence).toMatch(/119,00\s€ als „Bürobedarf“, 19 % Umsatzsteuer \(19,00\s€\)\. Noch nicht bezahlt, Datum 10\.03\.2451\./);
+    const go = button("Jetzt buchen");
+    expect(document.activeElement).toBe(go);
+    // Doppelklick: nur ein Aufruf.
+    fireEvent.click(go);
+    fireEvent.click(go);
+    const status = await screen.findByText(/Gebucht als/);
+    expect(calls.book).toEqual([["inc1", allocation, { mode: "OPEN" }]]);
+    expect(document.activeElement).toBe(status);
+    expect(screen.getByRole("link", { name: "Nächster offener Beleg (4 offen)" }).getAttribute("href")).toBe("/eingang/inc2");
+    expect(screen.queryByRole("button", { name: "Speichern und buchen" })).toBeNull();
+  });
+
+  it("Escape bricht die Bestätigung ab und gibt den Fokus zurück", async () => {
+    render(<IncomingBookingPanel id="inc1" dto={dto({ suggestion })} />);
+    fireEvent.click(button("Speichern und buchen"));
+    fireEvent.keyDown(button("Jetzt buchen"), { key: "Escape" });
+    expect(screen.queryByRole("button", { name: "Jetzt buchen" })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(button("Speichern und buchen")));
+    expect(calls.book).toHaveLength(0);
+  });
+
+  it("Buchen scheitert: Meldung bleibt stehen, erneuter Versuch möglich", async () => {
+    reply.book = { ok: false, saved: true, error: "Die Periode ist geschlossen. Die Kontierung ist gespeichert, gebucht wurde nichts." };
+    render(<IncomingBookingPanel id="inc1" dto={dto({ suggestion })} />);
+    fireEvent.click(button("Speichern und buchen"));
+    fireEvent.click(button("Jetzt buchen"));
+    expect((await screen.findByRole("alert")).textContent).toContain("gebucht wurde nichts");
+    expect(button("Speichern und buchen").disabled).toBe(false);
+  });
+
+  it("privat bezahlt sendet das Einlagekonto; Konten mit IBAN und Kasse mit Kassenbuch sind nicht wählbar", async () => {
+    const d = dto({ allocation: { lines: [savedLine] }, blockers: [] });
+    d.moneyAccounts = [{ ...d.moneyAccounts[0], blockedVia: "BANK" }, { ...d.moneyAccounts[1], blockedVia: "CASHBOOK" }, d.moneyAccounts[2]];
+    render(<IncomingBookingPanel id="inc1" dto={d} />);
+    expect((screen.getByRole("option", { name: /Bank \(1200\).*Bankabgleich/ }) as HTMLOptionElement).disabled).toBe(true);
+    expect((screen.getByRole("option", { name: /Kasse \(1000\).*Kassenbuch/ }) as HTMLOptionElement).disabled).toBe(true);
+    expect((screen.getByRole("option", { name: "Privat bezahlt (Einlage)" }) as HTMLOptionElement).disabled).toBe(false);
+    fireEvent.change(screen.getByLabelText("Zahlweg"), { target: { value: "1890" } });
+    fireEvent.click(button("Speichern und buchen"));
+    fireEvent.click(button("Jetzt buchen"));
+    await waitFor(() => expect(calls.book).toHaveLength(1));
+    expect(calls.book[0][2]).toEqual({ mode: "PAID", moneyAccountNumber: 1890 });
+  });
+
+  it("Kassenbon ohne Vorschlag zum Zahlweg: Der Zahlweg wird nicht geraten", () => {
+    render(<IncomingBookingPanel id="inc1" dto={dto({ suggestion, docType: "RECEIPT" })} />);
+    expect(value("Zahlweg")).toBe("");
+    fireEvent.click(button("Speichern und buchen"));
+    expect(screen.getByRole("alert").textContent).toBe("Bitte den Zahlweg wählen.");
+    expect(screen.queryByRole("button", { name: "Jetzt buchen" })).toBeNull();
+  });
+
+  it("Gutschrift: kein Einlagekonto, Erstattung statt Zahlung", () => {
+    render(<IncomingBookingPanel id="inc1" dto={dto({ suggestion, docType: "CREDIT_NOTE" })} />);
+    expect(screen.queryByRole("option", { name: /Einlage/ })).toBeNull();
+    expect(screen.getByRole("option", { name: "Noch nicht erstattet" })).toBeTruthy();
+  });
+
+  it("ohne Vorschlag werden Kategorie und Umsatzsteuer verlangt, nicht geraten", () => {
+    render(<IncomingBookingPanel id="inc1" dto={dto()} />);
+    expect(value("Umsatzsteuer")).toBe("");
+    fireEvent.click(button("Speichern und buchen"));
+    expect(screen.getByRole("alert").textContent).toBe("Bitte eine Kategorie wählen.");
+    fireEvent.change(screen.getByLabelText("Kategorie"), { target: { value: "BUEROBEDARF" } });
+    // Die Kategorie bringt ihre Vorgabe mit; Netto und Steuer folgen dem Belegbrutto.
+    expect(value("Umsatzsteuer")).toBe("VST19");
+    expect(value("Netto")).toBe("100,00");
+    expect(value("Steuerbetrag")).toBe("19,00");
+  });
+
+  it("anderer Steuerschlüssel: Netto und Steuer folgen dem Belegbrutto", () => {
+    render(<IncomingBookingPanel id="inc1" dto={dto({ suggestion })} />);
+    fireEvent.change(screen.getByLabelText("Umsatzsteuer"), { target: { value: "VST7" } });
+    expect([value("Netto"), value("Steuerbetrag")]).toEqual(["111,21", "7,79"]);
+    expect(button("Speichern und buchen").disabled).toBe(false);
+  });
+
+  it("Summenabweichung: sichtbar, Buchen gesperrt, Details offen, ein Klick gleicht an", () => {
     render(<IncomingBookingPanel id="inc1" dto={dto({ allocation: { lines: [{ ...savedLine, netCents: 9000, taxCents: 1710 }] }, blockers: ["ALLOCATION_SUM_MISMATCH"] })} />);
     expect(screen.getByText(/Differenz 11,90\s€ \(Buchen gesperrt\)/)).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Buchen" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText("Die Kontierung stimmt nicht mit dem Rechnungsbetrag überein.")).toBeTruthy();
+    expect(button("Speichern und buchen").disabled).toBe(true);
+    expect(screen.getByLabelText("Netto").closest("details")?.open).toBe(true);
+    fireEvent.click(button("An den Beleg anpassen"));
+    expect(value("Netto")).toBe("100,00");
+    expect(button("Speichern und buchen").disabled).toBe(false);
   });
 
-  it("passende gespeicherte Kontierung: Buchen frei, Bestätigung, Aufruf mit Modus", async () => {
+  it("Nur speichern sendet Cent und bucht nicht", async () => {
     render(<IncomingBookingPanel id="inc1" dto={dto({ allocation: { lines: [savedLine] }, blockers: [] })} />);
-    const buchen = screen.getByRole("button", { name: "Buchen" }) as HTMLButtonElement;
-    expect(buchen.disabled).toBe(false);
-    fireEvent.click(buchen);
-    expect(calls.book).toHaveLength(0);
-    expect(screen.getByText(/Beleg verbindlich buchen/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Jetzt buchen" }));
-    await waitFor(() => expect(calls.book).toHaveLength(1));
-    expect(calls.book[0]).toEqual(["inc1", { mode: "OPEN" }]);
-  });
-
-  it("sofort bezahlt sendet das Geldkonto, privat bezahlt ist wählbar", async () => {
-    render(<IncomingBookingPanel id="inc1" dto={dto({ allocation: { lines: [savedLine] }, blockers: [] })} />);
-    fireEvent.click(screen.getByLabelText(/sofort bezahlt/));
-    fireEvent.change(screen.getByLabelText("Geldkonto"), { target: { value: "1890" } });
-    expect(screen.getByRole("option", { name: /Privat bezahlt \(Einlage\)/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Buchen" }));
-    fireEvent.click(screen.getByRole("button", { name: "Jetzt buchen" }));
-    await waitFor(() => expect(calls.book).toHaveLength(1));
-    expect(calls.book[0]).toEqual(["inc1", { mode: "PAID", moneyAccountNumber: 1890 }]);
-  });
-
-  it("Änderung sperrt Buchen bis zum Speichern; Speichern sendet Cent", async () => {
-    render(<IncomingBookingPanel id="inc1" dto={dto({ allocation: { lines: [savedLine] }, blockers: [] })} />);
-    fireEvent.change(screen.getByLabelText("Netto Zeile 1"), { target: { value: "100,00 " } });
-    // gleiche Werte: nicht dirty
-    expect((screen.getByRole("button", { name: "Buchen" }) as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.change(screen.getByLabelText("Netto Zeile 1"), { target: { value: "50,00" } });
-    expect((screen.getByRole("button", { name: "Buchen" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/erst speichern, dann buchen/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Kontierung speichern" }));
+    expect(screen.getByText("Gespeichert, noch nicht gebucht.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Nur speichern" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Netto"), { target: { value: "50,00" } });
+    expect(button("Speichern und buchen").disabled).toBe(true);
+    fireEvent.click(button("Nur speichern"));
     await waitFor(() => expect(calls.save).toHaveLength(1));
     expect(calls.save[0]).toEqual(["inc1", { lines: [{ categoryKey: "BUEROBEDARF", netCents: 5000, taxCode: "VST19", text: "Papier" }] }]);
+    expect(calls.book).toHaveLength(0);
   });
 
-  it("Vorschlag übernehmen markiert und speichert nichts", () => {
-    const suggestion = [{ categoryKey: "BUEROBEDARF", netCents: 10000, taxCode: "VST19" as const, source: "SUGGESTION" as const }];
+  it("aufteilen: zweiter Teil, Rest auf Knopfdruck, Bestätigung nennt beide Teile", () => {
     render(<IncomingBookingPanel id="inc1" dto={dto({ suggestion })} />);
-    fireEvent.click(screen.getByRole("button", { name: "Vorschlag übernehmen" }));
-    expect(screen.getByText(/Vorschlag \(noch nicht gespeichert\)/)).toBeTruthy();
-    expect(calls.save).toHaveLength(0);
-    expect((screen.getByLabelText("Netto Zeile 1") as HTMLInputElement).value).toBe("100,00");
+    fireEvent.click(button("Auf mehrere Kategorien aufteilen"));
+    fireEvent.change(screen.getByLabelText("Netto Teil 1"), { target: { value: "60,00" } });
+    fireEvent.click(button(/^Rest 47,60\s€ in Teil 2$/));
+    expect(value("Netto Teil 2")).toBe("40,00");
+    fireEvent.click(button("Speichern und buchen"));
+    expect(screen.getByRole("alert").textContent).toBe("Teil 2: Bitte eine Kategorie wählen.");
+    fireEvent.change(screen.getByLabelText("Kategorie Teil 2"), { target: { value: "BEWIRTUNG_NICHT_ABZ" } });
+    expect(value("Umsatzsteuer Teil 2")).toBe("VST_NICHT_ABZ");
+    expect(value("Netto Teil 2")).toBe("40,00");
+    fireEvent.click(button("Speichern und buchen"));
+    expect(screen.getByText(/71,40\s€ als „Bürobedarf“.*; 47,60\s€ als „Bewirtung nicht abzugsfähig“/)).toBeTruthy();
   });
 
-  it("Bewirtung: Hinweis und Teilen 70/30 im Formular", () => {
+  it("Bewirtung: Hinweis immer sichtbar, Teilen 70/30 im Formular", () => {
     const line = { ...savedLine, categoryKey: "BEWIRTUNG_ABZ", netCents: 10000, taxCents: 1900 };
     render(<IncomingBookingPanel id="inc1" dto={dto({ allocation: { lines: [line] }, blockers: [] })} />);
-    expect(screen.getByText(/Bewirtung nicht geteilt/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Bewirtung 70/30" }));
+    expect(screen.getByText(/Bewirtung nicht geteilt/).closest("details")).toBeNull();
+    fireEvent.click(button("Bewirtung 70/30 aufteilen"));
     expect(screen.queryByText(/Bewirtung nicht geteilt/)).toBeNull();
-    expect((screen.getByLabelText("Netto Zeile 1") as HTMLInputElement).value).toBe("70,00");
-    expect((screen.getByLabelText("Netto Zeile 2") as HTMLInputElement).value).toBe("30,00");
+    expect(value("Netto Teil 1")).toBe("70,00");
+    expect(value("Netto Teil 2")).toBe("30,00");
   });
 
-  it("Hinweis Satzaufteilung aus dem Lesemodell", () => {
-    render(<IncomingBookingPanel id="inc1" dto={dto({ allocation: { lines: [savedLine] }, blockers: [], hints: ["RATE_SPLIT_DIFFERS"] })} />);
+  it("Hinweise zu Satz und § 13b nur mit E-Rechnung und zum aktuellen Stand", () => {
+    const taxes = [{ rateBasisPoints: 0, netCents: 11900, taxCents: 0, category: "AE" }];
+    const d = dto({ suggestion });
+    d.taxCodes = [...d.taxCodes, { code: "RC13B_OTHER", directAmount: false, rateBasisPoints: 1900, selfAssessed: true }];
+    const { rerender } = render(<IncomingBookingPanel id="inc1" dto={d} taxes={taxes} />);
+    expect(screen.queryByText(/weist die Steuerschuldnerschaft/)).toBeNull();
+    rerender(<IncomingBookingPanel id="inc1" dto={d} taxes={taxes} eInvoice />);
+    expect(screen.getByText(/weist die Steuerschuldnerschaft/)).toBeTruthy();
     expect(screen.getByText(/Aufteilung nach Steuersätzen weicht/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Umsatzsteuer"), { target: { value: "RC13B_OTHER" } });
+    expect(screen.queryByText(/weist die Steuerschuldnerschaft/)).toBeNull();
+    expect(value("Netto")).toBe("119,00");
+  });
+
+  it("neue Daten vom Server: übernommen ohne eigene Eingaben, sonst nur auf Wunsch", () => {
+    const next = dto({ suggestion: [{ ...suggestion[0], categoryKey: "BEWIRTUNG_NICHT_ABZ" }] });
+    const { rerender } = render(<IncomingBookingPanel id="inc1" dto={dto({ suggestion })} />);
+    rerender(<IncomingBookingPanel id="inc1" dto={next} />);
+    expect(value("Kategorie")).toBe("BEWIRTUNG_NICHT_ABZ");
+    fireEvent.change(screen.getByLabelText("Buchungstext"), { target: { value: "Eigener Text" } });
+    rerender(<IncomingBookingPanel id="inc1" dto={dto({ suggestion })} />);
+    expect(value("Buchungstext")).toBe("Eigener Text");
+    fireEvent.click(button("Neuen Stand laden"));
+    expect(value("Kategorie")).toBe("BUEROBEDARF");
+    expect(value("Buchungstext")).toBe("");
+  });
+
+  it("nicht buchbar oder ohne Betrag: Grund statt Formular", () => {
+    const { rerender } = render(<IncomingBookingPanel id="inc1" dto={dto({ docType: "OTHER", blockers: ["INCOMING_NOT_BOOKABLE"] })} />);
+    expect(screen.getByText(/„Sonstiger Beleg“ wird nicht gebucht/)).toBeTruthy();
+    rerender(<IncomingBookingPanel id="inc1" dto={dto({ header: { issueDay: null, grossCents: null, currency: null }, blockers: ["HEADER_MISSING"] })} />);
+    expect(screen.getByText(/Zuerst die Angaben zum Beleg speichern/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Speichern und buchen" })).toBeNull();
+  });
+
+  it("Fremdwährung: Grund sichtbar, Buchen gesperrt", () => {
+    render(<IncomingBookingPanel id="inc1" dto={dto({ suggestion, blockers: ["CURRENCY_UNSUPPORTED", "ALLOCATION_MISSING"] })} />);
+    expect(button("Speichern und buchen").disabled).toBe(true);
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
   });
 
   it("gebuchter Beleg: keine Bearbeitungsfelder, Link ins Journal, Storno mit Begründung", async () => {
@@ -180,9 +351,10 @@ describe("Kontierungsformular", () => {
       reverseBlockers: [],
     });
     const { container } = render(<IncomingBookingPanel id="inc1" dto={view} />);
-    expect(screen.queryByRole("button", { name: "Kontierung speichern" })).toBeNull();
-    expect(screen.queryByLabelText("Netto Zeile 1")).toBeNull();
-    expect(container.querySelectorAll("select, input[type=radio]").length).toBe(0);
+    expect(screen.queryByRole("button", { name: "Speichern und buchen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Nur speichern" })).toBeNull();
+    expect(screen.queryByLabelText("Netto")).toBeNull();
+    expect(container.querySelectorAll("select, input").length).toBe(0);
     const link = screen.getByRole("link", { name: "7/2451" });
     expect(link.getAttribute("href")).toBe("/buchhaltung/journal?year=2451");
     fireEvent.click(screen.getByRole("button", { name: "Buchung stornieren" }));

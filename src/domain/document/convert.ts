@@ -4,6 +4,7 @@
  * Konvertierung schreibt eine DocumentRelation (src/domain/relations.ts) und einen
  * ChangeLog-Eintrag in derselben Transaktion wie die jeweilige Schreiboperation.
  */
+import { berlinDayPlus } from "@/lib/berlin-time";
 import { lockRow } from "@/lib/db-lock";
 import { dbInternal } from "@/lib/db";
 import { computeTaxBreakdown } from "@/lib/tax";
@@ -14,6 +15,8 @@ import { linkDocuments } from "@/domain/relations";
 import { createBusinessDocumentWithinTx } from "@/domain/document/create";
 import { createDeliveryNoteWithinTx } from "@/domain/delivery-note/create";
 import { remainingQuantities, assertNoOverDelivery, loadSourceLines, type DeliverySourceType } from "@/domain/delivery-note/quantities";
+import { assertChainNotOverbilled, lockQuoteChains } from "@/domain/invoice/chain-billing";
+import { activeQuoteInvoices, invoiceLabel } from "@/domain/invoice/quote-billing";
 import { pickTextTemplate } from "@/domain/text-template/pick";
 import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { setQuoteStatusWithinTx, effectiveQuoteStatus } from "@/domain/document/status";
@@ -23,8 +26,8 @@ import { parseOss } from "@/domain/product/oss-snapshot";
 import { convertDocumentSchema, type ConvertDocumentInput, type TaxCategory } from "@/schemas";
 import type { Invoice, Quote, DeliveryNote } from "@/generated/prisma/client";
 import { linePriceFields } from "@/domain/document/lines";
+import { frozenPrintOptionsSchema } from "@/schemas/settings";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export class ConvertError extends Error {
   constructor(message: string) {
@@ -63,11 +66,13 @@ export async function convertDocumentToInvoice(orgId: string, documentId: string
 
   return withChangeLogRetry(() => dbInternal.$transaction(async (tx) => {
     // Zeilensperre (17b) als erste Anweisung: serialisiert parallele Umwandlungen unter Postgres;
-    // die convertedToInvoiceId-Pruefung unten liest erst nach der Sperre.
-    await lockRow(tx, "Quote", documentId, orgId);
+    // die Pruefungen unten lesen erst nach der Sperre.
+    await lockQuoteChains(tx, orgId, [documentId]);
     const q = await tx.quote.findFirst({ where: { id: documentId, orgId }, include: { lines: { orderBy: { position: "asc" } } } });
     if (!q) throw new ConvertError("Dokument nicht gefunden.");
-    if (q.convertedToInvoiceId) throw new ConvertError("Dokument wurde bereits in eine Rechnung umgewandelt.");
+    const linked = await activeQuoteInvoices(tx, orgId, documentId);
+    // Nach dem Storno der Rechnung ist die Leistung wieder offen (`linked` kennt nur nicht stornierte).
+    if (linked.converted[0]) throw new ConvertError(`Dokument wurde bereits in eine Rechnung umgewandelt: ${invoiceLabel(linked.converted[0])}.`);
 
     {
       const eff = effectiveQuoteStatus({ status: q.status, validUntil: q.validUntil }, now);
@@ -76,6 +81,13 @@ export async function convertDocumentToInvoice(orgId: string, documentId: string
         throw new ConvertError(`Dokument im Status "${eff}" kann nicht in eine Rechnung umgewandelt werden.`);
       }
     }
+
+    // Bereits (teil-)berechnete Leistung nicht ein zweites Mal voll berechnen.
+    if (linked.finals[0]) throw new ConvertError(`Zu ${q.number} besteht bereits die Schlussrechnung ${invoiceLabel(linked.finals[0])}.`);
+    if (linked.downpayments[0]) {
+      throw new ConvertError(`Zu ${q.number} besteht die Abschlagsrechnung ${invoiceLabel(linked.downpayments[0])}. Bitte den Rest ueber die Schlussrechnung abrechnen.`);
+    }
+    if (linked.partials[0]) throw new ConvertError(`Zu ${q.number} besteht die Teilrechnung ${invoiceLabel(linked.partials[0])}. Bitte den Rest als weitere Teilrechnung abrechnen.`);
 
     // Nicht-ITEM-Zeilen (HEADING/TEXT/SUBTOTAL) gehen nie in Summen/Steuerberechnung ein (§8).
     const itemLines = q.lines.filter((l) => l.lineType === "ITEM");
@@ -117,7 +129,7 @@ export async function convertDocumentToInvoice(orgId: string, documentId: string
     // createDraftInvoiceWithinTx: Customer.defaultPaymentTermsDays > Zahlungsmethode >
     // invoiceDueDays > 14 Tage.
     const paymentTermsDays = customer?.defaultPaymentTermsDays ?? method?.paymentTermsDays ?? settings.invoiceDueDays ?? 14;
-    const dueDate = new Date(now.getTime() + paymentTermsDays * DAY_MS);
+    const dueDate = berlinDayPlus(now, paymentTermsDays);
     const deliveryDate = settings.autoDeliveryDate ? now : undefined;
 
     const invoice = await tx.invoice.create({
@@ -178,6 +190,7 @@ export async function convertDocumentToInvoice(orgId: string, documentId: string
     // mehr aus einem eigenen CONVERTED-Status) — nur die Verknuepfung wird gesetzt.
     await tx.quote.update({ where: { id: documentId }, data: { convertedToInvoiceId: invoice.id } });
     await linkDocuments(tx, { orgId: q.orgId, fromType: "QUOTE", fromId: documentId, toType: "INVOICE", toId: invoice.id, relationType: "CONVERTED_TO" });
+    await assertChainNotOverbilled(tx, orgId, [documentId], invoice.id, (m) => new ConvertError(m));
     await appendChangeLog(tx, {
       orgId: q.orgId,
       entity: "INVOICE",
@@ -191,6 +204,17 @@ export async function convertDocumentToInvoice(orgId: string, documentId: string
 
     return invoice;
   }));
+}
+
+/**
+ * Druckoptionen des Angebots fuer die AB. Nach dem Versand sind sie samt aufgeloestem Layout eingefroren; das Layout
+ * entfaellt dann, weil sonst die Layout-Zuordnung der Auftragsbestaetigung nicht mehr greift.
+ */
+function inheritedPrintOptions(src: { status: string; printOptionsJson: string | null }): string | null {
+  if (!src.printOptionsJson || src.status === "DRAFT") return src.printOptionsJson;
+  const parsed = frozenPrintOptionsSchema.safeParse(JSON.parse(src.printOptionsJson));
+  if (!parsed.success) return null;
+  return JSON.stringify({ ...parsed.data, layoutId: undefined, layoutVersionId: undefined });
 }
 
 /**
@@ -260,10 +284,13 @@ async function convertQuoteToOrderConfirmation(orgId: string, fromId: string, op
       { actor, now, inheritedTaxRates: ratesOfLines(src.lines) },
     );
 
+    const printOptionsJson = inheritedPrintOptions(src);
+    if (printOptionsJson) await tx.quote.update({ where: { id: ab.id }, data: { printOptionsJson } });
+
     await linkDocuments(tx, { orgId, fromType: "QUOTE", fromId, toType: "QUOTE", toId: ab.id, relationType: "CONVERTED_TO" });
     await logActivity(tx, { orgId, entityType: "QUOTE", entityId: fromId, type: "CONVERTED", actor, at: now, data: { toOrderConfirmation: ab.id } });
 
-    return ab;
+    return { ...ab, printOptionsJson };
   }));
 }
 

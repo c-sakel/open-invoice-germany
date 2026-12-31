@@ -22,6 +22,7 @@ import {
 } from "@/domain/online-payment/settings";
 import { OnlinePaymentError } from "@/domain/online-payment/errors";
 import { onlineProviderSchema } from "@/schemas/online-payment";
+import { firstError } from "@/lib/forms/issue-text";
 
 export type OnlinePaymentActionResult = { ok: true; settings: OnlinePaymentSettingsView } | { ok: false; error: string };
 export type ConnectionTestActionResult =
@@ -32,7 +33,7 @@ const PATH = "/einstellungen/online-zahlung";
 
 function fail(e: unknown, label: string): { ok: false; error: string } {
   // Zod-Meldungen sind feste Texte (ohne Eingabewert); Domain-Fehler tragen feste deutsche Texte.
-  if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
+  if (e instanceof ZodError) return { ok: false, error: firstError(e.issues) };
   if (e instanceof OnlinePaymentError) return { ok: false, error: e.message };
   console.error(`${label}:`, describeError(e));
   return { ok: false, error: "Die Aktion konnte nicht ausgeführt werden." };

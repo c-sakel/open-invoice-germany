@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { takeOverDraftLine } from "@/components/editor/blocks/RecipientBlock";
 import {
   draftLacksDeliveryInfo,
   type DraftLine,
@@ -15,9 +16,9 @@ import {
   dueDaysFrom,
   dueDateFromDays,
   resolveDueDays,
-  localDateOnly,
   shouldSkipQuickSave,
 } from "@/lib/editor/draft";
+import { invoiceInitial } from "@/lib/editor/initial";
 import { createInvoiceSchema, updateInvoiceSchema, createDocumentSchema, createDeliveryNoteSchema, updateDeliveryNoteSchema } from "@/schemas";
 
 function invoiceDraft() {
@@ -99,7 +100,7 @@ describe("editor/draft", () => {
   });
   describe("applyProduct: Langtext und Steuersatz", () => {
     const product = { id: "p1", name: "Lizenz", description: "**Umfang**\n- Updates", unit: "C62", netPriceCents: 24000, taxRate: 19, articleNumber: "LZ-1" };
-    const apply = (s: ReturnType<typeof emptyDraft>, p: Partial<Omit<typeof product, "description">> & { description?: string | null } = {}) =>
+    const apply = (s: ReturnType<typeof emptyDraft>, p: Partial<Omit<typeof product, "description">> & { description?: string | null; taxCategory?: string } = {}) =>
       draftReducer(s, { type: "applyProduct", key: s.lines[0]!.key, product: { ...product, ...p } });
     const patch = (s: ReturnType<typeof emptyDraft>, p: object) => draftReducer(s, { type: "setLine", key: s.lines[0]!.key, patch: p });
 
@@ -119,11 +120,32 @@ describe("editor/draft", () => {
       s = apply(s, { id: "p3", name: "Kabel", description: null });
       expect(s.lines[0]!.descriptionLong).toBe("");
     });
+    it("ein Langtext nur aus Leerzeichen gilt als leer, ein Lieferschein bekommt keinen", () => {
+      expect(apply(emptyDraft("INVOICE"), { description: " \n " }).lines[0]!.descriptionLong).toBe("");
+      const typed = patch(emptyDraft("INVOICE"), { descriptionLong: "  " });
+      expect((toInvoicePayload(typed, false).lines as { descriptionLong?: string }[])[0]!.descriptionLong).toBeUndefined();
+      expect(apply(emptyDraft("DELIVERY_NOTE")).lines[0]!.descriptionLong).toBe("");
+    });
     it("behaelt einen nicht freigegebenen Satz, statt still den hoechsten zu setzen", () => {
       const eu = emptyDraft("INVOICE", { allowedTaxRates: [17, 19, 25, 27] });
       expect(eu.lines[0]!.taxRate).toBe(19);
       expect(apply(eu, { taxRate: 7 }).lines[0]!.taxRate).toBe(7);
       expect(apply(eu, { taxRate: 0 }).lines[0]!.taxRate).toBe(0);
+    });
+    it("0-%-Artikel: Kategorie des Artikels in der Regelbesteuerung, sonst die des Schemas; anderer Satz verwirft sie", () => {
+      const zero = apply(emptyDraft("INVOICE"), { taxRate: 0, taxCategory: "Z" });
+      const line = (s: ReturnType<typeof emptyDraft>) => (toInvoicePayload(s, false).lines as { taxRate: number; taxCategory: string }[])[0]!;
+      expect(line(zero)).toMatchObject({ taxRate: 0, taxCategory: "Z" });
+      expect(line({ ...zero, taxScheme: "KLEINUNTERNEHMER" })).toMatchObject({ taxRate: 0, taxCategory: "E" });
+      expect(line(patch(zero, { taxRate: 19 }))).toMatchObject({ taxRate: 19, taxCategory: "S" });
+      expect(line(apply(zero, { taxRate: 19, taxCategory: "S" }))).toMatchObject({ taxRate: 19, taxCategory: "S" });
+    });
+    it("Uebernahme vom letzten Beleg: Kategorie nur im Steuerschema der Quelle", () => {
+      const dto = { lineType: "ITEM" as const, description: "Anlage", quantityMilli: 1000, unit: "C62", unitNetPriceCents: 1000, taxRate: 0, taxCategory: "Z", discountPermille: 0, discountCents: 0 };
+      const category = (l: object, scheme: string | undefined) =>
+        (toInvoicePayload({ ...emptyDraft("INVOICE"), lines: [takeOverDraftLine({ ...dto, ...l }, scheme)] }, false).lines as { taxCategory: string }[])[0]!.taxCategory;
+      expect(category({}, "REGULAR")).toBe("Z");
+      expect(category({ taxCategory: "AE" }, "REVERSE_CHARGE")).toBe("S");
     });
     it("Angebote reichen den Artikel fuer die OSS-Kategorie weiter", () => {
       const s = { ...apply(emptyDraft("DOCUMENT")), customerId: "c1" };
@@ -444,12 +466,14 @@ describe("editor/draft", () => {
   });
 
   // S1 (Abschluss-Review Phase 13b): issueDate ist ein echter Zeitstempel (anders als
-  // deliveryDate/dueDate, die bereits UTC-Mitternacht sind) — localDateOnly liest den
-  // Kalendertag ueber die LOKALEN Date-Getter (wie die PDF-Ausgabe, Intl.DateTimeFormat
-  // ohne timeZone-Option), nicht ueber getUTC*.
-  it("localDateOnly liest den Kalendertag ueber lokale Date-Getter (S1)", () => {
-    expect(localDateOnly(new Date(2066, 8, 10, 23, 30))).toBe("2066-09-10");
-    expect(localDateOnly(new Date(2066, 0, 5, 0, 0))).toBe("2066-01-05");
+  // deliveryDate/dueDate, die bereits UTC-Mitternacht sind) — der Editor zeigt den Berliner
+  // Kalendertag wie PDF und XML, unabhaengig von der Zeitzone des Servers oder Browsers.
+  it("Rechnungsdatum im Editor ist der Berliner Kalendertag (S1)", () => {
+    const issue = (at: string) => invoiceInitial({ issueDate: new Date(at), lines: [] } as never).issueDate;
+    expect(issue("2066-09-10T21:30:00.000Z")).toBe("2066-09-10");
+    expect(issue("2066-09-10T22:30:00.000Z")).toBe("2066-09-11");
+    expect(issue("2065-12-31T23:30:00.000Z")).toBe("2066-01-01");
+    expect(issue("2066-01-05T00:00:00.000Z")).toBe("2066-01-05");
   });
   it("Waehrung: Neuanlage ohne Auswahl sendet undefined, mit Auswahl den Code", () => {
     const d = invoiceDraft();

@@ -18,7 +18,7 @@ Serverkonfiguration (Volume, Cron, Offsite-Ziel, Passphrase) liegt nicht im Repo
 
 Bei jedem Lauf der Benachrichtigungen prüft das Programm und meldet als Pflicht-Benachrichtigung (auch per Alarm-Mail, je Typ und Tag einmal):
 `SCHEDULER_STALE` (Aufgabe seit über 2 Stunden ohne erfolgreichen Lauf), `BACKUP_STALE` (letzte Sicherung älter als 36 Stunden, nur wenn
-`BACKUP_STATUS_FILE` gesetzt ist) und `DISK_LOW` (weniger als 15 % Platz auf Belegarchiv oder Anhängen). Die Statusdatei enthält zeilenweise
+`BACKUP_STATUS_FILE` gesetzt ist) und `DISK_LOW` (wenig Platz auf dem Datenträger von Belegarchiv oder Anhängen, Schwelle siehe „Speicherplatz“). Die Statusdatei enthält zeilenweise
 `OK <ISO-Zeitstempel>`; die letzte passende Zeile zählt. Frisch gestartete Installationen melden nie gelaufene Aufgaben erst 2 Stunden nach dem Start.
 Mit `SCHEDULER_ENABLED=false` (reiner Cron-Betrieb, Aufgaben laufen von außen) meldet `SCHEDULER_STALE` nur Aufgaben, die schon einmal erfolgreich liefen und seit über 2 Stunden stehen; nie gelaufene Aufgaben werden nicht gemeldet. `BACKUP_STALE` und `DISK_LOW` bleiben unverändert. Die Schwelle von 2 Stunden ist fest und gilt für alle Aufgaben; mit `SCHEDULER_INTERVAL_MINUTES` über 120 meldet der Wächter dauerhaft.
 Fällt der Prozess oder die Datenbank länger als 2 Stunden aus, werden die Meldungen je Aufgabe und Tag gebündelt in einer Alarm-Mail zusammengefasst
@@ -27,6 +27,30 @@ Fällt der Prozess oder die Datenbank länger als 2 Stunden aus, werden die Meld
 
 - `GET /api/live` (ohne Anmeldung): `200 {"status":"ok"}`, ohne Datenbankzugriff, `Cache-Control: no-store`.
   Nur für die Liveness-Prüfung: Ein Datenbankausfall soll den Prozess nicht neu starten.
+
+### Speicherplatz
+
+**Wann gewarnt wird (`DISK_LOW`):** wenn weniger als 15 % des Datenträgers frei sind, bei großen Platten erst unter 5 GB, bei kleinen
+schon unter 1 GB (unter 2 GB Gesamtgröße: unter der Hälfte). Beispiele: 8-GB-Container unter 1,2 GB, 20 GB unter 3 GB, ab rund 34 GB unter 5 GB.
+Die Meldung nennt freien und gesamten Platz und wie viel davon Belegarchiv und Anhänge belegen; liegen beide auf demselben Datenträger, kommt eine Meldung.
+Die Datenbank ist im Eigenanteil nicht enthalten. Dieselben Werte stehen jederzeit unter Einstellungen → Prüfung.
+
+**Was den Platz belegt:** Das Image wiegt rund 210 MB gepackt, entpackt ein Mehrfaches; dazu kommt das PostgreSQL-Image. Jedes Update lädt ein neues Image,
+das alte bleibt liegen, bis es entfernt wird. Für Docker auf einem kleinen Server gilt daher (auf dem Server ausführen, nicht im Container):
+
+    docker system df                       # was belegt wie viel
+    docker compose pull && docker compose up -d
+    docker image prune                     # Images ohne Namen entfernen (alte Stände desselben Tags)
+
+- Wer feste Versionen einträgt (`OIG_VERSION=1.2.0`), behält das alte Image mit Namen; dann hilft `docker image rm ghcr.io/c-sakel/open-invoice-germany:<alte Version>`.
+  `docker image prune -a` entfernt **alle** gerade nicht benutzten Images, auch die anderer Programme.
+- Nach eigenem Bauen (`--build`) den Baucache leeren: `docker builder prune`.
+- **Nie** `docker volume prune` oder `docker compose down -v`: In den Volumes liegen Datenbank, Anhänge und Belegarchiv.
+- **Protokolle:** Die mitgelieferte `docker-compose.yml` begrenzt die Containerprotokolle auf 3 × 10 MB je Dienst. Bei einer älteren Compose-Datei die Blöcke `logging`
+  übernehmen und die Container mit `docker compose up -d` neu erstellen; das alte, unbegrenzte Protokoll verschwindet dabei.
+- **Sicherungen:** `BACKUP_KEEP_LOCAL=30` hält 30 vollständige Sicherungen auf dem Server, jede enthält alle Anhänge und das Belegarchiv. Auf kleinen Datenträgern
+  deutlich senken (z. B. 3) und `BACKUP_TARGET` nutzen.
+- Anhänge und Belegarchiv werden nicht automatisch gelöscht (Aufbewahrungspflicht). Verwaiste temporäre Arbeitsordner räumt der Job `cleanup` nach 24 Stunden weg.
 
 ### Kubernetes-Probes
 

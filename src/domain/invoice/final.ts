@@ -6,13 +6,14 @@
  * ANLAGE: mindestens eine festgeschriebene, nicht stornierte Abschlagsrechnung UND keine
  * bereits bestehende, nicht stornierte Schlussrechnung auf derselben Quelle.
  */
-import { lockRow } from "@/lib/db-lock";
 import { dbInternal } from "@/lib/db";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { appendChangeLog } from "@/domain/audit";
-import { linkDocuments, listRelations } from "@/domain/relations";
+import { linkDocuments } from "@/domain/relations";
 import { createDraftInvoiceWithinTx } from "@/domain/invoice/create";
+import { assertChainNotOverbilled, lockQuoteChains } from "@/domain/invoice/chain-billing";
+import { activeQuoteInvoices, FINALIZED_INVOICE_STATUSES, invoiceLabel } from "@/domain/invoice/quote-billing";
 import { NotFoundError } from "@/domain/errors";
 import { ratesOfLines } from "@/domain/settings/tax-rates";
 import { parseOss } from "@/domain/product/oss-snapshot";
@@ -27,7 +28,6 @@ export class FinalInvoiceError extends Error {
 }
 
 const QUOTE_KINDS_ALLOWED = new Set(["ANGEBOT", "AUFTRAGSBESTAETIGUNG"]);
-const FINALIZED_STATUSES = new Set(["FINALIZED", "SENT", "PARTIALLY_PAID", "PAID"]);
 
 export interface CreateFinalInvoiceOptions {
   actor?: string;
@@ -41,33 +41,22 @@ export async function createFinalInvoice(orgId: string, rawInput: unknown, opts:
 
   return withChangeLogRetry(() => dbInternal.$transaction(async (tx) => {
     // Zeilensperre (17b) schliesst das Fenster unter Postgres (SQLite: No-op).
-    await lockRow(tx, "Quote", input.sourceId, orgId);
+    await lockQuoteChains(tx, orgId, [input.sourceId]);
     const quote = await tx.quote.findFirst({ where: { id: input.sourceId, orgId }, include: { lines: { orderBy: { position: "asc" } } } });
     if (!quote) throw new NotFoundError(`Angebot/Auftragsbestaetigung ${input.sourceId} nicht gefunden.`);
     if (!QUOTE_KINDS_ALLOWED.has(quote.kind)) {
       throw new FinalInvoiceError(`Nur ein Angebot/eine Auftragsbestaetigung kann Quelle einer Schlussrechnung sein (kind: ${quote.kind}).`);
     }
 
-    // B13 (Fix-Welle): tx statt dbInternal — die "keine zweite Schlussrechnung"-Pruefung
-    // liest damit innerhalb derselben Transaktion, in der auch geschrieben wird.
-    const relations = await listRelations(orgId, "QUOTE", input.sourceId, tx);
-    const downpaymentIds = relations
-      .filter((r) => r.fromType === "INVOICE" && r.toType === "QUOTE" && r.toId === input.sourceId && r.relationType === "DOWNPAYMENT_OF")
-      .map((r) => r.fromId);
-    const finalizedDownpayments = downpaymentIds.length
-      ? await tx.invoice.findMany({ where: { id: { in: downpaymentIds }, orgId, status: { in: [...FINALIZED_STATUSES] } }, select: { id: true } })
-      : [];
-    if (finalizedDownpayments.length === 0) {
+    // Gelesen wird ueber tx, also auf dem Stand, auf dem auch geschrieben wird.
+    const linked = await activeQuoteInvoices(tx, orgId, input.sourceId);
+    if (linked.converted.length > 0) {
+      throw new FinalInvoiceError(`${quote.number} ist bereits mit der Rechnung ${invoiceLabel(linked.converted[0])} voll berechnet — keine Schlussrechnung moeglich.`);
+    }
+    if (!linked.downpayments.some((d) => FINALIZED_INVOICE_STATUSES.includes(d.status))) {
       throw new FinalInvoiceError("Es liegt keine festgeschriebene, nicht stornierte Abschlagsrechnung fuer diese Quelle vor.");
     }
-
-    const finalIds = relations
-      .filter((r) => r.fromType === "INVOICE" && r.toType === "QUOTE" && r.toId === input.sourceId && r.relationType === "FINAL_FOR")
-      .map((r) => r.fromId);
-    const existingActiveFinal = finalIds.length
-      ? await tx.invoice.findMany({ where: { id: { in: finalIds }, orgId, status: { not: "CANCELLED" } }, select: { id: true } })
-      : [];
-    if (existingActiveFinal.length > 0) {
+    if (linked.finals.length > 0) {
       throw new FinalInvoiceError("Fuer diese Quelle besteht bereits eine nicht stornierte Schlussrechnung.");
     }
 
@@ -133,6 +122,7 @@ export async function createFinalInvoice(orgId: string, rawInput: unknown, opts:
     });
 
     await linkDocuments(tx, { orgId, fromType: "INVOICE", fromId: invoice.id, toType: "QUOTE", toId: input.sourceId, relationType: "FINAL_FOR" });
+    await assertChainNotOverbilled(tx, orgId, [input.sourceId], invoice.id, (m) => new FinalInvoiceError(m));
 
     await appendChangeLog(tx, {
       orgId,

@@ -1,5 +1,6 @@
 // ── Einstellungen (Beleg-Defaults, Druck, Briefpapier, Nummernkreise, Mahnwesen) ─
 // Task 1 (Phase 9): reiner Move aus server.ts — Verhalten unveraendert.
+import { berlinYear } from "@/lib/berlin-time";
 import { z } from "zod";
 import { MCP_ACTOR } from "../actor";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -9,7 +10,7 @@ import { loadPrintSettings, savePrintSettings, setPrintOptions } from "@/domain/
 import { loadBrandingSettings, saveBrandingSettings } from "@/domain/settings/branding";
 import { listNumberRanges, updateNumberRange } from "@/domain/numbering/ranges";
 import { loadDunningSettings, saveDunningSettings } from "@/domain/dunning/settings";
-import { listBaseRates, upsertBaseRate, deleteBaseRate, missingBaseRateHalfYear } from "@/domain/dunning/base-rate";
+import { listBaseRates, upsertBaseRate, deleteBaseRate, missingBaseRateHalfYear, publishedBaseRateHint } from "@/domain/dunning/base-rate";
 import { NotFoundError, InvalidOperationError, ValidationError } from "@/domain/errors";
 import {
   documentSettingsInputSchema,
@@ -26,7 +27,7 @@ import { ToolError, type McpToolsContext, type Result } from "./context";
 // einem eigenen Modul, damit `dunning.ts#update_dunning_stage` (dieselbe Teil-Update-
 // Problematik, siehe dort) sie ebenfalls nutzen kann — siehe partial-input.ts fuer die
 // ausfuehrliche Begruendung.
-import { partialInputShape } from "./partial-input";
+import { partialInputShape } from "@/schemas/partial-input";
 
 export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): void {
   // ── get_settings ─────────────────────────────────────────────────────────────
@@ -52,7 +53,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
           case "branding":
             return ctx.ok(JSON.stringify(await loadBrandingSettings(org.id), null, 2));
           case "numberRanges":
-            return ctx.ok(JSON.stringify(await listNumberRanges(org.id, year ?? new Date().getFullYear()), null, 2));
+            return ctx.ok(JSON.stringify(await listNumberRanges(org.id, year ?? berlinYear(new Date())), null, 2));
           case "dunning":
             return ctx.ok(JSON.stringify(await loadDunningSettings(org.id), null, 2));
         }
@@ -179,7 +180,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
     async ({ docType, ...args }): Promise<Result> => {
       try {
         const org = await ctx.requireOrg();
-        const year = new Date().getFullYear();
+        const year = berlinYear(new Date());
         const ranges = await listNumberRanges(org.id, year);
         const current = ranges.find((r) => r.docType === docType);
         if (!current) return ctx.fail(`Unbekannter Nummernkreis-Typ "${docType}".`);
@@ -296,7 +297,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
         if (missing) {
           content.push({
             type: "text",
-            text: `Warnung: Für das ${missing.label} ist kein Basiszinssatz gepflegt; bis zur Eingabe wird mit dem letzten Satz gerechnet.`,
+            text: `Warnung: Für das ${missing.label} ist kein Basiszinssatz gepflegt; bis zur Eingabe wird mit dem letzten Satz gerechnet.${publishedBaseRateHint(missing.validFrom)}`,
           });
         }
         return { content };

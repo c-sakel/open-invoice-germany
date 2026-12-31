@@ -1,4 +1,4 @@
-/** Fortsetzen eines pausierten Abos innerhalb der Transaktion des Aufrufers (Regeln nach Zahlungseingang). */
+/** Fortsetzen eines pausierten Abos innerhalb der Transaktion des Aufrufers (Regeln nach Zahlungseingang, Bediener). */
 import type { Prisma } from "@/generated/prisma/client";
 import { lockRow } from "@/lib/db-lock";
 import { logActivity } from "@/domain/activity/log";
@@ -28,6 +28,10 @@ export async function resumePausedRecurringWithinTx(
     invoiceId?: string;
     /** Bedienerpfad: SKIP mit offenem Verbrauch (BILL_FALLBACK) ablehnen statt still abzurechnen. Regel-Pfad: Fallback. */
     strict?: boolean;
+    /** Bedienerpfad: auch ein beendetes Abo reaktivieren. Der Regel-Pfad laesst beendete Abos beendet. */
+    allowEnded?: boolean;
+    /** Bedienerpfad: Enddatum nach der laufenden Aenderung (undefined = gespeichertes). */
+    endDate?: Date | null;
   },
 ): Promise<ResumeResult> {
   await lockRow(tx, "RecurringInvoice", recurringId, orgId);
@@ -40,7 +44,7 @@ export async function resumePausedRecurringWithinTx(
   });
   if (!rec) return { resumed: false, note: "Abo nicht gefunden", skippedPeriods: 0 };
   if (rec.status === "ACTIVE") return { resumed: false, note: "laeuft bereits", skippedPeriods: 0 };
-  if (rec.status !== "PAUSED") return { resumed: false, note: "beendet, nicht reaktiviert", skippedPeriods: 0 };
+  if (rec.status !== "PAUSED" && !(rec.status === "ENDED" && opts.allowEnded)) return { resumed: false, note: "beendet, nicht reaktiviert", skippedPeriods: 0 };
 
   let nextRunDate: Date | undefined;
   let skipped = 0;
@@ -56,11 +60,11 @@ export async function resumePausedRecurringWithinTx(
       interval: rec.interval as RecurInterval,
       intervalCount: rec.intervalCount,
       anchorDay: effectiveAnchorDay(rec, rec.lines.length > 0),
-      endDate: rec.endDate,
+      endDate: opts.endDate === undefined ? rec.endDate : opts.endDate,
       now: opts.now,
       oldestOpenUsagePeriodEnd: open?.periodEnd ?? null,
     });
-    if (plan.kind === "ENDS") return { resumed: false, note: plan.reason, skippedPeriods: 0, ended: true };
+    if (plan.kind === "ENDS") return { resumed: false, note: rec.status === "ENDED" ? plan.reason.replace("pausiert", "beendet") : plan.reason, skippedPeriods: 0, ended: true };
     if (plan.kind === "ADVANCE") {
       nextRunDate = plan.nextRunDate;
       skipped = plan.skipped;
@@ -73,7 +77,7 @@ export async function resumePausedRecurringWithinTx(
     note = "fortgesetzt, Rueckstand wird abgerechnet";
   }
   const res = await tx.recurringInvoice.updateMany({
-    where: { id: rec.id, orgId, status: "PAUSED" },
+    where: { id: rec.id, orgId, status: rec.status },
     data: { status: "ACTIVE", ...(nextRunDate ? { nextRunDate } : {}) },
   });
   if (res.count === 0) return { resumed: false, note: "laeuft bereits", skippedPeriods: 0 };

@@ -1,15 +1,18 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
+import { ListSearch } from "@/components/list/ListSearch";
+import { Pagination } from "@/components/list/Pagination";
+import { listHref } from "@/lib/list-query";
+import { searchParam } from "@/schemas/list-search";
 import { getActiveOrg } from "@/lib/org";
 import { dbInternal } from "@/lib/db";
-import { listInboundAttachments, type InboundAttachmentRow } from "@/domain/mailbox/list";
+import { INBOUND_PAGE_SIZE, listInboundPage, type InboundAttachmentRow } from "@/domain/mailbox/list";
 import { DISCARD_RESTORE_DAYS } from "@/domain/mailbox/limits";
 import { InboundMailList, type InboundRowView } from "@/components/mailbox/InboundMailList";
 import { INBOX_TABS, INBOX_TAB_LABELS, STAGING_NOTICE, parseInboxTab, tabStatuses } from "@/components/mailbox/mailbox-ui";
 
 export const dynamic = "force-dynamic";
 
-const PAGE_SIZE = 50;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function toView(r: InboundAttachmentRow): InboundRowView {
@@ -34,21 +37,19 @@ function toView(r: InboundAttachmentRow): InboundRowView {
   };
 }
 
-export default async function PostfachSichtungPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const { tab: rawTab } = await searchParams;
+export default async function PostfachSichtungPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; offset?: string }> }) {
+  const { tab: rawTab, q: rawQ, offset: rawOffset } = await searchParams;
+  const q = searchParam(rawQ);
+  const offset = Math.max(0, Math.floor(Number(rawOffset ?? "0")) || 0);
   const tab = parseInboxTab(rawTab);
   const org = await getActiveOrg();
-  const [groups, lists, settings] = await Promise.all([
+  const [groups, page, settings] = await Promise.all([
     dbInternal.inboundMailAttachment.groupBy({ by: ["status"], where: { orgId: org.id }, _count: { _all: true } }),
-    Promise.all(tabStatuses(tab).map((status) => listInboundAttachments(org.id, { status, limit: PAGE_SIZE }))),
+    listInboundPage(org.id, tabStatuses(tab), { q, offset }),
     dbInternal.inboundMailboxSettings.findUnique({ where: { orgId: org.id }, select: { enabled: true } }),
   ]);
   const count = (statuses: string[]): number => groups.filter((g) => statuses.includes(g.status)).reduce((s, g) => s + g._count._all, 0);
-  const rows = lists
-    .flatMap((l) => l.items)
-    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-    .slice(0, PAGE_SIZE)
-    .map(toView);
+  const keepTab = tab === "INBOX" ? undefined : tab;
 
   return (
     <div className="space-y-6">
@@ -71,7 +72,7 @@ export default async function PostfachSichtungPage({ searchParams }: { searchPar
         {INBOX_TABS.map((t) => (
           <Link
             key={t}
-            href={t === "INBOX" ? "/eingang/postfach" : `/eingang/postfach?tab=${t}`}
+            href={listHref("/eingang/postfach", { tab: t === "INBOX" ? undefined : t, q })}
             aria-current={t === tab ? "page" : undefined}
             className={`rounded-md border px-3 py-1 ${t === tab ? "border-pen bg-pen/10 font-medium text-ink" : "border-rule text-ink-soft hover:bg-paper"}`}
           >
@@ -79,7 +80,9 @@ export default async function PostfachSichtungPage({ searchParams }: { searchPar
           </Link>
         ))}
       </nav>
-      <InboundMailList rows={rows} tab={tab} />
+      <ListSearch basePath="/eingang/postfach" q={q} placeholder="Suche nach Dateiname, Betreff, Absender-Domain…" keep={{ tab: keepTab }} />
+      <InboundMailList key={`${tab}:${q}:${offset}`} rows={page.rows.map(toView)} tab={tab} />
+      <Pagination basePath="/eingang/postfach" searchParams={{ tab: keepTab, q }} total={page.total} limit={INBOUND_PAGE_SIZE} offset={offset} />
     </div>
   );
 }

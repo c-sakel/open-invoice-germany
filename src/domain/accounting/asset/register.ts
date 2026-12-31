@@ -7,7 +7,7 @@
  *   Jahres (gebucht, daneben die geplante), Abgang (Restbuchwert) und Buchwert am Ende. Stornierte Güter zählen in keinem Jahr
  *   (Storno = Korrektur, das Gut hat so nie bestanden), abgegangene nach dem Abgangsjahr nicht mehr. Sammelposten: der Abgang mindert den Pool nicht
  *   (§ 6 Abs. 2a S. 3 EStG), das Gut bleibt fünf Jahre im Verzeichnis.
- * - AVEÜR (Formularjahr, Standard = Berichtsjahr; fehlt die Tabelle -> `formYearMissing`, keine Zeilen): Gruppenzeilen aus den
+ * - AVEÜR (Formularjahr, Standard = Berichtsjahr, vor Veröffentlichung des Vordrucks die letzte bekannte Fassung mit `formNote`; fehlt die Tabelle -> `formYearMissing`, keine Zeilen): Gruppenzeilen aus den
  *   linear abgeschriebenen Gütern einschließlich Altbestand (ohne GWG, ohne Sammelposten; Sonderabschreibung § 7g immer 0),
  *   Sammelpostenzeilen nach Alter des Postens (Bildung im Berichtsjahr = Zeilen „aus <Formularjahr>“, ein Jahr älter = Zeilen
  *   „aus <Formularjahr − 1>“ usw.), Summenzeilen.
@@ -20,9 +20,10 @@ import { berlinDateKey, berlinYear, berlinYearStart } from "@/lib/berlin-time";
 import { GWG_REGISTER_MIN_CENTS, POOL_YEARS } from "@/domain/accounting/constants";
 import { type AssetGroup, type AssetMethod, type AssetSource, type DisposalKind } from "@/schemas/accounting-report";
 import type { AveuerLineKind } from "../report/forms/types";
-import { formSet } from "../report/forms";
+import { defaultEuerFormYear, euerFormPendingText, euerForms } from "../report/forms";
 import { AccountingError } from "../errors";
 import { assetBasis, plannedYears } from "../posting/asset";
+import { costChangesByLine, reducedCents, withCostChanges } from "./cost-changes";
 import { aveurGroupTotals, type AssetEventFact, type AveurRow, type AveurTotals } from "./schedule";
 import { ASSET_SELECT, EVENT_SELECT, activeEvents, asGroup, assertAccountingEnabledWithinTx, asMethod, asSource, eventFact, planFacts, type AssetRow, type EventRow } from "./read";
 
@@ -38,7 +39,7 @@ export interface RegisterRow {
   method: AssetMethod;
   source: AssetSource;
   acquisitionDate: string;
-  /** Anschaffungskosten (Altbestand: die echten, nicht der Restbuchwert). */
+  /** Anschaffungskosten nach Skonto bis Jahresende (Altbestand: die echten, nicht der Restbuchwert). */
   costCents: number;
   /** Altbestand: Übernahmetag und Restbuchwert zum Übernahmetag; sonst null. */
   openingDate: string | null;
@@ -46,6 +47,7 @@ export interface RegisterRow {
   accountNumber: number;
   poolYear: number | null;
   bookValueStartCents: number;
+  /** Zugang; nach dem Anschaffungsjahr gebuchtes Skonto steht hier negativ. */
   additionsCents: number;
   /** Gebuchte AfA des Jahres. */
   depreciationCents: number;
@@ -98,6 +100,8 @@ export interface AssetRegister {
   year: number;
   formYear: number;
   formYearMissing: boolean;
+  /** Hinweis, wenn der Vordruck des Berichtsjahres noch nicht veröffentlicht ist (Zeilen der letzten Fassung), sonst null. */
+  formNote: string | null;
   assets: RegisterRow[];
   groups: AveurTotals;
   pools: PoolSummary[];
@@ -140,9 +144,12 @@ export function registerRow(a: AssetRow, events: readonly EventRow[], year: numb
   const depreciation = active.filter((e) => e.kind === "DEPRECIATION");
   const afaBefore = depreciation.filter((e) => eventYear(e) < year).reduce((s, e) => s + e.amountCents, 0);
   const afaYear = depreciation.filter((e) => eventYear(e) === year).reduce((s, e) => s + e.amountCents, 0);
-  const begin = startYear < year || (opening && startYear === year) ? basis.basisCents - afaBefore : 0;
-  const additions = !opening && startYear === year ? basis.basisCents : 0;
-  const disposalCents = method !== "POOL" && disposalYear === year ? basis.basisCents - afaBefore - afaYear : 0;
+  // Skonto mindert die Anschaffungskosten im Jahr seiner Buchung: im Anschaffungsjahr der Zugang, später ein negativer Zugang.
+  const reducedBefore = reducedCents(a.costChanges.filter((c) => c.year < year));
+  const reduced = reducedCents(a.costChanges.filter((c) => c.year <= year));
+  const begin = startYear < year || (opening && startYear === year) ? basis.basisCents - reducedBefore - afaBefore : 0;
+  const additions = !opening && startYear === year ? basis.basisCents - reduced : reducedBefore - reduced;
+  const disposalCents = method !== "POOL" && disposalYear === year ? basis.basisCents - reduced - afaBefore - afaYear : 0;
   const disposalEvent = disposal ? events.find((e) => e.id === disposal.id) : undefined;
   return {
     id: a.id,
@@ -153,7 +160,7 @@ export function registerRow(a: AssetRow, events: readonly EventRow[], year: numb
     method,
     source: asSource(a.source),
     acquisitionDate: berlinDateKey(a.acquisitionDate),
-    costCents: a.costCents,
+    costCents: a.costCents - reduced,
     openingDate: a.openingEntry === null ? null : berlinDateKey(a.openingEntry.bookingDate),
     openingBookValueCents: a.openingBookValueCents,
     accountNumber: a.ledgerAccount.number,
@@ -161,7 +168,7 @@ export function registerRow(a: AssetRow, events: readonly EventRow[], year: numb
     bookValueStartCents: begin,
     additionsCents: additions,
     depreciationCents: afaYear,
-    plannedDepreciationCents: plannedYears(planFacts(a)).find((y) => y.year === year)?.amountCents ?? 0,
+    plannedDepreciationCents: plannedYears(planFacts(a, events)).find((y) => y.year === year)?.amountCents ?? 0,
     disposalCents,
     bookValueEndCents: begin + additions - afaYear - disposalCents,
     disposal: disposalEvent ? { date: berlinDateKey(disposalEvent.eventDate), kind: disposalEvent.disposalKind === "SALE" || disposalEvent.disposalKind === "SCRAP" ? disposalEvent.disposalKind : null } : null,
@@ -250,7 +257,7 @@ function poolValue(kind: AveuerLineKind, s: PoolSummary | undefined): number | n
 
 /** Werte der AVEÜR-Zeilen eines Formularjahres (rein). */
 export function aveuerValues(formYear: number, year: number, rows: readonly RegisterRow[], groups: AveurTotals): AveuerValueLine[] | null {
-  const form = formSet(formYear);
+  const form = euerForms(formYear);
   if (form === null) return null;
   const cost: Record<AssetGroup, number> = { INTANGIBLE: 0, VEHICLE: 0, OFFICE: 0, OTHER: 0 };
   for (const r of rows) if (r.method === "LINEAR" && r.hint === null) cost[r.group] += r.costCents;
@@ -283,13 +290,13 @@ export interface RegisterOptions {
 
 export async function assetRegister(orgId: string, year: number, options: RegisterOptions = {}): Promise<AssetRegister> {
   const y = checkedYear(year, "year");
-  const formYear = checkedYear(options.formYear ?? y, "formYear");
+  const formYear = checkedYear(options.formYear ?? defaultEuerFormYear(y), "formYear");
   const from = berlinYearStart(y);
   const to = berlinYearStart(y + 1);
 
   return dbInternal.$transaction(async (tx) => {
     await assertAccountingEnabledWithinTx(tx, orgId);
-    const assets = await tx.fixedAsset.findMany({ where: { orgId, acquisitionDate: { lt: to } }, orderBy: { number: "asc" }, select: ASSET_SELECT });
+    const assets = await withCostChanges(tx, orgId, await tx.fixedAsset.findMany({ where: { orgId, acquisitionDate: { lt: to } }, orderBy: { number: "asc" }, select: ASSET_SELECT }));
     // Ereignisse je Block (Bind-Grenze); die Reihenfolge je Gut bleibt, weil jedes Gut in genau einem Block liegt.
     const byAsset = new Map<string, EventRow[]>();
     for (const block of chunkIds(assets.map((a) => a.id))) {
@@ -310,7 +317,7 @@ export async function assetRegister(orgId: string, year: number, options: Regist
       .filter((a) => a.method === "LINEAR" && !(a.source === "OPENING" && a.openingEntry === null))
       .map((a) => {
         const { basisCents, startDate } = assetBasis(planFacts(a));
-        return { basisCents, acquisitionDate: startDate, takeover: a.source === "OPENING", group: asGroup(a.group), events: (byAsset.get(a.id) ?? []).map(eventFact) };
+        return { basisCents, acquisitionDate: startDate, takeover: a.source === "OPENING", costChanges: a.costChanges, group: asGroup(a.group), events: (byAsset.get(a.id) ?? []).map(eventFact) };
       });
     const groups = aveurGroupTotals(linear, y);
     const aveuer = aveuerValues(formYear, y, rows, groups);
@@ -329,11 +336,14 @@ export async function assetRegister(orgId: string, year: number, options: Regist
       orderBy: [{ entry: { bookingDate: "asc" } }, { entryId: "asc" }, { lineNo: "asc" }],
       select: { id: true, entryId: true, accountNumber: true, amountCents: true, text: true, entry: { select: { bookingDate: true, text: true } } },
     });
+    const changes = await costChangesByLine(tx, orgId, lines.map((l) => l.id));
     for (const l of lines) {
-      gwg.push({ source: "JOURNAL", date: berlinDateKey(l.entry.bookingDate), costCents: l.amountCents, accountNumber: l.accountNumber, assetId: null, assetNumber: null, name: null, journalEntryId: l.entryId, lineId: l.id, text: l.text ?? l.entry.text });
+      const costCents = l.amountCents - reducedCents(changes.get(l.id) ?? []);
+      if (costCents <= GWG_REGISTER_MIN_CENTS) continue;
+      gwg.push({ source: "JOURNAL", date: berlinDateKey(l.entry.bookingDate), costCents, accountNumber: l.accountNumber, assetId: null, assetNumber: null, name: null, journalEntryId: l.entryId, lineId: l.id, text: l.text ?? l.entry.text });
     }
     gwg.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.assetNumber ?? 0) - (b.assetNumber ?? 0)));
 
-    return { year: y, formYear, formYearMissing: aveuer === null, assets: rows, groups, pools: poolSummaries(rows), aveuer, gwg };
+    return { year: y, formYear, formYearMissing: aveuer === null, formNote: euerFormPendingText(y, formYear), assets: rows, groups, pools: poolSummaries(rows), aveuer, gwg };
   });
 }

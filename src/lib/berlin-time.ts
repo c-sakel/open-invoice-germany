@@ -4,11 +4,9 @@
  * und des Skonto-Fristendes sowie Belegdatum -> Berliner Kalendertag (Skonto-Fristdatum,
  * XML-Daten, Nachziehen beim Festschreiben).
  *
- * Abgrenzung zu src/lib/date-only.ts: reine Kalenderdaten (Faelligkeit, Gueltigkeit,
- * Mahnwesen) werden weiter als UTC-Mitternacht gespeichert und tagesgenau im UTC-Kalendertag
- * verglichen. Hier geht es nur um Zeitpunkte (Zahlungseingang, Belegzeitpunkt), die einem
- * Berliner Kalendertag zugeordnet werden. UTC-Mitternachtswerte (date-only) liegen immer im
- * selben Berliner Kalendertag (01:00/02:00 Uhr Ortszeit).
+ * Reine Kalenderdaten (Faelligkeit, Gueltigkeit, Mahnwesen) werden als UTC-Mitternacht gespeichert. Sie liegen immer im
+ * selben Berliner Kalendertag (01:00/02:00 Uhr Ortszeit), deshalb gilt der Berliner Tag fuer sie und fuer Zeitpunkte
+ * (Zahlungseingang, Belegzeitpunkt) gleichermassen; Tagesvergleiche siehe src/lib/date-only.ts.
  */
 export const BERLIN_TZ = "Europe/Berlin";
 
@@ -82,6 +80,15 @@ export function berlinYearStart(year: number): Date {
   return berlinMidnight(year, 1, 1);
 }
 
+/**
+ * 00:00 Uhr des laufenden Berliner Tages (optional um ganze Tage verschoben). Ein reines Datum `d` (UTC-Mitternacht) liegt genau
+ * dann davor, wenn sein Tag vorbei ist.
+ */
+export function berlinDayStart(now: Date, offsetDays = 0): Date {
+  const { year, month, day } = berlinParts(now);
+  return berlinMidnight(year, month, day + offsetDays);
+}
+
 /** Letzte Millisekunde des Berliner Tages; Kalendertag = UTC-Datum von `calendarDate` (date-only-Konvention). */
 export function berlinDayEnd(calendarDate: Date): Date {
   const next = berlinMidnight(calendarDate.getUTCFullYear(), calendarDate.getUTCMonth() + 1, calendarDate.getUTCDate() + 1);
@@ -98,6 +105,11 @@ export function berlinDateKey(d: Date): string {
 export function berlinCalendarDay(d: Date): Date {
   const { year, month, day } = berlinParts(d);
   return new Date(Date.UTC(year, month - 1, day));
+}
+
+/** Berliner Kalendertag von `d` plus `days` Tage als UTC-Mitternacht (Faelligkeit, Gueltigkeit; unabhaengig von Uhrzeit und Zeitumstellung). */
+export function berlinDayPlus(d: Date, days: number): Date {
+  return new Date(berlinCalendarDay(d).getTime() + days * 86_400_000);
 }
 
 /**

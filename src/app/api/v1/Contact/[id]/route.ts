@@ -4,6 +4,7 @@ import { apiData } from "@/api/response";
 import { apiDataResponseSchema, type RouteSpec } from "@/api/spec";
 import { serializeContact } from "@/api/serializers/contact";
 import { customerFieldsSchema } from "@/schemas";
+import { partialInputShape } from "@/schemas/partial-input";
 import { dbInternal } from "@/lib/db";
 import { CustomerValidationError } from "@/domain/customer/save";
 import { updateCustomerWithDatev } from "@/domain/customer/update-with-datev";
@@ -43,7 +44,7 @@ export const spec = {
     method: "PATCH",
     summary: "Kunden aktualisieren (Stammdaten)",
     scope: "write",
-    request: { body: customerFieldsSchema.partial().extend({ datevAccount: datevAccountInputSchema.optional().describe("DATEV-Debitorennummer (Bereich je Kontenlaenge, eindeutig); nach dem ersten Export gesperrt (409).") }) },
+    request: { body: z.object(partialInputShape(customerFieldsSchema)).extend({ datevAccount: datevAccountInputSchema.optional().describe("DATEV-Debitorennummer (Bereich je Kontenlaenge, eindeutig); nach dem ersten Export gesperrt (409).") }) },
     response: apiDataResponseSchema(z.unknown()),
     errors: [400, 401, 403, 404, 409, 422, 429],
   },

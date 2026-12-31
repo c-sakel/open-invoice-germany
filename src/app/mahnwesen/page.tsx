@@ -5,6 +5,9 @@ import { loadDunningOverview } from "@/domain/dunning/overview";
 import { loadDunningSettings } from "@/domain/dunning/settings";
 import { listPaymentMethods } from "@/domain/payment-method/manage";
 import { OverviewWidgets } from "@/components/dunning/OverviewWidgets";
+import { ListSearch } from "@/components/list/ListSearch";
+import { listHref } from "@/lib/list-query";
+import { searchParam } from "@/schemas/list-search";
 import { Pagination } from "@/components/list/Pagination";
 import { dunningPageSchema } from "@/schemas/dunning-page";
 import { OverdueTable } from "@/components/dunning/OverdueTable";
@@ -16,15 +19,17 @@ export const dynamic = "force-dynamic";
 
 // Task 4 (Facts): Seite rendert serverseitig, kein Client-Fetch fuer die Erstansicht —
 // Filter kommen als GET-Query und lesen sich damit auch als Deep-Link/Lesezeichen.
-export default async function MahnwesenPage({ searchParams }: { searchParams: Promise<{ state?: string; customerId?: string; offset?: string }> }) {
-  const { state, customerId, offset: rawOffset } = await searchParams;
+export default async function MahnwesenPage({ searchParams }: { searchParams: Promise<{ q?: string; state?: string; customerId?: string; offset?: string }> }) {
+  const { q: rawQ, state, customerId, offset: rawOffset } = await searchParams;
+  const q = searchParam(rawQ);
   const parsedOffset = dunningPageSchema.safeParse({ offset: rawOffset });
   const offset = parsedOffset.success ? parsedOffset.data.offset : 0;
   const org = await getActiveOrg();
 
-  const filter: { state?: "ACTIVE" | "PAUSED" | "STOPPED"; customerId?: string; offset?: number } = { offset };
+  const filter: { state?: "ACTIVE" | "PAUSED" | "STOPPED"; customerId?: string; offset?: number; q?: string } = { offset, ...(q ? { q } : {}) };
   if (state === "ACTIVE" || state === "PAUSED" || state === "STOPPED") filter.state = state;
   if (customerId) filter.customerId = customerId;
+  const keep = { q, state: filter.state, customerId: filter.customerId };
 
   const [overview, settings, paymentMethodsRaw, postalSettings] = await Promise.all([
     loadDunningOverview(org.id, new Date(), filter),
@@ -60,25 +65,27 @@ export default async function MahnwesenPage({ searchParams }: { searchParams: Pr
 
       <OverviewWidgets widgets={overview.widgets} />
 
-      <nav className="flex flex-wrap gap-2 text-sm">
+      <ListSearch basePath="/mahnwesen" q={q} placeholder="Suche nach Rechnungsnummer, Kunde…" keep={{ state: filter.state, customerId: filter.customerId }} />
+
+      <nav aria-label="Mahnstatus" className="flex flex-wrap gap-2 text-sm">
         {(["ACTIVE", "PAUSED", "STOPPED"] as const).map((s) => (
           <a
             key={s}
-            href={`/mahnwesen?state=${s}`}
+            href={listHref("/mahnwesen", { ...keep, state: s })}
             className={`rounded-md border px-2.5 py-1 ${filter.state === s ? "border-pen/30 bg-pen-wash text-pen" : "border-rule-strong bg-sheet text-ink-soft hover:bg-paper"}`}
           >
             {s === "ACTIVE" ? "Aktiv" : s === "PAUSED" ? "Pausiert" : "Beendet"}
           </a>
         ))}
         {filter.state && (
-          <a href="/mahnwesen" className="rounded-md border border-rule-strong bg-sheet px-2.5 py-1 text-ink-muted hover:bg-paper">
+          <a href={listHref("/mahnwesen", { ...keep, state: undefined })} className="rounded-md border border-rule-strong bg-sheet px-2.5 py-1 text-ink-muted hover:bg-paper">
             Filter zurücksetzen
           </a>
         )}
       </nav>
 
-      <OverdueTable rows={rows} paymentMethods={paymentMethods} />
-      <Pagination basePath="/mahnwesen" searchParams={{ state: filter.state, customerId: filter.customerId }} total={overview.total} limit={overview.limit} offset={overview.offset} />
+      <OverdueTable rows={rows} paymentMethods={paymentMethods} emptyText={q || filter.state ? "Keine überfälligen Rechnungen zu dieser Suche oder diesem Filter." : undefined} />
+      <Pagination basePath="/mahnwesen" searchParams={keep} total={overview.total} limit={overview.limit} offset={overview.offset} />
 
       {postalSettings.enabled && (
         <section id="post" className="scroll-mt-16 space-y-3">

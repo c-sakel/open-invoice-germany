@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getActiveOrg } from "@/lib/org";
 import { buttonClass } from "@/components/ui/Button";
 import { getFiscalYearVat } from "@/domain/accounting/fiscal-year";
-import { formSet, FORM_YEARS } from "@/domain/accounting/report/forms";
+import { ustvaForms, USTVA_FORM_YEARS } from "@/domain/accounting/report/forms";
 import { getVatReturn, type VatReturnReport } from "@/domain/accounting/report/vat/report";
 import { getSpecialPrepayment, type SpecialPrepaymentView } from "@/domain/accounting/report/vat/prepayment";
 import { DeviationTable } from "@/components/accounting/report/DeviationTable";
@@ -24,7 +24,7 @@ export default async function VatReturnPage({ searchParams }: { searchParams: Pr
   const org = await getActiveOrg();
   const sp = await searchParams;
   const ctx = await loadReportContext(org.id, sp);
-  const formYears = [...new Set([...FORM_YEARS, ctx.formYear ?? ctx.year])].sort((a, b) => a - b);
+  const formYears = [...new Set([...USTVA_FORM_YEARS, ctx.formYear ?? ctx.year])].sort((a, b) => a - b);
 
   let vatPeriod: "MONTH" | "QUARTER" | "NONE" | null = null;
   let error: string | null = null;
@@ -57,7 +57,7 @@ export default async function VatReturnPage({ searchParams }: { searchParams: Pr
     }
   }
 
-  const markFormYear = report !== null && formSet(report.formYear) !== null ? report.formYear : null;
+  const markFormYear = report !== null && ustvaForms(report.formYear) !== null ? report.formYear : null;
   const panel = report !== null && period !== null ? await loadSnapshotPanelData(org.id, "USTVA", ctx.year, period, markFormYear, ctx.now) : null;
   const svzPanel = prepayment !== null ? await loadSnapshotPanelData(org.id, "SVZ", ctx.year, "SVZ", null, ctx.now) : null;
 

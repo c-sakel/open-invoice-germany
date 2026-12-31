@@ -119,6 +119,7 @@ model Organization {
   bankStatementBalances   BankStatementBalance[]
   bankAssignments         BankAssignment[]
   bankRules               BankRule[]
+  incomingSupplierRules   IncomingSupplierRule[]
   bankRuleHits            BankRuleHit[]
   cashBooks               CashBook[]
   cashEntries             CashEntry[]
@@ -196,8 +197,10 @@ model Customer {
   sepaDebitIban           String? // belastetes Konto (BT-91), personenbezogen
   sepaDebitAccountName    String? // Kontoinhaber, nur PDF
   datevAccount            Int? // Debitorennummer; nach dem ersten Export unveraenderlich (Domain)
+  datevCreditorAccount    Int? // Kreditorennummer; nach der ersten Uebergabe unveraenderlich (Domain)
 
   @@unique([orgId, datevAccount])
+  @@unique([orgId, datevCreditorAccount])
   @@index([orgId])
   @@index([orgId, updatedAt]) // Phase 18d: Abgleich updatedSince
   @@index([orgId, customerNumber])
@@ -227,22 +230,22 @@ model CustomFieldDefinition {
 
 /// Produkt/Leistung im Katalog (kein Beleg, frei editierbar).
 model Product {
-  id            String       @id @default(cuid())
-  orgId         String
-  org           Organization @relation(fields: [orgId], references: [id])
-  name          String
-  description   String?
-  articleNumber String? // frei vergebene Artikelnummer, Snapshot in Positionen (Phase 4b)
-  unit          String       @default("C62") // UN/ECE Rec 20: C62=Stück, HUR=Stunde, KGM=kg, MTR=m …
-  netPriceCents Int // Preis je Einheit in Cent: netto, bei priceIncludesTax der Endpreis
-  priceIncludesTax Boolean   @default(false) // Endpreis (Kleinunternehmer § 19 bzw. Brutto-Pflege)
-  taxRate       Float        @default(19) // Prozent, hoechstens 2 Nachkommastellen (19 | 7 | 25.5)
-  taxCategory   String       @default("S") // UNTDID 5305: S | AE | K | G | E | Z
-  differential  Boolean      @default(false) // §25a Differenzbesteuerung
-  ossCategory   String       @default("NONE") // Phase 16e, § 3c Abs. 4 UStG: NONE | GOODS_DISTANCE | ELECTRONIC_SERVICE
-  isArchived    Boolean      @default(false)
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
+  id               String       @id @default(cuid())
+  orgId            String
+  org              Organization @relation(fields: [orgId], references: [id])
+  name             String
+  description      String?
+  articleNumber    String? // frei vergebene Artikelnummer, Snapshot in Positionen (Phase 4b)
+  unit             String       @default("C62") // UN/ECE Rec 20: C62=Stück, HUR=Stunde, KGM=kg, MTR=m …
+  netPriceCents    Int // Preis je Einheit in Cent: netto, bei priceIncludesTax der Endpreis
+  priceIncludesTax Boolean      @default(false) // Endpreis (Kleinunternehmer § 19 bzw. Brutto-Pflege)
+  taxRate          Float        @default(19) // Prozent, hoechstens 2 Nachkommastellen (19 | 7 | 25.5)
+  taxCategory      String       @default("S") // UNTDID 5305: S | AE | K | G | E | Z
+  differential     Boolean      @default(false) // §25a Differenzbesteuerung
+  ossCategory      String       @default("NONE") // Phase 16e, § 3c Abs. 4 UStG: NONE | GOODS_DISTANCE | ELECTRONIC_SERVICE
+  isArchived       Boolean      @default(false)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
 
   @@index([orgId])
   @@index([orgId, updatedAt]) // Phase 18d: Abgleich updatedSince
@@ -2154,6 +2157,7 @@ model DatevExport {
   id           String              @id @default(cuid())
   orgId        String
   org          Organization        @relation(fields: [orgId], references: [id])
+  source       String              @default("DOCUMENT") // DOCUMENT (Ausgangsbelege) | JOURNAL (Stapel aus dem Journal)
   mode         String // PERIOD | SUPPLEMENT
   fromMonth    String
   toMonth      String
@@ -2530,22 +2534,23 @@ model BankFetchRun {
 
 /// Buchhaltung: Einstellungen je Firma (Standard AUS). Kontenrahmen und Beginn sind nach der ersten Buchung gesperrt (Guard).
 model AccountingSettings {
-  id                 String       @id @default(cuid())
-  orgId              String       @unique
-  org                Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  enabled            Boolean      @default(false)
-  chart              String? // SKR03 | SKR04
-  bookkeepingStart   DateTime? // Berliner Mitternacht des Starttags
-  vatPeriod          String       @default("QUARTER") // MONTH | QUARTER | NONE
-  permanentExtension Boolean      @default(false)
-  creditorMode       String       @default("COLLECTIVE") // COLLECTIVE | PERSONAL
-  zmPeriod           String? // MONTH | QUARTER (Zusammenfassende Meldung; Pflicht vor dem ersten Bericht)
-  setupCompletedAt   DateTime?
-  setupBy            String?
-  enabledAt          DateTime?
-  enabledBy          String?
-  createdAt          DateTime     @default(now())
-  updatedAt          DateTime     @updatedAt
+  id                        String       @id @default(cuid())
+  orgId                     String       @unique
+  org                       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  enabled                   Boolean      @default(false)
+  chart                     String? // SKR03 | SKR04
+  bookkeepingStart          DateTime? // Berliner Mitternacht des Starttags
+  vatPeriod                 String       @default("QUARTER") // MONTH | QUARTER | NONE
+  permanentExtension        Boolean      @default(false)
+  creditorMode              String       @default("COLLECTIVE") // COLLECTIVE | PERSONAL
+  collectiveCreditorAccount Int? // Sammelkreditor im DATEV-Stapel (auch fuer Belege ohne zugeordneten Lieferanten)
+  zmPeriod                  String? // MONTH | QUARTER (Zusammenfassende Meldung; Pflicht vor dem ersten Bericht)
+  setupCompletedAt          DateTime?
+  setupBy                   String?
+  enabledAt                 DateTime?
+  enabledBy                 String?
+  createdAt                 DateTime     @default(now())
+  updatedAt                 DateTime     @updatedAt
 }
 
 /// Geschaeftsjahr je Firma: Versteuerungsart als Snapshot, Vollstaendigkeit COMPLETE | PARTIAL (kein Status FINAL).
@@ -2716,6 +2721,7 @@ model JournalExportItem {
   journalEntryId String
   journalEntry   JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
   kind           String // LEGACY | JOURNAL
+  handoverKey    String?      @unique // nur JOURNAL: Id der Buchung (jede Buchung hoechstens einmal im Stapel)
   datevExportId  String?
   datevExport    DatevExport? @relation(fields: [datevExportId], references: [id], onDelete: Restrict)
   createdAt      DateTime     @default(now())
@@ -2809,6 +2815,25 @@ model BankStatementBalance {
 
   @@index([orgId, accountIban, balanceDate])
   @@index([importId])
+}
+
+// Lernende Buchungsvorschlaege: feste Vorgabe ("immer so") und Stichtag ("vergessen") je Lieferant. Nur Vorschlag, nie Buchung.
+model IncomingSupplierRule {
+  id           String       @id @default(cuid())
+  orgId        String
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  kind         String // CONTACT | VAT | IBAN | NAME (Merkmal, an dem der Lieferant erkannt wird)
+  key          String // Kontakt-Id, USt-IdNr. normalisiert, HMAC der IBAN oder Name normalisiert
+  label        String // Anzeigename
+  categoryKey  String? // feste Vorgabe; null = nur Stichtag
+  taxCode      String? // null = Steuerschluessel aus dem Beleg
+  forgetBefore DateTime? // Buchungen bis zu diesem Zeitpunkt zaehlen nicht mehr fuer Vorschlaege
+  createdBy    String
+  updatedBy    String
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@unique([orgId, kind, key])
 }
 
 /// Bank 2.0: Zuordnung eines Bankumsatzes (append-only; Rueckgaengig als UNDO-Zeile).

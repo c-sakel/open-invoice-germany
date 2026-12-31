@@ -1,6 +1,6 @@
 /**
  * Kontoauszug-Import (CAMT.052/.053/.054) mit Vorschau. Schutz vor Doppelimport ueber den Datei-Hash
- * (je Organisation) und je Umsatz ueber den Fingerabdruck. Es wird nichts gebucht; Umsaetze landen
+ * (je Organisation) und je Umsatz ueber Fingerabdruck und Gegenpartei (`import-match.ts`). Es wird nichts gebucht; Umsaetze landen
  * als OPEN (bzw. RETURN bei Rueckgaben) in der Warteschlange.
  *
  * Nur bei eingeschalteter Buchhaltung (`AccountingSettings.enabled`, gelesen im Import) werden zusaetzlich Belastungen,
@@ -17,7 +17,9 @@ import { logActivity } from "@/domain/activity/log";
 import { sanitizeFileName } from "@/domain/import/types";
 import { decodeCamtBytes } from "./camt-xml";
 import { parseCamt, type ParsedCamt, type ParsedTransaction } from "./camt-parse";
-import { transactionFingerprints } from "./fingerprint";
+import { fingerprintOf } from "./fingerprint";
+import type { DoubtfulTransaction } from "./doubtful";
+import { baseCounts, selectNewTransactions, type DoubtfulTx, type PlannedTx, type StoredByBase, type StoredTx } from "./import-match";
 import { CamtFormatError, MAX_CAMT_TOTAL_BYTES, MAX_STORED_TX } from "./errors";
 import { archiveStatementFile, type ArchivedStatement } from "./statement-archive";
 import { berlinYear } from "@/lib/berlin-time";
@@ -62,7 +64,10 @@ export function supplementFileSha256(sourceSha256: string, n: number): string {
   return createHash("sha256").update(`supplement\n${sourceSha256}\n${n}`).digest("hex");
 }
 
-export type BankImportWarning = "UNKNOWN_ACCOUNT" | "MULTIPLE_ACCOUNTS" | "NOTHING_NEW" | "NON_EUR" | "RETURNS" | "BALANCE_OUT_OF_RANGE";
+export type BankImportWarning = "UNKNOWN_ACCOUNT" | "MULTIPLE_ACCOUNTS" | "NOTHING_NEW" | "NON_EUR" | "RETURNS" | "BALANCE_OUT_OF_RANGE" | "BATCH_MERGED" | "DOUBTFUL_SKIPPED" | "DOUBTFUL_IMPORTED";
+
+/** Hoechstens so viele zweifelhafte Umsaetze werden einzeln genannt (`doubtfulCount` zaehlt alle). */
+export const MAX_DOUBTFUL_LISTED = 100;
 
 export interface BankImportResult {
   status: "preview" | "imported";
@@ -73,7 +78,11 @@ export interface BankImportResult {
   accountIban: string;
   entryCount: number;
   importedCount: number;
+  /** Als bereits bekannt uebersprungen (einschliesslich der zweifelhaften). */
   duplicateCount: number;
+  /** Zweifelhafte Umsaetze (uebersprungen oder als moegliche Dublette angelegt); `doubtful` nennt sie einzeln. */
+  doubtfulCount: number;
+  doubtful: DoubtfulTransaction[];
   skippedCount: number;
   /** Verworfene Umsaetze je Grund. */
   skippedReasons: Record<string, number>;
@@ -98,12 +107,6 @@ export interface BankImportOptions {
 
 const BLOCK = 500;
 const TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 } as const;
-
-interface PlannedTx {
-  accountIban: string;
-  fingerprint: string;
-  tx: ParsedTransaction;
-}
 
 function chunks<T>(arr: readonly T[], size: number): T[][] {
   const out: T[][] = [];
@@ -135,16 +138,41 @@ function archiveYear(parsed: ParsedCamt, now: Date): number {
   return latest ? (latest as Date).getUTCFullYear() : berlinYear(now);
 }
 
-async function loadExisting(db: Db, orgId: string, fingerprints: readonly string[]): Promise<Set<string>> {
-  const found = new Set<string>();
-  for (const block of chunks(fingerprints, BLOCK)) {
-    const rows = await db.bankTransaction.findMany({
-      where: { orgId, fingerprint: { in: block } },
-      select: { fingerprint: true },
-    });
-    for (const r of rows) found.add(r.fingerprint);
+/** Bestand je Merkmalsfolge: Zaehler ab 1 bis zur ersten Luecke (Umsaetze werden nie geloescht, die Folge ist lueckenlos). */
+async function loadStored(db: Db, orgId: string, planned: readonly PlannedTx[]): Promise<StoredByBase> {
+  const stored = new Map<string, StoredTx[]>();
+  let probes = [...baseCounts(planned)].map(([base, count]) => ({ base, from: 1, size: count + 1 }));
+  while (probes.length > 0) {
+    const found = new Map<string, StoredTx>();
+    const keys = probes.flatMap((p) => Array.from({ length: p.size }, (_, i) => fingerprintOf(p.base, p.from + i)));
+    for (const block of chunks(keys, BLOCK)) {
+      const rows = await db.bankTransaction.findMany({
+        where: { orgId, fingerprint: { in: block } },
+        select: { fingerprint: true, currency: true, counterpartyName: true, counterpartyIban: true },
+      });
+      for (const r of rows) found.set(r.fingerprint, r);
+    }
+    const more: typeof probes = [];
+    for (const p of probes) {
+      const list = stored.get(p.base) ?? [];
+      let i = 0;
+      for (; i < p.size; i++) {
+        const row = found.get(fingerprintOf(p.base, p.from + i));
+        if (!row) break;
+        list.push(row);
+      }
+      if (list.length > 0) stored.set(p.base, list);
+      if (i === p.size) more.push({ base: p.base, from: p.from + p.size, size: p.size * 2 });
+    }
+    probes = more;
   }
-  return found;
+  return stored;
+}
+
+/** Namen, unter denen die eigene Firma im Auszug steht (nie eine Gegenpartei). */
+async function ownNames(db: Db, orgId: string): Promise<string[]> {
+  const org = await db.organization.findUnique({ where: { id: orgId }, select: { legalName: true, accountHolder: true, ownerName: true } });
+  return [org?.legalName, org?.accountHolder, org?.ownerName].filter((n): n is string => !!n?.trim());
 }
 
 async function knownIbans(db: Db, orgId: string): Promise<Set<string>> {
@@ -238,6 +266,8 @@ export async function importBankDocuments(
       entryCount: 0,
       importedCount: 0,
       duplicateCount: 0,
+      doubtfulCount: 0,
+      doubtful: [],
       skippedCount: 0,
       skippedReasons: {},
       returnCount: 0,
@@ -303,6 +333,7 @@ async function importParsed(
       return acc;
     }, {}),
     balanceOutOfRange: parsedList.reduce((n, p) => n + p.balanceOutOfRange, 0),
+    mergedBatches: parsedList.reduce((n, p) => n + p.mergedBatches, 0),
   };
   const { includeDebits } = opts;
   // Salden nur mit Belastungen (der Parser liefert sonst keine).
@@ -312,7 +343,7 @@ async function importParsed(
       )
     : [];
 
-  // Fingerabdruecke je Konto ueber alle Meldungen laufend zaehlen.
+  // Umsaetze je Konto ueber alle Meldungen.
   const byAccount = new Map<string, ParsedTransaction[]>();
   for (const st of parsed.statements) {
     const list = byAccount.get(st.accountIban) ?? [];
@@ -321,8 +352,7 @@ async function importParsed(
   }
   const planned: PlannedTx[] = [];
   for (const [accountIban, txs] of byAccount) {
-    const fps = transactionFingerprints(accountIban, txs);
-    txs.forEach((tx, i) => planned.push({ accountIban, fingerprint: fps[i], tx }));
+    for (const tx of txs) planned.push({ accountIban: normalizeIban(accountIban), tx });
   }
 
   const accounts = [...byAccount.keys()];
@@ -343,6 +373,7 @@ async function importParsed(
     importedCount: number,
     duplicateCount: number,
     known: Set<string>,
+    doubtful: readonly DoubtfulTx[] = [],
   ): BankImportResult => {
     const warnings: BankImportWarning[] = [];
     if (accounts.length > 1) warnings.push("MULTIPLE_ACCOUNTS");
@@ -351,6 +382,9 @@ async function importParsed(
     if (planned.some((p) => p.tx.currency !== "EUR")) warnings.push("NON_EUR");
     if (planned.some((p) => p.tx.isReturn)) warnings.push("RETURNS");
     if (parsed.balanceOutOfRange > 0) warnings.push("BALANCE_OUT_OF_RANGE");
+    if (parsed.mergedBatches > 0) warnings.push("BATCH_MERGED");
+    if (doubtful.some((d) => !d.imported)) warnings.push("DOUBTFUL_SKIPPED");
+    if (doubtful.some((d) => d.imported)) warnings.push("DOUBTFUL_IMPORTED");
     return {
       status,
       importId,
@@ -360,6 +394,14 @@ async function importParsed(
       entryCount: parsed.entryCount,
       importedCount,
       duplicateCount,
+      doubtfulCount: doubtful.length,
+      doubtful: doubtful.slice(0, MAX_DOUBTFUL_LISTED).map(({ tx, ...d }) => ({
+        bookingDate: tx.bookingDate.toISOString().slice(0, 10),
+        amountCents: tx.amountCents,
+        currency: tx.currency,
+        direction: tx.direction,
+        ...d,
+      })),
       skippedCount: parsed.skippedCount,
       skippedReasons: parsed.skippedReasons,
       returnCount: planned.filter((p) => p.tx.isReturn).length,
@@ -390,13 +432,12 @@ async function importParsed(
         duplicateOf: { importId: prior.id, importedAt: prior.createdAt, supplementPossible: includeDebits && !prior.debitsIncluded },
       };
     }
-    const existing = await loadExisting(dbInternal, orgId, planned.map((p) => p.fingerprint));
-    const dup = planned.filter((p) => existing.has(p.fingerprint)).length;
-    if (planned.length - dup > MAX_STORED_TX) {
+    const { fresh, doubtful } = selectNewTransactions(planned, await loadStored(dbInternal, orgId, planned), await ownNames(dbInternal, orgId));
+    if (fresh.length > MAX_STORED_TX) {
       throw new CamtFormatError("Zu viele neue Umsaetze in einer Datei.", "TOO_MANY_ENTRIES");
     }
-    const preview = buildResult("preview", null, planned.length - dup, dup, known);
-    return supplementMode ? { ...preview, supplement: supplementCounts(planned.filter((p) => !existing.has(p.fingerprint))) } : preview;
+    const preview = buildResult("preview", null, fresh.length, planned.length - fresh.length, known, doubtful);
+    return supplementMode ? { ...preview, supplement: supplementCounts(fresh) } : preview;
   }
 
   // Auszugsdatei(en) VOR der Transaktion write-once archivieren; jeder Archivfehler bricht den Import ab (fail-closed).
@@ -430,14 +471,13 @@ async function importParsed(
       // Schalter zwischenzeitlich umgelegt: nicht mit dem falschen Umfang importieren.
       if ((await debitsEnabled(tx, orgId)) !== includeDebits) throw new BankImportConflictError();
 
-      const existing = await loadExisting(tx, orgId, planned.map((p) => p.fingerprint));
-      const fresh = planned.filter((p) => !existing.has(p.fingerprint));
+      const { fresh, doubtful } = selectNewTransactions(planned, await loadStored(tx, orgId, planned), await ownNames(tx, orgId));
       if (fresh.length > MAX_STORED_TX) {
         throw new CamtFormatError("Zu viele neue Umsaetze in einer Datei.", "TOO_MANY_ENTRIES");
       }
       const duplicateCount = planned.length - fresh.length;
       const known = await knownIbans(tx, orgId);
-      const result = buildResult("imported", null, fresh.length, duplicateCount, known);
+      const result = buildResult("imported", null, fresh.length, duplicateCount, known, doubtful);
       if (supplementMode) result.supplement = supplementCounts(fresh);
       if (supplementMode && opts.skipEmptySupplement === true && fresh.length === 0) return result;
 
@@ -520,6 +560,7 @@ async function importParsed(
           importedCount: result.importedCount,
           duplicateCount,
           skippedCount: result.skippedCount,
+          ...(result.doubtfulCount > 0 ? { doubtfulCount: result.doubtfulCount, doubtful: result.doubtful } : {}),
           fileName: sanitizeFileName(opts.fileName),
           source: opts.source,
           ...(includeDebits ? { debitsIncluded: true, balanceCount: balances.length } : {}),

@@ -5,6 +5,7 @@ import { apiDataResponseSchema, type RouteSpec } from "@/api/spec";
 import { serializePaymentMethod } from "@/api/serializers/payment-method";
 import { savePaymentMethod, PaymentMethodNotFoundError, SystemPaymentMethodProtectedError, PaymentMethodCodeConflictError } from "@/domain/payment-method/manage";
 import { paymentMethodSchema } from "@/schemas";
+import { patchShape } from "@/schemas/partial-input";
 import { dbInternal } from "@/lib/db";
 import { NotFoundError, InvalidOperationError } from "@/domain/errors";
 
@@ -42,7 +43,7 @@ export const spec = {
     method: "PATCH",
     summary: "Zahlungsmethode aktualisieren",
     scope: "write",
-    request: { body: paymentMethodSchema },
+    request: { body: z.object(patchShape(paymentMethodSchema)) },
     response: apiDataResponseSchema(z.unknown()),
     errors: [400, 401, 403, 404, 409, 429],
   },

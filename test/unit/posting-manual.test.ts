@@ -112,10 +112,33 @@ describe("Kategorie: Ausgabe", () => {
     expectCode(() => planManualEntry(cat({ taxCode: "UST19" }), ctx()), "VALIDATION");
   });
 
-  it("§ 13b, ig. Erwerb und Einfuhrumsatzsteuer nur über den Eingangsbeleg -> VALIDATION", () => {
-    for (const taxCode of ["RC13B_EU", "RC13B_OTHER", "IGE19", "IGE7", "EUST"]) {
-      expectCode(() => planManualEntry(cat({ taxCode }), ctx()), "VALIDATION");
+  it("Einfuhrumsatzsteuer nur über den Eingangsbeleg -> IMPORT_VAT_VIA_RECEIPT", () => {
+    expectCode(() => planManualEntry(cat({ taxCode: "EUST" }), ctx()), "IMPORT_VAT_VIA_RECEIPT");
+  });
+
+  it("§ 13b und ig. Erwerb: gezahlter Betrag = Netto, Steuer und Vorsteuer gleich hoch mit Kennzahlen", () => {
+    for (const [taxCode, out, input, base, vst] of [
+      ["RC13B_EU", 1787, 1577, "46", "67"],
+      ["RC13B_OTHER", 1787, 1577, "84", "67"],
+      ["IGE19", 1774, 1574, "89", "61"],
+    ] as const) {
+      const d = validateEntryDraft(planManualEntry(cat({ taxCode, grossCents: 10_003 }), ctx()));
+      expect(d.lines).toHaveLength(4);
+      expect(d.lines[0]).toMatchObject({ side: "D", amountCents: 10_003, taxCode, vatKz: null });
+      expect(lineOf(d, out)).toMatchObject({ side: "C", amountCents: 1901, taxCode, vatKz: base, vatBaseCents: 10_003 });
+      expect(lineOf(d, input)).toMatchObject({ side: "D", amountCents: 1901, taxCode, vatKz: vst, vatBaseCents: null });
+      expect(d.lines[3]).toMatchObject({ side: "C", amountCents: 10_003 });
     }
+  });
+
+  it("§ 13b: Kleinstbetrag trägt die Basis an der Aufwandszeile, Kleinunternehmer ohne Vorsteuer, Einnahme abgelehnt", () => {
+    const small = planManualEntry(cat({ taxCode: "RC13B_EU", grossCents: 2 }), ctx());
+    expect(small.lines).toHaveLength(2);
+    expect(small.lines[0]).toMatchObject({ vatKz: "46", vatBaseCents: 2 });
+    const ku = validateEntryDraft(planManualEntry(cat({ taxCode: "RC13B_EU", grossCents: 10_000 }), { ...ctx(), smallBusiness: true }));
+    expect(ku.lines.some((l) => l.vatKz === "67")).toBe(false);
+    expect(ku.lines.filter((l) => l.accountNumber === ku.lines[0].accountNumber).map((l) => [l.side, l.amountCents, l.categoryKey !== null])).toEqual([["D", 10_000, true], ["D", 1900, false]]);
+    expectCode(() => planManualEntry(cat({ categoryKey: "EINNAHME_19", flow: "IN", taxCode: "RC13B_EU" }), ctx()), "VALIDATION");
   });
 
   it("Ausgabe auf eine Einnahmen-Kategorie -> VALIDATION", () => {

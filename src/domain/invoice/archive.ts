@@ -17,6 +17,7 @@
  * und payment-reversal.ts): `xmlHash` per `updateMany({ where: { id, xmlHash: null } })` —
  * ein bereits gesetzter Hash bleibt.
  */
+import { berlinYear } from "@/lib/berlin-time";
 import { isChangeLogChainConflict } from "@/lib/chain-retry";
 import { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
@@ -171,7 +172,7 @@ export async function ensureInvoiceArchive(orgId: string, invoiceId: string, sou
     const cii = buildFacturXCII(data);
     const ubl = buildXRechnungUBL(data);
     const pdf = await renderZugferdPdf(data, theme, cii);
-    const dir = `${orgId}/${invoice.issueDate.getUTCFullYear()}`;
+    const dir = `${orgId}/${berlinYear(invoice.issueDate)}`;
     const stem = safeFileStem(number);
     const parts: Array<[ArchiveKind, Buffer]> = [
       ["PDF", pdf],

@@ -13,9 +13,12 @@ import { TAX_CODE_LIST } from "@/domain/accounting/tax-code/codes";
 import { saveIncomingAllocation } from "@/domain/accounting/incoming/allocation";
 import { bookIncomingInvoice, reverseIncomingBooking } from "@/domain/accounting/incoming/book";
 import { recordIncomingPayment, reverseIncomingPayment } from "@/domain/accounting/incoming/payment";
-import { getIncomingAccounting, isAccountingEnabled, loadIncomingCategories, usableIncomingCategory, type IncomingAccountingView } from "@/domain/accounting/incoming/read";
+import { smallBusinessOn } from "@/domain/accounting/tax-code/small-business";
+import { withoutDeduction } from "@/domain/accounting/incoming/suggest-rules";
+import { getIncomingAccounting, isAccountingEnabled, loadIncomingCategories, usableIncomingCategory, type IncomingAccountingView, type SuggestedPaymentMethod } from "@/domain/accounting/incoming/read";
 import { accountingErrorText } from "@/components/accounting/accounting-ui";
 import { NOT_FOUND_TEXT, PAYMENT_NOT_FOUND_TEXT } from "./incoming-accounting-ui";
+import { firstError } from "@/lib/forms/issue-text";
 
 export type UiResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -23,8 +26,8 @@ const GENERIC = "Die Aktion ist fehlgeschlagen. Details stehen im Serverprotokol
 
 const idSchema = z.string("Ungültiger Beleg.").trim().min(1, "Ungültiger Beleg.").max(64, "Ungültiger Beleg.");
 
-function failure(e: unknown, what: string): { ok: false; error: string } {
-  if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
+export function failure(e: unknown, what: string): { ok: false; error: string } {
+  if (e instanceof ZodError) return { ok: false, error: firstError(e.issues) };
   if (e instanceof AccountingError) {
     const first = Array.isArray(e.details) && typeof e.details[0] === "string" ? e.details[0] : null;
     return { ok: false, error: e.code === "VALIDATION" && first !== null ? first : accountingErrorText(e.code) };
@@ -54,6 +57,8 @@ export interface MoneyAccountDto {
   name: string;
   /** BANK | CASH | PRIVATE_DEPOSIT | null */
   systemKey: string | null;
+  /** Direkt nicht waehlbar: BANK = Konto mit IBAN (nur ueber den Bankabgleich), CASHBOOK = Kasse (nur ueber das Kassenbuch). */
+  blockedVia?: "BANK" | "CASHBOOK" | null;
 }
 
 export interface IncomingPanelDto {
@@ -64,9 +69,16 @@ export interface IncomingPanelDto {
   moneyAccounts: MoneyAccountDto[];
   /** Heutiger Berliner Tag. */
   today: string;
+  /** Woher der Vorschlag stammt; null oder fehlend = nichts Gelerntes verwendet. */
+  suggestionReason?: string | null;
+  /** Zahlweg wie bei den letzten Belegen dieses Lieferanten (nur Vorschlag). */
+  suggestedPaymentMethod?: SuggestedPaymentMethod | null;
 }
 
-export type SerializedAccountingView = Omit<IncomingAccountingView, "header" | "allocation" | "booking" | "payments"> & {
+/** Lesemodell ohne Begründung und Zahlweg (stehen direkt am DTO). */
+type AccountingViewCore = Omit<IncomingAccountingView, "suggestionReason" | "suggestedPaymentMethod">;
+
+export type SerializedAccountingView = Omit<AccountingViewCore, "header" | "allocation" | "booking" | "payments"> & {
   header: { issueDay: string | null; grossCents: number | null; currency: string | null };
   allocation: { lines: IncomingAccountingView["allocation"]["lines"] };
   booking: {
@@ -90,7 +102,7 @@ export type SerializedAccountingView = Omit<IncomingAccountingView, "header" | "
   }[];
 };
 
-export function serializeAccountingView(v: IncomingAccountingView): SerializedAccountingView {
+export function serializeAccountingView(v: AccountingViewCore): SerializedAccountingView {
   return {
     ...v,
     header: { issueDay: v.header.issueDate ? berlinDateKey(v.header.issueDate) : null, grossCents: v.header.grossCents, currency: v.header.currency },
@@ -123,24 +135,28 @@ export function serializeAccountingView(v: IncomingAccountingView): SerializedAc
 export async function loadIncomingPanelCore(orgId: string, id: string, opts: { payDay?: string; now?: Date } = {}): Promise<IncomingPanelDto | null> {
   // Eine billige Abfrage vorab: bei ausgeschalteter Buchhaltung kein Lesemodell.
   if (!(await isAccountingEnabled(dbInternal, orgId))) return null;
-  const view = await getIncomingAccounting(orgId, id, opts);
+  const { suggestionReason, suggestedPaymentMethod, ...view } = await getIncomingAccounting(orgId, id, opts);
   if (!view.enabled) return null;
-  const [usable, names, accounts] = await Promise.all([
+  const [usable, names, accounts, smallBusiness] = await Promise.all([
     loadIncomingCategories(dbInternal, orgId),
     dbInternal.bookingCategory.findMany({ where: { orgId, archived: false }, orderBy: { name: "asc" }, select: { key: true, name: true, defaultTaxCode: true } }),
     dbInternal.ledgerAccount.findMany({
       where: { orgId, archived: false, OR: [{ kind: "MONEY" }, { systemKey: { in: ["BANK", "CASH", "PRIVATE_DEPOSIT"] } }] },
       orderBy: { number: "asc" },
-      select: { number: true, name: true, systemKey: true },
+      select: { number: true, name: true, systemKey: true, iban: true, cashBook: { select: { id: true } } },
     }),
+    smallBusinessOn(dbInternal, orgId, view.header.issueDate ?? undefined),
   ]);
   const ok = new Set(usable.filter((c) => usableIncomingCategory(c)).map((c) => c.key));
   return {
     view: serializeAccountingView(view),
-    categories: names.filter((c) => ok.has(c.key)),
+    categories: names.filter((c) => ok.has(c.key)).map((c) => ({ ...c, defaultTaxCode: smallBusiness ? withoutDeduction(c.defaultTaxCode) : c.defaultTaxCode })),
     taxCodes: TAX_CODE_LIST.filter((t) => t.side === "IN").map((t) => ({ code: t.code, directAmount: t.directAmount, rateBasisPoints: t.rateBasisPoints, selfAssessed: t.counterAccountKey !== null })),
-    moneyAccounts: accounts,
+    // Gleiche Regel wie `assertMoneyAccount`: Die Oberflaeche bietet nichts an, was der Dienst ablehnt.
+    moneyAccounts: accounts.map(({ iban, cashBook, ...a }) => ({ ...a, blockedVia: cashBook !== null ? ("CASHBOOK" as const) : iban !== null ? ("BANK" as const) : null })),
     today: berlinDateKey(opts.now ?? new Date()),
+    suggestionReason,
+    suggestedPaymentMethod,
   };
 }
 
@@ -173,6 +189,36 @@ export async function bookCore(orgId: string, actor: string, id: unknown, input:
     return { ok: true, data: { seq: r.seq, fiscalYear: r.fiscalYear } };
   } catch (e) {
     return failure(e, "Buchen");
+  }
+}
+
+/** Ergebnis von „Speichern und buchen“; `saved` = die Kontierung steht, auch wenn das Buchen scheitert. */
+export type SaveAndBookResult = { ok: true; data: BookDto } | { ok: false; error: string; saved: boolean };
+
+const SAVED_NOT_BOOKED = "Die Kontierung ist gespeichert, gebucht wurde nichts.";
+const SAVED_UNKNOWN = "Die Kontierung ist gespeichert. Bitte die Seite neu laden und nachsehen, ob der Beleg gebucht wurde.";
+
+/**
+ * Kontierung speichern und genau diese buchen: zwei Transaktionen nacheinander. Scheitert das Buchen, bleibt die
+ * Kontierung stehen und die Meldung sagt es. Doppelte Aufrufe bucht der Dienst nicht (`INCOMING_BOOKED` unter Sperre).
+ */
+export async function saveAndBookCore(orgId: string, actor: string, id: unknown, allocation: unknown, booking: unknown, opts: CoreOptions = {}): Promise<SaveAndBookResult> {
+  let incomingId: string;
+  let sha256: string;
+  try {
+    incomingId = idSchema.parse(id);
+    sha256 = (await saveIncomingAllocation(orgId, incomingId, allocation, actor, opts)).sha256;
+  } catch (e) {
+    return { ...failure(e, "Kontierung"), saved: false };
+  }
+  try {
+    const r = await bookIncomingInvoice(orgId, incomingId, booking, actor, { ...opts, expectedAllocationSha256: sha256 });
+    return { ok: true, data: { seq: r.seq, fiscalYear: r.fiscalYear } };
+  } catch (e) {
+    const { error } = failure(e, "Buchen");
+    if (e instanceof AccountingError && e.code === "INCOMING_BOOKED") return { ok: false, error, saved: false };
+    // Bei einem unbekannten Fehler (z. B. Verbindungsabbruch) ist offen, ob die Buchung geschrieben wurde.
+    return { ok: false, error: `${error} ${e instanceof AccountingError || e instanceof NotFoundError ? SAVED_NOT_BOOKED : SAVED_UNKNOWN}`, saved: true };
   }
 }
 

@@ -19,7 +19,9 @@ import { logActivity } from "@/domain/activity/log";
 import { emitEvent } from "@/domain/webhook/emit";
 import { serializeDunning } from "@/api/serializers/dunning";
 import { openAmountCents as computeOpenAmountCents } from "@/domain/invoice/amounts";
-import { buildSellerSnapshot, buildBuyerSnapshot } from "@/domain/snapshot";
+import { buildSellerSnapshot } from "@/domain/snapshot";
+import { dunningBuyerSnapshot } from "@/domain/dunning/snapshot";
+import { fromEurCents } from "@/domain/fx/convert";
 import { formatDateDe } from "@/lib/template/format";
 import { NotFoundError } from "@/domain/errors";
 import { loadBrandingSettings } from "@/domain/settings/branding";
@@ -39,10 +41,23 @@ export class DunningError extends Error {
   }
 }
 
+/** Fremdwaehrungsrechnung ohne eingefrorenen Kurs: EUR-Betraege der Stufe sind nicht umrechenbar (nie 1:1 uebernehmen). */
+export class DunningFxError extends DunningError {
+  constructor(currency: string) {
+    super(
+      `Für die Rechnung in ${currency} ist kein Wechselkurs gespeichert: 40-€-Pauschale und Mahnkosten lassen sich nicht umrechnen. Mahnung erst ohne Pauschale und Mahnkosten an der Mahnstufe möglich.`,
+    );
+    this.name = "DunningFxError";
+  }
+}
+
+/** § 288 Abs. 5 BGB: 40 EUR. */
+const FLAT_FEE_EUR_CENTS = 4000;
+
 export interface DunningOptions {
   actor?: string;
   now?: Date;
-  /** Konkrete Zusatzkosten (kein pauschaler AGB-Betrag!), nur wirksam ab Stufe order >= 2. */
+  /** Konkrete Zusatzkosten in der Waehrung der Rechnung (kein pauschaler AGB-Betrag!), nur wirksam ab Stufe order >= 2. */
   lateFeeCents?: number;
   /** Manuelle Erstellung vor Faelligkeit der naechsten Stufe erzwingen. */
   force?: boolean;
@@ -236,8 +251,15 @@ export async function createDunning(invoiceId: string, opts: DunningOptions = {}
     // gespeicherte Aufschluesselung inkonsistent zu interestAmountCents=0) — Snapshot,
     // wird nach dem Schreiben nie neu berechnet (R8, GoBD).
     const interestSegmentsJson = stage.calculateInterest ? JSON.stringify(seg.segments) : null;
-    const flatFee = applyFlatFee && !isConsumer ? 4000 : 0;
-    const feeCents = charging && inVerzug ? stage.feeCents : 0;
+    // Pauschale (Gesetz) und Mahnkosten (Stammdaten der Stufe) sind EUR-Betraege; die Mahnung laeuft in der Waehrung der
+    // Rechnung, also zum eingefrorenen Kurs der Rechnung umrechnen.
+    const eurToInvoice = (eurCents: number): number => {
+      if (eurCents === 0 || inv.currency === "EUR") return eurCents;
+      if (inv.fxRateMicros === null) throw new DunningFxError(inv.currency);
+      return fromEurCents(eurCents, inv.fxRateMicros);
+    };
+    const flatFee = eurToInvoice(applyFlatFee && !isConsumer ? FLAT_FEE_EUR_CENTS : 0);
+    const feeCents = eurToInvoice(charging && inVerzug ? stage.feeCents : 0);
     const lateFeeCents = charging && inVerzug ? (opts.lateFeeCents ?? 0) : 0;
 
     // B3 (Final-Review): ueber assignDocumentNumber() — siehe invoice/finalize.ts.
@@ -246,7 +268,7 @@ export async function createDunning(invoiceId: string, opts: DunningOptions = {}
     const newDueDate = new Date(mahnDay.getTime() + stage.newDueDays * 24 * 60 * 60 * 1000);
 
     const sellerSnapshotJson = JSON.stringify(buildSellerSnapshot(inv.org));
-    const buyerSnapshotJson = JSON.stringify(buildBuyerSnapshot(inv.customer));
+    const buyerSnapshotJson = JSON.stringify(await dunningBuyerSnapshot(tx, inv));
 
     const layoutSelection = await resolveLayoutSelection(tx, inv.orgId, { ref: layoutRef });
 
@@ -325,6 +347,7 @@ export async function createDunning(invoiceId: string, opts: DunningOptions = {}
     return {
       dunning,
       openAmountCents: openAmount,
+      currency: inv.currency,
       totalCents: openAmount + interestCents + flatFee + feeCents + lateFeeCents,
       daysOverdue: schedule.daysOverdue,
       stage,

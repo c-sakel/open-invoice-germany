@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { effectiveInvoiceStatus, isPartiallyPaid, INVOICE_STATUS_LABEL } from "@/domain/invoice/status";
 
-// Fix-Welle Phase 8b (S7): utcDateOnly() vergleicht Kalendertage in UTC, nicht in lokaler
-// Zeit — Fixdaten deshalb ueber Date.UTC(...) konstruiert (feste UTC-Daten), statt ueber
+// Fix-Welle Phase 8b (S7): calendarDay() vergleicht Berliner Kalendertage, nicht die lokale
+// Zeit des Prozesses — Fixdaten deshalb ueber Date.UTC(...) konstruiert (feste UTC-Daten), statt ueber
 // die lokale `new Date(year, month, day, ...)`-Form, deren tatsaechlicher UTC-Kalendertag
 // von der Test-Timezone abhaengen wuerde (Europe/Berlin liegt vor Mitternacht bereits auf
 // dem naechsten UTC-Tag).
@@ -71,8 +71,10 @@ describe("effectiveInvoiceStatus", () => {
     expect(effectiveInvoiceStatus({ status: "SENT", dueDate: TOMORROW, issueDate: ISSUE }, NOW)).toBe("OPEN");
   });
 
-  it("dueDate exakt an der UTC-Mitternachtsgrenze zaehlt tagesgenau, nicht per Uhrzeit", () => {
-    const dueLateToday = new Date(Date.UTC(2063, 5, 15, 23, 59, 0));
+  it("dueDate an der Berliner Mitternachtsgrenze zaehlt tagesgenau, nicht per Uhrzeit", () => {
+    const dueLateToday = new Date(Date.UTC(2063, 5, 15, 21, 59, 0));
+    const dueJustTomorrow = new Date(Date.UTC(2063, 5, 15, 22, 0, 0));
+    expect(effectiveInvoiceStatus({ status: "FINALIZED", dueDate: dueJustTomorrow, issueDate: ISSUE }, NOW)).toBe("OPEN");
     expect(effectiveInvoiceStatus({ status: "FINALIZED", dueDate: dueLateToday, issueDate: ISSUE }, NOW)).toBe("DUE");
   });
 

@@ -5,6 +5,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const orgStore: { id: string | null } = vi.hoisted(() => ({ id: null }));
+// Zieladresse des Webhooks ohne Namensaufloesung im Netz: ein oeffentlicher Host.
+vi.mock("node:dns/promises", async (importOriginal) => {
+  const dns = await importOriginal<object>();
+  return { ...dns, default: { ...dns, lookup: async () => [{ address: "93.184.216.34", family: 4 }] } };
+});
 vi.mock("@/lib/org", () => ({
   getActiveOrg: async () => {
     if (!orgStore.id) throw new Error("Test-Org noch nicht gesetzt.");

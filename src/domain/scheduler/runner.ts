@@ -127,6 +127,12 @@ export async function runScheduledJobs(opts: RunScheduledJobsOptions): Promise<J
 
     const runId = randomUUID();
     const startedAt = new Date();
+    // Haelt eine andere Instanz die Sperre, vorher lesen: ein abgelehntes Anlegen steht sonst je Tick als Fehler im
+    // PostgreSQL-Log. Bei gleichzeitigem Start entscheidet weiter die Eindeutigkeit.
+    if (await dbInternal.schedulerLock.findUnique({ where: { job }, select: { job: true } })) {
+      results.push({ job, ok: true, summary: { skipped: "locked" } });
+      continue;
+    }
     try {
       await dbInternal.schedulerLock.create({ data: { job, runId, lockedAt: startedAt } });
     } catch (e) {

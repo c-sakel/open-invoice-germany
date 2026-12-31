@@ -14,19 +14,16 @@ import { createCustomer, CustomerValidationError } from "@/domain/customer/save"
 import { updateCustomerWithDatev } from "@/domain/customer/update-with-datev";
 import { DatevError } from "@/domain/export/datev/errors";
 import { archiveProduct as archiveProductDomain } from "@/domain/product/archive";
-import { createProduct, updateProduct } from "@/domain/product/save";
+import { categoryForRate, createProduct, updateProduct } from "@/domain/product/save";
 import { TaxRateNotAllowedError } from "@/domain/settings/tax-rates";
 import type { ActionResult } from "./result";
-import { describeError } from "@/lib/safe-error";
+import { actionError } from "./action-error";
+import { firstError } from "@/lib/forms/issue-text";
 
 function str(fd: FormData, key: string): string | undefined {
   const v = fd.get(key);
   const s = typeof v === "string" ? v.trim() : "";
   return s === "" ? undefined : s;
-}
-function firstError(issues: { message: string; path: PropertyKey[] }[]): string {
-  const i = issues[0];
-  return i ? `${i.path.join(".") || "Eingabe"}: ${i.message}` : "Ungültige Eingabe";
 }
 
 // ── Organisation ─────────────────────────────────────────────────────────
@@ -99,8 +96,7 @@ export async function saveOrganization(_prev: ActionResult, fd: FormData): Promi
     // idempotent: Bestandsorganisationen ohne Systemdaten bekommen sie beim naechsten Speichern
     await ensureOrgMasterdata(dbInternal, org.id);
   } catch (e) {
-    console.error("saveOrganization:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    return actionError(e, "saveOrganization", "Speichern fehlgeschlagen.");
   }
   revalidatePath("/einstellungen");
   revalidatePath("/");
@@ -166,8 +162,7 @@ export async function saveCustomer(_prev: ActionResult, fd: FormData): Promise<A
     }
   } catch (e) {
     if (e instanceof CustomerValidationError || e instanceof DatevError) return { ok: false, error: e.message };
-    console.error("saveCustomer:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    return actionError(e, "saveCustomer", "Speichern fehlgeschlagen.");
   }
   revalidatePath("/kunden");
   redirect("/kunden");
@@ -229,8 +224,7 @@ export async function createCustomerInline(input: CreateCustomerInlineInput): Pr
     };
   } catch (e) {
     if (e instanceof CustomerValidationError) return { ok: false, error: e.message };
-    console.error("createCustomerInline:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    return actionError(e, "createCustomerInline", "Speichern fehlgeschlagen.");
   }
 }
 
@@ -258,7 +252,7 @@ export async function saveProduct(_prev: ActionResult, fd: FormData): Promise<Ac
   }
   const taxRate = parseTaxRateInput(str(fd, "taxRate") ?? "19");
   if (taxRate === null) return { ok: false, error: "Ungültiger Steuersatz (0 bis 100, höchstens 2 Nachkommastellen, z. B. 25,5)." };
-  const parsed = productSchema.safeParse({
+  const parsed = productSchema.omit({ taxCategory: true }).safeParse({
     name: str(fd, "name"),
     description: str(fd, "description"),
     articleNumber: str(fd, "articleNumber"),
@@ -267,7 +261,6 @@ export async function saveProduct(_prev: ActionResult, fd: FormData): Promise<Ac
     // "gross" = Endpreis (Kleinunternehmer), "net" = netto; ohne Feld entscheidet createProduct.
     priceIncludesTax: str(fd, "priceMode") === undefined ? undefined : str(fd, "priceMode") === "gross",
     taxRate,
-    taxCategory: taxRate === 0 ? "Z" : "S",
     differential: fd.get("differential") === "on",
     ossCategory: str(fd, "ossCategory"),
   });
@@ -280,19 +273,19 @@ export async function saveProduct(_prev: ActionResult, fd: FormData): Promise<Ac
     // ausschliesslich in src/domain/product/save.ts — dieselbe Funktion nutzen MCP-Tools
     // und die v1-API.
     if (id) {
-      const res = await dbInternal.product.findFirst({ where: { id, orgId: org.id }, select: { id: true } });
+      const res = await dbInternal.product.findFirst({ where: { id, orgId: org.id }, select: { taxCategory: true } });
       if (!res) return { ok: false, error: "Produkt nicht gefunden." };
-      await updateProduct(org.id, id, v);
+      // Das Formular kennt keine Kategorie: eine gespeicherte 0-%-Kategorie bleibt erhalten.
+      await updateProduct(org.id, id, { ...v, taxCategory: categoryForRate(v.taxRate, res.taxCategory) });
     } else {
-      await createProduct(org.id, v);
+      await createProduct(org.id, { ...v, taxCategory: categoryForRate(v.taxRate) });
     }
   } catch (e) {
     // Fix-Welle 12c (I2): TaxRateNotAllowedError trug eine praezise, fuer den Nutzer
     // verwertbare Meldung ("Steuersatz X % ist ... nicht freigegeben") — die ging vorher
     // im generischen "Speichern fehlgeschlagen." unter.
     if (e instanceof TaxRateNotAllowedError) return { ok: false, error: e.message };
-    console.error("saveProduct:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    return actionError(e, "saveProduct", "Speichern fehlgeschlagen.");
   }
   revalidatePath("/produkte");
   redirect("/produkte");
@@ -311,7 +304,7 @@ export interface CreateProductInlineInput {
 export type CreateProductInlineResult =
   | {
       ok: true;
-      product: { id: string; name: string; description: string | null; articleNumber: string | null; unit: string; netPriceCents: number; priceIncludesTax: boolean; taxRate: number };
+      product: { id: string; name: string; description: string | null; articleNumber: string | null; unit: string; netPriceCents: number; priceIncludesTax: boolean; taxRate: number; taxCategory: string };
     }
   | { ok: false; error: string };
 
@@ -356,12 +349,12 @@ export async function createProductInline(input: CreateProductInlineInput): Prom
         netPriceCents: product.netPriceCents,
         priceIncludesTax: product.priceIncludesTax,
         taxRate: product.taxRate,
+        taxCategory: product.taxCategory,
       },
     };
   } catch (e) {
     if (e instanceof TaxRateNotAllowedError) return { ok: false, error: e.message };
-    console.error("createProductInline:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    return actionError(e, "createProductInline", "Speichern fehlgeschlagen.");
   }
 }
 

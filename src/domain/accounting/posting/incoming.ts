@@ -6,6 +6,10 @@
  *   Vorsteuer 19/7 % (Kz 66); § 13b: Haben Umsatzsteuer § 13b mit Basis-Kz (46 bzw. 84) und Bemessungsgrundlage, Soll
  *   Vorsteuer § 13b (Kz 67); ig. Erwerb: Haben Umsatzsteuer ig. Erwerb (Kz 89/93 + Basis), Soll Vorsteuer ig. Erwerb (Kz 61);
  *   Einfuhrumsatzsteuer: Soll Vorsteuer EUSt (Kz 62), Betrag aus dem Beleg, Netto 0.
+ *   Kleinunternehmer (§ 19 Abs. 1 UStG) schulden die Steuer nach § 13b/ig. Erwerb ebenfalls, dürfen sie aber nicht abziehen
+ *   (§ 19 Abs. 1 Satz 3, § 15 UStG): die Soll-Seite steht dann auf dem Kategoriekonto statt auf dem Vorsteuerkonto, ohne
+ *   Kennzahl und ohne Kategorie (Steuerzeile; die EÜR zählt erst die Zahlung an das Finanzamt). Vorsteuer 19/7 % und
+ *   Einfuhrumsatzsteuer sind für sie gesperrt (`SMALL_BUSINESS_INPUT_TAX`): „nicht abziehbar“ bzw. ohne Vorsteuer buchen.
  * - Gegenzeile: Haben Verbindlichkeiten (offen, Lieferant als Snapshot) bzw. Haben Geldkonto (sofort bezahlt),
  *   Betrag = Summe der zahlungswirksamen Beträge = Belegbrutto.
  * - Gutschrift des Lieferanten: alle Seiten getauscht, Bemessungsgrundlagen negativ.
@@ -21,6 +25,7 @@ import { mulDivRoundHalfUp } from "@/lib/money";
 import { AccountingError } from "@/domain/accounting/errors";
 import { MAX_JOURNAL_CENTS, TAX_TOLERANCE_CENTS } from "@/domain/accounting/constants";
 import { taxCodeByValue, type TaxCode } from "@/domain/accounting/tax-code/codes";
+import { assertInputTaxAllowed } from "@/domain/accounting/tax-code/small-business";
 import type { JournalEntryDraft, JournalLineDraft } from "@/domain/accounting/journal/draft";
 import type { IncomingBookingMode } from "@/schemas/accounting-incoming";
 import { account, berlinDay, compact, flipLine, journalText, type SystemAccounts, type Taxation } from "./journal-common";
@@ -90,6 +95,8 @@ export interface PlanIncomingEntryInput {
   moneyAccount: number | null;
   /** Versteuerungsart des Jahres; wirkt auf der Eingangsseite nicht (siehe Kopfkommentar). */
   taxation: Taxation;
+  /** Kleinunternehmer (§ 19 UStG): nie Vorsteuerabzug. */
+  smallBusiness?: boolean;
   /** Buchungsdatum (Standard: Belegdatum); wird auf den Berliner Tag gesetzt. */
   bookingDate?: Date;
 }
@@ -183,6 +190,7 @@ function allocationLines(
   category: IncomingCategoryRef,
   categoryAccount: number,
   accounts: SystemAccounts,
+  smallBusiness: boolean,
 ): { lines: JournalLineDraft[]; payable: number } {
   const code = incomingTaxCode(line.taxCode);
   const tax = computeLineTax(line, code);
@@ -210,10 +218,10 @@ function allocationLines(
   if (tax !== 0) {
     if (isSelfAssessed(code)) {
       const outAccount = requireAccount(accounts, code.counterAccountKey);
-      const inAccount = requireAccount(accounts, code.taxAccountKey);
+      const inAccount = smallBusiness ? categoryAccount : requireAccount(accounts, code.taxAccountKey);
       out.push(
         { accountNumber: outAccount, side: "C", amountCents: tax, taxCode, vatKz: kz(code.vatKzBase), vatBaseCents: line.netCents },
-        { accountNumber: inAccount, side: "D", amountCents: tax, taxCode, vatKz: kz(code.vatKzInput) },
+        { accountNumber: inAccount, side: "D", amountCents: tax, taxCode, vatKz: smallBusiness ? null : kz(code.vatKzInput) },
       );
     } else if (!nonDeductible) {
       const inAccount = requireAccount(accounts, code.taxAccountKey);
@@ -240,7 +248,8 @@ export function planIncomingEntry(input: PlanIncomingEntryInput): JournalEntryDr
       fail("CATEGORY_UNUSABLE");
     }
     assertOwnReceiptTaxCode(doc.docType, incomingTaxCode(line.taxCode));
-    const r = allocationLines(line, category, category.accountNumber, accounts);
+    assertInputTaxAllowed(line.taxCode, input.smallBusiness === true);
+    const r = allocationLines(line, category, category.accountNumber, accounts, input.smallBusiness === true);
     journal.push(...r.lines);
     payableTotal += r.payable;
   }

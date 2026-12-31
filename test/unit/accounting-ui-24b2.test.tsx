@@ -34,14 +34,15 @@ const { TimelinessCard } = await import("@/components/accounting/TimelinessCard"
 const { JournalTable } = await import("@/components/accounting/JournalTable");
 
 describe("reine Hilfen", () => {
-  it("Steuerschlüssel nach Richtung: Einnahme nur Ausgangsschlüssel, Ausgabe nur Eingangsschlüssel, nie § 13b/ig. Erwerb/EUSt", () => {
+  it("Steuerschlüssel nach Richtung: Einnahme nur Ausgangsschlüssel, Ausgabe nur Eingangsschlüssel (auch § 13b/ig. Erwerb), nie EUSt", () => {
     const inCodes = ui.taxCodesForFlow("IN").map((t) => t.code);
     const outCodes = ui.taxCodesForFlow("OUT").map((t) => t.code);
     expect(inCodes).toContain("UST19");
     expect(inCodes).not.toContain("VST19");
     expect(outCodes).toContain("VST19");
     expect(outCodes).not.toContain("UST19");
-    for (const c of ["RC13B_EU", "RC13B_OTHER", "IGE19", "IGE7", "EUST"]) expect(outCodes).not.toContain(c);
+    for (const c of ["RC13B_EU", "RC13B_OTHER", "IGE19", "IGE7"]) expect(outCodes).toContain(c);
+    expect(outCodes).not.toContain("EUST");
   });
 
   it("Summenprüfung: Soll gleich Haben, ungültige Beträge zählen 0", () => {

@@ -199,7 +199,7 @@ export function RowActionsMenu({
           im Menue (unten), damit sich die Tastaturbedienung (Tab-Reihenfolge im Menue)
           nicht aendert. */}
       {has("PDF") && pdfHref && (
-        <a href={pdfHref} target="_blank" className={directBtnCls}>
+        <a href={pdfHref} target="_blank" className={`${directBtnCls} md:hidden 2xl:block`}>
           PDF
         </a>
       )}

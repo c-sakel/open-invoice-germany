@@ -119,6 +119,23 @@ describe("Seite", () => {
     expect(cre.rows.map((r) => r.id)).toEqual([credit]);
   });
 
+  it("Suche: Verwendungszweck und Betrag, Zähler mit Suche, Suchtext bleibt in den Reitern", async () => {
+    const org = await mkBankAccountingOrg({ year: YEAR, name: "Bank Suche" });
+    const a = await mkAccountingTx(org, { amountCents: 11900, day: `${YEAR}-05-04`, direction: "CRDT", remittance: "Miete Lager" });
+    await mkAccountingTx(org, { amountCents: 500, day: `${YEAR}-05-04`, direction: "CRDT", remittance: "Strom" });
+    const find = async (q: string) => (await listBankPage(org.orgId, "OPEN", 1, "ALL", q)).rows.map((r) => r.id);
+    expect(await find("miete")).toEqual([a]);
+    expect(await find("119,00")).toEqual([a]);
+    expect(await find("99999999999")).toEqual([]);
+    expect((await listBankPage(org.orgId, "OPEN", 1, "ALL", "miete")).counts.OPEN).toBe(1);
+    session.orgId = org.orgId;
+    const { default: Page } = await import("@/app/bankabgleich/page");
+    const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ q: "miete" }) }));
+    expect(html).toContain("Miete Lager");
+    expect(html).not.toContain("Strom");
+    expect(html).toContain("tab=MATCHED&amp;q=miete");
+  });
+
   it("Rückgabe eigener Zahlung wird als OWN_RETURN gekennzeichnet; Vorschläge und Zuordnungen nur bei AN", async () => {
     const own = await mkAccountingTx(o, { amountCents: 777, day: `${YEAR}-05-05`, direction: "CRDT", kind: "OWN_RETURN" });
     const on = await loadRowAccounting(o.orgId, [own], true);

@@ -138,9 +138,9 @@ describe("Lastschrift BG-19", () => {
     expect(cii).not.toContain("PayeePartyCreditorFinancialAccount");
     expect(cii.indexOf("<ram:Description>Zahlbar")).toBeLessThan(cii.indexOf("<ram:DirectDebitMandateID>MANDAT-2180-001"));
   });
-  it("CII ohne Zahlungsbedingungstext: PaymentTerms nur mit Mandat", () => {
+  it("CII ohne Zahlungsbedingungstext: PaymentTerms nur mit Faelligkeit (BT-9) und Mandat", () => {
     const { cii } = render({ ...over, paymentTerms: null });
-    expect(cii).toMatch(/<ram:SpecifiedTradePaymentTerms>\s*<ram:DirectDebitMandateID>MANDAT-2180-001<\/ram:DirectDebitMandateID>\s*<\/ram:SpecifiedTradePaymentTerms>/);
+    expect(cii).toMatch(/<ram:SpecifiedTradePaymentTerms>\s*<ram:DueDateDateTime>\s*<udt:DateTimeString format="102">21800709<\/udt:DateTimeString>\s*<\/ram:DueDateDateTime>\s*<ram:DirectDebitMandateID>MANDAT-2180-001<\/ram:DirectDebitMandateID>\s*<\/ram:SpecifiedTradePaymentTerms>/);
   });
   it("CII mit fx: CreditorReferenceID vor TaxCurrencyCode", () => {
     const { cii } = render({

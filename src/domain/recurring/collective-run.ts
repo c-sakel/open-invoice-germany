@@ -4,6 +4,7 @@
  * Alles Schreibende laeuft in einer Transaktion unter Org-Sperre, Zeilensperren aller Mitglieder und
  * Ketten-Retry; Mailversand und Hooks folgen erst nach dem Commit.
  */
+import { berlinDayPlus } from "@/lib/berlin-time";
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { lockOrganization, lockRow, lockRows } from "@/lib/db-lock";
@@ -29,7 +30,6 @@ import {
 import { RecurringError, RecurringNotDueError } from "./errors";
 import { itemTaxRates } from "./lines";
 import {
-  DAY_MS,
   advanceAfterEmit,
   advanceEmptyPeriod,
   buildRunLines,
@@ -269,7 +269,7 @@ export async function emitCollective(
       issueDate: now,
       deliveryStart: period?.start,
       deliveryEnd: period?.end,
-      dueDate: new Date(now.getTime() + first.paymentTermsDays * DAY_MS),
+      dueDate: berlinDayPlus(now, first.paymentTermsDays),
       notes: notes === "" ? undefined : notes,
       headerText: collectiveHeaderText(collectiveBlocks, lang),
       documentChargePermille: 0,

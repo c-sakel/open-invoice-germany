@@ -4,21 +4,22 @@ import { PageHeader } from "@/components/PageHeader";
 import { getActiveOrg } from "@/lib/org";
 import { dbInternal } from "@/lib/db";
 import { berlinDateKey } from "@/lib/berlin-time";
-import { countIncomingByStatus, countIncomingByValidationStatus, listIncomingInvoices } from "@/domain/incoming/list";
+import { countIncomingByStatus, countIncomingByValidationStatus, incomingSearchWhere, listIncomingInvoices } from "@/domain/incoming/list";
 import { serializeIncomingHeader } from "@/api/serializers/incoming";
 import { IncomingDropzone } from "@/components/incoming/IncomingDropzone";
 import { IncomingList } from "@/components/incoming/IncomingList";
 import { IncomingHandoverForm } from "@/components/incoming/IncomingHandoverForm";
 import { AutoRefresh } from "@/components/incoming/AutoRefresh";
 import { INCOMING_TABS, VALIDATION_FILTERS, parseDocTypeFilter, tabFilter, type IncomingTab, type ValidationFilter } from "@/components/incoming/incoming-ui";
+import { searchParam } from "@/schemas/list-search";
 import { asDocType } from "@/domain/incoming/doc-type";
 
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 50;
 
-export default async function EingangPage({ searchParams }: { searchParams: Promise<{ tab?: string; pruefung?: string; page?: string; quelle?: string; belegtyp?: string }> }) {
-  const { tab: rawTab, pruefung: rawPruefung, page: rawPage, quelle, belegtyp: rawBelegtyp } = await searchParams;
+export default async function EingangPage({ searchParams }: { searchParams: Promise<{ tab?: string; pruefung?: string; page?: string; quelle?: string; belegtyp?: string; q?: string; kontakt?: string }> }) {
+  const { tab: rawTab, pruefung: rawPruefung, page: rawPage, quelle, belegtyp: rawBelegtyp, q: rawQ, kontakt: rawKontakt } = await searchParams;
   // Link aus den Benachrichtigungen des Postfach-Abrufs.
   if (quelle === "postfach") redirect("/eingang/postfach");
   const tab: IncomingTab = INCOMING_TABS.find((t) => t === rawTab) ?? "ALL";
@@ -28,6 +29,10 @@ export default async function EingangPage({ searchParams }: { searchParams: Prom
   const org = await getActiveOrg();
   const now = new Date();
   const today = berlinDateKey(now);
+  const q = searchParam(rawQ);
+  // Belege eines Lieferanten (Link von der Kontaktseite); eine unbekannte Id filtert nicht.
+  const kontakt = rawKontakt ? await dbInternal.customer.findFirst({ where: { orgId: org.id, id: rawKontakt }, select: { id: true, name: true } }) : null;
+  const extra = { AND: [await incomingSearchWhere(org.id, q), ...(kontakt ? [{ supplierContactId: kontakt.id }] : [])] };
   const [data, counts, validationCounts, mailbox] = await Promise.all([
     listIncomingInvoices(
       org.id,
@@ -39,9 +44,10 @@ export default async function EingangPage({ searchParams }: { searchParams: Prom
         offset: (page - 1) * PAGE_SIZE,
       },
       now,
+      extra,
     ),
-    countIncomingByStatus(org.id, now),
-    countIncomingByValidationStatus(org.id),
+    countIncomingByStatus(org.id, now, extra),
+    countIncomingByValidationStatus(org.id, extra),
     dbInternal.inboundMailboxSettings.findUnique({ where: { orgId: org.id }, select: { id: true } }),
   ]);
   const mailboxOpen = mailbox ? await dbInternal.inboundMailAttachment.count({ where: { orgId: org.id, status: "INBOX" } }) : null;
@@ -56,7 +62,7 @@ export default async function EingangPage({ searchParams }: { searchParams: Prom
     <div className="space-y-6">
       <PageHeader
         title="Belege"
-        subtitle="Belege (Rechnungen, Quittungen, Gutschriften, Eigenbelege) ablegen, fotografieren, prüfen, freigeben und an die Buchhaltung übergeben. Die Originaldatei wird unverändert aufbewahrt und nie gelöscht."
+        subtitle="Belege von Lieferanten (Rechnungen, Quittungen, Gutschriften, Eigenbelege) ablegen, fotografieren, prüfen, freigeben und an die Buchhaltung übergeben. Die Originaldatei wird unverändert aufbewahrt und nie gelöscht."
       />
       <IncomingDropzone />
       <IncomingHandoverForm defaultFrom={`${today.slice(0, 8)}01`} defaultTo={today} />
@@ -69,7 +75,7 @@ export default async function EingangPage({ searchParams }: { searchParams: Prom
         </p>
       ) : null}
       <AutoRefresh active={(validationCounts.PENDING ?? 0) > 0} />
-      <IncomingList rows={rows} tab={tab} counts={counts} validationCounts={validationCounts} pruefung={pruefung} belegtyp={belegtyp} page={page} pageCount={pageCount} today={today} contactNames={contactNames} />
+      <IncomingList rows={rows} tab={tab} counts={counts} validationCounts={validationCounts} pruefung={pruefung} belegtyp={belegtyp} page={page} pageCount={pageCount} today={today} contactNames={contactNames} q={q} contact={kontakt} />
     </div>
   );
 }

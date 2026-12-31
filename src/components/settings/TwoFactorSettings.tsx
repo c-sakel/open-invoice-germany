@@ -122,7 +122,7 @@ export function TwoFactorSettings({ enabledAt, recoveryCodesRemaining }: { enabl
       {enabledAt ? (
         <>
           <p className="text-sm text-ink-soft">
-            Aktiv seit {new Date(enabledAt).toLocaleDateString("de-DE")}, {recoveryCodesRemaining} von 10 Wiederherstellungscodes unbenutzt.
+            Aktiv seit {new Date(enabledAt).toLocaleDateString("de-DE", { timeZone: "Europe/Berlin" })}, {recoveryCodesRemaining} von 10 Wiederherstellungscodes unbenutzt.
           </p>
           <ConfirmForm title="Neue Wiederherstellungscodes" action="/api/account/totp/recovery-codes" submitLabel="Neue Codes erzeugen" onSuccess={(d) => setCodes(d.recoveryCodes ?? [])} />
           <ConfirmForm title="Abschalten" action="/api/account/totp/disable" submitLabel="Abschalten" onSuccess={() => router.refresh()} />

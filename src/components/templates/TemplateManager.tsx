@@ -30,7 +30,7 @@ function artLabel(t: TemplateManagerItem): string {
 }
 
 function deDate(d: Date | null): string {
-  return d ? new Intl.DateTimeFormat("de-DE").format(d) : "—";
+  return d ? new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" }).format(d) : "—";
 }
 
 /**
@@ -38,7 +38,13 @@ function deDate(d: Date | null): string {
  * Weiterleitung in den Editor), Umbenennen (inline, renameTemplateAction — reine
  * Metadatenaenderung, ruehrt Payload/Kunde/docType nicht an), Loeschen mit ConfirmDialog.
  */
-export function TemplateManager({ templates }: { templates: TemplateManagerItem[] }) {
+export function TemplateManager({
+  templates,
+  emptyText = "Noch keine Vorlagen — über „Als Vorlage speichern“ im Beleg-Menü anlegen.",
+}: {
+  templates: TemplateManagerItem[];
+  emptyText?: string;
+}) {
   const router = useRouter();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
@@ -102,7 +108,7 @@ export function TemplateManager({ templates }: { templates: TemplateManagerItem[
 
   return (
     <div className="space-y-3">
-      <div className="overflow-hidden rounded-[var(--radius-card)] border border-rule bg-sheet">
+      <div className="overflow-x-auto rounded-[var(--radius-card)] border border-rule bg-sheet">
         <table className="w-full text-sm">
           <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
             <tr>
@@ -165,7 +171,7 @@ export function TemplateManager({ templates }: { templates: TemplateManagerItem[
             {templates.length === 0 && (
               <tr>
                 <td colSpan={6} className="px-4 py-6 text-center text-ink-muted">
-                  Noch keine Vorlagen — über „Als Vorlage speichern“ im Beleg-Menü anlegen.
+                  {emptyText}
                 </td>
               </tr>
             )}

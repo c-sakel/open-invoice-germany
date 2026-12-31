@@ -34,9 +34,9 @@ import {
   monthlySchedule,
   planDepreciation,
   planDisposal,
+  planSteps,
   type AssetRef,
 } from "../posting/asset";
-import { disposalAfa } from "./schedule";
 import {
   EVENT_SELECT,
   FIXED_ASSET_ENTITY,
@@ -136,18 +136,19 @@ export async function disposeFixedAsset(orgId: string, assetId: string, raw: unk
       let disposalEntryId: string | null = null;
 
       if (method !== "POOL") {
-        const schedule = monthlySchedule(planFacts(asset));
+        const facts = planFacts(asset, events);
+        const schedule = monthlySchedule(facts);
+        const steps = planSteps(facts);
         if (schedule === null) throw new AccountingError("ASSET_STATE");
         const active = activeEvents(events).filter((e) => e.kind === "DEPRECIATION");
         if (active.some((e) => e.year === year)) throw new AccountingError("DEPRECIATION_EXISTS");
         if (active.some((e) => e.year === null || e.year > year)) throw new AccountingError("ASSET_STATE");
         // Vorjahre: jede geplante AfA vor dem Abgangsjahr muss gebucht sein (sonst stimmte der Restbuchwert nicht).
         const bookedYears = new Set(active.map((e) => e.year));
-        if (schedule.years.some((y) => y.year < year && y.amountCents > 0 && !bookedYears.has(y.year))) throw new AccountingError("ASSET_STATE");
-        const bookedBefore = active.reduce((s, e) => s + e.amountCents, 0);
-        const afa = disposalAfa(schedule, disposalMonth);
-        depreciationCents = afa.years.find((y) => y.year === year)?.amountCents ?? 0;
-        bookValueCents = schedule.basisCents - bookedBefore - depreciationCents;
+        if (steps.some((y) => y.year < year && y.amountCents !== 0 && !bookedYears.has(y.year))) throw new AccountingError("ASSET_STATE");
+        const step = steps.find((y) => y.year === year);
+        depreciationCents = step?.throughMonth(disposalMonth.month) ?? 0;
+        bookValueCents = (step?.restCents ?? 0) - depreciationCents;
         if (bookValueCents < 0) throw new AccountingError("ASSET_STATE");
 
         // Monat offen und Geschäftsjahr vorhanden, auch wenn nichts zu buchen ist.
@@ -156,7 +157,7 @@ export async function disposeFixedAsset(orgId: string, assetId: string, raw: unk
         const accounts = await loadAssetLedgerWithinTx(tx, orgId);
         const ref: AssetRef = { number: asset.number, method, group: asGroup(asset.group), accountNumber: asset.ledgerAccount.number };
         // Beide Entwürfe vor dem ersten Schreiben: fehlende Konten brechen ohne Teilbuchung ab.
-        const deprDraft = depreciationCents > 0 ? planDepreciation({ asset: ref, eventId: deprId, year, amountCents: depreciationCents, day, chart, accounts }) : null;
+        const deprDraft = depreciationCents !== 0 ? planDepreciation({ asset: ref, eventId: deprId, year, amountCents: depreciationCents, day, chart, accounts }) : null;
         const dispDraft = planDisposal({ asset: ref, eventId: disposalId, bookValueCents, day, chart, accounts });
 
         if (deprDraft !== null) {

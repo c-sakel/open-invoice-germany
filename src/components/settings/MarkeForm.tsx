@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { BrandingSettingsInput } from "@/schemas";
 import { ErrorBanner } from "@/components/forms/fields";
+import { responseErrorText, type IssueLike } from "@/lib/forms/issue-text";
 // "@/lib/brand-defaults" hat keine Imports und ist deshalb im Gegensatz zu
 // "@/domain/settings/brand" (zieht transitiv den Prisma-Client "@/lib/db" nach sich)
 // gefahrlos aus dieser "use client"-Datei importierbar (nur Anzeige-Fallback, keine
@@ -20,18 +21,6 @@ type UploadKind = "favicon" | "applogo";
  *  kommentarlos verloren, sobald man vor dem Speichern ein Bild hochlud. Jetzt wird nur
  *  das betroffene Pfadfeld gemergt, der Rest des lokalen Zustands bleibt unangetastet. */
 const KIND_FIELD: Record<UploadKind, "faviconPath" | "appLogoPath"> = { favicon: "faviconPath", applogo: "appLogoPath" };
-
-/** Rohe Zod-`issues`, wie sie PUT /api/settings/branding bei einem 400 zurueckgibt
- *  (`{ error, issues: e.issues }`) — dieselbe Form wie DocumentEditor.tsx' `flattenIssues`. */
-interface SaveErrorIssue {
-  path: (string | number)[];
-  message: string;
-}
-
-function flattenIssues(issues: SaveErrorIssue[] | undefined): string[] {
-  if (!issues) return [];
-  return issues.map((i) => (i.path.length > 0 ? `${i.path.join(".")}: ${i.message}` : i.message));
-}
 
 /** Leerstring ODER reine Leerzeichen -> `null` (Produktvorgabe). Verhindert, dass ein
  *  Nutzer versehentlich " " speichert und serverseitig (brandingSettingsInputSchema:
@@ -73,9 +62,9 @@ export function MarkeForm({ initial }: { initial: BrandingSettingsInput }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(values),
       });
-      const j = (await res.json().catch(() => ({}))) as { settings?: BrandingSettingsInput; error?: string; issues?: SaveErrorIssue[] };
+      const j = (await res.json().catch(() => ({}))) as { settings?: BrandingSettingsInput; error?: string; issues?: IssueLike[] };
       if (!res.ok || !j.settings) {
-        setError([j.error ?? "Speichern fehlgeschlagen.", ...flattenIssues(j.issues)].join("\n"));
+        setError(responseErrorText(j, "Speichern fehlgeschlagen."));
         return;
       }
       setValues(j.settings);

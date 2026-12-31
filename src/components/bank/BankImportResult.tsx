@@ -1,7 +1,24 @@
 import type { serializeBankImportResult } from "@/api/serializers/bank";
+import { doubtfulText, type DoubtfulTransaction } from "@/domain/bank/doubtful";
 import { IMPORT_WARNING_LABELS, skippedReasonLabel } from "./bank-view";
 
 export type BankImportResultView = ReturnType<typeof serializeBankImportResult>;
+
+/** Zweifelhafte Umsätze einzeln: nichts verschwindet und nichts entsteht doppelt, ohne genannt zu werden. */
+export function DoubtfulList({ items, total }: { items: readonly DoubtfulTransaction[]; total: number }) {
+  if (total === 0) return null;
+  return (
+    <div>
+      <p className="text-xs font-medium tracking-wide text-ink-muted uppercase">Bitte prüfen: {total} zweifelhafte Umsätze</p>
+      <ul className="mt-1 text-ink-soft">
+        {items.map((d, i) => (
+          <li key={i}>{doubtfulText(d)}</li>
+        ))}
+        {total > items.length && <li>und {total - items.length} weitere</li>}
+      </ul>
+    </div>
+  );
+}
 
 /** Ergebnis bzw. Vorschau eines Kontoauszug-Imports: neu, Duplikate, verworfen, Warnungen und Verwerfungsgruende. */
 export function BankImportResult({ result, origin = "UPLOAD" }: { result: BankImportResultView; origin?: "UPLOAD" | "FINTS" }) {
@@ -17,7 +34,7 @@ export function BankImportResult({ result, origin = "UPLOAD" }: { result: BankIm
           <span className="font-medium text-ink">{result.importedCount}</span> neu
         </li>
         <li>
-          <span className="font-medium text-ink">{result.duplicateCount}</span> Duplikate
+          <span className="font-medium text-ink">{result.duplicateCount}</span> Duplikate (bereits bekannt, übersprungen)
         </li>
         <li>
           <span className="font-medium text-ink">{result.skippedCount}</span> verworfen
@@ -50,6 +67,7 @@ export function BankImportResult({ result, origin = "UPLOAD" }: { result: BankIm
           ))}
         </ul>
       )}
+      <DoubtfulList items={result.doubtful} total={result.doubtfulCount} />
       {Object.keys(result.skippedReasons).length > 0 && (
         <div>
           <p className="text-xs font-medium tracking-wide text-ink-muted uppercase">Verworfen nach Grund</p>

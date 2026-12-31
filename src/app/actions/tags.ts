@@ -10,14 +10,13 @@
  * anwenderverstaendliche Meldungen, kein Bypass-Pfad.
  */
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
 import { saveTag, deleteTag, TagNotFoundError, TagNameConflictError } from "@/domain/tag/manage";
 import { tagDocument, untagDocument } from "@/domain/tag/assign";
 import { NotFoundError } from "@/domain/errors";
 import { RelationError } from "@/domain/relations";
 import type { TagColor, TagDocType } from "@/schemas/tag";
-import { describeError } from "@/lib/safe-error";
+import { actionError } from "./action-error";
 
 export interface TagActionResult {
   ok: boolean;
@@ -28,11 +27,6 @@ export interface DeleteTagActionResult extends TagActionResult {
   removedAssignments?: number;
 }
 
-function firstError(issues: { message: string; path: PropertyKey[] }[]): string {
-  const i = issues[0];
-  return i ? `${i.path.join(".") || "Eingabe"}: ${i.message}` : "Ungültige Eingabe.";
-}
-
 /** Legt einen Tag an (`id: null`) oder aendert Name/Farbe. */
 export async function saveTagAction(input: { id: string | null; name: string; color?: TagColor }): Promise<TagActionResult> {
   try {
@@ -41,9 +35,7 @@ export async function saveTagAction(input: { id: string | null; name: string; co
   } catch (e) {
     if (e instanceof TagNotFoundError) return { ok: false, error: "Tag nicht gefunden." };
     if (e instanceof TagNameConflictError) return { ok: false, error: e.message };
-    if (e instanceof z.ZodError) return { ok: false, error: firstError(e.issues) };
-    console.error("saveTagAction:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    return actionError(e, "saveTagAction", "Speichern fehlgeschlagen.");
   }
   revalidatePath("/einstellungen/tags");
   return { ok: true };
@@ -59,8 +51,7 @@ export async function deleteTagAction(input: { id: string }): Promise<DeleteTagA
     return { ok: true, removedAssignments };
   } catch (e) {
     if (e instanceof TagNotFoundError) return { ok: false, error: "Tag nicht gefunden." };
-    console.error("deleteTagAction:", describeError(e));
-    return { ok: false, error: "Löschen fehlgeschlagen." };
+    return actionError(e, "deleteTagAction", "Löschen fehlgeschlagen.");
   }
 }
 
@@ -75,8 +66,7 @@ export async function tagDocumentAction(input: { docType: TagDocType; docId: str
   } catch (e) {
     if (e instanceof NotFoundError) return { ok: false, error: "Tag nicht gefunden." };
     if (e instanceof RelationError) return { ok: false, error: "Beleg nicht gefunden." };
-    console.error("tagDocumentAction:", describeError(e));
-    return { ok: false, error: "Tag konnte nicht gesetzt werden." };
+    return actionError(e, "tagDocumentAction", "Tag konnte nicht gesetzt werden.");
   }
   revalidatePath(docPath(input.docType, input.docId));
   return { ok: true };
@@ -90,8 +80,7 @@ export async function untagDocumentAction(input: { docType: TagDocType; docId: s
     await untagDocument(org.id, input.tagId, { docType: input.docType, docId: input.docId }, actor);
   } catch (e) {
     if (e instanceof NotFoundError) return { ok: false, error: "Tag nicht gefunden." };
-    console.error("untagDocumentAction:", describeError(e));
-    return { ok: false, error: "Tag konnte nicht entfernt werden." };
+    return actionError(e, "untagDocumentAction", "Tag konnte nicht entfernt werden.");
   }
   revalidatePath(docPath(input.docType, input.docId));
   return { ok: true };

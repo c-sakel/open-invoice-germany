@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getActiveOrg } from "@/lib/org";
 import { loadDunningSettings, saveDunningSettings } from "@/domain/dunning/settings";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,7 +22,7 @@ export async function PUT(req: Request) {
     return NextResponse.json({ settings });
   } catch (e) {
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     console.error("PUT /api/dunning-settings:", describeError(e));
     return NextResponse.json({ error: "Interner Fehler" }, { status: 500 });

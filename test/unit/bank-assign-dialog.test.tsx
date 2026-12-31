@@ -11,6 +11,7 @@ vi.mock("@/app/bankabgleich/accounting-actions", () => ({
   assignAction: async () => ({ ok: true, data: { assignments: 1, restCents: 0, status: "MATCHED", replayed: false } }),
   undoAssignmentAction: async () => ({ ok: true, data: { status: "OPEN", shifted: false, replayed: false } }),
   linkReceiptAction: async () => ({ ok: true, data: { mode: "BANK", replayed: false } }),
+  createRuleFromLearnedAction: async () => ({ ok: true, data: { ruleId: "r9" } }),
   ownReceiptAction: async () => ({ ok: true, data: { incomingInvoiceId: "x", reference: "EB-1", replayed: false, linked: true, linkProblem: null } }),
 }));
 vi.mock("@/app/bankabgleich/actions", () => ({
@@ -143,6 +144,16 @@ describe("Zuordnungsdialog", () => {
     expect(withRule).toContain("Gebucht wird erst nach Ihrer Bestätigung.");
   });
 
+  it("gelernter Vorschlag belegt Art, Kategorie und Schlüssel vor; Regel und Beleg gehen vor", () => {
+    const learned = { categoryKey: "SOFTWARE", categoryName: "Software und Lizenzen", categoryDirection: "EXPENSE", taxCode: "VST19", reason: "wie bei den letzten 3 Umsätzen mit dieser IBAN" };
+    const html = dialog(row({ learnedSuggestion: learned }));
+    expect(html).toContain("Vorschlag: Kategorie Software und Lizenzen, wie bei den letzten 3 Umsätzen mit dieser IBAN. Gebucht wird erst nach Ihrer Bestätigung.");
+    expect(html).toMatch(/<option value="VST19" selected="">/);
+    expect(dialog(row({ learnedSuggestion: { ...learned, categoryDirection: "PRIVATE", taxCode: null } }))).toMatch(/<option value="PRIVATE" selected="">/);
+    expect(view.assignKindForDirection("TAX")).toBe("TAX");
+    expect(view.assignKindForDirection("ASSET")).toBe("CATEGORY");
+  });
+
   it("Überzuordnung: Hinweis und gesperrter Bestätigen-Knopf; Rest wird angezeigt", () => {
     const over = dialog(row(), { initialLines: [{ key: "a", kind: "CATEGORY", amountInput: "150,00", categoryKey: "BANKGEBUEHREN" }] });
     expect(over).toContain("übersteigt den freien Betrag");
@@ -222,6 +233,15 @@ describe("Tabelle", () => {
     expect(html).toContain("Anders zuordnen");
     expect(html).toContain("Beleg-Vorschlag: ER-5");
     expect(html).toContain("schlägt Kategorie Zinserträge vor");
+    expect(html).not.toContain("Regel daraus anlegen");
+  });
+
+  it("AN: gelernter Vorschlag mit „Regel daraus anlegen“, nur bei offenen Umsätzen", () => {
+    const learnedSuggestion = { categoryKey: "SOFTWARE", categoryName: "Software", categoryDirection: "EXPENSE", taxCode: null, reason: "wie beim letzten Umsatz mit dieser IBAN" };
+    const html = table([row({ learnedSuggestion })], { catalog, direction: "DBIT" });
+    expect(html).toContain("Kategorie Software, wie beim letzten Umsatz mit dieser IBAN.");
+    expect(html).toContain("Regel daraus anlegen");
+    expect(table([row({ learnedSuggestion, status: "MATCHED" })], { catalog, direction: "DBIT" })).not.toContain("Regel daraus anlegen");
   });
 
   it("AN: Ignorieren verlangt einen festen Grund; AUS: Bestandsdialog ohne Grund-Auswahl", () => {

@@ -8,6 +8,7 @@
  */
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
+import { berlinParts, berlinYear } from "@/lib/berlin-time";
 import { appendChangeLog } from "@/domain/audit";
 import { InvalidOperationError } from "@/domain/errors";
 import { defaultPattern, formatDocumentNumber } from "@/domain/numbering";
@@ -45,14 +46,28 @@ async function loadActiveRange(db: Db, orgId: string, docType: string, year: num
 }
 
 /**
+ * Vorgaben fuer eine noch fehlende Zeile: Ein Kreis mit jaehrlichem Neubeginn uebernimmt im neuen Jahr Muster, Praefix und
+ * Stellen des letzten Jahres (nur der Zaehler beginnt neu), erst ohne Vorjahr gelten die Standardwerte.
+ */
+async function rangeDefaults(db: Db, orgId: string, docType: string, year: number) {
+  const standard = defaultPattern(docType);
+  const last = await db.numberRange.findFirst({
+    where: { orgId, docType, isActive: true, year: { gt: 0, lt: year } },
+    orderBy: { year: "desc" },
+    select: { pattern: true, prefix: true, seqPadding: true },
+  });
+  return last ? { ...last, yearlyReset: true } : standard;
+}
+
+/**
  * Datum fuer die Nummernkreis-Vorschau: das angefragte Geschaeftsjahr, aber Monat/Tag
  * von HEUTE (Nit, Final-Review) — vorher stand hier immer der 1. Januar, wodurch
  * {MM}/{DD}-Platzhalter im Muster faelschlich immer "01"/"01" zeigten statt des
  * tatsaechlichen heutigen Tages.
  */
 function previewDateFor(year: number): Date {
-  const now = new Date();
-  return new Date(Date.UTC(year, now.getUTCMonth(), now.getUTCDate()));
+  const { month, day } = berlinParts(new Date());
+  return new Date(Date.UTC(year, month - 1, day));
 }
 
 /** Formatiert die naechste Nummer eines Musters (rein, ohne DB). */
@@ -61,9 +76,7 @@ export function previewNumber(input: { prefix: string; pattern: string; seqPaddi
     prefix: input.prefix,
     seq,
     padding: input.seqPadding,
-    year: date.getFullYear(),
-    month: date.getMonth() + 1,
-    day: date.getDate(),
+    ...berlinParts(date),
   });
 }
 
@@ -72,8 +85,8 @@ export async function listNumberRanges(orgId: string, year: number): Promise<Num
   const previewDate = previewDateFor(year);
   const views: NumberRangeView[] = [];
   for (const docType of NUMBER_RANGE_DOC_TYPES) {
-    const fallback = defaultPattern(docType);
     const row = await loadActiveRange(dbInternal, orgId, docType, year);
+    const fallback = row ? defaultPattern(docType) : await rangeDefaults(dbInternal, orgId, docType, year);
     const pattern = row?.pattern ?? fallback.pattern;
     const prefix = row?.prefix ?? fallback.prefix;
     const seqPadding = row?.seqPadding ?? fallback.seqPadding;
@@ -109,7 +122,7 @@ export async function updateNumberRange(
 ): Promise<NumberRangeView> {
   NumberRangeDocType.parse(docType);
   const input: NumberRangeInput = numberRangeInputSchema.parse(rawInput);
-  const year = now.getFullYear();
+  const year = berlinYear(now);
   const targetYear = input.yearlyReset ? year : 0;
 
   return dbInternal.$transaction(async (tx) => {
@@ -255,13 +268,15 @@ export async function ensureArticleNumbers(orgId: string, now: Date = new Date()
  * Vergibt (upsert-increment) die naechste Nummer eines beliebigen Nummernkreis-Typs auf
  * der AKTIVEN Zeile (`loadActiveRange`) — Fix-Welle Phase 7 (B3): ersetzt die frueher an
  * fuenf Stellen (invoice/finalize, document/create, document/status, dunning/create,
- * delivery-note/create) dupliziert hartcodierte `where: { year: now.getFullYear() }`-
- * Vergabe, die bei `yearlyReset:false` die falsche (nie gelesene) Zeile bediente.
+ * delivery-note/create) duplizierte Vergabe auf der Jahreszeile, die bei
+ * `yearlyReset:false` die falsche (nie gelesene) Zeile bediente. Jahr, Monat und Tag
+ * sind die des Berliner Kalendertags von `now`, nicht der Serverzeit.
  */
 export async function assignDocumentNumber(tx: Db, orgId: string, docType: string, now: Date): Promise<string> {
-  const fallback = defaultPattern(docType);
-  const active = await loadActiveRange(tx, orgId, docType, now.getFullYear());
-  const year = active ? active.year : fallback.yearlyReset ? now.getFullYear() : 0;
+  const day = berlinParts(now);
+  const active = await loadActiveRange(tx, orgId, docType, day.year);
+  const fallback = active ? defaultPattern(docType) : await rangeDefaults(tx, orgId, docType, day.year);
+  const year = active ? active.year : fallback.yearlyReset ? day.year : 0;
   const range = await tx.numberRange.upsert({
     where: { orgId_docType_year: { orgId, docType, year } },
     create: {
@@ -280,8 +295,6 @@ export async function assignDocumentNumber(tx: Db, orgId: string, docType: strin
     prefix: range.prefix || fallback.prefix,
     seq: range.currentValue,
     padding: range.seqPadding,
-    year: now.getFullYear(),
-    month: now.getMonth() + 1,
-    day: now.getDate(),
+    ...day,
   });
 }

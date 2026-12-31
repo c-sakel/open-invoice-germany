@@ -4,7 +4,7 @@ import { LEDGER_KINDS } from "@/schemas/accounting";
 import { CLASSIFICATION_BASIS, EUER_LINES_2026, euerLine2026, resolveEuerLine } from "@/domain/accounting/report/euer/lines-2026";
 import { AVEUER_LINES_2026 } from "@/domain/accounting/report/euer/aveuer-2026";
 import { USTVA_2026, USTVA_LINES_2026, USTVA_PREPAYMENT_LINES_2026, ustvaLineByKz } from "@/domain/accounting/report/vat/ustva-2026";
-import { formSet, FORM_YEARS } from "@/domain/accounting/report/forms";
+import { EUER_FORM_YEARS, euerForms, ustvaForms, USTVA_FORM_YEARS } from "@/domain/accounting/report/forms";
 import { CHART_OPEN_POINTS, FORM_SOURCES, LAW_SOURCES, ROUNDING, ZM_CSV } from "@/domain/accounting/report/forms/sources";
 
 const EXPECTED_EUER: ReadonlyArray<[number, Record<string, number>]> = [
@@ -314,11 +314,13 @@ describe("Quellen und Register", () => {
   });
 
   it("Register je Formularjahr, ohne 2027", () => {
-    expect(FORM_YEARS).toEqual([2026]);
-    expect(formSet(2026)?.euer.lines).toBe(EUER_LINES_2026);
-    expect(formSet(2026)?.ustva.lines).toBe(USTVA_LINES_2026);
-    expect(formSet(2027)).toBeNull();
-    expect(formSet(2025)).toBeNull();
+    expect(EUER_FORM_YEARS).toEqual([2026]);
+    expect(USTVA_FORM_YEARS).toEqual([2026, 2027]);
+    expect(euerForms(2026)?.euer.lines).toBe(EUER_LINES_2026);
+    expect(ustvaForms(2026)?.ustva.lines).toBe(USTVA_LINES_2026);
+    expect(ustvaForms(2026)?.unverifiedNote).toBeNull();
+    expect(euerForms(2027)).toBeNull();
+    for (const year of [2025, 2028]) expect([euerForms(year), ustvaForms(year)]).toEqual([null, null]);
   });
 });
 

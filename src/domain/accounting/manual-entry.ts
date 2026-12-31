@@ -24,6 +24,8 @@ import { dbInternal } from "@/lib/db";
 import { lockOrganization, lockRow } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { berlinMidnight, berlinParts, berlinYear } from "@/lib/berlin-time";
+import { taxCodeByValue } from "@/domain/accounting/tax-code/codes";
+import { smallBusinessOn } from "./tax-code/small-business";
 import { AccountingError } from "./errors";
 import { CATEGORY_DIRECTIONS, LEDGER_KINDS, manualEntrySchema, type ManualEntryInput } from "@/schemas/accounting";
 import { planManualEntry, type ManualAccount, type ManualCategory } from "./posting/manual";
@@ -91,13 +93,14 @@ async function assertEnabledWithinTx(tx: Prisma.TransactionClient, orgId: string
   if (!s.enabled) throw new AccountingError("NOT_ENABLED");
 }
 
-async function loadContext(tx: Prisma.TransactionClient, orgId: string): Promise<{ categories: ManualCategory[]; accounts: ManualAccount[] }> {
-  const [cats, accs] = await Promise.all([
+async function loadContext(tx: Prisma.TransactionClient, orgId: string, day: Date): Promise<{ categories: ManualCategory[]; accounts: ManualAccount[]; smallBusiness: boolean }> {
+  const [cats, accs, smallBusiness] = await Promise.all([
     tx.bookingCategory.findMany({
       where: { orgId },
       select: { key: true, direction: true, defaultTaxCode: true, deductibleBasisPoints: true, archived: true, ledgerAccount: { select: { number: true } } },
     }),
     tx.ledgerAccount.findMany({ where: { orgId }, select: { number: true, kind: true, systemKey: true, archived: true } }),
+    smallBusinessOn(tx, orgId, day),
   ]);
   const categories: ManualCategory[] = [];
   for (const c of cats) {
@@ -118,7 +121,7 @@ async function loadContext(tx: Prisma.TransactionClient, orgId: string): Promise
     if (!kind) continue;
     accounts.push({ number: a.number, kind, systemKey: a.systemKey, archived: a.archived });
   }
-  return { categories, accounts };
+  return { categories, accounts, smallBusiness };
 }
 
 /** Das Konto eines Kassenbuchs wird nur über das Kassenbuch bebucht (D11); ohne Kassenbuch bleibt das Kassenkonto frei. */
@@ -163,7 +166,7 @@ function validatedFingerprint(v: ValidatedEntryDraft): string {
 
 /** Eingabe-Vergleich ohne Neuplanung: Tag, Text, Grund, Gesamtbetrag (Soll) sowie Konten bzw. Kategorie und Geldkonto. */
 function sameAsInput(
-  e: { documentDate: Date; text: string; reason: string | null; lines: readonly { accountNumber: number; side: string; amountCents: number; categoryKey: string | null }[] },
+  e: { documentDate: Date; text: string; reason: string | null; lines: readonly { accountNumber: number; side: string; amountCents: number; taxCode: string | null; categoryKey: string | null }[] },
   input: ManualEntryInput,
 ): boolean {
   const d = e.documentDate;
@@ -174,8 +177,10 @@ function sameAsInput(
     return debit === input.amountCents && e.lines.length === 2 && e.lines.some((l) => l.side === "D" && l.accountNumber === input.debitAccount) && e.lines.some((l) => l.side === "C" && l.accountNumber === input.creditAccount);
   }
   const moneySide = input.flow === "IN" ? "D" : "C";
+  // § 13b/ig. Erwerb: Steuer und Vorsteuer stehen zusätzlich zum gezahlten Betrag in Soll und Haben.
+  const selfAssessed = e.lines.some((l) => l.taxCode !== null && taxCodeByValue(l.taxCode)?.counterAccountKey != null);
   return (
-    debit === input.grossCents &&
+    (debit === input.grossCents || (selfAssessed && debit > input.grossCents)) &&
     e.lines.some((l) => l.categoryKey === input.categoryKey) &&
     e.lines.some((l) => l.side === moneySide && l.accountNumber === input.moneyAccountNumber && l.amountCents === input.grossCents)
   );
@@ -210,8 +215,8 @@ export async function createManualEntry(orgId: string, raw: unknown, actor: stri
         },
       });
 
-      const ctx = await loadContext(tx, orgId);
       const bookingDay = new Date(`${input.date}T12:00:00.000Z`);
+      const ctx = await loadContext(tx, orgId, bookingDay);
       const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year: berlinYear(bookingDay) } }, select: { taxation: true } });
       // Replay haengt nicht an aktuellen Stammdaten: fehlendes Jahr ist nur ohne vorhandene Buchung ein Fehler.
       if (!fy && !existing) throw new AccountingError("FISCAL_YEAR_MISSING");

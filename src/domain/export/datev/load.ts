@@ -72,7 +72,8 @@ function parseBreakdown(json: string): { items: DocInput["breakdown"]; ok: boole
   return { items: out, ok };
 }
 
-function buyerOf(json: string | null, fallbackName: string): { name: string; vatId: string | null } {
+/** Name und USt-IdNr. des Käufers aus dem Snapshot des Belegs. */
+export function buyerOf(json: string | null, fallbackName: string): { name: string; vatId: string | null } {
   if (json) {
     try {
       const b = buyerSnapshotSchema.safeParse(JSON.parse(json));

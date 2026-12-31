@@ -12,10 +12,12 @@ import { withChangeLogRetry } from "@/lib/chain-retry";
 import { appendChangeLog } from "@/domain/audit";
 import { assertOverrideAllowed } from "@/domain/fx/correction";
 import { logActivity } from "@/domain/activity/log";
-import { normalizeLines } from "@/domain/document/lines";
+import { matchLines, normalizeLines } from "@/domain/document/lines";
+import { noteLinesOfSource, reattachNoteLines } from "@/domain/delivery-note/source-lines";
 import { resolveLineOssCategories } from "@/domain/product/oss-snapshot";
 import { resolveBuyerSnapshot } from "@/domain/document/snapshot-input";
 import { NotFoundError } from "@/domain/errors";
+import { isShareLine } from "./share-label";
 import { normalizeCardFields } from "./direct-debit";
 import { draftPayableCents, roundingAllowedFor } from "./amounts";
 import { grossRoundingCents } from "@/domain/document/price-input";
@@ -164,6 +166,12 @@ export async function updateDraftInvoice(
       fxOverrideChange = { fxOverrideMicrosBefore: invoice.fxOverrideMicros, fxOverrideMicros: null };
     }
 
+    // Ein geleertes Skonto-Ziel gilt immer als Paar (Satz und Tage). Skonto 2 ohne Skonto 1 gibt es nicht.
+    if (input.skonto1Permille === null || input.skonto1Days === null) input.skonto1Permille = input.skonto1Days = null;
+    if (input.skonto2Permille === null || input.skonto2Days === null) input.skonto2Permille = input.skonto2Days = null;
+    if (input.skonto1Days === null && (input.skonto2Days !== undefined ? input.skonto2Days : invoice.skonto2Days) !== null) {
+      throw new InvoiceUpdateError("Skonto 2 ist nur zusammen mit Skonto 1 zulaessig; bitte auch Skonto 2 leeren.");
+    }
     if (input.skonto1Permille !== undefined) { data.skonto1Permille = input.skonto1Permille; changedFields.push("skonto1Permille"); }
     if (input.skonto1Days !== undefined) { data.skonto1Days = input.skonto1Days; changedFields.push("skonto1Days"); }
     if (input.skonto2Permille !== undefined) { data.skonto2Permille = input.skonto2Permille; changedFields.push("skonto2Permille"); }
@@ -201,10 +209,28 @@ export async function updateDraftInvoice(
       const normalizedInput = input.lines
         ? normalizeLines(resolveLineCategories(input.lines, input.taxScheme ?? invoice.taxScheme as TaxSchemeValue))
         : null;
+      // Herkunft aus einem Abo (Sammelrechnung): nur unveraendert uebernehmen, nie neu setzen.
+      const knownOrigins = new Set(invoice.lines.map((l) => l.recurringInvoiceId));
+      const origins = (input.lines ?? []).map((l) => l.recurringInvoiceId ?? null);
+      if (origins.some((o) => o !== null && !knownOrigins.has(o))) {
+        throw new InvoiceUpdateError("recurringInvoiceId einer Position muss zu einer Position dieses Entwurfs gehoeren.");
+      }
       // Phase 16e: OSS-Kategorie-Snapshot neu aufloesen (explizit > Produkt der Org > null).
       const ossCategories = normalizedInput ? await resolveLineOssCategories(tx, orgId, normalizedInput) : [];
+      // Teilrechnung: der Bezug zur Quellposition ueberlebt das Speichern, sonst zaehlt die Menge nicht mehr als berechnet.
+      // Eine umbenannte Anteilsposition ("Teilleistung 30 % zu ...") verweist auf den ganzen Beleg, sonst gaelte sie als freie Zusatzposition.
+      const isShare = (l: { description: string; sourceLineId?: string | null }): boolean => invoice.type === "PARTIAL" && !l.sourceLineId && isShareLine(l.description);
+      const sourceLineIds = normalizedInput
+        ? matchLines(invoice.lines, normalizedInput, (l) => l.sourceLineId !== null || isShare(l)).map((l, i) => l && (l.sourceLineId ?? (isShare(normalizedInput[i]) ? null : invoice.sourceId)))
+        : [];
+      // Gelieferte Positionen behalten ihre Id, sonst liessen sie sich ein zweites Mal liefern und berechnen.
+      const noteLines = normalizedInput ? await noteLinesOfSource(tx, orgId, "INVOICE", invoice.lines.map((l) => ({ ...l, docId: id }))) : [];
+      const delivered = new Set(noteLines.map((l) => l.sourceLineId));
+      const keptIds = normalizedInput ? matchLines(invoice.lines, normalizedInput, (l) => delivered.has(l.id), { loose: true }).map((l) => l?.id) : [];
+      await reattachNoteLines(tx, noteLines, new Set(keptIds.flatMap((k) => k ?? [])));
       const lines = normalizedInput
         ? normalizedInput.map((l, i) => ({
+            id: keptIds[i],
             position: l.position,
             lineType: l.lineType,
             productId: l.productId,
@@ -222,7 +248,8 @@ export async function updateDraftInvoice(
             discountPermille: l.discountPermille,
             discountCents: l.discountCents,
             ossCategory: l.lineType === "ITEM" ? ossCategories[i] : null,
-            recurringInvoiceId: null,
+            recurringInvoiceId: origins[i],
+            sourceLineId: sourceLineIds[i] ?? null,
             lineNetCents: l.lineType === "ITEM" ? computeLineNet(l).lineNetCents : 0,
           }))
         : invoice.lines.map((l) => ({
@@ -244,6 +271,7 @@ export async function updateDraftInvoice(
             discountCents: l.discountCents,
             ossCategory: l.ossCategory,
             recurringInvoiceId: l.recurringInvoiceId,
+            sourceLineId: l.sourceLineId,
             lineNetCents: l.lineNetCents,
           }));
       // Nicht-ITEM-Zeilen gehen nie in Summen/Steuerberechnung ein (§8).

@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { saveEmailTemplateAction } from "@/app/actions/templates";
 import type { ActionResult } from "@/app/actions/result";
+import { ActionForm } from "./ActionForm";
 import { EMAIL_TEMPLATE_DOC_TYPES, type EmailTemplateDocType } from "@/schemas/email";
 import { DOC_TYPE_LABEL } from "@/lib/email/doc-type-labels";
 import { DOC_LANGUAGES, DOC_LANGUAGE_LABEL, type DocLanguage } from "@/lib/i18n/doc";
@@ -54,7 +55,7 @@ export function EmailTemplateForm({
 
   return (
     <div className="grid gap-6 lg:grid-cols-3">
-      <form action={action} className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 lg:col-span-2">
+      <ActionForm action={action} state={state} onReset={() => setDocType(template?.docType ?? "INVOICE")} className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 lg:col-span-2">
         <ErrorBanner message={state.error} />
         {state.ok && <p className="text-sm text-ledger">Vorlage gespeichert.</p>}
         {template?.id && <input type="hidden" name="id" value={template.id} />}
@@ -78,7 +79,7 @@ export function EmailTemplateForm({
             <SelectField
               label="Dokumenttyp"
               name="docType"
-              defaultValue={docType}
+              defaultValue={template?.docType ?? "INVOICE"}
               options={EMAIL_TEMPLATE_DOC_TYPES.map((t) => ({ value: t, label: DOC_TYPE_LABEL[t] }))}
               onChange={(e) => setDocType(e.target.value as EmailTemplateDocType)}
             />
@@ -150,7 +151,7 @@ export function EmailTemplateForm({
             )}
           </div>
         )}
-      </form>
+      </ActionForm>
 
       <aside className="space-y-2 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
         <h3 className="font-semibold text-ink">Platzhalter</h3>

@@ -147,6 +147,11 @@ describe("Eingangsrechnung: Kontierung, Buchung, Zahlung (REST)", () => {
     const first = await call(BookingRoute.POST, "POST", id(inc), { body: { mode: "OPEN" }, key });
     expect(first.status, JSON.stringify(first.body)).toBe(200);
     expect(first.body.data).toMatchObject({ objectName: "IncomingBooking", mode: "OPEN", totalCents: 11900 });
+    // Gelernter Vorschlag eines weiteren Belegs mit demselben Lieferantennamen: Grund, kein Zahlweg; MCP gleich REST.
+    const next = await newIncoming();
+    const learned = await call(AllocationRoute.GET, "GET", id(next), { key: null });
+    expect(learned.body.data).toMatchObject({ suggestionReason: "gleicher Name, bitte prüfen", suggestedPaymentMethod: null });
+    expect(json(await tool("get_incoming_accounting", { id: next }))).toEqual(learned.body.data);
     entryId = String(first.body.data?.entryId);
     const again = await call(BookingRoute.POST, "POST", id(inc), { body: { mode: "OPEN" }, key });
     expect(again.status).toBe(200);

@@ -99,7 +99,7 @@ export function TagPicker({
           <select
             value={selected}
             onChange={(e) => setSelected(e.target.value)}
-            className={`${inputCls} py-1 text-xs`}
+            className={`${inputCls} min-w-0 py-1 text-xs`}
             aria-label="Tag auswählen"
           >
             <option value="">Tag wählen…</option>
@@ -113,7 +113,7 @@ export function TagPicker({
             type="button"
             onClick={() => void add()}
             disabled={!selected || busy !== null}
-            className="rounded-md border border-rule-strong bg-sheet px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper disabled:opacity-60"
+            className="shrink-0 rounded-md border border-rule-strong bg-sheet px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper disabled:opacity-60"
           >
             {busy === selected && selected ? "…" : "Hinzufügen"}
           </button>

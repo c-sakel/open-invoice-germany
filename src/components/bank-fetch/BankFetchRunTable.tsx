@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { RunSummary } from "@/domain/bank-fetch/run-types";
+import { DoubtfulList } from "@/components/bank/BankImportResult";
 import { bankFetchErrorText, formatDateTime, formatDay, gapWarning } from "./bank-fetch-ui";
 
 export interface BankFetchRunView {
@@ -78,6 +79,7 @@ export function FetchRunSummaryList({ runs }: { runs: RunSummary[] }) {
               <span className="font-mono text-xs">{r.iban ?? "–"}</span>:{" "}
               <span className={r.result === "OK" ? "text-ledger" : "text-seal"}>{bankFetchErrorText(r.result)}</span>
               {r.result === "OK" ? ` — ${r.importedCount} neu, ${r.duplicateCount} Dubletten` : null}
+              <DoubtfulList items={r.doubtful} total={r.doubtfulCount} />
               {gap ? <span className="block rounded-md border border-seal/30 bg-seal/10 px-2 py-1 text-seal">{gap}</span> : null}
             </li>
           );

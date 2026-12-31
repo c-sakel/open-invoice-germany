@@ -7,6 +7,8 @@ import { NotFoundError } from "@/domain/errors";
 import { getActiveOrg } from "@/lib/org";
 import { AuthRequiredError, authRequiredResponse, requireSessionActor } from "@/lib/auth/require-session";
 import { describeError } from "@/lib/safe-error";
+import { deliveryNoteInitial } from "@/lib/editor/initial";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 
@@ -17,12 +19,12 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     const org = await getActiveOrg();
     const actor = await requireSessionActor();
     const updated = await updateDraftDeliveryNote(org.id, id, await req.json(), { actor });
-    return NextResponse.json({ id: updated.id, number: updated.number, status: updated.status });
+    return NextResponse.json({ id: updated.id, number: updated.number, status: updated.status, initial: deliveryNoteInitial(updated) });
   } catch (e) {
     if (e instanceof AuthRequiredError) return authRequiredResponse();
     if (e instanceof SyntaxError) return NextResponse.json({ error: "Ungültiges JSON im Request-Body." }, { status: 400 });
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     if (e instanceof NotFoundError) {
       return NextResponse.json({ error: e.message }, { status: 404 });

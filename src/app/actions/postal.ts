@@ -29,14 +29,12 @@ import { checkPostalRateLimit } from "@/domain/postal/rate-limit";
 import { RateLimitError } from "@/lib/rate-limit";
 import { dbInternal } from "@/lib/db";
 import { toActiveJobDto, toSettingsDto, type PostalQuoteDto, type PostalSettingsDto } from "@/domain/postal/ui";
+import { firstError } from "@/lib/forms/issue-text";
 
 type Fail = { ok: false; error: string };
 
 function errorText(e: unknown): string {
-  if (e instanceof ZodError) {
-    const i = e.issues[0];
-    return i ? i.message : "Ungültige Eingabe.";
-  }
+  if (e instanceof ZodError) return firstError(e.issues);
   if (e instanceof RateLimitError) return "Zu viele Postversand-Anfragen. Bitte kurz warten und erneut versuchen.";
   if (e instanceof PostalNetworkForbiddenError) return "Netzzugriff auf den Briefdienst ist abgeschaltet.";
   if (e instanceof LxpAuthError) return "Der Briefdienst hat die Zugangsdaten abgelehnt.";

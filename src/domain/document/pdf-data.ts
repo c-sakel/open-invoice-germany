@@ -9,6 +9,7 @@ import { buildDocumentTextContext } from "@/domain/email/context";
 import { renderTemplate } from "@/lib/template/render";
 import type { EmailDocType } from "@/schemas/email";
 import { docStrings, resolveDocLanguage } from "@/lib/i18n/doc";
+import { lineDiscount } from "@/lib/einvoice/mapper";
 import type { EInvoiceData, EInvoiceDocumentAllowanceCharge, EInvoiceLine } from "@/lib/einvoice/types";
 
 const LINE_TYPES = new Set<NonNullable<EInvoiceLine["lineType"]>>(["ITEM", "HEADING", "TEXT", "SUBTOTAL"]);
@@ -29,6 +30,10 @@ interface DocInput {
   /** Belegsprache (Snapshot, Quote.language); fehlt/unbekannt -> Deutsch. */
   language?: string | null;
   notes: string | null;
+  paymentTerms?: string | null;
+  deliveryTerms?: string | null;
+  /** Kundenreferenz/Bestellnummer des Kunden. */
+  customerReference?: string | null;
   // Phase 13b — Betreff (BT-22 mit Subjektcode BT-21 "AAI"); Geschaeftsdokumente
   // erzeugen keine E-Rechnung, der Betreff geht hier nur ins PDF.
   subject?: string | null;
@@ -86,6 +91,8 @@ interface DocInput {
     lineNetCents: number;
     taxRate: number;
     taxCategory: string;
+    discountPermille?: number;
+    discountCents?: number;
     // Phase 4b — Positionsblöcke (§8) + Langtext/Artikelnummer, nur fürs PDF (Angebote/
     // Auftragsbestätigungen/Proforma erzeugen keine E-Rechnung).
     lineType?: string;
@@ -151,8 +158,7 @@ export function buildDocEInvoiceData(q: DocInput): EInvoiceData {
     contact,
     language: lang,
   });
-  const headerText = q.headerText ? renderTemplate(q.headerText, textCtx).text : null;
-  const footerText = q.footerText ? renderTemplate(q.footerText, textCtx).text : null;
+  const text = (value: string | null | undefined): string | null => (value ? renderTemplate(value, textCtx).text : null);
 
   return {
     number: q.number ?? t.system.draftNumber,
@@ -163,7 +169,7 @@ export function buildDocEInvoiceData(q: DocInput): EInvoiceData {
     deliveryDate: null,
     currency: q.currency,
     buyerReference: null,
-    paymentTerms: null,
+    paymentTerms: text(q.paymentTerms),
     notes,
     subject: q.subject ?? null,
     seller: {
@@ -203,6 +209,8 @@ export function buildDocEInvoiceData(q: DocInput): EInvoiceData {
       lineNetCents: l.lineNetCents,
       taxRate: l.taxRate,
       taxCategory: l.taxCategory,
+      // Positionsrabatt wie auf der Rechnung: sonst stuenden Einzelpreis und gekuerzter Betrag unerklaert nebeneinander.
+      ...(l.discountPermille || l.discountCents ? lineDiscount(l) : {}),
       lineType: toLineType(l.lineType),
       descriptionLong: l.descriptionLong ?? null,
       articleNumber: l.articleNumber ?? null,
@@ -222,7 +230,10 @@ export function buildDocEInvoiceData(q: DocInput): EInvoiceData {
     lineTotalCents: totals.lineTotalCents,
     allowanceTotalCents: totals.allowanceTotalCents,
     chargeTotalCents: totals.chargeTotalCents,
-    headerText,
-    footerText,
+    headerText: text(q.headerText),
+    footerText: text(q.footerText),
+    validUntil: q.validUntil ?? null,
+    customerReference: q.customerReference ?? null,
+    deliveryTerms: text(q.deliveryTerms),
   };
 }

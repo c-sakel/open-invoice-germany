@@ -1,27 +1,24 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { dbInternal } from "@/lib/db";
 import { requireActionOrg } from "@/lib/auth/require-session";
 import { emailTemplateInputSchema } from "@/schemas/email";
 import {
   saveEmailTemplate,
   deleteEmailTemplate,
+  setDefaultEmailTemplate,
   TemplateNotFoundError,
   SystemTemplateProtectedError,
   TemplateNameConflictError,
 } from "@/domain/email/templates";
 import type { ActionResult } from "./result";
-import { describeError } from "@/lib/safe-error";
+import { actionError } from "./action-error";
+import { firstError } from "@/lib/forms/issue-text";
 
 function str(fd: FormData, key: string): string | undefined {
   const v = fd.get(key);
   const s = typeof v === "string" ? v.trim() : "";
   return s === "" ? undefined : s;
-}
-function firstError(issues: { message: string; path: PropertyKey[] }[]): string {
-  const i = issues[0];
-  return i ? `${i.path.join(".") || "Eingabe"}: ${i.message}` : "Ungültige Eingabe";
 }
 
 /** Legt eine Vorlage an oder aktualisiert sie. Wird `isDefault` gesetzt, werden alle
@@ -34,7 +31,7 @@ export async function saveEmailTemplateAction(_prev: ActionResult, fd: FormData)
     language: str(fd, "language"),
     subject: str(fd, "subject"),
     body: str(fd, "body"),
-    signature: str(fd, "signature"),
+    signature: str(fd, "signature") ?? "",
     isDefault: fd.get("isDefault") === "on",
   });
   if (!parsed.success) return { ok: false, error: firstError(parsed.error.issues) };
@@ -45,9 +42,8 @@ export async function saveEmailTemplateAction(_prev: ActionResult, fd: FormData)
   } catch (e) {
     // G6: eine verstaendliche Meldung bei doppeltem Namen/docType; alle anderen Fehler
     // nur generisch — e.message wird nicht mehr durchgereicht.
-    if (e instanceof TemplateNameConflictError) return { ok: false, error: e.message };
-    console.error("saveEmailTemplateAction:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    if (e instanceof TemplateNameConflictError || e instanceof TemplateNotFoundError) return { ok: false, error: e.message };
+    return actionError(e, "saveEmailTemplateAction", "Speichern fehlgeschlagen.");
   }
   revalidatePath("/einstellungen/vorlagen");
   return { ok: true };
@@ -67,31 +63,23 @@ export async function deleteEmailTemplateAction(_prev: ActionResult, fd: FormDat
   } catch (e) {
     if (e instanceof TemplateNotFoundError) return { ok: false, error: "Vorlage nicht gefunden." };
     if (e instanceof SystemTemplateProtectedError) return { ok: false, error: e.message };
-    console.error("deleteEmailTemplateAction:", describeError(e));
-    return { ok: false, error: "Löschen fehlgeschlagen." };
+    return actionError(e, "deleteEmailTemplateAction", "Löschen fehlgeschlagen.");
   }
   revalidatePath("/einstellungen/vorlagen");
   return { ok: true };
 }
 
-/** Setzt eine Vorlage als Standard fuer ihren Dokumenttyp; alle anderen Vorlagen desselben
- *  Typs werden in derselben Transaktion auf `isDefault = false` gesetzt. */
+/** Setzt eine Vorlage als Standard fuer ihren Dokumenttyp in ihrer Sprache. */
 export async function setDefaultEmailTemplateAction(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
   const id = str(fd, "id");
   if (!id) return { ok: false, error: "Vorlage nicht gefunden." };
 
   try {
     const org = await requireActionOrg();
-    const tpl = await dbInternal.emailTemplate.findFirst({ where: { id, orgId: org.id } });
-    if (!tpl) return { ok: false, error: "Vorlage nicht gefunden." };
-
-    await dbInternal.$transaction(async (tx) => {
-      await tx.emailTemplate.updateMany({ where: { orgId: org.id, docType: tpl.docType }, data: { isDefault: false } });
-      await tx.emailTemplate.update({ where: { id: tpl.id }, data: { isDefault: true } });
-    });
+    await setDefaultEmailTemplate(org.id, id);
   } catch (e) {
-    console.error("setDefaultEmailTemplateAction:", describeError(e));
-    return { ok: false, error: "Aktion fehlgeschlagen." };
+    if (e instanceof TemplateNotFoundError) return { ok: false, error: "Vorlage nicht gefunden." };
+    return actionError(e, "setDefaultEmailTemplateAction", "Aktion fehlgeschlagen.");
   }
   revalidatePath("/einstellungen/vorlagen");
   return { ok: true };

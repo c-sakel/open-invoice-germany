@@ -264,6 +264,16 @@ describe("/api/v1/Quote", () => {
     expect(j.data[0].lines).toBeDefined();
   });
 
+  it("embed=lines liefert ossCategory je Position", async () => {
+    const res = await QuoteCreate(
+      req("http://x/api/v1/Quote", { method: "POST", token, body: { customerId, lines: [{ description: "Shop", quantityMilli: 1000, unitNetPriceCents: 5000, taxRate: 19, ossCategory: "ELECTRONIC_SERVICE" }] } }),
+    );
+    expect(res.status).toBe(201);
+    const { id } = (await json(res)).data;
+    const got = await QuoteGet(req(`http://x/api/v1/Quote/${id}?embed=lines`, { token }), ctxFor(id));
+    expect((await json(got)).data.lines[0].ossCategory).toBe("ELECTRONIC_SERVICE");
+  });
+
   it("Get + embed=customer", async () => {
     const created = await createQuote(QuoteCreate, "http://x/api/v1/Quote");
     const res = await QuoteGet(req(`http://x/api/v1/Quote/${created.id}?embed=customer`, { token }), ctxFor(created.id));

@@ -65,6 +65,8 @@ export interface TakeOverOptions {
 
 export interface TakeOverPrefill {
   lines?: InvoiceLineInput[];
+  /** Steuerschema der Quelle: die Steuerkategorien der Positionen gelten nur dort. */
+  taxScheme?: string;
   headerText?: string | null;
   footerText?: string | null;
   paymentTerms?: string | null;
@@ -130,7 +132,10 @@ export async function buildTakeOverPrefill(orgId: string, docId: string, opts: T
 
   if (invoice) {
     entityType = "INVOICE";
-    if (opts.lines) result.lines = invoice.lines.map((l) => toLineInput(l, opts.prices));
+    if (opts.lines) {
+      result.lines = invoice.lines.map((l) => toLineInput(l, opts.prices));
+      result.taxScheme = invoice.taxScheme;
+    }
     if (opts.texts) {
       result.headerText = invoice.headerText;
       result.footerText = invoice.footerText;
@@ -152,7 +157,10 @@ export async function buildTakeOverPrefill(orgId: string, docId: string, opts: T
     if (!quote) throw new NotFoundError(`Beleg ${docId} nicht gefunden.`);
     entityType = "QUOTE";
 
-    if (opts.lines) result.lines = quote.lines.map((l) => toLineInput(l, opts.prices));
+    if (opts.lines) {
+      result.lines = quote.lines.map((l) => toLineInput(l, opts.prices));
+      result.taxScheme = quote.taxScheme;
+    }
     if (opts.texts) {
       result.headerText = quote.headerText;
       result.footerText = quote.footerText;

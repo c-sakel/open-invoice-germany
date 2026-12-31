@@ -2,7 +2,8 @@
 import { z } from "zod";
 import { prisma, ciContains } from "@/lib/db";
 import { nextSyncCursor, resolveSyncWindow, syncFilterShape, syncWhere, SYNC_ORDER_BY } from "@/domain/sync/updated-since";
-import type { Product } from "@/generated/prisma/client";
+import type { Prisma, Product } from "@/generated/prisma/client";
+import { productListPageSchema } from "@/schemas/product-list";
 
 export const productListFilterSchema = z.object({
   search: z.string().max(100).optional(),
@@ -41,4 +42,33 @@ export async function listProductsApi(orgId: string, rawFilter: unknown): Promis
     ),
   ]);
   return { rows, total, limit: filter.limit, offset: filter.offset, ...(sync ? { nextCursor: nextSyncCursor(rows, filter.limit) } : {}) };
+}
+
+export const PRODUCT_LIST_PAGE_SIZE = 50;
+
+/** Where-Bedingung der Produktliste (rein): Org-Scope, Archiv, Suche in Name, Artikelnummer und Beschreibung. */
+export function productListWhere(orgId: string, q: string | undefined, archived: boolean): Prisma.ProductWhereInput {
+  const term = q?.trim();
+  return {
+    orgId,
+    ...(archived ? {} : { isArchived: false }),
+    ...(term ? { OR: [{ name: ciContains(term) }, { articleNumber: ciContains(term) }, { description: ciContains(term) }] } : {}),
+  };
+}
+
+/** Eine Seite der Produktliste (50 Zeilen), sortiert nach Name. */
+export async function listProductsPage(orgId: string, raw: unknown) {
+  const input = productListPageSchema.parse(raw);
+  const where = productListWhere(orgId, input.q, input.archiviert === "1");
+  const [total, rows] = await Promise.all([
+    prisma.product.count({ where }),
+    prisma.product.findMany({
+      where,
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      skip: input.offset,
+      take: PRODUCT_LIST_PAGE_SIZE,
+      select: { id: true, name: true, articleNumber: true, unit: true, netPriceCents: true, priceIncludesTax: true, taxRate: true, differential: true, isArchived: true },
+    }),
+  ]);
+  return { rows, total, limit: PRODUCT_LIST_PAGE_SIZE, offset: input.offset };
 }

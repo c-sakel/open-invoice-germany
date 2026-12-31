@@ -12,7 +12,7 @@ const utcDateSchema = z
   .transform((s, ctx) => {
     const d = new Date(`${s}T00:00:00.000Z`);
     if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s) {
-      ctx.addIssue({ code: "custom", message: "Datum ungueltig" });
+      ctx.addIssue({ code: "custom", message: "Datum ungültig" });
       return z.NEVER;
     }
     return d;

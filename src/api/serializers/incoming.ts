@@ -254,7 +254,7 @@ export const incomingDetailSchema = incomingHeaderSchema.extend({
     .describe("Herkunft bei Kanal MAILBOX (Empfang, Abruf, Absenderdomain; ohne Betreff und Adresse)"),
   supplierContact: z.object({ id: z.string(), name: z.string(), customerNumber: z.string().nullable() }).nullable(),
   suggestions: z.array(
-    z.object({ id: z.string(), name: z.string(), customerNumber: z.string().nullable(), vatId: z.string().nullable(), match: z.enum(["VAT_ID", "NAME"]) }),
+    z.object({ id: z.string(), name: z.string(), customerNumber: z.string().nullable(), vatId: z.string().nullable(), match: z.enum(["VAT_ID", "IBAN", "NAME"]) }),
   ),
   skonto: z.object({
     terms: z.array(z.object({ days: z.number().int(), percentBp: z.number().int(), basisCents: z.number().int().nullable() })),

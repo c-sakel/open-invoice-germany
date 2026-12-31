@@ -85,30 +85,32 @@ export function VatCheckPanel({
       )}
 
       {checks.length > 0 && (
-        <table className="w-full text-left text-sm">
-          <caption className="sr-only">Prüfprotokoll der USt-IdNr.</caption>
-          <thead>
-            <tr className="text-ink-muted">
-              <th className="py-1 pr-3 font-medium">Zeitpunkt</th>
-              <th className="py-1 pr-3 font-medium">Ergebnis</th>
-              <th className="py-1 pr-3 font-medium">Konsultationsnummer</th>
-              <th className="py-1 font-medium">Anlass</th>
-            </tr>
-          </thead>
-          <tbody>
-            {checks.map((c) => (
-              <tr key={c.id} className="border-t border-rule">
-                <td className="py-1 pr-3">{c.checkedAtLabel}</td>
-                <td className={`py-1 pr-3 ${STATUS_CLASS[c.status]}`}>
-                  {STATUS_LABEL[c.status]}
-                  {c.errorCode ? ` (${c.errorCode})` : ""}
-                </td>
-                <td className="py-1 pr-3 font-mono">{c.requestIdentifier ?? "—"}</td>
-                <td className="py-1">{c.trigger === "FINALIZE" ? "Festschreiben" : "Manuell"}</td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <caption className="sr-only">Prüfprotokoll der USt-IdNr.</caption>
+            <thead>
+              <tr className="text-ink-muted">
+                <th className="py-1 pr-3 font-medium">Zeitpunkt</th>
+                <th className="py-1 pr-3 font-medium">Ergebnis</th>
+                <th className="py-1 pr-3 font-medium">Konsultationsnummer</th>
+                <th className="py-1 font-medium">Anlass</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {checks.map((c) => (
+                <tr key={c.id} className="border-t border-rule">
+                  <td className="py-1 pr-3">{c.checkedAtLabel}</td>
+                  <td className={`py-1 pr-3 ${STATUS_CLASS[c.status]}`}>
+                    {STATUS_LABEL[c.status]}
+                    {c.errorCode ? ` (${c.errorCode})` : ""}
+                  </td>
+                  <td className="py-1 pr-3 font-mono">{c.requestIdentifier ?? "—"}</td>
+                  <td className="py-1">{c.trigger === "FINALIZE" ? "Festschreiben" : "Manuell"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

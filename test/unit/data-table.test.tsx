@@ -40,8 +40,8 @@ describe("DataTable", () => {
       expect(part).toContain("1.234,56 €");
     }
     expect(table).toContain("hidden");
-    expect(table).toContain("sm:table");
-    expect(cards).toContain("sm:hidden");
+    expect(table).toContain("md:table");
+    expect(cards).toContain("md:hidden");
   });
 
   it("leere Liste zeigt EmptyState mit Handlung", () => {

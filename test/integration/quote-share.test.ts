@@ -131,11 +131,11 @@ describe("createShareLink", () => {
     expect(await chainValid()).toBe(true);
   });
 
-  it("expiresAt = min(validUntil, now + expiresInDays/shareLinkDays)", async () => {
+  it("expiresAt = min(Ende des letzten Gueltigkeitstags, now + expiresInDays/shareLinkDays)", async () => {
     const validUntil = new Date("2032-03-05T00:00:00.000Z"); // 4 Tage nach FIX_DATE
     const quote = await makeQuote({ validUntil });
     const { link } = await createShareLink(orgId, quote.id, { expiresInDays: 30 }, { now: FIX_DATE });
-    expect(link.expiresAt.getTime()).toBe(validUntil.getTime());
+    expect(link.expiresAt.toISOString()).toBe("2032-03-05T22:59:59.999Z"); // 23:59:59,999 Uhr in Berlin
 
     const quote2 = await makeQuote();
     const { link: link2 } = await createShareLink(orgId, quote2.id, { expiresInDays: 5 }, { now: FIX_DATE });

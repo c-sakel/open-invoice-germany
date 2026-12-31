@@ -14,6 +14,7 @@ import { ASSET_GROUPS, ASSET_METHODS, ASSET_SOURCES, DISPOSAL_KINDS, type AssetG
 import { LEDGER_KINDS } from "@/schemas/accounting";
 import { AccountingError } from "../errors";
 import { assetBasis, assetHint, plannedYears, type AssetHint, type AssetLedgerAccount, type AssetPlanFacts } from "../posting/asset";
+import { costChangesByLine, reducedCents, withCostChanges, type CostChange } from "./cost-changes";
 import { bookValueAt, type AssetEventFact } from "./schedule";
 
 type Tx = Prisma.TransactionClient;
@@ -84,7 +85,8 @@ export const EVENT_SELECT = {
   createdAt: true,
 } as const satisfies Prisma.AssetEventSelect;
 
-export type AssetRow = Prisma.FixedAssetGetPayload<{ select: typeof ASSET_SELECT }>;
+/** Anlagegut mit den Änderungen seiner Anschaffungskosten aus dem Journal (`withCostChanges`); `costCents` = Betrag bei Anlage. */
+export type AssetRow = Prisma.FixedAssetGetPayload<{ select: typeof ASSET_SELECT }> & { costChanges: readonly CostChange[] };
 export type EventRow = Prisma.AssetEventGetPayload<{ select: typeof EVENT_SELECT }>;
 
 function oneOf<T extends string>(values: readonly T[], value: string): T {
@@ -115,7 +117,12 @@ export function statusOf(events: readonly EventRow[]): AssetStatus {
   return "ACTIVE";
 }
 
-export function planFacts(a: AssetRow): AssetPlanFacts {
+/** Eingaben des Abschreibungsplans; mit Ereignissen verteilt der Plan Abweichungen der gebuchten AfA (nur nach Kostenänderung). */
+export function planFacts(a: AssetRow, events: readonly EventRow[] = []): AssetPlanFacts {
+  const active = activeEvents(events);
+  const bookedByYear = new Map<number, number>();
+  for (const e of active) if (e.kind === "DEPRECIATION" && e.year !== null) bookedByYear.set(e.year, (bookedByYear.get(e.year) ?? 0) + e.amountCents);
+  const disposal = active.find((e) => e.kind === "DISPOSAL");
   return {
     method: asMethod(a.method),
     source: asSource(a.source),
@@ -126,6 +133,9 @@ export function planFacts(a: AssetRow): AssetPlanFacts {
     openingRemainingMonths: a.openingRemainingMonths,
     openingDate: a.openingEntry?.bookingDate ?? null,
     poolYear: a.poolYear,
+    costChanges: a.costChanges,
+    bookedByYear,
+    disposal: disposal === undefined || disposal.year === null ? null : { year: disposal.year, amountCents: disposal.amountCents },
   };
 }
 
@@ -138,19 +148,20 @@ export function assetBookValueAt(a: AssetRow, events: readonly EventRow[], date:
   if (a.method !== "POOL") {
     if (a.source === "OPENING" && a.openingEntry === null) return 0; // Datenfehler: ohne Eröffnung kein Buchwert
     const { basisCents, startDate } = assetBasis(planFacts(a));
-    return bookValueAt({ basisCents, acquisitionDate: startDate }, facts, date);
+    return bookValueAt({ basisCents: basisCents - reducedCents(a.costChanges, date), acquisitionDate: startDate }, facts, date);
   }
   if (date.getTime() < a.acquisitionDate.getTime()) return 0;
   const active = activeEvents(facts);
   if (active.some((e) => e.kind === "CANCEL" && e.eventDate.getTime() <= date.getTime())) return 0;
   const afa = active.filter((e) => e.kind === "DEPRECIATION" && e.eventDate.getTime() <= date.getTime()).reduce((s, e) => s + e.amountCents, 0);
-  return Math.max(0, a.costCents - afa);
+  return Math.max(0, a.costCents - reducedCents(a.costChanges, date) - afa);
 }
 
 /** Anlagegut der Firma (sonst 404) mit allen Ereignissen. */
 export async function loadAssetWithinTx(tx: Tx, orgId: string, id: string): Promise<{ asset: AssetRow; events: EventRow[] }> {
-  const asset = await tx.fixedAsset.findFirst({ where: { id, orgId }, select: ASSET_SELECT });
-  if (!asset) throw new NotFoundError(ASSET_NOT_FOUND);
+  const row = await tx.fixedAsset.findFirst({ where: { id, orgId }, select: ASSET_SELECT });
+  if (!row) throw new NotFoundError(ASSET_NOT_FOUND);
+  const [asset] = await withCostChanges(tx, orgId, [row]);
   const events = await tx.assetEvent.findMany({ where: { orgId, assetId: id }, orderBy: [{ eventDate: "asc" }, { createdAt: "asc" }, { id: "asc" }], select: EVENT_SELECT });
   return { asset, events };
 }
@@ -196,7 +207,7 @@ export interface AssetListItem {
   source: AssetSource;
   /** Berliner Tag (ISO). */
   acquisitionDate: string;
-  /** Anschaffungskosten (Altbestand: die echten; AfA-Basis ist dort der Restbuchwert zum Übernahmetag). */
+  /** Anschaffungskosten nach Skonto (Altbestand: die echten; AfA-Basis ist dort der Restbuchwert zum Übernahmetag). */
   costCents: number;
   accountNumber: number;
   status: AssetStatus;
@@ -253,7 +264,7 @@ export function listItem(a: AssetRow, events: readonly EventRow[], now: Date): A
     method: asMethod(a.method),
     source: asSource(a.source),
     acquisitionDate: berlinDateKey(a.acquisitionDate),
-    costCents: a.costCents,
+    costCents: a.costCents - reducedCents(a.costChanges),
     accountNumber: a.ledgerAccount.number,
     status: statusOf(events),
     bookValueCents: assetBookValueAt(a, events, now),
@@ -269,7 +280,7 @@ export function detailOf(a: AssetRow, events: readonly EventRow[], now: Date): A
     booked.set(e.year, (booked.get(e.year) ?? 0) + e.amountCents);
   }
   const plan = new Map<number, AssetPlanYear>();
-  const planned = a.source === "OPENING" && a.openingEntry === null ? [] : plannedYears(planFacts(a));
+  const planned = a.source === "OPENING" && a.openingEntry === null ? [] : plannedYears(planFacts(a, events));
   for (const y of planned) plan.set(y.year, { year: y.year, plannedCents: y.amountCents, bookedCents: 0 });
   for (const [year, cents] of booked) plan.set(year, { year, plannedCents: plan.get(year)?.plannedCents ?? 0, bookedCents: cents });
   const disposal = active.find((e) => e.kind === "DISPOSAL");
@@ -305,7 +316,7 @@ export async function listAssets(orgId: string, options: ReadOptions = {}): Prom
   const now = readNow(options);
   return dbInternal.$transaction(async (tx) => {
     await assertAccountingEnabledWithinTx(tx, orgId);
-    const assets = await tx.fixedAsset.findMany({ where: { orgId }, orderBy: { number: "asc" }, select: ASSET_SELECT });
+    const assets = await withCostChanges(tx, orgId, await tx.fixedAsset.findMany({ where: { orgId }, orderBy: { number: "asc" }, select: ASSET_SELECT }));
     const events = await tx.assetEvent.findMany({ where: { orgId }, orderBy: [{ eventDate: "asc" }, { createdAt: "asc" }, { id: "asc" }], select: EVENT_SELECT });
     const byAsset = new Map<string, EventRow[]>();
     for (const e of events) byAsset.set(e.assetId, [...(byAsset.get(e.assetId) ?? []), e]);
@@ -338,6 +349,7 @@ export interface AssetCandidate {
   documentDate: string;
   bookingDate: string;
   accountNumber: number;
+  /** Zeilenbetrag nach schon gebuchtem Skonto. */
   amountCents: number;
   categoryKey: string | null;
   text: string;
@@ -378,6 +390,7 @@ export async function listAssetCandidates(orgId: string): Promise<AssetCandidate
         entry: { select: { fiscalYear: true, seq: true, origin: true, documentDate: true, bookingDate: true, text: true } },
       },
     });
+    const changes = await costChangesByLine(tx, orgId, rows.map((r) => r.id));
     return rows.map((r) => ({
       lineId: r.id,
       journalEntryId: r.entryId,
@@ -387,7 +400,7 @@ export async function listAssetCandidates(orgId: string): Promise<AssetCandidate
       documentDate: berlinDateKey(r.entry.documentDate),
       bookingDate: berlinDateKey(r.entry.bookingDate),
       accountNumber: r.accountNumber,
-      amountCents: r.amountCents,
+      amountCents: r.amountCents - reducedCents(changes.get(r.id) ?? []),
       categoryKey: r.categoryKey,
       text: r.entry.text,
     }));

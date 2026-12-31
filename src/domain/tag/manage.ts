@@ -13,6 +13,7 @@ import type { Tag } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { logActivity } from "@/domain/activity/log";
 import { tagInputSchema } from "@/schemas/tag";
+import { parsePatch } from "@/schemas/partial-input";
 
 export class TagNotFoundError extends Error {}
 /** orgId/name ist eindeutig — statt des rohen Prisma-P2002-Fehlertexts eine fuer
@@ -40,20 +41,20 @@ export async function listTags(orgId: string): Promise<TagRow[]> {
 }
 
 /**
- * Legt einen Tag an (kein `id`) oder aendert Name/Farbe (`id` gesetzt). Der Name ist je
+ * Legt einen Tag an (kein `id`) oder aendert Name/Farbe (`id` gesetzt, Teil-Update). Der Name ist je
  * Organisation eindeutig (Tag.@@unique([orgId, name])) — ein doppelter Name wirft
  * `TagNameConflictError` statt des rohen Prisma-Fehlers.
  */
 export async function saveTag(orgId: string, id: string | null, rawInput: unknown): Promise<Tag> {
-  const input = tagInputSchema.parse(rawInput);
-
   try {
     return await dbInternal.$transaction(async (tx) => {
       if (id) {
         const existing = await tx.tag.findFirst({ where: { id, orgId } });
         if (!existing) throw new TagNotFoundError("Tag nicht gefunden.");
+        const input = parsePatch(tagInputSchema, existing, rawInput);
         return tx.tag.update({ where: { id: existing.id }, data: { name: input.name, color: input.color } });
       }
+      const input = parsePatch(tagInputSchema, null, rawInput);
       return tx.tag.create({ data: { orgId, name: input.name, color: input.color } });
     });
   } catch (e) {

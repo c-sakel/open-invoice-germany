@@ -14,6 +14,7 @@ import {
   dunningStagesReorderSchema,
   type DunningStageFieldsInput,
 } from "@/schemas";
+import { parsePatch } from "@/schemas/partial-input";
 
 export class DunningStageError extends Error {
   constructor(
@@ -56,11 +57,11 @@ export async function createDunningStage(orgId: string, rawInput: unknown) {
   return dbInternal.dunningStage.create({ data: { orgId, ...validated } });
 }
 
-/** Aktualisiert eine bestehende Mahnstufe; `order` bleibt unveraendert (siehe reorderDunningStages). */
+/** Teil-Update einer bestehenden Mahnstufe (weggelassen = unveraendert); `order` bleibt unveraendert (siehe reorderDunningStages). */
 export async function updateDunningStage(orgId: string, id: string, rawInput: unknown) {
   const existing = await dbInternal.dunningStage.findFirst({ where: { id, orgId } });
   if (!existing) throw new DunningStageNotFoundError();
-  const fields = dunningStageFieldsSchema.parse(rawInput);
+  const fields = parsePatch(dunningStageFieldsSchema, existing, rawInput);
   const validated = dunningStageInputSchema.parse({ ...fields, order: existing.order });
   return dbInternal.dunningStage.update({ where: { id }, data: validated });
 }

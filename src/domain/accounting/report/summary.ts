@@ -7,7 +7,7 @@
  * - Zeile = Richtung (INCOME/EXPENSE) + Kategorie. Wirkungen ohne Kategorie stehen je Formularzeile (`line`) bzw. je
  *   EÜR-Schlüssel, nie in einer Sammelzeile „Sonstiges“.
  * - Beträge der Zeilen sind positiv (Einnahmen und Ausgaben); eine Gegenbuchung mindert die Zeile.
- * - Formularjahr: Parameter (Standard Berichtsjahr); ohne Tabelle FORM_YEAR_MISSING (die Einteilung in Einnahmen/Ausgaben
+ * - Formularjahr: Parameter (Standard Berichtsjahr bzw. letzte bekannte Fassung, `defaultEuerFormYear`); ohne Tabelle FORM_YEAR_MISSING (die Einteilung in Einnahmen/Ausgaben
  *   kommt aus dem Formular).
  * - Vorjahr: nur, wenn das Geschäftsjahr des Vorjahres existiert; sonst `previous` null. Das Vorjahr wird mit demselben
  *   Formularjahr aus seinem eigenen Lesefenster berechnet.
@@ -18,7 +18,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { AccountingError } from "../errors";
 import { reportHeaderTexts, REPORT_TX_OPTIONS } from "./common";
-import { formSet } from "./forms";
+import { defaultEuerFormYear, euerFormPendingText, euerForms } from "./forms";
 import { computeEuer, summarizeEuerYear, type EuerEffect } from "./euer/compute";
 import { sumCents } from "./euer/distribute";
 import { euerReadWindow, loadEuerData } from "./euer/load";
@@ -66,6 +66,8 @@ export interface SummaryReport {
     /** Kein Klärposten ≠ 0 und Hülle vollständig geladen. */
     complete: boolean;
     note: string;
+    /** Hinweis, wenn der Vordruck des Berichtsjahres noch nicht veröffentlicht ist, sonst null. */
+    formNote: string | null;
   };
   rows: SummaryRow[];
   /** Je Monat (Index 0 = Januar). */
@@ -123,8 +125,8 @@ export async function summaryWithinTx(tx: Tx, orgId: string, raw: SummaryOptions
   if (!parsed.success) throw new AccountingError("VALIDATION");
   if (!(raw.now instanceof Date) || Number.isNaN(raw.now.getTime())) throw new AccountingError("VALIDATION");
   const { year } = parsed.data;
-  const formYear = parsed.data.formYear ?? year;
-  const forms = formSet(formYear);
+  const formYear = parsed.data.formYear ?? defaultEuerFormYear(year);
+  const forms = euerForms(formYear);
   if (forms === null) throw new AccountingError("FORM_YEAR_MISSING");
 
   const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true, setupCompletedAt: true } });
@@ -203,7 +205,7 @@ export async function summaryWithinTx(tx: Tx, orgId: string, raw: SummaryOptions
   return {
     year,
     formYear,
-    header: { ...reportHeaderTexts(partial), partial, complete: current.complete, note: SUMMARY_NOTE },
+    header: { ...reportHeaderTexts(partial), partial, complete: current.complete, note: SUMMARY_NOTE, formNote: euerFormPendingText(year, formYear) },
     rows,
     monthly: { incomeCents: incomeMonths, expensesCents: expenseMonths, resultCents: resultMonths },
     totals: { incomeCents: income, expensesCents: expenses, resultCents: income - expenses },

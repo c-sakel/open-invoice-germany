@@ -22,12 +22,15 @@ export interface DeliveryNoteLineRow {
  */
 export function DeliveryNoteLines({
   lines,
+  currency,
   showArticleNumber,
   showDescription,
   showPrices,
   showTax,
 }: {
   lines: DeliveryNoteLineRow[];
+  /** Waehrung des Quellbelegs. */
+  currency: string;
   showArticleNumber: boolean;
   showDescription: boolean;
   showPrices: boolean;
@@ -52,7 +55,7 @@ export function DeliveryNoteLines({
     cell: (l) => `${formatQuantity(l.quantityMilli)} ${unitLabel(l.unit)}`,
   });
   if (showPrices) {
-    columns.push({ key: "price", header: "Einzel", align: "right", mobile: "meta", cell: (l) => (l.unitNetPriceCents != null ? formatCents(l.unitNetPriceCents) : "") });
+    columns.push({ key: "price", header: "Einzel", align: "right", mobile: "meta", cell: (l) => (l.unitNetPriceCents != null ? formatCents(l.unitNetPriceCents, currency) : "") });
     if (showTax) {
       columns.push({ key: "tax", header: "USt", align: "right", mobile: "meta", cell: (l) => (l.taxRate != null ? formatTaxPercent(l.taxRate) : "") });
     }

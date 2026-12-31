@@ -16,7 +16,7 @@ import { FilterBar, type FilterField } from "@/components/list/FilterBar";
 import { Pagination } from "@/components/list/Pagination";
 import { RowActionsMenu } from "@/components/list/RowActionsMenu";
 import { StatusTabs, type StatusTab } from "@/components/list/StatusTabs";
-import { DataTable, type DataColumn } from "@/components/ui/DataTable";
+import { DataTable, nameCellCls, type DataColumn } from "@/components/ui/DataTable";
 import { ListHeadline, type HeadlineItem } from "@/components/list/ListHeadline";
 import { parseListQuery, runListFilter } from "@/lib/list-query";
 import { buildListeParam } from "@/domain/document/neighbors";
@@ -179,7 +179,7 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
       },
     },
     { key: "kind", header: "Art", mobile: "meta", cell: (d) => <span className="text-ink-soft">{KIND_LABEL[d.kind] ?? d.kind}</span> },
-    { key: "customer", header: "Kunde", mobile: "meta", cell: (d) => <span className="break-words text-ink-soft">{d.customerName}</span> },
+    { key: "customer", header: "Kunde", mobile: "meta", cell: (d) => <span className={`${nameCellCls} text-ink-soft`}>{d.customerName}</span> },
     {
       key: "status",
       header: "Status",
@@ -209,7 +209,7 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
           isDraft: d.effectiveStatus === "DRAFT",
           hasEmailLog: d.hasEmailLog,
         });
-        // Nachtrag Punkt 1: convertedToInvoiceId/billingFull an convertTargets, damit CONVERT im
+        // Nachtrag Punkt 1: convertedToInvoiceId/hasBilling an convertTargets, damit CONVERT im
         // Zeilenmenue erscheint — der alte "Lieferschein erzeugen"-Eintrag in RowActionsMenu ist
         // mit `!convert` bewacht, es entsteht kein Doppeleintrag.
         const billingState = index.states.get(d.id) ?? "NONE";
@@ -219,7 +219,7 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
           status: d.effectiveStatus,
           isDraft: d.effectiveStatus === "DRAFT",
           convertedToInvoiceId: d.convertedToInvoiceId,
-          billingFull: billingState === "FULL",
+          hasBilling: billingState !== "NONE",
         });
         return (
           <RowActionsMenu

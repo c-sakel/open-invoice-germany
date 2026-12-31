@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { getActiveOrg } from "@/lib/org";
 import { prisma } from "@/lib/db";
+import { listHref } from "@/lib/list-query";
+import { LIST_SEARCH_MAX, searchParam } from "@/schemas/list-search";
 import { describeError } from "@/lib/safe-error";
 import { berlinYear } from "@/lib/berlin-time";
 import { ErrorBanner } from "@/components/forms/fields";
@@ -28,6 +30,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
   const org = await getActiveOrg();
   const sp = await searchParams;
   const raw = { year: first(sp.year), month: first(sp.month), origin: first(sp.origin), cursor: first(sp.cursor) };
+  const q = searchParam(sp.q);
   const parsed = journalListQuerySchema.safeParse(Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== undefined)));
   // Monat ohne Jahr oder ungültige Filter: ohne Filter anzeigen, mit Hinweis.
   const query = parsed.success && !(parsed.data.month !== undefined && parsed.data.year === undefined) ? parsed.data : null;
@@ -35,10 +38,10 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
 
   let list;
   try {
-    list = await listJournalEntries(org.id, query ?? {});
+    list = await listJournalEntries(org.id, query ?? {}, { q });
   } catch (e) {
     console.error("Journal Filter:", describeError(e));
-    list = await listJournalEntries(org.id, {});
+    list = await listJournalEntries(org.id, {}, { q });
   }
   const [status, blocked, timeliness] = await Promise.all([
     getAccountingStatus(org.id),
@@ -71,7 +74,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
   const thisYear = berlinYear(new Date());
   const yearOptions = [...new Set([...status.years.map((y) => y.year), thisYear])].sort((a, b) => b - a);
   const nextHref = list.nextCursor
-    ? `/buchhaltung/journal?${new URLSearchParams({ ...(query?.year !== undefined ? { year: String(query.year) } : {}), ...(query?.month !== undefined ? { month: String(query.month) } : {}), ...(query?.origin !== undefined ? { origin: query.origin } : {}), cursor: list.nextCursor }).toString()}`
+    ? listHref("/buchhaltung/journal", { year: query?.year?.toString(), month: query?.month?.toString(), origin: query?.origin, q, cursor: list.nextCursor })
     : null;
 
   return (
@@ -101,6 +104,18 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
       />
 
       <form method="get" className="flex flex-wrap items-end gap-3 text-sm" aria-label="Journalfilter">
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-ink-muted">Suche</span>
+          <input
+            key={q}
+            type="search"
+            name="q"
+            defaultValue={q}
+            maxLength={LIST_SEARCH_MAX}
+            placeholder="Buchungstext oder Kontonummer…"
+            className="w-full rounded-md border border-rule-strong px-3 py-2 sm:w-72"
+          />
+        </label>
         <label className="flex flex-col gap-1">
           <span className="text-xs text-ink-muted">Jahr</span>
           <select name="year" defaultValue={query?.year !== undefined ? String(query.year) : ""} className="rounded-md border border-rule-strong px-3 py-2">
@@ -137,6 +152,11 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
         <button type="submit" className={buttonClass("secondary")}>
           Filtern
         </button>
+        {(q !== "" || query?.year !== undefined || query?.origin !== undefined) && (
+          <Link href="/buchhaltung/journal" className="py-2 text-ink-muted hover:text-ink">
+            Filter zurücksetzen
+          </Link>
+        )}
       </form>
 
       <p className="text-sm text-ink-muted">{list.total} Buchung(en)</p>

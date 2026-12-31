@@ -41,6 +41,7 @@ export const de: DocStrings = {
   },
   meta: {
     invoiceDate: "Rechnungsdatum",
+    quoteDate: "Angebotsdatum",
     date: "Datum",
     deliveryDate: "Leistungsdatum",
     servicePeriod: "Leistungszeitraum",
@@ -52,12 +53,22 @@ export const de: DocStrings = {
     buyerVatId: "USt-IdNr. Empfänger",
     reference: "Bezug",
     referenceDocument: "Bezugsbeleg",
+    orderNumber: "Ihre Bestellnummer",
+    customerReference: "Ihre Referenz",
+    leitwegId: "Leitweg-ID",
     referenceValue: (sourceLabel, number) => `zu ${sourceLabel} ${number}`,
     genericDocument: "Beleg",
     deliveryAddress: "Lieferanschrift:",
     deliveryNoteAddress: "Lieferadresse:",
   },
   recurring: { periodHeader: (from, to) => `Leistungszeitraum ${from} – ${to}` },
+  corrections: {
+    partialCredit: (number) => `Teilgutschrift zu Rechnung ${number}.`,
+    cancellation: (number, credits) => `Storno zu Rechnung ${number}${credits ? ` (Restbetrag nach Teilgutschrift ${credits})` : ""}.`,
+    reason: (reason) => `Grund: ${reason}`,
+    remainderAfterCredit: (number) => `Storno Rechnung ${number} – Restbetrag nach Teilgutschrift`,
+    remainderOfFinal: (number, afterCredit) => `Storno Schlussrechnung ${number} – Restbetrag nach Abzug der Abschlagsrechnungen${afterCredit ? " und Teilgutschriften" : ""}`,
+  },
   sourceLabels: { ANGEBOT: "Angebot", AUFTRAGSBESTAETIGUNG: "Auftrag", PROFORMA: "Proforma-Rechnung", DELIVERY_NOTE: "Lieferschein" },
   system: { draftNumber: "ENTWURF", previewWatermark: "VORSCHAU" },
   layoutLabels: {
@@ -73,6 +84,10 @@ export const de: DocStrings = {
   },
   lines: {
     servicePeriod: (from, to) => `Leistungszeitraum: ${from} – ${to}`,
+    partialShare: (amount, source) => `Teilleistung ${amount} zu ${source}`,
+    downpaymentShare: (amount, source) => `Abschlag ${amount} auf ${source}`,
+    shareNet: "netto",
+    shareGross: "brutto",
   },
   columns: {
     pos: "Pos.",
@@ -158,9 +173,11 @@ export const de: DocStrings = {
     proformaHint: "Proforma-Rechnung — keine Rechnung im Sinne des § 14 UStG. Berechtigt nicht zum Vorsteuerabzug.",
     consumerRetentionHint: "Sie sind verpflichtet, diese Rechnung zwei Jahre aufzubewahren (§ 14b Abs. 1 Satz 5 UStG).",
     consumerDefaultNotice: "Hinweis nach § 286 Abs. 3 BGB: Sie kommen spätestens in Verzug, wenn Sie nicht innerhalb von 30 Tagen nach Fälligkeit und Zugang dieser Rechnung zahlen.",
+    deliveryTerms: (text) => `Lieferbedingungen: ${text}`,
     allowanceReason: "Rabatt",
     chargeReason: "Aufschlag",
     deductionsPrefix: "Abzüge: ",
+    deductionAfterCredit: (numbers) => `gemindert um Gutschrift ${numbers}`,
     deductionLine: (number, date, net, tax, gross) => `${number} vom ${date}: ${net} netto + ${tax} USt = ${gross}`,
   },
   paymentTerms: {
