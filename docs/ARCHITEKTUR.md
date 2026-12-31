@@ -733,6 +733,16 @@ Zuordnungen, rührt aber keinen Beleg an).
 - **Routen:** `/api/auth/second-factor`, `/api/auth/password-reset/{request,confirm}`, `/api/account/totp/*` (gemeinsamer Rahmen `src/lib/http/account-route.ts`: Sitzung, IP-Bremse, no-store); Seiten `/login/zweiter-faktor`, `/login/passwort-vergessen`, `/login/passwort-zuruecksetzen/[token]`.
 - **Notfall:** `scripts/disable-2fa.sh` (siehe BETRIEB-VORLAGE.md); Grenzen in LIMITATIONEN.md.
 
+### Benutzer und Rechte
+
+- **Rollen** `INHABER`, `MITARBEIT`, `STEUERBUERO` (`src/lib/auth/roles.ts`), Stufen `public`, `self`, `read`, `work`, `owner`. Was nicht eingestuft ist, gilt als `owner`.
+- **Einstufung:** Seiten und Routen in `src/lib/auth/access-routes.ts` (Routen je Methode), Server Actions in `access-actions.ts`. `test/unit/access-coverage.test.ts` zählt alle auf, auch schreibende GET-Routen und Inline-Actions, und schlägt bei fehlendem Eintrag fehl.
+- **Durchsetzung:** `src/proxy.ts` prüft jede Anfrage über `gate.ts`. Bei Server Actions zählt die Stufe der Action **und** des Pfads; der Name kommt aus dem `server-reference-manifest.json` von Next.js, ohne Manifest darf nur der Inhaber. `requireSessionActor()` prüft die Action ein zweites Mal.
+- **Sofort wirksam:** Rolle, Sperre, Ablauf und `sessionVersion` werden je Anfrage aus der Datenbank gelesen. Jede Änderung zählt `sessionVersion` hoch und beendet damit alle Sitzungen.
+- **Letzter Inhaber:** Änderungen laufen je Unternehmen nacheinander (`lockUsers`), die Prüfung steht in derselben Transaktion (`src/domain/auth/users.ts`).
+- **Einladung** (`invitations.ts`): Token nur als SHA-256 in `UserInvitation`, 7 Tage, einmalig. Protokoll: `ChangeLog` mit `USER` und `USER_INVITATION`.
+- **Oberfläche:** `canAccess(role, href)` und `useRole()`/`IfAllowed` (`src/components/auth/RoleProvider.tsx`) blenden nur aus; entscheidend ist der Server.
+
 ## 3e. Postversand
 
 Rechnungen und Mahnungen werden über einen Briefdienst gedruckt und zugestellt. Standardmäßig **aus**, mit Trockenlauf; die Domain erzwingt die Schalter, nicht nur die Oberfläche.

@@ -1231,7 +1231,7 @@ model SchedulerLock {
   lockedAt DateTime @default(now())
 }
 
-/// Anmeldekonto (Self-Hosting). MVP: ein Admin-Konto, beim ersten Start angelegt.
+/// Anmeldekonto (Self-Hosting) mit fester Rolle; das erste entsteht bei der Einrichtung.
 /// Phase 14a, Task 8 (R12): Anmeldung haerten — failedLoginCount/lockedUntil tragen die
 /// Kontosperre ueber einen Neustart hinweg (die IP-Bremse in src/lib/rate-limit.ts ist
 /// bewusst nur In-Memory), lastLoginAt/passwordChangedAt bereiten Task 9 vor (Sitzungs-

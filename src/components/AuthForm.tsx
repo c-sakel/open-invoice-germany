@@ -74,7 +74,7 @@ export function AuthForm({
       <div className="mb-6 text-center">
         <h1 className="text-2xl font-bold tracking-tight">{isSetup ? "Konto einrichten" : "Anmelden"}</h1>
         <p className="mt-1 text-sm text-ink-muted">
-          {isSetup ? "Lege dein Admin-Konto an. Es ist der einzige Zugang zu deiner Instanz." : `Melde dich an deiner ${appName}-Instanz an.`}
+          {isSetup ? "Lege dein Konto an. Als Inhaber darfst du alles und kannst später weitere Personen einladen." : `Melde dich an deiner ${appName}-Instanz an.`}
         </p>
       </div>
       <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 shadow-[var(--shadow-card)]">
