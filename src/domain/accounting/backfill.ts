@@ -12,6 +12,7 @@
  *   1 ms ab der echten Systemzeit), damit der Lauf deterministisch in derselben Folge bucht. Bei grossem Bestand liegt sie
  *   dadurch einige Sekunden in der Zukunft; im selben Zeitraum angelegte Live-Aufgaben sortieren dann vor den letzten
  *   Bestandsaufgaben. Fachlich harmlos: Abhaengigkeiten loesen DEPENDENCY und die Freigabe (`posting/release.ts`).
+ *   Einnahmen ohne eigene Rechnung (`ExternalIncome`) und ihre Zahlungen laufen nach derselben Regel mit.
  * - Schritt 2: `runPostingTasks` fuer diese Firma, bis keine Aufgabe mehr offen ist oder `limit` erreicht ist. Es werden
  *   nur offene Aufgaben verarbeitet; blockierte versucht der regelmaessige Lauf erneut.
  *
@@ -26,6 +27,10 @@ import { berlinYear } from "@/lib/berlin-time";
 import { POSTING_BATCH } from "./constants";
 import { AccountingError } from "./errors";
 import { runPostingTasks } from "./posting/runner";
+import type { PostingOrigin } from "./posting/enqueue";
+
+/** Vor dem Aufbau zurueckgenommene Zahlungen und ihre Gegenzeilen heben sich auf (gleicher Zahltag) und werden nicht gebucht. */
+const NEVER_REVERSED = { reversesPaymentId: null, reversedBy: { is: null } } as const;
 
 /** Aufgaben je Anlage-Transaktion. */
 export const BACKFILL_BLOCK = 200;
@@ -77,10 +82,8 @@ async function missingPreconditions(orgId: string, now: Date): Promise<{ missing
   return { missing, start };
 }
 
-type Origin = "INVOICE" | "PAYMENT";
-
 /** Legt fuer die Herkuenfte (in Reihenfolge) fehlende Aufgaben an; je Block eine Transaktion unter Org-Sperre. */
-async function enqueueMissing(orgId: string, origin: Origin, ids: readonly string[], actor: string, clock: { next: number }): Promise<number> {
+async function enqueueMissing(orgId: string, origin: PostingOrigin, ids: readonly string[], actor: string, clock: { next: number }): Promise<number> {
   let created = 0;
   for (let i = 0; i < ids.length; i += BACKFILL_BLOCK) {
     const block = ids.slice(i, i + BACKFILL_BLOCK);
@@ -129,10 +132,25 @@ export async function runAccountingBackfill(orgId: string, rawOpts: AccountingBa
     select: { id: true },
     orderBy: [{ paidAt: "asc" }, { createdAt: "asc" }, { id: "asc" }],
   });
+  // Einnahmen ohne eigene Rechnung (gebucht = CONFIRMED) und ihre Zahlungen, gleiche Regel wie oben.
+  const incomes = await dbInternal.externalIncome.findMany({
+    where: { orgId, status: "CONFIRMED", issueDate: { gte: start } },
+    select: { id: true, correctsId: true },
+    orderBy: [{ issueDate: "asc" }, { id: "asc" }],
+  });
+  const incomePayments = await dbInternal.externalIncomePayment.findMany({
+    where: { orgId, income: { status: "CONFIRMED" }, OR: [{ paidAt: { gte: start } }, { income: { issueDate: { gte: start } } }], ...NEVER_REVERSED },
+    select: { id: true },
+    orderBy: [{ paidAt: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+  });
+  // Korrekturen nach ihren Rechnungen.
+  const incomeIds = [...incomes.filter((r) => r.correctsId === null), ...incomes.filter((r) => r.correctsId !== null)].map((r) => r.id);
   const clock = { next: Date.now() };
   const enqueued =
     (await enqueueMissing(orgId, "INVOICE", invoices.map((r) => r.id), actor, clock)) +
-    (await enqueueMissing(orgId, "PAYMENT", payments.map((r) => r.id), actor, clock));
+    (await enqueueMissing(orgId, "INCOME", incomeIds, actor, clock)) +
+    (await enqueueMissing(orgId, "PAYMENT", payments.map((r) => r.id), actor, clock)) +
+    (await enqueueMissing(orgId, "INCOME_PAYMENT", incomePayments.map((r) => r.id), actor, clock));
 
   // Schritt 2: offene Aufgaben buchen, bis nichts mehr offen ist oder das Limit erreicht ist.
   const result: AccountingBackfillResult = { enqueued, posted: 0, blocked: 0, skipped: 0, remaining: 0 };

@@ -10,6 +10,7 @@
  *
  * Interne Angaben (Begründung, interne Notizen) stehen weder im Stapel noch im Protokoll.
  */
+import { incomeRefs } from "@/domain/income/refs";
 import type { Prisma } from "@/generated/prisma/client";
 import { berlinDateKey, berlinMonthKey } from "@/lib/berlin-time";
 import { chunkIds } from "@/lib/id-filter";
@@ -151,16 +152,17 @@ interface InvoiceRef {
   vatId: string | null;
 }
 
-/** Ausgangsrechnung je Buchung (Herkunft INVOICE, PAYMENT, TAX_TRANSFER). */
+/** Ausgangsrechnung oder Einnahme ohne eigene Rechnung je Buchung (samt Zahlungen und Umbuchungen). */
 async function invoiceRefs(tx: Tx, orgId: string, entries: readonly Entry[]): Promise<Map<string, InvoiceRef>> {
   const select = { id: true, number: true, buyerSnapshotJson: true, customer: { select: { name: true } } } as const;
   const byOrigin = new Map<string, InvoiceRef>();
-  const wanted = entries.filter((e) => e.originId !== null && ["INVOICE", "PAYMENT", "TAX_TRANSFER"].includes(e.origin));
+  const wanted = entries.filter((e) => e.originId !== null && ["INVOICE", "PAYMENT", "TAX_TRANSFER", "INCOME", "INCOME_PAYMENT"].includes(e.origin));
   const ref = (i: { id: string; number: string | null; buyerSnapshotJson: string | null; customer: { name: string } }): InvoiceRef => ({ id: i.id, number: i.number, vatId: buyerOf(i.buyerSnapshotJson, i.customer.name).vatId });
   for (const ids of chunkIds(wanted.flatMap((e) => (e.originId === null ? [] : [e.originId])))) {
     for (const i of await tx.invoice.findMany({ where: { orgId, id: { in: ids } }, select })) byOrigin.set(i.id, ref(i));
     for (const p of await tx.payment.findMany({ where: { id: { in: ids }, invoice: { orgId } }, select: { id: true, invoice: { select } } })) byOrigin.set(p.id, ref(p.invoice));
   }
+  for (const [id, r] of await incomeRefs(tx, orgId, wanted.flatMap((e) => (e.originId !== null && !byOrigin.has(e.originId) ? [e.originId] : [])))) byOrigin.set(id, { id: r.id, number: r.number, vatId: r.buyerVatId });
   return new Map(wanted.flatMap((e) => (e.originId !== null && byOrigin.has(e.originId) ? [[e.id, byOrigin.get(e.originId)!]] : [])));
 }
 
@@ -315,6 +317,11 @@ export async function buildJournalBatch(tx: Tx, orgId: string, req: JournalBatch
     return account;
   };
   const invoices = await invoiceRefs(tx, orgId, entries);
+  // Einnahmen mit abgelegter Datei bekommen einen Beleglink.
+  const withFile = new Set<string>();
+  for (const ids of chunkIds(entries.flatMap((e) => (e.origin === "INCOME" && e.originId !== null ? [e.originId] : [])))) {
+    for (const r of await tx.externalIncome.findMany({ where: { orgId, id: { in: ids }, originalPath: { not: null } }, select: { id: true } })) withFile.add(r.id);
+  }
   const rowCtx = { chart: head.chart, taxAccounts: new Set(ledger.filter((a) => a.kind === "TAX").map((a) => a.number)) };
 
   const files: { name: string; data: Buffer }[] = [];
@@ -336,7 +343,7 @@ export async function buildJournalBatch(tx: Tx, orgId: string, req: JournalBatch
     const lines: RowSourceLine[] = e.lines.map((l) => ({ account: l.accountNumber, person: personOf(l), side: l.side, amountCents: l.amountCents, taxCode: l.taxCode, vatKz: l.vatKz }));
     const r = batchRows(rowCtx, lines);
     const eu = euVatId(r, invoice ? invoice.vatId : (incoming ? (incoming.supplierVatId ?? parseManual(incoming.manualJson)?.supplierVatId ?? null) : null));
-    const receipt = e.reversesEntryId !== null ? null : e.origin === "INVOICE" && invoice ? receiptGuid("INVOICE", invoice.id) : incoming ? receiptGuid("INCOMING", incoming.id) : null;
+    const receipt = e.reversesEntryId !== null ? null : e.origin === "INVOICE" && invoice ? receiptGuid("INVOICE", invoice.id) : e.origin === "INCOME" && withFile.has(e.originId ?? "") ? receiptGuid("INCOME", e.originId!) : incoming ? receiptGuid("INCOMING", incoming.id) : null;
     const info: [string, string][] = [["Journal-Nr", entryNo(e)]];
     if (berlinDateKey(e.documentDate) !== berlinDateKey(e.bookingDate)) info.push(["Belegdatum", berlinDateKey(e.documentDate)]);
     if (e.reversesEntry) info.push(["Storno von", entryNo(e.reversesEntry)]);

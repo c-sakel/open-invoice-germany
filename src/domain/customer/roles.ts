@@ -1,6 +1,6 @@
 /**
  * Rolle eines Kontakts, abgeleitet aus seinen Belegen (keine eigene Spalte): Lieferant ist, wem mindestens ein
- * Eingangsbeleg zugeordnet ist. Kunde ist, wer einen Ausgangsbeleg oder ein Abo hat, und jeder Kontakt ohne
+ * Eingangsbeleg zugeordnet ist. Kunde ist, wer einen Ausgangsbeleg, eine Einnahme ohne eigene Rechnung oder ein Abo hat, und jeder Kontakt ohne
  * Eingangsbeleg (ein neu angelegter Kunde soll nicht aus der Kundenansicht fallen).
  */
 import { dbInternal } from "@/lib/db";
@@ -22,7 +22,7 @@ export async function loadContactRoles(orgId: string, ids?: string[]): Promise<(
       where: {
         orgId,
         ...(ids ? { id: { in: ids } } : {}),
-        OR: [{ invoices: { some: {} } }, { quotes: { some: {} } }, { deliveryNotes: { some: {} } }, { recurring: { some: {} } }],
+        OR: [{ invoices: { some: {} } }, { quotes: { some: {} } }, { deliveryNotes: { some: {} } }, { recurring: { some: {} } }, { externalIncomes: { some: { status: "CONFIRMED" } } }],
       },
       select: { id: true },
     }),

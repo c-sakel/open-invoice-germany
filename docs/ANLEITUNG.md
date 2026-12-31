@@ -1268,6 +1268,28 @@ Eine Liste, die dich durch das Jahresende führt. Ein grüner Haken heißt: Die 
 - Was die Software nicht sehen kann, hakst du mit **„Abhaken“** selbst ab. Passt ein offener Punkt nicht zu dir, geht **„Trotzdem abhaken“**. Beides lässt sich zurücknehmen und gilt nur für das gewählte Jahr.
 - Oben wechselst du das Jahr. Ohne Buchhaltung ist die Liste kürzer.
 
+## 6t. Einnahmen ohne eigene Rechnung (`Verkauf → Einnahmen`)
+
+Für alles Geld, dessen Rechnung nicht in diesem Programm entstanden ist. Geht auch ohne eingeschaltete Buchhaltung; schaltest du sie später ein, wird nachgebucht.
+
+1. **Rechnungen hochladen:** Unter `Rechnungen` auf **„Rechnung hochladen“** oder unter `Einnahmen` Dateien ablegen, auch viele auf einmal (PDF, E-Rechnung oder Bild).
+2. **Prüfen:** Links die Datei, rechts die ausgelesenen Angaben. Kunde wählen oder mit einem Klick anlegen, Datum, Betrag und Steuer vergleichen.
+3. **„Buchen und nächste“** führt zur nächsten ungeprüften Rechnung (ohne Buchhaltung heißt der Knopf „Übernehmen und nächste“). Ist das Geld schon da, kreuzt du es gleich an.
+
+**Ohne Datei:** „Einnahme erfassen“ und die Art wählen.
+
+| Art | Umsatzsteuer |
+|---|---|
+| Rechnung aus einem anderen Programm, Korrektur dazu | wie auf der Rechnung |
+| Verkauf über einen Marktplatz | voller Verkaufspreis mit Steuer, nicht die gekürzte Auszahlung; die Gebühr erfasst du getrennt unter `Belege` (siehe [Grenzen](LIMITATIONEN.md#einnahmen-ohne-eigene-rechnung)) |
+| Zinsen | keine |
+| Erstattung, Zuschuss, sonstige Einnahme | meist keine; im Zweifel die Kanzlei fragen |
+
+- **Zahlung:** auf der Seite der Einnahme eintragen oder unter `Zahlungen` den Vorschlag aus dem Kontoauszug übernehmen. Überfällige stehen in der Liste unter „Überfällig“. Mahnungen gibt es hier nicht.
+- **Schon erfasst?** Dieselbe Datei nimmt das Programm nicht zweimal an. Gibt es dieselbe Rechnung schon als eigene, lässt sie sich nicht buchen. Sieht etwas nur ähnlich aus, warnt es und du bestätigst.
+- **Falsch gebucht?** „Buchung aufheben“ macht daraus wieder einen Entwurf, solange keine Zahlung eingetragen ist.
+- **Anlagegut verkauft** (Auto, Maschine): nicht hier, sondern unter `Anlagen`.
+
 ---
 
 ## 7. Per Sprache mit einem KI-Assistenten (MCP)

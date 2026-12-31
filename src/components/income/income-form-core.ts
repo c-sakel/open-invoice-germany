@@ -1,0 +1,25 @@
+/** Vorgaben der Einnahmen-Maske fuer die Seiten (Server): Firma, Buchhaltung, korrigierbare Rechnungen. */
+import { berlinDateKey } from "@/lib/berlin-time";
+import { formatCents } from "@/lib/money";
+import { effectiveTaxScheme } from "@/lib/small-business";
+import { accountingScope } from "@/components/incoming/incoming-nav";
+import { formatIsoDay } from "@/components/incoming/incoming-ui";
+import { correctableIncomes } from "@/domain/income/read";
+import type { getActiveOrg } from "@/lib/org";
+import type { CorrectionOption } from "./IncomeForm";
+
+export async function loadIncomeFormBase(org: Awaited<ReturnType<typeof getActiveOrg>>): Promise<{ smallBusiness: boolean; accounting: boolean; corrections: CorrectionOption[]; today: string }> {
+  const [scope, corrections] = await Promise.all([accountingScope(org.id), correctableIncomes(org.id)]);
+  return {
+    smallBusiness: effectiveTaxScheme(org) === "KLEINUNTERNEHMER",
+    accounting: scope !== null,
+    corrections: corrections.map((c) => ({
+      id: c.id,
+      label: [c.number ?? "ohne Nummer", c.partner, c.issueDate ? formatIsoDay(berlinDateKey(c.issueDate)) : null, formatCents(c.openCents)].filter(Boolean).join(", "),
+      taxScheme: c.taxScheme,
+      customerId: c.customerId,
+      customerName: c.partner,
+    })),
+    today: berlinDateKey(new Date()),
+  };
+}

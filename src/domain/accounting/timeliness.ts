@@ -6,6 +6,7 @@
  * Reiner Hinweis, keine Sperre. Ohne eingeschaltete Buchhaltung leer.
  * Je Gruppe die Zahl und die aeltesten 20 (Id, Datum, Betrag); nie Notizen, Gegenseiten oder Freitexte.
  */
+import { incomeRefs } from "@/domain/income/refs";
 import { dbInternal } from "@/lib/db";
 import { berlinDateKey, berlinMidnight, berlinParts } from "@/lib/berlin-time";
 import { BANK_TIMELINESS_DAYS, CASH_ACTIVE_DAYS, CASH_CURRENT_DAYS, TIMELINESS_DAYS } from "./constants";
@@ -162,6 +163,8 @@ async function taskAmounts(orgId: string, tasks: { origin: string; originId: str
     const rows = await dbInternal.payment.findMany({ where: { invoice: { orgId }, id: { in: paymentIds } }, select: { id: true, amountCents: true } });
     for (const r of rows) out.set(`PAYMENT:${r.id}`, r.amountCents);
   }
+  const incomeIds = tasks.filter((t) => t.origin === "INCOME" || t.origin === "INCOME_PAYMENT").map((t) => t.originId);
+  if (incomeIds.length > 0) for (const [id, r] of await incomeRefs(dbInternal, orgId, incomeIds)) out.set(`${r.origin}:${id}`, r.amountCents);
   return out;
 }
 

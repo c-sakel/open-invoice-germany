@@ -24,7 +24,7 @@ import { berlinDayOfIso } from "../incoming/read";
 /** Obergrenze des Pakets im Speicher. */
 export const RECEIPTS_MAX_BYTES = 400 * 1024 * 1024;
 
-export function receiptGuid(kind: "INVOICE" | "INCOMING", id: string): string {
+export function receiptGuid(kind: "INVOICE" | "INCOME" | "INCOMING", id: string): string {
   const h = createHash("sha256").update(`oig-beleg:${kind}:${id}`).digest("hex");
   // RFC 9562, Version 8 (eigene Bildung), Variante 10.
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
@@ -76,6 +76,19 @@ async function receiptsOf(orgId: string, exportId: string): Promise<Receipt[]> {
             if (err instanceof ArchiveTamperedError) return null;
             throw err;
           }
+        },
+      });
+    }
+  }
+  const incomeIds = items.flatMap(({ journalEntry: e }) => (e.origin === "INCOME" && e.originId !== null ? [e.originId] : []));
+  for (const ids of chunkIds(incomeIds)) {
+    for (const v of await dbInternal.externalIncome.findMany({ where: { orgId, id: { in: ids }, originalPath: { not: null } }, select: { id: true, number: true, issueDate: true, createdAt: true, buyerName: true, description: true, originalPath: true, originalSha256: true } })) {
+      const path = v.originalPath!;
+      out.push({
+        guid: receiptGuid("INCOME", v.id), kind: "Rechnungsausgang", number: v.number, partner: v.buyerName ?? v.description ?? "", day: v.issueDate ?? v.createdAt, extension: /\.([A-Za-z0-9]{2,5})$/.exec(path)?.[1]?.toLowerCase() ?? "pdf",
+        read: async () => {
+          const b = await readArchiveFile(path);
+          return b !== null && sha256Hex(b) === v.originalSha256 ? b : null;
         },
       });
     }

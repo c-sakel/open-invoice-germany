@@ -16,6 +16,7 @@
  * Anfrage liefert die vorhandene Entscheidung, abweichender Inhalt → IDEMPOTENCY_CONFLICT. ChangeLog `EUER_YEAR`
  * (CONFIRM/REVOKE) ohne Freitext.
  */
+import { incomeRefs } from "@/domain/income/refs";
 import { createHash } from "node:crypto";
 import { dbInternal } from "@/lib/db";
 import { lockOrganization } from "@/lib/db-lock";
@@ -164,6 +165,8 @@ async function dueDatesOf(tx: Tx, orgId: string, settled: readonly EuerJournalEn
     const rows = await tx.invoice.findMany({ where: { orgId, id: { in: block } }, select: { id: true, dueDate: true } });
     for (const r of rows) if (r.dueDate !== null) due.set(`INVOICE:${r.id}`, r.dueDate);
   }
+  const incomeIds = settled.flatMap((e) => (e.origin === "INCOME" && e.originId !== null ? [e.originId] : []));
+  if (incomeIds.length > 0) for (const [id, r] of await incomeRefs(tx, orgId, incomeIds)) if (r.dueDate !== null) due.set(`INCOME:${id}`, r.dueDate);
   return due;
 }
 

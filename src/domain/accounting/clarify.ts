@@ -47,6 +47,8 @@ import { markLegacyExportWithinTx } from "./posting/legacy-export";
 import { docItemKey, paymentItemKey, planOutgoingDocument } from "./posting/outgoing";
 import { findActiveEntry, loadInvoiceLedger, loadPostingEnvironment, withBookingDateOverride } from "./posting/inputs";
 import { berlinDay, isBlocked, isSkipped } from "./posting/journal-common";
+import { incomeRefs } from "@/domain/income/refs";
+import { isPostingOrigin, type PostingOrigin } from "./posting/enqueue";
 import { loadDocInputs } from "@/domain/export/datev/load";
 
 type Tx = Prisma.TransactionClient;
@@ -181,7 +183,7 @@ async function loadTaskWithinTx(tx: Tx, orgId: string, taskId: string): Promise<
 }
 
 export interface TaskSource {
-  kind: "INVOICE" | "PAYMENT";
+  kind: PostingOrigin;
   /** Belegnummer der Rechnung (bei Zahlungen die der zugehörigen Rechnung). */
   number: string | null;
   date: Date;
@@ -201,6 +203,10 @@ async function loadSources(db: Tx, orgId: string, tasks: readonly { origin: stri
     const rows = await db.payment.findMany({ where: { id: { in: paymentIds }, invoice: { orgId } }, select: { id: true, paidAt: true, amountCents: true, invoice: { select: { number: true } } } });
     for (const r of rows) out.set(`PAYMENT:${r.id}`, { kind: "PAYMENT", number: r.invoice.number, date: r.paidAt, amountCents: r.amountCents });
   }
+  const incomeTasks = tasks.filter((t) => t.origin === "INCOME" || t.origin === "INCOME_PAYMENT");
+  if (incomeTasks.length > 0) {
+    for (const [id, r] of await incomeRefs(db, orgId, incomeTasks.map((t) => t.originId))) out.set(`${r.origin}:${id}`, { kind: r.origin, number: r.number, date: r.date, amountCents: r.amountCents });
+  }
   return out;
 }
 
@@ -211,11 +217,11 @@ async function sourceOf(tx: Tx, orgId: string, task: Pick<TaskRow, "origin" | "o
 }
 
 function primaryKey(task: Pick<TaskRow, "origin" | "originId">): string {
-  return task.origin === "INVOICE" ? docItemKey(task.originId) : paymentItemKey(task.originId);
+  return task.origin === "INVOICE" || task.origin === "INCOME" ? docItemKey(task.originId) : paymentItemKey(task.originId);
 }
 
-function narrowOrigin(origin: string): "INVOICE" | "PAYMENT" {
-  if (origin !== "INVOICE" && origin !== "PAYMENT") throw new AccountingError("TASK_STATE");
+function narrowOrigin(origin: string): PostingOrigin {
+  if (!isPostingOrigin(origin)) throw new AccountingError("TASK_STATE");
   return origin;
 }
 
@@ -480,8 +486,10 @@ async function finishPostedWithinTx(
     select: { id: true },
   });
   const key = primaryKey(task);
-  await markLegacyExportWithinTx(tx, orgId, key, [key], [entryId]);
-  await releaseDependentTasksWithinTx(tx, orgId, narrowOrigin(task.origin), task.originId);
+  const origin = narrowOrigin(task.origin);
+  // Der bisherige DATEV-Export kennt nur eigene Rechnungen und ihre Zahlungen.
+  if (origin === "INVOICE" || origin === "PAYMENT") await markLegacyExportWithinTx(tx, orgId, key, [key], [entryId]);
+  await releaseDependentTasksWithinTx(tx, orgId, origin, task.originId);
 }
 
 /** Sammelkonten, deren Zeilen den Kunden der Quelle tragen. */
@@ -492,6 +500,7 @@ async function sourceCustomerId(tx: Tx, orgId: string, task: Pick<TaskRow, "orig
   if (task.origin === "INVOICE") {
     return (await tx.invoice.findFirst({ where: { id: task.originId, orgId }, select: { customerId: true } }))?.customerId ?? null;
   }
+  if (task.origin === "INCOME" || task.origin === "INCOME_PAYMENT") return (await incomeRefs(tx, orgId, [task.originId])).get(task.originId)?.customerId ?? null;
   const p = await tx.payment.findFirst({ where: { id: task.originId, invoice: { orgId } }, select: { invoice: { select: { customerId: true } } } });
   return p?.invoice.customerId ?? null;
 }
@@ -502,6 +511,8 @@ function assertManualBookingDay(bookingDay: Date, documentDay: Date, now: Date):
   const latest = berlinMidnight(today.year, today.month, today.day + 1);
   if (bookingDay.getTime() < documentDay.getTime() || bookingDay.getTime() > latest.getTime()) throw new AccountingError("BOOKING_DATE_INVALID");
 }
+
+const MANUAL_LABEL: Readonly<Record<PostingOrigin, string>> = { INVOICE: "Rechnung", PAYMENT: "Zahlung zu Rechnung", INCOME: "Einnahme", INCOME_PAYMENT: "Zahlung zu Einnahme" };
 
 export async function resolveManually(orgId: string, taskId: string, raw: ManualResolution, actor: string, options: Options = {}): Promise<ManualResolutionResult> {
   const id = checkedId(taskId);
@@ -545,7 +556,7 @@ export async function resolveManually(orgId: string, taskId: string, raw: Manual
       const documentDate = berlinDay(src.date);
       const bookingDate = input.date !== undefined ? berlinDay(new Date(`${input.date}T12:00:00.000Z`)) : task.bookingDateOverride !== null ? berlinDay(task.bookingDateOverride) : documentDate;
       if (input.date !== undefined) assertManualBookingDay(bookingDate, documentDate, now);
-      const label = origin === "INVOICE" ? "Rechnung" : "Zahlung zu Rechnung";
+      const label = MANUAL_LABEL[origin];
       const draft: JournalEntryDraft = {
         origin,
         originId: task.originId,
@@ -672,7 +683,24 @@ const DISMISS_SET: ReadonlySet<string> = new Set(DISMISS_REASONS);
  * (Rechnung der Zahlung, Originalzahlung, korrigierte Rechnung, abgezogene Abschläge), noch offen oder blockiert ist UND
  * keiner eine aktive Buchung hat (dann gehört die Aufgabe gebucht: erneut versuchen).
  */
+async function incomeDependencyDismissible(tx: Tx, orgId: string, task: TaskRow): Promise<boolean> {
+  const deps: { origin: "INCOME" | "INCOME_PAYMENT"; originId: string }[] = [];
+  if (task.origin === "INCOME") {
+    const r = await tx.externalIncome.findFirst({ where: { id: task.originId, orgId }, select: { correctsId: true } });
+    if (r?.correctsId) deps.push({ origin: "INCOME", originId: r.correctsId });
+  } else {
+    const p = await tx.externalIncomePayment.findFirst({ where: { id: task.originId, orgId }, select: { incomeId: true, reversesPaymentId: true } });
+    if (p) deps.push({ origin: "INCOME", originId: p.incomeId });
+    if (p?.reversesPaymentId) deps.push({ origin: "INCOME_PAYMENT", originId: p.reversesPaymentId });
+  }
+  if (deps.length === 0) return true;
+  if ((await tx.postingTask.count({ where: { orgId, status: { in: ["PENDING", "BLOCKED"] }, OR: deps } })) > 0) return false;
+  for (const d of deps) if (await findActiveEntry(tx, orgId, d.origin, d.originId)) return false;
+  return true;
+}
+
 async function dependencyDismissible(tx: Tx, orgId: string, task: TaskRow): Promise<boolean> {
+  if (task.origin === "INCOME" || task.origin === "INCOME_PAYMENT") return incomeDependencyDismissible(tx, orgId, task);
   const invoiceIds: string[] = [];
   const paymentIds: string[] = [];
   if (task.origin === "PAYMENT") {

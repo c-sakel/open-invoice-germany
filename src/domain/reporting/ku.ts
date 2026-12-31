@@ -1,8 +1,10 @@
 /**
  * Auswertung der Umsatzgrenzen der Kleinunternehmerregelung (§ 19 Abs. 1 UStG). Rein lesend,
  * org-gescoped. Liest festgeschriebene Belege und Zahlungen des Vorjahrs und des Auswertungsjahres;
- * die Rechenlogik liegt in `ku-calc.ts`.
+ * die Rechenlogik liegt in `ku-calc.ts`. Einnahmen ohne eigene Rechnung zaehlen mit, soweit sie Umsatz sind.
  */
+import { countsAsRevenue } from "@/domain/income/types";
+import { incomeDocs, incomeReceipts } from "@/domain/income/reporting";
 import { dbInternal } from "@/lib/db";
 import { effectiveTaxScheme } from "@/lib/small-business";
 import { loadDocumentSettings } from "@/domain/document/settings";
@@ -47,11 +49,16 @@ const docSelect = {
   roundingCents: true,
 } as const;
 
+function kuDocOf(id: string, type: string, d: { taxScheme: string; issueDate: Date; netCents: number; grossCents: number }): KuDoc {
+  return { id, type, taxScheme: d.taxScheme, currency: "EUR", issueDate: d.issueDate, netTotalCents: d.netCents, grossTotalCents: d.grossCents, netTotalEurCents: null, payableCents: null, roundingCents: 0 };
+}
+
 async function hasKuDocumentInYear(orgId: string, year: number): Promise<boolean> {
   const n = await dbInternal.invoice.count({
     where: { orgId, status: { not: "DRAFT" }, taxScheme: "KLEINUNTERNEHMER", issueDate: { gte: berlinYearStart(year), lt: berlinYearStart(year + 1) } },
   });
-  return n > 0;
+  if (n > 0) return true;
+  return (await dbInternal.externalIncome.count({ where: { orgId, status: "CONFIRMED", taxScheme: "KLEINUNTERNEHMER", issueDate: { gte: berlinYearStart(year), lt: berlinYearStart(year + 1) } } })) > 0;
 }
 
 /**
@@ -100,7 +107,16 @@ export async function kuThreshold(orgId: string, year: number, opts: { quickIfNo
     const extra = await dbInternal.invoice.findMany({ where: { orgId, id: { in: missing } }, select: docSelect });
     docs.push(...extra);
   }
-  const payments: KuPayment[] = paymentRows;
+  const payments: KuPayment[] = [...paymentRows];
+  for (const d of await incomeDocs(orgId, range, { revenueOnly: true })) docs.push(kuDocOf(d.id, d.type, d));
+  const listed = new Set(docs.map((d) => d.id));
+  for (const p of await incomeReceipts(orgId, range)) {
+    if (!countsAsRevenue(p.taxScheme)) continue;
+    // Beleg aus einem frueheren Jahr: nur fuer den Nettoanteil der Zahlung.
+    if (!listed.has(p.incomeId)) docs.push(kuDocOf(p.incomeId, "INVOICE", p));
+    listed.add(p.incomeId);
+    payments.push({ invoiceId: p.incomeId, amountCents: p.amountCents, paidAt: p.paidAt, isSkonto: false, method: p.method });
+  }
 
   const external = settings.kuExternalRevenue;
   const current = aggregateKuYear(docs, payments, external, year);

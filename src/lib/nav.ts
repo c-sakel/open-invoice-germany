@@ -88,6 +88,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     icon: "invoice",
     items: [
       { href: "/rechnungen", label: "Rechnungen", icon: "invoice", keywords: "ausgangsrechnungen faktura" },
+      { href: "/einnahmen", label: "Einnahmen", icon: "cash", keywords: "rechnung hochladen fremde rechnung marktplatz zinsen zuschuss erstattung" },
       { href: "/dokumente?kind=ANGEBOT", label: "Angebote", icon: "quote", keywords: "kostenvoranschlag" },
       { href: "/abos", label: "Wiederkehrend", icon: "recurring", keywords: "wiederkehrende rechnungen abos abo-rechnungen dauerrechnung" },
       { href: "/mahnwesen", label: "Mahnungen", icon: "dunning", keywords: "mahnwesen zahlungserinnerung überfällig" },

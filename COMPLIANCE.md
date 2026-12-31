@@ -1664,6 +1664,27 @@ Die Software bewertet nicht, ob der gewählte Dienst datenschutzrechtlich geeign
 **Quellen:** [§ 18a UStG](https://www.gesetze-im-internet.de/ustg_1980/__18a.html) · [§ 13 UStG](https://www.gesetze-im-internet.de/ustg_1980/__13.html) · [§ 47 UStDV](https://www.gesetze-im-internet.de/ustdv_1980/__47.html) · Muster der Vordrucke im Umsatzsteuer-Voranmeldungs- und -Vorauszahlungsverfahren 2026 (BMF-Schreiben vom 29.12.2025) · [ELSTER-Hilfe: Import von Meldelisten zur Zusammenfassenden Meldung](https://www.elster.de/eportal/helpGlobal?themaGlobal=zmdo_import_eop)
 **Stand:** 2026-11-30
 
+## 33. Einnahmen ohne eigene Rechnung
+
+**Kurzregel:** Auch Umsätze, deren Rechnung ein anderes Programm oder ein Marktplatz ausgestellt hat, und Erträge ohne Rechnung gehören vollständig in Umsatzsteuer und EÜR. Die Anwendung stellt dafür **keine Rechnung aus**, vergibt keine Nummer aus dem eigenen Kreis und ändert die fremde Datei nicht.
+
+**Rechtsgrundlagen und Umsetzung:**
+- **Aufbewahrung (§ 147 AO, § 14b UStG, GoBD):** Die Originaldatei liegt unverändert mit SHA-256 im Archiv, wird wöchentlich geprüft und steht im Prüferexport. Änderungen stehen im Änderungsprotokoll, gebuchte Einnahmen lassen sich nur per Storno im Journal öffnen.
+- **Zeitpunkt der Umsatzsteuer (§ 13 Abs. 1 Nr. 1, § 20 UStG):** Bei Ist-Versteuerung entsteht die Steuer mit der Zahlung, bei Soll-Versteuerung mit der Leistung. **[ungesichert]** Die Anwendung bucht bei Soll-Versteuerung wie bei eigenen Rechnungen auf das **Rechnungsdatum**. Liegen Leistung und Rechnung in verschiedenen Zeiträumen, ist der Zeitraum mit der Kanzlei zu klären.
+- **Zufluss (§ 11 EStG):** Die EÜR zählt die Einnahme im Jahr der Zahlung.
+- **Steuerfälle:** § 13b UStG (Kunde schuldet die Steuer), innergemeinschaftliche Lieferung (§ 4 Nr. 1 Buchst. b, § 6a UStG) und Leistung (§ 3a Abs. 2 UStG), Ausfuhr (§ 4 Nr. 1 Buchst. a, § 6 UStG), Leistung an Unternehmen außerhalb der EU und § 19 UStG nutzen dieselben Steuerschlüssel wie eigene Rechnungen. Für die ZM (§ 18a UStG) braucht es die USt-IdNr. des Kunden. Ob die Voraussetzungen und Nachweise vorliegen (Beleg- und Buchnachweis), prüft die Anwendung nicht.
+- **Verkauf über einen Marktplatz (§ 10 Abs. 1 UStG):** Entgelt ist der volle Verkaufspreis, nicht die um Gebühren gekürzte Auszahlung; die Gebühr ist eine eigene Eingangsleistung (bei ausländischen Anbietern oft § 13b UStG). **[ungesichert]** Verkauft der Marktplatz in eigenem Namen (Kommission, § 3 Abs. 3 UStG) oder gilt er als Lieferer (§ 3 Abs. 3a UStG), ist der Umsatz ein anderer. Die Anwendung erkennt das nicht. Einbehaltene Gebühren verrechnet sie nicht: Bei Ist-Versteuerung (§ 13 Abs. 1 Nr. 1 Buchst. b UStG) fehlt die Steuer auf den einbehaltenen Teil, bis er als Zahlung eingetragen ist.
+- **Zinsen (§ 4 Nr. 8 Buchst. a UStG):** **[ungesichert]** werden ohne Umsatzsteuer und **ohne Kennzahl** gebucht. Ob steuerfreie Umsätze aus Kreditgewährung in der Voranmeldung anzugeben sind (Kennzahl 48), ist mit der Kanzlei zu klären.
+- **Zuschuss und Erstattung (§ 1 Abs. 1 Nr. 1, § 10 Abs. 1 UStG):** Ein echter Zuschuss ohne Gegenleistung ist kein Umsatz. **[ungesichert]** Die Abgrenzung zum Entgelt (auch von dritter Seite) entscheidet der Einzelfall; der Anwender wählt den Steuerfall. Auch ob ein Zuschuss einkommensteuerfrei ist, prüft die Anwendung nicht: Sie bucht ihn als Betriebseinnahme.
+- **Umsatzgrenze (§ 19 UStG):** Verkäufe zählen mit, Einnahmen ohne Leistungsaustausch nicht. **[ungesichert]** Welche steuerfreien Umsätze außer Betracht bleiben, bildet die Anwendung nicht im Einzelnen ab.
+- **Korrektur (§ 17 UStG):** nur zu einer gebuchten, unbezahlten Einnahme, als eigener Beleg im Zeitraum der Korrektur.
+- **Doppelter Umsatz:** Dieselbe eigene Rechnung (Nummer und Betrag) lässt sich nicht noch einmal buchen; Ähnliches verlangt eine ausdrückliche Bestätigung.
+
+**Prüfstand:** Die Buchungen sind mit Beispielzahlen für Voranmeldung, ZM und EÜR getestet. Die Normtexte wurden beim Verfassen dieses Abschnitts **nicht erneut an der Quelle gelesen**; die Zuordnung ist vor verbindlicher Nutzung mit der Kanzlei abzustimmen. Dies ist keine Rechts- oder Steuerberatung.
+
+**Quellen (zum Nachlesen):** [§ 3 UStG](https://www.gesetze-im-internet.de/ustg_1980/__3.html) · [§ 4 UStG](https://www.gesetze-im-internet.de/ustg_1980/__4.html) · [§ 10 UStG](https://www.gesetze-im-internet.de/ustg_1980/__10.html) · [§ 13 UStG](https://www.gesetze-im-internet.de/ustg_1980/__13.html) · [§ 13b UStG](https://www.gesetze-im-internet.de/ustg_1980/__13b.html) · [§ 17 UStG](https://www.gesetze-im-internet.de/ustg_1980/__17.html) · [§ 18a UStG](https://www.gesetze-im-internet.de/ustg_1980/__18a.html) · [§ 19 UStG](https://www.gesetze-im-internet.de/ustg_1980/__19.html) · [§ 11 EStG](https://www.gesetze-im-internet.de/estg/__11.html) · [§ 147 AO](https://www.gesetze-im-internet.de/ao_1977/__147.html)
+**Stand:** 2026-12-31
+
 ---
 
 *Ende COMPLIANCE.md — Stand 2026-11-30. Ohne Gewähr. Keine Steuer-/Rechtsberatung.*

@@ -10,12 +10,19 @@
  */
 import type { Prisma } from "@/generated/prisma/client";
 
-export type PostingOrigin = "INVOICE" | "PAYMENT";
+export type PostingOrigin = "INVOICE" | "PAYMENT" | "INCOME" | "INCOME_PAYMENT";
+
+/** Buchungsreihenfolge: Belege vor ihren Zahlungen. INCOME = Einnahme ohne eigene Rechnung. */
+export const POSTING_ORIGIN_ORDER: readonly PostingOrigin[] = ["INVOICE", "INCOME", "PAYMENT", "INCOME_PAYMENT"];
+
+export function isPostingOrigin(v: string): v is PostingOrigin {
+  return (POSTING_ORIGIN_ORDER as readonly string[]).includes(v);
+}
 
 export interface EnqueuePostingInput {
   orgId: string;
   origin: PostingOrigin;
-  /** Rechnungs-Id (INVOICE) bzw. Id der Zahlungszeile (PAYMENT). */
+  /** Beleg-Id (INVOICE, INCOME) bzw. Id der Zahlungszeile (PAYMENT, INCOME_PAYMENT). */
   originId: string;
   createdBy: string;
 }
@@ -24,7 +31,7 @@ export interface EnqueuePostingInput {
 export async function enqueuePostingWithinTx(tx: Prisma.TransactionClient, input: EnqueuePostingInput): Promise<boolean> {
   const settings = await tx.accountingSettings.findUnique({ where: { orgId: input.orgId }, select: { enabled: true } });
   if (!settings?.enabled) return false;
-  if (input.origin === "INVOICE") {
+  if (input.origin !== "PAYMENT") {
     const existing = await tx.postingTask.findUnique({
       where: { orgId_origin_originId: { orgId: input.orgId, origin: input.origin, originId: input.originId } },
       select: { id: true },

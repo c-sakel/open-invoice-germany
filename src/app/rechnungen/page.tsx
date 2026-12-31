@@ -14,6 +14,7 @@ import { TagChips } from "@/components/tags/TagChips";
 import { resolveDefaultPaymentMethodCode } from "@/domain/payment-method/default";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { formatCents } from "@/lib/money";
+import { buttonClass } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/StatusBadge";
 import { FilterBar, type FilterField } from "@/components/list/FilterBar";
 import { Pagination } from "@/components/list/Pagination";
@@ -364,6 +365,9 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
         actions={
           <>
             <CsvLink href={"/api/exports/rechnungen.csv" + (liste ? "?" + liste : "")} what="Rechnungen" />
+            <Link href="/einnahmen" className={buttonClass("secondary")}>
+              Rechnung hochladen
+            </Link>
             <Link href="/rechnungen/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
               Neue Rechnung
             </Link>

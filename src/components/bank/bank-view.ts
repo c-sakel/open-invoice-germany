@@ -214,6 +214,7 @@ export const ASSIGN_TARGET_LABELS: Record<string, string> = {
   INCOMING_PAID: "Beleg bezahlt gebucht",
   CATEGORY: "Kategorie",
   CASH: "Kasse",
+  INCOME_PAYMENT: "Zahlung auf Einnahme",
 };
 
 export function assignTargetLabel(target: string): string {
@@ -343,6 +344,10 @@ export function proposalText(p: BankProposal, currency: string): string {
     const numbers = p.invoices.map((i) => i.number).join(", ");
     return `${p.invoices.length === 1 ? "Rechnung" : "Rechnungen"} ${numbers}${p.invoices.some((i) => i.applySkonto) ? " mit Skonto-Abzug" : ""}`;
   }
+  if (p.kind === "INCOME") {
+    const numbers = p.incomes.flatMap((i) => (i.number === null ? [] : [i.number])).join(", ");
+    return numbers === "" ? "Einnahme ohne Rechnungsnummer" : `${p.incomes.length === 1 ? "Hochgeladene Rechnung" : "Hochgeladene Rechnungen"} ${numbers}`;
+  }
   if (p.kind === "CATEGORY") return withTax(p.categoryName, p.taxCode);
   const number = p.number === null ? "" : ` ${p.number}`;
   return `Beleg${number} von ${p.supplierName ?? "unbekanntem Lieferanten"}${p.skontoCents > 0 ? ` mit ${formatCents(p.skontoCents, currency)} Skonto` : ""}${p.fxDifferenceCents ? ` mit ${formatCents(Math.abs(p.fxDifferenceCents), currency)} Kursdifferenz` : ""}`;
@@ -353,7 +358,7 @@ export const withTax = (name: string, taxCode: string | null): string => (taxCod
 
 /** Warum dieser Vorschlag, und bei ungebuchten Belegen womit der Beleg gebucht wird. */
 export function proposalReason(p: BankProposal): string {
-  if (p.kind === "INVOICE") return p.reasons.map(reasonLabel).join(", ");
+  if (p.kind === "INVOICE" || p.kind === "INCOME") return p.reasons.map(reasonLabel).join(", ");
   if (p.kind === "CATEGORY") return p.source === "RULE" ? `Regel „${p.ruleName}“` : (p.reason ?? "").replace(/^w/, "W");
   const reasons = p.reasons.map(incomingReasonLabel).join(", ");
   if (p.booked) return reasons;

@@ -17,7 +17,18 @@ import type { EditorCustomer } from "@/schemas/lookup";
 /** Neu angelegter Kunde im Format des Editor-Kontexts (ohne Kontakte/Adressen). */
 export type InlineCustomer = EditorCustomer;
 
-export function NewCustomerDialog({ onCreated }: { onCreated: (c: InlineCustomer) => void }) {
+/** Vorbelegung, z. B. aus einem ausgelesenen Beleg. */
+export interface NewCustomerInitial {
+  name?: string | null;
+  addressLine1?: string | null;
+  postalCode?: string | null;
+  city?: string | null;
+  countryCode?: string | null;
+  email?: string | null;
+  vatId?: string | null;
+}
+
+export function NewCustomerDialog({ onCreated, initial }: { onCreated: (c: InlineCustomer) => void; initial?: NewCustomerInitial }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [type, setType] = useState<CustomerInput["type"]>("BUSINESS");
   const [name, setName] = useState("");
@@ -33,6 +44,16 @@ export function NewCustomerDialog({ onCreated }: { onCreated: (c: InlineCustomer
 
   function open() {
     setError(null);
+    // Nur leere Felder vorbelegen: Getipptes bleibt beim erneuten Oeffnen stehen.
+    if (initial) {
+      setName((v) => v || (initial.name ?? ""));
+      setAddressLine1((v) => v || (initial.addressLine1 ?? ""));
+      setPostalCode((v) => v || (initial.postalCode ?? ""));
+      setCity((v) => v || (initial.city ?? ""));
+      setCountryCode((v) => v ?? initial.countryCode ?? null);
+      setEmail((v) => v || (initial.email ?? ""));
+      setVatId((v) => v || (initial.vatId ?? ""));
+    }
     dialogRef.current?.showModal();
   }
   function close() {

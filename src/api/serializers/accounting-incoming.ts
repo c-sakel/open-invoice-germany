@@ -383,7 +383,7 @@ export function serializeClarificationItem(i: ClarificationItem) {
 export const clarificationSchema = z.object({
   objectName: z.literal("Clarification"),
   id: z.string(),
-  origin: z.string().describe("INVOICE | PAYMENT."),
+  origin: z.string().describe("INVOICE | PAYMENT | INCOME | INCOME_PAYMENT."),
   originId: z.string(),
   status: z.string().describe("PENDING | BLOCKED."),
   reasonCode: z.string().nullable(),

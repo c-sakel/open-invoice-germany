@@ -70,6 +70,7 @@ export const cashTarget: TargetHandler<CashLine> = {
   async afterAssign(ctx, line, assignmentId, outcome) {
     const { tx, orgId } = ctx;
     const direction: CashDirection = ctx.bankTx.direction === "DBIT" ? "IN" : "OUT";
+    if (outcome.journalEntryId === null) throw new AccountingError("ASSIGNMENT_STATE");
     const journal = await tx.journalEntry.findFirst({ where: { id: outcome.journalEntryId, orgId }, select: { text: true } });
     if (!journal) throw new AccountingError("ASSIGNMENT_STATE");
     const seq = await nextCashSeqWithinTx(tx, line.cashBookId);
@@ -121,6 +122,7 @@ export const cashTarget: TargetHandler<CashLine> = {
 
   async afterUndo(ctx, row, undoId, outcome) {
     const { tx, orgId } = ctx;
+    if (outcome.journalEntryId === null) throw new AccountingError("ASSIGNMENT_STATE");
     const orig = await entryOfAssignment(tx, orgId, row.id);
     const direction = oppositeDirection(asDirection(orig.direction));
     const seq = await nextCashSeqWithinTx(tx, orig.cashBookId);
