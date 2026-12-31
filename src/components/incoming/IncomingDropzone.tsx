@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type DragEvent } from "react";
-import { CameraCapture } from "./CameraCapture";
-import { DOC_TYPE_OPTIONS, classifyUploadReply, planUploads, validationLabel, MAX_UPLOAD_FILES, type UploadOutcome } from "./incoming-ui";
+import { Button, buttonClass } from "@/components/ui/Button";
+import { CameraCapture, DocTypeChoice } from "./CameraCapture";
+import { bookAllLabel, bookingHref, classifyUploadReply, planUploads, validationLabel, MAX_UPLOAD_FILES, type UploadOutcome } from "./incoming-ui";
 
 interface Entry {
   name: string;
@@ -12,11 +13,18 @@ interface Entry {
   outcome?: UploadOutcome;
 }
 
+interface Props {
+  /** Buchhaltung an: Nach dem Hochladen geht es direkt zum Buchen. */
+  booking?: boolean;
+  /** Scanner sofort oeffnen (/eingang?scan=1). */
+  scan?: boolean;
+}
+
 /**
- * Ablagefeld: mehrere Dateien (höchstens 20), eine nach der anderen an die Annahme; Ergebnis je Datei. Der gewählte Belegtyp gilt
- * für den ganzen Stapel (bei einer E-Rechnung gilt der Typ der Datei). Dazu die Fotoaufnahme für Belege auf Papier.
+ * Ablagefeld: mehrere Dateien (höchstens 20), eine nach der anderen an die Annahme; Ergebnis je Datei. Der Belegtyp ist vorbelegt
+ * und gilt für den ganzen Stapel (bei einer E-Rechnung gilt der Typ der Datei). Dazu der Scanner für Belege auf Papier.
  */
-export function IncomingDropzone() {
+export function IncomingDropzone({ booking = false, scan = false }: Props) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -24,7 +32,6 @@ export function IncomingDropzone() {
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
   const [docType, setDocType] = useState<string>("INVOICE");
-  const [camera, setCamera] = useState(false);
 
   async function upload(list: File[]) {
     const plan = planUploads(list);
@@ -68,6 +75,9 @@ export function IncomingDropzone() {
     if (!busy) pick(e.dataTransfer.files);
   }
 
+  // Reihenfolge der Annahme = Reihenfolge beim Buchen; mögliche Dubletten und „Sonstige Belege“ werden nicht gebucht.
+  const accepted = busy || docType === "OTHER" ? [] : entries.flatMap((e) => (e.outcome?.kind === "accepted" ? [e.outcome.id] : []));
+
   return (
     <div className="space-y-3">
       <div
@@ -77,49 +87,36 @@ export function IncomingDropzone() {
         }}
         onDragLeave={() => setOver(false)}
         onDrop={onDrop}
-        className={`rounded-md border border-dashed px-4 py-6 text-center text-sm ${over ? "border-pen bg-pen/10" : "border-rule-strong bg-paper"}`}
+        className={`space-y-3 rounded-[var(--radius-card)] border border-dashed p-4 text-center text-sm sm:py-6 ${over ? "border-pen bg-pen/10" : "border-rule-strong bg-sheet"}`}
       >
-        <p className="text-ink-soft">Belege hier ablegen (XML, PDF, PNG, JPEG; höchstens {MAX_UPLOAD_FILES} Dateien, je bis 15 MB).</p>
-        <label className="mt-3 inline-flex items-center gap-2">
-          <span className="text-ink-soft">Belegtyp</span>
-          <select value={docType} onChange={(e) => setDocType(e.target.value)} disabled={busy} className="rounded-md border border-rule-strong bg-sheet px-2 py-1.5 text-sm">
-            {DOC_TYPE_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="mt-1 text-xs text-ink-muted">Bei einer E-Rechnung gilt der Typ aus der Datei.</p>
+        <p className="hidden text-ink-soft sm:block">Belege hierher ziehen oder auswählen</p>
+        <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
+          <CameraCapture booking={booking} autoOpen={scan} />
+          <Button variant="secondary" disabled={busy} onClick={() => input.current?.click()} className="min-h-12 sm:order-first sm:min-h-0 sm:bg-pen sm:text-on-accent sm:ring-0 sm:hover:bg-pen-strong/90">
+            Dateien hochladen
+          </Button>
+        </div>
         <input
           id="incoming-files"
           ref={input}
           type="file"
           multiple
           accept=".xml,.pdf,.png,.jpg,.jpeg,text/xml,application/xml,application/pdf,image/png,image/jpeg"
-          className="sr-only"
+          aria-label="Dateien auswählen"
+          tabIndex={-1}
+          className="hidden"
           onChange={(e) => pick(e.target.files)}
         />
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => input.current?.click()}
-          className="mt-3 rounded-md border border-rule-strong px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-50"
-        >
-          Dateien auswählen
-        </button>
-        <button
-          type="button"
-          aria-expanded={camera}
-          onClick={() => setCamera((v) => !v)}
-          className="mt-3 ml-2 rounded-md border border-rule-strong px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper"
-        >
-          Foto aufnehmen
-        </button>
+        <p className="text-xs text-ink-muted">PDF, E-Rechnung (XML) oder Bild; bis {MAX_UPLOAD_FILES} Dateien, je bis 15 MB</p>
+        <DocTypeChoice id="ablage-belegtyp" value={docType} onChange={setDocType} disabled={busy} hint="Gilt für die nächsten Dateien. Bei einer E-Rechnung gilt der Typ aus der Datei." />
       </div>
-      {camera ? <CameraCapture /> : null}
       <div aria-live="polite" className="space-y-2">
         {message ? <p className="text-sm text-red-700">{message}</p> : null}
+        {booking && accepted.length > 0 ? (
+          <Link href={accepted.length > 1 ? bookingHref(accepted[0]!, 1) : `/eingang/${accepted[0]!}`} className={`${buttonClass("primary")} min-h-12 w-full sm:min-h-0 sm:w-auto`}>
+            {bookAllLabel(accepted.length)}
+          </Link>
+        ) : null}
         {entries.length > 0 && (
           <ul className="space-y-1 text-sm" aria-label="Ergebnis je Datei">
             {entries.map((e, i) => (

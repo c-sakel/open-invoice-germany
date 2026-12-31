@@ -33,6 +33,8 @@ export async function generateMetadata(): Promise<Metadata> {
   // Seite nie reissen.
   let brand = DEFAULT_BRAND;
   let iconUrl = "/api/branding/icon";
+  // iOS nimmt fuer den Startbildschirm nur dieses Symbol, nicht die aus dem Manifest.
+  let appleIcon = "/icons/app-180.png";
   const result = await getOrgAndBrand();
   if (result) {
     brand = result.brand;
@@ -40,8 +42,9 @@ export async function generateMetadata(): Promise<Metadata> {
       // Cache-Busting fuers Favicon: die Route selbst cacht 5 Minuten (Task 2); ein neuer
       // Upload soll trotzdem sofort sichtbar sein. `updatedAt` ist billig (indizierter
       // Unique-Key, eine Spalte) und steht nicht auf `Brand` (siehe test/unit/brand-schemas.test.ts).
-      const row = await dbInternal.brandingSettings.findUnique({ where: { orgId: result.org.id }, select: { updatedAt: true } });
+      const row = await dbInternal.brandingSettings.findUnique({ where: { orgId: result.org.id }, select: { updatedAt: true, faviconPath: true } });
       if (row) iconUrl = `/api/branding/icon?v=${row.updatedAt.getTime()}`;
+      if (row?.faviconPath) appleIcon = iconUrl;
     } catch {
       // Icon-Cache-Busting ist best effort — ohne Treffer bleibt die ungebustete URL.
     }
@@ -52,7 +55,7 @@ export async function generateMetadata(): Promise<Metadata> {
     applicationName: brand.appName,
     description:
       "Kostenlose, self-hostbare Open-Source-Rechnungssoftware für Deutschland: E-Rechnung (XRechnung/ZUGFeRD), GoBD, § 14 UStG, Kleinunternehmer § 19.",
-    icons: { icon: iconUrl },
+    icons: { icon: iconUrl, apple: appleIcon },
   };
 }
 

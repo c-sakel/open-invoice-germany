@@ -242,6 +242,48 @@ export function sizeLabel(bytes: number | null): string {
   return `${(bytes / 1024 / 1024).toFixed(1).replace(".", ",")} MB`;
 }
 
+// ── Der Reihe nach buchen ───────────────────────────────────────────────────────────
+
+/** Beleg in der Reihe oeffnen; `pos` ist die Stelle in der Reihe (1 = erster). */
+export function bookingHref(id: string, pos: number): string {
+  return `/eingang/${id}?reihe=${pos}`;
+}
+
+/** Stelle in der Reihe aus der Adresse; alles andere heisst: keine Reihe. */
+export function parseQueuePosition(v: string | string[] | undefined): number | null {
+  return typeof v === "string" && /^[1-9]\d{0,3}$/.test(v) ? Number(v) : null;
+}
+
+export const bookAllLabel = (count: number): string => (count === 1 ? "1 Beleg jetzt buchen" : `${count} Belege jetzt buchen`);
+
+export interface NextStepInput {
+  status: string;
+  docType: string;
+  validationStatus: string;
+  duplicate: boolean;
+  /** Bruttobetrag bekannt (Datei oder von Hand). */
+  hasAmount: boolean;
+  /** "ON" = Buchhaltung an und der Beleg faellt in ihren Zeitraum. */
+  accounting: "ON" | "OFF";
+  booked: boolean;
+}
+
+/** Naechster Schritt je Beleg in Alltagssprache; `done` = nichts mehr zu tun. */
+export function nextStep(r: NextStepInput): { text: string; done: boolean } {
+  if (r.status === "REJECTED") return { text: "Abgelehnt", done: true };
+  if (r.booked) return { text: "Gebucht", done: true };
+  if (r.accounting === "OFF" && r.status === "PAID") return { text: "Bezahlt", done: true };
+  if (r.duplicate) return { text: "Doppelt? Prüfen", done: false };
+  if (r.validationStatus === "INVALID") return { text: "Fehler ansehen", done: false };
+  if (r.accounting === "ON") {
+    if (r.docType === "OTHER") return { text: "Wird nicht gebucht", done: true };
+    return { text: r.hasAmount ? "Buchen" : "Betrag eintragen", done: false };
+  }
+  if (!r.hasAmount && r.docType !== "OTHER") return { text: "Betrag eintragen", done: false };
+  if (r.status === "NEW") return { text: "Prüfen", done: false };
+  return { text: r.status === "CHECKED" ? "Freigeben" : "Bezahlen", done: false };
+}
+
 // ── Upload ──────────────────────────────────────────────────────────────────────────
 
 export interface UploadCandidate {

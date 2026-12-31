@@ -25,7 +25,8 @@ export function requiresOriginCheck(method: string, pathname: string): boolean {
 // {"status"} ohne Daten; bewusst EXAKT (kein Praefix) — /api/health/x und /api/healthz bleiben geschuetzt.
 // "/api/live" (Liveness ohne Datenbank) ebenfalls exakt.
 // Oeffentlicher Schluessel zur Registrierung der Belegquelle Tesla (nur der oeffentliche Teil, sonst 404): exakt dieser Pfad.
-const PUBLIC_EXACT = new Set(["/", "/api/health", "/api/live", "/.well-known/appspecific/com.tesla.3p.public-key.pem"]);
+// Web-App-Manifest: Der Browser holt es ohne Cookie; es nennt nur Name und Symbol der Instanz (wie die Anmeldeseite).
+const PUBLIC_EXACT = new Set(["/", "/manifest.webmanifest", "/api/health", "/api/live", "/.well-known/appspecific/com.tesla.3p.public-key.pem"]);
 // /api/cron ist nicht sessiongeschützt, sondern via CRON_SECRET in der Route.
 // /angebot/ (öffentliche Angebotsseite) und /api/public/ (öffentliche PDF-/Entscheidungs-
 // Aktionen, Phase 3b) sind bewusst die einzigen ohne-Login-Präfixe für Kundenzugriff —
@@ -168,7 +169,9 @@ async function proxyInner(req: NextRequest) {
 
   const url = req.nextUrl.clone();
   url.pathname = "/login";
-  url.searchParams.set("from", pathname);
+  // Kurzbefehl „Beleg scannen“: Der Scanner soll auch nach der Anmeldung noch aufgehen.
+  const scan = pathname === "/eingang" && req.nextUrl.searchParams.get("scan") === "1";
+  url.searchParams.set("from", scan ? "/eingang?scan=1" : pathname);
   return NextResponse.redirect(url);
 }
 

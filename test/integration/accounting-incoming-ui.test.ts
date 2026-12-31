@@ -8,7 +8,7 @@ import { dbInternal } from "@/lib/db";
 import { setupAccountingOrg, type AccountingTestOrg } from "../helpers/accounting";
 import { bookedIncomingFixture, grossOf, mkIncoming, systemAccount } from "../helpers/accounting-incoming";
 import { bookCore, loadIncomingPanelCore, recordPaymentCore, reverseBookingCore, reversePaymentCore, saveAllocationCore, saveAndBookCore } from "@/components/incoming/incoming-accounting-core";
-import { incomingNeighbors, nextOpenIncoming } from "@/components/incoming/incoming-nav";
+import { bookingQueue, bookingQueueStart, incomingNeighbors, nextOpenIncoming, queueNextOpen } from "@/components/incoming/incoming-nav";
 import { ALLOCATION_CHANGED_HINT, bookIncomingInvoice } from "@/domain/accounting/incoming/book";
 import type { AllocationLineInput } from "@/schemas/accounting-incoming";
 
@@ -260,6 +260,42 @@ describe("Blättern und nächster offener Beleg", () => {
     for (const x of [newest, oldest]) await dbInternal.incomingInvoice.update({ where: { id: x.id }, data: { status: "REJECTED" } });
     expect(await nextOpenIncoming(o.orgId, middle)).toBeNull();
   });
+
+  it("Der Reihe nach buchen: vom ältesten zum neuesten, Überspringen zählt mit, fremde und nicht buchbare Belege nie", async () => {
+    const o = await setupAccountingOrg({ year: YEAR, enabled: true, name: "Eingang Reihe" });
+    const foreign = await setupAccountingOrg({ year: YEAR, enabled: true, name: "Eingang Reihe fremd" });
+    const day = (d: number) => new Date(Date.UTC(YEAR, 2, d, 10));
+    const mk = async (d: number, data: Record<string, unknown> = {}, org = o.orgId) => {
+      const id = await invoice({}, org);
+      await dbInternal.incomingInvoice.update({ where: { id }, data: { receivedAt: day(d), ...data } });
+      return { id, receivedAt: day(d) };
+    };
+    expect(await bookingQueueStart(o.orgId)).toBeNull();
+    const c = await mk(20);
+    const b = await mk(18);
+    const a = await mk(16);
+    await mk(15, { receivedAt: new Date(Date.UTC(YEAR - 1, 11, 1)) }); // vor dem Buchfuehrungsbeginn
+    await mk(17, { docType: "OTHER" });
+    await mk(19, { duplicateOfId: a.id });
+    await mk(14, {}, foreign.orgId);
+
+    expect(await bookingQueueStart(o.orgId)).toEqual({ href: `/eingang/${a.id}?reihe=1`, count: 3 });
+    const first = await bookingQueue(o.orgId, a, 1);
+    expect(first).toEqual({ pos: 1, total: 3, next: { id: b.id, href: `/eingang/${b.id}?reihe=2` } });
+    expect(queueNextOpen(first!)).toEqual({ id: `${b.id}?reihe=2`, count: 2 });
+    // a uebersprungen: Stelle und Laenge bleiben, am Ende gibt es keinen Rueckweg an den Anfang.
+    expect(await bookingQueue(o.orgId, b, 2)).toEqual({ pos: 2, total: 3, next: { id: c.id, href: `/eingang/${c.id}?reihe=3` } });
+    const last = await bookingQueue(o.orgId, c, 3);
+    expect(last).toEqual({ pos: 3, total: 3, next: null });
+    expect(queueNextOpen(last!)).toBeNull();
+    // Ein inzwischen abgelehnter Beleg faellt aus der Reihe.
+    await dbInternal.incomingInvoice.update({ where: { id: b.id }, data: { status: "REJECTED" } });
+    expect(await bookingQueue(o.orgId, a, 1)).toEqual({ pos: 1, total: 2, next: { id: c.id, href: `/eingang/${c.id}?reihe=2` } });
+
+    await dbInternal.accountingSettings.update({ where: { orgId: o.orgId }, data: { enabled: false } });
+    expect(await bookingQueueStart(o.orgId)).toBeNull();
+    expect(await bookingQueue(o.orgId, a, 1)).toBeNull();
+  });
 });
 
 describe("Actions: Sitzung und Ursprung", () => {
@@ -319,6 +355,34 @@ describe("Actions: Sitzung und Ursprung", () => {
 });
 
 describe("Beleg-Detailseite", () => {
+  it("in der Reihe: Fortschritt und Überspringen, nach dem Buchen weiter an der nächsten Stelle; ohne Parameter nichts davon", async () => {
+    const { default: Page } = await import("@/app/eingang/[id]/page");
+    const { default: ListPage } = await import("@/app/eingang/page");
+    const o = await setupAccountingOrg({ year: YEAR, enabled: true, name: "Eingang Reihe Seite" });
+    const day = (d: number) => new Date(Date.UTC(YEAR, 2, d, 10));
+    const first = (await bookedIncomingFixture({ orgId: o.orgId, year: YEAR, lines: LINES, mode: "OPEN" })).incomingId;
+    const second = await invoice({}, o.orgId);
+    await dbInternal.incomingInvoice.update({ where: { id: first }, data: { receivedAt: day(1) } });
+    await dbInternal.incomingInvoice.update({ where: { id: second }, data: { receivedAt: day(2) } });
+    session.orgId = o.orgId;
+    try {
+      const html = async (id: string, reihe?: string) => renderToStaticMarkup(await Page({ params: Promise.resolve({ id }), searchParams: Promise.resolve({ reihe }) }));
+      const booked = await html(first, "1");
+      expect(booked).toContain("Beleg 1 von 2");
+      expect(booked.split(`href="/eingang/${second}?reihe=2"`).length).toBe(3); // Kopfzeile und Knopf nach dem Buchen
+      expect(booked).not.toContain("Überspringen");
+      expect(await html(second, "1")).toContain("Das ist der letzte Beleg dieser Reihe.");
+      expect(await html(first)).not.toContain("Beleg 1 von");
+      expect(await html(first, "abc")).not.toContain("Belege der Reihe nach buchen");
+      const list = renderToStaticMarkup(await ListPage({ searchParams: Promise.resolve({}) }));
+      expect(list).toContain(`href="/eingang/${second}?reihe=1"`);
+      expect(list).toContain("1 Beleg jetzt buchen");
+      expect(list).toContain("Gebucht");
+    } finally {
+      session.orgId = orgId;
+    }
+  });
+
   it("Panel nur bei eingeschalteter Buchhaltung", async () => {
     const { default: Page } = await import("@/app/eingang/[id]/page");
     const off = await setupAccountingOrg({ year: YEAR, enabled: false, name: "Eingang Seite aus" });
