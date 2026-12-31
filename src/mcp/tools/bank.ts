@@ -69,7 +69,7 @@ export function registerBankTools(server: McpServer, ctx: McpToolsContext): void
     {
       title: "Kontoauszug importieren",
       description:
-        "Importiert einen Kontoauszug im Format CAMT.053/.054 (XML, UTF-8) als Base64 (`contentBase64`, dekodiert höchstens 2 MB; größere Dateien über REST oder die Oberfläche). " +
+        "Importiert einen Kontoauszug (CAMT.052/.053/.054 als XML in UTF-8 oder die CSV-Datei einer deutschen Bank mit bekannten Spalten) als Base64 (`contentBase64`, dekodiert höchstens 2 MB; größere Dateien über REST oder die Oberfläche). Nennt eine CSV-Datei das eigene Konto nicht, `accountIban` angeben (den Nutzer fragen, nie raten). " +
         "`dryRun=true` liefert nur die Vorschau. Es wird nichts gebucht: die Umsätze landen in der Warteschlange und müssen zugeordnet werden. Dieselbe Datei wird nur einmal importiert. `doubtful` nennt Umsätze, die nur vermutlich schon vorhanden sind (übersprungen oder als mögliche Dublette angelegt): dem Nutzer zur Prüfung nennen. `mode=SUPPLEMENT` (Nachlese) ergänzt aus einer bereits importierten Datei die bisher fehlenden Belastungen und Gutschriften, nur bei eingeschalteter Buchhaltung (sonst SUPPLEMENT_NOT_ENABLED).",
       inputSchema: bankImportInputSchema.shape,
     },
@@ -78,7 +78,7 @@ export function registerBankTools(server: McpServer, ctx: McpToolsContext): void
         const org = await ctx.requireOrg();
         const input = bankImportInputSchema.parse(args);
         const bytes = decodeBase64Strict(input.contentBase64, MCP_BANK_IMPORT_MAX_BYTES);
-        const result = await importBankStatement(org.id, bytes, { actor: MCP_ACTOR, source: "MCP", fileName: input.fileName, dryRun: input.dryRun, mode: input.mode });
+        const result = await importBankStatement(org.id, bytes, { actor: MCP_ACTOR, source: "MCP", fileName: input.fileName, dryRun: input.dryRun, mode: input.mode, accountIban: input.accountIban });
         return json(serializeBankImportResult(result));
       } catch (e) {
         return bankFailure(ctx, e);
