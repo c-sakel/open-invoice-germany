@@ -88,7 +88,7 @@ describe("Seite", () => {
     await mkAccountingTx(off, { amountCents: 4200, day: `${YEAR}-05-02`, direction: "CRDT" });
     const { default: Page } = await import("@/app/bankabgleich/page");
     const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) }));
-    expect(html).toContain("Bankabgleich");
+    expect(html).toContain("Zahlungen");
     expect(html).toContain("Zuordnen");
     for (const forbidden of ["Saldo-Abgleich", "Anders zuordnen", "Richtung", "Nachlese", "Belege fehlen", "Kunde hat bezahlt", "Wofür war die Zahlung?", "Vorerfassung"]) {
       expect(html).not.toContain(forbidden);

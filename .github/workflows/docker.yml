@@ -96,9 +96,9 @@ jobs:
           test "$(docker run --rm --entrypoint id oig:ci -u)" = 1000
           # Programmdateien gehoeren root und sind fuer den Laufzeitbenutzer nicht beschreibbar.
           docker run --rm --entrypoint sh oig:ci -c 'test ! -w /app/server.js && test ! -w /app/node_modules && test -w /app/data/archive'
-          # Nur Laufzeitdateien: keine Screenshots, Doku, Tests, Quelltexte oder Secrets.
+          # Nur Laufzeitdateien (public/icons sind die App-Symbole): keine Screenshots, Doku, Tests, Quelltexte oder Secrets.
           stray=$(docker run --rm --entrypoint sh oig:ci -c \
-            'find /app -path /app/node_modules -prune -o -type f \( -name "*.md" -o -name "*.png" -o -name "*.test.*" -o -name "*.tsx" -o -name ".env*" -o -name "*.db" -o -path "/app/docs/*" -o -path "/app/test/*" -o -path "/app/src/*.ts" \) -print')
+            'find /app \( -path /app/node_modules -o -path /app/public/icons \) -prune -o -type f \( -name "*.md" -o -name "*.png" -o -name "*.test.*" -o -name "*.tsx" -o -name ".env*" -o -name "*.db" -o -path "/app/docs/*" -o -path "/app/test/*" -o -path "/app/src/*.ts" \) -print')
           if [ -n "$stray" ]; then echo "Unerwartete Dateien im Image:"; echo "$stray"; exit 1; fi
           docker image inspect oig:ci --format 'Groesse: {{.Size}} Bytes'
       - name: Pruefer fuer Eingangsrechnungen im Image (Nutzer node, Image-Laufzeit)
