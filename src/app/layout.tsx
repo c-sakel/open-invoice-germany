@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import "@fontsource-variable/ibm-plex-sans";
@@ -7,6 +7,7 @@ import "./globals.css";
 import { getCurrentUserId } from "@/lib/auth/server";
 import { AppShell } from "@/components/shell/AppShell";
 import { SlimShell } from "@/components/shell/SlimShell";
+import { getUpdateNotice } from "@/domain/system/update-check";
 import { unreadCount } from "@/domain/notifications/create";
 import { PUBLIC_NO_NAV_HEADER, PATHNAME_HEADER } from "@/proxy";
 import { dbInternal } from "@/lib/db";
@@ -22,6 +23,9 @@ import pkg from "@/../package.json";
 // Kopplungspunkt, zog `package.json` + die halbe Huellenkette in die Login-Seite). Jetzt in
 // `src/domain/settings/brand.ts` (dort steht bereits `loadBrand`); hier nur re-importiert,
 // damit `generateMetadata`/`RootLayout` unveraendert bleiben.
+
+/** `cover`: nur damit liefert iOS die Raender fuer `env(safe-area-inset-*)` (untere Leiste, Kopfleiste, globals.css). */
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export async function generateMetadata(): Promise<Metadata> {
   // Phase 12c: der Produktname ist ueberschreibbar (Einstellungen -> Marke). Ohne
@@ -125,7 +129,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="de">
       <body className="min-h-screen bg-paper text-ink font-sans antialiased">
-        <AppShell orgName={orgName} unreadCount={unread} appVersion={pkg.version} brand={brand}>
+        <AppShell orgName={orgName} unreadCount={unread} appVersion={pkg.version} update={getUpdateNotice(pkg.version)} brand={brand}>
           {children}
         </AppShell>
       </body>

@@ -16,8 +16,8 @@
  * Primaerknopf nebeneinander auf; zwei Knoepfe mit exakt derselben Wirkung waeren
  * redundant und verwirrend, siehe Bericht (Task-4-Report, offener Punkt).
  *
- * `-mx-6 px-6` laesst die Leiste ueber die volle Breite des umschliessenden Containers
- * "ausbluten" — abgestimmt auf `AppShell`s `<main className="... px-6 py-8">` (Task 6
+ * `-mx-4 px-4` (ab `sm` 6) laesst die Leiste ueber die volle Breite des umschliessenden Containers
+ * "ausbluten" — abgestimmt auf `AppShell`s `<main className="... px-4 sm:px-6">` (Task 6
  * bindet den Editor dort ein); bei einem abweichenden Seiten-Container muesste Task 6
  * diesen Wert anpassen.
  *
@@ -113,7 +113,7 @@ export function EditorHeader({
   }, [dirty]);
 
   return (
-    <div className="sticky top-0 z-20 -mx-6 mb-6 border-b border-rule bg-sheet/95 px-6 py-3 backdrop-blur">
+    <div className="sticky top-0 z-20 -mx-4 mb-6 border-b border-rule bg-sheet/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           {dirty ? (

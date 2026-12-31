@@ -4,6 +4,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getFocusable } from "@/lib/focus";
+import { findPages } from "@/lib/nav";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { NavIcon } from "./NavIcons";
 import { useShell } from "./ShellProvider";
@@ -50,10 +51,13 @@ export function CommandPalette() {
   const confirmDialogRef = useRef<ConfirmDialogHandle>(null);
   const [pendingHit, setPendingHit] = useState<Hit | null>(null);
 
-  const flat = useMemo<Hit[]>(() => {
-    if (q.trim().length < 2) return QUICK_ACTIONS;
-    return groups.flatMap((g) => g.hits);
+  // Seiten der App (auch unter frueheren Namen) stehen ohne Serveranfrage ueber den Treffern aus der Datenbank.
+  const sections = useMemo<Group[]>(() => {
+    if (q.trim().length < 2) return [{ key: "quick", label: "Schnellaktionen", hits: QUICK_ACTIONS }];
+    const pages = findPages(q).map((p) => ({ id: `page:${p.href}`, title: p.label, subtitle: p.group, href: p.href }));
+    return pages.length > 0 ? [{ key: "pages", label: "Seiten", hits: pages }, ...groups] : groups;
   }, [q, groups]);
+  const flat = useMemo<Hit[]>(() => sections.flatMap((g) => g.hits), [sections]);
 
   const close = useCallback(() => {
     closeSearch();
@@ -217,21 +221,19 @@ export function CommandPalette() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={onInputKey}
-            placeholder="Belegnummer, Kunde, Produkt …"
+            placeholder="Belegnummer, Kunde, Produkt oder Seite …"
             className="w-full py-3 text-sm outline-none"
             aria-label="Suchbegriff"
           />
           {loading && <span className="text-xs text-ink-muted">…</span>}
         </div>
         <div className="max-h-[60vh] overflow-y-auto py-2">
-          {q.trim().length < 2 ? (
-            <Section label="Schnellaktionen" hits={QUICK_ACTIONS} offset={0} cursor={safeCursor} onPick={go} />
-          ) : flat.length === 0 && loading ? (
+          {flat.length === 0 && loading ? (
             <div className="px-4 py-6 text-center text-sm text-ink-muted">Suche läuft …</div>
           ) : flat.length === 0 ? (
             <div className="px-4 py-6 text-center text-sm text-ink-muted">Keine Treffer für „{q}“</div>
           ) : (
-            groups.reduce<{ nodes: React.ReactNode[]; offset: number }>(
+            sections.reduce<{ nodes: React.ReactNode[]; offset: number }>(
               (acc, g) => {
                 acc.nodes.push(<Section key={g.key} label={g.label} hits={g.hits} offset={acc.offset} cursor={safeCursor} onPick={go} />);
                 acc.offset += g.hits.length;

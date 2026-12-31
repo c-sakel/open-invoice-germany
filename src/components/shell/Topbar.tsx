@@ -2,10 +2,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { getFocusable } from "@/lib/focus";
 import type { Brand } from "@/domain/settings/brand";
-import { NavIcon } from "./NavIcons";
+import type { UpdateNotice } from "@/domain/system/update-check";
 import { SearchTrigger } from "./SearchTrigger";
 import { Sidebar } from "./Sidebar";
 import { useShell } from "./ShellProvider";
@@ -14,19 +14,17 @@ interface Props {
   orgName: string;
   unreadCount: number;
   appVersion: string;
+  update: UpdateNotice | null;
   brand: Brand;
 }
 
-/** Schmale Kopfleiste unterhalb `lg`: Burger oeffnet die Sidebar als Drawer. */
-export function Topbar({ orgName, unreadCount, appVersion, brand }: Props) {
-  const { searchOpen } = useShell();
-  const [open, setOpen] = useState(false);
+/** Schmale Kopfleiste unterhalb `lg` und das Menue als Drawer; geoeffnet wird es in der unteren Leiste (`BottomNav`). */
+export function Topbar({ orgName, unreadCount, appVersion, update, brand }: Props) {
+  const { searchOpen, menuOpen: open, setMenuOpen } = useShell();
   const panelRef = useRef<HTMLDivElement>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
 
-  function close() {
-    setOpen(false);
-  }
+  const close = useCallback(() => setMenuOpen(false), [setMenuOpen]);
 
   // M10 (Phase-11a-Nachtrag, Task 5): Fokus beim Oeffnen in den Drawer verschieben, beim
   // Schliessen zurueck auf das zuvor fokussierte Element (Muster `PreviewSheet.tsx`,
@@ -89,14 +87,11 @@ export function Topbar({ orgName, unreadCount, appVersion, brand }: Props) {
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open, searchOpen]);
+  }, [open, searchOpen, close]);
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-rule bg-paper px-4 py-2 lg:hidden">
-        <button type="button" aria-label="Menü" onClick={() => setOpen(true)} className="grid h-10 w-10 shrink-0 place-items-center rounded-md text-ink-soft hover:bg-well focus-visible:outline focus-visible:outline-2 focus-visible:outline-pen">
-          <NavIcon name="menu" className="h-5 w-5" />
-        </button>
+      <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-rule bg-paper px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] print:hidden lg:hidden">
         <Link href="/" className="flex min-w-0 items-center font-semibold tracking-tight">
           {/* Betreiber-Ruling (2026-09-09): mit hinterlegtem Logo NUR das Bild, kein
               zusaetzlicher Name daneben — der Name bleibt fuer Screenreader am `alt`
@@ -116,7 +111,7 @@ export function Topbar({ orgName, unreadCount, appVersion, brand }: Props) {
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
           <button type="button" aria-label="Menü schließen" onClick={close} className="absolute inset-0 bg-ink/40" />
           <div ref={panelRef} className="absolute inset-y-0 left-0 shadow-xl">
-            <Sidebar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} brand={brand} drawer onClose={close} />
+            <Sidebar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} update={update} brand={brand} drawer onClose={close} />
           </div>
         </div>
       )}

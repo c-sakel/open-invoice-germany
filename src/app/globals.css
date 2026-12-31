@@ -55,12 +55,28 @@
   }
 }
 
+:root {
+  /* Hoehe der unteren Leiste am Handy (BottomNav), sonst 0. Klebende Knopfleisten stehen mit `bottom-[var(--bottom-nav)]` darueber. */
+  --bottom-nav: 0px;
+}
+
+@media screen and (max-width: 63.99rem) {
+  :root:has([data-bottom-nav]) {
+    --bottom-nav: calc(3.5rem + env(safe-area-inset-bottom));
+  }
+}
+
 html {
   -webkit-text-size-adjust: 100%;
+  /* Angesprungene und fokussierte Felder nicht unter der unteren Leiste verstecken. */
+  scroll-padding-bottom: var(--bottom-nav);
 }
 
 body {
   font-family: var(--font-sans);
+  /* Querformat mit Kameraaussparung (viewport-fit: cover). */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 .tabular {
