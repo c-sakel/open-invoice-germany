@@ -182,7 +182,7 @@ describe("Angebot", () => {
       data: {
         validUntil: day("2396-05-01"), subject: "Angebot", customerReference: "KR-1", contactPersonId, billingAddressId, notes: "Hinweis", internalNotes: "intern", headerText: "Kopf", footerText: "Fuss",
         deliveryTerms: "frei Haus", paymentTerms: "30 Tage", documentDiscountPermille: 25, documentDiscountCents: 100, documentChargePermille: 10, documentChargeCents: 200, documentChargeReason: "Fracht",
-        currency: "USD", language: "en", lines: { create: LINES },
+        currency: "USD", language: "en", lines: { create: LINES.map((l) => (l.position === 2 ? { ...l, productId } : l)) },
       },
       ...incl,
     });
@@ -222,7 +222,7 @@ describe("Lieferschein", () => {
       customerId, contactPersonId, shippingAddressId, deliveryDate: "2396-03-09", shippingDate: "2396-03-08", headerText: "Kopf", footerText: "Fuss", notes: "Hinweis", internalNotes: "intern",
       showPrices: true, showTax: true, showArticleNumber: false, showDescription: false, showDeliveryAddress: false, language: "en", draft: true,
       lines: [
-        { description: "Mit Preis", articleNumber: "A-1", quantityMilli: 1500, unit: "KGM", unitNetPriceCents: 990, taxRate: 7 },
+        { description: "Mit Preis", productId, articleNumber: "A-1", quantityMilli: 1500, unit: "KGM", unitNetPriceCents: 990, taxRate: 7 },
         { description: "Ohne Preis und Satz", quantityMilli: 1000 },
       ],
     });
@@ -236,6 +236,7 @@ describe("Lieferschein", () => {
     expect(validateDraft(d)).toEqual([]);
     const after = await saveNote(d);
     expect(comparable(after as unknown as Row)).toEqual(comparable(before as unknown as Row));
+    expect(after.lines[0]!.productId).toBe(productId);
     expect(after.lines[1]).toMatchObject({ unitNetPriceCents: null, taxRate: null });
     const rated = await saveNote(draftReducer(d, { type: "setLine", key: d.lines[1]!.key, patch: { taxRate: 7, price: "1" } }));
     expect(rated.lines[1]).toMatchObject({ unitNetPriceCents: 100, taxRate: 7 });
