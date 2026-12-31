@@ -283,9 +283,24 @@ Hier legst du Rechnungen deiner Lieferanten und sonstige Belege (Quittung, Gutsc
 - **Erkannt werden:** XML nach UBL oder CII (XRechnung, EN 16931), PDF mit eingebetteter XML (ZUGFeRD, Factur-X) und sonstige PDF oder Bilder (keine E-Rechnung). Ein PDF ohne eingebettete Rechnungsdaten ist eine „sonstige Rechnung“, keine E-Rechnung.
 - Die Datei wird unverändert und unveränderlich abgelegt (SHA-256) und **nie gelöscht**. Auch eine fehlerhafte oder irrtümlich abgelegte Datei bleibt aufbewahrt.
 
-### Beleg fotografieren
+### Beleg scannen (Handy)
 
-Auf der Ablage („Belege“) wählst du den **Belegtyp** (Rechnung, Quittung/Kassenbon, Gutschrift, Eigenbeleg, Sonstiger Beleg) und „Foto aufnehmen“, dann „Kamera öffnen“ bzw. „Seite hinzufügen“. Am Telefon öffnet sich die Kamera, am Rechner die Dateiauswahl. Jede Aufnahme ist eine Seite (bis 20, je Seite 4 MB nach der Verkleinerung, zusammen höchstens 15 MB je Aufnahme; sonst antwortet der Server mit „Aufnahme zu groß“); Seiten lassen sich entfernen und umsortieren. „Beleg senden“ setzt sie zu **einem PDF** zusammen. Der Browser kodiert die Fotos vor dem Senden neu (lange Kante höchstens 2.480 Pixel), der Server bereinigt sie zusätzlich: EXIF, Standort und Kameradaten werden nicht gespeichert. Das PDF ist das unveränderte Original des Belegs (SHA-256, nie gelöscht).
+Auf der Seite „Belege“ tippst du auf **„Beleg scannen“**. Es öffnet sich die Kamera des Handys (eine Kamera-Freigabe für den Browser ist nicht nötig), am Rechner die Dateiauswahl.
+
+1. **Fotografieren:** Beleg flach auf einen dunklen Untergrund legen, alle vier Ecken sollen zu sehen sein.
+2. **Zuschnitt prüfen:** Die Anwendung sucht den Rand des Papiers und zeigt vier Ecken. Passt eine nicht, ziehst du sie mit dem Finger; eine Lupe zeigt die Stelle. Am Rechner gehen auch die Pfeiltasten (mit Umschalttaste in größeren Schritten). Ist der Rand nicht sicher zu erkennen, steht das da und es gilt das ganze Foto. „Zuschnitt passt“ rückt die Seite gerade.
+3. **Beleg prüfen:** „Farbe verbessert“ gleicht Schatten aus, „Schwarz-Weiß“ hilft bei blassen Kassenbons, „Original“ lässt Farben und Licht, wie sie sind. Dazu „Drehen“, „Zuschnitt“ und „Entfernen“. „Weitere Seite“ hängt eine Seite an (bis 20); Seiten lassen sich umsortieren.
+4. **„Fertig, senden“** legt alle Seiten als **ein PDF** ab. Danach geht es mit **„Jetzt buchen“** (bei ausgeschalteter Buchhaltung „Beleg öffnen“) oder „Nächsten Beleg scannen“ weiter.
+
+Den **Belegtyp** musst du nicht wählen: Ein Blatt im A4-Format oder mehrere Seiten gelten als Rechnung, sonst als Quittung/Kassenbon. „Belegtyp: … ändern“ klappt die Auswahl auf.
+
+Gerechnet wird auf deinem Gerät, gesendet werden nur die fertigen Seiten; das ungeschnittene Foto wird nicht gespeichert. EXIF, Standort und Kameradaten werden nicht übernommen. Je Seite sind 4 MB, je Beleg 15 MB möglich, sonst meldet der Server „Aufnahme zu groß“. Das abgelegte PDF bleibt unverändert (SHA-256, nie gelöscht). **Der Scan ist eine Kopie:** Ob du das Papier wegwerfen darfst, regelt die Verfahrensdokumentation deines Betriebs; frag im Zweifel deine Steuerberatung.
+
+**Auf den Startbildschirm legen:** Im Browser des Handys „Zum Startbildschirm“ bzw. „App installieren“ wählen. Unter Android führt langes Drücken auf das Symbol direkt zu „Beleg scannen“; iPhones kennen diesen Kurzbefehl nicht, dort kannst du die Adresse `/eingang?scan=1` als Lesezeichen ablegen.
+
+### Belege der Reihe nach buchen
+
+Bei eingeschalteter Buchhaltung steht nach dem Hochladen und über der Liste **„N Belege jetzt buchen“**. Es öffnet sich der älteste offene Beleg mit der Zeile „Beleg 2 von 7“. Nach dem Buchen führt „Nächster offener Beleg“ weiter, „Überspringen“ lässt einen Beleg offen, „Beenden“ geht zurück zur Liste. Nicht dabei sind gebuchte, abgelehnte und „Sonstige“ Belege, mögliche Dubletten und Belege, die vor dem Beginn der Buchführung eingegangen sind. In der Liste steht je Beleg der nächste Schritt (z. B. „Betrag eintragen“, „Buchen“).
 
 Den Belegtyp änderst du später im Detail, solange der Beleg „Neu“ oder „Geprüft“ ist und kein E-Rechnungs-XML vorliegt; bei einer E-Rechnung ergibt er sich aus dem Typ der Datei.
 
