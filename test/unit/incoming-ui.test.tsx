@@ -174,7 +174,7 @@ describe("Druckansicht und Liste", () => {
     expect(html).not.toContain("<b>Muster");
   });
 
-  it("Navigation: Belege steht als Erstes unter Buchhaltung", () => {
+  it("Navigation: Belege ist die Hauptseite ihres Bereichs", () => {
     expect(NAV_GROUPS.find((g) => g.key === "belege")!.items[0]).toMatchObject({ href: "/eingang", label: "Belege" });
   });
 });
