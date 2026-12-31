@@ -40,6 +40,8 @@ import { CorrectionSection } from "./_parts/CorrectionSection";
 import { PaymentSection } from "./_parts/PaymentSection";
 import { PayLinkSection } from "@/components/online-payment/PayLinkSection";
 import { loadInvoicePayLink } from "@/domain/online-payment/views";
+import { canWrite } from "@/lib/auth/roles";
+import { getViewer } from "@/lib/auth/server";
 import { loadOnlinePaymentSettings } from "@/domain/online-payment/settings";
 import { finalizeWarningMessage, parseWarningCodes } from "@/domain/invoice/finalize-warnings";
 import { normalizeVatId } from "@/lib/vat-id";
@@ -67,6 +69,7 @@ export default async function InvoiceDetail({
   const liste = firstOf(listeParam);
 
   const org = await getActiveOrg();
+  const viewer = await getViewer();
   // G7 (Fix-Runde 2): findUnique(id) ohne orgId erlaubte fremden Organisationen den Zugriff
   // auf eine Rechnungsseite ueber die reine ID — jetzt mandantengeprueft.
   const invoice = await prisma.invoice.findFirst({
@@ -195,7 +198,8 @@ export default async function InvoiceDetail({
   const showPayment = showPaymentBlock && ((vm.openCents > 0 && dunningSchedule != null) || invoice.dunnings.length > 0);
   // Online-Zahlung: Abschnitt nur bei Rechnungen ausser Entwurf, wenn ein Link existiert oder ein Zugang eingerichtet ist.
   const onlineSettings = vm.isInvoiceType && !vm.isDraft ? await loadOnlinePaymentSettings(org.id) : null;
-  const payLinkViewRaw = onlineSettings ? await loadInvoicePayLink(org.id, invoice.id, { withUrl: true }) : null;
+  // Der Bezahllink selbst nur fuer Rollen, die ihn auch verschicken duerfen.
+  const payLinkViewRaw = onlineSettings ? await loadInvoicePayLink(org.id, invoice.id, { withUrl: viewer !== null && canWrite(viewer.role) }) : null;
   // Konto des Link-Anbieters; ohne Link das Konto der Voreinstellung, sonst das erste mit Schluessel.
   const linkProvider = payLinkViewRaw?.link?.provider ?? null;
   const payAccount =

@@ -3,7 +3,11 @@
  * erreichbar, die der Proxy oeffentlich laesst; sie pruefen die Sitzung daher selbst. Ohne gueltige Sitzung wird mit
  * festem Fehler abgebrochen, nie als "system" weitergemacht.
  */
-import { getCurrentUserId } from "@/lib/auth/server";
+import { cookies, headers } from "next/headers";
+import { ACTION_HEADER } from "@/lib/auth/action-names";
+import { FORBIDDEN_MESSAGE, TOTP_MESSAGE, judge, requiredActionAccess } from "@/lib/auth/gate";
+import { getCurrentUserId, viewerFromToken } from "@/lib/auth/server";
+import { SESSION_COOKIE } from "@/lib/auth/session";
 import { getActiveOrg } from "@/lib/org";
 
 export class AuthRequiredError extends Error {
@@ -14,8 +18,40 @@ export class AuthRequiredError extends Error {
   }
 }
 
-/** Liefert die Id des angemeldeten Nutzers oder wirft AuthRequiredError. */
+/** Angemeldet, aber die Rolle erlaubt die Aktion nicht. */
+export class AccessDeniedError extends AuthRequiredError {
+  constructor(message: string) {
+    super();
+    this.message = message;
+    this.name = "AccessDeniedError";
+  }
+}
+
+/** Kopfzeilen der laufenden Anfrage; null ausserhalb einer Anfrage (Skripte, Tests). */
+async function requestHeaders(): Promise<Pick<Headers, "get"> | null> {
+  try {
+    return await headers();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Zweite Pruefung der Rechte in der Server-Aktion selbst (die erste macht der Proxy fuer jede Anfrage): greift auch dann,
+ * wenn eine Anfrage am Proxy vorbeikommt. Stufe und Rolle kommen aus derselben Quelle.
+ */
+async function assertActionAllowed(): Promise<void> {
+  const actionId = (await requestHeaders())?.get(ACTION_HEADER) ?? null;
+  if (actionId === null) return;
+  const viewer = await viewerFromToken((await cookies()).get(SESSION_COOKIE)?.value);
+  if (!viewer) throw new AuthRequiredError();
+  const verdict = judge(viewer, requiredActionAccess(actionId));
+  if (verdict !== "ok") throw new AccessDeniedError(verdict === "totp" ? TOTP_MESSAGE : FORBIDDEN_MESSAGE);
+}
+
+/** Liefert die Id des angemeldeten Nutzers oder wirft AuthRequiredError; prueft in Server-Aktionen auch die Rolle. */
 export async function requireSessionActor(): Promise<string> {
+  await assertActionAllowed();
   const id = await getCurrentUserId();
   if (id === null) throw new AuthRequiredError();
   return id;

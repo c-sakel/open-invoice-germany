@@ -4,7 +4,10 @@ import { redirect } from "next/navigation";
 import "@fontsource-variable/ibm-plex-sans";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./globals.css";
-import { getCurrentUserId } from "@/lib/auth/server";
+import { getViewer } from "@/lib/auth/server";
+import { canWrite } from "@/lib/auth/roles";
+import { ReadOnlyHint } from "@/components/auth/ReadOnlyHint";
+import { RoleProvider } from "@/components/auth/RoleProvider";
 import { AppShell } from "@/components/shell/AppShell";
 import { SlimShell } from "@/components/shell/SlimShell";
 import { getUpdateNotice } from "@/domain/system/update-check";
@@ -80,10 +83,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     );
   }
 
-  const userId = await getCurrentUserId();
-  const authed = Boolean(userId);
+  const viewer = await getViewer();
 
-  if (!authed) {
+  if (!viewer) {
     // Task 9 (R12), praezisiert in Fix-Welle 4 (must 2): `src/proxy.ts` verwirft eine
     // Sitzung mit entwertetem `pwc` (Passwortwechsel auf einem ANDEREN Geraet/Browser)
     // inzwischen bereits selbst (`userIdFromToken`, derselbe Helfer wie hier) und leitet
@@ -92,7 +94,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     // stehen UND ist fuer die drei PUBLIC-Pfade weiterhin die einzige Pruefung: "/",
     // "/login" und "/setup" rendern bewusst AUCH ohne gueltige Sitzung (siehe deren
     // jeweilige page.tsx) und werden vom Proxy deshalb nie umgeleitet — nur hier
-    // entscheidet `authed`, ob z. B. "/" das Dashboard oder die Marketing-Seite zeigt.
+    // entscheidet `viewer`, ob z. B. "/" das Dashboard oder die Marketing-Seite zeigt.
     // Phase 17d: auch die Unterseiten von "/login" (zweiter Faktor, Passwort-Reset) sind
     // ohne Sitzung erreichbar. Umgeleitet wird trotzdem NICHT auf "/", "/login" oder "/setup" selbst — sonst
     // Redirect-Schleife bzw. kaputte Marketing-/Setup-Seite.
@@ -134,9 +136,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="de">
       <body className="min-h-screen bg-paper text-ink font-sans antialiased">
+        <RoleProvider role={viewer.role}>
         <AppShell orgName={orgName} unreadCount={unread} appVersion={pkg.version} update={getUpdateNotice(pkg.version)} brand={brand} showStock={showStock}>
+          {!canWrite(viewer.role) && <ReadOnlyHint />}
           {children}
         </AppShell>
+        </RoleProvider>
       </body>
     </html>
   );

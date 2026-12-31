@@ -1,21 +1,21 @@
 /**
  * W2/G1 (Phase 3b, Fix-Runde): Verhalten des `proxy` selbst (nicht nur die Praefix-Liste
- * wie in test/unit/proxy-public.test.ts). `userIdFromToken` wird gemockt, damit die Tests
+ * wie in test/unit/proxy-public.test.ts). `viewerFromToken` wird gemockt, damit die Tests
  * ohne echte Session-Tokens/DB laufen.
  *
- * Fix-Welle 4 (must 2): `proxy.ts` ruft seitdem `userIdFromToken`
+ * Fix-Welle 4 (must 2): `proxy.ts` ruft seitdem `viewerFromToken`
  * (`@/lib/auth/server`, prueft zusaetzlich `pwc` gegen die DB) statt nur
  * `verifySessionToken` (reine Signatur-/Ablaufpruefung) auf — Next.js 16 fuehrt
  * Proxy-Dateien immer in der Node.js-Laufzeit aus, ein Datenbankzugriff dort ist also
  * moeglich. "valid-token" simuliert eine gueltige, "stale-token" eine strukturell
  * gueltige, aber per Passwortwechsel entwertete Sitzung (pwc-Mismatch) — beide Faelle
- * unterscheidet erst `userIdFromToken`, nicht mehr `verifySessionToken` alleine.
+ * unterscheidet erst `viewerFromToken`, nicht mehr `verifySessionToken` alleine.
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { NextRequest } from "next/server";
 
 vi.mock("@/lib/auth/server", () => ({
-  userIdFromToken: vi.fn(async (token: string | undefined | null) => (token === "valid-token" ? "user-1" : null)),
+  viewerFromToken: vi.fn(async (token: string | undefined | null) => (token === "valid-token" ? { id: "user-1", role: "INHABER", mustSetupTotp: false } : null)),
 }));
 
 import { proxy, PUBLIC_NO_NAV_HEADER, PATHNAME_HEADER } from "@/proxy";

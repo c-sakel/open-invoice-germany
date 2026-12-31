@@ -1,3 +1,4 @@
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { CsvLink } from "@/components/ui/CsvLink";
@@ -201,9 +202,11 @@ export default async function LieferscheinePage({ searchParams }: { searchParams
         actions={
           <>
             <CsvLink href={"/api/exports/lieferscheine.csv" + (liste ? "?" + liste : "")} what="Lieferscheine" />
-            <Link href="/lieferscheine/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
-              Neuer Lieferschein
-            </Link>
+            <IfAllowed href="/lieferscheine/neu">
+              <Link href="/lieferscheine/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
+                Neuer Lieferschein
+              </Link>
+            </IfAllowed>
           </>
         }
       />

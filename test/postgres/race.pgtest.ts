@@ -28,6 +28,8 @@ import { recordPayment } from "@/domain/invoice/payment";
 import { cancelInvoice } from "@/domain/invoice/cancel";
 import { cancelInvoicesBulk } from "@/domain/invoice/bulk-cancel";
 import { verifyOrgChain } from "@/domain/audit/verify-chain";
+import { acceptInvitation, inviteUser } from "@/domain/auth/invitations";
+import { lockUsers, removeUser, setUserBlocked, updateUser } from "@/domain/auth/users";
 import { createWebhookEndpoint } from "@/domain/webhook/endpoints";
 import { savePostalSettings } from "@/domain/postal/settings";
 import { quotePostal, sendByPost } from "@/domain/postal/send";
@@ -1751,5 +1753,55 @@ describe("Benachrichtigungen: gleicher Schluessel", () => {
     expect(rs.filter((r) => r !== null)).toHaveLength(1);
     expect(await createNotification(input)).toBeNull();
     expect(await dbInternal.notification.count({ where: { orgId: org.id } })).toBe(1);
+  });
+});
+
+describe("Benutzer: letzter Inhaber und Einladung", () => {
+  const LIMIT = 20_000;
+
+  it("Inhaber entziehen sich reihum gleichzeitig die Rechte: mindestens einer bleibt, ohne Deadlock", async () => {
+    const org = await dbInternal.organization.create({ data: { legalName: "Race Benutzer", addressLine1: "A", postalCode: "1", city: "A" } });
+    for (let round = 0; round < 5; round++) {
+      const ids = await Promise.all(Array.from({ length: 4 }, async (_, i) => (await dbInternal.user.create({ data: { email: `race-${round}-${i}@example.com`, passwordHash: "x", role: "INHABER", orgId: org.id } })).id));
+      await dbInternal.user.deleteMany({ where: { orgId: org.id, id: { notIn: ids } } });
+      const next = (i: number) => ids[(i + 1) % ids.length]!;
+      const rs = await withDeadline(
+        Promise.allSettled(ids.map((id, i) => (i % 3 === 0 ? setUserBlocked(org.id, next(i), true, id) : i % 3 === 1 ? updateUser(org.id, next(i), { role: "MITARBEIT" }, id) : removeUser(org.id, next(i), id)))),
+        LIMIT,
+        `Inhaber Runde ${round}`,
+      );
+      expect(await dbInternal.user.count({ where: { orgId: org.id, role: "INHABER", blockedAt: null } }), describeFailures(rs)).toBeGreaterThanOrEqual(1);
+      // Abgelehnt wird nur mit fachlichem Grund, nie wegen eines Sperrkonflikts.
+      for (const r of rs) if (r.status === "rejected") expect(String((r.reason as Error).message)).toMatch(/Inhaber|nicht gefunden/);
+    }
+    expect((await verifyOrgChain(org.id, "UI")).valid).toBe(true);
+  });
+
+  it("eine Aenderung wartet auf die laufende und prueft danach neu", async () => {
+    const org = await dbInternal.organization.create({ data: { legalName: "Race Benutzersperre", addressLine1: "A", postalCode: "1", city: "A" } });
+    const [a, b] = await Promise.all(["a", "b"].map((n) => dbInternal.user.create({ data: { email: `race-sperre-${n}@example.com`, passwordHash: "x", role: "INHABER", orgId: org.id } })));
+    let late: Promise<unknown> = Promise.resolve();
+    await dbInternal.$transaction(async (tx) => {
+      await lockUsers(tx, org.id);
+      await tx.user.update({ where: { id: b!.id }, data: { blockedAt: new Date() } });
+      late = setUserBlocked(org.id, a!.id, true, b!.id).then(() => "gesperrt", (e: Error) => e.message);
+      await new Promise((r) => setTimeout(r, 400));
+    });
+    expect(await withDeadline(late, LIMIT, "Benutzersperre")).toContain("Nur der Inhaber");
+    expect(await dbInternal.user.count({ where: { orgId: org.id, role: "INHABER", blockedAt: null } })).toBe(1);
+  });
+
+  it("dieselbe Einladung parallel angenommen: genau ein Konto", async () => {
+    // Einladungen gelten nur fuer das aelteste (eingerichtete) Unternehmen.
+    const org = await dbInternal.organization.create({ data: { legalName: "Race Einladung", addressLine1: "A", postalCode: "1", city: "A", createdAt: new Date("2000-01-01") } });
+    const owner = await dbInternal.user.create({ data: { email: "race-chefin@example.com", passwordHash: "x", role: "INHABER", orgId: org.id } });
+    const inv = await inviteUser(org.id, { email: "race-neu@example.com", role: "STEUERBUERO" }, owner.id);
+    const rs = await withDeadline(
+      Promise.allSettled(Array.from({ length: 5 }, (_, i) => acceptInvitation({ token: inv.token, newPassword: "ein-gutes-passwort", newPasswordRepeat: "ein-gutes-passwort" }, { ip: `10.3.0.${i}` }))),
+      LIMIT,
+      "Einladung parallel",
+    );
+    expect(rs.filter((r) => r.status === "fulfilled" && r.value.status === "ok"), describeFailures(rs)).toHaveLength(1);
+    expect(await dbInternal.user.count({ where: { email: "race-neu@example.com" } })).toBe(1);
   });
 });

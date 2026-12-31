@@ -1,3 +1,4 @@
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { CsvLink } from "@/components/ui/CsvLink";
@@ -257,9 +258,11 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
         actions={
           <>
             <CsvLink href={"/api/exports/dokumente.csv" + (liste ? "?" + liste : "")} what="Dokumente" />
-            <Link href="/dokumente/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
-              Neues Dokument
-            </Link>
+            <IfAllowed href="/dokumente/neu">
+              <Link href="/dokumente/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
+                Neues Dokument
+              </Link>
+            </IfAllowed>
           </>
         }
       />

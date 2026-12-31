@@ -17,6 +17,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { dbInternal } from "@/lib/db";
+import { accessEnded } from "@/lib/auth/access-ended";
 import { hashPassword } from "@/lib/auth/password";
 import { rateLimit } from "@/lib/rate-limit";
 import { appBaseUrlFromEnv } from "@/lib/http/base-url";
@@ -87,8 +88,8 @@ export async function requestPasswordReset(raw: unknown, ctx: RequestCtx = {}): 
   const baseUrl = appBaseUrlFromEnv();
   if (!baseUrl) return { mail: null };
 
-  const user = await dbInternal.user.findUnique({ where: { email: input.email }, select: { id: true, email: true } });
-  if (!user) return { mail: null };
+  const user = await dbInternal.user.findUnique({ where: { email: input.email }, select: { id: true, email: true, blockedAt: true, accessExpiresAt: true } });
+  if (!user || accessEnded(user, now)) return { mail: null };
 
   const token = randomBytes(32).toString("base64url");
   // Zaehlen und Anlegen atomar: die erste Anweisung ist ein Schreibzugriff auf die User-Zeile.
@@ -167,9 +168,9 @@ export async function inspectResetToken(token: string, now: Date = new Date()): 
   if (!TOKEN_FORMAT.test(token)) return { valid: false };
   const row = await dbInternal.passwordResetToken.findFirst({
     where: { tokenHash: hashResetToken(token), usedAt: null, expiresAt: { gt: now } },
-    select: { createdAt: true, user: { select: { totpEnabledAt: true, passwordChangedAt: true } } },
+    select: { createdAt: true, user: { select: { totpEnabledAt: true, passwordChangedAt: true, blockedAt: true, accessExpiresAt: true } } },
   });
-  if (!row || issuedBeforePasswordChange(row.createdAt, row.user.passwordChangedAt)) return { valid: false };
+  if (!row || accessEnded(row.user, now) || issuedBeforePasswordChange(row.createdAt, row.user.passwordChangedAt)) return { valid: false };
   return { valid: true, requiresSecondFactor: row.user.totpEnabledAt !== null };
 }
 
@@ -192,10 +193,10 @@ export async function confirmPasswordReset(
     select: {
       id: true,
       createdAt: true,
-      user: { select: { ...codeUserSelect, failedLoginCount: true, lockedUntil: true, passwordChangedAt: true } },
+      user: { select: { ...codeUserSelect, failedLoginCount: true, lockedUntil: true, passwordChangedAt: true, blockedAt: true, accessExpiresAt: true } },
     },
   });
-  if (!row || issuedBeforePasswordChange(row.createdAt, row.user.passwordChangedAt)) return { status: "invalid_token" };
+  if (!row || accessEnded(row.user, now) || issuedBeforePasswordChange(row.createdAt, row.user.passwordChangedAt)) return { status: "invalid_token" };
   const user = row.user;
 
   if (user.totpEnabledAt !== null) {

@@ -1,3 +1,4 @@
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { CsvLink } from "@/components/ui/CsvLink";
@@ -365,12 +366,14 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
         actions={
           <>
             <CsvLink href={"/api/exports/rechnungen.csv" + (liste ? "?" + liste : "")} what="Rechnungen" />
-            <Link href="/einnahmen" className={buttonClass("secondary")}>
-              Rechnung hochladen
-            </Link>
-            <Link href="/rechnungen/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
-              Neue Rechnung
-            </Link>
+            <IfAllowed href="/rechnungen/neu">
+              <Link href="/einnahmen" className={buttonClass("secondary")}>
+                Rechnung hochladen
+              </Link>
+              <Link href="/rechnungen/neu" className={buttonClass("primary")}>
+                Neue Rechnung
+              </Link>
+            </IfAllowed>
           </>
         }
       />

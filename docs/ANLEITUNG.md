@@ -25,7 +25,18 @@ Deine Daten liegen in `prisma/dev.db` — eine einzige Datei, die nur dir gehör
 
 ### Anmeldung & Konto
 
-Beim allerersten Start führt dich `/setup` zur Einrichtung von E-Mail und Passwort für das (einzige) Admin-Konto — danach läuft jede weitere Anmeldung über `/login`. Nach **5 falschen Passworteingaben in Folge** wird das Konto **15 Minuten** gesperrt (die Anmeldeseite zeigt dieselbe allgemeine Fehlermeldung wie bei falschen Zugangsdaten, ohne Wartezeit); auch das richtige Passwort wird währenddessen abgelehnt. Unter **„Einstellungen → Konto"** änderst du dein Passwort (aktuelles Passwort + neues Passwort, mindestens 10 Zeichen) — das beendet **sofort alle anderen angemeldeten Sitzungen** (andere Browser/Geräte müssen sich neu anmelden), nur der Browser, in dem du gerade änderst, bleibt angemeldet. Zur Zwei-Faktor-Anmeldung und zum Passwort-Reset per E-Mail siehe den nächsten Abschnitt. Ohne eingerichteten E-Mail-Versand (SMTP und `APP_BASE_URL`) hilft bei einem verlorenen Passwort weiterhin nur ein direkter Zugriff auf die Datenbank; bei verlorenem zweiten Faktor das Notfallskript (siehe [SECURITY.md](../SECURITY.md) und BETRIEB-VORLAGE).
+Beim allerersten Start führt dich `/setup` zur Einrichtung von E-Mail und Passwort für das erste Konto (Inhaber) — danach läuft jede weitere Anmeldung über `/login`. Nach **5 falschen Passworteingaben in Folge** wird das Konto **15 Minuten** gesperrt (die Anmeldeseite zeigt dieselbe allgemeine Fehlermeldung wie bei falschen Zugangsdaten, ohne Wartezeit); auch das richtige Passwort wird währenddessen abgelehnt. Unter **„Einstellungen → Konto"** änderst du dein Passwort (aktuelles Passwort + neues Passwort, mindestens 10 Zeichen) — das beendet **sofort alle anderen angemeldeten Sitzungen** (andere Browser/Geräte müssen sich neu anmelden), nur der Browser, in dem du gerade änderst, bleibt angemeldet. Zur Zwei-Faktor-Anmeldung und zum Passwort-Reset per E-Mail siehe den nächsten Abschnitt. Ohne eingerichteten E-Mail-Versand (SMTP und `APP_BASE_URL`) hilft bei einem verlorenen Passwort weiterhin nur ein direkter Zugriff auf die Datenbank; bei verlorenem zweiten Faktor das Notfallskript (siehe [SECURITY.md](../SECURITY.md) und BETRIEB-VORLAGE).
+
+### Benutzer einladen
+
+Unter „Einstellungen → Benutzer“ lädst du als Inhaber weitere Personen ein.
+
+- **Rollen:** *Inhaber* darf alles. *Mitarbeit* erledigt die tägliche Arbeit (Rechnungen, Belege, Kunden, Zahlungen), sieht aber keine Zugangsdaten, API-Schlüssel und Benutzer. *Steuerbüro* sieht alles Nötige und lädt es herunter, ändert aber nichts.
+- **Einladung:** Du bekommst einen Link zum Kopieren, auf Wunsch schickt ihn die App per E-Mail. Er gilt 7 Tage und nur einmal. Die Person wählt ihr Passwort selbst.
+- **Enddatum:** Mitarbeit und Steuerbüro kannst du befristen. Nach dem letzten Tag endet der Zugang von selbst.
+- **2FA verlangen:** Die Person muss den zweiten Faktor einrichten, bevor sie etwas anderes sieht.
+- **Sperren, Rolle ändern, entfernen** wirkt sofort und beendet die Anmeldung auf allen Geräten. Der letzte aktive Inhaber bleibt immer erhalten.
+- Bestehende Konten sind nach dem Update Inhaber.
 
 ### Zwei-Faktor-Anmeldung (2FA) und Passwort vergessen
 
@@ -523,7 +534,7 @@ Im Beleg-Editor wählst du unter „Steuerschema" eine von **acht** Optionen —
 ## 5. Datensicherung & Betrieb
 
 - **Backup**: Die SQLite-Datei `prisma/dev.db` (bzw. die PostgreSQL-Datenbank) regelmäßig sichern. Aufbewahrungsfrist beachten (siehe COMPLIANCE.md).
-- **Mehrbenutzer/Internet**: Die App hat eine eingebaute Anmeldung (ein Admin-Konto, siehe „Anmeldung & Konto" oben) — aber **keine Mehrbenutzer-/Rollentrennung**. Betreibe sie in Produktion **immer** hinter HTTPS mit gesetztem `AUTH_SECRET`. Siehe [SECURITY.md](../SECURITY.md).
+- **Mehrbenutzer/Internet**: Die App hat eine eingebaute Anmeldung mit drei festen Rollen (siehe „Benutzer einladen" oben). Betreibe sie in Produktion **immer** hinter HTTPS mit gesetztem `AUTH_SECRET`. Siehe [SECURITY.md](../SECURITY.md).
 - **PostgreSQL/Docker**: `docker compose up -d` mit dem fertigen Image `ghcr.io/c-sakel/open-invoice-germany` (siehe README, Abschnitt „Mit Docker“).
 - **API-Dokumentation im Container**: `/api/docs` (Swagger UI) und `GET /api/v1/openapi.json` lesen die committete Datei `openapi/openapi.json` zur Laufzeit relativ zu `process.cwd()`. Im Docker-Image legt das Next.js-Tracing sie im Standalone-Output ab; der Build bricht ab, wenn sie (oder eine andere zur Laufzeit gelesene Datei) dort fehlt.
 

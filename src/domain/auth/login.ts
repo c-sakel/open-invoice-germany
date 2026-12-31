@@ -38,6 +38,7 @@
  *     kein weiterer Log-Eintrag mehr je Versuch.
  */
 import { dbInternal } from "@/lib/db";
+import { accessEnded } from "@/lib/auth/access-ended";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { rateLimit } from "@/lib/rate-limit";
 import { loginSchema, changePasswordSchema } from "@/schemas/auth";
@@ -59,7 +60,7 @@ import {
 // echten Eingaben uebereinstimmen.
 const DUMMY_PASSWORD_HASH = hashPassword("dummy-passwort-nur-fuer-konstante-vergleichszeit");
 
-export type LoginResult = { status: "ok"; userId: string } | { status: "second_factor"; userId: string } | { status: "invalid" } | { status: "locked"; retryAfterMs: number };
+export type LoginResult = { status: "ok"; userId: string } | { status: "second_factor"; userId: string } | { status: "invalid" } | { status: "locked"; retryAfterMs: number } | { status: "access_ended" };
 
 /**
  * Prueft E-Mail/Passwort und wendet IP- sowie Konto-Bremse an. Wirft `RateLimitError`
@@ -77,7 +78,7 @@ export async function attemptLogin(rawInput: unknown, ctx: { ip?: string; now?: 
 
   const user = await dbInternal.user.findUnique({
     where: { email: input.email },
-    select: { id: true, passwordHash: true, failedLoginCount: true, lockedUntil: true, totpEnabledAt: true },
+    select: { id: true, passwordHash: true, failedLoginCount: true, lockedUntil: true, totpEnabledAt: true, blockedAt: true, accessExpiresAt: true },
   });
   const passwordOk = verifyPassword(input.password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
 
@@ -102,6 +103,9 @@ export async function attemptLogin(rawInput: unknown, ctx: { ip?: string; now?: 
     await registerFailedAttempt(user, { ip: ctx.ip, now }, "falsches Passwort");
     return { status: "invalid" };
   }
+
+  // Erst nach dem richtigen Passwort: wer es nicht kennt, erfaehrt nicht, dass das Konto gesperrt oder abgelaufen ist.
+  if (accessEnded(user, now)) return { status: "access_ended" };
 
   if (user.totpEnabledAt !== null) {
     // Zweiter Faktor aktiv: Zaehler und Sperre bleiben UNVERAENDERT und `lastLoginAt` wird
@@ -142,9 +146,7 @@ export async function changePassword(userId: string, rawInput: unknown, ctx: { i
     where: { id: userId },
     select: { id: true, passwordHash: true, failedLoginCount: true, lockedUntil: true },
   });
-  // Es gibt keinen User-Loeschpfad — eine gueltige Sitzung ohne zugehoerigen User sollte
-  // praktisch nie vorkommen, wird aber sicherheitshalber wie ein falsches Passwort
-  // behandelt (kein Absturz der Route).
+  // Konto zwischen Sitzungspruefung und hier entfernt: wie ein falsches Passwort behandeln.
   if (!user) return { status: "invalid_current_password" };
 
   const { isLocked, retryAfterMs } = lockState(user, now);

@@ -145,6 +145,8 @@ model Organization {
   timeTimers              TimeTimer[]
   userTasks               UserTask[]
   yearEndChecks           YearEndCheck[]
+  users                   User[]
+  userInvitations         UserInvitation[]
 }
 
 /// Kunde / Leistungsempfänger.
@@ -1239,7 +1241,7 @@ model SchedulerLock {
   lockedAt DateTime @default(now())
 }
 
-/// Anmeldekonto (Self-Hosting). MVP: ein Admin-Konto, beim ersten Start angelegt.
+/// Anmeldekonto (Self-Hosting) mit fester Rolle; das erste entsteht bei der Einrichtung.
 /// Phase 14a, Task 8 (R12): Anmeldung haerten — failedLoginCount/lockedUntil tragen die
 /// Kontosperre ueber einen Neustart hinweg (die IP-Bremse in src/lib/rate-limit.ts ist
 /// bewusst nur In-Memory), lastLoginAt/passwordChangedAt bereiten Task 9 vor (Sitzungs-
@@ -1261,6 +1263,36 @@ model User {
   totpLastStep        Int? // zuletzt akzeptierter TOTP-Schritt (Replay-Schutz)
   recoveryCodes       RecoveryCode[]
   passwordResetTokens PasswordResetToken[]
+
+  // Benutzer und Rechte. Der Standard ist die Rolle mit den wenigsten Rechten; das Konto der Einrichtung setzt INHABER.
+  orgId           String? // null = Konto entstand vor dem Unternehmen (Einrichtung), wird beim Anlegen zugeordnet
+  org             Organization? @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  role            String        @default("STEUERBUERO") // INHABER | MITARBEIT | STEUERBUERO
+  blockedAt       DateTime? // gesperrt: keine Anmeldung, keine Sitzung
+  accessExpiresAt DateTime? // Zugang endet zu diesem Zeitpunkt (nie bei INHABER)
+  totpRequired    Boolean       @default(false) // ohne 2FA nur die Seite Konto
+  sessionVersion  Int           @default(0) // hochgezaehlt = alle Sitzungen enden
+
+  @@index([orgId, role])
+}
+
+/// Einladung eines Benutzers (nur SHA-256 des Tokens gespeichert, einmalig, befristet).
+model UserInvitation {
+  id              String       @id @default(cuid())
+  orgId           String
+  org             Organization @relation(fields: [orgId], references: [id])
+  email           String
+  role            String // INHABER | MITARBEIT | STEUERBUERO
+  totpRequired    Boolean      @default(false)
+  accessExpiresAt DateTime?
+  tokenHash       String       @unique
+  expiresAt       DateTime
+  usedAt          DateTime? // angenommen
+  revokedAt       DateTime? // zurueckgezogen oder durch neuen Link ersetzt
+  createdBy       String
+  createdAt       DateTime     @default(now())
+
+  @@index([orgId, createdAt])
 }
 
 /// Einmalige Wiederherstellungscodes fuer den zweiten Faktor (nur HMAC gespeichert).
