@@ -23,7 +23,6 @@ import { z } from "zod";
 import { dbInternal } from "@/lib/db";
 import { lockOrganization } from "@/lib/db-lock";
 import { berlinYear } from "@/lib/berlin-time";
-import { getDatevSettings } from "@/domain/export/datev/settings";
 import { POSTING_BATCH } from "./constants";
 import { AccountingError } from "./errors";
 import { runPostingTasks } from "./posting/runner";
@@ -65,7 +64,6 @@ async function missingPreconditions(orgId: string, now: Date): Promise<{ missing
   const missing: string[] = [];
   if (!settings?.setupCompletedAt) missing.push("NOT_SET_UP");
   if (!settings?.enabled) missing.push("NOT_ENABLED");
-  if (settings?.setupCompletedAt && !(await getDatevSettings(orgId)).confirmed) missing.push("MAPPING_UNCONFIRMED");
   const start = settings?.bookkeepingStart ?? null;
   if (start === null) {
     if (settings?.setupCompletedAt) missing.push("START_MISSING");
@@ -107,7 +105,7 @@ async function enqueueMissing(orgId: string, origin: Origin, ids: readonly strin
 
 /**
  * Bestandsaufbau einer Firma (siehe Dateikopf). Wirft `AccountingError("BACKFILL_PRECONDITION")` mit `details` =
- * fehlende Punkte (`NOT_SET_UP`, `NOT_ENABLED`, `MAPPING_UNCONFIRMED`, `START_MISSING`, `FISCAL_YEAR_MISSING:<Jahr>`).
+ * fehlende Punkte (`NOT_SET_UP`, `NOT_ENABLED`, `START_MISSING`, `FISCAL_YEAR_MISSING:<Jahr>`).
  */
 export async function runAccountingBackfill(orgId: string, rawOpts: AccountingBackfillOptions = {}): Promise<AccountingBackfillResult> {
   const parsed = optionsSchema.safeParse(rawOpts);

@@ -598,7 +598,6 @@ function digestOf(draft: JournalEntryDraft): string {
 async function planIstCreditWithinTx(tx: Tx, orgId: string, task: TaskRow): Promise<{ kind: "BOOK"; draft: JournalEntryDraft } | { kind: "BLOCKED"; reasonCode: string; reasonText: string }> {
   if (task.status !== "BLOCKED" || task.reasonCode !== "IST_CREDIT_AFTER_PAYMENT" || task.origin !== "INVOICE") throw new AccountingError("TASK_STATE");
   const env = await loadPostingEnvironment(tx, orgId);
-  if (!env.confirmed) throw new AccountingError("MAPPING_UNCONFIRMED");
   const [doc] = await loadDocInputs(tx, orgId, [task.originId]);
   if (!doc || doc.type !== "CREDIT_NOTE") throw new AccountingError("TASK_STATE");
   const row = await tx.invoice.findFirst({ where: { id: task.originId, orgId }, select: { correctsInvoiceId: true } });

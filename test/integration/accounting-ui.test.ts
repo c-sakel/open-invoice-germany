@@ -9,7 +9,6 @@ import { dbInternal } from "@/lib/db";
 import { berlinYear } from "@/lib/berlin-time";
 import { listJournalEntries } from "@/domain/accounting/journal/read";
 import { AccountingError } from "@/domain/accounting/errors";
-import { confirmDatevMapping, saveDatevSettings } from "@/domain/export/datev/settings";
 import {
   backfillCore,
   completeSetupCore,
@@ -81,7 +80,7 @@ describe("Einrichtung über den Kern der Actions", () => {
     }
     expect(await dbInternal.ledgerAccount.count({ where: { orgId: org.id } })).toBeGreaterThan(before);
     const view = await loadAccountingViewCore(org.id);
-    expect(view).toMatchObject({ setUp: true, enabled: false, chart: "SKR03", canEnableReason: expect.any(String) });
+    expect(view).toMatchObject({ setUp: true, enabled: false, chart: "SKR03", canEnable: true, canEnableReason: null });
   });
 
   it("ungültige Eingabe: deutscher Zod-Text, keine Schreibwirkung", async () => {
@@ -102,12 +101,9 @@ describe("Einschalten", () => {
     expect((await dbInternal.accountingSettings.findUnique({ where: { orgId: o.orgId }, select: { enabled: true } }))?.enabled).toBe(false);
   });
 
-  it("mit Freigabe und bestätigter Zuordnung ein, danach wieder aus; ungültiger Schalter abgewiesen", async () => {
+  it("nach der Einrichtung ohne DATEV-Bestätigung ein, danach wieder aus; ungültiger Schalter abgewiesen", async () => {
     const o = await setupAccountingOrg({ year: YEAR, name: "Oberfläche Schalter 2 GmbH" });
     const env = { ACCOUNTING_ENABLE: "1" };
-    expect(await setEnabledCore(o.orgId, "tester", { on: true }, { env })).toMatchObject({ ok: false });
-    await saveDatevSettings(o.orgId, { consultantNumber: 1001, clientNumber: 1 }, "test");
-    await confirmDatevMapping(o.orgId, "Zuordnung geprüft", "test");
     const on = await setEnabledCore(o.orgId, "tester", { on: true }, { env });
     expect(on.ok && on.data.enabled).toBe(true);
     const off = await setEnabledCore(o.orgId, "tester", { on: false }, { env });

@@ -297,7 +297,7 @@ describe("Ist-Versteuerung", () => {
 });
 
 describe("Blockiert und Wiederholung", () => {
-  it("fehlendes Erlöskonto: Rechnung BLOCKED, Zahlung DEPENDENCY; nach Zuordnung + Bestätigung beide POSTED", async () => {
+  it("fehlendes Erlöskonto: Rechnung BLOCKED, Zahlung DEPENDENCY; nach Zuordnung (ohne Bestätigung) beide POSTED", async () => {
     const o = await mkPostingOrg({ year: 2428, name: "Lauf Zuordnung GmbH" });
     await changeMapping(o.orgId, "REVENUE", "REGULAR|S|19", null, true);
     const inv = await mkPostingInvoice(o, ISSUE);
@@ -316,12 +316,17 @@ describe("Blockiert und Wiederholung", () => {
     expect(await taskFor(o.orgId, "PAYMENT", p.recorded.id)).toMatchObject({ status: "BLOCKED", attempts: 1 });
 
     await changeMapping(o.orgId, "REVENUE", "REGULAR|S|19", 8400, false);
-    expect((await run(o.orgId)).posted).toBe(0);
-    expect(await taskFor(o.orgId, "INVOICE", inv.id)).toMatchObject({ status: "BLOCKED", reasonCode: "MAPPING_UNCONFIRMED" });
-
-    await changeMapping(o.orgId, "REVENUE", "REGULAR|S|19", 8400, true);
     expect(await run(o.orgId)).toMatchObject({ posted: 2, blocked: 0, remaining: 0 });
     expect(await taskFor(o.orgId, "PAYMENT", p.recorded.id)).toMatchObject({ status: "POSTED", reasonCode: null, reasonText: null });
+  });
+
+  it("Altbestand: eine wegen fehlender Bestätigung blockierte Aufgabe bucht der nächste Lauf von selbst", async () => {
+    const o = await mkPostingOrg({ year: 2428, name: "Lauf Altbestand GmbH" });
+    const inv = await mkPostingInvoice(o, ISSUE);
+    const t = await taskFor(o.orgId, "INVOICE", inv.id);
+    await dbInternal.postingTask.update({ where: { id: t!.id }, data: { status: "BLOCKED", reasonCode: "MAPPING_UNCONFIRMED", reasonText: "Kontenzuordnung nicht bestätigt", attempts: 1 }, select: { id: true } });
+    expect(await run(o.orgId)).toMatchObject({ posted: 1, blocked: 0 });
+    expect(await taskFor(o.orgId, "INVOICE", inv.id)).toMatchObject({ status: "POSTED", reasonCode: null });
   });
 
   it("Konto fehlt im Kontenplan: UNKNOWN_ACCOUNT, fester Grundtext", async () => {

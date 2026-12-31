@@ -3,7 +3,7 @@
  * Rechnungen vor Zahlungen, dann nach Anlage (`createdAt`, `id`); offene (PENDING) und blockierte (BLOCKED, Wiederholung).
  *
  * Je Aufgabe eine eigene Transaktion in `withChangeLogRetry`: Org-Sperre (immer zuerst) -> Aufgabe neu lesen
- * (POSTED/SKIPPED = fertig) -> vorhandene aktive Buchung derselben Herkunft (= fertig, nie doppelt) -> Zuordnung bestaetigt ->
+ * (POSTED/SKIPPED = fertig) -> vorhandene aktive Buchung derselben Herkunft (= fertig, nie doppelt) ->
  * Eingaben -> Plan (Kern) -> Regeln -> Journal-Dienst (+ Umbuchung bei Ist) -> Aufgabe POSTED -> Markierung des Altexports
  * (`legacy-export.ts`) -> wartende Aufgaben dieser Herkunft wieder PENDING (`release.ts`).
  * Blockiert/uebergangen: Status und fester Grundtext in derselben Transaktion (nach einem Fehler in einer eigenen kurzen),
@@ -59,7 +59,6 @@ export type PostingTaskOutcome =
 
 /** Feste Grundtexte (sichtbar in REST/MCP): keine Fehlermeldungen, keine Belegdaten. */
 const INTERNAL_TEXT = POSTING_REASON_TEXT.INTERNAL;
-const MAPPING_UNCONFIRMED_TEXT = POSTING_REASON_TEXT.MAPPING_UNCONFIRMED;
 const REASON_TEXT_MAX = 200;
 
 /** Erste Zeile, Leerraum zusammengefasst, hoechstens 200 Zeichen. */
@@ -168,7 +167,6 @@ async function postWithinTx(tx: Tx, orgId: string, taskId: string, now: Date, ac
   }
 
   const env = await loadPostingEnvironment(tx, orgId);
-  if (!env.confirmed) return notPosted(blockedOutcome("MAPPING_UNCONFIRMED", MAPPING_UNCONFIRMED_TEXT));
   const planned = task.origin === "INVOICE" ? await planInvoiceTask(tx, orgId, task.originId, env) : await planPaymentTask(tx, orgId, task.originId, env);
   const plan = withBookingDateOverride(planned, task.bookingDateOverride);
   if (isSkipped(plan)) return notPosted(skippedOutcome(plan.reasonCode));
@@ -267,14 +265,14 @@ async function pendingIds(orgId: string, origin: "INVOICE" | "PAYMENT", take: nu
 
 /**
  * Blockierte Aufgaben, die einen neuen Versuch lohnen: INTERNAL immer (rotierend nach letztem Versuch), DEPENDENCY nach
- * Fortschritt im Journal, alle uebrigen Gruende nur nach einer Aenderung der Konfiguration seit dem letzten Versuch.
+ * Fortschritt im Journal, MAPPING_UNCONFIRMED immer (Altbestand: diese Sperre gibt es nicht mehr), alle uebrigen Gruende nur nach einer Aenderung der Konfiguration seit dem letzten Versuch.
  * Zusaetzlich nur ohne laufende Wartezeit (`retryAfter` leer oder erreicht). Ausgewaehlt nach letztem Versuch (aelteste zuerst),
  * verarbeitet in Anlagereihenfolge; je Lauf hoechstens ein Versuch.
  */
 async function blockedIds(orgId: string, origin: "INVOICE" | "PAYMENT", take: number, runStartedAt: Date, clock: Date): Promise<TaskRow[]> {
   if (take <= 0) return [];
   const [config, progress] = await Promise.all([configChangedAt(orgId), progressAt(orgId)]);
-  const retry: Prisma.PostingTaskWhereInput[] = [{ reasonCode: "INTERNAL" }, { reasonCode: null }];
+  const retry: Prisma.PostingTaskWhereInput[] = [{ reasonCode: "INTERNAL" }, { reasonCode: "MAPPING_UNCONFIRMED" }, { reasonCode: null }];
   if (progress) retry.push({ reasonCode: "DEPENDENCY", updatedAt: { lt: progress } });
   if (config) retry.push({ reasonCode: { notIn: ["INTERNAL", "DEPENDENCY"] }, updatedAt: { lt: config } });
   const rows = await dbInternal.postingTask.findMany({

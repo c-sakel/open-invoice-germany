@@ -3,6 +3,7 @@
 export const POSTING_REASON = {
   BLOCKED: [
     "MISSING_MAPPING",
+    // Nur Altbestand: wird nicht mehr vergeben, der naechste Lauf bucht solche Aufgaben.
     "MAPPING_UNCONFIRMED",
     "UNKNOWN_ACCOUNT",
     "MISSING_TAX_ACCOUNT",

@@ -6,7 +6,7 @@ import { dbInternal } from "@/lib/db";
 import { berlinMidnight } from "@/lib/berlin-time";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { applyDatevTemplate } from "@/domain/export/datev/mapping";
-import { saveDatevSettings } from "@/domain/export/datev/settings";
+import { getDatevSettings, saveDatevSettings } from "@/domain/export/datev/settings";
 import { DatevError } from "@/domain/export/datev/errors";
 import { AccountingError } from "@/domain/accounting/errors";
 import { chartRows } from "@/domain/accounting/chart";
@@ -340,7 +340,7 @@ describe("Ein- und Ausschalten", () => {
     expect(status.canEnableReason).toBe("NOT_SET_UP");
   });
 
-  it("ACCOUNTING_ENABLE=0 sperrt (ENABLE_LOCKED); ohne Sperre, aber mit unbestaetigter Zuordnung MAPPING_UNCONFIRMED", async () => {
+  it("ACCOUNTING_ENABLE=0 sperrt (ENABLE_LOCKED); ohne Sperre geht es direkt nach der Einrichtung, ohne DATEV-Bestaetigung", async () => {
     const org = await setupAccountingOrg({ year: YEAR, name: "Enable Kette" });
     let message = "";
     try {
@@ -351,10 +351,11 @@ describe("Ein- und Ausschalten", () => {
     expect(message).toBe("Der Betreiber hat das Einschalten der Buchhaltung gesperrt");
     expect((await getAccountingStatus(org.orgId, { env: { ACCOUNTING_ENABLE: "0" } })).canEnableReason).toBe("ENABLE_LOCKED");
 
-    expect(await code(setAccountingEnabled(org.orgId, true, "tester", { env: {} }))).toBe("MAPPING_UNCONFIRMED");
-    expect(await code(setAccountingEnabled(org.orgId, true, "tester", { env: ENV_ON }))).toBe("MAPPING_UNCONFIRMED");
-    expect((await getAccountingStatus(org.orgId, { env: ENV_ON })).canEnableReason).toBe("MAPPING_UNCONFIRMED");
     expect((await dbInternal.accountingSettings.findUniqueOrThrow({ where: { orgId: org.orgId }, select: { enabled: true } })).enabled).toBe(false);
+
+    expect((await getDatevSettings(org.orgId)).confirmed).toBe(false);
+    expect(await getAccountingStatus(org.orgId, { env: {} })).toMatchObject({ canEnable: true, canEnableReason: null });
+    expect((await setAccountingEnabled(org.orgId, true, "tester", { env: {} })).enabled).toBe(true);
   });
 
   it("mit Variable und bestaetigter Zuordnung eingeschaltet, Ausschalten jederzeit, ChangeLog ENABLE/DISABLE", async () => {
@@ -383,10 +384,11 @@ describe("Ein- und Ausschalten", () => {
     expect((await setAccountingEnabled(org.orgId, true, "tester", { env: ENV_ON })).enabled).toBe(true);
   });
 
-  it("Aenderung am DATEV-Rahmen nach der Bestaetigung macht die Zuordnung wieder unbestaetigt", async () => {
+  it("Aenderung an den DATEV-Einstellungen nach der Bestaetigung haelt das Wiedereinschalten nicht auf", async () => {
     const org = await setupAccountingOrg({ year: YEAR, enabled: true, name: "Enable stale" });
     await setAccountingEnabled(org.orgId, false, "tester", { env: {} });
     await saveDatevSettings(org.orgId, { cashAccount: 1010 }, "tester");
-    expect(await code(setAccountingEnabled(org.orgId, true, "tester", { env: ENV_ON }))).toBe("MAPPING_UNCONFIRMED");
+    expect((await getDatevSettings(org.orgId)).confirmed).toBe(false);
+    expect((await setAccountingEnabled(org.orgId, true, "tester", { env: ENV_ON })).enabled).toBe(true);
   });
 });

@@ -1,7 +1,7 @@
 /**
  * Einstellungen und Status der Buchhaltung je Firma; Ein-/Ausschalten.
  *
- * Einschalten nur nach der Einrichtung und mit bestaetigter DATEV-Kontenzuordnung; der Betreiber kann es mit
+ * Einschalten nur nach der Einrichtung (ohne Bestaetigung der DATEV-Kontenzuordnung); der Betreiber kann es mit
  * `ACCOUNTING_ENABLE=0` sperren. Ausschalten jederzeit; das Journal bleibt unveraendert. In der Aus-Phase entstehen
  * keine Buchungsaufgaben; beim Wiedereinschalten werden sie fuer alle Vorgaenge seit dem letzten Ausschalten nachgeholt.
  */
@@ -10,7 +10,6 @@ import { dbInternal } from "@/lib/db";
 import { lockOrganization } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { appendChangeLog } from "@/domain/audit";
-import { getDatevSettings } from "@/domain/export/datev/settings";
 import { zmPeriodSchema, type ZmPeriod } from "@/schemas/accounting-report";
 import type { AccountingChart, AccountingTaxation, CreditorMode, FiscalCompleteness, PostingTaskStatus, VatPeriod } from "@/schemas/accounting";
 import { ACCOUNTING_ENABLE_ENV } from "./constants";
@@ -47,7 +46,7 @@ export interface AccountingStatus {
   tasks: Record<PostingTaskStatus, number>;
   canEnable: boolean;
   /** Grund, warum Einschalten nicht moeglich ist (null = moeglich). */
-  canEnableReason: Extract<AccountingErrorCode, "NOT_SET_UP" | "ENABLE_LOCKED" | "MAPPING_UNCONFIRMED"> | null;
+  canEnableReason: Extract<AccountingErrorCode, "NOT_SET_UP" | "ENABLE_LOCKED"> | null;
 }
 
 export interface EnvOptions {
@@ -137,7 +136,6 @@ export async function getAccountingStatus(orgId: string, options: EnvOptions = {
   let canEnableReason: AccountingStatus["canEnableReason"] = null;
   if (!settings.setupCompletedAt) canEnableReason = "NOT_SET_UP";
   else if (!enableAllowedByEnv(env)) canEnableReason = "ENABLE_LOCKED";
-  else if (!(await getDatevSettings(orgId)).confirmed) canEnableReason = "MAPPING_UNCONFIRMED";
   return { settings, years, missingAccounts, tasks, canEnable: canEnableReason === null, canEnableReason };
 }
 
@@ -188,7 +186,7 @@ async function enqueueMissedWhileDisabledWithinTx(tx: Prisma.TransactionClient, 
 
 /**
  * Schaltet die Buchhaltung ein oder aus. Einschalten: nur nach der Einrichtung (NOT_SET_UP), mit freigegebener
- * Umgebung (ENABLE_LOCKED), mit bestaetigter Kontenzuordnung (MAPPING_UNCONFIRMED). Ausschalten jederzeit.
+ * Umgebung (ENABLE_LOCKED). Die Bestaetigung der DATEV-Kontenzuordnung braucht nur der DATEV-Export. Ausschalten jederzeit.
  * Wiedereinschalten holt die Aufgaben der Aus-Phase in derselben Transaktion nach (`enqueueMissedWhileDisabledWithinTx`).
  */
 export async function setAccountingEnabled(orgId: string, on: boolean, actor: string, options: EnvOptions = {}): Promise<AccountingSettingsView> {
@@ -203,7 +201,6 @@ export async function setAccountingEnabled(orgId: string, on: boolean, actor: st
       if (on) {
         if (!row || !row.setupCompletedAt) throw new AccountingError("NOT_SET_UP");
         if (!enableAllowedByEnv(env)) throw new AccountingError("ENABLE_LOCKED");
-        if (!(await getDatevSettings(orgId, tx)).confirmed) throw new AccountingError("MAPPING_UNCONFIRMED");
         if (row.enabled) return;
         await tx.accountingSettings.update({ where: { orgId }, data: { enabled: true, enabledAt: now, enabledBy: who }, select: { id: true } });
         const caughtUp = await enqueueMissedWhileDisabledWithinTx(tx, orgId, who);

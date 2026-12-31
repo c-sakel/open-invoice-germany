@@ -56,11 +56,6 @@ describe("A4: Fakturierung läuft unverändert", () => {
     const before = await billingSnapshot(o.orgId);
     await runPostingTasks({ orgId: o.orgId, now: PAID });
     expect(await billingSnapshot(o.orgId)).toBe(before);
-    expect(await taskFor(o.orgId, "INVOICE", c.invoiceId)).toMatchObject({ status: "BLOCKED", reasonCode: "MAPPING_UNCONFIRMED" });
-
-    await changeMapping(o.orgId, "REVENUE", "REGULAR|S|19", null, true);
-    await runPostingTasks({ orgId: o.orgId, now: PAID });
-    expect(await billingSnapshot(o.orgId)).toBe(before);
     expect(await taskFor(o.orgId, "INVOICE", c.invoiceId)).toMatchObject({ status: "BLOCKED", reasonCode: "MISSING_MAPPING" });
     await changeMapping(o.orgId, "REVENUE", "REGULAR|S|19", 8400, true);
   });

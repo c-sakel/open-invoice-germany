@@ -45,11 +45,11 @@ export interface ClarifyGuide {
 
 const GUIDE: Readonly<Record<PostingBlockedReason, { hint: string; actions: readonly ClarifyAction[] }>> = {
   MISSING_MAPPING: {
-    hint: "Fehlende Zuordnung in den DATEV-Einstellungen ergänzen und bestätigen, fehlende Konten nachtragen, dann erneut versuchen.",
+    hint: "Fehlende Zuordnung in den DATEV-Einstellungen ergänzen, fehlende Konten nachtragen, dann erneut versuchen.",
     actions: ["ADD_ACCOUNT", "RETRY"],
   },
   MAPPING_UNCONFIRMED: {
-    hint: "Kontenzuordnung in den DATEV-Einstellungen prüfen und bestätigen, dann erneut versuchen.",
+    hint: "Der nächste Lauf bucht diesen Vorgang von selbst. „Erneut versuchen“ geht auch sofort.",
     actions: ["RETRY"],
   },
   UNKNOWN_ACCOUNT: {

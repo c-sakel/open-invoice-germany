@@ -49,8 +49,6 @@ type Tx = Prisma.TransactionClient;
 
 /** Kontenquellen einer Firma fuer einen Lauf (je Aufgabe neu gelesen, damit Korrekturen sofort wirken). */
 export interface PostingEnvironment {
-  /** DATEV-Kontenzuordnung bestaetigt (Server-Hash `datevConfigHash` = bestaetigter Hash). */
-  confirmed: boolean;
   bookkeepingStart: Date | null;
   accounts: SystemAccounts;
   context: PostingContext;
@@ -95,7 +93,6 @@ export async function loadPostingEnvironment(tx: Tx, orgId: string): Promise<Pos
     else bankByIban.set(r.iban, r.number);
   }
   return {
-    confirmed: datev.confirmed,
     bookkeepingStart: settings?.bookkeepingStart ?? null,
     accounts,
     context: {
