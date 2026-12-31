@@ -266,7 +266,8 @@ describe.skipIf(real === null)("Rundlauf mit dem echten Validator", () => {
     const { row } = await check(Buffer.from(big, "utf8"), "gross.xml");
     expect(row.reason).toBeNull();
     expect(row.durationMs).toBeLessThan(60_000);
-  });
+    // Die Grenze der Anwendung sind 60 s; die 20 s des Testlaufs reichten auf langsamen CI-Rechnern (sonst rund 18 s) nicht immer.
+  }, 90_000);
 });
 
 describe("manuelle Pruefung wartet nicht hinter einer langen Schlange", () => {
