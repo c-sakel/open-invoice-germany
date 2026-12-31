@@ -203,7 +203,7 @@ function scoreSide(img: GrayImage, a: Point, b: Point, threshold: number): SideS
   return { support: hits / counted, contrast: diffs[Math.floor(diffs.length / 2)]!, flat: flat / counted };
 }
 
-/** Misst die Seite nach: staerkste Kante quer zur Seite, Ausgleichsgerade ueber die Mehrheit der Punkte. */
+/** Misst die Seite nach: staerkste Kante quer zur Seite, Ausgleichsgerade ueber die Mehrheit der Punkte (`o` negativ = aussen). */
 function refineSide(img: GrayImage, a: Point, b: Point): Line {
   const len = distance(a, b);
   const nx = -(b.y - a.y) / len;
@@ -258,6 +258,10 @@ function refineSide(img: GrayImage, a: Point, b: Point): Line {
     if (next.length < 8) break;
     used = next;
   }
+  // Gewoelbtes Papier: Die Gerade rueckt so weit nach aussen, dass die Woelbung (und Schrift am Rand) nicht abgeschnitten wird.
+  const outward = pts.map((p) => offset + slope * p.s - p.o).filter((v) => Math.abs(v) <= 3).sort((p, q) => p - q);
+  const bulge = outward.length > 0 ? outward[Math.floor(outward.length * 0.9)]! : 0;
+  if (bulge > 0.6) offset -= bulge;
   // Punkte P(s) = a + s*t + (offset + slope*s)*n; neue Normale steht senkrecht auf t + slope*n.
   const norm = Math.hypot(1, slope);
   const tx = (b.x - a.x) / len;

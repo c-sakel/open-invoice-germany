@@ -20,6 +20,8 @@ export interface ScenePaper {
   /** Zeilen Schrift, Tabelle mit Rahmen. */
   text?: boolean;
   frame?: boolean;
+  /** Woelbung: seitlicher Versatz in der Mitte, Anteil der Breite. */
+  bend?: number;
 }
 
 export interface Scene {
@@ -84,7 +86,8 @@ export function renderScene(s: Scene): GrayImage {
           const py = y + (j + 0.5) / S;
           let value = s.background(px, py);
           if (inv && s.paper) {
-            const { u, v } = inv(px, py);
+            const { u: u0, v } = inv(px, py);
+            const u = u0 - (s.paper.bend ?? 0) * Math.sin(Math.PI * Math.min(1, Math.max(0, v)));
             if (u >= 0 && u <= 1 && v >= 0 && v <= 1) value = ink(u, v, s.paper) ? 45 : (s.paper.paper ?? 235);
           }
           sum += value * (s.light?.(px, py) ?? 1);

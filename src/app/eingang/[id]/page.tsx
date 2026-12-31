@@ -10,7 +10,8 @@ import { IncomingInvoiceView, IncomingNotices } from "@/components/incoming/Inco
 import { IncomingDocument } from "@/components/incoming/IncomingDocument";
 import { IncomingFacts } from "@/components/incoming/IncomingFacts";
 import { IncomingFold } from "@/components/incoming/IncomingFold";
-import { incomingNeighbors, nextOpenIncoming } from "@/components/incoming/incoming-nav";
+import { bookingQueue, incomingNeighbors, nextOpenIncoming, queueNextOpen } from "@/components/incoming/incoming-nav";
+import { IncomingQueueBar } from "@/components/incoming/IncomingQueueBar";
 import { ValidationResult } from "@/components/incoming/ValidationResult";
 import { RevalidateButton } from "@/components/incoming/RevalidateButton";
 import { AutoRefresh } from "@/components/incoming/AutoRefresh";
@@ -30,15 +31,16 @@ import { IncomingNote } from "@/components/incoming/IncomingNote";
 import { IncomingHistory } from "@/components/incoming/IncomingHistory";
 import { girocodeImages } from "@/components/incoming/girocode-image";
 import { rateBasisPoints } from "@/domain/incoming/extract/from-einvoice";
-import { formatIncomingMoney, formatIsoDay, formatLabel, formatReceivedAt, numberRequiredFor, sizeLabel, statusLabel, validationLabel } from "@/components/incoming/incoming-ui";
+import { formatIncomingMoney, formatIsoDay, formatLabel, formatReceivedAt, numberRequiredFor, parseQueuePosition, sizeLabel, statusLabel, validationLabel } from "@/components/incoming/incoming-ui";
 import { channelLabel, mailOriginText } from "@/components/mailbox/mailbox-ui";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { EDITABLE_STATUSES, manualAllowed } from "@/domain/incoming/update";
 
 export const dynamic = "force-dynamic";
 
-export default async function EingangDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EingangDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ reihe?: string | string[] }> }) {
   const { id } = await params;
+  const queuePos = parseQueuePosition((await searchParams)?.reihe);
   const org = await getActiveOrg();
   let detail;
   try {
@@ -69,7 +71,13 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
   const learning = accounting ? await loadLearningCore(org.id, id) : null;
   const isBooked = accounting?.view.booking != null;
   const position = { id: detail.id, receivedAt: new Date(detail.receivedAt ?? 0) };
-  const [neighbors, nextOpen] = await Promise.all([incomingNeighbors(org.id, position), accounting ? nextOpenIncoming(org.id, position) : null]);
+  const [neighbors, anyOpen, queue] = await Promise.all([
+    incomingNeighbors(org.id, position),
+    accounting ? nextOpenIncoming(org.id, position) : null,
+    accounting && queuePos !== null ? bookingQueue(org.id, position, queuePos) : null,
+  ]);
+  // In der Reihe geht es nach dem Buchen dort weiter; am Ende der Reihe bleiben die uebersprungenen Belege erreichbar.
+  const nextOpen = (queue && queueNextOpen(queue)) ?? anyOpen;
   // Gebuchter Beleg: Zuordnung, Belegtyp und Kopfdaten erst nach Storno der Buchung.
   const editable = EDITABLE_STATUSES.includes(detail.status) && !isBooked;
   const images = detail.payment ? await girocodeImages(detail.payment.girocodes) : [];
@@ -103,6 +111,7 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
 
   return (
     <div className="space-y-6">
+      {queue ? <IncomingQueueBar queue={queue} booked={isBooked} /> : null}
       <div className="space-y-2">
         <DetailNav
           backHref="/eingang"

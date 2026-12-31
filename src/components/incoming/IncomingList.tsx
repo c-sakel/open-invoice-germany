@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { serializeIncomingHeader } from "@/api/serializers/incoming";
+import { buttonClass } from "@/components/ui/Button";
 import { listHref } from "@/lib/list-query";
 import { LIST_SEARCH_MAX } from "@/schemas/list-search";
 import {
@@ -13,6 +14,7 @@ import {
   formatLabel,
   formatReceivedAt,
   isOverdue,
+  nextStep,
   statusLabel,
   tabCount,
   validationLabel,
@@ -21,8 +23,8 @@ import {
   type ValidationFilter,
 } from "./incoming-ui";
 
-/** Zeile der Liste: Kopfdaten plus Belegtyp. */
-export type IncomingRowView = ReturnType<typeof serializeIncomingHeader> & { docType?: string };
+/** Zeile der Liste: Kopfdaten plus Belegtyp, Buchungsstand und ob der Beleg in die Buchhaltung gehoert. */
+export type IncomingRowView = ReturnType<typeof serializeIncomingHeader> & { docType?: string; booked?: boolean; accounting?: "ON" | "OFF" };
 
 interface Props {
   rows: IncomingRowView[];
@@ -79,13 +81,13 @@ export function IncomingList({ rows, tab, counts, validationCounts, pruefung, be
   const filtered = q !== "" || contact !== null || pruefung !== null || belegtyp !== null;
   return (
     <div className="space-y-4">
-      <nav aria-label="Bearbeitungsstatus" className="flex flex-wrap gap-2 text-sm">
+      <nav aria-label="Bearbeitungsstatus" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 text-sm sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0">
         {INCOMING_TABS.map((t) => (
           <Link
             key={t}
             href={href({ ...filters, tab: t })}
             aria-current={t === tab ? "page" : undefined}
-            className={`rounded-md border px-3 py-1 ${t === tab ? "border-pen bg-pen/10 font-medium text-ink" : "border-rule text-ink-soft hover:bg-paper"}`}
+            className={`inline-flex min-h-10 shrink-0 items-center rounded-md border px-3 py-1 sm:min-h-0 ${t === tab ? "border-pen bg-pen/10 font-medium text-ink" : "border-rule text-ink-soft hover:bg-paper"}`}
           >
             {TAB_LABELS[t]} ({tabCount(t, counts)})
           </Link>
@@ -103,31 +105,38 @@ export function IncomingList({ rows, tab, counts, validationCounts, pruefung, be
           maxLength={LIST_SEARCH_MAX}
           aria-label="Suche"
           placeholder="Suche nach Lieferant, Nummer, Dateiname…"
-          className="w-full max-w-sm rounded-md border border-rule-strong px-3 py-2 text-sm focus:border-pen sm:w-80"
+          className="min-w-0 flex-1 rounded-md border border-rule-strong px-3 py-2 text-sm focus:border-pen sm:w-80 sm:max-w-sm sm:flex-none"
         />
-        <label className="flex items-center gap-2">
-          <span className="text-ink-soft">Prüfung</span>
-          <select name="pruefung" defaultValue={pruefung ?? ""} className="rounded-md border border-rule-strong bg-sheet px-2 py-1.5 text-sm">
-            <option value="">Alle</option>
-            {VALIDATION_FILTERS.map((v) => (
-              <option key={v} value={v}>
-                {validationLabel(v)} ({validationCounts[v] ?? 0})
-              </option>
-            ))}
-          </select>
+        {/* Am Handy klappen die Filter erst auf Wunsch auf (ohne Skript); ein gesetzter Filter bleibt sichtbar. */}
+        <input type="checkbox" id="eingang-filter" defaultChecked={pruefung !== null || belegtyp !== null} className="peer sr-only sm:hidden" />
+        <label htmlFor="eingang-filter" className="inline-flex min-h-10 cursor-pointer items-center rounded-md border border-rule-strong px-3 text-ink-soft peer-checked:bg-well peer-focus-visible:outline-2 peer-focus-visible:outline-focus sm:hidden">
+          Filter
         </label>
-        <label className="flex items-center gap-2">
-          <span className="text-ink-soft">Belegtyp</span>
-          <select name="belegtyp" defaultValue={belegtyp ?? ""} className="rounded-md border border-rule-strong bg-sheet px-2 py-1.5 text-sm">
-            <option value="">Alle</option>
-            {DOC_TYPE_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" className="rounded-md border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-paper">
+        <div className="hidden w-full grid-cols-1 gap-2 peer-checked:grid sm:contents!">
+          <label className="flex items-center gap-2">
+            <span className="w-20 text-ink-soft sm:w-auto">Prüfung</span>
+            <select name="pruefung" defaultValue={pruefung ?? ""} className="min-w-0 flex-1 rounded-md border border-rule-strong bg-sheet px-2 py-1.5 text-sm sm:flex-none">
+              <option value="">Alle</option>
+              {VALIDATION_FILTERS.map((v) => (
+                <option key={v} value={v}>
+                  {validationLabel(v)} ({validationCounts[v] ?? 0})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-2">
+            <span className="w-20 text-ink-soft sm:w-auto">Belegtyp</span>
+            <select name="belegtyp" defaultValue={belegtyp ?? ""} className="min-w-0 flex-1 rounded-md border border-rule-strong bg-sheet px-2 py-1.5 text-sm sm:flex-none">
+              <option value="">Alle</option>
+              {DOC_TYPE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <button type="submit" className="min-h-10 rounded-md border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-paper sm:min-h-0">
           Suchen
         </button>
         {filtered ? (
@@ -151,35 +160,59 @@ export function IncomingList({ rows, tab, counts, validationCounts, pruefung, be
             const supplier = supplierOf(r, contactNames);
             const overdue = isOverdue(r.status, r.dueAt, today);
             const amount = r.payableCents ?? r.grossCents ?? r.manual?.grossCents ?? null;
+            const number = r.number ?? r.manual?.number ?? null;
+            const docType = r.docType ?? "INVOICE";
+            const step = nextStep({
+              status: r.status,
+              docType,
+              validationStatus: r.validationStatus,
+              duplicate: r.duplicateOfId !== null,
+              hasAmount: amount !== null,
+              accounting: r.accounting ?? "OFF",
+              booked: r.booked ?? false,
+            });
+            const name = supplier.name ?? "Lieferant unbekannt";
             return (
-              <li key={r.id} className="rounded-md border border-rule bg-sheet p-3 text-sm">
-                <div className="flex flex-wrap items-start justify-between gap-2">
+              <li key={r.id} className="rounded-[var(--radius-card)] border border-rule bg-sheet p-3 text-sm sm:p-4">
+                <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <Link href={`/eingang/${r.id}`} className="font-medium text-ink underline break-words">
-                      {supplier.name ?? "Lieferant unbekannt"}
+                    <Link href={`/eingang/${r.id}`} className="font-medium text-ink underline [overflow-wrap:anywhere]">
+                      {name}
                     </Link>
                     {supplier.manual ? <span className="ml-2 text-xs text-ink-muted">(von Hand)</span> : null}
-                    <p className="text-ink-soft break-words">Nummer: {r.number ?? r.manual?.number ?? "–"}</p>
+                    {/* Ohne Nummer hilft der Dateiname beim Wiedererkennen. */}
+                    <p className="text-ink-soft [overflow-wrap:anywhere]">{number !== null ? `Nummer: ${number}` : r.originalFileName}</p>
                   </div>
-                  <div className="text-right">
-                    <p className="font-medium text-ink">{formatIncomingMoney(amount, r.currency ?? r.manual?.currency ?? null)}</p>
-                    <p className="text-ink-muted">
-                      fällig {formatIsoDay(r.dueAt)}
-                      {overdue ? <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-xs font-medium text-red-900">überfällig</span> : null}
-                    </p>
+                  <div className="shrink-0 text-right">
+                    <p className="font-medium whitespace-nowrap text-ink tabular-nums">{amount === null ? "Betrag fehlt" : formatIncomingMoney(amount, r.currency ?? r.manual?.currency ?? null)}</p>
+                    {r.dueAt ? (
+                      <p className="text-ink-muted">
+                        fällig {formatIsoDay(r.dueAt)}
+                        {overdue ? <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-xs font-medium text-red-900">überfällig</span> : null}
+                      </p>
+                    ) : null}
                   </div>
                 </div>
-                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
-                  <span className="font-medium text-ink-soft">{statusLabel(r.status)}</span>
-                  <span>{docTypeText(r.docType ?? "INVOICE")}</span>
-                  <span>Eingang {formatReceivedAt(r.receivedAt)}</span>
-                  <span className="min-w-0 max-w-full [overflow-wrap:anywhere]">{formatLabel(r)}</span>
-                  <span>Prüfung: {validationLabel(r.validationStatus)}</span>
-                  {r.duplicateOfId ? (
-                    <Link href={`/eingang/${r.duplicateOfId}`} className="text-seal underline">
-                      Mögliche Dublette
+                <div className="mt-2 flex items-end justify-between gap-3">
+                  <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
+                    <span className="font-medium text-ink-soft">{statusLabel(r.status)}</span>
+                    <span>{docTypeText(docType)}</span>
+                    <span>Eingang {formatReceivedAt(r.receivedAt)}</span>
+                    <span className="hidden min-w-0 max-w-full [overflow-wrap:anywhere] sm:inline">{formatLabel(r)}</span>
+                    <span className="hidden sm:inline">Prüfung: {validationLabel(r.validationStatus)}</span>
+                    {r.duplicateOfId ? (
+                      <Link href={`/eingang/${r.duplicateOfId}`} className="text-seal underline">
+                        Mögliche Dublette
+                      </Link>
+                    ) : null}
+                  </div>
+                  {step.done ? (
+                    <span className="shrink-0 text-ink-muted">{step.text}</span>
+                  ) : (
+                    <Link href={`/eingang/${r.id}`} aria-label={`${step.text}: ${name}`} className={`${buttonClass("secondary")} min-h-11 shrink-0 sm:min-h-0`}>
+                      {step.text}
                     </Link>
-                  ) : null}
+                  )}
                 </div>
               </li>
             );

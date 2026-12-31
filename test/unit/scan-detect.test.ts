@@ -39,6 +39,16 @@ describe("Randerkennung: Papier wird gefunden", () => {
     expect(worst(detectPaper(img), TILTED)).toBeLessThan(0.6);
   });
 
+  it("gewoelbter Kassenbon: Die Woelbung bleibt innerhalb des Zuschnitts", () => {
+    const quad = q(100, 24, 200, 24, 200, 376, 100, 376);
+    const d = run({ background: wood(60, 120), paper: { quad, text: true, bend: 0.025 } });
+    if (d.kind !== "FOUND") throw new Error(d.kind);
+    // Mitte der rechten Seite: Papier reicht bis 202,5; links beginnt es an den Enden bei 100.
+    expect((d.quad[1].x + d.quad[2].x) / 2).toBeGreaterThan(201.5);
+    expect((d.quad[0].x + d.quad[3].x) / 2).toBeLessThan(101.2);
+    expect(worst(d, quad)).toBeLessThan(1.2);
+  });
+
   it("40 zufaellige Lagen auf Holz: alle gefunden, Fehler im Mittel unter 0,3 %, nie ueber 1 %", () => {
     const r = rng(42);
     const errors: number[] = [];
