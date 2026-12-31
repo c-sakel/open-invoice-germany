@@ -74,6 +74,8 @@ interface PartialSourceLine {
   lineNetCents: number;
   /** Phase 16e: OSS-Kategorie der Quellposition (Angebot); Lieferschein: null. */
   ossCategory?: string | null;
+  /** Artikel der Quellposition (Lagerbestand); Anteilsrechnungen fuehren keinen. */
+  productId?: string | null;
   // Fix-Welle (B1): Positionsrabatt der Quellzeile — ohne diese Felder wuerden
   // POSITIONS/QUANTITIES-Teilrechnungen einen Zeilenrabatt der Quelle stillschweigend
   // fallen lassen und den Kunden ueberhoeht abrechnen (Ruling Koordinator).
@@ -142,6 +144,7 @@ interface OriginLine {
   taxRate: number;
   taxCategory: string;
   ossCategory: string | null;
+  productId: string | null;
   discountPermille: number;
   discountCents: number;
 }
@@ -186,7 +189,7 @@ async function loadDeliveryNoteOrigin(
         });
   if (!head || head.customerId !== n.customerId) return null;
 
-  const lineSelect = { id: true, lineType: true, description: true, descriptionLong: true, articleNumber: true, unit: true, quantityMilli: true, unitNetPriceCents: true, unitNetPriceMilliCents: true, taxRate: true, taxCategory: true, ossCategory: true, discountPermille: true, discountCents: true, lineNetCents: true } as const;
+  const lineSelect = { id: true, lineType: true, description: true, descriptionLong: true, articleNumber: true, unit: true, quantityMilli: true, unitNetPriceCents: true, unitNetPriceMilliCents: true, taxRate: true, taxCategory: true, ossCategory: true, productId: true, discountPermille: true, discountCents: true, lineNetCents: true } as const;
   const orderBy = { position: "asc" } as const;
   const srcLines =
     n.sourceType === "QUOTE"
@@ -280,6 +283,7 @@ async function loadPartialSource(
         discountPermille: l.discountPermille,
         discountCents: l.discountCents,
         ossCategory: l.ossCategory,
+        productId: l.productId,
       })),
     };
   }
@@ -325,6 +329,7 @@ async function loadPartialSource(
       taxRate: l.taxRate,
       taxCategory: sameRate ? src.taxCategory : "S",
       ossCategory: sameRate ? src.ossCategory : null,
+      productId: l.productId ?? src?.productId ?? null,
       lineNetCents:
         l.unitNetPriceCents != null
           ? computeLineNet({ quantityMilli: l.quantityMilli, unitNetPriceCents: l.unitNetPriceCents, unitNetPriceMilliCents: milli, discountPermille, discountCents }).lineNetCents
@@ -402,6 +407,7 @@ interface BuiltLine {
   taxCategory: string;
   sourceLineId?: string;
   ossCategory?: string | null;
+  productId?: string | null;
   // Fix-Welle (B1): Positionsrabatt, der auf die gebaute Zeile uebertragen wird
   // (0 bei den Anteils-Modi PERCENT/NET_AMOUNT/GROSS_AMOUNT, dort steckt der einzige
   // Rabatt/Aufschlag bereits in den Bucket-Nettobetraegen).
@@ -619,6 +625,7 @@ function positionLinesForMode(input: CreatePartialInvoiceInput, source: PartialS
         taxCategory: src.taxCategory,
         sourceLineId: lineId,
         ossCategory: src.ossCategory,
+        productId: src.productId,
         // B1: volle Position -> Zeilenrabatt unveraendert uebernommen.
         discountPermille: src.discountPermille,
         discountCents: src.discountCents,
@@ -648,6 +655,7 @@ function positionLinesForMode(input: CreatePartialInvoiceInput, source: PartialS
         taxCategory: src.taxCategory,
         sourceLineId: q.sourceLineId,
         ossCategory: src.ossCategory,
+        productId: src.productId,
         // B1: Teilmenge -> Prozentrabatt 1:1 (skaliert automatisch mit der kleineren
         // Menge ueber computeLineNet), Festbetragsrabatt proportional zur abgerechneten
         // Menge (discountCents gilt fuer die GESAMTE Quellzeile, nicht je Einheit).
@@ -779,6 +787,7 @@ export async function createPartialInvoice(orgId: string, rawInput: unknown, opt
         discountPermille: l.discountPermille,
         discountCents: l.discountCents,
         ossCategory: parseOss(l.ossCategory),
+        productId: l.productId ?? undefined,
       })),
     };
 

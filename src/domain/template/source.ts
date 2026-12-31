@@ -65,6 +65,7 @@ async function loadInvoicePayload(orgId: string, docId: string): Promise<SourceP
       discountPermille: l.discountPermille,
       discountCents: l.discountCents,
       ossCategory: parseOss(l.ossCategory),
+      productId: l.productId ?? undefined,
     })),
   });
   return { payload, kind: null, customerId: src.customerId };
@@ -106,6 +107,7 @@ async function loadQuotePayload(orgId: string, docId: string): Promise<SourcePay
       discountPermille: l.discountPermille,
       discountCents: l.discountCents,
       ossCategory: parseOss(l.ossCategory),
+      productId: l.productId ?? undefined,
     })),
   });
   return { payload, kind: src.kind, customerId: src.customerId };
@@ -129,6 +131,7 @@ async function loadDeliveryNotePayload(orgId: string, docId: string): Promise<So
     lines: src.lines.map((l) => ({
       description: l.description,
       articleNumber: l.articleNumber ?? undefined,
+      productId: l.productId ?? undefined,
       quantityMilli: l.quantityMilli,
       unit: l.unit,
       unitNetPriceCents: l.unitNetPriceCents ?? 0,

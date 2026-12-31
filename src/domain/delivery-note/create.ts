@@ -126,6 +126,7 @@ export async function createDeliveryNoteWithinTx(
           position: i + 1,
           description: l.description,
           articleNumber: l.articleNumber,
+          productId: l.productId,
           quantityMilli: l.quantityMilli,
           unit: l.unit,
           sourceType: l.sourceType,

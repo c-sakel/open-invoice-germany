@@ -46,16 +46,18 @@ model Organization {
   createdAt               DateTime @default(now())
   updatedAt               DateTime @updatedAt
 
-  customers       Customer[]
-  layoutDesigns   LayoutDesign[]
-  vatIdChecks     VatIdCheck[]
-  products        Product[]
-  quotes          Quote[]
-  invoices        Invoice[]
-  recurring       RecurringInvoice[]
-  recurringUsages RecurringUsage[]
-  numberRanges    NumberRange[]
-  changeLogs      ChangeLog[]
+  customers        Customer[]
+  layoutDesigns    LayoutDesign[]
+  vatIdChecks      VatIdCheck[]
+  products         Product[]
+  storageLocations StorageLocation[]
+  stockMovements   StockMovement[]
+  quotes           Quote[]
+  invoices         Invoice[]
+  recurring        RecurringInvoice[]
+  recurringUsages  RecurringUsage[]
+  numberRanges     NumberRange[]
+  changeLogs       ChangeLog[]
 
   documentRelations       DocumentRelation[]
   deliveryNotes           DeliveryNote[]
@@ -230,26 +232,78 @@ model CustomFieldDefinition {
 
 /// Produkt/Leistung im Katalog (kein Beleg, frei editierbar).
 model Product {
-  id               String       @id @default(cuid())
-  orgId            String
-  org              Organization @relation(fields: [orgId], references: [id])
-  name             String
-  description      String?
-  articleNumber    String? // frei vergebene Artikelnummer, Snapshot in Positionen (Phase 4b)
-  unit             String       @default("C62") // UN/ECE Rec 20: C62=Stück, HUR=Stunde, KGM=kg, MTR=m …
-  netPriceCents    Int // Preis je Einheit in Cent: netto, bei priceIncludesTax der Endpreis
-  priceIncludesTax Boolean      @default(false) // Endpreis (Kleinunternehmer § 19 bzw. Brutto-Pflege)
-  taxRate          Float        @default(19) // Prozent, hoechstens 2 Nachkommastellen (19 | 7 | 25.5)
-  taxCategory      String       @default("S") // UNTDID 5305: S | AE | K | G | E | Z
-  differential     Boolean      @default(false) // §25a Differenzbesteuerung
-  ossCategory      String       @default("NONE") // Phase 16e, § 3c Abs. 4 UStG: NONE | GOODS_DISTANCE | ELECTRONIC_SERVICE
-  isArchived       Boolean      @default(false)
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
+  id                String           @id @default(cuid())
+  orgId             String
+  org               Organization     @relation(fields: [orgId], references: [id])
+  name              String
+  description       String?
+  articleNumber     String? // frei vergebene Artikelnummer, Snapshot in Positionen (Phase 4b)
+  unit              String           @default("C62") // UN/ECE Rec 20: C62=Stück, HUR=Stunde, KGM=kg, MTR=m …
+  netPriceCents     Int // Preis je Einheit in Cent: netto, bei priceIncludesTax der Endpreis
+  priceIncludesTax  Boolean          @default(false) // Endpreis (Kleinunternehmer § 19 bzw. Brutto-Pflege)
+  taxRate           Float            @default(19) // Prozent, hoechstens 2 Nachkommastellen (19 | 7 | 25.5)
+  taxCategory       String           @default("S") // UNTDID 5305: S | AE | K | G | E | Z
+  differential      Boolean          @default(false) // §25a Differenzbesteuerung
+  ossCategory       String           @default("NONE") // Phase 16e, § 3c Abs. 4 UStG: NONE | GOODS_DISTANCE | ELECTRONIC_SERVICE
+  isArchived        Boolean          @default(false)
+  gtin              String? // EAN/GTIN (8, 12, 13 oder 14 Ziffern, Pruefziffer geprueft)
+  // Kleiner Lagerbestand: der Bestand ist die Summe der StockMovement-Zeilen, hier steht nur die Einstellung.
+  trackStock        Boolean          @default(false)
+  minStockMilli     Int? // Mindestbestand in 1/1000 Einheit; NULL = kein Hinweis
+  defaultLocationId String?
+  defaultLocation   StorageLocation? @relation(fields: [defaultLocationId], references: [id], onDelete: SetNull)
+  stockMovements    StockMovement[]
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
 
   @@index([orgId])
   @@index([orgId, updatedAt]) // Phase 18d: Abgleich updatedSince
   @@index([orgId, articleNumber])
+  @@index([orgId, gtin])
+}
+
+/// Lagerort: flache Liste ("Regal A, Fach 3"). Nie geloescht, nur archiviert (Bewegungen verweisen darauf).
+model StorageLocation {
+  id         String          @id @default(cuid())
+  orgId      String
+  org        Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  code       String // kurzer Code fuer Etikett und Handscanner, je Firma eindeutig (Grossbuchstaben)
+  name       String
+  note       String?
+  isArchived Boolean         @default(false)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  products   Product[]
+  movements  StockMovement[]
+
+  @@unique([orgId, code])
+}
+
+/// Lagerbewegung: unveraenderlich (nur create). Bestand = Summe von quantityMilli, gesamt oder je Ort.
+model StockMovement {
+  id            String           @id @default(cuid())
+  orgId         String
+  org           Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  productId     String
+  product       Product          @relation(fields: [productId], references: [id])
+  locationId    String? // NULL = "Ohne Ort"
+  location      StorageLocation? @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  quantityMilli Int // mit Vorzeichen: Zugang positiv, Abgang negativ
+  reason        String // INITIAL | RECEIPT | ISSUE | SALE | CANCEL | CORRECTION | TRANSFER
+  occurredAt    DateTime         @default(now())
+  note          String?
+  invoiceId     String? // Beleg, der gebucht hat (Rechnung, Storno, Teilgutschrift)
+  originLineId  String? // Position der urspruenglichen Rechnung; Verkauf und Rueckgabe tragen dieselbe
+  transferId    String? // verbindet die beiden Zeilen einer Umlagerung
+  /// Schutz vor Doppelbuchung, z. B. SALE:<Position>. NULL ist mehrfach erlaubt.
+  dedupeKey     String?
+  createdBy     String
+  createdAt     DateTime         @default(now())
+
+  @@unique([orgId, dedupeKey])
+  @@index([orgId, productId, occurredAt])
+  @@index([orgId, locationId])
+  @@index([originLineId])
 }
 
 /// Nummernkreis — transaktionaler Zähler. Nummern werden NUR bei Festschreibung vergeben.
@@ -346,6 +400,7 @@ model QuoteLine {
   description            String
   descriptionLong        String? // Rich-Text-Langbeschreibung (Markdown-Teilmenge, Phase 4b)
   articleNumber          String? // Artikelnummer-Snapshot zum Erfassungszeitpunkt
+  productId              String? // Verweis auf den Artikel, geht in die Rechnungsposition ueber (Lagerbestand)
   quantityMilli          Int // 1/1000 Einheit
   unit                   String  @default("C62")
   unitNetPriceCents      Int
@@ -884,6 +939,7 @@ model DeliveryNoteLine {
   sourceLineId      String? // Positions-ID der Quellzeile
   description       String
   articleNumber     String?
+  productId         String? // Verweis auf den Artikel, geht in die Rechnungsposition ueber (Lagerbestand)
   quantityMilli     Int
   unit              String       @default("C62")
   unitNetPriceCents Int?

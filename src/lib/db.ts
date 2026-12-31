@@ -732,6 +732,14 @@ export class VatIdCheckImmutableError extends Error {
   }
 }
 
+/** Lagerbewegungen sind unveraenderlich (nur `create`): ein Fehler wird durch eine weitere Bewegung berichtigt. */
+export class StockMovementImmutableError extends Error {
+  constructor() {
+    super("Lagerbewegungen sind unveraenderlich; Korrektur nur ueber eine weitere Bewegung.");
+    this.name = "StockMovementImmutableError";
+  }
+}
+
 /**
  * Phase 16g (R7): `printOptionsJson` von Angebot/AB/Proforma (`quote`) und Lieferschein ist ab
  * dem Verlassen des Entwurfs eingefroren (Druckoptionen + Layout-Version). Der Guard prueft nur
@@ -1487,6 +1495,26 @@ export const prisma = base.$extends({
       },
       async deleteMany() {
         throw new RecurringUsageImmutabilityError();
+      },
+    },
+    stockMovement: {
+      async update() {
+        throw new StockMovementImmutableError();
+      },
+      async updateMany() {
+        throw new StockMovementImmutableError();
+      },
+      async updateManyAndReturn() {
+        throw new StockMovementImmutableError();
+      },
+      async upsert() {
+        throw new StockMovementImmutableError();
+      },
+      async delete() {
+        throw new StockMovementImmutableError();
+      },
+      async deleteMany() {
+        throw new StockMovementImmutableError();
       },
     },
     vatIdCheck: {

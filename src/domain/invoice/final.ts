@@ -101,6 +101,7 @@ export async function createFinalInvoice(orgId: string, rawInput: unknown, opts:
         discountPermille: l.discountPermille,
         discountCents: l.discountCents,
         ossCategory: parseOss(l.ossCategory),
+        productId: l.productId ?? undefined,
       })),
     };
 
