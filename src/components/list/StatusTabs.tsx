@@ -5,7 +5,8 @@ import { useEffect, useRef } from "react";
 import { chipClass } from "@/components/ui/chip";
 
 /**
- * Status-Filter (runde Knoepfe) ueber einer Liste (Phase 13a, §40) — Links auf `?status=…`. `offset` faellt
+ * Status-Filter (runde Knoepfe) ueber einer Liste (Phase 13a, §40) — Links auf `?status=…` (anderer Name: `param`; der
+ * Wert `allValue` steht nicht in der Adresse). `offset` und `page` fallen
  * beim Tabwechsel weg (neue Auswahl beginnt auf Seite 1), alle uebrigen Filter bleiben.
  * `count: null` zeigt keine Zahl — z. B. wenn der Zaehler mangels Daten nicht berechenbar
  * ist: lieber keine Zahl als eine falsche (der Abrechnungsstand-Index hat seit Phase 17c keine Obergrenze mehr).
@@ -21,18 +22,22 @@ export function StatusTabs({
   searchParams,
   tabs,
   active,
+  param = "status",
+  allValue = "all",
 }: {
   basePath: string;
   searchParams: Record<string, string | undefined>;
   tabs: StatusTab[];
   active: string;
+  param?: string;
+  allValue?: string;
 }) {
   function hrefFor(value: string): string {
     const params = new URLSearchParams();
     for (const [k, v] of Object.entries(searchParams)) {
-      if (v && k !== "offset" && k !== "status") params.set(k, v);
+      if (v && k !== "offset" && k !== "page" && k !== param) params.set(k, v);
     }
-    if (value !== "all") params.set("status", value);
+    if (value !== allValue) params.set(param, value);
     return params.toString() ? `${basePath}?${params.toString()}` : basePath;
   }
 

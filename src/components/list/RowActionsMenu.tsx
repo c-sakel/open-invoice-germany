@@ -12,9 +12,10 @@ import { DocumentActionsMenuItems } from "@/components/DocumentActionsMenu";
 import { CancelDocumentDialog, type CancelDocumentInfo } from "@/components/CancelDocumentDialog";
 import type { ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { CancelInvoiceDialog } from "@/components/invoices/CancelInvoiceDialog";
-import { RowPaymentDialog } from "@/components/list/RowPaymentDialog";
+import { RowPaymentButton, type RowPayment } from "@/components/list/RowPaymentButton";
+import { requestDunning } from "@/components/list/dunning-request";
+import { useSplitList } from "@/components/list/SplitList";
 import { SaveTemplateDialog } from "@/components/templates/SaveTemplateDialog";
-import { shouldForceDunningRetry } from "@/lib/dunning-force";
 import type { EmailDocType } from "@/schemas/email";
 import type { TagDocType } from "@/schemas/tag";
 
@@ -23,11 +24,6 @@ const linkCls = `${itemCls} no-underline`;
 // Task 7: Direktknoepfe vor dem "..."-Menue (PDF/Zahlung) — kompakter als itemCls, fuer den
 // engen Platz in einer Tabellenzeile.
 const directBtnCls = "rounded-md border border-rule-strong bg-sheet px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper";
-
-interface PaymentMethodOption {
-  code: string;
-  name: string;
-}
 
 /** Eintraege, die nichts aendern: Sie bleiben auch fuer Konten, die nur lesen duerfen. */
 const READ_ACTIONS: readonly ActionKey[] = ["OPEN", "PDF", "XRECHNUNG"];
@@ -85,7 +81,7 @@ export function RowActionsMenu({
    *  `undefined` (Aufrufer liefert den Wert nicht) verhaelt sich wie 0 (bisheriges
    *  Verhalten: REMINDER-Button anzeigen). */
   dunningCount?: number;
-  payment?: { openCents: number; methods: PaymentMethodOption[]; defaultMethod: string };
+  payment?: RowPayment;
   /** Task 7: Ziele fuer "Umwandeln" (AB/Rechnung/Lieferschein) aus `convertTargets` —
    *  ungesetzt (Task 8 verdrahtet `/dokumente`) zeigt keine CONVERT-Zeile, auch wenn
    *  `actions` den Key enthaelt (wie PAYMENT ohne `payment`). */
@@ -107,8 +103,8 @@ export function RowActionsMenu({
   // eingehaengt lassen (offene Dialoge/Eingaben bleiben beim Schliessen des Menues erhalten).
   // Ohne das liefert jede Zeile (je 2x: Tabelle + Karte) ~4 KB geschlossenes Markup mit aus.
   const [menuLoaded, setMenuLoaded] = useState(false);
-  const [paymentOpen, setPaymentOpen] = useState(false);
-  const [paymentLoaded, setPaymentLoaded] = useState(false);
+  // Neben einer Vorschau ist die Tabelle schmal: Direktknoepfe erst, wenn die Liste selbst breit genug ist (sonst im Menue).
+  const split = useSplitList() !== null;
   const cancelDialogRef = useRef<ConfirmDialogHandle>(null);
   // Ruling (a), Phase 8b Fix-Runde 1: REMINDER legt zunaechst eine Mahnung an (wie
   // DUNNING), oeffnet danach aber den Versand-Dialog DAFUER (docType DUNNING) statt nur
@@ -163,36 +159,20 @@ export function RowActionsMenu({
   /**
    * Legt eine Mahnung an (POST dunningRoute). `openSendAfter=true` (REMINDER): oeffnet
    * nach Erfolg den Versand-Dialog fuer die neue Mahnung, statt nur das Menue zu
-   * schliessen (DUNNING-Verhalten). shouldForceDunningRetry() entscheidet den
-   * force/confirm-Ablauf bei 409 (naechste Stufe noch nicht faellig).
+   * schliessen (DUNNING-Verhalten).
    */
-  async function createDunning(force: boolean, busyKey: "DUNNING" | "REMINDER", openSendAfter: boolean) {
+  async function createDunning(busyKey: "DUNNING" | "REMINDER", openSendAfter: boolean) {
     if (!dunningRoute) return;
     setBusy(busyKey);
     setError(null);
-    const res = await fetch(dunningRoute, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ force }),
-    });
-    if (!res.ok) {
-      const j = (await res.json().catch(() => ({}))) as { error?: string };
-      const confirmed = !force && res.status === 409 ? confirm(`${j.error ?? "Noch nicht fällig."}\n\nTrotzdem jetzt erstellen?`) : false;
-      if (shouldForceDunningRetry({ status: res.status, alreadyForced: force, confirmed })) {
-        setBusy(null);
-        return createDunning(true, busyKey, openSendAfter);
-      }
-      setError(j.error ?? "Mahnung konnte nicht erstellt werden.");
-      setBusy(null);
+    const r = await requestDunning(dunningRoute);
+    setBusy(null);
+    if (!r.ok) {
+      setError(r.error);
       return;
     }
-    const j = (await res.json()) as { dunningId: string };
-    setBusy(null);
-    if (openSendAfter) {
-      setReminderDunningId(j.dunningId);
-    } else {
-      closeMenu();
-    }
+    if (openSendAfter) setReminderDunningId(r.dunningId);
+    else closeMenu();
     router.refresh();
   }
 
@@ -204,14 +184,12 @@ export function RowActionsMenu({
           im Menue (unten), damit sich die Tastaturbedienung (Tab-Reihenfolge im Menue)
           nicht aendert. */}
       {has("PDF") && pdfHref && (
-        <a href={pdfHref} target="_blank" className={`${directBtnCls} md:hidden 2xl:block`}>
+        <a href={pdfHref} target="_blank" className={`${directBtnCls} ${split ? "md:hidden @min-[64rem]:block" : "md:hidden 2xl:block"}`}>
           PDF
         </a>
       )}
       {has("PAYMENT") && payment && (
-        <button type="button" onClick={() => { setPaymentLoaded(true); setPaymentOpen(true); }} className={directBtnCls}>
-          Zahlung
-        </button>
+        <RowPaymentButton invoiceId={id} payment={payment} label="Zahlung" className={split ? `${directBtnCls} md:hidden @min-[44rem]:block` : directBtnCls} />
       )}
       <details className="relative inline-block text-left" open={detailsOpen} onToggle={(e) => {
           const isOpen = e.currentTarget.open;
@@ -263,7 +241,7 @@ export function RowActionsMenu({
           {has("PAYMENT") && payment && (
             <div className="border-t border-rule px-3 py-2">
               <p className="mb-1 text-xs font-medium text-ink-muted">Zahlung erfassen</p>
-              <PaymentForm invoiceId={id} openCents={payment.openCents} methods={payment.methods} defaultMethod={payment.defaultMethod} />
+              <PaymentForm invoiceId={id} openCents={payment.openCents} currency={payment.currency} methods={payment.methods} defaultMethod={payment.defaultMethod} />
             </div>
           )}
           {/* Ruling (a): REMINDER legt eine Mahnung an und oeffnet danach IHREN
@@ -278,23 +256,23 @@ export function RowActionsMenu({
               Verhalten, kein Auto-Open des Versand-Dialogs). */}
           {has("REMINDER") && has("DUNNING") && dunningRoute ? (
             (dunningCount ?? 0) === 0 ? (
-              <button type="button" onClick={() => createDunning(false, "REMINDER", true)} disabled={busy === "REMINDER"} className={itemCls}>
+              <button type="button" onClick={() => createDunning("REMINDER", true)} disabled={busy === "REMINDER"} className={itemCls}>
                 {busy === "REMINDER" ? "…" : "Zahlungserinnerung senden"}
               </button>
             ) : (
-              <button type="button" onClick={() => createDunning(false, "DUNNING", false)} disabled={busy === "DUNNING"} className={itemCls}>
+              <button type="button" onClick={() => createDunning("DUNNING", false)} disabled={busy === "DUNNING"} className={itemCls}>
                 {busy === "DUNNING" ? "…" : "Nächste Mahnung erstellen"}
               </button>
             )
           ) : (
             <>
               {has("REMINDER") && dunningRoute && (
-                <button type="button" onClick={() => createDunning(false, "REMINDER", true)} disabled={busy === "REMINDER"} className={itemCls}>
+                <button type="button" onClick={() => createDunning("REMINDER", true)} disabled={busy === "REMINDER"} className={itemCls}>
                   {busy === "REMINDER" ? "…" : "Zahlungserinnerung senden"}
                 </button>
               )}
               {has("DUNNING") && dunningRoute && (
-                <button type="button" onClick={() => createDunning(false, "DUNNING", false)} disabled={busy === "DUNNING"} className={itemCls}>
+                <button type="button" onClick={() => createDunning("DUNNING", false)} disabled={busy === "DUNNING"} className={itemCls}>
                   {busy === "DUNNING" ? "…" : "Mahnung erstellen"}
                 </button>
               )}
@@ -350,11 +328,6 @@ export function RowActionsMenu({
         </div>
         )}
       </details>
-      {has("PAYMENT") && payment && paymentLoaded && (
-        <RowPaymentDialog open={paymentOpen} onClose={() => setPaymentOpen(false)} title="Zahlung erfassen">
-          <PaymentForm invoiceId={id} openCents={payment.openCents} methods={payment.methods} defaultMethod={payment.defaultMethod} />
-        </RowPaymentDialog>
-      )}
     </div>
   );
 }

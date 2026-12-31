@@ -5,7 +5,7 @@
  * Test laeuft daher unter UTC UND Europe/Berlin (Gate-Vorgabe) gleich durch.
  */
 import { describe, it, expect } from "vitest";
-import { relativeDueLabel } from "@/lib/relative-date";
+import { relativeDueLabel, shortDue } from "@/lib/relative-date";
 
 const NOW = new Date(Date.UTC(2064, 2, 15, 9, 30));
 function d(y: number, m: number, day: number): Date {
@@ -64,3 +64,9 @@ describe("relativeDueLabel mit Status (Phase 16a, Task 8)", () => {
   });
 });
 
+describe("shortDue: Kurzform fuer die Spalte Fällig", () => {
+  it("nennt nur den Abstand", () => {
+    const short = (day: number) => shortDue(relativeDueLabel(d(2064, 2, day), NOW));
+    expect([15, 16, 29, 14, 3].map(short)).toEqual(["heute", "morgen", "in 14 Tagen", "seit 1 Tag", "seit 12 Tagen"]);
+  });
+});

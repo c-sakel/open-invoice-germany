@@ -22,3 +22,8 @@ export function nextTheme(theme: Theme): Theme {
 export function viewAttributes(theme: Theme, hidden: boolean): { "data-theme"?: "light" | "dark"; "data-private"?: "" } {
   return { ...(theme === "system" ? {} : { "data-theme": theme }), ...(hidden ? { "data-private": "" as const } : {}) };
 }
+
+/** Vorschau neben Listen: "0" = ausgeblendet, sonst sichtbar (ab 1280 px). */
+export const PREVIEW_COOKIE = "oig-list-preview";
+
+export const previewOpen = (value: string | undefined): boolean => value !== "0";

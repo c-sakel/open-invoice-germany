@@ -18,11 +18,14 @@ export function StackedBar({
   segments,
   totalLabel,
   height = 28,
+  slim = false,
 }: {
   title: string;
   segments: StackedSegment[];
   totalLabel: string;
   height?: number;
+  /** Schlank ueber einer Liste: duenner Balken, Legende und Summe in einer Zeile darunter. */
+  slim?: boolean;
 }) {
   const titleId = useId();
   const visible = segments.filter((s) => s.value > 0);
@@ -38,7 +41,7 @@ export function StackedBar({
 
   return (
     <figure className="m-0">
-      <figcaption className="mb-2 flex items-baseline justify-between gap-3 text-sm">
+      <figcaption className={slim ? "sr-only" : "mb-2 flex items-baseline justify-between gap-3 text-sm"}>
         <span className="font-semibold text-ink">{title}</span>
         <span className="tabular-nums text-ink-soft">{totalLabel}</span>
       </figcaption>
@@ -57,9 +60,10 @@ export function StackedBar({
           <li key={s.key} className="flex items-center gap-1.5">
             <span aria-hidden="true" className="inline-block size-2.5 rounded-sm" style={{ backgroundColor: s.color }} />
             <span>{s.label}</span>
-            <span className="tabular-nums text-ink">{s.valueLabel}</span>
+            <span className="tabular text-ink">{s.valueLabel}</span>
           </li>
         ))}
+        {slim ? <li aria-hidden="true" className="ml-auto text-ink-muted">{totalLabel}</li> : null}
       </ul>
     </figure>
   );

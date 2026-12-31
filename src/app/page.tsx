@@ -12,6 +12,7 @@ import { kuThreshold } from "@/domain/reporting/ku";
 import { topCustomers } from "@/domain/reporting/customers";
 import { DashboardWidgets } from "@/components/dashboard/DashboardWidgets";
 import { TodoList } from "@/components/dashboard/TodoList";
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import { MonthStrip } from "@/components/dashboard/MonthStrip";
 import { monthStrip, type MonthStripData } from "@/components/dashboard/month-strip";
 import { IncomeExpenseCard, OpenInvoicesCard, StartTasks, VatCard } from "@/components/dashboard/StartCards";
@@ -141,12 +142,14 @@ export default async function Home() {
         actions={
           <>
             <PrivacyToggle withText className="hidden min-h-10 items-center gap-2 rounded-md px-3 text-sm text-ink-soft hover:bg-well hover:text-ink sm:inline-flex" />
+            <IfAllowed>
             <Link href="/eingang?scan=1" className={buttonClass("secondary")}>
               Beleg erfassen
             </Link>
             <Link href="/rechnungen/neu" className={buttonClass("primary")}>
               Rechnung schreiben
             </Link>
+            </IfAllowed>
           </>
         }
       />

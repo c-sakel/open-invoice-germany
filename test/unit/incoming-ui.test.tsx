@@ -7,7 +7,7 @@ import { buildIncomingView } from "@/domain/incoming/view";
 import { NAV_GROUPS } from "@/lib/nav";
 import type { IncomingView, ParsedIncomingInvoice } from "@/schemas/incoming";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/app/eingang/actions", () => ({
   revalidateIncomingAction: async () => ({ ok: true, data: { result: "VALID", validationId: "x" } }),
   setIncomingStatusAction: async () => ({ ok: true }),
@@ -163,9 +163,10 @@ describe("Druckansicht und Liste", () => {
       checkedAt: null, checkedBy: null, approvedAt: null, approvedBy: null, rejectedAt: null, rejectedBy: null, rejectReason: null, paidMarkedAt: null, createdAt: null, updatedAt: null,
     };
     const html = renderToStaticMarkup(<IncomingList rows={[row]} tab="ALL" counts={{ NEW: 1, APPROVED: 2, DUE_SOON: 1 }} validationCounts={{ VALID: 1, PENDING: 2 }} pruefung={null} page={1} pageCount={1} today="2026-12-01" />);
-    expect(html).toContain("Alle (3)");
-    expect(html).toContain("Freigegeben (2)");
-    expect(html).toContain("Fällig (7 Tage) (1)");
+    const text = html.replace(/<[^>]*>/g, "|");
+    expect(text).toMatch(/\|Alle\|+3\|/);
+    expect(text).toMatch(/\|Freigegeben\|+2\|/);
+    expect(text).toMatch(/\|Fällig \(7 Tage\)\|+1\|/);
     expect(html).toContain("wird geprüft (2)");
     expect(html).toContain("1,19");
     expect(html).toContain("Mögliche Dublette");
@@ -174,7 +175,7 @@ describe("Druckansicht und Liste", () => {
   });
 
   it("Navigation: Belege steht als Erstes unter Buchhaltung", () => {
-    expect(NAV_GROUPS.find((g) => g.key === "buchhaltung")!.items[0]).toMatchObject({ href: "/eingang", label: "Belege" });
+    expect(NAV_GROUPS.find((g) => g.key === "belege")!.items[0]).toMatchObject({ href: "/eingang", label: "Belege" });
   });
 });
 

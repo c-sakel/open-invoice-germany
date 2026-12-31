@@ -6,8 +6,9 @@ import { finalizeInvoice, FinalizeError } from "@/domain/invoice/finalize";
 import { collectFinalizeWarnings, warningCodesParam, type FinalizeWarning } from "@/domain/invoice/finalize-warnings";
 import { ZodError } from "zod";
 import { cancelInvoice, CancelError } from "@/domain/invoice/cancel";
+import { payInvoicesBulk, type BulkPaymentItem } from "@/domain/invoice/bulk-payment";
 import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
-import { parseCancelFormData } from "@/schemas";
+import { parseCancelFormData, type BulkPaymentInput } from "@/schemas";
 import { issueText } from "@/lib/forms/issue-text";
 import { actionError } from "./action-error";
 
@@ -58,4 +59,18 @@ export async function cancelAction(formData: FormData) {
   revalidatePath("/rechnungen");
   revalidatePath(`/rechnungen/${id}`);
   redirect(`/rechnungen/${creditId}${sendAfter ? "?send=1" : ""}`);
+}
+
+/** Ausgewaehlte Rechnungen der Liste als bezahlt markieren: je Rechnung eine eigene Zahlung, Ergebnis je Rechnung. */
+export async function markInvoicesPaidAction(input: BulkPaymentInput): Promise<{ ok: true; items: BulkPaymentItem[] } | { ok: false; error: string }> {
+  try {
+    const actor = await requireSessionActor();
+    const org = await requireActionOrg();
+    const items = await payInvoicesBulk(org.id, input, { actor });
+    revalidatePath("/rechnungen");
+    return { ok: true, items };
+  } catch (e) {
+    if (e instanceof ZodError) return { ok: false, error: e.issues.map(issueText).join("; ") };
+    return { ok: false, error: actionError(e, "markInvoicesPaidAction", "Die Zahlungen konnten nicht erfasst werden.").error };
+  }
 }

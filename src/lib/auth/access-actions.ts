@@ -8,7 +8,7 @@ import type { Access } from "@/lib/auth/roles";
 
 export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Access>>>> = {
   // ── Taegliche Arbeit ──
-  "src/app/actions/invoices.ts": { finalizeAction: "work", cancelAction: "work" },
+  "src/app/actions/invoices.ts": { finalizeAction: "work", cancelAction: "work", markInvoicesPaidAction: "work" },
   "src/app/actions/masterdata.ts": {
     saveOrganization: "owner",
     saveCustomer: "work",

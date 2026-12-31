@@ -10,9 +10,9 @@ vi.mock("@/lib/org", async () => {
   const { dbInternal } = await import("@/lib/db");
   return { getActiveOrg: async () => dbInternal.organization.findUniqueOrThrow({ where: { id: orgStore.id } }) };
 });
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }), redirect: () => {}, notFound: () => {} }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ refresh: () => {}, push: () => {} }), redirect: () => {}, notFound: () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
-vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock("@/lib/auth/server", () => ({ getCurrentUserId: async () => "tester" }));
 
 import { dbInternal } from "@/lib/db";
@@ -202,7 +202,7 @@ describe("Belege (Eingang)", () => {
     const { default: Page } = await import("@/app/eingang/page");
     const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ kontakt: contact.lieferant }) }));
     expect(html).toContain("Nur Belege des Lieferanten");
-    expect(html).toContain("Alle (1)");
+    expect(html.replace(/<[^>]*>/g, "|")).toMatch(/\|Alle\|+1\|/);
     expect(html).not.toContain("Dora in der Datei");
   });
 });

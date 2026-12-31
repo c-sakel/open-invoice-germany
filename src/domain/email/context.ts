@@ -187,6 +187,8 @@ export function buildDocumentTextContext(input: DocumentTextContextInput): Templ
       input.language ?? "de",
     ),
     contact: contactCtx(input.contact ?? null, input.buyer),
+    // Der Angebots-Link gehoert nur in die E-Mail, nicht in den Beleg.
+    ...(input.validUntil ? { offer: { number: input.number ?? "", validUntil: formatDateLang(input.validUntil, input.language ?? "de"), link: "" } } : {}),
   };
 }
 

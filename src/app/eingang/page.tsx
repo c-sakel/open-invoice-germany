@@ -1,7 +1,11 @@
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { PageHeader } from "@/components/PageHeader";
+import { cookies } from "next/headers";
+import { PageContainer } from "@/components/PageContainer";
+import { CategoryTotals } from "@/components/incoming/CategoryTotals";
+import { bookedCategoryTotals } from "@/domain/incoming/category-totals";
+import { previewOpen, PREVIEW_COOKIE } from "@/lib/view-prefs";
 import { getActiveOrg } from "@/lib/org";
 import { dbInternal } from "@/lib/db";
 import { berlinDateKey } from "@/lib/berlin-time";
@@ -41,7 +45,8 @@ export default async function EingangPage({ searchParams }: { searchParams: Prom
   const kontakt = rawKontakt ? await dbInternal.customer.findFirst({ where: { orgId: org.id, id: rawKontakt }, select: { id: true, name: true } }) : null;
   // Klick aus "Umsätze und Ausgaben": Belegdatum und Kategorie.
   const report = await incomingReportFilter(org.id, rawReport);
-  const extra = { AND: [await incomingSearchWhere(org.id, q), ...(report ? [report.where] : []), ...(kontakt ? [{ supplierContactId: kontakt.id }] : [])] };
+  const common = [await incomingSearchWhere(org.id, q), ...(kontakt ? [{ supplierContactId: kontakt.id }] : [])];
+  const extra = { AND: [...common, ...(report ? [report.where] : [])] };
   const [data, counts, validationCounts, mailbox] = await Promise.all([
     listIncomingInvoices(
       org.id,
@@ -79,6 +84,9 @@ export default async function EingangPage({ searchParams }: { searchParams: Prom
   ]);
   // Nicht abwarten: Die Liste steht sofort da, die Kategorievorschlaege kommen nach.
   const suggestions = scope ? loadCategorySuggestions(org.id, inputs, extras) : undefined;
+  // Alle Kategorien des Zeitraums, auch wenn die Liste gerade nur eine davon zeigt.
+  const period = report?.params.kategorie ? await incomingReportFilter(org.id, { von: rawReport.von, bis: rawReport.bis }) : report;
+  const totals = scope ? await bookedCategoryTotals(org.id, { AND: [...common, ...(period ? [period.where] : [])] }) : [];
   const contactIds = [...new Set(rows.map((r) => r.supplierContactId).filter((v): v is string => v !== null))];
   const contacts =
     contactIds.length === 0 ? [] : await dbInternal.customer.findMany({ where: { orgId: org.id, id: { in: contactIds } }, select: { id: true, name: true } });
@@ -86,11 +94,8 @@ export default async function EingangPage({ searchParams }: { searchParams: Prom
   const pageCount = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Belege"
-subtitle="Rechnungen und Quittungen ablegen und bearbeiten. Die Originaldatei bleibt unverändert und wird nie gelöscht."
-      />
+    <PageContainer width="wide">
+    <div className="space-y-4">
       <IncomingDropzone booking={scope !== null} scan={scan === "1"} />
       {queue ? (
         <IfAllowed>
@@ -111,8 +116,10 @@ subtitle="Rechnungen und Quittungen ablegen und bearbeiten. Die Originaldatei bl
       ) : null}
       <RereadIncoming state={await rereadState(org.id)} />
       <AutoRefresh active={(validationCounts.PENDING ?? 0) > 0} />
-      <IncomingList rows={rows.map((r) => ({ ...r, extras: extras.rows[r.id] }))} bulk={{ ...choices, today, lastAccount }} suggestions={suggestions} tab={tab} counts={counts} validationCounts={validationCounts} pruefung={pruefung} belegtyp={belegtyp} page={page} pageCount={pageCount} today={today} contactNames={contactNames} q={q} contact={kontakt} report={report} />
+      <CategoryTotals totals={totals} active={report?.params.kategorie} params={{ q, kontakt: kontakt?.id, von: report?.params.von, bis: report?.params.bis }} />
+      <IncomingList preview={previewOpen((await cookies()).get(PREVIEW_COOKIE)?.value)} rows={rows.map((r) => ({ ...r, extras: extras.rows[r.id] }))} bulk={{ ...choices, today, lastAccount }} suggestions={suggestions} tab={tab} counts={counts} validationCounts={validationCounts} pruefung={pruefung} belegtyp={belegtyp} page={page} pageCount={pageCount} today={today} contactNames={contactNames} q={q} contact={kontakt} report={report} />
       <IncomingHandoverForm defaultFrom={`${today.slice(0, 8)}01`} defaultTo={today} />
     </div>
+    </PageContainer>
   );
 }
