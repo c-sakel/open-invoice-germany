@@ -1110,7 +1110,7 @@ Je Geschäftsjahr: Voranmeldungszeitraum (monatlich oder vierteljährlich), Daue
 Für alle, die wissen wollen, was noch da ist. Ein kleiner Zähler je Artikel, keine Warenwirtschaft.
 
 ### Einschalten
-`Produkte → Artikel öffnen → „Lagerbestand führen“` ankreuzen und speichern. Freiwillig dazu: **Mindestbestand** (ab dieser Menge gilt der Artikel als „bald leer“), **EAN/GTIN** und, sobald es Lagerorte gibt, der **Lagerort**, an dem der Artikel normalerweise liegt. Sobald der erste Artikel eingeschaltet ist, erscheint links der Menüpunkt **Lager**. Danach den Artikel dort öffnen und einmal **Zählen**: Das ist der Anfangsbestand. Leistungen wie „Montagestunde“ lässt du aus.
+`Produkte → Artikel öffnen → „Lagerbestand führen“` ankreuzen und speichern. Freiwillig dazu: **Mindestbestand** (ab dieser Menge gilt der Artikel als „bald leer“), **EAN/GTIN** und, sobald es Lagerorte gibt, der **Lagerort**, an dem der Artikel normalerweise liegt. Sobald der erste Artikel eingeschaltet ist, erscheint links der Menüpunkt **Lager**. Nach dem Speichern gibst du gleich an, wie viel gerade da ist: Das ist der Anfangsbestand. Leistungen wie „Montagestunde“ lässt du aus.
 
 ### Was von selbst passiert
 - **Rechnung festschreiben** zieht die Menge ab. Entwürfe, Angebote, Auftragsbestätigungen, Proforma, Lieferscheine und Abschlagsrechnungen ändern nichts; bei Abschlägen zieht erst die Schlussrechnung ab.
