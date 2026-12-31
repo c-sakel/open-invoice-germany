@@ -75,6 +75,7 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     createContactFromIncomingAction: "work",
   },
   "src/app/eingang/bulk-actions.ts": { bookSureAction: "work", setCategoryAction: "work", markPaidAction: "work" },
+  "src/app/actions/incoming-reread.ts": { rereadIncomingAction: "work" },
   "src/app/eingang/postfach/actions.ts": { acceptInboundAction: "work", acceptInboundBatchAction: "work", discardInboundAction: "work", restoreInboundAction: "work" },
   "src/app/bankabgleich/actions.ts": {
     confirmMatchAction: "work",

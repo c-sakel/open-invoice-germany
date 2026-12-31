@@ -48,6 +48,8 @@ export function findDate(line: string, from = 0): string | null {
     add(m.index, m[3].length === 2 ? 2000 + yy : yy, Number(m[2]), Number(m[1]));
   }
   for (const m of s.matchAll(/(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g)) add(m.index, Number(m[1]), Number(m[2]), Number(m[3]));
+  // JJJJ/MM/TT (2026/12/23), nie als Teil einer laengeren Nummer mit Schraegstrichen.
+  for (const m of s.matchAll(/(?<![\d/])(\d{4})\/(\d{2})\/(\d{2})(?![\d/])/g)) add(m.index, Number(m[1]), Number(m[2]), Number(m[3]));
   for (const m of s.matchAll(/(?<!\d)(\d{1,2})\.?\s+(\p{L}{3,9})\.?\s+(\d{4})(?!\d)/gu)) {
     const mon = MONTHS[m[2].toLowerCase()];
     if (mon !== undefined) add(m.index, Number(m[3]), mon, Number(m[1]));

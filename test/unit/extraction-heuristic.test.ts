@@ -104,6 +104,13 @@ describe("extractHeader", () => {
   it("liest Datumsformen: Monatsname und ISO", () => {
     expect(extractHeader(["Rechnungsdatum: 5. März 2026"], ctx).suggestion.issueDate).toBe("2026-03-05");
     expect(extractHeader(["Belegdatum 2026-03-07"], ctx).suggestion.issueDate).toBe("2026-03-07");
+    const late = { ...ctx, receivedAt: new Date("2026-12-30T10:00:00Z") };
+    expect(extractHeader(["Rechnungsdatum: 2026/12/23"], late).suggestion.issueDate).toBe("2026-12-23");
+    expect(extractHeader(["Invoice date 2026/12/23 14:05"], late).suggestion.issueDate).toBe("2026-12-23");
+    // Belegnummern und unmögliche Tage sind kein Datum.
+    expect(extractHeader(["Datum 2026/12/23/7"], late).suggestion.issueDate).toBeNull();
+    expect(extractHeader(["Datum 2026/12/0045"], late).suggestion.issueDate).toBeNull();
+    expect(extractHeader(["Datum 2026/13/40"], late).suggestion.issueDate).toBeNull();
     expect(extractHeader(["Rechnung vom 1.3.2026"], ctx).suggestion.issueDate).toBe("2026-03-01");
   });
 

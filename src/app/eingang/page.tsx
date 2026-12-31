@@ -12,6 +12,8 @@ import { IncomingHandoverForm } from "@/components/incoming/IncomingHandoverForm
 import { accountingScope, bookingQueueStart } from "@/components/incoming/incoming-nav";
 import { loadBookingChoices } from "@/components/incoming/incoming-accounting-core";
 import { lastPaymentAccount, loadCategorySuggestions, loadListExtras } from "@/components/incoming/incoming-list-core";
+import { RereadIncoming } from "@/components/incoming/RereadIncoming";
+import { rereadState } from "@/domain/incoming/extract/reread";
 import { AutoRefresh } from "@/components/incoming/AutoRefresh";
 import { INCOMING_TABS, bookAllLabel, VALIDATION_FILTERS, parseDocTypeFilter, tabFilter, type IncomingTab, type ValidationFilter } from "@/components/incoming/incoming-ui";
 import { incomingReportFilter } from "@/domain/incoming/report-filter";
@@ -102,6 +104,7 @@ subtitle="Rechnungen und Quittungen ablegen und bearbeiten. Die Originaldatei bl
           <span className="ml-2 text-ink-muted">Anlagen aus dem Rechnungs-Postfach zur Sichtung</span>
         </p>
       ) : null}
+      <RereadIncoming state={await rereadState(org.id)} />
       <AutoRefresh active={(validationCounts.PENDING ?? 0) > 0} />
       <IncomingList rows={rows.map((r) => ({ ...r, extras: extras.rows[r.id] }))} bulk={{ ...choices, today, lastAccount }} suggestions={suggestions} tab={tab} counts={counts} validationCounts={validationCounts} pruefung={pruefung} belegtyp={belegtyp} page={page} pageCount={pageCount} today={today} contactNames={contactNames} q={q} contact={kontakt} report={report} />
       <IncomingHandoverForm defaultFrom={`${today.slice(0, 8)}01`} defaultTo={today} />

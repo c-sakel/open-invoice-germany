@@ -135,4 +135,6 @@ export const MAX_AI_CONTENT_CHARS = 32_000;
 export const AUTO_EXTRACT_BATCH = 20;
 /** Gesamtzeit der automatischen KI-Auslesung je Lauf des Scheduler-Jobs; danach endet der Lauf, damit andere Jobs nie darauf warten. */
 export const AUTO_EXTRACT_RUN_MS = 2 * 60_000;
+/** „Neu auslesen“ in der Belegliste: Belege je Lauf. */
+export const REREAD_BATCH = 50;
 export const MIN_MAIL_IMAGE_BYTES = 8 * 1024;
