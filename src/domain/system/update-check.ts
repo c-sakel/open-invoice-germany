@@ -11,7 +11,7 @@
  * erste Scheduler-Lauf nach 60 s erneut, eine Tabelle braucht es dafuer nicht.
  */
 import { z } from "zod";
-import { externalRequest } from "@/lib/http/external";
+import { externalGetIfChanged } from "@/lib/http/external";
 import { describeError } from "@/lib/safe-error";
 
 const REPO = "c-sakel/open-invoice-germany";
@@ -78,16 +78,14 @@ const compareSchema = z.object({ ahead_by: z.number().int().min(0) });
 
 /** Antwort als JSON, null bei 304 (unveraendert seit dem letzten ETag). */
 async function getJson(url: string, etag: string | null, fetchImpl?: typeof fetch): Promise<{ json: unknown; etag: string | null } | null> {
-  const res = await externalRequest(url, {
-    method: "GET",
-    headers: { accept: "application/vnd.github+json", "user-agent": "OpenInvoice-Update-Check", ...(etag ? { "if-none-match": etag } : {}) },
+  const res = await externalGetIfChanged(url, {
+    etag,
+    headers: { accept: "application/vnd.github+json", "user-agent": "OpenInvoice-Update-Check" },
     timeoutMs: TIMEOUT_MS,
     maxBytes: MAX_BYTES,
     ...(fetchImpl ? { fetchImpl } : {}),
   });
-  if (res.status === 304) return null;
-  if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
-  return { json: JSON.parse(res.text) as unknown, etag: res.etag ?? null };
+  return res && { json: JSON.parse(res.text) as unknown, etag: res.etag };
 }
 
 async function attempt(what: string, fn: () => Promise<void>): Promise<void> {
