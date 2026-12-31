@@ -93,8 +93,8 @@ describe("Lieferant wiedererkennen", () => {
 
   it("bestätigte IBAN: Treffer mit Begründung; unbestätigt nie; gespeichert wird nur der Prüfwert", async () => {
     const id = await booked(o, withIban(TEST_IBANS.C, "Iban Muster"), [L("FACHLITERATUR", "VST7", 10_000)]);
-    const next = withIban(TEST_IBANS.C, "Ganz anders geschrieben");
-    // Der Name des neuen Belegs darf abweichen.
+    // Andere Schreibweise desselben Namens.
+    const next = withIban(TEST_IBANS.C, "MUSTER, Iban GmbH");
     expect(await suggest(o, next)).toMatchObject({ lines: [["FACHLITERATUR", "VST7"]], reason: "gleiche IBAN, wie beim letzten Beleg" });
     const open = JSON.parse(next.manualJson!);
     expect((await suggest(o, { manualJson: JSON.stringify({ ...open, ibanConfirmed: false }) })).reason).toBeNull();
@@ -109,6 +109,24 @@ describe("Lieferant wiedererkennen", () => {
     await booked(o, withIban(TEST_IBANS.D, "Haendler Eins Muster"), [L("SOFTWARE")]);
     await booked(o, withIban(TEST_IBANS.D, "Haendler Zwei Muster"), [L("SOFTWARE")]);
     expect(await suggest(o, withIban(TEST_IBANS.D, "Haendler Drei Muster"))).toMatchObject(NOTHING);
+  });
+
+  it("IBAN eines Zahlungsdienstes: Kategorie, Steuer und Vorgabe gehen nie auf einen anders benannten Lieferanten über", async () => {
+    const own = await org("Lernen Zahlungsdienst");
+    const id = await booked(own, withIban(TEST_IBANS.D, "Alpenbuch Verlag GmbH"), [L("FACHLITERATUR", "VST7")]);
+    const other = withIban(TEST_IBANS.D, "Kabelwerk Muster KG");
+    expect(await suggest(own, other)).toMatchObject(NOTHING);
+    // Auch nicht bei bekannter USt-IdNr. nur auf dem neuen Beleg oder einem gemeinsamen Allerweltswort.
+    expect(await suggest(own, withIban(TEST_IBANS.D, "Kabelwerk Muster KG", { supplierVatId: "DE866666666" }))).toMatchObject(NOTHING);
+    expect(await suggest(own, withIban(TEST_IBANS.D, "Muster Verlag GmbH"))).toMatchObject(NOTHING);
+    expect((await suggest(own, withIban(TEST_IBANS.D, "Alpenbuch"))).lines).toEqual([["FACHLITERATUR", "VST7"]]);
+
+    await pinSupplierPosting(own, id, "tester", { now: tick() });
+    expect(await suggest(own, other)).toMatchObject(NOTHING);
+    expect((await suggest(own, withIban(TEST_IBANS.D, "Alpenbuch Verlag"))).reason).toBe("feste Vorgabe für diesen Lieferanten");
+    // Vergessen beim anderen Lieferanten lässt die Vorgabe stehen.
+    await forgetSupplier(own, await doc(own, withIban(TEST_IBANS.D, "Kabelwerk Muster KG", { supplierVatId: "DE866666666" })), "tester", { now: tick() });
+    expect((await suggest(own, withIban(TEST_IBANS.D, "Alpenbuch Verlag"))).reason).toBe("feste Vorgabe für diesen Lieferanten");
   });
 
   it("gleicher Name ohne Rechtsform: nur Kategorie, Steuer aus dem Beleg, kein Zahlweg, Prüfhinweis", async () => {

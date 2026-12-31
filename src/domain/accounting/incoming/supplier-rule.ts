@@ -17,7 +17,7 @@ import { SUPPLIER_KEY_KINDS, SUPPLIER_KEY_SELECT, supplierKeysOf, type SupplierK
 import { INCOMING_CATEGORY_DIRECTIONS } from "@/domain/accounting/posting/incoming";
 import { cleanActor, resolveNow, type WriteOptions } from "./allocation";
 import { LEARN_BOOKINGS, learnPostings, mergedLines, type LearnBooking } from "./learn";
-import { isForgotten, learnableWhere, loadMoneyAccounts, loadSupplierLearning, loadSupplierRules, type SupplierRuleRow } from "./learn-read";
+import { isForgotten, learnableWhere, loadMoneyAccounts, loadSupplierLearning, loadSupplierRules, pinOfOther, UNKNOWN_SUPPLIER, type SupplierRuleRow } from "./learn-read";
 import { isAccountingEnabled } from "./read";
 
 export const SUPPLIER_RULE_ENTITY = "INCOMING_SUPPLIER_RULE";
@@ -132,21 +132,21 @@ async function write(orgId: string, plan: (tx: Prisma.TransactionClient) => Prom
 }
 
 /** Merkmale eines eigenen Belegs (stärkstes zuerst) mit Anzeigename (Kontaktname vor Rechnungsname). */
-async function supplierRefs(tx: Prisma.TransactionClient, orgId: string, id: string): Promise<[RuleRef, ...RuleRef[]]> {
+async function supplierRefs(tx: Prisma.TransactionClient, orgId: string, id: string): Promise<{ refs: [RuleRef, ...RuleRef[]]; name: string | null }> {
   const row = id.length > 0 && id.length <= 64 ? await tx.incomingInvoice.findFirst({ where: { id, orgId }, select: SUPPLIER_KEY_SELECT }) : null;
   if (!row) throw new NotFoundError(NOT_FOUND);
   const { keys, name } = supplierKeysOf(row);
   const contact = keys.CONTACT === undefined ? null : await tx.customer.findFirst({ where: { id: keys.CONTACT, orgId }, select: { name: true } });
-  const label = (contact?.name ?? name ?? "Unbekannter Lieferant").slice(0, 200);
+  const label = (contact?.name ?? name ?? UNKNOWN_SUPPLIER).slice(0, 200);
   const [strongest, ...others] = SUPPLIER_KEY_KINDS.flatMap((kind) => (keys[kind] === undefined ? [] : [{ kind, key: keys[kind], label }]));
   if (strongest === undefined) throw new AccountingError("VALIDATION", [NO_SUPPLIER_TEXT]);
-  return [strongest, ...others];
+  return { refs: [strongest, ...others], name };
 }
 
 /** „Immer so vorschlagen“: gespeicherte Kontierung dieses Belegs als Vorgabe für den Lieferanten. */
 export async function pinSupplierPosting(orgId: string, id: string, actor: string, opts: WriteOptions = {}): Promise<void> {
   const plan = async (tx: Prisma.TransactionClient): Promise<RuleWrite[]> => {
-    const [ref] = await supplierRefs(tx, orgId, id);
+    const { refs: [ref] } = await supplierRefs(tx, orgId, id);
     const own = pinnable(await tx.incomingAllocation.findMany({ where: { orgId, incomingInvoiceId: id }, orderBy: { lineNo: "asc" }, select: LINE_SELECT }));
     if (typeof own === "string") throw new AccountingError("VALIDATION", [own]);
     const category = await tx.bookingCategory.findFirst({ where: { orgId, key: own.categoryKey }, select: { archived: true, direction: true } });
@@ -164,12 +164,12 @@ export async function forgetSupplier(orgId: string, id: string, actor: string, o
   const now = resolveNow(opts);
   const change = { forgetBefore: now, categoryKey: null, taxCode: null };
   const plan = async (tx: Prisma.TransactionClient): Promise<RuleWrite[]> => {
-    const [ref, ...others] = await supplierRefs(tx, orgId, id);
+    const { refs: [ref, ...others], name } = await supplierRefs(tx, orgId, id);
     const pinned = await tx.incomingSupplierRule.findMany({
       where: { orgId, categoryKey: { not: null }, OR: [ref, ...others].map(({ kind, key }) => ({ kind, key })) },
       select: { kind: true, key: true, label: true },
     });
-    return [{ ref, change }, ...pinned.filter((p) => p.kind !== ref.kind).map((p) => ({ ref: p, change }))];
+    return [{ ref, change }, ...pinned.filter((p) => p.kind !== ref.kind && !pinOfOther(p, name)).map((p) => ({ ref: p, change }))];
   };
   await write(orgId, plan, cleanActor(actor), now);
 }
@@ -236,7 +236,7 @@ export async function listLearnedSuppliers(orgId: string): Promise<LearnedSuppli
     const posting = pin ?? main;
     if (posting === null) continue;
     out.push({
-      label: (g.keys.CONTACT !== undefined ? contacts.get(g.keys.CONTACT) : undefined) ?? (g.label || (pin?.label ?? "Unbekannter Lieferant")),
+      label: (g.keys.CONTACT !== undefined ? contacts.get(g.keys.CONTACT) : undefined) ?? (g.label || (pin?.label ?? UNKNOWN_SUPPLIER)),
       kind: g.kind,
       categoryKey: posting.categoryKey,
       categoryName: names.get(posting.categoryKey) ?? posting.categoryKey,

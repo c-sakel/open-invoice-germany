@@ -5,7 +5,8 @@
  * Merkmale vom stärksten zum schwächsten: zugeordneter Kontakt, USt-IdNr., IBAN (nur als HMAC verglichen; aus der Datei oder
  * von Hand bestätigt), Name ohne Rechtsform. Das erste Merkmal mit Buchungen zählt. Schützen vor Verwechslung:
  * - Bei IBAN und Name scheiden Buchungen mit anderem Kontakt oder anderer USt-IdNr. aus.
- * - Eine IBAN, die zu mehreren Lieferanten gehört (Zahlungsdienst, Factoring), zählt nicht.
+ * - Eine IBAN, die zu mehreren Lieferanten gehört (Zahlungsdienst, Factoring), zählt nicht; dafür genügt, dass eine frühere
+ *   Buchung einen anderen Namen nennt als der Beleg. Dasselbe gilt für eine an der IBAN gespeicherte Vorgabe.
  * Stornierte Buchungen zählen nicht (`bookedEntryId` ist dann leer), ebenso Belege ohne Kontierung (an eine Bank- oder
  * Kassenbuchung gehängte Quittungen) und alles vor dem Stichtag „vergessen“.
  */
@@ -14,9 +15,11 @@ import { ciContains, dbInternal } from "@/lib/db";
 import { describeError } from "@/lib/safe-error";
 import { hasInvoiceXml, readParsedIncoming } from "@/domain/incoming/list";
 import { firstNameToken } from "@/domain/incoming/supplier";
-import { contradictingSupplier, SUPPLIER_KEY_KINDS, SUPPLIER_KEY_SELECT, supplierKeysOf, type SupplierKeyKind, type SupplierKeys } from "@/domain/incoming/supplier-keys";
+import { contradictingName, contradictingSupplier, SUPPLIER_KEY_KINDS, SUPPLIER_KEY_SELECT, supplierKeysOf, type SupplierKeyKind, type SupplierKeys } from "@/domain/incoming/supplier-keys";
 import { keywordsOf, LEARN_BOOKINGS, mergedLines, type KeywordBooking, type LearnBooking, type LearnedPayment } from "./learn";
 
+/** Bezeichnung einer Vorgabe ohne bekannten Namen. */
+export const UNKNOWN_SUPPLIER = "Unbekannter Lieferant";
 const PAGE = 200;
 const MAX_PAGES = 5;
 /** So viele E-Rechnungen werden höchstens für Stichwörter gelesen (nur bei unbekanntem Lieferanten). */
@@ -73,12 +76,16 @@ function sharedIban(hits: readonly SupplierKeys[]): boolean {
   return new Set(hits.map((h) => h.NAME)).size > 1;
 }
 
+/** Vorgabe an der IBAN eines anders benannten Lieferanten? */
+export const pinOfOther = (rule: Pick<SupplierRuleRow, "kind" | "label">, name: string | null): boolean =>
+  rule.kind === "IBAN" && rule.label !== UNKNOWN_SUPPLIER && contradictingName(name, rule.label);
+
 /** Ids der letzten Buchungen desselben Lieferanten über genau ein Merkmal (neueste zuerst). */
 async function bookingsBy(orgId: string, id: string, { keys: mine, name }: ReturnType<typeof supplierKeysOf>, kind: SupplierKeyKind, rules: readonly SupplierRuleRow[]): Promise<string[]> {
   const key = mine[kind];
   const filter = key === undefined ? null : prefilter(kind, key, name);
   if (filter === null) return [];
-  const hits: { id: string; keys: SupplierKeys }[] = [];
+  const hits: { id: string; keys: SupplierKeys; name: string | null }[] = [];
   const wanted = kind === "IBAN" ? 4 * LEARN_BOOKINGS : LEARN_BOOKINGS;
   for (let page = 0, cursor: string | undefined; page < MAX_PAGES; page++) {
     const rows = await dbInternal.incomingInvoice.findMany({
@@ -89,15 +96,15 @@ async function bookingsBy(orgId: string, id: string, { keys: mine, name }: Retur
       select: { ...SUPPLIER_KEY_SELECT, bookedAt: true },
     });
     for (const r of rows) {
-      const { keys: theirs } = supplierKeysOf(r);
+      const { keys: theirs, name: theirName } = supplierKeysOf(r);
       if (theirs[kind] !== key || ((kind === "IBAN" || kind === "NAME") && contradictingSupplier(mine, theirs))) continue;
       if (isForgotten(rules, theirs, r.bookedAt, kind) || isForgotten(rules, mine, r.bookedAt, kind)) continue;
-      hits.push({ id: r.id, keys: theirs });
+      hits.push({ id: r.id, keys: theirs, name: theirName });
     }
     cursor = rows.at(-1)?.id;
     if (hits.length >= wanted || rows.length < PAGE) break;
   }
-  if (kind === "IBAN" && sharedIban(hits.map((h) => h.keys))) return [];
+  if (kind === "IBAN" && (hits.some((h) => contradictingName(name, h.name)) || sharedIban(hits.map((h) => h.keys)))) return [];
   return hits.slice(0, LEARN_BOOKINGS).map((h) => h.id);
 }
 
@@ -170,7 +177,7 @@ export async function loadSupplierLearning(orgId: string, id: string, usable: Re
   const supplier = supplierKeysOf(row);
   const { keys } = supplier;
   const pinOf = (kind: SupplierKeyKind): SupplierLearning["pinned"] => {
-    const r = rules.find((x) => x.kind === kind && x.key === keys[kind] && x.categoryKey !== null && usable.has(x.categoryKey));
+    const r = rules.find((x) => x.kind === kind && x.key === keys[kind] && x.categoryKey !== null && usable.has(x.categoryKey) && !pinOfOther(x, supplier.name));
     return r === undefined ? null : { ...r, kind };
   };
   // Eine Vorgabe über ein starkes Merkmal gilt vor jeder Historie, über IBAN oder Name erst nach der stärkeren Historie.
