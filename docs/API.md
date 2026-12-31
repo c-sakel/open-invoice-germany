@@ -960,6 +960,18 @@ Vorerfassung, verbindlich ist die Buchführung der Kanzlei: jede Berichtsantwort
 
 Fremde oder unbekannte Kennungen liefern `404`. `GET /api/v1/Accounting/Period` nennt zusätzlich `assetCandidates` (Anlagekäufe ohne Anlagegut je Monat, ein Hinweis, keine Sperre).
 
+## Lagerbestand
+
+`Product` trägt `trackStock` (Bestand führen), `gtin`, `minStockMilli`, `defaultLocationId` und nur lesend `stockMilli` (Bestand in 1/1000 Einheit, `null` ohne Bestandsführung). Das Festschreiben einer Rechnung bucht den Abgang für Positionen mit `productId`, ein Storno die Rückgabe.
+
+`POST /api/v1/Product/{id}/stock` (Scope `write`) bucht von Hand:
+
+```json
+{ "type": "RECEIPT", "quantityMilli": 50000, "note": "Lieferung", "requestKey": "lieferung-2026-0815" }
+```
+
+`type`: `RECEIPT` (Zugang), `ISSUE` (Abgang), `COUNT` (gezählter Bestand) oder `TRANSFER` (Umlagerung, zusätzlich `toLocationId`). `locationId` fehlt = Lagerort des Artikels, `null` = ohne Ort. Derselbe `requestKey` bucht nur einmal; die Antwort nennt `totalMilli`, `locationMilli` und `booked`. Lagerorte und Etiketten gibt es nur in der Oberfläche.
+
 ## Fehlende Endpunkte / Grenzen (siehe auch [LIMITATIONEN.md](LIMITATIONEN.md))
 
 - Die meisten Aktions-Endpunkte (`/finalize`, `/cancel`, `/credit`, `/convert`,

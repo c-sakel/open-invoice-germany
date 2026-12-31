@@ -2,7 +2,7 @@
 
 Damit niemand böse Überraschungen erlebt: Das hier ist (noch) **nicht** abgedeckt oder nur eingeschränkt. Stand: November 2026.
 
-Die Liste ist nach Themen gegliedert: Betrieb und Sicherheit, E-Rechnung, Zahlung/Mahnwesen/Abos, E-Mail- und Postversand, Kundenportal, Bankabgleich, Daten und Recht, Belege und Dokumentworkflow, Teil-/Abschlags-/Schlussrechnungen, Editor und PDF-Layout, Stammdaten und Oberfläche, REST-API/Webhooks, Auswertungen, GoBD-Betrieb, CSV-Import/-Export, Preise und Verbrauch sowie der bewusst nicht umgesetzte Funktionsumfang am Ende.
+Die Liste ist nach Themen gegliedert: Betrieb und Sicherheit, E-Rechnung, Zahlung/Mahnwesen/Abos, E-Mail- und Postversand, Kundenportal, Bankabgleich, Daten und Recht, Belege und Dokumentworkflow, Teil-/Abschlags-/Schlussrechnungen, Editor und PDF-Layout, Stammdaten und Oberfläche, REST-API/Webhooks, Auswertungen, GoBD-Betrieb, CSV-Import/-Export, Preise und Verbrauch, Lager sowie der bewusst nicht umgesetzte Funktionsumfang am Ende.
 
 Datumsangaben zu Altbelegen beziehen sich auf den Programmstand; maßgeblich ist, wann die eigene Installation aktualisiert wurde.
 
@@ -542,10 +542,27 @@ Alle Auswertungen sind eine **Vorerfassung**; verbindlich ist die Buchführung d
 - **Nur Oberfläche:** USt-Einstellungen je Jahr (Zeitraum, Dauerfristverlängerung, festgesetzte Sondervorauszahlung), ZM-Zeitraum, Markieren als übermittelt und „Neue Standardkonten übernehmen“. Per REST und MCP gibt es alle Berichte, Anlagen, AfA-Vorschau und -Lauf, Wertabgabe und die 10-Tage-Entscheidung.
 - **Prüferexport:** Die neuen Dateien (`anlagen.csv`, `anlagen_ereignisse.csv`, `steuermeldungen.csv`, `euer_jahreszuordnung.csv`) stehen wie das übrige Journal ohne Formel-Neutralisierung im Export; die CSV der Berichte schützt Formelzeichen.
 
+## Lager
+- **Nur Mengen, keine Werte.** Es gibt keinen Wareneinsatz, keine Bewertung (kein FIFO, kein Durchschnittspreis), keine Serien- oder Chargennummern, keine Stücklisten, keine Reservierung und keine Bestellungen. Die Buchhaltung erfährt vom Lager nichts.
+- **Kein Ersatz für die Inventur.** „Zählen“ setzt den Bestand im Programm; eine Inventur mit Aufnahmelisten, Stichtag und Bewertung (§§ 240, 241 HGB) ist das nicht.
+- **Eingangsbelege buchen keinen Zugang.** Ware, die ankommt, trägst du im Lager von Hand ein.
+- **Gebucht wird beim Festschreiben der Rechnung, nicht beim Lieferschein.** Wer Ware lange vor der Rechnung ausliefert, sieht sie bis dahin noch im Bestand.
+- **Teilrechnung über Prozent oder Betrag und Abschlagsrechnung buchen nichts.** Nach Abschlägen bucht die Schlussrechnung die volle Menge; nach reinen Prozent-Teilrechnungen gibt es keine Schlussrechnung, der Abgang ist dann von Hand zu buchen.
+- **Nur Positionen mit ausgewähltem Artikel.** Von Hand eingetippte Positionen buchen nichts, auch wenn Name oder Artikelnummer passen. Belege aus der Zeit vor dieser Funktion tragen keinen Artikelbezug und buchen ebenfalls nichts.
+- **Andere Einheit, keine Buchung.** Steht auf der Rechnung „Karton“ und am Artikel „Stück“, bleibt der Bestand unverändert; ein Hinweis erscheint nach dem Festschreiben. Eine Umrechnung gibt es nicht.
+- **Teilgutschrift:** Ware kommt nur zurück, wenn Einheit, Einzelpreis und Rabatt der Rechnungsposition gleich sind, höchstens die verkaufte Menge. Bei jedem anderen Fall ist eine Rückgabe von Hand als Zugang zu buchen.
+- **Verkäufe gehen immer vom Lagerort des Artikels ab.** Liegt Ware an mehreren Orten, kann ein Ort unter null und ein anderer zu hoch stehen, obwohl die Summe stimmt; Umlagern oder Zählen gleicht das aus.
+- **Lagerorte sind eine flache Liste** ohne Ebenen und nur in der Oberfläche pflegbar, nicht über REST oder MCP.
+- **CSV:** Import und Export der Produkte kennen die Lagerfelder (Bestand, Mindestbestand, EAN, Lagerort) nicht.
+- **Etiketten:** Die Maße der Bogen stammen aus veröffentlichten Hersteller- und Vorlagenangaben und können bis etwa 1 mm abweichen; Drucker verziehen zusätzlich. Dafür gibt es Testblatt und Verschiebung. Der Druck wurde am Bildschirm geprüft (Codes aus dem PDF gelesen), nicht mit jedem Drucker. Die Bogenbezeichnungen beschreiben nur, wozu eine Vorlage passt; das Projekt steht in keiner Verbindung zu den Herstellern.
+- **Zu kleine Etiketten:** Passt ein Code nicht lesbar aufs Etikett, lässt ihn das Programm weg und sagt es. Artikelnummern mit Umlauten bekommen keinen Strichcode (Code 128 kann sie nicht zuverlässig darstellen), der QR-Code geht.
+- **QR-Code mit Link** nur mit gesetztem `APP_BASE_URL`; ohne diese Angabe steht nur der Code darin. Ändert sich die Adresse, führt der alte Link ins Leere; im Scanfeld wird das Etikett weiter erkannt.
+- **Handscanner** müssen dieselbe Tastaturbelegung haben wie der Rechner, sonst kommen Zeichen wie der Bindestrich falsch an. Einen Kamera-Scanner in der Anwendung gibt es nicht; die Kamera-App des Handys öffnet den QR-Link.
+
 ## Bewusst nicht umgesetzt
 Diese Punkte sind keine Lücken, sondern bewusste Projektentscheidungen (Abgrenzung: keine vollständige Buchhaltungssoftware; die einfache Buchführung als Vorerfassung steht im Abschnitt „Buchhaltung“):
 
-- **Bilanz, Jahresabschluss, Lohn, Steuererklärung, Warenwirtschaft/Lager.** Ein Anlagenverzeichnis mit linearer AfA für die EÜR gibt es (siehe „Buchhaltung“); eine vollständige Anlagenbuchhaltung nicht.
+- **Bilanz, Jahresabschluss, Lohn, Steuererklärung, Warenwirtschaft.** Es gibt nur einen einfachen Lagerbestand je Artikel (siehe „Lager“). Ein Anlagenverzeichnis mit linearer AfA für die EÜR gibt es (siehe „Buchhaltung“); eine vollständige Anlagenbuchhaltung nicht.
 - **Mehrbenutzer und Rollen** (ein Admin-Konto, siehe „Betrieb & Sicherheit").
 - **Kassensystem:** keine offene Ladenkasse, keine Registrierkasse, keine technische Sicherheitseinrichtung (§ 146a AO, KassenSichV); das Kassenbuch ist eine tägliche Aufzeichnung von Hand.
 - **Zweiter Kontoabrufweg:** kein Abruf per Bank-API neben FinTS.

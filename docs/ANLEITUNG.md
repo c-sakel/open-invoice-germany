@@ -1105,6 +1105,37 @@ Je Geschäftsjahr: Voranmeldungszeitraum (monatlich oder vierteljährlich), Daue
 
 ---
 
+## 6n. Lager (Menü „Lager“)
+
+Für alle, die wissen wollen, was noch da ist. Ein kleiner Zähler je Artikel, keine Warenwirtschaft.
+
+### Einschalten
+`Produkte → Artikel öffnen → „Lagerbestand führen“` ankreuzen und speichern. Freiwillig dazu: **Mindestbestand** (ab dieser Menge gilt der Artikel als „bald leer“), **EAN/GTIN** und, sobald es Lagerorte gibt, der **Lagerort**, an dem der Artikel normalerweise liegt. Sobald der erste Artikel eingeschaltet ist, erscheint links der Menüpunkt **Lager**. Danach den Artikel dort öffnen und einmal **Zählen**: Das ist der Anfangsbestand. Leistungen wie „Montagestunde“ lässt du aus.
+
+### Was von selbst passiert
+- **Rechnung festschreiben** zieht die Menge ab. Entwürfe, Angebote, Auftragsbestätigungen, Proforma, Lieferscheine und Abschlagsrechnungen ändern nichts; bei Abschlägen zieht erst die Schlussrechnung ab.
+- **Storno** bringt die Menge zurück, eine **Teilgutschrift** nur bei gleichem Preis und gleicher Einheit. Ein anderer Preis gilt als Nachlass.
+- **Zu wenig da?** Die Rechnung geht trotzdem durch. Du bekommst einen Hinweis, der Bestand steht unter null, und einmal Zählen bringt ihn in Ordnung.
+- Abgezogen wird nur, wenn der Artikel in der Position **ausgewählt** wurde (nicht von Hand eingetippt) und die Einheit dieselbe ist wie am Artikel.
+
+### Zugang, Abgang, Zählen, Umlagern
+Unter `Lager → Bestand` den Artikel antippen oder seinen Code scannen. Vier Knöpfe: **Zugang** (Ware ist gekommen), **Abgang** (verbraucht, kaputt), **Zählen** (du gibst an, was wirklich da ist) und **Umlagern** (von einem Ort an einen anderen). Darunter steht der Verlauf. Eine Buchung lässt sich nicht ändern oder löschen; bei einem Fehler zählst du neu.
+
+### Lagerorte (`Lager → Lagerorte`)
+Einen Ort anlegen oder gleich eine Reihe, zum Beispiel „Regal A, Fach“ von 1 bis 12. Jeder Ort bekommt einen kurzen Code, den du ändern kannst. Orte sind freiwillig: Ohne Orte wird der Artikel einfach gesamt gezählt. Verkäufe gehen vom Lagerort des Artikels ab; ist keiner eingetragen, stehen sie unter „Ohne Ort“. Archivieren geht nur, wenn der Ort leer ist.
+
+### Etiketten drucken (`Lager → Etiketten`)
+1. Artikel oder Lagerorte auswählen und die Anzahl eintragen.
+2. Bogen oder Rolle wählen (die Bezeichnungen stehen auf der Packung) oder **Eigene Maße** eingeben. Ist der Bogen schon angefangen, tippst du in der Vorschau auf das erste freie Etikett.
+3. **PDF öffnen** und drucken. Im Druckdialog **„100 %“ oder „Tatsächliche Größe“** wählen, nie „An Seite anpassen“, sonst stimmen die Maße nicht.
+
+Vor dem ersten echten Bogen das **Testblatt** auf normales Papier drucken und gegen den Bogen halten. Sitzt es schief, verschiebst du den Druck in Millimetern; die Einstellung merkt sich der Browser. Der aufgedruckte Preis ist immer der Endpreis, den deine Kunden zahlen.
+
+### Scannen
+Ein Handscanner (USB oder Bluetooth), der wie eine Tastatur tippt, reicht: Ins Feld „Code scannen oder suchen“ scannen, der Artikel oder Ort öffnet sich. Mit der Handykamera scannst du den **QR-Code** des Etiketts; dafür muss `APP_BASE_URL` gesetzt sein, weil der QR-Code dann den Link enthält.
+
+---
+
 ## 7. Per Sprache mit einem KI-Assistenten (MCP)
 
 Statt Formulare auszufüllen, kannst du OpenInvoice auch **per Sprache** über einen mitgelieferten **MCP-Server** bedienen — mit jedem MCP-fähigen KI-Assistenten. Einrichtung, Datenschutz-Hinweise (DSGVO/Art. 28) und die vollständige Tool-Liste stehen in **[docs/MCP.md](MCP.md)**; lies das dort zuerst, bevor du echte Kundendaten per Cloud-LLM verarbeiten lässt.
