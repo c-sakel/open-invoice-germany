@@ -18,7 +18,7 @@ import { DatevExportError } from "./errors";
 import { storedExportSchema, type StoredFile, type StoredManual } from "./stored";
 
 export { planDatevExport, type DatevPlan } from "./plan";
-export { datevStatus, type DatevStatus } from "./late";
+export { datevStatus, hasItemsBefore, type DatevStatus } from "./late";
 
 const TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 } as const;
 

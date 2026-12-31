@@ -206,6 +206,7 @@ export function serializeDatevStatus(s: DatevStatus) {
     objectName: "DatevStatus" as const,
     confirmed: s.confirmed,
     replacedByJournal: s.replacedByJournal,
+    replacedFrom: s.replacedFrom,
     exportedMonths: s.exportedMonths.map((m) => ({ month: m.month, exportId: m.exportId, createdAt: iso(m.createdAt) })),
     pendingLate: s.pendingLate,
   };
@@ -214,7 +215,8 @@ export function serializeDatevStatus(s: DatevStatus) {
 export const datevStatusSchema = z.object({
   objectName: z.literal("DatevStatus"),
   confirmed: z.boolean(),
-  replacedByJournal: z.boolean().describe("Mit eingeschalteter Buchhaltung kommt der Stapel aus dem Journal (Accounting/DatevBatch); dieser Export ist dann gesperrt."),
+  replacedByJournal: z.boolean().describe("Mit eingeschalteter Buchhaltung kommt der Stapel aus dem Journal (Accounting/DatevBatch); dieser Export gilt dann nur noch fuer Vorgaenge vor dem Buchfuehrungsbeginn (replacedFrom)."),
+  replacedFrom: z.string().nullable().describe("Buchfuehrungsbeginn (Berliner Tag, JJJJ-MM-TT), ab dem dieser Export gesperrt ist; null, wenn er nicht abgeloest ist."),
   exportedMonths: z.array(z.object({ month: z.string(), exportId: z.string(), createdAt: z.string().nullable() })),
   pendingLate: z.array(z.object({ month: z.string(), count: z.number().int(), amountCents: z.number().int() })).describe("Nachtraege in bereits exportierten Monaten."),
 });

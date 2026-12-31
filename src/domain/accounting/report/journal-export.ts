@@ -158,13 +158,14 @@ export async function buildJournalExport(orgId: string, year: number, now: Date 
       if (page.length < PAGE) break;
       after = page[page.length - 1].seq;
     }
-    const exported = await tx.journalExportItem.findMany({ where: { orgId, journalEntry: { fiscalYear: year } }, select: { journalEntryId: true } });
+    // Storno einer mit dem bisherigen Export uebergebenen Buchung: wie die Buchung selbst.
+    const exported = await tx.journalEntry.findMany({ where: { ...where, OR: [{ exportItems: { some: {} } }, { reversesEntry: { is: { exportItems: { some: { kind: "LEGACY" } } } } }] }, select: { id: true } });
     return {
       entries: rows,
       balances: report,
       accounts: await tx.ledgerAccount.findMany({ where: { orgId }, orderBy: { number: "asc" }, select: { number: true, name: true, kind: true, defaultTaxCode: true, archived: true } }),
       numbers: await documentNumbers(tx, orgId, year),
-      handedOver: new Set(exported.map((l) => l.journalEntryId)),
+      handedOver: new Set(exported.map((e) => e.id)),
     };
   }, REPORT_TX_OPTIONS);
 

@@ -6,7 +6,7 @@ import { berlinMonthKey } from "@/lib/berlin-time";
 import { getDatevSettings } from "@/domain/export/datev/settings";
 import { listDatevMapping } from "@/domain/export/datev/mapping";
 import { listUsedMappingKeys } from "@/domain/export/datev/used-keys";
-import { datevStatus, listDatevExports } from "@/domain/export/datev/run";
+import { datevStatus, hasItemsBefore, listDatevExports } from "@/domain/export/datev/run";
 import { buildMappingRows, toHistoryRow } from "@/domain/export/datev/ui";
 import { DatevSettingsForm } from "@/components/datev/DatevSettingsForm";
 import { DatevConfirmForm, DatevMappingTable, DatevTemplateButton, type DatevConfirmInfo } from "@/components/datev/DatevMappingTable";
@@ -16,9 +16,13 @@ import { DatevConfirmBanner } from "@/components/datev/DatevConfirmBanner";
 
 export const dynamic = "force-dynamic";
 
-function previousMonth(now: Date): string {
+/** Vormonat; bei abgelöstem Export höchstens der Monat des letzten Tages vor dem Buchführungsbeginn. */
+function defaultMonth(now: Date, replacedFrom: string | null): string {
   const [y, m] = berlinMonthKey(now).split("-").map(Number);
-  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+  const previous = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+  if (replacedFrom === null) return previous;
+  const last = new Date(Date.parse(`${replacedFrom}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 7);
+  return last < previous ? last : previous;
 }
 
 export default async function DatevSettingsPage() {
@@ -31,6 +35,8 @@ export default async function DatevSettingsPage() {
     datevStatus(org.id, now),
     listDatevExports(org.id, { limit: 50, source: "DOCUMENT" }),
   ]);
+  // Abgelöster Export: nur anbieten, wenn es Vorgänge vor dem Buchführungsbeginn gibt.
+  const openBefore = status.replacedFrom !== null && (await hasItemsBefore(org.id, status.replacedFrom)) ? status.replacedFrom : null;
   const chart = settings.chartOfAccounts === "SKR03" || settings.chartOfAccounts === "SKR04" ? settings.chartOfAccounts : null;
   const rows = buildMappingRows({ chart, mapping, used });
   const info: DatevConfirmInfo = {
@@ -100,16 +106,20 @@ export default async function DatevSettingsPage() {
       </Card>
 
       <Card title="Export">
-        {status.replacedByJournal ? (
-          <p className="text-sm">
-            Mit der Buchhaltung kommt der Buchungsstapel aus dem Journal. Der bisherige Export der Ausgangsseite ist gesperrt, damit kein Vorgang doppelt übergeben wird.{" "}
-            <Link href="/buchhaltung/datev" className="font-medium text-pen hover:underline">
-              Zum DATEV-Stapel
-            </Link>
-          </p>
-        ) : (
-          <DatevExportPanel confirmed={info.confirmed} defaultMonth={previousMonth(now)} pendingLate={status.pendingLate} />
-        )}
+        <div className="space-y-4">
+          {status.replacedByJournal && (
+            <p className="text-sm">
+              Mit der Buchhaltung kommt der Buchungsstapel aus dem Journal. Der bisherige Export der Ausgangsseite ist gesperrt, damit kein Vorgang doppelt übergeben wird.{" "}
+              {openBefore && `Er gilt nur noch für Belege und Zahlungen vor dem Buchführungsbeginn am ${openBefore.split("-").reverse().join(".")}. `}
+              <Link href="/buchhaltung/datev" className="font-medium text-pen hover:underline">
+                Zum DATEV-Stapel
+              </Link>
+            </p>
+          )}
+          {(!status.replacedByJournal || openBefore) && (
+            <DatevExportPanel confirmed={info.confirmed} defaultMonth={defaultMonth(now, openBefore)} pendingLate={status.pendingLate} />
+          )}
+        </div>
       </Card>
 
       <Card title="Protokoll">

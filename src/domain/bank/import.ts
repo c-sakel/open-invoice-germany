@@ -161,6 +161,12 @@ async function loadStored(db: Db, orgId: string, planned: readonly PlannedTx[]):
   return stored;
 }
 
+/** Namen, unter denen die eigene Firma im Auszug steht (nie eine Gegenpartei). */
+async function ownNames(db: Db, orgId: string): Promise<string[]> {
+  const org = await db.organization.findUnique({ where: { id: orgId }, select: { legalName: true, accountHolder: true, ownerName: true } });
+  return [org?.legalName, org?.accountHolder, org?.ownerName].filter((n): n is string => !!n?.trim());
+}
+
 async function knownIbans(db: Db, orgId: string): Promise<Set<string>> {
   const org = await db.organization.findUnique({ where: { id: orgId }, select: { iban: true } });
   const methods = await db.paymentMethod.findMany({
@@ -405,7 +411,7 @@ async function importParsed(
         duplicateOf: { importId: prior.id, importedAt: prior.createdAt, supplementPossible: includeDebits && !prior.debitsIncluded },
       };
     }
-    const fresh = selectNewTransactions(planned, await loadStored(dbInternal, orgId, planned));
+    const fresh = selectNewTransactions(planned, await loadStored(dbInternal, orgId, planned), await ownNames(dbInternal, orgId));
     if (fresh.length > MAX_STORED_TX) {
       throw new CamtFormatError("Zu viele neue Umsaetze in einer Datei.", "TOO_MANY_ENTRIES");
     }
@@ -444,7 +450,7 @@ async function importParsed(
       // Schalter zwischenzeitlich umgelegt: nicht mit dem falschen Umfang importieren.
       if ((await debitsEnabled(tx, orgId)) !== includeDebits) throw new BankImportConflictError();
 
-      const fresh = selectNewTransactions(planned, await loadStored(tx, orgId, planned));
+      const fresh = selectNewTransactions(planned, await loadStored(tx, orgId, planned), await ownNames(tx, orgId));
       if (fresh.length > MAX_STORED_TX) {
         throw new CamtFormatError("Zu viele neue Umsaetze in einer Datei.", "TOO_MANY_ENTRIES");
       }

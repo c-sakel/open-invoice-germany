@@ -3,6 +3,7 @@
  * stehen (rueckdatierte Gegenbuchung, spaet festgeschriebener Beleg mit altem Datum). Der Abgleich laeuft ueber die
  * Posten-Schluessel der Exportprotokolle, nie ueber Zeitstempel.
  */
+import { berlinDateKey, berlinMidnight } from "@/lib/berlin-time";
 import { dbInternal } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { docItemKey, paymentItemKey } from "./bookings";
@@ -62,6 +63,7 @@ export interface SupplementCandidates {
  * Posten der `months`, deren Schluessel in keinem Exportposten der Organisation vorkommt.
  * Zahlungen zaehlen nur in Monaten, deren Export nach dem Einschalten des Zahlungsexports entstand (`paymentsSince`):
  * Fruehere Exporte enthielten keine Zahlungen, die Kanzlei hat sie dann aus dem Kontoauszug gebucht (sonst Doppelbuchung).
+ * `before`: nur Posten vor diesem Tag (Buchfuehrungsbeginn, siehe `documentExportLimit`).
  */
 export async function supplementCandidates(
   db: Tx,
@@ -71,11 +73,12 @@ export async function supplementCandidates(
   paymentsSince: Date | null,
   coverage: ReadonlyMap<string, ExportedMonth>,
   now: Date,
+  before: Date | null = null,
 ): Promise<SupplementCandidates> {
   if (months.size === 0) return { docs: [], payments: [] };
   const sorted = [...months].sort();
   const from = monthStartOf(sorted[0]);
-  const to = monthStartOf(sorted[sorted.length - 1], 1);
+  const to = exportEnd(monthStartOf(sorted[sorted.length - 1], 1), before);
   // Vorfilter fuer Belege: was lange vor dem fruehesten Lauf der betroffenen Monate festgeschrieben wurde, steht sicher in dessen Posten.
   // `finalizedAt` wird vor dem Commit gesetzt; ein Beleg, der waehrend eines Laufs auf dessen Sperre wartet, kann einen Zeitstempel
   // knapp vor dem Lauf tragen und trotzdem nicht in den Posten stehen. Daher ein Sicherheitsabstand; der Schluesselabgleich entscheidet.
@@ -105,23 +108,47 @@ export async function supplementCandidates(
   return { docs, payments };
 }
 
-/** Hat die Buchhaltung den Export der Ausgangsseite abgelöst (eingeschaltet oder schon ein Stapel aus dem Journal übergeben)? */
-export async function documentExportReplaced(tx: Tx, orgId: string): Promise<boolean> {
-  const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true } });
-  return settings?.enabled === true || (await tx.datevExport.count({ where: { orgId, source: "JOURNAL" } })) > 0;
+/** Ende des Zeitraums, höchstens der Buchführungsbeginn. */
+export function exportEnd(to: Date, before: Date | null): Date {
+  return before !== null && before.getTime() < to.getTime() ? before : to;
+}
+
+/**
+ * Hat die Buchhaltung den Export der Ausgangsseite abgelöst (eingeschaltet oder schon ein Stapel aus dem Journal übergeben)?
+ * null = nein. Sonst gilt er nur noch für Vorgänge vor dem Buchführungsbeginn `before`: die bucht das Journal nie, ohne ihn
+ * kämen sie nicht zur Kanzlei. Ab dem Beginn übergibt nur das Journal. Ohne Beginn (`before` null) bleibt er ganz gesperrt.
+ */
+export async function documentExportLimit(tx: Tx, orgId: string): Promise<{ before: Date | null } | null> {
+  const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true, bookkeepingStart: true } });
+  const replaced = settings?.enabled === true || (await tx.datevExport.count({ where: { orgId, source: "JOURNAL" } })) > 0;
+  return replaced ? { before: settings?.bookkeepingStart ?? null } : null;
+}
+
+/** Gibt es festgeschriebene Belege oder Zahlungen vor dem Berliner Tag `day` (Buchfuehrungsbeginn), die nur dieser Export uebergibt? */
+export async function hasItemsBefore(orgId: string, day: string): Promise<boolean> {
+  const [y, m, d] = day.split("-").map(Number);
+  const before = berlinMidnight(y, m, d);
+  const finalized = { orgId, status: { not: "DRAFT" }, number: { not: null } } as const;
+  return (
+    (await dbInternal.invoice.findFirst({ where: { ...finalized, issueDate: { lt: before } }, select: { id: true } })) !== null ||
+    (await dbInternal.payment.findFirst({ where: { paidAt: { lt: before }, invoice: finalized }, select: { id: true } })) !== null
+  );
 }
 
 export interface DatevStatus {
   confirmed: boolean;
-  /** Der Buchungsstapel kommt aus dem Journal der Buchhaltung; dieser Export ist gesperrt, seine Nachträge entfallen. */
+  /** Der Buchungsstapel kommt aus dem Journal der Buchhaltung; dieser Export gilt nur noch vor `replacedFrom`. */
   replacedByJournal: boolean;
+  /** Buchführungsbeginn (Berliner Tag JJJJ-MM-TT), ab dem dieser Export gesperrt ist; null = nicht abgelöst oder kein Beginn. */
+  replacedFrom: string | null;
   exportedMonths: { month: string; exportId: string; createdAt: Date }[];
   pendingLate: { month: string; count: number; amountCents: number }[];
 }
 
 export async function datevStatus(orgId: string, now: Date, db: Tx = dbInternal): Promise<DatevStatus> {
   const settings = await getDatevSettings(orgId, db);
-  const replacedByJournal = await documentExportReplaced(db, orgId);
+  const limit = await documentExportLimit(db, orgId);
+  const before = limit?.before ?? null;
   const coverage = await exportedMonths(db, orgId);
   const months = [...coverage.keys()].sort();
   const exported = months.map((m) => {
@@ -129,8 +156,8 @@ export async function datevStatus(orgId: string, now: Date, db: Tx = dbInternal)
     return { month: m, exportId: e.exportId, createdAt: e.createdAt };
   });
   const pending = new Map<string, { count: number; amountCents: number }>();
-  if (months.length > 0 && !replacedByJournal) {
-    const cand = await supplementCandidates(db, orgId, new Set(months), settings.exportPayments, settings.exportPaymentsSince, coverage, now);
+  if (months.length > 0 && (limit === null || before !== null)) {
+    const cand = await supplementCandidates(db, orgId, new Set(months), settings.exportPayments, settings.exportPaymentsSince, coverage, now, before);
     const bump = (month: string, cents: number) => {
       const cur = pending.get(month) ?? { count: 0, amountCents: 0 };
       cur.count += 1;
@@ -142,7 +169,8 @@ export async function datevStatus(orgId: string, now: Date, db: Tx = dbInternal)
   }
   return {
     confirmed: settings.confirmed,
-    replacedByJournal,
+    replacedByJournal: limit !== null,
+    replacedFrom: before === null ? null : berlinDateKey(before),
     exportedMonths: exported,
     pendingLate: [...pending.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([month, v]) => ({ month, ...v })),
   };

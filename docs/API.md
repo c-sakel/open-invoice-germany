@@ -840,7 +840,7 @@ Ein `Idempotency-Key` wird bei diesen schreibenden Aufrufen ignoriert. Fehler `4
 
 ## DATEV-Export
 
-Datei-Export für den Steuerberater (kein Netzaufruf). Alle Endpunkte brauchen den Scope `admin`. Die **Bestätigung der Kontenzuordnung gibt es nur in der Oberfläche**; Bestätigungsfelder (`confirmed`, `confirmedNote`, ...) werden mit `400` abgelehnt, und jede Änderung über die API macht eine bestehende Bestätigung hinfällig. Ohne Bestätigung ist der Export gesperrt (`NOT_CONFIRMED`). Mit eingeschalteter Buchhaltung antwortet `POST /api/v1/DatevExport` mit `409` (`REPLACED_BY_JOURNAL`); dann gilt der Stapel aus dem Journal (siehe unten).
+Datei-Export für den Steuerberater (kein Netzaufruf). Alle Endpunkte brauchen den Scope `admin`. Die **Bestätigung der Kontenzuordnung gibt es nur in der Oberfläche**; Bestätigungsfelder (`confirmed`, `confirmedNote`, ...) werden mit `400` abgelehnt, und jede Änderung über die API macht eine bestehende Bestätigung hinfällig. Ohne Bestätigung ist der Export gesperrt (`NOT_CONFIRMED`). Mit eingeschalteter Buchhaltung antwortet `POST /api/v1/DatevExport` für Zeiträume ab dem Buchführungsbeginn mit `409` (`REPLACED_BY_JOURNAL`); dann gilt der Stapel aus dem Journal (siehe unten). Zeiträume davor bleiben offen, im Monat des Beginns nur mit den Vorgängen vor diesem Tag; der Beginn steht als `replacedFrom` in `DatevExport/status`.
 
 | Endpunkt | Zweck |
 |---|---|

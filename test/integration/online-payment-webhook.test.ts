@@ -376,6 +376,21 @@ describe("Webhook: Modus und Eingabe", () => {
     expect((await eventsOf(l.orgId))[0]).toMatchObject({ result: "IGNORED" });
   });
 
+  it("wiederholte Benachrichtigung zu verworfenem Objekt: ein Eintrag, kein erneutes Anlegen", async () => {
+    const s = await setup("Hook Wiederholt GmbH");
+    const gone = await newAttempt(s);
+    const wrongMode = await newAttempt(s);
+    const fake = fakeFor(new Map([[wrongMode.objectId, paymentJson(wrongMode.objectId, wrongMode.id, { mode: "test" })]]));
+    const create = vi.spyOn(dbInternal.paymentProviderEvent, "create");
+    try {
+      for (let i = 0; i < 3; i++) for (const a of [gone, wrongMode]) expect(await hook(s, a.objectId, fake)).toEqual({ status: 200 });
+      expect(create).toHaveBeenCalledTimes(2);
+    } finally {
+      create.mockRestore();
+    }
+    expect((await eventsOf(s.orgId)).map((e) => e.result)).toEqual(["IGNORED", "IGNORED"]);
+  });
+
   it("falscher Betrag oder fremder Vorgang im Anbieterzustand: ERROR, nichts gebucht", async () => {
     const s = await setup("Hook Betrag GmbH");
     const a = await newAttempt(s);

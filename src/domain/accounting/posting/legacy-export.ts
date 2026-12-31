@@ -11,6 +11,9 @@
  *   im Journal gefaltete Skonto).
  * - Export (`runDatevExport`): exportierte Posten, deren Journalbuchung schon existiert, werden nachgetragen.
  *
+ * Umbuchungen der Umsatzsteuer (`TAX_TRANSFER`) kennt der Altexport nicht. Sie gelten als uebergeben, wenn jede Rechnung,
+ * auf die sie sich beziehen, uebergeben ist (deren Steuer hat die Kanzlei dann schon), nie allein wegen der Zahlung.
+ *
  * Skonto: Journal und DATEV-Export falten eine Skonto-Gegenbuchung nicht zwingend in dieselbe Gegenbuchung (Journal:
  * die vollstaendig aufhebende; DATEV: die erste der Eingabeliste). Massgeblich ist deshalb immer der Posten der
  * Herkunft selbst; der Skonto-Posten (`coveredKeys`) wird der Journalbuchung zugeordnet, in die das Journal das Skonto
@@ -18,6 +21,7 @@
  * Posten nie exportiert wurde, wird nie verdeckt.
  */
 import type { Prisma } from "@/generated/prisma/client";
+import { chunkIds } from "@/lib/id-filter";
 import { recordJournalExportItemsWithinTx, type JournalExportMark } from "@/domain/accounting/journal/write";
 import { docItemKey, paymentItemKey } from "./outgoing";
 import { skontoFoldTargetId } from "./inputs";
@@ -49,9 +53,25 @@ function cross(entryIds: readonly string[], exportIds: Iterable<string>): Journa
   return marks;
 }
 
+/** Vermerkt Umbuchungen, deren Rechnungen alle mit dem Altexport uebergeben sind. */
+async function markTransfers(tx: Tx, orgId: string, where: Prisma.JournalEntryWhereInput): Promise<number> {
+  const transfers = await tx.journalEntry.findMany({
+    where: { ...where, orgId, origin: "TAX_TRANSFER" },
+    select: { id: true, lines: { where: { settlesEntryId: { not: null } }, select: { settlesEntry: { select: { exportItems: { where: { kind: "LEGACY" }, select: { datevExportId: true } } } } } } },
+  });
+  const marks: JournalExportMark[] = [];
+  for (const t of transfers) {
+    const items = t.lines.map((l) => l.settlesEntry?.exportItems ?? []);
+    if (items.length === 0 || items.some((i) => i.length === 0)) continue;
+    const exportIds = new Set(items.flat().flatMap((i) => (i.datevExportId === null ? [] : [i.datevExportId])));
+    marks.push(...cross([t.id], exportIds));
+  }
+  return recordJournalExportItemsWithinTx(tx, orgId, "LEGACY", marks);
+}
+
 /**
  * Lauf: markiert die Buchungen `entryIds` einer Herkunft (`primaryKey`), wenn deren Posten mit dem Altexport uebergeben
- * wurde. `coveredKeys` = weitere vom Journal gefaltete Posten (Skonto). Liefert die Zahl neuer Vermerke.
+ * wurde; Umbuchungen darunter folgen ihrer Rechnung. `coveredKeys` = weitere vom Journal gefaltete Posten (Skonto). Liefert die Zahl neuer Vermerke.
  */
 export async function markLegacyExportWithinTx(
   tx: Tx,
@@ -61,40 +81,27 @@ export async function markLegacyExportWithinTx(
   entryIds: readonly string[],
 ): Promise<number> {
   if (entryIds.length === 0) return 0;
+  const transfers = await markTransfers(tx, orgId, { id: { in: [...entryIds] } });
   const exported = await exportedIn(tx, orgId, [primaryKey, ...coveredKeys]);
-  if (!exported.has(primaryKey)) return 0;
+  if (!exported.has(primaryKey)) return transfers;
   const exportIds = new Set<string>();
   for (const set of exported.values()) for (const x of set) exportIds.add(x);
-  return recordJournalExportItemsWithinTx(tx, orgId, "LEGACY", cross(entryIds, exportIds));
+  const own = await tx.journalEntry.findMany({ where: { orgId, id: { in: [...entryIds] }, origin: { not: "TAX_TRANSFER" } }, select: { id: true } });
+  return transfers + (await recordJournalExportItemsWithinTx(tx, orgId, "LEGACY", cross(own.map((e) => e.id), exportIds)));
 }
 
-/**
- * Buchungen je Herkunftsschluessel ausser Generalumkehrungen (auch stornierte Originale: der Stapel filtert je Herkunft);
- * Zahlungen samt Umbuchung, Schlussrechnungen samt Umbuchung der Abschlagssteuer.
- */
+/** Buchungen je Herkunftsschluessel ausser Generalumkehrungen (auch stornierte Originale) und Umbuchungen. */
 async function entriesByKey(tx: Tx, orgId: string, keys: readonly string[]): Promise<Map<string, string[]>> {
-  const invoiceIds: string[] = [];
-  const paymentIds: string[] = [];
-  for (const k of keys) {
-    if (k.startsWith("doc:")) invoiceIds.push(k.slice(4));
-    else if (k.startsWith("pay:")) paymentIds.push(k.slice(4));
-  }
-  const or: Prisma.JournalEntryWhereInput[] = [];
-  // Belege samt Umbuchung der Abschlagssteuer einer Schlussrechnung (Soll), Zahlungen samt Umbuchung.
-  if (invoiceIds.length > 0) or.push({ origin: { in: ["INVOICE", "TAX_TRANSFER"] }, originId: { in: invoiceIds } });
-  if (paymentIds.length > 0) or.push({ origin: { in: ["PAYMENT", "TAX_TRANSFER"] }, originId: { in: paymentIds } });
-  const out = new Map<string, string[]>();
-  if (or.length === 0) return out;
-  const invoiceSet = new Set(invoiceIds);
+  const idsOf = (prefix: string): string[] => keys.filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length));
   const rows = await tx.journalEntry.findMany({
-    where: { orgId, reversesEntryId: null, OR: or },
+    where: { orgId, reversesEntryId: null, OR: [{ origin: "INVOICE", originId: { in: idsOf("doc:") } }, { origin: "PAYMENT", originId: { in: idsOf("pay:") } }] },
     select: { id: true, origin: true, originId: true },
     orderBy: [{ fiscalYear: "asc" }, { seq: "asc" }],
   });
+  const out = new Map<string, string[]>();
   for (const r of rows) {
     if (r.originId === null) continue;
-    const isDoc = r.origin === "INVOICE" || (r.origin === "TAX_TRANSFER" && invoiceSet.has(r.originId));
-    const key = isDoc ? docItemKey(r.originId) : paymentItemKey(r.originId);
+    const key = r.origin === "INVOICE" ? docItemKey(r.originId) : paymentItemKey(r.originId);
     out.set(key, [...(out.get(key) ?? []), r.id]);
   }
   return out;
@@ -143,5 +150,8 @@ export async function markLegacyAfterDatevExportWithinTx(tx: Tx, orgId: string, 
   const byKey = await entriesByKey(tx, orgId, keys);
   const entryIds = [...new Set([...byKey.values()].flat())];
   if (entryIds.length === 0) return 0;
-  return recordJournalExportItemsWithinTx(tx, orgId, "LEGACY", cross(entryIds, [exportId]));
+  const marked = await recordJournalExportItemsWithinTx(tx, orgId, "LEGACY", cross(entryIds, [exportId]));
+  let transfers = 0;
+  for (const ids of chunkIds(entryIds)) transfers += await markTransfers(tx, orgId, { lines: { some: { settlesEntryId: { in: ids } } } });
+  return marked + transfers;
 }

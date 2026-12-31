@@ -6,6 +6,8 @@
  * keinem unvollständigen Geschäftsjahr (PARTIAL) liegt. Nachträge: Monate, die schon ein Stapel enthielt und die wieder
  * unübergebene Buchungen haben, kommen mit jedem Stapel als eigene Datei mit.
  *
+ * Steht ein Teil eines Vorgangs schon im bisherigen Export, führt der Stapel dessen Umsatzsteuer wie dort (`legacy-tax.ts`).
+ *
  * Interne Angaben (Begründung, interne Notizen) stehen weder im Stapel noch im Protokoll.
  */
 import type { Prisma } from "@/generated/prisma/client";
@@ -30,6 +32,7 @@ import { openTaskBuckets } from "../period";
 import { taxCodeByValue } from "../tax-code/codes";
 import { assignCreditorAccountsWithinTx, creditorSettings, type CreditorSettings } from "./creditors";
 import { receiptGuid } from "./receipts";
+import { withLegacyTax } from "./legacy-tax";
 import { batchRows, type EntryRows, type RowSourceLine } from "./rows";
 
 type Tx = Prisma.TransactionClient;
@@ -69,14 +72,40 @@ const ENTRY_SELECT = {
   reversesEntry: { select: { seq: true, fiscalYear: true } },
   incomingBooked: { select: { id: true, number: true, supplierVatId: true } },
   incomingPayment: { select: { incomingInvoice: { select: { number: true } } } },
-  lines: { orderBy: { lineNo: "asc" }, select: { accountNumber: true, side: true, amountCents: true, taxCode: true, vatKz: true, customerId: true } },
+  lines: { orderBy: { lineNo: "asc" }, select: { accountNumber: true, side: true, amountCents: true, taxCode: true, vatKz: true, customerId: true, settlesEntry: { select: { origin: true, originId: true } } } },
 } as const;
 
 type Entry = Prisma.JournalEntryGetPayload<{ select: typeof ENTRY_SELECT }>;
 
-/** Noch in keinem Export und nicht in einem unvollständigen Geschäftsjahr. */
+const LEGACY_ITEM = { kind: "LEGACY" } as const;
+
+/** Mit dem bisherigen Export übergeben. Ein Storno teilt immer das Schicksal seiner Buchung. */
+const LEGACY_WHERE: Prisma.JournalEntryWhereInput = {
+  OR: [{ exportItems: { some: LEGACY_ITEM } }, { reversesEntry: { is: { exportItems: { some: LEGACY_ITEM } } } }],
+};
+
+/**
+ * Noch in keinem Export und nicht in einem unvollständigen Geschäftsjahr. Umbuchungen der Umsatzsteuer kennt der bisherige Export
+ * nicht: Sie folgen der Rechnung, nicht der Zahlung (übergebene Zahlung zu einer nicht übergebenen Rechnung: Umbuchung offen).
+ */
 export function openEntryWhere(orgId: string, partialYears: readonly number[]): Prisma.JournalEntryWhereInput {
-  return { orgId, exportItems: { none: {} }, ...(partialYears.length > 0 ? { fiscalYear: { notIn: [...partialYears] } } : {}) };
+  const years = [...partialYears];
+  return {
+    orgId,
+    exportItems: { none: { kind: "JOURNAL" } },
+    fiscalYear: { notIn: years },
+    AND: [
+      {
+        OR: [
+          { origin: { not: "TAX_TRANSFER" }, exportItems: { none: {} }, reversesEntryId: null },
+          { origin: { not: "TAX_TRANSFER" }, exportItems: { none: {} }, reversesEntry: { is: { exportItems: { none: LEGACY_ITEM } } } },
+          { origin: "TAX_TRANSFER", lines: { some: { settlesEntry: { is: { exportItems: { none: LEGACY_ITEM } } } } } },
+        ],
+      },
+      // Storno zu einer Buchung, die wegen ihres unvollständigen Jahres noch nicht übergeben ist: wartet mit ihr.
+      { OR: [{ reversesEntryId: null }, { reversesEntry: { is: { OR: [{ fiscalYear: { notIn: years } }, { exportItems: { some: {} } }] } } }] },
+    ],
+  };
 }
 
 export async function partialYearsOf(tx: Tx, orgId: string): Promise<number[]> {
@@ -244,17 +273,23 @@ export async function buildJournalBatch(tx: Tx, orgId: string, req: JournalBatch
   await checkMonths(tx, orgId, req, supplementMonths, batched, now, checks);
   const earlier = [...open.keys()].filter((m) => m < req.month && !batched.has(m)).sort();
   if (earlier.length > 0) hint("EARLIER_MONTHS", `Noch nicht übergebene Buchungen in früheren Monaten: ${earlier.map(monthLabel).join(", ")}.`);
-  plan.legacyCount = await tx.journalEntry.count({ where: { orgId, bookingDate: monthRange(req.month), exportItems: { some: { kind: "LEGACY" } } } });
+  plan.legacyCount = await tx.journalEntry.count({ where: { orgId, bookingDate: monthRange(req.month), ...LEGACY_WHERE } });
   if (plan.legacyCount > 0) hint("LEGACY_SKIPPED", `${plan.legacyCount} Buchung(en) hat die Kanzlei schon mit dem bisherigen DATEV-Export erhalten; sie fehlen in diesem Stapel.`);
 
+  const ledger = await tx.ledgerAccount.findMany({ where: { orgId }, select: { number: true, name: true, kind: true, systemKey: true } });
   const byMonth = new Map<string, Entry[]>();
-  for (const m of [...supplementMonths, req.month]) byMonth.set(m, await loadEntries(tx, orgId, m, partial));
+  const adjusted = new Set<string>();
+  for (const m of [...supplementMonths, req.month]) {
+    const legacy = await withLegacyTax(tx, orgId, await loadEntries(tx, orgId, m, partial), ledger);
+    byMonth.set(m, legacy.entries);
+    for (const id of legacy.adjusted) adjusted.add(id);
+  }
+  if (adjusted.size > 0) hint("LEGACY_TAX", `Bei ${adjusted.size} Buchung(en) hat die Kanzlei die Umsatzsteuer schon mit dem bisherigen DATEV-Export als fällig erhalten; der Stapel bucht sie nicht noch einmal um (siehe Protokoll).`);
   const entries = [...byMonth.values()].flat();
   plan.entryCount = entries.length;
   plan.supplementCount = batched.has(req.month) ? entries.length : entries.length - (byMonth.get(req.month)?.length ?? 0);
 
   // Konten.
-  const ledger = await tx.ledgerAccount.findMany({ where: { orgId }, select: { number: true, name: true, kind: true, systemKey: true } });
   const system = (key: string): number | null => ledger.find((a) => a.systemKey === key)?.number ?? null;
   const receivables = system("RECEIVABLES");
   const payables = system("PAYABLES");
@@ -307,6 +342,7 @@ export async function buildJournalBatch(tx: Tx, orgId: string, req: JournalBatch
       totals.set(l.accountNumber, t);
     }
     const notes: string[] = [];
+    if (adjusted.has(e.id)) notes.push(e.lines.length === 0 ? "Umbuchung entfällt: Umsatzsteuer schon mit dem bisherigen DATEV-Export übergeben" : "Umsatzsteuer als fällig gebucht wie im bisherigen DATEV-Export");
     if (r.openKz.length > 0) {
       separate += 1;
       notes.push(`Netto und Steuer getrennt gebucht; Kennzahl ${r.openKz.join(", ")} in der Voranmeldung der Kanzlei prüfen`);
@@ -342,6 +378,7 @@ export async function buildJournalBatch(tx: Tx, orgId: string, req: JournalBatch
     stored.monthHashes[m] = EMPTY_SHA;
     if (list.length === 0) continue;
     const rows = list.flatMap(cellsOf);
+    if (rows.length === 0) continue;
     const late = batched.has(m);
     const header = headerLine({
       ...headBase, category: 21, fiscalYearStart: fiscalYearStart(m, settings.fiscalYearStartMonth),

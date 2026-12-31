@@ -8,7 +8,7 @@ import { Writable } from "node:stream";
 import { dbInternal } from "@/lib/db";
 import { lockOrganization } from "@/lib/db-lock";
 import type { Prisma } from "@/generated/prisma/client";
-import { berlinMidnight, berlinMonthKey } from "@/lib/berlin-time";
+import { berlinDateKey, berlinMidnight, berlinMonthKey } from "@/lib/berlin-time";
 import { ZipWriter } from "@/lib/zip/writer";
 import { col, csvTable, CSV_BOM } from "@/domain/export/csv-writer";
 import { datevExportRequestSchema, type DatevExportRequest } from "@/schemas/datev";
@@ -31,7 +31,7 @@ import { assignDebtorAccountsWithinTx } from "./debtors";
 import { DatevExportError } from "./errors";
 import { BOOKING_FIELDS, DEBTOR_FIELDS } from "./fields";
 import { datevFile, encodeCp1252, headerLine, unmappableChars, type CellValue } from "./format";
-import { documentExportReplaced, exportedMonths, nextMonth, supplementCandidates } from "./late";
+import { documentExportLimit, exportedMonths, exportEnd, nextMonth, supplementCandidates } from "./late";
 import { listDocRefs, listPaymentRefs, loadDocInputs, loadPaymentInputs, monthOf, monthStartOf } from "./load";
 import { getDatevSettings, toConfig } from "./settings";
 import type { DatevFileKind, StoredExport } from "./stored";
@@ -208,10 +208,17 @@ export function monthLabel(month: string): string {
   return `${month.slice(5, 7)}.${month.slice(0, 4)}`;
 }
 
-async function assertDocumentExportAllowedWithinTx(tx: Tx, orgId: string): Promise<void> {
-  if (await documentExportReplaced(tx, orgId)) {
-    throw new DatevExportError("REPLACED_BY_JOURNAL", "Mit der Buchhaltung kommt der Buchungsstapel aus dem Journal (Buchhaltung → DATEV-Stapel). Der bisherige Export würde dieselben Vorgänge doppelt übergeben.");
+const dayLabel = (d: Date): string => berlinDateKey(d).split("-").reverse().join(".");
+
+/** Grenze des Exports bei abgelöstem Weg (Buchführungsbeginn), sonst null. Wirft, wenn der Zeitraum danach endet. */
+async function documentExportEndWithinTx(tx: Tx, orgId: string, toMonth: string): Promise<Date | null> {
+  const limit = await documentExportLimit(tx, orgId);
+  if (limit === null) return null;
+  if (limit.before === null || monthStartOf(toMonth).getTime() >= limit.before.getTime()) {
+    const from = limit.before === null ? "" : ` Er gilt nur noch für Vorgänge vor dem Buchführungsbeginn am ${dayLabel(limit.before)}.`;
+    throw new DatevExportError("REPLACED_BY_JOURNAL", `Mit der Buchhaltung kommt der Buchungsstapel aus dem Journal (Buchhaltung → DATEV-Stapel). Der bisherige Export würde dieselben Vorgänge doppelt übergeben.${from}`);
   }
+  return limit.before;
 }
 
 /**
@@ -219,7 +226,7 @@ async function assertDocumentExportAllowedWithinTx(tx: Tx, orgId: string): Promi
  * und ungueltigem Zeitraum; Buchungsfehler (fehlende Konten) stehen in `plan.issues`, dann entstehen keine Dateien.
  */
 export async function buildDatevRun(tx: Tx, orgId: string, req: DatevExportRequest, now: Date): Promise<BuiltRun> {
-  await assertDocumentExportAllowedWithinTx(tx, orgId);
+  const before = await documentExportEndWithinTx(tx, orgId, req.to);
   const settings = await getDatevSettings(orgId, tx);
   if (!settings.exists || !settings.confirmed) throw new DatevExportError("NOT_CONFIRMED", NOT_CONFIRMED_MESSAGE);
   const { consultantNumber, clientNumber, chartOfAccounts } = settings;
@@ -252,7 +259,7 @@ export async function buildDatevRun(tx: Tx, orgId: string, req: DatevExportReque
   let skippedPaymentMonths: string[] = [];
   if (req.mode === "PERIOD") {
     const from = monthStartOf(months[0]);
-    const to = monthStartOf(months[months.length - 1], 1);
+    const to = exportEnd(monthStartOf(months[months.length - 1], 1), before);
     docIds = (await listDocRefs(tx, orgId, from, to, now)).filter((d) => monthSet.has(monthOf(d.issueDate))).map((d) => d.id);
     // Wiederholung eines Monats, dessen frueherer Lauf vor dem Einschalten des Zahlungsexports entstand: die Kanzlei hat die
     // Zahlungen dann aus dem Kontoauszug gebucht, ein erneuter Export wuerde sie doppelt buchen.
@@ -267,7 +274,7 @@ export async function buildDatevRun(tx: Tx, orgId: string, req: DatevExportReque
       ? (await listPaymentRefs(tx, orgId, from, to, now)).filter((p) => payMonths.has(monthOf(p.paidAt))).map((p) => p.id)
       : [];
   } else {
-    const cand = await supplementCandidates(tx, orgId, monthSet, settings.exportPayments, settings.exportPaymentsSince, coverage, now);
+    const cand = await supplementCandidates(tx, orgId, monthSet, settings.exportPayments, settings.exportPaymentsSince, coverage, now, before);
     docIds = cand.docs.map((d) => d.id);
     paymentIds = cand.payments.map((p) => p.id);
   }
@@ -335,6 +342,13 @@ export async function buildDatevRun(tx: Tx, orgId: string, req: DatevExportReque
     protocol.push({
       art: "Hinweis", key: "", month: m, status: "HINWEIS", reference: "", amountCents: null, currency: "", lines: null,
       note: "Zahlungen dieses Monats nicht exportiert: der fruehere Export entstand vor dem Einschalten des Zahlungsexports",
+    });
+  }
+  const lastMonth = months[months.length - 1];
+  if (before !== null && before.getTime() < monthStartOf(lastMonth, 1).getTime()) {
+    protocol.push({
+      art: "Hinweis", key: "", month: lastMonth, status: "HINWEIS", reference: "", amountCents: null, currency: "", lines: null,
+      note: `Nur Vorgaenge vor dem Buchfuehrungsbeginn am ${dayLabel(before)}; ab diesem Tag kommen sie aus dem Journal der Buchhaltung`,
     });
   }
   for (const r of results) {
