@@ -38,9 +38,9 @@ export default async function KundeBearbeitenPage({ params }: { params: Promise<
   return (
     <PageContainer width="form">
       <div className="space-y-6">
-        <div className="flex items-center gap-3">
-          <Link href={`/kunden/${id}`} className="text-sm text-ink-muted hover:text-ink">
-            ← {customer.name}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <Link href={`/kunden/${id}`} className="text-sm text-ink-muted [overflow-wrap:anywhere] hover:text-ink">
+            ←&nbsp;{customer.name}
           </Link>
           <h1 className="text-2xl font-bold tracking-tight">Kunde bearbeiten</h1>
         </div>

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import "@/lib/i18n/zod-de";
 
 // Die Content-Security-Policy erlaubt kein 'unsafe-eval'. Zod prueft sonst per `Function("")`, ob es
 // Validierer zur Laufzeit uebersetzen darf, und loest damit in jedem Browser eine CSP-Meldung aus

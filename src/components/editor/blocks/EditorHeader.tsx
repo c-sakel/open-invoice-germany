@@ -136,7 +136,7 @@ export function EditorHeader({
           <span className="shrink-0 rounded bg-well px-2 py-0.5 text-xs font-medium text-ink-soft">Entwurf</span>
           {dirty && <span className="shrink-0 rounded bg-seal/10 px-2 py-0.5 text-xs font-medium text-seal">ungespeichert</span>}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onPreview}

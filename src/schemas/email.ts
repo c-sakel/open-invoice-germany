@@ -18,7 +18,18 @@ export const addressListSchema = z
   .string()
   .default("")
   .transform((s) => s.split(/[,;]/).map((x) => x.trim()).filter(Boolean))
-  .pipe(z.array(email).max(20, "Maximal 20 Empfaenger"));
+  .pipe(z.array(email).max(20, "Höchstens 20 Empfänger"));
+
+/** Adressliste als Text: der Befund haengt am Feld selbst und nennt die beanstandete Adresse. */
+const addressListTextSchema = z
+  .string()
+  .default("")
+  .superRefine((text, ctx) => {
+    const list = addressListSchema.safeParse(text);
+    if (list.success) return;
+    const bad = text.split(/[,;]/).map((x) => x.trim()).find((x) => x !== "" && !email.safeParse(x).success);
+    ctx.addIssue({ code: "custom", message: bad ? `Ungültige E-Mail-Adresse „${bad}“` : list.error.issues[0]?.message });
+  });
 
 export const mailSettingsInputSchema = z.object({
   host: z.string().trim().min(1, "Host fehlt"),
@@ -30,8 +41,8 @@ export const mailSettingsInputSchema = z.object({
   fromName: z.string().trim().min(1, "Absendername fehlt"),
   fromEmail: email,
   replyTo: email.optional().or(z.literal("")),
-  defaultCc: z.string().default(""),
-  defaultBcc: z.string().default(""),
+  defaultCc: addressListTextSchema,
+  defaultBcc: addressListTextSchema,
   copyToSelf: z.boolean().default(false),
   /** HTML-Teil mitsenden. Bewusst OHNE Default: fehlt das Feld, bleibt der gespeicherte Wert (Merge). */
   htmlEnabled: z.boolean().optional(),
@@ -53,7 +64,7 @@ export type EmailTemplateInput = z.infer<typeof emailTemplateInputSchema>;
 export const sendEmailInputSchema = z.object({
   docType: EmailDocType,
   docId: z.string().min(1),
-  to: addressListSchema.pipe(z.array(email).min(1, "Mindestens ein Empfaenger")),
+  to: addressListSchema.pipe(z.array(email).min(1, "Mindestens ein Empfänger")),
   cc: addressListSchema,
   bcc: addressListSchema,
   subject: z.string().trim().min(1).max(300),

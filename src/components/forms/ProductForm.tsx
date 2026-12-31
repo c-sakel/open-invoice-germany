@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { productEndPriceCents } from "@/lib/small-business";
 import { saveProduct } from "@/app/actions/masterdata";
 import type { ActionResult } from "@/app/actions/result";
+import { ActionForm } from "./ActionForm";
 import { OSS_CATEGORY_LABELS, type OssCategory } from "@/schemas/oss";
 import { defaultTaxRate, taxRateOptions } from "@/lib/editor/constants";
 import { formatTaxPercent } from "@/lib/tax-rate";
@@ -61,7 +62,7 @@ export function ProductForm({
   );
 
   return (
-    <form action={action} className="space-y-5">
+    <ActionForm action={action} state={state} className="space-y-5">
       <ErrorBanner message={state.error} />
       {product && <input type="hidden" name="id" value={product.id} />}
 
@@ -122,6 +123,6 @@ export function ProductForm({
       </div>
 
       <SubmitButton>Produkt speichern</SubmitButton>
-    </form>
+    </ActionForm>
   );
 }

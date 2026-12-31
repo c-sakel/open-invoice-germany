@@ -1,6 +1,5 @@
 "use server";
 
-import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { requireActionOrg } from "@/lib/auth/require-session";
 import { rateFor } from "@/domain/fx/rate-for";
@@ -8,6 +7,8 @@ import { refreshExchangeRates, upsertManualRate } from "@/domain/fx/store";
 import { exchangeRateQuerySchema, exchangeRateUpsertSchema } from "@/schemas/fx";
 import type { ActionResult } from "./result";
 import { describeError } from "@/lib/safe-error";
+import { actionError } from "./action-error";
+import { firstError } from "@/lib/forms/issue-text";
 
 export interface FxPreviewResult {
   /** `true`, wenn fuer Waehrung und Stichtag ein Kurs vorliegt. */
@@ -35,10 +36,6 @@ export async function previewFxRateAction(input: { currency: string; stichtag: s
   return { found: true, rateMicros: pick.rateMicros, label };
 }
 
-function firstError(issues: { message: string }[]): string {
-  return issues[0]?.message ?? "Ungültige Eingabe";
-}
-
 /** Kurs manuell pflegen (Einstellungen -> Kurse); Eingabe wie `POST /api/v1/ExchangeRate`. */
 export async function upsertExchangeRateAction(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
   const text = (key: string): string => {
@@ -57,10 +54,8 @@ export async function upsertExchangeRateAction(_prev: ActionResult, fd: FormData
     const org = await requireActionOrg();
     await upsertManualRate(parsed.data, "user", org.id);
   } catch (e) {
-    if (e instanceof z.ZodError) return { ok: false, error: firstError(e.issues) };
     if (e instanceof RangeError) return { ok: false, error: e.message };
-    console.error("upsertExchangeRateAction:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    return actionError(e, "upsertExchangeRateAction", "Speichern fehlgeschlagen.");
   }
   revalidatePath("/einstellungen/kurse");
   return { ok: true, message: "Kurs gespeichert." };

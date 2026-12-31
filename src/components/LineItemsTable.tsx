@@ -98,7 +98,7 @@ export function LineItemsTable({
   const totalColumns = (showArticleNumber ? 6 : 5) - (hideTax ? 1 : 0);
 
   return (
-    <div className="overflow-hidden rounded-[var(--radius-card)] border border-rule bg-sheet">
+    <div className="overflow-x-auto rounded-[var(--radius-card)] border border-rule bg-sheet">
       <table className="w-full text-sm">
         <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
           <tr>
@@ -146,7 +146,7 @@ export function LineItemsTable({
             // ITEM
             return (
               <tr key={l.id}>
-                <td className="px-4 py-2 text-ink-soft">
+                <td className="min-w-40 px-4 py-2 text-ink-soft [overflow-wrap:anywhere]">
                   {l.description}
                   {l.descriptionLong && (
                     <div

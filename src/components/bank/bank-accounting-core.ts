@@ -24,6 +24,7 @@ import { IncomingDuplicateError } from "@/domain/incoming/errors";
 import { bankAssignSchema } from "@/schemas/bank-accounting";
 import { accountingErrorText } from "@/components/accounting/accounting-ui";
 import type { BankActionResult, BankAssignmentView, DebitSuggestionView, LearnedBankSuggestionView, RuleSuggestionView } from "./bank-view";
+import { firstError } from "@/lib/forms/issue-text";
 
 export type UiResult<T> = BankActionResult<T>;
 
@@ -38,7 +39,7 @@ const HINTED = new Set<string>(["RECEIPT_AMOUNT_MISMATCH", "RECEIPT_TAX_MISMATCH
 
 /** Nur feste Texte je Code; Domain-Details und Eingabeinhalte werden nie weitergegeben. */
 function failure(e: unknown, what: string): { ok: false; error: string } {
-  if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
+  if (e instanceof ZodError) return { ok: false, error: firstError(e.issues) };
   if (e instanceof AccountingError) return { ok: false, error: HINTED.has(e.code) ? `${accountingErrorText(e.code)} ${RECEIPT_MISMATCH_HINT}` : accountingErrorText(e.code) };
   if (e instanceof NotFoundError) return { ok: false, error: NOT_FOUND };
   if (e instanceof IncomingDuplicateError) return { ok: false, error: DUPLICATE };

@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { decideOfferAction } from "./actions";
 import type { ActionResult } from "@/app/actions/result";
+import { ActionForm } from "@/components/forms/ActionForm";
 import type { DocLanguage, DocStrings } from "@/lib/i18n/doc";
 
 const initialState: ActionResult = { ok: false };
@@ -12,7 +13,7 @@ export function DecisionForm({ token, lang, strings }: { token: string; lang: Do
   const [state, action, pending] = useActionState<ActionResult, FormData>(boundAction, initialState);
 
   return (
-    <form action={action} className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+    <ActionForm action={action} state={state} className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
       <input type="hidden" name="lang" value={lang} />
       <h2 className="font-semibold text-ink">{strings.heading}</h2>
 
@@ -55,6 +56,6 @@ export function DecisionForm({ token, lang, strings }: { token: string; lang: Do
           {pending ? strings.saving : strings.reject}
         </button>
       </div>
-    </form>
+    </ActionForm>
   );
 }

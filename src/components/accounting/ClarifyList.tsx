@@ -340,19 +340,21 @@ function ClarifyRow({ row, accounts, systemGaps, enabled }: { row: ClarifyRowDto
           ) : (
             <>
               <p className="text-xs text-ink-muted">{`Vorgeschlagene Buchung vom ${dayLabel(preview.bookingDay)}: ${preview.text}`}</p>
-              <table className="w-full max-w-xl text-left">
-                <caption className="sr-only">Vorgeschlagene Buchungszeilen</caption>
-                <tbody>
-                  {preview.lines.map((l, i) => (
-                    <tr key={i} className="border-t border-rule">
-                      <td className="py-1 pr-3">{l.accountNumber}</td>
-                      <td className="py-1 pr-3">{l.side === "D" ? "Soll" : "Haben"}</td>
-                      <td className="py-1 pr-3 text-right tabular-nums">{formatCents(l.amountCents)}</td>
-                      <td className="py-1 text-xs text-ink-muted">{l.taxCode ?? ""}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="overflow-x-auto">
+                <table className="w-full max-w-xl text-left">
+                  <caption className="sr-only">Vorgeschlagene Buchungszeilen</caption>
+                  <tbody>
+                    {preview.lines.map((l, i) => (
+                      <tr key={i} className="border-t border-rule">
+                        <td className="py-1 pr-3">{l.accountNumber}</td>
+                        <td className="py-1 pr-3">{l.side === "D" ? "Soll" : "Haben"}</td>
+                        <td className="py-1 pr-3 text-right tabular-nums">{formatCents(l.amountCents)}</td>
+                        <td className="py-1 text-xs text-ink-muted">{l.taxCode ?? ""}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               {has("CONFIRM_IST_CREDIT") && (
                 <Button variant="primary" size="sm" disabled={off} onClick={() => confirmCredit(preview.digest)}>
                   {CLARIFY_ACTION_LABEL.CONFIRM_IST_CREDIT}

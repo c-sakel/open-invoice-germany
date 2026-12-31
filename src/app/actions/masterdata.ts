@@ -17,16 +17,13 @@ import { archiveProduct as archiveProductDomain } from "@/domain/product/archive
 import { categoryForRate, createProduct, updateProduct } from "@/domain/product/save";
 import { TaxRateNotAllowedError } from "@/domain/settings/tax-rates";
 import type { ActionResult } from "./result";
-import { describeError } from "@/lib/safe-error";
+import { actionError } from "./action-error";
+import { firstError } from "@/lib/forms/issue-text";
 
 function str(fd: FormData, key: string): string | undefined {
   const v = fd.get(key);
   const s = typeof v === "string" ? v.trim() : "";
   return s === "" ? undefined : s;
-}
-function firstError(issues: { message: string; path: PropertyKey[] }[]): string {
-  const i = issues[0];
-  return i ? `${i.path.join(".") || "Eingabe"}: ${i.message}` : "Ungültige Eingabe";
 }
 
 // ── Organisation ─────────────────────────────────────────────────────────
@@ -99,8 +96,7 @@ export async function saveOrganization(_prev: ActionResult, fd: FormData): Promi
     // idempotent: Bestandsorganisationen ohne Systemdaten bekommen sie beim naechsten Speichern
     await ensureOrgMasterdata(dbInternal, org.id);
   } catch (e) {
-    console.error("saveOrganization:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    return actionError(e, "saveOrganization", "Speichern fehlgeschlagen.");
   }
   revalidatePath("/einstellungen");
   revalidatePath("/");
@@ -166,8 +162,7 @@ export async function saveCustomer(_prev: ActionResult, fd: FormData): Promise<A
     }
   } catch (e) {
     if (e instanceof CustomerValidationError || e instanceof DatevError) return { ok: false, error: e.message };
-    console.error("saveCustomer:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    return actionError(e, "saveCustomer", "Speichern fehlgeschlagen.");
   }
   revalidatePath("/kunden");
   redirect("/kunden");
@@ -229,8 +224,7 @@ export async function createCustomerInline(input: CreateCustomerInlineInput): Pr
     };
   } catch (e) {
     if (e instanceof CustomerValidationError) return { ok: false, error: e.message };
-    console.error("createCustomerInline:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    return actionError(e, "createCustomerInline", "Speichern fehlgeschlagen.");
   }
 }
 
@@ -291,8 +285,7 @@ export async function saveProduct(_prev: ActionResult, fd: FormData): Promise<Ac
     // verwertbare Meldung ("Steuersatz X % ist ... nicht freigegeben") — die ging vorher
     // im generischen "Speichern fehlgeschlagen." unter.
     if (e instanceof TaxRateNotAllowedError) return { ok: false, error: e.message };
-    console.error("saveProduct:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    return actionError(e, "saveProduct", "Speichern fehlgeschlagen.");
   }
   revalidatePath("/produkte");
   redirect("/produkte");
@@ -361,8 +354,7 @@ export async function createProductInline(input: CreateProductInlineInput): Prom
     };
   } catch (e) {
     if (e instanceof TaxRateNotAllowedError) return { ok: false, error: e.message };
-    console.error("createProductInline:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    return actionError(e, "createProductInline", "Speichern fehlgeschlagen.");
   }
 }
 

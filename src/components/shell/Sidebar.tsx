@@ -64,7 +64,7 @@ export function Sidebar({ orgName, unreadCount, appVersion, brand, drawer = fals
   return (
     <aside className={`flex h-full ${width} shrink-0 flex-col border-r border-rule bg-paper transition-[width]`} aria-label="Hauptnavigation">
       <div className="flex items-center gap-2 px-3 py-3">
-        <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight" onClick={onClose}>
+        <Link href="/" className="flex min-w-0 items-center gap-2 font-semibold tracking-tight" onClick={onClose}>
           {brand.hasAppLogo ? (
             // eslint-disable-next-line @next/next/no-img-element -- kein optimierbares statisches Asset (Route liefert dynamisch aus der DB)
             <img src="/api/branding/appLogo" alt={brand.appName} className="h-7 w-auto shrink-0" />
@@ -74,7 +74,7 @@ export function Sidebar({ orgName, unreadCount, appVersion, brand, drawer = fals
           {/* Betreiber-Ruling (2026-09-09): mit hinterlegtem Logo NUR das Bild, kein
               zusaetzlicher Name daneben — der Name bleibt fuer Screenreader am `alt` des
               Bilds. Ohne Logo unveraendert Kuerzel-Kachel + Name. */}
-          {!collapsed && !brand.hasAppLogo && <span>{brand.appName}</span>}
+          {!collapsed && !brand.hasAppLogo && <span className="min-w-0 truncate">{brand.appName}</span>}
         </Link>
         {drawer && (
           <button type="button" aria-label="Menü schließen" onClick={onClose} className="ml-auto rounded-md p-1 text-ink-muted hover:bg-well hover:text-ink-soft">

@@ -18,6 +18,7 @@ import { confirmBankReturn } from "@/domain/bank/return";
 import { searchOpenInvoices, type OpenInvoiceHit } from "@/domain/bank/suggest";
 import { bankConfirmUnambiguousInputSchema, parseBankId } from "@/schemas/bank";
 import type { BankActionResult } from "@/components/bank/bank-view";
+import { firstError } from "@/lib/forms/issue-text";
 
 type Ctx = { orgId: string; actor: string };
 
@@ -30,7 +31,7 @@ async function run<T>(fn: (ctx: Ctx) => Promise<T>): Promise<BankActionResult<T>
     revalidatePath("/rechnungen");
     return { ok: true, data };
   } catch (e) {
-    if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
+    if (e instanceof ZodError) return { ok: false, error: firstError(e.issues) };
     if (e instanceof AccountingError) return { ok: false, error: accountingErrorText(e.code) };
     if (e instanceof BankConflictError || e instanceof BankAllocationError || e instanceof PaymentError || e instanceof NotFoundError) {
       return { ok: false, error: e.message };
@@ -87,7 +88,7 @@ export async function searchInvoicesAction(input: unknown): Promise<BankActionRe
     const { q } = searchSchema.parse(input);
     return { ok: true, data: await searchOpenInvoices(org.id, q) };
   } catch (e) {
-    if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
+    if (e instanceof ZodError) return { ok: false, error: firstError(e.issues) };
     console.error("Bankabgleich Suche:", describeError(e));
     return { ok: false, error: "Die Suche ist fehlgeschlagen." };
   }

@@ -83,9 +83,9 @@ export default async function AboBearbeitenPage({ params }: { params: Promise<{ 
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Link href={`/abos/${id}`} className="text-sm text-ink-muted hover:text-ink">
-          ← {rec.title}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Link href={`/abos/${id}`} className="text-sm text-ink-muted [overflow-wrap:anywhere] hover:text-ink">
+          ←&nbsp;{rec.title}
         </Link>
         <h1 className="text-2xl font-bold tracking-tight">Abo bearbeiten</h1>
       </div>

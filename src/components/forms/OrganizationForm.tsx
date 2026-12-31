@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { effectiveTaxScheme } from "@/lib/small-business";
 import { saveOrganization } from "@/app/actions/masterdata";
 import type { ActionResult } from "@/app/actions/result";
+import { ActionForm } from "./ActionForm";
 import { EasSchemeField } from "./EasSchemeField";
 import { TextField, SelectField, CheckboxField, SubmitButton, ErrorBanner } from "./fields";
 
@@ -38,7 +39,7 @@ export function OrganizationForm({ org }: { org?: OrgFormData | null }) {
   const [taxScheme, setTaxScheme] = useState<string>(effectiveTaxScheme(org ?? {}));
 
   return (
-    <form action={action} className="space-y-6">
+    <ActionForm action={action} state={state} className="space-y-6">
       <ErrorBanner message={state.error} />
 
       <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
@@ -99,6 +100,6 @@ export function OrganizationForm({ org }: { org?: OrgFormData | null }) {
       </section>
 
       <SubmitButton>Stammdaten speichern</SubmitButton>
-    </form>
+    </ActionForm>
   );
 }

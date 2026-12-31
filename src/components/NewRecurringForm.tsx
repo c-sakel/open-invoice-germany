@@ -474,7 +474,7 @@ export function NewRecurringForm({
           // von updateRecurringSchema) — nur lesend anzeigen.
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium text-ink-soft">Kunde</span>
-            <span className={`${input} bg-paper text-ink-soft`}>{customerName}</span>
+            <span className={`${input} bg-paper text-ink-soft [overflow-wrap:anywhere]`}>{customerName}</span>
           </label>
         ) : (
           <div className="flex flex-col gap-1 text-sm">

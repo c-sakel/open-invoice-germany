@@ -3,6 +3,7 @@
 import { useActionState, useRef, useState, useTransition } from "react";
 import { refreshExchangeRatesAction, upsertExchangeRateAction } from "@/app/actions/exchange-rate";
 import type { ActionResult } from "@/app/actions/result";
+import { ActionForm } from "@/components/forms/ActionForm";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { SelectField, TextField, ErrorBanner, SubmitButton } from "@/components/forms/fields";
@@ -11,7 +12,7 @@ import { SelectField, TextField, ErrorBanner, SubmitButton } from "@/components/
 export function ManualRateForm() {
   const [state, action] = useActionState<ActionResult, FormData>(upsertExchangeRateAction, { ok: false });
   return (
-    <form action={action} className="space-y-4">
+    <ActionForm action={action} state={state} className="space-y-4">
       <ErrorBanner message={state.error} />
       {state.ok && state.message && <p className="text-sm text-ledger">{state.message}</p>}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -39,7 +40,7 @@ export function ManualRateForm() {
       </div>
       <TextField label="Notiz (optional)" name="note" defaultValue="" placeholder="z. B. amtlicher Monatswert des BMF" />
       <SubmitButton>Kurs speichern</SubmitButton>
-    </form>
+    </ActionForm>
   );
 }
 

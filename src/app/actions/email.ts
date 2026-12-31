@@ -7,16 +7,13 @@ import { MailSendError } from "@/lib/mail/provider";
 import { SecretsUnavailableError } from "@/lib/crypto/secrets";
 import { mailSettingsInputSchema } from "@/schemas/email";
 import type { ActionResult } from "./result";
-import { describeError } from "@/lib/safe-error";
+import { actionError } from "./action-error";
+import { firstError } from "@/lib/forms/issue-text";
 
 function str(fd: FormData, key: string): string | undefined {
   const v = fd.get(key);
   const s = typeof v === "string" ? v.trim() : "";
   return s === "" ? undefined : s;
-}
-function firstError(issues: { message: string; path: PropertyKey[] }[]): string {
-  const i = issues[0];
-  return i ? `${i.path.join(".") || "Eingabe"}: ${i.message}` : "Ungültige Eingabe";
 }
 
 /** Speichert die Mail-Einstellungen der aktiven Organisation. Leeres Passwort laesst ein
@@ -43,8 +40,7 @@ export async function saveMailSettingsAction(_prev: ActionResult, fd: FormData):
     await saveMailSettings(org.id, parsed.data);
   } catch (e) {
     if (e instanceof SecretsUnavailableError) return { ok: false, error: e.message };
-    console.error("saveMailSettingsAction:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    return actionError(e, "saveMailSettingsAction", "Speichern fehlgeschlagen.");
   }
   revalidatePath("/einstellungen/email");
   return { ok: true };
@@ -57,10 +53,9 @@ export async function sendTestMailAction(_prev: ActionResult, _fd: FormData): Pr
     const org = await requireActionOrg();
     await sendTestMail(org.id);
   } catch (e) {
-    if (e instanceof MailNotConfiguredError) return { ok: false, error: e.message };
+    if (e instanceof MailNotConfiguredError || e instanceof SecretsUnavailableError) return { ok: false, error: e.message };
     if (e instanceof MailSendError) return { ok: false, error: `Testversand fehlgeschlagen: ${e.message}` };
-    console.error("sendTestMailAction:", describeError(e));
-    return { ok: false, error: "Testversand fehlgeschlagen." };
+    return actionError(e, "sendTestMailAction", "Testversand fehlgeschlagen.");
   }
   revalidatePath("/einstellungen/email");
   return { ok: true };

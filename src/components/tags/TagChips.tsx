@@ -37,7 +37,7 @@ export function TagChips({ tags, size = "sm" }: { tags: TagChipItem[]; size?: "s
   return (
     <span className="flex flex-wrap gap-1">
       {tags.map((t) => (
-        <span key={t.id} className={`inline-block rounded-full px-2 py-0.5 font-medium ${textCls} ${tagColorClass(t.color)}`}>
+        <span key={t.id} title={t.name} className={`inline-block max-w-28 truncate rounded-full px-2 py-0.5 font-medium ${textCls} ${tagColorClass(t.color)}`}>
           {t.name}
         </span>
       ))}

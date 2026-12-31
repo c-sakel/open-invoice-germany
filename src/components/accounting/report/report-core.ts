@@ -13,6 +13,7 @@ import { EUER_FORM_YEARS, USTVA_FORM_YEARS } from "@/domain/accounting/report/fo
 import { SNAPSHOT_BLOCK_REASONS, SNAPSHOT_BLOCK_TEXT, markReportSubmitted, type SnapshotBlockReason } from "@/domain/accounting/report/snapshot";
 import { decideTenDay } from "@/domain/accounting/report/euer/ten-day";
 import { snapshotMarkSchema, tenDayDecisionSchema } from "@/schemas/accounting-report";
+import { firstError } from "@/lib/forms/issue-text";
 
 export type UiResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -38,7 +39,7 @@ export function reportErrorMessage(code: AccountingErrorCode, details: readonly 
 }
 
 export function reportFailure(e: unknown, what: string): { ok: false; error: string } {
-  if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
+  if (e instanceof ZodError) return { ok: false, error: firstError(e.issues) };
   if (e instanceof AccountingError) return { ok: false, error: reportErrorMessage(e.code, e.details) };
   if (e instanceof NotFoundError) return { ok: false, error: NOT_FOUND_REPORT_TEXT };
   console.error(`Buchhaltung ${what}:`, describeError(e));

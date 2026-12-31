@@ -22,6 +22,7 @@ import { extractIncoming } from "@/domain/incoming/extract/run";
 import { ExtractionError } from "@/domain/incoming/errors";
 import { extractionErrorText } from "@/components/extraction/extraction-ui";
 import { requestIncomingValidation } from "@/domain/incoming/validate";
+import { firstError } from "@/lib/forms/issue-text";
 
 export type RevalidateIncomingResult =
   | { ok: true; data: { result: string; validationId: string | null } }
@@ -39,7 +40,7 @@ export async function revalidateIncomingAction(id: unknown): Promise<RevalidateI
     // validationId ist null, wenn nichts zu pruefen war (keine vollstaendige E-Rechnung).
     return { ok: true, data: { result: r.result, validationId: r.validationId } };
   } catch (e) {
-    if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
+    if (e instanceof ZodError) return { ok: false, error: firstError(e.issues) };
     if (e instanceof NotFoundError) return { ok: false, error: "Beleg nicht gefunden." };
     if (e instanceof RateLimitError) return { ok: false, error: "Zu viele Prüfungen — bitte kurz warten." };
     if (e instanceof IncomingBusyError) return { ok: false, error: "Die Prüfung ist gerade ausgelastet — bitte in einigen Sekunden erneut versuchen." };
@@ -84,7 +85,7 @@ async function guard(): Promise<{ orgId: string; actor: string }> {
 }
 
 function failure(e: unknown, what: string): { ok: false; error: string } {
-  if (e instanceof ZodError) return { ok: false, error: e.issues[0]?.message ?? "Ungültige Eingabe." };
+  if (e instanceof ZodError) return { ok: false, error: firstError(e.issues) };
   if (e instanceof NotFoundError) return { ok: false, error: NOT_FOUND };
   if (e instanceof IncomingWorkflowError) {
     if (e.details?.forbidden === true) return { ok: false, error: "Anfrage nicht zulässig." };

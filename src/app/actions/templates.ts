@@ -12,16 +12,13 @@ import {
   TemplateNameConflictError,
 } from "@/domain/email/templates";
 import type { ActionResult } from "./result";
-import { describeError } from "@/lib/safe-error";
+import { actionError } from "./action-error";
+import { firstError } from "@/lib/forms/issue-text";
 
 function str(fd: FormData, key: string): string | undefined {
   const v = fd.get(key);
   const s = typeof v === "string" ? v.trim() : "";
   return s === "" ? undefined : s;
-}
-function firstError(issues: { message: string; path: PropertyKey[] }[]): string {
-  const i = issues[0];
-  return i ? `${i.path.join(".") || "Eingabe"}: ${i.message}` : "Ungültige Eingabe";
 }
 
 /** Legt eine Vorlage an oder aktualisiert sie. Wird `isDefault` gesetzt, werden alle
@@ -45,9 +42,8 @@ export async function saveEmailTemplateAction(_prev: ActionResult, fd: FormData)
   } catch (e) {
     // G6: eine verstaendliche Meldung bei doppeltem Namen/docType; alle anderen Fehler
     // nur generisch — e.message wird nicht mehr durchgereicht.
-    if (e instanceof TemplateNameConflictError) return { ok: false, error: e.message };
-    console.error("saveEmailTemplateAction:", describeError(e));
-    return { ok: false, error: "Speichern fehlgeschlagen." };
+    if (e instanceof TemplateNameConflictError || e instanceof TemplateNotFoundError) return { ok: false, error: e.message };
+    return actionError(e, "saveEmailTemplateAction", "Speichern fehlgeschlagen.");
   }
   revalidatePath("/einstellungen/vorlagen");
   return { ok: true };
@@ -67,8 +63,7 @@ export async function deleteEmailTemplateAction(_prev: ActionResult, fd: FormDat
   } catch (e) {
     if (e instanceof TemplateNotFoundError) return { ok: false, error: "Vorlage nicht gefunden." };
     if (e instanceof SystemTemplateProtectedError) return { ok: false, error: e.message };
-    console.error("deleteEmailTemplateAction:", describeError(e));
-    return { ok: false, error: "Löschen fehlgeschlagen." };
+    return actionError(e, "deleteEmailTemplateAction", "Löschen fehlgeschlagen.");
   }
   revalidatePath("/einstellungen/vorlagen");
   return { ok: true };
@@ -84,8 +79,7 @@ export async function setDefaultEmailTemplateAction(_prev: ActionResult, fd: For
     await setDefaultEmailTemplate(org.id, id);
   } catch (e) {
     if (e instanceof TemplateNotFoundError) return { ok: false, error: "Vorlage nicht gefunden." };
-    console.error("setDefaultEmailTemplateAction:", describeError(e));
-    return { ok: false, error: "Aktion fehlgeschlagen." };
+    return actionError(e, "setDefaultEmailTemplateAction", "Aktion fehlgeschlagen.");
   }
   revalidatePath("/einstellungen/vorlagen");
   return { ok: true };

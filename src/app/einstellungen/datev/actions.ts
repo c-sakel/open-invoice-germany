@@ -23,6 +23,7 @@ import {
   datevSettingsInputSchema,
   datevTemplateInputSchema,
 } from "@/schemas/datev";
+import { firstError } from "@/lib/forms/issue-text";
 
 export type DatevActionResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -36,10 +37,7 @@ async function guard(): Promise<{ orgId: string; actor: string }> {
 }
 
 function errorText(e: unknown): string {
-  if (e instanceof ZodError) {
-    const i = e.issues[0];
-    return i ? i.message : "Ungültige Eingabe.";
-  }
+  if (e instanceof ZodError) return firstError(e.issues);
   if (e instanceof DatevExportError) {
     const lines = (e.details.issues ?? []).slice(0, 10).map((i) => i.message);
     const months = e.details.months?.length ? ` Betroffene Monate: ${e.details.months.join(", ")}.` : "";

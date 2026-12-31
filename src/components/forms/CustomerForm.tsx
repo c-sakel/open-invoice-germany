@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { saveCustomer } from "@/app/actions/masterdata";
 import type { ActionResult } from "@/app/actions/result";
+import { ActionForm } from "./ActionForm";
 import { CountryField } from "./CountryField";
 import { EasSchemeField } from "./EasSchemeField";
 import { TextField, SelectField, TextAreaField, SubmitButton, ErrorBanner } from "./fields";
@@ -67,7 +68,7 @@ export function CustomerForm({
   const [state, action] = useActionState<ActionResult, FormData>(saveCustomer, { ok: false });
 
   return (
-    <form action={action} className="space-y-5">
+    <ActionForm action={action} state={state} className="space-y-5">
       <ErrorBanner message={state.error} />
       {customer && <input type="hidden" name="id" value={customer.id} />}
 
@@ -185,6 +186,6 @@ export function CustomerForm({
       </section>
 
       <SubmitButton>Kunde speichern</SubmitButton>
-    </form>
+    </ActionForm>
   );
 }

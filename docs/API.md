@@ -52,7 +52,8 @@ Fehler — einheitlich für jeden Endpunkt:
 `NOT_FOUND` (404), `CONFLICT` (409), `RATE_LIMITED` (429),
 `IDEMPOTENCY_MISMATCH`/`IDEMPOTENCY_IN_PROGRESS` (409, siehe unten),
 `EINVOICE_INVALID` (409, EN-16931-Kernvalidierung bei `/xrechnung`/`/zugferd`) oder
-`INTERNAL` (500).
+`INTERNAL` (500). In `issues` sind `code` und `path` für Programme gedacht, `message` ist
+ein deutscher Text und kann sich ändern.
 
 ## Rate-Limit & Idempotenz
 

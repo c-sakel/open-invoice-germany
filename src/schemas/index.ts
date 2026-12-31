@@ -26,7 +26,7 @@ export const DocLanguageSchema = z.enum(DOC_LANGUAGES);
 export const currencyCodeSchema = z
   .string()
   .transform((s) => s.trim().toUpperCase())
-  .pipe(z.string().regex(/^[A-Z]{3}$/, "Waehrung: 3 Buchstaben (ISO 4217)"));
+  .pipe(z.string().regex(/^[A-Z]{3}$/, "Drei Buchstaben nach ISO 4217, z. B. EUR"));
 
 /** Kurs als Dezimalstring (Punkt oder Komma, max. 6 Nachkommastellen) -> Integer-Micros, 1..2e9.
  *  Hier statt in schemas/fx.ts, weil fx.ts diese Datei importiert (kein Importzyklus). */
@@ -38,7 +38,7 @@ export const rateDecimalSchema = z
     try {
       return parseRateMicros(s);
     } catch (e) {
-      ctx.addIssue({ code: "custom", message: e instanceof Error ? e.message : "Kurs ungueltig" });
+      ctx.addIssue({ code: "custom", message: e instanceof Error ? e.message : "Kurs ungültig" });
       return z.NEVER;
     }
   });

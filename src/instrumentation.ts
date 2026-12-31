@@ -23,6 +23,8 @@ function shutdownDrainMs(): number {
 
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  // Standardtexte der Eingabepruefung auf Deutsch, auch fuer die internen Routen der Oberflaeche.
+  await import("./lib/i18n/zod-de");
   const schedulerEnabled = isSchedulerEnabled();
   let stopScheduler: ((timeoutMs: number) => Promise<string>) | null = null;
   if (schedulerEnabled) {
