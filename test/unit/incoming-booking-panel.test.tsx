@@ -222,7 +222,7 @@ describe("Buchungsformular", () => {
     render(<IncomingBookingPanel id="inc1" dto={dto({ suggestion })} />);
     fireEvent.click(button("Buchen"));
     const go = (await screen.findByRole("button", { name: "Jetzt buchen" })) as HTMLButtonElement;
-    expect(document.activeElement).toBe(go);
+    await waitFor(() => expect(document.activeElement).toBe(go));
     const box = screen.getByRole("group", { name: /Buchen/ });
     expect(box.textContent).toMatch(/119,00\s€ als „Bürobedarf“, 19 % Umsatzsteuer \(19,00\s€\)\. Noch nicht bezahlt, Datum 10\.03\.2451\./);
     // „Vorschlag unsicher“ sagt beim neuen Lieferanten nichts Neues.
