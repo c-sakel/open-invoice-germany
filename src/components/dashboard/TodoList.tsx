@@ -28,6 +28,8 @@ const TEXT: Readonly<Record<Exclude<TodoKey, "VAT_RETURN" | "CASH">, (n: number)
   EXPENSE_REMINDER: (n) => ({ title: n === 1 ? "Kündigungsfrist prüfen" : "Kündigungsfristen prüfen", action: "Ansehen", href: "/buchhaltung/regelmaessig" }),
   INVOICES_OVERDUE: (n) => ({ title: n === 1 ? "Überfällige Rechnung" : "Überfällige Rechnungen", hint: "Zahlung prüfen oder erinnern", action: "Ansehen", href: "/rechnungen?status=overdue", alert: true }),
   INVOICE_DRAFTS: (n) => ({ title: n === 1 ? "Rechnungsentwurf" : "Rechnungsentwürfe", hint: "Fertigstellen und senden", action: "Ansehen", href: "/rechnungen?status=draft" }),
+  INCOMES_CHECK: (n) => ({ title: n === 1 ? "Hochgeladene Einnahme prüfen" : "Hochgeladene Einnahmen prüfen", hint: "Angaben ansehen und buchen", action: "Prüfen", href: "/einnahmen?status=draft" }),
+  INCOMES_OVERDUE: (n) => ({ title: n === 1 ? "Überfällige Einnahme" : "Überfällige Einnahmen", hint: "Zahlung zuordnen oder beim Kunden nachfragen", action: "Ansehen", href: "/einnahmen?status=overdue", alert: true }),
 };
 
 /** Text, Ziel und Knopf eines Punktes. */

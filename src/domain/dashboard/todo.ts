@@ -3,6 +3,7 @@
  * Zaehlabfragen statt voller Listen. Ohne eingeschaltete Buchhaltung bleiben nur die Punkte, die ohne sie gelten
  * (Belege pruefen statt buchen, Zahlungseingaenge, Rechnungen).
  */
+import { incomeSummary } from "@/domain/income/read";
 import { dbInternal } from "@/lib/db";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { countMissingReceipts } from "@/domain/accounting/bank/receipts";
@@ -24,6 +25,8 @@ export type TodoKey =
   | "EXPENSE_REMINDER"
   | "INVOICES_OVERDUE"
   | "INVOICE_DRAFTS"
+  | "INCOMES_CHECK"
+  | "INCOMES_OVERDUE"
   | "CASH"
   | "VAT_RETURN";
 
@@ -79,7 +82,7 @@ export async function dashboardTodo(orgId: string, now: Date = new Date()): Prom
   const startDay = start ? new Date(`${berlinDateKey(start)}T00:00:00.000Z`) : null;
   const receipts = { orgId, docType: { not: "OTHER" }, duplicateOfId: null };
 
-  const [toBook, toCheck, mailbox, payments, returns, missing, clarify, overdue, drafts, cash, vat, expenses] = await Promise.all([
+  const [toBook, toCheck, mailbox, payments, returns, missing, clarify, overdue, drafts, cash, vat, expenses, incomes] = await Promise.all([
     accounting
       ? dbInternal.incomingInvoice.count({
           where: {
@@ -104,6 +107,7 @@ export async function dashboardTodo(orgId: string, now: Date = new Date()): Prom
     accounting ? cashBooksToCheck(orgId, now) : [],
     accounting ? openVatReturns(orgId, now) : [],
     listExpenses(orgId, now).then(expenseTodos),
+    incomeSummary(orgId, now),
   ]);
 
   const vatItem: TodoItem = { key: "VAT_RETURN", count: vat.length, vat: vat[0] };
@@ -119,7 +123,9 @@ export async function dashboardTodo(orgId: string, now: Date = new Date()): Prom
     { key: "EXPENSE_MISSING", count: expenses.missing.length },
     { key: "EXPENSE_REMINDER", count: expenses.reminders.length },
     { key: "INVOICES_OVERDUE", count: overdue },
+    { key: "INCOMES_OVERDUE", count: incomes.overdue.count },
     { key: "INVOICE_DRAFTS", count: drafts },
+    { key: "INCOMES_CHECK", count: incomes.drafts },
     { key: "CASH", count: cash.length, cash: cash[0] },
   ];
   return (vatFirst ? [vatItem, ...rest] : [...rest, vatItem]).filter((i) => i.count > 0);

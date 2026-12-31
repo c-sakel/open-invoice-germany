@@ -5,6 +5,7 @@
  * ueberfaellige eigene Rechnungen zaehlen in dieser Woche. Jeder Betrag kommt nur aus einer Quelle: Ein Termin einer
  * regelmaessigen Ausgabe zaehlt nicht mehr, sobald sein Beleg oder seine Zahlung da ist.
  */
+import { openIncomes } from "@/domain/income/reporting";
 import { dbInternal } from "@/lib/db";
 import { berlinDateKey, berlinParts } from "@/lib/berlin-time";
 import { addIsoDays, formatIsoDayDe, isoDayOf, isoDaysBetween } from "@/lib/iso-day";
@@ -71,6 +72,11 @@ async function invoiceItems(orgId: string, today: string): Promise<Part & { over
     const day = r.dueDate ? berlinDateKey(r.dueDate) : addIsoDays(berlinDateKey(r.issueDate), DEFAULT_TERMS_DAYS);
     const item: ForecastItem = { kind: "INVOICE", day, label: `Rechnung ${r.number ?? ""} an ${r.customer.name}`, note: r.dueDate ? null : `ohne Fälligkeit, gerechnet mit ${DEFAULT_TERMS_DAYS} Tagen`, href: `/rechnungen/${r.id}`, cents };
     (day < today ? overdue : items).push(item);
+  }
+  for (const r of await openIncomes(orgId)) {
+    const day = r.dueDate ? berlinDateKey(r.dueDate) : addIsoDays(berlinDateKey(r.issueDate), DEFAULT_TERMS_DAYS);
+    const label = `${r.number ? `Hochgeladene Rechnung ${r.number}` : "Einnahme"}${r.partner ? `, ${r.partner}` : ""}`;
+    (day < today ? overdue : items).push({ kind: "INVOICE", day, label, note: r.dueDate ? null : `ohne Fälligkeit, gerechnet mit ${DEFAULT_TERMS_DAYS} Tagen`, href: `/einnahmen/${r.id}`, cents: r.openCents });
   }
   return { items, overdue: overdue.sort((a, b) => a.day.localeCompare(b.day)), hints: foreign > 0 ? [`${plural(foreign, "offene Rechnung", "offene Rechnungen")} in anderer Währung ${foreign === 1 ? "ist" : "sind"} nicht enthalten.`] : [] };
 }

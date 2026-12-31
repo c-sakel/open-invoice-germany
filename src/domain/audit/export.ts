@@ -38,6 +38,7 @@ import {
   type CsvColumn,
   type CsvValue,
 } from "./export-csv";
+import { INCOME_TABLES, incomeExportScope, writeIncomeTables } from "./income-tables";
 import { buildIndexXml, GDPDU_DTD, GDPDU_DTD_FILENAME } from "./gdpdu/index-xml";
 
 export const AUDIT_EXPORT_MAX_INVOICES = 20000;
@@ -163,6 +164,7 @@ const BANK_TX_COLUMNS: readonly CsvColumn[] = [
 const BANK_ASSIGNMENT_COLUMNS: readonly CsvColumn[] = [
   t("zuordnung_id"), t("umsatz_id"), t("art"), t("ziel"), amount("betrag"), t("kategorie"), t("steuerschluessel"), t("eingang_id"), t("eingang_zahlung_id"), t("buchung"),
   t("gegenumsatz_id"), t("regel_id"), t("aufhebung_von"), t("grund"), t("text"), t("erfasst_von"), dt("erfasst_am"),
+  t("einnahme_id"), t("einnahme_zahlung_id"),
 ];
 const BANK_BALANCE_COLUMNS: readonly CsvColumn[] = [
   t("import_id"), t("konto_iban"), t("auszug"), t("saldoart"), date("saldodatum"), amount("saldo"), t("waehrung"), dt("erfasst_am"),
@@ -315,6 +317,10 @@ const README = [
   ".xml; heisst die Originaldatei selbst .xml, endet der Name auf .einvoice.xml). Die Werte in eingangsrechnungen.csv sind unveraendert uebernommen (ohne Formelschutz).",
   "Die letzte Spalte belegtyp nennt den Belegtyp (INVOICE, RECEIPT, CREDIT_NOTE, OWN_RECEIPT, OTHER).",
   "Interne Notizen sind nie enthalten.",
+  "",
+  "Hat die Firma Einnahmen ohne eigene Rechnung aus diesem Programm erfasst, liegen einnahmen.csv, einnahmen_betraege.csv und",
+  "einnahmen_zahlungen.csv bei; einnahmen/ enthaelt die unveraendert abgelegten Originale (Name = einnahme_id). journal.csv verweist",
+  "ueber herkunft INCOME und INCOME_PAYMENT samt herkunfts_id auf diese Tabellen.",
   "",
   "Sind Journalbuchungen vorhanden, liegen journal.csv und journalzeilen.csv (Buchungsdatum im Zeitraum), konten.csv,",
   "kategorien.csv, kontierung.csv, eingang_zahlungen.csv, perioden.csv und beleg_vorgaben.csv bei. Eine Buchung wird ueber jahr + nr benannt;",
@@ -735,7 +741,7 @@ async function writeBankCashTables(orgId: string, window: Window, add: (file: st
       ...(cursor2 ? { cursor: { id: cursor2 }, skip: 1 } : {}),
       select: {
         id: true, transactionId: true, kind: true, target: true, amountCents: true, categoryKey: true, taxCode: true, incomingInvoiceId: true, incomingPaymentId: true,
-        counterpartTransactionId: true, ruleId: true, refAssignmentId: true, reason: true, text: true, createdBy: true, createdAt: true,
+        counterpartTransactionId: true, ruleId: true, refAssignmentId: true, reason: true, text: true, createdBy: true, createdAt: true, incomeId: true, incomePaymentId: true,
         journalEntry: { select: { fiscalYear: true, seq: true } },
       },
     });
@@ -744,7 +750,7 @@ async function writeBankCashTables(orgId: string, window: Window, add: (file: st
     for (const a of page) {
       await add("bank_zuordnungen.csv", [
         a.id, a.transactionId, a.kind, a.target, formatCentsDe(a.amountCents), a.categoryKey, a.taxCode, a.incomingInvoiceId, a.incomingPaymentId, entryRef(a.journalEntry),
-        a.counterpartTransactionId, a.ruleId, a.refAssignmentId, a.reason, a.text, a.createdBy, formatDateTimeDe(a.createdAt),
+        a.counterpartTransactionId, a.ruleId, a.refAssignmentId, a.reason, a.text, a.createdBy, formatDateTimeDe(a.createdAt), a.incomeId, a.incomePaymentId,
       ]);
     }
     if (page.length < PAGE) break;
@@ -886,6 +892,13 @@ export async function buildAuditExport(
     throw new AuditExportTooLargeError(Math.ceil(incomingBytes / MIB), Math.floor(maxIncomingBytes / MIB), "MB Originaldateien der Eingangsrechnungen");
   }
 
+  // Einnahmen ohne eigene Rechnung: dieselben Grenzen wie bei den Eingangsrechnungen.
+  const incomes = await incomeExportScope(orgId, incomingWhere.receivedAt);
+  if (incomes.count > maxIncoming) throw new AuditExportTooLargeError(incomes.count, maxIncoming, "Einnahmen");
+  if (incomes.bytes > maxIncomingBytes) {
+    throw new AuditExportTooLargeError(Math.ceil(incomes.bytes / MIB), Math.floor(maxIncomingBytes / MIB), "MB Originaldateien der Einnahmen");
+  }
+
   // Buchhaltung: Journal-Dateien nur, wenn die Firma Buchungen hat (Zeitraum = Buchungsdatum, Berliner Kalendertage).
   const bookingWhere = {
     orgId,
@@ -913,7 +926,8 @@ export async function buildAuditExport(
     }
     statements = found.files;
   }
-  const tables: readonly TableDef[] = withJournal ? [...TABLES, ...JOURNAL_TABLES, ...BANK_CASH_TABLES, ...ASSET_TAX_TABLES] : TABLES;
+  const baseTables: readonly TableDef[] = incomes.any ? [...TABLES, ...INCOME_TABLES] : TABLES;
+  const tables: readonly TableDef[] = withJournal ? [...baseTables, ...JOURNAL_TABLES, ...BANK_CASH_TABLES, ...ASSET_TAX_TABLES] : baseTables;
 
   const org = await dbInternal.organization.findUnique({ where: { id: orgId }, select: { legalName: true, city: true } });
   const zip = new ZipWriter(out);
@@ -1058,6 +1072,8 @@ export async function buildAuditExport(
     }
     if (page.length < 200) break;
   }
+
+  if (incomes.any) await writeIncomeTables(orgId, incomingWhere.receivedAt, add, (name, bytes) => zip.addFile(name, bytes));
 
   if (withJournal) {
     await writeJournalTables(orgId, bookingWhere, add);

@@ -11,7 +11,10 @@
  * `signedRevenueShareCents` (Fix I2: Normalisierung bei `type === "CREDIT_NOTE"`, siehe
  * revenue.ts). Kein zweites, eigenes Vorzeichen-/Anteilsverfahren — `topCustomers` summiert
  * `signedRevenueShareCents` unveraendert, identisch zu `monthlyRevenue`.
+ *
+ * Einnahmen ohne eigene Rechnung zaehlen beim zugeordneten Kunden mit (EUR, nur Umsaetze); ohne Kunden (Marktplatz) nicht.
  */
+import { incomeDocs } from "@/domain/income/reporting";
 import { dbInternal } from "@/lib/db";
 import { signedRevenueShareCents } from "./revenue";
 import { berlinMonthStart } from "@/lib/berlin-time";
@@ -72,6 +75,17 @@ export async function topCustomers(orgId: string, opts: TopCustomersOptions = {}
     existing.netCents += signedRevenueShareCents(r);
     existing.invoiceCount += 1;
     buckets.set(key, existing);
+  }
+
+  if (opts.currency === undefined || opts.currency === "EUR") {
+    for (const r of await incomeDocs(orgId, { gte: start, lt: end }, { revenueOnly: true })) {
+      if (r.customerId === null) continue;
+      const key = `EUR\u0000${r.customerId}`;
+      const existing = buckets.get(key) ?? { customerId: r.customerId, name: r.customerName ?? "", currency: "EUR", netCents: 0, invoiceCount: 0 };
+      existing.netCents += r.netCents;
+      existing.invoiceCount += 1;
+      buckets.set(key, existing);
+    }
   }
 
   const sorted = [...buckets.values()].sort((a, b) => b.netCents - a.netCents);

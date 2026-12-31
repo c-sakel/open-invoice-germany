@@ -7,6 +7,8 @@
  *
  * - Einnahmen: Zahlungen des Jahres nach Zahltag (§ 11 EStG), netto; der Steueranteil folgt dem Verhältnis Steuer/Brutto der
  *   Rechnung. Skonto und Verrechnungen mit Gutschriften sind kein Geld und zählen nicht (wie `cash-in.ts`).
+ * - Einnahmen ohne eigene Rechnung (Rechnungen anderer Programme, Marktplatz, Zinsen, Zuschuesse): gebuchte zaehlen nach derselben
+ *   Regel mit, Korrekturen und zurueckgenommene Zahlungen mindern.
  * - Ausgaben: Eingangsbelege nach BELEGDATUM (der Zahltag ist ohne Buchung nicht bekannt), ohne abgelehnte Belege und
  *   Dubletten; Lieferantengutschriften mindern. Belege ohne Betrag, Datum oder in Fremdwährung zählen nicht mit, sondern
  *   stehen in der Vorbereitungsliste. Ohne Steuerangabe zählt das Brutto (keine Vorsteuer, nie geraten).
@@ -14,6 +16,7 @@
  * - Kleinunternehmer: Ausgaben brutto, keine Vorsteuer, keine Umsatzsteuertabelle.
  * - Fremdwährung der Ausgangsseite: mit dem festgeschriebenen Kurs, ohne Kurs nicht gezählt.
  */
+import { incomeDocs, incomeReceipts, openIncomes } from "@/domain/income/reporting";
 import { z } from "zod";
 import { dbInternal } from "@/lib/db";
 import { berlinMidnight, berlinParts } from "@/lib/berlin-time";
@@ -82,6 +85,8 @@ export const FINANCE_TASK_KEYS = [
   "RECEIPTS_UNBOOKED",
   "INVOICE_DRAFTS",
   "INVOICES_OPEN",
+  "INCOMES_UNCHECKED",
+  "INCOMES_OPEN",
   "PAYMENTS_WITHOUT_RATE",
   "POSTINGS_OPEN",
 ] as const;
@@ -226,7 +231,7 @@ export async function financeOverview(orgId: string, raw: { year: number; basis?
   const to = berlinMidnight(year + 1, 1, 1);
   const invoiceSelect = { currency: true, fxRateMicros: true, fxOverrideMicros: true, netTotalCents: true, taxTotalCents: true, grossTotalCents: true, payableCents: true, roundingCents: true } as const;
 
-  const [org, settings, fiscalYear, payments, invoices, receiptRows, drafts, openInvoices, openTasks] = await Promise.all([
+  const [org, settings, fiscalYear, payments, invoices, receiptRows, drafts, openInvoices, openTasks, incomes, incomePaid, incomeOpen, incomeDrafts] = await Promise.all([
     dbInternal.organization.findUnique({ where: { id: orgId }, select: { smallBusiness: true } }),
     getAccountingSettings(orgId),
     dbInternal.fiscalYear.findUnique({ where: { orgId_year: { orgId, year } }, select: { taxation: true, vatPeriod: true, permanentExtension: true } }),
@@ -249,6 +254,11 @@ export async function financeOverview(orgId: string, raw: { year: number; basis?
       select: { currency: true, grossTotalCents: true, payableCents: true, paidAmountCents: true, fxRateMicros: true, fxOverrideMicros: true },
     }),
     dbInternal.postingTask.count({ where: { orgId, status: { in: ["PENDING", "BLOCKED"] } } }),
+    incomeDocs(orgId, { gte: from, lt: to }),
+    incomeReceipts(orgId, { gte: from, lt: to }),
+    openIncomes(orgId, { gte: from, lt: to }),
+    // Ohne erkanntes Datum zaehlt der Tag des Hochladens.
+    dbInternal.externalIncome.count({ where: { orgId, status: "DRAFT", OR: [{ issueDate: { gte: from, lt: to } }, { issueDate: null, createdAt: { gte: from, lt: to } }] } }),
   ]);
 
   const smallBusiness = org?.smallBusiness ?? false;
@@ -277,6 +287,14 @@ export async function financeOverview(orgId: string, raw: { year: number; basis?
       months[berlinParts(inv.issueDate).month - 1].outputVatCents += inv.type === "CREDIT_NOTE" ? (tax === 0 ? 0 : -Math.abs(tax)) : tax;
     }
   }
+
+  for (const p of incomePaid) {
+    const tax = shareOf(p.amountCents, p.taxCents, p.grossCents);
+    const m = months[berlinParts(p.paidAt).month - 1];
+    m.incomeNetCents += p.amountCents - tax;
+    if (basis === "IST") m.outputVatCents += tax;
+  }
+  if (basis === "SOLL") for (const d of incomes) months[berlinParts(d.issueDate).month - 1].outputVatCents += d.taxCents;
 
   // Belege ohne Datum gehören für die Vorbereitungsliste zum Eingangsjahr.
   const receipts = receiptRows.map(readReceipt).filter((r) => (r.day !== null ? r.day.year === year : berlinParts(r.row.receivedAt).year === year));
@@ -334,6 +352,8 @@ export async function financeOverview(orgId: string, raw: { year: number; basis?
     if (open !== null && open <= 0) continue;
     add("INVOICES_OPEN", 1, open);
   }
+  for (const i of incomeOpen) add("INCOMES_OPEN", 1, i.openCents);
+  add("INCOMES_UNCHECKED", incomeDrafts);
   add("INVOICE_DRAFTS", drafts);
   add("PAYMENTS_WITHOUT_RATE", paymentsWithoutRate);
   if (accountingEnabled) add("POSTINGS_OPEN", openTasks);
@@ -378,11 +398,12 @@ export async function financeOverview(orgId: string, raw: { year: number; basis?
 /** Jahre mit Rechnungen, Zahlungen oder Belegen (aufsteigend), immer mit dem laufenden Jahr; höchstens die letzten zehn. */
 export async function financeYears(orgId: string, now: Date = new Date()): Promise<number[]> {
   const current = berlinParts(now).year;
-  const [inv, rec] = await Promise.all([
+  const [inv, inc, rec] = await Promise.all([
     dbInternal.invoice.findFirst({ where: { orgId, status: { not: "DRAFT" } }, orderBy: { issueDate: "asc" }, select: { issueDate: true } }),
+    dbInternal.externalIncome.findFirst({ where: { orgId, status: "CONFIRMED", issueDate: { not: null } }, orderBy: { issueDate: "asc" }, select: { issueDate: true } }),
     dbInternal.incomingInvoice.findFirst({ where: { orgId, issueDate: { not: null } }, orderBy: { issueDate: "asc" }, select: { issueDate: true } }),
   ]);
-  const starts = [inv?.issueDate, rec?.issueDate].flatMap((d) => (d ? [berlinParts(d).year] : []));
+  const starts = [inv?.issueDate, inc?.issueDate, rec?.issueDate].flatMap((d) => (d ? [berlinParts(d).year] : []));
   const first = Math.max(Math.min(current, ...starts), current - 9);
   return Array.from({ length: current - first + 1 }, (_, i) => first + i);
 }

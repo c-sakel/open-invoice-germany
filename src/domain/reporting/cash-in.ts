@@ -9,7 +9,9 @@
  * sind kein Geldeingang; Gegenbuchungen erben Methode/Flag der Originalzahlung und fallen
  * damit automatisch ebenfalls heraus. Waehrungen werden nie gemischt: je Waehrung eine
  * eigene Reihe, nur Waehrungen mit mindestens einem Wert.
+ * Zahlungen zu Einnahmen ohne eigene Rechnung zaehlen als EUR mit, Gegenzeilen am urspruenglichen Zahltag negativ.
  */
+import { incomeDocs, incomeReceipts } from "@/domain/income/reporting";
 import { dbInternal } from "@/lib/db";
 import { monthKey } from "./revenue";
 import { berlinMonthStart } from "@/lib/berlin-time";
@@ -32,7 +34,9 @@ export async function monthlyCashIn(orgId: string, opts: CashInOptions = {}): Pr
   const end = berlinMonthStart(now, 1);
   const start = berlinMonthStart(now, -(months - 1));
 
-  const [payments, invoices] = await Promise.all([
+  const [incomes, receipts, payments, invoices] = await Promise.all([
+    incomeDocs(orgId, { gte: start, lt: end }),
+    incomeReceipts(orgId, { gte: start, lt: end }),
     dbInternal.payment.findMany({
       where: {
         invoice: { orgId },
@@ -70,6 +74,15 @@ export async function monthlyCashIn(orgId: string, opts: CashInOptions = {}): Pr
     if (!b) continue;
     const gross = inv.payableCents ?? inv.grossTotalCents;
     b.invoicedGrossCents += inv.type === "CREDIT_NOTE" ? -Math.abs(gross) : gross;
+  }
+
+  for (const p of receipts) {
+    const b = bucket("EUR", monthKey(p.paidAt));
+    if (b) b.paidCents += p.amountCents;
+  }
+  for (const d of incomes) {
+    const b = bucket("EUR", monthKey(d.issueDate));
+    if (b) b.invoicedGrossCents += d.grossCents;
   }
 
   return [...byCurrency.keys()].sort().flatMap((c) => [...(byCurrency.get(c)?.values() ?? [])]);

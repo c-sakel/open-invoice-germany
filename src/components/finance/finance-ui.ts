@@ -28,6 +28,8 @@ export const TASK_TEXT: Readonly<Record<FinanceTaskKey, TaskText>> = {
   RECEIPTS_UNBOOKED: { title: "Belege noch nicht gebucht", hint: "Ohne Buchung fehlen sie in der Anlage EÜR und in der Voranmeldung.", href: "/eingang" },
   INVOICE_DRAFTS: { title: "Rechnungsentwürfe", hint: "Festschreiben und senden oder löschen.", href: "/rechnungen?status=draft" },
   INVOICES_OPEN: { title: "Rechnungen noch nicht bezahlt", hint: "In der EÜR zählt eine Einnahme erst mit dem Zahlungseingang. Prüfen, ob Zahlungen fehlen.", href: "/rechnungen?status=open" },
+  INCOMES_UNCHECKED: { title: "Hochgeladene Rechnungen und Einnahmen noch zu prüfen", hint: "Erst nach dem Buchen zählen sie mit.", href: "/einnahmen?status=draft" },
+  INCOMES_OPEN: { title: "Weitere Einnahmen noch nicht bezahlt", hint: "Zahlung zuordnen oder von Hand eintragen.", href: "/einnahmen?status=open" },
   PAYMENTS_WITHOUT_RATE: { title: "Zahlungen in Fremdwährung ohne Kurs", hint: "Sie zählen hier nicht mit.", href: "/einstellungen/kurse" },
   POSTINGS_OPEN: { title: "Offene Buchungsaufgaben", hint: "Vor dem Abschluss klären, sonst fehlen sie in der Anlage EÜR.", href: "/buchhaltung/klaeren" },
 };
