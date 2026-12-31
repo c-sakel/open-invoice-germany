@@ -83,10 +83,13 @@ describe("BookingPanel", () => {
     render(<BookingPanel product={SCREW} locations={[]} />);
     fireEvent.click(screen.getByRole("button", { name: "Zugang" }));
     const field = screen.getByLabelText(/Wie viel kommt dazu/);
+    const form = () => screen.getByLabelText(/Wie viel kommt dazu/).closest("form")!;
     fireEvent.change(field, { target: { value: "1" } });
-    fireEvent.submit(field.closest("form")!);
+    fireEvent.submit(form());
     expect((await screen.findByRole("alert")).textContent).toMatch(/nichts doppelt gebucht/);
-    fireEvent.submit(screen.getByLabelText(/Wie viel kommt dazu/).closest("form")!);
+    // Waehrend des laufenden Versuchs sperrt das Formular; erst danach zaehlt der zweite.
+    await waitFor(() => expect(form().querySelector<HTMLButtonElement>("button[type=submit]")!.disabled).toBe(false));
+    fireEvent.submit(form());
     await waitFor(() => expect(actions.bookStockAction).toHaveBeenCalledTimes(2));
     const keys = actions.bookStockAction.mock.calls.map(([input]) => input.requestKey);
     expect(keys[0]).toBe(keys[1]);
