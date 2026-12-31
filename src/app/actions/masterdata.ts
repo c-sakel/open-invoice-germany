@@ -6,6 +6,7 @@ import { dbInternal } from "@/lib/db";
 import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
 import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
 import { organizationSchema, customerSchema, productSchema, type CustomerInput } from "@/schemas";
+import { toMilli } from "@/lib/editor/parse";
 import { parseEuroToCents } from "@/lib/money";
 import { parseTaxRateInput } from "@/lib/tax-rate";
 import { syncSmallBusiness } from "@/lib/small-business";
@@ -15,6 +16,7 @@ import { updateCustomerWithDatev } from "@/domain/customer/update-with-datev";
 import { DatevError } from "@/domain/export/datev/errors";
 import { archiveProduct as archiveProductDomain } from "@/domain/product/archive";
 import { categoryForRate, createProduct, updateProduct } from "@/domain/product/save";
+import { productStockPath } from "@/domain/stock/scan";
 import { TaxRateNotAllowedError } from "@/domain/settings/tax-rates";
 import type { ActionResult } from "./result";
 import { actionError } from "./action-error";
@@ -252,6 +254,10 @@ export async function saveProduct(_prev: ActionResult, fd: FormData): Promise<Ac
   }
   const taxRate = parseTaxRateInput(str(fd, "taxRate") ?? "19");
   if (taxRate === null) return { ok: false, error: "Ungültiger Steuersatz (0 bis 100, höchstens 2 Nachkommastellen, z. B. 25,5)." };
+  const minStock = str(fd, "minStock");
+  const minStockMilli = minStock === undefined ? null : toMilli(minStock);
+  if (minStock !== undefined && (minStockMilli === null || minStockMilli < 0)) return { ok: false, error: "Mindestbestand: bitte eine Zahl eingeben, zum Beispiel 10." };
+  const trackStock = fd.get("trackStock") === "on";
   const parsed = productSchema.omit({ taxCategory: true }).safeParse({
     name: str(fd, "name"),
     description: str(fd, "description"),
@@ -263,9 +269,14 @@ export async function saveProduct(_prev: ActionResult, fd: FormData): Promise<Ac
     taxRate,
     differential: fd.get("differential") === "on",
     ossCategory: str(fd, "ossCategory"),
+    ...(fd.get("stockFields") === "1" ? { gtin: str(fd, "gtin") ?? null, trackStock } : {}),
+    // Ausgeschaltet zeigt das Formular Mindestbestand und Ort nicht: gespeicherte Werte bleiben fuer spaeter stehen.
+    ...(trackStock ? { minStockMilli, ...(fd.has("defaultLocationId") ? { defaultLocationId: str(fd, "defaultLocationId") ?? null } : {}) } : {}),
   });
   if (!parsed.success) return { ok: false, error: firstError(parsed.error.issues) };
   const v = parsed.data;
+  // Frisch eingeschaltet: gleich auf die Lagerseite, dort fehlt nur noch die gezaehlte Menge.
+  let countNext: string | null = null;
 
   try {
     const org = await requireActionOrg();
@@ -273,12 +284,14 @@ export async function saveProduct(_prev: ActionResult, fd: FormData): Promise<Ac
     // ausschliesslich in src/domain/product/save.ts — dieselbe Funktion nutzen MCP-Tools
     // und die v1-API.
     if (id) {
-      const res = await dbInternal.product.findFirst({ where: { id, orgId: org.id }, select: { taxCategory: true } });
+      const res = await dbInternal.product.findFirst({ where: { id, orgId: org.id }, select: { taxCategory: true, trackStock: true } });
       if (!res) return { ok: false, error: "Produkt nicht gefunden." };
+      if (v.trackStock && !res.trackStock) countNext = id;
       // Das Formular kennt keine Kategorie: eine gespeicherte 0-%-Kategorie bleibt erhalten.
       await updateProduct(org.id, id, { ...v, taxCategory: categoryForRate(v.taxRate, res.taxCategory) });
     } else {
-      await createProduct(org.id, { ...v, taxCategory: categoryForRate(v.taxRate) });
+      const created = await createProduct(org.id, { ...v, taxCategory: categoryForRate(v.taxRate) });
+      if (v.trackStock) countNext = created.id;
     }
   } catch (e) {
     // Fix-Welle 12c (I2): TaxRateNotAllowedError trug eine praezise, fuer den Nutzer
@@ -287,8 +300,8 @@ export async function saveProduct(_prev: ActionResult, fd: FormData): Promise<Ac
     if (e instanceof TaxRateNotAllowedError) return { ok: false, error: e.message };
     return actionError(e, "saveProduct", "Speichern fehlgeschlagen.");
   }
-  revalidatePath("/produkte");
-  redirect("/produkte");
+  revalidatePath("/", "layout");
+  redirect(countNext ? productStockPath(countNext) : "/produkte");
 }
 
 export interface CreateProductInlineInput {

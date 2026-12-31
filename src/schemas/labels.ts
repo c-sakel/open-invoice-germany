@@ -7,6 +7,12 @@ export const LABEL_OFFSET_MAX_MM = 15;
 const size = (label: string) => z.number(`${label} fehlt.`).min(8, `${label}: mindestens 8 mm`).max(320, `${label}: höchstens 320 mm`);
 const gapMm = (label: string) => z.number(`${label} fehlt.`).min(0, `${label}: nicht unter 0`).max(300, `${label}: höchstens 300 mm`);
 
+const offsetMm = z
+  .number("Verschieben: bitte eine Zahl in Millimetern eingeben.")
+  .min(-LABEL_OFFSET_MAX_MM, `Verschieben: höchstens ${LABEL_OFFSET_MAX_MM} mm`)
+  .max(LABEL_OFFSET_MAX_MM, `Verschieben: höchstens ${LABEL_OFFSET_MAX_MM} mm`)
+  .default(0);
+
 /** Eigene Vorlage mit freien Massen in mm; Rand und Luecke statt Etikettenabstand, weil man das so nachmisst. */
 export const customTemplateSchema = z
   .object({
@@ -40,8 +46,8 @@ export const labelRequestSchema = z
     custom: customTemplateSchema.optional(),
     /** Erstes freies Etikett auf dem Bogen, ab 0. */
     start: z.number().int().min(0).default(0),
-    offsetX: z.number().min(-LABEL_OFFSET_MAX_MM, `Verschieben: höchstens ${LABEL_OFFSET_MAX_MM} mm`).max(LABEL_OFFSET_MAX_MM, `Verschieben: höchstens ${LABEL_OFFSET_MAX_MM} mm`).default(0),
-    offsetY: z.number().min(-LABEL_OFFSET_MAX_MM, `Verschieben: höchstens ${LABEL_OFFSET_MAX_MM} mm`).max(LABEL_OFFSET_MAX_MM, `Verschieben: höchstens ${LABEL_OFFSET_MAX_MM} mm`).default(0),
+    offsetX: offsetMm,
+    offsetY: offsetMm,
     /** Schnittrahmen um jedes Etikett mitdrucken. */
     frames: z.boolean().default(false),
     /** Testblatt: nur Rahmen aller Etiketten, zum Pruefen gegen das Licht. */

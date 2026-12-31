@@ -35,18 +35,26 @@ export async function stockLevel(orgId: string, productId: string, db: Db = dbIn
   return (await stockLevels(orgId, [productId], db)).get(productId) ?? EMPTY;
 }
 
+/** Gesamtbestand je Artikel, nur fuer die mit Bestandsfuehrung. */
+export async function trackedTotals(orgId: string, products: readonly { id: string; trackStock: boolean }[]): Promise<Map<string, number>> {
+  const ids = products.filter((p) => p.trackStock).map((p) => p.id);
+  if (ids.length === 0) return new Map();
+  return new Map([...(await stockLevels(orgId, ids))].map(([id, level]) => [id, level.totalMilli]));
+}
+
 /** Leer (0 oder darunter) oder am Mindestbestand angekommen. */
 export function isLow(p: { minStockMilli: number | null }, milli: number): boolean {
   return milli <= Math.max(0, p.minStockMilli ?? 0);
 }
 
-/** Lager wird genutzt: mindestens ein Artikel fuehrt Bestand oder es gibt einen Lagerort. Steuert Menue und Spalten. */
+/** Mindestens ein Artikel fuehrt Bestand. */
+export async function productsTracked(orgId: string): Promise<boolean> {
+  return (await dbInternal.product.findFirst({ where: { orgId, trackStock: true }, select: { id: true } })) !== null;
+}
+
+/** Lager wird genutzt (Artikel mit Bestand oder ein Lagerort): steuert den Menuepunkt "Lager". */
 export async function stockInUse(orgId: string): Promise<boolean> {
-  const [product, location] = await Promise.all([
-    dbInternal.product.findFirst({ where: { orgId, trackStock: true }, select: { id: true } }),
-    dbInternal.storageLocation.findFirst({ where: { orgId }, select: { id: true } }),
-  ]);
-  return product !== null || location !== null;
+  return (await productsTracked(orgId)) || (await dbInternal.storageLocation.findFirst({ where: { orgId }, select: { id: true } })) !== null;
 }
 
 /** Aktive Artikel mit Bestandsfuehrung, deren Bestand den Mindestbestand erreicht hat oder leer ist. */

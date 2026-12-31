@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { productEndPriceCents } from "@/lib/small-business";
 import { saveProduct } from "@/app/actions/masterdata";
 import type { ActionResult } from "@/app/actions/result";
 import { ActionForm } from "./ActionForm";
 import { OSS_CATEGORY_LABELS, type OssCategory } from "@/schemas/oss";
 import { defaultTaxRate, taxRateOptions } from "@/lib/editor/constants";
+import { fromMilli } from "@/lib/editor/parse";
 import { formatTaxPercent } from "@/lib/tax-rate";
 import { TextField, SelectField, TextAreaField, CheckboxField, SubmitButton, ErrorBanner } from "./fields";
 
@@ -22,12 +23,17 @@ export interface ProductFormData {
   taxRate: number;
   differential: boolean;
   ossCategory?: string;
+  gtin: string | null;
+  trackStock: boolean;
+  minStockMilli: number | null;
+  defaultLocationId: string | null;
 }
 
 export function ProductForm({
   product,
   taxRates,
   smallBusiness = false,
+  locations = [],
 }: {
   product?: ProductFormData | null;
   /** Org-eigene Steuersatz-Liste (Phase 12c, Fix-Welle I2) — dieselbe Quelle
@@ -36,8 +42,11 @@ export function ProductForm({
   taxRates: readonly number[];
   /** Kleinunternehmer (§ 19): Endpreis statt Netto, Steuersatz nur als Vormerkung. */
   smallBusiness?: boolean;
+  /** Aktive Lagerorte; ohne Orte entfaellt die Auswahl. */
+  locations?: readonly { id: string; name: string; code: string }[];
 }) {
   const [state, action] = useActionState<ActionResult, FormData>(saveProduct, { ok: false });
+  const [trackStock, setTrackStock] = useState(product?.trackStock ?? false);
   const baseOptions = taxRateOptions(taxRates).map((o) => ({ value: String(o.value), label: o.label }));
   // Wie LineRow.tsx (Editor): ein bestehendes Produkt kann einen Satz tragen, der
   // inzwischen nicht mehr in der Org-Liste steht (`updateProduct` erlaubt ihn ueber
@@ -120,6 +129,35 @@ export function ProductForm({
           hint="Für die OSS-Schwelle bei EU-Privatkunden (Zählweise „Nur Positionen mit OSS-Kategorie“)."
           className="sm:col-span-2"
         />
+      </div>
+
+      <div className="grid gap-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 sm:grid-cols-2">
+        {/* Kennung: nur dieses Formular aendert die Lagerfelder, andere Aufrufer der Aktion lassen sie stehen. */}
+        <input type="hidden" name="stockFields" value="1" />
+        <div className="sm:col-span-2">
+          <CheckboxField
+            label="Lagerbestand führen"
+            name="trackStock"
+            checked={trackStock}
+            onChange={(e) => setTrackStock(e.target.checked)}
+            hint="Jede fertige Rechnung zieht die verkaufte Menge ab, ein Storno bucht sie zurück."
+          />
+        </div>
+        {trackStock && (
+          <>
+            <TextField label="Mindestbestand" name="minStock" defaultValue={product?.minStockMilli ? fromMilli(product.minStockMilli) : ""} placeholder="z. B. 10" hint="Ab dieser Menge gilt der Artikel als bald leer." />
+            {locations.length > 0 && (
+              <SelectField
+                label="Lagerort"
+                name="defaultLocationId"
+                defaultValue={product?.defaultLocationId ?? ""}
+                options={[{ value: "", label: "Ohne Ort" }, ...locations.map((l) => ({ value: l.id, label: `${l.code} · ${l.name}` }))]}
+                hint="Verkäufe werden hier abgezogen."
+              />
+            )}
+          </>
+        )}
+        <TextField label="EAN/GTIN" name="gtin" defaultValue={product?.gtin} maxLength={30} inputMode="numeric" hint="Nummer unter dem Strichcode des Herstellers, falls vorhanden." />
       </div>
 
       <SubmitButton>Produkt speichern</SubmitButton>

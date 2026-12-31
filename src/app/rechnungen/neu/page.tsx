@@ -1,4 +1,3 @@
-import { PRODUCT_OPTIONS_LIMIT } from "@/lib/editor/constants";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { getActiveOrg } from "@/lib/org";
@@ -10,7 +9,7 @@ import { listLayouts } from "@/lib/pdf/layouts/registry";
 import { loadEditorCustomerBootstrap } from "@/domain/customer/lookup";
 import { emptyDraft } from "@/lib/editor/draft";
 import { effectiveTaxScheme } from "@/lib/small-business";
-import { EDITOR_PRODUCT_SELECT } from "@/domain/product/lookup";
+import { loadEditorProducts } from "@/domain/product/lookup";
 
 export const dynamic = "force-dynamic";
 
@@ -34,12 +33,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
 
   const [customerCount, products, paymentMethods, bootstrap, documentSettings] = await Promise.all([
     prisma.customer.count({ where: { orgId, isArchived: false } }),
-    prisma.product.findMany({
-      where: { orgId, isArchived: false },
-      select: EDITOR_PRODUCT_SELECT,
-      orderBy: { name: "asc" },
-      take: PRODUCT_OPTIONS_LIMIT,
-    }),
+    loadEditorProducts(orgId),
     listPaymentMethods(orgId),
     // Nur der vorgewaehlte Kunde samt Kontakten/Adressen; archivierte werden ignoriert.
     loadEditorCustomerBootstrap(orgId, customerId, false),

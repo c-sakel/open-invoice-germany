@@ -15,10 +15,11 @@ interface Props {
   unreadCount: number;
   appVersion: string;
   brand: Brand;
+  showStock?: boolean;
 }
 
 /** Schmale Kopfleiste unterhalb `lg`: Burger oeffnet die Sidebar als Drawer. */
-export function Topbar({ orgName, unreadCount, appVersion, brand }: Props) {
+export function Topbar({ orgName, unreadCount, appVersion, brand, showStock }: Props) {
   const { searchOpen } = useShell();
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -116,7 +117,7 @@ export function Topbar({ orgName, unreadCount, appVersion, brand }: Props) {
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
           <button type="button" aria-label="Menü schließen" onClick={close} className="absolute inset-0 bg-ink/40" />
           <div ref={panelRef} className="absolute inset-y-0 left-0 shadow-xl">
-            <Sidebar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} brand={brand} drawer onClose={close} />
+            <Sidebar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} brand={brand} showStock={showStock} drawer onClose={close} />
           </div>
         </div>
       )}

@@ -19,12 +19,14 @@ interface Props {
   unreadCount: number;
   appVersion: string;
   brand: Brand;
+  /** Menuepunkt "Lager" zeigen. */
+  showStock?: boolean;
   /** Drawer-Modus (mobil): Sidebar liegt als Overlay, Klick auf Link schliesst. */
   drawer?: boolean;
   onClose?: () => void;
 }
 
-export function Sidebar({ orgName, unreadCount, appVersion, brand, drawer = false, onClose }: Props) {
+export function Sidebar({ orgName, unreadCount, appVersion, brand, showStock = false, drawer = false, onClose }: Props) {
   const { navHint } = useShell();
   const routePathname = usePathname();
   const routeSearch = useSearchParams().toString();
@@ -87,7 +89,7 @@ export function Sidebar({ orgName, unreadCount, appVersion, brand, drawer = fals
 
       <nav className="flex-1 space-y-1 overflow-y-auto px-2 pb-4">
         {NAV_GROUPS.map((g) => (
-          <SidebarGroup key={g.key} group={g} pathname={pathname} search={searchStr} collapsed={collapsed} unreadCount={unreadCount} onNavigate={onClose} />
+          <SidebarGroup key={g.key} group={showStock ? g : { ...g, items: g.items.filter((i) => !i.onlyWithStock) }} pathname={pathname} search={searchStr} collapsed={collapsed} unreadCount={unreadCount} onNavigate={onClose} />
         ))}
       </nav>
 

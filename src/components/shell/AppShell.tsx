@@ -13,6 +13,8 @@ interface Props {
   unreadCount: number;
   appVersion: string;
   brand: Brand;
+  /** Menuepunkt "Lager" zeigen (Bestand oder Lagerorte vorhanden). */
+  showStock?: boolean;
   children: ReactNode;
 }
 
@@ -24,7 +26,7 @@ interface Props {
  * (Sidebar, Topbar, Drawer-Sidebar) oeffnen sie ueber den geteilten Kontext, statt jeweils
  * eine eigene Instanz mit eigenem Zustand mitzubringen.
  */
-export function AppShell({ orgName, unreadCount, appVersion, brand, children }: Props) {
+export function AppShell({ orgName, unreadCount, appVersion, brand, showStock, children }: Props) {
   return (
     <ShellProvider>
       <a
@@ -36,12 +38,12 @@ export function AppShell({ orgName, unreadCount, appVersion, brand, children }: 
       <div className="flex min-h-screen">
         <div className="sticky top-0 hidden h-screen lg:block">
           <Suspense fallback={<div className="h-full w-60 border-r border-rule bg-paper" />}>
-            <Sidebar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} brand={brand} />
+            <Sidebar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} brand={brand} showStock={showStock} />
           </Suspense>
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
           <Suspense fallback={null}>
-            <Topbar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} brand={brand} />
+            <Topbar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} brand={brand} showStock={showStock} />
           </Suspense>
           <main id="hauptinhalt" tabIndex={-1} className="mx-auto w-full max-w-[1600px] flex-1 px-6 py-8">{children}</main>
           <footer className="mx-auto w-full max-w-[1600px] px-6 py-6 text-xs text-ink-muted">

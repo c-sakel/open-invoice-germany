@@ -17,6 +17,8 @@ export interface NavItem {
   exact?: boolean;
   /** Zeigt den Ungelesen-Zaehler der Benachrichtigungen. */
   badge?: "notifications" | "clarify" | "receipts";
+  /** Erscheint nur, wenn das Lager genutzt wird (`stockInUse`). */
+  onlyWithStock?: true;
 }
 
 export interface NavGroup {
@@ -118,6 +120,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { href: "/kunden", label: "Kunden", icon: "customer" },
       { href: "/produkte", label: "Produkte", icon: "product" },
+      { href: "/lager", label: "Lager", icon: "product", onlyWithStock: true },
       { href: "/benachrichtigungen", label: "Benachrichtigungen", icon: "bell", badge: "notifications" },
       { href: "/einstellungen", label: "Einstellungen", icon: "settings" },
     ],

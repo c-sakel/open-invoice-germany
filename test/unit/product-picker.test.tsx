@@ -53,6 +53,15 @@ describe("ProductPicker", () => {
     expect(onPick).toHaveBeenCalledWith(LOCAL[0]);
   });
 
+  it("zeigt den Bestand nur bei Artikeln mit Bestandsfuehrung", () => {
+    render(<ProductPicker products={[{ ...LOCAL[0], stockMilli: null }, { ...LOCAL[1], stockMilli: 12_000 }, { ...LOCAL[1], id: "p3", name: "Kabel", stockMilli: -1000 }]} taxRates={[19]} onPick={vi.fn()} />);
+    fireEvent.focus(screen.getByRole("combobox"));
+    const [service, licence, cable] = screen.getAllByRole("option").map((o) => o.textContent);
+    expect(service).not.toMatch(/noch|Lager/);
+    expect(licence).toContain("noch 12 Stk");
+    expect(cable).toContain("nicht auf Lager");
+  });
+
   it("ab 50 Produkten sucht der Picker serverseitig; leere Eingabe zeigt die ersten Einträge", async () => {
     const many: ProductOption[] = Array.from({ length: 50 }, (_, i) => ({ id: `m${i}`, name: `Artikel ${i}`, unit: "C62", netPriceCents: 100, taxRate: 19 }));
     const fetchMock = vi.fn(async (url: string) => {
