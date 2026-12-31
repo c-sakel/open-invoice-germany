@@ -69,7 +69,7 @@ export default async function EinnahmenPage({ searchParams }: { searchParams: Pr
       align: "right",
       wideOnly: true,
       mobile: "meta",
-      cell: (r) => <span className="text-ink-soft">{formatCents(r.openCents)}</span>,
+      cell: (r) => <span className="text-ink-soft">{r.openCents > 0 ? formatCents(r.openCents) : "–"}</span>,
       mobileCell: (r) => (r.state === "PARTIAL" || (r.state === "OVERDUE" && r.openCents !== r.grossCents) ? `Offen ${formatCents(r.openCents)}` : null),
     },
   ];

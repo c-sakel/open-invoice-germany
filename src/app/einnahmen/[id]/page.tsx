@@ -14,8 +14,9 @@ import { buttonClass } from "@/components/ui/Button";
 import { ArchiveTamperedError, NotFoundError } from "@/domain/errors";
 import { INCOME_HINT_TEXT } from "@/domain/income/extract";
 import { bankHitsForIncome, getIncome, incomeConflicts, nextIncomeDraft, type IncomeDetail } from "@/domain/income/read";
-import { incomeXmlView } from "@/domain/income/receive";
+import { incomeXmlView, matchCustomer } from "@/domain/income/receive";
 import { countsAsRevenue, INCOME_KIND_LABEL, INCOME_SCHEME_LABEL, isIncomeKind, schemeHasTax, type IncomeTaxScheme } from "@/domain/income/types";
+import { dbInternal } from "@/lib/db";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { formatCents } from "@/lib/money";
 import { getActiveOrg } from "@/lib/org";
@@ -152,7 +153,12 @@ export default async function EinnahmePage({ params, searchParams }: { params: P
   if (income.status === "DRAFT") {
     const kind = isIncomeKind(income.kind) ? income.kind : "OTHER";
     const s = income.suggestion;
-    const conflicts = await incomeConflicts(org.id, income.id);
+    // Der Kunde kann seit dem Hochladen angelegt worden sein (z. B. bei der Rechnung davor).
+    const matchedId = income.customerId === null && s ? await matchCustomer(org.id, s.buyer) : null;
+    const [conflicts, matched] = await Promise.all([
+      incomeConflicts(org.id, income.id),
+      matchedId === null ? null : dbInternal.customer.findFirst({ where: { id: matchedId, orgId: org.id }, select: { id: true, name: true } }),
+    ]);
     main = (
       <>
         {next.remaining > 0 ? (
@@ -182,7 +188,7 @@ export default async function EinnahmePage({ params, searchParams }: { params: P
           id={income.id}
           initial={{
             kind, number: income.number ?? "", issueDate: iso(income.issueDate), deliveryDate: iso(income.deliveryDate), deliveryEnd: iso(income.deliveryEnd), dueDate: iso(income.dueDate),
-            customerId: income.customerId, customerName: income.customer?.name ?? null, buyerName: income.buyerName ?? "", buyerVatId: income.buyerVatId ?? "",
+            customerId: income.customerId ?? matched?.id ?? null, customerName: income.customer?.name ?? matched?.name ?? null, buyerName: income.buyerName ?? "", buyerVatId: income.buyerVatId ?? "",
             // Nicht erkannt: bei der Kleinunternehmerregelung ist der Fall klar, sonst waehlt der Bediener.
             taxScheme: (income.taxScheme as IncomeTaxScheme | null) ?? (base.smallBusiness ? defaultScheme(kind, true) : null),
             lines: income.lines, description: income.description ?? "", note: income.note ?? "", correctsId: income.correctsId,

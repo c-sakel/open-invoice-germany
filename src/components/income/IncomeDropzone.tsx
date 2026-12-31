@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type DragEvent } from "react";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { MAX_UPLOAD_FILES, planUploads } from "@/components/incoming/incoming-ui";
-import { checkAllLabel, readUploadReply, type IncomeUploadOutcome } from "./income-ui";
+import { readUploadReply, type IncomeUploadOutcome } from "./income-ui";
 
 interface Entry {
   name: string;
@@ -13,7 +13,7 @@ interface Entry {
   running: boolean;
 }
 
-/** Ablagefeld fuer Rechnungen aus anderen Programmen: mehrere Dateien nacheinander, Ergebnis je Datei, danach der Reihe nach pruefen. */
+/** Ablagefeld fuer Rechnungen aus anderen Programmen: mehrere Dateien nacheinander, Ergebnis je Datei. „Der Reihe nach pruefen“ zeigt die Seite darunter. */
 export function IncomeDropzone() {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
@@ -64,8 +64,6 @@ export function IncomeDropzone() {
     if (!busy) pick(e.dataTransfer.files);
   }
 
-  const accepted = busy ? [] : entries.flatMap((e) => (e.outcome?.kind === "accepted" ? [e.outcome.id] : []));
-
   return (
     <div className="space-y-3">
       <div
@@ -100,11 +98,6 @@ export function IncomeDropzone() {
       </div>
       <div aria-live="polite" className="space-y-2">
         {message ? <p className="text-sm text-stamp">{message}</p> : null}
-        {accepted.length > 0 ? (
-          <Link href={`/einnahmen/${accepted[0]}`} className={`${buttonClass("primary")} min-h-12 w-full sm:min-h-0 sm:w-auto`}>
-            {checkAllLabel(accepted.length)}
-          </Link>
-        ) : null}
         {entries.length > 0 ? (
           <ul className="space-y-1 text-sm" aria-label="Ergebnis je Datei">
             {entries.map((e, i) => (

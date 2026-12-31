@@ -11,7 +11,7 @@ import { docTypeFromTypeCode } from "@/domain/incoming/doc-type";
 import { MIN_TEXT_CHARS } from "@/domain/incoming/limits";
 import { normalizeName, type ClassifiedReceipt } from "@/domain/incoming/receive";
 import { rateBasisPoints } from "@/domain/incoming/extract/from-einvoice";
-import { cleanLine, dateAfterLabel, extractHeader, findDate, isOwnLine, LABEL_LIKE, type HeuristicContext } from "@/domain/incoming/extract/heuristic";
+import { cleanLine, dateAfterLabel, extractHeader, findDate, isOwnLine, type HeuristicContext } from "@/domain/incoming/extract/heuristic";
 import { recognizeText } from "@/domain/incoming/extract/ocr";
 import { extractPdfJpegs } from "@/domain/incoming/extract/pdf-images";
 import { extractPdfText } from "@/domain/incoming/extract/pdf-text";
@@ -128,6 +128,8 @@ export function suggestionFromOwnEInvoice(p: ParsedIncomingInvoice, ctx: IncomeE
 
 const PLZ_CITY = /^(?:([A-Z]{1,2})[-\s])?(\d{4,5})\s+(\p{L}[\p{L}\s.\-/()]{1,60})$/u;
 const BUYER_LABEL = /^(?:rechnung\s+an|rechnungsempfänger|rechnungsadresse|empfänger|kunde|käufer|an|bill(?:ed)?\s+to|customer)\s*:?\s*/i;
+/** Ende des Anschriftenblocks. Enger als LABEL_LIKE: Kundennamen duerfen Woerter wie „Steuerberatung“ enthalten. */
+const BLOCK_STOP = /:|@|www\.|\btel\b|\biban\b|nummer\b|\bnr\b|^\d+$|^(?:rechnung|gutschrift|invoice|datum|seite|angebot|beleg|lieferschein)\b/i;
 const HEAD_LINES = 45;
 const VAT_ID = /(?<![A-Z0-9])((?:AT\s?U|BE\s?[01]|BG|CY|CZ|DE|DK|EE|EL|ES|FI|FR|HR|HU|IE|IT|LT|LU|LV|MT|NL|PL|PT|RO|SE|SI|SK)[\s.]?[0-9A-Z][0-9A-Z\s.]{6,14})(?![0-9A-Z])/g;
 
@@ -171,7 +173,7 @@ export function findBuyerAddress(rawLines: readonly string[], ownNames: string[]
         if (rest !== "" && /[:]/.test(labelled[0])) block.push(rest);
         break;
       }
-      if (LABEL_LIKE.test(line) || PLZ_CITY.test(line)) break;
+      if (BLOCK_STOP.test(line) || PLZ_CITY.test(line)) break;
       block.push(line);
     }
     if (own || block.length < 2) continue;

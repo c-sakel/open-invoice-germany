@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/Button";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { loadActiveCustomersByIds, loadCustomerById, searchCustomers } from "@/components/ui/customer-lookup";
 import { useAction } from "@/components/ui/use-action";
+import { INCOME_ERRORS } from "@/domain/income/errors";
 import type { IncomeConflict } from "@/domain/income/duplicates";
 import { INCOME_KIND_LABEL, INCOME_KINDS, INCOME_SCHEME_LABEL, INCOME_TAX_RATES, isIncomeKind, schemeHasTax, schemesFor, type IncomeKind, type IncomeTaxScheme } from "@/domain/income/types";
 import { formatCents } from "@/lib/money";
@@ -64,6 +65,11 @@ interface Props {
   conflicts: IncomeConflict[];
   today: string;
 }
+
+/** Fehlende Pflichtangabe beim Namen nennen. */
+const MISSING: Readonly<Record<string, string>> = {
+  number: "die Rechnungsnummer", issueDate: "das Datum", customerId: "der Kunde", description: "von wem oder wofür das Geld ist", taxScheme: "die Auswahl bei Umsatzsteuer",
+};
 
 const area = "space-y-4 rounded-[var(--radius-card)] bg-sheet p-4 shadow-[var(--shadow-card)] sm:p-5";
 const full = `${inputCls} w-full min-w-0`;
@@ -172,7 +178,8 @@ export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, re
           setConflicts(r.conflicts);
           setAcknowledged(false);
         }
-        return fail(r.error ?? "Das hat nicht geklappt.", r.path ?? null);
+        const missing = r.error === INCOME_ERRORS.FIELD_MISSING && r.path ? MISSING[r.path] : undefined;
+        return fail(missing ? `Es fehlt noch ${missing}.` : (r.error ?? "Das hat nicht geklappt."), r.path ?? null);
       }
       if (!book) {
         setConflicts(r.conflicts ?? []);
@@ -203,6 +210,8 @@ export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, re
 
   return (
     <form
+      // Der Kundendialog liegt in diesem Formular: seine Pflichtfelder duerfen das Absenden nicht sperren.
+      noValidate
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
