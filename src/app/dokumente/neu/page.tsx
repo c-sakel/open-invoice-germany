@@ -1,5 +1,3 @@
-import Link from "next/link";
-import { dbInternal } from "@/lib/db";
 import { getActiveOrg } from "@/lib/org";
 import { DocumentEditor } from "@/components/editor/DocumentEditor";
 import { NeedOrgNotice } from "@/components/NeedOrgNotice";
@@ -22,25 +20,12 @@ export default async function NeuesDokumentPage() {
     return <NeedOrgNotice />;
   }
 
-  const [customerCount, products, documentSettings] = await Promise.all([
-    dbInternal.customer.count({ where: { orgId, isArchived: false } }),
+  const [products, documentSettings] = await Promise.all([
     loadEditorProducts(orgId),
     loadDocumentSettings(orgId),
   ]);
   // Kein Kunde vorbelegt: der Editor sucht Kunden serverseitig.
   const customers: Awaited<ReturnType<typeof loadEditorCustomerBootstrap>>["customers"] = [];
-
-  if (customerCount === 0) {
-    return (
-      <div className="rounded-lg border border-seal/30 bg-seal/10 p-6 text-sm text-seal">
-        Noch keine Kunden angelegt. Lege zuerst einen{" "}
-        <Link href="/kunden/neu" className="font-medium underline">
-          Kunden an
-        </Link>
-        .
-      </div>
-    );
-  }
 
   return (
     <DocumentEditor

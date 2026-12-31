@@ -14,7 +14,8 @@
  * Aufrufer ohne eigene Transaktion und wickelt sie selbst ein.
  */
 import { berlinDayPlus } from "@/lib/berlin-time";
-import type { Prisma } from "@/generated/prisma/client";
+import type { z } from "zod";
+import type { Customer, Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { computeLineNet } from "@/lib/pricing/line";
 import { computeTaxBreakdown } from "@/lib/tax";
@@ -41,15 +42,19 @@ export interface CreateDocumentOptions {
   inheritedTaxRates?: readonly number[];
 }
 
-export async function createBusinessDocumentWithinTx(
+/**
+ * Loest Vorgaben auf und rechnet Positionen und Summen eines Geschaeftsdokuments. Liest nur, vergibt
+ * keine Nummer und schreibt nichts: gemeinsam fuer Anlage und Editor-Vorschau
+ * (`src/domain/settings/preview-draft.ts`). `customer` gibt nur die Vorschau an, solange im Formular
+ * noch kein Kunde gewaehlt ist.
+ */
+export async function prepareBusinessDocument(
   tx: Prisma.TransactionClient,
   orgId: string,
-  rawInput: unknown,
-  opts: CreateDocumentOptions = {},
+  input: z.infer<typeof createDocumentSchema>,
+  opts: CreateDocumentOptions & { customer?: Customer } = {},
 ) {
-  const input = createDocumentSchema.parse(rawInput);
   const now = opts.now ?? new Date();
-  const actor = opts.actor ?? "system";
 
   // normalizeLines (Lastenheft §8, zweite Verteidigungslinie neben Zod): Positionsnummern +
   // erzwungene Null-Betraege bei Nicht-ITEM-Zeilen (HEADING/TEXT/SUBTOTAL).
@@ -78,7 +83,7 @@ export async function createBusinessDocumentWithinTx(
   // Nicht-ITEM-Zeilen gehen nie in Summen/Steuerberechnung ein (§8).
   const itemLines = lines.filter((l) => l.lineType === "ITEM");
 
-  const customer = await tx.customer.findFirst({ where: { id: input.customerId, orgId } });
+  const customer = opts.customer ?? (await tx.customer.findFirst({ where: { id: input.customerId, orgId } }));
   // NotFoundError statt generischem Error (Review-Fund Task 6, Phase 13d) — siehe
   // Kommentar in src/domain/invoice/create.ts.
   if (!customer) throw new NotFoundError("Kunde nicht gefunden.");
@@ -109,8 +114,6 @@ export async function createBusinessDocumentWithinTx(
   }
 
   const docType = input.kind;
-  // B3 (Final-Review): ueber assignDocumentNumber() — siehe invoice/finalize.ts.
-  const number = await assignDocumentNumber(tx, orgId, docType, now);
 
   // Fehlende Texte/Bedingungen: Eingabe > Kunden-Text (nur Liefer-/Zahlungsbedingungen,
   // §28) > Textvorlage der Organisation (Selbstheilung) — der Beleg speichert den Text,
@@ -171,43 +174,57 @@ export async function createBusinessDocumentWithinTx(
   );
 
   const snapshotSource: SnapshotSource = "CREATE";
+  const data = {
+    orgId,
+    customerId: input.customerId,
+    language,
+    kind: input.kind,
+    issueDate: now,
+    validUntil,
+    currency,
+    taxScheme: input.taxScheme,
+    subject: input.subject,
+    notes: input.notes,
+    internalNotes: input.internalNotes,
+    headerText,
+    footerText,
+    deliveryTerms,
+    paymentTerms,
+    customerReference,
+    contactPersonId,
+    billingAddressId,
+    documentDiscountPermille,
+    documentDiscountCents,
+    documentChargePermille: input.documentChargePermille,
+    documentChargeCents: input.documentChargeCents,
+    documentChargeReason: input.documentChargeReason,
+    sellerSnapshotJson: JSON.stringify(buildSellerSnapshot(org)),
+    buyerSnapshotJson: JSON.stringify(buyerSnapshot),
+    contactSnapshotJson,
+    snapshotSource,
+    snapshotAt: now,
+    netTotalCents: totals.netTotalCents,
+    taxTotalCents: totals.taxTotalCents,
+    grossTotalCents: totals.grossTotalCents,
+  };
+  return { data, lines };
+}
+
+export async function createBusinessDocumentWithinTx(
+  tx: Prisma.TransactionClient,
+  orgId: string,
+  rawInput: unknown,
+  opts: CreateDocumentOptions = {},
+) {
+  const input = createDocumentSchema.parse(rawInput);
+  const now = opts.now ?? new Date();
+  const actor = opts.actor ?? "system";
+  const { data, lines } = await prepareBusinessDocument(tx, orgId, input, { ...opts, now });
+  // B3 (Final-Review): ueber assignDocumentNumber() — siehe invoice/finalize.ts.
+  const number = await assignDocumentNumber(tx, orgId, input.kind, now);
+
   const doc = await tx.quote.create({
-    data: {
-      orgId,
-      customerId: input.customerId,
-      language,
-      kind: input.kind,
-      number,
-      status: "DRAFT",
-      issueDate: now,
-      validUntil,
-      currency,
-      taxScheme: input.taxScheme,
-      subject: input.subject,
-      notes: input.notes,
-      internalNotes: input.internalNotes,
-      headerText,
-      footerText,
-      deliveryTerms,
-      paymentTerms,
-      customerReference,
-      contactPersonId,
-      billingAddressId,
-      documentDiscountPermille,
-      documentDiscountCents,
-      documentChargePermille: input.documentChargePermille,
-      documentChargeCents: input.documentChargeCents,
-      documentChargeReason: input.documentChargeReason,
-      sellerSnapshotJson: JSON.stringify(buildSellerSnapshot(org)),
-      buyerSnapshotJson: JSON.stringify(buyerSnapshot),
-      contactSnapshotJson,
-      snapshotSource,
-      snapshotAt: now,
-      netTotalCents: totals.netTotalCents,
-      taxTotalCents: totals.taxTotalCents,
-      grossTotalCents: totals.grossTotalCents,
-      lines: { create: lines },
-    },
+    data: { ...data, number, status: "DRAFT", lines: { create: lines } },
     include: { lines: { orderBy: { position: "asc" } } },
   });
 
@@ -218,7 +235,7 @@ export async function createBusinessDocumentWithinTx(
     action: "CREATE",
     actor,
     at: now,
-    diff: { kind: input.kind, number, grossTotalCents: totals.grossTotalCents },
+    diff: { kind: input.kind, number, grossTotalCents: data.grossTotalCents },
   });
   await logActivity(tx, { orgId, entityType: "QUOTE", entityId: doc.id, type: "CREATED", actor, at: now, data: { kind: input.kind, number } });
 

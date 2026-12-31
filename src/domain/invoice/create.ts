@@ -55,14 +55,31 @@ export interface CreateOptions {
   changeLogExtra?: Record<string, unknown>;
 }
 
-export async function createDraftInvoiceWithinTx(
+/** Kundenvorgaben, die in einen neuen Entwurf einfliessen. */
+export interface DraftCustomerDefaults {
+  id: string;
+  defaultPaymentMethodId: string | null;
+  defaultPaymentTermsDays: number | null;
+  defaultCurrency: string | null;
+  defaultDiscountPermille: number | null;
+  orderReference: string | null;
+  paymentTermsText: string | null;
+  language: string | null;
+}
+
+/**
+ * Loest Vorgaben auf und rechnet Positionen und Summen eines Entwurfs. Liest nur und schreibt nichts:
+ * Anlage (`createDraftInvoiceWithinTx`) und Editor-Vorschau (`src/domain/settings/preview-draft.ts`)
+ * nutzen dieselbe Funktion, damit die Vorschau nie anders rechnet als der Beleg.
+ * `customer` gibt nur die Vorschau an, solange im Formular noch kein Kunde gewaehlt ist.
+ */
+export async function prepareDraftInvoice(
   tx: Prisma.TransactionClient,
   orgId: string,
   input: CreateInvoiceInput,
-  opts: CreateOptions = {},
+  opts: CreateOptions & { customer?: DraftCustomerDefaults } = {},
 ) {
   const now = opts.now ?? new Date();
-  const actor = opts.actor ?? "system";
 
   // normalizeLines vergibt Positionsnummern und erzwingt defensiv, dass Nicht-ITEM-Zeilen
   // (HEADING/TEXT/SUBTOTAL) keine Betraege tragen (Lastenheft §8) — Zod erzwingt das bereits
@@ -103,7 +120,7 @@ export async function createDraftInvoiceWithinTx(
   const itemLines = lines.filter((l) => l.lineType === "ITEM");
 
   // Kunde muss zur Organisation gehören (kein Cross-Tenant-Bezug).
-  const customer = await tx.customer.findFirst({
+  const customer = opts.customer ?? await tx.customer.findFirst({
     where: { id: input.customerId, orgId },
     select: {
       id: true,
@@ -226,57 +243,71 @@ export async function createDraftInvoiceWithinTx(
   // Phase 18e: Kartenfelder nur bei Kartenmethode (48/54/55), sonst null (REST/MCP/UI gleich).
   const card = normalizeCardFields(method?.untdidCode, input);
 
+  const data = {
+    orgId,
+    customerId: input.customerId,
+    language,
+    type: input.type,
+    taxScheme: input.taxScheme,
+    currency,
+    issueDate,
+    deliveryDate,
+    deliveryStart: input.deliveryStart,
+    deliveryEnd: input.deliveryEnd,
+    dueDate,
+    buyerReference: input.buyerReference,
+    subject: input.subject,
+    orderNumber,
+    internalReference: input.internalReference,
+    contactPersonId,
+    billingAddressId,
+    shippingAddressId,
+    notes: input.notes,
+    paymentTerms,
+    internalNotes: input.internalNotes,
+    // § 14 Abs. 4 Nr. 9 / § 14b Abs. 1 S. 5 UStG — Aufbewahrungshinweis (Phase 12b, Task 5).
+    consumerRetentionHint: input.consumerRetentionHint ?? false,
+    // § 286 Abs. 3 BGB: nur eine ausdrueckliche Vorgabe speichern, sonst automatisch (NULL).
+    consumerDefaultNotice: input.consumerDefaultNotice ?? null,
+    // Phase 16b: manueller Kurs je Beleg (Quelle MANUAL beim Festschreiben).
+    fxOverrideMicros: input.fxOverrideRate ?? null,
+    headerText,
+    footerText,
+    documentDiscountPermille,
+    documentDiscountCents,
+    documentChargePermille: input.documentChargePermille,
+    documentChargeCents: input.documentChargeCents,
+    documentChargeReason: input.documentChargeReason,
+    skonto1Permille: input.skonto1Permille,
+    skonto1Days: input.skonto1Days,
+    skonto2Permille: input.skonto2Permille,
+    skonto2Days: input.skonto2Days,
+    paymentMethodId,
+    ...card,
+    recurringInvoiceId: opts.recurringInvoiceId,
+    netTotalCents: totals.netTotalCents,
+    taxTotalCents: totals.taxTotalCents,
+    grossTotalCents: totals.grossTotalCents,
+    taxBreakdownJson: JSON.stringify(totals.breakdown),
+    roundingCents,
+    payableCents: draftPayableCents(input.type, totals.grossTotalCents, roundingCents),
+  };
+  return { data, lines };
+}
+
+export async function createDraftInvoiceWithinTx(
+  tx: Prisma.TransactionClient,
+  orgId: string,
+  input: CreateInvoiceInput,
+  opts: CreateOptions = {},
+) {
+  const now = opts.now ?? new Date();
+  const actor = opts.actor ?? "system";
+  const { data, lines } = await prepareDraftInvoice(tx, orgId, input, { ...opts, now });
+  const { grossTotalCents, roundingCents } = data;
+
   const invoice = await tx.invoice.create({
-    data: {
-      orgId,
-      customerId: input.customerId,
-      language,
-      type: input.type,
-      taxScheme: input.taxScheme,
-      currency,
-      issueDate,
-      deliveryDate,
-      deliveryStart: input.deliveryStart,
-      deliveryEnd: input.deliveryEnd,
-      dueDate,
-      buyerReference: input.buyerReference,
-      subject: input.subject,
-      orderNumber,
-      internalReference: input.internalReference,
-      contactPersonId,
-      billingAddressId,
-      shippingAddressId,
-      notes: input.notes,
-      paymentTerms,
-      internalNotes: input.internalNotes,
-      // § 14 Abs. 4 Nr. 9 / § 14b Abs. 1 S. 5 UStG — Aufbewahrungshinweis (Phase 12b, Task 5).
-      consumerRetentionHint: input.consumerRetentionHint ?? false,
-      // § 286 Abs. 3 BGB: nur eine ausdrueckliche Vorgabe speichern, sonst automatisch (NULL).
-      consumerDefaultNotice: input.consumerDefaultNotice ?? null,
-      // Phase 16b: manueller Kurs je Beleg (Quelle MANUAL beim Festschreiben).
-      fxOverrideMicros: input.fxOverrideRate ?? null,
-      headerText,
-      footerText,
-      documentDiscountPermille,
-      documentDiscountCents,
-      documentChargePermille: input.documentChargePermille,
-      documentChargeCents: input.documentChargeCents,
-      documentChargeReason: input.documentChargeReason,
-      skonto1Permille: input.skonto1Permille,
-      skonto1Days: input.skonto1Days,
-      skonto2Permille: input.skonto2Permille,
-      skonto2Days: input.skonto2Days,
-      paymentMethodId,
-      ...card,
-      recurringInvoiceId: opts.recurringInvoiceId,
-      netTotalCents: totals.netTotalCents,
-      taxTotalCents: totals.taxTotalCents,
-      grossTotalCents: totals.grossTotalCents,
-      taxBreakdownJson: JSON.stringify(totals.breakdown),
-      roundingCents,
-      payableCents: draftPayableCents(input.type, totals.grossTotalCents, roundingCents),
-      lines: { create: lines },
-    },
+    data: { ...data, lines: { create: lines } },
     include: { lines: { orderBy: { position: "asc" } } },
   });
 
@@ -287,7 +318,7 @@ export async function createDraftInvoiceWithinTx(
     action: "CREATE",
     actor,
     at: now,
-    diff: { type: input.type, taxScheme: input.taxScheme, grossTotalCents: totals.grossTotalCents, ...(roundingCents !== 0 ? { roundingCents } : {}), ...(input.fxOverrideRate != null ? { fxOverrideMicros: input.fxOverrideRate } : {}), ...opts.changeLogExtra },
+    diff: { type: input.type, taxScheme: input.taxScheme, grossTotalCents, ...(roundingCents !== 0 ? { roundingCents } : {}), ...(input.fxOverrideRate != null ? { fxOverrideMicros: input.fxOverrideRate } : {}), ...opts.changeLogExtra },
   });
   await logActivity(tx, {
     orgId,

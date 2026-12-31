@@ -1,22 +1,13 @@
 "use client";
 
 /**
- * "Weitere Optionen"-Block (Phase 11c, Task 4; Fix 1 ergaenzt "Hinweis / Notiz"):
- * eingeklappte `<details>`, Inhalt je Modus. INVOICE: Bestellnummer/interne Referenz/
- * Leitweg-ID/Leistungszeitraum, Skonto 1/2. DOCUMENT: Lieferbedingungen/
- * Zahlungsbedingungen (mit `TextTemplatePicker` TERMS_*). DELIVERY_NOTE:
- * Darstellungs-Schalter. ALLE DREI zusaetzlich: "Hinweis / Notiz" (`notes` —
- * eigenstaendig, unabhaengig vom `headerText`-Kopftext aus `HeadTextBlock`, siehe dort),
- * interne Notizen, Druckoptionen (ausser DELIVERY_NOTE).
+ * Weitere Angaben in zugeklappten Abschnitten (`EditorSection`), je nach Beleg: Skonto, Betreff und Texte (Kopf-/Fusstext,
+ * Bedingungen, Hinweis), Bestellnummer und E-Rechnung, Anzeige auf dem Lieferschein, Hinweise fuer Privatkunden, interne
+ * Notiz, Druckoptionen.
  *
- * Beleg-Rabatt/-Aufschlag (INVOICE/DOCUMENT) ist Phase 13b, Task 3 nach
- * `DocumentAdjustmentFields.tsx` ausgelagert — `DocumentEditor` rendert diesen Block
- * jetzt direkt zwischen `LineItemsEditor` und `TotalsBlock`, nicht mehr hier.
- *
- * `PrintOptionsPanel` (Phase 7/11b) nur bei Bearbeiten (braucht eine `docId`) — DIESES
- * Panel speichert sofort (eigener PUT-Request), unabhaengig vom uebrigen Editor-`save()`.
- * DELIVERY_NOTE zeigt keine Druckoptionen (Brief nennt sie dort nicht — Lieferscheine
- * haben im Editor keine Layout-/Druckoptionen-Bedienung).
+ * "Hinweis / Notiz" bindet an `notes`, ein vom Kopftext (`headerText`) unabhaengiges Feld samt Pflichthinweis des
+ * Steuerschemas. `PrintOptionsPanel` braucht einen gespeicherten Beleg und speichert sofort (eigener PUT), unabhaengig vom
+ * Speichern des Editors; Lieferscheine haben keine Druckoptionen.
  */
 import { useId } from "react";
 import type { DraftState, DraftAction } from "@/lib/editor/draft";
@@ -30,6 +21,9 @@ import { EditorField } from "../EditorField";
 import { inputCls } from "@/components/forms/fields";
 import { TextTemplatePicker } from "../TextTemplatePicker";
 import { PrintOptionsPanel } from "@/components/PrintOptionsPanel";
+import { EditorSection, sectionGridCls } from "./EditorSection";
+import { HeadTextBlock } from "./HeadTextBlock";
+import { FootTextBlock } from "./FootTextBlock";
 
 // M10 (Abschluss-Review): generisch ueber `K`, damit `DraftAction`s Feld/Wert-Korrelation
 // (`draft.ts`, `SetAction`) auch durch diesen Helfer hindurch am Aufrufort geprueft wird —
@@ -89,18 +83,67 @@ export function MoreOptions({
 }) {
   const printApiKind = mode === "INVOICE" ? "invoices" : "documents";
   const showPrintOptions = mode !== "DELIVERY_NOTE";
-  // Fix 1 (Koordinator-Ruling): "Hinweis / Notiz" bindet an `notes` — ein von
-  // `headerText` (jetzt `HeadTextBlock`) unabhaengiges Feld. Ausser beim Lieferschein zusaetzlich der
-  // bestehende Pflichthinweis-Automatismus (Kleinunternehmer/Reverse-Charge/
-  // Differenzbesteuerung, `toInvoicePayload` haengt ihn vor `notes`).
+  // Kleinunternehmer, Reverse Charge usw.: der Pflichthinweis kommt beim Speichern vor `notes` (`toInvoicePayload`).
   const notice = mode !== "DELIVERY_NOTE" ? schemeNoticeFor(draft.taxScheme, draft.language === "en" ? "en" : "de") : undefined;
 
   return (
-    <details className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4">
-      <summary className="cursor-pointer select-none font-semibold text-ink">Weitere Optionen</summary>
-      <div className="mt-4 space-y-4">
-        {mode === "INVOICE" && (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <>
+      {mode === "INVOICE" && (
+        <EditorSection id="skonto" draft={draft}>
+          <div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
+            <EditorField label="Skonto 1, Prozent" hint="z. B. 2">
+              {(id) => <input id={id} className={inputCls} value={draft.skonto1Percent} onChange={(e) => set(dispatch, "skonto1Percent", e.target.value)} />}
+            </EditorField>
+            <EditorField label="Skonto 1, Tage" hint="z. B. 7">
+              {(id) => <input id={id} className={inputCls} value={draft.skonto1Days} onChange={(e) => set(dispatch, "skonto1Days", e.target.value)} />}
+            </EditorField>
+            <EditorField label="Skonto 2, Prozent" hint="optional, z. B. 1">
+              {(id) => <input id={id} className={inputCls} value={draft.skonto2Percent} onChange={(e) => set(dispatch, "skonto2Percent", e.target.value)} />}
+            </EditorField>
+            <EditorField label="Skonto 2, Tage" hint="optional, länger als Skonto 1, z. B. 14">
+              {(id) => <input id={id} className={inputCls} value={draft.skonto2Days} onChange={(e) => set(dispatch, "skonto2Days", e.target.value)} />}
+            </EditorField>
+          </div>
+        </EditorSection>
+      )}
+
+      <EditorSection id="texts" draft={draft}>
+        {mode !== "DELIVERY_NOTE" && (
+          <EditorField label="Betreff">
+            {(id) => <input id={id} className={inputCls} value={draft.subject} onChange={(e) => set(dispatch, "subject", e.target.value)} />}
+          </EditorField>
+        )}
+        <HeadTextBlock mode={mode} draft={draft} dispatch={dispatch} />
+        <FootTextBlock mode={mode} draft={draft} dispatch={dispatch} />
+        {mode === "DOCUMENT" && (
+          <>
+            <TermsField
+              label="Lieferbedingungen"
+              value={draft.deliveryTerms}
+              onChange={(v) => set(dispatch, "deliveryTerms", v)}
+              docType={draft.kind}
+              position="TERMS_DELIVERY"
+            />
+            <TermsField label="Zahlungsbedingungen" value={draft.paymentTerms} onChange={(v) => set(dispatch, "paymentTerms", v)} docType={draft.kind} position="TERMS_PAYMENT" />
+          </>
+        )}
+        <EditorField label="Hinweis / Notiz" hint={notice ? `Pflichthinweis „${notice}“ wird automatisch ergänzt.` : undefined}>
+          {(id) => <textarea id={id} className={inputCls} rows={2} value={draft.notes} onChange={(e) => set(dispatch, "notes", e.target.value)} />}
+        </EditorField>
+        {notice && !SCHEME_NOTICE_ACCEPTED[draft.taxScheme]?.some((re) => re.test(normalizeNotice(draft.notes))) && (
+          <button
+            type="button"
+            onClick={() => set(dispatch, "notes", draft.notes ? `${notice} — ${draft.notes}` : notice)}
+            className="text-xs text-pen hover:underline"
+          >
+            Pflichthinweis einfügen
+          </button>
+        )}
+      </EditorSection>
+
+      {mode === "INVOICE" && (
+        <EditorSection id="reference" draft={draft}>
+          <div className={sectionGridCls}>
             <EditorField label="Bestellnummer">
               {(id) => <input id={id} className={inputCls} value={draft.orderNumber} onChange={(e) => set(dispatch, "orderNumber", e.target.value)} />}
             </EditorField>
@@ -110,58 +153,21 @@ export function MoreOptions({
             <EditorField label="Leitweg-ID (Override)" hint="Standard des Kunden, falls leer">
               {(id) => <input id={id} className={inputCls} value={draft.buyerReference} onChange={(e) => set(dispatch, "buyerReference", e.target.value)} />}
             </EditorField>
-            <div className="grid grid-cols-2 gap-2">
-              <EditorField label="Leistungszeitraum von">
-                {(id) => <input id={id} type="date" className={inputCls} value={draft.deliveryStart} onChange={(e) => set(dispatch, "deliveryStart", e.target.value)} />}
-              </EditorField>
-              <EditorField label="bis">
-                {(id) => <input id={id} type="date" className={inputCls} value={draft.deliveryEnd} onChange={(e) => set(dispatch, "deliveryEnd", e.target.value)} />}
-              </EditorField>
-            </div>
           </div>
-        )}
+        </EditorSection>
+      )}
 
-        {mode === "DOCUMENT" && (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <TermsField
-              label="Lieferbedingungen"
-              value={draft.deliveryTerms}
-              onChange={(v) => set(dispatch, "deliveryTerms", v)}
-              docType={draft.kind}
-              position="TERMS_DELIVERY"
-            />
-            <TermsField label="Zahlungsbedingungen" value={draft.paymentTerms} onChange={(v) => set(dispatch, "paymentTerms", v)} docType={draft.kind} position="TERMS_PAYMENT" />
-          </div>
-        )}
-
-        {mode === "INVOICE" && (
-          <EditorField label="Zahlungsbedingungen">
-            {(id) => <textarea id={id} className={inputCls} rows={2} value={draft.paymentTerms} onChange={(e) => set(dispatch, "paymentTerms", e.target.value)} />}
+      {mode === "DOCUMENT" && (
+        <EditorSection id="reference" draft={draft}>
+          <EditorField label="Kundenreferenz / Bestellnummer">
+            {(id) => <input id={id} className={inputCls} value={draft.customerReference} onChange={(e) => set(dispatch, "customerReference", e.target.value)} />}
           </EditorField>
-        )}
+        </EditorSection>
+      )}
 
-        {mode === "INVOICE" && (
-          <div className="space-y-3 border-t border-rule pt-4">
-            <h3 className="text-sm font-semibold text-ink">Skonto</h3>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <EditorField label="Skonto 1 — Prozent" hint="z. B. 2">
-                {(id) => <input id={id} className={inputCls} value={draft.skonto1Percent} onChange={(e) => set(dispatch, "skonto1Percent", e.target.value)} />}
-              </EditorField>
-              <EditorField label="Skonto 1 — Tage" hint="z. B. 7">
-                {(id) => <input id={id} className={inputCls} value={draft.skonto1Days} onChange={(e) => set(dispatch, "skonto1Days", e.target.value)} />}
-              </EditorField>
-              <EditorField label="Skonto 2 — Prozent" hint="optional, z. B. 1">
-                {(id) => <input id={id} className={inputCls} value={draft.skonto2Percent} onChange={(e) => set(dispatch, "skonto2Percent", e.target.value)} />}
-              </EditorField>
-              <EditorField label="Skonto 2 — Tage" hint="optional, länger als Skonto 1, z. B. 14">
-                {(id) => <input id={id} className={inputCls} value={draft.skonto2Days} onChange={(e) => set(dispatch, "skonto2Days", e.target.value)} />}
-              </EditorField>
-            </div>
-          </div>
-        )}
-
-        {mode === "DELIVERY_NOTE" && (
-          <div className="flex flex-wrap gap-4 border-t border-rule pt-4 text-sm">
+      {mode === "DELIVERY_NOTE" && (
+        <EditorSection id="display" draft={draft}>
+          <div className="flex flex-wrap gap-4 text-sm">
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={draft.showArticleNumber} onChange={(e) => set(dispatch, "showArticleNumber", e.target.checked)} className="h-4 w-4 rounded-[var(--radius-control)] border-rule-strong" />
               Artikelnummer anzeigen
@@ -188,9 +194,11 @@ export function MoreOptions({
               Lieferadresse anzeigen
             </label>
           </div>
-        )}
+        </EditorSection>
+      )}
 
-        {mode === "INVOICE" && (
+      {mode === "INVOICE" && (
+        <EditorSection id="legal" draft={draft}>
           <label className="flex items-start gap-2 text-sm">
             <input
               type="checkbox"
@@ -203,9 +211,6 @@ export function MoreOptions({
               <span className="block text-xs text-ink-muted">Bauleistung an eine Privatperson: „Sie sind verpflichtet, diese Rechnung zwei Jahre aufzubewahren.“</span>
             </span>
           </label>
-        )}
-
-        {mode === "INVOICE" && (
           <EditorField
             label="Verzugshinweis für Verbraucher"
             hint="§ 286 Abs. 3 BGB. Automatisch: nur bei Kundentyp Verbraucher und eingeschalteter Einstellung (Einstellungen → Belege). Der Wert wird beim Festschreiben festgehalten."
@@ -223,35 +228,27 @@ export function MoreOptions({
               </select>
             )}
           </EditorField>
-        )}
+        </EditorSection>
+      )}
 
-        <EditorField label="Hinweis / Notiz" hint={notice ? `Pflichthinweis „${notice}“ wird automatisch ergänzt.` : undefined}>
-          {(id) => <textarea id={id} className={inputCls} rows={2} value={draft.notes} onChange={(e) => set(dispatch, "notes", e.target.value)} />}
-        </EditorField>
-        {notice && !SCHEME_NOTICE_ACCEPTED[draft.taxScheme]?.some((re) => re.test(normalizeNotice(draft.notes))) && (
-          <button
-            type="button"
-            onClick={() => set(dispatch, "notes", draft.notes ? `${notice} — ${draft.notes}` : notice)}
-            className="text-xs text-pen hover:underline"
-          >
-            Pflichthinweis einfügen
-          </button>
-        )}
-
+      <EditorSection id="internal" draft={draft}>
         <EditorField
           label="Interne Notiz"
-          hint={<span className="rounded bg-seal/10 px-1.5 py-0.5 text-xs font-normal text-seal">nur intern sichtbar — nie in PDF, XRechnung, ZUGFeRD oder Mails</span>}
+          hint={<span className="rounded bg-seal/10 px-1.5 py-0.5 text-xs font-normal text-seal">nur intern sichtbar, nie in PDF, XRechnung, ZUGFeRD oder Mails</span>}
         >
           {(id) => <textarea id={id} className={inputCls} rows={2} value={draft.internalNotes} onChange={(e) => set(dispatch, "internalNotes", e.target.value)} />}
         </EditorField>
+      </EditorSection>
 
-        {showPrintOptions &&
-          (isEdit && draft.id && effectivePrintOptions ? (
+      {showPrintOptions && (
+        <EditorSection id="print" draft={draft}>
+          {isEdit && draft.id && effectivePrintOptions ? (
             <PrintOptionsPanel docId={draft.id} apiKind={printApiKind} effective={effectivePrintOptions} initialOverride={printOverride ?? {}} layouts={layouts} />
           ) : (
-            <p className="text-xs text-ink-muted">Druckoptionen (Logo-/Layout-Overrides je Beleg) lassen sich erst nach dem Speichern einstellen.</p>
-          ))}
-      </div>
-    </details>
+            <p className="text-sm text-ink-muted">Logo und Layout nur für diesen Beleg kannst du nach dem Speichern einstellen.</p>
+          )}
+        </EditorSection>
+      )}
+    </>
   );
 }

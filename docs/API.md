@@ -1021,7 +1021,8 @@ Der genaue Grund eines Fehlers steht in `error.reason`, das Feld in `error.detai
   Organisation, „Berechtigungen" bedeuten hier ausschließlich Scopes.
 - `POST /api/pdf/preview` (Beleg-Editor) ist **keine** `/api/v1`-Ressource:
   eine Session-Route (Browser-Login, kein Bearer-Token) zum Rendern eines
-  ungespeicherten Editor-Entwurfs (`{kind, payload, layoutId?}`) — ohne
+  ungespeicherten Editor-Entwurfs (`{kind, payload, layoutId?, draftId?}`, höchstens
+  1 MB und 500 Positionen; `draftId` = eigener Entwurf, der bearbeitet wird) — ohne
   Nummernkreis/`ChangeLog`/DB-Schreibzugriff, Belegnummer „ENTWURF", Wasserzeichen
   „VORSCHAU". Für einen bereits gespeicherten Beleg liefert stattdessen `GET
   /api/v1/Invoice/{id}/pdf` (Scope `read`) das PDF; `Quote`/`DeliveryNote` haben
