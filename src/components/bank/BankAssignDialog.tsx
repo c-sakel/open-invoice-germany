@@ -1,5 +1,7 @@
 "use client";
 
+import { CategoryPicker } from "@/components/accounting/CategoryPicker";
+import { taxPlainLabel } from "@/components/incoming/incoming-booking-ui";
 import { useRef, useState } from "react";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { formatCents } from "@/lib/money";
@@ -305,25 +307,22 @@ export function BankAssignDialog({ row, catalog, onDone, initialLines, initialCo
                     )}
                     {(l.kind === "CATEGORY" || l.kind === "PRIVATE" || l.kind === "TAX" || l.kind === "TRANSFER") && (
                       <div className="space-y-2">
-                        <select
-                          aria-label={`Kategorie ${i + 1}`}
+                        <CategoryPicker
+                          label={`Kategorie ${i + 1}`}
                           value={l.categoryKey ?? ""}
-                          onChange={(e) => patch(l.key, { categoryKey: e.target.value })}
-                          className="w-full rounded-md border border-rule-strong bg-paper px-2 py-1 text-sm"
-                        >
-                          <option value="">Kategorie wählen</option>
-                          {categories.map((c) => (
-                            <option key={c.key} value={c.key}>
-                              {c.name}
-                              {rule?.categoryKey === c.key ? " (Vorschlag der Regel)" : ""}
-                              {c.receiptRequired ? " · Beleg erforderlich" : ""}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(key) => patch(l.key, { categoryKey: key })}
+                          categories={categories}
+                          hints={Object.fromEntries(
+                            categories.flatMap((c) => {
+                              const hint = [rule?.categoryKey === c.key ? "Vorschlag der Regel" : "", c.receiptRequired ? "Beleg erforderlich" : ""].filter(Boolean).join(" · ");
+                              return hint ? [[c.key, hint]] : [];
+                            }),
+                          )}
+                        />
                         {context !== null && categories.length === 0 && <p className="text-xs text-ink-muted">Keine passende Kategorie für diese Richtung.</p>}
                         {l.kind === "CATEGORY" && (
                           <select
-                            aria-label={`Steuerschlüssel ${i + 1}`}
+                            aria-label={`Umsatzsteuer ${i + 1}`}
                             value={l.taxCode ?? ""}
                             onChange={(e) => patch(l.key, { taxCode: e.target.value })}
                             className="w-full rounded-md border border-rule-strong bg-paper px-2 py-1 text-sm"
@@ -331,7 +330,7 @@ export function BankAssignDialog({ row, catalog, onDone, initialLines, initialCo
                             <option value="">Standard der Kategorie</option>
                             {taxOptions.map((t) => (
                               <option key={t.code} value={t.code}>
-                                {t.code} ({(t.rateBasisPoints / 100).toLocaleString("de-DE")} %)
+                                {taxPlainLabel(t.code)}
                               </option>
                             ))}
                           </select>

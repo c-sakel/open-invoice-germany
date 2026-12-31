@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { saveAndBookIncomingAction, saveIncomingAllocationAction } from "@/app/actions/accounting-incoming";
 import { Button } from "@/components/ui/Button";
 import { inputCls } from "@/components/forms/fields";
+import { CategoryPicker } from "@/components/accounting/CategoryPicker";
 import { accountingErrorText, dayLabel } from "@/components/accounting/accounting-ui";
 import { formatCents } from "@/lib/money";
 import { ENTERTAINMENT_NON_DEDUCTIBLE_KEY, FALLBACK_CATEGORY_KEY, type SuggestionTaxLine } from "@/domain/accounting/incoming/suggest-rules";
@@ -202,18 +203,10 @@ export function IncomingBookingForm({ id, dto, taxes, eInvoice, onBooked }: Prop
 
   function categoryField(l: AllocLineState, i: number) {
     return (
-      <label className={FIELD}>
+      <div className={FIELD}>
         <span className={LABEL}>Kategorie</span>
-        <select className={`${inputCls} w-full min-w-0`} aria-label={nameOf("Kategorie", i)} value={l.categoryKey} onChange={(e) => onCategory(l, e.target.value)}>
-          <option value="">Bitte wählen</option>
-          {l.categoryKey !== "" && !dto.categories.some((c) => c.key === l.categoryKey) ? <option value={l.categoryKey}>{l.categoryKey} (nicht mehr verwendbar)</option> : null}
-          {dto.categories.map((c) => (
-            <option key={c.key} value={c.key}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </label>
+        <CategoryPicker label={nameOf("Kategorie", i)} value={l.categoryKey} categories={dto.categories} disabled={locked} onChange={(key) => onCategory(l, key)} />
+      </div>
     );
   }
 

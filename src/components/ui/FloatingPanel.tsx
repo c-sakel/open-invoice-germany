@@ -2,7 +2,7 @@
 
 /**
  * Schwebendes Panel (Menue/Dropdown) am Anker-Element, gerendert per Portal in
- * `document.body` mit `position: fixed` — dadurch nie von einem `overflow`-Container
+ * `document.body` (bzw. im offenen `<dialog>` des Ankers, sonst laege es dahinter) mit `position: fixed` — dadurch nie von einem `overflow`-Container
  * (z. B. dem waagerecht scrollenden Positionsblock) abgeschnitten.
  *
  * Kollisionserkennung: Standard ist "unterhalb des Ankers"; reicht der Platz dort nicht
@@ -59,13 +59,18 @@ export function FloatingPanel({
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   const [pos, setPos] = useState<Position | null>(null);
+  const [host, setHost] = useState<Element | null>(null);
 
   useEffect(() => {
     closeRef.current = onClose;
   });
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (open) setHost(anchorRef.current?.closest("dialog") ?? document.body);
+  }, [open, anchorRef]);
+
+  useLayoutEffect(() => {
+    if (!open || host === null) return;
     function place() {
       const anchor = anchorRef.current;
       const panel = panelRef.current;
@@ -100,7 +105,7 @@ export function FloatingPanel({
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };
-  }, [open, anchorRef, align, matchAnchorWidth, sheetOnMobile, width, children]);
+  }, [open, host, anchorRef, align, matchAnchorWidth, sheetOnMobile, width, children]);
 
   useEffect(() => {
     if (!open) return;
@@ -116,7 +121,7 @@ export function FloatingPanel({
     };
   }, [open, anchorRef]);
 
-  if (!open || typeof document === "undefined") return null;
+  if (!open || host === null) return null;
   return createPortal(
     <div
       ref={panelRef}
@@ -136,6 +141,6 @@ export function FloatingPanel({
     >
       {children}
     </div>,
-    document.body,
+    host,
   );
 }

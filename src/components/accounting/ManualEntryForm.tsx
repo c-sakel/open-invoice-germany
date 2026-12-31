@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryPicker } from "@/components/accounting/CategoryPicker";
 import { newUuid } from "@/lib/uuid";
 import Link from "next/link";
 import { useState, useTransition, type FormEvent } from "react";
@@ -171,16 +172,10 @@ export function ManualEntryForm({ categories, accounts, today, initialKey, enabl
 
         {mode === "CATEGORY" ? (
           <>
-            <label className="flex flex-col gap-1 text-sm">
+            <div className="flex flex-col gap-1 text-sm">
               <span className="text-xs text-ink-muted">Kategorie</span>
-              <select value={categoryKey} onChange={(e) => pickCategory(e.target.value)} className={inputCls}>
-                {categories.map((c) => (
-                  <option key={c.key} value={c.key}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <CategoryPicker value={categoryKey} categories={categories} required onChange={pickCategory} />
+            </div>
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-xs text-ink-muted">Richtung</span>
               <select value={flow} onChange={(e) => setFlow(e.target.value === "IN" ? "IN" : "OUT")} className={inputCls}>

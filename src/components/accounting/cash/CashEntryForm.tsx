@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryPicker } from "@/components/accounting/CategoryPicker";
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { addCashEntryAction } from "@/app/actions/accounting-cash";
@@ -107,16 +108,10 @@ export function CashEntryForm({ cashBookId, categories, today, initialKey, enabl
             <option value="IN">Einnahme (Geld kommt in die Kasse)</option>
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-sm">
+        <div className="flex flex-col gap-1 text-sm">
           <span className="text-xs text-ink-muted">Kategorie</span>
-          <select value={categoryKey} onChange={(e) => { setCategoryKey(e.target.value); setTaxCode(""); }} className={inputCls}>
-            {options.map((c) => (
-              <option key={c.key} value={c.key}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
+          <CategoryPicker value={categoryKey} categories={options} required onChange={(k) => { setCategoryKey(k); setTaxCode(""); }} />
+        </div>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-xs text-ink-muted">Tag</span>
           <input type="date" value={date} max={today} required onChange={(e) => setDate(e.target.value)} className={inputCls} />

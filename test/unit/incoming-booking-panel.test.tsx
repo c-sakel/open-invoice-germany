@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Eingangsseite: Kontierungsformular (Summe, Differenz, Vorschlag, Bewirtung 70/30), Buchen, gebuchte Ansicht, Zahlungen. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { IncomingPanelDto } from "@/components/incoming/incoming-accounting-core";
 
 const reply = vi.hoisted(() => ({ book: null as unknown }));
@@ -145,6 +145,13 @@ describe("Hilfen der Buchung", () => {
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
 const value = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
+/** Kategorie wie von Hand: Feld anklicken, Text tippen, Treffer waehlen. */
+function pickCategory(label: string, name: string) {
+  const field = screen.getByRole("combobox", { name: label });
+  fireEvent.click(field);
+  fireEvent.change(field, { target: { value: name } });
+  fireEvent.click(within(screen.getByRole("listbox", { name: label })).getByText(name));
+}
 const suggestion = [{ categoryKey: "BUEROBEDARF", netCents: 10000, taxCode: "VST19" as const, taxCents: 1900, source: "SUGGESTION" as const }];
 const allocation = { lines: [{ categoryKey: "BUEROBEDARF", netCents: 10000, taxCode: "VST19" }] };
 
@@ -153,7 +160,7 @@ describe("Buchungsformular", () => {
     render(<IncomingBookingPanel id="inc1" dto={dto({ suggestion })} />);
     expect(screen.getByText("Vorschlag")).toBeTruthy();
     expect(screen.getByText(/gebucht ist noch nichts/)).toBeTruthy();
-    expect(value("Kategorie")).toBe("BUEROBEDARF");
+    expect(value("Kategorie")).toBe("Bürobedarf");
     expect(value("Umsatzsteuer")).toBe("VST19");
     expect(value("Zahlweg")).toBe("OPEN");
     expect(value("Netto")).toBe("100,00");
@@ -183,7 +190,7 @@ describe("Buchungsformular", () => {
     fireEvent.click(go);
     const status = await screen.findByText(/Gebucht als/);
     expect(calls.book).toEqual([["inc1", allocation, { mode: "OPEN" }]]);
-    expect(document.activeElement).toBe(status);
+    await waitFor(() => expect(document.activeElement).toBe(status));
     expect(screen.getByRole("link", { name: "Nächster offener Beleg (4 offen)" }).getAttribute("href")).toBe("/eingang/inc2");
     expect(screen.queryByRole("button", { name: "Speichern und buchen" })).toBeNull();
   });
@@ -239,7 +246,7 @@ describe("Buchungsformular", () => {
     expect(value("Umsatzsteuer")).toBe("");
     fireEvent.click(button("Speichern und buchen"));
     expect(screen.getByRole("alert").textContent).toBe("Bitte eine Kategorie wählen.");
-    fireEvent.change(screen.getByLabelText("Kategorie"), { target: { value: "BUEROBEDARF" } });
+    pickCategory("Kategorie", "Bürobedarf");
     // Die Kategorie bringt ihre Vorgabe mit; Netto und Steuer folgen dem Belegbrutto.
     expect(value("Umsatzsteuer")).toBe("VST19");
     expect(value("Netto")).toBe("100,00");
@@ -283,7 +290,7 @@ describe("Buchungsformular", () => {
     expect(value("Netto Teil 2")).toBe("40,00");
     fireEvent.click(button("Speichern und buchen"));
     expect(screen.getByRole("alert").textContent).toBe("Teil 2: Bitte eine Kategorie wählen.");
-    fireEvent.change(screen.getByLabelText("Kategorie Teil 2"), { target: { value: "BEWIRTUNG_NICHT_ABZ" } });
+    pickCategory("Kategorie Teil 2", "Bewirtung nicht abzugsfähig");
     expect(value("Umsatzsteuer Teil 2")).toBe("VST_NICHT_ABZ");
     expect(value("Netto Teil 2")).toBe("40,00");
     fireEvent.click(button("Speichern und buchen"));
@@ -318,12 +325,12 @@ describe("Buchungsformular", () => {
     const next = dto({ suggestion: [{ ...suggestion[0], categoryKey: "BEWIRTUNG_NICHT_ABZ" }] });
     const { rerender } = render(<IncomingBookingPanel id="inc1" dto={dto({ suggestion })} />);
     rerender(<IncomingBookingPanel id="inc1" dto={next} />);
-    expect(value("Kategorie")).toBe("BEWIRTUNG_NICHT_ABZ");
+    expect(value("Kategorie")).toBe("Bewirtung nicht abzugsfähig");
     fireEvent.change(screen.getByLabelText("Buchungstext"), { target: { value: "Eigener Text" } });
     rerender(<IncomingBookingPanel id="inc1" dto={dto({ suggestion })} />);
     expect(value("Buchungstext")).toBe("Eigener Text");
     fireEvent.click(button("Neuen Stand laden"));
-    expect(value("Kategorie")).toBe("BUEROBEDARF");
+    expect(value("Kategorie")).toBe("Bürobedarf");
     expect(value("Buchungstext")).toBe("");
   });
 
