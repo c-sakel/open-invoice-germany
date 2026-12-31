@@ -14,7 +14,7 @@ import { createFiscalYear } from "@/domain/accounting/fiscal-year";
 import { setAccountingEnabled } from "@/domain/accounting/settings";
 import { processPostingTask, runPostingTasks } from "@/domain/accounting/posting/runner";
 import { JOURNAL_CONTENT_HEAD_SELECT, JOURNAL_CONTENT_LINE_SELECT, journalContent } from "@/domain/accounting/journal/content";
-import { confirmDatevMapping, saveDatevSettings } from "@/domain/export/datev/settings";
+import { confirmDatevMapping, getDatevSettings, saveDatevSettings } from "@/domain/export/datev/settings";
 import { runDatevExport } from "@/domain/export/datev/run";
 import { cancelInvoice } from "@/domain/invoice/cancel";
 import { reversePayment } from "@/domain/invoice/payment-reversal";
@@ -26,7 +26,7 @@ import { createDraftInvoice } from "@/domain/invoice/create";
 import { finalizeInvoice } from "@/domain/invoice/finalize";
 import { upsertManualRate } from "@/domain/fx/store";
 import { exchangeRateUpsertSchema } from "@/schemas/fx";
-import { changeMapping, entriesFor, invoiceInput, journalCount, mkPostingInvoice, mkPostingOrg, pay, taskFor, tasksOf, type PostingTestOrg } from "../helpers/posting-fixtures";
+import { entriesFor, invoiceInput, journalCount, mkPostingInvoice, mkPostingOrg, pay, taskFor, tasksOf, type PostingTestOrg } from "../helpers/posting-fixtures";
 
 const d = (day: string, year = 2429) => new Date(`${year}-${day}T10:00:00.000Z`);
 const START = "2429-03-01";
@@ -227,7 +227,7 @@ describe("Bestandsaufbau", () => {
     expect(fa).toEqual(fb);
   }, 120_000);
 
-  it("Vorbedingungen: ohne Einrichtung, ausgeschaltet, Zuordnung unbestaetigt, Jahr ohne Versteuerung -> BACKFILL_PRECONDITION mit Liste; nach Behebung laeuft er", async () => {
+  it("Vorbedingungen: ohne Einrichtung, ausgeschaltet, Jahr ohne Versteuerung -> BACKFILL_PRECONDITION mit Liste; nach Behebung laeuft er", async () => {
     const bare = await dbInternal.organization.create({ data: { legalName: "Ohne Einrichtung GmbH", addressLine1: "Weg 1", postalCode: "12345", city: "Teststadt" }, select: { id: true } });
     const e1 = await runAccountingBackfill(bare.id, { now: RUN }).then(() => null, (x: unknown) => x);
     expect(e1).toBeInstanceOf(AccountingError);
@@ -237,15 +237,13 @@ describe("Bestandsaufbau", () => {
     const off = await mkPostingOrg({ year: 2429, enabled: false, start: START, name: "Bestand Aus GmbH" });
     await mkPostingInvoice(off, d("03-05"));
     const e2 = await runAccountingBackfill(off.orgId, { now: RUN }).then(() => null, (x: unknown) => x);
-    expect((e2 as AccountingError).details).toEqual(["NOT_ENABLED", "MAPPING_UNCONFIRMED"]);
+    expect((e2 as AccountingError).details).toEqual(["NOT_ENABLED"]);
     expect(await dbInternal.postingTask.count({ where: { orgId: off.orgId } })).toBe(0);
 
     const { o } = await bestandOrg("Bestand Jahr GmbH");
-    // Zuordnung nach dem Einschalten geaendert, nicht neu bestaetigt -> feste Kennung statt blockierter Aufgaben.
-    await changeMapping(o.orgId, "REVENUE", "REGULAR|S|19", 8409, false);
-    const e4 = await runAccountingBackfill(o.orgId, { now: RUN }).then(() => null, (x: unknown) => x);
-    expect((e4 as AccountingError).details).toEqual(["MAPPING_UNCONFIRMED"]);
-    await changeMapping(o.orgId, "REVENUE", "REGULAR|S|19", 8400, true);
+    // DATEV-Einstellung nach dem Einschalten geaendert, nicht neu bestaetigt: haelt die Nachbuchung nicht auf.
+    await saveDatevSettings(o.orgId, { dictationCode: "XY" }, "test");
+    expect((await getDatevSettings(o.orgId)).confirmed).toBe(false);
     const later = new Date("2430-01-10T10:00:00.000Z");
     const e3 = await runAccountingBackfill(o.orgId, { now: later }).then(() => null, (x: unknown) => x);
     expect((e3 as AccountingError).code).toBe("BACKFILL_PRECONDITION");

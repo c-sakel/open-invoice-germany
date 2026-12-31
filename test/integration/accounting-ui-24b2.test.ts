@@ -92,13 +92,13 @@ describe("Klären", () => {
     const b = await mkPostingInvoice(o, d("03-05"));
     await runPostingTasks({ orgId: o.orgId, now: NOW });
     const ta = await task(o, a.id);
-    expect(ta).toMatchObject({ status: "BLOCKED", reasonCode: "MAPPING_UNCONFIRMED" });
+    expect(ta).toMatchObject({ status: "BLOCKED", reasonCode: "MISSING_MAPPING" });
     expect(await clarifyCountCore(o.orgId)).toEqual({ enabled: true, count: 2 });
 
     const r1 = await retryClarifyCore(o.orgId, ACTOR, { ids: [ta.id] }, { now: NOW });
     expect(r1).toEqual({ ok: true, data: { reset: 1, capped: false } });
     expect((await status(ta.id)).status).toBe("PENDING");
-    const r2 = await retryClarifyCore(o.orgId, ACTOR, { reason: "MAPPING_UNCONFIRMED" }, { now: NOW });
+    const r2 = await retryClarifyCore(o.orgId, ACTOR, { reason: "MISSING_MAPPING" }, { now: NOW });
     expect(r2).toEqual({ ok: true, data: { reset: 1, capped: false } });
     expect((await status((await task(o, b.id)).id)).status).toBe("PENDING");
 

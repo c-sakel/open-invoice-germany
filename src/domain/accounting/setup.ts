@@ -18,7 +18,6 @@ import { withChangeLogRetry } from "@/lib/chain-retry";
 import { berlinMidnight, berlinYear } from "@/lib/berlin-time";
 import { appendChangeLog } from "@/domain/audit";
 import { applyDatevTemplateWithinTx } from "@/domain/export/datev/mapping";
-import { getDatevSettings } from "@/domain/export/datev/settings";
 import { datevTemplateRows, TEMPLATE_BANK_ACCOUNT, TEMPLATE_CASH_ACCOUNT } from "@/domain/export/datev/templates";
 import { accountingSetupSchema, type AccountingChart, type AccountingSetupInput, type LedgerKind } from "@/schemas/accounting";
 import { chartRows, type ChartRow } from "./chart";
@@ -69,7 +68,6 @@ export interface AccountingSetupPreview {
   gaps: AccountGaps;
   /** Jahre vom Beginnjahr bis zum laufenden Jahr, fuer die keine Versteuerung gewaehlt wurde. */
   yearsWithoutTaxation: number[];
-  hints: "MAPPING_UNCONFIRMED"[];
   /** Einrichtung waere ohne weitere Eingabe moeglich. */
   canComplete: boolean;
 }
@@ -191,7 +189,6 @@ export async function previewAccountingSetup(orgId: string, rawInput: unknown, o
     const existingYears = new Set((await tx.fiscalYear.findMany({ where: { orgId }, select: { year: true } })).map((y) => y.year));
     const yearsWithoutTaxation: number[] = [];
     for (let y = startYear; y <= lastRequiredYear(startYear, now); y++) if (!chosen.has(y) && !existingYears.has(y)) yearsWithoutTaxation.push(y);
-    const confirmed = datev ? (await getDatevSettings(orgId, tx)).confirmed : false;
     const chartMismatch = datevChart !== null && datevChart !== input.chart;
     return {
       chart: input.chart,
@@ -199,7 +196,6 @@ export async function previewAccountingSetup(orgId: string, rawInput: unknown, o
       chartMismatch,
       gaps,
       yearsWithoutTaxation,
-      hints: confirmed ? [] : ["MAPPING_UNCONFIRMED" as const],
       canComplete: !chartMismatch && gapsEmpty(gaps) && yearsWithoutTaxation.length === 0,
     };
   });

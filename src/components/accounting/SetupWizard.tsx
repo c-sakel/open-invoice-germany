@@ -226,9 +226,6 @@ export function SetupWizard({ datevChart, currentYear, today }: Props) {
         {step === 3 && preview && (
           <div className="space-y-4 text-sm">
             {preview.chartMismatch && <ErrorBanner message={`Der Kontenrahmen stimmt nicht mit den DATEV-Einstellungen (${preview.datevChart ?? "–"}) überein. Bitte in Schritt 1 angleichen.`} />}
-            {preview.hints.includes("MAPPING_UNCONFIRMED") && (
-              <p className="rounded-md bg-well px-3 py-2 text-ink-soft">Die DATEV-Kontenzuordnung ist noch nicht bestätigt. Das ist für die Einrichtung unkritisch, wird aber zum Einschalten gebraucht.</p>
-            )}
             {gaps.numberTaken.length > 0 && (
               <p className="rounded-md bg-stamp/10 px-3 py-2 text-stamp">
                 Diese Nummern sind schon belegt, bitte andere wählen: {gaps.numberTaken.map((n) => `${n.number} (${n.systemKey})`).join(", ")}.

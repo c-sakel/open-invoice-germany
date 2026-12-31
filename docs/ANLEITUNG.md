@@ -969,7 +969,7 @@ Voraussetzung: DATEV-Einstellungen (siehe 6i); die Bestätigung der Kontenzuordn
 Nach der ersten Buchung sind Kontenrahmen, Beginn und die Versteuerung des Jahres gesperrt. Ab dem 1. Dezember erinnert die Anwendung an das fehlende Folgejahr; es wird unter „Einstellungen → Buchhaltung“ angelegt (Versteuerung ist wieder Pflichtwahl).
 
 ### Einschalten und Bestand aufbauen
-- **Buchhaltung aktiv:** Der Schalter ist gesperrt, solange die Einrichtung fehlt, die Kontenzuordnung nicht bestätigt ist oder der Betreiber das Einschalten gesperrt hat (Umgebung `ACCOUNTING_ENABLE=0`). Beim Einschalten legt jede Festschreibung und Zahlung eine Buchungsaufgabe an.
+- **Buchhaltung aktiv:** Der Schalter ist gesperrt, solange die Einrichtung fehlt oder der Betreiber das Einschalten gesperrt hat (Umgebung `ACCOUNTING_ENABLE=0`). Gebucht wird mit den Konten aus der Vorlage bzw. deiner Zuordnung; bestätigen musst du sie nur für den DATEV-Export und den DATEV-Stapel. Beim Einschalten legt jede Festschreibung und Zahlung eine Buchungsaufgabe an.
 - **Bestand aufbauen:** Bucht die vorhandenen festgeschriebenen Belege und Zahlungen ab dem Buchführungsbeginn nach Beleg- bzw. Zahlungsdatum nach. Das geht nur bei eingeschalteter Buchhaltung, in Schritten und beliebig oft (er legt nur Fehlendes an und bucht nur Offenes). Belege vor dem Beginn werden nie gebucht. Was die Kanzlei schon per DATEV-Export erhalten hat, wird im Journal als bereits übergeben gekennzeichnet.
 - **Jetzt buchen:** Auf der Journalseite verarbeitet der Knopf die offenen Aufgaben sofort; sonst erledigt es der Scheduler-Job `accounting`.
 

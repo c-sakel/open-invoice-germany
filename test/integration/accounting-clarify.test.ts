@@ -67,21 +67,21 @@ describe("Liste", () => {
     const b = await mkPostingInvoice(o, d("03-05"));
     await run(o.orgId);
     const ta = await task(o, "INVOICE", a.id);
-    expect(ta).toMatchObject({ status: "BLOCKED", reasonCode: "MAPPING_UNCONFIRMED" });
+    expect(ta).toMatchObject({ status: "BLOCKED", reasonCode: "MISSING_MAPPING" });
     // Freitext in der Datenbank erscheint nie: Grundtext kommt fest aus dem Code.
     await dbInternal.postingTask.update({ where: { id: ta.id }, data: { reasonText: "Geheim 4711 Kunde Müller" }, select: { id: true } });
 
     const created = (await dbInternal.postingTask.findUniqueOrThrow({ where: { id: ta.id }, select: { createdAt: true } })).createdAt;
     const list = await listClarifications(o.orgId, {}, { now: new Date(created.getTime() + 3 * 86_400_000 + 5000) });
     expect(list.total).toBe(2);
-    expect(list.counts).toEqual({ total: 2, pending: 0, byReason: { MAPPING_UNCONFIRMED: 2 } });
+    expect(list.counts).toEqual({ total: 2, pending: 0, byReason: { MISSING_MAPPING: 2 } });
     const item = list.items.find((i) => i.id === ta.id)!;
     expect(item).toMatchObject({
       origin: "INVOICE",
       status: "BLOCKED",
-      reasonCode: "MAPPING_UNCONFIRMED",
-      reasonText: "Kontenzuordnung nicht bestätigt",
-      actions: ["RETRY"],
+      reasonCode: "MISSING_MAPPING",
+      reasonText: "Kontenzuordnung fehlt",
+      actions: ["ADD_ACCOUNT", "RETRY"],
       ageDays: 3,
       retryAfter: null,
       source: { kind: "INVOICE", number: a.number, amountCents: a.grossCents },
@@ -92,7 +92,7 @@ describe("Liste", () => {
     // Filter und Seiten
     expect((await listClarifications(o.orgId, { reason: "PERIOD_CLOSED" })).items).toHaveLength(0);
     expect((await listClarifications(o.orgId, { status: "PENDING" })).items).toHaveLength(0);
-    expect((await listClarifications(o.orgId, { reason: "MAPPING_UNCONFIRMED" })).total).toBe(2);
+    expect((await listClarifications(o.orgId, { reason: "MISSING_MAPPING" })).total).toBe(2);
     const p1 = await listClarifications(o.orgId, { limit: 1 });
     expect(p1.items).toHaveLength(1);
     expect(p1.nextCursor).toBe(p1.items[0].id);
@@ -125,7 +125,7 @@ describe("falscher Status oder Grund -> TASK_STATE", () => {
     await changeMapping(o.orgId, "REVENUE", "REGULAR|S|19", null, false);
     const a = await mkPostingInvoice(o, d("03-04"));
     await run(o.orgId);
-    const t = await task(o, "INVOICE", a.id); // BLOCKED MAPPING_UNCONFIRMED
+    const t = await task(o, "INVOICE", a.id); // BLOCKED MISSING_MAPPING
     const lines = [
       { accountNumber: 1200, side: "D" as const, amountCents: 100 },
       { accountNumber: 8400, side: "C" as const, amountCents: 100 },
@@ -165,7 +165,7 @@ describe("falscher Status oder Grund -> TASK_STATE", () => {
 });
 
 describe("Erneut versuchen", () => {
-  it("nach Bestätigung der Zuordnung: Auswahl nach Grund und nach Ids, ChangeLog, nächster Lauf bucht", async () => {
+  it("nach Ergänzung der Zuordnung: Auswahl nach Grund und nach Ids, ChangeLog, nächster Lauf bucht", async () => {
     const o = await org("Klaeren Wiederholen");
     await changeMapping(o.orgId, "REVENUE", "REGULAR|S|19", null, false);
     const a = await mkPostingInvoice(o, d("03-04"));
@@ -177,14 +177,14 @@ describe("Erneut versuchen", () => {
 
     expect(await retryTasks(o.orgId, { ids: [(await task(o, "INVOICE", a.id)).id] }, ACTOR, { now: NOW })).toEqual({ reset: 1, capped: false });
     expect(await full((await task(o, "INVOICE", a.id)).id)).toMatchObject({ status: "PENDING", reasonCode: null, reasonText: null, retryAfter: null, attempts: 0 });
-    expect(await retryTasks(o.orgId, { reason: "MAPPING_UNCONFIRMED" }, ACTOR, { now: NOW })).toEqual({ reset: 1, capped: false });
-    expect(await retryTasks(o.orgId, { reason: "MAPPING_UNCONFIRMED" }, ACTOR, { now: NOW })).toEqual({ reset: 0, capped: false });
+    expect(await retryTasks(o.orgId, { reason: "MISSING_MAPPING" }, ACTOR, { now: NOW })).toEqual({ reset: 1, capped: false });
+    expect(await retryTasks(o.orgId, { reason: "MISSING_MAPPING" }, ACTOR, { now: NOW })).toEqual({ reset: 0, capped: false });
     expect((await full((await task(o, "INVOICE", b.id)).id)).retryAfter).toBeNull();
 
     const ls = await logs(o.orgId, "POSTING_TASK");
     expect(ls.map((l) => l.action)).toEqual(["RETRY", "RETRY"]);
     expect(ls[0]).toMatchObject({ actor: ACTOR });
-    expect(JSON.parse(ls[0].diffJson)).toMatchObject({ reasonCode: "MAPPING_UNCONFIRMED" });
+    expect(JSON.parse(ls[0].diffJson)).toMatchObject({ reasonCode: "MISSING_MAPPING" });
 
     await run(o.orgId);
     expect(await task(o, "INVOICE", a.id)).toMatchObject({ status: "POSTED" });

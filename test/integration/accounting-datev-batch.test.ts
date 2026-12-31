@@ -336,7 +336,7 @@ describe("Prüfungen vor der Übergabe", () => {
     await incomingOpen(o, `${Y}-04-05`, [{ categoryKey: "BUEROBEDARF", netCents: 1_000, taxCode: "VST19" }]);
     const plan = await planJournalBatch(o.orgId, { month: `${Y}-04` }, NOW);
     expect(plan.files).toEqual([]);
-    expect(plan.checks.filter((c) => c.level === "ERROR").map((c) => c.code)).toEqual(expect.arrayContaining(["MISSING_CONSULTANT", "PERIOD_OPEN", "MISSING_CREDITOR"]));
+    expect(plan.checks.filter((c) => c.level === "ERROR").map((c) => c.code)).toEqual(expect.arrayContaining(["MISSING_CONSULTANT", "NOT_CONFIRMED", "PERIOD_OPEN", "MISSING_CREDITOR"]));
     expect(plan.checks.find((c) => c.code === "PERIOD_OPEN")!.message).toContain("Offene Buchungsaufgaben: 1");
     expect((await planJournalBatch(o.orgId, { month: "2095-02" }, NOW)).checks.map((c) => c.code)).toContain("MONTH_RUNNING");
     await runPostingTasks({ orgId: o.orgId, now: NOW });

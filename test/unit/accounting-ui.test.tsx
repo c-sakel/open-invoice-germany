@@ -112,6 +112,13 @@ describe("Assistent und Einstellungen", () => {
     missingAccountCount: 0, tasks: { PENDING: 0, POSTED: 0, BLOCKED: 0, SKIPPED: 0 }, canEnable: false, canEnableReason: "ENABLE_LOCKED" as const,
     suggestion: { year: 2027, taxation: "SOLL" as const }, datevChart: "SKR03" as const,
   };
+  it("Nach der Einrichtung lässt sich der Schalter ohne DATEV-Bestätigung bedienen", () => {
+    const html = renderToStaticMarkup(<AccountingSettingsPanel initial={{ ...view, canEnable: true, canEnableReason: null }} />);
+    expect(html).toContain('role="switch"');
+    expect(html).not.toMatch(/role="switch"[^>]* disabled=""/);
+    expect(html).not.toContain("Erst die DATEV");
+  });
+
   it("Schalter gesperrt mit Sperrtext, Knopf Bestand aufbauen gesperrt, Folgejahr anlegbar", () => {
     const html = renderToStaticMarkup(<AccountingSettingsPanel initial={view} />);
     expect(html).toContain("hat das Einschalten der Buchhaltung gesperrt");

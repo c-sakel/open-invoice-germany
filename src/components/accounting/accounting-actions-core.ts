@@ -71,7 +71,7 @@ export interface AccountingViewDto {
   missingAccountCount: number;
   tasks: Record<PostingTaskStatus, number>;
   canEnable: boolean;
-  canEnableReason: "NOT_SET_UP" | "ENABLE_LOCKED" | "MAPPING_UNCONFIRMED" | null;
+  canEnableReason: "NOT_SET_UP" | "ENABLE_LOCKED" | null;
   suggestion: { year: number | null; taxation: AccountingTaxation | null };
   /** Kontenrahmen aus den DATEV-Einstellungen (Vorbelegung des Assistenten). */
   datevChart: AccountingChart | null;

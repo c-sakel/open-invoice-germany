@@ -25,7 +25,6 @@ import {
 const BLOCK_TEXT: Readonly<Record<string, string>> = {
   NOT_SET_UP: "Die Buchhaltung ist noch nicht eingerichtet.",
   ENABLE_LOCKED: ENABLE_LOCKED_TEXT,
-  MAPPING_UNCONFIRMED: "Erst die DATEV-Kontenzuordnung bestätigen (Einstellungen, DATEV).",
 };
 
 /** Status nach der Einrichtung: Schalter, Geschäftsjahre, Bestandsaufbau. */
@@ -53,7 +52,7 @@ export function AccountingSettingsPanel({ initial }: { initial: AccountingViewDt
       const r = await setAccountingEnabledAction({ on });
       if (!r.ok) return setError(r.error);
       setView(r.data);
-      setInfo(on ? "Die Buchhaltung ist eingeschaltet." : "Die Buchhaltung ist ausgeschaltet. Das Journal bleibt unverändert.");
+      setInfo(on ? "Die Buchhaltung ist eingeschaltet. Vorhandene Rechnungen und Zahlungen bucht „Bestand aufbauen“ weiter unten nach." : "Die Buchhaltung ist ausgeschaltet. Das Journal bleibt unverändert.");
     });
   }
 
@@ -135,7 +134,7 @@ export function AccountingSettingsPanel({ initial }: { initial: AccountingViewDt
           </label>
           {!view.enabled && blockText && <span className="text-ink-muted">{blockText}</span>}
         </div>
-        <p className="mt-2 text-xs text-ink-muted">Eingeschaltet entstehen Buchungsaufgaben beim Festschreiben und Zahlen. Ausschalten ist jederzeit möglich.</p>
+        <p className="mt-2 text-xs text-ink-muted">Eingeschaltet entstehen Buchungsaufgaben beim Festschreiben und Zahlen. Ausschalten ist jederzeit möglich. Die DATEV-Kontenzuordnung musst du nur für den DATEV-Export bestätigen.</p>
       </Card>
 
       <Card title="Geschäftsjahre">
