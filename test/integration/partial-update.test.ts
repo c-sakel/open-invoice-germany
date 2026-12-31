@@ -150,7 +150,7 @@ const customer = {
 const customerFields: Case["fields"] = [
   [{ type: "BUSINESS" }], [{ contactName: "" }, { contactName: null }], [{ addressLine1: "Weg 2" }], [{ postalCode: "1020" }], [{ city: "Graz" }], [{ countryCode: "CH" }], [{ email: "" }, { email: null }], [{ phone: "4" }], [{ notes: "M" }], [{ defaultPaymentTermsDays: null }],
 ];
-const product = { name: "Teil Artikel", description: "D", articleNumber: "A-1", unit: "HUR", netPriceCents: 1234, priceIncludesTax: true, taxRate: 7, taxCategory: "S", differential: true, ossCategory: "GOODS_DISTANCE" };
+const product = { name: "Teil Artikel", description: "D", articleNumber: "A-1", unit: "HUR", netPriceCents: 1234, priceIncludesTax: true, taxRate: 7, taxCategory: "S", differential: true, ossCategory: "GOODS_DISTANCE", gtin: "4006381333931", trackStock: true, minStockMilli: 5000 };
 
 const cases: Case[] = [
   { name: "REST Contact", table: "customer", row: () => customer, fields: customerFields, patch: viaRoute(ContactPatch) },
@@ -176,14 +176,14 @@ const cases: Case[] = [
     name: "REST Product",
     table: "product",
     row: () => product,
-    fields: [[{ name: "Neu" }], [{ description: "" }], [{ unit: "DAY" }], [{ netPriceCents: 5 }], [{ taxRate: 19 }], [{ differential: false }], [{ priceIncludesTax: false }], [{ ossCategory: "NONE" }]],
+    fields: [[{ gtin: null }], [{ gtin: "96385074" }], [{ trackStock: false }], [{ minStockMilli: null }], [{ name: "Neu" }], [{ description: "" }], [{ unit: "DAY" }], [{ netPriceCents: 5 }], [{ taxRate: 19 }], [{ differential: false }], [{ priceIncludesTax: false }], [{ ossCategory: "NONE" }]],
     patch: viaRoute(ProductPatch),
   },
   {
     name: "MCP update_product",
     table: "product",
     row: () => product,
-    fields: [[{ name: "Neu" }], [{ unit: "DAY" }], [{ netPriceEuro: 5 }, { netPriceCents: 500 }], [{ taxRatePercent: 19 }, { taxRate: 19 }], [{ differential: false }], [{ priceIncludesTax: false }]],
+    fields: [[{ trackStock: false }], [{ minStockMilli: 1000 }], [{ name: "Neu" }], [{ unit: "DAY" }], [{ netPriceEuro: 5 }, { netPriceCents: 500 }], [{ taxRatePercent: 19 }, { taxRate: 19 }], [{ differential: false }], [{ priceIncludesTax: false }]],
     patch: (id, body) => callTool("update_product", { product: id, ...body }),
   },
   {
@@ -348,6 +348,12 @@ describe("Formulare", () => {
     const p = await dbInternal.product.create({ data: { orgId, ...product, name: "Formularartikel", taxRate: stored === "S" ? 19 : 0, taxCategory: stored } });
     await expect(saveProduct({ ok: false }, form({ ...productForm, id: p.id, taxRate }))).rejects.toThrow("REDIRECT");
     expect(await dbInternal.product.findUniqueOrThrow({ where: { id: p.id } })).toMatchObject({ taxCategory: expected, taxRate: Number(taxRate) });
+  });
+
+  it("Aufrufer ohne Lagerfelder lassen Bestandsfuehrung, Mindestbestand und EAN stehen", async () => {
+    const p = await dbInternal.product.create({ data: { orgId, ...product, name: "Formularartikel" } });
+    await expect(saveProduct({ ok: false }, form({ ...productForm, id: p.id, taxRate: "7" }))).rejects.toThrow("REDIRECT /produkte");
+    expect(await dbInternal.product.findUniqueOrThrow({ where: { id: p.id } })).toMatchObject({ gtin: "4006381333931", trackStock: true, minStockMilli: 5000 });
   });
 
   it("Zahlungsmethode: im Formular geleerte Felder sind danach leer", async () => {

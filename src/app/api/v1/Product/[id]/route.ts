@@ -2,7 +2,7 @@ import { z } from "zod";
 import { withApi } from "@/api/auth";
 import { apiData } from "@/api/response";
 import { apiDataResponseSchema, type RouteSpec } from "@/api/spec";
-import { serializeProduct } from "@/api/serializers/product";
+import { serializeProducts } from "@/api/serializers/product";
 import { productSchema } from "@/schemas";
 import { partialInputShape } from "@/schemas/partial-input";
 import { dbInternal } from "@/lib/db";
@@ -15,12 +15,14 @@ export const dynamic = "force-dynamic";
 export const GET = withApi<{ id: string }>(async (_req, ctx) => {
   const row = await dbInternal.product.findFirst({ where: { id: ctx.params.id, orgId: ctx.orgId } });
   if (!row) throw new NotFoundError("Produkt nicht gefunden.");
-  return apiData(serializeProduct(row));
+  const [data] = await serializeProducts(ctx.orgId, [row]);
+  return apiData(data);
 }, { scope: "read" });
 
 export const PATCH = withApi<{ id: string }>(async (_req, ctx) => {
   const updated = await updateProduct(ctx.orgId, ctx.params.id, ctx.body);
-  return apiData(serializeProduct(updated));
+  const [data] = await serializeProducts(ctx.orgId, [updated]);
+  return apiData(data);
 }, { scope: "write" });
 
 export const spec = {
