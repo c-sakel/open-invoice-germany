@@ -8,6 +8,7 @@
  * Der Grund wird in die Notizen des Stornobelegs uebernommen und ist damit fuer den Kunden
  * sichtbar (PDF/XML) — der Dialog weist ausdruecklich darauf hin. Das Original bleibt unveraendert.
  */
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useRef, useState, useTransition, type ReactNode } from "react";
 import { cancelAction } from "@/app/actions/invoices";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
@@ -26,6 +27,7 @@ export function CancelInvoiceDialog({
   /** Wird beim Oeffnen aufgerufen (z. B. um ein umgebendes Menue zu schliessen). */
   onOpen?: () => void;
 }) {
+  const mayEdit = useMayEdit();
   const ref = useRef<ConfirmDialogHandle>(null);
   const [preview, setPreview] = useState<CancelPreview | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -66,6 +68,7 @@ export function CancelInvoiceDialog({
 
   const blocked = loading || !!loadError || !preview || !preview.cancellable;
 
+  if (!mayEdit) return null;
   return (
     <>
       <button type="button" onClick={() => void open()} className={className}>

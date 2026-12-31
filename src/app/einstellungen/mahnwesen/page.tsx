@@ -19,7 +19,7 @@ export default async function DunningSettingsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="mahnwesen" />
-      <h1 className="text-2xl font-bold tracking-tight">Mahnwesen</h1>
+      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Mahnwesen</h1>
 
       <section className="space-y-3">
         <h2 className="text-sm font-semibold text-ink">Einstellungen</h2>

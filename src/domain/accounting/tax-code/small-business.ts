@@ -33,7 +33,7 @@ export async function smallBusinessOn(tx: Pick<Prisma.TransactionClient, "organi
   if (org?.smallBusiness !== true) return false;
   if (day === undefined) return true;
   const charged = await tx.journalLine.findFirst({
-    where: { orgId, taxCode: { in: ["UST19", "UST7"] }, entry: { fiscalYear: berlinYear(day), origin: "INVOICE", reversesEntryId: null, reversedBy: { is: null } } },
+    where: { orgId, taxCode: { in: ["UST19", "UST7"] }, entry: { fiscalYear: berlinYear(day), origin: { in: ["INVOICE", "INCOME"] }, reversesEntryId: null, reversedBy: { is: null } } },
     select: { id: true },
   });
   return charged === null;

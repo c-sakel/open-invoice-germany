@@ -1,8 +1,10 @@
 /**
- * "Zu erledigen" auf der Startseite: nur Punkte mit Handlungsbedarf, je Punkt eine Anzahl. Rein lesend, je Firma, als
+ * "Als Naechstes" auf der Startseite: nur Punkte mit Handlungsbedarf, je Punkt eine Anzahl. Rein lesend, je Firma, als
  * Zaehlabfragen statt voller Listen. Ohne eingeschaltete Buchhaltung bleiben nur die Punkte, die ohne sie gelten
  * (Belege pruefen statt buchen, Zahlungseingaenge, Rechnungen).
  */
+import type { Prisma } from "@/generated/prisma/client";
+import { incomeSummary } from "@/domain/income/read";
 import { dbInternal } from "@/lib/db";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { countMissingReceipts } from "@/domain/accounting/bank/receipts";
@@ -24,6 +26,8 @@ export type TodoKey =
   | "EXPENSE_REMINDER"
   | "INVOICES_OVERDUE"
   | "INVOICE_DRAFTS"
+  | "INCOMES_CHECK"
+  | "INCOMES_OVERDUE"
   | "CASH"
   | "VAT_RETURN";
 
@@ -71,31 +75,44 @@ async function cashBooksToCheck(orgId: string, now: Date): Promise<TodoCashBook[
   return out;
 }
 
-export async function dashboardTodo(orgId: string, now: Date = new Date()): Promise<TodoItem[]> {
+/** Buchhaltung eingeschaltet und eingerichtet? `start` = Buchfuehrungsbeginn (nur dann). */
+export async function accountingScope(orgId: string): Promise<{ on: boolean; start: Date | null }> {
   const settings = await dbInternal.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true, setupCompletedAt: true, bookkeepingStart: true } });
-  const accounting = settings?.enabled === true && settings.setupCompletedAt !== null;
-  const start = accounting ? settings.bookkeepingStart : null;
-  // Buchungstage der Bank sind Kalendertage als UTC-Mitternacht.
-  const startDay = start ? new Date(`${berlinDateKey(start)}T00:00:00.000Z`) : null;
-  const receipts = { orgId, docType: { not: "OTHER" }, duplicateOfId: null };
+  const on = settings?.enabled === true && settings.setupCompletedAt !== null;
+  return { on, start: on ? settings.bookkeepingStart : null };
+}
 
-  const [toBook, toCheck, mailbox, payments, returns, missing, clarify, overdue, drafts, cash, vat, expenses] = await Promise.all([
-    accounting
-      ? dbInternal.incomingInvoice.count({
-          where: {
-            ...receipts,
-            bookedEntryId: null,
-            status: { not: "REJECTED" },
-            // Vor dem Buchfuehrungsbeginn muss nichts gebucht werden; ohne Belegdatum zaehlt der Eingang.
-            ...(start ? { OR: [{ issueDate: { gte: start } }, { issueDate: null, receivedAt: { gte: start } }] } : {}),
-          },
-        })
-      : 0,
-    accounting ? 0 : dbInternal.incomingInvoice.count({ where: { ...receipts, status: "NEW" } }),
+const RECEIPT_WHERE = { docType: { not: "OTHER" }, duplicateOfId: null } satisfies Prisma.IncomingInvoiceWhereInput;
+
+/** Belege, die noch zu buchen sind. Vor dem Buchfuehrungsbeginn muss nichts gebucht werden; ohne Belegdatum zaehlt der Eingang. */
+export const receiptsToBookWhere = (orgId: string, start: Date | null): Prisma.IncomingInvoiceWhereInput => ({
+  ...RECEIPT_WHERE,
+  orgId,
+  bookedEntryId: null,
+  status: { not: "REJECTED" },
+  ...(start ? { OR: [{ issueDate: { gte: start } }, { issueDate: null, receivedAt: { gte: start } }] } : {}),
+});
+
+/** Ohne Buchhaltung: neue Belege, die noch niemand geprueft hat. */
+export const receiptsToCheckWhere = (orgId: string): Prisma.IncomingInvoiceWhereInput => ({ ...RECEIPT_WHERE, orgId, status: "NEW" });
+
+/** Bankumsaetze ohne (vollstaendige) Zuordnung; ohne Buchhaltung nur Zahlungseingaenge. Buchungstage der Bank sind Kalendertage als UTC-Mitternacht. */
+export const paymentsToAssignWhere = (orgId: string, { on, start }: { on: boolean; start: Date | null }): Prisma.BankTransactionWhereInput => ({
+  orgId,
+  status: { in: ["OPEN", "PARTIAL"] },
+  ...(on ? {} : { direction: "CRDT" }),
+  ...(start ? { bookingDate: { gte: new Date(`${berlinDateKey(start)}T00:00:00.000Z`) } } : {}),
+});
+
+export async function dashboardTodo(orgId: string, now: Date = new Date()): Promise<TodoItem[]> {
+  const scope = await accountingScope(orgId);
+  const accounting = scope.on;
+
+  const [toBook, toCheck, mailbox, payments, returns, missing, clarify, overdue, drafts, cash, vat, expenses, incomes] = await Promise.all([
+    accounting ? dbInternal.incomingInvoice.count({ where: receiptsToBookWhere(orgId, scope.start) }) : 0,
+    accounting ? 0 : dbInternal.incomingInvoice.count({ where: receiptsToCheckWhere(orgId) }),
     dbInternal.inboundMailAttachment.count({ where: { orgId, status: "INBOX" } }),
-    dbInternal.bankTransaction.count({
-      where: { orgId, status: { in: ["OPEN", "PARTIAL"] }, ...(accounting ? {} : { direction: "CRDT" }), ...(startDay ? { bookingDate: { gte: startDay } } : {}) },
-    }),
+    dbInternal.bankTransaction.count({ where: paymentsToAssignWhere(orgId, scope) }),
     dbInternal.bankTransaction.count({ where: { orgId, status: "RETURN" } }),
     accounting ? countMissingReceipts(orgId, 0, now) : 0,
     accounting ? dbInternal.postingTask.count({ where: { orgId, status: "BLOCKED" } }) : 0,
@@ -104,6 +121,7 @@ export async function dashboardTodo(orgId: string, now: Date = new Date()): Prom
     accounting ? cashBooksToCheck(orgId, now) : [],
     accounting ? openVatReturns(orgId, now) : [],
     listExpenses(orgId, now).then(expenseTodos),
+    incomeSummary(orgId, now),
   ]);
 
   const vatItem: TodoItem = { key: "VAT_RETURN", count: vat.length, vat: vat[0] };
@@ -119,7 +137,9 @@ export async function dashboardTodo(orgId: string, now: Date = new Date()): Prom
     { key: "EXPENSE_MISSING", count: expenses.missing.length },
     { key: "EXPENSE_REMINDER", count: expenses.reminders.length },
     { key: "INVOICES_OVERDUE", count: overdue },
+    { key: "INCOMES_OVERDUE", count: incomes.overdue.count },
     { key: "INVOICE_DRAFTS", count: drafts },
+    { key: "INCOMES_CHECK", count: incomes.drafts },
     { key: "CASH", count: cash.length, cash: cash[0] },
   ];
   return (vatFirst ? [vatItem, ...rest] : [...rest, vatItem]).filter((i) => i.count > 0);

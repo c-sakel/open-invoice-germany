@@ -65,6 +65,7 @@ npm run build       # Production-Build muss durchlaufen
 - **Geld als Integer-Cent**, **Mengen als Integer-Milliunits** — keine Floats für Beträge.
 - **Prisma** immer mit `select`/`include` (kein N+1). Festgeschriebene Rechnungen niemals direkt mutieren — nur über die Domain-Services (`finalize`, `cancel`, `recordPayment`).
 - Domain-Logik in `src/domain/` bleibt **rein und testbar**; alles mit DB-/Framework-Bezug klar getrennt.
+- **Rechte einstufen**: neue Server Actions in `src/lib/auth/access-actions.ts`, neue Seiten und Routen in `src/lib/auth/access-routes.ts` eintragen (`read`, `work`, `owner` …). Ohne Eintrag darf nur der Inhaber, und `test/unit/access-coverage.test.ts` schlägt fehl.
 - Dateien kebab-case, Komponenten PascalCase, Konstanten UPPER_SNAKE_CASE.
 
 ## Rechtliche Änderungen

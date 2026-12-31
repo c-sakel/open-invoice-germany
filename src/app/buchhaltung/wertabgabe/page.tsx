@@ -14,7 +14,7 @@ export default async function WithdrawalPage() {
   const gate = await loadAccountingGate(org.id);
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight">Wertabgabe</h1>
+      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Wertabgabe</h1>
       <p className="max-w-3xl text-sm text-ink-soft">{ACCOUNTING_DISCLAIMER} Unentgeltliche Wertabgaben (Entnahme von Waren, private Nutzung von Betriebsvermögen und Leistungen) werden hier gebucht.</p>
       {gate.state !== "ON" ? (
         <AssetGateNotice gate={gate} />

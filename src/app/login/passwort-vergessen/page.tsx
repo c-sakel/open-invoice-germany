@@ -9,7 +9,7 @@ export default async function PasswordForgottenPage() {
   if (!availability.available) {
     // Bewusst ohne Grund (SMTP/Basis-URL) — die Seite ist oeffentlich.
     return (
-      <div className="mx-auto max-w-sm space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 text-sm shadow-[var(--shadow-card)]">
+      <div className="mx-auto max-w-sm space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 text-sm border border-rule">
         <p>Das Zurücksetzen per E-Mail ist auf dieser Instanz nicht eingerichtet. Wende dich an den Betreiber.</p>
         <p><Link href="/login" className="text-pen hover:underline">Zurück zur Anmeldung</Link></p>
       </div>

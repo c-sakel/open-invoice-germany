@@ -209,7 +209,7 @@ describe("Tabelle", () => {
 
   it("AUS: keine Richtung, kein Zuordnungsdialog, Knopf bleibt „Zuordnen“", () => {
     const html = table([row({ direction: "CRDT", allocatedCents: 0 })], null);
-    expect(html).not.toContain("Anders zuordnen");
+    expect(html).not.toContain(">Ändern<");
     expect(html).not.toContain('aria-label="Richtung"');
     expect(html).not.toContain("Wofür war die Zahlung?");
     expect(html).toContain(">Zuordnen<");
@@ -221,7 +221,7 @@ describe("Tabelle", () => {
     expect(credit).toContain('href="/bankabgleich?tab=OPEN&amp;dir=CRDT"');
     expect(credit).toContain('href="/bankabgleich?tab=REVIEW&amp;dir=DBIT"');
     expect(credit).toContain("Kunde hat bezahlt");
-    expect(credit).toContain("Anders zuordnen");
+    expect(credit).toContain(">Ändern<");
     expect(credit).toContain("Regel „Zinsen“");
     expect(credit).not.toContain("Regel daraus anlegen");
     expect(table([row()], { catalog, direction: "ALL" })).not.toContain("Kunde hat bezahlt");
@@ -230,8 +230,9 @@ describe("Tabelle", () => {
   it("AN: gelernter Vorschlag mit „Regel daraus anlegen“, nur bei offenen Umsätzen", () => {
     const proposal = category({ source: "LEARNED", ruleName: null, categoryName: "Software", reason: "wie beim letzten Umsatz mit dieser IBAN" });
     const html = table([row({ proposal })], { catalog, direction: "DBIT" });
-    expect(html).toContain("Wie beim letzten Umsatz mit dieser IBAN.");
-    expect(html).toContain("Regel daraus anlegen");
+    expect(html).toContain("Wie beim letzten Umsatz mit dieser IBAN<");
+    // „Regel daraus anlegen“ steht im Menue der Zeile (Klick: bank-table-dialog.test.tsx).
+    expect(html).toContain("Mehr zu Lieferant Muster");
     expect(table([row({ proposal, status: "MATCHED" })], { catalog, direction: "DBIT" })).not.toContain("Regel daraus anlegen");
   });
 

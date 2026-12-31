@@ -33,6 +33,6 @@ describe("Zwischen-Token des zweiten Faktors", () => {
     expect(await verifyPendingMfaToken(await createSessionToken("u1", null))).toBeNull();
   });
   it("Sitzungs-Token ohne typ bleibt gueltig", async () => {
-    expect(await verifySessionToken(await createSessionToken("u1", 5))).toEqual({ uid: "u1", pwc: 5 });
+    expect(await verifySessionToken(await createSessionToken("u1", 5))).toEqual({ uid: "u1", pwc: 5, sv: 0 });
   });
 });

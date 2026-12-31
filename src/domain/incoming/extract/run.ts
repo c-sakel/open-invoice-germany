@@ -97,7 +97,7 @@ function failed(source: ExtractionSource, reason: string, extra: Partial<Outcome
 }
 
 /** Eigene Daten der Firma: solche Werte sind nie Lieferantendaten (IBAN, USt-IdNr., Name). */
-async function loadContext(orgId: string, receivedAt: Date): Promise<HeuristicContext> {
+export async function loadOwnContext(orgId: string, receivedAt: Date): Promise<HeuristicContext> {
   const [org, methods] = await Promise.all([
     dbInternal.organization.findUnique({ where: { id: orgId }, select: { legalName: true, accountHolder: true, ownerName: true, vatId: true, iban: true } }),
     dbInternal.paymentMethod.findMany({ where: { orgId, bankIban: { not: null } }, select: { bankIban: true } }),
@@ -306,7 +306,7 @@ async function execute(orgId: string, id: string, opts: ExtractOptions, once: bo
   if (opts.mode === "LOCAL") {
     const body = async (): Promise<ExtractionRunResult | null> => {
       if (once && (await hasRow(orgId, id, LOCAL_SOURCES))) return null;
-      const ctx = await loadContext(orgId, inv.receivedAt);
+      const ctx = await loadOwnContext(orgId, inv.receivedAt);
       const outcome = await runLocal(orgId, inv, ctx);
       return store(orgId, id, outcome, opts, Date.now() - started);
     };
@@ -319,7 +319,7 @@ async function execute(orgId: string, id: string, opts: ExtractOptions, once: bo
     // Zustand nach dem Warten in der Serie neu lesen: der Beleg kann inzwischen freigegeben sein.
     const current = await loadInvoice(orgId, id);
     if (!EDITABLE.has(current.status)) throw new ExtractionError("STATUS_LOCKED");
-    const ctx = await loadContext(orgId, current.receivedAt);
+    const ctx = await loadOwnContext(orgId, current.receivedAt);
     const outcome = await runAi(orgId, current, ctx, opts);
     return store(orgId, id, outcome, opts, Date.now() - started);
   });

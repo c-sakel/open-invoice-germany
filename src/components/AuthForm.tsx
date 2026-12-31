@@ -72,12 +72,12 @@ export function AuthForm({
         )}
       </div>
       <div className="mb-6 text-center">
-        <h1 className="text-2xl font-bold tracking-tight">{isSetup ? "Konto einrichten" : "Anmelden"}</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{isSetup ? "Konto einrichten" : "Anmelden"}</h1>
         <p className="mt-1 text-sm text-ink-muted">
-          {isSetup ? "Lege dein Admin-Konto an. Es ist der einzige Zugang zu deiner Instanz." : `Melde dich an deiner ${appName}-Instanz an.`}
+          {isSetup ? "Lege dein Konto an. Als Inhaber darfst du alles und kannst später weitere Personen einladen." : `Melde dich an deiner ${appName}-Instanz an.`}
         </p>
       </div>
-      <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 shadow-[var(--shadow-card)]">
+      <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 border border-rule">
         {error && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{error}</div>}
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium text-ink-soft">E-Mail</span>

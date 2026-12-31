@@ -14,7 +14,7 @@ import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
 
 async function main() {
   if (!(await dbInternal.user.findFirst())) {
-    await dbInternal.user.create({ data: { email: "admin@example.com", passwordHash: hashPassword("demo1234") } });
+    await dbInternal.user.create({ data: { email: "admin@example.com", passwordHash: hashPassword("demo1234"), role: "INHABER" } });
     console.log("Demo-Admin angelegt: admin@example.com / demo1234 (bitte ändern!)");
   }
 

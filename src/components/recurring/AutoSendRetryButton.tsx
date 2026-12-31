@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { RowPaymentDialog } from "@/components/list/RowPaymentDialog";
@@ -11,6 +12,7 @@ import { retryAutoSendAction } from "@/app/rechnungen/[id]/auto-send-actions";
  * Die Server-Action nutzt dieselbe Domainfunktion wie REST und MCP; der Doppelklick-Schutz liegt im Button (busy).
  */
 export function AutoSendRetryButton({ invoiceId, status }: { invoiceId: string; status: string }) {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -36,6 +38,7 @@ export function AutoSendRetryButton({ invoiceId, status }: { invoiceId: string; 
     }
   }
 
+  if (!mayEdit) return null;
   return (
     <>
       <button

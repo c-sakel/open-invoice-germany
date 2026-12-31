@@ -21,7 +21,7 @@ export function PeriodTable({ year, rows, enabled }: Props) {
   return (
     <div className="space-y-3">
       <p className="max-w-3xl text-sm text-ink-soft">{ACCOUNTING_DISCLAIMER}</p>
-      <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet shadow-[var(--shadow-card)]">
+      <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet border border-rule">
         <table className="w-full min-w-[48rem] text-left text-sm">
           <caption className="sr-only">{`Buchungsperioden ${year}`}</caption>
           <thead className="border-b border-rule text-xs text-ink-muted">

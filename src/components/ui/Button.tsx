@@ -14,8 +14,8 @@ const VARIANT: Record<ButtonVariant, string> = {
 };
 
 const SIZE: Record<ButtonSize, string> = {
-  sm: "px-2.5 py-1 text-[13px]",
-  md: "px-3.5 py-2 text-sm",
+  sm: "min-h-8 px-2.5 text-[13px]",
+  md: "min-h-10 px-3.5 text-sm",
 };
 
 /** Klassen fuer Buttons und Links im Button-Look (z. B. `<Link className={buttonClass("primary")}>`). */

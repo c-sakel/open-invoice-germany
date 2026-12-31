@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
@@ -33,6 +34,7 @@ function sourceText(rate: { source: string; day: string | null }): string {
  */
 export function IncomingFxRate({ id, fx, booked, creditNote = false }: { id: string; fx: ForeignReceiptDto; booked: boolean; creditNote?: boolean }) {
   const { current, proposal } = fx;
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const helpId = useId();
   const [editing, setEditing] = useState(current === null);
@@ -62,7 +64,9 @@ export function IncomingFxRate({ id, fx, booked, creditNote = false }: { id: str
     }
   }
 
-  if (current !== null && (booked || !editing)) {
+  const fixed = booked || !mayEdit;
+  if (current === null && !mayEdit) return null;
+  if (current !== null && (fixed || !editing)) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-md bg-well px-3 py-2">
         <p className="min-w-0 text-ink">
@@ -71,12 +75,12 @@ export function IncomingFxRate({ id, fx, booked, creditNote = false }: { id: str
             (Kurs {formatRate(current.rateMicros, "de-DE")}, {sourceText(current)})
           </span>
         </p>
-        {booked ? null : (
+        {fixed ? null : (
           <button type="button" onClick={() => setEditing(true)} className="font-medium text-pen underline hover:text-pen-strong">
             Kurs ändern
           </button>
         )}
-        {booked ? null : (
+        {fixed ? null : (
           <p className="w-full text-xs text-ink-muted">Kommt die Rechnung aus dem Ausland und steht keine deutsche Umsatzsteuer darauf? Dann unten bei „Umsatzsteuer“ einen Eintrag mit § 13b wählen.</p>
         )}
       </div>

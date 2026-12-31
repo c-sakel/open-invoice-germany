@@ -73,7 +73,7 @@ export function SnapshotPanel({ kind, year, period, formYear, valuesSha256, bloc
   }
 
   return (
-    <section aria-labelledby={`snap-${kind}`} className="space-y-3 rounded-[var(--radius-card)] bg-sheet px-4 py-4 shadow-[var(--shadow-card)] print:shadow-none" data-period-key={periodKeyFor(kind, period)}>
+    <section aria-labelledby={`snap-${kind}`} className="space-y-3 rounded-[var(--radius-card)] bg-sheet px-4 py-4 border border-rule" data-period-key={periodKeyFor(kind, period)}>
       <h2 id={`snap-${kind}`} className="text-base font-semibold">
         Meldung festhalten
       </h2>

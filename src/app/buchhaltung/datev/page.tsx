@@ -37,7 +37,7 @@ export default async function DatevBatchPage({ searchParams }: { searchParams: P
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight">DATEV-Stapel</h1>
+      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">DATEV-Stapel</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         {ACCOUNTING_DISCLAIMER} Der Stapel enthält alle Buchungen des Journals eines Monats als Datei. Es gibt keine Verbindung zu DATEV. Beraternummer, Mandantennummer, Debitoren und Festschreibekennzeichen stehen unter{" "}
         <Link href="/einstellungen/datev" className="font-medium text-pen hover:underline">

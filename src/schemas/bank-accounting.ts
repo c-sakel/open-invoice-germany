@@ -77,7 +77,15 @@ const cashLine = z.object({
   amountCents: positiveCents,
 });
 
-export const bankAssignmentLineSchema = z.discriminatedUnion("target", [incomingPaymentLine, incomingPaidLine, categoryLine, cashLine]);
+/** Geldeingang zu einer Einnahme ohne eigene Rechnung. */
+const incomePaymentLine = z.object({
+  target: z.literal("INCOME_PAYMENT"),
+  incomeId: id,
+  amountCents: positiveCents,
+  skontoCents: cents.default(0),
+});
+
+export const bankAssignmentLineSchema = z.discriminatedUnion("target", [incomingPaymentLine, incomingPaidLine, categoryLine, cashLine, incomePaymentLine]);
 export type BankAssignmentLineInput = z.infer<typeof bankAssignmentLineSchema>;
 
 export const bankAssignSchema = z.object({
@@ -107,6 +115,14 @@ export const acceptProposalsSchema = z.object({
     .min(1, "Bitte mindestens eine Zahlung auswählen.")
     .max(50, "Höchstens 50 Zahlungen auf einmal."),
   onlySure: z.boolean().default(false),
+});
+
+/** Rueckweg direkt nach dem Annehmen: die Zuordnungen, die die Annahme gemeldet hat. */
+export const undoAcceptedSchema = z.object({
+  items: z
+    .array(z.object({ transactionId: id, matchIds: z.array(id).max(20), assignmentIds: z.array(id).max(20) }))
+    .min(1, "Bitte mindestens eine Zahlung auswählen.")
+    .max(50, "Höchstens 50 Zahlungen auf einmal."),
 });
 
 export const bankUndoAssignmentSchema = z.object({

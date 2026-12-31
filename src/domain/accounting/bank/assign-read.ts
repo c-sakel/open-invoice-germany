@@ -22,6 +22,8 @@ export interface AccountingAssignmentView {
   categoryKey: string | null;
   taxCode: string | null;
   incomingInvoiceId: string | null;
+  /** Nur INCOME_PAYMENT: Einnahme ohne eigene Rechnung. */
+  incomeId: string | null;
   counterpartTransactionId: string | null;
   journalEntryId: string | null;
   refAssignmentId: string | null;
@@ -86,7 +88,7 @@ export interface BankTransactionAccounting {
 
 function targetsFor(direction: string, kind: string): string[] {
   if (kind === "OWN_RETURN") return ["CATEGORY"];
-  return direction === "CRDT" ? ["INVOICE", "INCOMING_PAYMENT", "CATEGORY", "CASH"] : ["INCOMING_PAYMENT", "INCOMING_PAID", "CATEGORY", "CASH"];
+  return direction === "CRDT" ? ["INVOICE", "INCOME_PAYMENT", "INCOMING_PAYMENT", "CATEGORY", "CASH"] : ["INCOMING_PAYMENT", "INCOMING_PAID", "CATEGORY", "CASH"];
 }
 
 export async function getBankTransactionAccounting(orgId: string, txId: string): Promise<BankTransactionAccounting> {
@@ -104,7 +106,7 @@ export async function getBankTransactionAccounting(orgId: string, txId: string):
       where: { orgId, transactionId: txId },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: {
-        id: true, kind: true, target: true, amountCents: true, categoryKey: true, taxCode: true, incomingInvoiceId: true, counterpartTransactionId: true,
+        id: true, kind: true, target: true, amountCents: true, categoryKey: true, taxCode: true, incomingInvoiceId: true, incomeId: true, counterpartTransactionId: true,
         journalEntryId: true, refAssignmentId: true, reason: true, text: true, createdBy: true, createdAt: true, undoneBy: { select: { id: true } },
       },
     }),

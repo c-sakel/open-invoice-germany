@@ -27,7 +27,7 @@ const MONTHS: Record<string, number> = {
 
 const pad2 = (n: number): string => String(n).padStart(2, "0");
 
-function cleanLine(raw: string): string {
+export function cleanLine(raw: string): string {
   return raw
     .replace(/\p{Cc}/gu, " ")
     .replace(/\s+/g, " ")
@@ -36,7 +36,7 @@ function cleanLine(raw: string): string {
 }
 
 /** Erstes Datum ab `from` in der Zeile als ISO-Tag; null wenn keines (oder ungueltig). */
-function findDate(line: string, from = 0): string | null {
+export function findDate(line: string, from = 0): string | null {
   const s = line.slice(from);
   const candidates: { at: number; iso: string }[] = [];
   const add = (at: number, y: number, m: number, d: number): void => {
@@ -48,6 +48,8 @@ function findDate(line: string, from = 0): string | null {
     add(m.index, m[3].length === 2 ? 2000 + yy : yy, Number(m[2]), Number(m[1]));
   }
   for (const m of s.matchAll(/(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g)) add(m.index, Number(m[1]), Number(m[2]), Number(m[3]));
+  // JJJJ/MM/TT (2026/12/23), nie als Teil einer laengeren Nummer mit Schraegstrichen.
+  for (const m of s.matchAll(/(?<![\d/])(\d{4})\/(\d{2})\/(\d{2})(?![\d/])/g)) add(m.index, Number(m[1]), Number(m[2]), Number(m[3]));
   for (const m of s.matchAll(/(?<!\d)(\d{1,2})\.?\s+(\p{L}{3,9})\.?\s+(\d{4})(?!\d)/gu)) {
     const mon = MONTHS[m[2].toLowerCase()];
     if (mon !== undefined) add(m.index, Number(m[3]), mon, Number(m[1]));
@@ -61,7 +63,7 @@ function findDate(line: string, from = 0): string | null {
 }
 
 /** Datum nach dem ersten Treffer von `label` in der Zeile; sonst in der Folgezeile. */
-function dateAfterLabel(lines: string[], re: RegExp): string | null {
+export function dateAfterLabel(lines: string[], re: RegExp): string | null {
   for (let i = 0; i < lines.length; i++) {
     const m = re.exec(lines[i]);
     if (!m) continue;
@@ -162,14 +164,14 @@ const LEGAL_FORM =
   /(?:\b(?:GmbH|mbH|AG|KG|OHG|GbR|UG|SE|Ltd|Inc|LLC|e\.\s?K\.|e\.\s?V\.|eG)\b|\bGmbH\s*&\s*Co\.?\s*KG\b)/;
 const PLZ_LINE = /(?<!\d)\d{5}\s+\p{L}{2,}/u;
 // Kurze Woerter nur am Wortanfang: „ust“ steckt auch in „Industrie“ und „August“.
-const LABEL_LIKE =
+export const LABEL_LIKE =
   /(?:rechnung|invoice|datum|\bseite|kunde|beleg|\bbon\b|\btel|www\.|@|\biban|\bbic\b|\bust|steuer|angebot|lieferschein|zahlung|betrag|^\d+$)/i;
 
 function norm(s: string): string {
   return s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
-function isOwnLine(line: string, ownNames: string[]): boolean {
+export function isOwnLine(line: string, ownNames: string[]): boolean {
   const l = norm(line);
   return ownNames.some((n) => {
     const o = norm(n);

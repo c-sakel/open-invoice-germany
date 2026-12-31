@@ -12,7 +12,7 @@ export default function KundenImportPage() {
           <Link href="/kunden" className="text-sm text-ink-muted hover:text-ink">
             ← Kunden
           </Link>
-          <h1 className="text-2xl font-bold tracking-tight">Kunden importieren</h1>
+          <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Kunden importieren</h1>
         </div>
         <div className="space-y-2 text-sm text-ink-soft">
           <p>Pflichtspalten: Name, Straße, PLZ, Ort. Weitere Spalten (Typ, Land, E-Mail, USt-IdNr., Leitweg-ID, Zahlungsziel …) sind optional; die Spaltenköpfe entsprechen dem CSV-Export.</p>

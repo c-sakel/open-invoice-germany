@@ -30,7 +30,11 @@
  * Stornozeitpunkt). Über die Zeit gesehen gleichen sich beide genau aus — eine periodengerechte
  * (accrual) Sicht, kein "Original raus, Storno rein" mit potenziell negativem Netto in einem
  * einzelnen Monat, falls Original und Storno in unterschiedliche Monate fallen.
+ *
+ * Einnahmen ohne eigene Rechnung (`ExternalIncome`, z. B. Rechnungen aus einem anderen Programm) zaehlen mit, soweit sie Umsatz
+ * sind: netto im Monat des Belegdatums, immer EUR, Korrekturen negativ. Zinsen, echte Zuschuesse und Erstattungen nicht.
  */
+import { incomeDocs, type IncomeDoc } from "@/domain/income/reporting";
 import { dbInternal } from "@/lib/db";
 import { roundHalfUp } from "@/lib/money";
 import { berlinMonthKey, berlinMonthStart } from "@/lib/berlin-time";
@@ -89,6 +93,12 @@ export function signedRevenueShareCents(inv: {
   return inv.type === "CREDIT_NOTE" ? -Math.abs(share) : share;
 }
 
+/** Umsatz aus Einnahmen ohne eigene Rechnung im Fenster (EUR; bei Filter auf eine andere Waehrung leer). */
+async function externalRevenue(orgId: string, range: { gte: Date; lt: Date }, opts: MonthlyRevenueOptions): Promise<IncomeDoc[]> {
+  if (opts.currency !== undefined && opts.currency !== "EUR") return [];
+  return incomeDocs(orgId, range, { revenueOnly: true, ...(opts.customerId ? { customerId: opts.customerId } : {}) });
+}
+
 /**
  * Umsatzreihe der letzten `months` Kalendermonate (Default 12, inklusive des Monats von
  * `now`), luecklos (auch Monate ohne Beleg als 0-Eintrag). Nur `status !== "DRAFT"` (siehe
@@ -112,6 +122,8 @@ export async function monthlyRevenue(orgId: string, opts: MonthlyRevenueOptions 
     select: { issueDate: true, netTotalCents: true, grossTotalCents: true, payableCents: true, roundingCents: true, type: true },
   });
 
+  const external = await externalRevenue(orgId, { gte: start, lt: end }, opts);
+
   const buckets = new Map<string, MonthlyRevenuePoint>();
   for (let i = 0; i < months; i++) {
     const key = berlinMonthKey(berlinMonthStart(now, -(months - 1) + i));
@@ -121,6 +133,12 @@ export async function monthlyRevenue(orgId: string, opts: MonthlyRevenueOptions 
     const bucket = buckets.get(monthKey(r.issueDate));
     if (!bucket) continue;
     bucket.netCents += signedRevenueShareCents(r);
+    bucket.count += 1;
+  }
+  for (const r of external) {
+    const bucket = buckets.get(monthKey(r.issueDate));
+    if (!bucket) continue;
+    bucket.netCents += r.netCents;
     bucket.count += 1;
   }
   return [...buckets.values()];
@@ -154,7 +172,8 @@ export async function monthlyRevenueByCurrency(orgId: string, opts: MonthlyReven
     select: { issueDate: true, currency: true, netTotalCents: true, grossTotalCents: true, payableCents: true, roundingCents: true, type: true },
   });
 
-  const currencies = new Set<string>(rows.map((r) => r.currency));
+  const external = await externalRevenue(orgId, { gte: start, lt: end }, opts);
+  const currencies = new Set<string>([...rows.map((r) => r.currency), ...(external.length > 0 ? ["EUR"] : [])]);
   if (currencies.size === 0) currencies.add(opts.currency ?? "EUR");
   const monthKeys = Array.from({ length: months }, (_, i) => berlinMonthKey(berlinMonthStart(now, -(months - 1) + i)));
   const buckets = new Map<string, CurrencyRevenuePoint>();
@@ -165,6 +184,12 @@ export async function monthlyRevenueByCurrency(orgId: string, opts: MonthlyReven
     const bucket = buckets.get(`${monthKey(r.issueDate)}|${r.currency}`);
     if (!bucket) continue;
     bucket.netCents += signedRevenueShareCents(r);
+    bucket.count += 1;
+  }
+  for (const r of external) {
+    const bucket = buckets.get(`${monthKey(r.issueDate)}|EUR`);
+    if (!bucket) continue;
+    bucket.netCents += r.netCents;
     bucket.count += 1;
   }
   return [...buckets.values()].sort((a, b) => (a.month === b.month ? a.currency.localeCompare(b.currency) : a.month.localeCompare(b.month)));

@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { RowPaymentDialog } from "@/components/list/RowPaymentDialog";
@@ -22,6 +23,7 @@ export function ReversePaymentDialog({
   restCents: number;
   currency: string;
 }) {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState(() => (restCents / 100).toFixed(2).replace(".", ","));
@@ -74,6 +76,7 @@ export function ReversePaymentDialog({
     router.refresh();
   }
 
+  if (!mayEdit) return null;
   return (
     <>
       <button type="button" onClick={openDialog} className="text-xs text-pen hover:underline">

@@ -81,6 +81,10 @@ function countTimeout(key: string): number {
   return n;
 }
 
+/** Nach erfolgreicher Annahme: Zaehler der Datei loeschen. */
+export function forgetTimeouts(key: string): void {
+  timeoutMap().delete(key);
+}
 
 /** Name fuer den Dublettenvergleich: Kleinbuchstaben, ohne Rechtsform, Satzzeichen und Leerraum. */
 export function normalizeName(name: string | null): string | null {
@@ -120,7 +124,7 @@ async function storeFile(relPath: string, bytes: Buffer): Promise<void> {
   await writeArchiveFile(relPath, bytes);
 }
 
-interface Classified {
+export interface ClassifiedReceipt {
   kind: IncomingKind;
   mime: string;
   ext: "xml" | "pdf" | "png" | "jpg";
@@ -143,7 +147,8 @@ function isTooManyElements(e: unknown): boolean {
   return e instanceof IncomingFormatError && e.code === "TOO_MANY_ELEMENTS";
 }
 
-async function classify(bytes: Uint8Array, timeoutKey: string): Promise<Classified> {
+/** Format und (bei E-Rechnungen) Kopfdaten einer Belegdatei; auch fuer Einnahmen (src/domain/income/receive.ts). */
+export async function classifyReceipt(bytes: Uint8Array, timeoutKey: string): Promise<ClassifiedReceipt> {
   const container = detectContainer(bytes);
   if (container.type === "XML") {
     try {
@@ -211,7 +216,7 @@ export async function previewIncomingFile(bytes: Uint8Array): Promise<IncomingFi
   if (bytes.byteLength === 0) throw new IncomingFormatError("Die Datei ist leer.", "EMPTY");
   if (bytes.byteLength > MAX_INCOMING_BYTES) throw new IncomingFormatError("Die Datei ist zu gross (maximal 15 MB).", "TOO_LARGE");
   const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const cls = await classify(bytes, `preview:${sha256Hex(buf)}`);
+  const cls = await classifyReceipt(bytes, `preview:${sha256Hex(buf)}`);
   const p = cls.parsed;
   const tooMany = cls.tooMany !== undefined;
   return {
@@ -242,7 +247,7 @@ export async function receiveIncomingInvoice(orgId: string, bytes: Uint8Array, o
   });
   if (existing) throw new IncomingDuplicateError(existing.id);
 
-  const cls = await classify(bytes, `${orgId}:${sha256}`);
+  const cls = await classifyReceipt(bytes, `${orgId}:${sha256}`);
 
   const receivedAt = opts.now ?? new Date();
   const dir = `incoming/${orgId}/${berlinYear(receivedAt)}`;
@@ -382,7 +387,7 @@ export async function receiveIncomingInvoice(orgId: string, bytes: Uint8Array, o
     if (winner) throw new IncomingDuplicateError(winner.id);
     throw e;
   }
-  timeoutMap().delete(`${orgId}:${sha256}`);
+  forgetTimeouts(`${orgId}:${sha256}`);
 
   try {
     await logActivity(dbInternal, {

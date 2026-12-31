@@ -21,10 +21,10 @@ import { learnedBankSuggestions } from "@/domain/accounting/bank/learn";
 import { ruleSuggestions } from "@/domain/accounting/bank/rule-run";
 import { createBankRule } from "@/domain/accounting/bank/rules";
 import { loadCategoryContext } from "@/domain/accounting/bank/targets/category";
-import { acceptBankProposal } from "@/domain/accounting/bank/proposal";
+import { acceptBankProposal, undoAcceptedProposal, type AcceptedProposal } from "@/domain/accounting/bank/proposal";
 import { listCashBooks } from "@/domain/accounting/cash/read";
 import { IncomingDuplicateError } from "@/domain/incoming/errors";
-import { acceptProposalsSchema, bankAssignSchema, ownReceiptSchema } from "@/schemas/bank-accounting";
+import { acceptProposalsSchema, bankAssignSchema, ownReceiptSchema, undoAcceptedSchema } from "@/schemas/bank-accounting";
 import { accountingErrorText } from "@/components/accounting/accounting-ui";
 import type { BankActionResult, BankAssignmentView, DebitSuggestionView, LearnedBankSuggestionView, RuleSuggestionView } from "./bank-view";
 import { firstError } from "@/lib/forms/issue-text";
@@ -368,6 +368,8 @@ export interface AcceptRowDto {
   transactionId: string;
   ok: boolean;
   error: string | null;
+  /** Nur bei Erfolg: Angaben fuer „Rückgängig“. */
+  undo?: AcceptedProposal;
 }
 
 /**
@@ -380,10 +382,26 @@ export async function acceptProposalsCore(orgId: string, actor: string, input: u
   const rows: AcceptRowDto[] = [];
   for (const { transactionId, fingerprint } of parsed.data.items) {
     try {
-      await acceptBankProposal(orgId, transactionId, fingerprint, actor, { createdBy: "user", onlySure: parsed.data.onlySure, ...(opts.now ? { now: opts.now } : {}) });
-      rows.push({ transactionId, ok: true, error: null });
+      const undo = await acceptBankProposal(orgId, transactionId, fingerprint, actor, { createdBy: "user", onlySure: parsed.data.onlySure, ...(opts.now ? { now: opts.now } : {}) });
+      rows.push({ transactionId, ok: true, error: null, undo });
     } catch (e) {
       rows.push({ transactionId, ok: false, error: failure(e, "Vorschlag").error });
+    }
+  }
+  return { ok: true, data: rows };
+}
+
+/** Eben Angenommenes zuruecknehmen: je Zahlung einzeln, eine gescheiterte haelt die anderen nicht auf. */
+export async function undoAcceptedCore(orgId: string, actor: string, input: unknown, opts: { now?: Date } = {}): Promise<UiResult<AcceptRowDto[]>> {
+  const parsed = undoAcceptedSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error.issues) };
+  const rows: AcceptRowDto[] = [];
+  for (const { transactionId, ...accepted } of parsed.data.items) {
+    try {
+      await undoAcceptedProposal(orgId, transactionId, accepted, actor, { createdBy: "user", ...(opts.now ? { now: opts.now } : {}) });
+      rows.push({ transactionId, ok: true, error: null });
+    } catch (e) {
+      rows.push({ transactionId, ok: false, error: failure(e, "zurücknehmen").error });
     }
   }
   return { ok: true, data: rows };

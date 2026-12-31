@@ -129,7 +129,7 @@ export function ManualEntryForm({ categories, accounts, today, initialKey, enabl
   const off = busy || !enabled;
 
   return (
-    <form onSubmit={submit} className="max-w-3xl space-y-4 rounded-[var(--radius-card)] bg-sheet p-4 shadow-[var(--shadow-card)] sm:p-5" aria-label="Handbuchung">
+    <form onSubmit={submit} className="max-w-3xl space-y-4 rounded-[var(--radius-card)] bg-sheet p-4 border border-rule sm:p-5" aria-label="Handbuchung">
       <p className="text-sm text-ink-soft">{ACCOUNTING_DISCLAIMER}</p>
       <input type="hidden" name="idempotencyKey" value={key} />
       {!enabled && <p className="rounded-md bg-well px-3 py-2 text-sm">Die Buchhaltung ist nicht eingeschaltet.</p>}

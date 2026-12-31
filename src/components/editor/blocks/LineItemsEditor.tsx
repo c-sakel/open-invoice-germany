@@ -1,56 +1,27 @@
 "use client";
 
 /**
- * Positionstabelle (Phase 11c, Task 5): Tabellenkopf Pos. | Beschreibung | Menge |
- * Einheit | Preis | USt. | Rabatt | Betrag | ⋯, eine `LineRow` je `draft.lines`-
- * Eintrag, darunter die Add-Links. Echte `<table>` statt Grid-`<div>`s (Brief verlangt
- * eine Kopfzeile mit festen Spalten). Ab 56rem Containerbreite `table-fixed` (die
- * Beschreibung nimmt den Rest), darunter Kartenlayout je Zeile (siehe `LineRow`)
- * — kein waagerechtes Scrollen mehr, Dropdowns werden per Portal gerendert.
+ * Positionen: eine `LineRow` je Eintrag, darunter die Knoepfe zum Hinzufuegen. Ab 56rem Containerbreite eine Tabelle
+ * (`table-fixed`), darunter eine Karte je Zeile ohne waagerechtes Rollen; massgeblich ist die Breite des Formulars, nicht
+ * des Fensters, weil Seitenleiste und Vorschau sie verengen.
  *
- * `grossDisplay` ist Teil von `DraftState` (nicht lokaler Komponentenzustand) —
- * ueberlebt so z. B. ein `replace` durch `TakeOverPrompt` und bleibt beim Umschalten
- * zwischen Bloecken erhalten. Reine Anzeige (siehe `LineRow`): `price` bleibt immer
- * netto, nur die berechnete Betrag-Spalte und ein Hinweistext neben dem Preisfeld
- * zeigen den Brutto-Wert.
+ * `grossDisplay` ist Teil von `DraftState` und reine Anzeige: `price` bleibt immer netto. Lieferscheine kennen keinen
+ * `lineType`, deshalb fehlen dort Ueberschrift, Textblock und Zwischensumme.
  *
- * DELIVERY_NOTE kennt serverseitig keinen `lineType` (`toDeliveryNotePayload`,
- * `draft.ts`, filtert ausschliesslich ITEM-Zeilen) — die Add-Links "+ Überschrift"/
- * "+ Textblock"/"+ Zwischensumme" erscheinen deshalb NUR bei INVOICE/DOCUMENT
- * (Lastenheft 59: keine Buttons ohne Backend-Wirkung). Aus demselben Grund fehlt die
- * Rabatt-Spalte bei DELIVERY_NOTE komplett (Task-5-Fix 2, `deliveryNoteLineInputSchema`
- * kennt keinen Rabatt) — siehe `LineRow`s Modulkommentar (`showDiscount`).
+ * Sortieren: `useReorder` (Zeiger und Tastatur am Griff, Linie als Ziel, Ansage per `aria-live`), Alt+Pfeil auf einer Zeile
+ * und die Menueeintraege. Eine Ueberschrift nimmt ihre Unterzeilen mit (`moveBlock`).
  *
- * `totals` kommt als Prop von `DocumentEditor` (`useMemo`, Task-5-Fix Minor) statt
- * hier ein zweites Mal ueber `computeDraftTotals(draft)` berechnet zu werden — beide
- * Aufrufer haetten sonst bei jedem Tastendruck dieselbe (nicht ganz billige) Berechnung
- * doppelt ausgefuehrt.
- *
- * Sortieren: `useReorder` (use-pointer-reorder.ts) — Zeiger (Maus/Touch) und Tastatur am Griff,
- * Ablage-Indikator (2-px-Linie), `aria-live`-Ansage; Ergebnis ist `moveBlock` (Ueberschrift
- * nimmt ihre Unterzeilen mit). Zusaetzlich Alt+↑/↓ auf einer Zeile (`onRowKeyDown`,
- * bubbelt von jedem fokussierten Feld der Zeile zum `<tr>` hoch) und die Menueeintraege.
- *
- * "Enter" im Beschreibungs-/Bezeichnungsfeld der LETZTEN Zeile legt eine neue
- * ITEM-Zeile an und fokussiert deren Beschreibungsfeld: `descRefs` haelt eine
- * Ref-Map je `line.key`, `pendingFocusRef` markiert "eine Enter-Zeile wurde gerade
- * angefordert" und ein Effekt auf `draft.lines.length` fokussiert die dann neue letzte
- * Zeile, sobald sie tatsaechlich existiert (der neue `key` wird erst im Reducer per
- * `crypto.randomUUID()` erzeugt, ist also vor dem Dispatch nicht bekannt).
- *
- * Task 3 (Phase 13b): "+ Produkt auswählen" (nur sichtbar, wenn `products.length > 0`)
- * nutzt denselben "neue-Zeile-kam-an"-Effekt ueber ein zweites Flag
- * (`pendingProductFocusRef`/`productFocusKey`) — statt des Beschreibungsfelds wird hier
- * der `ProductPicker` der neuen Zeile fokussiert (`LineRow`s `autoFocusProduct`-Prop,
- * kein zweites Suchfeld). Das Kontrollkaestchen "Brutto anzeigen" ist einem
- * Segmentumschalter ("Preise: netto/brutto", `aria-pressed`) gewichen — dieselbe
- * `grossDisplay`-Aktion, nur andere Bedienung (Ruling Task 3).
+ * Enter in Beschreibung, Menge oder Preis der LETZTEN Zeile legt eine neue Position an und setzt den Fokus dorthin. Der
+ * Schluessel der neuen Zeile entsteht erst im Reducer, deshalb wartet `pendingFocusRef` auf ihr Erscheinen; "Produkt
+ * auswählen" nutzt denselben Weg fuer die Artikelsuche der neuen Zeile (`pendingProductFocusRef`).
  */
 import { useEffect, useRef, useState } from "react";
 import type { DraftState, DraftAction } from "@/lib/editor/draft";
-import type { EditorMode } from "@/lib/editor/constants";
+import { LINE_TYPE_LABEL, type EditorMode } from "@/lib/editor/constants";
 import type { DraftTotals } from "@/lib/editor/totals";
 import type { ProductOption } from "../ProductPicker";
+import { Button } from "@/components/ui/Button";
+import { ProblemList, useProblemsOf } from "./EditorSection";
 import { LineRow } from "./LineRow";
 import { useReorder } from "./use-pointer-reorder";
 
@@ -79,7 +50,7 @@ export function LineItemsEditor({
   // Kleinunternehmer: ein Preis, keine Steuer (weder Satz noch netto/brutto).
   const hideTax = draft.taxScheme === "KLEINUNTERNEHMER";
   const allowOtherTypes = mode !== "DELIVERY_NOTE";
-  const showDiscount = mode !== "DELIVERY_NOTE";
+  const problems = useProblemsOf("lines");
 
   let itemCounter = 0;
   const itemPositions = draft.lines.map((l) => (l.lineType === "ITEM" ? ++itemCounter : null));
@@ -88,13 +59,6 @@ export function LineItemsEditor({
   const descRefs = useRef(new Map<string, HTMLInputElement | HTMLTextAreaElement>());
   const pendingFocusRef = useRef(false);
   const prevLen = useRef(draft.lines.length);
-  // Task 3 — "+ Produkt auswählen": derselbe "eine neue Zeile kam gerade hinzu"-Effekt
-  // wie oben (`pendingFocusRef`/`prevLen`), nur mit einem eigenen Flag, weil hier NICHT
-  // das Beschreibungsfeld, sondern der `ProductPicker` der neuen Zeile fokussiert werden
-  // soll. `productFocusKey` haelt den `key` der zuletzt so angelegten Zeile — `LineRow`
-  // bekommt darueber eine einmalige `autoFocusProduct`-Prop (Fokus passiert nur beim
-  // Mount der Zeile, ein spaeteres Beibehalten des States loest daher keinen erneuten
-  // Fokus aus).
   const pendingProductFocusRef = useRef(false);
   const [productFocusKey, setProductFocusKey] = useState<string | null>(null);
 
@@ -132,11 +96,8 @@ export function LineItemsEditor({
     <div className="space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-semibold text-ink">Positionen</h2>
-        {/* Task 3 (Ruling): Kontrollkaestchen "Brutto anzeigen" ersetzt durch einen
-            Segmentumschalter — gleiche Aktion (`grossDisplay`, reine Anzeige, Preisfeld
-            bleibt immer netto), nur andere Bedienung. */}
         {!hideTax && (
-          <div className="flex items-center gap-2 text-xs text-ink-muted" title="Reine Anzeige — die Eingabe bleibt immer netto.">
+          <div className="flex items-center gap-2 text-xs text-ink-muted" title="Nur die Anzeige, eingegeben wird immer netto.">
             <span>Preise:</span>
             <div className="inline-flex overflow-hidden rounded-md border border-rule-strong">
               <button
@@ -160,22 +121,19 @@ export function LineItemsEditor({
         )}
       </div>
 
-      {/* Container-Query statt Viewport-Breite: die Seitenleiste verengt den Editor, das
-          Umschalten Karte/Tabelle haengt an der tatsaechlich verfuegbaren Breite. */}
+      <ProblemList texts={problems} />
+
       <div className="@container">
         <table className="block w-full border-collapse text-sm @4xl:table @4xl:table-fixed">
           <thead className="hidden @4xl:table-header-group">
             <tr className="border-b border-rule text-left text-xs font-medium text-ink-muted">
-              <th scope="col" className="w-12 py-1.5 pr-2">Pos.</th>
+              <th scope="col" className="w-14 py-1.5 pr-2">Pos.</th>
               <th scope="col" className="py-1.5 pr-2">Beschreibung</th>
               <th scope="col" className="w-20 py-1.5 pr-2">Menge</th>
               <th scope="col" className="w-24 py-1.5 pr-2">Einheit</th>
               <th scope="col" className="w-28 py-1.5 pr-2">{hideTax ? "Preis" : draft.grossDisplay ? "Preis (brutto)" : "Preis (netto)"}</th>
               {!hideTax && <th scope="col" className="w-[4.5rem] py-1.5 pr-2">USt.</th>}
-              {showDiscount && (
-                <th scope="col" className="w-28 py-1.5 pr-2">Rabatt</th>
-              )}
-              <th scope="col" className="w-24 py-1.5 pr-2 text-right">Betrag</th>
+              <th scope="col" className="w-28 py-1.5 pr-2 text-right">Betrag</th>
               <th scope="col" className="w-8 py-1.5" />
             </tr>
           </thead>
@@ -226,28 +184,21 @@ export function LineItemsEditor({
         {reorder.announcement}
       </div>
 
-      <div className="flex flex-wrap gap-3 text-sm font-medium text-pen">
-        <button type="button" onClick={() => dispatch({ type: "addLine", lineType: "ITEM" })} className="hover:underline">
-          + Position
-        </button>
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-2">
+        <Button variant="secondary" className="mr-1" onClick={addLineAfterLast}>
+          + Position hinzufügen
+        </Button>
         {products.length > 0 && (
-          <button type="button" onClick={addLineWithProductFocus} className="hover:underline">
+          <Button variant="quiet" size="sm" onClick={addLineWithProductFocus}>
             + Produkt auswählen
-          </button>
+          </Button>
         )}
-        {allowOtherTypes && (
-          <>
-            <button type="button" onClick={() => dispatch({ type: "addLine", lineType: "HEADING" })} className="hover:underline">
-              + Überschrift
-            </button>
-            <button type="button" onClick={() => dispatch({ type: "addLine", lineType: "TEXT" })} className="hover:underline">
-              + Textblock
-            </button>
-            <button type="button" onClick={() => dispatch({ type: "addLine", lineType: "SUBTOTAL" })} className="hover:underline">
-              + Zwischensumme
-            </button>
-          </>
-        )}
+        {allowOtherTypes &&
+          (["HEADING", "TEXT", "SUBTOTAL"] as const).map((lineType) => (
+            <Button key={lineType} variant="quiet" size="sm" onClick={() => dispatch({ type: "addLine", lineType })}>
+              + {LINE_TYPE_LABEL[lineType]}
+            </Button>
+          ))}
       </div>
     </div>
   );

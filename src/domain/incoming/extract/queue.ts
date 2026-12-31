@@ -75,21 +75,25 @@ export function isBeingRead(receivedAt: Date | null, results: number, now = new 
   return process.env.INCOMING_EXTRACTION_AFTER_RECEIVE !== "0" && results === 0 && receivedAt !== null && now.getTime() - receivedAt.getTime() < READING_WINDOW_MS;
 }
 
+/** Haengt einen Auftrag an die gemeinsame Kette (ein Beleg nach dem anderen); endet mit ihm und wirft seinen Fehler. */
+export function enqueueExtraction(task: () => Promise<void>): Promise<void> {
+  const st = state();
+  st.pending++;
+  const run = st.tail.then(task).finally(() => {
+    st.pending--;
+  });
+  st.tail = run.catch(() => undefined);
+  return run;
+}
+
 /** Reiht das Auslesen eines angenommenen Belegs ein. Fehler werden nur mit Art und Code protokolliert (nie mit Inhalt). */
 export function queueIncomingExtraction(incomingInvoiceId: string): void {
   // Tests (und Betreiber, die nur den Nachlauf wollen) schalten das Auslesen nach der Annahme ab.
   if (process.env.INCOMING_EXTRACTION_AFTER_RECEIVE === "0") return;
-  const st = state();
-  if (st.pending >= MAX_QUEUED) return;
-  st.pending++;
-  st.tail = st.tail
-    .then(() => processOne(incomingInvoiceId))
-    .catch((e: unknown) => {
-      console.error("Eingangsrechnung: Auslesen fehlgeschlagen", incomingInvoiceId, describeError(e));
-    })
-    .finally(() => {
-      st.pending--;
-    });
+  if (state().pending >= MAX_QUEUED) return;
+  void enqueueExtraction(() => processOne(incomingInvoiceId)).catch((e: unknown) => {
+    console.error("Eingangsrechnung: Auslesen fehlgeschlagen", incomingInvoiceId, describeError(e));
+  });
 }
 
 /** Wartet, bis alle bisher eingereihten Auslesungen fertig sind (Tests, geordnetes Beenden). */

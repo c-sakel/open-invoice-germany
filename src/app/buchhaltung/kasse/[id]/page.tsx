@@ -38,7 +38,7 @@ export default async function CashBookPage({ params, searchParams }: { params: P
   if (settings.setupCompletedAt === null) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold tracking-tight">Kassenbuch</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Kassenbuch</h1>
         <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">
           Die Buchhaltung ist noch nicht eingerichtet.{" "}
           <Link href="/buchhaltung/kasse" className="font-medium text-pen hover:underline">
@@ -99,7 +99,7 @@ export default async function CashBookPage({ params, searchParams }: { params: P
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight">
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">
           {`Kassenbuch ${view.cashBook.name}`}
           {view.cashBook.archived && <span className="ml-2 rounded bg-well px-1.5 py-0.5 text-xs font-medium">archiviert</span>}
         </h1>

@@ -7,7 +7,7 @@ import type { IncomingRowView } from "@/components/incoming/IncomingList";
 
 const calls = vi.hoisted(() => ({ book: [] as unknown[], category: [] as unknown[], paid: [] as unknown[] }));
 const reply = vi.hoisted(() => ({ paid: null as unknown }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/app/eingang/bulk-actions", () => ({
   bookSureAction: async (ids: string[]) => (calls.book.push(ids), { ok: true, data: ids.map((id) => ({ id, label: `Beleg ${id}`, ok: id === "a", text: id === "a" ? "Gebucht (Nr. 1/2449)." : "Der Betrag ist ungewöhnlich hoch." })) }),
   setCategoryAction: async (ids: string[], key: string) => (calls.category.push([ids, key]), { ok: true, data: ids.map((id) => ({ id, label: id, ok: true, text: "gesetzt" })) }),
@@ -52,11 +52,14 @@ async function show(rows: IncomingRowView[], bulk: BulkOptions = BULK) {
   });
 }
 
+/** Tabelle und Kartenliste stehen beide im Dokument (CSS blendet eine aus); geprueft wird an den Karten. */
+const cards = () => within(screen.getByRole("list", { name: "Belege" }));
+
 describe("Belegliste", () => {
   it("zeigt Erkanntes als Vorschlag statt „Betrag fehlt“ und führt zu „Prüfen und buchen“", async () => {
     await show([row("a", { extras: suggested }), row("b")]);
-    const [a, b] = screen.getAllByRole("listitem");
-    expect(a!.textContent).toMatch(/Bürohaus Muster.*Vorschlag.*Nummer: V-1.*Bürobedarf.*Vorschlag.*47,60/);
+    const [a, b] = cards().getAllByRole("listitem");
+    expect(a!.textContent).toMatch(/Bürohaus Muster.*Vorschlag.*Nummer: V-1.*47,60.*Bürobedarf.*Vorschlag/);
     expect(a!.textContent).not.toContain("Betrag fehlt");
     expect(within(a!).getByRole("link", { name: "Prüfen und buchen: Bürohaus Muster" })).toBeTruthy();
     expect(b!.textContent).toMatch(/Lieferant unbekannt.*Betrag fehlt/);
@@ -65,7 +68,7 @@ describe("Belegliste", () => {
   it("Sichere buchen nennt je Beleg das Ergebnis, Übersprungenes zuerst mit Grund und Link", async () => {
     await show([row("a", { extras: suggested }), row("b", { extras: suggested })]);
     expect(screen.queryByRole("button", { name: "Sichere buchen" })).toBeNull();
-    for (const box of screen.getAllByRole("checkbox", { name: /auswählen/ })) fireEvent.click(box);
+    for (const box of cards().getAllByRole("checkbox", { name: /auswählen/ })) fireEvent.click(box);
     fireEvent.click(screen.getByRole("button", { name: "Sichere buchen" }));
     const result = await screen.findByRole("region", { name: "Ergebnis" });
     expect(calls.book).toEqual([["a", "b"]]);
@@ -76,7 +79,7 @@ describe("Belegliste", () => {
 
   it("erledigte und abgelehnte Belege sind nicht wählbar; ohne Buchhaltung bleibt nur „Als bezahlt markieren“", async () => {
     await show([row("fertig", { booked: true, extras: { suggested: null, category: "Bürobedarf", openCents: null } }), row("weg", { status: "REJECTED" }), row("c", { accounting: "OFF", grossCents: 100 })], { ...BULK, categories: [], moneyAccounts: [] });
-    const boxes = screen.getAllByRole("checkbox", { name: /auswählen/ });
+    const boxes = cards().getAllByRole("checkbox", { name: /auswählen/ });
     expect(boxes).toHaveLength(1);
     fireEvent.click(boxes[0]!);
     expect(screen.queryByRole("button", { name: "Sichere buchen" })).toBeNull();
@@ -86,8 +89,8 @@ describe("Belegliste", () => {
 
   it("Bezahlt an der Zeile: Datum und Konto vorbelegt, Bankkonto gesperrt; nach „keine Antwort“ dieselbe Id", async () => {
     await show([row("a", { booked: true, supplierName: "Bürohaus Muster", grossCents: 11_900, extras: { suggested: null, category: "Bürobedarf", openCents: 5_000 } })]);
-    expect(screen.getByRole("listitem").textContent).toContain("offen 50,00");
-    fireEvent.click(screen.getByRole("button", { name: "Als bezahlt markieren: Bürohaus Muster" }));
+    expect(cards().getByRole("listitem").textContent).toContain("offen 50,00");
+    fireEvent.click(cards().getByRole("button", { name: "Als bezahlt markieren: Bürohaus Muster" }));
     const konto = screen.getByLabelText("Konto") as HTMLSelectElement;
     expect([(screen.getByLabelText("Bezahlt am") as HTMLInputElement).value, konto.value]).toEqual(["2449-03-05", "1210"]);
     expect(konto.querySelector<HTMLOptionElement>('option[value="1200"]')!.disabled).toBe(true);
@@ -104,8 +107,8 @@ describe("Belegliste", () => {
   it("ohne frühere Zahlung und mit mehreren Konten ist keines vorbelegt; bezahlt steht am Ende der Zeile", async () => {
     const extras = { suggested: null, category: "Bürobedarf", openCents: 5_000 };
     await show([row("a", { booked: true, supplierName: "Muster", extras }), row("b", { booked: true, extras: { ...extras, openCents: null } })], { ...BULK, lastAccount: null, moneyAccounts: [...BULK.moneyAccounts, { number: 1890, name: "Privat", systemKey: "PRIVATE_DEPOSIT", blockedVia: null }] });
-    fireEvent.click(screen.getByRole("button", { name: "Als bezahlt markieren: Muster" }));
+    fireEvent.click(cards().getByRole("button", { name: "Als bezahlt markieren: Muster" }));
     expect((screen.getByLabelText("Konto") as HTMLSelectElement).value).toBe("");
-    expect(screen.getAllByRole("listitem")[1]!.textContent).toContain("Gebucht und bezahlt");
+    expect(cards().getAllByRole("listitem")[1]!.textContent).toContain("Gebucht und bezahlt");
   });
 });

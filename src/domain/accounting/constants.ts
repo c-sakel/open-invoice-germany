@@ -67,6 +67,8 @@ export const ACCOUNTING_ENABLE_ENV = "ACCOUNTING_ENABLE";
 
 /** Je Lauf und Herkunft neu geprueft gesperrte Aufgaben (Budget gegen Dauerlauf). */
 export const BLOCKED_BUDGET = { INVOICE: 50, PAYMENT: 50 } as const;
+/** Dasselbe fuer Einnahmen ohne eigene Rechnung (eigenes Budget, damit sie Rechnungen und Zahlungen nicht verdraengen). */
+export const INCOME_BLOCKED_BUDGET = { INCOME: 50, INCOME_PAYMENT: 50 } as const;
 
 /** Wartezeiten in Minuten bis zur erneuten Pruefung einer gesperrten Aufgabe (je Versuch). */
 export const RETRY_BACKOFF_MINUTES = [15, 60, 240, 1440] as const;

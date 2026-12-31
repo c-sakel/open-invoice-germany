@@ -18,17 +18,17 @@ import { dbInternal } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { canonicalize } from "@/domain/changelog";
 import { BankProposalChangedError } from "@/domain/bank/errors";
-import { confirmBankMatch } from "@/domain/bank/confirm";
+import { confirmBankMatch, undoBankMatch } from "@/domain/bank/confirm";
 import type { SuggestionReason } from "@/domain/bank/match";
 import type { IncomingReason } from "@/domain/bank/match-incoming";
-import { loadMatchContext, suggestionsForPage } from "@/domain/bank/suggest";
+import { incomeSuggestionsForPage, loadIncomeMatchContext, loadMatchContext, snapshotName, suggestionsForPage } from "@/domain/bank/suggest";
 import type { BankConfirmInput } from "@/schemas/bank";
 import type { AllocationSaveInput } from "@/schemas/accounting-incoming";
 import type { BankAssignmentLineInput } from "@/schemas/bank-accounting";
 import { allocationSha256 } from "../incoming/allocation";
 import { getIncomingAccounting, isAccountingEnabled } from "../incoming/read";
 import { FALLBACK_CATEGORY_KEY } from "../incoming/suggest-rules";
-import { assignBankTransaction } from "./assign";
+import { assignBankTransaction, undoBankAssignment } from "./assign";
 import { learnedBankSuggestions } from "./learn";
 import { contestedClaims, isStrongReceipt, rankProposal, type ProposalLevel, type RankedProposal } from "./proposal-rank";
 import { assignReceipt, type ReceiptAssignOptions } from "./receipt-payment";
@@ -53,7 +53,9 @@ interface ProposalBase {
 
 export type BankProposal = ProposalBase &
   (
-    | { kind: "INVOICE"; invoices: Array<{ number: string; amountCents: number; applySkonto: boolean }>; reasons: SuggestionReason[] }
+    | { kind: "INVOICE"; invoices: Array<{ number: string; amountCents: number; applySkonto: boolean; customerName: string | null }>; reasons: SuggestionReason[] }
+    /** Einnahmen ohne eigene Rechnung; `number` null = ohne Rechnungsnummer. */
+    | { kind: "INCOME"; incomes: Array<{ incomeId: string; number: string | null; amountCents: number }>; reasons: SuggestionReason[] }
     | {
         kind: "RECEIPT";
         incomingInvoiceId: string;
@@ -74,6 +76,7 @@ export type BankProposal = ProposalBase &
 
 type Plan =
   | { type: "INVOICE"; input: BankConfirmInput }
+  | { type: "INCOME"; lines: BankAssignmentLineInput[] }
   | { type: "CATEGORY"; line: BankAssignmentLineInput; taxCode: string | null }
   | {
       type: "RECEIPT";
@@ -102,6 +105,8 @@ interface RankContext {
   /** null: Buchhaltung aus. */
   categories: CategoryContext | null;
   closed: Set<string>;
+  /** Kunde je vorgeschlagener Rechnung (nur Anzeige, nicht Teil des Fingerabdrucks). */
+  customers: Map<string, string>;
 }
 
 /** Weitere offene Umsaetze, die einen sicheren Beleg ebenso beanspruchen koennten (gleicher Betrag bzw. teilweise zugeordnet). */
@@ -118,13 +123,14 @@ async function rivalReceipts(orgId: string, txs: readonly TxRow[], receipts: Rea
 }
 
 async function rank(orgId: string, txIds: readonly string[]): Promise<RankContext> {
-  const out: RankContext = { ranks: new Map(), categories: null, closed: new Set() };
+  const out: RankContext = { ranks: new Map(), categories: null, closed: new Set(), customers: new Map() };
   const ids = [...new Set(txIds)].slice(0, MAX_OPEN_CHECKED);
   if (ids.length === 0) return out;
   const txs = await dbInternal.bankTransaction.findMany({ where: { orgId, id: { in: ids }, status: { in: OPEN_STATUSES } }, select: TX_SELECT });
   if (txs.length === 0) return out;
   const enabled = await isAccountingEnabled(dbInternal, orgId);
-  const invoices = await suggestionsForPage(orgId, txs.filter((t) => t.direction === "CRDT").map((t) => t.id));
+  const credits = txs.filter((t) => t.direction === "CRDT").map((t) => t.id);
+  const [invoices, incomes] = await Promise.all([suggestionsForPage(orgId, credits), incomeSuggestionsForPage(orgId, credits)]);
 
   let receipts = new Map<string, DebitSuggestion[]>();
   let rules: Awaited<ReturnType<typeof ruleSuggestions>> = new Map();
@@ -141,13 +147,14 @@ async function rank(orgId: string, txIds: readonly string[]): Promise<RankContex
     learned = await learnedBankSuggestions(orgId, euroIds.filter((id) => !rules.has(id)), categories);
     contested = contestedClaims(new Map([...receipts, ...(await rivalReceipts(orgId, euro, receipts))]));
     if (euro.some((t) => t.direction === "CRDT" && (rules.has(t.id) || learned.has(t.id)))) {
-      openAmounts = new Set((await loadMatchContext(orgId)).invoices.filter((i) => i.currency === "EUR").map((i) => i.openCents));
+      openAmounts = new Set([...(await loadMatchContext(orgId)).invoices, ...(await loadIncomeMatchContext(orgId)).invoices].filter((i) => i.currency === "EUR").map((i) => i.openCents));
     }
   }
   for (const tx of txs) {
     const ranked = rankProposal({
       transactionId: tx.id,
       invoices: invoices.get(tx.id) ?? [],
+      incomes: incomes.get(tx.id) ?? [],
       receipts: receipts.get(tx.id) ?? [],
       rule: rules.get(tx.id) ?? null,
       learned: learned.get(tx.id) ?? null,
@@ -155,6 +162,11 @@ async function rank(orgId: string, txIds: readonly string[]): Promise<RankContex
       invoiceWithSameAmount: tx.direction === "CRDT" && openAmounts.has(restOf(tx)),
     });
     if (ranked !== null) out.ranks.set(tx.id, { tx, ranked });
+  }
+  const invoiceIds = [...out.ranks.values()].flatMap(({ ranked }) => (ranked.kind === "INVOICE" ? ranked.suggestion.allocations.map((a) => a.invoiceId) : []));
+  if (invoiceIds.length > 0) {
+    const rows = await dbInternal.invoice.findMany({ where: { orgId, id: { in: [...new Set(invoiceIds)] } }, select: { id: true, buyerSnapshotJson: true, customer: { select: { name: true } } } });
+    for (const r of rows) out.customers.set(r.id, snapshotName(r.buyerSnapshotJson, r.customer.name));
   }
   return out;
 }
@@ -218,8 +230,14 @@ async function describe(orgId: string, { tx, ranked }: Ranked, ctx: RankContext)
       type: "INVOICE",
       input: { allocations: allocations.map((a) => ({ invoiceId: a.invoiceId, amountCents: a.amountCents, applySkonto: a.applySkonto })), expectedAllocatedCents: tx.allocatedCents },
     };
-    const invoices = allocations.map((a) => ({ number: a.number, amountCents: a.amountCents, applySkonto: a.applySkonto }));
+    const invoices = allocations.map((a) => ({ number: a.number, amountCents: a.amountCents, applySkonto: a.applySkonto, customerName: ctx.customers.get(a.invoiceId) ?? null }));
     return { plan, view: { kind: "INVOICE", level: ranked.level, acceptable: true, fingerprint: fingerprintOf(tx, plan), notes: [], invoices, reasons } };
+  }
+  if (ranked.kind === "INCOME") {
+    const { allocations, reasons } = ranked.suggestion;
+    const plan: Plan = { type: "INCOME", lines: allocations.map((a) => ({ target: "INCOME_PAYMENT", incomeId: a.invoiceId, amountCents: a.amountCents, skontoCents: 0 })) };
+    const incomes = allocations.map((a) => ({ incomeId: a.invoiceId, number: a.number === "" ? null : a.number, amountCents: a.amountCents }));
+    return { plan, view: { kind: "INCOME", level: ranked.level, acceptable: true, fingerprint: fingerprintOf(tx, plan), notes: [], incomes, reasons } };
   }
   const monthClosed = ctx.closed.has(monthKeyOf(tx.bookingDate));
   const level = monthClosed ? "CHECK" : ranked.level;
@@ -296,7 +314,13 @@ export interface AcceptProposalOptions extends ReceiptAssignOptions {
   onlySure?: boolean;
 }
 
-export async function acceptBankProposal(orgId: string, transactionId: string, fingerprint: string, actor: string, options: AcceptProposalOptions): Promise<void> {
+/** Was gebucht wurde, um es mit `undoAcceptedProposal` wieder zurueckzunehmen. */
+export interface AcceptedProposal {
+  matchIds: string[];
+  assignmentIds: string[];
+}
+
+export async function acceptBankProposal(orgId: string, transactionId: string, fingerprint: string, actor: string, options: AcceptProposalOptions): Promise<AcceptedProposal> {
   const ctx = await rank(orgId, [transactionId]);
   const ranked = ctx.ranks.get(transactionId);
   if (ranked === undefined) throw new BankProposalChangedError();
@@ -305,16 +329,23 @@ export async function acceptBankProposal(orgId: string, transactionId: string, f
 
   const opts = { createdBy: options.createdBy, ...(options.now ? { now: options.now } : {}) };
   if (plan.type === "INVOICE") {
-    await confirmBankMatch(orgId, transactionId, plan.input, { actor, ...opts });
-    return;
+    const { payments } = await confirmBankMatch(orgId, transactionId, plan.input, { actor, ...opts });
+    const matches = await dbInternal.bankMatch.findMany({
+      where: { orgId, transactionId, kind: "PAYMENT", paymentId: { in: payments.map((p) => p.paymentId) } },
+      select: { id: true },
+    });
+    return { matchIds: matches.map((m) => m.id), assignmentIds: [] };
   }
   const { allocatedCents } = ranked.tx;
+  const assigned = (r: { assignments: ReadonlyArray<{ id: string }> }): AcceptedProposal => ({ matchIds: [], assignmentIds: r.assignments.map((a) => a.id) });
+  if (plan.type === "INCOME") {
+    return assigned(await assignBankTransaction(orgId, transactionId, { expectedAllocatedCents: allocatedCents, idempotencyKey: randomUUID(), assignments: plan.lines }, actor, opts));
+  }
   if (plan.type === "CATEGORY") {
-    await assignBankTransaction(orgId, transactionId, { expectedAllocatedCents: allocatedCents, idempotencyKey: randomUUID(), assignments: [plan.line] }, actor, opts);
-    return;
+    return assigned(await assignBankTransaction(orgId, transactionId, { expectedAllocatedCents: allocatedCents, idempotencyKey: randomUUID(), assignments: [plan.line] }, actor, opts));
   }
   const { allocation, expectedAllocationSha256, incomingInvoiceId, target, amountCents, skontoCents, fxSettled } = plan;
-  await assignReceipt(
+  return assigned(await assignReceipt(
     orgId,
     transactionId,
     {
@@ -330,5 +361,18 @@ export async function acceptBankProposal(orgId: string, transactionId: string, f
     },
     actor,
     opts,
-  );
+  ));
+}
+
+/** Fester Grund am Gegenbuchungssatz: der Rueckweg direkt nach dem Annehmen fragt nicht nach. */
+export const UNDO_ACCEPTED_REASON = "Direkt nach dem Annehmen zurückgenommen";
+
+/**
+ * Angenommenen Vorschlag zuruecknehmen: jede Zuordnung ueber den vorhandenen Dienst per Gegenbuchung, in umgekehrter
+ * Reihenfolge. Schon Zurueckgenommenes meldet der Dienst als Fehler, nichts wird doppelt storniert.
+ */
+export async function undoAcceptedProposal(orgId: string, transactionId: string, accepted: AcceptedProposal, actor: string, options: ReceiptAssignOptions): Promise<void> {
+  const now = options.now ? { now: options.now } : {};
+  for (const matchId of [...accepted.matchIds].reverse()) await undoBankMatch(orgId, transactionId, { matchId, reason: UNDO_ACCEPTED_REASON }, { actor, createdBy: options.createdBy, ...now });
+  for (const assignmentId of [...accepted.assignmentIds].reverse()) await undoBankAssignment(orgId, transactionId, { assignmentId, reason: UNDO_ACCEPTED_REASON, idempotencyKey: randomUUID() }, actor, now);
 }

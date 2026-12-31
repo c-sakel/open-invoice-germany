@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { AmountText } from "./AmountText";
 import { formatCents } from "@/lib/money";
 import { newUuid } from "@/lib/uuid";
 import { linkReceiptAction } from "@/app/bankabgleich/accounting-actions";
@@ -96,7 +97,7 @@ export function MissingReceiptsList({ rows, nextCursor }: Props) {
                 </p>
                 <p className={`font-medium ${r.direction === "OUT" ? "text-stamp" : "text-ink"}`}>
                   {r.direction === "OUT" ? "−" : ""}
-                  {formatCents(r.amountCents)}
+                  <AmountText text={formatCents(r.amountCents)} />
                 </p>
               </div>
               <p className="text-xs text-ink-muted">Seit {r.ageDays} Tagen ohne Beleg.</p>
@@ -108,7 +109,7 @@ export function MissingReceiptsList({ rows, nextCursor }: Props) {
                         <Link href={`/eingang/${encodeURIComponent(s.incomingInvoiceId)}`} className="underline">
                           {s.number ?? "ohne Nummer"}
                         </Link>{" "}
-                        · {s.supplierName ?? "Lieferant unbekannt"} · {s.issueDate ? fmtDay(s.issueDate) : "ohne Datum"} · {formatCents(s.grossCents)}
+                        · {s.supplierName ?? "Lieferant unbekannt"} · {s.issueDate ? fmtDay(s.issueDate) : "ohne Datum"} · <AmountText text={formatCents(s.grossCents)} />
                         {s.reasons.length > 0 ? ` · ${s.reasons.map(incomingReasonLabel).join(", ")}` : ""}
                       </span>
                       <button

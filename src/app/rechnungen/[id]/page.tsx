@@ -1,3 +1,4 @@
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma, dbInternal } from "@/lib/db";
@@ -13,6 +14,9 @@ import { EmailHistory } from "@/components/EmailHistory";
 import { PostalHistory } from "@/components/postal/PostalHistory";
 import { DocumentChain } from "@/components/DocumentChain";
 import { AttachmentPanel } from "@/components/AttachmentPanel";
+import { TasksCard } from "@/components/task/TasksCard";
+import { openTasksFor } from "@/domain/task/tasks";
+import { berlinDateKey } from "@/lib/berlin-time";
 import { listAttachments } from "@/domain/attachment/manage";
 import { LineItemsTable } from "@/components/LineItemsTable";
 import { BelegStrecke } from "@/components/BelegStrecke";
@@ -37,6 +41,8 @@ import { CorrectionSection } from "./_parts/CorrectionSection";
 import { PaymentSection } from "./_parts/PaymentSection";
 import { PayLinkSection } from "@/components/online-payment/PayLinkSection";
 import { loadInvoicePayLink } from "@/domain/online-payment/views";
+import { canWrite } from "@/lib/auth/roles";
+import { getViewer } from "@/lib/auth/server";
 import { loadOnlinePaymentSettings } from "@/domain/online-payment/settings";
 import { finalizeWarningMessage, parseWarningCodes } from "@/domain/invoice/finalize-warnings";
 import { normalizeVatId } from "@/lib/vat-id";
@@ -64,6 +70,7 @@ export default async function InvoiceDetail({
   const liste = firstOf(listeParam);
 
   const org = await getActiveOrg();
+  const viewer = await getViewer();
   // G7 (Fix-Runde 2): findUnique(id) ohne orgId erlaubte fremden Organisationen den Zugriff
   // auf eine Rechnungsseite ueber die reine ID — jetzt mandantengeprueft.
   const invoice = await prisma.invoice.findFirst({
@@ -140,6 +147,7 @@ export default async function InvoiceDetail({
   const defaultPaymentMethodCode = invoice.customer.defaultPaymentMethod?.code ?? invoice.paymentMethod?.code ?? "TRANSFER";
 
   const attachments = await listAttachments(org.id, "INVOICE", invoice.id);
+  const tasks = await openTasksFor(org.id, { type: "INVOICE", id: invoice.id });
 
   // Sammelrechnung: Herkunft je Positionsblock (Abo-Titel nur hier in der App, nie im Beleg).
   const blockRanges = collectiveBlockRanges(invoice.lines);
@@ -191,7 +199,8 @@ export default async function InvoiceDetail({
   const showPayment = showPaymentBlock && ((vm.openCents > 0 && dunningSchedule != null) || invoice.dunnings.length > 0);
   // Online-Zahlung: Abschnitt nur bei Rechnungen ausser Entwurf, wenn ein Link existiert oder ein Zugang eingerichtet ist.
   const onlineSettings = vm.isInvoiceType && !vm.isDraft ? await loadOnlinePaymentSettings(org.id) : null;
-  const payLinkViewRaw = onlineSettings ? await loadInvoicePayLink(org.id, invoice.id, { withUrl: true }) : null;
+  // Der Bezahllink selbst nur fuer Rollen, die ihn auch verschicken duerfen.
+  const payLinkViewRaw = onlineSettings ? await loadInvoicePayLink(org.id, invoice.id, { withUrl: viewer !== null && canWrite(viewer.role) }) : null;
   // Konto des Link-Anbieters; ohne Link das Konto der Voreinstellung, sonst das erste mit Schluessel.
   const linkProvider = payLinkViewRaw?.link?.provider ?? null;
   const payAccount =
@@ -234,33 +243,35 @@ export default async function InvoiceDetail({
             PDF
           </a>
           <SendEmailDialog docType={vm.emailDocType} docId={invoice.id} label={vm.isDraft ? "Entwurf per E-Mail senden" : "Per E-Mail senden"} autoOpen={send === "1" && invoice.type === "CREDIT_NOTE"} />
-          {vm.isDraft && (
-            <Link href={`/rechnungen/${invoice.id}/bearbeiten`} className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">
-              Bearbeiten
+          <IfAllowed>
+            {vm.isDraft && (
+              <Link href={`/rechnungen/${invoice.id}/bearbeiten`} className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">
+                Bearbeiten
+              </Link>
+            )}
+            {/* Primaeraktion (Task 4): Entwurf -> Festschreiben, offen -> Als bezahlt markieren
+                (oeffnet den einen PaymentDialog in InvoiceStatusCard ueber den weiterhin
+                gueltigen Anker #zahlung — keine zweite Dialog-Instanz hier), sonst Neue
+                Rechnung. "Neue Rechnung" steht zusaetzlich IMMER als sekundaerer Link zur
+                Verfuegung, ausser er ist bereits die Primaeraktion (kein doppelter Knopf). */}
+            {primary.kind === "FINALIZE" && (
+              <form action={finalizeAction}>
+                <input type="hidden" name="id" value={invoice.id} />
+                <button className={primaryBtnCls}>{primary.label}</button>
+              </form>
+            )}
+            {primary.kind === "PAY" && (
+              <a href="#zahlung" className={primaryBtnCls}>
+                {primary.label}
+              </a>
+            )}
+            <Link
+              href={`/rechnungen/neu?customerId=${invoice.customer.id}`}
+              className={primary.kind === "NEW_INVOICE" ? primaryBtnCls : secondaryBtnCls}
+            >
+              {primary.kind === "NEW_INVOICE" ? primary.label : "Neue Rechnung"}
             </Link>
-          )}
-          {/* Primaeraktion (Task 4): Entwurf -> Festschreiben, offen -> Als bezahlt markieren
-              (oeffnet den einen PaymentDialog in InvoiceStatusCard ueber den weiterhin
-              gueltigen Anker #zahlung — keine zweite Dialog-Instanz hier), sonst Neue
-              Rechnung. "Neue Rechnung" steht zusaetzlich IMMER als sekundaerer Link zur
-              Verfuegung, ausser er ist bereits die Primaeraktion (kein doppelter Knopf). */}
-          {primary.kind === "FINALIZE" && (
-            <form action={finalizeAction}>
-              <input type="hidden" name="id" value={invoice.id} />
-              <button className={primaryBtnCls}>{primary.label}</button>
-            </form>
-          )}
-          {primary.kind === "PAY" && (
-            <a href="#zahlung" className={primaryBtnCls}>
-              {primary.label}
-            </a>
-          )}
-          <Link
-            href={`/rechnungen/neu?customerId=${invoice.customer.id}`}
-            className={primary.kind === "NEW_INVOICE" ? primaryBtnCls : secondaryBtnCls}
-          >
-            {primary.kind === "NEW_INVOICE" ? primary.label : "Neue Rechnung"}
-          </Link>
+          </IfAllowed>
         </>
       }
       more={
@@ -278,7 +289,7 @@ export default async function InvoiceDetail({
       notice={
         <>
           {vm.isInvoiceType && (
-            <div className="rounded-[var(--radius-card)] bg-sheet px-4 py-3 shadow-[var(--shadow-card)]">
+            <div className="rounded-[var(--radius-card)] bg-sheet px-4 py-3 border border-rule">
               <BelegStrecke steps={steps} size="lg" />
             </div>
           )}
@@ -330,6 +341,7 @@ export default async function InvoiceDetail({
             docId={invoice.id}
             initial={attachments.map((a) => ({ id: a.id, filename: a.filename, mime: a.mime, sizeBytes: a.sizeBytes }))}
           />
+          <TasksCard link={{ type: "INVOICE", id: invoice.id }} tasks={tasks} today={berlinDateKey(new Date())} />
           {originBlocks.length >= 2 && <CollectiveOriginCard blocks={originBlocks} />}
           <DocumentChain orgId={org.id} type="INVOICE" id={invoice.id} />
         </>
@@ -395,11 +407,13 @@ export default async function InvoiceDetail({
         </DetailSection>
       )}
 
-      {showCorrection && (
-        <DetailSection id="korrektur" title="Korrektur">
-          <CorrectionSection invoiceId={invoice.id} type={invoice.type} canCancelOrCredit={vm.canCancelOrCredit} canDuplicate={vm.canDuplicate} />
-        </DetailSection>
-      )}
+      <IfAllowed>
+        {showCorrection && (
+          <DetailSection id="korrektur" title="Korrektur">
+            <CorrectionSection invoiceId={invoice.id} type={invoice.type} canCancelOrCredit={vm.canCancelOrCredit} canDuplicate={vm.canDuplicate} />
+          </DetailSection>
+        )}
+      </IfAllowed>
 
       <DetailSection id="verlauf" title="Verlauf">
         <EmailHistory docType={vm.emailDocType} docId={invoice.id} />

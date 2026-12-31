@@ -12,7 +12,7 @@ export default function ProdukteImportPage() {
           <Link href="/produkte" className="text-sm text-ink-muted hover:text-ink">
             ← Produkte
           </Link>
-          <h1 className="text-2xl font-bold tracking-tight">Produkte importieren</h1>
+          <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Produkte importieren</h1>
         </div>
         <div className="space-y-2 text-sm text-ink-soft">
           <p>Pflichtspalten: Bezeichnung, Nettopreis (z. B. 95,00). Optional: Artikelnummer, Beschreibung, Einheit, Steuersatz, Steuerkategorie, Differenzbesteuerung, Preis ist Endpreis (ja/nein).</p>

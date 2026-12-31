@@ -104,7 +104,7 @@ export function ClarifyList({ rows, counts, reason, accounts, systemGaps = [], e
       {rows.length === 0 ? (
         <EmptyState text="Nichts zu klären. Alle Buchungsaufgaben sind erledigt." />
       ) : (
-        <ul className="divide-y divide-rule rounded-[var(--radius-card)] bg-sheet shadow-[var(--shadow-card)]" aria-label="Zu klärende Buchungen">
+        <ul className="divide-y divide-rule rounded-[var(--radius-card)] bg-sheet border border-rule" aria-label="Zu klärende Buchungen">
           {rows.map((r) => (
             <ClarifyRow key={r.id} row={r} accounts={accounts} systemGaps={systemGaps} enabled={enabled} />
           ))}

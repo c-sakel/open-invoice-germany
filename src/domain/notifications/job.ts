@@ -35,6 +35,7 @@ import { calendarDay } from "@/lib/date-only";
 import { countMissingReceipts } from "@/domain/accounting/bank/receipts";
 import { RECEIPT_MISSING_NOTIFY_DAYS } from "@/domain/accounting/constants";
 import { checkCustomerReminders } from "@/domain/customer/notes";
+import { checkTaskReminders } from "@/domain/task/tasks";
 import { checkReportDueNotifications } from "@/domain/accounting/report/vat/due-notify";
 
 const DUNNABLE_STATUSES = new Set(["FINALIZED", "SENT", "PARTIALLY_PAID"]);
@@ -332,6 +333,12 @@ export async function runNotificationsJob(now: Date = new Date(), opts: RunNotif
         if (reminders > 0) result.byType.CUSTOMER_REMINDER = reminders + (result.byType.CUSTOMER_REMINDER ?? 0);
       } catch (e) {
         result.errors.push({ orgId: org.id, message: `Kundennotizen: ${e instanceof Error ? e.name : "Fehler"}` });
+      }
+      try {
+        const tasks = enabled.has("TASK_DUE") ? await checkTaskReminders(org.id, now) : 0;
+        if (tasks > 0) result.byType.TASK_DUE = tasks + (result.byType.TASK_DUE ?? 0);
+      } catch (e) {
+        result.errors.push({ orgId: org.id, message: `Aufgaben: ${e instanceof Error ? e.name : "Fehler"}` });
       }
       try {
         await sendAlarmMailIfDue(org.id, now, opts.provider);

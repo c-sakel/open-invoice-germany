@@ -3,17 +3,32 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { NAV_GROUPS } from "@/lib/nav";
+import { NAV_GROUPS, type NavGroup } from "@/lib/nav";
+import { canAccess, settingsHome } from "@/lib/auth/access-routes";
+import type { Role } from "@/lib/auth/roles";
+import { useRole } from "@/components/auth/RoleProvider";
 import { LogoutButton } from "@/components/LogoutButton";
 import type { Brand } from "@/domain/settings/brand";
 import type { UpdateNotice } from "@/domain/system/update-check";
+import { CreateMenu } from "./CreateMenu";
 import { NavIcon } from "./NavIcons";
 import { SearchTrigger } from "./SearchTrigger";
 import { SidebarGroup } from "./SidebarGroup";
 import { UpdateBadge } from "./UpdateBadge";
+import { PrivacyToggle, ThemeToggle } from "./ViewToggles";
 import { useNavLocation } from "./ShellProvider";
 
 const COLLAPSED_KEY = "oig.sidebar.collapsed";
+
+/** Menue fuer eine Rolle: nur Seiten, die sie oeffnen darf; ein Bereich fuehrt dann auf seine erste erlaubte Seite. */
+export function navGroupsFor(role: Role, showStock: boolean): NavGroup[] {
+  return NAV_GROUPS.flatMap((g) => {
+    if (g.key === "einstellungen") return [{ ...g, href: settingsHome(role) }];
+    const items = g.items.filter((i) => (showStock || !i.onlyWithStock) && canAccess(role, i.href));
+    const first = items[0];
+    return first ? [{ ...g, items, href: items.some((i) => i.href === g.href) ? g.href : first.href }] : [];
+  });
+}
 
 interface Props {
   orgName: string;
@@ -30,6 +45,7 @@ interface Props {
 }
 
 export function Sidebar({ orgName, unreadCount, appVersion, update, brand, showStock = false, drawer = false, onClose }: Props) {
+  const role = useRole();
   const { pathname, search: searchStr } = useNavLocation();
   const [collapsed, setCollapsed] = useState(false);
 
@@ -56,7 +72,7 @@ export function Sidebar({ orgName, unreadCount, appVersion, update, brand, showS
     });
   }
 
-  const width = collapsed ? "w-14" : "w-60";
+  const width = collapsed ? "w-16" : "w-60";
 
   return (
     <aside className={`flex h-full ${width} shrink-0 flex-col border-r border-rule bg-paper transition-[width]`} aria-label="Hauptnavigation">
@@ -80,11 +96,14 @@ export function Sidebar({ orgName, unreadCount, appVersion, update, brand, showS
         )}
       </div>
 
-      <div className="px-3 pb-2">{collapsed ? <SearchTrigger compact /> : <SearchTrigger />}</div>
+      <div className={`flex gap-2 px-3 pb-3 ${collapsed ? "flex-col items-center" : "items-center"}`}>
+        {collapsed ? <SearchTrigger compact /> : <SearchTrigger />}
+        <CreateMenu onNavigate={onClose} />
+      </div>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto px-2 pb-4">
-        {NAV_GROUPS.map((g) => (
-          <SidebarGroup key={g.key} group={showStock ? g : { ...g, items: g.items.filter((i) => !i.onlyWithStock) }} pathname={pathname} search={searchStr} collapsed={collapsed} unreadCount={unreadCount} onNavigate={onClose} />
+      <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 pb-4">
+        {navGroupsFor(role, showStock).map((g) => (
+          <SidebarGroup key={g.key} group={g} pathname={pathname} search={searchStr} collapsed={collapsed} unreadCount={unreadCount} onNavigate={onClose} />
         ))}
       </nav>
 
@@ -100,10 +119,14 @@ export function Sidebar({ orgName, unreadCount, appVersion, update, brand, showS
             {update && <UpdateBadge notice={update} collapsed={collapsed} />}
           </div>
         )}
-        <div className="flex items-center justify-between">
-          <LogoutButton iconOnly={collapsed} />
+        <div className={`flex items-center ${collapsed ? "flex-col" : "gap-0.5"}`}>
+          <span className={collapsed ? "" : "mr-auto"}>
+            <LogoutButton iconOnly={collapsed} />
+          </span>
+          <PrivacyToggle />
+          <ThemeToggle />
           {!drawer && (
-            <button type="button" onClick={toggleCollapsed} aria-label={collapsed ? "Navigation ausklappen" : "Navigation einklappen"} title={collapsed ? "Navigation ausklappen" : "Navigation einklappen"} className="rounded-md p-1 text-ink-muted hover:bg-well hover:text-ink-soft">
+            <button type="button" onClick={toggleCollapsed} aria-label={collapsed ? "Navigation ausklappen" : "Navigation einklappen"} title={collapsed ? "Navigation ausklappen" : "Navigation einklappen"} className="grid h-9 w-9 place-items-center rounded-md text-ink-muted hover:bg-well hover:text-ink">
               <NavIcon name={collapsed ? "chevron-right" : "chevron-left"} />
             </button>
           )}

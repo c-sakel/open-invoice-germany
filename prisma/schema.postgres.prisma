@@ -62,6 +62,7 @@ model Organization {
   recurringExpenses    RecurringExpense[]
   paymentOrders        PaymentOrder[]
   cashForecastSettings CashForecastSettings?
+  financePlanLines     FinancePlanLine[]
 
   documentRelations       DocumentRelation[]
   deliveryNotes           DeliveryNote[]
@@ -124,6 +125,9 @@ model Organization {
   incomingPayments        IncomingPayment[]
   bankStatementBalances   BankStatementBalance[]
   bankAssignments         BankAssignment[]
+  externalIncomes         ExternalIncome[]
+  externalIncomeLines     ExternalIncomeLine[]
+  externalIncomePayments  ExternalIncomePayment[]
   bankRules               BankRule[]
   incomingSupplierRules   IncomingSupplierRule[]
   bankRuleHits            BankRuleHit[]
@@ -139,6 +143,10 @@ model Organization {
   customerNotes           CustomerNote[]
   timeEntries             TimeEntry[]
   timeTimers              TimeTimer[]
+  userTasks               UserTask[]
+  yearEndChecks           YearEndCheck[]
+  users                   User[]
+  userInvitations         UserInvitation[]
 }
 
 /// Kunde / Leistungsempfänger.
@@ -192,15 +200,15 @@ model Customer {
   // Systemdefault) greift wie bei defaultPaymentTermsDays. Reiner Stammdaten-Zustand,
   // wirkt nie rueckwirkend auf bestehende Belege (Snapshots).
   defaultCurrency         String? // 3 Grossbuchstaben, z.B. EUR — sonst Beleg-Default
-  defaultDiscountPermille Int            @default(0) // 0..1000 (=0..100%), Vorschlag fuer neue Belege
+  defaultDiscountPermille Int              @default(0) // 0..1000 (=0..100%), Vorschlag fuer neue Belege
   invoiceEmail            String? // Rechnungsversand-Empfaenger, falls abweichend von email
   invoiceCc               String? // kommagetrennte CC-Adressen fuer Rechnungsversand
   quoteEmail              String? // Angebotsversand-Empfaenger, falls abweichend von email
-  eInvoicePreferred       Boolean        @default(false) // Kunde bevorzugt XRechnung/ZUGFeRD
+  eInvoicePreferred       Boolean          @default(false) // Kunde bevorzugt XRechnung/ZUGFeRD
   orderReference          String? // Vorbelegung Bestellnummer (BT-13), siehe Invoice.orderNumber
   deliveryTermsText       String? // Vorschlag fuer Invoice/Quote.deliveryTerms
   paymentTermsText        String? // Vorschlag fuer Invoice/Quote.paymentTerms (Freitext, zusaetzlich zu defaultPaymentTermsDays)
-  language                String         @default("de") // ISO-639-1, Kleinbuchstaben
+  language                String           @default("de") // ISO-639-1, Kleinbuchstaben
   customFieldsJson        String? // Werte je CustomFieldDefinition.key, via Zod geparst (customFieldValuesSchema)
   sepaMandateReference    String? // Phase 18e: Mandatsreferenz (BT-89)
   sepaMandateSignedAt     DateTime? // Datum der Unterschrift (nur PDF-Vorabankuendigung)
@@ -212,6 +220,8 @@ model Customer {
   customerNotes           CustomerNote[]
   timeEntries             TimeEntry[]
   timeTimers              TimeTimer[]
+  userTasks               UserTask[]
+  externalIncomes         ExternalIncome[]
 
   @@unique([orgId, datevAccount])
   @@unique([orgId, datevCreditorAccount])
@@ -394,6 +404,7 @@ model Quote {
   updatedAt                DateTime         @updatedAt
 
   lines      QuoteLine[]
+  userTasks  UserTask[]
   shareLinks QuoteShareLink[]
 
   @@index([orgId])
@@ -559,6 +570,7 @@ model Invoice {
   cardNetwork             String? // UBL NetworkID (Pflicht in CardAccount), CII ohne Entsprechung
   directDebitSnapshotJson String? // BG-19-Snapshot beim Festschreiben (directDebitSnapshotSchema), sonst NULL
   timeEntries             TimeEntry[]
+  userTasks               UserTask[]
 
   @@index([orgId])
   @@index([orgId, updatedAt]) // Phase 18d: Abgleich updatedSince
@@ -1229,7 +1241,7 @@ model SchedulerLock {
   lockedAt DateTime @default(now())
 }
 
-/// Anmeldekonto (Self-Hosting). MVP: ein Admin-Konto, beim ersten Start angelegt.
+/// Anmeldekonto (Self-Hosting) mit fester Rolle; das erste entsteht bei der Einrichtung.
 /// Phase 14a, Task 8 (R12): Anmeldung haerten — failedLoginCount/lockedUntil tragen die
 /// Kontosperre ueber einen Neustart hinweg (die IP-Bremse in src/lib/rate-limit.ts ist
 /// bewusst nur In-Memory), lastLoginAt/passwordChangedAt bereiten Task 9 vor (Sitzungs-
@@ -1251,6 +1263,36 @@ model User {
   totpLastStep        Int? // zuletzt akzeptierter TOTP-Schritt (Replay-Schutz)
   recoveryCodes       RecoveryCode[]
   passwordResetTokens PasswordResetToken[]
+
+  // Benutzer und Rechte. Der Standard ist die Rolle mit den wenigsten Rechten; das Konto der Einrichtung setzt INHABER.
+  orgId           String? // null = Konto entstand vor dem Unternehmen (Einrichtung), wird beim Anlegen zugeordnet
+  org             Organization? @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  role            String        @default("STEUERBUERO") // INHABER | MITARBEIT | STEUERBUERO
+  blockedAt       DateTime? // gesperrt: keine Anmeldung, keine Sitzung
+  accessExpiresAt DateTime? // Zugang endet zu diesem Zeitpunkt (nie bei INHABER)
+  totpRequired    Boolean       @default(false) // ohne 2FA nur die Seite Konto
+  sessionVersion  Int           @default(0) // hochgezaehlt = alle Sitzungen enden
+
+  @@index([orgId, role])
+}
+
+/// Einladung eines Benutzers (nur SHA-256 des Tokens gespeichert, einmalig, befristet).
+model UserInvitation {
+  id              String       @id @default(cuid())
+  orgId           String
+  org             Organization @relation(fields: [orgId], references: [id])
+  email           String
+  role            String // INHABER | MITARBEIT | STEUERBUERO
+  totpRequired    Boolean      @default(false)
+  accessExpiresAt DateTime?
+  tokenHash       String       @unique
+  expiresAt       DateTime
+  usedAt          DateTime? // angenommen
+  revokedAt       DateTime? // zurueckgezogen oder durch neuen Link ersetzt
+  createdBy       String
+  createdAt       DateTime     @default(now())
+
+  @@index([orgId, createdAt])
 }
 
 /// Einmalige Wiederherstellungscodes fuer den zweiten Faktor (nur HMAC gespeichert).
@@ -1549,6 +1591,52 @@ model TimeTimer {
 
   @@unique([orgId, startedBy])
   @@index([customerId])
+}
+
+/// Eigene Aufgabe (sevDesk "Meine Aufgaben"), kein Buchungsbeleg und nicht zu verwechseln mit PostingTask. Hoechstens eine der
+/// vier Verknuepfungen ist gesetzt (Domain prueft das). Wiederholung: beim Erledigen entsteht die naechste (`previousId`).
+model UserTask {
+  id                String           @id @default(cuid())
+  orgId             String
+  org               Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  title             String
+  note              String?
+  dueOn             String? // JJJJ-MM-TT (Berliner Tag)
+  repeat            String? // MONTHLY | QUARTERLY | YEARLY; nur mit dueOn
+  repeatDay         Int? // Tag im Monat der Reihe (31 = Monatsletzter)
+  doneAt            DateTime?
+  doneBy            String?
+  customerId        String?
+  customer          Customer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  invoiceId         String?
+  invoice           Invoice?         @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  quoteId           String?
+  quote             Quote?           @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  incomingInvoiceId String?
+  incomingInvoice   IncomingInvoice? @relation(fields: [incomingInvoiceId], references: [id], onDelete: SetNull)
+  previousId        String?          @unique // erledigte Aufgabe, aus der diese entstanden ist (ohne FK)
+  createdBy         String
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([orgId, doneAt, dueOn])
+  @@index([customerId])
+  @@index([invoiceId])
+  @@index([quoteId])
+  @@index([incomingInvoiceId])
+}
+
+/// Von Hand abgehakter Punkt der Checkliste zum Jahreswechsel; alles andere wird bei jedem Aufruf aus den Daten geprueft.
+model YearEndCheck {
+  id     String       @id @default(cuid())
+  orgId  String
+  org    Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  year   Int
+  key    String // siehe YEAR_END_KEYS (src/domain/year-end/checklist.ts) bzw. VAT_ELSEWHERE:<Art>:<Zeitraum> (Voranmeldung woanders abgegeben)
+  doneAt DateTime     @default(now())
+  doneBy String
+
+  @@unique([orgId, year, key])
 }
 
 /// Aktivitaetsprotokoll (Phase 8b, Task 3) — GoBD-KEIN Ersatz fuer die ChangeLog-Hash-Kette
@@ -2445,6 +2533,7 @@ model IncomingInvoice {
 
   expenseOccurrence RecurringExpenseOccurrence?
   paymentOrderItems PaymentOrderItem[]
+  userTasks         UserTask[]
 
   @@unique([orgId, originalSha256])
   @@index([orgId, status, receivedAt])
@@ -3013,39 +3102,134 @@ model IncomingSupplierRule {
 
 /// Bank 2.0: Zuordnung eines Bankumsatzes (append-only; Rueckgaengig als UNDO-Zeile).
 model BankAssignment {
-  id                       String           @id @default(cuid())
+  id                       String                 @id @default(cuid())
   orgId                    String
-  org                      Organization     @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  org                      Organization           @relation(fields: [orgId], references: [id], onDelete: Restrict)
   transactionId            String
-  transaction              BankTransaction  @relation("BankAssignmentTx", fields: [transactionId], references: [id], onDelete: Restrict)
+  transaction              BankTransaction        @relation("BankAssignmentTx", fields: [transactionId], references: [id], onDelete: Restrict)
   kind                     String // ASSIGN | UNDO
-  target                   String // INCOMING_PAYMENT | INCOMING_PAID | CATEGORY | CASH
+  target                   String // INCOMING_PAYMENT | INCOMING_PAID | CATEGORY | CASH | INCOME_PAYMENT
   amountCents              Int // > 0
   categoryKey              String?
   taxCode                  String?
   incomingInvoiceId        String?
-  incomingInvoice          IncomingInvoice? @relation(fields: [incomingInvoiceId], references: [id], onDelete: Restrict)
-  incomingPaymentId        String?          @unique
-  incomingPayment          IncomingPayment? @relation(fields: [incomingPaymentId], references: [id], onDelete: Restrict)
-  journalEntryId           String?          @unique
-  journalEntry             JournalEntry?    @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
+  incomingInvoice          IncomingInvoice?       @relation(fields: [incomingInvoiceId], references: [id], onDelete: Restrict)
+  incomingPaymentId        String?                @unique
+  incomingPayment          IncomingPayment?       @relation(fields: [incomingPaymentId], references: [id], onDelete: Restrict)
+  incomeId                 String? // Einnahme ohne eigene Rechnung (target INCOME_PAYMENT)
+  income                   ExternalIncome?        @relation(fields: [incomeId], references: [id], onDelete: Restrict)
+  incomePaymentId          String?                @unique
+  incomePayment            ExternalIncomePayment? @relation(fields: [incomePaymentId], references: [id], onDelete: Restrict)
+  journalEntryId           String?                @unique
+  journalEntry             JournalEntry?          @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
   counterpartTransactionId String?
-  counterpartTransaction   BankTransaction? @relation("BankAssignmentCounterpart", fields: [counterpartTransactionId], references: [id], onDelete: Restrict)
+  counterpartTransaction   BankTransaction?       @relation("BankAssignmentCounterpart", fields: [counterpartTransactionId], references: [id], onDelete: Restrict)
   ruleId                   String?
-  rule                     BankRule?        @relation(fields: [ruleId], references: [id], onDelete: Restrict)
-  refAssignmentId          String?          @unique
-  refAssignment            BankAssignment?  @relation("BankAssignmentUndo", fields: [refAssignmentId], references: [id], onDelete: Restrict)
-  undoneBy                 BankAssignment?  @relation("BankAssignmentUndo")
+  rule                     BankRule?              @relation(fields: [ruleId], references: [id], onDelete: Restrict)
+  refAssignmentId          String?                @unique
+  refAssignment            BankAssignment?        @relation("BankAssignmentUndo", fields: [refAssignmentId], references: [id], onDelete: Restrict)
+  undoneBy                 BankAssignment?        @relation("BankAssignmentUndo")
   reason                   String?
   text                     String?
   createdBy                String
-  createdAt                DateTime         @default(now())
+  createdAt                DateTime               @default(now())
   ruleHit                  BankRuleHit?
   cashEntry                CashEntry?
 
   @@index([orgId, transactionId])
   @@index([orgId, incomingInvoiceId])
+  @@index([orgId, incomeId])
   @@index([counterpartTransactionId])
+}
+
+/// Einnahme, deren Rechnung nicht in diesem Programm entstanden ist (fremde Rechnung, Marktplatz-Verkauf, Zinsen,
+/// Zuschuss, Erstattung). Berührt den eigenen Nummernkreis nie. Nie löschen, nur verwerfen (DISCARDED).
+model ExternalIncome {
+  id               String                  @id @default(cuid())
+  orgId            String
+  org              Organization            @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  kind             String // INVOICE | CREDIT_NOTE | MARKETPLACE | REFUND | INTEREST | GRANT | OTHER
+  status           String                  @default("DRAFT") // DRAFT | CONFIRMED | DISCARDED
+  number           String? // fremde Rechnungsnummer
+  numberKey        String? // normalisiert, für die Dublettenprüfung
+  issueDate        DateTime?
+  deliveryDate     DateTime?
+  deliveryEnd      DateTime?
+  dueDate          DateTime?
+  customerId       String?
+  customer         Customer?               @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  buyerName        String?
+  buyerVatId       String?
+  taxScheme        String? // Steuerfall wie Invoice.taxScheme; NONE = Ertrag ohne Umsatzsteuer
+  netCents         Int                     @default(0) // EUR
+  taxCents         Int                     @default(0)
+  grossCents       Int                     @default(0)
+  description      String?
+  note             String?
+  correctsId       String?
+  corrects         ExternalIncome?         @relation("ExternalIncomeCorrection", fields: [correctsId], references: [id], onDelete: Restrict)
+  corrections      ExternalIncome[]        @relation("ExternalIncomeCorrection")
+  channel          String // UPLOAD | FORM | API
+  originalFileName String?
+  originalMime     String?
+  originalSize     Int?
+  originalSha256   String?
+  originalPath     String? // relativ zu ARCHIVE_DIR
+  suggestionJson   String? // zuletzt ausgelesene Kopfdaten (Vorschlag, nie Buchung)
+  confirmedAt      DateTime?
+  confirmedBy      String?
+  createdBy        String
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  lines            ExternalIncomeLine[]
+  payments         ExternalIncomePayment[]
+  bankAssignments  BankAssignment[]
+
+  @@unique([orgId, originalSha256])
+  @@index([orgId, status, issueDate])
+  @@index([orgId, numberKey])
+  @@index([customerId])
+  @@index([correctsId])
+}
+
+/// Beträge einer Einnahme je Steuersatz (EUR-Cent, immer positiv; das Vorzeichen folgt aus der Art).
+model ExternalIncomeLine {
+  id          String         @id @default(cuid())
+  orgId       String
+  org         Organization   @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  incomeId    String
+  income      ExternalIncome @relation(fields: [incomeId], references: [id], onDelete: Restrict)
+  position    Int
+  taxCategory String
+  taxRate     Float // Prozent wie InvoiceLine.taxRate
+  netCents    Int
+  taxCents    Int
+
+  @@unique([incomeId, position])
+  @@index([orgId, incomeId])
+}
+
+/// Zahlungseingang zu einer Einnahme; nur anfügen, Korrektur als Gegenzeile (reversesPaymentId).
+model ExternalIncomePayment {
+  id                String                 @id @default(cuid())
+  orgId             String
+  org               Organization           @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  incomeId          String
+  income            ExternalIncome         @relation(fields: [incomeId], references: [id], onDelete: Restrict)
+  amountCents       Int
+  skontoCents       Int                    @default(0)
+  paidAt            DateTime
+  method            String                 @default("TRANSFER") // TRANSFER | CASH | CARD | SEPA
+  note              String?
+  reversesPaymentId String?                @unique
+  reversesPayment   ExternalIncomePayment? @relation("ExternalIncomePaymentReversal", fields: [reversesPaymentId], references: [id], onDelete: Restrict)
+  reversedBy        ExternalIncomePayment? @relation("ExternalIncomePaymentReversal")
+  createdBy         String
+  createdAt         DateTime               @default(now())
+  bankAssignment    BankAssignment?
+
+  @@index([orgId, incomeId])
+  @@index([orgId, paidAt])
 }
 
 /// Bank 2.0: Zuordnungsregel (Archivieren statt Loeschen; Autobuchung nur ueber den Regel-Dienst).
@@ -3430,4 +3614,20 @@ model CashForecastSettings {
   manualBalanceOn    DateTime // Kalendertag als UTC-Mitternacht
   updatedBy          String
   updatedAt          DateTime     @updatedAt
+}
+
+/// Jahresplan: geplante Einnahmen und Ausgaben (netto) je Kategoriegruppe und Monat. Reine Planung, nie Teil der Buchhaltung.
+model FinancePlanLine {
+  id         String       @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  year       Int
+  groupKey   String // PLAN_GROUPS in src/domain/planning/groups.ts
+  mode       String // YEARLY (gleichmaessig verteilt) | MONTHLY
+  monthsJson String // 12 Betraege in Cent, Januar zuerst
+  updatedBy  String
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@unique([orgId, year, groupKey])
 }

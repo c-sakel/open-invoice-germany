@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useId, useRef, useState } from "react";
 import { saveTemplateFromDocumentAction } from "@/app/actions/templates-doc";
 import { inputCls } from "@/components/forms/fields";
@@ -25,6 +26,7 @@ export function SaveTemplateDialog({
    *  DuplicateInvoiceButton) — fuer die Verwendung innerhalb eines Mehr-Menues. */
   asMenuItem?: boolean;
 }) {
+  const mayEdit = useMayEdit();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [name, setName] = useState(defaultName ?? "");
@@ -58,6 +60,7 @@ export function SaveTemplateDialog({
     setSaved(true);
   }
 
+  if (!mayEdit) return null;
   return (
     <>
       <button

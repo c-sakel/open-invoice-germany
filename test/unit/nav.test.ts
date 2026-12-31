@@ -9,8 +9,8 @@ describe("nav — aktive Gruppe/Item aus Pfad", () => {
     expect(activeGroupKey("/", "")).toBe("home");
     expect(activeGroupKey("/rechnungen", "")).not.toBe("home");
   });
-  it("Rechnungen-Detail gehört zu Verkauf", () => {
-    expect(activeGroupKey("/rechnungen/abc123", "")).toBe("verkauf");
+  it("Rechnungen-Detail gehört zu Rechnungen", () => {
+    expect(activeGroupKey("/rechnungen/abc123", "")).toBe("rechnungen");
   });
   it("Gutschriften-Item matcht nur mit type=CREDIT_NOTE, Rechnungen-Item nur ohne", () => {
     const rechnungen = ITEMS.find((i) => i.label === "Rechnungen")!;
@@ -27,9 +27,9 @@ describe("nav — aktive Gruppe/Item aus Pfad", () => {
     expect(itemMatches(ab, "/dokumente", "?kind=ANGEBOT")).toBe(false);
     expect(itemMatches(angebote, "/dokumente", "")).toBe(true); // ohne kind: Angebote als Default aktiv
   });
-  it("Einstellungen-Unterseiten gehören zu verwaltung", () => {
-    expect(activeGroupKey("/einstellungen/briefpapier", "")).toBe("verwaltung");
-    expect(activeGroupKey("/kunden/xyz", "")).toBe("verkauf");
+  it("Einstellungen-Unterseiten gehören zu Einstellungen", () => {
+    expect(activeGroupKey("/einstellungen/briefpapier", "")).toBe("einstellungen");
+    expect(activeGroupKey("/kunden/xyz", "")).toBe("kunden");
   });
   it("jede Gruppe hat eindeutige hrefs", () => {
     const hrefs = NAV_GROUPS.flatMap((g) => g.items.map((i) => i.href));
@@ -73,7 +73,7 @@ describe("nav — Belege und Einstellungsreiter Auslesen", () => {
     const belege = items.find((i) => i.label === "Belege");
     expect(belege?.href).toBe("/eingang");
     expect(items.some((i) => i.label === "Eingang")).toBe(false);
-    expect(activeGroupKey("/eingang/abc", "")).toBe("buchhaltung");
+    expect(activeGroupKey("/eingang/abc", "")).toBe("belege");
   });
   it("Einstellungsreiter auslesen steht in SETTINGS_ITEMS und in genau einer Gruppe (System)", () => {
     const item = SETTINGS_ITEMS.find((i) => i.key === "auslesen");
@@ -84,65 +84,36 @@ describe("nav — Belege und Einstellungsreiter Auslesen", () => {
 });
 
 describe("nav — einfaches Menü", () => {
-  it("Alltägliches offen in Alltagswörtern, Fachliches unter „Mehr für Fortgeschrittene“ eingeklappt", () => {
-    expect(NAV_GROUPS.map((g) => [g.label, g.defaultCollapsed === true])).toEqual([
-      ["Start", false],
-      ["Verkauf", false],
-      ["Buchhaltung", false],
-      ["Weitere Dokumente", true],
-      ["Mehr für Fortgeschrittene", true],
-      ["Verwaltung", false],
-    ]);
-    const of = (key: string) => NAV_GROUPS.find((g) => g.key === key)?.items.map((i) => [i.href, i.label]);
-    expect(of("buchhaltung")).toEqual([
-      ["/eingang", "Belege"],
-      ["/bankabgleich", "Zahlungen"],
-      ["/buchhaltung/belege-fehlen", "Fehlende Belege"],
-      ["/buchhaltung/ueberweisungen", "Lieferanten bezahlen"],
-      ["/buchhaltung/regelmaessig", "Regelmäßige Ausgaben"],
-      ["/buchhaltung/geldvorschau", "Geldvorschau"],
-      ["/buchhaltung/kasse", "Kasse"],
-      ["/buchhaltung/fahrten", "Fahrten & Reisen"],
-      ["/buchhaltung/umsatzsteuer", "Umsatzsteuer"],
-      ["/buchhaltung/uebersicht", "Finanzübersicht"],
-    ]);
-    expect(of("fortgeschritten")?.map(([href]) => href)).toEqual([
-      "/buchhaltung/klaeren",
-      "/buchhaltung/auswertungen",
-      "/buchhaltung/perioden",
-      "/buchhaltung/datev",
-      "/buchhaltung/journal",
-      "/buchhaltung/handbuchung",
-      "/buchhaltung/anlagen",
-      "/buchhaltung/wertabgabe",
-    ]);
+  it("zehn Bereiche in Alltagswörtern; jeder führt auf seinen ersten Eintrag", () => {
+    expect(NAV_GROUPS.map((g) => g.label)).toEqual(["Start", "Rechnungen", "Angebote & Aufträge", "Belege", "Bank", "Kunden", "Produkte", "Steuern", "Auswertungen", "Einstellungen"]);
+    for (const g of NAV_GROUPS) expect(g.items[0]?.href, g.key).toBe(g.href);
   });
   it("Zähler an Fehlende Belege und Buchungen klären", () => {
     expect(ITEMS.filter((i) => i.badge).map((i) => [i.href, i.badge])).toEqual([
+      ["/benachrichtigungen", "notifications"],
       ["/buchhaltung/belege-fehlen", "receipts"],
       ["/buchhaltung/klaeren", "clarify"],
-      ["/benachrichtigungen", "notifications"],
     ]);
   });
   it("Unterseiten markieren genau einen Eintrag und ihre Gruppe", () => {
     const expected: Array<[string, string, string]> = [
-      ["/buchhaltung/uebersicht", "buchhaltung", "/buchhaltung/uebersicht"],
-      ["/buchhaltung/umsatzsteuer", "buchhaltung", "/buchhaltung/umsatzsteuer"],
-      ["/buchhaltung/kasse/abc123", "buchhaltung", "/buchhaltung/kasse"],
-      ["/buchhaltung/regelmaessig/neu", "buchhaltung", "/buchhaltung/regelmaessig"],
-      ["/buchhaltung/fahrten", "buchhaltung", "/buchhaltung/fahrten"],
-      ["/zeiten", "verkauf", "/zeiten"],
-      ["/buchhaltung/belege-fehlen", "buchhaltung", "/buchhaltung/belege-fehlen"],
-      ["/bankabgleich", "buchhaltung", "/bankabgleich"],
-      ["/buchhaltung/journal", "fortgeschritten", "/buchhaltung/journal"],
-      ["/buchhaltung/klaeren", "fortgeschritten", "/buchhaltung/klaeren"],
-      ["/buchhaltung/perioden", "fortgeschritten", "/buchhaltung/perioden"],
-      ["/buchhaltung/handbuchung", "fortgeschritten", "/buchhaltung/handbuchung"],
-      ["/buchhaltung/anlagen/afa", "fortgeschritten", "/buchhaltung/anlagen"],
-      ["/buchhaltung/wertabgabe", "fortgeschritten", "/buchhaltung/wertabgabe"],
-      ["/buchhaltung/auswertungen/euer", "fortgeschritten", "/buchhaltung/auswertungen"],
-      ["/buchhaltung/auswertungen/umsatzsteuer", "fortgeschritten", "/buchhaltung/auswertungen"],
-      ["/lieferscheine/abc", "dokumente", "/lieferscheine"],
+      ["/buchhaltung/uebersicht", "auswertungen", "/buchhaltung/uebersicht"],
+      ["/buchhaltung/umsatzsteuer", "steuern", "/buchhaltung/umsatzsteuer"],
+      ["/buchhaltung/kasse/abc123", "bank", "/buchhaltung/kasse"],
+      ["/buchhaltung/regelmaessig/neu", "belege", "/buchhaltung/regelmaessig"],
+      ["/buchhaltung/fahrten", "belege", "/buchhaltung/fahrten"],
+      ["/zeiten", "kunden", "/zeiten"],
+      ["/buchhaltung/belege-fehlen", "belege", "/buchhaltung/belege-fehlen"],
+      ["/bankabgleich", "bank", "/bankabgleich"],
+      ["/buchhaltung/journal", "auswertungen", "/buchhaltung/journal"],
+      ["/buchhaltung/klaeren", "auswertungen", "/buchhaltung/klaeren"],
+      ["/buchhaltung/perioden", "auswertungen", "/buchhaltung/perioden"],
+      ["/buchhaltung/handbuchung", "auswertungen", "/buchhaltung/handbuchung"],
+      ["/buchhaltung/anlagen/afa", "steuern", "/buchhaltung/anlagen"],
+      ["/buchhaltung/wertabgabe", "steuern", "/buchhaltung/wertabgabe"],
+      ["/buchhaltung/auswertungen/euer", "steuern", "/buchhaltung/auswertungen/euer"],
+      ["/buchhaltung/auswertungen/umsatzsteuer", "auswertungen", "/buchhaltung/auswertungen"],
+      ["/lieferscheine/abc", "auftraege", "/lieferscheine"],
     ];
     for (const [path, group, href] of expected) {
       expect(activeGroupKey(path, ""), path).toBe(group);
@@ -150,7 +121,7 @@ describe("nav — einfaches Menü", () => {
     }
   });
   it("untere Leiste: vier Ziele aus dem Menü mit demselben Namen", () => {
-    expect(MOBILE_NAV.map((i) => i.label)).toEqual(["Start", "Belege", "Zahlungen", "Rechnungen"]);
+    expect(MOBILE_NAV.map((i) => i.label)).toEqual(["Start", "Belege", "Bank", "Rechnungen"]);
     for (const m of MOBILE_NAV.slice(1)) expect(ITEMS.find((i) => i.href === m.href)?.label).toBe(m.label);
   });
 });
@@ -183,8 +154,8 @@ describe("findPages", () => {
       ["ustva", "/buchhaltung/umsatzsteuer"],
       ["SEPA", "/buchhaltung/ueberweisungen"],
       ["Liquidität", "/buchhaltung/geldvorschau"],
-      ["EÜR", "/buchhaltung/auswertungen"],
-      ["euer", "/buchhaltung/auswertungen"],
+      ["EÜR", "/buchhaltung/auswertungen/euer"],
+      ["euer", "/buchhaltung/auswertungen/euer"],
       ["Umsaetze", "/bankabgleich"],
       ["Journal", "/buchhaltung/journal"],
       ["Briefpapier", "/einstellungen/briefpapier"],

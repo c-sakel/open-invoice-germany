@@ -14,13 +14,15 @@ interface Props {
   paymentInvoiceIds: ReadonlyMap<string, string>;
   /** Ids der Buchungen, deren Buchungsaufgabe von Hand gelöst oder bestätigt wurde. Fehlt die Angabe, ist die Ansicht rein lesend; mit Angabe erscheint "Gegenbuchen" bei erlaubter Herkunft. */
   reversibleIds?: ReadonlySet<string>;
+  /** Einnahme ohne eigene Rechnung je Herkunfts-Id (Einnahme oder Zahlung). */
+  incomeIds?: ReadonlyMap<string, string>;
 }
 
 /** Nur lesende Journalansicht: Zeile je Buchung, aufklappbar mit Konto, Soll/Haben, Betrag, Steuerschlüssel. Keine Bearbeitung; Gegenbuchen nur bei erlaubter Herkunft. */
-export function JournalTable({ entries, accountNames, paymentInvoiceIds, reversibleIds }: Props) {
+export function JournalTable({ entries, accountNames, paymentInvoiceIds, incomeIds, reversibleIds }: Props) {
   if (entries.length === 0) return <EmptyState text="Keine Buchungen für diesen Filter." />;
   return (
-    <div className="rounded-[var(--radius-card)] bg-sheet shadow-[var(--shadow-card)]">
+    <div className="rounded-[var(--radius-card)] bg-sheet border border-rule">
       <div className="hidden grid-cols-[6rem_6.5rem_1fr_10rem_8rem] gap-3 border-b border-rule px-4 py-2 text-xs font-medium text-ink-muted sm:grid" aria-hidden="true">
         <span>Nr.</span>
         <span>Buchungsdatum</span>
@@ -30,7 +32,7 @@ export function JournalTable({ entries, accountNames, paymentInvoiceIds, reversi
       </div>
       <ul className="divide-y divide-rule">
         {entries.map((e) => {
-          const href = originHref(e.origin, e.originId, paymentInvoiceIds);
+          const href = originHref(e.origin, e.originId, paymentInvoiceIds, incomeIds);
           return (
             <li key={e.id}>
               <details className="group">
@@ -77,7 +79,7 @@ export function JournalTable({ entries, accountNames, paymentInvoiceIds, reversi
                     {e.reason && <span>Grund: {e.reason}</span>}
                     {href && (
                       <Link href={href} className="font-medium text-pen hover:underline">
-                        {e.origin === "INVOICE" ? "Zur Rechnung" : "Zur Rechnung der Zahlung"}
+                        {href.startsWith("/einnahmen/") ? "Zur Einnahme" : e.origin === "INVOICE" ? "Zur Rechnung" : "Zur Rechnung der Zahlung"}
                       </Link>
                     )}
                   </p>

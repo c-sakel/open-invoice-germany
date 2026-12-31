@@ -1,3 +1,4 @@
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getActiveOrg } from "@/lib/org";
@@ -13,6 +14,9 @@ import { SendEmailDialog } from "@/components/SendEmailDialog";
 import { EmailHistory } from "@/components/EmailHistory";
 import { ShareLinkPanel } from "@/components/ShareLinkPanel";
 import { AttachmentPanel } from "@/components/AttachmentPanel";
+import { TasksCard } from "@/components/task/TasksCard";
+import { openTasksFor } from "@/domain/task/tasks";
+import { berlinDateKey } from "@/lib/berlin-time";
 import { listAttachments } from "@/domain/attachment/manage";
 import { LineItemsTable } from "@/components/LineItemsTable";
 import { DocumentChain } from "@/components/DocumentChain";
@@ -98,6 +102,7 @@ export default async function DokumentDetail({
   const hasDownpayments = billing != null && billing.downpaymentGrossCents > 0;
   const archived = q.archivedAt !== null;
   const attachments = await listAttachments(org.id, "QUOTE", q.id);
+  const tasks = await openTasksFor(org.id, { type: "QUOTE", id: q.id });
 
   // Phase 13d, Task 4: TEMPLATE_SAVE ist unabhaengig vom Status verfuegbar (siehe
   // src/domain/document/actions.ts#quoteActions) — ueber availableActions statt einer
@@ -153,45 +158,49 @@ export default async function DokumentDetail({
               PDF
             </a>
             <SendEmailDialog docType={q.kind as EmailDocType} docId={q.id} />
-            {/* S5 (Fix-Welle 1, Spec C "Primäraktion je Status"): "Neue Rechnung" steht auf
-                JEDER Belegseite zusaetzlich als sekundaerer Link zur Verfuegung — bisher nur
-                auf der Rechnungsseite selbst umgesetzt. */}
-            <Link
-              href={`/rechnungen/neu?customerId=${q.customer.id}`}
-              className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
-            >
-              Neue Rechnung
-            </Link>
+            <IfAllowed>
+              {/* S5 (Fix-Welle 1, Spec C "Primäraktion je Status"): "Neue Rechnung" steht auf
+                  JEDER Belegseite zusaetzlich als sekundaerer Link zur Verfuegung — bisher nur
+                  auf der Rechnungsseite selbst umgesetzt. */}
+              <Link
+                href={`/rechnungen/neu?customerId=${q.customer.id}`}
+                className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
+              >
+                Neue Rechnung
+              </Link>
+            </IfAllowed>
           </>
         }
         more={
-          <ActionMenu>
-            <DocumentActionsMenuItems
-              type="QUOTE"
-              id={q.id}
-              status={status}
-              archived={archived}
-              cancelInfo={{ noun: KIND_TITLE[q.kind] ?? "Beleg", number: q.number, linkedInvoices: (billing != null && billing.invoiceIds.length > 0) || q.convertedToInvoiceId !== null }}
-            />
-            {canSaveTemplate && (
-              <ActionMenuItem>
-                <SaveTemplateDialog docType="QUOTE" docId={q.id} defaultName={q.number ?? undefined} asMenuItem />
-              </ActionMenuItem>
-            )}
-            <DocumentMoreMenu
-              quoteId={q.id}
-              convertedToInvoiceId={q.convertedToInvoiceId}
-              showToOrderConfirmation={convert.orderConfirmation}
-              showToInvoice={convert.invoice}
-              showToDeliveryNote={convert.deliveryNote}
-              // Task 4 (Phase 5, §13-15 UStG): nur solange die Gesamtleistung noch nicht voll
-              // abgerechnet ist; hasDownpayments/hasPartialInvoices blenden hier nur die
-              // jeweils andere Art aus, die endgueltige Pruefung bleibt serverseitig (409).
-              showPartialInvoice={canBillQuote && !hasDownpayments}
-              showDownpaymentInvoice={canBillQuote && !hasPartialInvoices}
-              showFinalInvoice={billing != null && hasDownpayments && !billing.hasActiveFinal}
-            />
-          </ActionMenu>
+          <IfAllowed>
+            <ActionMenu>
+              <DocumentActionsMenuItems
+                type="QUOTE"
+                id={q.id}
+                status={status}
+                archived={archived}
+                cancelInfo={{ noun: KIND_TITLE[q.kind] ?? "Beleg", number: q.number, linkedInvoices: (billing != null && billing.invoiceIds.length > 0) || q.convertedToInvoiceId !== null }}
+              />
+              {canSaveTemplate && (
+                <ActionMenuItem>
+                  <SaveTemplateDialog docType="QUOTE" docId={q.id} defaultName={q.number ?? undefined} asMenuItem />
+                </ActionMenuItem>
+              )}
+              <DocumentMoreMenu
+                quoteId={q.id}
+                convertedToInvoiceId={q.convertedToInvoiceId}
+                showToOrderConfirmation={convert.orderConfirmation}
+                showToInvoice={convert.invoice}
+                showToDeliveryNote={convert.deliveryNote}
+                // Task 4 (Phase 5, §13-15 UStG): nur solange die Gesamtleistung noch nicht voll
+                // abgerechnet ist; hasDownpayments/hasPartialInvoices blenden hier nur die
+                // jeweils andere Art aus, die endgueltige Pruefung bleibt serverseitig (409).
+                showPartialInvoice={canBillQuote && !hasDownpayments}
+                showDownpaymentInvoice={canBillQuote && !hasPartialInvoices}
+                showFinalInvoice={billing != null && hasDownpayments && !billing.hasActiveFinal}
+              />
+            </ActionMenu>
+          </IfAllowed>
         }
         notice={
           q.kind === "PROFORMA" ? (
@@ -228,6 +237,7 @@ export default async function DokumentDetail({
               docId={q.id}
               initial={attachments.map((a) => ({ id: a.id, filename: a.filename, mime: a.mime, sizeBytes: a.sizeBytes }))}
             />
+            <TasksCard link={{ type: "QUOTE", id: q.id }} tasks={tasks} today={berlinDateKey(new Date())} />
             <DocumentChain orgId={org.id} type="QUOTE" id={q.id} />
           </>
         }

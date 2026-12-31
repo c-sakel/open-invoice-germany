@@ -29,7 +29,7 @@ export default async function EmailTemplatesPage({ searchParams }: { searchParam
     <div className="space-y-6">
       <SettingsTabs active="vorlagen" />
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight">Textvorlagen</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Textvorlagen</h1>
         <Link href="/einstellungen/vorlagen/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
           Neue Vorlage
         </Link>

@@ -1,3 +1,4 @@
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getActiveOrg } from "@/lib/org";
@@ -124,49 +125,53 @@ export default async function LieferscheinDetail({
             </a>
           )}
           {dn.status !== "DRAFT" && <SendEmailDialog docType="DELIVERY_NOTE" docId={dn.id} />}
-          {/* S5 (Fix-Welle 1, Spec C "Primäraktion je Status"): "Neue Rechnung" steht auf
-              JEDER Belegseite zusaetzlich als sekundaerer Link zur Verfuegung — bisher nur
-              auf der Rechnungsseite selbst umgesetzt. */}
-          <Link
-            href={`/rechnungen/neu?customerId=${dn.customer.id}`}
-            className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
-          >
-            Neue Rechnung
-          </Link>
+          <IfAllowed>
+            {/* S5 (Fix-Welle 1, Spec C "Primäraktion je Status"): "Neue Rechnung" steht auf
+                JEDER Belegseite zusaetzlich als sekundaerer Link zur Verfuegung — bisher nur
+                auf der Rechnungsseite selbst umgesetzt. */}
+            <Link
+              href={`/rechnungen/neu?customerId=${dn.customer.id}`}
+              className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
+            >
+              Neue Rechnung
+            </Link>
+          </IfAllowed>
         </>
       }
       more={
-        <ActionMenu>
-          <DocumentActionsMenuItems type="DELIVERY_NOTE" id={dn.id} status={dn.status} archived={archived} cancelInfo={{ noun: "Lieferschein", number: dn.number }} />
-          {canSaveTemplate && (
-            <ActionMenuItem>
-              <SaveTemplateDialog docType="DELIVERY_NOTE" docId={dn.id} defaultName={dn.number ?? undefined} asMenuItem />
-            </ActionMenuItem>
-          )}
-          {/* canBillDeliveryNote (CREATED/SENT/DELIVERED) und status === DRAFT schliessen sich
-              gegenseitig aus — hoechstens einer der beiden folgenden Eintraege erscheint,
-              der Trenner davor gilt fuer beide gleichermassen. */}
-          {(canBillDeliveryNote || dn.status === "DRAFT") && <ActionMenuSeparator />}
-          {canBillDeliveryNote && (
-            <ActionMenuItem>
-              {/* B11 (Fix-Welle): Teilrechnung aus Lieferschein — Share-Modi nur, wenn
-                    alle Positionen einen Preis tragen. */}
-                <ConvertMenu
-                  asMenuItem
-                  sourceType="DELIVERY_NOTE"
-                  sourceId={dn.id}
-                  showToDeliveryNote={false}
-                  showPartialInvoice={canBillDeliveryNote}
-                  allowShareModesInPartialInvoice={allowShareModes}
-                />
-            </ActionMenuItem>
-          )}
-          {dn.status === "DRAFT" && (
-            <ActionMenuItem>
-              <a href="#druckoptionen">Druckoptionen</a>
-            </ActionMenuItem>
-          )}
-        </ActionMenu>
+        <IfAllowed>
+          <ActionMenu>
+            <DocumentActionsMenuItems type="DELIVERY_NOTE" id={dn.id} status={dn.status} archived={archived} cancelInfo={{ noun: "Lieferschein", number: dn.number }} />
+            {canSaveTemplate && (
+              <ActionMenuItem>
+                <SaveTemplateDialog docType="DELIVERY_NOTE" docId={dn.id} defaultName={dn.number ?? undefined} asMenuItem />
+              </ActionMenuItem>
+            )}
+            {/* canBillDeliveryNote (CREATED/SENT/DELIVERED) und status === DRAFT schliessen sich
+                gegenseitig aus — hoechstens einer der beiden folgenden Eintraege erscheint,
+                der Trenner davor gilt fuer beide gleichermassen. */}
+            {(canBillDeliveryNote || dn.status === "DRAFT") && <ActionMenuSeparator />}
+            {canBillDeliveryNote && (
+              <ActionMenuItem>
+                {/* B11 (Fix-Welle): Teilrechnung aus Lieferschein — Share-Modi nur, wenn
+                      alle Positionen einen Preis tragen. */}
+                  <ConvertMenu
+                    asMenuItem
+                    sourceType="DELIVERY_NOTE"
+                    sourceId={dn.id}
+                    showToDeliveryNote={false}
+                    showPartialInvoice={canBillDeliveryNote}
+                    allowShareModesInPartialInvoice={allowShareModes}
+                  />
+              </ActionMenuItem>
+            )}
+            {dn.status === "DRAFT" && (
+              <ActionMenuItem>
+                <a href="#druckoptionen">Druckoptionen</a>
+              </ActionMenuItem>
+            )}
+          </ActionMenu>
+        </IfAllowed>
       }
       notice={
         <>
@@ -222,11 +227,13 @@ export default async function LieferscheinDetail({
         </div>
       </CollapsibleSection>
 
-      {dn.status === "DRAFT" && (
-        <div id="druckoptionen">
-          <PrintOptionsPanel docId={dn.id} apiKind="delivery-notes" effective={effectivePrint} initialOverride={printOverride} layouts={listLayouts()} />
-        </div>
-      )}
+      <IfAllowed>
+        {dn.status === "DRAFT" && (
+          <div id="druckoptionen">
+            <PrintOptionsPanel docId={dn.id} apiKind="delivery-notes" effective={effectivePrint} initialOverride={printOverride} layouts={listLayouts()} />
+          </div>
+        )}
+      </IfAllowed>
 
       <EmailHistory docType="DELIVERY_NOTE" docId={dn.id} />
 

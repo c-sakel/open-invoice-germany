@@ -65,7 +65,7 @@ export default async function DatevSettingsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="datev" />
-      <h1 className="text-2xl font-bold tracking-tight">DATEV</h1>
+      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">DATEV</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         Buchungsstapel und Debitorenstammdaten als Datei für den Steuerberater. Es gibt keine Verbindung zu DATEV; die ZIP-Datei wird dort importiert.
       </p>

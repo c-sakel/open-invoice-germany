@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { loadIncomeRefs } from "@/domain/income/refs";
 import { getActiveOrg } from "@/lib/org";
 import { prisma } from "@/lib/db";
 import { getAccountingSettings, getAccountingStatus } from "@/domain/accounting/settings";
@@ -44,11 +45,22 @@ export default async function ClarifyPage({ searchParams }: { searchParams: Prom
     const invoiceId = payments.find((p) => p.id === paymentId)?.invoiceId;
     return entries.filter((e) => e.originId === invoiceId).map((e) => ({ id: e.id, label: `Rechnungsbuchung ${e.seq}/${e.fiscalYear}` }));
   };
-  const rows = list.items.map((i) => ({ ...toClarifyRowDto(i), ...(i.origin === "PAYMENT" ? { settleOptions: settleFor(i.originId) } : {}) }));
+  // Dasselbe fuer Zahlungen zu Einnahmen ohne eigene Rechnung.
+  const incomeRefsById = await loadIncomeRefs(org.id, list.items.filter((i) => i.origin === "INCOME_PAYMENT").map((i) => i.originId));
+  const incomeEntries =
+    incomeRefsById.size > 0
+      ? await prisma.journalEntry.findMany({
+          where: { orgId: org.id, origin: "INCOME", originId: { in: [...incomeRefsById.values()].map((r) => r.id) }, reversesEntryId: null, reversedBy: { is: null } },
+          select: { id: true, seq: true, fiscalYear: true, originId: true },
+        })
+      : [];
+  const settleIncome = (paymentId: string): { id: string; label: string }[] =>
+    incomeEntries.filter((e) => e.originId === incomeRefsById.get(paymentId)?.id).map((e) => ({ id: e.id, label: `Buchung der Einnahme ${e.seq}/${e.fiscalYear}` }));
+  const rows = list.items.map((i) => ({ ...toClarifyRowDto(i), ...(i.origin === "PAYMENT" ? { settleOptions: settleFor(i.originId) } : i.origin === "INCOME_PAYMENT" ? { settleOptions: settleIncome(i.originId) } : {}) }));
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight">Buchungen klären</h1>
+      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Buchungen klären</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         {ACCOUNTING_DISCLAIMER} Hier stehen Vorgänge, die nicht automatisch gebucht werden konnten oder noch auf den Buchungslauf warten.
       </p>

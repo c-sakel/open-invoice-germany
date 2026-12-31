@@ -1,3 +1,4 @@
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma, dbInternal } from "@/lib/db";
@@ -146,13 +147,15 @@ export default async function AboDetail({ params }: { params: Promise<{ id: stri
           <Link href="/abos" className="text-sm text-ink-muted hover:text-ink">
             ← Abos
           </Link>
-          <h1 className="text-2xl font-bold tracking-tight">{rec.title}</h1>
+          <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{rec.title}</h1>
           <span className={`rounded px-2 py-0.5 text-xs font-medium ${s.cls}`}>{s.text}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link href={`/abos/${rec.id}/bearbeiten`} className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">
-            Bearbeiten
-          </Link>
+          <IfAllowed>
+            <Link href={`/abos/${rec.id}/bearbeiten`} className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">
+              Bearbeiten
+            </Link>
+          </IfAllowed>
           <RecurringActions
             id={rec.id}
             status={rec.status}

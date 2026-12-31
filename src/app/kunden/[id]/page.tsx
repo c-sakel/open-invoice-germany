@@ -1,3 +1,4 @@
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getActiveOrg } from "@/lib/org";
@@ -7,6 +8,7 @@ import { CONTACT_ROLE_LABEL, loadContactRoles } from "@/domain/customer/roles";
 import { customerOverview } from "@/domain/customer/overview";
 import { NotFoundError } from "@/domain/errors";
 import { monthlyRevenue } from "@/domain/reporting/revenue";
+import { contactTotals } from "@/domain/reporting/contact-totals";
 import { paymentBehaviour } from "@/domain/reporting/payment-behaviour";
 import { CustomerTabs } from "@/components/customers/CustomerTabs";
 import { VatCheckPanel } from "@/components/customers/VatCheckPanel";
@@ -22,6 +24,7 @@ import { DataTable } from "@/components/ui/DataTable";
 import { Card } from "@/components/ui/Card";
 import { CsvLink } from "@/components/ui/CsvLink";
 import { Kpi } from "@/components/ui/Kpi";
+import { ContactTotalsCards } from "@/components/customers/ContactTotalsCards";
 import { MandateInfo, hasMandate } from "@/components/customers/MandateInfo";
 import { formatCents } from "@/lib/money";
 import { PortalLinkCard } from "@/components/customers/PortalLinkCard";
@@ -31,6 +34,8 @@ import { listPortalEvents } from "@/domain/portal/access";
 import { labelPortalEvents } from "@/domain/portal/event-labels";
 import { AttachmentPanel } from "@/components/AttachmentPanel";
 import { NotesCard } from "@/components/customers/NotesCard";
+import { TasksCard } from "@/components/task/TasksCard";
+import { openTasksFor } from "@/domain/task/tasks";
 import { listAttachments } from "@/domain/attachment/manage";
 import { listCustomerNotes } from "@/domain/customer/notes";
 import { durationLabel } from "@/domain/time/calc";
@@ -76,9 +81,9 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
   ]);
   const portalEvents = await labelPortalEvents(org.id, portalEventRows.items);
 
-  const { customer, kpis } = overview;
-  const [roleOf, incomingCount] = await Promise.all([loadContactRoles(org.id, [id]), dbInternal.incomingInvoice.count({ where: { orgId: org.id, supplierContactId: id } })]);
-  const [notes, files, times] = await Promise.all([listCustomerNotes(org.id, id), listAttachments(org.id, "CUSTOMER", id), openTimes(org.id, id)]);
+  const { customer } = overview;
+  const [totals, roleOf, incomingCount] = await Promise.all([contactTotals(org.id, [id]).then((m) => m.get(id) ?? []), loadContactRoles(org.id, [id]), dbInternal.incomingInvoice.count({ where: { orgId: org.id, supplierContactId: id } })]);
+  const [notes, tasks, files, times] = await Promise.all([listCustomerNotes(org.id, id), openTasksFor(org.id, { type: "CUSTOMER", id }), listAttachments(org.id, "CUSTOMER", id), openTimes(org.id, id)]);
   const hasVatId = Boolean(customer.vatId?.trim());
   const vatChecks = hasVatId ? await listVatIdChecks(org.id, id, 10) : [];
   const { current, prior } = revenueWithPriorYear(revenue);
@@ -99,27 +104,19 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
           <Link href="/kunden" className="text-sm text-ink-muted hover:text-ink">
             ← Kunden
           </Link>
-          <h1 className="min-w-0 break-words text-2xl font-bold tracking-tight">{customer.name}</h1>
+          <h1 className="min-w-0 break-words text-[26px] font-semibold leading-tight tracking-tight">{customer.name}</h1>
           {customer.customerNumber && <span className="text-sm text-ink-muted">{customer.customerNumber}</span>}
           <span className="rounded bg-well px-1.5 py-0.5 text-xs font-medium text-ink-soft">{CONTACT_ROLE_LABEL[roleOf(id)]}</span>
           {customer.isArchived && <StatusBadge status="ARCHIVED" />}
         </div>
-        <Link href={`/kunden/${id}/bearbeiten`} className="rounded-md border border-rule-strong bg-sheet px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
-          Bearbeiten
-        </Link>
+        <IfAllowed>
+          <Link href={`/kunden/${id}/bearbeiten`} className="rounded-md border border-rule-strong bg-sheet px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
+            Bearbeiten
+          </Link>
+        </IfAllowed>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card>
-          <Kpi label="Offener Betrag" value={formatCents(kpis.openCents)} />
-        </Card>
-        <Card>
-          <Kpi label="Davon überfällig" value={formatCents(kpis.overdueCents)} tone={kpis.overdueCents > 0 ? "stamp" : "default"} />
-        </Card>
-        <Card>
-          <Kpi label={isSmallBusiness ? "Umsatz" : "Nettoumsatz"} value={formatCents(kpis.totalRevenueCents)} />
-        </Card>
-      </div>
+      <ContactTotalsCards totals={totals} smallBusiness={isSmallBusiness} supplier={incomingCount > 0} contactName={customer.name} />
 
       {incomingCount > 0 && (
         <p className="text-sm text-ink-soft">
@@ -141,6 +138,7 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <NotesCard customerId={id} notes={notes} today={berlinDateKey(new Date())} />
+        <TasksCard link={{ type: "CUSTOMER", id }} tasks={tasks} today={berlinDateKey(new Date())} />
         <AttachmentPanel docType="CUSTOMER" title="Dateien" docId={id} initial={files.map((f) => ({ id: f.id, filename: f.filename, mime: f.mime, sizeBytes: f.sizeBytes }))} />
       </div>
 
@@ -172,27 +170,29 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
         </Card>
       )}
 
-      <Card title="Kundenportal">
-        <PortalLinkCard
-          customerId={id}
-          portalEnabled={portalSettings.enabled}
-          customerArchived={customer.isArchived}
-          link={
-            portalStatus
-              ? {
-                  active: portalStatus.active,
-                  createdAt: portalStatus.createdAt.toISOString(),
-                  expiresAt: portalStatus.expiresAt.toISOString(),
-                  revokedAt: portalStatus.revokedAt?.toISOString() ?? null,
-                  lastViewedAt: portalStatus.lastViewedAt?.toISOString() ?? null,
-                  viewCount: portalStatus.viewCount,
-                }
-              : null
-          }
-          events={portalEvents.map((e) => ({ id: e.id, at: e.at.toISOString(), kind: e.kind, fileKind: e.fileKind, docNumber: e.docNumber }))}
-          defaultRecipient={customer.invoiceEmail?.trim() || customer.email?.trim() || ""}
-        />
-      </Card>
+      <IfAllowed>
+        <Card title="Kundenportal">
+          <PortalLinkCard
+            customerId={id}
+            portalEnabled={portalSettings.enabled}
+            customerArchived={customer.isArchived}
+            link={
+              portalStatus
+                ? {
+                    active: portalStatus.active,
+                    createdAt: portalStatus.createdAt.toISOString(),
+                    expiresAt: portalStatus.expiresAt.toISOString(),
+                    revokedAt: portalStatus.revokedAt?.toISOString() ?? null,
+                    lastViewedAt: portalStatus.lastViewedAt?.toISOString() ?? null,
+                    viewCount: portalStatus.viewCount,
+                  }
+                : null
+            }
+            events={portalEvents.map((e) => ({ id: e.id, at: e.at.toISOString(), kind: e.kind, fileKind: e.fileKind, docNumber: e.docNumber }))}
+            defaultRecipient={customer.invoiceEmail?.trim() || customer.email?.trim() || ""}
+          />
+        </Card>
+      </IfAllowed>
 
       <Card title="Zahlungsverhalten">
         <div className="grid gap-4 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-8">
@@ -316,7 +316,7 @@ interface DocRow {
 /** Belegliste eines Kunden-Tabs: Tabelle ab `sm`, darunter Karten (DataTable). */
 function DocTable({ rows, caption, emptyText, dateHeader = "Datum", amountHeader }: { rows: DocRow[]; caption: string; emptyText: string; dateHeader?: string; amountHeader: string }) {
   return (
-    <div className="rounded-[var(--radius-card)] bg-sheet px-2 shadow-[var(--shadow-card)] sm:px-3">
+    <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
       <DataTable
         caption={caption}
         rows={rows}

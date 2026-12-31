@@ -95,7 +95,7 @@ export function CashBookManager({ books, enabled, initialKey }: { books: readonl
       {books.length === 0 ? (
         <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm text-ink-soft">Es gibt noch kein Kassenbuch.</p>
       ) : (
-        <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet shadow-[var(--shadow-card)]">
+        <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet border border-rule">
           <table className="w-full min-w-[32rem] text-left text-sm">
             <caption className="sr-only">Kassenbücher</caption>
             <thead className="border-b border-rule text-xs text-ink-muted">
@@ -124,7 +124,7 @@ export function CashBookManager({ books, enabled, initialKey }: { books: readonl
           </table>
         </div>
       )}
-      <form onSubmit={create} className="max-w-xl space-y-3 rounded-[var(--radius-card)] bg-sheet p-4 shadow-[var(--shadow-card)]" aria-label="Kassenbuch anlegen">
+      <form onSubmit={create} className="max-w-xl space-y-3 rounded-[var(--radius-card)] bg-sheet p-4 border border-rule" aria-label="Kassenbuch anlegen">
         <h2 className="text-[15px] font-semibold">Kassenbuch anlegen</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-sm">

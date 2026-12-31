@@ -34,7 +34,7 @@ export default async function BankFetchSettingsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="kontoabruf" />
-      <h1 className="text-2xl font-bold tracking-tight">Kontoabruf</h1>
+      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Kontoabruf</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         Umsätze Ihres Geschäftskontos per FinTS abrufen und im Bankabgleich zuordnen. Der Abruf ist standardmäßig ausgeschaltet. {READ_ONLY_NOTICE}
       </p>

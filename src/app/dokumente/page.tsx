@@ -1,9 +1,14 @@
+import type { ComponentProps } from "react";
+import { cookies } from "next/headers";
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
+import { PageContainer } from "@/components/PageContainer";
 import { PageHeader } from "@/components/PageHeader";
+import { buttonClass } from "@/components/ui/Button";
 import { CsvLink } from "@/components/ui/CsvLink";
 import { getActiveOrg } from "@/lib/org";
 import { effectiveTaxScheme } from "@/lib/small-business";
-import { listQuotes, quoteStatusTabCounts, quoteListHeadline, type QuoteListResult, type QuoteListHeadline } from "@/domain/document/list";
+import { listQuotes, quoteStatusTabCounts, quoteListHeadline, type QuoteListResult, type QuoteListRow, type QuoteListHeadline } from "@/domain/document/list";
 import { availableActions, convertTargets } from "@/domain/document/actions";
 import { billingStateIndex, billingFilterIds } from "@/domain/document/billing-state";
 import { applyCustomerComboFilter, loadComboCustomer } from "@/domain/customer/list";
@@ -14,12 +19,14 @@ import { formatCents } from "@/lib/money";
 import { StatusBadge, BillingStateBadge } from "@/components/StatusBadge";
 import { FilterBar, type FilterField } from "@/components/list/FilterBar";
 import { Pagination } from "@/components/list/Pagination";
+import { DocumentSplit, type DocumentPreviewItem } from "@/components/list/DocumentSplit";
 import { RowActionsMenu } from "@/components/list/RowActionsMenu";
 import { StatusTabs, type StatusTab } from "@/components/list/StatusTabs";
 import { DataTable, nameCellCls, type DataColumn } from "@/components/ui/DataTable";
 import { ListHeadline, type HeadlineItem } from "@/components/list/ListHeadline";
 import { parseListQuery, runListFilter } from "@/lib/list-query";
 import { buildListeParam } from "@/domain/document/neighbors";
+import { previewOpen, PREVIEW_COOKIE } from "@/lib/view-prefs";
 import { QuoteStatus } from "@/schemas";
 
 export const dynamic = "force-dynamic";
@@ -157,7 +164,44 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
     { type: "select", name: "tag", label: "Tag", options: tags.map((t) => ({ value: t.id, label: t.name })) },
   ];
 
-  const columns: DataColumn<QuoteListResult["rows"][number]>[] = [
+  const menuOf = (d: QuoteListRow): ComponentProps<typeof RowActionsMenu> => {
+    const isDraft = d.effectiveStatus === "DRAFT";
+    // Nachtrag Punkt 1: convertedToInvoiceId/hasBilling an convertTargets, damit CONVERT im
+    // Zeilenmenue erscheint — der alte "Lieferschein erzeugen"-Eintrag in RowActionsMenu ist
+    // mit `!convert` bewacht, es entsteht kein Doppeleintrag.
+    const billed = (index.states.get(d.id) ?? "NONE") !== "NONE";
+    return {
+      kind: "QUOTE",
+      id: d.id,
+      actions: availableActions({ kind: "QUOTE", type: d.kind, status: d.effectiveStatus, isDraft, hasEmailLog: d.hasEmailLog }),
+      openHref: `/dokumente/${d.id}`,
+      editHref: isDraft ? `/dokumente/${d.id}/bearbeiten` : undefined,
+      pdfHref: `/api/documents/${d.id}/pdf`,
+      emailDocType: d.kind as "ANGEBOT" | "AUFTRAGSBESTAETIGUNG" | "PROFORMA",
+      hasEmailLog: d.hasEmailLog,
+      duplicateRoute: `/api/documents/${d.id}/duplicate`,
+      duplicateRedirect: "/dokumente/{id}",
+      cancelRoute: `/api/documents/${d.id}/status`,
+      cancelBody: { action: "CANCEL" },
+      cancelInfo: { noun: KIND_LABEL[d.kind] ?? "Beleg", number: d.number, linkedInvoices: billed || d.convertedToInvoiceId !== null },
+      convert: convertTargets({ kind: "QUOTE", type: d.kind, status: d.effectiveStatus, isDraft, convertedToInvoiceId: d.convertedToInvoiceId, hasBilling: billed }),
+      documentActions: { type: "QUOTE", status: d.effectiveStatus, archived: d.archivedAt !== null },
+      templateName: d.number ?? undefined,
+    };
+  };
+
+  const previews = rows.map((d): DocumentPreviewItem => ({
+    menu: menuOf(d),
+    href: detailHref(d.id),
+    title: `${KIND_LABEL[d.kind] ?? "Beleg"} ${d.number ?? "(Entwurf)"}`,
+    customerName: d.customerName,
+    status: d.effectiveStatus,
+    amount: formatCents(d.grossTotalCents, d.currency),
+    date: d.issueDate.toLocaleDateString("de-DE", { timeZone: "Europe/Berlin" }),
+  }));
+  const filtered = Object.entries(values).some(([k, v]) => k !== "offset" && v);
+
+  const columns: DataColumn<QuoteListRow>[] = [
     {
       key: "number",
       header: "Nummer",
@@ -166,7 +210,7 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
         const rowTags = tagsByDocId.get(d.id) ?? [];
         return (
           <>
-            <Link prefetch={false} href={detailHref(d.id)} className="font-medium text-pen hover:underline">
+            <Link prefetch={false} href={detailHref(d.id)} className="whitespace-nowrap font-medium text-pen hover:underline">
               {d.number ?? "—"}
             </Link>
             {rowTags.length > 0 && (
@@ -178,7 +222,7 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
         );
       },
     },
-    { key: "kind", header: "Art", mobile: "meta", cell: (d) => <span className="text-ink-soft">{KIND_LABEL[d.kind] ?? d.kind}</span> },
+    { key: "kind", header: "Art", mobile: "meta", wideOnly: "split", cell: (d) => <span className="text-ink-soft">{KIND_LABEL[d.kind] ?? d.kind}</span> },
     { key: "customer", header: "Kunde", mobile: "meta", cell: (d) => <span className={`${nameCellCls} text-ink-soft`}>{d.customerName}</span> },
     {
       key: "status",
@@ -199,57 +243,15 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
     {
       key: "actions",
       header: "Aktionen",
+      headerSrOnly: true,
       align: "right",
       mobile: "meta",
-      cell: (d) => {
-        const actions = availableActions({
-          kind: "QUOTE",
-          type: d.kind,
-          status: d.effectiveStatus,
-          isDraft: d.effectiveStatus === "DRAFT",
-          hasEmailLog: d.hasEmailLog,
-        });
-        // Nachtrag Punkt 1: convertedToInvoiceId/hasBilling an convertTargets, damit CONVERT im
-        // Zeilenmenue erscheint — der alte "Lieferschein erzeugen"-Eintrag in RowActionsMenu ist
-        // mit `!convert` bewacht, es entsteht kein Doppeleintrag.
-        const billingState = index.states.get(d.id) ?? "NONE";
-        const convert = convertTargets({
-          kind: "QUOTE",
-          type: d.kind,
-          status: d.effectiveStatus,
-          isDraft: d.effectiveStatus === "DRAFT",
-          convertedToInvoiceId: d.convertedToInvoiceId,
-          hasBilling: billingState !== "NONE",
-        });
-        return (
-          <RowActionsMenu
-            kind="QUOTE"
-            id={d.id}
-            actions={actions}
-            openHref={`/dokumente/${d.id}`}
-            editHref={d.effectiveStatus === "DRAFT" ? `/dokumente/${d.id}/bearbeiten` : undefined}
-            pdfHref={`/api/documents/${d.id}/pdf`}
-            emailDocType={d.kind as "ANGEBOT" | "AUFTRAGSBESTAETIGUNG" | "PROFORMA"}
-            hasEmailLog={d.hasEmailLog}
-            duplicateRoute={`/api/documents/${d.id}/duplicate`}
-            duplicateRedirect="/dokumente/{id}"
-            cancelRoute={`/api/documents/${d.id}/status`}
-            cancelBody={{ action: "CANCEL" }}
-            cancelInfo={{
-              noun: KIND_LABEL[d.kind] ?? "Beleg",
-              number: d.number,
-              linkedInvoices: billingState !== "NONE" || d.convertedToInvoiceId !== null,
-            }}
-            convert={convert}
-            documentActions={{ type: "QUOTE", status: d.effectiveStatus, archived: d.archivedAt !== null }}
-            templateName={d.number ?? undefined}
-          />
-        );
-      },
+      cell: (d) => <RowActionsMenu {...menuOf(d)} />,
     },
   ];
 
   return (
+    <PageContainer width="wide">
     <div className="space-y-6">
       <PageHeader
         title="Dokumente"
@@ -257,9 +259,11 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
         actions={
           <>
             <CsvLink href={"/api/exports/dokumente.csv" + (liste ? "?" + liste : "")} what="Dokumente" />
-            <Link href="/dokumente/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
-              Neues Dokument
-            </Link>
+            <IfAllowed href="/dokumente/neu">
+              <Link href="/dokumente/neu" className={buttonClass("primary")}>
+                Neues Dokument
+              </Link>
+            </IfAllowed>
           </>
         }
       />
@@ -276,16 +280,24 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
 
       <ListHeadline items={headlineItems} />
 
-      <div className="rounded-[var(--radius-card)] bg-sheet px-2 shadow-[var(--shadow-card)] sm:px-3">
+      <DocumentSplit items={previews} initialOpen={previewOpen((await cookies()).get(PREVIEW_COOKIE)?.value)}>
+      <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
         <DataTable
+          split
           caption="Dokumente"
           rows={rows}
           rowKey={(d) => d.id}
-          empty={{ text: "Keine Dokumente gefunden.", action: { label: "Erstes Angebot anlegen", href: "/dokumente/neu" } }}
+          empty={
+            filtered
+              ? { text: "Kein Dokument passt zu dieser Auswahl.", action: { label: "Alle Dokumente zeigen", href: "/dokumente" } }
+              : { text: "Keine Dokumente gefunden.", action: { label: "Erstes Angebot anlegen", href: "/dokumente/neu" } }
+          }
           columns={columns}
         />
         <Pagination basePath="/dokumente" searchParams={values} total={result.total} limit={result.limit} offset={result.offset} />
       </div>
+      </DocumentSplit>
     </div>
+    </PageContainer>
   );
 }

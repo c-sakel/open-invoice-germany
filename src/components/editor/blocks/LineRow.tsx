@@ -1,40 +1,18 @@
 "use client";
 
 /**
- * Eine Zeile der Positionstabelle (Phase 11c, Task 5) — `<tr>` je `DraftLine`, Inhalt
- * abhaengig von `lineType`. ITEM traegt die vollen Spalten (siehe `LineItemsEditor`s
- * Tabellenkopf); HEADING/TEXT/SUBTOTAL kollabieren die mittleren Spalten
- * (Beschreibung…Betrag) auf EINE `<td colSpan={middleColSpan}>` (sieben, bzw. sechs
- * ohne Rabatt-Spalte bei DELIVERY_NOTE, siehe unten) — "reduzierte Zeile" laut Brief,
- * spiegelt `renderInvoicePdf`s Behandlung dieser Zeilentypen (`src/lib/pdf/
- * invoice-pdf.ts` L276-303: HEADING/TEXT/SUBTOTAL haben kein Menge/Preis/USt, nur
- * `description`/`descriptionLong`).
+ * Eine Zeile der Positionen, Inhalt je nach `lineType`. ITEM traegt alle Spalten (Kopf in `LineItemsEditor`),
+ * HEADING/TEXT/SUBTOTAL nur Beschreibung (und Betrag der Zwischensumme) wie im PDF.
  *
- * Betrag-Zelle (ITEM, berechnet/readonly) und der Brutto-Hinweis unter dem Preisfeld
- * nutzen `computeLineNet` direkt (dieselbe Funktion wie `computeDraftTotals`,
- * `@/lib/pricing/line`) — NICHT die Aggregatwerte aus `DraftTotals` (die liefert nur
- * Summen je Steuersatz, keine Einzelzeilenbetraege). `grossDisplay` ist reine Anzeige:
- * die Betrag-Zelle (readonly, daher gefahrlos umschaltbar) zeigt Netto * (1 + Satz) im
- * Brutto-Modus, das Preisfeld selbst bleibt IMMER an `line.price`
- * (netto) gebunden — nur ein grauer Hinweistext daneben zeigt den Brutto-Aequivalent.
- * `effectiveRate` faellt im INVOICE-Modus bei `taxDisabled` (Steuerschema != REGULAR)
- * auf 0 zurueck, wie `toInvoicePayload`/`computeDraftTotals` es beim Speichern/Rechnen
- * ohnehin tun — sonst wuerde die Anzeige einen Steuersatz einrechnen, den der
- * gespeicherte Beleg nie ansetzt. Aus demselben Grund zeigt das USt-`<select>` bei
- * `taxDisabled` selbst 0 % an statt des (dann irrelevanten) `line.taxRate` (Task-5-
- * Fix, Minor) — sonst wuerde die deaktivierte Anzeige einen Satz behaupten, den der
- * gespeicherte Beleg nie ansetzt.
+ * Sichtbar sind Beschreibung, Artikelsuche, Menge, Einheit, Preis, USt und Betrag. Langtext, Artikelnummer, Rabatt und
+ * Leistungszeitraum stehen in `LineExtras` ("Mehr Angaben"), das sich mit einem Wert von selbst oeffnet.
  *
- * `showDiscount` (Task-5-Fix 2): DELIVERY_NOTE kennt serverseitig kein Rabattfeld
- * (`deliveryNoteLineInputSchema`, `toDeliveryNotePayload` in `draft.ts` sendet keinen
- * Rabatt) — die Rabatt-Spalte/-Zelle wird deshalb bei DELIVERY_NOTE gar nicht erst
- * gerendert (statt eines interaktiven Felds, dessen Wert beim Speichern still
- * verworfen wuerde), reduzierte Zeilen kollabieren dann auf `colSpan={6}` statt `{7}`.
+ * Betrag und Brutto-Hinweis nutzen `computeLineNet` wie `computeDraftTotals`. `grossDisplay` ist reine Anzeige: das
+ * Preisfeld bleibt an `line.price` (netto) gebunden, der Brutto-Wert steht als Hinweis darunter. Ohne Regelbesteuerung
+ * (`taxDisabled`) gilt 0 %, auch in der Auswahl, denn einen anderen Satz setzt der gespeicherte Beleg nie an.
  *
- * Langtext (`descriptionLong`) und Artikelnummer stehen bei jeder ITEM-Zeile direkt unter
- * dem Titel (kompaktes, mitwachsendes Feld, kein Ein-/Ausblenden mehr). Bei DELIVERY_NOTE
- * entfaellt nur der Langtext: `deliveryNoteLineInputSchema` kennt kein `descriptionLong`,
- * ein Eintrag wuerde beim Speichern still verworfen (M1, Abschluss-Review).
+ * Lieferscheine kennen weder Rabatt noch Langtext (`deliveryNoteLineInputSchema`); die Felder fehlen dort, statt dass ihr
+ * Wert beim Speichern still verworfen wird.
  */
 import { type DraftLine, type DraftAction, type LineType } from "@/lib/editor/draft";
 import { taxRateOptions } from "@/lib/editor/constants";
@@ -44,10 +22,10 @@ import { computeLineNet } from "@/lib/pricing/line";
 import { formatTaxPercent } from "@/lib/tax-rate";
 import { inputDenseCls } from "@/components/forms/fields";
 import { RichTextField } from "../RichTextField";
+import { LineExtras } from "./LineExtras";
 import { ProductPicker, type ProductOption } from "../ProductPicker";
 import { UnitSelect } from "./UnitSelect";
 import { LineRowMenu } from "./LineRowMenu";
-import { LineDiscountField } from "./LineDiscountField";
 import { useEditorCurrencySymbol } from "../currency-context";
 import type { MoveKind, ReorderHandleProps } from "./use-pointer-reorder";
 
@@ -123,7 +101,6 @@ export function LineRow({
   recurring = false,
 }: LineRowProps) {
   const sym = useEditorCurrencySymbol();
-  const showDiscount = mode !== "DELIVERY_NOTE";
   const allowTypeChange = mode !== "DELIVERY_NOTE";
 
   function patch(p: Partial<DraftLine>) {
@@ -134,6 +111,12 @@ export function LineRow({
       e.preventDefault();
       onEnterLast();
     }
+  }
+  // Enter in Menge oder Preis der letzten Zeile, wie im Beschreibungsfeld. Nicht im Abo-Formular: dort sendet Enter ab.
+  function onNumberKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (recurring || !isLast || e.key !== "Enter" || e.shiftKey || line.description.trim() === "") return;
+    e.preventDefault();
+    onEnterLast();
   }
   function onChangeBilling(billing: "FIXED" | "USAGE") {
     if (billing === "USAGE") patch({ billing, quantity: "0", usageUnitLabel: line.usageUnitLabel ?? "" });
@@ -179,20 +162,23 @@ export function LineRow({
 
   const reduced = line.lineType !== "ITEM";
   const fieldCls = `${inputDenseCls} w-full min-w-0`;
-  // Schmale Container (< 56rem): jede Zeile ist eine Karte im 6-Spalten-Raster, die Zellen
-  // tragen ihr Label per `data-label`. Ab `@4xl` klassische Tabellenzeile (table-fixed).
+  // Unter 56rem Containerbreite ist jede Zeile eine Karte, die Zellen tragen ihre Beschriftung per `data-label`: am Handy
+  // drei Felder nebeneinander, ab 28rem alle in einer Reihe (nicht im Abo, dort steht die Abrechnung mit in der Menge).
+  // Ab `@4xl` klassische Tabellenzeile (table-fixed).
   const cell = "@4xl:table-cell @4xl:py-1.5 @4xl:pr-2 before:mb-0.5 before:block before:text-[11px] before:text-ink-muted before:content-[attr(data-label)] @4xl:before:hidden";
-  // Beschreibung…Betrag (ohne Rabatt bei DELIVERY_NOTE, siehe Modulkommentar).
-  const middleColSpan = showDiscount ? 7 : 6;
+  const inRow = !recurring;
+  const span = (withTax: string, withoutTax: string) => (inRow ? (hideTax ? withoutTax : withTax) : "");
+  // Beschreibung bis Betrag.
+  const middleColSpan = hideTax ? 5 : 6;
 
   return (
     <>
       <tr
         ref={rowRef}
         onKeyDown={onRowKeyDown}
-        className={`${dragging ? "bg-pen-wash opacity-50 outline outline-2 -outline-offset-2 outline-pen " : ""}grid grid-cols-6 gap-x-2 gap-y-2 border-b border-rule py-3 align-top @4xl:table-row @4xl:py-0`}
+        className={`${dragging ? "bg-pen-wash opacity-50 outline outline-2 -outline-offset-2 outline-pen " : ""}grid grid-cols-6 gap-2 border-b border-rule py-3 align-top ${inRow ? "@md:grid-cols-[repeat(24,minmax(0,1fr))]" : ""} @4xl:table-row @4xl:py-0`}
       >
-        <td className="order-1 col-span-5 text-xs text-ink-muted @4xl:table-cell @4xl:py-1.5 @4xl:pr-2">
+        <td className={`order-1 col-span-5 whitespace-nowrap ${inRow ? "@md:col-span-3" : ""} text-xs text-ink-muted @4xl:table-cell @4xl:py-1.5 @4xl:pr-2`}>
           <button
             type="button"
             {...handleProps}
@@ -205,7 +191,7 @@ export function LineRow({
         </td>
 
         {reduced ? (
-          <td colSpan={middleColSpan} className="order-3 col-span-6 @4xl:table-cell @4xl:py-1.5 @4xl:pr-2">
+          <td colSpan={middleColSpan} className={`order-3 col-span-6 min-w-0 ${inRow ? "@md:order-2 @md:col-span-19" : ""} @4xl:table-cell @4xl:py-1.5 @4xl:pr-2`}>
             {line.lineType === "TEXT" ? (
               <div className="space-y-2">
                 <input
@@ -228,76 +214,55 @@ export function LineRow({
                   onChange={(e) => patch({ description: e.target.value })}
                   onKeyDown={onDescKeyDown}
                 />
-                {line.lineType === "SUBTOTAL" && <span className="whitespace-nowrap text-xs font-medium text-ink-soft">{fromCents(subtotalCents)} {sym}</span>}
+                {line.lineType === "SUBTOTAL" && <span className="tabular whitespace-nowrap text-xs font-medium text-ink-soft">{fromCents(subtotalCents)} {sym}</span>}
               </div>
             )}
           </td>
         ) : (
           <>
-            <td className="order-3 col-span-6 @4xl:table-cell @4xl:py-1.5 @4xl:pr-2">
-              {/* Titel als mitwachsendes Feld (1 Zeile, umbricht bei langem Titel) statt eines
-                  einzeiligen Inputs, der lange Titel abschneidet. Enter fuegt keinen
-                  Zeilenumbruch ein (Titel ist einzeilig), sondern nur in der letzten Zeile
-                  eine neue Position an (`onDescKeyDown`). */}
-              <textarea
-                ref={(el) => {
-                  registerDescRef(line.key, el);
-                  fitHeight(el);
-                }}
-                rows={1}
-                className={`${fieldCls} block resize-none overflow-hidden`}
-                placeholder="Beschreibung"
-                aria-label="Beschreibung"
-                value={line.description}
-                onChange={(e) => {
-                  fitHeight(e.target);
-                  patch({ description: e.target.value.replace(/\r?\n/g, " ") });
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !(isLast && !e.shiftKey)) e.preventDefault();
-                  onDescKeyDown(e);
-                }}
-              />
-              {mode !== "DELIVERY_NOTE" && (
+            {/* Als Karte loest sich die Zelle auf (`contents`): die weiteren Angaben stehen dann unter Menge und Preis. */}
+            <td className="contents @4xl:table-cell @4xl:py-1.5 @4xl:pr-2">
+              <div className={`order-3 col-span-6 min-w-0 ${inRow ? "@md:order-2 @md:col-span-19" : ""}`}>
+                {/* Titel als mitwachsendes Feld (1 Zeile, umbricht bei langem Titel) statt eines
+                    einzeiligen Inputs, der lange Titel abschneidet. Enter fuegt keinen
+                    Zeilenumbruch ein (Titel ist einzeilig), sondern nur in der letzten Zeile
+                    eine neue Position an (`onDescKeyDown`). */}
+                <textarea
+                  ref={(el) => {
+                    registerDescRef(line.key, el);
+                    fitHeight(el);
+                  }}
+                  rows={1}
+                  className={`${fieldCls} block resize-none overflow-hidden`}
+                  placeholder="Beschreibung"
+                  aria-label="Beschreibung"
+                  value={line.description}
+                  onChange={(e) => {
+                    fitHeight(e.target);
+                    patch({ description: e.target.value.replace(/\r?\n/g, " ") });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !(isLast && !e.shiftKey)) e.preventDefault();
+                    onDescKeyDown(e);
+                  }}
+                />
+                {/* Auch ohne Artikel sichtbar: "+ Neues Produkt" legt den ersten an. */}
                 <div className="mt-1">
-                  <RichTextField
-                    compact
-                    label="Langtext (optional)"
-                    placeholder="Langtext (optional)"
-                    value={line.descriptionLong}
-                    onChange={(v) => patch({ descriptionLong: v })}
-                    rows={2}
+                  <ProductPicker
+                    products={products}
+                    taxRates={taxRates}
+                    onPick={(p) => dispatch({ type: "applyProduct", key: line.key, product: p })}
+                    onCreated={onProductCreated}
+                    autoFocus={autoFocusProduct}
+                    taxScheme={taxScheme}
                   />
                 </div>
-              )}
-              <input
-                className={`${fieldCls} mt-1 text-xs`}
-                aria-label="Artikelnummer"
-                placeholder="Artikelnummer (optional)"
-                value={line.articleNumber}
-                onChange={(e) => patch({ articleNumber: e.target.value })}
-              />
-              {mode === "INVOICE" && (line.servicePeriodStart || line.servicePeriodEnd) && (
-                <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-ink-muted">
-                  Leistungszeitraum
-                  <input type="date" aria-label="Leistungszeitraum von" className={inputDenseCls} value={line.servicePeriodStart ?? ""} onChange={(e) => patch({ servicePeriodStart: e.target.value })} />
-                  bis
-                  <input type="date" aria-label="Leistungszeitraum bis" className={inputDenseCls} value={line.servicePeriodEnd ?? ""} onChange={(e) => patch({ servicePeriodEnd: e.target.value })} />
-                </div>
-              )}
-              {/* Auch ohne Artikel sichtbar: "+ Neues Produkt" legt den ersten an. */}
-              <div className="mt-1">
-                <ProductPicker
-                  products={products}
-                  taxRates={taxRates}
-                  onPick={(p) => dispatch({ type: "applyProduct", key: line.key, product: p })}
-                  onCreated={onProductCreated}
-                  autoFocus={autoFocusProduct}
-                  taxScheme={taxScheme}
-                />
+              </div>
+              <div className={`order-5 col-span-6 min-w-0 ${inRow ? "@md:col-span-24 @md:pl-10 @4xl:pl-0" : ""}`}>
+                <LineExtras line={line} mode={mode} dispatch={dispatch} />
               </div>
             </td>
-            <td data-label="Menge" className={`order-3 col-span-2 ${cell}`}>
+            <td data-label="Menge" className={`order-4 col-span-2 ${span("@md:col-span-4", "@md:col-span-5")} ${cell}`}>
               {recurring && (
                 <label className="mb-1 block text-[11px] text-ink-muted">
                   Abrechnung
@@ -325,25 +290,26 @@ export function LineRow({
                   />
                 </div>
               ) : (
-                <input className={fieldCls} aria-label="Menge" value={line.quantity} onChange={(e) => patch({ quantity: e.target.value })} />
+                <input className={fieldCls} aria-label="Menge" value={line.quantity} onChange={(e) => patch({ quantity: e.target.value })} onKeyDown={onNumberKeyDown} />
               )}
             </td>
-            <td data-label="Einheit" className={`order-3 col-span-2 ${cell}`}>
+            <td data-label="Einheit" className={`order-4 col-span-2 ${span("@md:col-span-5", "@md:col-span-6")} ${cell}`}>
               <UnitSelect value={line.unit} onChange={(v) => patch({ unit: v })} />
             </td>
-            <td data-label={hideTax ? "Preis" : grossDisplay ? "Preis (brutto)" : "Preis (netto)"} className={`order-3 col-span-2 ${cell}`}>
+            <td data-label={hideTax ? "Preis" : grossDisplay ? "Preis (brutto)" : "Preis (netto)"} className={`order-4 col-span-2 ${span("@md:col-span-5", "@md:col-span-6")} ${cell}`}>
               <input
                 className={fieldCls}
                 aria-label="Preis"
                 aria-invalid={priceError ? true : undefined}
                 value={line.price}
                 onChange={(e) => patch({ price: e.target.value })}
+                onKeyDown={onNumberKeyDown}
               />
-              {priceError && <div role="alert" className="mt-0.5 text-[11px] text-red-700">{priceError}</div>}
-              {grossHint && <div className="mt-0.5 text-[11px] text-ink-muted">{grossHint}</div>}
+              {priceError && <div role="alert" className="mt-0.5 text-[11px] text-stamp">{priceError}</div>}
+              {grossHint && <div className="tabular mt-0.5 text-[11px] text-ink-muted">{grossHint}</div>}
             </td>
             {!hideTax && (
-              <td data-label="USt." className={`order-3 col-span-2 ${cell}`}>
+              <td data-label="USt." className={`order-4 col-span-2 ${inRow ? "@md:col-span-4" : ""} ${cell}`}>
                 <select
                   className={fieldCls}
                   aria-label="USt-Satz"
@@ -364,18 +330,13 @@ export function LineRow({
                 </select>
               </td>
             )}
-            {showDiscount && (
-              <td data-label="Rabatt" className={`order-3 col-span-2 ${cell}`}>
-                <LineDiscountField line={line} dispatch={dispatch} />
-              </td>
-            )}
-            <td data-label="Betrag" className={`order-3 col-span-2 tabular-nums @4xl:text-right ${cell}`}>
-              {amountLabel}
+            <td data-label="Betrag" className={`order-4 text-right text-sm ${hideTax ? "col-span-6" : "col-span-4"} ${span("@md:col-span-6", "@md:col-span-7")} ${cell}`}>
+              <span className="tabular inline-block py-1.5 font-medium">{amountLabel}</span>
             </td>
           </>
         )}
 
-        <td className="order-2 col-span-1 text-right @4xl:table-cell @4xl:py-1.5 @4xl:align-top">
+        <td className={`order-2 col-span-1 text-right ${inRow ? "@md:order-3 @md:col-span-2" : ""} @4xl:table-cell @4xl:py-1.5 @4xl:align-top`}>
           <LineRowMenu
             canRemove={canRemove}
             onDuplicate={() => dispatch({ type: "duplicateLine", key: line.key })}

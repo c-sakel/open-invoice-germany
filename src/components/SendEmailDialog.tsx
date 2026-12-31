@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { EmailDocType } from "@/schemas/email";
@@ -41,6 +42,7 @@ export function SendEmailDialog({
   resendLogId,
   autoOpen,
   hideTrigger,
+  triggerClassName,
 }: {
   docType: EmailDocType;
   docId: string;
@@ -53,7 +55,10 @@ export function SendEmailDialog({
   autoOpen?: boolean;
   /** Blendet den eigenen Trigger-Button aus (nur bei `autoOpen` sinnvoll). */
   hideTrigger?: boolean;
+  /** Aussehen des Knopfs (Vorschau neben der Liste). */
+  triggerClassName?: string;
 }) {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -231,13 +236,14 @@ export function SendEmailDialog({
     }
   }
 
+  if (!mayEdit) return null;
   return (
     <>
       {!hideTrigger && (
         <button
           type="button"
           onClick={open}
-          className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
+          className={triggerClassName ?? "rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"}
         >
           {label ?? "Per E-Mail senden"}
         </button>

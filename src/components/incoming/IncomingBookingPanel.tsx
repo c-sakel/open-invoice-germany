@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -43,6 +44,7 @@ const NOTE = "rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-ink";
  */
 export function IncomingBookingPanel({ id, dto, taxes = [], eInvoice = false, nextOpen, payments = null, fromBank = null, header = null }: Props) {
   const { view } = dto;
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const [done, setDone] = useState<BookDto | null>(null);
   const [msg, setMsg] = useState<{ text: string; failed: boolean } | null>(null);
@@ -95,7 +97,7 @@ export function IncomingBookingPanel({ id, dto, taxes = [], eInvoice = false, ne
 
   return (
     <section aria-label="Kontierung und Buchung" className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
-      <h2 className="text-base font-medium text-ink">{booked || header === null ? "Buchung" : "Prüfen und buchen"}</h2>
+      <h2 className="text-base font-medium text-ink">{booked || header === null || !mayEdit ? "Buchung" : "Prüfen und buchen"}</h2>
       {payments?.wanted && !done && !showForm ? <WantedPaymentNote wanted={payments.wanted} /> : null}
 
       {dto.foreign && !view.blockers.includes("INCOMING_NOT_BOOKABLE") ? (
@@ -128,7 +130,7 @@ export function IncomingBookingPanel({ id, dto, taxes = [], eInvoice = false, ne
         </div>
       ) : null}
 
-      {booking && payments && payments.matches.length > 0 ? (
+      {mayEdit && booking && payments && payments.matches.length > 0 ? (
         <LinkPayment
           key={payments.matches.map((m) => m.transactionId).join()}
           id={id}
@@ -165,7 +167,7 @@ export function IncomingBookingPanel({ id, dto, taxes = [], eInvoice = false, ne
               </tbody>
             </table>
           </div>
-          {view.reverseBlockers.length > 0 ? (
+          {!mayEdit ? null : view.reverseBlockers.length > 0 ? (
             <p className="text-ink-muted">Stornieren nicht möglich: {view.reverseBlockers.map((c) => accountingErrorText(c)).join(" ")}</p>
           ) : reversing ? (
             <div className="space-y-2">
@@ -195,6 +197,10 @@ export function IncomingBookingPanel({ id, dto, taxes = [], eInvoice = false, ne
             : view.status === "REJECTED"
               ? "Der Beleg ist abgelehnt und wird nicht gebucht."
               : "Der Beleg ist als mögliche Dublette markiert und wird nicht gebucht."}
+        </p>
+      ) : !mayEdit ? (
+        <p role="note" className={NOTE}>
+          Der Beleg ist noch nicht gebucht.
         </p>
       ) : !showForm ? (
         <p role="note" className={NOTE}>

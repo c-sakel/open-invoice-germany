@@ -8,7 +8,7 @@ import { GROUP_LABEL, METHOD_LABEL, STATUS_LABEL } from "./asset-ui";
 export function AssetTable({ items }: { items: readonly AssetListItem[] }) {
   if (items.length === 0) return <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">Noch keine Anlagegüter erfasst.</p>;
   return (
-    <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet shadow-[var(--shadow-card)]">
+    <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet border border-rule">
       <table className="w-full min-w-[52rem] text-left text-sm">
         <caption className="sr-only">Anlagenverzeichnis</caption>
         <thead className="border-b border-rule text-xs text-ink-muted">

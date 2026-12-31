@@ -1071,6 +1071,7 @@ function assertOrgNesting(data: unknown): void {
   assertNoKeys(data, ORG_BANK_ACCOUNTING_RELATIONS, "verschachteltes Schreiben");
   assertNoBankAccountingNested(data);
   assertNoReportNesting(data);
+  assertNoExternalIncomeNesting(data);
 }
 
 /**
@@ -1183,6 +1184,51 @@ export class ReportEvidenceImmutableError extends Error {
   constructor(detail: string) {
     super(`GoBD: Anlagen- und Meldungsdaten sind nur über die Fachdienste änderbar (${detail}).`);
     this.name = "ReportEvidenceImmutableError";
+  }
+}
+
+/**
+ * Einnahmen ohne eigene Rechnung: gebuchte Einnahmen und ihre Zahlungen sind Grundlage von Buchungen und Meldungen. Sie
+ * entstehen und aendern sich nur in den Diensten unter `src/domain/income/` (Status, Archiv, Protokoll, Storno); geloescht wird nie.
+ */
+export class ExternalIncomeImmutableError extends Error {
+  constructor(detail: string) {
+    super(`GoBD: Einnahmen sind nur über die Fachdienste änderbar (${detail}).`);
+    this.name = "ExternalIncomeImmutableError";
+  }
+}
+
+function externalIncomeBlocked(detail: string): () => Promise<never> {
+  return async () => {
+    throw new ExternalIncomeImmutableError(detail);
+  };
+}
+
+const externalIncomeGuard = {
+  create: externalIncomeBlocked("create"),
+  createMany: externalIncomeBlocked("createMany"),
+  createManyAndReturn: externalIncomeBlocked("createManyAndReturn"),
+  update: externalIncomeBlocked("update"),
+  updateMany: externalIncomeBlocked("updateMany"),
+  updateManyAndReturn: externalIncomeBlocked("updateManyAndReturn"),
+  upsert: externalIncomeBlocked("upsert"),
+  delete: externalIncomeBlocked("delete"),
+  deleteMany: externalIncomeBlocked("deleteMany"),
+};
+
+const EXTERNAL_INCOME_NESTED_KEYS: ReadonlySet<string> = new Set(["externalIncomes", "externalIncomeLines", "externalIncomePayments"]);
+
+/** Organisation und Kunde: Einnahmen in keiner Verschachtelungstiefe schreibbar. */
+function assertNoExternalIncomeNesting(data: unknown, depth = 0): void {
+  if (depth > 12) throw new ExternalIncomeImmutableError("Verschachtelung zu tief");
+  if (Array.isArray(data)) {
+    for (const item of data) assertNoExternalIncomeNesting(item, depth + 1);
+    return;
+  }
+  if (typeof data !== "object" || data === null || data instanceof Date) return;
+  for (const [k, v] of Object.entries(data)) {
+    if (EXTERNAL_INCOME_NESTED_KEYS.has(k)) throw new ExternalIncomeImmutableError(`verschachteltes Schreiben (${k})`);
+    assertNoExternalIncomeNesting(v, depth + 1);
   }
 }
 
@@ -1653,22 +1699,28 @@ export const prisma = base.$extends({
     },
     customer: {
       async create({ args, query }) {
+        assertNoExternalIncomeNesting(args.data);
         if (writesDatevAccount(args.data)) throw new DatevAccountWriteError();
         return query(args);
       },
       async createMany({ args, query }) {
+        assertNoExternalIncomeNesting(args.data);
         if (writesDatevAccount(args.data)) throw new DatevAccountWriteError();
         return query(args);
       },
       async update({ args, query }) {
+        assertNoExternalIncomeNesting(args.data);
         if (writesDatevAccount(args.data)) throw new DatevAccountWriteError();
         return query(args);
       },
       async updateMany({ args, query }) {
+        assertNoExternalIncomeNesting(args.data);
         if (writesDatevAccount(args.data)) throw new DatevAccountWriteError();
         return query(args);
       },
       async upsert({ args, query }) {
+        assertNoExternalIncomeNesting(args.create);
+        assertNoExternalIncomeNesting(args.update);
         if (writesDatevAccount(args.create) || writesDatevAccount(args.update)) throw new DatevAccountWriteError();
         return query(args);
       },
@@ -2337,6 +2389,9 @@ export const prisma = base.$extends({
       delete: journalBlocked("delete"),
       deleteMany: journalBlocked("deleteMany"),
     },
+    externalIncome: externalIncomeGuard,
+    externalIncomeLine: externalIncomeGuard,
+    externalIncomePayment: externalIncomeGuard,
     incomingPayment: {
       create: incomingPaymentBlocked("create"),
       createMany: incomingPaymentBlocked("createMany"),

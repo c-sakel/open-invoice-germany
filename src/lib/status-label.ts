@@ -19,6 +19,10 @@ export const STATUS_LABEL: Readonly<Record<string, string>> = {
   PAUSED: "Pausiert",
   ENDED: "Beendet",
   STOPPED: "Beendet",
+  // Einnahmen ohne eigene Rechnung.
+  UNCHECKED: "Zu prüfen",
+  DISCARDED: "Verworfen",
+  SETTLED: "Verrechnet",
 };
 
 export function statusLabel(status: string): string {

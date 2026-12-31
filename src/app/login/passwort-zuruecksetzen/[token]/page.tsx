@@ -9,7 +9,7 @@ export default async function PasswordResetPage({ params }: { params: Promise<{ 
   const state = await inspectResetToken(token);
   if (!state.valid) {
     return (
-      <div className="mx-auto max-w-sm space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 text-sm shadow-[var(--shadow-card)]">
+      <div className="mx-auto max-w-sm space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 text-sm border border-rule">
         <p>Link ungültig oder abgelaufen.</p>
         <p><Link href="/login/passwort-vergessen" className="text-pen hover:underline">Neuen Link anfordern</Link></p>
       </div>

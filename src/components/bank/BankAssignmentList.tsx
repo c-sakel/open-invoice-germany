@@ -1,6 +1,8 @@
 "use client";
 
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import { useRef } from "react";
+import { AmountText } from "./AmountText";
 import { formatCents } from "@/lib/money";
 import { newUuid } from "@/lib/uuid";
 import { undoAssignmentAction } from "@/app/bankabgleich/accounting-actions";
@@ -52,11 +54,11 @@ export function BankAssignmentList({ row, onDone }: { row: BankRowView; onDone: 
         return (
           <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className={a.undone ? "line-through" : undefined}>
-              {a.categoryName === null ? label : `${assignTargetLabel(a.target)}: ${withTax(label, a.taxCode)}`} · {amount} · {dayFmt.format(new Date(a.createdAt))}
+              {a.categoryName === null ? label : `${assignTargetLabel(a.target)}: ${withTax(label, a.taxCode)}`} · <AmountText text={amount} /> · {dayFmt.format(new Date(a.createdAt))}
               {a.counterpartTransactionId ? " · Umbuchung mit Gegenumsatz" : ""}
               {a.text ? ` · ${a.text}` : ""}
             </span>
-            {a.undone ? <span className="rounded bg-well px-1.5 py-0.5">zurückgenommen</span> : <UndoButton row={row} assignmentId={a.id} label={label} amount={amount} onDone={onDone} />}
+            {a.undone ? <span className="rounded bg-well px-1.5 py-0.5">zurückgenommen</span> : <IfAllowed><UndoButton row={row} assignmentId={a.id} label={label} amount={amount} onDone={onDone} /></IfAllowed>}
           </li>
         );
       })}

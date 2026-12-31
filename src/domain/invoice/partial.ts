@@ -94,8 +94,6 @@ interface PartialSource {
   orderNumber: string | null;
   /** null: keine Quelle mit Waehrung (manueller Lieferschein) -> Kette Kunde > Einstellung > EUR. */
   currency: string | null;
-  headerText: string | null;
-  footerText: string | null;
   paymentTerms: string | null;
   // Fix-Runde 1 (Koordinator): Kopf-Felder der Quelle fuer Snapshot-Konsistenz
   // Angebot/Lieferschein -> Teilrechnung — billingAddressId nur bei QUOTE, shippingAddressId
@@ -254,8 +252,6 @@ async function loadPartialSource(
       subject: q.subject,
       orderNumber: q.customerReference,
       currency: q.currency,
-      headerText: q.headerText,
-      footerText: q.footerText,
       paymentTerms: q.paymentTerms,
       contactPersonId: q.contactPersonId,
       billingAddressId: q.billingAddressId,
@@ -351,8 +347,6 @@ async function loadPartialSource(
     subject: origin?.subject ?? null,
     orderNumber: origin?.orderNumber ?? null,
     currency: origin?.currency ?? "EUR",
-    headerText: n.headerText,
-    footerText: n.footerText,
     paymentTerms: origin?.paymentTerms ?? null,
     contactPersonId: n.contactPersonId,
     billingAddressId: origin?.billingAddressId ?? null, // der Lieferschein selbst fuehrt keine Rechnungsanschrift
@@ -755,8 +749,7 @@ export async function createPartialInvoice(orgId: string, rawInput: unknown, opt
       // Lieferdatum-Feld je Teilrechnungs-Anteil — Ersatzweise das Anlagedatum, analog
       // convertDocumentToInvoice (issueDate: now ohne eigenes deliveryDate).
       deliveryDate: now,
-      headerText: source.headerText ?? undefined,
-      footerText: source.footerText ?? undefined,
+      // headerText/footerText bewusst nicht uebernommen -> Rechnungs-Textvorlage greift.
       paymentTerms: source.paymentTerms ?? undefined,
       // Fix-Runde 1 (Koordinator): Ansprechpartner/Rechnungs-/Lieferadresse der Quelle
       // uebernehmen statt der Kunden-Defaults — Snapshot-Konsistenz Angebot/Lieferschein ->

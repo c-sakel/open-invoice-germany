@@ -1,17 +1,17 @@
 "use client";
 
 /**
- * Gemeinsamer Beleg-Editor-Rahmen (Phase 11c, Task 4 + Task 5) fuer Rechnung/Dokument/
- * Lieferschein: `useReducer(draftReducer, ...)` (Task 1) + Kopfbloecke (Task 4) +
- * Positionen/Summen/Fusstext (Task 5) + Weitere Optionen/Anhaenge (Task 4) +
- * PDF-Vorschau-Sheet (Task 5). Noch NICHT in eine Seite eingebunden — das uebernimmt
- * Task 6.
+ * Gemeinsamer Beleg-Editor fuer Rechnung, Angebot/Auftragsbestaetigung/Proforma und Lieferschein.
+ *
+ * Aufbau: links das Formular, ab 1280 px rechts die Live-Vorschau (`PreviewPane`), darunter als Blatt ueber den Knopf
+ * "Vorschau". Offen sind nur Kunde, Zahlungsziel bzw. Termine, Positionen und Summe; alles Weitere steht in zugeklappten
+ * Abschnitten (`EditorSection`), deren Titel den Wert zeigt. Speichern und Hauptaktion stehen in der Leiste unten.
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { finalizeAction } from "@/app/actions/invoices";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
-import { draftReducer, emptyDraft, toInvoicePayload, toDocumentPayload, toDeliveryNotePayload, validateDraft, shouldSkipQuickSave, mergeSavedDraft, draftFromInvoice, draftFromDocument, draftFromDeliveryNote, type DraftState, type InvoiceInitialLike, type DocumentInitialLike, type DeliveryNoteInitialLike } from "@/lib/editor/draft";
+import { draftReducer, emptyDraft, toInvoicePayload, toDocumentPayload, toDeliveryNotePayload, draftProblems, shouldSkipQuickSave, mergeSavedDraft, draftFromInvoice, draftFromDocument, draftFromDeliveryNote, type DraftProblem, type DraftState, type InvoiceInitialLike, type DocumentInitialLike, type DeliveryNoteInitialLike } from "@/lib/editor/draft";
 import { computeDraftTotals } from "@/lib/editor/totals";
 import type { EditorMode } from "@/lib/editor/constants";
 import type { EffectivePrintOptions } from "@/lib/pdf/theme";
@@ -20,23 +20,28 @@ import type { EditorCustomerContext } from "@/schemas/lookup";
 import type { LayoutId } from "@/lib/pdf/layouts/ids";
 import type { ProductOption } from "./ProductPicker";
 import type { AttachmentItem } from "@/components/AttachmentPanel";
+import { currencySymbol } from "@/lib/currencies";
+import { sectionOfIssue, type SectionContext, type TemplateTextField } from "@/lib/editor/sections";
 import { ErrorBanner } from "@/components/forms/fields";
 import { useShell } from "@/components/shell/ShellProvider";
 import { createSaveGuard } from "@/lib/editor/save-guard";
 import { EditorHeader } from "./blocks/EditorHeader";
 import { RecipientBlock, type RecipientCustomerOption, type ContactOption, type AddressOption } from "./blocks/RecipientBlock";
 import { draftSmallAmount } from "@/lib/editor/checks";
-import { MetaBlock, type PaymentMethodOption } from "./blocks/MetaBlock";
-import { HeadTextBlock } from "./blocks/HeadTextBlock";
+import { DocumentDatesFields, MetaBlock, type PaymentMethodOption } from "./blocks/MetaBlock";
+import { PaymentTermField } from "./blocks/PaymentTermField";
+import { EditorActionBar } from "./blocks/EditorActionBar";
+import { EditorSectionsContext } from "./blocks/EditorSection";
 import { LineItemsEditor } from "./blocks/LineItemsEditor";
 import { DocumentAdjustmentFields } from "./blocks/DocumentAdjustmentFields";
 import { TotalsBlock } from "./blocks/TotalsBlock";
-import { FootTextBlock } from "./blocks/FootTextBlock";
+import { PreviewPane } from "./blocks/PreviewPane";
 import { PreviewSheet } from "./blocks/PreviewSheet";
 import { MoreOptions } from "./blocks/MoreOptions";
 import { AttachmentsBlock } from "./blocks/AttachmentsBlock";
-import { responseErrorText, type IssueLike } from "@/lib/forms/issue-text";
+import { issueText, responseErrorText, type IssueLike } from "@/lib/forms/issue-text";
 import { EditorCurrencyContext } from "./currency-context";
+import { useLivePreview, usePreviewBeside } from "./use-live-preview";
 
 // M4 (Abschluss-Review): kein `export` mehr — kein Importer (die Seiten importieren nur
 // `DocumentEditor` selbst, der Props-Typ wird nirgends separat referenziert).
@@ -86,13 +91,7 @@ interface DocumentEditorProps {
   title: string;
 }
 
-const PRIMARY_LABEL: Record<EditorMode, { create: string; edit: string }> = {
-  INVOICE: { create: "Als Entwurf speichern", edit: "Änderungen speichern" },
-  DOCUMENT: { create: "Dokument anlegen", edit: "Änderungen speichern" },
-  // Phase 17b: Lieferscheine werden als Entwurf gespeichert; "Lieferschein erstellen"
-  // (Statuswechsel MARK_CREATED, Nummernvergabe) ist die Zweitaktion in der Kopfleiste.
-  DELIVERY_NOTE: { create: "Als Entwurf speichern", edit: "Änderungen speichern" },
-};
+const NO_PROBLEMS: readonly DraftProblem[] = [];
 
 const DETAIL_BASE_PATH: Record<EditorMode, string> = {
   INVOICE: "/rechnungen",
@@ -133,7 +132,14 @@ export function DocumentEditor({
   const [draft, dispatch] = useReducer(draftReducer, initial ?? emptyDraft(mode, { taxScheme: defaultTaxScheme, allowedTaxRates: taxRates, deliveryDateFollowsIssue: autoDeliveryDate }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Meldungen nach einem gescheiterten Speichern: die der Vorabpruefung folgen dem Entwurf, die des Servers bleiben bis zum
+  // naechsten Versuch. `attempt` zaehlt die Fehlversuche und oeffnet die betroffenen Abschnitte.
+  const [attempt, setAttempt] = useState(0);
+  const [checking, setChecking] = useState(false);
+  const [serverProblems, setServerProblems] = useState<readonly DraftProblem[]>(NO_PROBLEMS);
+  const bannerRef = useRef<HTMLDivElement>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const closePreview = useCallback(() => setPreviewOpen(false), []);
   // Neu angelegte Produkte (`ProductPicker.onCreated`, in `LineItemsEditor`) landen hier,
   // damit sie noch IN DERSELBEN Sitzung ueber die Produktsuche wiederverwendbar sind,
   // ohne einen Seiten-Reload — die `products`-Prop selbst ist unveraendert vom Server.
@@ -150,6 +156,8 @@ export function DocumentEditor({
     setAddresses((list) => [...list.filter((a) => a.customerId !== id), ...ctx.addresses.map((a) => ({ ...a, customerId: id }))]);
   }, []);
   const isEdit = Boolean(draft.id);
+  // Neuanlage, auch mit vorgewaehltem Kunden (`initial` ohne Id); bleibt nach dem ersten Speichern stehen.
+  const isNew = !initial?.id;
   // Anzeige: Belegwert > Kundenvorgabe (steckt im Draft, sobald gewaehlt) > Einstellung > EUR.
   const displayCurrency = draft.currency || defaultCurrency || "EUR";
   // Task-5-Fix (Minor): einmal pro `draft`-Aenderung berechnet statt zusaetzlich ein
@@ -157,6 +165,44 @@ export function DocumentEditor({
   const totals = useMemo(() => computeDraftTotals(draft), [draft]);
   // Kennzeichen Kleinbetragsrechnung (§ 33 UStDV): dieselbe Domainfunktion wie beim Beleg, nur Kennzeichnung.
   const smallAmount = totals.error === null && draftSmallAmount(draft, totals.grossCents, displayCurrency, customers.find((c) => c.id === draft.customerId) ?? null);
+
+  const draftIssues = useMemo(() => (checking ? draftProblems(draft) : NO_PROBLEMS), [checking, draft]);
+  const problems = useMemo(() => [...draftIssues, ...serverProblems], [draftIssues, serverProblems]);
+  const message = error ?? (draftIssues.length > 0 ? draftIssues.map((p) => p.text).join("\n") : undefined);
+  /** Fehlversuch: Abschnitte oeffnen und die Meldung oben zeigen (gespeichert wird aus der Leiste unten). */
+  function showFailure() {
+    setAttempt((n) => n + 1);
+    requestAnimationFrame(() => {
+      bannerRef.current?.scrollIntoView({ block: "center" });
+      bannerRef.current?.focus({ preventScroll: true });
+    });
+  }
+
+  // Live-Vorschau: nur rechnen, solange sie zu sehen ist.
+  const previewBeside = usePreviewBeside();
+  const preview = useLivePreview(draft, printOverride?.layoutId, previewBeside || previewOpen);
+
+  // Kurztexte und "weicht ab" der zugeklappten Abschnitte.
+  const [templateTexts, setTemplateTexts] = useState<Partial<Record<TemplateTextField, string>>>({});
+  const [attachmentCount, setAttachmentCount] = useState(attachments?.length ?? 0);
+  const sections = useMemo(() => {
+    const customer = customers.find((c) => c.id === draft.customerId);
+    const address = (id: string) => (id ? addresses.find((a) => a.id === id)?.label : undefined);
+    const context: SectionContext = {
+      currency: displayCurrency,
+      defaultCurrency: defaultCurrency || "EUR",
+      symbol: currencySymbol(displayCurrency),
+      defaultTaxScheme,
+      paymentMethod: paymentMethods.find((m) => m.id === draft.paymentMethodId),
+      customerPaymentMethodId: customer?.defaultPaymentMethodId,
+      contactName: draft.contactPersonId ? contacts.find((c) => c.id === draft.contactPersonId)?.name : undefined,
+      billingLabel: address(draft.billingAddressId),
+      shippingLabel: address(draft.shippingAddressId),
+      templateTexts,
+      attachmentCount,
+    };
+    return { context, problems, attempt };
+  }, [customers, contacts, addresses, paymentMethods, draft.customerId, draft.paymentMethodId, draft.contactPersonId, draft.billingAddressId, draft.shippingAddressId, displayCurrency, defaultCurrency, defaultTaxScheme, templateTexts, attachmentCount, problems, attempt]);
 
   // Unsaved-Guard (Verhalten laut Brief): natives `beforeunload` bei ungespeicherten
   // Aenderungen (Browser-Standarddialog) — fuer den Zurueck-LINK uebernimmt
@@ -182,81 +228,38 @@ export function DocumentEditor({
     return () => setUnsaved(false);
   }, [draft.dirty, setUnsaved]);
 
-  // Beide Vorbelegungs-Effekte unten (DOCUMENT/INVOICE) nutzen `replace` auf Basis des
-  // jeweils AKTUELLEN Entwurfs (`draftRef`, hier bei jedem Render synchron gehalten —
-  // NICHT die Closure-Variable `draft`, die beim Mount eingefroren waere), damit weder
-  // zwischenzeitliche Nutzereingaben noch ein zwischenzeitlich bereits gesetztes `dirty`
-  // ueberschrieben werden.
+  // Aktueller Stand fuer Antworten, die spaeter eintreffen (Speichern, Vorlagentexte).
   const draftRef = useRef(draft);
   useEffect(() => {
     draftRef.current = draft;
   }, [draft]);
 
-  // DOCUMENT: Kopf-/Fusstext/Bedingungen bei Neuanlage vorbelegen, sobald sich die Art
-  // (draft.kind) aendert — nur solange das jeweilige Feld noch leer ist und kein
-  // Bearbeiten-Fall vorliegt (Kontext §1).
-  // Bewusst HIER statt in `HeadTextBlock` (das nur `headerText` rendert): deckt
-  // zusaetzlich `footerText` (Task 5, FootTextBlock) und `deliveryTerms`/`paymentTerms`
-  // (MoreOptions, Task 4) mit ab — ein Effekt nur innerhalb eines einzelnen Blocks
-  // koennte die anderen drei Felder nicht mit vorbelegen.
-  //
-  // Fix-Welle M2 (Abschluss-Review): nutzt jetzt — wie der INVOICE-Effekt unten — `replace`
-  // auf `draftRef.current` statt der "set"-Aktion (die IMMER `dirty: true` setzt). Vorher
-  // zeigte `/dokumente/neu` sofort das "ungespeichert"-Badge samt Verlassen-Bestaetigung,
-  // ohne dass der Nutzer etwas getan hatte — reine Vorbelegung leerer Felder darf das nicht
-  // ausloesen. Die vier Ladevorgaenge laufen sequenziell (nicht parallel per `void`), damit
-  // `draftRef` zwischen den Dispatches aktuell ist — sonst koennte ein spaeterer Dispatch
-  // einen frueheren mit einem veralteten Snapshot ueberschreiben (identische Begruendung wie
-  // beim INVOICE-Effekt).
+  // Neuanlage: leere Texte mit den Standard-Vorlagen vorbelegen, bei Angebot/AB/Proforma erneut, wenn sich die Art aendert.
+  // "prefillText" setzt nur leere Felder und macht den Entwurf nicht "ungespeichert"; der Server belegt fehlende Texte beim
+  // Speichern genauso vor. `templateTexts` merkt sich die eingesetzten Texte: sie gelten nicht als abweichend.
   useEffect(() => {
-    if (mode !== "DOCUMENT" || initial) return;
+    if (mode === "DELIVERY_NOTE" || !isNew) return;
     let cancelled = false;
-    async function loadDefault(
-      position: "HEAD" | "FOOT" | "TERMS_DELIVERY" | "TERMS_PAYMENT",
-      field: "headerText" | "footerText" | "deliveryTerms" | "paymentTerms",
-    ) {
-      if (draftRef.current[field].trim() !== "") return;
-      const res = await fetch(`/api/text-templates/pick?docType=${draftRef.current.kind}&position=${position}`);
-      if (!res.ok || cancelled) return;
-      const j = (await res.json()) as { body: string | null };
-      if (j.body && !cancelled) dispatch({ type: "replace", state: { ...draftRef.current, [field]: j.body } });
+    const docType = mode === "INVOICE" ? "INVOICE" : draft.kind;
+    async function loadDefault(position: "HEAD" | "FOOT" | "TERMS_DELIVERY" | "TERMS_PAYMENT", field: TemplateTextField) {
+      if (cancelled || draftRef.current[field].trim() !== "") return;
+      const res = await fetch(`/api/text-templates/pick?docType=${docType}&position=${position}`).catch(() => null);
+      if (!res?.ok || cancelled) return;
+      const text = ((await res.json()) as { body: string | null }).body;
+      if (!text || cancelled) return;
+      setTemplateTexts((t) => ({ ...t, [field]: text }));
+      dispatch({ type: "prefillText", field, value: text });
     }
-    void (async () => {
-      await loadDefault("HEAD", "headerText");
-      await loadDefault("FOOT", "footerText");
-      await loadDefault("TERMS_DELIVERY", "deliveryTerms");
-      await loadDefault("TERMS_PAYMENT", "paymentTerms");
-    })();
+    void loadDefault("HEAD", "headerText");
+    void loadDefault("FOOT", "footerText");
+    if (mode === "DOCUMENT") {
+      void loadDefault("TERMS_DELIVERY", "deliveryTerms");
+      void loadDefault("TERMS_PAYMENT", "paymentTerms");
+    }
     return () => {
       cancelled = true;
     };
-  }, [mode, initial, draft.kind]);
-
-  // INVOICE: Kopf-/Fusstext bei Neuanlage EBENSO vorbelegen (Koordinator-Ruling, Task 5
-  // — vorher zeigte nur DOCUMENT eine Client-Vorschau des Vorlagentexts vor dem ersten
-  // Speichern, siehe Task-4-Report "offene Punkte"; serverseitig belegt
-  // `createDraftInvoice` `headerText`/`footerText` ohnehin automatisch, wenn sie im
-  // Payload fehlen — dieser Effekt macht den Text nur schon VOR dem Speichern sichtbar).
-  // Nur Kopf-/Fusstext (kein `deliveryTerms`/`paymentTerms`-Vorlagenpaar wie DOCUMENT)
-  // und nur einmalig bei Neuanlage (kein `draft.kind`-Wechsel wie bei DOCUMENT).
-  useEffect(() => {
-    if (mode !== "INVOICE" || initial) return;
-    let cancelled = false;
-    async function loadDefault(position: "HEAD" | "FOOT", field: "headerText" | "footerText") {
-      if (draftRef.current[field].trim() !== "") return;
-      const res = await fetch(`/api/text-templates/pick?docType=INVOICE&position=${position}`);
-      if (!res.ok || cancelled) return;
-      const j = (await res.json()) as { body: string | null };
-      if (j.body && !cancelled) dispatch({ type: "replace", state: { ...draftRef.current, [field]: j.body } });
-    }
-    void (async () => {
-      await loadDefault("HEAD", "headerText");
-      await loadDefault("FOOT", "footerText");
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [mode, initial]);
+  }, [mode, isNew, draft.kind]);
 
   // Re-Entrancy-Guard (Fix-Welle, Review Task 6): zwei schnelle Trigger VOR dem ersten
   // `draft.id` (z. B. Speichern-Knopf + AttachmentsBlock.ensureDocId, oder zwei
@@ -278,13 +281,14 @@ export function DocumentEditor({
   // aus, nur ohne Navigation (`navigate: false`). Bei Fehlern weiterhin `setError` und
   // `null` (kein Beleg, kein Anhang, keine zweite Upload-Route — Koordinator-Ruling).
   async function performSave(opts: { navigate?: boolean } = {}): Promise<string | null> {
-    const problems = validateDraft(draft);
-    if (problems.length > 0) {
-      setError(problems.join("\n"));
+    setError(null);
+    setServerProblems(NO_PROBLEMS);
+    setChecking(true);
+    if (draftProblems(draft).length > 0) {
+      showFailure();
       return null;
     }
     setSaving(true);
-    setError(null);
     try {
       let res: Response;
       if (mode === "INVOICE") {
@@ -306,11 +310,19 @@ export function DocumentEditor({
       if (!res.ok) {
         const j = (await res.json().catch(() => ({}))) as { error?: string; issues?: IssueLike[] };
         setError(responseErrorText(j, "Speichern fehlgeschlagen."));
+        setServerProblems(
+          (j.issues ?? []).flatMap((issue) => {
+            const where = sectionOfIssue(issue.path ?? [], mode);
+            return where ? [{ text: issueText(issue), where }] : [];
+          }),
+        );
+        showFailure();
         setSaving(false);
         return null;
       }
       const saved = (await res.json()) as { id: string; initial: unknown };
       const id = saved.id;
+      setChecking(false);
       // `replace` statt `set` — `set` setzt IMMER dirty:true, und ein gerade gespeicherter
       // Entwurf ist nicht "ungespeichert". Der gespeicherte Stand kommt vom Server (Kundenvorgaben,
       // Vorlagentexte), Eingaben waehrend des Speicherns bleiben (`mergeSavedDraft`).
@@ -327,6 +339,7 @@ export function DocumentEditor({
       return id;
     } catch {
       setError("Speichern fehlgeschlagen (Netzwerkfehler).");
+      showFailure();
       setSaving(false);
       return null;
     }
@@ -391,6 +404,7 @@ export function DocumentEditor({
       if (!res.ok) {
         const j = (await res.json().catch(() => ({}))) as { error?: string };
         setError(j.error ?? "Lieferschein konnte nicht erstellt werden. Der Entwurf ist gespeichert.");
+        showFailure();
         setSaving(false);
         return;
       }
@@ -398,72 +412,100 @@ export function DocumentEditor({
       router.refresh();
     } catch {
       setError("Lieferschein konnte nicht erstellt werden (Netzwerkfehler). Der Entwurf ist gespeichert.");
+      showFailure();
       setSaving(false);
     }
   }
 
+  const card = "rounded-[var(--radius-card)] border border-rule bg-sheet px-4 py-1";
+  // Kleinunternehmer: ein Betrag ohne Steuer, netto und brutto.
+  const hideTax = draft.taxScheme === "KLEINUNTERNEHMER";
+  const meta = { mode, isEdit, draft, dispatch, paymentMethods, taxCents: totals.taxCents };
+
   return (
     <EditorCurrencyContext.Provider value={displayCurrency}>
-      <div className="space-y-6 pb-10">
-        <EditorHeader
-          backHref={backHref}
-          title={title}
-          dirty={draft.dirty}
+      <EditorSectionsContext.Provider value={sections}>
+        <EditorHeader backHref={backHref} title={title} dirty={draft.dirty} saving={saving} onQuickSave={() => void quickSave()} />
+
+        <div className="pb-6 xl:grid xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] xl:items-start xl:gap-6">
+          {/* Abstand beim Fokus: die Leiste unten soll kein Feld verdecken. */}
+          <div className="min-w-0 space-y-4 [&_button]:scroll-mb-32 [&_input]:scroll-mb-32 [&_select]:scroll-mb-32 [&_summary]:scroll-mb-32 [&_textarea]:scroll-mb-32">
+            <div ref={bannerRef} tabIndex={-1} role="alert" className="outline-none empty:hidden">
+              {message && <ErrorBanner message={message} />}
+            </div>
+
+            <RecipientBlock
+              mode={mode}
+              isEdit={isEdit}
+              draft={draft}
+              dispatch={dispatch}
+              customers={customers}
+              contacts={contacts}
+              addresses={addresses}
+              onCustomerContext={registerCustomerContext}
+              offerLastDocument={offerLastDocument}
+              aside={
+                mode === "INVOICE" ? (
+                  <PaymentTermField isEdit={isEdit} draft={draft} dispatch={dispatch} customers={customers} paymentMethods={paymentMethods} invoiceDueDays={invoiceDueDays} />
+                ) : (
+                  <DocumentDatesFields mode={mode} isEdit={isEdit} draft={draft} dispatch={dispatch} />
+                )
+              }
+            >
+              <MetaBlock {...meta} part="dates" />
+            </RecipientBlock>
+
+            <LineItemsEditor
+              draft={draft}
+              dispatch={dispatch}
+              products={productList}
+              taxRates={taxRates}
+              mode={mode}
+              totals={totals}
+              onProductCreated={(p) => setProductList((list) => [...list, p])}
+            />
+
+            {/* Lieferscheine kennen weder Beleg-Rabatt noch eine Summe. */}
+            {mode !== "DELIVERY_NOTE" && (
+              <section aria-label="Summe" className={card}>
+                <DocumentAdjustmentFields draft={draft} dispatch={dispatch} />
+                <div className="border-t border-rule py-3">
+                  <TotalsBlock totals={totals} draft={draft} smallAmount={smallAmount} />
+                </div>
+              </section>
+            )}
+
+            <section aria-label="Weitere Angaben" className={card}>
+              <MetaBlock {...meta} part="payment" />
+              <MoreOptions mode={mode} isEdit={isEdit} draft={draft} dispatch={dispatch} effectivePrintOptions={effectivePrintOptions} printOverride={printOverride} layouts={layouts} />
+              <MetaBlock {...meta} part="tax" />
+              <AttachmentsBlock mode={mode} draft={draft} docId={draft.id} attachments={attachments} onEnsureDocId={() => save({ navigate: false })} onCountChange={setAttachmentCount} />
+            </section>
+          </div>
+
+          <PreviewPane state={preview.state} onRetry={preview.retry} onEnlarge={() => setPreviewOpen(true)} />
+        </div>
+
+        <EditorActionBar
+          totals={mode === "DELIVERY_NOTE" ? undefined : totals}
+          hideTax={hideTax}
           saving={saving}
-          primaryLabel={isEdit ? PRIMARY_LABEL[mode].edit : PRIMARY_LABEL[mode].create}
-          onSave={() => void save()}
-          secondaryLabel={mode === "DELIVERY_NOTE" ? "Lieferschein erstellen" : undefined}
-          onSecondary={mode === "DELIVERY_NOTE" ? () => void createDeliveryNote() : undefined}
+          note={justSaved ? "Entwurf gespeichert." : null}
+          save={
+            mode === "DOCUMENT"
+              ? { label: isEdit ? "Änderungen speichern" : "Dokument anlegen", onClick: () => void save() }
+              : { label: "Entwurf speichern", onClick: () => void save() }
+          }
+          main={
+            mode === "INVOICE"
+              ? { label: "Festschreiben", title: "Speichern und festschreiben", onClick: () => void saveAndFinalize() }
+              : mode === "DELIVERY_NOTE"
+                ? { label: "Lieferschein erstellen", onClick: () => void createDeliveryNote() }
+                : undefined
+          }
           onPreview={() => setPreviewOpen(true)}
-          onQuickSave={() => void quickSave()}
-          onSaveAndFinalize={mode === "INVOICE" ? () => void saveAndFinalize() : undefined}
         />
-
-        <ErrorBanner message={error ?? undefined} />
-        {justSaved && (
-          <p role="status" className="text-sm text-ink-muted">
-            Entwurf gespeichert.
-          </p>
-        )}
-
-        <RecipientBlock
-          mode={mode}
-          isEdit={isEdit}
-          draft={draft}
-          dispatch={dispatch}
-          customers={customers}
-          contacts={contacts}
-          addresses={addresses}
-          onCustomerContext={registerCustomerContext}
-          offerLastDocument={offerLastDocument}
-        />
-        <MetaBlock mode={mode} isEdit={isEdit} draft={draft} dispatch={dispatch} customers={customers} paymentMethods={paymentMethods} invoiceDueDays={invoiceDueDays} taxCents={totals.taxCents} />
-
-        <HeadTextBlock mode={mode} draft={draft} dispatch={dispatch} />
-
-        <LineItemsEditor
-          draft={draft}
-          dispatch={dispatch}
-          products={productList}
-          taxRates={taxRates}
-          mode={mode}
-          totals={totals}
-          onProductCreated={(p) => setProductList((list) => [...list, p])}
-        />
-
-        {/* Task-5-Fix 2 / Task 3: DELIVERY_NOTE kennt weder Beleg-Rabatt/-Aufschlag noch
-            eine Summenanzeige — TotalsBlock wuerde hier eine Rabattzeile zeigen, die der
-            Server fuer Lieferscheine gar nicht kennt; DocumentAdjustmentFields (Phase 13b,
-            Task 3, aus MoreOptions verschoben) bedient dieselbe Bedingung. */}
-        {mode !== "DELIVERY_NOTE" && <DocumentAdjustmentFields draft={draft} dispatch={dispatch} />}
-        {mode !== "DELIVERY_NOTE" && <TotalsBlock totals={totals} draft={draft} smallAmount={smallAmount} />}
-
-        <FootTextBlock mode={mode} draft={draft} dispatch={dispatch} />
-
-        <MoreOptions mode={mode} isEdit={isEdit} draft={draft} dispatch={dispatch} effectivePrintOptions={effectivePrintOptions} printOverride={printOverride} layouts={layouts} />
-
-        <AttachmentsBlock mode={mode} docId={draft.id} attachments={attachments} onEnsureDocId={() => save({ navigate: false })} />
-      </div>
+      </EditorSectionsContext.Provider>
 
       {mode === "INVOICE" && (
         <ConfirmDialog
@@ -475,7 +517,7 @@ export function DocumentEditor({
           onConfirm={() => void confirmFinalize()}
         />
       )}
-      <PreviewSheet open={previewOpen} onClose={() => setPreviewOpen(false)} mode={mode} draft={draft} layoutId={printOverride?.layoutId} />
+      <PreviewSheet open={previewOpen} onClose={closePreview} state={preview.state} onRetry={preview.retry} />
     </EditorCurrencyContext.Provider>
   );
 }

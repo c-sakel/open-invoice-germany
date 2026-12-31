@@ -16,6 +16,7 @@ import { periodCloseSchema, periodReopenSchema } from "@/schemas/accounting";
 import { AccountingError } from "./errors";
 import { parseManual } from "@/domain/incoming/update";
 import { berlinDayOfIso } from "./incoming/read";
+import { incomeRefs } from "@/domain/income/refs";
 import { candidateLineWhere } from "./asset/read";
 
 export const PERIOD_ENTITY = "ACCOUNTING_PERIOD";
@@ -36,7 +37,7 @@ export interface PeriodView {
   openTasks: number;
   /** Buchungsaufgaben BLOCKED mit Quelldatum im Monat. */
   blockedTasks: number;
-  /** Belege (Rechnung/Eingangsrechnung) mit Belegdatum im Monat ohne Buchung. */
+  /** Belege (Rechnung/Einnahme/Eingangsrechnung) mit Belegdatum im Monat ohne Buchung. */
   unbookedDocuments: number;
   /** Hinweis: Bankumsaetze (EUR, OPEN/PARTIAL, auch Rueckgabe eigener Zahlung) mit Buchungstag im Monat, die noch nicht zugeordnet sind. */
   openBankTransactions: number;
@@ -122,6 +123,10 @@ export async function openTaskBuckets(client: Client, orgId: string): Promise<{ 
     const rows = await client.payment.findMany({ where: { id: { in: ids }, invoice: { orgId } }, select: { id: true, paidAt: true, invoice: { select: { issueDate: true } } } });
     for (const r of rows) dates.set(`PAYMENT:${r.id}`, start !== null && r.paidAt < start && r.invoice.issueDate >= start ? r.invoice.issueDate : r.paidAt);
   }
+  const incomeIds = tasks.filter((t) => t.origin === "INCOME" || t.origin === "INCOME_PAYMENT").map((t) => t.originId);
+  if (incomeIds.length > 0) {
+    for (const [id, r] of await incomeRefs(client, orgId, incomeIds)) dates.set(`${r.origin}:${id}`, start !== null && r.date < start && r.issueDate >= start ? r.issueDate : r.date);
+  }
   const out: TaskBucket[] = [];
   let unresolved = 0;
   for (const t of tasks) {
@@ -170,6 +175,15 @@ async function unbookedPerMonth(client: Client, orgId: string, year: number, sta
       counts[berlinParts(inv.issueDate).month - 1] += 1;
     }
   }
+
+  // Einnahmen ohne eigene Rechnung: noch zu pruefen oder ohne aktive Buchung.
+  const incomes = await client.externalIncome.findMany({ where: { orgId, status: { not: "DISCARDED" }, issueDate: { gte: lower, lt: to } }, select: { id: true, status: true, issueDate: true } });
+  const done = new Set<string>();
+  for (const ids of chunks(incomes.filter((i) => i.status === "CONFIRMED").map((i) => i.id))) {
+    for (const e of await client.journalEntry.findMany({ where: { orgId, origin: "INCOME", reversesEntryId: null, reversedBy: { is: null }, originId: { in: ids } }, select: { originId: true } })) if (e.originId) done.add(e.originId);
+    for (const t of await client.postingTask.findMany({ where: { orgId, origin: "INCOME", status: "SKIPPED", originId: { in: ids } }, select: { originId: true } })) done.add(t.originId);
+  }
+  for (const i of incomes) if (i.issueDate !== null && !done.has(i.id)) counts[berlinParts(i.issueDate).month - 1] += 1;
 
   const incoming = await client.incomingInvoice.findMany({
     where: {

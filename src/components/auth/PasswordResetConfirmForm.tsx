@@ -37,9 +37,9 @@ export function PasswordResetConfirmForm({ token, requiresSecondFactor }: { toke
   return (
     <div className="mx-auto max-w-sm">
       <div className="mb-6 text-center">
-        <h1 className="text-2xl font-bold tracking-tight">Neues Passwort</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Neues Passwort</h1>
       </div>
-      <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 shadow-[var(--shadow-card)]">
+      <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 border border-rule">
         {error && <div role="alert" className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{error}</div>}
         {done ? (
           <>

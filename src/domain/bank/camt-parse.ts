@@ -68,17 +68,20 @@ export interface ParsedStatement {
 }
 
 export interface ParsedCamt {
-  format: "CAMT052" | "CAMT053" | "CAMT054";
+  /** CSV entsteht in `csv/parse.ts` (gleiche Gestalt, damit der Import derselbe ist). */
+  format: "CAMT052" | "CAMT053" | "CAMT054" | "CSV";
   schemaVersion: string;
   statements: ParsedStatement[];
   entryCount: number;
   skippedCount: number;
-  /** Verworfene Umsaetze je Grund (NOT_BOOKED, OUTGOING, RETURN_OF_OUTGOING, ZERO_AMOUNT). */
+  /** Verworfene Umsaetze je Grund (NOT_BOOKED, OUTGOING, RETURN_OF_OUTGOING, ZERO_AMOUNT; CSV zusaetzlich NON_EUR, NO_BALANCE_EFFECT). */
   skippedReasons: Record<string, number>;
   /** Verworfene Salden mit |Cent| > int4 (Warnung BALANCE_OUT_OF_RANGE); ohne `includeDebits` immer 0. */
   balanceOutOfRange: number;
   /** Sammeleintraege, deren Einzelposten nicht den gebuchten Betrag ergeben: als ein Umsatz uebernommen (Warnung BATCH_MERGED). */
   mergedBatches: number;
+  /** Nur CSV: Hinweise fuer die Vorschau. */
+  notes?: ReadonlyArray<"IMPACT_UNKNOWN" | "DATE_ORDER_ASSUMED">;
 }
 
 export interface ParseCamtOptions {
@@ -292,7 +295,8 @@ function periodDay(s: string | undefined): Date | null {
   }
 }
 
-function clean(s: string): string {
+/** Steuerzeichen und mehrfacher Leerraum werden zu einem Leerzeichen. */
+export function cleanBankText(s: string): string {
   return s.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
@@ -306,7 +310,7 @@ function txCode(c: z.infer<typeof bkTxCd> | undefined): string | null {
   if (!c) return null;
   const parts = [c.Domn?.Cd, c.Domn?.Fmly?.Cd, c.Domn?.Fmly?.SubFmlyCd].filter((x): x is string => !!x);
   const v = parts.length > 0 ? parts.join("-") : (c.Prtry?.Cd ?? "");
-  return v ? clean(v).slice(0, 100) || null : null;
+  return v ? cleanBankText(v).slice(0, 100) || null : null;
 }
 
 /** Familien-/Unterfamilien-Codes (ISO 20022) fuer Rueckgaben, Ruecklastschriften und Rueckueberweisungen. */
@@ -334,7 +338,7 @@ function legacyCounterparty(d: TxDtls | undefined): Party {
   const rp = d?.RltdPties;
   const name = rp?.Dbtr?.Nm ?? rp?.Dbtr?.Pty?.Nm ?? rp?.Cdtr?.Nm ?? rp?.Cdtr?.Pty?.Nm;
   const iban = normIban(rp?.DbtrAcct?.Id?.IBAN) ?? normIban(rp?.CdtrAcct?.Id?.IBAN);
-  const n = name ? clean(name).slice(0, 140) : "";
+  const n = name ? cleanBankText(name).slice(0, 140) : "";
   return { name: n || null, iban };
 }
 
@@ -346,7 +350,7 @@ function legacyCounterparty(d: TxDtls | undefined): Party {
 function counterparty(d: TxDtls | undefined, dir: "CRDT" | "DBIT", returned: boolean, ownIban: string): Party {
   const rp = d?.RltdPties;
   const read = (p: { Nm?: string; Pty?: { Nm?: string } } | undefined, a: { Id?: { IBAN?: string } } | undefined): Party => ({
-    name: clean(p?.Nm ?? p?.Pty?.Nm ?? "").slice(0, 140) || null,
+    name: cleanBankText(p?.Nm ?? p?.Pty?.Nm ?? "").slice(0, 140) || null,
     iban: normIban(a?.Id?.IBAN),
   });
   const dbtr = read(rp?.Dbtr, rp?.DbtrAcct);
@@ -362,7 +366,7 @@ function remittanceOf(d: TxDtls | undefined): string {
   const parts: string[] = [];
   for (const u of d?.RmtInf?.Ustrd ?? []) parts.push(u);
   for (const s of d?.RmtInf?.Strd ?? []) if (s.CdtrRefInf?.Ref) parts.push(s.CdtrRefInf.Ref);
-  return clean(parts.join(" ")).slice(0, MAX_REMITTANCE);
+  return cleanBankText(parts.join(" ")).slice(0, MAX_REMITTANCE);
 }
 
 type Money = { cents: number; currency: string };
@@ -514,10 +518,10 @@ function parseStatement(st: Stmt, counters: Counters, includeDebits: boolean): P
         counterpartyName: cp.name,
         counterpartyIban: cp.iban,
         remittance: remittanceOf(d),
-        endToEndId: e2e && e2e !== "NOTPROVIDED" ? clean(e2e).slice(0, 100) || null : null,
-        acctSvcrRef: clean(d?.Refs?.AcctSvcrRef ?? e.AcctSvcrRef ?? "").slice(0, 100) || null,
+        endToEndId: e2e && e2e !== "NOTPROVIDED" ? cleanBankText(e2e).slice(0, 100) || null : null,
+        acctSvcrRef: cleanBankText(d?.Refs?.AcctSvcrRef ?? e.AcctSvcrRef ?? "").slice(0, 100) || null,
         bankTxCode: txCode(d?.BkTxCd) ?? txCode(e.BkTxCd),
-        returnReason: reason ? clean(reason).slice(0, 100) || null : null,
+        returnReason: reason ? cleanBankText(reason).slice(0, 100) || null : null,
         ...(legacy ? { actual } : {}),
       };
     };
@@ -560,8 +564,8 @@ function parseStatement(st: Stmt, counters: Counters, includeDebits: boolean): P
   const seq = st.ElctrncSeqNb ?? st.LglSeqNb;
   return {
     accountIban,
-    statementId: st.Id ? clean(st.Id).slice(0, 100) || null : null,
-    seqNo: seq ? clean(seq).slice(0, 50) || null : null,
+    statementId: st.Id ? cleanBankText(st.Id).slice(0, 100) || null : null,
+    seqNo: seq ? cleanBankText(seq).slice(0, 50) || null : null,
     periodFrom: periodDay(st.FrToDt?.FrDtTm),
     periodTo: periodDay(st.FrToDt?.ToDtTm),
     transactions,

@@ -22,7 +22,7 @@ export const spec = {
   assign: {
     path: "/api/v1/BankTransaction/{id}/assign",
     method: "POST",
-    summary: "Bankumsatz zuordnen (1 bis 20 Zeilen): Ziel INCOMING_PAYMENT, INCOMING_PAID, CATEGORY oder CASH; expectedAllocatedCents Pflicht (Schutz vor parallelen Änderungen). Idempotency-Key-Header ist Pflicht und wird als idempotencyKey verwendet. Autobuchung und IBAN-Zuordnung gibt es nur in der Oberfläche",
+    summary: "Bankumsatz zuordnen (1 bis 20 Zeilen): Ziel INCOMING_PAYMENT, INCOMING_PAID, CATEGORY, CASH oder INCOME_PAYMENT (Einnahme ohne eigene Rechnung); expectedAllocatedCents Pflicht (Schutz vor parallelen Änderungen). Idempotency-Key-Header ist Pflicht und wird als idempotencyKey verwendet. Autobuchung und IBAN-Zuordnung gibt es nur in der Oberfläche",
     scope: "write",
     request: { body: bankAssignBodySchema },
     response: apiDataResponseSchema(assignResultSchema),

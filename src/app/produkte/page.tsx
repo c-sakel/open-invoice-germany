@@ -1,3 +1,4 @@
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { CsvLink } from "@/components/ui/CsvLink";
@@ -63,12 +64,16 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
         actions={
           <>
             <CsvLink href={listHref("/api/exports/produkte.csv", filters)} what="Produkte" />
-            <Link href="/produkte/import" className="text-sm text-ink-soft underline-offset-2 hover:underline">
-              Importieren
-            </Link>
-            <Link href="/produkte/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
-              Neues Produkt
-            </Link>
+            <IfAllowed href="/produkte/import">
+              <Link href="/produkte/import" className="text-sm text-ink-soft underline-offset-2 hover:underline">
+                Importieren
+              </Link>
+            </IfAllowed>
+            <IfAllowed href="/produkte/neu">
+              <Link href="/produkte/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
+                Neues Produkt
+              </Link>
+            </IfAllowed>
           </>
         }
       />
@@ -87,7 +92,7 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
         </div>
       </div>
 
-      <div className="rounded-[var(--radius-card)] bg-sheet px-2 shadow-[var(--shadow-card)] sm:px-3">
+      <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
         <DataTable
           caption="Produkte und Leistungen"
           rows={products}
@@ -179,10 +184,12 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
               align: "right",
               mobile: "meta",
               cell: (p) => p.isArchived ? <span className="text-xs text-ink-muted">—</span> : (
-                <form action={archiveProduct} className="inline">
-                  <input type="hidden" name="id" value={p.id} />
-                  <button className="inline-flex min-h-8 items-center text-xs text-ink-muted hover:text-stamp">Archivieren</button>
-                </form>
+                <IfAllowed>
+                  <form action={archiveProduct} className="inline">
+                    <input type="hidden" name="id" value={p.id} />
+                    <button className="inline-flex min-h-8 items-center text-xs text-ink-muted hover:text-stamp">Archivieren</button>
+                  </form>
+                </IfAllowed>
               ),
             },
           ]}

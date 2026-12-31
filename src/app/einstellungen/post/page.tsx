@@ -29,7 +29,7 @@ export default async function PostalSettingsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="post" />
-      <h1 className="text-2xl font-bold tracking-tight">Postversand</h1>
+      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Postversand</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         Rechnungen und Mahnungen können als Brief über einen Briefdienst gedruckt und versendet werden. Die Anbindung ist standardmäßig ausgeschaltet; ohne eingeschalteten Postversand gibt es nur Trockenläufe ohne Verbindung.
       </p>

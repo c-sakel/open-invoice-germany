@@ -71,7 +71,7 @@ export default async function AngebotPage({ params }: { params: Promise<{ token:
   if (link.decidedAt) {
     return (
       <div lang={lang} className="space-y-4">
-        <h1 className="text-2xl font-bold tracking-tight">
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">
           {kindTitle} {data.number}
         </h1>
         <div className="rounded-[var(--radius-card)] border border-rule bg-sheet p-6 text-center">
@@ -87,7 +87,7 @@ export default async function AngebotPage({ params }: { params: Promise<{ token:
   return (
     <div lang={lang} className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight">
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">
           {kindTitle} {data.number}
         </h1>
         <a

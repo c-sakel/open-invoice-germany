@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -23,6 +24,7 @@ export function DuplicateInvoiceButton({
    *  Verwendung innerhalb eines `<ActionMenu>` (z. B. `InvoiceMoreMenu`). */
   asMenuItem?: boolean;
 }) {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +53,7 @@ export function DuplicateInvoiceButton({
     router.refresh();
   }
 
+  if (!mayEdit) return null;
   return (
     <span className={asMenuItem ? "block w-full" : "inline-flex flex-col items-start gap-1"}>
       <button

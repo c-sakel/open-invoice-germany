@@ -37,12 +37,12 @@ export function SecondFactorForm({ redirectTo }: { redirectTo: string }) {
   return (
     <div className="mx-auto max-w-sm">
       <div className="mb-6 text-center">
-        <h1 className="text-2xl font-bold tracking-tight">Zweiter Faktor</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Zweiter Faktor</h1>
         <p className="mt-1 text-sm text-ink-muted">
           {recovery ? "Gib einen deiner Wiederherstellungscodes ein. Jeder Code gilt nur einmal." : "Gib den 6-stelligen Code aus deiner Authenticator-App ein."}
         </p>
       </div>
-      <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 shadow-[var(--shadow-card)]">
+      <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 border border-rule">
         {error && <div role="alert" className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{error}</div>}
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium text-ink-soft">{recovery ? "Wiederherstellungscode" : "Code"}</span>

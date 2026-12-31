@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getActiveOrg } from "@/lib/org";
 import { NotFoundError } from "@/domain/errors";
-import { buildDraftPreview, PREVIEW_KINDS, type PreviewBody } from "@/domain/settings/preview-draft";
+import { buildDraftPreview, PREVIEW_KINDS } from "@/domain/settings/preview-draft";
 import { layoutIdSchema } from "@/schemas/settings";
+import { readJsonLimited } from "@/api/read-json-limited";
+import { PayloadTooLargeError, UnsupportedMediaTypeError } from "@/api/errors";
 import { describeError } from "@/lib/safe-error";
 import { validationResponse } from "@/lib/http/validation-response";
 
@@ -23,7 +25,11 @@ const previewBodySchema = z.object({
   kind: z.enum(PREVIEW_KINDS),
   payload: z.object({ lines: z.array(z.unknown()).max(500).optional() }).passthrough(),
   layoutId: layoutIdSchema.optional(),
+  draftId: z.string().min(1).max(64).optional(),
 });
+
+/** Der Editor schickt nur Text; 1 MB reicht fuer 500 Positionen mit Langtext und begrenzt den Aufwand je Aufruf. */
+const PREVIEW_MAX_BYTES = 1024 * 1024;
 
 /**
  * Phase 11c, Task 2 — Live-Vorschau eines UNGESPEICHERTEN Editor-Entwurfs (Task 1):
@@ -53,8 +59,8 @@ export async function POST(req: Request) {
   }
 
   try {
-    const raw: unknown = await req.json();
-    const body: PreviewBody = previewBodySchema.parse(raw);
+    const raw: unknown = await readJsonLimited(req, PREVIEW_MAX_BYTES);
+    const body = previewBodySchema.parse(raw);
     const url = new URL(req.url);
     const compress = process.env.NODE_ENV === "test" && url.searchParams.get("compress") === "0" ? false : undefined;
 
@@ -68,6 +74,12 @@ export async function POST(req: Request) {
     }
     if (e instanceof NotFoundError) {
       return NextResponse.json({ error: e.message }, { status: 404 });
+    }
+    if (e instanceof PayloadTooLargeError) {
+      return NextResponse.json({ error: "Der Entwurf ist zu groß für die Vorschau." }, { status: 413 });
+    }
+    if (e instanceof UnsupportedMediaTypeError) {
+      return NextResponse.json({ error: e.message }, { status: 415 });
     }
     // Fix Round 1, Minor — nur Zod-/NotFoundError sind "der Client hat etwas falsch
     // gemacht" (400/404); alles andere (Renderer-Absturz, DB-Fehler etc.) ist ein

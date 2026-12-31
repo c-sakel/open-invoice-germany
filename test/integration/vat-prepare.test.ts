@@ -10,6 +10,8 @@ import { dbInternal } from "@/lib/db";
 import { setFiscalYearVat } from "@/domain/accounting/fiscal-year";
 import { closePeriod } from "@/domain/accounting/period";
 import { markReportSubmitted } from "@/domain/accounting/report/snapshot";
+import { listVatElsewhere } from "@/domain/accounting/report/vat/elsewhere";
+import { setVatElsewhere } from "@/domain/accounting/report/vat/elsewhere-mark";
 import { openVatReturns } from "@/domain/accounting/report/vat/open-returns";
 import { vatPreparation } from "@/domain/accounting/report/vat/prepare";
 import { getVatReturn } from "@/domain/accounting/report/vat/report";
@@ -79,6 +81,36 @@ describe("openVatReturns", () => {
     expect(await openVatReturns(org.orgId, new Date(`${Y}-07-02T09:00:00.000Z`))).toHaveLength(1);
     await dbInternal.accountingSettings.update({ where: { orgId: org.orgId }, data: { enabled: false }, select: { id: true } });
     expect(await openVatReturns(org.orgId, new Date(`${Y}-07-02T09:00:00.000Z`))).toEqual([]);
+  });
+});
+
+describe("schon woanders abgegeben", () => {
+  it("nimmt den Zeitraum aus den offenen, mit Protokoll und Rückgängig; nur diese Firma, keine Meldung vorgetäuscht", async () => {
+    const [org, other] = [await mkReportOrg({ year: Y, now: NOW, name: "Woanders A" }), await mkReportOrg({ year: Y, now: NOW, name: "Woanders B" })];
+    const q1 = { kind: "USTVA", year: Y, period: "Q1" } as const;
+    await setVatElsewhere(org.orgId, q1, true, "anna", NOW);
+    await setVatElsewhere(org.orgId, q1, true, "anna", NOW); // doppelt geklickt: ein Eintrag
+    expect(await openVatReturns(org.orgId, NOW)).toEqual([]);
+    expect(await openVatReturns(other.orgId, NOW)).toHaveLength(1);
+    expect(await listVatElsewhere(org.orgId)).toEqual([{ ...q1, markedOn: `${Y}-05-05` }]);
+    expect(await listVatElsewhere(other.orgId)).toEqual([]);
+    expect(await dbInternal.taxReportSnapshot.count({ where: { orgId: org.orgId } })).toBe(0);
+    // Nur offene Zeiträume: laufende und unbekannte nicht.
+    await expect(setVatElsewhere(org.orgId, { ...q1, period: "Q2" }, true, "anna", NOW)).rejects.toThrow("nicht offen");
+    await expect(setVatElsewhere(org.orgId, { ...q1, period: "01" }, true, "anna", NOW)).rejects.toThrow("nicht offen");
+
+    const html = await page(org.orgId, { year: "2026", period: "Q1" });
+    expect(html).toContain("Schon woanders abgegeben");
+    expect(html).toContain("vermerkt am 05.05.2026");
+    expect(html).not.toContain("Frist war am");
+
+    await setVatElsewhere(org.orgId, q1, false, "anna", NOW);
+    expect(await openVatReturns(org.orgId, NOW)).toHaveLength(1);
+    const log = await dbInternal.changeLog.findMany({ where: { orgId: org.orgId, entity: "TAX_REPORT" }, orderBy: { id: "asc" }, select: { entityId: true, action: true, actor: true } });
+    expect(log).toEqual([
+      { entityId: `USTVA:${Y}:Q1`, action: "SUBMITTED_ELSEWHERE", actor: "anna" },
+      { entityId: `USTVA:${Y}:Q1`, action: "SUBMITTED_ELSEWHERE_REVOKED", actor: "anna" },
+    ]);
   });
 });
 

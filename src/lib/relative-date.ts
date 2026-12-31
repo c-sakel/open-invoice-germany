@@ -35,3 +35,8 @@ export function relativeDueLabel(due: Date | null | undefined, now: Date = new D
   if (days === -1) return { text: "seit 1 Tag überfällig", overdue: true, days };
   return { text: `seit ${-days} Tagen überfällig`, overdue: true, days };
 }
+
+/** Kurzform fuer eine Spalte, die schon "Fällig" heisst: "heute", "in 5 Tagen", "seit 12 Tagen" (rot anzeigen, wenn `overdue`). */
+export function shortDue(due: RelativeDue): string {
+  return due.text.replace(/ (über)?fällig$/, "");
+}

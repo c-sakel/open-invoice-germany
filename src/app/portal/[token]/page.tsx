@@ -54,7 +54,7 @@ export default async function PortalPage({ params }: { params: Promise<{ token: 
   return (
     <div lang={lang} className="space-y-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight">{t.title}</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{t.title}</h1>
         <p className="text-sm text-ink-soft">{view.company.name}</p>
         <p className="text-sm text-ink-muted">{t.greeting(view.customerName)}</p>
       </header>

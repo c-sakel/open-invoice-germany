@@ -44,7 +44,7 @@ export default async function LagerPage({ searchParams }: { searchParams: Promis
         {tab(listHref("/lager", { q: input.q }), "Alle", !low)}
         {tab(listHref("/lager", { q: input.q, bestand: "niedrig" }), "Bald leer", low)}
       </div>
-      <div className="rounded-[var(--radius-card)] bg-sheet px-2 shadow-[var(--shadow-card)] sm:px-3">
+      <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
         <DataTable
           caption="Artikel mit Lagerbestand"
           rows={page.rows}

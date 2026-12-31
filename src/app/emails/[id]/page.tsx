@@ -56,7 +56,7 @@ export default async function EmailDetailPage({ params }: { params: Promise<{ id
             ← Zurück zum Beleg
           </Link>
         )}
-        <h1 className="text-2xl font-bold tracking-tight">E-Mail-Details</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">E-Mail-Details</h1>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">

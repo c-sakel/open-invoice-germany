@@ -20,7 +20,9 @@
  * (`src/app/dokumente/[id]/page.tsx`) unter `"QUOTE"`.
  */
 import type { EditorMode } from "@/lib/editor/constants";
+import type { DraftState } from "@/lib/editor/draft";
 import { AttachmentPanel, type AttachmentItem } from "@/components/AttachmentPanel";
+import { EditorSection } from "./EditorSection";
 
 const DOC_TYPE: Record<EditorMode, "QUOTE" | "INVOICE" | "DELIVERY_NOTE"> = {
   INVOICE: "INVOICE",
@@ -30,16 +32,24 @@ const DOC_TYPE: Record<EditorMode, "QUOTE" | "INVOICE" | "DELIVERY_NOTE"> = {
 
 export function AttachmentsBlock({
   mode,
+  draft,
   docId,
   attachments = [],
   onEnsureDocId,
+  onCountChange,
 }: {
   mode: EditorMode;
+  draft: DraftState;
   docId?: string;
   attachments?: AttachmentItem[];
   /** Neuanlage: speichert den Entwurf ueber den bestehenden Weg und liefert die neue
    *  Id (oder `null` bei fehlgeschlagener Validierung) — siehe `DocumentEditor.save`. */
   onEnsureDocId?: () => Promise<string | null>;
+  onCountChange?: (count: number) => void;
 }) {
-  return <AttachmentPanel docType={DOC_TYPE[mode]} docId={docId ?? ""} initial={attachments} ensureDocId={onEnsureDocId} />;
+  return (
+    <EditorSection id="attachments" draft={draft}>
+      <AttachmentPanel docType={DOC_TYPE[mode]} title="Dateien" docId={docId ?? ""} initial={attachments} ensureDocId={onEnsureDocId} onCountChange={onCountChange} />
+    </EditorSection>
+  );
 }

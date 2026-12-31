@@ -185,6 +185,24 @@ export async function onIncomingArchiveTampered(
   );
 }
 
+/** Wie `onIncomingArchiveTampered`, fuer die abgelegte Datei einer Einnahme ohne eigene Rechnung. */
+export async function onIncomeArchiveTampered(orgId: string, input: { incomeId: string; at?: Date }): Promise<void> {
+  const at = input.at ?? new Date();
+  await safeNotify(orgId, "ARCHIVE_TAMPERED", () =>
+    createNotification({
+      orgId,
+      type: "ARCHIVE_TAMPERED",
+      title: "Archivierte Rechnung einer Einnahme fehlt oder wurde veraendert",
+      body: "Die abgelegte Datei einer Einnahme ist nicht mehr unveraendert vorhanden. Sie wird nicht ausgegeben; bitte aus der Sicherung wiederherstellen.",
+      link: `/einnahmen/${input.incomeId}`,
+      entityType: "EXTERNAL_INCOME",
+      entityId: input.incomeId,
+      dedupeKey: `ARCHIVE_TAMPERED:income:${input.incomeId}:${at.toISOString().slice(0, 10)}`,
+      at,
+    }),
+  );
+}
+
 /** Phase 16a (Belegarchiv): Erzeugen oder Ablegen der Archivdateien ist fehlgeschlagen. */
 export async function onArchiveFailed(orgId: string, input: { invoiceId: string; at: Date }): Promise<void> {
   await safeNotify(orgId, "ARCHIVE_FAILED", () =>

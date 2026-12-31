@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getCurrentUserId } from "@/lib/auth/server";
 import { getActiveOrg } from "@/lib/org";
 import { dashboardSummary } from "@/domain/dashboard/summary";
-import { dashboardTodo } from "@/domain/dashboard/todo";
+import { accountingScope, dashboardTodo } from "@/domain/dashboard/todo";
 import { monthlyRevenue } from "@/domain/reporting/revenue";
 import { monthlyCashIn } from "@/domain/reporting/cash-in";
 import { quoteOutcome } from "@/domain/reporting/quote-outcome";
@@ -12,8 +12,19 @@ import { kuThreshold } from "@/domain/reporting/ku";
 import { topCustomers } from "@/domain/reporting/customers";
 import { DashboardWidgets } from "@/components/dashboard/DashboardWidgets";
 import { TodoList } from "@/components/dashboard/TodoList";
+import { IfAllowed } from "@/components/auth/RoleProvider";
+import { MonthStrip } from "@/components/dashboard/MonthStrip";
+import { monthStrip, type MonthStripData } from "@/components/dashboard/month-strip";
+import { IncomeExpenseCard, OpenInvoicesCard, StartTasks, VatCard } from "@/components/dashboard/StartCards";
+import { PageContainer } from "@/components/PageContainer";
+import { PageHeader } from "@/components/PageHeader";
+import { PrivacyToggle } from "@/components/shell/ViewToggles";
+import { buttonClass } from "@/components/ui/Button";
+import { listPeriods } from "@/domain/accounting/period";
+import { financeOverview } from "@/domain/reporting/finance-overview";
+import { openTasks } from "@/domain/task/tasks";
 import { SOURCE_URL } from "@/domain/settings/brand";
-import { berlinYear } from "@/lib/berlin-time";
+import { berlinParts, berlinYear } from "@/lib/berlin-time";
 
 export const dynamic = "force-dynamic";
 
@@ -86,6 +97,16 @@ function MarketingPage() {
   );
 }
 
+/** Monatsleiste, nur mit eingeschalteter Buchhaltung. Im Januar zaehlt noch das alte Jahr, es ist dann selten fertig. */
+async function loadMonthStrip(orgId: string, now: Date): Promise<MonthStripData | null> {
+  const { on, start } = await accountingScope(orgId);
+  if (!on) return null;
+  const today = berlinParts(now);
+  const from = start ? berlinParts(start) : null;
+  const year = today.month === 1 && (!from || from.year < today.year) ? today.year - 1 : today.year;
+  return monthStrip(await listPeriods(orgId, { year }), year, today, from);
+}
+
 /**
  * Task 4 (Facts): angemeldet -> Dashboard, sonst die bestehende Login-/Marketingseite —
  * ueber den bestehenden Auth-Helfer (src/lib/auth/server), kein Route-Group-Umbau.
@@ -95,39 +116,68 @@ export default async function Home() {
   if (!userId) return <MarketingPage />;
 
   const org = await getActiveOrg();
+  const now = new Date();
+  const year = berlinYear(now);
   const settings = await loadDocumentSettings(org.id);
   const currency = settings.defaultCurrency;
-  const [todo, summary, revenue24, cashIn, quotes, top, oss, smallBusiness] = await Promise.all([
-    dashboardTodo(org.id),
-    dashboardSummary(org.id, new Date(), { currency }),
+  const [todo, tasks, strip, finance, summary, revenue24, cashIn, quotes, top, oss, smallBusiness] = await Promise.all([
+    dashboardTodo(org.id, now),
+    openTasks(org.id, now),
+    loadMonthStrip(org.id, now),
+    financeOverview(org.id, { year }, now),
+    dashboardSummary(org.id, now, { currency }),
     monthlyRevenue(org.id, { months: 24, currency }),
     monthlyCashIn(org.id),
     quoteOutcome(org.id),
     topCustomers(org.id, { currency }),
-    ossThreshold(org.id, berlinYear(new Date())),
-    kuThreshold(org.id, berlinYear(new Date()), { quickIfNotApplicable: true }),
+    ossThreshold(org.id, year),
+    kuThreshold(org.id, year, { quickIfNotApplicable: true }),
   ]);
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight">Start</h1>
-        <Link href="/rechnungen/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
-          Neue Rechnung
-        </Link>
-      </div>
-      <TodoList items={todo} />
-      <DashboardWidgets
-        summary={summary}
-        revenue24={revenue24}
-        cashIn={cashIn}
-        quotes={quotes}
-        top={top}
-        currency={currency}
-        notices={[]}
-        oss={oss}
-        smallBusiness={smallBusiness}
+    <PageContainer width="wide">
+      <PageHeader
+        title="Guten Tag"
+        subtitle={new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Berlin" }).format(now)}
+        actions={
+          <>
+            <PrivacyToggle withText className="hidden min-h-10 items-center gap-2 rounded-md px-3 text-sm text-ink-soft hover:bg-well hover:text-ink sm:inline-flex" />
+            <IfAllowed>
+            <Link href="/eingang?scan=1" className={buttonClass("secondary")}>
+              Beleg erfassen
+            </Link>
+            <Link href="/rechnungen/neu" className={buttonClass("primary")}>
+              Rechnung schreiben
+            </Link>
+            </IfAllowed>
+          </>
+        }
       />
-    </div>
+      <div className="space-y-4">
+        {strip && <MonthStrip data={strip} />}
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
+          <div className="space-y-4">
+            <TodoList items={todo} />
+            <StartTasks tasks={tasks} />
+          </div>
+          <div className="space-y-4">
+            <OpenInvoicesCard summary={summary} currency={currency} />
+            <VatCard finance={finance} />
+          </div>
+        </div>
+        <IncomeExpenseCard finance={finance} />
+        <DashboardWidgets
+          summary={summary}
+          revenue24={revenue24}
+          cashIn={cashIn}
+          quotes={quotes}
+          top={top}
+          currency={currency}
+          notices={[]}
+          oss={oss}
+          smallBusiness={smallBusiness}
+        />
+      </div>
+    </PageContainer>
   );
 }

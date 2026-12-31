@@ -1,5 +1,5 @@
 /**
- * "Zu erledigen" auf der Startseite: nur Punkte mit Handlungsbedarf, Zahlen je Firma, mit und ohne Buchhaltung,
+ * "Als Nächstes" auf der Startseite: nur Punkte mit Handlungsbedarf, Zahlen je Firma, mit und ohne Buchhaltung,
  * Umsatzsteuer mit Frist, Kasse nur wenn benutzt. Testjahr 2493.
  */
 import { randomUUID } from "node:crypto";

@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatQuantity, parseDecimalInput } from "@/lib/money";
@@ -85,6 +86,7 @@ export function ConvertMenu({
    *  Verwendung innerhalb eines `<ActionMenu>` (z. B. `InvoiceMoreMenu`). */
   asMenuItem?: boolean;
 }) {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -334,6 +336,7 @@ export function ConvertMenu({
   // ziehen (deckungsgleich mit `ActionMenuItem`), statt der gerahmten/gefuellten Knoepfe.
   const triggerCls = asMenuItem ? "block w-full px-3 py-1.5 text-left hover:bg-paper disabled:opacity-60" : undefined;
 
+  if (!mayEdit) return null;
   return (
     <span className={asMenuItem ? "block w-full" : "inline-flex flex-col items-end gap-1"}>
       <span className={asMenuItem ? "flex flex-col" : "flex flex-wrap items-center gap-2"}>

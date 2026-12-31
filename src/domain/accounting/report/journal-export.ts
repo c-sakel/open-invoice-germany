@@ -7,6 +7,7 @@
  * sonst rechnet es die Steuer ein zweites Mal. Welcher Schlüssel das tut, legt die Kanzlei fest (nie geraten); der Hinweis
  * steht in der LIESMICH. Der DATEV-Stapel (`accounting/datev`) bleibt davon unberührt.
  */
+import { incomeRefs } from "@/domain/income/refs";
 import { Writable } from "node:stream";
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
@@ -93,7 +94,7 @@ async function documentNumbers(tx: Tx, orgId: string, year: number): Promise<Map
   const out = new Map<string, string>();
   const booked = await tx.incomingInvoice.findMany({ where: { orgId, bookedEntry: { fiscalYear: year } }, select: { bookedEntryId: true, number: true } });
   for (const b of booked) if (b.bookedEntryId !== null && b.number !== null) out.set(b.bookedEntryId, b.number);
-  const entries = await tx.journalEntry.findMany({ where: { orgId, fiscalYear: year, origin: { in: ["INVOICE", "PAYMENT", "TAX_TRANSFER"] }, originId: { not: null } }, select: { id: true, originId: true } });
+  const entries = await tx.journalEntry.findMany({ where: { orgId, fiscalYear: year, origin: { in: ["INVOICE", "PAYMENT", "TAX_TRANSFER", "INCOME", "INCOME_PAYMENT"] }, originId: { not: null } }, select: { id: true, originId: true } });
   const ids = [...new Set(entries.flatMap((e) => (e.originId === null ? [] : [e.originId])))];
   const numbers = new Map<string, string>();
   for (let i = 0; i < ids.length; i += PAGE) {
@@ -101,6 +102,7 @@ async function documentNumbers(tx: Tx, orgId: string, year: number): Promise<Map
     for (const inv of await tx.invoice.findMany({ where: { orgId, id: { in: part } }, select: { id: true, number: true } })) if (inv.number !== null) numbers.set(inv.id, inv.number);
     for (const p of await tx.payment.findMany({ where: { id: { in: part }, invoice: { orgId } }, select: { id: true, invoice: { select: { number: true } } } })) if (p.invoice.number !== null) numbers.set(p.id, p.invoice.number);
   }
+  for (const [id, r] of await incomeRefs(tx, orgId, ids)) if (r.number !== null) numbers.set(id, r.number);
   for (const e of entries) {
     const n = e.originId === null ? undefined : numbers.get(e.originId);
     if (n !== undefined) out.set(e.id, n);

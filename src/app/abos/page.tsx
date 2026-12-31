@@ -1,3 +1,4 @@
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { getActiveOrg } from "@/lib/org";
@@ -97,9 +98,11 @@ export default async function AbosPage({ searchParams }: { searchParams: Promise
         title="Abos / Wiederkehrende Rechnungen"
         subtitle={`${result.total} ${result.total === 1 ? "Abo" : "Abos"}`}
         actions={
-          <Link href="/abos/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
-            Neues Abo
-          </Link>
+          <IfAllowed href="/abos/neu">
+            <Link href="/abos/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
+              Neues Abo
+            </Link>
+          </IfAllowed>
         }
       />
       <p className="text-sm text-ink-muted">
@@ -119,7 +122,7 @@ export default async function AbosPage({ searchParams }: { searchParams: Promise
 
       <FilterBar basePath="/abos" fields={fields} values={values} />
 
-      <div className="rounded-[var(--radius-card)] bg-sheet px-2 shadow-[var(--shadow-card)] sm:px-3">
+      <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
         <DataTable
           caption="Abos"
           rows={result.rows}

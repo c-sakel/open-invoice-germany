@@ -1,5 +1,3 @@
-import Link from "next/link";
-import { prisma } from "@/lib/db";
 import { getActiveOrg } from "@/lib/org";
 import { DocumentEditor } from "@/components/editor/DocumentEditor";
 import { NeedOrgNotice } from "@/components/NeedOrgNotice";
@@ -31,8 +29,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
     return <NeedOrgNotice />;
   }
 
-  const [customerCount, products, paymentMethods, bootstrap, documentSettings] = await Promise.all([
-    prisma.customer.count({ where: { orgId, isArchived: false } }),
+  const [products, paymentMethods, bootstrap, documentSettings] = await Promise.all([
     loadEditorProducts(orgId),
     listPaymentMethods(orgId),
     // Nur der vorgewaehlte Kunde samt Kontakten/Adressen; archivierte werden ignoriert.
@@ -45,18 +42,6 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
   const paymentMethodOptions = paymentMethods
     .filter((m) => m.isActive && m.code !== "SKONTO")
     .map((m) => ({ id: m.id, name: m.name, paymentTermsDays: m.paymentTermsDays, untdidCode: m.untdidCode }));
-
-  if (customerCount === 0) {
-    return (
-      <div className="rounded-lg border border-seal/30 bg-seal/10 p-6 text-sm text-seal">
-        Noch keine Kunden angelegt. Lege zuerst einen{" "}
-        <Link href="/kunden/neu" className="font-medium underline">
-          Kunden an
-        </Link>
-        .
-      </div>
-    );
-  }
 
   // Nur uebernehmen, wenn der Kunde tatsaechlich zu dieser Organisation gehoert (und
   // nicht archiviert ist) — dieselben Defaults wie der interne Fallback in DocumentEditor

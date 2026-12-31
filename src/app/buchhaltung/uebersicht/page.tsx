@@ -66,7 +66,7 @@ export default async function FinanceOverviewPage({ searchParams }: { searchPara
     <div className="space-y-6">
       <header className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold tracking-tight">Finanzübersicht {year}</h1>
+          <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Finanzübersicht {year}</h1>
           <div className="flex gap-2 print:hidden">
             <a href={`${BASE}/csv?year=${year}&basis=${o.basis}`} className={buttonClass("secondary", "sm")}>
               CSV herunterladen
@@ -199,7 +199,7 @@ export default async function FinanceOverviewPage({ searchParams }: { searchPara
         </p>
       </Card>
 
-      <Card title="Größte Lieferanten">
+      <Card title="Größte Lieferanten" action={<Link href={`/buchhaltung/umsaetze?nach=lieferanten&von=${year}-01-01`} className="text-sm font-medium text-pen hover:underline">Alle ansehen</Link>}>
         <DataTable rows={o.suppliers} columns={SUPPLIER_COLUMNS} rowKey={(s) => s.name} empty={{ text: "Noch keine Belege in diesem Jahr." }} caption={`Größte Lieferanten ${year}`} />
       </Card>
     </div>

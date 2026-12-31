@@ -1,11 +1,17 @@
 import Link from "next/link";
 import type { serializeIncomingHeader } from "@/api/serializers/incoming";
-import { buttonClass } from "@/components/ui/Button";
+import { IfAllowed } from "@/components/auth/RoleProvider";
+import { FilterBar, type FilterField } from "@/components/list/FilterBar";
 import { ListSelectionProvider, SelectionCheckbox } from "@/components/list/ListSelection";
+import { StatusTabs } from "@/components/list/StatusTabs";
+import { buttonClass } from "@/components/ui/Button";
+import { DataTable, type DataColumn } from "@/components/ui/DataTable";
+import { WITHOUT_CATEGORY } from "@/lib/incoming-category";
 import { listHref } from "@/lib/list-query";
-import { LIST_SEARCH_MAX } from "@/schemas/list-search";
+import { relativeDueLabel, shortDue, type RelativeDue } from "@/lib/relative-date";
 import { IncomingBulkBar, type BulkOptions } from "./IncomingBulkBar";
 import { RowPaid } from "./IncomingPaidForm";
+import { IncomingSplit } from "./IncomingSplit";
 import type { CategorySuggestions, ListRowExtras } from "./incoming-list-core";
 import { RowCategorySuggestion, SuggestedChip } from "./RowCategory";
 import {
@@ -18,7 +24,6 @@ import {
   formatIsoDay,
   formatLabel,
   formatReceivedAt,
-  isOverdue,
   nextStep,
   statusLabel,
   tabCount,
@@ -51,29 +56,14 @@ interface Props {
   q?: string;
   /** Nur Belege dieses Lieferanten (Kontakt). */
   contact?: { id: string; name: string } | null;
+  /** Kategorie und Zeitraum aus einer Auswertung: `params` bleiben in allen Links, `label` sagt, was gefiltert ist. */
+  report?: { params: Record<string, string>; label: string } | null;
   /** Auswahllisten fuer Mehrfachauswahl und „Als bezahlt“; ohne sie gibt es beides nicht. */
   bulk?: BulkOptions;
   /** Kategorievorschlaege, die nach der Liste ankommen. */
   suggestions?: Promise<CategorySuggestions>;
-}
-
-interface Filters {
-  tab: IncomingTab;
-  pruefung: ValidationFilter | null;
-  belegtyp: DocTypeValue | null;
-  q: string;
-  contactId: string | undefined;
-}
-
-function href(f: Filters, page?: number): string {
-  return listHref("/eingang", {
-    tab: f.tab === "ALL" ? undefined : f.tab,
-    pruefung: f.pruefung ?? undefined,
-    belegtyp: f.belegtyp ?? undefined,
-    q: f.q,
-    kontakt: f.contactId,
-    page: page && page > 1 ? String(page) : undefined,
-  });
+  /** Vorschau rechts (ab 1280 px) offen, aus dem Cookie. */
+  preview?: boolean;
 }
 
 /** Lieferant der Zeile: Datei, sonst Kopfdaten von Hand (gekennzeichnet), sonst zugeordneter Kontakt. */
@@ -87,179 +77,253 @@ export function supplierOf(r: IncomingRowView, contactNames: Record<string, stri
 /** Nichts mehr zu tun: gebucht und bezahlt bzw. als bezahlt vermerkt. */
 const paidUp = (r: IncomingRowView): boolean => (r.booked ? (r.extras?.openCents ?? null) === null : r.accounting !== "ON" && r.status === "PAID");
 
-/** Liste der Belege mit Reitern nach Bearbeitungsstatus und Filter nach Prüfstatus. Texte aus Dateien erscheinen nur als Text. */
-export function IncomingList({ rows, tab, counts, validationCounts, pruefung, belegtyp = null, page, pageCount, today, contactNames, q = "", contact = null, bulk, suggestions }: Props) {
-  const filters: Filters = { tab, pruefung, belegtyp, q, contactId: contact?.id };
-  const filtered = q !== "" || contact !== null || pruefung !== null || belegtyp !== null;
+/** Alles, was Zeile, Karte und Vorschau zeigen, einmal je Beleg ausgerechnet. */
+interface RowView {
+  r: IncomingRowView;
+  name: string;
+  manual: boolean;
+  suggested: boolean;
+  number: string | null;
+  amount: string;
+  open: string | null;
+  date: string;
+  due: RelativeDue | null;
+  state: string;
+  step: string | null;
+  payable: boolean;
+}
+
+function viewOf(r: IncomingRowView, contactNames: Record<string, string> | undefined, now: Date, canPay: boolean): RowView {
+  const supplier = supplierOf(r, contactNames);
+  const guess = r.extras?.suggested ?? null;
+  const savedAmount = r.payableCents ?? r.grossCents ?? r.manual?.grossCents ?? null;
+  const amount = savedAmount ?? guess?.grossCents ?? null;
+  const openCents = r.extras?.openCents ?? null;
+  const step = nextStep({
+    status: r.status,
+    docType: r.docType ?? "INVOICE",
+    validationStatus: r.validationStatus,
+    duplicate: r.duplicateOfId !== null,
+    hasAmount: savedAmount !== null,
+    suggested: guess?.grossCents != null,
+    accounting: r.accounting ?? "OFF",
+    booked: r.booked ?? false,
+  });
+  const issued = r.issueDate ?? r.manual?.issueDate ?? null;
+  return {
+    r,
+    name: supplier.name ?? guess?.supplierName ?? "Lieferant unbekannt",
+    manual: supplier.manual,
+    suggested: guess !== null && supplier.name === null,
+    number: r.number ?? r.manual?.number ?? guess?.number ?? null,
+    amount: amount === null ? "Betrag fehlt" : formatIncomingMoney(amount, r.currency ?? r.manual?.currency ?? guess?.currency ?? null),
+    open: openCents === null ? null : formatIncomingMoney(openCents, "EUR"),
+    date: issued !== null ? formatIsoDay(issued) : `${formatReceivedAt(r.receivedAt).split(",")[0]} (Eingang)`,
+    due: r.dueAt === null || paidUp(r) || r.status === "PAID" || r.status === "REJECTED" ? null : relativeDueLabel(new Date(`${r.dueAt}T00:00:00Z`), now),
+    state: step.done ? (r.booked && r.extras && openCents === null ? "Gebucht und bezahlt" : step.text) : statusLabel(r.status),
+    step: step.done ? null : step.text,
+    // Bezahlen direkt an der Zeile: gebucht und offen oder, ohne Buchhaltung, noch nicht vermerkt.
+    payable: canPay && (r.accounting === "ON" ? openCents !== null : r.status !== "PAID" && r.status !== "REJECTED" && savedAmount !== null),
+  };
+}
+
+function columnsOf(bulk: BulkOptions | undefined, suggestions: Promise<CategorySuggestions> | undefined): DataColumn<RowView>[] {
+  const category = (v: RowView) =>
+    v.r.extras?.category ? <span className="inline-block max-w-44 break-words text-ink-soft">{v.r.extras.category}</span> : suggestions && v.step !== null ? <RowCategorySuggestion id={v.r.id} suggestions={suggestions} /> : null;
+  return [
+    {
+      key: "select",
+      header: "Auswahl",
+      headerSrOnly: true,
+      mobile: "meta",
+      cell: (v) => (
+        <label className="inline-flex cursor-pointer p-1 align-middle empty:hidden">
+          <SelectionCheckbox id={v.r.id} label={`${v.name} auswählen`} />
+        </label>
+      ),
+    },
+    {
+      key: "supplier",
+      header: "Lieferant",
+      mobile: "title",
+      cell: (v) => (
+        <span className="block min-w-24">
+          <Link prefetch={false} href={`/eingang/${v.r.id}`} className="font-medium text-pen hover:underline [overflow-wrap:anywhere]">
+            {v.name}
+          </Link>
+          {v.manual ? <span className="ml-2 text-xs font-normal text-ink-muted">(von Hand)</span> : v.suggested ? <SuggestedChip /> : null}
+          {/* Ohne Nummer hilft der Dateiname beim Wiedererkennen. */}
+          <span className="block text-[13px] font-normal text-ink-muted [overflow-wrap:anywhere]">{v.number !== null ? `Nummer: ${v.number}` : v.r.originalFileName}</span>
+          {v.r.duplicateOfId ? (
+            <Link prefetch={false} href={`/eingang/${v.r.duplicateOfId}`} className="block text-[13px] font-normal text-seal underline">
+              Mögliche Dublette
+            </Link>
+          ) : null}
+        </span>
+      ),
+    },
+    { key: "category", header: "Kategorie", mobile: "meta", wideOnly: "split", cell: category },
+    {
+      key: "date",
+      header: "Datum",
+      mobile: "meta",
+      wideOnly: "split",
+      cell: (v) => (
+        <span title={`Eingang ${formatReceivedAt(v.r.receivedAt)}`} className="text-ink-soft">
+          {v.date}
+        </span>
+      ),
+    },
+    {
+      key: "due",
+      header: "Fällig",
+      mobile: "meta",
+      cell: (v) => (
+        <>
+          {v.due ? (
+            <span title={`Fällig am ${formatIsoDay(v.r.dueAt)}`} className={`whitespace-nowrap ${v.due.overdue ? "font-medium text-stamp" : "text-ink-soft"}`}>
+              {shortDue(v.due)}
+            </span>
+          ) : (
+            <span className="hidden text-ink-soft @min-[62rem]:inline">—</span>
+          )}
+          {/* Schmale Liste ohne Statusspalte: der Status steht hier. */}
+          <span className="block text-[13px] text-ink-muted @min-[62rem]:hidden">{v.state}</span>
+        </>
+      ),
+      mobileCell: (v) => (v.due ? <span className={v.due.overdue ? "font-medium text-stamp" : undefined}>{v.due.text}</span> : null),
+    },
+    { key: "status", header: "Status", mobile: "meta", wideOnly: true, cell: (v) => <span className={v.step === null ? "text-ledger" : "text-ink-soft"}>{v.state}</span> },
+    {
+      key: "amount",
+      header: "Betrag",
+      mobile: "amount",
+      cell: (v) => (
+        <>
+          <span className={v.amount === "Betrag fehlt" ? "text-ink-muted" : "font-medium text-ink"}>{v.amount}</span>
+          {v.open !== null && v.open !== v.amount ? <span className="block text-[13px] font-normal text-ink-muted">offen {v.open}</span> : null}
+        </>
+      ),
+    },
+    {
+      key: "action",
+      header: "Nächster Schritt",
+      headerSrOnly: true,
+      align: "right",
+      mobile: "meta",
+      cell: (v) => (
+        <IfAllowed>
+          {v.step !== null ? (
+            <Link prefetch={false} href={`/eingang/${v.r.id}`} aria-label={`${v.step}: ${v.name}`} className={`${buttonClass("secondary", "sm")} min-h-11 whitespace-nowrap md:min-h-8`}>
+              {v.step}
+            </Link>
+          ) : v.payable && bulk ? (
+            <RowPaid id={v.r.id} label={v.name} today={bulk.today} accounts={v.r.accounting === "ON" ? bulk.moneyAccounts : []} lastAccount={bulk.lastAccount} size="sm" />
+          ) : null}
+        </IfAllowed>
+      ),
+    },
+  ];
+}
+
+/** Liste der Belege mit Reitern nach Bearbeitungsstatus, Filtern und Vorschau. Texte aus Dateien erscheinen nur als Text. */
+export function IncomingList({ rows, tab, counts, validationCounts, pruefung, belegtyp = null, page, pageCount, today, contactNames, q = "", contact = null, report = null, bulk, suggestions, preview = true }: Props) {
+  const values: Record<string, string | undefined> = {
+    tab: tab === "ALL" ? undefined : tab,
+    kontakt: contact?.id,
+    q,
+    belegtyp: belegtyp ?? undefined,
+    pruefung: pruefung ?? undefined,
+    kategorie: report?.params.kategorie,
+    von: report?.params.von,
+    bis: report?.params.bis,
+  };
+  const filtered = Object.values(values).some(Boolean);
+  const pageHref = (n: number) => listHref("/eingang", { ...values, page: n > 1 ? String(n) : undefined });
+  const now = new Date(`${today}T12:00:00Z`);
+  const views = rows.map((r) => viewOf(r, contactNames, now, bulk !== undefined));
+  const categories = bulk?.categories ?? [];
+  const validationField: FilterField = { type: "select", name: "pruefung", label: "Prüfung der E-Rechnung", options: VALIDATION_FILTERS.map((v) => ({ value: v, label: `${validationLabel(v)} (${validationCounts[v] ?? 0})` })) };
+  const fields: FilterField[] = [
+    { type: "text", name: "q", label: "Suche", placeholder: "Lieferant, Nummer, Dateiname…" },
+    { type: "select", name: "belegtyp", label: "Belegtyp", options: DOC_TYPE_OPTIONS.map((o) => ({ value: o.value, label: o.label })) },
+    ...(categories.length > 0
+      ? [{ type: "select" as const, name: "kategorie", label: "Kategorie", options: [...categories.map((c) => ({ value: c.key, label: c.name })), { value: WITHOUT_CATEGORY, label: "ohne Kategorie" }] }, validationField]
+      : [validationField]),
+    { type: "date", name: "von", label: "Belegdatum von" },
+    { type: "date", name: "bis", label: "Belegdatum bis" },
+  ];
   return (
     <div className="space-y-4">
-      <nav aria-label="Bearbeitungsstatus" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 text-sm sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0">
-        {INCOMING_TABS.map((t) => (
-          <Link
-            key={t}
-            href={href({ ...filters, tab: t })}
-            aria-current={t === tab ? "page" : undefined}
-            className={`inline-flex min-h-10 shrink-0 items-center rounded-md border px-3 py-1 sm:min-h-0 ${t === tab ? "border-pen bg-pen/10 font-medium text-ink" : "border-rule text-ink-soft hover:bg-paper"}`}
-          >
-            {TAB_LABELS[t]} ({tabCount(t, counts)})
-          </Link>
-        ))}
-      </nav>
+      <StatusTabs basePath="/eingang" searchParams={values} param="tab" allValue="ALL" active={tab} tabs={INCOMING_TABS.map((t) => ({ value: t, label: TAB_LABELS[t], count: tabCount(t, counts) }))} />
 
-      <form method="get" action="/eingang" className="flex flex-wrap items-center gap-2 text-sm">
-        {tab !== "ALL" ? <input type="hidden" name="tab" value={tab} /> : null}
-        {contact ? <input type="hidden" name="kontakt" value={contact.id} /> : null}
-        <input
-          key={q}
-          type="search"
-          name="q"
-          defaultValue={q}
-          maxLength={LIST_SEARCH_MAX}
-          aria-label="Suche"
-          placeholder="Suche nach Lieferant, Nummer, Dateiname…"
-          className="min-w-0 flex-1 rounded-md border border-rule-strong px-3 py-2 text-sm focus:border-pen sm:w-80 sm:max-w-sm sm:flex-none"
-        />
-        {/* Am Handy klappen die Filter erst auf Wunsch auf (ohne Skript); ein gesetzter Filter bleibt sichtbar. */}
-        <input type="checkbox" id="eingang-filter" defaultChecked={pruefung !== null || belegtyp !== null} className="peer sr-only sm:hidden" />
-        <label htmlFor="eingang-filter" className="inline-flex min-h-10 cursor-pointer items-center rounded-md border border-rule-strong px-3 text-ink-soft peer-checked:bg-well peer-focus-visible:outline-2 peer-focus-visible:outline-focus sm:hidden">
-          Filter
-        </label>
-        <div className="hidden w-full grid-cols-1 gap-2 peer-checked:grid sm:contents!">
-          <label className="flex items-center gap-2">
-            <span className="w-20 text-ink-soft sm:w-auto">Prüfung</span>
-            <select name="pruefung" defaultValue={pruefung ?? ""} className="min-w-0 flex-1 rounded-md border border-rule-strong bg-sheet px-2 py-1.5 text-sm sm:flex-none">
-              <option value="">Alle</option>
-              {VALIDATION_FILTERS.map((v) => (
-                <option key={v} value={v}>
-                  {validationLabel(v)} ({validationCounts[v] ?? 0})
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex items-center gap-2">
-            <span className="w-20 text-ink-soft sm:w-auto">Belegtyp</span>
-            <select name="belegtyp" defaultValue={belegtyp ?? ""} className="min-w-0 flex-1 rounded-md border border-rule-strong bg-sheet px-2 py-1.5 text-sm sm:flex-none">
-              <option value="">Alle</option>
-              {DOC_TYPE_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <button type="submit" className="min-h-10 rounded-md border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-paper sm:min-h-0">
-          Suchen
-        </button>
-        {filtered ? (
-          <Link href={href({ tab, pruefung: null, belegtyp: null, q: "", contactId: undefined })} className="text-ink-muted hover:text-ink">
-            Filter zurücksetzen
-          </Link>
-        ) : null}
-      </form>
+      {/* Neu aufbauen, wenn die Kategorie ueber die Summenzeile gewaehlt wurde: Die Leiste merkt sich ihre Felder. */}
+      <FilterBar key={values.kategorie ?? ""} basePath="/eingang" fields={fields} values={values} />
 
       {contact ? (
         <p className="text-sm text-ink-soft">
-          Nur Belege des Lieferanten <span className="font-medium text-ink">{contact.name}</span>.
+          Nur Belege des Lieferanten <span className="font-medium text-ink">{contact.name}</span>.{" "}
+          <Link href={listHref("/eingang", { ...values, kontakt: undefined })} className="text-pen hover:underline">
+            Alle Lieferanten zeigen
+          </Link>
         </p>
       ) : null}
 
-      {rows.length === 0 ? (
-        <p className="rounded-md border border-rule bg-paper px-3 py-6 text-center text-sm text-ink-muted">Keine Belege in dieser Ansicht.</p>
-      ) : (
-        <ListSelectionProvider selectableIds={bulk ? rows.filter((r) => r.status !== "REJECTED" && !paidUp(r)).map((r) => r.id) : []}>
-          <ul className="space-y-2">
-            {rows.map((r) => {
-              const supplier = supplierOf(r, contactNames);
-              const overdue = isOverdue(r.status, r.dueAt, today);
-              const guess = r.extras?.suggested ?? null;
-              const savedAmount = r.payableCents ?? r.grossCents ?? r.manual?.grossCents ?? null;
-              const amount = savedAmount ?? guess?.grossCents ?? null;
-              const number = r.number ?? r.manual?.number ?? guess?.number ?? null;
-              const openCents = r.extras?.openCents ?? null;
-              const docType = r.docType ?? "INVOICE";
-              const step = nextStep({
-                status: r.status,
-                docType,
-                validationStatus: r.validationStatus,
-                duplicate: r.duplicateOfId !== null,
-                hasAmount: savedAmount !== null,
-                suggested: guess?.grossCents != null,
-                accounting: r.accounting ?? "OFF",
-                booked: r.booked ?? false,
-              });
-              const name = supplier.name ?? guess?.supplierName ?? "Lieferant unbekannt";
-              // Bezahlen direkt an der Zeile: gebucht und offen oder, ohne Buchhaltung, noch nicht vermerkt.
-              const payable = bulk !== undefined && (r.accounting === "ON" ? openCents !== null : r.status !== "PAID" && r.status !== "REJECTED" && savedAmount !== null);
-              return (
-                <li key={r.id} className="rounded-[var(--radius-card)] border border-rule bg-sheet p-3 text-sm sm:p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <label className="mr-2 inline-flex cursor-pointer p-1 align-middle empty:hidden">
-                        <SelectionCheckbox id={r.id} label={`${name} auswählen`} />
-                      </label>
-                      <Link href={`/eingang/${r.id}`} className="font-medium text-ink underline [overflow-wrap:anywhere]">
-                        {name}
-                      </Link>
-                      {supplier.manual ? <span className="ml-2 text-xs text-ink-muted">(von Hand)</span> : guess ? <SuggestedChip /> : null}
-                      {/* Ohne Nummer hilft der Dateiname beim Wiedererkennen. */}
-                      <p className="text-ink-soft [overflow-wrap:anywhere]">{number !== null ? `Nummer: ${number}` : r.originalFileName}</p>
-                      {r.extras?.category ? (
-                        <p className="text-ink-soft [overflow-wrap:anywhere]">{r.extras.category}</p>
-                      ) : suggestions && !step.done ? (
-                        <RowCategorySuggestion id={r.id} suggestions={suggestions} />
-                      ) : null}
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p className="font-medium whitespace-nowrap text-ink tabular-nums">{amount === null ? "Betrag fehlt" : formatIncomingMoney(amount, r.currency ?? r.manual?.currency ?? guess?.currency ?? null)}</p>
-                      {openCents !== null ? <p className="whitespace-nowrap text-ink-muted tabular-nums">offen {formatIncomingMoney(openCents, "EUR")}</p> : null}
-                      {r.dueAt ? (
-                        <p className="text-ink-muted">
-                          fällig {formatIsoDay(r.dueAt)}
-                          {overdue ? <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-xs font-medium text-red-900">überfällig</span> : null}
-                        </p>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="mt-2 flex items-end justify-between gap-3">
-                    <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
-                      <span className="font-medium text-ink-soft">{statusLabel(r.status)}</span>
-                      <span>{docTypeText(docType)}</span>
-                      <span>Eingang {formatReceivedAt(r.receivedAt)}</span>
-                      <span className="hidden min-w-0 max-w-full [overflow-wrap:anywhere] sm:inline">{formatLabel(r)}</span>
-                      <span className="hidden sm:inline">Prüfung: {validationLabel(r.validationStatus)}</span>
-                      {r.duplicateOfId ? (
-                        <Link href={`/eingang/${r.duplicateOfId}`} className="text-seal underline">
-                          Mögliche Dublette
-                        </Link>
-                      ) : null}
-                    </div>
-                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                      {payable && bulk ? <RowPaid id={r.id} label={name} today={today} accounts={r.accounting === "ON" ? bulk.moneyAccounts : []} lastAccount={bulk.lastAccount} /> : null}
-                      {step.done ? (
-                        <span className="shrink-0 text-ink-muted">{r.booked && r.extras && openCents === null ? "Gebucht und bezahlt" : step.text}</span>
-                      ) : (
-                        <Link href={`/eingang/${r.id}`} aria-label={`${step.text}: ${name}`} className={`${buttonClass("secondary")} min-h-11 shrink-0 sm:min-h-0`}>
-                          {step.text}
-                        </Link>
-                      )}
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          {bulk ? <IncomingBulkBar options={bulk} /> : null}
-        </ListSelectionProvider>
-      )}
+      {report ? <p className="text-sm text-ink-soft">{report.label}</p> : null}
+
+      <ListSelectionProvider selectableIds={bulk ? rows.filter((r) => r.status !== "REJECTED" && !paidUp(r)).map((r) => r.id) : []}>
+        <IncomingSplit
+          initialOpen={preview}
+          bulk={bulk}
+          suggestions={suggestions}
+          items={views.map((v) => ({
+            id: v.r.id,
+            name: v.name,
+            reference: v.number !== null ? `Nummer ${v.number}` : v.r.originalFileName,
+            amount: v.amount,
+            open: v.open,
+            category: v.r.extras?.category ?? null,
+            suggest: v.step !== null,
+            date: v.date,
+            due: v.due ? { text: shortDue(v.due), date: formatIsoDay(v.r.dueAt), overdue: v.due.overdue } : null,
+            state: v.state,
+            docType: docTypeText(v.r.docType ?? "INVOICE"),
+            format: formatLabel(v.r),
+            validation: validationLabel(v.r.validationStatus),
+            received: formatReceivedAt(v.r.receivedAt),
+            duplicateOfId: v.r.duplicateOfId,
+            step: v.step,
+            payable: v.payable,
+            accounting: v.r.accounting === "ON",
+            mime: v.r.originalMime,
+            fileName: v.r.originalFileName,
+          }))}
+        >
+          <div className="rounded-[var(--radius-card)] border border-rule bg-sheet px-2 sm:px-3">
+            <DataTable
+              split
+              caption="Belege"
+              rows={views}
+              rowKey={(v) => v.r.id}
+              columns={columnsOf(bulk, suggestions)}
+              empty={filtered ? { text: "Keine Belege in dieser Ansicht.", action: { label: "Alle Belege zeigen", href: "/eingang" } } : { text: "Noch keine Belege. Lade oben eine Datei hoch oder scanne den ersten Beleg." }}
+            />
+          </div>
+          {bulk && rows.length > 0 ? (
+            <IfAllowed>
+              <IncomingBulkBar options={bulk} />
+            </IfAllowed>
+          ) : null}
+        </IncomingSplit>
+      </ListSelectionProvider>
 
       {pageCount > 1 && (
         <nav aria-label="Seiten" className="flex items-center justify-between text-sm">
-          {page > 1 ? <Link href={href(filters, page - 1)} className="underline">← Vorherige</Link> : <span />}
+          {page > 1 ? <Link href={pageHref(page - 1)} className="underline">← Vorherige</Link> : <span />}
           <span className="text-ink-muted">
             Seite {page} von {pageCount}
           </span>
-          {page < pageCount ? <Link href={href(filters, page + 1)} className="underline">Nächste →</Link> : <span />}
+          {page < pageCount ? <Link href={pageHref(page + 1)} className="underline">Nächste →</Link> : <span />}
         </nav>
       )}
     </div>

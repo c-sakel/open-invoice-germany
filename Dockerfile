@@ -37,6 +37,7 @@ RUN npx prisma generate --config prisma.postgres.config.ts \
 # im Betrieb mit ENOENT (so fehlten frueher openapi.json, die PDF-Schriften und das Favicon).
 RUN set -eu; cd .next/standalone; \
     for f in server.js \
+             .next/server/server-reference-manifest.json \
              openapi/openapi.json \
              assets/fonts/LiberationSans-Regular.ttf \
              assets/fonts/IBMPlexSans-Regular.ttf \

@@ -20,7 +20,7 @@ export default async function NeuerKundePage() {
           <Link href="/kunden" className="text-sm text-ink-muted hover:text-ink">
             ← Kunden
           </Link>
-          <h1 className="text-2xl font-bold tracking-tight">Neuer Kunde</h1>
+          <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Neuer Kunde</h1>
         </div>
         <CustomerForm paymentMethods={paymentMethods} />
       </div>

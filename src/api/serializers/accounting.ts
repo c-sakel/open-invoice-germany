@@ -173,7 +173,7 @@ export const journalEntrySchema = z.object({
   documentDate: z.string(),
   bookingDate: z.string(),
   text: z.string(),
-  origin: z.string().describe("INVOICE | PAYMENT | TAX_TRANSFER | IMPORT | INCOMING | INCOMING_PAYMENT | BANK | CASH | ASSET | MANUAL."),
+  origin: z.string().describe("INVOICE | PAYMENT | TAX_TRANSFER | IMPORT | INCOMING | INCOMING_PAYMENT | BANK | CASH | ASSET | MANUAL | INCOME | INCOME_PAYMENT."),
   originId: z.string().nullable().describe("Herkunftsverweis (Id des Vorgangs)."),
   reversesEntryId: z.string().nullable(),
   reversedById: z.string().nullable(),
@@ -265,7 +265,7 @@ export function serializePostingTask(t: PostingTaskView) {
 export const postingTaskSchema = z.object({
   objectName: z.literal("PostingTask"),
   id: z.string(),
-  origin: z.string().describe("INVOICE | PAYMENT."),
+  origin: z.string().describe("INVOICE | PAYMENT | INCOME | INCOME_PAYMENT."),
   originId: z.string(),
   status: z.string().describe("PENDING | POSTED | BLOCKED | SKIPPED."),
   reasonCode: z.string().nullable().describe("Fester Grundcode bei BLOCKED oder SKIPPED."),

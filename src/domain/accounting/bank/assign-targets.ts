@@ -3,7 +3,8 @@
  * der Rücknahme per Storno aufhebt. Der Rahmen (`assign.ts`) übernimmt Sperren, Prüfungen des Umsatzes, Idempotenz,
  * `BankAssignment`-Zeilen, Restbetrag/Status, Invariante und Protokolle; Handler schreiben nur ihre Ziel-Datensätze.
  *
- * Sperrreihenfolge (D12): Org -> Bankumsatz -> Gegenumsätze (sortiert) -> Eingangsbelege (sortiert) -> Kassenbücher (sortiert).
+ * Sperrreihenfolge (D12): Org -> Bankumsatz -> Gegenumsätze (sortiert) -> Eingangsbelege (sortiert) -> Kassenbücher (sortiert)
+ * -> Einnahmen ohne eigene Rechnung (sortiert).
  * Handler melden ihre zusätzlichen Zeilen über `locks`/`undoLocks`, gesperrt wird zentral vor dem ersten Handler.
  */
 import type { Prisma } from "@/generated/prisma/client";
@@ -14,6 +15,7 @@ import type { BankDirection } from "../posting/bank";
 import { categoryTarget } from "./targets/category";
 import { incomingPaidTarget, incomingPaymentTarget } from "./targets/incoming";
 import { cashTarget } from "./targets/cash";
+import { incomePaymentTarget } from "./targets/income";
 
 export type Tx = Prisma.TransactionClient;
 export type AssignTarget = BankAssignmentLineInput["target"];
@@ -23,6 +25,7 @@ export interface LockSet {
   bankTransactions?: string[];
   incomingInvoices?: string[];
   cashBooks?: string[];
+  externalIncomes?: string[];
 }
 
 export interface AssignBankTx {
@@ -74,6 +77,8 @@ export interface AssignmentRow {
   taxCode: string | null;
   incomingInvoiceId: string | null;
   incomingPaymentId: string | null;
+  incomeId: string | null;
+  incomePaymentId: string | null;
   journalEntryId: string | null;
   counterpartTransactionId: string | null;
   ruleId: string | null;
@@ -90,6 +95,8 @@ export const ASSIGNMENT_ROW_SELECT = {
   taxCode: true,
   incomingInvoiceId: true,
   incomingPaymentId: true,
+  incomeId: true,
+  incomePaymentId: true,
   journalEntryId: true,
   counterpartTransactionId: true,
   ruleId: true,
@@ -98,22 +105,26 @@ export const ASSIGNMENT_ROW_SELECT = {
 
 /** Ergebnis eines Ziels: Felder der `BankAssignment`-Zeile. */
 export interface AssignOutcome {
-  journalEntryId: string;
+  /** null nur bei INCOME_PAYMENT: dort bucht die Buchungsaufgabe der Zahlung. */
+  journalEntryId: string | null;
   categoryKey?: string | null;
   taxCode?: string | null;
   incomingInvoiceId?: string | null;
   incomingPaymentId?: string | null;
+  incomeId?: string | null;
+  incomePaymentId?: string | null;
   counterpartTransactionId?: string | null;
   ruleId?: string | null;
 }
 
 export interface UndoOutcome {
-  /** Storno-Buchung (bzw. Gegenbuchung) der Rücknahme. */
-  journalEntryId: string;
+  /** Storno-Buchung (bzw. Gegenbuchung) der Rücknahme; null = bucht die Buchungsaufgabe (INCOME_PAYMENT). */
+  journalEntryId: string | null;
   bookingDate: Date;
   /** Storno-Datum wegen geschlossener Periode verschoben (Spec 3.7). */
   shifted: boolean;
   incomingPaymentId?: string | null;
+  incomePaymentId?: string | null;
   /** Feste Kennungen für das ChangeLog (z. B. gelöste Belegverknüpfungen), nie Beleginhalte. */
   changeLog?: Record<string, unknown>;
 }
@@ -139,6 +150,7 @@ const HANDLERS: HandlerMap = {
   INCOMING_PAYMENT: incomingPaymentTarget,
   INCOMING_PAID: incomingPaidTarget,
   CASH: cashTarget,
+  INCOME_PAYMENT: incomePaymentTarget,
 };
 
 /** Handler einer Eingabezeile (typsicher über die Union der Ziele). */
@@ -155,5 +167,5 @@ export function handlerForTarget(target: string): TargetHandler | null {
 /** Führt Sperrmengen zusammen: dedupliziert und je Art sortiert. */
 export function mergeLocks(sets: readonly LockSet[], exclude: string): Required<LockSet> {
   const pick = (f: (s: LockSet) => string[] | undefined): string[] => [...new Set(sets.flatMap((s) => f(s) ?? []))].filter((id) => id !== exclude).sort();
-  return { bankTransactions: pick((s) => s.bankTransactions), incomingInvoices: pick((s) => s.incomingInvoices), cashBooks: pick((s) => s.cashBooks) };
+  return { bankTransactions: pick((s) => s.bankTransactions), incomingInvoices: pick((s) => s.incomingInvoices), cashBooks: pick((s) => s.cashBooks), externalIncomes: pick((s) => s.externalIncomes) };
 }

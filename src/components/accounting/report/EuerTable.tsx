@@ -93,7 +93,7 @@ export function EuerTable({ report }: { report: EuerReport }) {
             <h2 id={`euer-${s}`} className="mb-2 text-base font-semibold">
               {SECTION_TITLE[s]}
             </h2>
-            <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet shadow-[var(--shadow-card)] print:shadow-none">
+            <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet border border-rule">
               <table className="w-full min-w-[40rem] text-left text-sm">
                 <caption className="sr-only">{SECTION_TITLE[s]}</caption>
                 <thead className="border-b border-rule text-xs text-ink-muted">
@@ -121,7 +121,7 @@ export function EuerTable({ report }: { report: EuerReport }) {
             Werte je EÜR-Schlüssel
           </h2>
           <p className="mb-2 text-sm text-ink-soft">Ohne Formulartabelle des Jahres ist keine Zuordnung zu den Zeilen der Anlage möglich; Haben-positiv (Einnahmen +, Ausgaben −).</p>
-          <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet shadow-[var(--shadow-card)] print:shadow-none">
+          <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet border border-rule">
             <table className="w-full min-w-[32rem] text-left text-sm">
               <caption className="sr-only">Werte je EÜR-Schlüssel</caption>
               <tbody className="divide-y divide-rule">
@@ -139,7 +139,7 @@ export function EuerTable({ report }: { report: EuerReport }) {
           <h2 id="euer-sum" className="mb-2 text-base font-semibold">
             Ergebnis
           </h2>
-          <dl className="grid max-w-xl grid-cols-[1fr_auto] gap-x-6 gap-y-1 rounded-[var(--radius-card)] bg-sheet px-4 py-3 text-sm shadow-[var(--shadow-card)] print:shadow-none">
+          <dl className="grid max-w-xl grid-cols-[1fr_auto] gap-x-6 gap-y-1 rounded-[var(--radius-card)] bg-sheet px-4 py-3 text-sm border border-rule">
             <dt>Betriebseinnahmen</dt>
             <dd className="text-right tabular-nums">{eur(t.incomeCents)}</dd>
             <dt>abziehbare Betriebsausgaben</dt>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { newUuid } from "@/lib/uuid";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -22,6 +23,7 @@ function newKey(): string {
 /** Zahlungen zu einem gebuchten Eingangsbeleg: offener Betrag, Skonto-Hinweis, erfassen, Liste, Storno. */
 export function IncomingAccountingPayments({ id, dto }: { id: string; dto: IncomingPanelDto }) {
   const { view } = dto;
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const open = view.openCents ?? 0;
   // Einlagekonto („privat bezahlt“) nur bei Zahlungen an den Lieferanten, nie bei Erstattungen (das wäre eine Entnahme).
@@ -108,7 +110,7 @@ export function IncomingAccountingPayments({ id, dto }: { id: string; dto: Incom
           <p>
             Offen: <span className="font-medium tabular-nums">{formatCents(open)}</span> {receivable ? "(Forderung an den Lieferanten, Erstattung)" : "(Verbindlichkeit)"}
           </p>
-          {suggestion ? (
+          {suggestion && mayEdit ? (
             <div role="note" className="flex flex-wrap items-center gap-3 rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-xs text-ink">
               <span>
                 Skonto bis {dayLabel(suggestion.until)}: {(suggestion.percentBp / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 })} % = {formatCents(suggestion.discountCents)}, zu zahlen {formatCents(suggestion.payCents)}.
@@ -118,7 +120,7 @@ export function IncomingAccountingPayments({ id, dto }: { id: string; dto: Incom
               </Button>
             </div>
           ) : null}
-          {open > 0 ? (
+          {open > 0 && !mayEdit ? null : open > 0 ? (
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-xs text-ink-muted">
                 Betrag
@@ -178,7 +180,7 @@ export function IncomingAccountingPayments({ id, dto }: { id: string; dto: Incom
                 <span className="text-ink-muted">Konto {p.moneyAccountNumber}</span>
                 {p.reversesPaymentId !== null ? <span className="rounded bg-well px-1.5 text-xs">Storno</span> : !p.active ? <span className="rounded bg-well px-1.5 text-xs">storniert</span> : null}
                 {p.note ? <span className="text-ink-soft [overflow-wrap:anywhere]">{p.note}</span> : null}
-                {p.active ? (
+                {p.active && mayEdit ? (
                   <Button variant="danger-quiet" size="sm" disabled={busy} onClick={() => { setReversingId(reversingId === p.id ? null : p.id); setReason(""); }}>
                     Zahlung stornieren
                   </Button>

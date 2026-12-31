@@ -1,4 +1,7 @@
+import type { ComponentProps } from "react";
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { PageHeader } from "@/components/PageHeader";
 import { CsvLink } from "@/components/ui/CsvLink";
 import { getActiveOrg } from "@/lib/org";
@@ -14,20 +17,24 @@ import { TagChips } from "@/components/tags/TagChips";
 import { resolveDefaultPaymentMethodCode } from "@/domain/payment-method/default";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { formatCents } from "@/lib/money";
+import { buttonClass } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/StatusBadge";
+import { statusLabel } from "@/lib/status-label";
 import { FilterBar, type FilterField } from "@/components/list/FilterBar";
 import { Pagination } from "@/components/list/Pagination";
 import { RowActionsMenu } from "@/components/list/RowActionsMenu";
 import { StatusTabs } from "@/components/list/StatusTabs";
-import { ListHeadline, type HeadlineItem } from "@/components/list/ListHeadline";
+import { DocumentSplit, type DocumentPreviewItem } from "@/components/list/DocumentSplit";
 import { ListSelectionProvider, SelectionCheckbox } from "@/components/list/ListSelection";
 import { InvoiceSelectionBar } from "@/components/invoices/InvoiceSelectionBar";
 import { DataTable, nameCellCls, type DataColumn } from "@/components/ui/DataTable";
-import { Card } from "@/components/ui/Card";
 import { StackedBar } from "@/components/charts/StackedBar";
 import { BelegStreckeMini } from "@/components/BelegStreckeMini";
 import { invoiceListBand } from "@/components/list/list-band";
-import { relativeDueLabel } from "@/lib/relative-date";
+import { relativeDueLabel, shortDue } from "@/lib/relative-date";
+import { previewOpen, PREVIEW_COOKIE } from "@/lib/view-prefs";
+import { berlinDateKey } from "@/lib/berlin-time";
+import { PageContainer } from "@/components/PageContainer";
 import { originsFor } from "@/domain/document/origin";
 import { parseListQuery, runListFilter } from "@/lib/list-query";
 import { buildListeParam } from "@/domain/document/neighbors";
@@ -107,6 +114,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
     status: firstOf(sp.status),
     type: firstOf(sp.type),
     customerId: firstOf(sp.customerId),
+    productId: firstOf(sp.productId),
     minCents: firstOf(sp.minCents),
     maxCents: firstOf(sp.maxCents),
     paymentMethodId: firstOf(sp.paymentMethodId),
@@ -155,6 +163,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
   const orgDefaultCode = docSettings.defaultPaymentMethodId
     ? (allPaymentMethods.find((m) => m.id === docSettings.defaultPaymentMethodId)?.code ?? null)
     : null;
+  const product = values.productId ? await dbInternal.product.findFirst({ where: { orgId: org.id, id: values.productId }, select: { id: true, name: true } }) : null;
   const customerIds = [...new Set(result.rows.map((r) => r.customerId))];
   const customerDefaults = await dbInternal.customer.findMany({
     where: { orgId: org.id, id: { in: customerIds } },
@@ -167,26 +176,6 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
   const [origins, tagsByDocId] = await Promise.all([originsFor(org.id, "INVOICE", ids), tagsForDocuments(org.id, "INVOICE", ids)]);
 
   const bandSegments = invoiceListBand(headline);
-  const headlineItems: HeadlineItem[] = [
-    { label: "Belege", value: String(headline.count) },
-    {
-      label: isSmallBusiness ? "Betrag gesamt" : "Brutto gesamt",
-      value: formatCents(headline.grossCents, headline.currency),
-      hint: headline.mixedCurrency ? "gemischte Währungen" : undefined,
-    },
-    {
-      label: "Offen",
-      value: formatCents(headline.openCents, headline.currency),
-      hint: headline.mixedCurrency ? "gemischte Währungen" : undefined,
-    },
-    {
-      label: "Überfällig",
-      value: formatCents(headline.overdueCents, headline.currency),
-      tone: "danger",
-      hint: headline.mixedCurrency ? "gemischte Währungen" : undefined,
-    },
-  ];
-
   const statusTabs = InvoiceListStatusFilter.options.map((value) => ({ value, label: STATUS_TAB_LABEL[value], count: tabCounts[value] }));
 
   const fields: FilterField[] = [
@@ -203,6 +192,8 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
       label: "Kunde",
       selected: comboCustomer,
     },
+    // Nur nach einem Klick in der Auswertung je Artikel gesetzt; hier sichtbar und entfernbar.
+    ...(product ? [{ type: "select" as const, name: "productId", label: "Artikel", options: [{ value: product.id, label: product.name }] }] : []),
     { type: "number", name: "minCents", label: "Betrag von", placeholder: "0,00" },
     { type: "number", name: "maxCents", label: "Betrag bis", placeholder: "0,00" },
     {
@@ -229,6 +220,58 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
   // Sammel-Storno (18c): waehlbar sind nur Zeilen, fuer die der Einzelstorno angeboten wird.
   const selectableIds = result.rows.filter((inv) => invoiceActions(inv).includes("CANCEL")).map((inv) => inv.id);
 
+  const menuOf = (inv: InvoiceListRow): ComponentProps<typeof RowActionsMenu> => ({
+    kind: "INVOICE",
+    id: inv.id,
+    actions: invoiceActions(inv),
+    openHref: `/rechnungen/${inv.id}`,
+    editHref: inv.effectiveStatus === "DRAFT" ? `/rechnungen/${inv.id}/bearbeiten` : undefined,
+    pdfHref: `/api/invoices/${inv.id}/pdf`,
+    xrechnungHref: `/api/invoices/${inv.id}/xrechnung`,
+    emailDocType: inv.type === "CREDIT_NOTE" ? "CREDIT_NOTE" : "INVOICE",
+    hasEmailLog: inv.hasEmailLog,
+    duplicateRoute: `/api/invoices/${inv.id}/duplicate`,
+    duplicateRedirect: "/rechnungen/{id}/bearbeiten",
+    cancelRoute: `/api/invoices/${inv.id}/cancel`,
+    dunningRoute: `/api/invoices/${inv.id}/dunning`,
+    dunningCount: inv.dunningCount,
+    templateName: inv.number ?? undefined,
+    payment:
+      inv.openCents > 0
+        ? {
+            openCents: inv.openCents,
+            currency: inv.currency,
+            methods: paymentMethodOptions,
+            defaultMethod: resolveDefaultPaymentMethodCode({
+              customerDefaultCode: customerDefaultCodeById.get(inv.customerId),
+              orgDefaultCode,
+              activeMethods: paymentMethodOptions,
+            }),
+          }
+        : undefined,
+  });
+
+  const previews = result.rows.map((inv): DocumentPreviewItem => {
+    const due = relativeDueLabel(inv.dueDate, now, inv.status);
+    const isOpen = inv.openCents > 0 && invoiceActions(inv).includes("PAYMENT");
+    return {
+      menu: menuOf(inv),
+      href: detailHref(inv.id),
+      title: inv.number ? `${TYPE_LABEL[inv.type] ?? "Beleg"} ${inv.number}` : `${TYPE_LABEL[inv.type] ?? "Beleg"} (Entwurf)`,
+      customerName: inv.customerName,
+      status: inv.effectiveStatus,
+      partiallyPaid: inv.partiallyPaid,
+      amount: formatCents(inv.grossTotalCents, inv.currency),
+      open: isOpen ? formatCents(inv.openCents, inv.currency) : null,
+      due: due && inv.dueDate ? { text: shortDue(due), date: deDate(inv.dueDate), overdue: due.overdue } : null,
+      date: deDate(inv.issueDate),
+    };
+  });
+  const payable = result.rows
+    .filter((inv) => inv.openCents > 0 && invoiceActions(inv).includes("PAYMENT"))
+    .map((inv) => ({ id: inv.id, label: `${inv.number ?? "Rechnung"}, ${inv.customerName}`, openCents: inv.openCents, currency: inv.currency }));
+  const filtered = Object.entries(values).some(([k, v]) => k !== "offset" && v);
+
   const columns: DataColumn<InvoiceListRow>[] = [
     {
       key: "select",
@@ -246,7 +289,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
         const rowTags = tagsByDocId.get(inv.id) ?? [];
         return (
           <>
-            <Link prefetch={false} href={detailHref(inv.id)} className="font-medium text-pen hover:underline">
+            <Link prefetch={false} href={detailHref(inv.id)} className="whitespace-nowrap font-medium text-pen hover:underline">
               {inv.number ?? "Entwurf"}
             </Link>
             {origin && (
@@ -274,15 +317,28 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
       cell: (inv) => {
         const due = relativeDueLabel(inv.dueDate, now, inv.status);
         return (
-          <span title={deDate(inv.dueDate)} className={due?.overdue ? "text-stamp" : "text-ink-soft"}>
-            {due ? due.text : "—"}
+          <span title={inv.dueDate ? `Fällig am ${deDate(inv.dueDate)}` : undefined} className={`whitespace-nowrap ${due?.overdue ? "font-medium text-stamp" : "text-ink-soft"}`}>
+            {due ? (
+              shortDue(due)
+            ) : (
+              <>
+                {/* Schmale Liste neben der Vorschau: ohne Statusspalte steht der Status hier. */}
+                <span className="@min-[44rem]:hidden">{statusLabel(inv.effectiveStatus)}</span>
+                <span className="hidden @min-[44rem]:inline">—</span>
+              </>
+            )}
           </span>
         );
+      },
+      mobileCell: (inv) => {
+        const due = relativeDueLabel(inv.dueDate, now, inv.status);
+        return due && inv.dueDate ? <span className={due.overdue ? "font-medium text-stamp" : undefined}>{due.text}</span> : null;
       },
     },
     {
       key: "status",
       header: "Status",
+      wideOnly: "split",
       mobile: "meta",
       // Tabelle (ab sm): Badge. Karte (mobil): Belegstrecke, bei Gutschriften ebenfalls das Badge.
       cell: (inv) => <StatusBadge status={inv.effectiveStatus} partiallyPaid={inv.partiallyPaid} />,
@@ -307,62 +363,34 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
       mobile: "meta",
       cell: (inv) => <span className="text-ink-soft">{formatCents(inv.openCents, inv.currency)}</span>,
       mobileCell: (inv) =>
-        inv.openCents !== inv.grossTotalCents && inv.type !== "CREDIT_NOTE" ? <span>Offen {formatCents(inv.openCents, inv.currency)}</span> : null,
+        inv.openCents > 0 && inv.openCents !== inv.grossTotalCents && inv.type !== "CREDIT_NOTE" ? <span>Offen {formatCents(inv.openCents, inv.currency)}</span> : null,
     },
     {
       key: "actions",
       header: "Aktionen",
+      headerSrOnly: true,
       align: "right",
       mobile: "meta",
-      cell: (inv) => {
-        const actions = invoiceActions(inv);
-        return (
-          <RowActionsMenu
-            kind="INVOICE"
-            id={inv.id}
-            actions={actions}
-            openHref={`/rechnungen/${inv.id}`}
-            editHref={inv.effectiveStatus === "DRAFT" ? `/rechnungen/${inv.id}/bearbeiten` : undefined}
-            pdfHref={`/api/invoices/${inv.id}/pdf`}
-            xrechnungHref={`/api/invoices/${inv.id}/xrechnung`}
-            emailDocType={inv.type === "CREDIT_NOTE" ? "CREDIT_NOTE" : "INVOICE"}
-            hasEmailLog={inv.hasEmailLog}
-            duplicateRoute={`/api/invoices/${inv.id}/duplicate`}
-            duplicateRedirect="/rechnungen/{id}/bearbeiten"
-            cancelRoute={`/api/invoices/${inv.id}/cancel`}
-            dunningRoute={`/api/invoices/${inv.id}/dunning`}
-            dunningCount={inv.dunningCount}
-            templateName={inv.number ?? undefined}
-            payment={
-              inv.openCents > 0
-                ? {
-                    openCents: inv.openCents,
-                    methods: paymentMethodOptions,
-                    defaultMethod: resolveDefaultPaymentMethodCode({
-                      customerDefaultCode: customerDefaultCodeById.get(inv.customerId),
-                      orgDefaultCode,
-                      activeMethods: paymentMethodOptions,
-                    }),
-                  }
-                : undefined
-            }
-          />
-        );
-      },
+      cell: (inv) => <RowActionsMenu {...menuOf(inv)} />,
     },
   ];
 
   return (
-    <div className="space-y-6">
+    <PageContainer width="wide">
+    <div className="space-y-4">
       <PageHeader
         title={values.type === "CREDIT_NOTE" ? "Gutschriften" : "Rechnungen"}
-        subtitle={`${result.total} Belege`}
         actions={
           <>
             <CsvLink href={"/api/exports/rechnungen.csv" + (liste ? "?" + liste : "")} what="Rechnungen" />
-            <Link href="/rechnungen/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
-              Neue Rechnung
-            </Link>
+            <IfAllowed href="/rechnungen/neu">
+              <Link href="/einnahmen" className={buttonClass("secondary")}>
+                Rechnung hochladen
+              </Link>
+              <Link href="/rechnungen/neu" className={buttonClass("primary")}>
+                Neue Rechnung
+              </Link>
+            </IfAllowed>
           </>
         }
       />
@@ -371,33 +399,68 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
 
       <FilterBar basePath="/rechnungen" fields={fields} values={values} />
 
-      {headline.mixedCurrency || bandSegments.every((seg) => seg.value === 0) ? (
-        <ListHeadline items={headlineItems} />
-      ) : (
-        <Card>
+      {!headline.mixedCurrency && headline.openCents > 0 && (
+        <div>
           <StackedBar
+            slim
+            height={8}
             title="Geldfluss"
             segments={bandSegments}
-            totalLabel={`${headline.bandCount} festgeschriebene Belege${headline.draftCount > 0 ? ` · ${headline.draftCount} Entwürfe (nicht im Band)` : ""}`}
+            totalLabel={`${headline.bandCount} ${headline.bandCount === 1 ? "fertige Rechnung" : "fertige Rechnungen"}${headline.draftCount > 0 ? `, dazu ${headline.draftCount} ${headline.draftCount === 1 ? "Entwurf" : "Entwürfe"}` : ""}`}
           />
-        </Card>
+        </div>
       )}
 
-      <ListSelectionProvider selectableIds={selectableIds}>
-      <div className="rounded-[var(--radius-card)] bg-sheet px-2 shadow-[var(--shadow-card)] sm:px-3">
-        <InvoiceSelectionBar />
-        <DataTable
-          caption="Rechnungen"
-          rows={result.rows}
-          rowKey={(inv) => inv.id}
-          empty={{ text: "Keine Rechnungen gefunden.", action: { label: "Erste Rechnung anlegen", href: "/rechnungen/neu" } }}
-          columns={columns}
-        />
-        <Pagination basePath="/rechnungen" searchParams={values} total={result.total} limit={result.limit} offset={result.offset} />
-      </div>
-      </ListSelectionProvider>
+      <DocumentSplit items={previews} initialOpen={previewOpen((await cookies()).get(PREVIEW_COOKIE)?.value)}>
+        <ListSelectionProvider selectableIds={selectableIds}>
+          <div className="rounded-[var(--radius-card)] border border-rule bg-sheet px-2 pt-2 sm:px-3">
+            <InvoiceSelectionBar
+              pay={{
+                payable,
+                methods: paymentMethodOptions,
+                defaultMethod: resolveDefaultPaymentMethodCode({ orgDefaultCode, activeMethods: paymentMethodOptions }),
+                today: berlinDateKey(now),
+              }}
+            />
+            <DataTable
+              split
+              caption="Rechnungen"
+              rows={result.rows}
+              rowKey={(inv) => inv.id}
+              empty={
+                filtered
+                  ? { text: "Keine Rechnung passt zu dieser Auswahl.", action: { label: "Alle Rechnungen zeigen", href: "/rechnungen" } }
+                  : { text: "Noch keine Rechnungen. Schreib deine erste, sie erscheint dann hier.", action: { label: "Erste Rechnung schreiben", href: "/rechnungen/neu" } }
+              }
+              columns={columns}
+            />
+            {result.total > 0 && (
+              <p className="border-t border-rule px-2 py-3 text-sm text-ink-muted">
+                {headline.count} {headline.count === 1 ? "Beleg" : "Belege"}, zusammen <Money cents={headline.grossCents} currency={headline.currency} />
+                {headline.openCents > 0 && (
+                  <>
+                    , offen <Money cents={headline.openCents} currency={headline.currency} />
+                  </>
+                )}
+                {headline.overdueCents > 0 && (
+                  <>
+                    , davon überfällig <Money cents={headline.overdueCents} currency={headline.currency} danger />
+                  </>
+                )}
+                {headline.mixedCurrency ? " (gemischte Währungen)" : ""}
+              </p>
+            )}
+            <Pagination basePath="/rechnungen" searchParams={values} total={result.total} limit={result.limit} offset={result.offset} />
+          </div>
+        </ListSelectionProvider>
+      </DocumentSplit>
     </div>
+    </PageContainer>
   );
+}
+
+function Money({ cents, currency, danger = false }: { cents: number; currency: string; danger?: boolean }) {
+  return <span className={`tabular font-medium ${danger ? "text-stamp" : "text-ink"}`}>{formatCents(cents, currency)}</span>;
 }
 
 function firstOf(v: string | string[] | undefined): string | undefined {

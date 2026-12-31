@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { markPaidAction } from "@/app/eingang/bulk-actions";
@@ -78,7 +79,7 @@ export function IncomingPaidForm({ ids, today, accounts, lastAccount = null, onD
           </select>
           {viaBank ? (
             <p id={`${uid}-bank`} className="text-xs text-ink-muted">
-              Vom Bankkonto bezahlt? Dann die Zahlung unter „Zahlungen“ dem Beleg zuordnen.
+              Vom Bankkonto bezahlt? Dann die Zahlung unter „Bank“ dem Beleg zuordnen.
             </p>
           ) : null}
         </div>
@@ -96,13 +97,15 @@ export function IncomingPaidForm({ ids, today, accounts, lastAccount = null, onD
 }
 
 /** Knopf „Als bezahlt“ an der Zeile. */
-export function RowPaid({ id, label, today, accounts, lastAccount }: { id: string; label: string } & Pick<FormProps, "today" | "accounts" | "lastAccount">) {
+export function RowPaid({ id, label, today, accounts, lastAccount, size = "md" }: { id: string; label: string; size?: "sm" | "md" } & Pick<FormProps, "today" | "accounts" | "lastAccount">) {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  if (!mayEdit) return null;
   return (
     <>
-      <Button variant="secondary" className="min-h-11 shrink-0 sm:min-h-0" aria-label={`Als bezahlt markieren: ${label}`} onClick={() => setOpen(true)}>
+      <Button variant="secondary" size={size} className={size === "sm" ? "min-h-11 shrink-0 md:min-h-8" : "min-h-11 shrink-0 sm:min-h-0"} aria-label={`Als bezahlt markieren: ${label}`} onClick={() => setOpen(true)}>
         Als bezahlt
       </Button>
       <RowPaymentDialog

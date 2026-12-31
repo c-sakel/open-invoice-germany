@@ -22,7 +22,7 @@ let counter = 0;
 async function makeUser() {
   counter += 1;
   return dbInternal.user.create({
-    data: { email: `proxy-pwc-${counter}@example.com`, passwordHash: hashPassword("fuer-diesen-test-irrelevant") },
+    data: { email: `proxy-pwc-${counter}@example.com`, passwordHash: hashPassword("fuer-diesen-test-irrelevant"), role: "INHABER" },
   });
 }
 

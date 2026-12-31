@@ -28,6 +28,8 @@ const TEXT: Readonly<Record<Exclude<TodoKey, "VAT_RETURN" | "CASH">, (n: number)
   EXPENSE_REMINDER: (n) => ({ title: n === 1 ? "Kündigungsfrist prüfen" : "Kündigungsfristen prüfen", action: "Ansehen", href: "/buchhaltung/regelmaessig" }),
   INVOICES_OVERDUE: (n) => ({ title: n === 1 ? "Überfällige Rechnung" : "Überfällige Rechnungen", hint: "Zahlung prüfen oder erinnern", action: "Ansehen", href: "/rechnungen?status=overdue", alert: true }),
   INVOICE_DRAFTS: (n) => ({ title: n === 1 ? "Rechnungsentwurf" : "Rechnungsentwürfe", hint: "Fertigstellen und senden", action: "Ansehen", href: "/rechnungen?status=draft" }),
+  INCOMES_CHECK: (n) => ({ title: n === 1 ? "Hochgeladene Einnahme prüfen" : "Hochgeladene Einnahmen prüfen", hint: "Angaben ansehen und buchen", action: "Prüfen", href: "/einnahmen?status=draft" }),
+  INCOMES_OVERDUE: (n) => ({ title: n === 1 ? "Überfällige Einnahme" : "Überfällige Einnahmen", hint: "Zahlung zuordnen oder beim Kunden nachfragen", action: "Ansehen", href: "/einnahmen?status=overdue", alert: true }),
 };
 
 /** Text, Ziel und Knopf eines Punktes. */
@@ -56,10 +58,10 @@ export function todoText(item: TodoItem): TodoText {
   return TEXT[item.key](item.count);
 }
 
-/** Kasten "Zu erledigen" der Startseite: je Punkt Anzahl, Text und ein Knopf; ohne offene Punkte "Alles erledigt". */
+/** Kasten "Als Nächstes" der Startseite: je Punkt Anzahl, Text und ein Knopf; ohne offene Punkte "Alles erledigt". */
 export function TodoList({ items }: { items: readonly TodoItem[] }) {
   return (
-    <Card title="Zu erledigen">
+    <Card title="Als Nächstes">
       {items.length === 0 ? (
         <p className="flex items-center gap-2 text-sm text-ink-soft" data-todo-empty>
           <NavIcon name="check" className="h-5 w-5 text-ledger" />
@@ -70,13 +72,13 @@ export function TodoList({ items }: { items: readonly TodoItem[] }) {
           {items.map((item, i) => {
             const t = todoText(item);
             return (
-              <li key={item.key} data-todo={item.key} className="flex items-center gap-3 py-2.5">
-                <span className={`tabular grid h-8 min-w-8 shrink-0 place-items-center rounded-full px-2 text-sm font-semibold ${t.alert ? "bg-stamp text-on-accent" : "bg-pen-wash text-pen"}`}>{item.count}</span>
+              <li key={item.key} data-todo={item.key} className="flex items-center gap-4 py-3">
+                <span className={`min-w-7 shrink-0 text-[22px] font-semibold tabular-nums leading-none ${t.alert ? "text-stamp" : "text-ink"}`}>{item.count}</span>
                 <div className="min-w-0 flex-1">
                   <p className="font-medium leading-snug">{t.title}</p>
                   {t.hint && <p className={`text-sm leading-snug ${t.alert && item.key === "VAT_RETURN" ? "text-stamp" : "text-ink-muted"}`}>{t.hint}</p>}
                 </div>
-                <Link href={t.href} aria-label={`${t.title}: ${t.action}`} className={`${buttonClass(i === 0 ? "primary" : "secondary")} min-h-11 min-w-24 shrink-0 sm:min-h-0`}>
+                <Link href={t.href} aria-label={`${t.title}: ${t.action}`} className={`${buttonClass(i === 0 ? "primary" : "secondary")} min-h-11 min-w-24 shrink-0 sm:min-h-10`}>
                   {t.action}
                 </Link>
               </li>

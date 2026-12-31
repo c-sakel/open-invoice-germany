@@ -921,6 +921,9 @@ export const BULK_CANCEL_MAX = 50;
 const bulkIds = z.array(z.string().trim().min(1).max(64)).min(1).max(BULK_CANCEL_MAX);
 export const bulkCancelSchema = z.object({ ids: bulkIds, reason: z.string().trim().min(1, "Bitte einen Grund angeben.").max(500) });
 export const bulkCancelPreviewSchema = z.object({ ids: bulkIds });
+/** Mehrere Rechnungen als bezahlt markieren (Liste): je Rechnung der volle offene Betrag, siehe src/domain/invoice/bulk-payment.ts. */
+export const bulkPaymentSchema = z.object({ ids: bulkIds, paidOn: z.iso.date("Bitte ein gültiges Datum angeben."), method: PaymentMethod });
+export type BulkPaymentInput = z.infer<typeof bulkPaymentSchema>;
 
 /** Server-Action `cancelAction` (Storno-Dialog): Formularfelder -> validierte Eingabe. */
 export const cancelActionSchema = z.object({
@@ -1002,6 +1005,8 @@ export const invoiceListFilterSchema = z.object({
   // Navigation (CREDIT_NOTE) ohne separate Domain-Funktion bauen kann.
   type: InvoiceType.optional(),
   customerId: z.string().min(1).optional(),
+  // Rechnungen mit mindestens einer Position dieses Artikels.
+  productId: z.string().min(1).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   minCents: z.coerce.number().int().optional(),

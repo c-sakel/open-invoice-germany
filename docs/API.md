@@ -735,11 +735,11 @@ curl -s -X POST https://rechnung.example.org/api/v1/Contact/import \
 
 ## Bankabgleich
 
-Kontoauszüge (CAMT.052/.053/.054, XML, UTF-8) importieren und Umsätze Rechnungen zuordnen. Zahlungen werden nur nach ausdrücklicher Bestätigung gebucht (Zahlungseingänge zu Kundenrechnungen werden nie automatisch gebucht; ein Überschuss wird nie als Zahlung gebucht). Bei eingeschalteter Buchhaltung kann eine Bankregel Umsätze ohne Belegpflicht selbstständig buchen (Autobuchung, ab Werk aus, nur bis zur Obergrenze je Regel, nie für Kategorien mit Belegpflicht). Zahlungen aus dem Abgleich tragen im `Payment`-Objekt `provider: "BANK"` (sonst `null`). IBANs erscheinen nur maskiert, Beträge in Cent.
+Kontoauszüge (CAMT.052/.053/.054 als XML oder CSV der Bank) importieren und Umsätze Rechnungen zuordnen. Zahlungen werden nur nach ausdrücklicher Bestätigung gebucht (Zahlungseingänge zu Kundenrechnungen werden nie automatisch gebucht; ein Überschuss wird nie als Zahlung gebucht). Bei eingeschalteter Buchhaltung kann eine Bankregel Umsätze ohne Belegpflicht selbstständig buchen (Autobuchung, ab Werk aus, nur bis zur Obergrenze je Regel, nie für Kategorien mit Belegpflicht). Zahlungen aus dem Abgleich tragen im `Payment`-Objekt `provider: "BANK"` (sonst `null`). IBANs erscheinen nur maskiert, Beträge in Cent.
 
 | Endpunkt | Scope | Zweck |
 |---|---|---|
-| `POST /api/v1/BankStatement` | `write` | Import: `{ "contentBase64", "fileName"?, "dryRun"?, "mode"? }`, Datei dekodiert höchstens 10 MB, Body höchstens 14 MB (`413`). `201` importiert, `200` Vorschau, `409` `ALREADY_IMPORTED` (`details.importId`); `mode` `SUPPLEMENT` (Nachlese) trägt aus einer bereits importierten Datei die bisher fehlenden Belastungen und Gutschriften nach und ist nur bei eingeschalteter Buchhaltung möglich (sonst `409` `SUPPLEMENT_NOT_ENABLED`); Warnung `BATCH_MERGED`, wenn die Einzelposten einer Sammelbuchung nicht den gebuchten Betrag ergeben und sie deshalb als ein Umsatz übernommen wurde; Warnungen `DOUBTFUL_SKIPPED`/`DOUBTFUL_IMPORTED`, wenn ein Umsatz nur vermutlich schon vorhanden ist: `doubtful` nennt Tag, Betrag, Gegenpartei und ob er übersprungen (`imported: false`) oder als mögliche Dublette angelegt wurde, `doubtfulCount` zählt alle; Warnung `BALANCE_OUT_OF_RANGE`, wenn Salden außerhalb des Wertebereichs verworfen wurden (sie fehlen dann im Saldo-Abgleich; eine Plausibilitätsprüfung Anfangssaldo plus Umsätze gleich Endsaldo findet beim Import nicht statt), `422` Dateifehler mit `error.reason` (z. B. `FORBIDDEN_MARKUP`, `ZIP_NOT_SUPPORTED`, `NOT_CAMT`). Das Anfrageprotokoll schwärzt `contentBase64`. |
+| `POST /api/v1/BankStatement` | `write` | Import: `{ "contentBase64", "fileName"?, "dryRun"?, "mode"?, "accountIban"? }`, Datei dekodiert höchstens 10 MB, Body höchstens 14 MB (`413`). `201` importiert, `200` Vorschau, `409` `ALREADY_IMPORTED` (`details.importId`); `mode` `SUPPLEMENT` (Nachlese) trägt aus einer bereits importierten Datei die bisher fehlenden Belastungen und Gutschriften nach und ist nur bei eingeschalteter Buchhaltung möglich (sonst `409` `SUPPLEMENT_NOT_ENABLED`); Warnung `BATCH_MERGED`, wenn die Einzelposten einer Sammelbuchung nicht den gebuchten Betrag ergeben und sie deshalb als ein Umsatz übernommen wurde; Warnungen `DOUBTFUL_SKIPPED`/`DOUBTFUL_IMPORTED`, wenn ein Umsatz nur vermutlich schon vorhanden ist: `doubtful` nennt Tag, Betrag, Gegenpartei und ob er übersprungen (`imported: false`) oder als mögliche Dublette angelegt wurde, `doubtfulCount` zählt alle; Warnung `BALANCE_OUT_OF_RANGE`, wenn Salden außerhalb des Wertebereichs verworfen wurden (sie fehlen dann im Saldo-Abgleich; eine Plausibilitätsprüfung Anfangssaldo plus Umsätze gleich Endsaldo findet beim Import nicht statt), `422` Dateifehler mit `error.reason` (z. B. `FORBIDDEN_MARKUP`, `ZIP_NOT_SUPPORTED`, `NOT_CAMT`). CSV-Dateien werden an den Spaltennamen erkannt; `accountIban` nennt das eigene Konto, wenn es nicht in der Datei steht (sonst `422` mit `CSV_ACCOUNT_REQUIRED`), unbekannte Spalten ergeben `CSV_COLUMNS_UNKNOWN` (Zuordnung von Hand nur in der Oberfläche). `sample` zeigt die ersten gelesenen Umsätze. Das Anfrageprotokoll schwärzt `contentBase64`. |
 | `GET /api/v1/BankStatement` | `read` | Importe (neueste zuerst, `limit`, `cursor`) |
 | `GET /api/v1/BankTransaction` | `read` | Umsätze (`status`, `from`, `to`, `limit`, `cursor`) |
 | `GET /api/v1/BankTransaction/{id}` | `read` | Umsatz mit Zuordnungen |
@@ -973,6 +973,35 @@ Fremde oder unbekannte Kennungen liefern `404`. `GET /api/v1/Accounting/Period` 
 
 `type`: `RECEIPT` (Zugang), `ISSUE` (Abgang), `COUNT` (gezählter Bestand) oder `TRANSFER` (Umlagerung, zusätzlich `toLocationId`). `locationId` fehlt = Lagerort des Artikels, `null` = ohne Ort. Derselbe `requestKey` bucht nur einmal; die Antwort nennt `totalMilli`, `locationMilli` und `booked`. Lagerorte und Etiketten gibt es nur in der Oberfläche.
 
+## Eigene Aufgaben (`Task`)
+
+| Aufruf | Zweck |
+|---|---|
+| `GET /api/v1/Task` (Scope `read`) | Liste. Query `status` (`open` Standard, `done`, `all`), `dueTo` (`JJJJ-MM-TT`), `linkType`, `linkId`, `limit` (1 bis 200, Standard 50), `offset` |
+| `POST /api/v1/Task` (Scope `write`) | Anlegen: `title` (Pflicht), optional `note`, `dueOn` (`JJJJ-MM-TT`), `repeat` (`MONTHLY`, `QUARTERLY`, `YEARLY`; braucht `dueOn`), `linkType` (`CUSTOMER`, `INVOICE`, `QUOTE`, `RECEIPT`) mit `linkId` |
+| `GET`, `PATCH`, `DELETE /api/v1/Task/{id}` | Lesen, ändern (weggelassen = unverändert, `null` leert), löschen |
+| `POST /api/v1/Task/{id}/complete` (Scope `write`) | Erledigen; bei `repeat` entsteht die nächste Aufgabe. Schon erledigt: unverändert |
+| `POST /api/v1/Task/{id}/reopen` (Scope `write`) | Wieder öffnen; die nächste Aufgabe verschwindet, wenn sie offen und unverändert ist |
+
+## Einnahmen ohne eigene Rechnung
+
+Rechnungen anderer Programme und sonstige Einnahmen. Der eigene Nummernkreis bleibt unberührt. Beträge in Integer-Cent, nur Euro.
+
+| Endpunkt | Zweck |
+|---|---|
+| `GET /api/v1/Income` | Liste mit Filter und Suche, seitenweise |
+| `POST /api/v1/Income` | Einnahme ohne Datei als Entwurf erfassen (`kind`, `taxScheme`, `lines` je Steuersatz, `number`, `issueDate`, `customerId`, …); `201` |
+| `POST /api/v1/Income/upload` | Datei als Base64 (`contentBase64`, `fileName`, höchstens 15 MB) ablegen und auslesen; dieselbe Datei liefert `409` `ALREADY_RECEIVED` mit `details.incomeId` |
+| `GET`/`PUT /api/v1/Income/{id}` | lesen (mit Zahlungen, offenem Betrag und möglichen Dubletten) bzw. Entwurf ersetzen (fehlende Felder werden geleert) |
+| `POST /api/v1/Income/{id}/confirm` | prüfen und buchen; bei einer möglichen Dublette nur mit `acknowledgeDuplicate: true` |
+| `POST /api/v1/Income/{id}/reopen` | Buchung aufheben (`reason`), nur ohne Zahlungen und Korrekturen |
+| `POST /api/v1/Income/{id}/discard` | Entwurf verwerfen oder zurückholen (`discarded`) |
+| `POST /api/v1/Income/{id}/payment` | Zahlungseingang (`amountCents`, `skontoCents`, `paidAt`, `method`); Header `Idempotency-Key` ist Pflicht |
+| `POST /api/v1/Income/{id}/payment/{paymentId}/reverse` | Zahlung zurücknehmen (`reason`); Header `Idempotency-Key` ist Pflicht |
+| `GET /api/v1/Income/{id}/file` | Originaldatei |
+
+Der genaue Grund eines Fehlers steht in `error.reason`, das Feld in `error.details.field`. Lesen mit Scope `read`, alles andere mit `write`.
+
 ## Fehlende Endpunkte / Grenzen (siehe auch [LIMITATIONEN.md](LIMITATIONEN.md))
 
 - Die meisten Aktions-Endpunkte (`/finalize`, `/cancel`, `/credit`, `/convert`,
@@ -992,7 +1021,8 @@ Fremde oder unbekannte Kennungen liefern `404`. `GET /api/v1/Accounting/Period` 
   Organisation, „Berechtigungen" bedeuten hier ausschließlich Scopes.
 - `POST /api/pdf/preview` (Beleg-Editor) ist **keine** `/api/v1`-Ressource:
   eine Session-Route (Browser-Login, kein Bearer-Token) zum Rendern eines
-  ungespeicherten Editor-Entwurfs (`{kind, payload, layoutId?}`) — ohne
+  ungespeicherten Editor-Entwurfs (`{kind, payload, layoutId?, draftId?}`, höchstens
+  1 MB und 500 Positionen; `draftId` = eigener Entwurf, der bearbeitet wird) — ohne
   Nummernkreis/`ChangeLog`/DB-Schreibzugriff, Belegnummer „ENTWURF", Wasserzeichen
   „VORSCHAU". Für einen bereits gespeicherten Beleg liefert stattdessen `GET
   /api/v1/Invoice/{id}/pdf` (Scope `read`) das PDF; `Quote`/`DeliveryNote` haben

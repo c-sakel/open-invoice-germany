@@ -1,5 +1,6 @@
 "use client";
 
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import { useState, useTransition } from "react";
 import { disablePayLinkAction, ensurePayLinkAction, refreshPayLinkAction, type PayLinkActionResult } from "@/app/rechnungen/[id]/pay-link-actions";
 import type { InvoicePayLinkView } from "@/domain/online-payment/views";
@@ -99,12 +100,14 @@ export function PayLinkSection({
       )}
       {link?.status === "ACTIVE" && view.url === null && <p className="text-xs text-ink-muted">Adresse nicht verfügbar: APP_BASE_URL ist nicht gesetzt.</p>}
 
-      <div className="flex flex-wrap gap-2">
-        {a.create && <button type="button" className={btn} disabled={pending} onClick={() => run(() => ensurePayLinkAction(invoiceId))}>Bezahllink anlegen</button>}
-        {a.reactivate && <button type="button" className={btn} disabled={pending} onClick={() => run(() => ensurePayLinkAction(invoiceId))}>Reaktivieren</button>}
-        {a.disable && <button type="button" className={`${btn} text-stamp`} disabled={pending} onClick={disable}>Deaktivieren</button>}
-        {a.refresh && <button type="button" className={btn} disabled={pending} onClick={() => run(() => refreshPayLinkAction(invoiceId))}>Status abrufen</button>}
-      </div>
+      <IfAllowed>
+        <div className="flex flex-wrap gap-2">
+          {a.create && <button type="button" className={btn} disabled={pending} onClick={() => run(() => ensurePayLinkAction(invoiceId))}>Bezahllink anlegen</button>}
+          {a.reactivate && <button type="button" className={btn} disabled={pending} onClick={() => run(() => ensurePayLinkAction(invoiceId))}>Reaktivieren</button>}
+          {a.disable && <button type="button" className={`${btn} text-stamp`} disabled={pending} onClick={disable}>Deaktivieren</button>}
+          {a.refresh && <button type="button" className={btn} disabled={pending} onClick={() => run(() => refreshPayLinkAction(invoiceId))}>Status abrufen</button>}
+        </div>
+      </IfAllowed>
 
       {view.attempts.length > 0 && (
         <div className="overflow-x-auto">

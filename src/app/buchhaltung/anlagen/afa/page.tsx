@@ -24,7 +24,7 @@ export default async function DepreciationPage({ searchParams }: { searchParams:
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight">AfA-Lauf</h1>
+      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">AfA-Lauf</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         {ACCOUNTING_DISCLAIMER} Der Lauf bucht die Abschreibung eines Jahres zum 31.12., frühestens ab dem 30.12., je Anlagegut genau einmal. Die Vorschau zeigt, was gebucht wird und was aus welchem Grund ausgelassen wird.
       </p>

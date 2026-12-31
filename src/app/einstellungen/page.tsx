@@ -12,7 +12,7 @@ export default async function EinstellungenPage({ searchParams }: { searchParams
   return (
     <div className="space-y-6">
       <SettingsTabs active="stammdaten" />
-      <h1 className="text-2xl font-bold tracking-tight">Stammdaten</h1>
+      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Stammdaten</h1>
 
       {saved && (
         <div className="flex items-center justify-between rounded-md border border-ledger/30 bg-ledger/10 p-3 text-sm text-ledger">

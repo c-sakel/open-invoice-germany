@@ -80,13 +80,15 @@ interface Props {
   notices?: boolean;
   /** Mit Id werden die eingebetteten Anlagen als Download angeboten (nicht in der Druckansicht). */
   downloadId?: string;
+  /** Ueberschrift des Verkaeufers; bei eigenen Rechnungen (Einnahmen) ist er kein Lieferant. */
+  sellerTitle?: string;
 }
 
 /**
  * Lesefassung einer Eingangsrechnung. Alle Werte aus der Datei erscheinen ausschließlich als Text
  * (React escaped); externe Verweise (BT-124) sind nie Links. Maßgeblich ist die Originaldatei.
  */
-export function IncomingInvoiceView({ view, downloadId, notices = true }: Props) {
+export function IncomingInvoiceView({ view, downloadId, notices = true, sellerTitle = "Lieferant" }: Props) {
   const cur = view.currency;
   const money = (c: number | null) => formatIncomingMoney(c, cur);
   const t = view.totals;
@@ -111,7 +113,7 @@ export function IncomingInvoiceView({ view, downloadId, notices = true }: Props)
       </dl>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <PartyBlock title="Lieferant" party={view.seller} />
+        <PartyBlock title={sellerTitle} party={view.seller} />
         <PartyBlock title="Rechnungsempfänger" party={view.buyer} />
         <PartyBlock title="Zahlungsempfänger" party={view.payee} />
       </div>

@@ -1,3 +1,4 @@
+import { AmountText } from "./AmountText";
 import { formatCents } from "@/lib/money";
 import type { BalanceCheck } from "@/domain/accounting/bank/balance-check";
 import { MISSING_BANK_LINK_TEXT } from "./bank-view";
@@ -33,21 +34,21 @@ export function BalanceCheckCard({ check }: { check: BalanceCheck }) {
                 <dt>
                   {CODE_LABEL[a.latest.code]} {fmtDay(a.latest.date)}
                 </dt>
-                <dd className="text-right">{formatCents(a.latest.statementCents)}</dd>
+                <dd className="text-right"><AmountText text={formatCents(a.latest.statementCents)} /></dd>
                 <dt>Journalsaldo</dt>
-                <dd className="text-right">{formatCents(a.latest.journalCents)}</dd>
+                <dd className="text-right"><AmountText text={formatCents(a.latest.journalCents)} /></dd>
                 <dt className="font-medium text-ink">Differenz</dt>
-                <dd className="text-right font-medium text-ink">{formatCents(a.latest.differenceCents)}</dd>
+                <dd className="text-right font-medium text-ink"><AmountText text={formatCents(a.latest.differenceCents)} /></dd>
               </dl>
             )}
             {a.status === "DEVIATION" && (
               <div className="space-y-0.5 text-xs text-ink-muted">
                 {a.firstDeviationDate && <p>Erster abweichender Tag: {fmtDay(a.firstDeviationDate)}.</p>}
                 <p>
-                  Noch nicht zugeordnete Umsätze bis dahin: {a.openTransactions.count} (Rest {formatCents(a.openTransactions.restCents)}).
+                  Noch nicht zugeordnete Umsätze bis dahin: {a.openTransactions.count} (Rest <AmountText text={formatCents(a.openTransactions.restCents)} />).
                 </p>
                 <p>
-                  Umbuchungen ohne Gegenumsatz: {a.openTransit.count} ({formatCents(a.openTransit.cents)}).
+                  Umbuchungen ohne Gegenumsatz: {a.openTransit.count} (<AmountText text={formatCents(a.openTransit.cents)} />).
                 </p>
               </div>
             )}

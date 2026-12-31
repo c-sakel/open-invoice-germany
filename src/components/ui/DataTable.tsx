@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { SplitRow } from "@/components/list/SplitList";
 import { EmptyState } from "./EmptyState";
 
 export interface DataColumn<T> {
@@ -13,8 +14,8 @@ export interface DataColumn<T> {
    *  Kartenliste werden beide ausgeliefert (CSS blendet eine aus); abweichende Varianten je
    *  Breite gehoeren hierher statt als versteckte Doppelung in `cell` (halbiert das Markup). */
   mobileCell?: (row: T) => ReactNode;
-  /** Nebenspalte: erscheint in der Tabelle erst auf breiten Fenstern. */
-  wideOnly?: boolean;
+  /** Nebenspalte: erscheint in der Tabelle erst auf breiten Fenstern. "split": fehlt nur, solange die Liste neben einer Vorschau schmal ist. */
+  wideOnly?: boolean | "split";
   /** Kopfzelle nur fuer Screenreader sichtbar (z. B. Auswahlspalte). */
   headerSrOnly?: boolean;
 }
@@ -30,17 +31,33 @@ interface DataTableProps<T> {
   empty: { text: string; action?: { label: string; href: string } };
   /** Zugaengliche Beschriftung der Tabelle (visuell verborgen). */
   caption: string;
+  /** Liste in einer `SplitList`: Zeilen sind waehlbar, Nebenspalten richten sich nach der Breite der Liste statt des Fensters. */
+  split?: boolean;
 }
 
-const visibility = <T,>(col: DataColumn<T>) => (col.wideOnly ? "hidden xl:table-cell" : "");
+const visibility = <T,>(col: DataColumn<T>, split: boolean) => {
+  if (!col.wideOnly) return "";
+  if (col.wideOnly === "split") return split ? "hidden @min-[44rem]:table-cell" : "";
+  return split ? "hidden @min-[62rem]:table-cell" : "hidden xl:table-cell";
+};
 
 function isRight<T>(col: DataColumn<T>): boolean {
   return col.align === "right" || col.mobile === "amount";
 }
 
+function Row({ split, id, as: Tag, className, children }: { split: boolean; id: string; as: "tr" | "li"; className: string; children: ReactNode }) {
+  return split ? (
+    <SplitRow id={id} as={Tag} className={className}>
+      {children}
+    </SplitRow>
+  ) : (
+    <Tag className={className}>{children}</Tag>
+  );
+}
+
 /** Tabelle ab `md`, darunter Kartenliste aus denselben Spalten. Server-Komponente. */
-export function DataTable<T>({ rows, columns, rowKey, rowHref, empty, caption }: DataTableProps<T>) {
-  if (rows.length === 0) return <EmptyState text={empty.text} action={empty.action} />;
+export function DataTable<T>({ rows, columns, rowKey, rowHref, empty, caption, split = false }: DataTableProps<T>) {
+  if (rows.length === 0) return <EmptyState text={empty.text} action={empty.action} plain={split} />;
 
   const titles = columns.filter((c) => c.mobile === "title");
   const amounts = columns.filter((c) => c.mobile === "amount");
@@ -53,7 +70,7 @@ export function DataTable<T>({ rows, columns, rowKey, rowHref, empty, caption }:
         <thead>
           <tr className="border-b border-rule-strong text-left text-[13px] font-medium text-ink-muted">
             {columns.map((c) => (
-              <th key={c.key} scope="col" className={`px-2 py-2 font-medium 2xl:px-3 ${visibility(c)} ${isRight(c) ? "text-right" : "text-left"}`}>
+              <th key={c.key} scope="col" className={`px-2 py-2 font-medium 2xl:px-3 ${visibility(c, split)} ${isRight(c) ? "text-right" : "text-left"}`}>
                 {c.headerSrOnly ? <span className="sr-only">{c.header}</span> : c.header}
               </th>
             ))}
@@ -61,11 +78,11 @@ export function DataTable<T>({ rows, columns, rowKey, rowHref, empty, caption }:
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={rowKey(row)} className="border-b border-rule last:border-b-0 hover:bg-well">
+            <Row key={rowKey(row)} as="tr" id={rowKey(row)} split={split} className="border-b border-rule last:border-b-0 hover:bg-well">
               {columns.map((c, i) => {
                 const content = c.cell(row);
                 return (
-                  <td key={c.key} className={`px-2 py-2.5 2xl:px-3 ${visibility(c)} ${isRight(c) ? "tabular whitespace-nowrap text-right" : ""}`}>
+                  <td key={c.key} className={`px-2 py-2.5 2xl:px-3 ${visibility(c, split)} ${isRight(c) ? "tabular whitespace-nowrap text-right" : ""}`}>
                     {rowHref && i === 0 ? (
                       <Link prefetch={false} href={rowHref(row)} className="font-medium text-ink hover:text-pen">
                         {content}
@@ -76,7 +93,7 @@ export function DataTable<T>({ rows, columns, rowKey, rowHref, empty, caption }:
                   </td>
                 );
               })}
-            </tr>
+            </Row>
           ))}
         </tbody>
       </table>
@@ -84,7 +101,7 @@ export function DataTable<T>({ rows, columns, rowKey, rowHref, empty, caption }:
         {rows.map((row) => {
           const titleContent = titles.map((c) => <span key={c.key}>{(c.mobileCell ?? c.cell)(row)}</span>);
           return (
-            <li key={rowKey(row)} className="py-3">
+            <Row key={rowKey(row)} as="li" id={rowKey(row)} split={split} className="py-3">
               <div className="flex items-baseline justify-between gap-3">
                 <div className="min-w-0 font-medium text-ink">
                   {rowHref ? <Link prefetch={false} href={rowHref(row)}>{titleContent}</Link> : titleContent}
@@ -104,7 +121,7 @@ export function DataTable<T>({ rows, columns, rowKey, rowHref, empty, caption }:
                   ))}
                 </div>
               )}
-            </li>
+            </Row>
           );
         })}
       </ul>

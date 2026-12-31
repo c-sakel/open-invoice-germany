@@ -5,6 +5,7 @@ import { dbInternal } from "@/lib/db";
 import { hmacWithDerivedKey } from "@/lib/crypto/secrets";
 import { normalizeIban } from "@/lib/iban";
 import { openAmountCents, skontoTermsForInvoice } from "@/domain/invoice/amounts";
+import { ACTIVE_INCOME_PAYMENT, openOf } from "@/domain/income/open";
 import { buyerSnapshotSchema } from "@/schemas";
 import { returnHints, suggestMatches, type MatchContext, type MatchTransaction, type OpenInvoiceForMatch, type ReturnHint, type Suggestion } from "./match";
 
@@ -28,7 +29,8 @@ export function bankIbanHash(iban: string | null | undefined): string | null {
   }
 }
 
-function snapshotName(json: string | null, fallback: string): string {
+/** Name des Kaeufers aus dem festgeschriebenen Stand der Rechnung, sonst `fallback`. */
+export function snapshotName(json: string | null, fallback: string): string {
   if (!json) return fallback;
   try {
     const parsed = buyerSnapshotSchema.safeParse(JSON.parse(json));
@@ -151,6 +153,65 @@ export async function suggestionsForPage(orgId: string, transactionIds: string[]
     for (const row of rows) {
       out.set(row.id, invoiceSuggestable(row) ? suggestMatches(toMatchTransaction(row), ctx) : []);
     }
+  }
+  return out;
+}
+
+/** Offene Einnahmen ohne eigene Rechnung in der Form der Rechnungen (`invoiceId` = Id der Einnahme, ohne Nummer `""`). */
+export async function loadIncomeMatchContext(orgId: string): Promise<MatchContext> {
+  const invoices: OpenInvoiceForMatch[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const rows = await dbInternal.externalIncome.findMany({
+      where: { orgId, status: "CONFIRMED", kind: { not: "CREDIT_NOTE" } },
+      select: {
+        id: true, kind: true, status: true, number: true, customerId: true, buyerName: true, issueDate: true, dueDate: true, grossCents: true,
+        payments: { where: ACTIVE_INCOME_PAYMENT, select: { amountCents: true, skontoCents: true } },
+        corrections: { where: { status: "CONFIRMED" }, select: { grossCents: true } },
+        customer: { select: { name: true, sepaDebitIban: true } },
+      },
+      orderBy: { id: "asc" },
+      take: INVOICE_BLOCK,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+    for (const r of rows) {
+      const openCents = openOf(r);
+      if (openCents <= 0 || r.issueDate === null) continue;
+      invoices.push({
+        id: r.id,
+        number: r.number ?? "",
+        customerId: r.customerId ?? "",
+        customerName: r.buyerName ?? r.customer?.name ?? "",
+        currency: "EUR",
+        openCents,
+        issueDate: r.issueDate,
+        dueDate: r.dueDate,
+        skontoTerms: [],
+        mandateIbanHash: bankIbanHash(r.customer?.sepaDebitIban),
+      });
+    }
+    if (rows.length < INVOICE_BLOCK) break;
+    cursor = rows[rows.length - 1]!.id;
+  }
+  if (invoices.length === 0) return { invoices, hints: new Map() };
+  const hintRows = await dbInternal.bankCounterpartyHint.findMany({ where: { orgId }, select: { ibanHash: true, customerId: true } });
+  return { invoices, hints: new Map(hintRows.map((h) => [h.ibanHash, h.customerId])) };
+}
+
+/**
+ * Vorschlaege zu offenen Einnahmen ohne eigene Rechnung, nach denselben Regeln. Bewusst getrennt von `suggestionsForPage`: die
+ * automatische Bestaetigung sicherer Treffer bucht nur eigene Rechnungen. `only` = nur diese Einnahme.
+ */
+export async function incomeSuggestionsForPage(orgId: string, transactionIds: string[], only?: string): Promise<Map<string, Suggestion[]>> {
+  const out = new Map<string, Suggestion[]>();
+  const ids = [...new Set(transactionIds)];
+  if (ids.length === 0) return out;
+  const ctx = await loadIncomeMatchContext(orgId);
+  const invoices = only === undefined ? ctx.invoices : ctx.invoices.filter((i) => i.id === only);
+  if (invoices.length === 0) return out;
+  for (let i = 0; i < ids.length; i += INVOICE_BLOCK) {
+    const rows = await dbInternal.bankTransaction.findMany({ where: { orgId, id: { in: ids.slice(i, i + INVOICE_BLOCK) } }, select: TX_SELECT });
+    for (const row of rows) if (invoiceSuggestable(row)) out.set(row.id, suggestMatches(toMatchTransaction(row), { ...ctx, invoices }));
   }
   return out;
 }

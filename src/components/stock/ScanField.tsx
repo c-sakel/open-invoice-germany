@@ -65,7 +65,7 @@ export function ScanField({ locationId, q = "" }: { locationId?: string; q?: str
       </form>
       {error && <p role="alert" className="mt-2 text-sm text-stamp">{error}</p>}
       {hits.length > 0 && (
-        <div className="mt-3 rounded-[var(--radius-card)] bg-sheet p-3 shadow-[var(--shadow-card)]">
+        <div className="mt-3 rounded-[var(--radius-card)] bg-sheet p-3 border border-rule">
           <p className="mb-2 text-sm text-ink-soft">Der Code passt mehrfach. Was meinst du?</p>
           <ul className="space-y-1">
             {hits.map((h) => (

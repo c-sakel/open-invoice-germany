@@ -2,6 +2,7 @@
  * Reine Hilfen der Buchhaltungs-Oberflaeche (Texte, Formatierung, Eingabepruefung). Keine Server-Abhaengigkeit,
  * damit Komponenten und Tests sie ohne Datenbank nutzen koennen.
  */
+import type { PostingOrigin } from "@/domain/accounting/posting/enqueue";
 import { ACCOUNTING_ERROR_MESSAGES, type AccountingErrorCode } from "@/domain/accounting/errors";
 import { parseDecimalInput } from "@/lib/money";
 import { berlinDateKey } from "@/lib/berlin-time";
@@ -31,6 +32,8 @@ export const GENERIC_ACCOUNTING_ERROR = "Die Aktion ist fehlgeschlagen. Details 
 export const ORIGIN_LABEL: Readonly<Record<JournalOrigin, string>> = {
   INVOICE: "Rechnung",
   PAYMENT: "Zahlung",
+  INCOME: "Einnahme",
+  INCOME_PAYMENT: "Zahlung Einnahme",
   TAX_TRANSFER: "Steuerumbuchung",
   IMPORT: "Import",
   INCOMING: "Eingangsbeleg",
@@ -85,9 +88,13 @@ export function entryNumber(seq: number, fiscalYear: number): string {
   return `${seq}/${fiscalYear}`;
 }
 
-/** Ziel des Herkunftslinks: Rechnung direkt, Zahlung und Steuerumbuchung ueber die Rechnung der Zahlung. */
-export function originHref(origin: string, originId: string | null, paymentInvoiceIds: ReadonlyMap<string, string>): string | null {
+const NO_IDS: ReadonlyMap<string, string> = new Map();
+
+/** Ziel des Herkunftslinks: Rechnung direkt, Zahlung und Steuerumbuchung ueber die Rechnung der Zahlung; `incomeIds` = Einnahme je Einnahme- oder Zahlungs-Id. */
+export function originHref(origin: string, originId: string | null, paymentInvoiceIds: ReadonlyMap<string, string>, incomeIds: ReadonlyMap<string, string> = NO_IDS): string | null {
   if (originId === null) return null;
+  const income = incomeIds.get(originId);
+  if (income !== undefined) return `/einnahmen/${encodeURIComponent(income)}`;
   if (origin === "INVOICE") return `/rechnungen/${encodeURIComponent(originId)}`;
   if (origin === "PAYMENT" || origin === "TAX_TRANSFER") {
     const inv = paymentInvoiceIds.get(originId);
@@ -396,7 +403,7 @@ export interface ClarifyRowDto {
   ageDays: number;
   /** Berliner Tag des Wiederholungszeitpunkts (Wartezeit nach wiederholtem Fehler) oder null. */
   retryAfter: string | null;
-  source: { kind: "INVOICE" | "PAYMENT"; number: string | null; day: string; amountCents: number } | null;
+  source: { kind: PostingOrigin; number: string | null; day: string; amountCents: number } | null;
 }
 
 export function toClarifyRowDto(i: ClarificationItem): ClarifyRowDto {

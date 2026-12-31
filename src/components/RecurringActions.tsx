@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MAX_INVOICES_PER_RUN, MAX_SKIP_STEPS } from "@/domain/payment-rule/resume-plan";
@@ -28,6 +29,7 @@ export function RecurringActions({
   /** Versäumte Stichtage eines pausierten Abos (0 = kein Rückstand). */
   missedCount?: number;
 }) {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -106,6 +108,7 @@ export function RecurringActions({
 
   const btn = "rounded-md border px-3 py-1.5 text-sm font-medium disabled:opacity-60";
 
+  if (!mayEdit) return null;
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">

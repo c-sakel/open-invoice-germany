@@ -101,12 +101,12 @@ export async function convertDocumentToInvoice(orgId: string, documentId: string
       },
     );
 
-    // Kopf-/Fusstext und Zahlungsbedingungen vom Dokument uebernehmen; fehlen sie, aus der
-    // INVOICE-Textvorlage vorbelegen (Selbstheilung, wie bei createBusinessDocument).
+    // Kopf-/Fusstext bewusst nicht uebernommen ("Hiermit bieten wir an ..."): wie bei der AB greift die eigene
+    // Textvorlage, hier die der Rechnung. Zahlungsbedingungen sind vereinbart und bleiben.
     // Belegsprache (Phase 16b): die Rechnung erbt die Sprache des Angebots/der AB.
     const language = resolveDocLanguage(q.language);
-    const headerText = q.headerText ?? (await pickTextTemplate(tx, orgId, "INVOICE", "HEAD", language));
-    const footerText = q.footerText ?? (await pickTextTemplate(tx, orgId, "INVOICE", "FOOT", language));
+    const headerText = await pickTextTemplate(tx, orgId, "INVOICE", "HEAD", language);
+    const footerText = await pickTextTemplate(tx, orgId, "INVOICE", "FOOT", language);
     const paymentTerms = q.paymentTerms ?? (await pickTextTemplate(tx, orgId, "INVOICE", "TERMS_PAYMENT", language));
 
     const settings = await loadDocumentSettings(orgId, tx);

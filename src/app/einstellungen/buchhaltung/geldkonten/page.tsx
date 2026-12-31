@@ -17,7 +17,7 @@ export default async function MoneyAccountsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="geldkonten" />
-      <h1 className="text-2xl font-bold tracking-tight">Geldkonten</h1>
+      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Geldkonten</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         {ACCOUNTING_DISCLAIMER} Jedes Bankkonto aus dem Kontoauszug-Import gehört zu einem Geldkonto des Kontenplans. Über die IBAN ordnet das Programm Umsätze dem richtigen Konto zu. Nach der ersten Buchung auf einem Konto ist seine IBAN gesperrt.
       </p>

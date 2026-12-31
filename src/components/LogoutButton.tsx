@@ -19,14 +19,14 @@ export function LogoutButton({ iconOnly = false }: { iconOnly?: boolean }) {
         onClick={logout}
         aria-label="Abmelden"
         title="Abmelden"
-        className="rounded-md p-1.5 text-ink-muted hover:bg-well hover:text-ink-soft"
+        className="grid h-9 w-9 place-items-center rounded-md text-ink-muted hover:bg-well hover:text-ink"
       >
         <NavIcon name="logout" className="h-4 w-4" />
       </button>
     );
   }
   return (
-    <button onClick={logout} className="text-ink-muted hover:text-ink">
+    <button onClick={logout} className="min-h-9 text-sm text-ink-muted hover:text-ink">
       Abmelden
     </button>
   );

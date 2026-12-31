@@ -137,16 +137,27 @@ export function FilterBar({
   }
   const chips = otherFields.filter((f) => (values[f.name] ?? "") !== "");
 
-  function renderField(f: FilterField) {
+  /** Ein Link entfernt Werte: Die Felder behalten sonst den alten Stand und setzen ihn beim naechsten Aendern wieder. */
+  function forget(names: string[]) {
+    for (const n of names) {
+      clearTimeout(timers.current.get(n));
+      timers.current.delete(n);
+      current.current[n] = "";
+    }
+    setLocal((prev) => ({ ...prev, ...Object.fromEntries(names.map((n) => [n, ""])) }));
+  }
+
+  /** `inline`: in der Zeile ohne sichtbare Beschriftung; Auswahlfelder nennen sie in der leeren Option. */
+  function renderField(f: FilterField, inline = false) {
     const value = local[f.name] ?? "";
-    const wrap = "flex min-w-0 flex-col gap-1 text-sm";
-    const label = <span className="font-medium text-ink-soft">{f.label}</span>;
+    const wrap = `flex min-w-0 flex-col gap-1 text-sm${inline && f.type === "combo" ? " w-52" : ""}`;
+    const label = <span className={inline ? "sr-only" : "font-medium text-ink-soft"}>{f.label}</span>;
     if (f.type === "select") {
       return (
         <label key={f.name} className={wrap}>
           {label}
           <select name={f.name} value={value} onChange={(e) => change(f.name, e.target.value, false)} className={inputCls}>
-            <option value="">Alle</option>
+            <option value="">{inline ? `${f.label}: alle` : "Alle"}</option>
             {f.options.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
@@ -206,7 +217,7 @@ export function FilterBar({
   }
 
   return (
-    <form method="get" action={basePath} className="space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-3 sm:p-4">
+    <form method="get" action={basePath} className="space-y-2 rounded-[var(--radius-card)] border border-rule bg-sheet p-2">
       {/* Task 4: Werte ohne sichtbares Filterfeld (z. B. `type`, `archiviert`) bleiben beim
          JS-freien Absenden ueber ein verstecktes Feld erhalten (`navigate` deckt den JS-Pfad ab).
          `offset` NICHT uebernehmen — eine neue Filterung beginnt wieder bei Seite 1. */}
@@ -215,8 +226,8 @@ export function FilterBar({
         .map(([key, v]) => (
           <input key={key} type="hidden" name={key} value={v} />
         ))}
-      <div className="flex flex-wrap items-end gap-3">
-        {searchField && <div className="min-w-0 flex-1 basis-48 lg:max-w-sm">{renderField(searchField)}</div>}
+      <div className="flex flex-wrap items-center gap-2">
+        {searchField && <div className="min-w-0 flex-1 basis-40 lg:max-w-sm">{renderField(searchField, true)}</div>}
         {/* Mobil: ein Knopf oeffnet alle uebrigen Felder im Panel (Phase 16f). */}
         {otherFields.length > 0 && (
           <button
@@ -231,7 +242,7 @@ export function FilterBar({
           </button>
         )}
         {/* Desktop: erste zwei Felder in der Zeile, Rest hinter "Weitere Filter". */}
-        <div className="hidden flex-wrap items-end gap-3 lg:flex">{primary.map((f) => renderField(f))}</div>
+        <div className="hidden flex-wrap items-center gap-2 lg:flex">{primary.map((f) => renderField(f, true))}</div>
         {more.length > 0 && (
           <button
             type="button"
@@ -247,17 +258,20 @@ export function FilterBar({
         <button type="submit" className="sr-only">
           Filtern
         </button>
-        <Link href={basePath} className="inline-flex min-h-10 items-center text-sm font-medium text-ink-muted hover:text-ink">
-          Zurücksetzen
-        </Link>
+        {(count > 0 || (values[SEARCH_FIELD] ?? "") !== "") && (
+          <Link href={basePath} onClick={() => forget(fields.map((f) => f.name))} className="inline-flex min-h-10 items-center px-2 text-sm font-medium text-ink-muted hover:text-ink">
+            Zurücksetzen
+          </Link>
+        )}
       </div>
-      {moreOpen && more.length > 0 && <div className="hidden flex-wrap items-end gap-3 lg:flex">{more.map((f) => renderField(f))}</div>}
+      {moreOpen && more.length > 0 && <div className="hidden flex-wrap items-end gap-3 px-1 pb-1 lg:flex">{more.map((f) => renderField(f))}</div>}
       {chips.length > 0 && (
         <ul className="flex flex-wrap gap-2" aria-label="Aktive Filter">
           {chips.map((f) => (
             <li key={f.name}>
               <Link
                 href={hrefWithout(f.name)}
+                onClick={() => forget([f.name])}
                 aria-label={`Filter ${f.label} entfernen`}
                 className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-pen-wash px-3 text-xs font-medium text-pen hover:bg-well"
               >

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { deniedText } from "@/lib/auth/messages";
 
 export interface ActionNote {
   ok: boolean;
@@ -9,7 +10,7 @@ export interface ActionNote {
   link?: { href: string; label: string };
 }
 
-/** Server-Aktion ausfuehren, Ergebnis als Hinweis behalten, bei Erfolg die Seite neu laden. Verbindungsabbruch wird gemeldet. */
+/** Server-Aktion ausfuehren, Ergebnis als Hinweis behalten, bei Erfolg die Seite neu laden. Fehlende Rechte und Verbindungsabbruch werden gemeldet. */
 export function useAction() {
   const router = useRouter();
   const [note, setNote] = useState<ActionNote | null>(null);
@@ -20,8 +21,8 @@ export function useAction() {
       let res: R;
       try {
         res = await call();
-      } catch {
-        return setNote({ ok: false, text: "Keine Verbindung. Bitte noch einmal versuchen." });
+      } catch (e) {
+        return setNote({ ok: false, text: deniedText(e) ?? "Keine Verbindung. Bitte noch einmal versuchen." });
       }
       if (!res.ok) setNote({ ok: false, text: res.error ?? "Das hat nicht geklappt." });
       else router.refresh();

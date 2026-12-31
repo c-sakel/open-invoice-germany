@@ -42,6 +42,7 @@ import {
   type SystemAccounts,
   type Taxation,
 } from "./journal-common";
+import type { PostingOrigin } from "./enqueue";
 import { journalInvoiceEntries } from "./journal-invoice";
 import { journalPaymentEntries } from "./tax-transfer";
 
@@ -111,10 +112,16 @@ function narrowSide(side: string): "D" | "C" {
   return side === "C" ? "C" : "D";
 }
 
-/** Aktive Rechnungsbuchung (Herkunft INVOICE, weder Storno noch storniert) mit allen ausgleichenden Zeilen; null = nicht gebucht. */
-export async function loadInvoiceLedger(tx: Tx, orgId: string, invoiceId: string): Promise<InvoiceLedger | null> {
+/**
+ * Einnahmen ohne eigene Rechnung buchen mit eigener Herkunft (INCOME, INCOME_PAYMENT), aber nach denselben Regeln wie
+ * Rechnungen: fuer die Regeln heissen ihre ausgleichenden Zeilen wie die der Rechnungen.
+ */
+const RULE_ORIGIN: Readonly<Record<string, string>> = { INCOME: "INVOICE", INCOME_PAYMENT: "PAYMENT" };
+
+/** Aktive Rechnungsbuchung (Herkunft INVOICE bzw. INCOME, weder Storno noch storniert) mit allen ausgleichenden Zeilen; null = nicht gebucht. */
+export async function loadInvoiceLedger(tx: Tx, orgId: string, invoiceId: string, origin: "INVOICE" | "INCOME" = "INVOICE"): Promise<InvoiceLedger | null> {
   const entry = await tx.journalEntry.findFirst({
-    where: { orgId, origin: "INVOICE", originId: invoiceId, reversesEntryId: null, reversedBy: { is: null } },
+    where: { orgId, origin, originId: invoiceId, reversesEntryId: null, reversedBy: { is: null } },
     select: { id: true, lines: { select: LINE_SELECT, orderBy: { lineNo: "asc" } } },
   });
   if (!entry) return null;
@@ -132,14 +139,14 @@ export async function loadInvoiceLedger(tx: Tx, orgId: string, invoiceId: string
     vatKz: l.vatKz,
     vatBaseCents: l.vatBaseCents,
     entryId: l.entryId,
-    origin: l.entry.origin,
+    origin: RULE_ORIGIN[l.entry.origin] ?? l.entry.origin,
     originId: l.entry.originId,
   }));
   return { entryId: entry.id, lines, settling };
 }
 
 /** Gibt es fuer die Herkunft schon eine aktive (nicht stornierte) Buchung? Liefert deren Id. */
-export async function findActiveEntry(tx: Tx, orgId: string, origin: "INVOICE" | "PAYMENT" | "TAX_TRANSFER", originId: string): Promise<string | null> {
+export async function findActiveEntry(tx: Tx, orgId: string, origin: PostingOrigin | "TAX_TRANSFER", originId: string): Promise<string | null> {
   const e = await tx.journalEntry.findFirst({
     where: { orgId, origin, originId, reversesEntryId: null, reversedBy: { is: null } },
     select: { id: true },
@@ -151,11 +158,16 @@ export async function findActiveEntry(tx: Tx, orgId: string, origin: "INVOICE" |
  * Zahlung bereits gebucht (Fremdpfad), aber ohne Umbuchung, obwohl die Rechnung bei Ist-Versteuerung Steuer auf
  * „nicht faellig“ fuehrt? Dann darf die Aufgabe nicht als erledigt gelten (USt-Faelligkeit fehlte sonst).
  */
-export async function istTransferMissing(tx: Tx, orgId: string, paymentId: string): Promise<boolean> {
+export async function istTransferMissing(tx: Tx, orgId: string, paymentId: string, origin: "PAYMENT" | "INCOME_PAYMENT" = "PAYMENT"): Promise<boolean> {
   if (await findActiveEntry(tx, orgId, "TAX_TRANSFER", paymentId)) return false;
-  const payment = await tx.payment.findFirst({ where: { id: paymentId, invoice: { orgId } }, select: { invoiceId: true } });
-  if (!payment) return false;
-  const ledger = await loadInvoiceLedger(tx, orgId, payment.invoiceId);
+  let ledger: InvoiceLedger | null;
+  if (origin === "INCOME_PAYMENT") {
+    const row = await tx.externalIncomePayment.findFirst({ where: { id: paymentId, orgId }, select: { incomeId: true } });
+    ledger = row ? await loadInvoiceLedger(tx, orgId, row.incomeId, "INCOME") : null;
+  } else {
+    const payment = await tx.payment.findFirst({ where: { id: paymentId, invoice: { orgId } }, select: { invoiceId: true } });
+    ledger = payment ? await loadInvoiceLedger(tx, orgId, payment.invoiceId) : null;
+  }
   if (!ledger) return false;
   const notDue = await tx.ledgerAccount.findMany({
     where: { orgId, systemKey: { in: ["VAT_OUT_NOT_DUE_19", "VAT_OUT_NOT_DUE_7"] } },
@@ -165,7 +177,7 @@ export async function istTransferMissing(tx: Tx, orgId: string, paymentId: strin
   return ledger.lines.some((l) => numbers.has(l.accountNumber));
 }
 
-function beforeStart(day: Date, start: Date | null): boolean {
+export function beforeStart(day: Date, start: Date | null): boolean {
   return start !== null && day.getTime() < start.getTime();
 }
 
@@ -194,7 +206,7 @@ export function manualReasonText(reason: string): string {
 }
 
 /** Ersetzt Texte, die aus Meldungen des Kerns stammen (MANUAL, ISSUES), durch feste Grundtexte. */
-function safeReason<T>(result: T | PostingBlocked, plan: OutgoingDocPlan | OutgoingPaymentPlan): T | PostingBlocked {
+export function safeReason<T>(result: T | PostingBlocked, plan: OutgoingDocPlan | OutgoingPaymentPlan): T | PostingBlocked {
   if (!isBlocked(result)) return result;
   if (plan.kind === "MANUAL" && result.reasonCode === "MANUAL_REQUIRED") return blocked("MANUAL_REQUIRED", manualReasonText(plan.reason));
   if (plan.kind === "ISSUES" && result.reasonCode === "MISSING_MAPPING") {
@@ -400,7 +412,7 @@ async function planPaymentBeforeStart(tx: Tx, orgId: string, p: PaymentInput, in
   return open <= 0 ? none : blocked("MANUAL_REQUIRED", PREPAID_TEXT);
 }
 
-const PREPAID_TEXT =
+export const PREPAID_TEXT =
   "Zahlung vor, Rechnung nach dem Buchführungsbeginn: Umsatzsteuer steht auf „nicht fällig“. Von Hand umbuchen (Datum ab Beginn) oder, falls schon gemeldet, ohne Buchung erledigen";
 
 /** Buchung einer Zahlungszeile (Zahlung, Gegenbuchung, Skonto gefaltet) samt Umbuchung bei Ist. */

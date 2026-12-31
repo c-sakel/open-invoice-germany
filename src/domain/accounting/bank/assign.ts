@@ -10,6 +10,9 @@
  * Update; Invariante; ChangeLog `BANK_TRANSACTION`/`ASSIGN` (Ids, Ziele, Beträge, Kategorien — nie Verwendungszweck oder
  * IBAN) und ActivityLog. Wiederholung mit gleichem Schlüssel: gleicher Inhalt -> `replayed`, abweichend -> `IDEMPOTENCY_CONFLICT`.
  *
+ * Besteht der Aufruf nur aus Zahlungen zu Einnahmen ohne eigene Rechnung (`INCOME_PAYMENT`), geht er auch ohne Buchhaltung und
+ * ohne Geldkonto: gebucht wird danach über die Buchungsaufgabe der Zahlung (fehlt etwas, steht sie in „Buchungen klären“).
+ *
  * `undoBankAssignment`: aktive Zuordnung der Firma am Umsatz (sonst 404; schon zurückgenommen -> `ASSIGNMENT_STATE`),
  * Rücknahme über den Handler (Storno, Datum nach Spec 3.7), UNDO-Zeile mit `refAssignmentId` und `journalEntryId` = Storno,
  * Rest/Status neu, Invariante, ChangeLog `UNDO` mit Grund. Schreiben nur über den Transaktions-Client von `dbInternal`.
@@ -30,6 +33,7 @@ import { AccountingError } from "../errors";
 import { assertBookableWithinTx } from "../journal/bookable";
 import { journalText, type Taxation } from "../posting/journal-common";
 import { planDay, type BankDirection } from "../posting/bank";
+import { runIncomePosting } from "@/domain/income/posting";
 import { resolveBankMoneyAccount } from "./money-accounts";
 import { assertAllocationInvariantWithinTx } from "./invariant";
 import { assertCounterpartReservationWithinTx, withAssetHintsWithinTx } from "./targets/category";
@@ -234,6 +238,7 @@ async function lockTargets(tx: Tx, orgId: string, ownTxId: string, sets: readonl
   await lockRows(tx, orgId, [ownTxId, ...m.bankTransactions].map((id) => ({ table: "BankTransaction" as const, id })));
   await lockRows(tx, orgId, m.incomingInvoices.map((id) => ({ table: "IncomingInvoice" as const, id })));
   await lockRows(tx, orgId, m.cashBooks.map((id) => ({ table: "CashBook" as const, id })));
+  await lockRows(tx, orgId, m.externalIncomes.map((id) => ({ table: "ExternalIncome" as const, id })));
 }
 
 /**
@@ -274,10 +279,13 @@ export async function assignBankTransaction(orgId: string, txId: string, raw: un
   const extraId = assignmentIdFor(orgId, input.idempotencyKey, input.assignments.length);
   const inputText = input.text !== undefined && input.text.length > 0 ? input.text : null;
 
-  return withChangeLogRetry(() =>
-    dbInternal.$transaction(async (tx) => {
+  // Zahlungen zu Einnahmen buchen ueber ihre Aufgabe; alles andere braucht die eingeschaltete Buchhaltung.
+  const incomeOnly = input.assignments.every((l) => l.target === "INCOME_PAYMENT");
+
+  const result = await withChangeLogRetry(() =>
+    dbInternal.$transaction(async (tx): Promise<BankAssignResult> => {
       await lockOrganization(tx, orgId);
-      await assertEnabledWithinTx(tx, orgId);
+      if (!incomeOnly) await assertEnabledWithinTx(tx, orgId);
       // Alle Zeilen vor dem ersten Lesen: Umsatz und Gegenumsätze nach Id aufsteigend, dann Belege und Kassen (D12).
       await lockTargets(tx, orgId, id, input.assignments.map((line) => handlerForLine(line).locks(line)));
       const row = await loadBankTx(tx, orgId, id);
@@ -305,11 +313,15 @@ export async function assignBankTransaction(orgId: string, txId: string, raw: un
       }
 
       if (options.prepareWithinTx) await options.prepareWithinTx(tx);
-      const moneyAccount = await resolveBankMoneyAccount(tx, orgId, bankTx.accountIban);
       const day = bankTx.bookingDate.toISOString().slice(0, 10);
-      const bookable = await assertBookableWithinTx(tx, orgId, planDay(day), "POST", { now });
-      const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year: bookable.fiscalYear } }, select: { taxation: true } });
-      const taxation: Taxation = fy?.taxation === "IST" ? "IST" : "SOLL";
+      let moneyAccount = 0; // bei reinen Zahlungen zu Einnahmen unbenutzt
+      let taxation: Taxation = "SOLL";
+      if (!incomeOnly) {
+        moneyAccount = await resolveBankMoneyAccount(tx, orgId, bankTx.accountIban);
+        const bookable = await assertBookableWithinTx(tx, orgId, planDay(day), "POST", { now });
+        const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year: bookable.fiscalYear } }, select: { taxation: true } });
+        taxation = fy?.taxation === "IST" ? "IST" : "SOLL";
+      }
       const ctx: AssignContext = {
         tx,
         orgId,
@@ -342,6 +354,8 @@ export async function assignBankTransaction(orgId: string, txId: string, raw: un
             taxCode: outcome.taxCode ?? null,
             incomingInvoiceId: outcome.incomingInvoiceId ?? null,
             incomingPaymentId: outcome.incomingPaymentId ?? null,
+            incomeId: outcome.incomeId ?? null,
+            incomePaymentId: outcome.incomePaymentId ?? null,
             journalEntryId: outcome.journalEntryId,
             counterpartTransactionId: outcome.counterpartTransactionId ?? null,
             ruleId: outcome.ruleId ?? null,
@@ -391,6 +405,9 @@ export async function assignBankTransaction(orgId: string, txId: string, raw: un
       return { transaction: await loadView(tx, orgId, id), assignments: await withAssetHintsWithinTx(tx, orgId, created), replayed: false };
     }, TX_OPTIONS),
   );
+  // Zahlungs-Id = Zuordnungs-Id; Fehler bleiben an der Aufgabe.
+  for (const a of result.assignments) if (a.target === "INCOME_PAYMENT") await runIncomePosting(orgId, "INCOME_PAYMENT", a.id, who, now);
+  return result;
 }
 
 async function replayUndo(tx: Tx, orgId: string, txId: string, undoId: string, assignmentId: string, reason: string): Promise<BankUndoResult | null> {
@@ -419,10 +436,12 @@ export async function undoBankAssignment(orgId: string, txId: string, raw: unkno
   const id = checkedTxId(txId);
   const undoId = assignmentIdFor(orgId, input.idempotencyKey, 0);
 
-  return withChangeLogRetry(() =>
-    dbInternal.$transaction(async (tx) => {
+  let incomePaymentId: string | null = null;
+  const result = await withChangeLogRetry(() =>
+    dbInternal.$transaction(async (tx): Promise<BankUndoResult> => {
       await lockOrganization(tx, orgId);
-      await assertEnabledWithinTx(tx, orgId);
+      const kindOf = await tx.bankAssignment.findFirst({ where: { id: input.assignmentId, orgId, transactionId: id }, select: { target: true } });
+      if (kindOf?.target !== "INCOME_PAYMENT") await assertEnabledWithinTx(tx, orgId);
       await lockRow(tx, "BankTransaction", id, orgId);
       const row = await loadBankTx(tx, orgId, id);
 
@@ -454,6 +473,8 @@ export async function undoBankAssignment(orgId: string, txId: string, raw: unkno
           taxCode: assignment.taxCode,
           incomingInvoiceId: assignment.incomingInvoiceId,
           incomingPaymentId: outcome.incomingPaymentId ?? null,
+          incomeId: assignment.incomeId,
+          incomePaymentId: outcome.incomePaymentId ?? null,
           journalEntryId: outcome.journalEntryId,
           refAssignmentId: assignment.id,
           reason: input.reason,
@@ -461,6 +482,7 @@ export async function undoBankAssignment(orgId: string, txId: string, raw: unkno
         },
         select: { id: true },
       });
+      incomePaymentId = outcome.incomePaymentId ?? null;
       if (handler.afterUndo) await handler.afterUndo(ctx, assignment, undoId, outcome);
 
       const allocated = row.allocatedCents - assignment.amountCents;
@@ -513,4 +535,6 @@ export async function undoBankAssignment(orgId: string, txId: string, raw: unkno
       };
     }, TX_OPTIONS),
   );
+  if (incomePaymentId !== null) await runIncomePosting(orgId, "INCOME_PAYMENT", incomePaymentId, who, now);
+  return result;
 }

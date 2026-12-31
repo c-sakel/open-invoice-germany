@@ -13,9 +13,9 @@ import { ALLOCATION_CHANGED_HINT, bookIncomingInvoice } from "@/domain/accountin
 import type { AllocationLineInput } from "@/schemas/accounting-incoming";
 
 const session = vi.hoisted(() => ({ userId: null as string | null, orgId: "", site: "same-origin" as string }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), notFound: () => { throw new Error("notFound"); } }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ refresh: () => {} }), notFound: () => { throw new Error("notFound"); } }));
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
-vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "localhost:3000", "sec-fetch-site": session.site }) }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers({ host: "localhost:3000", "sec-fetch-site": session.site }) }));
 vi.mock("@/lib/auth/server", () => ({ getCurrentUserId: async () => session.userId }));
 vi.mock("@/lib/org", () => ({ getActiveOrg: async () => ({ id: session.orgId }) }));
 

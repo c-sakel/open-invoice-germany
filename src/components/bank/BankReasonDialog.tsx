@@ -1,13 +1,16 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { AmountText } from "./AmountText";
 import { buttonClass } from "@/components/ui/Button";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 
 interface Props {
-  triggerLabel: string;
-  /** Zurueckhaltender Knopf fuer selten gebrauchte Aktionen. */
-  quiet?: boolean;
+  /** Beschriftung des Knopfs; `null` = ohne Knopf, geoeffnet ueber `dialogRef` (Menue der Zeile). */
+  triggerLabel: string | null;
+  dialogRef?: RefObject<ConfirmDialogHandle | null>;
+  /** Knopf statt Textlink. */
+  button?: boolean;
   title: string;
   message: ReactNode;
   fieldLabel: string;
@@ -25,8 +28,9 @@ interface Props {
 }
 
 /** Knopf mit Bestaetigungsdialog und Begruendungsfeld (Ignorieren, Erledigen, Zuruecknehmen, Gegenbuchen). */
-export function BankReasonDialog({ triggerLabel, quiet = false, title, message, fieldLabel, confirmLabel, minLength, maxLength = 300, tone = "default", extra, canSubmit = true, onSubmit }: Props) {
-  const ref = useRef<ConfirmDialogHandle>(null);
+export function BankReasonDialog({ triggerLabel, dialogRef, button = false, title, message, fieldLabel, confirmLabel, minLength, maxLength = 300, tone = "default", extra, canSubmit = true, onSubmit }: Props) {
+  const own = useRef<ConfirmDialogHandle>(null);
+  const ref = dialogRef ?? own;
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,9 +52,11 @@ export function BankReasonDialog({ triggerLabel, quiet = false, title, message, 
 
   return (
     <>
-      <button type="button" onClick={() => ref.current?.open()} className={quiet ? `${buttonClass("quiet", "sm")} px-1.5!` : "text-sm font-medium text-pen underline hover:text-pen-strong"}>
-        {triggerLabel}
-      </button>
+      {triggerLabel === null ? null : (
+        <button type="button" onClick={() => ref.current?.open()} className={button ? `${buttonClass("secondary", "sm")} max-lg:min-h-10` : "text-sm font-medium text-pen underline hover:text-pen-strong"}>
+          {triggerLabel}
+        </button>
+      )}
       <ConfirmDialog
         ref={ref}
         title={title}
@@ -62,7 +68,7 @@ export function BankReasonDialog({ triggerLabel, quiet = false, title, message, 
         onConfirm={() => void submit()}
         message={
           <div className="space-y-3">
-            <div>{message}</div>
+            <div>{typeof message === "string" ? <AmountText text={message} /> : message}</div>
             {extra}
             <label className="block text-sm">
               <span className="mb-1 block font-medium text-ink-soft">
