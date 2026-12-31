@@ -977,7 +977,7 @@ Was der Lauf nicht sicher buchen kann, steht hier mit festem Grund, Hinweis, Que
 - **Erneut versuchen** (einzeln, nach Grund oder „Alle erneut versuchen“).
 - **Konto nachtragen:** fehlende Kontonummer mit Name und Art; wartende Aufgaben werden freigegeben.
 - **Im nächsten offenen Monat buchen** (Grund „Monat geschlossen“): bucht mit dem ersten Tag des nächsten offenen Monats; das Belegdatum bleibt.
-- **Von Hand auflösen:** eigene Buchungszeilen mit Summenprüfung und Begründung (z. B. Rechnung vor dem Buchführungsbeginn, Differenzbesteuerung).
+- **Von Hand auflösen:** eigene Buchungszeilen mit Summenprüfung und Begründung (z. B. Rechnung vor dem Buchführungsbeginn, Vorkasse vor dem Beginn bei Ist-Versteuerung, Differenzbesteuerung).
 - **Gutschrift nach Steuerumbuchung** (Ist-Versteuerung): Vorschau mit Zeilen, dann Bestätigung; ändert sich die Vorschau, musst du neu bestätigen. Siehe LIMITATIONEN.
 - **Erledigen** mit Begründung, wenn der Vorgang von Hand gebucht wurde.
 Ein blockierter Vorgang hindert Festschreiben und Zahlungen nie; er wartet nur im Journal. Blockierte Aufgaben werden mit wachsender Wartezeit erneut versucht und haben ein eigenes Budget je Lauf.

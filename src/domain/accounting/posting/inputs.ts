@@ -30,7 +30,9 @@ import {
   berlinDay,
   blocked,
   isBlocked,
+  creditSigned,
   isSkipped,
+  notDueKey,
   skipped,
   type InvoiceLedger,
   type LedgerLine,
@@ -377,6 +379,33 @@ async function attachBankIbans(tx: Tx, orgId: string, inputs: PaymentInput[], en
   }
 }
 
+/**
+ * Zahlung vor dem Buchfuehrungsbeginn: das Geld lief ueber die bisherige Buchfuehrung, gebucht wird nichts. Liegt die
+ * Rechnung danach und steht ihre Umsatzsteuer auf „nicht faellig“ (Ist-Versteuerung oder Abschlag), wuerde sie ohne diese
+ * Zahlung nie faellig. Ob die Steuer schon gemeldet ist, weiss nur die bisherige Buchfuehrung: Klaerfall statt raten.
+ */
+async function planPaymentBeforeStart(tx: Tx, orgId: string, p: PaymentInput, invoice: { issueDate: Date; type: string }, env: PostingEnvironment): Promise<PostingBlocked | PostingSkipped> {
+  const none = skipped("BEFORE_START");
+  const day = berlinDay(invoice.issueDate);
+  if (beforeStart(day, env.bookkeepingStart) || p.kind === "REVERSAL") return none;
+  if (invoice.type !== "DOWNPAYMENT") {
+    const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year: berlinYear(day) } }, select: { taxation: true } });
+    if (fy?.taxation === "SOLL") return none;
+  }
+  // Vor dem Beginn ganz zurueckgebucht: nichts vereinnahmt.
+  const reversals = await tx.payment.findMany({ where: { reversesPaymentId: p.id, kind: "REVERSAL", invoice: { orgId } }, select: { amountCents: true, paidAt: true } });
+  const reversed = reversals.filter((r) => beforeStart(berlinDay(r.paidAt), env.bookkeepingStart)).reduce((s, r) => s + Math.abs(r.amountCents), 0);
+  if (reversed >= Math.abs(p.amountCents)) return none;
+  const ledger = await loadInvoiceLedger(tx, orgId, p.invoiceId);
+  if (ledger === null) return blocked("DEPENDENCY", "Die Rechnung ist noch nicht gebucht");
+  const notDue = new Set([1900, 700].map((rate) => env.accounts[notDueKey(rate)!]));
+  const open = [...ledger.lines, ...ledger.settling].filter((l) => notDue.has(l.accountNumber)).reduce((s, l) => s + creditSigned(l), 0);
+  return open <= 0 ? none : blocked("MANUAL_REQUIRED", PREPAID_TEXT);
+}
+
+const PREPAID_TEXT =
+  "Zahlung vor, Rechnung nach dem Buchführungsbeginn: Umsatzsteuer steht auf „nicht fällig“. Von Hand umbuchen (Datum ab Beginn) oder, falls schon gemeldet, ohne Buchung erledigen";
+
 /** Buchung einer Zahlungszeile (Zahlung, Gegenbuchung, Skonto gefaltet) samt Umbuchung bei Ist. */
 export async function planPaymentTask(tx: Tx, orgId: string, paymentId: string, env: PostingEnvironment): Promise<PostingPlan> {
   const [p] = await loadPaymentInputs(tx, orgId, [paymentId]);
@@ -386,10 +415,9 @@ export async function planPaymentTask(tx: Tx, orgId: string, paymentId: string, 
   await attachBankIbans(tx, orgId, [p, ...partnerInputs], env);
   const [plan] = planOutgoingPayments([p, ...partnerInputs], env.context);
   if (plan.kind === "SKIP") return skipped(plan.reason);
-  if (beforeStart(berlinDay(p.paidAt), env.bookkeepingStart)) return skipped("BEFORE_START");
-
   const invoice = await tx.invoice.findFirst({ where: { id: p.invoiceId, orgId }, select: { issueDate: true, type: true } });
   if (!invoice) return blocked("INTERNAL", "Rechnung zur Zahlung nicht gefunden");
+  if (beforeStart(berlinDay(p.paidAt), env.bookkeepingStart)) return planPaymentBeforeStart(tx, orgId, p, invoice, env);
   if (invoice.type === "DOWNPAYMENT" && plan.kind === "BOOK" && (plan.reversal || (plan.skonto?.cents ?? 0) > 0)) {
     if (await settledInSollFinal(tx, orgId, p.invoiceId, berlinDay(p.paidAt))) {
       return blocked("MANUAL_REQUIRED", "Rückbelastung oder Skonto auf einen Abschlag, der in einer Schlussrechnung (Soll) abgerechnet ist, von Hand buchen");

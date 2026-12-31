@@ -7,8 +7,8 @@
  * - Vorbedingung: Einrichtung abgeschlossen, Buchhaltung eingeschaltet, Kontenzuordnung bestaetigt, Geschaeftsjahr (mit
  *   Versteuerungsart) fuer jedes Jahr vom Beginn bis heute; sonst `BACKFILL_PRECONDITION` mit der Liste der fehlenden Punkte.
  * - Schritt 1: fehlende Aufgaben anlegen (je Block von 200 eine eigene Transaktion unter Org-Sperre). Belege mit
- *   Belegdatum ab Beginn (Berliner Tag) nach Belegdatum und Nummer, danach alle Zahlungszeilen ab Beginn auf
- *   festgeschriebenen Belegen nach Zahlungsdatum. Die Anlagezeit steigt in dieser Reihenfolge streng an (je Aufgabe
+ *   Belegdatum ab Beginn (Berliner Tag) nach Belegdatum und Nummer, danach alle Zahlungszeilen auf festgeschriebenen
+ *   Belegen, bei denen Zahlung oder Beleg ab Beginn liegt (Vorkasse: der Lauf klaert die Umsatzsteuer), nach Zahlungsdatum. Die Anlagezeit steigt in dieser Reihenfolge streng an (je Aufgabe
  *   1 ms ab der echten Systemzeit), damit der Lauf deterministisch in derselben Folge bucht. Bei grossem Bestand liegt sie
  *   dadurch einige Sekunden in der Zukunft; im selben Zeitraum angelegte Live-Aufgaben sortieren dann vor den letzten
  *   Bestandsaufgaben. Fachlich harmlos: Abhaengigkeiten loesen DEPENDENCY und die Freigabe (`posting/release.ts`).
@@ -127,7 +127,7 @@ export async function runAccountingBackfill(orgId: string, rawOpts: AccountingBa
     orderBy: [{ issueDate: "asc" }, { number: "asc" }, { id: "asc" }],
   });
   const payments = await dbInternal.payment.findMany({
-    where: { paidAt: { gte: start }, invoice: finalized },
+    where: { invoice: finalized, OR: [{ paidAt: { gte: start } }, { invoice: { issueDate: { gte: start } } }] },
     select: { id: true },
     orderBy: [{ paidAt: "asc" }, { createdAt: "asc" }, { id: "asc" }],
   });
