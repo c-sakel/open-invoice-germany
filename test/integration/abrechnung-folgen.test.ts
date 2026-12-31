@@ -1,7 +1,9 @@
 /**
  * Zufaellige Folgen aus Angebot, AB, Teil-, Abschlags- und Schlussrechnung, Lieferschein, Gutschrift und Storno (fester
  * Seed): je Steuersatz ist nie mehr berechnet als die Leistung und nie mehr erstattet als berechnet, und am Ende laesst
- * sich jeder Beleg ganz zuruecknehmen. Abgelehnte Schritte sind erlaubt, solange die Ablehnung eine fachliche ist.
+ * sich jeder Beleg ganz zuruecknehmen; danach ist die Leistung wieder voll berechenbar. Abgelehnte Schritte sind erlaubt,
+ * solange die Ablehnung eine fachliche ist. Lieferscheine stammen auch aus Rechnungen (spaeter storniert), und
+ * widerspruechliche Entwuerfe liegen nebeneinander und werden in beliebiger Reihenfolge festgeschrieben.
  *
  * Mehr Laeufe: ABRECHNUNG_FOLGEN=500 ABRECHNUNG_SEED=1 npx vitest run test/integration/abrechnung-folgen.test.ts
  * Eigenes Jahr 2287 (Invoice.number global eindeutig).
@@ -83,15 +85,12 @@ async function run(seed: number): Promise<string[]> {
   });
   const lines = NAMES.slice(0, rnd.int(1, 4)).map((description) => ({
     lineType: "ITEM" as const, description, quantityMilli: rnd.pick([1000, 3000, 7500, 10_000]), unit: rnd.pick(["HUR", "C62"]),
-    unitNetPriceCents: rnd.pick([799, 1001, 3333, 10_000]), taxRate: rnd.pick([19, 19, 7]), taxCategory: "S" as const, discountPermille: rnd.pick([0, 0, 100]), discountCents: 0,
+    unitNetPriceCents: rnd.pick([799, 1001, 3333, 10_000]), taxRate: rnd.pick([19, 7]), taxCategory: "S" as const, discountPermille: rnd.pick([0, 0, 100]), discountCents: 0,
   }));
-  const quote = await createBusinessDocument(orgId, { kind: "ANGEBOT", customerId, taxScheme: "REGULAR", lines, documentDiscountPermille: rnd.pick([0, 0, 100, 33]) }, opts);
+  const quote = await createBusinessDocument(orgId, { kind: "ANGEBOT", customerId, taxScheme: "REGULAR", lines, documentDiscountPermille: rnd.pick([0, 0, 100, 33]), documentDiscountCents: rnd.pick([0, 0, 0, 77]) }, opts);
   const totals = quoteTotals(quote);
   const service = new Map(totals.breakdown.map((b) => [b.taxRate, b.netCents]));
-  // Der Lieferschein kennt keinen Belegrabatt (LIMITATIONEN.md): mit einer Teilrechnung daraus gilt der Wert davor.
-  const undiscounted = new Map(totals.breakdown.map((b) => [b.taxRate, b.baseNetCents]));
-  let viaNote = false;
-  log.push(`Angebot ${JSON.stringify(lines.map((l) => [l.quantityMilli, l.unitNetPriceCents, l.taxRate, l.discountPermille]))} Rabatt ${quote.documentDiscountPermille}`);
+  log.push(`Angebot ${JSON.stringify(lines.map((l) => [l.quantityMilli, l.unitNetPriceCents, l.taxRate, l.discountPermille]))} Rabatt ${quote.documentDiscountPermille} + ${quote.documentDiscountCents}`);
   const docs = [quote.id];
   const notes: string[] = [];
   const drafts: string[] = [];
@@ -104,6 +103,7 @@ async function run(seed: number): Promise<string[]> {
     drafts.push((await createPartialInvoice(orgId, rnd.pick([
       { sourceType, sourceId, mode: "PERCENT", permille: rnd.pick([100, 333, 500, 1000]) },
       { sourceType, sourceId, mode: "NET_AMOUNT", amountCents: rnd.int(1, 20_000) },
+      { sourceType, sourceId, mode: "GROSS_AMOUNT", amountCents: rnd.int(1, 20_000) },
       { sourceType, sourceId, mode: "POSITIONS", lineIds: [rnd.pick(ls).id] },
       { sourceType, sourceId, mode: "QUANTITIES", quantities: quantities(ls) },
     ]), opts)).id);
@@ -115,8 +115,11 @@ async function run(seed: number): Promise<string[]> {
     abschlag: async () => drafts.push((await createDownpaymentInvoice(orgId, { sourceType: "QUOTE", sourceId: rnd.pick(docs), ...rnd.pick([{ mode: "PERCENT", permille: rnd.pick([300, 333, 900, 1000]) }, { mode: "AMOUNT", amountCents: rnd.int(1, 20_000), amountIsGross: rnd.int(0, 1) === 1 }]) }, opts)).id),
     schluss: async () => drafts.push((await createFinalInvoice(orgId, { sourceType: "QUOTE", sourceId: rnd.pick(docs) }, opts)).id),
     liefern: async () => {
-      const open = await dbInternal.invoice.findMany({ where: { id: { in: drafts }, status: "DRAFT", type: "INVOICE" }, include: { lines: true } });
-      if (open.length > 0) return notes.push((await convert({ fromType: "INVOICE", fromId: open[0].id, toKind: "DELIVERY_NOTE", quantities: quantities(open[0].lines) })).id);
+      const invoiceIds = [...drafts, ...issued];
+      const inv = invoiceIds.length > 0 && rnd.int(0, 1) === 1
+        ? await dbInternal.invoice.findUniqueOrThrow({ where: { id: rnd.pick(invoiceIds) }, include: { lines: { orderBy: { position: "asc" } } } })
+        : null;
+      if (inv) return notes.push((await convert({ fromType: "INVOICE", fromId: inv.id, toKind: "DELIVERY_NOTE", quantities: quantities(inv.lines) })).id);
       const id = rnd.pick(docs);
       return notes.push((await convert({ fromType: "QUOTE", fromId: id, toKind: "DELIVERY_NOTE", quantities: quantities(await quoteLines(id)) })).id);
     },
@@ -124,7 +127,16 @@ async function run(seed: number): Promise<string[]> {
       if (notes.length === 0) return;
       const id = rnd.pick(notes);
       await partialOf("DELIVERY_NOTE", id, await dbInternal.deliveryNoteLine.findMany({ where: { deliveryNoteId: id } }));
-      viaNote = true;
+    },
+    // Entwuerfe aus der Zeit vor den Sperren: der neue entsteht, als gaebe es die uebrigen nicht.
+    nebeneinander: async () => {
+      const where = { id: { in: [...drafts] } };
+      await dbInternal.invoice.updateMany({ where, data: { status: "CANCELLED" } });
+      try {
+        await steps[rnd.pick(["umwandeln", "teil", "abschlag", "schluss", "teilLieferung", "teilLieferung"])]();
+      } finally {
+        await dbInternal.invoice.updateMany({ where, data: { status: "DRAFT" } });
+      }
     },
     bearbeiten: async () => {
       if (drafts.length === 0) return;
@@ -156,12 +168,20 @@ async function run(seed: number): Promise<string[]> {
       const l = rnd.pick(inv.lines);
       await createPartialCreditNote(inv.id, { lines: [{ description: l.description, quantityMilli: Math.max(1, Math.round((l.quantityMilli * rnd.pick([250, 333, 500, 1000])) / 1000)), unitNetPriceCents: l.unitNetPriceCents, taxRate: l.taxRate, discountPermille: l.discountPermille }] }, { orgId, now: FIX });
     },
+    // Ein Steuersatz ganz oder zur Haelfte.
+    gutschriftSatz: async () => {
+      if (issued.length === 0) return;
+      const inv = await dbInternal.invoice.findUniqueOrThrow({ where: { id: rnd.pick(issued) } });
+      const e = rnd.pick(JSON.parse(inv.taxBreakdownJson) as TaxBreakdownEntry[]);
+      await createPartialCreditNote(inv.id, { lines: [{ description: "Nachlass", quantityMilli: rnd.pick([500, 1000]), unitNetPriceCents: e.netCents, taxRate: e.taxRate }] }, { orgId, now: FIX });
+    },
     storno: async () => issued.length > 0 && cancelInvoice(rnd.pick(issued), { orgId, now: FIX }),
   };
-  const names = [...Object.keys(steps), "festschreiben", "festschreiben", "festschreiben", "teil", "abschlag", "schluss", "gutschrift", "teilLieferung"];
+  const names = [...Object.keys(steps), "festschreiben", "festschreiben", "festschreiben", "teil", "abschlag", "schluss", "gutschrift", "teilLieferung", "nebeneinander", "nebeneinander", "storno"];
 
-  for (let i = 0; i < 14; i++) {
-    const name = rnd.pick(names);
+  // Zuletzt alle offenen Entwuerfe in beliebiger Reihenfolge festschreiben.
+  for (let i = 0; i < 16 || (i < 40 && drafts.length > 0); i++) {
+    const name = i < 16 ? rnd.pick(names) : "festschreiben";
     try {
       await steps[name]();
       log.push(name);
@@ -172,7 +192,7 @@ async function run(seed: number): Promise<string[]> {
     }
     const b = await balance(customerId);
     for (const [rate, cents] of b.nets) {
-      const limit = (viaNote ? undiscounted : service).get(rate) ?? 0;
+      const limit = service.get(rate) ?? 0;
       if (cents > limit + b.count) throw new Error(`Lauf ${seed}: ${rate} % ${cents} statt hoechstens ${limit} Cent\n${log.join("\n")}`);
       if (cents < -b.count) throw new Error(`Lauf ${seed}: ${rate} % ${cents} Cent erstattet, aber nicht berechnet\n${log.join("\n")}`);
     }
@@ -184,28 +204,42 @@ async function run(seed: number): Promise<string[]> {
   const byCredit: string[] = [];
   const rest = await dbInternal.invoice.findMany({ where: { id: { in: issued }, status: { not: "CANCELLED" } }, orderBy: { createdAt: "asc" } });
   for (const inv of [...rest.filter((i) => i.type === "FINAL"), ...rest.filter((i) => i.type !== "FINAL")]) {
-    const preview = await getCancelPreview(orgId, inv.id).catch(() => null);
+    const preview = await getCancelPreview(inv.id, orgId);
     try {
       const { creditNote } = await cancelInvoice(inv.id, { orgId, now: FIX });
-      log.push(`Ruecknahme ${inv.type}: ${creditAmountCents(creditNote)} (Vorschau ${JSON.stringify(preview)})`);
+      log.push(`Ruecknahme ${inv.type}: ${creditAmountCents(creditNote)} (Vorschau ${preview.stornoCents})`);
+      if (preview.stornoCents !== creditAmountCents(creditNote)) throw new Error(`Lauf ${seed}: Vorschau weicht vom Storno ab\n${log.join("\n")}`);
     } catch (e) {
       log.push(`Ruecknahme ${inv.type}: ${(e as Error).message}`);
-      if (/Den Rest von \d+ Cent bitte als Teilgutschrift/.test((e as Error).message)) byCredit.push(inv.id);
+      if (/Den Rest von \d+ Cent bitte als Teilgutschrift|als Gutschrift zur Schlussrechnung/.test((e as Error).message)) byCredit.push(inv.id);
       else if (!/vollst.*ndig gutgeschrieben/.test((e as Error).message)) throw new Error(`Lauf ${seed}: ${(e as Error).message}\n${log.join("\n")}`);
     }
   }
   for (const id of byCredit) {
     const inv = await dbInternal.invoice.findUniqueOrThrow({ where: { id } });
-    const credited = await loadCreditedService(dbInternal, inv);
-    const open = (JSON.parse(inv.taxBreakdownJson) as TaxBreakdownEntry[]).map((e) => ({ taxRate: e.taxRate, cents: e.netCents - (credited.netByKey[rateKey(e)] ?? 0) })).filter((o) => o.cents > 0);
-    if (open.length === 0) continue;
-    await createPartialCreditNote(id, { lines: open.map((o) => ({ description: "Rest", quantityMilli: 1000, unitNetPriceCents: o.cents, taxRate: o.taxRate })) }, { orgId, now: FIX })
-      .catch((e: Error) => { throw new Error(`Lauf ${seed}, Rest als Gutschrift: ${e.message}\n${log.join("\n")}`); });
-    log.push("Rest als Gutschrift");
+    // Der Belegrabatt der Rechnung mindert auch die Gutschrift: es bleibt ein immer kleinerer Rest.
+    for (let round = 0; round < 8; round++) {
+      const credited = await loadCreditedService(dbInternal, inv);
+      if (credited.amountCents >= inv.grossTotalCents) break;
+      const open = (JSON.parse(inv.taxBreakdownJson) as TaxBreakdownEntry[]).map((e) => ({ taxRate: e.taxRate, cents: e.netCents - (credited.netByKey[rateKey(e)] ?? 0) })).filter((o) => o.cents > 0);
+      if (open.length === 0) break;
+      await createPartialCreditNote(id, { lines: open.map((o) => ({ description: "Rest", quantityMilli: 1000, unitNetPriceCents: o.cents, taxRate: o.taxRate })) }, { orgId, now: FIX })
+        .catch((e: Error) => { throw new Error(`Lauf ${seed}, Rest als Gutschrift: ${e.message}\n${log.join("\n")}`); });
+      log.push("Rest als Gutschrift");
+    }
   }
   const end = await balance(customerId);
   if (end.payable !== 0 || [...end.nets.values()].some((c) => Math.abs(c) > end.count)) {
     throw new Error(`Lauf ${seed}: nach der Ruecknahme bleiben ${end.payable} Cent, netto ${JSON.stringify([...end.nets])}\n${log.join("\n")}`);
+  }
+
+  // Ist alles storniert, laesst sich die ganze Leistung wieder berechnen.
+  await dbInternal.invoice.updateMany({ where: { id: { in: drafts } }, data: { status: "CANCELLED" } });
+  if (issued.length > 0 && (await dbInternal.invoice.count({ where: { id: { in: issued }, status: { not: "CANCELLED" } } })) === 0) {
+    const again = await convert({ fromType: "QUOTE", fromId: quote.id, toKind: "INVOICE" }).then((r) => finalizeInvoice(r.id, opts))
+      .catch((e: Error) => { throw new Error(`Lauf ${seed}, erneute Berechnung: ${e.message}\n${log.join("\n")}`); });
+    expect(again.netTotalCents).toBe(totals.netTotalCents);
+    log.push("wieder berechnet");
   }
   return log;
 }
@@ -217,7 +251,7 @@ describe("Abrechnungsfolgen", () => {
     for (let i = 0; i < RUNS; i++) await run(START + i).then((l) => logs.push(...l), (e: Error) => failures.push(e.message));
     expect(failures.length, failures.slice(0, 6).join("\n\n")).toBe(0);
     // Die Folgen muessen wirklich etwas tun: jeder Schritt gelingt mehrfach.
-    for (const step of ["ab", "umwandeln", "teil", "abschlag", "schluss", "liefern", "teilLieferung", "festschreiben", "gutschrift", "storno"]) {
+    for (const step of ["ab", "umwandeln", "teil", "abschlag", "schluss", "liefern", "teilLieferung", "nebeneinander", "festschreiben", "gutschrift", "gutschriftSatz", "storno", "wieder berechnet"]) {
       expect(logs.filter((l) => l === step).length, step).toBeGreaterThan(1);
     }
   }, 60_000 + RUNS * 3000);
