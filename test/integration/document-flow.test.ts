@@ -15,6 +15,10 @@ import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
 import { createBusinessDocument } from "@/domain/document/create";
 import { createDraftInvoice } from "@/domain/invoice/create";
 import { convertDocument, ConvertError } from "@/domain/document/convert";
+import { createPartialInvoice } from "@/domain/invoice/partial";
+import { createDownpaymentInvoice } from "@/domain/invoice/downpayment";
+import { createFinalInvoice } from "@/domain/invoice/final";
+import { finalizeInvoice } from "@/domain/invoice/finalize";
 import { duplicateDocument } from "@/domain/document/duplicate";
 import { updateDraftDocument } from "@/domain/document/update";
 import { remainingQuantities, OverDeliveryError } from "@/domain/delivery-note/quantities";
@@ -67,6 +71,50 @@ describe("Textvorlagen bei Anlage", () => {
 
     const updated = await updateDraftDocument(orgId, q.id, { headerText: "Geaenderter Kopftext" }, "tester");
     expect(updated.headerText).toBe("Geaenderter Kopftext");
+  });
+});
+
+describe("Rechnung aus Angebot/AB/Lieferschein: Rechnungsvorlage statt Text der Quelle", () => {
+  const invoiceText = (position: "HEAD" | "FOOT") => DEFAULT_TEXT_TEMPLATES.find((t) => t.docType === "INVOICE" && t.position === position)!.body;
+  const own = { headerText: "Hiermit bieten wir an", footerText: "Angebot freibleibend", paymentTerms: "30 Tage netto" };
+  const quoteOf = (org: string, customer: string, kind: "ANGEBOT" | "AUFTRAGSBESTAETIGUNG") =>
+    createBusinessDocument(org, { kind, customerId: customer, taxScheme: "REGULAR", currency: "EUR", ...own, lines: [lineA] }, { now: FIX_DATE });
+  const textsOf = (id: string) => dbInternal.invoice.findUniqueOrThrow({ where: { id }, select: { headerText: true, footerText: true, paymentTerms: true } });
+
+  it.each(["ANGEBOT", "AUFTRAGSBESTAETIGUNG"] as const)("%s -> Rechnung und Teilrechnung", async (kind) => {
+    const expected = { headerText: invoiceText("HEAD"), footerText: invoiceText("FOOT"), paymentTerms: own.paymentTerms };
+    const full = await convertDocument(orgId, { fromType: "QUOTE", fromId: (await quoteOf(orgId, customerId, kind)).id, toKind: "INVOICE" }, { now: FIX_DATE });
+    expect(await textsOf(full.id)).toEqual(expected);
+    const partial = await createPartialInvoice(orgId, { sourceType: "QUOTE", sourceId: (await quoteOf(orgId, customerId, kind)).id, mode: "PERCENT", permille: 500 }, { now: FIX_DATE });
+    expect(await textsOf(partial.id)).toEqual(expected);
+  });
+
+  it("Angebot -> Abschlags- und Schlussrechnung", async () => {
+    const expected = { headerText: invoiceText("HEAD"), footerText: invoiceText("FOOT"), paymentTerms: own.paymentTerms };
+    const quote = await quoteOf(orgId, customerId, "ANGEBOT");
+    // Jahr 2397: Rechnungsnummern sind ueber alle Testdateien hinweg eindeutig.
+    const late = new Date("2397-05-01T10:00:00.000Z");
+    const down = await createDownpaymentInvoice(orgId, { sourceType: "QUOTE", sourceId: quote.id, mode: "PERCENT", permille: 300 }, { now: late });
+    expect(await textsOf(down.id)).toEqual(expected);
+    await finalizeInvoice(down.id, { now: late });
+    const final = await createFinalInvoice(orgId, { sourceType: "QUOTE", sourceId: quote.id }, { now: late });
+    expect(await textsOf(final.id)).toEqual(expected);
+  });
+
+  it("Lieferschein -> Teilrechnung", async () => {
+    const quote = await quoteOf(orgId, customerId, "ANGEBOT");
+    const note = await convertDocument(orgId, { fromType: "QUOTE", fromId: quote.id, toKind: "DELIVERY_NOTE" }, { now: FIX_DATE });
+    const partial = await createPartialInvoice(orgId, { sourceType: "DELIVERY_NOTE", sourceId: note.id, mode: "POSITIONS", lineIds: (await dbInternal.deliveryNoteLine.findMany({ where: { deliveryNoteId: note.id }, select: { id: true } })).map((l) => l.id) }, { now: FIX_DATE });
+    expect(await textsOf(partial.id)).toEqual({ headerText: invoiceText("HEAD"), footerText: invoiceText("FOOT"), paymentTerms: own.paymentTerms });
+  });
+
+  it("ohne Rechnungsvorlage bleibt der Text leer statt den Angebotstext zu zeigen", async () => {
+    const bare = await dbInternal.organization.create({ data: { legalName: "Ohne Vorlagen GmbH", addressLine1: "Weg 1", postalCode: "10115", city: "Berlin" } });
+    const c = await dbInternal.customer.create({ data: { orgId: bare.id, name: "Muster GmbH", addressLine1: "Weg 2", postalCode: "10115", city: "Berlin", type: "BUSINESS" } });
+    const quote = await quoteOf(bare.id, c.id, "ANGEBOT");
+    await dbInternal.textTemplate.deleteMany({ where: { orgId: bare.id, docType: "INVOICE" } });
+    const full = await convertDocument(bare.id, { fromType: "QUOTE", fromId: quote.id, toKind: "INVOICE" }, { now: FIX_DATE });
+    expect(await textsOf(full.id)).toEqual({ headerText: null, footerText: null, paymentTerms: own.paymentTerms });
   });
 });
 

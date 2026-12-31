@@ -76,8 +76,8 @@ describe("Belegsprache aus dem Kunden", () => {
   it("Angebot en -> umgewandelte Rechnung en", async () => {
     const quote = await createBusinessDocument(orgId, { kind: "ANGEBOT", customerId: enCustomerId, lines: [line] }, { now: NOW });
     const res = await convertDocument(orgId, { fromType: "QUOTE", fromId: quote.id, toKind: "INVOICE" }, { now: NOW });
-    const inv = await dbInternal.invoice.findUniqueOrThrow({ where: { id: res.id }, select: { language: true } });
-    expect(inv.language).toBe("en");
+    const inv = await dbInternal.invoice.findUniqueOrThrow({ where: { id: res.id }, select: { language: true, headerText: true, footerText: true } });
+    expect(inv).toEqual({ language: "en", headerText: "We would like to invoice you for the following services:", footerText: "Thank you for your order." });
   });
 
   it("Abo eines en-Kunden -> erzeugte Rechnung en", async () => {

@@ -75,8 +75,7 @@ export async function createFinalInvoice(orgId: string, rawInput: unknown, opts:
       // Leistungszeitpunkt (§14 Abs.4 Nr.6): Quote fuehrt kein eigenes Lieferdatum —
       // Ersatzweise das Anlagedatum (analog createPartialInvoice/createDownpaymentInvoice).
       deliveryDate: now,
-      headerText: quote.headerText ?? undefined,
-      footerText: quote.footerText ?? undefined,
+      // headerText/footerText bewusst nicht uebernommen -> Rechnungs-Textvorlage greift.
       paymentTerms: quote.paymentTerms ?? undefined,
       // Fix-Runde 1 (Koordinator): Ansprechpartner/Rechnungsadresse der Quelle
       // uebernehmen statt der Kunden-Defaults — Snapshot-Konsistenz Angebot -> Schluss.
