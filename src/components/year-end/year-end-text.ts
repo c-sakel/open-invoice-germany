@@ -3,7 +3,7 @@ import type { YearEndItem, YearEndKey } from "@/domain/year-end/checklist";
 import { formatIsoDayDe } from "@/lib/iso-day";
 
 export const YEAR_END_SECTIONS: readonly { title: string; keys: readonly YearEndKey[] }[] = [
-  { title: "Rechnungen", keys: ["DRAFTS", "OVERDUE", "PRICES"] },
+  { title: "Rechnungen", keys: ["DRAFTS", "INCOME_DRAFTS", "OVERDUE", "PRICES"] },
   { title: "Belege und Zahlungen", keys: ["RECEIPTS", "SUPPLIERS_UNPAID", "PAYMENTS", "MISSING_RECEIPTS", "CASH", "TRAVEL", "STOCK"] },
   { title: "Steuern", keys: ["WITHDRAWAL", "DEPRECIATION", "VAT_RETURNS", "EXTENSION", "TAX_RETURNS"] },
   { title: "Neues Jahr und Archiv", keys: ["NEW_YEAR", "BACKUP", "ARCHIVE_EXPORT"] },
@@ -30,6 +30,13 @@ export function yearEndText(item: YearEndItem, year: number, accounting: boolean
         text: clear ? "Keine alten Entwürfe mehr da." : `${n(count, "Rechnung ist", "Rechnungen sind")} noch ein Entwurf. Stell sie fertig oder lösche sie.`,
         href: `/rechnungen?status=draft&to=${end}`,
         button: "Entwürfe ansehen",
+      };
+    case "INCOME_DRAFTS":
+      return {
+        title: "Hochgeladene Einnahmen prüfen",
+        text: clear ? "Alle Einnahmen sind geprüft." : `${n(count, "Einnahme ist", "Einnahmen sind")} noch ein Entwurf und ${count === 1 ? "zählt" : "zählen"} nicht mit. Sieh die Angaben an und ${accounting ? "buch sie" : "übernimm sie"}.`,
+        href: "/einnahmen?status=draft",
+        button: "Einnahmen ansehen",
       };
     case "OVERDUE":
       return {

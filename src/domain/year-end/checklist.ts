@@ -25,6 +25,7 @@ import { openSupplierInvoices } from "@/domain/transfer/payables";
 /** Reihenfolge = Reihenfolge der Liste. */
 export const YEAR_END_KEYS = [
   "DRAFTS",
+  "INCOME_DRAFTS",
   "OVERDUE",
   "PRICES",
   "RECEIPTS",
@@ -96,6 +97,12 @@ async function openReceipts(where: ReturnType<typeof receiptsToBookWhere>, end: 
     dbInternal.incomingInvoice.findMany({ where: { AND: [where, { issueDate: null, receivedAt: { gte: end }, manualJson: { not: null } }] }, select: INCOMING_DOC_SELECT }),
   ]);
   return dated + late.filter((r) => (effectiveHeader(r).issueDate ?? end) < end).length;
+}
+
+/** Einnahmen, die noch Entwurf sind (hochgeladen oder angefangen); ohne Rechnungsdatum zaehlt der Tag, an dem sie dazukamen. Null = die Firma nutzt das nicht. */
+async function incomeDrafts(orgId: string, end: Date): Promise<number | null> {
+  const drafts = await dbInternal.externalIncome.count({ where: { orgId, status: "DRAFT", OR: [{ issueDate: { lt: end } }, { issueDate: null, createdAt: { lt: end } }] } });
+  return drafts > 0 || (await dbInternal.externalIncome.findFirst({ where: { orgId }, select: { id: true } })) ? drafts : null;
 }
 
 /** Benutzte Kassen, die nach ihrer letzten Bewegung des Jahres (und vor der ersten im neuen) nicht gezaehlt wurden. */
@@ -175,14 +182,16 @@ export async function yearEndChecklist(orgId: string, year: number, now: Date = 
   const manual = (key: YearEndKey): Auto & { manual: true } => ({ key, count: 0, state: "OPEN", manual: true });
   const found: (Auto & { manual?: boolean })[] = [];
 
-  const [drafts, overdue, stock, unpaid] = await Promise.all([
+  const [drafts, overdue, stock, unpaid, incomes] = await Promise.all([
     dbInternal.invoice.count({ where: { orgId, status: "DRAFT", issueDate: { lt: end } } }),
     dbInternal.invoice.count({ where: { AND: [{ orgId, issueDate: { lt: end } }, invoiceStatusWhere("overdue", now) ?? {}] } }),
     stockInUse(orgId),
     openSupplierInvoices(orgId),
+    incomeDrafts(orgId, end),
   ]);
   found.push(open("DRAFTS", drafts), open("OVERDUE", overdue), manual("PRICES"), manual("TAX_RETURNS"), manual("ARCHIVE_EXPORT"), await backup(now));
   if (stock) found.push(manual("STOCK"));
+  if (incomes !== null) found.push(open("INCOME_DRAFTS", incomes));
 
   if (!beforeStart) {
     const [receipts, payments] = await Promise.all([

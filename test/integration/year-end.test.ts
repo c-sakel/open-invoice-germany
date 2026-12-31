@@ -97,6 +97,25 @@ describe("Punkte aus den Daten", () => {
     expect((await byKey(o.orgId)).of("DRAFTS")).toMatchObject({ state: "OPEN", count: 1 });
   });
 
+  it("offene Entwürfe von Einnahmen: bis Jahresende, ohne Datum zählt der Eingang, sonst kein Punkt", async () => {
+    const o = await mkReportOrg({ year: Y, now: NOW, name: "Jahreswechsel Einnahmen" });
+    const income = (status: string, issueDate: string | null, createdAt: string, orgId = o.orgId) =>
+      dbInternal.externalIncome.create({ data: { orgId, kind: "INVOICE", status, channel: "UPLOAD", createdBy: "tester", issueDate: issueDate ? dayOf(issueDate) : null, createdAt: dayOf(createdAt) }, select: { id: true } });
+    await income("DRAFT", `${Y}-12-31`, `${Y}-12-31`, off.orgId);
+    expect((await byKey(o.orgId)).of("INCOME_DRAFTS")).toBeUndefined();
+    await income("CONFIRMED", `${Y}-05-01`, `${Y}-05-01`);
+    expect((await byKey(o.orgId)).of("INCOME_DRAFTS")).toMatchObject({ state: "DONE", count: 0 });
+    await income("DRAFT", `${Y}-12-31`, `${Y + 1}-01-05`); // Rechnung aus dem alten Jahr, erst im Januar hochgeladen
+    await income("DRAFT", null, `${Y}-12-20`);
+    await income("DRAFT", `${Y + 1}-01-02`, `${Y}-12-30`);
+    await income("DRAFT", null, `${Y + 1}-01-02`);
+    await income("DISCARDED", `${Y}-06-01`, `${Y}-06-01`);
+    const { of } = await byKey(o.orgId);
+    expect(of("INCOME_DRAFTS")).toMatchObject({ state: "OPEN", count: 2 });
+    expect(yearEndText(of("INCOME_DRAFTS")!, Y, true)).toMatchObject({ href: "/einnahmen?status=draft", text: "2 Einnahmen sind noch ein Entwurf und zählen nicht mit. Sieh die Angaben an und buch sie." });
+    expect(yearEndText({ ...of("INCOME_DRAFTS")!, count: 1 }, Y, false).text).toBe("1 Einnahme ist noch ein Entwurf und zählt nicht mit. Sieh die Angaben an und übernimm sie.");
+  });
+
   it("von Hand erfasster Beleg aus dem Dezember, der im Januar kam, zählt noch zum alten Jahr", async () => {
     const o = await mkReportOrg({ year: Y, now: NOW, name: "Jahreswechsel Spät" });
     const late = async (issueDate: string) => {

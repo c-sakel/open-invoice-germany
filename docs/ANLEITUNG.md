@@ -1282,6 +1282,7 @@ Oben schreibst du, was zu tun ist, auf Wunsch mit Datum, und tippst auf **Anlege
 Eine Liste, die dich durch das Jahresende führt. Ein grüner Haken heißt: Die Software hat nachgesehen, der Punkt ist erledigt. Bei offenen Punkten steht, was fehlt, und ein Knopf führt zur richtigen Seite. „…“ heißt: Das geht erst später, zum Beispiel die Kasse am 31.12. zählen.
 - Was die Software nicht sehen kann, hakst du mit **„Abhaken“** selbst ab. Passt ein offener Punkt nicht zu dir, geht **„Trotzdem abhaken“**. Beides lässt sich zurücknehmen und gilt nur für das gewählte Jahr.
 - Oben wechselst du das Jahr. Ohne Buchhaltung ist die Liste kürzer.
+- **Hochgeladene Einnahmen**, die noch Entwurf sind, stehen auch in der Liste. Fehlt das Rechnungsdatum, zählt der Tag des Hochladens.
 
 ## 6t. Einnahmen ohne eigene Rechnung (`Rechnungen → Andere Einnahmen`)
 
