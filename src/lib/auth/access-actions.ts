@@ -116,6 +116,7 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     loadClarifyCountAction: "read",
     previewAccountingSetupAction: "owner",
     completeAccountingSetupAction: "owner",
+    answerZeroRateQuestionAction: "owner",
     changeBookkeepingStartAction: "owner",
     setAccountingEnabledAction: "owner",
     createFiscalYearAction: "owner",

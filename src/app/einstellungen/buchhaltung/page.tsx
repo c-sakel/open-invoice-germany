@@ -3,6 +3,8 @@ import { getActiveOrg } from "@/lib/org";
 import { berlinDateKey, berlinYear } from "@/lib/berlin-time";
 import { SettingsTabs } from "@/components/SettingsTabs";
 import { loadAccountingViewCore } from "@/components/accounting/accounting-actions-core";
+import { ZeroRateQuestions } from "@/components/accounting/ZeroRateQuestions";
+import { openZeroRateQuestions } from "@/domain/accounting/zero-rate";
 import { SetupWizard } from "@/components/accounting/SetupWizard";
 import { AccountingSettingsPanel } from "@/components/accounting/AccountingSettingsPanel";
 import { ReportSettingsPanel } from "@/components/accounting/ReportSettingsPanel";
@@ -25,6 +27,7 @@ export default async function AccountingSettingsPage() {
       </p>
       {view.setUp ? (
         <>
+          <ZeroRateQuestions questions={await openZeroRateQuestions(org.id)} />
           <AccountingSettingsPanel initial={view} />
           {report ? (
             <ReportSettingsPanel initial={report} enabled initialKey={randomUUID()} />

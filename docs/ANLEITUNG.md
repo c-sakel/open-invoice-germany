@@ -987,6 +987,7 @@ Nach der ersten Buchung sind Kontenrahmen und die Versteuerung des Jahres gesper
 
 ### Einschalten und Bestand aufbauen
 - **Buchhaltung aktiv:** Der Schalter ist gesperrt, solange die Einrichtung fehlt oder der Betreiber das Einschalten gesperrt hat (Umgebung `ACCOUNTING_ENABLE=0`). Gebucht wird mit den Konten aus der Vorlage bzw. deiner Zuordnung; bestätigen musst du sie nur für den DATEV-Export und den DATEV-Stapel. Beim Einschalten legt jede Festschreibung und Zahlung eine Buchungsaufgabe an.
+- **Rechnungen ohne Umsatzsteuer:** Gibt es ab dem Beginn Rechnungen mit Regelbesteuerung und 0 % an Kunden außerhalb der EU oder an Firmen, die die Steuer selbst schulden, fragt die Anwendung einmal, was du verkauft hast (Dienstleistungen oder Waren, EU-Ausland oder § 13b). Aus der Antwort ergeben sich Konto und Kennzahl; die Rechnungen und ihre Zahlungen werden danach von selbst gebucht. Die Frage steht hier und unter „Buchungen klären“, beantworten kann sie nur der Inhaber.
 - **Bestand aufbauen:** Bucht die vorhandenen festgeschriebenen Belege und Zahlungen ab dem Buchführungsbeginn nach Beleg- bzw. Zahlungsdatum nach. Das geht nur bei eingeschalteter Buchhaltung, in Schritten und beliebig oft (er legt nur Fehlendes an und bucht nur Offenes). Belege vor dem Beginn werden nie gebucht. Was die Kanzlei schon per DATEV-Export erhalten hat, wird im Journal als bereits übergeben gekennzeichnet.
 - **Jetzt buchen:** Auf der Journalseite verarbeitet der Knopf die offenen Aufgaben sofort; sonst erledigt es der Scheduler-Job `accounting`.
 

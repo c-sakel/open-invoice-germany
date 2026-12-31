@@ -45,7 +45,7 @@ export interface ClarifyGuide {
 
 const GUIDE: Readonly<Record<PostingBlockedReason, { hint: string; actions: readonly ClarifyAction[] }>> = {
   MISSING_MAPPING: {
-    hint: "Fehlende Zuordnung in den DATEV-Einstellungen ergänzen, fehlende Konten nachtragen, dann erneut versuchen.",
+    hint: "Steht oben eine Frage zu Rechnungen ohne Umsatzsteuer, beantworte sie. Sonst die Zuordnung unter „Einstellungen, DATEV“ ergänzen; danach bucht das Programm von selbst.",
     actions: ["ADD_ACCOUNT", "RETRY"],
   },
   MAPPING_UNCONFIRMED: {

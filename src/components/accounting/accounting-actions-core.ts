@@ -8,6 +8,7 @@ import { describeError } from "@/lib/safe-error";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { AccountingError } from "@/domain/accounting/errors";
 import { getAccountingSettings, getAccountingStatus, setAccountingEnabled, type EnvOptions } from "@/domain/accounting/settings";
+import { answerZeroRateQuestion } from "@/domain/accounting/zero-rate";
 import { changeBookkeepingStart, completeAccountingSetup, previewAccountingSetup, type AccountingSetupPreview, type AccountingSetupResult } from "@/domain/accounting/setup";
 import { confirmFiscalYearComplete, createFiscalYear, suggestNextFiscalYear } from "@/domain/accounting/fiscal-year";
 import { runAccountingBackfill } from "@/domain/accounting/backfill";
@@ -143,6 +144,18 @@ export async function changeStartCore(orgId: string, actor: string, input: unkno
     return { ok: true, data: await loadAccountingViewCore(orgId) };
   } catch (e) {
     return failure(e, "Buchführungsbeginn");
+  }
+}
+
+const zeroRateSchema = z.object({ category: z.enum(["G", "AE"], "Steuerfall unbekannt"), choice: z.enum(["SERVICE", "GOODS", "DOMESTIC"], "Antwort unbekannt") }).strict();
+
+/** Antwort auf „Was hast du verkauft?“: speichert die Zuordnung und gibt die wartenden Aufgaben frei. */
+export async function answerZeroRateCore(orgId: string, actor: string, input: unknown): Promise<UiResult<{ account: number; released: number }>> {
+  try {
+    const v = zeroRateSchema.parse(input);
+    return { ok: true, data: await answerZeroRateQuestion(orgId, v.category, v.choice, actor) };
+  } catch (e) {
+    return failure(e, "Rechnungen ohne Umsatzsteuer");
   }
 }
 

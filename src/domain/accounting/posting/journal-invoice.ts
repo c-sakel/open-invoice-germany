@@ -53,6 +53,8 @@ export interface InvoiceJournalInput {
   /** Versteuerungsart des Geschäftsjahres des Belegdatums. */
   taxation: Taxation;
   accounts: SystemAccounts;
+  /** Steuerschlüssel je Erlöskonto (Kontenplan); entscheidet bei Regelbesteuerung ohne Steuer über Kennzahl und Fall. */
+  accountTaxCodes?: ReadonlyMap<number, string>;
   /**
    * Nur Gutschrift/Storno mit korrigierter Rechnung: deren Rechnungsbuchung (null = nicht gebucht) und ob die
    * korrigierte Rechnung vor dem Buchführungsbeginn liegt.
@@ -72,8 +74,8 @@ interface ResolvedTax {
 }
 
 /** Steuerschlüssel und Steuerkonto einer Gruppe (oder eines Abzugs). */
-function resolveTax(scheme: string, category: string, rate: number, taxEur: number, taxation: Taxation, accounts: SystemAccounts): ResolvedTax | PostingBlocked {
-  const code = outgoingTaxCode(scheme, category, rate);
+function resolveTax(scheme: string, category: string, rate: number, taxEur: number, taxation: Taxation, accounts: SystemAccounts, accountTaxCode: string | null): ResolvedTax | PostingBlocked {
+  const code = outgoingTaxCode(scheme, category, rate, accountTaxCode);
   if (code === null) {
     if (scheme === "REGULAR" && category === "S" && rate > 0) {
       return blocked("MISSING_TAX_ACCOUNT", `Für den Steuersatz ${formatTaxRate(rate)} % gibt es kein Umsatzsteuerkonto, von Hand buchen`);
@@ -173,7 +175,7 @@ export function journalInvoiceEntry(input: InvoiceJournalInput): JournalEntryDra
 
   const lines: (JournalLineDraft | null)[] = [];
   for (const g of plan.groups) {
-    const r = resolveTax(plan.taxScheme, g.taxCategory, g.taxRate, g.taxEur, mode, accounts);
+    const r = resolveTax(plan.taxScheme, g.taxCategory, g.taxRate, g.taxEur, mode, accounts, input.accountTaxCodes?.get(g.account) ?? null);
     if (!isResolved(r)) return r;
     const kz = baseKz(r.code);
     const netKz = kzOnNet(r.code, g.taxEur) ? kz : null;
@@ -205,7 +207,7 @@ export function journalInvoiceEntry(input: InvoiceJournalInput): JournalEntryDra
     if (d.netEur === null || d.taxEur === null) {
       return blocked("MANUAL_REQUIRED", "Abzug einer Abschlagsrechnung ohne Aufteilung in Netto und Steuer, von Hand buchen");
     }
-    const r = resolveTax(plan.taxScheme, d.taxCategory, d.taxRate, d.taxEur, mode, accounts);
+    const r = resolveTax(plan.taxScheme, d.taxCategory, d.taxRate, d.taxEur, mode, accounts, input.accountTaxCodes?.get(d.account) ?? null);
     if (!isResolved(r)) return r;
     const kz = baseKz(r.code);
     const netKz = kzOnNet(r.code, d.taxEur) ? kz : null;
