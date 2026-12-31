@@ -326,7 +326,7 @@ Kontoauszüge (CAMT.053/.054) importieren und Umsätze Rechnungen zuordnen. Dies
 
 | Tool | Zweck | Beispiel |
 |---|---|---|
-| `import_bank_statement` | Kontoauszug als Base64 (`contentBase64`, dekodiert höchstens 2 MB) importieren; `dryRun` liefert nur die Vorschau; dieselbe Datei wird nur einmal importiert (`ALREADY_IMPORTED`) | „Prüfe diesen Kontoauszug." |
+| `import_bank_statement` | Kontoauszug als Base64 (`contentBase64`, dekodiert höchstens 2 MB) importieren; `dryRun` liefert nur die Vorschau; dieselbe Datei wird nur einmal importiert (`ALREADY_IMPORTED`); `doubtful` nennt Umsätze, die nur vermutlich schon vorhanden sind | „Prüfe diesen Kontoauszug." |
 | `list_bank_imports` | Importe auflisten (neueste zuerst, `limit`, `cursor`) | „Welche Kontoauszüge sind importiert?" |
 | `list_bank_transactions` | Umsätze auflisten (`status`, `from`, `to`, `limit`, `cursor`) | „Zeig die offenen Umsätze." |
 | `get_bank_transaction` | Umsatz mit allen Zuordnungen | „Zeig Umsatz …" |

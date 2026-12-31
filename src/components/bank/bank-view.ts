@@ -174,6 +174,8 @@ export const IMPORT_WARNING_LABELS: Record<string, string> = {
   NON_EUR: "Die Datei enthält Umsätze in Fremdwährung. Sie werden nur mit Rechnungen in derselben Währung zugeordnet.",
   RETURNS: "Die Datei enthält Rückbuchungen. Sie werden als „Rückbuchung – prüfen“ geführt und nie als Zahlung gebucht.",
   BATCH_MERGED: "Mindestens eine Sammelbuchung wurde als ein Umsatz mit dem gebuchten Betrag übernommen, weil ihre Einzelposten zusammen einen anderen Betrag ergeben (z. B. Entgelt, fremde Währung oder fehlende Vorzeichen). Die Verwendungszwecke stehen gemeinsam an diesem Umsatz (gekürzt auf 500 Zeichen).",
+  DOUBTFUL_SKIPPED: "Umsätze mit gleichem Tag, Betrag und Zweck wie ein vorhandener wurden als bereits bekannt übersprungen, obwohl die Gegenpartei keine sichere Aussage zulässt. Bitte die Liste unten prüfen.",
+  DOUBTFUL_IMPORTED: "Neue Umsätze ähneln einem vorhandenen (mögliche Dublette). Bitte die Liste unten prüfen.",
   BALANCE_OUT_OF_RANGE: "Die Datei enthält Kontosalden außerhalb des zulässigen Bereichs. Diese Salden wurden verworfen und fehlen im Saldo-Abgleich.",
 };
 

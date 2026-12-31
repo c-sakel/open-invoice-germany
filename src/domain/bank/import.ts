@@ -18,7 +18,8 @@ import { sanitizeFileName } from "@/domain/import/types";
 import { decodeCamtBytes } from "./camt-xml";
 import { parseCamt, type ParsedCamt, type ParsedTransaction } from "./camt-parse";
 import { fingerprintOf } from "./fingerprint";
-import { baseCounts, selectNewTransactions, type PlannedTx, type StoredByBase, type StoredTx } from "./import-match";
+import type { DoubtfulTransaction } from "./doubtful";
+import { baseCounts, selectNewTransactions, type DoubtfulTx, type PlannedTx, type StoredByBase, type StoredTx } from "./import-match";
 import { CamtFormatError, MAX_CAMT_TOTAL_BYTES, MAX_STORED_TX } from "./errors";
 import { archiveStatementFile, type ArchivedStatement } from "./statement-archive";
 import { berlinYear } from "@/lib/berlin-time";
@@ -63,7 +64,10 @@ export function supplementFileSha256(sourceSha256: string, n: number): string {
   return createHash("sha256").update(`supplement\n${sourceSha256}\n${n}`).digest("hex");
 }
 
-export type BankImportWarning = "UNKNOWN_ACCOUNT" | "MULTIPLE_ACCOUNTS" | "NOTHING_NEW" | "NON_EUR" | "RETURNS" | "BALANCE_OUT_OF_RANGE" | "BATCH_MERGED";
+export type BankImportWarning = "UNKNOWN_ACCOUNT" | "MULTIPLE_ACCOUNTS" | "NOTHING_NEW" | "NON_EUR" | "RETURNS" | "BALANCE_OUT_OF_RANGE" | "BATCH_MERGED" | "DOUBTFUL_SKIPPED" | "DOUBTFUL_IMPORTED";
+
+/** Hoechstens so viele zweifelhafte Umsaetze werden einzeln genannt (`doubtfulCount` zaehlt alle). */
+export const MAX_DOUBTFUL_LISTED = 100;
 
 export interface BankImportResult {
   status: "preview" | "imported";
@@ -74,7 +78,11 @@ export interface BankImportResult {
   accountIban: string;
   entryCount: number;
   importedCount: number;
+  /** Als bereits bekannt uebersprungen (einschliesslich der zweifelhaften). */
   duplicateCount: number;
+  /** Zweifelhafte Umsaetze (uebersprungen oder als moegliche Dublette angelegt); `doubtful` nennt sie einzeln. */
+  doubtfulCount: number;
+  doubtful: DoubtfulTransaction[];
   skippedCount: number;
   /** Verworfene Umsaetze je Grund. */
   skippedReasons: Record<string, number>;
@@ -258,6 +266,8 @@ export async function importBankDocuments(
       entryCount: 0,
       importedCount: 0,
       duplicateCount: 0,
+      doubtfulCount: 0,
+      doubtful: [],
       skippedCount: 0,
       skippedReasons: {},
       returnCount: 0,
@@ -363,6 +373,7 @@ async function importParsed(
     importedCount: number,
     duplicateCount: number,
     known: Set<string>,
+    doubtful: readonly DoubtfulTx[] = [],
   ): BankImportResult => {
     const warnings: BankImportWarning[] = [];
     if (accounts.length > 1) warnings.push("MULTIPLE_ACCOUNTS");
@@ -372,6 +383,8 @@ async function importParsed(
     if (planned.some((p) => p.tx.isReturn)) warnings.push("RETURNS");
     if (parsed.balanceOutOfRange > 0) warnings.push("BALANCE_OUT_OF_RANGE");
     if (parsed.mergedBatches > 0) warnings.push("BATCH_MERGED");
+    if (doubtful.some((d) => !d.imported)) warnings.push("DOUBTFUL_SKIPPED");
+    if (doubtful.some((d) => d.imported)) warnings.push("DOUBTFUL_IMPORTED");
     return {
       status,
       importId,
@@ -381,6 +394,14 @@ async function importParsed(
       entryCount: parsed.entryCount,
       importedCount,
       duplicateCount,
+      doubtfulCount: doubtful.length,
+      doubtful: doubtful.slice(0, MAX_DOUBTFUL_LISTED).map(({ tx, ...d }) => ({
+        bookingDate: tx.bookingDate.toISOString().slice(0, 10),
+        amountCents: tx.amountCents,
+        currency: tx.currency,
+        direction: tx.direction,
+        ...d,
+      })),
       skippedCount: parsed.skippedCount,
       skippedReasons: parsed.skippedReasons,
       returnCount: planned.filter((p) => p.tx.isReturn).length,
@@ -411,11 +432,11 @@ async function importParsed(
         duplicateOf: { importId: prior.id, importedAt: prior.createdAt, supplementPossible: includeDebits && !prior.debitsIncluded },
       };
     }
-    const fresh = selectNewTransactions(planned, await loadStored(dbInternal, orgId, planned), await ownNames(dbInternal, orgId));
+    const { fresh, doubtful } = selectNewTransactions(planned, await loadStored(dbInternal, orgId, planned), await ownNames(dbInternal, orgId));
     if (fresh.length > MAX_STORED_TX) {
       throw new CamtFormatError("Zu viele neue Umsaetze in einer Datei.", "TOO_MANY_ENTRIES");
     }
-    const preview = buildResult("preview", null, fresh.length, planned.length - fresh.length, known);
+    const preview = buildResult("preview", null, fresh.length, planned.length - fresh.length, known, doubtful);
     return supplementMode ? { ...preview, supplement: supplementCounts(fresh) } : preview;
   }
 
@@ -450,13 +471,13 @@ async function importParsed(
       // Schalter zwischenzeitlich umgelegt: nicht mit dem falschen Umfang importieren.
       if ((await debitsEnabled(tx, orgId)) !== includeDebits) throw new BankImportConflictError();
 
-      const fresh = selectNewTransactions(planned, await loadStored(tx, orgId, planned), await ownNames(tx, orgId));
+      const { fresh, doubtful } = selectNewTransactions(planned, await loadStored(tx, orgId, planned), await ownNames(tx, orgId));
       if (fresh.length > MAX_STORED_TX) {
         throw new CamtFormatError("Zu viele neue Umsaetze in einer Datei.", "TOO_MANY_ENTRIES");
       }
       const duplicateCount = planned.length - fresh.length;
       const known = await knownIbans(tx, orgId);
-      const result = buildResult("imported", null, fresh.length, duplicateCount, known);
+      const result = buildResult("imported", null, fresh.length, duplicateCount, known, doubtful);
       if (supplementMode) result.supplement = supplementCounts(fresh);
       if (supplementMode && opts.skipEmptySupplement === true && fresh.length === 0) return result;
 
@@ -539,6 +560,7 @@ async function importParsed(
           importedCount: result.importedCount,
           duplicateCount,
           skippedCount: result.skippedCount,
+          ...(result.doubtfulCount > 0 ? { doubtfulCount: result.doubtfulCount, doubtful: result.doubtful } : {}),
           fileName: sanitizeFileName(opts.fileName),
           source: opts.source,
           ...(includeDebits ? { debitsIncluded: true, balanceCount: balances.length } : {}),

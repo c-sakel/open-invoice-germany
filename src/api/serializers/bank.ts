@@ -94,6 +94,8 @@ export function serializeBankImportResult(r: BankImportResult) {
     entryCount: r.entryCount,
     importedCount: r.importedCount,
     duplicateCount: r.duplicateCount,
+    doubtfulCount: r.doubtfulCount,
+    doubtful: r.doubtful,
     skippedCount: r.skippedCount,
     skippedReasons: r.skippedReasons,
     returnCount: r.returnCount,
@@ -190,11 +192,25 @@ export const bankImportResultSchema = z.object({
   accountIban: z.string().describe("Maskiert"),
   entryCount: z.number().int(),
   importedCount: z.number().int(),
-  duplicateCount: z.number().int(),
+  duplicateCount: z.number().int().describe("Als bereits bekannt übersprungen, einschließlich der zweifelhaften"),
+  doubtfulCount: z.number().int().describe("Zweifelhafte Umsätze: Tag, Betrag und Zweck stimmen mit einem vorhandenen überein, die Gegenpartei lässt keine sichere Aussage zu"),
+  doubtful: z
+    .array(
+      z.object({
+        bookingDate: z.string().describe("JJJJ-MM-TT"),
+        amountCents: z.number().int(),
+        currency: z.string(),
+        direction: z.enum(["CRDT", "DBIT"]),
+        counterpartyName: z.string().nullable(),
+        knownCounterpartyName: z.string().nullable().describe("Gegenpartei des vorhandenen Umsatzes"),
+        imported: z.boolean().describe("true: angelegt, mögliche Dublette; false: als bereits bekannt übersprungen"),
+      }),
+    )
+    .describe("Zweifelhafte Umsätze einzeln (höchstens 100)"),
   skippedCount: z.number().int(),
   skippedReasons: z.record(z.string(), z.number().int()),
   returnCount: z.number().int(),
-  warnings: z.array(z.string()).describe("Hinweise: UNKNOWN_ACCOUNT (IBAN ohne Geldkonto), MULTIPLE_ACCOUNTS, NOTHING_NEW (nichts Neues), NON_EUR, RETURNS (Rücklastschriften), BALANCE_OUT_OF_RANGE (Salden außerhalb des Wertebereichs wurden verworfen und fehlen im Saldo-Abgleich), BATCH_MERGED (Sammelbuchung, deren Einzelposten nicht den gebuchten Betrag ergeben, als ein Umsatz übernommen)."),
+  warnings: z.array(z.string()).describe("Hinweise: UNKNOWN_ACCOUNT (IBAN ohne Geldkonto), MULTIPLE_ACCOUNTS, NOTHING_NEW (nichts Neues), NON_EUR, RETURNS (Rücklastschriften), BALANCE_OUT_OF_RANGE (Salden außerhalb des Wertebereichs wurden verworfen und fehlen im Saldo-Abgleich), BATCH_MERGED (Sammelbuchung, deren Einzelposten nicht den gebuchten Betrag ergeben, als ein Umsatz übernommen), DOUBTFUL_SKIPPED (zweifelhafte Umsätze als bereits bekannt übersprungen, siehe doubtful), DOUBTFUL_IMPORTED (angelegt, mögliche Dublette)."),
   duplicateOf: z.object({ importId: z.string(), importedAt: z.string().nullable(), supplementPossible: z.boolean() }).nullable(),
   supplement: z
     .object({ debits: z.number().int(), credits: z.number().int(), ownReturns: z.number().int() })

@@ -3,6 +3,7 @@
  * Archiv ablegen, Kopfdaten und Aenderungsprotokoll in einer Transaktion festhalten. Die Annahme
  * wartet nie auf die Pruefung. Das Original wird nie veraendert und nie geloescht.
  */
+import { LEGAL_FORM_TOKENS } from "@/lib/legal-form";
 import { dbInternal } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
 import { withChangeLogRetry } from "@/lib/chain-retry";
@@ -80,7 +81,6 @@ function countTimeout(key: string): number {
   return n;
 }
 
-const LEGAL_FORM_TOKENS = new Set(["gmbh", "mbh", "ag", "kg", "ug", "ohg", "gbr", "se", "ltd", "llc", "inc", "co", "und", "haftungsbeschraenkt", "haftungsbeschrankt", "haftungsbeschränkt"]);
 
 /** Name fuer den Dublettenvergleich: Kleinbuchstaben, ohne Rechtsform, Satzzeichen und Leerraum. */
 export function normalizeName(name: string | null): string | null {

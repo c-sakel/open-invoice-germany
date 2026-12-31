@@ -1,11 +1,15 @@
 /**
- * Benachrichtigungen des Kontoabrufs. Titel und Texte sind fest; sie nennen weder Bank noch IBAN noch Kennung.
+ * Benachrichtigungen des Kontoabrufs. Titel und Texte sind fest; sie nennen weder Bank noch IBAN noch Kennung
+ * (Ausnahme: `notifyFetchDoubtful` nennt die Gegenpartei des Umsatzes).
  * Ein Eintrag je Zugang, Anlass und Tag (Berliner Kalendertag), damit der Job nicht jede Stunde dieselbe Meldung erzeugt.
  */
+import { createHash } from "node:crypto";
 import { berlinDateKey, berlinMidnight, berlinParts } from "@/lib/berlin-time";
 import { dbInternal } from "@/lib/db";
+import { doubtfulText } from "@/domain/bank/doubtful";
 import { createNotification } from "@/domain/notifications/create";
 import { loadNotificationSettings } from "@/domain/notifications/settings";
+import type { RunSummary } from "./run-types";
 
 const LINK = "/einstellungen/kontoabruf";
 
@@ -73,6 +77,30 @@ export async function notifyFetchGap(orgId: string, connectionId: string, gapBef
       dedupeKey: `BANK_FETCH_ACTION:GAP:${connectionId}:${gapBefore}`,
       at: now,
     });
+  } catch (e) {
+    console.error("Kontoabruf: Meldung nicht angelegt", e instanceof Error ? e.name : "unbekannt");
+  }
+}
+
+const MAX_DOUBTFUL_NOTES = 10;
+
+/**
+ * Zweifelhafte Umsaetze eines automatischen Abrufs: je Umsatz eine Meldung mit Tag, Betrag und Gegenpartei. Der Schluessel
+ * haengt am Umsatz, nicht am Tag: ueberlappende Abrufe melden ihn nicht noch einmal.
+ */
+export async function notifyFetchDoubtful(orgId: string, connectionId: string, doubts: Pick<RunSummary, "doubtful" | "doubtfulCount">, now: Date): Promise<void> {
+  if (doubts.doubtfulCount === 0) return;
+  try {
+    if (!(await enabled(orgId, "BANK_FETCH_ACTION"))) return;
+    const base = { orgId, type: "BANK_FETCH_ACTION" as const, link: "/bankabgleich", entityType: "BANK_CONNECTION", entityId: connectionId, at: now };
+    for (const d of doubts.doubtful.slice(0, MAX_DOUBTFUL_NOTES)) {
+      const hash = createHash("sha256").update(JSON.stringify([d.bookingDate, d.amountCents, d.currency, d.direction, d.counterpartyName, d.knownCounterpartyName, d.imported])).digest("hex");
+      await createNotification({ ...base, title: `Kontoabruf, bitte prüfen: ${doubtfulText(d)}`, dedupeKey: `BANK_FETCH_ACTION:DOUBTFUL:${hash}` });
+    }
+    const more = doubts.doubtfulCount - MAX_DOUBTFUL_NOTES;
+    if (more > 0) {
+      await createNotification({ ...base, title: `Kontoabruf: ${more} weitere zweifelhafte Umsätze. Bitte im Bankabgleich prüfen.`, dedupeKey: `BANK_FETCH_ACTION:DOUBTFUL_MORE:${connectionId}:${more}:${berlinDateKey(now)}` });
+    }
   } catch (e) {
     console.error("Kontoabruf: Meldung nicht angelegt", e instanceof Error ? e.name : "unbekannt");
   }
