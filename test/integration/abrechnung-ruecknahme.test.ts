@@ -119,6 +119,18 @@ describe("Abschlag und Schlussrechnung zusammen hoechstens einmal erstattet", ()
     expect(await refunded(down.id, final.id)).toBe(119_000);
   });
 
+  it("krumme Teilgutschriften auf beide Belege: die Steuerrundung geht mit dem Rest zurueck", async () => {
+    const q = await makeQuote([item({ quantityMilli: 1000, unitNetPriceCents: 69_750, taxRate: 7 }), item({ quantityMilli: 1000, unitNetPriceCents: 11_433 })]);
+    const { down, final } = await downAndFinal(q.id, 900);
+    await credit(final.id, [creditLine(31_387, 7)]);
+    await credit(down.id, [creditLine(31_388, 7)]);
+    await credit(down.id, [creditLine(5145)]);
+    await credit(final.id, [creditLine(1217)]);
+    expect((await getCancelPreview(down.id, orgId)).stornoCents).toBe(13_498);
+    await cancel(down.id);
+    expect(await refunded(down.id, final.id)).toBe(final.grossTotalCents);
+  });
+
   it("gilt je Steuersatz", async () => {
     const q = await makeQuote([item(), item({ description: "Buch", unit: "C62", taxRate: 7 })]);
     const { down, final } = await downAndFinal(q.id, 900);

@@ -105,7 +105,7 @@ interface StornoBasis {
 export function stornoRest(
   invoice: StornoBasis,
   credited: CreditedState,
-  settlement: Pick<DownpaymentSettlement, "restCents" | "netByKey"> | null = null,
+  settlement: Pick<DownpaymentSettlement, "restCents" | "netByKey" | "creditNumbers"> | null = null,
 ): { targetCents: number; nets: { entry: TaxBreakdownEntry; netCents: number }[]; reduced: boolean } {
   const own = { ...credited.netByKey };
   for (const d of invoice.finalDeductions) own[rateKey(d)] = (own[rateKey(d)] ?? 0) + d.netCents;
@@ -114,7 +114,10 @@ export function stornoRest(
   const capped = settlement ? nets.map((n) => ({ ...n, netCents: Math.min(n.netCents, settlement.netByKey[rateKey(n.entry)] ?? 0) })) : nets;
   if (!settlement || (targetCents <= settlement.restCents && capped.every((n, i) => n.netCents === nets[i].netCents))) return { targetCents, nets, reduced: false };
   const cappedGross = capped.reduce((s, n) => s + grossOf(Math.max(0, n.netCents), n.entry.taxRate), 0);
-  return { targetCents: Math.min(targetCents, settlement.restCents, cappedGross), nets: capped, reduced: true };
+  const open = Math.min(targetCents, settlement.restCents);
+  // Je Gutschrift und Steuersatz 1 Cent ist nur Rundung und wird mit erstattet, mehr ist zu einem anderen Satz schon zurueck.
+  const roundings = credited.creditCount + settlement.creditNumbers.length + nets.length;
+  return { targetCents: open <= cappedGross + roundings ? open : cappedGross, nets: capped, reduced: true };
 }
 
 /** Einzelne Cent unter 0 stammen nur aus der Rundung mehrerer Gutschriften (Bestand). */
