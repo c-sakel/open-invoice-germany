@@ -62,6 +62,12 @@ describe("BookingPanel", () => {
     await waitFor(() => expect(actions.bookStockAction).toHaveBeenCalledWith(expect.objectContaining({ type: "TRANSFER", locationId: "l1", toLocationId: "l2", quantity: "3" })));
   });
 
+  it("Umlagern an einen leeren Ort: „Von“ ist der volle Ort, „Nach“ der gescannte", () => {
+    render(<BookingPanel product={SCREW} locations={LOCATIONS} locationId="l2" places={[{ locationId: null, milli: 1000 }, { locationId: "l1", milli: 5000 }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Umlagern" }));
+    expect([screen.getByLabelText("Von"), screen.getByLabelText("Nach")].map((s) => (s as HTMLSelectElement).value)).toEqual(["l1", "l2"]);
+  });
+
   it("Fehler steht sichtbar da und die Eingabe bleibt", async () => {
     actions.bookStockAction.mockResolvedValue({ ok: false, error: "Bitte eine Menge eingeben." });
     render(<BookingPanel product={SCREW} locations={[]} initialKind="COUNT" />);
@@ -189,7 +195,7 @@ describe("LabelPrinter", () => {
   const item: LabelItem = { kind: "PRODUCT", id: "p1", title: "Schraube", subtitle: "ART-1" };
   const page = { w: 210, h: 297, marks: [{ kind: "text", text: "Schraube", x: 10, y: 20, size: 4, bold: true, width: 18 }, { kind: "area", rects: [10, 30, 0.3, 8] }] };
   function mockPreview(body: unknown = { page, pages: 1, notices: ["Der Text ist gekürzt: Schraube."] }, ok = true) {
-    const fn = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(body), { status: ok ? 200 : 400, headers: { "content-type": "application/json" } }));
+    const fn = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response(JSON.stringify(body), { status: ok ? 200 : 400, headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", fn);
     return fn;
   }

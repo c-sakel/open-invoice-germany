@@ -77,7 +77,7 @@ export function LocationSeriesForm() {
   const [first] = ok ? locationSeries({ name: v.name.trim(), codePrefix: v.codePrefix, from, to: from }) : [];
   const last = ok ? locationSeries({ name: v.name.trim(), codePrefix: v.codePrefix, from: to, to })[0] : undefined;
   return (
-    <ActionForm action={action} state={state} className="space-y-4">
+    <ActionForm action={action} state={state} className="space-y-4" onReset={() => setV((now) => ({ ...now, name: "", codePrefix: "" }))}>
       <Done state={state} />
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <div className="col-span-2">{field("name", "Name ohne Nummer", { placeholder: "Regal A, Fach", required: true, maxLength: 70 })}</div>

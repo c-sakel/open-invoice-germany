@@ -106,11 +106,20 @@ function barcodeMarks(code: NonNullable<LabelContent["barcode"]>, box: Box, meas
   ];
 }
 
+/** Woerter zum Umbrechen; eine kurze Nummer am Ende bleibt beim Wort davor ("Fach 12" statt "12" allein). */
+const words = (text: string): string[] =>
+  text
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/(^| )(\S{1,8}) (\S{1,3})$/, "$1$2\u00a0$3")
+    .split(" ")
+    .filter(Boolean);
+
 /** Zeilenumbruch nach Woertern; ein zu langes Wort wird getrennt. */
 function wrap(text: string, size: number, bold: boolean, width: number, measure: Measure): string[] {
   const lines: string[] = [];
   let line = "";
-  for (const word of text.split(/\s+/).filter(Boolean)) {
+  for (const word of words(text)) {
     const joined = line ? `${line} ${word}` : word;
     if (measure(joined, size, bold) <= width) {
       line = joined;
@@ -126,7 +135,7 @@ function wrap(text: string, size: number, bold: boolean, width: number, measure:
     }
   }
   if (line) lines.push(line);
-  return lines;
+  return lines.map((l) => l.replaceAll("\u00a0", " "));
 }
 
 function textMarks(c: LabelContent, box: Box, showNumber: boolean, centered: boolean, measure: Measure): { marks: TextMark[]; cut: boolean } {
@@ -143,7 +152,7 @@ function textMarks(c: LabelContent, box: Box, showNumber: boolean, centered: boo
   const layout = (size: number) => rows.map((r) => ({ ...r, size: Math.max(TEXT_MIN_MM * 0.9, size * r.scale), lines: wrap(r.text, Math.max(TEXT_MIN_MM * 0.9, size * r.scale), r.bold, box.w, measure) }));
   const height = (l: ReturnType<typeof layout>) => l.reduce((s, r) => s + r.lines.length * r.size * LINE, 0);
   // Kein Wort trennen, solange eine kleinere Schrift es ganz laesst.
-  const wordsFit = (l: ReturnType<typeof layout>) => l.every((r) => r.lines.length <= r.maxLines && r.text.split(/\s+/).every((w) => measure(w, r.size, r.bold) <= box.w));
+  const wordsFit = (l: ReturnType<typeof layout>) => l.every((r) => r.lines.length <= r.maxLines && words(r.text).every((w) => measure(w, r.size, r.bold) <= box.w));
 
   let size = clamp(Math.min(box.h * 0.42, box.w * 0.16), TEXT_MIN_MM, 9);
   let fitted = layout(size);

@@ -131,6 +131,10 @@ describe("Aufteilung", () => {
     expect(texts(content).filter((t) => t === "ART-00012")).toHaveLength(1);
     expect(texts({ ...content, numberFirst: true }).filter((t) => t === "ART-00012")).toHaveLength(2);
   });
+  it("eine kurze Nummer am Ende steht nie allein in der Zeile", () => {
+    const lines = layoutLabel({ title: "Regal A, Fach 12", number: "RAF-12", numberFirst: true, qr }, 63.5, 38.1, measure).marks.flatMap((m) => (m.kind === "text" ? [m.text] : []));
+    expect(lines).toEqual(["RAF-12", "Regal A,", "Fach 12"]);
+  });
   it("ein sehr langer Name wird sichtbar gekuerzt und gemeldet", () => {
     const { marks, dropped } = layoutLabel({ title: "Sehr langer Artikelname ".repeat(20) }, 45.7, 21.2, measure);
     expect(dropped).toEqual(["text"]);

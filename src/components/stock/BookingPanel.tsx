@@ -38,7 +38,7 @@ function LocationSelect({ label, value, onChange, locations }: { label: string; 
   return (
     <label className="flex flex-col gap-1 text-sm">
       <span className="font-medium text-ink-soft">{label}</span>
-      <select className={inputCls} value={value} onChange={(e) => onChange(e.target.value)}>
+      <select className={`${inputCls} bg-sheet`} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value={NOWHERE}>Ohne Ort</option>
         {locations.map((l) => (
           <option key={l.id} value={l.id}>
@@ -54,6 +54,7 @@ export function BookingPanel({
   product,
   locations,
   locationId = null,
+  places = [],
   initialKind = null,
 }: {
   /** Fester Artikel; ohne ihn waehlt man ihn im Formular. */
@@ -62,6 +63,8 @@ export function BookingPanel({
   locations: readonly LocationOption[];
   /** Vorgewaehlter Ort. */
   locationId?: string | null;
+  /** Wo der Artikel gerade liegt (null = ohne Ort). */
+  places?: readonly { locationId: string | null; milli: number }[];
   initialKind?: Kind | null;
 }) {
   const router = useRouter();
@@ -83,6 +86,14 @@ export function BookingPanel({
     setKind(next);
     setResult(null);
     setQuantity("");
+    // Umlagern an einen Ort, an dem noch nichts liegt: von dort holen, wo am meisten ist, und hierher bringen.
+    if (next === "TRANSFER" && !places.some((p) => (p.locationId ?? NOWHERE) === place && p.milli > 0)) {
+      const [most] = places.filter((p) => p.milli > 0).sort((a, b) => b.milli - a.milli);
+      if (most) {
+        setToPlace(place);
+        setPlace(most.locationId ?? NOWHERE);
+      }
+    }
     if (!requestKey) setRequestKey(newUuid());
   }
 
@@ -164,7 +175,7 @@ export function BookingPanel({
           )}
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium text-ink-soft">Notiz (freiwillig)</span>
-            <input className={inputCls} maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
+            <input className={`${inputCls} bg-sheet`} maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
           <Button type="submit" variant="primary" disabled={pending} className="min-h-12 w-full text-base sm:w-auto sm:px-8">
             {pending ? "Bucht…" : current.submit}

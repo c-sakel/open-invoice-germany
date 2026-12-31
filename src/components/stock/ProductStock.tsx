@@ -43,7 +43,7 @@ export function ProductStock({ view, locationId }: { view: ProductStockView; loc
         )}
       </div>
 
-      <BookingPanel key={start ?? "ohne"} product={product} locations={locations} locationId={start} initialKind={movements.length === 0 ? "COUNT" : null} />
+      <BookingPanel key={start ?? "ohne"} product={product} locations={locations} locationId={start} places={places.map((p) => ({ locationId: p.location?.id ?? null, milli: p.milli }))} initialKind={movements.length === 0 ? "COUNT" : null} />
 
       {movements.length > 0 && (
         <div>
@@ -60,7 +60,7 @@ export function ProductStock({ view, locationId }: { view: ProductStockView; loc
                         {m.invoice.number ?? "Rechnung"}
                       </Link>
                     )}
-                    {[m.locationName, m.note].filter(Boolean).map((t, i) => `${i > 0 || m.invoice ? " · " : ""}${t}`)}
+                    {[m.locationName ?? (m.reason === "TRANSFER" ? "Ohne Ort" : null), m.note].filter(Boolean).map((t, i) => `${i > 0 || m.invoice ? " · " : ""}${t}`)}
                   </span>
                 </div>
                 <span className="tabular shrink-0 font-medium">
