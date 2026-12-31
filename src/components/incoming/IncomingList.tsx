@@ -185,10 +185,10 @@ function columnsOf(bulk: BulkOptions | undefined, suggestions: Promise<CategoryS
               {shortDue(v.due)}
             </span>
           ) : (
-            <span className="hidden text-ink-soft @min-[56rem]:inline">—</span>
+            <span className="hidden text-ink-soft @min-[62rem]:inline">—</span>
           )}
           {/* Schmale Liste ohne Statusspalte: der Status steht hier. */}
-          <span className="block text-[13px] text-ink-muted @min-[56rem]:hidden">{v.state}</span>
+          <span className="block text-[13px] text-ink-muted @min-[62rem]:hidden">{v.state}</span>
         </>
       ),
       mobileCell: (v) => (v.due ? <span className={v.due.overdue ? "font-medium text-stamp" : undefined}>{v.due.text}</span> : null),

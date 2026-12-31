@@ -38,7 +38,7 @@ interface DataTableProps<T> {
 const visibility = <T,>(col: DataColumn<T>, split: boolean) => {
   if (!col.wideOnly) return "";
   if (col.wideOnly === "split") return split ? "hidden @min-[44rem]:table-cell" : "";
-  return split ? "hidden @min-[56rem]:table-cell" : "hidden xl:table-cell";
+  return split ? "hidden @min-[62rem]:table-cell" : "hidden xl:table-cell";
 };
 
 function isRight<T>(col: DataColumn<T>): boolean {

@@ -184,12 +184,12 @@ export function RowActionsMenu({
           im Menue (unten), damit sich die Tastaturbedienung (Tab-Reihenfolge im Menue)
           nicht aendert. */}
       {has("PDF") && pdfHref && (
-        <a href={pdfHref} target="_blank" className={`${directBtnCls} ${split ? "md:hidden @min-[64rem]:block" : "md:hidden 2xl:block"}`}>
+        <a href={pdfHref} target="_blank" className={`${directBtnCls} ${split ? "md:hidden @min-[74rem]:block" : "md:hidden 2xl:block"}`}>
           PDF
         </a>
       )}
       {has("PAYMENT") && payment && (
-        <RowPaymentButton invoiceId={id} payment={payment} label="Zahlung" className={split ? `${directBtnCls} md:hidden @min-[44rem]:block` : directBtnCls} />
+        <RowPaymentButton invoiceId={id} payment={payment} label="Zahlung" className={split ? `${directBtnCls} md:hidden @min-[70rem]:block` : directBtnCls} />
       )}
       <details className="relative inline-block text-left" open={detailsOpen} onToggle={(e) => {
           const isOpen = e.currentTarget.open;
