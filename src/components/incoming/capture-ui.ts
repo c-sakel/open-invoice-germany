@@ -45,3 +45,11 @@ export function movePage<T>(list: readonly T[], from: number, to: number): T[] {
   next.splice(to, 0, item!);
   return next;
 }
+
+/** Vorschlag fuer den Belegtyp nach dem Format: mehrere Seiten oder ein Blatt wie A4 ist meist eine Rechnung, sonst ein Kassenbon. */
+export function suggestDocType(pages: readonly { width: number; height: number }[]): "INVOICE" | "RECEIPT" {
+  const first = pages[0];
+  if (!first || pages.length > 1) return "INVOICE";
+  const ratio = Math.max(first.width, first.height) / Math.max(1, Math.min(first.width, first.height));
+  return ratio >= 1.25 && ratio <= 1.6 ? "INVOICE" : "RECEIPT";
+}

@@ -44,21 +44,27 @@ function ItemLink({ item, active, collapsed, badge, onNavigate, indent }: { item
 
 export function SidebarGroup({ group, pathname, search, collapsed, unreadCount, onNavigate }: Props) {
   const storageKey = `oig.nav.open.${group.key}`;
-  const [open, setOpen] = useState(true);
+  const activeKey = activeGroupKey(pathname, search);
+  const isActiveGroup = activeKey === group.key;
+  const defaultCollapsed = group.defaultCollapsed === true;
+  const [open, setOpen] = useState(!defaultCollapsed || isActiveGroup);
+  const startsActiveRef = useRef(isActiveGroup);
 
   useEffect(() => {
     // localStorage nur im Effekt (SSR-sicher); setState per setTimeout(0) wie Sidebar.tsx
     // (COLLAPSED_KEY) — Default offen, wenn nichts (oder ein privater Modus ohne Storage)
-    // gespeichert ist.
+    // gespeichert ist. Anfangs eingeklappte Gruppen (`defaultCollapsed`) sind nur offen, wenn das
+    // gespeichert ist oder die aufgerufene Seite darin steht (sonst faende man sie im Menue nicht).
     const t = setTimeout(() => {
       try {
-        setOpen(localStorage.getItem(storageKey) !== "0");
+        const stored = localStorage.getItem(storageKey);
+        setOpen(defaultCollapsed ? stored === "1" || startsActiveRef.current : stored !== "0");
       } catch {
-        // kein Storage (privater Modus) — offen bleiben
+        // kein Storage (privater Modus) — Vorgabe behalten
       }
     }, 0);
     return () => clearTimeout(t);
-  }, [storageKey]);
+  }, [storageKey, defaultCollapsed]);
 
   // Abgleich mehrerer Instanzen derselben Gruppe (Desktop-Sidebar und Drawer) sowie anderer
   // Tabs: Event im selben Dokument, `storage` aus anderen Tabs.
@@ -68,7 +74,7 @@ export function SidebarGroup({ group, pathname, search, collapsed, unreadCount, 
       if (detail?.key === group.key) setOpen(detail.open);
     };
     const onStorage = (event: StorageEvent) => {
-      if (event.key === storageKey) setOpen(event.newValue !== "0");
+      if (event.key === storageKey) setOpen(event.newValue === null ? !defaultCollapsed : event.newValue !== "0");
     };
     window.addEventListener(NAV_TOGGLE_EVENT, onToggleEvent);
     window.addEventListener("storage", onStorage);
@@ -76,7 +82,7 @@ export function SidebarGroup({ group, pathname, search, collapsed, unreadCount, 
       window.removeEventListener(NAV_TOGGLE_EVENT, onToggleEvent);
       window.removeEventListener("storage", onStorage);
     };
-  }, [group.key, storageKey]);
+  }, [group.key, storageKey, defaultCollapsed]);
 
   function toggleOpen() {
     const next = !open;
@@ -96,7 +102,6 @@ export function SidebarGroup({ group, pathname, search, collapsed, unreadCount, 
   // (Gruppe war schon vorher aktiv) NICHT als Uebergang zaehlt und die gespeicherte
   // Zuklapp-Praeferenz respektiert; nur ein tatsaechlicher Wechsel (andere Gruppe -> diese)
   // loest das einmalige `setOpen(true)` aus. Danach bestimmt wieder `open`/das Toggle.
-  const activeKey = activeGroupKey(pathname, search);
   const prevActiveKeyRef = useRef<string | null>(activeKey);
   useEffect(() => {
     const becameActive = activeKey === group.key && prevActiveKeyRef.current !== group.key;
@@ -118,10 +123,13 @@ export function SidebarGroup({ group, pathname, search, collapsed, unreadCount, 
     );
   }
 
-  // Eingeklappte (nur-Icons-)Sidebar zeigt Gruppen immer offen (kein Header/Chevron);
-  // `aria-expanded` spiegelt den tatsaechlich sichtbaren Zustand.
-  const effectiveOpen = collapsed || open;
+  // Eingeklappte (nur-Icons-)Sidebar zeigt Gruppen immer offen (kein Header/Chevron), ausser den
+  // anfangs eingeklappten: die bekommen dort einen Symbolknopf. `aria-expanded` spiegelt den
+  // tatsaechlich sichtbaren Zustand.
+  const effectiveOpen = open || (collapsed && !defaultCollapsed);
   const itemsId = `nav-group-${group.key}-items`;
+  // Zaehler einer zugeklappten Gruppe stehen an ihrer Ueberschrift, damit nichts unbemerkt liegen bleibt.
+  const hiddenClarify = !effectiveOpen && group.items.some((i) => i.badge === "clarify");
 
   return (
     <div className="space-y-0.5">
@@ -134,10 +142,27 @@ export function SidebarGroup({ group, pathname, search, collapsed, unreadCount, 
           className="flex w-full items-center justify-between rounded-md px-2 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-ink-muted hover:text-ink-soft"
         >
           <span>{group.label}</span>
-          <NavIcon name="chevron-right" className={`h-3 w-3 shrink-0 transition-transform ${effectiveOpen ? "rotate-90" : ""}`} />
+          <span className="flex items-center gap-1.5">
+            {hiddenClarify && <ClarifyBadge collapsed={false} />}
+            <NavIcon name="chevron-right" className={`h-3 w-3 shrink-0 transition-transform ${effectiveOpen ? "rotate-90" : ""}`} />
+          </span>
         </button>
       )}
       {collapsed && <div className="my-2 border-t border-rule" />}
+      {collapsed && defaultCollapsed && (
+        <button
+          type="button"
+          onClick={toggleOpen}
+          aria-expanded={effectiveOpen}
+          aria-controls={itemsId}
+          aria-label={group.label}
+          title={group.label}
+          className="relative flex min-h-9 w-full items-center rounded-md px-2 text-ink-muted hover:bg-well hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-pen"
+        >
+          <NavIcon name={effectiveOpen ? "chevron-up" : group.icon} className="h-4 w-4 shrink-0" />
+          {hiddenClarify && <ClarifyBadge collapsed />}
+        </button>
+      )}
       {effectiveOpen && (
         <div id={itemsId} className="space-y-0.5">
           {group.items.map((item) => {

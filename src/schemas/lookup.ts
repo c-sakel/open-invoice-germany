@@ -10,6 +10,8 @@ export const lookupQuerySchema = z.object({
     .optional()
     .transform((v) => (v ? v.split(",").map((s) => s.trim()).filter(Boolean) : undefined))
     .pipe(z.array(z.string().min(1).max(64)).max(20).optional()),
+  /** Nur Artikel mit Bestandsfuehrung (Produktsuche). */
+  bestand: z.enum(["1"]).optional(),
 });
 export type LookupQuery = z.infer<typeof lookupQuerySchema>;
 
@@ -67,6 +69,8 @@ export const productLookupRowSchema = z.object({
   taxRate: z.number(),
   taxCategory: z.string(),
   articleNumber: z.string().nullable(),
+  /** Bestand in 1/1000 Einheit; leer = fuer den Artikel wird keiner gefuehrt. */
+  stockMilli: z.number().int().nullish(),
   isArchived: z.boolean(),
 });
 export const productLookupRowsSchema = z.array(productLookupRowSchema);

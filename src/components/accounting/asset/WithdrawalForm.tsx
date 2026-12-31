@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryPicker } from "@/components/accounting/CategoryPicker";
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { bookWithdrawalAction } from "@/app/actions/accounting-asset";
@@ -61,16 +62,10 @@ export function WithdrawalForm({ categories, today, initialKey, enabled }: Props
       <p className="text-xs text-ink-muted">{ACCOUNTING_DISCLAIMER}</p>
       <p className="text-sm text-ink-soft">{WITHDRAWAL_NOTICE}</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="flex flex-col gap-1 text-sm">
+        <div className="flex flex-col gap-1 text-sm">
           <span className="text-xs text-ink-muted">Kategorie</span>
-          <select value={categoryKey} onChange={(e) => setCategoryKey(e.target.value)} className={inputCls}>
-            {categories.map((c) => (
-              <option key={c.key} value={c.key}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
+          <CategoryPicker value={categoryKey} categories={categories} required onChange={setCategoryKey} />
+        </div>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-xs text-ink-muted">Tag</span>
           <input type="date" value={date} max={today} required onChange={(e) => setDate(e.target.value)} className={inputCls} />

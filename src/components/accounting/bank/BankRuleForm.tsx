@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryPicker } from "@/components/accounting/CategoryPicker";
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createBankRuleAction, updateBankRuleAction } from "@/app/actions/accounting-bank-settings";
@@ -188,16 +189,10 @@ export function BankRuleForm({ categories, initialKey, enabled, edit, onDone }: 
             </span>
           )}
         </label>
-        <label className="flex flex-col gap-1 text-sm">
+        <div className="flex flex-col gap-1 text-sm">
           <span className="text-xs text-ink-muted">Kategorie</span>
-          <select value={categoryKey} onChange={(e) => { setCategoryKey(e.target.value); setTaxCode(""); }} className={inputCls}>
-            {categories.map((c) => (
-              <option key={c.key} value={c.key}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
+          <CategoryPicker value={categoryKey} categories={categories} required onChange={(k) => { setCategoryKey(k); setTaxCode(""); }} />
+        </div>
         {showTax && (
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-xs text-ink-muted">Steuerschlüssel</span>

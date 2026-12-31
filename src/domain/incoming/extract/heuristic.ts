@@ -155,8 +155,9 @@ function lineLooksLikeTax(line: string): boolean {
 const LEGAL_FORM =
   /(?:\b(?:GmbH|mbH|AG|KG|OHG|GbR|UG|SE|Ltd|Inc|LLC|e\.\s?K\.|e\.\s?V\.|eG)\b|\bGmbH\s*&\s*Co\.?\s*KG\b)/;
 const PLZ_LINE = /(?<!\d)\d{5}\s+\p{L}{2,}/u;
+// Kurze Woerter nur am Wortanfang: „ust“ steckt auch in „Industrie“ und „August“.
 const LABEL_LIKE =
-  /(?:rechnung|invoice|datum|seite|kunde|beleg|\bbon\b|\btel|www\.|@|iban|bic|ust|steuer|angebot|lieferschein|zahlung|betrag|^\d+$)/i;
+  /(?:rechnung|invoice|datum|\bseite|kunde|beleg|\bbon\b|\btel|www\.|@|\biban|\bbic\b|\bust|steuer|angebot|lieferschein|zahlung|betrag|^\d+$)/i;
 
 function norm(s: string): string {
   return s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -170,9 +171,12 @@ function isOwnLine(line: string, ownNames: string[]): boolean {
   });
 }
 
-/** Name vor Anschrift-Zusaetzen ("Muster GmbH · Musterstr. 1 · 12345 Ort"). */
+/** Beschriftung vor dem Namen ("Verkauft von Muster GmbH", "Lieferant: Muster GmbH"). */
+const SUPPLIER_LABEL = /^(?:(?:verkauft|versandt|geliefert)\s+(?:von|durch)\b|sold\s+by\b|(?:verkäufer|lieferant|rechnungssteller|seller|vendor)\s*:)\s*:?\s*/i;
+
+/** Name ohne Beschriftung davor und Anschrift-Zusaetze danach ("Muster GmbH · Musterstr. 1 · 12345 Ort"). */
 function trimSupplier(line: string): string {
-  let t = line.split(/\s[·|•]\s/)[0];
+  let t = line.replace(SUPPLIER_LABEL, "").split(/\s[·|•]\s/)[0];
   const comma = t.indexOf(", ");
   if (comma > 0 && /\d/.test(t.slice(comma))) t = t.slice(0, comma);
   return t.trim().slice(0, 200);
@@ -187,7 +191,7 @@ function findSupplier(lines: string[], ownNames: string[]): string | null {
   }
   const firstAddr = head.findIndex((l) => PLZ_LINE.test(l));
   const above = (firstAddr < 0 ? head.slice(0, 8) : head.slice(0, firstAddr)).slice(0, 8);
-  const plain = above.find((l) => l.length >= 2 && l.length <= 80 && !LABEL_LIKE.test(l) && !isOwnLine(l, ownNames) && /\p{L}/u.test(l));
+  const plain = above.find((l) => trimSupplier(l).length >= 2 && l.length <= 80 && !LABEL_LIKE.test(l) && !isOwnLine(l, ownNames) && /\p{L}/u.test(l));
   return plain === undefined ? null : trimSupplier(plain);
 }
 

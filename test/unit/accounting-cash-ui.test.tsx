@@ -107,9 +107,9 @@ describe("Kassenbuch-Komponenten", () => {
     const html = renderToStaticMarkup(<CashEntryForm cashBookId="b1" categories={categories} today="2473-06-01" initialKey="11111111-2222-4333-8444-555555555555" enabled />);
     expect(html).toContain('value="11111111-2222-4333-8444-555555555555"');
     expect(html).toContain("Kein Kassensystem");
-    expect(html).toContain("Bürobedarf");
-    expect(html).toContain("Anlage");
-    expect(html).not.toContain("Umbuchung");
+    expect(html).toContain('value="Bürobedarf"');
+    expect(categoriesForFlow(categories, "OUT").map((c) => c.name)).toEqual(expect.arrayContaining(["Bürobedarf", "Anlage"]));
+    expect(categoriesForFlow(categories, "OUT").map((c) => c.name)).not.toContain("Umbuchung");
   });
 
   it("Beleg-Auswahl erscheint mit Belegen (nur passende Richtung), fehlt ohne Belege", () => {

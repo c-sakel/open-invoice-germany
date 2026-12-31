@@ -106,6 +106,9 @@ export default async function VatReturnPage({ searchParams }: { searchParams: Pr
           >
             <FormYearNav base={BASE} years={formYears} year={report.year} formYear={report.formYear} extra={{ period }} />
           </ReportHeader>
+          <Link href={`/buchhaltung/umsatzsteuer?year=${report.year}&period=${period}`} className="inline-block text-sm font-medium text-pen hover:underline print:hidden">
+            Schritt für Schritt vorbereiten
+          </Link>
           <VatReturnTable report={report} />
           <SnapshotPanel
             kind="USTVA"

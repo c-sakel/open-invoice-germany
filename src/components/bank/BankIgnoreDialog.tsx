@@ -23,6 +23,7 @@ export function BankIgnoreDialog({ onIgnore }: Props) {
   return (
     <BankReasonDialog
       triggerLabel="Ignorieren"
+      quiet
       title="Umsatz ignorieren"
       message="Der Umsatz wird nicht gebucht und aus der Liste „Offen“ genommen. Er erscheint beim Periodenschluss als Hinweis und kann wieder geöffnet werden. Grund und Begründung werden protokolliert. Privatvorgänge bitte als Privat zuordnen, nicht ignorieren."
       fieldLabel="Begründung"

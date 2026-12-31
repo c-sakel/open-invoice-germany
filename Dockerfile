@@ -198,6 +198,10 @@ LABEL org.opencontainers.image.title="OpenInvoice Germany" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.created="${CREATED}"
 
+# Nur bei Images vom main-Branch gesetzt (docker.yml): Commit fuer den Hinweis "Neuerer Stand verfügbar".
+ARG APP_COMMIT=
+ENV APP_COMMIT=${APP_COMMIT}
+
 # Kein VOLUME: ohne explizites Mount landeten Belege sonst unbemerkt in anonymen Volumes.
 # Die Datenverzeichnisse bindet docker-compose.yml als benannte Volumes ein.
 USER node

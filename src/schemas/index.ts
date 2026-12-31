@@ -15,6 +15,7 @@ import { isValidCreditorId, isValidMandateReference, normalizeCreditorId } from 
 import { CARD_NETWORK_PATTERN, truncatePanInput } from "@/lib/payment-card";
 import { parseRateMicros } from "@/domain/fx/decimal";
 import { DOC_LANGUAGES } from "@/lib/i18n/doc";
+import { productStockFields } from "./stock";
 import { OssCategorySchema } from "./oss";
 import { taxRateSchema } from "./tax-rate";
 import { EAS_CODES, validateEndpoint } from "@/lib/einvoice/eas";
@@ -387,6 +388,7 @@ export const productSchema = z.object({
   differential: z.boolean().default(false),
   // Phase 16e: OSS-Kategorie; ohne Angabe DB-Default NONE (Create) bzw. unveraendert (Update).
   ossCategory: OssCategorySchema.optional().describe("OSS-Kategorie (NONE | GOODS_DISTANCE | ELECTRONIC_SERVICE); wird beim Anlegen einer Position als Snapshot uebernommen"),
+  ...productStockFields,
 });
 export type ProductInput = z.infer<typeof productSchema>;
 
@@ -1158,6 +1160,7 @@ export const EmailLogStatus = z.enum(["QUEUED", "SENT", "DELIVERED", "BOUNCED", 
 export const deliveryNoteLineInputSchema = z.object({
   description: z.string().min(1),
   articleNumber: z.string().optional(),
+  productId: z.string().optional().describe("Artikel der Position; geht in die Rechnung über (Lagerbestand)"),
   quantityMilli: z.number().int().positive(),
   unit: z.string().min(1).default("C62"),
   sourceType: DocRefType.optional(),

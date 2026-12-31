@@ -49,7 +49,7 @@ describe("Vorschlag", () => {
     expect(await learned(o)).toMatchObject({ categoryKey: "BANKGEBUEHREN", reason: "wie beim letzten Umsatz mit dieser IBAN" });
     await assigned(o, "BANKGEBUEHREN");
     await assigned(o, "SOFTWARE", {}, "VST19");
-    expect(await learned(o)).toEqual({ categoryKey: "BANKGEBUEHREN", categoryName: "Bankgebühren", categoryDirection: "EXPENSE", taxCode: "NO_VST", reason: "wie bei 2 der letzten 3 Umsätze mit dieser IBAN" });
+    expect(await learned(o)).toEqual({ categoryKey: "BANKGEBUEHREN", categoryName: "Bankgebühren", categoryDirection: "EXPENSE", taxCode: "NO_VST", reason: "wie bei 2 der letzten 3 Umsätze mit dieser IBAN", unanimous: false });
     // andere IBAN, andere Richtung, fremde Firma
     expect(await learned(o, { counterpartyIban: TEST_IBANS.D })).toBeNull();
     expect(await learned(o, { direction: "CRDT" })).toBeNull();

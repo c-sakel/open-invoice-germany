@@ -7,12 +7,20 @@
  * ueber `loadByIds` nachgeladen) bzw. die ersten Optionen. Die Liste haengt per Portal
  * an `document.body` (nie abgeschnitten), unter 640 px als Bottom-Sheet.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { FloatingPanel } from "@/components/ui/FloatingPanel";
 import { inputCls } from "@/components/forms/fields";
 import { useRecent } from "@/components/ui/use-recent";
 
-export type SearchSelectOption = { id: string; label: string; subtitle?: string };
+export type SearchSelectOption = {
+  id: string;
+  label: string;
+  subtitle?: string;
+  /** Unsichtbare Suchwoerter (nur `options`). */
+  keywords?: string;
+  /** Ueberschrift ueber aufeinanderfolgenden Eintraegen derselben Gruppe (nur `options`, ohne Suchtext). */
+  group?: string;
+};
 type Option = SearchSelectOption;
 
 export interface SearchSelectProps {
@@ -28,7 +36,7 @@ export interface SearchSelectProps {
   required?: boolean;
   /** Name des versteckten Eingabefelds (Formular-Submit). */
   name?: string;
-  /** Clientseitige Optionen (< 50). */
+  /** Clientseitige Optionen (hoechstens etwa 100). */
   options?: Option[];
   /** Serverseitige Suche. */
   search?: (q: string, signal: AbortSignal) => Promise<Option[]>;
@@ -44,10 +52,33 @@ type Item = { kind: "empty" } | { kind: "option"; option: Option } | { kind: "cr
 
 const DEBOUNCE_MS = 200;
 const MAX_LOCAL_HITS = 50;
+const MAX_LOCAL_LIST = 120;
+const MAX_LOCAL_RECENT = 5;
+const RECENT_GROUP = "Zuletzt verwendet";
 
-function matches(o: Option, q: string): boolean {
-  const needle = q.toLowerCase();
-  return o.label.toLowerCase().includes(needle) || (o.subtitle ?? "").toLowerCase().includes(needle);
+const fold = (t: string): string => t.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
+
+/** Rang eines Treffers (kleiner = besser): Anfang des Namens, Name, Suchwort, Untertitel; null = kein Treffer. */
+function rankOf(o: Option, needle: string): number | null {
+  const label = fold(o.label);
+  if (label.startsWith(needle)) return 0;
+  if (label.includes(needle)) return 1;
+  const words = fold(o.keywords ?? "");
+  if (` ${words}`.includes(` ${needle}`)) return 2;
+  if (fold(o.subtitle ?? "").includes(needle)) return 3;
+  return words.includes(needle) ? 4 : null;
+}
+
+function localHits(options: readonly Option[], q: string): Option[] {
+  const needle = fold(q);
+  return options
+    .flatMap((o) => {
+      const rank = rankOf(o, needle);
+      return rank === null ? [] : [{ o, rank }];
+    })
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, MAX_LOCAL_HITS)
+    .map((x) => x.o);
 }
 
 export function SearchSelect({
@@ -179,15 +210,17 @@ export function SearchSelect({
 
   const shown: Option[] = useMemo(() => {
     if (q === "") {
-      if (recentOptions.length > 0) return recentOptions;
-      if (options) return options.slice(0, MAX_LOCAL_HITS);
-      return remote;
+      if (options) {
+        const last = recent.ids.flatMap((id) => options.find((o) => o.id === id) ?? []).slice(0, MAX_LOCAL_RECENT);
+        return [...last.map((o) => ({ ...o, group: RECENT_GROUP })), ...options.filter((o) => !last.includes(o))].slice(0, MAX_LOCAL_LIST);
+      }
+      return recentOptions.length > 0 ? recentOptions : remote;
     }
-    if (options) return options.filter((o) => matches(o, q)).slice(0, MAX_LOCAL_HITS);
+    if (options) return localHits(options, q);
     return remote;
-  }, [q, options, remote, recentOptions]);
+  }, [q, options, remote, recentOptions, recent.ids]);
 
-  const showRecentHeading = q === "" && recentOptions.length > 0;
+  const showRecentHeading = q === "" && !options && recentOptions.length > 0;
 
   const items: Item[] = useMemo(() => {
     const list: Item[] = [];
@@ -258,6 +291,13 @@ export function SearchSelect({
     }
   }
 
+  /** Gruppen-Ueberschrift vor dem Eintrag, wenn die Gruppe wechselt (nur ohne Suchtext). */
+  function groupHeading(i: number): string | null {
+    const groupOf = (x: Item | undefined) => (x?.kind === "option" ? x.option.group : undefined);
+    const group = q === "" ? groupOf(items[i]) : undefined;
+    return group !== undefined && group !== groupOf(items[i - 1]) ? group : null;
+  }
+
   const status = loading ? "Lädt…" : open && shown.length === 0 && q !== "" ? "Keine Treffer" : "";
   const inputValue = editing ? query : (selected?.label ?? "");
 
@@ -280,7 +320,12 @@ export function SearchSelect({
         aria-controls={listboxId}
         aria-autocomplete="list"
         aria-activedescendant={open && items[safeCursor] ? optionId(safeCursor) : undefined}
-        onFocus={() => setOpen(true)}
+        onFocus={(e) => {
+          setOpen(true);
+          // Der Name der Auswahl ist markiert: Tippen sucht sofort neu, statt an ihn anzuhaengen.
+          e.currentTarget.select();
+        }}
+        onClick={() => setOpen(true)}
         onChange={(e) => {
           setEditing(true);
           setQuery(e.target.value);
@@ -307,7 +352,13 @@ export function SearchSelect({
         {loading && items.length === 0 && <div aria-hidden="true" className="px-3 py-2 text-ink-muted">Lädt…</div>}
         {!loading && items.length === 0 && q !== "" && <div aria-hidden="true" className="px-3 py-2 text-ink-muted">Keine Treffer</div>}
         {items.map((item, i) => (
-          <div key={item.kind === "option" ? item.option.id : item.kind} id={optionId(i)} role="option" aria-selected={i === safeCursor}>
+          <Fragment key={item.kind === "option" ? item.option.id : item.kind}>
+          {groupHeading(i) && (
+            <div role="presentation" className="px-3 pt-3 pb-1 text-xs font-medium text-ink-muted">
+              {groupHeading(i)}
+            </div>
+          )}
+          <div id={optionId(i)} role="option" aria-selected={i === safeCursor}>
             <button
               type="button"
               tabIndex={-1}
@@ -325,6 +376,7 @@ export function SearchSelect({
               )}
             </button>
           </div>
+          </Fragment>
         ))}
       </FloatingPanel>
     </div>

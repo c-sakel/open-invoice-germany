@@ -26,6 +26,7 @@ import { correctionFxOverride } from "@/domain/fx/correction";
 import { creditAmountCents, stornoRefundCents } from "./amounts";
 import { downpaymentSettlement, isRoundingCent, loadCredited, lockSettlingFinals, stornoRest } from "./credit-rest";
 import { linePriceFields } from "@/domain/document/lines";
+import { bookCancelWithinTx } from "@/domain/stock/document";
 
 /** Zeilentypen, die keinen Betrag tragen (§8: HEADING/TEXT/SUBTOTAL nie in Summen/XML). */
 const NON_ITEM_LINE_TYPES = new Set(["HEADING", "TEXT", "SUBTOTAL"]);
@@ -299,6 +300,8 @@ export async function cancelInvoice(invoiceId: string, opts: CancelOptions) {
       where: { id: original.id },
       data: { status: "CANCELLED", reversedByInvoiceId: finalizedCredit.id },
     });
+
+    await bookCancelWithinTx(tx, { orgId: original.orgId, lineIds: original.lines.map((l) => l.id), creditId: finalizedCredit.id, actor, now });
 
     // Online-Zahlung: Bezahllink der stornierten Rechnung endgueltig deaktivieren (der Abbruch offener
     // Vorgaenge beim Anbieter erfolgt ausserhalb der Transaktion).

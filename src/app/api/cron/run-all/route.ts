@@ -4,6 +4,7 @@
  */
 import { NextResponse } from "next/server";
 import { runScheduledJobs } from "@/domain/scheduler/runner";
+import { checkForUpdate } from "@/domain/system/update-check";
 import { checkCronAuth } from "@/lib/cron-auth";
 import { describeError } from "@/lib/safe-error";
 
@@ -14,6 +15,8 @@ async function handle(req: Request) {
   const auth = checkCronAuth(req);
   if (auth === "unset") return NextResponse.json({ error: "CRON_SECRET nicht gesetzt" }, { status: 503 });
   if (auth === "unauthorized") return NextResponse.json({ error: "Nicht autorisiert" }, { status: 401 });
+  // Fuer Installationen ohne eingebauten Loop (SCHEDULER_ENABLED=false); hoechstens einmal taeglich, wirft nie.
+  void checkForUpdate();
   try {
     const results = await runScheduledJobs({ trigger: "CRON" });
     const ok = results.every((r) => r.ok);

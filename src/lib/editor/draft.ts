@@ -635,7 +635,6 @@ export function toInvoicePayload(d: DraftState, isEdit: boolean): Record<string,
 export function toDocumentPayload(d: DraftState, isEdit: boolean): Record<string, unknown> {
   // Bearbeiten: ein geleertes Feld geht als `null` an den Server (Weglassen hiesse "unveraendert").
   const clearable = (v: string) => optionalSelectValue(v, isEdit);
-  // productId dient nur der Ableitung der OSS-Kategorie beim Speichern; QuoteLine selbst hat keinen Produktbezug.
   const lines = draftLinesToPayload(d.lines, d.taxScheme);
 
   const shared: Record<string, unknown> = {
@@ -697,6 +696,7 @@ export function toDeliveryNotePayload(d: DraftState, isEdit = false): Record<str
       .map((l) => ({
         description: l.description,
         articleNumber: l.articleNumber || undefined,
+        productId: l.productId ?? undefined,
         quantityMilli: milliOrZero(l.quantity),
         unit: l.unit,
         // Lieferschein: nur Cent (dokumentierte Grenze); leer = Position ohne Preis (nicht 0,00).
@@ -1052,6 +1052,7 @@ export interface DeliveryNoteInitialLike {
   lines: {
     description: string;
     articleNumber: string;
+    productId?: string | null;
     /** Anzeige-/Rohform in Einheiten (z. B. "2.5"). */
     quantity: string;
     unit: string;
@@ -1097,6 +1098,7 @@ export function draftFromDeliveryNote(
             description: l.description,
             descriptionLong: "",
             articleNumber: l.articleNumber,
+            productId: l.productId,
             quantity: l.quantity,
             unit: l.unit,
             price: l.price,

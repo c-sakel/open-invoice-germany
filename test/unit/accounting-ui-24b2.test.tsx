@@ -216,7 +216,7 @@ describe("Handbuchung", () => {
     expect(html).toContain("Privateinlage");
     expect(html).toContain("Kategorie");
     expect(html).toContain("Kontenpaar");
-    expect(html).toContain("Bürobedarf");
+    expect(html).toContain('role="combobox"');
     expect(html).toContain("2026-05-10");
     expect(html).toContain("Vorerfassung, verbindlich ist die Buchführung der Kanzlei.");
   });

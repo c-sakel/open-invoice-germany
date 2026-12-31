@@ -5,12 +5,14 @@ import { useRouter } from "next/navigation";
 import { saveAndBookIncomingAction, saveIncomingAllocationAction } from "@/app/actions/accounting-incoming";
 import { Button } from "@/components/ui/Button";
 import { inputCls } from "@/components/forms/fields";
+import { CategoryPicker } from "@/components/accounting/CategoryPicker";
 import { accountingErrorText, dayLabel } from "@/components/accounting/accounting-ui";
 import { formatCents } from "@/lib/money";
 import { ENTERTAINMENT_NON_DEDUCTIBLE_KEY, FALLBACK_CATEGORY_KEY, type SuggestionTaxLine } from "@/domain/accounting/incoming/suggest-rules";
-import type { BookDto, IncomingPanelDto } from "./incoming-accounting-core";
+import type { BookDto, IncomingPanelDto, ReceiptPaymentsDto } from "./incoming-accounting-core";
 import { buildAllocationInput, calcLine, centsToInput, emptyLine, HINT_TEXT, lineFromSource, splitEntertainmentLine, taxCodeLabel, totalsOf, type AllocLineState } from "./incoming-accounting-ui";
 import { bookingSentence, bookInputFor, formHints, lineForGross, openWayLabel, payAccountLabel, payAccounts, suggestionExtras, taxCodeForCategory, taxPlainHelp, taxPlainLabel, type PayWay } from "./incoming-booking-ui";
+import { paymentLabel, ReceiptPaymentChoice, useBookWithPayment } from "./ReceiptPayments";
 
 const NOTE = "rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-sm text-ink";
 const CHIP = "rounded bg-pen/10 px-1.5 py-0.5 text-xs font-medium text-ink-soft";
@@ -26,11 +28,13 @@ interface Props {
   taxes: readonly SuggestionTaxLine[];
   /** Die Steuerzeilen stammen aus der E-Rechnung: nur dann gelten die Hinweise zu Satz und § 13b. */
   eInvoice: boolean;
+  /** Passende Bankzahlungen: gewaehlt, ersetzt die Zahlung den Zahlweg. */
+  payments?: ReceiptPaymentsDto | null;
   onBooked: (entry: BookDto) => void;
 }
 
 /** Kontieren und buchen: vorausgefuellt aus gespeicherter Kontierung oder Vorschlag; gebucht wird erst nach der Bestaetigung. */
-export function IncomingBookingForm({ id, dto, taxes, eInvoice, onBooked }: Props) {
+export function IncomingBookingForm({ id, dto, taxes, eInvoice, payments = null, onBooked }: Props) {
   const { view } = dto;
   const router = useRouter();
   const uid = useId();
@@ -52,6 +56,9 @@ export function IncomingBookingForm({ id, dto, taxes, eInvoice, onBooked }: Prop
   const [way, setWay] = useState<PayWay>(defaultWay);
   const [wayTouched, setWayTouched] = useState(false);
   const [bookingDate, setBookingDate] = useState("");
+  /** Eigene Wahl der Bankzahlung; `undefined` = noch keine, dann gilt die Vorauswahl. */
+  const [pickedPayment, setPickedPayment] = useState<string | null | undefined>(undefined);
+  const bookWithPayment = useBookWithPayment(id);
   const [baseSig, setBaseSig] = useState(sourceSig);
   const [stale, setStale] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -94,7 +101,10 @@ export function IncomingBookingForm({ id, dto, taxes, eInvoice, onBooked }: Prop
   const catName = (key: string) => dto.categories.find((c) => c.key === key)?.name ?? key;
   const receiptRates = taxes.map((t) => t.rateBasisPoints);
   const wayAccount = accounts.find((a) => String(a.number) === way);
-  const wayOk = way === "OPEN" || (wayAccount !== undefined && !wayAccount.blockedVia);
+  const matches = payments?.matches ?? [];
+  const paymentId = pickedPayment === undefined ? (payments?.preselected ?? null) : pickedPayment;
+  const payment = matches.find((m) => m.transactionId === paymentId) ?? null;
+  const wayOk = payment !== null || way === "OPEN" || (wayAccount !== undefined && !wayAccount.blockedVia);
   const viaBank = accounts.some((a) => a.blockedVia === "BANK");
   const viaCash = accounts.some((a) => a.blockedVia === "CASHBOOK");
   // Rest des Belegbruttos fuer die letzte Zeile, wenn alle anderen berechenbar sind.
@@ -176,7 +186,7 @@ export function IncomingBookingForm({ id, dto, taxes, eInvoice, onBooked }: Prop
     setBusy("book");
     setMsg(null);
     try {
-      const r = await saveAndBookIncomingAction(id, input, bookInputFor(way, bookingDate));
+      const r = payment ? { saved: false, ...(await bookWithPayment(payment, input)) } : await saveAndBookIncomingAction(id, input, bookInputFor(way, bookingDate));
       if (r.ok) {
         // Die Sperre bleibt: Bis die gebuchte Ansicht da ist, darf nichts mehr abgeschickt werden.
         onBooked(r.data);
@@ -202,18 +212,10 @@ export function IncomingBookingForm({ id, dto, taxes, eInvoice, onBooked }: Prop
 
   function categoryField(l: AllocLineState, i: number) {
     return (
-      <label className={FIELD}>
+      <div className={FIELD}>
         <span className={LABEL}>Kategorie</span>
-        <select className={`${inputCls} w-full min-w-0`} aria-label={nameOf("Kategorie", i)} value={l.categoryKey} onChange={(e) => onCategory(l, e.target.value)}>
-          <option value="">Bitte wählen</option>
-          {l.categoryKey !== "" && !dto.categories.some((c) => c.key === l.categoryKey) ? <option value={l.categoryKey}>{l.categoryKey} (nicht mehr verwendbar)</option> : null}
-          {dto.categories.map((c) => (
-            <option key={c.key} value={c.key}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </label>
+        <CategoryPicker label={nameOf("Kategorie", i)} value={l.categoryKey} categories={dto.categories} disabled={locked} onChange={(key) => onCategory(l, key)} />
+      </div>
     );
   }
 
@@ -306,6 +308,17 @@ export function IncomingBookingForm({ id, dto, taxes, eInvoice, onBooked }: Prop
 
       <fieldset disabled={locked} className="min-w-0 space-y-4">
         <legend className="sr-only">Kontierung</legend>
+        {matches.length > 0 ? (
+          <ReceiptPaymentChoice
+            matches={matches}
+            value={payment?.transactionId ?? null}
+            onChange={(txId) => {
+              setPickedPayment(txId);
+              setMsg(null);
+            }}
+            noneLabel={matches.length === 1 ? "Nicht mit dieser Zahlung verknüpfen" : "Keine davon"}
+          />
+        ) : null}
         {single ? (
           <div className="grid grid-cols-1 gap-4">
             {categoryField(lines[0], 0)}
@@ -339,39 +352,41 @@ export function IncomingBookingForm({ id, dto, taxes, eInvoice, onBooked }: Prop
           </ul>
         )}
 
-        <div className={FIELD}>
-          <label className={LABEL} htmlFor={`${uid}-way`}>
-            Zahlweg
-          </label>
-          <select
-            id={`${uid}-way`}
-            className={`${inputCls} w-full min-w-0`}
-            aria-describedby={viaBank || viaCash ? `${uid}-way-help` : undefined}
-            value={wayAccount || way === "OPEN" ? way : ""}
-            onChange={(e) => {
-              setWay(e.target.value);
-              setWayTouched(true);
-              setMsg(null);
-            }}
-          >
-            {way === "OPEN" || wayAccount ? null : <option value="">Bitte wählen</option>}
-            <option value="OPEN">{openWayLabel(creditNote)}</option>
-            {accounts.map((a) => (
-              <option key={a.number} value={a.number} disabled={!!a.blockedVia}>
-                {payAccountLabel(a, creditNote)}
-              </option>
-            ))}
-          </select>
-          {viaBank || viaCash ? (
-            <p id={`${uid}-way-help`} className="text-xs text-ink-muted">
-              {viaBank ? `Vom Bankkonto bezahlt? „${openWayLabel(creditNote)}“ wählen und den Umsatz im Bankabgleich zuordnen. ` : ""}
-              {viaCash ? "Bar aus der Kasse bezahlt? Den Beleg im Kassenbuch erfassen." : ""}
-            </p>
-          ) : null}
-        </div>
+        {payment ? null : (
+          <div className={FIELD}>
+            <label className={LABEL} htmlFor={`${uid}-way`}>
+              Zahlweg
+            </label>
+            <select
+              id={`${uid}-way`}
+              className={`${inputCls} w-full min-w-0`}
+              aria-describedby={viaBank || viaCash ? `${uid}-way-help` : undefined}
+              value={wayAccount || way === "OPEN" ? way : ""}
+              onChange={(e) => {
+                setWay(e.target.value);
+                setWayTouched(true);
+                setMsg(null);
+              }}
+            >
+              {way === "OPEN" || wayAccount ? null : <option value="">Bitte wählen</option>}
+              <option value="OPEN">{openWayLabel(creditNote)}</option>
+              {accounts.map((a) => (
+                <option key={a.number} value={a.number} disabled={!!a.blockedVia}>
+                  {payAccountLabel(a, creditNote)}
+                </option>
+              ))}
+            </select>
+            {viaBank || viaCash ? (
+              <p id={`${uid}-way-help`} className="text-xs text-ink-muted">
+                {viaBank ? `Vom Bankkonto bezahlt? „${openWayLabel(creditNote)}“ wählen und den Umsatz im Bankabgleich zuordnen. ` : ""}
+                {viaCash ? "Bar aus der Kasse bezahlt? Den Beleg im Kassenbuch erfassen." : ""}
+              </p>
+            ) : null}
+          </div>
+        )}
 
         <details open={showDetails} onToggle={(e) => setDetailsOpen(e.currentTarget.open)}>
-          <summary className="w-fit cursor-pointer text-sm font-medium text-ink-soft hover:text-ink">Details{single ? ": Beträge, Text, Datum, aufteilen" : ": Datum"}</summary>
+          <summary className="w-fit cursor-pointer text-sm font-medium text-ink-soft hover:text-ink">Details{single ? `: Beträge, Text, ${payment ? "" : "Datum, "}aufteilen` : ": Datum"}</summary>
           <div className="mt-3 grid grid-cols-2 gap-3 border-l-2 border-rule pl-3">
             {single ? amountFields(lines[0], 0) : null}
             {single && calcs[0].error ? (
@@ -379,7 +394,7 @@ export function IncomingBookingForm({ id, dto, taxes, eInvoice, onBooked }: Prop
                 {calcs[0].error}
               </p>
             ) : null}
-            {dateField}
+            {payment ? null : dateField}
             {single && lines[0].taxCode !== "" ? <p className="col-span-2 text-xs text-ink-muted">Steuerschlüssel in der Buchhaltung: {taxCodeLabel(lines[0].taxCode)}</p> : null}
             {hasSuggestion && (edited || !fromSuggestion) ? (
               <div className="col-span-2">
@@ -453,7 +468,7 @@ export function IncomingBookingForm({ id, dto, taxes, eInvoice, onBooked }: Prop
           }}
         >
           <p id={`${uid}-sentence`} className="font-medium text-ink">
-            {bookingSentence({ lines, way, accounts, creditNote, day: bookingDate || view.header.issueDay, categoryName: catName })}
+            {bookingSentence({ lines, way, accounts, creditNote, day: bookingDate || view.header.issueDay, categoryName: catName, ...(payment ? { payment: `vom ${paymentLabel(payment)}` } : {}) })}
           </p>
           <p className="text-xs text-ink-soft">Danach lässt sich die Buchung nur noch stornieren, nicht mehr ändern.</p>
           <div className="flex flex-wrap gap-2">
@@ -468,7 +483,7 @@ export function IncomingBookingForm({ id, dto, taxes, eInvoice, onBooked }: Prop
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           <Button ref={bookRef} variant="primary" disabled={busy !== null || diffBad || blockers.length > 0} onClick={askToBook}>
-            Speichern und buchen
+            {payment ? "Buchen und mit dieser Zahlung verknüpfen" : "Speichern und buchen"}
           </Button>
           {unsaved ? (
             <Button variant="quiet" disabled={busy !== null} onClick={() => void save()}>

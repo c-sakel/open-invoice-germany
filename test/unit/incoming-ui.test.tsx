@@ -20,6 +20,7 @@ const { ValidationResult } = await import("@/components/incoming/ValidationResul
 const { IncomingList } = await import("@/components/incoming/IncomingList");
 const { PrintHeader } = await import("@/components/incoming/PrintHeader");
 const { PrintArea, INCOMING_PRINT_AREA_ID } = await import("@/components/incoming/PrintArea");
+const { IncomingQueueBar } = await import("@/components/incoming/IncomingQueueBar");
 const { IncomingDropzone } = await import("@/components/incoming/IncomingDropzone");
 const { IncomingWorkflow } = await import("@/components/incoming/IncomingWorkflow");
 const { IncomingPayment } = await import("@/components/incoming/IncomingPayment");
@@ -30,7 +31,7 @@ const { IncomingHistory } = await import("@/components/incoming/IncomingHistory"
 const { IncomingHandoverForm } = await import("@/components/incoming/IncomingHandoverForm");
 const { actionNeedsReason, reasonProblem, historyText, isOverdue, tabCount, tabFilter } = await import("@/components/incoming/incoming-ui");
 const { RevalidateButton } = await import("@/components/incoming/RevalidateButton");
-const { classifyUploadReply, planUploads, formatIncomingMoney, handoverErrorText } = await import("@/components/incoming/incoming-ui");
+const { classifyUploadReply, nextStep, parseQueuePosition, planUploads, formatIncomingMoney, handoverErrorText } = await import("@/components/incoming/incoming-ui");
 
 const fx = (n: string) => fs.readFileSync(path.resolve(__dirname, "../fixtures/incoming", n), "utf8");
 
@@ -172,9 +173,8 @@ describe("Druckansicht und Liste", () => {
     expect(html).not.toContain("<b>Muster");
   });
 
-  it("Navigation: Belege steht nach Bankabgleich", () => {
-    const labels = NAV_GROUPS.find((g) => g.key === "verkauf")!.items.map((i) => i.label);
-    expect(labels.indexOf("Belege")).toBe(labels.indexOf("Bankabgleich") + 1);
+  it("Navigation: Belege steht als Erstes unter Buchhaltung", () => {
+    expect(NAV_GROUPS.find((g) => g.key === "buchhaltung")!.items[0]).toMatchObject({ href: "/eingang", label: "Belege" });
   });
 });
 
@@ -372,16 +372,46 @@ describe("Lieferant, Kopfdaten, Notiz, Übergabe", () => {
     expect(plain).toContain("Belegnummer</span>");
   });
 
-  it("Ablage: Belegtyp für den Stapel und Knopf „Foto aufnehmen“; Liste: Belegtyp-Filter und Typ je Zeile", () => {
+  it("Ablage: Belegtyp für den Stapel und Knopf „Beleg scannen“; Liste: Belegtyp-Filter und Typ je Zeile", () => {
     const drop = renderToStaticMarkup(<IncomingDropzone />);
     expect(drop).toContain("Belegtyp");
     expect(drop).toContain("Quittung/Kassenbon");
-    expect(drop).toContain("Foto aufnehmen");
+    expect(drop).toContain("Beleg scannen");
+    expect(drop).not.toContain("<details open");
     const list = renderToStaticMarkup(
       <IncomingList rows={[]} tab="ALL" counts={{}} validationCounts={{}} pruefung={null} belegtyp="RECEIPT" page={1} pageCount={1} today="2026-12-01" />,
     );
     expect(list).toContain('name="belegtyp"');
     expect(list).toContain("Keine Belege in dieser Ansicht.");
+  });
+
+  it("nächster Schritt je Beleg in Alltagssprache", () => {
+    const base = { status: "NEW", docType: "INVOICE", validationStatus: "NOT_APPLICABLE", duplicate: false, hasAmount: true, accounting: "ON" as const, booked: false };
+    const text = (over: Partial<Parameters<typeof nextStep>[0]>) => nextStep({ ...base, ...over });
+    expect(text({})).toEqual({ text: "Buchen", done: false });
+    expect(text({ hasAmount: false })).toEqual({ text: "Betrag eintragen", done: false });
+    expect(text({ booked: true })).toEqual({ text: "Gebucht", done: true });
+    expect(text({ status: "PAID" })).toEqual({ text: "Buchen", done: false }); // bezahlt vermerkt ist noch nicht gebucht
+    expect(text({ status: "REJECTED" }).done).toBe(true);
+    expect(text({ docType: "OTHER" })).toEqual({ text: "Wird nicht gebucht", done: true });
+    expect(text({ duplicate: true }).text).toBe("Doppelt? Prüfen");
+    expect(text({ validationStatus: "INVALID" }).text).toBe("Fehler ansehen");
+    const off = { accounting: "OFF" as const };
+    expect(text({ ...off, status: "NEW" }).text).toBe("Prüfen");
+    expect(text({ ...off, status: "CHECKED" }).text).toBe("Freigeben");
+    expect(text({ ...off, status: "APPROVED" }).text).toBe("Bezahlen");
+    expect(text({ ...off, status: "PAID" })).toEqual({ text: "Bezahlt", done: true });
+  });
+
+  it("Stelle in der Reihe: nur ganze Zahlen ab 1", () => {
+    expect(["1", "27", "0", "-1", "2.5", "x", "99999", undefined].map((v) => parseQueuePosition(v))).toEqual([1, 27, null, null, null, null, null, null]);
+    expect(parseQueuePosition(["2"])).toBeNull();
+    const bar = (queue: Parameters<typeof IncomingQueueBar>[0]["queue"], booked: boolean) => renderToStaticMarkup(<IncomingQueueBar queue={queue} booked={booked} />);
+    const next = { id: "b", href: "/eingang/b?reihe=3" };
+    expect(bar({ pos: 2, total: 7, next }, false)).toContain("Beleg 2 von 7");
+    expect(bar({ pos: 2, total: 7, next }, false)).toContain("Überspringen");
+    expect(bar({ pos: 2, total: 7, next }, true)).toContain("Nächster Beleg");
+    expect(bar({ pos: 7, total: 7, next: null }, false)).toContain("Übersprungene Belege bleiben in der Liste offen");
   });
 
   it("Notizbereich trägt den Hinweistext", () => {

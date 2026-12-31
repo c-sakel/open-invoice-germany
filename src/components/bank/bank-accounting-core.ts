@@ -8,10 +8,12 @@ import { ZodError } from "zod";
 import { dbInternal } from "@/lib/db";
 import { describeError } from "@/lib/safe-error";
 import { NotFoundError } from "@/domain/errors";
+import { BankAllocationError, BankConflictError } from "@/domain/bank/errors";
+import { PaymentError } from "@/domain/invoice/payment";
 import { AccountingError } from "@/domain/accounting/errors";
 import { TAX_CODE_LIST } from "@/domain/accounting/tax-code/codes";
 import { isAccountingEnabled } from "@/domain/accounting/incoming/read";
-import { assignBankTransaction, undoBankAssignment } from "@/domain/accounting/bank/assign";
+import { assignBankTransaction, undoBankAssignment, type AssignedLine } from "@/domain/accounting/bank/assign";
 import { getBankTransactionAccounting } from "@/domain/accounting/bank/assign-read";
 import { linkReceipt, createOwnReceipt, RECEIPT_MISMATCH_HINT } from "@/domain/accounting/bank/receipts";
 import { searchAssignableIncoming, suggestDebitMatches, type AssignableIncomingHit } from "@/domain/accounting/bank/suggest-debit";
@@ -19,9 +21,10 @@ import { learnedBankSuggestions } from "@/domain/accounting/bank/learn";
 import { ruleSuggestions } from "@/domain/accounting/bank/rule-run";
 import { createBankRule } from "@/domain/accounting/bank/rules";
 import { loadCategoryContext } from "@/domain/accounting/bank/targets/category";
+import { acceptBankProposal } from "@/domain/accounting/bank/proposal";
 import { listCashBooks } from "@/domain/accounting/cash/read";
 import { IncomingDuplicateError } from "@/domain/incoming/errors";
-import { bankAssignSchema } from "@/schemas/bank-accounting";
+import { acceptProposalsSchema, bankAssignSchema, ownReceiptSchema } from "@/schemas/bank-accounting";
 import { accountingErrorText } from "@/components/accounting/accounting-ui";
 import type { BankActionResult, BankAssignmentView, DebitSuggestionView, LearnedBankSuggestionView, RuleSuggestionView } from "./bank-view";
 import { firstError } from "@/lib/forms/issue-text";
@@ -43,6 +46,8 @@ function failure(e: unknown, what: string): { ok: false; error: string } {
   if (e instanceof AccountingError) return { ok: false, error: HINTED.has(e.code) ? `${accountingErrorText(e.code)} ${RECEIPT_MISMATCH_HINT}` : accountingErrorText(e.code) };
   if (e instanceof NotFoundError) return { ok: false, error: NOT_FOUND };
   if (e instanceof IncomingDuplicateError) return { ok: false, error: DUPLICATE };
+  // Bankabgleich mit Kundenrechnungen: feste Meldungen der Domain ohne Eingabeinhalt.
+  if (e instanceof BankConflictError || e instanceof BankAllocationError || e instanceof PaymentError) return { ok: false, error: e.message };
   console.error(`Bankzuordnung ${what}:`, describeError(e));
   return { ok: false, error: GENERIC };
 }
@@ -248,18 +253,57 @@ export async function createRuleFromLearnedCore(orgId: string, actor: string, tx
 
 export interface AssignResultDto {
   assignments: number;
+  /** Zu mindestens einer neuen Zuordnung verlangt die Kategorie einen Beleg, und es liegt keiner vor. */
+  receiptMissing: boolean;
+  /** Nur bei gewuenschtem Eigenbeleg: Nummer oder Grund, warum er fehlt (die Zuordnung ist trotzdem gebucht). */
+  ownReceipt: { reference: string | null; problem: string | null } | null;
   restCents: number;
   status: string;
   replayed: boolean;
 }
 
-export async function assignCore(orgId: string, actor: string, txId: unknown, input: unknown, opts: { now?: Date } = {}): Promise<UiResult<AssignResultDto>> {
+/** Zuordnung auf eine Kategorie mit Belegpflicht (ein Beleg haengt an einer neuen Zuordnung noch nie). */
+async function receiptMissingFor(orgId: string, assignments: readonly AssignedLine[]): Promise<AssignedLine | null> {
+  const keys = assignments.flatMap((a) => (a.target === "CATEGORY" && a.categoryKey !== null ? [a.categoryKey] : []));
+  if (keys.length === 0) return null;
+  const required = await dbInternal.bookingCategory.findMany({ where: { orgId, key: { in: keys }, receiptRequired: true }, select: { key: true } });
+  return assignments.find((a) => required.some((c) => c.key === a.categoryKey)) ?? null;
+}
+
+const ownReceiptWish = ownReceiptSchema.pick({ payee: true, reason: true });
+
+/** Umsatz zuordnen; mit `ownReceipt` (Empfaenger, Grund) danach gleich der Eigenbeleg zu der einen Zuordnung. */
+export async function assignCore(orgId: string, actor: string, txId: unknown, input: unknown, opts: { now?: Date; ownReceipt?: unknown } = {}): Promise<UiResult<AssignResultDto>> {
   try {
     if (typeof txId !== "string") throw new NotFoundError(NOT_FOUND);
-    // Zuerst die Eingabe pruefen (feste Meldung des Schemas), dann der Dienst (Sperren, Buchung, Invariante).
-    bankAssignSchema.parse(input);
-    const r = await assignBankTransaction(orgId, txId, input, actor, { createdBy: "user", ...(opts.now ? { now: opts.now } : {}) });
-    return { ok: true, data: { assignments: r.assignments.length, restCents: r.transaction.restCents, status: r.transaction.status, replayed: r.replayed } };
+    // Zuerst die Eingaben pruefen (feste Meldung des Schemas), dann der Dienst (Sperren, Buchung, Invariante).
+    const { idempotencyKey } = bankAssignSchema.parse(input);
+    const wish = opts.ownReceipt === undefined ? null : ownReceiptWish.parse(opts.ownReceipt);
+    const now = opts.now ? { now: opts.now } : {};
+    const r = await assignBankTransaction(orgId, txId, input, actor, { createdBy: "user", ...now });
+    const missing = await receiptMissingFor(orgId, r.assignments);
+    let ownReceipt: AssignResultDto["ownReceipt"] = null;
+    if (wish !== null && missing !== null) {
+      const { bookingDate } = await dbInternal.bankTransaction.findFirstOrThrow({ where: { orgId, id: txId }, select: { bookingDate: true } });
+      const made = await ownReceiptCore(
+        orgId,
+        actor,
+        { ...wish, date: bookingDate.toISOString().slice(0, 10), amountCents: missing.amountCents, assignmentId: missing.id, idempotencyKey: `${idempotencyKey}:eb` },
+        now,
+      );
+      ownReceipt = made.ok ? { reference: made.data.reference, problem: made.data.linkProblem } : { reference: null, problem: made.error };
+    }
+    return {
+      ok: true,
+      data: {
+        assignments: r.assignments.length,
+        receiptMissing: missing !== null && (ownReceipt === null || ownReceipt.problem !== null),
+        ownReceipt,
+        restCents: r.transaction.restCents,
+        status: r.transaction.status,
+        replayed: r.replayed,
+      },
+    };
   } catch (e) {
     return failure(e, "zuordnen");
   }
@@ -316,6 +360,31 @@ export async function ownReceiptCore(orgId: string, actor: string, input: unknow
   } catch (e) {
     return failure(e, "Eigenbeleg");
   }
+}
+
+export interface AcceptRowDto {
+  transactionId: string;
+  ok: boolean;
+  error: string | null;
+}
+
+/**
+ * Angezeigte Vorschlaege uebernehmen: jede Zeile einzeln gebucht, eine gescheiterte haelt die anderen nicht auf. Der Server
+ * berechnet jeden Vorschlag neu und bucht nur, was der Fingerabdruck der Anzeige beschreibt.
+ */
+export async function acceptProposalsCore(orgId: string, actor: string, input: unknown, opts: { now?: Date } = {}): Promise<UiResult<AcceptRowDto[]>> {
+  const parsed = acceptProposalsSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: firstError(parsed.error.issues) };
+  const rows: AcceptRowDto[] = [];
+  for (const { transactionId, fingerprint } of parsed.data.items) {
+    try {
+      await acceptBankProposal(orgId, transactionId, fingerprint, actor, { createdBy: "user", onlySure: parsed.data.onlySure, ...(opts.now ? { now: opts.now } : {}) });
+      rows.push({ transactionId, ok: true, error: null });
+    } catch (e) {
+      rows.push({ transactionId, ok: false, error: failure(e, "Vorschlag").error });
+    }
+  }
+  return { ok: true, data: rows };
 }
 
 /** Freie Suche nach offenen Eingangsbelegen für den Zuordnungsdialog (Org-Scope, höchstens 20 Treffer, nur lesend). */

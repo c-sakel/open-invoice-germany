@@ -19,6 +19,12 @@ const PATHS: Record<NavIconName, string> = {
   menu: "M4 6h16M4 12h16M4 18h16",
   close: "M6 6l12 12M18 6L6 18",
   logout: "M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9",
+  "chevron-up": "M6 15l6-6 6 6",
+  documents: "M8 3h11v14H8zM5 7v14h11",
+  cash: "M3 7h18v10H3zM12 14.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM6.5 10v4M17.5 10v4",
+  chart: "M4 20h16M7 20v-7M12 20V5M17 20v-10",
+  check: "M5 3h14v18H5zM9 12l2.2 2.2L15.5 10",
+  more: "M6 12h.01M12 12h.01M18 12h.01",
   "chevron-left": "M15 6l-6 6 6 6",
   "chevron-right": "M9 6l6 6-6 6",
 };

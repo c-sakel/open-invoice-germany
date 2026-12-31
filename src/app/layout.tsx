@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import "@fontsource-variable/ibm-plex-sans";
@@ -7,7 +7,9 @@ import "./globals.css";
 import { getCurrentUserId } from "@/lib/auth/server";
 import { AppShell } from "@/components/shell/AppShell";
 import { SlimShell } from "@/components/shell/SlimShell";
+import { getUpdateNotice } from "@/domain/system/update-check";
 import { unreadCount } from "@/domain/notifications/create";
+import { stockInUse } from "@/domain/stock/levels";
 import { PUBLIC_NO_NAV_HEADER, PATHNAME_HEADER } from "@/proxy";
 import { dbInternal } from "@/lib/db";
 import { DEFAULT_APP_NAME, DEFAULT_BRAND, getOrgAndBrand, safeBrand } from "@/domain/settings/brand";
@@ -23,12 +25,17 @@ import pkg from "@/../package.json";
 // `src/domain/settings/brand.ts` (dort steht bereits `loadBrand`); hier nur re-importiert,
 // damit `generateMetadata`/`RootLayout` unveraendert bleiben.
 
+/** `cover`: nur damit liefert iOS die Raender fuer `env(safe-area-inset-*)` (untere Leiste, Kopfleiste, globals.css). */
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
+
 export async function generateMetadata(): Promise<Metadata> {
   // Phase 12c: der Produktname ist ueberschreibbar (Einstellungen -> Marke). Ohne
   // Organisation (Setup-Zustand) gelten die Produktvorgaben — generateMetadata darf die
   // Seite nie reissen.
   let brand = DEFAULT_BRAND;
   let iconUrl = "/api/branding/icon";
+  // iOS nimmt fuer den Startbildschirm nur dieses Symbol, nicht die aus dem Manifest.
+  let appleIcon = "/icons/app-180.png";
   const result = await getOrgAndBrand();
   if (result) {
     brand = result.brand;
@@ -36,8 +43,9 @@ export async function generateMetadata(): Promise<Metadata> {
       // Cache-Busting fuers Favicon: die Route selbst cacht 5 Minuten (Task 2); ein neuer
       // Upload soll trotzdem sofort sichtbar sein. `updatedAt` ist billig (indizierter
       // Unique-Key, eine Spalte) und steht nicht auf `Brand` (siehe test/unit/brand-schemas.test.ts).
-      const row = await dbInternal.brandingSettings.findUnique({ where: { orgId: result.org.id }, select: { updatedAt: true } });
+      const row = await dbInternal.brandingSettings.findUnique({ where: { orgId: result.org.id }, select: { updatedAt: true, faviconPath: true } });
       if (row) iconUrl = `/api/branding/icon?v=${row.updatedAt.getTime()}`;
+      if (row?.faviconPath) appleIcon = iconUrl;
     } catch {
       // Icon-Cache-Busting ist best effort — ohne Treffer bleibt die ungebustete URL.
     }
@@ -48,7 +56,7 @@ export async function generateMetadata(): Promise<Metadata> {
     applicationName: brand.appName,
     description:
       "Kostenlose, self-hostbare Open-Source-Rechnungssoftware für Deutschland: E-Rechnung (XRechnung/ZUGFeRD), GoBD, § 14 UStG, Kleinunternehmer § 19.",
-    icons: { icon: iconUrl },
+    icons: { icon: iconUrl, apple: appleIcon },
   };
 }
 
@@ -110,13 +118,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // (nicht der Produktname) traegt die Sidebar-Zeile — ein leerer Wert blendet sie aus.
   let orgName = "";
   let unread = 0;
+  let showStock = false;
   let brand = DEFAULT_BRAND;
   const result = await getOrgAndBrand();
   if (result) {
     orgName = result.org.legalName;
     brand = result.brand;
     try {
-      unread = await unreadCount(result.org.id);
+      [unread, showStock] = await Promise.all([unreadCount(result.org.id), stockInUse(result.org.id)]);
     } catch {
       // Benachrichtigungszaehler ist best effort — Shell trotzdem rendern
     }
@@ -125,7 +134,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="de">
       <body className="min-h-screen bg-paper text-ink font-sans antialiased">
-        <AppShell orgName={orgName} unreadCount={unread} appVersion={pkg.version} brand={brand}>
+        <AppShell orgName={orgName} unreadCount={unread} appVersion={pkg.version} update={getUpdateNotice(pkg.version)} brand={brand} showStock={showStock}>
           {children}
         </AppShell>
       </body>

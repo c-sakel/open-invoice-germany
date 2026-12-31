@@ -72,6 +72,7 @@ export async function createBusinessDocumentWithinTx(
     discountPermille: l.discountPermille,
     discountCents: l.discountCents,
     ossCategory: l.lineType === "ITEM" ? ossCategories[i] : null,
+    productId: l.lineType === "ITEM" ? (l.productId ?? null) : null,
     lineNetCents: l.lineType === "ITEM" ? computeLineNet(l).lineNetCents : 0,
   }));
   // Nicht-ITEM-Zeilen gehen nie in Summen/Steuerberechnung ein (§8).

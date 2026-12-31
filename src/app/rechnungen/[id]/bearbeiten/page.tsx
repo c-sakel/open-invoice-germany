@@ -1,4 +1,3 @@
-import { PRODUCT_OPTIONS_LIMIT } from "@/lib/editor/constants";
 import { notFound, redirect } from "next/navigation";
 import { getActiveOrg } from "@/lib/org";
 import { dbInternal } from "@/lib/db";
@@ -12,7 +11,7 @@ import { listAttachments } from "@/domain/attachment/manage";
 import { loadPrintSettings, effectivePrintOptions } from "@/domain/settings/print";
 import { printOptionsOverrideSchema } from "@/schemas";
 import { listLayouts } from "@/lib/pdf/layouts/registry";
-import { EDITOR_PRODUCT_SELECT } from "@/domain/product/lookup";
+import { loadEditorProducts } from "@/domain/product/lookup";
 
 export const dynamic = "force-dynamic";
 
@@ -31,12 +30,7 @@ export default async function BearbeitenPage({ params }: { params: Promise<{ id:
   const [bootstrap, products, paymentMethods, attachments, documentSettings] = await Promise.all([
     // Nur der Kunde des Entwurfs (auch archiviert) samt Kontakten/Adressen.
     loadEditorCustomerBootstrap(org.id, inv.customerId, true),
-    dbInternal.product.findMany({
-      where: { orgId: org.id, isArchived: false },
-      select: EDITOR_PRODUCT_SELECT,
-      orderBy: { name: "asc" },
-      take: PRODUCT_OPTIONS_LIMIT,
-    }),
+    loadEditorProducts(org.id),
     listPaymentMethods(org.id),
     listAttachments(org.id, "INVOICE", inv.id),
     loadDocumentSettings(org.id),

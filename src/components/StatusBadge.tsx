@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { statusLabel } from "@/lib/status-label";
 
 export type StatusTone = "neutral" | "pen" | "seal" | "stamp" | "ledger";
 
@@ -10,38 +11,38 @@ const TONE_CLASS: Record<StatusTone, { badge: string; dot: string }> = {
   ledger: { badge: "text-ledger ring-ledger/30", dot: "bg-ledger" },
 };
 
-const MAP: Record<string, { label: string; tone: StatusTone }> = {
-  DRAFT: { label: "Entwurf", tone: "neutral" },
-  FINALIZED: { label: "Festgeschrieben", tone: "pen" },
-  SENT: { label: "Versendet", tone: "pen" },
-  PARTIALLY_PAID: { label: "Teilbezahlt", tone: "seal" },
-  PAID: { label: "Bezahlt", tone: "ledger" },
-  CANCELLED: { label: "Storniert", tone: "stamp" },
+const TONE: Record<string, StatusTone> = {
+  DRAFT: "neutral",
+  FINALIZED: "pen",
+  SENT: "pen",
+  PARTIALLY_PAID: "seal",
+  PAID: "ledger",
+  CANCELLED: "stamp",
   // QuoteStatus (Angebot/AB/Proforma)
-  ACCEPTED: { label: "Angenommen", tone: "ledger" },
-  REJECTED: { label: "Abgelehnt", tone: "stamp" },
-  EXPIRED: { label: "Abgelaufen", tone: "seal" },
+  ACCEPTED: "ledger",
+  REJECTED: "stamp",
+  EXPIRED: "seal",
   // DeliveryNoteStatus
-  CREATED: { label: "Erstellt", tone: "pen" },
-  DELIVERED: { label: "Geliefert", tone: "ledger" },
+  CREATED: "pen",
+  DELIVERED: "ledger",
   // EffectiveInvoiceStatus (Phase 8b, §39 — src/domain/invoice/status.ts): OPEN/DUE/
   // OVERDUE werden NIE gespeichert, nur angezeigt. Labels aus INVOICE_STATUS_LABEL
   // uebernommen (dort die Quelle der Wahrheit fuer den Text), hier nur der Ton ergaenzt.
-  OPEN: { label: "Offen", tone: "pen" },
-  DUE: { label: "Fällig heute", tone: "seal" },
-  OVERDUE: { label: "Überfällig", tone: "stamp" },
+  OPEN: "pen",
+  DUE: "seal",
+  OVERDUE: "stamp",
   // Kunden-Archivstatus (Task 4, Kunden-Detailseite).
-  ARCHIVED: { label: "Archiviert", tone: "neutral" },
-  ACTIVE: { label: "Aktiv", tone: "ledger" },
-  PAUSED: { label: "Pausiert", tone: "seal" },
-  ENDED: { label: "Beendet", tone: "neutral" },
+  ARCHIVED: "neutral",
+  ACTIVE: "ledger",
+  PAUSED: "seal",
+  ENDED: "neutral",
   // DunningState (Mahnsperre je Rechnung): ACTIVE/PAUSED siehe oben.
-  STOPPED: { label: "Beendet", tone: "stamp" },
+  STOPPED: "stamp",
 };
 
 /** Ton eines Status; unbekannte Werte sind neutral. */
 export function statusTone(status: string): StatusTone {
-  return MAP[status]?.tone ?? "neutral";
+  return TONE[status] ?? "neutral";
 }
 
 function Pill({ tone, children }: { tone: StatusTone; children: ReactNode }) {
@@ -61,7 +62,7 @@ function Pill({ tone, children }: { tone: StatusTone; children: ReactNode }) {
  * macht sichtbar, dass bereits eine Teilzahlung eingegangen ist.
  */
 export function StatusBadge({ status, partiallyPaid }: { status: string; partiallyPaid?: boolean }) {
-  const s = MAP[status] ?? { label: status, tone: "neutral" as const };
+  const s = { label: statusLabel(status), tone: statusTone(status) };
   const label = partiallyPaid && status !== "PARTIALLY_PAID" ? `${s.label} · teilbezahlt` : s.label;
   return <Pill tone={s.tone}>{label}</Pill>;
 }

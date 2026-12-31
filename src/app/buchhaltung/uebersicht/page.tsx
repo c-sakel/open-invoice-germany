@@ -122,11 +122,9 @@ export default async function FinanceOverviewPage({ searchParams }: { searchPara
             {o.accountingEnabled ? (
               <>
                 {" "}
-                Die Werte je Kennzahl stehen unter{" "}
-                <Link href={`/buchhaltung/auswertungen/umsatzsteuer?year=${year}`} className="font-medium text-pen hover:underline">
-                  Umsatzsteuer-Voranmeldung
+                <Link href="/buchhaltung/umsatzsteuer" className="font-medium text-pen hover:underline">
+                  Voranmeldung Schritt für Schritt vorbereiten
                 </Link>
-                .
               </>
             ) : null}
           </p>

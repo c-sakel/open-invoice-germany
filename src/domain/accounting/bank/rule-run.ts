@@ -213,13 +213,13 @@ interface Candidate {
 }
 
 /** Geschlossene Monate der Firma als `JJJJ-M`. */
-async function closedMonths(orgId: string): Promise<Set<string>> {
+export async function closedMonths(orgId: string): Promise<Set<string>> {
   const rows = await dbInternal.accountingPeriod.findMany({ where: { orgId, status: "CLOSED" }, select: { year: true, month: true } });
   return new Set(rows.map((r) => `${r.year}-${r.month}`));
 }
 
 /** Monat des Buchungstags (UTC-Mitternacht des Kalendertags = Berliner Kalendertag der Zuordnung). */
-function monthKeyOf(bookingDate: Date): string {
+export function monthKeyOf(bookingDate: Date): string {
   return `${bookingDate.getUTCFullYear()}-${bookingDate.getUTCMonth() + 1}`;
 }
 

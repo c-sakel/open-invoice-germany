@@ -44,6 +44,8 @@ describe("Karte am Beleg", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ja, vergessen" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Die Buchhaltung ist nicht eingeschaltet.");
     calls.result = { ok: true, data: null };
+    // Solange der erste Versuch laeuft, ist der Knopf gesperrt.
+    await waitFor(() => expect((screen.getByRole("button", { name: "Ja, vergessen" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Ja, vergessen" }));
     await screen.findByText(/Die Buchungen selbst sind unverändert/);
     expect(calls.forget).toEqual([{ incomingInvoiceId: "inc1" }, { incomingInvoiceId: "inc1" }]);

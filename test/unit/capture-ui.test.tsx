@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { MAX_IMAGE_DIMENSION } from "@/domain/incoming/limits";
-import { addPages, captureMaxEdge, fitWithin, movePage, remainingPages, removePage } from "@/components/incoming/capture-ui";
+import { addPages, captureMaxEdge, fitWithin, movePage, remainingPages, removePage, suggestDocType } from "@/components/incoming/capture-ui";
 
 describe("fitWithin", () => {
   it("verkleinert die lange Kante, Seitenverhaeltnis bleibt", () => {
@@ -43,5 +43,16 @@ describe("Seitenliste", () => {
     expect(res.list[19]).toBe(100);
     expect(res.dropped).toBe(2);
     expect(addPages([], [1]).dropped).toBe(0);
+  });
+});
+
+describe("Vorschlag fuer den Belegtyp", () => {
+  it("A4 und mehrere Seiten: Rechnung; schmaler Bon: Quittung", () => {
+    expect(suggestDocType([{ width: 1754, height: 2480 }])).toBe("INVOICE");
+    expect(suggestDocType([{ width: 2480, height: 1754 }])).toBe("INVOICE");
+    expect(suggestDocType([{ width: 1000, height: 4000 }])).toBe("RECEIPT");
+    expect(suggestDocType([{ width: 1000, height: 1050 }])).toBe("RECEIPT");
+    expect(suggestDocType([{ width: 1000, height: 4000 }, { width: 1000, height: 4000 }])).toBe("INVOICE");
+    expect(suggestDocType([])).toBe("INVOICE");
   });
 });

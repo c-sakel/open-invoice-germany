@@ -118,4 +118,17 @@ describe("extractHeader", () => {
     expect(r.suggestion.docType).toBe("CREDIT_NOTE");
     expect(r.suggestion.grossCents).toBe(500);
   });
+
+  it.each([
+    ["Verkauft von Muster Elektronik Co., Ltd", "Muster Elektronik Co., Ltd"],
+    ["Lieferant: Beispiel Handel GmbH", "Beispiel Handel GmbH"],
+    ["Sold by Example Trading LLC", "Example Trading LLC"],
+    ["Verkaufshaus Muster GmbH", "Verkaufshaus Muster GmbH"],
+  ])("Lieferantenname ohne Beschriftung davor: %s", (line, name) => {
+    expect(extractHeader(["Rechnung", line, "Musterstr. 1", "12345 Musterort"], ctx).suggestion.supplierName).toBe(name);
+  });
+
+  it("eine Zeile nur mit der Beschriftung ist kein Lieferantenname", () => {
+    expect(extractHeader(["Verkauft von", "Blumenladen Muster", "12345 Musterort"], ctx).suggestion.supplierName).toBe("Blumenladen Muster");
+  });
 });

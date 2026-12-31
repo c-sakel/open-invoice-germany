@@ -28,6 +28,7 @@ import { downpaymentSettlement, loadCreditedService, lockSettlingFinals } from "
 import type { InvoiceLine, Prisma } from "@/generated/prisma/client";
 import { correctionFxOverride } from "@/domain/fx/correction";
 import { enqueuePostingWithinTx } from "@/domain/accounting/posting/enqueue";
+import { bookReturnWithinTx, creditReturnsGoods } from "@/domain/stock/document";
 
 export class CreditError extends Error {
   constructor(message: string) {
@@ -62,6 +63,7 @@ export interface PartialCreditInput {
 type OriginalLine = Pick<
   InvoiceLine,
   "id" | "lineType" | "description" | "descriptionLong" | "articleNumber" | "productId" | "ossCategory" | "servicePeriodStart" | "servicePeriodEnd" | "taxRate" | "taxCategory" | "lineNetCents"
+  | "quantityMilli" | "unit" | "unitNetPriceCents" | "unitNetPriceMilliCents" | "discountPermille"
 >;
 
 /** Gutzuschreibende Position der Rechnung: ausdruecklich benannt, sonst die einzige mit gleicher Bezeichnung und gleichem Satz. */
@@ -133,6 +135,7 @@ export async function createPartialCreditNote(
           select: {
             id: true, lineType: true, description: true, descriptionLong: true, articleNumber: true, productId: true, ossCategory: true,
             servicePeriodStart: true, servicePeriodEnd: true, taxRate: true, taxCategory: true, lineNetCents: true,
+            quantityMilli: true, unit: true, unitNetPriceCents: true, unitNetPriceMilliCents: true, discountPermille: true,
           },
         },
       },
@@ -272,6 +275,17 @@ export async function createPartialCreditNote(
 
     // Bei Abweichung bricht der throw die Transaktion ab -> Nummer und Beleg werden zurueckgerollt.
     if (creditAmountCents(finalized) !== plan.amountCents) throw new CreditError("Gutschriftsbetrag weicht von der Vorberechnung ab; bitte erneut versuchen.");
+
+    // Lagerbestand: nur was erkennbar als Ware zurueckkommt (gleiche Position, Einheit und gleicher Preis).
+    await bookReturnWithinTx(tx, {
+      orgId: original.orgId,
+      creditId: finalized.id,
+      returns: requested.flatMap((r, i) =>
+        r.source && creditReturnsGoods({ ...r, unit: creditLines[i].unit }, r.source) ? [{ creditLineId: finalized.lines[i].id, originLineId: r.source.id, quantityMilli: r.quantityMilli }] : [],
+      ),
+      actor,
+      now,
+    });
 
     // Verrechnung: der gutgeschriebene Betrag mindert zuerst den offenen Rest der Rechnung
     // (Zahlung "CREDIT_NOTE"); ein darueber hinausgehender Teil ist zu erstatten.

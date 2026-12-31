@@ -7,7 +7,7 @@
 export type NavIconName =
   | "home" | "quote" | "order" | "delivery" | "invoice" | "credit" | "recurring" | "dunning"
   | "customer" | "product" | "mail" | "bell" | "settings" | "search" | "menu" | "close"
-  | "logout" | "chevron-left" | "chevron-right";
+  | "logout" | "chevron-left" | "chevron-right" | "chevron-up" | "cash" | "chart" | "check" | "more" | "documents";
 
 export interface NavItem {
   href: string;
@@ -17,6 +17,10 @@ export interface NavItem {
   exact?: boolean;
   /** Zeigt den Ungelesen-Zaehler der Benachrichtigungen. */
   badge?: "notifications" | "clarify" | "receipts";
+  /** Weitere Suchwoerter (fruehere Namen, Alltagswoerter) fuer die Seitensuche. */
+  keywords?: string;
+  /** Erscheint nur, wenn das Lager genutzt wird (`stockInUse`). */
+  onlyWithStock?: true;
 }
 
 export interface NavGroup {
@@ -26,6 +30,8 @@ export interface NavGroup {
   /** Gruppe ist selbst ein Link (Uebersicht) und hat keine Unterpunkte. */
   href?: string;
   items: NavItem[];
+  /** Anfangs eingeklappt; steht die aktive Seite darin, ist die Gruppe offen. */
+  defaultCollapsed?: boolean;
 }
 
 /** Stabiler Schluessel je Einstellungen-Unterseite — Grundlage fuer `SettingsTabs`/`SettingsTabKey`
@@ -70,26 +76,24 @@ export interface SettingsNavItem extends NavItem {
   key: SettingsKey;
 }
 
+/**
+ * Haeufiges zuerst und in Alltagswoertern; seltene Belegarten und Fachliches stehen in Gruppen, die anfangs
+ * eingeklappt sind (`defaultCollapsed`). `keywords`: fruehere Namen und Alltagswoerter fuer `findPages`.
+ */
 export const NAV_GROUPS: readonly NavGroup[] = [
-  { key: "home", label: "Übersicht", icon: "home", href: "/", items: [] },
+  { key: "home", label: "Start", icon: "home", href: "/", items: [] },
   {
     key: "verkauf",
     label: "Verkauf",
     icon: "invoice",
     items: [
-      { href: "/dokumente?kind=ANGEBOT", label: "Angebote", icon: "quote" },
-      { href: "/dokumente?kind=AUFTRAGSBESTAETIGUNG", label: "Auftragsbestätigungen", icon: "order" },
-      { href: "/dokumente?kind=PROFORMA", label: "Proforma", icon: "quote" },
-      { href: "/lieferscheine", label: "Lieferscheine", icon: "delivery" },
-      { href: "/rechnungen", label: "Rechnungen", icon: "invoice" },
-      { href: "/rechnungen?type=CREDIT_NOTE", label: "Gutschriften", icon: "credit" },
-      { href: "/abos", label: "Wiederkehrend", icon: "recurring" },
-      { href: "/mahnwesen", label: "Mahnwesen", icon: "dunning" },
-      { href: "/bankabgleich", label: "Bankabgleich", icon: "credit" },
-      { href: "/eingang", label: "Belege", icon: "mail" },
-      // Phase 13d, Task 4: Belegvorlagen (src/domain/template/*) — eigene Seite, kein
-      // Einstellungen-Unterpunkt (analog Kunden/Produkte: Nutzdaten, keine Konfiguration).
-      { href: "/vorlagen", label: "Vorlagen", icon: "invoice" },
+      { href: "/rechnungen", label: "Rechnungen", icon: "invoice", keywords: "ausgangsrechnungen faktura" },
+      { href: "/dokumente?kind=ANGEBOT", label: "Angebote", icon: "quote", keywords: "kostenvoranschlag" },
+      { href: "/abos", label: "Wiederkehrend", icon: "recurring", keywords: "wiederkehrende rechnungen abos abo-rechnungen dauerrechnung" },
+      { href: "/mahnwesen", label: "Mahnungen", icon: "dunning", keywords: "mahnwesen zahlungserinnerung überfällig" },
+      { href: "/kunden", label: "Kunden", icon: "customer", keywords: "kontakte lieferanten adressen" },
+      { href: "/produkte", label: "Produkte", icon: "product", keywords: "artikel leistungen preise" },
+      { href: "/lager", label: "Lager", icon: "product", keywords: "bestand etiketten lagerort inventur barcode", onlyWithStock: true },
     ],
   },
   {
@@ -97,18 +101,42 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: "Buchhaltung",
     icon: "order",
     items: [
-      // Ohne eingeschaltete Buchhaltung nutzbar, deshalb zuerst.
-      { href: "/buchhaltung/uebersicht", label: "Finanzübersicht", icon: "home" },
-      { href: "/buchhaltung/journal", label: "Journal", icon: "order" },
-      { href: "/buchhaltung/klaeren", label: "Buchungen klären", icon: "bell", badge: "clarify" },
-      { href: "/buchhaltung/belege-fehlen", label: "Belege fehlen", icon: "bell", badge: "receipts" },
-      { href: "/buchhaltung/kasse", label: "Kasse", icon: "order" },
-      { href: "/buchhaltung/perioden", label: "Perioden", icon: "order" },
-      { href: "/buchhaltung/datev", label: "DATEV-Stapel", icon: "order" },
-      { href: "/buchhaltung/handbuchung", label: "Handbuchung", icon: "order" },
-      { href: "/buchhaltung/anlagen", label: "Anlagen", icon: "order" },
-      { href: "/buchhaltung/wertabgabe", label: "Wertabgabe", icon: "order" },
-      { href: "/buchhaltung/auswertungen", label: "Auswertungen", icon: "order" },
+      { href: "/eingang", label: "Belege", icon: "mail", keywords: "eingang eingangsrechnungen quittungen ausgaben lieferantenrechnungen" },
+      { href: "/bankabgleich", label: "Zahlungen", icon: "credit", keywords: "bankabgleich bank kontoauszug umsätze konto" },
+      { href: "/buchhaltung/belege-fehlen", label: "Fehlende Belege", icon: "bell", badge: "receipts", keywords: "belege fehlen eigenbeleg" },
+      { href: "/buchhaltung/kasse", label: "Kasse", icon: "cash", keywords: "kassenbuch bargeld kassensturz" },
+      { href: "/buchhaltung/umsatzsteuer", label: "Umsatzsteuer", icon: "check", keywords: "voranmeldung ustva mehrwertsteuer elster finanzamt vorbereiten" },
+      // Ohne eingeschaltete Buchhaltung nutzbar.
+      { href: "/buchhaltung/uebersicht", label: "Finanzübersicht", icon: "chart", keywords: "einnahmen ausgaben gewinn übersicht" },
+    ],
+  },
+  {
+    key: "dokumente",
+    label: "Weitere Dokumente",
+    icon: "documents",
+    defaultCollapsed: true,
+    items: [
+      { href: "/dokumente?kind=AUFTRAGSBESTAETIGUNG", label: "Auftragsbestätigungen", icon: "order", keywords: "aufträge" },
+      { href: "/lieferscheine", label: "Lieferscheine", icon: "delivery", keywords: "lieferung" },
+      { href: "/rechnungen?type=CREDIT_NOTE", label: "Gutschriften", icon: "credit", keywords: "storno korrektur" },
+      { href: "/dokumente?kind=PROFORMA", label: "Proforma", icon: "quote", keywords: "proforma-rechnungen vorabrechnung" },
+      { href: "/vorlagen", label: "Vorlagen", icon: "invoice", keywords: "belegvorlagen" },
+    ],
+  },
+  {
+    key: "fortgeschritten",
+    label: "Mehr für Fortgeschrittene",
+    icon: "more",
+    defaultCollapsed: true,
+    items: [
+      { href: "/buchhaltung/klaeren", label: "Buchungen klären", icon: "bell", badge: "clarify", keywords: "buchungsaufgaben blockiert" },
+      { href: "/buchhaltung/auswertungen", label: "Auswertungen", icon: "chart", keywords: "eür euer bwa kurzauswertung summen salden zm zusammenfassende meldung voranmeldung zehn-tage-regel" },
+      { href: "/buchhaltung/perioden", label: "Perioden", icon: "order", keywords: "monate abschließen monatsabschluss festschreiben" },
+      { href: "/buchhaltung/datev", label: "DATEV-Stapel", icon: "order", keywords: "kanzlei steuerberater export" },
+      { href: "/buchhaltung/journal", label: "Journal", icon: "order", keywords: "buchungen buchungsjournal konten" },
+      { href: "/buchhaltung/handbuchung", label: "Handbuchung", icon: "order", keywords: "manuell buchen buchungssatz privat" },
+      { href: "/buchhaltung/anlagen", label: "Anlagen", icon: "order", keywords: "abschreibung afa anlagevermögen" },
+      { href: "/buchhaltung/wertabgabe", label: "Wertabgabe", icon: "order", keywords: "privatnutzung eigenverbrauch privatanteil entnahme" },
     ],
   },
   {
@@ -116,12 +144,18 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: "Verwaltung",
     icon: "settings",
     items: [
-      { href: "/kunden", label: "Kunden", icon: "customer" },
-      { href: "/produkte", label: "Produkte", icon: "product" },
-      { href: "/benachrichtigungen", label: "Benachrichtigungen", icon: "bell", badge: "notifications" },
-      { href: "/einstellungen", label: "Einstellungen", icon: "settings" },
+      { href: "/benachrichtigungen", label: "Benachrichtigungen", icon: "bell", badge: "notifications", keywords: "meldungen hinweise" },
+      { href: "/einstellungen", label: "Einstellungen", icon: "settings", keywords: "stammdaten firma" },
     ],
   },
+];
+
+/** Die vier wichtigsten Ziele der unteren Leiste am Handy; daneben steht dort der Knopf "Menü". */
+export const MOBILE_NAV: readonly NavItem[] = [
+  { href: "/", label: "Start", icon: "home", exact: true },
+  { href: "/eingang", label: "Belege", icon: "mail" },
+  { href: "/bankabgleich", label: "Zahlungen", icon: "credit" },
+  { href: "/rechnungen", label: "Rechnungen", icon: "invoice" },
 ];
 
 /**
@@ -224,4 +258,36 @@ export function activeGroupKey(pathname: string, search: string): string | null 
     if (g.items.some((i) => itemMatches(i, pathname, search))) return g.key;
   }
   return null;
+}
+
+export interface PageHit {
+  href: string;
+  label: string;
+  /** Wo die Seite im Menue steht. */
+  group: string;
+}
+
+/** Klein, ohne Akzente; Umlaute auch in der Schreibweise ae/oe/ue/ss. */
+function searchText(s: string): string {
+  const low = s.toLowerCase();
+  const plain = low.replace(/ß/g, "ss").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const spelled = low.replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
+  return `${plain} ${spelled}`;
+}
+
+const PAGES: readonly (PageHit & { text: string })[] = [
+  ...NAV_GROUPS.flatMap((g) => (g.href ? [{ href: g.href, label: g.label, icon: g.icon, keywords: "startseite dashboard übersicht aufgaben zu erledigen" }] : g.items).map((i) => ({ i, group: g.href ? "Seite" : g.label }))),
+  ...SETTINGS_ITEMS.map((i) => ({ i, group: "Einstellungen" })),
+].map(({ i, group }) => ({ href: i.href, label: i.label, group, text: searchText(`${i.label} ${group} ${i.keywords ?? ""}`) }));
+
+/** Seiten zur Eingabe der Befehlspalette (alle Woerter muessen vorkommen); Treffer am Wortanfang zuerst, sonst Menuereihenfolge. */
+export function findPages(query: string, limit = 6): PageHit[] {
+  const words = query.trim().toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  // Wortanfang vor Wortmitte ("euer" meint die EÜR, nicht die Umsatzst-euer).
+  const rank = (p: { text: string }): number => (` ${p.text}`.includes(` ${words[0]}`) ? 0 : 1);
+  return PAGES.filter((p) => words.every((w) => p.text.includes(w)))
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, limit)
+    .map(({ href, label, group }) => ({ href, label, group }));
 }

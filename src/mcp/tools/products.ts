@@ -8,7 +8,13 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { dbInternal } from "@/lib/db";
+import { fromMilli, toMilli } from "@/lib/editor/parse";
 import { formatCents } from "@/lib/money";
+import { unitLabel } from "@/lib/units";
+import { NotFoundError, ValidationError } from "@/domain/errors";
+import { bookStock } from "@/domain/stock/book";
+import { trackedTotals } from "@/domain/stock/levels";
+import type { Product } from "@/generated/prisma/client";
 import { archiveProduct } from "@/domain/product/archive";
 import { listProductsApi } from "@/domain/product/list";
 import { syncToolShape } from "./sync-shape";
@@ -30,6 +36,21 @@ async function resolveProduct(orgId: string, ref: string) {
   if (contains.length > 1)
     throw new ToolError(`Mehrere Produkte passen zu "${ref}": ${contains.map((p) => p.name).join(", ")}. Bitte präzisieren.`);
   throw new ToolError(`Kein Produkt "${ref}" gefunden.`);
+}
+
+/** Listenzeilen; `stock` (Menge in der Einheit des Artikels) nur bei Artikeln mit Bestandsfuehrung. */
+async function toRows(orgId: string, rows: Product[]) {
+  const totals = await trackedTotals(orgId, rows);
+  return rows.map((p) => ({
+    id: p.id,
+    name: p.name,
+    unit: p.unit,
+    netPrice: formatCents(p.netPriceCents),
+    priceIncludesTax: p.priceIncludesTax,
+    taxRate: p.taxRate,
+    differential: p.differential,
+    ...(totals.has(p.id) ? { stock: fromMilli(totals.get(p.id) ?? 0) } : {}),
+  }));
 }
 
 export function registerProductTools(server: McpServer, ctx: McpToolsContext): void {
@@ -66,7 +87,7 @@ export function registerProductTools(server: McpServer, ctx: McpToolsContext): v
               {
                 total: result.total,
                 nextCursor: result.nextCursor ?? null,
-                rows: result.rows.map((p) => ({ id: p.id, name: p.name, unit: p.unit, netPrice: formatCents(p.netPriceCents), priceIncludesTax: p.priceIncludesTax, taxRate: p.taxRate, differential: p.differential })),
+                rows: await toRows(org.id, result.rows),
               },
               null,
               2,
@@ -81,7 +102,7 @@ export function registerProductTools(server: McpServer, ctx: McpToolsContext): v
       const filtered = query ? all.filter((p) => p.name.toLowerCase().includes(query.toLowerCase())) : all;
       return ctx.ok(
         JSON.stringify(
-          filtered.map((p) => ({ id: p.id, name: p.name, unit: p.unit, netPrice: formatCents(p.netPriceCents), priceIncludesTax: p.priceIncludesTax, taxRate: p.taxRate, differential: p.differential })),
+          await toRows(org.id, filtered),
           null,
           2,
         ),
@@ -181,6 +202,37 @@ export function registerProductTools(server: McpServer, ctx: McpToolsContext): v
         if (e instanceof z.ZodError) return ctx.fail(`Validierung fehlgeschlagen: ${e.issues.map((i) => i.message).join("; ")}`);
         if (e instanceof TaxRateNotAllowedError) return ctx.fail(e.message);
         if (e instanceof ToolError) return ctx.fail(e.message);
+        return ctx.failUnknown(e);
+      }
+    },
+  );
+
+  // ── book_stock ───────────────────────────────────────────────────────────────
+  server.registerTool(
+    "book_stock",
+    {
+      title: "Lagerbestand buchen",
+      description:
+        "Bucht für einen Artikel mit Lagerbestand (trackStock) einen Zugang, einen Abgang oder das Ergebnis einer Zählung am Standard-Lagerort. Verkäufe bucht das Festschreiben der Rechnung von selbst, sie gehören nicht hierher.",
+      inputSchema: {
+        product: z.string().describe("Produkt-ID oder -Name"),
+        type: z.enum(["RECEIPT", "ISSUE", "COUNT"]).describe("RECEIPT = Zugang, ISSUE = Abgang, COUNT = gezählter Bestand"),
+        quantity: z.number().describe("Menge in der Einheit des Artikels, höchstens 3 Nachkommastellen, z. B. 12 oder 2.5"),
+        note: z.string().optional(),
+        requestKey: z.string().optional().describe("Eigener Schlüssel (mindestens 8 Zeichen): derselbe Schlüssel bucht nur einmal"),
+      },
+    },
+    async ({ product, quantity, ...rest }): Promise<Result> => {
+      try {
+        const org = await ctx.requireOrg();
+        const existing = await resolveProduct(org.id, product);
+        const quantityMilli = toMilli(String(quantity));
+        if (quantityMilli === null || Math.abs(quantity * 1000 - quantityMilli) > 1e-6) return ctx.fail("Validierung fehlgeschlagen: quantity hat höchstens 3 Nachkommastellen.");
+        const res = await bookStock(org.id, existing.id, { ...rest, quantityMilli }, { actor: "mcp" });
+        return ctx.ok(`${res.booked ? "Gebucht" : "Nichts zu buchen"}: ${existing.name}, Bestand ${fromMilli(res.totalMilli)} ${unitLabel(existing.unit)}.`);
+      } catch (e) {
+        if (e instanceof z.ZodError) return ctx.fail(`Validierung fehlgeschlagen: ${e.issues.map((i) => i.message).join("; ")}`);
+        if (e instanceof ToolError || e instanceof ValidationError || e instanceof NotFoundError) return ctx.fail(e.message);
         return ctx.failUnknown(e);
       }
     },

@@ -98,3 +98,19 @@ describe("/api/live (Liveness ohne Datenbank)", () => {
     }
   });
 });
+
+describe("Web-App-Manifest und Direkteinstieg zum Scanner", () => {
+  it("nur das Manifest selbst ist ohne Anmeldung erreichbar", async () => {
+    const status = async (p: string) => (await proxy(new NextRequest(`https://rechnung.example.org${p}`))).status;
+    expect(await status("/manifest.webmanifest")).toBe(200);
+    expect(await status("/manifest.webmanifest/x")).toBe(307);
+    expect(await status("/eingang?scan=1")).toBe(307);
+  });
+
+  it("nach der Anmeldung geht der Scanner auf; andere Parameter gelangen nicht in den Rueckweg", async () => {
+    const from = async (p: string) => new URL((await proxy(new NextRequest(`https://rechnung.example.org${p}`))).headers.get("location")!).searchParams.get("from");
+    expect(await from("/eingang?scan=1")).toBe("/eingang?scan=1");
+    expect(await from("/eingang?scan=2&tab=NEW")).toBe("/eingang");
+    expect(await from("/kunden?scan=1")).toBe("/kunden");
+  });
+});

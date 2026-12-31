@@ -29,6 +29,8 @@ export default defineConfig({
       FX_AUTO_FETCH: "0",
       // Regel-Laeufe nach Zahlungseingang fuehren Tests explizit aus, nie automatisch nach dem Commit.
       PAYMENT_RULES_AFTER_COMMIT: "0",
+      // Update-Pruefung (GitHub) nie nebenbei aus Scheduler-Tests; der eigene Test uebergibt seine Umgebung.
+      UPDATE_CHECK: "off",
       // Anbieter-APIs fuer Online-Zahlung nie aus der Testsuite heraus ins Netz (Transport ist injizierbar).
       PAYMENT_NETWORK: "0",
       // Eingangsrechnungen: keine automatische Pruefung nach der Annahme (Tests rufen sie explizit auf).

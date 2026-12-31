@@ -14,6 +14,7 @@
 import { runScheduledJobs } from "./runner";
 import { describeError } from "@/lib/safe-error";
 import { inflightJobs } from "./inflight";
+import { checkForUpdate } from "@/domain/system/update-check";
 
 interface SchedulerLoopState {
   started: boolean;
@@ -48,6 +49,8 @@ export function startScheduler(minutes: number): void {
     if (state.stopping) return; // beim Herunterfahren kein neuer Lauf
     if (state.running) return; // nie zwei Laeufe gleichzeitig
     state.running = true;
+    // Hoechstens einmal taeglich und ohne darauf zu warten; wirft nie.
+    void checkForUpdate();
     const run = (async (): Promise<void> => {
       try {
         await runScheduledJobs({ trigger: "SCHEDULER" });

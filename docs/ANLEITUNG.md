@@ -39,7 +39,13 @@ Beim allerersten Start führt dich `/setup` zur Einrichtung von E-Mail und Passw
 
 ## 2. Erste Schritte in der App
 
-Die linke Seitenleiste gliedert sich in drei Gruppen — **Übersicht** (Dashboard, ohne eigene Überschrift/Klappfunktion — ein einfacher Link), **Verkauf** (Angebote, Auftragsbestätigungen, Proforma, Lieferscheine, Rechnungen, Gutschriften, Wiederkehrend, Mahnwesen) und **Verwaltung** (Kunden, Produkte, Benachrichtigungen, Einstellungen). Die Gruppen *Verkauf* und *Verwaltung* lassen sich per Klick auf die Überschrift auf-/zuklappen; der Zustand wird je Gruppe im Browser gemerkt (übersteht ein Neuladen). Navigierst du in eine zugeklappte Gruppe hinein, öffnet sie sich einmalig automatisch. Über den Pfeil unten links lässt sich die gesamte Seitenleiste zusätzlich auf reine Icons einklappen.
+Die linke Seitenleiste zeigt das Alltägliche: **Start**, **Verkauf** (Rechnungen, Angebote, Wiederkehrend, Mahnungen, Kunden, Produkte), **Buchhaltung** (Belege, Zahlungen, Fehlende Belege, Kasse, Umsatzsteuer, Finanzübersicht) und **Verwaltung** (Benachrichtigungen, Einstellungen). Zwei Gruppen sind anfangs zugeklappt: **Weitere Dokumente** (Auftragsbestätigungen, Lieferscheine, Gutschriften, Proforma, Vorlagen) und **Mehr für Fortgeschrittene** (Buchungen klären, Auswertungen, Perioden, DATEV-Stapel, Journal, Handbuchung, Anlagen, Wertabgabe). Ein Klick auf die Überschrift klappt eine Gruppe auf oder zu; der Browser merkt sich das. Rufst du eine Seite aus einer zugeklappten Gruppe auf, ist die Gruppe offen. Gibt es Buchungen zu klären, steht die Zahl auch an der zugeklappten Überschrift. Über den Pfeil unten links lässt sich die ganze Seitenleiste auf Symbole einklappen.
+
+**Am Handy** führt eine Leiste am unteren Rand zu Start, Belegen, Zahlungen und Rechnungen; „Menü“ öffnet alles andere.
+
+**Suche (⌘K / Strg+K oder die Lupe):** findet neben Belegen, Kunden und Produkten auch jede Seite und jede Einstellung, auch unter früheren oder fachlichen Namen („Bankabgleich“ führt zu „Zahlungen“, „EÜR“ zu „Auswertungen“).
+
+**Neue Version:** Neben der Versionsnummer unten in der Seitenleiste erscheint „Neu: 1.4.0“, sobald es auf GitHub ein neueres Release gibt, bei Images vom Entwicklungsstand „Neuerer Stand verfügbar“. Der Klick öffnet die Hinweise dazu; installiert wird nichts von selbst. Der eingebaute Scheduler (oder der Sammel-Cron `run-all`) fragt höchstens einmal am Tag nach. `UPDATE_CHECK=off` in der `.env` schaltet die Abfrage ab.
 
 ### Schritt 1 — Unternehmen einrichten (`Einstellungen`)
 Beim ersten Start wirst du hierher geführt. Trage deine Firmendaten ein. Pflicht für rechtskonforme Rechnungen (§ 14 UStG):
@@ -283,9 +289,24 @@ Hier legst du Rechnungen deiner Lieferanten und sonstige Belege (Quittung, Gutsc
 - **Erkannt werden:** XML nach UBL oder CII (XRechnung, EN 16931), PDF mit eingebetteter XML (ZUGFeRD, Factur-X) und sonstige PDF oder Bilder (keine E-Rechnung). Ein PDF ohne eingebettete Rechnungsdaten ist eine „sonstige Rechnung“, keine E-Rechnung.
 - Die Datei wird unverändert und unveränderlich abgelegt (SHA-256) und **nie gelöscht**. Auch eine fehlerhafte oder irrtümlich abgelegte Datei bleibt aufbewahrt.
 
-### Beleg fotografieren
+### Beleg scannen (Handy)
 
-Auf der Ablage („Belege“) wählst du den **Belegtyp** (Rechnung, Quittung/Kassenbon, Gutschrift, Eigenbeleg, Sonstiger Beleg) und „Foto aufnehmen“, dann „Kamera öffnen“ bzw. „Seite hinzufügen“. Am Telefon öffnet sich die Kamera, am Rechner die Dateiauswahl. Jede Aufnahme ist eine Seite (bis 20, je Seite 4 MB nach der Verkleinerung, zusammen höchstens 15 MB je Aufnahme; sonst antwortet der Server mit „Aufnahme zu groß“); Seiten lassen sich entfernen und umsortieren. „Beleg senden“ setzt sie zu **einem PDF** zusammen. Der Browser kodiert die Fotos vor dem Senden neu (lange Kante höchstens 2.480 Pixel), der Server bereinigt sie zusätzlich: EXIF, Standort und Kameradaten werden nicht gespeichert. Das PDF ist das unveränderte Original des Belegs (SHA-256, nie gelöscht).
+Auf der Seite „Belege“ tippst du auf **„Beleg scannen“**. Es öffnet sich die Kamera des Handys (eine Kamera-Freigabe für den Browser ist nicht nötig), am Rechner die Dateiauswahl.
+
+1. **Fotografieren:** Beleg flach auf einen dunklen Untergrund legen, alle vier Ecken sollen zu sehen sein.
+2. **Zuschnitt prüfen:** Die Anwendung sucht den Rand des Papiers und zeigt vier Ecken. Passt eine nicht, ziehst du sie mit dem Finger; eine Lupe zeigt die Stelle. Am Rechner gehen auch die Pfeiltasten (mit Umschalttaste in größeren Schritten). Ist der Rand nicht sicher zu erkennen, steht das da und es gilt das ganze Foto. „Zuschnitt passt“ rückt die Seite gerade.
+3. **Beleg prüfen:** „Farbe verbessert“ gleicht Schatten aus, „Schwarz-Weiß“ hilft bei blassen Kassenbons, „Original“ lässt Farben und Licht, wie sie sind. Dazu „Drehen“, „Zuschnitt“ und „Entfernen“. „Weitere Seite“ hängt eine Seite an (bis 20); Seiten lassen sich umsortieren.
+4. **„Fertig, senden“** legt alle Seiten als **ein PDF** ab. Danach geht es mit **„Jetzt buchen“** (bei ausgeschalteter Buchhaltung „Beleg öffnen“) oder „Nächsten Beleg scannen“ weiter.
+
+Den **Belegtyp** musst du nicht wählen: Ein Blatt im A4-Format oder mehrere Seiten gelten als Rechnung, sonst als Quittung/Kassenbon. „Belegtyp: … ändern“ klappt die Auswahl auf.
+
+Gerechnet wird auf deinem Gerät, gesendet werden nur die fertigen Seiten; das ungeschnittene Foto wird nicht gespeichert. EXIF, Standort und Kameradaten werden nicht übernommen. Je Seite sind 4 MB, je Beleg 15 MB möglich, sonst meldet der Server „Aufnahme zu groß“. Das abgelegte PDF bleibt unverändert (SHA-256, nie gelöscht). **Der Scan ist eine Kopie:** Ob du das Papier wegwerfen darfst, regelt die Verfahrensdokumentation deines Betriebs; frag im Zweifel deine Steuerberatung.
+
+**Auf den Startbildschirm legen:** Im Browser des Handys „Zum Startbildschirm“ bzw. „App installieren“ wählen. Unter Android führt langes Drücken auf das Symbol direkt zu „Beleg scannen“; iPhones kennen diesen Kurzbefehl nicht, dort kannst du die Adresse `/eingang?scan=1` als Lesezeichen ablegen.
+
+### Belege der Reihe nach buchen
+
+Bei eingeschalteter Buchhaltung steht nach dem Hochladen und über der Liste **„N Belege jetzt buchen“**. Es öffnet sich der älteste offene Beleg mit der Zeile „Beleg 2 von 7“. Nach dem Buchen führt „Nächster offener Beleg“ weiter, „Überspringen“ lässt einen Beleg offen, „Beenden“ geht zurück zur Liste. Nicht dabei sind gebuchte, abgelehnte und „Sonstige“ Belege, mögliche Dubletten und Belege, die vor dem Beginn der Buchführung eingegangen sind. In der Liste steht je Beleg der nächste Schritt (z. B. „Betrag eintragen“, „Buchen“).
 
 Den Belegtyp änderst du später im Detail, solange der Beleg „Neu“ oder „Geprüft“ ist und kein E-Rechnungs-XML vorliegt; bei einer E-Rechnung ergibt er sich aus dem Typ der Datei.
 
@@ -575,6 +596,12 @@ Ist unter „Einstellungen → Belege" die Option **„Letztes Dokument als Vorl
 
 ## 6b. Dashboard, Filter, Schnellaktionen, Benachrichtigungen & Abo-Bearbeiten
 
+### Zu erledigen (oben auf der Startseite)
+Die Startseite beginnt mit einer kurzen Liste: Anzahl, worum es geht und ein Knopf, der direkt dorthin führt. Es steht nur da, was wirklich zu tun ist, sonst „Alles erledigt“. Mit eingeschalteter Buchhaltung sind das: Belege buchen, Zahlungen zuordnen, zurückgegebene Zahlungen, fehlende Belege, Buchungen klären, überfällige Rechnungen, Rechnungsentwürfe, Anlagen aus dem Postfach, Kasse und Umsatzsteuer. Ohne Buchhaltung: neue Belege prüfen, Zahlungseingänge zuordnen, Rechnungen und Postfach.
+
+- **Umsatzsteuer:** jede abgelaufene Voranmeldung, die du noch nicht als übermittelt markiert hast, mit der ältesten Frist (Dauerfristverlängerung eingerechnet), dazu die Sondervorauszahlung. Ab 14 Tagen vor der Frist steht sie ganz oben, vorher am Ende.
+- **Kasse:** nur wenn du ein Kassenbuch benutzt und seit mehr als einem Tag weder etwas eingetragen noch gezählt hast, oder wenn der Bestand im Minus ist. Nach 30 Tagen ohne Eintrag gilt die Kasse als unbenutzt.
+
 ### Dashboard (Startseite nach Anmeldung)
 Bist du angemeldet, zeigt die Startseite (`/`) statt der Marketingseite dein **Dashboard**: offene, fällige und überfällige Beträge, „fällig diese Woche", teilbezahlte Rechnungen, wie viele Rechnungen ein Mahnschreiben benötigen würden, ein Aging-Diagramm (0–7 / 8–30 / 31–60 / 61–90 / über 90 Tage überfällig), den **Nettoumsatz** im laufenden Monat, die letzten fünf Belege und die Anzahl offener Angebote. Das Aging auf dem Dashboard zählt den heutigen Fälligkeitstag bereits mit (Frühwarnung) — die Mahnübersicht unter `/mahnwesen` zählt erst ab dem Folgetag (Eskalationslogik); beide zeigen deshalb bei derselben Rechnung leicht unterschiedliche Buckets, siehe [LIMITATIONEN.md](LIMITATIONEN.md).
 
@@ -765,7 +792,7 @@ Auf der Kundenkarte stehen die letzten Abrufe. Protokolliert werden das Öffnen 
 
 ## 6g. Bankabgleich
 
-Unter **„Bankabgleich"** (Hauptmenü) liest die App Kontoauszüge deiner Bank und schlägt vor, welche Rechnung ein Zahlungseingang bezahlt. **Gebucht wird nie automatisch**: jede Zuordnung bestätigst du selbst, einzeln oder als Sammelbestätigung eindeutiger Vorschläge.
+Unter **Buchhaltung → Zahlungen** liest die App Kontoauszüge deiner Bank und schlägt vor, welche Rechnung ein Zahlungseingang bezahlt. **Gebucht wird nie automatisch**: jede Zuordnung bestätigst du selbst, einzeln oder gesammelt für ausgewählte sichere Vorschläge.
 
 ### Kontoauszug exportieren und hochladen
 
@@ -777,19 +804,24 @@ Unter **„Bankabgleich"** (Hauptmenü) liest die App Kontoauszüge deiner Bank 
 
 ### Vorschläge prüfen und bestätigen
 
-Jeder offene Umsatz zeigt Vorschläge mit Begründung und Sicherheit. **Sicher** ist ein Vorschlag nur bei genau einer vollständig genannten Rechnungsnummer mit passendem Betrag (offener Rest oder Skontobetrag); alles andere ist **möglich**. Die App wertet Rechnungsnummer im Verwendungszweck, passenden Betrag, ein gemerktes Gegenkonto des Kunden (nur als Hash), die Mandats-IBAN und die Ähnlichkeit des Namens aus. Du kannst:
+Vier Reiter ordnen die Zahlungen: **„Vorschlag prüfen“** (offene Zahlungen mit Vorschlag), **„Offen“** (alles, was noch nicht erledigt ist, auch Rückbuchungen), **„Erledigt“** und **„Alle“**. Jede offene Zahlung zeigt höchstens einen Vorschlag in einem Satz mit dem Grund darunter:
+
+- **„Übernehmen“** bucht genau diesen Vorschlag, **„Anders zuordnen“** öffnet die Auswahl, **„Ignorieren“** legt die Zahlung mit Grund beiseite.
+- **Mehrere auf einmal:** Kreuze Zahlungen an und tippe auf **„Ausgewählte übernehmen“**. Ankreuzen lassen sich nur sichere Vorschläge; unsichere („Bitte genau prüfen“) nie. Vorausgewählt ist nur, wobei danach auch kein Beleg mehr fehlt. Jede Zahlung wird einzeln gebucht, das Ergebnis steht je Zahlung darunter; klappt eine nicht, werden die anderen trotzdem gebucht.
+- Hat sich seit der Anzeige etwas geändert, bucht die App nicht, sondern bittet dich, den Vorschlag erneut anzusehen.
+
+Für Kundenrechnungen gilt: **Sicher** ist ein Vorschlag nur bei genau einer vollständig genannten Rechnungsnummer mit passendem Betrag (offener Rest oder Skontobetrag); alles andere ist **möglich**. Die App wertet Rechnungsnummer im Verwendungszweck, passenden Betrag, ein gemerktes Gegenkonto des Kunden (nur als Hash), die Mandats-IBAN und die Ähnlichkeit des Namens aus. Du kannst:
 
 - **Rechnung suchen:** Im Zuordnungsdialog startet `Enter` im Suchfeld die Suche.
 - **Zuordnung bestätigen:** bucht die Zahlung auf die Rechnung (Herkunft „Bank", Zahlungsreferenz = Verwendungszweck, gekürzt auf 140 Zeichen).
 - **Aufteilen:** ein Umsatz auf mehrere Rechnungen verteilen, auch mit Teilbeträgen. Die Summe darf den Umsatz nicht überschreiten.
 - **Skonto:** ein Vorschlag mit Skonto-Abzug wird **nur einzeln** bestätigt, nie in der Sammelbestätigung.
 - **Überzahlung:** Ein Überschuss wird **nie als Zahlung gebucht**. Der Umsatz bleibt teilweise zugeordnet („Teilweise"); den Rest klärst du selbst (z. B. Rückzahlung oder Zuordnung zu einer anderen Rechnung) oder markierst den Umsatz mit Begründung als **ignoriert**.
-- **Eindeutige Zuordnungen übernehmen:** bestätigt in einem Schritt alle Umsätze mit genau einem sicheren Vorschlag (höchstens 200 je Aufruf; bei mehr weist die App darauf hin) und zeigt einen Ergebnisbericht mit den übersprungenen Umsätzen.
 - **Ignorieren / wieder öffnen:** ein Umsatz ohne Rechnungsbezug (z. B. private Überweisung) wird mit Grund ignoriert (bei eingeschalteter Buchhaltung zusätzlich mit Grundart: doppelt erfasst, nicht buchungsrelevant oder sonstiges) und lässt sich wieder öffnen.
 
 ### Rückbuchungen und Rücklastschriften
 
-- Ein **Zahlungseingang bleibt der Rechnung zugeordnet**, auch wenn die Bank später zurückbucht. Kommt eine **Rücklastschrift** (Rückgabe einer Lastschrift, Umsatz als Belastung), erscheint sie im Reiter „Rückgaben" als „Rückbuchung – prüfen". Du wählst die betroffene Zahlung; die App **bucht sie per Gegenbuchung gegen** und hebt damit den Zahlungseingang auf. Die Rechnung ist danach wieder offen bzw. teilweise offen.
+- Ein **Zahlungseingang bleibt der Rechnung zugeordnet**, auch wenn die Bank später zurückbucht. Kommt eine **Rücklastschrift** (Rückgabe einer Lastschrift, Umsatz als Belastung), erscheint sie im Reiter „Offen“ als „Rückbuchung – prüfen". Du wählst die betroffene Zahlung; die App **bucht sie per Gegenbuchung gegen** und hebt damit den Zahlungseingang auf. Die Rechnung ist danach wieder offen bzw. teilweise offen.
 - Die Gegenbuchung trägt als Datum den **Buchungstag der Bank** der Rückbuchung, nicht den Tag der Bestätigung; Auswertungen zählen sie damit im Monat der Bankbuchung.
 - **Falsch bestätigt?** Eine bestätigte Rücklastschrift lässt sich nicht zurücknehmen: Die Gegenbuchung wird nicht erneut gegengebucht, der Rückbuchungs-Umsatz bleibt erledigt. Korrigiere, indem du die Zahlung an der Rechnung erneut erfasst (Zahlungsdialog). Eine bereits voll gegengebuchte Zahlung lässt sich in der Bankabgleich-Ansicht nicht mehr „zurücknehmen“; der Knopf wird dort nicht mehr angeboten.
 - **Rückgabegebühren** der Bank (Umsatz größer als die gegengebuchte Zahlung) werden **nicht gebucht**; die App meldet sie nur.
@@ -888,7 +920,7 @@ An Mollie gehen nur Betrag, Währung, die Bezeichnung „Rechnung <Nummer>", die
 
 Der Export erzeugt eine **Datei für deinen Steuerberater** (Buchungsstapel im DATEV-Format). Der Export selbst bucht nichts (die Vorerfassung steht unter Buchhaltung, verbindlich ist die Buchführung der Kanzlei), meldet nichts an DATEV und ruft nichts im Netz ab. Die Einrichtung stimmst du mit dem Steuerberater ab.
 
-**Mit eingeschalteter Buchhaltung** ist dieser Export ab dem Buchführungsbeginn gesperrt: Der Stapel kommt dann aus dem Journal (`Buchhaltung → DATEV-Stapel`, Abschnitt 6j). Beide Wege nebeneinander würden dieselben Vorgänge doppelt übergeben. Belege und Zahlungen **vor** dem Beginn übergibst du weiter hier, auch Nachträge; im Monat des Beginns enthält der Export nur die Tage davor (Hinweis im Protokoll). Die Einstellungen und die Bestätigung hier gelten für beide Wege.
+**Mit eingeschalteter Buchhaltung** ist dieser Export ab dem Buchführungsbeginn gesperrt: Der Stapel kommt dann aus dem Journal (`Mehr für Fortgeschrittene → DATEV-Stapel`, Abschnitt 6j). Beide Wege nebeneinander würden dieselben Vorgänge doppelt übergeben. Belege und Zahlungen **vor** dem Beginn übergibst du weiter hier, auch Nachträge; im Monat des Beginns enthält der Export nur die Tage davor (Hinweis im Protokoll). Die Einstellungen und die Bestätigung hier gelten für beide Wege.
 
 ### Einrichten
 1. **Einstellungen:** Beraternummer, Mandantennummer, Sachkontenlänge, Wirtschaftsjahr, Debitoren (je Kunde ein Personenkonto oder ein Sammeldebitor), Bank- und Kassenkonto, optional Diktatkürzel. „Zahlungen exportieren“ ist **standardmäßig aus**: Bucht die Kanzlei die Zahlungen selbst aus dem Kontoauszug, würden Geldbuchungen doppelt entstehen. Beim Einschalten merkt sich die Anwendung den Zeitpunkt: Der erstmalige Export eines Monats enthält alle Zahlungen; Nachträge und Wiederholungen von Monaten, die vor dem Einschalten exportiert wurden, enthalten keine Zahlungen (Hinweis im Protokoll). Das Kassenkonto aus den Einstellungen nimmt Barzahlungen auf; Zahlungsarten ohne Kontenzuordnung (z. B. Karte) werden als Handbuchung gemeldet, nie auf die Bank gebucht.
@@ -932,7 +964,7 @@ Nach der ersten Buchung sind Kontenrahmen, Beginn und die Versteuerung des Jahre
 - **Bestand aufbauen:** Bucht die vorhandenen festgeschriebenen Belege und Zahlungen ab dem Buchführungsbeginn nach Beleg- bzw. Zahlungsdatum nach. Das geht nur bei eingeschalteter Buchhaltung, in Schritten und beliebig oft (er legt nur Fehlendes an und bucht nur Offenes). Belege vor dem Beginn werden nie gebucht. Was die Kanzlei schon per DATEV-Export erhalten hat, wird im Journal als bereits übergeben gekennzeichnet.
 - **Jetzt buchen:** Auf der Journalseite verarbeitet der Knopf die offenen Aufgaben sofort; sonst erledigt es der Scheduler-Job `accounting`.
 
-### Journal (`Buchhaltung → Journal`)
+### Journal (`Mehr für Fortgeschrittene → Journal`)
 Das Journal listet die Buchungen mit Datum, Nummer (laufend je Geschäftsjahr, ohne Lücke, Format `Nummer/Jahr`), Text und Betrag; aufgeklappt stehen die Zeilen mit Konto, Soll/Haben, Steuerschlüssel und USt-Kennzahl. Filter: Jahr, Monat, Herkunft (z. B. Rechnung, Zahlung, Steuerumbuchung). Eine Buchung führt zum Beleg zurück. Ein Warnkopf erscheint bei unvollständigen Jahren. Die Statuskarte zeigt offene und **blockierte** Aufgaben mit einem festen Grund (z. B. fehlende Kontenzuordnung); sie werden nach einer Änderung der Einstellungen erneut versucht.
 
 Was gebucht wird: Rechnung (Forderung an das Sammelkonto, Erlös und Umsatzsteuer; bei Ist-Versteuerung zunächst „USt nicht fällig“), Gutschrift und Storno als Gegenbuchung, Zahlung (Geldkonto gegen Forderung, bei Ist-Versteuerung mit Umbuchung der Steuer), Skonto, Rückbuchung. Der Kunde steht als Snapshot an der Buchungszeile.
@@ -949,6 +981,9 @@ Eine Buchung wird nie geändert oder gelöscht. Korrekturen sind **Gegenbuchunge
 
 ### Belege kontieren, buchen und bezahlen (`Belege → Beleg öffnen`)
 Bei eingeschalteter Buchhaltung zeigt jeder Eingangsbeleg den Block **Buchung** (Vorerfassung, verbindlich ist die Buchführung der Kanzlei). Fehlen Betrag oder Datum, speicherst du zuerst die „Angaben zum Beleg“.
+
+**Schon vom Bankkonto bezahlt?** Findet die Anwendung im Bankabgleich eine offene Zahlung mit genau diesem Betrag, steht oben „**Passende Bankzahlung gefunden**“ mit Tag, Betrag und Name. „**Buchen und mit dieser Zahlung verknüpfen**“ erledigt beides in einem Schritt: nach einer Bestätigung wird der Beleg gebucht und die Zahlung zugeordnet, gebucht zum Tag der Zahlung. Geht eins von beiden nicht, wird nichts gebucht. Passen mehrere Zahlungen, wählst du selbst aus; „Keine davon“ bucht ohne Verknüpfung.
+
 1. **Prüfen:** Kategorie, Umsatzsteuer und Zahlweg sind vorausgefüllt und als **Vorschlag** markiert, soweit sich etwas ableiten lässt; sonst wählst du selbst. Bei Quittungen und Eigenbelegen fragt die Anwendung den Zahlweg immer ab, wenn sie ihn nicht kennt. Wechselst du die Umsatzsteuer, rechnet sie Netto und Steuer aus dem Belegbrutto neu. Unter „**Details**“ stehen Netto, Steuerbetrag, Buchungstext, Buchungsdatum und „Auf mehrere Kategorien aufteilen“ (bis 50 Teile). Bei Teilen muss die **Summe dem Belegbrutto entsprechen**, sonst bleibt das Buchen gesperrt; „Rest … in Teil …“ füllt den letzten Teil auf. „Bewirtung 70/30 aufteilen“ trennt den abziehbaren vom nicht abziehbaren Anteil.
 2. **Speichern und buchen:** Ein Knopf, danach nennt eine Bestätigung Betrag, Kategorie, Steuer, Zahlweg und Datum in einem Satz. Erst „**Jetzt buchen**“ bucht, nie die Anwendung von selbst. Ein Doppelklick bucht nicht zweimal. Scheitert das Buchen (zum Beispiel wegen eines geschlossenen Monats), bleibt die Kontierung gespeichert und die Meldung sagt es. „Nur speichern“ legt die Kontierung ohne Buchung ab.
    - **Zahlweg:** *Noch nicht bezahlt* bucht eine Verbindlichkeit, die Zahlung folgt. *Bezahlt über …* bucht direkt gegen das Geldkonto, „**Privat bezahlt (Einlage)**“ gegen das Einlagekonto. Konten mit IBAN laufen über den Bankabgleich, Kassen über das Kassenbuch; sie sind hier sichtbar, aber nicht wählbar.
@@ -969,10 +1004,10 @@ Der Vorschlag richtet sich nach deinen eigenen Buchungen. Gebucht wird nie von s
 
 Eine Übersicht aller gelernten Lieferanten mit „Vergessen“ steht unter **Einstellungen → Buchhaltung → Bankregeln**.
 
-### Handbuchung und Privat (`Buchhaltung → Handbuchung`)
+### Handbuchung und Privat (`Mehr für Fortgeschrittene → Handbuchung`)
 Für alles ohne Beleg im System: **Kategorie** (Betrag brutto, Richtung, Steuerschlüssel, Geldkonto) oder **Kontenpaar** (frei, mehrere Zeilen mit Summenprüfung). Schnellwahl **Privatentnahme** und **Privateinlage**. Pflicht sind Datum und Begründung. Die Seite vergibt je Aufruf eine Kennung; zweimal Absenden ergibt eine Buchung. Bei Leistungen nach **§ 13b** und innergemeinschaftlichem Erwerb gibst du den gezahlten Betrag ein (die Rechnung enthält keine Steuer); Steuer und Vorsteuer bucht das System gleich hoch dazu. Kleinunternehmer schulden die Steuer ebenfalls, ziehen sie aber nicht ab. Auch sonst ziehen sie keine Vorsteuer ab: Der Standard der Kategorie bucht den ganzen Bruttobetrag als Ausgabe, ein Vorsteuerschlüssel wird abgelehnt (beim Eingangsbeleg „Vorsteuer nicht abziehbar“ nehmen, so schlägt es das System vor). Das gilt genauso für Bankzuordnung und Kasse. Einfuhrumsatzsteuer geht nur über den Eingangsbeleg (Betrag aus dem Zollbescheid); Sammel- und Steuersystemkonten sind gesperrt. Eine Handbuchung (und eine gelöste Klärbuchung) stornierst du im Journal mit „Gegenbuchen“ und Begründung.
 
-### Buchungen klären (`Buchhaltung → Buchungen klären`)
+### Buchungen klären (`Mehr für Fortgeschrittene → Buchungen klären`)
 Was der Lauf nicht sicher buchen kann, steht hier mit festem Grund, Hinweis, Quelle, Alter und Aktionen; die Zahl der blockierten Aufgaben erscheint am Menüpunkt. Aktionen je nach Grund:
 - **Erneut versuchen** (einzeln, nach Grund oder „Alle erneut versuchen“).
 - **Konto nachtragen:** fehlende Kontonummer mit Name und Art; wartende Aufgaben werden freigegeben.
@@ -982,13 +1017,13 @@ Was der Lauf nicht sicher buchen kann, steht hier mit festem Grund, Hinweis, Que
 - **Erledigen** mit Begründung, wenn der Vorgang von Hand gebucht wurde.
 Ein blockierter Vorgang hindert Festschreiben und Zahlungen nie; er wartet nur im Journal. Blockierte Aufgaben werden mit wachsender Wartezeit erneut versucht und haben ein eigenes Budget je Lauf.
 
-### Perioden: schließen, öffnen, übergeben (`Buchhaltung → Perioden`)
+### Perioden: schließen, öffnen, übergeben (`Mehr für Fortgeschrittene → Perioden`)
 - **Schließen:** Monate werden **der Reihe nach** geschlossen (alle Vormonate ab Buchführungsbeginn zuerst, der Monat muss abgelaufen sein). Offene oder blockierte Aufgaben im Monat verhindern das Schließen; die Seite nennt sie mit Link nach „Buchungen klären“. Danach bucht nichts mit Datum in diesem Monat.
 - **Wieder öffnen:** jeder Monat mit Pflichtgrund. Wird ein bereits übergebener Monat geöffnet, markiert ihn die Anwendung als **Nachtrag** und verlangt dafür eine Bestätigung; die nächste Übergabe hebt die Markierung auf.
 - **An Kanzlei übergeben:** nur aus „Geschlossen“; mit Bestätigungsdialog. Der Knopf setzt nur den Vermerk und erzeugt keine Datei. Den Vermerk samt Datei setzt der DATEV-Stapel (siehe unten); von Hand brauchst du ihn nur, wenn die Kanzlei die Buchungen auf anderem Weg erhält. Übergeben heißt „der Kanzlei gemeldet“, nicht „unveränderbar“; ein Wiederöffnen bleibt mit Grund möglich.
 - REST und MCP lesen und schließen Perioden; Wiederöffnen und den Vermerk von Hand gibt es nur hier.
 
-### DATEV-Stapel (`Buchhaltung → DATEV-Stapel`)
+### DATEV-Stapel (`Mehr für Fortgeschrittene → DATEV-Stapel`)
 Übergibt einen geschlossenen Monat aus dem Journal an die Kanzlei, mit allen Buchungen: Rechnungen, Belege, Zahlungen, Bank, Kasse, Abschreibung, Wertabgaben und Handbuchungen. Es entsteht eine Datei; eine Verbindung zu DATEV gibt es nicht. **Vorerfassung, verbindlich ist die Buchführung der Kanzlei.**
 
 1. **Einrichten:** Beraternummer, Mandantennummer, Debitoren und Bestätigung unter `Einstellungen → DATEV` (6i). Unter „Kreditoren“ auf dieser Seite wählst du Sammelkreditor oder eine Nummer je Lieferant. Den Sammelkreditor braucht auch „je Lieferant“, für Belege ohne zugeordneten Lieferanten. Alle Nummern stimmst du mit der Kanzlei ab.
@@ -1027,13 +1062,16 @@ Unter **Einstellungen → Buchhaltung → Geldkonten** ordnest du jeder Bank-IBA
 - Liegt ein Saldo des Auszugs außerhalb des Wertebereichs, wird er verworfen und die Vorschau nennt das als Warnung; er fehlt dann im Saldo-Abgleich. Ob Anfangssaldo plus Umsätze den Endsaldo ergeben, prüft der Import nicht; Abweichungen zeigt der Saldo-Abgleich gegen das Journal.
 
 ### Umsatz zuordnen
-Auf der Seite **Bankabgleich** schaltest du zwischen Eingängen und Ausgängen um. **„Anders zuordnen“** öffnet den Dialog; „Rechnung zuordnen“ bleibt der Weg für Kundenrechnungen. Im Dialog gibt es mehrere Zeilen mit Summe und Rest; die Summe darf den Umsatz nicht übersteigen. Zeilenarten:
-- **Beleg:** Zahlung zu einer gebuchten Eingangsrechnung, mit **Skonto** (nur ein Vorschlag mit passendem Satz wird angeboten) oder „bereits bezahlt“.
-- **Kategorie:** Buchungskategorie mit Steuerschlüssel (z. B. Bankgebühren, Zinsen); für Kategorien mit Belegpflicht kannst du den Beleg später verknüpfen.
+Auf der Seite **Bankabgleich** filterst du nach Eingängen und Ausgängen. **„Zuordnen“** (bei einem Vorschlag „Anders zuordnen“) fragt zuerst: **Wofür war die Zahlung?** Danach erscheinen nur die Felder, die dafür nötig sind:
+- **Kunde hat bezahlt** (nur Eingänge): Zahlung auf eine oder mehrere Rechnungen.
+- **Beleg vorhanden:** Beleg aus der Liste wählen oder suchen, mit **Skonto**, wenn ein passender Satz gefunden wird. Ist er noch nicht dabei: „**Beleg hochladen oder fotografieren**“. Der neue Beleg öffnet sich, und nach „Angaben speichern“ wird dort diese Zahlung zum Verknüpfen angeboten.
+- **Kategorie ohne Beleg:** Kategorie suchen (z. B. „parken“), die Umsatzsteuer ist vorausgefüllt. Verlangt die Kategorie einen Beleg, wählst du: „Ja, reiche ich nach“ (die Buchung steht bis dahin unter „Belege fehlen“) oder „Nein, es gibt keinen“. Dann legt die App mit Empfänger und Begründung gleich einen **Eigenbeleg** an, ohne Vorsteuerabzug.
 - **Privat:** Entnahme oder Einlage.
-- **Steuer:** Zahlung an das Finanzamt (Kategorie Umsatzsteuerzahlung u. ä.).
-- **Umbuchung:** Überweisung zwischen eigenen Konten; wähle den Gegenumsatz, beide Seiten werden gebucht und gepaart.
-- **Kasse:** Abhebung (Belastung → Kasseneingang) oder Einzahlung (Gutschrift → Kassenausgang) für ein Kassenbuch.
+- **Steuer:** Zahlung an das Finanzamt oder Erstattung.
+- **Zwischen eigenen Konten:** Wähle die Gegenbuchung auf dem anderen Konto; beide Seiten werden gebucht und gepaart.
+- **Barkasse:** Abhebung (Belastung → Kasseneingang) oder Einzahlung (Gutschrift → Kassenausgang) für ein Kassenbuch.
+
+Unter „**Aufteilen, Betrag oder Text ändern**“ verteilst du eine Zahlung auf mehrere Zeilen mit Summe und Rest; die Summe darf die Zahlung nicht übersteigen.
 
 Der Dialog sendet den erwarteten Stand mit; hat sich der Umsatz inzwischen geändert, wird nichts gebucht. Ein Doppelklick bucht nur einmal. Eine Zuordnung nimmst du mit **Begründung** (mindestens 10 Zeichen) zurück: die Anwendung bucht gegen. Liegt der Monat der Buchung im geschlossenen Zeitraum, rückt die Gegenbuchung in den nächsten offenen Monat. Rückgaben eigener Überweisungen lassen sich nur umbuchen, nicht einer Kundenrechnung zuordnen.
 
@@ -1045,8 +1083,9 @@ Unter **Einstellungen → Buchhaltung → Bankregeln** legst du Regeln an: Name,
 - Das **Trefferprotokoll** der Regel zeigt jeden Vorschlag, jede Autobuchung und jedes Überspringen mit festem Grund.
 
 ### Belege fehlen und Eigenbeleg
-Unter **Buchhaltung → Belege fehlen** stehen Kategorie-Buchungen von Bank und Kasse, für die die Kategorie einen Beleg verlangt und noch keiner hängt (älteste zuerst). Das ist ein **Hinweis, keine Sperre**; ab sieben Tagen erinnert eine Benachrichtigung, der Zähler steht im Menü.
+Unter **Buchhaltung → Fehlende Belege** stehen Kategorie-Buchungen von Bank und Kasse, für die die Kategorie einen Beleg verlangt und noch keiner hängt (älteste zuerst). Das ist ein **Hinweis, keine Sperre**; ab sieben Tagen erinnert eine Benachrichtigung, der Zähler steht im Menü.
 - **Beleg verknüpfen:** Die Zeile zeigt bis zu drei passende ungebuchte Belege (Bruttobetrag gleich, Belegdatum höchstens 30 Tage vor oder nach der Buchung) und eine freie Suche. Der Bruttobetrag des Belegs muss dem der Buchung entsprechen, und der Beleg muss mindestens so viel Umsatzsteuer ausweisen, wie die Buchung als Vorsteuer abzieht. Sonst nimmst du die Zuordnung zurück und buchst über den Beleg. Es werden keine Skonto-Beträge vorgeschlagen.
+- **Beleg hochladen oder fotografieren:** direkt an der Zeile. Passt der neue Beleg nicht zur Buchung, bleibt er unter „Belege“ gespeichert, und die Meldung nennt den Grund.
 - **Eigenbeleg:** Für eine **Ausgabe ohne Originalbeleg** erzeugst du einen Eigenbeleg (Datum, Brutto, Empfänger, Begründung, Kategorie): ein PDF als Ersatzbeleg, das im Belegarchiv liegt und auf Wunsch sofort mit der Buchung verknüpft wird. Er berechtigt **nicht zum Vorsteuerabzug**; der Betrag wird brutto als Aufwand gebucht. Für Einnahmen gibt es keinen Eigenbeleg.
 
 ### Saldo-Abgleich
@@ -1079,21 +1118,33 @@ Das ist eine **Schätzung**, keine Anlage EÜR und keine Voranmeldung. Abschreib
 
 Diese Seiten gibt es nur bei eingeschalteter Buchhaltung. **Alles hier ist eine Vorerfassung, verbindlich ist die Buchführung der Kanzlei.** Die Anwendung übermittelt nichts an das Finanzamt; sie liefert Werte, die du mit deinem Steuerberater abgleichst. Jede Ansicht trägt den Hinweis; Jahre, in denen die Buchführung nicht am 1. Januar begann, tragen zusätzlich „unvollständig, nicht zur Abgabe“. Keine Steuerberatung.
 
-### Anlagen (`Buchhaltung → Anlagen`)
+### Anlagen (`Mehr für Fortgeschrittene → Anlagen`)
 - **Anlagegut anlegen:** aus einem Kandidaten (eine Belastung für eine Anschaffung, die du in der Bankzuordnung, im Kassenbuch oder beim Beleg einer Anlagekategorie wie „Büroeinrichtung“ zugeordnet hast; die Anschaffungskosten sind der Nettobetrag der Zeile abzüglich Skonto, egal ob du das Skonto vor oder nach dem Anlegen buchst), von Hand (Konto, Datum, Betrag) oder als **Altbestand** (echtes Kaufdatum und echte Anschaffungskosten, dazu der Restbuchwert zum Übernahmetag, der Übernahmemonat und die Restmonate; die Eröffnung bucht gegen die Saldenvorträge). Je Zeile gibt es höchstens ein Anlagegut.
 - **Methode:** linear (Nutzungsdauer in Monaten; der Anschaffungsmonat zählt voll), geringwertig (bis 800 Euro netto, im Anschaffungsjahr voll abgeschrieben) oder Sammelposten (über 250 bis 1.000 Euro netto, über fünf Jahre je ein Fünftel). Ein Vorschlag richtet sich nach dem Betrag; die Wahl triffst du mit der Kanzlei. Im selben Jahr sind Sammelposten und geringwertige Güter über 250 Euro nicht mischbar. Betrag, Datum und Methode lassen sich später nicht ändern: Korrektur = Anlagegut stornieren (nur ohne gebuchte AfA) und neu anlegen.
 - **Abgang:** Verkauf oder Verschrottung mit Datum und Grund. Die Anwendung bucht die AfA bis einschließlich Abgangsmonat und den Restbuchwert als Betriebsausgabe; den Verkaufserlös buchst du als Einnahme mit der Kategorie „Anlagenverkauf“. Der Abgang lässt sich nicht zurücknehmen.
-- **AfA-Lauf (`Buchhaltung → Anlagen`, Knopf „AfA-Lauf“):** Die Vorschau zeigt je Anlagegut den Betrag und die Konten und die Güter, die ausgelassen werden (mit Grund, etwa „Vorjahr fehlt“ oder „Konto fehlt“; Handlungsbedarf ist rot markiert). Gebucht wird zum 31.12., **frühestens am 30.12.**, wenn der Dezember offen ist; die Anwendung fragt vorher nach. Jedes Anlagegut wird je Jahr nur einmal abgeschrieben, auch bei Doppelklick oder zwei Fenstern. Buchst du nach dem Lauf noch Skonto zu einem Anlagenkauf, bucht ein weiterer Lauf des Jahres den Unterschied (als negative AfA, wenn zu viel abgeschrieben war); ist der Dezember schon geschlossen oder fällt die Zahlung ins neue Jahr, gleicht das neue Jahr aus. Zurücknehmen kannst du die AfA je Anlagegut, solange der Dezember offen ist.
+- **AfA-Lauf (`Mehr für Fortgeschrittene → Anlagen`, Knopf „AfA-Lauf“):** Die Vorschau zeigt je Anlagegut den Betrag und die Konten und die Güter, die ausgelassen werden (mit Grund, etwa „Vorjahr fehlt“ oder „Konto fehlt“; Handlungsbedarf ist rot markiert). Gebucht wird zum 31.12., **frühestens am 30.12.**, wenn der Dezember offen ist; die Anwendung fragt vorher nach. Jedes Anlagegut wird je Jahr nur einmal abgeschrieben, auch bei Doppelklick oder zwei Fenstern. Buchst du nach dem Lauf noch Skonto zu einem Anlagenkauf, bucht ein weiterer Lauf des Jahres den Unterschied (als negative AfA, wenn zu viel abgeschrieben war); ist der Dezember schon geschlossen oder fällt die Zahlung ins neue Jahr, gleicht das neue Jahr aus. Zurücknehmen kannst du die AfA je Anlagegut, solange der Dezember offen ist.
 - **Anlagenverzeichnis:** Die Liste zeigt je Anlagegut den Plan je Jahr (geplant und gebucht) und die Ereignisse. Die Jahresübersicht (Beginn, Zugang, AfA, Abgang, Ende) mit den Zeilen der Anlage AVEÜR und dem Verzeichnis der geringwertigen Güter über 250 Euro liefern REST und MCP (`AssetRegister`, `get_asset_register`).
 - **Hinweise:** In der Perioden-Ansicht und in der Vorschau steht, wenn eine Anschaffung noch ohne Anlagegut ist (kein Blocker). Die Vorschau nennt auch Gutschriften des Lieferanten auf Anlagekonten: Sie mindern die Anschaffungskosten nicht von selbst. Storniere das Anlagegut und lege es von Hand mit dem geminderten Betrag neu an.
 
-### Wertabgabe (`Buchhaltung → Wertabgabe`)
+### Wertabgabe (`Mehr für Fortgeschrittene → Wertabgabe`)
 Für die private Nutzung oder Entnahme betrieblicher Gegenstände: Kategorie, Tag, Nettobetrag (den du ansetzt; es gibt keine 1-%-Automatik und kein Fahrtenbuch) und eine Begründung. Die Vorschau zeigt Umsatzsteuer und Brutto; die Steuer wird sofort fällig (auch bei Ist-Versteuerung) und erscheint in den Kennzahlen 81 bzw. 86. Bei Kleinunternehmern (§ 19 UStG) wird ohne Umsatzsteuer und ohne Kennzahl gebucht. Frage deinen Steuerberater, ob und mit welchem Betrag.
 
 ### Einstellungen (`Einstellungen → Buchhaltung`)
 Je Geschäftsjahr: Voranmeldungszeitraum (monatlich oder vierteljährlich), Dauerfristverlängerung und die festgesetzte Sondervorauszahlung (nur in vollen Euro), jeweils mit einem Vorschlag (ein Elftel der Vorauszahlungen des Vorjahres) und dem Rundungshinweis. Nach dem ersten als übermittelt markierten Wert des Jahres sind Zeitraum und Dauerfrist gesperrt; die Sondervorauszahlung lässt sich nur mit Begründung ändern. Dazu der Meldezeitraum der ZM und „Neue Standardkonten übernehmen“ (legt fehlende Konten und Kategorien für Anlagen und Wertabgabe an).
 
-### Auswertungen (`Buchhaltung → Auswertungen`)
+### Umsatzsteuer vorbereiten (`Buchhaltung → Umsatzsteuer`)
+Die Seite führt in sechs Schritten durch die Voranmeldung und öffnet den Zeitraum mit der ältesten offenen Frist (ein anderer lässt sich oben wählen):
+
+1. **Belege buchen:** noch nicht gebuchte Rechnungen und Belege des Zeitraums und Buchungen, die eine Angabe von dir brauchen.
+2. **Zahlungen zuordnen:** offene Bankumsätze. Ignorierte Umsätze nennt die Seite getrennt, sie sind nicht gebucht.
+3. **Fehlende Belege:** Zahlungen, zu denen noch ein Beleg fehlt.
+4. **Zahlen ansehen:** was du zahlst oder zurückbekommst, mit Umsatzsteuer, Vorsteuer und Hinweisen.
+5. **Abgeben:** die Werte je Kennzahl zum Eintragen in „Mein ELSTER“ oder für die Kanzlei, auch als CSV. **Das Programm sendet nichts an das Finanzamt.** Danach hältst du mit „Als übermittelt markieren“ fest, dass du abgegeben hast; erst dann verschwindet der Zeitraum von der Startseite.
+6. **Abschließen:** schließt nach einer Bestätigung die Monate des Zeitraums. Das geht nur der Reihe nach, nach Ende des Zeitraums und ohne offene Buchungen; fehlende Belege oder offene Zahlungen nennt die Bestätigung nur als Hinweis.
+
+Offene Punkte halten dich nicht auf („Trotzdem weiter“). Die Zahlen sind dieselben wie unter Auswertungen → Umsatzsteuer.
+
+### Auswertungen (`Mehr für Fortgeschrittene → Auswertungen`)
 - **EÜR:** Jahr und Formularjahr wählen. Je Zeile der Anlage EÜR (Zeile, Kennzahl, Spalte) der Betrag in Euro und Cent, darunter die Buchungen als Aufriss mit Link ins Journal. Zahlungsbezogen: eine Rechnung zählt, wenn sie bezahlt ist, Teilzahlungen anteilig. Was sich nicht sicher zuordnen lässt, steht als **Klärposten**; solange einer offen ist, ist der Bericht „unvollständig“. Zeilen mit „ungeprüft“ sind eine eigene Einordnung. Der Vordruck 2027 ist noch nicht veröffentlicht (Stand 30.12.2026): Das Jahr 2027 rechnet die Anwendung nach dem Vordruck 2026 und sagt das im Bericht. Ohne Tabelle für das Formularjahr zeigt die Seite die Werte je EÜR-Schlüssel. Druckansicht und CSV stehen bereit.
 - **Zehn-Tage-Regel:** Zahlungen zwischen dem 22.12. und dem 10.01. für regelmäßig wiederkehrende Posten oder die Umsatzsteuer werden mit einem Zieljahr vorgeschlagen. Du bestätigst jede Buchung mit dem Fälligkeitstag (nie automatisch) oder widerrufst die Entscheidung.
 - **Umsatzsteuer:** Zeitraum wählen. Die Seite zeigt die Zeilen und Kennzahlen des Vordrucks USt 1 A des Jahres (2026 und 2027; die Zeilen 2027 tragen „ungeprüft“, bis sie am Vordruck selbst verglichen sind): Bemessungsgrundlagen in vollen Euro (abgeschnitten, der Cent-Wert steht darunter, die Rundung ist als „ungeprüft“ markiert), Steuer in Cent, Kennzahl 83 (Rest), Fälligkeit (mit Hinweis, dass Landesfeiertage nicht berücksichtigt sind), Hinweise je Rechnung und die Sondervorauszahlung. Die Umsätze von Kleinunternehmern (Kennzahl 48) stehen dort nicht.
@@ -1102,6 +1153,37 @@ Je Geschäftsjahr: Voranmeldungszeitraum (monatlich oder vierteljährlich), Daue
 - **Summen und Salden:** je Konto Vortrag (nur Bestandskonten), Soll, Haben und Saldo. Der Knopf **Journal-Export** lädt das Jahr für die Kanzlei als ZIP: Buchungssätze (Soll an Haben), Journalzeilen, Saldenliste, Kontenplan und eine LIESMICH. Netto und Steuer stehen getrennt; beim Einlesen in DATEV muss die Automatik der Konten aufgehoben werden. Zum Einlesen in DATEV ist der DATEV-Stapel gedacht. Was schon übergeben wurde, ist gekennzeichnet.
 - **Als übermittelt markieren:** Nachdem du eine Voranmeldung, ZM oder EÜR selbst abgegeben hast, hältst du die Werte hier fest (erst nach Ende des Zeitraums, mit Bestätigung). Es ist ein Merker, keine Übermittlung. Ändert eine spätere Buchung einen Wert, zeigt die Seite „berichtigte Meldung nötig“ mit der Differenz je Zeile; die Berichtigung markierst du erneut.
 - **Gut zu wissen:** Wird eine bezahlte Buchung ohne Ersatz storniert, erscheint ein Klärposten im Jahr der Zahlung. Die Kennzahlen 45 und 60 sind bei Ist-Versteuerung vorläufig nach dem Rechnungsdatum gemeldet; kläre den Zeitpunkt mit dem Steuerberater. Auch per REST ([API.md](API.md)) und MCP ([MCP.md](MCP.md)).
+
+---
+
+## 6n. Lager (Menü „Lager“)
+
+Für alle, die wissen wollen, was noch da ist. Ein kleiner Zähler je Artikel, keine Warenwirtschaft.
+
+### Einschalten
+`Produkte → Artikel öffnen → „Lagerbestand führen“` ankreuzen und speichern. Freiwillig dazu: **Mindestbestand** (ab dieser Menge gilt der Artikel als „bald leer“), **EAN/GTIN** und, sobald es Lagerorte gibt, der **Lagerort**, an dem der Artikel normalerweise liegt. Sobald der erste Artikel eingeschaltet ist, erscheint links der Menüpunkt **Lager**. Nach dem Speichern gibst du gleich an, wie viel gerade da ist: Das ist der Anfangsbestand. Leistungen wie „Montagestunde“ lässt du aus.
+
+### Was von selbst passiert
+- **Rechnung festschreiben** zieht die Menge ab. Entwürfe, Angebote, Auftragsbestätigungen, Proforma, Lieferscheine und Abschlagsrechnungen ändern nichts; bei Abschlägen zieht erst die Schlussrechnung ab.
+- **Storno** bringt die Menge zurück, eine **Teilgutschrift** nur bei gleichem Preis und gleicher Einheit. Ein anderer Preis gilt als Nachlass.
+- **Zu wenig da?** Die Rechnung geht trotzdem durch. Du bekommst einen Hinweis, der Bestand steht unter null, und einmal Zählen bringt ihn in Ordnung.
+- Abgezogen wird nur, wenn der Artikel in der Position **ausgewählt** wurde (nicht von Hand eingetippt) und die Einheit dieselbe ist wie am Artikel.
+
+### Zugang, Abgang, Zählen, Umlagern
+Unter `Lager → Bestand` den Artikel antippen oder seinen Code scannen. Vier Knöpfe: **Zugang** (Ware ist gekommen), **Abgang** (verbraucht, kaputt), **Zählen** (du gibst an, was wirklich da ist) und **Umlagern** (von einem Ort an einen anderen). Darunter steht der Verlauf. Eine Buchung lässt sich nicht ändern oder löschen; bei einem Fehler zählst du neu.
+
+### Lagerorte (`Lager → Lagerorte`)
+Einen Ort anlegen oder gleich eine Reihe, zum Beispiel „Regal A, Fach“ von 1 bis 12. Jeder Ort bekommt einen kurzen Code, den du ändern kannst. Orte sind freiwillig: Ohne Orte wird der Artikel einfach gesamt gezählt. Verkäufe gehen vom Lagerort des Artikels ab; ist keiner eingetragen, stehen sie unter „Ohne Ort“. Archivieren geht nur, wenn der Ort leer ist.
+
+### Etiketten drucken (`Lager → Etiketten`)
+1. Artikel oder Lagerorte auswählen und die Anzahl eintragen.
+2. Bogen oder Rolle wählen (die Bezeichnungen stehen auf der Packung) oder **Eigene Maße** eingeben. Ist der Bogen schon angefangen, tippst du in der Vorschau auf das erste freie Etikett.
+3. **PDF öffnen** und drucken. Im Druckdialog **„100 %“ oder „Tatsächliche Größe“** wählen, nie „An Seite anpassen“, sonst stimmen die Maße nicht.
+
+Vor dem ersten echten Bogen das **Testblatt** auf normales Papier drucken und gegen den Bogen halten. Sitzt es schief, verschiebst du den Druck in Millimetern; die Einstellung merkt sich der Browser. Der aufgedruckte Preis ist immer der Endpreis, den deine Kunden zahlen.
+
+### Scannen
+Ein Handscanner (USB oder Bluetooth), der wie eine Tastatur tippt, reicht: Ins Feld „Code scannen oder suchen“ scannen, der Artikel oder Ort öffnet sich. Mit der Handykamera scannst du den **QR-Code** des Etiketts; dafür muss `APP_BASE_URL` gesetzt sein, weil der QR-Code dann den Link enthält.
 
 ---
 

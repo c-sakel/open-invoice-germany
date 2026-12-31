@@ -1,9 +1,11 @@
 import "../openapi-zod-init"; // Fix-Runde 1: MUSS vor jedem z.object()-Aufruf hier stehen
+import { trackedTotals } from "@/domain/stock/levels";
 import { iso } from "./common";
 import type { Product } from "@/generated/prisma/client";
 import { z } from "zod";
 
-export function serializeProduct(p: Product) {
+/** `stockMilli`: Bestand bei Artikeln mit Bestandsfuehrung, sonst null (`serializeProducts` laedt ihn). */
+export function serializeProduct(p: Product, stockMilli: number | null) {
   return {
     objectName: "Product" as const,
     id: p.id,
@@ -17,10 +19,20 @@ export function serializeProduct(p: Product) {
     taxCategory: p.taxCategory,
     differential: p.differential,
     ossCategory: p.ossCategory,
+    gtin: p.gtin,
+    trackStock: p.trackStock,
+    stockMilli,
+    minStockMilli: p.minStockMilli,
+    defaultLocationId: p.defaultLocationId,
     isArchived: p.isArchived,
     createdAt: iso(p.createdAt),
     updatedAt: iso(p.updatedAt),
   };
+}
+
+export async function serializeProducts(orgId: string, rows: Product[]) {
+  const totals = await trackedTotals(orgId, rows);
+  return rows.map((p) => serializeProduct(p, totals.get(p.id) ?? null));
 }
 
 
@@ -38,6 +50,11 @@ export const productSchema = z.object({
   taxCategory: z.string(),
   differential: z.boolean(),
   ossCategory: z.string(),
+  gtin: z.string().nullable(),
+  trackStock: z.boolean(),
+  stockMilli: z.number().int().nullable().describe("Bestand in 1/1000 Einheit (Summe aller Bewegungen); null ohne Bestandsfuehrung"),
+  minStockMilli: z.number().int().nullable(),
+  defaultLocationId: z.string().nullable(),
   isArchived: z.boolean(),
   createdAt: z.string().nullable(),
   updatedAt: z.string().nullable(),

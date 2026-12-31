@@ -2,15 +2,16 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { NAV_GROUPS } from "@/lib/nav";
 import { LogoutButton } from "@/components/LogoutButton";
 import type { Brand } from "@/domain/settings/brand";
+import type { UpdateNotice } from "@/domain/system/update-check";
 import { NavIcon } from "./NavIcons";
 import { SearchTrigger } from "./SearchTrigger";
 import { SidebarGroup } from "./SidebarGroup";
-import { useShell } from "./ShellProvider";
+import { UpdateBadge } from "./UpdateBadge";
+import { useNavLocation } from "./ShellProvider";
 
 const COLLAPSED_KEY = "oig.sidebar.collapsed";
 
@@ -18,22 +19,18 @@ interface Props {
   orgName: string;
   unreadCount: number;
   appVersion: string;
+  /** Neuere Version verfuegbar (vom Scheduler geprueft), sonst null. */
+  update: UpdateNotice | null;
   brand: Brand;
+  /** Menuepunkt "Lager" zeigen. */
+  showStock?: boolean;
   /** Drawer-Modus (mobil): Sidebar liegt als Overlay, Klick auf Link schliesst. */
   drawer?: boolean;
   onClose?: () => void;
 }
 
-export function Sidebar({ orgName, unreadCount, appVersion, brand, drawer = false, onClose }: Props) {
-  const { navHint } = useShell();
-  const routePathname = usePathname();
-  const routeSearch = useSearchParams().toString();
-  // 11a-M12: eine Detailseite ohne eigenen Listen-Pfad (z. B. /dokumente/<id> einer AB)
-  // meldet ueber `NavHint` den Listen-Link, der hier statt des echten Pfads/Query fuer
-  // die Aktiv-Markierung gilt (siehe ShellProvider/NavHint).
-  const [hintPath, hintQuery = ""] = (navHint ?? "").split("?");
-  const pathname = navHint ? hintPath : routePathname;
-  const searchStr = navHint ? (hintQuery ? `?${hintQuery}` : "") : routeSearch ? `?${routeSearch}` : "";
+export function Sidebar({ orgName, unreadCount, appVersion, update, brand, showStock = false, drawer = false, onClose }: Props) {
+  const { pathname, search: searchStr } = useNavLocation();
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
@@ -87,17 +84,22 @@ export function Sidebar({ orgName, unreadCount, appVersion, brand, drawer = fals
 
       <nav className="flex-1 space-y-1 overflow-y-auto px-2 pb-4">
         {NAV_GROUPS.map((g) => (
-          <SidebarGroup key={g.key} group={g} pathname={pathname} search={searchStr} collapsed={collapsed} unreadCount={unreadCount} onNavigate={onClose} />
+          <SidebarGroup key={g.key} group={showStock ? g : { ...g, items: g.items.filter((i) => !i.onlyWithStock) }} pathname={pathname} search={searchStr} collapsed={collapsed} unreadCount={unreadCount} onNavigate={onClose} />
         ))}
       </nav>
 
-      <div className="sticky bottom-0 border-t border-rule bg-paper px-3 py-3 text-xs text-ink-muted">
+      <div className="sticky bottom-0 border-t border-rule bg-paper px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 text-xs text-ink-muted">
         {!collapsed && orgName && (
           <div className="mb-2 truncate font-medium text-ink-soft" title={orgName}>
             {orgName}
           </div>
         )}
-        {!collapsed && <div className="mb-2 text-[11px] text-ink-muted">v{appVersion}</div>}
+        {(!collapsed || update) && (
+          <div className={`mb-2 flex flex-wrap items-center gap-2 text-[11px] text-ink-muted ${collapsed ? "justify-center" : ""}`}>
+            {!collapsed && <span>v{appVersion}</span>}
+            {update && <UpdateBadge notice={update} collapsed={collapsed} />}
+          </div>
+        )}
         <div className="flex items-center justify-between">
           <LogoutButton iconOnly={collapsed} />
           {!drawer && (

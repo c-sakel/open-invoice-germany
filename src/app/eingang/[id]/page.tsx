@@ -10,7 +10,8 @@ import { IncomingInvoiceView, IncomingNotices } from "@/components/incoming/Inco
 import { IncomingDocument } from "@/components/incoming/IncomingDocument";
 import { IncomingFacts } from "@/components/incoming/IncomingFacts";
 import { IncomingFold } from "@/components/incoming/IncomingFold";
-import { incomingNeighbors, nextOpenIncoming } from "@/components/incoming/incoming-nav";
+import { bookingQueue, incomingNeighbors, nextOpenIncoming, queueNextOpen } from "@/components/incoming/incoming-nav";
+import { IncomingQueueBar } from "@/components/incoming/IncomingQueueBar";
 import { ValidationResult } from "@/components/incoming/ValidationResult";
 import { RevalidateButton } from "@/components/incoming/RevalidateButton";
 import { AutoRefresh } from "@/components/incoming/AutoRefresh";
@@ -23,22 +24,26 @@ import { getIncomingExtractions } from "@/domain/incoming/extract/read";
 import { getExtractionStatus } from "@/domain/extraction/status";
 import { IncomingBookingPanel } from "@/components/incoming/IncomingBookingPanel";
 import { IncomingAccountingPayments } from "@/components/incoming/IncomingAccountingPayments";
-import { loadIncomingPanelCore } from "@/components/incoming/incoming-accounting-core";
+import { loadIncomingPanelCore, loadReceiptPaymentsCore } from "@/components/incoming/incoming-accounting-core";
 import { IncomingLearning } from "@/components/incoming/IncomingLearning";
 import { loadLearningCore } from "@/components/incoming/incoming-learning-core";
 import { IncomingNote } from "@/components/incoming/IncomingNote";
 import { IncomingHistory } from "@/components/incoming/IncomingHistory";
 import { girocodeImages } from "@/components/incoming/girocode-image";
 import { rateBasisPoints } from "@/domain/incoming/extract/from-einvoice";
-import { formatIncomingMoney, formatIsoDay, formatLabel, formatReceivedAt, numberRequiredFor, sizeLabel, statusLabel, validationLabel } from "@/components/incoming/incoming-ui";
+import { formatIncomingMoney, formatIsoDay, formatLabel, formatReceivedAt, numberRequiredFor, parseQueuePosition, sizeLabel, statusLabel, validationLabel } from "@/components/incoming/incoming-ui";
 import { channelLabel, mailOriginText } from "@/components/mailbox/mailbox-ui";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { EDITABLE_STATUSES, manualAllowed } from "@/domain/incoming/update";
 
 export const dynamic = "force-dynamic";
 
-export default async function EingangDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EingangDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ zahlung?: string | string[]; reihe?: string | string[] }> }) {
   const { id } = await params;
+  const { zahlung, reihe } = (await searchParams) ?? {};
+  // Aus dem Bankabgleich: die Zahlung, zu der dieser Beleg gehoert.
+  const fromBank = typeof zahlung === "string" && zahlung !== "";
+  const queuePos = parseQueuePosition(reihe);
   const org = await getActiveOrg();
   let detail;
   try {
@@ -66,10 +71,17 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
   const runs = extractions.rows.slice(0, 5).map((r) => ({ id: r.id, source: r.source, status: r.status, reason: r.reason, createdAt: r.createdAt.toISOString() }));
   // Kontierung und Buchung nur bei eingeschalteter Buchhaltung.
   const accounting = await loadIncomingPanelCore(org.id, id);
+  const payments = accounting ? await loadReceiptPaymentsCore(org.id, accounting.view, fromBank ? zahlung : undefined) : null;
   const learning = accounting ? await loadLearningCore(org.id, id) : null;
   const isBooked = accounting?.view.booking != null;
   const position = { id: detail.id, receivedAt: new Date(detail.receivedAt ?? 0) };
-  const [neighbors, nextOpen] = await Promise.all([incomingNeighbors(org.id, position), accounting ? nextOpenIncoming(org.id, position) : null]);
+  const [neighbors, anyOpen, queue] = await Promise.all([
+    incomingNeighbors(org.id, position),
+    accounting ? nextOpenIncoming(org.id, position) : null,
+    accounting && queuePos !== null ? bookingQueue(org.id, position, queuePos) : null,
+  ]);
+  // In der Reihe geht es nach dem Buchen dort weiter; am Ende der Reihe bleiben die uebersprungenen Belege erreichbar.
+  const nextOpen = (queue && queueNextOpen(queue)) ?? anyOpen;
   // Gebuchter Beleg: Zuordnung, Belegtyp und Kopfdaten erst nach Storno der Buchung.
   const editable = EDITABLE_STATUSES.includes(detail.status) && !isBooked;
   const images = detail.payment ? await girocodeImages(detail.payment.girocodes) : [];
@@ -103,10 +115,11 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
 
   return (
     <div className="space-y-6">
+      {queue ? <IncomingQueueBar queue={queue} booked={isBooked} /> : null}
       <div className="space-y-2">
         <DetailNav
-          backHref="/eingang"
-          backLabel="Belege"
+          backHref={fromBank ? "/bankabgleich" : "/eingang"}
+          backLabel={fromBank ? "Zahlungen" : "Belege"}
           prevHref={neighbors.prevId ? `/eingang/${neighbors.prevId}` : null}
           nextHref={neighbors.nextId ? `/eingang/${neighbors.nextId}` : null}
         />
@@ -173,7 +186,7 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
           {needsHeader ? header : null}
           {accounting ? (
             <>
-              <IncomingBookingPanel key={detail.id} id={detail.id} dto={accounting} taxes={receiptTaxes} eInvoice={eTaxes.length > 0} nextOpen={nextOpen} />
+              <IncomingBookingPanel key={detail.id} id={detail.id} dto={accounting} taxes={receiptTaxes} eInvoice={eTaxes.length > 0} nextOpen={nextOpen} payments={payments} fromBank={fromBank} />
               <IncomingAccountingPayments key={`z-${accounting.view.booking?.entryId ?? "ungebucht"}`} id={detail.id} dto={accounting} />
             </>
           ) : null}

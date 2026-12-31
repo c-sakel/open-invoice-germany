@@ -9,9 +9,10 @@ import { inputCls } from "@/components/forms/fields";
 import { accountingErrorText, dayLabel, entryNumber } from "@/components/accounting/accounting-ui";
 import { formatCents } from "@/lib/money";
 import type { SuggestionTaxLine } from "@/domain/accounting/incoming/suggest-rules";
-import type { BookDto, IncomingPanelDto } from "./incoming-accounting-core";
+import type { BookDto, IncomingPanelDto, ReceiptPaymentsDto } from "./incoming-accounting-core";
 import { BOOKING_MODE_LABEL, INCOMING_DISCLAIMER, taxCodeLabel } from "./incoming-accounting-ui";
 import { IncomingBookingForm } from "./IncomingBookingForm";
+import { LinkPayment, WantedPaymentNote } from "./ReceiptPayments";
 
 /** Naechster ungebuchter Beleg und wie viele ausser diesem noch offen sind. */
 export interface NextOpenDto {
@@ -25,6 +26,9 @@ interface Props {
   taxes?: readonly SuggestionTaxLine[];
   eInvoice?: boolean;
   nextOpen?: NextOpenDto | null;
+  payments?: ReceiptPaymentsDto | null;
+  /** Der Weg begann im Bankabgleich: Danach geht es dorthin zurueck. */
+  fromBank?: boolean;
 }
 
 const NOTE = "rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-ink";
@@ -33,7 +37,7 @@ const NOTE = "rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-ink";
  * Buchung eines Belegs (nur bei eingeschalteter Buchhaltung): vorausgefuelltes Formular mit einem Knopf und einer
  * Bestaetigung, danach die gebuchte Ansicht mit Storno. Die Meldung ueberlebt den Wechsel zwischen beiden.
  */
-export function IncomingBookingPanel({ id, dto, taxes = [], eInvoice = false, nextOpen }: Props) {
+export function IncomingBookingPanel({ id, dto, taxes = [], eInvoice = false, nextOpen, payments = null, fromBank = false }: Props) {
   const { view } = dto;
   const router = useRouter();
   const [done, setDone] = useState<BookDto | null>(null);
@@ -74,6 +78,7 @@ export function IncomingBookingPanel({ id, dto, taxes = [], eInvoice = false, ne
   return (
     <section aria-label="Kontierung und Buchung" className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
       <h2 className="text-base font-medium text-ink">Buchung</h2>
+      {payments?.wanted && !done ? <WantedPaymentNote wanted={payments.wanted} /> : null}
 
       {booked ? (
         <div className="space-y-3">
@@ -85,7 +90,11 @@ export function IncomingBookingPanel({ id, dto, taxes = [], eInvoice = false, ne
             </Link>
             {booking ? ` · ${BOOKING_MODE_LABEL[booking.mode]} · Buchungsdatum ${dayLabel(booking.bookingDay)}` : null}
           </p>
-          {nextOpen !== undefined ? (
+          {fromBank ? (
+            <Link href="/bankabgleich" className={buttonClass("primary")}>
+              Zurück zum Bankabgleich
+            </Link>
+          ) : nextOpen !== undefined ? (
             nextOpen ? (
               <Link href={`/eingang/${nextOpen.id}`} className={buttonClass(done ? "primary" : "secondary")}>
                 Nächster offener Beleg ({nextOpen.count} offen)
@@ -95,6 +104,15 @@ export function IncomingBookingPanel({ id, dto, taxes = [], eInvoice = false, ne
             )
           ) : null}
         </div>
+      ) : null}
+
+      {booking && payments && payments.matches.length > 0 ? (
+        <LinkPayment
+          key={payments.matches.map((m) => m.transactionId).join()}
+          id={id}
+          payments={payments}
+          onLinked={() => setMsg({ text: "Zahlung verknüpft.", failed: false })}
+        />
       ) : null}
 
       {booking ? (
@@ -161,7 +179,7 @@ export function IncomingBookingPanel({ id, dto, taxes = [], eInvoice = false, ne
           Zuerst die Angaben zum Beleg speichern (Betrag und Datum), dann lässt er sich buchen.
         </p>
       ) : (
-        <IncomingBookingForm id={id} dto={dto} taxes={taxes} eInvoice={eInvoice} onBooked={(r) => { setMsg(null); setDone(r); }} />
+        <IncomingBookingForm id={id} dto={dto} taxes={taxes} eInvoice={eInvoice} payments={payments} onBooked={(r) => { setMsg(null); setDone(r); }} />
       )}
       {msg ? (
         <p role={msg.failed ? "alert" : "status"} className={msg.failed ? "text-stamp" : "text-ink-soft"}>

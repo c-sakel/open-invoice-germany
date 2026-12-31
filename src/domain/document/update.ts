@@ -128,6 +128,7 @@ export async function updateDraftDocument(orgId: string, id: string, rawInput: u
             discountPermille: l.discountPermille,
             discountCents: l.discountCents,
             ossCategory: l.lineType === "ITEM" ? ossCategories[i] : null,
+            productId: l.lineType === "ITEM" ? (l.productId ?? null) : null,
             lineNetCents: l.lineType === "ITEM" ? computeLineNet(l).lineNetCents : 0,
           }))
         : quote.lines.map((l) => ({
@@ -145,6 +146,7 @@ export async function updateDraftDocument(orgId: string, id: string, rawInput: u
             discountPermille: l.discountPermille,
             discountCents: l.discountCents,
             ossCategory: l.ossCategory,
+            productId: l.productId,
             lineNetCents: l.lineNetCents,
           }));
       // Nicht-ITEM-Zeilen gehen nie in Summen/Steuerberechnung ein (§8).

@@ -1,0 +1,120 @@
+/**
+ * "Zu erledigen" auf der Startseite: nur Punkte mit Handlungsbedarf, je Punkt eine Anzahl. Rein lesend, je Firma, als
+ * Zaehlabfragen statt voller Listen. Ohne eingeschaltete Buchhaltung bleiben nur die Punkte, die ohne sie gelten
+ * (Belege pruefen statt buchen, Zahlungseingaenge, Rechnungen).
+ */
+import { dbInternal } from "@/lib/db";
+import { berlinDateKey } from "@/lib/berlin-time";
+import { countMissingReceipts } from "@/domain/accounting/bank/receipts";
+import { listCashBooks } from "@/domain/accounting/cash/read";
+import { CASH_ACTIVE_DAYS, CASH_CURRENT_DAYS } from "@/domain/accounting/constants";
+import { openVatReturns, type OpenVatReturn } from "@/domain/accounting/report/vat/open-returns";
+import { invoiceStatusWhere } from "@/domain/invoice/list";
+
+export type TodoKey =
+  | "RECEIPTS_BOOK"
+  | "RECEIPTS_CHECK"
+  | "MAILBOX"
+  | "PAYMENTS"
+  | "PAYMENT_RETURNS"
+  | "MISSING_RECEIPTS"
+  | "CLARIFY"
+  | "INVOICES_OVERDUE"
+  | "INVOICE_DRAFTS"
+  | "CASH"
+  | "VAT_RETURN";
+
+export interface TodoCashBook {
+  id: string;
+  name: string;
+  balanceCents: number;
+  /** Berliner Tag des letzten Eintrags. */
+  lastEntryDay: string;
+}
+
+export interface TodoItem {
+  key: TodoKey;
+  count: number;
+  /** Nur VAT_RETURN: die Meldung mit der aeltesten Frist. */
+  vat?: OpenVatReturn;
+  /** Nur CASH: das erste betroffene Kassenbuch. */
+  cash?: TodoCashBook;
+}
+
+const DAY_MS = 86_400_000;
+/** So viele Tage vor der Frist steht die Umsatzsteuer oben, vorher am Ende der Liste. */
+export const VAT_URGENT_DAYS = 14;
+
+/**
+ * Benutzte Kassenbuecher mit negativem Bestand oder ohne Eintrag und Kassensturz seit mehr als einem Tag (gleiche Grenzen
+ * wie der Zeitnaehe-Hinweis). Ein Kassensturz genuegt: an Tagen ohne Bargeldbewegung gibt es sonst nichts zu erledigen.
+ */
+async function cashBooksToCheck(orgId: string, now: Date): Promise<TodoCashBook[]> {
+  const books = (await listCashBooks(orgId)).filter((b) => !b.archived);
+  const today = Date.parse(berlinDateKey(now));
+  const out: TodoCashBook[] = [];
+  for (const b of books) {
+    const where = { orgId, cashBookId: b.id };
+    const [last, counted] = await Promise.all([
+      dbInternal.cashEntry.findFirst({ where, orderBy: [{ entryDate: "desc" }, { seq: "desc" }], select: { entryDate: true } }),
+      dbInternal.cashCount.findFirst({ where, orderBy: { countDate: "desc" }, select: { countDate: true } }),
+    ]);
+    if (!last) continue;
+    const lastEntryDay = berlinDateKey(last.entryDate);
+    const lastDay = counted && counted.countDate > last.entryDate ? berlinDateKey(counted.countDate) : lastEntryDay;
+    const age = Math.round((today - Date.parse(lastDay)) / DAY_MS);
+    if (b.balanceCents < 0 || (age > CASH_CURRENT_DAYS && age <= CASH_ACTIVE_DAYS)) out.push({ id: b.id, name: b.name, balanceCents: b.balanceCents, lastEntryDay });
+  }
+  return out;
+}
+
+export async function dashboardTodo(orgId: string, now: Date = new Date()): Promise<TodoItem[]> {
+  const settings = await dbInternal.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true, setupCompletedAt: true, bookkeepingStart: true } });
+  const accounting = settings?.enabled === true && settings.setupCompletedAt !== null;
+  const start = accounting ? settings.bookkeepingStart : null;
+  // Buchungstage der Bank sind Kalendertage als UTC-Mitternacht.
+  const startDay = start ? new Date(`${berlinDateKey(start)}T00:00:00.000Z`) : null;
+  const receipts = { orgId, docType: { not: "OTHER" }, duplicateOfId: null };
+
+  const [toBook, toCheck, mailbox, payments, returns, missing, clarify, overdue, drafts, cash, vat] = await Promise.all([
+    accounting
+      ? dbInternal.incomingInvoice.count({
+          where: {
+            ...receipts,
+            bookedEntryId: null,
+            status: { not: "REJECTED" },
+            // Vor dem Buchfuehrungsbeginn muss nichts gebucht werden; ohne Belegdatum zaehlt der Eingang.
+            ...(start ? { OR: [{ issueDate: { gte: start } }, { issueDate: null, receivedAt: { gte: start } }] } : {}),
+          },
+        })
+      : 0,
+    accounting ? 0 : dbInternal.incomingInvoice.count({ where: { ...receipts, status: "NEW" } }),
+    dbInternal.inboundMailAttachment.count({ where: { orgId, status: "INBOX" } }),
+    dbInternal.bankTransaction.count({
+      where: { orgId, status: { in: ["OPEN", "PARTIAL"] }, ...(accounting ? {} : { direction: "CRDT" }), ...(startDay ? { bookingDate: { gte: startDay } } : {}) },
+    }),
+    dbInternal.bankTransaction.count({ where: { orgId, status: "RETURN" } }),
+    accounting ? countMissingReceipts(orgId, 0, now) : 0,
+    accounting ? dbInternal.postingTask.count({ where: { orgId, status: "BLOCKED" } }) : 0,
+    dbInternal.invoice.count({ where: { AND: [{ orgId }, invoiceStatusWhere("overdue", now) ?? {}] } }),
+    dbInternal.invoice.count({ where: { orgId, status: "DRAFT" } }),
+    accounting ? cashBooksToCheck(orgId, now) : [],
+    accounting ? openVatReturns(orgId, now) : [],
+  ]);
+
+  const vatItem: TodoItem = { key: "VAT_RETURN", count: vat.length, vat: vat[0] };
+  const vatFirst = vat[0] !== undefined && Date.parse(vat[0].due) - Date.parse(berlinDateKey(now)) <= VAT_URGENT_DAYS * DAY_MS;
+  const rest: TodoItem[] = [
+    { key: "RECEIPTS_BOOK", count: toBook },
+    { key: "RECEIPTS_CHECK", count: toCheck },
+    { key: "MAILBOX", count: mailbox },
+    { key: "PAYMENTS", count: payments },
+    { key: "PAYMENT_RETURNS", count: returns },
+    { key: "MISSING_RECEIPTS", count: missing },
+    { key: "CLARIFY", count: clarify },
+    { key: "INVOICES_OVERDUE", count: overdue },
+    { key: "INVOICE_DRAFTS", count: drafts },
+    { key: "CASH", count: cash.length, cash: cash[0] },
+  ];
+  return (vatFirst ? [vatItem, ...rest] : [...rest, vatItem]).filter((i) => i.count > 0);
+}
