@@ -107,6 +107,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
     status: firstOf(sp.status),
     type: firstOf(sp.type),
     customerId: firstOf(sp.customerId),
+    productId: firstOf(sp.productId),
     minCents: firstOf(sp.minCents),
     maxCents: firstOf(sp.maxCents),
     paymentMethodId: firstOf(sp.paymentMethodId),
@@ -155,6 +156,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
   const orgDefaultCode = docSettings.defaultPaymentMethodId
     ? (allPaymentMethods.find((m) => m.id === docSettings.defaultPaymentMethodId)?.code ?? null)
     : null;
+  const product = values.productId ? await dbInternal.product.findFirst({ where: { orgId: org.id, id: values.productId }, select: { id: true, name: true } }) : null;
   const customerIds = [...new Set(result.rows.map((r) => r.customerId))];
   const customerDefaults = await dbInternal.customer.findMany({
     where: { orgId: org.id, id: { in: customerIds } },
@@ -203,6 +205,8 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
       label: "Kunde",
       selected: comboCustomer,
     },
+    // Nur nach einem Klick in der Auswertung je Artikel gesetzt; hier sichtbar und entfernbar.
+    ...(product ? [{ type: "select" as const, name: "productId", label: "Artikel", options: [{ value: product.id, label: product.name }] }] : []),
     { type: "number", name: "minCents", label: "Betrag von", placeholder: "0,00" },
     { type: "number", name: "maxCents", label: "Betrag bis", placeholder: "0,00" },
     {

@@ -10,7 +10,7 @@ import { prisma, ciContains } from "@/lib/db";
 import { invoiceListFilterSchema, InvoiceListStatusFilter, type InvoiceListFilter } from "@/schemas";
 import { effectiveInvoiceStatus, isPartiallyPaid, type EffectiveInvoiceStatus } from "@/domain/invoice/status";
 import { openAmountCents, payableBaseCents } from "@/domain/invoice/amounts";
-import { berlinDayStart } from "@/lib/berlin-time";
+import { berlinDayEnd, berlinDayStart } from "@/lib/berlin-time";
 import { docIdsForTag } from "@/domain/tag/list";
 import { nextSyncCursor, resolveSyncWindow, syncWhere, SYNC_ORDER_BY, SYNC_SORT_SPEC } from "@/domain/sync/updated-since";
 import { collectByIdSet, compareBySort, countByIdSet, orderedIdsByIdSet, pageByIdSet, type IdCond, type IdSet, type SortSpec } from "@/lib/id-filter";
@@ -111,6 +111,8 @@ function sortPlan(sort: InvoiceListFilter["sort"]): InvoiceSortPlan {
   }
 }
 
+const isDateOnly = (d: Date): boolean => d.getTime() % 86_400_000 === 0;
+
 /**
  * Alle Filterbedingungen einer Rechnungsliste AUSSER dem Status (Phase 13a, Task 3 —
  * herausgezogen aus `listInvoices`, damit `invoiceStatusTabCounts` dieselbe Filtermenge
@@ -130,6 +132,7 @@ export function invoiceFilterConditions(orgId: string, filter: InvoiceListFilter
 
   if (filter.type) and.push({ type: filter.type });
   if (filter.customerId) and.push({ customerId: filter.customerId });
+  if (filter.productId) and.push({ lines: { some: { productId: filter.productId, lineType: "ITEM" } } });
   if (filter.paymentMethodId) and.push({ paymentMethodId: filter.paymentMethodId });
   if (filter.currency) and.push({ currency: filter.currency });
   if (filter.eInvoice === true) and.push({ xmlFormat: { not: null } });
@@ -139,8 +142,9 @@ export function invoiceFilterConditions(orgId: string, filter: InvoiceListFilter
   if (filter.from || filter.to) {
     and.push({
       issueDate: {
-        ...(filter.from ? { gte: filter.from } : {}),
-        ...(filter.to ? { lte: filter.to } : {}),
+        // Reine Tage (UTC-Mitternacht) meinen den ganzen Berliner Tag; eine Uhrzeit gilt genau.
+        ...(filter.from ? { gte: isDateOnly(filter.from) ? berlinDayStart(filter.from) : filter.from } : {}),
+        ...(filter.to ? { lte: isDateOnly(filter.to) ? berlinDayEnd(filter.to) : filter.to } : {}),
       },
     });
   }

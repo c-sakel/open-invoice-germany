@@ -51,6 +51,8 @@ interface Props {
   q?: string;
   /** Nur Belege dieses Lieferanten (Kontakt). */
   contact?: { id: string; name: string } | null;
+  /** Kategorie und Zeitraum aus einer Auswertung: `params` bleiben in allen Links, `label` sagt, was gefiltert ist. */
+  report?: { params: Record<string, string>; label: string } | null;
   /** Auswahllisten fuer Mehrfachauswahl und „Als bezahlt“; ohne sie gibt es beides nicht. */
   bulk?: BulkOptions;
   /** Kategorievorschlaege, die nach der Liste ankommen. */
@@ -63,6 +65,7 @@ interface Filters {
   belegtyp: DocTypeValue | null;
   q: string;
   contactId: string | undefined;
+  report: Record<string, string>;
 }
 
 function href(f: Filters, page?: number): string {
@@ -72,6 +75,7 @@ function href(f: Filters, page?: number): string {
     belegtyp: f.belegtyp ?? undefined,
     q: f.q,
     kontakt: f.contactId,
+    ...f.report,
     page: page && page > 1 ? String(page) : undefined,
   });
 }
@@ -88,9 +92,9 @@ export function supplierOf(r: IncomingRowView, contactNames: Record<string, stri
 const paidUp = (r: IncomingRowView): boolean => (r.booked ? (r.extras?.openCents ?? null) === null : r.accounting !== "ON" && r.status === "PAID");
 
 /** Liste der Belege mit Reitern nach Bearbeitungsstatus und Filter nach Prüfstatus. Texte aus Dateien erscheinen nur als Text. */
-export function IncomingList({ rows, tab, counts, validationCounts, pruefung, belegtyp = null, page, pageCount, today, contactNames, q = "", contact = null, bulk, suggestions }: Props) {
-  const filters: Filters = { tab, pruefung, belegtyp, q, contactId: contact?.id };
-  const filtered = q !== "" || contact !== null || pruefung !== null || belegtyp !== null;
+export function IncomingList({ rows, tab, counts, validationCounts, pruefung, belegtyp = null, page, pageCount, today, contactNames, q = "", contact = null, report = null, bulk, suggestions }: Props) {
+  const filters: Filters = { tab, pruefung, belegtyp, q, contactId: contact?.id, report: report?.params ?? {} };
+  const filtered = q !== "" || contact !== null || report !== null || pruefung !== null || belegtyp !== null;
   return (
     <div className="space-y-4">
       <nav aria-label="Bearbeitungsstatus" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 text-sm sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0">
@@ -109,6 +113,7 @@ export function IncomingList({ rows, tab, counts, validationCounts, pruefung, be
       <form method="get" action="/eingang" className="flex flex-wrap items-center gap-2 text-sm">
         {tab !== "ALL" ? <input type="hidden" name="tab" value={tab} /> : null}
         {contact ? <input type="hidden" name="kontakt" value={contact.id} /> : null}
+        {Object.entries(report?.params ?? {}).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
         <input
           key={q}
           type="search"
@@ -152,7 +157,7 @@ export function IncomingList({ rows, tab, counts, validationCounts, pruefung, be
           Suchen
         </button>
         {filtered ? (
-          <Link href={href({ tab, pruefung: null, belegtyp: null, q: "", contactId: undefined })} className="text-ink-muted hover:text-ink">
+          <Link href={href({ tab, pruefung: null, belegtyp: null, q: "", contactId: undefined, report: {} })} className="text-ink-muted hover:text-ink">
             Filter zurücksetzen
           </Link>
         ) : null}
@@ -163,6 +168,8 @@ export function IncomingList({ rows, tab, counts, validationCounts, pruefung, be
           Nur Belege des Lieferanten <span className="font-medium text-ink">{contact.name}</span>.
         </p>
       ) : null}
+
+      {report ? <p className="text-sm text-ink-soft">{report.label}</p> : null}
 
       {rows.length === 0 ? (
         <p className="rounded-md border border-rule bg-paper px-3 py-6 text-center text-sm text-ink-muted">Keine Belege in dieser Ansicht.</p>

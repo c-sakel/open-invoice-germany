@@ -1091,6 +1091,13 @@ Dockerfile               # Next.js-standalone-Image, Nicht-root, Whitelist in .d
 - **Geldvorschau:** `forecast.ts` sammelt Posten, `weeks.ts` verteilt sie auf Wochen. Gespeichert wird nur der von Hand eingetragene Kontostand (`CashForecastSettings`).
 - **Migration:** `20261231230000_geldvorschau` (SQLite), `20261231230100_geldvorschau` (Postgres).
 
+## Offene Posten, Umsätze und Ausgaben, Planung (`src/domain/reporting/`, `src/domain/planning/`)
+
+- **Offene Posten:** `open-items.ts` lädt schlanke Zeilen mit fester Abfragezahl und gruppiert in JavaScript; `contactTotals` (`contact-totals.ts`) nutzt dieselben Lader je Kontaktblock.
+- **Belege als Zahlen:** `receipts.ts` ist die eine Leseregel für Finanzübersicht, Lieferanten, Kategorien, Planung und Kontaktsummen.
+- **Ist-Werte:** `actuals.ts` nimmt aktive Journalzeilen auf Ertrags- und Aufwandskonten und ergänzt, was nicht gebucht ist. `breakdown.ts` und `planning/plan.ts` bauen darauf auf.
+- **Planung:** eine Zeile je Firma, Jahr und Gruppe (`FinancePlanLine`), feste Gruppenschlüssel in `planning/groups.ts`. Migration `20261231235100_planung` (SQLite), `20261231235110_planung` (Postgres).
+
 ## DATEV-Export (`src/domain/export/datev/`)
 
 Datenfluss: festgeschriebene Belege und Zahlungen -> Buchungen (`bookings.ts`, reine Funktionen) -> Dateien (Buchungsstapel je Monat, Debitorenstamm, Protokoll als ZIP, `format.ts`/`cp1252.ts`) -> Belegarchiv (write-once, `datev/` im Archiv-Volume). Der Export verändert nie einen Beleg und ruft nichts im Netz auf.

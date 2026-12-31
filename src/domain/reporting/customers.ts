@@ -30,6 +30,8 @@ export interface TopCustomersOptions {
   /** Nur Belege dieser Waehrung (Dashboard: Standardwaehrung). */
   currency?: string;
   now?: Date;
+  /** Fester Zeitraum statt der letzten `months` Monate. */
+  range?: { gte: Date; lt: Date };
 }
 
 /**
@@ -50,7 +52,7 @@ export async function topCustomers(orgId: string, opts: TopCustomersOptions = {}
     where: {
       orgId,
       status: { not: "DRAFT" },
-      issueDate: { gte: start, lt: end },
+      issueDate: opts.range ?? { gte: start, lt: end },
       ...(opts.currency ? { currency: opts.currency } : {}),
     },
     select: {

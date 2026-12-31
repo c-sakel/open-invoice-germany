@@ -1002,6 +1002,8 @@ export const invoiceListFilterSchema = z.object({
   // Navigation (CREDIT_NOTE) ohne separate Domain-Funktion bauen kann.
   type: InvoiceType.optional(),
   customerId: z.string().min(1).optional(),
+  // Rechnungen mit mindestens einer Position dieses Artikels.
+  productId: z.string().min(1).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   minCents: z.coerce.number().int().optional(),

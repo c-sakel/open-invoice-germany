@@ -95,7 +95,7 @@ async function loadCandidateRows(orgId: string, onlyIds?: readonly string[]): Pr
 }
 
 /** Kreditorzeile je Belegbuchung (offen gebuchte Belege). */
-async function payableByEntry(orgId: string, entryIds: readonly string[], payables: number | undefined): Promise<Map<string, number>> {
+export async function payableByEntry(orgId: string, entryIds: readonly string[], payables: number | undefined): Promise<Map<string, number>> {
   const out = new Map<string, number>();
   if (payables === undefined) return out;
   for (let i = 0; i < entryIds.length; i += BLOCK) {

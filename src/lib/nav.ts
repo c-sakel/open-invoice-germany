@@ -113,6 +113,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { href: "/buchhaltung/umsatzsteuer", label: "Umsatzsteuer", icon: "check", keywords: "voranmeldung ustva mehrwertsteuer elster finanzamt vorbereiten" },
       // Ohne eingeschaltete Buchhaltung nutzbar.
       { href: "/buchhaltung/uebersicht", label: "Finanzübersicht", icon: "chart", keywords: "einnahmen ausgaben gewinn übersicht" },
+      { href: "/buchhaltung/offene-posten", label: "Offene Posten", icon: "bell", keywords: "op-liste schulden außenstände überfällig forderungen verbindlichkeiten" },
+      { href: "/buchhaltung/umsaetze", label: "Umsätze und Ausgaben", icon: "chart", keywords: "umsatz je kunde artikel produkt lieferant kategorie vorjahr vergleich statistik" },
+      { href: "/buchhaltung/planung", label: "Planung", icon: "chart", keywords: "plan ist budget jahresplan abweichung vergleich" },
     ],
   },
   {

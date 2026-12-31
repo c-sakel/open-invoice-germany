@@ -7,6 +7,7 @@ import { CONTACT_ROLE_LABEL, loadContactRoles } from "@/domain/customer/roles";
 import { customerOverview } from "@/domain/customer/overview";
 import { NotFoundError } from "@/domain/errors";
 import { monthlyRevenue } from "@/domain/reporting/revenue";
+import { contactTotals } from "@/domain/reporting/contact-totals";
 import { paymentBehaviour } from "@/domain/reporting/payment-behaviour";
 import { CustomerTabs } from "@/components/customers/CustomerTabs";
 import { VatCheckPanel } from "@/components/customers/VatCheckPanel";
@@ -22,6 +23,7 @@ import { DataTable } from "@/components/ui/DataTable";
 import { Card } from "@/components/ui/Card";
 import { CsvLink } from "@/components/ui/CsvLink";
 import { Kpi } from "@/components/ui/Kpi";
+import { ContactTotalsCards } from "@/components/customers/ContactTotalsCards";
 import { MandateInfo, hasMandate } from "@/components/customers/MandateInfo";
 import { formatCents } from "@/lib/money";
 import { PortalLinkCard } from "@/components/customers/PortalLinkCard";
@@ -76,8 +78,8 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
   ]);
   const portalEvents = await labelPortalEvents(org.id, portalEventRows.items);
 
-  const { customer, kpis } = overview;
-  const [roleOf, incomingCount] = await Promise.all([loadContactRoles(org.id, [id]), dbInternal.incomingInvoice.count({ where: { orgId: org.id, supplierContactId: id } })]);
+  const { customer } = overview;
+  const [totals, roleOf, incomingCount] = await Promise.all([contactTotals(org.id, [id]).then((m) => m.get(id) ?? []), loadContactRoles(org.id, [id]), dbInternal.incomingInvoice.count({ where: { orgId: org.id, supplierContactId: id } })]);
   const [notes, files, times] = await Promise.all([listCustomerNotes(org.id, id), listAttachments(org.id, "CUSTOMER", id), openTimes(org.id, id)]);
   const hasVatId = Boolean(customer.vatId?.trim());
   const vatChecks = hasVatId ? await listVatIdChecks(org.id, id, 10) : [];
@@ -109,17 +111,7 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
         </Link>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card>
-          <Kpi label="Offener Betrag" value={formatCents(kpis.openCents)} />
-        </Card>
-        <Card>
-          <Kpi label="Davon überfällig" value={formatCents(kpis.overdueCents)} tone={kpis.overdueCents > 0 ? "stamp" : "default"} />
-        </Card>
-        <Card>
-          <Kpi label={isSmallBusiness ? "Umsatz" : "Nettoumsatz"} value={formatCents(kpis.totalRevenueCents)} />
-        </Card>
-      </div>
+      <ContactTotalsCards totals={totals} smallBusiness={isSmallBusiness} supplier={incomingCount > 0} contactName={customer.name} />
 
       {incomingCount > 0 && (
         <p className="text-sm text-ink-soft">
