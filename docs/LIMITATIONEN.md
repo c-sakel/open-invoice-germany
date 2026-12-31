@@ -2,7 +2,7 @@
 
 Damit niemand böse Überraschungen erlebt: Das hier ist (noch) **nicht** abgedeckt oder nur eingeschränkt. Stand: November 2026.
 
-Die Liste ist nach Themen gegliedert: Betrieb und Sicherheit, E-Rechnung, Zahlung/Mahnwesen/Abos, E-Mail- und Postversand, Kundenportal, Bankabgleich, Daten und Recht, Belege und Dokumentworkflow, Teil-/Abschlags-/Schlussrechnungen, Editor und PDF-Layout, Stammdaten und Oberfläche, REST-API/Webhooks, Auswertungen, GoBD-Betrieb, CSV-Import/-Export, Preise und Verbrauch, Lager, Fahrten/Zeiten/Kundennotizen sowie der bewusst nicht umgesetzte Funktionsumfang am Ende.
+Die Liste ist nach Themen gegliedert: Betrieb und Sicherheit, E-Rechnung, Zahlung/Mahnwesen/Abos, E-Mail- und Postversand, Kundenportal, Bankabgleich, Daten und Recht, Belege und Dokumentworkflow, Teil-/Abschlags-/Schlussrechnungen, Editor und PDF-Layout, Stammdaten und Oberfläche, REST-API/Webhooks, Auswertungen, GoBD-Betrieb, CSV-Import/-Export, Preise und Verbrauch, Lager, Einnahmen ohne eigene Rechnung, Fahrten/Zeiten/Kundennotizen sowie der bewusst nicht umgesetzte Funktionsumfang am Ende.
 
 Datumsangaben zu Altbelegen beziehen sich auf den Programmstand; maßgeblich ist, wann die eigene Installation aktualisiert wurde.
 
@@ -583,6 +583,22 @@ Alle Auswertungen sind eine **Vorerfassung**; verbindlich ist die Buchführung d
 - **Regelmäßige Ausgaben:** nur monatlich, vierteljährlich und jährlich, nur Euro. Zugeordnet wird nach Name, USt-IdNr. oder IBAN, Betrag (15 %) und Datum; schreibt die Bank den Namen ganz anders und fehlt die IBAN, bleibt der Termin offen. Kündigungsfristen berechnet die Anwendung nicht.
 - **Geldvorschau ist eine Schätzung.** Nicht enthalten: Fremdwährung, Entwürfe, verbrauchsabhängige Abos, Löhne, Einkommensteuer, Kredite und Privatentnahmen (außer als regelmäßige Ausgabe), überfällige Kundenrechnungen und Umsatzsteuer-Erstattungen. Die Umsatzsteuer künftiger Zeiträume ist der Durchschnitt der letzten drei und fehlt ohne eingeschaltete Buchhaltung. Noch nicht zugeordnete Bankzahlungen können doppelt zählen; die Seite nennt ihre Zahl.
 - **Nur in der Oberfläche,** nicht über REST oder MCP.
+
+## Einnahmen ohne eigene Rechnung
+- **Kein Mahnen.** Überfällige Einnahmen sind sichtbar, Mahnungen schreibst du außerhalb des Programms.
+- **Nur Euro.** Bei einer Rechnung in fremder Währung bleibt die Datei gespeichert, die Beträge werden aber nicht übernommen; einen Umrechnungskurs kennt die Seite nicht.
+- **Eine Korrektur geht nur zu einer noch unbezahlten Einnahme.** Eine Erstattung an den Kunden nach der Zahlung ist nicht abgebildet; nimm dafür zuerst die Zahlung zurück oder kläre es mit der Kanzlei.
+- **Abschlags- und Schlussrechnungen anderer Programme** werden nicht miteinander verrechnet. Erfasse bei einer Schlussrechnung nur den Betrag, der noch nicht erfasst ist.
+- **OSS** (Verkauf an Privatkunden im EU-Ausland mit dortiger Steuer) ist nicht vorgesehen; andere Steuersätze als 19 und 7 % landen in „Buchungen klären“, ebenso 0 % ohne passenden Steuerfall (z. B. Photovoltaik mit 0 %).
+- **Marktplatz:** Erfasse den vollen Verkaufspreis. Die einbehaltene Gebühr gehört als eigener Beleg zu „Belege“; das Programm teilt eine Abrechnung nicht auf und verrechnet die Gebühr nicht mit der Einnahme. Kommt nur der gekürzte Betrag aufs Konto, bleibt der Rest als offen stehen. **Bei Ist-Versteuerung fehlt dann die Umsatzsteuer auf diesen Rest,** bis du ihn als Zahlung einträgst. Wie Einbehalt und Gebühr zu buchen sind, klärst du mit der Kanzlei.
+- **Gebucht wird auf das Rechnungsdatum,** wie bei eigenen Rechnungen, nicht auf das Lieferdatum.
+- **Verkauf eines Anlageguts:** nur ein Hinweis auf die Seite „Anlagen“.
+- **Auslesen ist ein Vorschlag.** Vor allem bei Fotos und ungewöhnlichen Vorlagen können Kunde oder Beträge fehlen oder falsch sein. Positionen werden nicht gelesen.
+- **DATEV-Export ohne Buchhaltung** (Datei für den Steuerberater) enthält diese Einnahmen nicht; der DATEV-Stapel aus dem Journal enthält sie.
+- **Kleinunternehmer:** Hast du in den Einstellungen schon einen Umsatz von außerhalb des Programms eingetragen und erfasst dieselben Rechnungen hier, zählen sie doppelt zur Umsatzgrenze. Ziehe sie dort ab.
+- **Auswertungen:** Die Rechnungs-Kacheln der Startseite zählen nur eigene Rechnungen; Einnahmen ohne Kunden fehlen in „Top-Kunden“.
+- **Bankabgleich:** Offene Einnahmen kommen als Vorschlag. Im Fenster „Anders zuordnen“ lassen sie sich nicht aussuchen; nimm dann die Einnahme selbst.
+- **Nicht über MCP,** nur in der Oberfläche und über REST. Die Kundenseite listet die Einnahmen nicht auf.
 
 ## Fahrten & Reisen, Zeiten, Kundennotizen
 - **Fahrten und Reisen nur für den Unternehmer selbst**, nicht für Arbeitnehmer. Die Liste ist **kein Fahrtenbuch** im Sinne der Finanzverwaltung. Fahrten zwischen Wohnung und Betriebsstätte (Entfernungspauschale) rechnet sie nicht.

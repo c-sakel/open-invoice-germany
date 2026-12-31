@@ -973,6 +973,25 @@ Fremde oder unbekannte Kennungen liefern `404`. `GET /api/v1/Accounting/Period` 
 
 `type`: `RECEIPT` (Zugang), `ISSUE` (Abgang), `COUNT` (gezählter Bestand) oder `TRANSFER` (Umlagerung, zusätzlich `toLocationId`). `locationId` fehlt = Lagerort des Artikels, `null` = ohne Ort. Derselbe `requestKey` bucht nur einmal; die Antwort nennt `totalMilli`, `locationMilli` und `booked`. Lagerorte und Etiketten gibt es nur in der Oberfläche.
 
+## Einnahmen ohne eigene Rechnung
+
+Rechnungen anderer Programme und sonstige Einnahmen. Der eigene Nummernkreis bleibt unberührt. Beträge in Integer-Cent, nur Euro.
+
+| Endpunkt | Zweck |
+|---|---|
+| `GET /api/v1/Income` | Liste mit Filter und Suche, seitenweise |
+| `POST /api/v1/Income` | Einnahme ohne Datei als Entwurf erfassen (`kind`, `taxScheme`, `lines` je Steuersatz, `number`, `issueDate`, `customerId`, …); `201` |
+| `POST /api/v1/Income/upload` | Datei als Base64 (`contentBase64`, `fileName`, höchstens 15 MB) ablegen und auslesen; dieselbe Datei liefert `409` `ALREADY_RECEIVED` mit `details.incomeId` |
+| `GET`/`PUT /api/v1/Income/{id}` | lesen (mit Zahlungen, offenem Betrag und möglichen Dubletten) bzw. Entwurf ersetzen (fehlende Felder werden geleert) |
+| `POST /api/v1/Income/{id}/confirm` | prüfen und buchen; bei einer möglichen Dublette nur mit `acknowledgeDuplicate: true` |
+| `POST /api/v1/Income/{id}/reopen` | Buchung aufheben (`reason`), nur ohne Zahlungen und Korrekturen |
+| `POST /api/v1/Income/{id}/discard` | Entwurf verwerfen oder zurückholen (`discarded`) |
+| `POST /api/v1/Income/{id}/payment` | Zahlungseingang (`amountCents`, `skontoCents`, `paidAt`, `method`); Header `Idempotency-Key` ist Pflicht |
+| `POST /api/v1/Income/{id}/payment/{paymentId}/reverse` | Zahlung zurücknehmen (`reason`); Header `Idempotency-Key` ist Pflicht |
+| `GET /api/v1/Income/{id}/file` | Originaldatei |
+
+Der genaue Grund eines Fehlers steht in `error.reason`, das Feld in `error.details.field`. Lesen mit Scope `read`, alles andere mit `write`.
+
 ## Fehlende Endpunkte / Grenzen (siehe auch [LIMITATIONEN.md](LIMITATIONEN.md))
 
 - Die meisten Aktions-Endpunkte (`/finalize`, `/cancel`, `/credit`, `/convert`,

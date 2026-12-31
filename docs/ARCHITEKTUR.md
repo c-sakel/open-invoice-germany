@@ -1070,6 +1070,16 @@ Dockerfile               # Next.js-standalone-Image, Nicht-root, Whitelist in .d
 
 ---
 
+## Einnahmen ohne eigene Rechnung (`src/domain/income/`)
+
+- **Eigenes Modell statt Richtung am Beleg:** `ExternalIncome` mit Beträgen je Steuersatz und Zahlungen. `Invoice` hängt am eigenen Nummernkreis und an der Festschreibung, `IncomingInvoice` an Vorsteuer und Aufwand; beides bleibt so unverändert. `kind` ist die Art, `taxScheme` der Steuerfall (`NONE` = kein Umsatz im Sinne des UStG).
+- **Buchung:** Herkunft `INCOME` und `INCOME_PAYMENT` in der Buchungswarteschlange, mit den Steuerschlüsseln der Ausgangsrechnungen. Voranmeldung, ZM und EÜR lesen weiter nur das Journal. Bei Ist-Versteuerung bucht die Zahlung die Steuer um. Ohne Buchhaltung entsteht keine Aufgabe; `backfill` holt sie nach.
+- **Ablauf:** Entwurf, gebucht (`CONFIRMED`), verworfen. Gebuchtes ist gesperrt; „Aufheben“ storniert im Journal, nur ohne Zahlungen und Korrekturen. Zahlungen werden nie gelöscht, sondern mit Gegenzeile zurückgenommen.
+- **Dubletten** (`duplicates.ts`): gleiche Datei per SHA-256 beim Hochladen; gleiche eigene Rechnung (Nummer und Betrag) sperrt, Ähnliches verlangt eine Bestätigung.
+- **Auslesen** (`extract.ts`): nutzt die Auslese der Eingangsbelege mit vertauschten Rollen (eigene Firma ist Verkäufer, Kunde ist Käufer).
+- **Auswertungen:** `reporting.ts` liefert die Einnahmen an Umsatz, Finanzübersicht, Geldvorschau und Umsatzgrenze nach § 19 UStG. Prüferexport: `einnahmen.csv`, `einnahmen_betraege.csv`, `einnahmen_zahlungen.csv` und der Ordner `einnahmen/`.
+- **Migration:** `20261231235200_einnahmen` (SQLite), `20261231235210_einnahmen` (Postgres).
+
 ## Fahrten, Zeiten, Kundennotizen (`src/domain/travel/`, `src/domain/time/`, `src/domain/customer/notes.ts`)
 
 - **Fahrten und Reisen:** `rates.ts` hält die Sätze je Jahr mit Quelle, `calc.ts` rechnet rein in Cent. Der Satz wird am Eintrag gespeichert. `book.ts` erzeugt in einer Transaktion den Eigenbeleg und bucht ihn über den normalen Belegweg (Kategorie `KFZ_PRIVATFAHRZEUG` bzw. Verpflegung, gegen Privateinlage). Gebuchte Einträge sind gesperrt; frei werden sie nur nach dem Storno der Buchung.
