@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -13,6 +14,7 @@ import type { BookedNoticeDto } from "./incoming-book-core";
  * (nicht mehr gebucht) bleibt nur die Rueckmeldung stehen, dass die Buchung zurueckgenommen ist.
  */
 export function BookedNotice({ id, booked }: { id: string; booked: BookedNoticeDto | null }) {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [undone, setUndone] = useState(false);
@@ -36,6 +38,7 @@ export function BookedNotice({ id, booked }: { id: string; booked: BookedNoticeD
   }
 
   if (!undone && booked === null) return null;
+  if (!mayEdit) return null;
   return (
     <div className="space-y-1 rounded-[var(--radius-card)] border border-rule bg-sheet px-4 py-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">

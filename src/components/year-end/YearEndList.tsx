@@ -1,6 +1,7 @@
 "use client";
 
 /** Checkliste zum Jahreswechsel: geprueft aus den Daten oder von Hand abgehakt, je Punkt ein Knopf zur passenden Seite. */
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { setYearEndCheckAction } from "@/app/actions/year-end";
 import { ActionNote } from "@/components/ui/ActionNote";
@@ -46,17 +47,19 @@ export function YearEndList({ list }: { list: YearEndChecklist }) {
                         <Link href={t.href} className={`${buttonClass(item.state === "OPEN" ? "secondary" : "quiet", "sm")} min-h-11 ${item.state === "OPEN" ? "" : "-ml-2.5"}`}>
                           {t.button}
                         </Link>
-                        {item.checkedOn !== null ? (
-                          <Button variant="quiet" size="sm" className="min-h-11" disabled={pending} onClick={() => check(item, false)}>
-                            Rückgängig
-                          </Button>
-                        ) : (
-                          item.state === "OPEN" && (
-                            <Button variant="quiet" size="sm" className="min-h-11" disabled={pending} onClick={() => check(item, true)} aria-label={`${t.title}: abhaken`}>
-                              {item.manual ? "Abhaken" : "Trotzdem abhaken"}
+                        <IfAllowed>
+                          {item.checkedOn !== null ? (
+                            <Button variant="quiet" size="sm" className="min-h-11" disabled={pending} onClick={() => check(item, false)}>
+                              Rückgängig
                             </Button>
-                          )
-                        )}
+                          ) : (
+                            item.state === "OPEN" && (
+                              <Button variant="quiet" size="sm" className="min-h-11" disabled={pending} onClick={() => check(item, true)} aria-label={`${t.title}: abhaken`}>
+                                {item.manual ? "Abhaken" : "Trotzdem abhaken"}
+                              </Button>
+                            )
+                          )}
+                        </IfAllowed>
                       </div>
                     </div>
                   </li>

@@ -4,6 +4,7 @@
  * Maske einer Einnahme (neu oder Entwurf): Art, Kunde, Daten, Steuerfall und Betraege. Fehler stehen am Feld und am
  * Knopf. Eine moegliche Dublette muss ausdruecklich bestaetigt werden, die eigene Rechnung ist nie buchbar.
  */
+import { deniedText } from "@/lib/auth/messages";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useId, useRef, useState, useTransition, type ReactNode } from "react";
@@ -169,8 +170,8 @@ export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, re
           },
           { book, acknowledgeDuplicate: acknowledged, paidAt: paid && v.kind !== "CREDIT_NOTE" ? paidAt : null },
         );
-      } catch {
-        return fail("Keine Verbindung. Bitte noch einmal versuchen.", null);
+      } catch (e) {
+        return fail(deniedText(e) ?? "Keine Verbindung. Bitte noch einmal versuchen.", null);
       }
       if (r.id) setSavedId(r.id);
       if (!r.ok) {

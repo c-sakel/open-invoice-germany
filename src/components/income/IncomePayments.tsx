@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { payIncomeAction, payIncomeFromBankAction, reverseIncomePaymentAction } from "@/app/actions/income";
@@ -50,6 +51,7 @@ const full = `${inputCls} w-full min-w-0`;
 
 /** Zahlungen einer Einnahme: passende Bankumsaetze, Zahlung von Hand, Ruecknahme. */
 export function IncomePayments({ id, openCents, payments, hits, skonto, today }: Props) {
+  const mayEdit = useMayEdit();
   const action = useAction();
   // null = Vorgabe: der offene Betrag (nach jeder Zahlung der neue Rest).
   const [typed, setTyped] = useState<string | null>(null);
@@ -94,7 +96,7 @@ export function IncomePayments({ id, openCents, payments, hits, skonto, today }:
                   <span className={`tabular font-medium ${p.takenBack ? "text-ink-muted line-through" : "text-ink"}`}>{formatCents(p.amountCents)}</span>
                   {p.takenBack ? (
                     <span className="text-xs text-ink-muted">zurückgenommen</span>
-                  ) : (
+                  ) : !mayEdit ? null : (
                     <Button
                       variant="danger-quiet"
                       size="sm"
@@ -116,7 +118,7 @@ export function IncomePayments({ id, openCents, payments, hits, skonto, today }:
           <p className="text-ink-soft">Noch kein Geld eingegangen.</p>
         ) : null}
 
-        {hits.length > 0 ? (
+        {mayEdit && hits.length > 0 ? (
           <div className="space-y-2">
             <p className="font-medium text-ink">Passt dazu vom Bankkonto</p>
             <ul className="space-y-2">
@@ -138,7 +140,7 @@ export function IncomePayments({ id, openCents, payments, hits, skonto, today }:
           </div>
         ) : null}
 
-        {openCents > 0 ? (
+        {mayEdit && openCents > 0 ? (
           <details open={hits.length === 0 && payments.length === 0} className="rounded-md border border-rule p-3">
             <summary className="cursor-pointer font-medium text-ink">Zahlung selbst eintragen</summary>
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">

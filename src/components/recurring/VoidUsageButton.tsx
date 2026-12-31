@@ -1,11 +1,13 @@
 "use client";
 
 /** Offenen Verbrauchssatz stornieren: Rueckfrage mit Pflichtgrund; der Satz bleibt als storniert erhalten. */
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 
 export function VoidUsageButton({ recurringId, usageId, summary }: { recurringId: string; usageId: string; summary: string }) {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const dialog = useRef<ConfirmDialogHandle>(null);
   const [reason, setReason] = useState("");
@@ -31,6 +33,7 @@ export function VoidUsageButton({ recurringId, usageId, summary }: { recurringId
     router.refresh();
   }
 
+  if (!mayEdit) return null;
   return (
     <>
       <button type="button" onClick={() => dialog.current?.open()} className="text-xs font-medium text-stamp hover:underline">

@@ -1,4 +1,7 @@
 // src/app/rechnungen/[id]/_parts/InvoiceMoreMenu.tsx
+"use client";
+
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { ActionMenu, ActionMenuItem, ActionMenuSeparator } from "@/components/detail/ActionMenu";
 import { ConvertMenu } from "@/components/ConvertMenu";
@@ -27,9 +30,9 @@ export function InvoiceMoreMenu({
   isDraft,
   isCancelled,
   isInvoiceType,
-  canCancelOrCredit,
+  canCancelOrCredit: cancelOrCredit,
   canDuplicate,
-  canSaveTemplate,
+  canSaveTemplate: saveTemplate,
   templateName,
 }: {
   invoiceId: string;
@@ -43,8 +46,12 @@ export function InvoiceMoreMenu({
   canSaveTemplate: boolean;
   templateName?: string;
 }) {
-  const showConvert = !isDraft && !isCancelled && isInvoiceType;
-  const showDuplicate = canDuplicate && !isDraft && !isCancelled;
+  // Wer nur lesen darf, behaelt die Downloads; alle Aenderungen fallen weg.
+  const mayEdit = useMayEdit();
+  const canCancelOrCredit = mayEdit && cancelOrCredit;
+  const canSaveTemplate = mayEdit && saveTemplate;
+  const showConvert = mayEdit && !isDraft && !isCancelled && isInvoiceType;
+  const showDuplicate = mayEdit && canDuplicate && !isDraft && !isCancelled;
   const hasAnyItem = !isDraft || showDuplicate || canCancelOrCredit || showConvert || canSaveTemplate;
   if (!hasAnyItem) return null;
 
@@ -65,7 +72,7 @@ export function InvoiceMoreMenu({
         </>
       )}
 
-      {!isDraft && (
+      {!isDraft && mayEdit && (
         <ActionMenuItem>
           <SendByPostDialog docType="INVOICE" docId={invoiceId} className="" />
         </ActionMenuItem>

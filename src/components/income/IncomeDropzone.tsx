@@ -1,5 +1,7 @@
 "use client";
 
+import { deniedText } from "@/lib/auth/messages";
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type DragEvent } from "react";
@@ -15,6 +17,7 @@ interface Entry {
 
 /** Ablagefeld fuer Rechnungen aus anderen Programmen: mehrere Dateien nacheinander, Ergebnis je Datei. „Der Reihe nach pruefen“ zeigt die Seite darunter. */
 export function IncomeDropzone() {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -39,8 +42,8 @@ export function IncomeDropzone() {
           body.set("file", plan.files[i]);
           const res = await fetch("/api/incomes", { method: "POST", body });
           outcome = readUploadReply(res.status, await res.json().catch(() => ({})));
-        } catch {
-          outcome = { kind: "rejected", text: "Keine Verbindung. Bitte noch einmal versuchen." };
+        } catch (e) {
+          outcome = { kind: "rejected", text: deniedText(e) ?? "Keine Verbindung. Bitte noch einmal versuchen." };
         }
         if (outcome.kind === "accepted") accepted.push(outcome.id);
         patch(i, { running: false, outcome });
@@ -64,6 +67,7 @@ export function IncomeDropzone() {
     if (!busy) pick(e.dataTransfer.files);
   }
 
+  if (!mayEdit) return null;
   return (
     <div className="space-y-3">
       <div

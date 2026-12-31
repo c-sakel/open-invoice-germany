@@ -1,6 +1,7 @@
 "use client";
 
 /** Verbrauch erfassen (Phase 18f): Position, Tag (Standard heute), Menge, Notiz; Fehler je Feld. */
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { berlinTodayIso, parseUsageQuantity } from "@/lib/recurring-usage-format";
@@ -16,6 +17,7 @@ type FieldKey = "recurringLineId" | "usageDate" | "quantityMilli" | "note";
 const input = "w-full rounded-md border border-rule-strong px-3 py-2 text-sm focus:border-pen";
 
 export function UsageForm({ recurringId, lines }: { recurringId: string; lines: UsageFormLine[] }) {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const [lineId, setLineId] = useState(lines[0]?.id ?? "");
   const [day, setDay] = useState(berlinTodayIso());
@@ -63,6 +65,7 @@ export function UsageForm({ recurringId, lines }: { recurringId: string; lines: 
       </span>
     ) : null;
 
+  if (!mayEdit) return null;
   return (
     <form onSubmit={submit} className="grid gap-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm sm:grid-cols-2" noValidate>
       <label className="flex flex-col gap-1">

@@ -1,6 +1,7 @@
 "use client";
 
 /** Offene Aufgaben auf einer Detailseite (Kunde, Rechnung, Dokument, Beleg) mit „Aufgabe anlegen“. */
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -9,7 +10,9 @@ import { TaskForm } from "./TaskForm";
 import { TaskGroups } from "./TaskGroups";
 
 export function TasksCard({ link, tasks, today }: { link: TaskLink; tasks: TaskRow[]; today: string }) {
+  const mayEdit = useMayEdit();
   const [adding, setAdding] = useState(false);
+  if (!mayEdit) return null;
   return (
     <div id="aufgaben" className="scroll-mt-20">
       <Card

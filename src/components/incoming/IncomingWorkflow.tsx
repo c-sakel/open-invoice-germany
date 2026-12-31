@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { setIncomingStatusAction } from "@/app/eingang/actions";
@@ -43,7 +44,9 @@ interface Props {
 const DIALOG_ACTIONS: readonly IncomingActionName[] = ["REJECT", "REVERT", "MARK_PAID"];
 
 /** Aktionsknöpfe aus den erlaubten Aktionen; Ablehnen und Zurücksetzen verlangen einen Grund, "bezahlt" ein Datum und einen Vermerk. */
-export function IncomingWorkflow({ id, workflow, allowedActions, today, paidNote: savedPaidNote = null, secondary = false }: Props) {
+export function IncomingWorkflow({ id, workflow, allowedActions: allowed, today, paidNote: savedPaidNote = null, secondary = false }: Props) {
+  const mayEdit = useMayEdit();
+  const allowedActions = mayEdit ? allowed : [];
   const router = useRouter();
   const rejectRef = useRef<HTMLDialogElement>(null);
   const revertRef = useRef<HTMLDialogElement>(null);

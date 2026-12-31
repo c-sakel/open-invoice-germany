@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -86,6 +87,7 @@ interface Props {
 /** Umsatzliste mit Reitern, Auswahl sicherer Vorschlaege und Einzelaktionen. */
 export function BankTransactionTable({ rows, tab, counts, page, pageCount, accounting = null, q = "", reviewTruncated = false }: Props) {
   const direction: BankDirectionKey = accounting?.direction ?? "ALL";
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const bulkRef = useRef<ConfirmDialogHandle>(null);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -110,7 +112,7 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
     if (bulk !== null) resultRef.current?.focus();
   }, [bulk]);
 
-  const candidates = rows.filter(selectable);
+  const candidates = mayEdit ? rows.filter(selectable) : [];
   const keyOf = (r: BankRowView) => r.proposal!.fingerprint;
   const isChecked = (r: BankRowView) => choice.get(keyOf(r)) ?? preselected(r);
   const selected = candidates.filter(isChecked);
@@ -210,7 +212,7 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
               row={r}
               exec={exec}
               catalog={accounting?.catalog ?? null}
-              {...(selectable(r) ? { selection: { checked: isChecked(r), onChange: (c: boolean) => setChoice((cur) => new Map(cur).set(keyOf(r), c)) } } : {})}
+              {...(mayEdit && selectable(r) ? { selection: { checked: isChecked(r), onChange: (c: boolean) => setChoice((cur) => new Map(cur).set(keyOf(r), c)) } } : {})}
             />
           ))}
         </ul>

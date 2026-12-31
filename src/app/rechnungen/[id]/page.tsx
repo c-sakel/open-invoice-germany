@@ -1,3 +1,4 @@
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma, dbInternal } from "@/lib/db";
@@ -242,33 +243,35 @@ export default async function InvoiceDetail({
             PDF
           </a>
           <SendEmailDialog docType={vm.emailDocType} docId={invoice.id} label={vm.isDraft ? "Entwurf per E-Mail senden" : "Per E-Mail senden"} autoOpen={send === "1" && invoice.type === "CREDIT_NOTE"} />
-          {vm.isDraft && (
-            <Link href={`/rechnungen/${invoice.id}/bearbeiten`} className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">
-              Bearbeiten
+          <IfAllowed>
+            {vm.isDraft && (
+              <Link href={`/rechnungen/${invoice.id}/bearbeiten`} className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper">
+                Bearbeiten
+              </Link>
+            )}
+            {/* Primaeraktion (Task 4): Entwurf -> Festschreiben, offen -> Als bezahlt markieren
+                (oeffnet den einen PaymentDialog in InvoiceStatusCard ueber den weiterhin
+                gueltigen Anker #zahlung — keine zweite Dialog-Instanz hier), sonst Neue
+                Rechnung. "Neue Rechnung" steht zusaetzlich IMMER als sekundaerer Link zur
+                Verfuegung, ausser er ist bereits die Primaeraktion (kein doppelter Knopf). */}
+            {primary.kind === "FINALIZE" && (
+              <form action={finalizeAction}>
+                <input type="hidden" name="id" value={invoice.id} />
+                <button className={primaryBtnCls}>{primary.label}</button>
+              </form>
+            )}
+            {primary.kind === "PAY" && (
+              <a href="#zahlung" className={primaryBtnCls}>
+                {primary.label}
+              </a>
+            )}
+            <Link
+              href={`/rechnungen/neu?customerId=${invoice.customer.id}`}
+              className={primary.kind === "NEW_INVOICE" ? primaryBtnCls : secondaryBtnCls}
+            >
+              {primary.kind === "NEW_INVOICE" ? primary.label : "Neue Rechnung"}
             </Link>
-          )}
-          {/* Primaeraktion (Task 4): Entwurf -> Festschreiben, offen -> Als bezahlt markieren
-              (oeffnet den einen PaymentDialog in InvoiceStatusCard ueber den weiterhin
-              gueltigen Anker #zahlung — keine zweite Dialog-Instanz hier), sonst Neue
-              Rechnung. "Neue Rechnung" steht zusaetzlich IMMER als sekundaerer Link zur
-              Verfuegung, ausser er ist bereits die Primaeraktion (kein doppelter Knopf). */}
-          {primary.kind === "FINALIZE" && (
-            <form action={finalizeAction}>
-              <input type="hidden" name="id" value={invoice.id} />
-              <button className={primaryBtnCls}>{primary.label}</button>
-            </form>
-          )}
-          {primary.kind === "PAY" && (
-            <a href="#zahlung" className={primaryBtnCls}>
-              {primary.label}
-            </a>
-          )}
-          <Link
-            href={`/rechnungen/neu?customerId=${invoice.customer.id}`}
-            className={primary.kind === "NEW_INVOICE" ? primaryBtnCls : secondaryBtnCls}
-          >
-            {primary.kind === "NEW_INVOICE" ? primary.label : "Neue Rechnung"}
-          </Link>
+          </IfAllowed>
         </>
       }
       more={
@@ -404,11 +407,13 @@ export default async function InvoiceDetail({
         </DetailSection>
       )}
 
-      {showCorrection && (
-        <DetailSection id="korrektur" title="Korrektur">
-          <CorrectionSection invoiceId={invoice.id} type={invoice.type} canCancelOrCredit={vm.canCancelOrCredit} canDuplicate={vm.canDuplicate} />
-        </DetailSection>
-      )}
+      <IfAllowed>
+        {showCorrection && (
+          <DetailSection id="korrektur" title="Korrektur">
+            <CorrectionSection invoiceId={invoice.id} type={invoice.type} canCancelOrCredit={vm.canCancelOrCredit} canDuplicate={vm.canDuplicate} />
+          </DetailSection>
+        )}
+      </IfAllowed>
 
       <DetailSection id="verlauf" title="Verlauf">
         <EmailHistory docType={vm.emailDocType} docId={invoice.id} />

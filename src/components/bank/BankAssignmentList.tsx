@@ -1,5 +1,6 @@
 "use client";
 
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import { useRef } from "react";
 import { formatCents } from "@/lib/money";
 import { newUuid } from "@/lib/uuid";
@@ -56,7 +57,7 @@ export function BankAssignmentList({ row, onDone }: { row: BankRowView; onDone: 
               {a.counterpartTransactionId ? " · Umbuchung mit Gegenumsatz" : ""}
               {a.text ? ` · ${a.text}` : ""}
             </span>
-            {a.undone ? <span className="rounded bg-well px-1.5 py-0.5">zurückgenommen</span> : <UndoButton row={row} assignmentId={a.id} label={label} amount={amount} onDone={onDone} />}
+            {a.undone ? <span className="rounded bg-well px-1.5 py-0.5">zurückgenommen</span> : <IfAllowed><UndoButton row={row} assignmentId={a.id} label={label} amount={amount} onDone={onDone} /></IfAllowed>}
           </li>
         );
       })}

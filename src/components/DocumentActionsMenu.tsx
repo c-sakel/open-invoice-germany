@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { CancelDocumentDialog, type CancelDocumentInfo } from "@/components/CancelDocumentDialog";
 import { ACTION_LABEL, NoteDialog, documentActionItemCls, useDocumentActions, type DocType } from "@/components/DocumentActions";
 
@@ -26,6 +27,7 @@ export function DocumentActionsMenuItems({
   onDuplicate?: (newId: string) => void;
   cancelInfo?: CancelDocumentInfo;
 }) {
+  const mayEdit = useMayEdit();
   const { available, busy, error, noteDialogRef, pendingNoteAction, note, setNote, click, duplicate, confirmNoteDialog, cancelDialogRef, confirmCancel } = useDocumentActions({
     type,
     id,
@@ -34,6 +36,7 @@ export function DocumentActionsMenuItems({
   });
   const remaining = available.slice(1);
 
+  if (!mayEdit) return null;
   return (
     <>
       {remaining.map((a) => (

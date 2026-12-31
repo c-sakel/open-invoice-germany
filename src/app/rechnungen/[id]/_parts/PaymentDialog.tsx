@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useEffect, useState } from "react";
 import { RowPaymentDialog } from "@/components/list/RowPaymentDialog";
 import { PaymentForm } from "@/components/PaymentForm";
@@ -38,6 +39,7 @@ export function PaymentDialog({
   methods: { code: string; name: string }[];
   defaultMethod: string;
 }) {
+  const mayEdit = useMayEdit();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -56,6 +58,7 @@ export function PaymentDialog({
     if (window.location.hash === "#zahlung") history.replaceState(null, "", window.location.pathname + window.location.search);
   }
 
+  if (!mayEdit) return null;
   return (
     <>
       {/* Anker-Ziel: Bestandslinks (#zahlung) springen hierher UND oeffnen den Dialog. */}

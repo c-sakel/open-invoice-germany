@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { markPaidAction } from "@/app/eingang/bulk-actions";
@@ -97,9 +98,11 @@ export function IncomingPaidForm({ ids, today, accounts, lastAccount = null, onD
 
 /** Knopf „Als bezahlt“ an der Zeile. */
 export function RowPaid({ id, label, today, accounts, lastAccount }: { id: string; label: string } & Pick<FormProps, "today" | "accounts" | "lastAccount">) {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  if (!mayEdit) return null;
   return (
     <>
       <Button variant="secondary" className="min-h-11 shrink-0 sm:min-h-0" aria-label={`Als bezahlt markieren: ${label}`} onClick={() => setOpen(true)}>

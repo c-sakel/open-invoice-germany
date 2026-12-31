@@ -137,9 +137,9 @@ describe("je Rolle und Eingangsart", () => {
   it("die Ablehnung einer Aktion ist lesbarer Text, die einer Route JSON", async () => {
     const a = await proxy(request(tokens.STEUERBUERO, "POST", "/rechnungen", { "next-action": FINALIZE }));
     expect([a.status, a.headers.get("content-type")]).toEqual([403, "text/plain"]);
-    expect(await a.text()).toContain("keine Rechte");
+    expect(await a.text()).toContain("fehlt dir die Berechtigung");
     const r = await proxy(request(tokens.STEUERBUERO, "POST", "/api/invoices"));
-    expect(((await r.json()) as { error: string }).error).toContain("keine Rechte");
+    expect(((await r.json()) as { error: string }).error).toContain("fehlt dir die Berechtigung");
   });
 
   it("API-Dokumentation: jede gueltige Sitzung, aber keine beendete", async () => {

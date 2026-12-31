@@ -1,3 +1,4 @@
+import { IfAllowed, IfReadOnly } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
@@ -161,14 +162,16 @@ export default async function EinnahmePage({ params, searchParams }: { params: P
     ]);
     main = (
       <>
-        {next.remaining > 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-card)] border border-pen/30 bg-pen-wash px-4 py-2 text-sm">
-            <span className="font-medium text-ink">{next.remaining === 1 ? "Danach noch 1 Einnahme zu prüfen" : `Danach noch ${next.remaining} Einnahmen zu prüfen`}</span>
-            <Link href={`/einnahmen/${next.id}`} className={`${buttonClass("secondary")} min-h-11`}>
-              Überspringen
-            </Link>
-          </div>
-        ) : null}
+        <IfAllowed>
+          {next.remaining > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-card)] border border-pen/30 bg-pen-wash px-4 py-2 text-sm">
+              <span className="font-medium text-ink">{next.remaining === 1 ? "Danach noch 1 Einnahme zu prüfen" : `Danach noch ${next.remaining} Einnahmen zu prüfen`}</span>
+              <Link href={`/einnahmen/${next.id}`} className={`${buttonClass("secondary")} min-h-11`}>
+                Überspringen
+              </Link>
+            </div>
+          ) : null}
+        </IfAllowed>
         {s && s.hints.length > 0 ? (
           <ul className="space-y-2 text-sm">
             {s.hints.map((h) => (
@@ -183,25 +186,31 @@ export default async function EinnahmePage({ params, searchParams }: { params: P
             ))}
           </ul>
         ) : null}
-        <IncomeForm
-          key={`${income.id}|${one(sp.gelesen) ?? ""}`}
-          id={income.id}
-          initial={{
-            kind, number: income.number ?? "", issueDate: iso(income.issueDate), deliveryDate: iso(income.deliveryDate), deliveryEnd: iso(income.deliveryEnd), dueDate: iso(income.dueDate),
-            customerId: income.customerId ?? matched?.id ?? null, customerName: income.customer?.name ?? matched?.name ?? null, buyerName: income.buyerName ?? "", buyerVatId: income.buyerVatId ?? "",
-            // Nicht erkannt: bei der Kleinunternehmerregelung ist der Fall klar, sonst waehlt der Bediener.
-            taxScheme: (income.taxScheme as IncomeTaxScheme | null) ?? (base.smallBusiness ? defaultScheme(kind, true) : null),
-            lines: income.lines, description: income.description ?? "", note: income.note ?? "", correctsId: income.correctsId,
-          }}
-          smallBusiness={base.smallBusiness}
-          accounting={base.accounting}
-          hasFile={income.originalSha256 !== null}
-          remaining={next.remaining}
-          corrections={base.corrections.filter((c) => c.id !== income.id)}
-          newCustomer={s ? { name: s.buyer.name, addressLine1: s.buyer.street, postalCode: s.buyer.postalCode, city: s.buyer.city, countryCode: s.buyer.countryCode, email: s.buyer.email, vatId: s.buyer.vatId } : undefined}
-          conflicts={conflicts}
-          today={base.today}
-        />
+        <IfReadOnly>
+          <p className="rounded-md bg-well p-3 text-sm text-ink-soft">Diese Einnahme ist noch ein Entwurf und zählt noch nicht mit.</p>
+          <Facts income={income} />
+        </IfReadOnly>
+        <IfAllowed>
+          <IncomeForm
+            key={`${income.id}|${one(sp.gelesen) ?? ""}`}
+            id={income.id}
+            initial={{
+              kind, number: income.number ?? "", issueDate: iso(income.issueDate), deliveryDate: iso(income.deliveryDate), deliveryEnd: iso(income.deliveryEnd), dueDate: iso(income.dueDate),
+              customerId: income.customerId ?? matched?.id ?? null, customerName: income.customer?.name ?? matched?.name ?? null, buyerName: income.buyerName ?? "", buyerVatId: income.buyerVatId ?? "",
+              // Nicht erkannt: bei der Kleinunternehmerregelung ist der Fall klar, sonst waehlt der Bediener.
+              taxScheme: (income.taxScheme as IncomeTaxScheme | null) ?? (base.smallBusiness ? defaultScheme(kind, true) : null),
+              lines: income.lines, description: income.description ?? "", note: income.note ?? "", correctsId: income.correctsId,
+            }}
+            smallBusiness={base.smallBusiness}
+            accounting={base.accounting}
+            hasFile={income.originalSha256 !== null}
+            remaining={next.remaining}
+            corrections={base.corrections.filter((c) => c.id !== income.id)}
+            newCustomer={s ? { name: s.buyer.name, addressLine1: s.buyer.street, postalCode: s.buyer.postalCode, city: s.buyer.city, countryCode: s.buyer.countryCode, email: s.buyer.email, vatId: s.buyer.vatId } : undefined}
+            conflicts={conflicts}
+            today={base.today}
+          />
+        </IfAllowed>
       </>
     );
   } else if (income.status === "DISCARDED") {
@@ -251,18 +260,20 @@ export default async function EinnahmePage({ params, searchParams }: { params: P
             </ul>
           </Card>
         ) : null}
-        {active || corrected.length > 0 ? (
-          <p className="text-sm text-ink-muted">Etwas falsch? Nimm zuerst {active ? "die Zahlung" : "die Korrektur"} zurück. Danach kannst du die Angaben ändern.</p>
-        ) : (
-          <div className="flex flex-wrap items-start gap-2">
-            <ReopenIncome id={income.id} accounting={base.accounting} />
-            {income.openCents > 0 && countsAsRevenue(income.taxScheme) ? (
-              <Link href={`/einnahmen/neu?korrektur=${income.id}`} className={buttonClass("secondary")}>
-                Korrektur erfassen
-              </Link>
-            ) : null}
-          </div>
-        )}
+        <IfAllowed>
+          {active || corrected.length > 0 ? (
+            <p className="text-sm text-ink-muted">Etwas falsch? Nimm zuerst {active ? "die Zahlung" : "die Korrektur"} zurück. Danach kannst du die Angaben ändern.</p>
+          ) : (
+            <div className="flex flex-wrap items-start gap-2">
+              <ReopenIncome id={income.id} accounting={base.accounting} />
+              {income.openCents > 0 && countsAsRevenue(income.taxScheme) ? (
+                <Link href={`/einnahmen/neu?korrektur=${income.id}`} className={buttonClass("secondary")}>
+                  Korrektur erfassen
+                </Link>
+              ) : null}
+            </div>
+          )}
+        </IfAllowed>
       </>
     );
   }

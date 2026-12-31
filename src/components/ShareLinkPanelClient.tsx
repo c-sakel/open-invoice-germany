@@ -1,5 +1,6 @@
 "use client";
 
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -107,14 +108,16 @@ export function ShareLinkPanelClient({ documentId, initialLinks }: { documentId:
     <div className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="font-semibold text-ink">Annahme-Link</h2>
-        <button
-          type="button"
-          onClick={createLink}
-          disabled={creating}
-          className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60"
-        >
-          {creating ? "Erzeuge…" : "Link erzeugen"}
-        </button>
+        <IfAllowed>
+          <button
+            type="button"
+            onClick={createLink}
+            disabled={creating}
+            className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60"
+          >
+            {creating ? "Erzeuge…" : "Link erzeugen"}
+          </button>
+        </IfAllowed>
       </div>
 
       {error && <div className="mb-3 rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{error}</div>}
@@ -143,21 +146,23 @@ export function ShareLinkPanelClient({ documentId, initialLinks }: { documentId:
                   <td className="py-1.5 pr-2 text-ink-soft">{statusLabel(l)}</td>
                   <td className="py-1.5 pr-2 text-ink-soft">{l.deciderName ?? "—"}</td>
                   <td className="py-1.5 text-right space-x-3">
-                    {statusLabel(l) === "Aktiv" && (
-                      <button
-                        type="button"
-                        onClick={() => reveal(l.id)}
-                        disabled={revealing === l.id}
-                        className="text-pen hover:underline disabled:opacity-60"
-                      >
-                        {revealing === l.id ? "Lade…" : "Link anzeigen"}
-                      </button>
-                    )}
-                    {!l.revokedAt && !l.decidedAt && (
-                      <button type="button" onClick={() => revoke(l.id)} className="text-stamp hover:underline">
-                        Widerrufen
-                      </button>
-                    )}
+                    <IfAllowed>
+                      {statusLabel(l) === "Aktiv" && (
+                        <button
+                          type="button"
+                          onClick={() => reveal(l.id)}
+                          disabled={revealing === l.id}
+                          className="text-pen hover:underline disabled:opacity-60"
+                        >
+                          {revealing === l.id ? "Lade…" : "Link anzeigen"}
+                        </button>
+                      )}
+                      {!l.revokedAt && !l.decidedAt && (
+                        <button type="button" onClick={() => revoke(l.id)} className="text-stamp hover:underline">
+                          Widerrufen
+                        </button>
+                      )}
+                    </IfAllowed>
                   </td>
                 </tr>
               ))}

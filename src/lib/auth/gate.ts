@@ -8,8 +8,7 @@ import { resolveActionName } from "@/lib/auth/action-names";
 import { allows, type Access } from "@/lib/auth/roles";
 import type { Viewer } from "@/lib/auth/server";
 
-export const FORBIDDEN_MESSAGE = "Dafür hast du keine Rechte. Frag den Inhaber, wenn du mehr Zugriff brauchst.";
-export const TOTP_MESSAGE = "Bitte zuerst die Zwei-Faktor-Anmeldung einrichten (Einstellungen, Konto).";
+export { FORBIDDEN_MESSAGE, TOTP_MESSAGE } from "@/lib/auth/messages";
 
 export type Verdict = "ok" | "forbidden" | "totp";
 

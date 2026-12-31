@@ -1,3 +1,4 @@
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -79,9 +80,11 @@ export default async function EinnahmenPage({ searchParams }: { searchParams: Pr
       <PageHeader title="Einnahmen" subtitle="Rechnungen aus anderen Programmen und sonstige Einnahmen, zum Beispiel Marktplatz, Erstattung, Zinsen oder Zuschuss." />
       <IncomeDropzone />
       {next.id !== null ? (
-        <Link href={`/einnahmen/${next.id}`} className="flex min-h-12 items-center justify-center gap-2 rounded-[var(--radius-card)] border border-pen/30 bg-pen-wash px-4 py-2 text-sm font-medium text-pen hover:border-pen sm:inline-flex">
-          {checkAllLabel(next.remaining)} <span aria-hidden="true">→</span>
-        </Link>
+        <IfAllowed>
+          <Link href={`/einnahmen/${next.id}`} className="flex min-h-12 items-center justify-center gap-2 rounded-[var(--radius-card)] border border-pen/30 bg-pen-wash px-4 py-2 text-sm font-medium text-pen hover:border-pen sm:inline-flex">
+            {checkAllLabel(next.remaining)} <span aria-hidden="true">→</span>
+          </Link>
+        </IfAllowed>
       ) : null}
       {summary.open.count > 0 ? (
         <ListHeadline

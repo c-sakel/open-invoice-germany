@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type DragEvent } from "react";
@@ -25,6 +26,7 @@ interface Props {
  * und gilt für den ganzen Stapel (bei einer E-Rechnung gilt der Typ der Datei). Dazu der Scanner für Belege auf Papier.
  */
 export function IncomingDropzone({ booking = false, scan = false }: Props) {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -78,6 +80,7 @@ export function IncomingDropzone({ booking = false, scan = false }: Props) {
   // Reihenfolge der Annahme = Reihenfolge beim Buchen; mögliche Dubletten und „Sonstige Belege“ werden nicht gebucht.
   const accepted = busy || docType === "OTHER" ? [] : entries.flatMap((e) => (e.outcome?.kind === "accepted" ? [e.outcome.id] : []));
 
+  if (!mayEdit) return null;
   return (
     <div className="space-y-3">
       <div

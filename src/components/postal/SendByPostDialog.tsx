@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { cancelPostalJobAction, quotePostalAction, sendByPostAction } from "@/app/actions/postal";
@@ -29,6 +30,7 @@ export function SendByPostDialog({
   label?: string;
   className?: string;
 }) {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [loading, setLoading] = useState(false);
@@ -126,6 +128,7 @@ export function SendByPostDialog({
 
   const done = result !== null && result.status !== "REJECTED";
 
+  if (!mayEdit) return null;
   return (
     <>
       <button

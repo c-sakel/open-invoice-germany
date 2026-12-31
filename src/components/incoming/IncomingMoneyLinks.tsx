@@ -1,3 +1,4 @@
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { buttonClass } from "@/components/ui/Button";
 import { expenseForSource } from "@/domain/expense/suggest";
@@ -31,18 +32,22 @@ export function IncomingMoneyLinks({ id, links: { order, payables, expense }, re
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       {payable && !order ? (
-        <Link href={`/buchhaltung/ueberweisungen?beleg=${id}`} className={buttonClass("secondary", "sm")}>
-          Überweisen
-        </Link>
+        <IfAllowed>
+          <Link href={`/buchhaltung/ueberweisungen?beleg=${id}`} className={buttonClass("secondary", "sm")}>
+            Überweisen
+          </Link>
+        </IfAllowed>
       ) : null}
       {expense ? (
         <Link href={`/buchhaltung/regelmaessig/${expense.id}`} className={buttonClass("quiet", "sm")}>
           Regelmäßige Ausgabe: {expense.name}
         </Link>
       ) : recurring ? (
-        <Link href={`/buchhaltung/regelmaessig/neu?beleg=${id}`} className={buttonClass("quiet", "sm")}>
-          Kommt regelmäßig
-        </Link>
+        <IfAllowed>
+          <Link href={`/buchhaltung/regelmaessig/neu?beleg=${id}`} className={buttonClass("quiet", "sm")}>
+            Kommt regelmäßig
+          </Link>
+        </IfAllowed>
       ) : null}
     </div>
   );

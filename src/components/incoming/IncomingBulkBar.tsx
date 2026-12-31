@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -23,6 +24,7 @@ const NO_ANSWER = "Keine Antwort vom Server. Bitte in der Liste nachsehen, was e
 
 /** Aktionen fuer die ausgewaehlten Belege, am unteren Rand; danach das Ergebnis je Beleg. */
 export function IncomingBulkBar({ options }: { options: BulkOptions }) {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const [dialog, setDialog] = useState<"category" | "paid" | null>(null);
   const [category, setCategory] = useState("");
@@ -56,6 +58,7 @@ export function IncomingBulkBar({ options }: { options: BulkOptions }) {
 
   const ok = items?.filter((i) => i.ok) ?? [];
   const open = items?.filter((i) => !i.ok) ?? [];
+  if (!mayEdit) return null;
   return (
     <div className="sticky bottom-[calc(var(--bottom-nav)+0.5rem)] z-10 space-y-2">
       {items ? (

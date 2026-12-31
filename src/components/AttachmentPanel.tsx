@@ -5,6 +5,7 @@
  * Liste, Download (GET /api/attachments/[id]), Loeschen ueber ein <dialog>-Confirm.
  * Verwendbar auf Rechnung/Dokument/Lieferschein — docType kommt aus DocRefType.
  */
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useRef, useState } from "react";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 
@@ -40,6 +41,7 @@ export function AttachmentPanel({
    *  Upload mit der bisherigen Fehlermeldung ab. */
   ensureDocId?: () => Promise<string | null>;
 }) {
+  const mayEdit = useMayEdit();
   const [items, setItems] = useState<AttachmentItem[]>(initial);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -141,17 +143,17 @@ export function AttachmentPanel({
 
   return (
     <div
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
+      {...(mayEdit ? { onDragOver, onDragLeave, onDrop } : {})}
       className={`space-y-3 rounded-[var(--radius-card)] border p-4 transition-colors ${dragging ? "border-pen/30 bg-pen-wash" : "border-rule bg-sheet"}`}
     >
       <div className="flex items-center justify-between">
         <h2 className="font-semibold text-ink">{title}</h2>
-        <label className="cursor-pointer text-sm font-medium text-pen hover:underline">
-          {uploading ? "Lädt hoch…" : "+ Datei hochladen"}
-          <input ref={fileInputRef} type="file" multiple className="hidden" disabled={uploading} onChange={(e) => void upload(e.target.files)} />
-        </label>
+        {mayEdit && (
+          <label className="cursor-pointer text-sm font-medium text-pen hover:underline">
+            {uploading ? "Lädt hoch…" : "+ Datei hochladen"}
+            <input ref={fileInputRef} type="file" multiple className="hidden" disabled={uploading} onChange={(e) => void upload(e.target.files)} />
+          </label>
+        )}
       </div>
 
       {error && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-2 text-sm text-stamp">{error}</div>}
@@ -167,9 +169,11 @@ export function AttachmentPanel({
               </a>
               <div className="flex shrink-0 items-center gap-3">
                 <span className="text-xs text-ink-muted">{formatSize(a.sizeBytes)}</span>
-                <button type="button" onClick={() => askDelete(a)} className="text-xs font-medium text-stamp hover:underline">
-                  Löschen
-                </button>
+                {mayEdit && (
+                  <button type="button" onClick={() => askDelete(a)} className="text-xs font-medium text-stamp hover:underline">
+                    Löschen
+                  </button>
+                )}
               </div>
             </li>
           ))}

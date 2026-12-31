@@ -1,3 +1,4 @@
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getActiveOrg } from "@/lib/org";
@@ -108,9 +109,11 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
           <span className="rounded bg-well px-1.5 py-0.5 text-xs font-medium text-ink-soft">{CONTACT_ROLE_LABEL[roleOf(id)]}</span>
           {customer.isArchived && <StatusBadge status="ARCHIVED" />}
         </div>
-        <Link href={`/kunden/${id}/bearbeiten`} className="rounded-md border border-rule-strong bg-sheet px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
-          Bearbeiten
-        </Link>
+        <IfAllowed>
+          <Link href={`/kunden/${id}/bearbeiten`} className="rounded-md border border-rule-strong bg-sheet px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
+            Bearbeiten
+          </Link>
+        </IfAllowed>
       </div>
 
       <ContactTotalsCards totals={totals} smallBusiness={isSmallBusiness} supplier={incomingCount > 0} contactName={customer.name} />
@@ -167,27 +170,29 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
         </Card>
       )}
 
-      <Card title="Kundenportal">
-        <PortalLinkCard
-          customerId={id}
-          portalEnabled={portalSettings.enabled}
-          customerArchived={customer.isArchived}
-          link={
-            portalStatus
-              ? {
-                  active: portalStatus.active,
-                  createdAt: portalStatus.createdAt.toISOString(),
-                  expiresAt: portalStatus.expiresAt.toISOString(),
-                  revokedAt: portalStatus.revokedAt?.toISOString() ?? null,
-                  lastViewedAt: portalStatus.lastViewedAt?.toISOString() ?? null,
-                  viewCount: portalStatus.viewCount,
-                }
-              : null
-          }
-          events={portalEvents.map((e) => ({ id: e.id, at: e.at.toISOString(), kind: e.kind, fileKind: e.fileKind, docNumber: e.docNumber }))}
-          defaultRecipient={customer.invoiceEmail?.trim() || customer.email?.trim() || ""}
-        />
-      </Card>
+      <IfAllowed>
+        <Card title="Kundenportal">
+          <PortalLinkCard
+            customerId={id}
+            portalEnabled={portalSettings.enabled}
+            customerArchived={customer.isArchived}
+            link={
+              portalStatus
+                ? {
+                    active: portalStatus.active,
+                    createdAt: portalStatus.createdAt.toISOString(),
+                    expiresAt: portalStatus.expiresAt.toISOString(),
+                    revokedAt: portalStatus.revokedAt?.toISOString() ?? null,
+                    lastViewedAt: portalStatus.lastViewedAt?.toISOString() ?? null,
+                    viewCount: portalStatus.viewCount,
+                  }
+                : null
+            }
+            events={portalEvents.map((e) => ({ id: e.id, at: e.at.toISOString(), kind: e.kind, fileKind: e.fileKind, docNumber: e.docNumber }))}
+            defaultRecipient={customer.invoiceEmail?.trim() || customer.email?.trim() || ""}
+          />
+        </Card>
+      </IfAllowed>
 
       <Card title="Zahlungsverhalten">
         <div className="grid gap-4 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-8">

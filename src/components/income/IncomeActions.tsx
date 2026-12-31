@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useRef, useState } from "react";
 import { discardIncomeAction, reopenIncomeAction } from "@/app/actions/income";
 import { inputCls } from "@/components/forms/fields";
@@ -10,10 +11,12 @@ import { useAction } from "@/components/ui/use-action";
 
 /** Uebernommene Einnahme wieder oeffnen (Storno im Journal, danach Entwurf). */
 export function ReopenIncome({ id, accounting }: { id: string; accounting: boolean }) {
+  const mayEdit = useMayEdit();
   const action = useAction();
   const [reason, setReason] = useState("");
   const dialog = useRef<ConfirmDialogHandle>(null);
   const label = accounting ? "Buchung aufheben" : "Wieder bearbeiten";
+  if (!mayEdit) return null;
   return (
     <div className="space-y-2">
       <Button variant="secondary" disabled={action.pending} onClick={() => dialog.current?.open()} className="min-h-11 sm:min-h-0">
@@ -38,7 +41,9 @@ export function ReopenIncome({ id, accounting }: { id: string; accounting: boole
 }
 
 export function RestoreIncome({ id }: { id: string }) {
+  const mayEdit = useMayEdit();
   const action = useAction();
+  if (!mayEdit) return null;
   return (
     <div className="space-y-2">
       <Button variant="primary" disabled={action.pending} onClick={() => action.run(() => discardIncomeAction(id, false))}>

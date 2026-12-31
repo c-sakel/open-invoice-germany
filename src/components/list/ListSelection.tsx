@@ -5,6 +5,7 @@
  * Auswahl); sie erscheinen erst nach dem Mount. Die Auswahl lebt nur im Client und wird bei
  * Seitenwechsel (neue `selectableIds`) auf die vorhandenen Ids bereinigt.
  */
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { createContext, useContext, useEffect, useMemo, useReducer, useSyncExternalStore, type ReactNode } from "react";
 import { selectionReducer, type SelectionAction } from "./use-list-selection";
 
@@ -40,8 +41,10 @@ export function ListSelectionProvider({ selectableIds, children }: { selectableI
 }
 
 export function SelectionCheckbox({ id, label }: { id: string; label: string }) {
+  const mayEdit = useMayEdit();
   const { selected, selectable, mounted, dispatch } = useListSelectionContext();
-  if (!mounted || !selectable.includes(id)) return null;
+  // Alle Sammelaktionen aendern etwas: ohne Schreibrecht keine Auswahl.
+  if (!mayEdit || !mounted || !selectable.includes(id)) return null;
   return (
     <input
       type="checkbox"

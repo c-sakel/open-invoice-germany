@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CancelDocumentDialog, type CancelDocumentInfo } from "@/components/CancelDocumentDialog";
@@ -198,6 +199,7 @@ export function DocumentActions({
   variant?: "default" | "compact";
   cancelInfo?: CancelDocumentInfo;
 }) {
+  const mayEdit = useMayEdit();
   const { available, busy, error, noteDialogRef, pendingNoteAction, note, setNote, click, duplicate, confirmNoteDialog, cancelDialogRef, confirmCancel } = useDocumentActions({
     type,
     id,
@@ -206,6 +208,7 @@ export function DocumentActions({
   });
   const shown = variant === "compact" ? available.slice(0, 1) : available;
 
+  if (!mayEdit) return null;
   return (
     <span className="inline-flex flex-col items-end gap-1">
       <span className="flex flex-wrap items-center gap-2">

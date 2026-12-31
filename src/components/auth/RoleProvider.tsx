@@ -18,8 +18,18 @@ export function useRole(): Role {
   return useContext(RoleContext);
 }
 
+/** Darf das Konto etwas aendern? Fuer Bauteile, die nur aus einer Aktion bestehen: `if (!mayEdit) return null;`. */
+export function useMayEdit(): boolean {
+  return canWrite(useRole());
+}
+
 /** Zeigt den Inhalt nur, wenn die Rolle `href` oeffnen darf; ohne `href`, wenn sie ueberhaupt etwas aendern darf. */
 export function IfAllowed({ href, children }: { href?: string; children: ReactNode }) {
   const role = useRole();
   return (href === undefined ? canWrite(role) : canAccess(role, href)) ? <>{children}</> : null;
+}
+
+/** Gegenstueck zu `IfAllowed`: nur fuer Konten, die nichts aendern duerfen (zum Beispiel Angaben statt eines Formulars). */
+export function IfReadOnly({ children }: { children: ReactNode }) {
+  return useMayEdit() ? null : <>{children}</>;
 }

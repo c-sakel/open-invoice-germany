@@ -1,3 +1,4 @@
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import { PageHeader } from "@/components/PageHeader";
 import { getActiveOrg } from "@/lib/org";
 import Link from "next/link";
@@ -77,13 +78,15 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
             : "Kontoauszug (CAMT) importieren und Zahlungseingänge den Rechnungen zuordnen. Es wird nie automatisch gebucht."
         }
       />
-      <BankFetchSection connections={connections} />
-      <details open={data.counts.ALL === 0 && q === ""} className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
-        <summary className="cursor-pointer font-medium text-ink">Kontoauszug importieren</summary>
-        <div className="mt-3">
-          <BankUploadForm accountingEnabled={catalog.enabled} />
-        </div>
-      </details>
+      <IfAllowed>
+        <BankFetchSection connections={connections} />
+        <details open={data.counts.ALL === 0 && q === ""} className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
+          <summary className="cursor-pointer font-medium text-ink">Kontoauszug importieren</summary>
+          <div className="mt-3">
+            <BankUploadForm accountingEnabled={catalog.enabled} />
+          </div>
+        </details>
+      </IfAllowed>
       {catalog.enabled && missing > 0 && (
         <p role="status" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-sm text-seal">
           Bei {missing} {missing === 1 ? "Buchung" : "Buchungen"} fehlt noch ein Beleg.{" "}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { PauseDialog } from "@/components/dunning/PauseDialog";
@@ -26,6 +27,7 @@ export function DunningActions({
   /** Zusaetzliche Eintraege am Anfang des Menues (nur `layout="menu"`). */
   extra?: ReactNode;
 }) {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -112,6 +114,7 @@ export function DunningActions({
     </>
   );
 
+  if (!mayEdit) return null;
   if (!menu) return <span className="inline-flex flex-wrap items-center gap-2">{buttons}</span>;
 
   return (

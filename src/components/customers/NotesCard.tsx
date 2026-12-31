@@ -1,6 +1,7 @@
 "use client";
 
 /** Notizen an der Kundenkarte: Text, Datum, auf Wunsch eine Erinnerung. */
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useRef, useState, type FormEvent } from "react";
 import { deleteCustomerNoteAction, saveCustomerNoteAction } from "@/app/actions/customer-notes";
 import type { CustomerNoteRow } from "@/domain/customer/notes";
@@ -15,6 +16,7 @@ import { useAction } from "@/components/ui/use-action";
 type Draft = { id?: string; day: string; text: string; remindOn: string };
 
 export function NotesCard({ customerId, notes, today }: { customerId: string; notes: CustomerNoteRow[]; today: string }) {
+  const mayEdit = useMayEdit();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [toDelete, setToDelete] = useState<CustomerNoteRow | null>(null);
   const dialog = useRef<ConfirmDialogHandle>(null);
@@ -37,7 +39,7 @@ export function NotesCard({ customerId, notes, today }: { customerId: string; no
       <Card
         title="Notizen"
         action={
-          draft ? undefined : (
+          draft || !mayEdit ? undefined : (
             <Button variant="secondary" size="sm" className="min-h-9" onClick={() => setDraft({ day: today, text: "", remindOn: "" })}>
               Notiz schreiben
             </Button>
@@ -82,22 +84,24 @@ export function NotesCard({ customerId, notes, today }: { customerId: string; no
                       {germanDay(n.day)}
                       {n.remindOn && <span className={n.remindOn <= today ? "font-medium text-stamp" : ""}> · Erinnerung {germanDay(n.remindOn)}</span>}
                     </span>
-                    <span className="flex shrink-0 gap-1">
-                      <Button variant="quiet" size="sm" className="min-h-9" onClick={() => setDraft({ id: n.id, day: n.day, text: n.text, remindOn: n.remindOn ?? "" })}>
-                        Ändern
-                      </Button>
-                      <Button
-                        variant="danger-quiet"
-                        size="sm"
-                        className="min-h-9"
-                        onClick={() => {
-                          setToDelete(n);
-                          dialog.current?.open();
-                        }}
-                      >
-                        Löschen
-                      </Button>
-                    </span>
+                    {mayEdit && (
+                      <span className="flex shrink-0 gap-1">
+                        <Button variant="quiet" size="sm" className="min-h-9" onClick={() => setDraft({ id: n.id, day: n.day, text: n.text, remindOn: n.remindOn ?? "" })}>
+                          Ändern
+                        </Button>
+                        <Button
+                          variant="danger-quiet"
+                          size="sm"
+                          className="min-h-9"
+                          onClick={() => {
+                            setToDelete(n);
+                            dialog.current?.open();
+                          }}
+                        >
+                          Löschen
+                        </Button>
+                      </span>
+                    )}
                   </div>
                   <p className="mt-1 break-words whitespace-pre-line text-ink">{n.text}</p>
                 </li>

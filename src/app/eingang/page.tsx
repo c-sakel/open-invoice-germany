@@ -1,3 +1,4 @@
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
@@ -92,17 +93,21 @@ subtitle="Rechnungen und Quittungen ablegen und bearbeiten. Die Originaldatei bl
       />
       <IncomingDropzone booking={scope !== null} scan={scan === "1"} />
       {queue ? (
-        <Link href={queue.href} className="flex min-h-12 items-center justify-center gap-2 rounded-[var(--radius-card)] border border-pen/30 bg-pen-wash px-4 py-2 text-sm font-medium text-pen hover:border-pen sm:inline-flex">
-          {bookAllLabel(queue.count)} <span aria-hidden="true">→</span>
-        </Link>
+        <IfAllowed>
+          <Link href={queue.href} className="flex min-h-12 items-center justify-center gap-2 rounded-[var(--radius-card)] border border-pen/30 bg-pen-wash px-4 py-2 text-sm font-medium text-pen hover:border-pen sm:inline-flex">
+            {bookAllLabel(queue.count)} <span aria-hidden="true">→</span>
+          </Link>
+        </IfAllowed>
       ) : null}
       {mailboxOpen !== null ? (
-        <p className="text-sm">
-          <Link href="/eingang/postfach" className="inline-flex min-h-10 items-center rounded-md border border-rule-strong px-3 py-1 font-medium text-ink-soft hover:bg-paper">
-            Postfach ({mailboxOpen})
-          </Link>
-          <span className="ml-2 text-ink-muted">Anlagen aus dem Rechnungs-Postfach zur Sichtung</span>
-        </p>
+        <IfAllowed href="/eingang/postfach">
+          <p className="text-sm">
+            <Link href="/eingang/postfach" className="inline-flex min-h-10 items-center rounded-md border border-rule-strong px-3 py-1 font-medium text-ink-soft hover:bg-paper">
+              Postfach ({mailboxOpen})
+            </Link>
+            <span className="ml-2 text-ink-muted">Anlagen aus dem Rechnungs-Postfach zur Sichtung</span>
+          </p>
+        </IfAllowed>
       ) : null}
       <RereadIncoming state={await rereadState(org.id)} />
       <AutoRefresh active={(validationCounts.PENDING ?? 0) > 0} />

@@ -184,10 +184,12 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
               align: "right",
               mobile: "meta",
               cell: (p) => p.isArchived ? <span className="text-xs text-ink-muted">—</span> : (
-                <form action={archiveProduct} className="inline">
-                  <input type="hidden" name="id" value={p.id} />
-                  <button className="inline-flex min-h-8 items-center text-xs text-ink-muted hover:text-stamp">Archivieren</button>
-                </form>
+                <IfAllowed>
+                  <form action={archiveProduct} className="inline">
+                    <input type="hidden" name="id" value={p.id} />
+                    <button className="inline-flex min-h-8 items-center text-xs text-ink-muted hover:text-stamp">Archivieren</button>
+                  </form>
+                </IfAllowed>
               ),
             },
           ]}

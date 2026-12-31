@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { EmailDocType } from "@/schemas/email";
@@ -54,6 +55,7 @@ export function SendEmailDialog({
   /** Blendet den eigenen Trigger-Button aus (nur bei `autoOpen` sinnvoll). */
   hideTrigger?: boolean;
 }) {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -231,6 +233,7 @@ export function SendEmailDialog({
     }
   }
 
+  if (!mayEdit) return null;
   return (
     <>
       {!hideTrigger && (

@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { revalidateIncomingAction } from "@/app/eingang/actions";
@@ -7,6 +8,7 @@ import { validationLabel } from "./incoming-ui";
 
 /** Prüfung erneut anstoßen; das Ergebnis erscheint als neue, unveränderliche Zeile. */
 export function RevalidateButton({ id }: { id: string }) {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -28,6 +30,7 @@ export function RevalidateButton({ id }: { id: string }) {
     }
   }
 
+  if (!mayEdit) return null;
   return (
     <div className="flex flex-wrap items-center gap-3 text-sm">
       <button

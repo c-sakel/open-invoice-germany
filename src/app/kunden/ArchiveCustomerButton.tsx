@@ -1,13 +1,16 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useRef } from "react";
 import { archiveCustomer } from "@/app/actions/masterdata";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 
 /** "Archivieren" je Kundenzeile: erst nach Bestaetigung wird das Formular an die Server-Aktion gesendet. */
 export function ArchiveCustomerButton({ id, name }: { id: string; name: string }) {
+  const mayEdit = useMayEdit();
   const dialogRef = useRef<ConfirmDialogHandle>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  if (!mayEdit) return null;
   return (
     <>
       <form ref={formRef} action={archiveCustomer} className="inline">

@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { confirmMatchAction, ignoreAction, reopenAction, returnAction, undoAction } from "@/app/bankabgleich/actions";
@@ -33,6 +34,7 @@ interface Props {
 
 /** Ein Umsatz: wer, wofuer, wie viel, darunter der Vorschlag im Klartext mit „Übernehmen“ und „Anders zuordnen“. */
 export function BankTransactionRow({ row, exec, catalog, selection }: Props) {
+  const mayEdit = useMayEdit();
   const [paymentId, setPaymentId] = useState(row.returnSuggestions[0]?.paymentId ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -153,7 +155,7 @@ export function BankTransactionRow({ row, exec, catalog, selection }: Props) {
               ))}
             </p>
           ) : null}
-          {catalog && proposal.kind === "CATEGORY" && proposal.source === "LEARNED" ? (
+          {mayEdit && catalog && proposal.kind === "CATEGORY" && proposal.source === "LEARNED" ? (
             <button
               type="button"
               onClick={() => void exec(createRuleFromLearnedAction(row.id), () => "Regel angelegt. Sie schlägt nur vor; ändern lässt sie sich unter Bankregeln.").then(setError)}
@@ -171,7 +173,7 @@ export function BankTransactionRow({ row, exec, catalog, selection }: Props) {
         </p>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2 empty:hidden">
+      <div className={mayEdit ? "flex flex-wrap items-center gap-2 empty:hidden" : "hidden"}>
         {proposal?.acceptable ? (
           <Button variant="primary" size="sm" disabled={busy} onClick={() => void accept()}>
             {busy ? "Wird gebucht …" : "Übernehmen"}

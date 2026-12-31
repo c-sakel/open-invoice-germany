@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -34,6 +35,7 @@ export function TagPicker({
   tags: TagPickerItem[];
   options: TagPickerItem[];
 }) {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const [selected, setSelected] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -74,19 +76,21 @@ export function TagPicker({
         {tags.map((t) => (
           <span key={t.id} className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${tagColorClass(t.color)}`}>
             {t.name}
-            <button
-              type="button"
-              onClick={() => remove(t.id)}
-              disabled={busy === t.id}
-              aria-label={`Tag „${t.name}“ entfernen`}
-              className="leading-none opacity-60 hover:opacity-100 disabled:opacity-30"
-            >
-              ×
-            </button>
+            {mayEdit && (
+              <button
+                type="button"
+                onClick={() => remove(t.id)}
+                disabled={busy === t.id}
+                aria-label={`Tag „${t.name}“ entfernen`}
+                className="leading-none opacity-60 hover:opacity-100 disabled:opacity-30"
+              >
+                ×
+              </button>
+            )}
           </span>
         ))}
       </div>
-      {options.length === 0 ? (
+      {!mayEdit ? null : options.length === 0 ? (
         <p className="text-xs text-ink-muted">
           Noch keine Tags angelegt —{" "}
           <Link href="/einstellungen/tags" className="text-pen hover:underline">

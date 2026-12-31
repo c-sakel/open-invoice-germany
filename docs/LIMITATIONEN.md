@@ -16,7 +16,7 @@ Datumsangaben zu Altbelegen beziehen sich auf den Programmstand; maßgeblich ist
 - **Drei feste Rollen**, keine Rechte je Funktion oder Kunde: Inhaber (alles), Mitarbeit (tägliche Arbeit), Steuerbüro (nur ansehen und herunterladen).
 - **API-Schlüssel und Webhooks gehören dem Unternehmen**, nicht einer Person. Sie gelten weiter, wenn du einen Benutzer sperrst. Kennt die Person einen Schlüssel, widerrufe ihn unter „Einstellungen → API“.
 - **Der MCP-Server** läuft auf dem Rechner des Betreibers mit direktem Datenbankzugriff und kennt keine Rollen.
-- **Knöpfe auf Detailseiten:** Das Steuerbüro sieht dort teils noch Knöpfe zum Ändern. Der Server lehnt sie ab.
+- **Knöpfe zum Ändern:** Auf Rechnungen, Dokumenten, Abos, Kunden, Belegen, Einnahmen, Bank und Mahnungen sieht das Steuerbüro nur noch, was es ansehen und herunterladen darf. Aufgaben an diesen Seiten sieht es nicht. Einzelne Knöpfe gibt es noch, zum Beispiel „Rechnung schreiben“ auf der Startseite. Der Server lehnt sie ab und sagt, dass die Berechtigung fehlt.
 - **Ansehen kann Ablagen auslösen:** Das Steuerbüro ändert keine Belege. Das System ergänzt beim Öffnen aber fehlende Standardwerte (Mahnstufen, Kunden- und Artikelnummern) oder ein noch fehlendes Archiv-PDF an.
 - **Neue Funktionen darf zuerst nur der Inhaber.** Eine Seite, Route oder Server Action wird erst mit einem Eintrag in `src/lib/auth/access-routes.ts` oder `access-actions.ts` für andere Rollen nutzbar.
 

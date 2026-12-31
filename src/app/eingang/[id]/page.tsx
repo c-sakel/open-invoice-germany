@@ -1,3 +1,4 @@
+import { IfAllowed, IfReadOnly } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
@@ -139,6 +140,21 @@ export default async function EingangDetailPage({ params, searchParams }: { para
     />
   ) : null;
 
+  const facts = (
+    <IncomingFacts
+      facts={{
+        supplier,
+        number: detail.number ?? manual?.number ?? null,
+        numberRequired: numberRequired(detail.view.docType, grossCents, detail.currency ?? manual?.currency ?? null),
+        issueDay: issueDay ? formatIsoDay(issueDay) : null,
+        dueDay: dueDay ? formatIsoDay(dueDay) : null,
+        gross: grossCents === null ? null : formatIncomingMoney(grossCents, detail.currency ?? manual?.currency ?? null),
+        status: `${statusLabel(detail.status)}${isBooked ? ", gebucht" : ""}`,
+        manual: manualShown && manual !== null,
+      }}
+    />
+  );
+
   return (
     <div className="space-y-6">
       {justBooked && accounting ? <BookedNotice key={justBooked} id={justBooked} booked={bookedNotice} /> : null}
@@ -174,18 +190,8 @@ export default async function EingangDetailPage({ params, searchParams }: { para
         </div>
 
         <div className="min-w-0 space-y-4 [&>section]:rounded-[var(--radius-card)] [&>section]:bg-sheet">
-          {inForm ? null : <IncomingFacts
-            facts={{
-              supplier,
-              number: detail.number ?? manual?.number ?? null,
-              numberRequired: numberRequired(detail.view.docType, grossCents, detail.currency ?? manual?.currency ?? null),
-              issueDay: issueDay ? formatIsoDay(issueDay) : null,
-              dueDay: dueDay ? formatIsoDay(dueDay) : null,
-              gross: grossCents === null ? null : formatIncomingMoney(grossCents, detail.currency ?? manual?.currency ?? null),
-              status: `${statusLabel(detail.status)}${isBooked ? ", gebucht" : ""}`,
-              manual: manualShown && manual !== null,
-            }}
-          />}
+          {/* Wer nur lesen darf, sieht statt des Formulars die Angaben. */}
+          {inForm ? <IfReadOnly>{facts}</IfReadOnly> : facts}
 
           {/* Was geprueft werden muss, bleibt immer sichtbar und steht nie in einem eingeklappten Block. */}
           {detail.duplicateOfId ? (
@@ -220,7 +226,7 @@ export default async function EingangDetailPage({ params, searchParams }: { para
               {extractionHintText("OCR_UNAVAILABLE")}
             </p>
           ) : null}
-          {needsHeader && !reading ? header : null}
+          {needsHeader && !reading ? <IfAllowed>{header}</IfAllowed> : null}
           {accounting ? (
             <>
               <IncomingBookingPanel key={`${detail.id}|${runs[0]?.id ?? ""}`} id={detail.id} dto={accounting} header={inForm ? { manual, merged: extractions.merged, prefill: plain } : null} taxes={taxLinesInEur(receiptTaxes, accounting.view.fx ?? null)} eInvoice={eTaxes.length > 0} nextOpen={nextOpen} payments={payments} fromBank={fromBank} />
@@ -241,34 +247,36 @@ export default async function EingangDetailPage({ params, searchParams }: { para
           <TasksCard link={{ type: "RECEIPT", id: detail.id }} tasks={tasks} today={berlinDateKey(new Date())} />
 
           <div className="space-y-2">
-            {isBooked ? (
-              <p role="note" className="text-sm text-ink-muted">
-                Der Beleg ist gebucht: Lieferanten-Zuordnung, Belegtyp und Angaben zum Beleg sind erst nach dem Storno der Buchung änderbar.
-              </p>
-            ) : null}
-            {learning ? (
-              <IncomingFold title="Vorschläge für diesen Lieferanten" summary={learning.pinned !== null ? "Vorgabe" : learning.bookings > 0 ? "gelernt" : "noch nichts gelernt"}>
-                <IncomingLearning id={detail.id} learning={learning} />
+            <IfAllowed>
+              {isBooked ? (
+                <p role="note" className="text-sm text-ink-muted">
+                  Der Beleg ist gebucht: Lieferanten-Zuordnung, Belegtyp und Angaben zum Beleg sind erst nach dem Storno der Buchung änderbar.
+                </p>
+              ) : null}
+              {learning ? (
+                <IncomingFold title="Vorschläge für diesen Lieferanten" summary={learning.pinned !== null ? "Vorgabe" : learning.bookings > 0 ? "gelernt" : "noch nichts gelernt"}>
+                  <IncomingLearning id={detail.id} learning={learning} />
+                </IncomingFold>
+              ) : null}
+              {header && !needsHeader ? (
+                <IncomingFold title="Angaben zum Beleg" summary={manual ? "von Hand erfasst" : "nicht erfasst"}>
+                  {header}
+                </IncomingFold>
+              ) : null}
+              <IncomingFold title="Lieferant zuordnen" summary={detail.supplierContact?.name ?? (suggestion ? `Vorschlag: ${suggestion.name}` : "nicht zugeordnet")}>
+                <IncomingSupplier id={detail.id} editable={editable} contact={detail.supplierContact} suggestions={detail.suggestions} />
               </IncomingFold>
-            ) : null}
-            {header && !needsHeader ? (
-              <IncomingFold title="Angaben zum Beleg" summary={manual ? "von Hand erfasst" : "nicht erfasst"}>
-                {header}
+              <IncomingFold title="Belegtyp und Auslesen" summary={detail.view.docTypeLabel}>
+                <IncomingBelegPanel
+                  id={detail.id}
+                  docType={detail.view.docType}
+                  editable={editable}
+                  plain={plain}
+                  ai={{ enabled: aiStatus.enabled, host: aiStatus.endpointHost, usedToday: aiStatus.usedToday, dailyLimit: aiStatus.dailyLimit }}
+                  runs={runs}
+                />
               </IncomingFold>
-            ) : null}
-            <IncomingFold title="Lieferant zuordnen" summary={detail.supplierContact?.name ?? (suggestion ? `Vorschlag: ${suggestion.name}` : "nicht zugeordnet")}>
-              <IncomingSupplier id={detail.id} editable={editable} contact={detail.supplierContact} suggestions={detail.suggestions} />
-            </IncomingFold>
-            <IncomingFold title="Belegtyp und Auslesen" summary={detail.view.docTypeLabel}>
-              <IncomingBelegPanel
-                id={detail.id}
-                docType={detail.view.docType}
-                editable={editable}
-                plain={plain}
-                ai={{ enabled: aiStatus.enabled, host: aiStatus.endpointHost, usedToday: aiStatus.usedToday, dailyLimit: aiStatus.dailyLimit }}
-                runs={runs}
-              />
-            </IncomingFold>
+            </IfAllowed>
             {xmlOnly ? null : (
               <IncomingFold title="Lesefassung" summary="Text aus der Datei">
                 <p className="text-xs text-ink-muted">Maßgeblich ist die Originaldatei.</p>
@@ -303,9 +311,18 @@ export default async function EingangDetailPage({ params, searchParams }: { para
                 </p>
               </section>
             </IncomingFold>
-            <IncomingFold title="Interne Notiz" summary={detail.internalNote ? "vorhanden" : undefined} open={!!detail.internalNote}>
-              <IncomingNote id={detail.id} initial={detail.internalNote} />
-            </IncomingFold>
+            <IfAllowed>
+              <IncomingFold title="Interne Notiz" summary={detail.internalNote ? "vorhanden" : undefined} open={!!detail.internalNote}>
+                <IncomingNote id={detail.id} initial={detail.internalNote} />
+              </IncomingFold>
+            </IfAllowed>
+            {detail.internalNote ? (
+              <IfReadOnly>
+                <IncomingFold title="Interne Notiz" open>
+                  <p className="text-sm whitespace-pre-line text-ink [overflow-wrap:anywhere]">{detail.internalNote}</p>
+                </IncomingFold>
+              </IfReadOnly>
+            ) : null}
             <IncomingFold title="Verlauf">
               <IncomingHistory history={detail.history} />
             </IncomingFold>

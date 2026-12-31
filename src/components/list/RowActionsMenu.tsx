@@ -1,5 +1,6 @@
 "use client";
 
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,6 +28,9 @@ interface PaymentMethodOption {
   code: string;
   name: string;
 }
+
+/** Eintraege, die nichts aendern: Sie bleiben auch fuer Konten, die nur lesen duerfen. */
+const READ_ACTIONS: readonly ActionKey[] = ["OPEN", "PDF", "XRECHNUNG"];
 
 /**
  * Zeilen-Schnellaktionen: Drei-Punkte-Menue je Zeile in den Listen (Rechnungen, Dokumente,
@@ -94,6 +98,7 @@ export function RowActionsMenu({
    *  bereits den TagDocType (RECURRING erhaelt TEMPLATE_SAVE nie, siehe availableActions). */
   templateName?: string;
 }) {
+  const mayEdit = useMayEdit();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -191,7 +196,7 @@ export function RowActionsMenu({
     router.refresh();
   }
 
-  const has = (k: ActionKey) => actions.includes(k);
+  const has = (k: ActionKey) => actions.includes(k) && (mayEdit || READ_ACTIONS.includes(k));
 
   return (
     <div className="flex items-center justify-end gap-1">

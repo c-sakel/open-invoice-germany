@@ -4,6 +4,7 @@
  * Grosse Knoepfe Zugang, Abgang, Zaehlen und Umlagern, darunter genau die Felder des gewaehlten Schritts. Auf der Seite
  * eines Artikels steht der Artikel fest, auf der Seite eines Lagerorts der Ort (dann waehlt man den Artikel).
  */
+import { deniedText } from "@/lib/auth/messages";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import { bookStockAction, type BookingForm } from "@/app/actions/stock";
@@ -107,9 +108,9 @@ export function BookingPanel({
       let res;
       try {
         res = await bookStockAction({ productId, type: kind, quantity, locationId: place || null, toLocationId: toPlace || null, note, requestKey: key });
-      } catch {
+      } catch (e) {
         // Unklar, ob es ankam: Schluessel behalten, ein zweites Absenden bucht dann nicht doppelt.
-        return setResult({ ok: false, text: "Keine Verbindung. Bitte noch einmal auf den Knopf tippen, es wird nichts doppelt gebucht." });
+        return setResult({ ok: false, text: deniedText(e) ?? "Keine Verbindung. Bitte noch einmal auf den Knopf tippen, es wird nichts doppelt gebucht." });
       }
       if (!res.ok) {
         setRequestKey("");
