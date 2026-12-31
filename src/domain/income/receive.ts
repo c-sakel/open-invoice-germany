@@ -18,6 +18,8 @@ import { IncomingFormatError } from "@/domain/incoming/errors";
 import { INCOMING_RECEIVE_PER_MINUTE, MAX_INCOMING_BYTES } from "@/domain/incoming/limits";
 import { classifyReceipt, forgetTimeouts, normalizeName, type ClassifiedReceipt } from "@/domain/incoming/receive";
 import { loadOwnContext } from "@/domain/incoming/extract/run";
+import { buildIncomingView } from "@/domain/incoming/view";
+import type { IncomingView } from "@/schemas/incoming";
 import { onIncomeArchiveTampered } from "@/domain/notifications/hooks";
 import { IncomeError } from "./errors";
 import { emptySuggestion, extractIncomeFile, type IncomeExtractContext, type IncomeSuggestion } from "./extract";
@@ -177,6 +179,15 @@ export async function getIncomeFile(orgId: string, id: string): Promise<{ bytes:
     throw new ArchiveTamperedError(row.id, "ORIGINAL", bytes === null ? "missing" : "hash-mismatch");
   }
   return { bytes, mime: row.originalMime ?? "application/octet-stream", fileName: row.originalFileName ?? "rechnung" };
+}
+
+/** Lesefassung einer reinen XML-Rechnung (fuer PDF und Bild gibt es die Vorschau); null, wenn sie sich nicht lesen laesst. */
+export async function incomeXmlView(orgId: string, id: string): Promise<IncomingView | null> {
+  const file = await getIncomeFile(orgId, id);
+  if (file.mime !== "application/xml") return null;
+  const cls = await classifyReceipt(file.bytes, `income:${orgId}:${sha256Hex(file.bytes)}`);
+  if (cls.parsed === null) return null;
+  return buildIncomingView({ kind: cls.kind, isEInvoice: cls.parsed.isEInvoice, syntax: cls.parsed.syntax, profile: null, typeCode: cls.parsed.typeCode, hintCodes: [] }, cls.parsed, { ibanMode: "full" });
 }
 
 /** Entwurf erneut auslesen (z. B. wenn der Leser beim Hochladen ausgelastet war); ueberschreibt die Felder des Entwurfs. */

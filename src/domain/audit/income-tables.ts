@@ -3,7 +3,7 @@
  * Steuersatz, Zahlungen und den unveraendert abgelegten Originalen. Eigene Datei, damit export.ts lesbar bleibt.
  * Buchungen verweisen ueber journal.csv (herkunft INCOME / INCOME_PAYMENT, herkunfts_id) auf diese Tabellen.
  */
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { formatTaxRate } from "@/lib/tax-rate";
 import { berlinParts } from "@/lib/berlin-time";

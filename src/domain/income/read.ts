@@ -7,6 +7,7 @@ import { NotFoundError } from "@/domain/errors";
 import { incomeSuggestionsForPage } from "@/domain/bank/suggest";
 import { parseDecimalInput } from "@/lib/money";
 import { INCOME_LIST_FILTERS, INCOME_PAGE_SIZE, type IncomeListFilter } from "@/schemas/income";
+import { findIncomeConflicts, type IncomeConflict } from "./duplicates";
 import { parseIncomeSuggestion } from "./extract";
 import { INCOME_OPEN_SELECT, openOf, settledOf } from "./open";
 import { incomeSign, incomeState, type IncomeState } from "./types";
@@ -164,14 +165,24 @@ export async function getIncome(orgId: string, id: string, now: Date = new Date(
   };
 }
 
-/** Naechster ungepruefter Entwurf (aeltester zuerst) nach dieser Einnahme, fuer „Buchen und nächste“. */
-export async function nextIncomeDraft(orgId: string, excludeId: string | null): Promise<{ id: string | null; remaining: number }> {
-  const where: Prisma.ExternalIncomeWhereInput = { orgId, status: "DRAFT", ...(excludeId !== null ? { id: { not: excludeId } } : {}) };
-  const [next, remaining] = await Promise.all([
-    dbInternal.externalIncome.findFirst({ where, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true } }),
-    dbInternal.externalIncome.count({ where }),
-  ]);
+/** Naechster ungepruefter Entwurf nach dieser Einnahme (in der Reihenfolge des Hochladens, danach wieder von vorn), fuer „Buchen und nächste“. */
+export async function nextIncomeDraft(orgId: string, afterId: string | null): Promise<{ id: string | null; remaining: number }> {
+  const where: Prisma.ExternalIncomeWhereInput = { orgId, status: "DRAFT", ...(afterId !== null ? { id: { not: afterId } } : {}) };
+  const current = afterId === null ? null : await dbInternal.externalIncome.findFirst({ where: { id: afterId, orgId }, select: { createdAt: true } });
+  const first = (extra: Prisma.ExternalIncomeWhereInput) => dbInternal.externalIncome.findFirst({ where: { AND: [where, extra] }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true } });
+  const later = current === null || afterId === null ? null : await first({ OR: [{ createdAt: { gt: current.createdAt } }, { createdAt: current.createdAt, id: { gt: afterId } }] });
+  const [next, remaining] = await Promise.all([later ?? first({}), dbInternal.externalIncome.count({ where })]);
   return { id: next?.id ?? null, remaining };
+}
+
+/** Gebuchte Rechnungen, die sich noch korrigieren lassen: offen, ohne Zahlung, keine Einnahme ohne Umsatzsteuer. */
+export async function correctableIncomes(orgId: string): Promise<{ id: string; number: string | null; partner: string | null; issueDate: Date | null; openCents: number; taxScheme: string; customerId: string | null }[]> {
+  const rows = await dbInternal.externalIncome.findMany({
+    where: { orgId, status: "CONFIRMED", kind: { not: "CREDIT_NOTE" }, taxScheme: { not: "NONE" } },
+    select: LIST_SELECT,
+    orderBy: [...ORDER],
+  });
+  return rows.flatMap((r) => (r.taxScheme === null || r.payments.length > 0 || openOf(r) <= 0 ? [] : [{ id: r.id, number: r.number, partner: r.buyerName ?? r.customer?.name ?? null, issueDate: r.issueDate, openCents: openOf(r), taxScheme: r.taxScheme, customerId: r.customerId }])).slice(0, 100);
 }
 
 export interface IncomeBankHit {
@@ -208,4 +219,11 @@ export async function bankHitsForIncome(orgId: string, incomeId: string, openCen
     .sort((a, b) => b.score - a.score || b.hit.bookingDate.getTime() - a.hit.bookingDate.getTime())
     .slice(0, max)
     .map((x) => x.hit);
+}
+
+/** Moegliche Dubletten einer gespeicherten Einnahme (Warnung in der Maske, REST). */
+export async function incomeConflicts(orgId: string, id: string): Promise<IncomeConflict[]> {
+  const row = await dbInternal.externalIncome.findFirst({ where: { id, orgId }, select: { id: true, kind: true, number: true, issueDate: true, customerId: true, buyerName: true, description: true, grossCents: true, customer: { select: { name: true } } } });
+  if (!row) throw new NotFoundError("Einnahme nicht gefunden.");
+  return findIncomeConflicts(dbInternal, orgId, { ...row, buyerName: row.buyerName ?? row.customer?.name ?? null });
 }

@@ -11,6 +11,8 @@ interface Props {
   fileName: string;
   mime: string;
   size: number;
+  /** Adresse der Datei-Routen (`/preview`, `/file`); Vorgabe: Eingangsbelege. */
+  base?: string;
   /** Lesefassung einer reinen XML-Rechnung: steht anstelle der Datei. */
   reading?: ReactNode;
 }
@@ -65,11 +67,11 @@ function Notice({ children, href, download, action }: { children: ReactNode; hre
  * Der Beleg selbst: PDF im Betrachter des Browsers bzw. am Handy als Seitenbilder, Foto als Bild, reine XML-Rechnung als Lesefassung. Andere Dateien
  * nennt ein Hinweis mit Download. Auf schmalen Bildschirmen ein- und ausklappbar.
  */
-export function IncomingDocument({ id, fileName, mime, size, reading }: Props) {
+export function IncomingDocument({ id, fileName, mime, size, base: baseHref, reading }: Props) {
   const [open, setOpen] = useState(true);
   const [failed, setFailed] = useState(false);
   const pdfMode = usePdfMode();
-  const base = `/api/incoming-invoices/${encodeURIComponent(id)}`;
+  const base = baseHref ?? `/api/incoming-invoices/${encodeURIComponent(id)}`;
   const preview = `${base}/preview`;
   const original = `${base}/file?kind=original`;
   const image = mime === "image/png" || mime === "image/jpeg";
