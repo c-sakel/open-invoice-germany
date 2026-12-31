@@ -2720,7 +2720,7 @@ SQL
 npx prisma migrate deploy --config prisma.postgres.config.ts >/dev/null \
   || fail "Migration Steuersatz dezimal ist auf der Bestands-DB fehlgeschlagen"
 TY61=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select string_agg(distinct data_type, ',') || '/' || count(*) from information_schema.columns where table_schema='public' and column_name='taxRate'")
-[ "$TY61" = "double precision/6" ] || fail "Spaltentyp taxRate '$TY61'"
+[ "$TY61" = "double precision/7" ] || fail "Spaltentyp taxRate '$TY61'"
 P61=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select string_agg(\"taxRate\"::text, ',' order by id) from \"Product\" where id like 'p61%'")
 [ "$P61" = "19,7,0" ] || fail "Steuersaetze der Produkte nach Migration '$P61'"
 L61=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select l.\"taxRate\"::text || '/' || d.\"taxRate\"::text || '/' || i.\"grossTotalCents\" || '/' || i.\"taxBreakdownJson\" from \"InvoiceLine\" l, \"FinalInvoiceDeduction\" d, \"Invoice\" i where l.id='l61' and d.id='d61' and i.id='i61a'")
