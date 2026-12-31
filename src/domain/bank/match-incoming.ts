@@ -75,6 +75,19 @@ function docTypeAllowed(direction: "DBIT" | "CRDT", docType: IncomingDocType): b
   return docType === "INVOICE" || docType === "RECEIPT" || docType === "OWN_RECEIPT";
 }
 
+const issueDays = new WeakMap<Date, string>();
+
+/** Belegtag; je Beleg nur einmal berechnet (Schluessel ist das Date-Objekt), weil jeder Umsatz jeden Beleg prueft. */
+export function issueDayOf(c: Pick<IncomingCandidate, "issueDate">): string | null {
+  if (c.issueDate === null) return null;
+  let day = issueDays.get(c.issueDate);
+  if (day === undefined) {
+    day = berlinDateKey(c.issueDate);
+    issueDays.set(c.issueDate, day);
+  }
+  return day;
+}
+
 /** Skonto-Betrag, wenn `amountCents` dem Rest minus Skonto entspricht; sonst 0. */
 function skontoFor(tx: IncomingTx, c: IncomingCandidate, bookingDay: string, issueDay: string | null): number {
   if (c.openCents <= tx.amountCents) return 0;
@@ -95,7 +108,7 @@ export function suggestIncomingForTransaction(tx: IncomingTx, candidates: readon
   const out: { s: IncomingSuggestion; number: string }[] = [];
   for (const c of candidates) {
     if (!docTypeAllowed(tx.direction, c.docType) || c.currency !== tx.currency || c.openCents <= 0 || tx.amountCents <= 0) continue;
-    const issueDay = c.issueDate === null ? null : berlinDateKey(c.issueDate);
+    const issueDay = issueDayOf(c);
     const reasons = new Set<IncomingReason>();
     let score = 0;
     let skontoCents = 0;

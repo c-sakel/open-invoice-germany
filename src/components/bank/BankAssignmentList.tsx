@@ -5,7 +5,7 @@ import { formatCents } from "@/lib/money";
 import { newUuid } from "@/lib/uuid";
 import { undoAssignmentAction } from "@/app/bankabgleich/accounting-actions";
 import { BankReasonDialog } from "./BankReasonDialog";
-import { assignTargetLabel, type BankRowView } from "./bank-view";
+import { assignTargetLabel, withTax, type BankRowView } from "./bank-view";
 
 const dayFmt = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" });
 
@@ -52,8 +52,7 @@ export function BankAssignmentList({ row, onDone }: { row: BankRowView; onDone: 
         return (
           <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className={a.undone ? "line-through" : undefined}>
-              {assignTargetLabel(a.target)}: {label}
-              {a.taxCode ? ` (${a.taxCode})` : ""} · {amount} · {dayFmt.format(new Date(a.createdAt))}
+              {a.categoryName === null ? label : `${assignTargetLabel(a.target)}: ${withTax(label, a.taxCode)}`} · {amount} · {dayFmt.format(new Date(a.createdAt))}
               {a.counterpartTransactionId ? " · Umbuchung mit Gegenumsatz" : ""}
               {a.text ? ` · ${a.text}` : ""}
             </span>

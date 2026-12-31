@@ -3,7 +3,7 @@ import { getActiveOrg } from "@/lib/org";
 import Link from "next/link";
 import { ListSearch } from "@/components/list/ListSearch";
 import { searchParam } from "@/schemas/list-search";
-import { BANK_DIRECTION_FILTERS, BANK_TABS, listBankPage, type BankDirectionFilter, type BankTab } from "@/domain/bank/list";
+import { BANK_DIRECTION_FILTERS, BANK_TABS, bankFilterWhere, listBankPage, type BankDirectionFilter, type BankTab } from "@/domain/bank/list";
 import { returnSuggestionsForRows } from "@/domain/bank/return";
 import { suggestionsForPage } from "@/domain/bank/suggest";
 import { BankTransactionTable } from "@/components/bank/BankTransactionTable";
@@ -11,6 +11,7 @@ import { BankUploadForm } from "@/components/bank/BankUploadForm";
 import { BANK_DISCLAIMER, toBankRowView } from "@/components/bank/bank-view";
 import { loadBankCatalog, loadRowAccounting } from "@/components/bank/bank-accounting-core";
 import { BalanceCheckCard } from "@/components/bank/BalanceCheckCard";
+import { bankProposals, openProposals } from "@/domain/accounting/bank/proposal";
 import { getBalanceCheck } from "@/domain/accounting/bank/balance-check";
 import { countMissingReceipts } from "@/domain/accounting/bank/receipts";
 import { dbInternal } from "@/lib/db";
@@ -20,15 +21,26 @@ import { BankFetchSection } from "@/components/bank-fetch/BankFetchSection";
 
 export const dynamic = "force-dynamic";
 
+/** Reiter frueherer Fassungen (gespeicherte Lesezeichen). */
+const FORMER_TABS: Record<string, BankTab> = { PARTIAL: "OPEN", RETURN: "OPEN", MATCHED: "DONE", IGNORED: "DONE" };
+
 export default async function BankabgleichPage({ searchParams }: { searchParams: Promise<{ tab?: string; page?: string; dir?: string; q?: string }> }) {
   const { tab: rawTab, page: rawPage, dir: rawDir, q: rawQ } = await searchParams;
   const q = searchParam(rawQ);
-  const tab: BankTab = BANK_TABS.find((t) => t === rawTab) ?? "OPEN";
   const org = await getActiveOrg();
   const catalog = await loadBankCatalog(org.id);
   // Die Richtung gibt es nur mit Buchhaltung (ohne sie werden nur Eingaenge gespeichert).
   const direction: BankDirectionFilter = catalog.enabled ? (BANK_DIRECTION_FILTERS.find((d) => d === rawDir) ?? "ALL") : "ALL";
-  const data = await listBankPage(org.id, tab, Number(rawPage ?? "1"), direction, q);
+  const review = await openProposals(org.id, bankFilterWhere(direction, q));
+  // Ohne Wahl in der Adresse: erst die Vorschlaege, sonst alles Offene.
+  const chosen = BANK_TABS.find((t) => t === rawTab) ?? (rawTab !== undefined && Object.hasOwn(FORMER_TABS, rawTab) ? FORMER_TABS[rawTab] : undefined);
+  const tab: BankTab = chosen ?? (review.ids.length > 0 ? "REVIEW" : "OPEN");
+  const data = await listBankPage(org.id, tab, Number(rawPage ?? "1"), direction, q, review.ids);
+  const proposals = await review.describe(data.rows.map((r) => r.id));
+  if (review.truncated) {
+    const older = data.rows.filter((r) => (r.status === "OPEN" || r.status === "PARTIAL") && !proposals.has(r.id)).map((r) => r.id);
+    for (const [id, p] of await bankProposals(org.id, older)) proposals.set(id, p);
+  }
   const extras = await loadRowAccounting(org.id, data.rows.map((r) => r.id), catalog.enabled);
 
   const suggestions = await suggestionsForPage(org.id, data.rows.filter((r) => r.direction === "CRDT" && extras.kinds.get(r.id) !== "OWN_RETURN").map((r) => r.id));
@@ -44,6 +56,7 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
   const rows = data.rows.map((r) => ({
     ...toBankRowView(r, data.matches.filter((m) => m.transactionId === r.id), suggestions.get(r.id) ?? [], returnsById.get(r.id) ?? []),
     origin: originById.get(r.importId),
+    proposal: proposals.get(r.id) ?? null,
     kind: extras.kinds.get(r.id) ?? ("REGULAR" as const),
     ...(catalog.enabled
       ? { debitSuggestions: extras.debit.get(r.id) ?? [], ruleSuggestion: extras.rules.get(r.id) ?? null, learnedSuggestion: extras.learned.get(r.id) ?? null, assignments: extras.assignments.get(r.id) ?? [] }
@@ -60,16 +73,20 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
         title="Bankabgleich"
         subtitle={
           catalog.enabled
-            ? `Kontoauszug (CAMT) importieren, Zahlungseingänge den Rechnungen und Belastungen Belegen, Kategorien oder der Kasse zuordnen. ${BANK_DISCLAIMER}`
+            ? `Zahlungen prüfen und buchen. ${BANK_DISCLAIMER}`
             : "Kontoauszug (CAMT) importieren und Zahlungseingänge den Rechnungen zuordnen. Es wird nie automatisch gebucht."
         }
       />
       <BankFetchSection connections={connections} />
-      <BankUploadForm accountingEnabled={catalog.enabled} />
-      {balance && <BalanceCheckCard check={balance} />}
+      <details open={data.counts.ALL === 0 && q === ""} className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
+        <summary className="cursor-pointer font-medium text-ink">Kontoauszug importieren</summary>
+        <div className="mt-3">
+          <BankUploadForm accountingEnabled={catalog.enabled} />
+        </div>
+      </details>
       {catalog.enabled && missing > 0 && (
         <p role="status" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-sm text-seal">
-          {missing} Buchung(en) mit Belegpflicht ohne Beleg.{" "}
+          Bei {missing} {missing === 1 ? "Buchung" : "Buchungen"} fehlt noch ein Beleg.{" "}
           <Link href="/buchhaltung/belege-fehlen" className="font-medium underline">
             Belege fehlen
           </Link>
@@ -78,8 +95,8 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
       <ListSearch
         basePath="/bankabgleich"
         q={q}
-        placeholder="Suche nach Name, IBAN, Verwendungszweck, Betrag…"
-        keep={{ tab: tab === "OPEN" ? undefined : tab, dir: direction === "ALL" ? undefined : direction }}
+        placeholder="Name, Zweck, IBAN oder Betrag"
+        keep={{ tab: chosen, dir: direction === "ALL" ? undefined : direction }}
       />
       <BankTransactionTable
         q={q}
@@ -89,7 +106,16 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
         page={data.page}
         pageCount={data.pageCount}
         accounting={catalog.enabled ? { catalog, direction } : null}
+        reviewTruncated={review.truncated}
       />
+      {balance && (
+        <details open={balance.accounts.some((a) => a.status === "DEVIATION")} className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
+          <summary className="cursor-pointer font-medium text-ink">Stimmt der Kontostand?</summary>
+          <div className="mt-3">
+            <BalanceCheckCard check={balance} />
+          </div>
+        </details>
+      )}
     </div>
   );
 }

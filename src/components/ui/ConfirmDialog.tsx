@@ -35,6 +35,8 @@ type ConfirmDialogProps = {
   busy?: boolean;
   /** Bestaetigen-Knopf deaktivieren, ohne den Busy-Zustand (Label bleibt unveraendert). */
   confirmDisabled?: boolean;
+  /** Kein Bestaetigen-Knopf (Schritt eines Dialogs, in dem erst gewaehlt wird). */
+  hideConfirm?: boolean;
   /** Nach jedem Schliessen (Abbrechen, Escape, close()) — das native close-Ereignis. */
   onClose?: () => void;
   /** "md" = breiterer Dialog (z. B. mit Formularfeldern). */
@@ -47,7 +49,7 @@ const TONE_CLS: Record<"default" | "danger", string> = {
 };
 
 export const ConfirmDialog = forwardRef<ConfirmDialogHandle, ConfirmDialogProps>(function ConfirmDialog(
-  { title, message, confirmLabel, cancelLabel = "Abbrechen", tone = "default", busy, confirmDisabled, onClose, size = "sm", onConfirm, confirmHref },
+  { title, message, confirmLabel, cancelLabel = "Abbrechen", tone = "default", busy, confirmDisabled, hideConfirm = false, onClose, size = "sm", onConfirm, confirmHref },
   ref,
 ) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -80,7 +82,7 @@ export const ConfirmDialog = forwardRef<ConfirmDialogHandle, ConfirmDialogProps>
       aria-describedby={messageId}
       data-size={size}
       onClose={onClose}
-      className="w-full max-w-sm rounded-lg border border-rule p-0 backdrop:bg-ink/40 data-[size=md]:max-w-md"
+      className="m-auto! w-full max-w-sm rounded-lg border border-rule p-0 backdrop:bg-ink/40 data-[size=md]:max-w-md"
     >
       <div className="space-y-3 p-5">
         {title && (
@@ -95,7 +97,7 @@ export const ConfirmDialog = forwardRef<ConfirmDialogHandle, ConfirmDialogProps>
           <button ref={cancelRef} type="button" onClick={() => dialogRef.current?.close()} className="text-sm text-ink-muted hover:text-ink">
             {cancelLabel}
           </button>
-          {confirmHref ? (
+          {hideConfirm ? null : confirmHref ? (
             <Link href={confirmHref} className={confirmCls} onClick={() => dialogRef.current?.close()}>
               {confirmLabel}
             </Link>

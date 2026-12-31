@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { MAX_JOURNAL_CENTS, AUTO_BOOK_HARD_MAX_CENTS } from "@/domain/accounting/constants";
 import { TAX_CODE_LIST, type TaxCodeValue } from "@/domain/accounting/tax-code/codes";
+import { allocationSaveSchema } from "@/schemas/accounting-incoming";
 import { isValidIban, normalizeIban } from "@/lib/iban";
 
 const CENTS_MESSAGE = "Betrag: ganze Cent von 0 bis 21474836,47 EUR";
@@ -84,6 +85,26 @@ export const bankAssignSchema = z.object({
   text: optionalText,
 });
 export type BankAssignInput = z.infer<typeof bankAssignSchema>;
+
+/** Beleg und Bankzahlung in einem Schritt (Belegseite); `allocation` = Kontierung aus dem Formular (ungebuchter Beleg). */
+export const receiptPaymentSchema = z.object({
+  transactionId: id,
+  amountCents: positiveCents,
+  skontoCents: cents,
+  expectedAllocatedCents: cents,
+  idempotencyKey: bankIdempotencyKey,
+  allocation: allocationSaveSchema.optional(),
+});
+export type ReceiptPaymentInput = z.infer<typeof receiptPaymentSchema>;
+
+/** Angezeigte Vorschlaege uebernehmen (hoechstens eine Seite); `onlySure` = Sammeluebernahme. */
+export const acceptProposalsSchema = z.object({
+  items: z
+    .array(z.object({ transactionId: id, fingerprint: z.string("Vorschlag: ungültig").regex(/^[0-9a-f]{64}$/, "Vorschlag: ungültig") }))
+    .min(1, "Bitte mindestens eine Zahlung auswählen.")
+    .max(50, "Höchstens 50 Zahlungen auf einmal."),
+  onlySure: z.boolean().default(false),
+});
 
 export const bankUndoAssignmentSchema = z.object({
   assignmentId: id,

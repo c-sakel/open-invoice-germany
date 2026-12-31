@@ -6,6 +6,7 @@ import { maskIban } from "@/lib/iban";
 import { formatCents } from "@/lib/money";
 import { NAV_GROUPS } from "@/lib/nav";
 import type { BankMatchRow, BankTransactionRow } from "@/domain/bank/list";
+import type { BankProposal } from "@/domain/accounting/bank/proposal";
 import type { Suggestion } from "@/domain/bank/match";
 import type { ReturnSuggestion } from "@/domain/bank/return";
 
@@ -14,10 +15,10 @@ vi.mock("@/app/bankabgleich/accounting-actions", () => ({
   loadAssignContextAction: async () => ({ ok: false, error: "x" }),
   assignAction: async () => ({ ok: false, error: "x" }),
   undoAssignmentAction: async () => ({ ok: false, error: "x" }),
+  acceptProposalsAction: async () => ({ ok: false, error: "x" }),
 }));
 vi.mock("@/app/bankabgleich/actions", () => ({
   confirmMatchAction: async () => ({ ok: true, data: { payments: 1 } }),
-  confirmUnambiguousAction: async () => ({ ok: true, data: { confirmed: 0, skipped: [], truncated: false, remaining: 0 } }),
   ignoreAction: async () => ({ ok: true, data: { status: "IGNORED" } }),
   reopenAction: async () => ({ ok: true, data: { status: "OPEN" } }),
   returnAction: async () => ({ ok: true, data: { feeCents: 0, partial: false } }),
@@ -28,7 +29,7 @@ vi.mock("@/app/bankabgleich/actions", () => ({
 const { BankImportResult } = await import("@/components/bank/BankImportResult");
 const { BankTransactionTable, BankBulkResult } = await import("@/components/bank/BankTransactionTable");
 const { BankMatchDialog } = await import("@/components/bank/BankMatchDialog");
-const { bulkEligibleIds, skontoOnlyCount, exceedsRest, describeReturnResult, toBankRowView } = await import("@/components/bank/bank-view");
+const { selectable, preselected, exceedsRest, describeReturnResult, toBankRowView } = await import("@/components/bank/bank-view");
 
 const RAW_IBAN = "DE89370400440532013000";
 
@@ -72,9 +73,14 @@ function view(over: Partial<BankTransactionRow> = {}, s: Suggestion[] = [], matc
   return toBankRowView(txRow(over), matches, s, ret);
 }
 
-const counts = { OPEN: 3, PARTIAL: 1, MATCHED: 2, IGNORED: 0, RETURN: 1 };
+const counts = { REVIEW: 2, OPEN: 3, DONE: 2, ALL: 5 };
 
-function table(rows: ReturnType<typeof view>[], tab: "OPEN" | "RETURN" = "OPEN") {
+/** Kundenrechnung als Vorschlag, wie ihn der Server ohne Buchhaltung liefert. */
+const proposal = (over: Partial<Extract<BankProposal, { kind: "INVOICE" }>> = {}): BankProposal => ({
+  kind: "INVOICE", level: "SURE", acceptable: true, fingerprint: "f".repeat(64), notes: [], invoices: [{ number: "RE-50001", amountCents: 123456, applySkonto: false }], reasons: ["NUMBER", "AMOUNT"], ...over,
+});
+
+function table(rows: ReturnType<typeof view>[], tab: "OPEN" | "DONE" = "OPEN") {
   return renderToStaticMarkup(<BankTransactionTable rows={rows} tab={tab} counts={counts} page={1} pageCount={1} />);
 }
 
@@ -129,62 +135,59 @@ describe("Importergebnis", () => {
 
 describe("Umsatzliste", () => {
   it("zeigt Reiter, deutschen Betrag, maskierte IBAN und Vorschlag mit Begruendung", () => {
-    const html = table([view({}, [suggestion()])]);
-    for (const label of ["Offen", "Teilweise", "Zugeordnet", "Ignoriert", "Rückgaben"]) expect(html).toContain(label);
+    const html = table([{ ...view({}, [suggestion()]), proposal: proposal() }]);
+    for (const label of ["Vorschlag prüfen (2)", "Offen (3)", "Erledigt (2)", "Alle (5)"]) expect(html).toContain(label);
     expect(html).toContain(formatCents(123456, "EUR"));
     expect(html).toContain("1.234,56");
     expect(html).not.toContain(RAW_IBAN);
     expect(html).toContain(maskIban(RAW_IBAN));
+    expect(html).toContain("Rechnung RE-50001");
     expect(html).toContain("Rechnungsnummer im Verwendungszweck");
     expect(html).toContain("Betrag passt");
+    expect(html).toContain(">Übernehmen<");
   });
 
-  it("zeigt Skonto als Begruendung", () => {
-    const html = table([view({}, [suggestion({ reasons: ["SKONTO"], allocations: [{ invoiceId: "ckinv0000000000000000001", number: "RE-50001", amountCents: 100, applySkonto: true }] })])]);
-    expect(html).toContain("Skonto");
-    expect(html).toContain("mit Skonto-Abzug");
+  it("zeigt Skonto im Vorschlag und in der Begruendung", () => {
+    const html = table([{ ...view(), proposal: proposal({ level: "CHECK", reasons: ["SKONTO"], invoices: [{ number: "RE-50001", amountCents: 100, applySkonto: true }] }) }]);
+    expect(html).toContain("RE-50001 mit Skonto-Abzug");
+    expect(html).toContain("Bitte genau prüfen.");
   });
 
-  it("Sammelbestaetigung nur bei n > 0", () => {
-    expect(table([view({}, [suggestion()])])).toContain("Alle eindeutigen übernehmen (1)");
-    expect(table([view({}, [])])).not.toContain("Alle eindeutigen übernehmen");
-    expect(table([view({}, [suggestion({ confidence: "MOEGLICH" })])])).not.toContain("Alle eindeutigen übernehmen");
+  it("Sammeluebernahme nur bei sicheren Vorschlaegen", () => {
+    expect(table([{ ...view(), proposal: proposal() }])).toContain("Ausgewählte übernehmen (1)");
+    expect(table([view({}, [])])).not.toContain("Ausgewählte übernehmen");
+    expect(table([{ ...view(), proposal: proposal({ level: "CHECK" }) }])).not.toContain("Ausgewählte übernehmen");
   });
 
-  it("Skonto-Faelle zaehlen nicht zur Sammelbestaetigung und werden als einzeln zu bestaetigen gemeldet", () => {
-    const skonto = view({ id: "cktx0000000000000000002" }, [suggestion({ allocations: [{ invoiceId: "ckinv0000000000000000002", number: "RE-50002", amountCents: 90, applySkonto: true }] })]);
-    const plain = view({}, [suggestion()]);
-    expect(bulkEligibleIds([skonto, plain])).toEqual([plain.id]);
-    expect(skontoOnlyCount([skonto, plain])).toBe(1);
-    const html = table([skonto, plain]);
-    expect(html).toContain("Alle eindeutigen übernehmen (1)");
-    expect(html).toContain("1 Fälle mit Skonto-Abzug sind einzeln zu bestätigen");
-    expect(html).toContain("sind einzeln zu bestätigen");
-  });
-
-  it("Umsaetze mit Status RETURN sind nie Teil der Sammelbestaetigung", () => {
-    const ret = view({ status: "RETURN", direction: "DBIT" }, [suggestion()]);
-    expect(bulkEligibleIds([ret])).toEqual([]);
-    expect(table([ret], "RETURN")).not.toContain("Alle eindeutigen übernehmen");
+  it("Unsicheres und Rueckbuchungen sind nie waehlbar, Vorschlaege ohne Beleg nie vorausgewaehlt", () => {
+    const sure = { ...view(), proposal: proposal() };
+    expect([selectable(sure), preselected(sure)]).toEqual([true, true]);
+    expect(selectable({ ...view(), proposal: proposal({ level: "CHECK" }) })).toBe(false);
+    expect(selectable({ ...view(), proposal: proposal({ acceptable: false }) })).toBe(false);
+    const noReceipt = { ...view(), proposal: proposal({ notes: ["RECEIPT_MISSING"] }) };
+    expect([selectable(noReceipt), preselected(noReceipt)]).toEqual([true, false]);
+    const ret = { ...view({ status: "RETURN", direction: "DBIT" }), proposal: proposal() };
+    expect(selectable(ret)).toBe(false);
+    expect(table([ret])).not.toMatch(/Übernehmen|übernehmen/);
   });
 
   it("Rueckbuchung: Hinweis, Gegenbuchen nur bei Belastung, Erledigen mit Grund", () => {
     const rs: ReturnSuggestion = { paymentId: "ckpay0000000000000000001", invoiceId: "ckinv0000000000000000001", number: "RE-50001", amountCents: 5000, reason: "NUMBER" };
-    const dbit = table([view({ status: "RETURN", direction: "DBIT", returnReason: "MS03" }, [], [], [rs])], "RETURN");
+    const dbit = table([view({ status: "RETURN", direction: "DBIT", returnReason: "MS03" }, [], [], [rs])]);
     expect(dbit).toContain("Rückbuchung – prüfen");
     expect(dbit).toContain("Gegenbuchen");
     expect(dbit).toContain("Erledigen mit Grund");
     expect(dbit).toContain("MS03");
     expect(dbit).toContain("RE-50001");
-    const crdt = table([view({ status: "RETURN", direction: "CRDT" })], "RETURN");
+    const crdt = table([view({ status: "RETURN", direction: "CRDT" })]);
     expect(crdt).toContain("Rückbuchung – prüfen");
     expect(crdt).toContain("Erledigen mit Grund");
     expect(crdt).not.toContain(">Gegenbuchen<");
   });
 
   it("RETURN_DONE zeigt Grund bzw. gegengebucht", () => {
-    expect(table([view({ status: "RETURN_DONE", ignoredReason: "Bank informiert" })], "RETURN")).toContain("Rückbuchung erledigt: Bank informiert");
-    expect(table([view({ status: "RETURN_DONE", direction: "DBIT" })], "RETURN")).toContain("Rückbuchung gegengebucht");
+    expect(table([view({ status: "RETURN_DONE", ignoredReason: "Bank informiert" })])).toContain("Rückbuchung erledigt: Bank informiert");
+    expect(table([view({ status: "RETURN_DONE", direction: "DBIT" })])).toContain("Rückbuchung gegengebucht");
   });
 
   it("zugeordneter Umsatz bietet Zuruecknehmen je Zahlung, zurueckgenommene nicht", () => {
@@ -211,17 +214,14 @@ describe("Umsatzliste", () => {
   });
 });
 
-describe("Sammelbestaetigung Ergebnis", () => {
-  it("zeigt Limit (truncated/remaining), Skonto-Hinweis und Ueberspringgruende", () => {
+describe("Sammeluebernahme Ergebnis", () => {
+  it("nennt Anzahl und je Zeile den Ausgang, Gescheitertes zuerst", () => {
     const html = renderToStaticMarkup(
-      <BankBulkResult result={{ confirmed: 7, skipped: [{ transactionId: "a", reason: "Skonto-Abzug nur einzeln mit Sicht bestaetigen." }], truncated: true, remaining: 42 }} />,
+      <BankBulkResult results={[{ id: "a", label: "Beispiel GmbH, 10,00 €", error: null }, { id: "b", label: "Muster AG, 20,00 €", error: "Der Monat ist geschlossen." }]} />,
     );
-    expect(html).toContain("7 Zahlungen gebucht");
-    expect(html).toContain("42 weitere Umsätze");
-    expect(html).toContain("einzeln zu bestätigen");
-    expect(html).toContain("Skonto-Abzug nur einzeln");
-    const plain = renderToStaticMarkup(<BankBulkResult result={{ confirmed: 1, skipped: [], truncated: false, remaining: 0 }} />);
-    expect(plain).not.toContain("weitere Umsätze");
+    expect(html).toContain("1 von 2 Zahlungen gebucht. 1 nicht gebucht:");
+    expect(html.indexOf("Muster AG, 20,00 €: Der Monat ist geschlossen.")).toBeLessThan(html.indexOf("Beispiel GmbH, 10,00 €: gebucht"));
+    expect(html).toContain("Muster AG");
   });
 });
 

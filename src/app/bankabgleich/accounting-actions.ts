@@ -12,6 +12,7 @@ import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-sessio
 import { isSameOriginHeaders } from "@/lib/http/same-origin";
 import type { AssignableIncomingHit } from "@/domain/accounting/bank/suggest-debit";
 import {
+  acceptProposalsCore,
   assignCore,
   createRuleFromLearnedCore,
   linkReceiptCore,
@@ -19,6 +20,7 @@ import {
   searchIncomingCore,
   ownReceiptCore,
   undoAssignmentCore,
+  type AcceptRowDto,
   type AssignContextDto,
   type AssignResultDto,
   type LinkResultDto,
@@ -48,11 +50,22 @@ export async function loadAssignContextAction(txId: unknown): Promise<UiResult<A
   return loadAssignContextCore(g.orgId, txId);
 }
 
-export async function assignAction(txId: unknown, input: unknown): Promise<UiResult<AssignResultDto>> {
+/** `ownReceipt` (Empfaenger, Grund): es gibt keinen Beleg, den Eigenbeleg gleich mit anlegen. */
+export async function assignAction(txId: unknown, input: unknown, ownReceipt?: unknown): Promise<UiResult<AssignResultDto>> {
   const g = await guard();
   if (!g) return { ok: false, error: FORBIDDEN };
-  const r = await assignCore(g.orgId, g.actor, txId, input);
+  const r = await assignCore(g.orgId, g.actor, txId, input, { ownReceipt });
   if (r.ok) refresh();
+  return r;
+}
+
+export async function acceptProposalsAction(input: unknown): Promise<UiResult<AcceptRowDto[]>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await acceptProposalsCore(g.orgId, g.actor, input);
+  refresh();
+  revalidatePath("/eingang");
+  revalidatePath("/rechnungen");
   return r;
 }
 

@@ -6,6 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import { ZodError } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { lockOrganization, lockRow } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
@@ -15,7 +16,7 @@ import { NotFoundError } from "@/domain/errors";
 import { AccountingError } from "@/domain/accounting/errors";
 import { assertOwnReceiptTaxCode, computeLineTax, incomingTaxCode } from "@/domain/accounting/posting/incoming";
 import { assertInputTaxAllowed, smallBusinessOn } from "@/domain/accounting/tax-code/small-business";
-import { allocationSaveSchema } from "@/schemas/accounting-incoming";
+import { allocationSaveSchema, type AllocationSaveInput } from "@/schemas/accounting-incoming";
 import { allocationBlockers, effectiveHeader, INCOMING_DOC_SELECT, INCOMING_ENTITY, isAccountingEnabled, loadIncomingCategories, usableIncomingCategory } from "./read";
 
 export interface WriteOptions {
@@ -71,41 +72,41 @@ export function allocationSha256(lines: readonly Omit<SavedAllocationLine, "text
   return createHash("sha256").update(canonical, "utf8").digest("hex");
 }
 
+/** Kern innerhalb einer `dbInternal`-Transaktion (auch fuer Buchen und Verknuepfen in einem Schritt); `input` ist validiert. */
+export async function saveIncomingAllocationWithinTx(tx: Prisma.TransactionClient, orgId: string, id: string, input: AllocationSaveInput, who: string, now: Date): Promise<SaveAllocationResult> {
+  await lockOrganization(tx, orgId);
+  await lockRow(tx, "IncomingInvoice", id, orgId);
+  const enabled = await isAccountingEnabled(tx, orgId);
+  const row = await tx.incomingInvoice.findFirst({ where: { id, orgId }, select: INCOMING_DOC_SELECT });
+  if (!row) throw new NotFoundError(NOT_FOUND);
+  const blockers = allocationBlockers(enabled, row);
+  if (blockers[0] !== undefined) throw new AccountingError(blockers[0]);
+
+  const smallBusiness = await smallBusinessOn(tx, orgId, effectiveHeader(row).issueDate ?? now);
+  const categories = new Map((await loadIncomingCategories(tx, orgId)).map((c) => [c.key, c]));
+  const lines: SavedAllocationLine[] = input.lines.map((l, i) => {
+    if (!usableIncomingCategory(categories.get(l.categoryKey))) throw new AccountingError("CATEGORY_UNUSABLE");
+    const code = incomingTaxCode(l.taxCode);
+    assertOwnReceiptTaxCode(row.docType, code);
+    assertInputTaxAllowed(code.code, smallBusiness);
+    const taxCents = computeLineTax(l, code);
+    const text = l.text !== undefined && l.text.length > 0 ? l.text : null;
+    return { lineNo: i + 1, categoryKey: l.categoryKey, netCents: l.netCents, taxCode: code.code, taxCents, text };
+  });
+
+  await tx.incomingAllocation.deleteMany({ where: { orgId, incomingInvoiceId: id } });
+  await tx.incomingAllocation.createMany({
+    data: lines.map((l) => ({ ...l, orgId, incomingInvoiceId: id, source: "MANUAL", updatedBy: who })),
+  });
+  const sha256 = allocationSha256(lines);
+  await appendChangeLog(tx, { orgId, entity: INCOMING_ENTITY, entityId: id, action: "ALLOCATION", actor: who, at: now, diff: { lines: lines.length, sha256 } });
+  return { lines, sha256 };
+}
+
 export async function saveIncomingAllocation(orgId: string, id: string, raw: unknown, actor: string, opts: WriteOptions = {}): Promise<SaveAllocationResult> {
   const input = parseOrValidation(() => allocationSaveSchema.parse(raw));
   const who = cleanActor(actor);
   const now = resolveNow(opts);
   assertIncomingId(id);
-
-  return withChangeLogRetry(() =>
-    dbInternal.$transaction(async (tx) => {
-      await lockOrganization(tx, orgId);
-      await lockRow(tx, "IncomingInvoice", id, orgId);
-      const enabled = await isAccountingEnabled(tx, orgId);
-      const row = await tx.incomingInvoice.findFirst({ where: { id, orgId }, select: INCOMING_DOC_SELECT });
-      if (!row) throw new NotFoundError(NOT_FOUND);
-      const blockers = allocationBlockers(enabled, row);
-      if (blockers[0] !== undefined) throw new AccountingError(blockers[0]);
-
-      const smallBusiness = await smallBusinessOn(tx, orgId, effectiveHeader(row).issueDate ?? now);
-      const categories = new Map((await loadIncomingCategories(tx, orgId)).map((c) => [c.key, c]));
-      const lines: SavedAllocationLine[] = input.lines.map((l, i) => {
-        if (!usableIncomingCategory(categories.get(l.categoryKey))) throw new AccountingError("CATEGORY_UNUSABLE");
-        const code = incomingTaxCode(l.taxCode);
-        assertOwnReceiptTaxCode(row.docType, code);
-        assertInputTaxAllowed(code.code, smallBusiness);
-        const taxCents = computeLineTax(l, code);
-        const text = l.text !== undefined && l.text.length > 0 ? l.text : null;
-        return { lineNo: i + 1, categoryKey: l.categoryKey, netCents: l.netCents, taxCode: code.code, taxCents, text };
-      });
-
-      await tx.incomingAllocation.deleteMany({ where: { orgId, incomingInvoiceId: id } });
-      await tx.incomingAllocation.createMany({
-        data: lines.map((l) => ({ ...l, orgId, incomingInvoiceId: id, source: "MANUAL", updatedBy: who })),
-      });
-      const sha256 = allocationSha256(lines);
-      await appendChangeLog(tx, { orgId, entity: INCOMING_ENTITY, entityId: id, action: "ALLOCATION", actor: who, at: now, diff: { lines: lines.length, sha256 } });
-      return { lines, sha256 };
-    }),
-  );
+  return withChangeLogRetry(() => dbInternal.$transaction((tx) => saveIncomingAllocationWithinTx(tx, orgId, id, input, who, now)));
 }

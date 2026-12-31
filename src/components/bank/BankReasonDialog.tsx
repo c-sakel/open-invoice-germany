@@ -1,10 +1,13 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
+import { buttonClass } from "@/components/ui/Button";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 
 interface Props {
   triggerLabel: string;
+  /** Zurueckhaltender Knopf fuer selten gebrauchte Aktionen. */
+  quiet?: boolean;
   title: string;
   message: ReactNode;
   fieldLabel: string;
@@ -22,7 +25,7 @@ interface Props {
 }
 
 /** Knopf mit Bestaetigungsdialog und Begruendungsfeld (Ignorieren, Erledigen, Zuruecknehmen, Gegenbuchen). */
-export function BankReasonDialog({ triggerLabel, title, message, fieldLabel, confirmLabel, minLength, maxLength = 300, tone = "default", extra, canSubmit = true, onSubmit }: Props) {
+export function BankReasonDialog({ triggerLabel, quiet = false, title, message, fieldLabel, confirmLabel, minLength, maxLength = 300, tone = "default", extra, canSubmit = true, onSubmit }: Props) {
   const ref = useRef<ConfirmDialogHandle>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -45,7 +48,7 @@ export function BankReasonDialog({ triggerLabel, title, message, fieldLabel, con
 
   return (
     <>
-      <button type="button" onClick={() => ref.current?.open()} className="text-sm font-medium text-pen underline hover:text-pen-strong">
+      <button type="button" onClick={() => ref.current?.open()} className={quiet ? `${buttonClass("quiet", "sm")} px-1.5!` : "text-sm font-medium text-pen underline hover:text-pen-strong"}>
         {triggerLabel}
       </button>
       <ConfirmDialog

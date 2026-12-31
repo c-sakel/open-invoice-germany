@@ -13,10 +13,10 @@ import { PaymentError } from "@/domain/invoice/payment";
 import { AccountingError } from "@/domain/accounting/errors";
 import { accountingErrorText } from "@/components/accounting/accounting-ui";
 import { BankAllocationError, BankConflictError } from "@/domain/bank/errors";
-import { confirmBankMatch, confirmUnambiguous, ignoreBankTransaction, reopenBankTransaction, undoBankMatch } from "@/domain/bank/confirm";
+import { confirmBankMatch, ignoreBankTransaction, reopenBankTransaction, undoBankMatch } from "@/domain/bank/confirm";
 import { confirmBankReturn } from "@/domain/bank/return";
 import { searchOpenInvoices, type OpenInvoiceHit } from "@/domain/bank/suggest";
-import { bankConfirmUnambiguousInputSchema, parseBankId } from "@/schemas/bank";
+import { parseBankId } from "@/schemas/bank";
 import type { BankActionResult } from "@/components/bank/bank-view";
 import { firstError } from "@/lib/forms/issue-text";
 
@@ -48,17 +48,6 @@ export async function confirmMatchAction(txId: string, input: unknown): Promise<
     const r = await confirmBankMatch(ctx.orgId, parseBankId(txId), input, opts(ctx));
     return { payments: r.payments.length };
   });
-}
-
-export interface BulkConfirmView {
-  confirmed: number;
-  skipped: Array<{ transactionId: string; reason: string }>;
-  truncated: boolean;
-  remaining: number;
-}
-
-export async function confirmUnambiguousAction(input: unknown): Promise<BankActionResult<BulkConfirmView>> {
-  return run((ctx) => confirmUnambiguous(ctx.orgId, bankConfirmUnambiguousInputSchema.parse(input), opts(ctx)));
 }
 
 export async function ignoreAction(txId: string, input: unknown): Promise<BankActionResult<{ status: string }>> {

@@ -2,39 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { acceptProposalsAction } from "@/app/bankabgleich/accounting-actions";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { formatCents } from "@/lib/money";
-import {
-  confirmMatchAction,
-  confirmUnambiguousAction,
-  ignoreAction,
-  reopenAction,
-  returnAction,
-  undoAction,
-  type BulkConfirmView,
-} from "@/app/bankabgleich/actions";
-import { createRuleFromLearnedAction } from "@/app/bankabgleich/accounting-actions";
-import { BankAssignDialog } from "./BankAssignDialog";
-import { BankAssignmentList } from "./BankAssignmentList";
-import { BankMatchDialog } from "./BankMatchDialog";
+import { BankTransactionRow, type Exec } from "./BankTransactionRow";
 import type { BankCatalogDto } from "./bank-accounting-core";
-import { BankReasonDialog } from "./BankReasonDialog";
-import { BankIgnoreDialog } from "./BankIgnoreDialog";
-import {
-  RETURN_REASON_LABELS,
-  bulkEligibleIds,
-  describeReturnResult,
-  incomingReasonLabel,
-  reasonLabel,
-  restCents,
-  skontoOnlyCount,
-  type BankActionResult,
-  type BankRowView,
-  originBadge,
-} from "./bank-view";
+import { preselected, proposalText, selectable, type BankRowView } from "./bank-view";
 
-export const BANK_TAB_LABELS = { OPEN: "Offen", PARTIAL: "Teilweise", MATCHED: "Zugeordnet", IGNORED: "Ignoriert", RETURN: "Rückgaben" } as const;
+export const BANK_TAB_LABELS = { REVIEW: "Vorschlag prüfen", OPEN: "Offen", DONE: "Erledigt", ALL: "Alle" } as const;
 export type BankTabKey = keyof typeof BANK_TAB_LABELS;
 
 export const BANK_DIRECTION_LABELS = { ALL: "Alle", CRDT: "Eingänge", DBIT: "Ausgänge" } as const;
@@ -54,260 +31,46 @@ function hrefFor(tab: string, direction: BankDirectionKey, search: string, page?
   return `/bankabgleich?${q.toString()}`;
 }
 
-const dayFmt = new Intl.DateTimeFormat("de-DE", { timeZone: "UTC" });
-const fmtDay = (iso: string): string => dayFmt.format(new Date(iso));
+const pill = (active: boolean): string =>
+  `rounded-md border px-3 py-1.5 ${active ? "border-pen bg-pen/10 font-medium text-ink" : "border-rule text-ink-soft hover:bg-paper"}`;
 
-/** Ergebnis der Sammelbestaetigung: gebucht, uebersprungen (mit Grund), Limit (truncated/remaining), Skonto-Hinweis. */
-export function BankBulkResult({ result, currency = "EUR" }: { result: BulkConfirmView; currency?: string }) {
-  void currency;
+const EMPTY_TEXT: Record<BankTabKey, string> = {
+  REVIEW: "Kein Vorschlag zu prüfen.",
+  OPEN: "Alles zugeordnet, hier ist nichts mehr offen.",
+  DONE: "Noch nichts erledigt.",
+  ALL: "Keine Umsätze in dieser Ansicht.",
+};
+
+interface BulkResult {
+  id: string;
+  label: string;
+  error: string | null;
+}
+
+/** Ergebnis der Sammeluebernahme, je Zeile: gebucht oder warum nicht. */
+export function BankBulkResult({ results }: { results: readonly BulkResult[] }) {
+  const booked = results.filter((r) => r.error === null).length;
+  const failed = results.length - booked;
   return (
     <div role="status" className="space-y-2 rounded-md border border-rule bg-paper p-3 text-sm">
-      <p className="font-medium text-ink">{result.confirmed} Zahlungen gebucht.</p>
-      {result.truncated && (
-        <p className="text-seal">
-          Höchstgrenze erreicht: {result.remaining} weitere Umsätze wurden nicht bearbeitet. Bitte die Sammelbestätigung erneut ausführen.
-        </p>
-      )}
-      <p className="text-ink-soft">Fälle mit Skonto-Abzug werden nie gesammelt gebucht; sie sind einzeln zu bestätigen.</p>
-      {result.skipped.length > 0 && (
-        <ul className="list-disc pl-5 text-ink-soft">
-          {result.skipped.map((s) => (
-            <li key={s.transactionId}>{s.reason}</li>
+      <p className="font-medium text-ink">
+        {booked} von {results.length} Zahlungen gebucht.{failed > 0 ? ` ${failed} nicht gebucht:` : ""}
+      </p>
+      <ul className="space-y-1">
+        {[...results]
+          .sort((a, b) => Number(a.error === null) - Number(b.error === null))
+          .map((r) => (
+            <li key={r.id} className={r.error === null ? "text-ink-soft" : "text-stamp"}>
+              <span aria-hidden="true">{r.error === null ? "✓" : "✗"} </span>
+              {r.label}: {r.error ?? "gebucht"}
+            </li>
           ))}
-        </ul>
-      )}
+      </ul>
     </div>
   );
 }
 
-function BankRow({ row, exec, accounting }: { row: BankRowView; exec: Exec; accounting: BankAccountingUi | null }) {
-  const isReturn = row.status === "RETURN" || row.status === "RETURN_DONE";
-  const rest = restCents(row);
-  const [paymentId, setPaymentId] = useState(row.returnSuggestions[0]?.paymentId ?? "");
-  const top = row.suggestions[0];
-  const open = row.status === "OPEN" || row.status === "PARTIAL";
-  // Rueckgabe einer eigenen Zahlung (OWN_RETURN) ist nie einer Kundenrechnung zuordenbar.
-  const openForMatch = open && row.direction === "CRDT" && row.kind !== "OWN_RETURN";
-  const debitTop = accounting ? row.debitSuggestions?.[0] : undefined;
-  const undoable = row.matches.filter((m) => m.kind === "PAYMENT" && m.paymentId && !m.undone);
-
-  return (
-    <li className="grid gap-2 rounded-md border border-rule bg-surface p-3 text-sm md:grid-cols-[7rem_1fr_9rem_auto] md:items-start md:gap-4">
-      <div className="text-ink-soft">
-        {fmtDay(row.bookingDate)}
-        {originBadge(row.origin) ? <span className="mt-1 block w-fit rounded bg-well px-1.5 py-0.5 text-xs text-ink-muted">{originBadge(row.origin)}</span> : null}
-      </div>
-      <div className="min-w-0 space-y-1">
-        <p className="font-medium text-ink">
-          {row.counterpartyName ?? "Unbekannt"}
-          {row.counterpartyIban && <span className="ml-2 font-normal text-ink-muted">{row.counterpartyIban}</span>}
-        </p>
-        <p className="break-words text-ink-soft">{row.remittance || "—"}</p>
-        {isReturn && (
-          <p className="text-xs">
-            {row.status === "RETURN" ? (
-              <span className="rounded bg-stamp/10 px-1.5 py-0.5 font-medium text-stamp">Rückbuchung – prüfen</span>
-            ) : (
-              <span className="rounded bg-ledger/10 px-1.5 py-0.5 font-medium text-ledger">
-                {row.ignoredReason ? `Rückbuchung erledigt: ${row.ignoredReason}` : "Rückbuchung gegengebucht"}
-              </span>
-            )}
-            {row.returnReason && <span className="ml-2 text-ink-muted">Code {row.returnReason}</span>}
-          </p>
-        )}
-        {row.payoutHint && <p className="text-xs text-ink-muted">{row.payoutHint}</p>}
-        {row.status === "IGNORED" && row.ignoredReason && <p className="text-xs text-ink-muted">Ignoriert: {row.ignoredReason}</p>}
-        {openForMatch && top && (
-          <p className="text-xs text-ink-muted">
-            Vorschlag ({top.confidence === "SICHER" ? "sicher" : "möglich"}): {top.allocations.map((a) => a.number).join(", ")} ·{" "}
-            {top.reasons.map(reasonLabel).join(", ")}
-            {top.allocations.some((a) => a.applySkonto) ? " · mit Skonto-Abzug" : ""}
-          </p>
-        )}
-        {row.kind === "OWN_RETURN" && (
-          <p className="text-xs">
-            <span className="rounded bg-well px-1.5 py-0.5 font-medium text-ink-soft">Rückgabe einer eigenen Zahlung</span>
-            <span className="ml-2 text-ink-muted">Wird nie einer Kundenrechnung zugeordnet, nur als Umbuchung.</span>
-          </p>
-        )}
-        {accounting && open && debitTop && (
-          <p className="text-xs text-ink-muted">
-            Beleg-Vorschlag: {debitTop.number ?? "ohne Nummer"} · {debitTop.supplierName ?? "Lieferant unbekannt"} · {formatCents(debitTop.paymentCents, row.currency)}
-            {debitTop.skontoCents > 0 ? ` mit Skonto ${formatCents(debitTop.skontoCents, row.currency)}` : ""} · {debitTop.reasons.map(incomingReasonLabel).join(", ")}
-          </p>
-        )}
-        {accounting && open && row.ruleSuggestion && (
-          <p className="text-xs text-ink-muted">
-            <span className="rounded bg-pen/10 px-1.5 py-0.5 font-medium text-pen">Regel</span> „{row.ruleSuggestion.ruleName}“ schlägt Kategorie {row.ruleSuggestion.categoryName} vor.
-          </p>
-        )}
-        {accounting && open && row.learnedSuggestion && (
-          <p className="text-xs text-ink-muted">
-            <span className="rounded bg-well px-1.5 py-0.5 font-medium text-ink-soft">Gelernt</span> Kategorie {row.learnedSuggestion.categoryName}, {row.learnedSuggestion.reason}.{" "}
-            <button
-              type="button"
-              onClick={() => void exec(createRuleFromLearnedAction(row.id), () => "Regel angelegt. Sie schlägt nur vor; ändern können Sie sie unter Bankregeln.")}
-              className="font-medium text-pen underline hover:text-pen-strong"
-            >
-              Regel daraus anlegen
-            </button>
-          </p>
-        )}
-        {accounting && <BankAssignmentList row={row} onDone={(m) => void exec(Promise.resolve({ ok: true as const, data: m }), (d) => d)} />}
-        {row.status === "RETURN" && row.returnSuggestions.length > 0 && (
-          <p className="text-xs text-ink-muted">
-            Betroffene Zahlung: {row.returnSuggestions.map((s) => `${s.number} (${formatCents(s.amountCents, row.currency)}, ${RETURN_REASON_LABELS[s.reason]})`).join("; ")}
-          </p>
-        )}
-        {row.matches.length > 0 && (
-          <ul className="text-xs text-ink-muted">
-            {row.matches.map((m) => (
-              <li key={m.id} className={m.undone ? "line-through" : undefined}>
-                {m.kind === "REVERSAL" ? "Gegenbuchung" : m.kind === "UNDO" ? "Rücknahme" : m.kind === "SKONTO" ? "Skonto" : "Zahlung"} {m.invoiceNumber ?? ""} ·{" "}
-                {formatCents(m.amountCents, row.currency)}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <div className="md:text-right">
-        <p className={`font-medium ${row.direction === "DBIT" ? "text-stamp" : "text-ink"}`}>
-          {row.direction === "DBIT" ? "−" : ""}
-          {formatCents(row.amountCents, row.currency)}
-        </p>
-        {row.status === "PARTIAL" && <p className="text-xs text-ink-muted">frei: {formatCents(rest, row.currency)}</p>}
-      </div>
-      <div className="flex flex-wrap items-center gap-3 md:justify-end">
-        {openForMatch && top && (
-          <button
-            type="button"
-            onClick={() =>
-              void exec(
-                confirmMatchAction(row.id, {
-                  allocations: top.allocations.map((a) => ({ invoiceId: a.invoiceId, amountCents: a.amountCents, applySkonto: a.applySkonto })),
-                  expectedAllocatedCents: row.allocatedCents,
-                }),
-                () => "Zahlung gebucht.",
-              )
-            }
-            className="text-sm font-medium text-pen underline hover:text-pen-strong"
-          >
-            Vorschlag übernehmen
-          </button>
-        )}
-        {openForMatch && (
-          <BankMatchDialog
-            row={row}
-            triggerLabel={accounting ? "Rechnung zuordnen" : "Zuordnen"}
-            onConfirm={(allocations) =>
-              exec(confirmMatchAction(row.id, { allocations, expectedAllocatedCents: row.allocatedCents }), (d) => `${d.payments} Zahlung(en) gebucht.`)
-            }
-          />
-        )}
-        {accounting && open && (
-          <BankAssignDialog
-            row={row}
-            catalog={accounting.catalog}
-            onDone={(m) => void exec(Promise.resolve({ ok: true as const, data: m }), (d) => d)}
-          />
-        )}
-        {accounting && (row.status === "OPEN" || row.status === "PARTIAL") && (
-          <BankIgnoreDialog onIgnore={(input) => exec(ignoreAction(row.id, input), () => "Umsatz ignoriert.")} />
-        )}
-        {!accounting && (row.status === "OPEN" || row.status === "PARTIAL") && (
-          <BankReasonDialog
-            triggerLabel="Ignorieren"
-            title="Umsatz ignorieren"
-            message="Der Umsatz wird nicht zugeordnet und aus der Liste „Offen“ genommen. Er kann wieder geöffnet werden."
-            fieldLabel="Grund"
-            confirmLabel="Ignorieren"
-            minLength={3}
-            onSubmit={(reason) => exec(ignoreAction(row.id, { reason }), () => "Umsatz ignoriert.")}
-          />
-        )}
-        {undoable.map((m) => (
-          <BankReasonDialog
-            key={m.id}
-            triggerLabel={`Zurücknehmen ${m.invoiceNumber ?? ""}`.trim()}
-            title="Zuordnung zurücknehmen"
-            tone="danger"
-            message={`Die Zahlung ${formatCents(m.amountCents, row.currency)} auf ${m.invoiceNumber ?? "die Rechnung"} wird per Gegenbuchung storniert. Die ursprüngliche Buchung bleibt erhalten.`}
-            fieldLabel="Grund"
-            confirmLabel="Gegenbuchen"
-            minLength={3}
-            onSubmit={(reason) => exec(undoAction(row.id, { matchId: m.id, reason }), () => "Zuordnung zurückgenommen.")}
-          />
-        ))}
-        {(row.status === "IGNORED" || (row.status === "RETURN_DONE" && row.ignoredReason)) && (
-          <button
-            type="button"
-            onClick={() => void exec(reopenAction(row.id), () => "Umsatz wieder geöffnet.")}
-            className="text-sm font-medium text-pen underline hover:text-pen-strong"
-          >
-            Wieder öffnen
-          </button>
-        )}
-        {row.status === "RETURN" && row.direction === "DBIT" && (
-          <BankReasonDialog
-            triggerLabel="Gegenbuchen"
-            title="Rücklastschrift gegenbuchen"
-            tone="danger"
-            canSubmit={paymentId !== ""}
-            message={
-              row.returnSuggestions.length > 0
-                ? "Die gewählte Zahlung wird per Gegenbuchung storniert. Eine Rückgabegebühr der Bank wird nicht gebucht."
-                : "Es wurde keine passende Zahlung gefunden. Bitte den Umsatz stattdessen mit Grund erledigen."
-            }
-            extra={
-              row.returnSuggestions.length > 0 ? (
-                <label className="block text-sm">
-                  <span className="mb-1 block font-medium text-ink-soft">Zahlung</span>
-                  <select value={paymentId} onChange={(e) => setPaymentId(e.target.value)} className="w-full rounded-md border border-rule-strong bg-paper px-2 py-1 text-sm">
-                    {row.returnSuggestions.map((s) => (
-                      <option key={s.paymentId} value={s.paymentId}>
-                        {s.number} · {formatCents(s.amountCents, row.currency)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : null
-            }
-            fieldLabel="Bemerkung"
-            confirmLabel="Gegenbuchen"
-            minLength={0}
-            onSubmit={(reason) =>
-              exec(returnAction(row.id, { paymentId, ...(reason ? { reason } : {}) }), (d) => describeReturnResult(d, row.currency, formatCents).join(" "))
-            }
-          />
-        )}
-        {row.status === "RETURN" && (
-          <BankReasonDialog
-            triggerLabel="Erledigen mit Grund"
-            title="Rückbuchung erledigen"
-            message="Die Rückbuchung wird ohne Gegenbuchung als erledigt markiert. Es wird nichts gebucht."
-            fieldLabel="Grund"
-            confirmLabel="Erledigen"
-            minLength={3}
-            onSubmit={(reason) => exec(ignoreAction(row.id, { reason }), () => "Rückbuchung erledigt.")}
-          />
-        )}
-      </div>
-    </li>
-  );
-}
-
-type Exec = <T>(p: Promise<BankActionResult<T>>, ok: (data: T) => string) => Promise<string | null>;
-
-/** Umsatzliste mit Reitern, Sammelbestaetigung und Einzelaktionen. Mobil als Karten (Spalten stapeln sich). */
-export function BankTransactionTable({
-  rows,
-  tab,
-  counts,
-  page,
-  pageCount,
-  accounting = null,
-  q = "",
-}: {
+interface Props {
   rows: BankRowView[];
   tab: BankTabKey;
   counts: Record<BankTabKey, number>;
@@ -316,106 +79,152 @@ export function BankTransactionTable({
   accounting?: BankAccountingUi | null;
   /** Suchtext der Seite ("" = keine Suche), bleibt in den Reiter- und Seitenlinks. */
   q?: string;
-}) {
+  /** Nur die neuesten offenen Umsaetze wurden auf Vorschlaege geprueft. */
+  reviewTruncated?: boolean;
+}
+
+/** Umsatzliste mit Reitern, Auswahl sicherer Vorschlaege und Einzelaktionen. */
+export function BankTransactionTable({ rows, tab, counts, page, pageCount, accounting = null, q = "", reviewTruncated = false }: Props) {
   const direction: BankDirectionKey = accounting?.direction ?? "ALL";
   const router = useRouter();
   const bulkRef = useRef<ConfirmDialogHandle>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [bulk, setBulk] = useState<BulkConfirmView | null>(null);
+  const [bulk, setBulk] = useState<BulkResult[] | null>(null);
+  const [bulkError, setBulkError] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
+  /** Abweichungen von der Vorauswahl je Vorschlag; ein neuer Vorschlag beginnt wieder mit der Vorauswahl. */
+  const [choice, setChoice] = useState<ReadonlyMap<string, boolean>>(new Map());
 
   const exec: Exec = async (p, ok) => {
     const r = await p;
     if (!r.ok) return r.error;
+    setBulk(null);
     setNotice(ok(r.data));
     router.refresh();
     return null;
   };
 
-  const ids = bulkEligibleIds(rows);
-  const skontoCases = skontoOnlyCount(rows);
+  // Der Bericht steht ueber der Liste; nach der Sammeluebernahme dorthin springen.
+  useEffect(() => {
+    if (bulk !== null) resultRef.current?.focus();
+  }, [bulk]);
+
+  const candidates = rows.filter(selectable);
+  const keyOf = (r: BankRowView) => r.proposal!.fingerprint;
+  const isChecked = (r: BankRowView) => choice.get(keyOf(r)) ?? preselected(r);
+  const selected = candidates.filter(isChecked);
+  const withoutReceipt = selected.filter((r) => r.proposal!.notes.includes("RECEIPT_MISSING")).length;
+  const setAll = (checked: boolean) => setChoice(new Map(candidates.map((r) => [keyOf(r), checked])));
 
   async function runBulk() {
+    const chosen = selected;
     setBulkBusy(true);
+    setBulkError(null);
     try {
-      const r = await confirmUnambiguousAction({ transactionIds: ids });
+      const r = await acceptProposalsAction({ items: chosen.map((c) => ({ transactionId: c.id, fingerprint: c.proposal!.fingerprint })), onlySure: true });
       if (r.ok) {
-        setBulk(r.data);
+        const byId = new Map(r.data.map((x) => [x.transactionId, x]));
         setNotice(null);
-        router.refresh();
-      } else {
-        setNotice(r.error);
-      }
-      bulkRef.current?.close();
+        setBulk(
+          chosen.map((c) => {
+            const x = byId.get(c.id);
+            return {
+              id: c.id,
+              label: `${c.counterpartyName ?? "Unbekannt"}, ${formatCents(c.amountCents, c.currency)}, ${proposalText(c.proposal!, c.currency)}`,
+              error: x === undefined ? "keine Rückmeldung" : x.ok ? null : (x.error ?? "nicht gebucht"),
+            };
+          }),
+        );
+      } else setBulkError(r.error);
+    } catch {
+      setBulkError("Keine Antwort vom Server. Ein Teil der Zahlungen kann gebucht sein. Bitte die Seite neu laden und nachsehen.");
     } finally {
+      bulkRef.current?.close();
       setBulkBusy(false);
+      router.refresh();
     }
   }
 
   return (
     <div className="space-y-4">
+      <nav aria-label="Umsatzstatus" className="flex flex-wrap gap-2 text-sm">
+        {(Object.keys(BANK_TAB_LABELS) as BankTabKey[]).map((t) => (
+          <Link key={t} href={hrefFor(t, direction, q)} aria-current={t === tab ? "page" : undefined} className={pill(t === tab)}>
+            {BANK_TAB_LABELS[t]} ({counts[t]})
+          </Link>
+        ))}
+      </nav>
       {accounting && (
-        <nav aria-label="Richtung" className="flex flex-wrap gap-2 text-sm">
+        <nav aria-label="Richtung" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
           {(Object.keys(BANK_DIRECTION_LABELS) as BankDirectionKey[]).map((d) => (
             <Link
               key={d}
               href={hrefFor(tab, d, q)}
               aria-current={d === direction ? "page" : undefined}
-              className={`rounded-md border px-3 py-1 ${d === direction ? "border-pen bg-pen/10 font-medium text-ink" : "border-rule text-ink-soft hover:bg-paper"}`}
+              className={d === direction ? "py-1 font-medium text-ink underline decoration-pen decoration-2 underline-offset-4" : "py-1 text-ink-soft hover:text-ink"}
             >
               {BANK_DIRECTION_LABELS[d]}
             </Link>
           ))}
         </nav>
       )}
-      <nav aria-label="Umsatzstatus" className="flex flex-wrap gap-2 text-sm">
-        {(Object.keys(BANK_TAB_LABELS) as BankTabKey[]).map((t) => (
-          <Link
-            key={t}
-            href={hrefFor(t, direction, q)}
-            aria-current={t === tab ? "page" : undefined}
-            className={`rounded-md border px-3 py-1 ${t === tab ? "border-pen bg-pen/10 font-medium text-ink" : "border-rule text-ink-soft hover:bg-paper"}`}
-          >
-            {BANK_TAB_LABELS[t]} ({counts[t]})
-          </Link>
-        ))}
-      </nav>
 
-      {ids.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={() => bulkRef.current?.open()} className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
-            Alle eindeutigen übernehmen ({ids.length})
-          </button>
-          {skontoCases > 0 && <span className="text-xs text-ink-muted">{skontoCases} Fälle mit Skonto-Abzug sind einzeln zu bestätigen.</span>}
-        </div>
-      )}
+      {tab === "REVIEW" && reviewTruncated ? (
+        <p role="note" className="text-sm text-ink-soft">
+          Es sind sehr viele Umsätze offen. Vorschläge gibt es hier nur für die neuesten, ältere stehen unter „Offen“.
+        </p>
+      ) : null}
+
+      <div ref={resultRef} tabIndex={-1} aria-live="polite" className="space-y-2 outline-none">
+        {notice && <p className="rounded-md border border-rule bg-paper px-3 py-2 text-sm text-ink">{notice}</p>}
+        {bulk && <BankBulkResult results={bulk} />}
+        {bulkError && (
+          <p role="alert" className="rounded-md border border-stamp/30 bg-stamp/10 px-3 py-2 text-sm text-stamp">
+            {bulkError}
+          </p>
+        )}
+      </div>
+
       <ConfirmDialog
         ref={bulkRef}
-        title="Eindeutige Zuordnungen übernehmen"
-        confirmLabel="Zahlungen buchen"
+        title={selected.length === 1 ? "1 Zahlung buchen?" : `${selected.length} Zahlungen buchen?`}
+        confirmLabel="Jetzt buchen"
         busy={bulkBusy}
         onConfirm={() => void runBulk()}
         message={
           <div className="space-y-2">
-            <p>{ids.length} Zahlungen werden gebucht (angezeigte Seite).</p>
-            <p>Fälle mit Skonto-Abzug und Rückbuchungen sind nie dabei; Skonto-Fälle sind einzeln zu bestätigen.</p>
+            <p>Jede Zahlung wird einzeln so gebucht, wie der Vorschlag es zeigt. Klappt eine nicht, werden die anderen trotzdem gebucht.</p>
+            {withoutReceipt > 0 ? <p>Bei {withoutReceipt} fehlt noch ein Beleg. Er steht danach unter „Belege fehlen“.</p> : null}
           </div>
         }
       />
 
-      <div aria-live="polite" className="space-y-2">
-        {notice && <p className="rounded-md border border-rule bg-paper px-3 py-2 text-sm text-ink">{notice}</p>}
-        {bulk && <BankBulkResult result={bulk} />}
-      </div>
-
       {rows.length === 0 ? (
-        <p className="rounded-md border border-rule bg-paper px-3 py-6 text-center text-sm text-ink-muted">Keine Umsätze in dieser Ansicht.</p>
+        <p className="rounded-md border border-rule bg-paper px-3 py-6 text-center text-sm text-ink-muted">{q ? "Keine Umsätze in dieser Ansicht." : EMPTY_TEXT[tab]}</p>
       ) : (
         <ul className="space-y-2">
           {rows.map((r) => (
-            <BankRow key={r.id} row={r} exec={exec} accounting={accounting} />
+            <BankTransactionRow
+              key={r.id}
+              row={r}
+              exec={exec}
+              catalog={accounting?.catalog ?? null}
+              {...(selectable(r) ? { selection: { checked: isChecked(r), onChange: (c: boolean) => setChoice((cur) => new Map(cur).set(keyOf(r), c)) } } : {})}
+            />
           ))}
         </ul>
+      )}
+
+      {candidates.length > 0 && (
+        <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-[var(--radius-card)] border border-rule-strong bg-sheet p-3 text-sm shadow-sm">
+          <Button variant="primary" disabled={selected.length === 0 || bulkBusy} onClick={() => bulkRef.current?.open()}>
+            Ausgewählte übernehmen ({selected.length})
+          </Button>
+          <Button variant="quiet" size="sm" onClick={() => setAll(selected.length === 0)}>
+            {selected.length === 0 ? "Alle auswählen" : "Abwählen"}
+          </Button>
+        </div>
       )}
 
       {pageCount > 1 && (

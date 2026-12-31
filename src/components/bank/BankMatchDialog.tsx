@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { formatCents, parseDecimalInput } from "@/lib/money";
 import { searchInvoicesAction } from "@/app/bankabgleich/actions";
@@ -33,13 +34,15 @@ interface Props {
   onConfirm: (allocations: MatchAllocation[]) => Promise<string | null>;
   /** Vorbelegung (Tests); sonst der erste Vorschlag. */
   initialLines?: MatchLine[];
-  /** Beschriftung des Knopfs (Standard „Zuordnen“). */
-  triggerLabel?: string;
+  /** Beschriftung des Knopfs (Standard „Zuordnen“); `null` = ohne Knopf, geoeffnet ueber `dialogRef`. */
+  triggerLabel?: string | null;
+  dialogRef?: RefObject<ConfirmDialogHandle | null>;
 }
 
 /** Zuordnung eines Umsatzes zu einer oder mehreren Rechnungen. Zeigt den freien Rest; der Server prueft die Summe erneut. */
-export function BankMatchDialog({ row, onConfirm, initialLines, triggerLabel = "Zuordnen" }: Props) {
-  const ref = useRef<ConfirmDialogHandle>(null);
+export function BankMatchDialog({ row, onConfirm, initialLines, triggerLabel = "Zuordnen", dialogRef }: Props) {
+  const own = useRef<ConfirmDialogHandle>(null);
+  const ref = dialogRef ?? own;
   const [lines, setLines] = useState<MatchLine[]>(initialLines ?? linesFromSuggestion(row, 0));
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<OpenInvoiceHit[]>([]);
@@ -85,12 +88,14 @@ export function BankMatchDialog({ row, onConfirm, initialLines, triggerLabel = "
 
   return (
     <>
-      <button type="button" onClick={() => ref.current?.open()} className="text-sm font-medium text-pen underline hover:text-pen-strong">
-        {triggerLabel}
-      </button>
+      {triggerLabel === null ? null : (
+        <Button variant="secondary" size="sm" onClick={() => ref.current?.open()}>
+          {triggerLabel}
+        </Button>
+      )}
       <ConfirmDialog
         ref={ref}
-        title="Umsatz zuordnen"
+        title="Rechnung zuordnen"
         size="md"
         busy={busy}
         confirmLabel="Zuordnung bestätigen"

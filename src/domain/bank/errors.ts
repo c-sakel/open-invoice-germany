@@ -55,3 +55,11 @@ export class BankAllocationError extends Error {
     this.name = "BankAllocationError";
   }
 }
+
+/** Der angezeigte Vorschlag gilt nicht mehr (inzwischen zugeordnet, Beleg oder Regel geaendert); nichts gebucht, 409. */
+export class BankProposalChangedError extends BankConflictError {
+  constructor() {
+    super("Der Vorschlag gilt so nicht mehr, gebucht wurde nichts. Bitte den neuen Stand prüfen.");
+    this.name = "BankProposalChangedError";
+  }
+}

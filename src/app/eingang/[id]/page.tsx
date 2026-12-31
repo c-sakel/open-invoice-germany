@@ -23,7 +23,7 @@ import { getIncomingExtractions } from "@/domain/incoming/extract/read";
 import { getExtractionStatus } from "@/domain/extraction/status";
 import { IncomingBookingPanel } from "@/components/incoming/IncomingBookingPanel";
 import { IncomingAccountingPayments } from "@/components/incoming/IncomingAccountingPayments";
-import { loadIncomingPanelCore } from "@/components/incoming/incoming-accounting-core";
+import { loadIncomingPanelCore, loadReceiptPaymentsCore } from "@/components/incoming/incoming-accounting-core";
 import { IncomingLearning } from "@/components/incoming/IncomingLearning";
 import { loadLearningCore } from "@/components/incoming/incoming-learning-core";
 import { IncomingNote } from "@/components/incoming/IncomingNote";
@@ -37,8 +37,11 @@ import { EDITABLE_STATUSES, manualAllowed } from "@/domain/incoming/update";
 
 export const dynamic = "force-dynamic";
 
-export default async function EingangDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EingangDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ zahlung?: string | string[] }> }) {
   const { id } = await params;
+  // Aus dem Bankabgleich: die Zahlung, zu der dieser Beleg gehoert.
+  const { zahlung } = (await searchParams) ?? {};
+  const fromBank = typeof zahlung === "string" && zahlung !== "";
   const org = await getActiveOrg();
   let detail;
   try {
@@ -66,6 +69,7 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
   const runs = extractions.rows.slice(0, 5).map((r) => ({ id: r.id, source: r.source, status: r.status, reason: r.reason, createdAt: r.createdAt.toISOString() }));
   // Kontierung und Buchung nur bei eingeschalteter Buchhaltung.
   const accounting = await loadIncomingPanelCore(org.id, id);
+  const payments = accounting ? await loadReceiptPaymentsCore(org.id, accounting.view, fromBank ? zahlung : undefined) : null;
   const learning = accounting ? await loadLearningCore(org.id, id) : null;
   const isBooked = accounting?.view.booking != null;
   const position = { id: detail.id, receivedAt: new Date(detail.receivedAt ?? 0) };
@@ -105,8 +109,8 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
     <div className="space-y-6">
       <div className="space-y-2">
         <DetailNav
-          backHref="/eingang"
-          backLabel="Belege"
+          backHref={fromBank ? "/bankabgleich" : "/eingang"}
+          backLabel={fromBank ? "Bankabgleich" : "Belege"}
           prevHref={neighbors.prevId ? `/eingang/${neighbors.prevId}` : null}
           nextHref={neighbors.nextId ? `/eingang/${neighbors.nextId}` : null}
         />
@@ -173,7 +177,7 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
           {needsHeader ? header : null}
           {accounting ? (
             <>
-              <IncomingBookingPanel key={detail.id} id={detail.id} dto={accounting} taxes={receiptTaxes} eInvoice={eTaxes.length > 0} nextOpen={nextOpen} />
+              <IncomingBookingPanel key={detail.id} id={detail.id} dto={accounting} taxes={receiptTaxes} eInvoice={eTaxes.length > 0} nextOpen={nextOpen} payments={payments} fromBank={fromBank} />
               <IncomingAccountingPayments key={`z-${accounting.view.booking?.entryId ?? "ungebucht"}`} id={detail.id} dto={accounting} />
             </>
           ) : null}

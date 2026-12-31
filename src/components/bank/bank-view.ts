@@ -6,7 +6,9 @@ import { maskIban } from "@/lib/iban";
 import type { BankMatchRow, BankTransactionRow } from "@/domain/bank/list";
 import { providerPayoutHint, type Suggestion } from "@/domain/bank/match";
 import type { ReturnSuggestion } from "@/domain/bank/return";
-import { parseDecimalInput } from "@/lib/money";
+import { formatCents, parseDecimalInput } from "@/lib/money";
+import type { BankProposal, ProposalNote } from "@/domain/accounting/bank/proposal";
+import { taxPlainLabel } from "@/components/incoming/incoming-booking-ui";
 import type { BankAssignmentLineInput } from "@/schemas/bank-accounting";
 
 export type BankActionResult<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -107,6 +109,8 @@ export interface BankRowView {
   ruleSuggestion?: RuleSuggestionView | null;
   learnedSuggestion?: LearnedBankSuggestionView | null;
   assignments?: BankAssignmentView[];
+  /** Der eine Vorschlag zum Uebernehmen (auch ohne Buchhaltung: Kundenrechnung). */
+  proposal?: BankProposal | null;
 }
 
 export function toBankRowView(
@@ -210,17 +214,18 @@ export function assignTargetLabel(target: string): string {
   return Object.hasOwn(ASSIGN_TARGET_LABELS, target) ? ASSIGN_TARGET_LABELS[target]! : "Sonstige Zuordnung";
 }
 
-/** Arten einer Zeile im Zuordnungsdialog (Rechnungen laufen ueber „Rechnung zuordnen“). */
+/** Arten einer Zeile im Zuordnungsdialog (Kundenrechnungen laufen ueber den eigenen Dialog „Rechnung zuordnen“). */
 export const ASSIGN_LINE_KINDS = ["RECEIPT", "CATEGORY", "PRIVATE", "TAX", "TRANSFER", "CASH"] as const;
 export type AssignLineKind = (typeof ASSIGN_LINE_KINDS)[number];
 
-export const ASSIGN_LINE_KIND_LABELS: Record<AssignLineKind, string> = {
-  RECEIPT: "Beleg (Eingangsrechnung)",
-  CATEGORY: "Kategorie",
-  PRIVATE: "Privat",
-  TAX: "Steuer",
-  TRANSFER: "Umbuchung (Gegenumsatz)",
-  CASH: "Kasse",
+/** Antworten auf „Wofür war die Zahlung?“: Titel und ein erklaerender Satz je Richtung des Umsatzes. */
+export const ASSIGN_KIND_TEXT: Record<AssignLineKind, { label: string; out: string; in: string }> = {
+  RECEIPT: { label: "Beleg vorhanden", out: "Rechnung oder Quittung auswählen, hochladen oder fotografieren", in: "Gutschrift eines Lieferanten auswählen oder hochladen" },
+  CATEGORY: { label: "Kategorie ohne Beleg", out: "Zum Beispiel Bankgebühren oder Versicherung", in: "Zum Beispiel Zinsen oder andere Einnahmen" },
+  PRIVATE: { label: "Privat", out: "Privat ausgegeben oder entnommen", in: "Privates Geld eingezahlt" },
+  TAX: { label: "Steuer", out: "Zahlung an das Finanzamt", in: "Erstattung vom Finanzamt" },
+  TRANSFER: { label: "Zwischen eigenen Konten", out: "Geld auf ein anderes eigenes Konto überwiesen", in: "Geld von einem anderen eigenen Konto erhalten" },
+  CASH: { label: "Barkasse", out: "Bargeld für die Kasse abgehoben", in: "Bargeld aus der Kasse eingezahlt" },
 };
 
 /** Kategorie-Richtungen je Zeilenart (Kategorie: Einnahme/Ausgabe/Anlagenkauf, sonst die gleichnamige Richtung). */
@@ -309,26 +314,48 @@ export function restCents(row: Pick<BankRowView, "amountCents" | "allocatedCents
   return Math.max(0, row.amountCents - row.allocatedCents);
 }
 
-/** Der eine eindeutige Vorschlag (genau ein SICHER-Vorschlag, ohne Skonto-Abzug) eines offenen Umsatzes, sonst `null`. */
-function uniqueSure(row: BankRowView): BankSuggestionView | null {
-  if (row.status !== "OPEN" || row.direction !== "CRDT") return null;
-  const sure = row.suggestions.filter((s) => s.confidence === "SICHER");
-  if (sure.length !== 1) return null;
-  return sure[0]!.allocations.some((a) => a.applySkonto) ? null : sure[0]!;
+/** Offen, teilweise zugeordnet: laesst sich zuordnen. */
+export function isOpenRow(row: Pick<BankRowView, "status">): boolean {
+  return row.status === "OPEN" || row.status === "PARTIAL";
 }
 
-/** Umsaetze der Seite fuer die Sammelbestaetigung. Rueckbuchungen (RETURN) und Skonto-Faelle sind nie dabei. */
-export function bulkEligibleIds(rows: BankRowView[]): string[] {
-  return rows.filter((r) => uniqueSure(r) !== null).map((r) => r.id);
+/** Was gebucht wuerde, in einem Satzteil: „Bürobedarf, 19 % Umsatzsteuer“, „Beleg R-123 von Muster GmbH“. */
+export function proposalText(p: BankProposal, currency: string): string {
+  if (p.kind === "INVOICE") {
+    const numbers = p.invoices.map((i) => i.number).join(", ");
+    return `${p.invoices.length === 1 ? "Rechnung" : "Rechnungen"} ${numbers}${p.invoices.some((i) => i.applySkonto) ? " mit Skonto-Abzug" : ""}`;
+  }
+  if (p.kind === "CATEGORY") return withTax(p.categoryName, p.taxCode);
+  const number = p.number === null ? "" : ` ${p.number}`;
+  return `Beleg${number} von ${p.supplierName ?? "unbekanntem Lieferanten"}${p.skontoCents > 0 ? ` mit ${formatCents(p.skontoCents, currency)} Skonto` : ""}`;
 }
 
-/** Eindeutige Vorschlaege, die nur mit Skonto-Abzug passen; sie muessen einzeln bestaetigt werden. */
-export function skontoOnlyCount(rows: BankRowView[]): number {
-  return rows.filter((r) => {
-    if (r.status !== "OPEN" || r.direction !== "CRDT") return false;
-    const sure = r.suggestions.filter((s) => s.confidence === "SICHER");
-    return sure.length === 1 && sure[0]!.allocations.some((a) => a.applySkonto);
-  }).length;
+/** „Bankgebühren, ohne Vorsteuer“ */
+export const withTax = (name: string, taxCode: string | null): string => (taxCode === null ? name : `${name}, ${taxPlainLabel(taxCode).replace(/^Ohne/, "ohne")}`);
+
+/** Warum dieser Vorschlag, und bei ungebuchten Belegen womit der Beleg gebucht wird. */
+export function proposalReason(p: BankProposal): string {
+  if (p.kind === "INVOICE") return p.reasons.map(reasonLabel).join(", ");
+  if (p.kind === "CATEGORY") return p.source === "RULE" ? `Regel „${p.ruleName}“` : (p.reason ?? "").replace(/^w/, "W");
+  const reasons = p.reasons.map(incomingReasonLabel).join(", ");
+  if (p.booked) return reasons;
+  if (!p.acceptable) return `${reasons}. Der Beleg ist noch nicht gebucht`;
+  return `${reasons}. Wird gebucht als ${p.categories.map((c) => withTax(c.name, c.taxCode)).join(" und ")}`;
+}
+
+export const PROPOSAL_NOTE_LABELS: Record<ProposalNote, string> = {
+  RECEIPT_MISSING: "Beleg fehlt noch",
+  MONTH_CLOSED: "Monat ist abgeschlossen",
+};
+
+/** Nur sichere, uebernehmbare Vorschlaege lassen sich gesammelt uebernehmen. */
+export function selectable(row: BankRowView): boolean {
+  return isOpenRow(row) && row.proposal?.level === "SURE" && row.proposal.acceptable;
+}
+
+/** Vorausgewaehlt nur, wenn danach nichts mehr zu tun bleibt. */
+export function preselected(row: BankRowView): boolean {
+  return selectable(row) && row.proposal!.notes.length === 0;
 }
 
 /** Summe der Zuordnungszeilen ueberschreitet den freien Betrag (Hinweis im Dialog; der Server prueft erneut). */
