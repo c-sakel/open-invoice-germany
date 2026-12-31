@@ -177,7 +177,8 @@ describe("Seite", () => {
     const { default: Page } = await import("@/app/bankabgleich/page");
     const open = async (params: { q?: string } = {}) => renderToStaticMarkup(await Page({ searchParams: Promise.resolve(params) }));
     const empty = await open();
-    for (const expected of ["Hol die Datei aus dem Onlinebanking", "Leg sie hier ab", "Nimm die Vorschläge an", 'href="/einstellungen/kontoabruf"', "Nachlese"]) expect(empty).toContain(expected);
+    for (const expected of ["Hol die Datei aus dem Onlinebanking", "Leg sie hier ab", "Nimm die Vorschläge an", 'href="/einstellungen/kontoabruf"']) expect(empty).toContain(expected);
+    expect(empty).not.toContain("Nachlese");
     expect(empty).not.toContain("Alles zugeordnet");
     await mkAccountingTx(org, { amountCents: 100, day: `${YEAR}-05-04`, direction: "CRDT", remittance: "Miete" });
     const searched = await open({ q: "gibt es nicht" });

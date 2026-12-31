@@ -166,7 +166,7 @@ describe("Umsatzliste", () => {
   });
 
   it("Sammeluebernahme nur bei sicheren Vorschlaegen", () => {
-    expect(table([{ ...view(), proposal: proposal() }])).toContain("1 sicheren annehmen");
+    expect(table([{ ...view(), proposal: proposal() }])).toContain("1 sichere Zahlung annehmen");
     expect(table([1, 2].map((n) => ({ ...view({ id: `ck${n}` }), proposal: proposal({ fingerprint: String(n).repeat(64) }) })))).toContain("Alle 2 sicheren annehmen");
     expect(table([view({}, [])])).not.toContain("sicheren annehmen");
     expect(table([{ ...view(), proposal: proposal({ level: "CHECK" }) }])).not.toContain("sicheren annehmen");

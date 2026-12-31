@@ -324,11 +324,11 @@ Legt nur neue Kunden bzw. Produkte an (kein Update); alle Zeilen oder keine. Gle
 
 ### Bankabgleich
 
-Kontoauszüge (CAMT.053/.054) importieren und Umsätze Rechnungen zuordnen. Dieselben Domainfunktionen und Schemas wie `/api/v1/BankStatement` und `/api/v1/BankTransaction`; IBANs sind maskiert. Zahlungen werden nur auf ausdrückliche Anweisung gebucht (Zahlungseingänge zu Kundenrechnungen nie automatisch, ein Überschuss nie als Zahlung; die Autobuchung von Bankregeln für Umsätze ohne Belegpflicht ist ab Werk aus); Buchungen laufen über den Zahlungsdienst (Herkunft `BANK`).
+Kontoauszüge (CAMT.052/.053/.054 oder CSV der Bank) importieren und Umsätze Rechnungen zuordnen. Dieselben Domainfunktionen und Schemas wie `/api/v1/BankStatement` und `/api/v1/BankTransaction`; IBANs sind maskiert. Zahlungen werden nur auf ausdrückliche Anweisung gebucht (Zahlungseingänge zu Kundenrechnungen nie automatisch, ein Überschuss nie als Zahlung; die Autobuchung von Bankregeln für Umsätze ohne Belegpflicht ist ab Werk aus); Buchungen laufen über den Zahlungsdienst (Herkunft `BANK`).
 
 | Tool | Zweck | Beispiel |
 |---|---|---|
-| `import_bank_statement` | Kontoauszug als Base64 (`contentBase64`, dekodiert höchstens 2 MB) importieren; `dryRun` liefert nur die Vorschau; dieselbe Datei wird nur einmal importiert (`ALREADY_IMPORTED`); `doubtful` nennt Umsätze, die nur vermutlich schon vorhanden sind | „Prüfe diesen Kontoauszug." |
+| `import_bank_statement` | Kontoauszug als Base64 (`contentBase64`, dekodiert höchstens 2 MB) importieren; `dryRun` liefert nur die Vorschau; dieselbe Datei wird nur einmal importiert (`ALREADY_IMPORTED`); `doubtful` nennt Umsätze, die nur vermutlich schon vorhanden sind; `accountIban` nennt bei CSV ohne eigenes Konto die IBAN | „Prüfe diesen Kontoauszug." |
 | `list_bank_imports` | Importe auflisten (neueste zuerst, `limit`, `cursor`) | „Welche Kontoauszüge sind importiert?" |
 | `list_bank_transactions` | Umsätze auflisten (`status`, `from`, `to`, `limit`, `cursor`) | „Zeig die offenen Umsätze." |
 | `get_bank_transaction` | Umsatz mit allen Zuordnungen | „Zeig Umsatz …" |

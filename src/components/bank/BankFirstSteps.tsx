@@ -25,7 +25,7 @@ export function BankFirstSteps({ accountingEnabled, fetchReady }: { accountingEn
           <p className="text-ink-soft">Öffne bei deiner Bank die Umsätze und wähle „Exportieren“ oder „Herunterladen“. Nimm CAMT (XML), wenn es das gibt, sonst CSV.</p>
         </Step>
         <Step n={2} title="Leg sie hier ab">
-          <BankUploadForm accountingEnabled={accountingEnabled} />
+          <BankUploadForm first accountingEnabled={accountingEnabled} />
         </Step>
         <Step n={3} title="Nimm die Vorschläge an">
           <p className="text-ink-soft">Zu jeder Zahlung suchen wir die passende Rechnung{accountingEnabled ? ", den Beleg oder die Kategorie" : ""}. Du prüfst und nimmst an. Vorher wird nichts gebucht.</p>

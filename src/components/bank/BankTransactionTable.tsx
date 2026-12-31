@@ -208,7 +208,7 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
               bulkRef.current?.open();
             }}
           >
-            {sure > 1 ? `Alle ${sure} sicheren annehmen` : sure === 1 ? "1 sicheren annehmen" : "Mehrere annehmen"}
+            {sure > 1 ? `Alle ${sure} sicheren annehmen` : sure === 1 ? "1 sichere Zahlung annehmen" : "Mehrere annehmen"}
           </Button>
         ) : null}
       </div>

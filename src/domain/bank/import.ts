@@ -135,7 +135,7 @@ function chunks<T>(arr: readonly T[], size: number): T[][] {
   return out;
 }
 
-type Db = Pick<typeof dbInternal, "bankTransaction" | "bankStatementImport" | "organization" | "paymentMethod" | "accountingSettings">;
+type Db = Pick<typeof dbInternal, "bankTransaction" | "bankStatementImport" | "organization" | "paymentMethod" | "accountingSettings" | "ledgerAccount">;
 
 /** Belastungen, Rueckgaben eigener Zahlungen, Salden und Archiv nur bei eingeschalteter Buchhaltung (Datenminimierung). */
 async function debitsEnabled(db: Db, orgId: string): Promise<boolean> {
@@ -230,8 +230,10 @@ async function knownIbans(db: Db, orgId: string): Promise<Set<string>> {
     where: { orgId, isActive: true, bankIban: { not: null } },
     select: { bankIban: true },
   });
+  const ledger = await db.ledgerAccount.findMany({ where: { orgId, iban: { not: null } }, select: { iban: true } });
   const out = new Set<string>();
   if (org?.iban) out.add(normalizeIban(org.iban));
+  for (const l of ledger) if (l.iban) out.add(normalizeIban(l.iban));
   for (const m of methods) if (m.bankIban) out.add(normalizeIban(m.bankIban));
   return out;
 }

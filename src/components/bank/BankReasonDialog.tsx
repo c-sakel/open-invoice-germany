@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { AmountText } from "./AmountText";
 import { buttonClass } from "@/components/ui/Button";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 
@@ -67,7 +68,7 @@ export function BankReasonDialog({ triggerLabel, dialogRef, button = false, titl
         onConfirm={() => void submit()}
         message={
           <div className="space-y-3">
-            <div>{message}</div>
+            <div>{typeof message === "string" ? <AmountText text={message} /> : message}</div>
             {extra}
             <label className="block text-sm">
               <span className="mb-1 block font-medium text-ink-soft">

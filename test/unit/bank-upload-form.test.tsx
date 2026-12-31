@@ -50,6 +50,14 @@ describe("Kontoauszug einlesen", () => {
     expect(screen.queryByRole("button", { name: /importieren/ })).toBeNull();
   });
 
+  it("erster Import: „Nachlese“ erscheint erst, wenn die Datei schon bekannt ist", async () => {
+    replies = [{ status: 200, body: { result: { ...RESULT, importedCount: 0, duplicateOf: { importId: "i0", importedAt: null, supplementPossible: true } } } }];
+    render(<BankUploadForm first accountingEnabled />);
+    expect(screen.queryByLabelText(/Nachlese/)).toBeNull();
+    choose();
+    expect(await screen.findByLabelText(/Nachlese/)).toBeTruthy();
+  });
+
   it("nimmt eine abgelegte Datei an und zeigt Fehler der Datei", async () => {
     replies = [{ status: 422, body: { error: "Zeile 3: Das Datum ist nicht lesbar.", code: "BAD_DATE" } }];
     render(<BankUploadForm />);

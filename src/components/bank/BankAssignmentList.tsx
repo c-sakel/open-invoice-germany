@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { AmountText } from "./AmountText";
 import { formatCents } from "@/lib/money";
 import { newUuid } from "@/lib/uuid";
 import { undoAssignmentAction } from "@/app/bankabgleich/accounting-actions";
@@ -52,7 +53,7 @@ export function BankAssignmentList({ row, onDone }: { row: BankRowView; onDone: 
         return (
           <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className={a.undone ? "line-through" : undefined}>
-              {a.categoryName === null ? label : `${assignTargetLabel(a.target)}: ${withTax(label, a.taxCode)}`} · {amount} · {dayFmt.format(new Date(a.createdAt))}
+              {a.categoryName === null ? label : `${assignTargetLabel(a.target)}: ${withTax(label, a.taxCode)}`} · <AmountText text={amount} /> · {dayFmt.format(new Date(a.createdAt))}
               {a.counterpartTransactionId ? " · Umbuchung mit Gegenumsatz" : ""}
               {a.text ? ` · ${a.text}` : ""}
             </span>

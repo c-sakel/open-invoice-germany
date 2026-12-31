@@ -22,10 +22,11 @@ interface Question {
 }
 
 /** Datei ablegen, Vorschau, uebernehmen (dieselbe Datei). CSV: bei Bedarf Rueckfrage nach Spalten und Konto. */
-export function BankUploadForm({ accountingEnabled = false }: { accountingEnabled?: boolean }) {
+export function BankUploadForm({ accountingEnabled = false, first = false }: { accountingEnabled?: boolean; /** Noch kein Umsatz da: „Nachlese“ erscheint erst, wenn die Datei schon einmal importiert wurde. */ first?: boolean }) {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const [result, setResult] = useState<BankImportResultView | null>(null);
+  const [known, setKnown] = useState(false);
   const [question, setQuestion] = useState<Question | null>(null);
   const [answer, setAnswer] = useState<CsvAnswer>({});
   const [signature, setSignature] = useState<string | null>(null);
@@ -64,6 +65,7 @@ export function BankUploadForm({ accountingEnabled = false }: { accountingEnable
         setAnswer(given);
       } else if (mode === "preview") setResult(null);
       if (res.status === 409 && data.code === "ALREADY_IMPORTED") {
+        setKnown(true);
         setMessage(
           data.supplementPossible === true
             ? "Diese Datei wurde bereits importiert, aber ohne Belastungen. Mit der Option „Nachlese“ lassen sich die Belastungen und Rückgaben nachtragen."
@@ -123,7 +125,7 @@ export function BankUploadForm({ accountingEnabled = false }: { accountingEnable
         </button>
         <p className="max-w-full text-ink-muted [overflow-wrap:anywhere]">{file ? file.name : "oder hier ablegen. CAMT (XML) oder CSV, höchstens 10 MB."}</p>
       </div>
-      {accountingEnabled && (
+      {accountingEnabled && (!first || known || supplement || result?.duplicateOf) && (
         <label className="flex items-start gap-2 text-ink-soft">
           <input
             type="checkbox"
