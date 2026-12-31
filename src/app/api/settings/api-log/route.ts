@@ -5,6 +5,7 @@ import { listApiRequestLogs } from "@/domain/api-log/list";
 import { clearApiRequestLogs } from "@/domain/api-log/purge";
 import { loadApiSettings, saveApiSettings } from "@/domain/api-log/settings";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,7 +21,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ rows, total, limit, offset, settings });
   } catch (e) {
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     console.error("GET /api/settings/api-log:", describeError(e));
     return NextResponse.json({ error: "Interner Fehler" }, { status: 500 });
@@ -35,7 +36,7 @@ export async function PUT(req: Request) {
     return NextResponse.json({ settings });
   } catch (e) {
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     console.error("PUT /api/settings/api-log:", describeError(e));
     return NextResponse.json({ error: "Interner Fehler" }, { status: 500 });

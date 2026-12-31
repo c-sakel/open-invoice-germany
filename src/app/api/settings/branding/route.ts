@@ -4,6 +4,7 @@ import { ValidationError } from "@/domain/errors";
 import { getActiveOrg } from "@/lib/org";
 import { loadBrandingSettings, saveBrandingSettings } from "@/domain/settings/branding";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,7 +43,7 @@ export async function PUT(req: Request) {
     return NextResponse.json({ settings });
   } catch (e) {
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     if (e instanceof ValidationError) return NextResponse.json({ error: e.message }, { status: 400 });
     console.error("PUT /api/settings/branding:", describeError(e));

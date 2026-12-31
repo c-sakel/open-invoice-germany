@@ -8,6 +8,7 @@ import { RelationError } from "@/domain/relations";
 import { DocRefType } from "@/schemas";
 import { MAX_ATTACHMENT_FILE_BYTES, MAX_ATTACHMENT_TOTAL_BYTES_PER_DOC } from "@/lib/attachments/mime";
 import { describeError } from "@/lib/safe-error";
+import { issuesText } from "@/lib/forms/issue-text";
 
 export const runtime = "nodejs";
 
@@ -35,7 +36,7 @@ interface FailedAttachment {
  *  nichts gespeichert wurde — dann bleibt der Gesamt-Statuscode wie bisher). */
 function classifyError(e: unknown): { status: number; message: string } {
   if (e instanceof z.ZodError) {
-    return { status: 400, message: "Validierung fehlgeschlagen: " + (e.issues[0]?.message ?? "") };
+    return { status: 400, message: issuesText(e.issues) };
   }
   if (e instanceof AttachmentValidationError) {
     return { status: 400, message: e.message };

@@ -35,7 +35,7 @@ import { FootTextBlock } from "./blocks/FootTextBlock";
 import { PreviewSheet } from "./blocks/PreviewSheet";
 import { MoreOptions } from "./blocks/MoreOptions";
 import { AttachmentsBlock } from "./blocks/AttachmentsBlock";
-import { issueText, type IssueLike } from "@/lib/forms/issue-text";
+import { responseErrorText, type IssueLike } from "@/lib/forms/issue-text";
 import { EditorCurrencyContext } from "./currency-context";
 
 // M4 (Abschluss-Review): kein `export` mehr — kein Importer (die Seiten importieren nur
@@ -305,7 +305,7 @@ export function DocumentEditor({
       }
       if (!res.ok) {
         const j = (await res.json().catch(() => ({}))) as { error?: string; issues?: IssueLike[] };
-        setError([j.error ?? "Speichern fehlgeschlagen.", ...(j.issues ?? []).map(issueText)].join("\n"));
+        setError(responseErrorText(j, "Speichern fehlgeschlagen."));
         setSaving(false);
         return null;
       }

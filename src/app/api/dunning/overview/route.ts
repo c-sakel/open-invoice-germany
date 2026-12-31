@@ -4,6 +4,7 @@ import { getActiveOrg } from "@/lib/org";
 import { DUNNING_ALL_ROWS, loadDunningOverview } from "@/domain/dunning/overview";
 import { dunningOverviewFilterSchema } from "@/schemas";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,7 +23,7 @@ export async function GET(req: Request) {
     return NextResponse.json(overview);
   } catch (e) {
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     console.error("GET /api/dunning/overview:", describeError(e));
     return NextResponse.json({ error: "Interner Fehler" }, { status: 500 });

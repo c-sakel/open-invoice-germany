@@ -12,6 +12,7 @@ import { FinalizeError } from "@/domain/invoice/finalize-error";
 import { DeliveryNoteValidationError } from "@/domain/delivery-note/errors";
 import { MAX_ATTACHMENT_FILE_BYTES, MAX_EMAIL_EXTRA_ATTACHMENTS_TOTAL_BYTES } from "@/lib/attachments/mime";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 
@@ -71,7 +72,7 @@ export async function POST(req: Request) {
   // durchgereicht, nicht das hier bereits transformierte Ergebnis.
   const parsed = sendEmailInputSchema.safeParse(payloadJson);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Validierung fehlgeschlagen: " + (parsed.error.issues[0]?.message ?? "") }, { status: 400 });
+    return validationResponse(parsed.error);
   }
   const rawPayload = payloadJson as SendEmailRawInput;
 

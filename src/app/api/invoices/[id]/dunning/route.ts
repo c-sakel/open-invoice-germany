@@ -6,6 +6,7 @@ import { AuthRequiredError, authRequiredResponse, requireSessionActor } from "@/
 import { createDunning, DunningError } from "@/domain/dunning/create";
 import { NotFoundError } from "@/domain/errors";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,7 +42,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   } catch (e) {
     if (e instanceof AuthRequiredError) return authRequiredResponse();
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     // Fix-Runde (Koordinator-Ruling a, Task 3): createDunning wirft fuer eine voellig
     // unbekannte invoiceId jetzt NotFoundError (404) statt DunningError (409) — in der

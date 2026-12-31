@@ -8,6 +8,7 @@ import { parseListQuery } from "@/lib/list-query";
 import { AuthRequiredError, authRequiredResponse, requireSessionActor } from "@/lib/auth/require-session";
 import { describeError } from "@/lib/safe-error";
 import { documentInitial } from "@/lib/editor/initial";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
   } catch (e) {
     if (e instanceof AuthRequiredError) return authRequiredResponse();
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     console.error("POST /api/documents:", describeError(e));
     return NextResponse.json({ error: "Dokument konnte nicht angelegt werden. Bitte Eingaben prüfen." }, { status: 400 });

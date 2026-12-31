@@ -4,6 +4,7 @@ import { getActiveOrg } from "@/lib/org";
 import { NotFoundError, ValidationError } from "@/domain/errors";
 import { renderLayoutPreview } from "@/domain/layout-design/preview";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,7 +23,7 @@ export async function POST(req: Request) {
   }
   const envelope = z.object({ designId: z.string().min(1).optional() }).loose().safeParse(body);
   if (!envelope.success) {
-    return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: envelope.error.issues }, { status: 400 });
+    return validationResponse(envelope.error);
   }
   const { designId, ...rest } = envelope.data;
   try {
@@ -33,7 +34,7 @@ export async function POST(req: Request) {
     });
   } catch (e) {
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     if (e instanceof ValidationError) return NextResponse.json({ error: e.message }, { status: 400 });
     if (e instanceof NotFoundError) return NextResponse.json({ error: e.message }, { status: 404 });

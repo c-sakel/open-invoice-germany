@@ -8,6 +8,7 @@ import { getActiveOrg } from "@/lib/org";
 import { TaxRateNotAllowedError } from "@/domain/settings/tax-rates";
 import { describeError, INTERNAL_ERROR_TEXT } from "@/lib/safe-error";
 import { AuthRequiredError, authRequiredResponse, requireSessionActor } from "@/lib/auth/require-session";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 
@@ -27,7 +28,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   } catch (e) {
     if (e instanceof AuthRequiredError) return authRequiredResponse();
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     // Fix-Welle 12c (I2): TaxRateNotAllowedError fiel vorher unter den generischen
     // 500-Zweig — derselbe Konflikt liefert am /api/v1-Zwilling bereits 409

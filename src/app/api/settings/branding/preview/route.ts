@@ -14,6 +14,7 @@ import {
 } from "@/domain/settings/preview";
 import { layoutIdSchema } from "@/schemas/settings";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,7 +44,7 @@ export async function GET(req: Request) {
     layoutId: url.searchParams.get("layoutId") ?? undefined,
   });
   if (!parsed.success) {
-    return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: parsed.error.issues }, { status: 400 });
+    return validationResponse(parsed.error);
   }
   const { docType, layoutId } = parsed.data;
 

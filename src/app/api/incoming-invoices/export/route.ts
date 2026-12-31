@@ -6,6 +6,7 @@ import { mapApiError } from "@/api/errors";
 import { incomingErrorResponse } from "@/api/incoming-errors";
 import { incomingHandoverResponse } from "@/api/incoming-handover-response";
 import { planIncomingHandover } from "@/domain/incoming/handover";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,7 +22,7 @@ export async function GET(req: Request) {
     }
     return await incomingHandoverResponse(org.id, query);
   } catch (e) {
-    if (e instanceof z.ZodError) return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+    if (e instanceof z.ZodError) return validationResponse(e);
     const mapped = incomingErrorResponse(e);
     if (mapped) return mapped;
     const { status, body } = mapApiError(e);

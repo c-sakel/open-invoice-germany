@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { BrandingSettingsInput } from "@/schemas";
 import { ErrorBanner } from "@/components/forms/fields";
-import { issueText, type IssueLike } from "@/lib/forms/issue-text";
+import { responseErrorText, type IssueLike } from "@/lib/forms/issue-text";
 // "@/lib/brand-defaults" hat keine Imports und ist deshalb im Gegensatz zu
 // "@/domain/settings/brand" (zieht transitiv den Prisma-Client "@/lib/db" nach sich)
 // gefahrlos aus dieser "use client"-Datei importierbar (nur Anzeige-Fallback, keine
@@ -64,7 +64,7 @@ export function MarkeForm({ initial }: { initial: BrandingSettingsInput }) {
       });
       const j = (await res.json().catch(() => ({}))) as { settings?: BrandingSettingsInput; error?: string; issues?: IssueLike[] };
       if (!res.ok || !j.settings) {
-        setError([j.error ?? "Speichern fehlgeschlagen.", ...(j.issues ?? []).map(issueText)].join("\n"));
+        setError(responseErrorText(j, "Speichern fehlgeschlagen."));
         return;
       }
       setValues(j.settings);

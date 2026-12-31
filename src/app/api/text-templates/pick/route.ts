@@ -5,6 +5,7 @@ import { pickTextTemplate } from "@/domain/text-template/pick";
 import { dbInternal } from "@/lib/db";
 import { getActiveOrg } from "@/lib/org";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 
@@ -21,7 +22,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ body });
   } catch (e) {
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+      return validationResponse(e);
     }
     console.error("GET /api/text-templates/pick:", describeError(e));
     return NextResponse.json({ error: "Interner Fehler" }, { status: 500 });

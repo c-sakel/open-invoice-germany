@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getActiveOrg } from "@/lib/org";
 import { loadNotificationSettings, saveNotificationSettings, ALL_NOTIFICATION_TYPES } from "@/domain/notifications/settings";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,7 +27,7 @@ export async function PUT(req: Request) {
     const settings = await saveNotificationSettings(org.id, body as { enabledTypes: typeof ALL_NOTIFICATION_TYPES; emailDigest: boolean; alarmEmail?: boolean });
     return NextResponse.json({ settings });
   } catch (e) {
-    if (e instanceof z.ZodError) return NextResponse.json({ error: "Validierung fehlgeschlagen", issues: e.issues }, { status: 400 });
+    if (e instanceof z.ZodError) return validationResponse(e);
     console.error("PUT /api/notification-settings:", describeError(e));
     return NextResponse.json({ error: "Interner Fehler" }, { status: 500 });
   }
