@@ -10,6 +10,7 @@ import { listAttachments } from "@/domain/attachment/manage";
 import { loadPrintSettings, effectivePrintOptions } from "@/domain/settings/print";
 import { printOptionsOverrideSchema } from "@/schemas";
 import { listLayouts } from "@/lib/pdf/layouts/registry";
+import { effectiveTaxScheme } from "@/lib/small-business";
 import { loadEditorProducts } from "@/domain/product/lookup";
 
 export const dynamic = "force-dynamic";
@@ -51,6 +52,7 @@ export default async function BearbeitenPage({ params }: { params: Promise<{ id:
       customers={customers}
       products={products}
       taxRates={documentSettings.taxRates}
+      defaultTaxScheme={effectiveTaxScheme(org)}
       defaultCurrency={documentSettings.defaultCurrency}
       contacts={contacts}
       addresses={addresses}

@@ -1,18 +1,14 @@
 "use client";
 
 /**
- * Empfaenger-Block (Phase 11c, Task 4, linke Spalte ab `md`): `CustomerPicker` (Task 3)
- * + schreibgeschuetzte Anschrift-Vorschau des gewaehlten Kunden + Ansprechpartner-/
- * Adress-Selects (gefiltert auf `customerId`, OHNE Filterung nach `AddressOption.type` —
- * beide Adress-Selects zeigen alle Adressen des Kunden, `type` dient nur der „Standard
- * des Kunden"-Beschriftung der leeren Option) + `TakeOverPrompt` bei Neuanlage.
+ * Karte "Kunde": Suche mit "neu anlegen" daneben, rechts davon (`aside`) das, was je Beleg immer sichtbar ist
+ * (Zahlungsziel, Gueltigkeit, Liefertermin), darunter die Anschrift und zugeklappte Abschnitte: `children` (Daten) sowie
+ * Ansprechpartner und Adressen. Die Adress-Auswahl zeigt alle Adressen des Kunden ohne Filter nach `AddressOption.type`.
  *
- * Welche Adress-Selects erscheinen, haengt vom Modus ab: INVOICE zeigt Rechnungs- UND
- * Lieferadresse, DOCUMENT nur Rechnungsadresse, DELIVERY_NOTE nur Lieferadresse.
- * `TakeOverPrompt` existiert nur fuer INVOICE/DOCUMENT (Lieferscheine kennen die
- * Funktion nicht).
+ * INVOICE zeigt Rechnungs- UND Lieferadresse, DOCUMENT nur Rechnungsadresse, DELIVERY_NOTE nur Lieferadresse.
+ * `TakeOverPrompt` gibt es nur bei Neuanlage von INVOICE/DOCUMENT.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { type DraftState, type DraftAction, type DraftLine, type LineType } from "@/lib/editor/draft";
 import type { TaxScheme } from "@/schemas";
 import { newLineKey } from "@/lib/editor/ids";
@@ -25,6 +21,7 @@ import { inputCls } from "@/components/forms/fields";
 import { emptyOptionLabel } from "@/lib/forms/optional-select";
 import { nextDiscountOnCustomerChange } from "@/lib/forms/discount-prefill";
 import { fromCents, fromMilli, fromPermille, fromPrice } from "@/lib/editor/parse";
+import { EditorSection, ProblemList, sectionGridCls, useProblemsOf } from "./EditorSection";
 import { TakeOverPrompt, type TakeOverPrefillDTO, type TakeOverLineDTO } from "@/components/TakeOverPrompt";
 
 /** Kunde mit Vorgaben und Anschrift (Antwort des Kundenkontexts, `EditorCustomer`). */
@@ -83,6 +80,8 @@ export function RecipientBlock({
   addresses = [],
   onCustomerContext,
   offerLastDocument = false,
+  aside,
+  children,
 }: {
   mode: EditorMode;
   isEdit: boolean;
@@ -94,7 +93,12 @@ export function RecipientBlock({
   /** Meldet den frisch geladenen Kundenkontext an den Editor (Kontakte/Adressen je Kunde). */
   onCustomerContext?: (ctx: EditorCustomerContext) => void;
   offerLastDocument?: boolean;
+  /** Neben dem Kunden, immer sichtbar. */
+  aside?: ReactNode;
+  /** Weitere Abschnitte (`EditorSection`) dieser Karte. */
+  children?: ReactNode;
 }) {
+  const problems = useProblemsOf("customer");
   // Fix-Welle B6-Muster: der zuletzt AUTOMATISCH angewendete Rabatt-Default — nur wenn
   // das Feld dem noch entspricht (oder leer ist), ueberschreibt ein weiterer
   // Kundenwechsel es erneut.
@@ -203,92 +207,101 @@ export function RecipientBlock({
   const takeOverBasePath = TAKE_OVER_BASE_PATH[mode];
 
   return (
-    <div className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-4">
-      <h2 className="font-semibold text-ink">Empfänger</h2>
+    <div className="@container rounded-[var(--radius-card)] border border-rule bg-sheet px-4 pb-1 pt-4">
+      <div className="grid grid-cols-1 gap-4 pb-4 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
+        <div className="min-w-0 space-y-3">
+          <EditorField label="Kunde" required>
+            {/* Auch beim Bearbeiten waehlbar: bearbeitbar sind nur Entwuerfe. */}
+            {() => <CustomerPicker value={draft.customerId} initialCustomer={selectedCustomer ?? null} onChange={selectCustomer} />}
+          </EditorField>
+          <ProblemList texts={problems} />
 
-      <EditorField label="Kunde" required>
-        {/* Kein `disabled={isEdit}`: auch bei Belegen mit Status DRAFT (der einzige
-            bearbeitbare Zustand, siehe z. B. rechnungen/[id]/bearbeiten/page.tsx) laesst
-            sich der Kunde im Editor aendern. */}
-        {() => <CustomerPicker value={draft.customerId} initialCustomer={selectedCustomer ?? null} onChange={selectCustomer} />}
-      </EditorField>
-
-      {selectedCustomer && (selectedCustomer.addressLine1 || selectedCustomer.city) && (
-        <div className="rounded-md border border-rule bg-paper px-3 py-2 text-xs text-ink-muted">
-          {selectedCustomer.addressLine1}
-          {selectedCustomer.addressLine1 && <br />}
-          {[selectedCustomer.postalCode, selectedCustomer.city].filter(Boolean).join(" ")}
-          {addressCountryLine(selectedCustomer.countryCode) && (
-            <>
-              <br />
-              {addressCountryLine(selectedCustomer.countryCode)}
-            </>
+          {selectedCustomer && (selectedCustomer.addressLine1 || selectedCustomer.city) && (
+            <div className="text-sm text-ink-muted">
+              {selectedCustomer.addressLine1}
+              {selectedCustomer.addressLine1 && <br />}
+              {[selectedCustomer.postalCode, selectedCustomer.city].filter(Boolean).join(" ")}
+              {addressCountryLine(selectedCustomer.countryCode) && (
+                <>
+                  <br />
+                  {addressCountryLine(selectedCustomer.countryCode)}
+                </>
+              )}
+            </div>
           )}
+        </div>
+        {aside && <div className="min-w-0">{aside}</div>}
+      </div>
+
+      {!isEdit && draft.customerId && (mode === "INVOICE" || mode === "DOCUMENT") && takeOverBasePath && (
+        <div className="pb-4 empty:hidden">
+          <TakeOverPrompt enabled={offerLastDocument} customerId={draft.customerId} kind={takeOverKind} documentDetailBasePath={takeOverBasePath} onApply={applyTakeOver} />
         </div>
       )}
 
-      {!isEdit && draft.customerId && (mode === "INVOICE" || mode === "DOCUMENT") && takeOverBasePath && (
-        <TakeOverPrompt enabled={offerLastDocument} customerId={draft.customerId} kind={takeOverKind} documentDetailBasePath={takeOverBasePath} onApply={applyTakeOver} />
-      )}
+      <div className="border-t border-rule">
+        {children}
+        <EditorSection id="contact" draft={draft}>
+          <div className={sectionGridCls}>
+            <EditorField label="Ansprechpartner">
+              {(id) => (
+                <select id={id} className={inputCls} value={draft.contactPersonId} onChange={(e) => dispatch({ type: "set", field: "contactPersonId", value: e.target.value })}>
+                  <option value="">{emptyOptionLabel(hasDefaultContact)}</option>
+                  {customerContacts.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </EditorField>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <EditorField label="Ansprechpartner">
-          {(id) => (
-            <select id={id} className={inputCls} value={draft.contactPersonId} onChange={(e) => dispatch({ type: "set", field: "contactPersonId", value: e.target.value })}>
-              <option value="">{emptyOptionLabel(hasDefaultContact)}</option>
-              {customerContacts.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </EditorField>
-
-        {(mode === "INVOICE" || mode === "DOCUMENT") && (
-          <EditorField label="Rechnungsadresse">
-            {(id) => (
-              <select id={id} className={inputCls} value={draft.billingAddressId} onChange={(e) => dispatch({ type: "set", field: "billingAddressId", value: e.target.value })}>
-                <option value="">{emptyOptionLabel(hasDefaultBillingAddress)}</option>
-                {customerAddresses.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.label}
-                  </option>
-                ))}
-              </select>
+            {(mode === "INVOICE" || mode === "DOCUMENT") && (
+              <EditorField label="Rechnungsadresse">
+                {(id) => (
+                  <select id={id} className={inputCls} value={draft.billingAddressId} onChange={(e) => dispatch({ type: "set", field: "billingAddressId", value: e.target.value })}>
+                    <option value="">{emptyOptionLabel(hasDefaultBillingAddress)}</option>
+                    {customerAddresses.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </EditorField>
             )}
-          </EditorField>
-        )}
 
-        {mode === "INVOICE" && (
-          <EditorField label="Lieferadresse">
-            {(id) => (
-              <select id={id} className={inputCls} value={draft.shippingAddressId} onChange={(e) => dispatch({ type: "set", field: "shippingAddressId", value: e.target.value })}>
-                <option value="">— wie Rechnungsadresse —</option>
-                {customerAddresses.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.label}
-                  </option>
-                ))}
-              </select>
+            {mode === "INVOICE" && (
+              <EditorField label="Lieferadresse">
+                {(id) => (
+                  <select id={id} className={inputCls} value={draft.shippingAddressId} onChange={(e) => dispatch({ type: "set", field: "shippingAddressId", value: e.target.value })}>
+                    <option value="">wie Rechnungsadresse</option>
+                    {customerAddresses.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </EditorField>
             )}
-          </EditorField>
-        )}
 
-        {mode === "DELIVERY_NOTE" && (
-          <EditorField label="Lieferadresse">
-            {(id) => (
-              <select id={id} className={inputCls} value={draft.shippingAddressId} onChange={(e) => dispatch({ type: "set", field: "shippingAddressId", value: e.target.value })}>
-                <option value="">{emptyOptionLabel(hasDefaultShippingAddress)}</option>
-                {customerAddresses.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.label}
-                  </option>
-                ))}
-              </select>
+            {mode === "DELIVERY_NOTE" && (
+              <EditorField label="Lieferadresse">
+                {(id) => (
+                  <select id={id} className={inputCls} value={draft.shippingAddressId} onChange={(e) => dispatch({ type: "set", field: "shippingAddressId", value: e.target.value })}>
+                    <option value="">{emptyOptionLabel(hasDefaultShippingAddress)}</option>
+                    {customerAddresses.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </EditorField>
             )}
-          </EditorField>
-        )}
+          </div>
+        </EditorSection>
       </div>
     </div>
   );

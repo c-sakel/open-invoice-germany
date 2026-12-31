@@ -17,6 +17,7 @@ import type { DocLanguage } from "@/lib/i18n/doc/types";
 import { notesStateDeliveryTime, stripSchemeNotice, swapSchemeNotice, withSchemeNotice } from "@/domain/invoice/mandatory";
 import { toCents, toMilli, toPermille, fromCents, fromPrice, fromMilli, fromPermille, centsOrZero, milliOrZero, permilleOrZero, priceFieldError, priceFieldsOrZero, normalizePriceInput, toPrice, PRICE_FIELD_ERROR } from "./parse";
 import { newLineKey } from "./ids";
+import type { EditorSectionId } from "./sections";
 import { blockRange, isNoopMove, slotToMoveTarget } from "./reorder";
 import { LONG_TEXT_MAX, type TaxScheme } from "@/schemas";
 import { productPriceForScheme, type ProductPrice } from "@/lib/small-business";
@@ -196,6 +197,10 @@ export type DraftAction =
   /** Kundenvorgabe uebernehmen (Neuanlage, Waehrung noch nicht selbst gewaehlt); leer = Server-Kette. */
   | { type: "suggestCurrency"; value: string }
   | { type: "suggestLanguage"; value: "" | DocLanguage }
+  /** Zahlungsziel vorschlagen (Neuanlage, noch nicht selbst gesetzt); gilt nicht als Eingabe. */
+  | { type: "suggestDueDate"; value: string }
+  /** Vorlagentext in ein noch leeres Feld setzen; gilt nicht als Eingabe. */
+  | { type: "prefillText"; field: "headerText" | "footerText" | "deliveryTerms" | "paymentTerms"; value: string }
   | { type: "markSaved" };
 
 function emptyLine(lineType: LineType = "ITEM", allowed: readonly number[] = FALLBACK_TAX_RATES): DraftLine {
@@ -363,6 +368,12 @@ export function draftReducer(state: DraftState, action: DraftAction): DraftState
     case "suggestLanguage":
       if (state.id || state.languageTouched) return state;
       return { ...withLanguage(state, action.value), dirty: true };
+    case "suggestDueDate":
+      if (state.id || state.dueDateTouched || state.dueDate === action.value) return state;
+      return { ...state, dueDate: action.value };
+    case "prefillText":
+      if (state[action.field].trim() !== "") return state;
+      return { ...state, [action.field]: action.value };
     case "set":
       if (action.field === "language") {
         return { ...withLanguage(state, action.value as "" | DocLanguage), languageTouched: true, dirty: true };
@@ -711,48 +722,56 @@ export function toDeliveryNotePayload(d: DraftState, isEdit = false): Record<str
   return payload;
 }
 
-export function validateDraft(d: DraftState): string[] {
-  const problems: string[] = [];
-  if (!d.customerId) problems.push("Kunde ist nicht ausgewählt.");
+/** Meldung der Vorabpruefung samt Stelle im Editor (Abschnitt, der sich dann oeffnet). */
+export interface DraftProblem {
+  text: string;
+  where: "customer" | "lines" | EditorSectionId;
+}
+
+/** Vorabpruefung vor dem Speichern; `validateDraft` liefert nur die Texte. */
+export function draftProblems(d: DraftState): DraftProblem[] {
+  const problems: DraftProblem[] = [];
+  const line = (text: string) => problems.push({ text, where: "lines" });
+  if (!d.customerId) problems.push({ text: "Kunde ist nicht ausgewählt.", where: "customer" });
   // Bei Neuanlage bedeutet leer "Datum der Anlage"; ein gespeicherter Beleg hat immer ein Datum.
-  if (d.mode === "INVOICE" && d.id && !d.issueDate) problems.push("Rechnungsdatum fehlt.");
+  if (d.mode === "INVOICE" && d.id && !d.issueDate) problems.push({ text: "Rechnungsdatum fehlt.", where: "issueDate" });
 
   const itemLines = d.lines.filter((l) => l.lineType === "ITEM");
   if (itemLines.length === 0) {
-    problems.push("Mindestens eine Position ist erforderlich.");
+    line("Mindestens eine Position ist erforderlich.");
   }
   itemLines.forEach((l, idx) => {
     const quantityMilli = toMilli(l.quantity);
     if (quantityMilli === null || quantityMilli === 0) {
-      problems.push(`Position ${idx + 1}: Menge muss angegeben werden (ungleich 0).`);
+      line(`Position ${idx + 1}: Menge muss angegeben werden (ungleich 0).`);
     }
     // Lieferschein-Positionen duerfen ohne Preis bleiben.
     if (toPrice(l.price) === null && !(d.mode === "DELIVERY_NOTE" && l.price.trim() === "")) {
-      problems.push(`Position ${idx + 1}: ${priceFieldError(l.price) ?? PRICE_FIELD_ERROR} (z. B. 1.234,56 oder 0,002).`);
+      line(`Position ${idx + 1}: ${priceFieldError(l.price) ?? PRICE_FIELD_ERROR} (z. B. 1.234,56 oder 0,002).`);
     }
     if (d.mode !== "DELIVERY_NOTE" && l.descriptionLong.length > LONG_TEXT_MAX) {
-      problems.push(`Position ${idx + 1}: Langtext ist zu lang (höchstens ${LONG_TEXT_MAX} Zeichen).`);
+      line(`Position ${idx + 1}: Langtext ist zu lang (höchstens ${LONG_TEXT_MAX} Zeichen).`);
     }
     if (l.discountPercent.trim() && toPermille(l.discountPercent) === null) {
-      problems.push(`Position ${idx + 1}: Rabatt in % ist ungültig (z. B. 2,5).`);
+      line(`Position ${idx + 1}: Rabatt in % ist ungültig (z. B. 2,5).`);
     }
     if (l.discountAmount.trim() && toCents(l.discountAmount) === null) {
-      problems.push(`Position ${idx + 1}: Rabatt in € ist ungültig (z. B. 1.234,56).`);
+      line(`Position ${idx + 1}: Rabatt in € ist ungültig (z. B. 1.234,56).`);
     }
   });
 
   // Hotfix Betragseingabe: die Payload-Mapper machen aus nicht lesbaren Werten still 0
   // (permilleOrZero/centsOrZero) — deshalb hier vorab sichtbar melden.
-  const headerFields: Array<[string, string, (s: string) => number | null]> = [
-    ["Belegrabatt in %", d.documentDiscountPercent, toPermille],
-    ["Belegrabatt in €", d.documentDiscountAmount, toCents],
-    ["Zuschlag in %", d.documentChargePercent, toPermille],
-    ["Zuschlag in €", d.documentChargeAmount, toCents],
-    ["Skonto 1 in %", d.skonto1Percent, toPermille],
-    ["Skonto 2 in %", d.skonto2Percent, toPermille],
+  const headerFields: Array<[string, string, (s: string) => number | null, EditorSectionId]> = [
+    ["Belegrabatt in %", d.documentDiscountPercent, toPermille, "adjustments"],
+    ["Belegrabatt in €", d.documentDiscountAmount, toCents, "adjustments"],
+    ["Zuschlag in %", d.documentChargePercent, toPermille, "adjustments"],
+    ["Zuschlag in €", d.documentChargeAmount, toCents, "adjustments"],
+    ["Skonto 1 in %", d.skonto1Percent, toPermille, "skonto"],
+    ["Skonto 2 in %", d.skonto2Percent, toPermille, "skonto"],
   ];
-  for (const [label, value, parse] of headerFields) {
-    if (value.trim() && parse(value) === null) problems.push(`${label} ist ungültig (z. B. 2,5 bzw. 1.234,56).`);
+  for (const [label, value, parse, where] of headerFields) {
+    if (value.trim() && parse(value) === null) problems.push({ text: `${label} ist ungültig (z. B. 2,5 bzw. 1.234,56).`, where });
   }
 
   // I4 (Abschluss-Review): ITEM/HEADING/TEXT verlangen serverseitig eine Beschreibung
@@ -765,11 +784,15 @@ export function validateDraft(d: DraftState): string[] {
   d.lines.forEach((l, idx) => {
     if (l.lineType === "SUBTOTAL") return;
     if (l.description.trim() === "") {
-      problems.push(`Zeile ${idx + 1}: Beschreibung fehlt.`);
+      line(`Zeile ${idx + 1}: Beschreibung fehlt.`);
     }
   });
 
   return problems;
+}
+
+export function validateDraft(d: DraftState): string[] {
+  return draftProblems(d).map((p) => p.text);
 }
 
 // ── initial -> Draft (Bearbeiten bestehender Belege) ─────────────────────────

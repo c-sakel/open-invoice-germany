@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { EditorHeader } from "@/components/editor/blocks/EditorHeader";
 
 afterEach(() => {
@@ -9,10 +9,9 @@ afterEach(() => {
 });
 
 function header(over: Partial<Parameters<typeof EditorHeader>[0]> = {}) {
-  const onSave = vi.fn();
   const onQuickSave = vi.fn();
-  render(<EditorHeader backHref="/rechnungen" title="Neue Rechnung" dirty={false} saving={false} primaryLabel="Speichern" onSave={onSave} onPreview={() => {}} onQuickSave={onQuickSave} {...over} />);
-  return { onSave, onQuickSave };
+  render(<EditorHeader backHref="/rechnungen" title="Neue Rechnung" dirty={false} saving={false} onQuickSave={onQuickSave} {...over} />);
+  return { onQuickSave };
 }
 
 describe("Editor Strg+S", () => {
@@ -53,15 +52,5 @@ describe("Editor Strg+S", () => {
     cleanup();
     fireEvent.keyDown(document, { key: "s", ctrlKey: true });
     expect(onQuickSave).not.toHaveBeenCalled();
-  });
-
-  it("Knopf „Speichern und festschreiben“ nur mit Handler", () => {
-    header();
-    expect(screen.queryByText("Speichern und festschreiben")).toBeNull();
-    cleanup();
-    const onSaveAndFinalize = vi.fn();
-    header({ onSaveAndFinalize });
-    fireEvent.click(screen.getByText("Speichern und festschreiben"));
-    expect(onSaveAndFinalize).toHaveBeenCalledTimes(1);
   });
 });

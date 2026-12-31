@@ -27,6 +27,7 @@ export function AttachmentPanel({
   docId,
   initial,
   ensureDocId,
+  onCountChange,
 }: {
   docType: "QUOTE" | "INVOICE" | "RECURRING" | "DELIVERY_NOTE" | "DUNNING" | "CUSTOMER";
   /** Ueberschrift, Standard „Anhänge“. */
@@ -39,6 +40,8 @@ export function AttachmentPanel({
    *  UND `ensureDocId` (z. B. weil der Aufrufer keine Neuanlage kennt), bricht der
    *  Upload mit der bisherigen Fehlermeldung ab. */
   ensureDocId?: () => Promise<string | null>;
+  /** Neue Anzahl nach Hochladen oder Löschen, z. B. fuer den Titel eines zugeklappten Abschnitts. */
+  onCountChange?: (count: number) => void;
 }) {
   const [items, setItems] = useState<AttachmentItem[]>(initial);
   const [uploading, setUploading] = useState(false);
@@ -88,6 +91,7 @@ export function AttachmentPanel({
       const saved = (j.saved ?? []) as AttachmentItem[];
       const failed = (j.failed ?? []) as { filename: string; error: string }[];
       setItems((prev) => [...prev, ...saved]);
+      onCountChange?.(items.length + saved.length);
       if (failed.length > 0) {
         setError(failed.map((f) => `${f.filename}: ${f.error}`).join(" · "));
       }
@@ -112,6 +116,7 @@ export function AttachmentPanel({
       const res = await fetch(`/api/attachments/${id}`, { method: "DELETE" });
       if (res.ok) {
         setItems((prev) => prev.filter((a) => a.id !== id));
+        onCountChange?.(items.filter((a) => a.id !== id).length);
       } else {
         const j = await res.json().catch(() => ({}));
         setError(j.error ?? "Loeschen fehlgeschlagen.");

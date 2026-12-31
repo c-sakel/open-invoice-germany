@@ -48,47 +48,47 @@ export function TotalsBlock({ totals, draft, smallAmount = false }: { totals: Dr
   const hint = draft.mode === "INVOICE" ? skontoHint(draft) : null;
 
   return (
-    <div className="space-y-1 rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm text-ink-soft">
+    <div className="space-y-1 text-sm text-ink-soft">
       <div className="flex justify-between">
         <span>Zwischensumme (Positionen)</span>
-        <span className="tabular-nums">{euro(sym, totals.lineNetCents)}</span>
+        <span className="tabular">{euro(sym, totals.lineNetCents)}</span>
       </div>
       {totals.allowanceCents > 0 && (
         <div className="flex justify-between text-ink-muted">
           <span>Rabatt</span>
-          <span className="tabular-nums">− {euro(sym, totals.allowanceCents)}</span>
+          <span className="tabular">− {euro(sym, totals.allowanceCents)}</span>
         </div>
       )}
       {totals.chargeCents > 0 && (
         <div className="flex justify-between text-ink-muted">
           <span>Aufschlag</span>
-          <span className="tabular-nums">+ {euro(sym, totals.chargeCents)}</span>
+          <span className="tabular">+ {euro(sym, totals.chargeCents)}</span>
         </div>
       )}
       {!hideTax && (
         <>
           <div className="flex justify-between border-t border-rule pt-1">
             <span>Netto</span>
-            <span className="tabular-nums font-medium">{euro(sym, totals.netCents)}</span>
+            <span className="tabular font-medium">{euro(sym, totals.netCents)}</span>
           </div>
           {totals.taxRows.map((r) => (
             <div key={r.rate} className="flex justify-between text-ink-muted">
               <span>
-                USt {formatTaxRate(r.rate)} % <span className="text-ink-muted">(Basis {euro(sym, r.baseCents)})</span>
+                USt {formatTaxRate(r.rate)} % <span className="text-ink-muted">(Basis <span className="tabular">{euro(sym, r.baseCents)}</span>)</span>
               </span>
-              <span className="tabular-nums">{euro(sym, r.taxCents)}</span>
+              <span className="tabular">{euro(sym, r.taxCents)}</span>
             </div>
           ))}
         </>
       )}
       <div className="flex justify-between border-t border-rule pt-1 text-base font-semibold text-ink">
         <span>{hideTax ? "Gesamtbetrag" : "Brutto"}</span>
-        <span className="tabular-nums">{euro(sym, totals.grossCents)}</span>
+        <span className="tabular">{euro(sym, totals.grossCents)}</span>
       </div>
       {hint && <p className="border-t border-rule pt-1 text-xs text-ink-muted">{hint}</p>}
       {smallAmount && (
         <p className="border-t border-rule pt-1 text-xs text-ink-muted">
-          Kleinbetragsrechnung (§ 33 UStDV): Gesamtbetrag bis {euro(sym, SMALL_AMOUNT_LIMIT_CENTS)}. Nur eine Kennzeichnung — die Pflichtangaben bleiben unverändert.
+          Kleinbetragsrechnung (§ 33 UStDV): Gesamtbetrag bis {euro(sym, SMALL_AMOUNT_LIMIT_CENTS)}. Nur eine Kennzeichnung, die Pflichtangaben bleiben unverändert.
         </p>
       )}
     </div>

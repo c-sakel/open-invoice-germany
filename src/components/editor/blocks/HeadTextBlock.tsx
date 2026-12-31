@@ -51,7 +51,7 @@ export function HeadTextBlock({ mode, draft, dispatch }: { mode: EditorMode; dra
   const docType = mode === "DOCUMENT" ? draft.kind : mode === "INVOICE" ? "INVOICE" : "DELIVERY_NOTE";
 
   return (
-    <div className="space-y-1 rounded-[var(--radius-card)] border border-rule bg-sheet p-4">
+    <div className="space-y-1">
       <div className="flex items-center justify-between gap-2">
         <label htmlFor={id} className="text-sm font-medium text-ink-soft">
           Kopftext
@@ -60,8 +60,8 @@ export function HeadTextBlock({ mode, draft, dispatch }: { mode: EditorMode; dra
       </div>
       <textarea
         id={id}
-        className={`${inputCls} w-full min-h-40 resize-y leading-relaxed`}
-        rows={8}
+        className={`${inputCls} w-full min-h-24 resize-y leading-relaxed`}
+        rows={4}
         maxLength={LONG_TEXT_MAX}
         value={value}
         onChange={(e) => dispatch({ type: "set", field: "headerText", value: e.target.value })}
