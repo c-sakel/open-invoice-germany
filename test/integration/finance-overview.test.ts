@@ -117,6 +117,17 @@ describe("Finanzübersicht", () => {
     expect(o.months[5]).toMatchObject({ incomeNetCents: 5000, outputVatCents: 950 });
   });
 
+  it("Beleg in Fremdwährung zählt mit dem gespeicherten Kurs in Euro", async () => {
+    const eu = await org("Finanz Kurs");
+    await receipt({ currency: "USD", netCents: 4000, taxCents: 760, grossCents: 4760, fxCurrency: "USD", fxRateMicros: 1_100_000 }, eu);
+    // Kurs einer anderen Währung gilt nicht.
+    await receipt({ currency: "USD", fxCurrency: "CHF", fxRateMicros: 1_000_000 }, eu);
+    const o = await financeOverview(eu, { year: 2041 }, NOW);
+    // 47,60 USD = 43,27 €, davon Steuer 7,60 USD = 6,91 €.
+    expect(o.months[2]).toMatchObject({ expenseNetCents: 3636, inputVatCents: 691, receiptCount: 2 });
+    expect(o.tasks.filter((t) => t.key === "RECEIPTS_FOREIGN_CURRENCY").map((t) => t.count)).toEqual([1]);
+  });
+
   it("Kleinunternehmer: Ausgaben brutto, keine Umsatzsteuertabelle", async () => {
     const small = await org("Finanz Klein", true);
     await receipt({}, small);

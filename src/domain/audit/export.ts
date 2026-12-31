@@ -8,6 +8,7 @@
  * - Speicher: Belege je einzeln, das Aenderungsprotokoll als Datenstrom; die uebrigen Tabellen
  *   sind durch `maxInvoices` begrenzt (Standard 20.000).
  */
+import { formatRate } from "@/domain/fx/decimal";
 import { createReadStream, createWriteStream, type WriteStream } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -122,6 +123,7 @@ const INCOMING_COLUMNS: readonly CsvColumn[] = [
   amount("zahlbetrag"), t("lieferant"), t("lieferant_ust_id"), t("lieferant_steuernummer"), t("pruefstatus"), t("status"), t("kontakt_id"), t("hand_kopfdaten"),
   { name: "geprueft_am", type: "datetime" }, t("geprueft_von"), { name: "freigegeben_am", type: "datetime" }, t("freigegeben_von"), { name: "abgelehnt_am", type: "datetime" }, t("abgelehnt_von"),
   t("ablehnungsgrund"), { name: "bezahlt_markiert_am", type: "datetime" }, t("dublette_von"), t("belegtyp"),
+  t("kurs_waehrung"), t("kurs_je_eur"), t("kurs_datum"), t("kurs_quelle"),
 ];
 
 const int = (name: string): CsvColumn => ({ name, type: "int" });
@@ -145,7 +147,7 @@ const ALLOCATION_COLUMNS: readonly CsvColumn[] = [
   t("eingang_id"), int("zeile"), t("kategorie"), amount("netto"), t("steuerschluessel"), amount("steuer"), t("text"), t("quelle"), t("buchung"), t("geaendert_von"), dt("geaendert_am"),
 ];
 const INCOMING_PAYMENT_COLUMNS: readonly CsvColumn[] = [
-  t("zahlung_id"), t("eingang_id"), amount("betrag"), amount("skonto"), date("gezahlt_am"), int("geldkonto"), t("storno_von"), t("buchung"), t("erfasst_von"), dt("erfasst_am"),
+  t("zahlung_id"), t("eingang_id"), amount("betrag"), amount("skonto"), date("gezahlt_am"), int("geldkonto"), t("storno_von"), t("buchung"), t("erfasst_von"), dt("erfasst_am"), amount("kursdifferenz"),
 ];
 const PERIOD_COLUMNS: readonly CsvColumn[] = [
   int("jahr"), int("monat"), t("status"), dt("geschlossen_am"), t("geschlossen_von"), dt("wiedergeoeffnet_am"), t("wiedergeoeffnet_von"), t("grund_wiedereroeffnung"),
@@ -479,7 +481,7 @@ async function writeJournalTables(
       take: 500,
       ...(payCursor ? { cursor: { id: payCursor }, skip: 1 } : {}),
       select: {
-        id: true, incomingInvoiceId: true, amountCents: true, skontoCents: true, paidAt: true, moneyAccountNumber: true, reversesPaymentId: true, createdBy: true, createdAt: true,
+        id: true, incomingInvoiceId: true, amountCents: true, skontoCents: true, fxDifferenceCents: true, paidAt: true, moneyAccountNumber: true, reversesPaymentId: true, createdBy: true, createdAt: true,
         journalEntry: { select: { fiscalYear: true, seq: true } },
       },
     });
@@ -488,7 +490,7 @@ async function writeJournalTables(
     for (const p of page) {
       await add("eingang_zahlungen.csv", [
         p.id, p.incomingInvoiceId, formatCentsDe(p.amountCents), formatCentsDe(p.skontoCents), formatBerlinDayDe(p.paidAt), p.moneyAccountNumber, p.reversesPaymentId,
-        entryRef(p.journalEntry), p.createdBy, formatDateTimeDe(p.createdAt),
+        entryRef(p.journalEntry), p.createdBy, formatDateTimeDe(p.createdAt), formatCentsDe(p.fxDifferenceCents),
       ]);
     }
     if (page.length < 500) break;
@@ -1051,6 +1053,7 @@ export async function buildAuditExport(
         r.checkedAt ? formatDateTimeDe(r.checkedAt) : null, r.checkedBy, r.approvedAt ? formatDateTimeDe(r.approvedAt) : null, r.approvedBy,
         r.rejectedAt ? formatDateTimeDe(r.rejectedAt) : null, r.rejectedBy, r.rejectReason, r.paidMarkedAt ? formatDateTimeDe(r.paidMarkedAt) : null,
         r.duplicateOf ? (r.duplicateOf.number ?? r.duplicateOf.id) : null, r.docType,
+        r.fxCurrency, r.fxRateMicros === null ? null : formatRate(r.fxRateMicros, "de-DE"), r.fxRateDate ? r.fxRateDate.toISOString().slice(0, 10) : null, r.fxRateSource,
       ]);
     }
     if (page.length < 200) break;

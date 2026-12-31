@@ -67,13 +67,14 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npx prisma generate
       # xmllint fuer den Pruefer-Export-Test (index.xml gegen DTD). Spiegel-Ausfaelle duerfen den Lauf nicht
-      # abbrechen: ohne xmllint ueberspringt sich der DTD-Test selbst (it.skipIf).
+      # abbrechen: ohne xmllint ueberspringt sich der DTD-Test selbst (it.skipIf). tesseract: Texterkennung fuer Belegfotos.
       - run: |
           for i in 1 2 3; do
-            sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y -o Acquire::Retries=3 libxml2-utils && break
+            sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y -o Acquire::Retries=3 libxml2-utils tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng && break
             echo "apt-Versuch $i fehlgeschlagen"; sleep 15
           done
           command -v xmllint || echo "::warning::xmllint nicht installiert - DTD-Test wird uebersprungen"
+          command -v tesseract || echo "::warning::tesseract nicht installiert - Tests der Texterkennung werden uebersprungen"
       # Pruefung eingehender E-Rechnungen: Validator + Konfiguration (feste Pruefsummen) und Java fuer die
       # Rundlauf-Tests (in CI ist ein fehlender Validator ein Fehler). Java 21 wie im ausgelieferten Image.
       - uses: actions/setup-java@v5

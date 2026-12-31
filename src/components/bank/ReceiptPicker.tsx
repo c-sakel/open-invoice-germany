@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { searchIncomingAction } from "@/app/bankabgleich/accounting-actions";
 import { Button } from "@/components/ui/Button";
+import { foreignMoney } from "@/components/incoming/incoming-ui";
 import { formatCents } from "@/lib/money";
 import type { AssignableIncomingHit } from "@/domain/accounting/bank/suggest-debit";
 import { incomingReasonLabel, type DebitSuggestionView } from "./bank-view";
@@ -14,6 +15,8 @@ export interface ReceiptChoice {
   /** Nur bei Vorschlaegen: Zahlbetrag und Skonto; bei einem Suchtreffer entscheidet der freie Betrag. */
   paymentCents?: number;
   skontoCents?: number;
+  /** Beleg in Fremdwaehrung: Originalbetrag; `openCents` ist der Betrag in Euro zum Kurs des Belegs. */
+  original?: { currency: string; grossCents: number };
 }
 
 interface Props {
@@ -49,7 +52,7 @@ export function ReceiptPicker({ transactionId, currency, suggestions, value, nam
     ...suggestions.map((s) => ({ ...s, hint: s.reasons.map(incomingReasonLabel).join(", ") })),
     ...hits
       .filter((h) => !suggestions.some((s) => s.incomingInvoiceId === h.incomingInvoiceId))
-      .map((h) => ({ incomingInvoiceId: h.incomingInvoiceId, target: h.target, openCents: h.openCents, number: h.number, supplierName: h.supplierName, hint: "" })),
+      .map((h) => ({ incomingInvoiceId: h.incomingInvoiceId, target: h.target, openCents: h.openCents, number: h.number, supplierName: h.supplierName, hint: "", ...(h.original ? { original: h.original } : {}) })),
   ];
 
   return (
@@ -65,7 +68,7 @@ export function ReceiptPicker({ transactionId, currency, suggestions, value, nam
                   <span className="min-w-0 [overflow-wrap:anywhere]">{r.supplierName ?? "Lieferant unbekannt"}</span>
                   <span className="shrink-0 tabular-nums">{formatCents(r.openCents, currency)}</span>
                 </span>
-                <span className="block text-xs text-ink-muted [overflow-wrap:anywhere]">{[r.number ?? "ohne Nummer", r.hint].filter(Boolean).join(" · ")}</span>
+                <span className="block text-xs text-ink-muted [overflow-wrap:anywhere]">{[r.number ?? "ohne Nummer", r.original ? foreignMoney(r.original.grossCents, r.original.currency) : "", r.hint].filter(Boolean).join(" · ")}</span>
               </span>
             </label>
           ))}

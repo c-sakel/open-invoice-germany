@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { extractIncomingAction, setIncomingDocTypeAction } from "@/app/eingang/actions";
 import { Button } from "@/components/ui/Button";
-import { extractionErrorText } from "@/components/extraction/extraction-ui";
 import { DOC_TYPE_OPTIONS, EXTRACTION_SOURCE_LABEL, EXTRACTION_STATUS_LABEL, formatReceivedAt } from "./incoming-ui";
 
 export interface AiAvailability {
@@ -62,8 +61,8 @@ export function IncomingBelegPanel({ id, docType, editable, plain, ai, runs }: P
     try {
       const r = await extractIncomingAction(id, { mode });
       if (!r.ok) setError(r.error);
-      else if (r.data.status === "FAILED") setError(extractionErrorText(r.data.reason));
-      else if (r.data.status === "EMPTY") setMessage("Es wurden keine Angaben gefunden.");
+      else if (r.data.status === "FAILED") setError(r.data.message);
+      else if (r.data.status === "EMPTY") setMessage(r.data.message);
       else setMessage("Auslesen abgeschlossen. Die Vorschläge stehen unter „Angaben zum Beleg“ und werden erst mit dem Speichern übernommen.");
       router.refresh();
     } catch {

@@ -24,11 +24,12 @@ import {
   reverseJournal,
   reversePayment,
   saveAllocation,
+  saveFxRate,
 } from "@/api/accounting-actions";
 import { POSTING_REASON } from "@/domain/accounting/constants";
 import { clarifyDismissSchema, clarifyListQuerySchema, clarifyMissingAccountSchema, clarifyResolveSchema } from "@/domain/accounting/clarify";
 import { manualEntrySchema, periodCloseSchema } from "@/schemas/accounting";
-import { accountingIdSchema, periodListQuerySchema } from "@/schemas/accounting-api";
+import { accountingIdSchema, incomingFxRateTextShape, periodListQuerySchema } from "@/schemas/accounting-api";
 import { allocationSaveSchema, incomingBookSchema, incomingPaymentSchema, reverseReasonSchema } from "@/schemas/accounting-incoming";
 import { MCP_ACTOR } from "../actor";
 import { accountingFail } from "./accounting";
@@ -77,6 +78,15 @@ export function registerAccountingWriteTools(server: McpServer, ctx: McpToolsCon
   ));
 
   server.registerTool(
+    "set_incoming_exchange_rate",
+    ...def(
+    "Wechselkurs einer Eingangsrechnung in Fremdwährung setzen",
+    "Speichert den Kurs eines Belegs in Fremdwährung (rate = Fremdwährung je Euro als Text, z. B. 1.0840). Ohne rate gilt der Vorschlag: Monatskurs zum Leistungs- bzw. Belegdatum (§ 16 Abs. 6 UStG), je nach Einstellung der EZB-Tageskurs. null entfernt den Kurs. Danach stehen alle Beträge in Euro; vorher ist der Beleg nicht buchbar. Liefert den neuen Stand wie get_incoming_accounting.",
+    { ...idShape, ...incomingFxRateTextShape },
+    (orgId, { id, ...body }) => saveFxRate(orgId, id, body, MCP_ACTOR),
+  ));
+
+  server.registerTool(
     "book_incoming_invoice",
     ...def(
     "Eingangsrechnung buchen",
@@ -98,7 +108,7 @@ export function registerAccountingWriteTools(server: McpServer, ctx: McpToolsCon
     "record_incoming_payment",
     ...def(
     "Zahlung zu einer Eingangsrechnung erfassen",
-    "Bucht eine Zahlung zur gebuchten Eingangsrechnung: amountCents, skontoCents (Standard 0), paidAt (JJJJ-MM-TT, höchstens morgen), moneyAccountNumber, optional note. idempotencyKey (UUID) macht den Aufruf wiederholbar: gleiche Daten liefern das bisherige Ergebnis (replayed), andere Daten IDEMPOTENCY_CONFLICT. Der Schlüssel ist Pflicht (MCP hat keinen Wiederholungsschutz über Header).",
+    "Bucht eine Zahlung zur gebuchten Eingangsrechnung: amountCents, skontoCents (Standard 0), paidAt (JJJJ-MM-TT, höchstens morgen), moneyAccountNumber, optional note; bei einem Beleg in Fremdwährung fxSettled true, wenn er damit vollständig bezahlt ist (der Unterschied wird als Kursdifferenz gebucht). idempotencyKey (UUID) macht den Aufruf wiederholbar: gleiche Daten liefern das bisherige Ergebnis (replayed), andere Daten IDEMPOTENCY_CONFLICT. Der Schlüssel ist Pflicht (MCP hat keinen Wiederholungsschutz über Header).",
     { ...idShape, ...incomingPaymentSchema.shape, idempotencyKey: incomingPaymentSchema.shape.idempotencyKey.unwrap() },
     (orgId, { id, ...body }) => recordPayment(orgId, id, body, MCP_ACTOR),
   ));

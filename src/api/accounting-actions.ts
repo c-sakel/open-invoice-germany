@@ -7,6 +7,7 @@ import { dbInternal } from "@/lib/db";
 import { NotFoundError } from "@/domain/errors";
 import { AccountingError } from "@/domain/accounting/errors";
 import { saveIncomingAllocation } from "@/domain/accounting/incoming/allocation";
+import { setIncomingFxRate } from "@/domain/accounting/incoming/fx";
 import { bookIncomingInvoice, reverseIncomingBooking } from "@/domain/accounting/incoming/book";
 import { recordIncomingPayment, reverseIncomingPayment } from "@/domain/accounting/incoming/payment";
 import { getIncomingAccounting } from "@/domain/accounting/incoming/read";
@@ -28,7 +29,7 @@ import {
   retryTasks,
 } from "@/domain/accounting/clarify";
 import { periodCloseSchema } from "@/schemas/accounting";
-import { accountingIdSchema, istCreditConfirmSchema, periodListQuerySchema } from "@/schemas/accounting-api";
+import { accountingIdSchema, incomingFxRateInputSchema, istCreditConfirmSchema, periodListQuerySchema } from "@/schemas/accounting-api";
 import { allocationSaveSchema, incomingBookSchema, incomingPaymentSchema, reverseReasonSchema } from "@/schemas/accounting-incoming";
 import { manualEntrySchema } from "@/schemas/accounting";
 import {
@@ -78,6 +79,12 @@ export async function readIncomingAccounting(orgId: string, id: string) {
 export async function saveAllocation(orgId: string, id: string, raw: unknown, actor: string) {
   const input = allocationSaveSchema.parse(raw);
   await saveIncomingAllocation(orgId, id, input, actor);
+  return serializeIncomingAccounting(await getIncomingAccounting(orgId, id));
+}
+
+export async function saveFxRate(orgId: string, id: string, raw: unknown, actor: string) {
+  const { rate } = incomingFxRateInputSchema.parse(raw);
+  await setIncomingFxRate(orgId, id, { rateMicros: rate }, actor);
   return serializeIncomingAccounting(await getIncomingAccounting(orgId, id));
 }
 

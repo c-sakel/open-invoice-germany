@@ -29,6 +29,13 @@ import { loadPortalSettings } from "@/domain/portal/settings";
 import { getPortalLinkStatus } from "@/domain/portal/link";
 import { listPortalEvents } from "@/domain/portal/access";
 import { labelPortalEvents } from "@/domain/portal/event-labels";
+import { AttachmentPanel } from "@/components/AttachmentPanel";
+import { NotesCard } from "@/components/customers/NotesCard";
+import { listAttachments } from "@/domain/attachment/manage";
+import { listCustomerNotes } from "@/domain/customer/notes";
+import { durationLabel } from "@/domain/time/calc";
+import { openTimes } from "@/domain/time/entries";
+import { berlinDateKey } from "@/lib/berlin-time";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +78,7 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
 
   const { customer, kpis } = overview;
   const [roleOf, incomingCount] = await Promise.all([loadContactRoles(org.id, [id]), dbInternal.incomingInvoice.count({ where: { orgId: org.id, supplierContactId: id } })]);
+  const [notes, files, times] = await Promise.all([listCustomerNotes(org.id, id), listAttachments(org.id, "CUSTOMER", id), openTimes(org.id, id)]);
   const hasVatId = Boolean(customer.vatId?.trim());
   const vatChecks = hasVatId ? await listVatIdChecks(org.id, id, 10) : [];
   const { current, prior } = revenueWithPriorYear(revenue);
@@ -121,6 +129,20 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
           </Link>
         </p>
       )}
+
+      {times.length > 0 && (
+        <p className="text-sm text-ink-soft">
+          Noch nicht berechnet:{" "}
+          <Link href="/zeiten" className="font-medium text-pen hover:underline">
+            {durationLabel(times.reduce((s, t) => s + t.minutes, 0))} ansehen
+          </Link>
+        </p>
+      )}
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <NotesCard customerId={id} notes={notes} today={berlinDateKey(new Date())} />
+        <AttachmentPanel docType="CUSTOMER" title="Dateien" docId={id} initial={files.map((f) => ({ id: f.id, filename: f.filename, mime: f.mime, sizeBytes: f.sizeBytes }))} />
+      </div>
 
       {resolveBuyerEndpoint(customer) === null && roleOf(id) !== "LIEFERANT" && (
         <p className="text-sm text-ink-soft">Für XRechnung E-Mail, Leitweg-ID oder Peppol-ID hinterlegen.</p>

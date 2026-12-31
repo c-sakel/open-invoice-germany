@@ -1,22 +1,33 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { saveAndBookIncomingAction, saveIncomingAllocationAction } from "@/app/actions/accounting-incoming";
+import { bookReceiptAction, previewReceiptAction, saveReceiptAction } from "@/app/actions/accounting-incoming";
+import { updateIncomingAction } from "@/app/eingang/actions";
 import { Button } from "@/components/ui/Button";
 import { inputCls } from "@/components/forms/fields";
 import { CategoryPicker } from "@/components/accounting/CategoryPicker";
 import { accountingErrorText, dayLabel } from "@/components/accounting/accounting-ui";
-import { formatCents } from "@/lib/money";
+import type { BookingConcern } from "@/domain/accounting/incoming/concerns";
+import type { MergedSuggestion } from "@/domain/incoming/extract/merge";
+import { taxLinesInEur } from "@/domain/accounting/incoming/fx-amounts";
+import { toEurCents } from "@/domain/fx/convert";
+import { formatCents, parseDecimalInput } from "@/lib/money";
+import { newUuid } from "@/lib/uuid";
 import { ENTERTAINMENT_NON_DEDUCTIBLE_KEY, FALLBACK_CATEGORY_KEY, type SuggestionTaxLine } from "@/domain/accounting/incoming/suggest-rules";
 import type { BookDto, IncomingPanelDto, ReceiptPaymentsDto } from "./incoming-accounting-core";
 import { buildAllocationInput, calcLine, centsToInput, emptyLine, HINT_TEXT, lineFromSource, splitEntertainmentLine, taxCodeLabel, totalsOf, type AllocLineState } from "./incoming-accounting-ui";
-import { bookingSentence, bookInputFor, formHints, lineForGross, openWayLabel, payAccountLabel, payAccounts, suggestionExtras, taxCodeForCategory, taxPlainHelp, taxPlainLabel, type PayWay } from "./incoming-booking-ui";
-import { paymentLabel, ReceiptPaymentChoice, useBookWithPayment } from "./ReceiptPayments";
+import { bookingSentence, bookInputFor, concernTexts, formHints, lineForGross, openWayLabel, payAccountLabel, payAccounts, suggestionExtras, taxCodeForCategory, taxPlainHelp, taxPlainLabel, type PayWay } from "./incoming-booking-ui";
+import { ManualFields, ManualHints, useManualMask } from "./ManualFields";
+import { initialMask, maskToManual, type MaskManual } from "./manual-mask";
+import { paymentLabel, ReceiptPaymentChoice, WantedPaymentNote } from "./ReceiptPayments";
 
 const NOTE = "rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-sm text-ink";
 const CHIP = "rounded bg-pen/10 px-1.5 py-0.5 text-xs font-medium text-ink-soft";
 const FIELD = "flex min-w-0 flex-col gap-1";
+/** Am Handy bleibt der Hauptknopf ueber der unteren Leiste sichtbar. */
+const STICKY = "sticky bottom-[var(--bottom-nav)] z-10 -mx-4 border-t border-rule bg-sheet px-4 py-3 lg:static lg:mx-0 lg:border-0 lg:p-0";
 const LABEL = "font-medium text-ink-soft";
 /** Belege, die meist schon bezahlt sind: Der Zahlweg wird nicht geraten. */
 const PAID_ON_THE_SPOT: ReadonlySet<string> = new Set(["RECEIPT", "OWN_RECEIPT"]);
@@ -30,25 +41,56 @@ interface Props {
   eInvoice: boolean;
   /** Passende Bankzahlungen: gewaehlt, ersetzt die Zahlung den Zahlweg. */
   payments?: ReceiptPaymentsDto | null;
+  /** Angaben zum Beleg im selben Formular (Belege ohne E-Rechnung); null = sie stehen in der Datei. */
+  header?: BookingHeader | null;
+  /** Zahlung aus dem Bankabgleich, mit der die Seite geoeffnet wurde. */
+  wantedPayment?: string | null;
+  /** Danach geht es beim naechsten Beleg weiter: Der Knopf sagt es. */
+  hasNext?: boolean;
   onBooked: (entry: BookDto) => void;
 }
 
-/** Kontieren und buchen: vorausgefuellt aus gespeicherter Kontierung oder Vorschlag; gebucht wird erst nach der Bestaetigung. */
-export function IncomingBookingForm({ id, dto, taxes, eInvoice, payments = null, onBooked }: Props) {
-  const { view } = dto;
+export interface BookingHeader {
+  manual: MaskManual | null;
+  merged: MergedSuggestion | null;
+  prefill: boolean;
+}
+
+/**
+ * Angaben pruefen und buchen in einem Formular mit einem Hauptknopf, vorausgefuellt aus Auslesen, gespeicherter Kontierung
+ * oder Vorschlag. Der Server bucht direkt; nur bei Auffaelligkeiten nennt er sie, und erst die Bestaetigung bucht.
+ */
+export function IncomingBookingForm({ id, dto, taxes: receiptTaxes, eInvoice, payments: loadedPayments = null, header = null, wantedPayment = null, hasNext = false, onBooked }: Props) {
+  /** Vorschlag und Bankzahlungen zu Angaben, die noch nicht gespeichert sind. */
+  const [live, setLive] = useState<{ dto: IncomingPanelDto; payments: ReceiptPaymentsDto | null } | null>(null);
+  const { view } = live?.dto ?? dto;
+  const payments = live ? live.payments : loadedPayments;
+  const mask = useManualMask(header?.manual ?? null, header?.merged ?? null, header?.prefill ?? false);
+  const headerInput = header ? maskToManual(mask.s) : null;
+  const headerTaxes = headerInput?.ok ? (headerInput.manual.taxes as SuggestionTaxLine[] | undefined) : undefined;
+  // Fremdwährung: Die Angaben stehen in der Belegwährung, kontiert wird in Euro mit dem gespeicherten Kurs. Er gilt nur zu
+  // gespeicherter Währung und gespeichertem Belegdatum; sonst werden zuerst die Angaben gespeichert (dann fragt die Seite).
+  const maskGross = header ? parseDecimalInput(mask.s.gross, 2) : null;
+  const maskCurrency = mask.s.currency.trim().toUpperCase();
+  const foreign = header !== null && maskCurrency !== "EUR";
+  const storedRate = dto.foreign?.currency === maskCurrency && header?.manual?.issueDate === mask.s.issueDate ? (dto.foreign.current?.rateMicros ?? null) : null;
+  const needsRate = foreign && storedRate === null;
+  const fx = foreign && storedRate !== null && maskGross !== null ? { grossCents: maskGross, rateMicros: storedRate } : null;
+  const taxes = header ? (needsRate ? [] : taxLinesInEur(headerTaxes ?? [], fx)) : receiptTaxes;
   const router = useRouter();
   const uid = useId();
-  const gross = view.header.grossCents;
+  const gross = !header ? view.header.grossCents : !foreign ? maskGross : fx === null ? null : toEurCents(fx.grossCents, fx.rateMicros);
   const creditNote = view.docType === "CREDIT_NOTE";
   const accounts = payAccounts(dto, creditNote);
-  const extras = suggestionExtras(dto, accounts);
+  const extras = suggestionExtras(live?.dto ?? dto, accounts);
   const saved = view.allocation.lines.length > 0;
   const hasSuggestion = view.suggestion.length > 0;
   const suggestionLines = (): AllocLineState[] => view.suggestion.map((l) => lineFromSource(l));
   const sourceLines = (): AllocLineState[] =>
     saved ? view.allocation.lines.map((l) => lineFromSource(l)) : hasSuggestion ? suggestionLines() : [{ ...emptyLine("", ""), net: gross === null ? "" : centsToInput(gross) }];
   const defaultWay: PayWay = extras.way ?? (PAID_ON_THE_SPOT.has(view.docType) ? "" : "OPEN");
-  const sourceSig = JSON.stringify([saved ? view.allocation.lines : view.suggestion, saved, gross, defaultWay]);
+  const sourceSig = JSON.stringify([saved ? view.allocation.lines : view.suggestion, saved, view.header.grossCents, defaultWay]);
+  const propsSig = JSON.stringify([dto.view.allocation.lines, dto.view.suggestion, dto.view.header, loadedPayments?.matches.map((m) => m.transactionId)]);
 
   const [lines, setLines] = useState<AllocLineState[]>(sourceLines);
   const [edited, setEdited] = useState(false);
@@ -58,12 +100,19 @@ export function IncomingBookingForm({ id, dto, taxes, eInvoice, payments = null,
   const [bookingDate, setBookingDate] = useState("");
   /** Eigene Wahl der Bankzahlung; `undefined` = noch keine, dann gilt die Vorauswahl. */
   const [pickedPayment, setPickedPayment] = useState<string | null | undefined>(undefined);
-  const bookWithPayment = useBookWithPayment(id);
+  const paymentKey = useRef<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  /** Zuletzt angefragte Angaben und laufende Nummer der Anfrage: Eine ueberholte Antwort zaehlt nicht. */
+  const previewed = useRef(JSON.stringify(headerInput));
+  const previewNo = useRef(0);
+  const [baseProps, setBaseProps] = useState(propsSig);
+  const [baseGross, setBaseGross] = useState(gross);
   const [baseSig, setBaseSig] = useState(sourceSig);
   const [stale, setStale] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [busy, setBusy] = useState<"save" | "book" | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  const [concerns, setConcerns] = useState<BookingConcern[] | null>(null);
+  const confirming = concerns !== null;
   const [msg, setMsg] = useState<{ text: string; failed: boolean } | null>(null);
   // Sperre gegen einen zweiten Klick, bevor React den Knopf sperrt; der Dienst bucht ohnehin nur einmal.
   const lock = useRef(false);
@@ -81,8 +130,18 @@ export function IncomingBookingForm({ id, dto, taxes, eInvoice, payments = null,
   // Neue Daten vom Server (z. B. Kopfdaten gespeichert): uebernehmen, eigene Eingaben aber nie ueberschreiben.
   if (sourceSig !== baseSig) {
     setBaseSig(sourceSig);
-    if (edited) setStale(true);
+    if (edited) setStale(live === null);
     else adopt(sourceLines(), !saved && hasSuggestion);
+  }
+
+  if (propsSig !== baseProps) {
+    setBaseProps(propsSig);
+    setLive(null);
+  }
+  // Neuer Betrag in den Angaben: Eine einzelne Zeile deckt weiter den ganzen Beleg.
+  if (gross !== baseGross) {
+    setBaseGross(gross);
+    if (header && gross !== null && lines.length === 1 && lines[0].taxCode !== "") setLines([lineForGross(lines[0], lines[0].taxCode, gross)]);
   }
 
   useEffect(() => {
@@ -97,7 +156,8 @@ export function IncomingBookingForm({ id, dto, taxes, eInvoice, payments = null,
   const showDetails = detailsOpen || (single && (diffBad || lineError));
   const hints = formHints(lines, eInvoice ? taxes : null);
   // Fehlende oder abweichende Kontierung prueft das Formular selbst; hier zaehlen nur Gruende am Beleg.
-  const blockers = view.blockers.filter((c) => c !== "ALLOCATION_MISSING" && c !== "ALLOCATION_SUM_MISMATCH");
+  const settledHere = new Set<string>(["ALLOCATION_MISSING", "ALLOCATION_SUM_MISMATCH", ...(header ? ["HEADER_MISSING", "CURRENCY_UNSUPPORTED"] : [])]);
+  const blockers = view.blockers.filter((c) => !settledHere.has(c));
   const catName = (key: string) => dto.categories.find((c) => c.key === key)?.name ?? key;
   const receiptRates = taxes.map((t) => t.rateBasisPoints);
   const wayAccount = accounts.find((a) => String(a.number) === way);
@@ -142,69 +202,134 @@ export function IncomingBookingForm({ id, dto, taxes, eInvoice, payments = null,
     return null;
   }
 
+  /** Angaben aus dem Formular fuer den Server; null = Fehler gemeldet. */
+  function headerPart(): { manual?: Record<string, unknown>; extractionId?: string } | null {
+    if (headerInput === null) return {};
+    if (!headerInput.ok) {
+      setMsg({ text: headerInput.error, failed: true });
+      return null;
+    }
+    return { manual: headerInput.manual, ...(mask.initial.extractionId ? { extractionId: mask.initial.extractionId } : {}) };
+  }
+
+  /** Nach dem Verlassen eines Feldes der Angaben: Vorschlag und Bankzahlungen dazu holen. */
+  async function preview() {
+    const sig = JSON.stringify(headerInput);
+    if (!headerInput?.ok || sig === previewed.current || lock.current) return;
+    previewed.current = sig;
+    const no = ++previewNo.current;
+    try {
+      const r = await previewReceiptAction(id, headerInput.manual, wantedPayment);
+      if (no === previewNo.current && !lock.current && r.ok && r.data) setLive(r.data);
+    } catch {
+      // Nur eine Hilfe: Ohne Antwort bleibt der bisherige Vorschlag stehen, gebucht wird mit den Angaben im Formular.
+    }
+  }
+
   async function save() {
-    const input = build();
-    if (input === null || lock.current) return;
+    const head = headerPart();
+    // Ohne Kategorie lassen sich die Angaben allein speichern.
+    const partial = header !== null && (needsRate || !buildAllocationInput(lines).ok);
+    const allocation = partial ? undefined : build();
+    if (head === null || allocation === null || !formRef.current?.reportValidity() || lock.current) return;
     lock.current = true;
     setBusy("save");
     setMsg(null);
     try {
-      const r = await saveIncomingAllocationAction(id, input);
+      const r = await saveReceiptAction(id, { ...head, ...(allocation ? { allocation } : {}) });
       if (r.ok) {
-        setEdited(false);
-        setFromSuggestion(false);
-        setMsg({ text: "Gespeichert, noch nicht gebucht.", failed: false });
-        router.refresh();
+        if (r.data.allocated) {
+          setEdited(false);
+          setFromSuggestion(false);
+        }
+        setMsg({ text: r.data.allocated ? "Gespeichert, noch nicht gebucht." : `Angaben gespeichert, noch nicht gebucht. Es fehlt ${needsRate ? "der Kurs" : "die Kategorie"}.`, failed: false });
       } else setMsg({ text: r.error, failed: true });
+      router.refresh();
     } catch {
-      setMsg({ text: "Die Kontierung konnte nicht gespeichert werden.", failed: true });
+      setMsg({ text: "Keine Antwort vom Server. Bitte die Seite neu laden und nachsehen, was gespeichert ist.", failed: true });
     } finally {
       lock.current = false;
       setBusy(null);
     }
   }
 
-  function askToBook() {
-    if (build() === null) return;
-    if (!wayOk) {
-      setMsg({ text: "Bitte den Zahlweg wählen.", failed: true });
-      return;
-    }
+  async function withdrawHeader() {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy("save");
     setMsg(null);
-    setConfirming(true);
+    try {
+      const r = await updateIncomingAction(id, { manual: null });
+      if (r.ok) {
+        mask.setS(() => initialMask(null, header?.merged ?? null, header?.prefill ?? false).state);
+        setMsg({ text: "Die gespeicherten Angaben sind zurückgenommen.", failed: false });
+        router.refresh();
+      } else setMsg({ text: r.error, failed: true });
+    } catch {
+      setMsg({ text: "Die Angaben konnten nicht zurückgenommen werden.", failed: true });
+    } finally {
+      lock.current = false;
+      setBusy(null);
+    }
   }
 
   function cancel() {
-    setConfirming(false);
+    setConcerns(null);
     requestAnimationFrame(() => bookRef.current?.focus());
   }
 
   async function book() {
-    const input = build();
-    if (input === null || !wayOk || lock.current) return;
+    if (!formRef.current?.reportValidity()) return;
+    const head = headerPart();
+    if (head === null) return;
+    const allocation = build();
+    if (allocation === null) return;
+    if (!wayOk) {
+      setMsg({ text: "Bitte den Zahlweg wählen.", failed: true });
+      return;
+    }
+    if (lock.current) return;
     lock.current = true;
     setBusy("book");
     setMsg(null);
+    if (payment) paymentKey.current ??= newUuid();
     try {
-      const r = payment ? { saved: false, ...(await bookWithPayment(payment, input)) } : await saveAndBookIncomingAction(id, input, bookInputFor(way, bookingDate));
+      const r = await bookReceiptAction(id, {
+        ...head,
+        allocation,
+        booking: payment ? { mode: "OPEN" } : bookInputFor(way, bookingDate),
+        ...(payment
+          ? { payment: { transactionId: payment.transactionId, amountCents: payment.amountCents, skontoCents: payment.skontoCents, expectedAllocatedCents: payment.allocatedCents, ...(payment.fxDifferenceCents === undefined ? {} : { fxSettled: true }), idempotencyKey: paymentKey.current! } }
+          : {}),
+        // Was die Rueckfrage zeigt, ist mit dem zweiten Knopf bestaetigt, auch die dort genannte Bankzahlung.
+        confirmed: concerns === null ? [] : [...concerns.map((c) => c.code), ...(payment ? ["PAYMENT_LINK"] : [])],
+        knownPayments: matches.map((m) => m.transactionId),
+      });
       if (r.ok) {
-        // Die Sperre bleibt: Bis die gebuchte Ansicht da ist, darf nichts mehr abgeschickt werden.
+        // Die Sperre bleibt: Bis die naechste Ansicht da ist, darf nichts mehr abgeschickt werden.
         onBooked(r.data);
-        router.refresh();
         return;
       }
-      if (r.saved) {
-        setEdited(false);
-        setFromSuggestion(false);
+      if (r.concerns !== undefined) {
+        if (r.payments !== null && r.concerns.some((c) => c.code === "PAYMENT_FOUND")) setLive({ dto: live?.dto ?? dto, payments: r.payments });
+        setConcerns(r.concerns);
+      } else {
+        // Nach einer Ablehnung eine neue Idempotenz-Id; ohne Antwort bleibt sie, damit ein zweiter Versuch nicht doppelt bucht.
+        paymentKey.current = null;
+        if (r.saved) {
+          setEdited(false);
+          setFromSuggestion(false);
+        }
+        setMsg({ text: r.error, failed: true });
+        setConcerns(null);
+        router.refresh();
       }
-      setMsg({ text: r.error, failed: true });
-      router.refresh();
     } catch {
       setMsg({ text: "Keine Antwort vom Server. Bitte die Seite neu laden und nachsehen, ob der Beleg gebucht wurde.", failed: true });
+      setConcerns(null);
     }
     lock.current = false;
     setBusy(null);
-    setConfirming(false);
   }
 
   const locked = busy !== null || confirming;
@@ -276,17 +401,64 @@ export function IncomingBookingForm({ id, dto, taxes, eInvoice, payments = null,
   // Ohne nicht abzugsfaehigen Teil laesst sich jede Bewirtungszeile 70/30 teilen; sonst waere schon geteilt.
   const canSplit = !lines.some((l) => l.categoryKey === ENTERTAINMENT_NON_DEDUCTIBLE_KEY);
 
-  const unsaved = edited || fromSuggestion;
+  const headerDirty = headerInput !== null && (header?.manual === null || JSON.stringify(headerInput) !== JSON.stringify(maskToManual(mask.initial.state)));
+  const unsaved = edited || fromSuggestion || headerDirty;
+  const issueDay = header ? mask.s.issueDate || null : view.header.issueDay;
+  const texts = concerns === null ? [] : concernTexts(concerns);
   const dateField = (
     <label className={`${FIELD} col-span-2`}>
       <span className={LABEL}>Buchungsdatum</span>
       <input type="date" className={`${inputCls} w-full sm:w-52`} aria-label="Buchungsdatum" value={bookingDate} onChange={(e) => setBookingDate(e.target.value)} />
-      <span className="text-xs text-ink-muted">Leer lassen: Es gilt das Belegdatum{view.header.issueDay ? ` ${dayLabel(view.header.issueDay)}` : ""}.</span>
+      <span className="text-xs text-ink-muted">Leer lassen: Es gilt das Belegdatum{issueDay ? ` ${dayLabel(issueDay)}` : ""}.</span>
     </label>
   );
 
+  const headerFields = header ? (
+      <fieldset
+        disabled={locked}
+        className="grid min-w-0 grid-cols-2 gap-3"
+        onBlur={(e) => {
+          if (e.target instanceof HTMLInputElement) void preview();
+        }}
+      >
+        <legend className="sr-only">Angaben zum Beleg</legend>
+        <ManualHints mask={mask} />
+        <ManualFields mask={mask} docType={view.docType} />
+        {header.manual ? (
+          <div className="col-span-full">
+            <Button variant="quiet" size="sm" onClick={() => void withdrawHeader()}>
+              Gespeicherte Angaben zurücknehmen
+            </Button>
+          </div>
+        ) : null}
+      </fieldset>
+    ) : null;
+
+  if (needsRate) {
+    return (
+      <form ref={formRef} className="space-y-4" onSubmit={(e) => e.preventDefault()}>
+        {headerFields}
+        <p role="note" className="text-sm text-ink-soft">
+          Der Beleg ist nicht in Euro. Bitte die Angaben speichern, danach wird der Kurs festgelegt.
+        </p>
+        <div className={STICKY}>
+          <Button variant="primary" className="min-h-11" disabled={busy !== null} onClick={() => void save()}>
+            {busy === "save" ? "Speichern …" : "Speichern und weiter zum Kurs"}
+          </Button>
+        </div>
+        {msg ? (
+          <p role={msg.failed ? "alert" : "status"} className={msg.failed ? "text-stamp" : "text-ink-soft"}>
+            {msg.text}
+          </p>
+        ) : null}
+      </form>
+    );
+  }
+
   return (
-    <div className="space-y-4">
+    <form ref={formRef} className="space-y-4" onSubmit={(e) => e.preventDefault()}>
+      {payments?.wanted ? <WantedPaymentNote wanted={payments.wanted} /> : null}
+      {headerFields}
       {fromSuggestion && !edited ? (
         <p role="note" className="text-sm text-ink-soft">
           <span className={CHIP}>Vorschlag</span> {extras.reason ? `${extras.reason}. ` : lines.every((l) => l.categoryKey === FALLBACK_CATEGORY_KEY) ? "Die passende Kategorie ist noch nicht bekannt. " : "Aus dem Beleg und früheren Buchungen. "}
@@ -467,8 +639,28 @@ export function IncomingBookingForm({ id, dto, taxes, eInvoice, payments = null,
             if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
           }}
         >
+          {texts.length > 0 ? (
+            <>
+              <p className="font-medium text-ink">Bitte kurz prüfen:</p>
+              <ul className="list-disc space-y-1 pl-5 text-ink">
+                {texts.map((t) => (
+                  <li key={t.code}>
+                    {t.text}
+                    {t.href ? (
+                      <>
+                        {" "}
+                        <Link href={t.href} className="font-medium text-pen underline">
+                          Ansehen
+                        </Link>
+                      </>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
           <p id={`${uid}-sentence`} className="font-medium text-ink">
-            {bookingSentence({ lines, way, accounts, creditNote, day: bookingDate || view.header.issueDay, categoryName: catName, ...(payment ? { payment: `vom ${paymentLabel(payment)}` } : {}) })}
+            {bookingSentence({ lines, way, accounts, creditNote, day: bookingDate || issueDay, categoryName: catName, ...(payment ? { payment: `vom ${paymentLabel(payment)}` } : {}) })}
           </p>
           <p className="text-xs text-ink-soft">Danach lässt sich die Buchung nur noch stornieren, nicht mehr ändern.</p>
           <div className="flex flex-wrap gap-2">
@@ -481,12 +673,12 @@ export function IncomingBookingForm({ id, dto, taxes, eInvoice, payments = null,
           </div>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button ref={bookRef} variant="primary" disabled={busy !== null || diffBad || blockers.length > 0} onClick={askToBook}>
-            {payment ? "Buchen und mit dieser Zahlung verknüpfen" : "Speichern und buchen"}
+        <div className={`flex flex-wrap items-center gap-2 ${STICKY}`}>
+          <Button ref={bookRef} variant="primary" className="min-h-11 flex-1 sm:flex-none" disabled={busy !== null || diffBad || blockers.length > 0} onClick={() => void book()}>
+            {busy === "book" ? "Wird gebucht …" : hasNext ? "Buchen und nächster" : "Buchen"}
           </Button>
           {unsaved ? (
-            <Button variant="quiet" disabled={busy !== null} onClick={() => void save()}>
+            <Button variant="quiet" className="min-h-11" disabled={busy !== null} onClick={() => void save()}>
               {busy === "save" ? "Speichern …" : "Nur speichern"}
             </Button>
           ) : null}
@@ -499,6 +691,6 @@ export function IncomingBookingForm({ id, dto, taxes, eInvoice, payments = null,
       ) : saved && !unsaved ? (
         <p className="text-ink-muted">Gespeichert, noch nicht gebucht.</p>
       ) : null}
-    </div>
+    </form>
   );
 }

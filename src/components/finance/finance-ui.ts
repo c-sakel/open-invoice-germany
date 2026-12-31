@@ -23,7 +23,7 @@ export const TASK_TEXT: Readonly<Record<FinanceTaskKey, TaskText>> = {
   RECEIPTS_UNCHECKED: { title: "Belege noch nicht geprüft", hint: "Prüfen, ob der Beleg geschäftlich ist und an die Firma adressiert wurde.", href: "/eingang?tab=NEW" },
   RECEIPTS_DUPLICATE: { title: "Mögliche Dubletten", hint: "Sie zählen hier nicht mit. Doppelte Belege ablehnen.", href: "/eingang" },
   RECEIPTS_WITHOUT_TAX: { title: "Belege ohne Steuerangabe", hint: "Sie zählen brutto und ohne Vorsteuer. Netto oder Steuer am Beleg ergänzen.", href: "/eingang" },
-  RECEIPTS_FOREIGN_CURRENCY: { title: "Belege in Fremdwährung", hint: "Sie zählen hier nicht mit. Für den Abschluss gilt der bezahlte Euro-Betrag.", href: "/eingang" },
+  RECEIPTS_FOREIGN_CURRENCY: { title: "Belege in Fremdwährung ohne Kurs", hint: "Sie zählen hier nicht mit. Der Kurs lässt sich am Beleg bestätigen.", href: "/eingang" },
   RECEIPTS_UNPAID: { title: "Freigegebene, noch nicht bezahlte Belege", hint: "In der EÜR zählt eine Ausgabe erst, wenn sie bezahlt ist.", href: "/eingang?tab=APPROVED" },
   RECEIPTS_UNBOOKED: { title: "Belege noch nicht gebucht", hint: "Ohne Buchung fehlen sie in der Anlage EÜR und in der Voranmeldung.", href: "/eingang" },
   INVOICE_DRAFTS: { title: "Rechnungsentwürfe", hint: "Festschreiben und senden oder löschen.", href: "/rechnungen?status=draft" },

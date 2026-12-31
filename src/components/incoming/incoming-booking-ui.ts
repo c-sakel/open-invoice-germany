@@ -5,9 +5,11 @@
 import { formatCents, mulDivRoundHalfUp } from "@/lib/money";
 import { dayLabel } from "@/components/accounting/accounting-ui";
 import { entertainmentSplitHint, invoiceRateOf, rateSplitHint, reverseChargeHint, type SuggestionTaxLine } from "@/domain/accounting/incoming/suggest-rules";
+import type { BookingConcern } from "@/domain/accounting/incoming/concerns";
 import { taxCodeByValue } from "@/domain/accounting/tax-code/codes";
 import type { IncomingBookInput } from "@/schemas/accounting-incoming";
 import type { IncomingPanelDto, MoneyAccountDto } from "./incoming-accounting-core";
+import { foreignMoney } from "./incoming-ui";
 import { calcLine, lineFromSource, taxCodeLabel, type AllocLineState, type HINT_TEXT } from "./incoming-accounting-ui";
 
 /** Steuerschluessel fuer Nicht-Buchhalter: kurzer Name und ein Satz, was er bewirkt. */
@@ -64,6 +66,29 @@ export function taxCodeForCategory(current: string, categoryDefault: string | nu
   if (cur.counterAccountKey !== null || cur.directAmount || cur.code === "NO_VST") return current;
   if (receiptRates.length === 0 || receiptRates.includes(invoiceRateOf(def))) return def.code;
   return invoiceRateOf(cur) === 700 ? (REDUCED[def.code] ?? current) : current;
+}
+
+/** Auffaelligkeiten in Alltagssprache; `href` fuehrt zum anderen Beleg. */
+export function concernTexts(concerns: readonly BookingConcern[]): { code: string; text: string; href?: string }[] {
+  const text: Record<BookingConcern["code"], (c: BookingConcern) => string | null> = {
+    DUPLICATE: () => "Diesen Beleg gibt es vielleicht schon.",
+    NEW_SUPPLIER: () => "Von diesem Lieferanten ist noch nichts gebucht. Stimmen Kategorie und Umsatzsteuer?",
+    IBAN_CHANGED: () => "Die IBAN ist eine andere als auf früheren Belegen dieses Lieferanten.",
+    // Beim neuen Lieferanten sagt das schon der Punkt darueber.
+    SUGGESTION_UNSURE: () => (concerns.some((c) => c.code === "NEW_SUPPLIER") ? null : "Der Vorschlag ist unsicher. Stimmen Kategorie und Umsatzsteuer?"),
+    EXTRACTION_UNSURE: () => "Der Beleg wurde nicht sicher erkannt. Stimmen Betrag und Datum?",
+    AMOUNT_DIFFERS: (c) => `Auf dem Beleg wurde ein anderer Betrag erkannt: ${c.currency ? foreignMoney(c.amountCents ?? 0, c.currency) : formatCents(c.amountCents ?? 0)}.`,
+    UNUSUAL_AMOUNT: (c) => `Der Betrag ist ungewöhnlich hoch. Bisher waren es bei diesem Lieferanten höchstens ${formatCents(c.amountCents ?? 0)}.`,
+    TAX_CHECK: () => "Bitte den Hinweis zur Aufteilung oder Umsatzsteuer beachten.",
+    EINVOICE_INVALID: () => "Die E-Rechnung hat die Prüfung nicht bestanden.",
+    EINVOICE_PENDING: () => "Die E-Rechnung wird noch geprüft.",
+    PAYMENT_LINK: () => null,
+    PAYMENT_FOUND: () => "Dazu gibt es eine passende Bankzahlung.",
+  };
+  return concerns.flatMap((c) => {
+    const t = text[c.code](c);
+    return t === null ? [] : [{ code: c.code, text: t, ...(c.otherId ? { href: `/eingang/${c.otherId}` } : {}) }];
+  });
 }
 
 export type HintCode = keyof typeof HINT_TEXT;

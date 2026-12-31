@@ -14,7 +14,7 @@ const EXPECTED_EUER: ReadonlyArray<[number, Record<string, number>]> = [
   [45, { ABZ: 221 }], [46, { ABZ: 281 }], [47, { ABZ: 194 }], [48, { ABZ: 222 }], [49, { ABZ: 225 }], [50, { ABZ: 223 }],
   [51, { ABZ: 228 }], [52, { ABZ: 229 }], [55, { ABZ: 224 }], [57, { ABZ: 234 }], [58, { ABZ: 185 }], [59, { ABZ: 186 }],
   [61, { ABZ: 183 }], [63, { NICHT_ABZ: 164, ABZ: 174 }], [64, { NICHT_ABZ: 165, ABZ: 175 }], [65, { ABZ: 171 }],
-  [68, { NICHT_ABZ: 168, ABZ: 177 }], [69, { ABZ: 144 }], [70, { ABZ: 145 }], [71, { ABZ: 146 }], [107, { ABZ: 122 }],
+  [68, { NICHT_ABZ: 168, ABZ: 177 }], [69, { ABZ: 144 }], [70, { ABZ: 145 }], [71, { ABZ: 146 }], [72, { ABZ: 147 }], [107, { ABZ: 122 }],
   [108, { ABZ: 123 }],
 ];
 
@@ -36,8 +36,9 @@ describe("Anlage EÜR 2026: Zeilen und Kennzahlen", () => {
       expect(l, `Zeile ${line}`).not.toBeNull();
       expect(l?.kz).toEqual(kz);
       expect(l?.text.length).toBeGreaterThan(3);
-      expect(l?.verified).toBe(true);
-      expect(l?.page).toBeGreaterThan(0);
+      // Zeile 72 nur nach der Anleitung, nicht am Vordruck geprüft: ausdrücklich so gekennzeichnet.
+      expect(l?.verified, `Zeile ${line}`).toBe(line !== 72);
+      if (line !== 72) expect(l?.page).toBeGreaterThan(0);
     }
   });
 
@@ -138,6 +139,7 @@ describe("resolveEuerLine", () => {
     expect(lineOf({ euerKey: "BA_KFZ", categoryKey: "KFZ_VERSICHERUNG" })).toEqual([70, "ABZ"]);
     expect(lineOf({ euerKey: "BA_KFZ", categoryKey: "KFZ_BETRIEB" })).toEqual([71, "ABZ"]);
     expect(lineOf({ euerKey: "BA_KFZ", categoryKey: "KFZ_REPARATUR" })).toEqual([71, "ABZ"]);
+    expect(lineOf({ euerKey: "BA_KFZ", categoryKey: "KFZ_PRIVATFAHRZEUG" })).toEqual([72, "ABZ"]);
     expect(lineOf({ euerKey: "BA_KFZ", categoryKey: null })).toBe("AMBIGUOUS");
   });
 

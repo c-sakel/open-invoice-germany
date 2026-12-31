@@ -76,6 +76,7 @@ export const SKR03_ROWS: readonly ChartRow[] = [
   { number: 4520, name: "Kfz-Versicherungen", kind: "EXPENSE", euerKey: "BA_KFZ", defaultTaxCode: "NO_VST" },
   { number: 4530, name: "Laufende Kfz-Betriebskosten", kind: "EXPENSE", euerKey: "BA_KFZ", defaultTaxCode: "VST19" },
   { number: 4540, name: "Kfz-Reparaturen", kind: "EXPENSE", euerKey: "BA_KFZ", defaultTaxCode: "VST19" },
+  { number: 4590, name: "Kfz-Kosten für betrieblich genutzte zum Privatvermögen gehörende Kraftfahrzeuge", kind: "EXPENSE", euerKey: "BA_KFZ", defaultTaxCode: "NO_VST" },
   { number: 4570, name: "Mietleasing Kfz", kind: "EXPENSE", euerKey: "BA_KFZ", defaultTaxCode: "VST19" },
   { number: 4600, name: "Werbekosten", kind: "EXPENSE", euerKey: "BA_WERBUNG", defaultTaxCode: "VST19" },
   { number: 4630, name: "Geschenke abzugsfähig", kind: "EXPENSE", euerKey: "BA_GESCHENKE_ABZ", defaultTaxCode: "VST19" },
@@ -115,4 +116,7 @@ export const SKR03_ROWS: readonly ChartRow[] = [
   { number: 8925, name: "Unentgeltliche Erbringung einer sonstigen Leistung 19 % USt", kind: "REVENUE", automatic: true, euerKey: "BE_ENTNAHME_SONST", defaultTaxCode: "UST19" },
   { number: 8932, name: "Unentgeltliche Erbringung einer sonstigen Leistung 7 % USt", kind: "REVENUE", automatic: true, euerKey: "BE_ENTNAHME_SONST", defaultTaxCode: "UST7" },
   { number: 8929, name: "Unentgeltliche Erbringung einer sonstigen Leistung ohne USt", kind: "REVENUE", euerKey: "BE_ENTNAHME_SONST" },
+  // Kursdifferenzen bezahlter Eingangsbelege in Fremdwährung (`incoming/fx.ts` sucht die Konten über diese Nummern).
+  { number: 2660, name: "Erträge aus der Währungsumrechnung", kind: "REVENUE", euerKey: "BE_SONSTIGE" },
+  { number: 2150, name: "Aufwendungen aus der Währungsumrechnung", kind: "EXPENSE", euerKey: "BA_SONSTIGE" },
 ];

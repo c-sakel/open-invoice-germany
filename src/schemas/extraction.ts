@@ -48,10 +48,12 @@ export const extractionHintCodeSchema = z.enum([
   "VAT_OWN",
   "TEXT_TRUNCATED",
   "NO_TEXT",
+  "OCR_CHECK",
+  "OCR_UNAVAILABLE",
 ]);
 export type ExtractionHintCode = z.infer<typeof extractionHintCodeSchema>;
 
-/** LOCAL = Text aus dem PDF auf diesem Server, AI = konfigurierter Auslesedienst. */
+/** LOCAL = Text aus dem PDF bzw. Texterkennung aus dem Foto auf diesem Server, AI = konfigurierter Auslesedienst. */
 export const extractInputSchema = z.object({ mode: z.enum(["LOCAL", "AI"]) }).strict();
 export type ExtractInput = z.infer<typeof extractInputSchema>;
 

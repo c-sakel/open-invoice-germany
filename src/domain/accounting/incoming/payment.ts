@@ -3,6 +3,8 @@
  *
  * - Erfassen: nur bei offen gebuchtem Beleg (Modus OPEN; sofort bezahlt oder ungebucht -> `INCOMING_NOT_BOOKED`).
  *   Offen = Kreditorzeile der Belegbuchung − Σ aktive Zahlungen (Betrag + Skonto); Betrag + Skonto > offen -> `OVERPAYMENT`.
+ *   Beleg in Fremdwährung mit `fxSettled`: Die Zahlung gleicht ihn vollständig aus, der Unterschied zum offenen Betrag
+ *   (höchstens 20 %) wird als Kursdifferenz gebucht und an der Zahlung gespeichert (`fxDifferenceCents`).
  *   Die Zahlungs-Id wird aus Firma + Idempotenz-Id des Aufrufers abgeleitet (`paymentIdFor`, nie der rohe Schlüssel;
  *   gleicher Schlüssel in einer anderen Firma = unabhängige Zahlung) oder vorab erzeugt (Herkunft
  *   `INCOMING_PAYMENT:<id>#0`, bei einer Wiederholung nach Kettenkonflikt dieselbe Id). Gibt es die Id schon: gleiche
@@ -36,10 +38,12 @@ import { incomingPaymentSchema, reverseReasonSchema, type IncomingPaymentInput }
 import type { Prisma } from "@/generated/prisma/client";
 import { assertIncomingId, cleanActor, parseOrValidation, resolveNow, type WriteOptions } from "./allocation";
 import { assertMoneyAccount, bookedViaMoney, hasActiveBankAssignment, type IncomingWriteVia } from "./book";
-import { ACTIVE_PAYMENT_WHERE, berlinDayOfIso, INCOMING_ENTITY, isAccountingEnabled, loadSystemAccounts } from "./read";
+import { assertFxDifference, fxAccountWithinTx } from "./fx";
+import { ACTIVE_PAYMENT_WHERE, berlinDayOfIso, effectiveHeader, INCOMING_DOC_SELECT, INCOMING_ENTITY, isAccountingEnabled, loadSystemAccounts, settledCentsOf } from "./read";
 
 const NOT_FOUND = "Eingangsrechnung nicht gefunden.";
 const PAYMENT_NOT_FOUND = "Zahlung nicht gefunden.";
+const FX_ONLY_FOREIGN = "Eine Kursdifferenz gibt es nur bei Belegen in Fremdwährung.";
 
 export interface RecordIncomingPaymentResult {
   paymentId: string;
@@ -50,6 +54,8 @@ export interface RecordIncomingPaymentResult {
   bookingDate: Date;
   amountCents: number;
   skontoCents: number;
+  /** Kursdifferenz eines Belegs in Fremdwährung (> 0 weniger gezahlt als offen, < 0 mehr). */
+  fxDifferenceCents: number;
   /** Offener Betrag nach dieser Zahlung (bei Wiederholung: aktueller offener Betrag). */
   openCents: number;
   /** true, wenn eine Zahlung mit derselben Idempotenz-Id und gleichen Daten schon bestand (keine neue Buchung). */
@@ -103,10 +109,10 @@ export function paymentIdFor(orgId: string, idempotencyKey: string): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
 }
 
-/** Summe der aktiven Zahlungen (Betrag + Skonto) eines Belegs. */
+/** Summe der aktiven Zahlungen (Betrag, Skonto, Kursdifferenz) eines Belegs. */
 async function activeSettled(tx: Prisma.TransactionClient, orgId: string, id: string): Promise<number> {
-  const active = await tx.incomingPayment.findMany({ where: { orgId, incomingInvoiceId: id, ...ACTIVE_PAYMENT_WHERE }, select: { amountCents: true, skontoCents: true } });
-  return active.reduce((s, p) => s + p.amountCents + p.skontoCents, 0);
+  const active = await tx.incomingPayment.findMany({ where: { orgId, incomingInvoiceId: id, ...ACTIVE_PAYMENT_WHERE }, select: { amountCents: true, skontoCents: true, fxDifferenceCents: true } });
+  return active.reduce((s, p) => s + settledCentsOf(p), 0);
 }
 
 /**
@@ -127,6 +133,7 @@ async function replayPayment(
       incomingInvoiceId: true,
       amountCents: true,
       skontoCents: true,
+      fxDifferenceCents: true,
       paidAt: true,
       moneyAccountNumber: true,
       note: true,
@@ -140,6 +147,7 @@ async function replayPayment(
     p.reversesPaymentId === null &&
     p.amountCents === input.amountCents &&
     p.skontoCents === input.skontoCents &&
+    (p.fxDifferenceCents === 0 || input.fxSettled === true) &&
     p.moneyAccountNumber === input.moneyAccountNumber &&
     p.paidAt.getTime() === berlinDayOfIso(input.paidAt).getTime() &&
     p.note === note;
@@ -154,6 +162,7 @@ async function replayPayment(
     bookingDate: p.journalEntry.bookingDate,
     amountCents: p.amountCents,
     skontoCents: p.skontoCents,
+    fxDifferenceCents: p.fxDifferenceCents,
     openCents: counter === null ? 0 : counter - (await activeSettled(tx, orgId, id)),
     replayed: true,
   };
@@ -186,7 +195,7 @@ export async function recordIncomingPaymentWithinTx(
   await lockOrganization(tx, orgId);
   await lockRow(tx, "IncomingInvoice", id, orgId);
   if (!(await isAccountingEnabled(tx, orgId))) throw new AccountingError("NOT_ENABLED");
-  const row = await tx.incomingInvoice.findFirst({ where: { id, orgId }, select: { docType: true, bookedEntryId: true, bookingMode: true } });
+  const row = await tx.incomingInvoice.findFirst({ where: { id, orgId }, select: INCOMING_DOC_SELECT });
   if (!row) throw new NotFoundError(NOT_FOUND);
   const note = input.note !== undefined && input.note.length > 0 ? input.note : null;
   const replay = await replayPayment(tx, orgId, id, input, paymentId, note);
@@ -210,7 +219,14 @@ export async function recordIncomingPaymentWithinTx(
   const counter = entry.lines.find((l) => l.accountNumber === payables);
   if (counter === undefined) throw new AccountingError("VALIDATION");
   const openBefore = counter.amountCents - (await activeSettled(tx, orgId, id));
-  if (input.amountCents + input.skontoCents > openBefore) throw new AccountingError("OVERPAYMENT");
+  let fxDifferenceCents = 0;
+  if (input.fxSettled === true) {
+    if (effectiveHeader(row).fx === null) throw new AccountingError("VALIDATION", [FX_ONLY_FOREIGN]);
+    if (input.amountCents === 0 || openBefore <= 0) throw new AccountingError("OVERPAYMENT");
+    assertFxDifference(openBefore, input.amountCents + input.skontoCents);
+    fxDifferenceCents = openBefore - input.amountCents - input.skontoCents;
+  }
+  if (input.amountCents + input.skontoCents + fxDifferenceCents > openBefore) throw new AccountingError("OVERPAYMENT");
   if (input.skontoCents > 0 && paidDay.getTime() < entry.bookingDate.getTime()) throw new AccountingError("SKONTO_BEFORE_BOOKING");
 
   const settling = await tx.journalLine.findMany({
@@ -218,9 +234,14 @@ export async function recordIncomingPaymentWithinTx(
     orderBy: [{ entryId: "asc" }, { lineNo: "asc" }],
     select: BOOKED_LINE_SELECT,
   });
+  // Weniger gezahlt als offen ist bei der Rechnung ein Ertrag, bei der Erstattung einer Gutschrift ein Aufwand.
+  const fxDifference =
+    fxDifferenceCents === 0
+      ? undefined
+      : { cents: fxDifferenceCents, accountNumber: await fxAccountWithinTx(tx, orgId, fxDifferenceCents > 0 === (row.docType !== "CREDIT_NOTE") ? "GAIN" : "LOSS", actor, now) };
   const draft = planIncomingPayment({
     booking: { entryId: entry.id, text: entry.text, lines: entry.lines.map(toBookedLine), settling: settling.map(toBookedLine) },
-    payment: { id: paymentId, amountCents: input.amountCents, skontoCents: input.skontoCents, paidAt: paidDay, moneyAccountNumber },
+    payment: { id: paymentId, amountCents: input.amountCents, skontoCents: input.skontoCents, paidAt: paidDay, moneyAccountNumber, ...(fxDifference !== undefined ? { fxDifference } : {}) },
     docType: row.docType,
     payablesAccount: payables,
   });
@@ -232,6 +253,7 @@ export async function recordIncomingPaymentWithinTx(
       incomingInvoiceId: id,
       amountCents: input.amountCents,
       skontoCents: input.skontoCents,
+      fxDifferenceCents,
       paidAt: res.bookingDate,
       moneyAccountNumber,
       journalEntryId: res.id,
@@ -240,7 +262,7 @@ export async function recordIncomingPaymentWithinTx(
     },
     select: { id: true },
   });
-  const openCents = openBefore - input.amountCents - input.skontoCents;
+  const openCents = openBefore - input.amountCents - input.skontoCents - fxDifferenceCents;
   await appendChangeLog(tx, {
     orgId,
     entity: INCOMING_ENTITY,
@@ -258,6 +280,7 @@ export async function recordIncomingPaymentWithinTx(
       paidAt: berlinDateKey(res.bookingDate),
       moneyAccountNumber,
       openCents,
+      ...(fxDifferenceCents !== 0 ? { fxDifferenceCents } : {}),
       ...(via === "BANK" ? { via } : {}),
     },
   });
@@ -270,6 +293,7 @@ export async function recordIncomingPaymentWithinTx(
     bookingDate: res.bookingDate,
     amountCents: input.amountCents,
     skontoCents: input.skontoCents,
+    fxDifferenceCents,
     openCents,
     replayed: false,
   };
@@ -313,6 +337,7 @@ export async function reverseIncomingPaymentWithinTx(
       incomingInvoiceId: true,
       amountCents: true,
       skontoCents: true,
+      fxDifferenceCents: true,
       moneyAccountNumber: true,
       journalEntryId: true,
       reversesPaymentId: true,
@@ -331,6 +356,7 @@ export async function reverseIncomingPaymentWithinTx(
       incomingInvoiceId: p.incomingInvoiceId,
       amountCents: p.amountCents,
       skontoCents: p.skontoCents,
+      fxDifferenceCents: p.fxDifferenceCents,
       paidAt: res.bookingDate,
       moneyAccountNumber: p.moneyAccountNumber,
       reversesPaymentId: paymentId,
@@ -355,6 +381,7 @@ export async function reverseIncomingPaymentWithinTx(
       fiscalYear: res.fiscalYear,
       amountCents: p.amountCents,
       skontoCents: p.skontoCents,
+      ...(p.fxDifferenceCents !== 0 ? { fxDifferenceCents: p.fxDifferenceCents } : {}),
       bookingDate: berlinDateKey(res.bookingDate),
       shifted: res.shifted,
       reason,

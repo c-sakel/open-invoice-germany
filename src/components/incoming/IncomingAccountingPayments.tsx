@@ -7,6 +7,8 @@ import { recordIncomingPaymentAction, reverseIncomingPaymentAction } from "@/app
 import { Button } from "@/components/ui/Button";
 import { inputCls } from "@/components/forms/fields";
 import { dayLabel } from "@/components/accounting/accounting-ui";
+import { FX_DIFFERENCE_MAX_BP } from "@/domain/accounting/constants";
+import { withinFxTolerance } from "@/domain/accounting/incoming/fx-amounts";
 import { formatCents } from "@/lib/money";
 import type { IncomingPanelDto } from "./incoming-accounting-core";
 import { buildPaymentInput, centsToInput, INCOMING_DISCLAIMER, type PaymentFormState } from "./incoming-accounting-ui";
@@ -39,6 +41,11 @@ export function IncomingAccountingPayments({ id, dto }: { id: string; dto: Incom
   const receivable = view.openDirection === "RECEIVABLE";
   const suggestion = view.skontoSuggestion;
 
+  // Fremdwaehrung: Weicht die Zahlung vom offenen Betrag ab, kann der Unterschied eine Kursdifferenz sein.
+  const typed = buildPaymentInput(form);
+  const fxGap = view.fx && typed.ok ? open - typed.input.amountCents - typed.input.skontoCents : 0;
+  const asksFx = fxGap !== 0 && withinFxTolerance(open, open - fxGap, FX_DIFFERENCE_MAX_BP);
+
   function set(patch: Partial<PaymentFormState>) {
     // Geänderte Eingaben sind eine neue Zahlung: neue Idempotenz-Id (nur eine identische Wiederholung behält sie).
     setKey(newKey());
@@ -46,7 +53,7 @@ export function IncomingAccountingPayments({ id, dto }: { id: string; dto: Incom
   }
 
   async function submit() {
-    const built = buildPaymentInput(form);
+    const built = buildPaymentInput({ ...form, fxSettled: asksFx && form.fxSettled });
     if (!built.ok) {
       setMsg({ text: built.error, failed: true });
       return;
@@ -58,7 +65,7 @@ export function IncomingAccountingPayments({ id, dto }: { id: string; dto: Incom
       if (r.ok) {
         setKey(newKey());
         setMsg({ text: r.data.replayed ? "Die Zahlung war bereits erfasst." : "Zahlung erfasst.", failed: false });
-        setForm((f) => ({ ...f, amount: r.data.openCents > 0 ? centsToInput(r.data.openCents) : "", skonto: "", note: "" }));
+        setForm((f) => ({ ...f, amount: r.data.openCents > 0 ? centsToInput(r.data.openCents) : "", skonto: "", note: "", fxSettled: false }));
         router.refresh();
       } else setMsg({ text: r.error, failed: true });
     } catch {
@@ -141,6 +148,12 @@ export function IncomingAccountingPayments({ id, dto }: { id: string; dto: Incom
                 Notiz (optional)
                 <input className={`${inputCls} mt-1 w-full`} maxLength={200} aria-label="Zahlungsnotiz" value={form.note} onChange={(e) => set({ note: e.target.value })} />
               </label>
+              {asksFx ? (
+                <label className="flex items-start gap-2 sm:col-span-2">
+                  <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-pen" checked={form.fxSettled ?? false} onChange={(e) => set({ fxSettled: e.target.checked })} />
+                  <span>Damit ist der Beleg vollständig bezahlt ({formatCents(Math.abs(fxGap))} Kursdifferenz)</span>
+                </label>
+              ) : null}
               <div className="flex items-end">
                 <Button variant="primary" disabled={busy} onClick={() => void submit()}>
                   {busy ? "Erfassen …" : "Zahlung erfassen"}
@@ -161,6 +174,7 @@ export function IncomingAccountingPayments({ id, dto }: { id: string; dto: Incom
                 <span>{dayLabel(p.paidDay)}</span>
                 <span className="tabular-nums">{formatCents(p.amountCents)}</span>
                 {p.skontoCents > 0 ? <span className="tabular-nums text-ink-soft">Skonto {formatCents(p.skontoCents)}</span> : null}
+                {p.fxDifferenceCents ? <span className="tabular-nums text-ink-soft">Kursdifferenz {formatCents(Math.abs(p.fxDifferenceCents))}</span> : null}
                 <span className="text-ink-muted">Konto {p.moneyAccountNumber}</span>
                 {p.reversesPaymentId !== null ? <span className="rounded bg-well px-1.5 text-xs">Storno</span> : !p.active ? <span className="rounded bg-well px-1.5 text-xs">storniert</span> : null}
                 {p.note ? <span className="text-ink-soft [overflow-wrap:anywhere]">{p.note}</span> : null}

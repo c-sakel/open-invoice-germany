@@ -24,6 +24,8 @@ const TEXT: Readonly<Record<Exclude<TodoKey, "VAT_RETURN" | "CASH">, (n: number)
   PAYMENT_RETURNS: (n) => ({ title: n === 1 ? "Zurückgegebene Zahlung prüfen" : "Zurückgegebene Zahlungen prüfen", action: "Prüfen", href: "/bankabgleich?tab=RETURN", alert: true }),
   MISSING_RECEIPTS: (n) => ({ title: n === 1 ? "Beleg fehlt" : "Belege fehlen", hint: "Bezahlt, aber noch ohne Beleg", action: "Ergänzen", href: "/buchhaltung/belege-fehlen" }),
   CLARIFY: (n) => ({ title: n === 1 ? "Buchung klären" : "Buchungen klären", hint: "Hier fehlt eine Angabe von dir", action: "Klären", href: "/buchhaltung/klaeren" }),
+  EXPENSE_MISSING: (n) => ({ title: "Regelmäßige Ausgabe prüfen", hint: n === 1 ? "Beleg oder Zahlung ist nicht gekommen" : "Belege oder Zahlungen sind nicht gekommen", action: "Ansehen", href: "/buchhaltung/regelmaessig" }),
+  EXPENSE_REMINDER: (n) => ({ title: n === 1 ? "Kündigungsfrist prüfen" : "Kündigungsfristen prüfen", action: "Ansehen", href: "/buchhaltung/regelmaessig" }),
   INVOICES_OVERDUE: (n) => ({ title: n === 1 ? "Überfällige Rechnung" : "Überfällige Rechnungen", hint: "Zahlung prüfen oder erinnern", action: "Ansehen", href: "/rechnungen?status=overdue", alert: true }),
   INVOICE_DRAFTS: (n) => ({ title: n === 1 ? "Rechnungsentwurf" : "Rechnungsentwürfe", hint: "Fertigstellen und senden", action: "Ansehen", href: "/rechnungen?status=draft" }),
 };

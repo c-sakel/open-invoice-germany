@@ -15,9 +15,8 @@ import { productPriceForScheme } from "@/lib/small-business";
 import { defaultCategoryForScheme } from "@/lib/tax";
 import { MAX_UNIT_PRICE_MILLI_CENTS, formatCents, formatUnitPrice, roundHalfUp } from "@/lib/money";
 import { GROSS_DISCOUNT_NOTICE, type PriceInputResult } from "@/domain/document/price-input";
-import { LineType, TaxCategory, TaxRate, invoiceUpdateLineExtra } from "@/schemas";
+import { type DocRefType, LineType, TaxCategory, TaxRate, invoiceUpdateLineExtra } from "@/schemas";
 import { OssCategorySchema, type OssCategory } from "@/schemas/oss";
-import type { AttachmentDocType } from "@/domain/attachment/manage";
 import type { MailProvider } from "@/lib/mail/provider";
 import { describeError } from "@/lib/safe-error";
 
@@ -222,7 +221,7 @@ export async function resolveRecurring(orgId: string, ref: string) {
 
 /** Loest einen Belegverweis (Nummer oder ID) fuer Beleganhaenge ueber alle DocRefType
  *  hinweg auf — dieselbe Auflosung wie die uebrigen resolve*-Helfer, nur docType-generisch. */
-export async function resolveDocForAttachment(orgId: string, docType: AttachmentDocType, ref: string): Promise<{ id: string }> {
+export async function resolveDocForAttachment(orgId: string, docType: z.infer<typeof DocRefType>, ref: string): Promise<{ id: string }> {
   switch (docType) {
     case "INVOICE":
       return resolveInvoice(orgId, ref);

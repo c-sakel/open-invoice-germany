@@ -215,6 +215,7 @@ Sind Authenticator-Gerät **und** Wiederherstellungscodes verloren, schaltet der
 6. **Ablage:** Eingangsrechnungen liegen unter `ARCHIVE_DIR/incoming/<Firma>/<Jahr>/` write-once und gehören zur Sicherung (Belegarchiv-Volume). Es gibt keine Löschfunktion; die wöchentliche Kettenprüfung vergleicht die Dateien mit ihren Hashes und meldet veränderte oder fehlende Dateien als `ARCHIVE_TAMPERED`.
 7. **Nachlauf:** Der Archiv-Job holt Prüfungen nach, die nach der Annahme nicht abgeschlossen wurden (höchstens 5 je Lauf, ab 2 Minuten Alter).
 8. **Reverse-Proxy:** `client_max_body_size` muss mindestens 21 MB erlauben (REST-Annahme Base64, Datei bis 15 MB), für den Upload der Oberfläche mindestens 16 MB.
+9. **Texterkennung für Belegfotos:** Das Image enthält tesseract mit deutschen und englischen Sprachdaten (rund 100 MB, geschätzt aus den Paketgrößen); ohne Docker installierst du die Pakete `tesseract-ocr`, `tesseract-ocr-deu` und `tesseract-ocr-eng` selbst. Je Bild laufen zwei kurze Prozesse nacheinander mit höchstens 512 MB Arbeitsspeicher (üblich 50 bis 250 MB) und einer Frist von 20 bzw. 40 Sekunden, nie zwei Belege gleichzeitig und ohne Netz. **`RECEIPT_OCR=off`** (in `.env`) schaltet sie ab.
 
 ## Eingangsrechnungen: Postfach-Abruf
 

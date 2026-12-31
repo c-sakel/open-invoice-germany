@@ -16,7 +16,7 @@ cleanup
 
 fail() { echo "FEHLGESCHLAGEN: $1" >&2; exit 1; }
 TABLES_BASE=71  # Tabellenstand vor Zahlungsanbieter
-TABLES_EXPECTED=$((TABLES_BASE + 5 + 4 + 2 + 3 + 4 + 1 + 2 + 8 + 3 + 7 + 4 + 2 + 1 + 2))  # Zahlungsanbieter: PaymentProviderSettings, PaymentProviderAccount, InvoicePayLink, PaymentProviderAttempt, PaymentProviderEvent (76; Stripe: nur Spalten); DATEV: 4 Tabellen (80); Eingangsrechnungen: IncomingInvoice, IncomingInvoiceValidation (82); Postfach-Abruf: InboundMailboxSettings, InboundMailMessage, InboundMailAttachment (85); Kontoabruf: BankFetchSettings, BankConnection, BankConnectionAccount, BankFetchRun (89); Zustellung: InvoiceAutoSend (90); Belege: IncomingExtraction, ExtractionSettings (92); Buchhaltung: AccountingSettings, FiscalYear, LedgerAccount, BookingCategory, JournalEntry, JournalLine, PostingTask, JournalExportItem (100); Buchhaltung Eingang: AccountingPeriod, IncomingAllocation, IncomingPayment (103); Bank und Kasse: BankStatementBalance, BankAssignment, BankRule, BankRuleHit, CashBook, CashEntry, CashCount (110); Auswertung: FixedAsset, AssetEvent, TaxReportSnapshot, EuerYearDecision (114); Belegquellen: PluginConnection, PluginDocument (116); Lernende Vorschlaege: IncomingSupplierRule (117); Lager: StorageLocation, StockMovement (119)
+TABLES_EXPECTED=$((TABLES_BASE + 5 + 4 + 2 + 3 + 4 + 1 + 2 + 8 + 3 + 7 + 4 + 2 + 1 + 2 + 5 + 4))  # Zahlungsanbieter: PaymentProviderSettings, PaymentProviderAccount, InvoicePayLink, PaymentProviderAttempt, PaymentProviderEvent (76; Stripe: nur Spalten); DATEV: 4 Tabellen (80); Eingangsrechnungen: IncomingInvoice, IncomingInvoiceValidation (82); Postfach-Abruf: InboundMailboxSettings, InboundMailMessage, InboundMailAttachment (85); Kontoabruf: BankFetchSettings, BankConnection, BankConnectionAccount, BankFetchRun (89); Zustellung: InvoiceAutoSend (90); Belege: IncomingExtraction, ExtractionSettings (92); Buchhaltung: AccountingSettings, FiscalYear, LedgerAccount, BookingCategory, JournalEntry, JournalLine, PostingTask, JournalExportItem (100); Buchhaltung Eingang: AccountingPeriod, IncomingAllocation, IncomingPayment (103); Bank und Kasse: BankStatementBalance, BankAssignment, BankRule, BankRuleHit, CashBook, CashEntry, CashCount (110); Auswertung: FixedAsset, AssetEvent, TaxReportSnapshot, EuerYearDecision (114); Belegquellen: PluginConnection, PluginDocument (116); Lernende Vorschlaege: IncomingSupplierRule (117); Lager: StorageLocation, StockMovement (119); Geldvorschau: RecurringExpense, RecurringExpenseOccurrence, PaymentOrder, PaymentOrderItem, CashForecastSettings (124); Fahrten und Zeiten: TravelEntry, CustomerNote, TimeEntry, TimeTimer (128)
 
 # Erwartet einen Fehler mit passender Ursache (SQL ueber stdin); ein Tippfehler im SQL darf den Test nicht gruen machen.
 pg_expect_error() {
@@ -72,7 +72,7 @@ run_with_timeout 120 ./scripts/db-prepare.sh >/dev/null
 COUNT=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc \
   "select count(*) from information_schema.tables where table_schema='public'")
 [ "$COUNT" = "$TABLES_EXPECTED" ] || fail "erwartet ${TABLES_EXPECTED} Tabellen, gefunden $COUNT"
-echo "    ok — ${TABLES_EXPECTED} Tabellen angelegt (inkl. _prisma_migrations; Phase 7: BrandingSettings, PrintSettings; Phase 8a: CustomFieldDefinition; Phase 8b: ActivityLog, Notification, NotificationSettings; Phase 10: ApiKey, ApiIdempotency, WebhookEndpoint, WebhookDelivery; Phase 12d: ApiRequestLog, ApiSettings; Phase 13d: DocumentTemplate, Tag, DocumentTag; Phase 14a: BaseInterestRate; Phase 16a: ArchivedDocument, ChainVerification, SystemMarker; Phase 16b: ExchangeRate; Phase 17a: VatIdCheck; Phase 17d: RecoveryCode, PasswordResetToken; Phase 16d: PostalSettings, PostalJob, PostalJobEvent; Phase 18f: RecurringUsage; Kundenportal: CustomerPortalSettings, CustomerPortalLink, CustomerPortalEvent; Bankabgleich: BankStatementImport, BankTransaction, BankMatch, BankCounterpartyHint; Zahlungsaktionen: PaymentRule, PaymentRuleRun; Zahlungsanbieter: PaymentProviderSettings, PaymentProviderAccount, InvoicePayLink, PaymentProviderAttempt, PaymentProviderEvent; DATEV: DatevSettings, DatevAccountMapping, DatevExport, DatevExportItem; Eingangsrechnungen: IncomingInvoice, IncomingInvoiceValidation; Postfach-Abruf: InboundMailboxSettings, InboundMailMessage, InboundMailAttachment; Kontoabruf: BankFetchSettings, BankConnection, BankConnectionAccount, BankFetchRun; Zustellung: InvoiceAutoSend; Belege: IncomingExtraction, ExtractionSettings; Buchhaltung: AccountingSettings, FiscalYear, LedgerAccount, BookingCategory, JournalEntry, JournalLine, PostingTask, JournalExportItem; Buchhaltung Eingang: AccountingPeriod, IncomingAllocation, IncomingPayment; Bank und Kasse: BankStatementBalance, BankAssignment, BankRule, BankRuleHit, CashBook, CashEntry, CashCount; Auswertung: FixedAsset, AssetEvent, TaxReportSnapshot, EuerYearDecision; Lernende Vorschlaege: IncomingSupplierRule; Lager: StorageLocation, StockMovement)"
+echo "    ok — ${TABLES_EXPECTED} Tabellen angelegt (inkl. _prisma_migrations; Phase 7: BrandingSettings, PrintSettings; Phase 8a: CustomFieldDefinition; Phase 8b: ActivityLog, Notification, NotificationSettings; Phase 10: ApiKey, ApiIdempotency, WebhookEndpoint, WebhookDelivery; Phase 12d: ApiRequestLog, ApiSettings; Phase 13d: DocumentTemplate, Tag, DocumentTag; Phase 14a: BaseInterestRate; Phase 16a: ArchivedDocument, ChainVerification, SystemMarker; Phase 16b: ExchangeRate; Phase 17a: VatIdCheck; Phase 17d: RecoveryCode, PasswordResetToken; Phase 16d: PostalSettings, PostalJob, PostalJobEvent; Phase 18f: RecurringUsage; Kundenportal: CustomerPortalSettings, CustomerPortalLink, CustomerPortalEvent; Bankabgleich: BankStatementImport, BankTransaction, BankMatch, BankCounterpartyHint; Zahlungsaktionen: PaymentRule, PaymentRuleRun; Zahlungsanbieter: PaymentProviderSettings, PaymentProviderAccount, InvoicePayLink, PaymentProviderAttempt, PaymentProviderEvent; DATEV: DatevSettings, DatevAccountMapping, DatevExport, DatevExportItem; Eingangsrechnungen: IncomingInvoice, IncomingInvoiceValidation; Postfach-Abruf: InboundMailboxSettings, InboundMailMessage, InboundMailAttachment; Kontoabruf: BankFetchSettings, BankConnection, BankConnectionAccount, BankFetchRun; Zustellung: InvoiceAutoSend; Belege: IncomingExtraction, ExtractionSettings; Buchhaltung: AccountingSettings, FiscalYear, LedgerAccount, BookingCategory, JournalEntry, JournalLine, PostingTask, JournalExportItem; Buchhaltung Eingang: AccountingPeriod, IncomingAllocation, IncomingPayment; Bank und Kasse: BankStatementBalance, BankAssignment, BankRule, BankRuleHit, CashBook, CashEntry, CashCount; Auswertung: FixedAsset, AssetEvent, TaxReportSnapshot, EuerYearDecision; Lernende Vorschlaege: IncomingSupplierRule; Lager: StorageLocation, StockMovement; Geldvorschau: RecurringExpense, RecurringExpenseOccurrence, PaymentOrder, PaymentOrderItem, CashForecastSettings; Fahrten und Zeiten: TravelEntry, CustomerNote, TimeEntry, TimeTimer)"
 
 echo "==> Datenbank leeren und Bestandslage herstellen"
 docker exec "$CONTAINER" psql -U oig -d openinvoice \
@@ -277,7 +277,7 @@ npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >
 # — ebenso ausgeklammert, sonst P1014. Phase 12c: die Marken-Migration UND die Steuersatz-
 # Migration aendern ebenfalls Phase-7-Tabellen (BrandingSettings bzw. DocumentSettings) —
 # aus demselben Grund ausgeklammert.
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260904044136_phase7_settings|20260904140030_phase8b_fixwave|20260907075900_phase11b_layouts|20260907090333_phase11b_footermode_backfill|20260908090100_phase12a_giro_size|20260910090100_phase12c_branding_marke|20260910091100_phase12c_tax_rates|20261111090100_phase16a_gobd_betrieb|20261112090100_phase16b_ausland|20261113090100_phase16e_oss|20261114090100_phase16g_layout|20261115090100_phase17a_erechnung|20261116090100_phase17d_auth|20261117090100_phase16d_postal|20261118090100_phase18c_belegfluss|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260904044136_phase7_settings|20260904140030_phase8b_fixwave|20260907075900_phase11b_layouts|20260907090333_phase11b_footermode_backfill|20260908090100_phase12a_giro_size|20260910090100_phase12c_branding_marke|20260910091100_phase12c_tax_rates|20261111090100_phase16a_gobd_betrieb|20261112090100_phase16b_ausland|20261113090100_phase16e_oss|20261114090100_phase16g_layout|20261115090100_phase17a_erechnung|20261116090100_phase17d_auth|20261117090100_phase16d_postal|20261118090100_phase18c_belegfluss|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -479,7 +479,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260904140030_phase8b_fixwave|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260904140030_phase8b_fixwave|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -617,7 +617,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260907075900_phase11b_layouts|20260907090333_phase11b_footermode_backfill|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260907075900_phase11b_layouts|20260907090333_phase11b_footermode_backfill|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -659,7 +659,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260908090100_phase12a_giro_size|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260908090100_phase12a_giro_size|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -691,7 +691,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260909090100_phase12b_differenz_category|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260909090100_phase12b_differenz_category|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -736,7 +736,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260910090100_phase12c_branding_marke|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260910090100_phase12c_branding_marke|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -771,7 +771,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260910091100_phase12c_tax_rates|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260910091100_phase12c_tax_rates|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -802,7 +802,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260911090100_phase12d_api_log|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260911090100_phase12d_api_log|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -844,7 +844,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260912090100_account_holder|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260912090100_account_holder|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -873,7 +873,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260913090100_phase13d_templates|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260913090100_phase13d_templates|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -901,7 +901,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260913092100_phase13d_tags|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260913092100_phase13d_tags|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -937,7 +937,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260914090100_phase14a_base_interest_rate|20260914091100_phase14a_dunning_segments|20260914093100_hotfix_base_rate_source_text|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260914090100_phase14a_base_interest_rate|20260914091100_phase14a_dunning_segments|20260914093100_hotfix_base_rate_source_text|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 # Bestands-DunningSettings mit 188 bp und OHNE baseRateValidFrom (NULL) — die Migration
@@ -985,7 +985,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260914092100_phase14a_login_hardening|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20260914092100_phase14a_login_hardening|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -1008,7 +1008,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261111090100_phase16a_gobd_betrieb|20261112090100_phase16b_ausland|20261113090100_phase16e_oss|20261114090100_phase16g_layout|20261115090100_phase17a_erechnung|20261116090100_phase17d_auth|20261117090100_phase16d_postal|20261118090100_phase18c_belegfluss|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261111090100_phase16a_gobd_betrieb|20261112090100_phase16b_ausland|20261113090100_phase16e_oss|20261114090100_phase16g_layout|20261115090100_phase17a_erechnung|20261116090100_phase17d_auth|20261117090100_phase16d_postal|20261118090100_phase18c_belegfluss|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -1051,7 +1051,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261112090100_phase16b_ausland|20261113090100_phase16e_oss|20261114090100_phase16g_layout|20261115090100_phase17a_erechnung|20261116090100_phase17d_auth|20261117090100_phase16d_postal|20261118090100_phase18c_belegfluss|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261112090100_phase16b_ausland|20261113090100_phase16e_oss|20261114090100_phase16g_layout|20261115090100_phase17a_erechnung|20261116090100_phase17d_auth|20261117090100_phase16d_postal|20261118090100_phase18c_belegfluss|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -1120,7 +1120,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261113090100_phase16e_oss|20261114090100_phase16g_layout|20261115090100_phase17a_erechnung|20261116090100_phase17d_auth|20261117090100_phase16d_postal|20261118090100_phase18c_belegfluss|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261113090100_phase16e_oss|20261114090100_phase16g_layout|20261115090100_phase17a_erechnung|20261116090100_phase17d_auth|20261117090100_phase16d_postal|20261118090100_phase18c_belegfluss|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -1175,7 +1175,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261114090100_phase16g_layout|20261115090100_phase17a_erechnung|20261116090100_phase17d_auth|20261117090100_phase16d_postal|20261118090100_phase18c_belegfluss|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261114090100_phase16g_layout|20261115090100_phase17a_erechnung|20261116090100_phase17d_auth|20261117090100_phase16d_postal|20261118090100_phase18c_belegfluss|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -1219,7 +1219,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261115090100_phase17a_erechnung|20261116090100_phase17d_auth|20261117090100_phase16d_postal|20261118090100_phase18c_belegfluss|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261115090100_phase17a_erechnung|20261116090100_phase17d_auth|20261117090100_phase16d_postal|20261118090100_phase18c_belegfluss|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -1253,7 +1253,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261116090100_phase17d_auth|20261117090100_phase16d_postal|20261118090100_phase18c_belegfluss|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261116090100_phase17d_auth|20261117090100_phase16d_postal|20261118090100_phase18c_belegfluss|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -1329,7 +1329,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261117090100_phase16d_postal|20261118090100_phase18c_belegfluss|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261117090100_phase16d_postal|20261118090100_phase18c_belegfluss|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -1392,7 +1392,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261118090100_phase18c_belegfluss|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261118090100_phase18c_belegfluss|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -1429,7 +1429,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261119090100_phase18e_payment_means|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -1466,7 +1466,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261119100100_phase18d_api_indexes|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -1500,7 +1500,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261120090100_phase18f_usage|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -1564,7 +1564,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261121090100_kundenportal|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -1612,7 +1612,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261122090100_bankabgleich|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -1672,7 +1672,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261123090100_sammelrechnung|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -1711,7 +1711,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261124090100_zahlungsaktionen|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -1766,7 +1766,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261125090100_zahlungsanbieter|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -1845,7 +1845,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261126090100_stripe|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -1888,7 +1888,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261127090100_datev|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -1965,7 +1965,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261128090100_pflichtpruefungen|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -2005,7 +2005,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261129090100_eingangsrechnungen|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -2050,7 +2050,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261130090100_eingang_ablauf|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -2091,7 +2091,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261201090100_eingang_postfach|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -2145,7 +2145,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261205090100_kontoabruf|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -2203,7 +2203,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261208090100_geldlogik|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -2241,7 +2241,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261209090100_abo_abrechnungsart|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -2275,7 +2275,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261210090100_zustellung_alarme|20261212090100_listen_indizes|20261214090100_belege|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -2403,7 +2403,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261216090100_buchhaltung_kern|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -2451,7 +2451,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261218090100_buchhaltung_eingang|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -2500,7 +2500,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261220090100_bank_kasse|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -2547,7 +2547,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261222090100_auswertung|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -2604,7 +2604,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261224090100_rundungsbetrag|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -2634,7 +2634,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261230090100_belegquellen|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -2673,7 +2673,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261231090100_endpreis|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -2699,7 +2699,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261231100100_steuersatz_dezimal|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -2748,7 +2748,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261231110100_datev_journal|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -2790,7 +2790,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261231180100_vorschlag_vorgabe|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -2826,7 +2826,7 @@ docker exec "$CONTAINER" psql -U oig -d openinvoice \
 npx prisma db execute --url "$DATABASE_URL" \
   --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
 npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
-for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261231200100_lagerbestand)$' | sort); do
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261231200100_lagerbestand|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
   apply_and_mark "$MIG"
 done
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
@@ -2863,5 +2863,118 @@ S70=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select sum(\"qua
 COUNT70=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from information_schema.tables where table_schema='public'")
 [ "$COUNT70" = "$TABLES_EXPECTED" ] || fail "erwartet $TABLES_EXPECTED Tabellen nach Lagerbestand, gefunden $COUNT70"
 echo "    ok — Bestand unveraendert, doppelte Bewegung und doppelter Ort scheitern, ${TABLES_EXPECTED} Tabellen"
+
+echo "==> Fall 71: Belege in Fremdwaehrung — Bestand ohne Kurs, Kursdifferenz 0"
+# Praeambel wie Fall 70, Ausschluss nur der neuen Migration. Bestand: eine Eingangsrechnung in USD, von Hand erfasst.
+docker exec "$CONTAINER" psql -U oig -d openinvoice \
+  -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' >/dev/null
+npx prisma db execute --url "$DATABASE_URL" \
+  --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
+npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261231220100_belege_fremdwaehrung|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
+  apply_and_mark "$MIG"
+done
+docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
+INSERT INTO "Organization" ("id","legalName","addressLine1","postalCode","city","updatedAt")
+  VALUES ('org71','Bestand Einundsiebzig GmbH','Weg 71','99971','Bestadt',NOW());
+INSERT INTO "IncomingInvoice" ("id","orgId","receivedAt","channel","originalFileName","originalMime","originalSize","originalSha256","originalPath","kind","currency","grossCents","createdBy","updatedAt")
+  VALUES ('in71','org71',NOW(),'UPLOAD','r71.pdf','application/pdf',1,'sha71','eingang/r71.pdf','PDF','USD',2000,'test',NOW());
+SQL
+npx prisma migrate deploy --config prisma.postgres.config.ts >/dev/null \
+  || fail "Migration Belege in Fremdwaehrung ist auf der Bestands-DB fehlgeschlagen"
+B71=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select currency || '/' || \"grossCents\" || '/' || coalesce(\"fxCurrency\",'-') || '/' || coalesce(\"fxRateMicros\"::text,'-') || '/' || coalesce(\"fxRateDate\"::text,'-') || '/' || coalesce(\"fxRateSource\",'-') from \"IncomingInvoice\" where id='in71'")
+[ "$B71" = "USD/2000/-/-/-/-" ] || fail "Bestand nach Belege in Fremdwaehrung '$B71'"
+C71=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select data_type || ':' || is_nullable || ':' || column_default from information_schema.columns where table_schema='public' and table_name='IncomingPayment' and column_name='fxDifferenceCents'")
+[ "$C71" = "integer:NO:0" ] || fail "Kursdifferenz der Zahlung '$C71'"
+echo "    ok — Beleg ohne Kurs unveraendert, Kursdifferenz Pflicht mit Standard 0"
+
+echo "==> Fall 72: Geldvorschau — Bestand unveraendert, je Termin eine Zeile, kein Beleg in zwei Sammlern"
+# Praeambel wie Fall 70, Ausschluss nur der neuen Migration. Bestand: eine Organisation, ein Beleg, Benachrichtigungen.
+docker exec "$CONTAINER" psql -U oig -d openinvoice \
+  -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' >/dev/null
+npx prisma db execute --url "$DATABASE_URL" \
+  --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
+npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261231230100_geldvorschau|20261231234100_fahrten_zeiten)$' | sort); do
+  apply_and_mark "$MIG"
+done
+docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
+INSERT INTO "Organization" ("id","legalName","addressLine1","postalCode","city","updatedAt")
+  VALUES ('org72','Bestand Zweiundsiebzig GmbH','Weg 72','99970','Bestadt',NOW());
+INSERT INTO "IncomingInvoice" ("id","orgId","receivedAt","channel","originalFileName","originalMime","originalSize","originalSha256","originalPath","kind","grossCents","createdBy","updatedAt")
+  VALUES ('ii72','org72',NOW(),'UPLOAD','r.pdf','application/pdf',1,'sha72','x/72','OTHER',11900,'test',NOW());
+INSERT INTO "NotificationSettings" ("id","orgId","enabledTypesJson","updatedAt") VALUES ('ns72','org72','["INCOMING_DUE"]',NOW()), ('ns72b','org72b','[]',NOW());
+SQL
+npx prisma migrate deploy --config prisma.postgres.config.ts >/dev/null \
+  || fail "Migration Geldvorschau ist auf der Bestands-DB fehlgeschlagen"
+B72=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select \"grossCents\" || '/' || status || '/' || (select count(*) from \"RecurringExpense\") || '/' || (select count(*) from \"PaymentOrder\") from \"IncomingInvoice\" where id='ii72'")
+[ "$B72" = "11900/NEW/0/0" ] || fail "Bestand nach Geldvorschau '$B72'"
+N72=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select string_agg(\"enabledTypesJson\", ' ' order by id) from \"NotificationSettings\"")
+[ "$N72" = '["INCOMING_DUE","EXPENSE_MISSING","EXPENSE_REMINDER"] ["EXPENSE_MISSING","EXPENSE_REMINDER"]' ] || fail "Benachrichtigungsarten '$N72'"
+docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
+INSERT INTO "RecurringExpense" ("id","orgId","name","interval","amountCents","anchorDay","firstDue","createdBy","updatedBy","updatedAt")
+  VALUES ('re72','org72','Miete','MONTHLY',80000,1,'2027-01-01','test','test',NOW());
+INSERT INTO "RecurringExpenseOccurrence" ("id","orgId","expenseId","dueOn","incomingInvoiceId","updatedAt") VALUES ('ro72','org72','re72','2027-01-01','ii72',NOW());
+INSERT INTO "PaymentOrder" ("id","orgId","requestKey","messageId","executionDate","debtorName","debtorIban","itemCount","totalCents","fileName","fileXml","fileSha256","createdBy")
+  VALUES ('po72a','org72','schluessel-a','MSG72A','2027-01-04','Bestand','DE89370400440532013000',1,11900,'a.xml','<a/>','x','test'),
+         ('po72b','org72','schluessel-b','MSG72B','2027-01-04','Bestand','DE89370400440532013000',1,11900,'b.xml','<b/>','y','test');
+INSERT INTO "PaymentOrderItem" ("id","orgId","orderId","incomingInvoiceId","activeKey","position","creditorName","creditorIban","remittance","endToEndId","amountCents")
+  VALUES ('pi72a','org72','po72a','ii72','ii72',1,'Lieferant','DE02120300000000202051','R-1','E2E-1',11900);
+SQL
+pg_expect_error 'duplicate key|RecurringExpenseOccurrence' "zweite Zeile zum selben Termin wurde angenommen" <<'SQL'
+INSERT INTO "RecurringExpenseOccurrence" ("id","orgId","expenseId","dueOn","updatedAt") VALUES ('ro72b','org72','re72','2027-01-01',NOW());
+SQL
+pg_expect_error 'duplicate key|PaymentOrderItem' "Beleg in zwei gueltigen Sammlern wurde angenommen" <<'SQL'
+INSERT INTO "PaymentOrderItem" ("id","orgId","orderId","incomingInvoiceId","activeKey","position","creditorName","creditorIban","remittance","endToEndId","amountCents")
+  VALUES ('pi72b','org72','po72b','ii72','ii72',1,'Lieferant','DE02120300000000202051','R-1','E2E-2',11900);
+SQL
+# Nach der Ruecknahme (activeKey NULL) darf der Beleg in einen neuen Sammler.
+docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
+UPDATE "PaymentOrderItem" SET "activeKey"=NULL, "releasedAt"=NOW() WHERE id='pi72a';
+INSERT INTO "PaymentOrderItem" ("id","orgId","orderId","incomingInvoiceId","activeKey","position","creditorName","creditorIban","remittance","endToEndId","amountCents")
+  VALUES ('pi72c','org72','po72b','ii72','ii72',1,'Lieferant','DE02120300000000202051','R-1','E2E-3',11900);
+SQL
+COUNT72=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from information_schema.tables where table_schema='public'")
+[ "$COUNT72" = "$TABLES_EXPECTED" ] || fail "erwartet $TABLES_EXPECTED Tabellen nach Geldvorschau, gefunden $COUNT72"
+echo "    ok — Bestand unveraendert, doppelter Termin und doppelter Export scheitern, ${TABLES_EXPECTED} Tabellen"
+
+echo "==> Fall 73: Fahrten, Notizen und Zeiten — Bestand unveraendert, verworfener Entwurf gibt Zeiten frei, eine Uhr je Anmeldung"
+# Praeambel wie Fall 70, Ausschluss nur der neuen Migration. Bestand: zwei Organisationen, ein Kunde, ein Entwurf.
+docker exec "$CONTAINER" psql -U oig -d openinvoice \
+  -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' >/dev/null
+npx prisma db execute --url "$DATABASE_URL" \
+  --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
+npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20261231234100_fahrten_zeiten)$' | sort); do
+  apply_and_mark "$MIG"
+done
+docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
+INSERT INTO "Organization" ("id","legalName","addressLine1","postalCode","city","updatedAt")
+  VALUES ('org73','Bestand Dreiundsiebzig GmbH','Weg 73','99973','Bestadt',NOW()), ('org73b','Zweite Dreiundsiebzig GmbH','Weg 74','99973','Bestadt',NOW());
+INSERT INTO "Customer" ("id","orgId","name","addressLine1","postalCode","city","updatedAt") VALUES ('c73','org73','Kunde Muster','Weg 1','99973','Bestadt',NOW()), ('c73b','org73b','Zweiter Kunde','Weg 2','99973','Bestadt',NOW());
+INSERT INTO "Invoice" ("id","orgId","customerId","grossTotalCents","updatedAt") VALUES ('inv73','org73','c73',11900,NOW());
+SQL
+npx prisma migrate deploy --config prisma.postgres.config.ts >/dev/null \
+  || fail "Migration Fahrten und Zeiten ist auf der Bestands-DB fehlgeschlagen"
+B73=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select i.status || '/' || i.\"grossTotalCents\" || '/' || c.name || '/' || (select count(*) from \"TimeEntry\") from \"Invoice\" i join \"Customer\" c on c.id=i.\"customerId\"")
+[ "$B73" = "DRAFT/11900/Kunde Muster/0" ] || fail "Bestand nach Fahrten und Zeiten '$B73'"
+docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
+INSERT INTO "TimeEntry" ("id","orgId","customerId","day","minutes","activity","rateCents","invoiceId","createdBy","updatedAt") VALUES ('te73','org73','c73','2026-12-01',90,'Beratung',9000,'inv73','test',NOW());
+INSERT INTO "TimeTimer" ("id","orgId","startedBy","customerId","activity","rateCents") VALUES ('tt73','org73','a@example.com','c73','Beratung',9000), ('tt73b','org73b','a@example.com','c73b','Beratung',9000);
+INSERT INTO "TravelEntry" ("id","orgId","kind","day","endDay","toPlace","purpose","customerId","km","vehicle","amountCents","createdBy","updatedAt") VALUES ('tr73','org73','DRIVE','2026-12-01','2026-12-01','Musterstadt','Termin','c73',50,'CAR',1500,'test',NOW());
+INSERT INTO "CustomerNote" ("id","orgId","customerId","day","text","createdBy","updatedAt") VALUES ('cn73','org73','c73','2026-12-01','Notiz','test',NOW()), ('cn73b','org73b','c73b','2026-12-01','Notiz','test',NOW());
+SQL
+pg_expect_error 'duplicate key|TimeTimer' "zweite Uhr derselben Anmeldung wurde angenommen" <<'SQL'
+INSERT INTO "TimeTimer" ("id","orgId","startedBy","customerId","activity","rateCents") VALUES ('tt73c','org73','a@example.com','c73','Zweite',9000);
+SQL
+pg_expect_error 'foreign key|violates' "Kunde mit erfassten Zeiten wurde geloescht" <<'SQL'
+DELETE FROM "Customer" WHERE id='c73';
+SQL
+docker exec "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q -c "DELETE FROM \"Invoice\" WHERE id='inv73'; DELETE FROM \"Customer\" WHERE id='c73b';" >/dev/null
+F73=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select coalesce(max(\"invoiceId\"),'frei') || '/' || count(*) || '/' || (select string_agg(id, ',' order by id) from \"CustomerNote\") || '/' || (select string_agg(id, ',' order by id) from \"TimeTimer\") from \"TimeEntry\"")
+[ "$F73" = "frei/1/cn73/tt73" ] || fail "Nach verworfenem Entwurf und geloeschtem Kunden '$F73'"
+COUNT73=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from information_schema.tables where table_schema='public'")
+[ "$COUNT73" = "$TABLES_EXPECTED" ] || fail "erwartet $TABLES_EXPECTED Tabellen nach Fahrten und Zeiten, gefunden $COUNT73"
+echo "    ok — Bestand unveraendert, Zeit nach verworfenem Entwurf frei, eine Uhr je Anmeldung, ${TABLES_EXPECTED} Tabellen"
 
 echo "ALLE TESTS BESTANDEN"

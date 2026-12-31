@@ -47,6 +47,9 @@ export const NOTIFICATION_TYPES = {
   RECEIPT_MISSING: "Belege fehlen zu Bank- und Kassenbuchungen",
   VAT_RETURN_DUE: "Umsatzsteuer-Voranmeldung oder Sondervorauszahlung bald fällig",
   ZM_DUE: "Zusammenfassende Meldung bald fällig",
+  EXPENSE_MISSING: "Regelmäßige Ausgabe: Beleg oder Zahlung fehlt",
+  EXPENSE_REMINDER: "Regelmäßige Ausgabe: Erinnerung an die Kündigungsfrist",
+  CUSTOMER_REMINDER: "Erinnerung aus einer Kundennotiz",
 } as const;
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES;
@@ -74,8 +77,9 @@ export const ALARM_MAIL_TYPES: readonly NotificationType[] = [
   "POSTAL_FAILED",
 ];
 
+/** Immer zugestellt, nicht abwaehlbar. Eine Erinnerung hat der Nutzer selbst gesetzt; sie ist trotzdem kein Alarm (keine Sofort-Mail). */
 export function isMandatoryNotificationType(type: NotificationType): boolean {
-  return MANDATORY_NOTIFICATION_TYPES.includes(type);
+  return type === "CUSTOMER_REMINDER" || MANDATORY_NOTIFICATION_TYPES.includes(type);
 }
 
 function withMandatory(types: NotificationType[]): NotificationType[] {

@@ -33,6 +33,9 @@ const nextConfig: NextConfig = {
       // Der Worker fuer die PDF-Textebene importiert die Bibliothek selbst (Legacy-Build fuer Node, ohne Canvas).
       "./node_modules/pdfjs-dist/legacy/**/*",
       "./node_modules/pdfjs-dist/package.json",
+      // Seitenbilder am Handy: Bilder aus Scannern ohne WebAssembly (src/app/api/pdf-assets).
+      "./node_modules/pdfjs-dist/wasm/*_nowasm_fallback.js",
+      "./node_modules/pdfjs-dist/wasm/LICENSE_*",
     ],
   },
   // Sicherheitsheader fuer alle Antworten; die CSP setzt src/proxy.ts (zur Laufzeit per SECURITY_CSP schaltbar).

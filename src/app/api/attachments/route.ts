@@ -2,10 +2,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getActiveOrg } from "@/lib/org";
 import { AuthRequiredError, authRequiredResponse, requireSessionActor } from "@/lib/auth/require-session";
-import { addAttachment, type AttachmentDocType } from "@/domain/attachment/manage";
+import { addAttachment, AttachmentDocType } from "@/domain/attachment/manage";
 import { AttachmentValidationError } from "@/lib/attachments/storage";
 import { RelationError } from "@/domain/relations";
-import { DocRefType } from "@/schemas";
 import { MAX_ATTACHMENT_FILE_BYTES, MAX_ATTACHMENT_TOTAL_BYTES_PER_DOC } from "@/lib/attachments/mime";
 import { describeError } from "@/lib/safe-error";
 import { issuesText } from "@/lib/forms/issue-text";
@@ -17,7 +16,7 @@ export const runtime = "nodejs";
 const CONTENT_LENGTH_TOLERANCE_BYTES = 64 * 1024;
 
 const fieldsSchema = z.object({
-  docType: DocRefType,
+  docType: AttachmentDocType,
   docId: z.string().min(1),
 });
 
@@ -71,7 +70,7 @@ export async function POST(req: Request) {
   if (!parsedFields.success) {
     return NextResponse.json({ error: "docType/docId fehlen oder sind ungueltig." }, { status: 400 });
   }
-  const { docType, docId } = parsedFields.data as { docType: AttachmentDocType; docId: string };
+  const { docType, docId } = parsedFields.data;
 
   const files = formData.getAll("files").filter((f): f is File => f instanceof File);
   if (files.length === 0) {

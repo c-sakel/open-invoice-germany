@@ -5,6 +5,7 @@
  * abgerufen 2026-11-30, SHA-256 geprüft. Jede Zeile (Nummer, Kennzahl, Text) gegen `pdftotext -layout` geprüft: Vordruck
  * Seite 1 = PDF-Seite 3 (Zeilen 12–21), Seite 2 = PDF-Seite 4 (Zeilen 29–61), Seite 3 = PDF-Seite 5 (Zeilen 63–71),
  * Seite 4 = PDF-Seite 6 (Zeilen 107/108). Texte wörtlich, Zeilenumbrüche und Silbentrennung des Vordrucks entfernt.
+ * Ausnahme Zeile 72 (privates Fahrzeug, 2026-12-31): nur nach der Anleitung, daher `verified: false`.
  * Begründungen der Zuordnung aus der Anleitung zur Anlage EÜR 2026 (PDF-Seiten 15–22).
  *
  * Zuordnung: der EÜR-Schlüssel der Journalzeile bestimmt die Zeile; verfeinert nur über Snapshots der Journalzeile
@@ -67,6 +68,8 @@ export const EUER_LINES_2026: readonly EuerFormLine[] = [
   line(69, { ABZ: 144 }, "Leasingkosten", "BA", 5),
   line(70, { ABZ: 145 }, "Steuern, Versicherungen und Maut", "BA", 5),
   line(71, { ABZ: 146 }, "Sonstige tatsächliche Fahrtkosten ohne AfA und Zinsen (z. B. Reparaturen, Wartungen, Treibstoff, Kosten für Flugstrecken, Kosten für öffentliche Verkehrsmittel)", "BA", 5),
+  // Zeile aus der ELSTER-Anleitung zu Zeile 72; Kennzahl und Wortlaut nicht am Vordruck selbst geprüft.
+  { ...line(72, { ABZ: 147 }, "Fahrtkosten für nicht zum Betriebsvermögen gehörende Fahrzeuge (Nutzungseinlage)", "BA", 5), verified: false, page: null },
   line(107, { ABZ: 122 }, "Entnahmen einschließlich Sach-, Leistungs- und Nutzungsentnahmen", "ENTNAHME_EINLAGE", 6),
   line(108, { ABZ: 123 }, "Einlagen einschließlich Sach-, Leistungs- und Nutzungseinlagen", "ENTNAHME_EINLAGE", 6),
 ];
@@ -223,7 +226,9 @@ export function resolveEuerLine(input: EuerLineInput): EuerLineResolution {
       if (categoryKey === "KFZ_LEASING") return at(69, vordruck(69));
       if (categoryKey === "KFZ_STEUER" || categoryKey === "KFZ_VERSICHERUNG") return at(70, vordruck(70));
       if (categoryKey === "KFZ_BETRIEB" || categoryKey === "KFZ_REPARATUR") return at(71, vordruck(71));
-      return ambiguous(euerKey, "Kfz-Kosten ohne eindeutige Kategorie: Zeile 69, 70 oder 71 nicht bestimmbar");
+      // Anleitung Zeile 72: betrieblich genutzte Privatfahrzeuge, 0,30 € je vollem km.
+      if (categoryKey === "KFZ_PRIVATFAHRZEUG") return at(72, anleitung(72));
+      return ambiguous(euerKey, "Kfz-Kosten ohne eindeutige Kategorie: Zeile 69, 70, 71 oder 72 nicht bestimmbar");
     case "BA_WERBUNG":
       return at(55, vordruck(55));
     case "BA_GESCHENKE_ABZ":

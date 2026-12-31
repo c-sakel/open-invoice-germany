@@ -16,6 +16,7 @@ import type { IncomingReason } from "@/domain/bank/match-incoming";
 import type { PaymentCreatedBy } from "@/domain/invoice/payment";
 import { receiptPaymentSchema } from "@/schemas/bank-accounting";
 import type { AllocationSaveInput } from "@/schemas/accounting-incoming";
+import { FX_SUGGEST_MAX_BP } from "../constants";
 import { AccountingError } from "../errors";
 import { ALLOCATION_CHANGED_HINT } from "../incoming/book";
 import { allocationSha256, assertIncomingId, cleanActor, parseOrValidation, resolveNow, saveIncomingAllocationWithinTx } from "../incoming/allocation";
@@ -31,6 +32,8 @@ export interface ReceiptPaymentMatch {
   /** Betrag, der dem Umsatz zugeordnet wird. */
   amountCents: number;
   skontoCents: number;
+  /** Beleg in Fremdwaehrung: Unterschied, der als Kursdifferenz gebucht wird (> 0 weniger gezahlt als offen). */
+  fxDifferenceCents?: number;
   counterpartyName: string | null;
   remittance: string;
   /** Bereits zugeordneter Betrag des Umsatzes (Stand der Anzeige). */
@@ -49,17 +52,22 @@ const MAX_DISCOUNT_PERCENT = 10;
 
 /** Passt der Betrag (genau oder mit Skonto) und ist der Treffer mehr als ein Zufall in weiter Ferne? */
 function plausible(s: DebitSuggestion): boolean {
-  if (!s.reasons.includes("AMOUNT") && !s.reasons.includes("SKONTO")) return false;
+  if (!s.reasons.includes("AMOUNT") && !s.reasons.includes("SKONTO") && !s.reasons.includes("FX")) return false;
   return !s.reasons.includes("DATE_FAR") || s.reasons.some((r) => BACKING.has(r));
 }
 
-export async function paymentsForReceipt(orgId: string, incomingInvoiceId: string): Promise<ReceiptPaymentMatch[]> {
+/**
+ * `chosenTxId`: Umsatz, den der Mensch selbst zu diesem Beleg gebracht hat; dann reicht bei Fremdwaehrung ein aehnlicher
+ * Betrag. `assumeManualJson`: Angaben von Hand, die noch nicht gespeichert sind (Vorschau im Formular).
+ */
+export async function paymentsForReceipt(orgId: string, incomingInvoiceId: string, chosenTxId?: string, assumeManualJson?: string): Promise<ReceiptPaymentMatch[]> {
   assertIncomingId(incomingInvoiceId);
   if (!(await isAccountingEnabled(dbInternal, orgId))) return [];
-  const doc = await openIncoming(orgId, incomingInvoiceId);
+  const doc = await openIncoming(orgId, incomingInvoiceId, assumeManualJson);
   if (doc === null || doc.currency !== "EUR") return [];
   const from = doc.issueDay === null ? null : new Date(`${doc.issueDay}T00:00:00.000Z`);
-  const least = doc.target === "INCOMING_PAID" ? doc.openCents : Math.floor((doc.openCents * (100 - MAX_DISCOUNT_PERCENT)) / 100);
+  const least = doc.target === "INCOMING_PAID" && !doc.foreign ? doc.openCents : Math.floor((doc.openCents * (100 - MAX_DISCOUNT_PERCENT)) / 100);
+  const most = doc.foreign ? Math.ceil((doc.openCents * (10_000 + FX_SUGGEST_MAX_BP)) / 10_000) : doc.openCents;
   const txs = await dbInternal.bankTransaction.findMany({
     where: {
       orgId,
@@ -68,7 +76,7 @@ export async function paymentsForReceipt(orgId: string, incomingInvoiceId: strin
       direction: doc.docType === "CREDIT_NOTE" ? "CRDT" : "DBIT",
       ...(from === null ? {} : { bookingDate: { gte: from, lte: new Date(from.getTime() + SEARCH_DAYS * DAY_MS) } }),
       OR: [
-        { status: "OPEN", amountCents: { gte: least, lte: doc.openCents } },
+        { status: "OPEN", amountCents: { gte: least, lte: most } },
         { status: "PARTIAL", amountCents: { gte: least } },
       ],
     },
@@ -76,7 +84,11 @@ export async function paymentsForReceipt(orgId: string, incomingInvoiceId: strin
     take: MAX_CANDIDATES,
     select: { id: true, bookingDate: true, amountCents: true, allocatedCents: true, counterpartyName: true, remittance: true },
   });
-  const suggestions = await suggestDebitMatches(orgId, txs.map((t) => t.id), { incomingInvoiceId });
+  const suggestions = await suggestDebitMatches(orgId, txs.map((t) => t.id), {
+    incomingInvoiceId,
+    ...(chosenTxId === undefined ? {} : { chosenTxId }),
+    ...(assumeManualJson === undefined ? {} : { assumeManualJson }),
+  });
   return txs
     .flatMap((t) => {
       const s = (suggestions.get(t.id) ?? []).find(plausible);
@@ -86,6 +98,7 @@ export async function paymentsForReceipt(orgId: string, incomingInvoiceId: strin
         day: t.bookingDate.toISOString().slice(0, 10),
         amountCents: s.paymentCents,
         skontoCents: s.skontoCents,
+        ...(s.fxDifferenceCents !== undefined ? { fxDifferenceCents: s.fxDifferenceCents } : {}),
         counterpartyName: t.counterpartyName,
         remittance: t.remittance,
         allocatedCents: t.allocatedCents,
@@ -116,6 +129,8 @@ export function assignReceipt(
     target: DebitSuggestion["target"];
     amountCents: number;
     skontoCents: number;
+    /** Beleg in Fremdwaehrung: Unterschied zum offenen Betrag als Kursdifferenz buchen. */
+    fxSettled?: boolean;
     expectedAllocatedCents: number;
     idempotencyKey: string;
     allocation?: AllocationSaveInput;
@@ -126,7 +141,7 @@ export function assignReceipt(
 ): Promise<BankAssignResult> {
   const who = cleanActor(actor);
   const now = resolveNow(options);
-  const base = { incomingInvoiceId: p.incomingInvoiceId, amountCents: p.amountCents };
+  const base = { incomingInvoiceId: p.incomingInvoiceId, amountCents: p.amountCents, ...(p.fxSettled ? { fxSettled: true } : {}) };
   const prepareWithinTx = async (tx: Prisma.TransactionClient): Promise<void> => {
     if (p.target !== "INCOMING_PAID") return;
     if (p.allocation !== undefined) await saveIncomingAllocationWithinTx(tx, orgId, p.incomingInvoiceId, p.allocation, who, now);
@@ -167,8 +182,8 @@ export async function bookReceiptWithPayment(orgId: string, incomingInvoiceId: s
   if (stored !== null) target = stored.target === "INCOMING_PAID" ? "INCOMING_PAID" : "INCOMING_PAYMENT";
   else {
     const doc = await openIncoming(orgId, incomingInvoiceId);
-    const match = (await paymentsForReceipt(orgId, incomingInvoiceId)).find((m) => m.transactionId === input.transactionId);
-    if (doc === null || match === undefined || match.amountCents !== input.amountCents || match.skontoCents !== input.skontoCents) throw new AccountingError("BANK_CONFLICT");
+    const match = (await paymentsForReceipt(orgId, incomingInvoiceId, input.transactionId)).find((m) => m.transactionId === input.transactionId);
+    if (doc === null || match === undefined || match.amountCents !== input.amountCents || match.skontoCents !== input.skontoCents || (match.fxDifferenceCents !== undefined) !== (input.fxSettled === true)) throw new AccountingError("BANK_CONFLICT");
     target = doc.target;
   }
   const r = await assignReceipt(orgId, input.transactionId, { ...input, incomingInvoiceId, target }, actor, options);

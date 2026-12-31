@@ -59,6 +59,10 @@ model Organization {
   numberRanges     NumberRange[]
   changeLogs       ChangeLog[]
 
+  recurringExpenses    RecurringExpense[]
+  paymentOrders        PaymentOrder[]
+  cashForecastSettings CashForecastSettings?
+
   documentRelations       DocumentRelation[]
   deliveryNotes           DeliveryNote[]
   textTemplates           TextTemplate[]
@@ -131,6 +135,10 @@ model Organization {
   taxReportSnapshots      TaxReportSnapshot[]
   euerYearDecisions       EuerYearDecision[]
   sepaCreditorId          String? // Phase 18e: SEPA-Glaeubiger-ID (BT-90), normalisiert
+  travelEntries           TravelEntry[]
+  customerNotes           CustomerNote[]
+  timeEntries             TimeEntry[]
+  timeTimers              TimeTimer[]
 }
 
 /// Kunde / Leistungsempfänger.
@@ -184,15 +192,15 @@ model Customer {
   // Systemdefault) greift wie bei defaultPaymentTermsDays. Reiner Stammdaten-Zustand,
   // wirkt nie rueckwirkend auf bestehende Belege (Snapshots).
   defaultCurrency         String? // 3 Grossbuchstaben, z.B. EUR — sonst Beleg-Default
-  defaultDiscountPermille Int       @default(0) // 0..1000 (=0..100%), Vorschlag fuer neue Belege
+  defaultDiscountPermille Int            @default(0) // 0..1000 (=0..100%), Vorschlag fuer neue Belege
   invoiceEmail            String? // Rechnungsversand-Empfaenger, falls abweichend von email
   invoiceCc               String? // kommagetrennte CC-Adressen fuer Rechnungsversand
   quoteEmail              String? // Angebotsversand-Empfaenger, falls abweichend von email
-  eInvoicePreferred       Boolean   @default(false) // Kunde bevorzugt XRechnung/ZUGFeRD
+  eInvoicePreferred       Boolean        @default(false) // Kunde bevorzugt XRechnung/ZUGFeRD
   orderReference          String? // Vorbelegung Bestellnummer (BT-13), siehe Invoice.orderNumber
   deliveryTermsText       String? // Vorschlag fuer Invoice/Quote.deliveryTerms
   paymentTermsText        String? // Vorschlag fuer Invoice/Quote.paymentTerms (Freitext, zusaetzlich zu defaultPaymentTermsDays)
-  language                String    @default("de") // ISO-639-1, Kleinbuchstaben
+  language                String         @default("de") // ISO-639-1, Kleinbuchstaben
   customFieldsJson        String? // Werte je CustomFieldDefinition.key, via Zod geparst (customFieldValuesSchema)
   sepaMandateReference    String? // Phase 18e: Mandatsreferenz (BT-89)
   sepaMandateSignedAt     DateTime? // Datum der Unterschrift (nur PDF-Vorabankuendigung)
@@ -200,6 +208,10 @@ model Customer {
   sepaDebitAccountName    String? // Kontoinhaber, nur PDF
   datevAccount            Int? // Debitorennummer; nach dem ersten Export unveraenderlich (Domain)
   datevCreditorAccount    Int? // Kreditorennummer; nach der ersten Uebergabe unveraenderlich (Domain)
+  travelEntries           TravelEntry[]
+  customerNotes           CustomerNote[]
+  timeEntries             TimeEntry[]
+  timeTimers              TimeTimer[]
 
   @@unique([orgId, datevAccount])
   @@unique([orgId, datevCreditorAccount])
@@ -546,6 +558,7 @@ model Invoice {
   cardHolderName          String? // BT-88
   cardNetwork             String? // UBL NetworkID (Pflicht in CardAccount), CII ohne Entsprechung
   directDebitSnapshotJson String? // BG-19-Snapshot beim Festschreiben (directDebitSnapshotSchema), sonst NULL
+  timeEntries             TimeEntry[]
 
   @@index([orgId])
   @@index([orgId, updatedAt]) // Phase 18d: Abgleich updatedSince
@@ -1429,7 +1442,7 @@ model DocumentAttachment {
   id          String       @id @default(cuid())
   orgId       String
   org         Organization @relation(fields: [orgId], references: [id])
-  docType     String // QUOTE | INVOICE | DELIVERY_NOTE | DUNNING | RECURRING
+  docType     String // QUOTE | INVOICE | DELIVERY_NOTE | DUNNING | RECURRING | CUSTOMER
   docId       String
   filename    String
   mime        String
@@ -1441,6 +1454,101 @@ model DocumentAttachment {
 
   @@unique([orgId, sha256, docType, docId])
   @@index([orgId, docType, docId])
+}
+
+/// Fahrt (Kilometerpauschale) oder Reise (Verpflegungspauschale) des Unternehmers selbst. Tage und Uhrzeiten als Berliner
+/// Ortszeit in Textform (`JJJJ-MM-TT`, `HH:MM`). `receiptId` gesetzt = als Eigenbeleg gebucht, dann nicht mehr aenderbar.
+model TravelEntry {
+  id              String           @id @default(cuid())
+  orgId           String
+  org             Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  kind            String // DRIVE | TRIP
+  day             String // Tag der Fahrt bzw. Beginn der Reise
+  startTime       String? // nur TRIP
+  endDay          String // bei DRIVE = day
+  endTime         String? // nur TRIP
+  fromPlace       String? // nur DRIVE
+  toPlace         String // Ziel bzw. Reiseort
+  purpose         String
+  customerId      String?
+  customer        Customer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  km              Int? // einfache Strecke in vollen Kilometern, nur DRIVE
+  roundTrip       Boolean          @default(false)
+  vehicle         String? // CAR | OTHER, nur DRIVE
+  country         String? // Reise ins Ausland: Land, Saetze von Hand
+  fullDayCents    Int? // Satz fuer 24 Stunden, nur TRIP
+  partialDayCents Int? // Satz fuer An-/Abreisetag und mehr als 8 Stunden, nur TRIP
+  mealsJson       String? // je Tag abgezogene Mahlzeiten, nur TRIP
+  continuesBefore Boolean          @default(false) // Reise ueber den Jahreswechsel: Teil 2 beginnt nicht mit einer Anreise
+  continuesAfter  Boolean          @default(false) // Teil 1 endet nicht mit einer Abreise
+  amountCents     Int
+  receiptId       String?
+  receipt         IncomingInvoice? @relation(fields: [receiptId], references: [id], onDelete: SetNull)
+  createdBy       String
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([orgId, day])
+  @@index([receiptId])
+  @@index([customerId])
+}
+
+/// Notiz an der Kundenkarte, frei aenderbar und loeschbar (kein Buchungsbeleg); `remindOn` meldet sich einmal am Berliner Tag.
+model CustomerNote {
+  id         String       @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  customerId String
+  customer   Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  day        String // JJJJ-MM-TT
+  text       String
+  remindOn   String? // JJJJ-MM-TT
+  createdBy  String
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@index([orgId, customerId, day])
+  @@index([orgId, remindOn])
+}
+
+/// Erfasste Zeit je Kunde. `invoiceId` gesetzt = steht auf dieser Rechnung (oder deren Entwurf); wird der Entwurf verworfen,
+/// ist die Zeit wieder offen.
+model TimeEntry {
+  id         String       @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  customerId String
+  customer   Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  day        String // JJJJ-MM-TT
+  minutes    Int
+  activity   String
+  rateCents  Int // Stundensatz netto (Kleinunternehmer: Endpreis)
+  billable   Boolean      @default(true)
+  invoiceId  String?
+  invoice    Invoice?     @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  createdBy  String
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@index([orgId, customerId, invoiceId])
+  @@index([orgId, day])
+  @@index([invoiceId])
+}
+
+/// Laufende Stoppuhr, hoechstens eine je Firma und Anmeldung; laeuft auf dem Server weiter, auch wenn das Handy schlaeft.
+model TimeTimer {
+  id         String       @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  startedBy  String
+  startedAt  DateTime     @default(now())
+  customerId String
+  customer   Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  activity   String
+  rateCents  Int
+
+  @@unique([orgId, startedBy])
+  @@index([customerId])
 }
 
 /// Aktivitaetsprotokoll (Phase 8b, Task 3) — GoBD-KEIN Ersatz fuer die ChangeLog-Hash-Kette
@@ -1974,6 +2082,8 @@ model BankTransaction {
   counterpartOf    BankAssignment[]    @relation("BankAssignmentCounterpart")
   ruleHits         BankRuleHit[]
 
+  expenseOccurrence RecurringExpenseOccurrence?
+
   @@unique([orgId, fingerprint])
   @@index([orgId, status, bookingDate])
   @@index([importId])
@@ -2323,10 +2433,18 @@ model IncomingInvoice {
   bookedAt          DateTime?
   bookedBy          String?
   bookingMode       String? // OPEN | PAID
+  fxCurrency        String? // Fremdwaehrung, zu der der Kurs gehoert (weicht sie von der Belegwaehrung ab, gilt er nicht)
+  fxRateMicros      Int? // Einheiten der Fremdwaehrung je EUR (Micros); nur ueber den Buchungsdienst
+  fxRateDate        DateTime? // Tag bzw. Monatserster des Kurses
+  fxRateSource      String? // BMF_MONTHLY | ECB_DAILY | MANUAL
   allocations       IncomingAllocation[]
   payments          IncomingPayment[]
   bankAssignments   BankAssignment[]
   pluginDocuments   PluginDocument[]
+  travelEntries     TravelEntry[]
+
+  expenseOccurrence RecurringExpenseOccurrence?
+  paymentOrderItems PaymentOrderItem[]
 
   @@unique([orgId, originalSha256])
   @@index([orgId, status, receivedAt])
@@ -2839,6 +2957,7 @@ model IncomingPayment {
   incomingInvoice    IncomingInvoice  @relation(fields: [incomingInvoiceId], references: [id], onDelete: Restrict)
   amountCents        Int
   skontoCents        Int              @default(0)
+  fxDifferenceCents  Int              @default(0) // Kursdifferenz: ausgeglichen, aber nicht gezahlt (> 0 Ertrag, < 0 Aufwand bei Rechnungen)
   paidAt             DateTime
   moneyAccountNumber Int
   reversesPaymentId  String?          @unique
@@ -3201,4 +3320,114 @@ model PluginDocument {
   @@unique([orgId, pluginId, externalId])
   @@index([orgId, pluginId, createdAt])
   @@index([incomingInvoiceId])
+}
+
+/// Regelmaessige Ausgabe: erwartet je Termin Beleg und Zahlung, bucht nie. DISMISSED = Vorschlag abgelehnt.
+model RecurringExpense {
+  id                String                       @id @default(cuid())
+  orgId             String
+  org               Organization                 @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  name              String
+  status            String                       @default("ACTIVE") // ACTIVE | PAUSED | ENDED | DISMISSED
+  interval          String // MONTHLY | QUARTERLY | YEARLY
+  amountCents       Int // erwarteter Betrag (brutto, EUR), > 0
+  toleranceBp       Int                          @default(1500) // erlaubte Abweichung in Basispunkten
+  anchorDay         Int // 1..31, 31 = Monatsletzter
+  firstDue          DateTime // Kalendertag als UTC-Mitternacht: erster erwarteter Termin
+  receiptExpected   Boolean                      @default(true) // false = nur die Zahlung zaehlt (z. B. Miete)
+  supplierContactId String? // Kontakt (Customer.id derselben Org; ohne FK, Kontakte werden nie geloescht)
+  supplierVatId     String? // normalisiert
+  supplierIbanHash  String? // HMAC
+  supplierName      String? // normalisiert
+  cancelNote        String? // Kuendigungsfrist als freie Notiz
+  remindOn          DateTime? // Kalendertag der Erinnerung
+  reminderDoneAt    DateTime?
+  createdBy         String
+  updatedBy         String
+  createdAt         DateTime                     @default(now())
+  updatedAt         DateTime                     @updatedAt
+  occurrences       RecurringExpenseOccurrence[]
+
+  @@index([orgId, status])
+}
+
+/// Termin einer regelmaessigen Ausgabe: gefundener Beleg, gefundene Zahlung oder "faellt aus". Nur Verweise, nie Buchung.
+model RecurringExpenseOccurrence {
+  id                String           @id @default(cuid())
+  orgId             String
+  expenseId         String
+  expense           RecurringExpense @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  dueOn             DateTime // Kalendertag als UTC-Mitternacht
+  incomingInvoiceId String?          @unique
+  incomingInvoice   IncomingInvoice? @relation(fields: [incomingInvoiceId], references: [id], onDelete: Restrict)
+  transactionId     String?          @unique
+  transaction       BankTransaction? @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  skippedAt         DateTime? // von Hand: dieser Termin faellt aus oder ist erledigt
+  skippedBy         String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@unique([expenseId, dueOn])
+  @@index([orgId, dueOn])
+}
+
+/// Sammler fuer eine SEPA-Ueberweisungsdatei. Das Programm loest nichts aus; bezahlt ist ein Beleg erst durch die Bankzahlung.
+model PaymentOrder {
+  id            String             @id @default(cuid())
+  orgId         String
+  org           Organization       @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  status        String             @default("PREPARED") // PREPARED | REVERTED
+  requestKey    String // Schutz vor doppeltem Absenden
+  messageId     String             @unique // MsgId der Datei
+  executionDate DateTime // Kalendertag als UTC-Mitternacht
+  debtorName    String
+  debtorIban    String
+  debtorBic     String?
+  itemCount     Int
+  totalCents    Int
+  fileName      String
+  fileXml       String // unveraendert; jeder Download liefert dieselbe Datei
+  fileSha256    String
+  createdBy     String
+  createdAt     DateTime           @default(now())
+  revertedBy    String?
+  revertedAt    DateTime?
+  items         PaymentOrderItem[]
+
+  @@unique([orgId, requestKey])
+  @@index([orgId, createdAt])
+}
+
+/// Ueberweisung im Sammler. `activeKey` = Beleg-Id, solange sie gilt (Unique verhindert den doppelten Export), NULL nach Ruecknahme.
+model PaymentOrderItem {
+  id                String          @id @default(cuid())
+  orgId             String
+  orderId           String
+  order             PaymentOrder    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  incomingInvoiceId String
+  incomingInvoice   IncomingInvoice @relation(fields: [incomingInvoiceId], references: [id], onDelete: Restrict)
+  activeKey         String?         @unique
+  position          Int
+  creditorName      String
+  creditorIban      String
+  remittance        String
+  endToEndId        String
+  amountCents       Int
+  skontoCents       Int             @default(0)
+  ibanConfirmed     Boolean         @default(false) // geaenderte Bankverbindung wurde bestaetigt
+  releasedBy        String?
+  releasedAt        DateTime?
+
+  @@unique([orderId, position])
+  @@index([orgId, incomingInvoiceId])
+}
+
+/// Geldvorschau: von Hand eingetragener Kontostand, wenn kein Kontoauszug einen Saldo liefert.
+model CashForecastSettings {
+  orgId              String       @id
+  org                Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  manualBalanceCents Int
+  manualBalanceOn    DateTime // Kalendertag als UTC-Mitternacht
+  updatedBy          String
+  updatedAt          DateTime     @updatedAt
 }

@@ -210,7 +210,7 @@ describe("Pruefer-Export", () => {
       for (const value of ["DE812345678", "101,23", "17,77"]) expect(csv).toContain(value);
       const lines = csv.split("\r\n").filter(Boolean);
       expect(lines[0].startsWith("eingang_id;eingang_am;kanal;datei_im_export;")).toBe(true);
-      expect(lines[0]).toBe(`${AUDIT_HEAD_BEFORE};belegtyp`);
+      expect(lines[0]).toBe(`${AUDIT_HEAD_BEFORE};belegtyp;kurs_waehrung;kurs_je_eur;kurs_datum;kurs_quelle`);
       expect(z.read("liesmich.txt").toString("utf8")).toContain("belegtyp");
       expect(lines).toHaveLength(5); // Kopf + 4
       expect(csv).toContain("Irrlaeufer");

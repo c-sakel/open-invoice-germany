@@ -8,6 +8,8 @@ import { CategoryPicker } from "@/components/accounting/CategoryPicker";
 import { taxPlainHelp, taxPlainLabel } from "@/components/incoming/incoming-booking-ui";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
+import { FX_DIFFERENCE_MAX_BP } from "@/domain/accounting/constants";
+import { withinFxTolerance } from "@/domain/accounting/incoming/fx-amounts";
 import { formatCents } from "@/lib/money";
 import { newUuid } from "@/lib/uuid";
 import type { AssignContextDto, AssignResultDto, BankCatalogDto } from "./bank-accounting-core";
@@ -19,6 +21,7 @@ import {
   assignKindsFor,
   categoryDirectionsFor,
   draftToLine,
+  fxGapCents,
   restAfter,
   restCents,
   type AssignLineDraft,
@@ -109,12 +112,16 @@ export function BankAssignDialog({ row, catalog, triggerLabel = "Anders zuordnen
     return base;
   }
 
-  function receiptPatch(c: ReceiptChoice, free: number): Pick<AssignLineDraft, "incomingInvoiceId" | "receiptTarget" | "amountInput" | "skontoInput"> {
+  function receiptPatch(c: ReceiptChoice, free: number): Pick<AssignLineDraft, "incomingInvoiceId" | "receiptTarget" | "amountInput" | "skontoInput" | "fxOpenCents" | "fxSettled"> {
+    // Fremdwaehrung: Die Bank rechnet anders um als der Beleg. Ein aehnlicher Betrag bezahlt ihn ganz.
+    const fx = c.original !== undefined && !c.skontoCents && withinFxTolerance(c.openCents, free, FX_DIFFERENCE_MAX_BP);
     return {
       incomingInvoiceId: c.incomingInvoiceId,
       receiptTarget: c.target,
-      amountInput: toInput(c.paymentCents ?? Math.min(c.openCents, Math.max(0, free))),
+      amountInput: toInput(fx ? free : c.paymentCents ?? Math.min(c.openCents, Math.max(0, free))),
       skontoInput: c.skontoCents ? toInput(c.skontoCents) : "",
+      fxOpenCents: c.original ? c.openCents : undefined,
+      fxSettled: fx,
     };
   }
 
@@ -188,6 +195,12 @@ export function BankAssignDialog({ row, catalog, triggerLabel = "Anders zuordnen
           name={`beleg-${row.id}-${i}`}
           onPick={(c) => patch(l.key, receiptPatch(c, rest))}
         />
+        {l.incomingInvoiceId && fxGapCents(l) !== 0 ? (
+          <label className="flex items-start gap-2">
+            <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-pen" checked={l.fxSettled ?? false} onChange={(e) => patch(l.key, { fxSettled: e.target.checked })} />
+            <span>Damit ist der Beleg vollständig bezahlt ({formatCents(Math.abs(fxGapCents(l)))} Kursdifferenz)</span>
+          </label>
+        ) : null}
         {!split ? (
           <div className="space-y-1">
             <p className="text-xs text-ink-muted">Noch nicht dabei?</p>

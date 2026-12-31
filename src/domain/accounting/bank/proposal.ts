@@ -61,6 +61,8 @@ export type BankProposal = ProposalBase &
         supplierName: string | null;
         amountCents: number;
         skontoCents: number;
+        /** Beleg in Fremdwaehrung: Unterschied, der als Kursdifferenz gebucht wuerde. */
+        fxDifferenceCents?: number;
         /** Beleg ist schon gebucht, es fehlt nur die Zahlung. */
         booked: boolean;
         /** Kontierung, mit der ein ungebuchter Beleg gebucht wuerde; leer = noch keine. */
@@ -79,6 +81,7 @@ type Plan =
       target: DebitSuggestion["target"];
       amountCents: number;
       skontoCents: number;
+      fxSettled?: true;
       allocation: AllocationSaveInput | null;
       expectedAllocationSha256: string | null;
     };
@@ -166,7 +169,7 @@ interface Described {
 }
 
 async function describeReceipt(orgId: string, s: DebitSuggestion, level: ProposalLevel, notes: ProposalNote[], tx: TxRow, ctx: RankContext): Promise<Described> {
-  const plan: Plan = { type: "RECEIPT", incomingInvoiceId: s.incomingInvoiceId, target: s.target, amountCents: s.paymentCents, skontoCents: s.skontoCents, allocation: null, expectedAllocationSha256: null };
+  const plan: Plan = { type: "RECEIPT", incomingInvoiceId: s.incomingInvoiceId, target: s.target, amountCents: s.paymentCents, skontoCents: s.skontoCents, ...(s.fxDifferenceCents !== undefined ? { fxSettled: true as const } : {}), allocation: null, expectedAllocationSha256: null };
   const names = new Map((ctx.categories?.categories ?? []).map((c) => [c.key, c.name]));
   let categories: Array<{ name: string; taxCode: string }> = [];
   let acceptable = true;
@@ -200,6 +203,7 @@ async function describeReceipt(orgId: string, s: DebitSuggestion, level: Proposa
       supplierName: s.supplierName,
       amountCents: s.paymentCents,
       skontoCents: s.skontoCents,
+      ...(s.fxDifferenceCents !== undefined ? { fxDifferenceCents: s.fxDifferenceCents } : {}),
       booked: s.target === "INCOMING_PAYMENT",
       categories,
       reasons: s.reasons,
@@ -309,7 +313,7 @@ export async function acceptBankProposal(orgId: string, transactionId: string, f
     await assignBankTransaction(orgId, transactionId, { expectedAllocatedCents: allocatedCents, idempotencyKey: randomUUID(), assignments: [plan.line] }, actor, opts);
     return;
   }
-  const { allocation, expectedAllocationSha256, incomingInvoiceId, target, amountCents, skontoCents } = plan;
+  const { allocation, expectedAllocationSha256, incomingInvoiceId, target, amountCents, skontoCents, fxSettled } = plan;
   await assignReceipt(
     orgId,
     transactionId,
@@ -318,6 +322,7 @@ export async function acceptBankProposal(orgId: string, transactionId: string, f
       target,
       amountCents,
       skontoCents,
+      ...(fxSettled ? { fxSettled } : {}),
       expectedAllocatedCents: allocatedCents,
       idempotencyKey: randomUUID(),
       ...(allocation !== null ? { allocation } : {}),

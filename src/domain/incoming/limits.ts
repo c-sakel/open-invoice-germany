@@ -106,6 +106,22 @@ export const PDF_TEXT_MAX_OUTPUT_BYTES = 1 * MB;
 /** Auslesungen je Minute und Firma. */
 export const INCOMING_EXTRACT_PER_MINUTE = 10;
 
+/**
+ * Texterkennung fuer Fotos und Scans (src/domain/incoming/extract/ocr.ts): groesstes angenommenes Bild, Zielgroesse nach dem
+ * Verkleinern (A4 bei rund 210 dpi), Zeit je Schritt und je Beleg, Speicher (RSS je Kindprozess, es laeuft immer nur einer;
+ * Adressraum und CPU-Zeit zusaetzlich ueber das Betriebssystem), Ausgabe.
+ */
+export const OCR_MAX_PIXELS = 50_000_000;
+export const OCR_TARGET_PIXELS = 4_500_000;
+export const OCR_IMAGE_TIMEOUT_MS = 20_000;
+export const OCR_IMAGE_HEAP_MB = 256;
+export const OCR_TIMEOUT_MS = 40_000;
+export const OCR_CPU_SECONDS = 40;
+export const OCR_RUN_MS = 60_000;
+export const OCR_MAX_RSS_MB = 512;
+export const OCR_MAX_ADDRESS_MB = 1_536;
+export const OCR_MAX_OUTPUT_BYTES = 4 * MB;
+
 /** KI-Auslesung: Tageslimit (Standard, Hoechstwert), Seiten, Bildgroesse, Anfragegroesse, Laufzeit, Antwort, Inhaltszeichen. */
 export const DEFAULT_AI_DAILY_LIMIT = 50;
 export const MAX_AI_DAILY_LIMIT = 500;

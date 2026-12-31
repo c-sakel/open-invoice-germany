@@ -403,9 +403,10 @@ describe("Beleg-Detailseite", () => {
     const htmlBooked = renderToStaticMarkup(await Page({ params: Promise.resolve({ id: booked.incomingId }) }));
     expect(htmlBooked).toContain("Gebucht als");
     expect(htmlBooked).toContain("Zahlungen zur Buchung");
-    expect(htmlBooked).not.toContain("Speichern und buchen");
-    expect(htmlOn).toContain("Speichern und buchen");
-    expect(htmlOff).not.toContain("Speichern und buchen");
+    const bookButton = />Buchen( und nächster)?<\/button>/;
+    expect(htmlBooked).not.toMatch(bookButton);
+    expect(htmlOn).toMatch(bookButton);
+    expect(htmlOff).not.toMatch(bookButton);
     // Der Beleg steht vor der Buchung (am Handy darueber, sonst links).
     expect(htmlOn.indexOf("/preview")).toBeGreaterThan(-1);
     expect(htmlOn.indexOf('aria-label="Beleg"')).toBeLessThan(htmlOn.indexOf('aria-label="Kontierung und Buchung"'));

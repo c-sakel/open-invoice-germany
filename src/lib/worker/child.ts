@@ -35,7 +35,7 @@ const KIB = 1024;
 const CHILD_ENV: NodeJS.ProcessEnv = { NODE_ENV: "production" };
 const MIB = 1024 * 1024;
 
-export type ChildScript = "pdf-text";
+export type ChildScript = "pdf-text" | "ocr-image";
 
 export interface ChildJob {
   input: Uint8Array;
@@ -64,13 +64,14 @@ export type ChildResult<O> =
   | { ok: false; reason: "TIMEOUT" | "MEMORY" | "OUT_OF_MEMORY" | "CRASHED" | "ERROR"; code?: string };
 
 /** Pfad des Kind-Skripts, relativ zum Arbeitsverzeichnis (auch im Standalone-Output aufloesbar). */
-const CHILD_FILES: Record<ChildScript, string> = { "pdf-text": "pdf-text-worker.mjs" };
+const CHILD_FILES: Record<ChildScript, string> = { "pdf-text": "pdf-text-worker.mjs", "ocr-image": "ocr-image-worker.mjs" };
 /**
  * Bibliothek je Skript (relativ zum Arbeitsverzeichnis): das Kind laedt sie ueber den hier aufgeloesten Pfad (argv[3])
  * statt ueber node_modules-Aufloesung; ihr Paketverzeichnis ist zusaetzlich lesbar.
  */
 const CHILD_LIBRARY: Record<ChildScript, { entry: string; dir: string }> = {
   "pdf-text": { entry: "node_modules/pdfjs-dist/legacy/build/pdf.mjs", dir: "node_modules/pdfjs-dist" },
+  "ocr-image": { entry: "node_modules/pdfjs-dist/legacy/image_decoders/pdf.image_decoders.mjs", dir: "node_modules/pdfjs-dist" },
 };
 
 /** Pfad ohne Symlinks; fehlt er, bleibt er unveraendert (das Kind scheitert dann beim Laden, fail-closed). */
@@ -142,34 +143,45 @@ function isChildMessage(m: unknown): m is { ok: boolean; value?: unknown; code?:
   return typeof m === "object" && m !== null && typeof (m as { ok?: unknown }).ok === "boolean";
 }
 
-export function runChild<O>(spec: ChildJob): Promise<ChildResult<O>> {
+type KillReason = "TIMEOUT" | "MEMORY" | "RSS_UNREADABLE" | "OUTPUT";
+
+export interface SupervisedJob {
+  input: Uint8Array;
+  timeoutMs: number;
+  maxRssMb: number;
+  maxOutputBytes: number;
+  env: NodeJS.ProcessEnv;
+  rssReader?: (pid: number) => Promise<number | null>;
+}
+
+export interface SupervisedRun {
+  /** Ausgabe bis zur Obergrenze. */
+  out: Buffer;
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  /** Eigener Abbruch (SIGKILL); wirksam nur, wenn `signal` SIGKILL ist. */
+  killReason: KillReason | null;
+}
+
+/**
+ * Startet ein Programm ohne Shell mit Bytes auf stdin und ueberwacht Zeit, RSS und Ausgabemenge (SIGKILL). Ergebnis erst
+ * nach dem Ende des Prozesses; `null`, wenn er nicht startet. Auch fuer fremde Programme (src/domain/incoming/extract/ocr.ts).
+ */
+export function supervise(file: string, args: readonly string[], spec: SupervisedJob): Promise<SupervisedRun | null> {
   return new Promise((resolve) => {
-    const paths = childPaths(spec.script, spec.scriptPath ?? childScriptPath(spec.script));
-    const args = [
-      ...permissionArgs(paths),
-      `--max-old-space-size=${spec.maxHeapMb}`,
-      "--max-semi-space-size=16",
-      "--disallow-code-generation-from-strings",
-      paths.script,
-      JSON.stringify({ ...spec.params, guardMaxRssMb: spec.maxRssMb, guardDeadlineMs: spec.timeoutMs + GUARD_GRACE_MS }),
-      paths.library,
-    ];
     let child: ChildProcessByStdio<Writable, Readable, null>;
     try {
-      // Leere Umgebung: weder NODE_OPTIONS noch Geheimnisse des Elternprozesses; cwd wie der Elternprozess.
-      child = spawn(process.execPath, args, { env: CHILD_ENV, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+      child = spawn(file, args, { env: spec.env, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
     } catch {
-      resolve({ ok: false, reason: "CRASHED" });
+      resolve(null);
       return;
     }
     const pid = child.pid;
-    let killReason: "TIMEOUT" | "MEMORY" | "RSS_UNREADABLE" | "OUTPUT" | null = null;
-    let spawnFailed = false;
-    let done = false;
+    let killReason: KillReason | null = null;
     const chunks: Buffer[] = [];
     let outBytes = 0;
 
-    const kill = (why: "TIMEOUT" | "MEMORY" | "RSS_UNREADABLE" | "OUTPUT") => {
+    const kill = (why: KillReason) => {
       if (killReason !== null) return;
       killReason = why;
       child.kill("SIGKILL");
@@ -206,19 +218,11 @@ export function runChild<O>(spec: ChildJob): Promise<ChildResult<O>> {
       );
     }
 
-    const finish = (r: ChildResult<O>) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      stopWatcher();
-      resolve(r);
-    };
-
     child.on("error", () => {
-      // Start gescheitert (kein PID): es folgt kein "close".
+      // Start gescheitert (kein PID): "close" traegt dann kein Ergebnis.
       if (pid === undefined) {
-        spawnFailed = true;
-        finish({ ok: false, reason: "CRASHED" });
+        clearTimeout(timer);
+        resolve(null);
       }
     });
     child.stdin.on("error", () => undefined); // Kind hat stdin geschlossen oder ist beendet (EPIPE)
@@ -232,37 +236,56 @@ export function runChild<O>(spec: ChildJob): Promise<ChildResult<O>> {
     });
     child.on("exit", stopWatcher);
     child.on("close", (code, signal) => {
-      if (spawnFailed) return;
-      const out = Buffer.concat(chunks).toString("utf8");
-      // Vollstaendiges Ergebnis zuerst: es gilt, auch wenn das Kind danach (beim Beenden) getoetet wurde.
-      if (killReason !== "OUTPUT") {
-        let msg: unknown;
-        try {
-          msg = JSON.parse(out);
-        } catch {
-          msg = undefined;
-        }
-        if (isChildMessage(msg)) {
-          if (msg.ok) return finish({ ok: true, value: msg.value as O });
-          return finish({ ok: false, reason: "ERROR", code: typeof msg.code === "string" ? msg.code : undefined });
-        }
-      }
-      // Selbstwaechter: hat er das Kind beendet, war ein spaeteres kill() hier wirkungslos.
-      const mark = out.lastIndexOf(GUARD_MARK);
-      if (signal === "SIGKILL" && mark >= 0) {
-        const why = out.slice(mark + GUARD_MARK.length).trim();
-        return finish({ ok: false, reason: why === "TIMEOUT" ? "TIMEOUT" : "MEMORY", code: "GUARD" });
-      }
-      if (killReason === "OUTPUT") return finish({ ok: false, reason: "ERROR", code: "OUTPUT_TOO_LARGE" });
-      // Eigene Abbrueche nur werten, wenn sie gewirkt haben (SIGKILL).
-      if (signal === "SIGKILL" && killReason === "TIMEOUT") return finish({ ok: false, reason: "TIMEOUT" });
-      if (signal === "SIGKILL" && killReason === "MEMORY") return finish({ ok: false, reason: "MEMORY" });
-      if (signal === "SIGKILL" && killReason === "RSS_UNREADABLE") return finish({ ok: false, reason: "MEMORY", code: "RSS_UNREADABLE" });
-      // V8-Heap-Grenze: der Prozess bricht mit SIGABRT bzw. Code 134 ab.
-      if (signal === "SIGABRT" || code === 134) return finish({ ok: false, reason: "OUT_OF_MEMORY" });
-      finish({ ok: false, reason: "CRASHED" });
+      clearTimeout(timer);
+      stopWatcher();
+      if (pid !== undefined) resolve({ out: Buffer.concat(chunks), code, signal, killReason });
     });
 
     child.stdin.end(Buffer.from(spec.input.buffer, spec.input.byteOffset, spec.input.byteLength));
   });
+}
+
+export async function runChild<O>(spec: ChildJob): Promise<ChildResult<O>> {
+  const paths = childPaths(spec.script, spec.scriptPath ?? childScriptPath(spec.script));
+  const args = [
+    ...permissionArgs(paths),
+    `--max-old-space-size=${spec.maxHeapMb}`,
+    "--max-semi-space-size=16",
+    "--disallow-code-generation-from-strings",
+    paths.script,
+    JSON.stringify({ ...spec.params, guardMaxRssMb: spec.maxRssMb, guardDeadlineMs: spec.timeoutMs + GUARD_GRACE_MS }),
+    paths.library,
+  ];
+  // Leere Umgebung: weder NODE_OPTIONS noch Geheimnisse des Elternprozesses; cwd wie der Elternprozess.
+  const run = await supervise(process.execPath, args, { ...spec, env: CHILD_ENV });
+  if (run === null) return { ok: false, reason: "CRASHED" };
+  const { code, signal, killReason } = run;
+  const out = run.out.toString("utf8");
+  // Vollstaendiges Ergebnis zuerst: es gilt, auch wenn das Kind danach (beim Beenden) getoetet wurde.
+  if (killReason !== "OUTPUT") {
+    let msg: unknown;
+    try {
+      msg = JSON.parse(out);
+    } catch {
+      msg = undefined;
+    }
+    if (isChildMessage(msg)) {
+      if (msg.ok) return { ok: true, value: msg.value as O };
+      return { ok: false, reason: "ERROR", code: typeof msg.code === "string" ? msg.code : undefined };
+    }
+  }
+  // Selbstwaechter: hat er das Kind beendet, war ein spaeteres kill() hier wirkungslos.
+  const mark = out.lastIndexOf(GUARD_MARK);
+  if (signal === "SIGKILL" && mark >= 0) {
+    const why = out.slice(mark + GUARD_MARK.length).trim();
+    return { ok: false, reason: why === "TIMEOUT" ? "TIMEOUT" : "MEMORY", code: "GUARD" };
+  }
+  if (killReason === "OUTPUT") return { ok: false, reason: "ERROR", code: "OUTPUT_TOO_LARGE" };
+  // Eigene Abbrueche nur werten, wenn sie gewirkt haben (SIGKILL).
+  if (signal === "SIGKILL" && killReason === "TIMEOUT") return { ok: false, reason: "TIMEOUT" };
+  if (signal === "SIGKILL" && killReason === "MEMORY") return { ok: false, reason: "MEMORY" };
+  if (signal === "SIGKILL" && killReason === "RSS_UNREADABLE") return { ok: false, reason: "MEMORY", code: "RSS_UNREADABLE" };
+  // V8-Heap-Grenze: der Prozess bricht mit SIGABRT bzw. Code 134 ab.
+  if (signal === "SIGABRT" || code === 134) return { ok: false, reason: "OUT_OF_MEMORY" };
+  return { ok: false, reason: "CRASHED" };
 }

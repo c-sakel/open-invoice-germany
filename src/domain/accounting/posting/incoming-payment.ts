@@ -8,6 +8,8 @@
  *   `mulDivRoundHalfUp(Anteil, Steuer, Brutto)` -> Haben Aufwand netto, Haben Vorsteuer (Kz 66). § 13b/ig. Erwerb: Steuer und
  *   Vorsteuer je Paar um `mulDivRoundHalfUp(Nettoanteil, Satz, 10000)` gemindert (Soll Umsatzsteuer mit negativer
  *   Bemessungsgrundlage, Haben Vorsteuer).
+ * - Beleg in Fremdwährung, mit einem anderen Euro-Betrag vollständig bezahlt: Der Unterschied steht als Kursdifferenz auf einem
+ *   eigenen Konto (Ertrag/Aufwand); Aufwand und Steuer der Belegbuchung bleiben unverändert (UStAE 16.4).
  * - Kumulativ exakt: Verteilt wird stets das gesamte Skonto des Belegs (bisher gebucht + dieses); gebucht wird der
  *   Unterschied zum bereits Gebuchten (aus den ausgleichenden Zeilen der Belegbuchung, Gegenbuchungen verrechnet). Nach
  *   mehreren Skonti entspricht die Summe exakt einer einmaligen Verteilung des Gesamtskontos.
@@ -25,7 +27,7 @@ import { taxCodeByValue, type TaxCode } from "@/domain/accounting/tax-code/codes
 import type { JournalEntryDraft, JournalLineDraft } from "@/domain/accounting/journal/draft";
 import type { JournalSide } from "@/schemas/accounting";
 import { berlinDay, compact, creditSigned, debitSigned, flipLine, journalText, signedLine } from "./journal-common";
-import { isSelfAssessed } from "./incoming";
+import { fxDifferenceLine, isSelfAssessed } from "./incoming";
 
 /** Zeile einer gespeicherten Buchung (Ausschnitt). */
 export interface IncomingBookedLine {
@@ -56,6 +58,8 @@ export interface IncomingPaymentRef {
   skontoCents: number;
   paidAt: Date;
   moneyAccountNumber: number;
+  /** Beleg in Fremdwährung: Rest nach Betrag und Skonto (> 0 weniger gezahlt als offen, < 0 mehr) und sein Konto. */
+  fxDifference?: { cents: number; accountNumber: number };
 }
 
 export interface PlanIncomingPaymentInput {
@@ -349,20 +353,26 @@ export function planIncomingPayment(input: PlanIncomingPaymentInput): JournalEnt
   // Offen = Gegenzeile − bisher ausgeglichen (Zahlungen + Skonti, Gegenbuchungen verrechnet), in Richtung Rechnung.
   const counterSigned = creditSigned(counter) * (creditNote ? -1 : 1);
   const settled = booking.settling.filter((l) => l.accountNumber === counter.accountNumber).reduce((s, l) => s + debitSigned(l), 0) * (creditNote ? -1 : 1);
-  if (payment.amountCents + payment.skontoCents > counterSigned - settled) fail("OVERPAYMENT");
+  const open = counterSigned - settled;
+  const fx = payment.fxDifference !== undefined && payment.fxDifference.cents !== 0 ? payment.fxDifference : null;
+  const settledNow = payment.amountCents + payment.skontoCents + (fx?.cents ?? 0);
+  // Die Kursdifferenz gleicht den Beleg immer vollständig aus.
+  if (fx !== null && (!Number.isInteger(fx.cents) || payment.amountCents === 0 || settledNow !== open)) fail("VALIDATION");
+  if (settledNow > open) fail("OVERPAYMENT");
 
   if (payment.skontoCents > 0) {
     if (creditNote) fail("SKONTO_NOT_ALLOWED");
     if (parsed.groups.some((g) => g.code.directAmount)) fail("SKONTO_NOT_ALLOWED");
   }
   let lines: JournalLineDraft[] = compact([
-    signedLine(payment.amountCents + payment.skontoCents, false, {
+    signedLine(settledNow, false, {
       accountNumber: counter.accountNumber,
       customerId: counter.customerId ?? null,
       settlesEntryId: settles,
     }),
     signedLine(payment.amountCents, true, { accountNumber: payment.moneyAccountNumber, settlesEntryId: settles }),
   ]);
+  if (fx !== null) lines.push({ ...fxDifferenceLine(fx.cents, fx.accountNumber), settlesEntryId: settles });
   if (payment.skontoCents > 0) lines = [...lines, ...skontoLines(parsed, booking.settling, payment.skontoCents, settles)];
   if (creditNote) lines = lines.map(flipLine);
   const day = berlinDay(payment.paidAt);

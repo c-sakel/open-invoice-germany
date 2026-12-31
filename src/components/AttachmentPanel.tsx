@@ -23,11 +23,14 @@ function formatSize(bytes: number): string {
 
 export function AttachmentPanel({
   docType,
+  title = "Anhänge",
   docId,
   initial,
   ensureDocId,
 }: {
-  docType: "QUOTE" | "INVOICE" | "RECURRING" | "DELIVERY_NOTE" | "DUNNING";
+  docType: "QUOTE" | "INVOICE" | "RECURRING" | "DELIVERY_NOTE" | "DUNNING" | "CUSTOMER";
+  /** Ueberschrift, Standard „Anhänge“. */
+  title?: string;
   /** Phase 13b, Task 6: im Neuanlage-Editor VOR dem ersten Speichern leer (""). */
   docId: string;
   initial: AttachmentItem[];
@@ -144,7 +147,7 @@ export function AttachmentPanel({
       className={`space-y-3 rounded-[var(--radius-card)] border p-4 transition-colors ${dragging ? "border-pen/30 bg-pen-wash" : "border-rule bg-sheet"}`}
     >
       <div className="flex items-center justify-between">
-        <h2 className="font-semibold text-ink">Anhänge</h2>
+        <h2 className="font-semibold text-ink">{title}</h2>
         <label className="cursor-pointer text-sm font-medium text-pen hover:underline">
           {uploading ? "Lädt hoch…" : "+ Datei hochladen"}
           <input ref={fileInputRef} type="file" multiple className="hidden" disabled={uploading} onChange={(e) => void upload(e.target.files)} />
@@ -154,7 +157,7 @@ export function AttachmentPanel({
       {error && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-2 text-sm text-stamp">{error}</div>}
 
       {items.length === 0 ? (
-        <p className="text-sm text-ink-muted">Keine Anhänge.</p>
+        <p className="text-sm text-ink-muted">{docType === "CUSTOMER" ? "Noch keine Dateien." : "Keine Anhänge."}</p>
       ) : (
         <ul className="divide-y divide-rule text-sm">
           {items.map((a) => (

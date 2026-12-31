@@ -13,15 +13,23 @@ import { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { appendChangeLog } from "@/domain/audit";
 import { logActivity, type ActivityEntityType } from "@/domain/activity/log";
-import { assertDocExists } from "@/domain/relations";
+import { assertDocExists, RelationError } from "@/domain/relations";
 import { NotFoundError } from "@/domain/errors";
 import { attachmentUploadSchema, DocRefType } from "@/schemas";
 import { storeFile, readFile, deleteFileIfUnreferenced } from "@/lib/attachments/storage";
 import { MAX_ATTACHMENT_TOTAL_BYTES_PER_DOC } from "@/lib/attachments/mime";
-import type { z } from "zod";
+import { z } from "zod";
 import type { DocumentAttachment } from "@/generated/prisma/client";
 
-export type AttachmentDocType = z.infer<typeof DocRefType>;
+/** Belegtypen plus `CUSTOMER` (Dateien an der Kundenkarte). REST, MCP, Tags und E-Mail kennen nur die Belegtypen. */
+export const AttachmentDocType = z.enum([...DocRefType.options, "CUSTOMER"]);
+export type AttachmentDocType = z.infer<typeof AttachmentDocType>;
+
+async function assertOwner(orgId: string, docType: AttachmentDocType, docId: string): Promise<void> {
+  if (docType !== "CUSTOMER") return assertDocExists(dbInternal, orgId, docType, docId);
+  const customer = await dbInternal.customer.findFirst({ where: { id: docId, orgId }, select: { id: true } });
+  if (!customer) throw new RelationError("Kunde nicht gefunden.");
+}
 
 /** DUNNING ist kein ActivityLog-Entitaetstyp (INVOICE|QUOTE|DELIVERY_NOTE|CUSTOMER|
  *  RECURRING) — Anhang-Aktivitaet an einer Mahnung wird deshalb nicht protokolliert. */
@@ -55,7 +63,7 @@ export async function addAttachment(
   file: AddAttachmentFile,
   actor: string,
 ): Promise<DocumentAttachment> {
-  await assertDocExists(dbInternal, orgId, docType, docId);
+  await assertOwner(orgId, docType, docId);
 
   const parsed = attachmentUploadSchema.parse({ filename: file.filename, mime: file.mime, sizeBytes: file.buffer.length });
 
@@ -152,7 +160,7 @@ export async function removeAttachment(orgId: string, docType: AttachmentDocType
 
 /** Listet die Anhaenge eines Belegs, org- und belegzugehoerigkeits-geprueft. */
 export async function listAttachments(orgId: string, docType: AttachmentDocType, docId: string): Promise<DocumentAttachment[]> {
-  await assertDocExists(dbInternal, orgId, docType, docId);
+  await assertOwner(orgId, docType, docId);
   return dbInternal.documentAttachment.findMany({ where: { orgId, docType, docId }, orderBy: { createdAt: "asc" } });
 }
 

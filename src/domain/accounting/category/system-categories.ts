@@ -54,6 +54,7 @@ export const SYSTEM_CATEGORIES: readonly SystemCategory[] = [
   { key: "KFZ_VERSICHERUNG", name: "Kfz-Versicherung", direction: "EXPENSE", account: { skr03: 4520, skr04: 6520 }, defaultTaxCode: "NO_VST", deductibleBasisPoints: 10000, receiptRequired: true, recurring: true },
   { key: "KFZ_STEUER", name: "Kfz-Steuer", direction: "EXPENSE", account: { skr03: 4510, skr04: 7685 }, defaultTaxCode: "NO_VST", deductibleBasisPoints: 10000, receiptRequired: true, recurring: true },
   { key: "KFZ_LEASING", name: "Kfz-Leasing", direction: "EXPENSE", account: { skr03: 4570, skr04: 6560 }, defaultTaxCode: "VST19", deductibleBasisPoints: 10000, receiptRequired: true, recurring: true },
+  { key: "KFZ_PRIVATFAHRZEUG", name: "Kilometerpauschale (privates Fahrzeug)", direction: "EXPENSE", account: { skr03: 4590, skr04: 6590 }, defaultTaxCode: "NO_VST", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },
   { key: "LEASING", name: "Leasing Betriebs- und Geschäftsausstattung", direction: "EXPENSE", account: { skr03: 4965, skr04: 6840 }, defaultTaxCode: "VST19", deductibleBasisPoints: 10000, receiptRequired: true, recurring: true },
   { key: "WERBUNG", name: "Werbekosten", direction: "EXPENSE", account: { skr03: 4600, skr04: 6600 }, defaultTaxCode: "VST19", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },
   { key: "PROVISIONEN", name: "Verkaufsprovisionen", direction: "EXPENSE", account: { skr03: 4760, skr04: 6770 }, defaultTaxCode: "VST19", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },

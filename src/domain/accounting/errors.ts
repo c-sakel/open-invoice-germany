@@ -132,7 +132,7 @@ export const ACCOUNTING_ERROR_MESSAGES: Readonly<Record<AccountingErrorCode, str
   INCOMING_BOOKED: "Die Eingangsrechnung ist bereits gebucht.",
   INCOMING_NOT_BOOKED: "Die Eingangsrechnung ist noch nicht gebucht.",
   HEADER_MISSING: "Die Kopfdaten der Eingangsrechnung sind unvollständig.",
-  CURRENCY_UNSUPPORTED: "Nur Rechnungen in Euro können gebucht werden. Belege in Fremdwährung mit dem gezahlten Euro-Betrag über die Bankzuordnung, die Kasse oder als Handbuchung erfassen (auch § 13b).",
+  CURRENCY_UNSUPPORTED: "Gebucht wird in Euro. Bei einem Beleg in Fremdwährung bitte zuerst den Wechselkurs am Beleg bestätigen. Bankumsätze in Fremdwährung können nicht zugeordnet werden.",
   ALLOCATION_SUM_MISMATCH: "Die Kontierung stimmt nicht mit dem Rechnungsbetrag überein.",
   ALLOCATION_MISSING: "Die Eingangsrechnung ist noch nicht kontiert.",
   BOOKING_DATE_INVALID: "Das Buchungsdatum muss zwischen Belegdatum und morgen liegen.",

@@ -37,6 +37,8 @@ export default defineConfig({
       INCOMING_VALIDATION_AFTER_RECEIVE: "0",
       // Auslesen nach der Annahme nur in den Tests, die es ausdruecklich pruefen.
       INCOMING_EXTRACTION_AFTER_RECEIVE: "0",
+      // Texterkennung nur in den Tests, die sie ausdruecklich einschalten (sonst haengt das Ergebnis am installierten Programm).
+      RECEIPT_OCR: "off",
       ARCHIVE_DIR: path.join(os.tmpdir(), "oig-test-archive"),
     },
     // SQLite verträgt keine parallelen Writer: jeder Prozess hat seine eigene Datei, die Testdateien
