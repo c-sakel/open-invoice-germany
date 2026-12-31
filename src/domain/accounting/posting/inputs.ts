@@ -52,6 +52,8 @@ type Tx = Prisma.TransactionClient;
 export interface PostingEnvironment {
   bookkeepingStart: Date | null;
   accounts: SystemAccounts;
+  /** Steuerschluessel der Erloeskonten (Kontenplan). */
+  accountTaxCodes: ReadonlyMap<number, string>;
   context: PostingContext;
 }
 
@@ -93,9 +95,11 @@ export async function loadPostingEnvironment(tx: Tx, orgId: string): Promise<Pos
     if (r.archived) bankArchivedIbans.add(r.iban);
     else bankByIban.set(r.iban, r.number);
   }
+  const coded = await tx.ledgerAccount.findMany({ where: { orgId, kind: "REVENUE", archived: false, defaultTaxCode: { not: null } }, select: { number: true, defaultTaxCode: true } });
   return {
     bookkeepingStart: settings?.bookkeepingStart ?? null,
     accounts,
+    accountTaxCodes: new Map(coded.map((r) => [r.number, r.defaultTaxCode ?? ""])),
     context: {
       mapping: mappingLookup(mappingRows),
       bank: datev.bankAccount,
@@ -256,7 +260,7 @@ export async function planInvoiceTask(tx: Tx, orgId: string, invoiceId: string, 
     const ref = await ledgerRef(d.downpaymentInvoiceId);
     if (ref) downpayments.set(d.downpaymentInvoiceId, ref);
   }
-  const result = journalInvoiceEntries({ doc, plan, taxation, accounts: env.accounts, corrected, downpayments });
+  const result = journalInvoiceEntries({ doc, plan, taxation, accounts: env.accounts, accountTaxCodes: env.accountTaxCodes, corrected, downpayments });
   if (isSkipped(result)) return result;
   const safe = safeReason(result, plan);
   if (isBlocked(safe)) return safe;

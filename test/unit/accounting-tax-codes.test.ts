@@ -119,6 +119,12 @@ describe("outgoingTaxCode", () => {
     expect(outgoingTaxCode("DIFFERENZ", "S", 0)).toBeNull();
     expect(outgoingTaxCode("REGULAR", "Z", 0)).toBeNull();
     expect(outgoingTaxCode("REGULAR", "S", 5)).toBeNull();
+    // Ohne Steuer im Schema REGULAR entscheidet der Schlüssel des zugeordneten Kontos, aber nur ein passender.
+    expect(outgoingTaxCode("REGULAR", "G", 0)).toBeNull();
+    expect(outgoingTaxCode("REGULAR", "G", 0, "UST0_NICHT_STEUERBAR")?.code).toBe("UST0_NICHT_STEUERBAR");
+    expect(outgoingTaxCode("REGULAR", "G", 0, "UST0_IG_LEISTUNG")).toBeNull();
+    expect(outgoingTaxCode("REGULAR", "S", 0, "UST0_NICHT_STEUERBAR")).toBeNull();
+    expect(outgoingTaxCode("REGULAR", "G", 19, "UST0_AUSFUHR")).toBeNull();
     expect(outgoingTaxCode("REGULAR", "S", 0)).toBeNull();
     expect(outgoingTaxCode("AUSFUHR", "G", 19)).toBeNull();
     expect(outgoingTaxCode("UNBEKANNT", "S", 19)).toBeNull();

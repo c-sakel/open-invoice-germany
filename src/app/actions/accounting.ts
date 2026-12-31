@@ -16,6 +16,7 @@ import {
   clarifyCountCore,
   closePeriodCore,
   type ClosedPeriodDto,
+  answerZeroRateCore,
   changeStartCore,
   completeSetupCore,
   confirmIstCreditCore,
@@ -79,6 +80,14 @@ export async function changeBookkeepingStartAction(input: unknown): Promise<UiRe
   const g = await guard();
   if (!g) return { ok: false, error: FORBIDDEN };
   const r = await changeStartCore(g.orgId, g.actor, input);
+  if (r.ok) refresh();
+  return r;
+}
+
+export async function answerZeroRateQuestionAction(input: unknown): Promise<UiResult<{ account: number; released: number }>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await answerZeroRateCore(g.orgId, g.actor, input);
   if (r.ok) refresh();
   return r;
 }

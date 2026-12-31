@@ -124,7 +124,7 @@ export async function planIncomeTask(tx: Tx, orgId: string, incomeId: string, en
           beforeStart: row.corrects?.issueDate != null && beforeStart(berlinDay(row.corrects.issueDate), env.bookkeepingStart),
         }
       : null;
-  const result = safeReason(journalInvoiceEntries({ doc, plan, taxation, accounts: env.accounts, corrected }), plan);
+  const result = safeReason(journalInvoiceEntries({ doc, plan, taxation, accounts: env.accounts, accountTaxCodes: env.accountTaxCodes, corrected }), plan);
   if (isSkipped(result) || isBlocked(result)) return result;
   return { entries: asIncome(result.entries, text), coveredKeys: [docItemKey(incomeId)] };
 }
