@@ -169,9 +169,19 @@ async function enqueueMissedWhileDisabledWithinTx(tx: Prisma.TransactionClient, 
     select: { id: true },
     orderBy: [{ paidAt: "asc" }, { createdAt: "asc" }, { id: "asc" }],
   });
+  const incomes = await tx.externalIncome.findMany({
+    where: { orgId, status: "CONFIRMED", confirmedAt: { gte: since }, ...(start ? { issueDate: { gte: start } } : {}) },
+    select: { id: true },
+    orderBy: [{ correctsId: { sort: "asc", nulls: "first" } }, { issueDate: "asc" }, { id: "asc" }],
+  });
+  const incomePayments = await tx.externalIncomePayment.findMany({
+    where: { orgId, createdAt: { gte: since }, income: { status: "CONFIRMED" }, ...(start ? { paidAt: { gte: start } } : {}) },
+    select: { id: true },
+    orderBy: [{ paidAt: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+  });
   let clock = Date.now();
   let created = 0;
-  for (const [origin, ids] of [["INVOICE", invoices.map((r) => r.id)], ["PAYMENT", payments.map((r) => r.id)]] as const) {
+  for (const [origin, ids] of [["INVOICE", invoices.map((r) => r.id)], ["INCOME", incomes.map((r) => r.id)], ["PAYMENT", payments.map((r) => r.id)], ["INCOME_PAYMENT", incomePayments.map((r) => r.id)]] as const) {
     if (ids.length === 0) continue;
     const existing = await tx.postingTask.findMany({ where: { orgId, origin, originId: { in: ids } }, select: { originId: true } });
     const taken = new Set(existing.map((e) => e.originId));

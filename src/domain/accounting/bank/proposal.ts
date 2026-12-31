@@ -21,7 +21,7 @@ import { BankProposalChangedError } from "@/domain/bank/errors";
 import { confirmBankMatch } from "@/domain/bank/confirm";
 import type { SuggestionReason } from "@/domain/bank/match";
 import type { IncomingReason } from "@/domain/bank/match-incoming";
-import { loadMatchContext, suggestionsForPage } from "@/domain/bank/suggest";
+import { incomeSuggestionsForPage, loadIncomeMatchContext, loadMatchContext, suggestionsForPage } from "@/domain/bank/suggest";
 import type { BankConfirmInput } from "@/schemas/bank";
 import type { AllocationSaveInput } from "@/schemas/accounting-incoming";
 import type { BankAssignmentLineInput } from "@/schemas/bank-accounting";
@@ -54,6 +54,8 @@ interface ProposalBase {
 export type BankProposal = ProposalBase &
   (
     | { kind: "INVOICE"; invoices: Array<{ number: string; amountCents: number; applySkonto: boolean }>; reasons: SuggestionReason[] }
+    /** Einnahmen ohne eigene Rechnung; `number` null = ohne Rechnungsnummer. */
+    | { kind: "INCOME"; incomes: Array<{ incomeId: string; number: string | null; amountCents: number }>; reasons: SuggestionReason[] }
     | {
         kind: "RECEIPT";
         incomingInvoiceId: string;
@@ -74,6 +76,7 @@ export type BankProposal = ProposalBase &
 
 type Plan =
   | { type: "INVOICE"; input: BankConfirmInput }
+  | { type: "INCOME"; lines: BankAssignmentLineInput[] }
   | { type: "CATEGORY"; line: BankAssignmentLineInput; taxCode: string | null }
   | {
       type: "RECEIPT";
@@ -124,7 +127,8 @@ async function rank(orgId: string, txIds: readonly string[]): Promise<RankContex
   const txs = await dbInternal.bankTransaction.findMany({ where: { orgId, id: { in: ids }, status: { in: OPEN_STATUSES } }, select: TX_SELECT });
   if (txs.length === 0) return out;
   const enabled = await isAccountingEnabled(dbInternal, orgId);
-  const invoices = await suggestionsForPage(orgId, txs.filter((t) => t.direction === "CRDT").map((t) => t.id));
+  const credits = txs.filter((t) => t.direction === "CRDT").map((t) => t.id);
+  const [invoices, incomes] = await Promise.all([suggestionsForPage(orgId, credits), incomeSuggestionsForPage(orgId, credits)]);
 
   let receipts = new Map<string, DebitSuggestion[]>();
   let rules: Awaited<ReturnType<typeof ruleSuggestions>> = new Map();
@@ -141,13 +145,14 @@ async function rank(orgId: string, txIds: readonly string[]): Promise<RankContex
     learned = await learnedBankSuggestions(orgId, euroIds.filter((id) => !rules.has(id)), categories);
     contested = contestedClaims(new Map([...receipts, ...(await rivalReceipts(orgId, euro, receipts))]));
     if (euro.some((t) => t.direction === "CRDT" && (rules.has(t.id) || learned.has(t.id)))) {
-      openAmounts = new Set((await loadMatchContext(orgId)).invoices.filter((i) => i.currency === "EUR").map((i) => i.openCents));
+      openAmounts = new Set([...(await loadMatchContext(orgId)).invoices, ...(await loadIncomeMatchContext(orgId)).invoices].filter((i) => i.currency === "EUR").map((i) => i.openCents));
     }
   }
   for (const tx of txs) {
     const ranked = rankProposal({
       transactionId: tx.id,
       invoices: invoices.get(tx.id) ?? [],
+      incomes: incomes.get(tx.id) ?? [],
       receipts: receipts.get(tx.id) ?? [],
       rule: rules.get(tx.id) ?? null,
       learned: learned.get(tx.id) ?? null,
@@ -220,6 +225,12 @@ async function describe(orgId: string, { tx, ranked }: Ranked, ctx: RankContext)
     };
     const invoices = allocations.map((a) => ({ number: a.number, amountCents: a.amountCents, applySkonto: a.applySkonto }));
     return { plan, view: { kind: "INVOICE", level: ranked.level, acceptable: true, fingerprint: fingerprintOf(tx, plan), notes: [], invoices, reasons } };
+  }
+  if (ranked.kind === "INCOME") {
+    const { allocations, reasons } = ranked.suggestion;
+    const plan: Plan = { type: "INCOME", lines: allocations.map((a) => ({ target: "INCOME_PAYMENT", incomeId: a.invoiceId, amountCents: a.amountCents, skontoCents: 0 })) };
+    const incomes = allocations.map((a) => ({ incomeId: a.invoiceId, number: a.number === "" ? null : a.number, amountCents: a.amountCents }));
+    return { plan, view: { kind: "INCOME", level: ranked.level, acceptable: true, fingerprint: fingerprintOf(tx, plan), notes: [], incomes, reasons } };
   }
   const monthClosed = ctx.closed.has(monthKeyOf(tx.bookingDate));
   const level = monthClosed ? "CHECK" : ranked.level;
@@ -309,6 +320,10 @@ export async function acceptBankProposal(orgId: string, transactionId: string, f
     return;
   }
   const { allocatedCents } = ranked.tx;
+  if (plan.type === "INCOME") {
+    await assignBankTransaction(orgId, transactionId, { expectedAllocatedCents: allocatedCents, idempotencyKey: randomUUID(), assignments: plan.lines }, actor, opts);
+    return;
+  }
   if (plan.type === "CATEGORY") {
     await assignBankTransaction(orgId, transactionId, { expectedAllocatedCents: allocatedCents, idempotencyKey: randomUUID(), assignments: [plan.line] }, actor, opts);
     return;

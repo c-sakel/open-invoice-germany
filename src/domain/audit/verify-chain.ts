@@ -9,6 +9,7 @@
 import { dbInternal } from "@/lib/db";
 import { computeEntryHash, type ChangeLogPayload } from "@/domain/changelog";
 import { onChainBroken } from "@/domain/notifications/hooks";
+import { verifyIncomeFiles } from "@/domain/income/verify";
 import { verifyIncomingFiles } from "@/domain/incoming/verify";
 import { JOURNAL_CONTENT_HEAD_SELECT, JOURNAL_CONTENT_LINE_SELECT, journalContentSha256 } from "@/domain/accounting/journal/content";
 
@@ -266,6 +267,7 @@ export async function runAuditJob(now: Date, db: Db = dbInternal): Promise<{ che
     }
     try {
       await verifyIncomingFiles(org.id);
+      await verifyIncomeFiles(org.id);
     } catch (e) {
       console.error("audit-job: Pruefung der Eingangsdateien fehlgeschlagen", org.id, e instanceof Error ? e.message : e);
     }

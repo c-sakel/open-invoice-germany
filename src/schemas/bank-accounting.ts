@@ -77,7 +77,15 @@ const cashLine = z.object({
   amountCents: positiveCents,
 });
 
-export const bankAssignmentLineSchema = z.discriminatedUnion("target", [incomingPaymentLine, incomingPaidLine, categoryLine, cashLine]);
+/** Geldeingang zu einer Einnahme ohne eigene Rechnung. */
+const incomePaymentLine = z.object({
+  target: z.literal("INCOME_PAYMENT"),
+  incomeId: id,
+  amountCents: positiveCents,
+  skontoCents: cents.default(0),
+});
+
+export const bankAssignmentLineSchema = z.discriminatedUnion("target", [incomingPaymentLine, incomingPaidLine, categoryLine, cashLine, incomePaymentLine]);
 export type BankAssignmentLineInput = z.infer<typeof bankAssignmentLineSchema>;
 
 export const bankAssignSchema = z.object({

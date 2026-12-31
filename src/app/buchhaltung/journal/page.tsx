@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { loadIncomeRefs } from "@/domain/income/refs";
 import { getActiveOrg } from "@/lib/org";
 import { prisma } from "@/lib/db";
 import { listHref } from "@/lib/list-query";
@@ -69,6 +70,10 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
     const invoices = await prisma.invoice.findMany({ where: { id: { in: transferInvoiceIds }, orgId: org.id }, select: { id: true } });
     for (const inv of invoices) paymentInvoiceIds.set(inv.id, inv.id);
   }
+
+  // Einnahmen ohne eigene Rechnung, ihre Zahlungen und deren Umbuchungen.
+  const incomeOrigins = list.items.filter((e) => e.originId !== null && (e.origin === "INCOME" || e.origin === "INCOME_PAYMENT" || (e.origin === "TAX_TRANSFER" && !paymentInvoiceIds.has(e.originId)))).map((e) => e.originId as string);
+  const incomeIds = new Map([...(await loadIncomeRefs(org.id, incomeOrigins))].map(([id, r]) => [id, r.id]));
 
   const partial = status.years.filter((y) => y.completeness === "PARTIAL" && (query?.year === undefined || query.year === y.year));
   const thisYear = berlinYear(new Date());
@@ -160,7 +165,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
       </form>
 
       <p className="text-sm text-ink-muted">{list.total} Buchung(en)</p>
-      <JournalTable entries={list.items} accountNames={accountNames} paymentInvoiceIds={paymentInvoiceIds} reversibleIds={status.settings.enabled ? reversibleIds : undefined} />
+      <JournalTable entries={list.items} accountNames={accountNames} paymentInvoiceIds={paymentInvoiceIds} incomeIds={incomeIds} reversibleIds={status.settings.enabled ? reversibleIds : undefined} />
       {nextHref && (
         <Link href={nextHref} className={buttonClass("secondary")}>
           Weitere Buchungen

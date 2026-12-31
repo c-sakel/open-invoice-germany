@@ -20,6 +20,7 @@
  * Summen nur in JavaScript (BigInt), nie in der Datenbank; Zeilen werden in Id-Bloecken gelesen. Kennzahlen, die die
  * Formulartabelle nicht kennt, werden nie geraten, sondern als Klaerposten gefuehrt.
  */
+import { incomeRefs } from "@/domain/income/refs";
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { berlinMidnight, berlinParts } from "@/lib/berlin-time";
@@ -426,7 +427,7 @@ export async function loadVatPeriodData(tx: Tx, orgId: string, from: Date, to: D
         systemKey: r.ledgerAccount.systemKey,
       });
       const e = byId.get(r.entryId);
-      const original = e !== undefined && e.origin === "INVOICE" && e.originId !== null && e.reversesEntryId === null && (r.vatBaseCents ?? 0) > 0;
+      const original = e !== undefined && (e.origin === "INVOICE" || e.origin === "INCOME") && e.originId !== null && e.reversesEntryId === null && (r.vatBaseCents ?? 0) > 0;
       if (original && (r.vatKz === "21" || r.vatKz === "41")) invoiceKzLines.push({ invoiceId: e.originId as string, kz: Number(r.vatKz), bookingDate: e.bookingDate });
     }
   }
@@ -457,6 +458,7 @@ async function deliveryNotices(
     const rows = await tx.invoice.findMany({ where: { orgId, id: { in: chunk } }, select: { id: true, number: true, deliveryDate: true, deliveryEnd: true } });
     for (const r of rows) invoices.set(r.id, r);
   }
+  for (const [id, r] of await incomeRefs(tx, orgId, ids.filter((id) => !invoices.has(id)))) invoices.set(id, { number: r.label, deliveryDate: r.deliveryDate, deliveryEnd: r.deliveryEnd });
   const out: VatNotice[] = [];
   const seen = new Set<string>();
   for (const l of invoiceKzLines) {

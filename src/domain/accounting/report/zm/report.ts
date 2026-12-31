@@ -16,6 +16,7 @@
  * Werte-Hash nach `report/canonical.ts`.
  * Summen nur in JS, nie als DB-Summe. Lesen in einer Lese-Transaktion ohne Sperre.
  */
+import { incomeRefs } from "@/domain/income/refs";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
@@ -31,6 +32,14 @@ import { assertReportEnabled } from "../vat/report";
 import { REPORT_TX_OPTIONS } from "../common";
 import { berlinMidnight } from "@/lib/berlin-time";
 import { chunkIds } from "@/lib/id-filter";
+
+/** Beleg hinter einer Zeile: eigene Rechnung oder Einnahme ohne eigene Rechnung. */
+interface ZmDoc {
+  number: string | null;
+  vatId: string | null;
+  deliveryDate: Date | null;
+  deliveryEnd: Date | null;
+}
 
 const ZM_INVOICE_SELECT = { id: true, number: true, buyerSnapshotJson: true, deliveryDate: true, deliveryEnd: true } as const;
 
@@ -214,8 +223,12 @@ export async function zmReportWithinTx(tx: Prisma.TransactionClient, orgId: stri
     for (const e of await tx.journalEntry.findMany({ where: { orgId, id: { in: block } }, select: { id: true, origin: true, originId: true } })) settledOrigin.set(e.id, e);
   }
 
+  // Einnahmen ohne eigene Rechnung: Ids von Einnahme und Zahlung zeigen auf die Einnahme.
+  const incomes = await incomeRefs(tx, orgId, lines.flatMap((l) => (l.entry.originId !== null && (l.entry.origin === "INCOME" || l.entry.origin === "INCOME_PAYMENT") ? [l.entry.originId] : [])));
+
   const invoiceIdOf = (l: (typeof lines)[number]): string | null => {
     const { origin, originId } = l.entry;
+    if (originId !== null && incomes.has(originId)) return incomes.get(originId)!.id;
     if ((origin === "INVOICE" || origin === "TAX_TRANSFER") && originId !== null) return originId;
     if (origin === "PAYMENT" && originId !== null) {
       const viaPayment = paymentInvoice.get(originId);
@@ -232,7 +245,8 @@ export async function zmReportWithinTx(tx: Prisma.TransactionClient, orgId: stri
   const invoiceIds = [...new Set(lineInvoice.filter((id): id is string => id !== null))];
   const invoices: Prisma.InvoiceGetPayload<{ select: typeof ZM_INVOICE_SELECT }>[] = [];
   for (const block of chunkIds(invoiceIds)) invoices.push(...(await tx.invoice.findMany({ where: { orgId, id: { in: block } }, select: ZM_INVOICE_SELECT })));
-  const invoiceById = new Map(invoices.map((i) => [i.id, i]));
+  const invoiceById = new Map<string, ZmDoc>(invoices.map((i) => [i.id, { number: i.number, vatId: vatIdOf(i.buyerSnapshotJson), deliveryDate: i.deliveryDate, deliveryEnd: i.deliveryEnd }]));
+  for (const r of incomes.values()) invoiceById.set(r.id, { number: r.label, vatId: r.buyerVatId, deliveryDate: r.deliveryDate, deliveryEnd: r.deliveryEnd });
 
   const sums = new Map<string, { vatId: string; kind: ZmKind; cents: number }>();
   const clarifySums = new Map<string, ZmClarifyItem>();
@@ -261,7 +275,7 @@ export async function zmReportWithinTx(tx: Prisma.TransactionClient, orgId: stri
     let idx = issueIdx;
     let missingDate = false;
     let lateInvoice = false;
-    const original = invoice !== undefined && l.entry.origin === "INVOICE" && l.entry.reversesEntryId === null && cents > 0;
+    const original = invoice !== undefined && (l.entry.origin === "INVOICE" || l.entry.origin === "INCOME") && l.entry.reversesEntryId === null && cents > 0;
     if (original) {
       const executed = invoice.deliveryEnd ?? invoice.deliveryDate;
       if (executed === null) missingDate = true;
@@ -281,7 +295,7 @@ export async function zmReportWithinTx(tx: Prisma.TransactionClient, orgId: stri
     let vatId = "";
     if (!invoice) reason = "NO_INVOICE";
     else {
-      const rawId = vatIdOf(invoice.buyerSnapshotJson);
+      const rawId = invoice.vatId;
       if (rawId === null) reason = "MISSING";
       else if (vatIdProblem(rawId, kind)) reason = "INVALID";
       else vatId = normalizeVatId(rawId);

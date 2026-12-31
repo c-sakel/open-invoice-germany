@@ -16,6 +16,8 @@ export const CATEGORY_DIRECTIONS = ["INCOME", "EXPENSE", "PRIVATE", "TRANSFER", 
 export const JOURNAL_ORIGINS = [
   "INVOICE",
   "PAYMENT",
+  "INCOME",
+  "INCOME_PAYMENT",
   "TAX_TRANSFER",
   "IMPORT",
   "INCOMING",
@@ -26,7 +28,7 @@ export const JOURNAL_ORIGINS = [
   "MANUAL",
 ] as const;
 export const JOURNAL_SIDES = ["D", "C"] as const;
-export const POSTING_TASK_ORIGINS = ["INVOICE", "PAYMENT"] as const;
+export const POSTING_TASK_ORIGINS = ["INVOICE", "PAYMENT", "INCOME", "INCOME_PAYMENT"] as const;
 export const POSTING_TASK_STATUSES = ["PENDING", "POSTED", "BLOCKED", "SKIPPED"] as const;
 export const JOURNAL_EXPORT_KINDS = ["LEGACY", "JOURNAL"] as const;
 

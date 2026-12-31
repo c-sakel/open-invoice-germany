@@ -19,7 +19,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { describeError } from "@/lib/safe-error";
-import { bankIbanHash, loadMatchContext, suggestionsForPage, type MatchContext, type Suggestion } from "@/domain/bank/suggest";
+import { bankIbanHash, incomeSuggestionsForPage, loadIncomeMatchContext, loadMatchContext, suggestionsForPage, type MatchContext, type Suggestion } from "@/domain/bank/suggest";
 import type { SuggestionReason } from "@/domain/bank/match";
 import { autoBookDecision, matchRules, type AutoBookRejection, type RuleForMatch, type RuleTransaction } from "@/domain/bank/rule-match";
 import { AUTO_BOOK_HARD_MAX_CENTS } from "../constants";
@@ -362,8 +362,10 @@ export async function runAutoBook(orgId: string, options: AutoBookRunOptions = {
     }
     if (candidates.length > 0) {
       const ids = candidates.map((c) => c.row.id);
-      const [debit, outgoing] = await Promise.all([suggestDebitMatches(orgId, ids), suggestionsForPage(orgId, ids)]);
-      if (invoices === null && candidates.some((c) => c.direction === "CRDT")) invoices = (await loadMatchContext(orgId)).invoices;
+      const [debit, outgoing, incomes] = await Promise.all([suggestDebitMatches(orgId, ids), suggestionsForPage(orgId, ids), incomeSuggestionsForPage(orgId, ids)]);
+      // Offene Einnahmen ohne eigene Rechnung sperren die Autobuchung wie offene Rechnungen.
+      for (const [id, list] of incomes) if (list.length > 0) outgoing.set(id, [...(outgoing.get(id) ?? []), ...list]);
+      if (invoices === null && candidates.some((c) => c.direction === "CRDT")) invoices = [...(await loadMatchContext(orgId)).invoices, ...(await loadIncomeMatchContext(orgId)).invoices];
       const inputs: DecisionInputs = { orgId, now, ctx, rules, debit, outgoing, invoices: invoices ?? [], closed };
       for (const c of candidates) {
         decided += 1;
