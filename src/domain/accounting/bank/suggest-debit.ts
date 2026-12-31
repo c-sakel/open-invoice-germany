@@ -18,7 +18,7 @@ import { berlinDateKey } from "@/lib/berlin-time";
 import { parseDecimalInput } from "@/lib/money";
 import { parsedIncomingInvoiceSchema } from "@/schemas/incoming";
 import { bankIbanHash } from "@/domain/bank/suggest";
-import { suggestIncomingForTransaction, type IncomingCandidate, type IncomingDocType, type IncomingSuggestion } from "@/domain/bank/match-incoming";
+import { issueDayOf, suggestIncomingForTransaction, type IncomingCandidate, type IncomingDocType, type IncomingSuggestion } from "@/domain/bank/match-incoming";
 import { ibanOfPayment } from "@/domain/incoming/payment-check";
 import { parseSkontoTerms, type SkontoTerm } from "@/domain/incoming/skonto";
 import { ACTIVE_PAYMENT_WHERE, effectiveHeader, INCOMING_DOC_SELECT, isAccountingEnabled, loadSystemAccounts } from "../incoming/read";
@@ -220,7 +220,7 @@ export async function suggestDebitMatches(orgId: string, txIds: readonly string[
     const bookingDay = berlinDateKey(t.bookingDate);
     // Nur bestätigbare Vorschläge: kein Beleg mit Datum nach dem Buchungstag, sofort bezahlt nur, wenn der Rest das Brutto deckt.
     const usable = candidates.filter(
-      (c) => (c.candidate.issueDate === null || berlinDateKey(c.candidate.issueDate) <= bookingDay) && (c.target !== "INCOMING_PAID" || restCents >= c.candidate.openCents),
+      (c) => (issueDayOf(c.candidate) ?? "") <= bookingDay && (c.target !== "INCOMING_PAID" || restCents >= c.candidate.openCents),
     );
     const forTx: IncomingCandidate[] = usable.map((c) => {
       const known = ibanHash !== null && (c.fileIbanHash === ibanHash || (c.supplierContactId !== null && (history.get(c.supplierContactId)?.has(ibanHash) ?? false)));
