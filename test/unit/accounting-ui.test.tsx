@@ -106,15 +106,16 @@ describe("Assistent und Einstellungen", () => {
   });
 
   const view = {
-    setUp: true, enabled: false, chart: "SKR03" as const, bookkeepingStart: "2026-09-18", startLocked: false, vatPeriod: "QUARTER" as const, permanentExtension: false,
+    setUp: true, enabled: false, chart: "SKR03" as const, bookkeepingStart: "2026-09-18", firstBookingDay: null as string | null, vatPeriod: "QUARTER" as const, permanentExtension: false,
     creditorMode: "COLLECTIVE" as const,
     years: [{ year: 2026, taxation: "SOLL" as const, completeness: "PARTIAL" as const, completenessConfirmedAt: null, completenessReason: null }],
     missingAccountCount: 0, tasks: { PENDING: 0, POSTED: 0, BLOCKED: 0, SKIPPED: 0 }, canEnable: false, canEnableReason: "ENABLE_LOCKED" as const,
     suggestion: { year: 2027, taxation: "SOLL" as const }, datevChart: "SKR03" as const,
   };
-  it("Beginn änderbar, solange nichts gebucht ist", () => {
+  it("Beginn änderbar, solange vor der ersten Buchung noch Platz ist", () => {
     expect(renderToStaticMarkup(<AccountingSettingsPanel initial={view} />)).toMatch(/18\.09\.2026<button[^>]*>Ändern/);
-    expect(renderToStaticMarkup(<AccountingSettingsPanel initial={{ ...view, startLocked: true }} />)).not.toContain("Ändern");
+    expect(renderToStaticMarkup(<AccountingSettingsPanel initial={{ ...view, firstBookingDay: "2026-09-20" }} />)).toContain("Ändern");
+    expect(renderToStaticMarkup(<AccountingSettingsPanel initial={{ ...view, firstBookingDay: "2026-09-18" }} />)).not.toContain("Ändern");
   });
 
   it("Nach der Einrichtung lässt sich der Schalter ohne DATEV-Bestätigung bedienen", () => {

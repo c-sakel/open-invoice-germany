@@ -65,8 +65,8 @@ export interface AccountingViewDto {
   chart: AccountingChart | null;
   /** Berliner Tag `JJJJ-MM-TT`. */
   bookkeepingStart: string | null;
-  /** Schon gebucht: Kontenrahmen und Beginn sind gesperrt. */
-  startLocked: boolean;
+  /** Tag der ersten Buchung: weiter nach hinten laesst sich der Beginn nicht verschieben; null = noch nichts gebucht. */
+  firstBookingDay: string | null;
   vatPeriod: VatPeriod;
   permanentExtension: boolean;
   creditorMode: CreditorMode;
@@ -92,7 +92,7 @@ export async function loadAccountingViewCore(orgId: string, options: EnvOptions 
     getAccountingStatus(orgId, options),
     suggestNextFiscalYear(orgId),
     getDatevSettings(orgId),
-    dbInternal.journalEntry.findFirst({ where: { orgId }, select: { id: true } }),
+    dbInternal.journalEntry.findFirst({ where: { orgId }, orderBy: { bookingDate: "asc" }, select: { bookingDate: true } }),
   ]);
   const s = status.settings;
   const m = status.missingAccounts;
@@ -101,7 +101,7 @@ export async function loadAccountingViewCore(orgId: string, options: EnvOptions 
     enabled: s.enabled,
     chart: s.chart,
     bookkeepingStart: s.bookkeepingStart ? berlinDateKey(s.bookkeepingStart) : null,
-    startLocked: firstEntry !== null,
+    firstBookingDay: firstEntry ? berlinDateKey(firstEntry.bookingDate) : null,
     vatPeriod: s.vatPeriod,
     permanentExtension: s.permanentExtension,
     creditorMode: s.creditorMode,

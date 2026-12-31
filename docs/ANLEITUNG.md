@@ -983,7 +983,7 @@ Voraussetzung: DATEV-Einstellungen (siehe 6i); die Bestätigung der Kontenzuordn
 5. **Anfangsbestände:** Eröffnungswerte der Geldkonten (Bank, Kasse) zum Beginn, Soll oder Haben, bis zu 20 Zeilen. Eine Eröffnung wird einmal gebucht und später nur per Gegenbuchung korrigiert.
 6. **Zusammenfassung** und „Einrichten“.
 
-Nach der ersten Buchung sind Kontenrahmen, Beginn und die Versteuerung des Jahres gesperrt. Bis dahin änderst du den Beginn unter „Einstellungen → Buchhaltung“ mit „Ändern“; liegt er nicht am 1. Januar, gilt das Jahr als unvollständig. Ab dem 1. Dezember erinnert die Anwendung an das fehlende Folgejahr; es wird unter „Einstellungen → Buchhaltung“ angelegt (Versteuerung ist wieder Pflichtwahl).
+Nach der ersten Buchung sind Kontenrahmen und die Versteuerung des Jahres gesperrt. Den Beginn änderst du unter „Einstellungen → Buchhaltung“ mit „Ändern“; liegt er nicht am 1. Januar, gilt das Jahr als unvollständig. Ist schon gebucht, lässt er sich nur noch nach hinten verschieben, höchstens bis zum Tag der ersten Buchung und nur ohne geschlossene Monate. Ab dem 1. Dezember erinnert die Anwendung an das fehlende Folgejahr; es wird unter „Einstellungen → Buchhaltung“ angelegt (Versteuerung ist wieder Pflichtwahl).
 
 ### Einschalten und Bestand aufbauen
 - **Buchhaltung aktiv:** Der Schalter ist gesperrt, solange die Einrichtung fehlt oder der Betreiber das Einschalten gesperrt hat (Umgebung `ACCOUNTING_ENABLE=0`). Gebucht wird mit den Konten aus der Vorlage bzw. deiner Zuordnung; bestätigen musst du sie nur für den DATEV-Export und den DATEV-Stapel. Beim Einschalten legt jede Festschreibung und Zahlung eine Buchungsaufgabe an.
