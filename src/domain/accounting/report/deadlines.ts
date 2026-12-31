@@ -24,6 +24,14 @@ export interface PeriodMonths {
 const MONTH_RE = /^(0[1-9]|1[0-2])$/;
 const QUARTER_RE = /^Q([1-4])$/;
 
+const MONTHS: readonly ReportPeriod[] = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"];
+const QUARTERS: readonly ReportPeriod[] = ["Q1", "Q2", "Q3", "Q4"];
+
+/** Zeitraeume eines Jahres bei monatlicher bzw. vierteljaehrlicher Meldung. */
+export function reportPeriodsOf(kind: "MONTH" | "QUARTER"): readonly ReportPeriod[] {
+  return kind === "MONTH" ? MONTHS : QUARTERS;
+}
+
 /** Erster und letzter Monat (1..12) des Zeitraums; ungueltiger Schluessel wirft einen Fehler. */
 export function periodMonths(period: ReportPeriod): PeriodMonths {
   if (MONTH_RE.test(period)) {

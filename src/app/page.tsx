@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getCurrentUserId } from "@/lib/auth/server";
 import { getActiveOrg } from "@/lib/org";
 import { dashboardSummary } from "@/domain/dashboard/summary";
+import { dashboardTodo } from "@/domain/dashboard/todo";
 import { monthlyRevenue } from "@/domain/reporting/revenue";
 import { monthlyCashIn } from "@/domain/reporting/cash-in";
 import { quoteOutcome } from "@/domain/reporting/quote-outcome";
@@ -10,6 +11,7 @@ import { ossThreshold } from "@/domain/reporting/oss";
 import { kuThreshold } from "@/domain/reporting/ku";
 import { topCustomers } from "@/domain/reporting/customers";
 import { DashboardWidgets } from "@/components/dashboard/DashboardWidgets";
+import { TodoList } from "@/components/dashboard/TodoList";
 import { SOURCE_URL } from "@/domain/settings/brand";
 import { berlinYear } from "@/lib/berlin-time";
 
@@ -95,7 +97,8 @@ export default async function Home() {
   const org = await getActiveOrg();
   const settings = await loadDocumentSettings(org.id);
   const currency = settings.defaultCurrency;
-  const [summary, revenue24, cashIn, quotes, top, oss, smallBusiness] = await Promise.all([
+  const [todo, summary, revenue24, cashIn, quotes, top, oss, smallBusiness] = await Promise.all([
+    dashboardTodo(org.id),
     dashboardSummary(org.id, new Date(), { currency }),
     monthlyRevenue(org.id, { months: 24, currency }),
     monthlyCashIn(org.id),
@@ -108,11 +111,12 @@ export default async function Home() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Start</h1>
         <Link href="/rechnungen/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
           Neue Rechnung
         </Link>
       </div>
+      <TodoList items={todo} />
       <DashboardWidgets
         summary={summary}
         revenue24={revenue24}
