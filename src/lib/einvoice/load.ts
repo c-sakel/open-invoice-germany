@@ -6,6 +6,7 @@
  * zusätzlich die Nummer/Art der Quelle (Angebot/Auftragsbestätigung/Lieferschein) — NUR
  * fürs PDF ("Bezug zu ..."), nie ins XML.
  */
+import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { openAmountCents } from "@/domain/invoice/amounts";
 import { docStrings, resolveDocLanguage } from "@/lib/i18n/doc";
@@ -40,14 +41,14 @@ async function previewFx(invoice: {
   currency: string;
   fxOverrideMicros: number | null;
   deliveryDate: Date | null;
-  deliveryEnd: Date | null;
+  deliveryEnd?: Date | null;
   issueDate: Date;
   netTotalCents: number;
   taxBreakdownJson: string;
 }): Promise<Pick<MapInput, "fxRateMicros" | "fxRateDate" | "fxRateSource" | "taxTotalEurCents" | "netTotalEurCents">> {
   const none = { fxRateMicros: null, fxRateDate: null, fxRateSource: null, taxTotalEurCents: null, netTotalEurCents: null };
   if (invoice.currency === "EUR") return none;
-  const stichtag = fxStichtag(invoice);
+  const stichtag = fxStichtag({ ...invoice, deliveryEnd: invoice.deliveryEnd ?? null });
   const pick =
     invoice.fxOverrideMicros != null
       ? { rateMicros: invoice.fxOverrideMicros, rateDate: stichtag, source: "MANUAL" as const }
@@ -169,7 +170,27 @@ export async function loadEInvoiceData(invoiceId: string, orgId?: string) {
     ? await dbInternal.invoice.findFirst({ where: { id: invoiceId, orgId }, include: INCLUDE })
     : await dbInternal.invoice.findUnique({ where: { id: invoiceId }, include: INCLUDE });
   if (!invoice) return null;
+  return { invoice, data: await buildLoadedEInvoiceData(invoice) };
+}
 
+type LoadedInvoice = Prisma.InvoiceGetPayload<{ include: { org: true; customer: true } }>;
+
+/** Rechnung, wie sie `buildLoadedEInvoiceData` braucht: gespeichert oder nur im Editor vorbereitet. */
+export type EInvoiceSource = MapInput &
+  Pick<
+    LoadedInvoice,
+    | "id" | "orgId" | "status" | "org" | "customer" | "sourceType" | "sourceId" | "correctsInvoiceId" | "paymentMethodId"
+    | "fxOverrideMicros" | "fxRateMicros" | "payableCents" | "consumerDefaultNotice" | "paymentMethodSnapshotJson"
+  > & {
+    finalDeductions: Parameters<typeof aggregateDeductions>[0];
+  };
+
+/**
+ * E-Rechnungs-/PDF-Daten einer Rechnung samt Kurs, Zahlungsmethode, Quellbezug und Hinweisen. Liest nur.
+ * Gemeinsam fuer gespeicherte Rechnungen und fuer die Vorschau eines ungespeicherten Entwurfs
+ * (`src/domain/settings/preview-draft.ts`, `id` leer).
+ */
+export async function buildLoadedEInvoiceData(invoice: EInvoiceSource) {
   const lang = resolveDocLanguage(invoice.language);
   const sourceLabels = docStrings(lang).sourceLabels;
   let sourceNumber: string | null = null;
@@ -249,5 +270,5 @@ export async function loadEInvoiceData(invoiceId: string, orgId?: string) {
     }
   }
 
-  return { invoice, data };
+  return data;
 }

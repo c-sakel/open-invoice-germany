@@ -356,7 +356,7 @@ export async function updateDraftInvoice(
 }
 
 /** Gleiche Positionen im Sinne der Summen: Typ, Menge, Preis, Rabatt, Steuer und Zeilennetto je Position. */
-function samePricedLines(
+export function samePricedLines(
   next: ReadonlyArray<PricedLine>,
   prev: ReadonlyArray<PricedLine>,
 ): boolean {

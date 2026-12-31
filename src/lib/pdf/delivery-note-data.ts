@@ -11,7 +11,18 @@ import { renderTemplate } from "@/lib/template/render";
 import type { DeliveryNotePdfData } from "./delivery-note-pdf";
 import { docStrings, resolveDocLanguage } from "@/lib/i18n/doc";
 
-export type DeliveryNoteRow = Prisma.DeliveryNoteGetPayload<{ include: { lines: true } }>;
+type StoredDeliveryNote = Prisma.DeliveryNoteGetPayload<{ include: { lines: true } }>;
+/** Kopf- und Positionsfelder, die im PDF vorkommen (gespeichert oder nur im Editor vorbereitet). */
+export type DeliveryNoteRow = Pick<
+  StoredDeliveryNote,
+  | "id" | "number" | "language" | "issueDate" | "deliveryDate" | "shippingDate" | "showPrices" | "showTax" | "showArticleNumber"
+  | "showDescription" | "showDeliveryAddress" | "headerText" | "footerText" | "notes"
+  | "sellerSnapshotJson" | "buyerSnapshotJson" | "contactSnapshotJson"
+> & {
+  lines: (Pick<StoredDeliveryNote["lines"][number], "position" | "articleNumber" | "description" | "quantityMilli" | "unit" | "unitNetPriceCents" | "taxRate"> & {
+    id?: string;
+  })[];
+};
 export type OrgRow = Prisma.OrganizationGetPayload<Record<string, never>>;
 export type CustomerRow = Prisma.CustomerGetPayload<Record<string, never>>;
 export type ShippingAddressRow = Pick<
