@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+  changeBookkeepingStartAction,
   confirmFiscalYearCompleteAction,
   createFiscalYearAction,
   runBackfillAction,
@@ -38,6 +39,8 @@ export function AccountingSettingsPanel({ initial }: { initial: AccountingViewDt
   const [newTaxation, setNewTaxation] = useState<"" | "SOLL" | "IST">("");
   const [reasons, setReasons] = useState<Record<number, string>>({});
 
+  const [newStart, setNewStart] = useState<string | null>(null);
+
   function run(fn: () => Promise<void>) {
     setError(null);
     setInfo(null);
@@ -53,6 +56,17 @@ export function AccountingSettingsPanel({ initial }: { initial: AccountingViewDt
       if (!r.ok) return setError(r.error);
       setView(r.data);
       setInfo(on ? "Die Buchhaltung ist eingeschaltet. Vorhandene Rechnungen und Zahlungen bucht „Bestand aufbauen“ weiter unten nach." : "Die Buchhaltung ist ausgeschaltet. Das Journal bleibt unverändert.");
+    });
+  }
+
+  function saveStart() {
+    if (!newStart) return setError("Bitte einen Tag für den Beginn wählen.");
+    run(async () => {
+      const r = await changeBookkeepingStartAction({ bookkeepingStart: newStart });
+      if (!r.ok) return setError(r.error);
+      setView(r.data);
+      setNewStart(null);
+      setInfo(`Die Buchführung beginnt jetzt am ${dayLabel(newStart)}.`);
     });
   }
 
@@ -98,7 +112,31 @@ export function AccountingSettingsPanel({ initial }: { initial: AccountingViewDt
           <dt className="text-ink-muted">Kontenrahmen</dt>
           <dd>{view.chart ?? "–"}</dd>
           <dt className="text-ink-muted">Buchführungsbeginn</dt>
-          <dd>{view.bookkeepingStart ? dayLabel(view.bookkeepingStart) : "–"}</dd>
+          <dd className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {view.bookkeepingStart ? dayLabel(view.bookkeepingStart) : "–"}
+            {!view.startLocked && newStart === null && (
+              <Button variant="quiet" size="sm" disabled={pending} onClick={() => setNewStart(view.bookkeepingStart ?? "")}>
+                Ändern
+              </Button>
+            )}
+          </dd>
+          {newStart !== null && (
+            <dd className="space-y-2 rounded-md bg-well px-3 py-3 sm:col-span-2">
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs text-ink-muted">Neuer Buchführungsbeginn</span>
+                  <input className={inputCls} type="date" value={newStart} onChange={(e) => setNewStart(e.target.value)} />
+                </label>
+                <Button variant="primary" disabled={pending} onClick={saveStart}>
+                  Speichern
+                </Button>
+                <Button variant="secondary" disabled={pending} onClick={() => setNewStart(null)}>
+                  Abbrechen
+                </Button>
+              </div>
+              <p className="text-xs text-ink-muted">Nimm den ersten Tag, ab dem alle Rechnungen in diesem Tool stehen. Liegt er nicht am 1. Januar, gilt das Jahr als unvollständig. Nach der ersten Buchung ist der Beginn fest.</p>
+            </dd>
+          )}
           <dt className="text-ink-muted">Voranmeldung</dt>
           <dd>
             {VAT_PERIOD_LABEL[view.vatPeriod]}

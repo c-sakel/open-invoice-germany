@@ -11,7 +11,7 @@ import { DatevError } from "@/domain/export/datev/errors";
 import { AccountingError } from "@/domain/accounting/errors";
 import { chartRows } from "@/domain/accounting/chart";
 import { SYSTEM_CATEGORIES } from "@/domain/accounting/category/system-categories";
-import { completeAccountingSetup, previewAccountingSetup } from "@/domain/accounting/setup";
+import { changeBookkeepingStart, completeAccountingSetup, previewAccountingSetup } from "@/domain/accounting/setup";
 import { getAccountingStatus, setAccountingEnabled } from "@/domain/accounting/settings";
 import { writeJournalEntryWithinTx } from "@/domain/accounting/journal/write";
 import { setupAccountingOrg } from "../helpers/accounting";
@@ -321,6 +321,32 @@ describe("Einrichtung der Buchhaltung", () => {
     await applyDatevTemplate(orgId, "SKR04", "tester", { overwriteEdited: true });
     expect(await code(completeAccountingSetup(orgId, input({ chart: "SKR04" }), "tester", { now: NOW }))).toBe("OK");
     expect((await dbInternal.accountingSettings.findUniqueOrThrow({ where: { orgId }, select: { chart: true } })).chart).toBe("SKR04");
+  });
+
+  it("Buchfuehrungsbeginn nach der Einrichtung aendern: Jahr wird unvollstaendig und zurueck, nach der ersten Buchung gesperrt", async () => {
+    const orgId = await newOrg("Beginn aendern");
+    expect(await code(changeBookkeepingStart(orgId, { bookkeepingStart: `${YEAR}-02-01` }, "tester", { now: NOW }))).toBe("NOT_SET_UP");
+    await completeAccountingSetup(orgId, input(), "tester", { now: NOW });
+    const state = async () => ({
+      start: (await dbInternal.accountingSettings.findUniqueOrThrow({ where: { orgId }, select: { bookkeepingStart: true } })).bookkeepingStart,
+      completeness: (await dbInternal.fiscalYear.findUniqueOrThrow({ where: { orgId_year: { orgId, year: YEAR } }, select: { completeness: true } })).completeness,
+    });
+    const before = await state();
+    expect(before.completeness).toBe("COMPLETE");
+    await changeBookkeepingStart(orgId, { bookkeepingStart: `${YEAR}-02-01` }, "tester", { now: NOW });
+    expect(await state()).toEqual({ start: berlinMidnight(YEAR, 2, 1), completeness: "PARTIAL" });
+    const log = await dbInternal.changeLog.findFirstOrThrow({ where: { orgId, action: "BOOKKEEPING_START" }, select: { diffJson: true } });
+    expect(JSON.parse(log.diffJson)).toEqual({ from: `${YEAR}-01-01`, to: `${YEAR}-02-01`, years: [{ year: YEAR, completeness: "PARTIAL" }] });
+    await changeBookkeepingStart(orgId, { bookkeepingStart: `${YEAR}-01-01` }, "tester", { now: NOW });
+    expect(await state()).toEqual(before);
+
+    // Unbekanntes Jahr, Zukunft und Unsinn aendern nichts.
+    expect(await code(changeBookkeepingStart(orgId, { bookkeepingStart: `${YEAR - 1}-12-01` }, "tester", { now: NOW }))).toBe("FISCAL_YEAR_MISSING");
+    expect(await code(changeBookkeepingStart(orgId, { bookkeepingStart: `${YEAR + 1}-01-01` }, "tester", { now: NOW }))).toBe("VALIDATION");
+    expect(await code(changeBookkeepingStart(orgId, { bookkeepingStart: "18.09." }, "tester", { now: NOW }))).toBe("VALIDATION");
+    await book(orgId, "INV-1", berlinMidnight(YEAR, 3, 10));
+    expect(await code(changeBookkeepingStart(orgId, { bookkeepingStart: `${YEAR}-02-01` }, "tester", { now: NOW }))).toBe("START_LOCKED");
+    expect(await state()).toEqual(before);
   });
 
   it("DATEV-Kontenrahmenwechsel ohne Buchung bleibt moeglich", async () => {
