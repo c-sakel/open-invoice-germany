@@ -61,6 +61,8 @@ services:
       # ueberzaehligen Versuche lassen sich mit SCHEDULER_ENABLED=false abschalten.
       SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-}
       SCHEDULER_INTERVAL_MINUTES: ${SCHEDULER_INTERVAL_MINUTES:-}
+      # Hinweis auf neue Versionen (taegliche Abfrage bei GitHub); "off" schaltet sie ab.
+      UPDATE_CHECK: ${UPDATE_CHECK:-}
     volumes:
       # Beleganhaenge und write-once-Belegarchiv (GoBD) — zusammen mit oig-db sichern.
       - oig-attachments:/app/data/attachments

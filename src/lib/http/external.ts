@@ -122,9 +122,9 @@ export interface ExternalRequestOptions {
 export async function externalRequest(
   url: string,
   opts: ExternalRequestOptions,
-): Promise<{ status: number; text: string }> {
+): Promise<{ status: number; text: string; etag?: string }> {
   // Netzsperre fuer Tests: ohne injizierten fetchImpl erreicht dieser Aufruf unter Vitest/NODE_ENV=test
-  // oder PAYMENT_NETWORK=0 nie das Netz (einziger Aufrufer sind die Zahlungsanbieter).
+  // oder PAYMENT_NETWORK=0 nie das Netz (Aufrufer: Zahlungsanbieter und Update-Pruefung).
   if (!opts.fetchImpl && (process.env.VITEST || process.env.NODE_ENV === "test" || process.env.PAYMENT_NETWORK === "0")) {
     throw new ExternalHttpError("Netzzugriff in dieser Umgebung gesperrt.");
   }
@@ -144,12 +144,14 @@ export async function externalRequest(
   } catch {
     throw new ExternalHttpError("Abruf fehlgeschlagen.");
   }
-  if (res.status >= 300 && res.status < 400) {
+  // 304 (nur nach If-None-Match) ist keine Weiterleitung, sondern "unveraendert".
+  if (res.status >= 300 && res.status < 400 && res.status !== 304) {
     await res.body?.cancel();
     throw new ExternalHttpError("Weiterleitung abgelehnt.", res.status);
   }
   try {
-    return { status: res.status, text: await readLimited(res, maxBytes) };
+    const etag = res.headers.get("etag");
+    return { status: res.status, text: await readLimited(res, maxBytes), ...(etag ? { etag } : {}) };
   } catch (e) {
     if (e instanceof ExternalHttpError) throw e;
     throw new ExternalHttpError("Antwort nicht lesbar.");
