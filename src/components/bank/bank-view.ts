@@ -330,12 +330,13 @@ export function proposalText(p: BankProposal, currency: string): string {
   return `Beleg${number} von ${p.supplierName ?? "unbekanntem Lieferanten"}${p.skontoCents > 0 ? ` mit ${formatCents(p.skontoCents, currency)} Skonto` : ""}`;
 }
 
-const withTax = (name: string, taxCode: string | null): string => (taxCode === null ? name : `${name}, ${taxPlainLabel(taxCode)}`);
+/** „Bankgebühren, ohne Vorsteuer“ */
+export const withTax = (name: string, taxCode: string | null): string => (taxCode === null ? name : `${name}, ${taxPlainLabel(taxCode).replace(/^Ohne/, "ohne")}`);
 
 /** Warum dieser Vorschlag, und bei ungebuchten Belegen womit der Beleg gebucht wird. */
 export function proposalReason(p: BankProposal): string {
   if (p.kind === "INVOICE") return p.reasons.map(reasonLabel).join(", ");
-  if (p.kind === "CATEGORY") return p.source === "RULE" ? `Regel „${p.ruleName}“` : (p.reason ?? "");
+  if (p.kind === "CATEGORY") return p.source === "RULE" ? `Regel „${p.ruleName}“` : (p.reason ?? "").replace(/^w/, "W");
   const reasons = p.reasons.map(incomingReasonLabel).join(", ");
   if (p.booked) return reasons;
   if (!p.acceptable) return `${reasons}. Der Beleg ist noch nicht gebucht`;

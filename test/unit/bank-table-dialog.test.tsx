@@ -103,7 +103,7 @@ describe("Vorschlag je Zeile", () => {
   it("ungebuchter Beleg ohne Kategorie: führt mit der Zahlung zum Beleg statt zu buchen", () => {
     table([row("t1", { proposal: receipt({ acceptable: false, booked: false, level: "CHECK" }) })]);
     expect(screen.queryByRole("button", { name: "Übernehmen" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Beleg prüfen und buchen" }).getAttribute("href")).toBe("/eingang/inc1?zahlung=t1");
+    expect(screen.getByRole("link", { name: "Beleg prüfen" }).getAttribute("href")).toBe("/eingang/inc1?zahlung=t1");
   });
 });
 
@@ -121,9 +121,9 @@ describe("Mehrfachauswahl", () => {
     expect(box("ohnebeleg").checked).toBe(false);
     expect(screen.queryByRole("checkbox", { name: /Partei unsicher/ })).toBeNull();
     expect(screen.queryByRole("checkbox", { name: /Partei leer/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Auswahl aufheben" }));
+    fireEvent.click(screen.getByRole("button", { name: "Abwählen" }));
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Ausgewählte übernehmen (0)" }).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Alle sicheren auswählen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Alle auswählen" }));
     expect(screen.getByRole("button", { name: "Ausgewählte übernehmen (2)" })).toBeTruthy();
   });
 

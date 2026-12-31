@@ -177,6 +177,13 @@ describe("Zuordnungsliste", () => {
     expect(html).toContain("mindestens 10 Zeichen");
   });
 
+  it("Steuer im Klartext statt als Schlüssel, ohne Kategorie kein doppelter Name", () => {
+    const html = renderToStaticMarkup(<BankAssignmentList row={row({ assignments: [{ ...assignments[0]!, taxCode: "NO_VST" }, assignments[1]!] })} onDone={() => {}} />);
+    expect(html).toContain("Kategorie: Bankgebühren, ohne Vorsteuer");
+    expect(html).not.toContain("NO_VST");
+    expect(html).not.toContain(`${view.assignTargetLabel("CASH")}: ${view.assignTargetLabel("CASH")}`);
+  });
+
   it("ohne Zuordnungen nichts", () => {
     expect(renderToStaticMarkup(<BankAssignmentList row={row()} onDone={() => {}} />)).toBe("");
   });
@@ -212,7 +219,7 @@ describe("Tabelle", () => {
   it("AN: gelernter Vorschlag mit „Regel daraus anlegen“, nur bei offenen Umsätzen", () => {
     const proposal = category({ source: "LEARNED", ruleName: null, categoryName: "Software", reason: "wie beim letzten Umsatz mit dieser IBAN" });
     const html = table([row({ proposal })], { catalog, direction: "DBIT" });
-    expect(html).toContain("wie beim letzten Umsatz mit dieser IBAN.");
+    expect(html).toContain("Wie beim letzten Umsatz mit dieser IBAN.");
     expect(html).toContain("Regel daraus anlegen");
     expect(table([row({ proposal, status: "MATCHED" })], { catalog, direction: "DBIT" })).not.toContain("Regel daraus anlegen");
   });

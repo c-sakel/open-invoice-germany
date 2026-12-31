@@ -82,7 +82,7 @@ export const ConfirmDialog = forwardRef<ConfirmDialogHandle, ConfirmDialogProps>
       aria-describedby={messageId}
       data-size={size}
       onClose={onClose}
-      className="w-full max-w-sm rounded-lg border border-rule p-0 backdrop:bg-ink/40 data-[size=md]:max-w-md"
+      className="m-auto! w-full max-w-sm rounded-lg border border-rule p-0 backdrop:bg-ink/40 data-[size=md]:max-w-md"
     >
       <div className="space-y-3 p-5">
         {title && (

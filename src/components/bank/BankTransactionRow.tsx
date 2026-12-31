@@ -178,7 +178,7 @@ export function BankTransactionRow({ row, exec, catalog, selection }: Props) {
           </Button>
         ) : proposal?.kind === "RECEIPT" ? (
           <Link href={`/eingang/${encodeURIComponent(proposal.incomingInvoiceId)}?zahlung=${encodeURIComponent(row.id)}`} className={buttonClass("primary", "sm")}>
-            Beleg prüfen und buchen
+            Beleg prüfen
           </Link>
         ) : null}
         {catalog && open ? (

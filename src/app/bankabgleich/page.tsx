@@ -95,7 +95,7 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
       <ListSearch
         basePath="/bankabgleich"
         q={q}
-        placeholder="Suche nach Name, IBAN, Verwendungszweck, Betrag…"
+        placeholder="Name, Zweck, IBAN oder Betrag"
         keep={{ tab: chosen, dir: direction === "ALL" ? undefined : direction }}
       />
       <BankTransactionTable

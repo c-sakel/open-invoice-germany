@@ -48,7 +48,7 @@ export function BankReasonDialog({ triggerLabel, quiet = false, title, message, 
 
   return (
     <>
-      <button type="button" onClick={() => ref.current?.open()} className={quiet ? buttonClass("quiet", "sm") : "text-sm font-medium text-pen underline hover:text-pen-strong"}>
+      <button type="button" onClick={() => ref.current?.open()} className={quiet ? `${buttonClass("quiet", "sm")} px-1.5!` : "text-sm font-medium text-pen underline hover:text-pen-strong"}>
         {triggerLabel}
       </button>
       <ConfirmDialog

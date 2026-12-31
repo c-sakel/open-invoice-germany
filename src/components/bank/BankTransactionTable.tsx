@@ -188,7 +188,7 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
 
       <ConfirmDialog
         ref={bulkRef}
-        title={`${selected.length} Zahlungen buchen?`}
+        title={selected.length === 1 ? "1 Zahlung buchen?" : `${selected.length} Zahlungen buchen?`}
         confirmLabel="Jetzt buchen"
         busy={bulkBusy}
         onConfirm={() => void runBulk()}
@@ -222,7 +222,7 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
             Ausgewählte übernehmen ({selected.length})
           </Button>
           <Button variant="quiet" size="sm" onClick={() => setAll(selected.length === 0)}>
-            {selected.length === 0 ? "Alle sicheren auswählen" : "Auswahl aufheben"}
+            {selected.length === 0 ? "Alle auswählen" : "Abwählen"}
           </Button>
         </div>
       )}
