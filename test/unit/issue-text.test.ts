@@ -118,7 +118,9 @@ describe("Meldungen der Eingabepruefung", () => {
     };
     const shapeOf = (x: z.ZodType): string[] => (x instanceof z.ZodObject ? Object.keys(x.shape) : x instanceof z.ZodPipe ? shapeOf(x.in as z.ZodType) : []);
     for (const [route, x] of Object.entries(routes)) expect(shapeOf(x).length, route).toBeGreaterThan(0);
-    const missingRoute = Object.entries(routes).flatMap(([route, x]) => shapeOf(x).filter((k) => fieldLabel([k]) === null).map((k) => `${route}.${k}`));
+    // Mehrdeutige Namen (Kontoart, Belegart, Zuordnungsschluessel ...): hier waere ein fester Feldname an anderer Stelle falsch.
+    const ambiguous = new Set(["kind", "mode", "method", "key"]);
+    const missingRoute = Object.entries(routes).flatMap(([route, x]) => shapeOf(x).filter((k) => !ambiguous.has(k) && fieldLabel([k]) === null).map((k) => `${route}.${k}`));
     expect(missingRoute).toEqual([]);
     const missing = Object.entries(forms).flatMap(([form, s]) => Object.keys(s.shape).filter((k) => k !== "id" && fieldLabel([k]) === null).map((k) => `${form}.${k}`));
     const line = Object.keys(schemas.invoiceLineBaseShape).filter((k) => !fieldLabel(["lines", 0, k])?.includes(","));
