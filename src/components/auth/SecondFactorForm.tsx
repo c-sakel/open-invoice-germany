@@ -42,7 +42,7 @@ export function SecondFactorForm({ redirectTo }: { redirectTo: string }) {
           {recovery ? "Gib einen deiner Wiederherstellungscodes ein. Jeder Code gilt nur einmal." : "Gib den 6-stelligen Code aus deiner Authenticator-App ein."}
         </p>
       </div>
-      <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 shadow-[var(--shadow-card)]">
+      <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 border border-rule">
         {error && <div role="alert" className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{error}</div>}
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium text-ink-soft">{recovery ? "Wiederherstellungscode" : "Code"}</span>

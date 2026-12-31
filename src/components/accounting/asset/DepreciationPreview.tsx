@@ -103,7 +103,7 @@ export function DepreciationPreview({ preview, initialKey, enabled, booked, reop
           {`Es gibt ${preview.credits.length} Gutschrift(en) auf Anlagekonten, zusammen ${formatCents(preview.credits.reduce((s, c) => s + c.amountCents, 0))}. Sie mindern die Anschaffungskosten eines Anlageguts nicht von selbst: Anlagegut stornieren und von Hand mit dem geminderten Betrag neu anlegen.`}
         </p>
       )}
-      <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet shadow-[var(--shadow-card)]">
+      <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet border border-rule">
         <table className="w-full min-w-[48rem] text-left text-sm">
           <caption className="sr-only">{`AfA-Vorschau ${preview.year}`}</caption>
           <thead className="border-b border-rule text-xs text-ink-muted">
@@ -168,7 +168,7 @@ export function DepreciationPreview({ preview, initialKey, enabled, booked, reop
         {booked.length === 0 ? (
           <p className="text-sm text-ink-muted">Für dieses Jahr ist noch keine AfA gebucht.</p>
         ) : (
-          <ul className="divide-y divide-rule rounded-[var(--radius-card)] bg-sheet shadow-[var(--shadow-card)]">
+          <ul className="divide-y divide-rule rounded-[var(--radius-card)] bg-sheet border border-rule">
             {booked.map((b) => (
               <BookedRow key={b.eventId} item={b} year={preview.year} enabled={enabled} />
             ))}

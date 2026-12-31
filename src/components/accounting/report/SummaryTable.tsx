@@ -14,7 +14,7 @@ function Block({ title, rows, report }: { title: string; rows: readonly SummaryR
       <h2 id={`sum-${title}`} className="mb-2 text-base font-semibold">
         {title}
       </h2>
-      <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet shadow-[var(--shadow-card)] print:shadow-none">
+      <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet border border-rule">
         <table className="w-full min-w-[64rem] text-left text-xs">
           <caption className="sr-only">{title}</caption>
           <thead className="border-b border-rule text-ink-muted">
@@ -69,7 +69,7 @@ export function SummaryTable({ report }: { report: SummaryReport }) {
         <h2 id="sum-result" className="mb-2 text-base font-semibold">
           Vorläufiges Ergebnis
         </h2>
-        <dl className="grid max-w-xl grid-cols-[1fr_auto_auto] gap-x-6 gap-y-1 rounded-[var(--radius-card)] bg-sheet px-4 py-3 text-sm shadow-[var(--shadow-card)] print:shadow-none">
+        <dl className="grid max-w-xl grid-cols-[1fr_auto_auto] gap-x-6 gap-y-1 rounded-[var(--radius-card)] bg-sheet px-4 py-3 text-sm border border-rule">
           <dt />
           <dd className="text-right text-xs text-ink-muted">{report.year}</dd>
           <dd className="text-right text-xs text-ink-muted">{prev === null ? "" : prev.year}</dd>

@@ -94,7 +94,7 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
 
       <ListSearch basePath="/kunden" q={query} placeholder="Suche nach Name, Nr., E-Mail, Ort, USt-IdNr.…" keep={{ archiviert: input.archiviert, rolle: input.rolle }} />
 
-      <div className="rounded-[var(--radius-card)] bg-sheet px-2 shadow-[var(--shadow-card)] sm:px-3">
+      <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
         <DataTable
           caption="Kunden und Lieferanten"
           rows={customers}

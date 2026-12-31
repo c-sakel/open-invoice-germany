@@ -23,7 +23,7 @@ export function CorrectionSection({
   canDuplicate: boolean;
 }) {
   return (
-    <div className="space-y-3 rounded-[var(--radius-card)] bg-sheet p-5 text-sm shadow-[var(--shadow-card)]">
+    <div className="space-y-3 rounded-[var(--radius-card)] bg-sheet p-5 text-sm border border-rule">
       <h3 className="font-semibold text-ink">Korrektur &amp; Vervielfältigung (§14c, §17 UStG)</h3>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1">

@@ -12,7 +12,7 @@ export function ZmTable({ report, csvHref, csvBlockedText }: { report: ZmReport;
   const rows = report.rows.filter((r) => r.euro !== 0 || r.cents !== 0);
   return (
     <div className="space-y-6">
-      <dl className="grid max-w-xl grid-cols-[1fr_auto] gap-x-6 gap-y-1 rounded-[var(--radius-card)] bg-sheet px-4 py-3 text-sm shadow-[var(--shadow-card)] print:shadow-none">
+      <dl className="grid max-w-xl grid-cols-[1fr_auto] gap-x-6 gap-y-1 rounded-[var(--radius-card)] bg-sheet px-4 py-3 text-sm border border-rule">
         <dt>Zeitraum</dt>
         <dd className="text-right tabular-nums">{`${dayLabel(berlinDateKey(report.from))} bis ${dayLabel(berlinDateKey(new Date(report.to.getTime() - 1)))}`}</dd>
         <dt>Abgabe bis</dt>
@@ -38,7 +38,7 @@ export function ZmTable({ report, csvHref, csvBlockedText }: { report: ZmReport;
         </ul>
       )}
 
-      <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet shadow-[var(--shadow-card)] print:shadow-none">
+      <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet border border-rule">
         <table className="w-full min-w-[34rem] text-left text-sm">
           <caption className="sr-only">{`Zusammenfassende Meldung ${report.year} ${report.period}`}</caption>
           <thead className="border-b border-rule text-xs text-ink-muted">

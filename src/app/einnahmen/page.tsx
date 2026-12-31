@@ -93,7 +93,7 @@ export default async function EinnahmenPage({ searchParams }: { searchParams: Pr
       ) : null}
       <StatusTabs basePath="/einnahmen" searchParams={params} tabs={INCOME_LIST_FILTERS.map((value) => ({ value, label: TAB_LABEL[value], count: counts[value] ?? null }))} active={query.status} />
       <ListSearch basePath="/einnahmen" q={query.q} placeholder="Nummer, Name oder Betrag" keep={{ status: params.status, customerId: params.customerId }} />
-      <div className="rounded-[var(--radius-card)] bg-sheet px-2 shadow-[var(--shadow-card)] sm:px-3">
+      <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
         <DataTable
           caption="Einnahmen"
           rows={list.rows}

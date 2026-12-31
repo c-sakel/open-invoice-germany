@@ -40,7 +40,7 @@ export function InvitationForm({ token, email, roleLabel, totpRequired }: { toke
           Zugang für {email}, Rolle: {roleLabel}
         </p>
       </div>
-      <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 shadow-[var(--shadow-card)]">
+      <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 border border-rule">
         {error && <div role="alert" className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{error}</div>}
         {done ? (
           <>

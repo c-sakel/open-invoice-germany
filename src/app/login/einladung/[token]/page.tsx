@@ -11,7 +11,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ tok
   const invitation = await inspectInvitation(token);
   if (!invitation) {
     return (
-      <div className="mx-auto max-w-sm space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 text-sm shadow-[var(--shadow-card)]">
+      <div className="mx-auto max-w-sm space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 text-sm border border-rule">
         <p>Dieser Link ist ungültig, abgelaufen oder schon benutzt. Bitte lass dir einen neuen schicken.</p>
         <p>
           <Link href="/login" className="text-pen hover:underline">

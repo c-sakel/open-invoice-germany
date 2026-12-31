@@ -286,7 +286,7 @@ export default async function InvoiceDetail({
       notice={
         <>
           {vm.isInvoiceType && (
-            <div className="rounded-[var(--radius-card)] bg-sheet px-4 py-3 shadow-[var(--shadow-card)]">
+            <div className="rounded-[var(--radius-card)] bg-sheet px-4 py-3 border border-rule">
               <BelegStrecke steps={steps} size="lg" />
             </div>
           )}

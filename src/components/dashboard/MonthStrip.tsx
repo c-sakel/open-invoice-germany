@@ -37,7 +37,7 @@ export function MonthStrip({ data }: { data: MonthStripData }) {
             <span aria-hidden="true" className="block font-medium">
               {monthName(c.month).slice(0, 3)}
             </span>
-            <span aria-hidden="true" className="tabular block text-xs">
+            <span aria-hidden="true" className="block text-xs tabular-nums">
               {shortText(c)}
             </span>
             <span className="sr-only">{`${monthName(c.month)}: ${stateText(c)}`}</span>

@@ -16,7 +16,7 @@ export function BankRuleHits({ rules, hits }: { rules: readonly { id: string; na
   if (hits.length === 0) return <p className="text-sm text-ink-muted">Noch keine Treffer.</p>;
   const names = new Map(rules.map((r) => [r.id, r.name]));
   return (
-    <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet shadow-[var(--shadow-card)]">
+    <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet border border-rule">
       <table className="w-full min-w-[36rem] text-left text-sm">
         <caption className="sr-only">Trefferprotokoll</caption>
         <thead className="border-b border-rule text-xs text-ink-muted">

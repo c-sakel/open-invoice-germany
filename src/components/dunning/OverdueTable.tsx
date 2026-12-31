@@ -55,7 +55,7 @@ export function OverdueTable({
           />
         </Card>
       )}
-      <div className="rounded-[var(--radius-card)] bg-sheet px-2 shadow-[var(--shadow-card)] sm:px-3">
+      <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
         <DataTable
           caption="Überfällige Rechnungen"
           rows={rows}

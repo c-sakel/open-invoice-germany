@@ -35,7 +35,7 @@ export function PasswordResetRequestForm() {
         <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Passwort vergessen</h1>
         <p className="mt-1 text-sm text-ink-muted">Wir schicken dir einen Link zum Zurücksetzen per E-Mail.</p>
       </div>
-      <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 shadow-[var(--shadow-card)]">
+      <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 border border-rule">
         {error && <div role="alert" className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{error}</div>}
         {message ? (
           <div role="status" className="rounded-md border border-rule-strong p-3 text-sm">{message}</div>

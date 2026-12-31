@@ -22,7 +22,7 @@ interface Props {
 export function JournalTable({ entries, accountNames, paymentInvoiceIds, incomeIds, reversibleIds }: Props) {
   if (entries.length === 0) return <EmptyState text="Keine Buchungen für diesen Filter." />;
   return (
-    <div className="rounded-[var(--radius-card)] bg-sheet shadow-[var(--shadow-card)]">
+    <div className="rounded-[var(--radius-card)] bg-sheet border border-rule">
       <div className="hidden grid-cols-[6rem_6.5rem_1fr_10rem_8rem] gap-3 border-b border-rule px-4 py-2 text-xs font-medium text-ink-muted sm:grid" aria-hidden="true">
         <span>Nr.</span>
         <span>Buchungsdatum</span>

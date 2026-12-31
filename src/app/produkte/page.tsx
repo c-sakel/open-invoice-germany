@@ -92,7 +92,7 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
         </div>
       </div>
 
-      <div className="rounded-[var(--radius-card)] bg-sheet px-2 shadow-[var(--shadow-card)] sm:px-3">
+      <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
         <DataTable
           caption="Produkte und Leistungen"
           rows={products}

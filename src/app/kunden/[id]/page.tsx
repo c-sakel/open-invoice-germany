@@ -311,7 +311,7 @@ interface DocRow {
 /** Belegliste eines Kunden-Tabs: Tabelle ab `sm`, darunter Karten (DataTable). */
 function DocTable({ rows, caption, emptyText, dateHeader = "Datum", amountHeader }: { rows: DocRow[]; caption: string; emptyText: string; dateHeader?: string; amountHeader: string }) {
   return (
-    <div className="rounded-[var(--radius-card)] bg-sheet px-2 shadow-[var(--shadow-card)] sm:px-3">
+    <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
       <DataTable
         caption={caption}
         rows={rows}

@@ -69,7 +69,7 @@ export async function DocumentChain({ orgId, type, id }: { orgId: string; type: 
   if (!chain) return null;
 
   return (
-    <div className="space-y-3 rounded-[var(--radius-card)] bg-sheet p-4 text-sm shadow-[var(--shadow-card)]">
+    <div className="space-y-3 rounded-[var(--radius-card)] bg-sheet p-4 text-sm border border-rule">
       <h2 className="font-semibold text-ink">Dokumentenkette</h2>
       <ul>
         <NodeRow node={chain.root} currentId={chain.currentId} depth={0} />

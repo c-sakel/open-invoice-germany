@@ -73,7 +73,7 @@ export function TodoList({ items }: { items: readonly TodoItem[] }) {
             const t = todoText(item);
             return (
               <li key={item.key} data-todo={item.key} className="flex items-center gap-4 py-3">
-                <span className={`w-12 shrink-0 text-right text-[22px] font-semibold tabular-nums leading-none ${t.alert ? "text-stamp" : "text-ink"}`}>{item.count}</span>
+                <span className={`min-w-7 shrink-0 text-[22px] font-semibold tabular-nums leading-none ${t.alert ? "text-stamp" : "text-ink"}`}>{item.count}</span>
                 <div className="min-w-0 flex-1">
                   <p className="font-medium leading-snug">{t.title}</p>
                   {t.hint && <p className={`text-sm leading-snug ${t.alert && item.key === "VAT_RETURN" ? "text-stamp" : "text-ink-muted"}`}>{t.hint}</p>}

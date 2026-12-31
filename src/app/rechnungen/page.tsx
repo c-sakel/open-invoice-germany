@@ -395,7 +395,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
       )}
 
       <ListSelectionProvider selectableIds={selectableIds}>
-      <div className="rounded-[var(--radius-card)] bg-sheet px-2 shadow-[var(--shadow-card)] sm:px-3">
+      <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
         <InvoiceSelectionBar />
         <DataTable
           caption="Rechnungen"

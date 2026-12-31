@@ -46,7 +46,7 @@ export default async function LagerortePage({ searchParams }: { searchParams: Pr
             const count = counts.get(l.id) ?? 0;
             return (
               <li key={l.id}>
-                <Link prefetch={false} href={locationPath(l.id)} className="flex min-h-14 items-center justify-between gap-3 rounded-[var(--radius-card)] bg-sheet px-4 py-2 shadow-[var(--shadow-card)] hover:bg-well">
+                <Link prefetch={false} href={locationPath(l.id)} className="flex min-h-14 items-center justify-between gap-3 rounded-[var(--radius-card)] bg-sheet px-4 py-2 border border-rule hover:bg-well">
                   <span className="min-w-0">
                     <span className="block font-medium text-ink [overflow-wrap:anywhere]">{l.name}</span>
                     <span className="text-[13px] text-ink-muted">{l.code}{l.isArchived && " · archiviert"}</span>

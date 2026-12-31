@@ -42,7 +42,7 @@ export function PaymentSection({
   if (!showProcess && dunnings.length === 0) return null;
 
   return (
-    <div className="space-y-3 rounded-[var(--radius-card)] bg-sheet p-5 text-sm shadow-[var(--shadow-card)]">
+    <div className="space-y-3 rounded-[var(--radius-card)] bg-sheet p-5 text-sm border border-rule">
       <h3 className="font-semibold text-ink">Mahnwesen</h3>
 
       {showProcess && dunningSchedule && (

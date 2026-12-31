@@ -71,7 +71,7 @@ function TenDayItem({ row, enabled }: { row: TenDayRowDto; enabled: boolean }) {
   }
 
   return (
-    <li className="space-y-2 rounded-[var(--radius-card)] bg-sheet px-4 py-3 text-sm shadow-[var(--shadow-card)] print:shadow-none" data-entry={row.entryId}>
+    <li className="space-y-2 rounded-[var(--radius-card)] bg-sheet px-4 py-3 text-sm border border-rule" data-entry={row.entryId}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="font-medium">{`${row.journalNumber} · ${dayLabel(row.bookingDate)} · ${originLabel(row.origin)}`}</span>
         <span className="tabular-nums">{eur(row.amountCents)}</span>

@@ -122,7 +122,7 @@ export default async function AbosPage({ searchParams }: { searchParams: Promise
 
       <FilterBar basePath="/abos" fields={fields} values={values} />
 
-      <div className="rounded-[var(--radius-card)] bg-sheet px-2 shadow-[var(--shadow-card)] sm:px-3">
+      <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
         <DataTable
           caption="Abos"
           rows={result.rows}

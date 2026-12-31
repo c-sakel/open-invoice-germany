@@ -99,7 +99,7 @@ function AccountRow({ account, enabled }: { account: MoneyAccountRow; enabled: b
 export function MoneyAccountTable({ accounts, unassigned, enabled }: Props) {
   return (
     <div className="space-y-4">
-      <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet shadow-[var(--shadow-card)]">
+      <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet border border-rule">
         <table className="w-full min-w-[40rem] text-left text-sm">
           <caption className="sr-only">Geldkonten</caption>
           <thead className="border-b border-rule text-xs text-ink-muted">

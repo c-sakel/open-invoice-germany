@@ -39,7 +39,7 @@ export default async function ReportsOverviewPage({ searchParams }: { searchPara
         <>
           <ul className="grid gap-3 md:grid-cols-2">
             {CARDS.map((c) => (
-              <li key={c.href} className="rounded-[var(--radius-card)] bg-sheet px-4 py-3 shadow-[var(--shadow-card)] print:shadow-none">
+              <li key={c.href} className="rounded-[var(--radius-card)] bg-sheet px-4 py-3 border border-rule">
                 <Link href={`${c.href}?year=${ctx.year}`} className="font-medium text-pen hover:underline">
                   {c.title}
                 </Link>

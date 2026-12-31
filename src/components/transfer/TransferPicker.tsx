@@ -87,7 +87,7 @@ export function TransferPicker({ rows, today, maxDay, preselected, requestKey }:
           const step = dayOk ? skontoFor(r.skonto, day) : null;
           const overdue = r.dueDay !== null && r.dueDay < today;
           return (
-            <li key={r.id} data-payable={r.id} className="flex flex-col gap-2 rounded-[var(--radius-card)] bg-sheet p-4 text-sm shadow-[var(--shadow-card)]">
+            <li key={r.id} data-payable={r.id} className="flex flex-col gap-2 rounded-[var(--radius-card)] bg-sheet p-4 text-sm border border-rule">
               <label className={`flex items-start gap-3 ${free && !needsCheck ? "cursor-pointer" : ""}`}>
                 <input
                   type="checkbox"

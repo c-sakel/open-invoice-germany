@@ -71,7 +71,7 @@ const MISSING: Readonly<Record<string, string>> = {
   number: "die Rechnungsnummer", issueDate: "das Datum", customerId: "der Kunde", description: "von wem oder wofür das Geld ist", taxScheme: "die Auswahl bei Umsatzsteuer",
 };
 
-const area = "space-y-4 rounded-[var(--radius-card)] bg-sheet p-4 shadow-[var(--shadow-card)] sm:p-5";
+const area = "space-y-4 rounded-[var(--radius-card)] bg-sheet p-4 border border-rule sm:p-5";
 const full = `${inputCls} w-full min-w-0`;
 
 function Field({ label, error, hint, children }: { label: string; error?: string | null; hint?: ReactNode; children: ReactNode }) {
