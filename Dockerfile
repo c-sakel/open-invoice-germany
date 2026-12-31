@@ -12,7 +12,7 @@
 
 # Basis-Image mit Digest gepinnt (reproduzierbar); Dependabot haelt Tag + Digest aktuell
 # (deshalb als literale FROM-Zeile, nicht ueber ARG).
-FROM node:22.23.5-trixie-slim@sha256:68c76cfad89921b927eae28ba21407475e29d0ce450afcdbe70c1532db042b64 AS base
+FROM node:22.24.0-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS base
 ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
 
