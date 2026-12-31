@@ -172,9 +172,8 @@ describe("Druckansicht und Liste", () => {
     expect(html).not.toContain("<b>Muster");
   });
 
-  it("Navigation: Belege steht nach Bankabgleich", () => {
-    const labels = NAV_GROUPS.find((g) => g.key === "verkauf")!.items.map((i) => i.label);
-    expect(labels.indexOf("Belege")).toBe(labels.indexOf("Bankabgleich") + 1);
+  it("Navigation: Belege steht als Erstes unter Buchhaltung", () => {
+    expect(NAV_GROUPS.find((g) => g.key === "buchhaltung")!.items[0]).toMatchObject({ href: "/eingang", label: "Belege" });
   });
 });
 
