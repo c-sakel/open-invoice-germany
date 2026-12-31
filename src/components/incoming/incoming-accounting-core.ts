@@ -13,6 +13,7 @@ import { TAX_CODE_LIST } from "@/domain/accounting/tax-code/codes";
 import { saveIncomingAllocation } from "@/domain/accounting/incoming/allocation";
 import { bookIncomingInvoice, reverseIncomingBooking } from "@/domain/accounting/incoming/book";
 import { recordIncomingPayment, reverseIncomingPayment } from "@/domain/accounting/incoming/payment";
+import { bookReceiptWithPayment, paymentsForReceipt, type ReceiptPaymentMatch } from "@/domain/accounting/bank/receipt-payment";
 import { smallBusinessOn } from "@/domain/accounting/tax-code/small-business";
 import { withoutDeduction } from "@/domain/accounting/incoming/suggest-rules";
 import { getIncomingAccounting, isAccountingEnabled, loadIncomingCategories, usableIncomingCategory, type IncomingAccountingView, type SuggestedPaymentMethod } from "@/domain/accounting/incoming/read";
@@ -219,6 +220,69 @@ export async function saveAndBookCore(orgId: string, actor: string, id: unknown,
     if (e instanceof AccountingError && e.code === "INCOMING_BOOKED") return { ok: false, error, saved: false };
     // Bei einem unbekannten Fehler (z. B. Verbindungsabbruch) ist offen, ob die Buchung geschrieben wurde.
     return { ok: false, error: `${error} ${e instanceof AccountingError || e instanceof NotFoundError ? SAVED_NOT_BOOKED : SAVED_UNKNOWN}`, saved: true };
+  }
+}
+
+/** Aus dem Bankabgleich mitgebrachte Zahlung; `problem` sagt, warum sie (noch) nicht zum Beleg passt und was zu tun ist. */
+export interface WantedPaymentDto {
+  day: string;
+  amountCents: number;
+  counterpartyName: string | null;
+  problem: string;
+}
+
+export interface ReceiptPaymentsDto {
+  matches: ReceiptPaymentMatch[];
+  /** Vorausgewaehlt: die mitgebrachte Zahlung oder der einzige sichere Treffer; sonst entscheidet der Mensch. */
+  preselected: string | null;
+  wanted: WantedPaymentDto | null;
+}
+
+function wantedProblem(tx: { status: string; restCents: number; day: string }, view: SerializedAccountingView): string {
+  const { header, booking } = view;
+  if (tx.restCents <= 0 || (tx.status !== "OPEN" && tx.status !== "PARTIAL")) return "Die Zahlung ist inzwischen zugeordnet.";
+  if (booking !== null && (view.openCents ?? 0) <= 0) return "Dieser Beleg ist schon als bezahlt gebucht. Die Zahlung gehört vermutlich zu einem anderen Beleg.";
+  if (header.grossCents === null) return "Bitte zuerst Betrag und Datum des Belegs speichern, dann wird sie hier angeboten.";
+  if (header.issueDay !== null && header.issueDay > tx.day) return "Das Belegdatum liegt nach der Zahlung. Bitte das Datum prüfen.";
+  if (tx.restCents !== (view.openCents ?? header.grossCents)) {
+    const way = booking === null ? "Sonst den Beleg als „Noch nicht bezahlt“ buchen und die Zahlung danach im Bankabgleich zuordnen." : "Sonst die Zahlung im Bankabgleich diesem Beleg zuordnen und den Betrag dort anpassen.";
+    return `Der Betrag passt nicht zum Beleg. Falscher Beleg? Dann den richtigen hochladen. ${way}`;
+  }
+  return "Sie passt nicht zu diesem Beleg (Richtung oder Währung).";
+}
+
+/** Passende Bankzahlungen zum Beleg; `wantedId` = Zahlung aus dem Bankabgleich (Adresse der Seite, ungeprueft). */
+export async function loadReceiptPaymentsCore(orgId: string, view: SerializedAccountingView, wantedId?: string): Promise<ReceiptPaymentsDto> {
+  const open = view.booking === null || (view.booking.mode === "OPEN" && (view.openCents ?? 0) > 0);
+  const matches = open ? await paymentsForReceipt(orgId, view.id) : [];
+  const strong = matches.filter((m) => m.strong);
+  const plain: ReceiptPaymentsDto = { matches, preselected: strong.length === 1 ? strong[0]!.transactionId : null, wanted: null };
+  if (wantedId === undefined || wantedId === "" || wantedId.length > 64) return plain;
+  if (matches.some((m) => m.transactionId === wantedId)) return { ...plain, preselected: wantedId };
+  const tx = await dbInternal.bankTransaction.findFirst({
+    where: { orgId, id: wantedId },
+    select: { status: true, bookingDate: true, amountCents: true, allocatedCents: true, counterpartyName: true },
+  });
+  const restCents = tx === null ? 0 : tx.amountCents - tx.allocatedCents;
+  // Beleg fertig und Zahlung zugeordnet: Der Weg ist zu Ende, es gibt nichts mehr zu sagen.
+  if (tx === null || (!open && restCents <= 0)) return plain;
+  const day = tx.bookingDate.toISOString().slice(0, 10);
+  // Wer mit einer bestimmten Zahlung kommt, soll nicht versehentlich eine andere verknuepfen.
+  return { matches, preselected: null, wanted: { day, amountCents: restCents || tx.amountCents, counterpartyName: tx.counterpartyName, problem: wantedProblem({ status: tx.status, restCents, day }, view) } };
+}
+
+const NOTHING_BOOKED = "Es wurde nichts gebucht und nichts verknüpft.";
+const PAYMENT_UNKNOWN = "Bitte die Seite neu laden und nachsehen, ob Beleg und Zahlung gebucht wurden.";
+
+/** Beleg und Bankzahlung in einem Schritt (eine Transaktion): entweder ist beides gebucht oder nichts. */
+export async function bookWithPaymentCore(orgId: string, actor: string, id: unknown, input: unknown, opts: CoreOptions = {}): Promise<UiResult<BookDto>> {
+  try {
+    const r = await bookReceiptWithPayment(orgId, idSchema.parse(id), input, actor, { createdBy: "user", ...opts });
+    return { ok: true, data: { seq: r.seq, fiscalYear: r.fiscalYear } };
+  } catch (e) {
+    const { error } = failure(e, "Buchen mit Zahlung");
+    const known = e instanceof AccountingError || e instanceof NotFoundError || e instanceof ZodError;
+    return { ok: false, error: `${error} ${known ? NOTHING_BOOKED : PAYMENT_UNKNOWN}` };
   }
 }
 

@@ -11,6 +11,7 @@ import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-sessio
 import { isSameOriginHeaders } from "@/lib/http/same-origin";
 import {
   bookCore,
+  bookWithPaymentCore,
   recordPaymentCore,
   reverseBookingCore,
   reversePaymentCore,
@@ -60,6 +61,18 @@ export async function saveAndBookIncomingAction(id: unknown, allocation: unknown
   if (!g) return { ok: false, error: FORBIDDEN, saved: false };
   const r = await saveAndBookCore(g.orgId, g.actor, id, allocation, booking);
   if (r.ok || r.saved) refresh(id);
+  return r;
+}
+
+/** Beleg buchen und mit der Bankzahlung verknuepfen (ein Schritt, eine Transaktion). */
+export async function bookWithPaymentAction(id: unknown, input: unknown): Promise<UiResult<BookDto>> {
+  const g = await guard();
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await bookWithPaymentCore(g.orgId, g.actor, id, input);
+  if (r.ok) {
+    refresh(id);
+    revalidatePath("/bankabgleich");
+  }
   return r;
 }
 

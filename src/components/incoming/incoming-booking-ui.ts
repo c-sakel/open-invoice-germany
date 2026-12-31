@@ -134,13 +134,16 @@ export interface SentenceInput {
   /** Buchungsdatum, sonst Belegdatum (JJJJ-MM-TT). */
   day: string | null;
   categoryName: (key: string) => string;
+  /** Bankzahlung, mit der der Beleg verknuepft wird; ersetzt Zahlweg und Datum. */
+  payment?: string;
 }
 
 /** Der eine Satz der Bestaetigung: Kategorie, Betrag, Steuer und Zahlweg, je Teil bei einer Aufteilung. */
-export function bookingSentence({ lines, way, accounts, creditNote, day, categoryName }: SentenceInput): string {
+export function bookingSentence({ lines, way, accounts, creditNote, day, categoryName, payment }: SentenceInput): string {
   const account = accounts.find((a) => String(a.number) === way);
   const pay = way === "OPEN" ? openWayLabel(creditNote) : account ? payAccountLabel(account, creditNote) : "Zahlweg offen";
   const parts = lines.map((l) => linePart(l, categoryName));
   const what = creditNote ? "Gutschrift buchen: " : "Buchen: ";
+  if (payment !== undefined) return `${what}${parts.join("; ")}. Verknüpft mit der Bankzahlung ${payment}.`;
   return `${what}${parts.join("; ")}. ${pay}${day ? `, Datum ${dayLabel(day)}` : ""}.`;
 }

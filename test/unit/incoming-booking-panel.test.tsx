@@ -4,12 +4,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { IncomingPanelDto } from "@/components/incoming/incoming-accounting-core";
 
-const reply = vi.hoisted(() => ({ book: null as unknown }));
-const calls = vi.hoisted(() => ({ save: [] as unknown[][], book: [] as unknown[][], pay: [] as unknown[][], reversePay: [] as unknown[][], reverseBooking: [] as unknown[][] }));
+const reply = vi.hoisted(() => ({ book: null as unknown, withPayment: null as unknown }));
+const calls = vi.hoisted(() => ({ withPayment: [] as unknown[][], save: [] as unknown[][], book: [] as unknown[][], pay: [] as unknown[][], reversePay: [] as unknown[][], reverseBooking: [] as unknown[][] }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/app/actions/accounting-incoming", () => ({
   saveIncomingAllocationAction: async (...a: unknown[]) => (calls.save.push(a), { ok: true, data: { lineCount: 1 } }),
   saveAndBookIncomingAction: async (...a: unknown[]) => (calls.book.push(a), reply.book ?? { ok: true, data: { seq: 3, fiscalYear: 2451 } }),
+  bookWithPaymentAction: async (...a: unknown[]) => {
+    calls.withPayment.push(a);
+    if (reply.withPayment instanceof Error) throw reply.withPayment;
+    return reply.withPayment ?? { ok: true, data: { seq: 7, fiscalYear: 2451 } };
+  },
   reverseIncomingBookingAction: async (...a: unknown[]) => (calls.reverseBooking.push(a), { ok: true, data: { seq: 4, fiscalYear: 2451, shifted: false } }),
   recordIncomingPaymentAction: async (...a: unknown[]) => (calls.pay.push(a), { ok: true, data: { openCents: 0, replayed: false } }),
   reverseIncomingPaymentAction: async (...a: unknown[]) => (calls.reversePay.push(a), { ok: true, data: { seq: 5, fiscalYear: 2451, shifted: false } }),
@@ -24,6 +29,7 @@ const { TAX_CODE_LIST } = await import("@/domain/accounting/tax-code/codes");
 afterEach(() => {
   cleanup();
   reply.book = null;
+  reply.withPayment = null;
   for (const k of Object.keys(calls) as (keyof typeof calls)[]) calls[k].length = 0;
 });
 
@@ -454,5 +460,79 @@ describe("Zahlungen", () => {
     render(<IncomingAccountingPayments id="inc1" dto={booked({ booking: { entryId: "e1", seq: 7, fiscalYear: 2451, mode: "PAID", bookingDay: "2451-03-10", bookedAt: null, bookedBy: null }, openCents: 0 })} />);
     expect(screen.queryByLabelText("Zahlbetrag")).toBeNull();
     expect(screen.getByText(/Sofort bezahlt gebucht/)).toBeTruthy();
+  });
+});
+
+describe("Passende Bankzahlung", () => {
+  const match = (over: object = {}) => ({ transactionId: "tx1", day: "2451-03-12", amountCents: 11900, skontoCents: 0, counterpartyName: "Muster GmbH", remittance: "R-123", allocatedCents: 0, reasons: ["NUMBER" as const, "AMOUNT" as const], strong: true, ...over });
+  const BOOK = "Buchen und mit dieser Zahlung verknüpfen";
+  const radio = (name: RegExp) => screen.getByRole<HTMLInputElement>("radio", { name });
+
+  it("einziger sicherer Treffer: vorausgewählt, ein Knopf, eine Bestätigung, ein Aufruf; kein Zahlweg, kein Datum", async () => {
+    render(<IncomingBookingPanel id="inc1" dto={dto({ suggestion })} payments={{ matches: [match()], preselected: "tx1", wanted: null }} nextOpen={null} fromBank />);
+    expect(screen.getByText("Passende Bankzahlung gefunden")).toBeTruthy();
+    expect(radio(/12\.0?3\.2451, 119,00.*Muster GmbH/).checked).toBe(true);
+    expect(screen.queryByLabelText("Zahlweg")).toBeNull();
+    expect(screen.queryByLabelText("Buchungsdatum")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Speichern und buchen" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: BOOK }));
+    expect(calls.withPayment).toEqual([]);
+    expect(screen.getByText(/Verknüpft mit der Bankzahlung vom 12\.0?3\.2451, 119,00.*Muster GmbH\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Jetzt buchen" }));
+    await screen.findByText(/Gebucht als/);
+    expect(calls.withPayment).toEqual([["inc1", { transactionId: "tx1", amountCents: 11900, skontoCents: 0, expectedAllocatedCents: 0, idempotencyKey: expect.any(String), allocation: { lines: [expect.objectContaining({ categoryKey: "BUEROBEDARF", netCents: 10000 })] } }]]);
+    expect(calls.book).toEqual([]);
+    expect(screen.getByRole("link", { name: "Zurück zum Bankabgleich" }).getAttribute("href")).toBe("/bankabgleich");
+  });
+
+  it("mehrere Treffer: keiner vorausgewählt, Auswahl nötig; ohne Auswahl bleibt es beim gewohnten Weg", () => {
+    render(<IncomingBookingPanel id="inc1" dto={dto({ suggestion })} payments={{ matches: [match(), match({ transactionId: "tx2", day: "2451-03-14" })], preselected: null, wanted: null }} />);
+    expect(screen.getByText(/Mehrere Bankzahlungen passen/)).toBeTruthy();
+    expect(radio(/Keine davon/).checked).toBe(true);
+    expect(screen.getByLabelText("Zahlweg")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Speichern und buchen" })).toBeTruthy();
+    fireEvent.click(radio(/14\.0?3\.2451/));
+    expect(screen.getByRole("button", { name: BOOK })).toBeTruthy();
+    fireEvent.click(radio(/Keine davon/));
+    expect(screen.getByLabelText("Zahlweg")).toBeTruthy();
+  });
+
+  it("Ablehnung: Meldung, neue Id beim nächsten Versuch; ohne Antwort dieselbe Id", async () => {
+    reply.withPayment = { ok: false, error: "Es wurde nichts gebucht und nichts verknüpft." };
+    render(<IncomingBookingPanel id="inc1" dto={dto({ suggestion })} payments={{ matches: [match()], preselected: "tx1", wanted: null }} />);
+    const attempt = async (text: string) => {
+      fireEvent.click(screen.getByRole("button", { name: BOOK }));
+      fireEvent.click(screen.getByRole("button", { name: "Jetzt buchen" }));
+      await screen.findByText(text);
+      await screen.findByRole("button", { name: BOOK });
+    };
+    await attempt("Es wurde nichts gebucht und nichts verknüpft.");
+    reply.withPayment = new Error("Netz weg");
+    const lost = "Keine Antwort vom Server. Bitte die Seite neu laden und nachsehen, ob Beleg und Zahlung gebucht wurden.";
+    await attempt(lost);
+    await attempt(lost);
+    const keys = calls.withPayment.map((c) => (c[1] as { idempotencyKey: string }).idempotencyKey);
+    expect(keys).toHaveLength(3);
+    expect(keys[1]).not.toBe(keys[0]);
+    expect(keys[2]).toBe(keys[1]);
+  });
+
+  it("offen gebuchter Beleg: Zahlung mit Skonto verknüpfen, ohne neue Kontierung", async () => {
+    const booking = { entryId: "e", seq: 1, fiscalYear: 2451, mode: "OPEN" as const, bookingDay: "2451-03-10", bookedAt: null, bookedBy: null };
+    render(<IncomingBookingPanel id="inc1" dto={dto({ booking, openCents: 11900, reverseBlockers: [] })} payments={{ matches: [match({ amountCents: 11662, skontoCents: 238, reasons: ["SKONTO"], strong: false })], preselected: null, wanted: null }} />);
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "Mit dieser Zahlung verknüpfen" });
+    expect(button.disabled).toBe(true);
+    fireEvent.click(radio(/mit 2,38.*Skonto/));
+    fireEvent.click(button);
+    await screen.findByText("Zahlung verknüpft.");
+    expect(calls.withPayment).toEqual([["inc1", { transactionId: "tx1", amountCents: 11662, skontoCents: 238, expectedAllocatedCents: 0, idempotencyKey: expect.any(String) }]]);
+  });
+
+  it("mitgebrachte Zahlung passt nicht: Grund und Rückweg, auch wenn der Betrag noch fehlt", () => {
+    const wanted = { day: "2451-03-12", amountCents: 6000, counterpartyName: "Muster GmbH", problem: "Bitte zuerst Betrag und Datum des Belegs speichern." };
+    render(<IncomingBookingPanel id="inc1" dto={dto({ header: { issueDay: null, grossCents: null, currency: null }, blockers: ["HEADER_MISSING"] })} payments={{ matches: [], preselected: null, wanted }} fromBank />);
+    expect(screen.getByText(/Zahlung aus dem Bankabgleich: 12\.0?3\.2451, 60,00/)).toBeTruthy();
+    expect(screen.getByText(wanted.problem)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Zurück zum Bankabgleich" })).toBeTruthy();
   });
 });
