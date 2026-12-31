@@ -149,6 +149,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: "Verwaltung",
     icon: "settings",
     items: [
+      { href: "/aufgaben", label: "Aufgaben", icon: "check", keywords: "to-do todo erinnerung wiedervorlage merken" },
+      { href: "/jahreswechsel", label: "Jahreswechsel", icon: "order", keywords: "jahresabschluss checkliste jahresende silvester" },
       { href: "/benachrichtigungen", label: "Benachrichtigungen", icon: "bell", badge: "notifications", keywords: "meldungen hinweise" },
       { href: "/einstellungen", label: "Einstellungen", icon: "settings", keywords: "stammdaten firma" },
     ],

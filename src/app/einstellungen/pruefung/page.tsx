@@ -14,8 +14,10 @@ import { loadDisks, WATCHDOG_BACKUP_MAX_AGE_MS } from "@/domain/system/watchdog"
 
 export const dynamic = "force-dynamic";
 
-export default async function PruefungSettingsPage() {
+/** `?jahr=2026` (Checkliste zum Jahreswechsel): Zeitraum des Pruefer-Exports auf dieses Jahr vorbelegt. */
+export default async function PruefungSettingsPage({ searchParams }: { searchParams?: Promise<{ jahr?: string | string[] }> } = {}) {
   const org = await getActiveOrg();
+  const jahr = (await searchParams)?.jahr;
   const issued = { orgId: org.id, status: { not: "DRAFT" }, number: { not: null } };
   const [verifications, total, archived] = await Promise.all([
     listChainVerifications(org.id, 20),
@@ -26,7 +28,9 @@ export default async function PruefungSettingsPage() {
   const backupAgeMs = backup ? new Date().getTime() - Date.parse(backup.lastOkAt) : null;
   const backupOk = backupAgeMs !== null && backupAgeMs <= WATCHDOG_BACKUP_MAX_AGE_MS;
   const today = berlinDateKey(new Date());
-  const yearStart = `${berlinYear(new Date())}-01-01`;
+  const year = typeof jahr === "string" && /^2\d{3}$/.test(jahr) ? jahr : String(berlinYear(new Date()));
+  const yearStart = `${year}-01-01`;
+  const yearEnd = `${year}-12-31` < today ? `${year}-12-31` : today;
 
   return (
     <div className="space-y-6">
@@ -120,7 +124,7 @@ export default async function PruefungSettingsPage() {
           </label>
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium text-ink-soft">Bis</span>
-            <input type="date" name="to" required defaultValue={today} className="rounded-md border border-rule-strong px-2 py-1.5" />
+            <input type="date" name="to" required defaultValue={yearEnd} className="rounded-md border border-rule-strong px-2 py-1.5" />
           </label>
           <button type="submit" className="rounded-md bg-pen px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-strong">
             Export herunterladen

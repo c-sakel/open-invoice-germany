@@ -13,6 +13,9 @@ import { SendEmailDialog } from "@/components/SendEmailDialog";
 import { EmailHistory } from "@/components/EmailHistory";
 import { ShareLinkPanel } from "@/components/ShareLinkPanel";
 import { AttachmentPanel } from "@/components/AttachmentPanel";
+import { TasksCard } from "@/components/task/TasksCard";
+import { openTasksFor } from "@/domain/task/tasks";
+import { berlinDateKey } from "@/lib/berlin-time";
 import { listAttachments } from "@/domain/attachment/manage";
 import { LineItemsTable } from "@/components/LineItemsTable";
 import { DocumentChain } from "@/components/DocumentChain";
@@ -98,6 +101,7 @@ export default async function DokumentDetail({
   const hasDownpayments = billing != null && billing.downpaymentGrossCents > 0;
   const archived = q.archivedAt !== null;
   const attachments = await listAttachments(org.id, "QUOTE", q.id);
+  const tasks = await openTasksFor(org.id, { type: "QUOTE", id: q.id });
 
   // Phase 13d, Task 4: TEMPLATE_SAVE ist unabhaengig vom Status verfuegbar (siehe
   // src/domain/document/actions.ts#quoteActions) — ueber availableActions statt einer
@@ -228,6 +232,7 @@ export default async function DokumentDetail({
               docId={q.id}
               initial={attachments.map((a) => ({ id: a.id, filename: a.filename, mime: a.mime, sizeBytes: a.sizeBytes }))}
             />
+            <TasksCard link={{ type: "QUOTE", id: q.id }} tasks={tasks} today={berlinDateKey(new Date())} />
             <DocumentChain orgId={org.id} type="QUOTE" id={q.id} />
           </>
         }

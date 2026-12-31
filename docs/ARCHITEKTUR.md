@@ -1075,6 +1075,15 @@ Dockerfile               # Next.js-standalone-Image, Nicht-root, Whitelist in .d
 - **Fahrten und Reisen:** `rates.ts` hält die Sätze je Jahr mit Quelle, `calc.ts` rechnet rein in Cent. Der Satz wird am Eintrag gespeichert. `book.ts` erzeugt in einer Transaktion den Eigenbeleg und bucht ihn über den normalen Belegweg (Kategorie `KFZ_PRIVATFAHRZEUG` bzw. Verpflegung, gegen Privateinlage). Gebuchte Einträge sind gesperrt; frei werden sie nur nach dem Storno der Buchung.
 - **Zeiten:** `bill.ts` legt den Entwurf über den normalen Rechnungsweg an und bindet die Zeiten in derselben Transaktion; wer schon gebunden ist, wird nie ein zweites Mal genommen.
 - **Notizen:** Der Text steht nicht im Änderungsprotokoll, damit eine Löschung wirkt.
+
+## Aufgaben und Jahreswechsel (`src/domain/task/`, `src/domain/year-end/`)
+
+- **Aufgaben:** `UserTask` (nicht `PostingTask`, das sind Buchungsaufgaben). `tasks.ts` ist der einzige Schreibweg für Oberfläche und REST. Beim Erledigen einer Wiederholung entsteht in derselben Transaktion genau eine nächste (`previousId` eindeutig); `repeatDay` hält den Monatstag (31. → 28.02. → 31.03.). „Rückgängig“ entfernt die nächste nur, wenn sie offen und unverändert ist. Verknüpfungen werden beim Löschen des Ziels geleert.
+- **Startseite:** `openTasks(orgId, now, limit)` liefert die dringendsten offenen Aufgaben.
+- **Meldung:** Typ `TASK_DUE` über den Job `notifications`, je Aufgabe und Termin einmal.
+- **Checkliste:** `yearEndChecklist(orgId, year, now)` prüft bei jedem Aufruf über dieselben Bedingungen wie „Zu erledigen“ (`dashboard/todo.ts`), die Berichte und die AfA-Vorschau. Gespeichert sind nur die Haken von Hand (`YearEndCheck`, je Firma, Jahr und Punkt).
+- **Migration:** `20261231235000_aufgaben` (SQLite), `20261231235010_aufgaben` (Postgres).
+
 ## Lager (`src/domain/stock/`, `src/lib/label/`)
 
 - **Bestand = Summe der Bewegungen.** `StockMovement` ist append-only (der geschützte Client sperrt Ändern und Löschen, der interne schreibt nur über `book.ts` und `document.ts`); einen gespeicherten Bestandswert gibt es nicht. Mengen in 1/1000 Einheit wie auf dem Beleg.

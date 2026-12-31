@@ -19,14 +19,15 @@ export interface OpenVatReturn {
   overdue: boolean;
 }
 
-export async function openVatReturns(orgId: string, now: Date): Promise<OpenVatReturn[]> {
+/** `years`: andere Jahre als Vorjahr und laufendes Jahr (Checkliste zum Jahreswechsel). */
+export async function openVatReturns(orgId: string, now: Date, years?: readonly number[]): Promise<OpenVatReturn[]> {
   const settings = await dbInternal.accountingSettings.findUnique({ where: { orgId }, select: { enabled: true, setupCompletedAt: true, bookkeepingStart: true } });
   if (!settings?.enabled || settings.setupCompletedAt === null) return [];
   const today = berlinParts(now);
   const todayUtc = Date.UTC(today.year, today.month - 1, today.day);
   const start = settings.bookkeepingStart?.getTime() ?? Number.NEGATIVE_INFINITY;
-  const wanted = [today.year - 1, today.year];
-  const [years, snapshots] = await Promise.all([
+  const wanted = years ? [...years] : [today.year - 1, today.year];
+  const [fiscalYears, snapshots] = await Promise.all([
     dbInternal.fiscalYear.findMany({ where: { orgId, year: { in: wanted } }, select: { year: true } }),
     dbInternal.taxReportSnapshot.findMany({ where: { orgId, kind: { in: ["USTVA", "SVZ"] }, year: { in: wanted } }, select: { kind: true, year: true, periodKey: true } }),
   ]);
@@ -36,7 +37,7 @@ export async function openVatReturns(orgId: string, now: Date): Promise<OpenVatR
     if (marked.has(`${kind}:${year}:${period}`)) return;
     out.push({ kind, year, period, due: due.toISOString().slice(0, 10), overdue: due.getTime() < todayUtc, at: due.getTime() });
   };
-  for (const { year } of years) {
+  for (const { year } of fiscalYears) {
     const vat = await readFiscalYearVat(dbInternal, orgId, year);
     if (vat.vatPeriod === "NONE") continue;
     for (const period of reportPeriodsOf(vat.vatPeriod)) {

@@ -973,6 +973,16 @@ Fremde oder unbekannte Kennungen liefern `404`. `GET /api/v1/Accounting/Period` 
 
 `type`: `RECEIPT` (Zugang), `ISSUE` (Abgang), `COUNT` (gezählter Bestand) oder `TRANSFER` (Umlagerung, zusätzlich `toLocationId`). `locationId` fehlt = Lagerort des Artikels, `null` = ohne Ort. Derselbe `requestKey` bucht nur einmal; die Antwort nennt `totalMilli`, `locationMilli` und `booked`. Lagerorte und Etiketten gibt es nur in der Oberfläche.
 
+## Eigene Aufgaben (`Task`)
+
+| Aufruf | Zweck |
+|---|---|
+| `GET /api/v1/Task` (Scope `read`) | Liste. Query `status` (`open` Standard, `done`, `all`), `dueTo` (`JJJJ-MM-TT`), `linkType`, `linkId`, `limit` (1 bis 200, Standard 50), `offset` |
+| `POST /api/v1/Task` (Scope `write`) | Anlegen: `title` (Pflicht), optional `note`, `dueOn` (`JJJJ-MM-TT`), `repeat` (`MONTHLY`, `QUARTERLY`, `YEARLY`; braucht `dueOn`), `linkType` (`CUSTOMER`, `INVOICE`, `QUOTE`, `RECEIPT`) mit `linkId` |
+| `GET`, `PATCH`, `DELETE /api/v1/Task/{id}` | Lesen, ändern (weggelassen = unverändert, `null` leert), löschen |
+| `POST /api/v1/Task/{id}/complete` (Scope `write`) | Erledigen; bei `repeat` entsteht die nächste Aufgabe. Schon erledigt: unverändert |
+| `POST /api/v1/Task/{id}/reopen` (Scope `write`) | Wieder öffnen; die nächste Aufgabe verschwindet, wenn sie offen und unverändert ist |
+
 ## Fehlende Endpunkte / Grenzen (siehe auch [LIMITATIONEN.md](LIMITATIONEN.md))
 
 - Die meisten Aktions-Endpunkte (`/finalize`, `/cancel`, `/credit`, `/convert`,

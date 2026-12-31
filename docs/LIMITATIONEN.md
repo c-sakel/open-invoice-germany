@@ -2,7 +2,7 @@
 
 Damit niemand böse Überraschungen erlebt: Das hier ist (noch) **nicht** abgedeckt oder nur eingeschränkt. Stand: November 2026.
 
-Die Liste ist nach Themen gegliedert: Betrieb und Sicherheit, E-Rechnung, Zahlung/Mahnwesen/Abos, E-Mail- und Postversand, Kundenportal, Bankabgleich, Daten und Recht, Belege und Dokumentworkflow, Teil-/Abschlags-/Schlussrechnungen, Editor und PDF-Layout, Stammdaten und Oberfläche, REST-API/Webhooks, Auswertungen, GoBD-Betrieb, CSV-Import/-Export, Preise und Verbrauch, Lager, Fahrten/Zeiten/Kundennotizen sowie der bewusst nicht umgesetzte Funktionsumfang am Ende.
+Die Liste ist nach Themen gegliedert: Betrieb und Sicherheit, E-Rechnung, Zahlung/Mahnwesen/Abos, E-Mail- und Postversand, Kundenportal, Bankabgleich, Daten und Recht, Belege und Dokumentworkflow, Teil-/Abschlags-/Schlussrechnungen, Editor und PDF-Layout, Stammdaten und Oberfläche, REST-API/Webhooks, Auswertungen, GoBD-Betrieb, CSV-Import/-Export, Preise und Verbrauch, Lager, Fahrten/Zeiten/Kundennotizen, Aufgaben/Jahreswechsel sowie der bewusst nicht umgesetzte Funktionsumfang am Ende.
 
 Datumsangaben zu Altbelegen beziehen sich auf den Programmstand; maßgeblich ist, wann die eigene Installation aktualisiert wurde.
 
@@ -592,6 +592,15 @@ Alle Auswertungen sind eine **Vorerfassung**; verbindlich ist die Buchführung d
 - **EÜR, Zeile 72 (Kennzahl 147):** Die Zeile ist nach der amtlichen Anleitung 2026 zugeordnet, die Kennzahl am Vordruck nicht geprüft; die Auswertung kennzeichnet das.
 - **Zeiten:** eine laufende Uhr, keine Projekte, keine Mitarbeiter, keine Arbeitszeiterfassung nach dem Arbeitszeitgesetz. Abgerechnet wird in Euro. Löschst du im Entwurf nur eine Position, bleibt die Zeit an diesen Entwurf gebunden; frei wird sie, wenn du den Entwurf verwirfst oder die Rechnung stornierst.
 - **Notizen und Dateien am Kunden, Zeiten, Fahrten** gibt es nur in der Oberfläche, nicht über REST oder MCP. Eine gesammelte Auskunft über einen Kunden oder dessen endgültige Löschung (DSGVO) bietet die Software nicht; Notizen und Dateien löschst du einzeln.
+
+## Aufgaben und Jahreswechsel
+- **Aufgaben:** eine Liste für die ganze Firma, ohne Zuweisung an Personen, Unteraufgaben oder Uhrzeit. Höchstens eine Verknüpfung je Aufgabe. Die Meldung kommt am Tag der Fälligkeit mit dem täglichen Lauf, nicht zu einer Uhrzeit. Über REST erreichbar, nicht über MCP.
+- **Wiederholung:** Die nächste Aufgabe entsteht erst beim Erledigen und rechnet ab dem alten Termin. War eine Aufgabe lange überfällig, kann auch die nächste schon überfällig sein.
+- **Jahreswechsel ist eine Hilfe, keine Prüfung.** Die Liste zählt, was in der Software steht; ob Belege fehlen, die nie erfasst wurden, sieht sie nicht. Sie ersetzt keinen Jahresabschluss und keine Steuerberatung.
+- **Private Nutzung** gilt als erledigt, sobald es im Jahr eine Wertabgabe gibt; ob der Betrag stimmt, prüfst du selbst. Die **Dauerfristverlängerung** beantragst du über ELSTER; die Liste liest nur die Einstellung und die Markierung der Sondervorauszahlung.
+- **Datensicherung** erkennt die Liste nur, wenn der Server sie meldet (`BACKUP_STATUS_FILE`), sonst hakst du sie von Hand ab. Offene Punkte lassen sich trotzdem abhaken; sind sie später wirklich erledigt, zählt die Prüfung.
+- **Vor dem Beginn der Buchhaltung** zeigt die Liste für das Jahr keine Belege, Zahlungen und Steuern. Die Checkliste gibt es nur in der Oberfläche.
+
 ## Bewusst nicht umgesetzt
 Diese Punkte sind keine Lücken, sondern bewusste Projektentscheidungen (Abgrenzung: keine vollständige Buchhaltungssoftware; die einfache Buchführung als Vorerfassung steht im Abschnitt „Buchhaltung“):
 

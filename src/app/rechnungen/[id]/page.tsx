@@ -13,6 +13,9 @@ import { EmailHistory } from "@/components/EmailHistory";
 import { PostalHistory } from "@/components/postal/PostalHistory";
 import { DocumentChain } from "@/components/DocumentChain";
 import { AttachmentPanel } from "@/components/AttachmentPanel";
+import { TasksCard } from "@/components/task/TasksCard";
+import { openTasksFor } from "@/domain/task/tasks";
+import { berlinDateKey } from "@/lib/berlin-time";
 import { listAttachments } from "@/domain/attachment/manage";
 import { LineItemsTable } from "@/components/LineItemsTable";
 import { BelegStrecke } from "@/components/BelegStrecke";
@@ -140,6 +143,7 @@ export default async function InvoiceDetail({
   const defaultPaymentMethodCode = invoice.customer.defaultPaymentMethod?.code ?? invoice.paymentMethod?.code ?? "TRANSFER";
 
   const attachments = await listAttachments(org.id, "INVOICE", invoice.id);
+  const tasks = await openTasksFor(org.id, { type: "INVOICE", id: invoice.id });
 
   // Sammelrechnung: Herkunft je Positionsblock (Abo-Titel nur hier in der App, nie im Beleg).
   const blockRanges = collectiveBlockRanges(invoice.lines);
@@ -330,6 +334,7 @@ export default async function InvoiceDetail({
             docId={invoice.id}
             initial={attachments.map((a) => ({ id: a.id, filename: a.filename, mime: a.mime, sizeBytes: a.sizeBytes }))}
           />
+          <TasksCard link={{ type: "INVOICE", id: invoice.id }} tasks={tasks} today={berlinDateKey(new Date())} />
           {originBlocks.length >= 2 && <CollectiveOriginCard blocks={originBlocks} />}
           <DocumentChain orgId={org.id} type="INVOICE" id={invoice.id} />
         </>

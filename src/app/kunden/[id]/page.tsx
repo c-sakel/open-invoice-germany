@@ -31,6 +31,8 @@ import { listPortalEvents } from "@/domain/portal/access";
 import { labelPortalEvents } from "@/domain/portal/event-labels";
 import { AttachmentPanel } from "@/components/AttachmentPanel";
 import { NotesCard } from "@/components/customers/NotesCard";
+import { TasksCard } from "@/components/task/TasksCard";
+import { openTasksFor } from "@/domain/task/tasks";
 import { listAttachments } from "@/domain/attachment/manage";
 import { listCustomerNotes } from "@/domain/customer/notes";
 import { durationLabel } from "@/domain/time/calc";
@@ -78,7 +80,7 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
 
   const { customer, kpis } = overview;
   const [roleOf, incomingCount] = await Promise.all([loadContactRoles(org.id, [id]), dbInternal.incomingInvoice.count({ where: { orgId: org.id, supplierContactId: id } })]);
-  const [notes, files, times] = await Promise.all([listCustomerNotes(org.id, id), listAttachments(org.id, "CUSTOMER", id), openTimes(org.id, id)]);
+  const [notes, tasks, files, times] = await Promise.all([listCustomerNotes(org.id, id), openTasksFor(org.id, { type: "CUSTOMER", id }), listAttachments(org.id, "CUSTOMER", id), openTimes(org.id, id)]);
   const hasVatId = Boolean(customer.vatId?.trim());
   const vatChecks = hasVatId ? await listVatIdChecks(org.id, id, 10) : [];
   const { current, prior } = revenueWithPriorYear(revenue);
@@ -141,6 +143,7 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <NotesCard customerId={id} notes={notes} today={berlinDateKey(new Date())} />
+        <TasksCard link={{ type: "CUSTOMER", id }} tasks={tasks} today={berlinDateKey(new Date())} />
         <AttachmentPanel docType="CUSTOMER" title="Dateien" docId={id} initial={files.map((f) => ({ id: f.id, filename: f.filename, mime: f.mime, sizeBytes: f.sizeBytes }))} />
       </div>
 

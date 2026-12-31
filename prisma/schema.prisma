@@ -139,6 +139,8 @@ model Organization {
   customerNotes           CustomerNote[]
   timeEntries             TimeEntry[]
   timeTimers              TimeTimer[]
+  userTasks               UserTask[]
+  yearEndChecks           YearEndCheck[]
 }
 
 /// Kunde / Leistungsempfänger.
@@ -212,6 +214,7 @@ model Customer {
   customerNotes           CustomerNote[]
   timeEntries             TimeEntry[]
   timeTimers              TimeTimer[]
+  userTasks               UserTask[]
 
   @@unique([orgId, datevAccount])
   @@unique([orgId, datevCreditorAccount])
@@ -394,6 +397,7 @@ model Quote {
   updatedAt                DateTime         @updatedAt
 
   lines      QuoteLine[]
+  userTasks  UserTask[]
   shareLinks QuoteShareLink[]
 
   @@index([orgId])
@@ -559,6 +563,7 @@ model Invoice {
   cardNetwork             String? // UBL NetworkID (Pflicht in CardAccount), CII ohne Entsprechung
   directDebitSnapshotJson String? // BG-19-Snapshot beim Festschreiben (directDebitSnapshotSchema), sonst NULL
   timeEntries             TimeEntry[]
+  userTasks               UserTask[]
 
   @@index([orgId])
   @@index([orgId, updatedAt]) // Phase 18d: Abgleich updatedSince
@@ -1551,6 +1556,52 @@ model TimeTimer {
   @@index([customerId])
 }
 
+/// Eigene Aufgabe (sevDesk "Meine Aufgaben"), kein Buchungsbeleg und nicht zu verwechseln mit PostingTask. Hoechstens eine der
+/// vier Verknuepfungen ist gesetzt (Domain prueft das). Wiederholung: beim Erledigen entsteht die naechste (`previousId`).
+model UserTask {
+  id                String           @id @default(cuid())
+  orgId             String
+  org               Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  title             String
+  note              String?
+  dueOn             String? // JJJJ-MM-TT (Berliner Tag)
+  repeat            String? // MONTHLY | QUARTERLY | YEARLY; nur mit dueOn
+  repeatDay         Int? // Tag im Monat der Reihe (31 = Monatsletzter)
+  doneAt            DateTime?
+  doneBy            String?
+  customerId        String?
+  customer          Customer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  invoiceId         String?
+  invoice           Invoice?         @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  quoteId           String?
+  quote             Quote?           @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  incomingInvoiceId String?
+  incomingInvoice   IncomingInvoice? @relation(fields: [incomingInvoiceId], references: [id], onDelete: SetNull)
+  previousId        String?          @unique // erledigte Aufgabe, aus der diese entstanden ist (ohne FK)
+  createdBy         String
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([orgId, doneAt, dueOn])
+  @@index([customerId])
+  @@index([invoiceId])
+  @@index([quoteId])
+  @@index([incomingInvoiceId])
+}
+
+/// Von Hand abgehakter Punkt der Checkliste zum Jahreswechsel; alles andere wird bei jedem Aufruf aus den Daten geprueft.
+model YearEndCheck {
+  id     String       @id @default(cuid())
+  orgId  String
+  org    Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  year   Int
+  key    String // siehe YEAR_END_KEYS (src/domain/year-end/checklist.ts)
+  doneAt DateTime     @default(now())
+  doneBy String
+
+  @@unique([orgId, year, key])
+}
+
 /// Aktivitaetsprotokoll (Phase 8b, Task 3) — GoBD-KEIN Ersatz fuer die ChangeLog-Hash-Kette
 /// (Audit K5): ein Schreiber (`logActivity`, src/domain/activity/log.ts) darf NIE werfen und
 /// das ausloesende Ereignis nie verhindern. Speist `buildTimeline` (src/domain/timeline/build.ts).
@@ -2445,6 +2496,7 @@ model IncomingInvoice {
 
   expenseOccurrence RecurringExpenseOccurrence?
   paymentOrderItems PaymentOrderItem[]
+  userTasks         UserTask[]
 
   @@unique([orgId, originalSha256])
   @@index([orgId, status, receivedAt])

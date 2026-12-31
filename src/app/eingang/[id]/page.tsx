@@ -5,6 +5,8 @@ import { getActiveOrg } from "@/lib/org";
 import { NotFoundError, ArchiveTamperedError } from "@/domain/errors";
 import { getIncomingInvoiceDetail } from "@/domain/incoming/list";
 import { serializeIncomingDetail } from "@/api/serializers/incoming";
+import { TasksCard } from "@/components/task/TasksCard";
+import { openTasksFor } from "@/domain/task/tasks";
 import { DetailNav } from "@/components/detail/DetailNav";
 import { IncomingInvoiceView, IncomingNotices } from "@/components/incoming/IncomingInvoiceView";
 import { IncomingDocument } from "@/components/incoming/IncomingDocument";
@@ -87,6 +89,7 @@ export default async function EingangDetailPage({ params, searchParams }: { para
   const payments = accounting ? await loadReceiptPaymentsCore(org.id, accounting.view, fromBank ?? undefined, assumeManualJson) : null;
   const learning = accounting ? await loadLearningCore(org.id, id) : null;
   const moneyLinks = await loadMoneyLinks(org.id, id);
+  const tasks = await openTasksFor(org.id, { type: "RECEIPT", id });
   const isBooked = accounting?.view.booking != null;
   const position = { id: detail.id, receivedAt: new Date(detail.receivedAt ?? 0) };
   const [neighbors, anyOpen, queue, unrecorded, bookedNotice] = await Promise.all([
@@ -235,6 +238,7 @@ export default async function EingangDetailPage({ params, searchParams }: { para
           <IncomingTransferNote links={moneyLinks} />
           <IncomingPayment payment={detail.payment} images={images} skonto={detail.skonto} ibanWarning={detail.ibanWarning} />
           <IncomingMoneyLinks id={detail.id} links={moneyLinks} recurring={supplier !== null && grossCents !== null && grossCents > 0 && !["CREDIT_NOTE", "OTHER"].includes(detail.view.docType) && detail.status !== "REJECTED"} />
+          <TasksCard link={{ type: "RECEIPT", id: detail.id }} tasks={tasks} today={berlinDateKey(new Date())} />
 
           <div className="space-y-2">
             {isBooked ? (

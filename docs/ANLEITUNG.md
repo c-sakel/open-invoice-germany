@@ -39,7 +39,7 @@ Beim allerersten Start führt dich `/setup` zur Einrichtung von E-Mail und Passw
 
 ## 2. Erste Schritte in der App
 
-Die linke Seitenleiste zeigt das Alltägliche: **Start**, **Verkauf** (Rechnungen, Angebote, Wiederkehrend, Mahnungen, Zeiten, Kunden, Produkte), **Buchhaltung** (Belege, Zahlungen, Fehlende Belege, Lieferanten bezahlen, Regelmäßige Ausgaben, Geldvorschau, Kasse, Fahrten & Reisen, Umsatzsteuer, Finanzübersicht) und **Verwaltung** (Benachrichtigungen, Einstellungen). Zwei Gruppen sind anfangs zugeklappt: **Weitere Dokumente** (Auftragsbestätigungen, Lieferscheine, Gutschriften, Proforma, Vorlagen) und **Mehr für Fortgeschrittene** (Buchungen klären, Auswertungen, Perioden, DATEV-Stapel, Journal, Handbuchung, Anlagen, Wertabgabe). Ein Klick auf die Überschrift klappt eine Gruppe auf oder zu; der Browser merkt sich das. Rufst du eine Seite aus einer zugeklappten Gruppe auf, ist die Gruppe offen. Gibt es Buchungen zu klären, steht die Zahl auch an der zugeklappten Überschrift. Über den Pfeil unten links lässt sich die ganze Seitenleiste auf Symbole einklappen.
+Die linke Seitenleiste zeigt das Alltägliche: **Start**, **Verkauf** (Rechnungen, Angebote, Wiederkehrend, Mahnungen, Zeiten, Kunden, Produkte), **Buchhaltung** (Belege, Zahlungen, Fehlende Belege, Lieferanten bezahlen, Regelmäßige Ausgaben, Geldvorschau, Kasse, Fahrten & Reisen, Umsatzsteuer, Finanzübersicht) und **Verwaltung** (Aufgaben, Jahreswechsel, Benachrichtigungen, Einstellungen). Zwei Gruppen sind anfangs zugeklappt: **Weitere Dokumente** (Auftragsbestätigungen, Lieferscheine, Gutschriften, Proforma, Vorlagen) und **Mehr für Fortgeschrittene** (Buchungen klären, Auswertungen, Perioden, DATEV-Stapel, Journal, Handbuchung, Anlagen, Wertabgabe). Ein Klick auf die Überschrift klappt eine Gruppe auf oder zu; der Browser merkt sich das. Rufst du eine Seite aus einer zugeklappten Gruppe auf, ist die Gruppe offen. Gibt es Buchungen zu klären, steht die Zahl auch an der zugeklappten Überschrift. Über den Pfeil unten links lässt sich die ganze Seitenleiste auf Symbole einklappen.
 
 **Am Handy** führt eine Leiste am unteren Rand zu Start, Belegen, Zahlungen und Rechnungen; „Menü“ öffnet alles andere.
 
@@ -1253,6 +1253,20 @@ Für dich als Unternehmer, bei eingeschalteter Buchhaltung.
 3. **Abrechnen:** „Offene Zeiten abrechnen“ legt einen Rechnungsentwurf mit einer Position je Zeit an. Du prüfst ihn und schreibst ihn fest wie jede Rechnung.
 
 Jede Zeit wird nur einmal berechnet. Nach „Entwurf verwerfen“ ist sie wieder offen, nach einem Storno der Rechnung gibst du sie auf der Seite wieder frei. **Rundung:** Minuten werden zu Stunden mit drei Nachkommastellen (20 Minuten = 0,333), dann mal Satz, kaufmännisch auf den Cent. 20 Minuten zu 90 € sind deshalb 29,97 €; so steht es auch auf der Rechnung.
+
+## 6r. Aufgaben (`Verwaltung → Aufgaben`)
+
+Oben schreibst du, was zu tun ist, auf Wunsch mit Datum, und tippst auf **Anlegen**. Mit **„Notiz, Wiederholung“** kommt mehr dazu. Darunter stehen Überfällig, Heute, Später und Ohne Datum.
+- **Abhaken:** ein Klick auf das Kästchen. **„Rückgängig“** holt die Aufgabe zurück. Erledigte stehen eingeklappt ganz unten.
+- **Wiederholung:** Beim Abhaken entsteht gleich die nächste Aufgabe für den nächsten Monat, das nächste Vierteljahr oder das nächste Jahr.
+- **Meldung:** Am Tag der Aufgabe meldet sich die Glocke. Abwählen kannst du das unter Einstellungen → Benachrichtigungen.
+- **Beim Kunden, an der Rechnung, am Angebot oder am Beleg** gibt es die Karte „Aufgaben“ mit **„Aufgabe anlegen“**. Die Aufgabe steht dann dort und in der Liste.
+
+## 6s. Jahreswechsel (`Verwaltung → Jahreswechsel`)
+
+Eine Liste, die dich durch das Jahresende führt. Ein grüner Haken heißt: Die Software hat nachgesehen, der Punkt ist erledigt. Bei offenen Punkten steht, was fehlt, und ein Knopf führt zur richtigen Seite. „…“ heißt: Das geht erst später, zum Beispiel die Kasse am 31.12. zählen.
+- Was die Software nicht sehen kann, hakst du mit **„Abhaken“** selbst ab. Passt ein offener Punkt nicht zu dir, geht **„Trotzdem abhaken“**. Beides lässt sich zurücknehmen und gilt nur für das gewählte Jahr.
+- Oben wechselst du das Jahr. Ohne Buchhaltung ist die Liste kürzer.
 
 ---
 

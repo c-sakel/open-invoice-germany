@@ -50,6 +50,7 @@ export const NOTIFICATION_TYPES = {
   EXPENSE_MISSING: "Regelmäßige Ausgabe: Beleg oder Zahlung fehlt",
   EXPENSE_REMINDER: "Regelmäßige Ausgabe: Erinnerung an die Kündigungsfrist",
   CUSTOMER_REMINDER: "Erinnerung aus einer Kundennotiz",
+  TASK_DUE: "Eigene Aufgabe ist fällig",
 } as const;
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES;
