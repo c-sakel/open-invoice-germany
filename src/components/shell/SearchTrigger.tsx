@@ -49,7 +49,7 @@ export function SearchTrigger({ compact = false }: { compact?: boolean }) {
     <button
       type="button"
       onClick={openSearch}
-      className="flex w-full items-center gap-2 rounded-md border border-rule bg-paper px-2 py-1.5 text-left text-sm text-ink-muted hover:bg-sheet"
+      className="flex h-9 w-full items-center gap-2 rounded-md border border-rule bg-sheet px-2.5 text-left text-sm text-ink-muted hover:border-rule-strong"
       aria-label="Suchen"
     >
       <NavIcon name="search" className="h-4 w-4" />

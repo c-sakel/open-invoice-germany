@@ -11,7 +11,7 @@ export default async function PortalSettingsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="kundenportal" />
-      <h1 className="text-2xl font-bold tracking-tight">Kundenportal</h1>
+      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Kundenportal</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         Kunden rufen ihre Rechnungen, Gutschriften und Mahnungen über einen persönlichen Link ab, ohne Anmeldung. Das Portal ist
         standardmäßig ausgeschaltet. Den Link legen Sie am Kunden an.

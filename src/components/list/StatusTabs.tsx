@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
+import { chipClass } from "@/components/ui/chip";
 
 /**
- * Status-Tabs ueber einer Liste (Phase 13a, §40) — Links auf `?status=…`. `offset` faellt
+ * Status-Filter (runde Knoepfe) ueber einer Liste (Phase 13a, §40) — Links auf `?status=…`. `offset` faellt
  * beim Tabwechsel weg (neue Auswahl beginnt auf Seite 1), alle uebrigen Filter bleiben.
  * `count: null` zeigt keine Zahl — z. B. wenn der Zaehler mangels Daten nicht berechenbar
  * ist: lieber keine Zahl als eine falsche (der Abrechnungsstand-Index hat seit Phase 17c keine Obergrenze mehr).
@@ -42,7 +43,7 @@ export function StatusTabs({
   }, [active]);
 
   return (
-    <nav aria-label="Status" className="flex snap-x gap-1 overflow-x-auto whitespace-nowrap border-b border-rule">
+    <nav aria-label="Status" className="flex snap-x gap-2 overflow-x-auto whitespace-nowrap py-1">
       {tabs.map((tab) => {
         const isActive = tab.value === active;
         return (
@@ -51,14 +52,10 @@ export function StatusTabs({
             href={hrefFor(tab.value)}
             ref={isActive ? activeRef : undefined}
             aria-current={isActive ? "page" : undefined}
-            className={
-              isActive
-                ? "-mb-px inline-flex min-h-10 shrink-0 snap-center items-center border-b-2 border-pen px-3 text-sm font-medium text-pen"
-                : "-mb-px inline-flex min-h-10 shrink-0 snap-center items-center border-b-2 border-transparent px-3 text-sm font-medium text-ink-muted hover:border-rule-strong hover:text-ink"
-            }
+            className={`snap-center ${chipClass(isActive)}`}
           >
             {tab.label}
-            {tab.count != null && <span className="tabular ml-1.5 text-xs text-ink-muted">{tab.count}</span>}
+            {tab.count != null && <span className="ml-1.5 text-[13px] tabular-nums opacity-75">{tab.count}</span>}
           </Link>
         );
       })}

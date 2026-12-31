@@ -250,9 +250,9 @@ describe("Zuordnungsdialog", () => {
 });
 
 describe("Navigation und Rechnungsansicht", () => {
-  it("Bankabgleich steht unter Buchhaltung als „Zahlungen“ nach „Belege“", () => {
-    const items = NAV_GROUPS.find((g) => g.key === "buchhaltung")!.items;
-    expect(items.slice(0, 2).map((i) => [i.href, i.label])).toEqual([["/eingang", "Belege"], ["/bankabgleich", "Zahlungen"]]);
+  it("Der Bankabgleich ist die Hauptseite des Bereichs „Bank“", () => {
+    const bank = NAV_GROUPS.find((g) => g.key === "bank")!;
+    expect([bank.href, bank.label, bank.items[0]?.href]).toEqual(["/bankabgleich", "Bank", "/bankabgleich"]);
   });
 
   it("Zahlungen mit provider BANK zeigen Bankabgleich", () => {

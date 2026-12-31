@@ -4,11 +4,11 @@ import { statusLabel } from "@/lib/status-label";
 export type StatusTone = "neutral" | "pen" | "seal" | "stamp" | "ledger";
 
 const TONE_CLASS: Record<StatusTone, { badge: string; dot: string }> = {
-  neutral: { badge: "text-ink-soft ring-rule-strong", dot: "bg-ink-muted" },
-  pen: { badge: "text-pen ring-pen/30", dot: "bg-pen" },
-  seal: { badge: "text-seal ring-seal/30", dot: "bg-seal" },
-  stamp: { badge: "text-stamp ring-stamp/30", dot: "bg-stamp" },
-  ledger: { badge: "text-ledger ring-ledger/30", dot: "bg-ledger" },
+  neutral: { badge: "bg-well text-ink-soft", dot: "bg-ink-muted" },
+  pen: { badge: "bg-pen-wash text-pen", dot: "bg-pen" },
+  seal: { badge: "bg-seal/12 text-seal", dot: "bg-seal" },
+  stamp: { badge: "bg-stamp/12 text-stamp", dot: "bg-stamp" },
+  ledger: { badge: "bg-ledger/12 text-ledger", dot: "bg-ledger" },
 };
 
 const TONE: Record<string, StatusTone> = {
@@ -48,7 +48,7 @@ export function statusTone(status: string): StatusTone {
 function Pill({ tone, children }: { tone: StatusTone; children: ReactNode }) {
   const t = TONE_CLASS[tone];
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full bg-sheet px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${t.badge}`}>
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium ${t.badge}`}>
       <span aria-hidden="true" className={`size-1.5 rounded-full ${t.dot}`} />
       {children}
     </span>

@@ -7,7 +7,8 @@
 export type NavIconName =
   | "home" | "quote" | "order" | "delivery" | "invoice" | "credit" | "recurring" | "dunning"
   | "customer" | "product" | "mail" | "bell" | "settings" | "search" | "menu" | "close"
-  | "logout" | "chevron-left" | "chevron-right" | "chevron-up" | "cash" | "chart" | "check" | "more" | "documents";
+  | "logout" | "chevron-left" | "chevron-right" | "chevron-up" | "cash" | "chart" | "check" | "more" | "documents"
+  | "plus" | "eye" | "eye-off" | "sun" | "moon" | "contrast";
 
 export interface NavItem {
   href: string;
@@ -27,11 +28,9 @@ export interface NavGroup {
   key: string;
   label: string;
   icon: NavIconName;
-  /** Gruppe ist selbst ein Link (Uebersicht) und hat keine Unterpunkte. */
-  href?: string;
+  /** Hauptseite des Bereichs, zugleich der erste Eintrag in `items`. */
+  href: string;
   items: NavItem[];
-  /** Anfangs eingeklappt; steht die aktive Seite darin, ist die Gruppe offen. */
-  defaultCollapsed?: boolean;
 }
 
 /** Stabiler Schluessel je Einstellungen-Unterseite — Grundlage fuer `SettingsTabs`/`SettingsTabKey`
@@ -78,85 +77,128 @@ export interface SettingsNavItem extends NavItem {
 }
 
 /**
- * Haeufiges zuerst und in Alltagswoertern; seltene Belegarten und Fachliches stehen in Gruppen, die anfangs
- * eingeklappt sind (`defaultCollapsed`). `keywords`: fruehere Namen und Alltagswoerter fuer `findPages`.
+ * Zehn Bereiche in Alltagswoertern. Ein Bereich ist selbst ein Link auf seine Hauptseite (`href`, zugleich erster Eintrag);
+ * die uebrigen Seiten stehen nur im gerade benutzten Bereich darunter. `keywords`: fruehere Namen und Alltagswoerter fuer `findPages`.
  */
 export const NAV_GROUPS: readonly NavGroup[] = [
-  { key: "home", label: "Start", icon: "home", href: "/", items: [] },
   {
-    key: "verkauf",
-    label: "Verkauf",
+    key: "home",
+    label: "Start",
+    icon: "home",
+    href: "/",
+    items: [
+      { href: "/", label: "Start", icon: "home", exact: true, keywords: "startseite dashboard übersicht aufgaben zu erledigen" },
+      { href: "/aufgaben", label: "Aufgaben", icon: "check", keywords: "to-do todo erinnerung wiedervorlage merken" },
+      { href: "/benachrichtigungen", label: "Benachrichtigungen", icon: "bell", badge: "notifications", keywords: "meldungen hinweise" },
+    ],
+  },
+  {
+    key: "rechnungen",
+    label: "Rechnungen",
     icon: "invoice",
+    href: "/rechnungen",
     items: [
       { href: "/rechnungen", label: "Rechnungen", icon: "invoice", keywords: "ausgangsrechnungen faktura" },
-      { href: "/einnahmen", label: "Einnahmen", icon: "cash", keywords: "rechnung hochladen fremde rechnung marktplatz zinsen zuschuss erstattung" },
-      { href: "/dokumente?kind=ANGEBOT", label: "Angebote", icon: "quote", keywords: "kostenvoranschlag" },
       { href: "/abos", label: "Wiederkehrend", icon: "recurring", keywords: "wiederkehrende rechnungen abos abo-rechnungen dauerrechnung" },
       { href: "/mahnwesen", label: "Mahnungen", icon: "dunning", keywords: "mahnwesen zahlungserinnerung überfällig" },
-      { href: "/zeiten", label: "Zeiten", icon: "recurring", keywords: "zeiterfassung stunden stoppuhr arbeitszeit abrechnen" },
-      { href: "/kunden", label: "Kunden", icon: "customer", keywords: "kontakte lieferanten adressen" },
-      { href: "/produkte", label: "Produkte", icon: "product", keywords: "artikel leistungen preise" },
-      { href: "/lager", label: "Lager", icon: "product", keywords: "bestand etiketten lagerort inventur barcode", onlyWithStock: true },
+      { href: "/rechnungen?type=CREDIT_NOTE", label: "Gutschriften", icon: "credit", keywords: "storno korrektur" },
+      { href: "/einnahmen", label: "Andere Einnahmen", icon: "cash", keywords: "rechnung hochladen fremde rechnung marktplatz zinsen zuschuss erstattung" },
     ],
   },
   {
-    key: "buchhaltung",
-    label: "Buchhaltung",
-    icon: "order",
+    key: "auftraege",
+    label: "Angebote & Aufträge",
+    icon: "quote",
+    href: "/dokumente?kind=ANGEBOT",
     items: [
-      { href: "/eingang", label: "Belege", icon: "mail", keywords: "eingang eingangsrechnungen quittungen ausgaben lieferantenrechnungen" },
-      { href: "/bankabgleich", label: "Zahlungen", icon: "credit", keywords: "bankabgleich bank kontoauszug umsätze konto" },
-      { href: "/buchhaltung/belege-fehlen", label: "Fehlende Belege", icon: "bell", badge: "receipts", keywords: "belege fehlen eigenbeleg" },
-      { href: "/buchhaltung/ueberweisungen", label: "Lieferanten bezahlen", icon: "credit", keywords: "überweisung überweisen sepa sammelüberweisung pain.001 onlinebanking rechnung bezahlen" },
-      { href: "/buchhaltung/regelmaessig", label: "Regelmäßige Ausgaben", icon: "recurring", keywords: "daueraufträge abos verträge miete kündigung fixkosten" },
-      { href: "/buchhaltung/geldvorschau", label: "Geldvorschau", icon: "chart", keywords: "liquidität kontostand vorschau planung cashflow" },
-      { href: "/buchhaltung/kasse", label: "Kasse", icon: "cash", keywords: "kassenbuch bargeld kassensturz" },
-      { href: "/buchhaltung/fahrten", label: "Fahrten & Reisen", icon: "delivery", keywords: "reisekosten kilometergeld kilometerpauschale verpflegungspauschale spesen dienstreise" },
-      { href: "/buchhaltung/umsatzsteuer", label: "Umsatzsteuer", icon: "check", keywords: "voranmeldung ustva mehrwertsteuer elster finanzamt vorbereiten" },
-      // Ohne eingeschaltete Buchhaltung nutzbar.
-      { href: "/buchhaltung/uebersicht", label: "Finanzübersicht", icon: "chart", keywords: "einnahmen ausgaben gewinn übersicht" },
-      { href: "/buchhaltung/offene-posten", label: "Offene Posten", icon: "bell", keywords: "op-liste schulden außenstände überfällig forderungen verbindlichkeiten" },
-      { href: "/buchhaltung/umsaetze", label: "Umsätze und Ausgaben", icon: "chart", keywords: "umsatz je kunde artikel produkt lieferant kategorie vorjahr vergleich statistik" },
-      { href: "/buchhaltung/planung", label: "Planung", icon: "chart", keywords: "plan ist budget jahresplan abweichung vergleich" },
-    ],
-  },
-  {
-    key: "dokumente",
-    label: "Weitere Dokumente",
-    icon: "documents",
-    defaultCollapsed: true,
-    items: [
+      { href: "/dokumente?kind=ANGEBOT", label: "Angebote", icon: "quote", keywords: "kostenvoranschlag" },
       { href: "/dokumente?kind=AUFTRAGSBESTAETIGUNG", label: "Auftragsbestätigungen", icon: "order", keywords: "aufträge" },
       { href: "/lieferscheine", label: "Lieferscheine", icon: "delivery", keywords: "lieferung" },
-      { href: "/rechnungen?type=CREDIT_NOTE", label: "Gutschriften", icon: "credit", keywords: "storno korrektur" },
       { href: "/dokumente?kind=PROFORMA", label: "Proforma", icon: "quote", keywords: "proforma-rechnungen vorabrechnung" },
       { href: "/vorlagen", label: "Vorlagen", icon: "invoice", keywords: "belegvorlagen" },
     ],
   },
   {
-    key: "fortgeschritten",
-    label: "Mehr für Fortgeschrittene",
-    icon: "more",
-    defaultCollapsed: true,
+    key: "belege",
+    label: "Belege",
+    icon: "mail",
+    href: "/eingang",
     items: [
-      { href: "/buchhaltung/klaeren", label: "Buchungen klären", icon: "bell", badge: "clarify", keywords: "buchungsaufgaben blockiert" },
-      { href: "/buchhaltung/auswertungen", label: "Auswertungen", icon: "chart", keywords: "eür euer bwa kurzauswertung summen salden zm zusammenfassende meldung voranmeldung zehn-tage-regel" },
-      { href: "/buchhaltung/perioden", label: "Perioden", icon: "order", keywords: "monate abschließen monatsabschluss festschreiben" },
-      { href: "/buchhaltung/datev", label: "DATEV-Stapel", icon: "order", keywords: "kanzlei steuerberater export" },
-      { href: "/buchhaltung/journal", label: "Journal", icon: "order", keywords: "buchungen buchungsjournal konten" },
-      { href: "/buchhaltung/handbuchung", label: "Handbuchung", icon: "order", keywords: "manuell buchen buchungssatz privat" },
-      { href: "/buchhaltung/anlagen", label: "Anlagen", icon: "order", keywords: "abschreibung afa anlagevermögen" },
-      { href: "/buchhaltung/wertabgabe", label: "Wertabgabe", icon: "order", keywords: "privatnutzung eigenverbrauch privatanteil entnahme" },
+      { href: "/eingang", label: "Belege", icon: "mail", keywords: "eingang eingangsrechnungen quittungen ausgaben lieferantenrechnungen" },
+      { href: "/buchhaltung/belege-fehlen", label: "Fehlende Belege", icon: "bell", badge: "receipts", keywords: "belege fehlen eigenbeleg" },
+      { href: "/buchhaltung/regelmaessig", label: "Regelmäßige Ausgaben", icon: "recurring", keywords: "daueraufträge abos verträge miete kündigung fixkosten" },
+      { href: "/buchhaltung/fahrten", label: "Fahrten & Reisen", icon: "delivery", keywords: "reisekosten kilometergeld kilometerpauschale verpflegungspauschale spesen dienstreise" },
     ],
   },
   {
-    key: "verwaltung",
-    label: "Verwaltung",
-    icon: "settings",
+    key: "bank",
+    label: "Bank",
+    icon: "credit",
+    href: "/bankabgleich",
     items: [
-      { href: "/aufgaben", label: "Aufgaben", icon: "check", keywords: "to-do todo erinnerung wiedervorlage merken" },
+      { href: "/bankabgleich", label: "Bank", icon: "credit", keywords: "bankabgleich bank kontoauszug umsätze konto zahlungen" },
+      { href: "/buchhaltung/ueberweisungen", label: "Lieferanten bezahlen", icon: "credit", keywords: "überweisung überweisen sepa sammelüberweisung pain.001 onlinebanking rechnung bezahlen" },
+      { href: "/buchhaltung/kasse", label: "Kasse", icon: "cash", keywords: "kassenbuch bargeld kassensturz" },
+      { href: "/buchhaltung/geldvorschau", label: "Geldvorschau", icon: "chart", keywords: "liquidität kontostand vorschau planung cashflow" },
+    ],
+  },
+  {
+    key: "kunden",
+    label: "Kunden",
+    icon: "customer",
+    href: "/kunden",
+    items: [
+      { href: "/kunden", label: "Kunden", icon: "customer", keywords: "kontakte lieferanten adressen" },
+      { href: "/zeiten", label: "Zeiten", icon: "recurring", keywords: "zeiterfassung stunden stoppuhr arbeitszeit abrechnen" },
+    ],
+  },
+  {
+    key: "produkte",
+    label: "Produkte",
+    icon: "product",
+    href: "/produkte",
+    items: [
+      { href: "/produkte", label: "Produkte", icon: "product", keywords: "artikel leistungen preise" },
+      { href: "/lager", label: "Lager", icon: "product", onlyWithStock: true, keywords: "bestand etiketten lagerort inventur barcode" },
+    ],
+  },
+  {
+    key: "steuern",
+    label: "Steuern",
+    icon: "check",
+    href: "/buchhaltung/umsatzsteuer",
+    items: [
+      { href: "/buchhaltung/umsatzsteuer", label: "Umsatzsteuer", icon: "check", keywords: "voranmeldung ustva mehrwertsteuer elster finanzamt vorbereiten" },
+      { href: "/buchhaltung/auswertungen/euer", label: "Gewinn (EÜR)", icon: "chart", keywords: "eür euer einnahmenüberschussrechnung gewinnermittlung anlage" },
+      { href: "/buchhaltung/anlagen", label: "Anlagen", icon: "order", keywords: "abschreibung afa anlagevermögen" },
+      { href: "/buchhaltung/wertabgabe", label: "Wertabgabe", icon: "order", keywords: "privatnutzung eigenverbrauch privatanteil entnahme" },
+      { href: "/buchhaltung/datev", label: "DATEV-Stapel", icon: "order", keywords: "kanzlei steuerberater export" },
       { href: "/jahreswechsel", label: "Jahreswechsel", icon: "order", keywords: "jahresabschluss checkliste jahresende silvester" },
-      { href: "/benachrichtigungen", label: "Benachrichtigungen", icon: "bell", badge: "notifications", keywords: "meldungen hinweise" },
+    ],
+  },
+  {
+    key: "auswertungen",
+    label: "Auswertungen",
+    icon: "chart",
+    href: "/buchhaltung/uebersicht",
+    items: [
+      { href: "/buchhaltung/uebersicht", label: "Finanzübersicht", icon: "chart", keywords: "einnahmen ausgaben gewinn übersicht" },
+      { href: "/buchhaltung/offene-posten", label: "Offene Posten", icon: "bell", keywords: "op-liste schulden außenstände überfällig forderungen verbindlichkeiten" },
+      { href: "/buchhaltung/umsaetze", label: "Umsätze und Ausgaben", icon: "chart", keywords: "umsatz je kunde artikel produkt lieferant kategorie vorjahr vergleich statistik" },
+      { href: "/buchhaltung/planung", label: "Planung", icon: "chart", keywords: "plan ist budget jahresplan abweichung vergleich" },
+      { href: "/buchhaltung/auswertungen", label: "Berichte", icon: "chart", keywords: "eür euer bwa kurzauswertung summen salden zm zusammenfassende meldung voranmeldung zehn-tage-regel auswertungen" },
+      { href: "/buchhaltung/klaeren", label: "Buchungen klären", icon: "bell", badge: "clarify", keywords: "buchungsaufgaben blockiert" },
+      { href: "/buchhaltung/journal", label: "Journal", icon: "order", keywords: "buchungen buchungsjournal konten" },
+      { href: "/buchhaltung/handbuchung", label: "Handbuchung", icon: "order", keywords: "manuell buchen buchungssatz privat" },
+      { href: "/buchhaltung/perioden", label: "Perioden", icon: "order", keywords: "monate abschließen monatsabschluss festschreiben" },
+    ],
+  },
+  {
+    key: "einstellungen",
+    label: "Einstellungen",
+    icon: "settings",
+    href: "/einstellungen",
+    items: [
       { href: "/einstellungen", label: "Einstellungen", icon: "settings", keywords: "stammdaten firma" },
     ],
   },
@@ -166,7 +208,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
 export const MOBILE_NAV: readonly NavItem[] = [
   { href: "/", label: "Start", icon: "home", exact: true },
   { href: "/eingang", label: "Belege", icon: "mail" },
-  { href: "/bankabgleich", label: "Zahlungen", icon: "credit" },
+  { href: "/bankabgleich", label: "Bank", icon: "credit" },
   { href: "/rechnungen", label: "Rechnungen", icon: "invoice" },
 ];
 
@@ -239,7 +281,8 @@ function splitHref(href: string): { path: string; params: URLSearchParams } {
  * Ein Item ist aktiv, wenn der Pfad gleich ist oder (ohne `exact`) darunter liegt UND
  * alle Query-Parameter des Items in der aktuellen Query stehen. Items OHNE Query gelten
  * nur, wenn die aktuelle Query KEINEN der Parameter setzt, die ein Geschwister-Item mit
- * gleichem Pfad nutzt (sonst waeren "Rechnungen" und "Gutschriften" gleichzeitig aktiv).
+ * gleichem Pfad nutzt (sonst waeren "Rechnungen" und "Gutschriften" gleichzeitig aktiv), und nur, wenn kein anderes Item
+ * die Seite genauer trifft ("Berichte" und die EÜR darunter).
  * Ausnahme: `/dokumente` ohne `kind` zaehlt als "Angebote" (Default der Liste).
  */
 export function itemMatches(item: NavItem, pathname: string, search: string): boolean {
@@ -258,16 +301,14 @@ export function itemMatches(item: NavItem, pathname: string, search: string): bo
     return true;
   }
   // Item ohne Query: nicht aktiv, wenn ein Geschwister mit gleichem Pfad ueber Query matcht.
-  const siblings = NAV_GROUPS.flatMap((g) => g.items).filter((s) => s !== item && splitHref(s.href).path === path);
+  const others = NAV_GROUPS.flatMap((g) => g.items).filter((s) => s.href !== item.href);
+  if (others.some((s) => s.href.startsWith(path + "/") && path !== "/" && (pathname === s.href || pathname.startsWith(s.href + "/")))) return false;
+  const siblings = others.filter((s) => splitHref(s.href).path === path);
   return !siblings.some((s) => [...splitHref(s.href).params].some(([k, v]) => current.get(k) === v));
 }
 
 export function activeGroupKey(pathname: string, search: string): string | null {
   for (const g of NAV_GROUPS) {
-    if (g.href !== undefined && g.items.length === 0) {
-      if (pathname === g.href) return g.key;
-      continue;
-    }
     if (g.items.some((i) => itemMatches(i, pathname, search))) return g.key;
   }
   return null;
@@ -289,7 +330,7 @@ function searchText(s: string): string {
 }
 
 const PAGES: readonly (PageHit & { text: string })[] = [
-  ...NAV_GROUPS.flatMap((g) => (g.href ? [{ href: g.href, label: g.label, icon: g.icon, keywords: "startseite dashboard übersicht aufgaben zu erledigen" }] : g.items).map((i) => ({ i, group: g.href ? "Seite" : g.label }))),
+  ...NAV_GROUPS.flatMap((g) => g.items.map((i) => ({ i, group: i.href === g.href ? "Seite" : g.label }))),
   ...SETTINGS_ITEMS.map((i) => ({ i, group: "Einstellungen" })),
 ].map(({ i, group }) => ({ href: i.href, label: i.label, group, text: searchText(`${i.label} ${group} ${i.keywords ?? ""}`) }));
 

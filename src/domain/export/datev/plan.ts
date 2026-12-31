@@ -216,7 +216,7 @@ async function documentExportEndWithinTx(tx: Tx, orgId: string, toMonth: string)
   if (limit === null) return null;
   if (limit.before === null || monthStartOf(toMonth).getTime() >= limit.before.getTime()) {
     const from = limit.before === null ? "" : ` Er gilt nur noch für Vorgänge vor dem Buchführungsbeginn am ${dayLabel(limit.before)}.`;
-    throw new DatevExportError("REPLACED_BY_JOURNAL", `Mit der Buchhaltung kommt der Buchungsstapel aus dem Journal (Buchhaltung → DATEV-Stapel). Der bisherige Export würde dieselben Vorgänge doppelt übergeben.${from}`);
+    throw new DatevExportError("REPLACED_BY_JOURNAL", `Mit der Buchhaltung kommt der Buchungsstapel aus dem Journal (Steuern → DATEV-Stapel). Der bisherige Export würde dieselben Vorgänge doppelt übergeben.${from}`);
   }
   return limit.before;
 }

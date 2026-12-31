@@ -11,7 +11,7 @@ export default async function PluginsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="plugins" />
-      <h1 className="text-2xl font-bold tracking-tight">Plugins</h1>
+      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Plugins</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         Plugins holen Rechnungen direkt bei Anbietern ab oder leiten Belege weiter. Jedes Plugin ist standardmäßig ausgeschaltet. Gebucht oder bezahlt wird dabei nichts.
       </p>

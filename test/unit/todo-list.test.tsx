@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Kasten "Zu erledigen": Anzahl, Text und Ziel je Punkt, ein Hauptknopf, leerer Zustand. */
+/** Kasten "Als Nächstes": Anzahl, Text und Ziel je Punkt, ein Hauptknopf, leerer Zustand. */
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { TodoList, todoText } from "@/components/dashboard/TodoList";

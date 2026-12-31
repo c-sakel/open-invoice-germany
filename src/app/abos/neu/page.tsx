@@ -48,7 +48,7 @@ export default async function NeuesAboPage() {
         <Link href="/abos" className="text-sm text-ink-muted hover:text-ink">
           ← Abos
         </Link>
-        <h1 className="text-2xl font-bold tracking-tight">Neues Abo</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Neues Abo</h1>
       </div>
       <NewRecurringForm
         products={products}

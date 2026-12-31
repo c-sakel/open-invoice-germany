@@ -35,7 +35,7 @@ export function InvitationForm({ token, email, roleLabel, totpRequired }: { toke
   return (
     <div className="mx-auto max-w-sm">
       <div className="mb-6 text-center">
-        <h1 className="text-2xl font-bold tracking-tight">Willkommen</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Willkommen</h1>
         <p className="mt-1 text-sm break-words text-ink-muted">
           Zugang für {email}, Rolle: {roleLabel}
         </p>

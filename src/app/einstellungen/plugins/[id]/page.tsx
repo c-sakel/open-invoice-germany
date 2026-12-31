@@ -36,7 +36,7 @@ export default async function PluginPage({ params, searchParams }: { params: Pro
         <Link href="/einstellungen/plugins" className="text-sm underline">
           Alle Plugins
         </Link>
-        <h1 className="text-2xl font-bold tracking-tight">{plugin.name}</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{plugin.name}</h1>
       </div>
       <p className="max-w-3xl text-sm text-ink-soft">{plugin.summary}</p>
       {typeof query.fehler === "string" ? (

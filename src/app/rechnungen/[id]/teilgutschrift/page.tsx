@@ -55,7 +55,7 @@ export default async function TeilgutschriftPage({ params }: { params: Promise<{
         <Link href={`/rechnungen/${id}`} className="text-sm text-ink-muted hover:text-ink">
           ← Rechnung {inv.number}
         </Link>
-        <h1 className="text-2xl font-bold tracking-tight">Teilgutschrift</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Teilgutschrift</h1>
       </div>
       <PartialCreditForm invoiceId={id} remainingCents={remainingCents} openCents={openAmountCents(inv)} currency={inv.currency} fxRateMissing={inv.currency !== "EUR" && inv.fxRateMicros == null} items={items} adjustments={adjustments} rest={{ grossCents: creditCapCents(inv), roundingCents: inv.roundingCents, rates, credited }} />
     </div>

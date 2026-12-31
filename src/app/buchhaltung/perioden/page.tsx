@@ -28,7 +28,7 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight">Perioden</h1>
+      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Perioden</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         {ACCOUNTING_DISCLAIMER} Monate werden der Reihe nach geschlossen und danach an die Kanzlei übergeben. Die Übergabe als Datei läuft über den{" "}
         <Link href="/buchhaltung/datev" className="font-medium text-pen hover:underline">

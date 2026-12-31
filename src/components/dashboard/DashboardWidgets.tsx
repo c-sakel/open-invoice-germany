@@ -22,7 +22,6 @@ import { SmallBusinessCard } from "@/components/dashboard/SmallBusinessCard";
 import type { DashboardNotice } from "@/components/dashboard/notices";
 import {
   cashInChartData,
-  openBandSegments,
   openTotalCents,
   quoteOutcomeSegments,
   revenueWithPriorYear,
@@ -46,8 +45,7 @@ const NOTICE_TONE: Record<DashboardNotice["tone"], string> = {
 };
 
 /**
- * Dashboard (Phase 16f, T6): Hinweise, Hero "Offene Forderungen" mit Geldfluss-Band, Kacheln mit
- * Verlauf, Umsatz mit Vorjahr, Zahlungseingang vs. Rechnungsausgang, Angebotsquote, Top 5 Kunden
+ * Dashboard (Phase 16f, T6): Hinweise, Kacheln mit Verlauf, Umsatz mit Vorjahr, Zahlungseingang vs. Rechnungsausgang, Angebotsquote, Top 5 Kunden
  * und letzte Belege. Beträge nur in der Standardwährung `currency`; andere Währungen erscheinen
  * ausschließlich als Hinweis, nie als Mischsumme.
  */
@@ -121,37 +119,6 @@ export function DashboardWidgets({
           Beträge in {otherCurrencies} weiteren {otherCurrencies === 1 ? "Währung" : "Währungen"} sind nicht enthalten.
         </p>
       )}
-
-      <Card>
-        <Kpi
-          size="hero"
-          label="Offene Forderungen"
-          value={formatCents(openTotal, currency)}
-          hint={
-            <>
-              {summary.openInvoices.count + summary.dueInvoices.count + summary.overdueInvoices.count} offene Rechnungen
-              {" · "}
-              <Link href="/rechnungen?status=overdue" className="text-stamp hover:underline">
-                {summary.overdueInvoices.count} überfällig, {formatCents(summary.overdueInvoices.cents, currency)}
-              </Link>
-              {" · "}
-              <Link href="/mahnwesen" className="hover:underline">
-                Mahnung fällig: {summary.dunningRequired.count}
-              </Link>
-            </>
-          }
-        />
-        <div className="mt-4">
-          <StackedBar title="Geldfluss" segments={openBandSegments(summary, currency)} totalLabel={formatCents(openTotal, currency)} />
-        </div>
-        {summary.overdueInvoices.count > 0 && (
-          <p className="mt-3 text-sm">
-            <Link href="/rechnungen?status=overdue" className="font-medium text-pen hover:underline">
-              Zu den überfälligen Rechnungen
-            </Link>
-          </p>
-        )}
-      </Card>
 
       {oss && (oss.current.documentCount + oss.previous.documentCount + oss.current.skippedWithoutEur + oss.previous.skippedWithoutEur > 0 || oss.level !== "OK") && <OssCard oss={oss} />}
 

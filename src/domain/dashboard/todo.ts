@@ -1,5 +1,5 @@
 /**
- * "Zu erledigen" auf der Startseite: nur Punkte mit Handlungsbedarf, je Punkt eine Anzahl. Rein lesend, je Firma, als
+ * "Als Naechstes" auf der Startseite: nur Punkte mit Handlungsbedarf, je Punkt eine Anzahl. Rein lesend, je Firma, als
  * Zaehlabfragen statt voller Listen. Ohne eingeschaltete Buchhaltung bleiben nur die Punkte, die ohne sie gelten
  * (Belege pruefen statt buchen, Zahlungseingaenge, Rechnungen).
  */

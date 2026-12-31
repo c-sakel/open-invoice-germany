@@ -59,7 +59,7 @@ export default async function BankRulesPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="bankregeln" />
-      <h1 className="text-2xl font-bold tracking-tight">Bankregeln</h1>
+      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Bankregeln</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         {ACCOUNTING_DISCLAIMER} Eine Regel schlägt für passende Bankumsätze eine Kategorie vor. Die automatische Buchung ist je Regel standardmäßig aus und lässt sich nur hier einschalten, mit Obergrenze und Bestätigung.
       </p>

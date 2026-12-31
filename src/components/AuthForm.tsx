@@ -72,7 +72,7 @@ export function AuthForm({
         )}
       </div>
       <div className="mb-6 text-center">
-        <h1 className="text-2xl font-bold tracking-tight">{isSetup ? "Konto einrichten" : "Anmelden"}</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{isSetup ? "Konto einrichten" : "Anmelden"}</h1>
         <p className="mt-1 text-sm text-ink-muted">
           {isSetup ? "Lege dein Konto an. Als Inhaber darfst du alles und kannst später weitere Personen einladen." : `Melde dich an deiner ${appName}-Instanz an.`}
         </p>

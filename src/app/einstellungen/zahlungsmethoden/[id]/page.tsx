@@ -21,7 +21,7 @@ export default async function PaymentMethodEditPage({ params }: { params: Promis
         <Link href="/einstellungen/zahlungsmethoden" className="text-sm text-ink-muted hover:text-ink">
           ← Zahlungsmethoden
         </Link>
-        <h1 className="text-2xl font-bold tracking-tight">{method ? "Zahlungsmethode bearbeiten" : "Neue Zahlungsmethode"}</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{method ? "Zahlungsmethode bearbeiten" : "Neue Zahlungsmethode"}</h1>
       </div>
 
       <PaymentMethodForm method={method} />

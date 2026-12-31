@@ -187,13 +187,13 @@ async function checkMonths(tx: Tx, orgId: string, req: JournalBatchRequest, supp
       const own = buckets.filter((b) => b.year === year && b.month === month);
       const blocked = own.filter((b) => b.status === "BLOCKED").length;
       const tasks = own.length > 0 ? ` Offene Buchungsaufgaben: ${own.length}, davon blockiert: ${blocked}.` : "";
-      error("PERIOD_OPEN", `${monthLabel(m)} ist nicht geschlossen (Buchhaltung → Perioden).${tasks}`);
+      error("PERIOD_OPEN", `${monthLabel(m)} ist nicht geschlossen (Auswertungen → Perioden).${tasks}`);
     }
     if (m === req.month && period?.handedOverAt && !batched.has(m) && !req.includeHandedOver) {
       error("HANDED_OVER_MANUALLY", `${monthLabel(m)} wurde am ${berlinDateKey(period.handedOverAt)} von Hand als übergeben markiert. Nur fortfahren, wenn die Kanzlei die Buchungen noch nicht hat.`);
     }
   }
-  if (unresolved > 0) error("TASKS_UNRESOLVED", `${unresolved} Buchungsaufgabe(n) ohne auffindbaren Beleg (Buchhaltung → Buchungen klären).`);
+  if (unresolved > 0) error("TASKS_UNRESOLVED", `${unresolved} Buchungsaufgabe(n) ohne auffindbaren Beleg (Auswertungen → Buchungen klären).`);
 }
 
 interface Persons {

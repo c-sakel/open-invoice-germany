@@ -70,7 +70,7 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Zahlungen"
+        title="Bank"
         subtitle={
           catalog.enabled
             ? `Zahlungen prüfen und buchen. ${BANK_DISCLAIMER}`

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Menü der App-Shell: eingeklappte Gruppen, untere Leiste, Update-Hinweis, Seitensuche der Befehlspalette. */
+/** Menü der App-Shell: Bereiche, Rollen, Anzeige-Schalter, untere Leiste, Update-Hinweis, Seitensuche der Befehlspalette. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { NAV_GROUPS, type NavGroup } from "@/lib/nav";
@@ -19,11 +19,15 @@ vi.mock("@/app/actions/accounting-cash", () => ({ loadMissingReceiptsCountAction
 import { BottomNav } from "@/components/shell/BottomNav";
 import { CommandPalette } from "@/components/shell/CommandPalette";
 import { ShellProvider, useShell } from "@/components/shell/ShellProvider";
+import { navGroupsFor } from "@/components/shell/Sidebar";
 import { SidebarGroup } from "@/components/shell/SidebarGroup";
 import { UpdateBadge } from "@/components/shell/UpdateBadge";
+import { PrivacyToggle, ThemeToggle } from "@/components/shell/ViewToggles";
+import { canAccess } from "@/lib/auth/access-routes";
+import { ROLES } from "@/lib/auth/roles";
+import { parseTheme } from "@/lib/view-prefs";
 
-const GROUP = NAV_GROUPS.find((g) => g.key === "fortgeschritten") as NavGroup;
-const KEY = "oig.nav.open.fortgeschritten";
+const GROUP = NAV_GROUPS.find((g) => g.key === "auswertungen") as NavGroup;
 
 const settle = () =>
   act(async () => {
@@ -32,7 +36,6 @@ const settle = () =>
 const group = (pathname: string, collapsed = false) => <SidebarGroup group={GROUP} pathname={pathname} search="" collapsed={collapsed} unreadCount={0} />;
 
 beforeEach(() => {
-  localStorage.clear();
   nav.pathname = "/";
   nav.push.mockClear();
   vi.stubGlobal(
@@ -45,48 +48,59 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("SidebarGroup, anfangs eingeklappt", () => {
-  it("zu, merkt sich das Öffnen und zeigt den Zähler der versteckten Einträge an der Überschrift", async () => {
-    const view = render(group("/"));
-    await settle();
-    const header = screen.getByRole("button", { name: /Mehr/ });
-    expect(header.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByText("Journal")).toBeNull();
-    expect(await screen.findByLabelText("3 zu klären", undefined, { timeout: 3_000 })).toBeTruthy(); // Abfrage entprellt (1 s)
-    fireEvent.click(header);
-    expect(screen.getByText("Journal")).toBeTruthy();
-    expect(localStorage.getItem(KEY)).toBe("1");
-    view.unmount();
+describe("SidebarGroup", () => {
+  it("fremder Bereich: nur der Link auf die Hauptseite, mit dem Zähler der versteckten Einträge", async () => {
     render(group("/"));
     await settle();
-    expect(screen.getByText("Journal")).toBeTruthy();
+    expect(screen.getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/buchhaltung/uebersicht"]);
+    expect(await screen.findByLabelText("3 zu klären", undefined, { timeout: 3_000 })).toBeTruthy(); // Abfrage entprellt (1 s)
   });
 
-  it("offen, wenn die aufgerufene Seite darin steht, auch nach früherem Zuklappen", async () => {
-    localStorage.setItem(KEY, "0");
+  it("eigener Bereich: Unterseiten sichtbar, genau eine als aktuelle Seite markiert", async () => {
     render(group("/buchhaltung/journal"));
     await settle();
-    expect(screen.getByText("Journal").closest("a")?.getAttribute("aria-current")).toBe("page");
-    fireEvent.click(screen.getByRole("button", { name: /Mehr/ }));
-    expect(screen.queryByText("Journal")).toBeNull();
-  });
-
-  it("öffnet beim Wechsel auf eine Seite der Gruppe", async () => {
-    const view = render(group("/"));
-    await settle();
-    view.rerender(group("/buchhaltung/klaeren"));
-    await settle();
-    expect(screen.getByText("Buchungen klären")).toBeTruthy();
-  });
-
-  it("schmale Leiste: Symbolknopf mit Namen statt aller Einträge", async () => {
-    render(group("/", true));
-    await settle();
-    const button = screen.getByRole("button", { name: /Mehr/ });
-    expect(button.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryAllByRole("link")).toHaveLength(0);
-    fireEvent.click(button);
     expect(screen.getAllByRole("link")).toHaveLength(GROUP.items.length);
+    expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    expect(screen.getByText("Journal").closest("a")?.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("schmale Leiste: ein Symbol mit Namen, auch im eigenen Bereich", async () => {
+    render(group("/buchhaltung/journal", true));
+    await settle();
+    expect(screen.getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual(["Auswertungen"]);
+  });
+});
+
+describe("navGroupsFor", () => {
+  it("ohne Lager kein Lager, sonst alles für Inhaber", () => {
+    const hrefs = (stock: boolean) => navGroupsFor("INHABER", stock).flatMap((g) => g.items.map((i) => i.href));
+    expect(hrefs(true)).toContain("/lager");
+    expect(hrefs(false)).not.toContain("/lager");
+    expect(navGroupsFor("INHABER", true).map((g) => g.key)).toEqual(NAV_GROUPS.map((g) => g.key));
+  });
+  it("jeder Link jeder Rolle ist für sie erlaubt", () => {
+    for (const role of ROLES) for (const g of navGroupsFor(role, true)) for (const href of [g.href, ...(g.key === "einstellungen" ? [] : g.items.map((i) => i.href))]) expect(canAccess(role, href), `${role} ${href}`).toBe(true);
+  });
+});
+
+describe("Anzeige-Schalter", () => {
+  it("Beträge verbergen: Attribut am html-Element, Cookie, Knopftext", async () => {
+    render(<PrivacyToggle withText />);
+    fireEvent.click(screen.getByRole("button", { name: "Beträge verbergen" }));
+    expect(document.documentElement.dataset.private).toBe("");
+    expect(document.cookie).toContain("oig-private=1");
+    fireEvent.click(await screen.findByRole("button", { name: "Beträge zeigen" }));
+    expect(document.documentElement.dataset.private).toBeUndefined();
+  });
+  it("Darstellung: Gerät, hell, dunkel, wieder Gerät", () => {
+    render(<ThemeToggle />);
+    const seen: (string | undefined)[] = [];
+    for (let i = 0; i < 3; i++) {
+      fireEvent.click(screen.getByRole("button"));
+      seen.push(document.documentElement.dataset.theme);
+    }
+    expect(seen).toEqual(["light", "dark", undefined]);
+    expect([parseTheme("dark"), parseTheme("quatsch"), parseTheme(undefined)]).toEqual(["dark", "system", "system"]);
   });
 });
 
@@ -150,7 +164,7 @@ describe("Befehlspalette", () => {
     expect(screen.getByText("Schnellaktionen")).toBeTruthy();
     fireEvent.change(input, { target: { value: "Bankabgleich" } });
     expect(screen.getByText("Seiten")).toBeTruthy();
-    expect(screen.getByText("Zahlungen")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Bank/ })).toBeTruthy();
     fireEvent.keyDown(input, { key: "Enter" });
     expect(nav.push).toHaveBeenCalledWith("/bankabgleich");
     await settle();

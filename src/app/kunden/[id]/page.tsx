@@ -103,7 +103,7 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
           <Link href="/kunden" className="text-sm text-ink-muted hover:text-ink">
             ← Kunden
           </Link>
-          <h1 className="min-w-0 break-words text-2xl font-bold tracking-tight">{customer.name}</h1>
+          <h1 className="min-w-0 break-words text-[26px] font-semibold leading-tight tracking-tight">{customer.name}</h1>
           {customer.customerNumber && <span className="text-sm text-ink-muted">{customer.customerNumber}</span>}
           <span className="rounded bg-well px-1.5 py-0.5 text-xs font-medium text-ink-soft">{CONTACT_ROLE_LABEL[roleOf(id)]}</span>
           {customer.isArchived && <StatusBadge status="ARCHIVED" />}

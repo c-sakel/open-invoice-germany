@@ -33,7 +33,7 @@ export function DocumentDetailLayout({
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+            <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{title}</h1>
             {badges}
           </div>
           <div className="flex flex-wrap items-center gap-2">

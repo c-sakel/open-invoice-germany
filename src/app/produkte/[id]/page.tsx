@@ -27,7 +27,7 @@ export default async function ProduktBearbeitenPage({ params }: { params: Promis
           <Link href="/produkte" className="text-sm text-ink-muted hover:text-ink">
             ← Produkte
           </Link>
-          <h1 className="text-2xl font-bold tracking-tight">Produkt bearbeiten</h1>
+          <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Produkt bearbeiten</h1>
         </div>
         {stock && (
           <Card

@@ -1,4 +1,8 @@
+"use client";
+
 import Link from "next/link";
+import { useRole } from "@/components/auth/RoleProvider";
+import { canAccess } from "@/lib/auth/access-routes";
 import { SETTINGS_ITEMS, type SettingsKey } from "@/lib/nav";
 
 /** Ab `lg` zeigt die Seitenleiste die (gruppierten) Einstellungen — die Reiter sind dann
@@ -9,9 +13,10 @@ import { SETTINGS_ITEMS, type SettingsKey } from "@/lib/nav";
 export type SettingsTabKey = SettingsKey;
 
 export function SettingsTabs({ active }: { active: SettingsTabKey }) {
+  const role = useRole();
   return (
     <nav aria-label="Einstellungen" className="flex gap-4 overflow-x-auto whitespace-nowrap border-b border-rule text-sm lg:hidden">
-      {SETTINGS_ITEMS.map((t) => (
+      {SETTINGS_ITEMS.filter((t) => canAccess(role, t.href)).map((t) => (
         <Link
           key={t.key}
           href={t.href}

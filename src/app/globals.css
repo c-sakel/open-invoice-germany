@@ -30,9 +30,9 @@
   --shadow-card: 0 1px 2px rgb(28 34 48 / 0.06), 0 1px 3px rgb(28 34 48 / 0.08);
 }
 
-/* Dunkelmodus: folgt ausschliesslich der Systemeinstellung (prefers-color-scheme). */
+/* Dunkelmodus: folgt dem Gerät, solange nichts gewählt ist (`data-theme` am <html>, siehe lib/view-prefs.ts). Beide Blöcke gleich halten. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     color-scheme: dark;
     --color-paper: #14171d;
     --color-sheet: #1b1f27;
@@ -53,6 +53,34 @@
     --color-on-accent: #14171d;
     --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4);
   }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: #14171d;
+  --color-sheet: #1b1f27;
+  --color-sheet-raised: #222733;
+  --color-well: #101318;
+  --color-ink: #e7e9ee;
+  --color-ink-soft: #a9b0bd;
+  --color-ink-muted: #9199a8;
+  --color-rule: rgb(255 255 255 / 0.08);
+  --color-rule-strong: rgb(255 255 255 / 0.14);
+  --color-pen: #8f9bff;
+  --color-pen-wash: #232a4a;
+  --color-pen-strong: #b4bcff;
+  --color-stamp: #f07a80;
+  --color-seal: #e8a15c;
+  --color-ledger: #5fc493;
+  --color-focus: #8f9bff;
+  --color-on-accent: #14171d;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4);
+}
+
+/* „Beträge verbergen“: alle Zahlen in Tabellenziffern werden unscharf; Diagramme ganz. */
+[data-private] .tabular,
+[data-private] main svg text {
+  filter: blur(7px);
+  user-select: none;
 }
 
 :root {

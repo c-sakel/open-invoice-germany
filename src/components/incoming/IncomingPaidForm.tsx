@@ -78,7 +78,7 @@ export function IncomingPaidForm({ ids, today, accounts, lastAccount = null, onD
           </select>
           {viaBank ? (
             <p id={`${uid}-bank`} className="text-xs text-ink-muted">
-              Vom Bankkonto bezahlt? Dann die Zahlung unter „Zahlungen“ dem Beleg zuordnen.
+              Vom Bankkonto bezahlt? Dann die Zahlung unter „Bank“ dem Beleg zuordnen.
             </p>
           ) : null}
         </div>

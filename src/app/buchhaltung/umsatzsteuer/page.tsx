@@ -32,7 +32,7 @@ const BIG = "min-h-11 w-full sm:w-auto";
 function Notice({ children }: { children: ReactNode }) {
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight">Umsatzsteuer vorbereiten</h1>
+      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Umsatzsteuer vorbereiten</h1>
       <Card>
         <div className="space-y-3 text-sm">{children}</div>
       </Card>
@@ -129,7 +129,7 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <header className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight">Umsatzsteuer vorbereiten</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Umsatzsteuer vorbereiten</h1>
         <p className="text-ink-soft">
           <span className="font-medium text-ink">{title}</span> · {!submitted && due < berlinDateKey(ctx.now) ? <span className="font-medium text-stamp">Frist war am {dayLabel(due)}</span> : `Abgabe bis ${dayLabel(due)}`}
         </p>

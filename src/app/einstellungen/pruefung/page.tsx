@@ -35,7 +35,7 @@ export default async function PruefungSettingsPage({ searchParams }: { searchPar
   return (
     <div className="space-y-6">
       <SettingsTabs active="pruefung" />
-      <h1 className="text-2xl font-bold tracking-tight">Prüfung</h1>
+      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Prüfung</h1>
 
       <Card title="Hash-Kette des Änderungsprotokolls">
         <div className="space-y-3">

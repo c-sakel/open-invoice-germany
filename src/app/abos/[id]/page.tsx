@@ -146,7 +146,7 @@ export default async function AboDetail({ params }: { params: Promise<{ id: stri
           <Link href="/abos" className="text-sm text-ink-muted hover:text-ink">
             ← Abos
           </Link>
-          <h1 className="text-2xl font-bold tracking-tight">{rec.title}</h1>
+          <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{rec.title}</h1>
           <span className={`rounded px-2 py-0.5 text-xs font-medium ${s.cls}`}>{s.text}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">

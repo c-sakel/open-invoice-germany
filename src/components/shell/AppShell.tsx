@@ -49,8 +49,8 @@ export function AppShell({ orgName, unreadCount, appVersion, update, brand, show
           <Suspense fallback={null}>
             <Topbar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} update={update} brand={brand} showStock={showStock} />
           </Suspense>
-          <main id="hauptinhalt" tabIndex={-1} className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
-          <footer className="mx-auto w-full max-w-[1600px] px-6 py-6 text-xs text-ink-muted">
+          <main id="hauptinhalt" tabIndex={-1} className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 has-[[data-wide]]:max-w-none sm:px-6 sm:py-6 2xl:px-9">{children}</main>
+          <footer className="mx-auto w-full px-4 py-6 text-xs sm:px-6 2xl:px-9 text-ink-muted">
             {/* M1 (Fix-Welle 12c): ohne eigenen Instanznamen zeigte die Fusszeile den
                 Produktnamen doppelt ("OpenInvoice Germany · powered by OpenInvoice
                 Germany · AGPL-3.0") — der fuehrende Teil erscheint nur bei einer

@@ -29,7 +29,7 @@ export default async function TextTemplateEditPage({ params }: { params: Promise
         <Link href="/einstellungen/textvorlagen" className="text-sm text-ink-muted hover:text-ink">
           ← Dokumenttexte
         </Link>
-        <h1 className="text-2xl font-bold tracking-tight">{template ? "Vorlage bearbeiten" : "Neue Vorlage"}</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{template ? "Vorlage bearbeiten" : "Neue Vorlage"}</h1>
       </div>
 
       <TextTemplateForm

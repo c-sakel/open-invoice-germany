@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import "@fontsource-variable/ibm-plex-sans";
 import "@fontsource/ibm-plex-mono/500.css";
@@ -15,6 +15,7 @@ import { unreadCount } from "@/domain/notifications/create";
 import { stockInUse } from "@/domain/stock/levels";
 import { PUBLIC_NO_NAV_HEADER, PATHNAME_HEADER } from "@/proxy";
 import { dbInternal } from "@/lib/db";
+import { parseTheme, PRIVATE_COOKIE, THEME_COOKIE, viewAttributes } from "@/lib/view-prefs";
 import { DEFAULT_APP_NAME, DEFAULT_BRAND, getOrgAndBrand, safeBrand } from "@/domain/settings/brand";
 // `resolveJsonModule` ist in tsconfig.json aktiv — der JSON-Import wird beim Build inline
 // gebundelt (kein Laufzeit-Dateizugriff im Docker-Runner noetig). `layout.tsx` ist eine
@@ -133,8 +134,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     }
   }
 
+  const jar = await cookies();
   return (
-    <html lang="de">
+    <html lang="de" {...viewAttributes(parseTheme(jar.get(THEME_COOKIE)?.value), jar.get(PRIVATE_COOKIE)?.value === "1")} suppressHydrationWarning>
       <body className="min-h-screen bg-paper text-ink font-sans antialiased">
         <RoleProvider role={viewer.role}>
         <AppShell orgName={orgName} unreadCount={unread} appVersion={pkg.version} update={getUpdateNotice(pkg.version)} brand={brand} showStock={showStock}>

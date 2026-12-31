@@ -75,7 +75,7 @@ export default async function PayPage({ params, searchParams }: { params: Promis
   return (
     <div lang={state.language} className="space-y-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight">{t.title}</h1>
+        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{t.title}</h1>
         <p className="text-sm text-ink-soft">
           {t.invoice} {state.invoiceNumber} {t.from} {state.sellerName}
         </p>

@@ -16,7 +16,7 @@ export default async function OnlinePaymentSettingsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="online-zahlung" />
-      <h1 className="text-2xl font-bold tracking-tight">Online-Zahlung</h1>
+      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Online-Zahlung</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         Rechnungen können einen Bezahllink erhalten, über den Kunden online zahlen. Die Anbindung ist standardmäßig ausgeschaltet. Gebucht wird eine Zahlung erst, wenn der Anbieter sie bei der Statusabfrage bestätigt; im Testmodus wird nie gebucht.
       </p>

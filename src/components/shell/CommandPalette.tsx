@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getFocusable } from "@/lib/focus";
 import { findPages } from "@/lib/nav";
+import { useRole } from "@/components/auth/RoleProvider";
+import { canAccess } from "@/lib/auth/access-routes";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { NavIcon } from "./NavIcons";
 import { useShell } from "./ShellProvider";
@@ -24,6 +26,7 @@ interface Group {
 const QUICK_ACTIONS: Hit[] = [
   { id: "new-invoice", title: "Neue Rechnung", subtitle: "Schnellaktion", href: "/rechnungen/neu" },
   { id: "new-quote", title: "Neues Angebot", subtitle: "Schnellaktion", href: "/dokumente/neu" },
+  { id: "scan", title: "Beleg scannen", subtitle: "Schnellaktion", href: "/eingang?scan=1" },
   { id: "new-customer", title: "Neuer Kunde", subtitle: "Schnellaktion", href: "/kunden/neu" },
 ];
 
@@ -34,6 +37,7 @@ const QUICK_ACTIONS: Hit[] = [
  */
 export function CommandPalette() {
   const router = useRouter();
+  const role = useRole();
   const { searchOpen, openSearch, closeSearch, unsavedRef } = useShell();
   const [q, setQ] = useState("");
   const [groups, setGroups] = useState<Group[]>([]);
@@ -53,10 +57,10 @@ export function CommandPalette() {
 
   // Seiten der App (auch unter frueheren Namen) stehen ohne Serveranfrage ueber den Treffern aus der Datenbank.
   const sections = useMemo<Group[]>(() => {
-    if (q.trim().length < 2) return [{ key: "quick", label: "Schnellaktionen", hits: QUICK_ACTIONS }];
-    const pages = findPages(q).map((p) => ({ id: `page:${p.href}`, title: p.label, subtitle: p.group, href: p.href }));
+    if (q.trim().length < 2) return [{ key: "quick", label: "Schnellaktionen", hits: QUICK_ACTIONS.filter((a) => canAccess(role, a.href)) }];
+    const pages = findPages(q, 20).filter((p) => canAccess(role, p.href)).slice(0, 6).map((p) => ({ id: `page:${p.href}`, title: p.label, subtitle: p.group, href: p.href }));
     return pages.length > 0 ? [{ key: "pages", label: "Seiten", hits: pages }, ...groups] : groups;
-  }, [q, groups]);
+  }, [q, groups, role]);
   const flat = useMemo<Hit[]>(() => sections.flatMap((g) => g.hits), [sections]);
 
   const close = useCallback(() => {

@@ -20,7 +20,7 @@ export default async function MailSettingsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="email" />
-      <h1 className="text-2xl font-bold tracking-tight">E-Mail-Versand</h1>
+      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">E-Mail-Versand</h1>
 
       {authSecretMissing && (
         <div className="rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-seal">

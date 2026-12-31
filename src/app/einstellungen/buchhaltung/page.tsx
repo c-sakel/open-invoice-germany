@@ -19,7 +19,7 @@ export default async function AccountingSettingsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="buchhaltung" />
-      <h1 className="text-2xl font-bold tracking-tight">Buchhaltung</h1>
+      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Buchhaltung</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         Vorerfassung der Buchungen aus Rechnungen und Zahlungen. Die Buchhaltung ist standardmäßig ausgeschaltet; Einrichtung und Einschalten sind getrennte Schritte.
       </p>
