@@ -30,7 +30,8 @@ if [ -f "$TMP/leer" ]; then while read -r j; do rm "$TMP/$j.sh"; done < "$TMP/le
 pids=()
 for f in "$TMP"/*.sh; do
   j=$(basename "$f" .sh)
-  MIGTEST_ROOT=$PWD MIGTEST_CONTAINER="oig-migtest-$j" MIGTEST_PORT=$((55440 + j)) bash "$f" > "$TMP/$j.log" 2>&1 &
+  # Port unterhalb von 32768: darueber vergibt Linux selbst Ports fuer ausgehende Verbindungen (sonst zufaellig belegt).
+  MIGTEST_ROOT=$PWD MIGTEST_CONTAINER="oig-migtest-$j" MIGTEST_PORT=$((25440 + j)) bash "$f" > "$TMP/$j.log" 2>&1 &
   pids+=("$j:$!")
 done
 

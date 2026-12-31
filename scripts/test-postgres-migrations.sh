@@ -7,7 +7,7 @@ set -euo pipefail
 cd "${MIGTEST_ROOT:-$(dirname "$0")/..}"
 
 CONTAINER=${MIGTEST_CONTAINER:-oig-migtest}
-PORT=${MIGTEST_PORT:-55433}
+PORT=${MIGTEST_PORT:-25433}
 export DATABASE_URL="postgresql://oig:test@localhost:${PORT}/openinvoice?schema=public"
 
 cleanup() { docker rm -f "$CONTAINER" >/dev/null 2>&1 || true; }
