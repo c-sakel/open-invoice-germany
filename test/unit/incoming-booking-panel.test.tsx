@@ -183,7 +183,7 @@ describe("Buchungsformular", () => {
     fireEvent.click(go);
     const status = await screen.findByText(/Gebucht als/);
     expect(calls.book).toEqual([["inc1", allocation, { mode: "OPEN" }]]);
-    expect(document.activeElement).toBe(status);
+    await waitFor(() => expect(document.activeElement).toBe(status));
     expect(screen.getByRole("link", { name: "Nächster offener Beleg (4 offen)" }).getAttribute("href")).toBe("/eingang/inc2");
     expect(screen.queryByRole("button", { name: "Speichern und buchen" })).toBeNull();
   });
