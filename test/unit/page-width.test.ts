@@ -11,11 +11,12 @@ import path from "node:path";
 const SRC = path.resolve(__dirname, "../../src");
 
 describe("Seitenbreite (Phase 13a, Task 1)", () => {
-  it("AppShell nutzt kein max-w-6xl mehr, sondern genau zweimal max-w-[1600px] (main + footer)", () => {
+  it("AppShell: höchstens 1600px, Listen (data-wide) ohne Obergrenze, kein max-w-6xl", () => {
     const code = readFileSync(path.join(SRC, "components/shell/AppShell.tsx"), "utf8");
     expect(code).not.toMatch(/max-w-6xl/);
-    const hits = code.match(/max-w-\[1600px\]/g) ?? [];
-    expect(hits.length).toBe(2);
+    expect(code.match(/max-w-\[1600px\]/g) ?? []).toHaveLength(1);
+    expect(code).toContain("has-[[data-wide]]:max-w-none");
+    expect(readFileSync(path.join(SRC, "components/PageContainer.tsx"), "utf8")).toContain("data-wide");
   });
 
   it("PageContainer begrenzt Formularseiten auf max-w-4xl und ist eine Server-Komponente", () => {

@@ -1,15 +1,15 @@
 "use client";
 
 /** Belegliste (Rechnungen, Angebote ...) mit Vorschau: Eckdaten, Hauptaktionen je Zustand, erste Seite des PDF. */
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useFormStatus } from "react-dom";
 import { finalizeAction } from "@/app/actions/invoices";
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import { SendEmailDialog } from "@/components/SendEmailDialog";
 import { StatusBadge } from "@/components/StatusBadge";
 import { buttonClass } from "@/components/ui/Button";
+import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { requestDunning } from "./dunning-request";
 import { PreviewDocument } from "./PreviewDocument";
 import type { RowActionsMenu } from "./RowActionsMenu";
@@ -32,12 +32,35 @@ export interface DocumentPreviewItem {
   date: string;
 }
 
-function FinalizeButton() {
-  const { pending } = useFormStatus();
+/** Festschreiben ist endgültig: hier fragt es immer nach, weil die Vorschau eine Zeile auch ohne Klick zeigt. */
+function FinalizeButton({ id, title }: { id: string; title: string }) {
+  const dialog = useRef<ConfirmDialogHandle>(null);
+  const [busy, setBusy] = useState(false);
+  async function finalize() {
+    setBusy(true);
+    const fd = new FormData();
+    fd.set("id", id);
+    try {
+      await finalizeAction(fd);
+    } finally {
+      setBusy(false);
+      dialog.current?.close();
+    }
+  }
   return (
-    <button type="submit" disabled={pending} className={buttonClass("primary", "sm")}>
-      {pending ? "Wird festgeschrieben …" : "Festschreiben"}
-    </button>
+    <>
+      <button type="button" className={buttonClass("primary", "sm")} onClick={() => dialog.current?.open()}>
+        Festschreiben
+      </button>
+      <ConfirmDialog
+        ref={dialog}
+        title="Rechnung festschreiben?"
+        message={`${title}: Nach dem Festschreiben bekommt die Rechnung ihre Nummer und kann nicht mehr geändert werden, nur noch storniert oder korrigiert.`}
+        confirmLabel="Festschreiben"
+        busy={busy}
+        onConfirm={() => void finalize()}
+      />
+    </>
   );
 }
 
@@ -98,10 +121,7 @@ function DocumentPreview({ item }: { item: DocumentPreviewItem }) {
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <IfAllowed>
           {draftInvoice ? (
-            <form action={finalizeAction}>
-              <input type="hidden" name="id" value={menu.id} />
-              <FinalizeButton />
-            </form>
+            <FinalizeButton id={menu.id} title={`${item.title}, ${item.customerName}, ${item.amount}`} />
           ) : null}
           {pay ? <RowPaymentButton invoiceId={menu.id} payment={menu.payment!} label="Zahlung erfassen" className={buttonClass("primary", "sm")} /> : null}
           {has("EDIT") && menu.editHref ? (
