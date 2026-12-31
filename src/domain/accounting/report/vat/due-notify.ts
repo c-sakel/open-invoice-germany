@@ -6,6 +6,7 @@
  * - USt-Voranmeldung (`VAT_RETURN_DUE`): jeder Zeitraum des Jahres mit Voranmeldung (MONTH/QUARTER), der nach dem
  *   Buchfuehrungsbeginn endet; auch ohne Werte (die Voranmeldung ist auch dann abzugeben).
  * - Sondervorauszahlung (`VAT_RETURN_DUE`): bei monatlicher Voranmeldung mit Dauerfristverlaengerung, Frist 10.02.
+ * - Beide nicht fuer Zeitraeume, die als „schon woanders abgegeben“ vermerkt sind (`elsewhere.ts`).
  * - Zusammenfassende Meldung (`ZM_DUE`): nur bei festgelegtem Meldezeitraum und Werten ≠ 0 im Meldezeitraum (`getZmReport`).
  *
  * Beide Typen sind Pflichttypen (nicht abwaehlbar); ohne eingeschaltete Buchhaltung entsteht nie ein Hinweis.
@@ -17,6 +18,7 @@ import type { NotificationType } from "@/domain/notifications/settings";
 import { REPORT_NOTIFY_DAYS } from "../../constants";
 import { readFiscalYearVat } from "../../fiscal-year";
 import { getZmReport } from "../zm/report";
+import { listVatElsewhere } from "./elsewhere";
 import { periodRange, reportPeriodsOf, specialPrepaymentDue, vatReturnDue, zmDue, type ReportPeriod } from "../deadlines";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -63,6 +65,8 @@ export async function checkReportDueNotifications(orgId: string, now: Date, enab
   const start = settings.bookkeepingStart?.getTime() ?? Number.NEGATIVE_INFINITY;
   const zmPeriod = settings.zmPeriod === "MONTH" || settings.zmPeriod === "QUARTER" ? settings.zmPeriod : null;
 
+  const elsewhere = new Set((wantVat ? await listVatElsewhere(orgId, [today.year - 1, today.year]) : []).map((e) => `${e.kind}:${e.year}:${e.period}`));
+
   // Faelligkeiten reichen hoechstens bis Februar des Folgejahres (Dezember mit Dauerfrist, Sondervorauszahlung).
   for (const year of [today.year - 1, today.year]) {
     const fy = await dbInternal.fiscalYear.findUnique({ where: { orgId_year: { orgId, year } }, select: { id: true } });
@@ -71,7 +75,7 @@ export async function checkReportDueNotifications(orgId: string, now: Date, enab
 
     if (wantVat && vat.vatPeriod !== "NONE") {
       for (const period of reportPeriodsOf(vat.vatPeriod)) {
-        if (periodRange(year, period).to.getTime() <= start) continue;
+        if (periodRange(year, period).to.getTime() <= start || elsewhere.has(`USTVA:${year}:${period}`)) continue;
         const due = vatReturnDue(year, period, vat.permanentExtension);
         if (!inWindow(due, todayUtc)) continue;
         const created = await createNotification({
@@ -89,7 +93,7 @@ export async function checkReportDueNotifications(orgId: string, now: Date, enab
       }
     }
 
-    if (wantVat && vat.vatPeriod === "MONTH" && vat.permanentExtension) {
+    if (wantVat && vat.vatPeriod === "MONTH" && vat.permanentExtension && !elsewhere.has(`SVZ:${year}:SVZ`)) {
       const due = specialPrepaymentDue(year);
       if (inWindow(due, todayUtc)) {
         const created = await createNotification({

@@ -13,6 +13,7 @@ import { listCashBooks } from "@/domain/accounting/cash/read";
 import { readFiscalYearVat } from "@/domain/accounting/fiscal-year";
 import { effectiveHeader, INCOMING_DOC_SELECT } from "@/domain/accounting/incoming/read";
 import { specialPrepaymentDue } from "@/domain/accounting/report/deadlines";
+import { listVatElsewhere } from "@/domain/accounting/report/vat/elsewhere";
 import { openVatReturns, type OpenVatReturn } from "@/domain/accounting/report/vat/open-returns";
 import { accountingScope, paymentsToAssignWhere, receiptsToBookWhere, receiptsToCheckWhere } from "@/domain/dashboard/todo";
 import { invoiceStatusWhere } from "@/domain/invoice/list";
@@ -139,7 +140,7 @@ async function extension(orgId: string, nextYear: number, now: Date): Promise<Au
   if (!vat.permanentExtension) return { ...open("EXTENSION", 1), detail: "EXTENSION_OFF" };
   if (vat.vatPeriod !== "MONTH") return open("EXTENSION", 0);
   const marked = await dbInternal.taxReportSnapshot.findFirst({ where: { orgId, year: nextYear, kind: "SVZ" }, select: { id: true } });
-  if (marked) return open("EXTENSION", 0);
+  if (marked || (await listVatElsewhere(orgId, [nextYear])).some((e) => e.kind === "SVZ")) return open("EXTENSION", 0);
   return { key: "EXTENSION", count: 1, state: now < berlinYearStart(nextYear) ? "LATER" : "OPEN", detail: "PREPAYMENT", day: specialPrepaymentDue(nextYear).toISOString().slice(0, 10) };
 }
 

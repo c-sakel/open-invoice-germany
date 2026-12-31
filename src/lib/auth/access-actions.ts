@@ -167,7 +167,7 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     setZmPeriodAction: "owner",
     extendChartAction: "owner",
   },
-  "src/app/actions/accounting-report.ts": { markReportSubmittedAction: "work", decideTenDayAction: "work" },
+  "src/app/actions/accounting-report.ts": { markReportSubmittedAction: "work", decideTenDayAction: "work", setVatElsewhereAction: "work" },
   "src/app/actions/accounting-datev.ts": { previewDatevBatchAction: "work", runDatevBatchAction: "work", saveDatevBatchSettingsAction: "owner", setDatevCreditorAction: "work" },
 
   // ── Einstellungen, Zugangsdaten, Benutzer: nur Inhaber ──

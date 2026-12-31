@@ -1,5 +1,5 @@
 /**
- * Noch nicht als uebermittelt markierte Umsatzsteuer-Meldungen (Vorjahr und laufendes Jahr, aelteste Frist zuerst):
+ * Noch nicht als uebermittelt oder woanders abgegeben markierte Umsatzsteuer-Meldungen (Vorjahr und laufendes Jahr, aelteste Frist zuerst):
  * abgelaufene Voranmeldungszeitraeume ab Buchfuehrungsbeginn und die Sondervorauszahlung des laufenden Jahres.
  * Zeitraum, Dauerfristverlaengerung und Fristen kommen aus denselben Regeln wie die Benachrichtigungen (`due-notify.ts`).
  * Nur lesend und ohne die Werte zu rechnen; ohne eingeschaltete Buchhaltung leer.
@@ -7,6 +7,7 @@
 import { dbInternal } from "@/lib/db";
 import { berlinParts } from "@/lib/berlin-time";
 import { readFiscalYearVat } from "../../fiscal-year";
+import { listVatElsewhere } from "./elsewhere";
 import { periodRange, reportPeriodsOf, specialPrepaymentDue, vatReturnDue, type ReportPeriod } from "../deadlines";
 
 export interface OpenVatReturn {
@@ -27,11 +28,12 @@ export async function openVatReturns(orgId: string, now: Date, years?: readonly 
   const todayUtc = Date.UTC(today.year, today.month - 1, today.day);
   const start = settings.bookkeepingStart?.getTime() ?? Number.NEGATIVE_INFINITY;
   const wanted = years ? [...years] : [today.year - 1, today.year];
-  const [fiscalYears, snapshots] = await Promise.all([
+  const [fiscalYears, snapshots, elsewhere] = await Promise.all([
     dbInternal.fiscalYear.findMany({ where: { orgId, year: { in: wanted } }, select: { year: true } }),
     dbInternal.taxReportSnapshot.findMany({ where: { orgId, kind: { in: ["USTVA", "SVZ"] }, year: { in: wanted } }, select: { kind: true, year: true, periodKey: true } }),
+    listVatElsewhere(orgId, wanted),
   ]);
-  const marked = new Set(snapshots.map((s) => `${s.kind}:${s.year}:${s.periodKey}`));
+  const marked = new Set([...snapshots.map((s) => `${s.kind}:${s.year}:${s.periodKey}`), ...elsewhere.map((e) => `${e.kind}:${e.year}:${e.period}`)]);
   const out: (OpenVatReturn & { at: number })[] = [];
   const add = (kind: OpenVatReturn["kind"], year: number, period: string, due: Date): void => {
     if (marked.has(`${kind}:${year}:${period}`)) return;

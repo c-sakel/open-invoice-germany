@@ -1632,7 +1632,7 @@ model YearEndCheck {
   orgId  String
   org    Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   year   Int
-  key    String // siehe YEAR_END_KEYS (src/domain/year-end/checklist.ts)
+  key    String // siehe YEAR_END_KEYS (src/domain/year-end/checklist.ts) bzw. VAT_ELSEWHERE:<Art>:<Zeitraum> (Voranmeldung woanders abgegeben)
   doneAt DateTime     @default(now())
   doneBy String
 

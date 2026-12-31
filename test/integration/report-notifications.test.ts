@@ -9,6 +9,7 @@ import { dbInternal } from "@/lib/db";
 import { berlinMidnight } from "@/lib/berlin-time";
 import { withChangeLogRetry } from "@/lib/chain-retry";
 import { writeJournalEntryWithinTx } from "@/domain/accounting/journal/write";
+import { setVatElsewhere } from "@/domain/accounting/report/vat/elsewhere-mark";
 import { createFiscalYear, setFiscalYearVat } from "@/domain/accounting/fiscal-year";
 import { runNotificationsJob } from "@/domain/notifications/job";
 import { ALL_NOTIFICATION_TYPES, isMandatoryNotificationType, loadNotificationSettings, saveNotificationSettings } from "@/domain/notifications/settings";
@@ -156,6 +157,18 @@ describe("Schalter", () => {
     const r = await run(muted, "2483-04-05T09:00:00.000Z");
     expect(r.byType.VAT_RETURN_DUE).toBe(1);
     expect(r.errors).toEqual([]);
+  });
+
+  it("woanders abgegeben: kein Hinweis für Voranmeldung und Sondervorauszahlung", async () => {
+    const { orgId } = await setupAccountingOrg({ year: Y, enabled: true, name: "Fristen Woanders" });
+    await setFiscalYearVat(orgId, Y, { vatPeriod: "MONTH", permanentExtension: true, specialPrepaymentCents: 1_000 }, "tester", { now: SETUP_NOW });
+    const early = new Date(`${Y}-02-01T09:00:00.000Z`);
+    await setVatElsewhere(orgId, { kind: "USTVA", year: Y, period: "01" }, true, "tester", early);
+    await setVatElsewhere(orgId, { kind: "SVZ", year: Y, period: "SVZ" }, true, "tester", early);
+    expect((await run(orgId, `${Y}-02-08T09:00:00.000Z`)).byType.VAT_RETURN_DUE ?? 0).toBe(0);
+    expect((await run(orgId, `${Y}-03-08T09:00:00.000Z`)).byType.VAT_RETURN_DUE ?? 0).toBe(0);
+    await setVatElsewhere(orgId, { kind: "USTVA", year: Y, period: "01" }, false, "tester", early);
+    expect((await run(orgId, `${Y}-03-08T10:00:00.000Z`)).byType.VAT_RETURN_DUE).toBe(1);
   });
 
   it("vor dem Buchführungsbeginn endende Zeiträume: kein Hinweis", async () => {

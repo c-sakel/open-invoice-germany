@@ -1166,6 +1166,8 @@ Die Seite führt in sechs Schritten durch die Voranmeldung und öffnet den Zeitr
 5. **Abgeben:** die Werte je Kennzahl zum Eintragen in „Mein ELSTER“ oder für die Kanzlei, auch als CSV. **Das Programm sendet nichts an das Finanzamt.** Danach hältst du mit „Als übermittelt markieren“ fest, dass du abgegeben hast; erst dann verschwindet der Zeitraum von der Startseite.
 6. **Abschließen:** schließt nach einer Bestätigung die Monate des Zeitraums. Das geht nur der Reihe nach, nach Ende des Zeitraums und ohne offene Buchungen; fehlende Belege oder offene Zahlungen nennt die Bestätigung nur als Hinweis.
 
+**Mitten im Jahr umgestiegen?** Hast du eine Voranmeldung schon im alten Programm oder über die Kanzlei abgegeben, klickst du unten auf der Seite beim Zeitraum auf **„Schon woanders abgegeben“**. Startseite, Checkliste und Fristhinweise erinnern dann nicht mehr daran. „Rückgängig“ holt den Zeitraum zurück.
+
 Offene Punkte halten dich nicht auf („Trotzdem weiter“). Die Zahlen sind dieselben wie unter Auswertungen → Umsatzsteuer.
 
 ### Auswertungen (`Auswertungen → Berichte`)

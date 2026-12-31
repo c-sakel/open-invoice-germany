@@ -9,6 +9,7 @@ import { getFiscalYearVat } from "@/domain/accounting/fiscal-year";
 import { periodRange, vatReturnDue } from "@/domain/accounting/report/deadlines";
 import { ustvaForms } from "@/domain/accounting/report/forms";
 import type { SnapshotBlockReason } from "@/domain/accounting/report/snapshot";
+import { listVatElsewhere } from "@/domain/accounting/report/vat/elsewhere";
 import { openVatReturns } from "@/domain/accounting/report/vat/open-returns";
 import { vatPreparation, type VatPreparation } from "@/domain/accounting/report/vat/prepare";
 import { getVatReturn, type VatReturnReport } from "@/domain/accounting/report/vat/report";
@@ -18,6 +19,7 @@ import { DeviationTable } from "@/components/accounting/report/DeviationTable";
 import { ReportError } from "@/components/accounting/report/GateNotice";
 import { YearNav } from "@/components/accounting/report/ReportHeader";
 import { SnapshotPanel } from "@/components/accounting/report/SnapshotPanel";
+import { VatElsewhereCard } from "@/components/accounting/report/VatElsewhereCard";
 import { VatStepNav } from "@/components/accounting/report/VatStepNav";
 import { blockTextFor, firstParam, loadReportContext, loadSnapshotPanelData, reportErrorText, type SnapshotPanelData } from "@/components/accounting/report/report-page";
 import { defaultPeriod, euroWhole, isPeriodOf, periodLabel, periodsOf } from "@/components/accounting/report/report-ui";
@@ -76,7 +78,8 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
   }
 
   // Ohne Angabe: die Voranmeldung mit der ältesten offenen Frist.
-  const next = firstParam(sp, "year") === undefined ? (await openVatReturns(org.id, ctx.now)).find((r) => r.kind === "USTVA") : undefined;
+  const [openReturns, elsewhere] = await Promise.all([openVatReturns(org.id, ctx.now), listVatElsewhere(org.id)]);
+  const next = firstParam(sp, "year") === undefined ? openReturns.find((r) => r.kind === "USTVA") : undefined;
   const year = next?.year ?? ctx.year;
   let vat: Awaited<ReturnType<typeof getFiscalYearVat>>;
   try {
@@ -109,7 +112,8 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
   const prep = await vatPreparation(org.id, { year, period, now: ctx.now });
   const formYear = ustvaForms(year) !== null ? year : null;
   const snapshot = await loadSnapshotPanelData(org.id, "USTVA", year, period, formYear, ctx.now);
-  const submitted = snapshot.snapshots.length > 0;
+  const doneElsewhere = elsewhere.find((e) => e.kind === "USTVA" && e.year === year && e.period === period);
+  const submitted = snapshot.snapshots.length > 0 || doneElsewhere !== undefined;
   const states = vatStepStates(prep, submitted);
 
   let report: VatReturnReport | null = null;
@@ -131,7 +135,7 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
       <header className="space-y-1">
         <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Umsatzsteuer vorbereiten</h1>
         <p className="text-ink-soft">
-          <span className="font-medium text-ink">{title}</span> · {!submitted && due < berlinDateKey(ctx.now) ? <span className="font-medium text-stamp">Frist war am {dayLabel(due)}</span> : `Abgabe bis ${dayLabel(due)}`}
+          <span className="font-medium text-ink">{title}</span> · {doneElsewhere ? <span className="font-medium text-ledger">Schon woanders abgegeben</span> : !submitted && due < berlinDateKey(ctx.now) ? <span className="font-medium text-stamp">Frist war am {dayLabel(due)}</span> : `Abgabe bis ${dayLabel(due)}`}
         </p>
         <details className="text-sm">
           <summary className="min-h-8 cursor-pointer py-1 font-medium text-pen">Anderen Zeitraum wählen</summary>
@@ -201,6 +205,8 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
           )}
         </div>
       </Card>
+
+      <VatElsewhereCard open={openReturns} elsewhere={elsewhere} />
 
       {step > 1 && (
         <Link href={href(step - 1)} className="inline-flex min-h-11 items-center text-sm font-medium text-pen hover:underline">
