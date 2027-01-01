@@ -35,6 +35,8 @@ export const NOTIFICATION_TYPES = {
   INBOUND_MAIL_ERROR: "Postfach-Abruf gestört",
   PLUGIN_NEW: "Neue Belege aus Belegquellen",
   PLUGIN_ERROR: "Abruf einer Belegquelle gestört",
+  SHOP_REVIEW: "Bestellungen aus dem Onlineshop bitte prüfen",
+  SHOP_ERROR: "Abruf eines Onlineshops gestört",
   BANK_FETCH_ACTION: "Kontoabruf braucht Ihre Freigabe",
   BANK_FETCH_ERROR: "Kontoabruf gestört",
   SCHEDULER_FAILED: "Hintergrundaufgabe fehlgeschlagen",

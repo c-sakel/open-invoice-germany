@@ -44,7 +44,7 @@ interface OriginalRow {
   isSkonto: boolean;
 }
 
-async function alreadyReversedCents(tx: Prisma.TransactionClient, paymentId: string): Promise<number> {
+export async function alreadyReversedCents(tx: Prisma.TransactionClient, paymentId: string): Promise<number> {
   const agg = await tx.payment.aggregate({ where: { reversesPaymentId: paymentId, kind: "REVERSAL" }, _sum: { amountCents: true } });
   return -(agg._sum.amountCents ?? 0);
 }

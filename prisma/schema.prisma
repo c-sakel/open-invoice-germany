@@ -3772,6 +3772,7 @@ model ShopOrder {
   contentHash    String
   state          String          @default("OPEN") // WAITING | OPEN | REVIEW | DONE | IGNORED | FAILED
   reasonCode     String?
+  reasonText     String? // eigene Meldung des Programms, z. B. fehlende Steuernummer
   attempts       Int             @default(0)
   invoiceId      String?         @unique
   invoice        Invoice?        @relation("ShopOrderInvoice", fields: [invoiceId], references: [id], onDelete: Restrict)
@@ -3802,6 +3803,7 @@ model ShopRefund {
   dataJson        String
   state           String          @default("OPEN") // OPEN | REVIEW | DONE | IGNORED | FAILED
   reasonCode      String?
+  reasonText      String? // eigene Meldung des Programms, z. B. fehlende Steuernummer
   creditInvoiceId String?         @unique
   creditInvoice   Invoice?        @relation("ShopRefundCredit", fields: [creditInvoiceId], references: [id], onDelete: Restrict)
   incomeId        String?

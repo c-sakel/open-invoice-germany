@@ -30,7 +30,7 @@ const NOT_FOUND = "Einnahme nicht gefunden.";
 
 export interface IncomeWriteOptions {
   now?: Date;
-  /** Laeuft in derselben Transaktion nach dem Anlegen (z. B. Bezug zur Shop-Bestellung merken); Wurf = nichts wird angelegt. */
+  /** Laeuft in derselben Transaktion nach dem Anlegen, Aendern oder Verwerfen (z. B. Bezug zur Shop-Bestellung merken); Wurf = nichts wird gespeichert. */
   withinTx?: (tx: Tx, id: string) => Promise<void>;
 }
 
@@ -134,6 +134,7 @@ export async function updateIncome(orgId: string, id: string, raw: unknown, acto
       await tx.externalIncomeLine.deleteMany({ where: { orgId, incomeId: id } });
       if (c.lines.length > 0) await tx.externalIncomeLine.createMany({ data: c.lines.map((l) => ({ ...l, orgId, incomeId: id })) });
       await appendChangeLog(tx, { orgId, entity: INCOME_ENTITY, entityId: id, action: "UPDATE", actor, at: now, diff: diffOf(c) });
+      await opts.withinTx?.(tx, id);
     }),
   );
 }
@@ -244,6 +245,7 @@ export async function setIncomeDiscarded(orgId: string, id: string, discarded: b
       if (status !== (discarded ? "DRAFT" : "DISCARDED")) throw new IncomeError("STATUS_CONFLICT");
       await tx.externalIncome.update({ where: { id }, data: { status: discarded ? "DISCARDED" : "DRAFT" }, select: { id: true } });
       await appendChangeLog(tx, { orgId, entity: INCOME_ENTITY, entityId: id, action: discarded ? "DISCARD" : "RESTORE", actor, at: now, diff: {} });
+      await opts.withinTx?.(tx, id);
     }),
   );
 }
