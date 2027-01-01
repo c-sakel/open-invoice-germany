@@ -20,7 +20,7 @@ import { productStockPath } from "@/domain/stock/scan";
 import { TaxRateNotAllowedError } from "@/domain/settings/tax-rates";
 import type { ActionResult } from "./result";
 import { actionError } from "./action-error";
-import { logBankChange } from "@/domain/masterdata/bank-change";
+import { updateOrganization } from "@/domain/masterdata/organization";
 import { firstError } from "@/lib/forms/issue-text";
 
 function str(fd: FormData, key: string): string | undefined {
@@ -96,14 +96,9 @@ export async function saveOrganization(_prev: ActionResult, fd: FormData): Promi
   try {
     // Erste Einrichtung (noch keine Organisation) legt an; sonst wird die aktive Organisation geaendert.
     // Nur "noch keine Organisation" gilt als Ersteinrichtung; DB-Fehler werden geworfen (sonst entstuende eine zweite Organisation).
-    const existing = await dbInternal.organization.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true, iban: true, bic: true, bankName: true, accountHolder: true } });
+    const existing = await dbInternal.organization.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true } });
     const org = existing
-      ? await dbInternal.$transaction(async (tx) => {
-          const updated = await tx.organization.update({ where: { id: existing.id }, data });
-          const bank = (o: { iban: string | null; bic: string | null; bankName: string | null; accountHolder: string | null }) => ({ iban: o.iban, bic: o.bic, bankName: o.bankName, accountHolder: o.accountHolder });
-          await logBankChange(tx, { orgId: updated.id, entityId: updated.id, target: "ORGANIZATION", actor, before: bank(existing), after: bank(updated) });
-          return updated;
-        })
+      ? await updateOrganization(existing.id, data, actor)
       : await dbInternal.organization.create({ data });
     // idempotent: Bestandsorganisationen ohne Systemdaten bekommen sie beim naechsten Speichern
     await ensureOrgMasterdata(dbInternal, org.id);

@@ -62,7 +62,7 @@ interface Tool {
 }
 async function tool(name: string, args: Record<string, unknown> = {}): Promise<{ text: string; isError: boolean }> {
   const r = await (server as unknown as { _registeredTools: Record<string, Tool> })._registeredTools[name].handler(args);
-  return { text: r.content.map((c) => c.text).join("\n"), isError: r.isError === true };
+  return { text: r.content[0]!.text, isError: r.isError === true };
 }
 
 const manual = (org: ReportTestOrg, date: string, cents: number) =>

@@ -1,6 +1,7 @@
 /** Alle Werkzeug-Module an einer Stelle: fuer den lokalen MCP-Server (stdio) und den Zugang ueber HTTP (src/mcp/http). */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { McpToolsContext } from "./context";
+import { withForeignMarks } from "./foreign";
 import { registerSystemTools } from "./system";
 import { registerCustomerTools } from "./customers";
 import { registerProductTools } from "./products";
@@ -40,7 +41,9 @@ import { registerAccountingWriteTools } from "./accounting-write";
 import { registerBankAccountingTools } from "./bank-accounting";
 import { registerAccountingReportTools } from "./accounting-report";
 
-export function registerAllTools(server: McpServer, ctx: McpToolsContext): void {
+export function registerAllTools(target: McpServer, ctx: McpToolsContext): void {
+  // Antworten mit Texten von Dritten tragen ueberall denselben Hinweis.
+  const server = withForeignMarks(target);
   registerSystemTools(server, ctx);
   registerCustomerTools(server, ctx);
   registerProductTools(server, ctx);

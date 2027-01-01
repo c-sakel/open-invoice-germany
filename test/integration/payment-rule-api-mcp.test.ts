@@ -83,7 +83,7 @@ async function callTool(name: string, args: Record<string, unknown> = {}): Promi
   }
   return tool.handler(args);
 }
-const text = (r: ToolResult): string => r.content.map((c) => c.text).join("\n");
+const text = (r: ToolResult): string => r.content[0]!.text;
 
 async function counters(orgId: string) {
   return {

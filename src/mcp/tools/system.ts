@@ -7,6 +7,7 @@ import { dbInternal } from "@/lib/db";
 import type { Organization } from "@/generated/prisma/client";
 import { syncSmallBusiness } from "@/lib/small-business";
 import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
+import { updateOrganization } from "@/domain/masterdata/organization";
 import { dashboardSummary } from "@/domain/dashboard/summary";
 import { runReport, reportQueryFieldsSchema } from "@/domain/reporting/query";
 import { reportToCsv } from "@/domain/reporting/csv";
@@ -15,6 +16,7 @@ import { listNotifications, markRead } from "@/domain/notifications/create";
 import { listApiRequestLogs } from "@/domain/api-log/list";
 import { apiRequestLogFilterSchema } from "@/schemas/api-log";
 import { organizationSchema, organizationFieldsSchema, TaxScheme } from "@/schemas";
+import { MCP_ACTOR } from "../actor";
 import { ToolError, type McpToolsContext, type Result } from "./context";
 
 /** Gespeichertes Land und Steuerangaben als Grundlage einer Aenderung. Nennt der Aufruf nur eine von beiden
@@ -177,7 +179,7 @@ export function registerSystemTools(server: McpServer, ctx: McpToolsContext): vo
           ...endpoint,
         };
         const org = existing
-          ? await dbInternal.organization.update({ where: { id: existing.id }, data })
+          ? await updateOrganization(existing.id, data, MCP_ACTOR)
           : await dbInternal.organization.create({ data });
         // idempotent, deshalb unabhaengig von Create/Update sicher aufrufbar
         await ensureOrgMasterdata(dbInternal, org.id);

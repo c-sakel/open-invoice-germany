@@ -110,7 +110,7 @@ async function tool(name: string, args: Record<string, unknown> = {}): Promise<T
   }
   return t.handler(args);
 }
-const text = (r: ToolResult): string => r.content.map((c) => c.text).join("\n");
+const text = (r: ToolResult): string => r.content[0]!.text;
 const json = (r: ToolResult): unknown => JSON.parse(text(r));
 
 const day = (m: number, d: number, y = YEAR) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;

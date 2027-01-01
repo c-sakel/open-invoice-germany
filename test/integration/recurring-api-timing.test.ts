@@ -61,7 +61,7 @@ async function callTool(name: string, args: Record<string, unknown> = {}): Promi
   }
   return (await client.callTool({ name, arguments: args })) as ToolResult;
 }
-const text = (r: ToolResult) => r.content.map((c) => c.text).join("\n");
+const text = (r: ToolResult) => r.content[0]!.text;
 
 beforeAll(async () => {
   orgId = (await dbInternal.organization.create({ data: { legalName: "Zeitraum API GmbH", addressLine1: "Teststr. 1", postalCode: "10115", city: "Berlin", vatId: "DE777888999", taxNumber: "44/444/44444" } })).id;

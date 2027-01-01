@@ -42,7 +42,7 @@ function callTool(name: string, args: Record<string, unknown> = {}): Promise<Too
   return tool.handler(args);
 }
 function text(result: ToolResult): string {
-  return result.content.map((c) => c.text).join("\n");
+  return result.content[0]!.text;
 }
 
 const FIX_DATE = new Date("2072-05-01T10:00:00.000Z");

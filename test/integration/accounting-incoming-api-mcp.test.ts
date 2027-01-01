@@ -87,8 +87,8 @@ async function tool(name: string, args: Record<string, unknown> = {}): Promise<T
   }
   return t.handler(args);
 }
-const json = (r: ToolResult): Record<string, unknown> => JSON.parse(r.content.map((c) => c.text).join("\n")) as Record<string, unknown>;
-const text = (r: ToolResult): string => r.content.map((c) => c.text).join("\n");
+const json = (r: ToolResult): Record<string, unknown> => JSON.parse(r.content[0]!.text) as Record<string, unknown>;
+const text = (r: ToolResult): string => r.content[0]!.text;
 
 async function newIncoming(org = orgId, gross = 11900): Promise<string> {
   return mkIncoming(org, { issueDate: new Date(Date.UTC(YEAR, 2, 10, 10)), grossCents: gross });

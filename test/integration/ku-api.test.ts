@@ -121,6 +121,6 @@ describe("MCP get_small_business_threshold", () => {
     const rest = (await (await KuGet(req("http://x/api/v1/Report/smallBusiness?year=2097"))).json()).data;
     const r = await callTool("get_small_business_threshold", { year: 2097 });
     expect(r.isError).toBeFalsy();
-    expect(JSON.parse(r.content.map((c) => c.text).join("\n"))).toEqual(rest);
+    expect(JSON.parse(r.content[0]!.text)).toEqual(rest);
   });
 });

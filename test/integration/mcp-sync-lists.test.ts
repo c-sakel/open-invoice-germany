@@ -39,7 +39,7 @@ async function callTool(name: string, args: Record<string, unknown> = {}): Promi
   }
   return (await client.callTool({ name, arguments: args })) as ToolResult;
 }
-const text = (r: ToolResult) => r.content.map((c) => c.text).join("\n");
+const text = (r: ToolResult) => r.content[0]!.text;
 
 const NOW = new Date(Date.UTC(2192, 5, 15, 10, 0, 0));
 const SINCE = "2192-01-01T00:00:00Z";

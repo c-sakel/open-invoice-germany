@@ -120,6 +120,6 @@ describe("MCP get_oss_threshold", () => {
     const rest = (await (await OssGet(req("http://x/api/v1/Report/oss?year=2117"))).json()).data;
     const r = await callTool("get_oss_threshold", { year: 2117 });
     expect(r.isError).toBeFalsy();
-    expect(JSON.parse(r.content.map((c) => c.text).join("\n"))).toEqual(rest);
+    expect(JSON.parse(r.content[0]!.text)).toEqual(rest);
   });
 });

@@ -231,7 +231,7 @@ describe("Verzugsbeginn in der Mahnung", () => {
     await tools["create_dunning"]!.handler({ invoice: inv.number, force: true });
     const res = await tools["create_dunning"]!.handler({ invoice: inv.number, force: true });
     vi.useRealTimers();
-    const txt = res.content.map((c) => c.text).join("\n");
+    const txt = res.content[0]!.text;
     expect(txt).toContain("(ab 2282-04-01, 30 Tage nach Fälligkeit und Leistung)");
 
     const d = await dbInternal.dunning.findFirstOrThrow({ where: { invoiceId: inv.id, level: 1 } });
@@ -250,7 +250,7 @@ describe("Verzugsbeginn in der Mahnung", () => {
     await tools["create_dunning"]!.handler({ invoice: inv.number, force: true });
     const res = await tools["create_dunning"]!.handler({ invoice: inv.number, force: true });
     vi.useRealTimers();
-    expect(res.content.map((c) => c.text).join("\n")).toContain("keine Zinsen: Verzug noch nicht eingetreten");
+    expect(res.content[0]!.text).toContain("keine Zinsen: Verzug noch nicht eingetreten");
   });
 });
 

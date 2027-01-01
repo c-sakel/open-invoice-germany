@@ -61,7 +61,7 @@ function callTool(name: string, args: Record<string, unknown> = {}): Promise<Too
   if (!tool) throw new Error(`MCP-Tool "${name}" ist nicht registriert.`);
   return tool.handler(args);
 }
-const text = (r: ToolResult) => r.content.map((c) => c.text).join("\n");
+const text = (r: ToolResult) => r.content[0]!.text;
 
 function req(url: string, opts: { method?: string; body?: unknown } = {}) {
   const headers = new Headers({ authorization: `Bearer ${token}` });

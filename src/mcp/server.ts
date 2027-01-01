@@ -22,12 +22,13 @@ import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
+import { INSTRUCTIONS } from "./instructions";
 import { createDefaultContext, buildSimpleLines } from "./tools/context";
 import { registerAllTools } from "./tools";
 
 // Exportiert fuer Integrationstests (test/integration/mcp-*.test.ts): erlaubt,
 // registrierte Tool-Handler direkt aufzurufen, ohne einen Stdio-Transport zu starten.
-export const server = new McpServer({ name: "open-invoice-germany", version: "1.5.0" });
+export const server = new McpServer({ name: "open-invoice-germany", version: "1.5.0" }, { instructions: INSTRUCTIONS });
 
 // Re-Export fuer bestehende Tests (test/integration/mcp-server.test.ts importiert
 // buildSimpleLines direkt aus "@/mcp/server").

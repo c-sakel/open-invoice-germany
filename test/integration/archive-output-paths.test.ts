@@ -129,7 +129,7 @@ describe("Ausgabewege liefern das Belegarchiv", () => {
     expect(Buffer.compare(attachments.find((a) => a.filename === `${number}-xrechnung.xml`)!.content, archiveUbl)).toBe(0);
 
     const mcp = await callTool("get_document_file", { kind: "INVOICE", document: number, format: "pdf" });
-    const payload = JSON.parse(mcp.content.map((c) => c.text).join("\n")) as { data: string };
+    const payload = JSON.parse(mcp.content[0]!.text) as { data: string };
     expect(Buffer.compare(Buffer.from(payload.data, "base64"), archivePdf)).toBe(0);
 
     const outDir = await fs.mkdtemp(path.join(os.tmpdir(), "oig-archive-export-"));

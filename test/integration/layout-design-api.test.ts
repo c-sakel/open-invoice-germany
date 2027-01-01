@@ -76,7 +76,7 @@ async function callTool(name: string, args: Record<string, unknown> = {}): Promi
   }
   return tool.handler(args);
 }
-const text = (r: ToolResult) => r.content.map((c) => c.text).join("\n");
+const text = (r: ToolResult) => r.content[0]!.text;
 
 function badConfig() {
   const c = presetConfig("standard");

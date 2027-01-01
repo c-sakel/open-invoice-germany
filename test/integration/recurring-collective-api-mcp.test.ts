@@ -74,7 +74,7 @@ async function callTool(name: string, args: Record<string, unknown> = {}): Promi
   }
   return (await client.callTool({ name, arguments: args })) as ToolResult;
 }
-const text = (r: ToolResult) => r.content.map((c) => c.text).join("\n");
+const text = (r: ToolResult) => r.content[0]!.text;
 
 async function mkCustomer(key: string, targetOrg = orgId): Promise<{ id: string; name: string }> {
   const name = `SAMMEL-API Kunde ${key}`;

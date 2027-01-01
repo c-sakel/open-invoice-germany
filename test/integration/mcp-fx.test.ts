@@ -45,7 +45,7 @@ async function callTool(name: string, args: Record<string, unknown> = {}): Promi
   }
   return tool.handler(args);
 }
-const text = (r: ToolResult): string => r.content.map((c) => c.text).join("\n");
+const text = (r: ToolResult): string => r.content[0]!.text;
 
 const NOW = new Date("2111-03-20T10:00:00.000Z");
 let orgId: string;
