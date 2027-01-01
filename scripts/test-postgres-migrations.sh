@@ -118,7 +118,7 @@ npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >
 npx prisma migrate deploy --config prisma.postgres.config.ts >/dev/null \
   || fail "deploy nach Baseline fehlgeschlagen"
 npx prisma migrate deploy --config prisma.postgres.config.ts 2>&1 \
-  | grep -q "No pending migrations" || fail "zweiter deploy war nicht wirkungslos"
+  | grep "No pending migrations" >/dev/null || fail "zweiter deploy war nicht wirkungslos"
 MAILSETTINGS=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc \
   "select to_regclass('\"MailSettings\"') is not null")
 [ "$MAILSETTINGS" = "t" ] || fail "Tabelle MailSettings fehlt nach deploy"
@@ -1381,7 +1381,7 @@ if docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q 
   -c "INSERT INTO \"PostalJob\" (\"id\",\"orgId\",\"docType\",\"docId\",\"invoiceId\",\"docNumber\",\"mode\",\"trigger\",\"status\",\"filename\",\"pages\",\"color\",\"duplex\",\"shipping\",\"pdfSha256\",\"base64Md5\",\"createdBy\") VALUES ('pj32e','org32','INVOICE','doc32e','inv32e','RE-32-E','DRY_RUN','USER','DRY_RUN','RE-32-A-1.pdf',1,'1',false,'auto','sha-e','md5-e','user')" >/dev/null 2>&1; then
   fail "doppelter filename je Organisation haette scheitern muessen"
 fi
-docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from pg_indexes where indexname in ('PostalJob_orgId_filename_key','PostalJob_invoiceId_status_idx')" | grep -qx 2 || fail "Index PostalJob_invoiceId_status_idx oder PostalJob_orgId_filename_key fehlt"
+docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from pg_indexes where indexname in ('PostalJob_orgId_filename_key','PostalJob_invoiceId_status_idx')" | grep -x 2 >/dev/null || fail "Index PostalJob_invoiceId_status_idx oder PostalJob_orgId_filename_key fehlt"
 COUNT32=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from information_schema.tables where table_schema='public'")
 [ "$COUNT32" = "$TABLES_EXPECTED" ] || fail "erwartet ${TABLES_EXPECTED} Tabellen nach Phase 16d, gefunden $COUNT32"
 echo "    ok — deliveryChannel EMAIL und Mahnstufe CUSTOMER|true auf Bestand, PostalSettings-Defaults false|DRY_RUN|false, zweite Zeile je Organisation scheitert, zwei Jobs ohne providerJobId ok, doppeltes (provider, providerJobId) scheitert, Job mit Ereignis nicht loeschbar (RESTRICT), ${TABLES_EXPECTED} Tabellen"
@@ -2440,7 +2440,7 @@ if docker exec "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q \
   -c "INSERT INTO \"JournalEntry\" (\"id\",\"orgId\",\"fiscalYear\",\"seq\",\"documentDate\",\"bookingDate\",\"text\",\"origin\",\"originKey\",\"contentSha256\",\"actor\") VALUES ('je54b','org54',2026,2,'2026-03-05','2026-03-05','Doppelt','INVOICE','INVOICE:inv54','5454545454545454545454545454545454545454545454545454545454545454','tester')" >/dev/null 2>&1; then
   fail "zweite Buchung mit gleichem originKey wurde angenommen"
 fi
-S54=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -tAc "INSERT INTO \"AccountingSettings\" (\"id\",\"orgId\",\"updatedAt\") VALUES ('as54','org54',NOW()) RETURNING enabled::text || '|' || \"vatPeriod\" || '|' || \"creditorMode\"" | head -n1)
+S54=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -tAc "INSERT INTO \"AccountingSettings\" (\"id\",\"orgId\",\"updatedAt\") VALUES ('as54','org54',NOW()) RETURNING enabled::text || '|' || \"vatPeriod\" || '|' || \"creditorMode\"" | sed -n 1p)
 [ "$S54" = "false|QUARTER|COLLECTIVE" ] || fail "Standardwerte von AccountingSettings '$S54'"
 COUNT54=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from information_schema.tables where table_schema='public'")
 [ "$COUNT54" = "$TABLES_EXPECTED" ] || fail "erwartet $TABLES_EXPECTED Tabellen nach Buchhaltungskern, gefunden $COUNT54"
