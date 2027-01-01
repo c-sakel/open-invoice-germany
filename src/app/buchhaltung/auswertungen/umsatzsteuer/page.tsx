@@ -70,7 +70,7 @@ export default async function VatReturnPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="space-y-6">
-      <ReportNav current={BASE} year={ctx.year} />
+      <ReportNav />
       <YearNav base={BASE} years={ctx.years} year={ctx.year} />
       {report === null && <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Umsatzsteuer-Voranmeldung</h1>}
       {!ctx.enabled && <GateNotice setUp={ctx.setUp} />}
@@ -103,6 +103,7 @@ export default async function VatReturnPage({ searchParams }: { searchParams: Pr
             meta={`Berichtsjahr ${report.year}, Formularjahr ${report.formYear}, ${report.taxation === "IST" ? "Ist-Versteuerung" : "Soll-Versteuerung"}, ${report.vatPeriod === "MONTH" ? "monatliche" : "vierteljährliche"} Voranmeldung${report.permanentExtension ? " mit Dauerfristverlängerung" : ""}`}
             complete={report.complete}
             notices={report.notices.filter((n) => n.kz === undefined)}
+            file={{ kind: "umsatzsteuer", year: report.year, period, formYear: ctx.formYear }}
             csvHref={`${BASE}/csv?${new URLSearchParams({ year: String(report.year), period, ...(ctx.formYear !== undefined ? { formYear: String(ctx.formYear) } : {}) }).toString()}`}
           >
             <FormYearNav base={BASE} years={formYears} year={report.year} formYear={report.formYear} extra={{ period }} />

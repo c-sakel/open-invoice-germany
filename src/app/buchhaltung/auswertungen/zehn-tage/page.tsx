@@ -41,7 +41,7 @@ export default async function TenDayPage({ searchParams }: { searchParams: Promi
 
   return (
     <div className="space-y-6">
-      <ReportNav current={BASE} year={ctx.year} />
+      <ReportNav />
       <YearNav base={BASE} years={ctx.years} year={ctx.year} />
       {(!ctx.enabled || error !== null) && <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">10-Tage-Regel</h1>}
       {!ctx.enabled && <GateNotice setUp={ctx.setUp} />}

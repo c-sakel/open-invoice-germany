@@ -10,7 +10,8 @@ import { createMemoryProvider } from "@/lib/mail/memory";
 import { RateLimitError } from "@/lib/rate-limit";
 import { MailNotConfiguredError, saveMailSettings } from "@/domain/email/settings";
 import { runAdvisorReportJob } from "@/domain/accounting/report/advisor/job";
-import { AdvisorSendError, advisorMailText, listSentReports, planAdvisorFiles, REPORT_MAIL_MAX_PER_HOUR, sendAdvisorReports, taxPeriodsWithin } from "@/domain/accounting/report/advisor/send";
+import { advisorMailText } from "@/domain/accounting/report/advisor/mail-text";
+import { AdvisorSendError, listSentReports, planAdvisorFiles, REPORT_MAIL_MAX_PER_HOUR, sendAdvisorReports, taxPeriodsWithin } from "@/domain/accounting/report/advisor/send";
 import { getAdvisorSettings, nextAutoSend, saveAdvisorSettings } from "@/domain/accounting/report/advisor/settings";
 import type { AdvisorSendInput } from "@/schemas/advisor-report";
 import { bankCategory, mkReportOrg, type ReportTestOrg } from "../helpers/accounting-report";
@@ -69,7 +70,7 @@ describe("Zeiträume und Vorschau", () => {
     expect(p.missing).toEqual([{ kind: "zm", label: "Zusammenfassende Meldung", reason: "Es ist noch kein Meldezeitraum festgelegt." }]);
     const running = await planAdvisorFiles(o.orgId, { kinds: ["offene-posten"], year: Y, period: "11" }, now);
     expect(running.files[0].label).toBe(`Offene Posten, Stand 15.11.${Y}`);
-    const mail = advisorMailText("Tischlerei Muster", p, "10", Y);
+    const mail = advisorMailText("Tischlerei Muster", p.files, "10", Y);
     expect(mail.subject).toBe(`Auswertungen Oktober ${Y}, Tischlerei Muster`);
     expect(mail.text).toContain(`- BWA, Oktober ${Y}`);
   });

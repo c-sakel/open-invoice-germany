@@ -30,7 +30,7 @@ export default async function SummaryPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="space-y-6">
-      <ReportNav current={BASE} year={ctx.year} />
+      <ReportNav />
       <YearNav base={BASE} years={ctx.years} year={ctx.year} />
       {report === null && <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Kurzauswertung</h1>}
       {!ctx.enabled && <GateNotice setUp={ctx.setUp} />}

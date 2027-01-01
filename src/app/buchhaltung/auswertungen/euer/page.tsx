@@ -36,7 +36,7 @@ export default async function EuerPage({ searchParams }: { searchParams: Promise
 
   return (
     <div className="space-y-6">
-      <ReportNav current={BASE} year={ctx.year} />
+      <ReportNav />
       <YearNav base={BASE} years={ctx.years} year={ctx.year} />
       {report === null && <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Anlage EÜR</h1>}
       {!ctx.enabled && <GateNotice setUp={ctx.setUp} />}
@@ -51,6 +51,7 @@ export default async function EuerPage({ searchParams }: { searchParams: Promise
             meta={`Berichtsjahr ${report.year}, Formularjahr ${report.formYear}${report.formAvailable ? "" : " (keine Formulartabelle, Werte je EÜR-Schlüssel)"}, ${report.header.taxation === "IST" ? "Ist-Versteuerung" : "Soll-Versteuerung"}`}
             complete={report.complete}
             notices={report.notices}
+            file={{ kind: "euer", year: report.year, formYear: ctx.formYear }}
             csvHref={`${BASE}/csv?year=${report.year}${ctx.formYear !== undefined ? `&formYear=${ctx.formYear}` : ""}`}
           >
             <FormYearNav base={BASE} years={formYears} year={report.year} formYear={report.formYear} />

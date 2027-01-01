@@ -29,6 +29,11 @@ export function IfAllowed({ href, children }: { href?: string; children: ReactNo
   return (href === undefined ? canWrite(role) : canAccess(role, href)) ? <>{children}</> : null;
 }
 
+/** Nur wenn die Rolle `href` NICHT oeffnen darf: sagt, wer weiterhilft, statt eines Knopfs, der nichts bewirkt. */
+export function IfDenied({ href, children }: { href: string; children: ReactNode }) {
+  return canAccess(useRole(), href) ? null : <>{children}</>;
+}
+
 /** Gegenstueck zu `IfAllowed`: nur fuer Konten, die nichts aendern duerfen (zum Beispiel Angaben statt eines Formulars). */
 export function IfReadOnly({ children }: { children: ReactNode }) {
   return useMayEdit() ? null : <>{children}</>;

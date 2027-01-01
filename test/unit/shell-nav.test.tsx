@@ -52,16 +52,27 @@ describe("SidebarGroup", () => {
   it("fremder Bereich: nur der Link auf die Hauptseite, mit dem Zähler der versteckten Einträge", async () => {
     render(group("/"));
     await settle();
-    expect(screen.getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/buchhaltung/uebersicht"]);
+    expect(screen.getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/buchhaltung/auswertungen"]);
     expect(await screen.findByLabelText("3 zu klären", undefined, { timeout: 3_000 })).toBeTruthy(); // Abfrage entprellt (1 s)
   });
 
   it("eigener Bereich: Unterseiten sichtbar, genau eine als aktuelle Seite markiert", async () => {
     render(group("/buchhaltung/journal"));
     await settle();
-    expect(screen.getAllByRole("link")).toHaveLength(GROUP.items.length);
+    expect(screen.getAllByRole("link")).toHaveLength(GROUP.items.filter((i) => !i.hidden).length);
     expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     expect(screen.getByText("Journal").closest("a")?.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("seltene Seite: steht nur in der Leiste, solange sie offen ist", async () => {
+    render(group("/buchhaltung/journal"));
+    await settle();
+    expect(screen.queryByText("Planung")).toBeNull();
+    cleanup();
+    render(group("/buchhaltung/planung"));
+    await settle();
+    expect(screen.getByText("Planung").closest("a")?.getAttribute("aria-current")).toBe("page");
+    expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
   });
 
   it("schmale Leiste: ein Symbol mit Namen, auch im eigenen Bereich", async () => {

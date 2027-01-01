@@ -28,7 +28,10 @@ export function bwaSentences(r: Input): string[] {
   const deviation = row("ergebnis")?.period.deviationCents ?? null;
   if (deviation !== null) {
     const then = resultPeriodLabel(r.period, r.year - 1);
-    out.push(deviation === 0 ? `Das ist genauso viel wie im ${then}.` : `Das sind ${formatCents(Math.abs(deviation))} ${deviation > 0 ? "mehr" : "weniger"} als im ${then}.`);
+    if (deviation === 0) out.push(`Das ist genauso viel wie im ${then}.`);
+    // Bei einem Verlust wäre „Das sind … weniger“ doppeldeutig (weniger Verlust oder weniger Ergebnis).
+    else if (result <= 0) out.push(`Das Ergebnis ist um ${formatCents(Math.abs(deviation))} ${deviation > 0 ? "besser" : "schlechter"} als im ${then}.`);
+    else out.push(`Das sind ${formatCents(Math.abs(deviation))} ${deviation > 0 ? "mehr" : "weniger"} als im ${then}.`);
   }
 
   if (revenue > 0 && result > 0 && result <= revenue) out.push(`Von 100 € Leistung bleiben dir ${formatCents(Math.round((result * 10_000) / revenue))}.`);

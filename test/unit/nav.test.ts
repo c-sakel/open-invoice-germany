@@ -112,7 +112,10 @@ describe("nav — einfaches Menü", () => {
       ["/buchhaltung/anlagen/afa", "steuern", "/buchhaltung/anlagen"],
       ["/buchhaltung/wertabgabe", "steuern", "/buchhaltung/wertabgabe"],
       ["/buchhaltung/auswertungen/euer", "steuern", "/buchhaltung/auswertungen/euer"],
-      ["/buchhaltung/auswertungen/umsatzsteuer", "auswertungen", "/buchhaltung/auswertungen"],
+      ["/buchhaltung/auswertungen/umsatzsteuer", "auswertungen", "/buchhaltung/auswertungen/umsatzsteuer"],
+      ["/buchhaltung/auswertungen", "auswertungen", "/buchhaltung/auswertungen"],
+      ["/buchhaltung/auswertungen/bwa", "auswertungen", "/buchhaltung/auswertungen/bwa"],
+      ["/buchhaltung/auswertungen/kontenblatt", "auswertungen", "/buchhaltung/auswertungen/kontenblatt"],
       ["/lieferscheine/abc", "auftraege", "/lieferscheine"],
     ];
     for (const [path, group, href] of expected) {
@@ -158,6 +161,12 @@ describe("findPages", () => {
       ["euer", "/buchhaltung/auswertungen/euer"],
       ["Umsätze", "/bankabgleich"],
       ["Journal", "/buchhaltung/journal"],
+      ["BWA", "/buchhaltung/auswertungen/bwa"],
+      ["GuV", "/buchhaltung/auswertungen/guv"],
+      ["OP-Liste", "/buchhaltung/offene-posten"],
+      ["Kontenblatt", "/buchhaltung/auswertungen/kontenblatt"],
+      ["Buchungsübersicht", "/buchhaltung/auswertungen"],
+      ["Berichte", "/buchhaltung/auswertungen"],
       ["Briefpapier", "/einstellungen/briefpapier"],
       ["Gutschriften", "/rechnungen?type=CREDIT_NOTE"],
     ] as const) {

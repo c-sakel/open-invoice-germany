@@ -1,18 +1,32 @@
 import Link from "next/link";
+import { IfAllowed, IfDenied } from "@/components/auth/RoleProvider";
+import { buttonClass } from "@/components/ui/Button";
 
-/** Hinweis statt Auswertung, solange die Buchhaltung nicht eingerichtet oder nicht eingeschaltet ist (es wird nichts berechnet). */
-export function GateNotice({ setUp }: { setUp: boolean }) {
-  return setUp ? (
-    <p role="status" className="max-w-3xl rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm" data-gate="disabled">
-      Die Buchhaltung ist nicht eingeschaltet. Die Auswertungen sind erst nach dem Einschalten verfügbar.
-    </p>
-  ) : (
-    <p role="status" className="max-w-3xl rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm" data-gate="not-set-up">
-      Die Buchhaltung ist noch nicht eingerichtet.{" "}
-      <Link href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">
-        Zur Einrichtung
-      </Link>
-    </p>
+const SETUP = "/einstellungen/buchhaltung";
+
+/**
+ * Statt einer Auswertung, solange die Buchhaltung nicht eingerichtet oder nicht eingeschaltet ist (es wird nichts
+ * berechnet): warum hier nichts steht, ein Knopf zur Einrichtung und was ohne Buchhaltung schon geht.
+ */
+export function GateNotice({ setUp, what = "Diese Auswertung" }: { setUp: boolean; what?: string }) {
+  return (
+    <section role="status" className="card max-w-3xl space-y-3 p-4 sm:p-5.5" data-gate={setUp ? "disabled" : "not-set-up"}>
+      <h2 className="text-[1.0625rem] font-semibold tracking-tight text-ink">{setUp ? "Die Buchhaltung ist ausgeschaltet" : "Die Buchhaltung ist noch nicht eingerichtet"}</h2>
+      <p className="text-sm text-ink-soft">
+        {what} braucht gebuchte Rechnungen und Belege. Mit eingeschalteter Buchhaltung bucht das Programm sie für dich.{" "}
+        {setUp ? "Deine Einstellungen sind noch da, du musst sie nur wieder einschalten." : "Die Einrichtung stellt dir ein paar Fragen und dauert wenige Minuten."}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <IfAllowed href={SETUP}>
+          <Link href={SETUP} className={buttonClass("primary")}>{setUp ? "Buchhaltung einschalten" : "Buchhaltung einrichten"}</Link>
+        </IfAllowed>
+        <Link href="/buchhaltung/uebersicht" className={buttonClass("secondary")}>Finanzübersicht ansehen</Link>
+      </div>
+      <IfDenied href={SETUP}>
+        <p className="text-sm text-ink-soft">Einrichten kann das nur, wer den Inhaber-Zugang hat.</p>
+      </IfDenied>
+      <p className="text-sm text-ink-muted">Einnahmen, Ausgaben und offene Posten siehst du auch ohne Buchhaltung.</p>
+    </section>
   );
 }
 

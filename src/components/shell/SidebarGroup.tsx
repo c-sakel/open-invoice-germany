@@ -46,7 +46,7 @@ function SubLink({ item, active, unreadCount, onNavigate }: { item: NavItem; act
 export function SidebarGroup({ group, pathname, search, collapsed, unreadCount, onNavigate }: Props) {
   const role = useRole();
   const isActiveGroup = activeGroupKey(pathname, search) === group.key;
-  const subItems = group.items.filter((i) => i.href !== group.href);
+  const subItems = group.items.filter((i) => i.href !== group.href && (!i.hidden || itemMatches(i, pathname, search)));
   const mainActive = group.items.some((i) => i.href === group.href && itemMatches(i, pathname, search));
   const showSettings = group.key === "einstellungen" && isActiveGroup && !collapsed;
   const open = isActiveGroup && !collapsed;

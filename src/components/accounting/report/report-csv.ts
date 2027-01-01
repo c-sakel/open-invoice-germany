@@ -17,8 +17,16 @@ export function badRequest(): NextResponse {
   return NextResponse.json({ error: "Ungültige Anfrage." }, { status: 400, headers: NO_STORE });
 }
 
-/** Ablauf mit Sitzung und Organisation; `build` liefert die Antwort oder wirft. */
+/** Ablauf mit Sitzung, Organisation und eingeschalteter Buchhaltung; `build` liefert die Antwort oder wirft. */
 export async function withReportCsv(build: (orgId: string) => Promise<NextResponse>): Promise<NextResponse> {
+  return withReport(async (orgId) => {
+    await assertReportsEnabled(orgId);
+    return build(orgId);
+  });
+}
+
+/** Wie `withReportCsv`, die Freigabe der Buchhaltung prüft aber der Bericht selbst (offene Posten gibt es auch ohne). */
+export async function withReport(build: (orgId: string) => Promise<NextResponse>): Promise<NextResponse> {
   try {
     await requireSessionActor();
   } catch (e) {
@@ -27,7 +35,6 @@ export async function withReportCsv(build: (orgId: string) => Promise<NextRespon
   }
   try {
     const org = await getActiveOrg();
-    await assertReportsEnabled(org.id);
     return await build(org.id);
   } catch (e) {
     if (e instanceof AccountingError) {
@@ -49,6 +56,20 @@ export function zmPortalResponse(bytes: Uint8Array, filename: string): NextRespo
       "content-type": "text/csv; charset=utf-8",
       "x-content-type-options": "nosniff",
       "content-disposition": `attachment; filename="${filename}"`,
+      "cache-control": "no-store",
+    },
+  });
+}
+
+/** Auswertung als PDF (im Browser zu öffnen) oder CSV (Anhang); der Dateiname kommt aus geprüften Zahlen und Schlüsseln. */
+export function reportFileResponse(file: { filename: string; contentType: string; content: Buffer }): NextResponse {
+  if (!/^[A-Za-z0-9._-]+$/.test(file.filename)) throw new Error("Ungültiger Dateiname");
+  return new NextResponse(new Uint8Array(file.content), {
+    status: 200,
+    headers: {
+      "content-type": file.contentType,
+      "x-content-type-options": "nosniff",
+      "content-disposition": `${file.contentType === "application/pdf" ? "inline" : "attachment"}; filename="${file.filename}"`,
       "cache-control": "no-store",
     },
   });

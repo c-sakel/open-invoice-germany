@@ -22,6 +22,8 @@ export interface NavItem {
   keywords?: string;
   /** Erscheint nur, wenn das Lager genutzt wird (`stockInUse`). */
   onlyWithStock?: true;
+  /** Steht nicht in der Seitenleiste (dort nur, solange die Seite offen ist), Suche und Bereich kennen sie. */
+  hidden?: true;
 }
 
 export interface NavGroup {
@@ -182,18 +184,27 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     key: "auswertungen",
     label: "Auswertungen",
     icon: "chart",
-    href: "/buchhaltung/uebersicht",
+    href: "/buchhaltung/auswertungen",
     items: [
+      { href: "/buchhaltung/auswertungen", label: "Alle Auswertungen", icon: "chart", keywords: "berichte reports übersicht buchungsübersicht zahlen statistik" },
       { href: "/buchhaltung/uebersicht", label: "Finanzübersicht", icon: "chart", keywords: "einnahmen ausgaben gewinn übersicht" },
+      { href: "/buchhaltung/auswertungen/bwa", label: "BWA", icon: "chart", keywords: "betriebswirtschaftliche auswertung kurzfristige erfolgsrechnung ergebnis monat gewinn verlust" },
       { href: "/buchhaltung/offene-posten", label: "Offene Posten", icon: "bell", keywords: "op-liste schulden außenstände überfällig forderungen verbindlichkeiten" },
       { href: "/buchhaltung/umsaetze", label: "Umsätze und Ausgaben", icon: "chart", keywords: "umsatz je kunde artikel produkt lieferant kategorie vorjahr vergleich statistik" },
-      { href: "/buchhaltung/kostenstellen", label: "Kostenstellen", icon: "chart", keywords: "ergebnis je bereich projekt abteilung kost" },
-      { href: "/buchhaltung/planung", label: "Planung", icon: "chart", keywords: "plan ist budget jahresplan abweichung vergleich" },
-      { href: "/buchhaltung/auswertungen", label: "Berichte", icon: "chart", keywords: "eür euer bwa kurzauswertung summen salden zm zusammenfassende meldung voranmeldung zehn-tage-regel auswertungen" },
       { href: "/buchhaltung/klaeren", label: "Buchungen klären", icon: "bell", badge: "clarify", keywords: "buchungsaufgaben blockiert" },
-      { href: "/buchhaltung/journal", label: "Journal", icon: "order", keywords: "buchungen buchungsjournal konten" },
-      { href: "/buchhaltung/handbuchung", label: "Handbuchung", icon: "order", keywords: "manuell buchen buchungssatz privat" },
-      { href: "/buchhaltung/perioden", label: "Perioden", icon: "order", keywords: "monate abschließen monatsabschluss festschreiben" },
+      { href: "/buchhaltung/journal", label: "Journal", icon: "order", keywords: "buchungen buchungsjournal buchungsübersicht konten" },
+      { href: "/buchhaltung/kostenstellen", label: "Kostenstellen", icon: "chart", hidden: true, keywords: "ergebnis je bereich projekt abteilung kost" },
+      { href: "/buchhaltung/planung", label: "Planung", icon: "chart", hidden: true, keywords: "plan ist budget jahresplan abweichung vergleich" },
+      { href: "/buchhaltung/handbuchung", label: "Handbuchung", icon: "order", hidden: true, keywords: "manuell buchen buchungssatz privat" },
+      { href: "/buchhaltung/perioden", label: "Perioden", icon: "order", hidden: true, keywords: "monate abschließen monatsabschluss festschreiben" },
+      { href: "/buchhaltung/auswertungen/guv", label: "Gewinn- und Verlustrechnung", icon: "chart", hidden: true, keywords: "guv g+v jahresabschluss gesamtkostenverfahren bilanz gmbh" },
+      { href: "/buchhaltung/auswertungen/salden", label: "Summen und Salden", icon: "order", hidden: true, keywords: "susa saldenliste kontensalden" },
+      { href: "/buchhaltung/auswertungen/kontenblatt", label: "Kontenblatt", icon: "order", hidden: true, keywords: "kontoauszug sachkonto einzelkonto kontennachweis" },
+      { href: "/buchhaltung/auswertungen/kurzauswertung", label: "Kurzauswertung", icon: "chart", hidden: true, keywords: "kategorien je monat einnahmen ausgaben" },
+      { href: "/buchhaltung/auswertungen/umsatzsteuer", label: "Umsatzsteuer, Werte und Kennzahlen", icon: "order", hidden: true, keywords: "voranmeldung ustva kennzahl" },
+      { href: "/buchhaltung/auswertungen/zm", label: "Zusammenfassende Meldung", icon: "order", hidden: true, keywords: "zm eu innergemeinschaftlich ust-idnr" },
+      { href: "/buchhaltung/auswertungen/zehn-tage", label: "10-Tage-Regel", icon: "order", hidden: true, keywords: "zehn-tage-regel jahreswechsel abfluss zufluss" },
+      { href: "/buchhaltung/auswertungen/senden", label: "An Steuerberatung senden", icon: "mail", hidden: true, keywords: "steuerberater kanzlei e-mail auswertungen schicken" },
     ],
   },
   {

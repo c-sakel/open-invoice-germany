@@ -13,7 +13,8 @@ import type { MailProvider } from "@/lib/mail/provider";
 import { createNotification } from "@/domain/notifications/create";
 import { MailNotConfiguredError } from "@/domain/email/settings";
 import { resultPeriodLabel } from "../bwa/period";
-import { AdvisorSendError, advisorMailText, planAdvisorFiles, sendAdvisorReports } from "./send";
+import { AdvisorSendError, planAdvisorFiles, sendAdvisorReports } from "./send";
+import { advisorMailText } from "./mail-text";
 import { getAdvisorSettings, previousMonthKey } from "./settings";
 
 export interface AdvisorJobResult {
@@ -64,7 +65,7 @@ async function sendFor(orgId: string, target: string, now: Date, provider: MailP
     const s = await getAdvisorSettings(orgId);
     const plan = await planAdvisorFiles(orgId, { kinds: s.kinds, year, period }, now);
     const org = await dbInternal.organization.findUniqueOrThrow({ where: { id: orgId }, select: { legalName: true } });
-    const r = await sendAdvisorReports(orgId, { kinds: s.kinds, year, period, includeCsv: s.includeCsv, ...advisorMailText(org.legalName, plan, period, year) }, { actor: "scheduler", now, provider });
+    const r = await sendAdvisorReports(orgId, { kinds: s.kinds, year, period, includeCsv: s.includeCsv, ...advisorMailText(org.legalName, plan.files, period, year) }, { actor: "scheduler", now, provider });
     return r.status === "SENT" ? null : "Der Mailserver hat die E-Mail nicht angenommen.";
   } catch (e) {
     if (e instanceof AdvisorSendError || e instanceof MailNotConfiguredError) return e.message.endsWith(".") ? e.message : `${e.message}.`;

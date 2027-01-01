@@ -102,15 +102,6 @@ export async function planAdvisorFiles(orgId: string, input: { kinds: readonly S
   return plan;
 }
 
-/** Vorbelegung von Betreff und Text. */
-export function advisorMailText(company: string, plan: AdvisorPlan, period: ResultPeriod, year: number): { subject: string; text: string } {
-  const when = resultPeriodLabel(period, year);
-  return {
-    subject: `Auswertungen ${when}, ${company}`.slice(0, 200),
-    text: ["Guten Tag,", "", `anbei die Auswertungen für ${period === "YEAR" ? `das ${when}` : period.startsWith("Q") ? `das ${when}` : when}:`, ...plan.files.map((f) => `- ${f.label}`), "", "Die Zahlen sind vorläufig. Bei Fragen melden Sie sich gern.", "", "Freundliche Grüße", company].join("\n"),
-  };
-}
-
 export interface AdvisorSendResult {
   logId: string;
   status: "SENT" | "FAILED";
