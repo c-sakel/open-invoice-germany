@@ -19,7 +19,7 @@ export function registerAuditTools(server: McpServer, ctx: McpToolsContext): voi
     {
       title: "Hash-Kette des Änderungsprotokolls prüfen",
       description:
-        "Prüft die GoBD-Hash-Kette des Änderungsprotokolls der Organisation lückenlos, protokolliert die Prüfung und alarmiert bei einem Bruch. Liefert valid, entries, brokenEntryId, lastHash, durationMs, checkedAt.",
+        "Prüft die GoBD-Hash-Kette des Änderungsprotokolls der Organisation lückenlos, protokolliert die Prüfung und alarmiert bei einem Bruch. Vergleicht außerdem mit dem letzten Prüfstand im Belegarchiv: reason DATABASE_OLDER oder ANCHOR_MISMATCH heißt, dass die Datenbank zurückgespielt oder ausgetauscht wurde; das bestätigt nur der Inhaber in der Oberfläche. Liefert valid, entries, brokenEntryId, reason, message, anchor, matchingAnchorAt, anchorFile, lastHash, durationMs, checkedAt.",
       inputSchema: auditChainVerifyInputSchema.shape,
     },
     async (args): Promise<Result> => {

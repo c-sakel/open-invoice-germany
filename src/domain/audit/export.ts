@@ -1096,6 +1096,8 @@ export async function buildAuditExport(
     `Eintraege der Organisation: ${chain.entries}`,
     `Erster fehlerhafter Eintrag (id): ${chain.brokenEntryId ?? "-"}`,
     `Letzter Hash: ${chain.lastHash || "-"}`,
+    ...(chain.message ? [`Befund: ${chain.message}`] : []),
+    `Letzter passender Pruefstand im Belegarchiv: ${chain.matchingAnchorAt ? `${formatDateTimeDe(chain.matchingAnchorAt)} UTC` : "-"}`,
     `Dauer: ${chain.durationMs} ms`,
     "",
   ].join("\r\n");

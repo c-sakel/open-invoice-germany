@@ -16,7 +16,7 @@ import { ArchiveTamperedError, NotFoundError } from "@/domain/errors";
 import { IncomingBusyError, IncomingDuplicateError, IncomingFormatError } from "@/domain/incoming/errors";
 import { receiveIncomingInvoice } from "@/domain/incoming/receive";
 import { getIncomingAttachment, getIncomingFile } from "@/domain/incoming/files";
-import { verifyIncomingFiles } from "@/domain/incoming/verify";
+import { runArchiveCheck } from "@/domain/audit/archive-check";
 import { pdfWithAttachments } from "../helpers/pdf-craft";
 
 const pdfExtract = vi.hoisted(() => ({ override: null as null | (() => Promise<{ status: "UNREADABLE"; reason: string }>), calls: 0 }));
@@ -310,14 +310,14 @@ describe("Ausgabe mit Hash-Pruefung", () => {
     const note = await dbInternal.notification.findFirst({ where: { orgId: org, type: "ARCHIVE_TAMPERED", entityType: "INCOMING_INVOICE" } });
     expect(note?.entityId).toBe(res.id);
     expect(note?.link).toBe(`/eingang/${res.id}`);
-    expect(await verifyIncomingFiles(org)).toEqual({ checked: 1, tampered: 1 });
+    expect(await runArchiveCheck(org, { force: true })).toMatchObject({ problems: 1, complete: true });
 
     fs.rmSync(abs);
     await expect(getIncomingFile(org, res.id, "original")).rejects.toBeInstanceOf(ArchiveTamperedError);
-    expect(await verifyIncomingFiles(org)).toEqual({ checked: 1, tampered: 1 });
+    expect(await runArchiveCheck(org, { force: true })).toMatchObject({ problems: 1, complete: true });
 
     fs.writeFileSync(abs, good);
-    expect(await verifyIncomingFiles(org)).toEqual({ checked: 1, tampered: 0 });
+    expect(await runArchiveCheck(org, { force: true })).toMatchObject({ problems: 0, complete: true });
   });
 
   it("nicht lesbare Datei zaehlt als Abweichung, die Pruefung laeuft weiter", async () => {
@@ -330,7 +330,7 @@ describe("Ausgabe mit Hash-Pruefung", () => {
     fs.rmSync(absA);
     fs.mkdirSync(absA); // Lesen schlaegt mit EISDIR fehl (kein ENOENT)
     const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    expect(await verifyIncomingFiles(org)).toEqual({ checked: 2, tampered: 1 });
+    expect(await runArchiveCheck(org, { force: true })).toMatchObject({ files: 2, problems: 1, complete: true });
     err.mockRestore();
     expect(b.id).toBeTruthy();
     fs.rmdirSync(absA);

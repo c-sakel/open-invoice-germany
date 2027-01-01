@@ -374,6 +374,7 @@ export const ROUTE_ACCESS: Readonly<Record<string, Readonly<Partial<Record<Metho
   "/api/settings/mcp/connect": { POST: "owner" },
   "/api/settings/mcp/connections/[id]": { DELETE: "owner" },
   "/api/settings/audit/chain": { GET: "owner", POST: "owner" },
+  "/api/settings/audit/chain/confirm": { POST: "owner" },
   "/api/settings/audit/export": { GET: "owner" },
   "/api/settings/branding": { GET: "read", PUT: "work" },
   "/api/settings/branding/preview": { GET: "read" },

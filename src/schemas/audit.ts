@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RESTORE_REASON_MAX, RESTORE_REASON_MIN } from "@/domain/audit/chain-text";
 
 /** Phase 16a: Kettenpruefung ohne Eingabe (POST /api/v1/AuditChain/verify, MCP verify_audit_chain). */
 export const auditChainVerifyInputSchema = z.object({}).strict();
@@ -6,6 +7,17 @@ export const auditChainVerifyInputSchema = z.object({}).strict();
 export const auditChainListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
+
+/** Ruecksicherung bestaetigen (Session-Route, nur Inhaber). */
+export const auditRestoreConfirmSchema = z
+  .object({
+    reason: z
+      .string({ message: "Bitte gib eine Begründung an." })
+      .trim()
+      .min(RESTORE_REASON_MIN, `Bitte beschreibe kurz, warum die Sicherung zurückgespielt wurde (mindestens ${RESTORE_REASON_MIN} Zeichen).`)
+      .max(RESTORE_REASON_MAX, `Die Begründung darf höchstens ${RESTORE_REASON_MAX} Zeichen haben.`),
+  })
+  .strict();
 
 export type AuditChainListQuery = z.infer<typeof auditChainListQuerySchema>;
 

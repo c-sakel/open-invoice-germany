@@ -203,6 +203,23 @@ export async function onIncomeArchiveTampered(orgId: string, input: { incomeId: 
   );
 }
 
+/** Ergebnis eines Durchgangs der Archivpruefung: Anzahl der Abweichungen oder Archiv nicht erreichbar. Hoechstens einmal am Tag. */
+export async function onArchiveCheckProblems(orgId: string, input: { count: number; unreachable: boolean; at: Date }): Promise<void> {
+  await safeNotify(orgId, "ARCHIVE_TAMPERED", () =>
+    createNotification({
+      orgId,
+      type: "ARCHIVE_TAMPERED",
+      title: input.unreachable ? "Belegarchiv nicht erreichbar" : "Prüfung des Belegarchivs: Abweichungen gefunden",
+      body: input.unreachable
+        ? "Der Ordner des Belegarchivs lässt sich nicht lesen. Die Prüfung der Dateien wartet und läuft von selbst weiter, sobald er wieder da ist. Prüfe, ob der Speicher angeschlossen ist."
+        : `${input.count === 1 ? "Eine archivierte Datei fehlt oder wurde verändert" : `${input.count.toLocaleString("de-DE")} archivierte Dateien fehlen oder wurden verändert`}. Hole die Dateien aus der Sicherung zurück.`,
+      link: "/einstellungen/pruefung",
+      dedupeKey: `ARCHIVE_TAMPERED:check:${input.unreachable ? "unreachable" : "files"}:${input.at.toISOString().slice(0, 10)}`,
+      at: input.at,
+    }),
+  );
+}
+
 /** Phase 16a (Belegarchiv): Erzeugen oder Ablegen der Archivdateien ist fehlgeschlagen. */
 export async function onArchiveFailed(orgId: string, input: { invoiceId: string; at: Date }): Promise<void> {
   await safeNotify(orgId, "ARCHIVE_FAILED", () =>
@@ -222,8 +239,27 @@ export async function onArchiveFailed(orgId: string, input: { invoiceId: string;
 /** Phase 16a (Kettenpruefung): das Aenderungsprotokoll einer Organisation ist nicht mehr lueckenlos verkettet. */
 export async function onChainBroken(
   orgId: string,
-  input: { brokenEntryId: number | null; journalEntryId?: string | null; at: Date },
+  input: { brokenEntryId: number | null; journalEntryId?: string | null; at: Date; anchor?: { entries: number; lastHash: string } | null; message?: string | null },
 ): Promise<void> {
+  const { anchor } = input;
+  if (anchor) {
+    // Je Pruefstand eine Meldung: eine spaetere Ruecksicherung meldet sich wieder.
+    const anchorKey = `${anchor.entries}:${anchor.lastHash.slice(0, 16)}`;
+    await safeNotify(orgId, "CHAIN_BROKEN", () =>
+      createNotification({
+        orgId,
+        type: "CHAIN_BROKEN",
+        title: "Datenbank passt nicht zum letzten Prüfstand",
+        body: input.message ?? "Der Stand der Datenbank weicht vom Prüfstand im Belegarchiv ab.",
+        link: "/einstellungen/pruefung",
+        entityType: "CHANGELOG",
+        entityId: anchorKey,
+        dedupeKey: `CHAIN_BROKEN:ANCHOR:${anchorKey}:${input.at.toISOString().slice(0, 10)}`,
+        at: input.at,
+      }),
+    );
+    return;
+  }
   const journal = input.journalEntryId ?? null;
   const key = journal ? `J:${journal}` : String(input.brokenEntryId);
   await safeNotify(orgId, "CHAIN_BROKEN", () =>
@@ -235,6 +271,21 @@ export async function onChainBroken(
       entityType: journal ? "JOURNAL_ENTRY" : "CHANGELOG",
       entityId: key.replace(/^J:/, ""),
       dedupeKey: `CHAIN_BROKEN:${key}`,
+      at: input.at,
+    }),
+  );
+}
+
+/** Manipulationsschutz der Datenbank (src/lib/db-guards) fehlt und liess sich nicht einrichten. Hoechstens einmal am Tag. */
+export async function onDbGuardsMissing(orgId: string, input: { at: Date }): Promise<void> {
+  await safeNotify(orgId, "DB_GUARDS_MISSING", () =>
+    createNotification({
+      orgId,
+      type: "DB_GUARDS_MISSING",
+      title: "Schutz der Datenbank vor Änderungen unvollständig",
+      body: "Die Sperren für festgeschriebene Daten konnten nicht vollständig eingerichtet werden. Das Programm läuft weiter und versucht es bei jedem Hintergrundlauf erneut. Details stehen im Serverprotokoll.",
+      link: "/einstellungen/pruefung",
+      dedupeKey: `DB_GUARDS_MISSING:${input.at.toISOString().slice(0, 10)}`,
       at: input.at,
     }),
   );

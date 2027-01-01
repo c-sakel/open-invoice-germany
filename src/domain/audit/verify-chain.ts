@@ -5,12 +5,18 @@
  * bestehende aus `@/domain/changelog` (`computeEntryHash`), die Payload-Bildung spiegelt
  * `appendChangeLog`. Jede Pruefung wird als `ChainVerification` protokolliert; bei Bruch
  * geht der Pflicht-Alarm CHAIN_BROKEN raus.
+ *
+ * Jede gueltige Pruefung legt ihren Stand zusaetzlich im Belegarchiv ab (`anchor.ts`). Passt die Datenbank nicht zu einem dieser
+ * Pruefstaende, obwohl sie in sich stimmig ist, wurde sie ausgetauscht oder zurueckgespielt (`DATABASE_OLDER`, `ANCHOR_MISMATCH`);
+ * das bestaetigt der Inhaber mit einer Begruendung (`confirm-restore.ts`).
  */
 import { dbInternal } from "@/lib/db";
-import { computeEntryHash, type ChangeLogPayload } from "@/domain/changelog";
+import { computeEntryHash, computeStoredEntryHash, type ChangeLogPayload } from "@/domain/changelog";
+import { isAnchoredToday, listAnchors, relevantAnchors, writeAnchor, type ChainAnchor } from "@/domain/audit/anchor";
+import { chainFindingText, type ChainReason } from "@/domain/audit/chain-text";
 import { onChainBroken } from "@/domain/notifications/hooks";
-import { verifyIncomeFiles } from "@/domain/income/verify";
-import { verifyIncomingFiles } from "@/domain/incoming/verify";
+import { runArchiveCheck } from "@/domain/audit/archive-check";
+import { ensureDbGuards } from "@/lib/db-guards/startup";
 import { JOURNAL_CONTENT_HEAD_SELECT, JOURNAL_CONTENT_LINE_SELECT, journalContentSha256 } from "@/domain/accounting/journal/content";
 
 const JOURNAL_CHANGELOG_ENTITY = "JOURNAL_ENTRY";
@@ -26,8 +32,19 @@ export interface ChainVerificationResult {
   valid: boolean;
   entries: number;
   brokenEntryId: number | null;
-  /** `JOURNAL_MISMATCH`, wenn die Journalpruefung den Bruch gefunden hat; sonst `null`. */
-  reason: "JOURNAL_MISMATCH" | null;
+  /**
+   * `JOURNAL_MISMATCH`: die Journalpruefung hat den Bruch gefunden. `DATABASE_OLDER`: weniger Eintraege als im juengsten
+   * Pruefstand des Belegarchivs, vermutlich eine Ruecksicherung. `ANCHOR_MISMATCH`: anderer Inhalt als im Pruefstand. Sonst `null`.
+   */
+  reason: ChainReason | null;
+  /** Befund in einfachen Worten; `null`, wenn alles stimmt. */
+  message: string | null;
+  /** Pruefstand im Belegarchiv, zu dem die Datenbank nicht passt (`DATABASE_OLDER`, `ANCHOR_MISMATCH`). */
+  anchor: { at: Date; entries: number; lastHash: string } | null;
+  /** Juengster Pruefstand, der noch zur Datenbank passt. */
+  matchingAnchorAt: Date | null;
+  /** Ablage dieses Pruefstands: neu, schon vorhanden, misslungen oder nicht vorgesehen (Befund, Testlauf). */
+  anchorFile: "WRITTEN" | "UNCHANGED" | "FAILED" | "SKIPPED";
   /** Erste fehlerhafte Journalbuchung (Id) bei `JOURNAL_MISMATCH`. */
   journalEntryId: string | null;
   lastHash: string;
@@ -136,10 +153,41 @@ async function verifyJournal(db: Db, orgId: string): Promise<{ journalEntryId: s
   }
 }
 
+/** Pruefstaende aus dem Belegarchiv, gegen die verglichen wird; `null`, wenn das Archiv nicht lesbar ist. */
+async function loadAnchors(db: Db, orgId: string): Promise<{ all: ChainAnchor[]; relevant: ChainAnchor[] } | null> {
+  try {
+    const all = await listAnchors(orgId);
+    const relevant = await relevantAnchors(all, async (hash) => (await db.changeLog.findFirst({ where: { orgId, hash }, select: { id: true } })) !== null);
+    return { all, relevant };
+  } catch (e) {
+    console.error("Kettenpruefung: Pruefstaende im Belegarchiv nicht lesbar", e instanceof Error ? e.message : "unbekannt");
+    return null;
+  }
+}
+
+async function storeAnchor(latest: ChainAnchor | undefined, orgId: string, r: { entries: number; lastHash: string; checkedAt: Date }): Promise<"WRITTEN" | "UNCHANGED" | "FAILED"> {
+  if (isAnchoredToday(latest, r.entries, r.lastHash, r.checkedAt)) return "UNCHANGED";
+  try {
+    await writeAnchor({ orgId, entries: r.entries, lastHash: r.lastHash, at: r.checkedAt });
+    return "WRITTEN";
+  } catch (e) {
+    console.error("Kettenpruefung: Pruefstand nicht im Belegarchiv abgelegt", e instanceof Error ? e.message : "unbekannt");
+    return "FAILED";
+  }
+}
+
+export interface VerifyChainOptions {
+  /** `false`: Stand nicht im Belegarchiv ablegen (Probe einer Sicherung auf einem anderen Rechner). */
+  writeAnchor?: boolean;
+  /** `false`: keine Benachrichtigung bei einem Befund (Probe einer Sicherung). */
+  notify?: boolean;
+}
+
 export async function verifyOrgChain(
   orgId: string,
   trigger: ChainVerificationTrigger,
   db: Db = dbInternal,
+  options: VerifyChainOptions = {},
 ): Promise<ChainVerificationResult> {
   const started = Date.now();
   let prev = "";
@@ -147,8 +195,14 @@ export async function verifyOrgChain(
   let brokenEntryId: number | null = null;
   let cursor = 0;
   let lastId = 0;
-  let reason: "JOURNAL_MISMATCH" | null = null;
+  let reason: ChainReason | null = null;
   let journalEntryId: string | null = null;
+
+  const anchors = await loadAnchors(db, orgId);
+  const anchorsAt = new Map<number, ChainAnchor[]>();
+  for (const a of anchors?.relevant ?? []) anchorsAt.set(a.entries, [...(anchorsAt.get(a.entries) ?? []), a]);
+  let mismatch: { anchor: ChainAnchor; rowId: number } | null = null;
+  let matching: ChainAnchor | null = null;
 
   // Endabschneiden erkennen: Stand der letzten gueltigen Pruefung (Anzahl + Hash an dieser Position).
   const anchor = await db.chainVerification.findFirst({
@@ -184,7 +238,8 @@ export async function verifyOrgChain(
         at: row.at.toISOString(),
         diff: diff.value,
       };
-      if (row.prevHash !== prev || computeEntryHash(prev, payload) !== row.hash) {
+      const hashOk = computeEntryHash(prev, payload) === row.hash || computeStoredEntryHash(prev, { ...payload, diffJson: row.diffJson }) === row.hash;
+      if (row.prevHash !== prev || !hashOk) {
         brokenEntryId = row.id;
         break outer;
       }
@@ -202,6 +257,10 @@ export async function verifyOrgChain(
         brokenEntryId = row.id;
         break outer;
       }
+      for (const a of anchorsAt.get(entries) ?? []) {
+        if (a.lastHash === row.hash) matching = a;
+        else mismatch ??= { anchor: a, rowId: row.id };
+      }
     }
     cursor = block[block.length - 1].id;
     if (block.length < CHAIN_VERIFY_BLOCK) break;
@@ -210,8 +269,22 @@ export async function verifyOrgChain(
   // Weniger Eintraege als bei der letzten gueltigen Pruefung: Kettenende wurde abgeschnitten.
   if (brokenEntryId === null && anchor && entries < anchor.entries) brokenEntryId = lastId;
 
-  // Journal nur pruefen, wenn die Kette selbst heil ist (sonst waere der Befund doppelt).
+  // In sich stimmig, aber ein anderer Stand als im Belegarchiv: ausgetauscht oder zurueckgespielt.
+  let failedAnchor: ChainAnchor | null = null;
   if (brokenEntryId === null) {
+    const newest = (anchors?.relevant ?? []).filter((a) => a.entries > entries).at(-1) ?? null;
+    if (mismatch) {
+      reason = "ANCHOR_MISMATCH";
+      brokenEntryId = mismatch.rowId;
+      failedAnchor = mismatch.anchor;
+    } else if (newest) {
+      reason = "DATABASE_OLDER";
+      failedAnchor = newest;
+    }
+  }
+
+  // Journal nur pruefen, wenn die Kette selbst heil ist (sonst waere der Befund doppelt).
+  if (brokenEntryId === null && reason === null) {
     const finding = await verifyJournal(db, orgId);
     if (finding) {
       reason = "JOURNAL_MISMATCH";
@@ -227,10 +300,15 @@ export async function verifyOrgChain(
     brokenEntryId,
     reason,
     journalEntryId,
+    message: null,
+    anchor: failedAnchor ? { at: failedAnchor.at, entries: failedAnchor.entries, lastHash: failedAnchor.lastHash } : null,
+    matchingAnchorAt: matching?.at ?? null,
+    anchorFile: "SKIPPED",
     lastHash: prev,
     durationMs: Date.now() - started,
     checkedAt,
   };
+  result.message = chainFindingText(result);
   await db.chainVerification.create({
     data: {
       orgId,
@@ -238,41 +316,51 @@ export async function verifyOrgChain(
       valid: result.valid,
       entries,
       brokenEntryId,
+      reason,
       lastHash: prev,
       durationMs: result.durationMs,
       trigger,
     },
   });
-  if (!result.valid) await onChainBroken(orgId, { brokenEntryId, journalEntryId, at: checkedAt });
+  if (!result.valid) {
+    if (options.notify !== false) await onChainBroken(orgId, { brokenEntryId, journalEntryId, at: checkedAt, anchor: result.anchor, message: result.message });
+  } else if (options.writeAnchor !== false && entries > 0) {
+    result.anchorFile = anchors === null ? "FAILED" : await storeAnchor(anchors.all.at(-1), orgId, result);
+  }
   return result;
 }
 
-/** Scheduler-Job `audit`: je Organisation nur, wenn die letzte Pruefung aelter als 7 Tage ist. Seriell. */
-export async function runAuditJob(now: Date, db: Db = dbInternal): Promise<{ checked: number }> {
+/**
+ * Scheduler-Job `audit`: Sperren der Datenbank pruefen und ergaenzen, dann je Organisation die Kette (nur, wenn die letzte Pruefung
+ * aelter als 7 Tage ist) und ein Haeppchen der Archivpruefung. Seriell.
+ */
+export async function runAuditJob(now: Date, db: Db = dbInternal): Promise<{ checked: number; archiveFiles: number; guardsOk: boolean }> {
+  const guards = await ensureDbGuards(now);
   const orgs = await db.organization.findMany({ select: { id: true }, orderBy: { id: "asc" } });
   const threshold = new Date(now.getTime() - AUDIT_JOB_INTERVAL_MS);
   let checked = 0;
+  let archiveFiles = 0;
   for (const org of orgs) {
     const last = await db.chainVerification.findFirst({
       where: { orgId: org.id },
       orderBy: { checkedAt: "desc" },
       select: { checkedAt: true },
     });
-    if (last && last.checkedAt > threshold) continue;
-    try {
-      await verifyOrgChain(org.id, "SCHEDULER", db);
-      checked++;
-    } catch (e) {
-      console.error("audit-job: Kettenpruefung fehlgeschlagen", org.id, e instanceof Error ? e.message : e);
+    if (!last || last.checkedAt <= threshold) {
+      try {
+        await verifyOrgChain(org.id, "SCHEDULER", db);
+        checked++;
+      } catch (e) {
+        console.error("audit-job: Kettenpruefung fehlgeschlagen", org.id, e instanceof Error ? e.message : e);
+      }
     }
     try {
-      await verifyIncomingFiles(org.id);
-      await verifyIncomeFiles(org.id);
+      archiveFiles += (await runArchiveCheck(org.id, { now })).slice;
     } catch (e) {
-      console.error("audit-job: Pruefung der Eingangsdateien fehlgeschlagen", org.id, e instanceof Error ? e.message : e);
+      console.error("audit-job: Pruefung des Belegarchivs fehlgeschlagen", org.id, e instanceof Error ? e.message : e);
     }
   }
-  return { checked };
+  return { checked, archiveFiles, guardsOk: guards.ok };
 }
 
 export async function listChainVerifications(orgId: string, limit: number) {
@@ -280,6 +368,6 @@ export async function listChainVerifications(orgId: string, limit: number) {
     where: { orgId },
     orderBy: { checkedAt: "desc" },
     take: limit,
-    select: { id: true, checkedAt: true, valid: true, entries: true, brokenEntryId: true, lastHash: true, durationMs: true, trigger: true },
+    select: { id: true, checkedAt: true, valid: true, entries: true, brokenEntryId: true, lastHash: true, durationMs: true, trigger: true, reason: true },
   });
 }

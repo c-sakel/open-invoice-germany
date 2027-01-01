@@ -83,8 +83,8 @@ while IFS='=' read -r key expected; do
   [ "$actual" = "$expected" ] || fail "Manifest-Abweichung $key: erwartet $expected, gefunden $actual"
 done < "$WORK/x/manifest.txt"
 
-# 3. Hash-Kette
-npx tsx scripts/verify-chain.ts >"$WORK/chain.log" 2>&1 || { cat "$WORK/chain.log" >&2; fail "Hash-Kette defekt"; }
+# 3. Hash-Kette, auch gegen die Pruefstaende im gesicherten Belegarchiv
+ARCHIVE_DIR="$WORK/archive" npx tsx scripts/verify-chain.ts --ruecksicherung >"$WORK/chain.log" 2>&1 || { cat "$WORK/chain.log" >&2; fail "Hash-Kette defekt"; }
 
 # 4. fuenf zufaellige Archivdateien
 while IFS='|' read -r path sha; do

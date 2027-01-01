@@ -88,3 +88,23 @@ export async function hashArchiveFile(relPath: string): Promise<string | null> {
   }
   return hash.digest("hex");
 }
+
+/** Namen in einem Archivordner (Dateien und Unterordner, ohne angefangene Temp-Dateien), sortiert; leer, wenn es ihn nicht gibt. */
+export async function listArchiveDir(relPath: string): Promise<string[]> {
+  try {
+    return (await fs.readdir(resolveInsideRoot(relPath))).filter((n) => !n.startsWith(".")).sort();
+  } catch (e) {
+    if (e instanceof Error && "code" in e && (e as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw e;
+  }
+}
+
+/** Gibt es das Archivverzeichnis und ist es lesbar? Ein nicht eingehaengter Speicher ist etwas anderes als fehlende Belege. */
+export async function archiveReachable(): Promise<boolean> {
+  try {
+    await fs.readdir(archiveRoot());
+    return true;
+  } catch {
+    return false;
+  }
+}

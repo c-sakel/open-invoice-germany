@@ -25,6 +25,13 @@ export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   // Standardtexte der Eingabepruefung auf Deutsch, auch fuer die internen Routen der Oberflaeche.
   await import("./lib/i18n/zod-de");
+  // Sperren der Datenbank fuer festgeschriebene Daten: fehlende einrichten, Fehler nur melden (haelt den Start nie auf).
+  try {
+    const guards = await import("./lib/db-guards/startup");
+    await guards.startDbGuards();
+  } catch (e) {
+    console.error("Manipulationsschutz der Datenbank:", e instanceof Error ? e.message : "unbekannter Fehler");
+  }
   const schedulerEnabled = isSchedulerEnabled();
   let stopScheduler: ((timeoutMs: number) => Promise<string>) | null = null;
   if (schedulerEnabled) {
