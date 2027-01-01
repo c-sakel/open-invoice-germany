@@ -23,7 +23,7 @@ export default async function ProduktBearbeitenPage({ params }: { params: Promis
   return (
     <PageContainer width="form">
       <div className="space-y-6">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col items-start gap-0.5">
           <Link href="/produkte" className="text-sm text-ink-muted hover:text-ink">
             ← Produkte
           </Link>

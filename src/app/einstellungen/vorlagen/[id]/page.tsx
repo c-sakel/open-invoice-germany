@@ -28,7 +28,7 @@ export default async function EmailTemplateEditPage({ params }: { params: Promis
   return (
     <div className="space-y-6">
       <SettingsTabs active="vorlagen" />
-      <div className="flex items-center gap-3">
+      <div className="flex flex-col items-start gap-0.5">
         <Link href="/einstellungen/vorlagen" className="text-sm text-ink-muted hover:text-ink">
           ← Textvorlagen
         </Link>

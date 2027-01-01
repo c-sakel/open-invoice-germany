@@ -110,7 +110,7 @@ export function OnlinePaymentSettingsForm({
         </fieldset>
         <p className="text-xs text-ink-muted">
           In E-Mails erscheint der Link nur, wenn die Vorlage den Platzhalter <code>{"{{invoice.paymentLink}}"}</code> enthält. Vorlagen pflegen Sie unter{" "}
-          <Link href="/einstellungen/vorlagen" className="text-pen hover:underline">Textvorlagen</Link>.
+          <Link href="/einstellungen/vorlagen" className="text-pen underline underline-offset-2">Textvorlagen</Link>.
         </p>
         <button type="submit" disabled={pending} className={buttonClass("primary")}>
           Vorgaben speichern

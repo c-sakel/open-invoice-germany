@@ -102,7 +102,7 @@ function ReverseButton({ cashEntryId, label }: { cashEntryId: string; label: str
 /** Monatsliste eines Kassenbuchs: Nr., Tag, Text, Einnahme, Ausgabe, Bestand, Beleg; Storno je Eintrag (Pflichtgrund). */
 export function CashBookTable({ cashBookId, rows, openingCents, closingCents, enabled }: Props) {
   return (
-    <div className="overflow-x-auto card" data-cash-book={cashBookId}>
+    <div tabIndex={0} className="overflow-x-auto card" data-cash-book={cashBookId}>
       <table className="w-full min-w-[48rem] text-left text-sm">
         <caption className="sr-only">Kassenbuch</caption>
         <thead className="border-b border-rule text-xs text-ink-muted">

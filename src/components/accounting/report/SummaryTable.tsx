@@ -14,7 +14,7 @@ function Block({ title, rows, report }: { title: string; rows: readonly SummaryR
       <h2 id={`sum-${title}`} className="mb-2 text-base font-semibold">
         {title}
       </h2>
-      <div className="overflow-x-auto card">
+      <div className="overflow-x-auto card" tabIndex={0}>
         <table className="w-full min-w-[64rem] text-left text-xs">
           <caption className="sr-only">{title}</caption>
           <thead className="border-b border-rule text-ink-muted">

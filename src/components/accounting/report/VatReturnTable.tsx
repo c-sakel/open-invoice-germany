@@ -40,7 +40,7 @@ export function VatReturnTable({ report }: { report: VatReturnReport }) {
       </dl>
 
       {report.lines.length > 0 ? (
-        <div className="overflow-x-auto card">
+        <div className="overflow-x-auto card" tabIndex={0}>
           <table className="w-full min-w-[44rem] text-left text-sm">
             <caption className="sr-only">{`Umsatzsteuer-Voranmeldung ${report.year} ${report.period}`}</caption>
             <thead className="border-b border-rule text-xs text-ink-muted">
@@ -86,7 +86,7 @@ export function VatReturnTable({ report }: { report: VatReturnReport }) {
           <h2 id="vat-kz" className="mb-2 text-base font-semibold">
             Summen je Kennzahl
           </h2>
-          <div className="overflow-x-auto card">
+          <div className="overflow-x-auto card" tabIndex={0}>
             <table className="w-full min-w-[28rem] text-left text-sm">
               <caption className="sr-only">Summen je Kennzahl</caption>
               <thead className="border-b border-rule text-xs text-ink-muted">

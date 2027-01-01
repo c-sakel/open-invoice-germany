@@ -93,7 +93,7 @@ export function EuerTable({ report }: { report: EuerReport }) {
             <h2 id={`euer-${s}`} className="mb-2 text-base font-semibold">
               {SECTION_TITLE[s]}
             </h2>
-            <div className="overflow-x-auto card">
+            <div className="overflow-x-auto card" tabIndex={0}>
               <table className="w-full min-w-[40rem] text-left text-sm">
                 <caption className="sr-only">{SECTION_TITLE[s]}</caption>
                 <thead className="border-b border-rule text-xs text-ink-muted">
@@ -121,7 +121,7 @@ export function EuerTable({ report }: { report: EuerReport }) {
             Werte je EÜR-Schlüssel
           </h2>
           <p className="mb-2 text-sm text-ink-soft">Ohne Formulartabelle des Jahres ist keine Zuordnung zu den Zeilen der Anlage möglich; Haben-positiv (Einnahmen +, Ausgaben −).</p>
-          <div className="overflow-x-auto card">
+          <div className="overflow-x-auto card" tabIndex={0}>
             <table className="w-full min-w-[32rem] text-left text-sm">
               <caption className="sr-only">Werte je EÜR-Schlüssel</caption>
               <tbody className="divide-y divide-rule">

@@ -17,7 +17,7 @@ export default async function PaymentMethodEditPage({ params }: { params: Promis
   return (
     <div className="space-y-6">
       <SettingsTabs active="zahlungsmethoden" />
-      <div className="flex items-center gap-3">
+      <div className="flex flex-col items-start gap-0.5">
         <Link href="/einstellungen/zahlungsmethoden" className="text-sm text-ink-muted hover:text-ink">
           ← Zahlungsmethoden
         </Link>

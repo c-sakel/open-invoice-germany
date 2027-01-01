@@ -25,7 +25,7 @@ export default async function TextTemplateEditPage({ params }: { params: Promise
   return (
     <div className="space-y-6">
       <SettingsTabs active="textvorlagen" />
-      <div className="flex items-center gap-3">
+      <div className="flex flex-col items-start gap-0.5">
         <Link href="/einstellungen/textvorlagen" className="text-sm text-ink-muted hover:text-ink">
           ← Dokumenttexte
         </Link>

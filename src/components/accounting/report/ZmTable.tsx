@@ -39,7 +39,7 @@ export function ZmTable({ report, csvHref, csvBlockedText }: { report: ZmReport;
         </ul>
       )}
 
-      <div className="overflow-x-auto card">
+      <div className="overflow-x-auto card" tabIndex={0}>
         <table className="w-full min-w-[34rem] text-left text-sm">
           <caption className="sr-only">{`Zusammenfassende Meldung ${report.year} ${report.period}`}</caption>
           <thead className="border-b border-rule text-xs text-ink-muted">

@@ -72,7 +72,7 @@ function Content({ page, year, thisYear, startYear, defaultMonth }: { page: Batc
               </Link>
             ))}
           </nav>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0}>
             <table className="w-full min-w-[32rem] text-left text-sm">
               <caption className="sr-only">{`Übergabestand ${year}`}</caption>
               <thead className="border-b border-rule text-xs text-ink-muted">
