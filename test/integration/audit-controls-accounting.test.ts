@@ -25,7 +25,7 @@ describe("Kontrollen der Buchhaltung", () => {
   it("leeres erstes Jahr: kein Alarm außer dem Hinweis auf offene Monate", async () => {
     const r = await runControls(o.orgId, { now: NOW });
     expect(r.action).toBe(0);
-    expect(r.rows.find((x) => x.key === "MONTHS_OPEN")).toMatchObject({ state: "HINT", count: 2, details: [{ text: "Januar 2044" }, { text: "Februar 2044" }] });
+    expect(r.rows.find((x) => x.key === "MONTHS_OPEN")).toMatchObject({ state: "HINT", count: 2, text: "2 Monate sind noch offen, der älteste ist Januar 2044." });
     expect(r.rows.find((x) => x.key === "BOOKINGS_LATE")?.state).toBe("OK");
   });
 

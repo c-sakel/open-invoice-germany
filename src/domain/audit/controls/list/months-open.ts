@@ -1,6 +1,6 @@
 import { dbInternal } from "@/lib/db";
 import { monthIndexOf, monthText, overdueMonthIndex, plural } from "../dates";
-import { DETAIL_MAX, type ControlDef } from "../types";
+import type { ControlDef } from "../types";
 
 export const monthsOpen: ControlDef = {
   key: "MONTHS_OPEN",
@@ -23,7 +23,6 @@ export const monthsOpen: ControlDef = {
       state: "HINT",
       count: open.length,
       text: `${plural(open.length, "Monat ist", "Monate sind")} noch offen, der älteste ist ${monthText(open[0])}.`,
-      details: open.slice(0, DETAIL_MAX).map((i) => ({ text: monthText(i) })),
     };
   },
 };

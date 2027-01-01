@@ -3,7 +3,7 @@ import { TonePill } from "@/components/StatusBadge";
 import { buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { headline, STATE_TEXT, subline } from "@/domain/audit/controls/state-text";
-import { CONTROL_GROUPS, type ControlGroup, type ControlOverview, type ControlRow, type ControlState } from "@/domain/audit/controls/types";
+import { CONTROL_GROUPS, DETAIL_MAX, type ControlGroup, type ControlOverview, type ControlRow, type ControlState } from "@/domain/audit/controls/types";
 
 /** Zeichen und Farbe je Stand; die Farbe allein sagt nie etwas, Zeichen und Wort stehen immer dabei. */
 const MARK: Readonly<Record<ControlState, { sign: string; cls: string; tone: "ledger" | "seal" | "stamp" | "neutral" }>> = {
@@ -15,10 +15,10 @@ const MARK: Readonly<Record<ControlState, { sign: string; cls: string; tone: "le
 
 const overall = (o: ControlOverview): ControlState => (o.action > 0 ? "ACTION" : o.hint > 0 ? "HINT" : "OK");
 
-/** Gesamtstand in einem Satz, darunter die roten Punkte zum Anspringen. */
+/** Gesamtstand in einem Satz, darunter alles Offene (Rotes zuerst) mit direktem Weg zur Stelle, an der es sich erledigen laesst. */
 export function ControlHeadline({ overview }: { overview: ControlOverview }) {
   const mark = MARK[overall(overview)];
-  const red = overview.rows.filter((r) => r.state === "ACTION");
+  const open = [...overview.rows.filter((r) => r.state === "ACTION"), ...overview.rows.filter((r) => r.state === "HINT")];
   return (
     <Card>
       <div className="flex items-start gap-4" data-testid="gesamtstand" data-state={overall(overview)}>
@@ -28,13 +28,16 @@ export function ControlHeadline({ overview }: { overview: ControlOverview }) {
         <div className="min-w-0 flex-1">
           <p className="text-xl font-bold leading-snug tracking-tight">{headline(overview)}</p>
           <p className="mt-0.5 text-sm text-ink-soft">{subline({ ...overview, total: overview.rows.length })}</p>
-          {red.length > 0 && (
-            <ul className="mt-2 flex flex-col">
-              {red.map((r) => (
-                <li key={r.key}>
-                  <a href={`#kontrolle-${r.key}`} className="inline-flex min-h-8 items-center py-1 text-sm font-medium text-pen hover:underline">
+          {open.length > 0 && (
+            <ul className="mt-3 flex flex-col">
+              {open.map((r) => (
+                <li key={r.key} className="flex items-start gap-2 text-sm">
+                  <span aria-hidden="true" className={`mt-1.5 grid size-5 shrink-0 place-items-center rounded-full text-xs font-bold ${MARK[r.state].cls}`}>
+                    {MARK[r.state].sign}
+                  </span>
+                  <AllowedLink href={r.href} className="inline-flex min-h-8 min-w-0 items-center py-1 font-medium text-pen hover:underline">
                     {r.text}
-                  </a>
+                  </AllowedLink>
                 </li>
               ))}
             </ul>
@@ -79,7 +82,7 @@ function Row({ row }: { row: ControlRow }) {
                 )}
               </li>
             ))}
-            {row.count > row.details.length && <li className="py-1 text-ink-muted">und {row.count - row.details.length} weitere</li>}
+            {row.details.length >= DETAIL_MAX && row.count > DETAIL_MAX && <li className="py-1 text-ink-muted">und weitere</li>}
           </ul>
         )}
         <details className="group mt-1 text-sm">

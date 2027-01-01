@@ -34,7 +34,11 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
         <AllowedLink href="/buchhaltung/datev" className="font-medium text-pen hover:underline">
           DATEV-Stapel
         </AllowedLink>
-        ; „An Kanzlei übergeben“ setzt nur den Vermerk, wenn die Kanzlei die Buchungen auf anderem Weg erhält. Ein übergebener Monat kann nur mit Nachtrag wieder geöffnet werden.
+        ; „An Kanzlei übergeben“ setzt nur den Vermerk, wenn die Kanzlei die Buchungen auf anderem Weg erhält. Ein übergebener Monat kann nur mit Nachtrag wieder geöffnet werden. Auf Wunsch schließt das Programm{" "}
+        <AllowedLink href="/einstellungen/buchhaltung#monate-abschliessen" className="font-medium text-pen hover:underline">
+          vergangene Monate von selbst ab
+        </AllowedLink>
+        .
       </p>
       {!setUp ? (
         <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">

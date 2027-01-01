@@ -1,5 +1,4 @@
 /** Kontrollbericht als PDF (zum Ablegen und Vorzeigen) und als Tabelle (CSV). */
-import { formatDateTimeDe } from "@/domain/audit/export-csv";
 import { dbInternal } from "@/lib/db";
 import { col, CSV_BOM, csvTable } from "@/domain/export/csv-writer";
 import { createPdfDocument } from "@/lib/pdf/document";
@@ -32,6 +31,12 @@ export function controlReportCsv(report: ControlReportDetail): string {
   );
 }
 
+const TIME = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Berlin" });
+/** Zeitpunkt in deutscher Ortszeit. */
+const at = (d: Date): string => `${TIME.format(d)} Uhr`;
+/** Ueberschrift: der Monat, beim Zwischenstand sein Tag. */
+const heading = (r: ControlReportDetail): string => `Kontrollbericht ${r.kind === "MONTHLY" ? reportTitle(r) : `vom ${TIME.format(r.createdAt).slice(0, 10)}`}`;
+
 const COLOR: Readonly<Record<ReportControl["state"], string>> = { OK: "#1a7f45", HINT: "#9a5b00", ACTION: "#b3261e", UNKNOWN: "#555555" };
 
 export function renderControlReportPdf(report: ControlReportDetail, company: string, name: (actor: string) => string, options: { compress?: boolean } = {}): Promise<Buffer> {
@@ -42,7 +47,7 @@ export function renderControlReportPdf(report: ControlReportDetail, company: str
       margins: { top: margin, bottom: margin + 12, left: margin, right: margin },
       compress: options.compress ?? true,
       pdfa: true,
-      info: { Title: `Kontrollbericht ${reportTitle(report)}`, Author: company, CreationDate: report.createdAt, ModDate: report.createdAt },
+      info: { Title: heading(report), Author: company, CreationDate: report.createdAt, ModDate: report.createdAt },
     });
     const chunks: Buffer[] = [];
     doc.on("data", (c: Buffer) => chunks.push(c));
@@ -52,10 +57,10 @@ export function renderControlReportPdf(report: ControlReportDetail, company: str
     const textWidth = width - 104;
     const bottom = doc.page.height - margin - 24;
 
-    doc.font("Helvetica-Bold").fontSize(18).fillColor("#000").text(`Kontrollbericht ${reportTitle(report)}`, { width });
+    doc.font("Helvetica-Bold").fontSize(18).fillColor("#000").text(heading(report), { width });
     doc.font("Helvetica").fontSize(10).fillColor("#333").text(company, { width });
     doc.moveDown(0.6);
-    doc.text(`Stand ${formatDateTimeDe(report.createdAt)} UTC, erstellt von ${name(report.actor)}. ${report.controls} Kontrollen, davon ${report.actionCount} mit Handlungsbedarf und ${report.hintCount} mit Hinweis.`, { width });
+    doc.text(`Stand ${at(report.createdAt)}, erstellt von ${name(report.actor)}. ${report.controls} Kontrollen, davon ${report.actionCount} mit Handlungsbedarf und ${report.hintCount} mit Hinweis.`, { width });
     doc.moveDown(0.8);
 
     let group = "";
@@ -84,7 +89,7 @@ export function renderControlReportPdf(report: ControlReportDetail, company: str
     }
 
     const after = [
-      ...report.acks.map((a) => `Gesehen am ${formatDateTimeDe(a.createdAt)} UTC von ${name(a.actor)}${a.note ? `: ${a.note}` : "."}`),
+      ...report.acks.map((a) => `Gesehen am ${at(a.createdAt)} von ${name(a.actor)}${a.note ? `: ${a.note}` : "."}`),
       `Prüfsumme des Inhalts (SHA-256): ${report.contentSha256}. ${report.verified ? "Sie stimmt mit dem Änderungsprotokoll überein." : "Sie stimmt NICHT mit dem Änderungsprotokoll überein."}`,
     ];
     doc.font("Helvetica").fontSize(9).fillColor("#333");

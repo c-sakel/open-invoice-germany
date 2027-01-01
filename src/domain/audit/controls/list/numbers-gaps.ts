@@ -15,7 +15,7 @@ export function gapResult(series: readonly NumberSeriesView[]): ControlResult | 
     // Bei Rechnungen und Gutschriften ist eine ungeklaerte Luecke immer zu klaeren, bei anderen Papieren ein Hinweis.
     state: missing(series.filter((s) => isTaxDoc(s.docType))) > 0 ? "ACTION" : "HINT",
     count,
-    text: `${count === 1 ? "1 Nummer fehlt" : `${count} Nummern fehlen`} ohne Erklärung.${note}`,
+    text: `${count === 1 ? "1 Nummer fehlt" : `${count} Nummern fehlen`} ohne Erklärung.`,
     details: series.flatMap((s) => s.gaps.map((g) => ({ text: `${NUMBERED_DOCS[s.docType]}: ${g.fromNumber}${g.count > 1 ? ` bis ${g.toNumber}` : ""}` }))).slice(0, DETAIL_MAX),
   };
 }
