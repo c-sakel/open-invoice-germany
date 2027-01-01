@@ -466,12 +466,31 @@ Steht ein Beleg auf „Unklar“, hat der Mailserver den Empfang nicht bestätig
 
 Schlägt ein Beleg fünfmal fehl, versucht der automatische Abruf ihn nicht mehr; „Jetzt abrufen“ versucht ihn erneut. Grenzen: siehe `docs/LIMITATIONEN.md`.
 
-## 2d. Konten automatisch abrufen (`Einstellungen → Kontoabruf`)
+## 2d. Konto verbinden (`Bank → Konto verbinden`)
 
-Optional und ab Werk **aus**. Die Anwendung ruft Umsätze deiner **eigenen** Konten per FinTS 3.0 (PIN/TAN) ab und legt sie in den Bankabgleich (`Bankabgleich`, Herkunft „Kontoabruf“). Sie liest nur; sie sendet nie Überweisungen oder Lastschriften. Gebucht wird weiterhin erst nach deiner Bestätigung.
+Tippe den Namen deiner Bank, die Bankleitzahl oder deine IBAN ein. Die Seite zeigt dann den einfachsten Weg für genau diese Bank und führt dich Schritt für Schritt hindurch. Ist noch kein Konto da, steht der Assistent direkt auf der Seite **Bank**.
+
+| Weg | Was du brauchst | Kosten | Danach |
+|---|---|---|---|
+| **Automatisch über open-banking.io** | Konto beim Dienst, Anmeldung bei deiner Bank | ab 3 € im Monat an den Dienst (Stand Januar 2027) | Umsätze kommen täglich von selbst |
+| **PayPal** | PayPal-Geschäftskonto, Client ID und Secret | kostenlos | Zahlungen, Gebühren, Erstattungen und Abhebungen kommen täglich von selbst |
+| **Direkt bei der Bank (FinTS)** | Produkt-ID, einmal beantragen (10 bis 15 Werktage), PIN und TAN | kostenlos | täglich von selbst, mit gespeicherter PIN |
+| **Datei hochladen** | Online-Banking | kostenlos | jedes Mal von Hand |
+
+- **open-banking.io:** Du legst dort ein Konto an, verbindest deine Bank und lädst die Datei `credentials.json` herunter. Diese Datei legst du im Assistenten ab. Das Programm prüft sie, zeigt die gefundenen Konten und holt die Umsätze. Der Dienst ist ein fremder Anbieter: Er sieht deine Umsätze, weil er sie bei der Bank abholt, und du schließt mit ihm einen eigenen Vertrag.
+- **PayPal:** Im PayPal-Entwicklerbereich legst du eine App an, schaltest „Transaction search“ ein und kopierst Client ID und Secret. PayPal braucht danach bis zu neun Stunden, bis die Freigabe wirkt. Jede Zahlung kommt mit vollem Betrag, die Gebühr steht als eigener Umsatz daneben und wird als Bankgebühr vorgeschlagen, eine Abhebung aufs Bankkonto als Umbuchung. Zahlungen zu offenen Rechnungen werden wie bei jedem Konto vorgeschlagen.
+- **Zustand je Konto:** Oben auf der Seite **Bank** steht für jedes Konto eine Karte mit Name, Stand, letztem Abruf und dem Tag, bis zu dem die Freigabe gilt. Ein Klick auf die Karte zeigt nur dieses Konto. **Jetzt abrufen** holt neue Umsätze sofort.
+- **Freigabe erneuern:** Banken lassen den Zugriff höchstens 180 Tage zu. Kurz vorher erinnert dich eine Benachrichtigung. Auf der Karte führt ein Knopf direkt zur Erneuerung.
+- **Trennen** entfernt die Zugangsdaten. Alle Umsätze und das Protokoll bleiben.
+
+Das Programm liest nur. Es sendet nie Überweisungen oder Lastschriften, und gebucht wird erst, wenn du zustimmst. Verbinden und trennen darf nur der Inhaber.
+
+### Direkt bei der Bank mit FinTS (`Einstellungen → Kontoabruf`)
+
+Ab Werk **aus**. Die Umsätze deiner **eigenen** Konten kommen per FinTS 3.0 (PIN/TAN) und liegen danach unter **Bank** (Herkunft „Kontoabruf“).
 
 1. **Produkt-ID beantragen:** FinTS-Zugänge sind registrierten Produkten vorbehalten. Beantrage die Nummer kostenlos bei der Deutschen Kreditwirtschaft (fints.org → Hersteller → Produktregistrierung, Kategorie Web-Server, Bearbeitung etwa 10 bis 15 Werktage) und trage sie unter Einstellungen → Kontoabruf ein. Sie gehört zu deiner Installation und wird nicht weitergegeben. Ohne sie ist die Einrichtung gesperrt.
-2. **Bankzugang einrichten:** Bankleitzahl, FinTS-Adresse (steht in den Hilfeseiten deiner Bank; nur `https`), Anmeldename und gegebenenfalls Kunden-ID eintragen, PIN eingeben, TAN-Verfahren wählen und die Konten auswählen, die abgerufen werden sollen. Die PIN wird nie angezeigt. Ändern sich Bankleitzahl, Adresse oder Anmeldename, wird die gespeicherte PIN entfernt und der automatische Abruf ausgeschaltet. „Entfernen“ archiviert den Zugang (das Protokoll bleibt).
+2. **Bankzugang einrichten:** Über den Assistenten sind Bankleitzahl und FinTS-Adresse schon ausgefüllt. Das Bankverzeichnis ist nicht amtlich: Klappt die Anmeldung nicht, vergleiche die Adresse mit den Hilfeseiten deiner Bank (nur `https`). Dann Anmeldename und gegebenenfalls Kunden-ID eintragen, PIN eingeben, TAN-Verfahren wählen und die Konten auswählen, die abgerufen werden sollen. Die PIN wird nie angezeigt. Ändern sich Bankleitzahl, Adresse oder Anmeldename, wird die gespeicherte PIN entfernt und der automatische Abruf ausgeschaltet. „Entfernen“ archiviert den Zugang (das Protokoll bleibt).
 3. **PIN-Modus:** Standard ist „PIN je Abruf“: Die PIN wird bei jedem manuellen Abruf eingegeben, während einer offenen Freigabe höchstens 5 Minuten im Arbeitsspeicher gehalten und nie gespeichert; einen automatischen Abruf gibt es dann nicht. „PIN speichern“ legt sie verschlüsselt ab (Schlüssel aus `AUTH_SECRET`) und ist Voraussetzung für den täglichen Abruf; du bestätigst dabei, dass die PIN mit einer TAN auch Zahlungen in deinem Online-Banking erlaubt, dieses Programm aber nur Abfragen sendet. Wird `AUTH_SECRET` geändert, muss die PIN neu eingegeben werden.
 4. **Freigabe:** Die Bank verlangt beim ersten Zugriff und spätestens alle 180 Tage eine starke Kundenauthentifizierung, darf aber auch früher fragen. Beim manuellen Abruf führt dich der Freigabe-Dialog: entweder Freigabe in der Banking-App (die Seite wartet) oder Eingabe einer TAN (Text oder Bild). chipTAN mit Flickercode wird nicht angeboten. Eine falsche TAN wird nicht automatisch wiederholt.
 5. **Täglicher Abruf:** Mit gespeicherter PIN und Status „Bereit“ schaltest du „Täglich automatisch abrufen“ ein. Der Lauf holt die letzten Tage (höchstens 89) und wartet nie auf eine Freigabe. Verlangt die Bank eine, endet der Lauf mit einer Benachrichtigung „Kontoabruf braucht Ihre Freigabe“; ein manueller Abruf nimmt den täglichen Lauf wieder auf. Etwa 10 Tage vor Ablauf der 180 Tage erinnert eine Benachrichtigung („spätestens bis …“). Ein Hinweis erscheint, wenn Umsätze älter als 89 Tage fehlen: dann manuell mit Freigabe abrufen oder die Datei hochladen.
@@ -829,7 +848,7 @@ Unter **Bank** liest die App Kontoauszüge deiner Bank und schlägt vor, welche 
 - **Kein ZIP:** Liefert die Bank ein Archiv, entpacke es vorher und lade die XML-Datei hoch. Die Datei darf höchstens 10 MB groß sein. MT940 wird nicht gelesen.
 - **CSV geht auch:** Bietet deine Bank kein CAMT an, nimm den CSV-Export. Die App erkennt Trennzeichen, Zeichensatz und Spalten selbst, auch wenn über der Kopfzeile noch Text steht. Erkennt sie die Spalten nicht, fragt sie **„Was steht in welcher Spalte?“** und zeigt dazu Beispiele aus der Datei. Steht das eigene Konto nicht in der Datei, wählst du es aus. Übernommen werden nur gebuchte Umsätze in Euro, Salden stehen nicht darin.
 - **PayPal:** Lade dort den Bericht der Aktivitäten als CSV herunter. Übernommen wird nur, was dein Guthaben ändert; die Gebühr wird ein eigener Umsatz. PayPal hat keine IBAN: Trage beim Geldkonto für PayPal die Kennung `XP40PAYPALEUR0000001` als IBAN ein.
-- **Noch nie importiert?** Dann zeigt die Seite Bank eine Anleitung in drei Schritten statt der Liste.
+- **Noch nie importiert?** Dann zeigt die Seite Bank den Assistenten **Konto verbinden** (siehe 2d) statt der Liste. Dort steht auch je Bank, wo der Kontoauszug zum Herunterladen liegt.
 - Auf der Seite wählst du die Datei aus oder ziehst sie hinein. Es erscheint zuerst eine **Vorschau** (Format, Konto, die ersten Zeilen, neue Umsätze, Duplikate, verworfene Einträge nach Grund, Warnungen). Erst **„Importieren"** speichert die Umsätze. Dieselbe Datei wird nur einmal importiert; bereits bekannte Umsätze aus einer anderen, überlappenden Datei werden als Duplikate erkannt und nicht doppelt angelegt. Lässt die Gegenpartei keine sichere Aussage zu (z. B. „Mueller“ und „Müller“ ohne IBAN), steht der Umsatz unter **„Bitte prüfen“** mit Tag, Betrag, Empfänger und dem Hinweis, ob er übersprungen oder als mögliche Dublette übernommen wurde.
 - Importiert werden **gebuchte Gutschriften** (Zahlungseingänge) und **Rückbuchungen**. Bei eingeschalteter Buchhaltung (siehe 6k) kommen Belastungen, Rückgaben eigener Überweisungen und die Salden des Auszugs hinzu und die Datei wird aufbewahrt; sonst werden Belastungen, Rückgaben eigener Überweisungen, nicht gebuchte Einträge und Beträge von 0 verworfen und nur gezählt.
 - Warnungen weisen z. B. auf ein unbekanntes Konto (IBAN weder bei der Firma noch bei einer Zahlungsart oder einem Geldkonto hinterlegt), mehrere Konten in einer Datei, Fremdwährungen oder enthaltene Rückbuchungen hin.
@@ -1129,11 +1148,16 @@ Unter **Belege → Fehlende Belege** stehen Kategorie-Buchungen von Bank und Kas
 ### Saldo-Abgleich
 Auf der Bankabgleich-Seite vergleicht die Karte **Saldo-Abgleich** je Bankkonto den jüngsten Auszugssaldo mit dem Saldo des Journals zum selben Tag. Bei einer Differenz siehst du, ab wann sie besteht, und welche Umsätze noch offen oder nur zur Hälfte umgebucht sind. Konten ohne Geldkonto sind markiert.
 
-### Kassenbuch (`Bank → Kasse`)
-- **Anlegen:** ein Kassenbuch je Kassenkonto (Name, optional ein vorhandenes Geldkonto; sonst das Kassenkonto der Buchungsregeln. Ist keines eingestellt oder weicht es ab, lehnt die Anwendung mit `CASH_ACCOUNT_MISMATCH` ab; ein Konto wird nie angelegt).
-- **Einträge:** Datum (nicht in der Zukunft), Einnahme oder Ausgabe, Brutto, Kategorie, optional Steuerschlüssel und Beleg. Die Nummer läuft je Kassenbuch lückenlos. **Der Bestand darf an keinem Tag negativ werden**; ein Eintrag oder Storno, der das verursachen würde, wird abgelehnt. Barzahlungen auf Rechnungen erscheinen in der Monatsliste mit.
+### Kassenbuch (`Bank → Kassenbuch`)
+- **Starten:** Zähl das Geld, trag den Betrag ein, sag, ob es vom Geschäftskonto oder von dir privat kommt, fertig. Weitere Kassenbücher legst du unter „Kassenbücher verwalten“ an (je Kassenbuch ein eigenes Buchungskonto; ein Konto wird nie neu angelegt).
+- **Eintragen:** Oben steht groß, was in der Kasse ist, daneben **Einnahme** und **Ausgabe**. Du trägst Betrag, Wofür und Kategorie ein, bei Bedarf den Steuersatz. Die Nummer läuft je Kassenbuch lückenlos.
+- **Beleg:** am Handy scannen, am Computer hochladen. Kann das Programm den Beleg nicht lesen, fragt es nur nach dem Namen des Geschäfts (über 250 € auch nach der Nummer) und übernimmt Tag und Betrag aus dem Eintrag.
+- **Aufteilen:** Ein Bon mit 19 % und 7 % oder mit verschiedenen Kategorien wird mit „Auf mehrere Kategorien aufteilen“ ein Eintrag mit bis zu zehn Teilen. Die Seite zeigt, wie viel noch zu verteilen ist.
+- **Geld zur Bank bringen** und **Geld von der Bank holen** sind Umbuchungen, keine Einnahmen oder Ausgaben. Die passende Zeile auf dem Kontoauszug bekommt die Kategorie „Umbuchung“. **Der Bestand darf an keinem Tag negativ werden**; ein Eintrag oder Storno, der das verursachen würde, wird abgelehnt. Barzahlungen auf Rechnungen erscheinen in der Monatsliste mit.
 - **Storno:** per Gegeneintrag mit Begründung; nichts wird gelöscht oder geändert.
-- **Kassensturz:** Du erfasst den gezählten Bestand zu einem Tag. Weicht er vom Buchbestand ab, wählst du die Kategorie für die Differenz; sie wird **ohne Steuer** gebucht (Mehrbetrag als Einnahme, Fehlbetrag als Ausgabe). Die Bemerkung gehört zum Zählprotokoll und steht im Prüfer-Export.
+- **Kasse zählen (Kassensturz):** Trag den gezählten Betrag ein oder zähl Scheine und Münzen einzeln. Stimmt er nicht, fragt die Seite, woher der Unterschied kommt; er wird **ohne Steuer** gebucht (Mehrbetrag als Einnahme, Fehlbetrag als Ausgabe). Die Bemerkung gehört zum Zählprotokoll und steht im Prüfer-Export.
+- **Monat abschließen** sperrt den ganzen Buchhaltungsmonat, also auch Bank und Belege. Das geht erst, wenn der Monat vorbei ist.
+- **Drucken (PDF)** und **Tabelle (CSV)** gibt es je Monat und für das ganze Jahr, mit Nummer, Kategorie, Steuersatz, Bestand, Beleg und Storno.
 - **Archivieren** geht nur bei Bestand 0.
 - Der Hinweis „Kein Kassensystem“ steht auf der Seite: eine offene Ladenkasse oder Registrierkasse mit Sicherheitseinrichtung ist nicht abgedeckt.
 

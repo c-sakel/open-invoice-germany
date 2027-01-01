@@ -20,6 +20,7 @@ import {
   type CashCountDto,
   type CashEntryDto,
   type CashReceiptDto,
+  type StartCashDto,
   type UiResult,
 } from "@/components/accounting/bank-cash-core";
 
@@ -49,7 +50,7 @@ export async function createCashBookAction(input: unknown): Promise<UiResult<{ i
 }
 
 /** Kasse in einem Schritt: Kassenbuch und, falls Geld darin liegt, der Anfangsbestand. */
-export async function startCashAction(input: unknown): Promise<UiResult<{ id: string; openingError: string | null }>> {
+export async function startCashAction(input: unknown): Promise<UiResult<StartCashDto>> {
   const g = await guard();
   if (!g) return { ok: false, error: FORBIDDEN };
   const r = await startCashCore(g.orgId, g.actor, input);

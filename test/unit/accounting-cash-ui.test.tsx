@@ -46,7 +46,7 @@ describe("Texte und Auswahl", () => {
   it("Fehlertexte der Kasse", () => {
     expect(bankCashErrorMessage("CASH_NOT_EMPTY")).toMatch(/Bestand 0,00 EUR/);
     expect(bankCashErrorMessage("CASH_ACCOUNT_MISMATCH")).toMatch(/DATEV/);
-    expect(bankCashErrorMessage("CASH_NEGATIVE", ["DAY:2473-03-02"])).toBe("Der Kassenbestand würde am 02.03.2473 negativ.");
+    expect(bankCashErrorMessage("CASH_NEGATIVE", ["DAY:2473-03-02"])).toBe("So viel Geld war am 02.03.2473 laut Kassenbuch nicht in der Kasse. Prüf den Betrag und ob vorher eine Einnahme fehlt.");
     expect(bankCashErrorMessage("CASH_NEGATIVE")).toBe("Der Kassenbestand würde negativ.");
     expect(bankCashErrorMessage("VALIDATION", ["NAME_IN_USE"])).toBe("Der Name ist schon vergeben.");
   });

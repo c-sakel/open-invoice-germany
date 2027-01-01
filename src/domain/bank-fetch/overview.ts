@@ -106,7 +106,8 @@ export async function loadBankOverview(orgId: string, now: Date = new Date()): P
       source,
       connectionId: link?.connection.id ?? null,
       autoEnabled: link?.connection.autoEnabled ?? false,
-      lastAt: link ? (link.lastFetchedTo === null ? null : link.connection.lastSuccessAt) : (imported.get(iban) ?? latest.get(iban) ?? null),
+      // Abgelaufene Freigabe: die Verbindung holt andere Konten weiter, dieses steht beim letzten eigenen Abruf.
+      lastAt: link ? (link.lastFetchedTo === null ? null : health === "EXPIRED" ? link.lastFetchedTo : link.connection.lastSuccessAt) : (imported.get(iban) ?? latest.get(iban) ?? null),
       consentUntil: until,
       health,
       openCount: open.get(iban) ?? 0,

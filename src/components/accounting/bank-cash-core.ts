@@ -83,15 +83,21 @@ const startCashSchema = cashBookSchema.pick({ name: true }).extend({
   idempotencyKey: bankIdempotencyKey,
 });
 
+export interface StartCashDto {
+  id: string;
+  /** DONE: eingetragen oder leer. EXISTS: im Konto steht schon ein anderer Betrag, bitte zaehlen. FAILED: Anfangsbestand fehlt noch. */
+  opening: "DONE" | "EXISTS" | "FAILED";
+}
+
 /** Kasse in einem Schritt einrichten: Kassenbuch und, falls schon Geld darin liegt, der erste Eintrag. */
-export async function startCashCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<{ id: string; openingError: string | null }>> {
+export async function startCashCore(orgId: string, actor: string, input: unknown, options: NowOption = {}): Promise<UiResult<StartCashDto>> {
   try {
     const v = startCashSchema.parse(input);
     await assertBankCashEnabled(orgId);
     const book = await createCashBook(orgId, { name: v.name, idempotencyKey: v.idempotencyKey }, actor, options);
     // Steht schon Geld im Konto (Einrichtung der Buchhaltung oder Wiederholung dieses Aufrufs), wird nichts noch einmal eingetragen.
     const balance = (await listCashBooks(orgId)).find((b) => b.id === book.id)?.balanceCents ?? 0;
-    if (v.openingCents === 0 || balance !== 0) return { ok: true, data: { id: book.id, openingError: null } };
+    if (balance !== 0 || v.openingCents === 0) return { ok: true, data: { id: book.id, opening: balance === v.openingCents ? "DONE" : "EXISTS" } };
     try {
       await addCashEntry(
         orgId,
@@ -108,9 +114,10 @@ export async function startCashCore(orgId: string, actor: string, input: unknown
         options,
       );
     } catch (e) {
-      return { ok: true, data: { id: book.id, openingError: bankCashFailure(e, "Anfangsbestand").error } };
+      bankCashFailure(e, "Anfangsbestand");
+      return { ok: true, data: { id: book.id, opening: "FAILED" } };
     }
-    return { ok: true, data: { id: book.id, openingError: null } };
+    return { ok: true, data: { id: book.id, opening: "DONE" } };
   } catch (e) {
     return bankCashFailure(e, "Kasse einrichten");
   }

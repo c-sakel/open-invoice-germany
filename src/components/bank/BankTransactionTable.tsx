@@ -13,7 +13,7 @@ import { AmountText } from "./AmountText";
 import { BankToast, type BankToastState } from "./BankToast";
 import { BankTransactionRow, type Exec } from "./BankTransactionRow";
 import type { AcceptRowDto, BankCatalogDto } from "./bank-accounting-core";
-import { preselected, proposalText, selectable, type BankRowView } from "./bank-view";
+import { counterpartyLabel, preselected, proposalText, selectable, type BankRowView } from "./bank-view";
 
 export const BANK_TAB_LABELS = { REVIEW: "Vorschlag prüfen", OPEN: "Offen", DONE: "Erledigt", ALL: "Alle" } as const;
 export type BankTabKey = keyof typeof BANK_TAB_LABELS;
@@ -149,7 +149,7 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
     if (!r.ok) return r.error;
     if (!r.data[0]?.ok) return r.data[0]?.error ?? "Die Zahlung wurde nicht gebucht.";
     setBulk(null);
-    booked(`Gebucht: ${row.counterpartyName ?? "Unbekannt"}, ${proposalText(proposal, row.currency)}.${proposal.notes.includes("RECEIPT_MISSING") ? " Der Beleg fehlt noch." : ""}`, r.data);
+    booked(`Gebucht: ${counterpartyLabel(row)}, ${proposalText(proposal, row.currency)}.${proposal.notes.includes("RECEIPT_MISSING") ? " Der Beleg fehlt noch." : ""}`, r.data);
     router.refresh();
     return null;
   }
@@ -174,7 +174,7 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
           const x = byId.get(c.id);
           return {
             id: c.id,
-            label: `${c.counterpartyName ?? "Unbekannt"}, ${formatCents(c.amountCents, c.currency)}, ${proposalText(c.proposal!, c.currency)}`,
+            label: `${counterpartyLabel(c)}, ${formatCents(c.amountCents, c.currency)}, ${proposalText(c.proposal!, c.currency)}`,
             error: x === undefined ? "keine Rückmeldung" : x.ok ? null : (x.error ?? "nicht gebucht"),
           };
         });
@@ -273,7 +273,7 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
                     />
                     <span className="min-w-0 flex-1">
                       <span className="flex justify-between gap-3 text-ink">
-                        <span className="min-w-0 [overflow-wrap:anywhere]">{r.counterpartyName ?? "Unbekannt"}</span>
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{counterpartyLabel(r)}</span>
                         <span className="tabular shrink-0 tabular-nums">
                           {r.direction === "DBIT" ? "−" : "+"}
                           {formatCents(r.amountCents, r.currency)}

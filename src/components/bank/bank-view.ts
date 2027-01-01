@@ -422,3 +422,8 @@ export function bankOrigin(raw: string): BankOrigin {
 export function originBadge(origin: BankRowView["origin"]): string | null {
   return origin === "FINTS" || origin === "ONLINE" ? "Kontoabruf" : origin === "PAYPAL" ? "PayPal" : null;
 }
+
+/** Name der Gegenseite; PayPal nennt bei eigenen Bewegungen (Abhebung, Umrechnung) keinen. */
+export function counterpartyLabel(row: Pick<BankRowView, "counterpartyName" | "origin">): string {
+  return row.counterpartyName ?? (row.origin === "PAYPAL" ? "PayPal" : "Unbekannt");
+}

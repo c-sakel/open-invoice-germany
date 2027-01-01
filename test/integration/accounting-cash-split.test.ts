@@ -72,7 +72,7 @@ describe("Einrichtung in einem Schritt", () => {
   it("legt Kassenbuch und Anfangsbestand an; eine Wiederholung trägt nichts doppelt ein", async () => {
     const input = { name: "Kasse", openingCents: 15_000, source: "BANK", idempotencyKey: key() };
     const first = await startCashCore(o.orgId, "tester", input, opts);
-    expect(first).toMatchObject({ ok: true, data: { openingError: null } });
+    expect(first).toMatchObject({ ok: true, data: { opening: "DONE" } });
     if (!first.ok) throw new Error(first.error);
     book = first.data.id;
     expect(await startCashCore(o.orgId, "tester", input, opts)).toEqual(first);
@@ -87,7 +87,7 @@ describe("Einrichtung in einem Schritt", () => {
   it("leere Kasse: kein Eintrag; fehlender Betrag wird abgelehnt", async () => {
     expect(await startCashCore(other.orgId, "tester", { name: "Kasse", openingCents: -1, idempotencyKey: key() }, opts)).toMatchObject({ ok: false });
     const r = await startCashCore(other.orgId, "tester", { name: "Kasse", openingCents: 0, idempotencyKey: key() }, opts);
-    expect(r).toMatchObject({ ok: true });
+    expect(r).toMatchObject({ ok: true, data: { opening: "DONE" } });
     expect(await dbInternal.cashEntry.count({ where: { orgId: other.orgId } })).toBe(0);
   });
 });

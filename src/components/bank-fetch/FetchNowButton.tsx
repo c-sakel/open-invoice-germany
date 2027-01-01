@@ -8,7 +8,8 @@ import { useAction } from "@/components/ui/use-action";
 export function FetchNowButton({ connectionId = null, variant = "primary" }: { connectionId?: string | null; variant?: ButtonVariant }) {
   const { run, pending, note } = useAction();
   return (
-    <div className="flex min-w-0 flex-col items-start gap-2">
+    // Der Hinweis steht unter der ganzen Knopfreihe, damit die Nachbarknoepfe nicht springen.
+    <div className="contents">
       <Button
         variant={variant}
         disabled={pending}
@@ -17,7 +18,7 @@ export function FetchNowButton({ connectionId = null, variant = "primary" }: { c
         {pending ? "Wird abgerufen …" : "Jetzt abrufen"}
       </Button>
       {note ? (
-        <p role="status" className={`max-w-prose rounded-md px-3 py-2 text-sm ${note.ok ? "bg-ledger-tint/12 text-ledger" : "bg-seal-tint/12 text-seal"}`}>
+        <p role="status" className={`order-last basis-full rounded-md px-3 py-2 text-sm ${note.ok ? "bg-ledger-tint/12 text-ledger" : "bg-seal-tint/12 text-seal"}`}>
           {note.text}
         </p>
       ) : null}

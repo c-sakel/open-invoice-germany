@@ -131,7 +131,7 @@ export const bankStatementSchema = z.object({
   id: z.string(),
   fileName: z.string().nullable(),
   format: z.string(),
-  origin: z.string().describe("UPLOAD oder FINTS"),
+  origin: z.string().describe("UPLOAD (Datei), FINTS, ONLINE (Kontodienst) oder PAYPAL"),
   schemaVersion: z.string(),
   accountIban: z.string().nullable().describe("Maskiert"),
   statementId: z.string().nullable(),

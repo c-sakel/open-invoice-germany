@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { berlinParts } from "@/lib/berlin-time";
+import { prisma } from "@/lib/db";
 import { getActiveOrg } from "@/lib/org";
 import { getAccountingSettings } from "@/domain/accounting/settings";
 import { listCashBooks } from "@/domain/accounting/cash/read";
 import { CASH_BOOK_NOTICE } from "@/domain/accounting/cash/texts";
 import { CashBookManager } from "@/components/accounting/cash/CashBookManager";
 import { StartCashCard } from "@/components/accounting/cash/StartCashCard";
+import { YearMissing } from "@/components/accounting/cash/YearMissing";
 import { IfAllowed, IfReadOnly } from "@/components/auth/RoleProvider";
 import { PageHeader } from "@/components/PageHeader";
 import { buttonClass } from "@/components/ui/Button";
@@ -20,6 +23,8 @@ export default async function CashBooksPage({ searchParams }: { searchParams: Pr
   const enabled = setUp && settings.enabled;
   // Das Kassenbuch ist eine GoBD-Aufzeichnung: bei ausgeschalteter Buchhaltung weiter lesbar, nur ohne Aktionen.
   const books = setUp ? await listCashBooks(org.id) : [];
+  const year = berlinParts(new Date()).year;
+  const yearReady = !enabled || (await prisma.fiscalYear.count({ where: { orgId: org.id, year } })) > 0;
   const active = books.filter((b) => !b.archived);
   // Eine Kasse ist der Normalfall: dann ohne Zwischenseite hinein. Die Liste steht unter `?alle=1`.
   if (active.length === 1 && (await searchParams).alle === undefined) redirect(`/buchhaltung/kasse/${active[0]!.id}`);
@@ -38,7 +43,8 @@ export default async function CashBooksPage({ searchParams }: { searchParams: Pr
           </IfAllowed>
         </div>
       ) : null}
-      {enabled && books.length === 0 ? (
+      {yearReady ? null : <YearMissing year={year} />}
+      {enabled && yearReady && books.length === 0 ? (
         <>
           <IfAllowed>
             <StartCashCard initialKey={randomUUID()} enabled={enabled} />

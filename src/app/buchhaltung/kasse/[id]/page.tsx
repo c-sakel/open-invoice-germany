@@ -12,6 +12,7 @@ import { CashBookTable, type CashRowDto } from "@/components/accounting/cash/Cas
 import { defaultTaxCodeFor } from "@/domain/accounting/tax-code/small-business";
 import { CashDesk } from "@/components/accounting/cash/CashDesk";
 import { CashMonthClose } from "@/components/accounting/cash/CashMonthClose";
+import { YearMissing } from "@/components/accounting/cash/YearMissing";
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import { PageHeader } from "@/components/PageHeader";
 import { buttonClass } from "@/components/ui/Button";
@@ -99,7 +100,8 @@ export default async function CashBookPage({ params, searchParams }: { params: P
   }));
   const books = await listCashBooks(org.id);
   const bookBalance = books.find((b) => b.id === id)?.balanceCents ?? view.closingCents;
-  const [lastCount, period] = await Promise.all([
+  const [yearReady, lastCount, period] = await Promise.all([
+    prisma.fiscalYear.count({ where: { orgId: org.id, year: current.year } }),
     prisma.cashCount.findFirst({ where: { orgId: org.id, cashBookId: id }, orderBy: [{ countDate: "desc" }, { createdAt: "desc" }], select: { countDate: true } }),
     prisma.accountingPeriod.findFirst({ where: { orgId: org.id, year, month }, select: { status: true } }),
   ]);
@@ -124,6 +126,12 @@ export default async function CashBookPage({ params, searchParams }: { params: P
           </Link>
         }
       />
+      {one(sp.start) === "vorhanden" && lastCount === null ? (
+        <p role="status" className="max-w-3xl rounded-[var(--radius-card)] bg-seal-tint/12 px-4 py-3 text-sm text-seal">
+          In deiner Buchhaltung stand schon Geld in der Kasse. Stimmt der Betrag nicht, klick auf „Kasse zählen“ und trag ein, was wirklich da ist.
+        </p>
+      ) : null}
+      {settings.enabled && yearReady === 0 ? <YearMissing year={current.year} /> : null}
       {one(sp.start) === "offen" && view.rows.length === 0 ? (
         <p role="alert" className="max-w-3xl rounded-[var(--radius-card)] bg-seal-tint/12 px-4 py-3 text-sm text-seal">
           Das Kassenbuch ist angelegt, der Anfangsbestand aber noch nicht. Trag ihn über „Geld von der Bank holen“ oder als Einnahme „Privateinlage“ ein.

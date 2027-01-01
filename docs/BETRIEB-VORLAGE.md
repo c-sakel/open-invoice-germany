@@ -247,7 +247,7 @@ Das lokale Auslesen der PDF-Textebene braucht keine Einstellung. Die **KI-Ausles
 Der Abruf von Bankumsätzen ist ab Werk **aus** (Einstellungen → Kontoabruf). Wer ihn einschaltet, beachtet:
 
 1. **Produkt-ID:** Der Abruf braucht eine für diese Installation bei der Deutschen Kreditwirtschaft registrierte FinTS-Produkt-ID (fints.org, kostenlos). Sie wird nur in der Oberfläche eingetragen und steht nie im Repository oder Image.
-2. **Ausgehende Verbindung (Egress):** `https` (Port 443) zur FinTS-Adresse der Bank. `FINTS_HOSTS` (Komma-Liste) beschränkt die erlaubten Server; leer erlaubt alle öffentlichen Hosts (private und lokale Adressbereiche bleiben gesperrt). `FINTS_NETWORK=0` sperrt jeden Verbindungsaufbau. Ein Server mit privater Zertifizierungsstelle braucht `NODE_EXTRA_CA_CERTS`.
+2. **Ausgehende Verbindung (Egress):** `https` (Port 443) zur FinTS-Adresse der Bank. `FINTS_HOSTS` (Komma-Liste) beschränkt die erlaubten Server; leer erlaubt alle öffentlichen Hosts (private und lokale Adressbereiche bleiben gesperrt). `FINTS_NETWORK=0` sperrt jeden Verbindungsaufbau. Für den Kontodienst und PayPal müssen zusätzlich deren Server erreichbar sein (`open-banking.io`, `api-m.paypal.com`). Ein Server mit privater Zertifizierungsstelle braucht `NODE_EXTRA_CA_CERTS`.
 3. **Ein Prozess:** Die Freigabe-Sitzung lebt im Arbeitsspeicher; der Container läuft als einzelne Instanz. Ein Neustart während einer Freigabe bricht sie ab.
 4. **Scheduler:** Der Job `bank-fetch` läuft im Takt des Schedulers nach `mailbox`.
 5. **PIN:** Sie liegt, wenn gespeichert, nur verschlüsselt in der Datenbank (Schlüssel aus `AUTH_SECRET`); wird `AUTH_SECRET` geändert, muss sie neu eingegeben werden. Die Sicherung bleibt unverändert (Datenbank).

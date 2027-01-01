@@ -103,7 +103,7 @@ describe("Kasse: Eintrag, Storno, Zählung", () => {
 
     expect(await addCashEntryCore(o.orgId, ACTOR, entry(book, "2473-03-02", "OUT", 20_000, "PRIVATENTNAHME"), opts)).toEqual({
       ok: false,
-      error: "Der Kassenbestand würde am 02.03.2473 negativ.",
+      error: "So viel Geld war am 02.03.2473 laut Kassenbuch nicht in der Kasse. Prüf den Betrag und ob vorher eine Einnahme fehlt.",
     });
     expect(await addCashEntryCore(o.orgId, ACTOR, entry(book, "2473-03-02", "OUT", 2_500, "PRIVATENTNAHME"), opts)).toMatchObject({ ok: true, data: { seq: 2 } });
   });

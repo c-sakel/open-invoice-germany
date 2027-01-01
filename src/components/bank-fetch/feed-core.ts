@@ -77,7 +77,7 @@ export async function loadFeedConnections(orgId: string, now: Date = new Date())
   );
 }
 
-const newText = (n: number): string => (n === 0 ? "Alles aktuell, keine neuen Umsätze." : n === 1 ? "1 neuer Umsatz geholt." : `${n} neue Umsätze geholt.`);
+const newText = (n: number, complete: boolean): string => (n === 0 ? (complete ? "Alles aktuell, keine neuen Umsätze." : "Keine neuen Umsätze.") : n === 1 ? "1 neuer Umsatz geholt." : `${n} neue Umsätze geholt.`);
 
 export interface FeedFetchUi {
   imported: number;
@@ -107,7 +107,7 @@ export async function fetchFeedsCore(orgId: string, actor: string, id: unknown):
       }
     }
     if (!fetched && problems.size > 0) return { ok: false, error: [...problems].join(" ") };
-    return { ok: true, data: { imported, text: newText(imported), problems: [...problems] } };
+    return { ok: true, data: { imported, text: newText(imported, problems.size === 0), problems: [...problems] } };
   } catch (e) {
     return failure(e, "Abruf");
   }

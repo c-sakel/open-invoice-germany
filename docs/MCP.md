@@ -364,7 +364,7 @@ Schreibende Werkzeuge nur bei eingeschalteter Buchhaltung (sonst Fehler `NOT_ENA
 | `archive_cash_book` | Kassenbuch archivieren (nur bei Bestand 0, sonst `CASH_NOT_EMPTY`) | „Archiviere das Kassenbuch." |
 | `create_cash_book` | Kassenbuch anlegen (`name`, optional `accountNumber` eines vorhandenen Geldkontos, sonst das Kassenkonto der Buchungsregeln; fehlt es: `CASH_ACCOUNT_MISMATCH`) | „Lege ein Kassenbuch an." |
 | `list_cash_entries` | Monatsliste eines Kassenbuchs (`year`, `month`): Anfangs- und Endbestand, Bestand nach jeder Zeile, Tage mit negativem Tagesendbestand | „Zeig das Kassenbuch für Oktober." |
-| `add_cash_entry` | Kasseneintrag buchen (`date` nicht in der Zukunft, `direction` `IN`/`OUT`, `amountCents` brutto, `categoryKey`, optional `taxCode`, `receiptId`); der Bestand darf nie negativ werden (`CASH_NEGATIVE`) | „Buche 12,50 Euro Porto aus der Kasse." |
+| `add_cash_entry` | Kasseneintrag buchen (`date` nicht in der Zukunft, `direction` `IN`/`OUT`, `amountCents` brutto, `categoryKey` mit optional `taxCode`, oder `parts` für mehrere Kategorien und Steuersätze; optional `receiptId`); der Bestand darf nie negativ werden (`CASH_NEGATIVE`) | „Buche 12,50 Euro Porto aus der Kasse." |
 | `reverse_cash_entry` | Kasseneintrag per Gegeneintrag stornieren (`reason` 10 bis 500 Zeichen) | „Storniere den Eintrag." |
 | `count_cash` | Kassensturz: gezählter Bestand (`countedCents`) zum Tag gegen den Buchbestand; bei Differenz ist `differenceCategoryKey` Pflicht (ohne Steuer); optional `note` | „Erfasse den Kassensturz: 342,80 Euro." |
 
@@ -403,7 +403,7 @@ Nur Status und Protokoll des automatischen Kontoabrufs, mit denselben Domainfunk
 
 | Tool | Zweck | Beispiel |
 |---|---|---|
-| `get_bank_fetch_status` | Bankzugänge mit Zustand, letztem Abruf, Fehlercode und Frist der nächsten Freigabe | „Läuft der Kontoabruf?" |
+| `get_bank_fetch_status` | Bankzugänge (FinTS, Kontodienst, PayPal) mit Zustand, Konten, letztem Stand, letztem Abruf, Fehlercode und Frist der nächsten Freigabe | „Läuft der Kontoabruf?" |
 | `list_bank_fetch_runs` | Abrufprotokoll (neueste zuerst; `connectionId`, `limit`, `updatedSince` mit `cursor`) | „Was hat der letzte Abruf gebracht?" |
 
 ### Eingangsrechnungen

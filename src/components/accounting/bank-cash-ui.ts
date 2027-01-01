@@ -20,7 +20,7 @@ export function bankCashErrorMessage(code: AccountingErrorCode, details: readonl
   if (code === "CASH_ACCOUNT_MISMATCH") return CASH_ACCOUNT_MISMATCH_TEXT;
   if (code === "CASH_NEGATIVE") {
     const day = details.map((d) => (d.startsWith(CASH_DETAIL.DAY_PREFIX) ? d.slice(CASH_DETAIL.DAY_PREFIX.length) : null)).find((d) => d !== null && /^\d{4}-\d{2}-\d{2}$/.test(d));
-    if (day) return `Der Kassenbestand würde am ${dayLabel(day)} negativ.`;
+    if (day) return `So viel Geld war am ${dayLabel(day)} laut Kassenbuch nicht in der Kasse. Prüf den Betrag und ob vorher eine Einnahme fehlt.`;
   }
   if (code === "VALIDATION") {
     if (details.includes(CASH_DETAIL.PARTS_SUM)) return "Die Teile ergeben zusammen nicht den ganzen Betrag.";

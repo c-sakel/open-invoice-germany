@@ -18,7 +18,7 @@ const STATUS: Record<AccountHealth, { text: string; cls: string }> = {
 
 function lastText(a: BankAccountOverview): string {
   if (a.lastAt === null) return a.source === "FILE" ? "Noch keine Datei" : "Noch nicht abgerufen";
-  return a.source === "FILE" ? `Letzte Datei ${formatDay(a.lastAt.toISOString())}` : `Abgerufen ${formatDateTime(a.lastAt.toISOString())}`;
+  return a.source === "FILE" ? `Letzte Datei ${formatDay(a.lastAt.toISOString())}` : `Abgerufen ${a.health === "EXPIRED" ? formatDay(a.lastAt.toISOString()) : formatDateTime(a.lastAt.toISOString())}`;
 }
 
 export function BankAccountBar({ accounts, selected, hrefOf }: { accounts: BankAccountOverview[]; selected: string | null; hrefOf: (key: string | null) => string }) {

@@ -768,10 +768,10 @@ Lesen braucht `read`; alles, was importiert oder bucht, `write` — wie `POST /a
 
 | Endpunkt | Scope | Zweck |
 |---|---|---|
-| `GET /api/v1/Settings/bankFetch` | `read` | Status: `productIdConfigured`, `autoHour`, Bankzugänge (`id`, `label`, `bankCode`, `state`, `pinMode`, `autoEnabled`, `userIdMasked`, `lastAttemptAt`, `lastSuccessAt`, `lastErrorCode`, `scaRenewBy`) mit Konten (`ibanMasked`, `currency`, `selected`, `camtSupported`, `lastFetchedTo`) |
+| `GET /api/v1/Settings/bankFetch` | `read` | Status: `productIdConfigured`, `autoHour`, Bankzugänge (`id`, `kind` `FINTS`, `ONLINE` oder `PAYPAL`, `label`, `bankCode`, `state`, `pinMode`, `autoEnabled`, `userIdMasked`, `lastAttemptAt`, `lastSuccessAt`, `lastErrorCode`, `scaRenewBy`) mit Konten (`bankName`, `consentUntil` Ende der Freigabe, `balanceCents` und `balanceAt` zuletzt gemeldeter Stand, `ibanMasked`, `currency`, `selected`, `camtSupported`, `lastFetchedTo`) |
 | `GET /api/v1/BankFetchRun` | `read` | Abrufprotokoll je Konto (neueste zuerst; Filter `connectionId`, `limit` höchstens 100; mit `updatedSince` und `cursor` Abgleich in aufsteigender Reihenfolge, bezogen auf den Anlagezeitpunkt) |
 
-Produkt-ID, Adresse, PIN und Kennung werden nie ausgegeben (die Kennung nur maskiert). Einrichtung, Freigabe und Abruf lassen sich nicht per REST anstoßen: Jeder Bankdialog kann eine Freigabe auf dem Telefon auslösen. Importierte Umsätze erscheinen in `BankStatement` und `BankTransaction` mit dem Feld `origin` (`UPLOAD` oder `FINTS`).
+Produkt-ID, Adresse, PIN, Secret und Zugangsdatei werden nie ausgegeben, die FinTS-Kennung nur maskiert. Einrichtung, Freigabe und Abruf lassen sich nicht per REST anstoßen: Jeder Bankdialog kann eine Freigabe auf dem Telefon auslösen. Importierte Umsätze erscheinen in `BankStatement` und `BankTransaction` mit dem Feld `origin` (`UPLOAD`, `FINTS`, `ONLINE` oder `PAYPAL`).
 
 ## Eingangsrechnungen
 
@@ -937,7 +937,7 @@ Schreibende Aufrufe nur bei eingeschalteter Buchhaltung (sonst `409` `NOT_ENABLE
 | `POST /api/v1/Accounting/BankRule/{id}/archive` | Regel archivieren |
 | `GET /api/v1/Accounting/BankRuleHit?ruleId&transactionId&limit` | Trefferprotokoll (neueste zuerst, `limit` höchstens 200): `outcome` `SUGGESTED`, `AUTO_BOOKED`, `AUTO_SKIPPED` mit festem `reasonCode` |
 | `GET`/`POST /api/v1/Accounting/CashBook` | Kassenbücher mit Bestand lesen bzw. anlegen (`name`, optional `accountNumber` eines vorhandenen Geldkontos, sonst das Kassenkonto der Buchungsregeln; ist keines gesetzt oder weicht es ab: `409` `CASH_ACCOUNT_MISMATCH`; es wird nie ein Konto angelegt); `201` |
-| `GET`/`POST /api/v1/Accounting/CashBook/{id}/entries` | Monatsliste (`year`, `month`, Berliner Monat; Anfangs-/Endbestand, Bestand je Zeile, Tage mit negativem Tagesendbestand) bzw. Eintrag buchen (`date`, `direction` `IN`/`OUT`, `amountCents` brutto, `categoryKey`, optional `taxCode`, `receiptId`, `text`); `409` `CASH_NEGATIVE`, wenn der Bestand unter null fiele |
+| `GET`/`POST /api/v1/Accounting/CashBook/{id}/entries` | Monatsliste (`year`, `month`, Berliner Monat; Anfangs-/Endbestand, Bestand je Zeile, Tage mit negativem Tagesendbestand) bzw. Eintrag buchen (`date`, `direction` `IN`/`OUT`, `amountCents` brutto, `categoryKey` mit optional `taxCode`, oder statt beidem `parts` mit 2 bis 10 Teilen aus `categoryKey`, optional `taxCode`, `amountCents`, die zusammen `amountCents` ergeben; optional `receiptId`, `text`). Jede Zeile der Liste nennt ihre `parts`. `409` `CASH_NEGATIVE`, wenn der Bestand unter null fiele |
 | `POST /api/v1/Accounting/CashBook/{id}/entries/{entryId}/reverse` | Eintrag per Gegeneintrag stornieren (`reason`) |
 | `POST /api/v1/Accounting/CashBook/{id}/entries/{entryId}/receipt` | Beleg nachträglich mit einem Eintrag verknüpfen (`incomingInvoiceId`) |
 | `POST /api/v1/Accounting/CashBook/{id}/archive` | Kassenbuch archivieren, nur bei Bestand 0 (sonst `409` `CASH_NOT_EMPTY`); fremde Kennung `404` |

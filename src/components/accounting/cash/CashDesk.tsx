@@ -56,7 +56,7 @@ export function CashDesk({ cashBookId, balanceCents, countText, categories, toda
           <IfAllowed>
             <div className="grid grid-cols-2 gap-3">
               {(["IN", "OUT"] as const).map((m) => (
-                <Button key={m} variant={open === null || open.mode === m ? "primary" : "secondary"} aria-expanded={open?.mode === m} className="min-h-16 text-lg sm:min-w-44" onClick={() => show(m)}>
+                <Button key={m} variant={open === null || open.mode === m ? "primary" : "secondary"} aria-expanded={open?.mode === m} className="min-h-16 text-lg! sm:min-w-44" onClick={() => show(m)}>
                   <span aria-hidden="true">{m === "IN" ? "+" : "−"}</span> {TITLES[m]}
                 </Button>
               ))}

@@ -29,7 +29,7 @@ export function AmountField({ label = "Betrag", value, onChange, autoFocus = fal
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder="0,00"
-          className={`${inputCls} w-full pr-10 text-right text-2xl font-bold tabular-nums`}
+          className={`${inputCls} w-full pr-10 text-right text-2xl! font-bold tabular-nums`}
         />
         <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3.5 grid place-items-center text-lg text-ink-muted">
           €

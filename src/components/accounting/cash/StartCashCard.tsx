@@ -30,7 +30,7 @@ export function StartCashCard({ initialKey, enabled }: { initialKey: string; ena
         return setError("Die Anfrage ist fehlgeschlagen. Bitte noch einmal auf den Knopf klicken.");
       }
       if (!r.ok) return setError(r.error);
-      router.push(`/buchhaltung/kasse/${r.data.id}${r.data.openingError !== null ? "?start=offen" : ""}`);
+      router.push(`/buchhaltung/kasse/${r.data.id}${r.data.opening === "DONE" ? "" : r.data.opening === "EXISTS" ? "?start=vorhanden" : "?start=offen"}`);
       router.refresh();
     });
   }

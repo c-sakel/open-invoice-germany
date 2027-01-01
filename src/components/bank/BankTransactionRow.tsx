@@ -17,7 +17,7 @@ import { BankIgnoreDialog } from "./BankIgnoreDialog";
 import { BankMatchDialog } from "./BankMatchDialog";
 import { BankReasonDialog } from "./BankReasonDialog";
 import { BankRowMenu, type RowMenuItem } from "./BankRowMenu";
-import { PROPOSAL_NOTE_LABELS, RETURN_REASON_LABELS, describeReturnResult, isOpenRow, originBadge, proposalReason, proposalText, restCents, type BankActionResult, type BankRowView } from "./bank-view";
+import { PROPOSAL_NOTE_LABELS, counterpartyLabel, RETURN_REASON_LABELS, describeReturnResult, isOpenRow, originBadge, proposalReason, proposalText, restCents, type BankActionResult, type BankRowView } from "./bank-view";
 
 const dayFmt = new Intl.DateTimeFormat("de-DE", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" });
 const TAG = "inline-block rounded px-1.5 py-0.5 text-xs font-medium";
@@ -50,7 +50,7 @@ export function BankTransactionRow({ row, exec, onAccept, catalog }: Props) {
   const proposal = open ? (row.proposal ?? null) : null;
   const isReturn = row.status === "RETURN" || row.status === "RETURN_DONE";
   const undoable = row.matches.filter((m) => m.kind === "PAYMENT" && m.paymentId && !m.undone);
-  const name = row.counterpartyName ?? "Unbekannt";
+  const name = counterpartyLabel(row);
   const origin = originBadge(row.origin);
   const onMatch = (allocations: Parameters<Parameters<typeof BankMatchDialog>[0]["onConfirm"]>[0]) =>
     exec(confirmMatchAction(row.id, { allocations, expectedAllocatedCents: row.allocatedCents }), (d) => (d.payments === 1 ? "Gebucht." : `${d.payments} Zahlungen gebucht.`), true);

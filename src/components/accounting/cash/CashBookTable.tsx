@@ -45,7 +45,6 @@ interface Props {
 
 const KIND_LABEL: Readonly<Record<string, string>> = {
   BANK: "Bank",
-  COUNT_DIFF: "Kassendifferenz",
   REVERSAL: "Storno",
 };
 
