@@ -137,7 +137,7 @@ export async function createContactFromIncoming(
 
   return withChangeLogRetry(() =>
     dbInternal.$transaction(async (tx) => {
-      const c = await createCustomerWithinTx(tx, orgId, parsed.data);
+      const c = await createCustomerWithinTx(tx, orgId, parsed.data, actor);
       const res = await tx.incomingInvoice.updateMany({
         where: { id, orgId, status: row.status, supplierContactId: null, bookedEntryId: null },
         data: { supplierContactId: c.id },

@@ -4,12 +4,12 @@
  * Zuordnungszeilen) und gilt nur, solange der Hash zur aktuellen Konfiguration passt.
  */
 import { dbInternal } from "@/lib/db";
-import { lockOrganization } from "@/lib/db-lock";
 import type { Prisma } from "@/generated/prisma/client";
 import { logActivity } from "@/domain/activity/log";
 import { datevConfirmNoteSchema, datevSettingsInputSchema, type DatevSettingsInput } from "@/schemas/datev";
 import { datevConfigHash, type DatevConfigSettings } from "./confirm-hash";
 import { DatevError } from "./errors";
+import { recordChanges, recordedTx } from "@/domain/audit/record";
 
 type Db = Prisma.TransactionClient | typeof dbInternal;
 
@@ -186,8 +186,7 @@ function parseInput(raw: unknown): DatevSettingsInput {
 
 export async function saveDatevSettings(orgId: string, rawInput: unknown, actor: string, now: Date = new Date()): Promise<DatevSettingsView> {
   const input = parseInput(rawInput);
-  return dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
+  return recordedTx(orgId, async (tx) => {
     const existing = await tx.datevSettings.findUnique({ where: { orgId }, select: SETTINGS_SELECT });
     const base: DatevConfigSettings = existing ? toConfig(existing) : DEFAULTS;
     const merged: DatevConfigSettings = { ...base };
@@ -207,7 +206,9 @@ export async function saveDatevSettings(orgId: string, rawInput: unknown, actor:
     if (existing && merged.accountLength !== existing.accountLength) await assertAccountLengthChange(tx, orgId, merged.accountLength);
     const data = toConfig(merged);
     // confirmed* wird hier nie geschrieben: die Bestaetigung erlischt durch den Hashvergleich.
-    await tx.datevSettings.upsert({ where: { orgId }, create: { orgId, ...data }, update: data, select: { id: true } });
+    await recordChanges(tx, { orgId, actor, at: now }, { table: "DATEV_SETTINGS", where: { orgId } }, () =>
+      tx.datevSettings.upsert({ where: { orgId }, create: { orgId, ...data }, update: data, select: { id: true } }),
+    );
     if (changed.length > 0 || !existing) {
       await logActivity(tx, { orgId, entityType: "DATEV", entityId: orgId, type: "DATEV_SETTINGS_SAVED", actor, data: { changed } });
     }
@@ -226,8 +227,7 @@ export async function confirmDatevMapping(orgId: string, rawNote: unknown, actor
   const n = datevConfirmNoteSchema.safeParse(rawNote);
   if (!n.success) throw new DatevError("VALIDATION", "Notiz: 3 bis 200 Zeichen ohne Steuerzeichen.");
   const note = n.data;
-  return dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
+  return recordedTx(orgId, async (tx) => {
     const row = await tx.datevSettings.findUnique({ where: { orgId }, select: SETTINGS_SELECT });
     if (!row) throw new DatevError("SETTINGS_INCOMPLETE", "Einstellungen fehlen.");
     const s = toConfig(row);
@@ -249,7 +249,9 @@ export async function confirmDatevMapping(orgId: string, rawNote: unknown, actor
       throw new DatevError("SETTINGS_INCOMPLETE", "Pflichtzuordnung fehlt: mindestens ein Erlöskonto muss zugeordnet sein.");
     }
     const hash = datevConfigHash(s, mapping);
-    await tx.datevSettings.update({ where: { orgId }, data: { confirmedHash: hash, confirmedAt: new Date(), confirmedNote: note }, select: { id: true } });
+    await recordChanges(tx, { orgId, actor, action: "CONFIRM" }, { table: "DATEV_SETTINGS", where: { orgId } }, () =>
+      tx.datevSettings.update({ where: { orgId }, data: { confirmedHash: hash, confirmedAt: new Date(), confirmedNote: note }, select: { id: true } }),
+    );
     await logActivity(tx, { orgId, entityType: "DATEV", entityId: orgId, type: "DATEV_MAPPING_CONFIRMED", actor, data: { note, mappingRows: mapping.length } });
     const after = await tx.datevSettings.findUnique({ where: { orgId }, select: SETTINGS_SELECT });
     return buildView(tx, orgId, after);

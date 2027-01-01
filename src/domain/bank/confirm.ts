@@ -182,6 +182,20 @@ async function confirmBankMatchInTx(orgId: string, txId: string, raw: unknown, o
         });
       }
 
+      await appendChangeLog(tx, {
+        orgId,
+        entity: BANK_TRANSACTION_ENTITY,
+        entityId: txId,
+        action: "ASSIGN",
+        actor: opts.actor,
+        at: now,
+        diff: {
+          targets: payments.map((p) => ({ invoiceId: p.invoiceId, paymentId: p.paymentId })),
+          amountsCents: input.allocations.map((a) => a.amountCents),
+          allocatedCents: { from: bankTx.allocatedCents, to: allocated },
+          status: { from: bankTx.status, to: allocated >= bankTx.amountCents ? "MATCHED" : "PARTIAL" },
+        },
+      });
       await logActivity(tx, {
         orgId,
         entityType: "BANK_TRANSACTION",

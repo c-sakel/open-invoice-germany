@@ -15,6 +15,7 @@ import { INVARIANT_TEXT, loadView, type BankActionOptions, type BankTransactionV
 import { returnHintsForPage } from "./suggest";
 import { assertAllocationInvariantWithinTx } from "@/domain/accounting/bank/invariant";
 import type { Prisma } from "@/generated/prisma/client";
+import { appendChangeLog } from "@/domain/audit";
 
 const TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 } as const;
 
@@ -177,6 +178,15 @@ export async function confirmBankReturn(orgId: string, txId: string, raw: unknow
       const upd = await tx.bankTransaction.updateMany({ where: { id: txId, orgId, status: "RETURN" }, data: { status: "RETURN_DONE" } });
       if (upd.count === 0) throw new BankConflictError();
       await assertAllocationInvariantWithinTx(tx, orgId, txId, () => new BankConflictError(INVARIANT_TEXT));
+      await appendChangeLog(tx, {
+        orgId,
+        entity: "BANK_TRANSACTION",
+        entityId: txId,
+        action: "RETURN_BOOKED",
+        actor: opts.actor,
+        at: now,
+        diff: { invoiceId: payment.invoiceId, paymentId: payment.id, amountCents, reason, status: { from: "RETURN", to: "RETURN_DONE" } },
+      });
       await logActivity(tx, {
         orgId,
         entityType: "BANK_TRANSACTION",

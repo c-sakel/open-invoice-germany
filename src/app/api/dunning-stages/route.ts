@@ -4,6 +4,7 @@ import { getActiveOrg } from "@/lib/org";
 import { listDunningStages, createDunningStage, DunningStageError } from "@/domain/dunning/stages";
 import { describeError } from "@/lib/safe-error";
 import { validationResponse } from "@/lib/http/validation-response";
+import { requireSessionActor } from "@/lib/auth/require-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ export async function POST(req: Request) {
   try {
     const org = await getActiveOrg();
     const body = await req.json();
-    const stage = await createDunningStage(org.id, body);
+    const stage = await createDunningStage(org.id, body, await requireSessionActor());
     return NextResponse.json({ stage }, { status: 201 });
   } catch (e) {
     if (e instanceof z.ZodError) {

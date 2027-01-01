@@ -13,7 +13,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export const POST = withApi<{ id: string; addressId: string }>(async (_req, ctx) => {
-  const address = await setDefaultAddress(ctx.orgId, ctx.params.id, ctx.params.addressId);
+  const address = await setDefaultAddress(ctx.orgId, ctx.params.id, ctx.params.addressId, ctx.actor);
   return apiData(serializeContactAddress(address));
 }, { scope: "write" });
 

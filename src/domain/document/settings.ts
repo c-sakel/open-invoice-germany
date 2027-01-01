@@ -9,6 +9,7 @@ import { z } from "zod";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { documentSettingsInputSchema, kuExternalRevenueSchema, taxRatesSchema, normalizeTaxRates, type DocumentSettingsInput } from "@/schemas/quote-share";
+import { recordedChange } from "@/domain/audit/record";
 
 export const DEFAULT_DOCUMENT_SETTINGS: DocumentSettingsInput = documentSettingsInputSchema.parse({});
 
@@ -79,7 +80,7 @@ export async function loadDocumentSettings(
 }
 
 /** Speichert die Dokument-Einstellungen (Upsert, da anfangs keine Zeile existiert). */
-export async function saveDocumentSettings(orgId: string, rawInput: unknown): Promise<DocumentSettingsInput> {
+export async function saveDocumentSettings(orgId: string, rawInput: unknown, actor: string = "system"): Promise<DocumentSettingsInput> {
   const { fxEcbConfirmed, ...input } = documentSettingsInputSchema.parse(rawInput);
   // § 16 Abs. 6 UStG: Der EZB-Tageskurs ist nur mit Gestattung des Finanzamts zulaessig. Ein WECHSEL
   // auf ECB_DAILY braucht die ausdrueckliche Bestaetigung; eine bereits gesetzte Quelle bleibt bei
@@ -95,10 +96,10 @@ export async function saveDocumentSettings(orgId: string, rawInput: unknown): Pr
   const { taxRates, kuExternalRevenue, ...rest } = input;
   const normalized = normalizeTaxRates(taxRates);
   const data = { ...rest, taxRatesJson: JSON.stringify(normalized), kuExternalRevenueJson: JSON.stringify(kuExternalRevenue) };
-  await dbInternal.documentSettings.upsert({
+  await recordedChange({ orgId, actor }, { table: "DOCUMENT_SETTINGS", where: { orgId } }, (tx) => tx.documentSettings.upsert({
     where: { orgId },
     create: { orgId, ...data },
     update: { ...data },
-  });
+  }));
   return { ...input, taxRates: normalized };
 }

@@ -54,6 +54,7 @@ import {
   loadAssetWithinTx,
   type AssetDetail,
 } from "./read";
+import { changesOf } from "@/domain/audit/record";
 
 type Tx = Prisma.TransactionClient;
 
@@ -381,7 +382,7 @@ export async function updateFixedAssetText(orgId: string, assetId: string, raw: 
         action: "UPDATE",
         actor: who,
         at: now,
-        diff: { number: before.asset.number, changed, idempotencyId, requestSha256 },
+        diff: { number: before.asset.number, changed, idempotencyId, requestSha256, changes: changesOf({ values: { name: before.asset.name, inventoryNo: before.asset.inventoryNo }, hidden: { note: before.asset.note } }, { values: { name: next.name, inventoryNo: next.inventoryNo }, hidden: { note: next.note } }) },
       });
       const { asset, events } = await loadAssetWithinTx(tx, orgId, id);
       return { asset: detailOf(asset, events, now), changed: true, replayed: false };

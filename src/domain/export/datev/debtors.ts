@@ -1,5 +1,5 @@
 /** Debitorennummern (Personenkonten): Vergabe beim Lauf, manuelle Pflege mit Sperre nach dem ersten Export. */
-import { dbInternal } from "@/lib/db";
+import { recordChanges, recordedTx } from "@/domain/audit/record";
 import { lockOrganization } from "@/lib/db-lock";
 import type { Prisma } from "@/generated/prisma/client";
 import { logActivity } from "@/domain/activity/log";
@@ -14,7 +14,7 @@ type Tx = Prisma.TransactionClient;
  * Exportposten zu diesem Kunden existiert; Bereich und Eindeutigkeit werden geprueft.
  */
 export async function setCustomerDatevAccount(orgId: string, customerId: string, account: number | null, actor: string): Promise<void> {
-  await dbInternal.$transaction((tx) => setCustomerDatevAccountWithinTx(tx, orgId, customerId, account, actor));
+  await recordedTx(orgId, (tx) => setCustomerDatevAccountWithinTx(tx, orgId, customerId, account, actor));
 }
 
 /** Steht eine Buchung dieses Kontakts auf dem Sammelkonto schon in einem Stapel aus dem Journal? Dann ist seine Nummer fest. */
@@ -44,7 +44,7 @@ export async function setCustomerDatevAccountWithinTx(tx: Tx, orgId: string, cus
     const clash = await tx.customer.findFirst({ where: { orgId, datevAccount: account, NOT: { id: customerId } }, select: { id: true } });
     if (clash) throw new DatevError("DEBTOR_DUPLICATE", "Die Debitorennummer ist bereits vergeben.");
   }
-  await tx.customer.update({ where: { id: customerId }, data: { datevAccount: account }, select: { id: true } });
+  await recordChanges(tx, { orgId, actor }, { table: "CUSTOMER", where: { id: customerId, orgId } }, () => tx.customer.update({ where: { id: customerId }, data: { datevAccount: account }, select: { id: true } }));
   await logActivity(tx, { orgId, entityType: "CUSTOMER", entityId: customerId, type: "DATEV_DEBTOR_ACCOUNT_SET", actor, data: { cleared: account === null } });
 }
 
@@ -63,6 +63,7 @@ export async function assignDebtorAccountsWithinTx(
   orgId: string,
   customerIds: readonly string[],
   settings: DatevSettingsView,
+  actor: string = "system",
 ): Promise<Map<string, number>> {
   const result = new Map<string, number>();
   if (settings.debtorMode === "COLLECTIVE") {
@@ -84,12 +85,14 @@ export async function assignDebtorAccountsWithinTx(
     const top = await tx.customer.aggregate({ where: { orgId, datevAccount: { not: null } }, _max: { datevAccount: true } });
     let next = Math.max(top._max.datevAccount ?? 0, (settings.debtorRangeStart ?? debtorMin) - 1) + 1;
     if (next < debtorMin) next = debtorMin;
-    for (const c of missing) {
-      if (next > debtorMax) throw new DatevError("DEBTOR_RANGE_EXHAUSTED", `Der Debitorenbereich bis ${debtorMax} ist erschöpft.`);
-      await tx.customer.update({ where: { id: c.id }, data: { datevAccount: next }, select: { id: true } });
-      result.set(c.id, next);
-      next += 1;
-    }
+    await recordChanges(tx, { orgId, actor }, { table: "CUSTOMER", where: { orgId, id: { in: missing.map((c) => c.id) } } }, async () => {
+      for (const c of missing) {
+        if (next > debtorMax) throw new DatevError("DEBTOR_RANGE_EXHAUSTED", `Der Debitorenbereich bis ${debtorMax} ist erschöpft.`);
+        await tx.customer.update({ where: { id: c.id }, data: { datevAccount: next }, select: { id: true } });
+        result.set(c.id, next);
+        next += 1;
+      }
+    });
   }
   return result;
 }

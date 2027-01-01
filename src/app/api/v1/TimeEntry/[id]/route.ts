@@ -25,7 +25,7 @@ export const PATCH = withApi<{ id: string }>(async (_req, ctx) => {
 }, { scope: "write" });
 
 export const DELETE = withApi<{ id: string }>(async (_req, ctx) => {
-  await deleteTimeEntry(ctx.orgId, ctx.params.id);
+  await deleteTimeEntry(ctx.orgId, ctx.params.id, ctx.actor);
   return apiData({ deleted: true });
 }, { scope: "write" });
 

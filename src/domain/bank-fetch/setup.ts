@@ -15,6 +15,7 @@ import { acquireLease, releaseLease } from "./lease";
 import { FINTS_MAX_CHALLENGE_CHARS, FINTS_MAX_STATUS_POLLS, FINTS_MAX_TAN_IMAGE_BYTES, FINTS_MIN_WAIT_MS, FINTS_SCA_TIMEOUT_MS } from "./limits";
 import { putSession, returnSession, sweepSessions, takeSession, type LiveSession } from "./sessions";
 import { requireProductId } from "./settings";
+import { recordedChange } from "@/domain/audit/record";
 
 export interface PublicChallenge {
   decoupled: boolean;
@@ -70,10 +71,10 @@ function asFintsError(e: unknown): FintsError {
 }
 
 /** Ergebnis der Synchronisation speichern (Bankdaten verschluesselt, Konten anlegen/fortschreiben, nie loeschen). */
-async function persistSync(orgId: string, id: string, session: FintsSession, result: FintsSyncResult, scaUsed: boolean, final: boolean, now: Date): Promise<void> {
+async function persistSync(orgId: string, id: string, session: FintsSession, result: FintsSyncResult, scaUsed: boolean, final: boolean, now: Date, actor: string): Promise<void> {
   const info = session.bankingInfo();
   const bankingInfoJson = info === null ? undefined : encryptSecret(info, FINTS_BANKINFO_PURPOSE);
-  await dbInternal.$transaction(async (tx) => {
+  await recordedChange({ orgId, actor, at: now }, { table: "BANK_CONNECTION_ACCOUNT", where: { connectionId: id, orgId } }, async (tx) => {
     const cur = await tx.bankConnection.findFirst({ where: { id, orgId, archivedAt: null }, select: { state: true } });
     if (!cur) return;
     const data = final ? authOutcomeData(cur.state, { ok: true, scaUsed }, now) : { lastAttemptAt: now, ...(scaUsed ? { lastScaAt: now } : {}) };
@@ -104,14 +105,14 @@ function methodChoices(result: FintsSyncResult): TanMethodChoice[] {
 }
 
 /** Auswertung eines abgeschlossenen Schritts: Verfahren waehlen lassen oder Einrichtung beenden. */
-async function finishSync(orgId: string, id: string, session: FintsSession, result: FintsSyncResult, scaUsed: boolean, now: Date): Promise<SetupResult> {
+async function finishSync(orgId: string, id: string, session: FintsSession, result: FintsSyncResult, scaUsed: boolean, now: Date, actor: string): Promise<SetupResult> {
   const cur = await dbInternal.bankConnection.findFirst({ where: { id, orgId }, select: { tanMethodId: true } });
   if (!cur) throw new NotFoundError("Bankzugang nicht gefunden.");
   if (cur.tanMethodId == null && result.tanMethods.length > 0) {
-    await persistSync(orgId, id, session, result, scaUsed, false, now);
+    await persistSync(orgId, id, session, result, scaUsed, false, now, actor);
     return { state: "CHOOSE_TAN_METHOD", methods: methodChoices(result) };
   }
-  await persistSync(orgId, id, session, result, scaUsed, true, now);
+  await persistSync(orgId, id, session, result, scaUsed, true, now, actor);
   return { state: "DONE", view: toConnectionView(await loadConnectionRow(orgId, id)) };
 }
 
@@ -189,7 +190,7 @@ export async function connectBankConnection(orgId: string, id: string, raw: unkn
       parked = true;
       return { state: "SCA", token, challenge: toPublicChallenge(step.challenge, step.challenge.waitFirstMs) };
     }
-    return await finishSync(orgId, id, session, step.value, step.scaUsed, now);
+    return await finishSync(orgId, id, session, step.value, step.scaUsed, now, actor.userId);
   } catch (e) {
     if (e instanceof BankFetchError || e instanceof NotFoundError) throw e;
     const fe = asFintsError(e);
@@ -262,7 +263,7 @@ export async function continueSetup(orgId: string, token: string, raw: unknown, 
   }
   try {
     if (!isSyncResult(step.value)) throw new FintsError("PROTOCOL_ERROR");
-    return await finishSync(orgId, live.connectionId, live.session, step.value, step.scaUsed, now);
+    return await finishSync(orgId, live.connectionId, live.session, step.value, step.scaUsed, now, actor.userId);
   } catch (e) {
     if (e instanceof NotFoundError) throw e;
     const fe = asFintsError(e);

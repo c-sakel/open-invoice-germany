@@ -1,6 +1,6 @@
 /**
  * Kunden-Zusatzadressen (Phase 8a, Task 1, §29) — CRUD + Default-Verwaltung je Typ
- * (BILLING/SHIPPING/OTHER). Stammdaten, kein Beleg, daher kein ChangeLog. Loeschen wirkt
+ * (BILLING/SHIPPING/OTHER). Jede Aenderung steht im Aenderungsprotokoll. Loeschen wirkt
  * sich nie auf bestehende Belege aus: die FKs auf Invoice/Quote/DeliveryNote sind
  * `onDelete: SetNull`, und die Belege tragen die Adresse bereits als Snapshot
  * (buyerSnapshotJson) — ein geloeschtes CustomerAddress-Feld veraendert keinen
@@ -10,6 +10,7 @@ import { dbInternal } from "@/lib/db";
 import { NotFoundError } from "@/domain/errors";
 import { customerAddressInputSchema, type AddressType } from "@/schemas";
 import { parsePatch } from "@/schemas/partial-input";
+import { recordedChange } from "@/domain/audit/record";
 
 async function requireCustomer(orgId: string, customerId: string) {
   const customer = await dbInternal.customer.findFirst({ where: { id: customerId, orgId } });
@@ -33,10 +34,10 @@ export async function listAddresses(orgId: string, customerId: string) {
 }
 
 /** Legt eine neue Adresse an. `isDefault: true` setzt den bisherigen Default desselben Typs zurueck (Tx). */
-export async function createAddress(orgId: string, customerId: string, rawInput: unknown) {
+export async function createAddress(orgId: string, customerId: string, rawInput: unknown, actor: string = "system") {
   await requireCustomer(orgId, customerId);
   const input = parsePatch(customerAddressInputSchema, null, rawInput);
-  return dbInternal.$transaction(async (tx) => {
+  return recordedChange({ orgId, actor }, { table: "CUSTOMER_ADDRESS", where: { orgId, customerId } }, async (tx) => {
     if (input.isDefault) {
       await tx.customerAddress.updateMany({
         where: { orgId, customerId, type: input.type, isDefault: true },
@@ -48,11 +49,11 @@ export async function createAddress(orgId: string, customerId: string, rawInput:
 }
 
 /** Teil-Update einer bestehenden Adresse (weggelassen = unveraendert, null leert); `isDefault: true` verdraengt den bisherigen Default desselben Typs (Tx). */
-export async function updateAddress(orgId: string, customerId: string, id: string, rawInput: unknown) {
+export async function updateAddress(orgId: string, customerId: string, id: string, rawInput: unknown, actor: string = "system") {
   await requireCustomer(orgId, customerId);
   const existing = await requireAddress(orgId, customerId, id);
   const input = parsePatch(customerAddressInputSchema, existing, rawInput);
-  return dbInternal.$transaction(async (tx) => {
+  return recordedChange({ orgId, actor }, { table: "CUSTOMER_ADDRESS", where: { orgId, customerId } }, async (tx) => {
     if (input.isDefault) {
       await tx.customerAddress.updateMany({
         where: { orgId, customerId, type: input.type, isDefault: true, id: { not: id } },
@@ -68,17 +69,17 @@ export async function updateAddress(orgId: string, customerId: string, id: strin
  * "in Verwendung"-Sperre — anders als bei Mahnstufen gibt es hier keinen laufenden
  * Prozess, der eine geloeschte Adresse spaeter noch braeuchte.
  */
-export async function deleteAddress(orgId: string, customerId: string, id: string): Promise<void> {
+export async function deleteAddress(orgId: string, customerId: string, id: string, actor: string = "system"): Promise<void> {
   await requireCustomer(orgId, customerId);
   await requireAddress(orgId, customerId, id);
-  await dbInternal.customerAddress.delete({ where: { id } });
+  await recordedChange({ orgId, actor }, { table: "CUSTOMER_ADDRESS", where: { orgId, customerId } }, (tx) => tx.customerAddress.delete({ where: { id } }));
 }
 
 /** Setzt eine Adresse als Default ihres Typs; verdraengt den bisherigen Default (Tx). */
-export async function setDefaultAddress(orgId: string, customerId: string, id: string) {
+export async function setDefaultAddress(orgId: string, customerId: string, id: string, actor: string = "system") {
   await requireCustomer(orgId, customerId);
   const existing = await requireAddress(orgId, customerId, id);
-  return dbInternal.$transaction(async (tx) => {
+  return recordedChange({ orgId, actor }, { table: "CUSTOMER_ADDRESS", where: { orgId, customerId } }, async (tx) => {
     await tx.customerAddress.updateMany({
       where: { orgId, customerId, type: existing.type, isDefault: true },
       data: { isDefault: false },

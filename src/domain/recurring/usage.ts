@@ -15,6 +15,7 @@ import { logActivity } from "@/domain/activity/log";
 import { listUsageQuerySchema, recordUsageSchema, voidUsageSchema, type UsageSource } from "@/schemas/recurring-usage";
 import { effectiveAnchorDay, resolveUsagePeriod } from "./usage-period";
 import { UsageError } from "./usage-error";
+import { recordCreated, recordedChange, recordedTx } from "@/domain/audit/record";
 
 export { UsageError } from "./usage-error";
 export type { UsageSource } from "@/schemas/recurring-usage";
@@ -124,7 +125,7 @@ export async function recordUsage(
 
   let created: UsageRow;
   try {
-    const outcome = await dbInternal.$transaction(async (tx) => {
+    const outcome = await recordedTx(orgId, async (tx) => {
       await lockRow(tx, "RecurringInvoice", recurringId, orgId);
       const rec = await tx.recurringInvoice.findFirst({
         where: { id: recurringId, orgId },
@@ -165,6 +166,7 @@ export async function recordUsage(
         },
         select: usageSelect,
       });
+      await recordCreated(tx, { orgId, actor: opts.actor, at: now }, "RECURRING_USAGE", row.id);
       return { row };
     });
     if (outcome.existing) return resolveExisting(outcome.existing);
@@ -199,7 +201,7 @@ export async function voidUsage(
 ): Promise<UsageView> {
   const { reason } = voidUsageSchema.parse(raw);
   const now = opts.now ?? new Date();
-  const view = await dbInternal.$transaction(async (tx) => {
+  const view = await recordedChange({ orgId, actor: opts.actor, at: now, action: "VOID" }, { table: "RECURRING_USAGE", where: { id: usageId, orgId } }, async (tx) => {
     await lockRow(tx, "RecurringInvoice", recurringId, orgId);
     const res = await tx.recurringUsage.updateMany({
       where: { id: usageId, orgId, recurringInvoiceId: recurringId, invoiceId: null, voidedAt: null },

@@ -21,7 +21,7 @@ export const GET = withApi<{ id: string }>(async (_req, ctx) => {
 export const PATCH = withApi<{ id: string }>(async (_req, ctx) => {
   const row = await dbInternal.customerAddress.findFirst({ where: { id: ctx.params.id, orgId: ctx.orgId } });
   if (!row) throw new NotFoundError("Adresse nicht gefunden.");
-  const updated = await updateAddress(ctx.orgId, row.customerId, ctx.params.id, ctx.body);
+  const updated = await updateAddress(ctx.orgId, row.customerId, ctx.params.id, ctx.body, ctx.actor);
   return apiData(serializeContactAddress(updated));
 }, { scope: "write" });
 

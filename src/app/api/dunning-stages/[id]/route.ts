@@ -4,6 +4,7 @@ import { getActiveOrg } from "@/lib/org";
 import { updateDunningStage, deleteDunningStage, DunningStageError } from "@/domain/dunning/stages";
 import { describeError } from "@/lib/safe-error";
 import { validationResponse } from "@/lib/http/validation-response";
+import { requireSessionActor } from "@/lib/auth/require-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,7 +25,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   try {
     const org = await getActiveOrg();
     const body = await req.json();
-    const stage = await updateDunningStage(org.id, id, body);
+    const stage = await updateDunningStage(org.id, id, body, await requireSessionActor());
     return NextResponse.json({ stage });
   } catch (e) {
     return mapError(e, "PATCH /api/dunning-stages/[id]:");
@@ -35,7 +36,7 @@ export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string 
   const { id } = await ctx.params;
   try {
     const org = await getActiveOrg();
-    await deleteDunningStage(org.id, id);
+    await deleteDunningStage(org.id, id, await requireSessionActor());
     return NextResponse.json({ ok: true });
   } catch (e) {
     return mapError(e, "DELETE /api/dunning-stages/[id]:");

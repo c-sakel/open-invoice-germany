@@ -5,6 +5,7 @@ import { setCustomerCustomFields, parseCustomerCustomFields } from "@/domain/cus
 import { NotFoundError, InvalidOperationError } from "@/domain/errors";
 import { describeError } from "@/lib/safe-error";
 import { validationResponse } from "@/lib/http/validation-response";
+import { requireSessionActor } from "@/lib/auth/require-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,7 +29,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
   try {
     const org = await getActiveOrg();
     const body = await req.json();
-    const customer = await setCustomerCustomFields(org.id, id, body);
+    const customer = await setCustomerCustomFields(org.id, id, body, await requireSessionActor());
     const customFields = await parseCustomerCustomFields(org.id, customer.customFieldsJson);
     return NextResponse.json({ customFields });
   } catch (e) {

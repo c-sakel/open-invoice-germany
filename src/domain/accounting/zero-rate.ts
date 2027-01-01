@@ -4,7 +4,7 @@
  * Beleg und wird nie geraten. Statt einer Kontonummer beantwortet der Bediener eine Frage, daraus entsteht die Zuordnung.
  */
 import { dbInternal } from "@/lib/db";
-import { lockOrganization } from "@/lib/db-lock";
+import { recordCreated, recordedTx } from "@/domain/audit/record";
 import { logActivity } from "@/domain/activity/log";
 import { datevTemplateRows } from "@/domain/export/datev/templates";
 import { ACCOUNTING_CHARTS } from "@/schemas/accounting";
@@ -63,8 +63,7 @@ export async function openZeroRateQuestions(orgId: string): Promise<OpenZeroRate
 export async function answerZeroRateQuestion(orgId: string, category: ZeroRateCategory, choice: ZeroRateChoice, actor: string): Promise<{ account: number; released: number }> {
   const template = ZERO_RATE_QUESTIONS.find((q) => q.category === category)?.choices.find((c) => c.value === choice)?.template;
   if (!template) throw new AccountingError("VALIDATION");
-  return dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
+  return recordedTx(orgId, async (tx) => {
     const settings = await tx.accountingSettings.findUnique({ where: { orgId }, select: { chart: true, setupCompletedAt: true } });
     const chart = ACCOUNTING_CHARTS.find((c) => c === settings?.chart);
     if (!settings?.setupCompletedAt || !chart) throw new AccountingError("NOT_SET_UP");
@@ -75,7 +74,8 @@ export async function answerZeroRateQuestion(orgId: string, category: ZeroRateCa
     if (ledger.archived) throw new AccountingError("ACCOUNT_ARCHIVED");
     const key = mappingKey(category);
     if (await tx.datevAccountMapping.findUnique({ where: { orgId_kind_key: { orgId, kind: "REVENUE", key } }, select: { id: true } })) throw new AccountingError("VALIDATION");
-    await tx.datevAccountMapping.create({ data: { orgId, kind: "REVENUE", key, account, buKey: null }, select: { id: true } });
+    const mapping = await tx.datevAccountMapping.create({ data: { orgId, kind: "REVENUE", key, account, buKey: null }, select: { id: true } });
+    await recordCreated(tx, { orgId, actor }, "DATEV_MAPPING", mapping.id);
     await logActivity(tx, { orgId, entityType: "DATEV", entityId: orgId, type: "DATEV_MAPPING_SAVED", actor, data: { rows: 1, key, account } });
     const released = await tx.postingTask.updateMany({
       where: { orgId, status: "BLOCKED", reasonCode: "MISSING_MAPPING" },

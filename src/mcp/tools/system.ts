@@ -7,7 +7,7 @@ import { dbInternal } from "@/lib/db";
 import type { Organization } from "@/generated/prisma/client";
 import { syncSmallBusiness } from "@/lib/small-business";
 import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
-import { updateOrganization } from "@/domain/masterdata/organization";
+import { createOrganization, updateOrganization } from "@/domain/masterdata/organization";
 import { dashboardSummary } from "@/domain/dashboard/summary";
 import { runReport, reportQueryFieldsSchema } from "@/domain/reporting/query";
 import { reportToCsv } from "@/domain/reporting/csv";
@@ -180,7 +180,7 @@ export function registerSystemTools(server: McpServer, ctx: McpToolsContext): vo
         };
         const org = existing
           ? await updateOrganization(existing.id, data, MCP_ACTOR)
-          : await dbInternal.organization.create({ data });
+          : await createOrganization(data, MCP_ACTOR);
         // idempotent, deshalb unabhaengig von Create/Update sicher aufrufbar
         await ensureOrgMasterdata(dbInternal, org.id);
         return ctx.ok(`Unternehmen ${existing ? "aktualisiert" : "angelegt"}: ${org.legalName} (${org.id}).`);

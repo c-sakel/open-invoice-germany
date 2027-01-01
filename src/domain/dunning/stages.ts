@@ -1,6 +1,5 @@
 /**
- * Mahnstufen-Verwaltung (Phase 6, Task 1) — Stammdaten, kein Beleg, daher kein
- * ChangeLog (nur Belegereignisse gehen in die Hash-Kette, Ruling Audit K5).
+ * Mahnstufen-Verwaltung (Phase 6, Task 1). Jede Aenderung steht im Aenderungsprotokoll.
  *
  * `order` wird nie vom Client gesetzt: `createDunningStage` haengt die naechste freie
  * Nummer an, `updateDunningStage` kennt die bestehende aus der DB. Beide reichen den
@@ -15,6 +14,7 @@ import {
   type DunningStageFieldsInput,
 } from "@/schemas";
 import { parsePatch } from "@/schemas/partial-input";
+import { recordedChange } from "@/domain/audit/record";
 
 export class DunningStageError extends Error {
   constructor(
@@ -49,21 +49,21 @@ export async function listDunningStages(orgId: string) {
 }
 
 /** Legt eine neue Mahnstufe an; `order` = aktuelles Maximum + 1 (0, wenn noch keine existiert). */
-export async function createDunningStage(orgId: string, rawInput: unknown) {
+export async function createDunningStage(orgId: string, rawInput: unknown, actor: string = "system") {
   const fields = dunningStageFieldsSchema.parse(rawInput);
   const agg = await dbInternal.dunningStage.aggregate({ where: { orgId }, _max: { order: true } });
   const order = (agg._max.order ?? -1) + 1;
   const validated = dunningStageInputSchema.parse({ ...fields, order });
-  return dbInternal.dunningStage.create({ data: { orgId, ...validated } });
+  return recordedChange({ orgId, actor }, { table: "DUNNING_STAGE", where: { orgId } }, (tx) => tx.dunningStage.create({ data: { orgId, ...validated } }));
 }
 
 /** Teil-Update einer bestehenden Mahnstufe (weggelassen = unveraendert); `order` bleibt unveraendert (siehe reorderDunningStages). */
-export async function updateDunningStage(orgId: string, id: string, rawInput: unknown) {
+export async function updateDunningStage(orgId: string, id: string, rawInput: unknown, actor: string = "system") {
   const existing = await dbInternal.dunningStage.findFirst({ where: { id, orgId } });
   if (!existing) throw new DunningStageNotFoundError();
   const fields = parsePatch(dunningStageFieldsSchema, existing, rawInput);
   const validated = dunningStageInputSchema.parse({ ...fields, order: existing.order });
-  return dbInternal.dunningStage.update({ where: { id }, data: validated });
+  return recordedChange({ orgId, actor }, { table: "DUNNING_STAGE", where: { orgId } }, (tx) => tx.dunningStage.update({ where: { id }, data: validated }));
 }
 
 /**
@@ -71,12 +71,12 @@ export async function updateDunningStage(orgId: string, id: string, rawInput: un
  * DunningStageInUseError). Bestehende Mahnungen sind unveraenderlich (GoBD) und muessten
  * sonst verwaist zurueckbleiben oder die Stufe faelschlich mitgeloescht werden.
  */
-export async function deleteDunningStage(orgId: string, id: string): Promise<void> {
+export async function deleteDunningStage(orgId: string, id: string, actor: string = "system"): Promise<void> {
   const existing = await dbInternal.dunningStage.findFirst({ where: { id, orgId } });
   if (!existing) throw new DunningStageNotFoundError();
   const inUse = await dbInternal.dunning.count({ where: { stageId: id } });
   if (inUse > 0) throw new DunningStageInUseError();
-  await dbInternal.dunningStage.delete({ where: { id } });
+  await recordedChange({ orgId, actor }, { table: "DUNNING_STAGE", where: { orgId } }, (tx) => tx.dunningStage.delete({ where: { id } }));
 }
 
 /**
@@ -90,7 +90,7 @@ export async function deleteDunningStage(orgId: string, id: string): Promise<voi
  * tatsaechliche Zielposition (i) — sonst würde eine Zwischenzuweisung den bestehenden
  * Unique-Index verletzen (z. B. Tausch zweier Positionen).
  */
-export async function reorderDunningStages(orgId: string, rawInput: unknown): Promise<void> {
+export async function reorderDunningStages(orgId: string, rawInput: unknown, actor: string = "system"): Promise<void> {
   const { ids } = dunningStagesReorderSchema.parse(rawInput);
   const existing = await dbInternal.dunningStage.findMany({ where: { orgId }, select: { id: true, feeCents: true } });
   const existingIds = new Set(existing.map((s) => s.id));
@@ -116,7 +116,7 @@ export async function reorderDunningStages(orgId: string, rawInput: unknown): Pr
     }
   });
 
-  await dbInternal.$transaction(async (tx) => {
+  await recordedChange({ orgId, actor }, { table: "DUNNING_STAGE", where: { orgId } }, async (tx) => {
     for (let i = 0; i < ids.length; i++) {
       await tx.dunningStage.update({ where: { id: ids[i] }, data: { order: -(i + 1) } });
     }

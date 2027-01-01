@@ -1,7 +1,7 @@
 /**
  * Fahrten und Reisen des Unternehmers: anlegen, aendern, loeschen, auflisten. Ein Eintrag ist frei aenderbar, bis er auf einem
  * Eigenbeleg steht (`receiptId`); danach nur noch ueber „Wieder freigeben“ (book.ts). Der Betrag wird immer hier berechnet,
- * nie vom Formular uebernommen. Eine Reise ueber den Jahreswechsel wird in zwei Eintraege geteilt, je Jahr mit seinen Saetzen.
+ * nie vom Formular uebernommen. Jede Anlage, Aenderung und Loeschung steht mit Inhalt im Aenderungsprotokoll. Eine Reise ueber den Jahreswechsel wird in zwei Eintraege geteilt, je Jahr mit seinen Saetzen.
  */
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
@@ -12,6 +12,7 @@ import { travelEntrySchema, type DriveInput, type TripFormInput } from "@/schema
 import { driveCents, tripCents, type MealMap } from "./calc";
 import type { TravelRow } from "./describe";
 import { travelRates, type TravelRates } from "./rates";
+import { recordChanges, recordCreated, recordedChange, recordedTx } from "@/domain/audit/record";
 
 const BOOKED_TEXT = "Der Eintrag steht schon auf einem Eigenbeleg und kann nicht mehr geändert werden.";
 
@@ -71,26 +72,27 @@ export async function saveTravelEntry(orgId: string, raw: unknown, actor: string
         : "Nach dem Abzug für das Essen bleibt nichts übrig.",
     );
   }
-  return dbInternal.$transaction(async (tx) => {
+  return recordedTx(orgId, async (tx) => {
     if (v.customerId !== null && !(await tx.customer.findFirst({ where: { id: v.customerId, orgId }, select: { id: true } }))) throw new NotFoundError("Kunde nicht gefunden.");
     if (id === undefined) {
       if (v.projectId !== null) await assertProjectAssignable(tx, orgId, v.projectId);
       const ids: string[] = [];
       for (const data of rows) ids.push((await tx.travelEntry.create({ data: { ...data, orgId, createdBy: actor }, select: { id: true } })).id);
+      await recordCreated(tx, { orgId, actor }, "TRAVEL_ENTRY", ids);
       return { ids, amountCents };
     }
     const old = await tx.travelEntry.findFirst({ where: { id, orgId }, select: { receiptId: true, projectId: true, continuesBefore: true, continuesAfter: true } });
     if (!old) throw new NotFoundError("Eintrag nicht gefunden.");
     if (old.continuesBefore || old.continuesAfter || rows.length > 1) throw new ValidationError("Eine Reise über den Jahreswechsel bitte löschen und neu eintragen.");
     if (v.projectId !== null && v.projectId !== old.projectId) await assertProjectAssignable(tx, orgId, v.projectId);
-    const res = await tx.travelEntry.updateMany({ where: { id, orgId, receiptId: null }, data: rows[0]! });
+    const res = await recordChanges(tx, { orgId, actor }, { table: "TRAVEL_ENTRY", where: { id, orgId } }, () => tx.travelEntry.updateMany({ where: { id, orgId, receiptId: null }, data: rows[0]! }));
     if (res.count !== 1) throw new ValidationError(BOOKED_TEXT);
     return { ids: [id], amountCents };
   });
 }
 
-export async function deleteTravelEntry(orgId: string, id: string): Promise<void> {
-  const res = await dbInternal.travelEntry.deleteMany({ where: { id, orgId, receiptId: null } });
+export async function deleteTravelEntry(orgId: string, id: string, actor: string = "system"): Promise<void> {
+  const res = await recordedChange({ orgId, actor }, { table: "TRAVEL_ENTRY", where: { id, orgId } }, (tx) => tx.travelEntry.deleteMany({ where: { id, orgId, receiptId: null } }));
   if (res.count === 1) return;
   const row = await dbInternal.travelEntry.findFirst({ where: { id, orgId }, select: { id: true } });
   if (row) throw new ValidationError(BOOKED_TEXT);

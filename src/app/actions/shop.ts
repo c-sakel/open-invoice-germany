@@ -47,7 +47,7 @@ export async function connectShopAction(input: unknown, id?: string): Promise<Sh
 export async function saveShopAction(id: string, input: unknown, activate: boolean): Promise<ActionResult> {
   return act("saveShopAction", "owner", async (orgId, actor) => {
     const shopId = idSchema.parse(id);
-    await saveShopSettings(orgId, shopId, input, { activate: z.boolean().parse(activate) });
+    await saveShopSettings(orgId, shopId, input, { activate: z.boolean().parse(activate), actor });
     if (!activate) return { ok: true, message: "Gespeichert. Das gilt für alle Bestellungen, die noch kommen." };
     // Gleich das Ergebnis zeigen, statt auf den Zeitplaner zu warten.
     const r = await runShopNow(orgId, shopId, actor);
@@ -56,15 +56,15 @@ export async function saveShopAction(id: string, input: unknown, activate: boole
 }
 
 export async function pauseShopAction(id: string, paused: boolean): Promise<ActionResult> {
-  return act("pauseShopAction", "owner", async (orgId) => {
-    await setShopPaused(orgId, idSchema.parse(id), z.boolean().parse(paused));
+  return act("pauseShopAction", "owner", async (orgId, actor) => {
+    await setShopPaused(orgId, idSchema.parse(id), z.boolean().parse(paused), actor);
     return { ok: true, message: paused ? "Pausiert. Es werden keine Bestellungen mehr geholt." : "Der Abruf läuft wieder." };
   });
 }
 
 export async function removeShopAction(id: string): Promise<ActionResult> {
-  return act("removeShopAction", "owner", async (orgId) => {
-    await removeShop(orgId, idSchema.parse(id));
+  return act("removeShopAction", "owner", async (orgId, actor) => {
+    await removeShop(orgId, idSchema.parse(id), actor);
     return { ok: true };
   });
 }
@@ -101,15 +101,15 @@ export async function draftShopOrderAction(id: string): Promise<ActionResult & {
 }
 
 export async function dismissShopOrderAction(id: string): Promise<ActionResult> {
-  return act("dismissShopOrderAction", "work", async (orgId) => {
-    await dismissOrder(orgId, idSchema.parse(id));
+  return act("dismissShopOrderAction", "work", async (orgId, actor) => {
+    await dismissOrder(orgId, idSchema.parse(id), new Date(), actor);
     return { ok: true };
   });
 }
 
 export async function dismissShopRefundAction(id: string): Promise<ActionResult> {
-  return act("dismissShopRefundAction", "work", async (orgId) => {
-    await dismissRefund(orgId, idSchema.parse(id));
+  return act("dismissShopRefundAction", "work", async (orgId, actor) => {
+    await dismissRefund(orgId, idSchema.parse(id), new Date(), actor);
     return { ok: true };
   });
 }

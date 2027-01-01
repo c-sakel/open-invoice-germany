@@ -7,6 +7,7 @@ import { dbInternal } from "@/lib/db";
 import { TaxRateNotAllowedError } from "@/domain/settings/tax-rates";
 import { describeError } from "@/lib/safe-error";
 import { validationResponse } from "@/lib/http/validation-response";
+import { requireSessionActor } from "@/lib/auth/require-session";
 
 export const runtime = "nodejs";
 
@@ -14,7 +15,7 @@ export async function POST(req: Request) {
   try {
     const org = await getActiveOrg();
     const input = createRecurringSchema.parse(await req.json());
-    const rec = await createRecurring(org.id, input);
+    const rec = await createRecurring(org.id, input, await requireSessionActor());
     return NextResponse.json({ id: rec.id, title: rec.title, nextRunDate: rec.nextRunDate }, { status: 201 });
   } catch (e) {
     if (e instanceof z.ZodError) {

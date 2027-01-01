@@ -110,7 +110,7 @@ export async function runDatevExport(orgId: string, rawReq: unknown, actor: stri
           await removeArchiveFile(writtenPath);
           writtenPath = null;
         }
-        const built = await buildDatevRun(tx, orgId, req, now);
+        const built = await buildDatevRun(tx, orgId, req, now, actor);
         const { plan } = built;
         if (req.mode === "PERIOD" && plan.repeats.length > 0 && !req.repeat) {
           throw new DatevExportError("ALREADY_EXPORTED", "Für diese Monate existiert bereits ein Export. Zum Wiederholen die Wiederholung ausdrücklich freigeben.", {

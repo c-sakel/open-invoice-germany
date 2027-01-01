@@ -1,6 +1,6 @@
 /** Meldung als abgegeben markieren und die letzte Markierung wieder aufheben. Das Programm sendet nichts an das BZSt. */
 import { dbInternal } from "@/lib/db";
-import { lockOrganization } from "@/lib/db-lock";
+import { recordChanges, recordedTx } from "@/domain/audit/record";
 import { InvalidOperationError, NotFoundError } from "@/domain/errors";
 import { logActivity } from "@/domain/activity/log";
 import { canonicalJson } from "@/domain/accounting/report/canonical";
@@ -21,27 +21,27 @@ export async function markOssReturn(orgId: string, q: OssQuarter, valuesSha256: 
   if (!report.ended) throw new InvalidOperationError("Das Quartal läuft noch. Abgeben geht erst danach.");
   if (report.undecided.length > 0) throw new InvalidOperationError("Bitte bestätige zuerst die Steuer der offenen Rechnungen.");
   if (report.valuesSha256 !== valuesSha256) throw new InvalidOperationError("Die Zahlen haben sich gerade geändert. Lade die Seite neu und prüfe sie.");
-  await dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
+  await recordedTx(orgId, async (tx) => {
     const where = { orgId_year_quarter: { orgId, year: q.year, quarter: q.quarter } };
     if (await tx.ossReturn.findUnique({ where, select: { id: true } })) throw new InvalidOperationError("Diese Meldung ist schon als abgegeben markiert.");
-    await tx.ossReturn.create({
-      data: { orgId, year: q.year, quarter: q.quarter, valuesJson: canonicalJson(ossCanonicalValues(report)), valuesSha256, submittedBy: actor, submittedAt: now },
-      select: { id: true },
-    });
+    await recordChanges(tx, { orgId, actor, at: now }, { table: "OSS_RETURN", where: { orgId, year: q.year, quarter: q.quarter } }, () =>
+      tx.ossReturn.create({
+        data: { orgId, year: q.year, quarter: q.quarter, valuesJson: canonicalJson(ossCanonicalValues(report)), valuesSha256, submittedBy: actor, submittedAt: now },
+        select: { id: true },
+      }),
+    );
     await logActivity(tx, { orgId, entityType: "ACCOUNTING", entityId: orgId, type: "OSS_RETURN_MARKED", actor, at: now, data: { year: q.year, quarter: q.quarter, valuesSha256 } });
   });
 }
 
 /** Nur die jüngste Markierung lässt sich aufheben: Spätere Meldungen bauen auf den früheren auf. */
 export async function reopenOssReturn(orgId: string, q: OssQuarter, actor: string, now: Date = new Date()): Promise<void> {
-  await dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
+  await recordedTx(orgId, async (tx) => {
     const rows = await tx.ossReturn.findMany({ where: { orgId }, select: { id: true, year: true, quarter: true, valuesSha256: true } });
     const own = rows.find((r) => r.year === q.year && r.quarter === q.quarter);
     if (!own) throw new NotFoundError("Diese Meldung ist nicht als abgegeben markiert.");
     if (rows.some((r) => quarterIndex(r) > quarterIndex(q))) throw new InvalidOperationError("Es gibt schon eine spätere abgegebene Meldung. Hebe zuerst deren Markierung auf.");
-    await tx.ossReturn.delete({ where: { id: own.id }, select: { id: true } });
+    await recordChanges(tx, { orgId, actor, at: now }, { table: "OSS_RETURN", where: { orgId, year: q.year, quarter: q.quarter } }, () => tx.ossReturn.delete({ where: { id: own.id }, select: { id: true } }));
     await logActivity(tx, { orgId, entityType: "ACCOUNTING", entityId: orgId, type: "OSS_RETURN_REOPENED", actor, at: now, data: { year: q.year, quarter: q.quarter, valuesSha256: own.valuesSha256 } });
   });
 }

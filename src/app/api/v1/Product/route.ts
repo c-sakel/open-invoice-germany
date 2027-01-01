@@ -22,7 +22,7 @@ export const GET = withApi(async (req, ctx) => {
 }, { scope: "read" });
 
 export const POST = withApi(async (_req, ctx) => {
-  const created = await createProduct(ctx.orgId, ctx.body);
+  const created = await createProduct(ctx.orgId, ctx.body, ctx.actor);
   const [data] = await serializeProducts(ctx.orgId, [created]);
   return apiData(data, 201);
 }, { scope: "write" });

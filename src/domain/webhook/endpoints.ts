@@ -18,6 +18,7 @@ import {
   type WebhookEvent,
 } from "@/schemas/webhook";
 import type { WebhookEndpoint } from "@/generated/prisma/client";
+import { changesOf } from "@/domain/audit/record";
 
 export interface WebhookEndpointView {
   id: string;
@@ -48,6 +49,8 @@ function toView(row: WebhookEndpoint): WebhookEndpointView {
 export function generateWebhookSecret(): string {
   return randomBytes(32).toString("base64url");
 }
+
+const webhookSnap = (row: WebhookEndpoint) => ({ values: { url: row.url, events: row.eventsJson, active: row.active }, hidden: { secret: row.secretEnc } });
 
 export async function createWebhookEndpoint(
   orgId: string,
@@ -161,6 +164,7 @@ export async function updateWebhookEndpoint(
         ...("url" in patch ? { url: patch.url } : {}),
         ...("eventsJson" in patch ? { events: input.events } : {}),
         ...("active" in patch ? { active: patch.active } : {}),
+        changes: changesOf(webhookSnap(existing), webhookSnap(row)),
         secretRotated: !!plainSecret,
       },
     });

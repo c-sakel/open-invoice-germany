@@ -2,6 +2,7 @@
 import { dbInternal } from "@/lib/db";
 import { logActivity } from "@/domain/activity/log";
 import { NotFoundError } from "@/domain/errors";
+import { recordedChange } from "@/domain/audit/record";
 
 export interface ConnectionView {
   id: string;
@@ -37,7 +38,9 @@ export async function listConnections(orgId: string, now: Date = new Date()): Pr
 export async function endConnection(id: string, now: Date, reason: "owner" | "client" | "code-reuse" | "refresh-reuse", actor = "system"): Promise<void> {
   const row = await dbInternal.mcpConnection.findUnique({ where: { id } });
   if (!row) return;
-  const ended = await dbInternal.mcpConnection.updateMany({ where: { id, revokedAt: null }, data: { revokedAt: now } });
+  const ended = await recordedChange({ orgId: row.orgId, actor, at: now, action: "REVOKE", extra: { reason } }, { table: "MCP_CONNECTION", where: { id } }, (tx) =>
+    tx.mcpConnection.updateMany({ where: { id, revokedAt: null }, data: { revokedAt: now } }),
+  );
   await dbInternal.mcpToken.deleteMany({ where: { connectionId: id } });
   if (ended.count === 1) await logActivity(dbInternal, { orgId: row.orgId, entityType: "MCP_CONNECTION", entityId: id, type: "REVOKED", actor, data: { name: row.clientName, reason } });
 }

@@ -62,7 +62,7 @@ export async function createContactsBulk(orgId: string, raw: unknown, ctx: { act
       all.sort((a, b) => a.index - b.index);
       throw new ContactsBulkRejectedError(all.slice(0, MAX_LISTED_ERRORS), all.length);
     }
-    const made = await createContactsWithinTx(tx, orgId, r.valid);
+    const made = await createContactsWithinTx(tx, orgId, r.valid, ctx.actor);
     if (made.collisions.length > 0) {
       throw new ContactsBulkRejectedError(made.collisions.map((index) => ({ index, field: "customerNumber", message: COLLISION_MESSAGE })));
     }

@@ -12,6 +12,7 @@ import { PluginError, type Plugin, type PluginField } from "@/lib/plugin/types";
 import { pluginSettingsInputSchema } from "@/schemas/plugin";
 import { findConnection, isConnected, parseRecord, readSecrets, requireConfig, requirePlugin, writeSecrets, type ConnectionRow } from "./store";
 import { MAX_FETCH_SINCE_DAYS } from "./limits";
+import { recordedChange } from "@/domain/audit/record";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -140,12 +141,15 @@ export async function savePluginSettings(orgId: string, pluginId: string, raw: u
   const sinceChanged = (row?.fetchSince?.getTime() ?? null) !== (fetchSince?.getTime() ?? null);
   const data = {
     configJson: JSON.stringify(config),
-    secretsEnc: writeSecrets(secrets),
+    // Nur bei einer Änderung neu verschlüsseln: sonst stünde im Protokoll eine Änderung, die es nicht gab.
+    ...(row !== null && JSON.stringify(secrets) === JSON.stringify(oldSecrets) ? {} : { secretsEnc: writeSecrets(secrets) }),
     fetchSince,
     ...(sinceChanged || changed.length > 0 ? { syncedUntil: null } : {}),
     ...(credentialsChanged ? { enabled: false, tokenEnc: null, connectedAt: null, setupDoneAt: null, oauthStateHash: null, oauthStateExpiresAt: null, lastRunError: null, lastRunOk: null } : {}),
   };
-  const saved = await dbInternal.pluginConnection.upsert({ where: { orgId_pluginId: { orgId, pluginId } }, create: { orgId, pluginId, ...data }, update: data, select: { id: true } });
+  const saved = await recordedChange({ orgId, actor, at: now }, { table: "PLUGIN", where: { orgId, pluginId } }, (tx) =>
+    tx.pluginConnection.upsert({ where: { orgId_pluginId: { orgId, pluginId } }, create: { orgId, pluginId, ...data }, update: data, select: { id: true } }),
+  );
   if (sinceChanged) changed.push("fetchSince");
   if (changed.length > 0) await logActivity(dbInternal, { orgId, entityType: "PLUGIN", entityId: saved.id, type: "UPDATED", actor, at: now, data: { pluginId, changed } });
   return getPlugin(orgId, pluginId);
@@ -166,7 +170,7 @@ export async function setPluginEnabled(orgId: string, pluginId: string, enabled:
   }
   // Ohne Angabe beginnt der Abruf am Tag des Einschaltens: aeltere Belege koennen schon anderswo erfasst sein.
   const since = enabled && row.fetchSince === null ? { fetchSince: berlinCalendarDay(now) } : {};
-  await dbInternal.pluginConnection.update({ where: { id: row.id }, data: { enabled, ...since }, select: { id: true } });
+  await recordedChange({ orgId, actor, at: now }, { table: "PLUGIN", where: { id: row.id } }, (tx) => tx.pluginConnection.update({ where: { id: row.id }, data: { enabled, ...since }, select: { id: true } }));
   await logActivity(dbInternal, { orgId, entityType: "PLUGIN", entityId: row.id, type: "STATUS_CHANGED", actor, at: now, data: { pluginId, enabled } });
   return getPlugin(orgId, pluginId);
 }
@@ -176,11 +180,13 @@ export async function disconnectPlugin(orgId: string, pluginId: string, actor: s
   const plugin = requirePlugin(pluginId);
   const row = await findConnection(orgId, pluginId);
   if (row) {
-    await dbInternal.pluginConnection.update({
-      where: { id: row.id },
-      data: { enabled: false, tokenEnc: null, connectedAt: null, oauthStateHash: null, oauthStateExpiresAt: null, ...(plugin.kind === "SOURCE" && !plugin.oauth ? { secretsEnc: null } : {}) },
-      select: { id: true },
-    });
+    await recordedChange({ orgId, actor, at: now, action: "DISCONNECT" }, { table: "PLUGIN", where: { id: row.id } }, (tx) =>
+      tx.pluginConnection.update({
+        where: { id: row.id },
+        data: { enabled: false, tokenEnc: null, connectedAt: null, oauthStateHash: null, oauthStateExpiresAt: null, ...(plugin.kind === "SOURCE" && !plugin.oauth ? { secretsEnc: null } : {}) },
+        select: { id: true },
+      }),
+    );
     await logActivity(dbInternal, { orgId, entityType: "PLUGIN", entityId: row.id, type: "REVOKED", actor, at: now, data: { pluginId } });
   }
   return getPlugin(orgId, pluginId);

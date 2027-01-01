@@ -30,6 +30,7 @@ import { instanceOrgId } from "@/domain/auth/instance";
 import { failAttempt, logAccountEvent, releaseAttempt, reserveAttempt, voidResetTokens } from "@/domain/auth/attempts";
 import { codeUserSelect, consumeSecondFactorCodeInTx, logRecoveryCodeUsed, peekSecondFactorCode } from "@/domain/auth/two-factor";
 import { passwordResetConfirmSchema, passwordResetRequestSchema } from "@/schemas/auth";
+import { recordedAccountChange } from "@/domain/auth/recorded-account";
 
 export const RESET_TOKEN_TTL_MS = 30 * 60_000;
 export const RESET_PER_ACCOUNT_PER_HOUR = 3;
@@ -215,7 +216,7 @@ export async function confirmPasswordReset(
 
   const passwordHash = hashPassword(input.newPassword);
   type Outcome = { status: "done"; usedRecovery: boolean } | { status: "token_lost" } | { status: "code_lost" };
-  const outcome = await dbInternal.$transaction(async (tx): Promise<Outcome> => {
+  const outcome = await recordedAccountChange(user.id, "PASSWORD_RESET", now, async (tx): Promise<Outcome> => {
     // Zuerst das Token: wer das Rennen verliert, hat keinen Code verbraucht.
     const claimed = await tx.passwordResetToken.updateMany({
       where: { id: row.id, usedAt: null, expiresAt: { gt: now } },

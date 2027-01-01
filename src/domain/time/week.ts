@@ -93,7 +93,7 @@ export async function saveWeekCell(orgId: string, raw: unknown, actor: string): 
   const old = await dbInternal.timeEntry.findFirst({ where: { id: entryId, orgId, day }, select: { startTime: true, endTime: true } });
   if (!old) throw new NotFoundError("Der Eintrag wurde inzwischen geändert. Bitte die Seite neu laden.");
   if (minutes === 0) {
-    await deleteTimeEntry(orgId, entryId);
+    await deleteTimeEntry(orgId, entryId, actor);
     return null;
   }
   const fits = old.startTime !== null && old.endTime !== null && minutes <= minutesBetween(old.startTime, old.endTime);

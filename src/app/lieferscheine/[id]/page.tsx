@@ -14,7 +14,8 @@ import { DocumentChain } from "@/components/DocumentChain";
 import { SendEmailDialog } from "@/components/SendEmailDialog";
 import { EmailHistory } from "@/components/EmailHistory";
 import { AttachmentPanel } from "@/components/AttachmentPanel";
-import { listAttachments } from "@/domain/attachment/manage";
+import { getAccessViewer } from "@/lib/auth/viewer-access";
+import { attachmentPanelData, maySeeRemovedAttachments } from "@/domain/attachment/manage";
 import { PrintOptionsPanel } from "@/components/PrintOptionsPanel";
 import { loadPrintSettings, effectivePrintOptions } from "@/domain/settings/print";
 import { printOptionsOverrideSchema } from "@/schemas";
@@ -59,7 +60,7 @@ export default async function LieferscheinDetail({
   if (!dn) notFound();
 
   const archived = dn.archivedAt !== null;
-  const attachments = await listAttachments(org.id, "DELIVERY_NOTE", dn.id);
+  const attachments = await attachmentPanelData(org.id, "DELIVERY_NOTE", dn.id, maySeeRemovedAttachments((await getAccessViewer())?.role));
   // Phase 13d, Task 4: TEMPLATE_SAVE ist unabhaengig vom Status verfuegbar (siehe
   // src/domain/document/actions.ts#deliveryNoteActions). Tags der Details-Karte
   // (Fix-Welle 1, should 5) — vorhandene Zuordnungen plus die volle Tag-Liste der Organisation.
@@ -204,7 +205,7 @@ export default async function LieferscheinDetail({
           <AttachmentPanel
             docType="DELIVERY_NOTE"
             docId={dn.id}
-            initial={attachments.map((a) => ({ id: a.id, filename: a.filename, mime: a.mime, sizeBytes: a.sizeBytes }))}
+            {...attachments}
           />
           <DocumentChain orgId={org.id} type="DELIVERY_NOTE" id={dn.id} />
         </>

@@ -23,6 +23,7 @@ import { normalizeVatId } from "@/lib/vat-id";
 import { assignCustomerNumber } from "@/domain/numbering/ranges";
 import { NotFoundError } from "@/domain/errors";
 import type { Customer, Prisma } from "@/generated/prisma/client";
+import { recordChanges, recordCreated, recordedTx } from "@/domain/audit/record";
 
 /** defaultPaymentMethodId zeigt auf eine Zahlungsmethode einer ANDEREN Organisation
  *  oder gar nicht existent — Validierungsfehler (400 im API-Kontext), kein Serverfehler. */
@@ -88,27 +89,34 @@ export function assertCustomerCreatable(v: CustomerInput): void {
   assertLeitwegId(v.leitwegId, null);
 }
 
-/** Legt einen Kunden in einer bestehenden Transaktion an (Kundennummer per Nummernkreis, falls leer). */
-export async function createCustomerWithinTx(tx: Prisma.TransactionClient, orgId: string, v: CustomerInput): Promise<Customer> {
+/** Legt einen Kunden in einer bestehenden Transaktion an (Kundennummer per Nummernkreis, falls leer) und protokolliert ihn. `actor: null` heißt: der Aufrufer protokolliert selbst (Import, alle auf einmal). */
+export async function createCustomerWithinTx(tx: Prisma.TransactionClient, orgId: string, v: CustomerInput, actor: string | null = "system"): Promise<Customer> {
   const data = toCreateData(v);
   const customerNumber = v.customerNumber ?? (await assignCustomerNumber(tx, orgId));
-  return tx.customer.create({ data: { ...data, customerNumber, orgId } });
+  const created = await tx.customer.create({ data: { ...data, customerNumber, orgId } });
+  if (actor !== null) await recordCreated(tx, { orgId, actor }, "CUSTOMER", created.id);
+  return created;
 }
 
 /** Legt einen neuen Kunden an. Kundennummer per Nummernkreis (CUSTOMER), sofern im
  *  Input nicht bereits gesetzt (§34). */
-export async function createCustomer(orgId: string, rawInput: unknown): Promise<Customer> {
+export async function createCustomer(orgId: string, rawInput: unknown, actor: string = "system"): Promise<Customer> {
   const v = customerSchema.parse(rawInput);
   assertCustomerCreatable(v);
   await assertPaymentMethodBelongsToOrg(orgId, v.defaultPaymentMethodId);
-  return dbInternal.$transaction((tx) => createCustomerWithinTx(tx, orgId, v));
+  return recordedTx(orgId, (tx) => createCustomerWithinTx(tx, orgId, v, actor));
 }
 
 const NULLABLE_ON_EMPTY = new Set(["contactName", "addressLine2", "phone", "vatId", "leitwegId", "peppolId", "peppolScheme", "legalRegistrationId", "notes", "defaultPaymentMethodId", "defaultPaymentTermsDays", "sepaMandateReference", "sepaMandateSignedAt", "sepaDebitIban", "sepaDebitAccountName", "onlinePaymentProvider"]);
 
 const DIRECT_DEBIT_KEYS = ["sepaMandateReference", "sepaMandateSignedAt", "sepaDebitIban", "sepaDebitAccountName"] as const;
 
-export async function updateCustomer(orgId: string, id: string, rawInput: unknown, db: CustomerDb = dbInternal): Promise<Customer> {
+export function updateCustomer(orgId: string, id: string, rawInput: unknown, actor: string = "system"): Promise<Customer> {
+  return recordedTx(orgId, (tx) => updateCustomerWithinTx(tx, orgId, id, rawInput, actor));
+}
+
+/** Wie `updateCustomer`, in der Transaktion des Aufrufers. */
+export async function updateCustomerWithinTx(db: Prisma.TransactionClient, orgId: string, id: string, rawInput: unknown, actor: string): Promise<Customer> {
   const raw = rawInput && typeof rawInput === "object" ? (rawInput as Record<string, unknown>) : {};
   const v = customerFieldsSchema.partial().parse(raw);
 
@@ -173,5 +181,5 @@ export async function updateCustomer(orgId: string, id: string, rawInput: unknow
     const norm = (x: string | null | undefined) => (x ? normalizeVatId(x) : null);
     if (norm(patch.vatId as string | null) !== norm(existing.vatId)) patch.vatIdValidatedAt = null;
   }
-  return db.customer.update({ where: { id: existing.id }, data: patch });
+  return recordChanges(db, { orgId, actor }, { table: "CUSTOMER", where: { id: existing.id } }, () => db.customer.update({ where: { id: existing.id }, data: patch }));
 }

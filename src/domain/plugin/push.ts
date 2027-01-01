@@ -14,6 +14,7 @@ import { findPlugin } from "@/lib/plugin/registry";
 import { PluginError, type ReceiptPushPlugin } from "@/lib/plugin/types";
 import { acceptDocument } from "./run";
 import { requirePush } from "./store";
+import { recordedChange } from "@/domain/audit/record";
 
 const HASH_PREFIX = "sha256:";
 const KEY = /^oigb_([a-z0-9]{10,40})_([A-Za-z0-9_-]{43})$/;
@@ -25,7 +26,9 @@ export async function createPushKey(orgId: string, pluginId: string, actor: stri
   requirePush(pluginId);
   const secret = randomBytes(32).toString("base64url");
   const data = { tokenEnc: digest(secret), connectedAt: now, enabled: true };
-  const row = await dbInternal.pluginConnection.upsert({ where: { orgId_pluginId: { orgId, pluginId } }, create: { orgId, pluginId, ...data }, update: data, select: { id: true } });
+  const row = await recordedChange({ orgId, actor, at: now }, { table: "PLUGIN", where: { orgId, pluginId } }, (tx) =>
+    tx.pluginConnection.upsert({ where: { orgId_pluginId: { orgId, pluginId } }, create: { orgId, pluginId, ...data }, update: data, select: { id: true } }),
+  );
   await logActivity(dbInternal, { orgId, entityType: "PLUGIN", entityId: row.id, type: "UPDATED", actor, at: now, data: { pluginId, changed: ["key"] } });
   return `oigb_${row.id}_${secret}`;
 }

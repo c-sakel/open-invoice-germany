@@ -15,6 +15,8 @@ import { DatevError } from "@/domain/export/datev/errors";
 import { accountRules, getDatevSettings } from "@/domain/export/datev/settings";
 import { journalBatchSettingsSchema } from "@/schemas/accounting-datev";
 import { ACCOUNTING_SETTINGS_ENTITY } from "../setup";
+import { recordChanges, recordedTx } from "@/domain/audit/record";
+import { changesOf } from "@/domain/audit/record";
 
 type Tx = Prisma.TransactionClient;
 
@@ -39,6 +41,7 @@ export async function saveCreditorSettings(orgId: string, raw: z.input<typeof jo
     dbInternal.$transaction(async (tx) => {
       await lockOrganization(tx, orgId);
       const before = await tx.accountingSettings.findUnique({ where: { orgId }, select: { id: true } });
+      const old = await creditorSettings(orgId, tx);
       if (!before) throw new DatevError("SETTINGS_INCOMPLETE", "Die Buchhaltung ist noch nicht eingerichtet.");
       const account = input.collectiveCreditorAccount;
       if (typeof account === "number") {
@@ -47,7 +50,7 @@ export async function saveCreditorSettings(orgId: string, raw: z.input<typeof jo
         if (taken) throw new DatevError("DEBTOR_DUPLICATE", "Diese Nummer gehört bereits einem Lieferanten.");
       }
       await tx.accountingSettings.update({ where: { orgId }, data: input, select: { id: true } });
-      await appendChangeLog(tx, { orgId, entity: ACCOUNTING_SETTINGS_ENTITY, entityId: before.id, action: "UPDATE", actor, at: now, diff: input });
+      await appendChangeLog(tx, { orgId, entity: ACCOUNTING_SETTINGS_ENTITY, entityId: before.id, action: "UPDATE", actor, at: now, diff: { changes: changesOf({ values: { ...old }, hidden: {} }, { values: { ...(await creditorSettings(orgId, tx)) }, hidden: {} }) } });
       return creditorSettings(orgId, tx);
     }),
   );
@@ -56,8 +59,7 @@ export async function saveCreditorSettings(orgId: string, raw: z.input<typeof jo
 /** Kreditorennummer eines Kontakts setzen oder löschen (null); gesperrt, sobald eine Buchung des Lieferanten übergeben ist. */
 export async function setCreditorAccount(orgId: string, contactId: string, account: number | null, actor: string): Promise<void> {
   if (account !== null && !Number.isInteger(account)) throw new DatevError("VALIDATION", "Kreditorennummer: ganze Zahl.");
-  await dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
+  await recordedTx(orgId, async (tx) => {
     const contact = await tx.customer.findFirst({ where: { id: contactId, orgId }, select: { datevCreditorAccount: true } });
     if (!contact) throw new DatevError("NOT_FOUND", "Kontakt nicht gefunden.");
     if (contact.datevCreditorAccount === account) return;
@@ -67,13 +69,13 @@ export async function setCreditorAccount(orgId: string, contactId: string, accou
       const clash = await tx.customer.findFirst({ where: { orgId, datevCreditorAccount: account }, select: { id: true } });
       if (clash || (await creditorSettings(orgId, tx)).collectiveCreditorAccount === account) throw new DatevError("DEBTOR_DUPLICATE", "Die Kreditorennummer ist bereits vergeben.");
     }
-    await tx.customer.update({ where: { id: contactId }, data: { datevCreditorAccount: account }, select: { id: true } });
+    await recordChanges(tx, { orgId, actor }, { table: "CUSTOMER", where: { id: contactId, orgId } }, () => tx.customer.update({ where: { id: contactId }, data: { datevCreditorAccount: account }, select: { id: true } }));
     await logActivity(tx, { orgId, entityType: "CUSTOMER", entityId: contactId, type: "DATEV_CREDITOR_ACCOUNT_SET", actor, data: { cleared: account === null } });
   });
 }
 
 /** Kreditorennummern der Lieferanten; fehlende werden fortlaufend vergeben (Reihenfolge Name, Id). Sperre hält der Aufrufer. */
-export async function assignCreditorAccountsWithinTx(tx: Tx, orgId: string, contactIds: readonly string[], accountLength: number, collective: number | null): Promise<Map<string, number>> {
+export async function assignCreditorAccountsWithinTx(tx: Tx, orgId: string, contactIds: readonly string[], accountLength: number, collective: number | null, actor: string = "system"): Promise<Map<string, number>> {
   const { creditorMin, creditorMax } = accountRules(accountLength);
   const contacts = await tx.customer.findMany({
     where: { orgId, id: { in: [...new Set(contactIds)] } },
@@ -83,16 +85,17 @@ export async function assignCreditorAccountsWithinTx(tx: Tx, orgId: string, cont
   const top = await tx.customer.aggregate({ where: { orgId, datevCreditorAccount: { not: null } }, _max: { datevCreditorAccount: true } });
   let next = Math.max(top._max.datevCreditorAccount ?? 0, creditorMin - 1) + 1;
   const out = new Map<string, number>();
-  for (const c of contacts) {
-    if (c.datevCreditorAccount !== null) {
-      out.set(c.id, c.datevCreditorAccount);
-      continue;
+  for (const c of contacts) if (c.datevCreditorAccount !== null) out.set(c.id, c.datevCreditorAccount);
+  const missing = contacts.filter((c) => c.datevCreditorAccount === null);
+  if (missing.length === 0) return out;
+  await recordChanges(tx, { orgId, actor }, { table: "CUSTOMER", where: { orgId, id: { in: missing.map((c) => c.id) } } }, async () => {
+    for (const c of missing) {
+      if (next === collective) next += 1;
+      if (next > creditorMax) throw new DatevError("DEBTOR_RANGE_EXHAUSTED", "Im Kreditorenbereich ist keine Nummer mehr frei.");
+      await tx.customer.update({ where: { id: c.id }, data: { datevCreditorAccount: next }, select: { id: true } });
+      out.set(c.id, next);
+      next += 1;
     }
-    if (next === collective) next += 1;
-    if (next > creditorMax) throw new DatevError("DEBTOR_RANGE_EXHAUSTED", "Im Kreditorenbereich ist keine Nummer mehr frei.");
-    await tx.customer.update({ where: { id: c.id }, data: { datevCreditorAccount: next }, select: { id: true } });
-    out.set(c.id, next);
-    next += 1;
-  }
+  });
   return out;
 }

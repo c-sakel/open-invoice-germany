@@ -31,6 +31,7 @@ import { flowOfDirection, type BankDirection } from "../posting/bank";
 import { cleanActor, parseOrValidation, resolveNow, type WriteOptions } from "../incoming/allocation";
 import { assertAccountingEnabledWithinTx } from "../cash/book";
 import { loadCategoryContext, type BankCategoryRef } from "./targets/category";
+import { changesOf } from "@/domain/audit/record";
 
 type Tx = Prisma.TransactionClient;
 
@@ -247,7 +248,12 @@ function mergeFields(before: RuleRow, input: BankRuleUpdateInput): RuleFields {
 }
 
 /** Protokollsicht der Regelfelder: keine IBAN, kein HMAC, kein Regeltext (nur Merker bzw. Länge). */
-function logFields(f: RuleFields): Record<string, unknown> {
+/** Auch für eine gelesene Zeile: dort ist die Richtung ein freier Text. */
+type LoggedRule = Omit<RuleFields, "direction"> & { direction: string | null };
+
+const hiddenRuleFields = (f: LoggedRule): Record<string, unknown> => ({ textContains: f.textContains, accountIban: f.accountIban, counterpartyIban: f.counterpartyIbanHash });
+
+function logFields(f: LoggedRule): Record<string, unknown> {
   return {
     name: f.name,
     priority: f.priority,
@@ -370,6 +376,8 @@ export async function updateBankRule(orgId: string, ruleId: string, raw: unknown
         diff: {
           changed,
           ...logFields(fields),
+          // Suchtext und Konten nur als „geändert“, wie in logFields.
+          changes: changesOf({ values: logFields(before), hidden: hiddenRuleFields(before) }, { values: logFields(fields), hidden: hiddenRuleFields(fields) }),
           ...(restarts ? { autoBookRestartedAt: now.toISOString() } : {}),
           ...(idempotencyId !== undefined ? { idempotencyId, requestSha256: sha } : {}),
         },

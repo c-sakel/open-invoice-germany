@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireActionOrg } from "@/lib/auth/require-session";
+import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
 import { upsertBaseRate, deleteBaseRate } from "@/domain/dunning/base-rate";
 import { ValidationError, NotFoundError } from "@/domain/errors";
 import type { ActionResult } from "./result";
@@ -32,7 +32,7 @@ export async function upsertBaseRateAction(_prev: ActionResult, fd: FormData): P
 
   try {
     const org = await requireActionOrg();
-    await upsertBaseRate(org.id, { validFrom, rateBp, source });
+    await upsertBaseRate(org.id, { validFrom, rateBp, source }, await requireSessionActor());
   } catch (e) {
     if (e instanceof ValidationError) return { ok: false, error: e.message };
     return actionError(e, "upsertBaseRateAction", "Speichern fehlgeschlagen.");
@@ -48,7 +48,7 @@ export async function deleteBaseRateAction(_prev: ActionResult, fd: FormData): P
 
   try {
     const org = await requireActionOrg();
-    await deleteBaseRate(org.id, id);
+    await deleteBaseRate(org.id, id, await requireSessionActor());
   } catch (e) {
     if (e instanceof NotFoundError) return { ok: false, error: e.message };
     if (e instanceof ValidationError) return { ok: false, error: e.message };

@@ -225,7 +225,7 @@ async function documentExportEndWithinTx(tx: Tx, orgId: string, toMonth: string)
  * Baut den Lauf in der Transaktion `tx` (Organisationssperre haelt der Aufrufer). Wirft bei fehlender Bestaetigung
  * und ungueltigem Zeitraum; Buchungsfehler (fehlende Konten) stehen in `plan.issues`, dann entstehen keine Dateien.
  */
-export async function buildDatevRun(tx: Tx, orgId: string, req: DatevExportRequest, now: Date): Promise<BuiltRun> {
+export async function buildDatevRun(tx: Tx, orgId: string, req: DatevExportRequest, now: Date, actor: string = "system"): Promise<BuiltRun> {
   const before = await documentExportEndWithinTx(tx, orgId, req.to);
   const settings = await getDatevSettings(orgId, tx);
   if (!settings.exists || !settings.confirmed) throw new DatevExportError("NOT_CONFIRMED", NOT_CONFIRMED_MESSAGE);
@@ -316,7 +316,7 @@ export async function buildDatevRun(tx: Tx, orgId: string, req: DatevExportReque
   if (settings.debtorMode === "PERSONAL" && bookedCustomers.length > 0) {
     plan.newDebtors = await tx.customer.count({ where: { orgId, id: { in: bookedCustomers }, datevAccount: null } });
   }
-  const accounts = await assignDebtorAccountsWithinTx(tx, orgId, bookedCustomers, settings);
+  const accounts = await assignDebtorAccountsWithinTx(tx, orgId, bookedCustomers, settings, actor);
   const { results, issues } = bookAll((id) => accounts.get(id) ?? null);
   if (issues.length > 0) {
     plan.issues = mergeIssues(issues);
