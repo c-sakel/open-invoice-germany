@@ -636,7 +636,7 @@ Alle Auswertungen sind eine **Vorerfassung**; verbindlich ist die Buchführung d
 - **Nur Euro.** Bei einer Rechnung in fremder Währung bleibt die Datei gespeichert, die Beträge werden aber nicht übernommen; einen Umrechnungskurs kennt die Seite nicht.
 - **Eine Korrektur geht nur zu einer noch unbezahlten Einnahme.** Eine Erstattung an den Kunden nach der Zahlung ist nicht abgebildet; nimm dafür zuerst die Zahlung zurück oder kläre es mit der Kanzlei.
 - **Abschlags- und Schlussrechnungen anderer Programme** werden nicht miteinander verrechnet. Erfasse bei einer Schlussrechnung nur den Betrag, der noch nicht erfasst ist.
-- **OSS** (Verkauf an Privatkunden im EU-Ausland mit dortiger Steuer) gibt es nur für eigene Rechnungen, nicht für Einnahmen ohne eigene Rechnung; sie fehlen auch in der OSS-Meldung. Andere Steuersätze als 19 und 7 % landen in „Buchungen klären“, ebenso 0 % ohne passenden Steuerfall (z. B. Photovoltaik mit 0 %).
+- **OSS** (Verkauf an Privatkunden im EU-Ausland mit dortiger Steuer) geht nur, wenn du Land und Art selbst angibst (oder die Einnahme aus einem [Onlineshop](#onlineshops) kommt). Aus hochgeladenen Dateien erkennt das Programm den Fall nicht. Ohne diese Angabe gilt: andere Steuersätze als 19 und 7 % landen in „Buchungen klären“, ebenso 0 % ohne passenden Steuerfall (z. B. Photovoltaik mit 0 %).
 - **Marktplatz:** Erfasse den vollen Verkaufspreis. Die einbehaltene Gebühr gehört als eigener Beleg zu „Belege“; das Programm teilt eine Abrechnung nicht auf und verrechnet die Gebühr nicht mit der Einnahme. Kommt nur der gekürzte Betrag aufs Konto, bleibt der Rest als offen stehen. **Bei Ist-Versteuerung fehlt dann die Umsatzsteuer auf diesen Rest,** bis du ihn als Zahlung einträgst. Wie Einbehalt und Gebühr zu buchen sind, klärst du mit der Kanzlei.
 - **Gebucht wird auf das Rechnungsdatum,** wie bei eigenen Rechnungen, nicht auf das Lieferdatum.
 - **Verkauf eines Anlageguts:** nur ein Hinweis auf die Seite „Anlagen“.
@@ -646,6 +646,23 @@ Alle Auswertungen sind eine **Vorerfassung**; verbindlich ist die Buchführung d
 - **Auswertungen:** Die Rechnungs-Kacheln der Startseite zählen nur eigene Rechnungen; Einnahmen ohne Kunden fehlen in „Top-Kunden“.
 - **Bankabgleich:** Offene Einnahmen kommen als Vorschlag. Im Fenster „Ändern“ lassen sie sich nicht aussuchen; nimm dann die Einnahme selbst.
 - **Nicht über MCP,** nur in der Oberfläche und über REST. Die Kundenseite listet die Einnahmen nicht auf.
+
+## Onlineshops
+- **Nur mit nachgebauten Shops geprüft.** WooCommerce, Shopify und Shopware 6 folgen den veröffentlichten Beschreibungen (Stand Januar 2027) und liefen noch nie gegen einen echten Shop. Auch der Aufbau des Amazon-Berichts stammt aus der Beschreibung, nicht aus einer echten Datei. Passt etwas nicht, hält das Programm an, statt zu raten. Lass die ersten Belege als Entwurf entstehen.
+- **eBay fehlt.** Der Zugang braucht ein eigenes Entwicklerkonto, eine Anmeldung je Betreiber und für die Abrechnungsdaten signierte Anfragen. Verkäufe trägst du unter „Andere Einnahmen“ ein.
+- **Amazon nur als Datei und nur als Einnahme.** Gelesen wird der Umsatzsteuer-Transaktionsbericht. Der Abrechnungsbericht mit Gebühren und Auszahlungen wird nicht gelesen. Ware aus einem Lager im Ausland wird nicht gebucht, sondern gemeldet.
+- **Shopify gibt ohne besondere Freigabe nur Bestellungen der letzten 60 Tage heraus.** Ältere trägst du von Hand ein. Für Name und Anschrift der Käufer muss die App den Zugriff auf Kundendaten haben, das hängt auch vom Shopify-Tarif ab.
+- **Nur Euro.** Bestellungen in anderer Währung landen unter „Bitte prüfen“.
+- **Nur Lesen.** Bestand, Status oder Rechnung gehen nicht zurück in den Shop.
+- **Ein Shop verkauft Waren oder digitale Leistungen,** die Einstellung gilt für alle seine Bestellungen. Im gemischten Shop passt die Steuer im Ausland für einen Teil nicht.
+- **Nicht gebucht, sondern gemeldet** werden unter anderem Gutscheine, Sondergebiete (Helgoland, Nordirland, Kanaren), verschiedene Länder in Rechnungs- und Lieferadresse und Steuer, die ein Marktplatz selbst zahlen will (§ 3 Abs. 3a UStG). Die USt-IdNr. des Käufers prüft das Programm beim Übernehmen nur auf den Aufbau, nicht beim Amt.
+- **Rabatte** verteilt das Programm auf die Zeilen mit demselben Steuersatz, weil eine Rechnung keine negativen Zeilen haben darf. Ein Hinweis auf der Rechnung nennt sie.
+- **Erstattungen:** Bei Ist-Versteuerung in einem anderen Monat als die Zahlung und bei Zahlungen, die schon mit der Bank abgeglichen sind, musst du selbst buchen. Eine Erstattung für einen Teil der Bestellung ergibt eine Gutschrift mit einer Zeile je Steuersatz. Ware kommt dabei nicht zurück ins Lager, auch nicht, wenn der Shop die Rechnung schreibt.
+- **Gebühren sind nur ein Hinweis.** Gebucht wird die Abrechnung des Zahlungsdienstes als Beleg. Shopware nennt keine Gebühren, WooCommerce nur mit bestimmten Zahlungs-Erweiterungen.
+- **Sammelauszahlungen:** Zahlungen mit PayPal, Karte und ähnlichem stehen auf Geldtransit. Die Auszahlung auf dein Bankkonto ordnest du diesem Konto selbst zu, die Kennung der Zahlung steht an der Bestellung. Aufgeteilt wird eine Auszahlung nicht.
+- **Tagessummen** entstehen erst, wenn der Tag vorbei ist. Fehlt eine Bestellung, weil sie noch zu prüfen war, kommt sie als eigene Einnahme nach.
+- **Shop getrennt und neu verbunden:** Das Programm kennt die alten Bestellungen dann nicht mehr. Nimm einen ersten Tag nach der letzten übernommenen Bestellung.
+- **REST und MCP** lesen nur. Verbinden, Einstellen und Entscheiden geht nur in der Oberfläche.
 
 ## Fahrten & Reisen, Zeiten, Kundennotizen
 - **Fahrten und Reisen nur für den Unternehmer selbst**, nicht für Arbeitnehmer. Die Liste ist **kein Fahrtenbuch** im Sinne der Finanzverwaltung. Fahrten zwischen Wohnung und Betriebsstätte (Entfernungspauschale) rechnet sie nicht.
