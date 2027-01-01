@@ -295,6 +295,7 @@ export interface DocStrings {
       generic: string;
       invalidLink: string;
       alreadyDecided: string;
+      changed: string;
       tooMany: string;
       saveFailed: string;
     };

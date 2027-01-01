@@ -1,5 +1,6 @@
 import "../openapi-zod-init"; // Fix-Runde 1: MUSS vor jedem z.object()-Aufruf hier stehen
 import { iso } from "./common";
+import { maskPortalLinks } from "@/domain/portal/mask";
 import type { EmailLog } from "@/generated/prisma/client";
 import { z } from "zod";
 
@@ -24,9 +25,10 @@ export function serializeEmailLog(l: EmailLog) {
     bcc: parseJsonArray(l.bccJson),
     fromEmail: l.fromEmail,
     replyTo: l.replyTo,
-    subject: l.subject,
+    // Zugangslinks nie ausgeben.
+    subject: maskPortalLinks(l.subject),
     // bodySnapshot ist der volle E-Mail-Text (kein internes Notizfeld) — bewusst enthalten.
-    body: l.bodySnapshot,
+    body: maskPortalLinks(l.bodySnapshot),
     attachments: parseJsonArray(l.attachmentsJson),
     status: l.status,
     providerId: l.providerId,

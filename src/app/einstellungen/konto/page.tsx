@@ -1,6 +1,10 @@
 import { SettingsTabs } from "@/components/SettingsTabs";
+import { PasskeySettings } from "@/components/settings/PasskeySettings";
 import { PasswordChangeForm } from "@/components/settings/PasswordChangeForm";
+import { SessionList } from "@/components/settings/SessionList";
 import { TwoFactorSettings } from "@/components/settings/TwoFactorSettings";
+import { listPasskeys, passkeySite } from "@/domain/auth/passkeys";
+import { listSessions } from "@/domain/auth/sessions";
 import { accountSecurityStatus } from "@/domain/auth/two-factor";
 import { passwordResetAvailability } from "@/domain/auth/password-reset";
 import { ROLE_HINTS, ROLE_LABELS } from "@/lib/auth/roles";
@@ -16,6 +20,8 @@ export const dynamic = "force-dynamic";
 export default async function AccountSettingsPage() {
   const viewer = await getViewer();
   const security = viewer ? await accountSecurityStatus(viewer.id) : { totpEnabledAt: null, recoveryCodesRemaining: 0 };
+  const passkeys = viewer ? await listPasskeys(viewer.id) : [];
+  const sessions = viewer ? await listSessions(viewer.id, viewer.sessionId) : [];
   const reset = await passwordResetAvailability();
   const resetText = reset.available
     ? "eingerichtet"
@@ -44,6 +50,16 @@ export default async function AccountSettingsPage() {
       <section className="space-y-3">
         <h2 className="text-sm font-semibold text-ink">Zwei-Faktor-Anmeldung</h2>
         <TwoFactorSettings enabledAt={security.totpEnabledAt?.toISOString() ?? null} recoveryCodesRemaining={security.recoveryCodesRemaining} />
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold text-ink">Passkeys</h2>
+        <PasskeySettings passkeys={passkeys} available={passkeySite() !== null} totpEnabled={security.totpEnabledAt !== null} />
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold text-ink">Angemeldete Geräte</h2>
+        <SessionList sessions={sessions} />
       </section>
     </div>
   );

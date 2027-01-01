@@ -9,13 +9,14 @@ import type { DocLanguage, DocStrings } from "@/lib/i18n/doc";
 
 const initialState: ActionResult = { ok: false };
 
-export function DecisionForm({ token, lang, strings }: { token: string; lang: DocLanguage; strings: DocStrings["publicOffer"]["form"] }) {
+export function DecisionForm({ token, seen, lang, strings }: { token: string; seen: string; lang: DocLanguage; strings: DocStrings["publicOffer"]["form"] }) {
   const boundAction = decideOfferAction.bind(null, token);
   const [state, action, pending] = useActionState<ActionResult, FormData>(boundAction, initialState);
 
   return (
     <ActionForm action={action} state={state} className="space-y-4 card p-5">
       <input type="hidden" name="lang" value={lang} />
+      <input type="hidden" name="seen" value={seen} />
       <h2 className="font-semibold text-ink">{strings.heading}</h2>
 
       {state.error && <div className="rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">{state.error}</div>}

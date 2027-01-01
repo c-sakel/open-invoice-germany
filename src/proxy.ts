@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth/session";
 import { viewerFromToken } from "@/lib/auth/server";
+import { touchSession } from "@/domain/auth/sessions";
 import { ACTION_HEADER } from "@/lib/auth/action-names";
 import { FORBIDDEN_MESSAGE, TOTP_MESSAGE, judge, requiredAccess, type Verdict } from "@/lib/auth/gate";
 import { settingsHome } from "@/lib/auth/access-routes";
@@ -169,7 +170,7 @@ async function proxyInner(req: NextRequest) {
       res.headers.set("cache-control", "private, no-store");
       // Kundenportal: zusaetzlich kein Referer (Token in der URL) und keine Indexierung.
       // Bezahlseite und Angebotsseite (ebenfalls Token in der URL): dieselben Header.
-      if (pathname.startsWith("/portal/") || pathname.startsWith("/api/public/portal/") || pathname.startsWith("/zahlen/") || pathname.startsWith("/api/public/payments/") || pathname.startsWith("/angebot/")) {
+      if (pathname.startsWith("/portal/") || pathname.startsWith("/api/public/portal/") || pathname.startsWith("/zahlen/") || pathname.startsWith("/api/public/payments/") || pathname.startsWith("/angebot/") || pathname.startsWith("/api/public/angebot/")) {
         for (const [k, v] of Object.entries(portalSecurityHeaders())) res.headers.set(k, v);
       }
       return res;
@@ -209,6 +210,7 @@ async function proxyInner(req: NextRequest) {
   // Seiten-Rendering (`getCurrentUserId()` im Root-Layout, das denselben Helfer nutzt).
   const viewer = await loadViewer();
   if (viewer) {
+    await touchSession(viewer.sessionId, viewer.lastSeenAt);
     const verdict = judge(viewer, access);
     if (verdict === "ok") return NextResponse.next({ request: { headers } });
     // "Einstellungen" im Menue fuehrt alle, die keine Firmeneinstellungen sehen, zum eigenen Konto.

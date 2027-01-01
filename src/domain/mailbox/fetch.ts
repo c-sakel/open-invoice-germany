@@ -484,8 +484,8 @@ export async function fetchMailboxForOrg(
       await writeStagingFile(rel, buf);
       let previewJson: string | null = null;
       try {
-        // Grosse XML-Dateien werden ohne Nutzeraktion nicht im Hauptprozess ausgewertet; die Vorschau entfaellt.
-        if (ext !== "xml" || buf.length <= MAX_PREVIEW_XML_BYTES) previewJson = JSON.stringify(await previewIncomingFile(buf));
+        // Grosse XML-Daten (auch in PDFs) werden ohne Nutzeraktion nicht im Hauptprozess ausgewertet; die Vorschau entfaellt.
+        previewJson = JSON.stringify(await previewIncomingFile(buf, MAX_PREVIEW_XML_BYTES));
       } catch {
         previewJson = null;
       }

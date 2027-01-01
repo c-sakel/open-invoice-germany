@@ -15,10 +15,11 @@ import {
   revokeShareLink,
   resolveShareToken,
   listShareLinks,
+  offerFingerprint,
   revealShareLinkToken,
   ShareLinkError,
 } from "@/domain/quote-share/link";
-import { decideOffer, AlreadyDecidedError, InvalidShareLinkError } from "@/domain/quote-share/decide";
+import { decideOffer, AlreadyDecidedError, InvalidShareLinkError, OfferChangedError } from "@/domain/quote-share/decide";
 import { resetRateLimits, RateLimitError } from "@/lib/rate-limit";
 import { verifyChain, type ChainEntry } from "@/domain/changelog";
 import { createMemoryProvider } from "@/lib/mail/memory";
@@ -449,5 +450,41 @@ describe("decideOffer", () => {
     expect(JSON.stringify(JSON.parse(cl!.diffJson))).not.toContain("192.0.2.55");
 
     await saveDocumentSettings(orgId, { onQuoteAccept: "NONE", shareLinkDays: 30, storeAcceptIp: false });
+  });
+});
+
+describe("Entscheidung gilt fuer die angezeigte Fassung", () => {
+  const input = { decision: "ACCEPTED" as const, name: "Erika Muster" };
+  const open = async () => {
+    resetRateLimits();
+    const quote = await makeQuote();
+    const { link, token } = await createShareLink(orgId, quote.id, {}, { now: FIX_DATE });
+    const seen = offerFingerprint((await resolveShareToken(token, FIX_DATE))!.quote);
+    return { quote, link, token, seen };
+  };
+
+  it("unveraendert: angenommen, Betrag und Pruefsumme stehen im ChangeLog", async () => {
+    const { quote, token, seen } = await open();
+    await decideOffer(token, input, { now: FIX_DATE, seen });
+    const entry = await dbInternal.changeLog.findFirstOrThrow({ where: { entityId: quote.id, action: "ACCEPTED_ONLINE" } });
+    expect(JSON.parse(entry.diffJson)).toMatchObject({ grossTotalCents: quote.grossTotalCents, contentSha256: seen });
+  });
+
+  it("nach dem Oeffnen geaendert: keine Annahme, erst mit der neuen Fassung", async () => {
+    const { quote, token, seen } = await open();
+    await dbInternal.quoteLine.updateMany({ where: { quoteId: quote.id }, data: { description: "Beratung, geaendert" } });
+    await expect(decideOffer(token, input, { now: FIX_DATE, seen })).rejects.toBeInstanceOf(OfferChangedError);
+    expect((await dbInternal.quote.findUniqueOrThrow({ where: { id: quote.id } })).status).toBe("DRAFT");
+    const fresh = offerFingerprint((await resolveShareToken(token, FIX_DATE))!.quote);
+    expect(fresh).not.toBe(seen);
+    await decideOffer(token, input, { now: FIX_DATE, seen: fresh });
+  });
+
+  it("widerrufen oder abgelaufen: keine Annahme", async () => {
+    const a = await open();
+    await revokeShareLink(orgId, a.link.id);
+    await expect(decideOffer(a.token, input, { now: FIX_DATE, seen: a.seen })).rejects.toBeInstanceOf(InvalidShareLinkError);
+    const b = await open();
+    await expect(decideOffer(b.token, input, { now: new Date(b.link.expiresAt.getTime() + 2 * 86_400_000), seen: b.seen })).rejects.toBeInstanceOf(InvalidShareLinkError);
   });
 });

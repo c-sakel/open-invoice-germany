@@ -29,8 +29,8 @@ import { FORBIDDEN_TEXT } from "@/components/bank-fetch/bank-fetch-ui";
 async function guard(): Promise<{ orgId: string; actor: string } | null> {
   const h = await headers();
   if (!isSameOriginHeaders(h, h.get("host") ?? "")) return null;
-  const org = await requireActionOrg();
-  return { orgId: org.id, actor: await requireSessionActor() };
+  const org = await requireActionOrg("owner");
+  return { orgId: org.id, actor: await requireSessionActor("owner") };
 }
 
 function refresh(): void {

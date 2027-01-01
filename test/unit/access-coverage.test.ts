@@ -78,6 +78,39 @@ function callsGuard(sf: ts.SourceFile, name: string): boolean {
   return visit(name);
 }
 
+/**
+ * Stufen, mit denen die Aktion (auch ueber Hilfsfunktionen derselben Datei) die Anmeldepruefung aufruft. Reicht ein Helfer
+ * seinen Parameter weiter, zaehlt das Argument des Aufrufers, sonst der Vorgabewert.
+ */
+function guardLevels(sf: ts.SourceFile, name: string): Set<string> {
+  const fns = new Map<string, ts.FunctionLikeDeclaration>();
+  for (const s of sf.statements) {
+    if (ts.isFunctionDeclaration(s) && s.name) fns.set(s.name.text, s);
+    if (ts.isVariableStatement(s)) for (const d of s.declarationList.declarations) if (d.initializer && (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer))) fns.set(d.name.getText(sf), d.initializer);
+  }
+  const out = new Set<string>();
+  const seen = new Set<string>();
+  const visit = (fn: string, args: readonly string[]): void => {
+    const node = fns.get(fn);
+    const key = `${fn}(${args.join()})`;
+    if (!node || seen.has(key)) return;
+    seen.add(key);
+    const env = new Map(node.parameters.map((p, i) => [p.name.getText(sf), args[i] ?? (p.initializer && ts.isStringLiteral(p.initializer) ? p.initializer.text : "?")]));
+    const value = (a: ts.Expression | undefined): string => (!a ? "work" : ts.isStringLiteral(a) ? a.text : ((ts.isIdentifier(a) && env.get(a.text)) || "?"));
+    const scan = (n: ts.Node): void => {
+      if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
+        const callee = n.expression.text;
+        if (callee === "requireActionOrg" || callee === "requireSessionActor") out.add(value(n.arguments[0]));
+        else visit(callee, n.arguments.map((a) => value(a)));
+      }
+      ts.forEachChild(n, scan);
+    };
+    ts.forEachChild(node, scan);
+  };
+  visit(name, []);
+  return out;
+}
+
 const serverFiles = code.map((f) => ({ f, sf: parse(f) })).filter(({ sf }) => directiveOf(sf.statements).includes("use server"));
 
 describe("Server-Aktionen", () => {
@@ -106,6 +139,17 @@ describe("Server-Aktionen", () => {
   it("jede nicht oeffentliche Aktion prueft Anmeldung und Rolle auch selbst", () => {
     const missing = serverFiles.flatMap(({ f, sf }) => runtimeExports(sf).filter((n) => actionAccess({ file: f, name: n }) !== "public" && !callsGuard(sf, n)).map((n) => `${f}#${n}`));
     expect(missing, "requireActionOrg() oder requireSessionActor() fehlt").toEqual([]);
+  });
+
+  it("jede Aktion nennt der Anmeldepruefung ihre eigene Stufe", () => {
+    const wrong = serverFiles.flatMap(({ f, sf }) =>
+      runtimeExports(sf).flatMap((n) => {
+        const access = actionAccess({ file: f, name: n });
+        const levels = [...guardLevels(sf, n)];
+        return access === "public" || (levels.length > 0 && levels.every((l) => l === access)) ? [] : [`${f}#${n}: Liste ${access}, Aktion ${levels.join("+") || "keine"}`];
+      }),
+    );
+    expect(wrong, 'Inhaber-Aktionen: requireActionOrg("owner") bzw. requireSessionActor("owner")').toEqual([]);
   });
 
   it("ohne Anmeldung laeuft nur die Entscheidung zum Angebot", () => {

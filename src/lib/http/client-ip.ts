@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { z } from "zod";
 
 /**
@@ -38,9 +39,13 @@ function trustedProxyCount(): number {
   return parsed.success ? parsed.data : 1;
 }
 
+/** Nur echte IP-Adressen (auch mit Port, wie manche Proxys sie schreiben); alles andere gilt als unbekannt. */
 function clean(value: string | null | undefined): string | null {
   const v = value?.trim();
-  return v ? v : null;
+  if (!v || v.length > 64) return null;
+  if (isIP(v)) return v;
+  const host = /^(\d+\.\d+\.\d+\.\d+):\d+$/.exec(v)?.[1] ?? /^\[([^\]]+)\](?::\d+)?$/.exec(v)?.[1];
+  return host && isIP(host) ? host : null;
 }
 
 export function clientIpFromHeaders(headers: Headers): string | null {
@@ -54,7 +59,7 @@ export function clientIpFromHeaders(headers: Headers): string | null {
         .split(",")
         .map((e) => e.trim())
         .filter((e) => e !== "");
-      return entries[entries.length - trustedProxyCount()] ?? null;
+      return clean(entries[entries.length - trustedProxyCount()]);
     }
     case "legacy": {
       const cf = clean(headers.get("cf-connecting-ip"));

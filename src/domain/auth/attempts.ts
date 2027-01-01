@@ -28,6 +28,7 @@ export const IP_RATE_WINDOW_MS = 5 * 60_000;
 export const UNKNOWN_ACCOUNT_ID = "unknown";
 
 export type AttemptUser = { id: string; failedLoginCount: number; lockedUntil: Date | null };
+type AttemptCtx = { ip?: string; now: Date };
 
 export type AccountEventType = Extract<
   ActivityType,
@@ -40,6 +41,9 @@ export type AccountEventType = Extract<
   | "RECOVERY_CODE_USED"
   | "PASSWORD_RESET_REQUESTED"
   | "PASSWORD_RESET"
+  | "PASSKEY_ADDED"
+  | "PASSKEY_REMOVED"
+  | "SESSIONS_ENDED"
 >;
 
 export function lockState(u: AttemptUser, now: Date): { isLocked: boolean; expiredLock: boolean; retryAfterMs: number } {
@@ -63,46 +67,49 @@ export async function logAccountEvent(
 }
 
 /**
- * Zaehlt einen Fehlversuch (Passwort ODER zweiter Faktor); waehrend aktiver Sperre ein No-op.
+ * Bucht einen Versuch (Passwort ODER zweiter Faktor), BEVOR die Eingabe ausgewertet wird. So kommen auch bei beliebig
+ * vielen gleichzeitigen Anfragen hoechstens `LOCK_THRESHOLD` Eingaben je Sperrfenster zur Auswertung; alle weiteren
+ * erhalten "gesperrt". Danach gehoert zu jeder Buchung genau ein Abschluss: `failAttempt` (falsch), `clearAttempts`
+ * (richtig) oder `releaseAttempt` (richtig, aber die Anmeldung ist noch nicht fertig).
  *
- * Atomar (parallele Fehlversuche duerfen keine Zaehlung verlieren): der Zaehler wird in der DB
- * bedingt hochgezaehlt (nie ueber den Schwellenwert, nie bei aktiver Sperre), die Sperre aus dem
- * aktuellen DB-Wert gesetzt (bedingtes Update `failedLoginCount >= LOCK_THRESHOLD`). Eine
- * abgelaufene Sperre wird per Compare-and-set genau einmal auf 1 zurueckgesetzt; wer den
- * Wettlauf verliert, zaehlt normal weiter.
+ * Eine abgelaufene Sperre wird per Compare-and-set genau einmal auf 1 zurueckgesetzt; wer den Wettlauf verliert, zaehlt normal weiter.
  */
-export async function registerFailedAttempt(u: AttemptUser, ctx: { ip?: string; now: Date }, reason: string): Promise<void> {
+export async function reserveAttempt(userId: string, ctx: AttemptCtx): Promise<{ locked: false } | { locked: true; retryAfterMs: number }> {
   const { now } = ctx;
-  const { isLocked, expiredLock } = lockState(u, now);
-  if (isLocked) return;
-
+  const select = { id: true, failedLoginCount: true, lockedUntil: true } as const;
+  const u = await dbInternal.user.findUnique({ where: { id: userId }, select });
+  if (!u) return { locked: false };
+  const { isLocked, expiredLock, retryAfterMs } = lockState(u, now);
+  if (isLocked) return { locked: true, retryAfterMs };
   if (expiredLock) {
-    const reset = await dbInternal.user.updateMany({
-      where: { id: u.id, lockedUntil: u.lockedUntil },
-      data: { failedLoginCount: 1, lockedUntil: null },
-    });
-    if (reset.count === 1) {
-      await logAccountEvent(u.id, "LOGIN_FAILED", ctx.ip, reason, now);
-      return;
-    }
+    const reset = await dbInternal.user.updateMany({ where: { id: userId, lockedUntil: u.lockedUntil }, data: { failedLoginCount: 1, lockedUntil: null } });
+    if (reset.count === 1) return { locked: false };
   }
+  const inc = await dbInternal.user.updateMany({ where: { id: userId, failedLoginCount: { lt: LOCK_THRESHOLD }, lockedUntil: null }, data: { failedLoginCount: { increment: 1 } } });
+  if (inc.count === 1) return { locked: false };
+  // Alle Versuche sind vergeben: Sperre setzen, falls sie noch fehlt (auch nach einem Abbruch zwischen Buchung und Abschluss).
+  await lockIfUsedUp(userId, ctx);
+  const fresh = await dbInternal.user.findUnique({ where: { id: userId }, select });
+  return { locked: true, retryAfterMs: (fresh && lockState(fresh, now).retryAfterMs) || LOCK_DURATION_MS };
+}
 
-  const notLocked = [{ lockedUntil: null }, { lockedUntil: { lte: now } }];
-  const inc = await dbInternal.user.updateMany({
-    where: { id: u.id, failedLoginCount: { lt: LOCK_THRESHOLD }, OR: notLocked },
-    data: { failedLoginCount: { increment: 1 } },
+/** Gebuchter Versuch war falsch: protokollieren und nach dem letzten erlaubten Versuch sperren. */
+export async function failAttempt(userId: string, ctx: AttemptCtx, reason: string): Promise<void> {
+  await logAccountEvent(userId, "LOGIN_FAILED", ctx.ip, reason, ctx.now);
+  await lockIfUsedUp(userId, ctx);
+}
+
+/** Nimmt die eigene Buchung zurueck; fruehere Fehlversuche bleiben stehen. */
+export async function releaseAttempt(userId: string): Promise<void> {
+  await dbInternal.user.updateMany({ where: { id: userId, failedLoginCount: { gt: 0 } }, data: { failedLoginCount: { decrement: 1 } } });
+}
+
+async function lockIfUsedUp(userId: string, { ip, now }: AttemptCtx): Promise<void> {
+  const lock = await dbInternal.user.updateMany({
+    where: { id: userId, failedLoginCount: { gte: LOCK_THRESHOLD }, lockedUntil: null },
+    data: { lockedUntil: new Date(now.getTime() + LOCK_DURATION_MS) },
   });
-  const fresh = await dbInternal.user.findUnique({ where: { id: u.id }, select: { failedLoginCount: true, lockedUntil: true } });
-  if (!fresh) return;
-  if (inc.count === 1) await logAccountEvent(u.id, "LOGIN_FAILED", ctx.ip, reason, now);
-
-  if (fresh.failedLoginCount >= LOCK_THRESHOLD) {
-    const lock = await dbInternal.user.updateMany({
-      where: { id: u.id, failedLoginCount: { gte: LOCK_THRESHOLD }, OR: notLocked },
-      data: { lockedUntil: new Date(now.getTime() + LOCK_DURATION_MS) },
-    });
-    if (lock.count === 1) await logAccountEvent(u.id, "LOGIN_LOCKED", ctx.ip, `${fresh.failedLoginCount} Fehlversuche in Folge`, now);
-  }
+  if (lock.count === 1) await logAccountEvent(userId, "LOGIN_LOCKED", ip, `${LOCK_THRESHOLD} Fehlversuche in Folge`, now);
 }
 
 /** Setzt Zaehler und Sperre zurueck; mit `lastLogin` zusaetzlich `lastLoginAt`. */

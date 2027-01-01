@@ -32,9 +32,10 @@ import { base32Decode, base32Encode, generateTotpSecret, matchTotp, otpauthUri }
 import { generateRecoveryCodes, hashRecoveryCode, normalizeRecoveryCode } from "@/lib/auth/recovery-codes";
 import { logActivity } from "@/domain/activity/log";
 import { DEFAULT_APP_NAME, loadBrand } from "@/domain/settings/brand";
-import { IP_RATE_LIMIT, IP_RATE_WINDOW_MS, clearAttempts, lockState, logAccountEvent, registerFailedAttempt, voidResetTokens } from "@/domain/auth/attempts";
+import { IP_RATE_LIMIT, IP_RATE_WINDOW_MS, clearAttempts, failAttempt, logAccountEvent, releaseAttempt, reserveAttempt, voidResetTokens } from "@/domain/auth/attempts";
 import { instanceOrgId } from "@/domain/auth/instance";
-import { secondFactorSchema, totpConfirmSchema, totpEnableSchema } from "@/schemas/auth";
+import { endAllSessions } from "@/domain/auth/sessions";
+import { confirmAccountSchema, secondFactorSchema, totpConfirmSchema, totpEnableSchema } from "@/schemas/auth";
 
 export const TOTP_SECRET_PURPOSE = "oig-totp-v1";
 
@@ -47,7 +48,7 @@ export class TotpAlreadyEnabledError extends Error {
 
 type Ctx = { ip?: string; now?: Date };
 
-async function issuerName(): Promise<string> {
+export async function issuerName(): Promise<string> {
   const orgId = await instanceOrgId();
   if (!orgId) return DEFAULT_APP_NAME;
   const brand = await loadBrand(orgId);
@@ -105,20 +106,21 @@ export async function enableTotp(
   const parsed = totpEnableSchema.safeParse(raw);
   const user = await dbInternal.user.findUnique({
     where: { id: userId },
-    select: { totpSecretEnc: true, totpEnabledAt: true, passwordHash: true, failedLoginCount: true, lockedUntil: true },
+    select: { totpSecretEnc: true, totpEnabledAt: true, passwordHash: true },
   });
   if (!user) return { status: "no_pending_setup" };
   if (user.totpEnabledAt !== null) throw new TotpAlreadyEnabledError();
   if (!user.totpSecretEnc) return { status: "no_pending_setup" };
   if (!parsed.success) return { status: "invalid_code" };
 
-  const lock = lockState({ id: userId, ...user }, now);
+  const attempt = await reserveAttempt(userId, { ip: ctx.ip, now });
   // Waehrend der Sperre antwortet nur "locked" — das Passwort wird nicht ausgewertet (kein Orakel).
-  if (lock.isLocked) return { status: "locked", retryAfterMs: lock.retryAfterMs };
+  if (attempt.locked) return { status: "locked", retryAfterMs: attempt.retryAfterMs };
   if (!verifyPassword(parsed.data.password, user.passwordHash)) {
-    await registerFailedAttempt({ id: userId, ...user }, { ip: ctx.ip, now }, "falsches Passwort (2FA einrichten)");
+    await failAttempt(userId, { ip: ctx.ip, now }, "falsches Passwort (2FA einrichten)");
     return { status: "invalid_password" };
   }
+  await releaseAttempt(userId);
 
   const secret = readSecret(user.totpSecretEnc);
   if (!secret) return { status: "invalid_code" };
@@ -134,6 +136,7 @@ export async function enableTotp(
     });
     if (res.count !== 1) return false;
     await voidResetTokens(tx, userId, now);
+    await endAllSessions(tx, userId);
     await tx.recoveryCode.deleteMany({ where: { userId } });
     await tx.recoveryCode.createMany({ data: recoveryCodes.map((c) => ({ userId, codeHash: hashRecoveryCode(normalizeRecoveryCode(c)!) })) });
     return true;
@@ -271,21 +274,21 @@ export async function verifySecondFactor(
 
   const user = await dbInternal.user.findUnique({
     where: { id: pending.uid },
-    select: { ...codeUserSelect, passwordChangedAt: true, failedLoginCount: true, lockedUntil: true, blockedAt: true, accessExpiresAt: true },
+    select: { ...codeUserSelect, passwordChangedAt: true, blockedAt: true, accessExpiresAt: true },
   });
   // Zwischen Passwort und Code gesperrt oder abgelaufen: wie eine abgelaufene Anmeldung.
   if (!user || accessEnded(user, now) || user.totpEnabledAt === null || (user.passwordChangedAt?.getTime() ?? null) !== pending.pwc) return { status: "expired" };
 
-  const lock = lockState(user, now);
-  if (lock.isLocked) {
+  const attempt = await reserveAttempt(user.id, { ip: ctx.ip, now });
+  if (attempt.locked) {
     // Waehrend der Sperre wird der Code NICHT geprueft: richtig und falsch liefern dieselbe
     // Antwort (kein Gueltigkeits-Orakel, auch nicht ueber Wiederherstellungscodes oder Antwortzeit).
-    return { status: "locked", retryAfterMs: lock.retryAfterMs };
+    return { status: "locked", retryAfterMs: attempt.retryAfterMs };
   }
 
   const result = await evaluateCode(user, input.code, now, true, ctx.ip);
   if (result === "invalid") {
-    await registerFailedAttempt(user, { ip: ctx.ip, now }, "falscher Code (zweiter Faktor)");
+    await failAttempt(user.id, { ip: ctx.ip, now }, "falscher Code (zweiter Faktor)");
     return { status: "invalid" };
   }
   await clearAttempts(user.id, now, { lastLogin: true });
@@ -296,27 +299,38 @@ type ConfirmResult = { status: "ok" } | { status: "invalid" } | { status: "locke
 
 /** Passwort UND zweiter Faktor; falsche Eingaben zaehlen als Fehlversuch. */
 async function confirmPasswordAndCode(userId: string, raw: unknown, ctx: Ctx, now: Date): Promise<ConfirmResult> {
-  const input = totpConfirmSchema.parse(raw);
+  return confirmInput(userId, totpConfirmSchema.parse(raw), ctx, now, true);
+}
+
+/**
+ * Bestätigt eine heikle Änderung am eigenen Konto: Passwort, bei aktiver Zwei-Faktor-Anmeldung zusätzlich der Code.
+ * Eine offene Sitzung allein genügt dafür nie.
+ */
+export async function confirmAccount(userId: string, raw: unknown, ctx: Ctx = {}): Promise<ConfirmResult> {
+  return confirmInput(userId, confirmAccountSchema.parse(raw), ctx, ctx.now ?? new Date(), false);
+}
+
+async function confirmInput(userId: string, input: { password: string; code?: string }, ctx: Ctx, now: Date, codeRequired: boolean): Promise<ConfirmResult> {
   // Gleiche IP-Bremse wie die Passwortaenderung (Namensraum geteilt).
   rateLimit(`password-change:${ctx.ip ?? "unknown"}`, { limit: IP_RATE_LIMIT, windowMs: IP_RATE_WINDOW_MS, now: now.getTime() });
   const user = await dbInternal.user.findUnique({
     where: { id: userId },
-    select: { ...codeUserSelect, passwordHash: true, failedLoginCount: true, lockedUntil: true },
+    select: { ...codeUserSelect, passwordHash: true },
   });
-  if (!user || user.totpEnabledAt === null) return { status: "invalid" };
+  if (!user || (codeRequired && user.totpEnabledAt === null)) return { status: "invalid" };
 
-  const lock = lockState(user, now);
+  const attempt = await reserveAttempt(user.id, { ip: ctx.ip, now });
   // Waehrend der Sperre antwortet nur "locked" — das Passwort wird nicht ausgewertet (kein Orakel).
-  if (lock.isLocked) return { status: "locked", retryAfterMs: lock.retryAfterMs };
+  if (attempt.locked) return { status: "locked", retryAfterMs: attempt.retryAfterMs };
   const passwordOk = verifyPassword(input.password, user.passwordHash);
   if (!passwordOk) {
-    await registerFailedAttempt(user, { ip: ctx.ip, now }, "falsches Passwort (Zwei-Faktor-Verwaltung)");
+    await failAttempt(user.id, { ip: ctx.ip, now }, "falsches Passwort (Kontoverwaltung)");
     return { status: "invalid" };
   }
 
-  const code = await evaluateCode(user, input.code, now, true, ctx.ip);
+  const code = user.totpEnabledAt === null ? "ok" : await evaluateCode(user, input.code ?? "", now, true, ctx.ip);
   if (code === "invalid") {
-    await registerFailedAttempt(user, { ip: ctx.ip, now }, "falscher Code (Zwei-Faktor-Verwaltung)");
+    await failAttempt(user.id, { ip: ctx.ip, now }, "falscher Code (Kontoverwaltung)");
     return { status: "invalid" };
   }
   await clearAttempts(user.id, now);
@@ -330,6 +344,7 @@ export async function disableTotp(userId: string, raw: unknown, ctx: Ctx = {}): 
   await dbInternal.$transaction(async (tx) => {
     await tx.user.update({ where: { id: userId }, data: { totpSecretEnc: null, totpEnabledAt: null, totpLastStep: null, passwordChangedAt: now }, select: { id: true } });
     await voidResetTokens(tx, userId, now);
+    await endAllSessions(tx, userId);
     await tx.recoveryCode.deleteMany({ where: { userId } });
   });
   await logAccountEvent(userId, "TOTP_DISABLED", ctx.ip, "Zwei-Faktor-Anmeldung abgeschaltet", now);
@@ -348,6 +363,7 @@ export async function renewRecoveryCodes(
   await dbInternal.$transaction(async (tx) => {
     await tx.user.update({ where: { id: userId }, data: { passwordChangedAt: now }, select: { id: true } });
     await voidResetTokens(tx, userId, now);
+    await endAllSessions(tx, userId);
     await tx.recoveryCode.deleteMany({ where: { userId } });
     await tx.recoveryCode.createMany({ data: recoveryCodes.map((c) => ({ userId, codeHash: hashRecoveryCode(normalizeRecoveryCode(c)!) })) });
   });

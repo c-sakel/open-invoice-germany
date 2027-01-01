@@ -17,7 +17,8 @@ import { dbInternal } from "@/lib/db";
 import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
 import { updateNumberRange } from "@/domain/numbering/ranges";
 import { createBusinessDocument } from "@/domain/document/create";
-import { createShareLink } from "@/domain/quote-share/link";
+import { createShareLink, offerFingerprint, resolveShareToken } from "@/domain/quote-share/link";
+import { docStrings } from "@/lib/i18n/doc";
 import { decideOffer } from "@/domain/quote-share/decide";
 import { resetRateLimits } from "@/lib/rate-limit";
 import AngebotPage from "@/app/angebot/[token]/page";
@@ -132,8 +133,13 @@ describe("decideOfferAction Sprache", () => {
   it("Sprache aendert die Entscheidung nicht", async () => {
     resetRateLimits();
     const token = await shareToken("en");
-    const r = await decideOfferAction(token, prev, form({ lang: "de", decision: "REJECTED", name: "Erika Muster", email: "" }));
-    expect(r).toEqual({ ok: true });
+    const answer = { lang: "de", decision: "REJECTED", name: "Erika Muster", email: "" };
+    // Ohne Pruefsumme der angezeigten Fassung (z. B. eine vor dem Update geoeffnete Seite) erst neu laden.
+    expect(await decideOfferAction(token, prev, form(answer))).toEqual({ ok: false, error: docStrings("de").publicOffer.errors.changed });
+    const seen = offerFingerprint((await resolveShareToken(token, NOW))!.quote);
+    expect(await decideOfferAction(token, prev, form({ ...answer, seen }))).toEqual({ ok: true });
+    // Kein Formular: feste Meldung.
+    expect(await decideOfferAction(token, prev, { get: () => "ACCEPTED" } as unknown as FormData)).toMatchObject({ ok: false });
     const link = await dbInternal.quoteShareLink.findFirstOrThrow({ where: { orgId }, orderBy: { createdAt: "desc" }, select: { decision: true } });
     expect(link.decision).toBe("REJECTED");
   });

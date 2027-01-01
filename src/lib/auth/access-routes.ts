@@ -167,6 +167,8 @@ export const ROUTE_ACCESS: Readonly<Record<string, Readonly<Partial<Record<Metho
   "/api/auth/password-reset/confirm": { POST: "public" },
   "/api/auth/password-reset/request": { POST: "public" },
   "/api/auth/invitation": { POST: "public" },
+  "/api/auth/passkey/login": { POST: "public" },
+  "/api/auth/passkey/options": { POST: "public" },
   "/api/auth/second-factor": { POST: "public" },
   "/api/auth/setup": { POST: "public" },
   "/api/branding/appLogo": { GET: "public" },
@@ -183,6 +185,9 @@ export const ROUTE_ACCESS: Readonly<Record<string, Readonly<Partial<Record<Metho
   "/zahlen/[token]/bezahlen": { POST: "public" },
 
   // Eigenes Konto
+  "/api/account/passkeys": { POST: "self", DELETE: "self" },
+  "/api/account/passkeys/options": { POST: "self" },
+  "/api/account/sessions": { DELETE: "self" },
   "/api/account/totp/disable": { POST: "self" },
   "/api/account/totp/enable": { POST: "self" },
   "/api/account/totp/recovery-codes": { POST: "self" },

@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { dbInternal } from "@/lib/db";
 import { hashPassword } from "@/lib/auth/password";
-import { createSessionToken } from "@/lib/auth/session";
+import { sessionTokenFor } from "../helpers/session";
 import { viewerFromToken } from "@/lib/auth/server";
 import { attemptLogin } from "@/domain/auth/login";
 import { acceptInvitation, hashInvitationToken, inspectInvitation, inviteUser, listInvitations, renewInvitation, revokeInvitation, sendInvitationMail } from "@/domain/auth/invitations";
@@ -160,11 +160,11 @@ describe("letzter Inhaber", () => {
 describe("Änderungen", () => {
   it("Rollenwechsel und Sperre beenden Sitzungen sofort und stehen im Protokoll", async () => {
     const id = await user("m@example.com", "MITARBEIT");
-    const t0 = await createSessionToken(id, null, 0);
+    const t0 = await sessionTokenFor(id, null, 0);
     expect(await viewerFromToken(t0)).toMatchObject({ role: "MITARBEIT" });
     await updateUser(orgId, id, { role: "STEUERBUERO" }, owner);
     expect(await viewerFromToken(t0)).toBeNull();
-    const t1 = await createSessionToken(id, null, 1);
+    const t1 = await sessionTokenFor(id, null, 1);
     expect(await viewerFromToken(t1)).toMatchObject({ role: "STEUERBUERO" });
     await setUserBlocked(orgId, id, true, owner);
     expect(await viewerFromToken(t1)).toBeNull();

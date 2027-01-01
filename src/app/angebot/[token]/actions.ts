@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { decideOffer, AlreadyDecidedError, InvalidShareLinkError } from "@/domain/quote-share/decide";
+import { decideOffer, AlreadyDecidedError, InvalidShareLinkError, OfferChangedError } from "@/domain/quote-share/decide";
 import { RateLimitError } from "@/lib/rate-limit";
 import { clientIpFromHeaders } from "@/lib/http/client-ip";
 import type { ActionResult } from "@/app/actions/result";
@@ -38,6 +38,8 @@ export async function decideOfferAction(
   _prev: ActionResult,
   fd: FormData,
 ): Promise<ActionResult> {
+  // Ohne Anmeldung aufrufbar: Argumente sind erst nach dieser Pruefung, was die Typen sagen.
+  if (typeof token !== "string" || !(fd instanceof FormData)) return { ok: false, error: docStrings("de").publicOffer.errors.generic };
   const lang: DocLanguage = LangSchema.parse(fd.get("lang"));
   const t = docStrings(lang).publicOffer.errors;
   const raw = {
@@ -50,7 +52,7 @@ export async function decideOfferAction(
   try {
     const h = await headers();
     const ip = clientIpFromHeaders(h) ?? undefined;
-    await decideOffer(token, raw, { ip });
+    await decideOffer(token, raw, { ip, seen: String(fd.get("seen") ?? "") });
   } catch (e) {
     if (e instanceof z.ZodError) {
       return { ok: false, error: fieldError(e, t) };
@@ -60,6 +62,9 @@ export async function decideOfferAction(
     }
     if (e instanceof AlreadyDecidedError) {
       return { ok: false, error: t.alreadyDecided };
+    }
+    if (e instanceof OfferChangedError) {
+      return { ok: false, error: t.changed };
     }
     if (e instanceof RateLimitError) {
       return { ok: false, error: t.tooMany };

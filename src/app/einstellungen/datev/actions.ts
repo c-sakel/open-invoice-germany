@@ -32,8 +32,8 @@ const FORBIDDEN = "Anfrage nicht zulässig.";
 async function guard(): Promise<{ orgId: string; actor: string }> {
   const h = await headers();
   if (!isSameOriginHeaders(h, h.get("host") ?? "")) throw new DatevError("VALIDATION", FORBIDDEN);
-  const org = await requireActionOrg();
-  return { orgId: org.id, actor: await requireSessionActor() };
+  const org = await requireActionOrg("owner");
+  return { orgId: org.id, actor: await requireSessionActor("owner") };
 }
 
 function errorText(e: unknown): string {

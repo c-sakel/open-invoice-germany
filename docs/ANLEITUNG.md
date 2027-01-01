@@ -27,6 +27,10 @@ Deine Daten liegen in `prisma/dev.db` — eine einzige Datei, die nur dir gehör
 
 Beim allerersten Start führt dich `/setup` zur Einrichtung von E-Mail und Passwort für das erste Konto (Inhaber) — danach läuft jede weitere Anmeldung über `/login`. Nach **5 falschen Passworteingaben in Folge** wird das Konto **15 Minuten** gesperrt (die Anmeldeseite zeigt dieselbe allgemeine Fehlermeldung wie bei falschen Zugangsdaten, ohne Wartezeit); auch das richtige Passwort wird währenddessen abgelehnt. Unter **„Einstellungen → Konto"** änderst du dein Passwort (aktuelles Passwort + neues Passwort, mindestens 10 Zeichen) — das beendet **sofort alle anderen angemeldeten Sitzungen** (andere Browser/Geräte müssen sich neu anmelden), nur der Browser, in dem du gerade änderst, bleibt angemeldet. Zur Zwei-Faktor-Anmeldung und zum Passwort-Reset per E-Mail siehe den nächsten Abschnitt. Ohne eingerichteten E-Mail-Versand (SMTP und `APP_BASE_URL`) hilft bei einem verlorenen Passwort weiterhin nur ein direkter Zugriff auf die Datenbank; bei verlorenem zweiten Faktor das Notfallskript (siehe [SECURITY.md](../SECURITY.md) und BETRIEB-VORLAGE).
 
+**Mit Passkey anmelden:** Unter „Einstellungen → Konto → Passkeys“ richtest du Fingerabdruck, Gesichtserkennung oder einen Sicherheitsschlüssel ein (zur Sicherheit mit deinem Passwort). Danach genügt auf der Anmeldeseite „Mit Passkey anmelden“, ohne Passwort und Code. Passwort und zweiter Faktor bleiben als zweiter Weg bestehen. Lege am besten zwei Passkeys an, zum Beispiel auf Rechner und Handy.
+
+**Angemeldete Geräte:** Dieselbe Seite zeigt, wo dein Konto angemeldet ist und wann es dort zuletzt benutzt wurde. „Abmelden“ beendet die Sitzung auf diesem Gerät sofort, „Alle anderen abmelden“ lässt nur dein aktuelles Gerät übrig.
+
 ### Benutzer einladen
 
 Unter „Einstellungen → Benutzer“ lädst du als Inhaber weitere Personen ein.

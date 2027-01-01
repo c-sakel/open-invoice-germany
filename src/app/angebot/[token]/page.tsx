@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
-import { resolveShareToken } from "@/domain/quote-share/link";
+import { offerFingerprint, resolveShareToken } from "@/domain/quote-share/link";
 import { buildDocEInvoiceData } from "@/domain/document/pdf-data";
 import { docStrings, resolveDocLanguage, formatDocDate, formatDocMoney } from "@/lib/i18n/doc";
 import type { DocStrings } from "@/lib/i18n/doc/types";
@@ -172,7 +172,7 @@ export default async function AngebotPage({ params }: { params: Promise<{ token:
       {data.footerText && <p className="whitespace-pre-line text-sm text-ink-soft">{data.footerText}</p>}
       {isSmallBusiness && data.notes && <p className="whitespace-pre-line text-sm text-ink-soft">{data.notes}</p>}
 
-      <DecisionForm token={token} lang={lang} strings={t.form} />
+      <DecisionForm token={token} seen={offerFingerprint(quote)} lang={lang} strings={t.form} />
     </div>
   );
 }

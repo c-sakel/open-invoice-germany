@@ -25,8 +25,8 @@ Konto-Sicherheit (Passwort, Zwei-Faktor-Anmeldung, Passwort-Reset) läuft nur ü
 |---------|-----------|
 | `read`  | Lesen (GET) |
 | `write` | Anlegen/Ändern/zustandsändernde Aktionen (finalisieren, stornieren, Zahlung erfassen, …) |
-| `send`  | E-Mail-Versand und Mahnungen (`/send`, `/dunning`, Portal-Link-Mail) |
-| `admin` | Einstellungen (`/Settings`), Basiszinssatz-Historie (`/BaseInterestRate`), API-Schlüsselverwaltung (`/ApiKey`) und Webhook-Endpunkte (`/Webhook`) |
+| `send`  | E-Mail-Versand und Mahnungen (`/send`, `/dunning`, Portal-Link-Mail); zusätzlich zu `write` bei Abos mit automatischem Versand |
+| `admin` | Einstellungen (`/Settings`), Zahlungsmethoden anlegen und ändern (`/PaymentMethod`, wegen der Bankverbindung), Basiszinssatz-Historie (`/BaseInterestRate`), API-Schlüsselverwaltung (`/ApiKey`) und Webhook-Endpunkte (`/Webhook`) |
 
 ## Antwortformat
 
@@ -66,6 +66,7 @@ ein deutscher Text und kann sich ändern.
   `409 IDEMPOTENCY_MISMATCH`; ein zeitgleicher zweiter Request mit demselben
   Schlüssel liefert `409 IDEMPOTENCY_IN_PROGRESS` (kurz erneut senden).
   Ein Schlüssel gilt **24 Stunden**; danach führt derselbe Schlüssel den Aufruf erneut aus.
+  Antworten mit einem Geheimnis werden nie gespeichert, dort wirkt der Header nicht: `POST /ApiKey`, `POST /Webhook`, `…/share-link`, `…/portal-link` und `…/payLink`.
   Eine wiederholte (gespeicherte) Antwort trägt zusätzlich den Header
   `Idempotent-Replayed: true`. Bei `POST /api/v1/Invoice` mit `finalize` und bei
   `POST /api/v1/Contact/bulk` ist der Header **Pflicht** (fehlt er: `400`).
@@ -519,7 +520,7 @@ Weitere Felder: `ossCategory` (`NONE` | `GOODS_DISTANCE` | `ELECTRONIC_SERVICE`)
 
 **Abrechnungsart und Zeiträume:** `POST` und `PATCH /api/v1/Recurring` nehmen `billingTiming` (`ADVANCE` im Voraus, `ARREARS` nachträglich) entgegen. Ohne Angabe gilt `ADVANCE`; hat das Abo Verbrauchspositionen, gilt `ARREARS` (`ADVANCE` zusammen mit Verbrauch ergibt 400). Frühere Versionen rechneten nachträglich ab; die Standardänderung betrifft nur neu angelegte Abos, bestehende bleiben nachträglich. Jede Antwort enthält `billingTiming` und `nextPeriods` (drei Einträge `{ runDate, start, end, clippedByEndDate }`, Datumsangaben `YYYY-MM-DD`, Beginn und Ende einschließlich). Ein Wechsel der Abrechnungsart nach der ersten Rechnung braucht `acknowledgeTimingChange: true` im `PATCH`; sonst antwortet die API mit 409 (`TIMING_CHANGE_UNACKNOWLEDGED`) und liefert die Lücke oder Überschneidung (`gapDays`). `anchorDay` wird bei neuen Abos aus dem Leistungsbeginn abgeleitet; ein abweichender Wert ergibt 400 (früher war jeder Tag 1 bis 28 frei wählbar), bei täglichem und wöchentlichem Rhythmus wird die Angabe ignoriert, und bei Bestandsabos ist eine Änderung des Ankertags nicht möglich (400). Bei nachträglicher Abrechnung muss der Leistungsbeginn (`startDate`) monatlich, vierteljährlich und jährlich auf den 1. bis 28. fallen.
 
-**Intervallwechsel:** Ändert `PATCH /api/v1/Recurring/{id}` `interval` oder `intervalCount` nach der ersten Rechnung, schließt der nächste Zeitraum an den letzten an; bei `ARREARS` ändert sich dadurch `nextRunDate` (Antwort und `nextPeriods` zeigen den neuen Stand). Liegt der neue Stichtag nach `endDate`, antwortet die API mit einem Fehler. `autoSend: true` schaltet wie bei der Anlage `autoFinalize` ein; `autoFinalize: false` allein wird abgelehnt, solange `autoSend` aktiv ist.
+**Intervallwechsel:** Ändert `PATCH /api/v1/Recurring/{id}` `interval` oder `intervalCount` nach der ersten Rechnung, schließt der nächste Zeitraum an den letzten an; bei `ARREARS` ändert sich dadurch `nextRunDate` (Antwort und `nextPeriods` zeigen den neuen Stand). Liegt der neue Stichtag nach `endDate`, antwortet die API mit einem Fehler. `autoSend: true` schaltet wie bei der Anlage `autoFinalize` ein; `autoFinalize: false` allein wird abgelehnt, solange `autoSend` aktiv ist. Der Schlüssel braucht neben `write` den Scope `send`, um ein Abo mit `autoSend` anzulegen (auch über die Voreinstellung), `autoSend` einzuschalten, ein solches Abo fortzusetzen, seine E-Mail-Vorlage zu wechseln oder es mit `/run` sofort auszuführen (sonst `403`).
 
 **Fortsetzen:** `POST /api/v1/Recurring/{id}/state` nimmt `{ "state", "missedPeriods" }`. Beim Fortsetzen eines pausierten oder Reaktivieren eines beendeten Abos mit versäumten Stichtagen ist `missedPeriods` (`SKIP` oder `BILL`) Pflicht; fehlt es, antwortet die API mit 409 (`MISSED_PERIODS_REQUIRED`, `details.missedCount`). Früher erzeugte das Fortsetzen die versäumten Rechnungen ohne Rückfrage.
 

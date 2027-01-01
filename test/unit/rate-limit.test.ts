@@ -68,3 +68,13 @@ describe("rateLimit", () => {
     expect(debugRateLimitBucketCount()).toBeLessThan(150);
   });
 });
+
+describe("verschiedene Fenster", () => {
+  it("viele kurze Zaehler raeumen einen langen nicht vorzeitig weg", () => {
+    resetRateLimits();
+    const now = 5_000_000;
+    rateLimit("lang", { limit: 1, windowMs: 3_600_000, now });
+    for (let i = 0; i < 300; i++) rateLimit(`kurz-${i}`, { limit: 5, windowMs: 1_000, now: now + 60_000 + i * 10 });
+    expect(() => rateLimit("lang", { limit: 1, windowMs: 3_600_000, now: now + 120_000 })).toThrow(RateLimitError);
+  });
+});

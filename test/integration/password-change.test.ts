@@ -29,7 +29,7 @@ vi.mock("@/lib/auth/server", async (importOriginal) => {
 import { dbInternal } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { resetRateLimits } from "@/lib/rate-limit";
-import { createSessionToken } from "@/lib/auth/session";
+import { sessionTokenFor } from "../helpers/session";
 import { userIdFromToken } from "@/lib/auth/server";
 import { changePassword } from "@/domain/auth/login";
 import { POST } from "@/app/api/auth/password/route";
@@ -141,7 +141,7 @@ describe("Sitzungsentwertung nach Passwortwechsel (userIdFromToken)", () => {
   it("ein VOR dem Wechsel ausgestelltes Token wird danach verworfen, ein frisches Token bleibt gueltig", async () => {
     const user = await makeUser();
     // Konto hat sein Passwort noch nie geaendert -> passwordChangedAt/pwc NULL.
-    const oldToken = await createSessionToken(user.id, null);
+    const oldToken = await sessionTokenFor(user.id, null);
     expect(await userIdFromToken(oldToken)).toBe(user.id);
 
     authServerMock.currentUserId = user.id;
@@ -156,7 +156,7 @@ describe("Sitzungsentwertung nach Passwortwechsel (userIdFromToken)", () => {
     // baut `setSession` in der echten Implementierung nach (hier direkt nachgebaut, weil
     // `setSession` oben gemockt ist und next/headers braucht).
     const updated = await dbInternal.user.findUniqueOrThrow({ where: { id: user.id } });
-    const freshToken = await createSessionToken(user.id, updated.passwordChangedAt!.getTime());
+    const freshToken = await sessionTokenFor(user.id, updated.passwordChangedAt!.getTime());
     expect(await userIdFromToken(freshToken)).toBe(user.id);
   });
 });

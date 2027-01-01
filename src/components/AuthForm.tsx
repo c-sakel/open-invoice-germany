@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 // server-seitig ohnehin ueber die Prop (login/page.tsx ruft safeBrand()); dieser Default
 // ist nur eine Typ-Absicherung fuer Aufrufer ohne Marke.
 import { DEFAULT_APP_NAME, DEFAULT_APP_SHORT_NAME } from "@/lib/brand-defaults";
+import { PasskeyLoginButton } from "@/components/auth/PasskeyLoginButton";
 import { buttonClass } from "@/components/ui/Button";
 
 export function AuthForm({
@@ -17,6 +18,7 @@ export function AuthForm({
   appName = DEFAULT_APP_NAME,
   appShortName = DEFAULT_APP_SHORT_NAME,
   hasAppLogo = false,
+  passkeys = false,
 }: {
   mode: "login" | "setup";
   redirectTo: string;
@@ -24,6 +26,8 @@ export function AuthForm({
   appName?: string;
   appShortName?: string;
   hasAppLogo?: boolean;
+  /** Gibt es auf dieser Instanz Passkeys? */
+  passkeys?: boolean;
 }) {
   const router = useRouter();
   const isSetup = mode === "setup";
@@ -79,7 +83,7 @@ export function AuthForm({
         </p>
       </div>
       <form onSubmit={submit} className="space-y-4 card p-6">
-        {error && <div className="rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">{error}</div>}
+        {error && <div role="alert" className="rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">{error}</div>}
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium text-ink-soft">E-Mail</span>
           <input className={input} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
@@ -93,9 +97,9 @@ export function AuthForm({
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            minLength={isSetup ? 8 : undefined}
+            minLength={isSetup ? 10 : undefined}
           />
-          {isSetup && <span className="text-xs text-ink-muted">Mindestens 8 Zeichen.</span>}
+          {isSetup && <span className="text-xs text-ink-muted">Mindestens 10 Zeichen.</span>}
         </label>
         <button
           type="submit"
@@ -104,6 +108,7 @@ export function AuthForm({
         >
           {busy ? "…" : isSetup ? "Konto erstellen" : "Anmelden"}
         </button>
+        {!isSetup && passkeys && <PasskeyLoginButton redirectTo={redirectTo} onError={setError} />}
         {!isSetup && (
           <p className="text-center text-sm">
             <Link href="/login/passwort-vergessen" className="text-pen hover:underline">Passwort vergessen?</Link>

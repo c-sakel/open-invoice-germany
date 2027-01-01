@@ -3,23 +3,21 @@
  * wie REST (/api/v1/Layout): listLayoutDesigns, saveLayoutDesign/archiveLayoutDesign,
  * renderLayoutPreview.
  */
-import path from "node:path";
 import { MCP_ACTOR } from "../actor";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
-import { PROJECT_ROOT } from "../bootstrap";
 import { InvalidOperationError, NotFoundError, ValidationError } from "@/domain/errors";
 import { listLayoutDesigns } from "@/domain/layout-design/list";
 import { saveLayoutDesign, updateLayoutDesign, layoutDesignSaveSchema } from "@/domain/layout-design/save";
 import { layoutPreviewSchema, renderLayoutPreview } from "@/domain/layout-design/preview";
 import { serializeLayoutDesign } from "@/api/serializers/layout";
 import { ToolError, type McpToolsContext, type Result } from "./context";
+import { OutputDirError, resolveOutputDir, writeOutputFile } from "./output-dir";
 
 function failFrom(ctx: McpToolsContext, e: unknown): Result {
   if (e instanceof z.ZodError) return ctx.fail(`Validierung fehlgeschlagen: ${e.issues.map((i) => i.message).join("; ")}`);
-  if (e instanceof ValidationError || e instanceof NotFoundError || e instanceof InvalidOperationError || e instanceof ToolError) return ctx.fail(e.message);
+  if (e instanceof ValidationError || e instanceof NotFoundError || e instanceof InvalidOperationError || e instanceof ToolError || e instanceof OutputDirError) return ctx.fail(e.message);
   return ctx.failUnknown(e);
 }
 
@@ -75,17 +73,15 @@ export function registerLayoutDesignTools(server: McpServer, ctx: McpToolsContex
       title: "Layout-Design als Vorschau-PDF exportieren",
       description:
         "Rendert ein Vorschau-PDF (Wasserzeichen VORSCHAU) mit Musterbeleg oder einer Entwurfsrechnung (`draftInvoiceId`) und schreibt es als layout-vorschau-<id|neu>.pdf nach exports/ (oder outputDir). `config` (ungespeichert) und `version` schliessen sich aus; ohne beides gilt die aktuelle Version des Designs `id`. Ohne `id` ist `config` Pflicht.",
-      inputSchema: { id: z.string().optional().describe("Design-ID"), ...layoutPreviewSchema.shape, outputDir: z.string().optional().describe("Zielverzeichnis (Default: <Projekt>/exports)") },
+      inputSchema: { id: z.string().optional().describe("Design-ID"), ...layoutPreviewSchema.shape, outputDir: z.string().optional().describe("Absoluter Pfad eines vorhandenen Verzeichnisses (Default: <Projekt>/exports); vorhandene Dateien werden dort nicht überschrieben") },
     },
     async ({ id, outputDir, ...preview }): Promise<Result> => {
       try {
         const org = await ctx.requireOrg();
         const pdf = await renderLayoutPreview(org.id, id ?? null, preview);
-        const dir = outputDir ? path.resolve(outputDir) : path.join(PROJECT_ROOT, "exports");
-        mkdirSync(dir, { recursive: true });
+        const dir = resolveOutputDir(outputDir);
         const base = (id ?? "neu").replace(/[^A-Za-z0-9._-]/g, "_");
-        const file = path.join(dir, `layout-vorschau-${base}.pdf`);
-        writeFileSync(file, pdf);
+        const file = writeOutputFile(dir, `layout-vorschau-${base}.pdf`, pdf, outputDir);
         return ctx.ok(`Vorschau geschrieben: ${file}`);
       } catch (e) {
         return failFrom(ctx, e);

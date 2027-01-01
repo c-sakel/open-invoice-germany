@@ -10,8 +10,9 @@ import { dbInternal } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { appendChangeLog } from "@/domain/audit";
 import { rateLimit } from "@/lib/rate-limit";
+import { lockRow } from "@/lib/db-lock";
 import { hashToken } from "@/domain/quote-share/token";
-import { resolveShareLinkForDecision } from "@/domain/quote-share/link";
+import { offerFingerprint, reloadForDecision, resolveShareLinkForDecision } from "@/domain/quote-share/link";
 import { setQuoteStatusWithinTx } from "@/domain/document/status";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { convertDocument } from "@/domain/document/convert";
@@ -36,6 +37,13 @@ export class InvalidShareLinkError extends Error {
   }
 }
 
+export class OfferChangedError extends Error {
+  constructor() {
+    super("Das Angebot wurde inzwischen geändert.");
+    this.name = "OfferChangedError";
+  }
+}
+
 // Rate-Limit je IP UND je Token-Hash (Sicherheitsregel) — verhindert sowohl das
 // Durchprobieren vieler Tokens von einer IP als auch wiederholte Angriffe auf EIN Token
 // ueber wechselnde IPs.
@@ -52,7 +60,7 @@ export interface DecideOfferResult {
 export async function decideOffer(
   token: string,
   rawInput: unknown,
-  ctx: { ip?: string; now?: Date; provider?: MailProvider } = {},
+  ctx: { ip?: string; now?: Date; provider?: MailProvider; /** Pruefsumme der angezeigten Fassung (`offerFingerprint`); die oeffentliche Seite gibt sie immer mit. */ seen?: string } = {},
 ): Promise<DecideOfferResult> {
   const input = decideOfferInputSchema.parse(rawInput);
   const now = ctx.now ?? new Date();
@@ -73,6 +81,13 @@ export async function decideOffer(
 
   const runDecisionTx = () =>
     dbInternal.$transaction(async (tx) => {
+      // Erst sperren, dann frisch lesen: Widerruf, Ablauf oder eine Aenderung des Entwurfs kurz vor dem Klick zaehlen.
+      await lockRow(tx, "Quote", quote.id, quote.orgId);
+      const current = await reloadForDecision(tx, link.id, now);
+      if (!current) throw new InvalidShareLinkError();
+      if (current.link.decidedAt) throw new AlreadyDecidedError();
+      const content = offerFingerprint(current.quote);
+      if (ctx.seen !== undefined && ctx.seen !== content) throw new OfferChangedError();
       // Atomar gegen doppelte Entscheidung (z. B. zwei parallele Anfragen mit demselben
       // Token): der Update-Filter greift nur, wenn decidedAt noch null ist.
       const claimed = await tx.quoteShareLink.updateMany({
@@ -99,7 +114,7 @@ export async function decideOffer(
         actor,
         at: now,
         // IP nie im ChangeLog (Sicherheitsregel) — nur Entscheider-Angaben + linkId.
-        diff: { name: input.name, email: input.email ?? null, comment: input.comment ?? null, linkId: link.id },
+        diff: { name: input.name, email: input.email ?? null, comment: input.comment ?? null, linkId: link.id, grossTotalCents: current.quote.grossTotalCents, contentSha256: content },
       });
     });
 

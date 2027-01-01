@@ -6,6 +6,7 @@
  * (unbekannt, widerrufen, abgelaufen, Angebot archiviert/storniert) einheitlich `null` —
  * keine Unterscheidung, die einem Angreifer verraet, welcher Fall vorliegt.
  */
+import { createHash } from "node:crypto";
 import { dbInternal } from "@/lib/db";
 import { appendChangeLog } from "@/domain/audit";
 import { logActivity } from "@/domain/activity/log";
@@ -15,7 +16,7 @@ import { effectiveQuoteStatus, quoteValidityEnd } from "@/domain/document/status
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { createShareLinkInputSchema } from "@/schemas/quote-share";
 import { encryptSecret, decryptSecret } from "@/lib/crypto/secrets";
-import type { QuoteShareLink } from "@/generated/prisma/client";
+import type { Prisma, QuoteShareLink } from "@/generated/prisma/client";
 
 export class ShareLinkError extends Error {
   constructor(message: string) {
@@ -156,7 +157,7 @@ export async function listShareLinks(orgId: string, quoteId: string): Promise<Qu
  * `resolveShareToken` (oeffentliche Auflösung) und `decideOffer` (Online-Entscheidung) —
  * beide duerfen nach aussen keinen Unterschied zwischen den Ungueltigkeitsgruenden zeigen.
  */
-function isLinkCurrentlyValid(
+export function isLinkCurrentlyValid(
   link: { revokedAt: Date | null; expiresAt: Date; decidedAt: Date | null },
   quote: { archivedAt: Date | null; status: string; validUntil: Date | null },
   now: Date,
@@ -173,15 +174,15 @@ function isLinkCurrentlyValid(
   // das Angebot inzwischen z. B. ACCEPTED ist.
   if (!link.decidedAt) {
     const eff = effectiveQuoteStatus({ status: quote.status, validUntil: quote.validUntil }, now);
-    if (eff !== "DRAFT" && eff !== "SENT" && eff !== "EXPIRED") return false;
+    if (eff !== "DRAFT" && eff !== "SENT") return false;
   }
   return true;
 }
 
 export type ResolvedQuote = NonNullable<Awaited<ReturnType<typeof loadQuoteForShare>>>;
 
-async function loadQuoteForShare(quoteId: string) {
-  return dbInternal.quote.findFirst({
+async function loadQuoteForShare(quoteId: string, db: Prisma.TransactionClient | typeof dbInternal = dbInternal) {
+  return db.quote.findFirst({
     where: { id: quoteId },
     include: {
       lines: { orderBy: { position: "asc" } },
@@ -232,6 +233,27 @@ export async function resolveShareToken(token: string, now: Date = new Date()): 
   }
 
   return { link: shouldCountView ? { ...link, viewCount: link.viewCount + 1, lastViewedAt: now } : link, quote };
+}
+
+/**
+ * Pruefsumme ueber alles, was der Kunde vor der Entscheidung sieht. Ein Entwurf bleibt trotz Link aenderbar: weicht die
+ * Pruefsumme der geoeffneten Seite ab, gilt die Entscheidung nicht. Sie steht mit dem Bruttobetrag im ChangeLog.
+ */
+export function offerFingerprint(q: ResolvedQuote): string {
+  const { number, kind, issueDate, validUntil, currency, taxScheme, subject, notes, headerText, footerText, deliveryTerms, paymentTerms, customerReference } = q;
+  const { documentDiscountPermille, documentDiscountCents, documentChargePermille, documentChargeCents, documentChargeReason, netTotalCents, taxTotalCents, grossTotalCents } = q;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Kennungen entstehen beim Speichern neu und sagen nichts ueber den Inhalt.
+  const lines = q.lines.map(({ id, quoteId, productId, ...shown }) => shown);
+  const seen = [number, kind, issueDate, validUntil, currency, taxScheme, subject, notes, headerText, footerText, deliveryTerms, paymentTerms, customerReference,
+    documentDiscountPermille, documentDiscountCents, documentChargePermille, documentChargeCents, documentChargeReason, netTotalCents, taxTotalCents, grossTotalCents, lines];
+  return createHash("sha256").update(JSON.stringify(seen)).digest("hex");
+}
+
+/** Link und Angebot INNERHALB der Entscheidung (nach der Zeilensperre) frisch lesen und erneut pruefen. */
+export async function reloadForDecision(tx: Prisma.TransactionClient, linkId: string, now: Date): Promise<ResolvedShareLink | null> {
+  const link = await tx.quoteShareLink.findUnique({ where: { id: linkId } });
+  const quote = link && (await loadQuoteForShare(link.quoteId, tx));
+  return link && quote && isLinkCurrentlyValid(link, quote, now) ? { link, quote } : null;
 }
 
 /** Nur fuer decideOffer: laedt Link + Angebot ohne Seiteneffekt (kein viewCount-Zaehler — das ist keine Ansicht). */

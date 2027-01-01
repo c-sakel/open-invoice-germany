@@ -13,7 +13,7 @@ import { describe, it, expect } from "vitest";
 import { NextRequest } from "next/server";
 import { dbInternal } from "@/lib/db";
 import { hashPassword } from "@/lib/auth/password";
-import { createSessionToken } from "@/lib/auth/session";
+import { sessionTokenFor } from "../helpers/session";
 import { proxy } from "@/proxy";
 
 const SESSION_COOKIE = "oig_session";
@@ -29,7 +29,7 @@ async function makeUser() {
 describe("proxy — Sitzungsentwertung nach Passwortwechsel greift auch auf Schreibpfaden (Fix-Welle 4, must 2)", () => {
   it("Server-Action-Seite (POST) UND interne API-Route weisen ein durch Passwortwechsel entwertetes Token ab; ein frisches Token bleibt gueltig", async () => {
     const user = await makeUser();
-    const oldToken = await createSessionToken(user.id, null); // Konto hat passwordChangedAt noch NULL
+    const oldToken = await sessionTokenFor(user.id, null); // Konto hat passwordChangedAt noch NULL
 
     // Vor dem Wechsel: das Token ist gueltig -> next() (Status 200, x-middleware-next).
     const beforeRes = await proxy(
@@ -60,7 +60,7 @@ describe("proxy — Sitzungsentwertung nach Passwortwechsel greift auch auf Schr
     // Ein frisches Token MIT dem aktuellen passwordChangedAt bleibt gueltig (genau das
     // baut die echte `setSession` nach einem Passwortwechsel nach).
     const updated = await dbInternal.user.findUniqueOrThrow({ where: { id: user.id } });
-    const freshToken = await createSessionToken(user.id, updated.passwordChangedAt!.getTime());
+    const freshToken = await sessionTokenFor(user.id, updated.passwordChangedAt!.getTime());
     const freshRes = await proxy(
       new NextRequest("http://localhost/api/dunning-settings", { method: "PUT", headers: { cookie: `${SESSION_COOKIE}=${freshToken}` } }),
     );

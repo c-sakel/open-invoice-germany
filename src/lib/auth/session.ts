@@ -1,5 +1,5 @@
 /**
- * Signiertes, zustandsloses Session-Token (HMAC-SHA256 via Web Crypto).
+ * Signiertes Session-Token (HMAC-SHA256 via Web Crypto). Es gilt nur zusammen mit seiner Zeile in `UserSession` (`sid`).
  * Web Crypto läuft sowohl in der Node-Runtime als auch in der Edge-Middleware.
  */
 export const SESSION_COOKIE = "oig_session";
@@ -63,11 +63,13 @@ export interface SessionTokenPayload {
   pwc: number | null;
   /** `User.sessionVersion` beim Ausstellen; Sperre und Rollenwechsel zaehlen sie hoch und beenden damit jede Sitzung. */
   sv: number;
+  /** Kennung der Zeile in `UserSession`. Ohne sie (Cookies vor 1.5.0) gilt das Token nicht mehr. */
+  sid: string | null;
 }
 
-export async function createSessionToken(userId: string, pwc: number | null = null, sv: number = 0): Promise<string> {
+export async function createSessionToken(userId: string, pwc: number | null = null, sv: number = 0, sid: string | null = null): Promise<string> {
   const payload = b64urlEncode(
-    new TextEncoder().encode(JSON.stringify({ uid: userId, exp: Date.now() + SESSION_MAX_AGE * 1000, pwc, sv })),
+    new TextEncoder().encode(JSON.stringify({ uid: userId, exp: Date.now() + SESSION_MAX_AGE * 1000, pwc, sv, sid })),
   );
   const sig = b64urlEncode(await hmac(payload));
   return `${payload}.${sig}`;
@@ -85,13 +87,13 @@ export async function verifySessionToken(token: string | undefined | null): Prom
   if (diff !== 0) return null;
 
   try {
-    const data = JSON.parse(new TextDecoder().decode(b64urlToBytes(payload))) as { uid?: string; exp?: number; pwc?: number | null; sv?: number; typ?: string };
+    const data = JSON.parse(new TextDecoder().decode(b64urlToBytes(payload))) as { uid?: string; exp?: number; pwc?: number | null; sv?: number; sid?: string | null; typ?: string };
     // Phase 17d: Tokens mit `typ` (Zwischen-Token des zweiten Faktors) sind nie eine Sitzung.
     if (data.typ !== undefined) return null;
     if (!data.uid || typeof data.exp !== "number" || data.exp < Date.now()) return null;
     // Alt-Token (vor Task 9 ausgestellt) tragen kein `pwc` — behandelt wie `null`
     // (Konto ohne Passwortwechsel), siehe SessionTokenPayload-Doc.
-    return { uid: data.uid, pwc: typeof data.pwc === "number" ? data.pwc : null, sv: typeof data.sv === "number" ? data.sv : 0 };
+    return { uid: data.uid, pwc: typeof data.pwc === "number" ? data.pwc : null, sv: typeof data.sv === "number" ? data.sv : 0, sid: typeof data.sid === "string" ? data.sid : null };
   } catch {
     return null;
   }

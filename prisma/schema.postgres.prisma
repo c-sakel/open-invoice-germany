@@ -1269,6 +1269,8 @@ model User {
   totpLastStep        Int? // zuletzt akzeptierter TOTP-Schritt (Replay-Schutz)
   recoveryCodes       RecoveryCode[]
   passwordResetTokens PasswordResetToken[]
+  sessions            UserSession[]
+  passkeys            UserPasskey[]
 
   // Benutzer und Rechte. Der Standard ist die Rolle mit den wenigsten Rechten; das Konto der Einrichtung setzt INHABER.
   orgId           String? // null = Konto entstand vor dem Unternehmen (Einrichtung), wird beim Anlegen zugeordnet
@@ -1280,6 +1282,48 @@ model User {
   sessionVersion  Int           @default(0) // hochgezaehlt = alle Sitzungen enden
 
   @@index([orgId, role])
+}
+
+/// Angemeldetes Gerät: eine Zeile je Anmeldung. Das Cookie trägt nur die Kennung; ohne Zeile gibt es keine Sitzung.
+model UserSession {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  method     String // PASSWORT | ZWEI_FAKTOR | PASSKEY
+  device     String // lesbar, z. B. "Chrome auf macOS"
+  ip         String?
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  expiresAt  DateTime
+
+  @@index([userId, expiresAt])
+}
+
+/// Passkey (WebAuthn) eines Kontos. Gespeichert ist nur der öffentliche Schlüssel.
+model UserPasskey {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialId String    @unique
+  publicKey    String // COSE, base64url
+  counter      BigInt    @default(0)
+  transports   String?
+  name         String
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+
+  @@index([userId, createdAt])
+}
+
+/// Offene Passkey-Abfrage: einmalig, wenige Minuten gültig. userId nur beim Hinzufügen.
+model PasskeyChallenge {
+  id        String   @id @default(cuid())
+  challenge String
+  userId    String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
 }
 
 /// Einladung eines Benutzers (nur SHA-256 des Tokens gespeichert, einmalig, befristet).

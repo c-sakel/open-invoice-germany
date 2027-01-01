@@ -269,6 +269,7 @@ export const en: DocStrings = {
       generic: "Your input could not be processed. Please check your details.",
       invalidLink: "This link is invalid, expired or has been revoked.",
       alreadyDecided: "A decision has already been made for this quotation.",
+      changed: "This quotation has been changed in the meantime. Please reload the page and review it again.",
       tooMany: "Too many attempts — please try again later.",
       saveFailed: "Your decision could not be saved.",
     },

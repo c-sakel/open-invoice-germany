@@ -7,6 +7,7 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
+import type { Access } from "@/lib/auth/roles";
 import { isSameOriginHeaders } from "@/lib/http/same-origin";
 import {
   addCashEntryCore,
@@ -22,11 +23,11 @@ import {
 
 const FORBIDDEN = "Anfrage nicht zulässig.";
 
-async function guard(): Promise<{ orgId: string; actor: string } | null> {
+async function guard(level: Access = "work"): Promise<{ orgId: string; actor: string } | null> {
   const h = await headers();
   if (!isSameOriginHeaders(h, h.get("host") ?? "")) return null;
-  const org = await requireActionOrg();
-  return { orgId: org.id, actor: await requireSessionActor() };
+  const org = await requireActionOrg(level);
+  return { orgId: org.id, actor: await requireSessionActor(level) };
 }
 
 function refresh(): void {
@@ -79,7 +80,7 @@ export async function countCashAction(input: unknown): Promise<UiResult<CashCoun
 
 /** Zaehler "Belege fehlen" der Navigation; ohne gueltigen Ursprung 0. */
 export async function loadMissingReceiptsCountAction(): Promise<{ enabled: boolean; count: number }> {
-  const g = await guard();
+  const g = await guard("read");
   if (!g) return { enabled: false, count: 0 };
   return missingReceiptsCountCore(g.orgId);
 }

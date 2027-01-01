@@ -31,7 +31,7 @@ export async function upsertBaseRateAction(_prev: ActionResult, fd: FormData): P
   const rateBp = Math.round(ratePercent * 100);
 
   try {
-    const org = await requireActionOrg();
+    const org = await requireActionOrg("owner");
     await upsertBaseRate(org.id, { validFrom, rateBp, source });
   } catch (e) {
     if (e instanceof ValidationError) return { ok: false, error: e.message };
@@ -47,7 +47,7 @@ export async function deleteBaseRateAction(_prev: ActionResult, fd: FormData): P
   if (!id) return { ok: false, error: "Basiszinssatz nicht gefunden." };
 
   try {
-    const org = await requireActionOrg();
+    const org = await requireActionOrg("owner");
     await deleteBaseRate(org.id, id);
   } catch (e) {
     if (e instanceof NotFoundError) return { ok: false, error: e.message };

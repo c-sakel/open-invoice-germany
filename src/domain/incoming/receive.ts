@@ -148,9 +148,10 @@ function isTooManyElements(e: unknown): boolean {
 }
 
 /** Format und (bei E-Rechnungen) Kopfdaten einer Belegdatei; auch fuer Einnahmen (src/domain/income/receive.ts). */
-export async function classifyReceipt(bytes: Uint8Array, timeoutKey: string): Promise<ClassifiedReceipt> {
+export async function classifyReceipt(bytes: Uint8Array, timeoutKey: string, maxXmlBytes?: number): Promise<ClassifiedReceipt> {
   const container = detectContainer(bytes);
   if (container.type === "XML") {
+    if (maxXmlBytes !== undefined && bytes.byteLength > maxXmlBytes) throw new IncomingFormatError("Die Datei ist für die Vorschau zu groß.", "TOO_LARGE");
     try {
       const parsed = parseIncomingXml(container.text);
       return { kind: parsed.syntax === "FERD1" ? "HYBRID" : "EINVOICE", mime: "application/xml", ext: "xml", parsed, xmlBytes: null, hints: [] };
@@ -163,7 +164,7 @@ export async function classifyReceipt(bytes: Uint8Array, timeoutKey: string): Pr
   if (container.type === "IMAGE") {
     return { kind: "OTHER", mime: container.mime, ext: container.mime === "image/png" ? "png" : "jpg", parsed: null, xmlBytes: null, hints: [] };
   }
-  const res = await extractPdfInvoiceXml(bytes);
+  const res = await extractPdfInvoiceXml(bytes, maxXmlBytes);
   const base = { mime: "application/pdf", ext: "pdf" as const };
   if (res.status === "UNREADABLE") {
     if (res.reason === "BUSY") throw new IncomingBusyError();
@@ -210,13 +211,14 @@ const clip = (v: string | null | undefined): string | null => (v ? v.slice(0, PR
 
 /**
  * Liest Kopfdaten aus einer Datei, ohne etwas zu schreiben und ohne das Annahme-Kontingent zu verbrauchen.
+ * `maxXmlBytes` begrenzt XML-Daten (einzeln oder im PDF), wenn niemand die Datei angefordert hat.
  * Fuer die Sichtung vor der Uebernahme; Fehler und ein ausgelasteter PDF-Worker werfen wie bei der Annahme.
  */
-export async function previewIncomingFile(bytes: Uint8Array): Promise<IncomingFilePreview> {
+export async function previewIncomingFile(bytes: Uint8Array, maxXmlBytes?: number): Promise<IncomingFilePreview> {
   if (bytes.byteLength === 0) throw new IncomingFormatError("Die Datei ist leer.", "EMPTY");
   if (bytes.byteLength > MAX_INCOMING_BYTES) throw new IncomingFormatError("Die Datei ist zu groß (maximal 15 MB).", "TOO_LARGE");
   const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const cls = await classifyReceipt(bytes, `preview:${sha256Hex(buf)}`);
+  const cls = await classifyReceipt(bytes, `preview:${sha256Hex(buf)}`, maxXmlBytes);
   const p = cls.parsed;
   const tooMany = cls.tooMany !== undefined;
   return {

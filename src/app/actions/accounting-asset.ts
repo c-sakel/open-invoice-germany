@@ -8,6 +8,7 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
+import type { Access } from "@/lib/auth/roles";
 import { isSameOriginHeaders } from "@/lib/http/same-origin";
 import {
   bookWithdrawalCore,
@@ -31,11 +32,11 @@ import type { ZmPeriod } from "@/schemas/accounting-report";
 
 const FORBIDDEN = "Anfrage nicht zulässig.";
 
-async function guard(): Promise<{ orgId: string; actor: string } | null> {
+async function guard(level: Access = "work"): Promise<{ orgId: string; actor: string } | null> {
   const h = await headers();
   if (!isSameOriginHeaders(h, h.get("host") ?? "")) return null;
-  const org = await requireActionOrg();
-  return { orgId: org.id, actor: await requireSessionActor() };
+  const org = await requireActionOrg(level);
+  return { orgId: org.id, actor: await requireSessionActor(level) };
 }
 
 function refresh(): void {
@@ -96,7 +97,7 @@ export async function bookWithdrawalAction(input: unknown): Promise<UiResult<Wit
 }
 
 export async function setFiscalYearVatAction(input: unknown): Promise<UiResult<VatYearDto>> {
-  const g = await guard();
+  const g = await guard("owner");
   if (!g) return { ok: false, error: FORBIDDEN };
   const r = await setFiscalYearVatCore(g.orgId, g.actor, input);
   if (r.ok) refresh();
@@ -104,7 +105,7 @@ export async function setFiscalYearVatAction(input: unknown): Promise<UiResult<V
 }
 
 export async function setZmPeriodAction(input: unknown): Promise<UiResult<{ zmPeriod: ZmPeriod | null }>> {
-  const g = await guard();
+  const g = await guard("owner");
   if (!g) return { ok: false, error: FORBIDDEN };
   const r = await setZmPeriodCore(g.orgId, g.actor, input);
   if (r.ok) refresh();
@@ -112,7 +113,7 @@ export async function setZmPeriodAction(input: unknown): Promise<UiResult<{ zmPe
 }
 
 export async function extendChartAction(input: unknown): Promise<UiResult<ChartExtendDto>> {
-  const g = await guard();
+  const g = await guard("owner");
   if (!g) return { ok: false, error: FORBIDDEN };
   const r = await extendChartCore(g.orgId, g.actor, input);
   if (r.ok) refresh();

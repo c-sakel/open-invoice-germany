@@ -270,6 +270,7 @@ export const de: DocStrings = {
       generic: "Die Eingabe konnte nicht verarbeitet werden. Bitte prüfen Sie Ihre Angaben.",
       invalidLink: "Dieser Link ist ungültig, abgelaufen oder wurde widerrufen.",
       alreadyDecided: "Zu diesem Angebot liegt bereits eine Entscheidung vor.",
+      changed: "Das Angebot wurde inzwischen geändert. Bitte laden Sie die Seite neu und prüfen Sie es noch einmal.",
       tooMany: "Zu viele Versuche — bitte später erneut versuchen.",
       saveFailed: "Die Entscheidung konnte nicht gespeichert werden.",
     },

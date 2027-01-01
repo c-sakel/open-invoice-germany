@@ -18,7 +18,7 @@ cleanup
 
 fail() { echo "FEHLGESCHLAGEN: $1" >&2; exit 1; }
 TABLES_BASE=71  # Tabellenstand vor Zahlungsanbieter
-TABLES_EXPECTED=$((TABLES_BASE + 5 + 4 + 2 + 3 + 4 + 1 + 2 + 8 + 3 + 7 + 4 + 2 + 1 + 2 + 5 + 4 + 2 + 1 + 3 + 1 + 2 + 1))  # Zahlungsanbieter: PaymentProviderSettings, PaymentProviderAccount, InvoicePayLink, PaymentProviderAttempt, PaymentProviderEvent (76; Stripe: nur Spalten); DATEV: 4 Tabellen (80); Eingangsrechnungen: IncomingInvoice, IncomingInvoiceValidation (82); Postfach-Abruf: InboundMailboxSettings, InboundMailMessage, InboundMailAttachment (85); Kontoabruf: BankFetchSettings, BankConnection, BankConnectionAccount, BankFetchRun (89); Zustellung: InvoiceAutoSend (90); Belege: IncomingExtraction, ExtractionSettings (92); Buchhaltung: AccountingSettings, FiscalYear, LedgerAccount, BookingCategory, JournalEntry, JournalLine, PostingTask, JournalExportItem (100); Buchhaltung Eingang: AccountingPeriod, IncomingAllocation, IncomingPayment (103); Bank und Kasse: BankStatementBalance, BankAssignment, BankRule, BankRuleHit, CashBook, CashEntry, CashCount (110); Auswertung: FixedAsset, AssetEvent, TaxReportSnapshot, EuerYearDecision (114); Belegquellen: PluginConnection, PluginDocument (116); Lernende Vorschlaege: IncomingSupplierRule (117); Lager: StorageLocation, StockMovement (119); Geldvorschau: RecurringExpense, RecurringExpenseOccurrence, PaymentOrder, PaymentOrderItem, CashForecastSettings (124); Fahrten und Zeiten: TravelEntry, CustomerNote, TimeEntry, TimeTimer (128); Aufgaben: UserTask, YearEndCheck (130); Planung: FinancePlanLine (131); Einnahmen: 3 Tabellen (134); Benutzer: UserInvitation (135); One-Stop-Shop: OssInvoiceDecision, OssReturn (137); Kostenstellen: CostCenter (138)
+TABLES_EXPECTED=$((TABLES_BASE + 5 + 4 + 2 + 3 + 4 + 1 + 2 + 8 + 3 + 7 + 4 + 2 + 1 + 2 + 5 + 4 + 2 + 1 + 3 + 1 + 2 + 1 + 3))  # Zahlungsanbieter: PaymentProviderSettings, PaymentProviderAccount, InvoicePayLink, PaymentProviderAttempt, PaymentProviderEvent (76; Stripe: nur Spalten); DATEV: 4 Tabellen (80); Eingangsrechnungen: IncomingInvoice, IncomingInvoiceValidation (82); Postfach-Abruf: InboundMailboxSettings, InboundMailMessage, InboundMailAttachment (85); Kontoabruf: BankFetchSettings, BankConnection, BankConnectionAccount, BankFetchRun (89); Zustellung: InvoiceAutoSend (90); Belege: IncomingExtraction, ExtractionSettings (92); Buchhaltung: AccountingSettings, FiscalYear, LedgerAccount, BookingCategory, JournalEntry, JournalLine, PostingTask, JournalExportItem (100); Buchhaltung Eingang: AccountingPeriod, IncomingAllocation, IncomingPayment (103); Bank und Kasse: BankStatementBalance, BankAssignment, BankRule, BankRuleHit, CashBook, CashEntry, CashCount (110); Auswertung: FixedAsset, AssetEvent, TaxReportSnapshot, EuerYearDecision (114); Belegquellen: PluginConnection, PluginDocument (116); Lernende Vorschlaege: IncomingSupplierRule (117); Lager: StorageLocation, StockMovement (119); Geldvorschau: RecurringExpense, RecurringExpenseOccurrence, PaymentOrder, PaymentOrderItem, CashForecastSettings (124); Fahrten und Zeiten: TravelEntry, CustomerNote, TimeEntry, TimeTimer (128); Aufgaben: UserTask, YearEndCheck (130); Planung: FinancePlanLine (131); Einnahmen: 3 Tabellen (134); Benutzer: UserInvitation (135); One-Stop-Shop: OssInvoiceDecision, OssReturn (137); Kostenstellen: CostCenter (138)
 
 # Erwartet einen Fehler mit passender Ursache (SQL ueber stdin); ein Tippfehler im SQL darf den Test nicht gruen machen.
 pg_expect_error() {
@@ -1294,6 +1294,8 @@ echo "    ok — TOTP-Spalten NULL auf Bestand (failedLoginCount unveraendert), 
 
 docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
 UPDATE "User" SET "totpSecretEnc"='v1:x', "totpEnabledAt"=NOW(), "totpLastStep"=1, "failedLoginCount"=5, "lockedUntil"=NOW() + interval '10 minutes' WHERE id='user31';
+INSERT INTO "UserPasskey" ("id","userId","credentialId","publicKey","name") VALUES ('pk31','user31','cred31','x','Rechner');
+INSERT INTO "UserSession" ("id","userId","method","device","expiresAt") VALUES ('us31','user31','PASSKEY','Test',NOW() + interval '1 day');
 SQL
 sh scripts/disable-2fa.sh --bestaetigen --email bestand31@example.com >/dev/null \
   || fail "Notfallskript disable-2fa.sh ist auf Postgres fehlgeschlagen"
@@ -1301,7 +1303,9 @@ NOTVAL=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select coales
 [ "$NOTVAL" = "<null>|<null>|<null>|0" ] || fail "Notfallskript: User abweichend ('$NOTVAL'), erwartet <null>|<null>|<null>|0"
 NOTCODES=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from \"RecoveryCode\" where \"userId\"='user31'")
 [ "$NOTCODES" = "0" ] || fail "Notfallskript: Wiederherstellungscodes nicht geloescht ($NOTCODES)"
-echo "    ok — Notfallskript disable-2fa.sh schaltet 2FA ab und loescht Codes (Postgres)"
+NOTKEYS=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select (select count(*) from \"UserPasskey\" where \"userId\"='user31') || '|' || (select count(*) from \"UserSession\" where \"userId\"='user31')")
+[ "$NOTKEYS" = "0|0" ] || fail "Notfallskript: Passkeys oder Sitzungen nicht geloescht ($NOTKEYS)"
+echo "    ok — Notfallskript disable-2fa.sh schaltet 2FA ab, loescht Codes, Passkeys und Sitzungen (Postgres)"
 
 # Erfolg: passwordChangedAt gesetzt (beendet Sitzungen), offene Reset-Tokens entwertet.
 PWC=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select (\"passwordChangedAt\" is not null) from \"User\" where id='user31'")
@@ -3214,5 +3218,37 @@ SQL
 COUNT79=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from information_schema.tables where table_schema='public'")
 [ "$COUNT79" = "$TABLES_EXPECTED" ] || fail "erwartet $TABLES_EXPECTED Tabellen nach Kostenstellen, gefunden $COUNT79"
 echo "    ok — Bestand unveraendert, doppelte Nummer und doppelter Name scheitern, benutzte Kostenstelle geschuetzt, ${TABLES_EXPECTED} Tabellen"
+
+echo "==> Fall 80: Geraete und Passkeys — Bestandskonto unveraendert, Passkey nur einmal vergeben, Konto loeschen nimmt beides mit"
+# Praeambel wie Fall 79, Ausschluss nur der neuen Migration.
+docker exec "$CONTAINER" psql -U oig -d openinvoice \
+  -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' >/dev/null
+npx prisma db execute --url "$DATABASE_URL" \
+  --file prisma/migrations-postgres/0_init/migration.sql >/dev/null
+npx prisma migrate resolve --config prisma.postgres.config.ts --applied 0_init >/dev/null
+for MIG in $(ls prisma/migrations-postgres | grep -v -E '^(0_init|migration_lock\.toml|20270101100000_sicherheit)$' | sort); do
+  apply_and_mark "$MIG"
+done
+docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
+INSERT INTO "Organization" ("id","legalName","addressLine1","postalCode","city","updatedAt") VALUES ('org80','Bestand Achtzig GmbH','Weg 80','99980','Bestadt',NOW());
+INSERT INTO "User" ("id","orgId","email","passwordHash","failedLoginCount") VALUES ('user80','org80','bestand80@example.com','hash80',2);
+SQL
+npx prisma migrate deploy --config prisma.postgres.config.ts >/dev/null \
+  || fail "Migration Sicherheit ist auf der Bestands-DB fehlgeschlagen"
+U80=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select \"passwordHash\" || '|' || \"failedLoginCount\" from \"User\" where id='user80'")
+[ "$U80" = "hash80|2" ] || fail "Bestandskonto nach Sicherheit '$U80'"
+docker exec -i "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q <<'SQL'
+INSERT INTO "UserSession" ("id","userId","method","device","expiresAt") VALUES ('us80','user80','PASSWORT','Test',NOW() + interval '1 day');
+INSERT INTO "UserPasskey" ("id","userId","credentialId","publicKey","name","counter") VALUES ('pk80','user80','cred80','x','Rechner',4294967295);
+SQL
+pg_expect_error 'duplicate key|credentialId' "derselbe Passkey wurde zweimal angenommen" <<'SQL'
+INSERT INTO "UserPasskey" ("id","userId","credentialId","publicKey","name") VALUES ('pk80b','user80','cred80','x','Kopie');
+SQL
+docker exec "$CONTAINER" psql -U oig -d openinvoice -v ON_ERROR_STOP=1 -q -c "DELETE FROM \"User\" WHERE id='user80'" >/dev/null
+K80=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select (select count(*) from \"UserSession\") || '|' || (select count(*) from \"UserPasskey\")")
+[ "$K80" = "0|0" ] || fail "Geraete oder Passkeys folgen dem Konto nicht ('$K80')"
+COUNT80=$(docker exec "$CONTAINER" psql -U oig -d openinvoice -tAc "select count(*) from information_schema.tables where table_schema='public'")
+[ "$COUNT80" = "$TABLES_EXPECTED" ] || fail "erwartet $TABLES_EXPECTED Tabellen nach Sicherheit, gefunden $COUNT80"
+echo "    ok — Bestandskonto unveraendert, doppelter Passkey scheitert, Loeschen nimmt Geraete und Passkeys mit, ${TABLES_EXPECTED} Tabellen"
 
 echo "ALLE TESTS BESTANDEN"

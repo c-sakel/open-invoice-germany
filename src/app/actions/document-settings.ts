@@ -45,7 +45,7 @@ export async function saveDocumentSettingsAction(_prev: ActionResult, fd: FormDa
   // REST/MCP gesetzten) Werte erhalten statt auf die Defaults zurueckzufallen.
   let current: Awaited<ReturnType<typeof loadDocumentSettings>>;
   try {
-    current = await loadDocumentSettings((await requireActionOrg()).id);
+    current = await loadDocumentSettings((await requireActionOrg("owner")).id);
   } catch (e) {
     return actionError(e, "saveDocumentSettingsAction", "Speichern fehlgeschlagen.");
   }
@@ -100,7 +100,7 @@ export async function saveDocumentSettingsAction(_prev: ActionResult, fd: FormDa
   };
 
   try {
-    const org = await requireActionOrg();
+    const org = await requireActionOrg("owner");
     await saveDocumentSettings(org.id, raw);
   } catch (e) {
     return actionError(e, "saveDocumentSettingsAction", "Speichern fehlgeschlagen.");

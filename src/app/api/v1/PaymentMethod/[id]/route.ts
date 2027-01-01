@@ -20,14 +20,14 @@ export const GET = withApi<{ id: string }>(async (_req, ctx) => {
 
 export const PATCH = withApi<{ id: string }>(async (_req, ctx) => {
   try {
-    const updated = await savePaymentMethod(ctx.orgId, ctx.params.id, ctx.body);
+    const updated = await savePaymentMethod(ctx.orgId, ctx.params.id, ctx.body, { actor: ctx.actor });
     return apiData(serializePaymentMethod(updated));
   } catch (e) {
     if (e instanceof PaymentMethodNotFoundError) throw new NotFoundError(e.message || "Zahlungsmethode nicht gefunden.");
     if (e instanceof SystemPaymentMethodProtectedError || e instanceof PaymentMethodCodeConflictError) throw new InvalidOperationError(e.message);
     throw e;
   }
-}, { scope: "write" });
+}, { scope: "admin" });
 
 export const spec = {
   get: {
@@ -42,7 +42,7 @@ export const spec = {
     path: "/api/v1/PaymentMethod/{id}",
     method: "PATCH",
     summary: "Zahlungsmethode aktualisieren",
-    scope: "write",
+    scope: "admin",
     request: { body: z.object(patchShape(paymentMethodSchema)) },
     response: apiDataResponseSchema(z.unknown()),
     errors: [400, 401, 403, 404, 409, 429],

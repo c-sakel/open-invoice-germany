@@ -81,6 +81,9 @@ export const ACTIVITY_TYPES = {
   RECOVERY_CODE_USED: "Wiederherstellungscode verwendet",
   PASSWORD_RESET_REQUESTED: "Passwort-Reset angefordert",
   PASSWORD_RESET: "Passwort zurückgesetzt",
+  PASSKEY_ADDED: "Passkey hinzugefügt",
+  PASSKEY_REMOVED: "Passkey entfernt",
+  SESSIONS_ENDED: "Andere Geräte abgemeldet",
   // Phase 16b: manuell gepflegter Wechselkurs (src/domain/fx/store.ts#upsertManualRate), entityId = ExchangeRate.id.
   FX_RATE_SET: "Wechselkurs gesetzt",
   // Phase 16g: Layout-Designs (src/domain/layout-design/save.ts), entityId = LayoutDesign.id.

@@ -27,6 +27,29 @@ export const DELIVERY_TIMEOUT_MS = 10_000;
 const RESPONSE_BODY_MAX_CHARS = 2000;
 const ERROR_MAX_CHARS = 500;
 
+/** Nur der Anfang der Antwort wird gelesen (das Zustellprotokoll zeigt 2.000 Zeichen); das fremde Ziel bestimmt die Groesse nicht. */
+const RESPONSE_READ_MAX_BYTES = 8 * 1024;
+
+async function readStart(res: Response): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  try {
+    while (size < RESPONSE_READ_MAX_BYTES) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value.subarray(0, RESPONSE_READ_MAX_BYTES - size), { stream: true });
+      size += value.byteLength;
+    }
+  } catch {
+    // Abbruch mitten im Text: das Gelesene genuegt fuer das Protokoll.
+  }
+  await reader.cancel().catch(() => undefined);
+  return text.slice(0, RESPONSE_BODY_MAX_CHARS);
+}
+
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
 export interface AttemptResult {
@@ -136,7 +159,7 @@ export async function attemptDelivery(
       // wird NICHT gelesen/gespeichert — nur der Grund als Fehlertext.
       errorMessage = "Redirect nicht erlaubt.";
     } else {
-      responseBody = (await res.text().catch(() => "")).slice(0, RESPONSE_BODY_MAX_CHARS);
+      responseBody = await readStart(res);
     }
   } catch (e) {
     errorMessage = (e instanceof Error ? e.message : String(e)).slice(0, ERROR_MAX_CHARS);

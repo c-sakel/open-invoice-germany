@@ -34,7 +34,7 @@ export const POST = withApi(async (_req, ctx) => {
     { ...serializeApiKey({ ...created, lastUsedAt: null, revokedAt: null }), token: created.token },
     201,
   );
-}, { scope: "admin" });
+}, { scope: "admin", noIdempotency: true });
 
 export const spec = {
   list: {

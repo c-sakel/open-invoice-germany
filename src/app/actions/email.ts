@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireActionOrg } from "@/lib/auth/require-session";
-import { saveMailSettings, sendTestMail, MailNotConfiguredError } from "@/domain/email/settings";
+import { describeMailSettings, saveMailSettings, sendTestMail, MailNotConfiguredError } from "@/domain/email/settings";
 import { MailSendError } from "@/lib/mail/provider";
 import { SecretsUnavailableError } from "@/lib/crypto/secrets";
 import { mailSettingsInputSchema } from "@/schemas/email";
@@ -36,8 +36,13 @@ export async function saveMailSettingsAction(_prev: ActionResult, fd: FormData):
   if (!parsed.success) return { ok: false, error: firstError(parsed.error.issues) };
 
   try {
-    const org = await requireActionOrg();
-    await saveMailSettings(org.id, parsed.data);
+    const org = await requireActionOrg("owner");
+    const before = await describeMailSettings(org.id);
+    const saved = await saveMailSettings(org.id, parsed.data);
+    if (before?.hasPassword && !saved.password && saved.username) {
+      revalidatePath("/einstellungen/email");
+      return { ok: false, error: "Gespeichert. Server oder Benutzer haben sich geändert: Gib das Passwort bitte neu ein." };
+    }
   } catch (e) {
     if (e instanceof SecretsUnavailableError) return { ok: false, error: e.message };
     return actionError(e, "saveMailSettingsAction", "Speichern fehlgeschlagen.");
@@ -50,7 +55,7 @@ export async function saveMailSettingsAction(_prev: ActionResult, fd: FormData):
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Signatur von useActionState (prev, FormData) verlangt beide Parameter.
 export async function sendTestMailAction(_prev: ActionResult, _fd: FormData): Promise<ActionResult> {
   try {
-    const org = await requireActionOrg();
+    const org = await requireActionOrg("owner");
     await sendTestMail(org.id);
   } catch (e) {
     if (e instanceof MailNotConfiguredError || e instanceof SecretsUnavailableError) return { ok: false, error: e.message };

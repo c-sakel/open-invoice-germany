@@ -66,7 +66,7 @@ const FORMS: [string, () => React.ReactElement][] = [
   ["Textvorlage", () => <TextTemplateForm />],
   ["Kurs", () => <ManualRateForm />],
   ["Basiszinssatz", () => <BaseRateTable initial={[]} />],
-  ["Online-Annahme", () => <DecisionForm token="t" lang="de" strings={docStrings("de").publicOffer.form} />],
+  ["Online-Annahme", () => <DecisionForm token="t" seen="x" lang="de" strings={docStrings("de").publicOffer.form} />],
 ];
 
 describe("Formulare behalten Eingaben nach einem Fehler", () => {
@@ -109,7 +109,7 @@ describe("ActionForm", () => {
   it("sendet den gedrueckten Knopf mit und sperrt ihn waehrend des Laufs", async () => {
     let finish: (r: ActionResult) => void = () => {};
     save.mockImplementation(() => new Promise<ActionResult>((r) => (finish = r)));
-    const { container, getByRole, findByText } = render(<DecisionForm token="t" lang="de" strings={docStrings("de").publicOffer.form} />);
+    const { container, getByRole, findByText } = render(<DecisionForm token="t" seen="x" lang="de" strings={docStrings("de").publicOffer.form} />);
     const reject = container.querySelector('button[value="REJECTED"]') as HTMLButtonElement;
     fireEvent.change(container.querySelector('input[name="name"]') as HTMLInputElement, { target: { value: "Erika Muster" } });
     fireEvent.click(reject);

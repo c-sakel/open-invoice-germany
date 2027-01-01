@@ -14,15 +14,20 @@ const PORTAL_URL = new RegExp(`(?:https?:\\/\\/[^\\s"'<>]*?)?\\/portal\\/[A-Za-z
 export const PAY_LINK_MARKER = "[Zahlungslink]";
 const PAY_URL = new RegExp(`(?:https?:\\/\\/[^\\s"'<>]*?)?\\/zahlen\\/[A-Za-z0-9_-]{${PORTAL_TOKEN_LENGTH}}(?![A-Za-z0-9_-])`, "g");
 
-/** Ersetzt jede Portal- und Bezahl-URL (mit oder ohne Basis) im Text durch den jeweiligen Platzhalter. */
+/** Angebotslinks (/angebot/<token>): wer den Link kennt, kann das Angebot annehmen. */
+export const OFFER_LINK_MARKER = "[Angebotslink]";
+const OFFER_URL = new RegExp(`(?:https?:\\/\\/[^\\s"'<>]*?)?\\/angebot\\/[A-Za-z0-9_-]{${PORTAL_TOKEN_LENGTH}}(?![A-Za-z0-9_-])`, "g");
+
+/** Ersetzt jede Portal-, Bezahl- und Angebots-URL (mit oder ohne Basis) im Text durch den jeweiligen Platzhalter. */
 export function maskPortalLinks(text: string): string {
-  return text.replace(PORTAL_URL, PORTAL_LINK_MARKER).replace(PAY_URL, PAY_LINK_MARKER);
+  return text.replace(PORTAL_URL, PORTAL_LINK_MARKER).replace(PAY_URL, PAY_LINK_MARKER).replace(OFFER_URL, OFFER_LINK_MARKER);
 }
 
-/** Setzt den Bezahllink-Platzhalter wieder gegen eine URL ein (Wiederversand). */
-export function restorePayLinks(text: string, url: string | null): string {
-  if (!url || !text.includes(PAY_LINK_MARKER)) return text;
-  return text.split(PAY_LINK_MARKER).join(url);
+/** Setzt Bezahl- und Angebotslink beim Wiederversand wieder ein; ohne gueltigen Link entfaellt die Zeile mit dem Platzhalter. */
+export function restoreOrDropLink(text: string, marker: string, url: string | null | undefined): string {
+  if (!text.includes(marker)) return text;
+  if (url) return text.split(marker).join(url);
+  return text.split("\n").filter((l) => !l.includes(marker)).join("\n");
 }
 
 /** Setzt den Platzhalter wieder gegen eine URL ein (Wiederversand); ohne URL bleibt der Text unveraendert. */

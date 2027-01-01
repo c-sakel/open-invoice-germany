@@ -588,3 +588,21 @@ describe("Emit-Aufrufe in den Domain-Funktionen", () => {
     expect(await dbInternal.webhookDelivery.count({ where: { endpointId: endpoint.id, event: "quote.sent", objectId: ab.id } })).toBe(0);
   });
 });
+
+describe("Antwort des Ziels", () => {
+  it("eine endlose Antwort wird nach wenigen Kilobyte abgebrochen", async () => {
+    const endpoint = await makeActiveEndpoint(["invoice.finalized"]);
+    const delivery = await dbInternal.webhookDelivery.create({
+      data: { orgId, endpointId: endpoint.id, event: "invoice.finalized", objectName: "Invoice", objectId: "endlos", dataJson: "{}", status: "PENDING", nextAttemptAt: FIX_DATE },
+    });
+    let sent = 0;
+    let cancelled = false;
+    const endless: FetchLike = async () =>
+      new Response(new ReadableStream({ pull: (c) => { sent += 1024; c.enqueue(new Uint8Array(1024).fill(97)); }, cancel: () => { cancelled = true; } }), { status: 200 });
+    const result = await attemptDelivery({ ...delivery, endpoint: await loadEndpointRaw(endpoint.id) }, endless, FIX_DATE);
+    expect(result.outcome).toBe("delivered");
+    expect(cancelled).toBe(true);
+    expect(sent).toBeLessThan(32 * 1024);
+    expect((await dbInternal.webhookDelivery.findUniqueOrThrow({ where: { id: delivery.id } })).responseBody).toHaveLength(2000);
+  });
+});

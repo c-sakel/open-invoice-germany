@@ -38,8 +38,8 @@ async function invitationResult(orgId: string, inv: CreatedInvitation, role: str
 
 export async function inviteUserAction(input: InviteUserInput, sendMail: boolean): Promise<InvitationResult> {
   try {
-    const org = await requireActionOrg();
-    const inv = await inviteUser(org.id, input, await requireSessionActor());
+    const org = await requireActionOrg("owner");
+    const inv = await inviteUser(org.id, input, await requireSessionActor("owner"));
     return await invitationResult(org.id, inv, input.role, sendMail === true);
   } catch (e) {
     return actionError(e, "inviteUserAction", "Einladen fehlgeschlagen.");
@@ -48,8 +48,8 @@ export async function inviteUserAction(input: InviteUserInput, sendMail: boolean
 
 export async function renewInvitationAction(id: string): Promise<InvitationResult> {
   try {
-    const org = await requireActionOrg();
-    const inv = await renewInvitation(org.id, userIdSchema.parse(id), await requireSessionActor());
+    const org = await requireActionOrg("owner");
+    const inv = await renewInvitation(org.id, userIdSchema.parse(id), await requireSessionActor("owner"));
     return await invitationResult(org.id, inv, "", false);
   } catch (e) {
     return actionError(e, "renewInvitationAction", "Der neue Link ließ sich nicht erstellen.");
@@ -58,8 +58,8 @@ export async function renewInvitationAction(id: string): Promise<InvitationResul
 
 export async function revokeInvitationAction(id: string): Promise<ActionResult> {
   try {
-    const org = await requireActionOrg();
-    await revokeInvitation(org.id, userIdSchema.parse(id), await requireSessionActor());
+    const org = await requireActionOrg("owner");
+    await revokeInvitation(org.id, userIdSchema.parse(id), await requireSessionActor("owner"));
     revalidatePath(PATH);
     return { ok: true, message: "Einladung zurückgezogen." };
   } catch (e) {
@@ -69,8 +69,8 @@ export async function revokeInvitationAction(id: string): Promise<ActionResult> 
 
 export async function updateUserAction(id: string, input: UpdateUserInput): Promise<ActionResult> {
   try {
-    const org = await requireActionOrg();
-    await updateUser(org.id, userIdSchema.parse(id), input, await requireSessionActor());
+    const org = await requireActionOrg("owner");
+    await updateUser(org.id, userIdSchema.parse(id), input, await requireSessionActor("owner"));
     revalidatePath(PATH);
     return { ok: true, message: "Gespeichert." };
   } catch (e) {
@@ -80,8 +80,8 @@ export async function updateUserAction(id: string, input: UpdateUserInput): Prom
 
 export async function setUserBlockedAction(id: string, blocked: boolean): Promise<ActionResult> {
   try {
-    const org = await requireActionOrg();
-    await setUserBlocked(org.id, userIdSchema.parse(id), blocked === true, await requireSessionActor());
+    const org = await requireActionOrg("owner");
+    await setUserBlocked(org.id, userIdSchema.parse(id), blocked === true, await requireSessionActor("owner"));
     revalidatePath(PATH);
     return { ok: true, message: blocked ? "Gesperrt. Alle Sitzungen sind beendet." : "Wieder freigegeben." };
   } catch (e) {
@@ -91,8 +91,8 @@ export async function setUserBlockedAction(id: string, blocked: boolean): Promis
 
 export async function removeUserAction(id: string): Promise<ActionResult> {
   try {
-    const org = await requireActionOrg();
-    await removeUser(org.id, userIdSchema.parse(id), await requireSessionActor());
+    const org = await requireActionOrg("owner");
+    await removeUser(org.id, userIdSchema.parse(id), await requireSessionActor("owner"));
     revalidatePath(PATH);
     return { ok: true, message: "Entfernt." };
   } catch (e) {
