@@ -18,7 +18,8 @@ import { IncomingSplit } from "./IncomingSplit";
 import type { CategorySuggestions, ListRowExtras } from "./incoming-list-core";
 import { RowCategorySuggestion, SuggestedChip } from "./RowCategory";
 import {
-  INCOMING_TABS,
+  bookingTabCounts,
+  visibleTabs,
   TAB_LABELS,
   VALIDATION_FILTERS,
   DOC_TYPE_OPTIONS,
@@ -29,7 +30,6 @@ import {
   formatReceivedAt,
   nextStep,
   statusLabel,
-  tabCount,
   validationLabel,
   type DocTypeValue,
   type IncomingTab,
@@ -45,6 +45,8 @@ interface Props {
   /** Anzahl je Bearbeitungsstatus plus DUE_SOON. */
   counts: Record<string, number>;
   /** Anzahl je Prüfstatus (für die Auswahl). */
+  /** Nur mit Buchhaltung: dieselbe Zaehlung, aber nur die gebuchten Belege. */
+  bookedCounts?: Record<string, number> | null;
   validationCounts: Record<string, number>;
   pruefung: ValidationFilter | null;
   /** Filter nach Belegtyp. */
@@ -235,7 +237,7 @@ function columnsOf(bulk: BulkOptions | undefined, suggestions: Promise<CategoryS
 }
 
 /** Liste der Belege mit Reitern nach Bearbeitungsstatus, Filtern und Vorschau. Texte aus Dateien erscheinen nur als Text. */
-export function IncomingList({ rows, tab, counts, validationCounts, pruefung, belegtyp = null, page, pageCount, today, contactNames, q = "", contact = null, report = null, costCenters = [], bulk, suggestions, preview = true }: Props) {
+export function IncomingList({ rows, tab, counts, bookedCounts = null, validationCounts, pruefung, belegtyp = null, page, pageCount, today, contactNames, q = "", contact = null, report = null, costCenters = [], bulk, suggestions, preview = true }: Props) {
   const values: Record<string, string | undefined> = {
     tab: tab === "ALL" ? undefined : tab,
     kontakt: contact?.id,
@@ -265,7 +267,7 @@ export function IncomingList({ rows, tab, counts, validationCounts, pruefung, be
   ];
   return (
     <div className="space-y-4">
-      <StatusTabs basePath="/eingang" searchParams={values} param="tab" allValue="ALL" active={tab} tabs={INCOMING_TABS.map((t) => ({ value: t, label: TAB_LABELS[t], count: tabCount(t, counts) }))} />
+      <StatusTabs basePath="/eingang" searchParams={values} param="tab" allValue="ALL" active={tab} tabs={visibleTabs(bookedCounts !== null).map((t) => ({ value: t, label: TAB_LABELS[t], count: bookingTabCounts(t, counts, bookedCounts) }))} />
 
       {/* Neu aufbauen, wenn die Kategorie ueber die Summenzeile gewaehlt wurde: Die Leiste merkt sich ihre Felder. */}
       <FilterBar key={values.kategorie ?? ""} basePath="/eingang" fields={fields} values={values} />

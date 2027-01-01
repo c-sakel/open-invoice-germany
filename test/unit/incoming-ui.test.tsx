@@ -29,7 +29,7 @@ const { IncomingSupplier } = await import("@/components/incoming/IncomingSupplie
 const { IncomingManualHeader } = await import("@/components/incoming/IncomingManualHeader");
 const { IncomingHistory } = await import("@/components/incoming/IncomingHistory");
 const { IncomingHandoverForm } = await import("@/components/incoming/IncomingHandoverForm");
-const { actionNeedsReason, reasonProblem, historyText, isOverdue, tabCount, tabFilter } = await import("@/components/incoming/incoming-ui");
+const { actionNeedsReason, reasonProblem, historyText, isOverdue, tabCount, tabFilter, tabBooking, bookingTabCounts, visibleTabs } = await import("@/components/incoming/incoming-ui");
 const { RevalidateButton } = await import("@/components/incoming/RevalidateButton");
 const { classifyUploadReply, nextStep, parseQueuePosition, planUploads, formatIncomingMoney, handoverErrorText } = await import("@/components/incoming/incoming-ui");
 
@@ -241,6 +241,19 @@ describe("Ablauf", () => {
     expect(actionNeedsReason("CHECK")).toBe(false);
     expect(reasonProblem("ab")).not.toBeNull();
     expect(reasonProblem("  zu kurz? ")).toBeNull();
+  });
+
+  it("mit Buchhaltung: Gebuchtes zaehlt nicht als neu, sondern im Reiter Gebucht", () => {
+    const counts = { NEW: 5, CHECKED: 2, APPROVED: 1, DUE_SOON: 3 };
+    const booked = { NEW: 1, CHECKED: 2, APPROVED: 1, DUE_SOON: 1 };
+    const of = (b: Record<string, number> | null) => Object.fromEntries(visibleTabs(b !== null).map((t) => [t, bookingTabCounts(t, counts, b)]));
+    expect(of(booked)).toEqual({ ALL: 8, NEW: 4, CHECKED: 0, APPROVED: 1, BOOKED: 4, DUE: 3, PAID: 0, REJECTED: 0 });
+    expect(of(null)).toEqual({ ALL: 8, NEW: 5, CHECKED: 2, APPROVED: 1, DUE: 3, PAID: 0, REJECTED: 0 });
+    expect(tabBooking("NEW", true)).toEqual({ bookedEntryId: null });
+    expect(tabBooking("BOOKED", true)).toEqual({ bookedEntryId: { not: null } });
+    expect(tabBooking("APPROVED", true)).toBeNull();
+    expect(tabBooking("NEW", false)).toBeNull();
+    expect(tabFilter("BOOKED")).toEqual({});
   });
 
   it("Liste: überfällig nur bei offenem Status vor heute, Reiterfilter", () => {
