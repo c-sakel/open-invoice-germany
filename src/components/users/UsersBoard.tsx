@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { inviteUserAction, renewInvitationAction, revokeInvitationAction, type InvitationResult } from "@/app/actions/users";
+import { useConfirmed } from "@/components/auth/use-confirmed";
 import { inputCls } from "@/components/forms/fields";
 import { ActionNote } from "@/components/ui/ActionNote";
 import { Avatar } from "@/components/ui/Avatar";
@@ -30,6 +31,7 @@ interface Props {
 
 export function UsersBoard({ users, invitations, ownId, mailReady, today }: Props) {
   const { run, pending, note, setNote } = useAction();
+  const { confirmed, confirmDialog } = useConfirmed();
   const [inviting, setInviting] = useState(false);
   const [email, setEmail] = useState("");
   const [rights, setRights] = useState<Rights>(NEW_RIGHTS);
@@ -62,6 +64,7 @@ export function UsersBoard({ users, invitations, ownId, mailReady, today }: Prop
   return (
     <div className="space-y-5">
       <ActionNote note={note} />
+      {confirmDialog}
 
       {link && (
         <Card title={link.mailed ? "Einladung ist verschickt" : "Einladung ist fertig"}>
@@ -87,7 +90,7 @@ export function UsersBoard({ users, invitations, ownId, mailReady, today }: Prop
             onSubmit={(e) => {
               e.preventDefault();
               const byMail = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "mail";
-              run(() => inviteUserAction({ email, ...rights }, byMail), showLink);
+              run(() => confirmed((proof) => inviteUserAction({ email, ...rights }, byMail, proof)), showLink);
             }}
           >
             <label className="flex flex-col gap-1 text-sm sm:max-w-md">
@@ -181,7 +184,7 @@ export function UsersBoard({ users, invitations, ownId, mailReady, today }: Prop
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1">
-                  <Button variant="secondary" size="sm" disabled={pending} onClick={() => run(() => renewInvitationAction(i.id), showLink)}>
+                  <Button variant="secondary" size="sm" disabled={pending} onClick={() => run(() => confirmed((proof) => renewInvitationAction(i.id, proof)), showLink)}>
                     Neuer Link
                   </Button>
                   <Button variant="danger-quiet" size="sm" disabled={pending} onClick={() => run(() => revokeInvitationAction(i.id))}>

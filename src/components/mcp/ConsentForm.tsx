@@ -2,6 +2,7 @@
 
 /** Zustimmung: Wer fragt an, was darf er, wohin geht es zurueck. Nichts ist vorausgewaehlt ausser "Nur lesen". */
 import { useState } from "react";
+import { useConfirmed } from "@/components/auth/use-confirmed";
 import { request as send } from "@/components/api-keys/request";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -20,6 +21,7 @@ interface Props {
 }
 
 export function ConsentForm({ request, client, redirectHost, loopback, orgName }: Props) {
+  const { confirmed, confirmDialog } = useConfirmed();
   const [access, setAccess] = useState<"READ" | "WRITE">("READ");
   const [irreversible, setIrreversible] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -30,7 +32,7 @@ export function ConsentForm({ request, client, redirectHost, loopback, orgName }
     setError(null);
     const decision = allow ? { allow, access, irreversible: access === "WRITE" && irreversible } : { allow };
     try {
-      const res = await send<{ location: string }>("POST", "/api/settings/mcp/connect", { request, decision });
+      const res = await confirmed((confirm) => send<{ location: string }>("POST", "/api/settings/mcp/connect", { request, decision, confirm }));
       if (res.ok) {
         window.location.assign(res.data.location);
         return;
@@ -44,6 +46,7 @@ export function ConsentForm({ request, client, redirectHost, loopback, orgName }
 
   return (
     <Card title={`${client.name} verbinden?`}>
+      {confirmDialog}
       <div className="space-y-5">
         <p className="text-sm text-ink">
           <strong className="font-semibold">{client.name}</strong> von <strong className="font-semibold [overflow-wrap:anywhere]">{client.host}</strong> möchte auf die Daten von {orgName} zugreifen.

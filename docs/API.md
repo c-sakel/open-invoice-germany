@@ -12,7 +12,8 @@ Jeder API-Aufruf braucht einen **API-Schlüssel** als Bearer-Token:
 
 1. **Einstellungen → API & Verbindungen → Neuer Schlüssel** → Name, was er darf (Scopes
    `read`, `write`, `send`, `admin`), optional Bereiche, erlaubte IP-Adressen und ein
-   letzter Tag.
+   letzter Tag. Für `admin` fragt OpenInvoice noch einmal nach deinem Passwort oder Passkey,
+   auch beim Erneuern eines solchen Schlüssels.
 2. Das Token (`oig_<32 Byte base64url>`) wird **einmalig** angezeigt — sicher
    aufbewahren, es lässt sich nicht erneut abrufen.
 3. Jeder Request sendet `Authorization: Bearer oig_...`.

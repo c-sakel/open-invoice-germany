@@ -15,6 +15,12 @@ async function loadActive(orgId: string, id: string) {
   return row;
 }
 
+/** Hat dieser Schluessel der Firma schon `admin`? Unbekannte Ids: nein, den Fehler meldet danach die Aenderung selbst. */
+export async function keyHasAdmin(orgId: string, id: string): Promise<boolean> {
+  const row = await dbInternal.apiKey.findFirst({ where: { id, orgId } });
+  return row !== null && toApiKeySummary(row).scopes.includes("admin");
+}
+
 export async function updateApiKey(orgId: string, id: string, raw: UpdateApiKeyInput, actor: string, issuerIps?: readonly string[] | null): Promise<ApiKeySummary> {
   const input = updateApiKeyInputSchema.parse(raw);
   const row = await loadActive(orgId, id);

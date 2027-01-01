@@ -4,6 +4,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { removeUserAction, setUserBlockedAction, updateUserAction } from "@/app/actions/users";
+import { useConfirmed } from "@/components/auth/use-confirmed";
 import { ActionNote } from "@/components/ui/ActionNote";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -14,6 +15,7 @@ import { RightsFields, type Rights } from "./RightsFields";
 export function MemberPanel({ id, email, own, blocked, initial, today }: { id: string; email: string; own: boolean; blocked: boolean; initial: Rights; today: string }) {
   const router = useRouter();
   const { run, pending, note } = useAction();
+  const { confirmed, confirmDialog } = useConfirmed();
   const [rights, setRights] = useState(initial);
   const dialog = useRef<ConfirmDialogHandle>(null);
   return (
@@ -24,7 +26,7 @@ export function MemberPanel({ id, email, own, blocked, initial, today }: { id: s
           className="space-y-5"
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => updateUserAction(id, rights));
+            run(() => confirmed((proof) => updateUserAction(id, rights, proof)));
           }}
         >
           {own && <p className="text-sm text-ink-muted">Das ist dein eigenes Konto. Du bist Inhaber und darfst alles. Das kann nur ein anderer Inhaber ändern.</p>}
@@ -44,7 +46,7 @@ export function MemberPanel({ id, email, own, blocked, initial, today }: { id: s
             {blocked ? "Das Konto ist gesperrt. Die Person kann sich nicht anmelden." : "Sperren beendet sofort alle Sitzungen. Du kannst das jederzeit zurücknehmen."}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button variant="secondary" disabled={pending} onClick={() => run(() => setUserBlockedAction(id, !blocked))}>
+            <Button variant="secondary" disabled={pending} onClick={() => run(() => confirmed((proof) => setUserBlockedAction(id, !blocked, proof)))}>
               {blocked ? "Wieder freigeben" : "Sperren"}
             </Button>
             <Button variant="danger-quiet" disabled={pending} onClick={() => dialog.current?.open()}>
@@ -54,6 +56,7 @@ export function MemberPanel({ id, email, own, blocked, initial, today }: { id: s
         </Card>
       )}
 
+      {confirmDialog}
       <ConfirmDialog
         ref={dialog}
         title="Benutzer entfernen?"

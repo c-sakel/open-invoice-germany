@@ -135,6 +135,12 @@ export async function updateUser(orgId: string, userId: string, raw: UpdateUserI
   });
 }
 
+/** Ist das Konto (schon) Inhaber, und ist es gesperrt? Ein Konto ohne Zuordnung stammt aus der Einrichtung. */
+export async function ownerState(orgId: string, userId: string): Promise<{ owner: boolean; blocked: boolean }> {
+  const user = await dbInternal.user.findFirst({ where: { id: userId, OR: [{ orgId }, { orgId: null }] }, select: { role: true, blockedAt: true } });
+  return { owner: user?.role === "INHABER", blocked: user?.blockedAt != null };
+}
+
 export async function setUserBlocked(orgId: string, userId: string, blocked: boolean, actor: string, now: Date = new Date()): Promise<void> {
   await changeUser(orgId, userId, actor, now, (user) => {
     if ((user.blockedAt !== null) === blocked) return null;

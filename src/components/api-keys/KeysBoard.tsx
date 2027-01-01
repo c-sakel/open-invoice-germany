@@ -2,6 +2,7 @@
 
 /** API-Schluessel: anlegen, aendern, erneuern, widerrufen. Der Schluessel selbst steht nur direkt nach dem Anlegen oder Erneuern da. */
 import { useRef, useState } from "react";
+import { useConfirmed } from "@/components/auth/use-confirmed";
 import { ActionNote } from "@/components/ui/ActionNote";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -70,6 +71,7 @@ function areasText(rights: AreaRights | null): string {
 
 export function KeysBoard({ keys, today, ownIp, now }: { keys: KeyRow[]; today: string; ownIp: string | null; now: number }) {
   const { run, pending, note, setNote } = useAction();
+  const { confirmed, confirmDialog } = useConfirmed();
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState<KeyDraft>(NEW_KEY);
   const [edit, setEdit] = useState<{ id: string; draft: KeyDraft } | null>(null);
@@ -85,7 +87,7 @@ export function KeysBoard({ keys, today, ownIp, now }: { keys: KeyRow[]; today: 
 
   const create = () =>
     run(
-      () => request<{ key: { token: string; name: string } }>("POST", "/api/api-keys", toBody(draft)),
+      () => confirmed((confirm) => request<{ key: { token: string; name: string } }>("POST", "/api/api-keys", { ...toBody(draft), confirm })),
       (res) => {
         if (!res.ok) return;
         setFresh({ token: res.data.key.token, name: res.data.key.name, text: "Trag ihn jetzt in dem anderen Programm ein." });
@@ -99,7 +101,7 @@ export function KeysBoard({ keys, today, ownIp, now }: { keys: KeyRow[]; today: 
     // Unveraendertes Datum nicht mitschicken, sonst rueckt ein Ablauf mit Uhrzeit auf das Tagesende.
     const sameDay = d.until === toDraft(k).until;
     run(
-      () => request("PATCH", `/api/api-keys/${k.id}`, sameDay ? { ...body, expiresAt: undefined } : body),
+      () => confirmed((confirm) => request("PATCH", `/api/api-keys/${k.id}`, { ...body, ...(sameDay ? { expiresAt: undefined } : {}), confirm })),
       (res) => {
         if (!res.ok) return;
         setEdit(null);
@@ -110,7 +112,7 @@ export function KeysBoard({ keys, today, ownIp, now }: { keys: KeyRow[]; today: 
 
   const rotate = (k: KeyRow) =>
     run(
-      () => request<{ key: { token: string; name: string }; oldValidUntil: string | null }>("POST", `/api/api-keys/${k.id}/rotate`, { graceHours: grace }),
+      () => confirmed((confirm) => request<{ key: { token: string; name: string }; oldValidUntil: string | null }>("POST", `/api/api-keys/${k.id}/rotate`, { graceHours: grace, confirm })),
       (res) => {
         rotateRef.current?.close();
         if (!res.ok) return;
@@ -131,6 +133,7 @@ export function KeysBoard({ keys, today, ownIp, now }: { keys: KeyRow[]; today: 
   return (
     <div className="space-y-5">
       <ActionNote note={note} />
+      {confirmDialog}
       {fresh && <SecretBox title={`Schlüssel für „${fresh.name}“`} secret={fresh.token} text={fresh.text} onDone={() => setFresh(null)} />}
 
       {creating ? (

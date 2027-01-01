@@ -6,7 +6,6 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { dbInternal } from "@/lib/db";
 import { hashPassword } from "@/lib/auth/password";
-import { createSessionToken } from "@/lib/auth/session";
 import { NO_RIGHTS, rightsOf, type AreaRights } from "@/lib/auth/areas";
 
 process.env.AUTH_SECRET ??= "test-secret-rechte-bereiche-00000001";
@@ -33,6 +32,7 @@ import { userHistory } from "@/domain/user-access/history";
 import { inviteMember, loadStoredRights, updateMember } from "@/domain/user-access/rights";
 import { notificationWhere, taskWhere } from "@/domain/user-access/visible";
 import { accessViewerFromToken, rightsFor } from "@/lib/auth/viewer-access";
+import { sessionTokenFor } from "../helpers/session";
 
 const PW = "ein-gutes-passwort";
 const hash = hashPassword(PW);
@@ -47,7 +47,7 @@ async function account(role: string, rights?: AreaRights) {
   const email = `bereich-${n}@example.com`;
   const u = await dbInternal.user.create({ data: { email, passwordHash: hash, role, orgId } });
   if (rights) await dbInternal.userAccess.create({ data: { orgId, email, rightsJson: JSON.stringify(rights), updatedBy: "test" } });
-  return { id: u.id, email, token: await createSessionToken(u.id, u.passwordChangedAt?.getTime() ?? null, u.sessionVersion) };
+  return { id: u.id, email, token: await sessionTokenFor(u.id, u.passwordChangedAt?.getTime() ?? null, u.sessionVersion) };
 }
 
 async function ask(token: string, method: string, path: string, headers: Record<string, string> = {}): Promise<string> {
@@ -185,7 +185,7 @@ describe("Speichern und Einladen", () => {
     const u = await dbInternal.user.findUniqueOrThrow({ where: { email: "neu@example.com" } });
     expect(u.role).toBe("INDIVIDUELL");
     expect(await loadStoredRights(u.id)).toEqual(mine);
-    const viewer = await accessViewerFromToken(await createSessionToken(u.id, u.passwordChangedAt?.getTime() ?? null, u.sessionVersion));
+    const viewer = await accessViewerFromToken(await sessionTokenFor(u.id, u.passwordChangedAt?.getTime() ?? null, u.sessionVersion));
     expect(viewer?.rights).toEqual(mine);
   });
 

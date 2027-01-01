@@ -38,6 +38,7 @@ Unter „Einstellungen → Benutzer“ lädst du als Inhaber weitere Personen ei
 - **Vorlagen:** *Inhaber* darf alles. *Mitarbeit* erledigt die tägliche Arbeit (Rechnungen, Belege, Kunden, Zahlungen), sieht aber keine Zugangsdaten, API-Schlüssel und Benutzer. *Steuerbüro* sieht alles Nötige und lädt es herunter, ändert aber nichts. *Nur Zeiten* erfasst Stunden auf Projekte und sieht keine Rechnungen, Belege und Kontoumsätze.
 - **Eigene Auswahl:** Unter den Vorlagen stehen acht Bereiche, von Rechnungen bis Einstellungen. Wähle je Bereich „Kein Zugriff“, „Ansehen“ oder „Bearbeiten“. Benutzer, Zugangsdaten und API-Schlüssel bleiben immer beim Inhaber.
 - **Einladung:** E-Mail-Adresse eintragen, Vorlage antippen, dann „Per E-Mail einladen“ oder „Link zum Kopieren erstellen“. Der Link gilt 7 Tage und nur einmal. Die Person wählt ihr Passwort selbst.
+- **Kurz bestätigen:** Lädst du einen weiteren Inhaber ein oder machst du jemanden dazu, fragt OpenInvoice noch einmal nach deinem Passwort (mit Zwei-Faktor-Anmeldung auch nach dem Code) oder nach deinem Passkey. Dasselbe gilt für API-Schlüssel mit „admin“ und für KI-Assistenten, die Unwiderrufliches dürfen. Im Alltag kommt die Frage nicht.
 - **Enddatum:** Alle außer Inhaber kannst du befristen. Nach dem letzten Tag endet der Zugang von selbst.
 - **2FA verlangen:** Die Person muss den zweiten Faktor einrichten, bevor sie etwas anderes sieht.
 - **Eine Person antippen** zeigt Rechte, letzte Anmeldung und darunter „Was die Person getan hat“.

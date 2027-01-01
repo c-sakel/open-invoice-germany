@@ -43,7 +43,7 @@ Ab Werk ist dieser Zugang **aus**. Nur der Inhaber kann ihn einschalten und Assi
    - **Claude:** [claude.ai/customize/connectors](https://claude.ai/customize/connectors) → „Add“ → „Add custom connector“ → Adresse einfügen → „Connect“. In Team- und Enterprise-Konten legt der Inhaber des Claude-Kontos den Connector an.
    - **ChatGPT:** [chatgpt.com/plugins](https://chatgpt.com/plugins) → Plus → „Add custom MCP server“ → Adresse einfügen, Anmeldung „OAuth“. Ob das geht, hängt von deinem ChatGPT-Tarif ab.
    - **Claude Code:** `claude mcp add --transport http openinvoice https://deine-adresse/api/mcp`
-3. Du landest wieder in OpenInvoice und wählst, was der Assistent darf. Fertig.
+3. Du landest wieder in OpenInvoice und wählst, was der Assistent darf. Fertig. Nur für den Haken „Auch festschreiben, stornieren und verschicken“ gibst du noch einmal dein Passwort ein oder nimmst deinen Passkey.
 
 Auf derselben Seite siehst du alle verbundenen Assistenten, was sie gemacht haben, und kannst jeden mit einem Klick **trennen**. Das wirkt sofort. Ebenso endet der Zugang, wenn die Person, die zugestimmt hat, gesperrt wird oder nicht mehr Inhaber ist.
 

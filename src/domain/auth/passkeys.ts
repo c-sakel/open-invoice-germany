@@ -5,9 +5,12 @@
  * - Adresse und Herkunft kommen nur aus `APP_BASE_URL`, nie aus Kopfzeilen der Anfrage.
  * - Jede Abfrage (Challenge) liegt in der Datenbank, gilt fünf Minuten und wird VOR der Prüfung verbraucht.
  * - Hinzufügen braucht Passwort und, falls aktiv, den zweiten Faktor: eine offene Sitzung allein darf keinen neuen Zugang anlegen.
+ * - Mit einem Passkey lässt sich auch eine heikle Änderung bestätigen (`confirm.ts`). Abfragen dafür sind eigens gekennzeichnet:
+ *   Sie gibt es ohne Passwort, also dürfen sie nie zum Hinzufügen eines Passkeys taugen.
  * - Die Kontosperre nach falschen Passwörtern gilt hier nicht: ein Passkey lässt sich nicht erraten, und so kann niemand den
  *   Inhaber durch falsche Passwörter aussperren. Sperre, Ablauf und Rolle des Kontos gelten unverändert.
  */
+import { randomBytes } from "node:crypto";
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -50,18 +53,22 @@ export async function passkeyLoginAvailable(): Promise<boolean> {
   return passkeySite() !== null && (await dbInternal.userPasskey.findFirst({ select: { id: true } })) !== null;
 }
 
-async function storeChallenge(challenge: string, userId: string | null, now: Date): Promise<string> {
+/** Kennzeichen in der Id der Abfrage: nur zum Bestätigen. */
+const CONFIRM_PREFIX = "confirm_";
+type Purpose = "sign" | "confirm";
+
+async function storeChallenge(challenge: string, userId: string | null, now: Date, purpose: Purpose = "sign"): Promise<string> {
   await dbInternal.passkeyChallenge.deleteMany({ where: { expiresAt: { lte: now } } });
   const row = await dbInternal.passkeyChallenge.create({
-    data: { challenge, userId, createdAt: now, expiresAt: new Date(now.getTime() + PASSKEY_CHALLENGE_MS) },
+    data: { ...(purpose === "confirm" ? { id: CONFIRM_PREFIX + randomBytes(18).toString("base64url") } : {}), challenge, userId, createdAt: now, expiresAt: new Date(now.getTime() + PASSKEY_CHALLENGE_MS) },
     select: { id: true },
   });
   return row.id;
 }
 
 /** Löst die Abfrage genau einmal ein; wer das Rennen verliert, bekommt `null`. */
-async function takeChallenge(id: string | undefined, userId: string | null, now: Date): Promise<string | null> {
-  if (!id) return null;
+async function takeChallenge(id: string | undefined, userId: string | null, now: Date, purpose: Purpose = "sign"): Promise<string | null> {
+  if (!id || id.startsWith(CONFIRM_PREFIX) !== (purpose === "confirm")) return null;
   const row = await dbInternal.passkeyChallenge.findFirst({ where: { id, userId, expiresAt: { gt: now } }, select: { challenge: true } });
   if (!row) return null;
   return (await dbInternal.passkeyChallenge.deleteMany({ where: { id, userId } })).count === 1 ? row.challenge : null;
@@ -81,6 +88,41 @@ export async function beginPasskeyLogin(ctx: Ctx = {}): Promise<{ options: Publi
 
 export type PasskeyLoginResult = { status: "ok"; userId: string } | { status: "invalid" } | { status: "access_ended" };
 
+/** Prüft die Unterschrift eines bekannten Passkeys und zählt ihn als benutzt; `null` = nicht angenommen, ohne Angabe des Grundes. */
+async function verifyAssertion(response: AuthenticationResponseJSON, challenge: string, site: { rpID: string; origin: string }, ctx: Ctx, now: Date, accept: (key: { userId: string; user: { blockedAt: Date | null; accessExpiresAt: Date | null } }) => boolean) {
+  const key = await dbInternal.userPasskey.findUnique({
+    where: { credentialId: response.id },
+    select: { id: true, userId: true, credentialId: true, publicKey: true, counter: true, transports: true, user: { select: { blockedAt: true, accessExpiresAt: true } } },
+  });
+  if (!key) return null;
+
+  let counter: number;
+  try {
+    const result = await verifyAuthenticationResponse({
+      response,
+      expectedChallenge: challenge,
+      expectedOrigin: site.origin,
+      expectedRPID: site.rpID,
+      requireUserVerification: true,
+      credential: { id: key.credentialId, publicKey: new Uint8Array(Buffer.from(key.publicKey, "base64url")), counter: Number(key.counter), transports: transportsOf(key.transports) },
+    });
+    if (!result.verified) return null;
+    counter = result.authenticationInfo.newCounter;
+  } catch {
+    // Falsche Unterschrift, fremde Herkunft, zurückgesetzter Zähler: für den Aufrufer immer dieselbe Antwort.
+    await logAccountEvent(key.userId, "LOGIN_FAILED", ctx.ip, "Passkey abgelehnt", now);
+    return null;
+  }
+  if (!accept(key)) return key;
+
+  // Zähler nur vorwärts, damit zwei gleichzeitige Anmeldungen mit demselben Stand nicht beide gelten (0 = Gerät zählt nicht).
+  const moved = await dbInternal.userPasskey.updateMany({
+    where: { id: key.id, ...(counter > 0 ? { counter: { lt: BigInt(counter) } } : {}) },
+    data: { counter: BigInt(counter), lastUsedAt: now },
+  });
+  return moved.count === 1 ? key : null;
+}
+
 /** Schritt 2 der Anmeldung. */
 export async function finishPasskeyLogin(raw: unknown, challengeId: string | undefined, ctx: Ctx = {}): Promise<PasskeyLoginResult> {
   const now = ctx.now ?? new Date();
@@ -89,40 +131,38 @@ export async function finishPasskeyLogin(raw: unknown, challengeId: string | und
   const { response } = passkeyLoginSchema.parse(raw);
   const challenge = await takeChallenge(challengeId, null, now);
   if (!site || !challenge) return { status: "invalid" };
-
-  const key = await dbInternal.userPasskey.findUnique({
-    where: { credentialId: response.id },
-    select: { id: true, userId: true, credentialId: true, publicKey: true, counter: true, transports: true, user: { select: { blockedAt: true, accessExpiresAt: true } } },
-  });
+  const key = await verifyAssertion(response as AuthenticationResponseJSON, challenge, site, ctx, now, (k) => !accessEnded(k.user, now));
   if (!key) return { status: "invalid" };
-
-  let counter: number;
-  try {
-    const result = await verifyAuthenticationResponse({
-      response: response as AuthenticationResponseJSON,
-      expectedChallenge: challenge,
-      expectedOrigin: site.origin,
-      expectedRPID: site.rpID,
-      requireUserVerification: true,
-      credential: { id: key.credentialId, publicKey: new Uint8Array(Buffer.from(key.publicKey, "base64url")), counter: Number(key.counter), transports: transportsOf(key.transports) },
-    });
-    if (!result.verified) return { status: "invalid" };
-    counter = result.authenticationInfo.newCounter;
-  } catch {
-    // Falsche Unterschrift, fremde Herkunft, zurückgesetzter Zähler: für den Aufrufer immer dieselbe Antwort.
-    await logAccountEvent(key.userId, "LOGIN_FAILED", ctx.ip, "Passkey abgelehnt", now);
-    return { status: "invalid" };
-  }
   if (accessEnded(key.user, now)) return { status: "access_ended" };
-
-  // Zähler nur vorwärts, damit zwei gleichzeitige Anmeldungen mit demselben Stand nicht beide gelten (0 = Gerät zählt nicht).
-  const moved = await dbInternal.userPasskey.updateMany({
-    where: { id: key.id, ...(counter > 0 ? { counter: { lt: BigInt(counter) } } : {}) },
-    data: { counter: BigInt(counter), lastUsedAt: now },
-  });
-  if (moved.count !== 1) return { status: "invalid" };
   await dbInternal.user.update({ where: { id: key.userId }, data: { lastLoginAt: now }, select: { id: true } });
   return { status: "ok", userId: key.userId };
+}
+
+/** Schritt 1 einer Bestätigung durch das angemeldete Konto; `null`, wenn es keinen Passkey hat. */
+export async function beginPasskeyConfirm(userId: string, ctx: Ctx = {}): Promise<{ options: PublicKeyCredentialRequestOptionsJSON; challengeId: string } | null> {
+  const now = ctx.now ?? new Date();
+  const site = passkeySite();
+  const keys = await dbInternal.userPasskey.findMany({ where: { userId }, select: { credentialId: true, transports: true } });
+  if (!site || keys.length === 0) return null;
+  const options = await generateAuthenticationOptions({
+    rpID: site.rpID,
+    userVerification: "required",
+    timeout: PASSKEY_CHALLENGE_MS,
+    allowCredentials: keys.map((k) => ({ id: k.credentialId, transports: transportsOf(k.transports) })),
+  });
+  return { options, challengeId: await storeChallenge(options.challenge, userId, now, "confirm") };
+}
+
+/** Schritt 2 einer Bestätigung: nur ein Passkey desselben Kontos zählt. */
+export async function finishPasskeyConfirm(userId: string, raw: unknown, challengeId: string, ctx: Ctx = {}): Promise<boolean> {
+  const now = ctx.now ?? new Date();
+  rateLimit(`passkey:${ctx.ip ?? "unknown"}`, { limit: IP_LIMIT, windowMs: IP_WINDOW_MS, now: now.getTime() });
+  const site = passkeySite();
+  const { response } = passkeyLoginSchema.parse(raw);
+  const challenge = await takeChallenge(challengeId, userId, now, "confirm");
+  if (!site || !challenge) return false;
+  const key = await verifyAssertion(response as AuthenticationResponseJSON, challenge, site, ctx, now, (k) => k.userId === userId);
+  return key?.userId === userId;
 }
 
 /** Schritt 1 des Hinzufügens. Der Aufrufer hat Passwort und zweiten Faktor bereits geprüft (`confirmAccount`). */

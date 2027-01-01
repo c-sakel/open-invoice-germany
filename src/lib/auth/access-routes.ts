@@ -216,6 +216,7 @@ export const ROUTE_ACCESS: Readonly<Record<string, Readonly<Partial<Record<Metho
 
   // Eigenes Konto
   "/api/account/passkeys": { POST: "self", DELETE: "self" },
+  "/api/account/passkeys/confirm": { POST: "self" },
   "/api/account/passkeys/options": { POST: "self" },
   "/api/account/sessions": { DELETE: "self" },
   "/api/account/totp/disable": { POST: "self" },
