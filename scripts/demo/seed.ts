@@ -521,6 +521,13 @@ async function finish(): Promise<void> {
     await markReportSubmitted(orgId, { kind: "USTVA", year, periodKey, formYear: year, valuesSha256: vat.valuesSha256, confirm: true, idempotencyKey: randomUUID() }, ACTOR);
   }
 
+  // Kundencenter mit einem gueltigen Link fuer das Hotel; der Link wird verschluesselt abgelegt und braucht dafuer AUTH_SECRET.
+  await savePortalSettings(orgId, { enabled: true }, ACTOR);
+  if (process.env.AUTH_SECRET) {
+    const portal = await createPortalLink(orgId, need(ids.buyer, "hotel"), {}, { actor: ACTOR, baseUrl: process.env.APP_BASE_URL || "http://localhost:3000" });
+    console.log(`Kundencenter Hotel Muster am See: ${portal.url}`);
+  }
+
   const answers: Record<string, string | string[]> = {};
   const given: Record<string, string | string[]> = { business: "Renovierung und Gebäudeservice für Betriebe und Privathaushalte", profit: "BALANCE", staff: "MEDIUM", sites: "ONE", responsible: "Max Muster", hasDeputy: "YES", deputy: "Erika Beispiel", inWays: ["MAIL", "PAPER"], scan: "ALL", hosting: "OFFICE", backupRhythm: "DAILY", backupWho: "Erika Beispiel", restoreDone: "YES", restoreDate: iso(ago(35)), emergency: "IT-Service Muster", advisor: "YES", advisorName: "Kanzlei Beispiel", payroll: "Kanzlei Beispiel", before: "PAPER", beforeUntil: iso(plus(firstMonth, -1)) };
   for (const q of QUESTIONS) {
@@ -529,12 +536,6 @@ async function finish(): Promise<void> {
   }
   await saveAnswers(orgId, answers, ACTOR);
   await approveProcedureDoc(orgId, { version: 1, name: "Max Muster", validFrom: iso(ago(5)), reason: "Erste Fassung", confirmed: true }, ACTOR);
-  // Kundencenter mit einem gueltigen Link fuer das Hotel; der Link wird verschluesselt abgelegt und braucht dafuer AUTH_SECRET.
-  await savePortalSettings(orgId, { enabled: true }, ACTOR);
-  if (process.env.AUTH_SECRET) {
-    const portal = await createPortalLink(orgId, need(ids.buyer, "hotel"), {}, { actor: ACTOR, baseUrl: process.env.APP_BASE_URL || "http://localhost:3000" });
-    console.log(`Kundencenter Hotel Muster am See: ${portal.url}`);
-  }
   // Was sonst nachts laeuft: Archiv, Pruefungen, Kontrollen, Meldungen.
   process.env.ARCHIVE_JOB_BATCH = "200";
   await runScheduledJobs({ jobs: ["archive", "audit", "controls", "notifications"], trigger: "MANUAL" });
