@@ -102,9 +102,9 @@ export async function runningTimer(orgId: string, actor: string): Promise<Runnin
 
 export async function startTimer(orgId: string, raw: unknown, actor: string, now: Date = new Date()): Promise<void> {
   const { activity, ...target } = timerStartSchema.parse(raw);
-  const { billable: _b, ...v } = await resolveTarget(orgId, { ...target, billable: target.rateCents === 0 ? false : undefined }, null);
+  const { customerId, projectId, rateCents } = await resolveTarget(orgId, { ...target, billable: target.rateCents === 0 ? false : undefined }, null);
   try {
-    await dbInternal.timeTimer.create({ data: { ...v, activity, orgId, startedBy: actor, startedAt: now }, select: { id: true } });
+    await dbInternal.timeTimer.create({ data: { customerId, projectId, rateCents, activity, orgId, startedBy: actor, startedAt: now }, select: { id: true } });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new ValidationError("Es läuft schon eine Uhr. Halte sie zuerst an.");
     throw e;

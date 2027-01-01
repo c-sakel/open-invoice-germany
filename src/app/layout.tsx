@@ -66,6 +66,12 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
+/** Laufende Uhr für die Kopfleiste; die Dauer statt der Uhrzeit, weil die Uhr des Geräts falsch gehen kann. */
+async function shellTimer(orgId: string, userId: string): Promise<ShellTimer | null> {
+  const t = await runningTimer(orgId, userId);
+  return t && { label: t.projectName ?? t.customerName, activity: t.activity, color: t.projectColor, elapsedMs: Date.now() - t.startedAt.getTime() };
+}
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Öffentliche Seiten ohne Login (Angebotsannahme, Phase 3b): der Proxy markiert die
   // Anfrage per Request-Header, das Root-Layout rendert dann nur eine schlanke Hülle
@@ -131,9 +137,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     orgName = result.org.legalName;
     brand = result.brand;
     try {
-      const [count, stock, running] = await Promise.all([unreadCount(result.org.id), stockInUse(result.org.id), canWrite(viewer.role) ? runningTimer(result.org.id, viewer.id) : null]);
+      const [count, stock, running] = await Promise.all([unreadCount(result.org.id), stockInUse(result.org.id), canWrite(viewer.role) ? shellTimer(result.org.id, viewer.id) : null]);
       [unread, showStock] = [count, stock];
-      timer = running && { label: running.projectName ?? running.customerName, activity: running.activity, color: running.projectColor, elapsedMs: Date.now() - running.startedAt.getTime() };
+      timer = running;
     } catch {
       // Benachrichtigungszaehler ist best effort — Shell trotzdem rendern
     }

@@ -5,7 +5,7 @@
  * ist immer ein Tag gewählt, darunter steht je Zeile ein Feld.
  */
 import Link from "next/link";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { saveWeekCellAction } from "@/app/actions/time";
 import { useMayEdit } from "@/components/auth/RoleProvider";
 import { ProjectDot } from "@/components/project/ProjectDot";
@@ -29,12 +29,12 @@ const EMPTY: WeekCell = { minutes: 0, entryId: null, locked: null };
 const keyOf = (r: WeekRowKey): string => [r.customerId, r.projectId ?? "", r.activity.toLocaleLowerCase("de"), r.rateCents, r.billable].join("|");
 
 function Cell({ row, cell, day, person, listHref }: { row: Row; cell: WeekCell; day: string; person: string; listHref: string }) {
-  const { run, pending } = useTimes();
+  const { run } = useTimes();
   const mayEdit = useMayEdit();
   const shown = cell.minutes === 0 ? "" : clockDuration(cell.minutes);
   const [text, setText] = useState(shown);
   const [seen, setSeen] = useState(shown);
-  const saving = useRef(false);
+  const [saving, setSaving] = useState(false);
   // Gespeicherter Stand hat sich geändert (neu geladen, andere Zelle): übernehmen.
   if (seen !== shown) {
     setSeen(shown);
@@ -53,16 +53,16 @@ function Cell({ row, cell, day, person, listHref }: { row: Row; cell: WeekCell; 
     );
   }
   function save() {
-    if (saving.current || minutes === cell.minutes) {
+    if (saving || minutes === cell.minutes) {
       if (minutes === cell.minutes) setText(shown);
       return;
     }
     if (minutes === null) return;
-    saving.current = true;
+    setSaving(true);
     run(
       () => saveWeekCellAction({ entryId: cell.entryId, customerId: row.customerId, projectId: row.projectId, activity: row.activity, rateCents: row.rateCents, billable: row.billable, day, minutes, person }),
       (res) => {
-        saving.current = false;
+        setSaving(false);
         if (!res.ok) setText(shown);
       },
     );
@@ -77,7 +77,7 @@ function Cell({ row, cell, day, person, listHref }: { row: Row; cell: WeekCell; 
       autoComplete="off"
       placeholder="0:00"
       value={text}
-      readOnly={pending && saving.current}
+      readOnly={saving}
       onFocus={(e) => e.target.select()}
       onChange={(e) => setText(e.target.value)}
       onBlur={save}

@@ -112,8 +112,8 @@ export async function saveProject(orgId: string, raw: unknown, actor: string, id
       dbInternal.$transaction(async (tx) => {
         const found = id === undefined ? null : await tx.project.findFirst({ where: { id, orgId }, select: SELECT });
         if (id !== undefined && found === null) throw new NotFoundError(NOT_FOUND);
-        const { id: _id, createdAt: _c, updatedAt: _u, customer: _k, ...stored } = found ?? { id: "", createdAt: now, updatedAt: now, customer: null };
-        const v = parsePatch(projectInputSchema, found === null ? null : stored, raw);
+        const before: Record<string, unknown> = Object.fromEntries(Object.entries(found ?? {}).filter(([k]) => k in projectInputSchema.shape));
+        const v = parsePatch(projectInputSchema, found === null ? null : before, raw);
         if (v.customerId !== null && v.customerId !== found?.customerId && !(await tx.customer.findFirst({ where: { id: v.customerId, orgId }, select: { id: true } }))) throw new NotFoundError("Kunde nicht gefunden.");
         if (v.number !== null) {
           const number = v.number.toLowerCase();
@@ -130,7 +130,6 @@ export async function saveProject(orgId: string, raw: unknown, actor: string, id
           const other = { orgId, projectId: found.id, customerId: { not: v.customerId } };
           if ((await tx.timeEntry.count({ where: other })) + (await tx.timeTimer.count({ where: other })) > 0) throw new InvalidOperationError("An diesem Projekt hängen schon Zeiten für einen anderen Kunden. Lege für den neuen Kunden ein eigenes Projekt an.");
         }
-        const before = stored as Record<string, unknown>;
         const changed = Object.entries(v).filter(([k, value]) => before[k] !== value);
         if (changed.length === 0) return rowOf(found);
         const row = await tx.project.update({ where: { id: found.id }, data: v, select: SELECT });

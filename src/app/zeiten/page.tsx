@@ -77,10 +77,12 @@ async function WeekView({ orgId, me, people, query, now }: { orgId: string; me: 
   const today = berlinDateKey(now);
   const asked = dayKeySchema.safeParse(query.woche);
   const monday = mondayOf(asked.success ? asked.data : today);
-  const person = people.find((p) => p.id === query.person)?.id ?? me;
+  // Das Steuerbüro erfasst selbst keine Zeiten und sieht zuerst die der ersten Person.
+  const own = people.find((p) => p.id === me)?.id ?? people[0]?.id ?? me;
+  const person = people.find((p) => p.id === query.person)?.id ?? own;
   const week = await loadWeek(orgId, person, monday);
   const recent = await recentRows(orgId, person, monday, week.rows);
-  const href = (day: string, who = person): string => listHref("/zeiten", { woche: day === mondayOf(today) ? undefined : day, person: who === me ? undefined : who });
+  const href = (day: string, who = person): string => listHref("/zeiten", { woche: day === mondayOf(today) ? undefined : day, person: who === own ? undefined : who });
   return (
     <Card>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
