@@ -8,7 +8,7 @@ import path from "node:path";
 import { dbInternal } from "@/lib/db";
 import { describeError } from "@/lib/safe-error";
 import { InvalidOperationError, NotFoundError, ArchiveTamperedError } from "@/domain/errors";
-import { diskSpace } from "@/domain/system/health";
+import { diskSpace } from "@/domain/system/storage-status";
 import { formatBytes } from "@/domain/system/disk";
 import { auditExportQuerySchema, auditExportRange, type AuditExportQuery } from "@/schemas/audit";
 import { AuditExportPendingError, AuditExportStatementError, AuditExportTooLargeError, writeAuditExportFile } from "./export";

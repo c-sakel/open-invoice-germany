@@ -30,8 +30,8 @@ export default async function VerfahrensdokumentationPage({ searchParams }: { se
   return (
     <div className="space-y-6">
       <SettingsTabs active="pruefung" />
-      <AuditTabs active="verfahren" />
       <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em] wrap-anywhere hyphens-manual">Verfahrens&shy;dokumentation</h1>
+      <AuditTabs active="verfahren" />
       {index >= 0 ? (
         <div className="max-w-3xl">
           <QuestionStep key={index} index={index} answers={answers} suggestions={suggestAnswers(await collectFacts(org.id))} />

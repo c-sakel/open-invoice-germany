@@ -4,14 +4,13 @@
  * Haengt der ganze Prozess, meldet der Waechter nichts (das uebernimmt die Liveness-Pruefung).
  */
 import { JOB_ORDER } from "@/domain/scheduler/runner";
-import { archiveRoot } from "@/lib/archive/storage";
-import { attachmentsDir, directoryUsage, diskSpace, lastOkByJob, readBackupStatus } from "@/domain/system/health";
-import { isDiskLow, type DiskState, type DiskVolume } from "@/domain/system/disk";
+import { lastOkByJob } from "@/domain/system/health";
+import { WATCHDOG_BACKUP_MAX_AGE_MS, loadDisks, readBackupStatus } from "@/domain/system/storage-status";
+import { isDiskLow, type DiskState } from "@/domain/system/disk";
 import { isSchedulerEnabled } from "@/domain/scheduler/enabled";
 import { onWatchdogFinding } from "@/domain/notifications/hooks";
 
 export const WATCHDOG_JOB_MAX_AGE_MS = 2 * 60 * 60 * 1000;
-export const WATCHDOG_BACKUP_MAX_AGE_MS = 36 * 60 * 60 * 1000;
 
 export type WatchdogFinding =
   | { kind: "SCHEDULER_STALE"; job: string; lastOkAt: Date | null }
@@ -41,31 +40,6 @@ export function evaluateWatchdog(input: WatchdogInput): WatchdogFinding[] {
   }
   for (const disk of input.disks) if (isDiskLow(disk)) findings.push({ kind: "DISK_LOW", disk });
   return findings;
-}
-
-/**
- * Datentraeger unter Belegarchiv und Anhaengen. Liegen beide auf demselben (Regelfall), ist es ein Eintrag.
- * Den Eigenanteil zaehlt die Funktion mit `usage: "low"` nur bei knappem Platz (Verzeichnisdurchlauf).
- */
-export async function loadDisks(usage: "low" | "always"): Promise<DiskState[]> {
-  const dirs: Record<DiskVolume, string> = { archive: archiveRoot(), attachments: attachmentsDir() };
-  const byDevice = new Map<string, DiskState>();
-  for (const volume of Object.keys(dirs) as DiskVolume[]) {
-    const space = await diskSpace(dirs[volume]);
-    if (!space || space.totalBytes <= 0) continue;
-    const known = byDevice.get(space.device);
-    if (known) known.volumes.push(volume);
-    else byDevice.set(space.device, { volumes: [volume], freeBytes: space.freeBytes, totalBytes: space.totalBytes, ownBytes: null, ownComplete: true });
-  }
-  const disks = [...byDevice.values()];
-  for (const disk of disks) {
-    if (usage === "low" && !isDiskLow(disk)) continue;
-    const parts = await Promise.all(disk.volumes.map((v) => directoryUsage(dirs[v])));
-    if (parts.some((p) => p === null)) continue;
-    disk.ownBytes = parts.reduce((sum, p) => sum + (p?.bytes ?? 0), 0);
-    disk.ownComplete = parts.every((p) => p?.complete === true);
-  }
-  return disks;
 }
 
 const PROCESS_STARTED_AT = new Date();

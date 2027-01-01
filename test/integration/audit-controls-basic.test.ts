@@ -173,7 +173,7 @@ describe("Schutz der Daten", () => {
     await writeFile(process.env.BACKUP_STATUS_FILE, `OK ${ago(1).toISOString()}\nFEHLER ${NOW.toISOString()} Platz\n`);
     expect((await control("BACKUP")).state).toBe("OK");
 
-    expect(await control("RESTORE_TEST")).toMatchObject({ state: "HINT", text: "Es ist noch keine Probe festgehalten." });
+    expect(await control("RESTORE_TEST")).toMatchObject({ state: "HINT", text: "Noch ist keine Probe der Rücksicherung festgehalten." });
     await expect(recordRestoreTest(orgId, { testedOn: "2026-08-16", ok: true }, "chef", NOW)).rejects.toThrow("Zukunft");
     await recordRestoreTest(orgId, { testedOn: "2026-08-01", ok: true, note: "Testrechner" }, "chef", NOW);
     expect(await control("RESTORE_TEST")).toMatchObject({ state: "OK", text: "Zuletzt am 01.08.2026 geprobt, mit Erfolg." });

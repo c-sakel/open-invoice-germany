@@ -1,5 +1,5 @@
 import { formatBytes, isDiskLow } from "@/domain/system/disk";
-import { loadDisks } from "@/domain/system/watchdog";
+import { loadDisks } from "@/domain/system/storage-status";
 import { plural } from "../dates";
 import type { ControlDef } from "../types";
 

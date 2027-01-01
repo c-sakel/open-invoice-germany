@@ -3,7 +3,7 @@ import { germanDay, plural } from "../dates";
 import type { ControlDef, ControlResult, ProcedureDocStatus } from "../types";
 
 export function procedureDocResult(s: ProcedureDocStatus): ControlResult {
-  if (s.state === "none") return { state: "ACTION", count: 1, text: "Es gibt noch keine. Das Programm füllt das meiste schon für dich aus." };
+  if (s.state === "none") return { state: "ACTION", count: 1, text: "Es gibt noch keine Verfahrensdokumentation. Das Programm füllt das meiste schon für dich aus." };
   if (s.state === "draft") return { state: "HINT", count: Math.max(1, s.openAnswers), text: s.openAnswers > 0 ? `Angefangen, ${plural(s.openAnswers, "Frage ist", "Fragen sind")} noch offen.` : "Fertig ausgefüllt, aber noch nicht freigegeben." };
   const version = `Fassung ${s.version ?? 1}${s.approvedAt ? ` vom ${germanDay(s.approvedAt)}` : ""}`;
   if (s.state === "outdated") return { state: "HINT", count: Math.max(1, s.changes.length), text: `${version} passt nicht mehr ganz: ${plural(Math.max(1, s.changes.length), "Sache hat", "Dinge haben")} sich geändert.`, details: s.changes.map((text) => ({ text })) };

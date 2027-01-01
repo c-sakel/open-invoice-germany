@@ -6,7 +6,7 @@ import type { ControlDef, ControlResult } from "../types";
 export const RESTORE_MAX_AGE_DAYS = 180;
 
 export function restoreResult(last: RestoreTestStatus | null, now: Date): ControlResult {
-  if (last === null) return { state: "HINT", count: 1, text: "Es ist noch keine Probe festgehalten." };
+  if (last === null) return { state: "HINT", count: 1, text: "Noch ist keine Probe der Rücksicherung festgehalten." };
   if (!last.ok) return { state: "ACTION", count: 1, text: `Die Probe vom ${germanDay(last.at)} ist gescheitert.` };
   if (dayDiff(last.at, now) > RESTORE_MAX_AGE_DAYS) return { state: "HINT", count: 1, text: `Die letzte Probe ist vom ${germanDay(last.at)}. Mach etwa alle sechs Monate eine neue.` };
   return { state: "OK", count: 0, text: `Zuletzt am ${germanDay(last.at)} geprobt, mit Erfolg.` };

@@ -1,5 +1,4 @@
-import { readBackupStatus } from "@/domain/system/health";
-import { WATCHDOG_BACKUP_MAX_AGE_MS } from "@/domain/system/watchdog";
+import { WATCHDOG_BACKUP_MAX_AGE_MS, readBackupStatus } from "@/domain/system/storage-status";
 import { germanDay } from "../dates";
 import type { ControlDef, ControlResult } from "../types";
 

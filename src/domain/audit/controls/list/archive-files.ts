@@ -5,7 +5,7 @@ const MAX_AGE_DAYS = 45;
 
 export function archiveFilesResult(s: ArchiveCheckStatus, now: Date): ControlResult {
   const files = new Intl.NumberFormat("de-DE").format(s.files);
-  if (s.checkedAt === null) return { state: "HINT", count: 1, text: "Die Dateien wurden noch nie nachgeprüft. Das Programm macht das nach und nach von selbst." };
+  if (s.checkedAt === null) return { state: "HINT", count: 1, text: "Die Dateien im Archiv wurden noch nie nachgeprüft. Das Programm macht das nach und nach von selbst." };
   if (s.problems > 0) return { state: "ACTION", count: s.problems, text: `${plural(s.problems, "Datei fehlt oder ist", "Dateien fehlen oder sind")} verändert.` };
   if (dayDiff(s.checkedAt, now) > MAX_AGE_DAYS) return { state: "HINT", count: 1, text: `Zuletzt am ${germanDay(s.checkedAt)} nachgeprüft, das ist länger her als üblich.` };
   return { state: "OK", count: 0, text: s.complete ? `${files} Dateien am ${germanDay(s.checkedAt)} nachgeprüft, alle unverändert.` : `Bis ${germanDay(s.checkedAt)} sind ${files} Dateien nachgeprüft, der Rest folgt von selbst.` };

@@ -17,7 +17,7 @@ import { taxSchemeLabel } from "@/lib/tax-scheme-label";
 import type { ListFact, ProcedureFacts, SystemFact } from "@/lib/procedure-doc/types";
 import { listNumberRanges } from "@/domain/numbering/ranges";
 import { isSchedulerEnabled } from "@/domain/scheduler/enabled";
-import { attachmentsDir, readBackupStatus } from "@/domain/system/health";
+import { attachmentsDir, readBackupStatus } from "@/domain/system/storage-status";
 
 const RANGE_LABEL: Record<string, string> = {
   CUSTOMER: "Kunden",
