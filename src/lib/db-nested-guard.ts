@@ -2,7 +2,7 @@
  * Allgemeine Schicht des Prisma-Guards (src/lib/db.ts), aus derselben Beschreibung wie die Datenbank-Trigger (db-guards/spec.ts):
  *
  * 1. Jedes dort genannte Modell ist ueber den geschuetzten Client nur so aenderbar, wie die Beschreibung es erlaubt.
- * 2. Verschachteltes Schreiben (`organization.update({ data: { invoices: { update } } })`) wird in jeder Tiefe geprueft; die
+ * 2. Verschachteltes Schreiben (etwa Rechnungen ueber `data.invoices.update` an der Firma) wird in jeder Tiefe geprueft; die
  *    einzelnen Guards in db.ts sehen nur den obersten Aufruf.
  *
  * Reine Funktionen ueber dem Datenmodell des Clients, kein Datenbankzugriff.
