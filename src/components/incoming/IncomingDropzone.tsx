@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useMayEdit } from "@/components/auth/RoleProvider";
@@ -148,9 +148,9 @@ export function IncomingDropzone({ booking = false, scan = false }: Props) {
       <div aria-live="polite" className="space-y-2">
         {message ? <p className="text-sm text-stamp">{message}</p> : null}
         {booking && accepted.length > 0 ? (
-          <Link href={accepted.length > 1 ? bookingHref(accepted[0]!, 1) : `/eingang/${accepted[0]!}`} className={`${buttonClass("primary")} min-h-12 w-full sm:min-h-10 sm:w-auto`}>
+          <AllowedLink hide href={accepted.length > 1 ? bookingHref(accepted[0]!, 1) : `/eingang/${accepted[0]!}`} className={`${buttonClass("primary")} min-h-12 w-full sm:min-h-10 sm:w-auto`}>
             {bookAllLabel(accepted.length)}
-          </Link>
+          </AllowedLink>
         ) : null}
         {entries.length > 0 && (
           <ul className="space-y-1 text-sm" aria-label="Ergebnis je Datei">
@@ -176,31 +176,31 @@ function OutcomeText({ entry }: { entry: Entry }) {
       return (
         <span>
           angenommen{o.number ? ` (${o.number})` : ""}, Prüfung: {validationLabel(o.validationStatus)}.{" "}
-          <Link href={`/eingang/${o.id}`} className="underline">
+          <AllowedLink href={`/eingang/${o.id}`} className="underline">
             Öffnen
-          </Link>
+          </AllowedLink>
         </span>
       );
     case "possible-duplicate":
       return (
         <span>
           angenommen, aber möglicherweise eine Dublette von{" "}
-          <Link href={`/eingang/${o.duplicateOfId}`} className="underline">
+          <AllowedLink href={`/eingang/${o.duplicateOfId}`} className="underline">
             diesem Beleg
-          </Link>
+          </AllowedLink>
           .{" "}
-          <Link href={`/eingang/${o.id}`} className="underline">
+          <AllowedLink href={`/eingang/${o.id}`} className="underline">
             Öffnen
-          </Link>
+          </AllowedLink>
         </span>
       );
     case "already-present":
       return (
         <span>
           bereits vorhanden.{" "}
-          <Link href={`/eingang/${o.id}`} className="underline">
+          <AllowedLink href={`/eingang/${o.id}`} className="underline">
             Zum vorhandenen Beleg
-          </Link>
+          </AllowedLink>
         </span>
       );
     case "rejected":

@@ -1,5 +1,5 @@
 import { IfAllowed, IfReadOnly } from "@/components/auth/RoleProvider";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
 import { getActiveOrg } from "@/lib/org";
@@ -180,9 +180,9 @@ export default async function EingangDetailPage({ params, searchParams }: { para
           title={supplier ?? "Beleg"}
           subtitle={<span className="[overflow-wrap:anywhere]">{`${detail.view.docTypeLabel} · Eingang ${formatReceivedAt(detail.receivedAt)} · ${formatLabel(detail)}`}</span>}
           actions={
-            <Link href={`/eingang/${detail.id}/druck`} className={buttonClass("secondary")}>
+            <AllowedLink hide href={`/eingang/${detail.id}/druck`} className={buttonClass("secondary")}>
               Druckansicht
-            </Link>
+            </AllowedLink>
           }
         />
       </div>
@@ -207,9 +207,9 @@ export default async function EingangDetailPage({ params, searchParams }: { para
           {detail.duplicateOfId ? (
             <p role="note" className="rounded-md bg-seal-tint/12 px-3 py-2 text-sm text-ink">
               Mögliche Dublette: gleiche Rechnungsnummer vom selben Lieferanten.{" "}
-              <Link href={`/eingang/${detail.duplicateOfId}`} className="underline">
+              <AllowedLink href={`/eingang/${detail.duplicateOfId}`} className="underline">
                 Zum früheren Beleg
-              </Link>
+              </AllowedLink>
             </p>
           ) : null}
           {invalid ? (

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { notFound } from "next/navigation";
 import { NeedOrgNotice } from "@/components/NeedOrgNotice";
 import { PageHeader } from "@/components/PageHeader";
@@ -49,7 +49,7 @@ export default async function UeberweisungPage({ params }: { params: Promise<{ i
             <li>
               {accounting ? (
                 <>
-                  Die Belege gelten als bezahlt, sobald die Zahlung unter <Link href="/bankabgleich" className="font-medium text-pen hover:underline">Zahlungen</Link> zugeordnet ist.
+                  Die Belege gelten als bezahlt, sobald die Zahlung unter <AllowedLink href="/bankabgleich" className="font-medium text-pen hover:underline">Zahlungen</AllowedLink> zugeordnet ist.
                 </>
               ) : (
                 "Ist das Geld abgebucht, am Beleg „Als bezahlt vermerken“ wählen."
@@ -63,9 +63,9 @@ export default async function UeberweisungPage({ params }: { params: Promise<{ i
           {order.items.map((i) => (
             <li key={i.id} className="space-y-1 py-3 text-sm">
               <div className="flex items-start justify-between gap-3">
-                <Link href={`/eingang/${i.incomingInvoiceId}`} className="min-w-0 font-medium text-pen hover:underline [overflow-wrap:anywhere]">
+                <AllowedLink href={`/eingang/${i.incomingInvoiceId}`} className="min-w-0 font-medium text-pen hover:underline [overflow-wrap:anywhere]">
                   {i.creditorName}
-                </Link>
+                </AllowedLink>
                 <span className="tabular shrink-0 font-medium">{formatCents(i.amountCents)}</span>
               </div>
               <p className="text-ink-soft [overflow-wrap:anywhere]">

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useEffect, useRef, useState } from "react";
 import { ResponsiveChart } from "@/components/charts/ResponsiveChart";
 import { formatCents } from "@/lib/money";
@@ -82,9 +82,9 @@ export function HeroCard({ months }: { months: HeroMonth[] }) {
             ))}
           </div>
           )}
-          <Link href="/buchhaltung/uebersicht" className="rounded px-1 text-sm font-medium text-white/90 hover:text-white hover:underline focus-visible:outline-white">
+          <AllowedLink href="/buchhaltung/uebersicht" className="rounded px-1 text-sm font-medium text-white/90 hover:text-white hover:underline focus-visible:outline-white">
             Finanzübersicht
-          </Link>
+          </AllowedLink>
         </div>
       </div>
       <ResponsiveChart initialWidth={1100}>{(width) => <HeroChart key={span} months={shown} width={width} />}</ResponsiveChart>

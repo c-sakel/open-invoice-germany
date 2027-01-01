@@ -1,7 +1,6 @@
 "use client";
 
 import { AllowedLink } from "@/components/auth/AllowedLink";
-import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -78,13 +77,13 @@ export function ClarifyList({ rows, counts, reason, accounts, systemGaps = [], e
       {!enabled && <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">Die Buchhaltung ist nicht eingeschaltet. Aktionen sind erst nach Einrichtung und Einschalten möglich.</p>}
 
       <nav aria-label="Filter nach Grund" className="flex flex-wrap gap-2 text-sm">
-        <Link href="/buchhaltung/klaeren" aria-current={reason === null ? "page" : undefined} className={chipClass(reason === null)}>
+        <AllowedLink href="/buchhaltung/klaeren" aria-current={reason === null ? "page" : undefined} className={chipClass(reason === null)}>
           {`Alle (${counts.total})`}
-        </Link>
+        </AllowedLink>
         {Object.entries(counts.byReason).map(([code, n]) => (
-          <Link key={code} href={`/buchhaltung/klaeren?reason=${encodeURIComponent(code)}`} aria-current={reason === code ? "page" : undefined} className={chipClass(reason === code)}>
+          <AllowedLink key={code} href={`/buchhaltung/klaeren?reason=${encodeURIComponent(code)}`} aria-current={reason === code ? "page" : undefined} className={chipClass(reason === code)}>
             {`${clarifyGuide(code).text} (${n})`}
-          </Link>
+          </AllowedLink>
         ))}
       </nav>
 
@@ -239,9 +238,9 @@ function ClarifyRow({ row, accounts, systemGaps, enabled }: { row: ClarifyRowDto
           )}
           {owner && has("ADD_ACCOUNT") && row.reasonCode !== "MISSING_MAPPING" && <Button variant="secondary" size="sm" disabled={off} onClick={() => toggle("ADD_ACCOUNT")}>{CLARIFY_ACTION_LABEL.ADD_ACCOUNT}</Button>}
           {owner && has("SET_OSS") && (
-            <Link href="/einstellungen/buchhaltung#oss" className={buttonClass("primary", "sm")}>
+            <AllowedLink hide href="/einstellungen/buchhaltung#oss" className={buttonClass("primary", "sm")}>
               {CLARIFY_ACTION_LABEL.SET_OSS}
-            </Link>
+            </AllowedLink>
           )}
           {has("BOOK_NEXT_OPEN_MONTH") && <Button variant="secondary" size="sm" disabled={off} onClick={nextMonth}>{CLARIFY_ACTION_LABEL.BOOK_NEXT_OPEN_MONTH}</Button>}
           {has("PREVIEW_IST_CREDIT") && <Button variant="secondary" size="sm" disabled={off} onClick={showPreview}>{CLARIFY_ACTION_LABEL.PREVIEW_IST_CREDIT}</Button>}

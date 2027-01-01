@@ -1,5 +1,4 @@
 import { AllowedLink } from "@/components/auth/AllowedLink";
-import Link from "next/link";
 import { ACCOUNT_SHEET_PAGE, getAccountSheet, listBookedAccounts, type AccountSheet, type AccountSheetRow } from "@/domain/accounting/report/account-sheet";
 import { dayLabel } from "@/components/accounting/accounting-ui";
 import { AccountList, AccountSelect } from "@/components/accounting/report/AccountChooser";
@@ -103,8 +102,8 @@ export default async function AccountSheetPage({ searchParams }: { searchParams:
               <nav aria-label="Seiten" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm print:hidden">
                 <span className="text-ink-muted">{sheet.rows.length === 0 ? "Keine weiteren" : `${sheet.offset + 1} bis ${last}`} von {sheet.total}</span>
                 <span className="flex gap-2">
-                  {sheet.offset > 0 ? <Link href={pageHref(Math.max(0, sheet.offset - ACCOUNT_SHEET_PAGE))} className={buttonClass("secondary", "sm")}>Frühere</Link> : null}
-                  {last < sheet.total ? <Link href={pageHref(last)} className={buttonClass("secondary", "sm")}>Spätere</Link> : null}
+                  {sheet.offset > 0 ? <AllowedLink hide href={pageHref(Math.max(0, sheet.offset - ACCOUNT_SHEET_PAGE))} className={buttonClass("secondary", "sm")}>Frühere</AllowedLink> : null}
+                  {last < sheet.total ? <AllowedLink hide href={pageHref(last)} className={buttonClass("secondary", "sm")}>Spätere</AllowedLink> : null}
                 </span>
               </nav>
             ) : null}

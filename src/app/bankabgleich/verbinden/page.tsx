@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import { ConnectBankWizard, type ConnectWay } from "@/components/bank-fetch/ConnectBankWizard";
 import { FeedConnectionCard } from "@/components/bank-fetch/FeedConnectionCard";
@@ -47,9 +47,9 @@ export default async function ConnectBankPage({ searchParams }: { searchParams: 
                   </p>
                 </div>
                 <IfAllowed href="/einstellungen/kontoabruf">
-                  <Link href="/einstellungen/kontoabruf" className={buttonClass("secondary", "sm")}>
+                  <AllowedLink hide href="/einstellungen/kontoabruf" className={buttonClass("secondary", "sm")}>
                     Verwalten
-                  </Link>
+                  </AllowedLink>
                 </IfAllowed>
               </article>
             ))}

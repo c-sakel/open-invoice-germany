@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { IfAllowed, IfDenied } from "@/components/auth/RoleProvider";
 import { CreateYearButton } from "@/components/accounting/CreateYearButton";
 import { buttonClass } from "@/components/ui/Button";
@@ -21,9 +21,9 @@ export function GateNotice({ setUp, what = "Diese Auswertung" }: { setUp: boolea
       </p>
       <div className="flex flex-wrap gap-2">
         <IfAllowed href={SETUP}>
-          <Link href={SETUP} className={buttonClass("primary")}>{setUp ? "Buchhaltung einschalten" : "Buchhaltung einrichten"}</Link>
+          <AllowedLink hide href={SETUP} className={buttonClass("primary")}>{setUp ? "Buchhaltung einschalten" : "Buchhaltung einrichten"}</AllowedLink>
         </IfAllowed>
-        <Link href="/buchhaltung/uebersicht" className={buttonClass("secondary")}>Finanzübersicht ansehen</Link>
+        <AllowedLink hide href="/buchhaltung/uebersicht" className={buttonClass("secondary")}>Finanzübersicht ansehen</AllowedLink>
       </div>
       <IfDenied href={SETUP}>
         <p className="text-sm text-ink-soft">Einrichten kann das nur, wer den Inhaber-Zugang hat.</p>

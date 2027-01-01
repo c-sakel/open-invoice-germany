@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRouter } from "next/navigation";
 import { forgetSupplierAction } from "@/app/actions/incoming-learning";
 import { ErrorBanner } from "@/components/forms/fields";
@@ -54,9 +54,9 @@ export function LearnedSuppliers({ rows, enabled }: { rows: readonly LearnedSupp
               <tr key={rowKey(r)} className="border-t border-rule align-top">
                 <td className="py-2 pr-3 [overflow-wrap:anywhere]">
                   {r.incomingInvoiceId !== null ? (
-                    <Link href={`/eingang/${r.incomingInvoiceId}`} className="underline">
+                    <AllowedLink href={`/eingang/${r.incomingInvoiceId}`} className="underline">
                       {r.label}
-                    </Link>
+                    </AllowedLink>
                   ) : (
                     r.label
                   )}

@@ -1,5 +1,4 @@
 import { AllowedLink } from "@/components/auth/AllowedLink";
-import Link from "next/link";
 import { getActiveOrg } from "@/lib/org";
 import { berlinDateKey, berlinMonthKey } from "@/lib/berlin-time";
 import { ACCOUNTING_DISCLAIMER, dayLabel, monthName } from "@/components/accounting/accounting-ui";
@@ -68,9 +67,9 @@ function Content({ page, year, thisYear, startYear, defaultMonth }: { page: Batc
         <div className="space-y-3">
           <nav aria-label="Jahr" className="flex flex-wrap gap-2">
             {years.map((y) => (
-              <Link key={y} href={`/buchhaltung/datev?year=${y}`} aria-current={y === year ? "page" : undefined} className={buttonClass(y === year ? "primary" : "secondary", "sm")}>
+              <AllowedLink hide key={y} href={`/buchhaltung/datev?year=${y}`} aria-current={y === year ? "page" : undefined} className={buttonClass(y === year ? "primary" : "secondary", "sm")}>
                 {y}
-              </Link>
+              </AllowedLink>
             ))}
           </nav>
           <div className="overflow-x-auto" tabIndex={0}>

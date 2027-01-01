@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { reverseCashEntryAction } from "@/app/actions/accounting-cash";
@@ -133,9 +133,9 @@ function Details({ row: r }: { row: CashRowDto }) {
 
 function ReceiptLink({ row: r }: { row: CashRowDto }) {
   return r.receipt ? (
-    <Link href={`/eingang/${r.receipt.id}`} className="font-medium text-pen hover:underline">
+    <AllowedLink href={`/eingang/${r.receipt.id}`} className="font-medium text-pen hover:underline">
       {r.receipt.number ?? "Beleg"}
-    </Link>
+    </AllowedLink>
   ) : null;
 }
 

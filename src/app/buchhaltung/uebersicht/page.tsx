@@ -1,5 +1,4 @@
 import { AllowedLink } from "@/components/auth/AllowedLink";
-import Link from "next/link";
 import { getActiveOrg } from "@/lib/org";
 import { berlinYear } from "@/lib/berlin-time";
 import { formatCents } from "@/lib/money";
@@ -115,9 +114,9 @@ export default async function FinanceOverviewPage({ searchParams }: { searchPara
         <Card title="Umsatzsteuer vorausplanen">
           <nav aria-label="Versteuerungsart" className="mb-3 flex flex-wrap gap-2 print:hidden">
             {FINANCE_BASES.map((b) => (
-              <Link key={b} href={`${BASE}?year=${year}&basis=${b}`} aria-current={b === o.basis ? "page" : undefined} className={buttonClass(b === o.basis ? "primary" : "secondary", "sm")}>
+              <AllowedLink hide key={b} href={`${BASE}?year=${year}&basis=${b}`} aria-current={b === o.basis ? "page" : undefined} className={buttonClass(b === o.basis ? "primary" : "secondary", "sm")}>
                 {b === "IST" ? "Ist" : "Soll"}
-              </Link>
+              </AllowedLink>
             ))}
           </nav>
           <p className="mb-3 text-sm text-ink-muted">
@@ -125,9 +124,9 @@ export default async function FinanceOverviewPage({ searchParams }: { searchPara
             {o.accountingEnabled ? (
               <>
                 {" "}
-                <Link href="/buchhaltung/umsatzsteuer" className="font-medium text-pen hover:underline">
+                <AllowedLink href="/buchhaltung/umsatzsteuer" className="font-medium text-pen hover:underline">
                   Voranmeldung Schritt für Schritt vorbereiten
-                </Link>
+                </AllowedLink>
               </>
             ) : null}
           </p>
@@ -157,9 +156,9 @@ export default async function FinanceOverviewPage({ searchParams }: { searchPara
             {o.tasks.map((task) => (
               <li key={task.key} className="py-3 text-sm" data-task={task.key}>
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-                  <Link href={TASK_TEXT[task.key].href} className="font-medium text-pen hover:underline">
+                  <AllowedLink href={TASK_TEXT[task.key].href} className="font-medium text-pen hover:underline">
                     {TASK_TEXT[task.key].title}
-                  </Link>
+                  </AllowedLink>
                   <span className="tabular">
                     {task.count}
                     {task.cents !== null ? ` · ${formatCents(task.cents)}` : ""}
@@ -169,9 +168,9 @@ export default async function FinanceOverviewPage({ searchParams }: { searchPara
                 {task.examples.length > 0 && (
                   <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
                     {task.examples.map((x) => (
-                      <Link key={x.id} href={`/eingang/${x.id}`} className="max-w-full truncate text-pen hover:underline">
+                      <AllowedLink key={x.id} href={`/eingang/${x.id}`} className="max-w-full truncate text-pen hover:underline">
                         {x.month === null ? x.label : `${x.label} (${monthName(x.month)})`}
-                      </Link>
+                      </AllowedLink>
                     ))}
                     {task.count > task.examples.length && <span className="text-ink-muted">und {task.count - task.examples.length} mehr</span>}
                   </p>
@@ -188,9 +187,9 @@ export default async function FinanceOverviewPage({ searchParams }: { searchPara
         </ul>
         <p className="mt-3 text-sm">
           {o.accountingEnabled ? (
-            <Link href={`/buchhaltung/auswertungen/euer?year=${year}`} className="font-medium text-pen hover:underline">
+            <AllowedLink href={`/buchhaltung/auswertungen/euer?year=${year}`} className="font-medium text-pen hover:underline">
               Zur Anlage EÜR
-            </Link>
+            </AllowedLink>
           ) : (
             <>
               Die Anlage EÜR je Zeile entsteht aus Buchungen.{" "}
@@ -202,7 +201,7 @@ export default async function FinanceOverviewPage({ searchParams }: { searchPara
         </p>
       </Card>
 
-      <Card title="Größte Lieferanten" action={<Link href={`/buchhaltung/umsaetze?nach=lieferanten&von=${year}-01-01`} className="text-sm font-medium text-pen hover:underline">Alle ansehen</Link>}>
+      <Card title="Größte Lieferanten" action={<AllowedLink href={`/buchhaltung/umsaetze?nach=lieferanten&von=${year}-01-01`} className="text-sm font-medium text-pen hover:underline">Alle ansehen</AllowedLink>}>
         <DataTable rows={o.suppliers} columns={SUPPLIER_COLUMNS} rowKey={(s) => s.name} empty={{ text: "Noch keine Belege in diesem Jahr." }} caption={`Größte Lieferanten ${year}`} />
       </Card>
     </div>

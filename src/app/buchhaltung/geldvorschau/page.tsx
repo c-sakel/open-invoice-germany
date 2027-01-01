@@ -1,5 +1,4 @@
 import { AllowedLink } from "@/components/auth/AllowedLink";
-import Link from "next/link";
 import { CHART_COLORS } from "@/components/charts/types";
 import { ResponsiveBarChart } from "@/components/dashboard/ResponsiveBarChart";
 import { BalanceForm } from "@/components/forecast/BalanceForm";
@@ -49,7 +48,7 @@ export default async function GeldvorschauPage() {
         {header}
         <Card title="Wie viel Geld ist gerade auf deinen Bankkonten?">
           <p className="mb-4 max-w-prose text-sm text-ink-soft">
-            Ohne den heutigen Stand gibt es keine Vorschau. Liest du Kontoauszüge unter <Link href="/bankabgleich" className={LINK}>Zahlungen</Link> ein, kommt er von dort.
+            Ohne den heutigen Stand gibt es keine Vorschau. Liest du Kontoauszüge unter <AllowedLink href="/bankabgleich" className={LINK}>Zahlungen</AllowedLink> ein, kommt er von dort.
           </p>
           <BalanceForm />
         </Card>
@@ -127,7 +126,7 @@ export default async function GeldvorschauPage() {
           ))}
           {f.hints.map((h) => <li key={h}>{h}</li>)}
           <li>
-            Löhne, Einkommensteuer, Kredite und Privatentnahmen fehlen, solange du sie nicht als <Link href="/buchhaltung/regelmaessig" className={LINK}>regelmäßige Ausgabe</Link> anlegst.
+            Löhne, Einkommensteuer, Kredite und Privatentnahmen fehlen, solange du sie nicht als <AllowedLink href="/buchhaltung/regelmaessig" className={LINK}>regelmäßige Ausgabe</AllowedLink> anlegst.
           </li>
         </ul>
         <details className="mt-4">

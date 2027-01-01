@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { getActiveOrg } from "@/lib/org";
 import { buttonClass } from "@/components/ui/Button";
 import { getFiscalYearVat } from "@/domain/accounting/fiscal-year";
@@ -83,14 +83,14 @@ export default async function VatReturnPage({ searchParams }: { searchParams: Pr
       {unit !== null && period !== null && (
         <nav aria-label="Zeitraum" className="flex flex-wrap gap-2 print:hidden">
           {periodsOf(unit).map((p) => (
-            <Link
+            <AllowedLink hide
               key={p}
               href={`${BASE}?${new URLSearchParams({ year: String(ctx.year), period: p, ...(ctx.formYear !== undefined ? { formYear: String(ctx.formYear) } : {}) }).toString()}`}
               aria-current={p === period ? "page" : undefined}
               className={buttonClass(p === period ? "primary" : "secondary", "sm")}
             >
               {unit === "MONTH" ? p : periodLabel(p)}
-            </Link>
+            </AllowedLink>
           ))}
         </nav>
       )}
@@ -108,9 +108,9 @@ export default async function VatReturnPage({ searchParams }: { searchParams: Pr
           >
             <FormYearNav base={BASE} years={formYears} year={report.year} formYear={report.formYear} extra={{ period }} />
           </ReportHeader>
-          <Link href={`/buchhaltung/umsatzsteuer?year=${report.year}&period=${period}`} className="inline-block text-sm font-medium text-pen hover:underline print:hidden">
+          <AllowedLink href={`/buchhaltung/umsatzsteuer?year=${report.year}&period=${period}`} className="inline-block text-sm font-medium text-pen hover:underline print:hidden">
             Schritt für Schritt vorbereiten
-          </Link>
+          </AllowedLink>
           <VatReturnTable report={report} />
           <SnapshotPanel
             kind="USTVA"

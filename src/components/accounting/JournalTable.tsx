@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { formatCents } from "@/lib/money";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -78,9 +78,9 @@ export function JournalTable({ entries, accountNames, paymentInvoiceIds, incomeI
                     <span>Erfasst von {e.actor}</span>
                     {e.reason && <span>Grund: {e.reason}</span>}
                     {href && (
-                      <Link href={href} className="font-medium text-pen hover:underline">
+                      <AllowedLink href={href} className="font-medium text-pen hover:underline">
                         {href.startsWith("/einnahmen/") ? "Zur Einnahme" : e.origin === "INVOICE" ? "Zur Rechnung" : "Zur Rechnung der Zahlung"}
-                      </Link>
+                      </AllowedLink>
                     )}
                   </p>
                   {reversibleIds !== undefined && canReverseEntry(e, reversibleIds.has(e.id)) && <ReverseEntryButton entryId={e.id} label={entryNumber(e.seq, e.fiscalYear)} />}

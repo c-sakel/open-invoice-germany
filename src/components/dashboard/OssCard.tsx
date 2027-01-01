@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import type { OssThreshold } from "@/domain/reporting/oss";
 import { countryName } from "@/lib/countries";
 import { formatCents } from "@/lib/money";
@@ -23,9 +23,9 @@ export function OssCard({ oss }: { oss: OssThreshold }) {
         <p className="mt-2 text-sm">
           Umsatz dieses Jahr: <span className="tabular font-semibold">{formatCents(current.netEurCents, "EUR")}</span>
         </p>
-        <Link href="/buchhaltung/oss" className={`${buttonClass("secondary", "sm")} mt-3`}>
+        <AllowedLink hide href="/buchhaltung/oss" className={`${buttonClass("secondary", "sm")} mt-3`}>
           Zur OSS-Meldung
-        </Link>
+        </AllowedLink>
       </Card>
     );
   }

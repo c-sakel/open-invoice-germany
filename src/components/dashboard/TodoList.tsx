@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import type { TodoItem, TodoKey } from "@/domain/dashboard/todo";
 import { dayLabel } from "@/components/accounting/accounting-ui";
 import { periodLabel } from "@/components/accounting/report/report-ui";
@@ -122,9 +122,9 @@ export function TodoList({ items }: { items: readonly TodoItem[] }) {
                   </p>
                   {t.hint && <p className={`text-sm leading-snug ${t.alert && (item.key === "VAT_RETURN" || item.key === "OSS_RETURN") ? "text-stamp" : "text-ink-muted"}`}>{t.hint}</p>}
                 </div>
-                <Link href={t.href} aria-label={`${t.title}: ${t.action}`} className={`${buttonClass(i === 0 ? "primary" : "tonal")} shrink-0 max-sm:px-3 sm:min-w-26`}>
+                <AllowedLink hide href={t.href} aria-label={`${t.title}: ${t.action}`} className={`${buttonClass(i === 0 ? "primary" : "tonal")} shrink-0 max-sm:px-3 sm:min-w-26`}>
                   {t.action}
-                </Link>
+                </AllowedLink>
               </li>
             );
           })}

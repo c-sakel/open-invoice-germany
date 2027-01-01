@@ -1,7 +1,7 @@
 import type { VatReturnReport } from "@/domain/accounting/report/vat/report";
 import { dayLabel } from "../accounting-ui";
 import { eur, euroWhole, vatJournalHref } from "./report-ui";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 
 /**
  * USt-Voranmeldung je Zeile des Vordrucks: Bemessungsgrundlage in vollen Euro (Formularwert, mit dem Cent-Wert darunter),
@@ -139,9 +139,9 @@ export function VatReturnTable({ report }: { report: VatReturnReport }) {
             {report.clarifications.map((c, i) => (
               <li key={`${c.journalEntryId}-${c.code}-${i}`} data-clarify={c.code}>
                 {`Kz ${c.kz}: ${c.text} `}
-                <Link href={vatJournalHref(report.year, report.period)} className="font-medium text-pen hover:underline print:hidden">
+                <AllowedLink href={vatJournalHref(report.year, report.period)} className="font-medium text-pen hover:underline print:hidden">
                   Zum Journal
-                </Link>
+                </AllowedLink>
               </li>
             ))}
           </ul>

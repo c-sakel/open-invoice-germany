@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useState } from "react";
 import { maskIban } from "@/lib/iban";
 import { GIROCODE_BLOCK_TEXT, PAYMENT_NOTICE, formatBp, formatIncomingMoney, formatIsoDay } from "./incoming-ui";
@@ -92,9 +92,9 @@ export function IncomingPayment({ payment, images, skonto, ibanWarning }: Props)
             <>
               {" "}
               (früher {ibanWarning.previous.iban}, Rechnung{" "}
-              <Link href={`/eingang/${ibanWarning.previous.id}`} className="underline">
+              <AllowedLink href={`/eingang/${ibanWarning.previous.id}`} className="underline">
                 {ibanWarning.previous.number ?? "ohne Nummer"}
-              </Link>
+              </AllowedLink>
               )
             </>
           ) : null}

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { buttonClass } from "@/components/ui/Button";
 import type { BookingQueueDto } from "./incoming-nav";
 
@@ -13,13 +13,13 @@ export function IncomingQueueBar({ queue, booked }: { queue: BookingQueueDto; bo
           Beleg {pos} von {total}
         </p>
         <div className="flex items-center gap-1 whitespace-nowrap">
-          <Link href="/eingang" className={`${buttonClass("quiet", "sm")} min-h-11`}>
+          <AllowedLink hide href="/eingang" className={`${buttonClass("quiet", "sm")} min-h-11`}>
             Beenden
-          </Link>
+          </AllowedLink>
           {next ? (
-            <Link href={next.href} className={`${buttonClass(booked ? "primary" : "secondary")} min-h-11`}>
+            <AllowedLink hide href={next.href} className={`${buttonClass(booked ? "primary" : "secondary")} min-h-11`}>
               {booked ? "Nächster Beleg" : "Überspringen"}
-            </Link>
+            </AllowedLink>
           ) : null}
         </div>
       </div>

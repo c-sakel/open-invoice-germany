@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import type { CategoryTotal } from "@/domain/incoming/category-totals";
 import { listHref } from "@/lib/list-query";
 import { formatCents } from "@/lib/money";
@@ -15,9 +15,9 @@ export function CategoryTotals({ totals, params, active }: { totals: CategoryTot
         <li className="text-ink-muted">Gebucht, ohne Umsatzsteuer:</li>
         {totals.slice(0, SHOWN).map((t) => (
           <li key={t.key}>
-            <Link prefetch={false} href={listHref("/eingang", { ...params, kategorie: t.key })} aria-current={t.key === active ? "true" : undefined} className={`hover:underline ${t.key === active ? "font-semibold text-pen" : "text-ink-soft"}`}>
+            <AllowedLink prefetch={false} href={listHref("/eingang", { ...params, kategorie: t.key })} aria-current={t.key === active ? "true" : undefined} className={`hover:underline ${t.key === active ? "font-semibold text-pen" : "text-ink-soft"}`}>
               {t.name} <span className="tabular font-medium text-ink">{formatCents(t.cents, "EUR")}</span>
-            </Link>
+            </AllowedLink>
           </li>
         ))}
         {rest.length > 0 ? (

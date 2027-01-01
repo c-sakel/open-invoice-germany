@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import type { ReconcileReport } from "@/domain/accounting/report/bwa/reconcile";
 import { Card } from "@/components/ui/Card";
 import { formatCents } from "@/lib/money";
@@ -30,7 +30,7 @@ export function ReconcileCard({ report }: { report: ReconcileReport }) {
         ))}
         <div className="flex justify-between gap-4 py-2 font-semibold text-ink">
           <dt>
-            <Link href={`${REPORTS_BASE}/euer?year=${year}`} className="text-pen hover:underline">Gewinn laut EÜR {year}</Link>
+            <AllowedLink href={`${REPORTS_BASE}/euer?year=${year}`} className="text-pen hover:underline">Gewinn laut EÜR {year}</AllowedLink>
           </dt>
           <dd className="tabular">{formatCents(surplusCents)}</dd>
         </div>

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import type { ReportNote } from "@/domain/accounting/report/bwa/notes";
 
@@ -17,7 +17,7 @@ export function ResultNotes({ notes, partialWarning }: { notes: readonly ReportN
               {n.href !== null && n.action !== null ? (
                 <IfAllowed href={n.href}>
                   {" "}
-                  <Link href={n.href} className="-my-1 inline-flex min-h-8 items-center font-medium text-pen hover:underline">{n.action}</Link>
+                  <AllowedLink href={n.href} className="-my-1 inline-flex min-h-8 items-center font-medium text-pen hover:underline">{n.action}</AllowedLink>
                 </IfAllowed>
               ) : null}
             </li>

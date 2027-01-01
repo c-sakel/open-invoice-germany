@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { NeedOrgNotice } from "@/components/NeedOrgNotice";
 import { PageContainer } from "@/components/PageContainer";
 import { PageHeader } from "@/components/PageHeader";
@@ -32,14 +32,14 @@ export default async function FahrtenPage({ searchParams }: { searchParams: Prom
         {years.length > 1 && (
           <nav aria-label="Jahr" className="flex flex-wrap gap-1">
             {years.map((y) => (
-              <Link
+              <AllowedLink
                 key={y}
                 href={`/buchhaltung/fahrten?jahr=${y}`}
                 aria-current={y === year ? "page" : undefined}
                 className={`inline-flex min-h-9 items-center rounded-full px-3 text-sm font-medium ${y === year ? "bg-pen-wash text-pen" : "text-ink-soft hover:bg-well"}`}
               >
                 {y}
-              </Link>
+              </AllowedLink>
             ))}
           </nav>
         )}

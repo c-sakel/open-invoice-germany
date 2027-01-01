@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { notFound } from "next/navigation";
 import { PageContainer } from "@/components/PageContainer";
 import { PageHeader } from "@/components/PageHeader";
@@ -33,9 +33,9 @@ export default async function LagerortPage({ params }: { params: Promise<{ id: s
           title={location.name}
           subtitle={[location.code, location.note, location.isArchived ? "archiviert" : null].filter(Boolean).join(" · ")}
           actions={
-            <Link href={`/lager/etiketten?ort=${id}`} className={buttonClass("secondary", "sm")}>
+            <AllowedLink hide href={`/lager/etiketten?ort=${id}`} className={buttonClass("secondary", "sm")}>
               Etikett drucken
-            </Link>
+            </AllowedLink>
           }
         />
         {!location.isArchived && (
@@ -50,7 +50,7 @@ export default async function LagerortPage({ params }: { params: Promise<{ id: s
             <ul className="divide-y divide-rule">
               {contents.map((c) => (
                 <li key={c.id}>
-                  <Link prefetch={false} href={`${productStockPath(c.id)}?ort=${id}`} className="flex min-h-12 items-center justify-between gap-3 py-2 hover:bg-well">
+                  <AllowedLink prefetch={false} href={`${productStockPath(c.id)}?ort=${id}`} className="flex min-h-12 items-center justify-between gap-3 py-2 hover:bg-well">
                     <span className="min-w-0 [overflow-wrap:anywhere]">
                       <span className="font-medium text-pen">{c.name}</span>
                       {c.articleNumber && <span className="ml-2 text-[0.8125rem] text-ink-muted">{c.articleNumber}</span>}
@@ -58,7 +58,7 @@ export default async function LagerortPage({ params }: { params: Promise<{ id: s
                     <span className={`tabular shrink-0 font-medium ${c.milli < 0 ? "text-stamp" : ""}`}>
                       {fromMilli(c.milli)} {unitLabel(c.unit)}
                     </span>
-                  </Link>
+                  </AllowedLink>
                 </li>
               ))}
             </ul>

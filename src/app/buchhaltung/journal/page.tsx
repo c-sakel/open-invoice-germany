@@ -1,5 +1,4 @@
 import { AllowedLink } from "@/components/auth/AllowedLink";
-import Link from "next/link";
 import { loadIncomeRefs } from "@/domain/income/refs";
 import { getActiveOrg } from "@/lib/org";
 import { prisma } from "@/lib/db";
@@ -91,8 +90,8 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
         title="Journal"
         actions={
           <>
-            <IfAllowed href="/buchhaltung/handbuchung"><Link href="/buchhaltung/handbuchung" className={buttonClass("secondary", "sm")}>Handbuchung</Link></IfAllowed>
-            <Link href="/buchhaltung/perioden" className={buttonClass("secondary", "sm")}>Perioden</Link>
+            <IfAllowed href="/buchhaltung/handbuchung"><AllowedLink hide href="/buchhaltung/handbuchung" className={buttonClass("secondary", "sm")}>Handbuchung</AllowedLink></IfAllowed>
+            <AllowedLink hide href="/buchhaltung/perioden" className={buttonClass("secondary", "sm")}>Perioden</AllowedLink>
           </>
         }
       />
@@ -169,18 +168,18 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
           Filtern
         </button>
         {(q !== "" || query?.year !== undefined || query?.origin !== undefined) && (
-          <Link href="/buchhaltung/journal" className="py-2 text-ink-muted hover:text-ink">
+          <AllowedLink href="/buchhaltung/journal" className="py-2 text-ink-muted hover:text-ink">
             Filter zurücksetzen
-          </Link>
+          </AllowedLink>
         )}
       </form>
 
       <p className="text-sm text-ink-muted">{list.total} Buchung(en)</p>
       <JournalTable entries={list.items} accountNames={accountNames} paymentInvoiceIds={paymentInvoiceIds} incomeIds={incomeIds} reversibleIds={status.settings.enabled ? reversibleIds : undefined} />
       {nextHref && (
-        <Link href={nextHref} className={buttonClass("secondary")}>
+        <AllowedLink hide href={nextHref} className={buttonClass("secondary")}>
           Weitere Buchungen
-        </Link>
+        </AllowedLink>
       )}
     </div>
   );

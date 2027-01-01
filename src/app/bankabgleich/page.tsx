@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { buttonClass } from "@/components/ui/Button";
 import { getActiveOrg } from "@/lib/org";
 import { EmptyState } from "@/components/ui/EmptyState";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { ListSearch } from "@/components/list/ListSearch";
 import { searchParam } from "@/schemas/list-search";
 import { BANK_DIRECTION_FILTERS, BANK_TABS, bankFilterWhere, listBankPage, type BankDirectionFilter, type BankTab } from "@/domain/bank/list";
@@ -102,9 +102,9 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
           actions={
             empty ? undefined : (
               <IfAllowed href="/bankabgleich/verbinden">
-                <Link href="/bankabgleich/verbinden" className={buttonClass(feeds || connections.length > 0 ? "secondary" : "primary")}>
+                <AllowedLink hide href="/bankabgleich/verbinden" className={buttonClass(feeds || connections.length > 0 ? "secondary" : "primary")}>
                   Konto verbinden
-                </Link>
+                </AllowedLink>
               </IfAllowed>
             )
           }
@@ -138,9 +138,9 @@ export default async function BankabgleichPage({ searchParams }: { searchParams:
             {catalog.enabled && missing > 0 && (
               <p role="status" className="rounded-md bg-seal-tint/12 px-3 py-2 text-sm text-seal">
                 Bei {missing} {missing === 1 ? "Buchung" : "Buchungen"} fehlt noch ein Beleg.{" "}
-                <Link href="/buchhaltung/belege-fehlen" className="font-medium underline">
+                <AllowedLink href="/buchhaltung/belege-fehlen" className="font-medium underline">
                   Belege fehlen
-                </Link>
+                </AllowedLink>
               </p>
             )}
             <BankTransactionTable

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { formatCents } from "@/lib/money";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { Card } from "@/components/ui/Card";
@@ -28,44 +28,44 @@ export function TimelinessCard({ view }: { view: TimelinessView }) {
       <ul className="space-y-1.5 text-sm">
         {docs.count > 0 && (
           <li>
-            <Link href="/eingang" className="font-medium text-pen hover:underline">
+            <AllowedLink href="/eingang" className="font-medium text-pen hover:underline">
               {`${docs.count} ${docs.count === 1 ? "Beleg" : "Belege"}`}
-            </Link>
+            </AllowedLink>
             <span>{` seit mehr als ${view.days} Tagen ungebucht`}</span>
             <Oldest group={docs} />
           </li>
         )}
         {tasks.count > 0 && (
           <li>
-            <Link href="/buchhaltung/klaeren" className="font-medium text-pen hover:underline">
+            <AllowedLink href="/buchhaltung/klaeren" className="font-medium text-pen hover:underline">
               {`${tasks.count} Buchungsaufgabe${tasks.count === 1 ? "" : "n"}`}
-            </Link>
+            </AllowedLink>
             <span>{` seit mehr als ${view.days} Tagen offen`}</span>
             <Oldest group={tasks} />
           </li>
         )}
         {bank.count > 0 && (
           <li>
-            <Link href="/bankabgleich" className="font-medium text-pen hover:underline">
+            <AllowedLink href="/bankabgleich" className="font-medium text-pen hover:underline">
               {`${bank.count} ${bank.count === 1 ? "Bankumsatz" : "Bankumsätze"}`}
-            </Link>
+            </AllowedLink>
             <span>{` seit mehr als ${view.bankDays} Tagen nicht zugeordnet`}</span>
             <Oldest group={bank} />
           </li>
         )}
         {cash.map((c) => (
           <li key={c.cashBookId}>
-            <Link href={`/buchhaltung/kasse/${c.cashBookId}`} className="font-medium text-pen hover:underline">
+            <AllowedLink href={`/buchhaltung/kasse/${c.cashBookId}`} className="font-medium text-pen hover:underline">
               {c.name}
-            </Link>
+            </AllowedLink>
             <span>{`: letzter Eintrag am ${dayLabel(c.lastEntryDate)}, vor ${c.ageDays} Tagen`}</span>
           </li>
         ))}
         {negative.books.map((b) => (
           <li key={`neg-${b.cashBookId}`}>
-            <Link href={`/buchhaltung/kasse/${b.cashBookId}`} className="font-medium text-stamp hover:underline">
+            <AllowedLink href={`/buchhaltung/kasse/${b.cashBookId}`} className="font-medium text-stamp hover:underline">
               {b.name}
-            </Link>
+            </AllowedLink>
             <span>{`: Tagesendbestand negativ am ${b.days.map(dayLabel).join(", ")}`}</span>
           </li>
         ))}

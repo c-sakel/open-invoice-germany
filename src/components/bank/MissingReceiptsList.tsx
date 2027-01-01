@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -106,9 +106,9 @@ export function MissingReceiptsList({ rows, nextCursor }: Props) {
                   {r.suggestions.map((s) => (
                     <li key={s.incomingInvoiceId} className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span>
-                        <Link href={`/eingang/${encodeURIComponent(s.incomingInvoiceId)}`} className="underline">
+                        <AllowedLink href={`/eingang/${encodeURIComponent(s.incomingInvoiceId)}`} className="underline">
                           {s.number ?? "ohne Nummer"}
-                        </Link>{" "}
+                        </AllowedLink>{" "}
                         · {s.supplierName ?? "Lieferant unbekannt"} · {s.issueDate ? fmtDay(s.issueDate) : "ohne Datum"} · <AmountText text={formatCents(s.grossCents)} />
                         {s.reasons.length > 0 ? ` · ${s.reasons.map(incomingReasonLabel).join(", ")}` : ""}
                       </span>
@@ -130,9 +130,9 @@ export function MissingReceiptsList({ rows, nextCursor }: Props) {
                 <div role="alert" className="space-y-1 rounded-md bg-seal-tint/12 px-3 py-2 text-ink">
                   <p>Der Beleg ist gespeichert, aber noch nicht verknüpft. {pending.reason}</p>
                   <p>
-                    <Link href={`/eingang/${encodeURIComponent(pending.id)}`} className="font-medium text-pen underline">
+                    <AllowedLink href={`/eingang/${encodeURIComponent(pending.id)}`} className="font-medium text-pen underline">
                       Am Beleg Betrag und Datum prüfen
-                    </Link>
+                    </AllowedLink>
                     , danach hier noch einmal verknüpfen.
                   </p>
                   <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => void uploaded(r, pending.id)}>
@@ -159,9 +159,9 @@ export function MissingReceiptsList({ rows, nextCursor }: Props) {
       </ul>
       {nextCursor && (
         <p className="text-sm">
-          <Link href={`/buchhaltung/belege-fehlen?cursor=${encodeURIComponent(nextCursor)}`} className="underline">
+          <AllowedLink href={`/buchhaltung/belege-fehlen?cursor=${encodeURIComponent(nextCursor)}`} className="underline">
             Weitere anzeigen →
-          </Link>
+          </AllowedLink>
         </p>
       )}
     </div>

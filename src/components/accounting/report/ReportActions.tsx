@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import { buttonClass } from "@/components/ui/Button";
 import type { ReportFileKind } from "@/domain/accounting/report/files/kinds";
@@ -25,7 +25,7 @@ export function ReportActions({ file, csvHref }: { file?: ReportFileTarget; csvH
       <PrintButton />
       {file === undefined || kind === undefined || kind === "kontenblatt" ? null : (
         <IfAllowed href={`${REPORTS_BASE}/senden`}>
-          <Link href={sendHref(kind, file.year, file.period)} className={buttonClass("tonal", "sm")}>An Steuerberatung senden</Link>
+          <AllowedLink hide href={sendHref(kind, file.year, file.period)} className={buttonClass("tonal", "sm")}>An Steuerberatung senden</AllowedLink>
         </IfAllowed>
       )}
     </div>

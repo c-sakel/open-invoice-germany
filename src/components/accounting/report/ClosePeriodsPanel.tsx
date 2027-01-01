@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { closePeriodAction } from "@/app/actions/accounting";
@@ -65,9 +65,9 @@ export function ClosePeriodsPanel({ months, blockText, openHints }: Props) {
           <p role="status" className="font-medium">
             Fertig. Dieser Zeitraum ist abgeschlossen.
           </p>
-          <Link href="/" className="font-medium text-pen hover:underline">
+          <AllowedLink href="/" className="font-medium text-pen hover:underline">
             Zur Startseite
-          </Link>
+          </AllowedLink>
         </>
       ) : (
         <>

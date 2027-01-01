@@ -1,5 +1,4 @@
 import { AllowedLink } from "@/components/auth/AllowedLink";
-import Link from "next/link";
 import { NeedOrgNotice } from "@/components/NeedOrgNotice";
 import { PageHeader } from "@/components/PageHeader";
 import { Pagination } from "@/components/list/Pagination";
@@ -67,30 +66,30 @@ export default async function UmsaetzePage({ searchParams }: { searchParams: Pro
       />
       <nav aria-label="Auswertung" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         {BREAKDOWNS.map((by) => (
-          <Link key={by} href={hrefWith({ nach: BY_PARAM[by], q: undefined })} aria-current={by === b.by ? "page" : undefined} className={`text-center ${buttonClass(by === b.by ? "primary" : "secondary")}`}>
+          <AllowedLink hide key={by} href={hrefWith({ nach: BY_PARAM[by], q: undefined })} aria-current={by === b.by ? "page" : undefined} className={`text-center ${buttonClass(by === b.by ? "primary" : "secondary")}`}>
             {BY_LABEL[by]}
-          </Link>
+          </AllowedLink>
         ))}
       </nav>
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <nav aria-label="Zeitraum" className="flex flex-wrap gap-2">
           {PERIOD_KINDS.map((k) => (
-            <Link
+            <AllowedLink hide
               key={k}
               href={hrefWith({ zeitraum: PERIOD_PARAM[k], von: k === "custom" ? p.fromDay : params.von, bis: k === "custom" ? p.toDay : undefined })}
               aria-current={k === p.kind ? "page" : undefined}
               className={buttonClass(k === p.kind ? "primary" : "secondary", "sm")}
             >
               {PERIOD_LABEL[k]}
-            </Link>
+            </AllowedLink>
           ))}
         </nav>
         {p.kind === "custom" ? null : (
           <div className="flex items-center gap-2">
-            {p.prevStart ? <Link href={hrefWith({ von: p.prevStart })} aria-label="Zeitraum davor" className={buttonClass("secondary", "sm")}>←</Link> : null}
+            {p.prevStart ? <AllowedLink hide href={hrefWith({ von: p.prevStart })} aria-label="Zeitraum davor" className={buttonClass("secondary", "sm")}>←</AllowedLink> : null}
             <span className="min-w-24 text-center text-sm font-medium text-ink">{p.label}</span>
-            {p.nextStart ? <Link href={hrefWith({ von: p.nextStart })} aria-label="Zeitraum danach" className={buttonClass("secondary", "sm")}>→</Link> : null}
+            {p.nextStart ? <AllowedLink hide href={hrefWith({ von: p.nextStart })} aria-label="Zeitraum danach" className={buttonClass("secondary", "sm")}>→</AllowedLink> : null}
           </div>
         )}
         </div>

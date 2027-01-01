@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { formatCents } from "@/lib/money";
 import type { AssetListItem } from "@/domain/accounting/asset/read";
 import { dayLabel } from "../accounting-ui";
@@ -28,9 +28,9 @@ export function AssetTable({ items }: { items: readonly AssetListItem[] }) {
             <tr key={a.id} className={a.status === "ACTIVE" ? undefined : "text-ink-muted"}>
               <td className="px-4 py-2 tabular-nums">{a.number}</td>
               <td className="px-4 py-2">
-                <Link href={`/buchhaltung/anlagen/${encodeURIComponent(a.id)}`} className="font-medium text-pen hover:underline">
+                <AllowedLink href={`/buchhaltung/anlagen/${encodeURIComponent(a.id)}`} className="font-medium text-pen hover:underline">
                   {a.name}
-                </Link>
+                </AllowedLink>
               </td>
               <td className="px-4 py-2">{GROUP_LABEL[a.group]}</td>
               <td className="px-4 py-2">{METHOD_LABEL[a.method]}</td>

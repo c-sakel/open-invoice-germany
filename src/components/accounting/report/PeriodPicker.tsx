@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRouter } from "next/navigation";
 import { buttonClass } from "@/components/ui/Button";
 import { NavIcon } from "@/components/shell/NavIcons";
@@ -30,7 +30,7 @@ export function PeriodPicker({ base, years, year, period, extra }: Props) {
     return to === null ? (
       <span aria-hidden="true" className={`${cls} opacity-40`}>{icon}</span>
     ) : (
-      <Link href={href(to.year, to.period)} aria-label={label} className={cls} scroll={false}>{icon}</Link>
+      <AllowedLink href={href(to.year, to.period)} aria-label={label} className={cls} scroll={false}>{icon}</AllowedLink>
     );
   };
   return (

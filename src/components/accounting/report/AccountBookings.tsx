@@ -1,7 +1,6 @@
 "use client";
 
 import { AllowedLink } from "@/components/auth/AllowedLink";
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { dayLabel } from "@/components/accounting/accounting-ui";
 import { Button } from "@/components/ui/Button";
@@ -66,9 +65,9 @@ export function AccountBookings({ account, name, year, period, sign }: Props) {
           ))}
         </ul>
       )}
-      <Link href={sheetHref(account, year, period)} className="inline-flex min-h-9 items-center font-medium text-pen hover:underline">
+      <AllowedLink href={sheetHref(account, year, period)} className="inline-flex min-h-9 items-center font-medium text-pen hover:underline">
         {total > rows.length ? `Alle ${total} Buchungen im Kontenblatt` : "Kontenblatt öffnen"}
-      </Link>
+      </AllowedLink>
     </div>
   );
 }

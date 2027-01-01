@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { locationPath } from "@/domain/stock/scan";
 import type { ProductStockView } from "@/domain/stock/views";
 import { formatDateDe } from "@/lib/template/format";
@@ -30,9 +30,9 @@ export function ProductStock({ view, locationId }: { view: ProductStockView; loc
             {places.map((p) => (
               <li key={p.location?.id ?? "ohne"} className="rounded-md bg-well px-2.5 py-1">
                 {p.location ? (
-                  <Link href={locationPath(p.location.id)} className="font-medium text-pen hover:underline">
+                  <AllowedLink href={locationPath(p.location.id)} className="font-medium text-pen hover:underline">
                     {p.location.name}
-                  </Link>
+                  </AllowedLink>
                 ) : (
                   <span className="text-ink-soft">Ohne Ort</span>
                 )}
@@ -56,9 +56,9 @@ export function ProductStock({ view, locationId }: { view: ProductStockView; loc
                   <span className="ml-2 text-ink-muted">{formatDateDe(m.occurredAt)}</span>
                   <span className="block text-[0.8125rem] text-ink-muted [overflow-wrap:anywhere]">
                     {m.invoice && (
-                      <Link href={`/rechnungen/${m.invoice.id}`} className="text-pen hover:underline">
+                      <AllowedLink href={`/rechnungen/${m.invoice.id}`} className="text-pen hover:underline">
                         {m.invoice.number ?? "Rechnung"}
-                      </Link>
+                      </AllowedLink>
                     )}
                     {[m.locationName ?? (m.reason === "TRANSFER" ? "Ohne Ort" : null), m.note].filter(Boolean).map((t, i) => `${i > 0 || m.invoice ? " · " : ""}${t}`)}
                   </span>

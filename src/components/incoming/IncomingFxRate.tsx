@@ -1,7 +1,7 @@
 "use client";
 
 import { useMayEdit } from "@/components/auth/RoleProvider";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { saveIncomingFxRateAction } from "@/app/actions/accounting-incoming";
@@ -111,9 +111,9 @@ export function IncomingFxRate({ id, fx, booked, creditNote = false }: { id: str
           {proposal === null ? (
             <>
               {" "}
-              <Link href="/einstellungen/kurse" className="font-medium text-pen underline">
+              <AllowedLink href="/einstellungen/kurse" className="font-medium text-pen underline">
                 Wechselkurse abrufen
-              </Link>
+              </AllowedLink>
             </>
           ) : null}
         </span>

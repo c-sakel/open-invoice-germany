@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { notFound, redirect } from "next/navigation";
 import { getActiveOrg } from "@/lib/org";
 import { prisma } from "@/lib/db";
@@ -121,9 +121,9 @@ export default async function CashBookPage({ params, searchParams }: { params: P
         title={view.cashBook.name === "Kasse" ? "Kassenbuch" : `Kassenbuch ${view.cashBook.name}`}
         subtitle={view.cashBook.archived ? "Archiviert, nur noch zum Nachsehen" : undefined}
         actions={
-          <Link href="/buchhaltung/kasse?alle=1" className={buttonClass("quiet", "sm")}>
+          <AllowedLink hide href="/buchhaltung/kasse?alle=1" className={buttonClass("quiet", "sm")}>
             {books.length > 1 ? "Alle Kassenbücher" : "Kassenbücher verwalten"}
-          </Link>
+          </AllowedLink>
         }
       />
       {one(sp.start) === "vorhanden" && lastCount === null ? (
@@ -157,14 +157,14 @@ export default async function CashBookPage({ params, searchParams }: { params: P
       <section aria-label="Einträge" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <nav aria-label="Monat" className="flex items-center gap-1">
-            <Link href={step(prev)} aria-label="Vorheriger Monat" className={`${buttonClass("secondary", "sm")} min-w-10`}>
+            <AllowedLink hide href={step(prev)} aria-label="Vorheriger Monat" className={`${buttonClass("secondary", "sm")} min-w-10`}>
               <span aria-hidden="true">‹</span>
-            </Link>
+            </AllowedLink>
             <h2 className="min-w-36 px-2 text-center text-lg font-semibold text-ink">{label}</h2>
             {thisMonth ? null : (
-              <Link href={step(next)} aria-label="Nächster Monat" className={`${buttonClass("secondary", "sm")} min-w-10`}>
+              <AllowedLink hide href={step(next)} aria-label="Nächster Monat" className={`${buttonClass("secondary", "sm")} min-w-10`}>
                 <span aria-hidden="true">›</span>
-              </Link>
+              </AllowedLink>
             )}
             {closed ? <span className="ml-2 rounded-full bg-ledger-tint/12 px-2.5 py-1 text-xs font-medium text-ledger">Abgeschlossen</span> : null}
           </nav>

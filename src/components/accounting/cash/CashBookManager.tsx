@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { archiveCashBookAction, createCashBookAction } from "@/app/actions/accounting-cash";
@@ -110,9 +110,9 @@ export function CashBookManager({ books, enabled, initialKey }: { books: readonl
               {books.map((b) => (
                 <tr key={b.id}>
                   <td className="px-3 py-2">
-                    <Link href={`/buchhaltung/kasse/${b.id}`} className="font-medium text-pen hover:underline">
+                    <AllowedLink href={`/buchhaltung/kasse/${b.id}`} className="font-medium text-pen hover:underline">
                       {b.name}
-                    </Link>
+                    </AllowedLink>
                     {b.archived && <span className="ml-1.5 rounded bg-well px-1.5 py-0.5 text-xs">archiviert</span>}
                   </td>
                   <td className="px-3 py-2 tabular-nums">{b.accountNumber}</td>

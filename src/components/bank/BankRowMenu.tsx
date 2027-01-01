@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { buttonClass } from "@/components/ui/Button";
 import { FloatingPanel } from "@/components/ui/FloatingPanel";
@@ -56,9 +56,9 @@ export function BankRowMenu({ label, items }: { label: string; items: readonly R
       >
         {items.map((item, i) =>
           "href" in item ? (
-            <Link key={item.label} role="menuitem" autoFocus={i === 0} prefetch={false} href={item.href} className={ITEM}>
+            <AllowedLink key={item.label} role="menuitem" autoFocus={i === 0} prefetch={false} href={item.href} className={ITEM}>
               {item.label}
-            </Link>
+            </AllowedLink>
           ) : (
             <button
               key={item.label}

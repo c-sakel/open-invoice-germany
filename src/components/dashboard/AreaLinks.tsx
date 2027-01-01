@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useGrant } from "@/components/auth/RoleProvider";
 import { navGroupsFor } from "@/components/shell/Sidebar";
 import { NavIcon } from "@/components/shell/NavIcons";
@@ -16,10 +16,10 @@ export function AreaLinks() {
         {groups.flatMap((g) =>
           g.items.slice(0, 4).map((i) => (
             <li key={i.href}>
-              <Link href={i.href} className="flex min-h-12 items-center gap-3 rounded-md bg-well/60 px-3 text-sm font-medium text-ink hover:bg-well">
+              <AllowedLink href={i.href} className="flex min-h-12 items-center gap-3 rounded-md bg-well/60 px-3 text-sm font-medium text-ink hover:bg-well">
                 <NavIcon name={i.icon ?? g.icon} className="h-5 w-5 text-pen" />
                 {i.label}
-              </Link>
+              </AllowedLink>
             </li>
           )),
         )}

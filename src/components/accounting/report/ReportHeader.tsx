@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { buttonClass } from "@/components/ui/Button";
 import { ReportActions, type ReportFileTarget } from "./ReportActions";
 
@@ -71,9 +71,9 @@ export function YearNav({ base, years, year, extra }: { base: string; years: rea
   return (
     <nav aria-label="Jahr" className="flex flex-wrap gap-2 print:hidden">
       {years.map((y) => (
-        <Link key={y} href={`${base}?${qs(y)}`} aria-current={y === year ? "page" : undefined} className={buttonClass(y === year ? "primary" : "secondary", "sm")}>
+        <AllowedLink hide key={y} href={`${base}?${qs(y)}`} aria-current={y === year ? "page" : undefined} className={buttonClass(y === year ? "primary" : "secondary", "sm")}>
           {y}
-        </Link>
+        </AllowedLink>
       ))}
     </nav>
   );
@@ -85,9 +85,9 @@ export function FormYearNav({ base, years, year, formYear, extra }: { base: stri
     <nav aria-label="Formularjahr" className="flex flex-wrap items-center gap-2 text-sm print:hidden">
       <span className="text-ink-muted">Formularjahr</span>
       {years.map((fy) => (
-        <Link key={fy} href={`${base}?${qs(fy)}`} aria-current={fy === formYear ? "page" : undefined} className={buttonClass(fy === formYear ? "primary" : "secondary", "sm")}>
+        <AllowedLink hide key={fy} href={`${base}?${qs(fy)}`} aria-current={fy === formYear ? "page" : undefined} className={buttonClass(fy === formYear ? "primary" : "secondary", "sm")}>
           {fy}
-        </Link>
+        </AllowedLink>
       ))}
     </nav>
   );

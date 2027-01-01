@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { chipClass } from "@/components/ui/chip";
 import { PageHeader } from "@/components/PageHeader";
 import { ListSearch } from "@/components/list/ListSearch";
@@ -61,9 +61,9 @@ export default async function PostfachSichtungPage({ searchParams }: { searchPar
         backHref="/eingang"
         backLabel="Belege"
         actions={
-          <Link href="/einstellungen/postfach" className={buttonClass("secondary")}>
+          <AllowedLink hide href="/einstellungen/postfach" className={buttonClass("secondary")}>
             Einstellungen
-          </Link>
+          </AllowedLink>
         }
       />
       {settings && !settings.enabled ? <p className="text-sm text-ink-muted">Der Abruf ist ausgeschaltet; vorhandene Anlagen bleiben sichtbar.</p> : null}
@@ -72,14 +72,14 @@ export default async function PostfachSichtungPage({ searchParams }: { searchPar
       </p>
       <nav aria-label="Sichtung" className="flex flex-wrap gap-2 text-sm">
         {INBOX_TABS.map((t) => (
-          <Link
+          <AllowedLink
             key={t}
             href={listHref("/eingang/postfach", { tab: t === "INBOX" ? undefined : t, q })}
             aria-current={t === tab ? "page" : undefined}
             className={chipClass(t === tab)}
           >
             {INBOX_TAB_LABELS[t]} ({count(tabStatuses(t))})
-          </Link>
+          </AllowedLink>
         ))}
       </nav>
       <ListSearch basePath="/eingang/postfach" q={q} placeholder="Suche nach Dateiname, Betreff, Absender-Domain…" keep={{ tab: keepTab }} />

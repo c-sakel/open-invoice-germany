@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { NeedOrgNotice } from "@/components/NeedOrgNotice";
 import { PageHeader } from "@/components/PageHeader";
 import { LocationForm, LocationSeriesForm } from "@/components/stock/LocationForms";
@@ -23,7 +23,7 @@ export default async function LagerortePage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Lager" actions={rows.length > 0 && <Link href="/lager/etiketten?ort=alle" className={buttonClass("secondary")}>Etiketten für alle Orte</Link>} />
+      <PageHeader title="Lager" actions={rows.length > 0 && <AllowedLink hide href="/lager/etiketten?ort=alle" className={buttonClass("secondary")}>Etiketten für alle Orte</AllowedLink>} />
       <StockTabs active="orte" />
       {all.length === 0 && <p className="max-w-prose text-sm text-ink-soft">Lagerorte brauchst du nur, wenn Ware an mehreren Stellen liegt. Ohne Orte zählt einfach der Gesamtbestand.</p>}
       <div className="grid items-start gap-4 lg:grid-cols-2">
@@ -46,22 +46,22 @@ export default async function LagerortePage({ searchParams }: { searchParams: Pr
             const count = counts.get(l.id) ?? 0;
             return (
               <li key={l.id}>
-                <Link prefetch={false} href={locationPath(l.id)} className="flex min-h-14 items-center justify-between gap-3 card px-4 py-2 hover:bg-well">
+                <AllowedLink prefetch={false} href={locationPath(l.id)} className="flex min-h-14 items-center justify-between gap-3 card px-4 py-2 hover:bg-well">
                   <span className="min-w-0">
                     <span className="block font-medium text-ink [overflow-wrap:anywhere]">{l.name}</span>
                     <span className="text-[0.8125rem] text-ink-muted">{l.code}{l.isArchived && " · archiviert"}</span>
                   </span>
                   <span className="shrink-0 text-sm text-ink-soft">{count === 0 ? "leer" : `${count} Artikel`}</span>
-                </Link>
+                </AllowedLink>
               </li>
             );
           })}
         </ul>
       )}
       {archived && (
-        <Link href={showArchived ? "/lager/orte" : "/lager/orte?archiviert=1"} className="text-sm font-medium text-pen hover:underline">
+        <AllowedLink href={showArchived ? "/lager/orte" : "/lager/orte?archiviert=1"} className="text-sm font-medium text-pen hover:underline">
           {showArchived ? "Archivierte ausblenden" : "Archivierte anzeigen"}
-        </Link>
+        </AllowedLink>
       )}
     </div>
   );

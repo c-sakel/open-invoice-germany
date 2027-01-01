@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { inputCls } from "@/components/forms/fields";
@@ -48,10 +48,10 @@ export function AccountList({ accounts, year }: { accounts: readonly ChooserAcco
         <ul className="card divide-y divide-rule overflow-hidden text-sm">
           {hits.map((a) => (
             <li key={a.number}>
-              <Link href={sheetHref(a.number, year)} className="flex min-h-11 items-center gap-3 px-4 py-2 hover:bg-well">
+              <AllowedLink href={sheetHref(a.number, year)} className="flex min-h-11 items-center gap-3 px-4 py-2 hover:bg-well">
                 <span className="tabular w-16 shrink-0 text-ink-muted">{a.number}</span>
                 <span className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">{a.name}</span>
-              </Link>
+              </AllowedLink>
             </li>
           ))}
         </ul>

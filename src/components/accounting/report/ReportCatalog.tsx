@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useState, type ReactNode } from "react";
 import { useGrant } from "@/components/auth/RoleProvider";
 import { inputCls } from "@/components/forms/fields";
@@ -29,11 +29,11 @@ export function ReportCatalog({ previews, accounting }: { previews: Readonly<Rec
               const locked = c.needsAccounting && !accounting;
               return (
                 <li key={c.key} data-card={c.key} className="min-w-0">
-                  <Link href={c.href} className="card flex h-full min-h-24 flex-col gap-1 p-4 transition-shadow hover:ring-1 hover:ring-pen">
+                  <AllowedLink href={c.href} className="card flex h-full min-h-24 flex-col gap-1 p-4 transition-shadow hover:ring-1 hover:ring-pen">
                     <span className="font-semibold text-ink">{c.title}</span>
                     <span className="text-sm text-ink-soft">{c.text}</span>
                     <span className="mt-auto pt-1.5 text-sm text-ink-muted">{locked ? "Braucht die Buchhaltung" : previews[c.key]}</span>
-                  </Link>
+                  </AllowedLink>
                 </li>
               );
             })}

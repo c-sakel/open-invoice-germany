@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { ReminderDoneButton, DismissButton } from "@/components/expense/ExpenseButtons";
 import { STATE_TEXT, statusText } from "@/components/expense/expense-ui";
 import { NeedOrgNotice } from "@/components/NeedOrgNotice";
@@ -30,13 +30,13 @@ export default async function RegelmaessigPage() {
     <ul className="divide-y divide-rule">
       {rows.map((e) => (
         <li key={e.id}>
-          <Link href={`${BASE}/${e.id}`} className="flex min-h-12 items-center justify-between gap-3 py-2 text-sm hover:bg-well">
+          <AllowedLink href={`${BASE}/${e.id}`} className="flex min-h-12 items-center justify-between gap-3 py-2 text-sm hover:bg-well">
             <span className="min-w-0">
               <span className="block font-medium text-ink [overflow-wrap:anywhere]">{e.name}</span>
               <span className="text-ink-muted">{EXPENSE_INTERVAL_LABELS[e.interval]} · {statusText(e)}</span>
             </span>
             <span className="tabular shrink-0 font-medium">{formatCents(e.amountCents)}</span>
-          </Link>
+          </AllowedLink>
         </li>
       ))}
     </ul>
@@ -44,14 +44,14 @@ export default async function RegelmaessigPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Regelmäßige Ausgaben" subtitle="Du siehst, was als Nächstes kommt und ob ein Beleg oder eine Zahlung fehlt." actions={<Link href={`${BASE}/neu`} className={buttonClass(all.length === 0 && suggestions.length > 0 ? "secondary" : "primary")}>Neue Ausgabe</Link>} />
+      <PageHeader title="Regelmäßige Ausgaben" subtitle="Du siehst, was als Nächstes kommt und ob ein Beleg oder eine Zahlung fehlt." actions={<AllowedLink hide href={`${BASE}/neu`} className={buttonClass(all.length === 0 && suggestions.length > 0 ? "secondary" : "primary")}>Neue Ausgabe</AllowedLink>} />
       {missing.length + reminders.length > 0 ? (
         <Card title="Bitte prüfen">
           <ul className="divide-y divide-rule">
             {missing.map(({ expense, occurrence }) => (
               <li key={`${expense.id}|${occurrence.due}`} className={ROW}>
                 <span className="min-w-0">
-                  <Link href={`${BASE}/${expense.id}`} className={LINK}>{expense.name}</Link>
+                  <AllowedLink href={`${BASE}/${expense.id}`} className={LINK}>{expense.name}</AllowedLink>
                   <span className="block text-ink-muted">Termin {formatIsoDayDe(occurrence.due)}</span>
                 </span>
                 <span className="font-medium text-stamp">{STATE_TEXT[occurrence.state]}</span>
@@ -60,7 +60,7 @@ export default async function RegelmaessigPage() {
             {reminders.map((e) => (
               <li key={`r-${e.id}`} className={ROW}>
                 <span className="min-w-0">
-                  <Link href={`${BASE}/${e.id}`} className={LINK}>{e.name}: Kündigungsfrist prüfen</Link>
+                  <AllowedLink href={`${BASE}/${e.id}`} className={LINK}>{e.name}: Kündigungsfrist prüfen</AllowedLink>
                   {e.cancelNote ? <span className="block text-ink-muted [overflow-wrap:anywhere]">{e.cancelNote}</span> : null}
                 </span>
                 <ReminderDoneButton id={e.id} name={e.name} />
@@ -80,9 +80,9 @@ export default async function RegelmaessigPage() {
                 </span>
                 <span className="flex items-start gap-2">
                   <DismissButton source={s.source} name={s.name} />
-                  <Link href={`${BASE}/neu?${s.source.kind === "RECEIPT" ? "beleg" : "zahlung"}=${s.source.id}`} className={buttonClass("secondary", "sm")} aria-label={`${s.name} übernehmen`}>
+                  <AllowedLink hide href={`${BASE}/neu?${s.source.kind === "RECEIPT" ? "beleg" : "zahlung"}=${s.source.id}`} className={buttonClass("secondary", "sm")} aria-label={`${s.name} übernehmen`}>
                     Übernehmen
-                  </Link>
+                  </AllowedLink>
                 </span>
               </li>
             ))}

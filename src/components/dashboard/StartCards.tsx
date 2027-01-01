@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { StackedBar } from "@/components/charts/StackedBar";
 import { openBandSegments, openTotalCents } from "@/components/dashboard/chart-data";
 import { periodLabel } from "@/components/accounting/report/report-ui";
@@ -19,10 +19,10 @@ export function OpenInvoicesCard({ summary, currency }: { summary: DashboardSumm
     <Card>
       <Kpi label="Offene Rechnungen" value={formatCents(total, currency)} hint={count === 1 ? "1 Rechnung" : `${count} Rechnungen`} />
       {overdue.count > 0 && (
-        <Link href="/rechnungen?status=overdue" className="mt-2 flex items-baseline justify-between gap-3 rounded-md bg-stamp-tint/12 px-3 py-2 text-sm text-stamp hover:underline">
+        <AllowedLink href="/rechnungen?status=overdue" className="mt-2 flex items-baseline justify-between gap-3 rounded-md bg-stamp-tint/12 px-3 py-2 text-sm text-stamp hover:underline">
           <span>davon {overdue.count} überfällig</span>
           <span className="tabular font-semibold">{formatCents(overdue.cents, currency)}</span>
-        </Link>
+        </AllowedLink>
       )}
       {total > 0 && (
         <div className="mt-4">
@@ -31,9 +31,9 @@ export function OpenInvoicesCard({ summary, currency }: { summary: DashboardSumm
       )}
       {summary.dunningRequired.count > 0 && (
         <p className="mt-3 text-sm">
-          <Link href="/mahnwesen" className="font-medium text-pen hover:underline">
+          <AllowedLink href="/mahnwesen" className="font-medium text-pen hover:underline">
             {summary.dunningRequired.count === 1 ? "Für 1 Rechnung ist eine Mahnung fällig" : `Für ${summary.dunningRequired.count} Rechnungen ist eine Mahnung fällig`}
-          </Link>
+          </AllowedLink>
         </p>
       )}
     </Card>
@@ -60,9 +60,9 @@ export function VatCard({ finance }: { finance: FinanceOverview }) {
         hint={`${refund ? "voraussichtlich zurück" : "voraussichtlich zu zahlen"}, Abgabe bis ${utcDay(p.dueDate)}`}
       />
       <p className="mt-3 text-sm">
-        <Link href="/buchhaltung/umsatzsteuer" className="font-medium text-pen hover:underline">
+        <AllowedLink href="/buchhaltung/umsatzsteuer" className="font-medium text-pen hover:underline">
           Umsatzsteuer vorbereiten
-        </Link>
+        </AllowedLink>
       </p>
     </Card>
   );
@@ -75,17 +75,17 @@ export function StartTasks({ tasks, limit = 4 }: { tasks: readonly OpenTask[]; l
     <Card
       title="Deine Aufgaben"
       action={
-        <Link href="/aufgaben" className="text-sm text-pen hover:underline">
+        <AllowedLink href="/aufgaben" className="text-sm text-pen hover:underline">
           {tasks.length > limit ? `Alle ${tasks.length}` : "Alle"}
-        </Link>
+        </AllowedLink>
       }
     >
       <ul className="-my-1 divide-y divide-rule text-sm">
         {tasks.slice(0, limit).map((t) => (
           <li key={t.id} className="flex items-baseline gap-3 py-2">
-            <Link href={t.link?.href ?? "/aufgaben"} className="min-w-0 flex-1 break-words hover:underline">
+            <AllowedLink href={t.link?.href ?? "/aufgaben"} className="min-w-0 flex-1 break-words hover:underline">
               {t.title}
-            </Link>
+            </AllowedLink>
             {t.dueOn && <span className={`shrink-0 text-[0.8125rem] ${t.due === "OVERDUE" ? "text-stamp" : "text-ink-muted"}`}>{t.due === "TODAY" ? "heute" : formatIsoDayDe(t.dueOn)}</span>}
           </li>
         ))}

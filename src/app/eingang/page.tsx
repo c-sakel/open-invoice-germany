@@ -1,5 +1,5 @@
 import { IfAllowed } from "@/components/auth/RoleProvider";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { buttonClass } from "@/components/ui/Button";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
@@ -106,17 +106,17 @@ export default async function EingangPage({ searchParams }: { searchParams: Prom
       <div className="flex flex-wrap items-center gap-3 empty:hidden">
       {queue ? (
         <IfAllowed>
-          <Link href={queue.href} className={`${buttonClass("tonal")} max-sm:w-full`}>
+          <AllowedLink hide href={queue.href} className={`${buttonClass("tonal")} max-sm:w-full`}>
             {bookAllLabel(queue.count)} <span aria-hidden="true">→</span>
-          </Link>
+          </AllowedLink>
         </IfAllowed>
       ) : null}
       {mailboxOpen !== null ? (
         <IfAllowed href="/eingang/postfach">
           <p className="text-sm">
-            <Link href="/eingang/postfach" className={buttonClass("secondary")}>
+            <AllowedLink hide href="/eingang/postfach" className={buttonClass("secondary")}>
               Postfach ({mailboxOpen})
-            </Link>
+            </AllowedLink>
             <span className="ml-2 text-ink-muted">Anlagen aus dem Rechnungs-Postfach zur Sichtung</span>
           </p>
         </IfAllowed>

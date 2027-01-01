@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { redirect } from "next/navigation";
 import { berlinParts } from "@/lib/berlin-time";
 import { prisma } from "@/lib/db";
@@ -37,9 +37,9 @@ export default async function CashBooksPage({ searchParams }: { searchParams: Pr
           <h2 className="text-lg font-semibold text-ink">{setUp ? "Die Buchhaltung ist ausgeschaltet" : "Zuerst die Buchhaltung einrichten"}</h2>
           <p className="text-sm text-ink-soft">{setUp ? "Vorhandene Kassenbücher kannst du weiter ansehen. Für neue Einträge schalte die Buchhaltung wieder ein." : "Das dauert wenige Minuten und ist nur einmal nötig. Danach startest du hier dein Kassenbuch."}</p>
           <IfAllowed href="/einstellungen/buchhaltung">
-            <Link href="/einstellungen/buchhaltung" className={buttonClass("primary")}>
+            <AllowedLink hide href="/einstellungen/buchhaltung" className={buttonClass("primary")}>
               {setUp ? "Zur Buchhaltung" : "Jetzt einrichten"}
-            </Link>
+            </AllowedLink>
           </IfAllowed>
         </div>
       ) : null}

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { getActiveOrg } from "@/lib/org";
 import { berlinYear } from "@/lib/berlin-time";
 import { DECEMBER_REOPEN_HINT, previewDepreciation } from "@/domain/accounting/asset/depreciation-run";
@@ -34,9 +34,9 @@ export default async function DepreciationPage({ searchParams }: { searchParams:
         <>
           <nav aria-label="Jahr" className="flex flex-wrap gap-2">
             {yearsFrom(Number(gate.bookkeepingStart.slice(0, 4)), Math.max(current, year)).map((y) => (
-              <Link key={y} href={`/buchhaltung/anlagen/afa?year=${y}`} aria-current={y === year ? "page" : undefined} className={buttonClass(y === year ? "primary" : "secondary", "sm")}>
+              <AllowedLink hide key={y} href={`/buchhaltung/anlagen/afa?year=${y}`} aria-current={y === year ? "page" : undefined} className={buttonClass(y === year ? "primary" : "secondary", "sm")}>
                 {y}
-              </Link>
+              </AllowedLink>
             ))}
           </nav>
           <PreviewSection orgId={org.id} year={year} />

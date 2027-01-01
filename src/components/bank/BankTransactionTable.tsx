@@ -1,7 +1,7 @@
 "use client";
 
 import { useMayEdit } from "@/components/auth/RoleProvider";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { acceptProposalsAction, undoAcceptedAction } from "@/app/bankabgleich/accounting-actions";
@@ -198,9 +198,9 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav aria-label="Umsatzstatus" className="flex flex-wrap gap-2">
           {(Object.keys(BANK_TAB_LABELS) as BankTabKey[]).map((t) => (
-            <Link key={t} href={hrefFor(t, direction, q, account)} aria-current={t === tab ? "page" : undefined} className={chipClass(t === tab)}>
+            <AllowedLink key={t} href={hrefFor(t, direction, q, account)} aria-current={t === tab ? "page" : undefined} className={chipClass(t === tab)}>
               {BANK_TAB_LABELS[t]} ({counts[t]})
-            </Link>
+            </AllowedLink>
           ))}
         </nav>
         {candidates.length > 0 ? (
@@ -223,9 +223,9 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
           {accounting ? (
             <nav aria-label="Richtung" className="flex flex-wrap gap-2">
               {(Object.keys(BANK_DIRECTION_LABELS) as BankDirectionKey[]).map((d) => (
-                <Link key={d} href={hrefFor(tab, d, q, account)} aria-current={d === direction ? "page" : undefined} className={chipClass(d === direction)}>
+                <AllowedLink key={d} href={hrefFor(tab, d, q, account)} aria-current={d === direction ? "page" : undefined} className={chipClass(d === direction)}>
                   {BANK_DIRECTION_LABELS[d]}
-                </Link>
+                </AllowedLink>
               ))}
             </nav>
           ) : null}
@@ -298,9 +298,9 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
         <div className="flex flex-col items-center gap-3 rounded-[var(--radius-card)] bg-well px-4 py-10 text-center text-sm text-ink-soft">
           <p>{q || direction !== "ALL" ? "Keine Umsätze in dieser Ansicht." : EMPTY_TEXT[tab]}</p>
           {tab === "REVIEW" && counts.OPEN > 0 ? (
-            <Link href={hrefFor("OPEN", direction, q, account)} className={buttonClass("secondary", "sm")}>
+            <AllowedLink hide href={hrefFor("OPEN", direction, q, account)} className={buttonClass("secondary", "sm")}>
               Offene Umsätze ansehen
-            </Link>
+            </AllowedLink>
           ) : null}
         </div>
       ) : (
@@ -313,11 +313,11 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
 
       {pageCount > 1 && (
         <nav aria-label="Seiten" className="flex items-center justify-between text-sm">
-          {page > 1 ? <Link href={hrefFor(tab, direction, q, account, page - 1)} className="underline">← Vorherige</Link> : <span />}
+          {page > 1 ? <AllowedLink href={hrefFor(tab, direction, q, account, page - 1)} className="underline">← Vorherige</AllowedLink> : <span />}
           <span className="text-ink-muted">
             Seite {page} von {pageCount}
           </span>
-          {page < pageCount ? <Link href={hrefFor(tab, direction, q, account, page + 1)} className="underline">Nächste →</Link> : <span />}
+          {page < pageCount ? <AllowedLink href={hrefFor(tab, direction, q, account, page + 1)} className="underline">Nächste →</AllowedLink> : <span />}
         </nav>
       )}
       <BankToast toast={toast} busy={undoBusy} onClose={() => setToast(null)} />

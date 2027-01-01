@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { notFound } from "next/navigation";
 import { getActiveOrg } from "@/lib/org";
 import { formatCents } from "@/lib/money";
@@ -39,9 +39,9 @@ export default async function AssetDetailPage({ params }: { params: Promise<{ id
   return (
     <div className="space-y-6">
       <p className="text-sm">
-        <Link href="/buchhaltung/anlagen" className="font-medium text-pen hover:underline">
+        <AllowedLink href="/buchhaltung/anlagen" className="font-medium text-pen hover:underline">
           Zurück zu den Anlagen
-        </Link>
+        </AllowedLink>
       </p>
       <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">{`${asset.number} ${asset.name}`}</h1>
       <p className="max-w-3xl text-sm text-ink-soft">{ACCOUNTING_DISCLAIMER}</p>

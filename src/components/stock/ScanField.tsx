@@ -4,7 +4,7 @@
  * Ein Feld fuer Handscanner und Tastatur: Scanner tippen den Code und druecken Enter. Genau ein Treffer oeffnet sofort
  * die Seite, mehrere stehen zur Wahl, ohne Treffer sucht die Bestandsliste nach dem Text.
  */
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { scanAction } from "@/app/actions/stock";
@@ -70,10 +70,10 @@ export function ScanField({ locationId, q = "" }: { locationId?: string; q?: str
           <ul className="space-y-1">
             {hits.map((h) => (
               <li key={h.href}>
-                <Link href={target(h)} className="flex min-h-11 items-center gap-2 rounded-md px-2 hover:bg-well">
+                <AllowedLink href={target(h)} className="flex min-h-11 items-center gap-2 rounded-md px-2 hover:bg-well">
                   <span className="font-medium text-pen">{h.title}</span>
                   <span className="text-sm text-ink-muted">{h.subtitle}</span>
-                </Link>
+                </AllowedLink>
               </li>
             ))}
           </ul>

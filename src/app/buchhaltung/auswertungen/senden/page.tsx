@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { IfAllowed, IfDenied } from "@/components/auth/RoleProvider";
 import { AdvisorSendForm } from "@/components/accounting/report/AdvisorSendForm";
 import { AdvisorSettingsForm } from "@/components/accounting/report/AdvisorSettingsForm";
@@ -50,7 +50,7 @@ export default async function SendReportsPage({ searchParams }: { searchParams: 
           <h2 className="text-[1.0625rem] font-semibold tracking-tight text-ink">Der E-Mail-Versand fehlt noch</h2>
           <p className="text-sm text-ink-soft">Damit das Programm E-Mails senden kann, braucht es einmal die Zugangsdaten deines Postfachs. Die PDF- und CSV-Dateien kannst du auch ohne das laden.</p>
           <IfAllowed href={MAIL_SETTINGS}>
-            <Link href={MAIL_SETTINGS} className={buttonClass("primary")}>E-Mail-Versand einrichten</Link>
+            <AllowedLink hide href={MAIL_SETTINGS} className={buttonClass("primary")}>E-Mail-Versand einrichten</AllowedLink>
           </IfAllowed>
           <IfDenied href={MAIL_SETTINGS}><p className="text-sm text-ink-soft">Einrichten kann das nur, wer den Inhaber-Zugang hat.</p></IfDenied>
         </section>
@@ -93,10 +93,10 @@ export default async function SendReportsPage({ searchParams }: { searchParams: 
           <ul className="divide-y divide-rule text-sm">
             {sent.map((m) => (
               <li key={m.id}>
-                <Link href={`/emails/${m.id}`} className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 py-2 hover:underline">
+                <AllowedLink href={`/emails/${m.id}`} className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 py-2 hover:underline">
                   <span className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">{m.subject}</span>
                   <span className={m.status === "FAILED" ? "text-stamp" : "text-ink-muted"}>{m.status === "FAILED" ? "Nicht gesendet" : m.status === "SENT" ? "Gesendet" : "Unterwegs"}, {when(m.at)}</span>
-                </Link>
+                </AllowedLink>
               </li>
             ))}
           </ul>

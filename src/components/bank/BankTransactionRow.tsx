@@ -1,7 +1,7 @@
 "use client";
 
 import { useMayEdit } from "@/components/auth/RoleProvider";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRef, useState, type ReactNode } from "react";
 import { confirmMatchAction, ignoreAction, reopenAction, returnAction, undoAction } from "@/app/bankabgleich/actions";
 import { createRuleFromLearnedAction } from "@/app/bankabgleich/accounting-actions";
@@ -181,9 +181,9 @@ export function BankTransactionRow({ row, exec, onAccept, catalog }: Props) {
             {busy ? "Wird gebucht …" : "Annehmen"}
           </Button>
         ) : proposal?.kind === "RECEIPT" ? (
-          <Link href={`/eingang/${encodeURIComponent(proposal.incomingInvoiceId)}?zahlung=${encodeURIComponent(row.id)}`} className={`${buttonClass("primary", "sm")} ${ACTION}`}>
+          <AllowedLink hide href={`/eingang/${encodeURIComponent(proposal.incomingInvoiceId)}?zahlung=${encodeURIComponent(row.id)}`} className={`${buttonClass("primary", "sm")} ${ACTION}`}>
             Beleg prüfen
-          </Link>
+          </AllowedLink>
         ) : null}
         {catalog && open ? (
           <BankAssignDialog row={row} catalog={catalog} triggerLabel={changeLabel} {...(openForMatch ? { onMatchInvoice: () => matchRef.current?.open() } : {})} onDone={report(true)} />

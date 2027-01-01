@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import type { EuerBreakdownItem, EuerReport, EuerReportLine } from "@/domain/accounting/report/euer/report";
 import { originLabel } from "../accounting-ui";
 import { eur, journalHref } from "./report-ui";
@@ -33,9 +33,9 @@ export function Breakdown({ items, label }: { items: readonly EuerBreakdownItem[
           {items.map((b, i) => (
             <tr key={`${b.entryId}-${b.settledEntryId ?? ""}-${b.categoryKey ?? ""}-${b.euerKey ?? ""}-${b.source}-${i}`} className="border-t border-rule">
               <td className="py-1 pr-3">
-                <Link href={journalHref(b.bookingDate)} className="font-medium text-pen hover:underline">
+                <AllowedLink href={journalHref(b.bookingDate)} className="font-medium text-pen hover:underline">
                   {b.journalNumber}
-                </Link>
+                </AllowedLink>
                 {b.settled !== null && <span className="block text-ink-muted">{`gleicht ${b.settled.journalNumber} aus`}</span>}
               </td>
               <td className="py-1 pr-3 tabular-nums">{b.bookingDate}</td>

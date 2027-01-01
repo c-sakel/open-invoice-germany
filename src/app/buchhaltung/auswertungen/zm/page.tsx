@@ -1,5 +1,4 @@
 import { AllowedLink } from "@/components/auth/AllowedLink";
-import Link from "next/link";
 import { getActiveOrg } from "@/lib/org";
 import { buttonClass } from "@/components/ui/Button";
 import { getZmReport, type ZmReport } from "@/domain/accounting/report/zm/report";
@@ -67,9 +66,9 @@ export default async function ZmPage({ searchParams }: { searchParams: Promise<R
       {unit !== null && period !== null && (
         <nav aria-label="Zeitraum" className="flex flex-wrap gap-2 print:hidden">
           {periodsOf(unit).map((p) => (
-            <Link key={p} href={`${BASE}?${new URLSearchParams({ year: String(ctx.year), period: p }).toString()}`} aria-current={p === period ? "page" : undefined} className={buttonClass(p === period ? "primary" : "secondary", "sm")}>
+            <AllowedLink hide key={p} href={`${BASE}?${new URLSearchParams({ year: String(ctx.year), period: p }).toString()}`} aria-current={p === period ? "page" : undefined} className={buttonClass(p === period ? "primary" : "secondary", "sm")}>
               {unit === "MONTH" ? p : periodLabel(p)}
-            </Link>
+            </AllowedLink>
           ))}
         </nav>
       )}

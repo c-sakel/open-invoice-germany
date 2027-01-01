@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { getActiveOrg } from "@/lib/org";
 import { getAccountBalances, type BalanceReport, type BalanceRow } from "@/domain/accounting/report/balances";
 import { buttonClass } from "@/components/ui/Button";
@@ -18,7 +18,7 @@ const BASE = "/buchhaltung/auswertungen/salden";
 const side = (cents: number): string => (cents === 0 ? eur(0) : `${eur(Math.abs(cents))} ${cents > 0 ? "S" : "H"}`);
 
 const columns = (year: number): DataColumn<BalanceRow>[] => [
-  { key: "account", header: "Konto", mobile: "title", cell: (r) => <Link href={sheetHref(r.accountNumber, year)} className="inline-flex min-h-8 items-center font-medium text-pen hover:underline">{r.accountNumber} {r.name}</Link> },
+  { key: "account", header: "Konto", mobile: "title", cell: (r) => <AllowedLink href={sheetHref(r.accountNumber, year)} className="inline-flex min-h-8 items-center font-medium text-pen hover:underline">{r.accountNumber} {r.name}</AllowedLink> },
   { key: "opening", header: "Vortrag", align: "right", mobile: "meta", cell: (r) => <span className="tabular">{side(r.openingCents)}</span>, mobileCell: (r) => `Vortrag ${side(r.openingCents)}` },
   { key: "debit", header: "Soll", align: "right", mobile: "meta", cell: (r) => <span className="tabular">{eur(r.debitCents)}</span>, mobileCell: (r) => `Soll ${eur(r.debitCents)}` },
   { key: "credit", header: "Haben", align: "right", mobile: "meta", cell: (r) => <span className="tabular">{eur(r.creditCents)}</span>, mobileCell: (r) => `Haben ${eur(r.creditCents)}` },
