@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { dbInternal } from "@/lib/db";
 import { inspectDbGuards, installDbGuards } from "@/lib/db-guards/install";
-import type { GuardProvider } from "@/lib/db-guards/sql";
+import { migrationHeader, type GuardProvider } from "@/lib/db-guards/sql";
 import { dbGuardStatus } from "@/lib/db-guards/status";
 import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
 import { createDraftInvoice } from "@/domain/invoice/create";
@@ -16,7 +16,6 @@ import { reversePayment } from "@/domain/invoice/payment-reversal";
 import { cancelInvoice } from "@/domain/invoice/cancel";
 import { createInvoiceSchema } from "@/schemas";
 
-const NOW = new Date("2104-03-01T10:00:00.000Z");
 
 /** Typisierte Aufrufe meldet Prisma unter SQLite als P2003, Rohbefehle und PostgreSQL tragen den Text. */
 const blocked = async (run: () => PromiseLike<unknown>): Promise<void> => {
@@ -29,6 +28,8 @@ const blocked = async (run: () => PromiseLike<unknown>): Promise<void> => {
 };
 
 export function dbGuardScenarios(provider: GuardProvider): void {
+  // Rechnungsnummern sind uebergreifend eindeutig; die PostgreSQL-Tests teilen sich eine Datenbank, daher ein eigenes Jahr.
+  const NOW = new Date(provider === "postgres" ? "2493-03-01T10:00:00.000Z" : "2104-03-01T10:00:00.000Z");
   let orgId: string;
   let customerId: string;
 
@@ -86,6 +87,24 @@ export function dbGuardScenarios(provider: GuardProvider): void {
   });
 
   describe("Erlaubte Ablaeufe", () => {
+    it("Kopf einer Migration hebt die Sperre auf; scheitert die Migration, bleibt sie bestehen", async () => {
+      const inv = await issued();
+      const header = migrationHeader(provider, ["Invoice"]).split("\n").filter((l) => l.startsWith("DROP"));
+      const migrate = (fail: boolean) =>
+        dbInternal.$transaction(async (tx) => {
+          for (const l of header) await tx.$executeRawUnsafe(l);
+          await tx.$executeRawUnsafe(`UPDATE "Invoice" SET "notes" = 'umgestellt' WHERE "id" = '${inv.id}'`);
+          if (fail) throw new Error("Migration gescheitert");
+        });
+      await expect(migrate(true)).rejects.toThrow("Migration gescheitert");
+      expect((await inspectDbGuards(dbInternal, provider)).missing).toEqual([]);
+      await migrate(false);
+      expect((await dbInternal.invoice.findUniqueOrThrow({ where: { id: inv.id } })).notes).toBe("umgestellt");
+      expect((await inspectDbGuards(dbInternal, provider)).missing.length).toBe(header.length);
+      await installDbGuards(dbInternal, provider);
+      await blocked(() => dbInternal.invoice.update({ where: { id: inv.id }, data: { notes: "x" } }));
+    });
+
     it("Entwurf aendern und loeschen, festschreiben, zahlen, gegenbuchen, stornieren", async () => {
       const d = await draft();
       await dbInternal.invoice.update({ where: { id: d.id }, data: { subject: "neu" } });

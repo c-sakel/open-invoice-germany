@@ -18,6 +18,7 @@ export default defineConfig({
   test: {
     include: ["test/postgres/**/*.pgtest.ts"],
     environment: "node",
+    setupFiles: ["./test/helpers/pg-guards-setup.ts"],
     testTimeout: 60_000,
     hookTimeout: 60_000,
     fileParallelism: false,
