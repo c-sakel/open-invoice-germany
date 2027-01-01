@@ -8,6 +8,7 @@ import ts from "typescript";
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 import { ACTION_ACCESS, actionAccess } from "@/lib/auth/access-actions";
+import { routeScope, scopeOfAction } from "@/lib/auth/access-areas";
 import { PAGE_ACCESS, ROUTE_ACCESS, routeAccess } from "@/lib/auth/access-routes";
 import { proxy } from "@/proxy";
 
@@ -78,6 +79,39 @@ function callsGuard(sf: ts.SourceFile, name: string): boolean {
   return visit(name);
 }
 
+/**
+ * Stufen, mit denen die Aktion (auch ueber Hilfsfunktionen derselben Datei) die Anmeldepruefung aufruft. Reicht ein Helfer
+ * seinen Parameter weiter, zaehlt das Argument des Aufrufers, sonst der Vorgabewert.
+ */
+function guardLevels(sf: ts.SourceFile, name: string): Set<string> {
+  const fns = new Map<string, ts.FunctionLikeDeclaration>();
+  for (const s of sf.statements) {
+    if (ts.isFunctionDeclaration(s) && s.name) fns.set(s.name.text, s);
+    if (ts.isVariableStatement(s)) for (const d of s.declarationList.declarations) if (d.initializer && (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer))) fns.set(d.name.getText(sf), d.initializer);
+  }
+  const out = new Set<string>();
+  const seen = new Set<string>();
+  const visit = (fn: string, args: readonly string[]): void => {
+    const node = fns.get(fn);
+    const key = `${fn}(${args.join()})`;
+    if (!node || seen.has(key)) return;
+    seen.add(key);
+    const env = new Map(node.parameters.map((p, i) => [p.name.getText(sf), args[i] ?? (p.initializer && ts.isStringLiteral(p.initializer) ? p.initializer.text : "?")]));
+    const value = (a: ts.Expression | undefined): string => (!a ? "work" : ts.isStringLiteral(a) ? a.text : ((ts.isIdentifier(a) && env.get(a.text)) || "?"));
+    const scan = (n: ts.Node): void => {
+      if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
+        const callee = n.expression.text;
+        if (callee === "requireActionOrg" || callee === "requireSessionActor") out.add(value(n.arguments[0]));
+        else visit(callee, n.arguments.map((a) => value(a)));
+      }
+      ts.forEachChild(n, scan);
+    };
+    ts.forEachChild(node, scan);
+  };
+  visit(name, []);
+  return out;
+}
+
 const serverFiles = code.map((f) => ({ f, sf: parse(f) })).filter(({ sf }) => directiveOf(sf.statements).includes("use server"));
 
 describe("Server-Aktionen", () => {
@@ -108,9 +142,24 @@ describe("Server-Aktionen", () => {
     expect(missing, "requireActionOrg() oder requireSessionActor() fehlt").toEqual([]);
   });
 
-  it("ohne Anmeldung laeuft nur die Entscheidung zum Angebot", () => {
+  it("jede Aktion nennt der Anmeldepruefung ihre eigene Stufe", () => {
+    const wrong = serverFiles.flatMap(({ f, sf }) =>
+      runtimeExports(sf).flatMap((n) => {
+        const access = actionAccess({ file: f, name: n });
+        const levels = [...guardLevels(sf, n)];
+        return access === "public" || (levels.length > 0 && levels.every((l) => l === access)) ? [] : [`${f}#${n}: Liste ${access}, Aktion ${levels.join("+") || "keine"}`];
+      }),
+    );
+    expect(wrong, 'Inhaber-Aktionen: requireActionOrg("owner") bzw. requireSessionActor("owner")').toEqual([]);
+  });
+
+  it("ohne Anmeldung laufen nur die Entscheidung zum Angebot und die Postleitzahl im Kundenportal", () => {
     const open = Object.entries(ACTION_ACCESS).flatMap(([f, names]) => Object.entries(names).filter(([, a]) => a === "public").map(([n]) => `${f}#${n}`));
-    expect(open).toEqual(["src/app/angebot/[token]/actions.ts#decideOfferAction"]);
+    expect(open.sort()).toEqual([
+      "src/app/angebot/[token]/actions.ts#decideOfferAction",
+      "src/app/portal/[token]/actions.ts#decidePortalOfferAction",
+      "src/app/portal/[token]/actions.ts#enterPostalCodeAction",
+    ]);
   });
 
   it("reine Leser duerfen nur die beiden Zaehler im Menue abrufen", () => {
@@ -189,6 +238,23 @@ describe("Seiten und Routen", () => {
     expect(routeAccess("HEAD", "/rechnungen/cabc")).toBe("read");
     expect(routeAccess("GET", "/rechnungen/%zz")).toBe("read");
     expect(routeAccess("GET", "/einstellungen/benutzer/")).toBe("owner");
+  });
+});
+
+describe("Arbeitsbereiche", () => {
+  const split = (p: string) => p.split("/").filter(Boolean);
+  const inArea = (a: string) => a === "read" || a === "work";
+
+  it("jede Seite, Route und Aktion zum Ansehen oder Bearbeiten gehoert zu einem Bereich", () => {
+    const hint = "Bitte in src/lib/auth/access-areas.ts einem Bereich zuordnen. Ohne Bereich darf es nur der Inhaber.";
+    expect(Object.entries(PAGE_ACCESS).filter(([p, a]) => inArea(a) && !routeScope("GET", split(p))).map(([p]) => p), hint).toEqual([]);
+    expect(Object.entries(ROUTE_ACCESS).flatMap(([p, ms]) => Object.entries(ms).filter(([m, a]) => inArea(a) && !routeScope(m, split(p))).map(([m]) => `${m} ${p}`)), hint).toEqual([]);
+    expect(Object.entries(ACTION_ACCESS).flatMap(([f, names]) => Object.entries(names).filter(([n, a]) => inArea(a) && !scopeOfAction(f, n)).map(([n]) => `${f}#${n}`)), hint).toEqual([]);
+  });
+
+  it("Benutzer, Zugangsdaten und API bleiben beim Inhaber, egal welche Rechte jemand hat", () => {
+    const owner = Object.entries(PAGE_ACCESS).filter(([, a]) => a === "owner").map(([p]) => p);
+    for (const p of ["/einstellungen/benutzer", "/einstellungen/benutzer/[id]", "/einstellungen/api", "/einstellungen/webhooks", "/einstellungen/plugins", "/einstellungen/email", "/einstellungen/kontoabruf", "/einstellungen/online-zahlung"]) expect(owner, p).toContain(p);
   });
 });
 

@@ -13,6 +13,7 @@ import { effectiveQuoteStatus } from "@/domain/document/status";
 import { berlinDayStart } from "@/lib/berlin-time";
 import { billingFilterIds } from "@/domain/document/billing-state";
 import { docIdsForTag } from "@/domain/tag/list";
+import { projectFilterSchema, projectWhere } from "@/schemas/project";
 import { nextSyncCursor, resolveSyncWindow, syncWhere, SYNC_ORDER_BY, SYNC_SORT_SPEC, syncFilterShape } from "@/domain/sync/updated-since";
 import { collectByIdSet, compareBySort, countByIdSet, intersectIdSets, orderedIdsByIdSet, pageByIdSet, type IdCond, type IdSet, type SortSpec } from "@/lib/id-filter";
 
@@ -61,6 +62,7 @@ export const quoteListFilterSchema = z.object({
   // Phase 13a (Task 6): wirken auf grossTotalCents, analog invoiceListFilterSchema.
   minCents: z.coerce.number().int().optional(),
   maxCents: z.coerce.number().int().optional(),
+  projectId: projectFilterSchema.optional(),
   ...tagFilterShape,
   ...syncFilterShape,
 });
@@ -139,6 +141,7 @@ function quoteStatusWhere(status: QuoteListFilter["status"], now: Date): Prisma.
 export function quoteFilterConditions(orgId: string, filter: QuoteListFilter): Prisma.QuoteWhereInput[] {
   const and: Prisma.QuoteWhereInput[] = [{ orgId }];
   if (filter.kind) and.push({ kind: filter.kind });
+  if (filter.projectId) and.push(projectWhere(filter.projectId));
   if (filter.customerId) and.push({ customerId: filter.customerId });
   if (!filter.includeArchived) and.push({ archivedAt: null });
 

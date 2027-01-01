@@ -4,8 +4,9 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getFocusable } from "@/lib/focus";
+import { findFeatures, findNotIncluded } from "@/lib/features";
 import { findPages } from "@/lib/nav";
-import { useRole } from "@/components/auth/RoleProvider";
+import { useGrant } from "@/components/auth/RoleProvider";
 import { canAccess } from "@/lib/auth/access-routes";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { NavIcon } from "./NavIcons";
@@ -28,6 +29,8 @@ const QUICK_ACTIONS: Hit[] = [
   { id: "new-quote", title: "Neues Angebot", subtitle: "Schnellaktion", href: "/dokumente/neu" },
   { id: "scan", title: "Beleg scannen", subtitle: "Schnellaktion", href: "/eingang?scan=1" },
   { id: "new-customer", title: "Neuer Kunde", subtitle: "Schnellaktion", href: "/kunden/neu" },
+  { id: "new-project", title: "Neues Projekt", subtitle: "Schnellaktion", href: "/projekte/neu" },
+  { id: "new-time", title: "Zeit eintragen oder Uhr starten", subtitle: "Schnellaktion", href: "/zeiten?neu=1" },
 ];
 
 /**
@@ -37,7 +40,7 @@ const QUICK_ACTIONS: Hit[] = [
  */
 export function CommandPalette() {
   const router = useRouter();
-  const role = useRole();
+  const grant = useGrant();
   const { searchOpen, openSearch, closeSearch, unsavedRef } = useShell();
   const [q, setQ] = useState("");
   const [groups, setGroups] = useState<Group[]>([]);
@@ -57,10 +60,19 @@ export function CommandPalette() {
 
   // Seiten der App (auch unter frueheren Namen) stehen ohne Serveranfrage ueber den Treffern aus der Datenbank.
   const sections = useMemo<Group[]>(() => {
-    if (q.trim().length < 2) return [{ key: "quick", label: "Schnellaktionen", hits: QUICK_ACTIONS.filter((a) => canAccess(role, a.href)) }];
-    const pages = findPages(q, 20).filter((p) => canAccess(role, p.href)).slice(0, 6).map((p) => ({ id: `page:${p.href}`, title: p.label, subtitle: p.group, href: p.href }));
-    return pages.length > 0 ? [{ key: "pages", label: "Seiten", hits: pages }, ...groups] : groups;
-  }, [q, groups, role]);
+    if (q.trim().length < 2) return [{ key: "quick", label: "Schnellaktionen", hits: QUICK_ACTIONS.filter((a) => canAccess(grant, a.href)) }];
+    const pages = findPages(q, 20).filter((p) => canAccess(grant, p.href)).slice(0, 6).map((p) => ({ id: `page:${p.href}`, title: p.label, subtitle: p.group, href: p.href }));
+    // Funktionen, die in einer Seite stecken; steht die Seite selbst schon oben, reicht sie.
+    const shown = new Set(pages.map((p) => p.href));
+    const features = findFeatures(q).filter((f) => !shown.has(f.href) && canAccess(grant, f.href)).slice(0, 4).map((f) => ({ id: `feature:${f.label}`, title: f.label, subtitle: f.text, href: f.href }));
+    const missing = findNotIncluded(q).map((n) => ({ id: `missing:${n.label}`, title: n.label, subtitle: n.text, href: "/funktionen" }));
+    return [
+      ...(pages.length > 0 ? [{ key: "pages", label: "Seiten", hits: pages }] : []),
+      ...(features.length > 0 ? [{ key: "features", label: "Funktionen", hits: features }] : []),
+      ...groups,
+      ...(missing.length > 0 ? [{ key: "missing", label: "Nicht enthalten", hits: missing }] : []),
+    ];
+  }, [q, groups, grant]);
   const flat = useMemo<Hit[]>(() => sections.flatMap((g) => g.hits), [sections]);
 
   const close = useCallback(() => {

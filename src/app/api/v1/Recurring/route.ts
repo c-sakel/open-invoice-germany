@@ -12,6 +12,7 @@ import { apiDataResponseSchema, apiListResponseSchema, type RouteSpec } from "@/
 import { serializeRecurring, recurringSchema } from "@/api/serializers/recurring";
 import { listRecurring, recurringListFilterSchema } from "@/domain/recurring/list";
 import { createRecurring } from "@/domain/recurring/create";
+import { requireSendForNewRecurring } from "@/api/recurring-send-scope";
 import { createRecurringSchema } from "@/schemas";
 
 export const runtime = "nodejs";
@@ -25,6 +26,7 @@ export const GET = withApi(async (req, ctx) => {
 
 export const POST = withApi(async (_req, ctx) => {
   const input = createRecurringSchema.parse(ctx.body);
+  await requireSendForNewRecurring(ctx.apiKey, input.autoSend);
   const rec = await createRecurring(ctx.orgId, input);
   return apiData(serializeRecurring(rec), 201);
 }, { scope: "write" });
@@ -42,7 +44,7 @@ export const spec = {
   create: {
     path: "/api/v1/Recurring",
     method: "POST",
-    summary: "Abo anlegen (billingTiming ohne Angabe: ADVANCE, bei Verbrauchspositionen ARREARS; Antwort mit nextPeriods)",
+    summary: "Abo anlegen (billingTiming ohne Angabe: ADVANCE, bei Verbrauchspositionen ARREARS; Antwort mit nextPeriods; autoSend verlangt zusätzlich den Scope send)",
     scope: "write",
     request: { body: createRecurringSchema },
     response: apiDataResponseSchema(recurringSchema),

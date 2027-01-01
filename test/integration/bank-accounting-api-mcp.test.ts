@@ -95,8 +95,8 @@ async function tool(name: string, args: Record<string, unknown> = {}): Promise<T
   }
   return t.handler(args);
 }
-const json = (r: ToolResult): Record<string, unknown> => JSON.parse(r.content.map((c) => c.text).join("\n")) as Record<string, unknown>;
-const text = (r: ToolResult): string => r.content.map((c) => c.text).join("\n");
+const json = (r: ToolResult): Record<string, unknown> => JSON.parse(r.content[0]!.text) as Record<string, unknown>;
+const text = (r: ToolResult): string => r.content[0]!.text;
 
 const id = (x: string) => ({ id: x });
 const day = (m: number, d: number) => `${YEAR}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;

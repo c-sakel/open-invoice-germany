@@ -18,10 +18,12 @@ import { processOnlinePaymentPolls } from "@/domain/online-payment/poll";
 import { processPaymentRuleRuns } from "@/domain/payment-rule/execute";
 import { runMailboxJob } from "@/domain/mailbox/job";
 import { runPluginsJob } from "@/domain/plugin/job";
+import { runShopsJob } from "@/domain/shop/run";
 import { runExtractionJob } from "@/domain/incoming/extract/job";
 import { runBankFetchJob } from "@/domain/bank-fetch/job";
 import { runAccountingJob } from "@/domain/accounting/posting/runner";
 import { runAutoBookJob } from "@/domain/accounting/bank/rule-run";
+import { runAdvisorReportJob } from "@/domain/accounting/report/advisor/job";
 import { describeError } from "@/lib/safe-error";
 import type { SchedulerJob } from "./runner";
 
@@ -78,6 +80,8 @@ export const jobs: Record<SchedulerJob, (now: Date) => Promise<Record<string, un
   },
   // Belegquellen (Plugins) vor dem Auslesen, damit neue Belege im selben Lauf ausgelesen werden.
   plugins: async (now) => ({ ...(await runPluginsJob(now)) }),
+  // Onlineshops: Bestellungen lesen und Belege schreiben, vor dem Buchungslauf.
+  shops: async (now) => ({ ...(await runShopsJob(now)) }),
   extraction: async (now) => {
     const result = await runExtractionJob(now);
     return { ...result };
@@ -98,6 +102,7 @@ export const jobs: Record<SchedulerJob, (now: Date) => Promise<Record<string, un
   // Buchungslauf (Outbox -> Journal) nach den Zahlungsaktionen; uebergangene Aufgaben heissen skippedTasks.
   // Danach die Autobuchung der Bankregeln (Standard AUS; nur Firmen mit eingeschalteter Buchhaltung und Autoregel).
   accounting: (now) => runAccountingSteps(now),
+  reports: async (now) => ({ ...(await runAdvisorReportJob(now)) }),
   notifications: async (now) => {
     const result = await runNotificationsJob(now);
     return { ...result };

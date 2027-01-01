@@ -9,6 +9,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { prisma, ciContains } from "@/lib/db";
 import { invoiceListFilterSchema, InvoiceListStatusFilter, type InvoiceListFilter } from "@/schemas";
 import { costCenterWhere } from "@/schemas/cost-center";
+import { projectWhere } from "@/schemas/project";
 import { effectiveInvoiceStatus, isPartiallyPaid, type EffectiveInvoiceStatus } from "@/domain/invoice/status";
 import { openAmountCents, payableBaseCents } from "@/domain/invoice/amounts";
 import { berlinDayEnd, berlinDayStart } from "@/lib/berlin-time";
@@ -135,6 +136,7 @@ export function invoiceFilterConditions(orgId: string, filter: InvoiceListFilter
   if (filter.customerId) and.push({ customerId: filter.customerId });
   if (filter.productId) and.push({ lines: { some: { productId: filter.productId, lineType: "ITEM" } } });
   if (filter.costCenterId) and.push(costCenterWhere(filter.costCenterId));
+  if (filter.projectId) and.push(projectWhere(filter.projectId));
   if (filter.paymentMethodId) and.push({ paymentMethodId: filter.paymentMethodId });
   if (filter.currency) and.push({ currency: filter.currency });
   if (filter.eInvoice === true) and.push({ xmlFormat: { not: null } });

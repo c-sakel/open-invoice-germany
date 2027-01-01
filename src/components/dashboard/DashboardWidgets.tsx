@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import type { DashboardSummary } from "@/domain/dashboard/summary";
 import type { MonthlyRevenuePoint } from "@/domain/reporting/revenue";
 import type { TopCustomer } from "@/domain/reporting/customers";
@@ -102,9 +102,9 @@ export function DashboardWidgets({
             );
             const cls = `block rounded-[var(--radius-card)] border p-4 ${NOTICE_TONE[n.tone]}`;
             return n.href ? (
-              <Link key={n.id} href={n.href} className={cls}>
+              <AllowedLink key={n.id} href={n.href} className={cls}>
                 {body}
-              </Link>
+              </AllowedLink>
             ) : (
               <div key={n.id} className={cls}>
                 {body}
@@ -135,11 +135,11 @@ export function DashboardWidgets({
             <Sparkline values={cash.paid.map((d) => d.value)} label="Zahlungseingang der letzten 12 Monate" />
           </Kpi>
         </Card>
-        <Link href="/dokumente?status=SENT" className="block">
+        <AllowedLink href="/dokumente?status=SENT" className="block">
           <Card className="h-full">
             <Kpi label="Offene Angebote" value={formatCents(summary.openQuotes.cents, currency)} hint={`${summary.openQuotes.count} Angebot(e)`} />
           </Card>
-        </Link>
+        </AllowedLink>
       </div>
 
       <Card title={smallBusiness?.applies ? "Umsatz je Monat mit Vorjahr" : "Umsatz je Monat (netto) mit Vorjahr"} action={<CsvLink href={`/api/reports/revenue.csv?months=24&currency=${encodeURIComponent(currency)}`} what="Umsatz je Monat" />}>

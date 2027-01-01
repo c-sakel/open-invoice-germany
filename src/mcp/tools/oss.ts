@@ -36,7 +36,7 @@ export function registerOssTools(server: McpServer, ctx: McpToolsContext): void 
     {
       title: "OSS-Meldung eines Quartals",
       description:
-        "Liefert die OSS-Meldung (EU-Regelung, § 18j UStG) eines Quartals aus den Rechnungen: rows je Land, Art (SERVICE | GOODS) und Steuersatz (Basispunkte, 2550 = 25,5 %) mit Netto und Steuer in Cent, corrections (Berichtigungen früherer Quartale je Zeitraum und Land), payableCents, Frist dueOn, undecided (Rechnungen mit 19 % oder 7 %, zu denen noch eine Antwort fehlt) und notices. Sendet nichts an das BZSt. Nur mit eingestelltem One-Stop-Shop. Hinweis zur Orientierung, keine steuerliche Beratung.",
+        "Liefert die OSS-Meldung (EU-Regelung, § 18j UStG) eines Quartals aus Rechnungen und sonstigen Einnahmen: rows je Land, Art (SERVICE | GOODS) und Steuersatz (Basispunkte, 2550 = 25,5 %) mit Netto und Steuer in Cent, corrections (Berichtigungen früherer Quartale je Zeitraum und Land), payableCents, Frist dueOn, undecided (Rechnungen mit 19 % oder 7 %, zu denen noch eine Antwort fehlt) und notices. Sendet nichts an das BZSt. Nur mit eingestelltem One-Stop-Shop. Hinweis zur Orientierung, keine steuerliche Beratung.",
       inputSchema: ossReturnQuerySchema.shape,
     },
     async (args): Promise<Result> => {

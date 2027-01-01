@@ -13,14 +13,14 @@ export const dynamic = "force-dynamic";
 export const POST = withApi<Record<string, string>>(async (_req, ctx) => {
   requireIdempotencyKey(ctx.idempotencyKey, IDEMPOTENCY_REQUIRED);
   return apiData(await addAccountGap(ctx.orgId, ctx.body, ctx.actor));
-}, { scope: "write" });
+}, { scope: "admin" });
 
 export const spec = {
   post: {
     path: "/api/v1/Accounting/AccountGap",
     method: "POST",
     summary: "Fehlendes Konto nachtragen (number, name, optional systemKey und kind); wartende Aufgaben werden wieder freigegeben. Idempotency-Key ist Pflicht",
-    scope: "write",
+    scope: "admin",
     request: { body: clarifyMissingAccountSchema },
     response: apiDataResponseSchema(accountGapSchema),
     errors: [400, 401, 403, 404, 409, 429],

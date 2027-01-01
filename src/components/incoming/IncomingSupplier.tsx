@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createContactFromIncomingAction, updateIncomingAction } from "@/app/eingang/actions";
@@ -83,9 +83,9 @@ export function IncomingSupplier({ id, editable, contact, suggestions }: Props) 
         <div className="flex flex-wrap items-center gap-3">
           <p className="min-w-0 break-words text-ink">
             Zugeordnet:{" "}
-            <Link href={`/kunden/${contact.id}`} className="font-medium underline">
+            <AllowedLink href={`/kunden/${contact.id}`} className="font-medium underline">
               {contact.name}
-            </Link>
+            </AllowedLink>
             {contact.customerNumber ? <span className="text-ink-soft"> ({contact.customerNumber})</span> : null}
           </p>
           {editable ? (

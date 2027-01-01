@@ -1,5 +1,5 @@
 import { IfAllowed } from "@/components/auth/RoleProvider";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { buttonClass } from "@/components/ui/Button";
 import { expenseForSource } from "@/domain/expense/suggest";
 import { orderOfReceipt } from "@/domain/transfer/orders";
@@ -18,9 +18,9 @@ export function IncomingTransferNote({ links: { order, payables } }: { links: Aw
   return (
     <p role="note" className="rounded-md bg-well px-3 py-2 text-sm text-ink">
       {payables.length > 0 ? "Überweisung vorbereitet" : "In einer Überweisungsdatei enthalten"}: {formatCents(order.amountCents)} zum {formatIsoDayDe(order.executionDay)}.{" "}
-      <Link href={`/buchhaltung/ueberweisungen/${order.orderId}`} className="font-medium text-pen hover:underline">
+      <AllowedLink href={`/buchhaltung/ueberweisungen/${order.orderId}`} className="font-medium text-pen hover:underline">
         Datei ansehen
-      </Link>
+      </AllowedLink>
     </p>
   );
 }
@@ -33,20 +33,20 @@ export function IncomingMoneyLinks({ id, links: { order, payables, expense }, re
     <div className="flex flex-wrap items-center gap-2 text-sm">
       {payable && !order ? (
         <IfAllowed>
-          <Link href={`/buchhaltung/ueberweisungen?beleg=${id}`} className={buttonClass("secondary", "sm")}>
+          <AllowedLink hide href={`/buchhaltung/ueberweisungen?beleg=${id}`} className={buttonClass("secondary", "sm")}>
             Überweisen
-          </Link>
+          </AllowedLink>
         </IfAllowed>
       ) : null}
       {expense ? (
-        <Link href={`/buchhaltung/regelmaessig/${expense.id}`} className={buttonClass("quiet", "sm")}>
+        <AllowedLink hide href={`/buchhaltung/regelmaessig/${expense.id}`} className={buttonClass("quiet", "sm")}>
           Regelmäßige Ausgabe: {expense.name}
-        </Link>
+        </AllowedLink>
       ) : recurring ? (
         <IfAllowed>
-          <Link href={`/buchhaltung/regelmaessig/neu?beleg=${id}`} className={buttonClass("quiet", "sm")}>
+          <AllowedLink hide href={`/buchhaltung/regelmaessig/neu?beleg=${id}`} className={buttonClass("quiet", "sm")}>
             Kommt regelmäßig
-          </Link>
+          </AllowedLink>
         </IfAllowed>
       ) : null}
     </div>

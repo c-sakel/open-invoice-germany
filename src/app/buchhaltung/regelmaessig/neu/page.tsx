@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { ExpenseForm } from "@/components/expense/ExpenseForm";
 import { NeedOrgNotice } from "@/components/NeedOrgNotice";
 import { PageHeader } from "@/components/PageHeader";
@@ -27,7 +27,7 @@ export default async function NeueAusgabePage({ searchParams }: { searchParams: 
       <PageHeader title="Regelmäßige Ausgabe" backHref="/buchhaltung/regelmaessig" backLabel="Regelmäßige Ausgaben" />
       {known ? (
         <p role="note" className="rounded-md bg-well px-4 py-3 text-sm">
-          {known.linked ? "Gehört schon zu" : "Von diesem Lieferanten gibt es schon"} <Link href={`/buchhaltung/regelmaessig/${known.id}`} className="font-medium text-pen hover:underline">{known.name}</Link>.
+          {known.linked ? "Gehört schon zu" : "Von diesem Lieferanten gibt es schon"} <AllowedLink href={`/buchhaltung/regelmaessig/${known.id}`} className="font-medium text-pen hover:underline">{known.name}</AllowedLink>.
         </p>
       ) : null}
       {known?.linked ? null : (

@@ -10,11 +10,23 @@ import { PIN_MODE_PER_FETCH, URL_HINT } from "./bank-fetch-ui";
 import { StoredPinFields, type PinFieldsState } from "./StoredPinForm";
 
 /** Bankzugang anlegen oder ändern. Die PIN wird nur bei der Anlage mit "PIN speichern" und Bestätigung abgelegt. */
-export function BankConnectionForm({ initial, onSaved, onCancel }: { initial?: BankConnectionClientView; onSaved?: () => void; onCancel?: () => void }) {
+export function BankConnectionForm({
+  initial,
+  preset,
+  onSaved,
+  onCancel,
+}: {
+  initial?: BankConnectionClientView;
+  /** Aus dem Bankverzeichnis bekannt: dann reicht der Anmeldename, der Rest steht zum Nachsehen dahinter. */
+  preset?: { label: string; bankCode: string; url: string };
+  /** Nach der Anlage mit dem neuen Bankzugang. */
+  onSaved?: (created?: BankConnectionClientView) => void;
+  onCancel?: () => void;
+}) {
   const router = useRouter();
-  const [label, setLabel] = useState(initial?.label ?? "");
-  const [bankCode, setBankCode] = useState(initial?.bankCode ?? "");
-  const [url, setUrl] = useState(initial?.url ?? "");
+  const [label, setLabel] = useState(initial?.label ?? preset?.label ?? "");
+  const [bankCode, setBankCode] = useState(initial?.bankCode ?? preset?.bankCode ?? "");
+  const [url, setUrl] = useState(initial?.url ?? preset?.url ?? "");
   const [userId, setUserId] = useState(initial?.userId ?? "");
   const [customerId, setCustomerId] = useState(initial?.customerId ?? "");
   const [pinMode, setPinMode] = useState<"PER_FETCH" | "STORED">("PER_FETCH");
@@ -36,11 +48,13 @@ export function BankConnectionForm({ initial, onSaved, onCancel }: { initial?: B
       setError(r.error);
       return;
     }
+    let created = r.data;
     if (!initial && pinMode === "STORED") {
       const payload = { pin: pinFields.pin, confirm: true as const };
       setPinFields({ pin: "", confirm: false });
       const s = await storeBankPinAction(r.data.id, payload);
       if (!s.ok) setError(s.error);
+      else created = s.data.find((c) => c.id === created.id) ?? created;
     }
     setBusy(false);
     setPinFields({ pin: "", confirm: false });
@@ -52,33 +66,46 @@ export function BankConnectionForm({ initial, onSaved, onCancel }: { initial?: B
       setCustomerId("");
       setPinMode("PER_FETCH");
     }
-    onSaved?.();
+    onSaved?.(initial ? undefined : created);
     router.refresh();
   }
+
+  const presetComplete = preset !== undefined && preset.bankCode !== "" && preset.url !== "";
+  const bankFields = (
+    <>
+      <label className="flex min-w-0 flex-col gap-1">
+        <span className="font-medium text-ink-soft">Bezeichnung</span>
+        <input className={`${inputCls} w-full min-w-0`} value={label} maxLength={60} autoComplete="off" onChange={(e) => setLabel(e.target.value)} />
+      </label>
+      <label className="flex min-w-0 flex-col gap-1">
+        <span className="font-medium text-ink-soft">Bankleitzahl (8 Ziffern)</span>
+        <input className={`${inputCls} w-full min-w-0`} value={bankCode} maxLength={8} inputMode="numeric" autoComplete="off" onChange={(e) => setBankCode(e.target.value)} />
+      </label>
+      <label className="flex min-w-0 flex-col gap-1 sm:col-span-2">
+        <span className="font-medium text-ink-soft">FinTS-Adresse der Bank</span>
+        <input className={`${inputCls} w-full min-w-0`} value={url} maxLength={400} autoComplete="off" spellCheck={false} placeholder="https://" onChange={(e) => setUrl(e.target.value)} />
+        <span className="text-xs text-ink-muted">{URL_HINT}</span>
+      </label>
+    </>
+  );
 
   return (
     <form onSubmit={submit} className="space-y-4 text-sm">
       <ErrorBanner message={error ?? undefined} />
+      {presetComplete ? (
+        <details className="rounded-[var(--radius-control)] bg-well/60 p-4">
+          <summary className="cursor-pointer font-medium text-ink-soft">Bankleitzahl und Adresse (schon ausgefüllt)</summary>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">{bankFields}</div>
+        </details>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
+        {presetComplete ? null : bankFields}
         <label className="flex min-w-0 flex-col gap-1">
-          <span className="font-medium text-ink-soft">Bezeichnung</span>
-          <input className={`${inputCls} w-full min-w-0`} value={label} maxLength={60} autoComplete="off" onChange={(e) => setLabel(e.target.value)} />
-        </label>
-        <label className="flex min-w-0 flex-col gap-1">
-          <span className="font-medium text-ink-soft">Bankleitzahl (8 Ziffern)</span>
-          <input className={`${inputCls} w-full min-w-0`} value={bankCode} maxLength={8} inputMode="numeric" autoComplete="off" onChange={(e) => setBankCode(e.target.value)} />
-        </label>
-        <label className="flex min-w-0 flex-col gap-1 sm:col-span-2">
-          <span className="font-medium text-ink-soft">FinTS-Adresse der Bank</span>
-          <input className={`${inputCls} w-full min-w-0`} value={url} maxLength={400} autoComplete="off" spellCheck={false} placeholder="https://" onChange={(e) => setUrl(e.target.value)} />
-          <span className="text-xs text-ink-muted">{URL_HINT}</span>
-        </label>
-        <label className="flex min-w-0 flex-col gap-1">
-          <span className="font-medium text-ink-soft">Anmeldename</span>
+          <span className="font-medium text-ink-soft">Anmeldename (wie im Online-Banking)</span>
           <input className={`${inputCls} w-full min-w-0`} value={userId} maxLength={30} autoComplete="off" onChange={(e) => setUserId(e.target.value)} />
         </label>
         <label className="flex min-w-0 flex-col gap-1">
-          <span className="font-medium text-ink-soft">Kunden-ID (optional)</span>
+          <span className="font-medium text-ink-soft">Kunden-ID (nur wenn deine Bank eine nennt)</span>
           <input className={`${inputCls} w-full min-w-0`} value={customerId} maxLength={30} autoComplete="off" onChange={(e) => setCustomerId(e.target.value)} />
         </label>
       </div>

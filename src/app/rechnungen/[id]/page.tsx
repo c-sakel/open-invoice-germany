@@ -16,6 +16,7 @@ import { DocumentChain } from "@/components/DocumentChain";
 import { AttachmentPanel } from "@/components/AttachmentPanel";
 import { TasksCard } from "@/components/task/TasksCard";
 import { openTasksFor } from "@/domain/task/tasks";
+import { taskWhere } from "@/domain/user-access/visible";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { listAttachments } from "@/domain/attachment/manage";
 import { LineItemsTable } from "@/components/LineItemsTable";
@@ -31,6 +32,8 @@ import { InternalNotesBox } from "@/components/detail/InternalNotesBox";
 import { loadNeighbors } from "@/domain/document/neighbors";
 import { listTags } from "@/domain/tag/manage";
 import { costCenterOptions } from "@/domain/cost-center/manage";
+import { projectOptions } from "@/domain/project/manage";
+import { ProjectPicker } from "@/components/project/ProjectPicker";
 import { CostCenterPicker } from "@/components/cost-center/CostCenterPicker";
 import { tagsForDocuments } from "@/domain/tag/list";
 import { refundablePaidCents } from "@/domain/invoice/amounts";
@@ -43,8 +46,7 @@ import { CorrectionSection } from "./_parts/CorrectionSection";
 import { PaymentSection } from "./_parts/PaymentSection";
 import { PayLinkSection } from "@/components/online-payment/PayLinkSection";
 import { loadInvoicePayLink } from "@/domain/online-payment/views";
-import { canWrite } from "@/lib/auth/roles";
-import { getViewer } from "@/lib/auth/server";
+import { pageRights } from "@/lib/auth/viewer-access";
 import { loadOnlinePaymentSettings } from "@/domain/online-payment/settings";
 import { finalizeWarningMessage, parseWarningCodes } from "@/domain/invoice/finalize-warnings";
 import { normalizeVatId } from "@/lib/vat-id";
@@ -73,7 +75,7 @@ export default async function InvoiceDetail({
   const liste = firstOf(listeParam);
 
   const org = await getActiveOrg();
-  const viewer = await getViewer();
+  const may = await pageRights();
   // G7 (Fix-Runde 2): findUnique(id) ohne orgId erlaubte fremden Organisationen den Zugriff
   // auf eine Rechnungsseite ueber die reine ID — jetzt mandantengeprueft.
   const invoice = await prisma.invoice.findFirst({
@@ -150,7 +152,7 @@ export default async function InvoiceDetail({
   const defaultPaymentMethodCode = invoice.customer.defaultPaymentMethod?.code ?? invoice.paymentMethod?.code ?? "TRANSFER";
 
   const attachments = await listAttachments(org.id, "INVOICE", invoice.id);
-  const tasks = await openTasksFor(org.id, { type: "INVOICE", id: invoice.id });
+  const tasks = await openTasksFor(org.id, { type: "INVOICE", id: invoice.id }, taskWhere(may));
 
   // Sammelrechnung: Herkunft je Positionsblock (Abo-Titel nur hier in der App, nie im Beleg).
   const blockRanges = collectiveBlockRanges(invoice.lines);
@@ -203,7 +205,7 @@ export default async function InvoiceDetail({
   // Online-Zahlung: Abschnitt nur bei Rechnungen ausser Entwurf, wenn ein Link existiert oder ein Zugang eingerichtet ist.
   const onlineSettings = vm.isInvoiceType && !vm.isDraft ? await loadOnlinePaymentSettings(org.id) : null;
   // Der Bezahllink selbst nur fuer Rollen, die ihn auch verschicken duerfen.
-  const payLinkViewRaw = onlineSettings ? await loadInvoicePayLink(org.id, invoice.id, { withUrl: viewer !== null && canWrite(viewer.role) }) : null;
+  const payLinkViewRaw = onlineSettings ? await loadInvoicePayLink(org.id, invoice.id, { withUrl: may.write("RECHNUNGEN") }) : null;
   // Konto des Link-Anbieters; ohne Link das Konto der Voreinstellung, sonst das erste mit Schluessel.
   const linkProvider = payLinkViewRaw?.link?.provider ?? null;
   const payAccount =
@@ -339,6 +341,7 @@ export default async function InvoiceDetail({
             paymentRuleRuns={paymentRuleRuns}
             autoSend={autoSendView ? { status: autoSendView.status, text: autoSendLabel(autoSendView), canRetry: canRetryAutoSend(autoSendView.status) } : null}
           />
+          <ProjectPicker kind="INVOICE" docId={invoice.id} current={invoice.projectId} options={await projectOptions(org.id, invoice.projectId)} customerId={invoice.customerId} />
           <CostCenterPicker kind="INVOICE" docId={invoice.id} current={invoice.costCenterId} options={await costCenterOptions(org.id, invoice.costCenterId)} hint="Nur für dich. Steht nicht auf der Rechnung." />
           <AttachmentPanel
             docType="INVOICE"

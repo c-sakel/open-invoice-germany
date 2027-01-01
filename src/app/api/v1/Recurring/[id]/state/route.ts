@@ -16,6 +16,7 @@ import { apiDataResponseSchema, type RouteSpec } from "@/api/spec";
 import { serializeRecurring, recurringSchema } from "@/api/serializers/recurring";
 import { MissedPeriodsChoice } from "@/schemas";
 import { updateRecurringInvoice } from "@/domain/recurring/update";
+import { requireSendForRecurringChange } from "@/api/recurring-send-scope";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,6 +29,7 @@ const bodySchema = z.object({
 
 export const POST = withApi<{ id: string }>(async (_req, ctx) => {
   const { state, missedPeriods } = bodySchema.parse(ctx.body);
+  await requireSendForRecurringChange(ctx.apiKey, ctx.params.id, { status: state });
   const updated = await updateRecurringInvoice(ctx.orgId, ctx.params.id, { status: state, ...(missedPeriods ? { missedPeriods } : {}) }, ctx.actor);
   return apiData(serializeRecurring(updated));
 }, { scope: "write" });

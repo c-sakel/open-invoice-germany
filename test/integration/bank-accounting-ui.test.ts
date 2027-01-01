@@ -171,18 +171,18 @@ describe("Seite", () => {
     expect(await open()).toContain("Vorschlag prüfen (1)");
   });
 
-  it("noch nie ein Umsatz: Anleitung in drei Schritten; mit Umsätzen auch ohne Treffer der Suche die Liste", async () => {
+  it("noch nie ein Umsatz: der Assistent „Konto verbinden“; mit Umsätzen auch ohne Treffer der Suche die Liste", async () => {
     const org = await mkBankAccountingOrg({ year: YEAR, name: "Bank Leer" });
     session.orgId = org.orgId;
     const { default: Page } = await import("@/app/bankabgleich/page");
     const open = async (params: { q?: string } = {}) => renderToStaticMarkup(await Page({ searchParams: Promise.resolve(params) }));
     const empty = await open();
-    for (const expected of ["Hol die Datei aus dem Onlinebanking", "Leg sie hier ab", "Nimm die Vorschläge an", 'href="/einstellungen/kontoabruf"']) expect(empty).toContain(expected);
+    for (const expected of ["Bei welcher Bank bist du?", "Name der Bank, Bankleitzahl oder IBAN"]) expect(empty).toContain(expected);
     expect(empty).not.toContain("Nachlese");
     expect(empty).not.toContain("Alles zugeordnet");
     await mkAccountingTx(org, { amountCents: 100, day: `${YEAR}-05-04`, direction: "CRDT", remittance: "Miete" });
     const searched = await open({ q: "gibt es nicht" });
-    expect(searched).not.toContain("Leg sie hier ab");
+    expect(searched).not.toContain("Bei welcher Bank bist du?");
     expect(searched).toContain("Keine Umsätze in dieser Ansicht.");
   });
 

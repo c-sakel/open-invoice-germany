@@ -7,7 +7,7 @@ import { NextRequest } from "next/server";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { dbInternal } from "@/lib/db";
 import { hashPassword } from "@/lib/auth/password";
-import { createSessionToken } from "@/lib/auth/session";
+import { sessionTokenFor } from "../helpers/session";
 import type { Role } from "@/lib/auth/roles";
 
 // Kennung im Test: "datei#name". Die Uebersetzung aus dem Manifest prueft action-names.test.ts.
@@ -41,7 +41,7 @@ async function user(role: string, data: Record<string, unknown> = {}) {
   return dbInternal.user.create({ data: { email: `rechte-${n}@example.com`, passwordHash: hash, role, orgId, ...data } });
 }
 const hash = hashPassword("nur-fuer-den-test-1");
-const tokenOf = (u: { id: string; passwordChangedAt: Date | null; sessionVersion: number }) => createSessionToken(u.id, u.passwordChangedAt?.getTime() ?? null, u.sessionVersion);
+const tokenOf = (u: { id: string; passwordChangedAt: Date | null; sessionVersion: number }) => sessionTokenFor(u.id, u.passwordChangedAt?.getTime() ?? null, u.sessionVersion);
 
 function request(token: string | null, method: string, path: string, headers: Record<string, string> = {}) {
   return new NextRequest(`http://localhost${path}`, {

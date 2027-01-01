@@ -22,6 +22,7 @@ import { pickTextTemplate } from "@/domain/text-template/pick";
 import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { assertAllowedTaxRates, ratesOfLines } from "@/domain/settings/tax-rates";
 import { assertAssignable } from "@/domain/cost-center/manage";
+import { assertProjectAssignable } from "@/domain/project/manage";
 import { NotFoundError } from "@/domain/errors";
 import { normalizeCardFields } from "./direct-debit";
 import { draftPayableCents, roundingAllowedFor } from "./amounts";
@@ -36,6 +37,8 @@ export interface CreateOptions {
   // Schlussrechnung) — gelten als zusaetzlich erlaubt (GoBD, kein Bypass, siehe
   // src/domain/settings/tax-rates.ts).
   inheritedTaxRates?: readonly number[];
+  /** Projekt des Quellbelegs oder der Zeiten: gilt auch, wenn es schon abgeschlossen ist. */
+  inheritedProjectId?: string | null;
   // Phase 14a, Task 1 (R1-R5): interne Verknuepfung zu einem Abo-Lauf. Bewusst NICHT Teil
   // von createInvoiceSchema — nur src/domain/recurring/run.ts setzt dieses Feld, kein
   // Bypass ueber Formular/REST/MCP moeglich.
@@ -215,6 +218,7 @@ export async function prepareDraftInvoice(
   const documentDiscountCents = hasExplicitDiscount ? (input.documentDiscountCents ?? 0) : 0;
 
   if (input.costCenterId) await assertAssignable(tx, orgId, input.costCenterId);
+  if (input.projectId && input.projectId !== opts.inheritedProjectId) await assertProjectAssignable(tx, orgId, input.projectId);
 
   // Bestellreferenz (§28): Eingabe > Customer.orderReference (BT-13).
   const orderNumber = input.orderNumber ?? customer.orderReference ?? undefined;
@@ -263,6 +267,7 @@ export async function prepareDraftInvoice(
     orderNumber,
     internalReference: input.internalReference,
     costCenterId: input.costCenterId ?? null,
+    projectId: input.projectId ?? null,
     contactPersonId,
     billingAddressId,
     shippingAddressId,

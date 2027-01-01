@@ -63,3 +63,31 @@ export const passwordResetConfirmSchema = z
     path: ["newPasswordRepeat"],
   });
 export type PasswordResetConfirmInput = z.infer<typeof passwordResetConfirmSchema>;
+
+/** Heikle Änderung am eigenen Konto: Passwort, bei aktiver Zwei-Faktor-Anmeldung zusätzlich ein Code. */
+export const confirmAccountSchema = z.object({ password: z.string().min(1).max(1024), code: z.string().trim().max(32).optional() });
+
+const b64url = (max: number) => z.string().regex(/^[A-Za-z0-9_-]+$/).max(max);
+const credentialBase = { id: b64url(1400), rawId: b64url(1400), type: z.literal("public-key"), clientExtensionResults: z.record(z.string(), z.unknown()).default({}), authenticatorAttachment: z.string().max(40).nullish().transform((v) => v ?? undefined) };
+
+/** Antwort des Browsers beim Anmelden mit einem Passkey (die Prüfung macht die WebAuthn-Bibliothek). */
+export const passkeyLoginSchema = z.object({
+  response: z.object({
+    ...credentialBase,
+    response: z.object({ clientDataJSON: b64url(8000), authenticatorData: b64url(8000), signature: b64url(8000), userHandle: b64url(200).nullish().transform((v) => v ?? undefined) }),
+  }),
+});
+
+/** Antwort des Browsers beim Hinzufügen eines Passkeys. */
+export const passkeyRegisterSchema = z.object({
+  name: z.string().trim().max(60).optional(),
+  response: z.object({
+    ...credentialBase,
+    response: z.object({ clientDataJSON: b64url(8000), attestationObject: b64url(60000), transports: z.array(z.string().regex(/^[a-z-]{1,20}$/)).max(8).optional() }),
+  }),
+});
+
+const rowId = z.string().min(1).max(40);
+/** Ein Gerät abmelden oder alle anderen. */
+export const endSessionsSchema = z.union([z.object({ id: rowId }).strict(), z.object({ others: z.literal(true) }).strict()]);
+export const removePasskeySchema = z.object({ id: rowId });

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { reverseDepreciationAction, runDepreciationAction } from "@/app/actions/accounting-asset";
@@ -93,9 +93,9 @@ export function DepreciationPreview({ preview, initialKey, enabled, booked, reop
       {preview.candidates.length > 0 && (
         <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">
           {`Es gibt ${preview.candidates.length} Buchungszeile(n) auf Anlagekonten ohne Anlagegut. `}
-          <Link href="/buchhaltung/anlagen" className="font-medium text-pen hover:underline">
+          <AllowedLink href="/buchhaltung/anlagen" className="font-medium text-pen hover:underline">
             Zu den Anlagen
-          </Link>
+          </AllowedLink>
         </p>
       )}
       {preview.credits.length > 0 && (
@@ -124,9 +124,9 @@ export function DepreciationPreview({ preview, initialKey, enabled, booked, reop
                 <tr key={i.assetId} data-skipped={skipped ? "true" : "false"} className={action ? "bg-stamp-tint/12" : skipped ? "bg-well text-ink-muted" : undefined}>
                   <td className="px-4 py-2 tabular-nums">{i.number}</td>
                   <td className="px-4 py-2">
-                    <Link href={`/buchhaltung/anlagen/${encodeURIComponent(i.assetId)}`} className="font-medium text-pen hover:underline">
+                    <AllowedLink href={`/buchhaltung/anlagen/${encodeURIComponent(i.assetId)}`} className="font-medium text-pen hover:underline">
                       {i.name}
-                    </Link>
+                    </AllowedLink>
                   </td>
                   <td className="px-4 py-2">{`${GROUP_LABEL[i.group]}, ${METHOD_LABEL[i.method]}`}</td>
                   <td className="px-4 py-2 text-right tabular-nums">{formatCents(i.amountCents)}</td>

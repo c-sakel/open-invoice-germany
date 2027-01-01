@@ -10,7 +10,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import { dbInternal } from "@/lib/db";
 import { logActivity } from "@/domain/activity/log";
-import { createApiKeyInputSchema, type ApiKeyScope, type CreateApiKeyInput } from "@/schemas";
+import { ValidationError } from "@/domain/errors";
+import { isIpEntryWithin } from "@/lib/net/ip-allow";
+import { createApiKeyInputSchema, type CreateApiKeyInput } from "@/schemas";
+import { toApiKeySummary, type ApiKeySummary } from "./list";
 
 const TOKEN_PREFIX = "oig_";
 
@@ -50,19 +53,28 @@ export function slugifyKeyName(name: string): string {
   return slug || "key";
 }
 
-export interface CreatedApiKey {
-  id: string;
-  name: string;
-  prefix: string;
-  scopes: ApiKeyScope[];
+export interface CreatedApiKey extends ApiKeySummary {
   /** Klartext-Token — nur hier, nie wieder abrufbar. */
   token: string;
-  expiresAt: Date | null;
-  createdAt: Date;
 }
 
-export async function createApiKey(orgId: string, input: CreateApiKeyInput, createdBy?: string | null): Promise<CreatedApiKey> {
+/**
+ * Adressliste fuer einen Schluessel, den ein anderer Schluessel anlegt oder aendert: ist der aufrufende Schluessel auf Adressen
+ * begrenzt, gilt das auch fuer alles, was er vergibt. Sonst liesse sich die Sperre mit einem zweiten Schluessel umgehen.
+ */
+export function allowedIpsWithin(requested: string[] | null, issuer: readonly string[] | null | undefined): string[] | null {
+  if (!issuer) return requested;
+  if (requested === null) return [...issuer];
+  if (!requested.every((ip) => isIpEntryWithin(ip, issuer))) {
+    throw new ValidationError("Dieser Schlüssel darf nur Adressen vergeben, die für ihn selbst freigegeben sind.");
+  }
+  return requested;
+}
+
+/** `issuerIps`: Adressliste des aufrufenden API-Schluessels (nur API), siehe `allowedIpsWithin`. */
+export async function createApiKey(orgId: string, input: CreateApiKeyInput, createdBy?: string | null, issuerIps?: readonly string[] | null): Promise<CreatedApiKey> {
   const parsed = createApiKeyInputSchema.parse(input);
+  const allowedIps = allowedIpsWithin(parsed.allowedIps ?? null, issuerIps);
   const { token, prefix, hash } = generateApiToken();
   const row = await dbInternal.apiKey.create({
     data: {
@@ -73,6 +85,8 @@ export async function createApiKey(orgId: string, input: CreateApiKeyInput, crea
       scopesJson: parsed.scopes.join(","),
       expiresAt: parsed.expiresAt ? new Date(parsed.expiresAt) : null,
       createdBy: createdBy ?? null,
+      rightsJson: parsed.rights ? JSON.stringify(parsed.rights) : null,
+      allowedIpsJson: allowedIps ? JSON.stringify(allowedIps) : null,
     },
   });
   // Fix-Welle (Should-fix 6): Anlage eines Credentials, das lesend UND schreibend auf
@@ -85,16 +99,8 @@ export async function createApiKey(orgId: string, input: CreateApiKeyInput, crea
     entityId: row.id,
     type: "CREATED",
     actor: createdBy ?? "system",
-    data: { name: row.name, prefix: row.prefix, scopes: parsed.scopes },
+    data: { name: row.name, prefix: row.prefix, scopes: parsed.scopes, rights: parsed.rights ?? null, allowedIps },
   });
 
-  return {
-    id: row.id,
-    name: row.name,
-    prefix: row.prefix,
-    scopes: parsed.scopes,
-    token,
-    expiresAt: row.expiresAt,
-    createdAt: row.createdAt,
-  };
+  return { ...toApiKeySummary(row), token };
 }

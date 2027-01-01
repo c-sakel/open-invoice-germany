@@ -17,6 +17,10 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams()
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers({ host: "localhost:3000", "sec-fetch-site": session.site }) }));
 vi.mock("@/lib/auth/server", () => ({ getCurrentUserId: async () => session.userId }));
+vi.mock("@/lib/auth/viewer-access", async (orig) => {
+  const real = await orig<typeof import("@/lib/auth/viewer-access")>();
+  return { ...real, pageRights: async () => real.rightsFor("INHABER") };
+});
 vi.mock("@/lib/org", () => ({ getActiveOrg: async () => ({ id: session.orgId }) }));
 
 const YEAR = 2451;

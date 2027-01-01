@@ -26,6 +26,7 @@ import { lockOrganization } from "@/lib/db-lock";
 import { berlinYear } from "@/lib/berlin-time";
 import { POSTING_BATCH } from "./constants";
 import { AccountingError } from "./errors";
+import { ensureFiscalYears } from "./fiscal-year";
 import { runPostingTasks } from "./posting/runner";
 import type { PostingOrigin } from "./posting/enqueue";
 
@@ -62,6 +63,7 @@ const optionsSchema = z
 
 /** Fehlende Voraussetzungen als feste Kennungen (leer = erfuellt). */
 async function missingPreconditions(orgId: string, now: Date): Promise<{ missing: string[]; start: Date | null }> {
+  await ensureFiscalYears(orgId, now);
   const settings = await dbInternal.accountingSettings.findUnique({
     where: { orgId },
     select: { setupCompletedAt: true, enabled: true, bookkeepingStart: true },

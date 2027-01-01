@@ -12,6 +12,7 @@
 import { revalidatePath } from "next/cache";
 import { z, ZodError } from "zod";
 import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
+import type { Access } from "@/lib/auth/roles";
 import { SecretsUnavailableError } from "@/lib/crypto/secrets";
 import { InvalidOperationError, NotFoundError } from "@/domain/errors";
 import { LxpAuthError, LxpRequestError, LxpUnavailableError } from "@/lib/postal/letterxpress";
@@ -55,8 +56,8 @@ function errorText(e: unknown): string {
   return "Die Aktion ist fehlgeschlagen.";
 }
 
-async function actor(): Promise<string> {
-  return await requireSessionActor();
+async function actor(level: Access = "work"): Promise<string> {
+  return await requireSessionActor(level);
 }
 
 function revalidateAll(): void {
@@ -70,7 +71,7 @@ function revalidateAll(): void {
 export async function savePostalSettingsAction(input: unknown): Promise<{ ok: true; settings: PostalSettingsDto } | Fail> {
   try {
     const parsed = postalSettingsUiSchema.parse(input);
-    const org = await requireActionOrg();
+    const org = await requireActionOrg("owner");
     const current = await loadPostalSettings(org.id);
     const next = effectiveMode(parsed.enabled ?? current.enabled, parsed.mode ?? current.mode);
     // Jeder Wechsel in einen sendenden Modus (auch TEST -> LIVE) braucht die Kostenbestaetigung.
@@ -80,7 +81,7 @@ export async function savePostalSettingsAction(input: unknown): Promise<{ ok: tr
         error: "Der Versand überträgt Daten an einen Dritten und kann Kosten verursachen. Bitte die Bestätigung setzen.",
       };
     }
-    const saved = await savePostalSettings(org.id, parsed, { actor: await actor(), source: "UI" });
+    const saved = await savePostalSettings(org.id, parsed, { actor: await actor("owner"), source: "UI" });
     revalidateAll();
     return { ok: true, settings: toSettingsDto(saved) };
   } catch (e) {
@@ -91,7 +92,7 @@ export async function savePostalSettingsAction(input: unknown): Promise<{ ok: tr
 /** Fragt NUR das Guthaben ab (lesend); versendet nichts. */
 export async function testPostalConnectionAction(): Promise<{ ok: true; balanceCents: number } | Fail> {
   try {
-    const org = await requireActionOrg();
+    const org = await requireActionOrg("owner");
     const res = await testPostalConnection(org.id);
     revalidatePath("/einstellungen/post");
     return res.ok ? { ok: true, balanceCents: res.balanceCents } : { ok: false, error: res.error };

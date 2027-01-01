@@ -57,3 +57,13 @@ describe("clientIpFromHeaders", () => {
     expect(warn).toHaveBeenCalled();
   });
 });
+
+describe("nur echte Adressen", () => {
+  it("beliebiger Text in der Kopfzeile wird kein Zaehlerschluessel; Port und Klammern sind erlaubt", () => {
+    process.env.CLIENT_IP_SOURCE = "x-real-ip";
+    for (const bad of ["x".repeat(5000), "unbekannt", "1.2.3", "999.1.1.1", "<script>"]) expect(clientIpFromHeaders(h({ "x-real-ip": bad })), bad.slice(0, 20)).toBeNull();
+    expect(clientIpFromHeaders(h({ "x-real-ip": "203.0.113.5:4711" }))).toBe("203.0.113.5");
+    expect(clientIpFromHeaders(h({ "x-real-ip": "[2001:db8::1]:443" }))).toBe("2001:db8::1");
+    expect(clientIpFromHeaders(h({ "x-real-ip": "2001:db8::1" }))).toBe("2001:db8::1");
+  });
+});

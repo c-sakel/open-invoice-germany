@@ -1,5 +1,5 @@
 // src/app/dokumente/[id]/_parts/DocumentStatusCard.tsx
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { addressCountryLine } from "@/lib/countries";
 import { StatusBadge } from "@/components/StatusBadge";
 import { StatusCard, type StatusRow } from "@/components/detail/StatusCard";
@@ -109,9 +109,9 @@ export function DocumentStatusCard({
     {
       label: "Kunde",
       value: (
-        <Link href={`/kunden/${q.customer.id}`} className="text-pen hover:underline">
+        <AllowedLink href={`/kunden/${q.customer.id}`} className="text-pen hover:underline">
           {q.customer.name}
-        </Link>
+        </AllowedLink>
       ),
     },
   ];

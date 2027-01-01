@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { formatCents } from "@/lib/money";
 import type { AssetCandidate } from "@/domain/accounting/asset/read";
 import { buttonClass } from "@/components/ui/Button";
@@ -30,9 +30,9 @@ export function AssetCandidates({ candidates }: { candidates: readonly AssetCand
               <td className="px-4 py-2">{c.text}</td>
               <td className="px-4 py-2 text-right tabular-nums">{formatCents(c.amountCents)}</td>
               <td className="px-4 py-2 text-right">
-                <Link href={`/buchhaltung/anlagen?kandidat=${encodeURIComponent(c.lineId)}#neu`} className={buttonClass("secondary", "sm")}>
+                <AllowedLink hide href={`/buchhaltung/anlagen?kandidat=${encodeURIComponent(c.lineId)}#neu`} className={buttonClass("secondary", "sm")}>
                   Als Anlagegut übernehmen
-                </Link>
+                </AllowedLink>
               </td>
             </tr>
           ))}

@@ -15,6 +15,9 @@ export default async function PluginsPage() {
       <p className="max-w-3xl text-sm text-ink-soft">
         Plugins holen Rechnungen direkt bei Anbietern ab oder leiten Belege weiter. Jedes Plugin ist standardmäßig ausgeschaltet. Gebucht oder bezahlt wird dabei nichts.
       </p>
+      <p className="max-w-3xl text-sm text-ink-soft">
+        Du möchtest Bestellungen aus WooCommerce, Shopify, Shopware oder Amazon übernehmen? Das geht unter <Link href="/shops" className="font-medium text-pen hover:underline">Onlineshops</Link>.
+      </p>
       <ul className="grid max-w-4xl gap-4 sm:grid-cols-2">
         {plugins.map((p) => (
           <li key={p.id} className="flex flex-col gap-3 card p-5 text-sm">

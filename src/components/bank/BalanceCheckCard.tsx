@@ -20,7 +20,7 @@ export function BalanceCheckCard({ check }: { check: BalanceCheck }) {
         {check.accounts.map((a) => (
           <li key={a.accountNumber} className="space-y-1 card p-5">
             <p className="flex flex-wrap items-center gap-2 font-medium text-ink">
-              {a.accountNumber} {a.accountName} <span className="font-normal text-ink-muted">{a.ibanMasked}</span>
+              {a.accountNumber} {a.accountName} {a.ibanMasked.startsWith("XP") ? null : <span className="font-normal text-ink-muted">{a.ibanMasked}</span>}
               <span
                 className={`rounded px-1.5 py-0.5 text-xs font-medium ${a.status === "OK" ? "bg-ledger-tint/12 text-ledger" : a.status === "DEVIATION" ? "bg-stamp-tint/12 text-stamp" : "bg-well text-ink-muted"}`}
               >

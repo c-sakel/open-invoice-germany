@@ -40,7 +40,7 @@ export function ScaDialog({ challenge, busy, onContinue, onCancel }: Props) {
   return (
     <section role="dialog" aria-label="Freigabe" className="space-y-3 rounded-md border border-pen/40 bg-paper p-4 text-sm">
       {challenge.decoupled ? (
-        <p className="font-medium text-ink">Bitte in Ihrer Banking-App freigeben.</p>
+        <p className="font-medium text-ink">Bitte in deiner Banking-App freigeben.</p>
       ) : (
         <p className="font-medium text-ink">Bitte die TAN eingeben.</p>
       )}

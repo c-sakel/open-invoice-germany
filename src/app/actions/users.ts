@@ -5,11 +5,14 @@ import { headers } from "next/headers";
 import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
 import { parseRole } from "@/lib/auth/roles";
 import { resolveBaseUrl } from "@/lib/http/base-url";
-import { inviteUser, invitationPath, renewInvitation, revokeInvitation, sendInvitationMail, type CreatedInvitation } from "@/domain/auth/invitations";
-import { removeUser, setUserBlocked, updateUser } from "@/domain/auth/users";
+import { inviteMember, updateMember } from "@/domain/user-access/rights";
+import { clientIpFromHeaders } from "@/lib/http/client-ip";
+import { requireConfirmation } from "@/domain/auth/confirm";
+import { invitationPath, openInvitationRole, renewInvitation, revokeInvitation, sendInvitationMail, type CreatedInvitation } from "@/domain/auth/invitations";
+import { ownerState, removeUser, setUserBlocked } from "@/domain/auth/users";
 import { InvalidOperationError } from "@/domain/errors";
 import { describeError } from "@/lib/safe-error";
-import { userIdSchema, type InviteUserInput, type UpdateUserInput } from "@/schemas/user";
+import { inviteUserSchema, memberRightsSchema, userIdSchema, type InviteMemberInput, type UpdateMemberInput } from "@/schemas/user";
 import { actionError } from "./action-error";
 import type { ActionResult } from "./result";
 
@@ -21,6 +24,11 @@ export interface InvitationResult extends ActionResult {
   email?: string;
   /** Mail gewuenscht, aber nicht verschickt: Grund in Alltagssprache. */
   mailError?: string;
+}
+
+/** Wer Inhaber wird, darf alles, auch andere Inhaber entfernen: dafür reicht die offene Sitzung nicht. */
+async function confirmOwner(actor: string, proof: unknown): Promise<void> {
+  await requireConfirmation(actor, proof, { ip: clientIpFromHeaders(await headers()) ?? undefined });
 }
 
 async function invitationResult(orgId: string, inv: CreatedInvitation, role: string, sendMail: boolean): Promise<InvitationResult> {
@@ -36,20 +44,28 @@ async function invitationResult(orgId: string, inv: CreatedInvitation, role: str
   }
 }
 
-export async function inviteUserAction(input: InviteUserInput, sendMail: boolean): Promise<InvitationResult> {
+export async function inviteUserAction(input: InviteMemberInput, sendMail: boolean, proof?: unknown): Promise<InvitationResult> {
   try {
-    const org = await requireActionOrg();
-    const inv = await inviteUser(org.id, input, await requireSessionActor());
+    const org = await requireActionOrg("owner");
+    const actor = await requireSessionActor("owner");
+    // Erst die Eingabe pruefen: Ein Code gilt nur einmal und soll nicht an einem Tippfehler verloren gehen.
+    const { role } = memberRightsSchema.parse(input);
+    inviteUserSchema.pick({ email: true }).parse(input);
+    if (role === "INHABER") await confirmOwner(actor, proof);
+    const inv = await inviteMember(org.id, input, actor);
     return await invitationResult(org.id, inv, input.role, sendMail === true);
   } catch (e) {
     return actionError(e, "inviteUserAction", "Einladen fehlgeschlagen.");
   }
 }
 
-export async function renewInvitationAction(id: string): Promise<InvitationResult> {
+export async function renewInvitationAction(id: string, proof?: unknown): Promise<InvitationResult> {
   try {
-    const org = await requireActionOrg();
-    const inv = await renewInvitation(org.id, userIdSchema.parse(id), await requireSessionActor());
+    const org = await requireActionOrg("owner");
+    const actor = await requireSessionActor("owner");
+    const invitationId = userIdSchema.parse(id);
+    if ((await openInvitationRole(org.id, invitationId)) === "INHABER") await confirmOwner(actor, proof);
+    const inv = await renewInvitation(org.id, invitationId, actor);
     return await invitationResult(org.id, inv, "", false);
   } catch (e) {
     return actionError(e, "renewInvitationAction", "Der neue Link ließ sich nicht erstellen.");
@@ -58,8 +74,8 @@ export async function renewInvitationAction(id: string): Promise<InvitationResul
 
 export async function revokeInvitationAction(id: string): Promise<ActionResult> {
   try {
-    const org = await requireActionOrg();
-    await revokeInvitation(org.id, userIdSchema.parse(id), await requireSessionActor());
+    const org = await requireActionOrg("owner");
+    await revokeInvitation(org.id, userIdSchema.parse(id), await requireSessionActor("owner"));
     revalidatePath(PATH);
     return { ok: true, message: "Einladung zurückgezogen." };
   } catch (e) {
@@ -67,21 +83,30 @@ export async function revokeInvitationAction(id: string): Promise<ActionResult> 
   }
 }
 
-export async function updateUserAction(id: string, input: UpdateUserInput): Promise<ActionResult> {
+export async function updateUserAction(id: string, input: UpdateMemberInput, proof?: unknown): Promise<ActionResult> {
   try {
-    const org = await requireActionOrg();
-    await updateUser(org.id, userIdSchema.parse(id), input, await requireSessionActor());
-    revalidatePath(PATH);
+    const org = await requireActionOrg("owner");
+    const actor = await requireSessionActor("owner");
+    const userId = userIdSchema.parse(id);
+    if (memberRightsSchema.parse(input).role === "INHABER" && !(await ownerState(org.id, userId)).owner) await confirmOwner(actor, proof);
+    await updateMember(org.id, userId, input, actor);
+    revalidatePath(PATH, "layout");
     return { ok: true, message: "Gespeichert." };
   } catch (e) {
     return actionError(e, "updateUserAction", "Speichern fehlgeschlagen.");
   }
 }
 
-export async function setUserBlockedAction(id: string, blocked: boolean): Promise<ActionResult> {
+export async function setUserBlockedAction(id: string, blocked: boolean, proof?: unknown): Promise<ActionResult> {
   try {
-    const org = await requireActionOrg();
-    await setUserBlocked(org.id, userIdSchema.parse(id), blocked === true, await requireSessionActor());
+    const org = await requireActionOrg("owner");
+    const actor = await requireSessionActor("owner");
+    const userId = userIdSchema.parse(id);
+    if (blocked !== true) {
+      const target = await ownerState(org.id, userId);
+      if (target.owner && target.blocked) await confirmOwner(actor, proof);
+    }
+    await setUserBlocked(org.id, userId, blocked === true, actor);
     revalidatePath(PATH);
     return { ok: true, message: blocked ? "Gesperrt. Alle Sitzungen sind beendet." : "Wieder freigegeben." };
   } catch (e) {
@@ -91,8 +116,8 @@ export async function setUserBlockedAction(id: string, blocked: boolean): Promis
 
 export async function removeUserAction(id: string): Promise<ActionResult> {
   try {
-    const org = await requireActionOrg();
-    await removeUser(org.id, userIdSchema.parse(id), await requireSessionActor());
+    const org = await requireActionOrg("owner");
+    await removeUser(org.id, userIdSchema.parse(id), await requireSessionActor("owner"));
     revalidatePath(PATH);
     return { ok: true, message: "Entfernt." };
   } catch (e) {

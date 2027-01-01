@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { NeedOrgNotice } from "@/components/NeedOrgNotice";
 import { PageHeader } from "@/components/PageHeader";
 import { YearNav } from "@/components/accounting/report/ReportHeader";
@@ -152,7 +152,7 @@ export default async function PlanungPage({ searchParams }: { searchParams: Prom
         {header}
         <p className="text-sm text-ink-soft">
           Gib je Gruppe einen Betrag fürs Jahr ein (er wird gleichmäßig verteilt) oder plane Monat für Monat.{" "}
-          <Link href={`${BASE}?year=${year}`} className="font-medium text-pen hover:underline">Zurück zum Vergleich</Link>
+          <AllowedLink href={`${BASE}?year=${year}`} className="font-medium text-pen hover:underline">Zurück zum Vergleich</AllowedLink>
         </p>
         <PlanForm key={`${year}|${JSON.stringify(initial)}`} year={year} initial={initial} monthNames={MONTH_NAMES} />
         <Card title={`Aus ${year - 1} übernehmen`}>
@@ -168,14 +168,14 @@ export default async function PlanungPage({ searchParams }: { searchParams: Prom
       {header}
       {c.hasPlan ? (
         <p>
-          <Link href={`${BASE}?year=${year}&ansicht=bearbeiten`} className={buttonClass("primary")}>Plan bearbeiten</Link>
+          <AllowedLink hide href={`${BASE}?year=${year}&ansicht=bearbeiten`} className={buttonClass("primary")}>Plan bearbeiten</AllowedLink>
         </p>
       ) : (
         <Card title={`Noch kein Plan für ${year}`}>
           <p className="mb-4 max-w-prose text-sm text-ink-soft">Am schnellsten geht es mit den Werten aus {year - 1}. Du kannst danach alles ändern. Monate, die {year - 1} noch nicht vorbei sind, bekommen den Durchschnitt der übrigen.</p>
           <PrefillForm year={year} hasPlan={false} />
           <p className="mt-4 text-sm">
-            <Link href={`${BASE}?year=${year}&ansicht=bearbeiten`} className="font-medium text-pen hover:underline">Lieber selbst eintragen</Link>
+            <AllowedLink href={`${BASE}?year=${year}&ansicht=bearbeiten`} className="font-medium text-pen hover:underline">Lieber selbst eintragen</AllowedLink>
           </p>
         </Card>
       )}

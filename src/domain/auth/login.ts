@@ -42,16 +42,8 @@ import { accessEnded } from "@/lib/auth/access-ended";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { rateLimit } from "@/lib/rate-limit";
 import { loginSchema, changePasswordSchema } from "@/schemas/auth";
-import {
-  IP_RATE_LIMIT,
-  IP_RATE_WINDOW_MS,
-  UNKNOWN_ACCOUNT_ID,
-  clearAttempts,
-  lockState,
-  logAccountEvent,
-  registerFailedAttempt,
-  voidResetTokens,
-} from "@/domain/auth/attempts";
+import { IP_RATE_LIMIT, IP_RATE_WINDOW_MS, UNKNOWN_ACCOUNT_ID, clearAttempts, failAttempt, logAccountEvent, releaseAttempt, reserveAttempt, voidResetTokens } from "@/domain/auth/attempts";
+import { endAllSessions } from "@/domain/auth/sessions";
 
 // Einmal beim Laden des Moduls berechnet (scrypt ist bewusst langsam) — derselbe Hash
 // wird fuer JEDE unbekannte E-Mail-Adresse verglichen, damit `verifyPassword` fuer
@@ -78,11 +70,12 @@ export async function attemptLogin(rawInput: unknown, ctx: { ip?: string; now?: 
 
   const user = await dbInternal.user.findUnique({
     where: { email: input.email },
-    select: { id: true, passwordHash: true, failedLoginCount: true, lockedUntil: true, totpEnabledAt: true, blockedAt: true, accessExpiresAt: true },
+    select: { id: true, passwordHash: true, totpEnabledAt: true, blockedAt: true, accessExpiresAt: true },
   });
+  const attempt = user ? await reserveAttempt(user.id, { ip: ctx.ip, now }) : null;
   const passwordOk = verifyPassword(input.password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
 
-  if (!user) {
+  if (!user || !attempt) {
     // Unbekannte E-Mail (Fix-Welle 3, must — Laufzeit-Leak): dieselbe Protokollarbeit wie
     // ein Fehlversuch gegen ein bekanntes Konto (Organisations-Lookup + ActivityLog-
     // Eintrag), damit die Laufzeit nicht mehr verraet, ob die Adresse existiert. Kein
@@ -92,27 +85,29 @@ export async function attemptLogin(rawInput: unknown, ctx: { ip?: string; now?: 
     return { status: "invalid" };
   }
 
-  const { isLocked, retryAfterMs } = lockState(user, now);
-
   // Waehrend einer aktiven Sperre gibt es nur EINE Antwort, unabhaengig vom Passwort —
   // sonst waere die Sperre ein Passwort-Orakel (richtig -> "locked", falsch -> "invalid").
   // Der scrypt-Vergleich oben lief trotzdem (gleiche Laufzeit), das Ergebnis wird nicht benutzt.
-  if (isLocked) return { status: "locked", retryAfterMs };
+  if (attempt.locked) return { status: "locked", retryAfterMs: attempt.retryAfterMs };
 
   if (!passwordOk) {
-    await registerFailedAttempt(user, { ip: ctx.ip, now }, "falsches Passwort");
+    await failAttempt(user.id, { ip: ctx.ip, now }, "falsches Passwort");
     return { status: "invalid" };
   }
 
   // Erst nach dem richtigen Passwort: wer es nicht kennt, erfaehrt nicht, dass das Konto gesperrt oder abgelaufen ist.
-  if (accessEnded(user, now)) return { status: "access_ended" };
+  if (accessEnded(user, now)) {
+    await releaseAttempt(user.id);
+    return { status: "access_ended" };
+  }
 
   if (user.totpEnabledAt !== null) {
     // Zweiter Faktor aktiv: Zaehler und Sperre bleiben UNVERAENDERT und `lastLoginAt` wird
     // nicht gesetzt — wer das Passwort kennt, soll den Fehlversuchszaehler nicht per
     // richtigem Passwort zuruecksetzen koennen, sonst waeren Codeversuche unbegrenzt
     // (Passwort, falscher Code, Passwort, ...). Zurueckgesetzt wird erst nach bestandenem
-    // zweiten Faktor (`verifySecondFactor`).
+    // zweiten Faktor (`verifySecondFactor`); nur die eigene Buchung geht zurueck.
+    await releaseAttempt(user.id);
     return { status: "second_factor", userId: user.id };
   }
 
@@ -144,19 +139,19 @@ export async function changePassword(userId: string, rawInput: unknown, ctx: { i
 
   const user = await dbInternal.user.findUnique({
     where: { id: userId },
-    select: { id: true, passwordHash: true, failedLoginCount: true, lockedUntil: true },
+    select: { id: true, passwordHash: true },
   });
   // Konto zwischen Sitzungspruefung und hier entfernt: wie ein falsches Passwort behandeln.
   if (!user) return { status: "invalid_current_password" };
 
-  const { isLocked, retryAfterMs } = lockState(user, now);
+  const attempt = await reserveAttempt(user.id, { ip: ctx.ip, now });
   const currentOk = verifyPassword(input.currentPassword, user.passwordHash);
 
   // Wie attemptLogin: waehrend der Sperre antwortet nur "locked", das Passwort bleibt ungeprueft.
-  if (isLocked) return { status: "locked", retryAfterMs };
+  if (attempt.locked) return { status: "locked", retryAfterMs: attempt.retryAfterMs };
 
   if (!currentOk) {
-    await registerFailedAttempt(user, { ip: ctx.ip, now }, "falsches aktuelles Passwort (Passwortwechsel)");
+    await failAttempt(user.id, { ip: ctx.ip, now }, "falsches aktuelles Passwort (Passwortwechsel)");
     return { status: "invalid_current_password" };
   }
 
@@ -169,6 +164,7 @@ export async function changePassword(userId: string, rawInput: unknown, ctx: { i
     });
     // Offene Reset-Links verfallen mit der Passwortaenderung.
     await voidResetTokens(tx, user.id, now);
+    await endAllSessions(tx, user.id);
   });
   await logAccountEvent(user.id, "PASSWORD_CHANGED", ctx.ip, "Passwort erfolgreich geändert", now);
   return { status: "ok", passwordChangedAt: now };

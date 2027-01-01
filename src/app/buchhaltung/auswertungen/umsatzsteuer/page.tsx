@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { getActiveOrg } from "@/lib/org";
 import { buttonClass } from "@/components/ui/Button";
 import { getFiscalYearVat } from "@/domain/accounting/fiscal-year";
@@ -70,11 +70,11 @@ export default async function VatReturnPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="space-y-6">
-      <ReportNav current={BASE} year={ctx.year} />
+      <ReportNav />
       <YearNav base={BASE} years={ctx.years} year={ctx.year} />
       {report === null && <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Umsatzsteuer-Voranmeldung</h1>}
       {!ctx.enabled && <GateNotice setUp={ctx.setUp} />}
-      {error !== null && <ReportError text={error} />}
+      {error !== null && <ReportError text={error} year={ctx.year} />}
       {ctx.enabled && vatPeriod === "NONE" && (
         <p role="status" className="max-w-3xl rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">
           Für dieses Jahr ist keine Voranmeldung eingestellt. Der Voranmeldungszeitraum wird unter Einstellungen → Buchhaltung festgelegt.
@@ -83,14 +83,14 @@ export default async function VatReturnPage({ searchParams }: { searchParams: Pr
       {unit !== null && period !== null && (
         <nav aria-label="Zeitraum" className="flex flex-wrap gap-2 print:hidden">
           {periodsOf(unit).map((p) => (
-            <Link
+            <AllowedLink hide
               key={p}
               href={`${BASE}?${new URLSearchParams({ year: String(ctx.year), period: p, ...(ctx.formYear !== undefined ? { formYear: String(ctx.formYear) } : {}) }).toString()}`}
               aria-current={p === period ? "page" : undefined}
               className={buttonClass(p === period ? "primary" : "secondary", "sm")}
             >
               {unit === "MONTH" ? p : periodLabel(p)}
-            </Link>
+            </AllowedLink>
           ))}
         </nav>
       )}
@@ -103,13 +103,14 @@ export default async function VatReturnPage({ searchParams }: { searchParams: Pr
             meta={`Berichtsjahr ${report.year}, Formularjahr ${report.formYear}, ${report.taxation === "IST" ? "Ist-Versteuerung" : "Soll-Versteuerung"}, ${report.vatPeriod === "MONTH" ? "monatliche" : "vierteljährliche"} Voranmeldung${report.permanentExtension ? " mit Dauerfristverlängerung" : ""}`}
             complete={report.complete}
             notices={report.notices.filter((n) => n.kz === undefined)}
+            file={{ kind: "umsatzsteuer", year: report.year, period, formYear: ctx.formYear }}
             csvHref={`${BASE}/csv?${new URLSearchParams({ year: String(report.year), period, ...(ctx.formYear !== undefined ? { formYear: String(ctx.formYear) } : {}) }).toString()}`}
           >
             <FormYearNav base={BASE} years={formYears} year={report.year} formYear={report.formYear} extra={{ period }} />
           </ReportHeader>
-          <Link href={`/buchhaltung/umsatzsteuer?year=${report.year}&period=${period}`} className="inline-block text-sm font-medium text-pen hover:underline print:hidden">
+          <AllowedLink href={`/buchhaltung/umsatzsteuer?year=${report.year}&period=${period}`} className="inline-block text-sm font-medium text-pen hover:underline print:hidden">
             Schritt für Schritt vorbereiten
-          </Link>
+          </AllowedLink>
           <VatReturnTable report={report} />
           <SnapshotPanel
             kind="USTVA"

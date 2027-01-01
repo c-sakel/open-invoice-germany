@@ -15,7 +15,6 @@ vi.mock("@/app/actions/templates", () => ({ saveEmailTemplateAction: save }));
 vi.mock("@/app/actions/text-templates", () => ({ saveTextTemplateAction: save }));
 vi.mock("@/app/actions/exchange-rate", () => ({ upsertExchangeRateAction: save, refreshExchangeRatesAction: vi.fn() }));
 vi.mock("@/app/actions/base-interest-rate", () => ({ upsertBaseRateAction: save, deleteBaseRateAction: vi.fn() }));
-vi.mock("@/app/angebot/[token]/actions", () => ({ decideOfferAction: (_token: string, prev: ActionResult, fd: FormData) => save(prev, fd) }));
 
 import { CustomerForm } from "@/components/forms/CustomerForm";
 import { OrganizationForm } from "@/components/forms/OrganizationForm";
@@ -27,7 +26,7 @@ import { EmailTemplateForm } from "@/components/forms/EmailTemplateForm";
 import { TextTemplateForm } from "@/components/forms/TextTemplateForm";
 import { ManualRateForm } from "@/components/fx/ExchangeRateForm";
 import { BaseRateTable } from "@/components/dunning/BaseRateTable";
-import { DecisionForm } from "@/app/angebot/[token]/DecisionForm";
+import { DecisionForm } from "@/components/offer/DecisionForm";
 import { docStrings } from "@/lib/i18n/doc";
 import { documentSettingsInputSchema } from "@/schemas";
 
@@ -66,7 +65,7 @@ const FORMS: [string, () => React.ReactElement][] = [
   ["Textvorlage", () => <TextTemplateForm />],
   ["Kurs", () => <ManualRateForm />],
   ["Basiszinssatz", () => <BaseRateTable initial={[]} />],
-  ["Online-Annahme", () => <DecisionForm token="t" lang="de" strings={docStrings("de").publicOffer.form} />],
+  ["Online-Annahme", () => <DecisionForm decide={save} seen="x" lang="de" strings={docStrings("de").publicOffer.form} />],
 ];
 
 describe("Formulare behalten Eingaben nach einem Fehler", () => {
@@ -109,7 +108,7 @@ describe("ActionForm", () => {
   it("sendet den gedrueckten Knopf mit und sperrt ihn waehrend des Laufs", async () => {
     let finish: (r: ActionResult) => void = () => {};
     save.mockImplementation(() => new Promise<ActionResult>((r) => (finish = r)));
-    const { container, getByRole, findByText } = render(<DecisionForm token="t" lang="de" strings={docStrings("de").publicOffer.form} />);
+    const { container, getByRole, findByText } = render(<DecisionForm decide={save} seen="x" lang="de" strings={docStrings("de").publicOffer.form} />);
     const reject = container.querySelector('button[value="REJECTED"]') as HTMLButtonElement;
     fireEvent.change(container.querySelector('input[name="name"]') as HTMLInputElement, { target: { value: "Erika Muster" } });
     fireEvent.click(reject);

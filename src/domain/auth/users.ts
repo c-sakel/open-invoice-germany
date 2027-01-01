@@ -15,6 +15,7 @@ import { withChangeLogRetry } from "@/lib/chain-retry";
 import { appendChangeLog } from "@/domain/audit";
 import { voidResetTokens } from "@/domain/auth/attempts";
 import { instanceOrgId } from "@/domain/auth/instance";
+import { endAllSessions } from "@/domain/auth/sessions";
 import { InvalidOperationError, NotFoundError } from "@/domain/errors";
 import { updateUserSchema, type UpdateUserInput } from "@/schemas/user";
 
@@ -95,6 +96,7 @@ async function changeUser(orgId: string, userId: string, actor: string, now: Dat
       else {
         await tx.user.update({ where: { id: user.id }, data: change.data, select: { id: true } });
         await voidResetTokens(tx, user.id, now);
+        if (change.data.sessionVersion !== undefined) await endAllSessions(tx, user.id);
       }
       // Wer kein aktiver Inhaber mehr ist, soll auch ueber frueher verschickte Einladungen niemanden mehr hereinlassen.
       if (user.role === "INHABER" && (change.data === null || change.data.blockedAt || (change.data.role ?? "INHABER") !== "INHABER")) {
@@ -131,6 +133,12 @@ export async function updateUser(orgId: string, userId: string, raw: UpdateUserI
       },
     };
   });
+}
+
+/** Ist das Konto (schon) Inhaber, und ist es gesperrt? Ein Konto ohne Zuordnung stammt aus der Einrichtung. */
+export async function ownerState(orgId: string, userId: string): Promise<{ owner: boolean; blocked: boolean }> {
+  const user = await dbInternal.user.findFirst({ where: { id: userId, OR: [{ orgId }, { orgId: null }] }, select: { role: true, blockedAt: true } });
+  return { owner: user?.role === "INHABER", blocked: user?.blockedAt != null };
 }
 
 export async function setUserBlocked(orgId: string, userId: string, blocked: boolean, actor: string, now: Date = new Date()): Promise<void> {

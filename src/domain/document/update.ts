@@ -14,6 +14,7 @@ import { matchLines, normalizeLines } from "@/domain/document/lines";
 import { noteLinesOfSource, reattachNoteLines } from "@/domain/delivery-note/source-lines";
 import { resolveLineOssCategories } from "@/domain/product/oss-snapshot";
 import { NotFoundError } from "@/domain/errors";
+import { assertProjectAssignable } from "@/domain/project/manage";
 import { lockRow } from "@/lib/db-lock";
 import { assertAllowedTaxRates, ratesOfLines } from "@/domain/settings/tax-rates";
 import { updateDocumentSchema, resolveLineCategories, type TaxScheme as TaxSchemeValue } from "@/schemas";
@@ -62,6 +63,11 @@ export async function updateDraftDocument(orgId: string, id: string, rawInput: u
     if (input.customerReference !== undefined) { data.customerReference = input.customerReference; changedFields.push("customerReference"); }
     if (input.contactPersonId !== undefined) { data.contactPersonId = input.contactPersonId; changedFields.push("contactPersonId"); }
     if (input.billingAddressId !== undefined) { data.billingAddressId = input.billingAddressId; changedFields.push("billingAddressId"); }
+    if (input.projectId !== undefined && input.projectId !== quote.projectId) {
+      if (input.projectId !== null) await assertProjectAssignable(tx, orgId, input.projectId);
+      data.projectId = input.projectId;
+      changedFields.push("projectId");
+    }
 
     // Fix-Welle (K2): bei Kundenwechsel duerfen NICHT mitgesendete Referenzen (Ansprechpartner/
     // Rechnungsadresse) nicht unveraendert am neuen Kunden haengen bleiben — sie gehoerten

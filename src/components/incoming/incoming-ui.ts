@@ -182,6 +182,7 @@ const HISTORY_KEYS: Record<string, string> = {
   supplierContactId: "Zuordnung",
   internalNote: "Notiz",
   costCenterId: "Kostenstelle",
+  projectId: "Projekt",
   manual: "Kopfdaten von Hand",
   docType: "Belegtyp",
   suggestion: "Übernahme aus Auslesung",

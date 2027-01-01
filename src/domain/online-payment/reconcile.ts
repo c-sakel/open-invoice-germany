@@ -165,6 +165,8 @@ async function reconcileOnce(
           }
           await tx.paymentProviderAttempt.updateMany({ where: { id: attempt.id, orgId, providerPaymentRef: null }, data: { providerPaymentRef: paymentRef } });
         }
+        // Vorgangsnummer bei PayPal: Damit erkennt der Bankabgleich die Zahlung auf dem PayPal-Konto wieder.
+        if (state.paypalRef) await tx.paymentProviderAttempt.updateMany({ where: { id: attempt.id, orgId, paypalRef: null }, data: { paypalRef: state.paypalRef } });
         const prev = await tx.paymentProviderEvent.findFirst({
           where: { provider, objectId: state.objectId, result: { in: ["APPLIED", "TEST"] } },
           orderBy: [{ receivedAt: "desc" }, { id: "desc" }],

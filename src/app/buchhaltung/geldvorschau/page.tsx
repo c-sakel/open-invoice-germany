@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { CHART_COLORS } from "@/components/charts/types";
 import { ResponsiveBarChart } from "@/components/dashboard/ResponsiveBarChart";
 import { BalanceForm } from "@/components/forecast/BalanceForm";
@@ -24,7 +24,7 @@ function Items({ rows, late = false }: { rows: ForecastItem[]; late?: boolean })
       {rows.map((i, n) => (
         <li key={`${i.href}|${i.day}|${n}`} className="flex items-start justify-between gap-3 py-2">
           <span className="min-w-0">
-            <Link href={i.href} className={LINK}>{i.label}</Link>
+            <AllowedLink href={i.href} className={LINK}>{i.label}</AllowedLink>
             <span className="block text-ink-muted">
               {late ? "fällig seit " : ""}{formatIsoDayDe(i.day)}
               {i.note ? ` · ${i.note}` : ""}
@@ -48,7 +48,7 @@ export default async function GeldvorschauPage() {
         {header}
         <Card title="Wie viel Geld ist gerade auf deinen Bankkonten?">
           <p className="mb-4 max-w-prose text-sm text-ink-soft">
-            Ohne den heutigen Stand gibt es keine Vorschau. Liest du Kontoauszüge unter <Link href="/bankabgleich" className={LINK}>Zahlungen</Link> ein, kommt er von dort.
+            Ohne den heutigen Stand gibt es keine Vorschau. Liest du Kontoauszüge unter <AllowedLink href="/bankabgleich" className={LINK}>Zahlungen</AllowedLink> ein, kommt er von dort.
           </p>
           <BalanceForm />
         </Card>
@@ -126,7 +126,7 @@ export default async function GeldvorschauPage() {
           ))}
           {f.hints.map((h) => <li key={h}>{h}</li>)}
           <li>
-            Löhne, Einkommensteuer, Kredite und Privatentnahmen fehlen, solange du sie nicht als <Link href="/buchhaltung/regelmaessig" className={LINK}>regelmäßige Ausgabe</Link> anlegst.
+            Löhne, Einkommensteuer, Kredite und Privatentnahmen fehlen, solange du sie nicht als <AllowedLink href="/buchhaltung/regelmaessig" className={LINK}>regelmäßige Ausgabe</AllowedLink> anlegst.
           </li>
         </ul>
         <details className="mt-4">

@@ -26,7 +26,7 @@ beforeAll(async () => {
     data: { legalName: "Protokoll-API GmbH", addressLine1: "Apiweg 1", postalCode: "10115", city: "Berlin", vatId: "DE844444444", taxNumber: "84/444/44444" },
   });
   orgId = org.id;
-  token = (await createApiKey(orgId, { name: "Leser", scopes: ["read"], expiresAt: null })).token;
+  token = (await createApiKey(orgId, { name: "Verwaltung", scopes: ["read", "admin"], expiresAt: null })).token;
   await saveApiSettings(orgId, { logRequests: true, logBodies: false, retentionDays: 7, maxRows: 2000 });
   const row = await dbInternal.apiRequestLog.create({
     data: { orgId, apiKeyId: null, requestId: "req-2084-1", method: "GET", path: "/api/v1/Invoice", status: 500, durationMs: 12 },
@@ -42,7 +42,7 @@ beforeAll(async () => {
     data: { legalName: "Protokoll-API Fremd GmbH", addressLine1: "Fremdweg 1", postalCode: "10115", city: "Berlin", vatId: "DE855555555", taxNumber: "85/555/55555" },
   });
   otherOrgId = otherOrg.id;
-  otherToken = (await createApiKey(otherOrgId, { name: "Leser Fremd", scopes: ["read"], expiresAt: null })).token;
+  otherToken = (await createApiKey(otherOrgId, { name: "Verwaltung Fremd", scopes: ["read", "admin"], expiresAt: null })).token;
   await saveApiSettings(otherOrgId, { logRequests: true, logBodies: false, retentionDays: 7, maxRows: 2000 });
   const otherRow = await dbInternal.apiRequestLog.create({
     data: { orgId: otherOrgId, apiKeyId: null, requestId: "req-2084-other-1", method: "GET", path: "/api/v1/Invoice", status: 500, durationMs: 9 },
@@ -76,6 +76,12 @@ describe("GET /api/v1/ApiRequestLog", () => {
     await listGet(req("http://x/api/v1/ApiRequestLog"));
     await new Promise((r) => setTimeout(r, 100));
     expect(await dbInternal.apiRequestLog.count({ where: { orgId } })).toBe(before);
+  });
+
+  it("braucht admin: lesen, schreiben und senden reichen nicht, weder für die Liste noch für einen Eintrag", async () => {
+    const plain = (await createApiKey(orgId, { name: "Ohne Verwaltung", scopes: ["read", "write", "send"], expiresAt: null })).token;
+    expect((await listGet(req("http://x/api/v1/ApiRequestLog", true, plain))).status).toBe(403);
+    expect((await oneGet(req(`http://x/api/v1/ApiRequestLog/${rowId}`, true, plain), { params: Promise.resolve({ id: rowId }) })).status).toBe(403);
   });
 
   it("ohne Token -> 401", async () => {

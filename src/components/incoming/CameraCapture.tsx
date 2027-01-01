@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { Button, buttonClass } from "@/components/ui/Button";
@@ -517,13 +517,13 @@ export function CameraCapture({ booking = false, autoOpen = false, docType: fixe
                   Nächsten Beleg scannen
                 </Button>
                 {booking && saved.length > 0 ? (
-                  <Link href={saved.length > 1 ? bookingHref(saved[0]!, 1) : `/eingang/${saved[0]!}`} className={buttonClass("primary")}>
+                  <AllowedLink hide href={saved.length > 1 ? bookingHref(saved[0]!, 1) : `/eingang/${saved[0]!}`} className={buttonClass("primary")}>
                     {saved.length > 1 ? `${saved.length} Belege jetzt buchen` : "Jetzt buchen"}
-                  </Link>
+                  </AllowedLink>
                 ) : "id" in outcome ? (
-                  <Link href={`/eingang/${outcome.id}`} className={buttonClass("primary")}>
+                  <AllowedLink hide href={`/eingang/${outcome.id}`} className={buttonClass("primary")}>
                     Beleg öffnen
-                  </Link>
+                  </AllowedLink>
                 ) : null}
               </Actions>
             ) : null}

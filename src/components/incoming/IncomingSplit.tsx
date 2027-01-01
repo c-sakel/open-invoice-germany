@@ -1,7 +1,7 @@
 "use client";
 
 /** Belegliste mit Vorschau: Eckdaten, naechster Schritt, Original als Bild. */
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import type { ReactNode } from "react";
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import { PreviewDocument } from "@/components/list/PreviewDocument";
@@ -66,26 +66,26 @@ function IncomingPreview({ item, bulk, suggestions }: { item: IncomingPreviewIte
       />
       {item.duplicateOfId ? (
         <p className="mt-3 text-sm">
-          <Link href={`/eingang/${item.duplicateOfId}`} className="text-seal underline">
+          <AllowedLink href={`/eingang/${item.duplicateOfId}`} className="text-seal underline">
             Mögliche Dublette ansehen
-          </Link>
+          </AllowedLink>
         </p>
       ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <IfAllowed>
           {item.step ? (
-            <Link href={href} className={buttonClass("primary", "sm")}>
+            <AllowedLink hide href={href} className={buttonClass("primary", "sm")}>
               {item.step}
-            </Link>
+            </AllowedLink>
           ) : null}
           {item.payable && bulk ? <RowPaid id={item.id} label={item.name} today={bulk.today} accounts={item.accounting ? bulk.moneyAccounts : []} lastAccount={bulk.lastAccount} size="sm" /> : null}
         </IfAllowed>
         <a href={visible ? `${api}/preview` : `${api}/file?kind=original`} {...(visible ? { target: "_blank", rel: "noreferrer" } : { download: true })} className={buttonClass("secondary", "sm")}>
           Original
         </a>
-        <Link href={href} className={buttonClass("secondary", "sm")}>
+        <AllowedLink hide href={href} className={buttonClass("secondary", "sm")}>
           Öffnen
-        </Link>
+        </AllowedLink>
       </div>
       <PreviewDocument src={`${api}/preview`} mime={item.mime} name={item.fileName} />
       <p className="mt-3 text-xs text-ink-muted [overflow-wrap:anywhere]">

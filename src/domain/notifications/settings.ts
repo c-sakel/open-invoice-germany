@@ -35,6 +35,8 @@ export const NOTIFICATION_TYPES = {
   INBOUND_MAIL_ERROR: "Postfach-Abruf gestört",
   PLUGIN_NEW: "Neue Belege aus Belegquellen",
   PLUGIN_ERROR: "Abruf einer Belegquelle gestört",
+  SHOP_REVIEW: "Bestellungen aus dem Onlineshop bitte prüfen",
+  SHOP_ERROR: "Abruf eines Onlineshops gestört",
   BANK_FETCH_ACTION: "Kontoabruf braucht Ihre Freigabe",
   BANK_FETCH_ERROR: "Kontoabruf gestört",
   SCHEDULER_FAILED: "Hintergrundaufgabe fehlgeschlagen",
@@ -43,7 +45,7 @@ export const NOTIFICATION_TYPES = {
   DISK_LOW: "Speicherplatz knapp",
   WEBHOOK_DEAD: "Webhook endgültig nicht zugestellt",
   BASE_RATE_MISSING: "Basiszinssatz fehlt",
-  FISCAL_YEAR_MISSING: "Geschäftsjahr für das Folgejahr fehlt",
+  FISCAL_YEAR_MISSING: "Neues Geschäftsjahr angelegt",
   RECEIPT_MISSING: "Belege fehlen zu Bank- und Kassenbuchungen",
   VAT_RETURN_DUE: "Umsatzsteuer-Voranmeldung oder Sondervorauszahlung bald fällig",
   ZM_DUE: "Zusammenfassende Meldung bald fällig",
@@ -51,6 +53,7 @@ export const NOTIFICATION_TYPES = {
   EXPENSE_REMINDER: "Regelmäßige Ausgabe: Erinnerung an die Kündigungsfrist",
   CUSTOMER_REMINDER: "Erinnerung aus einer Kundennotiz",
   TASK_DUE: "Eigene Aufgabe ist fällig",
+  ADVISOR_REPORT_FAILED: "Auswertungen nicht an die Steuerberatung gesendet",
 } as const;
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES;

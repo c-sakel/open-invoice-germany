@@ -15,6 +15,10 @@ export function serializeApiKey(k: ApiKeySummary) {
     expiresAt: iso(k.expiresAt),
     revokedAt: iso(k.revokedAt),
     createdAt: iso(k.createdAt),
+    rights: k.rights,
+    allowedIps: k.allowedIps,
+    lastUsedIp: k.lastUsedIp,
+    replacesId: k.replacesId,
   };
 }
 
@@ -33,4 +37,8 @@ export const apiKeySchema = z.object({
   expiresAt: z.string().nullable(),
   revokedAt: z.string().nullable(),
   createdAt: z.string().nullable(),
+  rights: z.record(z.string(), z.enum(["NONE", "READ", "WRITE"])).nullable().describe("Stufe je Arbeitsbereich; null = alle Bereiche"),
+  allowedIps: z.array(z.string()).nullable().describe("Erlaubte Absenderadressen (Adresse oder CIDR); null = von überall"),
+  lastUsedIp: z.string().nullable(),
+  replacesId: z.string().nullable().describe("Vorgänger, falls der Schlüssel durch Erneuern entstanden ist"),
 });

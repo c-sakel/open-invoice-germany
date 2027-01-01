@@ -13,6 +13,7 @@ import { createDraftInvoiceWithinTx } from "@/domain/invoice/create";
 import { NotFoundError, InvalidOperationError } from "@/domain/errors";
 import { ratesOfLines } from "@/domain/settings/tax-rates";
 import { parseOss } from "@/domain/product/oss-snapshot";
+import { openProjectId } from "@/domain/project/manage";
 import type { CreateInvoiceInput } from "@/schemas";
 import { linePriceFields } from "@/domain/document/lines";
 
@@ -56,6 +57,7 @@ async function duplicateQuote(orgId: string, id: string, actor: string, now: Dat
         deliveryTerms: src.deliveryTerms,
         paymentTerms: src.paymentTerms,
         customerReference: src.customerReference,
+        projectId: await openProjectId(tx, orgId, src.projectId),
         contactPersonId: src.contactPersonId,
         billingAddressId: src.billingAddressId,
         documentDiscountPermille: src.documentDiscountPermille,
@@ -190,6 +192,7 @@ async function duplicateInvoice(orgId: string, id: string, actor: string, now: D
       internalReference: src.internalReference ?? undefined,
       // Eine archivierte Kostenstelle geht nicht auf neue Belege ueber.
       costCenterId: src.costCenter?.archivedAt === null ? src.costCenterId : null,
+      projectId: await openProjectId(tx, orgId, src.projectId),
       // `null` direkt weitergeben: sonst wuerde die Kundenvorgabe eine bewusst leere Auswahl fuellen.
       contactPersonId: src.contactPersonId,
       billingAddressId: src.billingAddressId,

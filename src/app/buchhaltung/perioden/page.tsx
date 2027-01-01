@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { getActiveOrg } from "@/lib/org";
 import { berlinYear } from "@/lib/berlin-time";
 import { getAccountingSettings } from "@/domain/accounting/settings";
@@ -31,25 +31,25 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
       <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Perioden</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         {ACCOUNTING_DISCLAIMER} Monate werden der Reihe nach geschlossen und danach an die Kanzlei übergeben. Die Übergabe als Datei läuft über den{" "}
-        <Link href="/buchhaltung/datev" className="font-medium text-pen hover:underline">
+        <AllowedLink href="/buchhaltung/datev" className="font-medium text-pen hover:underline">
           DATEV-Stapel
-        </Link>
+        </AllowedLink>
         ; „An Kanzlei übergeben“ setzt nur den Vermerk, wenn die Kanzlei die Buchungen auf anderem Weg erhält. Ein übergebener Monat kann nur mit Nachtrag wieder geöffnet werden.
       </p>
       {!setUp ? (
         <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">
           Die Buchhaltung ist noch nicht eingerichtet.{" "}
-          <Link href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">
+          <AllowedLink href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">
             Zur Einrichtung
-          </Link>
+          </AllowedLink>
         </p>
       ) : (
         <>
           <nav aria-label="Jahr" className="flex flex-wrap gap-2">
             {years.map((y) => (
-              <Link key={y} href={`/buchhaltung/perioden?year=${y}`} aria-current={y === year ? "page" : undefined} className={buttonClass(y === year ? "primary" : "secondary", "sm")}>
+              <AllowedLink hide key={y} href={`/buchhaltung/perioden?year=${y}`} aria-current={y === year ? "page" : undefined} className={buttonClass(y === year ? "primary" : "secondary", "sm")}>
                 {y}
-              </Link>
+              </AllowedLink>
             ))}
           </nav>
           <PeriodTable year={year} rows={rows} enabled={enabled} />

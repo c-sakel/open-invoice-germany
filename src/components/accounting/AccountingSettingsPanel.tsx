@@ -5,13 +5,15 @@ import { useRouter } from "next/navigation";
 import {
   changeBookkeepingStartAction,
   confirmFiscalYearCompleteAction,
-  createFiscalYearAction,
+  createYearLikeLastAction,
   runBackfillAction,
   setAccountingEnabledAction,
+  setTaxationAction,
 } from "@/app/actions/accounting";
 import { ErrorBanner, inputCls } from "@/components/forms/fields";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { berlinYear } from "@/lib/berlin-time";
 import type { AccountingViewDto, BackfillDto } from "./accounting-actions-core";
 import {
   ACCOUNTING_DISCLAIMER,
@@ -36,7 +38,7 @@ export function AccountingSettingsPanel({ initial }: { initial: AccountingViewDt
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [backfill, setBackfill] = useState<BackfillDto | null>(null);
-  const [newTaxation, setNewTaxation] = useState<"" | "SOLL" | "IST">("");
+  const [taxationEdit, setTaxationEdit] = useState<{ year: number; value: "SOLL" | "IST" } | null>(null);
   const [reasons, setReasons] = useState<Record<number, string>>({});
 
   const [newStart, setNewStart] = useState<string | null>(null);
@@ -70,15 +72,24 @@ export function AccountingSettingsPanel({ initial }: { initial: AccountingViewDt
     });
   }
 
-  function addYear() {
-    if (view.suggestion.year === null || newTaxation === "") return setError("Bitte die Versteuerung für das neue Jahr wählen.");
-    const year = view.suggestion.year;
+  function addYear(year: number) {
     run(async () => {
-      const r = await createFiscalYearAction({ year, taxation: newTaxation, completeness: "COMPLETE" });
+      const r = await createYearLikeLastAction({ year });
       if (!r.ok) return setError(r.error);
       setView(r.data);
-      setNewTaxation("");
-      setInfo(`Geschäftsjahr ${year} angelegt.`);
+      setInfo(`Geschäftsjahr ${year} ist angelegt.`);
+    });
+  }
+
+  function saveTaxation() {
+    if (taxationEdit === null) return;
+    const { year, value } = taxationEdit;
+    run(async () => {
+      const r = await setTaxationAction({ year, taxation: value });
+      if (!r.ok) return setError(r.error);
+      setView(r.data);
+      setTaxationEdit(null);
+      setInfo(`Für ${year} gilt jetzt: ${TAXATION_LABEL[value]}.`);
     });
   }
 
@@ -99,6 +110,8 @@ export function AccountingSettingsPanel({ initial }: { initial: AccountingViewDt
     });
   }
 
+  const nextYear = view.suggestion.year;
+  const maxYear = berlinYear(new Date()) + 1;
   const first = view.firstBookingDay;
   const startFixed = first !== null && view.bookkeepingStart !== null && first <= view.bookkeepingStart;
   const blockText = view.canEnableReason ? (BLOCK_TEXT[view.canEnableReason] ?? null) : null;
@@ -187,7 +200,32 @@ export function AccountingSettingsPanel({ initial }: { initial: AccountingViewDt
                 <span className="font-semibold">{y.year}</span>
                 <span>{TAXATION_LABEL[y.taxation]}</span>
                 <span className={y.completeness === "PARTIAL" ? "text-stamp" : "text-ink-muted"}>{COMPLETENESS_LABEL[y.completeness]}</span>
+                {!y.taxationLocked && taxationEdit?.year !== y.year && (
+                  <Button variant="quiet" size="sm" disabled={pending} aria-label={`Versteuerung ${y.year} ändern`} onClick={() => setTaxationEdit({ year: y.year, value: y.taxation })}>
+                    Ändern
+                  </Button>
+                )}
               </div>
+              {taxationEdit?.year === y.year && (
+                <div className="space-y-2 rounded-md bg-well px-3 py-3">
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="flex flex-col gap-1">
+                      <span className="text-xs text-ink-muted">Versteuerung {y.year}</span>
+                      <select className={inputCls} value={taxationEdit.value} onChange={(e) => setTaxationEdit({ year: y.year, value: e.target.value === "IST" ? "IST" : "SOLL" })}>
+                        <option value="SOLL">{TAXATION_LABEL.SOLL}</option>
+                        <option value="IST">{TAXATION_LABEL.IST}</option>
+                      </select>
+                    </label>
+                    <Button variant="primary" disabled={pending} onClick={saveTaxation}>
+                      Speichern
+                    </Button>
+                    <Button variant="secondary" disabled={pending} onClick={() => setTaxationEdit(null)}>
+                      Abbrechen
+                    </Button>
+                  </div>
+                  <p className="text-xs text-ink-muted">Das geht nur, solange für {y.year} noch nichts gebucht ist. Die Ist-Versteuerung musst du beim Finanzamt beantragen.</p>
+                </div>
+              )}
               {y.completeness === "PARTIAL" && (
                 <div className="flex flex-wrap items-end gap-2">
                   <label className="flex min-w-64 flex-1 flex-col gap-1">
@@ -203,21 +241,14 @@ export function AccountingSettingsPanel({ initial }: { initial: AccountingViewDt
             </li>
           ))}
         </ul>
-        {view.suggestion.year !== null && (
-          <div className="mt-3 flex flex-wrap items-end gap-2 text-sm">
-            <label className="flex flex-col gap-1">
-              <span className="text-xs text-ink-muted">Folgejahr {view.suggestion.year}: Versteuerung</span>
-              <select className={inputCls} value={newTaxation} onChange={(e) => setNewTaxation(e.target.value === "IST" ? "IST" : e.target.value === "SOLL" ? "SOLL" : "")}>
-                <option value="">Bitte wählen</option>
-                <option value="SOLL">{TAXATION_LABEL.SOLL}</option>
-                <option value="IST">{TAXATION_LABEL.IST}</option>
-              </select>
-            </label>
-            <Button variant="secondary" disabled={pending} onClick={addYear}>
-              Jahr {view.suggestion.year} anlegen
+        {nextYear !== null && nextYear <= maxYear && (
+          <div className="mt-3 space-y-2 text-sm">
+            <Button variant="secondary" disabled={pending} onClick={() => addYear(nextYear)}>
+              {nextYear} anlegen, alles wie {nextYear - 1}
             </Button>
           </div>
         )}
+        <p className="mt-3 text-xs text-ink-muted">Das neue Jahr entsteht im Dezember von selbst, mit den Einstellungen des Vorjahrs.</p>
       </Card>
 
       <Card title="Bestand aufbauen">

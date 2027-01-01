@@ -27,6 +27,7 @@ import { berlinMidnight, berlinParts, berlinYear } from "@/lib/berlin-time";
 import { taxCodeByValue } from "@/domain/accounting/tax-code/codes";
 import { smallBusinessOn } from "./tax-code/small-business";
 import { AccountingError } from "./errors";
+import { ensureFiscalYearsWithinTx } from "./fiscal-year-auto";
 import { CATEGORY_DIRECTIONS, LEDGER_KINDS, manualEntrySchema, type ManualEntryInput } from "@/schemas/accounting";
 import { planManualEntry, type ManualAccount, type ManualCategory } from "./posting/manual";
 import type { Taxation } from "./posting/journal-common";
@@ -217,6 +218,7 @@ export async function createManualEntry(orgId: string, raw: unknown, actor: stri
 
       const bookingDay = new Date(`${input.date}T12:00:00.000Z`);
       const ctx = await loadContext(tx, orgId, bookingDay);
+      if (!existing) await ensureFiscalYearsWithinTx(tx, orgId, now);
       const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year: berlinYear(bookingDay) } }, select: { taxation: true } });
       // Replay haengt nicht an aktuellen Stammdaten: fehlendes Jahr ist nur ohne vorhandene Buchung ein Fehler.
       if (!fy && !existing) throw new AccountingError("FISCAL_YEAR_MISSING");

@@ -20,6 +20,8 @@ export interface PortalLinkCardLink {
   revokedAt: string | null;
   lastViewedAt: string | null;
   viewCount: number;
+  /** ISO-Zeitpunkt einer laufenden Pause, "BLOCKED" nach zu vielen falschen Postleitzahlen, sonst null. */
+  postalLock: string | null;
 }
 
 export interface PortalLinkCardEvent {
@@ -37,6 +39,8 @@ export interface PortalLinkCardProps {
   link: PortalLinkCardLink | null;
   events: PortalLinkCardEvent[];
   defaultRecipient: string;
+  /** Das Portal fragt nach der Postleitzahl, beim Kunden ist aber keine gespeichert. */
+  postalCodeMissing: boolean;
 }
 
 function deDate(iso: string): string {
@@ -53,7 +57,7 @@ function eventLabel(e: PortalLinkCardEvent): string {
   return `Download ${what}`;
 }
 
-export function PortalLinkCard({ customerId, portalEnabled, customerArchived, link, events, defaultRecipient }: PortalLinkCardProps) {
+export function PortalLinkCard({ customerId, portalEnabled, customerArchived, link, events, defaultRecipient, postalCodeMissing }: PortalLinkCardProps) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -146,9 +150,28 @@ export function PortalLinkCard({ customerId, portalEnabled, customerArchived, li
         {state === "active" && link && (
           <p className="text-ink-soft">
             <span className="font-medium text-ledger">Aktiv</span> bis {deDate(link.expiresAt)}. Erzeugt am {deDate(link.createdAt)}.{" "}
-            {link.viewCount === 0
-              ? "Noch nicht aufgerufen."
-              : `${link.viewCount} Aufruf${link.viewCount === 1 ? "" : "e"}${link.lastViewedAt ? `, zuletzt ${deDateTime(link.lastViewedAt)}` : ""}.`}
+            {link.lastViewedAt ? (
+              <>
+                Der Kunde hat zuletzt am <span className="font-medium text-ink">{deDateTime(link.lastViewedAt)}</span> geschaut (an {link.viewCount} {link.viewCount === 1 ? "Tag" : "Tagen"}).
+              </>
+            ) : (
+              "Der Kunde hat noch nicht geschaut."
+            )}
+          </p>
+        )}
+        {state === "active" && link?.postalLock && (
+          <p className="mt-2 rounded-md bg-seal-tint/12 p-3 text-seal">
+            {link.postalLock === "BLOCKED"
+              ? "Zu viele falsche Postleitzahlen: Der Link ist gesperrt. Mit „Neu erzeugen“ bekommt der Kunde einen neuen."
+              : `Mehrere falsche Postleitzahlen: Der Link macht Pause bis ${deDateTime(link.postalLock)}. Mit „Neu erzeugen“ geht es sofort weiter.`}
+          </p>
+        )}
+        {state === "active" && postalCodeMissing && (
+          <p className="mt-2 rounded-md bg-seal-tint/12 p-3 text-seal">
+            Das Kundenportal fragt nach der Postleitzahl, bei diesem Kunden fehlt sie aber. Trage sie ein, sonst kommt der Kunde nicht hinein.{" "}
+            <Link href={`/kunden/${customerId}/bearbeiten`} className="font-medium underline">
+              Postleitzahl eintragen
+            </Link>
           </p>
         )}
         {state === "revoked" && link?.revokedAt && (
@@ -231,7 +254,7 @@ export function PortalLinkCard({ customerId, portalEnabled, customerArchived, li
       <ConfirmDialog
         ref={revokeRef}
         title="Link widerrufen?"
-        message="Der Link zeigt danach nichts mehr an. Sie können jederzeit einen neuen Link erzeugen."
+        message="Der Link zeigt danach nichts mehr an. Du kannst jederzeit einen neuen Link erzeugen."
         confirmLabel="Widerrufen"
         tone="danger"
         onConfirm={revoke}

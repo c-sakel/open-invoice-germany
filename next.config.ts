@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  // Der Entwicklungsserver schreibt sonst die Angaben jeder Server-Aktion ins Protokoll, auch ein Passwort zur Bestaetigung.
+  logging: { serverFunctions: false },
   // Nur im Container-Build (Dockerfile setzt NEXT_OUTPUT_STANDALONE=1): .next/standalone
   // enthaelt den Server und die per Tracing ermittelten Laufzeit-Abhaengigkeiten statt
   // des kompletten node_modules. Der native Betrieb (`npm run build && npm start`)

@@ -33,7 +33,7 @@ async function callTool(name: string, args: Record<string, unknown> = {}): Promi
   }
   return (await client.callTool({ name, arguments: args })) as ToolResult;
 }
-const text = (r: ToolResult) => r.content.map((c) => c.text).join("\n");
+const text = (r: ToolResult) => r.content[0]!.text;
 
 let orgId: string;
 const count = () => dbInternal.invoice.count({ where: { orgId } });

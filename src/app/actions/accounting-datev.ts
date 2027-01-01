@@ -4,6 +4,7 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
+import type { Access } from "@/lib/auth/roles";
 import { isSameOriginHeaders } from "@/lib/http/same-origin";
 import type { UiResult } from "@/components/accounting/accounting-actions-core";
 import { previewBatchCore, runBatchCore, saveBatchSettingsCore, setCreditorAccountCore } from "@/components/accounting/datev/batch-core";
@@ -13,11 +14,11 @@ import type { HistoryRowDto } from "@/domain/export/datev/ui";
 
 const FORBIDDEN = { ok: false, error: "Anfrage nicht zulässig." } as const;
 
-async function guard(): Promise<{ orgId: string; actor: string } | null> {
+async function guard(level: Access = "work"): Promise<{ orgId: string; actor: string } | null> {
   const h = await headers();
   if (!isSameOriginHeaders(h, h.get("host") ?? "")) return null;
-  const org = await requireActionOrg();
-  return { orgId: org.id, actor: await requireSessionActor() };
+  const org = await requireActionOrg(level);
+  return { orgId: org.id, actor: await requireSessionActor(level) };
 }
 
 function refresh(): void {
@@ -39,7 +40,7 @@ export async function runDatevBatchAction(input: unknown): Promise<UiResult<Hist
 }
 
 export async function saveDatevBatchSettingsAction(input: unknown): Promise<UiResult<CreditorSettings>> {
-  const g = await guard();
+  const g = await guard("owner");
   if (!g) return FORBIDDEN;
   const r = await saveBatchSettingsCore(g.orgId, g.actor, input);
   if (r.ok) refresh();

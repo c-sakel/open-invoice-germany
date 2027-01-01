@@ -176,3 +176,43 @@ describe("Rückbuchungen", () => {
     expect(returnHints({ remittance: "ohne Bezug", endToEndId: null, currency: "EUR" }, paid)).toEqual([]);
   });
 });
+
+describe("Bestellnummer im Verwendungszweck", () => {
+  const order = (number: string, orderNumber: string | null, openCents = 11900) => inv(number, openCents, { orderNumber, customerName: "Andere Firma" });
+  const first = (remittance: string, invoices: OpenInvoiceForMatch[], amountCents = 11900) => suggestMatches(tx({ remittance, amountCents }), ctx(invoices))[0];
+
+  it("eindeutig und Betrag passt: SICHER", () => {
+    for (const text of ["Bestellung #1042 danke", "BESTELLUNG:1042", "1042", "Ihre Bestellung 1042."]) {
+      expect(first(text, [order("RE-50123", "1042"), order("RE-50124", "1043")])).toMatchObject({ confidence: "SICHER", reasons: ["ORDER_NUMBER", "AMOUNT"], allocations: [{ number: "RE-50123", amountCents: 11900 }] });
+    }
+    expect(first("PO-77-4711", [order("RE-50123", "po-77-4711")])!.confidence).toBe("SICHER");
+  });
+
+  it("anderer Betrag: nur MOEGLICH", () => {
+    expect(first("Bestellung 1042", [order("RE-50123", "1042")], 5000)).toMatchObject({ confidence: "MOEGLICH", reasons: ["ORDER_NUMBER"] });
+  });
+
+  it("dieselbe Bestellnummer an zwei offenen Rechnungen oder zwei Bestellnummern im Text: nur MOEGLICH", () => {
+    expect(first("Bestellung 1042", [order("RE-50123", "1042"), order("RE-50124", "1042", 500)])!.confidence).toBe("MOEGLICH");
+    expect(first("Bestellung 1042 und 1043", [order("RE-50123", "1042"), order("RE-50124", "1043", 500)])!.confidence).toBe("MOEGLICH");
+  });
+
+  it("nennt der Text eine andere Rechnung, gilt diese", () => {
+    const list = suggestMatches(tx({ remittance: "RE-50124 zu Bestellung 1042" }), ctx([order("RE-50123", "1042"), order("RE-50124", null)]));
+    expect(list.map((s) => [s.allocations[0]!.number, s.confidence])).toEqual([["RE-50124", "SICHER"], ["RE-50123", "MOEGLICH"]]);
+  });
+
+  it("ignoriert kurze und nichtssagende Nummern", () => {
+    for (const n of ["104", "A-1", "telefonisch", "per E-Mail", "0000", "1111", " ", null]) expect(first(`Zahlung ${n ?? ""} 104 telefonisch per E-Mail 0000 1111`, [order("RE-50123", n)])).toBeUndefined();
+  });
+
+  it("Jahreszahl, Teil eines Datums, Betrags oder Worts ist nie SICHER", () => {
+    expect(first("Rechnung 2027", [order("RE-50123", "2027")])!.confidence).toBe("MOEGLICH");
+    for (const text of ["vom 01.02.1042", "1042,50 EUR", "ABC1042", "10 42"]) expect(first(text, [order("RE-50123", "1042")])?.confidence).not.toBe("SICHER");
+    expect(first("Kunde 10425", [order("RE-50123", "1042")])).toBeUndefined();
+  });
+
+  it("neben der Rechnungsnummer ist sie nur ein weiterer Grund", () => {
+    expect(first("RE-50123 Bestellung 1042", [order("RE-50123", "1042")])).toMatchObject({ confidence: "SICHER", score: 130, reasons: ["NUMBER", "ORDER_NUMBER", "AMOUNT"] });
+  });
+});

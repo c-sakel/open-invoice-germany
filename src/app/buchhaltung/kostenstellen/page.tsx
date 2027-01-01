@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import { NeedOrgNotice } from "@/components/NeedOrgNotice";
 import { PageHeader } from "@/components/PageHeader";
@@ -22,9 +22,9 @@ const LINK = "text-pen hover:underline";
 function Docs({ href, count, one, many }: { href: string; count: number; one: string; many: string }) {
   if (count === 0) return null;
   return (
-    <Link prefetch={false} href={href} className={LINK}>
+    <AllowedLink prefetch={false} href={href} className={LINK}>
       {count} {count === 1 ? one : many}
-    </Link>
+    </AllowedLink>
   );
 }
 
@@ -75,21 +75,21 @@ export default async function KostenstellenPage({ searchParams }: { searchParams
         <div role="note" className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-pen-wash p-4 text-sm text-ink">
           <p>Du hast noch keine Kostenstelle. Lege zum Beispiel „Werkstatt“ und „Laden“ an. Danach kannst du sie an Belegen und Rechnungen wählen.</p>
           <IfAllowed href="/einstellungen/kostenstellen">
-            <Link href="/einstellungen/kostenstellen" className={buttonClass("primary", "sm")}>Kostenstelle anlegen</Link>
+            <AllowedLink hide href="/einstellungen/kostenstellen" className={buttonClass("primary", "sm")}>Kostenstelle anlegen</AllowedLink>
           </IfAllowed>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <nav aria-label="Zeitraum" className="flex flex-wrap gap-2">
           {PERIOD_KINDS.map((k) => (
-            <Link
+            <AllowedLink hide
               key={k}
               href={hrefWith({ zeitraum: PERIOD_PARAM[k], von: k === "custom" ? p.fromDay : params.von, bis: k === "custom" ? p.toDay : undefined })}
               aria-current={k === p.kind ? "page" : undefined}
               className={buttonClass(k === p.kind ? "primary" : "secondary", "sm")}
             >
               {PERIOD_LABEL[k]}
-            </Link>
+            </AllowedLink>
           ))}
         </nav>
         {p.kind === "custom" ? (
@@ -107,9 +107,9 @@ export default async function KostenstellenPage({ searchParams }: { searchParams
           </form>
         ) : (
           <div className="flex items-center gap-2">
-            {p.prevStart ? <Link href={hrefWith({ von: p.prevStart })} aria-label="Zeitraum davor" className={buttonClass("secondary", "sm")}>←</Link> : null}
+            {p.prevStart ? <AllowedLink hide href={hrefWith({ von: p.prevStart })} aria-label="Zeitraum davor" className={buttonClass("secondary", "sm")}>←</AllowedLink> : null}
             <span className="min-w-24 text-center text-sm font-medium text-ink">{p.label}</span>
-            {p.nextStart ? <Link href={hrefWith({ von: p.nextStart })} aria-label="Zeitraum danach" className={buttonClass("secondary", "sm")}>→</Link> : null}
+            {p.nextStart ? <AllowedLink hide href={hrefWith({ von: p.nextStart })} aria-label="Zeitraum danach" className={buttonClass("secondary", "sm")}>→</AllowedLink> : null}
           </div>
         )}
       </div>

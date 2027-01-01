@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { bookWithPaymentAction } from "@/app/actions/accounting-incoming";
@@ -90,9 +90,9 @@ export function WantedPaymentNote({ wanted }: { wanted: WantedPaymentDto }) {
     <div role="note" className="space-y-1 rounded-md bg-seal-tint/12 px-3 py-2 text-ink">
       <p className="font-medium">Zahlung aus dem Bankabgleich: {paymentLabel(wanted)}</p>
       <p>{wanted.problem}</p>
-      <Link href="/bankabgleich" className="inline-block font-medium text-pen underline">
+      <AllowedLink href="/bankabgleich" className="inline-block font-medium text-pen underline">
         Zurück zum Bankabgleich
-      </Link>
+      </AllowedLink>
     </div>
   );
 }

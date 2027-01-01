@@ -45,7 +45,7 @@ async function listTool(): Promise<{ id: string; nextPeriods: Period[] }[]> {
     connected = true;
   }
   const res = (await client.callTool({ name: "list_recurring", arguments: {} })) as { content: { text: string }[] };
-  return JSON.parse(res.content.map((c) => c.text).join("\n")) as { id: string; nextPeriods: Period[] }[];
+  return JSON.parse(res.content[0]!.text) as { id: string; nextPeriods: Period[] }[];
 }
 
 async function restPeriods(id: string): Promise<Period[]> {

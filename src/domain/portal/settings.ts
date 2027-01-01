@@ -12,6 +12,10 @@ export interface PortalSettingsView {
   linkDays: number;
   showDunnings: boolean;
   showEInvoice: boolean;
+  /** Verschickte Angebote und Auftragsbestaetigungen zeigen, offene Angebote dort annehmen lassen. */
+  showQuotes: boolean;
+  /** Vor der Anzeige nach der Postleitzahl des Kunden fragen (wirkt sofort auf alle Links). */
+  requirePostalCode: boolean;
   mailSubject: string | null;
   mailBody: string | null;
 }
@@ -21,6 +25,8 @@ const SELECT = {
   linkDays: true,
   showDunnings: true,
   showEInvoice: true,
+  showQuotes: true,
+  requirePostalCode: true,
   mailSubject: true,
   mailBody: true,
 } as const;
@@ -30,6 +36,8 @@ export const DEFAULT_PORTAL_SETTINGS: PortalSettingsView = {
   linkDays: 365,
   showDunnings: true,
   showEInvoice: true,
+  showQuotes: true,
+  requirePostalCode: false,
   mailSubject: null,
   mailBody: null,
 };
@@ -50,6 +58,8 @@ export async function savePortalSettings(orgId: string, raw: unknown, actor: str
       linkDays: input.linkDays ?? base.linkDays,
       showDunnings: input.showDunnings ?? base.showDunnings,
       showEInvoice: input.showEInvoice ?? base.showEInvoice,
+      showQuotes: input.showQuotes ?? base.showQuotes,
+      requirePostalCode: input.requirePostalCode ?? base.requirePostalCode,
       mailSubject: input.mailSubject !== undefined ? (input.mailSubject || null) : base.mailSubject,
       mailBody: input.mailBody !== undefined ? (input.mailBody || null) : base.mailBody,
     };

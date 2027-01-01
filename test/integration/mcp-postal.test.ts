@@ -56,7 +56,7 @@ async function callTool(name: string, args: Record<string, unknown> = {}): Promi
   }
   return tool.handler(args);
 }
-const text = (r: ToolResult): string => r.content.map((c) => c.text).join("\n");
+const text = (r: ToolResult): string => r.content[0]!.text;
 
 const KEY = "lxp-test-key-16d-mcp-00000";
 const FIX = new Date("2128-06-09T10:00:00.000Z");

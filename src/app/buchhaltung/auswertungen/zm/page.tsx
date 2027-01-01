@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { getActiveOrg } from "@/lib/org";
 import { buttonClass } from "@/components/ui/Button";
 import { getZmReport, type ZmReport } from "@/domain/accounting/report/zm/report";
@@ -51,24 +51,24 @@ export default async function ZmPage({ searchParams }: { searchParams: Promise<R
 
   return (
     <div className="space-y-6">
-      <ReportNav current={BASE} year={ctx.year} />
+      <ReportNav />
       <YearNav base={BASE} years={ctx.years} year={ctx.year} />
       {report === null && <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Zusammenfassende Meldung</h1>}
       {!ctx.enabled && <GateNotice setUp={ctx.setUp} />}
-      {error !== null && <ReportError text={error} />}
+      {error !== null && <ReportError text={error} year={ctx.year} />}
       {ctx.enabled && unit === null && (
         <p className="text-sm">
-          <Link href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">
+          <AllowedLink href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">
             Zu den Einstellungen
-          </Link>
+          </AllowedLink>
         </p>
       )}
       {unit !== null && period !== null && (
         <nav aria-label="Zeitraum" className="flex flex-wrap gap-2 print:hidden">
           {periodsOf(unit).map((p) => (
-            <Link key={p} href={`${BASE}?${new URLSearchParams({ year: String(ctx.year), period: p }).toString()}`} aria-current={p === period ? "page" : undefined} className={buttonClass(p === period ? "primary" : "secondary", "sm")}>
+            <AllowedLink hide key={p} href={`${BASE}?${new URLSearchParams({ year: String(ctx.year), period: p }).toString()}`} aria-current={p === period ? "page" : undefined} className={buttonClass(p === period ? "primary" : "secondary", "sm")}>
               {unit === "MONTH" ? p : periodLabel(p)}
-            </Link>
+            </AllowedLink>
           ))}
         </nav>
       )}
@@ -81,6 +81,7 @@ export default async function ZmPage({ searchParams }: { searchParams: Promise<R
             meta={`Meldezeitraum ${report.zmPeriod === "MONTH" ? "monatlich" : "vierteljährlich"}, Importformat ZM-CSV Version 3.0`}
             complete={report.clarify.length === 0}
             notices={report.complete ? [] : [{ code: "PERIOD_NOT_ENDED", text: "Der Meldezeitraum ist noch nicht beendet; die Werte können sich ändern." }]}
+            file={{ kind: "zm", year: report.year, period }}
           />
           <ZmTable report={report} csvHref={`${BASE}/csv?${new URLSearchParams({ year: String(report.year), period }).toString()}`} csvBlockedText={csvBlocked} />
           <SnapshotPanel

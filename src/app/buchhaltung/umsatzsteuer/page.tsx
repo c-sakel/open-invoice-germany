@@ -1,5 +1,5 @@
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import type { ReactNode } from "react";
-import Link from "next/link";
 import { getActiveOrg } from "@/lib/org";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { formatCents } from "@/lib/money";
@@ -64,14 +64,14 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
     return (
       <Notice>
         <p>Dafür muss die Buchhaltung eingeschaltet sein. Dann führt dich diese Seite Schritt für Schritt zur Umsatzsteuer-Voranmeldung.</p>
-        <Link href="/einstellungen/buchhaltung" className={`${buttonClass("primary")} ${BIG}`}>
+        <AllowedLink hide href="/einstellungen/buchhaltung" className={`${buttonClass("primary")} ${BIG}`}>
           {ctx.setUp ? "Buchhaltung einschalten" : "Buchhaltung einrichten"}
-        </Link>
+        </AllowedLink>
         <p>
           Eine Schätzung ohne Buchhaltung steht in der{" "}
-          <Link href="/buchhaltung/uebersicht" className="font-medium text-pen hover:underline">
+          <AllowedLink href="/buchhaltung/uebersicht" className="font-medium text-pen hover:underline">
             Finanzübersicht
-          </Link>
+          </AllowedLink>
           .
         </p>
       </Notice>
@@ -88,7 +88,7 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
   } catch (e) {
     return (
       <Notice>
-        <ReportError text={reportErrorText(e)} />
+        <ReportError text={reportErrorText(e)} year={year} />
       </Notice>
     );
   }
@@ -97,9 +97,9 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
       <Notice>
         <YearNav base={BASE} years={ctx.years} year={year} />
         <p>Für {year} ist keine Umsatzsteuer-Voranmeldung eingestellt. Gibst du eine ab, stelle unter „Buchhaltung“ ein, ob monatlich oder vierteljährlich.</p>
-        <Link href="/einstellungen/buchhaltung" className={`${buttonClass("secondary")} ${BIG}`}>
+        <AllowedLink hide href="/einstellungen/buchhaltung" className={`${buttonClass("secondary")} ${BIG}`}>
           Zu den Einstellungen
-        </Link>
+        </AllowedLink>
       </Notice>
     );
   }
@@ -144,9 +144,9 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
             <YearNav base={BASE} years={ctx.years} year={year} />
             <nav aria-label="Zeitraum" className="flex flex-wrap gap-2">
               {periodsOf(unit).map((p) => (
-                <Link key={p} href={href(1, p)} aria-current={p === period ? "page" : undefined} className={buttonClass(p === period ? "primary" : "secondary", "sm")}>
+                <AllowedLink hide key={p} href={href(1, p)} aria-current={p === period ? "page" : undefined} className={buttonClass(p === period ? "primary" : "secondary", "sm")}>
                   {periodLabel(p)}
-                </Link>
+                </AllowedLink>
               ))}
             </nav>
           </div>
@@ -182,7 +182,7 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
               <StepButtons open={prep.missingReceipts > 0} action={{ label: "Belege ergänzen", href: "/buchhaltung/belege-fehlen" }} next={href(4)} />
             </>
           )}
-          {error !== null && <ReportError text={error} />}
+          {error !== null && <ReportError text={error} year={ctx.year} />}
           {current.key === "zahlen" && report !== null && <NumbersStep report={report} detail={`${DETAIL}?year=${year}&period=${period}`} next={href(5)} />}
           {current.key === "abgeben" && report !== null && (
             <SubmitStep report={report} detail={`${DETAIL}?year=${year}&period=${period}`} csv={`${DETAIL}/csv?year=${year}&period=${period}`} snapshot={snapshot} submitted={submitted} formYear={formYear} next={href(6)} />
@@ -197,12 +197,12 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
             />
           )}
           {current.key === "abschliessen" && prep.earlierOpen !== null && (
-            <Link
+            <AllowedLink
               href={`${BASE}?year=${prep.earlierOpen.year}&period=${unit === "MONTH" ? String(prep.earlierOpen.month).padStart(2, "0") : `Q${Math.ceil(prep.earlierOpen.month / 3)}`}&schritt=6`}
               className="block text-sm font-medium text-pen hover:underline"
             >
               Zu {monthLabel(prep.earlierOpen)}
-            </Link>
+            </AllowedLink>
           )}
         </div>
       </Card>
@@ -210,18 +210,18 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
       {oss.since !== null && (
         <Card title="Privatkunden in der EU">
           <p className="text-sm text-ink-soft">Die Steuer anderer EU-Länder gehört nicht in diese Voranmeldung. Du meldest sie mit der OSS-Meldung, einmal je Quartal.</p>
-          <Link href="/buchhaltung/oss" className={`${buttonClass("secondary", "sm")} mt-3`}>
+          <AllowedLink hide href="/buchhaltung/oss" className={`${buttonClass("secondary", "sm")} mt-3`}>
             Zur OSS-Meldung
-          </Link>
+          </AllowedLink>
         </Card>
       )}
 
       <VatElsewhereCard open={openReturns} elsewhere={elsewhere} />
 
       {step > 1 && (
-        <Link href={href(step - 1)} className="inline-flex min-h-11 items-center text-sm font-medium text-pen hover:underline">
+        <AllowedLink href={href(step - 1)} className="inline-flex min-h-11 items-center text-sm font-medium text-pen hover:underline">
           ← Zurück zu „{VAT_STEPS[step - 2]?.title}“
-        </Link>
+        </AllowedLink>
       )}
     </div>
   );
@@ -232,13 +232,13 @@ function StepButtons({ open, action, next }: { open: boolean; action: { label: s
   return (
     <div className="flex flex-col gap-2 sm:flex-row">
       {open && (
-        <Link href={action.href} className={`${buttonClass("primary")} ${BIG}`}>
+        <AllowedLink hide href={action.href} className={`${buttonClass("primary")} ${BIG}`}>
           {action.label}
-        </Link>
+        </AllowedLink>
       )}
-      <Link href={next} className={`${buttonClass(open ? "secondary" : "primary")} ${BIG}`}>
+      <AllowedLink hide href={next} className={`${buttonClass(open ? "secondary" : "primary")} ${BIG}`}>
         {open ? "Trotzdem weiter" : "Weiter"}
-      </Link>
+      </AllowedLink>
     </div>
   );
 }
@@ -252,9 +252,9 @@ function ReceiptsStep({ prep, next }: { prep: VatPreparation; next: string }) {
       {blocked > 0 && <Check count={blocked} open={blocked === 1 ? "Buchung braucht noch eine Angabe von dir" : "Buchungen brauchen noch eine Angabe von dir"} done="" />}
       {waiting > 0 && <p className="text-sm text-ink-muted">{waiting === 1 ? "1 Buchung läuft" : `${waiting} Buchungen laufen`} gerade automatisch. Lade die Seite in ein paar Minuten neu.</p>}
       {docs > 0 && blocked > 0 && (
-        <Link href="/buchhaltung/klaeren" className="block text-sm font-medium text-pen hover:underline">
+        <AllowedLink href="/buchhaltung/klaeren" className="block text-sm font-medium text-pen hover:underline">
           Buchungen klären
-        </Link>
+        </AllowedLink>
       )}
       <StepButtons open={open} action={docs > 0 ? { label: "Belege buchen", href: "/eingang" } : { label: "Buchungen klären", href: "/buchhaltung/klaeren" }} next={next} />
     </>
@@ -274,9 +274,9 @@ function ReportWarnings({ report, detail }: { report: VatReturnReport; detail: s
       {!report.complete && (
         <p role="alert" className="rounded-md border border-stamp px-3 py-2 text-sm text-stamp">
           Einige Buchungen passen nicht zum Formular. Bitte zuerst klären, die Zahlen stimmen so nicht.{" "}
-          <Link href={detail} className="font-medium underline">
+          <AllowedLink href={detail} className="font-medium underline">
             Anzeigen
-          </Link>
+          </AllowedLink>
         </p>
       )}
       {notices.length > 0 && (
@@ -323,13 +323,13 @@ function NumbersStep({ report, detail, next }: { report: VatReturnReport; detail
         </>
       )}
       <ReportWarnings report={report} detail={detail} />
-      <Link href={next} className={`${buttonClass("primary")} ${BIG}`}>
+      <AllowedLink hide href={next} className={`${buttonClass("primary")} ${BIG}`}>
         {report.header.partialWarning === null && report.complete ? "Zahlen stimmen, weiter" : "Weiter"}
-      </Link>
+      </AllowedLink>
       <p className="text-sm">
-        <Link href={detail} className="font-medium text-pen hover:underline">
+        <AllowedLink href={detail} className="font-medium text-pen hover:underline">
           Ausführliche Ansicht mit allen Zeilen
-        </Link>
+        </AllowedLink>
       </p>
       <p className="text-xs text-ink-muted">{report.header.disclaimer}</p>
     </>
@@ -366,9 +366,9 @@ function SubmitStep({ report, detail, csv, snapshot, submitted, formYear, next }
         <a href={csv} className="font-medium text-pen hover:underline">
           Als CSV-Datei herunterladen
         </a>
-        <Link href={detail} className="font-medium text-pen hover:underline">
+        <AllowedLink href={detail} className="font-medium text-pen hover:underline">
           Ausführliche Ansicht
-        </Link>
+        </AllowedLink>
       </p>
       <SnapshotPanel
         kind="USTVA"
@@ -383,9 +383,9 @@ function SubmitStep({ report, detail, csv, snapshot, submitted, formYear, next }
       >
         {snapshot.deviation !== null && <DeviationTable deviation={snapshot.deviation} />}
       </SnapshotPanel>
-      <Link href={next} className={`${buttonClass("secondary")} ${BIG}`}>
+      <AllowedLink hide href={next} className={`${buttonClass("secondary")} ${BIG}`}>
         {submitted ? "Weiter" : "Später abgeben, weiter"}
-      </Link>
+      </AllowedLink>
     </>
   );
 }

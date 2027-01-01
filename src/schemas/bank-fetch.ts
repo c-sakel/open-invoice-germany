@@ -118,3 +118,13 @@ export const bankFetchRunListQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).max(100000).default(0),
 });
 export type BankFetchRunListQuery = z.infer<typeof bankFetchRunListQuerySchema>;
+
+/** Zugangsdatei des Kontoinformationsdienstes (Inhalt als Text); geprueft wird sie vom Anbieter-Modul. */
+export const onlineConnectSchema = z.object({ keyFile: z.string().min(1).max(20_000) }).strict();
+
+const payPalCredential = z.string().trim().min(20).max(200).regex(/^[A-Za-z0-9_-]+$/);
+/** PayPal-App: nur schreibend, nie ausgegeben. */
+export const payPalConnectSchema = z.object({ clientId: payPalCredential, clientSecret: payPalCredential }).strict();
+
+/** Abruf ueber einen Dienst: keine PIN, nur optional ein Startdatum. */
+export const feedFetchInputSchema = z.object({ from: dayString.optional() }).strict();

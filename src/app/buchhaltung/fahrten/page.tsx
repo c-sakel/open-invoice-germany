@@ -1,10 +1,11 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { NeedOrgNotice } from "@/components/NeedOrgNotice";
 import { PageContainer } from "@/components/PageContainer";
 import { PageHeader } from "@/components/PageHeader";
 import { AssetGateNotice } from "@/components/accounting/asset/AssetGate";
 import { loadAccountingGate } from "@/components/accounting/asset/asset-core";
 import { TravelBoard } from "@/components/travel/TravelBoard";
+import { projectFilterOptions } from "@/domain/project/manage";
 import { threeMonthHints } from "@/domain/travel/calc";
 import { lastDrive, listTravelEntries, travelYears } from "@/domain/travel/entries";
 import { berlinDateKey, berlinYear } from "@/lib/berlin-time";
@@ -12,14 +13,14 @@ import { getActiveOrg } from "@/lib/org";
 
 export const dynamic = "force-dynamic";
 
-export default async function FahrtenPage({ searchParams }: { searchParams: Promise<{ jahr?: string }> }) {
+export default async function FahrtenPage({ searchParams }: { searchParams: Promise<{ jahr?: string; projekt?: string }> }) {
   const org = await getActiveOrg().catch(() => null);
   if (!org) return <NeedOrgNotice />;
   const now = new Date();
-  const { jahr } = await searchParams;
+  const { jahr, projekt } = await searchParams;
   const year = /^\d{4}$/.test(jahr ?? "") ? Number(jahr) : berlinYear(now);
   const gate = await loadAccountingGate(org.id);
-  const [rows, before, last, years] = await Promise.all([listTravelEntries(org.id, year), listTravelEntries(org.id, year - 1), lastDrive(org.id), travelYears(org.id, berlinYear(now))]);
+  const [rows, before, last, years, projects] = await Promise.all([listTravelEntries(org.id, year), listTravelEntries(org.id, year - 1), lastDrive(org.id), travelYears(org.id, berlinYear(now)), projectFilterOptions(org.id)]);
   // Vorjahr mitlesen: die Drei-Monats-Frist laeuft ueber den Jahreswechsel.
   const hints = threeMonthHints([...before, ...rows].filter((r) => r.kind === "TRIP").map((r) => ({ id: r.id, place: r.toPlace, day: r.day, endDay: r.endDay })));
 
@@ -27,18 +28,18 @@ export default async function FahrtenPage({ searchParams }: { searchParams: Prom
     <PageContainer width="form">
       <PageHeader title="Fahrten & Reisen" subtitle="Kilometergeld und Verpflegungspauschale für dich selbst" />
       <div className="space-y-5">
-        {gate.state !== "ON" ? <AssetGateNotice gate={gate} /> : <TravelBoard rows={rows} last={last} hints={[...hints]} today={berlinDateKey(now)} home={org.city} />}
+        {gate.state !== "ON" ? <AssetGateNotice gate={gate} /> : <TravelBoard rows={rows} last={last} hints={[...hints]} today={berlinDateKey(now)} home={org.city} projects={projects} projectId={projekt} />}
         {years.length > 1 && (
           <nav aria-label="Jahr" className="flex flex-wrap gap-1">
             {years.map((y) => (
-              <Link
+              <AllowedLink
                 key={y}
                 href={`/buchhaltung/fahrten?jahr=${y}`}
                 aria-current={y === year ? "page" : undefined}
                 className={`inline-flex min-h-9 items-center rounded-full px-3 text-sm font-medium ${y === year ? "bg-pen-wash text-pen" : "text-ink-soft hover:bg-well"}`}
               >
                 {y}
-              </Link>
+              </AllowedLink>
             ))}
           </nav>
         )}

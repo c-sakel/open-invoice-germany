@@ -8,6 +8,9 @@ import { openZeroRateQuestions } from "@/domain/accounting/zero-rate";
 import { SetupWizard } from "@/components/accounting/SetupWizard";
 import { AccountingSettingsPanel } from "@/components/accounting/AccountingSettingsPanel";
 import { ReportSettingsPanel } from "@/components/accounting/ReportSettingsPanel";
+import { AdvisorSettingsForm } from "@/components/accounting/report/AdvisorSettingsForm";
+import { Card } from "@/components/ui/Card";
+import { getAdvisorSettings, nextAutoSend } from "@/domain/accounting/report/advisor/settings";
 import { OssSettingsCard } from "@/components/oss/OssSettingsCard";
 import { loadOssConfig } from "@/domain/oss/config";
 import { hasOssReturns } from "@/domain/oss/returns";
@@ -17,7 +20,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AccountingSettingsPage() {
   const org = await getActiveOrg();
-  const [view, oss, ossLocked] = await Promise.all([loadAccountingViewCore(org.id), loadOssConfig(org.id), hasOssReturns(org.id)]);
+  const [view, oss, ossLocked, advisor] = await Promise.all([loadAccountingViewCore(org.id), loadOssConfig(org.id), hasOssReturns(org.id), getAdvisorSettings(org.id)]);
   const ossDay = oss.since === null ? "" : berlinDateKey(oss.since);
   const now = new Date();
   // Meldeeinstellungen lesen (Vorschlag der Sondervorauszahlung) nur bei eingeschalteter Buchhaltung.
@@ -44,6 +47,9 @@ export default async function AccountingSettingsPage() {
       ) : (
         <SetupWizard datevChart={view.datevChart} currentYear={berlinYear(now)} today={berlinDateKey(now)} />
       )}
+      <Card title="Auswertungen an die Steuerberatung" className="max-w-3xl">
+        <AdvisorSettingsForm initial={{ email: advisor.email, kinds: advisor.kinds, includeCsv: advisor.includeCsv, autoEnabled: advisor.autoEnabled, autoDay: advisor.autoDay, next: nextAutoSend(advisor, now) }} />
+      </Card>
       <OssSettingsCard key={`${ossDay}-${oss.defaultKind}`} since={ossDay} defaultKind={oss.defaultKind} locked={ossLocked} />
     </div>
   );

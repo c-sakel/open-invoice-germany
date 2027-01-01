@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextRequest } from "next/server";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { toGrant } from "@/lib/auth/roles";
 import { dbInternal } from "@/lib/db";
 import { getEuerReport } from "@/domain/accounting/report/euer/report";
 import { listTenDayCandidates } from "@/domain/accounting/report/euer/ten-day";
@@ -19,6 +20,10 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "localhost:3000", "sec-fetch-site": session.site }) }));
 vi.mock("@/lib/auth/server", () => ({ getCurrentUserId: async () => session.userId }));
+vi.mock("@/lib/auth/viewer-access", async (orig) => {
+  const real = await orig<typeof import("@/lib/auth/viewer-access")>();
+  return { ...real, pageRights: async () => real.rightsFor("INHABER"), getAccessViewer: async () => ({ id: "tester", ...toGrant("INHABER") }) };
+});
 vi.mock("@/lib/org", () => ({ getActiveOrg: async () => ({ id: session.orgId }) }));
 
 const Y = 2490;

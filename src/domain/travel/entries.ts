@@ -6,6 +6,8 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { NotFoundError, ValidationError } from "@/domain/errors";
+import { projectLabel } from "@/domain/project/label";
+import { assertProjectAssignable } from "@/domain/project/manage";
 import { travelEntrySchema, type DriveInput, type TripFormInput } from "@/schemas/travel";
 import { driveCents, tripCents, type MealMap } from "./calc";
 import type { TravelRow } from "./describe";
@@ -25,7 +27,7 @@ type EntryData = Omit<Prisma.TravelEntryUncheckedCreateInput, "orgId" | "created
 function driveData(v: DriveInput): EntryData {
   return {
     kind: "DRIVE", day: v.day, endDay: v.day, startTime: null, endTime: null, fromPlace: v.fromPlace, toPlace: v.toPlace, purpose: v.purpose,
-    customerId: v.customerId, km: v.km, roundTrip: v.roundTrip, vehicle: v.vehicle, country: null, fullDayCents: null, partialDayCents: null,
+    customerId: v.customerId, projectId: v.projectId, km: v.km, roundTrip: v.roundTrip, vehicle: v.vehicle, country: null, fullDayCents: null, partialDayCents: null,
     mealsJson: null, amountCents: driveCents(v, ratesFor(v.day)),
   };
 }
@@ -37,7 +39,7 @@ function tripData(v: TripFormInput, part: { day: string; endDay: string; continu
   const meals: MealMap = Object.fromEntries(Object.entries(v.meals).filter(([d, m]) => d >= part.day && d <= part.endDay && m.length > 0));
   const amountCents = tripCents({ ...part, startTime: v.startTime, endTime: v.endTime, fullDayCents, partialDayCents, meals });
   return {
-    kind: "TRIP", ...part, startTime: v.startTime, endTime: v.endTime, fromPlace: null, toPlace: v.toPlace, purpose: v.purpose, customerId: v.customerId,
+    kind: "TRIP", ...part, startTime: v.startTime, endTime: v.endTime, fromPlace: null, toPlace: v.toPlace, purpose: v.purpose, customerId: v.customerId, projectId: v.projectId,
     km: null, roundTrip: false, vehicle: null, country: v.foreign?.country ?? null, fullDayCents, partialDayCents,
     mealsJson: Object.keys(meals).length > 0 ? JSON.stringify(meals) : null, amountCents,
   };
@@ -72,13 +74,15 @@ export async function saveTravelEntry(orgId: string, raw: unknown, actor: string
   return dbInternal.$transaction(async (tx) => {
     if (v.customerId !== null && !(await tx.customer.findFirst({ where: { id: v.customerId, orgId }, select: { id: true } }))) throw new NotFoundError("Kunde nicht gefunden.");
     if (id === undefined) {
+      if (v.projectId !== null) await assertProjectAssignable(tx, orgId, v.projectId);
       const ids: string[] = [];
       for (const data of rows) ids.push((await tx.travelEntry.create({ data: { ...data, orgId, createdBy: actor }, select: { id: true } })).id);
       return { ids, amountCents };
     }
-    const old = await tx.travelEntry.findFirst({ where: { id, orgId }, select: { receiptId: true, continuesBefore: true, continuesAfter: true } });
+    const old = await tx.travelEntry.findFirst({ where: { id, orgId }, select: { receiptId: true, projectId: true, continuesBefore: true, continuesAfter: true } });
     if (!old) throw new NotFoundError("Eintrag nicht gefunden.");
     if (old.continuesBefore || old.continuesAfter || rows.length > 1) throw new ValidationError("Eine Reise über den Jahreswechsel bitte löschen und neu eintragen.");
+    if (v.projectId !== null && v.projectId !== old.projectId) await assertProjectAssignable(tx, orgId, v.projectId);
     const res = await tx.travelEntry.updateMany({ where: { id, orgId, receiptId: null }, data: rows[0]! });
     if (res.count !== 1) throw new ValidationError(BOOKED_TEXT);
     return { ids: [id], amountCents };
@@ -96,7 +100,8 @@ export async function deleteTravelEntry(orgId: string, id: string): Promise<void
 export const TRAVEL_SELECT = {
   id: true, kind: true, day: true, startTime: true, endDay: true, endTime: true, fromPlace: true, toPlace: true, purpose: true, customerId: true, km: true,
   roundTrip: true, vehicle: true, country: true, fullDayCents: true, partialDayCents: true, mealsJson: true, continuesBefore: true, continuesAfter: true,
-  amountCents: true, receiptId: true, updatedAt: true,
+  amountCents: true, receiptId: true, updatedAt: true, projectId: true,
+  project: { select: { number: true, name: true } },
   customer: { select: { name: true } },
   receipt: { select: { id: true, bookedEntryId: true, status: true } },
 } as const satisfies Prisma.TravelEntrySelect;
@@ -107,13 +112,15 @@ type Selected = Prisma.TravelEntryGetPayload<{ select: typeof TRAVEL_SELECT }>;
 export type TravelState = "OPEN" | "BOOKED" | "REVERSED";
 export interface TravelListRow extends TravelRow {
   customerId: string | null;
+  projectId: string | null;
+  projectName: string | null;
   receiptId: string | null;
   state: TravelState;
 }
 
 export function toTravelRow(r: Selected): TravelListRow {
-  const { customer, receipt, ...rest } = r;
-  return { ...rest, customerName: customer?.name ?? null, state: receipt === null ? "OPEN" : receipt.bookedEntryId !== null ? "BOOKED" : "REVERSED" };
+  const { customer, receipt, project, ...rest } = r;
+  return { ...rest, customerName: customer?.name ?? null, projectName: project === null ? null : projectLabel(project), state: receipt === null ? "OPEN" : receipt.bookedEntryId !== null ? "BOOKED" : "REVERSED" };
 }
 
 /** Alle Eintraege eines Jahres (nach Ende), neueste zuerst. */

@@ -1,5 +1,5 @@
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { randomUUID } from "node:crypto";
-import Link from "next/link";
 import { getActiveOrg } from "@/lib/org";
 import { prisma } from "@/lib/db";
 import { berlinDateKey } from "@/lib/berlin-time";
@@ -37,9 +37,9 @@ export default async function ManualEntryPage() {
       {!setUp ? (
         <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">
           Die Buchhaltung ist noch nicht eingerichtet.{" "}
-          <Link href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">
+          <AllowedLink href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">
             Zur Einrichtung
-          </Link>
+          </AllowedLink>
         </p>
       ) : (
         <ManualEntryForm categories={categories.map((c) => ({ ...c, defaultTaxCode: defaultTaxCodeFor(c.defaultTaxCode, org.smallBusiness) }))} accounts={accounts} today={berlinDateKey(new Date())} initialKey={randomUUID()} enabled={enabled} />

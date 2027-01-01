@@ -2,15 +2,17 @@
  * Zugriffsstufe je Server-Aktion ("use server"-Datei -> exportierter Name). Der Proxy (src/proxy.ts) und die Anmeldepruefung
  * in der Aktion (require-session.ts) schlagen hier nach. Fehlt eine Aktion, darf sie nur der Inhaber ausfuehren; der Test
  * access-coverage.test.ts schlaegt dann fehl. Neue Aktion: hier eintragen und die niedrigste passende Stufe waehlen.
- * `read` nur fuer Aktionen, die nichts schreiben und keine Zugangsdaten liefern.
+ * `read` nur fuer Aktionen, die nichts schreiben und keine Zugangsdaten liefern. Der Bereich (Rechnungen, Bank ...) steht in
+ * access-areas.ts.
  */
-import type { Access } from "@/lib/auth/roles";
+import { scopeOfAction } from "@/lib/auth/access-areas";
+import { OWNER_ONLY, type Access, type Need } from "@/lib/auth/roles";
 
 export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Access>>>> = {
   // ── Taegliche Arbeit ──
   "src/app/actions/invoices.ts": { finalizeAction: "work", cancelAction: "work", markInvoicesPaidAction: "work" },
   "src/app/actions/masterdata.ts": {
-    saveOrganization: "owner",
+    saveOrganization: "work",
     saveCustomer: "work",
     createCustomerInline: "work",
     archiveCustomer: "work",
@@ -20,7 +22,7 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
   },
   "src/app/actions/customer-notes.ts": { saveCustomerNoteAction: "work", deleteCustomerNoteAction: "work" },
   "src/app/actions/task.ts": { saveTaskAction: "work", completeTaskAction: "work", reopenTaskAction: "work", deleteTaskAction: "work" },
-  "src/app/actions/oss.ts": { saveOssSettingsAction: "owner", decideOssInvoicesAction: "owner", markOssReturnAction: "work", reopenOssReturnAction: "work" },
+  "src/app/actions/oss.ts": { saveOssSettingsAction: "owner", decideOssInvoicesAction: "owner", markOssReturnAction: "work", reopenOssReturnAction: "owner" },
   "src/app/actions/year-end.ts": { setYearEndCheckAction: "work" },
   "src/app/actions/plan.ts": { savePlanAction: "work", prefillPlanAction: "work" },
   "src/app/actions/income.ts": {
@@ -32,8 +34,22 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     reverseIncomePaymentAction: "work",
     payIncomeFromBankAction: "work",
   },
+  "src/app/actions/shop.ts": {
+    connectShopAction: "owner",
+    saveShopAction: "owner",
+    pauseShopAction: "owner",
+    removeShopAction: "owner",
+    fetchShopAction: "work",
+    retryShopAction: "work",
+    retryShopOrderAction: "work",
+    draftShopOrderAction: "work",
+    dismissShopOrderAction: "work",
+    dismissShopRefundAction: "work",
+    creditShopRefundAction: "work",
+  },
   "src/app/actions/vat-check.ts": { checkVatIdAction: "work" },
   "src/app/actions/cost-centers.ts": { saveCostCenterAction: "work", archiveCostCenterAction: "work", deleteCostCenterAction: "work", assignCostCenterAction: "work" },
+  "src/app/actions/projects.ts": { saveProjectAction: "work", setProjectStatusAction: "work", deleteProjectAction: "work", assignProjectAction: "work" },
   "src/app/actions/tags.ts": { saveTagAction: "work", deleteTagAction: "work", tagDocumentAction: "work", untagDocumentAction: "work" },
   "src/app/actions/templates.ts": { saveEmailTemplateAction: "work", deleteEmailTemplateAction: "work", setDefaultEmailTemplateAction: "work" },
   "src/app/actions/text-templates.ts": { saveTextTemplateAction: "work", deleteTextTemplateAction: "work", setDefaultTextTemplateAction: "work" },
@@ -53,6 +69,7 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     discardTimerAction: "work",
     saveTimeAction: "work",
     deleteTimeAction: "work",
+    saveWeekCellAction: "work",
     billTimesAction: "work",
     discardTimeDraftAction: "work",
     releaseTimesAction: "work",
@@ -99,6 +116,13 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     createRuleFromLearnedAction: "work",
   },
   "src/app/bankabgleich/fetch-actions.ts": { startBankFetchAction: "work", continueBankFetchAction: "work", cancelBankFetchAction: "work" },
+  "src/app/bankabgleich/verbinden/actions.ts": {
+    searchBanksAction: "work",
+    connectFeedAction: "owner",
+    fetchFeedsAction: "work",
+    disconnectFeedAction: "owner",
+    selectFeedAccountsAction: "owner",
+  },
   "src/app/kunden/[id]/portal-actions.ts": { createPortalLinkAction: "work", revokePortalLinkAction: "work", revealPortalUrlAction: "work", sendPortalLinkAction: "work" },
   "src/app/rechnungen/[id]/auto-send-actions.ts": { retryAutoSendAction: "work" },
   "src/app/rechnungen/[id]/pay-link-actions.ts": { ensurePayLinkAction: "work", disablePayLinkAction: "work", refreshPayLinkAction: "work" },
@@ -121,13 +145,14 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     answerZeroRateQuestionAction: "owner",
     changeBookkeepingStartAction: "owner",
     setAccountingEnabledAction: "owner",
-    createFiscalYearAction: "owner",
+    createYearLikeLastAction: "owner",
+    setTaxationAction: "owner",
     confirmFiscalYearCompleteAction: "owner",
     reopenPeriodAction: "owner",
     runBackfillAction: "owner",
     runPostingNowAction: "work",
     retryClarifyAction: "work",
-    addMissingAccountAction: "work",
+    addMissingAccountAction: "owner",
     bookNextOpenMonthAction: "work",
     resolveTaskManuallyAction: "work",
     previewIstCreditAction: "work",
@@ -155,6 +180,8 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
   "src/app/actions/accounting-cash.ts": {
     loadMissingReceiptsCountAction: "read",
     createCashBookAction: "work",
+    startCashAction: "work",
+    loadCashReceiptAction: "work",
     archiveCashBookAction: "work",
     addCashEntryAction: "work",
     reverseCashEntryAction: "work",
@@ -172,9 +199,10 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     extendChartAction: "owner",
   },
   "src/app/actions/accounting-report.ts": { markReportSubmittedAction: "work", decideTenDayAction: "work", setVatElsewhereAction: "work" },
+  "src/app/actions/advisor-report.ts": { saveAdvisorSettingsAction: "owner", sendAdvisorReportsAction: "work" },
   "src/app/actions/accounting-datev.ts": { previewDatevBatchAction: "work", runDatevBatchAction: "work", saveDatevBatchSettingsAction: "owner", setDatevCreditorAction: "work" },
 
-  // ── Einstellungen, Zugangsdaten, Benutzer: nur Inhaber ──
+  // ── Einstellungen: `work` braucht den Bereich Einstellungen. Zugangsdaten, Benutzer und Buchungsregeln: nur Inhaber ──
   "src/app/actions/users.ts": {
     inviteUserAction: "owner",
     renewInvitationAction: "owner",
@@ -190,11 +218,11 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     archiveBankRuleAction: "owner",
     setRuleAutoBookAction: "owner",
   },
-  "src/app/actions/base-interest-rate.ts": { upsertBaseRateAction: "owner", deleteBaseRateAction: "owner" },
-  "src/app/actions/document-settings.ts": { saveDocumentSettingsAction: "owner" },
+  "src/app/actions/base-interest-rate.ts": { upsertBaseRateAction: "work", deleteBaseRateAction: "work" },
+  "src/app/actions/document-settings.ts": { saveDocumentSettingsAction: "work" },
   "src/app/actions/email.ts": { saveMailSettingsAction: "owner", sendTestMailAction: "owner" },
-  "src/app/actions/layout-design.ts": { saveLayoutDesignAction: "owner", archiveLayoutDesignAction: "owner" },
-  "src/app/actions/payment-methods.ts": { savePaymentMethodAction: "owner", deletePaymentMethodAction: "owner" },
+  "src/app/actions/layout-design.ts": { saveLayoutDesignAction: "work", archiveLayoutDesignAction: "work" },
+  "src/app/actions/payment-methods.ts": { savePaymentMethodAction: "work", deletePaymentMethodAction: "work" },
   "src/app/einstellungen/auslesen/actions.ts": {
     saveExtractionSettingsAction: "owner",
     testExtractionConnectionAction: "owner",
@@ -221,7 +249,7 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     continueBankSetupAction: "owner",
     cancelBankSetupAction: "owner",
   },
-  "src/app/einstellungen/kundenportal/actions.ts": { savePortalSettingsAction: "owner" },
+  "src/app/einstellungen/kundenportal/actions.ts": { savePortalSettingsAction: "work" },
   "src/app/einstellungen/online-zahlung/actions.ts": {
     saveOnlinePaymentSettingsAction: "owner",
     saveProviderOptionsAction: "owner",
@@ -247,15 +275,16 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     fetchMailboxNowAction: "owner",
   },
   "src/app/einstellungen/zahlungsregeln/actions.ts": {
-    createPaymentRuleAction: "owner",
-    updatePaymentRuleAction: "owner",
-    archivePaymentRuleAction: "owner",
-    previewPaymentRuleAction: "owner",
-    retryPaymentRuleRunAction: "owner",
+    createPaymentRuleAction: "work",
+    updatePaymentRuleAction: "work",
+    archivePaymentRuleAction: "work",
+    previewPaymentRuleAction: "work",
+    retryPaymentRuleRunAction: "work",
   },
 
   // ── Ohne Anmeldung (Token im Link) ──
   "src/app/angebot/[token]/actions.ts": { decideOfferAction: "public" },
+  "src/app/portal/[token]/actions.ts": { enterPostalCodeAction: "public", decidePortalOfferAction: "public" },
 };
 
 /** Stufe einer Aktion; unbekannt = nur Inhaber. */
@@ -263,4 +292,12 @@ export function actionAccess(name: { file: string; name: string } | null): Acces
   if (!name) return "owner";
   const file = Object.hasOwn(ACTION_ACCESS, name.file) ? ACTION_ACCESS[name.file] : undefined;
   return file && Object.hasOwn(file, name.name) ? file[name.name]! : "owner";
+}
+
+/** Stufe und Bereich einer Aktion; ohne Bereich = nur Inhaber. */
+export function actionNeed(name: { file: string; name: string } | null): Need {
+  const access = actionAccess(name);
+  if (!name || access === "owner") return OWNER_ONLY;
+  const scope = scopeOfAction(name.file, name.name) ?? [];
+  return access === "public" || access === "self" || scope.length > 0 ? { access, scope } : OWNER_ONLY;
 }

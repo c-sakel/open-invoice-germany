@@ -2,8 +2,11 @@
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { dbInternal } from "@/lib/db";
+import { clientIpFromHeaders } from "@/lib/http/client-ip";
+import { endSession, openSession, type SessionMethod } from "@/domain/auth/sessions";
 import { accessEnded } from "./access-ended";
 import { isSecureRequest } from "./cookie-secure";
+import { deviceName } from "./device-name";
 import { parseRole, type Role } from "./roles";
 import {
   MFA_COOKIE,
@@ -11,7 +14,6 @@ import {
   SESSION_COOKIE,
   SESSION_MAX_AGE,
   createPendingMfaToken,
-  createSessionToken,
   verifyPendingMfaToken,
   verifySessionToken,
 } from "./session";
@@ -22,6 +24,9 @@ export interface Viewer {
   role: Role;
   /** 2FA ist Pflicht, aber noch nicht eingerichtet: bis dahin nur das eigene Konto. */
   mustSetupTotp: boolean;
+  /** Zeile in `UserSession` (Angemeldete Geräte). */
+  sessionId: string;
+  lastSeenAt: Date;
 }
 
 /**
@@ -33,17 +38,24 @@ export interface Viewer {
  * solange `passwordChangedAt` noch NULL ist (kein Abbruch bestehender Sitzungen beim
  * Deploy).
  *
- * Ebenso endet die Sitzung sofort bei Sperre, Ablauf, Rollenwechsel (`sessionVersion`), unbekannter Rolle und bei einem
+ * Ebenso endet die Sitzung sofort beim Abmelden (Zeile in `UserSession`), bei Sperre, Ablauf, Rollenwechsel (`sessionVersion`), unbekannter Rolle und bei einem
  * Konto, das zu einem anderen als dem eingerichteten Unternehmen gehoert.
  */
 export async function viewerFromToken(token: string | undefined | null, now: Date = new Date()): Promise<Viewer | null> {
   const session = await verifySessionToken(token);
-  if (!session) return null;
-  const user = await dbInternal.user.findUnique({
-    where: { id: session.uid },
-    select: { passwordChangedAt: true, orgId: true, role: true, blockedAt: true, accessExpiresAt: true, sessionVersion: true, totpRequired: true, totpEnabledAt: true },
+  if (!session?.sid) return null;
+  const row = await dbInternal.userSession.findUnique({
+    where: { id: session.sid },
+    select: {
+      userId: true,
+      expiresAt: true,
+      lastSeenAt: true,
+      user: { select: { passwordChangedAt: true, orgId: true, role: true, blockedAt: true, accessExpiresAt: true, sessionVersion: true, totpRequired: true, totpEnabledAt: true } },
+    },
   });
-  if (!user) return null;
+  // Abgemeldet, anderes Konto oder abgelaufen.
+  if (!row || row.userId !== session.uid || row.expiresAt.getTime() <= now.getTime()) return null;
+  const { user } = row;
   const dbPwc = user.passwordChangedAt?.getTime() ?? null;
   if (session.pwc !== dbPwc || session.sv !== user.sessionVersion) return null;
   if (accessEnded(user, now)) return null;
@@ -53,7 +65,7 @@ export async function viewerFromToken(token: string | undefined | null, now: Dat
     const org = await dbInternal.organization.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true } });
     if (org?.id !== user.orgId) return null;
   }
-  return { id: session.uid, role, mustSetupTotp: user.totpRequired && user.totpEnabledAt === null };
+  return { id: session.uid, role, mustSetupTotp: user.totpRequired && user.totpEnabledAt === null, sessionId: session.sid, lastSeenAt: row.lastSeenAt };
 }
 
 export async function userIdFromToken(token: string | undefined | null): Promise<string | null> {
@@ -73,31 +85,48 @@ export async function getCurrentUserId(): Promise<string | null> {
 }
 
 /**
- * Setzt das Session-Cookie fuer den aktuellen Browser. Liest `User.passwordChangedAt`
- * frisch aus der DB und bettet es als `pwc` ins Token ein (Task 9) — dieselbe Signatur
- * wie vor Task 9 (EIN Pflichtparameter), Aufrufer (`/api/auth/login`, `/api/auth/setup`)
- * bleiben unveraendert; die Passwortwechsel-Route ruft sie nach dem Schreiben des neuen
- * `passwordChangedAt`-Werts erneut auf, damit NUR der aktuelle Browser ein zum neuen Wert
- * passendes Cookie erhaelt — jede andere Sitzung traegt noch den alten `pwc` und wird
- * beim naechsten Zugriff ueber `userIdFromToken` verworfen.
+ * Meldet den aktuellen Browser an: neue Zeile in `UserSession`, neues Cookie. Eine vorherige Sitzung desselben Browsers endet
+ * dabei. Nach einer Passwort- oder 2FA-Änderung ruft die Route sie erneut auf, damit nur dieser Browser angemeldet bleibt.
  */
-export async function setSession(userId: string): Promise<void> {
-  const user = await dbInternal.user.findUnique({ where: { id: userId }, select: { passwordChangedAt: true, sessionVersion: true } });
-  const pwc = user?.passwordChangedAt?.getTime() ?? null;
-  const token = await createSessionToken(userId, pwc, user?.sessionVersion ?? 0);
+export async function setSession(userId: string, method?: SessionMethod): Promise<void> {
   const store = await cookies();
+  const head = await headers();
+  await endCookieSession(store.get(SESSION_COOKIE)?.value);
+  const token = await openSession(userId, { device: deviceName(head.get("user-agent")), ip: clientIpFromHeaders(head), method });
   store.set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: isSecureRequest(await headers()),
+    secure: isSecureRequest(head),
     path: "/",
     maxAge: SESSION_MAX_AGE,
   });
 }
 
+async function endCookieSession(token: string | undefined): Promise<void> {
+  const session = await verifySessionToken(token);
+  if (session?.sid) await endSession(session.uid, session.sid);
+}
+
+/** Abmelden: beendet die Sitzung auf dem Server (auch für eine Kopie des Cookies) und löscht das Cookie. */
 export async function clearSession(): Promise<void> {
   const store = await cookies();
+  await endCookieSession(store.get(SESSION_COOKIE)?.value);
   store.set(SESSION_COOKIE, "", { httpOnly: true, path: "/", maxAge: 0 });
+}
+
+const PASSKEY_COOKIE = "oig_passkey";
+
+/** Bindet eine offene Passkey-Abfrage an diesen Browser. */
+export async function setPasskeyChallenge(id: string): Promise<void> {
+  (await cookies()).set(PASSKEY_COOKIE, id, { httpOnly: true, sameSite: "strict", secure: isSecureRequest(await headers()), path: "/api", maxAge: MFA_MAX_AGE });
+}
+
+/** Liest die offene Abfrage und löscht das Cookie (einmalig). */
+export async function takePasskeyChallenge(): Promise<string | undefined> {
+  const store = await cookies();
+  const id = store.get(PASSKEY_COOKIE)?.value;
+  store.set(PASSKEY_COOKIE, "", { httpOnly: true, sameSite: "strict", secure: isSecureRequest(await headers()), path: "/api", maxAge: 0 });
+  return id;
 }
 
 /**

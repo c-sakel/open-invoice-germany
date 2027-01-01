@@ -38,6 +38,7 @@ export const INCOMING_HEADER_SELECT = {
   status: true,
   supplierContactId: true,
   costCenterId: true,
+  projectId: true,
   manualJson: true,
   dueAt: true,
   checkedAt: true,

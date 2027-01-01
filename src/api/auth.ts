@@ -1,8 +1,8 @@
 /**
  * withApi — gemeinsamer Wrapper fuer jede /api/v1/*-Route (Phase 10, Task 1).
  *
- * Ablauf je Aufruf: Bearer-Token pruefen (src/domain/api-key/verify.ts) -> Scope
- * pruefen -> Rate-Limit verbrauchen (600/min je Schluessel) -> bei POST mit
+ * Ablauf je Aufruf: Bearer-Token und Absenderadresse pruefen (src/domain/api-key/verify.ts) -> Scope
+ * und Arbeitsbereich (src/lib/auth/api-areas.ts) pruefen -> Rate-Limit verbrauchen (600/min je Schluessel) -> bei POST mit
  * `Idempotency-Key` eine bereits abgeschlossene Antwort ausliefern ODER die Zeile
  * reserve-first anlegen (Fix-Runde 1 S1, Wettlauf-Schutz ueber
  * @@unique([orgId,key]) — siehe src/api/idempotency.ts fuer die Zustandsmaschine)
@@ -45,7 +45,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import type { ApiKeyScope } from "@/schemas";
-import { verifyApiToken, requireScope, type VerifiedApiKey } from "@/domain/api-key/verify";
+import { ApiIpError, verifyApiToken, requireArea, requireScope, type VerifiedApiKey } from "@/domain/api-key/verify";
 import { slugifyKeyName } from "@/domain/api-key/create";
 import { checkApiRateLimit, checkPreAuthRateLimit, attachRateLimitHeader } from "./rate-limit";
 import { clientIpFromHeaders } from "@/lib/http/client-ip";
@@ -90,7 +90,7 @@ export type ApiRouteContext<TParams> = { params: Promise<TParams> };
 
 export type ApiHandler<TParams = Record<string, string>> = (req: Request, ctx: ApiContext<TParams>) => Promise<NextResponse>;
 
-function bearerToken(req: Request): string | undefined {
+export function bearerToken(req: Request): string | undefined {
   const header = req.headers.get("authorization");
   if (!header?.startsWith("Bearer ")) return undefined;
   const token = header.slice("Bearer ".length).trim();
@@ -103,7 +103,7 @@ function invalidIdempotencyKeyError(): z.ZodError {
 
 /** Body als UTF-8-Text lesen: der Stream wird mit Byte-Zaehler gelesen und beim Ueberschreiten der
  *  Grenze sofort abgebrochen (auch chunked bzw. ohne oder mit falschem Content-Length). */
-async function readBodyTextLimited(req: Request, maxBytes: number): Promise<string> {
+export async function readBodyTextLimited(req: Request, maxBytes: number): Promise<string> {
   if (!req.body) return "";
   const tooLarge = () => new PayloadTooLargeError(`Request-Body überschreitet das Limit von ${maxBytes} Bytes.`);
   const reader = req.body.getReader();
@@ -148,10 +148,12 @@ export function withApi<TParams = Record<string, string>>(
       // Fix-Welle (Should-fix 4): IP-gekeytes Kontingent VOR jedem Token-Lookup — sonst
       // verbraucht ein fehlender/ungueltiger Bearer-Token gar kein Kontingent und loest
       // trotzdem einen DB-Round-Trip aus (verifyApiToken -> apiKey.findUnique).
-      checkPreAuthRateLimit(clientIpFromHeaders(req.headers));
-      const apiKey = await verifyApiToken(bearerToken(req));
+      const ip = clientIpFromHeaders(req.headers);
+      checkPreAuthRateLimit(ip);
+      const apiKey = await verifyApiToken(bearerToken(req), { ip });
       trace.apiKey = apiKey;
       requireScope(apiKey, opts.scope);
+      requireArea(apiKey, url.pathname, opts.scope);
       const remaining = checkApiRateLimit(apiKey.id);
 
       const method = req.method.toUpperCase();
@@ -228,6 +230,7 @@ export function withApi<TParams = Record<string, string>>(
     try {
       res = await run();
     } catch (e) {
+      if (e instanceof ApiIpError) trace.apiKey = e.key;
       res = apiError(e);
     }
     // Fix-Runde 1 (Minor 2): Dauer wird SOFORT nach dem fertigen `res` erfasst — vor

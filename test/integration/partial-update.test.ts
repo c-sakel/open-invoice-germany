@@ -17,7 +17,7 @@ vi.mock("@/lib/org", () => ({
 }));
 
 // Server-Actions ohne Next-Laufzeit: Sitzung und Weiterleitung ersetzt.
-vi.mock("@/lib/auth/require-session", () => ({ requireActionOrg: async () => ({ id: orgStore.id }), requireSessionActor: async () => "test" }));
+vi.mock("@/lib/auth/require-session", () => ({ requireActionOrg: async () => ({ id: orgStore.id }), requireSessionActor: async () => "test", requireEditScope: async () => undefined }));
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {

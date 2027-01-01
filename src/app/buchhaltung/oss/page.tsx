@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { getActiveOrg } from "@/lib/org";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { countryName } from "@/lib/countries";
@@ -61,9 +61,9 @@ export default async function OssReturnPage({ searchParams }: { searchParams: Pr
             ) : (
               <p>Dein One-Stop-Shop beginnt am {formatIsoDayDe(berlinDateKey(since))}. Ab dann stehen hier die Zahlen für deine Meldung.</p>
             )}
-            <Link href="/einstellungen/buchhaltung#oss" className={`${buttonClass(since === null ? "primary" : "secondary")} ${BIG}`}>
+            <AllowedLink hide href="/einstellungen/buchhaltung#oss" className={`${buttonClass(since === null ? "primary" : "secondary")} ${BIG}`}>
               {since === null ? "One-Stop-Shop einstellen" : "Zur Einstellung"}
-            </Link>
+            </AllowedLink>
           </div>
         </Card>
       </div>
@@ -92,9 +92,9 @@ export default async function OssReturnPage({ searchParams }: { searchParams: Pr
           <summary className="min-h-8 cursor-pointer py-1 font-medium text-pen">Anderen Zeitraum wählen</summary>
           <nav aria-label="Zeitraum" className="flex flex-wrap gap-2 pb-1 pt-1">
             {quarters.map((q) => (
-              <Link key={quarterIndex(q)} href={href(q)} aria-current={quarterIndex(q) === quarterIndex(current) ? "page" : undefined} className={buttonClass(quarterIndex(q) === quarterIndex(current) ? "primary" : "secondary", "sm")}>
+              <AllowedLink hide key={quarterIndex(q)} href={href(q)} aria-current={quarterIndex(q) === quarterIndex(current) ? "page" : undefined} className={buttonClass(quarterIndex(q) === quarterIndex(current) ? "primary" : "secondary", "sm")}>
                 {quarterLabel(q)}
-              </Link>
+              </AllowedLink>
             ))}
           </nav>
         </details>

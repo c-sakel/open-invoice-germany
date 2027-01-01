@@ -238,3 +238,12 @@ describe("extractPdfInvoiceXml", () => {
     expect(workerScriptPath().endsWith("incoming-worker.mjs")).toBe(true);
   });
 });
+
+describe("Grenze fuer die Vorschau", () => {
+  it("zaehlt alle eingebetteten XML-Dateien zusammen, ohne Grenze bleibt alles wie bisher", async () => {
+    const pdf = await pdfWithAttachments([{ name: "factur-x.xml", bytes: cii }, { name: "zweite.xml", bytes: cii }]);
+    await expect(extractPdfInvoiceXml(pdf, cii.length + 10)).rejects.toMatchObject({ code: "TOO_LARGE" });
+    expect((await extractPdfInvoiceXml(pdf, cii.length * 2)).status).toBe("XML_FOUND");
+    expect((await extractPdfInvoiceXml(pdf)).status).toBe("XML_FOUND");
+  });
+});

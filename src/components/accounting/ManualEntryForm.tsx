@@ -2,7 +2,7 @@
 
 import { CategoryPicker } from "@/components/accounting/CategoryPicker";
 import { newUuid } from "@/lib/uuid";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createManualEntryAction } from "@/app/actions/accounting";
@@ -252,9 +252,9 @@ export function ManualEntryForm({ categories, accounts, today, initialKey, enabl
       {done && (
         <p role="status" className="text-sm text-seal">
           {done.replayed ? `Diese Buchung war schon erfasst: ${done.label}. ` : `Gebucht als ${done.label}. `}
-          <Link href="/buchhaltung/journal" className="font-medium text-pen hover:underline">
+          <AllowedLink href="/buchhaltung/journal" className="font-medium text-pen hover:underline">
             Zum Journal
-          </Link>
+          </AllowedLink>
         </p>
       )}
       <Button type="submit" variant="primary" disabled={off || reason.trim().length < 10 || text.trim() === ""}>

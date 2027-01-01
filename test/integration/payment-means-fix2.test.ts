@@ -160,7 +160,7 @@ describe("MCP get_invoice: Karte und Lastschrift wie REST", () => {
     const d = await draft();
     const fin = await finalizeInvoice(d.id, { now: NOW });
     const res = await callTool("get_invoice", { invoice: fin.id });
-    const body = res.content.map((c) => c.text).join("\n");
+    const body = res.content[0]!.text;
     expect(body).not.toContain(IBAN);
     expect(JSON.parse(body).directDebit).toEqual({ mandateReference: "MANDAT-2183-001", creditorId: CREDITOR, debtorIbanMasked: "DE02 **** 2051" });
   });
@@ -168,7 +168,7 @@ describe("MCP get_invoice: Karte und Lastschrift wie REST", () => {
   it("Karte: nur die letzten 4 Ziffern", async () => {
     const d = await draft({ paymentMethodId: cardId, cardPanTruncated: "1111", cardNetwork: "VISA" });
     const res = await callTool("get_invoice", { invoice: d.id });
-    const j = JSON.parse(res.content.map((c) => c.text).join("\n"));
+    const j = JSON.parse(res.content[0]!.text);
     expect(j.cardPanTruncated).toBe("1111");
     expect(j.cardNetwork).toBe("VISA");
     expect(j.directDebit).toBeNull();

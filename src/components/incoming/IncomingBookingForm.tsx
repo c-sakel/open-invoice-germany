@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { bookReceiptAction, previewReceiptAction, saveReceiptAction } from "@/app/actions/accounting-incoming";
@@ -649,9 +649,9 @@ export function IncomingBookingForm({ id, dto, taxes: receiptTaxes, eInvoice, pa
                     {t.href ? (
                       <>
                         {" "}
-                        <Link href={t.href} className="font-medium text-pen underline">
+                        <AllowedLink href={t.href} className="font-medium text-pen underline">
                           Ansehen
-                        </Link>
+                        </AllowedLink>
                       </>
                     ) : null}
                   </li>

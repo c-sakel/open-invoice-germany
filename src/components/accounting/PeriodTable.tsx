@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { closePeriodAction, handOverPeriodAction, reopenPeriodAction } from "@/app/actions/accounting";
@@ -120,9 +120,9 @@ function PeriodRow({ row, enabled }: { row: PeriodRowDto; enabled: boolean }) {
       </td>
       <td className="px-4 py-2.5">
         {open > 0 ? (
-          <Link href="/buchhaltung/klaeren" className="font-medium text-stamp hover:underline">
+          <AllowedLink href="/buchhaltung/klaeren" className="font-medium text-stamp hover:underline">
             {`${row.openTasks} offen, ${row.blockedTasks} blockiert`}
-          </Link>
+          </AllowedLink>
         ) : (
           <span className="text-ink-muted">keine</span>
         )}
@@ -131,24 +131,24 @@ function PeriodRow({ row, enabled }: { row: PeriodRowDto; enabled: boolean }) {
       <td className="space-y-0.5 px-4 py-2.5">
         {row.openBankTransactions === 0 && row.ignoredBankTransactions === 0 && row.missingReceipts === 0 && row.assetCandidates === 0 && <span className="text-ink-muted">keine Hinweise</span>}
         {row.openBankTransactions > 0 && (
-          <Link href="/bankabgleich" className="block font-medium text-stamp hover:underline">
+          <AllowedLink href="/bankabgleich" className="block font-medium text-stamp hover:underline">
             {`${row.openBankTransactions} offene ${row.openBankTransactions === 1 ? "Bankumsatz" : "Bankumsätze"}`}
-          </Link>
+          </AllowedLink>
         )}
         {row.ignoredBankTransactions > 0 && (
-          <Link href="/bankabgleich" className="block text-ink-muted hover:underline">
+          <AllowedLink href="/bankabgleich" className="block text-ink-muted hover:underline">
             {`${row.ignoredBankTransactions} ${row.ignoredBankTransactions === 1 ? "ignorierter Umsatz" : "ignorierte Umsätze"} (nicht gebucht)`}
-          </Link>
+          </AllowedLink>
         )}
         {row.missingReceipts > 0 && (
-          <Link href="/buchhaltung/belege-fehlen" className="block font-medium text-stamp hover:underline">
+          <AllowedLink href="/buchhaltung/belege-fehlen" className="block font-medium text-stamp hover:underline">
             {`${row.missingReceipts} ${row.missingReceipts === 1 ? "Beleg fehlt" : "Belege fehlen"}`}
-          </Link>
+          </AllowedLink>
         )}
         {row.assetCandidates > 0 && (
-          <Link href="/buchhaltung/anlagen" className="block font-medium text-stamp hover:underline" data-hint="asset-candidates">
+          <AllowedLink href="/buchhaltung/anlagen" className="block font-medium text-stamp hover:underline" data-hint="asset-candidates">
             {`${row.assetCandidates} ${row.assetCandidates === 1 ? "Anlagenkauf ohne Anlagegut" : "Anlagenkäufe ohne Anlagegut"}`}
-          </Link>
+          </AllowedLink>
         )}
       </td>
       <td className="space-y-2 px-4 py-2.5">

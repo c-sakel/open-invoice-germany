@@ -21,6 +21,7 @@
  * - `dismissTask`: ohne Buchung erledigen (SKIPPED `DISMISSED`, Lösung DISMISSED) nur mit Begründung und nur bei den
  *   Gründen der Handbuchung; eine wartende Aufgabe (DEPENDENCY) nur, wenn ihre Quelle ohne Buchung erledigt ist.
  */
+import { readTransaction } from "@/lib/db-read";
 import { createHash } from "node:crypto";
 import { z, ZodError } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
@@ -30,6 +31,7 @@ import { withChangeLogRetry } from "@/lib/chain-retry";
 import { berlinMidnight, berlinParts } from "@/lib/berlin-time";
 import { appendChangeLog } from "@/domain/audit";
 import { AccountingError } from "./errors";
+import { ensureFiscalYearsWithinTx } from "./fiscal-year-auto";
 import { MAX_JOURNAL_CENTS, POSTING_REASON, POSTING_REASON_TEXT } from "./constants";
 import { ACCOUNTING_CHARTS, JOURNAL_SIDES, LEDGER_KINDS, type LedgerKind } from "@/schemas/accounting";
 import { TAX_CODE_LIST } from "./tax-code/codes";
@@ -281,7 +283,7 @@ export async function listClarifications(orgId: string, input: ClarifyListQuery 
     prisma.postingTask.groupBy({ by: ["status", "reasonCode"], where: { orgId, status: { in: ["PENDING", "BLOCKED"] } }, _count: { _all: true } }),
   ]);
   const page = rows.slice(0, q.limit);
-  const sources = await dbInternal.$transaction((tx) => loadSources(tx, orgId, page));
+  const sources = await readTransaction((tx) => loadSources(tx, orgId, page));
   const items = page.map((t): ClarificationItem => {
     const guide = t.status === "BLOCKED" && t.reasonCode !== null ? clarifyGuide(t.reasonCode) : null;
     return {
@@ -434,6 +436,7 @@ export async function bookInNextOpenMonth(orgId: string, taskId: string, actor: 
       if (task.status !== "BLOCKED" || task.reasonCode !== "PERIOD_CLOSED") throw new AccountingError("TASK_STATE");
       const src = await sourceOf(tx, orgId, task);
       const day = await nextOpenMonthStartWithinTx(tx, orgId, src.date, now);
+      await ensureFiscalYearsWithinTx(tx, orgId, now);
       const fiscalYear = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year: berlinParts(day).year } }, select: { id: true } });
       if (!fiscalYear) throw new AccountingError("FISCAL_YEAR_MISSING");
       if (!(await resetPostingTaskWithinTx(tx, orgId, task.id, { bookingDateOverride: day }))) throw new AccountingError("TASK_STATE");

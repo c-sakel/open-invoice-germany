@@ -212,7 +212,7 @@ describe("GET /api/search", () => {
     const ok = await searchGet(new Request(`http://localhost/api/search?q=${encodeURIComponent("Zebra")}&limit=3`));
     expect(ok.status).toBe(200);
     const json = (await ok.json()) as { groups: { key: string; hits: unknown[] }[] };
-    expect(json.groups.map((g) => g.key)).toEqual(["invoices", "documents", "deliveryNotes", "customers", "products"]);
+    expect(json.groups.map((g) => g.key)).toEqual(["invoices", "documents", "deliveryNotes", "customers", "projects", "products"]);
     expect(json.groups.find((g) => g.key === "customers")!.hits.length).toBeGreaterThanOrEqual(1);
     expect(ok.headers.get("cache-control")).toBe("no-store");
   });

@@ -1,6 +1,5 @@
-import { randomUUID } from "node:crypto";
-import Link from "next/link";
-import { notFound } from "next/navigation";
+import { AllowedLink } from "@/components/auth/AllowedLink";
+import { notFound, redirect } from "next/navigation";
 import { getActiveOrg } from "@/lib/org";
 import { prisma } from "@/lib/db";
 import { formatCents } from "@/lib/money";
@@ -11,11 +10,13 @@ import { listCashBook, listCashBooks } from "@/domain/accounting/cash/read";
 import { listCashReceiptOptions } from "@/domain/accounting/cash/receipt-options";
 import { CashBookTable, type CashRowDto } from "@/components/accounting/cash/CashBookTable";
 import { defaultTaxCodeFor } from "@/domain/accounting/tax-code/small-business";
-import { CashEntryForm } from "@/components/accounting/cash/CashEntryForm";
-import { CashCountDialog } from "@/components/accounting/cash/CashCountDialog";
-import { Card } from "@/components/ui/Card";
+import { CashDesk } from "@/components/accounting/cash/CashDesk";
+import { CashMonthClose } from "@/components/accounting/cash/CashMonthClose";
+import { YearMissing } from "@/components/accounting/cash/YearMissing";
+import { IfAllowed } from "@/components/auth/RoleProvider";
+import { PageHeader } from "@/components/PageHeader";
 import { buttonClass } from "@/components/ui/Button";
-import { ACCOUNTING_DISCLAIMER, MONTH_LABEL } from "@/components/accounting/accounting-ui";
+import { ACCOUNTING_DISCLAIMER, MONTH_LABEL, dayLabel } from "@/components/accounting/accounting-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -36,17 +37,7 @@ export default async function CashBookPage({ params, searchParams }: { params: P
   const org = await getActiveOrg();
   const settings = await getAccountingSettings(org.id);
   if (settings.setupCompletedAt === null) {
-    return (
-      <div className="space-y-6">
-        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Kassenbuch</h1>
-        <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">
-          Die Buchhaltung ist noch nicht eingerichtet.{" "}
-          <Link href="/buchhaltung/kasse" className="font-medium text-pen hover:underline">
-            Zurück zur Kasse
-          </Link>
-        </p>
-      </div>
-    );
+    redirect("/buchhaltung/kasse");
   }
 
   const now = new Date();
@@ -74,7 +65,23 @@ export default async function CashBookPage({ params, searchParams }: { params: P
   const byJournal = new Map(entryIds.map((e) => [e.journalEntryId, e]));
   const rows: CashRowDto[] = view.rows.map((r) => {
     const e = byJournal.get(r.journalEntryId);
-    return { ...r, cashEntryId: e?.id ?? null, reversed: e !== undefined && e.reversedBy !== null };
+    return {
+      day: r.day,
+      journalEntryId: r.journalEntryId,
+      journalNumber: r.journalNumber,
+      cashNumber: r.cashNumber,
+      kind: r.kind,
+      origin: r.origin,
+      text: r.text,
+      inCents: r.inCents,
+      outCents: r.outCents,
+      balanceCents: r.balanceCents,
+      receipt: r.receipt,
+      negativeDay: r.negativeDay,
+      cashEntryId: e?.id ?? null,
+      reversed: e !== undefined && e.reversedBy !== null,
+      parts: r.parts.length > 1 ? r.parts.map((p) => ({ category: p.categoryName, amountCents: p.amountCents })) : [],
+    };
   });
 
   const categories = (
@@ -91,54 +98,103 @@ export default async function CashBookPage({ params, searchParams }: { params: P
     grossCents: r.grossCents,
     direction: r.direction,
   }));
-  const bookBalance = (await listCashBooks(org.id)).find((b) => b.id === id)?.balanceCents ?? view.closingCents;
+  const books = await listCashBooks(org.id);
+  const bookBalance = books.find((b) => b.id === id)?.balanceCents ?? view.closingCents;
+  const [yearReady, lastCount, period] = await Promise.all([
+    prisma.fiscalYear.count({ where: { orgId: org.id, year: current.year } }),
+    prisma.cashCount.findFirst({ where: { orgId: org.id, cashBookId: id }, orderBy: [{ countDate: "desc" }, { createdAt: "desc" }], select: { countDate: true } }),
+    prisma.accountingPeriod.findFirst({ where: { orgId: org.id, year, month }, select: { status: true } }),
+  ]);
   const prev = shiftMonth(year, month, -1);
   const next = shiftMonth(year, month, 1);
+  const thisMonth = year === current.year && month === current.month;
+  const running = year * 12 + month >= current.year * 12 + current.month;
+  const closed = period?.status === "CLOSED";
   const writable = !view.cashBook.archived && settings.enabled;
+  const label = `${MONTH_LABEL[month - 1]} ${year}`;
+  const file = (format: "pdf" | "csv", whole = false) => `/api/cash-books/${id}/export?format=${format}&year=${year}${whole ? "" : `&month=${month}`}`;
+  const step = (to: { year: number; month: number }) => `/buchhaltung/kasse/${id}?year=${to.year}&month=${to.month}`;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">
-          {`Kassenbuch ${view.cashBook.name}`}
-          {view.cashBook.archived && <span className="ml-2 rounded bg-well px-1.5 py-0.5 text-xs font-medium">archiviert</span>}
-        </h1>
-        <Link href="/buchhaltung/kasse" className={buttonClass("secondary", "sm")}>
-          Alle Kassenbücher
-        </Link>
-      </div>
-      {!settings.enabled && (
-        <p className="max-w-3xl rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">
-          Die Buchhaltung ist nicht eingeschaltet. Das Kassenbuch bleibt lesbar; Einträge, Storno und Kassensturz sind erst nach dem Einschalten möglich.
+      <PageHeader
+        title={view.cashBook.name === "Kasse" ? "Kassenbuch" : `Kassenbuch ${view.cashBook.name}`}
+        subtitle={view.cashBook.archived ? "Archiviert, nur noch zum Nachsehen" : undefined}
+        actions={
+          <AllowedLink hide href="/buchhaltung/kasse?alle=1" className={buttonClass("quiet", "sm")}>
+            {books.length > 1 ? "Alle Kassenbücher" : "Kassenbücher verwalten"}
+          </AllowedLink>
+        }
+      />
+      {one(sp.start) === "vorhanden" && lastCount === null ? (
+        <p role="status" className="max-w-3xl rounded-[var(--radius-card)] bg-seal-tint/12 px-4 py-3 text-sm text-seal">
+          In deiner Buchhaltung stand schon Geld in der Kasse. Stimmt der Betrag nicht, klick auf „Kasse zählen“ und trag ein, was wirklich da ist.
         </p>
+      ) : null}
+      {settings.enabled && yearReady === 0 ? <YearMissing year={current.year} /> : null}
+      {one(sp.start) === "offen" && view.rows.length === 0 ? (
+        <p role="alert" className="max-w-3xl rounded-[var(--radius-card)] bg-seal-tint/12 px-4 py-3 text-sm text-seal">
+          Das Kassenbuch ist angelegt, der Anfangsbestand aber noch nicht. Trag ihn über „Geld von der Bank holen“ oder als Einnahme „Privateinlage“ ein.
+        </p>
+      ) : null}
+      {!settings.enabled && (
+        <p className="max-w-3xl rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">Die Buchhaltung ist ausgeschaltet. Du kannst das Kassenbuch ansehen, aber nichts eintragen.</p>
       )}
-      <p className="max-w-3xl text-sm text-ink-soft">{`${ACCOUNTING_DISCLAIMER} Konto ${view.cashBook.accountNumber}. ${view.notice}`}</p>
+      <CashDesk
+        cashBookId={id}
+        balanceCents={bookBalance}
+        countText={lastCount ? `Zuletzt gezählt am ${dayLabel(berlinDateKey(lastCount.countDate))}` : "Noch nie gezählt"}
+        categories={categories}
+        today={today}
+        enabled={writable}
+        receipts={receipts}
+      />
       {view.negativeDays.length > 0 && (
         <p role="alert" className="max-w-3xl rounded-[var(--radius-card)] bg-stamp-tint/12 px-4 py-3 text-sm text-stamp">
-          {`In diesem Monat war der Tagesendbestand an ${view.negativeDays.length} ${view.negativeDays.length === 1 ? "Tag" : "Tagen"} negativ. Bitte die Einträge prüfen.`}
+          {`In diesem Monat war an ${view.negativeDays.length} ${view.negativeDays.length === 1 ? "Tag" : "Tagen"} weniger als nichts in der Kasse. Das geht nicht, bitte prüf die Einträge.`}
         </p>
       )}
-      <nav aria-label="Monat" className="flex flex-wrap items-center gap-2">
-        <Link href={`/buchhaltung/kasse/${id}?year=${prev.year}&month=${prev.month}`} className={buttonClass("secondary", "sm")}>
-          Vorheriger Monat
-        </Link>
-        <span className="px-2 text-sm font-medium">{`${MONTH_LABEL[month - 1]} ${year}`}</span>
-        <Link href={`/buchhaltung/kasse/${id}?year=${next.year}&month=${next.month}`} className={buttonClass("secondary", "sm")}>
-          Nächster Monat
-        </Link>
-      </nav>
-      <CashBookTable cashBookId={id} rows={rows} openingCents={view.openingCents} closingCents={view.closingCents} enabled={writable} />
-      {writable && (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card title="Eintrag">
-            <CashEntryForm cashBookId={id} categories={categories} today={today} initialKey={randomUUID()} enabled={writable} receipts={receipts} />
-          </Card>
-          <Card title="Kassensturz">
-            <p className="mb-3 text-sm text-ink-soft">Gezählten Bestand erfassen. Eine Differenz wird als eigener Eintrag ohne Steuer gebucht.</p>
-            <CashCountDialog cashBookId={id} categories={categories} today={today} initialKey={randomUUID()} bookBalanceCents={bookBalance} enabled={writable} />
-          </Card>
+      <section aria-label="Einträge" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <nav aria-label="Monat" className="flex items-center gap-1">
+            <AllowedLink hide href={step(prev)} aria-label="Vorheriger Monat" className={`${buttonClass("secondary", "sm")} min-w-10`}>
+              <span aria-hidden="true">‹</span>
+            </AllowedLink>
+            <h2 className="min-w-36 px-2 text-center text-lg font-semibold text-ink">{label}</h2>
+            {thisMonth ? null : (
+              <AllowedLink hide href={step(next)} aria-label="Nächster Monat" className={`${buttonClass("secondary", "sm")} min-w-10`}>
+                <span aria-hidden="true">›</span>
+              </AllowedLink>
+            )}
+            {closed ? <span className="ml-2 rounded-full bg-ledger-tint/12 px-2.5 py-1 text-xs font-medium text-ledger">Abgeschlossen</span> : null}
+          </nav>
+          <div className="flex flex-wrap gap-2">
+            <a href={file("pdf")} target="_blank" rel="noopener" className={buttonClass("secondary", "sm")}>
+              Drucken (PDF)
+            </a>
+            <a href={file("csv")} className={buttonClass("secondary", "sm")}>
+              Tabelle (CSV)
+            </a>
+            {writable && !closed ? (
+              <IfAllowed>
+                <CashMonthClose year={year} month={month} label={label} running={running} />
+              </IfAllowed>
+            ) : null}
+          </div>
         </div>
-      )}
+        <CashBookTable cashBookId={id} rows={rows} openingCents={view.openingCents} closingCents={view.closingCents} enabled={writable} />
+        <p className="text-sm text-ink-muted">
+          Ganzes Jahr {year}:{" "}
+          <a href={file("pdf", true)} target="_blank" rel="noopener" className="font-medium text-pen hover:underline">
+            Drucken (PDF)
+          </a>
+          {" oder "}
+          <a href={file("csv", true)} className="font-medium text-pen hover:underline">
+            Tabelle (CSV)
+          </a>
+        </p>
+      </section>
+      <p className="max-w-3xl text-xs text-ink-muted">{`Ein Eintrag lässt sich nicht ändern oder löschen, das verlangt das Finanzamt. Hast du dich vertan, storniere ihn und trag ihn neu ein. ${view.notice} ${ACCOUNTING_DISCLAIMER}`}</p>
     </div>
   );
 }

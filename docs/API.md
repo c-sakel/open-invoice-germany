@@ -10,8 +10,10 @@ unverändert.
 
 Jeder API-Aufruf braucht einen **API-Schlüssel** als Bearer-Token:
 
-1. **Einstellungen → API** → „Schlüssel anlegen" → Name, Scopes (`read`, `write`,
-   `send`, `admin`), optional ein Ablaufdatum.
+1. **Einstellungen → API & Verbindungen → Neuer Schlüssel** → Name, was er darf (Scopes
+   `read`, `write`, `send`, `admin`), optional Bereiche, erlaubte IP-Adressen und ein
+   letzter Tag. Für `admin` fragt OpenInvoice noch einmal nach deinem Passwort oder Passkey,
+   auch beim Erneuern eines solchen Schlüssels.
 2. Das Token (`oig_<32 Byte base64url>`) wird **einmalig** angezeigt — sicher
    aufbewahren, es lässt sich nicht erneut abrufen.
 3. Jeder Request sendet `Authorization: Bearer oig_...`.
@@ -25,8 +27,17 @@ Konto-Sicherheit (Passwort, Zwei-Faktor-Anmeldung, Passwort-Reset) läuft nur ü
 |---------|-----------|
 | `read`  | Lesen (GET) |
 | `write` | Anlegen/Ändern/zustandsändernde Aktionen (finalisieren, stornieren, Zahlung erfassen, …) |
-| `send`  | E-Mail-Versand und Mahnungen (`/send`, `/dunning`, Portal-Link-Mail) |
-| `admin` | Einstellungen (`/Settings`), Basiszinssatz-Historie (`/BaseInterestRate`), API-Schlüsselverwaltung (`/ApiKey`) und Webhook-Endpunkte (`/Webhook`) |
+| `send`  | E-Mail-Versand und Mahnungen (`/send`, `/dunning`, Portal-Link-Mail); zusätzlich zu `write` bei Abos mit automatischem Versand |
+| `admin` | Einstellungen (`/Settings`), Zahlungsmethoden anlegen und ändern (`/PaymentMethod`, wegen der Bankverbindung), Basiszinssatz-Historie (`/BaseInterestRate`), API-Schlüsselverwaltung (`/ApiKey`), Webhook-Endpunkte (`/Webhook`), das Anfrageprotokoll (`/ApiRequestLog`) und fehlende Konten im Kontenrahmen (`/Accounting/AccountGap`) |
+
+### Bereiche, Adressen und Erneuern
+
+- **Bereiche (`rights`)**: Ein Schlüssel lässt sich auf Arbeitsbereiche begrenzen, mit denselben acht Bereichen wie bei Benutzern: `RECHNUNGEN`, `BELEGE`, `BANK`, `KUNDEN`, `PROJEKTE`, `STEUERN`, `AUSWERTUNGEN`, `EINSTELLUNGEN`, je `NONE`, `READ` oder `WRITE`. Der Scope bleibt zusätzlich nötig: `read` braucht `READ`, `write` und `send` brauchen `WRITE`. `null` heißt alle Bereiche (auch alle Schlüssel aus früheren Versionen). Fehlt der Bereich, antwortet die API mit `403 FORBIDDEN` und nennt ihn. Welche Adresse zu welchem Bereich gehört, steht in `src/lib/auth/api-areas.ts` und in der Dokumentation im Programm.
+- **Bereichsübergreifendes** (`Task`, `Tag`, `ApiRequestLog`, `AuditChain`, `AuditExport`, `Webhook`, `ApiKey`) braucht alle Bereiche. `admin` geht nur ohne Auswahl.
+- **Erlaubte Adressen (`allowedIps`)**: Liste aus Adressen oder Netzen (`203.0.113.7`, `203.0.113.0/24`, `2001:db8::/48`), `null` heißt von überall. Ein Aufruf von woanders liefert `403` und steht im Protokoll. Welche Adresse zählt, bestimmt `CLIENT_IP_SOURCE` (siehe ANLEITUNG). Ist sie nicht feststellbar, gilt der Aufruf als nicht erlaubt. Legt ein begrenzter Schlüssel einen weiteren an, gilt für diesen dieselbe Grenze.
+- **Ändern**: `PATCH /api/v1/ApiKey/{id}` mit `name`, `scopes`, `rights`, `allowedIps`, `expiresAt`; nur genannte Felder ändern sich. `{ "revoked": true }` widerruft.
+- **Erneuern**: `POST /api/v1/ApiKey/{id}/rotate` mit `{ "graceHours": 24 }` (0 bis 720) liefert einen neuen Schlüssel mit denselben Rechten. Der alte gilt bis `oldValidUntil` weiter, bei `0` sofort nicht mehr. Jeder Schlüssel lässt sich einmal erneuern (`409`).
+- Das Klartext-Token steht nur in der Antwort auf Anlegen und Erneuern. Diese beiden Aufrufe und das Anlegen eines Webhooks (`POST /Webhook`, Antwort mit Geheimnis) speichern keine Antwort für `Idempotency-Key`; der Header wird dort ignoriert.
 
 ## Antwortformat
 
@@ -66,6 +77,7 @@ ein deutscher Text und kann sich ändern.
   `409 IDEMPOTENCY_MISMATCH`; ein zeitgleicher zweiter Request mit demselben
   Schlüssel liefert `409 IDEMPOTENCY_IN_PROGRESS` (kurz erneut senden).
   Ein Schlüssel gilt **24 Stunden**; danach führt derselbe Schlüssel den Aufruf erneut aus.
+  Antworten mit einem Geheimnis werden nie gespeichert, dort wirkt der Header nicht: `POST /ApiKey`, `POST /Webhook`, `…/share-link`, `…/portal-link` und `…/payLink`.
   Eine wiederholte (gespeicherte) Antwort trägt zusätzlich den Header
   `Idempotent-Replayed: true`. Bei `POST /api/v1/Invoice` mit `finalize` und bei
   `POST /api/v1/Contact/bulk` ist der Header **Pflicht** (fehlt er: `400`).
@@ -80,6 +92,10 @@ ein deutscher Text und kann sich ändern.
 - Ausnahme: `PATCH …/print-options` ersetzt die Druckoptionen des Belegs vollständig.
 
 ## Interaktive Dokumentation
+
+**Einstellungen → API & Verbindungen → Dokumentation** zeigt alle Adressen nach Bereich,
+mit Suche, Feldern, Beispiel, curl-Befehl und „Ausprobieren“ mit deinem eigenen Schlüssel.
+Die Seite lädt nichts von fremden Servern; der Schlüssel bleibt nur im geöffneten Fenster.
 
 `GET /api/docs` — Swagger-UI (Session-Login oder API-Schlüssel), interaktiv gegen
 die eigene Instanz nutzbar ("Authorize" → Bearer-Token einfügen). Das zugrunde
@@ -383,17 +399,21 @@ Jede Antwort von `/api/v1/*` — Erfolg **und** Fehler — trägt den Header
 `X-Request-Id` (UUID), **mit Ausnahme von** `GET /api/v1/openapi.json` (läuft
 bewusst ohne den `withApi`-Wrapper, siehe „Was NICHT protokolliert wird"
 unten). Ist das Anfrageprotokoll für die Organisation eingeschaltet
-(**standardmäßig AUS**, `Einstellungen → API → Anfrageprotokoll`), landet zu
+(**standardmäßig AUS**, `Einstellungen → API & Verbindungen → Protokoll`), landet zu
 jeder protokollierten Anfrage eine Zeile mit **derselben** Kennung in
 `ApiRequestLog.requestId` — der Header eignet sich damit als Suchschlüssel beim
 Support/Debugging.
 
-`GET /api/v1/ApiRequestLog` (Filter: `apiKeyId`, `errorsOnly`, `path`, `from`/
-`to`, `limit`/`offset`) und `GET /api/v1/ApiRequestLog/{id}` — Scope `read`,
+`GET /api/v1/ApiRequestLog` (Filter: `apiKeyId`, `method`,
+`status` als Zahl oder Klasse wie `4xx`, `errorsOnly`, `path`, `requestId` (auch nur der
+Anfang), `minMs`, `source` (`REST` oder `MCP`), `connectionId`, `callerId` (Schlüssel oder
+Assistent), `from`/`to`,
+`limit`/`offset`) und `GET /api/v1/ApiRequestLog/{id}` — Scope `admin` (das Protokoll
+zeigt Aufrufe aller Schlüssel und Assistenten samt Adressen; `read` reicht nicht),
 **ausschließlich lesend**: kein `POST`/`PATCH`/`DELETE` über die API, Löschen
 ("Protokoll leeren") und die Einstellungen (`logRequests`/`logBodies`/
 `retentionDays`/`maxRows`) sind ausschließlich über die Session-Route der UI
-erreichbar (`Einstellungen → API`), nicht über `/api/v1`. Die Listenantwort
+erreichbar (`Einstellungen → API & Verbindungen → Protokoll`, dort auch Auswertung und CSV), nicht über `/api/v1`. Die Listenantwort
 enthält aus Datenminimierungsgründen **keine** Request-/Response-Bodies (immer
 `null`) — volle Bodies (sofern gespeichert) liefert nur der Einzelabruf
 `GET /api/v1/ApiRequestLog/{id}`.
@@ -405,6 +425,8 @@ sowie `email` — werden vor dem Speichern geschwärzt; scheitert die Schwärzun
 ausnahmsweise, wird der Pfad **ohne** Query gespeichert), Status, Dauer,
 `apiKeyId`, Request-ID sowie **IP-Adresse und User-Agent** des Aufrufers. Nur
 Request-/Response-Bodies hängen zusätzlich am separaten Schalter `logBodies`.
+
+**KI-Assistenten:** Aufrufe über `/api/mcp` stehen immer im Protokoll, auch wenn es für die REST-API aus ist, mit Werkzeugname statt Pfad. Bodies nur mit `logBodies`. Siehe [MCP.md](MCP.md).
 
 **Was NICHT protokolliert wird:**
 - Anfragen, die die Authentifizierung nicht passieren — ein `401` mit
@@ -505,7 +527,7 @@ Jede Rechnungsantwort trägt `smallAmount` (Kleinbetragsrechnung, § 33 UStDV, n
 
 ### OSS-Meldung (`GET /api/v1/Report/ossReturn`)
 
-`GET /api/v1/Report/ossReturn?year=2027&quarter=1` (Scope `read`) liefert die Werte der OSS-Meldung eines Quartals (EU-Regelung, § 18j UStG) aus den Rechnungen, auch ohne eingeschaltete Buchhaltung (gleicher Kern wie das MCP-Tool `get_oss_return`). Antwort `{ data }` mit `dueOn`, `ended`, `nil` (Nullmeldung), `rows` (je `countryCode`, `kind` `SERVICE` | `GOODS`, `rateBasisPoints`, `rateType`: `netCents`, `taxCents`), `corrections` (je früherem `year`/`quarter` und Land: `beforeTaxCents`, `afterTaxCents`, `diffTaxCents`), `balances` je Land, `netCents`, `taxCents`, `correctionCents`, `payableCents` (Guthaben einzelner Länder mindern die Zahlung nicht), `undecided` (Rechnungen mit offener Rückfrage, nicht in den Summen), `notices` (`code`, `text`), `valuesSha256` und `submission` (`at`, `by`, `changed` oder `null`). Griechenland steht hier als `GR`, in der Importdatei des Portals als `EL`. `404`, wenn kein One-Stop-Shop eingestellt ist oder das Quartal vor dem Beginn liegt. Einstellen und Markieren gehen nur in der Oberfläche.
+`GET /api/v1/Report/ossReturn?year=2027&quarter=1` (Scope `read`) liefert die Werte der OSS-Meldung eines Quartals (EU-Regelung, § 18j UStG) aus Rechnungen und sonstigen Einnahmen, auch ohne eingeschaltete Buchhaltung (gleicher Kern wie das MCP-Tool `get_oss_return`). Antwort `{ data }` mit `dueOn`, `ended`, `nil` (Nullmeldung), `rows` (je `countryCode`, `kind` `SERVICE` | `GOODS`, `rateBasisPoints`, `rateType`: `netCents`, `taxCents`), `corrections` (je früherem `year`/`quarter` und Land: `beforeTaxCents`, `afterTaxCents`, `diffTaxCents`), `balances` je Land, `netCents`, `taxCents`, `correctionCents`, `payableCents` (Guthaben einzelner Länder mindern die Zahlung nicht), `undecided` (Rechnungen mit offener Rückfrage, nicht in den Summen), `notices` (`code`, `text`), `valuesSha256` und `submission` (`at`, `by`, `changed` oder `null`). Griechenland steht hier als `GR`, in der Importdatei des Portals als `EL`. `404`, wenn kein One-Stop-Shop eingestellt ist oder das Quartal vor dem Beginn liegt. Einstellen und Markieren gehen nur in der Oberfläche.
 
 ### Umsatzgrenzen der Kleinunternehmerregelung (`GET /api/v1/Report/smallBusiness`)
 
@@ -519,7 +541,7 @@ Weitere Felder: `ossCategory` (`NONE` | `GOODS_DISTANCE` | `ELECTRONIC_SERVICE`)
 
 **Abrechnungsart und Zeiträume:** `POST` und `PATCH /api/v1/Recurring` nehmen `billingTiming` (`ADVANCE` im Voraus, `ARREARS` nachträglich) entgegen. Ohne Angabe gilt `ADVANCE`; hat das Abo Verbrauchspositionen, gilt `ARREARS` (`ADVANCE` zusammen mit Verbrauch ergibt 400). Frühere Versionen rechneten nachträglich ab; die Standardänderung betrifft nur neu angelegte Abos, bestehende bleiben nachträglich. Jede Antwort enthält `billingTiming` und `nextPeriods` (drei Einträge `{ runDate, start, end, clippedByEndDate }`, Datumsangaben `YYYY-MM-DD`, Beginn und Ende einschließlich). Ein Wechsel der Abrechnungsart nach der ersten Rechnung braucht `acknowledgeTimingChange: true` im `PATCH`; sonst antwortet die API mit 409 (`TIMING_CHANGE_UNACKNOWLEDGED`) und liefert die Lücke oder Überschneidung (`gapDays`). `anchorDay` wird bei neuen Abos aus dem Leistungsbeginn abgeleitet; ein abweichender Wert ergibt 400 (früher war jeder Tag 1 bis 28 frei wählbar), bei täglichem und wöchentlichem Rhythmus wird die Angabe ignoriert, und bei Bestandsabos ist eine Änderung des Ankertags nicht möglich (400). Bei nachträglicher Abrechnung muss der Leistungsbeginn (`startDate`) monatlich, vierteljährlich und jährlich auf den 1. bis 28. fallen.
 
-**Intervallwechsel:** Ändert `PATCH /api/v1/Recurring/{id}` `interval` oder `intervalCount` nach der ersten Rechnung, schließt der nächste Zeitraum an den letzten an; bei `ARREARS` ändert sich dadurch `nextRunDate` (Antwort und `nextPeriods` zeigen den neuen Stand). Liegt der neue Stichtag nach `endDate`, antwortet die API mit einem Fehler. `autoSend: true` schaltet wie bei der Anlage `autoFinalize` ein; `autoFinalize: false` allein wird abgelehnt, solange `autoSend` aktiv ist.
+**Intervallwechsel:** Ändert `PATCH /api/v1/Recurring/{id}` `interval` oder `intervalCount` nach der ersten Rechnung, schließt der nächste Zeitraum an den letzten an; bei `ARREARS` ändert sich dadurch `nextRunDate` (Antwort und `nextPeriods` zeigen den neuen Stand). Liegt der neue Stichtag nach `endDate`, antwortet die API mit einem Fehler. `autoSend: true` schaltet wie bei der Anlage `autoFinalize` ein; `autoFinalize: false` allein wird abgelehnt, solange `autoSend` aktiv ist. Der Schlüssel braucht neben `write` den Scope `send`, um ein Abo mit `autoSend` anzulegen (auch über die Voreinstellung), `autoSend` einzuschalten, ein solches Abo fortzusetzen, zu ändern oder mit `/run` sofort auszuführen (sonst `403`). Ohne `send` gehen bei diesen Abos nur: Titel ändern, pausieren, beenden und `autoSend` abschalten.
 
 **Fortsetzen:** `POST /api/v1/Recurring/{id}/state` nimmt `{ "state", "missedPeriods" }`. Beim Fortsetzen eines pausierten oder Reaktivieren eines beendeten Abos mit versäumten Stichtagen ist `missedPeriods` (`SKIP` oder `BILL`) Pflicht; fehlt es, antwortet die API mit 409 (`MISSED_PERIODS_REQUIRED`, `details.missedCount`). Früher erzeugte das Fortsetzen die versäumten Rechnungen ohne Rückfrage.
 
@@ -708,17 +730,17 @@ Rechnungen (`docType` `INVOICE`, alle Rechnungstypen) und Mahnungen (`DUNNING`) 
 
 ## Kundenportal
 
-Ein Portal-Link gibt einem Kunden ohne Anmeldung Einsicht in seine festgeschriebenen Rechnungen, Gutschriften und versendeten Mahnungen (Seite `/portal/<token>`, Downloads unter `/api/public/portal/<token>/…`). Die Routen verwalten Link, Versand, Protokoll und Einstellungen.
+Ein Portal-Link gibt einem Kunden ohne Anmeldung Einsicht in seine festgeschriebenen Rechnungen, Gutschriften, versendeten Mahnungen, verschickten Angebote und Auftragsbestätigungen (Seite `/portal/<token>`, Downloads unter `/api/public/portal/<token>/…`). Die Routen verwalten Link, Versand, Protokoll und Einstellungen.
 
 | Route | Scope | Zweck |
 |---|---|---|
-| `GET /api/v1/Contact/{id}/portal-link` | `read` | Status des jüngsten Links (`active`, `expiresAt`, `revokedAt`, `lastViewedAt`, `viewCount`); nie Token oder URL; `null` ohne Link |
+| `GET /api/v1/Contact/{id}/portal-link` | `read` | Status des jüngsten Links (`active`, `expiresAt`, `revokedAt`, `lastViewedAt`, `viewCount`, `postalFails` falsche Postleitzahlen seit der letzten richtigen, `postalLockedUntil`); nie Token oder URL; `null` ohne Link |
 | `POST /api/v1/Contact/{id}/portal-link` | `write` | Link anlegen (Body optional `expiresInDays` 1–730); ein aktiver Link wird widerrufen; Antwort `201` mit `link` und `url` |
 | `POST /api/v1/Contact/{id}/portal-link/reveal` | `write` | URL des aktiven Links erneut abrufen (`404` ohne aktiven Link) |
 | `DELETE /api/v1/Contact/{id}/portal-link` | `write` | aktiven Link widerrufen |
 | `POST /api/v1/Contact/{id}/portal-link/send` | `send` | Link per E-Mail senden (Body optional `to`; sonst Rechnungs-E-Mail, dann E-Mail des Kunden); höchstens 3 Mails je Kunde und Stunde |
 | `GET /api/v1/Contact/{id}/portal-events` | `read` | Abrufprotokoll (neueste zuerst, ohne IP; `limit` 1–200, `cursor`) |
-| `GET`/`PUT /api/v1/Settings/portal` | `admin` | Einstellungen (`enabled`, `linkDays`, `showDunnings`, `showEInvoice`, `mailSubject`, `mailBody`); `PUT` ist ein Teil-Update |
+| `GET`/`PUT /api/v1/Settings/portal` | `admin` | Einstellungen (`enabled`, `linkDays`, `showDunnings`, `showEInvoice`, `showQuotes`, `requirePostalCode`, `mailSubject`, `mailBody`); `PUT` ist ein Teil-Update |
 
 - **Fehler `409`** mit `reason` `PORTAL_DISABLED` (Portal aus), `CUSTOMER_ARCHIVED`, `NO_BASE_URL` (`APP_BASE_URL` nicht gesetzt), beim Senden zusätzlich `NO_ACTIVE_LINK` und `NO_RECIPIENT`; ein fehlgeschlagener Mailversand liefert `409` mit der Protokoll-ID in der Meldung.
 - **Kein Idempotenz-Replay** für Anlegen und `reveal`: ein `Idempotency-Key` wird ignoriert, weil die URL nie gespeichert und wiedergegeben wird.
@@ -768,10 +790,10 @@ Lesen braucht `read`; alles, was importiert oder bucht, `write` — wie `POST /a
 
 | Endpunkt | Scope | Zweck |
 |---|---|---|
-| `GET /api/v1/Settings/bankFetch` | `read` | Status: `productIdConfigured`, `autoHour`, Bankzugänge (`id`, `label`, `bankCode`, `state`, `pinMode`, `autoEnabled`, `userIdMasked`, `lastAttemptAt`, `lastSuccessAt`, `lastErrorCode`, `scaRenewBy`) mit Konten (`ibanMasked`, `currency`, `selected`, `camtSupported`, `lastFetchedTo`) |
+| `GET /api/v1/Settings/bankFetch` | `read` | Status: `productIdConfigured`, `autoHour`, Bankzugänge (`id`, `kind` `FINTS`, `ONLINE` oder `PAYPAL`, `label`, `bankCode`, `state`, `pinMode`, `autoEnabled`, `userIdMasked`, `lastAttemptAt`, `lastSuccessAt`, `lastErrorCode`, `scaRenewBy`) mit Konten (`bankName`, `consentUntil` Ende der Freigabe, `balanceCents` und `balanceAt` zuletzt gemeldeter Stand, `ibanMasked`, `currency`, `selected`, `camtSupported`, `lastFetchedTo`) |
 | `GET /api/v1/BankFetchRun` | `read` | Abrufprotokoll je Konto (neueste zuerst; Filter `connectionId`, `limit` höchstens 100; mit `updatedSince` und `cursor` Abgleich in aufsteigender Reihenfolge, bezogen auf den Anlagezeitpunkt) |
 
-Produkt-ID, Adresse, PIN und Kennung werden nie ausgegeben (die Kennung nur maskiert). Einrichtung, Freigabe und Abruf lassen sich nicht per REST anstoßen: Jeder Bankdialog kann eine Freigabe auf dem Telefon auslösen. Importierte Umsätze erscheinen in `BankStatement` und `BankTransaction` mit dem Feld `origin` (`UPLOAD` oder `FINTS`).
+Produkt-ID, Adresse, PIN, Secret und Zugangsdatei werden nie ausgegeben, die FinTS-Kennung nur maskiert. Einrichtung, Freigabe und Abruf lassen sich nicht per REST anstoßen: Jeder Bankdialog kann eine Freigabe auf dem Telefon auslösen. Importierte Umsätze erscheinen in `BankStatement` und `BankTransaction` mit dem Feld `origin` (`UPLOAD`, `FINTS`, `ONLINE` oder `PAYPAL`).
 
 ## Eingangsrechnungen
 
@@ -903,7 +925,7 @@ Journal und Konten der Vorerfassung, je Firma. Lesen mit Scope `read`, Buchen mi
 | `POST /api/v1/Accounting/PostingTask/{id}/dismiss` | `write`: erledigen (Begründung Pflicht) |
 | `POST /api/v1/Accounting/PostingTask/{id}/next-month` | `write`: im nächsten offenen Monat buchen (Grund `PERIOD_CLOSED`) |
 | `GET`/`POST /api/v1/Accounting/PostingTask/{id}/ist-credit` | Vorschau mit Digest (`read`) und Bestätigung (`write`, `409` `PREVIEW_CHANGED` bei geänderter Vorschau) |
-| `POST /api/v1/Accounting/AccountGap` | `write`: fehlendes Konto nachtragen |
+| `POST /api/v1/Accounting/AccountGap` | `admin`: fehlendes Konto nachtragen |
 
 Beträge sind Integer-Cent. Das Journal ist unveränderlich; Korrekturen erscheinen als Gegenbuchung mit Verweis (`reversesEntryId`).
 
@@ -924,8 +946,8 @@ Schreibende Aufrufe nur bei eingeschalteter Buchhaltung (sonst `409` `NOT_ENABLE
 
 | Endpunkt | Zweck |
 |---|---|
-| `GET /api/v1/BankTransaction/{id}/accounting` | Zuordnungsstand: Rest, Geldkonto, Zuordnungen (auch zurückgenommene), zulässige Ziele und Kategorien, Gegenumsatz-Vorschläge für Umbuchungen; liest nur |
-| `POST /api/v1/BankTransaction/{id}/assign` | zuordnen: `assignments` (1 bis 20) mit `target` `INCOMING_PAYMENT` (`incomingInvoiceId`, `amountCents`, optional `skontoCents`), `INCOMING_PAID` (beide optional `fxSettled` für Belege in Fremdwährung), `CATEGORY` (`categoryKey`, `amountCents`, optional `taxCode`, `counterpartTransactionId`) oder `CASH` (`cashBookId`, `amountCents`), dazu `expectedAllocatedCents` (Pflicht); `409` bei Überzuordnung oder paralleler Änderung |
+| `GET /api/v1/BankTransaction/{id}/accounting` | Zuordnungsstand: Rest, Geldkonto, Zuordnungen (auch zurückgenommene; `target` `RECORDED` mit `recordedKey` = mit einer schon eingetragenen Shop- oder Online-Zahlung verbunden), zulässige Ziele und Kategorien, Gegenumsatz-Vorschläge für Umbuchungen; liest nur |
+| `POST /api/v1/BankTransaction/{id}/assign` | zuordnen: `assignments` (1 bis 20) mit `target` `INCOMING_PAYMENT` (`incomingInvoiceId`, `amountCents`, optional `skontoCents`), `INCOMING_PAID` (beide optional `fxSettled` für Belege in Fremdwährung), `CATEGORY` (`categoryKey`, `amountCents`, optional `taxCode`, `counterpartTransactionId`) oder `CASH` (`cashBookId`, `amountCents`), dazu `expectedAllocatedCents` (Pflicht); `409` bei Überzuordnung, paralleler Änderung oder `ALREADY_RECORDED` (die Zahlung hat ein Onlineshop oder Zahlungsanbieter schon eingetragen) |
 | `POST /api/v1/BankTransaction/{id}/assign/{assignmentId}/undo` | Zuordnung per Gegenbuchung zurücknehmen (`reason` 10 bis 500 Zeichen); liegt der Monat im geschlossenen Zeitraum, wird das Datum der Gegenbuchung verschoben (`shifted`) |
 | `POST /api/v1/BankTransaction/{id}/receipt` | Eingangsbeleg mit einer Kategorie-Zuordnung verknüpfen (`assignmentId`, `incomingInvoiceId`); Bruttobetrag muss übereinstimmen (`RECEIPT_AMOUNT_MISMATCH`), und der Beleg darf nicht weniger Umsatzsteuer ausweisen als gebucht (`RECEIPT_TAX_MISMATCH`) |
 | `GET /api/v1/Accounting/MissingReceipt?limit&cursor` | Kategorie-Buchungen von Bank und Kasse mit Belegpflicht ohne Beleg, älteste zuerst, mit höchstens 3 Belegvorschlägen je Zeile (ein Hinweis, keine Sperre) |
@@ -937,7 +959,7 @@ Schreibende Aufrufe nur bei eingeschalteter Buchhaltung (sonst `409` `NOT_ENABLE
 | `POST /api/v1/Accounting/BankRule/{id}/archive` | Regel archivieren |
 | `GET /api/v1/Accounting/BankRuleHit?ruleId&transactionId&limit` | Trefferprotokoll (neueste zuerst, `limit` höchstens 200): `outcome` `SUGGESTED`, `AUTO_BOOKED`, `AUTO_SKIPPED` mit festem `reasonCode` |
 | `GET`/`POST /api/v1/Accounting/CashBook` | Kassenbücher mit Bestand lesen bzw. anlegen (`name`, optional `accountNumber` eines vorhandenen Geldkontos, sonst das Kassenkonto der Buchungsregeln; ist keines gesetzt oder weicht es ab: `409` `CASH_ACCOUNT_MISMATCH`; es wird nie ein Konto angelegt); `201` |
-| `GET`/`POST /api/v1/Accounting/CashBook/{id}/entries` | Monatsliste (`year`, `month`, Berliner Monat; Anfangs-/Endbestand, Bestand je Zeile, Tage mit negativem Tagesendbestand) bzw. Eintrag buchen (`date`, `direction` `IN`/`OUT`, `amountCents` brutto, `categoryKey`, optional `taxCode`, `receiptId`, `text`); `409` `CASH_NEGATIVE`, wenn der Bestand unter null fiele |
+| `GET`/`POST /api/v1/Accounting/CashBook/{id}/entries` | Monatsliste (`year`, `month`, Berliner Monat; Anfangs-/Endbestand, Bestand je Zeile, Tage mit negativem Tagesendbestand) bzw. Eintrag buchen (`date`, `direction` `IN`/`OUT`, `amountCents` brutto, `categoryKey` mit optional `taxCode`, oder statt beidem `parts` mit 2 bis 10 Teilen aus `categoryKey`, optional `taxCode`, `amountCents`, die zusammen `amountCents` ergeben; optional `receiptId`, `text`). Jede Zeile der Liste nennt ihre `parts`. `409` `CASH_NEGATIVE`, wenn der Bestand unter null fiele |
 | `POST /api/v1/Accounting/CashBook/{id}/entries/{entryId}/reverse` | Eintrag per Gegeneintrag stornieren (`reason`) |
 | `POST /api/v1/Accounting/CashBook/{id}/entries/{entryId}/receipt` | Beleg nachträglich mit einem Eintrag verknüpfen (`incomingInvoiceId`) |
 | `POST /api/v1/Accounting/CashBook/{id}/archive` | Kassenbuch archivieren, nur bei Bestand 0 (sonst `409` `CASH_NOT_EMPTY`); fremde Kennung `404` |
@@ -957,6 +979,9 @@ Vorerfassung, verbindlich ist die Buchführung der Kanzlei: jede Berichtsantwort
 | `GET /api/v1/Accounting/Report/Zm?year&period` | ZM-Werte je USt-IdNr. und Art (`L`, `S`) in vollen Euro, Klärposten (`ZM_VAT_ID_MISSING`), Warnungen (`ZM_MONTHLY_REQUIRED`), Hinweise je Rechnung |
 | `GET /api/v1/Accounting/Report/Zm/csv?year&period` | die Importdatei für das Portal (`text/csv`, UTF-8 ohne BOM, Dateiname `zm-<Jahr>-<Zeitraum>.csv`); mit Klärposten `400`; vor dem Ende des Meldezeitraums und für Kleinunternehmer `409` |
 | `GET /api/v1/Accounting/Report/Summary?year&formYear` | Kurzauswertung: Einnahmen und Ausgaben je Kategorie und Monat, Summe, Vorjahr (keine BWA); `header.formNote` nennt einen noch nicht veröffentlichten Vordruck |
+| `GET /api/v1/Accounting/Report/Bwa?year&period` | BWA für Monat (`01` bis `12`), Quartal (`Q1` bis `Q4`) oder Jahr (`YEAR`, Standard): Zeilen mit Betrag, Anteil in Zehntel Prozent (`shareTenths`), Vorjahr und Abweichung für den Zeitraum und seit Jahresbeginn, Konten je Zeile, `monthly`; nach Rechnungsdatum, anders als die EÜR |
+| `GET /api/v1/Accounting/Report/Guv?year&period` | Gewinn- und Verlustrechnung nach § 275 Abs. 2 HGB mit Vorjahr und Konten; Erträge positiv, Aufwendungen negativ; Entwurf, kein Jahresabschluss |
+| `GET /api/v1/Accounting/Report/AccountSheet?account&year&period&offset&limit` | Kontenblatt: Buchungen eines Kontos mit laufendem Saldo (Soll positiv), Anfangs- und Endstand, Gegenkonten, Beleg; `limit` bis 1000 (Standard 200), `total` zählt alle Zeilen; unbekanntes Konto `ACCOUNT_UNKNOWN` |
 | `GET /api/v1/Accounting/Report/Snapshot?kind&year&periodKey` | als übermittelt markierte Meldungen (`kind` `USTVA`, `ZM`, `EUER`, `SVZ`) mit festgehaltenen Werten und Berichtigungskette; nur lesen |
 | `GET /api/v1/Accounting/Report/Deviation?kind&year&periodKey&formYear` | Abweichung der Neuberechnung von der letzten Meldung je Kennzahl, Zeile oder USt-IdNr. („berichtigte Meldung nötig“) |
 | `GET`/`POST /api/v1/Accounting/Report/TenDay` | Vorschläge der 10-Tage-Regel eines Jahres (`year`) bzw. Entscheidung je Geldbuchung (`journalEntryId`, `targetYear`, `dueDate`, `decision` `CONFIRMED` oder `REVOKED`) |
@@ -995,6 +1020,27 @@ Fremde oder unbekannte Kennungen liefern `404`. `GET /api/v1/Accounting/Period` 
 | `POST /api/v1/Task/{id}/complete` (Scope `write`) | Erledigen; bei `repeat` entsteht die nächste Aufgabe. Schon erledigt: unverändert |
 | `POST /api/v1/Task/{id}/reopen` (Scope `write`) | Wieder öffnen; die nächste Aufgabe verschwindet, wenn sie offen und unverändert ist |
 
+## Projekte und Zeiten (`Project`, `TimeEntry`)
+
+Dauern in Minuten, Beträge netto in Cent, Tage als `JJJJ-MM-TT`, Uhrzeiten als `HH:MM`.
+
+| Aufruf | Zweck |
+|---|---|
+| `GET /api/v1/Project` (Scope `read`) | Liste mit Kennzahlen (`figures`: Stunden, Umsatz, Kosten, Ergebnis, Budgetverbrauch). Umsatz, Kosten, Ergebnis und Euro-Budget sind `null`, wenn der Schlüssel auf Bereiche begrenzt ist und `RECHNUNGEN` oder `BELEGE` fehlt. Query `q`, `status` (`ALL` Standard, `ACTIVE`, `PAUSED`, `DONE`), `customerId`, `limit`, `offset` |
+| `POST /api/v1/Project` (Scope `write`) | Anlegen: `name` (Pflicht), optional `number`, `customerId`, `color`, `status`, `startOn`, `endOn`, `budgetMinutes`, `budgetCents`, `rateCents`, `note` |
+| `GET`, `PATCH`, `DELETE /api/v1/Project/{id}` | Lesen, ändern (weggelassen = unverändert, `null` leert), löschen (nur unbenutzt, sonst `409`; dann `status: "DONE"` setzen) |
+| `GET /api/v1/TimeEntry` (Scope `read`) | Zeiten, neueste zuerst. Query `projectId` (`none` = ohne Projekt), `customerId`, `person`, `state` (`open`, `draft`, `billed`, `free`), `from`, `to`, `limit`, `offset` |
+| `POST /api/v1/TimeEntry` (Scope `write`) | Eintragen: `day`, `activity`, `projectId` oder `customerId`, dazu `minutes` oder `startTime` und `endTime`; optional `rateCents`, `billable`, `person` |
+| `GET`, `PATCH`, `DELETE /api/v1/TimeEntry/{id}` | Lesen, ändern, löschen. Auf einer Rechnung nicht mehr änderbar |
+| `GET /api/v1/TimeEntry/timer` (Scope `read`) | Laufende Uhr oder `null` |
+| `POST /api/v1/TimeEntry/timer/start` (Scope `write`) | Uhr starten: `activity`, `projectId` oder `customerId`, optional `rateCents`. Sie erscheint auch oben im Programm |
+| `POST /api/v1/TimeEntry/timer/stop` (Scope `write`) | Uhr anhalten; antwortet mit der eingetragenen Zeit |
+| `POST /api/v1/TimeEntry/bill` (Scope `write`) | Offene Zeiten auf einen Rechnungsentwurf setzen: `customerId`, optional `projectId`, `to`, `grouping` (`ENTRY` Standard, `ACTIVITY`, `DAY`, `TOTAL`), `attachReport` (Stundennachweis als PDF anhängen) |
+
+**Person:** Zeiten gehören einem Benutzer. Gibt es nur einen, der Zeiten erfassen kann, braucht es keine Angabe; sonst `person` mit Id oder E-Mail-Adresse. Ohne `rateCents` gilt der Satz des Projekts, sonst der zuletzt beim Kunden benutzte.
+
+**Projekt am Beleg:** `projectId` an `Invoice`, `Quote`, `OrderConfirmation`, `IncomingInvoice` und `Task`. Ein `PATCH` nur mit `projectId` geht bei Rechnung, Angebot und Auftragsbestätigung auch nach dem Festschreiben oder Versand, weil die Angabe rein intern ist. Unbekannt ergibt `404`, abgeschlossen `409`.
+
 ## Einnahmen ohne eigene Rechnung
 
 Rechnungen anderer Programme und sonstige Einnahmen. Der eigene Nummernkreis bleibt unberührt. Beträge in Integer-Cent, nur Euro.
@@ -1014,6 +1060,19 @@ Rechnungen anderer Programme und sonstige Einnahmen. Der eigene Nummernkreis ble
 
 Der genaue Grund eines Fehlers steht in `error.reason`, das Feld in `error.details.field`. Lesen mit Scope `read`, alles andere mit `write`.
 
+## Onlineshops
+
+Nur lesend (Scope `read`). Verbinden, Einstellen, Abrufen und Entscheiden gibt es nur in der Oberfläche unter `/shops`. Zugangsdaten werden nie ausgegeben. Beträge in Integer-Cent.
+
+| Endpunkt | Zweck |
+|---|---|
+| `GET /api/v1/Shop` | Verbundene Shops (`provider`: `WOOCOMMERCE`, `SHOPIFY`, `SHOPWARE`, `AMAZON`) mit Einstellungen und Stand des letzten Abrufs |
+| `GET /api/v1/Shop/{id}` | zusätzlich `runs` (die letzten 10 Abrufe, Fehler im Klartext) und `fees` (Gebühren laut Shop je Monat und Zahlungsart; nicht gebucht) |
+| `GET /api/v1/ShopOrder` | Bestellungen, neueste zuerst. Query `status` (`all` Standard, `review`, `open`, `done`, `ignored`), `shopId`, `q` (Bestellnummer, Käufer, Kennung der Zahlung, Betrag), `limit` (höchstens 100), `offset` |
+| `GET /api/v1/ShopOrder/{id}` | Bestellung mit `state`, `problem` (`code`, `message`), `invoice` oder `income`, Zahlungsart, `transactionId` und `refunds` |
+
+`state`: `WAITING` (wartet im Shop auf die Zahlung), `OPEN` (wird verarbeitet), `REVIEW` (bitte prüfen), `DONE` (Beleg angelegt), `IGNORED` (nicht übernommen), `FAILED` (Fehler). `needsUser` ist auch dann `true`, wenn nur eine Erstattung wartet.
+
 ## Fehlende Endpunkte / Grenzen (siehe auch [LIMITATIONEN.md](LIMITATIONEN.md))
 
 - Die meisten Aktions-Endpunkte (`/finalize`, `/cancel`, `/credit`, `/convert`,
@@ -1030,7 +1089,7 @@ Der genaue Grund eines Fehlers steht in `error.reason`, das Feld in `error.detai
   eine Beleg-individuelle Layout-Überschreibung setzt sich stattdessen über `PATCH
   /api/v1/{Invoice,Quote,DeliveryNote}/{id}/print-options` (siehe oben).
 - Multi-Tenant-Rollen gibt es nicht — ein API-Schlüssel gehört zu genau einer
-  Organisation, „Berechtigungen" bedeuten hier ausschließlich Scopes.
+  Organisation, „Berechtigungen" bedeuten hier Scopes und Bereiche des Schlüssels.
 - `POST /api/pdf/preview` (Beleg-Editor) ist **keine** `/api/v1`-Ressource:
   eine Session-Route (Browser-Login, kein Bearer-Token) zum Rendern eines
   ungespeicherten Editor-Entwurfs (`{kind, payload, layoutId?, draftId?}`, höchstens

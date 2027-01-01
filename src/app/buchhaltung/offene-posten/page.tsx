@@ -1,6 +1,7 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { NeedOrgNotice } from "@/components/NeedOrgNotice";
 import { PageHeader } from "@/components/PageHeader";
+import { reportFileHref } from "@/components/accounting/report/result-ui";
 import { PrintButton } from "@/components/accounting/report/PrintButton";
 import { Pagination } from "@/components/list/Pagination";
 import { OPEN_BASE, filterInputCls, readOpenParams, type SearchParams } from "@/components/reporting/open-items-ui";
@@ -49,14 +50,14 @@ function Group({ g, side }: { g: OpenGroup; side: OpenSide }) {
       <div className="pb-3 pl-6">
         {g.contactId !== null ? (
           <p className="mb-1">
-            <Link href={`/kunden/${g.contactId}`} className={LINK}>Kontakt öffnen</Link>
+            <AllowedLink href={`/kunden/${g.contactId}`} className={LINK}>Kontakt öffnen</AllowedLink>
           </p>
         ) : null}
         <ul className="divide-y divide-rule">
           {items.map((i) => (
             <li key={i.id} className="flex items-start justify-between gap-3 py-2">
               <span className="min-w-0">
-                <Link prefetch={false} href={href(i.id)} className={`${LINK} [overflow-wrap:anywhere]`}>{i.number ?? "Ohne Nummer"}</Link>
+                <AllowedLink prefetch={false} href={href(i.id)} className={`${LINK} [overflow-wrap:anywhere]`}>{i.number ?? "Ohne Nummer"}</AllowedLink>
                 <span className="block text-ink-muted">
                   {i.issueDay === null ? "" : `vom ${formatIsoDayDe(i.issueDay)}, `}
                   {i.dueDay === null ? "ohne Fälligkeit" : `fällig ${formatIsoDayDe(i.dueDay)}`}
@@ -77,7 +78,7 @@ function Group({ g, side }: { g: OpenGroup; side: OpenSide }) {
             {g.creditItems.slice(0, 10).map((c, n) => (
               <span key={c.id}>
                 {n > 0 ? ", " : ""}
-                <Link prefetch={false} href={href(c.id)} className={LINK}>{c.number ?? "ohne Nummer"}</Link> ({formatCents(c.cents, c.currency)})
+                <AllowedLink prefetch={false} href={href(c.id)} className={LINK}>{c.number ?? "ohne Nummer"}</AllowedLink> ({formatCents(c.cents, c.currency)})
               </span>
             ))}
             {g.creditItems.length > 10 ? ` und ${g.creditItems.length - 10} weitere` : ""}
@@ -148,15 +149,16 @@ export default async function OffenePostenPage({ searchParams }: { searchParams:
         actions={
           <span className="flex flex-wrap gap-2 print:hidden">
             <a href={listHref(`${OPEN_BASE}/csv`, values)} className={buttonClass("secondary", "sm")}>CSV herunterladen</a>
-            {print ? <PrintButton /> : <Link href={hrefWith({ druck: "1" })} className={buttonClass("secondary", "sm")}>Druckansicht</Link>}
+            <a href={reportFileHref("offene-posten", "pdf", { year: Number(r.asOf.slice(0, 4)), asOf: r.asOf })} target="_blank" rel="noopener" className={buttonClass("secondary", "sm")}>PDF öffnen</a>
+            {print ? <PrintButton /> : <AllowedLink hide href={hrefWith({ druck: "1" })} className={buttonClass("secondary", "sm")}>Druckansicht</AllowedLink>}
           </span>
         }
       />
       {print ? null : (
         <>
           <nav aria-label="Richtung" className="flex flex-wrap gap-2">
-            <Link href={hrefWith({ wer: undefined })} aria-current={receivable ? "page" : undefined} className={buttonClass(receivable ? "primary" : "secondary")}>Kunden schulden mir</Link>
-            <Link href={hrefWith({ wer: "lieferanten" })} aria-current={receivable ? undefined : "page"} className={buttonClass(receivable ? "secondary" : "primary")}>Ich schulde Lieferanten</Link>
+            <AllowedLink hide href={hrefWith({ wer: undefined })} aria-current={receivable ? "page" : undefined} className={buttonClass(receivable ? "primary" : "secondary")}>Kunden schulden mir</AllowedLink>
+            <AllowedLink hide href={hrefWith({ wer: "lieferanten" })} aria-current={receivable ? undefined : "page"} className={buttonClass(receivable ? "secondary" : "primary")}>Ich schulde Lieferanten</AllowedLink>
           </nav>
           <form method="get" action={OPEN_BASE} className="grid grid-cols-2 items-end gap-3 text-sm sm:flex sm:flex-wrap">
             {params.wer ? <input type="hidden" name="wer" value={params.wer} /> : null}
@@ -216,7 +218,7 @@ export default async function OffenePostenPage({ searchParams }: { searchParams:
           ))}
           {r.asOf < r.today ? <li>Stand am Abend des {formatIsoDayDe(r.asOf)}. Spätere Zahlungen und Stornos zählen noch nicht.</li> : null}
           {receivable ? null : <li>Noch nicht gebuchte Rechnungen zählen voll, bis du sie als bezahlt markierst. Quittungen gelten als bezahlt.</li>}
-          {r.withoutData > 0 ? <li>{r.withoutData === 1 ? "1 Beleg hat" : `${r.withoutData} Belege haben`} noch kein Datum oder keinen Betrag und {r.withoutData === 1 ? "fehlt" : "fehlen"} hier. <Link href="/eingang" className={LINK}>Belege ansehen</Link></li> : null}
+          {r.withoutData > 0 ? <li>{r.withoutData === 1 ? "1 Beleg hat" : `${r.withoutData} Belege haben`} noch kein Datum oder keinen Betrag und {r.withoutData === 1 ? "fehlt" : "fehlen"} hier. <AllowedLink href="/eingang" className={LINK}>Belege ansehen</AllowedLink></li> : null}
           <li>Beträge in verschiedenen Währungen werden nie zusammengezählt.</li>
         </ul>
       </Card>

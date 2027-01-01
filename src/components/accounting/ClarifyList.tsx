@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -14,6 +14,7 @@ import {
   runPostingNowAction,
 } from "@/app/actions/accounting";
 import { formatCents } from "@/lib/money";
+import { useRole } from "@/components/auth/RoleProvider";
 import { ErrorBanner, inputCls } from "@/components/forms/fields";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -76,13 +77,13 @@ export function ClarifyList({ rows, counts, reason, accounts, systemGaps = [], e
       {!enabled && <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">Die Buchhaltung ist nicht eingeschaltet. Aktionen sind erst nach Einrichtung und Einschalten möglich.</p>}
 
       <nav aria-label="Filter nach Grund" className="flex flex-wrap gap-2 text-sm">
-        <Link href="/buchhaltung/klaeren" aria-current={reason === null ? "page" : undefined} className={chipClass(reason === null)}>
+        <AllowedLink href="/buchhaltung/klaeren" aria-current={reason === null ? "page" : undefined} className={chipClass(reason === null)}>
           {`Alle (${counts.total})`}
-        </Link>
+        </AllowedLink>
         {Object.entries(counts.byReason).map(([code, n]) => (
-          <Link key={code} href={`/buchhaltung/klaeren?reason=${encodeURIComponent(code)}`} aria-current={reason === code ? "page" : undefined} className={chipClass(reason === code)}>
+          <AllowedLink key={code} href={`/buchhaltung/klaeren?reason=${encodeURIComponent(code)}`} aria-current={reason === code ? "page" : undefined} className={chipClass(reason === code)}>
             {`${clarifyGuide(code).text} (${n})`}
-          </Link>
+          </AllowedLink>
         ))}
       </nav>
 
@@ -160,6 +161,8 @@ function ClarifyRow({ row, accounts, systemGaps, enabled }: { row: ClarifyRowDto
     return row.actions.includes(a);
   }
   const off = busy || !enabled;
+  // Kontenrahmen, Zuordnung und One-Stop-Shop stellt nur der Inhaber ein.
+  const owner = useRole() === "INHABER";
   const taskId = row.id;
 
   const retry = () => run(async () => {
@@ -228,16 +231,16 @@ function ClarifyRow({ row, accounts, systemGaps, enabled }: { row: ClarifyRowDto
       {has("DECIDE_OSS") && row.ossInvoiceId !== undefined && <OssDecideButtons invoiceIds={[row.ossInvoiceId]} />}
       {row.actions.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          {has("ADD_ACCOUNT") && row.reasonCode === "MISSING_MAPPING" && (
-            <Link href="/einstellungen/datev" className={buttonClass("secondary", "sm")}>
+          {owner && has("ADD_ACCOUNT") && row.reasonCode === "MISSING_MAPPING" && (
+            <AllowedLink hide href="/einstellungen/datev" className={buttonClass("secondary", "sm")}>
               Kontenzuordnung öffnen
-            </Link>
+            </AllowedLink>
           )}
-          {has("ADD_ACCOUNT") && row.reasonCode !== "MISSING_MAPPING" && <Button variant="secondary" size="sm" disabled={off} onClick={() => toggle("ADD_ACCOUNT")}>{CLARIFY_ACTION_LABEL.ADD_ACCOUNT}</Button>}
-          {has("SET_OSS") && (
-            <Link href="/einstellungen/buchhaltung#oss" className={buttonClass("primary", "sm")}>
+          {owner && has("ADD_ACCOUNT") && row.reasonCode !== "MISSING_MAPPING" && <Button variant="secondary" size="sm" disabled={off} onClick={() => toggle("ADD_ACCOUNT")}>{CLARIFY_ACTION_LABEL.ADD_ACCOUNT}</Button>}
+          {owner && has("SET_OSS") && (
+            <AllowedLink hide href="/einstellungen/buchhaltung#oss" className={buttonClass("primary", "sm")}>
               {CLARIFY_ACTION_LABEL.SET_OSS}
-            </Link>
+            </AllowedLink>
           )}
           {has("BOOK_NEXT_OPEN_MONTH") && <Button variant="secondary" size="sm" disabled={off} onClick={nextMonth}>{CLARIFY_ACTION_LABEL.BOOK_NEXT_OPEN_MONTH}</Button>}
           {has("PREVIEW_IST_CREDIT") && <Button variant="secondary" size="sm" disabled={off} onClick={showPreview}>{CLARIFY_ACTION_LABEL.PREVIEW_IST_CREDIT}</Button>}
@@ -247,14 +250,16 @@ function ClarifyRow({ row, accounts, systemGaps, enabled }: { row: ClarifyRowDto
         </div>
       )}
 
+      {!owner && (has("ADD_ACCOUNT") || has("SET_OSS")) && <p className="text-ink-muted">Das richtet der Inhaber ein. Danach läuft die Buchung weiter.</p>}
+
       {mode === "ADD_ACCOUNT" && (
         <div className="max-w-3xl space-y-2 rounded-md bg-well p-3">
           {gaps.length === 0 && !freeKindAllowed ? (
             <p className="text-sm text-ink-soft">
               Es fehlt kein Systemkonto im Kontenrahmen. Bitte die{" "}
-              <Link href="/einstellungen/datev" className="font-medium text-pen hover:underline">
+              <AllowedLink href="/einstellungen/datev" className="font-medium text-pen hover:underline">
                 Kontenzuordnung
-              </Link>{" "}
+              </AllowedLink>{" "}
               prüfen und danach erneut versuchen.
             </p>
           ) : (

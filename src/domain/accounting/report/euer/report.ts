@@ -14,9 +14,9 @@
  * - Summen nur in JavaScript (Rechenkern exakt, BigInt-Pfad bei großen Werten), nie in der Datenbank.
  * Liest in einer Lese-Transaktion ohne Sperre.
  */
+import { readTransaction } from "@/lib/db-read";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
-import { dbInternal } from "@/lib/db";
 import { berlinMidnight, berlinParts } from "@/lib/berlin-time";
 import { AccountingError } from "../../errors";
 import { valuesSha256 } from "../canonical";
@@ -278,7 +278,7 @@ function reportLine(t: EuerTotal, forms: EuerFormSet | null, breakdown: EuerBrea
 
 /** EÜR eines Jahres. Fehler: VALIDATION, NOT_SET_UP/NOT_ENABLED, FISCAL_YEAR_MISSING, FORM_YEAR_MISSING (nur ausdrücklich). */
 export async function getEuerReport(orgId: string, raw: EuerReportOptions): Promise<EuerReport> {
-  return dbInternal.$transaction(async (tx) => (await euerReportWithinTx(tx, orgId, raw)).report, REPORT_TX_OPTIONS);
+  return readTransaction(async (tx) => (await euerReportWithinTx(tx, orgId, raw)).report, REPORT_TX_OPTIONS);
 }
 
 /**

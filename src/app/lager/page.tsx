@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { NeedOrgNotice } from "@/components/NeedOrgNotice";
 import { PageHeader } from "@/components/PageHeader";
 import { Pagination } from "@/components/list/Pagination";
@@ -32,9 +32,9 @@ export default async function LagerPage({ searchParams }: { searchParams: Promis
   type Row = (typeof page.rows)[number];
   const total = (r: Row) => levels.get(r.id)?.totalMilli ?? 0;
   const tab = (href: string, label: string, on: boolean) => (
-    <Link href={href} aria-current={on ? "true" : undefined} className={chipClass(on)}>
+    <AllowedLink href={href} aria-current={on ? "true" : undefined} className={chipClass(on)}>
       {label}
-    </Link>
+    </AllowedLink>
   );
 
   return (
@@ -63,9 +63,9 @@ export default async function LagerPage({ searchParams }: { searchParams: Promis
               header: "Artikel",
               mobile: "title",
               cell: (p) => (
-                <Link prefetch={false} href={productStockPath(p.id)} className={`${nameCellCls} font-medium text-pen hover:underline`}>
+                <AllowedLink prefetch={false} href={productStockPath(p.id)} className={`${nameCellCls} font-medium text-pen hover:underline`}>
                   {p.name}
-                </Link>
+                </AllowedLink>
               ),
             },
             { key: "nr", header: "Nr.", mobile: "meta", cell: (p) => <span className="text-ink-muted">{p.articleNumber ?? "—"}</span> },

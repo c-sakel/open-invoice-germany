@@ -16,6 +16,7 @@ import { categoryTarget } from "./targets/category";
 import { incomingPaidTarget, incomingPaymentTarget } from "./targets/incoming";
 import { cashTarget } from "./targets/cash";
 import { incomePaymentTarget } from "./targets/income";
+import { recordedTarget } from "./targets/recorded";
 
 export type Tx = Prisma.TransactionClient;
 export type AssignTarget = BankAssignmentLineInput["target"];
@@ -82,6 +83,7 @@ export interface AssignmentRow {
   journalEntryId: string | null;
   counterpartTransactionId: string | null;
   ruleId: string | null;
+  recordedKey: string | null;
   text: string | null;
 }
 
@@ -100,6 +102,7 @@ export const ASSIGNMENT_ROW_SELECT = {
   journalEntryId: true,
   counterpartTransactionId: true,
   ruleId: true,
+  recordedKey: true,
   text: true,
 } as const satisfies Prisma.BankAssignmentSelect;
 
@@ -158,8 +161,12 @@ export function handlerForLine<L extends BankAssignmentLineInput>(line: L): Targ
   return HANDLERS[line.target] as unknown as TargetHandler<L>;
 }
 
-/** Handler einer gespeicherten Zuordnung; unbekanntes Ziel -> null (Zustand unstimmig). */
-export function handlerForTarget(target: string): TargetHandler | null {
+/** Nur die Ruecknahme (RECORDED entsteht nie aus einer Eingabe, siehe `@/domain/bank/recorded`). */
+export type UndoHandler = Pick<TargetHandler, "undoLocks" | "undo" | "afterUndo">;
+
+/** Ruecknahme einer gespeicherten Zuordnung; unbekanntes Ziel -> null (Zustand unstimmig). */
+export function handlerForTarget(target: string): UndoHandler | null {
+  if (target === "RECORDED") return recordedTarget;
   const key = (Object.keys(HANDLERS) as AssignTarget[]).find((k) => k === target);
   return key === undefined ? null : (HANDLERS[key] as unknown as TargetHandler);
 }

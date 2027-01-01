@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { loadIncomeRefs } from "@/domain/income/refs";
 import { getActiveOrg } from "@/lib/org";
 import { prisma } from "@/lib/db";
@@ -6,6 +6,8 @@ import { listHref } from "@/lib/list-query";
 import { LIST_SEARCH_MAX, searchParam } from "@/schemas/list-search";
 import { describeError } from "@/lib/safe-error";
 import { berlinYear } from "@/lib/berlin-time";
+import { PageHeader } from "@/components/PageHeader";
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import { ErrorBanner } from "@/components/forms/fields";
 import { buttonClass } from "@/components/ui/Button";
 import { listJournalEntries } from "@/domain/accounting/journal/read";
@@ -84,16 +86,24 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="space-y-6">
-      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Journal</h1>
+      <PageHeader
+        title="Journal"
+        actions={
+          <>
+            <IfAllowed href="/buchhaltung/handbuchung"><AllowedLink hide href="/buchhaltung/handbuchung" className={buttonClass("secondary", "sm")}>Handbuchung</AllowedLink></IfAllowed>
+            <AllowedLink hide href="/buchhaltung/perioden" className={buttonClass("secondary", "sm")}>Perioden</AllowedLink>
+          </>
+        }
+      />
       <p className="max-w-3xl text-sm text-ink-soft">
         {ACCOUNTING_DISCLAIMER} Das Journal wird nie geändert; Korrekturen laufen ausschließlich über Gegenbuchungen (bei Handbuchungen und von Hand gelösten Buchungen unter „Gegenbuchen“).
       </p>
       {!status.settings.setupCompletedAt && (
         <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">
           Die Buchhaltung ist noch nicht eingerichtet.{" "}
-          <Link href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">
+          <AllowedLink href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">
             Zur Einrichtung
-          </Link>
+          </AllowedLink>
         </p>
       )}
       <PartialYearWarnings years={partial.map((y) => y.year)} />
@@ -158,18 +168,18 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
           Filtern
         </button>
         {(q !== "" || query?.year !== undefined || query?.origin !== undefined) && (
-          <Link href="/buchhaltung/journal" className="py-2 text-ink-muted hover:text-ink">
+          <AllowedLink href="/buchhaltung/journal" className="py-2 text-ink-muted hover:text-ink">
             Filter zurücksetzen
-          </Link>
+          </AllowedLink>
         )}
       </form>
 
       <p className="text-sm text-ink-muted">{list.total} Buchung(en)</p>
       <JournalTable entries={list.items} accountNames={accountNames} paymentInvoiceIds={paymentInvoiceIds} incomeIds={incomeIds} reversibleIds={status.settings.enabled ? reversibleIds : undefined} />
       {nextHref && (
-        <Link href={nextHref} className={buttonClass("secondary")}>
+        <AllowedLink hide href={nextHref} className={buttonClass("secondary")}>
           Weitere Buchungen
-        </Link>
+        </AllowedLink>
       )}
     </div>
   );

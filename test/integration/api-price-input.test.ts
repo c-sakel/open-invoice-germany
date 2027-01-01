@@ -82,7 +82,7 @@ async function callTool(name: string, args: Record<string, unknown> = {}): Promi
   }
   return (await client.callTool({ name, arguments: args })) as ToolResult;
 }
-const text = (r: ToolResult) => r.content.map((c) => c.text).join("\n").replace(/\s/g, " ");
+const text = (r: ToolResult) => r.content[0]!.text.replace(/\s/g, " ");
 
 async function setRange(org: string, docType: string, prefix: string) {
   await dbInternal.numberRange.upsert({

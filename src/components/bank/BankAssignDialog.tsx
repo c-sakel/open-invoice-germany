@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { assignAction, loadAssignContextAction } from "@/app/bankabgleich/accounting-actions";
@@ -21,6 +21,7 @@ import {
   assignKindForDirection,
   assignKindsFor,
   categoryDirectionsFor,
+  counterpartyLabel,
   draftToLine,
   fxGapCents,
   restAfter,
@@ -211,9 +212,9 @@ export function BankAssignDialog({ row, catalog, triggerLabel = "Ändern", onMat
         {l.receiptTarget === "INCOMING_PAID" && l.incomingInvoiceId ? (
           <p className="text-xs text-ink-soft">
             Dieser Beleg ist noch nicht gebucht. „Jetzt buchen“ nimmt die Kategorie, die am Beleg gespeichert ist.{" "}
-            <Link href={receiptHref(l.incomingInvoiceId)} className="font-medium text-pen underline">
+            <AllowedLink href={receiptHref(l.incomingInvoiceId)} className="font-medium text-pen underline">
               Beleg zuerst ansehen
-            </Link>
+            </AllowedLink>
           </p>
         ) : null}
         {l.receiptTarget === "INCOMING_PAYMENT" && (split || l.skontoInput || after > 0) ? (
@@ -439,7 +440,7 @@ export function BankAssignDialog({ row, catalog, triggerLabel = "Ändern", onMat
             <input type="hidden" name="idempotencyKey" value={idempotencyKey} readOnly />
             <div>
               <p className="flex justify-between gap-3 font-medium text-ink">
-                <span className="min-w-0 [overflow-wrap:anywhere]">{row.counterpartyName ?? "Unbekannt"}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{counterpartyLabel(row)}</span>
                 <span className="tabular shrink-0 tabular-nums">{formatCents(row.amountCents, row.currency)}</span>
               </p>
               {row.allocatedCents > 0 ? <p className="tabular">Davon noch offen: {formatCents(rest, row.currency)}</p> : null}

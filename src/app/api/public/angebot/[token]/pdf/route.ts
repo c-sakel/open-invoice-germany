@@ -2,10 +2,7 @@ import { resolveShareToken } from "@/domain/quote-share/link";
 import { hashToken } from "@/domain/quote-share/token";
 import { rateLimit, RateLimitError } from "@/lib/rate-limit";
 import { clientIpFromHeaders } from "@/lib/http/client-ip";
-import { buildDocEInvoiceData } from "@/domain/document/pdf-data";
-import { renderInvoicePdf } from "@/lib/pdf/invoice-pdf";
-import { loadPdfTheme } from "@/domain/settings/theme";
-import { invoiceTypeToLayoutDocType } from "@/domain/settings/layout";
+import { renderOfferPdf } from "@/domain/quote-share/pdf";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,14 +40,11 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
   const resolved = await resolveShareToken(token);
   if (!resolved) return new Response("Nicht gefunden", { status: 404, headers: { "cache-control": "private, no-store" } });
 
-  const { quote } = resolved;
-  const theme = await loadPdfTheme(quote.orgId, quote.printOptionsJson, invoiceTypeToLayoutDocType(quote.kind), { issued: quote.status !== "DRAFT" });
-  const pdf = await renderInvoicePdf(buildDocEInvoiceData(quote), theme);
-  const safe = (quote.number ?? "angebot").replace(/[^A-Za-z0-9._-]/g, "_");
-  return new Response(new Uint8Array(pdf), {
+  const pdf = await renderOfferPdf(resolved.quote);
+  return new Response(new Uint8Array(pdf.bytes), {
     headers: {
       "content-type": "application/pdf",
-      "content-disposition": `attachment; filename="${safe}.pdf"`,
+      "content-disposition": `attachment; filename="${pdf.filename}"`,
       // G3: personenbezogene Angebotsdaten — keine CDN-/Browser-Zwischenspeicherung.
       "cache-control": "private, no-store",
     },

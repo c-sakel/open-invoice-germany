@@ -17,6 +17,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { dbInternal } from "@/lib/db";
+import { endAllSessions } from "@/domain/auth/sessions";
 import { accessEnded } from "@/lib/auth/access-ended";
 import { hashPassword } from "@/lib/auth/password";
 import { rateLimit } from "@/lib/rate-limit";
@@ -26,7 +27,7 @@ import type { MailProvider } from "@/lib/mail/provider";
 import { loadMailSettings } from "@/domain/email/settings";
 import { DEFAULT_APP_NAME, loadBrand } from "@/domain/settings/brand";
 import { instanceOrgId } from "@/domain/auth/instance";
-import { lockState, logAccountEvent, registerFailedAttempt, voidResetTokens } from "@/domain/auth/attempts";
+import { failAttempt, logAccountEvent, releaseAttempt, reserveAttempt, voidResetTokens } from "@/domain/auth/attempts";
 import { codeUserSelect, consumeSecondFactorCodeInTx, logRecoveryCodeUsed, peekSecondFactorCode } from "@/domain/auth/two-factor";
 import { passwordResetConfirmSchema, passwordResetRequestSchema } from "@/schemas/auth";
 
@@ -193,7 +194,7 @@ export async function confirmPasswordReset(
     select: {
       id: true,
       createdAt: true,
-      user: { select: { ...codeUserSelect, failedLoginCount: true, lockedUntil: true, passwordChangedAt: true, blockedAt: true, accessExpiresAt: true } },
+      user: { select: { ...codeUserSelect, passwordChangedAt: true, blockedAt: true, accessExpiresAt: true } },
     },
   });
   if (!row || accessEnded(row.user, now) || issuedBeforePasswordChange(row.createdAt, row.user.passwordChangedAt)) return { status: "invalid_token" };
@@ -201,13 +202,13 @@ export async function confirmPasswordReset(
 
   if (user.totpEnabledAt !== null) {
     if (!input.code) return { status: "second_factor_required" };
-    const lock = lockState(user, now);
+    const attempt = await reserveAttempt(user.id, { ip: ctx.ip, now });
     // Waehrend der Sperre wird der Code nicht geprueft (kein Gueltigkeits-Orakel).
-    if (lock.isLocked) return { status: "locked", retryAfterMs: lock.retryAfterMs };
+    if (attempt.locked) return { status: "locked", retryAfterMs: attempt.retryAfterMs };
     // Nur PRUEFEN; verbraucht wird der Code erst in der Transaktion, nachdem das Token
     // erfolgreich beansprucht wurde (ein verlorenes Rennen verbrennt keinen Code).
     if ((await peekSecondFactorCode(user.id, input.code, now)) === "invalid") {
-      await registerFailedAttempt(user, { ip: ctx.ip, now }, "falscher Code (Passwort-Reset)");
+      await failAttempt(user.id, { ip: ctx.ip, now }, "falscher Code (Passwort-Reset)");
       return { status: "invalid_code" };
     }
   }
@@ -234,14 +235,20 @@ export async function confirmPasswordReset(
       select: { id: true },
     });
     await voidResetTokens(tx, user.id, now);
+    await endAllSessions(tx, user.id);
+    // Wer sein Passwort zurücksetzt, will fremde Zugänge loswerden: Passkeys danach neu hinzufügen.
+    await tx.userPasskey.deleteMany({ where: { userId: user.id } });
     return { status: "done", usedRecovery };
   }).catch((e: unknown): Outcome => {
     if (e instanceof CodeLostError) return { status: "code_lost" };
     throw e;
   });
-  if (outcome.status === "token_lost") return { status: "invalid_token" };
+  if (outcome.status === "token_lost") {
+    if (user.totpEnabledAt !== null) await releaseAttempt(user.id);
+    return { status: "invalid_token" };
+  }
   if (outcome.status === "code_lost") {
-    await registerFailedAttempt(user, { ip: ctx.ip, now }, "falscher Code (Passwort-Reset)");
+    await failAttempt(user.id, { ip: ctx.ip, now }, "falscher Code (Passwort-Reset)");
     return { status: "invalid_code" };
   }
   if (outcome.usedRecovery) await logRecoveryCodeUsed(user.id, ctx.ip, now);

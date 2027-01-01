@@ -22,6 +22,7 @@ import { taxRateSchema } from "./tax-rate";
 import { EAS_CODES, validateEndpoint } from "@/lib/einvoice/eas";
 import { MAX_UNIT_PRICE_MILLI_CENTS, milliCentsToCents } from "@/lib/money";
 import { costCenterFilterSchema, costCenterIdSchema } from "./cost-center";
+import { projectFilterSchema, projectIdSchema } from "./project";
 
 /** Belegsprache (Phase 16b): de | en. */
 export const DocLanguageSchema = z.enum(DOC_LANGUAGES);
@@ -641,8 +642,9 @@ export const invoiceHeaderFields = {
   subject: z.string().max(200).optional(),
   orderNumber: z.string().max(100).optional(),
   internalReference: z.string().max(100).optional(),
-  // Rein intern, nie auf dem Beleg; die einzige Angabe, die auch nach dem Festschreiben aenderbar bleibt.
+  // Rein intern, nie auf dem Beleg; die einzigen Angaben, die auch nach dem Festschreiben aenderbar bleiben.
   costCenterId: costCenterIdSchema.optional(),
+  projectId: projectIdSchema.optional(),
   // Fix-Welle (K2): explizit als null sendbar — der Client sendet null, wenn das Feld
   // im Editor geleert wurde, damit der Server die Referenz aktiv entfernt statt sie
   // unveraendert zu lassen (Zod-Boundary, Domain siehe invoice/update.ts).
@@ -835,6 +837,8 @@ export const documentObjectSchema = z.object({
   validUntil: z.coerce.date().optional(),
   notes: z.string().optional(),
   internalNotes: z.string().optional(),
+  // Rein intern, nie auf dem Beleg; auch nach dem Versand aenderbar.
+  projectId: projectIdSchema.optional(),
   ...documentTextFields,
   ...documentAdjustmentFields,
   lines: z.array(invoiceLineDerivableSchema).min(1),
@@ -1022,6 +1026,7 @@ export const invoiceListFilterSchema = z.object({
   // Rechnungen mit mindestens einer Position dieses Artikels.
   productId: z.string().min(1).optional(),
   costCenterId: costCenterFilterSchema.optional(),
+  projectId: projectFilterSchema.optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   minCents: z.coerce.number().int().optional(),

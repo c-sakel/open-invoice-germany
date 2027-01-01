@@ -8,7 +8,7 @@ import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { resetRateLimits, RateLimitError } from "@/lib/rate-limit";
 import { base32Decode, hotp, totpStep } from "@/lib/auth/totp";
 import { createMemoryProvider } from "@/lib/mail/memory";
-import { createSessionToken } from "@/lib/auth/session";
+import { sessionTokenFor } from "../helpers/session";
 import { userIdFromToken } from "@/lib/auth/server";
 import { saveMailSettings } from "@/domain/email/settings";
 import { createApiKey } from "@/domain/api-key/create";
@@ -191,7 +191,7 @@ describe("confirmPasswordReset", () => {
     const u = await makeUser();
     const key = await createApiKey(orgId, { name: "reset-test", scopes: ["read"] });
     await dbInternal.user.update({ where: { id: u.id }, data: { failedLoginCount: 5, lockedUntil: min(10) }, select: { id: true } });
-    const oldToken = await createSessionToken(u.id, null);
+    const oldToken = await sessionTokenFor(u.id, null);
     const t1 = await requestToken(u.email);
     const t2 = await requestToken(u.email, min(0.5));
 

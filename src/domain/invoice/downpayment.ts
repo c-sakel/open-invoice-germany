@@ -136,6 +136,7 @@ export async function createDownpaymentInvoice(orgId: string, rawInput: unknown,
       language: resolveDocLanguage(quote.language),
       subject: quote.subject ?? undefined,
       orderNumber: quote.customerReference ?? undefined,
+      projectId: quote.projectId,
       // Leistungszeitpunkt (§14 Abs.4 Nr.6): Quote fuehrt kein eigenes Lieferdatum —
       // Ersatzweise das Anlagedatum (analog createPartialInvoice).
       deliveryDate: now,
@@ -163,7 +164,7 @@ export async function createDownpaymentInvoice(orgId: string, rawInput: unknown,
       })),
     };
 
-    const invoice = await createDraftInvoiceWithinTx(tx, orgId, createInput, { actor, now, inheritedTaxRates: ratesOfLines(lines) });
+    const invoice = await createDraftInvoiceWithinTx(tx, orgId, createInput, { actor, now, inheritedProjectId: quote.projectId, inheritedTaxRates: ratesOfLines(lines) });
 
     // Fix-Runde 1 (Koordinator): Seller-/Buyer-/Kontakt-Snapshot der Quelle uebernehmen
     // statt live aus dem (moeglicherweise seither geaenderten) Kundenstamm neu zu bauen —

@@ -1,3 +1,4 @@
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { IfAllowed, IfReadOnly } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -20,6 +21,7 @@ import { incomeXmlView, matchCustomer } from "@/domain/income/receive";
 import { countsAsRevenue, INCOME_KIND_LABEL, INCOME_SCHEME_LABEL, isIncomeKind, schemeHasTax, type IncomeTaxScheme } from "@/domain/income/types";
 import { dbInternal } from "@/lib/db";
 import { berlinDateKey } from "@/lib/berlin-time";
+import { countryNameDe } from "@/lib/countries";
 import { formatCents } from "@/lib/money";
 import { getActiveOrg } from "@/lib/org";
 import { formatTaxRate } from "@/lib/tax-rate";
@@ -56,11 +58,12 @@ function Facts({ income }: { income: IncomeDetail }) {
   const taxed = scheme !== null && schemeHasTax(scheme);
   const facts: [string, React.ReactNode][] = [
     ["Art", isIncomeKind(income.kind) ? INCOME_KIND_LABEL[income.kind] : income.kind],
-    ["Kunde", income.customer ? <Link href={`/kunden/${income.customer.id}`} className="text-pen hover:underline">{income.customer.name}</Link> : income.buyerName],
+    ["Kunde", income.customer ? <AllowedLink href={`/kunden/${income.customer.id}`} className="text-pen hover:underline">{income.customer.name}</AllowedLink> : income.buyerName],
     ["Datum", day(income.issueDate)],
     ["Geliefert oder geleistet", income.deliveryDate ? [day(income.deliveryDate), day(income.deliveryEnd)].filter(Boolean).join(" bis ") : null],
     ["Zahlbar bis", day(income.dueDate)],
-    ["Umsatzsteuer", scheme === null ? null : INCOME_SCHEME_LABEL[scheme]],
+    ["Umsatzsteuer", scheme === null ? null : income.ossKind !== null ? "Steuer des Käuferlands (One-Stop-Shop)" : INCOME_SCHEME_LABEL[scheme]],
+    ["Land des Käufers", income.buyerCountry === null ? null : countryNameDe(income.buyerCountry)],
     ["USt-IdNr. des Kunden", income.buyerVatId],
     ["Wofür", income.description],
     ["Korrigiert", income.corrects ? <Link href={`/einnahmen/${income.corrects.id}`} className="text-pen hover:underline">Rechnung {income.corrects.number ?? "ohne Nummer"}</Link> : null],
@@ -197,7 +200,7 @@ export default async function EinnahmePage({ params, searchParams }: { params: P
             id={income.id}
             initial={{
               kind, number: income.number ?? "", issueDate: iso(income.issueDate), deliveryDate: iso(income.deliveryDate), deliveryEnd: iso(income.deliveryEnd), dueDate: iso(income.dueDate),
-              customerId: income.customerId ?? matched?.id ?? null, customerName: income.customer?.name ?? matched?.name ?? null, buyerName: income.buyerName ?? "", buyerVatId: income.buyerVatId ?? "",
+              customerId: income.customerId ?? matched?.id ?? null, customerName: income.customer?.name ?? matched?.name ?? null, buyerName: income.buyerName ?? "", buyerVatId: income.buyerVatId ?? "", buyerCountry: income.buyerCountry, ossKind: income.ossKind === "GOODS" || income.ossKind === "SERVICE" ? income.ossKind : null,
               // Nicht erkannt: bei der Kleinunternehmerregelung ist der Fall klar, sonst waehlt der Bediener.
               taxScheme: (income.taxScheme as IncomeTaxScheme | null) ?? (base.smallBusiness ? defaultScheme(kind, true) : null),
               lines: income.lines, description: income.description ?? "", note: income.note ?? "", correctsId: income.correctsId, costCenterId: income.costCenterId,

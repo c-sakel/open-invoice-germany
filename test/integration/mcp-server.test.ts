@@ -69,7 +69,7 @@ function callTool(name: string, args: Record<string, unknown>): Promise<ToolResu
   return tool.handler(args);
 }
 function text(result: ToolResult): string {
-  return result.content.map((c) => c.text).join("\n");
+  return result.content[0]!.text;
 }
 
 describe("MCP-Tools: update_invoice_draft, add_attachment, list_attachments, remove_attachment", () => {

@@ -11,6 +11,9 @@ import { REPORT_DISCLAIMER } from "@/domain/accounting/report/common";
 import type { EuerReport } from "@/domain/accounting/report/euer/report";
 import type { TenDayCandidate, TenDayDecisionResult } from "@/domain/accounting/report/euer/ten-day";
 import type { ReportDeviation, SnapshotView } from "@/domain/accounting/report/snapshot";
+import type { AccountSheet } from "@/domain/accounting/report/account-sheet";
+import type { BwaReport } from "@/domain/accounting/report/bwa/bwa";
+import type { GuvReport } from "@/domain/accounting/report/bwa/guv";
 import type { SummaryReport } from "@/domain/accounting/report/summary";
 import type { SpecialPrepaymentView } from "@/domain/accounting/report/vat/prepayment";
 import type { VatReturnReport } from "@/domain/accounting/report/vat/report";
@@ -74,6 +77,27 @@ export function serializeZmReport(r: ZmReport) {
 
 export function serializeSummary(r: SummaryReport) {
   return { ...base("ReportSummary"), ...plain(r) };
+}
+
+/** Hinweise ohne die Adressen der Oberfläche. */
+const noteTexts = (notes: readonly { key: string; text: string }[]) => notes.map(({ key, text }) => ({ key, text }));
+
+/** Ohne die Alltagssätze der Oberfläche (sie duzen und wiederholen nur die Zahlen). */
+export function serializeBwa(r: BwaReport) {
+  const rest: Partial<BwaReport> = { ...r };
+  delete rest.sentences;
+  return { ...base("Bwa"), ...plain(rest), notes: noteTexts(r.notes) };
+}
+
+export function serializeGuv(r: GuvReport) {
+  const { notes, ...rest } = r;
+  return { ...base("Guv"), ...plain(rest), notes: noteTexts(notes) };
+}
+
+/** Beleg je Zeile nur als Bezeichnung; die Adresse gilt der Oberfläche. */
+export function serializeAccountSheet(r: AccountSheet) {
+  const { rows, ...rest } = r;
+  return { ...base("AccountSheet"), ...plain(rest), rows: rows.map(({ document, ...row }) => ({ ...plain(row), document: document?.label ?? null })) };
 }
 
 export function serializeSnapshot(s: SnapshotView) {
@@ -219,6 +243,39 @@ export const zmReportSchema = loose("ZmReport", {
 });
 
 export const summarySchema = loose("ReportSummary", { year: z.number().int(), complete: z.boolean(), rows: z.array(z.looseObject({})), totals: z.looseObject({}) });
+
+const reportNotes = z.array(z.object({ key: z.string(), text: z.string() }));
+
+export const bwaSchema = loose("Bwa", {
+  year: z.number().int(),
+  period: z.string().describe("01 bis 12, Q1 bis Q4 oder YEAR."),
+  chart: z.string().describe("SKR03 | SKR04."),
+  rows: z.array(z.looseObject({ key: z.string(), label: z.string(), type: z.string().describe("LINE | SUM."), cost: z.boolean().describe("true: Kosten stehen positiv.") })),
+  totals: z.object({ revenueCents: cents, resultCents: cents, cumulativeRevenueCents: cents, cumulativeResultCents: cents }),
+  notes: reportNotes,
+});
+
+export const guvSchema = loose("Guv", {
+  year: z.number().int(),
+  period: z.string().describe("01 bis 12, Q1 bis Q4 oder YEAR."),
+  rows: z.array(z.looseObject({ key: z.string(), mark: z.string(), label: z.string(), cents, previousCents: cents.nullable() })),
+  resultCents: cents,
+  previousResultCents: cents.nullable(),
+  notes: reportNotes,
+});
+
+export const accountSheetSchema = loose("AccountSheet", {
+  year: z.number().int(),
+  period: z.string(),
+  account: z.object({ number: z.number().int(), name: z.string(), kind: z.string() }),
+  openingCents: cents,
+  debitCents: cents,
+  creditCents: cents,
+  closingCents: cents,
+  total: z.number().int(),
+  offset: z.number().int(),
+  rows: z.array(z.looseObject({ bookingDate: z.string(), entryNumber: z.string(), text: z.string(), debitCents: cents, creditCents: cents, balanceCents: cents, document: z.string().nullable() })),
+});
 
 export const snapshotSchema = loose(
   "TaxReportSnapshot",

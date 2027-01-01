@@ -4,15 +4,17 @@ import { redirect } from "next/navigation";
 import "@fontsource-variable/figtree";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./globals.css";
-import { getViewer } from "@/lib/auth/server";
-import { canWrite } from "@/lib/auth/roles";
+import { getAccessViewer, rightsFor } from "@/lib/auth/viewer-access";
+import { notificationWhere } from "@/domain/user-access/visible";
 import { ReadOnlyHint } from "@/components/auth/ReadOnlyHint";
-import { RoleProvider } from "@/components/auth/RoleProvider";
+import { PageRoleProvider } from "@/components/auth/RoleProvider";
 import { AppShell } from "@/components/shell/AppShell";
+import type { ShellTimer } from "@/components/time/RunningTimer";
 import { SlimShell } from "@/components/shell/SlimShell";
 import { getUpdateNotice } from "@/domain/system/update-check";
 import { unreadCount } from "@/domain/notifications/create";
 import { stockInUse } from "@/domain/stock/levels";
+import { runningTimer } from "@/domain/time/entries";
 import { PUBLIC_NO_NAV_HEADER, PATHNAME_HEADER } from "@/proxy";
 import { dbInternal } from "@/lib/db";
 import { parseTheme, PRIVATE_COOKIE, THEME_COOKIE, viewAttributes } from "@/lib/view-prefs";
@@ -64,6 +66,12 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
+/** Laufende Uhr für die Kopfleiste; die Dauer statt der Uhrzeit, weil die Uhr des Geräts falsch gehen kann. */
+async function shellTimer(orgId: string, userId: string): Promise<ShellTimer | null> {
+  const t = await runningTimer(orgId, userId);
+  return t && { label: t.projectName ?? t.customerName, activity: t.activity, color: t.projectColor, elapsedMs: Date.now() - t.startedAt.getTime() };
+}
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Öffentliche Seiten ohne Login (Angebotsannahme, Phase 3b): der Proxy markiert die
   // Anfrage per Request-Header, das Root-Layout rendert dann nur eine schlanke Hülle
@@ -84,7 +92,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     );
   }
 
-  const viewer = await getViewer();
+  const viewer = await getAccessViewer();
 
   if (!viewer) {
     // Task 9 (R12), praezisiert in Fix-Welle 4 (must 2): `src/proxy.ts` verwirft eine
@@ -122,13 +130,21 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   let orgName = "";
   let unread = 0;
   let showStock = false;
+  let timer: ShellTimer | null = null;
   let brand = DEFAULT_BRAND;
   const result = await getOrgAndBrand();
   if (result) {
     orgName = result.org.legalName;
     brand = result.brand;
     try {
-      [unread, showStock] = await Promise.all([unreadCount(result.org.id), stockInUse(result.org.id)]);
+      const may = rightsFor(viewer);
+      const [count, stock, running] = await Promise.all([
+        notificationWhere(result.org.id, may).then((visible) => unreadCount(result.org.id, visible)),
+        stockInUse(result.org.id),
+        may.write("PROJEKTE") ? shellTimer(result.org.id, viewer.id) : null,
+      ]);
+      [unread, showStock] = [count, stock];
+      timer = running;
     } catch {
       // Benachrichtigungszaehler ist best effort — Shell trotzdem rendern
     }
@@ -138,12 +154,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="de" {...viewAttributes(parseTheme(jar.get(THEME_COOKIE)?.value), jar.get(PRIVATE_COOKIE)?.value === "1")} suppressHydrationWarning>
       <body className="min-h-screen bg-paper text-ink font-sans antialiased">
-        <RoleProvider role={viewer.role}>
-        <AppShell orgName={orgName} unreadCount={unread} appVersion={pkg.version} update={getUpdateNotice(pkg.version)} brand={brand} showStock={showStock}>
-          {!canWrite(viewer.role) && <ReadOnlyHint />}
+        <PageRoleProvider role={viewer.role} rights={viewer.rights}>
+        <AppShell orgName={orgName} unreadCount={unread} appVersion={pkg.version} update={getUpdateNotice(pkg.version)} brand={brand} showStock={showStock} timer={timer}>
+          <ReadOnlyHint />
           {children}
         </AppShell>
-        </RoleProvider>
+        </PageRoleProvider>
       </body>
     </html>
   );

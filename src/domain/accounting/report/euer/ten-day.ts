@@ -16,6 +16,7 @@
  * Anfrage liefert die vorhandene Entscheidung, abweichender Inhalt → IDEMPOTENCY_CONFLICT. ChangeLog `EUER_YEAR`
  * (CONFIRM/REVOKE) ohne Freitext.
  */
+import { readTransaction } from "@/lib/db-read";
 import { incomeRefs } from "@/domain/income/refs";
 import { createHash } from "node:crypto";
 import { dbInternal } from "@/lib/db";
@@ -29,6 +30,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { tenDayDecisionSchema, type TenDayDecision } from "@/schemas/accounting-report";
 import { TEN_DAY_WINDOW } from "../../constants";
 import { AccountingError } from "../../errors";
+import { ensureFiscalYearsWithinTx } from "../../fiscal-year-auto";
 import { readFiscalYearVat } from "../../fiscal-year";
 import { REPORT_TX_OPTIONS } from "../common";
 import { computeEuer, moneyFlowCents, type EuerEffect, type EuerJournalEntry } from "./compute";
@@ -300,7 +302,7 @@ function checkedYear(year: unknown): number {
 /** Vorschläge der 10-Tage-Regel für ein Berichtsjahr (Fenster am Jahresanfang und am Jahresende). */
 export async function listTenDayCandidates(orgId: string, year: number): Promise<TenDayCandidate[]> {
   const y = checkedYear(year);
-  return dbInternal.$transaction(async (tx) => {
+  return readTransaction(async (tx) => {
     await assertEnabledWithinTx(tx, orgId);
     const org = await tx.organization.findUnique({ where: { id: orgId }, select: { smallBusiness: true } });
     const data = await loadEuerData(tx, orgId, euerReadWindow(y));
@@ -435,6 +437,7 @@ export async function decideTenDay(orgId: string, raw: unknown, actor: string, o
         const data = await loadEuerData(tx, orgId, { ids: [entry.id] });
         const loaded = data.byId.get(entry.id);
         if (loaded === undefined || !isMoneyEntry(loaded)) throw new AccountingError("EUER_DECISION_WINDOW");
+        await ensureFiscalYearsWithinTx(tx, orgId, now);
         const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year: input.targetYear } }, select: { id: true } });
         if (!fy) throw new AccountingError("FISCAL_YEAR_MISSING");
         if (active) throw new AccountingError("EUER_DECISION_STATE");

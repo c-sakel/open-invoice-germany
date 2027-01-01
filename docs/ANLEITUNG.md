@@ -27,15 +27,22 @@ Deine Daten liegen in `prisma/dev.db` — eine einzige Datei, die nur dir gehör
 
 Beim allerersten Start führt dich `/setup` zur Einrichtung von E-Mail und Passwort für das erste Konto (Inhaber) — danach läuft jede weitere Anmeldung über `/login`. Nach **5 falschen Passworteingaben in Folge** wird das Konto **15 Minuten** gesperrt (die Anmeldeseite zeigt dieselbe allgemeine Fehlermeldung wie bei falschen Zugangsdaten, ohne Wartezeit); auch das richtige Passwort wird währenddessen abgelehnt. Unter **„Einstellungen → Konto"** änderst du dein Passwort (aktuelles Passwort + neues Passwort, mindestens 10 Zeichen) — das beendet **sofort alle anderen angemeldeten Sitzungen** (andere Browser/Geräte müssen sich neu anmelden), nur der Browser, in dem du gerade änderst, bleibt angemeldet. Zur Zwei-Faktor-Anmeldung und zum Passwort-Reset per E-Mail siehe den nächsten Abschnitt. Ohne eingerichteten E-Mail-Versand (SMTP und `APP_BASE_URL`) hilft bei einem verlorenen Passwort weiterhin nur ein direkter Zugriff auf die Datenbank; bei verlorenem zweiten Faktor das Notfallskript (siehe [SECURITY.md](../SECURITY.md) und BETRIEB-VORLAGE).
 
+**Mit Passkey anmelden:** Unter „Einstellungen → Konto → Passkeys“ richtest du Fingerabdruck, Gesichtserkennung oder einen Sicherheitsschlüssel ein (zur Sicherheit mit deinem Passwort). Danach genügt auf der Anmeldeseite „Mit Passkey anmelden“, ohne Passwort und Code. Passwort und zweiter Faktor bleiben als zweiter Weg bestehen. Lege am besten zwei Passkeys an, zum Beispiel auf Rechner und Handy.
+
+**Angemeldete Geräte:** Dieselbe Seite zeigt, wo dein Konto angemeldet ist und wann es dort zuletzt benutzt wurde. „Abmelden“ beendet die Sitzung auf diesem Gerät sofort, „Alle anderen abmelden“ lässt nur dein aktuelles Gerät übrig.
+
 ### Benutzer einladen
 
 Unter „Einstellungen → Benutzer“ lädst du als Inhaber weitere Personen ein.
 
-- **Rollen:** *Inhaber* darf alles. *Mitarbeit* erledigt die tägliche Arbeit (Rechnungen, Belege, Kunden, Zahlungen), sieht aber keine Zugangsdaten, API-Schlüssel und Benutzer. *Steuerbüro* sieht alles Nötige und lädt es herunter, ändert aber nichts.
-- **Einladung:** Du bekommst einen Link zum Kopieren, auf Wunsch schickt ihn die App per E-Mail. Er gilt 7 Tage und nur einmal. Die Person wählt ihr Passwort selbst.
-- **Enddatum:** Mitarbeit und Steuerbüro kannst du befristen. Nach dem letzten Tag endet der Zugang von selbst.
+- **Vorlagen:** *Inhaber* darf alles. *Mitarbeit* erledigt die tägliche Arbeit (Rechnungen, Belege, Kunden, Zahlungen), sieht aber keine Zugangsdaten, API-Schlüssel und Benutzer. *Steuerbüro* sieht alles Nötige und lädt es herunter, ändert aber nichts. *Nur Zeiten* erfasst Stunden auf Projekte und sieht keine Rechnungen, Belege und Kontoumsätze.
+- **Eigene Auswahl:** Unter den Vorlagen stehen acht Bereiche, von Rechnungen bis Einstellungen. Wähle je Bereich „Kein Zugriff“, „Ansehen“ oder „Bearbeiten“. Benutzer, Zugangsdaten und API-Schlüssel bleiben immer beim Inhaber.
+- **Einladung:** E-Mail-Adresse eintragen, Vorlage antippen, dann „Per E-Mail einladen“ oder „Link zum Kopieren erstellen“. Der Link gilt 7 Tage und nur einmal. Die Person wählt ihr Passwort selbst.
+- **Kurz bestätigen:** Lädst du einen weiteren Inhaber ein oder machst du jemanden dazu, fragt OpenInvoice noch einmal nach deinem Passwort (mit Zwei-Faktor-Anmeldung auch nach dem Code) oder nach deinem Passkey. Dasselbe gilt für API-Schlüssel mit „Alles verwalten“ und für KI-Assistenten, die Unwiderrufliches dürfen. Im Alltag kommt die Frage nicht.
+- **Enddatum:** Alle außer Inhaber kannst du befristen. Nach dem letzten Tag endet der Zugang von selbst.
 - **2FA verlangen:** Die Person muss den zweiten Faktor einrichten, bevor sie etwas anderes sieht.
-- **Sperren, Rolle ändern, entfernen** wirkt sofort und beendet die Anmeldung auf allen Geräten. Der letzte aktive Inhaber bleibt immer erhalten.
+- **Eine Person antippen** zeigt Rechte, letzte Anmeldung und darunter „Was die Person getan hat“.
+- **Sperren, Vorlage wechseln, entfernen** wirkt sofort und beendet die Anmeldung auf allen Geräten. Der letzte aktive Inhaber bleibt immer erhalten.
 - Bestehende Konten sind nach dem Update Inhaber.
 
 ### Zwei-Faktor-Anmeldung (2FA) und Passwort vergessen
@@ -50,11 +57,13 @@ Unter „Einstellungen → Benutzer“ lädst du als Inhaber weitere Personen ei
 
 ## 2. Erste Schritte in der App
 
-Die Seitenleiste hat zehn Bereiche: **Start**, **Rechnungen**, **Angebote & Aufträge**, **Belege**, **Bank**, **Kunden**, **Produkte**, **Steuern**, **Auswertungen** und **Einstellungen**. Ein Klick öffnet die Hauptseite des Bereichs; seine übrigen Seiten stehen darunter, solange du dort bist (unter „Bank“ zum Beispiel Lieferanten bezahlen, Kasse und Geldvorschau). Zahlen am Bereich zeigen, dass dort etwas auf dich wartet. Das **Plus** neben der Suche legt von überall Neues an. Unten links stehen Abmelden, **Beträge verbergen** (macht alle Zahlen unscharf, wenn jemand mitschaut), **Hell/Dunkel** (wie das Gerät, hell oder dunkel) und der Pfeil, der die Leiste auf Symbole verkleinert. Diese Wahl gilt je Browser. „Beträge verbergen“ ist nur eine Anzeige, kein Zugriffsschutz: PDF-Vorschauen (außer der im Beleg-Editor) und Eingabefelder bleiben lesbar.
+Die Seitenleiste hat elf Bereiche: **Start**, **Rechnungen**, **Angebote & Aufträge**, **Belege**, **Bank**, **Kunden**, **Projekte**, **Produkte**, **Steuern**, **Auswertungen** und **Einstellungen**. Ein Klick öffnet die Hauptseite des Bereichs; seine übrigen Seiten stehen darunter, solange du dort bist (unter „Bank“ zum Beispiel Lieferanten bezahlen, Kasse und Geldvorschau). Zahlen am Bereich zeigen, dass dort etwas auf dich wartet. Das **Plus** neben der Suche legt von überall Neues an. Unten links stehen Abmelden, **Beträge verbergen** (macht alle Zahlen unscharf, wenn jemand mitschaut), **Hell/Dunkel** (wie das Gerät, hell oder dunkel) und der Pfeil, der die Leiste auf Symbole verkleinert. Diese Wahl gilt je Browser. „Beträge verbergen“ ist nur eine Anzeige, kein Zugriffsschutz: PDF-Vorschauen (außer der im Beleg-Editor) und Eingabefelder bleiben lesbar.
 
 **Am Handy** führt eine Leiste am unteren Rand zu Start, Belegen, Bank und Rechnungen; „Menü“ öffnet alles andere.
 
-**Suche (⌘K / Strg+K oder die Lupe):** findet neben Belegen, Kunden und Produkten auch jede Seite und jede Einstellung, auch unter früheren oder fachlichen Namen („Bankabgleich“ führt zu „Bank“, „Voranmeldung“ zu „Umsatzsteuer“).
+**Suche (⌘K / Strg+K oder die Lupe):** findet neben Belegen, Kunden und Produkten auch jede Seite und jede Einstellung, auch unter früheren oder fachlichen Namen („Bankabgleich“ führt zu „Bank“, „Voranmeldung“ zu „Umsatzsteuer“). Auch Funktionen, die in einer Seite stecken, stehen dort mit dem Weg dorthin („Abschlagsrechnung“, „Storno“).
+
+**Alle Funktionen (unter „Start“):** ein Verzeichnis von A bis Z mit eigener Suche. Jede Karte sagt in einem Satz, was die Funktion tut, und führt direkt hin. Namen aus Lexware und sevDesk funktionieren auch. Ganz unten steht, was es nicht gibt. Jedes Konto sieht nur, was es öffnen darf.
 
 **Neue Version:** Neben der Versionsnummer unten in der Seitenleiste erscheint „Neu: 1.4.0“, sobald es auf GitHub ein neueres Release gibt, bei Images vom Entwicklungsstand „Neuerer Stand verfügbar“. Der Klick öffnet die Hinweise dazu; installiert wird nichts von selbst. Der eingebaute Scheduler (oder der Sammel-Cron `run-all`) fragt höchstens einmal am Tag nach. `UPDATE_CHECK=off` in der `.env` schaltet die Abfrage ab.
 
@@ -425,7 +434,7 @@ Ist die Sichtung voll (500 Anlagen oder 2 GB), pausiert der Abruf, bis Anlagen e
 
 ### Belege direkt beim Anbieter abrufen (`Einstellungen → Plugins`)
 
-Plugins holen Rechnungen bei einem Anbieter ab und legen sie unter Belege ab (Kanal „Plugin“). Jedes Plugin ist ab Werk **aus**. Gebucht oder bezahlt wird dabei nichts.
+Plugins holen Rechnungen bei einem Anbieter ab und legen sie unter Belege ab (Kanal „Plugin“). Verkäufe aus deinem eigenen Shop gehören nicht hierher, sondern zu [Onlineshops](#6u-onlineshops-rechnungen--onlineshops). Jedes Plugin ist ab Werk **aus**. Gebucht oder bezahlt wird dabei nichts.
 
 **Tesla Supercharger** (nur Ladevorgänge; Abos wie Premium-Konnektivität sind nicht enthalten):
 
@@ -466,12 +475,31 @@ Steht ein Beleg auf „Unklar“, hat der Mailserver den Empfang nicht bestätig
 
 Schlägt ein Beleg fünfmal fehl, versucht der automatische Abruf ihn nicht mehr; „Jetzt abrufen“ versucht ihn erneut. Grenzen: siehe `docs/LIMITATIONEN.md`.
 
-## 2d. Konten automatisch abrufen (`Einstellungen → Kontoabruf`)
+## 2d. Konto verbinden (`Bank → Konto verbinden`)
 
-Optional und ab Werk **aus**. Die Anwendung ruft Umsätze deiner **eigenen** Konten per FinTS 3.0 (PIN/TAN) ab und legt sie in den Bankabgleich (`Bankabgleich`, Herkunft „Kontoabruf“). Sie liest nur; sie sendet nie Überweisungen oder Lastschriften. Gebucht wird weiterhin erst nach deiner Bestätigung.
+Tippe den Namen deiner Bank, die Bankleitzahl oder deine IBAN ein. Die Seite zeigt dann den einfachsten Weg für genau diese Bank und führt dich Schritt für Schritt hindurch. Ist noch kein Konto da, steht der Assistent direkt auf der Seite **Bank**.
+
+| Weg | Was du brauchst | Kosten | Danach |
+|---|---|---|---|
+| **Automatisch über open-banking.io** | Konto beim Dienst, Anmeldung bei deiner Bank | ab 3 € im Monat an den Dienst (Stand Januar 2027) | Umsätze kommen täglich von selbst |
+| **PayPal** | PayPal-Geschäftskonto, Client ID und Secret | kostenlos | Zahlungen, Gebühren, Erstattungen und Abhebungen kommen täglich von selbst |
+| **Direkt bei der Bank (FinTS)** | Produkt-ID, einmal beantragen (10 bis 15 Werktage), PIN und TAN | kostenlos | täglich von selbst, mit gespeicherter PIN |
+| **Datei hochladen** | Online-Banking | kostenlos | jedes Mal von Hand |
+
+- **open-banking.io:** Du legst dort ein Konto an, verbindest deine Bank und lädst die Datei `credentials.json` herunter. Diese Datei legst du im Assistenten ab. Das Programm prüft sie, zeigt die gefundenen Konten und holt die Umsätze. Der Dienst ist ein fremder Anbieter: Er sieht deine Umsätze, weil er sie bei der Bank abholt, und du schließt mit ihm einen eigenen Vertrag.
+- **PayPal:** Im PayPal-Entwicklerbereich legst du eine App an, schaltest „Transaction search“ ein und kopierst Client ID und Secret. PayPal braucht danach bis zu neun Stunden, bis die Freigabe wirkt. Jede Zahlung kommt mit vollem Betrag, die Gebühr steht als eigener Umsatz daneben und wird als Bankgebühr vorgeschlagen, eine Abhebung aufs Bankkonto als Umbuchung. Zahlungen zu offenen Rechnungen werden wie bei jedem Konto vorgeschlagen. Hat dein Onlineshop oder dein Zahlungsanbieter eine PayPal-Zahlung schon eingetragen, erkennt das Programm den Umsatz und verbindet ihn damit. In der Liste steht dann „Schon eingetragen“, und eine zweite Zahlung entsteht nicht.
+- **Zustand je Konto:** Oben auf der Seite **Bank** steht für jedes Konto eine Karte mit Name, Stand, letztem Abruf und dem Tag, bis zu dem die Freigabe gilt. Ein Klick auf die Karte zeigt nur dieses Konto. **Jetzt abrufen** holt neue Umsätze sofort.
+- **Freigabe erneuern:** Banken lassen den Zugriff höchstens 180 Tage zu. Kurz vorher erinnert dich eine Benachrichtigung. Auf der Karte führt ein Knopf direkt zur Erneuerung.
+- **Trennen** entfernt die Zugangsdaten. Alle Umsätze und das Protokoll bleiben.
+
+Das Programm liest nur. Es sendet nie Überweisungen oder Lastschriften, und gebucht wird erst, wenn du zustimmst. Verbinden und trennen darf nur der Inhaber.
+
+### Direkt bei der Bank mit FinTS (`Einstellungen → Kontoabruf`)
+
+Ab Werk **aus**. Die Umsätze deiner **eigenen** Konten kommen per FinTS 3.0 (PIN/TAN) und liegen danach unter **Bank** (Herkunft „Kontoabruf“).
 
 1. **Produkt-ID beantragen:** FinTS-Zugänge sind registrierten Produkten vorbehalten. Beantrage die Nummer kostenlos bei der Deutschen Kreditwirtschaft (fints.org → Hersteller → Produktregistrierung, Kategorie Web-Server, Bearbeitung etwa 10 bis 15 Werktage) und trage sie unter Einstellungen → Kontoabruf ein. Sie gehört zu deiner Installation und wird nicht weitergegeben. Ohne sie ist die Einrichtung gesperrt.
-2. **Bankzugang einrichten:** Bankleitzahl, FinTS-Adresse (steht in den Hilfeseiten deiner Bank; nur `https`), Anmeldename und gegebenenfalls Kunden-ID eintragen, PIN eingeben, TAN-Verfahren wählen und die Konten auswählen, die abgerufen werden sollen. Die PIN wird nie angezeigt. Ändern sich Bankleitzahl, Adresse oder Anmeldename, wird die gespeicherte PIN entfernt und der automatische Abruf ausgeschaltet. „Entfernen“ archiviert den Zugang (das Protokoll bleibt).
+2. **Bankzugang einrichten:** Über den Assistenten sind Bankleitzahl und FinTS-Adresse schon ausgefüllt. Das Bankverzeichnis ist nicht amtlich: Klappt die Anmeldung nicht, vergleiche die Adresse mit den Hilfeseiten deiner Bank (nur `https`). Dann Anmeldename und gegebenenfalls Kunden-ID eintragen, PIN eingeben, TAN-Verfahren wählen und die Konten auswählen, die abgerufen werden sollen. Die PIN wird nie angezeigt. Ändern sich Bankleitzahl, Adresse oder Anmeldename, wird die gespeicherte PIN entfernt und der automatische Abruf ausgeschaltet. „Entfernen“ archiviert den Zugang (das Protokoll bleibt).
 3. **PIN-Modus:** Standard ist „PIN je Abruf“: Die PIN wird bei jedem manuellen Abruf eingegeben, während einer offenen Freigabe höchstens 5 Minuten im Arbeitsspeicher gehalten und nie gespeichert; einen automatischen Abruf gibt es dann nicht. „PIN speichern“ legt sie verschlüsselt ab (Schlüssel aus `AUTH_SECRET`) und ist Voraussetzung für den täglichen Abruf; du bestätigst dabei, dass die PIN mit einer TAN auch Zahlungen in deinem Online-Banking erlaubt, dieses Programm aber nur Abfragen sendet. Wird `AUTH_SECRET` geändert, muss die PIN neu eingegeben werden.
 4. **Freigabe:** Die Bank verlangt beim ersten Zugriff und spätestens alle 180 Tage eine starke Kundenauthentifizierung, darf aber auch früher fragen. Beim manuellen Abruf führt dich der Freigabe-Dialog: entweder Freigabe in der Banking-App (die Seite wartet) oder Eingabe einer TAN (Text oder Bild). chipTAN mit Flickercode wird nicht angeboten. Eine falsche TAN wird nicht automatisch wiederholt.
 5. **Täglicher Abruf:** Mit gespeicherter PIN und Status „Bereit“ schaltest du „Täglich automatisch abrufen“ ein. Der Lauf holt die letzten Tage (höchstens 89) und wartet nie auf eine Freigabe. Verlangt die Bank eine, endet der Lauf mit einer Benachrichtigung „Kontoabruf braucht Ihre Freigabe“; ein manueller Abruf nimmt den täglichen Lauf wieder auf. Etwa 10 Tage vor Ablauf der 180 Tage erinnert eine Benachrichtigung („spätestens bis …“). Ein Hinweis erscheint, wenn Umsätze älter als 89 Tage fehlen: dann manuell mit Freigabe abrufen oder die Datei hochladen.
@@ -537,7 +565,7 @@ Im Beleg-Editor wählst du unter „Steuerschema" eine von **acht** Optionen —
 ## 5. Datensicherung & Betrieb
 
 - **Backup**: Die SQLite-Datei `prisma/dev.db` (bzw. die PostgreSQL-Datenbank) regelmäßig sichern. Aufbewahrungsfrist beachten (siehe COMPLIANCE.md).
-- **Mehrbenutzer/Internet**: Die App hat eine eingebaute Anmeldung mit drei festen Rollen (siehe „Benutzer einladen" oben). Betreibe sie in Produktion **immer** hinter HTTPS mit gesetztem `AUTH_SECRET`. Siehe [SECURITY.md](../SECURITY.md).
+- **Mehrbenutzer/Internet**: Die App hat eine eingebaute Anmeldung mit Rechten je Person (siehe „Benutzer einladen" oben). Betreibe sie in Produktion **immer** hinter HTTPS mit gesetztem `AUTH_SECRET`. Siehe [SECURITY.md](../SECURITY.md).
 - **PostgreSQL/Docker**: `docker compose up -d` mit dem fertigen Image `ghcr.io/c-sakel/open-invoice-germany` (siehe README, Abschnitt „Mit Docker“).
 - **API-Dokumentation im Container**: `/api/docs` (Swagger UI) und `GET /api/v1/openapi.json` lesen die committete Datei `openapi/openapi.json` zur Laufzeit relativ zu `process.cwd()`. Im Docker-Image legt das Next.js-Tracing sie im Standalone-Output ab; der Build bricht ab, wenn sie (oder eine andere zur Laufzeit gelesene Datei) dort fehlt.
 
@@ -700,7 +728,7 @@ Wendest du die Kleinunternehmerregelung an (Standard-Steuerschema „Kleinuntern
 - **Verzugshinweis für Verbraucher (§ 286 Abs. 3 BGB):** `Einstellungen → Belege`, Abschnitt „Rechnungen an Verbraucher“, Schalter „Verzugshinweis auf Rechnungen an Verbraucher drucken“ (Standard aus). Eingeschaltet gilt er für neue Rechnungen an Kunden vom Typ Verbraucher; im Editor lässt er sich je Rechnung an- oder ausschalten. Er steht im PDF bei den Zahlungsbedingungen und im XML in BT-20. Beim Festschreiben wird die Wahl eingefroren; bereits festgeschriebene Rechnungen, Gutschriften und Stornos bleiben unverändert.
 
 ### Benachrichtigungen (Glocke oben rechts, `/benachrichtigungen`)
-Die Glocke im Kopfbereich zeigt die Anzahl ungelesener Benachrichtigungen und eine Kurzliste; „**Alle anzeigen**" führt zur vollständigen Liste. Benachrichtigt wirst du u. a. bei: Rechnung heute fällig, Rechnung überfällig, nächste Mahnstufe erreicht, Angebot läuft bald ab, E-Mail nicht zustellbar, wiederkehrende Rechnung fehlgeschlagen, Abo-Rechnung nicht versendet, Hintergrundaufgabe fehlgeschlagen, Webhook endgültig nicht zugestellt, ungültige E-Rechnung, OSS-Schwelle erreicht, Aktion nach Zahlungseingang ausgelöst oder fehlgeschlagen, Online-Zahlung zu prüfen (Überzahlung, Testzahlung, nicht gebucht), regelmäßige Ausgabe fehlt, Erinnerung an eine Kündigungsfrist. Unter „**Einstellungen → Benachrichtigungen**" schaltest du jeden dieser Typen einzeln an/aus (nicht abwählbar sind die Pflicht-Alarme, darunter „Abo-Rechnung nicht versendet“ und „Hintergrundaufgabe fehlgeschlagen“) und aktivierst optional einen **täglichen E-Mail-Digest** (eine Sammel-E-Mail statt einzelner Benachrichtigungen). Erzeugt werden Benachrichtigungen von einem dritten Scheduler-Job (`notifications`, nach `recurring`/`dunning`) — läuft automatisch mit dem eingebauten Scheduler/Cron aus Schritt 8, kein separater Aufruf nötig. Die **Alarm-Mail** (Standard an, abschaltbar unter „Einstellungen → Benachrichtigungen“) meldet Pflicht-Alarme und Zustellstörungen sofort an die Firmenadresse, höchstens einmal je Stunde; sie nennt nur die Art der Meldung, die Anzahl und einen Link, nie Kunden- oder Belegdaten. Fällt der Job `notifications` selbst aus (oder SMTP bzw. die Datenbank insgesamt), gibt es keine Mail, dann bleibt nur die Meldung in der App.
+Die Glocke im Kopfbereich zeigt die Anzahl ungelesener Benachrichtigungen und eine Kurzliste; „**Alle anzeigen**" führt zur vollständigen Liste. Benachrichtigt wirst du u. a. bei: Rechnung heute fällig, Rechnung überfällig, nächste Mahnstufe erreicht, Angebot läuft bald ab, E-Mail nicht zustellbar, wiederkehrende Rechnung fehlgeschlagen, Abo-Rechnung nicht versendet, Hintergrundaufgabe fehlgeschlagen, Webhook endgültig nicht zugestellt, ungültige E-Rechnung, OSS-Schwelle erreicht, Aktion nach Zahlungseingang ausgelöst oder fehlgeschlagen, Online-Zahlung zu prüfen (Überzahlung, Testzahlung, nicht gebucht), regelmäßige Ausgabe fehlt, Erinnerung an eine Kündigungsfrist, Bestellung aus dem Onlineshop zu prüfen, Abruf eines Onlineshops gestört. Unter „**Einstellungen → Benachrichtigungen**" schaltest du jeden dieser Typen einzeln an/aus (nicht abwählbar sind die Pflicht-Alarme, darunter „Abo-Rechnung nicht versendet“ und „Hintergrundaufgabe fehlgeschlagen“) und aktivierst optional einen **täglichen E-Mail-Digest** (eine Sammel-E-Mail statt einzelner Benachrichtigungen). Erzeugt werden Benachrichtigungen von einem dritten Scheduler-Job (`notifications`, nach `recurring`/`dunning`) — läuft automatisch mit dem eingebauten Scheduler/Cron aus Schritt 8, kein separater Aufruf nötig. Die **Alarm-Mail** (Standard an, abschaltbar unter „Einstellungen → Benachrichtigungen“) meldet Pflicht-Alarme und Zustellstörungen sofort an die Firmenadresse, höchstens einmal je Stunde; sie nennt nur die Art der Meldung, die Anzahl und einen Link, nie Kunden- oder Belegdaten. Fällt der Job `notifications` selbst aus (oder SMTP bzw. die Datenbank insgesamt), gibt es keine Mail, dann bleibt nur die Meldung in der App.
 
 ### Aktionen nach Zahlungseingang (`Einstellungen → Nach Zahlungseingang`)
 
@@ -754,18 +782,38 @@ Die Liste der für neue Beleg-Positionen wählbaren Umsatzsteuersätze ist **je 
 
 ---
 
-## 6d. Anfrageprotokoll (`Einstellungen → API → Anfrageprotokoll`)
+## 6d. API & Verbindungen (`Einstellungen → API & Verbindungen`)
 
-Wer die REST-API (`/api/v1`, siehe [docs/API.md](API.md)) nutzt, kann sich fehlgeschlagene und langsame Aufrufe zur Fehlersuche protokollieren lassen:
+Hier verbindest du andere Programme. Alles steht auf einer Seite mit Reitern.
 
-- **Einschalten**: „Anfragen protokollieren" ist **standardmäßig AUS** — ohne diesen Haken bleibt die Tabelle leer, es entsteht keine einzige Zeile. Zusätzlich „Bodies mitschreiben" schaltet Request- **und** Response-Bodies dazu (Response-Body nur bei Fehlern, Status ≥ 400).
-- **Fehler nachvollziehen**: die Tabelle zeigt Zeit, Methode, Pfad, Status (farbig ab 400/500), Dauer und den verwendeten Schlüssel, neueste zuerst; der Filter „nur Fehler (≥ 400)" sowie Filter nach Schlüssel, Pfad und Zeitraum grenzen ein.
-- **Detail öffnen**: ein Klick auf eine Zeile öffnet die Detail-Schublade mit Request-ID (identisch mit dem `X-Request-Id`-Header der jeweiligen Antwort — nützlich beim Abgleich mit eigenen Client-Logs), vollständigem Pfad, IP, User-Agent und — falls „Bodies mitschreiben" aktiv war — Request-/Response-Body.
-- **Protokoll leeren**: löscht sofort das gesamte Protokoll der eigenen Organisation (Bestätigungsdialog, nicht rückgängig zu machen). Ohne aktiven Scheduler-Lauf (Abschnitt „Schritt 8") wächst die Tabelle sonst bis zum nächsten automatischen Aufräumen weiter — Aufbewahrung (Tage) und maximale Zeilenzahl je Organisation sind ebenfalls hier einstellbar.
+### Schlüssel
 
-**Hinweis zum Kopfdaten-Modus:** Auch ohne „Bodies mitschreiben" speichert „Anfragen protokollieren" bereits Pfad **inklusive Query-String**, IP-Adresse und User-Agent jeder Anfrage — Parameter mit verdächtigem Namen (`token`, `secret`, `password`, `apiKey`, `iban`, `bic`, `email`, …) werden dabei vor dem Speichern automatisch geschwärzt.
+- **Neuer Schlüssel:** Name eintragen, antippen, was er darf („Nur lesen“, „Lesen und schreiben“, „Auch versenden“, „Alles verwalten“), anlegen, kopieren. Du siehst ihn nur einmal.
+- **Nur ausgewählte Bereiche:** zum Beispiel nur Kunden und Produkte, je Bereich „Ansehen“ oder „Bearbeiten“. Dieselben Bereiche wie bei den Benutzern.
+- **Gilt bis** und **Nur von diesen IP-Adressen** machen den Schlüssel sicherer. Die IP-Sperre ist nur so verlässlich wie die Angabe `CLIENT_IP_SOURCE`: Läuft die Anwendung hinter Cloudflare oder einem anderen Proxy, stell sie passend ein. Mit der Voreinstellung `legacy` kann jemand eine Adresse vortäuschen, der den Server am Proxy vorbei erreicht.
+- **Erneuern** gibt dir einen neuen Schlüssel mit denselben Rechten. Der alte gilt noch 1, 7 oder 30 Tage, damit du das andere Programm in Ruhe umstellen kannst.
+- **Widerrufen** sperrt sofort.
 
-**Warnung:** „Bodies mitschreiben" schreibt die tatsächlich gesendeten/empfangenen JSON-Inhalte (bis 2 KB, gekürzt) in die Protokolltabelle — das können Kundendaten sein (Namen, Adressen, Beträge). Bekannt gefährliche Feldnamen (`token`, `secret`, `password`, `apiKey`, `iban`, `bic`, `authorization`, …) werden vor dem Speichern automatisch geschwärzt, ein genereller Datenschutzfilter ist das aber nicht — nur einschalten, wenn die konkrete Fehlersuche das rechtfertigt, und danach wieder ausschalten oder das Protokoll leeren.
+### Protokoll
+
+- **Einschalten:** „Anfragen protokollieren“ ist ab Werk aus. Gespeichert werden Zeit, Adresse mit Filtern, Ergebnis, Dauer, Schlüssel, IP-Adresse und Programm. Parameter mit Namen wie `token`, `password`, `iban` oder `email` werden vorher geschwärzt.
+- **Auch Inhalte mitschreiben** hält die gesendeten Daten fest, bei Fehlern auch die Antwort, jeweils bis 2 KB. Darin können Namen, Adressen und Beträge stehen. Schalte es nur zur Fehlersuche ein und danach wieder aus.
+- **Finden:** Suche nach Adresse oder Kennung (das andere Programm bekommt sie im Antwort-Header `X-Request-Id`), dazu Schlüssel, Ergebnis, Methode, Zeitraum, „Nur Fehler“ und „Langsam“. Ein Klick auf die Zeile zeigt alle Einzelheiten.
+- **Auswertung:** Aufrufe und Fehler je Tag, je Schlüssel und die langsamsten Adressen.
+- **CSV** lädt die gefilterte Liste ohne Inhalte herunter (höchstens 20.000 Zeilen).
+- **Aufbewahren:** 7 bis 90 Tage und eine Höchstzahl an Einträgen. Gelöscht wird beim nächtlichen Lauf (Abschnitt „Schritt 8“).
+
+### Dokumentation
+
+Alle Adressen mit Suche, Feldern, Beispiel und fertigem curl-Befehl. „Ausprobieren“ schickt eine echte Anfrage mit deinem Schlüssel. Bei allem, was Daten ändert, musst du das vorher bestätigen.
+
+### Webhooks
+
+Ein Webhook meldet einem anderen Programm sofort, wenn etwas passiert. Zieladresse eintragen, Ereignisse wählen, anlegen, Geheimnis kopieren. Ein Klick auf den Webhook zeigt jede Zustellung mit dem gesendeten Inhalt und der Antwort. „Noch einmal senden“ schickt dieselbe Nachricht erneut. Technische Einzelheiten stehen in [WEBHOOKS.md](WEBHOOKS.md).
+
+### KI-Assistent
+
+Claude, ChatGPT oder ein anderes Programm mit deinen Daten verbinden, siehe [Abschnitt 7](#7-per-sprache-mit-einem-ki-assistenten-mcp). Seine Aufrufe stehen immer im Protokoll.
 
 ---
 
@@ -792,13 +840,14 @@ Tags sind ein freies Ordnungsmerkmal über Rechnungen, Angeboten/AB/Proforma und
 
 ## 6f. Kundenportal
 
-Mit dem Kundenportal können Kunden ihre Belege selbst abrufen, ohne Konto und ohne Anhänge in jeder Mail. Das Portal ist **standardmäßig aus**.
+Mit dem Kundenportal sehen Kunden ihre Rechnungen und Angebote an einer Stelle, ohne Konto und ohne Anhänge in jeder Mail. Offene Angebote können sie dort gleich annehmen oder ablehnen. Das Portal ist **standardmäßig aus**.
 
 ### Einschalten (`Einstellungen → Kundenportal`)
 
 - **Kundenportal einschalten:** Solange es ausgeschaltet ist, lassen sich keine Links anlegen, und bestehende Links zeigen nichts an.
 - **Gültigkeit neuer Links:** 1 bis 730 Tage, Standard 365.
-- **Versendete Mahnungen anzeigen** und **E-Rechnung (XML) zum Download anbieten:** je ein Schalter (Standard an).
+- **Angebote und Auftragsbestätigungen zeigen**, **Verschickte Mahnungen zeigen** und **E-Rechnung (XML) zum Herunterladen anbieten:** je ein Schalter (Standard an).
+- **Nach der Postleitzahl fragen** (Standard aus): Der Kunde gibt zuerst die Postleitzahl ein, die du bei ihm gespeichert hast. Das gilt sofort für alle Links, auch für schon verschickte. Nach fünf falschen Eingaben macht der Link 15 Minuten Pause, später länger; nach 20 falschen Eingaben ist er gesperrt und du erzeugst einen neuen. Nach einer richtigen Eingabe fragt dasselbe Gerät 30 Tage lang nicht mehr. Hat der Kunde keine Postleitzahl gespeichert, kommt er nicht hinein; trag sie zuerst nach.
 - **Mail mit dem Portal-Link:** eigener Betreff und Text (leer = eingebauter Text in der Sprache des Kunden). Platzhalter u. a. `{{portal.url}}`, `{{portal.validUntil}}`, `{{customer.name}}`, `{{company.name}}`.
 - Links entstehen aus der Umgebungsvariable `APP_BASE_URL`; ohne sie meldet die Oberfläche, dass keine Basisadresse gesetzt ist.
 
@@ -811,11 +860,15 @@ Mit dem Kundenportal können Kunden ihre Belege selbst abrufen, ohne Konto und o
 
 ### Was der Kunde sieht
 
-Eine Seite in der Sprache des Kunden mit Firmenname, offenen Posten je Währung (davon überfällig) und einer Tabelle seiner **festgeschriebenen** Rechnungen, Gutschriften/Stornos und **versendeten** Mahnungen, jeweils mit Status und Download als PDF und (wenn eingeschaltet) E-Rechnung (XML). Die Dateien kommen unverändert aus dem Belegarchiv, es ist derselbe Stand wie bei der ersten Ausgabe. Entwürfe, interne Notizen, Tags, Abos und andere Kunden erscheinen nie. Das Portal ist nur eine Ansicht: der Kunde kann nichts eingeben. Ist die Online-Zahlung eingeschaltet (6h), erscheint bei offenen Rechnungen zusätzlich ein Knopf „Jetzt bezahlen".
+Eine Seite in der Sprache des Kunden mit Firmenname, offenen Posten je Währung (davon überfällig) und einer Tabelle seiner **festgeschriebenen** Rechnungen, Gutschriften/Stornos und **versendeten** Mahnungen, jeweils mit Status und Download als PDF und (wenn eingeschaltet) E-Rechnung (XML). Diese Dateien kommen unverändert aus dem Belegarchiv, es ist derselbe Stand wie bei der ersten Ausgabe. Entwürfe, interne Notizen, Tags, Abos und andere Kunden erscheinen nie.
+
+Darüber stehen seine **verschickten Angebote** und **Auftragsbestätigungen**. Ein Klick öffnet das Angebot, es lässt sich als PDF laden. Ist es noch offen und gültig, steht darunter **„Angebot annehmen“** und **„Ablehnen“**. Es gilt dasselbe wie beim Annahme-Link aus der Angebotsmail: Angenommen wird genau der Stand, den der Kunde gesehen hat. Hast du das Angebot inzwischen geändert, sieht er zuerst die neue Fassung. Du bekommst eine Nachricht, und im Verlauf des Angebots steht die Antwort.
+
+ Ist die Online-Zahlung eingeschaltet (6h), erscheint bei offenen Rechnungen zusätzlich ein Knopf „Jetzt bezahlen".
 
 ### Abrufprotokoll
 
-Auf der Kundenkarte stehen die letzten Abrufe. Protokolliert werden das Öffnen der Seite (höchstens einmal je Link und Berliner Kalendertag) und jeder Download, **ohne IP-Adresse und ohne Browserkennung**. Die Einträge sind unveränderlich und werden nach 24 Monaten gelöscht. Auch REST (`GET /api/v1/Contact/{id}/portal-events`) und MCP liefern sie.
+Auf der Kundenkarte steht, wann der Kunde zuletzt geschaut hat, darunter die letzten Abrufe. Protokolliert werden das Öffnen der Seite (höchstens einmal je Link und Berliner Kalendertag) und jeder Download, **ohne IP-Adresse und ohne Browserkennung**. Die Einträge sind unveränderlich und werden nach 24 Monaten gelöscht. Auch REST (`GET /api/v1/Contact/{id}/portal-events`) und MCP liefern sie.
 
 ---
 
@@ -829,7 +882,7 @@ Unter **Bank** liest die App Kontoauszüge deiner Bank und schlägt vor, welche 
 - **Kein ZIP:** Liefert die Bank ein Archiv, entpacke es vorher und lade die XML-Datei hoch. Die Datei darf höchstens 10 MB groß sein. MT940 wird nicht gelesen.
 - **CSV geht auch:** Bietet deine Bank kein CAMT an, nimm den CSV-Export. Die App erkennt Trennzeichen, Zeichensatz und Spalten selbst, auch wenn über der Kopfzeile noch Text steht. Erkennt sie die Spalten nicht, fragt sie **„Was steht in welcher Spalte?“** und zeigt dazu Beispiele aus der Datei. Steht das eigene Konto nicht in der Datei, wählst du es aus. Übernommen werden nur gebuchte Umsätze in Euro, Salden stehen nicht darin.
 - **PayPal:** Lade dort den Bericht der Aktivitäten als CSV herunter. Übernommen wird nur, was dein Guthaben ändert; die Gebühr wird ein eigener Umsatz. PayPal hat keine IBAN: Trage beim Geldkonto für PayPal die Kennung `XP40PAYPALEUR0000001` als IBAN ein.
-- **Noch nie importiert?** Dann zeigt die Seite Bank eine Anleitung in drei Schritten statt der Liste.
+- **Noch nie importiert?** Dann zeigt die Seite Bank den Assistenten **Konto verbinden** (siehe 2d) statt der Liste. Dort steht auch je Bank, wo der Kontoauszug zum Herunterladen liegt.
 - Auf der Seite wählst du die Datei aus oder ziehst sie hinein. Es erscheint zuerst eine **Vorschau** (Format, Konto, die ersten Zeilen, neue Umsätze, Duplikate, verworfene Einträge nach Grund, Warnungen). Erst **„Importieren"** speichert die Umsätze. Dieselbe Datei wird nur einmal importiert; bereits bekannte Umsätze aus einer anderen, überlappenden Datei werden als Duplikate erkannt und nicht doppelt angelegt. Lässt die Gegenpartei keine sichere Aussage zu (z. B. „Mueller“ und „Müller“ ohne IBAN), steht der Umsatz unter **„Bitte prüfen“** mit Tag, Betrag, Empfänger und dem Hinweis, ob er übersprungen oder als mögliche Dublette übernommen wurde.
 - Importiert werden **gebuchte Gutschriften** (Zahlungseingänge) und **Rückbuchungen**. Bei eingeschalteter Buchhaltung (siehe 6k) kommen Belastungen, Rückgaben eigener Überweisungen und die Salden des Auszugs hinzu und die Datei wird aufbewahrt; sonst werden Belastungen, Rückgaben eigener Überweisungen, nicht gebuchte Einträge und Beträge von 0 verworfen und nur gezählt.
 - Warnungen weisen z. B. auf ein unbekanntes Konto (IBAN weder bei der Firma noch bei einer Zahlungsart oder einem Geldkonto hinterlegt), mehrere Konten in einer Datei, Fremdwährungen oder enthaltene Rückbuchungen hin.
@@ -843,7 +896,7 @@ Vier Reiter ordnen die Zahlungen: **„Vorschlag prüfen“** (offene Zahlungen 
 - **Mehrere auf einmal:** **„Alle … sicheren annehmen“** zeigt die sicheren Vorschläge der Seite in einem Fenster, dort kannst du einzelne abwählen. Unsichere („Bitte prüfen“) sind nie dabei. Vorausgewählt ist nur, wobei danach auch kein Beleg mehr fehlt. Jede Zahlung wird einzeln gebucht, das Ergebnis steht je Zahlung darunter; klappt eine nicht, werden die anderen trotzdem gebucht.
 - Hat sich seit der Anzeige etwas geändert, bucht die App nicht, sondern bittet dich, den Vorschlag erneut anzusehen.
 
-Für Kundenrechnungen gilt: **Sicher** ist ein Vorschlag nur bei genau einer vollständig genannten Rechnungsnummer mit passendem Betrag (offener Rest oder Skontobetrag); alles andere ist **möglich**. Die App wertet Rechnungsnummer im Verwendungszweck, passenden Betrag, ein gemerktes Gegenkonto des Kunden (nur als Hash), die Mandats-IBAN und die Ähnlichkeit des Namens aus. Du kannst:
+Für Kundenrechnungen gilt: **Sicher** ist ein Vorschlag nur bei genau einer vollständig genannten Rechnungsnummer mit passendem Betrag (offener Rest oder Skontobetrag); alles andere ist **möglich**. Genauso zählt die **Bestellnummer** an der Rechnung (die des Kunden oder die aus deinem Shop): Steht sie allein im Verwendungszweck, gehört sie zu genau einer offenen Rechnung und passt der Betrag, ist der Vorschlag sicher. Bestellnummern mit weniger als vier Zeichen, ohne Ziffer oder aus lauter gleichen Ziffern werden nicht beachtet. Die App wertet Rechnungsnummer und Bestellnummer im Verwendungszweck, passenden Betrag, ein gemerktes Gegenkonto des Kunden (nur als Hash), die Mandats-IBAN und die Ähnlichkeit des Namens aus. Du kannst:
 
 - **Rechnung suchen:** Im Zuordnungsdialog startet `Enter` im Suchfeld die Suche.
 - **Zuordnung bestätigen:** bucht die Zahlung auf die Rechnung (Herkunft „Bank", Zahlungsreferenz = Verwendungszweck, gekürzt auf 140 Zeichen).
@@ -990,7 +1043,7 @@ Voraussetzung: DATEV-Einstellungen (siehe 6i); die Bestätigung der Kontenzuordn
 5. **Anfangsbestände:** Eröffnungswerte der Geldkonten (Bank, Kasse) zum Beginn, Soll oder Haben, bis zu 20 Zeilen. Eine Eröffnung wird einmal gebucht und später nur per Gegenbuchung korrigiert.
 6. **Zusammenfassung** und „Einrichten“.
 
-Nach der ersten Buchung sind Kontenrahmen und die Versteuerung des Jahres gesperrt. Den Beginn änderst du unter „Einstellungen → Buchhaltung“ mit „Ändern“; liegt er nicht am 1. Januar, gilt das Jahr als unvollständig. Ist schon gebucht, lässt er sich nur noch nach hinten verschieben, höchstens bis zum Tag der ersten Buchung und nur ohne geschlossene Monate. Ab dem 1. Dezember erinnert die Anwendung an das fehlende Folgejahr; es wird unter „Einstellungen → Buchhaltung“ angelegt (Versteuerung ist wieder Pflichtwahl).
+Nach der ersten Buchung sind Kontenrahmen und die Versteuerung des Jahres gesperrt. Den Beginn änderst du unter „Einstellungen → Buchhaltung“ mit „Ändern“; liegt er nicht am 1. Januar, gilt das Jahr als unvollständig. Ist schon gebucht, lässt er sich nur noch nach hinten verschieben, höchstens bis zum Tag der ersten Buchung und nur ohne geschlossene Monate. Das **neue Geschäftsjahr** entsteht ab dem 1. Dezember von selbst, spätestens mit der ersten Buchung im neuen Jahr. Es übernimmt Versteuerung, Voranmeldung und Dauerfristverlängerung vom Vorjahr, nicht die festgesetzte Sondervorauszahlung. Du bekommst eine Nachricht. Ändert sich die Versteuerung, stellst du sie unter „Einstellungen → Buchhaltung“ beim Jahr mit „Ändern“ um, solange für das Jahr noch nichts gebucht ist.
 
 ### Einschalten und Bestand aufbauen
 - **Buchhaltung aktiv:** Der Schalter ist gesperrt, solange die Einrichtung fehlt oder der Betreiber das Einschalten gesperrt hat (Umgebung `ACCOUNTING_ENABLE=0`). Gebucht wird mit den Konten aus der Vorlage bzw. deiner Zuordnung; bestätigen musst du sie nur für den DATEV-Export und den DATEV-Stapel. Beim Einschalten legt jede Festschreibung und Zahlung eine Buchungsaufgabe an.
@@ -1040,13 +1093,13 @@ Der Vorschlag richtet sich nach deinen eigenen Buchungen. Gebucht wird nie von s
 
 Eine Übersicht aller gelernten Lieferanten mit „Vergessen“ steht unter **Einstellungen → Buchhaltung → Bankregeln**.
 
-### Handbuchung und Privat (`Auswertungen → Handbuchung`)
+### Handbuchung und Privat (`Auswertungen → Journal → Handbuchung`)
 Für alles ohne Beleg im System: **Kategorie** (Betrag brutto, Richtung, Steuerschlüssel, Geldkonto) oder **Kontenpaar** (frei, mehrere Zeilen mit Summenprüfung). Schnellwahl **Privatentnahme** und **Privateinlage**. Pflicht sind Datum und Begründung. Die Seite vergibt je Aufruf eine Kennung; zweimal Absenden ergibt eine Buchung. Bei Leistungen nach **§ 13b** und innergemeinschaftlichem Erwerb gibst du den gezahlten Betrag ein (die Rechnung enthält keine Steuer); Steuer und Vorsteuer bucht das System gleich hoch dazu. Kleinunternehmer schulden die Steuer ebenfalls, ziehen sie aber nicht ab. Auch sonst ziehen sie keine Vorsteuer ab: Der Standard der Kategorie bucht den ganzen Bruttobetrag als Ausgabe, ein Vorsteuerschlüssel wird abgelehnt (beim Eingangsbeleg „Vorsteuer nicht abziehbar“ nehmen, so schlägt es das System vor). Das gilt genauso für Bankzuordnung und Kasse. Einfuhrumsatzsteuer geht nur über den Eingangsbeleg (Betrag aus dem Zollbescheid); Sammel- und Steuersystemkonten sind gesperrt. Eine Handbuchung (und eine gelöste Klärbuchung) stornierst du im Journal mit „Gegenbuchen“ und Begründung.
 
 ### Buchungen klären (`Auswertungen → Buchungen klären`)
 Was der Lauf nicht sicher buchen kann, steht hier mit festem Grund, Hinweis, Quelle, Alter und Aktionen; die Zahl der blockierten Aufgaben erscheint am Menüpunkt. Aktionen je nach Grund:
 - **Erneut versuchen** (einzeln, nach Grund oder „Alle erneut versuchen“).
-- **Konto nachtragen:** fehlende Kontonummer mit Name und Art; wartende Aufgaben werden freigegeben.
+- **Konto nachtragen** (nur Inhaber): fehlende Kontonummer mit Name und Art; wartende Aufgaben werden freigegeben.
 - **Im nächsten offenen Monat buchen** (Grund „Monat geschlossen“): bucht mit dem ersten Tag des nächsten offenen Monats; das Belegdatum bleibt.
 - **Von Hand auflösen:** eigene Buchungszeilen mit Summenprüfung und Begründung (z. B. Rechnung vor dem Buchführungsbeginn, Vorkasse vor dem Beginn bei Ist-Versteuerung, Differenzbesteuerung).
 - **Gutschrift nach Steuerumbuchung** (Ist-Versteuerung): Vorschau mit Zeilen, dann Bestätigung; ändert sich die Vorschau, musst du neu bestätigen. Siehe LIMITATIONEN.
@@ -1055,7 +1108,7 @@ Was der Lauf nicht sicher buchen kann, steht hier mit festem Grund, Hinweis, Que
 - **Erledigen** mit Begründung, wenn der Vorgang von Hand gebucht wurde.
 Ein blockierter Vorgang hindert Festschreiben und Zahlungen nie; er wartet nur im Journal. Blockierte Aufgaben werden mit wachsender Wartezeit erneut versucht und haben ein eigenes Budget je Lauf.
 
-### Perioden: schließen, öffnen, übergeben (`Auswertungen → Perioden`)
+### Perioden: schließen, öffnen, übergeben (`Auswertungen → Journal → Perioden`)
 - **Schließen:** Monate werden **der Reihe nach** geschlossen (alle Vormonate ab Buchführungsbeginn zuerst, der Monat muss abgelaufen sein). Offene oder blockierte Aufgaben im Monat verhindern das Schließen; die Seite nennt sie mit Link nach „Buchungen klären“. Danach bucht nichts mit Datum in diesem Monat.
 - **Wieder öffnen:** jeder Monat mit Pflichtgrund. Wird ein bereits übergebener Monat geöffnet, markiert ihn die Anwendung als **Nachtrag** und verlangt dafür eine Bestätigung; die nächste Übergabe hebt die Markierung auf.
 - **An Kanzlei übergeben:** nur aus „Geschlossen“; mit Bestätigungsdialog. Der Knopf setzt nur den Vermerk und erzeugt keine Datei. Den Vermerk samt Datei setzt der DATEV-Stapel (siehe unten); von Hand brauchst du ihn nur, wenn die Kanzlei die Buchungen auf anderem Weg erhält. Übergeben heißt „der Kanzlei gemeldet“, nicht „unveränderbar“; ein Wiederöffnen bleibt mit Grund möglich.
@@ -1129,11 +1182,16 @@ Unter **Belege → Fehlende Belege** stehen Kategorie-Buchungen von Bank und Kas
 ### Saldo-Abgleich
 Auf der Bankabgleich-Seite vergleicht die Karte **Saldo-Abgleich** je Bankkonto den jüngsten Auszugssaldo mit dem Saldo des Journals zum selben Tag. Bei einer Differenz siehst du, ab wann sie besteht, und welche Umsätze noch offen oder nur zur Hälfte umgebucht sind. Konten ohne Geldkonto sind markiert.
 
-### Kassenbuch (`Bank → Kasse`)
-- **Anlegen:** ein Kassenbuch je Kassenkonto (Name, optional ein vorhandenes Geldkonto; sonst das Kassenkonto der Buchungsregeln. Ist keines eingestellt oder weicht es ab, lehnt die Anwendung mit `CASH_ACCOUNT_MISMATCH` ab; ein Konto wird nie angelegt).
-- **Einträge:** Datum (nicht in der Zukunft), Einnahme oder Ausgabe, Brutto, Kategorie, optional Steuerschlüssel und Beleg. Die Nummer läuft je Kassenbuch lückenlos. **Der Bestand darf an keinem Tag negativ werden**; ein Eintrag oder Storno, der das verursachen würde, wird abgelehnt. Barzahlungen auf Rechnungen erscheinen in der Monatsliste mit.
+### Kassenbuch (`Bank → Kassenbuch`)
+- **Starten:** Zähl das Geld, trag den Betrag ein, sag, ob es vom Geschäftskonto oder von dir privat kommt, fertig. Weitere Kassenbücher legst du unter „Kassenbücher verwalten“ an (je Kassenbuch ein eigenes Buchungskonto; ein Konto wird nie neu angelegt).
+- **Eintragen:** Oben steht groß, was in der Kasse ist, daneben **Einnahme** und **Ausgabe**. Du trägst Betrag, Wofür und Kategorie ein, bei Bedarf den Steuersatz. Die Nummer läuft je Kassenbuch lückenlos.
+- **Beleg:** am Handy scannen, am Computer hochladen. Kann das Programm den Beleg nicht lesen, fragt es nur nach dem Namen des Geschäfts (über 250 € auch nach der Nummer) und übernimmt Tag und Betrag aus dem Eintrag.
+- **Aufteilen:** Ein Bon mit 19 % und 7 % oder mit verschiedenen Kategorien wird mit „Auf mehrere Kategorien aufteilen“ ein Eintrag mit bis zu zehn Teilen. Die Seite zeigt, wie viel noch zu verteilen ist.
+- **Geld zur Bank bringen** und **Geld von der Bank holen** sind Umbuchungen, keine Einnahmen oder Ausgaben. Die passende Zeile auf dem Kontoauszug bekommt die Kategorie „Umbuchung“. **Der Bestand darf an keinem Tag negativ werden**; ein Eintrag oder Storno, der das verursachen würde, wird abgelehnt. Barzahlungen auf Rechnungen erscheinen in der Monatsliste mit.
 - **Storno:** per Gegeneintrag mit Begründung; nichts wird gelöscht oder geändert.
-- **Kassensturz:** Du erfasst den gezählten Bestand zu einem Tag. Weicht er vom Buchbestand ab, wählst du die Kategorie für die Differenz; sie wird **ohne Steuer** gebucht (Mehrbetrag als Einnahme, Fehlbetrag als Ausgabe). Die Bemerkung gehört zum Zählprotokoll und steht im Prüfer-Export.
+- **Kasse zählen (Kassensturz):** Trag den gezählten Betrag ein oder zähl Scheine und Münzen einzeln. Stimmt er nicht, fragt die Seite, woher der Unterschied kommt; er wird **ohne Steuer** gebucht (Mehrbetrag als Einnahme, Fehlbetrag als Ausgabe). Die Bemerkung gehört zum Zählprotokoll und steht im Prüfer-Export.
+- **Monat abschließen** sperrt den ganzen Buchhaltungsmonat, also auch Bank und Belege. Das geht erst, wenn der Monat vorbei ist.
+- **Drucken (PDF)** und **Tabelle (CSV)** gibt es je Monat und für das ganze Jahr, mit Nummer, Kategorie, Steuersatz, Bestand, Beleg und Storno.
 - **Archivieren** geht nur bei Bestand 0.
 - Der Hinweis „Kein Kassensystem“ steht auf der Seite: eine offene Ladenkasse oder Registrierkasse mit Sicherheitseinrichtung ist nicht abgedeckt.
 
@@ -1152,7 +1210,7 @@ Diese Seite braucht **keine eingeschaltete Buchhaltung**. Sie rechnet aus Rechnu
 
 Das ist eine **Schätzung**, keine Anlage EÜR und keine Voranmeldung. Abschreibungen, private Anteile, Bankgebühren, § 13b und Zahlungen ohne Beleg fehlen. „CSV herunterladen“ gibt die Monatstabelle aus.
 
-### Kostenstellen (`Auswertungen → Kostenstellen`)
+### Kostenstellen (`Auswertungen → Alle Auswertungen → Kostenstellen`)
 Damit siehst du, was ein Bereich bringt und was er kostet, zum Beispiel Werkstatt und Laden.
 
 1. **Anlegen:** unter **Einstellungen → Kostenstellen** mit Name und, wenn du magst, Nummer. Vorher siehst du nirgends ein Feld dafür.
@@ -1191,7 +1249,7 @@ Die Seite führt in sechs Schritten durch die Voranmeldung und öffnet den Zeitr
 
 **Mitten im Jahr umgestiegen?** Hast du eine Voranmeldung schon im alten Programm oder über die Kanzlei abgegeben, klickst du unten auf der Seite beim Zeitraum auf **„Schon woanders abgegeben“**. Startseite, Checkliste und Fristhinweise erinnern dann nicht mehr daran. „Rückgängig“ holt den Zeitraum zurück.
 
-Offene Punkte halten dich nicht auf („Trotzdem weiter“). Die Zahlen sind dieselben wie unter Auswertungen → Umsatzsteuer.
+Offene Punkte halten dich nicht auf („Trotzdem weiter“). Die Zahlen sind dieselben wie unter Auswertungen → Alle Auswertungen → Umsatzsteuer-Voranmeldung.
 
 ### OSS-Meldung (`Steuern → OSS-Meldung`)
 Für Verkäufe an Privatkunden in anderen EU-Ländern, wenn du beim One-Stop-Shop (OSS) angemeldet bist. Das geht auch ohne eingeschaltete Buchhaltung.
@@ -1205,12 +1263,24 @@ Für Verkäufe an Privatkunden in anderen EU-Ländern, wenn du beim One-Stop-Sho
 
 Grenzen: [LIMITATIONEN.md](LIMITATIONEN.md), Abschnitt „One-Stop-Shop“.
 
-### Auswertungen (`Auswertungen → Berichte`)
+### Auswertungen (`Auswertungen → Alle Auswertungen`)
+Alle Auswertungen stehen auf einer Seite, in drei Gruppen: **Wie läuft das Geschäft?**, **Für das Finanzamt** und **Für die Steuerberatung**. Jede Karte zeigt gleich die wichtigste Zahl. Oben suchst du nach dem Namen, den du kennst, zum Beispiel „BWA“, „GuV“, „OP-Liste“ oder „Kontenblatt“. Im Menü links stehen nur die häufigen Seiten, alte Lesezeichen gelten weiter.
+
+- **BWA:** Was blieb übrig, und wofür ging das Geld weg? Oben steht die Antwort in Sätzen, darunter ein Diagramm mit Umsatz und Ergebnis je Monat und die Tabelle: Zeitraum, aufgelaufen seit Jahresanfang, Vorjahr, Abweichung und Anteil an der Gesamtleistung. Du wählst Monat, Quartal oder Jahr. Tippe auf eine Zeile, dann auf ein Konto, dann auf eine Buchung, und du bist beim Beleg. Es zählt das Datum der Rechnung, nicht der Tag der Zahlung (bei Ist-Versteuerung auch). Unter der Tabelle steht, was noch fehlen kann, zum Beispiel nicht gebuchte Belege oder die Abschreibung. Konten ohne feste Zeile stehen unter „Noch nicht zugeordnet“ und zählen mit.
+- **Warum BWA und EÜR verschieden sind:** Die Jahresansicht rechnet den Unterschied vor, zum Beispiel noch nicht bezahlte Rechnungen oder die Umsatzsteuer, die nur in der EÜR zählt.
+- **Gewinn- und Verlustrechnung:** dieselben Zahlen, geordnet wie im Jahresabschluss. Ein Entwurf für die Kanzlei. Wer eine EÜR abgibt, braucht keine GuV.
+- **Kontenblatt:** ein Konto wählen und alle Buchungen mit laufendem Saldo sehen. Du kommst auch aus „Summen und Salden“ mit einem Klick dorthin.
+- **PDF und CSV:** BWA, GuV, EÜR, Umsatzsteuer, ZM, Summen und Salden, Kontenblatt und Offene Posten lädst du oben auf der Seite herunter. Die PDFs tragen dein Logo und deine Farbe. Sie sind nicht das amtliche Formular.
+- **An Steuerberatung senden:** Zeitraum und Auswertungen wählen, E-Mail ansehen, senden. Die Adresse hinterlegst du einmal dort oder unter Einstellungen → Buchhaltung. Auf Wunsch geht der Vormonat jeden Monat von selbst hinaus, den Tag wählst du. Das ist **ausgeschaltet**, bis du es einschaltest. Klappt ein Versand nicht, bekommst du eine Benachrichtigung und sendest von Hand.
+
+Ohne eingeschaltete Buchhaltung erklären die Seiten, was fehlt, und führen mit einem Knopf zur Einrichtung. Finanzübersicht, Offene Posten, Umsätze und Ausgaben und die Planung gehen auch ohne.
+
+Die einzelnen Steuerberichte:
 - **EÜR:** Jahr und Formularjahr wählen. Je Zeile der Anlage EÜR (Zeile, Kennzahl, Spalte) der Betrag in Euro und Cent, darunter die Buchungen als Aufriss mit Link ins Journal. Zahlungsbezogen: eine Rechnung zählt, wenn sie bezahlt ist, Teilzahlungen anteilig. Was sich nicht sicher zuordnen lässt, steht als **Klärposten**; solange einer offen ist, ist der Bericht „unvollständig“. Zeilen mit „ungeprüft“ sind eine eigene Einordnung. Der Vordruck 2027 ist noch nicht veröffentlicht (Stand 30.12.2026): Das Jahr 2027 rechnet die Anwendung nach dem Vordruck 2026 und sagt das im Bericht. Ohne Tabelle für das Formularjahr zeigt die Seite die Werte je EÜR-Schlüssel. Druckansicht und CSV stehen bereit.
 - **Zehn-Tage-Regel:** Zahlungen zwischen dem 22.12. und dem 10.01. für regelmäßig wiederkehrende Posten oder die Umsatzsteuer werden mit einem Zieljahr vorgeschlagen. Du bestätigst jede Buchung mit dem Fälligkeitstag (nie automatisch) oder widerrufst die Entscheidung.
 - **Umsatzsteuer:** Zeitraum wählen. Die Seite zeigt die Zeilen und Kennzahlen des Vordrucks USt 1 A des Jahres (2026 und 2027; die Zeilen 2027 tragen „ungeprüft“, bis sie am Vordruck selbst verglichen sind): Bemessungsgrundlagen in vollen Euro (abgeschnitten, der Cent-Wert steht darunter, die Rundung ist als „ungeprüft“ markiert), Steuer in Cent, Kennzahl 83 (Rest), Fälligkeit (mit Hinweis, dass Landesfeiertage nicht berücksichtigt sind), Hinweise je Rechnung und die Sondervorauszahlung. Die Umsätze von Kleinunternehmern (Kennzahl 48) stehen dort nicht.
 - **ZM:** Zeilen je USt-IdNr. und Art (L = Lieferung, S = sonstige Leistung) in vollen Euro; Rechnungen ohne gültige USt-IdNr. stehen als Klärposten. Die Schaltfläche „CSV für das Portal“ erzeugt die Importdatei (UTF-8, Komma), sobald nichts zu klären ist und der Meldezeitraum zu Ende ist; die „Prüfansicht“ als CSV gibt es jederzeit. Du lädst die Datei selbst im Portal hoch.
-- **Kurzauswertung:** Einnahmen und Ausgaben je Kategorie und Monat mit Vorjahr und Summe (gleich dem Überschuss der EÜR); keine BWA.
+- **Kurzauswertung:** Einnahmen und Ausgaben je Kategorie und Monat mit Vorjahr und Summe (gleich dem Überschuss der EÜR), nach dem Tag der Zahlung. Für das Ergebnis nach Rechnungsdatum gibt es die BWA.
 - **Summen und Salden:** je Konto Vortrag (nur Bestandskonten), Soll, Haben und Saldo. Der Knopf **Journal-Export** lädt das Jahr für die Kanzlei als ZIP: Buchungssätze (Soll an Haben), Journalzeilen, Saldenliste, Kontenplan und eine LIESMICH. Netto und Steuer stehen getrennt; beim Einlesen in DATEV muss die Automatik der Konten aufgehoben werden. Zum Einlesen in DATEV ist der DATEV-Stapel gedacht. Was schon übergeben wurde, ist gekennzeichnet.
 - **Als übermittelt markieren:** Nachdem du eine Voranmeldung, ZM oder EÜR selbst abgegeben hast, hältst du die Werte hier fest (erst nach Ende des Zeitraums, mit Bestätigung). Es ist ein Merker, keine Übermittlung. Ändert eine spätere Buchung einen Wert, zeigt die Seite „berichtigte Meldung nötig“ mit der Differenz je Zeile; die Berichtigung markierst du erneut.
 - **Gut zu wissen:** Wird eine bezahlte Buchung ohne Ersatz storniert, erscheint ein Klärposten im Jahr der Zahlung. Die Kennzahlen 45 und 60 sind bei Ist-Versteuerung vorläufig nach dem Rechnungsdatum gemeldet; kläre den Zeitpunkt mit dem Steuerberater. Auch per REST ([API.md](API.md)) und MCP ([MCP.md](MCP.md)).
@@ -1296,15 +1366,39 @@ Für dich als Unternehmer, bei eingeschalteter Buchhaltung.
 - **Länger als drei Monate am selben Ort:** Die Seite weist darauf hin, dass die Pauschale dann entfallen kann. Sie kürzt nicht selbst.
 - **Falsch gebucht?** Am Beleg stornieren, dann hier „Stornierte Einträge wieder freigeben“, ändern und neu buchen.
 
-## 6q. Zeiten (`Kunden → Zeiten`)
+## 6q. Projekte und Zeiten (`Projekte`)
 
-1. **Uhr:** Kunde, Tätigkeit und Stundensatz (netto) wählen, **Start**. Die Uhr läuft auch bei geschlossener Seite weiter. **„Stopp und eintragen“** speichert die Zeit; eine angefangene Minute zählt voll.
-2. **Von Hand:** „Zeit von Hand eintragen“ mit Tag, Stunden und Minuten. Ohne Haken bei „Dem Kunden berechnen“ bleibt die Zeit nur zur Übersicht.
-3. **Abrechnen:** „Offene Zeiten abrechnen“ legt einen Rechnungsentwurf mit einer Position je Zeit an. Du prüfst ihn und schreibst ihn fest wie jede Rechnung.
+Ein Projekt ist ein Auftrag mit Anfang und Ende, zum Beispiel „Badsanierung“ oder „Neue Webseite“. Es sammelt alles, was dazugehört, und zeigt, ob es sich lohnt. Es steht auf keiner Rechnung, nur auf dem Stundennachweis.
 
-Jede Zeit wird nur einmal berechnet. Nach „Entwurf verwerfen“ ist sie wieder offen, nach einem Storno der Rechnung gibst du sie auf der Seite wieder frei. **Rundung:** Minuten werden zu Stunden mit drei Nachkommastellen (20 Minuten = 0,333), dann mal Satz, kaufmännisch auf den Cent. 20 Minuten zu 90 € sind deshalb 29,97 €; so steht es auch auf der Rechnung.
+### Projekt anlegen
 
-## 6r. Aufgaben (`Start → Aufgaben`)
+**Projekte → „Projekt anlegen“** oder das Plus oben. Pflicht ist nur der Name. Wenn du magst, kommen Kunde, Nummer, Farbe, Zeitraum, Stundensatz, Budget in Stunden oder Euro und eine Notiz dazu. Der **Stundensatz** am Projekt gilt für neue Zeiten; 0 € heißt, die Stunden werden nicht berechnet. Ohne Angabe nimmt das Programm den Satz, den du zuletzt bei diesem Kunden benutzt hast.
+
+### Die Projektseite
+
+- **Oben** stehen erfasste Stunden, was noch abzurechnen ist, Umsatz und Ergebnis, darunter die Balken für dein Budget. Ab 80 % wird der Balken gelb, über 100 % rot. Das Budget in Euro wird vom Wert deiner abrechenbaren Stunden und von den Kosten verbraucht.
+- **Ergebnis** ist Umsatz minus Kosten, beides netto. Umsatz sind fertige Rechnungen, Kosten sind Belege und Fahrten. Deine eigene Arbeitszeit zählt nicht als Kosten.
+- **Von hier aus** startest du die Uhr, trägst Zeiten ein, rechnest ab, schreibst Angebote und Rechnungen (Kunde und Projekt sind schon gewählt) und ordnest Belege zu.
+- **Fertig?** Mit „Projekt abschließen“ verschwindet das Projekt aus allen Auswahlfeldern, die Zahlen bleiben. Löschen geht nur, solange nichts daran hängt.
+
+Sobald es ein aktives Projekt gibt, kannst du es auch an Rechnung, Angebot, Auftragsbestätigung, Beleg, Fahrt und Aufgabe wählen, selbst nachträglich an einer festgeschriebenen Rechnung. Wird aus dem Angebot eine Rechnung, wandert das Projekt mit.
+
+### Zeiten erfassen (`Projekte → Zeiten`)
+
+1. **Uhr:** „Uhr starten“, Projekt oder Kunde und Tätigkeit wählen. Die Uhr läuft auch bei geschlossener Seite weiter und steht oben in der Kopfleiste, dort hältst du sie an. Eine angefangene Minute zählt voll.
+2. **Woche:** Je Zeile Projekt und Tätigkeit, je Spalte ein Tag. Du tippst direkt in die Zelle: `1:30`, `1,5` oder `90 min`. Leeren löscht den Eintrag.
+3. **Zeit eintragen:** für einen einzelnen Eintrag mit Tag und Dauer; Start und Ende sind freiwillig. Ohne Haken bei „Dem Kunden berechnen“ bleibt die Zeit nur zur Übersicht.
+4. **Liste:** filtern nach Projekt, Kunde, Person, Stand und Zeitraum. Dort gibt es auch die **CSV-Datei** und den **Stundennachweis** als PDF für den Kunden, ohne Beträge.
+
+Gibt es mehrere Benutzer, gehört jede Zeit dem, der sie einträgt; du kannst auch für jemand anderen eintragen.
+
+### Abrechnen
+
+Im Reiter **„Abrechnen“** oder auf der Projektseite: Kunde wählen, dazu bei Bedarf nur ein Projekt. Die Positionen fasst du **je Tätigkeit**, **je Tag** oder als **eine Summe** zusammen. Mit Haken hängt der Stundennachweis als PDF an der Rechnung. Es entsteht ein Entwurf, den du prüfst und festschreibst wie jede Rechnung.
+
+Jede Zeit wird nur einmal berechnet. Nach „Entwurf verwerfen“ ist sie wieder offen, nach einem Storno der Rechnung gibst du sie auf der Seite wieder frei. **Rundung:** Minuten werden zu Stunden mit drei Nachkommastellen (20 Minuten = 0,333), dann mal Satz, kaufmännisch auf den Cent. 20 Minuten zu 90 € sind deshalb 29,97 €; so steht es auch auf der Rechnung. Zusammengefasste Positionen runden nur einmal und können deshalb um einen Cent abweichen.
+
+## 6r. Aufgaben (`Start → Aufgaben` oder `Projekte → Aufgaben`)
 
 Oben schreibst du, was zu tun ist, auf Wunsch mit Datum, und tippst auf **Anlegen**. Mit **„Notiz, Wiederholung“** kommt mehr dazu. Darunter stehen Überfällig, Heute, Später und Ohne Datum.
 - **Abhaken:** ein Klick auf das Kästchen. **„Rückgängig“** holt die Aufgabe zurück. Erledigte stehen eingeklappt ganz unten.
@@ -1316,6 +1410,7 @@ Oben schreibst du, was zu tun ist, auf Wunsch mit Datum, und tippst auf **Anlege
 
 Eine Liste, die dich durch das Jahresende führt. Ein grüner Haken heißt: Die Software hat nachgesehen, der Punkt ist erledigt. Bei offenen Punkten steht, was fehlt, und ein Knopf führt zur richtigen Seite. „…“ heißt: Das geht erst später, zum Beispiel die Kasse am 31.12. zählen.
 - Was die Software nicht sehen kann, hakst du mit **„Abhaken“** selbst ab. Passt ein offener Punkt nicht zu dir, geht **„Trotzdem abhaken“**. Beides lässt sich zurücknehmen und gilt nur für das gewählte Jahr.
+- **Neues Geschäftsjahr:** Es entsteht im Dezember von selbst. Fehlt es noch, legst du es hier mit einem Knopf an („2027 anlegen, alles wie 2026“).
 - Oben wechselst du das Jahr. Ohne Buchhaltung ist die Liste kürzer.
 - **Hochgeladene Einnahmen**, die noch Entwurf sind, stehen auch in der Liste. Fehlt das Rechnungsdatum, zählt der Tag des Hochladens.
 
@@ -1332,20 +1427,60 @@ Für alles Geld, dessen Rechnung nicht in diesem Programm entstanden ist. Geht a
 | Art | Umsatzsteuer |
 |---|---|
 | Rechnung aus einem anderen Programm, Korrektur dazu | wie auf der Rechnung |
-| Verkauf über einen Marktplatz | voller Verkaufspreis mit Steuer, nicht die gekürzte Auszahlung; die Gebühr erfasst du getrennt unter `Belege` (siehe [Grenzen](LIMITATIONEN.md#einnahmen-ohne-eigene-rechnung)) |
+| Verkauf über einen Onlineshop oder Marktplatz (von selbst: [Onlineshops](#6u-onlineshops-rechnungen--onlineshops)) | voller Verkaufspreis mit Steuer, nicht die gekürzte Auszahlung; die Gebühr erfasst du getrennt unter `Belege` (siehe [Grenzen](LIMITATIONEN.md#einnahmen-ohne-eigene-rechnung)) |
 | Zinsen | keine |
 | Erstattung, Zuschuss, sonstige Einnahme | meist keine; im Zweifel die Kanzlei fragen |
 
 - **Zahlung:** auf der Seite der Einnahme eintragen oder unter `Zahlungen` den Vorschlag aus dem Kontoauszug übernehmen. Überfällige stehen in der Liste unter „Überfällig“. Mahnungen gibt es hier nicht.
 - **Schon erfasst?** Dieselbe Datei nimmt das Programm nicht zweimal an. Gibt es dieselbe Rechnung schon als eigene, lässt sie sich nicht buchen. Sieht etwas nur ähnlich aus, warnt es und du bestätigst.
 - **Falsch gebucht?** „Buchung aufheben“ macht daraus wieder einen Entwurf, solange keine Zahlung eingetragen ist.
+- **An Privatleute in einem anderen EU-Land verkauft**, mit der Steuer dieses Landes (OSS): „Mit der Steuer eines anderen EU-Lands“ ankreuzen und das Land wählen. Der Umsatz steht dann in der [OSS-Meldung](#oss-meldung-steuern--oss-meldung).
 - **Anlagegut verkauft** (Auto, Maschine): nicht hier, sondern unter `Anlagen`.
+
+---
+
+## 6u. Onlineshops (`Rechnungen → Onlineshops`)
+
+Holt die Bestellungen aus deinem Shop und macht daraus Rechnungen oder Einnahmen. Es geht mit **WooCommerce**, **Shopify** und **Shopware 6**, bei **Amazon** über eine Datei. Das Programm liest nur, in deinem Shop ändert es nichts.
+
+**Verbinden in drei Schritten**
+
+1. `Rechnungen → Onlineshops → Shop verbinden`, deinen Shop wählen. Die Seite zeigt Klick für Klick, wo du im Shop die Schlüssel bekommst.
+2. Schlüssel eintragen und **„Verbinden und testen“**. Passt etwas nicht, steht dort, was zu tun ist.
+3. Auswählen, was aus einer Bestellung wird. Darunter siehst du deine letzten fünf Bestellungen und was daraus würde. Erst mit **„Einschalten“** geht es los.
+
+| Wer schreibt die Rechnung an den Käufer? | Was hier passiert |
+|---|---|
+| **Ich schreibe sie hier** | Aus jeder bezahlten Bestellung wird eine Rechnung, als Entwurf (Standard) oder gleich fertig. Per E-Mail geht sie nur hinaus, wenn du das eigens ankreuzt. |
+| **Der Shop schreibt sie** | Nur der Umsatz kommt als Einnahme dazu, je Bestellung einzeln oder als ein Betrag je Tag, getrennt nach Steuersatz und Land. Ohne Häkchen bei „Gleich buchen“ bleibt es ein Entwurf. |
+
+- **Ab welchem Tag?** Nimm einen Tag, ab dem du noch nichts erfasst hast. Sonst zählt der Umsatz doppelt.
+- **Neue Bestellungen** kommen alle 30 Minuten von selbst oder mit „Jetzt abrufen“. Jede Bestellung gibt es hier nur einmal, auch wenn ein Abruf mittendrin abbricht.
+- **Vorkasse und Rechnungskauf:** Eine Bestellung, auf deren Zahlung der Shop noch wartet, steht unter „Wartet“.
+- **Steuer:** Das Programm nimmt Satz und Betrag aus der Bestellung und prüft, ob sie zu Land und Käufer passen: Kleinunternehmer, Firmen mit USt-IdNr., Privatkunden in der EU ([OSS](#oss-meldung-steuern--oss-meldung)), Verkauf außerhalb der EU.
+- **Bitte prüfen:** Was nicht eindeutig ist, wird nicht gebucht. Der Grund steht dabei. Du kannst einen Entwurf anlegen, es noch einmal versuchen oder „Ich kümmere mich selbst“ wählen. Die Glocke meldet neue Fälle.
+- **Bezahlt mit PayPal, Karte und ähnlichem:** Die Rechnung gilt gleich als bezahlt, das Geld liegt bis zur Auszahlung auf dem Konto Geldtransit. Ist PayPal hier als Konto verbunden, wird der PayPal-Umsatz von selbst mit dieser Zahlung verbunden und nicht noch einmal gebucht. Passt eine Verbindung nicht, löst du sie am Umsatz mit „Verbindung lösen“. Überweisungen findet der Bankabgleich.
+- **Erstattung im Shop:** Schreibst du Rechnungen gleich fertig, entsteht die Gutschrift von selbst. Sonst erscheint der Fall unter „Bitte prüfen“ mit dem Knopf „Gutschrift schreiben“. Einnahmen werden von selbst berichtigt.
+- **Gebühren:** Nennt der Shop sie (WooCommerce, Shopify Payments), zeigt die Seite die Summe je Monat. Lade dazu die Abrechnung des Zahlungsdienstes unter `Belege` hoch, dann zählt die Gebühr als Ausgabe.
+- **Artikel und Lager** (unter „Artikel, Lager und mehr“, ab Werk aus): Artikel aus dem Shop übernehmen und verkaufte Ware hier abbuchen. Zugeordnet wird über die Artikelnummer.
+
+**Amazon:** Lade im Seller Central jeden Monat den „Umsatzsteuer-Transaktionsbericht“ herunter und ziehe ihn auf die Seite des Shops. Dieselbe Datei noch einmal schadet nicht. Rechnungen an die Käufer schreibt Amazon, hier landet der Umsatz.
+
+**eBay** lässt sich noch nicht verbinden. Trage die Verkäufe unter `Rechnungen → Andere Einnahmen` ein, gern als eine Summe je Monat.
+
+**Wichtig:** Die Anbindungen sind nach den Beschreibungen der Anbieter gebaut und bisher nur mit nachgebauten Shops geprüft. Sieh dir nach dem Einschalten die ersten Belege genau an und lass sie zuerst als Entwurf entstehen. Alles, was nicht geht: [Grenzen](LIMITATIONEN.md#onlineshops).
 
 ---
 
 ## 7. Per Sprache mit einem KI-Assistenten (MCP)
 
-Statt Formulare auszufüllen, kannst du OpenInvoice auch **per Sprache** über einen mitgelieferten **MCP-Server** bedienen — mit jedem MCP-fähigen KI-Assistenten. Einrichtung, Datenschutz-Hinweise (DSGVO/Art. 28) und die vollständige Tool-Liste stehen in **[docs/MCP.md](MCP.md)**; lies das dort zuerst, bevor du echte Kundendaten per Cloud-LLM verarbeiten lässt.
+Statt Formulare auszufüllen, kannst du OpenInvoice auch **per Sprache** bedienen, zum Beispiel mit Claude oder ChatGPT. In drei Schritten:
+
+1. **Einstellungen → API & Verbindungen → KI-Assistent → Einschalten.** Nur der Inhaber kann das.
+2. Die Adresse kopieren und im Assistenten eintragen. Die Seite zeigt für Claude, ChatGPT und andere Programme, wo.
+3. Du landest wieder hier und wählst „Nur lesen“ oder „Lesen und schreiben“. Festschreiben, stornieren und verschicken darf der Assistent nur, wenn du das zusätzlich ankreuzt.
+
+Unter „Verbunden“ siehst du jeden Assistenten und was er gemacht hat. „Trennen“ wirkt sofort. Alternativ gibt es einen lokalen **MCP-Server** ohne Anmeldung für Programme auf demselben Rechner. Einrichtung, Datenschutz-Hinweise (DSGVO/Art. 28) und die vollständige Tool-Liste stehen in **[docs/MCP.md](MCP.md)**; lies das dort zuerst, bevor du echte Kundendaten per Cloud-LLM verarbeiten lässt.
 
 Alle wichtigen Funktionen aus dieser Anleitung sind auch als MCP-Tool erreichbar — der Assistent ruft dieselben, gleich validierten Funktionen auf wie UI und API (keine Bypass-Pfade). Beispielsätze:
 

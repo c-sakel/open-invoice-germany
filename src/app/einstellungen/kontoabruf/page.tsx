@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getActiveOrg } from "@/lib/org";
 import { SettingsTabs } from "@/components/SettingsTabs";
 import { loadBankFetchSettings } from "@/domain/bank-fetch/settings";
@@ -36,7 +37,11 @@ export default async function BankFetchSettingsPage() {
       <SettingsTabs active="kontoabruf" />
       <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Kontoabruf</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
-        Umsätze Ihres Geschäftskontos per FinTS abrufen und im Bankabgleich zuordnen. Der Abruf ist standardmäßig ausgeschaltet. {READ_ONLY_NOTICE}
+        Hier steht der direkte Abruf bei deiner Bank mit PIN und TAN. {READ_ONLY_NOTICE} Neu anfangen geht einfacher unter{" "}
+        <Link href="/bankabgleich/verbinden" className="font-medium text-pen underline">
+          Konto verbinden
+        </Link>
+        .
       </p>
       <ProductIdForm configured={settings.productIdConfigured} />
       {settings.productIdConfigured ? (

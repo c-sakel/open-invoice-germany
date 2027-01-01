@@ -11,13 +11,16 @@ import {
   createAsset,
   decideTenDayAction,
   disposeAsset,
+  readAccountSheet,
   readAsset,
   readAssetCandidates,
   readAssetRegister,
   readAssets,
+  readBwa,
   readDeviation,
   readDepreciationPreview,
   readEuer,
+  readGuv,
   readSnapshots,
   readSpecialPrepayment,
   readSummary,
@@ -39,6 +42,7 @@ import {
   withdrawalSchema,
 } from "@/schemas/accounting-report";
 import {
+  accountSheetQuerySchema,
   assetCancelMcpShape,
   assetDisposeMcpShape,
   depreciationPreviewQuerySchema,
@@ -46,6 +50,7 @@ import {
   fixedAssetCreateMcpShape,
   fixedAssetPatchMcpSchema,
   reportApiIdSchema,
+  resultQuerySchema,
   tenDayQuerySchema,
   zmQuerySchema,
 } from "@/schemas/accounting-report-api";
@@ -158,6 +163,36 @@ export function registerAccountingReportTools(server: McpServer, ctx: McpToolsCo
       `Kurzauswertung eines Jahres (year, optional formYear): Betriebseinnahmen und -ausgaben nach Kategorie und Monat mit Summe und Vorjahr, vorläufiges Ergebnis; gleiche Grundlage wie die EÜR (Zufluss/Abfluss), keine BWA. ${VORERFASSUNG} Nur lesend.`,
       reportYearQuerySchema.shape,
       (orgId, args) => readSummary(orgId, args),
+    ),
+  );
+
+  server.registerTool(
+    "get_bwa",
+    ...def(
+      "BWA lesen",
+      `Betriebswirtschaftliche Auswertung eines Zeitraums (year, period: Monat 01 bis 12, Quartal Q1 bis Q4 oder YEAR, ohne Angabe YEAR): Umsatz, Material, Rohertrag, Kostenarten, Betriebsergebnis und vorläufiges Ergebnis mit Anteil an der Gesamtleistung, Vorjahr und Abweichung, auch seit Jahresbeginn; Konten je Zeile und Werte je Monat. Zählt nach Rechnungsdatum, anders als die EÜR (Zufluss/Abfluss). ${VORERFASSUNG} Nur lesend.`,
+      resultQuerySchema.shape,
+      (orgId, args) => readBwa(orgId, args),
+    ),
+  );
+
+  server.registerTool(
+    "get_guv",
+    ...def(
+      "Gewinn- und Verlustrechnung lesen",
+      `Gewinn- und Verlustrechnung nach dem Gesamtkostenverfahren (§ 275 Abs. 2 HGB) für year und period (Monat, Quartal oder YEAR, ohne Angabe YEAR): Posten mit Vorjahr und Konten, Erträge positiv, Aufwendungen negativ. Entwurf für die Kanzlei, kein Jahresabschluss. ${VORERFASSUNG} Nur lesend.`,
+      resultQuerySchema.shape,
+      (orgId, args) => readGuv(orgId, args),
+    ),
+  );
+
+  server.registerTool(
+    "get_account_sheet",
+    ...def(
+      "Kontenblatt lesen",
+      `Alle Buchungen eines Kontos (account: Kontonummer, year, optional period wie bei get_bwa, offset und limit bis 1000) mit laufendem Saldo (Soll positiv, Haben negativ), Anfangs- und Endstand, Gegenkonten und Beleg. ${VORERFASSUNG} Nur lesend.`,
+      accountSheetQuerySchema.shape,
+      (orgId, args) => readAccountSheet(orgId, args),
     ),
   );
 

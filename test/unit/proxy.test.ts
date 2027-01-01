@@ -15,7 +15,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { NextRequest } from "next/server";
 
 vi.mock("@/lib/auth/server", () => ({
-  viewerFromToken: vi.fn(async (token: string | undefined | null) => (token === "valid-token" ? { id: "user-1", role: "INHABER", mustSetupTotp: false } : null)),
+  viewerFromToken: vi.fn(async (token: string | undefined | null) => (token === "valid-token" ? { id: "user-1", role: "INHABER", mustSetupTotp: false, sessionId: "s1", lastSeenAt: new Date() } : null)),
 }));
 
 import { proxy, PUBLIC_NO_NAV_HEADER, PATHNAME_HEADER } from "@/proxy";

@@ -21,14 +21,14 @@ export const GET = withApi(async (req, ctx) => {
   const { searchParams } = new URL(req.url);
   const result = await listApiRequestLogs(ctx.orgId, Object.fromEntries(searchParams));
   return apiList(result.rows.map(serializeApiRequestLog), result);
-}, { scope: "read" });
+}, { scope: "admin" });
 
 export const spec = {
   list: {
     path: "/api/v1/ApiRequestLog",
     method: "GET",
-    summary: "Anfrageprotokoll auflisten (Filter: apiKeyId, errorsOnly, path, from/to)",
-    scope: "read",
+    summary: "Anfrageprotokoll auflisten (Filter: apiKeyId, method, status, errorsOnly, path, requestId, minMs, source, connectionId, callerId, from/to)",
+    scope: "admin",
     request: { query: apiRequestLogFilterSchema },
     response: apiListResponseSchema(z.unknown()),
     errors: [400, 401, 403, 429],

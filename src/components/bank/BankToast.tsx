@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { AmountText } from "./AmountText";
 
 export interface BankToastState {
@@ -27,9 +27,9 @@ export function BankToast({ toast, busy, onClose }: { toast: BankToastState | nu
             </button>
           ) : null}
           {toast.link ? (
-            <Link href={toast.link.href} className={action}>
+            <AllowedLink href={toast.link.href} className={action}>
               {toast.link.label}
-            </Link>
+            </AllowedLink>
           ) : null}
           <button type="button" onClick={onClose} aria-label="Meldung schließen" className="-mr-2 grid size-8 shrink-0 place-items-center text-lg leading-none">
             <span aria-hidden="true">×</span>

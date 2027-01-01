@@ -21,6 +21,7 @@ import { z } from "zod";
 import { emitRecurringNow, isSkipped } from "@/domain/recurring/run";
 import { prisma } from "@/lib/db";
 import { NotFoundError } from "@/domain/errors";
+import { requireScope } from "@/domain/api-key/verify";
 
 export const runtime = "nodejs";
 
@@ -29,8 +30,10 @@ const skippedRunSchema = z.object({ skipped: z.literal(true), periodDate: z.stri
 export const dynamic = "force-dynamic";
 
 export const POST = withApi<{ id: string }>(async (_req, ctx) => {
-  const existing = await prisma.recurringInvoice.findFirst({ where: { id: ctx.params.id, orgId: ctx.orgId }, select: { id: true } });
+  const existing = await prisma.recurringInvoice.findFirst({ where: { id: ctx.params.id, orgId: ctx.orgId }, select: { id: true, autoSend: true } });
   if (!existing) throw new NotFoundError("Abo nicht gefunden.");
+  // Der Lauf versendet dann sofort eine E-Mail.
+  if (existing.autoSend) requireScope(ctx.apiKey, "send");
   const result = await emitRecurringNow(ctx.params.id, { actor: ctx.actor });
   if (isSkipped(result)) return apiData({ skipped: true as const, periodDate: result.periodDate.toISOString() }, 200);
   const invoice = await prisma.invoice.findUniqueOrThrow({ where: { id: result.invoiceId }, include: { lines: { orderBy: { position: "asc" } } } });

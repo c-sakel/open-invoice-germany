@@ -40,8 +40,8 @@ function fail(e: unknown, label: string): { ok: false; error: string } {
 }
 
 async function ctx(): Promise<{ orgId: string; actor: string }> {
-  const org = await requireActionOrg();
-  return { orgId: org.id, actor: await requireSessionActor() };
+  const org = await requireActionOrg("owner");
+  return { orgId: org.id, actor: await requireSessionActor("owner") };
 }
 
 async function done(orgId: string): Promise<OnlinePaymentActionResult> {

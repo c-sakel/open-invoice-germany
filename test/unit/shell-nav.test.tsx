@@ -16,7 +16,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname, useSearchPa
 vi.mock("@/app/actions/accounting", () => ({ loadClarifyCountAction: async () => ({ enabled: true, count: 3 }) }));
 vi.mock("@/app/actions/accounting-cash", () => ({ loadMissingReceiptsCountAction: async () => ({ enabled: true, count: 0 }) }));
 
-import { BottomNav } from "@/components/shell/BottomNav";
+import { BottomNav, mobileItemsFor } from "@/components/shell/BottomNav";
 import { CommandPalette } from "@/components/shell/CommandPalette";
 import { ShellProvider, useShell } from "@/components/shell/ShellProvider";
 import { navGroupsFor } from "@/components/shell/Sidebar";
@@ -24,6 +24,7 @@ import { SidebarGroup } from "@/components/shell/SidebarGroup";
 import { UpdateBadge } from "@/components/shell/UpdateBadge";
 import { PrivacyToggle, ThemeToggle } from "@/components/shell/ViewToggles";
 import { canAccess } from "@/lib/auth/access-routes";
+import { rightsOf } from "@/lib/auth/areas";
 import { ROLES } from "@/lib/auth/roles";
 import { parseTheme } from "@/lib/view-prefs";
 
@@ -48,20 +49,49 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("eigene Rechte im Menü", () => {
+  const hrefs = (rights: Parameters<typeof rightsOf>[1]) => mobileItemsFor({ role: "INDIVIDUELL", rights: rightsOf("NONE", rights) }).map((i) => i.href);
+
+  it("die untere Leiste füllt sich mit dem, was die Person bearbeiten darf", () => {
+    expect(mobileItemsFor("ZEITEN").map((i) => i.href)).toEqual(["/", "/zeiten", "/projekte"]);
+    expect(hrefs({ PROJEKTE: "WRITE", KUNDEN: "READ" })).toEqual(["/", "/zeiten", "/projekte", "/kunden"]);
+    expect(mobileItemsFor("MITARBEIT")).toEqual(mobileItemsFor("INHABER"));
+    // Ganz ohne Freigabe stuerzt die Leiste nicht ab.
+    expect(hrefs({})).toEqual([]);
+  });
+
+  it("gesperrte Bereiche fehlen im Menü, Einstellungen führen dann zum eigenen Konto", () => {
+    const groups = navGroupsFor("ZEITEN", true);
+    expect(groups.flatMap((g) => g.items.map((i) => i.href)).filter((h) => /rechnungen|kunden|eingang|bank|buchhaltung/.test(h))).toEqual([]);
+    expect(groups.find((g) => g.key === "einstellungen")?.href).toBe("/einstellungen/konto");
+  });
+});
+
 describe("SidebarGroup", () => {
   it("fremder Bereich: nur der Link auf die Hauptseite, mit dem Zähler der versteckten Einträge", async () => {
     render(group("/"));
     await settle();
-    expect(screen.getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/buchhaltung/uebersicht"]);
+    expect(screen.getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/buchhaltung/auswertungen"]);
     expect(await screen.findByLabelText("3 zu klären", undefined, { timeout: 3_000 })).toBeTruthy(); // Abfrage entprellt (1 s)
   });
 
   it("eigener Bereich: Unterseiten sichtbar, genau eine als aktuelle Seite markiert", async () => {
     render(group("/buchhaltung/journal"));
     await settle();
-    expect(screen.getAllByRole("link")).toHaveLength(GROUP.items.length);
+    expect(screen.getAllByRole("link")).toHaveLength(GROUP.items.filter((i) => !i.hidden).length);
     expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     expect(screen.getByText("Journal").closest("a")?.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("seltene Seite: steht nur in der Leiste, solange sie offen ist", async () => {
+    render(group("/buchhaltung/journal"));
+    await settle();
+    expect(screen.queryByText("Planung")).toBeNull();
+    cleanup();
+    render(group("/buchhaltung/planung"));
+    await settle();
+    expect(screen.getByText("Planung").closest("a")?.getAttribute("aria-current")).toBe("page");
+    expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
   });
 
   it("schmale Leiste: ein Symbol mit Namen, auch im eigenen Bereich", async () => {

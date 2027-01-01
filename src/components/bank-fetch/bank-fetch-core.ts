@@ -9,6 +9,7 @@ import { describeError } from "@/lib/safe-error";
 import { maskIban } from "@/lib/iban";
 import { FintsError } from "@/lib/fints/client";
 import { NotFoundError } from "@/domain/errors";
+import { FeedError } from "@/domain/bank-feed/provider";
 import { BankFetchError } from "@/domain/bank-fetch/errors";
 import {
   archiveBankConnection,
@@ -123,13 +124,16 @@ function zodText(e: ZodError): string {
   if (field === "pin") return "Die PIN ist ungültig.";
   if (field === "confirm") return "Bitte die Speicherung der PIN ausdrücklich bestätigen.";
   if (field === "tan") return bankFetchErrorText("TAN_FORMAT");
+  if (field === "keyFile") return bankFetchErrorText("KEY_FILE_INVALID");
+  if (field === "clientId") return "Die Client-ID stimmt nicht. Bitte noch einmal vollständig kopieren.";
+  if (field === "clientSecret") return "Das Secret stimmt nicht. Bitte noch einmal vollständig kopieren.";
   if (field === "from") return "Bitte ein gültiges Datum eintragen.";
   return "Ungültige Eingabe.";
 }
 
-function failure(e: unknown, what: string): { ok: false; error: string } {
+export function failure(e: unknown, what: string): { ok: false; error: string } {
   if (e instanceof ZodError) return { ok: false, error: zodText(e) };
-  if (e instanceof BankFetchError) return { ok: false, error: bankFetchErrorText(e.code) };
+  if (e instanceof BankFetchError || e instanceof FeedError) return { ok: false, error: bankFetchErrorText(e.code) };
   if (e instanceof FintsError) return { ok: false, error: bankFetchErrorText(e.code) };
   if (e instanceof NotFoundError) return { ok: false, error: /Sitzung/.test(e.message) ? SESSION_LOST_TEXT : NOT_FOUND_TEXT };
   console.error(`Kontoabruf ${what}:`, describeError(e));

@@ -94,7 +94,8 @@ function runPdfExclusive<T>(fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
-export async function extractPdfInvoiceXml(bytes: Uint8Array): Promise<PdfExtract> {
+/** `maxXmlBytes`: Summe der eingebetteten XML-Dateien, ab der sie nicht im Hauptprozess ausgewertet werden (wirft TOO_LARGE). */
+export async function extractPdfInvoiceXml(bytes: Uint8Array, maxXmlBytes?: number): Promise<PdfExtract> {
   if (bytes.byteLength > MAX_INCOMING_BYTES) return { status: "UNREADABLE", reason: "TOO_LARGE" };
   const st = pdfState();
   if (st.waiting >= MAX_PDF_QUEUE) return { status: "UNREADABLE", reason: "BUSY" };
@@ -102,13 +103,13 @@ export async function extractPdfInvoiceXml(bytes: Uint8Array): Promise<PdfExtrac
   const own = Uint8Array.from(bytes);
   st.waiting++;
   try {
-    return await runPdfExclusive(() => extractOwned(own));
+    return await runPdfExclusive(() => extractOwned(own, maxXmlBytes));
   } finally {
     st.waiting--;
   }
 }
 
-async function extractOwned(own: Uint8Array): Promise<PdfExtract> {
+async function extractOwned(own: Uint8Array, maxXmlBytes?: number): Promise<PdfExtract> {
   const res = await runIsolated<Uint8Array, unknown>({
     job: "pdf-attachments",
     input: own,
@@ -135,6 +136,9 @@ async function extractOwned(own: Uint8Array): Promise<PdfExtract> {
   const withXml = list
     .filter((a): a is WorkerAttachment & { bytes: Uint8Array } => a.xml && a.bytes !== null && a.size <= MAX_PDF_ATTACHMENT_BYTES)
     .map((a) => ({ ...a, name: normalizeAttachmentName(a.name) }));
+  if (maxXmlBytes !== undefined && withXml.reduce((n, a) => n + a.size, 0) > maxXmlBytes) {
+    throw new IncomingFormatError("Die eingebetteten Daten sind für die Vorschau zu groß.", "TOO_LARGE");
+  }
   const skipped = list.filter((a) => !a.xml && a.issue !== undefined && a.issue !== "NOT_XML").length;
   // Name gewinnt (bei mehreren die letzte = neueste Fassung), sonst erste Anlage mit erkennbarer Rechnungs-XML.
   const named = withXml.filter((a) => a.name !== null && INVOICE_FILE_NAMES.has(a.name.toLowerCase()));

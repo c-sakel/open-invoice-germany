@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { getActiveOrg } from "@/lib/org";
 import { berlinDateKey, berlinMonthKey } from "@/lib/berlin-time";
 import { ACCOUNTING_DISCLAIMER, dayLabel, monthName } from "@/components/accounting/accounting-ui";
@@ -40,9 +40,9 @@ export default async function DatevBatchPage({ searchParams }: { searchParams: P
       <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">DATEV-Stapel</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         {ACCOUNTING_DISCLAIMER} Der Stapel enthält alle Buchungen des Journals eines Monats als Datei. Es gibt keine Verbindung zu DATEV. Beraternummer, Mandantennummer, Debitoren und Festschreibekennzeichen stehen unter{" "}
-        <Link href="/einstellungen/datev" className="font-medium text-pen hover:underline">
+        <AllowedLink href="/einstellungen/datev" className="font-medium text-pen hover:underline">
           Einstellungen, DATEV
-        </Link>
+        </AllowedLink>
         .
       </p>
       {gate.state !== "ON" ? <AssetGateNotice gate={gate} /> : page && <Content page={page} year={year} thisYear={y} startYear={Number(gate.bookkeepingStart.slice(0, 4))} defaultMonth={previous} />}
@@ -67,9 +67,9 @@ function Content({ page, year, thisYear, startYear, defaultMonth }: { page: Batc
         <div className="space-y-3">
           <nav aria-label="Jahr" className="flex flex-wrap gap-2">
             {years.map((y) => (
-              <Link key={y} href={`/buchhaltung/datev?year=${y}`} aria-current={y === year ? "page" : undefined} className={buttonClass(y === year ? "primary" : "secondary", "sm")}>
+              <AllowedLink hide key={y} href={`/buchhaltung/datev?year=${y}`} aria-current={y === year ? "page" : undefined} className={buttonClass(y === year ? "primary" : "secondary", "sm")}>
                 {y}
-              </Link>
+              </AllowedLink>
             ))}
           </nav>
           <div className="overflow-x-auto" tabIndex={0}>

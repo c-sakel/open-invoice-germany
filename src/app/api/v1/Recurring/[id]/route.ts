@@ -3,6 +3,7 @@ import { apiData } from "@/api/response";
 import { apiDataResponseSchema, type RouteSpec } from "@/api/spec";
 import { serializeRecurring, recurringSchema } from "@/api/serializers/recurring";
 import { updateRecurringInvoice } from "@/domain/recurring/update";
+import { requireSendForRecurringChange } from "@/api/recurring-send-scope";
 import { updateRecurringSchema } from "@/schemas";
 import { prisma, dbInternal } from "@/lib/db";
 import { findPreviewBasis } from "@/domain/recurring/last-billed";
@@ -21,6 +22,7 @@ export const GET = withApi<{ id: string }>(async (_req, ctx) => {
 }, { scope: "read" });
 
 export const PATCH = withApi<{ id: string }>(async (_req, ctx) => {
+  await requireSendForRecurringChange(ctx.apiKey, ctx.params.id, ctx.body);
   const updated = await updateRecurringInvoice(ctx.orgId, ctx.params.id, ctx.body, ctx.actor);
   return apiData(serializeRecurring(updated));
 }, { scope: "write" });

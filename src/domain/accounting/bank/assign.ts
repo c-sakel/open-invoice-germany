@@ -34,6 +34,7 @@ import { assertBookableWithinTx } from "../journal/bookable";
 import { journalText, type Taxation } from "../posting/journal-common";
 import { planDay, type BankDirection } from "../posting/bank";
 import { runIncomePosting } from "@/domain/income/posting";
+import { recordedLockWithinTx } from "@/domain/bank/recorded";
 import { resolveBankMoneyAccount } from "./money-accounts";
 import { assertAllocationInvariantWithinTx } from "./invariant";
 import { assertCounterpartReservationWithinTx, withAssetHintsWithinTx } from "./targets/category";
@@ -221,6 +222,13 @@ function toAssignedLine(r: AssignmentRow): AssignedLine {
   };
 }
 
+/** Nur Umbuchungen zwischen eigenen Konten (kein Erlös, keine Zahlung)? */
+async function onlyTransfers(tx: Tx, orgId: string, lines: readonly BankAssignmentLineInput[]): Promise<boolean> {
+  const keys = lines.flatMap((l) => (l.target === "CATEGORY" ? [l.categoryKey] : []));
+  if (keys.length !== lines.length) return false;
+  return (await tx.bookingCategory.count({ where: { orgId, key: { in: keys }, direction: { not: "TRANSFER" } } })) === 0;
+}
+
 /** Status nach einer Änderung des zugeordneten Betrags (ignorierte Umsätze bleiben ignoriert, wie im Bankabgleich). */
 function statusAfter(previous: string, allocated: number, amount: number): string {
   if (previous === "IGNORED") return "IGNORED";
@@ -311,6 +319,9 @@ export async function assignBankTransaction(orgId: string, txId: string, raw: un
           l.target === "CATEGORY" ? { target: l.target, amountCents: l.amountCents, categoryKey: l.categoryKey, counterpartTransactionId: l.counterpartTransactionId } : { target: l.target, amountCents: l.amountCents },
         );
       }
+
+      // Schon eingetragene Zahlung (Onlineshop, Zahlungsanbieter): nie ein zweites Mal buchen, nur umbuchen.
+      if (!(await onlyTransfers(tx, orgId, input.assignments)) && (await recordedLockWithinTx(tx, orgId, id)) !== null) throw new AccountingError("ALREADY_RECORDED");
 
       if (options.prepareWithinTx) await options.prepareWithinTx(tx);
       const day = bankTx.bookingDate.toISOString().slice(0, 10);
@@ -440,8 +451,9 @@ export async function undoBankAssignment(orgId: string, txId: string, raw: unkno
   const result = await withChangeLogRetry(() =>
     dbInternal.$transaction(async (tx): Promise<BankUndoResult> => {
       await lockOrganization(tx, orgId);
-      const kindOf = await tx.bankAssignment.findFirst({ where: { id: input.assignmentId, orgId, transactionId: id }, select: { target: true } });
-      if (kindOf?.target !== "INCOME_PAYMENT") await assertEnabledWithinTx(tx, orgId);
+      const kindOf = await tx.bankAssignment.findFirst({ where: { id: input.assignmentId, orgId, transactionId: id }, select: { target: true, journalEntryId: true } });
+      // Ohne Buchung zuruecknehmbar: Zahlung zu einer Einnahme und die Verbindung mit einer schon eingetragenen Zahlung.
+      if (kindOf?.target !== "INCOME_PAYMENT" && !(kindOf?.target === "RECORDED" && kindOf.journalEntryId === null)) await assertEnabledWithinTx(tx, orgId);
       await lockRow(tx, "BankTransaction", id, orgId);
       const row = await loadBankTx(tx, orgId, id);
 
@@ -477,6 +489,7 @@ export async function undoBankAssignment(orgId: string, txId: string, raw: unkno
           incomePaymentId: outcome.incomePaymentId ?? null,
           journalEntryId: outcome.journalEntryId,
           refAssignmentId: assignment.id,
+          recordedKey: assignment.recordedKey,
           reason: input.reason,
           createdBy: who,
         },

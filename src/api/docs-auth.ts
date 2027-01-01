@@ -16,6 +16,7 @@
  */
 import { userIdFromToken } from "@/lib/auth/server";
 import { SESSION_COOKIE } from "@/lib/auth/session";
+import { clientIpFromHeaders } from "@/lib/http/client-ip";
 import { verifyApiToken } from "@/domain/api-key/verify";
 
 function readSessionCookie(req: Request): string | undefined {
@@ -39,7 +40,7 @@ export async function requireSessionOrApiKey(req: Request): Promise<boolean> {
   const auth = req.headers.get("authorization");
   if (auth?.startsWith("Bearer ")) {
     try {
-      const apiKey = await verifyApiToken(auth.slice("Bearer ".length).trim());
+      const apiKey = await verifyApiToken(auth.slice("Bearer ".length).trim(), { ip: clientIpFromHeaders(req.headers) });
       if (apiKey.scopes.includes("read")) return true;
       // Gueltiger Schluessel, aber ohne read-Scope (Nit 15) — faellt durch auf die
       // Session-Pruefung, siehe Kommentar oben.

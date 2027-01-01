@@ -59,6 +59,8 @@ export async function createNotification(input: CreateNotificationInput): Promis
 export interface ListNotificationsOptions {
   unreadOnly?: boolean;
   limit?: number;
+  /** Nur Meldungen aus Bereichen, die das Konto ansehen darf (notificationWhere). */
+  visible?: Prisma.NotificationWhereInput;
 }
 
 export interface NotificationRow {
@@ -76,15 +78,15 @@ export interface NotificationRow {
 /** Listet Benachrichtigungen einer Organisation, neueste zuerst. */
 export async function listNotifications(orgId: string, opts: ListNotificationsOptions = {}): Promise<NotificationRow[]> {
   return dbInternal.notification.findMany({
-    where: { orgId, ...(opts.unreadOnly ? { readAt: null } : {}) },
+    where: { AND: [{ orgId, ...(opts.unreadOnly ? { readAt: null } : {}) }, opts.visible ?? {}] },
     orderBy: { createdAt: "desc" },
     take: opts.limit ?? 50,
   });
 }
 
 /** Anzahl ungelesener Benachrichtigungen einer Organisation. */
-export async function unreadCount(orgId: string): Promise<number> {
-  return dbInternal.notification.count({ where: { orgId, readAt: null } });
+export async function unreadCount(orgId: string, visible: Prisma.NotificationWhereInput = {}): Promise<number> {
+  return dbInternal.notification.count({ where: { AND: [{ orgId, readAt: null }, visible] } });
 }
 
 export interface MarkReadInput {
@@ -93,14 +95,14 @@ export interface MarkReadInput {
 }
 
 /** Markiert einzelne (`ids`) oder alle (`all: true`) Benachrichtigungen einer Organisation als gelesen. */
-export async function markRead(orgId: string, input: MarkReadInput): Promise<number> {
+export async function markRead(orgId: string, input: MarkReadInput, visible: Prisma.NotificationWhereInput = {}): Promise<number> {
   const now = new Date();
   if (input.all) {
-    const res = await dbInternal.notification.updateMany({ where: { orgId, readAt: null }, data: { readAt: now } });
+    const res = await dbInternal.notification.updateMany({ where: { AND: [{ orgId, readAt: null }, visible] }, data: { readAt: now } });
     return res.count;
   }
   const ids = input.ids ?? [];
   if (ids.length === 0) return 0;
-  const res = await dbInternal.notification.updateMany({ where: { orgId, id: { in: ids }, readAt: null }, data: { readAt: now } });
+  const res = await dbInternal.notification.updateMany({ where: { AND: [{ orgId, id: { in: ids }, readAt: null }, visible] }, data: { readAt: now } });
   return res.count;
 }

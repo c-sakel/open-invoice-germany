@@ -13,14 +13,14 @@ export const GET = withApi<{ id: string }>(async (_req, ctx) => {
   const row = await findApiRequestLog(ctx.orgId, ctx.params.id);
   if (!row) throw new NotFoundError("Protokolleintrag nicht gefunden.");
   return apiData(serializeApiRequestLog(row));
-}, { scope: "read" });
+}, { scope: "admin" });
 
 export const spec = {
   get: {
     path: "/api/v1/ApiRequestLog/{id}",
     method: "GET",
     summary: "Anfrageprotokoll-Eintrag abrufen (inkl. Request-/Response-Body, sofern gespeichert)",
-    scope: "read",
+    scope: "admin",
     response: apiDataResponseSchema(z.unknown()),
     errors: [401, 403, 404, 429],
   },

@@ -1,8 +1,9 @@
 "use client";
 
 /** Checkliste zum Jahreswechsel: geprueft aus den Daten oder von Hand abgehakt, je Punkt ein Knopf zur passenden Seite. */
+import { CreateYearButton } from "@/components/accounting/CreateYearButton";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { IfAllowed } from "@/components/auth/RoleProvider";
-import Link from "next/link";
 import { setYearEndCheckAction } from "@/app/actions/year-end";
 import { ActionNote } from "@/components/ui/ActionNote";
 import { Button, buttonClass } from "@/components/ui/Button";
@@ -44,9 +45,13 @@ export function YearEndList({ list }: { list: YearEndChecklist }) {
                         {item.checkedOn === null ? <p className="text-ink-soft">{t.text}</p> : <p className="text-ink-muted">Von dir abgehakt am {formatIsoDayDe(item.checkedOn)}.</p>}
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        <Link href={t.href} className={`${buttonClass(item.state === "OPEN" ? "secondary" : "quiet", "sm")} min-h-11 ${item.state === "OPEN" ? "" : "-ml-2.5"}`}>
-                          {t.button}
-                        </Link>
+                        {t.createYear !== undefined ? (
+                          <CreateYearButton year={t.createYear} variant="secondary" />
+                        ) : (
+                          <AllowedLink hide href={t.href} className={`${buttonClass(item.state === "OPEN" ? "secondary" : "quiet", "sm")} min-h-11 ${item.state === "OPEN" ? "" : "-ml-2.5"}`}>
+                            {t.button}
+                          </AllowedLink>
+                        )}
                         <IfAllowed>
                           {item.checkedOn !== null ? (
                             <Button variant="quiet" size="sm" className="min-h-11" disabled={pending} onClick={() => check(item, false)}>

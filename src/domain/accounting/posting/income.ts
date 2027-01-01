@@ -11,6 +11,8 @@
  */
 import type { Prisma } from "@/generated/prisma/client";
 import { berlinYear } from "@/lib/berlin-time";
+import { isOssActiveOn } from "@/domain/oss/classify";
+import { loadOssConfig } from "@/domain/oss/config";
 import { normalizeIban } from "@/lib/iban";
 import { INCOME_KIND_SHORT, incomeCategoryKey, isIncomeKind } from "@/domain/income/types";
 import type { JournalEntryDraft } from "@/domain/accounting/journal/draft";
@@ -23,7 +25,7 @@ import { journalPaymentEntries } from "./tax-transfer";
 type Tx = Prisma.TransactionClient;
 
 const INCOME_SELECT = {
-  id: true, kind: true, status: true, number: true, issueDate: true, dueDate: true, customerId: true, buyerName: true, buyerVatId: true, taxScheme: true,
+  id: true, kind: true, status: true, number: true, issueDate: true, dueDate: true, customerId: true, buyerName: true, buyerVatId: true, ossKind: true, deliveryDate: true, deliveryEnd: true, taxScheme: true,
   netCents: true, taxCents: true, grossCents: true, description: true, correctsId: true, originalSha256: true,
   customer: { select: { name: true } },
   corrects: { select: { number: true, issueDate: true } },
@@ -115,6 +117,13 @@ export async function planIncomeTask(tx: Tx, orgId: string, incomeId: string, en
   }
 
   const doc = docInputOf(row);
+  if (row.ossKind !== null) {
+    // Steuer des Kaeuferlands: dieselben Konten und dieselbe Meldung wie bei Rechnungen; eine Korrektur folgt ihrem Original.
+    const kind = row.ossKind === "GOODS" ? "GOODS" : "SERVICE";
+    if (row.kind !== "CREDIT_NOTE" && !isOssActiveOn(await loadOssConfig(orgId, tx), row.deliveryDate ?? row.issueDate)) return blocked("OSS_NOT_SET", "Steuersatz eines anderen EU-Lands: Nutzt du den One-Stop-Shop (OSS)?");
+    if (!env.context.oss) return blocked("MISSING_TAX_ACCOUNT", "Ein Konto für den One-Stop-Shop fehlt im Kontenplan. Speichere die Einstellung zum One-Stop-Shop noch einmal");
+    doc.oss = { parts: (_category, _rate, netCents, taxCents) => [{ kind, netCents, taxCents }], deductions: new Map() };
+  }
   const plan = planOutgoingDocument(doc, env.context);
   const taxation: Taxation = fy.taxation === "IST" ? "IST" : "SOLL";
   const corrected =
@@ -148,7 +157,7 @@ function paymentInputs(p: PaymentRow, original: PaymentRow | null, income: Incom
     amountCents: r.amountCents,
     paidAt: r.paidAt,
     method: r.method,
-    provider: r.bankAssignment !== null ? "BANK" : null,
+    provider: r.bankAssignment !== null ? "BANK" : r.method === "ONLINE" ? "SHOP" : null,
     reference: null,
     providerPaymentId: null,
     isSkonto: false,

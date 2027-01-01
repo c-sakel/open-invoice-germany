@@ -1004,6 +1004,12 @@ Organisation, in `Einstellungen → API` anpassbar), zusätzlich existiert im UI
 ein sofortiger Löschknopf („Protokoll leeren") für das gesamte Protokoll der
 eigenen Organisation.
 
+### KI-Assistent über `/api/mcp`
+
+Der Zugang ist **ab Werk aus**, nur der Inhaber schaltet ihn ein und verbindet einen Assistenten. Ab dann gehen die Antworten der aufgerufenen Werkzeuge (Kundendaten, Belege, Umsätze) an den Anbieter des Assistenten, der sie im Auftrag des Betreibers verarbeitet (**Art. 28 DSGVO**, bei Anbietern außerhalb der EU zusätzlich Art. 44 ff.). Der Betreiber braucht dafür einen Vertrag zur Auftragsverarbeitung und einen Eintrag im Verarbeitungsverzeichnis. **[ungesichert]** Ob ein bestimmter Tarif diesen Vertrag enthält, prüft die Software nicht.
+
+Technische Maßnahmen: Umfang je Verbindung (lesen, schreiben, Unwiderrufliches getrennt), kurzlebige Token, nur als Prüfsumme gespeichert, Trennen wirkt sofort. Jeder Aufruf steht mit Werkzeugname, Zeit, IP-Adresse und Ergebnis im Anfrageprotokoll, **auch wenn das Protokoll für die REST-API ausgeschaltet ist**; es gelten dieselben Aufbewahrungsgrenzen, Inhalte stehen nur mit `logBodies` darin.
+
 ### VIES-Abfrage der USt-IdNr.
 
 Die USt-IdNr.-Prüfung (§ 8) ist **standardmäßig eingeschaltet** und übermittelt bei jeder Abfrage die USt-IdNr. des Kunden und die eigene USt-IdNr. an die **Europäische Kommission** (VIES-Dienst, ec.europa.eu). Betroffen sind Daten von Unternehmen (bei Einzelunternehmern ggf. personenbezogen). Rechtsgrundlage ist die Erfüllung der steuerlichen Nachweispflicht (Art. 6 Abs. 1 lit. c DSGVO i. V. m. § 6a UStG, § 18e UStG); der Verantwortliche sollte die Abfrage in seinem Verzeichnis der Verarbeitungstätigkeiten aufführen. Es werden keine Beleg-, Namens- oder Anschriftsdaten übermittelt. Das Prüfprotokoll (Antwort inkl. Name/Anschrift laut Dienst) bleibt lokal und unterliegt der Aufbewahrung nach § 147 AO. **Abschaltbar** unter „Einstellungen → Belege": Schalter „USt-IdNr.-Prüfung über VIES freischalten" (aus = keinerlei Verbindung zum Dienst, der Knopf am Kunden ist deaktiviert) und „Beim Festschreiben innergemeinschaftlicher Rechnungen automatisch prüfen". Es fließen keine Daten ohne Auslöser: Abfragen erfolgen nur per Knopf/REST/MCP oder, wenn eingeschaltet (Standard aus), beim Festschreiben einer ig. Lieferung/Leistung.
@@ -1657,10 +1663,10 @@ Die Software bewertet nicht, ob der gewählte Dienst datenschutzrechtlich geeign
 - **10-Tage-Regel (§ 11 Abs. 1 Satz 2, Abs. 2 Satz 2 EStG):** Für Geldbuchungen zwischen dem 22.12. und dem 10.01. mit einer regelmäßig wiederkehrenden Kategorie oder einer Umsatzsteuerzahlung schlägt die Anwendung ein Zieljahr vor, **nie automatisch**. Erst die Bestätigung je Buchung mit dem Fälligkeitstag wirkt; Entscheidungen sind unveränderlich, ein Widerruf ist ein eigener Eintrag. Für die Umsatzsteuerzahlung nimmt die Anwendung als gesetzliche Fälligkeit den 10.01. ohne Verschiebung auf den nächsten Werktag (BFH X R 2/21); mit Dauerfristverlängerung bleibt bei monatlicher Voranmeldung nur die November-Voranmeldung als Vorschlag, bei vierteljährlicher keiner. Ob die Vorschläge zutreffen, klärt die Kanzlei.
 - **Formularjahr:** Die Werte werden nach der Tabelle des gewählten Formularjahres gerechnet (Standard: Berichtsjahr). Für **2027** ist die Anlage EÜR noch nicht veröffentlicht (geprüft am 30.12.2026; der Vordruck 2026 erschien am 01.09.2026): Ohne ausdrücklich gewähltes Formularjahr rechnet die Anwendung 2027 nach dem Vordruck 2026 und sagt das in Bericht, Kurzauswertung, Anlagenverzeichnis und CSV; die Zeilen sind vor der Abgabe am Vordruck 2027 zu prüfen. Gibt es für ein Jahr auch das nicht, zeigt die Anwendung die Werte je EÜR-Schlüssel statt je Zeile und weist darauf hin; nie wird eine Zeile geraten. Für ein neues Formularjahr ist die Tabelle neu am Vordruck zu prüfen.
 - **Festhalten:** „Als übermittelt markieren“ gibt es nur in der Oberfläche, erst nach dem Ende des Zeitraums (Umsatzsteuer-Sondervorauszahlung ausgenommen), mit Bestätigung und Hinweis auf die Vorerfassung. Die Anwendung rechnet unter Sperre neu und hält nur Werte fest, die dem angezeigten Hash entsprechen; die Werte (kanonisch, SHA-256) und die Quellbuchungen sind unveränderlich. Weichen die Werte nach einer späteren Buchung ab, zeigt die Anwendung „berichtigte Meldung nötig“ mit der Differenz je Zeile; eine Berichtigung ist ein neuer Eintrag mit Verweis. Das ist ein Merker, keine Übermittlung.
-- **Kurzauswertung:** Einnahmen und Ausgaben je Kategorie und Monat mit Vorjahr, Summe gleich dem Überschuss der EÜR (centgenau); keine betriebswirtschaftliche Auswertung.
+- **Kurzauswertung:** Einnahmen und Ausgaben je Kategorie und Monat mit Vorjahr, Summe gleich dem Überschuss der EÜR (centgenau), nach Zahlung. Die BWA ist eine eigene Auswertung (§ 34).
 - **Prüferexport:** `steuermeldungen.csv`, `euer_jahreszuordnung.csv`, `anlagen.csv` und `anlagen_ereignisse.csv` (siehe `liesmich.txt`).
 
-**Grenzen:** Kleinunternehmer-Status und Zeiträume stammen aus den aktuellen Einstellungen; ein späterer Wechsel wirkt auf alle Jahre (festgehaltene Meldungen zeigen die Abweichung). Keine Übermittlung (ELSTER), kein PDF der Berichte, keine Gewinnermittlung nach Bilanz. Offene Fragen an die Kanzlei: Zuordnung von Software und Bankgebühren (Zeilen 51 und 61), Behandlung der § 13b- und Erwerbsteuer in den Zeilen 17 und 58, Verteilung von Teilzahlungen auf mehrere Steuersätze (Anwendung: anteilig), Altbestand (Restbuchwert und Restmonate) und die 10-Tage-Vorschläge. Dies ist keine Rechts- oder Steuerberatung.
+**Grenzen:** Kleinunternehmer-Status und Zeiträume stammen aus den aktuellen Einstellungen; ein späterer Wechsel wirkt auf alle Jahre (festgehaltene Meldungen zeigen die Abweichung). Keine Übermittlung (ELSTER), kein PDF des amtlichen Vordrucks (nur ein eigenes PDF mit den Werten), keine Gewinnermittlung nach Bilanz. Offene Fragen an die Kanzlei: Zuordnung von Software und Bankgebühren (Zeilen 51 und 61), Behandlung der § 13b- und Erwerbsteuer in den Zeilen 17 und 58, Verteilung von Teilzahlungen auf mehrere Steuersätze (Anwendung: anteilig), Altbestand (Restbuchwert und Restmonate) und die 10-Tage-Vorschläge. Dies ist keine Rechts- oder Steuerberatung.
 
 **Quellen:** [§ 11 EStG](https://www.gesetze-im-internet.de/estg/__11.html) · [§ 4 EStG](https://www.gesetze-im-internet.de/estg/__4.html) · Anlage EÜR 2026 mit Anleitung (BMF-Schreiben vom 01.09.2026, IV C 6 - S 2142/00024/010/001) · BFH X R 2/21 (Fälligkeit der Umsatzsteuer-Vorauszahlung im Januar)
 **Stand:** 2026-11-30
@@ -1685,7 +1691,7 @@ Die Software bewertet nicht, ob der gewählte Dienst datenschutzrechtlich geeign
 - **Festhalten und Abweichung** wie in § 31. Eine als übermittelt markierte Meldung einer Voranmeldung trägt die Kennzahl 10 (Berichtigung), wenn sie eine frühere ersetzt. Die Sondervorauszahlung lässt sich nach dem Sperren des Jahres nur mit Pflichtbegründung ändern (abweichende Festsetzung des Finanzamts).
 - **Rechner:** Alle Summen laufen in JavaScript/BigInt, nie als Datenbanksumme über int4; Beträge sind auf int4 begrenzt.
 
-**Grenzen:** Kleinunternehmer-Status, Voranmeldungs- und ZM-Zeitraum stammen aus den aktuellen Einstellungen; ein späterer Wechsel wirkt auf alle Jahre (festgehaltene Meldungen zeigen die Abweichung). Die Sondervorauszahlung wird nur in vollen Euro erfasst (Vordruck: volle Euro). Keine Übermittlung an ELSTER oder das BZSt, kein PDF, kein Formularjahr außer 2026 und 2027 (2027 ist noch am Vordruck selbst zu vergleichen). Dies ist keine Rechts- oder Steuerberatung.
+**Grenzen:** Kleinunternehmer-Status, Voranmeldungs- und ZM-Zeitraum stammen aus den aktuellen Einstellungen; ein späterer Wechsel wirkt auf alle Jahre (festgehaltene Meldungen zeigen die Abweichung). Die Sondervorauszahlung wird nur in vollen Euro erfasst (Vordruck: volle Euro). Keine Übermittlung an ELSTER oder das BZSt, kein PDF des amtlichen Vordrucks, kein Formularjahr außer 2026 und 2027 (2027 ist noch am Vordruck selbst zu vergleichen). Dies ist keine Rechts- oder Steuerberatung.
 
 **Quellen:** [§ 18a UStG](https://www.gesetze-im-internet.de/ustg_1980/__18a.html) · [§ 13 UStG](https://www.gesetze-im-internet.de/ustg_1980/__13.html) · [§ 47 UStDV](https://www.gesetze-im-internet.de/ustdv_1980/__47.html) · Muster der Vordrucke im Umsatzsteuer-Voranmeldungs- und -Vorauszahlungsverfahren 2026 (BMF-Schreiben vom 29.12.2025) · [ELSTER-Hilfe: Import von Meldelisten zur Zusammenfassenden Meldung](https://www.elster.de/eportal/helpGlobal?themaGlobal=zmdo_import_eop)
 **Stand:** 2026-11-30
@@ -1710,6 +1716,29 @@ Die Software bewertet nicht, ob der gewählte Dienst datenschutzrechtlich geeign
 
 **Quellen (zum Nachlesen):** [§ 3 UStG](https://www.gesetze-im-internet.de/ustg_1980/__3.html) · [§ 4 UStG](https://www.gesetze-im-internet.de/ustg_1980/__4.html) · [§ 10 UStG](https://www.gesetze-im-internet.de/ustg_1980/__10.html) · [§ 13 UStG](https://www.gesetze-im-internet.de/ustg_1980/__13.html) · [§ 13b UStG](https://www.gesetze-im-internet.de/ustg_1980/__13b.html) · [§ 17 UStG](https://www.gesetze-im-internet.de/ustg_1980/__17.html) · [§ 18a UStG](https://www.gesetze-im-internet.de/ustg_1980/__18a.html) · [§ 19 UStG](https://www.gesetze-im-internet.de/ustg_1980/__19.html) · [§ 11 EStG](https://www.gesetze-im-internet.de/estg/__11.html) · [§ 147 AO](https://www.gesetze-im-internet.de/ao_1977/__147.html)
 **Stand:** 2026-12-31
+
+## 34. BWA und Gewinn- und Verlustrechnung
+
+**Kurzregel:** BWA und GuV sind **vorläufige Auswertungen aus dem Journal**, kein Jahresabschluss. Sie zählen nach dem Datum der Buchung, nicht nach der Zahlung. Jede Ansicht, jedes PDF und jede CSV trägt diesen Hinweis.
+
+**Rechtsgrundlagen:**
+- **BWA:** Es gibt keine gesetzliche Form. Der Aufbau folgt der verbreiteten Form Nr. 1 (kurzfristige Erfolgsrechnung).
+- **GuV (§ 275 Abs. 2 HGB):** Gliederung nach dem Gesamtkostenverfahren mit den Posten 1 bis 17 in der vorgeschriebenen Reihenfolge. § 275 HGB gilt für Kapitalgesellschaften. Wer den Gewinn nach § 4 Abs. 3 EStG ermittelt, gibt eine EÜR ab und braucht keine GuV.
+- **Vorjahr (§ 265 Abs. 2 HGB):** Zu jedem Posten steht der Betrag des vorhergehenden Geschäftsjahres.
+- **Abgrenzung zur EÜR (§ 11 EStG):** siehe § 31. Die EÜR zählt Zahlungen einschließlich Umsatzsteuer, BWA und GuV zählen netto nach Buchungsdatum.
+
+**Umsetzung dieser Software:**
+- **Ein Datenbestand:** BWA, GuV und Summen und Salden lesen dieselben Journalzeilen. Alle Erfolgskonten zählen. Die Zeile folgt aus dem Nummernbereich des Kontos in SKR03 oder SKR04 (`src/domain/accounting/report/bwa/ranges.ts`). Konten ohne Bereich stehen sichtbar als „Noch nicht zugeordnet“ und zählen im Ergebnis mit. Tests sichern, dass alle drei Auswertungen dasselbe Ergebnis haben.
+- **Abgleich mit der EÜR:** Die Jahresansicht führt vom Ergebnis der BWA zum Überschuss der EÜR, mit einer Zeile je Ursache. Ein nicht erklärbarer Betrag steht als eigener Rest und wird nicht verteilt.
+- **Hinweise:** offene Buchungen, nicht gebuchte Abschreibung, laufender Zeitraum, fehlende Abgrenzungen.
+- **Versand an die Steuerberatung:** nur an die vom Inhaber hinterlegte Adresse, von Hand nach Vorschau oder monatlich, wenn der Inhaber das einschaltet. Die Offenen Posten nennen Kunden und Lieferanten mit Namen. Ob der Versand per E-Mail dafür genügt (Transportverschlüsselung), ist mit der Kanzlei zu klären.
+
+**[ungesichert]** Die Zuordnung stützt sich auf ältere Beschreibungen der Kontenrahmen (SKR03 Stand 02/2011, SKR04 Stand 2008) und einen Musterausdruck, nicht auf die aktuelle Fassung des Herausgebers. „Sonstige Erträge“ stehen im SKR03 (2700) im neutralen Ergebnis, im SKR04 (4830) bei den sonstigen betrieblichen Erlösen, so wie in den Quellen. Die Kanzlei kann einzelne Konten anders einordnen.
+
+**Grenzen:** keine Abschlussbuchungen, keine Bilanz, kein Umsatzkostenverfahren, keine Erleichterungen nach Größenklassen. Dies ist keine Rechts- oder Steuerberatung.
+
+**Quellen:** [§ 275 HGB](https://www.gesetze-im-internet.de/hgb/__275.html) · [§ 265 HGB](https://www.gesetze-im-internet.de/hgb/__265.html) · [§ 4 EStG](https://www.gesetze-im-internet.de/estg/__4.html) · [§ 11 EStG](https://www.gesetze-im-internet.de/estg/__11.html) · [Kontenrahmenbeschreibung SKR 03 (Stand 02/2011)](https://www.steuerschroeder.de/Kontenrahmenbeschreibung-SKR03.pdf) · [Kontenrahmenbeschreibung SKR 04 (2008)](https://silo.tips/download/kontenrahmenbeschreibung-2008-skr-04) · [Musterausdruck einer BWA](https://www.hans-stb.de/fileadmin/hans/downloads/hans_partner-musterauswertung_rechnungswesen.pdf) · [Lexware Office: BWA für Bilanzierer](https://help.lexware.de/de-form/articles/548002-die-bwa-fur-bilanzierer)
+**Stand:** 2027-01-01
 
 ---
 

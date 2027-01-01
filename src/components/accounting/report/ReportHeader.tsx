@@ -1,6 +1,6 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { buttonClass } from "@/components/ui/Button";
-import { PrintButton } from "./PrintButton";
+import { ReportActions, type ReportFileTarget } from "./ReportActions";
 
 export interface HeaderNotice {
   code: string;
@@ -20,24 +20,19 @@ interface Props {
   notices: readonly HeaderNotice[];
   /** Fälligkeit u. ä. */
   children?: React.ReactNode;
-  /** Link zum CSV-Export (nur Bildschirm). */
+  /** Eigener Link zum CSV-Export (nur Bildschirm); ohne Angabe der von `file`. */
   csvHref?: string;
+  /** Auswertung als Datei: PDF, CSV und Versand an die Steuerberatung. */
+  file?: ReportFileTarget;
 }
 
 /** Kopf jeder Auswertung: Vorerfassungshinweis, PARTIAL-Warnkopf, Zeitraum, Hinweise und Druck. */
-export function ReportHeader({ title, disclaimer, partialWarning, meta, complete, notices, children, csvHref }: Props) {
+export function ReportHeader({ title, disclaimer, partialWarning, meta, complete, notices, children, csvHref, file }: Props) {
   return (
     <header className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">{title}</h1>
-        <div className="flex gap-2 print:hidden">
-          {csvHref !== undefined && (
-            <a href={csvHref} className={buttonClass("secondary", "sm")}>
-              CSV herunterladen
-            </a>
-          )}
-          <PrintButton />
-        </div>
+        <ReportActions file={file} csvHref={csvHref} />
       </div>
       <p className="max-w-3xl text-sm font-medium text-ink-soft">{disclaimer}</p>
       {partialWarning !== null && (
@@ -76,9 +71,9 @@ export function YearNav({ base, years, year, extra }: { base: string; years: rea
   return (
     <nav aria-label="Jahr" className="flex flex-wrap gap-2 print:hidden">
       {years.map((y) => (
-        <Link key={y} href={`${base}?${qs(y)}`} aria-current={y === year ? "page" : undefined} className={buttonClass(y === year ? "primary" : "secondary", "sm")}>
+        <AllowedLink hide key={y} href={`${base}?${qs(y)}`} aria-current={y === year ? "page" : undefined} className={buttonClass(y === year ? "primary" : "secondary", "sm")}>
           {y}
-        </Link>
+        </AllowedLink>
       ))}
     </nav>
   );
@@ -90,9 +85,9 @@ export function FormYearNav({ base, years, year, formYear, extra }: { base: stri
     <nav aria-label="Formularjahr" className="flex flex-wrap items-center gap-2 text-sm print:hidden">
       <span className="text-ink-muted">Formularjahr</span>
       {years.map((fy) => (
-        <Link key={fy} href={`${base}?${qs(fy)}`} aria-current={fy === formYear ? "page" : undefined} className={buttonClass(fy === formYear ? "primary" : "secondary", "sm")}>
+        <AllowedLink hide key={fy} href={`${base}?${qs(fy)}`} aria-current={fy === formYear ? "page" : undefined} className={buttonClass(fy === formYear ? "primary" : "secondary", "sm")}>
           {fy}
-        </Link>
+        </AllowedLink>
       ))}
     </nav>
   );

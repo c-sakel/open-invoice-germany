@@ -106,6 +106,10 @@ model Organization {
   inboundMailMessages     InboundMailMessage[]
   inboundMailAttachments  InboundMailAttachment[]
   pluginConnections       PluginConnection[]
+  shopConnections         ShopConnection[]
+  shopOrders              ShopOrder[]
+  shopRefunds             ShopRefund[]
+  shopRuns                ShopRun[]
   pluginDocuments         PluginDocument[]
   bankFetchSettings       BankFetchSettings?
   bankConnections         BankConnection[]
@@ -113,6 +117,7 @@ model Organization {
   bankFetchRuns           BankFetchRun[]
   datevExportItems        DatevExportItem[]
   accountingSettings      AccountingSettings?
+  advisorReportSettings   AdvisorReportSettings?
   fiscalYears             FiscalYear[]
   ledgerAccounts          LedgerAccount[]
   bookingCategories       BookingCategory[]
@@ -127,6 +132,7 @@ model Organization {
   bankAssignments         BankAssignment[]
   externalIncomes         ExternalIncome[]
   costCenters             CostCenter[]
+  projects                Project[]
   externalIncomeLines     ExternalIncomeLine[]
   externalIncomePayments  ExternalIncomePayment[]
   bankRules               BankRule[]
@@ -150,6 +156,7 @@ model Organization {
   ossReturns              OssReturn[]
   users                   User[]
   userInvitations         UserInvitation[]
+  userAccess              UserAccess[]
 }
 
 /// Kunde / Leistungsempfänger.
@@ -223,6 +230,7 @@ model Customer {
   customerNotes           CustomerNote[]
   timeEntries             TimeEntry[]
   timeTimers              TimeTimer[]
+  projects                Project[]
   userTasks               UserTask[]
   externalIncomes         ExternalIncome[]
 
@@ -377,6 +385,8 @@ model Quote {
   deliveryTerms            String?
   paymentTerms             String?
   customerReference        String? // Kundenreferenz/Bestellnummer des Kunden
+  projectId                String? // Projekt (Auftrag mit Anfang und Ende): rein intern, jederzeit aenderbar
+  project                  Project?         @relation(fields: [projectId], references: [id], onDelete: Restrict)
   printOptionsJson         String? // Phase 7, Task 1 (§36) — Ueberschreibung der globalen PrintSettings (printOptionsOverrideSchema), nur bei status DRAFT aenderbar
   contactPersonId          String?
   contactPerson            ContactPerson?   @relation(fields: [contactPersonId], references: [id], onDelete: SetNull)
@@ -415,6 +425,7 @@ model Quote {
   @@index([customerId])
   @@index([contactPersonId])
   @@index([billingAddressId])
+  @@index([projectId])
 }
 
 model QuoteLine {
@@ -466,6 +477,8 @@ model Invoice {
   internalReference         String? // interne Referenz, nur intern
   costCenterId              String? // Kostenstelle: rein intern, auch nach der Festschreibung aenderbar (src/domain/cost-center/assign.ts)
   costCenter                CostCenter?       @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
+  projectId                 String? // Projekt (Auftrag mit Anfang und Ende): rein intern, jederzeit aenderbar
+  project                   Project?          @relation(fields: [projectId], references: [id], onDelete: Restrict)
   contactPersonId           String?
   contactPerson             ContactPerson?    @relation(fields: [contactPersonId], references: [id], onDelete: SetNull)
   billingAddressId          String?
@@ -576,12 +589,15 @@ model Invoice {
   directDebitSnapshotJson String? // BG-19-Snapshot beim Festschreiben (directDebitSnapshotSchema), sonst NULL
   timeEntries             TimeEntry[]
   userTasks               UserTask[]
+  shopOrder               ShopOrder?              @relation("ShopOrderInvoice")
+  shopRefund              ShopRefund?             @relation("ShopRefundCredit")
 
   @@index([orgId])
   @@index([orgId, updatedAt]) // Phase 18d: Abgleich updatedSince
   @@index([orgId, finalizedAt])
   @@index([orgId, issueDate]) // Rechnungsliste sortiert nach Datum
   @@index([costCenterId])
+  @@index([projectId])
   @@index([customerId])
   @@index([recurringInvoiceId])
   @@index([paymentMethodId])
@@ -1269,11 +1285,13 @@ model User {
   totpLastStep        Int? // zuletzt akzeptierter TOTP-Schritt (Replay-Schutz)
   recoveryCodes       RecoveryCode[]
   passwordResetTokens PasswordResetToken[]
+  sessions            UserSession[]
+  passkeys            UserPasskey[]
 
   // Benutzer und Rechte. Der Standard ist die Rolle mit den wenigsten Rechten; das Konto der Einrichtung setzt INHABER.
   orgId           String? // null = Konto entstand vor dem Unternehmen (Einrichtung), wird beim Anlegen zugeordnet
   org             Organization? @relation(fields: [orgId], references: [id], onDelete: Restrict)
-  role            String        @default("STEUERBUERO") // INHABER | MITARBEIT | STEUERBUERO
+  role            String        @default("STEUERBUERO") // INHABER | MITARBEIT | STEUERBUERO | ZEITEN | INDIVIDUELL
   blockedAt       DateTime? // gesperrt: keine Anmeldung, keine Sitzung
   accessExpiresAt DateTime? // Zugang endet zu diesem Zeitpunkt (nie bei INHABER)
   totpRequired    Boolean       @default(false) // ohne 2FA nur die Seite Konto
@@ -1282,13 +1300,55 @@ model User {
   @@index([orgId, role])
 }
 
+/// Angemeldetes Gerät: eine Zeile je Anmeldung. Das Cookie trägt nur die Kennung; ohne Zeile gibt es keine Sitzung.
+model UserSession {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  method     String // PASSWORT | ZWEI_FAKTOR | PASSKEY
+  device     String // lesbar, z. B. "Chrome auf macOS"
+  ip         String?
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  expiresAt  DateTime
+
+  @@index([userId, expiresAt])
+}
+
+/// Passkey (WebAuthn) eines Kontos. Gespeichert ist nur der öffentliche Schlüssel.
+model UserPasskey {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialId String    @unique
+  publicKey    String // COSE, base64url
+  counter      BigInt    @default(0)
+  transports   String?
+  name         String
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+
+  @@index([userId, createdAt])
+}
+
+/// Offene Passkey-Abfrage: einmalig, wenige Minuten gültig. userId nur beim Hinzufügen.
+model PasskeyChallenge {
+  id        String   @id @default(cuid())
+  challenge String
+  userId    String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
 /// Einladung eines Benutzers (nur SHA-256 des Tokens gespeichert, einmalig, befristet).
 model UserInvitation {
   id              String       @id @default(cuid())
   orgId           String
   org             Organization @relation(fields: [orgId], references: [id])
   email           String
-  role            String // INHABER | MITARBEIT | STEUERBUERO
+  role            String // wie User.role
   totpRequired    Boolean      @default(false)
   accessExpiresAt DateTime?
   tokenHash       String       @unique
@@ -1299,6 +1359,21 @@ model UserInvitation {
   createdAt       DateTime     @default(now())
 
   @@index([orgId, createdAt])
+}
+
+/// Eigene Rechte je Bereich fuer Konten mit der Rolle INDIVIDUELL. Je Adresse statt je Konto: die Auswahl steht schon bei der
+/// Einladung fest. Eine Zeile allein gibt keine Rechte, massgeblich ist zuerst User.role.
+model UserAccess {
+  id         String       @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id])
+  email      String
+  rightsJson String // {"RECHNUNGEN":"READ",...}, Stufen NONE | READ | WRITE
+  updatedBy  String
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@unique([orgId, email])
 }
 
 /// Einmalige Wiederherstellungscodes fuer den zweiten Faktor (nur HMAC gespeichert).
@@ -1345,6 +1420,7 @@ model ChangeLog {
   @@unique([orgId, prevHash])
   @@index([orgId])
   @@index([entity, entityId])
+  @@index([orgId, actor, at])
 }
 
 /// Angebotsannahme-Link (Phase 3b). orgId wie EmailLog als reines Feld ohne Relation
@@ -1552,6 +1628,8 @@ model TravelEntry {
   purpose         String
   customerId      String?
   customer        Customer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  projectId       String? // Projekt (Auftrag mit Anfang und Ende): rein intern, jederzeit aenderbar
+  project         Project?         @relation(fields: [projectId], references: [id], onDelete: Restrict)
   km              Int? // einfache Strecke in vollen Kilometern, nur DRIVE
   roundTrip       Boolean          @default(false)
   vehicle         String? // CAR | OTHER, nur DRIVE
@@ -1571,6 +1649,7 @@ model TravelEntry {
   @@index([orgId, day])
   @@index([receiptId])
   @@index([customerId])
+  @@index([projectId])
 }
 
 /// Notiz an der Kundenkarte, frei aenderbar und loeschbar (kein Buchungsbeleg); `remindOn` meldet sich einmal am Berliner Tag.
@@ -1591,6 +1670,40 @@ model CustomerNote {
   @@index([orgId, remindOn])
 }
 
+/// Projekt: ein Auftrag mit Anfang und Ende, an dem Zeiten, Rechnungen, Angebote, Belege, Fahrten und Aufgaben haengen. Nicht
+/// zu verwechseln mit der Kostenstelle (dauerhafter Bereich). Loeschen nur unbenutzt, sonst abschliessen.
+model Project {
+  id               String            @id @default(cuid())
+  orgId            String
+  org              Organization      @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  number           String? // Nummer oder Kuerzel
+  name             String
+  customerId       String?
+  customer         Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  color            String            @default("blue")
+  status           String            @default("ACTIVE") // ACTIVE | PAUSED | DONE
+  startOn          String? // JJJJ-MM-TT
+  endOn            String? // JJJJ-MM-TT
+  budgetMinutes    Int?
+  budgetCents      Int? // netto
+  rateCents        Int? // Stundensatz; NULL = wie zuletzt beim Kunden, 0 = Stunden werden nicht berechnet
+  note             String?
+  createdBy        String
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  invoices         Invoice[]
+  quotes           Quote[]
+  incomingInvoices IncomingInvoice[]
+  travelEntries    TravelEntry[]
+  timeEntries      TimeEntry[]
+  timeTimers       TimeTimer[]
+  userTasks        UserTask[]
+
+  @@unique([orgId, number])
+  @@index([orgId, status])
+  @@index([customerId])
+}
+
 /// Erfasste Zeit je Kunde. `invoiceId` gesetzt = steht auf dieser Rechnung (oder deren Entwurf); wird der Entwurf verworfen,
 /// ist die Zeit wieder offen.
 model TimeEntry {
@@ -1602,6 +1715,10 @@ model TimeEntry {
   day        String // JJJJ-MM-TT
   minutes    Int
   activity   String
+  startTime  String? // HH:MM, nur zur Angabe auf dem Nachweis
+  endTime    String? // HH:MM
+  projectId  String? // Projekt; aenderbar, solange die Zeit auf keiner Rechnung steht
+  project    Project?     @relation(fields: [projectId], references: [id], onDelete: Restrict)
   rateCents  Int // Stundensatz netto (Kleinunternehmer: Endpreis)
   billable   Boolean      @default(true)
   invoiceId  String?
@@ -1613,6 +1730,8 @@ model TimeEntry {
   @@index([orgId, customerId, invoiceId])
   @@index([orgId, day])
   @@index([invoiceId])
+  @@index([projectId])
+  @@index([orgId, createdBy, day])
 }
 
 /// Laufende Stoppuhr, hoechstens eine je Firma und Anmeldung; laeuft auf dem Server weiter, auch wenn das Handy schlaeft.
@@ -1625,10 +1744,13 @@ model TimeTimer {
   customerId String
   customer   Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
   activity   String
+  projectId  String? // Projekt
+  project    Project?     @relation(fields: [projectId], references: [id], onDelete: Restrict)
   rateCents  Int
 
   @@unique([orgId, startedBy])
   @@index([customerId])
+  @@index([projectId])
 }
 
 /// Eigene Aufgabe (sevDesk "Meine Aufgaben"), kein Buchungsbeleg und nicht zu verwechseln mit PostingTask. Hoechstens eine der
@@ -1653,6 +1775,8 @@ model UserTask {
   incomingInvoiceId String?
   incomingInvoice   IncomingInvoice? @relation(fields: [incomingInvoiceId], references: [id], onDelete: SetNull)
   previousId        String?          @unique // erledigte Aufgabe, aus der diese entstanden ist (ohne FK)
+  projectId         String? // Projekt (Auftrag mit Anfang und Ende): rein intern, jederzeit aenderbar
+  project           Project?         @relation(fields: [projectId], references: [id], onDelete: Restrict)
   createdBy         String
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
@@ -1662,6 +1786,7 @@ model UserTask {
   @@index([invoiceId])
   @@index([quoteId])
   @@index([incomingInvoiceId])
+  @@index([projectId])
 }
 
 /// Von Hand abgehakter Punkt der Checkliste zum Jahreswechsel; alles andere wird bei jedem Aufruf aus den Daten geprueft.
@@ -1691,6 +1816,7 @@ model ActivityLog {
   dataJson   String?
 
   @@index([orgId, entityType, entityId, at])
+  @@index([orgId, actor, at])
 }
 
 /// In-App-Benachrichtigung je Organisation (Phase 8b, Task 3) — erzeugt vom Scheduler-Job
@@ -1764,17 +1890,24 @@ model InvoiceAutoSend {
 /// scopesJson: kommagetrennte Liste aus read/write/send/admin, via Zod geparst — kein
 /// Prisma-Enum/Array fuer SQLite/Postgres-Portabilitaet (siehe Kopfkommentar der Datei).
 model ApiKey {
-  id         String    @id @default(cuid())
-  orgId      String
-  name       String
-  keyHash    String    @unique
-  prefix     String
-  scopesJson String
-  lastUsedAt DateTime?
-  expiresAt  DateTime?
-  revokedAt  DateTime?
-  createdBy  String?
-  createdAt  DateTime  @default(now())
+  id             String    @id @default(cuid())
+  orgId          String
+  name           String
+  keyHash        String    @unique
+  prefix         String
+  scopesJson     String
+  lastUsedAt     DateTime?
+  expiresAt      DateTime?
+  revokedAt      DateTime?
+  createdBy      String?
+  createdAt      DateTime  @default(now())
+  /// Stufe je Arbeitsbereich als JSON (src/lib/auth/areas.ts); NULL = alle Bereiche (Schluessel von frueher).
+  rightsJson     String?
+  /// Erlaubte Absender als JSON-Liste (Adresse oder CIDR); NULL = von ueberall.
+  allowedIpsJson String?
+  lastUsedIp     String?
+  /// Bei einem erneuerten Schluessel: der Vorgaenger, der in der Uebergangszeit weiter gilt (ohne FK).
+  replacesId     String? @unique
 
   @@index([orgId])
 }
@@ -1822,8 +1955,13 @@ model ApiRequestLog {
   responseBody  String?
   bodyTruncated Boolean  @default(false)
   createdAt     DateTime @default(now())
+  source        String   @default("REST") // REST | MCP
+  tool          String? // nur MCP: Name des Werkzeugs
+  connectionId  String? // nur MCP: verbundener Assistent (McpConnection, ohne FK)
 
   @@index([orgId, createdAt])
+  @@index([orgId, apiKeyId, createdAt])
+  @@index([orgId, requestId])
   @@index([orgId, status, createdAt])
   // Ohne orgId-Praefix: der Aufraeumjob scannt ueber alle Organisationen
   // (gleiches Muster wie WebhookDelivery.@@index([status, nextAttemptAt])).
@@ -1838,7 +1976,60 @@ model ApiSettings {
   logBodies     Boolean  @default(false)
   retentionDays Int      @default(7)
   maxRows       Int      @default(2000)
+  /// KI-Assistenten duerfen sich ueber /api/mcp verbinden.
+  mcpEnabled    Boolean  @default(false)
   updatedAt     DateTime @updatedAt
+}
+
+/// Verbundener KI-Assistent (MCP ueber HTTP): wer zugestimmt hat und was er darf. Trennen setzt `revokedAt`, alle Token sind
+/// damit sofort ungueltig. `clientId` ist die https-Adresse der Client-Beschreibung (Client ID Metadata Document).
+model McpConnection {
+  id           String     @id @default(cuid())
+  orgId        String
+  userId       String // Inhaber, der zugestimmt hat (ohne FK); gesperrt oder kein Inhaber mehr = keine Token mehr
+  clientId     String
+  clientName   String
+  access       String // READ | WRITE
+  irreversible Boolean    @default(false) // darf festschreiben, verschicken, stornieren (nur mit WRITE)
+  createdAt    DateTime   @default(now())
+  lastUsedAt   DateTime?
+  revokedAt    DateTime?
+  tokens       McpToken[]
+
+  @@index([orgId, createdAt])
+}
+
+/// Einmaliger Autorisierungscode (OAuth 2.1 mit PKCE), 60 Sekunden gueltig. Nur die Pruefsumme des Codes.
+model McpAuthCode {
+  id            String    @id @default(cuid())
+  orgId         String
+  codeHash      String    @unique
+  connectionId  String // entsteht mit der Zustimmung; wird ein Code zweimal eingeloest, faellt die Verbindung
+  clientId      String
+  redirectUri   String
+  codeChallenge String
+  resource      String
+  expiresAt     DateTime
+  usedAt        DateTime?
+
+  @@index([expiresAt])
+}
+
+/// Zugriffs- und Erneuerungstoken eines Assistenten. Nur Pruefsummen; ein Erneuerungstoken gilt einmal (`usedAt`).
+model McpToken {
+  id           String        @id @default(cuid())
+  orgId        String
+  connectionId String
+  connection   McpConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  kind         String // ACCESS | REFRESH
+  tokenHash    String        @unique
+  resource     String
+  expiresAt    DateTime
+  usedAt       DateTime?
+  createdAt    DateTime      @default(now())
+
+  @@index([connectionId])
+  @@index([expiresAt])
 }
 
 /// Webhook-Endpunkt einer Organisation (Phase 10, Task 5/10b) — URL + verschluesseltes
@@ -2089,37 +2280,41 @@ model PostalJobEvent {
 
 /// Kundenportal: Einstellungen je Organisation (eigene Tabelle, nicht DocumentSettings).
 model CustomerPortalSettings {
-  id           String       @id @default(cuid())
-  orgId        String       @unique
-  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  enabled      Boolean      @default(false)
-  linkDays     Int          @default(365)
-  showDunnings Boolean      @default(true)
-  showEInvoice Boolean      @default(true)
-  mailSubject  String?
-  mailBody     String?
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  id                String       @id @default(cuid())
+  orgId             String       @unique
+  org               Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  enabled           Boolean      @default(false)
+  linkDays          Int          @default(365)
+  showDunnings      Boolean      @default(true)
+  showEInvoice      Boolean      @default(true)
+  showQuotes        Boolean      @default(true) // verschickte Angebote und Auftragsbestaetigungen
+  requirePostalCode Boolean      @default(false) // Postleitzahl des Kunden abfragen, gilt sofort fuer alle Links
+  mailSubject       String?
+  mailBody          String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
 }
 
 /// Kundenportal: persoenlicher Link. Klartext-Token nie gespeichert (tokenHash), tokenEnc fuer Wiederabruf.
 model CustomerPortalLink {
-  id           String                @id @default(cuid())
-  orgId        String
-  org          Organization          @relation(fields: [orgId], references: [id])
-  customerId   String
-  customer     Customer              @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  tokenHash    String                @unique
-  tokenEnc     String
-  expiresAt    DateTime
-  revokedAt    DateTime?
-  revokedBy    String?
-  revokeReason String? // MANUAL | ROTATED | CUSTOMER_ARCHIVED
-  createdBy    String
-  createdAt    DateTime              @default(now())
-  lastViewedAt DateTime?
-  viewCount    Int                   @default(0)
-  events       CustomerPortalEvent[]
+  id                String                @id @default(cuid())
+  orgId             String
+  org               Organization          @relation(fields: [orgId], references: [id])
+  customerId        String
+  customer          Customer              @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  tokenHash         String                @unique
+  tokenEnc          String
+  expiresAt         DateTime
+  revokedAt         DateTime?
+  revokedBy         String?
+  revokeReason      String? // MANUAL | ROTATED | CUSTOMER_ARCHIVED
+  createdBy         String
+  createdAt         DateTime              @default(now())
+  lastViewedAt      DateTime?
+  viewCount         Int                   @default(0)
+  postalFails       Int                   @default(0) // falsche Postleitzahlen in Folge; 0 nach richtiger Eingabe
+  postalLockedUntil DateTime? // Pause nach mehreren falschen Postleitzahlen
+  events            CustomerPortalEvent[]
 
   @@index([orgId, customerId])
 }
@@ -2132,7 +2327,7 @@ model CustomerPortalEvent {
   link     CustomerPortalLink @relation(fields: [linkId], references: [id], onDelete: Restrict)
   at       DateTime           @default(now())
   kind     String // VIEW | DOWNLOAD
-  docType  String? // INVOICE | DUNNING
+  docType  String? // INVOICE | DUNNING | QUOTE
   docId    String?
   fileKind String? // PDF | UBL
 
@@ -2370,6 +2565,7 @@ model PaymentProviderAttempt {
   provider           String
   providerObjectId   String?
   providerPaymentRef String? /// Zahlungs-Id beim Anbieter (Stripe: PaymentIntent), nur NULL -> Wert
+  paypalRef          String? /// Vorgangsnummer bei PayPal, wenn darueber bezahlt wurde
   checkoutUrl        String?
   amountCents        Int
   currency           String
@@ -2382,6 +2578,7 @@ model PaymentProviderAttempt {
 
   @@unique([provider, providerObjectId])
   @@unique([provider, providerPaymentRef])
+  @@index([orgId, paypalRef])
   @@index([orgId, status, lastCheckedAt])
   @@index([payLinkId, createdAt])
 }
@@ -2538,6 +2735,8 @@ model IncomingInvoice {
   internalNote      String? // intern; nie in Export, Uebergabe, Pruefer-Export oder Druck
   costCenterId      String? // Kostenstelle, auch nach der Buchung aenderbar
   costCenter        CostCenter?                 @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
+  projectId         String? // Projekt (Auftrag mit Anfang und Ende): rein intern, jederzeit aenderbar
+  project           Project?                    @relation(fields: [projectId], references: [id], onDelete: Restrict)
   manualJson        String? // von Hand erfasste Kopfdaten (nur ohne Kopfdaten aus der Datei)
   dueAt             DateTime? // wirksame Faelligkeit (BT-9 aus der Datei, sonst von Hand)
   checkedAt         DateTime?
@@ -2586,6 +2785,7 @@ model IncomingInvoice {
   @@index([orgId, supplierContactId])
   @@index([duplicateOfId])
   @@index([costCenterId])
+  @@index([projectId])
 }
 
 /// Pruefergebnis (append-only); erneute Pruefung legt eine neue Zeile an.
@@ -2747,11 +2947,15 @@ model BankFetchSettings {
   updatedAt      DateTime     @updatedAt
 }
 
-/// Bankzugang (FinTS PIN/TAN, nur lesend). Wird nie geloescht, nur archiviert; PIN nur verschluesselt in pinEnc.
+/// Bankzugang (nur lesend). Wird nie geloescht, nur archiviert; PIN nur verschluesselt in pinEnc.
+/// kind FINTS = FinTS mit PIN/TAN; ONLINE = Kontoinformationsdienst; PAYPAL = PayPal-Konto (Zugangsdaten beider nur verschluesselt in secretEnc,
+/// bankCode, url und userId sind dort leer).
 model BankConnection {
   id                     String                  @id @default(cuid())
   orgId                  String
   org                    Organization            @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  kind                   String                  @default("FINTS") // FINTS | ONLINE | PAYPAL
+  secretEnc              String?
   label                  String
   bankCode               String
   url                    String
@@ -2798,6 +3002,13 @@ model BankConnectionAccount {
   camtSupported Boolean        @default(false)
   selected      Boolean        @default(false)
   lastFetchedTo DateTime?
+  /// Nur ONLINE und PAYPAL: Kennung beim Dienst, Name der Bank und Ende der Freigabe laut Bank.
+  externalId    String?
+  bankName      String?
+  consentUntil  DateTime?
+  /// Letzter von der Quelle gemeldeter Stand (nur Anzeige, nie Grundlage einer Buchung).
+  balanceCents  Int?
+  balanceAt     DateTime?
   runs          BankFetchRun[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
@@ -2858,6 +3069,22 @@ model AccountingSettings {
 }
 
 /// Geschaeftsjahr je Firma: Versteuerungsart als Snapshot, Vollstaendigkeit COMPLETE | PARTIAL (kein Status FINAL).
+/// Versand der Auswertungen an die Steuerberatung: hoechstens eine Zeile je Firma. Automatik ist ohne ausdrueckliches Einschalten aus.
+model AdvisorReportSettings {
+  id             String       @id @default(cuid())
+  orgId          String       @unique
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  email          String
+  kindsJson      String       @default("[]") // Auswertungen (SENDABLE_KINDS)
+  includeCsv     Boolean      @default(true)
+  autoEnabled    Boolean      @default(false)
+  autoDay        Int          @default(10) // Tag im Monat, ab dem der Vormonat verschickt wird (1 bis 28)
+  lastAutoPeriod String? // zuletzt automatisch verschickter Monat JJJJ-MM (hoechstens ein Versand je Monat)
+  updatedBy      String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
 model FiscalYear {
   id                      String       @id @default(cuid())
   orgId                   String
@@ -3149,7 +3376,7 @@ model BankAssignment {
   transactionId            String
   transaction              BankTransaction        @relation("BankAssignmentTx", fields: [transactionId], references: [id], onDelete: Restrict)
   kind                     String // ASSIGN | UNDO
-  target                   String // INCOMING_PAYMENT | INCOMING_PAID | CATEGORY | CASH | INCOME_PAYMENT
+  target                   String // INCOMING_PAYMENT | INCOMING_PAID | CATEGORY | CASH | INCOME_PAYMENT | RECORDED
   amountCents              Int // > 0
   categoryKey              String?
   taxCode                  String?
@@ -3170,6 +3397,7 @@ model BankAssignment {
   refAssignmentId          String?                @unique
   refAssignment            BankAssignment?        @relation("BankAssignmentUndo", fields: [refAssignmentId], references: [id], onDelete: Restrict)
   undoneBy                 BankAssignment?        @relation("BankAssignmentUndo")
+  recordedKey              String? // schon eingetragene Zahlung (target RECORDED): order:<Bestellung> | payment:<Zahlung>
   reason                   String?
   text                     String?
   createdBy                String
@@ -3180,6 +3408,7 @@ model BankAssignment {
   @@index([orgId, transactionId])
   @@index([orgId, incomingInvoiceId])
   @@index([orgId, incomeId])
+  @@index([orgId, recordedKey])
   @@index([counterpartTransactionId])
 }
 
@@ -3229,6 +3458,8 @@ model ExternalIncome {
   note             String?
   costCenterId     String? // Kostenstelle, auch nach dem Buchen aenderbar
   costCenter       CostCenter?             @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
+  buyerCountry     String? // Land des Käufers (ISO), für One-Stop-Shop und Schwelle
+  ossKind          String? // GOODS | SERVICE = Umsatz im One-Stop-Shop mit der Steuer des Käuferlands; NULL = deutsche Regeln
   correctsId       String?
   corrects         ExternalIncome?         @relation("ExternalIncomeCorrection", fields: [correctsId], references: [id], onDelete: Restrict)
   corrections      ExternalIncome[]        @relation("ExternalIncomeCorrection")
@@ -3247,6 +3478,8 @@ model ExternalIncome {
   lines            ExternalIncomeLine[]
   payments         ExternalIncomePayment[]
   bankAssignments  BankAssignment[]
+  shopOrders       ShopOrder[]
+  shopRefunds      ShopRefund[]
 
   @@unique([orgId, originalSha256])
   @@index([orgId, status, issueDate])
@@ -3283,7 +3516,7 @@ model ExternalIncomePayment {
   amountCents       Int
   skontoCents       Int                    @default(0)
   paidAt            DateTime
-  method            String                 @default("TRANSFER") // TRANSFER | CASH | CARD | SEPA
+  method            String                 @default("TRANSFER") // TRANSFER | CASH | CARD | SEPA | ONLINE
   note              String?
   reversesPaymentId String?                @unique
   reversesPayment   ExternalIncomePayment? @relation("ExternalIncomePaymentReversal", fields: [reversesPaymentId], references: [id], onDelete: Restrict)
@@ -3378,6 +3611,8 @@ model CashEntry {
   kind                String // CATEGORY | BANK | COUNT_DIFF | REVERSAL
   categoryKey         String?
   taxCode             String?
+  /// Aufgeteilter Eintrag: Teile mit Kategorie, Steuerschluessel und Betrag als JSON; categoryKey nennt dann den groessten Teil.
+  splitJson           String?
   text                String
   journalEntryId      String          @unique
   journalEntry        JournalEntry    @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
@@ -3697,4 +3932,132 @@ model FinancePlanLine {
   updatedAt  DateTime     @updatedAt
 
   @@unique([orgId, year, groupKey])
+}
+
+/// Verbundener Onlineshop oder Marktplatz. Zugangsdaten nur verschluesselt; es wird nie in den Shop geschrieben.
+model ShopConnection {
+  id             String       @id @default(cuid())
+  orgId          String
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  provider       String // WOOCOMMERCE | SHOPIFY | SHOPWARE | AMAZON
+  name           String
+  status         String       @default("SETUP") // SETUP | ACTIVE | PAUSED | REMOVED
+  host           String? // Rechnername des Shops, bei AMAZON leer
+  configJson     String       @default("{}") // nur nicht geheime Felder
+  secretsEnc     String? // JSON der geheimen Felder
+  tokenEnc       String? // JSON { accessToken, expiresAt }
+  testedAt       DateTime? // letzter erfolgreicher Verbindungstest
+  mode           String? // INVOICE | INCOME
+  invoiceAction  String       @default("DRAFT") // DRAFT | FINAL
+  sendMail       Boolean      @default(false)
+  incomeGrouping String       @default("SINGLE") // SINGLE | DAILY
+  autoBook       Boolean      @default(false) // Einnahmen sofort buchen statt als Entwurf
+  recordPayments Boolean      @default(true) // bezahlte Bestellungen sofort als bezahlt eintragen
+  goodsKind      String       @default("GOODS") // GOODS | SERVICE
+  syncProducts   Boolean      @default(false)
+  deductStock    Boolean      @default(false)
+  importFrom     DateTime? // Bestellungen vor diesem Tag werden nicht uebernommen
+  syncedUntil    DateTime? // alles bis hier ist gelesen
+  productsAt     DateTime? // letzter Abgleich der Artikel
+  lastRunAt      DateTime?
+  lastRunOk      Boolean?
+  lastRunError   String? // nur Fehlercode
+  createdBy      String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  orders         ShopOrder[]
+  runs           ShopRun[]
+
+  @@index([orgId, status])
+}
+
+/// Bestellung eines Shops, je Verbindung genau einmal. Aus ihr entsteht hoechstens eine Rechnung oder Einnahme.
+model ShopOrder {
+  id             String          @id @default(cuid())
+  orgId          String
+  org            Organization    @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  connectionId   String
+  connection     ShopConnection  @relation(fields: [connectionId], references: [id], onDelete: Restrict)
+  externalId     String
+  number         String
+  orderedAt      DateTime
+  paidAt         DateTime?
+  externalStatus String
+  currency       String
+  netCents       Int
+  taxCents       Int
+  grossCents     Int
+  buyerName      String?
+  buyerCountry   String?
+  paymentLabel   String?
+  paymentMethod  String? // Code der Zahlungsart in diesem Programm
+  transactionId  String?
+  feeCents       Int?
+  dataJson       String // geprueft und vereinheitlicht, siehe src/lib/shop/types.ts
+  contentHash    String
+  state          String          @default("OPEN") // WAITING | OPEN | REVIEW | DONE | IGNORED | FAILED
+  reasonCode     String?
+  reasonText     String? // eigene Meldung des Programms, z. B. fehlende Steuernummer
+  attempts       Int             @default(0)
+  invoiceId      String?         @unique
+  invoice        Invoice?        @relation("ShopOrderInvoice", fields: [invoiceId], references: [id], onDelete: Restrict)
+  incomeId       String?
+  income         ExternalIncome? @relation(fields: [incomeId], references: [id], onDelete: Restrict)
+  paymentAt      DateTime? // Zahlung an Rechnung bzw. Einnahme eingetragen
+  processedAt    DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  refunds        ShopRefund[]
+
+  @@unique([connectionId, externalId])
+  @@index([orgId, state])
+  @@index([connectionId, orderedAt])
+  @@index([incomeId])
+}
+
+/// Erstattung zu einer Bestellung, je Bestellung genau einmal.
+model ShopRefund {
+  id              String          @id @default(cuid())
+  orgId           String
+  org             Organization    @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  orderId         String
+  order           ShopOrder       @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  externalId      String
+  refundedAt      DateTime
+  grossCents      Int // positiv
+  dataJson        String
+  state           String          @default("OPEN") // OPEN | REVIEW | DONE | IGNORED | FAILED
+  reasonCode      String?
+  reasonText      String? // eigene Meldung des Programms, z. B. fehlende Steuernummer
+  creditInvoiceId String?         @unique
+  creditInvoice   Invoice?        @relation("ShopRefundCredit", fields: [creditInvoiceId], references: [id], onDelete: Restrict)
+  incomeId        String?
+  income          ExternalIncome? @relation(fields: [incomeId], references: [id], onDelete: Restrict)
+  processedAt     DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@unique([orderId, externalId])
+  @@index([orgId, state])
+  @@index([incomeId])
+}
+
+/// Sichtbares Protokoll der Abrufe eines Shops (nur Zahlen und Fehlercodes).
+model ShopRun {
+  id           String         @id @default(cuid())
+  orgId        String
+  org          Organization   @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  connectionId String
+  connection   ShopConnection @relation(fields: [connectionId], references: [id], onDelete: Restrict)
+  trigger      String // SCHEDULE | MANUAL | FILE
+  startedAt    DateTime
+  finishedAt   DateTime?
+  errorCode    String?
+  ordersRead   Int            @default(0)
+  ordersNew    Int            @default(0)
+  done         Int            @default(0)
+  review       Int            @default(0)
+  failed       Int            @default(0)
+
+  @@index([connectionId, startedAt])
 }

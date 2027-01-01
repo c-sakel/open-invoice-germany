@@ -9,6 +9,9 @@ import type { PaymentMethod } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { paymentMethodSchema } from "@/schemas";
 import { parsePatch } from "@/schemas/partial-input";
+import { logBankChange } from "@/domain/masterdata/bank-change";
+
+const bankFields = (m: PaymentMethod) => ({ bankIban: m.bankIban, bankBic: m.bankBic, bankName: m.bankName });
 
 export class PaymentMethodNotFoundError extends Error {}
 /** Systemmethoden (isSystem) duerfen nur in name/description/paymentTermsDays/invoiceText/
@@ -31,7 +34,7 @@ export async function listPaymentMethods(orgId: string): Promise<PaymentMethod[]
  * Systemmethode werden code/untdidCode/sortOrder aus der Eingabe ignoriert — diese
  * bleiben aus den Systemstammdaten (SYSTEM_PAYMENT_METHODS) bestehen.
  */
-export async function savePaymentMethod(orgId: string, id: string | null, rawInput: unknown): Promise<PaymentMethod> {
+export async function savePaymentMethod(orgId: string, id: string | null, rawInput: unknown, ctx: { actor: string } = { actor: "system" }): Promise<PaymentMethod> {
   try {
     return await dbInternal.$transaction(async (tx) => {
       if (id) {
@@ -57,11 +60,13 @@ export async function savePaymentMethod(orgId: string, id: string | null, rawInp
           data.untdidCode = input.untdidCode;
           data.sortOrder = input.sortOrder;
         }
-        return tx.paymentMethod.update({ where: { id: existing.id }, data });
+        const updated = await tx.paymentMethod.update({ where: { id: existing.id }, data });
+        await logBankChange(tx, { orgId, entityId: updated.id, target: "PAYMENT_METHOD", actor: ctx.actor, before: bankFields(existing), after: bankFields(updated) });
+        return updated;
       }
 
       const input = parsePatch(paymentMethodSchema, null, rawInput);
-      return tx.paymentMethod.create({
+      const created = await tx.paymentMethod.create({
         data: {
           orgId,
           code: input.code,
@@ -80,6 +85,8 @@ export async function savePaymentMethod(orgId: string, id: string | null, rawInp
           onlineProvider: input.onlineProvider,
         },
       });
+      await logBankChange(tx, { orgId, entityId: created.id, target: "PAYMENT_METHOD", actor: ctx.actor, before: null, after: bankFields(created) });
+      return created;
     });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {

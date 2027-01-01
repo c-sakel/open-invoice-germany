@@ -2,9 +2,9 @@
  * Zielverzeichnis fuer Dateiausgaben der MCP-Werkzeuge (Exporte): absolut, ohne Traversal, existiert als
  * Verzeichnis (Symlinks werden aufgeloest). Default: <Projekt>/exports.
  */
-import { mkdirSync, realpathSync, statSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { PROJECT_ROOT } from "../bootstrap";
+import { projectRoot } from "../project-root";
 
 export class OutputDirError extends Error {
   constructor(message: string) {
@@ -15,7 +15,7 @@ export class OutputDirError extends Error {
 
 export function resolveOutputDir(outputDir: string | undefined): string {
   if (!outputDir) {
-    const dir = path.join(PROJECT_ROOT, "exports");
+    const dir = path.join(projectRoot(), "exports");
     mkdirSync(dir, { recursive: true });
     return realpathSync(dir);
   }
@@ -29,4 +29,20 @@ export function resolveOutputDir(outputDir: string | undefined): string {
   }
   if (!statSync(real).isDirectory()) throw new OutputDirError("outputDir ist kein Verzeichnis.");
   return real;
+}
+
+/**
+ * Datei ablegen. Im eigenen Ordner exports/ ersetzt ein neuer Export den alten; in einem angegebenen Ordner wird eine
+ * vorhandene Datei mit anderem Inhalt nie ueberschrieben.
+ */
+export function writeOutputFile(dir: string, name: string, bytes: Uint8Array | string, outputDir: string | undefined): string {
+  const file = path.join(dir, name);
+  const content = typeof bytes === "string" ? Buffer.from(bytes, "utf8") : Buffer.from(bytes);
+  try {
+    writeFileSync(file, content, { flag: outputDir ? "wx" : "w" });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    if (!lstatSync(file).isFile() || !readFileSync(file).equals(content)) throw new OutputDirError(`${file} existiert bereits und bleibt unverändert.`);
+  }
+  return file;
 }

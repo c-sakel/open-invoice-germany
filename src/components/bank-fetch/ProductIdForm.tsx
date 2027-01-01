@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { FINTS_ORG_URL, PRODUCT_ID_NOTICE, PRODUCT_ID_STORED_NOTICE, SECRET_FIELD_HINT } from "./bank-fetch-ui";
 
 /** Produkt-ID der Installation. Das Feld ist nie vorbefüllt; die ID wird nie angezeigt, nur "hinterlegt". */
-export function ProductIdForm({ configured }: { configured: boolean }) {
+export function ProductIdForm({ configured, plain = false }: { configured: boolean; /** Nur das Feld, ohne Rahmen und Erklaerung (Schritt im Assistenten). */ plain?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [value, setValue] = useState("");
@@ -30,14 +30,18 @@ export function ProductIdForm({ configured }: { configured: boolean }) {
   }
 
   return (
-    <section aria-label="Produkt-ID" className="space-y-3 card p-5 text-sm">
-      <h2 className="font-semibold text-ink">Produkt-ID</h2>
-      <p role="note" className="max-w-3xl card p-5 text-ink-soft">
-        {PRODUCT_ID_NOTICE}{" "}
-        <a href={FINTS_ORG_URL} target="_blank" rel="noopener noreferrer" className="text-pen underline">
-          fints.org
-        </a>
-      </p>
+    <section aria-label="Produkt-ID" className={`space-y-3 text-sm${plain ? "" : " card p-5"}`}>
+      {plain ? null : (
+        <>
+          <h2 className="font-semibold text-ink">Produkt-ID</h2>
+          <p role="note" className="max-w-3xl text-ink-soft">
+            {PRODUCT_ID_NOTICE}{" "}
+            <a href={FINTS_ORG_URL} target="_blank" rel="noopener noreferrer" className="text-pen underline">
+              fints.org
+            </a>
+          </p>
+        </>
+      )}
       <ErrorBanner message={error ?? undefined} />
       {info ? <p className="text-ledger">{info}</p> : null}
       <form

@@ -164,7 +164,7 @@ const BANK_TX_COLUMNS: readonly CsvColumn[] = [
 const BANK_ASSIGNMENT_COLUMNS: readonly CsvColumn[] = [
   t("zuordnung_id"), t("umsatz_id"), t("art"), t("ziel"), amount("betrag"), t("kategorie"), t("steuerschluessel"), t("eingang_id"), t("eingang_zahlung_id"), t("buchung"),
   t("gegenumsatz_id"), t("regel_id"), t("aufhebung_von"), t("grund"), t("text"), t("erfasst_von"), dt("erfasst_am"),
-  t("einnahme_id"), t("einnahme_zahlung_id"),
+  t("einnahme_id"), t("einnahme_zahlung_id"), t("eingetragene_zahlung"),
 ];
 const BANK_BALANCE_COLUMNS: readonly CsvColumn[] = [
   t("import_id"), t("konto_iban"), t("auszug"), t("saldoart"), date("saldodatum"), amount("saldo"), t("waehrung"), dt("erfasst_am"),
@@ -177,7 +177,7 @@ const BANK_RULE_HIT_COLUMNS: readonly CsvColumn[] = [t("treffer_id"), t("regel_i
 const CASH_BOOK_COLUMNS: readonly CsvColumn[] = [t("kassenbuch_id"), t("name"), int("konto"), t("waehrung"), t("archiviert"), t("erstellt_von"), dt("erstellt_am")];
 const CASH_ENTRY_COLUMNS: readonly CsvColumn[] = [
   t("kassenbuch_id"), int("nr"), date("datum"), t("richtung"), amount("betrag"), t("art"), t("kategorie"), t("steuerschluessel"), t("text"), t("buchung"), int("storno_von_nr"),
-  t("zuordnung_id"), t("erfasst_von"), dt("erfasst_am"),
+  t("zuordnung_id"), t("erfasst_von"), dt("erfasst_am"), t("aufteilung"),
 ];
 const CASH_COUNT_COLUMNS: readonly CsvColumn[] = [
   t("kassenbuch_id"), date("datum"), amount("gezaehlt"), amount("buchbestand"), amount("differenz"), int("differenz_nr"), t("bemerkung"), t("erfasst_von"), dt("erfasst_am"),
@@ -220,12 +220,12 @@ const JOURNAL_TABLES: readonly TableDef[] = [
 
 export const BANK_CASH_TABLES: readonly TableDef[] = [
   { file: "bank_umsaetze.csv", name: "Bankumsaetze", description: "Importierte Bankumsaetze mit Buchungstag im Zeitraum (Gutschriften und Belastungen, unveraendert uebernommen); auszugsdatei nennt die archivierte Auszugsdatei im Ordner kontoauszuege/", columns: BANK_TX_COLUMNS },
-  { file: "bank_zuordnungen.csv", name: "Bankzuordnungen", description: "Zuordnungen der Bankumsaetze des Zeitraums (art ASSIGN) und ihre Aufhebungen (art UNDO, aufhebung_von nennt die aufgehobene Zuordnung); buchung = Journalbuchung jahr-nr", columns: BANK_ASSIGNMENT_COLUMNS },
+  { file: "bank_zuordnungen.csv", name: "Bankzuordnungen", description: "Zuordnungen der Bankumsaetze des Zeitraums (art ASSIGN) und ihre Aufhebungen (art UNDO, aufhebung_von nennt die aufgehobene Zuordnung); buchung = Journalbuchung jahr-nr; eingetragene_zahlung nennt bei ziel RECORDED die schon vorhandene Zahlung (order: Bestellung des Shops, payment: Zahlung)", columns: BANK_ASSIGNMENT_COLUMNS },
   { file: "bank_salden.csv", name: "Banksalden", description: "Salden aus den Kontoauszuegen mit Saldodatum im Zeitraum (OPBD Anfang, CLBD Schluss, ITBD Zwischen, CLAV verfuegbar, PRCD Vortag, ITAV Zwischen verfuegbar)", columns: BANK_BALANCE_COLUMNS },
   { file: "bank_regeln.csv", name: "Bankregeln", description: "Zuordnungsregeln der Firma (aktueller Stand; Autobuchungen tragen ihre Regel in bank_zuordnungen.csv)", columns: BANK_RULE_COLUMNS },
   { file: "bank_regeltreffer.csv", name: "Bankregeltreffer", description: "Trefferprotokoll der Regeln zu den Bankumsaetzen des Zeitraums (ergebnis SUGGESTED, AUTO_BOOKED, AUTO_SKIPPED)", columns: BANK_RULE_HIT_COLUMNS },
   { file: "kassen.csv", name: "Kassenbuecher", description: "Kassenbuecher der Firma mit Kassenkonto (aktueller Stand)", columns: CASH_BOOK_COLUMNS },
-  { file: "kassenbuch.csv", name: "Kassenbuch", description: "Kasseneintraege mit Datum im Zeitraum (lueckenlos je Kassenbuch nummeriert; Korrekturen als Gegeneintrag, storno_von_nr nennt den korrigierten Eintrag)", columns: CASH_ENTRY_COLUMNS },
+  { file: "kassenbuch.csv", name: "Kassenbuch", description: "Kasseneintraege mit Datum im Zeitraum (lueckenlos je Kassenbuch nummeriert; Korrekturen als Gegeneintrag, storno_von_nr nennt den korrigierten Eintrag; aufteilung nennt bei mehreren Kategorien die Teile als JSON, kategorie dann die wichtigste)", columns: CASH_ENTRY_COLUMNS },
   { file: "kassenzaehlungen.csv", name: "Kassenzaehlungen", description: "Kassenzaehlungen (Kassensturz) mit Datum im Zeitraum; differenz_nr nennt den Ausgleichseintrag in kassenbuch.csv", columns: CASH_COUNT_COLUMNS },
 ];
 
@@ -741,7 +741,7 @@ async function writeBankCashTables(orgId: string, window: Window, add: (file: st
       ...(cursor2 ? { cursor: { id: cursor2 }, skip: 1 } : {}),
       select: {
         id: true, transactionId: true, kind: true, target: true, amountCents: true, categoryKey: true, taxCode: true, incomingInvoiceId: true, incomingPaymentId: true,
-        counterpartTransactionId: true, ruleId: true, refAssignmentId: true, reason: true, text: true, createdBy: true, createdAt: true, incomeId: true, incomePaymentId: true,
+        counterpartTransactionId: true, ruleId: true, refAssignmentId: true, reason: true, text: true, createdBy: true, createdAt: true, incomeId: true, incomePaymentId: true, recordedKey: true,
         journalEntry: { select: { fiscalYear: true, seq: true } },
       },
     });
@@ -750,7 +750,7 @@ async function writeBankCashTables(orgId: string, window: Window, add: (file: st
     for (const a of page) {
       await add("bank_zuordnungen.csv", [
         a.id, a.transactionId, a.kind, a.target, formatCentsDe(a.amountCents), a.categoryKey, a.taxCode, a.incomingInvoiceId, a.incomingPaymentId, entryRef(a.journalEntry),
-        a.counterpartTransactionId, a.ruleId, a.refAssignmentId, a.reason, a.text, a.createdBy, formatDateTimeDe(a.createdAt), a.incomeId, a.incomePaymentId,
+        a.counterpartTransactionId, a.ruleId, a.refAssignmentId, a.reason, a.text, a.createdBy, formatDateTimeDe(a.createdAt), a.incomeId, a.incomePaymentId, a.recordedKey,
       ]);
     }
     if (page.length < PAGE) break;
@@ -820,7 +820,7 @@ async function writeBankCashTables(orgId: string, window: Window, add: (file: st
       take: PAGE,
       ...(cursor5 ? { cursor: { id: cursor5 }, skip: 1 } : {}),
       select: {
-        id: true, cashBookId: true, seq: true, entryDate: true, direction: true, amountCents: true, kind: true, categoryKey: true, taxCode: true, text: true, bankAssignmentId: true,
+        id: true, cashBookId: true, seq: true, entryDate: true, direction: true, amountCents: true, kind: true, categoryKey: true, taxCode: true, splitJson: true, text: true, bankAssignmentId: true,
         createdBy: true, createdAt: true, journalEntry: { select: { fiscalYear: true, seq: true } }, reversesCashEntry: { select: { seq: true } },
       },
     });
@@ -829,7 +829,7 @@ async function writeBankCashTables(orgId: string, window: Window, add: (file: st
     for (const e of page) {
       await add("kassenbuch.csv", [
         e.cashBookId, e.seq, formatBerlinDayDe(e.entryDate), e.direction, formatCentsDe(e.amountCents), e.kind, e.categoryKey, e.taxCode, e.text, entryRef(e.journalEntry),
-        e.reversesCashEntry?.seq ?? null, e.bankAssignmentId, e.createdBy, formatDateTimeDe(e.createdAt),
+        e.reversesCashEntry?.seq ?? null, e.bankAssignmentId, e.createdBy, formatDateTimeDe(e.createdAt), e.splitJson,
       ]);
     }
     if (page.length < PAGE) break;

@@ -54,8 +54,6 @@ export async function GET(req: Request): Promise<NextResponse> {
   if (req.headers.get("authorization")) {
     return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Session oder API-Schlüssel erforderlich." } }, { status: 401 });
   }
-  const url = new URL(req.url);
-  url.pathname = "/login";
-  url.searchParams.set("from", "/api/docs");
-  return NextResponse.redirect(url);
+  // Relativ: hinter einem Proxy traegt `req.url` die interne Adresse.
+  return new NextResponse(null, { status: 307, headers: { location: "/login?from=%2Fapi%2Fdocs" } });
 }

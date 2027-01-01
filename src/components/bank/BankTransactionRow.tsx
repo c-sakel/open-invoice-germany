@@ -1,7 +1,7 @@
 "use client";
 
 import { useMayEdit } from "@/components/auth/RoleProvider";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRef, useState, type ReactNode } from "react";
 import { confirmMatchAction, ignoreAction, reopenAction, returnAction, undoAction } from "@/app/bankabgleich/actions";
 import { createRuleFromLearnedAction } from "@/app/bankabgleich/accounting-actions";
@@ -17,7 +17,7 @@ import { BankIgnoreDialog } from "./BankIgnoreDialog";
 import { BankMatchDialog } from "./BankMatchDialog";
 import { BankReasonDialog } from "./BankReasonDialog";
 import { BankRowMenu, type RowMenuItem } from "./BankRowMenu";
-import { PROPOSAL_NOTE_LABELS, RETURN_REASON_LABELS, describeReturnResult, isOpenRow, originBadge, proposalReason, proposalText, restCents, type BankActionResult, type BankRowView } from "./bank-view";
+import { PROPOSAL_NOTE_LABELS, counterpartyLabel, RETURN_REASON_LABELS, describeReturnResult, isOpenRow, originBadge, proposalReason, proposalText, restCents, type BankActionResult, type BankRowView } from "./bank-view";
 
 const dayFmt = new Intl.DateTimeFormat("de-DE", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" });
 const TAG = "inline-block rounded px-1.5 py-0.5 text-xs font-medium";
@@ -45,12 +45,12 @@ export function BankTransactionRow({ row, exec, onAccept, catalog }: Props) {
   const matchRef = useRef<ConfirmDialogHandle>(null);
   const ignoreRef = useRef<ConfirmDialogHandle>(null);
   const open = isOpenRow(row);
-  // Rueckgabe einer eigenen Zahlung (OWN_RETURN) ist nie einer Kundenrechnung zuordenbar.
-  const openForMatch = open && row.direction === "CRDT" && row.kind !== "OWN_RETURN";
+  // Rueckgabe einer eigenen Zahlung (OWN_RETURN) und schon eingetragene Zahlungen sind keiner Kundenrechnung zuordenbar.
+  const openForMatch = open && row.direction === "CRDT" && row.kind !== "OWN_RETURN" && !row.recorded;
   const proposal = open ? (row.proposal ?? null) : null;
   const isReturn = row.status === "RETURN" || row.status === "RETURN_DONE";
   const undoable = row.matches.filter((m) => m.kind === "PAYMENT" && m.paymentId && !m.undone);
-  const name = row.counterpartyName ?? "Unbekannt";
+  const name = counterpartyLabel(row);
   const origin = originBadge(row.origin);
   const onMatch = (allocations: Parameters<Parameters<typeof BankMatchDialog>[0]["onConfirm"]>[0]) =>
     exec(confirmMatchAction(row.id, { allocations, expectedAllocatedCents: row.allocatedCents }), (d) => (d.payments === 1 ? "Gebucht." : `${d.payments} Zahlungen gebucht.`), true);
@@ -95,6 +95,13 @@ export function BankTransactionRow({ row, exec, onAccept, catalog }: Props) {
           ))}
           <span className="min-w-0 [overflow-wrap:anywhere]">{proposalReason(proposal)}</span>
         </p>
+      </div>
+    );
+  } else if (open && row.recorded) {
+    middle = (
+      <div className="rounded-[var(--radius-control)] bg-well px-4 py-3">
+        <p className="font-medium text-ink [overflow-wrap:anywhere]">Schon eingetragen: {row.recorded.label}</p>
+        <p className="mt-0.5 text-xs text-ink-soft">{row.recorded.text ?? "Sie wird gleich von selbst verbunden. Du musst nichts tun."}</p>
       </div>
     );
   } else if (open && row.matches.length === 0 && (row.assignments ?? []).length === 0) {
@@ -156,7 +163,7 @@ export function BankTransactionRow({ row, exec, onAccept, catalog }: Props) {
             Betroffene Zahlung: <AmountText text={row.returnSuggestions.map((s) => `${s.number} (${formatCents(s.amountCents, row.currency)}, ${RETURN_REASON_LABELS[s.reason]})`).join("; ")} />
           </p>
         ) : null}
-        {catalog ? <BankAssignmentList row={row} onDone={report(false)} /> : null}
+        <BankAssignmentList row={row} onDone={report(false)} />
         {row.matches.length > 0 ? (
           <ul className="text-xs text-ink-muted">
             {row.matches.map((m) => (
@@ -174,9 +181,9 @@ export function BankTransactionRow({ row, exec, onAccept, catalog }: Props) {
             {busy ? "Wird gebucht …" : "Annehmen"}
           </Button>
         ) : proposal?.kind === "RECEIPT" ? (
-          <Link href={`/eingang/${encodeURIComponent(proposal.incomingInvoiceId)}?zahlung=${encodeURIComponent(row.id)}`} className={`${buttonClass("primary", "sm")} ${ACTION}`}>
+          <AllowedLink hide href={`/eingang/${encodeURIComponent(proposal.incomingInvoiceId)}?zahlung=${encodeURIComponent(row.id)}`} className={`${buttonClass("primary", "sm")} ${ACTION}`}>
             Beleg prüfen
-          </Link>
+          </AllowedLink>
         ) : null}
         {catalog && open ? (
           <BankAssignDialog row={row} catalog={catalog} triggerLabel={changeLabel} {...(openForMatch ? { onMatchInvoice: () => matchRef.current?.open() } : {})} onDone={report(true)} />

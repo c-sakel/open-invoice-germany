@@ -1,7 +1,7 @@
 "use client";
 
 import { useMayEdit } from "@/components/auth/RoleProvider";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { bookSureAction, setCategoryAction } from "@/app/eingang/bulk-actions";
@@ -77,9 +77,9 @@ export function IncomingBulkBar({ options }: { options: BulkOptions }) {
                 <span aria-hidden="true" className={i.ok ? "text-ledger" : "text-seal"}>
                   {i.ok ? "✓" : "–"}{" "}
                 </span>
-                <Link href={`/eingang/${i.id}`} className="font-medium text-ink underline">
+                <AllowedLink href={`/eingang/${i.id}`} className="font-medium text-ink underline">
                   {i.label}
-                </Link>
+                </AllowedLink>
                 : {i.text}
               </li>
             ))}

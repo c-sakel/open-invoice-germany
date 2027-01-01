@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { PageHeader } from "@/components/PageHeader";
 import { getActiveOrg } from "@/lib/org";
 import { loadDunningOverview } from "@/domain/dunning/overview";
@@ -58,9 +58,9 @@ export default async function MahnwesenPage({ searchParams }: { searchParams: Pr
       {!settings.autoCreate && (
         <div className="rounded-md bg-seal-tint/12 px-3 py-2 text-sm text-seal">
           Automatische Erstellung ist aus — fällige Mahnungen werden nicht automatisch angelegt, nur manuell über die Rechnung.{" "}
-          <Link href="/einstellungen/mahnwesen" className="font-medium underline">
+          <AllowedLink href="/einstellungen/mahnwesen" className="font-medium underline">
             In den Einstellungen prüfen und aktivieren
-          </Link>
+          </AllowedLink>
           .
         </div>
       )}

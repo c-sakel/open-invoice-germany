@@ -5,6 +5,7 @@ import { listPaymentMethods } from "@/domain/payment-method/manage";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { listLayouts } from "@/lib/pdf/layouts/registry";
 import { costCenterOptions } from "@/domain/cost-center/manage";
+import { projectOptions } from "@/domain/project/manage";
 import { loadEditorCustomerBootstrap } from "@/domain/customer/lookup";
 import { emptyDraft } from "@/lib/editor/draft";
 import { effectiveTaxScheme } from "@/lib/small-business";
@@ -12,13 +13,14 @@ import { loadEditorProducts } from "@/domain/product/lookup";
 
 export const dynamic = "force-dynamic";
 
-export default async function NewInvoicePage({ searchParams }: { searchParams: Promise<{ customerId?: string }> }) {
+export default async function NewInvoicePage({ searchParams }: { searchParams: Promise<{ customerId?: string; projekt?: string }> }) {
   // Phase 13c, Task 4: "Neue Rechnung" aus der Belegseite eines Kunden (Kopfzeile,
   // Primaeraktion "bezahlt" -> "Neue Rechnung") verlinkt mit ?customerId= — belegt im
   // Editor-Draft nur den Empfaenger vor, kein automatisches Speichern. Ungueltige/fremde
   // IDs (der Kundenkontext wird org-gescoped geladen) werden stillschweigend
   // ignoriert statt einen Fehler zu zeigen — der Nutzer waehlt dann einfach selbst.
-  const { customerId } = await searchParams;
+  // `?projekt=` (Projektseite) belegt Projekt und dessen Kunden vor.
+  const { customerId, projekt } = await searchParams;
 
   let orgId: string;
   let taxScheme: ReturnType<typeof effectiveTaxScheme>;
@@ -30,11 +32,13 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
     return <NeedOrgNotice />;
   }
 
+  const projects = await projectOptions(orgId);
+  const project = projects.find((p) => p.id === projekt);
   const [products, paymentMethods, bootstrap, documentSettings, costCenters] = await Promise.all([
     loadEditorProducts(orgId),
     listPaymentMethods(orgId),
     // Nur der vorgewaehlte Kunde samt Kontakten/Adressen; archivierte werden ignoriert.
-    loadEditorCustomerBootstrap(orgId, customerId, false),
+    loadEditorCustomerBootstrap(orgId, project?.customerId ?? customerId, false),
     loadDocumentSettings(orgId),
     costCenterOptions(orgId),
   ]);
@@ -52,13 +56,14 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
   // Kundenwaehrung (Kette Kunde > Einstellung > EUR) wird mit vorbelegt, damit die Anzeige
   // im Editor der spaeter gespeicherten Waehrung entspricht.
   const presetCustomer = customers[0];
-  const initial = presetCustomer
+  const initial = presetCustomer || project
     ? emptyDraft("INVOICE", {
-        customerId: presetCustomer.id,
+        customerId: presetCustomer?.id ?? "",
+        projectId: project?.id ?? "",
         taxScheme,
-        currency: presetCustomer.defaultCurrency ?? "",
+        currency: presetCustomer?.defaultCurrency ?? "",
         // Phase 16b: Sprache des vorgewaehlten Kunden (de/en) — der Pflichthinweis folgt ihr.
-        language: presetCustomer.language === "en" ? "en" : "",
+        language: presetCustomer?.language === "en" ? "en" : "",
         allowedTaxRates: documentSettings.taxRates,
         deliveryDateFollowsIssue: documentSettings.autoDeliveryDate,
       })
@@ -80,6 +85,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
       addresses={addresses}
       layouts={listLayouts()}
       costCenters={costCenters}
+      projects={projects}
       offerLastDocument={documentSettings.offerLastDocument}
       backHref="/rechnungen"
       title="Neue Rechnung"

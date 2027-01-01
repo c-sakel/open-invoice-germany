@@ -384,7 +384,7 @@ export async function onWebhookDead(orgId: string, input: { endpointId: string; 
       type: "WEBHOOK_DEAD",
       title: "Webhook endgültig nicht zugestellt",
       body: `Ereignis ${input.event} konnte nicht zugestellt werden. Das Zustellprotokoll zeigt den Grund.`,
-      link: "/einstellungen/webhooks",
+      link: `/einstellungen/api/webhooks/${input.endpointId}`,
       entityType: "WEBHOOK_DELIVERY",
       entityId: input.deliveryId,
       dedupeKey: `WEBHOOK_DEAD:${input.endpointId}:${berlinDateKey(input.at)}`,

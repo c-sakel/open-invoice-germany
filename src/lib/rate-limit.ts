@@ -23,6 +23,8 @@ interface Bucket {
   tokens: number;
   /** Startzeitpunkt des aktuellen Fensters (epoch ms). */
   windowStart: number;
+  /** Fensterlaenge dieses Zaehlers; das Aufraeumen richtet sich je Eintrag danach. */
+  windowMs: number;
 }
 
 interface RateLimitOptions {
@@ -54,7 +56,7 @@ export function rateLimit(key: string, options: RateLimitOptions): number {
 
   let bucket = buckets.get(key);
   if (!bucket || now - bucket.windowStart >= windowMs) {
-    bucket = { tokens: limit, windowStart: now };
+    bucket = { tokens: limit, windowStart: now, windowMs };
     buckets.set(key, bucket);
   }
 
@@ -66,7 +68,7 @@ export function rateLimit(key: string, options: RateLimitOptions): number {
     callsSinceCleanup += 1;
     if (callsSinceCleanup >= CLEANUP_INTERVAL) {
       callsSinceCleanup = 0;
-      cleanup(now, windowMs);
+      cleanup(now);
     }
     throw new RateLimitError(Math.max(retryAfterMs, 0));
   }
@@ -76,16 +78,16 @@ export function rateLimit(key: string, options: RateLimitOptions): number {
   callsSinceCleanup += 1;
   if (callsSinceCleanup >= CLEANUP_INTERVAL) {
     callsSinceCleanup = 0;
-    cleanup(now, windowMs);
+    cleanup(now);
   }
 
   return bucket.tokens;
 }
 
 /** Entfernt Eintraege, deren Fenster laengst abgelaufen ist. */
-function cleanup(now: number, windowMs: number): void {
+function cleanup(now: number): void {
   for (const [key, bucket] of buckets) {
-    if (now - bucket.windowStart >= windowMs) {
+    if (now - bucket.windowStart >= bucket.windowMs) {
       buckets.delete(key);
     }
   }

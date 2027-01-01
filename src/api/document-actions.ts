@@ -195,7 +195,7 @@ export function makeShareLinkAction(resource: QuoteResourceName) {
     const { link, token } = await createShareLink(ctx.orgId, doc.id, ctx.body ?? {}, { actor: ctx.actor });
     const baseUrl = resolveBaseUrl(req.headers);
     return apiData({ url: `${baseUrl}/angebot/${token}`, token, expiresAt: link.expiresAt.toISOString() }, 201);
-  }, { scope: "write" });
+  }, { scope: "write", noIdempotency: true });
 
   const spec = {
     create: {

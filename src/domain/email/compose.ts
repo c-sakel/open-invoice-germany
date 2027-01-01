@@ -16,7 +16,7 @@ import { renderTemplate, type TemplateContext } from "@/lib/template/render";
 import { revealShareLinkToken, createShareLink } from "@/domain/quote-share/link";
 import { effectiveQuoteStatus } from "@/domain/document/status";
 import { appBaseUrlFromEnv } from "@/lib/http/base-url";
-import { PAY_LINK_MARKER, PORTAL_LINK_MARKER, restorePayLinks, restorePortalLinks } from "@/domain/portal/mask";
+import { OFFER_LINK_MARKER, PAY_LINK_MARKER, PORTAL_LINK_MARKER, restoreOrDropLink, restorePortalLinks } from "@/domain/portal/mask";
 import { PortalError } from "@/domain/portal/errors";
 import type { EmailDocType } from "@/schemas/email";
 
@@ -294,8 +294,9 @@ export async function prefillEmail(orgId: string, source: PrefillSource | { logI
       throw new PortalError("Kein aktiver Portal-Link – bitte neuen Link anlegen.", "NO_ACTIVE_LINK");
     }
     const payUrl = await payUrlForLog(orgId, docType, log.docId, log.subject + log.bodySnapshot);
-    // Ohne gueltigen Bezahllink darf der Platzhalter nicht woertlich an den Kunden gehen: Zeile mit Marker entfaellt.
-    const dropPayMarker = (t: string): string => (payUrl ? restorePayLinks(t, payUrl) : t.split("\n").filter((l) => !l.includes(PAY_LINK_MARKER)).join("\n").split(PAY_LINK_MARKER).join(""));
+    const offerUrl = (log.subject + log.bodySnapshot).includes(OFFER_LINK_MARKER) ? await resolveOfferLink(orgId, docType, log.docId) : undefined;
+    const restoreLinks = (t: string): string =>
+      restoreOrDropLink(restoreOrDropLink(restorePortalLinks(t, portalUrl), PAY_LINK_MARKER, payUrl), OFFER_LINK_MARKER, offerUrl);
     const attachments = await buildStandardAttachments(orgId, docType, log.docId);
     const documentAttachments = (await listAttachments(orgId, attachmentDocTypeFor(docType), log.docId)).map((a) => ({
       id: a.id,
@@ -311,8 +312,8 @@ export async function prefillEmail(orgId: string, source: PrefillSource | { logI
       to: JSON.parse(log.toJson) as string[],
       cc: JSON.parse(log.ccJson) as string[],
       bcc: JSON.parse(log.bccJson) as string[],
-      subject: dropPayMarker(restorePortalLinks(log.subject, portalUrl)),
-      body: dropPayMarker(restorePortalLinks(log.bodySnapshot, portalUrl)),
+      subject: restoreLinks(log.subject),
+      body: restoreLinks(log.bodySnapshot),
       signature: "",
       copyToSelf: settings.copyToSelf,
       attachments: attachments.map((a) => ({ filename: a.filename, size: a.content.length })),

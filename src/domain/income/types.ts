@@ -14,7 +14,8 @@ export type IncomeStatus = (typeof INCOME_STATUSES)[number];
 export const INCOME_TAX_SCHEMES = ["REGULAR", "KLEINUNTERNEHMER", "REVERSE_CHARGE", "IG_LIEFERUNG", "IG_LEISTUNG", "AUSFUHR", "NICHT_STEUERBAR", "NONE"] as const;
 export type IncomeTaxScheme = (typeof INCOME_TAX_SCHEMES)[number];
 
-export const INCOME_PAYMENT_METHODS = ["TRANSFER", "CASH", "CARD", "SEPA"] as const;
+/** ONLINE = ueber einen Shop oder Zahlungsdienst, kommt gesammelt aufs Konto. */
+export const INCOME_PAYMENT_METHODS = ["TRANSFER", "CASH", "CARD", "SEPA", "ONLINE"] as const;
 export type IncomePaymentMethod = (typeof INCOME_PAYMENT_METHODS)[number];
 
 export const INCOME_ENTITY = "EXTERNAL_INCOME";
@@ -22,7 +23,7 @@ export const INCOME_ENTITY = "EXTERNAL_INCOME";
 export const INCOME_KIND_LABEL: Readonly<Record<IncomeKind, string>> = {
   INVOICE: "Rechnung aus einem anderen Programm",
   CREDIT_NOTE: "Korrektur oder Storno einer solchen Rechnung",
-  MARKETPLACE: "Verkauf über einen Marktplatz",
+  MARKETPLACE: "Verkauf über einen Onlineshop oder Marktplatz",
   REFUND: "Erstattung",
   INTEREST: "Zinsen",
   GRANT: "Zuschuss oder Förderung",

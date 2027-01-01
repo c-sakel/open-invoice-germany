@@ -1,62 +1,89 @@
 /**
- * Offene Zeiten abrechnen: ein Rechnungsentwurf je Kunde, je Zeit eine Position. Entwurf und Verknuepfung entstehen in einer
- * Transaktion; `invoiceId` wird nur gesetzt, solange es leer ist, also steht jede Zeit hoechstens auf einer Rechnung.
+ * Offene Zeiten abrechnen: ein Rechnungsentwurf je Kunde oder Projekt, zusammengefasst wie gewaehlt (lines.ts). Entwurf und
+ * Verknuepfung entstehen in einer Transaktion; `invoiceId` wird nur gesetzt, solange es leer ist, also steht jede Zeit hoechstens
+ * auf einer Rechnung. Gehoeren alle Zeiten zu einem Projekt, gehoert auch die Rechnung dazu.
  *
- * „Entwurf verwerfen“ loescht nur einen Entwurf ohne Nummer, der aus Zeiten entstanden ist und an dem sonst nichts haengt; die
- * Zeiten sind dann wieder offen. Nach einem Storno gibt „Wieder freigeben“ sie frei.
+ * „Entwurf verwerfen“ loescht nur einen Entwurf ohne Nummer, der aus Zeiten entstanden ist und an dem sonst nichts haengt (ausser
+ * dem automatisch angehaengten Stundennachweis); die Zeiten sind dann wieder offen. Nach einem Storno gibt „Wieder freigeben“ sie
+ * frei.
  */
 import { dbInternal } from "@/lib/db";
 import { lockOrganization } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
+import { describeError } from "@/lib/safe-error";
 import { defaultTaxRate } from "@/lib/editor/constants";
 import { effectiveTaxScheme } from "@/lib/small-business";
+import { addAttachment, removeAttachment } from "@/domain/attachment/manage";
 import { appendChangeLog } from "@/domain/audit";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { NotFoundError, ValidationError } from "@/domain/errors";
 import { createDraftInvoiceWithinTx } from "@/domain/invoice/create";
-import { germanDay } from "@/domain/travel/calc";
 import { createInvoiceSchema } from "@/schemas";
-import { hoursMilli } from "./calc";
+import { timeBillSchema, type TimeBillInput } from "@/schemas/time";
+import { billLines } from "./lines";
+import { REPORT_ACTOR, timeReportPdf } from "./report";
 
-export async function billOpenTimes(orgId: string, customerId: string, actor: string, options: { now?: Date } = {}): Promise<{ invoiceId: string; count: number }> {
+export interface BilledTimes {
+  invoiceId: string;
+  count: number;
+  /** Nachweis haengt an der Rechnung; `false` auch, wenn das Anhaengen nicht geklappt hat. */
+  reportAttached: boolean;
+}
+
+/** `selection`: Kunde (alle offenen Zeiten, jede eine Position) oder Auswahl mit Projekt, Gruppierung und Nachweis. */
+export async function billOpenTimes(orgId: string, selection: string | TimeBillInput, actor: string, options: { now?: Date } = {}): Promise<BilledTimes> {
   const now = options.now ?? new Date();
+  const { customerId, projectId, grouping, to, attachReport } = timeBillSchema.parse(typeof selection === "string" ? { customerId: selection } : selection);
   const org = await dbInternal.organization.findUnique({ where: { id: orgId }, select: { smallBusiness: true, defaultTaxScheme: true } });
   if (!org) throw new NotFoundError("Firma nicht gefunden.");
   const settings = await loadDocumentSettings(orgId);
   const taxScheme = effectiveTaxScheme(org);
   const taxRate = taxScheme === "REGULAR" ? defaultTaxRate(settings.taxRates) : 0;
 
-  return withChangeLogRetry(() =>
+  const billed = await withChangeLogRetry(() =>
     dbInternal.$transaction(async (tx) => {
       await lockOrganization(tx, orgId);
-      const entries = await tx.timeEntry.findMany({ where: { orgId, customerId, billable: true, invoiceId: null }, orderBy: [{ day: "asc" }, { createdAt: "asc" }] });
+      const entries = await tx.timeEntry.findMany({
+        where: { orgId, customerId, billable: true, invoiceId: null, ...(projectId === undefined ? {} : { projectId }), ...(to === undefined ? {} : { day: { lte: to } }) },
+        orderBy: [{ day: "asc" }, { createdAt: "asc" }],
+      });
       const first = entries[0];
       const last = entries.at(-1);
       if (!first || !last) throw new ValidationError("Für diesen Kunden gibt es keine offenen Zeiten mehr.");
+      const sameProject = entries.every((e) => e.projectId === first.projectId) ? first.projectId : null;
       const input = createInvoiceSchema.parse({
         customerId,
         taxScheme,
         currency: "EUR",
+        projectId: sameProject,
         ...(first.day === last.day ? { deliveryDate: first.day } : { deliveryStart: first.day, deliveryEnd: last.day }),
-        lines: entries.map((e) => ({
-          description: `${germanDay(e.day)}: ${e.activity}`,
-          quantityMilli: hoursMilli(e.minutes),
-          unit: "HUR",
-          unitNetPriceCents: e.rateCents,
-          taxRate,
-        })),
+        lines: billLines(entries, grouping).map((l) => ({ description: l.description, quantityMilli: l.quantityMilli, unit: "HUR", unitNetPriceCents: l.rateCents, taxRate })),
       });
-      const invoice = await createDraftInvoiceWithinTx(tx, orgId, input, { actor, now, changeLogExtra: { timeEntries: entries.length } });
+      const invoice = await createDraftInvoiceWithinTx(tx, orgId, input, { actor, now, inheritedProjectId: sameProject, changeLogExtra: { timeEntries: entries.length } });
       const claimed = await tx.timeEntry.updateMany({ where: { id: { in: entries.map((e) => e.id) }, orgId, invoiceId: null }, data: { invoiceId: invoice.id } });
       if (claimed.count !== entries.length) throw new ValidationError("Eine Zeit wurde inzwischen schon abgerechnet. Bitte die Seite neu laden.");
       return { invoiceId: invoice.id, count: entries.length };
     }, { timeout: 60_000, maxWait: 10_000 }),
   );
+  return { ...billed, reportAttached: attachReport && (await attachTimeReport(orgId, billed.invoiceId, now)) };
+}
+
+/** Haengt den Stundennachweis an den Entwurf. Die Rechnung steht schon: ein Fehler hier macht sie nicht rueckgaengig. */
+async function attachTimeReport(orgId: string, invoiceId: string, now: Date): Promise<boolean> {
+  try {
+    const { pdf, filename } = await timeReportPdf(orgId, { invoiceId }, now);
+    await addAttachment(orgId, "INVOICE", invoiceId, { filename, mime: "application/pdf", buffer: pdf }, REPORT_ACTOR);
+    return true;
+  } catch (e) {
+    console.error("Stundennachweis nicht angehaengt:", describeError(e));
+    return false;
+  }
 }
 
 export async function discardTimeDraft(orgId: string, invoiceId: string, actor: string, options: { now?: Date } = {}): Promise<number> {
   const now = options.now ?? new Date();
-  return withChangeLogRetry(() =>
+  const reports = await dbInternal.documentAttachment.findMany({ where: { orgId, docType: "INVOICE", docId: invoiceId, uploadedBy: REPORT_ACTOR }, select: { id: true } });
+  const released = await withChangeLogRetry(() =>
     dbInternal.$transaction(async (tx) => {
       await lockOrganization(tx, orgId);
       const invoice = await tx.invoice.findFirst({
@@ -72,7 +99,7 @@ export async function discardTimeDraft(orgId: string, invoiceId: string, actor: 
       const ref = { orgId, docType: "INVOICE", docId: invoiceId };
       const [relations, files, mails] = await Promise.all([
         tx.documentRelation.count({ where: { orgId, OR: [{ fromType: "INVOICE", fromId: invoiceId }, { toType: "INVOICE", toId: invoiceId }] } }),
-        tx.documentAttachment.count({ where: ref }),
+        tx.documentAttachment.count({ where: { ...ref, id: { notIn: reports.map((r) => r.id) } } }),
         tx.emailLog.count({ where: ref }),
       ]);
       if (relations + files + mails + Object.values(others).reduce((s, n) => s + n, 0) > 0) {
@@ -86,6 +113,9 @@ export async function discardTimeDraft(orgId: string, invoiceId: string, actor: 
       return timeEntries;
     }),
   );
+  // Erst nach dem Loeschen: wird der Entwurf behalten, bleibt auch der Nachweis.
+  for (const r of reports) await removeAttachment(orgId, "INVOICE", invoiceId, r.id, actor);
+  return released;
 }
 
 /** Gibt die Zeiten einer stornierten Rechnung wieder frei. */

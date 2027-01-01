@@ -11,6 +11,7 @@ import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/Confirm
 import { useAction } from "@/components/ui/use-action";
 import { germanDay } from "@/domain/travel/calc";
 import { mealsOf, travelPeriod, travelSteps, travelTitle } from "@/domain/travel/describe";
+import type { ProjectOption } from "@/domain/project/label";
 import type { TravelListRow } from "@/domain/travel/entries";
 import { formatCents } from "@/lib/money";
 import { fieldCls, Labeled } from "./fields";
@@ -22,14 +23,13 @@ const monthName = (key: string): string => new Intl.DateTimeFormat("de-DE", { mo
 function draftOf(r: TravelListRow): TravelDraft {
   return {
     kind: r.kind === "TRIP" ? "TRIP" : "DRIVE", id: r.id, day: r.day, startTime: r.startTime ?? "08:00", endDay: r.endDay, endTime: r.endTime ?? "18:00",
-    fromPlace: r.fromPlace ?? "", toPlace: r.toPlace, purpose: r.purpose, customerId: r.customerId, km: r.km === null ? "" : String(r.km), roundTrip: r.roundTrip,
+    fromPlace: r.fromPlace ?? "", toPlace: r.toPlace, purpose: r.purpose, customerId: r.customerId, projectId: r.projectId ?? "", km: r.km === null ? "" : String(r.km), roundTrip: r.roundTrip,
     vehicle: r.vehicle === "OTHER" ? "OTHER" : "CAR", abroad: r.country !== null, country: r.country ?? "",
     fullDay: r.country === null ? "" : centsInput(r.fullDayCents), partialDay: r.country === null ? "" : centsInput(r.partialDayCents), meals: mealsOf(r),
   };
 }
 
-export function TravelBoard({ rows, last, hints, today, home }: { rows: TravelListRow[]; last: TravelListRow | null; hints: string[]; today: string; home: string }) {
-  const [draft, setDraft] = useState<{ key: number; value: TravelDraft } | null>(null);
+export function TravelBoard({ rows, last, hints, today, home, projects, projectId }: { rows: TravelListRow[]; last: TravelListRow | null; hints: string[]; today: string; home: string; projects: readonly ProjectOption[]; /** Von der Projektseite: gleich eine Fahrt für dieses Projekt eintragen. */ projectId?: string }) {
   const [toDelete, setToDelete] = useState<TravelListRow | null>(null);
   /** Monat, der abgeschlossen ist: dort nach dem Buchungstag fragen. */
   const [closed, setClosed] = useState<{ month: string; day: string } | null>(null);
@@ -37,10 +37,12 @@ export function TravelBoard({ rows, last, hints, today, home }: { rows: TravelLi
   const dialog = useRef<ConfirmDialogHandle>(null);
   const { run, pending, note, setNote } = useAction();
 
+  const project = projects.find((p) => p.id === projectId && p.status !== "DONE");
   const blank: TravelDraft = {
-    kind: "DRIVE", day: today, startTime: "08:00", endDay: today, endTime: "18:00", fromPlace: last?.fromPlace ?? home, toPlace: "", purpose: "", customerId: null, km: "",
+    kind: "DRIVE", day: today, startTime: "08:00", endDay: today, endTime: "18:00", fromPlace: last?.fromPlace ?? home, toPlace: "", purpose: "", customerId: project?.customerId ?? null, projectId: project?.id ?? "", km: "",
     roundTrip: true, vehicle: last?.vehicle === "OTHER" ? "OTHER" : "CAR", abroad: false, country: "", fullDay: "", partialDay: "", meals: {},
   };
+  const [draft, setDraft] = useState<{ key: number; value: TravelDraft } | null>(() => (project ? { key: 1, value: blank } : null));
   function open(value: TravelDraft) {
     setNote(null);
     setDraft((d) => ({ key: (d?.key ?? 0) + 1, value }));
@@ -68,7 +70,7 @@ export function TravelBoard({ rows, last, hints, today, home }: { rows: TravelLi
     <div className="space-y-5">
       <div ref={formRef} className="scroll-mt-20 space-y-3">
         {draft ? (
-          <TravelForm key={draft.key} initial={draft.value} run={run} pending={pending} onClose={() => setDraft(null)} />
+          <TravelForm key={draft.key} initial={draft.value} projects={projects} run={run} pending={pending} onClose={() => setDraft(null)} />
         ) : (
           <div className="grid grid-cols-2 gap-2 sm:flex">
             <Button variant="primary" className="min-h-14 text-base sm:px-8" onClick={() => open(blank)}>
@@ -78,7 +80,7 @@ export function TravelBoard({ rows, last, hints, today, home }: { rows: TravelLi
               Reise eintragen
             </Button>
             {last && (
-              <Button variant="secondary" className="col-span-2 min-h-14 flex-col gap-0! sm:px-6" onClick={() => open({ ...draftOf(last), id: undefined, day: today, endDay: today })}>
+              <Button variant="secondary" className="col-span-2 min-h-14 flex-col gap-0! sm:px-6" onClick={() => open({ ...draftOf(last), id: undefined, day: today, endDay: today, ...(projects.some((p) => p.id === last.projectId && p.status === "ACTIVE") ? {} : { projectId: "" }) })}>
                 <span className="text-base">Letzte Fahrt wiederholen</span>
                 <span className="max-w-full truncate text-xs font-normal text-ink-muted">{travelTitle(last)}</span>
               </Button>
@@ -106,6 +108,14 @@ export function TravelBoard({ rows, last, hints, today, home }: { rows: TravelLi
                       <p className="break-words text-ink-soft">
                         {r.purpose}
                         {r.customerName && ` · ${r.customerName}`}
+                        {r.projectId && (
+                          <>
+                            {" · "}
+                            <Link href={`/projekte/${r.projectId}`} className="text-pen hover:underline">
+                              {r.projectName}
+                            </Link>
+                          </>
+                        )}
                       </p>
                       <p className="text-xs text-ink-muted">{travelPeriod(r)}</p>
                       <p className="text-xs text-ink-muted">{travelSteps(r).join(" + ").replace(/ \+ −/g, " −")}</p>

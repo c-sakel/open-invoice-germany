@@ -105,6 +105,7 @@ export async function loadPostingEnvironment(tx: Tx, orgId: string): Promise<Pos
       mapping: mappingLookup(mappingRows),
       bank: datev.bankAccount,
       cash: datev.cashAccount,
+      transit: accounts.TRANSIT ?? null,
       // Journal: Sammelkonto Forderungen (Kunde als Snapshot an der Zeile), keine Personenkonten.
       debtorOf: () => receivables,
       bankByIban,

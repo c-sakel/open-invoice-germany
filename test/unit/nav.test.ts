@@ -84,8 +84,8 @@ describe("nav — Belege und Einstellungsreiter Auslesen", () => {
 });
 
 describe("nav — einfaches Menü", () => {
-  it("zehn Bereiche in Alltagswörtern; jeder führt auf seinen ersten Eintrag", () => {
-    expect(NAV_GROUPS.map((g) => g.label)).toEqual(["Start", "Rechnungen", "Angebote & Aufträge", "Belege", "Bank", "Kunden", "Produkte", "Steuern", "Auswertungen", "Einstellungen"]);
+  it("elf Bereiche in Alltagswörtern; jeder führt auf seinen ersten Eintrag", () => {
+    expect(NAV_GROUPS.map((g) => g.label)).toEqual(["Start", "Rechnungen", "Angebote & Aufträge", "Belege", "Bank", "Kunden", "Projekte", "Produkte", "Steuern", "Auswertungen", "Einstellungen"]);
     for (const g of NAV_GROUPS) expect(g.items[0]?.href, g.key).toBe(g.href);
   });
   it("Zähler an Fehlende Belege und Buchungen klären", () => {
@@ -102,7 +102,8 @@ describe("nav — einfaches Menü", () => {
       ["/buchhaltung/kasse/abc123", "bank", "/buchhaltung/kasse"],
       ["/buchhaltung/regelmaessig/neu", "belege", "/buchhaltung/regelmaessig"],
       ["/buchhaltung/fahrten", "belege", "/buchhaltung/fahrten"],
-      ["/zeiten", "kunden", "/zeiten"],
+      ["/zeiten", "projekte", "/zeiten"],
+      ["/projekte/abc", "projekte", "/projekte"],
       ["/buchhaltung/belege-fehlen", "belege", "/buchhaltung/belege-fehlen"],
       ["/bankabgleich", "bank", "/bankabgleich"],
       ["/buchhaltung/journal", "auswertungen", "/buchhaltung/journal"],
@@ -112,7 +113,10 @@ describe("nav — einfaches Menü", () => {
       ["/buchhaltung/anlagen/afa", "steuern", "/buchhaltung/anlagen"],
       ["/buchhaltung/wertabgabe", "steuern", "/buchhaltung/wertabgabe"],
       ["/buchhaltung/auswertungen/euer", "steuern", "/buchhaltung/auswertungen/euer"],
-      ["/buchhaltung/auswertungen/umsatzsteuer", "auswertungen", "/buchhaltung/auswertungen"],
+      ["/buchhaltung/auswertungen/umsatzsteuer", "auswertungen", "/buchhaltung/auswertungen/umsatzsteuer"],
+      ["/buchhaltung/auswertungen", "auswertungen", "/buchhaltung/auswertungen"],
+      ["/buchhaltung/auswertungen/bwa", "auswertungen", "/buchhaltung/auswertungen/bwa"],
+      ["/buchhaltung/auswertungen/kontenblatt", "auswertungen", "/buchhaltung/auswertungen/kontenblatt"],
       ["/lieferscheine/abc", "auftraege", "/lieferscheine"],
     ];
     for (const [path, group, href] of expected) {
@@ -158,6 +162,12 @@ describe("findPages", () => {
       ["euer", "/buchhaltung/auswertungen/euer"],
       ["Umsätze", "/bankabgleich"],
       ["Journal", "/buchhaltung/journal"],
+      ["BWA", "/buchhaltung/auswertungen/bwa"],
+      ["GuV", "/buchhaltung/auswertungen/guv"],
+      ["OP-Liste", "/buchhaltung/offene-posten"],
+      ["Kontenblatt", "/buchhaltung/auswertungen/kontenblatt"],
+      ["Buchungsübersicht", "/buchhaltung/auswertungen"],
+      ["Berichte", "/buchhaltung/auswertungen"],
       ["Briefpapier", "/einstellungen/briefpapier"],
       ["Gutschriften", "/rechnungen?type=CREDIT_NOTE"],
     ] as const) {

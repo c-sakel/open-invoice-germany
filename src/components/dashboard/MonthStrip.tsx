@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { monthName } from "@/components/finance/finance-ui";
 import type { MonthCell, MonthState, MonthStripData } from "./month-strip";
 
@@ -27,9 +27,9 @@ export function MonthStrip({ data }: { data: MonthStripData }) {
     <section aria-label={`Stand der Buchhaltung ${data.year}`} className="card p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-base font-semibold text-ink">{data.headline}</h2>
-        <Link href={`/buchhaltung/perioden?year=${data.year}`} className="text-sm text-pen hover:underline">
+        <AllowedLink href={`/buchhaltung/perioden?year=${data.year}`} className="text-sm text-pen hover:underline">
           Monate ansehen
-        </Link>
+        </AllowedLink>
       </div>
       <ol className="grid grid-cols-6 gap-x-1.5 gap-y-3 lg:grid-cols-12">
         {data.cells.map((c) => (
@@ -48,9 +48,9 @@ export function MonthStrip({ data }: { data: MonthStripData }) {
       {data.undated > 0 && (
         <p className="mt-3 text-sm text-ink-soft">
           {data.undated === 1 ? "1 Beleg hat noch kein Datum und fehlt hier." : `${data.undated} Belege haben noch kein Datum und fehlen hier.`}{" "}
-          <Link href="/eingang" className="font-medium text-pen hover:underline">
+          <AllowedLink href="/eingang" className="font-medium text-pen hover:underline">
             Belege prüfen
-          </Link>
+          </AllowedLink>
         </p>
       )}
     </section>

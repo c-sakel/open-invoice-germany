@@ -1,5 +1,5 @@
 import { IfAllowed, IfReadOnly } from "@/components/auth/RoleProvider";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
 import { getActiveOrg } from "@/lib/org";
@@ -8,6 +8,8 @@ import { getIncomingInvoiceDetail } from "@/domain/incoming/list";
 import { serializeIncomingDetail } from "@/api/serializers/incoming";
 import { TasksCard } from "@/components/task/TasksCard";
 import { openTasksFor } from "@/domain/task/tasks";
+import { taskWhere } from "@/domain/user-access/visible";
+import { pageRights } from "@/lib/auth/viewer-access";
 import { DetailNav } from "@/components/detail/DetailNav";
 import { IncomingInvoiceView, IncomingNotices } from "@/components/incoming/IncomingInvoiceView";
 import { IncomingDocument } from "@/components/incoming/IncomingDocument";
@@ -15,6 +17,8 @@ import { IncomingFacts } from "@/components/incoming/IncomingFacts";
 import { IncomingFold } from "@/components/incoming/IncomingFold";
 import { CostCenterPicker } from "@/components/cost-center/CostCenterPicker";
 import { costCenterOptions } from "@/domain/cost-center/manage";
+import { projectOptions } from "@/domain/project/manage";
+import { ProjectPicker } from "@/components/project/ProjectPicker";
 import { suggestCostCenter } from "@/domain/cost-center/suggest";
 import { bookingQueue, incomingNeighbors, nextOpenIncoming, nextUnrecorded, queueNextOpen } from "@/components/incoming/incoming-nav";
 import { IncomingQueueBar } from "@/components/incoming/IncomingQueueBar";
@@ -94,7 +98,7 @@ export default async function EingangDetailPage({ params, searchParams }: { para
   const payments = accounting ? await loadReceiptPaymentsCore(org.id, accounting.view, fromBank ?? undefined, assumeManualJson) : null;
   const learning = accounting ? await loadLearningCore(org.id, id) : null;
   const moneyLinks = await loadMoneyLinks(org.id, id);
-  const tasks = await openTasksFor(org.id, { type: "RECEIPT", id });
+  const tasks = await openTasksFor(org.id, { type: "RECEIPT", id }, taskWhere(await pageRights()));
   const isBooked = accounting?.view.booking != null;
   const costCenters = await costCenterOptions(org.id, detail.costCenterId);
   const costCenterHint = costCenters.length > 0 && detail.costCenterId === null ? await suggestCostCenter(org.id, id) : null;
@@ -176,9 +180,9 @@ export default async function EingangDetailPage({ params, searchParams }: { para
           title={supplier ?? "Beleg"}
           subtitle={<span className="[overflow-wrap:anywhere]">{`${detail.view.docTypeLabel} · Eingang ${formatReceivedAt(detail.receivedAt)} · ${formatLabel(detail)}`}</span>}
           actions={
-            <Link href={`/eingang/${detail.id}/druck`} className={buttonClass("secondary")}>
+            <AllowedLink hide href={`/eingang/${detail.id}/druck`} className={buttonClass("secondary")}>
               Druckansicht
-            </Link>
+            </AllowedLink>
           }
         />
       </div>
@@ -203,9 +207,9 @@ export default async function EingangDetailPage({ params, searchParams }: { para
           {detail.duplicateOfId ? (
             <p role="note" className="rounded-md bg-seal-tint/12 px-3 py-2 text-sm text-ink">
               Mögliche Dublette: gleiche Rechnungsnummer vom selben Lieferanten.{" "}
-              <Link href={`/eingang/${detail.duplicateOfId}`} className="underline">
+              <AllowedLink href={`/eingang/${detail.duplicateOfId}`} className="underline">
                 Zum früheren Beleg
-              </Link>
+              </AllowedLink>
             </p>
           ) : null}
           {invalid ? (
@@ -233,6 +237,7 @@ export default async function EingangDetailPage({ params, searchParams }: { para
             </p>
           ) : null}
           {needsHeader && !reading ? <IfAllowed>{header}</IfAllowed> : null}
+          <ProjectPicker kind="RECEIPT" docId={detail.id} current={detail.projectId} options={await projectOptions(org.id, detail.projectId)} />
           <CostCenterPicker kind="RECEIPT" docId={detail.id} current={detail.costCenterId} options={costCenters} suggestion={costCenterHint} />
           {accounting ? (
             <>

@@ -5,6 +5,7 @@
 import { maskIban } from "@/lib/iban";
 import type { BankMatchRow, BankTransactionRow } from "@/domain/bank/list";
 import { providerPayoutHint, type Suggestion } from "@/domain/bank/match";
+import type { RecordedNote } from "@/domain/bank/recorded";
 import type { ReturnSuggestion } from "@/domain/bank/return";
 import { PAYPAL_ACCOUNT_ID } from "@/domain/bank/csv/paypal";
 import { formatCents, parseDecimalInput } from "@/lib/money";
@@ -67,6 +68,9 @@ export interface DebitSuggestionView {
   reasons: string[];
 }
 
+/** Wie ein Umsatz hereinkam: Datei, Bank direkt (FinTS), Kontodienst oder PayPal. */
+export type BankOrigin = "UPLOAD" | "FINTS" | "ONLINE" | "PAYPAL";
+
 /** Vorschlag einer Buchungsregel (Kategorie); die Zuordnung bestaetigt immer ein Mensch. */
 export interface RuleSuggestionView {
   ruleId: string;
@@ -107,14 +111,17 @@ export interface BankRowView {
   /** Auszahlung eines Zahlungsanbieters: keine Rechnungsvorschlaege. */
   payoutHint: string | null;
   /** Herkunft des Imports: Datei-Upload oder Kontoabruf (nur gesetzt, wenn bekannt). */
-  origin?: "UPLOAD" | "FINTS";
+  origin?: BankOrigin;
   /** REGULAR oder OWN_RETURN (Rueckgabe einer eigenen Zahlung: nie einer Kundenrechnung zuordenbar). */
   kind?: "REGULAR" | "OWN_RETURN";
   /** Nur bei eingeschalteter Buchhaltung. */
   debitSuggestions?: DebitSuggestionView[];
   ruleSuggestion?: RuleSuggestionView | null;
   learnedSuggestion?: LearnedBankSuggestionView | null;
+  /** Mit Buchhaltung alle Zuordnungen, ohne sie nur die Verbindungen mit schon eingetragenen Zahlungen. */
   assignments?: BankAssignmentView[];
+  /** Offener Umsatz, dessen Zahlung der Onlineshop oder ein Zahlungsanbieter schon eingetragen hat. */
+  recorded?: RecordedNote | null;
   /** Der eine Vorschlag zum Uebernehmen (auch ohne Buchhaltung: Kundenrechnung). */
   proposal?: BankProposal | null;
 }
@@ -164,6 +171,7 @@ export function toBankRowView(
 export const REASON_LABELS: Record<string, string> = {
   NUMBER: "Rechnungsnummer im Verwendungszweck",
   NUMBER_DIGITS: "Rechnungsnummer (Ziffern) im Verwendungszweck",
+  ORDER_NUMBER: "Bestellnummer im Verwendungszweck",
   AMOUNT: "Betrag passt",
   SKONTO: "Skonto",
   IBAN_HINT: "Bekanntes Gegenkonto",
@@ -219,6 +227,7 @@ export const ASSIGN_TARGET_LABELS: Record<string, string> = {
   CATEGORY: "Kategorie",
   CASH: "Kasse",
   INCOME_PAYMENT: "Zahlung auf Einnahme",
+  RECORDED: "Schon eingetragen",
 };
 
 export function assignTargetLabel(target: string): string {
@@ -411,7 +420,16 @@ export function describeReturnResult(r: { feeCents: number; partial: boolean }, 
   return out;
 }
 
+export function bankOrigin(raw: string): BankOrigin {
+  return raw === "FINTS" || raw === "ONLINE" || raw === "PAYPAL" ? raw : "UPLOAD";
+}
+
 /** Beschriftung der Herkunft eines Umsatzes; Datei-Uploads bleiben unbeschriftet. */
 export function originBadge(origin: BankRowView["origin"]): string | null {
-  return origin === "FINTS" ? "Kontoabruf" : null;
+  return origin === "FINTS" || origin === "ONLINE" ? "Kontoabruf" : origin === "PAYPAL" ? "PayPal" : null;
+}
+
+/** Name der Gegenseite; PayPal nennt bei eigenen Bewegungen (Abhebung, Umrechnung) keinen. */
+export function counterpartyLabel(row: Pick<BankRowView, "counterpartyName" | "origin">): string {
+  return row.counterpartyName ?? (row.origin === "PAYPAL" ? "PayPal" : "Unbekannt");
 }

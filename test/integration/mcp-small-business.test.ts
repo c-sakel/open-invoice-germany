@@ -22,7 +22,7 @@ type ToolResult = { content: { text: string }[]; isError?: boolean };
 async function callTool(name: string, args: Record<string, unknown>): Promise<string> {
   const tools = (server as unknown as { _registeredTools: Record<string, { handler: (a: Record<string, unknown>) => Promise<ToolResult> }> })._registeredTools;
   const res = await tools[name]!.handler(args);
-  const text = res.content.map((c) => c.text).join("\n");
+  const text = res.content[0]!.text;
   expect(res.isError, text).toBeFalsy();
   return text;
 }

@@ -74,8 +74,8 @@ describe("Einstellungsseite Belege auslesen", () => {
   it("Actions verlangen eine Sitzung (requireActionOrg + requireSessionActor, Same-Origin)", () => {
     const src = fs.readFileSync(path.join(process.cwd(), "src/app/einstellungen/auslesen/actions.ts"), "utf8");
     expect(src.startsWith('"use server"')).toBe(true);
-    expect(src).toMatch(/requireActionOrg\(\)/);
-    expect(src).toMatch(/requireSessionActor\(\)/);
+    expect(src).toMatch(/requireActionOrg\("owner"\)/);
+    expect(src).toMatch(/requireSessionActor\("owner"\)/);
     expect(src).toMatch(/isSameOriginHeaders/);
     expect(src).not.toMatch(/getActiveOrg\b|\?\?\s*"system"/);
   });

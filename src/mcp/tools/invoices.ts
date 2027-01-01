@@ -1,14 +1,11 @@
 // ── Rechnungen (Entwurf, Festschreiben, Storno, Teil-/Abschlags-/Schlussrechnung,
 //    Gutschrift, Export, Liste) ────────────────────────────────────────────────
 // Task 1 (Phase 9): reiner Move aus server.ts — Verhalten unveraendert.
-import { mkdirSync, writeFileSync } from "node:fs";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { MCP_ACTOR } from "../actor";
-import path from "node:path";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
-import { PROJECT_ROOT } from "../bootstrap";
 import { dbInternal } from "@/lib/db";
 import type { Invoice } from "@/generated/prisma/client";
 import { effectiveTaxScheme } from "@/lib/small-business";
@@ -77,6 +74,7 @@ import { OssCategorySchema } from "@/schemas/oss";
 import { payableBaseCents } from "@/domain/invoice/amounts";
 import { dateText, fieldsFromProduct, docLineSchema, documentDiscountFields, editorLineView, invoiceDraftLineSchema, ToolError, linePriceFields, describePriceInput, PRICE_NET_DESCRIPTION, PRICE_GROSS_DESCRIPTION, type McpToolsContext, type Result } from "./context";
 import { GrossDeviationError, assertGrossPatchDiscount, assertGrossPayment, grossTargetOf, resolvePriceInput } from "@/domain/document/price-input";
+import { OutputDirError, resolveOutputDir, writeOutputFile } from "./output-dir";
 
 /** Kartenfelder (BG-18) — dieselben Zod-Objekte wie REST/Editor; nie mehr als die letzten 4 Ziffern. */
 const cardFieldShape = {
@@ -599,7 +597,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
       inputSchema: {
         invoice: z.string().describe("Rechnungs-ID oder -Nummer"),
         format: z.enum(["both", "pdf", "xrechnung", "zugferd"]).default("both"),
-        outputDir: z.string().optional().describe("Zielverzeichnis (Default: <Projekt>/exports)"),
+        outputDir: z.string().optional().describe("Absoluter Pfad eines vorhandenen Verzeichnisses (Default: <Projekt>/exports); vorhandene Dateien werden dort nicht überschrieben"),
       },
     },
     async ({ invoice, format, outputDir }): Promise<Result> => {
@@ -610,17 +608,14 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
         if (!loaded) return ctx.fail("Nicht gefunden.");
         const inv = loaded.invoice;
         const data = loaded.data;
-        const dir = outputDir ? path.resolve(outputDir) : path.join(PROJECT_ROOT, "exports");
-        mkdirSync(dir, { recursive: true });
+        const dir = resolveOutputDir(outputDir);
         const base = (inv.number ?? `entwurf-${inv.id.slice(0, 8)}`).replace(/[^A-Za-z0-9._-]/g, "_");
         const written: string[] = [];
         let validation: { valid: boolean; errors: string[] } | null = null;
 
         if (format === "both" || format === "pdf") {
           const pdf = inv.status === "DRAFT" ? await renderInvoiceDocumentPdf(data, await loadPdfTheme(org.id, inv.printOptionsJson, invoiceTypeToLayoutDocType(inv.type)), inv.status) : await getArchivedInvoiceFile(org.id, inv.id, "PDF");
-          const pdfPath = path.join(dir, `${base}.pdf`);
-          writeFileSync(pdfPath, pdf);
-          written.push(pdfPath);
+          written.push(writeOutputFile(dir, `${base}.pdf`, pdf, outputDir));
         }
         if (format === "both" || format === "xrechnung") {
           if (inv.status === "DRAFT") {
@@ -628,17 +623,13 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
           } else {
             const xml = (await getArchivedInvoiceFile(org.id, inv.id, "UBL")).toString("utf8");
             validation = validateXRechnung(data, xml);
-            const xmlPath = path.join(dir, `${base}.xml`);
-            writeFileSync(xmlPath, xml, "utf8");
-            written.push(xmlPath);
+            written.push(writeOutputFile(dir, `${base}.xml`, xml, outputDir));
           }
         }
         if (format === "zugferd") {
           if (inv.status === "DRAFT") return ctx.fail("ZUGFeRD nur für festgeschriebene Rechnungen. Zuerst finalize_invoice.");
           const zpdf = await getArchivedInvoiceFile(org.id, inv.id, "PDF");
-          const zpath = path.join(dir, `${base}-zugferd.pdf`);
-          writeFileSync(zpath, zpdf);
-          written.push(zpath);
+          written.push(writeOutputFile(dir, `${base}-zugferd.pdf`, zpdf, outputDir));
         }
         if (validation && !validation.valid) {
           // Task 4 (Facts): Benachrichtigung auch am MCP-Export-Pfad, wenn die EN-16931-
@@ -650,7 +641,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
             (validation ? `\nEN-16931-Kernvalidierung: ${validation.valid ? "BESTANDEN" : "FEHLER: " + validation.errors.join("; ")}` : ""),
         );
       } catch (e) {
-        if (e instanceof ToolError) return ctx.fail(e.message);
+        if (e instanceof ToolError || e instanceof OutputDirError) return ctx.fail(e.message);
         return ctx.failUnknown(e);
       }
     },

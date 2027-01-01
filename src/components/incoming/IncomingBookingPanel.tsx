@@ -2,7 +2,7 @@
 
 import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRouter } from "next/navigation";
 import { reverseIncomingBookingAction } from "@/app/actions/accounting-incoming";
 import { Button, buttonClass } from "@/components/ui/Button";
@@ -109,20 +109,20 @@ export function IncomingBookingPanel({ id, dto, taxes = [], eInvoice = false, ne
           <p ref={statusRef} tabIndex={-1} role="status" className="text-ink outline-none">
             <span aria-hidden="true" className="text-ledger">✓ </span>
             Gebucht als{" "}
-            <Link href={`/buchhaltung/journal?year=${booked.fiscalYear}`} className="font-medium underline">
+            <AllowedLink href={`/buchhaltung/journal?year=${booked.fiscalYear}`} className="font-medium underline">
               {entryNumber(booked.seq, booked.fiscalYear)}
-            </Link>
+            </AllowedLink>
             {booking ? ` · ${BOOKING_MODE_LABEL[booking.mode]} · Buchungsdatum ${dayLabel(booking.bookingDay)}` : null}
           </p>
           {fromBank ? (
-            <Link href="/bankabgleich" className={buttonClass("primary")}>
+            <AllowedLink hide href="/bankabgleich" className={buttonClass("primary")}>
               Zurück zum Bankabgleich
-            </Link>
+            </AllowedLink>
           ) : nextOpen !== undefined ? (
             nextOpen ? (
-              <Link href={`/eingang/${nextOpen.id}`} className={buttonClass(done ? "primary" : "secondary")}>
+              <AllowedLink hide href={`/eingang/${nextOpen.id}`} className={buttonClass(done ? "primary" : "secondary")}>
                 Nächster offener Beleg ({nextOpen.count} offen)
-              </Link>
+              </AllowedLink>
             ) : (
               <p className="text-ink-soft">Alle anderen Belege sind gebucht.</p>
             )

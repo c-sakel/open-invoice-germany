@@ -64,6 +64,10 @@ services:
       # Hinweis auf neue Versionen (taegliche Abfrage bei GitHub); "off" schaltet sie ab.
       UPDATE_CHECK: ${UPDATE_CHECK:-}
       RECEIPT_OCR: ${RECEIPT_OCR:-}
+      # Echte Client-IP hinter einem Proxy und Secure-Cookie (siehe docs/BETRIEB-VORLAGE.md); leer = Standard.
+      CLIENT_IP_SOURCE: ${CLIENT_IP_SOURCE:-}
+      TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:-}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-}
     volumes:
       # Beleganhaenge und write-once-Belegarchiv (GoBD) — zusammen mit oig-db sichern.
       - oig-attachments:/app/data/attachments

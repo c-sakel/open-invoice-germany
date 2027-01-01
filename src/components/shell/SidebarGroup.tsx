@@ -2,7 +2,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRole } from "@/components/auth/RoleProvider";
+import { useGrant } from "@/components/auth/RoleProvider";
 import { canAccess } from "@/lib/auth/access-routes";
 import { activeGroupKey, itemMatches, SETTINGS_GROUPS, SETTINGS_ITEMS, type NavGroup, type NavItem } from "@/lib/nav";
 import { ClarifyBadge } from "./ClarifyBadge";
@@ -44,9 +44,9 @@ function SubLink({ item, active, unreadCount, onNavigate }: { item: NavItem; act
 
 /** Ein Bereich des Menüs: Link auf seine Hauptseite; seine übrigen Seiten stehen nur darunter, solange er benutzt wird. */
 export function SidebarGroup({ group, pathname, search, collapsed, unreadCount, onNavigate }: Props) {
-  const role = useRole();
+  const grant = useGrant();
   const isActiveGroup = activeGroupKey(pathname, search) === group.key;
-  const subItems = group.items.filter((i) => i.href !== group.href);
+  const subItems = group.items.filter((i) => i.href !== group.href && (!i.hidden || itemMatches(i, pathname, search)));
   const mainActive = group.items.some((i) => i.href === group.href && itemMatches(i, pathname, search));
   const showSettings = group.key === "einstellungen" && isActiveGroup && !collapsed;
   const open = isActiveGroup && !collapsed;
@@ -87,7 +87,7 @@ export function SidebarGroup({ group, pathname, search, collapsed, unreadCount, 
       {showSettings && (
         <div role="group" aria-label="Einstellungen" className="my-1 ml-7 space-y-1 pl-1">
           {SETTINGS_GROUPS.map((sg) => {
-            const items = sg.keys.flatMap((k) => SETTINGS_ITEMS.filter((i) => i.key === k && canAccess(role, i.href)));
+            const items = sg.keys.flatMap((k) => SETTINGS_ITEMS.filter((i) => i.key === k && canAccess(grant, i.href)));
             if (items.length === 0) return null;
             return (
               <div key={sg.label}>

@@ -1,17 +1,11 @@
-import { notFound } from "next/navigation";
-import { headers } from "next/headers";
-import { resolvePortalToken } from "@/domain/portal/link";
 import { loadPortalView } from "@/domain/portal/view";
 import { recordPortalEvent } from "@/domain/portal/events";
 import { docStrings, formatDocDate, formatDocMoney } from "@/lib/i18n/doc";
-import { RateLimitError } from "@/lib/rate-limit";
-import { enforcePortalRateLimit } from "@/domain/portal/rate-limit";
-import { clientIpFromHeaders } from "@/lib/http/client-ip";
 import { PortalDocumentTable } from "@/components/portal/PortalDocumentTable";
+import { PortalOfferList } from "@/components/portal/PortalOfferList";
+import { openPortal } from "./open-portal";
 
 export const dynamic = "force-dynamic";
-
-const PAGE_RATE_LIMIT = 60;
 
 /**
  * Oeffentliches Kundenportal (kein Login). Zeigt ausschliesslich die Whitelist-Projektion aus
@@ -20,30 +14,8 @@ const PAGE_RATE_LIMIT = 60;
 export default async function PortalPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
 
-  const h = await headers();
-  try {
-    enforcePortalRateLimit({ ip: clientIpFromHeaders(h), token, scope: "page", tokenLimit: PAGE_RATE_LIMIT });
-  } catch (e) {
-    if (e instanceof RateLimitError) {
-      // Die Sprache ist vor der Token-Aufloesung unbekannt -> zweisprachig.
-      const de = docStrings("de").publicPortal.rateLimit;
-      const en = docStrings("en").publicPortal.rateLimit;
-      return (
-        <div className="rounded-lg bg-seal-tint/12 p-6 text-center">
-          <p className="text-lg font-medium text-seal">
-            {de.title} / {en.title}
-          </p>
-          <p className="mt-2 text-sm text-seal">
-            {de.hint} / {en.hint}
-          </p>
-        </div>
-      );
-    }
-    throw e;
-  }
-
-  const link = await resolvePortalToken(token);
-  if (!link) notFound();
+  const { link, stop } = await openPortal(token);
+  if (stop) return stop;
 
   const view = await loadPortalView(link);
   await recordPortalEvent(link, { kind: "VIEW" });
@@ -80,6 +52,13 @@ export default async function PortalPage({ params }: { params: Promise<{ token: 
           </dl>
         )}
       </section>
+
+      {view.offers.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="font-semibold text-ink">{t.offers.heading}</h2>
+          <PortalOfferList offers={view.offers} token={token} lang={lang} />
+        </section>
+      )}
 
       <section className="space-y-2">
         <h2 className="font-semibold text-ink">{t.documentsHeading}</h2>

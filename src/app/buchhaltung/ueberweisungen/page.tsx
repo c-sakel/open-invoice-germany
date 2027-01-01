@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { NeedOrgNotice } from "@/components/NeedOrgNotice";
 import { PageHeader } from "@/components/PageHeader";
 import { TransferPicker } from "@/components/transfer/TransferPicker";
@@ -29,9 +29,9 @@ export default async function UeberweisungenPage({ searchParams }: { searchParam
       {debtor.iban === null ? (
         <p role="alert" className="rounded-md bg-seal-tint/12 px-4 py-3 text-sm text-ink">
           Für die Datei fehlt noch die IBAN deines Kontos.{" "}
-          <Link href="/einstellungen" className="font-medium text-pen hover:underline">
+          <AllowedLink href="/einstellungen" className="font-medium text-pen hover:underline">
             In den Stammdaten eintragen
-          </Link>
+          </AllowedLink>
         </p>
       ) : payables.rows.length === 0 ? (
         <EmptyState text="Es ist keine Rechnung offen." action={{ label: "Zu den Belegen", href: "/eingang" }} />
@@ -48,13 +48,13 @@ export default async function UeberweisungenPage({ searchParams }: { searchParam
               const open = o.items.filter((i) => i.state === "PREPARED").length;
               return (
                 <li key={o.id}>
-                  <Link href={`/buchhaltung/ueberweisungen/${o.id}`} className="flex min-h-12 items-center justify-between gap-3 py-2 text-sm hover:bg-well">
+                  <AllowedLink href={`/buchhaltung/ueberweisungen/${o.id}`} className="flex min-h-12 items-center justify-between gap-3 py-2 text-sm hover:bg-well">
                     <span className="min-w-0">
                       <span className="block font-medium text-ink">{orderTitle(o)}</span>
                       <span className="text-ink-muted">{o.status === "REVERTED" ? "zurückgenommen" : open === 0 ? "bezahlt" : open === o.itemCount ? "Zahlung noch nicht gefunden" : `${open} noch nicht bezahlt`}</span>
                     </span>
                     <span className="tabular shrink-0 font-medium">{formatCents(o.totalCents)}</span>
-                  </Link>
+                  </AllowedLink>
                 </li>
               );
             })}

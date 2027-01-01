@@ -4,26 +4,26 @@
  * angezeigt werden nur diese festen Texte.
  */
 
-export const FINTS_ORG_URL = "https://www.fints.org";
+export const FINTS_ORG_URL = "https://www.fints.org/de/hersteller/produktregistrierung";
 
 export const PRODUCT_ID_NOTICE =
-  "FinTS-Zugang nur für registrierte Produkte. Die Registrierung ist bei der Deutschen Kreditwirtschaft kostenlos (fints.org, Hersteller, Produktregistrierung, Kategorie Web-Server); die Bearbeitung dauert etwa 10 bis 15 Werktage. Die Nummer gehört zu Ihrer Installation und wird nicht weitergegeben.";
+  "Die Banken lassen den direkten Abruf nur mit einer Produkt-ID zu. Sie ist kostenlos. Du beantragst sie einmal bei der Deutschen Kreditwirtschaft (fints.org, Hersteller, Produktregistrierung, Kategorie Web-Server). Das dauert etwa 10 bis 15 Werktage. Die Nummer gehört nur zu deiner Installation.";
 
 export const PRODUCT_ID_STORED_NOTICE = "Produkt-ID hinterlegt. Aus Sicherheitsgründen wird sie nicht angezeigt; ein neuer Wert ersetzt den alten.";
 
 export const READ_ONLY_NOTICE =
-  "Dieses Programm sendet nur Abfragen (Konten und Umsätze), keine Überweisungen oder Lastschriften. Abgerufene Umsätze erscheinen im Bankabgleich; gebucht wird nur nach Ihrer Bestätigung.";
+  "Dieses Programm sendet nur Abfragen (Konten und Umsätze), keine Überweisungen oder Lastschriften. Abgerufene Umsätze erscheinen im Bankabgleich; gebucht wird nur, was du annimmst.";
 
 export const PIN_MODE_PER_FETCH = "PIN je Abruf (Standard): Die PIN wird nur für den laufenden Abruf verwendet und nie gespeichert. Ein automatischer täglicher Abruf ist damit nicht möglich.";
 
 export const PIN_STORE_CONFIRM_TEXT =
-  "Die PIN erlaubt mit einer TAN auch Zahlungen in Ihrem Online-Banking; dieses Programm sendet nur Abfragen. Ich möchte die PIN verschlüsselt speichern, damit der tägliche Abruf möglich ist.";
+  "Die PIN erlaubt mit einer TAN auch Zahlungen in deinem Online-Banking; dieses Programm sendet nur Abfragen. Ich möchte die PIN verschlüsselt speichern, damit der tägliche Abruf möglich ist.";
 
 export const SCA_RENEW_HINT = "Die Bank darf die Freigabe auch früher verlangen; spätestens bis zu diesem Tag muss sie erneuert werden.";
 
 export const SECRET_FIELD_HINT = "Wird nie angezeigt und nie zurückgegeben.";
 
-export const URL_HINT = "Steht auf den Hilfeseiten Ihrer Bank und beginnt mit https://.";
+export const URL_HINT = "Steht auf den Hilfeseiten deiner Bank und beginnt mit https://.";
 
 export const NO_CAMT_TEXT = "Bank bietet keinen CAMT-Abruf";
 
@@ -45,7 +45,7 @@ const ERROR_TEXTS: Record<string, string> = {
   PIN_REQUIRED: "Bitte die PIN eingeben.",
   PIN_PREVIOUSLY_REJECTED: "Diese PIN wurde von der Bank abgelehnt. Bitte zuerst die Zugangsdaten bei der Bank prüfen und die Wiederholung ausdrücklich bestätigen.",
   ACCESS_LOCKED: "Die Bank hat den Zugang gesperrt. Bitte den Zugang zuerst bei der Bank entsperren und das ausdrücklich bestätigen.",
-  SECRET_UNREADABLE: "Die gespeicherte PIN ist nicht lesbar. Bitte neu eingeben.",
+  SECRET_UNREADABLE: "Die gespeicherten Zugangsdaten sind nicht lesbar. Bitte neu eingeben.",
   TEST_REQUIRED: "Der automatische Abruf kann erst nach einem erfolgreichen manuellen Abruf mit den aktuellen Zugangsdaten eingeschaltet werden.",
   PIN_NOT_STORED: "Für den automatischen Abruf muss die PIN gespeichert sein.",
   NO_ACCOUNT_SELECTED: "Für den automatischen Abruf muss mindestens ein Konto mit Umsatzabruf ausgewählt sein.",
@@ -82,6 +82,15 @@ const ERROR_TEXTS: Record<string, string> = {
   SCA_REQUIRED: "Die Bank verlangt eine Freigabe. Bitte den Abruf manuell starten und freigeben.",
   SCA_CANCELLED: "Die Freigabe wurde abgebrochen.",
   IMPORT_CONFLICT: "Die Umsätze konnten nicht übernommen werden, weil sich der Bestand gleichzeitig geändert hat. Bitte erneut abrufen.",
+  // Abruf ueber einen Dienst (Online-Verbindung, PayPal)
+  CREDENTIALS_REJECTED: "Die Zugangsdaten werden nicht angenommen. Bitte prüfen und neu eintragen.",
+  SEARCH_NOT_ENABLED: "PayPal erlaubt dieser App noch nicht, Umsätze zu lesen. Setz bei der App den Haken „Transaction Search“ und speichere. Bis PayPal das freischaltet, können neun Stunden vergehen.",
+  CONSENT_EXPIRED: "Die Freigabe der Bank ist abgelaufen. Bitte erneut freigeben.",
+  KEY_FILE_INVALID: "Das ist nicht die richtige Datei. Gesucht ist die Datei „credentials.json“.",
+  RATE_LIMITED_REMOTE: "Der Dienst nimmt gerade keine weiteren Abrufe an. Bitte später noch einmal versuchen.",
+  SERVICE_UNREACHABLE: "Der Dienst ist gerade nicht erreichbar. Bitte später noch einmal versuchen.",
+  SERVICE_ANSWER: "Der Dienst hat unerwartet geantwortet. Bitte später noch einmal versuchen.",
+  NO_ACCOUNT: "Dort ist noch kein Bankkonto verbunden. Bitte zuerst beim Dienst die Bank verbinden und freigeben.",
   OK: "Erfolgreich",
 };
 
@@ -192,7 +201,7 @@ export function gapWarning(run: RunLike): string | null {
 }
 
 export function originLabel(origin: string): string {
-  return origin === "FINTS" ? "Kontoabruf" : "Datei-Upload";
+  return origin === "UPLOAD" ? "Datei-Upload" : origin === "PAYPAL" ? "PayPal" : "Kontoabruf";
 }
 
 export function maskedConnectionUser(userId: string): string {

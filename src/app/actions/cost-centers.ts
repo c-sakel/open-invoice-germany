@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
+import { requireActionOrg, requireEditScope, requireSessionActor } from "@/lib/auth/require-session";
 import { setIncomeCostCenter, setInvoiceCostCenter } from "@/domain/cost-center/assign";
 import { deleteCostCenter, saveCostCenter, setCostCenterArchived } from "@/domain/cost-center/manage";
 import { updateIncomingInvoice } from "@/domain/incoming/update";
@@ -40,7 +40,9 @@ export async function deleteCostCenterAction(id: string): Promise<ActionResult> 
 export async function assignCostCenterAction(kind: CostCenterDocKind, docId: string, costCenterId: string | null): Promise<ActionResult> {
   return run("assignCostCenterAction", "Gespeichert.", async (orgId, actor) => {
     const id = idSchema.parse(docId);
-    switch (z.enum(KINDS).parse(kind)) {
+    const what = z.enum(KINDS).parse(kind);
+    await requireEditScope(what === "RECEIPT" ? "BELEGE" : "RECHNUNGEN");
+    switch (what) {
       case "INVOICE":
         return setInvoiceCostCenter(orgId, id, costCenterId, actor);
       case "INCOME":

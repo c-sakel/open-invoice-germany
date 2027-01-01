@@ -1,7 +1,9 @@
 import { Avatar } from "@/components/ui/Avatar";
+import { projectField } from "@/components/project/project-ui";
+import type { ProjectOption } from "@/domain/project/label";
 import { costCenterField } from "@/components/cost-center/cost-center-ui";
 import type { CostCenterOption } from "@/domain/cost-center/manage";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import type { serializeIncomingHeader } from "@/api/serializers/incoming";
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import { FilterBar, type FilterField } from "@/components/list/FilterBar";
@@ -65,6 +67,8 @@ interface Props {
   report?: { params: Record<string, string>; label: string } | null;
   /** Auswahl des Filters nach Kostenstelle; leer = kein Filter. */
   costCenters?: readonly CostCenterOption[];
+  /** Auswahl des Filters nach Projekt; leer = kein Filter. */
+  projects?: readonly ProjectOption[];
   /** Auswahllisten fuer Mehrfachauswahl und „Als bezahlt“; ohne sie gibt es beides nicht. */
   bulk?: BulkOptions;
   /** Kategorievorschlaege, die nach der Liste ankommen. */
@@ -157,16 +161,16 @@ function columnsOf(bulk: BulkOptions | undefined, suggestions: Promise<CategoryS
         <span className="flex min-w-40 items-center gap-3">
           <Avatar name={v.name} className="size-9 max-md:hidden" />
           <span className="block min-w-0">
-          <Link prefetch={false} href={`/eingang/${v.r.id}`} className="font-medium text-pen hover:underline [overflow-wrap:anywhere]">
+          <AllowedLink prefetch={false} href={`/eingang/${v.r.id}`} className="font-medium text-pen hover:underline [overflow-wrap:anywhere]">
             {v.name}
-          </Link>
+          </AllowedLink>
           {v.manual ? <span className="ml-2 text-xs font-normal text-ink-muted">(von Hand)</span> : v.suggested ? <SuggestedChip /> : null}
           {/* Ohne Nummer hilft der Dateiname beim Wiedererkennen. */}
           <span className="block text-[0.8125rem] font-normal text-ink-muted [overflow-wrap:anywhere]">{v.number !== null ? `Nummer: ${v.number}` : v.r.originalFileName}</span>
           {v.r.duplicateOfId ? (
-            <Link prefetch={false} href={`/eingang/${v.r.duplicateOfId}`} className="block text-[0.8125rem] font-normal text-seal underline">
+            <AllowedLink prefetch={false} href={`/eingang/${v.r.duplicateOfId}`} className="block text-[0.8125rem] font-normal text-seal underline">
               Mögliche Dublette
-            </Link>
+            </AllowedLink>
           ) : null}
           </span>
         </span>
@@ -224,9 +228,9 @@ function columnsOf(bulk: BulkOptions | undefined, suggestions: Promise<CategoryS
       cell: (v) => (
         <IfAllowed>
           {v.step !== null ? (
-            <Link prefetch={false} href={`/eingang/${v.r.id}`} aria-label={`${v.step}: ${v.name}`} className={`${buttonClass("secondary", "sm")} min-h-11 whitespace-nowrap md:min-h-8`}>
+            <AllowedLink hide prefetch={false} href={`/eingang/${v.r.id}`} aria-label={`${v.step}: ${v.name}`} className={`${buttonClass("secondary", "sm")} min-h-11 whitespace-nowrap md:min-h-8`}>
               {v.step}
-            </Link>
+            </AllowedLink>
           ) : v.payable && bulk ? (
             <RowPaid id={v.r.id} label={v.name} today={bulk.today} accounts={v.r.accounting === "ON" ? bulk.moneyAccounts : []} lastAccount={bulk.lastAccount} size="sm" />
           ) : null}
@@ -237,7 +241,7 @@ function columnsOf(bulk: BulkOptions | undefined, suggestions: Promise<CategoryS
 }
 
 /** Liste der Belege mit Reitern nach Bearbeitungsstatus, Filtern und Vorschau. Texte aus Dateien erscheinen nur als Text. */
-export function IncomingList({ rows, tab, counts, bookedCounts = null, validationCounts, pruefung, belegtyp = null, page, pageCount, today, contactNames, q = "", contact = null, report = null, costCenters = [], bulk, suggestions, preview = true }: Props) {
+export function IncomingList({ rows, tab, counts, bookedCounts = null, validationCounts, pruefung, belegtyp = null, page, pageCount, today, contactNames, q = "", contact = null, report = null, costCenters = [], projects = [], bulk, suggestions, preview = true }: Props) {
   const values: Record<string, string | undefined> = {
     tab: tab === "ALL" ? undefined : tab,
     kontakt: contact?.id,
@@ -246,6 +250,7 @@ export function IncomingList({ rows, tab, counts, bookedCounts = null, validatio
     pruefung: pruefung ?? undefined,
     kategorie: report?.params.kategorie,
     kostenstelle: report?.params.kostenstelle,
+    projekt: report?.params.projekt,
     von: report?.params.von,
     bis: report?.params.bis,
   };
@@ -261,6 +266,7 @@ export function IncomingList({ rows, tab, counts, bookedCounts = null, validatio
     ...(categories.length > 0
       ? [{ type: "select" as const, name: "kategorie", label: "Kategorie", options: [...categories.map((c) => ({ value: c.key, label: c.name })), { value: WITHOUT_CATEGORY, label: "ohne Kategorie" }] }, validationField]
       : [validationField]),
+    ...projectField("projekt", projects),
     ...costCenterField("kostenstelle", costCenters),
     { type: "date", name: "von", label: "Belegdatum von" },
     { type: "date", name: "bis", label: "Belegdatum bis" },
@@ -275,9 +281,9 @@ export function IncomingList({ rows, tab, counts, bookedCounts = null, validatio
       {contact ? (
         <p className="text-sm text-ink-soft">
           Nur Belege des Lieferanten <span className="font-medium text-ink">{contact.name}</span>.{" "}
-          <Link href={listHref("/eingang", { ...values, kontakt: undefined })} className="text-pen hover:underline">
+          <AllowedLink href={listHref("/eingang", { ...values, kontakt: undefined })} className="text-pen hover:underline">
             Alle Lieferanten zeigen
-          </Link>
+          </AllowedLink>
         </p>
       ) : null}
 
@@ -331,11 +337,11 @@ export function IncomingList({ rows, tab, counts, bookedCounts = null, validatio
 
       {pageCount > 1 && (
         <nav aria-label="Seiten" className="flex items-center justify-between text-sm">
-          {page > 1 ? <Link href={pageHref(page - 1)} className="underline">← Vorherige</Link> : <span />}
+          {page > 1 ? <AllowedLink href={pageHref(page - 1)} className="underline">← Vorherige</AllowedLink> : <span />}
           <span className="text-ink-muted">
             Seite {page} von {pageCount}
           </span>
-          {page < pageCount ? <Link href={pageHref(page + 1)} className="underline">Nächste →</Link> : <span />}
+          {page < pageCount ? <AllowedLink href={pageHref(page + 1)} className="underline">Nächste →</AllowedLink> : <span />}
         </nav>
       )}
     </div>

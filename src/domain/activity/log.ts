@@ -31,7 +31,7 @@ export type ActivityDbClient = Prisma.TransactionClient | PrismaClient;
 // keine entityId und der Versuch waere ohnehin nur ueber die E-Mail identifizierbar,
 // die laut R12 nie ins Protokoll darf; die IP-Bremse (src/lib/rate-limit.ts) deckt das
 // Durchprobieren unbekannter Adressen ab.
-export type ActivityEntityType = "INVOICE" | "QUOTE" | "DELIVERY_NOTE" | "CUSTOMER" | "RECURRING" | "API_KEY" | "TAG" | "TEMPLATE" | "USER" | "EXCHANGE_RATE" | "LAYOUT_DESIGN" | "POSTAL" | "IMPORT" | "INVOICE_BATCH" | "PORTAL" | "BANK_IMPORT" | "BANK_TRANSACTION" | "PAYMENT_RULE" | "PAYMENT_PROVIDER" | "DATEV" | "INCOMING_INVOICE" | "INBOUND_MAIL" | "BANK_CONNECTION" | "ACCOUNTING" | "PLUGIN";
+export type ActivityEntityType = "INVOICE" | "QUOTE" | "DELIVERY_NOTE" | "CUSTOMER" | "RECURRING" | "API_KEY" | "TAG" | "TEMPLATE" | "USER" | "EXCHANGE_RATE" | "LAYOUT_DESIGN" | "POSTAL" | "IMPORT" | "INVOICE_BATCH" | "PORTAL" | "BANK_IMPORT" | "BANK_TRANSACTION" | "PAYMENT_RULE" | "PAYMENT_PROVIDER" | "DATEV" | "INCOMING_INVOICE" | "INBOUND_MAIL" | "BANK_CONNECTION" | "ACCOUNTING" | "PLUGIN" | "MCP_CONNECTION";
 
 /** Aktivitaetstypen (`ActivityLog.type`) mit deutschem Anzeigetext (Task-3-Brief). */
 export const ACTIVITY_TYPES = {
@@ -49,6 +49,7 @@ export const ACTIVITY_TYPES = {
   DUNNING_SENT: "Mahnung versendet",
   DUNNING_STATE: "Mahnstatus geändert",
   COST_CENTER: "Kostenstelle geändert",
+  PROJECT: "Projekt geändert",
   CONVERTED: "Umgewandelt",
   DUPLICATED: "Dupliziert",
   TAKEN_OVER: "Als Vorlage übernommen",
@@ -81,6 +82,9 @@ export const ACTIVITY_TYPES = {
   RECOVERY_CODE_USED: "Wiederherstellungscode verwendet",
   PASSWORD_RESET_REQUESTED: "Passwort-Reset angefordert",
   PASSWORD_RESET: "Passwort zurückgesetzt",
+  PASSKEY_ADDED: "Passkey hinzugefügt",
+  PASSKEY_REMOVED: "Passkey entfernt",
+  SESSIONS_ENDED: "Andere Geräte abgemeldet",
   // Phase 16b: manuell gepflegter Wechselkurs (src/domain/fx/store.ts#upsertManualRate), entityId = ExchangeRate.id.
   FX_RATE_SET: "Wechselkurs gesetzt",
   // Phase 16g: Layout-Designs (src/domain/layout-design/save.ts), entityId = LayoutDesign.id.

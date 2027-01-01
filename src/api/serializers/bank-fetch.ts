@@ -3,13 +3,14 @@ import { z } from "zod";
 import type { BankFetchRunRow, BankFetchStatus } from "@/domain/bank-fetch/status";
 import { iso } from "./common";
 
-/** Nur maskierte Kennung und IBAN; Adresse, Produkt-ID, PIN-Daten und Bankdaten verlassen die Domain nie. */
+/** Nur maskierte Kennung und IBAN; Adresse, Produkt-ID, PIN-Daten, Zugangsdaten der Dienste und Bankdaten verlassen die Domain nie. */
 export function serializeBankFetchStatus(s: BankFetchStatus) {
   return {
     productIdConfigured: s.productIdConfigured,
     autoHour: s.autoHour,
     connections: s.connections.map((c) => ({
       id: c.id,
+      kind: c.kind,
       label: c.label,
       bankCode: c.bankCode,
       state: c.state,
@@ -27,6 +28,10 @@ export function serializeBankFetchStatus(s: BankFetchStatus) {
         selected: a.selected,
         camtSupported: a.camtSupported,
         lastFetchedTo: iso(a.lastFetchedTo),
+        bankName: a.bankName,
+        consentUntil: iso(a.consentUntil),
+        balanceCents: a.balanceCents,
+        balanceAt: iso(a.balanceAt),
       })),
     })),
   };
@@ -63,8 +68,9 @@ export const bankFetchStatusSchema = z.object({
   connections: z.array(
     z.object({
       id: z.string(),
+      kind: z.enum(["FINTS", "ONLINE", "PAYPAL"]).describe("FINTS direkt bei der Bank, ONLINE über einen Kontodienst, PAYPAL"),
       label: z.string(),
-      bankCode: z.string(),
+      bankCode: z.string().describe("Leer bei ONLINE und PAYPAL"),
       state: z.string().describe("NEW, READY, SCA_REQUIRED, PIN_REJECTED, AUTH_UNCLEAR oder ERROR"),
       pinMode: z.enum(["PER_FETCH", "STORED"]),
       autoEnabled: z.boolean(),
@@ -81,6 +87,10 @@ export const bankFetchStatusSchema = z.object({
           selected: z.boolean(),
           camtSupported: z.boolean(),
           lastFetchedTo: z.string().nullable(),
+          bankName: z.string().nullable(),
+          consentUntil: z.string().nullable().describe("Die Freigabe der Bank gilt bis dahin, danach ist sie neu zu erteilen"),
+          balanceCents: z.number().int().nullable().describe("Gemeldeter Kontostand in Cent, nur ONLINE und PAYPAL"),
+          balanceAt: z.string().nullable(),
         }),
       ),
     }),

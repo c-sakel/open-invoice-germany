@@ -13,9 +13,9 @@
  *   Formularjahr aus seinem eigenen Lesefenster berechnet.
  * - Fester Text: keine BWA. Summen nur in JavaScript (Integer-Cent).
  */
+import { readTransaction } from "@/lib/db-read";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
-import { dbInternal } from "@/lib/db";
 import { AccountingError } from "../errors";
 import { reportHeaderTexts, REPORT_TX_OPTIONS } from "./common";
 import { defaultEuerFormYear, euerFormPendingText, euerForms } from "./forms";
@@ -117,7 +117,7 @@ function rowKeyOf(direction: SummaryDirection, f: EuerEffect): string {
 const signed = (direction: SummaryDirection, cents: number): number => (direction === "INCOME" ? cents : -cents);
 
 export async function getSummary(orgId: string, raw: SummaryOptions): Promise<SummaryReport> {
-  return dbInternal.$transaction((tx) => summaryWithinTx(tx, orgId, raw), REPORT_TX_OPTIONS);
+  return readTransaction((tx) => summaryWithinTx(tx, orgId, raw), REPORT_TX_OPTIONS);
 }
 
 export async function summaryWithinTx(tx: Tx, orgId: string, raw: SummaryOptions): Promise<SummaryReport> {

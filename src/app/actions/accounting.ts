@@ -7,6 +7,7 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
+import type { Access } from "@/lib/auth/roles";
 import { isSameOriginHeaders } from "@/lib/http/same-origin";
 import type { AccountingSetupPreview, AccountingSetupResult } from "@/domain/accounting/setup";
 import {
@@ -22,7 +23,7 @@ import {
   confirmIstCreditCore,
   confirmYearCore,
   createManualEntryCore,
-  createYearCore,
+  createYearLikeLastCore,
   dismissTaskCore,
   handOverPeriodCore,
   previewIstCreditCore,
@@ -33,6 +34,7 @@ import {
   reverseEntryCore,
   runPostingCore,
   setEnabledCore,
+  setTaxationCore,
   type AccountingViewDto,
   type AddedAccountDto,
   type BackfillDto,
@@ -47,11 +49,11 @@ import {
 
 const FORBIDDEN = "Anfrage nicht zulässig.";
 
-async function guard(): Promise<{ orgId: string; actor: string } | null> {
+async function guard(level: Access = "work"): Promise<{ orgId: string; actor: string } | null> {
   const h = await headers();
   if (!isSameOriginHeaders(h, h.get("host") ?? "")) return null;
-  const org = await requireActionOrg();
-  return { orgId: org.id, actor: await requireSessionActor() };
+  const org = await requireActionOrg(level);
+  return { orgId: org.id, actor: await requireSessionActor(level) };
 }
 
 function refresh(): void {
@@ -63,13 +65,13 @@ function refresh(): void {
 }
 
 export async function previewAccountingSetupAction(input: unknown): Promise<UiResult<AccountingSetupPreview>> {
-  const g = await guard();
+  const g = await guard("owner");
   if (!g) return { ok: false, error: FORBIDDEN };
   return previewSetupCore(g.orgId, input);
 }
 
 export async function completeAccountingSetupAction(input: unknown): Promise<UiResult<AccountingSetupResult>> {
-  const g = await guard();
+  const g = await guard("owner");
   if (!g) return { ok: false, error: FORBIDDEN };
   const r = await completeSetupCore(g.orgId, g.actor, input);
   if (r.ok) refresh();
@@ -77,7 +79,7 @@ export async function completeAccountingSetupAction(input: unknown): Promise<UiR
 }
 
 export async function changeBookkeepingStartAction(input: unknown): Promise<UiResult<AccountingViewDto>> {
-  const g = await guard();
+  const g = await guard("owner");
   if (!g) return { ok: false, error: FORBIDDEN };
   const r = await changeStartCore(g.orgId, g.actor, input);
   if (r.ok) refresh();
@@ -85,7 +87,7 @@ export async function changeBookkeepingStartAction(input: unknown): Promise<UiRe
 }
 
 export async function answerZeroRateQuestionAction(input: unknown): Promise<UiResult<{ account: number; released: number }>> {
-  const g = await guard();
+  const g = await guard("owner");
   if (!g) return { ok: false, error: FORBIDDEN };
   const r = await answerZeroRateCore(g.orgId, g.actor, input);
   if (r.ok) refresh();
@@ -93,23 +95,31 @@ export async function answerZeroRateQuestionAction(input: unknown): Promise<UiRe
 }
 
 export async function setAccountingEnabledAction(input: unknown): Promise<UiResult<AccountingViewDto>> {
-  const g = await guard();
+  const g = await guard("owner");
   if (!g) return { ok: false, error: FORBIDDEN };
   const r = await setEnabledCore(g.orgId, g.actor, input);
   if (r.ok) refresh();
   return r;
 }
 
-export async function createFiscalYearAction(input: unknown): Promise<UiResult<AccountingViewDto>> {
-  const g = await guard();
+export async function createYearLikeLastAction(input: unknown): Promise<UiResult<AccountingViewDto>> {
+  const g = await guard("owner");
   if (!g) return { ok: false, error: FORBIDDEN };
-  const r = await createYearCore(g.orgId, g.actor, input);
+  const r = await createYearLikeLastCore(g.orgId, g.actor, input);
+  if (r.ok) refresh();
+  return r;
+}
+
+export async function setTaxationAction(input: unknown): Promise<UiResult<AccountingViewDto>> {
+  const g = await guard("owner");
+  if (!g) return { ok: false, error: FORBIDDEN };
+  const r = await setTaxationCore(g.orgId, g.actor, input);
   if (r.ok) refresh();
   return r;
 }
 
 export async function confirmFiscalYearCompleteAction(input: unknown): Promise<UiResult<AccountingViewDto>> {
-  const g = await guard();
+  const g = await guard("owner");
   if (!g) return { ok: false, error: FORBIDDEN };
   const r = await confirmYearCore(g.orgId, g.actor, input);
   if (r.ok) refresh();
@@ -125,7 +135,7 @@ export async function runPostingNowAction(input: unknown): Promise<UiResult<Post
 }
 
 export async function runBackfillAction(input: unknown): Promise<UiResult<BackfillDto>> {
-  const g = await guard();
+  const g = await guard("owner");
   if (!g) return { ok: false, error: FORBIDDEN };
   const r = await backfillCore(g.orgId, g.actor, input);
   refresh();
@@ -142,8 +152,9 @@ export async function retryClarifyAction(input: unknown): Promise<UiResult<Retry
   return r;
 }
 
+/** Ergänzt den Kontenrahmen, auch um Steuerkonten: dieselbe Stufe wie `extendChartAction`. */
 export async function addMissingAccountAction(input: unknown): Promise<UiResult<AddedAccountDto>> {
-  const g = await guard();
+  const g = await guard("owner");
   if (!g) return { ok: false, error: FORBIDDEN };
   const r = await addAccountCore(g.orgId, g.actor, input);
   if (r.ok) refresh();
@@ -190,7 +201,7 @@ export async function dismissTaskAction(input: unknown): Promise<UiResult<{ id: 
 
 /** Zaehler der Navigation (blockierte Aufgaben); ohne gueltigen Ursprung 0. */
 export async function loadClarifyCountAction(): Promise<{ enabled: boolean; count: number }> {
-  const g = await guard();
+  const g = await guard("read");
   if (!g) return { enabled: false, count: 0 };
   return clarifyCountCore(g.orgId);
 }
@@ -204,7 +215,7 @@ export async function closePeriodAction(input: unknown): Promise<UiResult<Closed
 }
 
 export async function reopenPeriodAction(input: unknown): Promise<UiResult<null>> {
-  const g = await guard();
+  const g = await guard("owner");
   if (!g) return { ok: false, error: FORBIDDEN };
   const r = await reopenPeriodCore(g.orgId, g.actor, input);
   if (r.ok) refresh();

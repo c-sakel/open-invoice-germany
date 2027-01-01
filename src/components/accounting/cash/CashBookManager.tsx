@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { archiveCashBookAction, createCashBookAction } from "@/app/actions/accounting-cash";
@@ -110,9 +110,9 @@ export function CashBookManager({ books, enabled, initialKey }: { books: readonl
               {books.map((b) => (
                 <tr key={b.id}>
                   <td className="px-3 py-2">
-                    <Link href={`/buchhaltung/kasse/${b.id}`} className="font-medium text-pen hover:underline">
+                    <AllowedLink href={`/buchhaltung/kasse/${b.id}`} className="font-medium text-pen hover:underline">
                       {b.name}
-                    </Link>
+                    </AllowedLink>
                     {b.archived && <span className="ml-1.5 rounded bg-well px-1.5 py-0.5 text-xs">archiviert</span>}
                   </td>
                   <td className="px-3 py-2 tabular-nums">{b.accountNumber}</td>
@@ -125,20 +125,20 @@ export function CashBookManager({ books, enabled, initialKey }: { books: readonl
         </div>
       )}
       <form onSubmit={create} className="max-w-xl space-y-3 card p-4" aria-label="Kassenbuch anlegen">
-        <h2 className="text-[0.9375rem] font-semibold">Kassenbuch anlegen</h2>
+        <h2 className="text-[0.9375rem] font-semibold">{books.length === 0 ? "Kassenbuch anlegen" : "Weiteres Kassenbuch anlegen"}</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-xs text-ink-muted">Name</span>
             <input value={name} required maxLength={60} onChange={(e) => setName(e.target.value)} className={inputCls} />
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-xs text-ink-muted">Konto (optional)</span>
-            <input inputMode="numeric" value={account} onChange={(e) => setAccount(e.target.value)} placeholder="Kassenkonto der DATEV-Einstellungen" className={inputCls} />
+            <span className="text-xs text-ink-muted">Buchungskonto (wenn du willst)</span>
+            <input inputMode="numeric" value={account} onChange={(e) => setAccount(e.target.value)} placeholder="wird automatisch gewählt" className={inputCls} />
           </label>
         </div>
         <ErrorBanner message={error ?? undefined} />
         <Button type="submit" variant="primary" disabled={busy || !enabled || name.trim() === ""}>
-          {busy ? "Legt an…" : "Kassenbuch anlegen"}
+          {busy ? "Wird angelegt …" : "Kassenbuch anlegen"}
         </Button>
       </form>
     </div>

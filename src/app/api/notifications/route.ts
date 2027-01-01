@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getActiveOrg } from "@/lib/org";
 import { listNotifications } from "@/domain/notifications/create";
+import { notificationWhere } from "@/domain/user-access/visible";
+import { pageRights } from "@/lib/auth/viewer-access";
 import { describeError } from "@/lib/safe-error";
 
 export const runtime = "nodejs";
@@ -14,7 +16,7 @@ export async function GET(req: Request) {
     const unreadOnly = searchParams.get("unreadOnly") === "1" || searchParams.get("unreadOnly") === "true";
     const limitParam = searchParams.get("limit");
     const limit = limitParam ? Math.min(Math.max(parseInt(limitParam, 10) || 50, 1), 200) : undefined;
-    const notifications = await listNotifications(org.id, { unreadOnly, limit });
+    const notifications = await listNotifications(org.id, { unreadOnly, limit, visible: await notificationWhere(org.id, await pageRights()) });
     return NextResponse.json({ notifications });
   } catch (e) {
     console.error("GET /api/notifications:", describeError(e));

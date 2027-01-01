@@ -1,3 +1,4 @@
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { PageHeader } from "@/components/PageHeader";
@@ -22,6 +23,7 @@ import { isLow, productsTracked, trackedTotals } from "@/domain/stock/levels";
 import { productStockPath } from "@/domain/stock/scan";
 import { fromMilli } from "@/lib/editor/parse";
 import { topProducts } from "@/domain/reporting/top-products";
+import { pageRights } from "@/lib/auth/viewer-access";
 import { buttonClass } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +39,8 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
   let page: Awaited<ReturnType<typeof listProductsPage>> = { rows: [], total: 0, limit: PRODUCT_LIST_PAGE_SIZE, offset: 0 };
   let currency = "EUR";
   let smallBusiness = false;
+  // Umsatzzahlen gehoeren zu den Auswertungen.
+  const showRevenue = (await pageRights()).read("AUSWERTUNGEN");
   const revenueByProduct = new Map<string, number>();
   // Ohne eingerichtete Organisation bleibt die Liste leer; Datenbankfehler gehen an die Fehlerseite (wie bei den Kunden).
   const org = await getActiveOrg().catch(() => null);
@@ -48,7 +52,7 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
     // G12: Umsatz je Produkt (12 Monate) in Standardwaehrung — Inline-Balken relativ zum Maximum.
     smallBusiness = effectiveTaxScheme(org) === "KLEINUNTERNEHMER";
     currency = (await loadDocumentSettings(org.id)).defaultCurrency;
-    const top = await topProducts(org.id, { limit: 10 });
+    const top = showRevenue ? await topProducts(org.id, { limit: 10 }) : [];
     for (const t of top) if (t.currency === currency) revenueByProduct.set(t.productId, t.netCents);
   }
   const products = page.rows;
@@ -116,9 +120,9 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
               mobile: "title",
               cell: (p) => (
                 <>
-                  <Link prefetch={false} href={`/produkte/${p.id}`} className={`${nameCellCls} font-medium text-pen hover:underline`}>
+                  <AllowedLink prefetch={false} href={`/produkte/${p.id}`} className={`${nameCellCls} font-medium text-pen hover:underline`}>
                     {p.name}
-                  </Link>
+                  </AllowedLink>
                   {p.differential && <span className="ml-2 rounded bg-well px-1.5 py-0.5 text-xs text-ink-soft">§ 25a</span>}
                   {p.isArchived && (
                     <span className="ml-2">
@@ -161,25 +165,29 @@ export default async function ProduktePage({ searchParams }: { searchParams: Pro
                   },
                 ]
               : []),
-            {
-              key: "revenue",
-              header: "Umsatz (12 Monate)",
-              align: "right",
-              mobile: "meta",
-              cell: (p) => {
-                const cents = revenueByProduct.get(p.id) ?? 0;
-                const pct = maxRevenue > 0 ? Math.max(0, Math.min(100, Math.round((cents / maxRevenue) * 100))) : 0;
-                if (cents <= 0) return <span className="hidden text-ink-muted md:inline">—</span>;
-                return (
-                  <span className="inline-flex items-center justify-end gap-2">
-                    <span aria-hidden="true" className="inline-block h-1.5 w-16 overflow-hidden rounded-full bg-well">
-                      <span className="block h-full rounded-full bg-pen-fill" style={{ width: `${pct}%` }} />
-                    </span>
-                    <span className="tabular whitespace-nowrap text-ink-soft">{formatCents(cents, currency)}</span>
-                  </span>
-                );
-              },
-            },
+            ...(showRevenue
+              ? [
+                  {
+                    key: "revenue",
+                    header: "Umsatz (12 Monate)",
+                    align: "right" as const,
+                    mobile: "meta" as const,
+                    cell: (p: (typeof products)[number]) => {
+                      const cents = revenueByProduct.get(p.id) ?? 0;
+                      const pct = maxRevenue > 0 ? Math.max(0, Math.min(100, Math.round((cents / maxRevenue) * 100))) : 0;
+                      if (cents <= 0) return <span className="hidden text-ink-muted md:inline">—</span>;
+                      return (
+                        <span className="inline-flex items-center justify-end gap-2">
+                          <span aria-hidden="true" className="inline-block h-1.5 w-16 overflow-hidden rounded-full bg-well">
+                            <span className="block h-full rounded-full bg-pen-fill" style={{ width: `${pct}%` }} />
+                          </span>
+                          <span className="tabular whitespace-nowrap text-ink-soft">{formatCents(cents, currency)}</span>
+                        </span>
+                      );
+                    },
+                  },
+                ]
+              : []),
             {
               key: "action",
               header: "Aktion",

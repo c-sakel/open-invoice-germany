@@ -1,4 +1,6 @@
 import { Avatar } from "@/components/ui/Avatar";
+import { projectField } from "@/components/project/project-ui";
+import { projectFilterOptions } from "@/domain/project/manage";
 import type { ComponentProps } from "react";
 import { cookies } from "next/headers";
 import { IfAllowed } from "@/components/auth/RoleProvider";
@@ -80,6 +82,7 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
     status: firstOf(sp.status),
     kind: firstOf(sp.kind),
     customerId: firstOf(sp.customerId),
+    projectId: firstOf(sp.projectId),
     from: firstOf(sp.from),
     to: firstOf(sp.to),
     archiviert: firstOf(sp.archiviert),
@@ -102,12 +105,13 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
   // `quoteStatusWhere`) und den Zeilen-Chip (Phase 17c: ohne Obergrenze, beide Tabs immer) — `cache()` memoisiert ihn je Request, ein zweiter Aufruf innerhalb von
   // `quoteStatusTabCounts` unten kostet also keine zusaetzliche Abfrage.
   await applyCustomerComboFilter(org.id, rawFilter);
-  const [index, comboCustomer, tags] = await Promise.all([
+  const [index, comboCustomer, tags, projects] = await Promise.all([
     billingStateIndex(org.id),
     // Nur der gewaehlte Kunde (Anzeige); die Auswahl sucht serverseitig.
     loadComboCustomer(org.id, rawFilter),
     // Phase 13d, Task 4: Tag-Filteroptionen (FilterBar-Feld "tag").
     listTags(org.id),
+    projectFilterOptions(org.id),
   ]);
   // Seiten-Wiring (Task 8, wie in Task 5 vorgesehen): "billed"/"partially-billed" sind kein
   // Beleg-Status — vor dem Aufruf von `listQuotes`/`quoteListHeadline` in `status: "all"` +
@@ -156,6 +160,7 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
     { type: "date", name: "to", label: "Bis" },
     // Phase 13d, Task 4: Tag-Filter — Aufloesung in listQuotes (docIdsForTag).
     { type: "select", name: "tag", label: "Tag", options: tags.map((t) => ({ value: t.id, label: t.name })) },
+    ...projectField("projectId", projects),
   ];
 
   const menuOf = (d: QuoteListRow): ComponentProps<typeof RowActionsMenu> => {

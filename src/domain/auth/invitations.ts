@@ -74,6 +74,11 @@ export async function inviteUser(orgId: string, raw: InviteUserInput, actor: str
 /** Offen = weder angenommen noch zurueckgezogen (auch wenn abgelaufen: dann hilft ein neuer Link). */
 const open = { usedAt: null, revokedAt: null } as const;
 
+/** Rolle einer offenen Einladung; `null`, wenn es sie nicht (mehr) gibt. */
+export async function openInvitationRole(orgId: string, id: string): Promise<Role | null> {
+  return parseRole((await dbInternal.userInvitation.findFirst({ where: { id, orgId, ...open }, select: { role: true } }))?.role);
+}
+
 /** Neuer Link fuer eine offene Einladung; der bisherige gilt sofort nicht mehr. */
 export async function renewInvitation(orgId: string, id: string, actor: string, now: Date = new Date()): Promise<CreatedInvitation> {
   const token = newToken();

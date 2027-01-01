@@ -18,6 +18,10 @@ vi.mock("@/lib/org", () => ({
   },
 }));
 vi.mock("@/lib/auth/server", () => ({ getCurrentUserId: async () => userStore.id }));
+vi.mock("@/lib/auth/viewer-access", async (orig) => {
+  const real = await orig<typeof import("@/lib/auth/viewer-access")>();
+  return { ...real, pageRights: async () => real.rightsFor("INHABER") };
+});
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "sec-fetch-site": "same-origin", host: "localhost" }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), notFound: () => { throw new Error("notFound"); }, redirect: () => { throw new Error("redirect"); } }));

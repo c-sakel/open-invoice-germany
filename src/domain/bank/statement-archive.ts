@@ -1,6 +1,6 @@
 /**
  * Kontoauszug als Buchungsbeleg im write-once-Belegarchiv (nur bei eingeschalteter Buchhaltung).
- * Ablage unter `bank-statements/<orgId>/<jjjj>/<sha256>.xml` bzw. `.csv` (Inhaltsadresse): gleicher Inhalt = bereits vorhanden ok,
+ * Ablage unter `bank-statements/<orgId>/<jjjj>/<sha256>.xml`, `.csv` oder `.json` (Abruf ueber einen Dienst; Inhaltsadresse): gleicher Inhalt = bereits vorhanden ok,
  * abweichender Inhalt unter demselben Namen -> Fehler. Fehler werden als `BankStatementArchiveError` gemeldet
  * (feste Meldung ohne Pfad/Inhalt); der Import bricht dann ab (fail-closed).
  */
@@ -25,7 +25,7 @@ export class BankStatementArchiveError extends Error {
 const ORG_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const SHA_RE = /^[0-9a-f]{64}$/;
 
-export type StatementFileType = "xml" | "csv";
+export type StatementFileType = "xml" | "csv" | "json";
 
 export function statementArchivePath(orgId: string, year: number, sha256: string, type: StatementFileType = "xml"): string {
   if (!ORG_ID_RE.test(orgId) || !Number.isInteger(year) || year < 1000 || year > 9999 || !SHA_RE.test(sha256)) {

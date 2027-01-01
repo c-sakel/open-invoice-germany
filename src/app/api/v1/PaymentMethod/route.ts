@@ -19,13 +19,13 @@ export const GET = withApi(async (req, ctx) => {
 
 export const POST = withApi(async (_req, ctx) => {
   try {
-    const created = await savePaymentMethod(ctx.orgId, null, ctx.body);
+    const created = await savePaymentMethod(ctx.orgId, null, ctx.body, { actor: ctx.actor });
     return apiData(serializePaymentMethod(created), 201);
   } catch (e) {
     if (e instanceof PaymentMethodCodeConflictError) throw new InvalidOperationError(e.message);
     throw e;
   }
-}, { scope: "write" });
+}, { scope: "admin" });
 
 export const spec = {
   list: {
@@ -41,7 +41,7 @@ export const spec = {
     path: "/api/v1/PaymentMethod",
     method: "POST",
     summary: "Zahlungsmethode anlegen",
-    scope: "write",
+    scope: "admin",
     request: { body: paymentMethodSchema },
     response: apiDataResponseSchema(z.unknown()),
     errors: [400, 401, 403, 409, 429],

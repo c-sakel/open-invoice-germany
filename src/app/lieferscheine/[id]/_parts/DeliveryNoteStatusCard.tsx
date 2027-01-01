@@ -1,5 +1,5 @@
 // src/app/lieferscheine/[id]/_parts/DeliveryNoteStatusCard.tsx
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { addressCountryLine } from "@/lib/countries";
 import { parseBuyerSnapshot, buildBuyerSnapshot } from "@/domain/snapshot";
 import type { BuyerSnapshot } from "@/schemas";
@@ -61,9 +61,9 @@ export function DeliveryNoteStatusCard({
     {
       label: "Kunde",
       value: (
-        <Link href={`/kunden/${dn.customer.id}`} className="text-pen hover:underline">
+        <AllowedLink href={`/kunden/${dn.customer.id}`} className="text-pen hover:underline">
           {dn.customer.name}
-        </Link>
+        </AllowedLink>
       ),
     },
     {

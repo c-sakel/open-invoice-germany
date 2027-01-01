@@ -113,16 +113,16 @@ export function toConnectionView(row: ConnectionRow): BankConnectionView {
   };
 }
 
-/** Nicht archivierter Bankzugang der Firma; fremde und archivierte Ids sehen gleich aus (404). */
+/** Nicht archivierter FinTS-Zugang der Firma; fremde und archivierte Ids und Verbindungen ueber einen Dienst sehen gleich aus (404). */
 export async function loadConnectionRow(orgId: string, id: string): Promise<ConnectionRow> {
-  const row = await dbInternal.bankConnection.findFirst({ where: { id, orgId, archivedAt: null }, select: CONNECTION_SELECT });
+  const row = await dbInternal.bankConnection.findFirst({ where: { id, orgId, archivedAt: null, kind: "FINTS" }, select: CONNECTION_SELECT });
   if (!row) throw new NotFoundError("Bankzugang nicht gefunden.");
   return row;
 }
 
 export async function listBankConnections(orgId: string): Promise<BankConnectionView[]> {
   const rows = await dbInternal.bankConnection.findMany({
-    where: { orgId, archivedAt: null },
+    where: { orgId, archivedAt: null, kind: "FINTS" },
     orderBy: { createdAt: "asc" },
     select: CONNECTION_SELECT,
   });
@@ -141,7 +141,7 @@ export async function createBankConnection(orgId: string, raw: unknown, actor: s
   const input = bankConnectionCreateSchema.parse(raw);
   await requireProductId(orgId);
   const row = await dbInternal.$transaction(async (tx) => {
-    const count = await tx.bankConnection.count({ where: { orgId, archivedAt: null } });
+    const count = await tx.bankConnection.count({ where: { orgId, archivedAt: null, kind: "FINTS" } });
     if (count >= MAX_BANK_CONNECTIONS) throw new BankFetchError("LIMIT_CONNECTIONS");
     return tx.bankConnection.create({
       data: {

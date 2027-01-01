@@ -1,5 +1,9 @@
 import Link from "next/link";
 import { getCurrentUserId } from "@/lib/auth/server";
+import { TODO_SCOPE } from "@/lib/auth/entity-areas";
+import { pageRights } from "@/lib/auth/viewer-access";
+import { taskWhere } from "@/domain/user-access/visible";
+import { AreaLinks } from "@/components/dashboard/AreaLinks";
 import { dbInternal } from "@/lib/db";
 import { getActiveOrg } from "@/lib/org";
 import { dashboardSummary } from "@/domain/dashboard/summary";
@@ -127,20 +131,25 @@ export default async function Home() {
   const now = new Date();
   const year = berlinYear(now);
   const settings = await loadDocumentSettings(org.id);
+  // Jede Karte gehoert zu einem Bereich; gesperrte Zahlen werden gar nicht erst geladen.
+  const may = await pageRights();
+  const loadFinance = (y: number) => (may.read(["AUSWERTUNGEN", "STEUERN"]) ? financeOverview(org.id, { year: y }, now) : Promise.resolve(null));
+  const widgets = may.read("RECHNUNGEN", "AUSWERTUNGEN");
+  const ifWidgets = <T,>(load: () => Promise<T>): Promise<T | null> => (widgets ? load() : Promise.resolve(null));
   const currency = settings.defaultCurrency;
   const [todo, tasks, strip, finance, financeBefore, summary, revenue24, cashIn, quotes, top, oss, smallBusiness] = await Promise.all([
-    dashboardTodo(org.id, now),
-    openTasks(org.id, now),
-    loadMonthStrip(org.id, now),
-    financeOverview(org.id, { year }, now),
-    financeOverview(org.id, { year: year - 1 }, now),
-    dashboardSummary(org.id, now, { currency }),
-    monthlyRevenue(org.id, { months: 24, currency }),
-    monthlyCashIn(org.id),
-    quoteOutcome(org.id),
-    topCustomers(org.id, { currency }),
-    ossThreshold(org.id, year),
-    kuThreshold(org.id, year, { quickIfNotApplicable: true }),
+    dashboardTodo(org.id, now).then((items) => items.filter((i) => may.read(...TODO_SCOPE[i.key]))),
+    openTasks(org.id, now, undefined, taskWhere(may)),
+    may.ifRead("STEUERN", () => loadMonthStrip(org.id, now)),
+    loadFinance(year),
+    loadFinance(year - 1),
+    may.ifRead("RECHNUNGEN", () => dashboardSummary(org.id, now, { currency })),
+    ifWidgets(() => monthlyRevenue(org.id, { months: 24, currency })),
+    ifWidgets(() => monthlyCashIn(org.id)),
+    ifWidgets(() => quoteOutcome(org.id)),
+    ifWidgets(() => topCustomers(org.id, { currency })),
+    ifWidgets(() => ossThreshold(org.id, year)),
+    ifWidgets(() => kuThreshold(org.id, year, { quickIfNotApplicable: true })),
   ]);
 
   return (
@@ -151,19 +160,21 @@ export default async function Home() {
         actions={
           <>
             <PrivacyToggle withText className="hidden min-h-10 items-center gap-2 rounded-md px-3 text-sm text-ink-soft hover:bg-well hover:text-ink sm:inline-flex" />
-            <IfAllowed>
-            <Link href="/eingang?scan=1" className={buttonClass("secondary")}>
-              Beleg erfassen
-            </Link>
-            <Link href="/rechnungen/neu" className={buttonClass("primary")}>
-              Rechnung schreiben
-            </Link>
+            <IfAllowed scope={["BELEGE"]}>
+              <Link href="/eingang?scan=1" className={buttonClass("secondary")}>
+                Beleg erfassen
+              </Link>
+            </IfAllowed>
+            <IfAllowed href="/rechnungen/neu">
+              <Link href="/rechnungen/neu" className={buttonClass("primary")}>
+                Rechnung schreiben
+              </Link>
             </IfAllowed>
           </>
         }
       />
       <div className="space-y-5">
-        <HeroCard months={heroMonths(financeBefore, finance, berlinParts(now).month)} />
+        {finance && financeBefore && may.read("AUSWERTUNGEN") && <HeroCard months={heroMonths(financeBefore, finance, berlinParts(now).month)} />}
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(17.5rem,1fr)]">
           <div className="space-y-5">
             <TodoList items={todo} />
@@ -171,21 +182,24 @@ export default async function Home() {
             <StartTasks tasks={tasks} />
           </div>
           <div className="space-y-5">
-            <OpenInvoicesCard summary={summary} currency={currency} />
-            <VatCard finance={finance} />
+            {summary && <OpenInvoicesCard summary={summary} currency={currency} />}
+            {finance && may.read("STEUERN") && <VatCard finance={finance} />}
+            {!summary && !finance && <AreaLinks />}
           </div>
         </div>
-        <DashboardWidgets
-          summary={summary}
-          revenue24={revenue24}
-          cashIn={cashIn}
-          quotes={quotes}
-          top={top}
-          currency={currency}
-          notices={[]}
-          oss={oss}
-          smallBusiness={smallBusiness}
-        />
+        {summary && revenue24 && cashIn && quotes && top && (
+          <DashboardWidgets
+            summary={summary}
+            revenue24={revenue24}
+            cashIn={cashIn}
+            quotes={quotes}
+            top={top}
+            currency={currency}
+            notices={[]}
+            oss={oss}
+            smallBusiness={smallBusiness}
+          />
+        )}
       </div>
     </PageContainer>
   );

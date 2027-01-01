@@ -9,7 +9,7 @@ import { incomingErrorResponse } from "./incoming-errors";
 
 const UNPROCESSABLE: ReadonlySet<IncomeErrorCode> = new Set([
   "FIELD_MISSING", "AMOUNT_ZERO", "TAX_MISMATCH", "TAX_NOT_ALLOWED", "SCHEME_NOT_ALLOWED", "VAT_ID_MISSING", "CUSTOMER_NOT_FOUND", "DATE_INVALID", "DELIVERY_INVALID", "DUE_BEFORE_ISSUE",
-  "CORRECTION_TARGET", "SKONTO_NOT_ALLOWED", "PAYMENT_DATE_INVALID",
+  "CORRECTION_TARGET", "OSS_COUNTRY", "SKONTO_NOT_ALLOWED", "PAYMENT_DATE_INVALID",
 ]);
 
 export function incomeErrorResponse(e: unknown): NextResponse | null {

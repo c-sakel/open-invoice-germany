@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { getActiveOrg } from "@/lib/org";
 import { PageHeader } from "@/components/PageHeader";
 import { listMissingReceipts } from "@/domain/accounting/bank/receipts";
@@ -19,9 +19,9 @@ export default async function MissingReceiptsPage({ searchParams }: { searchPara
         <PageHeader title="Belege fehlen" subtitle={ACCOUNTING_DISCLAIMER} />
         <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">
           Die Buchhaltung ist nicht eingeschaltet.{" "}
-          <Link href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">
+          <AllowedLink href="/einstellungen/buchhaltung" className="font-medium text-pen hover:underline">
             Zu den Einstellungen
-          </Link>
+          </AllowedLink>
         </p>
       </div>
     );

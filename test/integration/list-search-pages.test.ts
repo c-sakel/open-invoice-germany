@@ -3,6 +3,7 @@
  * Testjahr 2338 (keine Belegnummern betroffen), nur erfundene Daten.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { toGrant } from "@/lib/auth/roles";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const orgStore: { id: string } = vi.hoisted(() => ({ id: "" }));
@@ -14,6 +15,10 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams()
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock("@/lib/auth/server", () => ({ getCurrentUserId: async () => "tester" }));
+vi.mock("@/lib/auth/viewer-access", async (orig) => {
+  const real = await orig<typeof import("@/lib/auth/viewer-access")>();
+  return { ...real, pageRights: async () => real.rightsFor("INHABER"), getAccessViewer: async () => ({ id: "tester", ...toGrant("INHABER") }) };
+});
 
 import { dbInternal } from "@/lib/db";
 import { resetRateLimits } from "@/lib/rate-limit";

@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { dbInternal } from "@/lib/db";
-import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
+import { requireActionOrg, requireEditScope, requireSessionActor } from "@/lib/auth/require-session";
 import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
 import { organizationSchema, customerSchema, productSchema, type CustomerInput } from "@/schemas";
 import { toMilli } from "@/lib/editor/parse";
@@ -20,9 +20,12 @@ import { productStockPath } from "@/domain/stock/scan";
 import { TaxRateNotAllowedError } from "@/domain/settings/tax-rates";
 import type { ActionResult } from "./result";
 import { actionError } from "./action-error";
+import { updateOrganization } from "@/domain/masterdata/organization";
 import { firstError } from "@/lib/forms/issue-text";
 
 function str(fd: FormData, key: string): string | undefined {
+  // Argumente einer Aktion kommen vom Client, der Typ gilt erst nach dieser Pruefung.
+  if (!(fd instanceof FormData)) throw new TypeError("Formular erwartet.");
   const v = fd.get(key);
   const s = typeof v === "string" ? v.trim() : "";
   return s === "" ? undefined : s;
@@ -30,7 +33,9 @@ function str(fd: FormData, key: string): string | undefined {
 
 // ── Organisation ─────────────────────────────────────────────────────────
 export async function saveOrganization(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
-  await requireSessionActor();
+  const actor = await requireSessionActor();
+  // Hier steht die Bankverbindung: der Bereich wird auch in der Aktion selbst geprueft.
+  await requireEditScope("EINSTELLUNGEN");
   const parsed = organizationSchema.safeParse({
     legalName: str(fd, "legalName"),
     ownerName: str(fd, "ownerName"),
@@ -93,7 +98,7 @@ export async function saveOrganization(_prev: ActionResult, fd: FormData): Promi
     // Nur "noch keine Organisation" gilt als Ersteinrichtung; DB-Fehler werden geworfen (sonst entstuende eine zweite Organisation).
     const existing = await dbInternal.organization.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true } });
     const org = existing
-      ? await dbInternal.organization.update({ where: { id: existing.id }, data })
+      ? await updateOrganization(existing.id, data, actor)
       : await dbInternal.organization.create({ data });
     // idempotent: Bestandsorganisationen ohne Systemdaten bekommen sie beim naechsten Speichern
     await ensureOrgMasterdata(dbInternal, org.id);

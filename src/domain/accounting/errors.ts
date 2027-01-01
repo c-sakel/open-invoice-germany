@@ -75,6 +75,7 @@ export const ACCOUNTING_ERROR_CODES = [
   "SMALL_BUSINESS_INPUT_TAX",
   "TRANSIT_ACCOUNT",
   "COUNTERPART_RESERVED",
+  "ALREADY_RECORDED",
   "ASSET_STATE",
   "ASSET_LIMIT",
   "POOL_ELECTION_CONFLICT",
@@ -174,6 +175,7 @@ export const ACCOUNTING_ERROR_MESSAGES: Readonly<Record<AccountingErrorCode, str
   SMALL_BUSINESS_INPUT_TAX:
     "Kleinunternehmer (§ 19 UStG) dürfen keine Vorsteuer abziehen: „Ohne Vorsteuer“ bzw. beim Eingangsbeleg „Vorsteuer nicht abziehbar“ wählen.",
   TRANSIT_ACCOUNT: "Das Geldtransitkonto kann weder eine IBAN noch ein Kassenbuch erhalten.",
+  ALREADY_RECORDED: "Diese Zahlung ist schon eingetragen, vom Onlineshop oder vom Zahlungsanbieter. Sie wird von selbst verbunden und kann nicht noch einmal gebucht werden.",
   COUNTERPART_RESERVED: "Der Umsatz ist Gegenumsatz einer Umbuchung und kann nur als deren Gegenseite (Umbuchung, gleicher Betrag) zugeordnet werden.",
   ASSET_STATE: "Das Anlagegut hat nicht den erforderlichen Zustand.",
   ASSET_LIMIT: "Der Betrag liegt außerhalb der Grenzen für diese Abschreibungsmethode.",

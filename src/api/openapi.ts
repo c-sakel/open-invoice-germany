@@ -55,12 +55,15 @@ import { layoutSchema } from "./serializers/layout";
 import { apiRequestLogSchema } from "./serializers/api-request-log";
 import { tagSchema } from "./serializers/tag";
 import { costCenterSchema } from "./serializers/cost-center";
+import { projectSchema } from "./serializers/project";
+import { timeEntryResponseSchema } from "./serializers/time-entry";
 import { taskSchema } from "./serializers/task";
 import { documentTemplateSchema } from "./serializers/document-template";
 import { baseInterestRateSchema } from "./serializers/base-interest-rate";
 import { exchangeRateSchema } from "./serializers/exchange-rate";
 import { portalEventSchema, portalLinkSchema, portalSettingsSchema } from "./serializers/portal";
 import { paymentRuleRunSchema, paymentRuleSchema } from "./serializers/payment-rule";
+import { shopOrderSchema } from "./serializers/shop";
 import { postalJobSchema, postalSettingsSchema } from "./serializers/postal";
 
 const V1_ROOT = path.resolve(process.cwd(), "src/app/api/v1");
@@ -134,7 +137,10 @@ export const RESOURCE_SCHEMAS: Record<string, z.ZodTypeAny> = {
   ApiRequestLog: apiRequestLogSchema,
   Tag: tagSchema,
   CostCenter: costCenterSchema,
+  ShopOrder: shopOrderSchema,
   Task: taskSchema,
+  Project: projectSchema,
+  TimeEntry: timeEntryResponseSchema,
   DocumentTemplate: documentTemplateSchema,
   BaseInterestRate: baseInterestRateSchema,
   ExchangeRate: exchangeRateSchema,
@@ -345,7 +351,7 @@ export function buildOpenApiDocument(routes: DiscoveredRoute[]): Record<string, 
   registry.registerComponent("securitySchemes", "bearerAuth", {
     type: "http",
     scheme: "bearer",
-    description: 'API-Schlüssel als Bearer-Token, Format "oig_<32 Byte base64url>" (Einstellungen -> API).',
+    description: 'API-Schlüssel als Bearer-Token, Format "oig_<32 Byte base64url>" (Einstellungen -> API & Verbindungen).',
   });
 
   // Fix-Runde 1: jedes Ressourcen-Schema (+ der Fehler-Umschlag) wird EINMAL als
@@ -505,7 +511,7 @@ export function buildOpenApiDocument(routes: DiscoveredRoute[]): Record<string, 
       title: "OpenInvoice Germany API",
       version: "1.0.0",
       description:
-        "Öffentliche, versionierte REST-API (`/api/v1`) für OpenInvoice Germany — dieselben Domain-Funktionen wie UI und MCP, GoBD-konform (festgeschriebene Belege nur über Storno/Gutschrift/Korrektur). Authentifizierung ausschliesslich per Bearer-API-Schlüssel (Einstellungen -> API). Antwortformat: `{data}` bzw. `{data,total,limit,offset}`; Fehler: `{error:{code,message,details?}}`.",
+        "Öffentliche, versionierte REST-API (`/api/v1`) für OpenInvoice Germany — dieselben Domain-Funktionen wie UI und MCP, GoBD-konform (festgeschriebene Belege nur über Storno/Gutschrift/Korrektur). Authentifizierung ausschliesslich per Bearer-API-Schlüssel (Einstellungen -> API & Verbindungen). Antwortformat: `{data}` bzw. `{data,total,limit,offset}`; Fehler: `{error:{code,message,details?}}`.",
     },
     // Kein Server-Praefix: jeder `spec.path` ist bereits absolut (z. B. "/api/v1/Invoice") —
     // ein Server-Praefix wuerde ihn verdoppeln.

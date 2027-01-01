@@ -31,9 +31,9 @@ describe("BankFeedProvider", () => {
     expect(await getBankFeedProvider("FINTS").fetch(session, "x", "a", "b")).toBe(step);
   });
 
-  it("statisch: genau eine Implementierung, run.ts nutzt nur die Registry, importBankDocuments einzige Senke", () => {
+  it("statisch: genau eine FinTS-Implementierung, run.ts nutzt nur die Registry, importBankDocuments einzige Senke", () => {
     const dir = join(process.cwd(), "src/domain/bank-feed");
-    expect(readdirSync(dir).sort()).toEqual(["fints-provider.ts", "provider.ts", "registry.ts"]);
+    expect(readdirSync(dir).sort()).toEqual(["amount.ts", "fints-provider.ts", "open-banking-io.ts", "paypal-feed.ts", "provider.ts", "registry.ts", "transport.ts"]);
     const impls = readdirSync(dir).filter((f) => /implements BankFeedProvider|: BankFeedProvider =/.test(readFileSync(join(dir, f), "utf8")));
     expect(impls).toEqual(["fints-provider.ts"]);
     for (const f of readdirSync(dir)) {

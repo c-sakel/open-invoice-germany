@@ -6,13 +6,14 @@ import { useEffect, useState } from "react";
 import { useSlidingMark } from "./use-sliding-mark";
 import { NAV_GROUPS, type NavGroup } from "@/lib/nav";
 import { canAccess, settingsHome } from "@/lib/auth/access-routes";
-import type { Role } from "@/lib/auth/roles";
-import { useRole } from "@/components/auth/RoleProvider";
+import type { Grant, Role } from "@/lib/auth/roles";
+import { useGrant } from "@/components/auth/RoleProvider";
 import { LogoutButton } from "@/components/LogoutButton";
 import type { Brand } from "@/domain/settings/brand";
 import type { UpdateNotice } from "@/domain/system/update-check";
 import { CreateMenu } from "./CreateMenu";
 import { NavIcon } from "./NavIcons";
+import { RunningTimer, type ShellTimer } from "@/components/time/RunningTimer";
 import { SearchTrigger } from "./SearchTrigger";
 import { SidebarGroup } from "./SidebarGroup";
 import { UpdateBadge } from "./UpdateBadge";
@@ -21,11 +22,11 @@ import { useNavLocation } from "./ShellProvider";
 
 const COLLAPSED_KEY = "oig.sidebar.collapsed";
 
-/** Menue fuer eine Rolle: nur Seiten, die sie oeffnen darf; ein Bereich fuehrt dann auf seine erste erlaubte Seite. */
-export function navGroupsFor(role: Role, showStock: boolean): NavGroup[] {
+/** Menue fuer ein Konto: nur Seiten, die es oeffnen darf; ein Bereich fuehrt dann auf seine erste erlaubte Seite. */
+export function navGroupsFor(who: Role | Grant, showStock: boolean): NavGroup[] {
   return NAV_GROUPS.flatMap((g) => {
-    if (g.key === "einstellungen") return [{ ...g, href: settingsHome(role) }];
-    const items = g.items.filter((i) => (showStock || !i.onlyWithStock) && canAccess(role, i.href));
+    if (g.key === "einstellungen") return [{ ...g, href: settingsHome(who) }];
+    const items = g.items.filter((i) => (showStock || !i.onlyWithStock) && canAccess(who, i.href));
     const first = items[0];
     return first ? [{ ...g, items, href: items.some((i) => i.href === g.href) ? g.href : first.href }] : [];
   });
@@ -40,13 +41,15 @@ interface Props {
   brand: Brand;
   /** Menuepunkt "Lager" zeigen. */
   showStock?: boolean;
+  /** Laufende Uhr; im Drawer steht sie schon in der Kopfleiste. */
+  timer?: ShellTimer | null;
   /** Drawer-Modus (mobil): Sidebar liegt als Overlay, Klick auf Link schliesst. */
   drawer?: boolean;
   onClose?: () => void;
 }
 
-export function Sidebar({ orgName, unreadCount, appVersion, update, brand, showStock = false, drawer = false, onClose }: Props) {
-  const role = useRole();
+export function Sidebar({ orgName, unreadCount, appVersion, update, brand, showStock = false, timer = null, drawer = false, onClose }: Props) {
+  const grant = useGrant();
   const { pathname, search: searchStr } = useNavLocation();
   const [collapsed, setCollapsed] = useState(false);
 
@@ -103,9 +106,14 @@ export function Sidebar({ orgName, unreadCount, appVersion, update, brand, showS
         {collapsed ? <SearchTrigger compact /> : <SearchTrigger />}
         <CreateMenu onNavigate={onClose} />
       </div>
+      {!drawer && (
+        <div className="px-3 empty:hidden [&>*]:mb-3">
+          <RunningTimer timer={timer} variant={collapsed ? "mini" : "side"} />
+        </div>
+      )}
 
       <nav ref={navRef} className="flex-1 space-y-1 overflow-y-auto px-3 pb-4 pt-1">
-        {navGroupsFor(role, showStock).map((g) => (
+        {navGroupsFor(grant, showStock).map((g) => (
           <SidebarGroup key={g.key} group={g} pathname={pathname} search={searchStr} collapsed={collapsed} unreadCount={unreadCount} onNavigate={onClose} />
         ))}
       </nav>

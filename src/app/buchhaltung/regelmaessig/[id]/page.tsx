@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { notFound } from "next/navigation";
 import { ReminderDoneButton, SkipButton, StatusButtons } from "@/components/expense/ExpenseButtons";
 import { ExpenseForm } from "@/components/expense/ExpenseForm";
@@ -45,7 +45,7 @@ export default async function RegelmaessigeAusgabePage({ params }: { params: Pro
                 <div className="min-w-0">
                   <p className="font-medium text-ink">{formatIsoDayDe(o.due)}</p>
                   <p className="flex flex-wrap gap-x-3 text-ink-soft">
-                    {o.receipt ? <Link href={`/eingang/${o.receipt.id}`} className={LINK}>Beleg {o.receipt.number ?? ""} über {formatCents(o.receipt.cents)}</Link> : null}
+                    {o.receipt ? <AllowedLink href={`/eingang/${o.receipt.id}`} className={LINK}>Beleg {o.receipt.number ?? ""} über {formatCents(o.receipt.cents)}</AllowedLink> : null}
                     {o.payment ? <span>Zahlung am {formatIsoDayDe(o.payment.day)}: {formatCents(o.payment.cents)}</span> : null}
                   </p>
                 </div>

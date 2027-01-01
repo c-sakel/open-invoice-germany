@@ -23,8 +23,8 @@ import {
 async function run<T>(id: unknown, fn: (orgId: string, actor: string, id: string) => Promise<PluginUiResult<T>>): Promise<PluginUiResult<T>> {
   const h = await headers();
   if (!isSameOriginHeaders(h, h.get("host") ?? "")) return { ok: false, error: "Anfrage nicht zulässig." };
-  const org = await requireActionOrg();
-  const actor = await requireSessionActor();
+  const org = await requireActionOrg("owner");
+  const actor = await requireSessionActor("owner");
   const parsed = pluginIdSchema.safeParse(id);
   if (!parsed.success) return { ok: false, error: "Ungültige Eingabe." };
   const r = await fn(org.id, actor, parsed.data);

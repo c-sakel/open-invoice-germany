@@ -1,6 +1,6 @@
 #!/bin/sh
 # Notfallzugang (Phase 17d): schaltet die Zwei-Faktor-Anmeldung per Server-Zugang ab, loescht die
-# Wiederherstellungscodes und hebt eine Kontosperre auf. Gedacht fuer den Fall, dass Geraet UND
+# Wiederherstellungscodes und Passkeys und hebt eine Kontosperre auf. Gedacht fuer den Fall, dass Geraet UND
 # Wiederherstellungscodes verloren sind.
 #
 # Aufruf (DATABASE_URL gesetzt, SQLite "file:..." oder Postgres):
@@ -78,6 +78,8 @@ CREATE TEMP TABLE "oig_treffer" ("kein_konto_gefunden" INTEGER NOT NULL);
 INSERT INTO "oig_treffer" ("kein_konto_gefunden") SELECT NULLIF(count(*), 0) FROM "User" $WHERE;
 UPDATE "PasswordResetToken" SET "usedAt" = $NOW_SQL WHERE "usedAt" IS NULL AND "userId" IN (SELECT "id" FROM "User" $WHERE);
 DELETE FROM "RecoveryCode" WHERE "userId" IN (SELECT "id" FROM "User" $WHERE);
+DELETE FROM "UserPasskey" WHERE "userId" IN (SELECT "id" FROM "User" $WHERE);
+DELETE FROM "UserSession" WHERE "userId" IN (SELECT "id" FROM "User" $WHERE);
 UPDATE "User" SET "totpSecretEnc" = NULL, "totpEnabledAt" = NULL, "totpLastStep" = NULL, "failedLoginCount" = 0, "lockedUntil" = NULL, "passwordChangedAt" = $NOW_SQL $WHERE;
 SQL
 ); then
@@ -92,4 +94,4 @@ SQL
   exit 1
 fi
 
-echo "Zwei-Faktor-Anmeldung abgeschaltet und Sperre aufgehoben fuer: $TARGET. Wiederherstellungscodes geloescht. Nach der Anmeldung unter Einstellungen -> Konto neu einrichten."
+echo "Zwei-Faktor-Anmeldung abgeschaltet und Sperre aufgehoben fuer: $TARGET. Wiederherstellungscodes und Passkeys geloescht. Nach der Anmeldung unter Einstellungen -> Konto neu einrichten."

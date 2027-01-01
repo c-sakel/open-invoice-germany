@@ -240,7 +240,7 @@ describe("nur lesend", () => {
     const paths = openapi.paths as Record<string, Record<string, unknown>>;
     expect(Object.keys(paths["/api/v1/Settings/bankFetch"]!)).toEqual(["get"]);
     expect(Object.keys(paths["/api/v1/BankFetchRun"]!)).toEqual(["get"]);
-    expect(JSON.stringify(openapi)).toContain("UPLOAD oder FINTS");
+    expect(JSON.stringify(openapi)).toContain("UPLOAD (Datei), FINTS, ONLINE (Kontodienst) oder PAYPAL");
     expect(JSON.stringify(openapi)).not.toMatch(/pinEnc|bankingInfo|rejectedPin|tanMediaName/);
     expect(JSON.stringify([paths["/api/v1/Settings/bankFetch"], paths["/api/v1/BankFetchRun"]])).not.toMatch(/productId"|"url"|customerId/);
   });

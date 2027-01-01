@@ -73,7 +73,7 @@ export function registerBankAccountingTools(server: McpServer, ctx: McpToolsCont
     "assign_bank_transaction",
     ...def(
       "Bankumsatz zuordnen",
-      "Ordnet einen Umsatz zu (assignments 1 bis 20): target INCOMING_PAYMENT oder INCOMING_PAID (incomingInvoiceId, amountCents, bei INCOMING_PAYMENT optional skontoCents; bei einem Beleg in Fremdwährung fxSettled true, wenn er damit vollständig bezahlt ist: der Unterschied zum Euro-Betrag wird als Kursdifferenz gebucht), CATEGORY (categoryKey, amountCents, optional taxCode, counterpartTransactionId) CASH (cashBookId, amountCents) oder INCOME_PAYMENT (incomeId, amountCents, optional skontoCents: Geldeingang zu einer Einnahme ohne eigene Rechnung). expectedAllocatedCents ist Pflicht (Schutz vor parallelen Änderungen). idempotencyKey (8 bis 100 Zeichen) macht den Aufruf wiederholbar: gleiche Daten liefern das bisherige Ergebnis (replayed). Autobuchung und IBAN-Zuordnung gibt es nur in der Oberfläche.",
+      "Ordnet einen Umsatz zu (assignments 1 bis 20): target INCOMING_PAYMENT oder INCOMING_PAID (incomingInvoiceId, amountCents, bei INCOMING_PAYMENT optional skontoCents; bei einem Beleg in Fremdwährung fxSettled true, wenn er damit vollständig bezahlt ist: der Unterschied zum Euro-Betrag wird als Kursdifferenz gebucht), CATEGORY (categoryKey, amountCents, optional taxCode, counterpartTransactionId) CASH (cashBookId, amountCents) oder INCOME_PAYMENT (incomeId, amountCents, optional skontoCents: Geldeingang zu einer Einnahme ohne eigene Rechnung). expectedAllocatedCents ist Pflicht (Schutz vor parallelen Änderungen). idempotencyKey (8 bis 100 Zeichen) macht den Aufruf wiederholbar: gleiche Daten liefern das bisherige Ergebnis (replayed). Eine PayPal-Zahlung, die ein Onlineshop oder Zahlungsanbieter schon eingetragen hat, verbindet das Programm selbst (target RECORDED); als neue Zahlung oder Einnahme wird sie abgelehnt (ALREADY_RECORDED). Autobuchung und IBAN-Zuordnung gibt es nur in der Oberfläche.",
       { ...txShape, ...bankAssignSchema.shape },
       (orgId, { transactionId, ...body }) => assignTransaction(orgId, transactionId, body, body.idempotencyKey, MCP_ACTOR, "mcp"),
     ),
@@ -242,7 +242,7 @@ export function registerBankAccountingTools(server: McpServer, ctx: McpToolsCont
     "add_cash_entry",
     ...def(
       "Kasseneintrag buchen",
-      "Bucht einen Kasseneintrag: date (JJJJ-MM-TT, nicht in der Zukunft), direction IN oder OUT, amountCents (brutto), categoryKey, optional taxCode und receiptId, text. Der Bestand darf nicht negativ werden (CASH_NEGATIVE). idempotencyKey ist Pflicht.",
+      "Bucht einen Kasseneintrag: date (JJJJ-MM-TT, nicht in der Zukunft), direction IN oder OUT, amountCents (brutto), categoryKey mit optionalem taxCode oder statt dessen parts (2 bis 10 Teile mit categoryKey, amountCents und optionalem taxCode, zusammen genau amountCents), optional receiptId, text. Der Bestand darf nicht negativ werden (CASH_NEGATIVE). idempotencyKey ist Pflicht.",
       { ...cashShape, ...cashEntrySchema.omit({ cashBookId: true }).shape },
       (orgId, { cashBookId, ...body }) => addEntry(orgId, cashBookId, body, body.idempotencyKey, MCP_ACTOR),
     ),

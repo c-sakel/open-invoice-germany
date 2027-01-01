@@ -42,7 +42,7 @@ function callTool(name: string, args: Record<string, unknown> = {}): Promise<Too
   return tool.handler(args);
 }
 function text(result: ToolResult): string {
-  return result.content.map((c) => c.text).join("\n");
+  return result.content[0]!.text;
 }
 
 const ISSUE = new Date(2068, 5, 1, 10, 0, 0);

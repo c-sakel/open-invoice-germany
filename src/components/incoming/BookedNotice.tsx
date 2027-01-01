@@ -1,7 +1,7 @@
 "use client";
 
 import { useMayEdit } from "@/components/auth/RoleProvider";
-import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { undoReceiptBookingAction } from "@/app/actions/accounting-incoming";
@@ -46,9 +46,9 @@ export function BookedNotice({ id, booked }: { id: string; booked: BookedNoticeD
           {undone || booked === null ? (
             <>
               Buchung zurückgenommen.{" "}
-              <Link href={`/eingang/${id}`} className="font-medium text-pen underline">
+              <AllowedLink href={`/eingang/${id}`} className="font-medium text-pen underline">
                 Zum Beleg
-              </Link>
+              </AllowedLink>
             </>
           ) : (
             <>
@@ -56,9 +56,9 @@ export function BookedNotice({ id, booked }: { id: string; booked: BookedNoticeD
                 ✓{" "}
               </span>
               Gebucht:{" "}
-              <Link href={`/eingang/${id}`} className="font-medium underline">
+              <AllowedLink href={`/eingang/${id}`} className="font-medium underline">
                 {booked.label || "Beleg"}
-              </Link>{" "}
+              </AllowedLink>{" "}
               <span className="text-ink-muted">
                 (Nr. {entryNumber(booked.seq, booked.fiscalYear)}
                 {booked.linked ? ", mit Bankzahlung verknüpft" : ""})

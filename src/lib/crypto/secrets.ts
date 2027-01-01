@@ -39,6 +39,9 @@ export const EXTRACTION_KEY_PURPOSE = "oig-extraction-key-v1";
 /** Eigener HKDF-Info-String fuer Kundenportal-Tokens (Wiederabruf des Links durch den Betreiber). */
 export const PORTAL_TOKEN_PURPOSE = "oig-portal-token-v1";
 
+/** Eigener HKDF-Info-String fuer das Cookie nach richtig eingegebener Postleitzahl im Kundenportal. */
+export const PORTAL_POSTAL_PURPOSE = "oig-portal-postal-v1";
+
 /** Eigener HKDF-Info-String fuer API-Schluessel der Zahlungsanbieter. */
 export const PAYMENT_PROVIDER_KEY_PURPOSE = "oig-payment-provider-key-v1";
 
@@ -57,6 +60,9 @@ export const INBOUND_MAIL_PASSWORD_PURPOSE = "oig-imap-v1";
 /** Eigener HKDF-Info-String fuer die gespeicherte Online-Banking-PIN (nur bei ausdruecklich gewaehlter Speicherung). */
 export const FINTS_PIN_PURPOSE = "oig-fints-pin-v1";
 
+/** Eigener HKDF-Info-String fuer die Zugangsdaten der Dienste beim Kontoabruf (Zugangsdatei, PayPal-App). */
+export const BANK_FEED_SECRET_PURPOSE = "oig-bank-feed-secret-v1";
+
 /** Eigener HKDF-Info-String fuer die Pruefsumme einer abgelehnten PIN (verhindert erneutes Senden derselben PIN). */
 export const FINTS_PIN_REJECT_PURPOSE = "oig-fints-pin-reject-v1";
 
@@ -65,6 +71,9 @@ export const FINTS_BANKINFO_PURPOSE = "oig-fints-bankinfo-v1";
 
 /** Eigener HKDF-Info-String fuer Zugangsdaten und Tokens der Belegquellen (Plugins). */
 export const PLUGIN_SECRET_PURPOSE = "oig-plugin-secret-v1";
+
+/** Zugangsdaten und Zugangstoken verbundener Onlineshops. */
+export const SHOP_SECRET_PURPOSE = "oig-shop-secret-v1";
 
 function key(purpose: string): Buffer {
   const secret = process.env.AUTH_SECRET;

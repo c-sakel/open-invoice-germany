@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { dbInternal } from "@/lib/db";
-import { createSessionToken } from "@/lib/auth/session";
+import { sessionTokenFor } from "../helpers/session";
 import { userIdFromToken } from "@/lib/auth/server";
 import { hashPassword } from "@/lib/auth/password";
 
@@ -64,7 +64,7 @@ describe("scripts/disable-2fa.sh", () => {
 
   it("beendet bestehende Sitzungen (passwordChangedAt wird neu gesetzt, Token mit altem pwc ungueltig)", async () => {
     const a = await makeUser();
-    const old = await createSessionToken(a.id, null);
+    const old = await sessionTokenFor(a.id, null);
     expect(await userIdFromToken(old)).toBe(a.id);
     await dbInternal.passwordResetToken.create({
       data: { userId: a.id, tokenHash: `skript-${a.id}`, expiresAt: new Date(Date.now() + 3_600_000) },
@@ -75,7 +75,7 @@ describe("scripts/disable-2fa.sh", () => {
     expect(await userIdFromToken(old)).toBeNull();
     const row = await dbInternal.user.findUniqueOrThrow({ where: { id: a.id }, select: { passwordChangedAt: true } });
     expect(Math.abs(row.passwordChangedAt!.getTime() - Date.now())).toBeLessThan(5 * 60_000);
-    expect(await userIdFromToken(await createSessionToken(a.id, row.passwordChangedAt!.getTime()))).toBe(a.id);
+    expect(await userIdFromToken(await sessionTokenFor(a.id, row.passwordChangedAt!.getTime()))).toBe(a.id);
   });
 
   it("ohne --email: alle Konten", async () => {

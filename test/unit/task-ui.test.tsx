@@ -21,7 +21,7 @@ import type { TaskRow } from "@/domain/task/tasks";
 
 const TODAY = "2027-03-10";
 const task = (over: Partial<TaskRow> = {}): TaskRow => ({
-  id: "t1", title: "Heizung warten", note: null, dueOn: "2027-03-01", repeat: null, doneAt: null, doneBy: null, link: { type: "CUSTOMER", id: "k1", label: "Muster GmbH", href: "/kunden/k1" },
+  id: "t1", title: "Heizung warten", note: null, dueOn: "2027-03-01", repeat: null, doneAt: null, doneBy: null, link: { type: "CUSTOMER", id: "k1", label: "Muster GmbH", href: "/kunden/k1" }, project: null,
   createdAt: new Date(0), updatedAt: new Date(0), ...over,
 });
 

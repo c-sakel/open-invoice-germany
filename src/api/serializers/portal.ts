@@ -17,6 +17,8 @@ export function serializePortalLink(l: PortalLinkStatus) {
     revokeReason: l.revokeReason,
     lastViewedAt: iso(l.lastViewedAt),
     viewCount: l.viewCount,
+    postalFails: l.postalFails,
+    postalLockedUntil: iso(l.postalLockedUntil),
   };
 }
 
@@ -30,6 +32,8 @@ export const portalLinkSchema = z.object({
   revokeReason: z.string().nullable(),
   lastViewedAt: z.string().nullable(),
   viewCount: z.number().int(),
+  postalFails: z.number().int().describe("Falsche Postleitzahlen seit der letzten richtigen; ab 20 ist der Link gesperrt."),
+  postalLockedUntil: z.string().nullable(),
 });
 
 export const portalLinkWithUrlSchema = z.object({
@@ -69,6 +73,8 @@ export function serializePortalSettings(v: PortalSettingsView) {
     linkDays: v.linkDays,
     showDunnings: v.showDunnings,
     showEInvoice: v.showEInvoice,
+    showQuotes: v.showQuotes,
+    requirePostalCode: v.requirePostalCode,
     mailSubject: v.mailSubject,
     mailBody: v.mailBody,
   };
@@ -80,6 +86,8 @@ export const portalSettingsSchema = z.object({
   linkDays: z.number().int(),
   showDunnings: z.boolean(),
   showEInvoice: z.boolean(),
+  showQuotes: z.boolean(),
+  requirePostalCode: z.boolean(),
   mailSubject: z.string().nullable(),
   mailBody: z.string().nullable(),
 });

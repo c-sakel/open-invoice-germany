@@ -25,6 +25,7 @@ vi.mock("@/app/actions/accounting", () => {
   };
 });
 
+const { RoleProvider } = await import("@/components/auth/RoleProvider");
 const ui = await import("@/components/accounting/accounting-ui");
 const { ClarifyList } = await import("@/components/accounting/ClarifyList");
 const { PeriodTable } = await import("@/components/accounting/PeriodTable");
@@ -155,6 +156,22 @@ describe("Klärliste", () => {
     const tax = renderToStaticMarkup(<ClarifyList rows={[row({ reasonCode: "MISSING_TAX_ACCOUNT", actions: ["ADD_ACCOUNT", "RETRY"] })]} counts={{ total: 1, pending: 0, byReason: { MISSING_TAX_ACCOUNT: 1 } }} reason={null} accounts={accounts} systemGaps={[{ systemKey: "VAT_OUT_19", name: "Umsatzsteuer 19 %", kind: "TAX" }]} enabled />);
     expect(tax).toContain("Konto nachtragen");
     expect(tax).not.toContain("Kontenzuordnung öffnen");
+  });
+
+  it("Konto nachtragen, Kontenzuordnung und One-Stop-Shop bietet die Liste nur dem Inhaber an, sonst steht dort, wer hilft", () => {
+    const view = (role: "INHABER" | "MITARBEIT", reasonCode: string, actions: ("ADD_ACCOUNT" | "SET_OSS" | "RETRY")[]) =>
+      renderToStaticMarkup(
+        <RoleProvider role={role}>
+          <ClarifyList rows={[row({ reasonCode, actions })]} counts={{ total: 1, pending: 0, byReason: { [reasonCode]: 1 } }} reason={null} accounts={accounts} enabled />
+        </RoleProvider>,
+      );
+    for (const [reason, action, text] of [["MISSING_TAX_ACCOUNT", "ADD_ACCOUNT", "Konto nachtragen"], ["MISSING_MAPPING", "ADD_ACCOUNT", "Kontenzuordnung öffnen"], ["OSS_START_MISSING", "SET_OSS", "#oss"]] as const) {
+      expect(view("INHABER", reason, [action, "RETRY"])).toContain(text);
+      const other = view("MITARBEIT", reason, [action, "RETRY"]);
+      expect(other).not.toContain(text);
+      expect(other).toContain("Das richtet der Inhaber ein.");
+      expect(other).toContain("Erneut versuchen");
+    }
   });
 
   it("offene Aufgabe ohne Aktion; leere Liste mit Hinweis; ausgeschaltet gesperrt", () => {

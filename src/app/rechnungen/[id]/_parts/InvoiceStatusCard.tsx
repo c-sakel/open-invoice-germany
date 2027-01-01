@@ -1,7 +1,7 @@
 // src/app/rechnungen/[id]/_parts/InvoiceStatusCard.tsx
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { taxSchemeLabel } from "@/lib/tax-scheme-label";
 import { paymentMethodLabel } from "@/lib/payment-method-label";
-import Link from "next/link";
 import { StatusBadge } from "@/components/StatusBadge";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { StatusCard, type StatusRow } from "@/components/detail/StatusCard";
@@ -126,9 +126,9 @@ export function InvoiceStatusCard({
     {
       label: "Kunde",
       value: (
-        <Link href={`/kunden/${invoice.customer.id}`} className="text-pen hover:underline">
+        <AllowedLink href={`/kunden/${invoice.customer.id}`} className="text-pen hover:underline">
           {invoice.customer.name}
-        </Link>
+        </AllowedLink>
       ),
     },
     {

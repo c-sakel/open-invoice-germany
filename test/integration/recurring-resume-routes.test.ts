@@ -36,7 +36,7 @@ function callTool(name: string, args: Record<string, unknown>): Promise<ToolResu
   if (!tool) throw new Error(`MCP-Tool "${name}" ist nicht registriert.`);
   return tool.handler(args);
 }
-const text = (r: ToolResult): string => r.content.map((c) => c.text).join("\n");
+const text = (r: ToolResult): string => r.content[0]!.text;
 
 const fixedLine = { lineType: "ITEM", description: "Hosting", quantityMilli: 1000, unitNetPriceCents: 2900, taxRate: 19, taxCategory: "S", discountPermille: 0, discountCents: 0 };
 const usageLine = { ...fixedLine, description: "API-Aufrufe", quantityMilli: 0, unitNetPriceCents: 0, unitNetPriceMilliCents: 200, billing: "USAGE", usageUnitLabel: "Aufrufe" };
