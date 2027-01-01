@@ -44,7 +44,7 @@ export default async function UserDetailPage({ params, searchParams }: { params:
         email={user.email}
         own={user.id === ownId}
         blocked={user.blocked}
-        initial={{ role: user.role ?? "INDIVIDUELL", rights: rights.get(user.email) ?? NO_RIGHTS, accessUntil: user.accessUntil ?? "", totpRequired: user.totpRequired }}
+        initial={{ role: user.role ?? "INDIVIDUELL", rights: rights.get(user.email) ?? NO_RIGHTS, accessUntil: user.accessUntil ?? "", totpRequired: user.totpRequired, auditFromYear: user.auditFromYear, auditToYear: user.auditToYear }}
         today={berlinDateKey(new Date())}
       />
 

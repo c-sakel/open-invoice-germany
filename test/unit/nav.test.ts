@@ -176,7 +176,7 @@ describe("findPages", () => {
     expect(findPages("Mahnwesen").map((p) => p.href)).toContain("/einstellungen/mahnwesen");
   });
   it("jeder Menüeintrag und jeder Einstellungsreiter ist über seinen Namen auffindbar", () => {
-    for (const i of [...ITEMS, ...SETTINGS_ITEMS]) expect(findPages(i.label, 20).map((p) => p.href), i.label).toContain(i.href);
+    for (const i of [...ITEMS.filter((x) => !x.onlyRole), ...SETTINGS_ITEMS]) expect(findPages(i.label, 20).map((p) => p.href), i.label).toContain(i.href);
   });
   it("leer, ohne Treffer, begrenzt", () => {
     expect(findPages("  ")).toEqual([]);

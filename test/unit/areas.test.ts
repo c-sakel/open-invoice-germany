@@ -46,7 +46,7 @@ describe("Regeln", () => {
   });
 
   it("eine Auswahl, die genau einer Vorlage entspricht, heisst wie die Vorlage", () => {
-    for (const r of ROLES.filter((x) => x !== "INHABER" && x !== "INDIVIDUELL")) expect(roleForRights(ROLE_RIGHTS[r])).toBe(r);
+    for (const r of ROLES.filter((x) => x !== "INHABER" && x !== "INDIVIDUELL" && x !== "PRUEFUNG")) expect(roleForRights(ROLE_RIGHTS[r])).toBe(r);
     expect(roleForRights(rightsOf("WRITE"))).toBe("INDIVIDUELL");
     expect(sameRights(rightsOf("READ"), rightsOf("READ", { BANK: "WRITE" }))).toBe(false);
     expect(describeGrant({ role: "INDIVIDUELL", rights: rightsOf("NONE", { KUNDEN: "READ", BANK: "WRITE" }) })).toBe("Bearbeiten: Bank & Zahlungen. Nur ansehen: Kunden & Produkte.");

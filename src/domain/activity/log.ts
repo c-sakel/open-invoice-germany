@@ -82,6 +82,8 @@ export const ACTIVITY_TYPES = {
   RECOVERY_CODE_USED: "Wiederherstellungscode verwendet",
   PASSWORD_RESET_REQUESTED: "Passwort-Reset angefordert",
   PASSWORD_RESET: "Passwort zurückgesetzt",
+  // Pruefzugang: jede geoeffnete Seite und Datei (src/domain/audit/auditor-log.ts), entityId = User.id, data.path.
+  AUDITOR_VIEW: "Angesehen",
   PASSKEY_ADDED: "Passkey hinzugefügt",
   PASSKEY_REMOVED: "Passkey entfernt",
   SESSIONS_ENDED: "Andere Geräte abgemeldet",

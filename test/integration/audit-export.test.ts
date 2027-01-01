@@ -18,6 +18,8 @@ vi.mock("@/lib/org", () => ({
   },
 }));
 
+vi.mock("@/lib/auth/require-session", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/auth/require-session")>()), requireSessionActor: async () => "test" }));
+
 import { dbInternal } from "@/lib/db";
 import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
 import { createApiKey } from "@/domain/api-key/create";
@@ -51,7 +53,7 @@ import { getEuerReport } from "@/domain/accounting/report/euer/report";
 import { markReportSubmitted } from "@/domain/accounting/report/snapshot";
 import { buyAssetViaBank } from "../helpers/accounting-asset";
 import { bankCategory, mkReportOrg } from "../helpers/accounting-report";
-import { bookedIncomingFixture } from "../helpers/accounting-incoming";
+import { bookedIncomingFixture, storeOriginals } from "../helpers/accounting-incoming";
 import type { CreateInvoiceInput } from "@/schemas";
 import { GET as ExportV1 } from "@/app/api/v1/AuditExport/route";
 import { GET as ExportSession } from "@/app/api/settings/audit/export/route";
@@ -145,7 +147,7 @@ describe.skipIf(!hasUnzip)("Prüfer-Export", () => {
     expect(res.headers.get("content-type")).toBe("application/zip");
     expect(res.headers.get("content-disposition")).toContain('filename="pruefer-export-2013-01-01-2013-12-31.zip"');
     const z = await unzipTo(res);
-    for (const f of [...FILES, "liesmich.txt"]) expect(z.names).toContain(f);
+    for (const f of [...FILES, "LIESMICH.txt"]) expect(z.names).toContain(f);
     const safe = invoiceNumber.replace(/[^A-Za-z0-9._-]/g, "_");
     expect(z.names).toContain(`belege/${safe}.pdf`);
     expect(z.names).toContain(`belege/${safe}.xml`);
@@ -182,7 +184,7 @@ describe.skipIf(!hasUnzip)("Prüfer-Export", () => {
     const xml = z.read("index.xml").toString("utf8");
     expect(xml).toContain('<!DOCTYPE DataSet SYSTEM "gdpdu-01-09-2004.dtd">');
     for (const f of FILES.filter((n) => n.endsWith(".csv"))) expect(xml).toContain(`<URL>${f}</URL>`);
-    expect((xml.match(/<Table>/g) ?? []).length).toBe(8);
+    expect((xml.match(/<Table>/g) ?? []).length).toBe(z.names.filter((n) => n.endsWith(".csv")).length);
     const dir = mkdtempSync(path.join(workDir, "idx-"));
     writeFileSync(path.join(dir, "index.xml"), xml);
     // Die amtliche DTD (unveraendert ausgeliefert) hat ein nicht deterministisches Media-Modell;
@@ -211,7 +213,7 @@ describe.skipIf(!hasUnzip)("Prüfer-Export", () => {
   it("aenderungsprotokoll.csv traegt Hash-Kette des Zeitraums", async () => {
     const z = await unzipTo(await ExportV1(v1(adminToken, "?from=2013-01-01&to=2013-12-31"), ctx()));
     const lines = z.read("aenderungsprotokoll.csv").toString("utf8").split("\r\n").filter(Boolean);
-    expect(lines[0]).toBe("id;at;entity;entity_id;action;actor;prev_hash;hash;diff");
+    expect(lines[0]).toBe("id;at;entity;entity_id;action;actor;prev_hash;hash;diff;diff_gekuerzt");
     expect(lines.length).toBeGreaterThan(3);
   });
 
@@ -266,9 +268,9 @@ describe.skipIf(!hasUnzip)("Prüfer-Export", () => {
     expect(bad.isError).toBe(true);
   });
 
-  it("liesmich.txt warnt vor Tabellenkalkulation und nennt die amtliche DTD", async () => {
+  it("LIESMICH.txt warnt vor Tabellenkalkulation und nennt die amtliche DTD", async () => {
     const z = await unzipTo(await ExportV1(v1(adminToken, "?from=2013-01-01&to=2013-12-31"), ctx()));
-    const text = z.read("liesmich.txt").toString("utf8");
+    const text = z.read("LIESMICH.txt").toString("utf8");
     expect(text).toContain("Formelauswertung");
     expect(text).toContain("IDEA");
     expect(text).toContain("amtliche GDPdU-DTD (Version 01.09.2004)");
@@ -285,7 +287,7 @@ describe.skipIf(!hasUnzip)("Prüfer-Export", () => {
     const count = () => readdirSync(os.tmpdir()).filter((n) => n.startsWith("oig-audit-export-") || n.startsWith("oig-audit-csv-")).length;
     const before = count();
     const range = { from: new Date("2013-01-01T00:00:00Z"), to: new Date("2013-12-31T23:59:59.999Z") };
-    await expect(buildAuditExportFile(orgId, range, { maxInvoices: 0 })).rejects.toBeInstanceOf(AuditExportTooLargeError);
+    await expect(buildAuditExportFile(orgId, range, { actor: "test", channel: "UI" }, { maxInvoices: 0 })).rejects.toBeInstanceOf(AuditExportTooLargeError);
     expect(count()).toBe(before);
   });
   it("zu viele unarchivierte Belege im Zeitraum -> AuditExportPendingError (409), nichts archiviert", async () => {
@@ -339,13 +341,14 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () 
       data: { orgId: acc, kind: "VAT", key: "DE999999999", label: "Lieferant Muster", categoryKey: "BUEROBEDARF", taxCode: "VST19", createdBy: "test", updatedBy: "test" },
       select: { id: true },
     });
+    await storeOriginals(acc);
     plainOrgId = (await setupAccountingOrg({ year: 2449, name: "Export ohne Journal" })).orgId;
     resetRateLimits();
   });
 
   async function exportOf(o: string, from: string, to: string) {
     resetRateLimits();
-    const { path: file, invoices } = await buildAuditExportFile(o, { from: new Date(`${from}T00:00:00.000Z`), to: new Date(`${to}T23:59:59.999Z`) });
+    const { path: file, invoices } = await buildAuditExportFile(o, { from: new Date(`${from}T00:00:00.000Z`), to: new Date(`${to}T23:59:59.999Z`) }, { actor: "test", channel: "UI" });
     const names = execFileSync("unzip", ["-Z1", file]).toString("utf8").split("\n").filter(Boolean);
     const read = (n: string) => execFileSync("unzip", ["-p", file, n], { maxBuffer: 50_000_000 }).toString("utf8");
     return { file, names, read, invoices };
@@ -355,7 +358,7 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () 
   it("enthaelt die acht Journal-Dateien mit Kopfzeilen; Summe Soll = Summe Haben je Buchung", async () => {
     const z = await exportOf(acc, "2449-01-01", "2449-12-31");
     for (const f of JOURNAL_FILES) expect(z.names, f).toContain(f);
-    expect(z.read("journal.csv").split("\r\n")[0]).toBe("nr;jahr;belegdatum;buchungsdatum;text;herkunft;herkunfts_id;storno_von;grund;sha256;akteur;erfasst_am");
+    expect(z.read("journal.csv").split("\r\n")[0]).toBe("nr;jahr;belegdatum;buchungsdatum;text;herkunft;herkunfts_id;storno_von;grund;sha256;akteur;erfasst_am;buchung;belegnummer;belegart;belegdatei;geschaeftsvorfall;periode;festgeschrieben_am;waehrung;betrag;belegwaehrung;belegbetrag;kurs_je_eur;kursdatum;storniert_durch");
     expect(z.read("journalzeilen.csv").split("\r\n")[0]).toContain("jahr;nr;zeile;konto;seite;betrag");
     const journal = rows(z.read("journal.csv")).slice(1);
     expect(journal.length).toBeGreaterThanOrEqual(4); // 3 Buchungen + 1 Storno
@@ -395,12 +398,12 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () 
   it("Freitexte bleiben unveraendert (kein Formelschutz im Pruefer-Export) und sind CSV-korrekt maskiert", async () => {
     const z = await exportOf(acc, "2449-01-01", "2449-12-31");
     expect(z.read("kontierung.csv")).toContain(';"=1+1;""x""";');
-    expect(z.read("liesmich.txt")).toContain("keine Neutralisierung von Formelzeichen");
+    expect(z.read("LIESMICH.txt")).toContain("auch wenn sie mit einem Gleichheitszeichen beginnen");
   });
 
   it("Grenze maxJournal -> AuditExportTooLargeError (413)", async () => {
     resetRateLimits();
-    const err = await buildAuditExportFile(acc, { from: new Date("2449-01-01T00:00:00.000Z"), to: new Date("2449-12-31T23:59:59.999Z") }, { maxJournal: 1 }).catch((e: unknown) => e);
+    const err = await buildAuditExportFile(acc, { from: new Date("2449-01-01T00:00:00.000Z"), to: new Date("2449-12-31T23:59:59.999Z") }, { actor: "test", channel: "UI" }, { maxJournal: 1 }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AuditExportTooLargeError);
     expect((err as AuditExportTooLargeError).status).toBe(413);
   });
@@ -419,16 +422,16 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Buchhaltung (Testjahr 2449)", () 
     expect(rows(z.read("perioden.csv")).length).toBe(1);
   });
 
-  it("Firma ohne Buchungen: Export unveraendert, keine Journal-Dateien, acht Tabellen", async () => {
+  it("Firma ohne Buchungen: Export unveraendert, keine Journal-Dateien", async () => {
     const z = await exportOf(plainOrgId, "2449-01-01", "2449-12-31");
     for (const f of [...JOURNAL_FILES, ...ASSET_TAX_FILES]) expect(z.names, f).not.toContain(f);
-    expect((z.read("index.xml").match(/<Table>/g) ?? []).length).toBe(8);
+    expect((z.read("index.xml").match(/<Table>/g) ?? []).length).toBe(z.names.filter((n) => n.endsWith(".csv")).length);
   });
 
-  it.skipIf(!hasXmllint)("index.xml beschreibt alle 27 Tabellen und ist DTD-gueltig", async () => {
+  it.skipIf(!hasXmllint)("index.xml beschreibt alle Tabellen und ist DTD-gueltig", async () => {
     const z = await exportOf(acc, "2449-01-01", "2449-12-31");
     const xml = z.read("index.xml");
-    expect((xml.match(/<Table>/g) ?? []).length).toBe(28);
+    expect((xml.match(/<Table>/g) ?? []).length).toBe(z.names.filter((n) => n.endsWith(".csv")).length);
     for (const f of [...JOURNAL_FILES, ...ASSET_TAX_FILES]) expect(xml).toContain(`<URL>${f}</URL>`);
     expect(xml).toContain("<Name>grund</Name>");
     const dir = mkdtempSync(path.join(workDir, "idx-j-"));
@@ -492,9 +495,9 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Bank und Kasse (Testjahr 2467)", 
     plain = (await mkBankAccountingOrg({ year: 2467, name: "Export Bank ohne Buchung", enabled: false })).orgId;
   }, 120_000);
 
-  async function exportOf(o: string, from: string, to: string, opts: Parameters<typeof buildAuditExportFile>[2] = {}) {
+  async function exportOf(o: string, from: string, to: string, opts: Parameters<typeof buildAuditExportFile>[3] = {}) {
     resetRateLimits();
-    const { path: file } = await buildAuditExportFile(o, { from: new Date(`${from}T00:00:00.000Z`), to: new Date(`${to}T23:59:59.999Z`) }, opts);
+    const { path: file } = await buildAuditExportFile(o, { from: new Date(`${from}T00:00:00.000Z`), to: new Date(`${to}T23:59:59.999Z`) }, { actor: "test", channel: "UI" }, opts);
     const names = execFileSync("unzip", ["-Z1", file]).toString("utf8").split("\n").filter(Boolean);
     const read = (n: string) => execFileSync("unzip", ["-p", file, n], { maxBuffer: 50_000_000 });
     return { file, names, read, text: (n: string) => read(n).toString("utf8") };
@@ -582,7 +585,7 @@ describe.skipIf(!hasUnzip)("Pruefer-Export: Datumsspalten als Berliner Kalendert
 
     const exportOf = async (from: string, to: string) => {
       resetRateLimits();
-      const { path: file } = await buildAuditExportFile(o, { from: new Date(`${from}T00:00:00.000Z`), to: new Date(`${to}T23:59:59.999Z`) });
+      const { path: file } = await buildAuditExportFile(o, { from: new Date(`${from}T00:00:00.000Z`), to: new Date(`${to}T23:59:59.999Z`) }, { actor: "test", channel: "UI" });
       return (n: string) => execFileSync("unzip", ["-p", file, n], { maxBuffer: 50_000_000 }).toString("utf8").split("\r\n").filter(Boolean).map((l) => l.split(";"));
     };
     const june = await exportOf("2463-06-01", "2463-06-30");
@@ -629,7 +632,7 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Anlagen, AfA, Meldungen und 10-Ta
 
   async function exportOf(orgId: string, from: string, to: string) {
     resetRateLimits();
-    const { path: file } = await buildAuditExportFile(orgId, { from: new Date(`${from}T00:00:00.000Z`), to: new Date(`${to}T23:59:59.999Z`) });
+    const { path: file } = await buildAuditExportFile(orgId, { from: new Date(`${from}T00:00:00.000Z`), to: new Date(`${to}T23:59:59.999Z`) }, { actor: "test", channel: "UI" });
     const names = execFileSync("unzip", ["-Z1", file]).toString("utf8").split("\n").filter(Boolean);
     const read = (n: string) => execFileSync("unzip", ["-p", file, n], { maxBuffer: 50_000_000 }).toString("utf8");
     return { names, read };
@@ -670,16 +673,16 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Anlagen, AfA, Meldungen und 10-Ta
       "anlage_id;nr;bezeichnung;inventarnummer;gruppe;methode;quelle;anschaffungsdatum;anschaffungskosten;nutzungsdauer_monate;konto;anschaffungsbuchung;altbestand_restbuchwert;altbestand_restmonate;eroeffnungsbuchung;sammelposten_jahr;erfasst_von;geaendert_von;erfasst_am;geaendert_am",
     );
     expect(z.read("anlagen_ereignisse.csv").split("\r\n")[0]).toBe(
-      "ereignis_id;anlage_id;anlage_nr;art;jahr;ereignisdatum;betrag;monate;abgangsart;buchung;storno_von;ereignisschluessel;grund;erfasst_von;erfasst_am",
+      "ereignis_id;anlage_id;anlage_nr;art;jahr;ereignisdatum;betrag;monate;abgangsart;buchung;storno_von;ereignisschluessel;grund;erfasst_von;erfasst_am;buchung_jahr;buchung_nr",
     );
     expect(z.read("steuermeldungen.csv").split("\r\n")[0]).toBe(
       "meldung_id;art;jahr;zeitraum;formularversion;werte_json;werte_sha256;quell_sha256;vorlaeufig;berichtigung;ersetzt_meldung;erfasst_von;erfasst_am",
     );
-    expect(z.read("euer_jahreszuordnung.csv").split("\r\n")[0]).toBe("entscheidung_id;buchung;zieljahr;faelligkeit;entscheidung;kategorie;grund;widerruf_von;erfasst_von;erfasst_am");
+    expect(z.read("euer_jahreszuordnung.csv").split("\r\n")[0]).toBe("entscheidung_id;buchung;zieljahr;faelligkeit;entscheidung;kategorie;grund;widerruf_von;erfasst_von;erfasst_am;buchung_jahr;buchung_nr");
     const xml = z.read("index.xml");
     for (const f of ASSET_TAX_FILES) expect(xml).toContain(`<URL>${f}</URL>`);
     expect(xml).toContain("<Name>werte_json</Name>");
-    expect(z.read("liesmich.txt")).toContain("steuermeldungen.csv");
+    expect(z.read("LIESMICH.txt")).toContain("steuermeldungen.csv");
   });
 
   it("Anlage: Daten unveraendert (Formelzeichen, Berliner Tag), Buchungsbezug stimmt, keine Notiz", async () => {
@@ -738,7 +741,7 @@ describe.skipIf(!hasUnzip)("Pruefer-Export mit Anlagen, AfA, Meldungen und 10-Ta
     expect(parse((await exportOf(o.orgId, `${NEXT + 1}-01-01`, `${NEXT + 1}-12-31`)).read("steuermeldungen.csv"))).toHaveLength(1);
     // Entscheidung zur Zahlung vom 10.01.NEXT mit Zieljahr Y: im Export Y (Zieljahr) und im Export NEXT (Buchungsjahr), sonst nicht.
     expect(parse(onlyY.read("euer_jahreszuordnung.csv"))).toHaveLength(2);
-    expect(onlyY.read("liesmich.txt")).toContain("im Zeitraum oder mit Zieljahr im Zeitraum");
+    expect(onlyY.read("index.xml")).toContain("im Zeitraum oder mit Zieljahr im Zeitraum");
     expect(parse((await exportOf(o.orgId, `${NEXT}-01-01`, `${NEXT}-12-31`)).read("euer_jahreszuordnung.csv"))).toHaveLength(2);
     expect(parse((await exportOf(o.orgId, `${NEXT + 1}-01-01`, `${NEXT + 1}-12-31`)).read("euer_jahreszuordnung.csv"))).toHaveLength(1);
     const before = await exportOf(o.orgId, `${Y - 1}-01-01`, `${Y - 1}-12-31`);

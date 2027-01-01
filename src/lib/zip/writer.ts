@@ -140,7 +140,16 @@ export class ZipWriter {
           size += chunk.length;
           if (size > LIMIT) throw new Error("ZIP64 wird nicht unterstützt: Datei größer als 4 GiB.");
           if (deflate.destroyed) throw new Error("ZIP-Schreiben abgebrochen.");
-          if (!deflate.write(chunk)) await new Promise<void>((r) => { deflate.once("drain", () => r()); deflate.once("close", () => r()); });
+          if (deflate.write(chunk)) continue;
+          await new Promise<void>((resolve) => {
+            const done = () => {
+              deflate.off("drain", done);
+              deflate.off("close", done);
+              resolve();
+            };
+            deflate.once("drain", done);
+            deflate.once("close", done);
+          });
         }
         deflate.end();
       } catch (e) {

@@ -8,7 +8,7 @@
  */
 import { ANY_AREA, AREAS, AREA_LABELS, NO_RIGHTS, hasScope, rightsOf, type AreaRights, type Scope } from "@/lib/auth/areas";
 
-export const ROLES = ["INHABER", "MITARBEIT", "STEUERBUERO", "ZEITEN", "INDIVIDUELL"] as const;
+export const ROLES = ["INHABER", "MITARBEIT", "STEUERBUERO", "ZEITEN", "PRUEFUNG", "INDIVIDUELL"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -16,6 +16,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   MITARBEIT: "Mitarbeit",
   STEUERBUERO: "Steuerbüro",
   ZEITEN: "Nur Zeiten",
+  PRUEFUNG: "Betriebsprüfung",
   INDIVIDUELL: "Eigene Auswahl",
 };
 
@@ -24,6 +25,7 @@ export const ROLE_HINTS: Record<Role, string> = {
   MITARBEIT: "Schreibt Rechnungen, erfasst Belege, Kunden und Zahlungen. Keine wichtigen Einstellungen.",
   STEUERBUERO: "Darf nur ansehen und herunterladen. Kann nichts ändern und nichts verschicken.",
   ZEITEN: "Erfasst Stunden auf Projekte. Sieht keine Rechnungen, Belege und Kontoumsätze.",
+  PRUEFUNG: "Für die Prüfung durch das Finanzamt: nur ansehen und herunterladen, begrenzt auf die Jahre der Prüfung. Keine Einstellungen, keine internen Notizen.",
   INDIVIDUELL: "Du legst für jeden Bereich selbst fest, was die Person darf.",
 };
 
@@ -33,6 +35,8 @@ export const ROLE_RIGHTS: Record<Role, AreaRights> = {
   MITARBEIT: rightsOf("WRITE", { EINSTELLUNGEN: "NONE" }),
   STEUERBUERO: rightsOf("READ", { EINSTELLUNGEN: "NONE" }),
   ZEITEN: rightsOf("NONE", { PROJEKTE: "WRITE" }),
+  // Zusaetzlich gilt die Positivliste in auditor.ts.
+  PRUEFUNG: rightsOf("READ", { EINSTELLUNGEN: "NONE" }),
   INDIVIDUELL: NO_RIGHTS,
 };
 
@@ -52,6 +56,8 @@ export interface Grant {
 export interface Need {
   access: Access;
   scope: Scope;
+  /** Steht die Seite oder der Download auf der Positivliste des Pruefzugangs (auditor.ts)? Ohne Angabe zaehlt nur der Bereich. */
+  auditor?: boolean;
 }
 
 export const OWNER_ONLY: Need = { access: "owner", scope: [] };
@@ -78,6 +84,8 @@ export function allows(who: Role | Grant, need: Need): boolean {
   if (need.access === "public" || need.access === "self") return true;
   const { role, rights } = toGrant(who);
   if (role === "INHABER") return true;
+  // Pruefzugang: Seiten und Downloads nur nach Positivliste, bearbeiten nie.
+  if (role === "PRUEFUNG" && need.auditor !== undefined) return need.auditor;
   if (need.access === "owner") return false;
   return hasScope(rights, need.scope, need.access === "read" ? "READ" : "WRITE");
 }

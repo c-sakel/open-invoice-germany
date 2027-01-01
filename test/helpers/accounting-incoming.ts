@@ -5,6 +5,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { dbInternal } from "@/lib/db";
+import { sha256Hex, writeArchiveFile } from "@/lib/archive/storage";
 import { computeLineTax, incomingTaxCode, payableOf } from "@/domain/accounting/posting/incoming";
 import { saveIncomingAllocation } from "@/domain/accounting/incoming/allocation";
 import { bookIncomingInvoice } from "@/domain/accounting/incoming/book";
@@ -132,4 +133,14 @@ export async function bookedIncomingFixture(opts: BookedIncomingFixtureOptions):
     { now },
   );
   return { incomingId, entryId: booked.entryId, grossCents, supplierContactId };
+}
+
+/** Legt zu jedem Eingangsbeleg der Firma ein lesbares Original ins Archiv (ARCHIVE_DIR), z. B. fuer das Pruefpaket. */
+export async function storeOriginals(orgId: string): Promise<void> {
+  for (const r of await dbInternal.incomingInvoice.findMany({ where: { orgId }, select: { id: true } })) {
+    const bytes = Buffer.from(`%PDF-1.4 ${r.id}`);
+    const sha = sha256Hex(bytes);
+    await writeArchiveFile(`incoming/${sha}.pdf`, bytes);
+    await dbInternal.incomingInvoice.update({ where: { id: r.id }, data: { originalSha256: sha, originalPath: `incoming/${sha}.pdf`, originalSize: bytes.length }, select: { id: true } });
+  }
 }

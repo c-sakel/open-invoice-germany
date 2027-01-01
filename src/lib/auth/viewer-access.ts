@@ -24,6 +24,8 @@ export const getAccessViewer = cache(async (): Promise<AccessViewer | null> => a
 export interface PageRights {
   read: (...scope: Scope) => boolean;
   write: (...scope: Scope) => boolean;
+  /** Interne Notizen und Aufgaben; beim Pruefzugang nicht. */
+  internal: boolean;
   /** Erst fragen, dann laden: gesperrte Daten werden gar nicht erst gelesen. */
   ifRead: <T>(area: Area, load: () => Promise<T>) => Promise<T | null>;
 }
@@ -34,7 +36,12 @@ export interface PageRights {
  */
 export function rightsFor(viewer: Role | Grant | null): PageRights {
   const read = (...scope: Scope): boolean => viewer !== null && canRead(viewer, ...scope);
-  return { read, write: (...scope) => viewer !== null && canWrite(viewer, ...scope), ifRead: async (area, load) => (read(area) ? load() : null) };
+  return { read, internal: viewer !== null && toGrant(viewer).role !== "PRUEFUNG", write: (...scope) => viewer !== null && canWrite(viewer, ...scope), ifRead: async (area, load) => (read(area) ? load() : null) };
+}
+
+/** Beleg fuer die Anzeige ohne seine internen Notizen, wenn das Konto sie nicht sehen darf. Vor jeder Weitergabe an die Oberflaeche. */
+export function withoutInternal<T extends object, K extends keyof T>(may: Pick<PageRights, "internal">, row: T, ...keys: K[]): T {
+  return may.internal ? row : { ...row, ...Object.fromEntries(keys.map((k) => [k, null])) };
 }
 
 /** Ausserhalb einer Anfrage (Skripte, Tests, Hintergrundlauf) gibt es kein Konto und damit nichts einzuschraenken. */

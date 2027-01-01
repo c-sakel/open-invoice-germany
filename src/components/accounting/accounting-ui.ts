@@ -6,7 +6,7 @@ import type { PostingOrigin } from "@/domain/accounting/posting/enqueue";
 import { ACCOUNTING_ERROR_MESSAGES, type AccountingErrorCode } from "@/domain/accounting/errors";
 import { parseDecimalInput } from "@/lib/money";
 import { berlinDateKey } from "@/lib/berlin-time";
-import { TAX_CODE_LIST, type TaxCode, type TaxCodeValue } from "@/domain/accounting/tax-code/codes";
+import { TAX_CODE_LIST, type TaxCode } from "@/domain/accounting/tax-code/codes";
 import type { ClarifyAction } from "@/domain/accounting/clarify-texts";
 import type { ClarificationItem } from "@/domain/accounting/clarify";
 import type { PeriodView } from "@/domain/accounting/period";
@@ -248,29 +248,7 @@ export const MONTH_LABEL: readonly string[] = ["Januar", "Februar", "März", "Ap
 /** „März 2026“ aus `2026-03`. */
 export const monthName = (m: string): string => `${MONTH_LABEL[Number(m.slice(5, 7)) - 1] ?? m} ${m.slice(0, 4)}`;
 
-export const TAX_CODE_LABEL: Readonly<Record<TaxCodeValue, string>> = {
-  UST19: "Umsatzsteuer 19 %",
-  UST7: "Umsatzsteuer 7 %",
-  UST0_AUSFUHR: "Steuerfreie Ausfuhr",
-  UST0_IGL: "Innergemeinschaftliche Lieferung",
-  UST0_IG_LEISTUNG: "Innergemeinschaftliche Leistung",
-  UST0_13B: "Steuerschuld beim Empfänger (§ 13b)",
-  UST0_NICHT_STEUERBAR: "Nicht steuerbar",
-  UST0_KU: "Kleinunternehmer, ohne Umsatzsteuer",
-  OSS_LIEFERUNG: "One-Stop-Shop, Waren (Steuer des Kundenlands)",
-  OSS_LEISTUNG: "One-Stop-Shop, Dienstleistungen (Steuer des Kundenlands)",
-  VST19: "Vorsteuer 19 %",
-  VST7: "Vorsteuer 7 %",
-  VST0: "Vorsteuer 0 %",
-  NO_VST: "Ohne Vorsteuer",
-  VST_NICHT_ABZ: "Vorsteuer nicht abziehbar 19 %",
-  VST_NICHT_ABZ7: "Vorsteuer nicht abziehbar 7 %",
-  RC13B_EU: "§ 13b, Leistung aus der EU",
-  RC13B_OTHER: "Steuerschuldnerschaft des Leistungsempfängers (§ 13b)",
-  IGE19: "Innergemeinschaftlicher Erwerb 19 %",
-  IGE7: "Innergemeinschaftlicher Erwerb 7 %",
-  EUST: "Einfuhrumsatzsteuer (Betrag laut Bescheid)",
-};
+export { TAX_CODE_LABEL } from "@/domain/accounting/tax-code/labels";
 
 /** Steuerschlüssel für eine Handbuchung: Einnahme (IN) braucht Ausgangsschlüssel, Ausgabe (OUT) Eingangsschlüssel (auch § 13b und ig. Erwerb: gezahlter Betrag = Netto); EUSt nur über den Eingangsbeleg. */
 export function taxCodesForFlow(flow: "IN" | "OUT"): TaxCode[] {

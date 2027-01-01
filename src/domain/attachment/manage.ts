@@ -210,8 +210,8 @@ export async function attachmentPanelData(orgId: string, docType: AttachmentDocT
   };
 }
 
-/** Entfernte Anhaenge sieht nur der Inhaber. */
-export const maySeeRemovedAttachments = (role: string | null | undefined): boolean => role === "INHABER";
+/** Entfernte Anhaenge sehen nur der Inhaber und der Zugang fuer die Betriebspruefung. */
+export const maySeeRemovedAttachments = (role: string | null | undefined): boolean => role === "INHABER" || role === "PRUEFUNG";
 
 /**
  * Laedt ausgewaehlte Beleganhaenge fuer den Mailversand (src/domain/email/send.ts) —

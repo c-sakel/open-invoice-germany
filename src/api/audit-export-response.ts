@@ -6,12 +6,12 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
-import { buildAuditExportFile, removeAuditExportFile } from "@/domain/audit/export";
+import { buildAuditExportFile, removeAuditExportFile, type AuditExportOrigin } from "@/domain/audit/export";
 import { auditExportQuerySchema, auditExportRange } from "@/schemas/audit";
 
-export async function auditExportResponse(orgId: string, rawQuery: Record<string, string>): Promise<NextResponse> {
+export async function auditExportResponse(orgId: string, rawQuery: Record<string, string>, origin: AuditExportOrigin): Promise<NextResponse> {
   const q = auditExportQuerySchema.parse({ from: rawQuery.from, to: rawQuery.to });
-  const { path: file } = await buildAuditExportFile(orgId, auditExportRange(q));
+  const { path: file } = await buildAuditExportFile(orgId, auditExportRange(q), origin);
   try {
     const { size } = await stat(file);
     const stream = createReadStream(file);

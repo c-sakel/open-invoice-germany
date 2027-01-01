@@ -289,7 +289,7 @@ describe("REST und Session: Uebergabe", () => {
     expect(bytes.subarray(0, 2).toString()).toBe("PK");
     await markedPaidWithNotes(2);
     const again = Buffer.from(await (await exportGet(req(`/api/v1/IncomingInvoice/export?${RANGE}`, readToken))).arrayBuffer());
-    const t = unzipTexts(again, ["eingangsrechnungen.csv", "liesmich.txt"]);
+    const t = unzipTexts(again, ["eingangsrechnungen.csv", "LIESMICH.txt"]);
     expect(t["eingangsrechnungen.csv"]).toContain("N-2243-2");
     for (const text of Object.values(t)) {
       expect(text).not.toContain(NOTE);
@@ -387,7 +387,7 @@ describe("MCP", () => {
     expect(path.basename(out.path)).toMatch(/^eingang-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}-\d{8}T\d{6}\.zip$/);
     const bytes = await fsp.readFile(out.path);
     expect(bytes.subarray(0, 2).toString()).toBe("PK");
-    for (const text of Object.values(unzipTexts(bytes, ["eingangsrechnungen.csv", "liesmich.txt"]))) {
+    for (const text of Object.values(unzipTexts(bytes, ["eingangsrechnungen.csv", "LIESMICH.txt"]))) {
       expect(text).not.toContain(NOTE);
       expect(text).not.toContain(PAY_NOTE);
     }

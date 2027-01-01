@@ -81,12 +81,12 @@ describe("S3: Audit-Typ beim Fortsetzen", () => {
 
 describe("S7: Prüfer-Export trägt den Leistungszeitraum", () => {
   it.skipIf(!hasUnzip)("rechnungen.csv: Endspalten leistung_von/leistung_bis", async () => {
-    const { path: file } = await buildAuditExportFile(orgId, { from: new Date("2265-01-01"), to: new Date("2265-12-31") });
+    const { path: file } = await buildAuditExportFile(orgId, { from: new Date("2265-01-01"), to: new Date("2265-12-31") }, { actor: "test", channel: "UI" });
     try {
       const csv = execFileSync("unzip", ["-p", file, "rechnungen.csv"]).toString("utf8");
       const rows = csv.split("\r\n").filter(Boolean).map((l) => l.split(";"));
       const header = rows[0]!;
-      expect(header.slice(-2)).toEqual(["leistung_von", "leistung_bis"]);
+      expect(header.slice(header.indexOf("leistung_von"), header.indexOf("leistung_von") + 2)).toEqual(["leistung_von", "leistung_bis"]);
       expect(header[header.indexOf("lieferdatum")]).toBe("lieferdatum");
       const abo = rows.find((r) => r[header.indexOf("leistung_von")] === "01.01.2265");
       expect(abo?.[header.indexOf("leistung_bis")]).toBe("31.01.2265");

@@ -9,7 +9,7 @@ import { serializeIncomingDetail } from "@/api/serializers/incoming";
 import { TasksCard } from "@/components/task/TasksCard";
 import { openTasksFor } from "@/domain/task/tasks";
 import { taskWhere } from "@/domain/user-access/visible";
-import { pageRights } from "@/lib/auth/viewer-access";
+import { pageRights, withoutInternal } from "@/lib/auth/viewer-access";
 import { DetailNav } from "@/components/detail/DetailNav";
 import { IncomingInvoiceView, IncomingNotices } from "@/components/incoming/IncomingInvoiceView";
 import { IncomingDocument } from "@/components/incoming/IncomingDocument";
@@ -66,7 +66,7 @@ export default async function EingangDetailPage({ params, searchParams }: { para
   const org = await getActiveOrg();
   let detail;
   try {
-    detail = serializeIncomingDetail(await getIncomingInvoiceDetail(org.id, id, { ibanMode: "full" }));
+    detail = withoutInternal(await pageRights(), serializeIncomingDetail(await getIncomingInvoiceDetail(org.id, id, { ibanMode: "full" })), "internalNote");
   } catch (e) {
     if (e instanceof NotFoundError) notFound();
     if (e instanceof ArchiveTamperedError) {
@@ -94,11 +94,13 @@ export default async function EingangDetailPage({ params, searchParams }: { para
   const recognized = plain && detail.manual === null ? assumedManual(extractions.merged) : null;
   const assumed = recognized?.manual.currency === "EUR" ? recognized : null;
   const assumeManualJson = assumed ? JSON.stringify(assumed.manual) : undefined;
-  const accounting = await loadIncomingPanelCore(org.id, id, assumeManualJson === undefined ? {} : { assumeManualJson });
+  const panel = await loadIncomingPanelCore(org.id, id, assumeManualJson === undefined ? {} : { assumeManualJson });
+  const may = await pageRights();
+  const accounting = panel && !may.internal ? { ...panel, view: { ...panel.view, payments: panel.view.payments.map((p) => ({ ...p, note: null })) } } : panel;
   const payments = accounting ? await loadReceiptPaymentsCore(org.id, accounting.view, fromBank ?? undefined, assumeManualJson) : null;
   const learning = accounting ? await loadLearningCore(org.id, id) : null;
   const moneyLinks = await loadMoneyLinks(org.id, id);
-  const tasks = await openTasksFor(org.id, { type: "RECEIPT", id }, taskWhere(await pageRights()));
+  const tasks = await openTasksFor(org.id, { type: "RECEIPT", id }, taskWhere(may));
   const isBooked = accounting?.view.booking != null;
   const costCenters = await costCenterOptions(org.id, detail.costCenterId);
   const costCenterHint = costCenters.length > 0 && detail.costCenterId === null ? await suggestCostCenter(org.id, id) : null;

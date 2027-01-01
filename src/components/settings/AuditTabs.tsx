@@ -1,4 +1,8 @@
+"use client";
+
+import { useGrant } from "@/components/auth/RoleProvider";
 import { TabLinks, type TabLink } from "@/components/ui/TabLinks";
+import { canAccess } from "@/lib/auth/access-routes";
 
 const BASE = "/einstellungen/pruefung";
 
@@ -11,7 +15,8 @@ const TABS = [
 
 export type AuditTabKey = (typeof TABS)[number]["key"];
 
-/** Reiter des Bereichs „Prüfung“ (GoBD): Stand, Protokoll, Verfahrensdokumentation, Datenüberlassung. */
+/** Reiter des Bereichs „Prüfung“ (GoBD): Stand, Protokoll, Verfahrensdokumentation, Datenüberlassung. Der Prüfzugang sieht nur, was er öffnen darf. */
 export function AuditTabs({ active }: { active: AuditTabKey }) {
-  return <TabLinks tabs={TABS} active={active} label="Prüfung" />;
+  const grant = useGrant();
+  return <TabLinks tabs={TABS.filter((t) => canAccess(grant, t.href))} active={active} label="Prüfung" />;
 }

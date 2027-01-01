@@ -153,9 +153,16 @@ function tabWhere(tab: BankTab, reviewIds: readonly string[]): Prisma.BankTransa
   return tab === "DONE" ? { status: { in: DONE_STATUSES } } : {};
 }
 
-/** Filter der Umsatzliste (Richtung, Suche und Konto). */
-export function bankFilterWhere(direction: BankDirectionFilter, q: string, accountIban?: string): Prisma.BankTransactionWhereInput {
-  return { ...(accountIban === undefined ? {} : { accountIban }), ...(direction === "ALL" ? {} : { direction }), ...bankSearchWhere(q) };
+/** Buchungstag von/bis (`JJJJ-MM-TT`, beide eingeschlossen). */
+export interface BankDays {
+  from?: string;
+  to?: string;
+}
+
+/** Filter der Umsatzliste (Richtung, Suche, Konto und Buchungstag). */
+export function bankFilterWhere(direction: BankDirectionFilter, q: string, accountIban?: string, days: BankDays = {}): Prisma.BankTransactionWhereInput {
+  const bookingDate = { ...(days.from ? { gte: dayStart(days.from) } : {}), ...(days.to ? { lte: dayStart(days.to) } : {}) };
+  return { ...(accountIban === undefined ? {} : { accountIban }), ...(direction === "ALL" ? {} : { direction }), ...(days.from || days.to ? { bookingDate } : {}), ...bankSearchWhere(q) };
 }
 
 export interface BankPage {
@@ -185,8 +192,8 @@ function bankSearchWhere(q: string): Prisma.BankTransactionWhereInput {
 }
 
 /** Eine Seite Umsaetze fuer die Oberflaeche (50 je Seite) samt Zuordnungen und Zaehlern je Reiter (Zaehler mit Suche und Richtung). */
-export async function listBankPage(orgId: string, tab: BankTab, page: number, direction: BankDirectionFilter = "ALL", q = "", reviewIds: readonly string[] = [], accountIban?: string): Promise<BankPage> {
-  const filter = bankFilterWhere(direction, q, accountIban);
+export async function listBankPage(orgId: string, tab: BankTab, page: number, direction: BankDirectionFilter = "ALL", q = "", reviewIds: readonly string[] = [], accountIban?: string, days: BankDays = {}): Promise<BankPage> {
+  const filter = bankFilterWhere(direction, q, accountIban, days);
   const [grouped, review] = await Promise.all([
     dbInternal.bankTransaction.groupBy({ by: ["status"], where: { orgId, ...filter }, _count: { _all: true } }),
     reviewIds.length === 0 ? 0 : dbInternal.bankTransaction.count({ where: { orgId, AND: [filter, tabWhere("REVIEW", reviewIds)] } }),

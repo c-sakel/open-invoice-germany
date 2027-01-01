@@ -1,4 +1,5 @@
 import { AllowedLink } from "@/components/auth/AllowedLink";
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import { randomUUID } from "node:crypto";
 import { getActiveOrg } from "@/lib/org";
 import { berlinDateKey } from "@/lib/berlin-time";
@@ -47,13 +48,15 @@ async function AssetsContent({ orgId, bookkeepingStart, presetLineId }: { orgId:
   return (
     <>
       <AssetTable items={items} />
-      <Card title="Buchungszeilen ohne Anlagegut">
-        <p className="mb-3 text-sm text-ink-soft">Zeilen auf Anlagekonten, aus denen ein Anlagegut entstehen kann.</p>
-        <AssetCandidates candidates={candidates} />
-      </Card>
-      <Card title="Anlagegut anlegen">
-        <AssetForm key={presetLineId ?? "neu"} accounts={accounts} candidates={candidates} presetLineId={presetLineId} today={berlinDateKey(new Date())} bookkeepingStart={bookkeepingStart} initialKey={randomUUID()} enabled />
-      </Card>
+      <IfAllowed>
+        <Card title="Buchungszeilen ohne Anlagegut">
+          <p className="mb-3 text-sm text-ink-soft">Zeilen auf Anlagekonten, aus denen ein Anlagegut entstehen kann.</p>
+          <AssetCandidates candidates={candidates} />
+        </Card>
+        <Card title="Anlagegut anlegen">
+          <AssetForm key={presetLineId ?? "neu"} accounts={accounts} candidates={candidates} presetLineId={presetLineId} today={berlinDateKey(new Date())} bookkeepingStart={bookkeepingStart} initialKey={randomUUID()} enabled />
+        </Card>
+      </IfAllowed>
     </>
   );
 }

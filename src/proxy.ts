@@ -5,6 +5,9 @@ import { accessViewerFromToken } from "@/lib/auth/viewer-access";
 import { ACTION_HEADER } from "@/lib/auth/action-names";
 import { FORBIDDEN_MESSAGE, TOTP_MESSAGE, judge, requiredAccess, type Verdict } from "@/lib/auth/gate";
 import { settingsHome } from "@/lib/auth/access-routes";
+import { AUDITOR_HOME } from "@/lib/auth/auditor";
+import { checkAuditorPeriod } from "@/domain/audit/auditor-period";
+import { logAuditorView } from "@/domain/audit/auditor-log";
 import { portalSecurityHeaders } from "@/domain/portal/http";
 import { isSameOriginHeaders } from "@/lib/http/same-origin";
 import { applyCsp } from "@/lib/http/csp";
@@ -126,6 +129,13 @@ function denied(req: NextRequest, verdict: Exclude<Verdict, "ok">): NextResponse
   return NextResponse.redirect(url);
 }
 
+function redirectTo(req: NextRequest, path: string): NextResponse {
+  const url = req.nextUrl.clone();
+  url.pathname = path;
+  url.search = "";
+  return NextResponse.redirect(url);
+}
+
 /** Setzt die CSP auf jede Antwort (Seiten, Redirects, Fehler) — Details in src/lib/http/csp.ts. */
 export async function proxy(req: NextRequest) {
   const res = await proxyInner(req);
@@ -172,6 +182,7 @@ async function proxyInner(req: NextRequest) {
       const viewer = await loadViewer();
       if (viewer) {
         const verdict = judge(viewer, access);
+        if (viewer.role === "PRUEFUNG" && pathname === "/" && verdict !== "totp" && SAFE_METHODS.has(req.method)) return redirectTo(req, AUDITOR_HOME);
         if (verdict !== "ok") return denied(req, verdict);
       } else if (req.headers.has(ACTION_HEADER)) {
         return new NextResponse("Nicht angemeldet.", { status: 401, headers: { "cache-control": "private, no-store", "content-type": "text/plain" } });
@@ -227,6 +238,16 @@ async function proxyInner(req: NextRequest) {
   if (viewer) {
     await touchSession(viewer.sessionId, viewer.lastSeenAt);
     const verdict = judge(viewer, access);
+    if (verdict === "ok" && viewer.auditYears) {
+      const period = await checkAuditorPeriod(req.method, pathname, req.nextUrl.searchParams, viewer.auditYears);
+      if (period.kind === "redirect") {
+        const url = req.nextUrl.clone();
+        url.search = period.query.toString();
+        return NextResponse.redirect(url);
+      }
+      if (period.kind === "outside") return denied(req, "forbidden");
+      await logAuditorView(viewer.id, req.method, pathname, req.nextUrl.searchParams, req.headers);
+    }
     if (verdict === "ok") return NextResponse.next({ request: { headers } });
     // "Einstellungen" im Menue fuehrt alle, die keine Firmeneinstellungen sehen, zum eigenen Konto.
     if (verdict === "forbidden" && pathname === "/einstellungen" && SAFE_METHODS.has(req.method)) {

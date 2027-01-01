@@ -16,6 +16,8 @@
  *
  * - 17b: haengengebliebene QUEUED-EmailLogs (> 15 min) werden vorab auf FAILED abgeglichen.
  *
+ * - Dateien der Pruefpakete nach ihrer Frist (die Zeile bleibt als Nachweis) und abgebrochene Paketlaeufe.
+ *
  * - Arbeitsverzeichnisse unter dem Temp-Verzeichnis, die ein abgebrochener Prozess hinterlassen hat (> 24 h);
  *   im Regelfall raeumt jeder Vorgang sein Verzeichnis selbst weg.
  *
@@ -28,6 +30,7 @@ import path from "node:path";
 import { dbInternal } from "@/lib/db";
 import { purgeApiRequestLogs } from "@/domain/api-log/purge";
 import { purgeMcp } from "@/domain/mcp/connections";
+import { cleanupAuditPackages } from "@/domain/audit/packages";
 import { reconcileStaleQueuedEmails } from "@/domain/email/email-log";
 import { JOB_ORDER } from "@/domain/scheduler/runner";
 
@@ -73,6 +76,8 @@ export interface CleanupResult {
   portalEventsDeleted: number;
   /** Abgelaufene Portal-Links, deren verschluesseltes Token geleert wurde. */
   portalTokensCleared: number;
+  /** Pruefpakete, deren Datei nach der Frist entfernt wurde. */
+  auditPackagesRemoved: number;
 }
 
 export async function runCleanupJob(now: Date = new Date()): Promise<CleanupResult> {
@@ -117,6 +122,7 @@ export async function runCleanupJob(now: Date = new Date()): Promise<CleanupResu
     data: { tokenEnc: "" },
   });
 
+  const auditPackagesRemoved = await cleanupAuditPackages(now);
   const tempDirsDeleted = await removeStaleTempDirs();
 
   return {
@@ -129,5 +135,6 @@ export async function runCleanupJob(now: Date = new Date()): Promise<CleanupResu
     mcpRowsDeleted,
     portalEventsDeleted: portalEvents.count,
     portalTokensCleared: portalTokens.count,
+    auditPackagesRemoved,
   };
 }

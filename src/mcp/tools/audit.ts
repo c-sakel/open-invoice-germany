@@ -10,6 +10,7 @@ import { verifyOrgChain } from "@/domain/audit/verify-chain";
 import { auditChainVerifyInputSchema, auditExportQuerySchema, auditExportRange } from "@/schemas/audit";
 import { z } from "zod";
 import { RateLimitError } from "@/lib/rate-limit";
+import { MCP_ACTOR } from "../actor";
 import { OutputDirError, resolveOutputDir } from "./output-dir";
 import type { McpToolsContext, Result } from "./context";
 import { serializeChangeLog } from "@/api/serializers/change-log";
@@ -75,7 +76,7 @@ export function registerAuditTools(server: McpServer, ctx: McpToolsContext): voi
         const q = auditExportQuerySchema.parse({ from: input.from, to: input.to });
         const org = await ctx.requireOrg();
         const dir = resolveOutputDir(input.outputDir);
-        const built = await buildAuditExportFile(org.id, auditExportRange(q));
+        const built = await buildAuditExportFile(org.id, auditExportRange(q), { actor: MCP_ACTOR, channel: "MCP" });
         try {
           const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15);
           const target = path.join(dir, `pruefer-export-${q.from}-${q.to}-${stamp}.zip`);

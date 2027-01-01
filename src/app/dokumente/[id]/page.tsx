@@ -19,7 +19,7 @@ import { projectOptions } from "@/domain/project/manage";
 import { TasksCard } from "@/components/task/TasksCard";
 import { openTasksFor } from "@/domain/task/tasks";
 import { taskWhere } from "@/domain/user-access/visible";
-import { getAccessViewer, pageRights } from "@/lib/auth/viewer-access";
+import { getAccessViewer, pageRights, withoutInternal } from "@/lib/auth/viewer-access";
 import { berlinDateKey } from "@/lib/berlin-time";
 import { attachmentPanelData, maySeeRemovedAttachments } from "@/domain/attachment/manage";
 import { LineItemsTable } from "@/components/LineItemsTable";
@@ -66,11 +66,12 @@ export default async function DokumentDetail({
   const { id } = await params;
   const liste = firstOf((await searchParams).liste);
   const org = await getActiveOrg();
-  const q = await dbInternal.quote.findFirst({
+  const found = await dbInternal.quote.findFirst({
     where: { id, orgId: org.id },
     include: { lines: { orderBy: { position: "asc" } }, customer: true, contactPerson: true, billingAddress: true },
   });
-  if (!q) notFound();
+  if (!found) notFound();
+  const q = withoutInternal(await pageRights(), found, "internalNotes");
   const isSmallBusiness = q.taxScheme === "KLEINUNTERNEHMER";
 
   const status = effectiveQuoteStatus({ status: q.status, validUntil: q.validUntil });

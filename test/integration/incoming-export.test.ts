@@ -197,7 +197,7 @@ describe("Prüfer-Export", () => {
   const range = { from: new Date("2242-03-10T00:00:00.000Z"), to: new Date("2242-03-10T23:59:59.999Z") };
 
   it("enthaelt eingangsrechnungen.csv, die Originale im Ordner eingang/ und kennt die Tabelle in index.xml", async () => {
-    const { path: file } = await buildAuditExportFile(orgA, range);
+    const { path: file } = await buildAuditExportFile(orgA, range, { actor: "test", channel: "UI" });
     try {
       const z = unzip(file);
       const files = z.names.filter((n) => n.startsWith("eingang/"));
@@ -211,11 +211,11 @@ describe("Prüfer-Export", () => {
       const lines = csv.split("\r\n").filter(Boolean);
       expect(lines[0].startsWith("eingang_id;eingang_am;kanal;datei_im_export;")).toBe(true);
       expect(lines[0]).toBe(`${AUDIT_HEAD_BEFORE};belegtyp;kurs_waehrung;kurs_je_eur;kurs_datum;kurs_quelle`);
-      expect(z.read("liesmich.txt").toString("utf8")).toContain("belegtyp");
+      expect(z.read("index.xml").toString("utf8")).toContain("belegtyp");
       expect(lines).toHaveLength(5); // Kopf + 4
       expect(csv).toContain("Irrlaeufer");
       expect(z.read("index.xml").toString("utf8")).toContain("<URL>eingangsrechnungen.csv</URL>");
-      expect(z.read("liesmich.txt").toString("utf8")).toContain("eingang/");
+      expect(z.read("LIESMICH.txt").toString("utf8")).toContain("eingang/");
       for (const n of z.names) {
         const text = z.read(n).toString("latin1");
         expect(text.includes(NOTE), n).toBe(false);
@@ -228,13 +228,13 @@ describe("Prüfer-Export", () => {
   });
 
   it("Grenze fuer Eingangsrechnungen: 413 mit eigenem Text", async () => {
-    const err = await buildAuditExportFile(orgA, range, { maxIncoming: 2 }).catch((e: unknown) => e);
+    const err = await buildAuditExportFile(orgA, range, { actor: "test", channel: "UI" }, { maxIncoming: 2 }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AuditExportTooLargeError);
     expect((err as Error).message).toContain("Eingangsrechnungen");
   });
 
   it("andere Organisation: nur eigene Eingangsrechnungen", async () => {
-    const { path: file } = await buildAuditExportFile(orgB, range);
+    const { path: file } = await buildAuditExportFile(orgB, range, { actor: "test", channel: "UI" });
     try {
       const z = unzip(file);
       expect(z.names.filter((n) => n.startsWith("eingang/"))).toHaveLength(1);
@@ -277,7 +277,7 @@ describe("Dateinamen und Hybrid-XML", () => {
     expect(new Set(belege.map((n) => n.toLowerCase())).size).toBe(6);
     expect(belege.some((n) => n.includes("X".repeat(81)))).toBe(false);
     expect(belege.some((n) => n.includes("X".repeat(80)))).toBe(true);
-    const { path: file } = await buildAuditExportFile(orgC, range);
+    const { path: file } = await buildAuditExportFile(orgC, range, { actor: "test", channel: "UI" });
     try {
       const names = unzip(file).names.filter((n) => n.startsWith("eingang/"));
       expect(names).toHaveLength(6);
@@ -296,7 +296,7 @@ describe("Dateinamen und Hybrid-XML", () => {
     expect(ok.names.some((n) => n.endsWith(".xml"))).toBe(true);
     await fsp.appendFile(path.join(archiveRoot(), row.xmlPath as string), "manipuliert");
     await expect(buildIncomingHandoverFile(orgC, q)).rejects.toBeInstanceOf(ArchiveTamperedError);
-    await expect(buildAuditExportFile(orgC, range)).rejects.toBeInstanceOf(ArchiveTamperedError);
+    await expect(buildAuditExportFile(orgC, range, { actor: "test", channel: "UI" })).rejects.toBeInstanceOf(ArchiveTamperedError);
   });
 
   it("Hybrid-PDF mit Originalnamen .xml: ausgelesene XML als .einvoice.xml, keine doppelten Namen", async () => {
@@ -311,7 +311,7 @@ describe("Dateinamen und Hybrid-XML", () => {
     expect(belege).toHaveLength(2);
     expect(new Set(belege.map((n) => n.toLowerCase())).size).toBe(2);
     expect(belege.some((n) => n.endsWith(".einvoice.xml"))).toBe(true);
-    const file = (await buildAuditExportFile(orgE, range)).path;
+    const file = (await buildAuditExportFile(orgE, range, { actor: "test", channel: "UI" })).path;
     try {
       const names = unzip(file).names.filter((n) => n.startsWith("eingang/"));
       expect(names).toHaveLength(2);
@@ -333,7 +333,7 @@ describe("Dateinamen und Hybrid-XML", () => {
   });
 
   it("Pruefer-Export: Byte-Grenze fuer Eingangsrechnungen -> 413", async () => {
-    const err = await buildAuditExportFile(orgC, range, { maxIncomingBytes: 10 }).catch((e: unknown) => e);
+    const err = await buildAuditExportFile(orgC, range, { actor: "test", channel: "UI" }, { maxIncomingBytes: 10 }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AuditExportTooLargeError);
     expect((err as Error).message).toContain("Eingangsrechnungen");
   });
@@ -341,7 +341,7 @@ describe("Dateinamen und Hybrid-XML", () => {
   it("Pruefer-Export: Aufrufe je Minute sind begrenzt", async () => {
     let failed = false;
     for (let i = 0; i < 12 && !failed; i++) {
-      failed = await buildAuditExportFile(orgB, range, { maxIncomingBytes: 10 }).then(() => false, (e: unknown) => !(e instanceof AuditExportTooLargeError));
+      failed = await buildAuditExportFile(orgB, range, { actor: "test", channel: "UI" }, { maxIncomingBytes: 10 }).then(() => false, (e: unknown) => !(e instanceof AuditExportTooLargeError));
     }
     expect(failed).toBe(true);
   });
@@ -354,7 +354,7 @@ describe("Manipulation", () => {
     const before = handoverTmpDirs().length;
     const auditBefore = fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith("oig-audit-")).length;
     await expect(buildIncomingHandoverFile(orgB, { from: "2242-03-09", to: "2242-03-11" })).rejects.toBeInstanceOf(ArchiveTamperedError);
-    await expect(buildAuditExportFile(orgB, { from: new Date("2242-03-10T00:00:00.000Z"), to: new Date("2242-03-10T23:59:59.999Z") })).rejects.toBeInstanceOf(ArchiveTamperedError);
+    await expect(buildAuditExportFile(orgB, { from: new Date("2242-03-10T00:00:00.000Z"), to: new Date("2242-03-10T23:59:59.999Z") }, { actor: "test", channel: "UI" })).rejects.toBeInstanceOf(ArchiveTamperedError);
     expect(handoverTmpDirs().length).toBe(before);
     expect(fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith("oig-audit-")).length).toBe(auditBefore);
   });
