@@ -106,7 +106,7 @@ export async function startTimer(orgId: string, raw: unknown, actor: string, now
   try {
     await dbInternal.timeTimer.create({ data: { ...v, activity, orgId, startedBy: actor, startedAt: now }, select: { id: true } });
   } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new ValidationError("Es läuft schon eine Uhr. Bitte die Seite neu laden.");
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new ValidationError("Es läuft schon eine Uhr. Halte sie zuerst an.");
     throw e;
   }
 }
@@ -118,11 +118,11 @@ const berlinClock = (d: Date): string => new Intl.DateTimeFormat("de-DE", { hour
 export async function stopTimer(orgId: string, actor: string, now: Date = new Date()): Promise<{ id: string; minutes: number }> {
   return dbInternal.$transaction(async (tx) => {
     const t = await tx.timeTimer.findUnique({ where: { orgId_startedBy: { orgId, startedBy: actor } } });
-    if (!t) throw new ValidationError("Es läuft keine Uhr mehr. Bitte die Seite neu laden.");
+    if (!t) throw new ValidationError("Gerade läuft keine Uhr.");
     const minutes = elapsedMinutes(t.startedAt, now);
     if (minutes > MAX_ENTRY_MINUTES) throw new ValidationError("Die Uhr läuft seit mehr als 24 Stunden. Bitte verwerfen und die Zeit von Hand eintragen.");
     const gone = await tx.timeTimer.deleteMany({ where: { id: t.id } });
-    if (gone.count !== 1) throw new ValidationError("Es läuft keine Uhr mehr. Bitte die Seite neu laden.");
+    if (gone.count !== 1) throw new ValidationError("Gerade läuft keine Uhr.");
     const startTime = berlinClock(t.startedAt);
     const row = await tx.timeEntry.create({
       data: { orgId, customerId: t.customerId, projectId: t.projectId, day: berlinDateKey(t.startedAt), minutes, startTime, endTime: addMinutes(startTime, minutes), activity: t.activity, rateCents: t.rateCents, billable: t.rateCents > 0, createdBy: actor },

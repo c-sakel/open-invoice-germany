@@ -24,7 +24,7 @@ export const timeEntrySchema = z
     rateCents: rateCents.optional(),
     billable: z.boolean().optional(),
     /** Benutzer, für den eingetragen wird; ohne Angabe der angemeldete. */
-    person: z.string().min(1).max(64).optional(),
+    person: z.string().min(1).max(200).optional(),
   })
   .superRefine((v, ctx) => {
     if (v.billable !== false && v.rateCents === 0) ctx.addIssue({ code: "custom", path: ["rateCents"], message: "Bitte einen Stundensatz eingeben oder „Dem Kunden berechnen“ ausschalten." });
@@ -35,6 +35,14 @@ export const timeEntrySchema = z
     } else if (v.minutes === undefined) ctx.addIssue({ code: "custom", path: ["minutes"], message: "Bitte die Dauer eingeben." });
   });
 export type TimeEntryInput = z.input<typeof timeEntrySchema>;
+
+/** Teil-Update (REST, MCP): Weggelassenes bleibt; die Regeln von `timeEntrySchema` prueft `patchTimeEntry` am Ergebnis. */
+export const timeEntryPatchSchema = z
+  .object({ customerId, projectId, day: dayKeySchema, minutes, startTime: clock, endTime: clock, activity, rateCents, billable: z.boolean(), person: z.string().min(1).max(200) })
+  .partial();
+
+/** Ohne Angabe der einzige Benutzer der Firma; bei mehreren ist die Angabe Pflicht. */
+export const timerPersonSchema = z.object({ person: z.string().min(1).max(200).optional().describe("Id oder E-Mail-Adresse des Benutzers; nur bei mehreren Benutzern nötig") });
 
 export const timerStartSchema = z
   .object({ customerId: customerId.nullish().transform((v) => v ?? null), projectId: projectId.default(null), activity, rateCents: rateCents.optional() })
@@ -67,6 +75,7 @@ export const timeFilterSchema = z.object({
   from: dayKeySchema.optional(),
   to: dayKeySchema.optional(),
 });
+export const timeListFilterSchema = timeFilterSchema.extend({ limit: z.coerce.number().int().min(1).max(200).default(50), offset: z.coerce.number().int().min(0).default(0) });
 export type TimeFilter = z.infer<typeof timeFilterSchema>;
 
 /** So werden offene Zeiten zu Positionen zusammengefasst. */

@@ -304,6 +304,27 @@ Tags sind reine interne Metadaten (kein GoBD-Belegbestandteil) — setz-/entfern
 | `tag_document` | Tag (Name oder ID) einem Beleg (Belegnummer oder ID) zuordnen — idempotent | „Setze den Tag ‚Wartung' auf RE-2026-00342." |
 | `untag_document` | Tag-Zuordnung von einem Beleg entfernen — idempotent, kein Fehler ohne bestehende Zuordnung | „Entferne den Tag ‚Wartung' von RE-2026-00342." |
 
+### Projekte und Zeiten
+
+Dauern als Stunden (`1.5`) oder wie gesprochen (`1:30`, `90 min`), Beträge in Euro netto. Projekte findest du per Name, Nummer oder ID. Zeiten gehören einem Benutzer; gibt es mehrere, nennst du seine E-Mail-Adresse. Keine Arbeitszeiterfassung nach dem Arbeitszeitgesetz.
+
+| Tool | Zweck | Beispiel |
+|---|---|---|
+| `list_projects` | Projekte mit Stunden, Umsatz, Kosten, Ergebnis und Budget auflisten | „Welche Projekte laufen über dem Budget?" |
+| `get_project` | Ein Projekt mit allen Kennzahlen ansehen | „Wie steht die Badsanierung da?" |
+| `create_project` | Projekt anlegen, auf Wunsch mit Kunde, Budget und Stundensatz | „Leg ein Projekt ‚Dachausbau' für Müller GmbH an, 40 Stunden Budget." |
+| `update_project` | Projekt ändern, pausieren oder abschließen | „Schließ das Projekt Badsanierung ab." |
+| `delete_project` | Unbenutztes Projekt löschen | „Lösch das Projekt ‚Test'." |
+| `assign_project` | Rechnung, Angebot, Auftragsbestätigung oder Eingangsrechnung einem Projekt zuordnen, auch nachträglich | „Ordne RE-2026-00342 der Badsanierung zu." |
+| `list_time_entries` | Zeiten mit Summe auflisten, gefiltert nach Projekt, Kunde, Zeitraum und Stand | „Wie viele Stunden sind bei Müller noch offen?" |
+| `create_time_entry` | Zeit eintragen | „Trag heute 1:30 Fliesen legen für die Badsanierung ein." |
+| `update_time_entry` | Zeit ändern, solange sie auf keiner Rechnung steht | „Mach aus den zwei Stunden drei." |
+| `delete_time_entry` | Zeit löschen, solange sie auf keiner Rechnung steht | „Lösch den letzten Eintrag." |
+| `start_timer` | Uhr starten; sie erscheint auch oben im Programm | „Starte die Uhr für das Projekt Badsanierung." |
+| `get_timer` | Zeigen, ob eine Uhr läuft | „Läuft gerade eine Uhr?" |
+| `stop_timer` | Uhr anhalten und die Zeit eintragen oder verwerfen | „Halt die Uhr an." |
+| `bill_time_entries` | Offene Zeiten auf einen Rechnungsentwurf setzen, je Tätigkeit, je Tag oder als Summe; nie festgeschrieben oder versendet | „Rechne die offenen Stunden der Badsanierung ab, mit Stundennachweis." |
+
 ### CSV-Export
 
 Dieselben Listenfilter und dieselbe Sortierung wie die `list_*`-Werkzeuge und `GET /api/v1/<Ressource>?format=csv`; interne Notizen sind nie enthalten.

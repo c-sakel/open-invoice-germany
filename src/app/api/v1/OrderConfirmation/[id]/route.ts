@@ -7,6 +7,7 @@ import { parseEmbed } from "@/api/serializers/common";
 import { updateDraftDocument } from "@/domain/document/update";
 import { updateDocumentSchema } from "@/schemas";
 import { apiDocumentUpdateBodyDocSchema, assertGrossPatchDiscount, grossResponseFields, resolvePriceInput } from "@/domain/document/price-input";
+import { setQuoteProject } from "@/domain/project/assign";
 import { prisma } from "@/lib/db";
 import { NotFoundError } from "@/domain/errors";
 
@@ -24,9 +25,16 @@ export const GET = withApi<{ id: string }>(async (req, ctx) => {
   return apiData(serializeQuote(row, "OrderConfirmation", embed));
 }, { scope: "read" });
 
+const onlyProject = (body: unknown): body is { projectId: unknown } => typeof body === "object" && body !== null && Object.keys(body).join() === "projectId";
+
 export const PATCH = withApi<{ id: string }>(async (_req, ctx) => {
   const existing = await prisma.quote.findFirst({ where: { id: ctx.params.id, orgId: ctx.orgId, kind: "AUFTRAGSBESTAETIGUNG" }, select: { id: true, documentDiscountPermille: true, documentDiscountCents: true, documentChargePermille: true, documentChargeCents: true } });
   if (!existing) throw new NotFoundError("Auftragsbestätigung nicht gefunden.");
+  // Das Projekt allein ist rein intern und geht deshalb auch nach dem Versand.
+  if (onlyProject(ctx.body)) {
+    await setQuoteProject(ctx.orgId, existing.id, ctx.body.projectId, ctx.actor);
+    return apiData(serializeQuote(await prisma.quote.findUniqueOrThrow({ where: { id: existing.id } }), "OrderConfirmation", new Set()));
+  }
   const priced = resolvePriceInput(ctx.body);
   assertGrossPatchDiscount(priced, existing);
   const input = updateDocumentSchema.parse(priced.body);
@@ -47,7 +55,7 @@ export const spec = {
   update: {
     path: "/api/v1/OrderConfirmation/{id}",
     method: "PATCH",
-    summary: "Auftragsbestätigung aktualisieren (nur Entwurf)",
+    summary: "Auftragsbestätigung aktualisieren (nur Entwurf; `projectId` allein geht auch danach)",
     scope: "write",
     request: { body: apiDocumentUpdateBodyDocSchema },
     response: apiDataResponseSchema(z.unknown()),

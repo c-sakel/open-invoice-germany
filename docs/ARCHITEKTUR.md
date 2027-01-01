@@ -1099,7 +1099,7 @@ Dockerfile               # Next.js-standalone-Image, Nicht-root, Whitelist in .d
 ## Fahrten, Zeiten, Kundennotizen (`src/domain/travel/`, `src/domain/time/`, `src/domain/customer/notes.ts`)
 
 - **Fahrten und Reisen:** `rates.ts` hält die Sätze je Jahr mit Quelle, `calc.ts` rechnet rein in Cent. Der Satz wird am Eintrag gespeichert. `book.ts` erzeugt in einer Transaktion den Eigenbeleg und bucht ihn über den normalen Belegweg (Kategorie `KFZ_PRIVATFAHRZEUG` bzw. Verpflegung, gegen Privateinlage). Gebuchte Einträge sind gesperrt; frei werden sie nur nach dem Storno der Buchung.
-- **Zeiten:** `bill.ts` legt den Entwurf über den normalen Rechnungsweg an und bindet die Zeiten in derselben Transaktion; wer schon gebunden ist, wird nie ein zweites Mal genommen.
+- **Zeiten:** `createdBy` ist die Person, deren Zeit es ist; je Person läuft eine Uhr auf dem Server. `calc.ts` liest und rundet Dauern, `week.ts` baut die Wochentabelle, `lines.ts` fasst für die Rechnung zusammen, `report.ts` erzeugt Stundennachweis und CSV. REST und MCP nehmen die Person aus `personForApi`. `bill.ts` legt den Entwurf über den normalen Rechnungsweg an und bindet die Zeiten in derselben Transaktion; wer schon gebunden ist, wird nie ein zweites Mal genommen.
 - **Notizen:** Der Text steht nicht im Änderungsprotokoll, damit eine Löschung wirkt.
 
 ## Aufgaben und Jahreswechsel (`src/domain/task/`, `src/domain/year-end/`)
@@ -1132,6 +1132,13 @@ Dockerfile               # Next.js-standalone-Image, Nicht-root, Whitelist in .d
 - **Belege als Zahlen:** `receipts.ts` ist die eine Leseregel für Finanzübersicht, Lieferanten, Kategorien, Planung und Kontaktsummen.
 - **Ist-Werte:** `actuals.ts` nimmt aktive Journalzeilen auf Ertrags- und Aufwandskonten und ergänzt, was nicht gebucht ist. `breakdown.ts` und `planning/plan.ts` bauen darauf auf.
 - **Planung:** eine Zeile je Firma, Jahr und Gruppe (`FinancePlanLine`), feste Gruppenschlüssel in `planning/groups.ts`. Migration `20261231235100_planung` (SQLite), `20261231235110_planung` (Postgres).
+
+## Projekte (`src/domain/project/`)
+
+- **Datenmodell:** `Project` je Firma (Nummer eindeutig, gleicher Name erlaubt), dazu `projectId` (Restrict) an `Quote`, `Invoice`, `IncomingInvoice`, `TravelEntry`, `UserTask`, `TimeEntry` und `TimeTimer`. Migration `20270101110000_projekte`.
+- **Nur intern:** wie die Kostenstelle kennt weder Snapshot noch PDF noch E-Rechnung das Projekt. `assign.ts` setzt es deshalb auch nach dem Festschreiben, mit altem und neuem Wert im Änderungsprotokoll. Folgebelege erben es (Angebot zur Rechnung, Storno, Gutschrift, Kopie).
+- **Kennzahlen:** `figures.ts` rechnet beim Lesen, gespeichert wird nichts. Umsatz und Kosten nutzen dieselben Regeln wie die Auswertungen; eine als Eigenbeleg gebuchte Fahrt zählt nur einmal.
+- **Stundensatz:** Eintrag, dann Projekt, dann zuletzt beim Kunden (`label.ts`, `proposedRate`).
 
 ## Kostenstellen (`src/domain/cost-center/`)
 

@@ -995,6 +995,27 @@ Fremde oder unbekannte Kennungen liefern `404`. `GET /api/v1/Accounting/Period` 
 | `POST /api/v1/Task/{id}/complete` (Scope `write`) | Erledigen; bei `repeat` entsteht die nächste Aufgabe. Schon erledigt: unverändert |
 | `POST /api/v1/Task/{id}/reopen` (Scope `write`) | Wieder öffnen; die nächste Aufgabe verschwindet, wenn sie offen und unverändert ist |
 
+## Projekte und Zeiten (`Project`, `TimeEntry`)
+
+Dauern in Minuten, Beträge netto in Cent, Tage als `JJJJ-MM-TT`, Uhrzeiten als `HH:MM`.
+
+| Aufruf | Zweck |
+|---|---|
+| `GET /api/v1/Project` (Scope `read`) | Liste mit Kennzahlen (`figures`: Stunden, Umsatz, Kosten, Ergebnis, Budgetverbrauch). Query `q`, `status` (`ALL` Standard, `ACTIVE`, `PAUSED`, `DONE`), `customerId`, `limit`, `offset` |
+| `POST /api/v1/Project` (Scope `write`) | Anlegen: `name` (Pflicht), optional `number`, `customerId`, `color`, `status`, `startOn`, `endOn`, `budgetMinutes`, `budgetCents`, `rateCents`, `note` |
+| `GET`, `PATCH`, `DELETE /api/v1/Project/{id}` | Lesen, ändern (weggelassen = unverändert, `null` leert), löschen (nur unbenutzt, sonst `409`; dann `status: "DONE"` setzen) |
+| `GET /api/v1/TimeEntry` (Scope `read`) | Zeiten, neueste zuerst. Query `projectId` (`none` = ohne Projekt), `customerId`, `person`, `state` (`open`, `draft`, `billed`, `free`), `from`, `to`, `limit`, `offset` |
+| `POST /api/v1/TimeEntry` (Scope `write`) | Eintragen: `day`, `activity`, `projectId` oder `customerId`, dazu `minutes` oder `startTime` und `endTime`; optional `rateCents`, `billable`, `person` |
+| `GET`, `PATCH`, `DELETE /api/v1/TimeEntry/{id}` | Lesen, ändern, löschen. Auf einer Rechnung nicht mehr änderbar |
+| `GET /api/v1/TimeEntry/timer` (Scope `read`) | Laufende Uhr oder `null` |
+| `POST /api/v1/TimeEntry/timer/start` (Scope `write`) | Uhr starten: `activity`, `projectId` oder `customerId`, optional `rateCents`. Sie erscheint auch oben im Programm |
+| `POST /api/v1/TimeEntry/timer/stop` (Scope `write`) | Uhr anhalten; antwortet mit der eingetragenen Zeit |
+| `POST /api/v1/TimeEntry/bill` (Scope `write`) | Offene Zeiten auf einen Rechnungsentwurf setzen: `customerId`, optional `projectId`, `to`, `grouping` (`ENTRY` Standard, `ACTIVITY`, `DAY`, `TOTAL`), `attachReport` (Stundennachweis als PDF anhängen) |
+
+**Person:** Zeiten gehören einem Benutzer. Gibt es nur einen, der Zeiten erfassen kann, braucht es keine Angabe; sonst `person` mit Id oder E-Mail-Adresse. Ohne `rateCents` gilt der Satz des Projekts, sonst der zuletzt beim Kunden benutzte.
+
+**Projekt am Beleg:** `projectId` an `Invoice`, `Quote`, `OrderConfirmation`, `IncomingInvoice` und `Task`. Ein `PATCH` nur mit `projectId` geht bei Rechnung, Angebot und Auftragsbestätigung auch nach dem Festschreiben oder Versand, weil die Angabe rein intern ist. Unbekannt ergibt `404`, abgeschlossen `409`.
+
 ## Einnahmen ohne eigene Rechnung
 
 Rechnungen anderer Programme und sonstige Einnahmen. Der eigene Nummernkreis bleibt unberührt. Beträge in Integer-Cent, nur Euro.
