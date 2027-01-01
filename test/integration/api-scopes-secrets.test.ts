@@ -72,12 +72,19 @@ describe("Abo mit automatischem Versand", () => {
     expect(sending.status).toBe(201);
     const id = await idOf(sending);
     expect((await recurringPatch(req(`Recurring/${id}`, write, "PATCH", { title: "Neuer Titel" }), ctx(id))).status).toBe(200);
-    expect((await recurringPatch(req(`Recurring/${id}`, write, "PATCH", { emailTemplateId: "andere" }), ctx(id))).status).toBe(403);
+    const before = await dbInternal.recurringInvoice.findUniqueOrThrow({ where: { id }, include: { lines: true } });
+    for (const change of [{ emailTemplateId: "andere" }, { startDate: "2020-01-10T10:00:00.000Z" }, { interval: "WEEKLY" }, { intervalCount: 2 }, { anchorDay: 1 }, { billingTiming: "ARREARS" }, { maxRuns: 3 }, { endDate: null }, { notes: "Text" }, { lines: [line] }, { title: "Mit Termin", startDate: "2020-01-10T10:00:00.000Z" }]) {
+      expect((await recurringPatch(req(`Recurring/${id}`, write, "PATCH", change), ctx(id))).status, JSON.stringify(change)).toBe(403);
+    }
+    expect(await dbInternal.recurringInvoice.findUniqueOrThrow({ where: { id }, include: { lines: true } })).toEqual(before);
+    expect((await recurringPatch(req(`Recurring/${id}`, send, "PATCH", { intervalCount: 2 }), ctx(id))).status).toBe(200);
+    expect((await recurringPatch(req(`Recurring/${plainId}`, write, "PATCH", { intervalCount: 2, notes: "Text" }), ctx(plainId))).status).toBe(200);
     expect((await recurringRun(req(`Recurring/${id}/run`, write, "POST"), ctx(id))).status).toBe(403);
     expect(await dbInternal.invoice.count({ where: { orgId } })).toBe(0);
     expect((await recurringState(req(`Recurring/${id}/state`, write, "POST", { state: "PAUSED" }), ctx(id))).status).toBe(200);
     expect((await recurringState(req(`Recurring/${id}/state`, write, "POST", { state: "ACTIVE" }), ctx(id))).status).toBe(403);
     expect((await recurringState(req(`Recurring/${id}/state`, send, "POST", { state: "ACTIVE" }), ctx(id))).status).toBe(200);
+    expect((await recurringPatch(req(`Recurring/${id}`, write, "PATCH", { autoSend: false }), ctx(id))).status).toBe(200);
   });
 
   it("die Voreinstellung der Organisation zaehlt mit", async () => {
