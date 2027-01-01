@@ -27,7 +27,7 @@ export const spec = {
   list: {
     path: "/api/v1/ApiRequestLog",
     method: "GET",
-    summary: "Anfrageprotokoll auflisten (Filter: apiKeyId, errorsOnly, path, from/to)",
+    summary: "Anfrageprotokoll auflisten (Filter: apiKeyId, method, status, errorsOnly, path, requestId, minMs, source, connectionId, from/to)",
     scope: "read",
     request: { query: apiRequestLogFilterSchema },
     response: apiListResponseSchema(z.unknown()),

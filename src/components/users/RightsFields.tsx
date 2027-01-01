@@ -3,8 +3,9 @@
 /** Rechte einer Person: Vorlage antippen, darunter je Bereich nachstellen. Dieselben Felder beim Einladen und beim Aendern. */
 import { inputCls } from "@/components/forms/fields";
 import { chipClass } from "@/components/ui/chip";
-import { AREAS, AREA_HINTS, AREA_LABELS, LEVELS, LEVEL_LABELS, sameRights, type Area, type AreaRights, type Level } from "@/lib/auth/areas";
+import { sameRights, type Area, type AreaRights, type Level } from "@/lib/auth/areas";
 import { ROLES, ROLE_HINTS, ROLE_LABELS, ROLE_RIGHTS, type Role } from "@/lib/auth/roles";
+import { AreaLevels } from "./AreaLevels";
 
 export interface Rights {
   role: Role;
@@ -20,12 +21,6 @@ const TEMPLATES: readonly Role[] = ["MITARBEIT", "STEUERBUERO", "ZEITEN", "INDIV
 export function roleForRights(rights: AreaRights): Role {
   return ROLES.find((r) => r !== "INHABER" && r !== "INDIVIDUELL" && sameRights(ROLE_RIGHTS[r], rights)) ?? "INDIVIDUELL";
 }
-
-const LEVEL_TONE: Record<Level, string> = {
-  NONE: "has-checked:bg-sheet has-checked:text-ink",
-  READ: "has-checked:bg-sheet has-checked:text-ink",
-  WRITE: "has-checked:bg-pen-fill has-checked:text-on-accent",
-};
 
 /** `own`: eigenes Konto, hier laesst sich nur die 2FA-Pflicht setzen. */
 export function RightsFields({ value, onChange, name, today, own = false }: { value: Rights; onChange: (v: Rights) => void; name: string; today: string; own?: boolean }) {
@@ -56,30 +51,7 @@ export function RightsFields({ value, onChange, name, today, own = false }: { va
       {own ? null : owner ? (
         <p className="rounded-md bg-seal-tint/12 p-3 text-sm text-ink">Ein Inhaber sieht und ändert alles, auch Benutzer und Zugangsdaten. Lade nur Personen so ein, denen du voll vertraust.</p>
       ) : (
-        <ul className="divide-y divide-rule rounded-[var(--radius-control)] border border-rule" aria-label="Rechte je Bereich">
-          {AREAS.map((area) => (
-            <li key={area} className="p-3">
-              <fieldset className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                <legend className="sr-only">{AREA_LABELS[area]}</legend>
-                <div className="min-w-0 text-sm" aria-hidden="true">
-                  <p className="font-medium text-ink">{AREA_LABELS[area]}</p>
-                  <p className="text-[0.8125rem] leading-snug text-ink-muted">{AREA_HINTS[area]}</p>
-                </div>
-                <div className="grid shrink-0 grid-cols-3 gap-0.5 rounded-md bg-well p-0.5 sm:w-[19rem]">
-                  {LEVELS.map((level) => (
-                    <label
-                      key={level}
-                      className={`flex min-h-9 cursor-pointer items-center justify-center rounded-[calc(var(--radius-md)-2px)] px-1.5 text-center text-[0.8125rem] font-medium text-ink-muted has-checked:font-semibold has-checked:shadow-card has-focus-visible:outline has-focus-visible:outline-2 has-focus-visible:outline-pen ${LEVEL_TONE[level]}`}
-                    >
-                      <input type="radio" name={`${name}-${area}`} className="sr-only" checked={value.rights[area] === level} onChange={() => set(area, level)} />
-                      {LEVEL_LABELS[level]}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            </li>
-          ))}
-        </ul>
+        <AreaLevels name={name} value={value.rights} onChange={set} />
       )}
 
       <div className="grid items-start gap-4 sm:grid-cols-2">

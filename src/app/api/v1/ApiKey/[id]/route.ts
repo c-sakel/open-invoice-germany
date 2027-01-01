@@ -1,38 +1,32 @@
 /**
- * GET one + PATCH { revoked: true } (Widerruf — Stammdaten-Aenderung im Sinne der
- * task-2-facts.md-Regel "PATCH nur DRAFT (Belege) bzw. Stammdaten"; ApiKey hat sonst
- * keine aenderbaren Felder). Nutzt `revokeApiKey` (Task 1) — kein Bypass.
+ * GET one + PATCH: `{ revoked: true }` widerruft, sonst aendern sich genau die genannten Felder (Name, Berechtigungen, Bereiche,
+ * Adressen, Ablauf). Nutzt dieselben Domain-Funktionen wie die Oberflaeche (src/domain/api-key) — kein Bypass.
  */
 import { z } from "zod";
 import { withApi } from "@/api/auth";
 import { apiData } from "@/api/response";
 import { apiDataResponseSchema, type RouteSpec } from "@/api/spec";
-import { serializeApiKey } from "@/api/serializers/api-key";
+import { apiKeySchema, serializeApiKey } from "@/api/serializers/api-key";
+import { getApiKey } from "@/domain/api-key/list";
 import { revokeApiKey } from "@/domain/api-key/revoke";
-import { dbInternal } from "@/lib/db";
-import { NotFoundError } from "@/domain/errors";
-import type { ApiKeyScope } from "@/schemas";
+import { updateApiKey } from "@/domain/api-key/update";
+import { updateApiKeyInputSchema, type UpdateApiKeyInput } from "@/schemas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function toSummary(row: { id: string; name: string; prefix: string; scopesJson: string; lastUsedAt: Date | null; expiresAt: Date | null; revokedAt: Date | null; createdAt: Date }) {
-  return { id: row.id, name: row.name, prefix: row.prefix, scopes: row.scopesJson.split(",").filter(Boolean) as ApiKeyScope[], lastUsedAt: row.lastUsedAt, expiresAt: row.expiresAt, revokedAt: row.revokedAt, createdAt: row.createdAt };
-}
+export const GET = withApi<{ id: string }>(async (_req, ctx) => apiData(serializeApiKey(await getApiKey(ctx.orgId, ctx.params.id))), { scope: "admin" });
 
-export const GET = withApi<{ id: string }>(async (_req, ctx) => {
-  const row = await dbInternal.apiKey.findFirst({ where: { id: ctx.params.id, orgId: ctx.orgId } });
-  if (!row) throw new NotFoundError("API-Schlüssel nicht gefunden.");
-  return apiData(serializeApiKey(toSummary(row)));
-}, { scope: "admin" });
-
-const patchBodySchema = z.object({ revoked: z.literal(true) });
+const revokeBodySchema = z.object({ revoked: z.literal(true) }).strict();
+const patchBodySchema = z.union([revokeBodySchema, updateApiKeyInputSchema]);
 
 export const PATCH = withApi<{ id: string }>(async (_req, ctx) => {
-  patchBodySchema.parse(ctx.body);
-  await revokeApiKey(ctx.orgId, ctx.params.id, ctx.actor);
-  const row = await dbInternal.apiKey.findFirstOrThrow({ where: { id: ctx.params.id, orgId: ctx.orgId } });
-  return apiData(serializeApiKey(toSummary(row)));
+  if (revokeBodySchema.safeParse(ctx.body).success) {
+    await revokeApiKey(ctx.orgId, ctx.params.id, ctx.actor);
+    return apiData(serializeApiKey(await getApiKey(ctx.orgId, ctx.params.id)));
+  }
+  const input = updateApiKeyInputSchema.refine((v) => Object.keys(v).length > 0, "Mindestens ein Feld angeben.").parse(ctx.body);
+  return apiData(serializeApiKey(await updateApiKey(ctx.orgId, ctx.params.id, input as UpdateApiKeyInput, ctx.actor, ctx.apiKey.allowedIps)));
 }, { scope: "admin" });
 
 export const spec = {
@@ -41,16 +35,16 @@ export const spec = {
     method: "GET",
     summary: "API-Schlüssel abrufen (nie Token/Hash)",
     scope: "admin",
-    response: apiDataResponseSchema(z.unknown()),
+    response: apiDataResponseSchema(apiKeySchema),
     errors: [401, 403, 404, 429],
   },
   update: {
     path: "/api/v1/ApiKey/{id}",
     method: "PATCH",
-    summary: "API-Schlüssel widerrufen ({revoked:true})",
+    summary: "API-Schlüssel ändern (Name, Scopes, Bereiche, Adressen, Ablauf) oder widerrufen ({revoked:true})",
     scope: "admin",
     request: { body: patchBodySchema },
-    response: apiDataResponseSchema(z.unknown()),
-    errors: [400, 401, 403, 404, 429],
+    response: apiDataResponseSchema(apiKeySchema),
+    errors: [400, 401, 403, 404, 409, 429],
   },
 } satisfies Record<string, RouteSpec>;

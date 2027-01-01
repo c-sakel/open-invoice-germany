@@ -1,14 +1,37 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getActiveOrg } from "@/lib/org";
 import { revokeApiKey } from "@/domain/api-key/revoke";
-import { NotFoundError } from "@/domain/errors";
+import { updateApiKey } from "@/domain/api-key/update";
+import { InvalidOperationError, NotFoundError, ValidationError } from "@/domain/errors";
 import { AuthRequiredError, authRequiredResponse, requireSessionActor } from "@/lib/auth/require-session";
 import { describeError } from "@/lib/safe-error";
+import { validationResponse } from "@/lib/http/validation-response";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+type Ctx = { params: Promise<{ id: string }> };
+
+/** Name, Berechtigungen, Bereiche, Adressen und Ablauf aendern; nur genannte Felder. */
+export async function PATCH(req: Request, ctx: Ctx) {
+  const { id } = await ctx.params;
+  try {
+    const org = await getActiveOrg();
+    const actor = await requireSessionActor();
+    return NextResponse.json({ key: await updateApiKey(org.id, id, await req.json(), actor) });
+  } catch (e) {
+    if (e instanceof AuthRequiredError) return authRequiredResponse();
+    if (e instanceof z.ZodError) return validationResponse(e);
+    if (e instanceof ValidationError) return NextResponse.json({ error: e.message }, { status: 400 });
+    if (e instanceof NotFoundError) return NextResponse.json({ error: e.message }, { status: 404 });
+    if (e instanceof InvalidOperationError) return NextResponse.json({ error: e.message }, { status: 409 });
+    console.error("PATCH /api/api-keys/[id]:", describeError(e));
+    return NextResponse.json({ error: "Interner Fehler" }, { status: 500 });
+  }
+}
+
+export async function DELETE(_req: Request, ctx: Ctx) {
   const { id } = await ctx.params;
   try {
     const org = await getActiveOrg();

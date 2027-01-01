@@ -104,3 +104,11 @@ export async function listWebhookDeliveries(orgId: string, endpointId: string, f
   ]);
   return { rows, total, limit, offset };
 }
+
+/** Juengste Zustellung je Endpunkt, fuer die Uebersicht. */
+export async function lastDeliveries(orgId: string, endpointIds: string[]): Promise<Map<string, { status: string; at: string }>> {
+  const rows = await Promise.all(
+    endpointIds.map((endpointId) => dbInternal.webhookDelivery.findFirst({ where: { orgId, endpointId }, orderBy: { createdAt: "desc" }, select: { endpointId: true, status: true, createdAt: true } })),
+  );
+  return new Map(rows.filter((r) => r !== null).map((r) => [r.endpointId, { status: r.status, at: r.createdAt.toISOString() }]));
+}

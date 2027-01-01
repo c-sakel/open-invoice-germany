@@ -39,6 +39,9 @@ export function serializeApiRequestLog(l: ApiRequestLogRow) {
     responseBody: hasBodies(l) ? l.responseBody : null,
     bodyTruncated: l.bodyTruncated,
     createdAt: iso(l.createdAt),
+    source: l.source,
+    tool: l.tool,
+    connectionId: l.connectionId,
   };
 }
 
@@ -60,4 +63,7 @@ export const apiRequestLogSchema = z.object({
   responseBody: z.string().nullable(),
   bodyTruncated: z.boolean(),
   createdAt: z.string().nullable(),
+  source: z.string().describe("REST = API, MCP = KI-Assistent"),
+  tool: z.string().nullable().describe("Nur bei MCP: Name des Werkzeugs"),
+  connectionId: z.string().nullable().describe("Nur bei MCP: verbundener Assistent"),
 });

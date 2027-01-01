@@ -49,7 +49,7 @@ npm run mcp   # start the MCP server (stdio) / register it in your MCP client
 
 ## REST API (`/api/v1`)
 
-A versioned, OpenAPI-documented REST API is available under `/api/v1`, calling the exact same domain functions as the UI and the MCP server — same GoBD rules, same § 14 UStG mandatory-field checks. Authentication is via a per-organisation **API key** (Bearer token, scopes `read`/`write`/`send`/`admin`), created under **Einstellungen → API**.
+A versioned, OpenAPI-documented REST API is available under `/api/v1`, calling the exact same domain functions as the UI and the MCP server — same GoBD rules, same § 14 UStG mandatory-field checks. Authentication is via a per-organisation **API key** (Bearer token, scopes `read`/`write`/`send`/`admin`), created under **Einstellungen → API & Verbindungen** (optionally limited to certain areas and IP addresses; request log, documentation and webhooks live on the same page).
 
 ```bash
 curl -H "Authorization: Bearer oig_..." https://your-instance/api/v1/Invoice
@@ -95,7 +95,7 @@ Event-driven **webhooks** (`/api/v1/Webhook`, scope `admin`) deliver events like
 - **PDF export** ("other invoice") with all mandatory fields.
 - **Self-hosted**: SQLite solo without a server **or** PostgreSQL via Docker.
 - **Users and permissions**: presets for owner, staff, tax advisor (view and download only) and "time tracking only", plus a custom selection per person: eight areas, each with no access, view or edit. Optional end date and a per-user activity history. Invite by one-time link, block instantly, require two-factor per user. The server checks rights on every request; anything not explicitly released is owner only.
-- **Sign-in**: built-in accounts (scrypt hash + signed session cookie, hardened sign-in, password change) — app and API protected. Optional two-factor authentication (TOTP with recovery codes) and password reset by email (needs SMTP and `APP_BASE_URL`). API requests are logged (redacted) under Settings → API. State-changing browser requests are accepted only from the same origin, pages carry security headers and a Content-Security-Policy (frames, form targets, objects; not an XSS filter; switchable via `SECURITY_CSP`).
+- **Sign-in**: built-in accounts (scrypt hash + signed session cookie, hardened sign-in, password change) — app and API protected. Optional two-factor authentication (TOTP with recovery codes) and password reset by email (needs SMTP and `APP_BASE_URL`). API requests are logged (redacted) under Einstellungen → API & Verbindungen. State-changing browser requests are accepted only from the same origin, pages carry security headers and a Content-Security-Policy (frames, form targets, objects; not an XSS filter; switchable via `SECURITY_CSP`).
 - **E-invoice identifiers & VAT ID check**: Peppol endpoint IDs with EAS scheme (BT-34/BT-49) in UBL and CII, Leitweg-ID check-digit validation, and an optional VIES check of customer VAT IDs (on by default, skipped on finalisation; each check is stored append-only).
 - **Card and SEPA direct debit in the e-invoice** (BG-18/BG-19): card payments with only the last four digits, direct debit with creditor ID (company), mandate (customer) and pre-notification on the PDF; incomplete data gives payment means code 1 (not defined) in the e-invoice, with a notice on finalisation.
 - **Unit prices to 0.00001 EUR** (invoices, quotes/order confirmations, subscriptions): line totals are rounded half-up; BT-146 carries five decimals. Gross-price input is available via REST/MCP.

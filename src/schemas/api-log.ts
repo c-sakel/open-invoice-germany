@@ -24,6 +24,19 @@ export const apiRequestLogFilterSchema = z.object({
     .default(false)
     .transform((v) => v === true || v === "true" || v === "1"),
   path: z.string().min(1).max(200).optional(),
+  method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]).optional(),
+  /** Genauer Status (`404`) oder Klasse (`2xx`, `4xx`, `5xx`). */
+  status: z
+    .union([z.number().int().transform(String), z.string()])
+    .pipe(z.string().regex(/^([1-5]xx|[1-5]\d\d)$/, "Status als Zahl (404) oder Klasse (4xx) angeben."))
+    .optional(),
+  /** Kennung der Anfrage (Antwort-Header X-Request-Id), auch nur der Anfang davon. */
+  requestId: z.string().trim().min(4).max(64).optional(),
+  /** Nur Anfragen, die mindestens so viele Millisekunden gedauert haben. */
+  minMs: z.coerce.number().int().min(1).max(600_000).optional(),
+  /** REST = API, MCP = KI-Assistent. */
+  source: z.enum(["REST", "MCP"]).optional(),
+  connectionId: z.string().min(1).max(64).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),

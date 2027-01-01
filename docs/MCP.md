@@ -80,7 +80,7 @@ Die Tools sind in `src/mcp/server.ts` über Bereichsmodule unter `src/mcp/tools/
 | Tool | Zweck | Beispiel |
 |---|---|---|
 | `get_status` | Zustand der aktiven Organisation (Unternehmen eingerichtet? Kunden-/Produkt-/Rechnungszähler) | „Wie ist der Status meiner Instanz?" |
-| `list_api_requests` | Protokollierte REST-API-Anfragen auflisten — Zeit, Methode, Pfad, Status, Dauer, Schlüssel; standardmäßig leer, bis „Einstellungen → API → Anfrageprotokoll" eingeschaltet ist | „Zeig mir die letzten fehlgeschlagenen API-Aufrufe." |
+| `list_api_requests` | Protokollierte REST-API-Anfragen auflisten — Zeit, Methode, Pfad, Status, Dauer, Schlüssel; standardmäßig leer, bis „Einstellungen → API & Verbindungen → Protokoll" eingeschaltet ist | „Zeig mir die letzten fehlgeschlagenen API-Aufrufe." |
 | `setup_company` | Eigene Stammdaten anlegen/ändern (§ 14-Pflichtangaben: Name, Anschrift, Steuernummer/USt-IdNr., IBAN; optional `sepaCreditorId`, die SEPA-Gläubiger-ID für Lastschriften (BT-90) — wird geprüft und normalisiert; ohne Angabe bleibt der Bestand, das **Leeren geht nur in der Oberfläche**). Bei einem bestehenden Unternehmen ändern sich neben Name und Anschrift nur die angegebenen Felder; ein leerer Text leert E-Mail, Telefon, Steuernummer, USt-IdNr. und Bankangaben. `smallBusiness` und `defaultTaxScheme` bleiben zusammen stimmig | „Richte mein Unternehmen ein: Müller Handwerk GmbH, Lindenstr. 5, 21337 Lüneburg, Steuernummer 33/123/45678." |
 | `verify_audit_chain` | Hash-Kette des Änderungsprotokolls lückenlos prüfen, Prüfung protokollieren, bei Bruch alarmieren | „Prüfe die Hash-Kette des Änderungsprotokolls." |
 | `create_audit_export` | Prüfer-Export nach § 147 Abs. 6 AO (ZIP: CSV-Tabellen, `index.xml`, DTD, Kettenprüfung, archivierte Belege PDF/XML) für einen Zeitraum von höchstens drei Jahren in `exports/` (oder ein vorhandenes `outputDir`; bestehende Dateien werden nie überschrieben) schreiben; höchstens 20.000 Belege und 20.000 Eingangsrechnungen (2 GB), 10 Aufrufe je Minute und Firma | „Erzeuge den Prüfer-Export für 2025." |
@@ -462,9 +462,11 @@ Anlagen (XML, PDF und Bilder) aus dem eigens eingerichteten Rechnungs-Postfach s
 
 | Tool | Zweck | Beispiel |
 |---|---|---|
-| `create_api_key` | Neuen API-Schlüssel für `/api/v1` erzeugen (Name, Scopes read/write/send/admin, optional Ablauf) — das Klartext-Token wird NUR in dieser Antwort angezeigt | „Erzeuge einen API-Schlüssel ‚Buchhaltung' mit Lese- und Schreibrechten." |
+| `create_api_key` | Neuen API-Schlüssel für `/api/v1` erzeugen (Name, Scopes read/write/send/admin, optional Ablauf, Bereiche und erlaubte IP-Adressen) — das Klartext-Token wird NUR in dieser Antwort angezeigt | „Erzeuge einen API-Schlüssel ‚Buchhaltung' mit Lese- und Schreibrechten." |
+| `update_api_key` | Name, Scopes, Bereiche, erlaubte Adressen oder Ablauf eines API-Schlüssels ändern; nur genannte Felder | „Der Schlüssel ‚Shop' soll nur noch Kunden und Produkte lesen." |
+| `rotate_api_key` | API-Schlüssel erneuern: neuer Schlüssel mit denselben Rechten, der alte gilt noch `graceHours` Stunden; das neue Token steht NUR in dieser Antwort | „Erneuere den API-Schlüssel ‚Shop' mit 7 Tagen Übergang." |
 | `revoke_api_key` | API-Schlüssel unwiderruflich widerrufen (idempotent) | „Widerrufe den API-Schlüssel ‚Buchhaltung'." |
-| `list_api_keys` | API-Schlüssel auflisten (Name, Präfix, Scopes, zuletzt genutzt, Ablauf, Widerruf) — nie das Klartext-Token | „Welche API-Schlüssel gibt es?" |
+| `list_api_keys` | API-Schlüssel auflisten (Name, Präfix, Scopes, Bereiche, erlaubte Adressen, zuletzt genutzt, Ablauf, Widerruf) — nie das Klartext-Token | „Welche API-Schlüssel gibt es?" |
 
 ### Online-Zahlung
 

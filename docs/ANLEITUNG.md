@@ -756,18 +756,34 @@ Die Liste der für neue Beleg-Positionen wählbaren Umsatzsteuersätze ist **je 
 
 ---
 
-## 6d. Anfrageprotokoll (`Einstellungen → API → Anfrageprotokoll`)
+## 6d. API & Verbindungen (`Einstellungen → API & Verbindungen`)
 
-Wer die REST-API (`/api/v1`, siehe [docs/API.md](API.md)) nutzt, kann sich fehlgeschlagene und langsame Aufrufe zur Fehlersuche protokollieren lassen:
+Hier verbindest du andere Programme. Alles steht auf einer Seite mit Reitern.
 
-- **Einschalten**: „Anfragen protokollieren" ist **standardmäßig AUS** — ohne diesen Haken bleibt die Tabelle leer, es entsteht keine einzige Zeile. Zusätzlich „Bodies mitschreiben" schaltet Request- **und** Response-Bodies dazu (Response-Body nur bei Fehlern, Status ≥ 400).
-- **Fehler nachvollziehen**: die Tabelle zeigt Zeit, Methode, Pfad, Status (farbig ab 400/500), Dauer und den verwendeten Schlüssel, neueste zuerst; der Filter „nur Fehler (≥ 400)" sowie Filter nach Schlüssel, Pfad und Zeitraum grenzen ein.
-- **Detail öffnen**: ein Klick auf eine Zeile öffnet die Detail-Schublade mit Request-ID (identisch mit dem `X-Request-Id`-Header der jeweiligen Antwort — nützlich beim Abgleich mit eigenen Client-Logs), vollständigem Pfad, IP, User-Agent und — falls „Bodies mitschreiben" aktiv war — Request-/Response-Body.
-- **Protokoll leeren**: löscht sofort das gesamte Protokoll der eigenen Organisation (Bestätigungsdialog, nicht rückgängig zu machen). Ohne aktiven Scheduler-Lauf (Abschnitt „Schritt 8") wächst die Tabelle sonst bis zum nächsten automatischen Aufräumen weiter — Aufbewahrung (Tage) und maximale Zeilenzahl je Organisation sind ebenfalls hier einstellbar.
+### Schlüssel
 
-**Hinweis zum Kopfdaten-Modus:** Auch ohne „Bodies mitschreiben" speichert „Anfragen protokollieren" bereits Pfad **inklusive Query-String**, IP-Adresse und User-Agent jeder Anfrage — Parameter mit verdächtigem Namen (`token`, `secret`, `password`, `apiKey`, `iban`, `bic`, `email`, …) werden dabei vor dem Speichern automatisch geschwärzt.
+- **Neuer Schlüssel:** Name eintragen, antippen, was er darf („Nur lesen“, „Lesen und schreiben“, „Auch versenden“, „Alles verwalten“), anlegen, kopieren. Du siehst ihn nur einmal.
+- **Nur ausgewählte Bereiche:** zum Beispiel nur Kunden und Produkte, je Bereich „Ansehen“ oder „Bearbeiten“. Dieselben Bereiche wie bei den Benutzern.
+- **Gilt bis** und **Nur von diesen IP-Adressen** machen den Schlüssel sicherer. Die IP-Sperre ist nur so verlässlich wie die Angabe `CLIENT_IP_SOURCE`: Läuft die Anwendung hinter Cloudflare oder einem anderen Proxy, stell sie passend ein. Mit der Voreinstellung `legacy` kann jemand eine Adresse vortäuschen, der den Server am Proxy vorbei erreicht.
+- **Erneuern** gibt dir einen neuen Schlüssel mit denselben Rechten. Der alte gilt noch 1, 7 oder 30 Tage, damit du das andere Programm in Ruhe umstellen kannst.
+- **Widerrufen** sperrt sofort.
 
-**Warnung:** „Bodies mitschreiben" schreibt die tatsächlich gesendeten/empfangenen JSON-Inhalte (bis 2 KB, gekürzt) in die Protokolltabelle — das können Kundendaten sein (Namen, Adressen, Beträge). Bekannt gefährliche Feldnamen (`token`, `secret`, `password`, `apiKey`, `iban`, `bic`, `authorization`, …) werden vor dem Speichern automatisch geschwärzt, ein genereller Datenschutzfilter ist das aber nicht — nur einschalten, wenn die konkrete Fehlersuche das rechtfertigt, und danach wieder ausschalten oder das Protokoll leeren.
+### Protokoll
+
+- **Einschalten:** „Anfragen protokollieren“ ist ab Werk aus. Gespeichert werden Zeit, Adresse mit Filtern, Ergebnis, Dauer, Schlüssel, IP-Adresse und Programm. Parameter mit Namen wie `token`, `password`, `iban` oder `email` werden vorher geschwärzt.
+- **Auch Inhalte mitschreiben** hält die gesendeten Daten fest, bei Fehlern auch die Antwort, jeweils bis 2 KB. Darin können Namen, Adressen und Beträge stehen. Schalte es nur zur Fehlersuche ein und danach wieder aus.
+- **Finden:** Suche nach Adresse oder Kennung (das andere Programm bekommt sie im Antwort-Header `X-Request-Id`), dazu Schlüssel, Ergebnis, Methode, Zeitraum, „Nur Fehler“ und „Langsam“. Ein Klick auf die Zeile zeigt alle Einzelheiten.
+- **Auswertung:** Aufrufe und Fehler je Tag, je Schlüssel und die langsamsten Adressen.
+- **CSV** lädt die gefilterte Liste ohne Inhalte herunter (höchstens 20.000 Zeilen).
+- **Aufbewahren:** 7 bis 90 Tage und eine Höchstzahl an Einträgen. Gelöscht wird beim nächtlichen Lauf (Abschnitt „Schritt 8“).
+
+### Dokumentation
+
+Alle Adressen mit Suche, Feldern, Beispiel und fertigem curl-Befehl. „Ausprobieren“ schickt eine echte Anfrage mit deinem Schlüssel. Bei allem, was Daten ändert, musst du das vorher bestätigen.
+
+### Webhooks
+
+Ein Webhook meldet einem anderen Programm sofort, wenn etwas passiert. Zieladresse eintragen, Ereignisse wählen, anlegen, Geheimnis kopieren. Ein Klick auf den Webhook zeigt jede Zustellung mit dem gesendeten Inhalt und der Antwort. „Noch einmal senden“ schickt dieselbe Nachricht erneut. Technische Einzelheiten stehen in [WEBHOOKS.md](WEBHOOKS.md).
 
 ---
 
