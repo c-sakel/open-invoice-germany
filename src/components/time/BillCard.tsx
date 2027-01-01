@@ -108,7 +108,7 @@ export function BillCard({ rows: all, title, projectId, people }: { /** Offene Z
             Stundennachweis (PDF)
           </a>
         </div>
-        {showTimes && <TimeList rows={rows} people={people} hideProject={projectId !== undefined} />}
+        {showTimes && <TimeList rows={rows} people={people} hideProject={projectId !== undefined} hideCustomer />}
       </div>
     </Card>
   );

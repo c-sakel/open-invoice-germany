@@ -57,7 +57,7 @@ function Running({ timer }: { timer: TimerView }) {
 }
 
 function Start() {
-  const { run, pending, projects, rateFor, activities, projectId: fixed, open } = useTimes();
+  const { run, pending, projects, rateFor, activities, projectId: fixed, setClock } = useTimes();
   const preset = projects.find((p) => p.id === fixed);
   const [target, setTarget] = useState({ projectId: preset?.id ?? "", customerId: preset?.customerId ?? null });
   const [activity, setActivity] = useState("");
@@ -96,12 +96,12 @@ function Start() {
             <input className={fieldCls} inputMode="decimal" autoComplete="off" placeholder="0,00" value={shownRate} onChange={(e) => setRate(e.target.value)} />
           </Labeled>
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Button type="submit" variant="primary" disabled={pending} className="min-h-14 text-lg sm:min-h-12 sm:px-10 sm:text-base">
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" variant="primary" disabled={pending} className="min-h-12 flex-1 text-base sm:flex-none sm:px-10">
             Start
           </Button>
-          <Button variant="quiet" className="min-h-11" onClick={() => open({ ...target, activity, ...(rate === null ? { rate: shownRate } : { rate }) })}>
-            Zeit von Hand eintragen
+          <Button variant="quiet" className="min-h-12" onClick={() => setClock(false)}>
+            Abbrechen
           </Button>
         </div>
       </form>

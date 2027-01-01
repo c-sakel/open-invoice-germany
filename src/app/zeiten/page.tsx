@@ -10,6 +10,7 @@ import { BillCard } from "@/components/time/BillCard";
 import { BilledTimes } from "@/components/time/BilledTimes";
 import { loadTimerView, loadTimesConfig } from "@/components/time/load-times";
 import { TimeList } from "@/components/time/TimeList";
+import { TimesActions } from "@/components/time/TimesActions";
 import { TimesPanel } from "@/components/time/TimesPanel";
 import { TimesProvider } from "@/components/time/TimesProvider";
 import { WeekTable } from "@/components/time/WeekTable";
@@ -55,13 +56,11 @@ export default async function ZeitenPage({ searchParams }: { searchParams: Promi
   const me = await requireSessionActor();
   const view = TABS.find((t) => t.key === query.ansicht)?.key ?? "woche";
   const [config, timer] = await Promise.all([loadTimesConfig(org.id, me, now), loadTimerView(org.id, me, now)]);
-  const startOpen = query.neu === "1";
 
   return (
     <PageContainer width="wide">
-      <PageHeader title="Zeiten" subtitle={effectiveTaxScheme(org) === "KLEINUNTERNEHMER" ? undefined : "Stundensätze ohne Umsatzsteuer"} />
-      {/* „Zeit eintragen“ aus dem Plus-Menü soll auch auf dieser Seite das Formular öffnen. */}
-      <TimesProvider key={startOpen ? "neu" : "normal"} config={config} startOpen={startOpen}>
+      <TimesProvider config={config}>
+        <PageHeader title="Zeiten" subtitle={effectiveTaxScheme(org) === "KLEINUNTERNEHMER" ? undefined : "Stundensätze ohne Umsatzsteuer"} actions={<TimesActions timerRuns={timer !== null} />} />
         <div className="space-y-5">
           <TimesPanel timer={timer} />
           <TabLinks label="Ansicht" tabs={TABS} active={view} />
@@ -142,7 +141,7 @@ async function ListView({ orgId, people, query }: { orgId: string; people: Perso
     <div className="space-y-4">
       <FilterBar key={JSON.stringify(params)} basePath="/zeiten" fields={fields} values={{ ansicht: "liste", ...params }} />
       {list.total === 0 ? (
-        <EmptyState text={filtered ? "Zu diesem Filter gibt es keine Zeiten." : "Noch keine Zeiten. Starte oben die Uhr oder trage eine Zeit ein."} />
+        <EmptyState text={filtered ? "Zu diesem Filter gibt es keine Zeiten." : "Noch keine Zeiten. Starte die Uhr oder trage eine Zeit ein."} />
       ) : (
         <Card>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -176,7 +175,7 @@ async function BillView({ orgId, people }: { orgId: string; people: boolean }) {
   for (const r of open.rows) groups.set(r.customerId, [...(groups.get(r.customerId) ?? []), r]);
   const sorted = [...groups.values()].sort((a, b) => a[0]!.customerName.localeCompare(b[0]!.customerName, "de"));
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-5">
+    <div className="w-full max-w-4xl space-y-5">
       {sorted.length === 0 && <EmptyState text="Nichts abzurechnen. Hier stehen Zeiten, die noch auf keiner Rechnung sind." />}
       {sorted.map((rows) => (
         <BillCard key={rows[0]!.customerId} rows={rows} title={rows[0]!.customerName} people={people} />

@@ -128,8 +128,8 @@ function NewRow({ onAdd, onCancel }: { onAdd: (row: WeekRowKey) => void; onCance
             <option key={a} value={a} />
           ))}
         </datalist>
-        <Labeled label="Stundensatz in €, leer = nicht berechnen">
-          <input className={fieldCls} inputMode="decimal" autoComplete="off" placeholder="0,00" value={shownRate} onChange={(e) => setRate(e.target.value)} />
+        <Labeled label="Stundensatz in €">
+          <input className={fieldCls} inputMode="decimal" autoComplete="off" placeholder="ohne Berechnung" value={shownRate} onChange={(e) => setRate(e.target.value)} />
         </Labeled>
       </div>
       {error && (
@@ -173,7 +173,7 @@ export function WeekTable({ week, recent, person, listBase }: { week: Week; /** 
       </p>
       <p className="text-[0.8125rem] break-words text-ink-muted">
         {r.projectName ?? r.customerName}
-        {r.billable ? ` · ${formatCents(r.rateCents)}` : " · wird nicht berechnet"}
+        {r.billable ? ` · ${formatCents(r.rateCents)}` : " · ohne Berechnung"}
       </p>
     </div>
   );

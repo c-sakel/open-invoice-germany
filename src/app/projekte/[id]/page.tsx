@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { TYPE_TITLE } from "@/app/rechnungen/[id]/_parts/invoice-view-model";
 import { loadAccountingGate } from "@/components/accounting/asset/asset-core";
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import { PageContainer } from "@/components/PageContainer";
@@ -39,7 +40,6 @@ export const dynamic = "force-dynamic";
 
 /** So viele Zeiten stehen auf der Seite, der Rest in der gefilterten Liste. */
 const TIMES_SHOWN = 20;
-const INVOICE_KIND: Record<string, string> = { CREDIT_NOTE: "Gutschrift", CANCELLATION: "Storno" };
 
 export default async function ProjektPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -78,7 +78,7 @@ export default async function ProjektPage({ params }: { params: Promise<{ id: st
           actions={<ProjectActions projectId={id} status={project.status} timerRuns={timer !== null} />}
         />
         <div className="space-y-5">
-          <TimesPanel timer={timer?.projectId === id ? timer : null} onDemand />
+          <TimesPanel timer={timer?.projectId === id ? timer : null} />
           <Overview project={project} figures={figures} />
           <div className="grid items-start gap-5 xl:grid-cols-[3fr_2fr]">
             <div className="min-w-0 space-y-5">
@@ -86,7 +86,7 @@ export default async function ProjektPage({ params }: { params: Promise<{ id: st
                 <BillCard key={rows[0]!.customerId} rows={rows} title={byCustomer.size > 1 ? `Abrechnen: ${rows[0]!.customerName}` : "Offene Zeiten abrechnen"} projectId={id} people={people} />
               ))}
               <Card title="Zeiten" action={times.total > 0 ? <MoreLink href={`/zeiten?ansicht=liste&projekt=${id}`}>{times.total > TIMES_SHOWN ? `Alle ${times.total} ansehen` : "In der Liste öffnen"}</MoreLink> : undefined}>
-                {times.total === 0 ? <Empty text="Noch keine Zeiten. Starte oben die Uhr oder trage eine Zeit ein." /> : <TimeList rows={times.rows} hideProject people={people} />}
+                {times.total === 0 ? <Empty text="Noch keine Zeiten. Starte oben die Uhr oder trage eine Zeit ein." /> : <TimeList rows={times.rows} hideProject hideCustomer={project.customerId !== null} people={people} />}
               </Card>
             </div>
             <div className="min-w-0 space-y-5">
@@ -95,7 +95,7 @@ export default async function ProjektPage({ params }: { params: Promise<{ id: st
                   {docs.invoices.length + docs.quotes.length === 0 && <Empty text="Noch nichts geschrieben." />}
                   <Rows
                     rows={[
-                      ...docs.invoices.map((i) => ({ id: i.id, day: i.day, href: `/rechnungen/${i.id}`, title: `${INVOICE_KIND[i.type] ?? "Rechnung"} ${i.number ?? "(Entwurf)"}`, status: i.status, amount: formatCents(i.netCents, i.currency) })),
+                      ...docs.invoices.map((i) => ({ id: i.id, day: i.day, href: `/rechnungen/${i.id}`, title: `${TYPE_TITLE[i.type] ?? "Rechnung"} ${i.number ?? "(Entwurf)"}`, status: i.status, amount: formatCents(i.netCents, i.currency) })),
                       ...docs.quotes.map((q) => ({ id: q.id, day: q.day, href: `/dokumente/${q.id}`, title: `${QUOTE_KIND_LABEL[q.kind] ?? "Dokument"} ${q.number ?? "(Entwurf)"}`, status: q.status, amount: formatCents(q.netCents, q.currency) })),
                     ].sort((a, b) => b.day.localeCompare(a.day))}
                   />
@@ -151,10 +151,12 @@ function Subtitle({ project: p }: { project: ProjectRow }) {
   return (
     <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
       <ProjectDot color={p.color} />
-      {p.customerId && (
+      {p.customerId ? (
         <Link href={`/kunden/${p.customerId}`} className="font-medium text-pen hover:underline">
           {p.customerName}
         </Link>
+      ) : (
+        <span>Ohne Kunden</span>
       )}
       {period && <span className="tabular-nums">{period}</span>}
       {p.status !== "ACTIVE" && <span className="rounded-full bg-well px-2.5 py-0.5 font-medium text-ink-soft">{PROJECT_STATUS_LABEL[p.status]}</span>}

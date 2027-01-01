@@ -4,12 +4,13 @@
 import Link from "next/link";
 import { setProjectStatusAction } from "@/app/actions/projects";
 import { useMayEdit } from "@/components/auth/RoleProvider";
+import { TimesActions } from "@/components/time/TimesActions";
 import { useTimes } from "@/components/time/TimesProvider";
 import { Button, buttonClass } from "@/components/ui/Button";
 import type { ProjectStatus } from "@/schemas/project";
 
 export function ProjectActions({ projectId, status, timerRuns }: { projectId: string; status: ProjectStatus; /** Es läuft schon eine Uhr, egal wofür. */ timerRuns: boolean }) {
-  const { open, setClock, run, pending } = useTimes();
+  const { run, pending } = useTimes();
   const mayEdit = useMayEdit();
   if (!mayEdit) return null;
   const edit = (
@@ -30,14 +31,7 @@ export function ProjectActions({ projectId, status, timerRuns }: { projectId: st
   return (
     <>
       {edit}
-      <Button variant={timerRuns ? "primary" : "secondary"} onClick={() => open()}>
-        Zeit eintragen
-      </Button>
-      {!timerRuns && (
-        <Button variant="primary" onClick={() => setClock(true)}>
-          Uhr starten
-        </Button>
-      )}
+      <TimesActions timerRuns={timerRuns} />
     </>
   );
 }

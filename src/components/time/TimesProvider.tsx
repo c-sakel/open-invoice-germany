@@ -4,7 +4,8 @@
  * Gemeinsamer Rahmen für Zeiten (Seite „Zeiten“ und Projektseite): ein Formular, eine Rückfrage, eine Meldung. Listen und
  * Tabellen darunter öffnen das Formular über `edit`, `TimesPanel` zeigt es.
  */
-import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ActionResult } from "@/app/actions/result";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { useAction, type ActionNote } from "@/components/ui/use-action";
@@ -68,8 +69,14 @@ export function useTimes(): Times {
   return v;
 }
 
-export function TimesProvider({ config, startOpen = false, children }: { config: TimesConfig; /** Formular gleich zeigen („Zeit eintragen“ aus dem Plus-Menü). */ startOpen?: boolean; children: ReactNode }) {
+export function TimesProvider({ config, children }: { config: TimesConfig; children: ReactNode }) {
   const { run, pending, note, setNote } = useAction();
+  // „Zeit eintragen“ aus dem Plus-Menü: `?neu=1` öffnet das Formular einmal und verschwindet dann aus der Adresse.
+  const wanted = useSearchParams()?.get("neu") === "1";
+  const [seen, setSeen] = useState(wanted);
+  useEffect(() => {
+    if (wanted) window.history.replaceState(null, "", window.location.pathname);
+  }, [wanted]);
   const rateFor = (projectId: string, customerId: string | null): string => {
     const cents = proposedRate(config.projects.find((p) => p.id === projectId), customerId, config.rates);
     return cents === undefined || cents === 0 ? "" : fromCents(cents);
@@ -79,11 +86,16 @@ export function TimesProvider({ config, startOpen = false, children }: { config:
     const customerId = project?.customerId ?? null;
     return { projectId: project?.id ?? "", customerId, day: config.today, startTime: "", endTime: "", duration: "", activity: "", rate: rateFor(project?.id ?? "", customerId), billable: project?.rateCents !== 0, person: config.me };
   };
-  const [draft, setDraft] = useState<Times["draft"]>(() => (startOpen ? { key: 1, value: blank() } : null));
+  const [draft, setDraft] = useState<Times["draft"]>(() => (wanted ? { key: 1, value: blank() } : null));
   const [clock, setClock] = useState(false);
   const [confirm, setConfirm] = useState<{ text: string; label: string; call: () => void } | null>(null);
   const dialog = useRef<ConfirmDialogHandle>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+
+  if (seen !== wanted) {
+    setSeen(wanted);
+    if (wanted) setDraft((d) => ({ key: (d?.key ?? 0) + 1, value: blank() }));
+  }
 
   function show(value: TimeDraft) {
     setNote(null);

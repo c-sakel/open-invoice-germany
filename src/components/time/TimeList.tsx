@@ -14,7 +14,7 @@ import { useTimes } from "./TimesProvider";
 
 const STATE: Record<TimeState, { text: string; tone: string }> = {
   OPEN: { text: "Offen", tone: "text-seal" },
-  NOT_BILLABLE: { text: "Wird nicht berechnet", tone: "text-ink-muted" },
+  NOT_BILLABLE: { text: "Ohne Berechnung", tone: "text-ink-muted" },
   DRAFT: { text: "Entwurf", tone: "text-pen" },
   BILLED: { text: "Berechnet", tone: "text-ledger" },
   CANCELLED: { text: "Rechnung storniert", tone: "text-stamp" },
@@ -31,7 +31,7 @@ function days(rows: readonly NamedTimeRow[]): { day: string; rows: NamedTimeRow[
   return out;
 }
 
-export function TimeList({ rows, hideProject = false, people }: { rows: NamedTimeRow[]; /** Auf der Projektseite steht das Projekt schon oben. */ hideProject?: boolean; /** Person nennen, wenn mehrere erfassen. */ people: boolean }) {
+export function TimeList({ rows, hideProject = false, hideCustomer = false, people }: { rows: NamedTimeRow[]; /** Auf der Projektseite steht das Projekt schon oben. */ hideProject?: boolean; /** Alle Zeiten sind für denselben, oben genannten Kunden. */ hideCustomer?: boolean; /** Person nennen, wenn mehrere erfassen. */ people: boolean }) {
   const { edit, ask, run, pending } = useTimes();
   const mayEdit = useMayEdit();
   return (
@@ -48,8 +48,8 @@ export function TimeList({ rows, hideProject = false, people }: { rows: NamedTim
             {d.rows.map((r) => {
               const editable = mayEdit && (r.state === "OPEN" || r.state === "NOT_BILLABLE");
               return (
-                <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
-                  <div className="min-w-0 flex-1 basis-52">
+                <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto_7rem_auto]">
+                  <div className="min-w-0">
                     <p className="font-medium break-words text-ink">{r.activity}</p>
                     <p className="flex flex-wrap items-center gap-x-1.5 text-[0.8125rem] text-ink-muted">
                       {!hideProject && r.projectId && (
@@ -58,13 +58,14 @@ export function TimeList({ rows, hideProject = false, people }: { rows: NamedTim
                           {r.projectName}
                         </Link>
                       )}
-                      {!hideProject && r.projectId && <span>·</span>}
-                      <span>{r.customerName}</span>
-                      {r.startTime && <span className="tabular-nums">· {r.startTime} bis {r.endTime}</span>}
-                      {people && <span>· {r.personName}</span>}
+                      <span>{[...(hideCustomer ? [] : [r.customerName]), ...(r.startTime ? [`${r.startTime} bis ${r.endTime}`] : []), ...(people ? [r.personName] : [])].join(" · ")}</span>
                     </p>
                   </div>
-                  <span className={`text-[0.8125rem] font-medium ${STATE[r.state].tone}`}>
+                  <span className="self-start text-right tabular-nums sm:order-3 sm:self-auto">
+                    <span className="block font-semibold text-ink">{durationLabel(r.minutes)}</span>
+                    {r.billable && <span className="block text-[0.8125rem] text-ink-muted">{formatCents(r.amountCents)}</span>}
+                  </span>
+                  <span className={`text-[0.8125rem] font-medium sm:order-2 ${STATE[r.state].tone}`}>
                     {r.invoiceId ? (
                       <Link href={`/rechnungen/${r.invoiceId}`} className="hover:underline">
                         {STATE[r.state].text}
@@ -74,20 +75,19 @@ export function TimeList({ rows, hideProject = false, people }: { rows: NamedTim
                       STATE[r.state].text
                     )}
                   </span>
-                  <span className="w-28 text-right tabular-nums">
-                    <span className="block font-semibold text-ink">{durationLabel(r.minutes)}</span>
-                    {r.billable && <span className="block text-[0.8125rem] text-ink-muted">{formatCents(r.amountCents)}</span>}
+                  {/* Auch ohne Knöpfe bleibt die Spalte stehen, damit Zahlen untereinander stehen. */}
+                  <span className="-mr-2 flex justify-end sm:order-4 sm:min-w-36">
+                    {editable && (
+                      <>
+                        <Button variant="quiet" size="sm" disabled={pending} onClick={() => edit(r)} aria-label={`${r.activity} ändern`}>
+                          Ändern
+                        </Button>
+                        <Button variant="danger-quiet" size="sm" disabled={pending} aria-label={`${r.activity} löschen`} onClick={() => ask(`„${r.activity}“ vom ${germanDay(r.day)} löschen?`, "Löschen", () => run(() => deleteTimeAction(r.id)))}>
+                          Löschen
+                        </Button>
+                      </>
+                    )}
                   </span>
-                  {editable && (
-                    <span className="-mr-2 flex max-sm:-ml-3 max-sm:w-full">
-                      <Button variant="quiet" size="sm" disabled={pending} onClick={() => edit(r)} aria-label={`${r.activity} ändern`}>
-                        Ändern
-                      </Button>
-                      <Button variant="danger-quiet" size="sm" disabled={pending} aria-label={`${r.activity} löschen`} onClick={() => ask(`„${r.activity}“ vom ${germanDay(r.day)} löschen?`, "Löschen", () => run(() => deleteTimeAction(r.id)))}>
-                        Löschen
-                      </Button>
-                    </span>
-                  )}
                 </li>
               );
             })}
