@@ -191,6 +191,11 @@ describe("Benutzer", () => {
   });
 });
 
+it("der Entwicklungsserver schreibt keine Angaben von Aktionen ins Protokoll", async () => {
+  const config = (await import("../../next.config")).default;
+  expect(config).toMatchObject({ logging: { serverFunctions: false } });
+});
+
 describe("Schluessel und Assistenten", () => {
   const body = (data: unknown) => new Request(`${ORIGIN}/api/x`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
   const ctx = (id: string) => ({ params: Promise.resolve({ id }) });

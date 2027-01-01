@@ -90,6 +90,8 @@ function ConfirmIdentity({ means, attempt, cancel }: Waiting) {
       setError(wrong);
       // Ein Code gilt nur einmal, auch wenn nur das Passwort falsch war.
       setCode("");
+      if (!means.code) setPassword("");
+      first.current?.focus();
     } catch (e) {
       const stopped = e instanceof Error && (e.name === "NotAllowedError" || e.name === "AbortError");
       setError(stopped ? "Abgebrochen. Versuch es noch einmal oder nimm dein Passwort." : (e instanceof Error && e.message) || "Das hat nicht geklappt.");
