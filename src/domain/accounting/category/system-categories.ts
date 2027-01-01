@@ -64,6 +64,8 @@ export const SYSTEM_CATEGORIES: readonly SystemCategory[] = [
   { key: "SONSTIGER_AUFWAND", name: "Sonstige betriebliche Aufwendungen", direction: "EXPENSE", account: { skr03: 4900, skr04: 6300 }, defaultTaxCode: "VST19", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },
   { key: "GEWERBESTEUER", name: "Gewerbesteuer", direction: "TAX", account: { skr03: 4320, skr04: 7610 }, defaultTaxCode: "NO_VST", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },
   { key: "UST_ZAHLUNG", name: "Umsatzsteuer-Zahlung an das Finanzamt", direction: "TAX", account: { skr03: 1780, skr04: 3820 }, defaultTaxCode: "NO_VST", deductibleBasisPoints: 10000, receiptRequired: false, recurring: true },
+  // Zahlung an das Bundeszentralamt für Steuern (§ 18j Abs. 4 UStG): Fälligkeit Monatsende, daher keine 10-Tage-Regel.
+  { key: "OSS_ZAHLUNG", name: "OSS-Zahlung an das Bundeszentralamt für Steuern", direction: "TAX", account: { skr03: 1729, skr04: 3799 }, defaultTaxCode: "NO_VST", deductibleBasisPoints: 10000, receiptRequired: false, recurring: false },
   { key: "EINNAHME_19", name: "Erlöse 19 %", direction: "INCOME", account: { skr03: 8400, skr04: 4400 }, defaultTaxCode: "UST19", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },
   { key: "EINNAHME_7", name: "Erlöse 7 %", direction: "INCOME", account: { skr03: 8300, skr04: 4300 }, defaultTaxCode: "UST7", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },
   { key: "EINNAHME_AUSFUHR", name: "Steuerfreie Ausfuhr", direction: "INCOME", account: { skr03: 8120, skr04: 4120 }, defaultTaxCode: "UST0_AUSFUHR", deductibleBasisPoints: 10000, receiptRequired: true, recurring: false },

@@ -13,6 +13,8 @@ export const CLARIFY_ACTIONS = [
   "PREVIEW_IST_CREDIT",
   "CONFIRM_IST_CREDIT",
   "DISMISS",
+  "SET_OSS",
+  "DECIDE_OSS",
 ] as const;
 export type ClarifyAction = (typeof CLARIFY_ACTIONS)[number];
 
@@ -24,10 +26,12 @@ export const CLARIFY_ACTION_LABEL: Readonly<Record<ClarifyAction, string>> = {
   PREVIEW_IST_CREDIT: "Buchung der Gutschrift ansehen",
   CONFIRM_IST_CREDIT: "Buchung der Gutschrift bestätigen",
   DISMISS: "Erledigen ohne Buchung",
+  SET_OSS: "One-Stop-Shop einstellen",
+  DECIDE_OSS: "Steuer bestätigen",
 };
 
 /** Gründe, bei denen von Hand gebucht oder ohne Buchung erledigt werden darf. */
-export const MANUAL_RESOLVE_REASONS = ["MANUAL_REQUIRED", "DIFFERENZ", "PRE_START_INVOICE", "IST_CREDIT_AFTER_PAYMENT"] as const satisfies readonly PostingBlockedReason[];
+export const MANUAL_RESOLVE_REASONS = ["MANUAL_REQUIRED", "DIFFERENZ", "PRE_START_INVOICE", "IST_CREDIT_AFTER_PAYMENT", "OSS_NOT_SET"] as const satisfies readonly PostingBlockedReason[];
 
 /** Gründe, bei denen ohne Buchung erledigt werden darf (zusätzlich DEPENDENCY, sobald der andere Vorgang erledigt ist). */
 export const DISMISS_REASONS = [...MANUAL_RESOLVE_REASONS, "DEPENDENCY"] as const satisfies readonly PostingBlockedReason[];
@@ -95,6 +99,14 @@ const GUIDE: Readonly<Record<PostingBlockedReason, { hint: string; actions: read
   MISSING_BANK_LINK: {
     hint: "In den Einstellungen unter Geldkonten dem Bankkonto der Zahlung ein Geldkonto zuordnen (IBAN eintragen), dann erneut versuchen.",
     actions: ["RETRY"],
+  },
+  OSS_NOT_SET: {
+    hint: "Diese Steuer gehört in die Meldung für den One-Stop-Shop (OSS). Nimmst du daran teil, trage ein, seit wann. Danach bucht das Programm die Rechnung von selbst. Liegt die Leistung vor deinem Beginn, prüfe die Rechnung mit deiner Steuerberatung.",
+    actions: ["SET_OSS", "RESOLVE_MANUALLY", "DISMISS", "RETRY"],
+  },
+  OSS_RATE_CHECK: {
+    hint: "Du nutzt den One-Stop-Shop, und in diesem Land gilt normalerweise ein anderer Steuersatz. Deutsche Steuer ist richtig, wenn deine Leistung in Deutschland besteuert wird, zum Beispiel bei einer Beratung oder wenn der Kunde die Ware abholt. Ist der Satz falsch, storniere die Rechnung und schreibe sie neu. Bestätige hier trotzdem die deutsche Steuer, dann werden Rechnung und Storno gebucht.",
+    actions: ["DECIDE_OSS", "RETRY"],
   },
 };
 

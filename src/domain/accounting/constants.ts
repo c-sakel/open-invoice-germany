@@ -16,6 +16,8 @@ export const POSTING_REASON = {
     "INTERNAL",
     "PERIOD_CLOSED",
     "MISSING_BANK_LINK",
+    "OSS_NOT_SET",
+    "OSS_RATE_CHECK",
   ],
   SKIPPED: ["BEFORE_START", "CREDIT_OFFSET", "FOLDED_SKONTO", "EMPTY", "DISMISSED"],
 } as const;
@@ -42,6 +44,8 @@ export const POSTING_REASON_TEXT: Readonly<Record<PostingReason, string>> = {
   INTERNAL: "Interner Fehler beim Buchen, Details im Protokoll",
   PERIOD_CLOSED: "Monat geschlossen: wieder öffnen oder im nächsten offenen Monat buchen",
   MISSING_BANK_LINK: "Bankverbindung der Zahlung fehlt, von Hand zuordnen",
+  OSS_NOT_SET: "Rechnung an einen Privatkunden in der EU mit dem Steuersatz seines Landes",
+  OSS_RATE_CHECK: "Rechnung an einen Privatkunden in der EU mit deutschem Steuersatz: Stimmt das?",
   BEFORE_START: "Vor dem Buchführungsbeginn, wird nicht gebucht",
   CREDIT_OFFSET: "Verrechnung mit Gutschrift, bucht über die Gutschrift",
   FOLDED_SKONTO: "Skonto, gebucht mit der zugehörigen Zahlung",

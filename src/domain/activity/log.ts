@@ -152,6 +152,11 @@ export const ACTIVITY_TYPES = {
   BANK_FETCH_PIN_REJECTED: "Kontoabruf: PIN abgelehnt",
   BANK_FETCH_ACTION: "Kontoabruf: Eingriff noetig",
   ACCOUNTING_BACKFILL: "Buchhaltung: Bestandsaufbau gestartet",
+  // One-Stop-Shop (entityType ACCOUNTING, entityId = Organisation; Daten nennen Datum, Art, Anzahl und Quartal).
+  OSS_SETTINGS_SAVED: "One-Stop-Shop: Einstellung gespeichert",
+  OSS_DECISION_SAVED: "One-Stop-Shop: Steuer einer Rechnung bestaetigt",
+  OSS_RETURN_MARKED: "One-Stop-Shop: Meldung als abgegeben markiert",
+  OSS_RETURN_REOPENED: "One-Stop-Shop: Markierung der Meldung aufgehoben",
 } as const;
 
 export type ActivityType = keyof typeof ACTIVITY_TYPES;

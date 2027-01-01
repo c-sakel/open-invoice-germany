@@ -12,8 +12,9 @@ import { berlinYear } from "@/lib/berlin-time";
 /** Legt hoechstens eine neue OSS-Benachrichtigung fuer das Jahr von `now` an; liefert die Anzahl neu angelegter Eintraege. */
 export async function checkOssNotifications(orgId: string, now: Date): Promise<number> {
   const year = berlinYear(now);
-  const oss = await ossThreshold(orgId, year);
-  if (oss.level === "OK") return 0;
+  const oss = await ossThreshold(orgId, year, now);
+  // Wer schon am One-Stop-Shop teilnimmt, muss die Schwelle nicht mehr beachten.
+  if (oss.level === "OK" || oss.ossSince !== null) return 0;
 
   const currentCents = oss.current.netEurCents;
   const exceededNow = currentCents > oss.thresholdCents;

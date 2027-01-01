@@ -27,7 +27,7 @@
  * Kreditoren-Sammelkonten (`RECEIVABLES`/`PAYABLES`: offene Posten nur über Belege und Zahlungen) -> VALIDATION.
  */
 import { AccountingError, type AccountingErrorCode } from "@/domain/accounting/errors";
-import { taxCodeByValue, type TaxCode } from "@/domain/accounting/tax-code/codes";
+import { isOssTaxCode, taxCodeByValue, type TaxCode } from "@/domain/accounting/tax-code/codes";
 import type { SystemKey } from "@/domain/accounting/chart/system-keys";
 import type { JournalEntryDraft, JournalLineDraft } from "@/domain/accounting/journal/draft";
 import { mulDivRoundHalfUp } from "@/lib/money";
@@ -80,9 +80,9 @@ function dayOf(iso: string): Date {
   return berlinMidnight(Number(m[1]), Number(m[2]), Number(m[3]));
 }
 
-/** Kontenpaar: keine Steuerkonten (Systemschlüssel `VAT_*`, `INPUT_VAT_*`, auch Vorauszahlung). */
+/** Kontenpaar: keine Steuerkonten (Systemschlüssel `VAT_*`, `INPUT_VAT_*`, `OSS_TAX_*`, auch Vorauszahlung). */
 function isTaxAccount(a: ManualAccount): boolean {
-  return a.systemKey !== null && (a.systemKey.startsWith("VAT_") || a.systemKey.startsWith("INPUT_VAT_"));
+  return a.systemKey !== null && (a.systemKey.startsWith("VAT_") || a.systemKey.startsWith("INPUT_VAT_") || a.systemKey.startsWith("OSS_TAX_"));
 }
 
 /** Debitoren-/Kreditoren-Sammelkonto: im Kontenpaar gesperrt. */
@@ -178,6 +178,8 @@ function resolveTaxCode(input: CategoryPlanInput, category: ManualCategory, smal
   if (code === null) fail("VALIDATION");
   if (code.side !== (input.flow === "OUT" ? "IN" : "OUT")) fail("VALIDATION");
   // Betrag aus dem Zollbescheid (EUSt), nicht aus dem gezahlten Betrag ableitbar: nur über den Eingangsbeleg.
+  // One-Stop-Shop: Land und Satz stehen nur auf der Rechnung.
+  if (isOssTaxCode(code)) fail("VALIDATION");
   if (code.directAmount) fail("IMPORT_VAT_VIA_RECEIPT");
   assertInputTaxAllowed(code.code, smallBusiness);
   return code;

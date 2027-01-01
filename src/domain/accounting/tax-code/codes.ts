@@ -12,7 +12,11 @@
  * reverseCharge = Steuerschuld des Leistungsempfängers (§ 13b UStG bzw. § 18b-Leistung). Der ig. Erwerb (§ 1a, § 13a)
  * ist kein Reverse Charge, bucht aber ebenfalls Steuer und Vorsteuer: maßgeblich dafür ist counterAccountKey.
  * directAmount = Steuer wird nicht aus dem Netto berechnet, der Betrag kommt aus dem Beleg (EUSt: Zollbescheid;
- * Erfassung als Betrag, rateBasisPoints 0).
+ * Erfassung als Betrag, rateBasisPoints 0; One-Stop-Shop: Satz des Kundenlands steht auf der Rechnung).
+ *
+ * OSS_LIEFERUNG / OSS_LEISTUNG (§ 18j UStG): Umsatz an EU-Privatkunden mit dem Steuersatz des Kundenlands. In Deutschland nicht
+ * steuerbar: das Netto steht in Kennzahl 45 (DATEV-Dokument 0904313, Schlüssel 240/10 und 44/280), die Steuer trägt nie eine
+ * Kennzahl und steht auf eigenen Konten, die bewusst nicht `VAT_OUT_` heißen.
  */
 import type { SystemKey } from "../chart/system-keys";
 
@@ -25,6 +29,8 @@ export const TAX_CODES = [
   "UST0_13B",
   "UST0_NICHT_STEUERBAR",
   "UST0_KU",
+  "OSS_LIEFERUNG",
+  "OSS_LEISTUNG",
   "VST19",
   "VST7",
   "VST0",
@@ -87,6 +93,8 @@ export const TAX_CODE_LIST: readonly TaxCode[] = [
   code("UST0_13B", "OUT", 0, null, { base: 60 }, { reverseCharge: true }),
   code("UST0_NICHT_STEUERBAR", "OUT", 0, null, { base: 45 }),
   code("UST0_KU", "OUT", 0, null),
+  code("OSS_LIEFERUNG", "OUT", 0, "OSS_TAX_GOODS", { base: 45 }, { directAmount: true }),
+  code("OSS_LEISTUNG", "OUT", 0, "OSS_TAX_SERVICE", { base: 45 }, { directAmount: true }),
   // Eingang
   code("VST19", "IN", 1900, "INPUT_VAT_19", { input: 66 }),
   code("VST7", "IN", 700, "INPUT_VAT_7", { input: 66 }),
@@ -106,6 +114,11 @@ const BY_CODE = new Map<TaxCodeValue, TaxCode>(TAX_CODE_LIST.map((t) => [t.code,
 
 export function taxCodeByValue(value: string): TaxCode | null {
   return BY_CODE.get(value as TaxCodeValue) ?? null;
+}
+
+/** One-Stop-Shop: Ausgangsschlüssel mit ausländischer Steuer, deren Betrag aus der Rechnung kommt. */
+export function isOssTaxCode(code: TaxCode): boolean {
+  return code.side === "OUT" && code.directAmount;
 }
 
 /**

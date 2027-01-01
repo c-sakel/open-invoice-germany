@@ -145,6 +145,8 @@ model Organization {
   timeTimers              TimeTimer[]
   userTasks               UserTask[]
   yearEndChecks           YearEndCheck[]
+  ossInvoiceDecisions     OssInvoiceDecision[]
+  ossReturns              OssReturn[]
   users                   User[]
   userInvitations         UserInvitation[]
 }
@@ -1414,7 +1416,39 @@ model DocumentSettings {
   kuExternalRevenueJson        String       @default("{}")
   /// § 286 Abs. 3 BGB: Verzugshinweis auf Rechnungen an Verbraucher.
   consumerDefaultNotice        Boolean      @default(false)
+  /// § 18j UStG: erster Leistungstag, der über den One-Stop-Shop gemeldet wird (Berliner Mitternacht); NULL = nein.
+  ossSince                     DateTime?
+  /// One-Stop-Shop: Art der Umsätze ohne Angabe an der Position, SERVICE | GOODS.
+  ossDefaultKind               String       @default("SERVICE")
   updatedAt                    DateTime     @updatedAt
+}
+
+/// One-Stop-Shop: Entscheidung zu einer Rechnung mit 19 % oder 7 % an einen EU-Privatkunden, wenn das nicht der Regelsatz des Landes ist.
+model OssInvoiceDecision {
+  id        String       @id @default(cuid())
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  invoiceId String       @unique // Invoice.id, kein Fremdschlüssel
+  decision  String // DOMESTIC (deutsche Steuer) | OSS (Steuer des Kundenlands)
+  createdBy String
+  createdAt DateTime     @default(now())
+
+  @@index([orgId])
+}
+
+/// One-Stop-Shop: als abgegeben markierte Meldung je Quartal (append-only). Spätere Änderungen stehen in einer späteren Meldung.
+model OssReturn {
+  id           String       @id @default(cuid())
+  orgId        String
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  year         Int
+  quarter      Int
+  valuesJson   String
+  valuesSha256 String
+  submittedBy  String
+  submittedAt  DateTime
+
+  @@unique([orgId, year, quarter])
 }
 
 /// Briefpapier/Branding einer Organisation (Phase 7, Task 1, §35) — Logo, Farbe,

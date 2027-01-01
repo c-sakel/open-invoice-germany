@@ -91,6 +91,7 @@ export const CATEGORY_HELP: Readonly<Record<string, CategoryHelp>> = {
   WERTABGABE_LEISTUNG_7: h("Privat", "Leistung des Betriebs privat genutzt, 7 %", "Eigenverbrauch private Nutzung ermäßigt"),
   WERTABGABE_LEISTUNG_OHNE: h("Privat", "Leistung des Betriebs privat genutzt, ohne Umsatzsteuer", "Eigenverbrauch private Nutzung steuerfrei"),
   UST_ZAHLUNG: h("Steuern", "Zahlung aus der Umsatzsteuer-Voranmeldung", "Finanzamt Umsatzsteuer Mehrwertsteuer Voranmeldung Erstattung"),
+  OSS_ZAHLUNG: h("Steuern", "Zahlung aus der OSS-Meldung (Steuer anderer EU-Länder)", "Bundeszentralamt BZSt Bundeskasse Trier One-Stop-Shop OSS EU Umsatzsteuer"),
   GEWERBESTEUER: h("Steuern", "Zahlung an die Stadt oder Gemeinde", "Stadtkasse Gemeinde Vorauszahlung"),
   ANLAGE_BUEROEINRICHTUNG: h("Anschaffungen (Anlagevermögen)", "Möbel über 800 € netto, über Jahre abgeschrieben", "Schreibtisch Regal Möbel Einrichtung"),
   ANLAGE_BGA: h("Anschaffungen (Anlagevermögen)", "Geräte und Ausstattung über 800 € netto", "Laptop Computer Server Maschine Werkzeug Kamera Hardware"),

@@ -753,7 +753,7 @@ Bei OSS-Teilnahme **entfällt** die Rechnungsausstellungspflicht für die betrof
 
 ### Schwellenrechner
 
-Die Software wertet die Bagatellgrenze des § 3c Abs. 4 UStG selbst aus (Dashboard-Karte, Benachrichtigung, `GET /api/v1/Report/oss`, MCP `get_oss_threshold`). Sie erzeugt **keine** OSS-Meldung (§ 18j UStG) und ersetzt keine Prüfung des Steuerberaters.
+Die Software wertet die Bagatellgrenze des § 3c Abs. 4 UStG selbst aus (Dashboard-Karte, Benachrichtigung, `GET /api/v1/Report/oss`, MCP `get_oss_threshold`). Ist der One-Stop-Shop eingestellt, warnt sie nicht mehr und verweist auf die OSS-Meldung (nächster Unterabschnitt). Sie ersetzt keine Prüfung des Steuerberaters.
 
 | Aspekt | Umsetzung |
 |--------|-----------|
@@ -767,6 +767,32 @@ Die Software wertet die Bagatellgrenze des § 3c Abs. 4 UStG selbst aus (Dashboa
 Hinweistext in der Oberfläche (wörtlich): „Hinweis zur Orientierung, keine steuerliche Beratung; maßgeblich sind Ihre Aufzeichnungen.“ Die Benachrichtigung „OSS-Schwelle“ ist für Bestands-Organisationen per Migration aktiviert, aber abwählbar (kein Pflicht-Alarm).
 
 **Quelle:** [§ 3c UStG](https://www.gesetze-im-internet.de/ustg_1980/__3c.html) · [§ 16 Abs. 6 UStG](https://www.gesetze-im-internet.de/ustg_1980/__16.html)
+
+### Umsetzung: Buchung und OSS-Meldung
+
+Grundlage ist das Datum „Ich nutze den One-Stop-Shop seit“ (`DocumentSettings.ossSince`, nur Inhaber). Gerechnet wird nur die **EU-Regelung** für Umsätze **aus Deutschland**. Die Software übermittelt nichts.
+
+| Aspekt | Umsetzung | Beleg |
+|--------|-----------|-------|
+| Was zählt | Käufer laut Beleg-Snapshot in der EU, nicht DE, ohne USt-IdNr., Kategorie S, Satz > 0, Leistungstag ab dem Datum. Leistungstag = Leistungsdatum, sonst Ende des Zeitraums, sonst Rechnungsdatum (wie beim Schwellenrechner). | § 18j Abs. 1 |
+| Lieferung oder sonstige Leistung | OSS-Kategorie der Position, sonst Voreinstellung der Organisation (Standard Dienstleistung) | getrennte Angabe je Art: Durchführungs-VO (EU) 2020/194 Anhang III |
+| 19 % oder 7 % in einem Land mit anderem Regelsatz | Klärpunkt je Rechnung, keine stille Buchung. Beides kommt vor: richtig, wenn der Leistungsort Deutschland ist (Beratung nach § 3a Abs. 1, Abholung), falsch, wenn der Satz des Landes vergessen wurde. Die Antwort bleibt an der Rechnung, Gutschriften folgen ihr. 19 % nach Zypern ist der Regelsatz dort und zählt ohne Rückfrage. | § 3a Abs. 1, Abs. 5, § 3c UStG |
+| Konten SKR03 / SKR04 | Erlöse Lieferungen 8320 / 4320, Erlöse sonstige Leistungen 8331 / 4331 (Bezeichnung bei DATEV: elektronische Dienstleistungen), Steuer Lieferungen 1767 / 3817, Steuer sonstige Leistungen 1728 / 3798, Zahlung ans BZSt 1729 / 3799, Anzahlungen 1710 / 3250. DATEV führt für „sonstige Leistungen/Werklieferungen“ zusätzlich das Steuerkonto 1768 / 3818; es wird nicht benutzt. | DATEV-Kontenrahmen 2026 |
+| Steuersatz | wird nicht im Kontenplan geführt: Gebucht wird der Steuerbetrag der Rechnung, auch bei 25,5 % | |
+| UStVA | Bemessungsgrundlage in Kennzahl 45 (übrige nicht steuerbare Umsätze). Die ausländische Steuer steht in keiner Kennzahl und nicht in der deutschen Zahllast. **[ungesichert]** Kennzahl 45 ist über DATEV und weitere Softwarehersteller belegt, die amtliche Ausfüllanleitung war nicht abrufbar. | DATEV-Dokument 0904313 |
+| Soll und Ist | Die Steuer entsteht im One-Stop-Shop mit Ablauf des Quartals der Leistung; die Ist-Versteuerung nach § 20 gilt dafür nicht. Gebucht wird deshalb auch bei Ist-Versteuerung mit der Rechnung auf das Steuerkonto, nicht auf „noch nicht fällig“. **[ungesichert]** Anzahlungen: Das Jahressteuergesetz 2026 regelt den Zeitpunkt ab 2027 neu, geprüft nur über Sekundärquellen; die Meldung zählt sie erst mit der Schlussrechnung und weist darauf hin. | § 13 Abs. 1 Nr. 1 Buchst. g, § 16 Abs. 1d UStG |
+| EÜR | Erlös als Betriebseinnahme, Steuer als vereinnahmte Umsatzsteuer, Zahlung an das BZSt als gezahlte Umsatzsteuer (Buchungskategorie „OSS-Zahlung an das Bundeszentralamt für Steuern“) | § 4 Abs. 3 EStG |
+| Frist | letzter Tag des Monats nach dem Quartal, auch wenn er auf ein Wochenende oder einen Feiertag fällt | § 18j Abs. 4 UStG, OSS-Leitfaden der EU-Kommission |
+| Nullmeldung | Hinweis, wenn im Quartal nichts zu melden ist | OSS-Leitfaden der EU-Kommission |
+| Berichtigungen | Gutschrift oder Storno aus demselben Quartal mindert die Zeile. Betrifft sie ein früheres Quartal, steht sie getrennt je Zeitraum und Land (bisherige und neue Steuer) in der nächsten Meldung, die sie noch aufnehmen kann. Älter als drei Jahre: Hinweis auf das andere Land. | OSS-Leitfaden der EU-Kommission |
+| Guthaben eines Landes | mindert die Zahlung nicht, das Land erstattet selbst | VO (EU) 2020/194 Anhang III, Feld 25.1 und 26 |
+| Importdatei | nach der Importhilfe des Portals, Version 2.0: `#v2.0`, Satzarten 1, 2, 3 und 6, Griechenland als `EL`, Dezimalpunkt. Nicht beschrieben sind dort Zeilenende und Nullmeldung per Datei; die Software schreibt LF und bietet für die Nullmeldung keine Datei an. **[ungesichert]** Ein echter Import im Portal wurde nicht geprüft. Die Übersicht als CSV ist ein eigenes Format. | BOP-Importhilfe |
+| Fremdwährung | Es gilt der EZB-Kurs des letzten Quartalstags. Die Software rechnet mit dem Kurs der Rechnung und weist darauf hin. | § 16 Abs. 6 UStG |
+| Regelsätze der Länder | feste Liste (`src/domain/oss/standard-rates.ts`) nur für Rückfragen und die Angabe STANDARD oder REDUCED; gebucht wird immer der Satz der Rechnung | eurofiscalis.com, vatinfo.org |
+| Festhalten | „Als abgegeben markieren“ speichert die Werte mit SHA-256; spätere Änderungen werden angezeigt. Nur die jüngste Markierung lässt sich zurücknehmen, das Datum ist danach fest. | |
+
+**Quellen (abgerufen 2027-01-01):** [§ 18j UStG](https://www.gesetze-im-internet.de/ustg_1980/__18j.html) · [§ 13 UStG](https://www.gesetze-im-internet.de/ustg_1980/__13.html) · [§ 16 UStG](https://www.gesetze-im-internet.de/ustg_1980/__16.html) · [DATEV-Kontenrahmen SKR03 2026](https://www.schwarz-steuer.de/files/Downloads/Kontenrahmen/Kontenrahmen_DATEV_SKR_03_2026.pdf) · [DATEV-Kontenrahmen SKR04 2026](https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/zielgruppenuebergreifend/shop-assets/rechnungswesen/kontenrahmen/19607_HGB_SKR_04_Bau_und_Handwerk_2026.pdf) · [DATEV-Dokument 0904313](https://www.datev.de/dnlexom/v2/content/documents/0904313/pdf) · [OSS-Leitfaden der EU-Kommission](https://vat-one-stop-shop.ec.europa.eu/system/files/2021-07/OSS_guidelines_de.pdf) · [VO (EU) 2020/194 Anhang III](https://gesetze.legal/eu/vo_eu_2020_194/anhang_iii) · [Importhilfe im Portal (BOP)](https://www.elster.de/bportal/helpGlobal?themaGlobal=osseust_import)
+**Stand:** 2027-01-01
 
 ---
 
@@ -1102,7 +1128,7 @@ Siehe `docs/LIMITATIONEN.md` — insbesondere: kein Mischen von Teil- und Abschl
 | Übermittlung per Kundenportal | Download über ein Internetportal ist ein zulässiger Übermittlungsweg (UStAE 14.1 Abs. 4 S. 6, BMF 15.10.2025); Einigung mit dem Kunden zivilrechtlich; Abrufprotokoll datensparsam | **Umgesetzt** (Portal standardmäßig aus; Dateien aus dem Belegarchiv; Abrufprotokoll ohne IP, 24 Monate; Widerruf/Ablauf; siehe § 13) |
 | Mahnwesen Verzug/Zinsen | **Verbraucher-Flag** pro Schuldner steuert: 5/9 Pp, 40-€-Pauschale (nur B2B), Pflicht-30-Tage-Hinweis (B2C); Basiszins halbjahresgenau (1,27 % H1 2026); Zinsen erst ab Verzugseintritt | **Umgesetzt:** Kundentyp Verbraucher steuert 5/9 Pp und 40-€-Pauschale (nur B2B, einmal je Rechnung), Basiszins halbjahresgenau; Zinsen ab frühestem Verzugseintritt (Mahnung nach Fälligkeit oder 30-Tage-Regel; Zugang angenommen: E-Mail +1, Post +3; Zinsen ab dem Tag danach); der Verzugshinweis nach § 286 Abs. 3 BGB ist optional (Standard aus) und wird beim Festschreiben eingefroren (Stand 2026-11) |
 | Mahngebühren | erste Mahnung **kostenfrei** (Zahlungserinnerung), Mahnkosten erst ab 2. Mahnung; nur konkrete Porto-/Materialkosten | **Umgesetzt** (Gebühren erst ab Mahnstufe 2, erste Stufe kostenfrei) |
-| OSS (B2C EU) | Bestimmungsland-Steuersatz; 10.000-€-EU-Schwelle; Quartals-Erklärung; Rechnungspflicht entfällt bei OSS-Teilnahme | **Teilweise:** nur der OSS-Schwellenrechner (10.000 €); OSS-Meldung bewusst nicht umgesetzt |
+| OSS (B2C EU) | Bestimmungsland-Steuersatz; 10.000-€-EU-Schwelle; Quartals-Erklärung; Rechnungspflicht entfällt bei OSS-Teilnahme | **Umgesetzt** (§ 10): Schwellenrechner, Buchung auf OSS-Konten und Werte der Meldung je Quartal mit Importdatei; keine Übermittlung, keine Umsätze aus anderen EU-Ländern |
 
 ---
 

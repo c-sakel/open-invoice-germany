@@ -47,7 +47,7 @@ function isMoney(a: ManualAccountOption): boolean {
 /** Im Kontenpaar gesperrt: Steuerkonten und Sammelkonten für offene Posten (laufen nur über Belege und Zahlungen). */
 function isPairBlocked(a: ManualAccountOption): boolean {
   const k = a.systemKey ?? "";
-  return k.startsWith("VAT_") || k.startsWith("INPUT_VAT_") || k === "RECEIVABLES" || k === "PAYABLES";
+  return k.startsWith("VAT_") || k.startsWith("INPUT_VAT_") || k.startsWith("OSS_TAX_") || k === "RECEIVABLES" || k === "PAYABLES";
 }
 
 function defaultFlow(c: ManualCategoryOption | undefined, current: Flow): Flow {

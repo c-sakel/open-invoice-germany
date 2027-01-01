@@ -91,6 +91,7 @@ export const PAGE_ACCESS: Readonly<Record<string, Access>> = {
   "/buchhaltung/kasse/[id]": "read",
   "/buchhaltung/fahrten": "read",
   "/buchhaltung/umsatzsteuer": "read",
+  "/buchhaltung/oss": "read",
   "/buchhaltung/klaeren": "read",
   "/buchhaltung/auswertungen": "read",
   "/buchhaltung/auswertungen/euer": "read",
@@ -299,6 +300,7 @@ export const ROUTE_ACCESS: Readonly<Record<string, Readonly<Partial<Record<Metho
   "/buchhaltung/auswertungen/umsatzsteuer/csv": R,
   "/buchhaltung/auswertungen/zm/csv": R,
   "/buchhaltung/uebersicht/csv": R,
+  "/buchhaltung/oss/csv": R,
 
   // Einstellungen und Zugangsdaten
   "/api/api-keys": { GET: "owner", POST: "owner" },
