@@ -27,7 +27,7 @@ Konto-Sicherheit (Passwort, Zwei-Faktor-Anmeldung, Passwort-Reset) läuft nur ü
 | `read`  | Lesen (GET) |
 | `write` | Anlegen/Ändern/zustandsändernde Aktionen (finalisieren, stornieren, Zahlung erfassen, …) |
 | `send`  | E-Mail-Versand und Mahnungen (`/send`, `/dunning`, Portal-Link-Mail); zusätzlich zu `write` bei Abos mit automatischem Versand |
-| `admin` | Einstellungen (`/Settings`), Zahlungsmethoden anlegen und ändern (`/PaymentMethod`, wegen der Bankverbindung), Basiszinssatz-Historie (`/BaseInterestRate`), API-Schlüsselverwaltung (`/ApiKey`) und Webhook-Endpunkte (`/Webhook`) |
+| `admin` | Einstellungen (`/Settings`), Zahlungsmethoden anlegen und ändern (`/PaymentMethod`, wegen der Bankverbindung), Basiszinssatz-Historie (`/BaseInterestRate`), API-Schlüsselverwaltung (`/ApiKey`), Webhook-Endpunkte (`/Webhook`), das Anfrageprotokoll (`/ApiRequestLog`) und fehlende Konten im Kontenrahmen (`/Accounting/AccountGap`) |
 
 ### Bereiche, Adressen und Erneuern
 
@@ -407,7 +407,8 @@ Support/Debugging.
 `status` als Zahl oder Klasse wie `4xx`, `errorsOnly`, `path`, `requestId` (auch nur der
 Anfang), `minMs`, `source` (`REST` oder `MCP`), `connectionId`, `callerId` (Schlüssel oder
 Assistent), `from`/`to`,
-`limit`/`offset`) und `GET /api/v1/ApiRequestLog/{id}` — Scope `read`,
+`limit`/`offset`) und `GET /api/v1/ApiRequestLog/{id}` — Scope `admin` (das Protokoll
+zeigt Aufrufe aller Schlüssel und Assistenten samt Adressen; `read` reicht nicht),
 **ausschließlich lesend**: kein `POST`/`PATCH`/`DELETE` über die API, Löschen
 ("Protokoll leeren") und die Einstellungen (`logRequests`/`logBodies`/
 `retentionDays`/`maxRows`) sind ausschließlich über die Session-Route der UI
@@ -923,7 +924,7 @@ Journal und Konten der Vorerfassung, je Firma. Lesen mit Scope `read`, Buchen mi
 | `POST /api/v1/Accounting/PostingTask/{id}/dismiss` | `write`: erledigen (Begründung Pflicht) |
 | `POST /api/v1/Accounting/PostingTask/{id}/next-month` | `write`: im nächsten offenen Monat buchen (Grund `PERIOD_CLOSED`) |
 | `GET`/`POST /api/v1/Accounting/PostingTask/{id}/ist-credit` | Vorschau mit Digest (`read`) und Bestätigung (`write`, `409` `PREVIEW_CHANGED` bei geänderter Vorschau) |
-| `POST /api/v1/Accounting/AccountGap` | `write`: fehlendes Konto nachtragen |
+| `POST /api/v1/Accounting/AccountGap` | `admin`: fehlendes Konto nachtragen |
 
 Beträge sind Integer-Cent. Das Journal ist unveränderlich; Korrekturen erscheinen als Gegenbuchung mit Verweis (`reversesEntryId`).
 
