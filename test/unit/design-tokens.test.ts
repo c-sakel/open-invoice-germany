@@ -43,7 +43,7 @@ const GRAPHIC = ["pen", "seal", "stamp", "ledger", "ink-muted"];
 
 describe("Design-Tokens", () => {
   it("Text-Token hell ≥ 4,5 gegen sheet/paper", () => {
-    for (const bg of [light.sheet, light.paper, light.well]) {
+    for (const bg of [light.sheet, light.paper, light.well, light["pen-wash"]]) {
       for (const t of TEXT) expect(contrast(light[t], bg), `${t} auf ${bg}`).toBeGreaterThanOrEqual(4.5);
     }
   });

@@ -44,7 +44,7 @@ export function HeroCard({ months }: { months: HeroMonth[] }) {
   return (
     <section
       aria-label="Einnahmen und Ausgaben"
-      className="relative overflow-hidden rounded-[1.75rem] bg-[radial-gradient(60%_120%_at_88%_0,rgb(150_200_255/0.22),transparent_70%),linear-gradient(115deg,#1747d8,#2f6ff5)] text-white shadow-card"
+      className="relative overflow-hidden rounded-[1.75rem] bg-[radial-gradient(60%_120%_at_88%_0,rgb(150_200_255/0.12),transparent_70%),linear-gradient(115deg,#1747d8,#2560e0)] text-white shadow-card"
     >
       <div className="flex flex-wrap items-start justify-between gap-4 px-5 pt-5 sm:px-7 sm:pt-6">
         <div className="min-w-0">
@@ -64,7 +64,7 @@ export function HeroCard({ months }: { months: HeroMonth[] }) {
           </dl>
         </div>
         <div className="flex items-center gap-3 max-sm:w-full max-sm:flex-wrap max-sm:justify-between sm:flex-col sm:items-end sm:gap-2">
-          <div role="group" aria-label="Zeitraum" className="inline-flex gap-0.5 rounded-md bg-white/15 p-1">
+          <div role="group" aria-label="Zeitraum" className="inline-flex gap-0.5 rounded-md bg-[#0b2a8a]/25 p-1">
             {SPANS.map((s) => (
               <button
                 key={s.months}

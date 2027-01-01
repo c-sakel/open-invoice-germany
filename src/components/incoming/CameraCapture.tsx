@@ -358,7 +358,7 @@ export function CameraCapture({ booking = false, autoOpen = false, docType: fixe
       <dialog
         ref={dialog}
         aria-labelledby={`${uid}-titel`}
-        className="m-0 h-dvh max-h-none w-full max-w-none bg-paper p-0 text-left text-ink sm:m-auto sm:h-[min(56rem,calc(100dvh-2rem))] sm:max-w-3xl sm:rounded-[var(--radius-dialog)]"
+        className="m-0 h-dvh max-h-none w-full max-w-none rounded-none bg-paper p-0 text-left text-ink sm:m-auto sm:h-[min(56rem,calc(100dvh-2rem))] sm:max-w-3xl sm:rounded-[var(--radius-dialog)]"
         onCancel={onCancel}
       >
         {/* Im Dialog, damit sie auch bei geoeffnetem Dialog nicht gesperrt (inert) sind. */}
