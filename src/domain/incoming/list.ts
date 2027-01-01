@@ -14,6 +14,7 @@ import { incomingHistory, type IncomingHistoryEntry } from "./history";
 import { ibanWarning, previousSupplierIban, withManualSupplier, type IbanWarning } from "./payment-check";
 import { asDocType } from "./doc-type";
 import { buildPaymentInstruction, type PaymentInstruction } from "./payment-instruction";
+import { unpaidWhere } from "./settled";
 import { parseSkontoTerms, skontoSchedule, type SkontoTerm } from "./skonto";
 import type { SupplierSuggestion } from "./supplier";
 import { suggestContactsForDocument } from "./supplier-history";
@@ -52,12 +53,14 @@ function dayRange(from: string | undefined, to: string | undefined): Prisma.Date
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DUE_SOON_DAYS = 7;
 
-/** Bedingung fuer "bald faellig" (inkl. ueberfaellig) bzw. "ueberfaellig": nur offene Stati, wirksame Faelligkeit. */
-function dueWhere(kind: "DUE_SOON" | "OVERDUE", now: Date): Prisma.IncomingInvoiceWhereInput {
+/** Bedingung fuer "bald faellig" (inkl. ueberfaellig) bzw. "ueberfaellig": nur offene Stati und noch nicht bezahlt, wirksame Faelligkeit. */
+async function dueWhere(orgId: string, kind: "DUE_SOON" | "OVERDUE", now: Date): Promise<Prisma.IncomingInvoiceWhereInput> {
   const today = berlinCalendarDay(now);
+  const soon = new Date(today.getTime() + DUE_SOON_DAYS * DAY_MS);
   return {
+    ...(await unpaidWhere(orgId, kind === "OVERDUE" ? today : soon)),
     status: { in: [...INCOMING_OPEN_STATUSES] },
-    dueAt: kind === "OVERDUE" ? { not: null, lt: today } : { not: null, lte: new Date(today.getTime() + DUE_SOON_DAYS * DAY_MS) },
+    dueAt: kind === "OVERDUE" ? { not: null, lt: today } : { not: null, lte: soon },
   };
 }
 
@@ -106,7 +109,7 @@ export async function listIncomingInvoices(orgId: string, rawFilter: unknown, no
     ...(filter.docType ? { docType: filter.docType } : {}),
     ...(received ? { receivedAt: received } : {}),
     ...(filter.supplierContactId ? { supplierContactId: filter.supplierContactId } : {}),
-    AND: [extra, ...(filter.due ? [dueWhere(filter.due, now)] : [])],
+    AND: [extra, ...(filter.due ? [await dueWhere(orgId, filter.due, now)] : [])],
     ...(filter.supplier ? { OR: [{ supplierName: ciContains(filter.supplier) }, { supplierVatId: ciContains(filter.supplier) }] } : {}),
   };
   const windowWhere: Prisma.IncomingInvoiceWhereInput = sync ? { AND: [where, syncWhere({ since: sync.since, after: null })] } : where;
@@ -351,9 +354,10 @@ export async function getIncomingInvoiceDetail(
 
 /** Anzahl je Bearbeitungsstatus fuer die Reiter, dazu `DUE_SOON` (offen, faellig bis heute + 7 Tage, inkl. ueberfaellig). */
 export async function countIncomingByStatus(orgId: string, now: Date = new Date(), extra: Prisma.IncomingInvoiceWhereInput = {}): Promise<Record<string, number>> {
+  const due = await dueWhere(orgId, "DUE_SOON", now);
   const [groups, dueSoon] = await Promise.all([
     dbInternal.incomingInvoice.groupBy({ by: ["status"], where: { orgId, AND: [extra] }, _count: { _all: true } }),
-    dbInternal.incomingInvoice.count({ where: { orgId, AND: [extra, dueWhere("DUE_SOON", now)] } }),
+    dbInternal.incomingInvoice.count({ where: { orgId, AND: [extra, due] } }),
   ]);
   const out: Record<string, number> = { DUE_SOON: dueSoon };
   for (const g of groups) out[g.status] = g._count._all;

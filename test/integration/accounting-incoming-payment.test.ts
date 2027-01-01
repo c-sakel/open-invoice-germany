@@ -16,6 +16,8 @@ import { saveIncomingAllocation } from "@/domain/accounting/incoming/allocation"
 import { bookIncomingInvoice, reverseIncomingBooking } from "@/domain/accounting/incoming/book";
 import { paymentIdFor, recordIncomingPayment, reverseIncomingPayment } from "@/domain/accounting/incoming/payment";
 import { getIncomingAccounting, skontoSuggestionFor } from "@/domain/accounting/incoming/read";
+import { processIncomingDue } from "@/domain/incoming/due-notify";
+import { countIncomingByStatus, listIncomingInvoices } from "@/domain/incoming/list";
 import { receiveIncomingInvoice } from "@/domain/incoming/receive";
 import type { AllocationLineInput } from "@/schemas/accounting-incoming";
 import { setupAccountingOrg, type AccountingTestOrg } from "../helpers/accounting";
@@ -493,5 +495,28 @@ describe("Skonto-Hinweis, Rollback, Kette", () => {
     }));
     expect(logs.some((l) => l.action === "PAYMENT_REVERSED")).toBe(true);
     expect(verifyChain(chain)).toEqual({ valid: true, brokenIndex: null });
+  });
+});
+
+describe("Fälligkeit nach der Zahlung", () => {
+  it("bezahlte Belege sind nicht mehr fällig, teilweise bezahlte und stornierte Zahlungen schon", async () => {
+    const o = await setupAccountingOrg({ year: YEAR, enabled: true, name: "Eingang faellig" });
+    const oBank = await systemAccount(o.orgId, "BANK");
+    const make = async (mode: "OPEN" | "PAID" = "OPEN") => (await booked({ orgId: o.orgId, mode })).incomingId;
+    const [open, full, part, undone, cash] = [await make(), await make(), await make(), await make(), await make("PAID")];
+    await dbInternal.incomingInvoice.updateMany({ where: { orgId: o.orgId }, data: { dueAt: new Date(Date.UTC(YEAR, 2, 24)) } });
+    await pay(full, { amountCents: GROSS - 300, skontoCents: 300, moneyAccountNumber: oBank }, o.orgId);
+    await pay(part, { amountCents: 1000, moneyAccountNumber: oBank }, o.orgId);
+    await reversePay((await pay(undone, { amountCents: GROSS, moneyAccountNumber: oBank }, o.orgId)).paymentId, o.orgId);
+
+    const rows = (await listIncomingInvoices(o.orgId, { due: "OVERDUE" }, now)).rows.map((r) => r.id).sort();
+    expect(rows).toEqual([open, part, undone].sort());
+    expect((await countIncomingByStatus(o.orgId, now)).DUE_SOON).toBe(3);
+    const by: Record<string, number> = {};
+    await processIncomingDue(o.orgId, now, new Set(["INCOMING_DUE" as const]), by);
+    expect(by.INCOMING_DUE).toBe(3);
+    const noted = (await dbInternal.notification.findMany({ where: { orgId: o.orgId, type: "INCOMING_DUE" }, select: { entityId: true } })).map((n) => n.entityId);
+    expect(noted).not.toContain(full);
+    expect(noted).not.toContain(cash);
   });
 });
