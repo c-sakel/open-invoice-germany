@@ -24,7 +24,7 @@ const LOGGED = new Set(
    cashBook cashEntry cashCount cashForecastSettings financePlanLine
    accountingSettings advisorReportSettings fiscalYear ledgerAccount bookingCategory journalEntry journalLine postingTask accountingPeriod costCenter fixedAsset assetEvent taxReportSnapshot euerYearDecision yearEndCheck
    datevSettings datevAccountMapping datevExport datevExportItem
-   procedureDocVersion controlReport controlReportAck numberGapExplanation retentionHold restoreTestEntry auditExportPackage
+   procedureDocVersion controlReport controlReportAck numberGapExplanation retentionHold restoreTestEntry
    travelEntry timeEntry project shopConnection shopOrder shopRefund
    user userInvitation userAccess apiKey apiSettings mcpConnection pluginConnection webhookEndpoint`.split(/\s+/),
 );
@@ -74,6 +74,7 @@ const NOT_RELEVANT: Record<string, string> = {
 
 /** Betrieb: Sperren, Warteschlangen, Anmeldungen, Zwischenstände. */
 const TECHNICAL: Record<string, string> = {
+  auditExportPackage: "Auftrag und Fortschritt eines Pakets für die Prüfung; die Ausgabe selbst steht mit Prüfsumme im Protokoll (AUDIT_EXPORT)",
   procedureDocDraft: "Arbeitsstand des Fragebogens; verbindlich ist erst die Freigabe",
   controlState: "Zwischenspeicher der Kontrollen",
   systemMarker: "Merker der Installation",
@@ -106,6 +107,7 @@ const LOGIN = "Zähler und Zeitpunkte der Anmeldung";
 
 /** `datei#funktion`: schreibt eine protokollpflichtige Tabelle, ohne selbst zu protokollieren. */
 const EXCEPTIONS: Record<string, string> = {
+  "src/domain/accounting/auto-close.ts#autoCloseOrg": "schon vorgewarnter Monat; der Abschluss selbst steht im Protokoll",
   "src/domain/accounting/report/advisor/job.ts#runAdvisorReportJob": "Zeitpunkt des letzten Versands",
   "src/domain/api-key/verify.ts#verifyApiToken": "zuletzt benutzt",
   "src/domain/bank-fetch/feed-run.ts#conclude": STATE,
@@ -277,7 +279,8 @@ describe("Änderungsprotokoll: lückenlos", () => {
 
   it("niemand schreibt an Prisma vorbei", () => {
     const raw = [...sources].filter(([, sf]) => /\$executeRaw/.test(sf.text)).map(([f]) => f);
-    expect(raw).toEqual([]);
+    // Die Sperren der Datenbank lassen sich nur per SQL einrichten; Inhalte schreibt diese Datei nicht.
+    expect(raw).toEqual(["src/lib/db-guards/install.ts"]);
   });
 
   it("Oberfläche, Schnittstelle und KI-Assistent sagen immer, wer es war", () => {

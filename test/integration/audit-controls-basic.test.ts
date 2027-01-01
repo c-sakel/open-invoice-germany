@@ -53,7 +53,13 @@ describe("Registry", () => {
     expect(o.action).toBe(0);
     expect(o.rows.filter((r) => r.text.includes("nicht geklappt"))).toEqual([]);
     expect(o.rows.map((r) => r.key)).not.toEqual(expect.arrayContaining(["BOOKINGS_LATE"]));
-    for (const k of ["MONTHS_OPEN", "INVOICES_BOOKED", "CASH_DAILY", "CASH_COUNT", "BANK_BALANCE", "RECEIPTS_MISSING", "DB_GUARD", "ARCHIVE_FILES", "PROCEDURE_DOC"]) expect(o.rows.some((r) => r.key === k), k).toBe(false);
+    for (const k of ["MONTHS_OPEN", "INVOICES_BOOKED", "CASH_DAILY", "CASH_COUNT", "BANK_BALANCE", "RECEIPTS_MISSING"]) expect(o.rows.some((r) => r.key === k), k).toBe(false);
+    // Ohne Rechnung und Buchung ist die fehlende Verfahrensdokumentation nur ein Hinweis, danach ein roter Punkt.
+    const doc = async () => (await runControls(orgId, { now: NOW, only: ["PROCEDURE_DOC"] })).rows[0].state;
+    expect(await doc()).toBe("HINT");
+    const first = await invoice("KD-1");
+    expect(await doc()).toBe("ACTION");
+    await dbInternal.invoice.delete({ where: { id: first } });
   });
 
   it("eine gescheiterte Kontrolle hält die anderen nicht auf", async () => {

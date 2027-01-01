@@ -1,3 +1,4 @@
+import { dbInternal } from "@/lib/db";
 import { germanDay, plural } from "../dates";
 import type { ControlDef, ControlResult, ProcedureDocStatus } from "../types";
 
@@ -19,6 +20,14 @@ export const procedureDoc: ControlDef = {
   action: "Ausfüllen",
   run: async ({ orgId, providers }) => {
     const s = await providers.procedureDoc(orgId);
-    return s === null ? null : procedureDocResult(s);
+    if (s === null) return null;
+    const result = procedureDocResult(s);
+    if (s.state !== "none") return result;
+    // Wer noch keine Rechnung geschrieben und nichts gebucht hat, richtet erst ein: Hinweis statt Alarm.
+    const [invoice, entry] = await Promise.all([
+      dbInternal.invoice.findFirst({ where: { orgId, number: { not: null } }, select: { id: true } }),
+      dbInternal.journalEntry.findFirst({ where: { orgId }, select: { id: true } }),
+    ]);
+    return invoice || entry ? result : { ...result, state: "HINT" };
   },
 };

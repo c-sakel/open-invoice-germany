@@ -4,7 +4,7 @@ import { z } from "zod";
 import { withApi } from "@/api/auth";
 import { type RouteSpec } from "@/api/spec";
 import { procedureDocFileName } from "@/domain/procedure-doc/files";
-import { readVersionFile } from "@/domain/procedure-doc/store";
+import { readVersionFile } from "@/domain/procedure-doc/files";
 import { downloadHeaders } from "@/lib/http/download-headers";
 import { procedureVersionParam } from "@/schemas/procedure-doc";
 

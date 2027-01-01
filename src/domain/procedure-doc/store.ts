@@ -9,7 +9,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { lockOrganization } from "@/lib/db-lock";
 import { withChangeLogRetry } from "@/lib/chain-retry";
-import { readArchiveFile, removeArchiveFile, sha256Hex, writeArchiveFile } from "@/lib/archive/storage";
+import { removeArchiveFile, sha256Hex, writeArchiveFile } from "@/lib/archive/storage";
 import { berlinDateKey, berlinMidnight } from "@/lib/berlin-time";
 import { answerChanges, openCount, snapshotChanges, snapshotOf } from "@/lib/procedure-doc/changes";
 import { effectiveAnswers, type Answers } from "@/lib/procedure-doc/questions";
@@ -20,7 +20,7 @@ import { layoutForTheme } from "@/lib/pdf/layouts/registry";
 import { renderProcedurePdf } from "@/lib/pdf/procedure-pdf";
 import { appendChangeLog } from "@/domain/audit";
 import { loadPdfTheme } from "@/domain/settings/theme";
-import { InvalidOperationError, NotFoundError } from "@/domain/errors";
+import { InvalidOperationError } from "@/domain/errors";
 import { approveProcedureDocSchema, procedureAnswersSchema, type ApproveProcedureDocInput } from "@/schemas/procedure-doc";
 import { buildDocument, type DocumentInput } from "./document";
 import { collectFacts } from "./facts";
@@ -202,20 +202,4 @@ export async function approveProcedureDoc(orgId: string, raw: ApproveProcedureDo
     throw e;
   }
   return { version, sha256 };
-}
-
-export class ProcedureDocFileError extends InvalidOperationError {
-  constructor(version: number) {
-    super(`Die Datei zu Fassung ${version} fehlt im Archiv oder wurde verändert. Spiele sie aus einer Sicherung zurück.`);
-    this.name = "ProcedureDocFileError";
-  }
-}
-
-/** Archivierte Datei einer Fassung; die Pruefsumme wird bei jedem Lesen verglichen. */
-export async function readVersionFile(orgId: string, version: number): Promise<Buffer> {
-  const row = await dbInternal.procedureDocVersion.findUnique({ where: { orgId_version: { orgId, version } }, select: { path: true, sha256: true } });
-  if (!row) throw new NotFoundError("Diese Fassung gibt es nicht.");
-  const bytes = await readArchiveFile(row.path);
-  if (!bytes || sha256Hex(bytes) !== row.sha256) throw new ProcedureDocFileError(version);
-  return bytes;
 }

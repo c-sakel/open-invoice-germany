@@ -364,6 +364,6 @@ describe("Job accounting", () => {
       throw new Error("Autobuchung kaputt");
     };
     await expect(runAccountingSteps(NOW, async () => ({ posted: 3 }), failingAuto)).rejects.toThrow(/Buchungslauf OK \{"posted":3\}; Autobuchung FEHLER Error: Autobuchung kaputt/);
-    expect(await runAccountingSteps(NOW, async () => ({ posted: 1 }), async () => ({ booked: 0 }))).toEqual({ posted: 1, autoBook: { booked: 0 } });
+    expect(await runAccountingSteps(NOW, async () => ({ posted: 1 }), async () => ({ booked: 0 }), async () => ({ closed: 0 }))).toEqual({ posted: 1, autoBook: { booked: 0 }, autoClose: { closed: 0 } });
   });
 });

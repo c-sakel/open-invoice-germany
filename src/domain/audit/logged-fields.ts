@@ -306,7 +306,7 @@ export const AUDIT_TABLES = {
     model: "user",
     entity: "USER",
     name: named("email"),
-    value: ["email", "role", "blockedAt", "accessExpiresAt", "totpRequired", "totpEnabledAt"],
+    value: ["email", "role", "blockedAt", "accessExpiresAt", "totpRequired", "totpEnabledAt", "auditFromYear", "auditToYear"],
     changed: ["passwordHash"],
     skip: ["id", "orgId", "createdAt", "failedLoginCount", "lockedUntil", "lastLoginAt", "passwordChangedAt", "totpSecretEnc", "totpLastStep", "sessionVersion"],
   },

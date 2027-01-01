@@ -11,6 +11,8 @@ import { isKnownUnitCode, unitLabel } from "@/lib/units";
 /** Namen, die in Formularen nicht vorkommen oder dort anders heißen. */
 const LABELS: Readonly<Record<string, string>> = {
   accessExpiresAt: "Zugang bis",
+  auditFromYear: "Prüfung ab Jahr",
+  auditToYear: "Prüfung bis Jahr",
   accountNumber: "Kontonummer",
   actionsJson: "Was die Regel tut",
   activity: "Tätigkeit",

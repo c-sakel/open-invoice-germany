@@ -12,6 +12,7 @@ vi.mock("@/lib/org", () => ({
 import { dbInternal, prisma } from "@/lib/db";
 import { createApiKey } from "@/domain/api-key/create";
 import { openAuditActions, refreshControls, reportMonth, runControlsJob } from "@/domain/audit/controls/job";
+import { controlProviders } from "@/domain/audit/controls/external";
 import { explainNumberGap } from "@/domain/audit/controls/number-gaps";
 import { loadNumberSeries } from "@/domain/audit/controls/number-read";
 import { acknowledgeControlReport, getControlReport, listControlReports } from "@/domain/audit/controls/report";
@@ -41,6 +42,8 @@ const invoice = (number: string, at: Date) => dbInternal.invoice.create({ data: 
 
 beforeAll(async () => {
   process.env.AUTH_SECRET ??= "test-auth-secret-mindestens-16-zeichen";
+  // Hier zaehlen nur die Punkte, die der Test selbst ausloest.
+  controlProviders.procedureDoc = async () => null;
   orgId = await mkOrg("Bericht GmbH", day("2046-01-10"));
   otherOrgId = await mkOrg("Andere GmbH", day("2046-04-10"));
   customerId = (await dbInternal.customer.create({ data: { orgId, name: "Kunde AG", addressLine1: "Weg 2", postalCode: "10115", city: "Berlin" } })).id;

@@ -64,14 +64,17 @@ export function dbGuardScenarios(provider: GuardProvider): void {
 
     it("fehlende und veraenderte Sperren fallen auf und werden auch bei gleichzeitigem Start ersetzt", async () => {
       const on = provider === "postgres" ? (t: string) => ` ON "${t}"` : () => "";
-      await dbInternal.$executeRawUnsafe(`DROP TRIGGER "oig_guard_ChangeLog_delete"${on("ChangeLog")}`);
-      await dbInternal.$executeRawUnsafe(`DROP TRIGGER "oig_guard_Payment_update"${on("Payment")}`);
-      // gleicher Name, wirkungslose Bedingung
-      await dbInternal.$executeRawUnsafe(
-        provider === "postgres"
-          ? `CREATE TRIGGER "oig_guard_Payment_update" BEFORE UPDATE ON "Payment" FOR EACH ROW WHEN (false) EXECUTE FUNCTION oig_guard_block('x')`
-          : `CREATE TRIGGER "oig_guard_Payment_update" BEFORE UPDATE ON "Payment" FOR EACH ROW WHEN 0 BEGIN SELECT 1; END`,
-      );
+      // Eine Verbindung: SQLite liest das Schema je Verbindung erst beim naechsten Zugriff neu.
+      await dbInternal.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe(`DROP TRIGGER "oig_guard_ChangeLog_delete"${on("ChangeLog")}`);
+        await tx.$executeRawUnsafe(`DROP TRIGGER "oig_guard_Payment_update"${on("Payment")}`);
+        // gleicher Name, wirkungslose Bedingung
+        await tx.$executeRawUnsafe(
+          provider === "postgres"
+            ? `CREATE TRIGGER "oig_guard_Payment_update" BEFORE UPDATE ON "Payment" FOR EACH ROW WHEN (false) EXECUTE FUNCTION oig_guard_block('x')`
+            : `CREATE TRIGGER "oig_guard_Payment_update" BEFORE UPDATE ON "Payment" FOR EACH ROW WHEN 0 BEGIN SELECT 1; END`,
+        );
+      });
       const expectedMissing = ["oig_guard_ChangeLog_delete", "oig_guard_Payment_update"];
       if (provider === "postgres") {
         await dbInternal.$executeRawUnsafe(`ALTER TABLE "JournalEntry" DISABLE TRIGGER "oig_guard_JournalEntry_update"`);

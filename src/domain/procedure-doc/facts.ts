@@ -11,6 +11,7 @@ import { ROLE_LABELS, parseRole } from "@/lib/auth/roles";
 import { berlinDateKey, berlinYear } from "@/lib/berlin-time";
 import { maskIban } from "@/lib/iban";
 import { formatCents } from "@/lib/money";
+import { enabledPlugins } from "@/domain/plugin/settings";
 import { PLUGINS } from "@/lib/plugin/registry";
 import { taxSchemeLabel } from "@/lib/tax-scheme-label";
 import type { ListFact, ProcedureFacts, SystemFact } from "@/lib/procedure-doc/types";
@@ -70,7 +71,7 @@ async function loadRows(orgId: string) {
       db.extractionSettings.findUnique({ ...own, select: { enabled: true, autoExtract: true, endpointUrl: true, model: true } }),
       db.customerPortalSettings.findUnique({ ...own, select: { enabled: true } }),
       db.datevSettings.findUnique({ ...own, select: { chartOfAccounts: true, lockBatch: true, confirmedAt: true } }),
-      db.pluginConnection.findMany({ where: { orgId, enabled: true }, select: { pluginId: true } }),
+      enabledPlugins(orgId, db),
       db.shopConnection.findMany({ where: { orgId, status: { in: ["ACTIVE", "PAUSED"] } }, select: { provider: true, name: true, mode: true, invoiceAction: true, autoBook: true } }),
       db.paymentProviderAccount.findMany({ where: { orgId, enabled: true }, select: { provider: true, mode: true } }),
       db.bankConnection.findMany({ where: { orgId, state: { not: "ARCHIVED" } }, orderBy: { createdAt: "asc" }, select: { kind: true, label: true, autoEnabled: true, accounts: { where: { selected: true }, select: { iban: true } } } }),

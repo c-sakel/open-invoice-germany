@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { mapApiError } from "@/api/errors";
 import { procedureDocFileName } from "@/domain/procedure-doc/files";
-import { readVersionFile } from "@/domain/procedure-doc/store";
+import { readVersionFile } from "@/domain/procedure-doc/files";
 import { contentDispositionInline } from "@/lib/http/content-disposition";
 import { validationResponse } from "@/lib/http/validation-response";
 import { getActiveOrg } from "@/lib/org";

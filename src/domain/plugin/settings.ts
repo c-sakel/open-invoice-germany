@@ -210,3 +210,8 @@ export async function listPluginDocuments(orgId: string, pluginId: string, take 
     select: { id: true, label: true, documentDate: true, status: true, reason: true, incomingInvoiceId: true, createdAt: true },
   });
 }
+
+/** Kennungen der eingeschalteten Erweiterungen, ohne Zugangsdaten (Verfahrensdokumentation). */
+export function enabledPlugins(orgId: string, db: Pick<typeof dbInternal, "pluginConnection"> = dbInternal): Promise<{ pluginId: string }[]> {
+  return db.pluginConnection.findMany({ where: { orgId, enabled: true }, select: { pluginId: true } });
+}
