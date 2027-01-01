@@ -1,4 +1,5 @@
 import { AllowedLink } from "@/components/auth/AllowedLink";
+import { IfAllowed } from "@/components/auth/RoleProvider";
 import { getActiveOrg } from "@/lib/org";
 import { berlinDateKey, berlinMonthKey } from "@/lib/berlin-time";
 import { ACCOUNTING_DISCLAIMER, dayLabel, monthName } from "@/components/accounting/accounting-ui";
@@ -60,9 +61,11 @@ function Content({ page, year, thisYear, startYear, defaultMonth }: { page: Batc
   for (let y = Math.min(startYear, year); y <= Math.max(thisYear, year); y++) years.push(y);
   return (
     <>
-      <Card title="Übergabe">
-        <BatchPanel defaultMonth={defaultMonth} />
-      </Card>
+      <IfAllowed>
+        <Card title="Übergabe">
+          <BatchPanel defaultMonth={defaultMonth} />
+        </Card>
+      </IfAllowed>
       <Card title="Übergabestand">
         <div className="space-y-3">
           <nav aria-label="Jahr" className="flex flex-wrap gap-2">
@@ -100,9 +103,11 @@ function Content({ page, year, thisYear, startYear, defaultMonth }: { page: Batc
           </div>
         </div>
       </Card>
-      <Card title="Kreditoren">
-        <CreditorForm key={`${page.settings.creditorMode}|${page.settings.collectiveCreditorAccount ?? ""}`} mode={page.settings.creditorMode} collective={page.settings.collectiveCreditorAccount} suppliers={page.suppliers} supplierTotal={page.supplierTotal} />
-      </Card>
+      <IfAllowed>
+        <Card title="Kreditoren">
+          <CreditorForm key={`${page.settings.creditorMode}|${page.settings.collectiveCreditorAccount ?? ""}`} mode={page.settings.creditorMode} collective={page.settings.collectiveCreditorAccount} suppliers={page.suppliers} supplierTotal={page.supplierTotal} />
+        </Card>
+      </IfAllowed>
     </>
   );
 }

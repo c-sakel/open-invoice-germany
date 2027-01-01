@@ -96,7 +96,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { href: "/", label: "Start", icon: "home", exact: true, keywords: "startseite dashboard übersicht aufgaben zu erledigen" },
       { href: "/benachrichtigungen", label: "Benachrichtigungen", icon: "bell", badge: "notifications", keywords: "meldungen hinweise" },
       { href: "/funktionen", label: "Alle Funktionen", icon: "more", keywords: "hilfe anleitung was kann wo finde ich suchen a-z verzeichnis" },
-      { href: "/pruefung", label: "Betriebsprüfung", icon: "home", exact: true, onlyRole: "PRUEFUNG" },
+      { href: "/pruefung", label: "Start", icon: "home", exact: true, onlyRole: "PRUEFUNG" },
     ],
   },
   {

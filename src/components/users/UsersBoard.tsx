@@ -18,7 +18,7 @@ import { ROLE_LABELS, ROLE_RIGHTS } from "@/lib/auth/roles";
 import { formatIsoDayDe } from "@/lib/iso-day";
 import { InvitationLink, type NewInvitation } from "./InvitationLink";
 import { RightsFields, type Rights } from "./RightsFields";
-import { StateChip, TotpChip, dateTime, yearSpan } from "./user-ui";
+import { StateChip, TotpChip, dateTime, yearSpan, yearsText } from "./user-ui";
 
 const NEW_RIGHTS: Rights = { role: "MITARBEIT", rights: ROLE_RIGHTS.MITARBEIT, accessUntil: "", totpRequired: false, auditFromYear: null, auditToYear: null };
 
@@ -133,7 +133,7 @@ export function UsersBoard({ users, invitations, ownId, mailReady, today }: Prop
               cell: (u) => (
                 <span title={u.summary} className="text-ink-soft">
                   {u.role ? ROLE_LABELS[u.role] : "Unbekannte Rolle"}
-                  {u.auditFromYear !== null && <span className="block text-xs text-ink-muted">Jahre {yearSpan(u.auditFromYear, u.auditToYear)}</span>}
+                  {u.auditFromYear !== null && <span className="block text-xs text-ink-muted">{yearsText(u.auditFromYear, u.auditToYear)}</span>}
                   {u.accessUntil && <span className="block text-xs text-ink-muted">bis {formatIsoDayDe(u.accessUntil)}</span>}
                 </span>
               ),

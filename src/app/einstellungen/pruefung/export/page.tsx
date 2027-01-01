@@ -61,7 +61,7 @@ export default async function AuditExportPage({ searchParams }: { searchParams: 
       <Card title="Zugang für die Prüfung im Betrieb">
         <div className="space-y-4">
           <div className="space-y-2 text-sm text-ink-soft">
-            <p>Der Prüfer sieht Belege, Buchungen und Auswertungen der Jahre, die geprüft werden. Er kann suchen, sortieren und herunterladen, aber nichts ändern. Einstellungen und interne Notizen bleiben verborgen. Jede Anmeldung und jede geöffnete Seite wird festgehalten.</p>
+            <p>Wer prüft, sieht Belege, Buchungen und Auswertungen der Jahre, die geprüft werden. Suchen, sortieren und herunterladen geht, ändern nicht. Einstellungen und interne Notizen bleiben verborgen. Jede Anmeldung und jede geöffnete Seite wird festgehalten.</p>
             <p>
               <strong className="font-semibold text-ink">Nur am Arbeitsplatz in deinem Betrieb.</strong> Ein Zugriff von außen durch die Behörde ist nicht vorgesehen (GoBD, Randziffer 165). Stell dafür einen Computer bereit und gib den Zugang nicht für zu Hause oder das Amt heraus.
             </p>
@@ -81,11 +81,11 @@ export default async function AuditExportPage({ searchParams }: { searchParams: 
 
       <Card title="Diese drei Wege darf das Finanzamt wählen">
         <dl className="space-y-4 text-sm">
-          <Way name="Selbst ansehen (Z1)">Der Prüfer sitzt bei dir und schaut selbst ins Programm. Dafür ist der Zugang oben da.</Way>
-          <Way name="Du wertest für ihn aus (Z2)">Der Prüfer sagt, was er sehen will, und du oder dein Steuerbüro erstellt die Liste. Alle Auswertungen und Listen lassen sich als Tabelle herunterladen.</Way>
-          <Way name="Daten mitnehmen (Z3)">Der Prüfer bekommt alle Daten als Datei. Dafür ist das Paket oben da. Übergib es verschlüsselt, zum Beispiel auf einem USB-Stick mit Passwort oder über das Portal der Behörde.</Way>
+          <Way name="Selbst ansehen (Z1)">Wer prüft, sitzt bei dir und schaut selbst ins Programm. Dafür ist der Zugang oben da.</Way>
+          <Way name="Du wertest aus (Z2)">Das Finanzamt sagt, was es sehen will, und du oder dein Steuerbüro erstellt die Liste. Alle Auswertungen und Listen lassen sich als Tabelle herunterladen.</Way>
+          <Way name="Daten mitnehmen (Z3)">Das Finanzamt bekommt alle Daten als Datei. Dafür ist das Paket oben da. Übergib es verschlüsselt, zum Beispiel auf einem USB-Stick mit Passwort oder über das Portal der Behörde.</Way>
         </dl>
-        <p className="mt-4 text-sm text-ink-muted">Der Prüfer darf auch mehrere Wege verlangen. Sprich im Zweifel zuerst mit deinem Steuerbüro.</p>
+        <p className="mt-4 text-sm text-ink-muted">Das Finanzamt darf auch mehrere Wege verlangen. Sprich im Zweifel zuerst mit deinem Steuerbüro.</p>
       </Card>
     </div>
   );

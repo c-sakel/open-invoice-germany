@@ -1,5 +1,6 @@
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
+import { AllowedLink } from "@/components/auth/AllowedLink";
 import { buttonClass } from "@/components/ui/Button";
 import { chipClass } from "@/components/ui/chip";
 import { PageHeader } from "@/components/PageHeader";
@@ -117,9 +118,9 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
                 <span className="flex items-center gap-3">
                   <Avatar name={c.name} />
                   <span className="min-w-0">
-                    <Link prefetch={false} href={`/kunden/${c.id}`} className={`${nameCellCls} font-medium text-pen hover:underline`}>
+                    <AllowedLink prefetch={false} href={`/kunden/${c.id}`} className={`${nameCellCls} font-medium text-pen hover:underline`}>
                       {c.name}
-                    </Link>
+                    </AllowedLink>
                     {c.isArchived && <span className="ml-2 inline-block"><StatusBadge status="ARCHIVED" /></span>}
                   </span>
                 </span>

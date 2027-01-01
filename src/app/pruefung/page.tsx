@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { procedureDocSource } from "@/domain/audit/procedure-docs";
 import { accessUntilOf } from "@/domain/auth/users";
-import { yearSpan } from "@/components/users/user-ui";
+import { yearsText } from "@/components/users/user-ui";
 import { canAccess } from "@/lib/auth/access-routes";
 import { getAccessViewer } from "@/lib/auth/viewer-access";
 import { dbInternal } from "@/lib/db";
@@ -59,7 +59,7 @@ export default async function AuditorHomePage() {
         title="Betriebsprüfung"
         subtitle={
           <>
-            {org.legalName}. Jahre {yearSpan(viewer.auditYears.from, viewer.auditYears.to)}
+            {org.legalName}. {yearsText(viewer.auditYears.from, viewer.auditYears.to)}
             {until && `, Zugang bis ${formatIsoDayDe(until)}`}.
           </>
         }

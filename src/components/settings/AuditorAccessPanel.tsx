@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/Button";
 import { useAction } from "@/components/ui/use-action";
 import { InvitationLink, type NewInvitation } from "@/components/users/InvitationLink";
 import { RightsFields, auditorDefaults, type Rights } from "@/components/users/RightsFields";
-import { StateChip, TotpChip, dateTime, yearSpan } from "@/components/users/user-ui";
+import { StateChip, TotpChip, dateTime, yearSpan, yearsText } from "@/components/users/user-ui";
 import type { InvitationListItem } from "@/domain/auth/invitations";
 import type { UserListItem } from "@/domain/auth/users";
 import { ROLE_RIGHTS } from "@/lib/auth/roles";
@@ -63,7 +63,7 @@ export function AuditorAccessPanel({ accounts, invitations, mailReady, today }: 
                     {a.email}
                   </Link>
                   <p className="text-ink-soft">
-                    Jahre {a.auditFromYear === null ? "fehlen" : yearSpan(a.auditFromYear, a.auditToYear)}
+                    {a.auditFromYear === null ? "Jahre fehlen" : yearsText(a.auditFromYear, a.auditToYear)}
                     {a.accessUntil && `, Zugang bis ${formatIsoDayDe(a.accessUntil)}`}
                   </p>
                   <p className="mt-1 flex flex-wrap items-center gap-2 text-ink-muted">
