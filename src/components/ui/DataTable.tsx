@@ -7,8 +7,8 @@ export interface DataColumn<T> {
   key: string;
   header: string;
   align?: "left" | "right";
-  /** Rolle in der mobilen Kartenansicht: Titelzeile, Betrag rechts, Meta-Zeile oder ausgeblendet. */
-  mobile: "title" | "amount" | "meta" | "hidden";
+  /** Rolle in der mobilen Kartenansicht: Auswahl ganz links, Titelzeile, Betrag rechts, Meta-Zeile, Knoepfe rechts neben der Meta-Zeile oder ausgeblendet. */
+  mobile: "select" | "title" | "amount" | "meta" | "action" | "hidden";
   cell: (row: T) => ReactNode;
   /** Eigene Darstellung in der Kartenansicht. Ohne Angabe gilt `cell` auch dort. Tabelle und
    *  Kartenliste werden beide ausgeliefert (CSS blendet eine aus); abweichende Varianten je
@@ -62,6 +62,9 @@ export function DataTable<T>({ rows, columns, rowKey, rowHref, empty, caption, s
   const titles = columns.filter((c) => c.mobile === "title");
   const amounts = columns.filter((c) => c.mobile === "amount");
   const metas = columns.filter((c) => c.mobile === "meta");
+  const selects = columns.filter((c) => c.mobile === "select");
+  const actions = columns.filter((c) => c.mobile === "action");
+  const mobileOf = (c: DataColumn<T>, row: T) => <span key={c.key} className="empty:hidden">{(c.mobileCell ?? c.cell)(row)}</span>;
 
   return (
     <>
@@ -101,7 +104,9 @@ export function DataTable<T>({ rows, columns, rowKey, rowHref, empty, caption, s
         {rows.map((row) => {
           const titleContent = titles.map((c) => <span key={c.key}>{(c.mobileCell ?? c.cell)(row)}</span>);
           return (
-            <Row key={rowKey(row)} as="li" id={rowKey(row)} split={split} className="py-3">
+            <Row key={rowKey(row)} as="li" id={rowKey(row)} split={split} className={`px-1 py-3.5${selects.length > 0 ? " flex items-start gap-3" : ""}`}>
+              {selects.length > 0 && <div className="empty:hidden">{selects.map((c) => mobileOf(c, row))}</div>}
+              <div className="min-w-0 flex-1">
               <div className="flex items-baseline justify-between gap-3">
                 <div className="min-w-0 font-medium text-ink">
                   {rowHref ? <Link prefetch={false} href={rowHref(row)}>{titleContent}</Link> : titleContent}
@@ -114,13 +119,13 @@ export function DataTable<T>({ rows, columns, rowKey, rowHref, empty, caption, s
                   </div>
                 )}
               </div>
-              {metas.length > 0 && (
-                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] text-ink-muted">
-                  {metas.map((c) => (
-                    <span key={c.key}>{(c.mobileCell ?? c.cell)(row)}</span>
-                  ))}
+              {(metas.length > 0 || actions.length > 0) && (
+                <div className="mt-1 flex items-end justify-between gap-3">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] text-ink-muted">{metas.map((c) => mobileOf(c, row))}</div>
+                  {actions.length > 0 && <div className="flex shrink-0 items-center gap-1">{actions.map((c) => mobileOf(c, row))}</div>}
                 </div>
               )}
+              </div>
             </Row>
           );
         })}

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getCurrentUserId } from "@/lib/auth/server";
+import { dbInternal } from "@/lib/db";
 import { getActiveOrg } from "@/lib/org";
 import { dashboardSummary } from "@/domain/dashboard/summary";
 import { accountingScope, dashboardTodo } from "@/domain/dashboard/todo";
@@ -106,7 +107,12 @@ async function loadMonthStrip(orgId: string, now: Date): Promise<MonthStripData 
   const today = berlinParts(now);
   const from = start ? berlinParts(start) : null;
   const year = today.month === 1 && (!from || from.year < today.year) ? today.year - 1 : today.year;
-  return monthStrip(await listPeriods(orgId, { year }), year, today, from);
+  const [periods, undated] = await Promise.all([
+    listPeriods(orgId, { year }),
+    // Dieselbe Auswahl wie bei den ungebuchten Belegen je Monat, nur ohne Datum aus Datei oder Erfassung.
+    dbInternal.incomingInvoice.count({ where: { orgId, bookedEntryId: null, status: { not: "REJECTED" }, docType: { not: "OTHER" }, duplicateOfId: null, issueDate: null, manualJson: null } }),
+  ]);
+  return monthStrip(periods, year, today, from, undated);
 }
 
 /**

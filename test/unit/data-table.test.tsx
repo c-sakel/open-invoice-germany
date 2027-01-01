@@ -65,6 +65,18 @@ describe("DataTable", () => {
     expect(cardsPart(html)).not.toContain("GEHEIM-INTERN");
   });
 
+  it("Karte: Auswahl steht vor dem Titel, Knoepfe stehen nach den Angaben", () => {
+    const cols: DataColumn<Row>[] = [
+      { key: "action", header: "Aktion", mobile: "action", cell: () => "KNOPF" },
+      ...COLUMNS,
+      { key: "select", header: "Auswahl", mobile: "select", cell: () => "KASTEN" },
+    ];
+    const cards = cardsPart(renderToStaticMarkup(<DataTable rows={ROWS} columns={cols} rowKey={(r) => r.id} empty={EMPTY} caption="Rechnungen" />));
+    const at = ["KASTEN", "RE-50001", "Muster GmbH", "KNOPF"].map((t) => cards.indexOf(t));
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(at[0]).toBeGreaterThan(0);
+  });
+
   it("rowHref setzt Link in Karte und erster Zelle", () => {
     const html = render((r) => `/rechnungen/${r.id}`);
     const table = html.slice(html.indexOf("<table"), html.indexOf("</table>"));

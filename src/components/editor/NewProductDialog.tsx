@@ -5,6 +5,7 @@
  * legt ueber die Server Action createProductInline ein Produkt an (dieselbe Domain/Zod
  * wie ProductForm/saveProduct) und uebergibt es an den Aufrufer, statt zu redirecten.
  */
+import { buttonClass } from "@/components/ui/Button";
 import { useRef, useState } from "react";
 import { createProductInline, type CreateProductInlineResult } from "@/app/actions/masterdata";
 import { defaultTaxRate, taxRateOptions } from "@/lib/editor/constants";
@@ -85,7 +86,7 @@ export function NewProductDialog({
 
   return (
     <>
-      <button type="button" onClick={open} className="text-xs font-medium text-pen hover:underline">
+      <button type="button" onClick={open} className={`${buttonClass("tonal", "sm")} min-h-11`}>
         + Neues Produkt
       </button>
       {/* M5 (Abschluss-Review): `DocumentEditor` rendert seit Task 6 gar kein `<form>`
@@ -151,10 +152,10 @@ export function NewProductDialog({
           </div>
           {smallBusiness && <p className="text-xs text-ink-muted">Genau dieser Betrag steht auf dem Beleg, ohne Umsatzsteuer.</p>}
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={close} className="text-sm text-ink-muted hover:text-ink">
+            <button type="button" onClick={close} className={buttonClass("quiet")}>
               Abbrechen
             </button>
-            <button type="button" onClick={() => void submit()} disabled={busy} className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
+            <button type="button" onClick={() => void submit()} disabled={busy} className={buttonClass("primary")}>
               {busy ? "Speichern…" : "Anlegen und übernehmen"}
             </button>
           </div>

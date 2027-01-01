@@ -45,6 +45,14 @@ export function MonthStrip({ data }: { data: MonthStripData }) {
           </li>
         ))}
       </ol>
+      {data.undated > 0 && (
+        <p className="mt-3 text-sm text-ink-soft">
+          {data.undated === 1 ? "1 Beleg hat noch kein Datum und fehlt hier." : `${data.undated} Belege haben noch kein Datum und fehlen hier.`}{" "}
+          <Link href="/eingang" className="font-medium text-pen hover:underline">
+            Belege prüfen
+          </Link>
+        </p>
+      )}
     </section>
   );
 }
