@@ -2280,37 +2280,41 @@ model PostalJobEvent {
 
 /// Kundenportal: Einstellungen je Organisation (eigene Tabelle, nicht DocumentSettings).
 model CustomerPortalSettings {
-  id           String       @id @default(cuid())
-  orgId        String       @unique
-  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  enabled      Boolean      @default(false)
-  linkDays     Int          @default(365)
-  showDunnings Boolean      @default(true)
-  showEInvoice Boolean      @default(true)
-  mailSubject  String?
-  mailBody     String?
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  id                String       @id @default(cuid())
+  orgId             String       @unique
+  org               Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  enabled           Boolean      @default(false)
+  linkDays          Int          @default(365)
+  showDunnings      Boolean      @default(true)
+  showEInvoice      Boolean      @default(true)
+  showQuotes        Boolean      @default(true) // verschickte Angebote und Auftragsbestaetigungen
+  requirePostalCode Boolean      @default(false) // Postleitzahl des Kunden abfragen, gilt sofort fuer alle Links
+  mailSubject       String?
+  mailBody          String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
 }
 
 /// Kundenportal: persoenlicher Link. Klartext-Token nie gespeichert (tokenHash), tokenEnc fuer Wiederabruf.
 model CustomerPortalLink {
-  id           String                @id @default(cuid())
-  orgId        String
-  org          Organization          @relation(fields: [orgId], references: [id])
-  customerId   String
-  customer     Customer              @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  tokenHash    String                @unique
-  tokenEnc     String
-  expiresAt    DateTime
-  revokedAt    DateTime?
-  revokedBy    String?
-  revokeReason String? // MANUAL | ROTATED | CUSTOMER_ARCHIVED
-  createdBy    String
-  createdAt    DateTime              @default(now())
-  lastViewedAt DateTime?
-  viewCount    Int                   @default(0)
-  events       CustomerPortalEvent[]
+  id                String                @id @default(cuid())
+  orgId             String
+  org               Organization          @relation(fields: [orgId], references: [id])
+  customerId        String
+  customer          Customer              @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  tokenHash         String                @unique
+  tokenEnc          String
+  expiresAt         DateTime
+  revokedAt         DateTime?
+  revokedBy         String?
+  revokeReason      String? // MANUAL | ROTATED | CUSTOMER_ARCHIVED
+  createdBy         String
+  createdAt         DateTime              @default(now())
+  lastViewedAt      DateTime?
+  viewCount         Int                   @default(0)
+  postalFails       Int                   @default(0) // falsche Postleitzahlen in Folge; 0 nach richtiger Eingabe
+  postalLockedUntil DateTime? // Pause nach mehreren falschen Postleitzahlen
+  events            CustomerPortalEvent[]
 
   @@index([orgId, customerId])
 }
@@ -2323,7 +2327,7 @@ model CustomerPortalEvent {
   link     CustomerPortalLink @relation(fields: [linkId], references: [id], onDelete: Restrict)
   at       DateTime           @default(now())
   kind     String // VIEW | DOWNLOAD
-  docType  String? // INVOICE | DUNNING
+  docType  String? // INVOICE | DUNNING | QUOTE
   docId    String?
   fileKind String? // PDF | UBL
 
@@ -2561,6 +2565,7 @@ model PaymentProviderAttempt {
   provider           String
   providerObjectId   String?
   providerPaymentRef String? /// Zahlungs-Id beim Anbieter (Stripe: PaymentIntent), nur NULL -> Wert
+  paypalRef          String? /// Vorgangsnummer bei PayPal, wenn darueber bezahlt wurde
   checkoutUrl        String?
   amountCents        Int
   currency           String
@@ -2573,6 +2578,7 @@ model PaymentProviderAttempt {
 
   @@unique([provider, providerObjectId])
   @@unique([provider, providerPaymentRef])
+  @@index([orgId, paypalRef])
   @@index([orgId, status, lastCheckedAt])
   @@index([payLinkId, createdAt])
 }
@@ -3370,7 +3376,7 @@ model BankAssignment {
   transactionId            String
   transaction              BankTransaction        @relation("BankAssignmentTx", fields: [transactionId], references: [id], onDelete: Restrict)
   kind                     String // ASSIGN | UNDO
-  target                   String // INCOMING_PAYMENT | INCOMING_PAID | CATEGORY | CASH | INCOME_PAYMENT
+  target                   String // INCOMING_PAYMENT | INCOMING_PAID | CATEGORY | CASH | INCOME_PAYMENT | RECORDED
   amountCents              Int // > 0
   categoryKey              String?
   taxCode                  String?
@@ -3391,6 +3397,7 @@ model BankAssignment {
   refAssignmentId          String?                @unique
   refAssignment            BankAssignment?        @relation("BankAssignmentUndo", fields: [refAssignmentId], references: [id], onDelete: Restrict)
   undoneBy                 BankAssignment?        @relation("BankAssignmentUndo")
+  recordedKey              String? // schon eingetragene Zahlung (target RECORDED): order:<Bestellung> | payment:<Zahlung>
   reason                   String?
   text                     String?
   createdBy                String
@@ -3401,6 +3408,7 @@ model BankAssignment {
   @@index([orgId, transactionId])
   @@index([orgId, incomingInvoiceId])
   @@index([orgId, incomeId])
+  @@index([orgId, recordedKey])
   @@index([counterpartTransactionId])
 }
 
