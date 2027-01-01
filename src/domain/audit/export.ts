@@ -32,6 +32,7 @@ import { d, entryRef, formatBerlinDayDe, incomingInPackage, yn, type Window } fr
 import { INCOME_TABLES, incomeExportScope, writeIncomeTables } from "./income-tables";
 import { buildIndexXml, GDPDU_DTD, GDPDU_DTD_FILENAME } from "./gdpdu/index-xml";
 import { attachmentScope, ATTACHMENT_TABLE, writeAttachments, writeDunningPdfs, writePaymentOrderFiles, writeProcedureDocs } from "./package-files";
+import type { PackageStep } from "./package-steps";
 import { CHECKSUM_TABLE, PackageWriter, TOTALS_TABLE } from "./package-writer";
 import { procedureDocSource, type ProcedureDocSource } from "./procedure-docs";
 import { buildReadme } from "./readme";
@@ -697,7 +698,7 @@ export interface AuditExportOptions {
   /** Woher die Fassungen der Verfahrensdokumentation kommen. */
   procedureDocs?: ProcedureDocSource;
   /** Fortschritt fuer die Anzeige; `done` und `total` zaehlen Datensaetze des laufenden Schritts. */
-  onProgress?: (p: { step: string; done: number; total: number }) => Promise<void> | void;
+  onProgress?: (p: { step: PackageStep; done: number; total: number }) => Promise<void> | void;
 }
 
 export interface AuditExportResult {
@@ -783,7 +784,7 @@ export async function buildAuditExport(orgId: string, range: { from: Date; to: D
   const fileCount = count * 2 + incomingCount * 2 + incomes.count + statements.size + attachments.items.length + dunningCount;
   if (fileCount > MAX_FILES) throw new AuditExportTooLargeError(fileCount, MAX_FILES, "Dateien");
 
-  const progress = async (step: string, done: number, total: number) => opts.onProgress?.({ step, done, total });
+  const progress = async (step: PackageStep, done: number, total: number) => opts.onProgress?.({ step, done, total });
   const docs = await (opts.procedureDocs ?? procedureDocSource)(orgId);
   const [first, last] = [berlinParts(window.gte).year, berlinParts(window.lte).year];
   const ctx: TableContext = {
