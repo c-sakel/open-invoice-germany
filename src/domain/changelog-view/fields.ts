@@ -43,6 +43,16 @@ const LABELS: Readonly<Record<string, string>> = {
   buyerName: "Name des Käufers",
   cashAccount: "Kassenkonto",
   categoryKey: "Kategorie",
+  channel: "Weg",
+  currentValue: "Stand des Zählers",
+  ibanConfirmed: "IBAN bestätigt",
+  number: "Nummer",
+  supplierName: "Lieferant",
+  supplierVatId: "USt-IdNr. des Lieferanten",
+  supplierContactId: "Lieferant",
+  taxes: "Steuer",
+  status: "Status",
+  source: "Herkunft",
   chart: "Kontenrahmen",
   chartOfAccounts: "Kontenrahmen",
   clientId: "Kennung des Assistenten",
@@ -128,7 +138,7 @@ const LABELS: Readonly<Record<string, string>> = {
   maxRows: "Höchstzahl Einträge",
   mcpEnabled: "KI-Zugang",
   mealsJson: "Mahlzeiten",
-  method: "Art der Zahlung",
+  method: "Methode",
   migrations: "Neue Datenbankschritte",
   mime: "Dateityp",
   minutes: "Dauer",
@@ -240,12 +250,25 @@ const LABELS: Readonly<Record<string, string>> = {
 /** Name eines Feldes; `null`, wenn es keinen gibt (dann steht es nur in der technischen Ansicht). */
 export const changeFieldLabel = (field: string): string | null => LABELS[field] ?? fieldLabel([field]);
 
+const DOC_TYPES: Readonly<Record<string, string>> = {
+  INVOICE: "Rechnung", CREDIT_NOTE: "Gutschrift", QUOTE: "Angebot", ANGEBOT: "Angebot", ORDER_CONFIRMATION: "Auftragsbestätigung", AUFTRAGSBESTAETIGUNG: "Auftragsbestätigung", PROFORMA: "Proforma-Rechnung",
+  DELIVERY_NOTE: "Lieferschein", DUNNING: "Mahnung", CUSTOMER: "Kunde", RECURRING: "Abo", INCOMING_INVOICE: "Beleg", RECEIPT: "Quittung", OTHER: "Sonstiges",
+};
+export const docTypeText = (v: string): string => DOC_TYPES[v] ?? v;
+
+/** Zustände außerhalb der Ausgangsbelege. */
+const STATES: Readonly<Record<string, string>> = {
+  MATCHED: "Zugeordnet", PARTIAL: "Teilweise zugeordnet", IGNORED: "Ignoriert", RETURN: "Rückbuchung", RETURN_DONE: "Rückbuchung gebucht",
+  NEW: "Neu", IN_REVIEW: "In Prüfung", REVIEW: "In Prüfung", APPROVED: "Freigegeben", INBOX: "Zu prüfen", DUPLICATE: "Doppelt", SKIPPED: "Übersprungen",
+  CONFIRMED: "Bestätigt", SETUP: "Wird eingerichtet", REMOVED: "Getrennt", DONE: "Erledigt", FAILED: "Fehlgeschlagen", PENDING: "Wartet", PREPARED: "Vorbereitet", REVERTED: "Zurückgenommen",
+};
+
 /** Feste Werte je Feld. Was hier fehlt, erscheint unverändert. */
 const VALUES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   type: { BUSINESS: "Firma", CONSUMER: "Privatperson", BILLING: "Rechnungsadresse", SHIPPING: "Lieferadresse", OTHER: "Weitere Anschrift", INVOICE: "Rechnung", CREDIT_NOTE: "Gutschrift", CORRECTION: "Korrektur" },
   kind: {
     INVOICE: "Rechnung", CREDIT_NOTE: "Gutschrift", MARKETPLACE: "Marktplatz", REFUND: "Erstattung", INTEREST: "Zinsen", GRANT: "Zuschuss", OTHER: "Sonstiges", OFFER: "Angebot", ORDER_CONFIRMATION: "Auftragsbestätigung", PROFORMA: "Proforma-Rechnung",
-    ANGEBOT: "Angebot", AUFTRAGSBESTAETIGUNG: "Auftragsbestätigung", EINVOICE: "E-Rechnung", HYBRID: "E-Rechnung mit PDF", DRIVE: "Fahrt", TRIP: "Reise", REVENUE: "Erlös", EXPENSE: "Ausgabe", PAYMENT: "Zahlung", BANK: "Bank", IN: "Einnahme", OUT: "Ausgabe",
+    ANGEBOT: "Angebot", AUFTRAGSBESTAETIGUNG: "Auftragsbestätigung", EINVOICE: "E-Rechnung", HYBRID: "E-Rechnung mit PDF", DRIVE: "Fahrt", TRIP: "Reise", REVENUE: "Erlös", EXPENSE: "Ausgabe", PAYMENT: "Zahlung", BANK: "Bank", ASSET: "Vermögen", LIABILITY: "Schulden", EQUITY: "Eigenkapital", TAX: "Steuer", PRIVATE: "Privat", MONEY: "Geldkonto", IN: "Einnahme", OUT: "Ausgabe",
   },
   direction: { IN: "Eingang", OUT: "Ausgang", CRDT: "Eingang", DBIT: "Ausgang" },
   taxation: { IST: "Ist (nach Zahlung)", SOLL: "Soll (nach Rechnung)" },
@@ -253,8 +276,23 @@ const VALUES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   zmPeriod: { MONTH: "monatlich", QUARTER: "vierteljährlich" },
   interval: { DAY: "täglich", WEEKLY: "wöchentlich", MONTHLY: "monatlich", QUARTERLY: "vierteljährlich", YEARLY: "jährlich" },
   billingTiming: { ADVANCE: "im Voraus", ARREARS: "im Nachhinein" },
-  method: { TRANSFER: "Überweisung", CASH: "Bar", CARD: "Karte", SEPA: "Lastschrift", ONLINE: "Online", PAYPAL: "PayPal", OTHER: "Sonstiges" },
-  channel: { EMAIL: "E-Mail", POST: "Post", EMAIL_AND_POST: "E-Mail und Post", CUSTOMER: "wie beim Kunden", UPLOAD: "Hochgeladen", FORM: "Von Hand", API: "Schnittstelle", MCP: "KI-Assistent", MAILBOX: "Postfach", PLUGIN: "Erweiterung", SHOP: "Onlineshop" },
+  method: { TRANSFER: "Überweisung", CASH: "Bar", CARD: "Karte", SEPA: "Lastschrift", ONLINE: "Online", PAYPAL: "PayPal", OTHER: "Sonstiges", LINEAR: "gleichmäßig über die Jahre", GWG: "sofort (geringwertig)", POOL: "Sammelposten" },
+  channel: { EMAIL: "E-Mail", POST: "Post", EMAIL_AND_POST: "E-Mail und Post", CUSTOMER: "wie beim Kunden", UPLOAD: "Hochgeladen", FORM: "Von Hand", API: "Schnittstelle", MCP: "KI-Assistent", MAILBOX: "Postfach", PLUGIN: "Erweiterung", SHOP: "Onlineshop", user: "Von Hand", api: "Schnittstelle", mcp: "KI-Assistent", rule: "Bankregel" },
+  docType: DOC_TYPES,
+  group: { INTANGIBLE: "Immateriell", VEHICLE: "Fahrzeug", OFFICE: "Büro", OTHER: "Sonstiges" },
+  origin: {
+    INVOICE: "Rechnung", PAYMENT: "Zahlung", INCOME: "Einnahme", INCOME_PAYMENT: "Zahlung einer Einnahme", TAX_TRANSFER: "Steuerumbuchung", IMPORT: "Import", INCOMING: "Beleg", INCOMING_PAYMENT: "Zahlung eines Belegs", BANK: "Bank", CASH: "Kasse",
+    ASSET: "Anlage", MANUAL: "Von Hand", COMPUTED: "Berechnet", IMPORTED: "Übernommen", UPLOAD: "Hochgeladen", FINTS: "Kontoabruf",
+  },
+  source: { MANUAL: "Von Hand", LINE: "Aus einem Beleg", OPENING: "Anfangsbestand", ECB: "Europäische Zentralbank", ECB_DAILY: "Europäische Zentralbank", BMF_MONTHLY: "Bundesfinanzministerium" },
+  fxRateSource: { MANUAL: "Von Hand", ECB_DAILY: "Europäische Zentralbank", BMF_MONTHLY: "Bundesfinanzministerium" },
+  taxCategory: { S: "Steuerpflichtig", AE: "Steuer schuldet der Kunde", K: "Lieferung in die EU", G: "Ausfuhr", E: "Steuerfrei", Z: "Nullsatz", O: "Nicht steuerbar" },
+  ossCategory: { NONE: "keine", GOODS_DISTANCE: "Warenversand", ELECTRONIC_SERVICE: "Elektronische Leistung" },
+  onQuoteAccept: { NONE: "nichts", ORDER_CONFIRMATION: "Auftragsbestätigung erstellen", INVOICE: "Rechnung erstellen" },
+  debtorMode: { PERSONAL: "je Kunde ein Konto", COLLECTIVE: "ein Sammelkonto" },
+  invoiceAction: { DRAFT: "als Entwurf", FINAL: "sofort ausstellen" },
+  incomeGrouping: { SINGLE: "einzeln", DAILY: "je Tag" },
+  trigger: { PAID_FULL: "vollständig bezahlt", PAID_PARTIAL: "teilweise bezahlt" },
   language: { de: "Deutsch", en: "Englisch" },
   access: { READ: "Ansehen", WRITE: "Bearbeiten" },
   decision: { OSS: "Steuer des Käuferlands", DOMESTIC: "Deutsche Steuer", ACCEPTED: "Angenommen", REJECTED: "Abgelehnt", CONFIRMED: "Bestätigt", REVOKED: "Zurückgezogen" },
@@ -262,7 +300,7 @@ const VALUES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   ossDefaultKind: { GOODS: "Waren", SERVICE: "Leistungen" },
   goodsKind: { GOODS: "Waren", SERVICE: "Leistungen" },
   position: { HEAD: "Kopftext", FOOT: "Fußtext", TERMS_DELIVERY: "Lieferbedingungen", TERMS_PAYMENT: "Zahlungsbedingungen" },
-  mode: { LIVE: "Echtbetrieb", TEST: "Testbetrieb" },
+  mode: { LIVE: "Echtbetrieb", TEST: "Testbetrieb", INVOICE: "Rechnungen", INCOME: "Einnahmen" },
 };
 
 const two = (n: number): string => String(n).padStart(2, "0");
@@ -289,9 +327,14 @@ function textValue(field: string, v: string): string {
   if (field === "taxScheme" || field === "defaultTaxScheme") return taxSchemeLabel(v);
   if (field === "role") return ROLE_LABELS[v as Role] ?? v;
   if (field === "unit") return isKnownUnitCode(v) ? unitLabel(v) : v;
-  if (field === "status" || field === "state" || field === "previousStatus") return STATUS_LABEL[v] ?? v;
-  return VALUES[field]?.[v] ?? v;
+  if (field === "status" || field === "state" || field === "previousStatus") return STATES[v] ?? STATUS_LABEL[v] ?? v;
+  const fixed = VALUES[field];
+  return fixed && Object.hasOwn(fixed, v) ? fixed[v]! : v;
 }
+
+/** Ein technisches Kürzel ohne Übersetzung, das nur in der technischen Ansicht etwas sagt. */
+export const isBareCode = (field: string, v: unknown): boolean => typeof v === "string" && CODE_FIELDS.has(field) && textValue(field, v) === v;
+const CODE_FIELDS: ReadonlySet<string> = new Set([...Object.keys(VALUES), "status", "state", "reasonCode", "format"]);
 
 const number = (n: number, digits = 6): string => new Intl.NumberFormat("de-DE", { maximumFractionDigits: digits, useGrouping: false }).format(n);
 
@@ -322,6 +365,8 @@ export const REFERENCE_FIELDS: Readonly<Record<string, string>> = {
   incomingInvoiceId: "INCOMING_INVOICE",
   receiptId: "INCOMING_INVOICE",
   recurringInvoiceId: "RECURRING",
+  supplierContactId: "CUSTOMER",
+  categoryKey: "BOOKING_CATEGORY",
 };
 
 /** Name zu einer Kennung, `undefined` ohne Treffer. */

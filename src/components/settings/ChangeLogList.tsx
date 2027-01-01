@@ -13,10 +13,10 @@ const wrap = "min-w-0 whitespace-pre-line [overflow-wrap:anywhere]";
 
 function Facts({ facts }: { facts: readonly ChangeFact[] }) {
   return (
-    <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[13rem_minmax(0,1fr)]">
+    <dl className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-4 gap-y-1 text-sm sm:grid-cols-[13rem_minmax(0,1fr)]">
       {facts.map((f, i) => (
         <div key={i} className="contents">
-          <dt className="text-ink-muted max-sm:mt-1">{f.label}</dt>
+          <dt className="text-ink-muted [overflow-wrap:anywhere]">{f.label}</dt>
           <dd className={wrap}>{f.value}</dd>
         </div>
       ))}
@@ -46,11 +46,8 @@ function Changes({ changes }: { changes: readonly ChangeLine[] }) {
 
 function More({ summary, children }: { summary: string; children: React.ReactNode }) {
   return (
-    <details className="group/more text-sm">
-      <summary className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 text-ink-muted hover:text-ink">
-        <span aria-hidden="true" className="transition-transform group-open/more:rotate-90">›</span>
-        {summary}
-      </summary>
+    <details className="text-sm">
+      <summary className="w-fit min-h-8 cursor-pointer content-center text-ink-muted hover:text-ink">{summary}</summary>
       <div className="pb-2 pt-1">{children}</div>
     </details>
   );

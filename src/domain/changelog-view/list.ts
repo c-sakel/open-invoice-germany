@@ -6,7 +6,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { col, csvTable } from "@/domain/export/csv-writer";
 import { dbInternal } from "@/lib/db";
 import { changeLogFilterSchema, type ChangeLogFilter } from "@/schemas/changelog";
-import { actionLabel, describeChange, type ChangeFact, type ChangeLine } from "./describe";
+import { actionLabel, describeChange, nameFromId, type ChangeFact, type ChangeLine } from "./describe";
 import { dateTimeTextDe, REFERENCE_FIELDS } from "./fields";
 import { actionsOf, CHANGE_ACTIONS, CHANGE_AREAS, CHANGE_TARGETS, entitiesOf, STATUS_PREFIX } from "./labels";
 import { actorNames, findChangeTargets, refKey, targetNames, type ChangeRef } from "./names";
@@ -82,7 +82,7 @@ function parsed(json: string): unknown {
 function referencesIn(v: unknown, field: string | null, out: ChangeRef[]): void {
   if (typeof v === "string") {
     const entity = field === null ? undefined : REFERENCE_FIELDS[field];
-    if (entity) out.push({ entity, id: v });
+    if (entity && v !== "") out.push({ entity, id: v });
   } else if (Array.isArray(v)) for (const x of v) referencesIn(x, field, out);
   else if (typeof v === "object" && v !== null) for (const [k, x] of Object.entries(v)) referencesIn(x, k === "from" || k === "to" ? field : k, out);
 }
@@ -97,7 +97,7 @@ async function toViews(orgId: string, rows: readonly Row[]): Promise<ChangeLogVi
   const nameOf = (entity: string, id: string) => names.get(refKey(entity, id));
   return rows.map((r, i) => {
     const target = CHANGE_TARGETS[r.entity];
-    const text = describeChange(r.action, diffs[i], { nameOf });
+    const text = describeChange(r.entity, r.action, diffs[i], { nameOf });
     const current = nameOf(r.entity, r.entityId);
     return {
       id: r.id,
@@ -109,10 +109,10 @@ async function toViews(orgId: string, rows: readonly Row[]): Promise<ChangeLogVi
       action: r.action,
       area: target ? CHANGE_AREAS[target.area] : "Weitere",
       what: target?.label ?? "Daten",
-      target: current ?? text.name,
+      target: current ?? nameFromId(r.entityId) ?? text.name,
       // Nur was es noch gibt, bekommt einen Link.
-      href: target?.path ? (current ? target.path + r.entityId : null) : (target?.page ?? null),
-      did: actionLabel(r.action),
+      href: target?.path ? (current ? target.path + r.entityId : null) : r.action === "DELETE" ? null : (target?.page ?? null),
+      did: actionLabel(r.action, r.entity),
       changes: text.changes,
       facts: text.facts,
       diff: diffs[i],

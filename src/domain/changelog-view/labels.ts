@@ -54,7 +54,7 @@ export const CHANGE_TARGETS: Readonly<Record<string, ChangeTarget>> = {
   CASH_FORECAST: { label: "Geldvorschau", area: "bank" },
   PAYMENT_RULE: { label: "Regel für Zahlungseingänge", area: "bank", page: "/einstellungen/zahlungsregeln" },
   PAYMENT_PROVIDER: { label: "Online-Zahlung", area: "bank", page: "/einstellungen/online-zahlung" },
-  JOURNAL_ENTRY: { label: "Buchung", area: "buchhaltung" },
+  JOURNAL_ENTRY: { label: "Buchung", area: "buchhaltung", page: "/buchhaltung/journal" },
   POSTING_TASK: { label: "Buchungsaufgabe", area: "buchhaltung" },
   LEDGER_ACCOUNT: { label: "Buchungskonto", area: "buchhaltung" },
   ACCOUNTING_PERIOD: { label: "Buchungsmonat", area: "buchhaltung" },

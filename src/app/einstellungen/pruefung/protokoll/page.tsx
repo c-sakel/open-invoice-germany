@@ -19,9 +19,10 @@ export const dynamic = "force-dynamic";
 const PATH = "/einstellungen/pruefung/protokoll";
 const nf = new Intl.NumberFormat("de-DE");
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+/** `wide`: auf schmalen Fenstern die ganze Zeile. */
+function Field({ label, wide = false, children }: { label: string; wide?: boolean; children: ReactNode }) {
   return (
-    <label className="flex min-w-0 flex-col gap-1 text-sm">
+    <label className={`flex min-w-0 flex-col gap-1 text-sm ${wide ? "max-lg:col-span-2" : ""}`}>
       <span className="font-medium text-ink-soft">{label}</span>
       {children}
     </label>
@@ -55,8 +56,8 @@ export default async function ChangeLogPage({ searchParams }: { searchParams: Pr
       <AuditTabs active="protokoll" />
 
       <Card title="Suchen">
-        <form method="get" action={PATH} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Belegnummer oder Name">
+        <form method="get" action={PATH} className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+          <Field label="Belegnummer oder Name" wide>
             <input name="q" defaultValue={query.q} minLength={2} maxLength={100} placeholder="z. B. RE-2027-0012" className={inputCls} />
           </Field>
           <Field label="Von">
@@ -65,7 +66,7 @@ export default async function ChangeLogPage({ searchParams }: { searchParams: Pr
           <Field label="Bis">
             <input type="date" name="bis" defaultValue={query.bis} className={inputCls} />
           </Field>
-          <Field label="Wer">
+          <Field label="Wer" wide>
             <select name="wer" defaultValue={query.wer} className={inputCls}>
               <option value="">Alle</option>
               {people.map((p) => (
@@ -87,7 +88,7 @@ export default async function ChangeLogPage({ searchParams }: { searchParams: Pr
               {options(CHANGE_KINDS)}
             </select>
           </Field>
-          <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-3">
+          <div className="flex flex-wrap items-center gap-2 col-span-2 lg:col-span-3">
             <button className={buttonClass("primary")}>Suchen</button>
             {filtered && (
               <Link href={PATH} className={buttonClass("quiet")}>

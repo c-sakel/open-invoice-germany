@@ -207,7 +207,7 @@ export function AttachmentPanel({
 
       {removed.length > 0 && (
         <details className="border-t border-rule pt-2 text-sm">
-          <summary className="flex min-h-8 cursor-pointer items-center text-ink-muted">Entfernte Anhänge ({removed.length})</summary>
+          <summary className="min-h-8 w-fit cursor-pointer content-center text-ink-muted">Entfernte Anhänge ({removed.length})</summary>
           <p className="text-xs text-ink-muted">Diese Dateien gehören zu einem fertigen Beleg und bleiben deshalb aufbewahrt. Nur du als Inhaber siehst sie.</p>
           <ul className="divide-y divide-rule">
             {removed.map((a) => (

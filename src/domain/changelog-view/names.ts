@@ -8,6 +8,18 @@ export interface ChangeRef {
 
 export const refKey = (entity: string, id: string): string => `${entity}:${id}`;
 
+/** Lieferant und Nummer; ohne lesbare Datei stehen sie in den von Hand erfassten Angaben. */
+function receiptName(r: { number: string | null; supplierName: string | null; manualJson: string | null }): string {
+  const manual = ((): Record<string, unknown> => {
+    try {
+      return (JSON.parse(r.manualJson ?? "{}") ?? {}) as Record<string, unknown>;
+    } catch {
+      return {};
+    }
+  })();
+  return [r.supplierName ?? manual.supplierName, r.number ?? manual.number].filter((v) => typeof v === "string" && v !== "").join(", ") || "ohne Nummer";
+}
+
 /** Nummer oder Name für die häufigsten Ziele, je Art eine Abfrage. Was es nicht mehr gibt, fehlt. */
 export async function targetNames(orgId: string, refs: readonly ChangeRef[]): Promise<Map<string, string>> {
   const byEntity = new Map<string, Set<string>>();
@@ -33,8 +45,13 @@ export async function targetNames(orgId: string, refs: readonly ChangeRef[]): Pr
     load("RECURRING_EXPENSE", (where) => dbInternal.recurringExpense.findMany({ where, select: byName })),
     load("CASH_BOOK", (where) => dbInternal.cashBook.findMany({ where, select: byName })),
     load("PAYMENT_ORDER", async (where) => (await dbInternal.paymentOrder.findMany({ where, select: { id: true } })).map((r) => ({ id: r.id, name: "Auftrag" }))),
-    load("INCOMING_INVOICE", async (where) => (await dbInternal.incomingInvoice.findMany({ where, select: { id: true, number: true, supplierName: true } })).map((r) => ({ id: r.id, name: [r.supplierName, r.number].filter(Boolean).join(", ") || "ohne Nummer" }))),
+    load("INCOMING_INVOICE", async (where) => (await dbInternal.incomingInvoice.findMany({ where, select: { id: true, number: true, supplierName: true, manualJson: true } })).map((r) => ({ id: r.id, name: receiptName(r) }))),
+    load("DUNNING", ({ id }) => dbInternal.dunning.findMany({ where: { id, invoice: { orgId } }, select: byNumber }).then((l) => l.map((r) => ({ id: r.id, name: r.number })))),
+    load("JOURNAL_ENTRY", async (where) => (await dbInternal.journalEntry.findMany({ where, select: { id: true, seq: true, fiscalYear: true } })).map((r) => ({ id: r.id, name: `${r.seq}/${r.fiscalYear}` }))),
+    load("BANK_TRANSACTION", async (where) => (await dbInternal.bankTransaction.findMany({ where, select: { id: true, counterpartyName: true } })).map((r) => ({ id: r.id, name: r.counterpartyName }))),
     load("EXTERNAL_INCOME", async (where) => (await dbInternal.externalIncome.findMany({ where, select: byNumber })).map((r) => ({ id: r.id, name: r.number ?? "ohne Nummer" }))),
+    // Kategorien stehen mit ihrem festen Schlüssel im Protokoll.
+    load("BOOKING_CATEGORY", async ({ id }) => (await dbInternal.bookingCategory.findMany({ where: { orgId, key: id }, select: { key: true, name: true } })).map((c) => ({ id: c.key, name: c.name }))),
     // Benutzer ohne Firma stammen aus der Zeit vor der Zuordnung.
     load("USER", async ({ id }) => (await dbInternal.user.findMany({ where: { id, OR: [{ orgId }, { orgId: null }] }, select: { id: true, email: true } })).map((u) => ({ id: u.id, name: u.email }))),
   ]);
