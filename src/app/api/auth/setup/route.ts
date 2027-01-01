@@ -12,18 +12,26 @@ const schema = z.object({ email: z.email(), password: z.string().min(10) });
 
 const alreadySetUp = () => NextResponse.json({ error: "Es existiert bereits ein Konto." }, { status: 409 });
 
+/** Nacheinander im selben Prozess: gleichzeitige Transaktionen blockieren sich auf SQLite sonst bis zum Zeitlimit. */
+let last: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  const next = last.then(work);
+  last = next.catch(() => undefined);
+  return next;
+}
+
 export async function POST(req: Request) {
   try {
     if ((await dbInternal.user.count()) > 0) return alreadySetUp();
     const { email, password } = schema.parse(await req.json());
     const data = { email, passwordHash: hashPassword(password), role: "INHABER", orgId: await instanceOrgId() };
     // Serializable: von zwei gleichzeitigen Einrichtungen legt genau eine das Inhaberkonto an.
-    const user = await dbInternal
-      .$transaction(async (tx) => ((await tx.user.count()) > 0 ? null : tx.user.create({ data, select: { id: true } })), { isolationLevel: "Serializable" })
-      .catch(async (e: unknown) => {
-        if ((await dbInternal.user.count()) > 0) return null;
-        throw e;
-      });
+    const user = await oneAtATime(() =>
+      dbInternal.$transaction(async (tx) => ((await tx.user.count()) > 0 ? null : tx.user.create({ data, select: { id: true } })), { isolationLevel: "Serializable" }),
+    ).catch(async (e: unknown) => {
+      if ((await dbInternal.user.count()) > 0) return null;
+      throw e;
+    });
     if (!user) return alreadySetUp();
     await setSession(user.id);
     return NextResponse.json({ ok: true });
