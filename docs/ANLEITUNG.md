@@ -31,11 +31,13 @@ Beim allerersten Start führt dich `/setup` zur Einrichtung von E-Mail und Passw
 
 Unter „Einstellungen → Benutzer“ lädst du als Inhaber weitere Personen ein.
 
-- **Rollen:** *Inhaber* darf alles. *Mitarbeit* erledigt die tägliche Arbeit (Rechnungen, Belege, Kunden, Zahlungen), sieht aber keine Zugangsdaten, API-Schlüssel und Benutzer. *Steuerbüro* sieht alles Nötige und lädt es herunter, ändert aber nichts.
-- **Einladung:** Du bekommst einen Link zum Kopieren, auf Wunsch schickt ihn die App per E-Mail. Er gilt 7 Tage und nur einmal. Die Person wählt ihr Passwort selbst.
-- **Enddatum:** Mitarbeit und Steuerbüro kannst du befristen. Nach dem letzten Tag endet der Zugang von selbst.
+- **Vorlagen:** *Inhaber* darf alles. *Mitarbeit* erledigt die tägliche Arbeit (Rechnungen, Belege, Kunden, Zahlungen), sieht aber keine Zugangsdaten, API-Schlüssel und Benutzer. *Steuerbüro* sieht alles Nötige und lädt es herunter, ändert aber nichts. *Nur Zeiten* erfasst Stunden auf Projekte und sieht keine Rechnungen, Belege und Kontoumsätze.
+- **Eigene Auswahl:** Unter den Vorlagen stehen acht Bereiche, von Rechnungen bis Einstellungen. Wähle je Bereich „Kein Zugriff“, „Ansehen“ oder „Bearbeiten“. Benutzer, Zugangsdaten und API-Schlüssel bleiben immer beim Inhaber.
+- **Einladung:** E-Mail-Adresse eintragen, Vorlage antippen, dann „Per E-Mail einladen“ oder „Link zum Kopieren erstellen“. Der Link gilt 7 Tage und nur einmal. Die Person wählt ihr Passwort selbst.
+- **Enddatum:** Alle außer Inhaber kannst du befristen. Nach dem letzten Tag endet der Zugang von selbst.
 - **2FA verlangen:** Die Person muss den zweiten Faktor einrichten, bevor sie etwas anderes sieht.
-- **Sperren, Rolle ändern, entfernen** wirkt sofort und beendet die Anmeldung auf allen Geräten. Der letzte aktive Inhaber bleibt immer erhalten.
+- **Eine Person antippen** zeigt Rechte, letzte Anmeldung und darunter „Was die Person getan hat“.
+- **Sperren, Vorlage wechseln, entfernen** wirkt sofort und beendet die Anmeldung auf allen Geräten. Der letzte aktive Inhaber bleibt immer erhalten.
 - Bestehende Konten sind nach dem Update Inhaber.
 
 ### Zwei-Faktor-Anmeldung (2FA) und Passwort vergessen
@@ -537,7 +539,7 @@ Im Beleg-Editor wählst du unter „Steuerschema" eine von **acht** Optionen —
 ## 5. Datensicherung & Betrieb
 
 - **Backup**: Die SQLite-Datei `prisma/dev.db` (bzw. die PostgreSQL-Datenbank) regelmäßig sichern. Aufbewahrungsfrist beachten (siehe COMPLIANCE.md).
-- **Mehrbenutzer/Internet**: Die App hat eine eingebaute Anmeldung mit drei festen Rollen (siehe „Benutzer einladen" oben). Betreibe sie in Produktion **immer** hinter HTTPS mit gesetztem `AUTH_SECRET`. Siehe [SECURITY.md](../SECURITY.md).
+- **Mehrbenutzer/Internet**: Die App hat eine eingebaute Anmeldung mit Rechten je Person (siehe „Benutzer einladen" oben). Betreibe sie in Produktion **immer** hinter HTTPS mit gesetztem `AUTH_SECRET`. Siehe [SECURITY.md](../SECURITY.md).
 - **PostgreSQL/Docker**: `docker compose up -d` mit dem fertigen Image `ghcr.io/c-sakel/open-invoice-germany` (siehe README, Abschnitt „Mit Docker“).
 - **API-Dokumentation im Container**: `/api/docs` (Swagger UI) und `GET /api/v1/openapi.json` lesen die committete Datei `openapi/openapi.json` zur Laufzeit relativ zu `process.cwd()`. Im Docker-Image legt das Next.js-Tracing sie im Standalone-Output ab; der Build bricht ab, wenn sie (oder eine andere zur Laufzeit gelesene Datei) dort fehlt.
 

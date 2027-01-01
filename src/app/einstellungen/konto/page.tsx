@@ -3,8 +3,8 @@ import { PasswordChangeForm } from "@/components/settings/PasswordChangeForm";
 import { TwoFactorSettings } from "@/components/settings/TwoFactorSettings";
 import { accountSecurityStatus } from "@/domain/auth/two-factor";
 import { passwordResetAvailability } from "@/domain/auth/password-reset";
-import { ROLE_HINTS, ROLE_LABELS } from "@/lib/auth/roles";
-import { getViewer } from "@/lib/auth/server";
+import { ROLE_LABELS, describeGrant } from "@/lib/auth/roles";
+import { getAccessViewer } from "@/lib/auth/viewer-access";
 
 /**
  * Konto (Phase 14a, Task 9, R12) — im Unterschied zu den anderen Einstellungsseiten KEINE
@@ -14,7 +14,7 @@ import { getViewer } from "@/lib/auth/server";
 export const dynamic = "force-dynamic";
 
 export default async function AccountSettingsPage() {
-  const viewer = await getViewer();
+  const viewer = await getAccessViewer();
   const security = viewer ? await accountSecurityStatus(viewer.id) : { totpEnabledAt: null, recoveryCodesRemaining: 0 };
   const reset = await passwordResetAvailability();
   const resetText = reset.available
@@ -31,7 +31,7 @@ export default async function AccountSettingsPage() {
       )}
       {viewer && (
         <p className="text-sm text-ink-soft">
-          Deine Rolle: <span className="font-medium text-ink">{ROLE_LABELS[viewer.role]}</span>. {ROLE_HINTS[viewer.role]}
+          Deine Rolle: <span className="font-medium text-ink">{ROLE_LABELS[viewer.role]}</span>. {describeGrant(viewer)}
         </p>
       )}
 

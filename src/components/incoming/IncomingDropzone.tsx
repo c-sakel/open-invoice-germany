@@ -1,13 +1,11 @@
 "use client";
 
-import { useMayEdit } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { useRole } from "@/components/auth/RoleProvider";
+import { useMayEdit } from "@/components/auth/RoleProvider";
 import { PageHeader } from "@/components/PageHeader";
 import { Button, buttonClass } from "@/components/ui/Button";
-import { canWrite } from "@/lib/auth/roles";
 import { CameraCapture, DocTypeChoice } from "./CameraCapture";
 import { bookAllLabel, bookingHref, classifyUploadReply, planUploads, validationLabel, MAX_UPLOAD_FILES, type UploadOutcome } from "./incoming-ui";
 
@@ -75,7 +73,7 @@ export function IncomingDropzone({ booking = false, scan = false }: Props) {
     if (input.current) input.current.value = "";
   }
 
-  const allowed = canWrite(useRole());
+  const allowed = useMayEdit("BELEGE");
   useEffect(() => {
     if (!allowed) return;
     let gone: ReturnType<typeof setTimeout> | undefined;

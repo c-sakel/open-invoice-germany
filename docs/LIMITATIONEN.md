@@ -13,12 +13,15 @@ Datumsangaben zu Altbelegen beziehen sich auf den Programmstand; maßgeblich ist
 - **Belegnummern sind instanzweit, nicht je Organisation eindeutig.** `Invoice.number` (ebenso die Nummern der anderen Belegarten) trägt im Schema einen globalen Unique-Index, während die Nummernkreise (`NumberRange`) je Organisation zählen. Zwei Organisationen in derselben Instanz mit gleichem Präfix/Muster (Default `RE-<Jahr>-<lfd>`) kollidieren daher bei der Festschreibung der jeweils zweiten (Unique-Constraint, im Scheduler als `FAILED` protokolliert). Die Software ist auf eine Organisation je Instanz ausgelegt; bei mehreren Organisationen muss der Betreiber unterschiedliche Präfixe konfigurieren (Einstellungen → Nummernkreise). Eine Umstellung auf `@@unique([orgId, number])` ist eine Schemaänderung für SQLite und Postgres und bewusst nicht vorgesehen.
 
 ### Benutzer und Rollen
-- **Drei feste Rollen**, keine Rechte je Funktion oder Kunde: Inhaber (alles), Mitarbeit (tägliche Arbeit), Steuerbüro (nur ansehen und herunterladen).
+- **Rechte gelten je Bereich**, nicht je Kunde, Projekt oder einzelner Funktion. Es gibt acht Bereiche mit „Kein Zugriff“, „Ansehen“ und „Bearbeiten“. Wer Rechnungen bearbeiten darf, darf sie auch festschreiben und verschicken.
+- **Bereiche hängen zusammen:** Wer Rechnungen schreibt, kann Kunden und Produkte im Formular auswählen und dort neu anlegen, auch ohne Zugriff auf die Kundenliste. Wer Zeiten erfasst, sieht dabei die Namen der Kunden.
+- **Einstellungen freigeben** öffnet Firmendaten, Briefpapier, Nummernkreise, Mahnstufen und Zahlungsmethoden. Benutzer, API, Webhooks, Plugins, E-Mail-Zugang, Kontoabruf und Online-Zahlung bleiben beim Inhaber.
+- **„Was die Person getan hat“** zeigt, was das Änderungs- und das Aktivitätsprotokoll festhalten. Reines Ansehen und Herunterladen steht dort nicht. Aufgaben im Hintergrund und Änderungen über die API stehen unter keiner Person.
 - **API-Schlüssel und Webhooks gehören dem Unternehmen**, nicht einer Person. Sie gelten weiter, wenn du einen Benutzer sperrst. Kennt die Person einen Schlüssel, widerrufe ihn unter „Einstellungen → API“.
 - **Der MCP-Server** läuft auf dem Rechner des Betreibers mit direktem Datenbankzugriff und kennt keine Rollen.
 - **Knöpfe zum Ändern:** Auf Rechnungen, Dokumenten, Abos, Kunden, Belegen, Einnahmen, Bank und Mahnungen sieht das Steuerbüro nur noch, was es ansehen und herunterladen darf. Aufgaben an diesen Seiten sieht es nicht. Einzelne Knöpfe gibt es noch, zum Beispiel „Rechnung schreiben“ auf der Startseite. Der Server lehnt sie ab und sagt, dass die Berechtigung fehlt.
 - **Ansehen kann Ablagen auslösen:** Das Steuerbüro ändert keine Belege. Das System ergänzt beim Öffnen aber fehlende Standardwerte (Mahnstufen, Kunden- und Artikelnummern) oder ein noch fehlendes Archiv-PDF an.
-- **Neue Funktionen darf zuerst nur der Inhaber.** Eine Seite, Route oder Server Action wird erst mit einem Eintrag in `src/lib/auth/access-routes.ts` oder `access-actions.ts` für andere Rollen nutzbar.
+- **Neue Funktionen darf zuerst nur der Inhaber.** Eine Seite, Route oder Server Action wird erst mit einer Stufe in `src/lib/auth/access-routes.ts` oder `access-actions.ts` und einem Bereich in `access-areas.ts` für andere nutzbar.
 
 ### Konto-Sicherheit
 - **Zwei-Faktor und Reset gelten je Konto.** Hat jemand Passwort oder zweiten Faktor verloren und fehlt der Mailversand, hilft nur der Server-Zugang; der Inhaber kann beides nicht für andere zurücksetzen. Ausweg: Konto entfernen und neu einladen.
@@ -668,7 +671,7 @@ Alle Auswertungen sind eine **Vorerfassung**; verbindlich ist die Buchführung d
 Diese Punkte sind keine Lücken, sondern bewusste Projektentscheidungen (Abgrenzung: keine vollständige Buchhaltungssoftware; die einfache Buchführung als Vorerfassung steht im Abschnitt „Buchhaltung“):
 
 - **Bilanz, Jahresabschluss, Lohn, Steuererklärung, Warenwirtschaft.** Es gibt nur einen einfachen Lagerbestand je Artikel (siehe „Lager“). Ein Anlagenverzeichnis mit linearer AfA für die EÜR gibt es (siehe „Buchhaltung“); eine vollständige Anlagenbuchhaltung nicht.
-- **Frei einstellbare Rechte** (es gibt drei feste Rollen, siehe „Benutzer und Rollen“).
+- **Rechte je Kunde, Projekt oder Betrag** (Rechte gibt es je Bereich, siehe „Benutzer und Rollen“).
 - **Kassensystem:** keine offene Ladenkasse, keine Registrierkasse, keine technische Sicherheitseinrichtung (§ 146a AO, KassenSichV); das Kassenbuch ist eine tägliche Aufzeichnung von Hand.
 - **Zweiter Kontoabrufweg:** kein Abruf per Bank-API neben FinTS.
 - **Qualifizierte USt-IdNr.-Bestätigung beim BZSt** (nur VIES, siehe „E-Rechnung").

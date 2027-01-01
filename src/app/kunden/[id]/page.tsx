@@ -1,4 +1,5 @@
 import { buttonClass } from "@/components/ui/Button";
+import { pageRights } from "@/lib/auth/viewer-access";
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -56,13 +57,16 @@ function deDate(d: Date) {
  */
 export default async function KundeDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  // Stammdaten sieht, wer Kunden ansehen darf. Umsatz und Belege gehoeren zu Rechnungen, Belegen und Zeiten.
+  const may = await pageRights();
+  const sales = may.read("RECHNUNGEN");
   const org = await getActiveOrg();
   const isSmallBusiness = effectiveTaxScheme(org) === "KLEINUNTERNEHMER";
   const amountHeader = isSmallBusiness ? "Betrag" : "Brutto";
 
   let overview;
   try {
-    overview = await customerOverview(org.id, id);
+    overview = await customerOverview(org.id, id, undefined, { withDocuments: sales });
   } catch (e) {
     if (e instanceof NotFoundError) notFound();
     throw e;
@@ -71,27 +75,27 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
   const docSettings = await loadDocumentSettings(org.id);
   const currency = docSettings.defaultCurrency;
   const [revenue, behaviour] = await Promise.all([
-    monthlyRevenue(org.id, { customerId: id, months: 24, currency }),
-    paymentBehaviour(org.id, { customerId: id }),
+    sales ? monthlyRevenue(org.id, { customerId: id, months: 24, currency }) : [],
+    sales ? paymentBehaviour(org.id, { customerId: id }) : null,
   ]);
 
-  const [portalSettings, portalStatus, portalEventRows] = await Promise.all([
-    loadPortalSettings(org.id),
-    getPortalLinkStatus(org.id, id),
-    listPortalEvents(org.id, id, { limit: 10 }),
-  ]);
-  const portalEvents = await labelPortalEvents(org.id, portalEventRows.items);
+  const portal = may.write("KUNDEN", "RECHNUNGEN")
+    ? await (async () => {
+        const [settings, status, events] = await Promise.all([loadPortalSettings(org.id), getPortalLinkStatus(org.id, id), listPortalEvents(org.id, id, { limit: 10 })]);
+        return { settings, status, events: await labelPortalEvents(org.id, events.items) };
+      })()
+    : null;
 
   const { customer } = overview;
-  const [totals, roleOf, incomingCount] = await Promise.all([contactTotals(org.id, [id]).then((m) => m.get(id) ?? []), loadContactRoles(org.id, [id]), dbInternal.incomingInvoice.count({ where: { orgId: org.id, supplierContactId: id } })]);
-  const [notes, tasks, files, times] = await Promise.all([listCustomerNotes(org.id, id), openTasksFor(org.id, { type: "CUSTOMER", id }), listAttachments(org.id, "CUSTOMER", id), openTimes(org.id, id)]);
+  const [totals, roleOf, incomingCount] = await Promise.all([sales ? contactTotals(org.id, [id]).then((m) => m.get(id) ?? []) : [], loadContactRoles(org.id, [id]), may.read("BELEGE") ? dbInternal.incomingInvoice.count({ where: { orgId: org.id, supplierContactId: id } }) : 0]);
+  const [notes, tasks, files, times] = await Promise.all([listCustomerNotes(org.id, id), openTasksFor(org.id, { type: "CUSTOMER", id }), listAttachments(org.id, "CUSTOMER", id), may.read("PROJEKTE") ? openTimes(org.id, id) : []]);
   const hasVatId = Boolean(customer.vatId?.trim());
   const vatChecks = hasVatId ? await listVatIdChecks(org.id, id, 10) : [];
   const { current, prior } = revenueWithPriorYear(revenue);
   // Puenktlich/verspaetet als Anzahl bezahlter Rechnungen (onTimeShare ist ein Anteil 0..1).
-  const onTime = behaviour.onTimeShare === null ? 0 : Math.round(behaviour.onTimeShare * behaviour.paidCount);
+  const onTime = !behaviour || behaviour.onTimeShare === null ? 0 : Math.round(behaviour.onTimeShare * behaviour.paidCount);
   const punctuality: StackedSegment[] =
-    behaviour.onTimeShare === null
+    !behaviour || behaviour.onTimeShare === null
       ? []
       : [
           { key: "ontime", label: "Pünktlich", value: onTime, valueLabel: String(onTime), color: CHART_COLORS.ledger },
@@ -119,7 +123,7 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
         </IfAllowed>
       </div>
 
-      <ContactTotalsCards totals={totals} smallBusiness={isSmallBusiness} supplier={incomingCount > 0} contactName={customer.name} />
+      {sales && <ContactTotalsCards totals={totals} smallBusiness={isSmallBusiness} supplier={incomingCount > 0} contactName={customer.name} />}
 
       {incomingCount > 0 && (
         <p className="text-sm text-ink-soft">
@@ -173,136 +177,142 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
         </Card>
       )}
 
-      <IfAllowed>
+      {portal && (
         <Card title="Kundenportal">
           <PortalLinkCard
             customerId={id}
-            portalEnabled={portalSettings.enabled}
+            portalEnabled={portal.settings.enabled}
             customerArchived={customer.isArchived}
             link={
-              portalStatus
+              portal.status
                 ? {
-                    active: portalStatus.active,
-                    createdAt: portalStatus.createdAt.toISOString(),
-                    expiresAt: portalStatus.expiresAt.toISOString(),
-                    revokedAt: portalStatus.revokedAt?.toISOString() ?? null,
-                    lastViewedAt: portalStatus.lastViewedAt?.toISOString() ?? null,
-                    viewCount: portalStatus.viewCount,
+                    active: portal.status.active,
+                    createdAt: portal.status.createdAt.toISOString(),
+                    expiresAt: portal.status.expiresAt.toISOString(),
+                    revokedAt: portal.status.revokedAt?.toISOString() ?? null,
+                    lastViewedAt: portal.status.lastViewedAt?.toISOString() ?? null,
+                    viewCount: portal.status.viewCount,
                   }
                 : null
             }
-            events={portalEvents.map((e) => ({ id: e.id, at: e.at.toISOString(), kind: e.kind, fileKind: e.fileKind, docNumber: e.docNumber }))}
+            events={portal.events.map((e) => ({ id: e.id, at: e.at.toISOString(), kind: e.kind, fileKind: e.fileKind, docNumber: e.docNumber }))}
             defaultRecipient={customer.invoiceEmail?.trim() || customer.email?.trim() || ""}
           />
         </Card>
-      </IfAllowed>
+      )}
 
-      <Card title="Zahlungsverhalten">
-        <div className="grid gap-4 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-8">
-          <Kpi
-            label="Ø Tage bis zur Zahlung"
-            value={behaviour.avgDaysToPay === null ? "—" : `${behaviour.avgDaysToPay} Tage`}
-            hint={behaviour.paidCount === 0 ? "keine bezahlten Rechnungen" : `${behaviour.paidCount} bezahlte Rechnung(en)`}
+      {behaviour && (
+        <Card title="Zahlungsverhalten">
+          <div className="grid gap-4 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-8">
+            <Kpi
+              label="Ø Tage bis zur Zahlung"
+              value={behaviour.avgDaysToPay === null ? "—" : `${behaviour.avgDaysToPay} Tage`}
+              hint={behaviour.paidCount === 0 ? "keine bezahlten Rechnungen" : `${behaviour.paidCount} bezahlte Rechnung(en)`}
+            />
+            {punctuality.length > 0 ? (
+              <StackedBar title="Pünktlich bezahlt" segments={punctuality} totalLabel={`${Math.round((behaviour.onTimeShare ?? 0) * 100)} %`} />
+            ) : (
+              <p className="text-sm text-ink-soft">Noch keine Zahlungen, aus denen sich ein Verhalten ableiten lässt.</p>
+            )}
+          </div>
+        </Card>
+      )}
+
+      {sales && (
+        <Card title={isSmallBusiness ? "Umsatz je Monat mit Vorjahr" : "Umsatz je Monat (netto) mit Vorjahr"} action={<CsvLink href={`/api/reports/revenue.csv?months=24&customerId=${encodeURIComponent(id)}&currency=${encodeURIComponent(currency)}`} what="Umsatz dieses Kunden" />}>
+          <ResponsiveBarChart
+            title={isSmallBusiness ? "Umsatz je Monat (12 Monate)" : "Umsatz je Monat (netto, 12 Monate)"}
+            data={current}
+            compare={prior}
+            compareLabel="Vorjahr"
+            emptyMessage="Noch keine Umsätze im Zeitraum."
           />
-          {punctuality.length > 0 ? (
-            <StackedBar title="Pünktlich bezahlt" segments={punctuality} totalLabel={`${Math.round((behaviour.onTimeShare ?? 0) * 100)} %`} />
-          ) : (
-            <p className="text-sm text-ink-soft">Noch keine Zahlungen, aus denen sich ein Verhalten ableiten lässt.</p>
-          )}
-        </div>
-      </Card>
+        </Card>
+      )}
 
-      <Card title={isSmallBusiness ? "Umsatz je Monat mit Vorjahr" : "Umsatz je Monat (netto) mit Vorjahr"} action={<CsvLink href={`/api/reports/revenue.csv?months=24&customerId=${encodeURIComponent(id)}&currency=${encodeURIComponent(currency)}`} what="Umsatz dieses Kunden" />}>
-        <ResponsiveBarChart
-          title={isSmallBusiness ? "Umsatz je Monat (12 Monate)" : "Umsatz je Monat (netto, 12 Monate)"}
-          data={current}
-          compare={prior}
-          compareLabel="Vorjahr"
-          emptyMessage="Noch keine Umsätze im Zeitraum."
+      {sales && (
+        <CustomerTabs
+          tabs={[
+            {
+              key: "rechnungen",
+              label: `Rechnungen (${overview.invoices.length})`,
+              content: (
+                <DocTable
+                  amountHeader={amountHeader}
+                  caption="Rechnungen"
+                  emptyText="Keine Rechnungen."
+                  rows={overview.invoices.map((r) => ({
+                    id: r.id,
+                    href: `/rechnungen/${r.id}`,
+                    title: r.number ?? "Entwurf",
+                    date: deDate(r.issueDate),
+                    amount: formatCents(r.grossTotalCents),
+                    status: r.effectiveStatus,
+                  }))}
+                />
+              ),
+            },
+            {
+              key: "angebote",
+              label: `Angebote (${overview.quotes.length})`,
+              content: (
+                <DocTable
+                  amountHeader={amountHeader}
+                  caption="Angebote"
+                  emptyText="Keine Angebote."
+                  rows={overview.quotes.map((q) => ({
+                    id: q.id,
+                    href: `/dokumente/${q.id}`,
+                    title: q.number ?? "Entwurf",
+                    date: deDate(q.issueDate),
+                    amount: formatCents(q.grossTotalCents),
+                    status: q.effectiveStatus,
+                  }))}
+                />
+              ),
+            },
+            {
+              key: "lieferscheine",
+              label: `Lieferscheine (${overview.deliveryNotes.length})`,
+              content: (
+                <DocTable
+                  amountHeader={amountHeader}
+                  caption="Lieferscheine"
+                  emptyText="Keine Lieferscheine."
+                  rows={overview.deliveryNotes.map((n) => ({
+                    id: n.id,
+                    href: `/lieferscheine/${n.id}`,
+                    title: n.number ?? "Entwurf",
+                    date: deDate(n.issueDate),
+                    amount: null,
+                    status: n.status,
+                  }))}
+                />
+              ),
+            },
+            {
+              key: "abos",
+              label: `Abos (${overview.recurring.length})`,
+              content: (
+                <DocTable
+                  amountHeader={amountHeader}
+                  caption="Abos"
+                  emptyText="Keine Abos."
+                  dateHeader="Nächste Ausführung"
+                  rows={overview.recurring.map((r) => ({
+                    id: r.id,
+                    href: `/abos/${r.id}`,
+                    title: r.title,
+                    date: deDate(r.nextRunDate),
+                    amount: null,
+                    status: r.status,
+                  }))}
+                />
+              ),
+            },
+          ]}
         />
-      </Card>
-
-      <CustomerTabs
-        tabs={[
-          {
-            key: "rechnungen",
-            label: `Rechnungen (${overview.invoices.length})`,
-            content: (
-              <DocTable
-                amountHeader={amountHeader}
-                caption="Rechnungen"
-                emptyText="Keine Rechnungen."
-                rows={overview.invoices.map((r) => ({
-                  id: r.id,
-                  href: `/rechnungen/${r.id}`,
-                  title: r.number ?? "Entwurf",
-                  date: deDate(r.issueDate),
-                  amount: formatCents(r.grossTotalCents),
-                  status: r.effectiveStatus,
-                }))}
-              />
-            ),
-          },
-          {
-            key: "angebote",
-            label: `Angebote (${overview.quotes.length})`,
-            content: (
-              <DocTable
-                amountHeader={amountHeader}
-                caption="Angebote"
-                emptyText="Keine Angebote."
-                rows={overview.quotes.map((q) => ({
-                  id: q.id,
-                  href: `/dokumente/${q.id}`,
-                  title: q.number ?? "Entwurf",
-                  date: deDate(q.issueDate),
-                  amount: formatCents(q.grossTotalCents),
-                  status: q.effectiveStatus,
-                }))}
-              />
-            ),
-          },
-          {
-            key: "lieferscheine",
-            label: `Lieferscheine (${overview.deliveryNotes.length})`,
-            content: (
-              <DocTable
-                amountHeader={amountHeader}
-                caption="Lieferscheine"
-                emptyText="Keine Lieferscheine."
-                rows={overview.deliveryNotes.map((n) => ({
-                  id: n.id,
-                  href: `/lieferscheine/${n.id}`,
-                  title: n.number ?? "Entwurf",
-                  date: deDate(n.issueDate),
-                  amount: null,
-                  status: n.status,
-                }))}
-              />
-            ),
-          },
-          {
-            key: "abos",
-            label: `Abos (${overview.recurring.length})`,
-            content: (
-              <DocTable
-                amountHeader={amountHeader}
-                caption="Abos"
-                emptyText="Keine Abos."
-                dateHeader="Nächste Ausführung"
-                rows={overview.recurring.map((r) => ({
-                  id: r.id,
-                  href: `/abos/${r.id}`,
-                  title: r.title,
-                  date: deDate(r.nextRunDate),
-                  amount: null,
-                  status: r.status,
-                }))}
-              />
-            ),
-          },
-        ]}
-      />
+      )}
     </div>
   );
 }

@@ -16,7 +16,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname, useSearchPa
 vi.mock("@/app/actions/accounting", () => ({ loadClarifyCountAction: async () => ({ enabled: true, count: 3 }) }));
 vi.mock("@/app/actions/accounting-cash", () => ({ loadMissingReceiptsCountAction: async () => ({ enabled: true, count: 0 }) }));
 
-import { BottomNav } from "@/components/shell/BottomNav";
+import { BottomNav, mobileItemsFor } from "@/components/shell/BottomNav";
 import { CommandPalette } from "@/components/shell/CommandPalette";
 import { ShellProvider, useShell } from "@/components/shell/ShellProvider";
 import { navGroupsFor } from "@/components/shell/Sidebar";
@@ -24,6 +24,7 @@ import { SidebarGroup } from "@/components/shell/SidebarGroup";
 import { UpdateBadge } from "@/components/shell/UpdateBadge";
 import { PrivacyToggle, ThemeToggle } from "@/components/shell/ViewToggles";
 import { canAccess } from "@/lib/auth/access-routes";
+import { rightsOf } from "@/lib/auth/areas";
 import { ROLES } from "@/lib/auth/roles";
 import { parseTheme } from "@/lib/view-prefs";
 
@@ -46,6 +47,22 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe("eigene Rechte im Menü", () => {
+  const hrefs = (rights: Parameters<typeof rightsOf>[1]) => mobileItemsFor({ role: "INDIVIDUELL", rights: rightsOf("NONE", rights) }).map((i) => i.href);
+
+  it("die untere Leiste füllt sich mit dem, was die Person bearbeiten darf", () => {
+    expect(mobileItemsFor("ZEITEN").map((i) => i.href)).toEqual(["/", "/zeiten"]);
+    expect(hrefs({ PROJEKTE: "WRITE", KUNDEN: "READ" })).toEqual(["/", "/zeiten", "/kunden", "/produkte"]);
+    expect(mobileItemsFor("MITARBEIT")).toEqual(mobileItemsFor("INHABER"));
+  });
+
+  it("gesperrte Bereiche fehlen im Menü, Einstellungen führen dann zum eigenen Konto", () => {
+    const groups = navGroupsFor("ZEITEN", true);
+    expect(groups.flatMap((g) => g.items.map((i) => i.href)).filter((h) => /rechnungen|kunden|eingang|bank|buchhaltung/.test(h))).toEqual([]);
+    expect(groups.find((g) => g.key === "einstellungen")?.href).toBe("/einstellungen/konto");
+  });
 });
 
 describe("SidebarGroup", () => {

@@ -40,41 +40,53 @@ const INVOICE_TYPE_LABEL: Record<string, string> = {
   CORRECTION: "Korrekturrechnung",
 };
 
-export async function globalSearch(orgId: string, input: SearchQuery): Promise<SearchResult> {
+/** `may` sagt je Gruppe, ob das Konto sie ansehen darf; gesperrte Gruppen werden nicht abgefragt. */
+export async function globalSearch(orgId: string, input: SearchQuery, may: (group: SearchGroupKey) => boolean = () => true): Promise<SearchResult> {
   const q = ciContains(input.q);
   const take = input.limit;
 
+  const load = <T,>(group: SearchGroupKey, query: () => Promise<T[]>): Promise<T[]> => (may(group) ? query() : Promise.resolve([]));
   const [invoices, documents, deliveryNotes, customers, products] = await Promise.all([
-    dbInternal.invoice.findMany({
-      where: { orgId, OR: [{ number: q }, { customer: { name: q } }] },
-      select: { id: true, number: true, type: true, status: true, customer: { select: { name: true } } },
-      orderBy: { issueDate: "desc" },
-      take,
-    }),
-    dbInternal.quote.findMany({
-      where: { orgId, OR: [{ number: q }, { customer: { name: q } }] },
-      select: { id: true, number: true, kind: true, status: true, customer: { select: { name: true } } },
-      orderBy: { issueDate: "desc" },
-      take,
-    }),
-    dbInternal.deliveryNote.findMany({
-      where: { orgId, OR: [{ number: q }, { customer: { name: q } }] },
-      select: { id: true, number: true, status: true, customer: { select: { name: true } } },
-      orderBy: { createdAt: "desc" },
-      take,
-    }),
-    dbInternal.customer.findMany({
-      where: { orgId, OR: [{ name: q }, { customerNumber: q }, { email: q }] },
-      select: { id: true, name: true, customerNumber: true, email: true },
-      orderBy: { name: "asc" },
-      take,
-    }),
-    dbInternal.product.findMany({
-      where: { orgId, OR: [{ name: q }, { articleNumber: q }] },
-      select: { id: true, name: true, articleNumber: true },
-      orderBy: { name: "asc" },
-      take,
-    }),
+    load("invoices", () =>
+      dbInternal.invoice.findMany({
+        where: { orgId, OR: [{ number: q }, { customer: { name: q } }] },
+        select: { id: true, number: true, type: true, status: true, customer: { select: { name: true } } },
+        orderBy: { issueDate: "desc" },
+        take,
+      }),
+    ),
+    load("documents", () =>
+      dbInternal.quote.findMany({
+        where: { orgId, OR: [{ number: q }, { customer: { name: q } }] },
+        select: { id: true, number: true, kind: true, status: true, customer: { select: { name: true } } },
+        orderBy: { issueDate: "desc" },
+        take,
+      }),
+    ),
+    load("deliveryNotes", () =>
+      dbInternal.deliveryNote.findMany({
+        where: { orgId, OR: [{ number: q }, { customer: { name: q } }] },
+        select: { id: true, number: true, status: true, customer: { select: { name: true } } },
+        orderBy: { createdAt: "desc" },
+        take,
+      }),
+    ),
+    load("customers", () =>
+      dbInternal.customer.findMany({
+        where: { orgId, OR: [{ name: q }, { customerNumber: q }, { email: q }] },
+        select: { id: true, name: true, customerNumber: true, email: true },
+        orderBy: { name: "asc" },
+        take,
+      }),
+    ),
+    load("products", () =>
+      dbInternal.product.findMany({
+        where: { orgId, OR: [{ name: q }, { articleNumber: q }] },
+        select: { id: true, name: true, articleNumber: true },
+        orderBy: { name: "asc" },
+        take,
+      }),
+    ),
   ]);
 
   return {

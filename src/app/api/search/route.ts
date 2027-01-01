@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getActiveOrg } from "@/lib/org";
 import { searchQuerySchema } from "@/schemas/search";
 import { globalSearch } from "@/domain/search/query";
+import { SEARCH_SCOPE } from "@/lib/auth/entity-areas";
+import { pageRights } from "@/lib/auth/viewer-access";
 import { describeError } from "@/lib/safe-error";
 
 export const runtime = "nodejs";
@@ -19,7 +21,8 @@ export async function GET(req: Request) {
     if (!parsed.success) {
       return NextResponse.json({ error: "Ungültige Suchanfrage", details: parsed.error.flatten() }, { status: 400 });
     }
-    const result = await globalSearch(org.id, parsed.data);
+    const may = await pageRights();
+    const result = await globalSearch(org.id, parsed.data, (group) => may.read(...SEARCH_SCOPE[group]));
     return NextResponse.json(result, { headers: { "cache-control": "no-store" } });
   } catch (e) {
     console.error("GET /api/search:", describeError(e));

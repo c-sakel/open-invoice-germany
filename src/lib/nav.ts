@@ -258,7 +258,7 @@ export const SETTINGS_ITEMS: readonly SettingsNavItem[] = [
   { href: "/einstellungen/kontoabruf", label: "Kontoabruf", key: "kontoabruf" },
   { href: "/einstellungen/auslesen", label: "Belege auslesen", key: "auslesen" },
   { href: "/einstellungen/plugins", label: "Plugins", key: "plugins" },
-  { href: "/einstellungen/benutzer", label: "Benutzer", key: "benutzer", keywords: "rechte rollen mitarbeiter steuerberater steuerbüro einladen zugang" },
+  { href: "/einstellungen/benutzer", label: "Benutzer", key: "benutzer", keywords: "rechte berechtigungen benutzerverwaltung nutzer team kollegen zugriff 2fa sperren rollen mitarbeiter steuerberater steuerbüro einladen zugang" },
   // Task 9 (R12): einzige Einstellungsseite OHNE Organisationsbezug — das eigene
   // Anmeldekonto (Passwort). `SettingsTabs` rueckt sie deshalb optisch nach rechts ab.
   { href: "/einstellungen/konto", label: "Konto", key: "konto" },

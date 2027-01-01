@@ -6,8 +6,11 @@
 import { cookies, headers } from "next/headers";
 import { ACTION_HEADER } from "@/lib/auth/action-names";
 import { FORBIDDEN_MESSAGE, TOTP_MESSAGE, judge, requiredActionAccess } from "@/lib/auth/gate";
-import { getCurrentUserId, viewerFromToken } from "@/lib/auth/server";
+import type { Scope } from "@/lib/auth/areas";
+import { canWrite } from "@/lib/auth/roles";
+import { getCurrentUserId } from "@/lib/auth/server";
 import { SESSION_COOKIE } from "@/lib/auth/session";
+import { accessViewerFromToken, type AccessViewer } from "@/lib/auth/viewer-access";
 import { getActiveOrg } from "@/lib/org";
 
 export class AuthRequiredError extends Error {
@@ -36,6 +39,12 @@ async function requestHeaders(): Promise<Pick<Headers, "get"> | null> {
   }
 }
 
+async function currentViewer(): Promise<AccessViewer> {
+  const viewer = await accessViewerFromToken((await cookies()).get(SESSION_COOKIE)?.value);
+  if (!viewer) throw new AuthRequiredError();
+  return viewer;
+}
+
 /**
  * Zweite Pruefung der Rechte in der Server-Aktion selbst (die erste macht der Proxy fuer jede Anfrage): greift auch dann,
  * wenn eine Anfrage am Proxy vorbeikommt. Stufe und Rolle kommen aus derselben Quelle.
@@ -43,8 +52,7 @@ async function requestHeaders(): Promise<Pick<Headers, "get"> | null> {
 async function assertActionAllowed(): Promise<void> {
   const actionId = (await requestHeaders())?.get(ACTION_HEADER) ?? null;
   if (actionId === null) return;
-  const viewer = await viewerFromToken((await cookies()).get(SESSION_COOKIE)?.value);
-  if (!viewer) throw new AuthRequiredError();
+  const viewer = await currentViewer();
   const verdict = judge(viewer, requiredActionAccess(actionId));
   if (verdict !== "ok") throw new AccessDeniedError(verdict === "totp" ? TOTP_MESSAGE : FORBIDDEN_MESSAGE);
 }
@@ -55,6 +63,15 @@ export async function requireSessionActor(): Promise<string> {
   const id = await getCurrentUserId();
   if (id === null) throw new AuthRequiredError();
   return id;
+}
+
+/**
+ * Fuer Aktionen und Routen, deren Bereich erst aus den Daten folgt (Anhang an Rechnung oder Kunde, Kostenstelle an Rechnung
+ * oder Beleg): bearbeiten im genannten Bereich. Ausserhalb einer Anfrage (Skripte, Tests) gibt es kein Konto zu pruefen.
+ */
+export async function requireEditScope(...scope: Scope): Promise<void> {
+  if ((await requestHeaders()) === null) return;
+  if (!canWrite(await currentViewer(), ...scope)) throw new AccessDeniedError(FORBIDDEN_MESSAGE);
 }
 
 /** Wie getActiveOrg, aber nur mit gueltiger Sitzung. */

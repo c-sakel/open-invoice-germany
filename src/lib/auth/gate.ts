@@ -1,11 +1,11 @@
 /**
- * Zentrale Rechte-Entscheidung je Anfrage. Standard ist verboten: Seiten, Routen und Server-Aktionen ohne Eintrag darf nur
+ * Zentrale Rechte-Entscheidung je Anfrage: Stufe und Bereich der Anfrage gegen Rolle und Rechte des Kontos. Standard ist verboten: Seiten, Routen und Server-Aktionen ohne Eintrag darf nur
  * der Inhaber. Wird vom Proxy fuer jede Anfrage aufgerufen, von require-session.ts zusaetzlich in der Aktion selbst.
  */
-import { actionAccess } from "@/lib/auth/access-actions";
-import { isPage, routeAccess } from "@/lib/auth/access-routes";
+import { actionNeed } from "@/lib/auth/access-actions";
+import { isPage, routeNeed } from "@/lib/auth/access-routes";
 import { resolveActionName } from "@/lib/auth/action-names";
-import { allows, type Access } from "@/lib/auth/roles";
+import { allows, type Grant, type Need } from "@/lib/auth/roles";
 import type { Viewer } from "@/lib/auth/server";
 
 export { FORBIDDEN_MESSAGE, TOTP_MESSAGE } from "@/lib/auth/messages";
@@ -26,21 +26,21 @@ export interface GateRequest {
  * Der Pfad zaehlt trotzdem mit: hinter ihm kann eine Route stehen, die die Kopfzeile ignoriert, oder eine Seite, die Next.js
  * mit dem Ergebnis der Aktion ausliefert.
  */
-export function requiredAccess(req: GateRequest): Access[] {
-  if (req.method.toUpperCase() !== "POST" || req.actionId === null) return [routeAccess(req.method, req.pathname)];
-  const action = actionAccess(resolveActionName(req.actionId));
-  if (!isPage(req.pathname)) return [action, routeAccess("POST", req.pathname)];
-  return req.forwarded ? [action] : [action, routeAccess("GET", req.pathname)];
+export function requiredAccess(req: GateRequest): Need[] {
+  if (req.method.toUpperCase() !== "POST" || req.actionId === null) return [routeNeed(req.method, req.pathname)];
+  const action = actionNeed(resolveActionName(req.actionId));
+  if (!isPage(req.pathname)) return [action, routeNeed("POST", req.pathname)];
+  return req.forwarded ? [action] : [action, routeNeed("GET", req.pathname)];
 }
 
 /** Nur die Aktion selbst (zweite Pruefung in require-session.ts, dort spielt der Pfad keine Rolle mehr). */
-export function requiredActionAccess(actionId: string): Access {
-  return actionAccess(resolveActionName(actionId));
+export function requiredActionAccess(actionId: string): Need {
+  return actionNeed(resolveActionName(actionId));
 }
 
-export function judge(viewer: Pick<Viewer, "role" | "mustSetupTotp">, access: Access | readonly Access[]): Verdict {
-  const all = typeof access === "string" ? [access] : access;
-  if (!all.every((a) => allows(viewer.role, a))) return "forbidden";
-  if (viewer.mustSetupTotp && !all.every((a) => a === "self" || a === "public")) return "totp";
+export function judge(viewer: Grant & Pick<Viewer, "mustSetupTotp">, need: Need | readonly Need[]): Verdict {
+  const all = "access" in need ? [need] : need;
+  if (!all.every((n) => allows(viewer, n))) return "forbidden";
+  if (viewer.mustSetupTotp && !all.every((n) => n.access === "self" || n.access === "public")) return "totp";
   return "ok";
 }

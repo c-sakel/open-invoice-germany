@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { SettingsLock } from "@/components/auth/SettingsLock";
 import { PageContainer } from "@/components/PageContainer";
 
 /**
@@ -7,5 +8,9 @@ import { PageContainer } from "@/components/PageContainer";
  * dieser Phase 1600px frei, was fuer ein Einstellungsformular unlesbar waere.
  */
 export default function EinstellungenLayout({ children }: { children: ReactNode }) {
-  return <PageContainer width="form">{children}</PageContainer>;
+  return (
+    <PageContainer width="form">
+      <SettingsLock>{children}</SettingsLock>
+    </PageContainer>
+  );
 }

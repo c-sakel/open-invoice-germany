@@ -3,28 +3,34 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { useRole } from "@/components/auth/RoleProvider";
+import { useGrant } from "@/components/auth/RoleProvider";
 import { FloatingPanel } from "@/components/ui/FloatingPanel";
 import { canAccess } from "@/lib/auth/access-routes";
+import type { Area } from "@/lib/auth/areas";
+import { canWrite, type Grant, type Role } from "@/lib/auth/roles";
 import type { NavIconName } from "@/lib/nav";
 import { NavIcon } from "./NavIcons";
 
 /** Neues anlegen, von jeder Seite aus. Die Reihenfolge folgt der Häufigkeit. */
-export const CREATE_ACTIONS: readonly { href: string; label: string; icon: NavIconName }[] = [
+const CREATE_ACTIONS: readonly { href: string; label: string; icon: NavIconName; /** Die Seite dahinter ist auch zum Ansehen da: hier zaehlt das Bearbeiten. */ edit?: Area }[] = [
   { href: "/rechnungen/neu", label: "Rechnung schreiben", icon: "invoice" },
   { href: "/dokumente/neu", label: "Angebot schreiben", icon: "quote" },
-  { href: "/eingang?scan=1", label: "Beleg scannen", icon: "mail" },
+  { href: "/eingang?scan=1", label: "Beleg scannen", icon: "mail", edit: "BELEGE" },
   { href: "/einnahmen/neu", label: "Einnahme erfassen", icon: "cash" },
+  { href: "/zeiten", label: "Zeit erfassen", icon: "recurring", edit: "PROJEKTE" },
   { href: "/kunden/neu", label: "Kunde anlegen", icon: "customer" },
   { href: "/aufgaben", label: "Aufgabe merken", icon: "check" },
 ];
 
+/** Nur, was das Konto wirklich anlegen darf. */
+export const createActionsFor = (who: Role | Grant) => CREATE_ACTIONS.filter((a) => canAccess(who, a.href) && (!a.edit || canWrite(who, a.edit)));
+
 export function CreateMenu({ onNavigate }: { onNavigate?: () => void }) {
-  const role = useRole();
+  const grant = useGrant();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
-  const actions = CREATE_ACTIONS.filter((a) => canAccess(role, a.href));
-  if (actions.length === 0 || !canAccess(role, "/rechnungen/neu")) return null;
+  const actions = createActionsFor(grant);
+  if (actions.length === 0) return null;
   function close() {
     setOpen(false);
     ref.current?.focus();

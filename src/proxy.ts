@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth/session";
-import { viewerFromToken } from "@/lib/auth/server";
+import { accessViewerFromToken } from "@/lib/auth/viewer-access";
 import { ACTION_HEADER } from "@/lib/auth/action-names";
 import { FORBIDDEN_MESSAGE, TOTP_MESSAGE, judge, requiredAccess, type Verdict } from "@/lib/auth/gate";
 import { settingsHome } from "@/lib/auth/access-routes";
@@ -144,15 +144,15 @@ async function proxyInner(req: NextRequest) {
 
   if (SAFE_METHODS.has(req.method) && PUBLIC_FILES.test(pathname)) return NextResponse.next({ request: { headers } });
 
-  // Rechte (src/lib/auth/gate.ts): Rolle und Sperre stehen in der Datenbank und werden bei jeder Anfrage neu gelesen.
+  // Rechte (src/lib/auth/gate.ts): Rolle, Rechte je Bereich und Sperre stehen in der Datenbank und werden bei jeder Anfrage neu gelesen.
   const access = requiredAccess({ method: req.method, pathname, actionId: req.headers.get(ACTION_HEADER), forwarded: req.headers.has("x-action-forwarded") });
-  const loadViewer = () => viewerFromToken(req.cookies.get(SESSION_COOKIE)?.value);
+  const loadViewer = () => accessViewerFromToken(req.cookies.get(SESSION_COOKIE)?.value);
 
   const isPublic = PUBLIC_EXACT.has(pathname) || PUBLIC_PREFIXES.some((p) => matchesPublicPrefix(pathname, p));
 
   if (isPublic) {
     // Auch ueber oeffentliche Pfade lassen sich Server-Aktionen aufrufen; "/" zeigt Angemeldeten die Startseite.
-    if (access.some((a) => a !== "public") && (mayRunAction(req) || pathname === "/")) {
+    if (access.some((a) => a.access !== "public") && (mayRunAction(req) || pathname === "/")) {
       const viewer = await loadViewer();
       if (viewer) {
         const verdict = judge(viewer, access);
@@ -214,7 +214,7 @@ async function proxyInner(req: NextRequest) {
     // "Einstellungen" im Menue fuehrt alle, die keine Firmeneinstellungen sehen, zum eigenen Konto.
     if (verdict === "forbidden" && pathname === "/einstellungen" && SAFE_METHODS.has(req.method)) {
       const home = req.nextUrl.clone();
-      home.pathname = settingsHome(viewer.role);
+      home.pathname = settingsHome(viewer);
       home.search = "";
       return NextResponse.redirect(home);
     }

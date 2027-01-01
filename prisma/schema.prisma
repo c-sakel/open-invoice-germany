@@ -150,6 +150,7 @@ model Organization {
   ossReturns              OssReturn[]
   users                   User[]
   userInvitations         UserInvitation[]
+  userAccess              UserAccess[]
 }
 
 /// Kunde / Leistungsempfänger.
@@ -1273,7 +1274,7 @@ model User {
   // Benutzer und Rechte. Der Standard ist die Rolle mit den wenigsten Rechten; das Konto der Einrichtung setzt INHABER.
   orgId           String? // null = Konto entstand vor dem Unternehmen (Einrichtung), wird beim Anlegen zugeordnet
   org             Organization? @relation(fields: [orgId], references: [id], onDelete: Restrict)
-  role            String        @default("STEUERBUERO") // INHABER | MITARBEIT | STEUERBUERO
+  role            String        @default("STEUERBUERO") // INHABER | MITARBEIT | STEUERBUERO | ZEITEN | INDIVIDUELL
   blockedAt       DateTime? // gesperrt: keine Anmeldung, keine Sitzung
   accessExpiresAt DateTime? // Zugang endet zu diesem Zeitpunkt (nie bei INHABER)
   totpRequired    Boolean       @default(false) // ohne 2FA nur die Seite Konto
@@ -1288,7 +1289,7 @@ model UserInvitation {
   orgId           String
   org             Organization @relation(fields: [orgId], references: [id])
   email           String
-  role            String // INHABER | MITARBEIT | STEUERBUERO
+  role            String // wie User.role
   totpRequired    Boolean      @default(false)
   accessExpiresAt DateTime?
   tokenHash       String       @unique
@@ -1299,6 +1300,21 @@ model UserInvitation {
   createdAt       DateTime     @default(now())
 
   @@index([orgId, createdAt])
+}
+
+/// Eigene Rechte je Bereich fuer Konten mit der Rolle INDIVIDUELL. Je Adresse statt je Konto: die Auswahl steht schon bei der
+/// Einladung fest. Eine Zeile allein gibt keine Rechte, massgeblich ist zuerst User.role.
+model UserAccess {
+  id         String       @id @default(cuid())
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id])
+  email      String
+  rightsJson String // {"RECHNUNGEN":"READ",...}, Stufen NONE | READ | WRITE
+  updatedBy  String
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@unique([orgId, email])
 }
 
 /// Einmalige Wiederherstellungscodes fuer den zweiten Faktor (nur HMAC gespeichert).
@@ -1345,6 +1361,7 @@ model ChangeLog {
   @@unique([orgId, prevHash])
   @@index([orgId])
   @@index([entity, entityId])
+  @@index([orgId, actor, at])
 }
 
 /// Angebotsannahme-Link (Phase 3b). orgId wie EmailLog als reines Feld ohne Relation
@@ -1691,6 +1708,7 @@ model ActivityLog {
   dataJson   String?
 
   @@index([orgId, entityType, entityId, at])
+  @@index([orgId, actor, at])
 }
 
 /// In-App-Benachrichtigung je Organisation (Phase 8b, Task 3) — erzeugt vom Scheduler-Job

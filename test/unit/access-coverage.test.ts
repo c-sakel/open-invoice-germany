@@ -8,6 +8,7 @@ import ts from "typescript";
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 import { ACTION_ACCESS, actionAccess } from "@/lib/auth/access-actions";
+import { routeScope, scopeOfAction } from "@/lib/auth/access-areas";
 import { PAGE_ACCESS, ROUTE_ACCESS, routeAccess } from "@/lib/auth/access-routes";
 import { proxy } from "@/proxy";
 
@@ -189,6 +190,23 @@ describe("Seiten und Routen", () => {
     expect(routeAccess("HEAD", "/rechnungen/cabc")).toBe("read");
     expect(routeAccess("GET", "/rechnungen/%zz")).toBe("read");
     expect(routeAccess("GET", "/einstellungen/benutzer/")).toBe("owner");
+  });
+});
+
+describe("Arbeitsbereiche", () => {
+  const split = (p: string) => p.split("/").filter(Boolean);
+  const inArea = (a: string) => a === "read" || a === "work";
+
+  it("jede Seite, Route und Aktion zum Ansehen oder Bearbeiten gehoert zu einem Bereich", () => {
+    const hint = "Bitte in src/lib/auth/access-areas.ts einem Bereich zuordnen. Ohne Bereich darf es nur der Inhaber.";
+    expect(Object.entries(PAGE_ACCESS).filter(([p, a]) => inArea(a) && !routeScope("GET", split(p))).map(([p]) => p), hint).toEqual([]);
+    expect(Object.entries(ROUTE_ACCESS).flatMap(([p, ms]) => Object.entries(ms).filter(([m, a]) => inArea(a) && !routeScope(m, split(p))).map(([m]) => `${m} ${p}`)), hint).toEqual([]);
+    expect(Object.entries(ACTION_ACCESS).flatMap(([f, names]) => Object.entries(names).filter(([n, a]) => inArea(a) && !scopeOfAction(f, n)).map(([n]) => `${f}#${n}`)), hint).toEqual([]);
+  });
+
+  it("Benutzer, Zugangsdaten und API bleiben beim Inhaber, egal welche Rechte jemand hat", () => {
+    const owner = Object.entries(PAGE_ACCESS).filter(([, a]) => a === "owner").map(([p]) => p);
+    for (const p of ["/einstellungen/benutzer", "/einstellungen/benutzer/[id]", "/einstellungen/api", "/einstellungen/webhooks", "/einstellungen/plugins", "/einstellungen/email", "/einstellungen/kontoabruf", "/einstellungen/online-zahlung"]) expect(owner, p).toContain(p);
   });
 });
 

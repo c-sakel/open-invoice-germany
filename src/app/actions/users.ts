@@ -5,11 +5,12 @@ import { headers } from "next/headers";
 import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
 import { parseRole } from "@/lib/auth/roles";
 import { resolveBaseUrl } from "@/lib/http/base-url";
-import { inviteUser, invitationPath, renewInvitation, revokeInvitation, sendInvitationMail, type CreatedInvitation } from "@/domain/auth/invitations";
-import { removeUser, setUserBlocked, updateUser } from "@/domain/auth/users";
+import { inviteMember, updateMember } from "@/domain/user-access/rights";
+import { invitationPath, renewInvitation, revokeInvitation, sendInvitationMail, type CreatedInvitation } from "@/domain/auth/invitations";
+import { removeUser, setUserBlocked } from "@/domain/auth/users";
 import { InvalidOperationError } from "@/domain/errors";
 import { describeError } from "@/lib/safe-error";
-import { userIdSchema, type InviteUserInput, type UpdateUserInput } from "@/schemas/user";
+import { userIdSchema, type InviteMemberInput, type UpdateMemberInput } from "@/schemas/user";
 import { actionError } from "./action-error";
 import type { ActionResult } from "./result";
 
@@ -36,10 +37,10 @@ async function invitationResult(orgId: string, inv: CreatedInvitation, role: str
   }
 }
 
-export async function inviteUserAction(input: InviteUserInput, sendMail: boolean): Promise<InvitationResult> {
+export async function inviteUserAction(input: InviteMemberInput, sendMail: boolean): Promise<InvitationResult> {
   try {
     const org = await requireActionOrg();
-    const inv = await inviteUser(org.id, input, await requireSessionActor());
+    const inv = await inviteMember(org.id, input, await requireSessionActor());
     return await invitationResult(org.id, inv, input.role, sendMail === true);
   } catch (e) {
     return actionError(e, "inviteUserAction", "Einladen fehlgeschlagen.");
@@ -67,11 +68,11 @@ export async function revokeInvitationAction(id: string): Promise<ActionResult> 
   }
 }
 
-export async function updateUserAction(id: string, input: UpdateUserInput): Promise<ActionResult> {
+export async function updateUserAction(id: string, input: UpdateMemberInput): Promise<ActionResult> {
   try {
     const org = await requireActionOrg();
-    await updateUser(org.id, userIdSchema.parse(id), input, await requireSessionActor());
-    revalidatePath(PATH);
+    await updateMember(org.id, userIdSchema.parse(id), input, await requireSessionActor());
+    revalidatePath(PATH, "layout");
     return { ok: true, message: "Gespeichert." };
   } catch (e) {
     return actionError(e, "updateUserAction", "Speichern fehlgeschlagen.");

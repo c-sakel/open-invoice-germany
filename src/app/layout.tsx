@@ -4,10 +4,10 @@ import { redirect } from "next/navigation";
 import "@fontsource-variable/figtree";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./globals.css";
-import { getViewer } from "@/lib/auth/server";
-import { canWrite } from "@/lib/auth/roles";
+import { getAccessViewer, rightsFor } from "@/lib/auth/viewer-access";
+import { notificationWhere } from "@/domain/user-access/visible";
 import { ReadOnlyHint } from "@/components/auth/ReadOnlyHint";
-import { RoleProvider } from "@/components/auth/RoleProvider";
+import { PageRoleProvider } from "@/components/auth/RoleProvider";
 import { AppShell } from "@/components/shell/AppShell";
 import { SlimShell } from "@/components/shell/SlimShell";
 import { getUpdateNotice } from "@/domain/system/update-check";
@@ -84,7 +84,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     );
   }
 
-  const viewer = await getViewer();
+  const viewer = await getAccessViewer();
 
   if (!viewer) {
     // Task 9 (R12), praezisiert in Fix-Welle 4 (must 2): `src/proxy.ts` verwirft eine
@@ -128,7 +128,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     orgName = result.org.legalName;
     brand = result.brand;
     try {
-      [unread, showStock] = await Promise.all([unreadCount(result.org.id), stockInUse(result.org.id)]);
+      [unread, showStock] = await Promise.all([notificationWhere(result.org.id, rightsFor(viewer)).then((visible) => unreadCount(result.org.id, visible)), stockInUse(result.org.id)]);
     } catch {
       // Benachrichtigungszaehler ist best effort — Shell trotzdem rendern
     }
@@ -138,12 +138,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="de" {...viewAttributes(parseTheme(jar.get(THEME_COOKIE)?.value), jar.get(PRIVATE_COOKIE)?.value === "1")} suppressHydrationWarning>
       <body className="min-h-screen bg-paper text-ink font-sans antialiased">
-        <RoleProvider role={viewer.role}>
+        <PageRoleProvider role={viewer.role} rights={viewer.rights}>
         <AppShell orgName={orgName} unreadCount={unread} appVersion={pkg.version} update={getUpdateNotice(pkg.version)} brand={brand} showStock={showStock}>
-          {!canWrite(viewer.role) && <ReadOnlyHint />}
+          <ReadOnlyHint />
           {children}
         </AppShell>
-        </RoleProvider>
+        </PageRoleProvider>
       </body>
     </html>
   );
