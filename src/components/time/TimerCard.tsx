@@ -17,6 +17,7 @@ export interface TimerView {
   projectColor: string | null;
   customerName: string;
   activity: string;
+  projectId: string | null;
   /** Bereits vergangen beim Laden der Seite (Uhr des Servers). */
   elapsedMs: number;
   startedLabel: string;

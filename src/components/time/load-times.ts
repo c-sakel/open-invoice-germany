@@ -16,7 +16,7 @@ export async function loadTimerView(orgId: string, me: string, now: Date): Promi
   if (!timer) return null;
   const started = new Intl.DateTimeFormat("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: BERLIN_TZ }).format(timer.startedAt);
   return {
-    customerName: timer.customerName, projectName: timer.projectName, projectColor: timer.projectColor, activity: timer.activity,
+    customerName: timer.customerName, projectId: timer.projectId, projectName: timer.projectName, projectColor: timer.projectColor, activity: timer.activity,
     elapsedMs: now.getTime() - timer.startedAt.getTime(), startedLabel: `${started} Uhr`,
   };
 }

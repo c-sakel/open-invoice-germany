@@ -39,6 +39,9 @@ import { TasksCard } from "@/components/task/TasksCard";
 import { openTasksFor } from "@/domain/task/tasks";
 import { listAttachments } from "@/domain/attachment/manage";
 import { listCustomerNotes } from "@/domain/customer/notes";
+import { ProjectCard } from "@/components/project/ProjectCard";
+import { projectFigures } from "@/domain/project/figures";
+import { listProjects } from "@/domain/project/manage";
 import { durationLabel } from "@/domain/time/calc";
 import { openTimes } from "@/domain/time/entries";
 import { berlinDateKey } from "@/lib/berlin-time";
@@ -85,6 +88,8 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
   const { customer } = overview;
   const [totals, roleOf, incomingCount] = await Promise.all([contactTotals(org.id, [id]).then((m) => m.get(id) ?? []), loadContactRoles(org.id, [id]), dbInternal.incomingInvoice.count({ where: { orgId: org.id, supplierContactId: id } })]);
   const [notes, tasks, files, times] = await Promise.all([listCustomerNotes(org.id, id), openTasksFor(org.id, { type: "CUSTOMER", id }), listAttachments(org.id, "CUSTOMER", id), openTimes(org.id, id)]);
+  const { rows: projects, total: projectTotal } = await listProjects(org.id, { customerId: id, limit: 6 });
+  const projectNumbers = await projectFigures(org.id, projects.map((p) => p.id));
   const hasVatId = Boolean(customer.vatId?.trim());
   const vatChecks = hasVatId ? await listVatIdChecks(org.id, id, 10) : [];
   const { current, prior } = revenueWithPriorYear(revenue);
@@ -133,10 +138,35 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
       {times.length > 0 && (
         <p className="text-sm text-ink-soft">
           Noch nicht berechnet:{" "}
-          <Link href="/zeiten" className="font-medium text-pen hover:underline">
+          <Link href={`/zeiten?ansicht=liste&kunde=${id}&status=open`} className="font-medium text-pen hover:underline">
             {durationLabel(times.reduce((s, t) => s + t.minutes, 0))} ansehen
           </Link>
         </p>
+      )}
+
+      {projects.length > 0 && (
+        <section aria-label="Projekte" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-[1.0625rem] font-semibold tracking-tight text-ink">Projekte</h2>
+            <div className="flex flex-wrap gap-2">
+              {projectTotal > projects.length && (
+                <Link href={`/projekte?status=alle&kunde=${id}`} className={buttonClass("quiet", "sm")}>
+                  Alle {projectTotal} ansehen
+                </Link>
+              )}
+              <IfAllowed href="/projekte/neu">
+                <Link href={`/projekte/neu?kunde=${id}`} className={buttonClass("secondary", "sm")}>
+                  Projekt anlegen
+                </Link>
+              </IfAllowed>
+            </div>
+          </div>
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {projects.map((p) => (
+              <ProjectCard key={p.id} project={p} figures={projectNumbers.get(p.id)!} />
+            ))}
+          </ul>
+        </section>
       )}
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
