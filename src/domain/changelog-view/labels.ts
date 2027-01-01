@@ -107,6 +107,7 @@ export const CHANGE_TARGETS: Readonly<Record<string, ChangeTarget>> = {
   CONTROL_REPORT: { label: "Kontrollbericht", area: "programm", page: "/einstellungen/pruefung/berichte" },
   NUMBER_GAP: { label: "Lücke bei den Nummern", area: "programm", page: "/einstellungen/pruefung/nummern" },
   RETENTION_HOLD: { label: "Aufbewahrungsfrist", area: "programm", page: "/einstellungen/pruefung/aufbewahrung" },
+  EXTERNAL_ARCHIVE: { label: "Zweites Archiv", area: "programm", page: "/einstellungen/pruefung/archiv" },
   RESTORE_TEST: { label: "Probe der Rücksicherung", area: "programm", page: "/einstellungen/pruefung" },
   SYSTEM: { label: "Programm", area: "programm", page: "/einstellungen/pruefung" },
   SYSTEM_VERSION: { label: "Programmversion", area: "programm" },

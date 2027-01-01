@@ -27,7 +27,7 @@ import { isSchedulerStopping } from "./loop";
 import { inflightJobs } from "./inflight";
 import { HEARTBEAT_MS, STALE_MS, startLockHeartbeat } from "./lock";
 
-export type SchedulerJob = "fx" | "dunning" | "postal" | "recurring" | "auto-send" | "archive" | "mailbox" | "plugins" | "shops" | "extraction" | "bank-fetch" | "online-payments" | "payment-rules" | "accounting" | "reports" | "notifications" | "webhooks" | "audit" | "controls" | "cleanup";
+export type SchedulerJob = "fx" | "dunning" | "postal" | "recurring" | "auto-send" | "archive" | "mailbox" | "plugins" | "shops" | "extraction" | "bank-fetch" | "online-payments" | "payment-rules" | "accounting" | "reports" | "notifications" | "webhooks" | "audit" | "external-archive" | "controls" | "cleanup";
 
 export interface JobResult {
   job: SchedulerJob;
@@ -51,7 +51,7 @@ export interface JobResult {
 // Outbox) folgt auf "payment-rules", damit Zahlungen desselben Laufs schon gebucht werden. "reports" (Auswertungen an die
 // Steuerberatung, nur mit eingeschalteter Automatik) folgt auf "accounting", damit die Zahlen vollstaendig sind.
 // "controls" (Kontrollen und Kontrollbericht) folgt auf "audit", damit die frische Kettenpruefung schon mitzaehlt.
-export const JOB_ORDER: SchedulerJob[] = ["fx", "recurring", "auto-send", "dunning", "postal", "archive", "mailbox", "plugins", "shops", "extraction", "bank-fetch", "online-payments", "payment-rules", "accounting", "reports", "notifications", "webhooks", "audit", "controls", "cleanup"];
+export const JOB_ORDER: SchedulerJob[] = ["fx", "recurring", "auto-send", "dunning", "postal", "archive", "mailbox", "plugins", "shops", "extraction", "bank-fetch", "online-payments", "payment-rules", "accounting", "reports", "notifications", "webhooks", "audit", "external-archive", "controls", "cleanup"];
 /** Zeitlimit je Job. Danach: FAILED "timeout" + Alarm; die Sperre bleibt bis zum tatsaechlichen Ende. */
 export const JOB_TIMEOUT_MS = 20 * 60 * 1000;
 

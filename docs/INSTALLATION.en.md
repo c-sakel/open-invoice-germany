@@ -38,7 +38,7 @@ Then open `http://localhost:3000` and create your account under `/setup`. The ap
 
 The image is built from the Next.js standalone output and contains only what the server needs at runtime — no screenshots, docs, tests or dev dependencies (the build context is an allowlist in `.dockerignore`). It runs as the unprivileged user `node` (UID 1000) with `tini` as init — program files belong to root, only the data directories are writable; the compose file additionally drops all Linux capabilities. Migrations run on every start (`prisma migrate deploy`).
 
-Two named volumes hold the data next to `oig-db`: `oig-attachments` (document attachments, `ATTACHMENTS_DIR`) and `oig-archive` (write-once document archive, `ARCHIVE_DIR`). Back up all three.
+Two named volumes hold the data next to `oig-db`: `oig-attachments` (document attachments, `ATTACHMENTS_DIR`) and `oig-archive` (write-once document archive, `ARCHIVE_DIR`). Back up all three. In addition, S3 storage with a deletion lock can be connected under `Einstellungen → Prüfung → Zweites Archiv`; it does not replace the backup. For storage in your own network: `S3_ARCHIVE_ALLOW_PRIVATE=1`.
 
 **Upgrading from an image before 1.0.1** (it ran as root): the volumes still belong to root, and the container refuses to start with a hint. Change the owner once:
 

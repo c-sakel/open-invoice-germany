@@ -12,6 +12,7 @@ import { cashDaily } from "./list/cash-daily";
 import { chain } from "./list/chain";
 import { dbGuard } from "./list/db-guard";
 import { disk } from "./list/disk";
+import { externalArchive } from "./list/external-archive";
 import { invoicesBooked } from "./list/invoices-booked";
 import { monthsOpen } from "./list/months-open";
 import { numberDuplicates } from "./list/numbers-duplicates";
@@ -48,6 +49,7 @@ export const CONTROLS: readonly ControlDef[] = [
   dbGuard,
   archiveComplete,
   archiveFiles,
+  externalArchive,
   backup,
   restoreTest,
   disk,

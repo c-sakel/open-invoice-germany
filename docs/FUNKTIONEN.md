@@ -437,6 +437,12 @@ Festschreibung (Entwurf → unveränderbar), lückenlose Nummernkreise, append-o
 
 Write-once-Belegarchiv (PDF, CII und UBL im Stand der ersten Ausgabe), Sperren im Programm und in der Datenbank mit Prüfständen außerhalb davon, regelmäßige Prüfung von Hash-Kette und Belegarchiv, ein lesbares **Änderungsprotokoll** mit altem und neuem Wert für alle steuerlich erheblichen Daten (Suche, Filter, CSV), **Kontrollen auf einen Blick** (Nummernlücken, zeitgerechtes Buchen, Abstimmung von Bank, Kasse und Journal, Sicherung, Zugänge) mit unveränderlichem Monatsbericht, eine geführte **Verfahrensdokumentation** mit unveränderlichen Fassungen als PDF, Aufbewahrungsfristen, auf Wunsch automatischer Monatsabschluss, **Prüfpaket** für die Betriebsprüfung (Z3) mit allen steuerlich erheblichen Tabellen, Originalen, Abstimmung und Prüfsummen, nur lesender **Prüferzugang** (Z1), begrenzt auf die Jahre der Prüfung, Gegenbuchung statt Löschen von Zahlungen, Vorlagen für Sicherungsskripte, ein Wächter (hängende Hintergrundaufgaben, veraltete Sicherung, wenig Speicherplatz als Pflicht-Benachrichtigung und Alarm-Mail), ein datenbankfreier Liveness-Endpunkt `/api/live` und geordnetes Herunterfahren, das laufende Hintergrundaufgaben zu Ende führt.
 
+### Zweites Archiv (S3)
+
+*Einstellungen → Prüfung → Zweites Archiv*
+
+Kopiert jede Archivdatei von selbst in einen S3-Speicher mit **Object Lock** (Hetzner, Amazon S3 oder ein anderer Anbieter) und sperrt sie dort bis zum Ende ihrer Aufbewahrungsfrist. Mit dabei: Rechnungen, Mahnungen, Belege, Kontoauszüge, Anhänge ausgestellter Belege, Verfahrensdokumentation, Kontrollberichte und täglich das Änderungsprotokoll samt Prüfsummen-Kette und das Buchungsjournal. Der Verbindungstest beweist den Löschschutz mit einem Löschversuch. Danach sieht das Programm regelmäßig nach, meldet fehlende oder veränderte Kopien und holt verlorene Dateien auf Knopfdruck zurück.
+
 ## Schnittstellen und Erweiterungen
 
 ### Sprachsteuerung via MCP

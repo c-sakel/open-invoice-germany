@@ -340,7 +340,7 @@ export function buildDocument(input: DocumentInput): ProcedureDoc {
       {
         title: "Aufbau und Speicherorte",
         blocks: [
-          kv(["Datenbank", f.storage.database], ["Belegarchiv", f.storage.archiveDir], ["Anhänge", f.storage.attachmentsDir], ["Zeitzone", "Europe/Berlin, gespeichert wird in Weltzeit (UTC)"]),
+          kv(["Datenbank", f.storage.database], ["Belegarchiv", f.storage.archiveDir], ["Anhänge", f.storage.attachmentsDir], ["Zweites Archiv", f.storage.secondArchive ?? "wird nicht genutzt"], ["Zeitzone", "Europe/Berlin, gespeichert wird in Weltzeit (UTC)"]),
           p("Das Programm ist eine Webanwendung mit einer Datenbank und zwei Dateiordnern. Im Belegarchiv werden Dateien nur neu angelegt, nie überschrieben. Die Datenbank kennt zu jeder Archivdatei die Prüfsumme (SHA-256)."),
         ],
       },
@@ -392,6 +392,7 @@ export function buildDocument(input: DocumentInput): ProcedureDoc {
             "Korrekturen sind immer eigene Vorgänge (Storno, Gegenbuchung, Gegeneintrag) mit Verweis auf das Original.",
             "Ausgegebene Rechnungen und angenommene Belege liegen als Datei im Belegarchiv. Vor jeder Ausgabe wird die Prüfsumme verglichen. Passt sie nicht, wird der Beleg nicht ausgegeben und ein Alarm gemeldet.",
             "Jede Woche vergleicht das Programm alle Dateien im Belegarchiv mit ihren Prüfsummen und hält das Ergebnis fest.",
+            ...(f.storage.secondArchive === null ? [] : ["Jede Archivdatei, die Anhänge ausgestellter Belege, das Änderungsprotokoll und das Buchungsjournal werden zusätzlich in ein zweites Archiv kopiert und dort für die Dauer der Aufbewahrungsfrist gesperrt, sofern der Löschschutz eingeschaltet ist. Das Programm sieht dort regelmäßig nach und meldet Abweichungen."]),
             "Anhänge an ausgestellten Belegen lassen sich ausblenden, aber nicht löschen. Die Datei bleibt aufbewahrt.",
             "Auch jede freigegebene Fassung dieser Verfahrensdokumentation liegt im Belegarchiv, ihre Prüfsumme steht im Änderungsprotokoll.",
           ),

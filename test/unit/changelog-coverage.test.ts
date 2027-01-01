@@ -24,7 +24,7 @@ const LOGGED = new Set(
    cashBook cashEntry cashCount cashForecastSettings financePlanLine
    accountingSettings advisorReportSettings fiscalYear ledgerAccount bookingCategory journalEntry journalLine postingTask accountingPeriod costCenter fixedAsset assetEvent taxReportSnapshot euerYearDecision yearEndCheck
    datevSettings datevAccountMapping datevExport datevExportItem
-   procedureDocVersion controlReport controlReportAck numberGapExplanation retentionHold restoreTestEntry
+   procedureDocVersion controlReport controlReportAck numberGapExplanation retentionHold restoreTestEntry externalArchive
    travelEntry timeEntry project shopConnection shopOrder shopRefund
    user userInvitation userAccess apiKey apiSettings mcpConnection pluginConnection webhookEndpoint`.split(/\s+/),
 );
@@ -36,6 +36,7 @@ const OWN_RECORD: Record<string, string> = {
   chainVerification: "Ergebnis jeder Kettenprüfung",
   vatIdCheck: "Ergebnis jeder USt-IdNr.-Prüfung",
   archiveCheckRun: "Ergebnis jeder Archivprüfung",
+  externalArchiveCopy: "Verzeichnis der Kopien im zweiten Archiv; Befunde und Wiederholungen stehen im Protokoll",
   incomingInvoiceValidation: "Ergebnis jeder Prüfung einer E-Rechnung",
   stockMovement: "Lagerbuchungen, Korrektur nur als neue Bewegung",
   bankRuleHit: "welche Bankregel gegriffen hat; die Buchung steht im Protokoll",
@@ -110,6 +111,10 @@ const EXCEPTIONS: Record<string, string> = {
   "src/domain/accounting/auto-close.ts#autoCloseOrg": "schon vorgewarnter Monat; der Abschluss selbst steht im Protokoll",
   "src/domain/accounting/report/advisor/job.ts#runAdvisorReportJob": "Zeitpunkt des letzten Versands",
   "src/domain/api-key/verify.ts#verifyApiToken": "zuletzt benutzt",
+  "src/domain/external-archive/plan.ts#planFiles": "Zeitpunkt der letzten Suche",
+  "src/domain/external-archive/plan.ts#planLogs": "Tag des letzten Auszugs",
+  "src/domain/external-archive/run.ts#runArchive": "Zeitpunkt und Störung des letzten Laufs",
+  "src/domain/external-archive/store.ts#retestArchive": "Zeitpunkt der letzten Prüfung des Zugangs",
   "src/domain/bank-fetch/feed-run.ts#conclude": STATE,
   "src/domain/bank-fetch/feed-run.ts#execute": STATE,
   "src/domain/bank-fetch/job.ts#runBankFetchJob": STATE,

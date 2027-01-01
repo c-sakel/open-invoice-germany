@@ -60,6 +60,17 @@ export async function writeArchiveFile(relPath: string, bytes: Buffer): Promise<
   }
 }
 
+/** Liegt die Datei im Archiv? */
+export async function archiveFileExists(relPath: string): Promise<boolean> {
+  try {
+    await fs.access(resolveInsideRoot(relPath));
+    return true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw e;
+  }
+}
+
 /** Liest eine Archivdatei; `null`, wenn sie nicht existiert. */
 export async function readArchiveFile(relPath: string): Promise<Buffer | null> {
   const abs = resolveInsideRoot(relPath);

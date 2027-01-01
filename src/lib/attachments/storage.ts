@@ -102,6 +102,32 @@ export async function readFile(storagePath: string): Promise<Buffer> {
   return fs.readFile(absolutePath(storagePath));
 }
 
+/** Liegt die Datei auf dem Server? */
+export async function attachmentExists(storagePath: string): Promise<boolean> {
+  try {
+    await fs.access(absolutePath(storagePath));
+    return true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw e;
+  }
+}
+
+/** Legt eine verlorene Datei unter ihrem alten Pfad wieder ab; eine vorhandene bleibt unangetastet. */
+export async function restoreFile(storagePath: string, bytes: Buffer): Promise<void> {
+  const abs = absolutePath(storagePath);
+  await fs.mkdir(path.dirname(abs), { recursive: true });
+  const tmp = `${abs}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+  await fs.writeFile(tmp, bytes, { flag: "wx" });
+  try {
+    await fs.link(tmp, abs);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+  } finally {
+    await fs.rm(tmp, { force: true });
+  }
+}
+
 /**
  * Loescht die physische Datei NUR, wenn keine andere DocumentAttachment-Zeile denselben
  * storagePath referenziert (mehrere Belege koennen denselben Inhalt referenzieren, Dedup).

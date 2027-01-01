@@ -25,7 +25,7 @@ const facts = (over: Partial<ProcedureFacts> = {}): ProcedureFacts => ({
   cashBooks: [],
   numberRanges: [{ id: "INVOICE", label: "Rechnungen", value: "RE-JJJJ-laufend", example: "RE-2026-0042" }],
   dunningStages: [],
-  storage: { database: "PostgreSQL", archiveDir: "/app/archive", attachmentsDir: "/app/attachments" },
+  storage: { database: "PostgreSQL", archiveDir: "/app/archive", attachmentsDir: "/app/attachments", secondArchive: null },
   backup: { monitored: true, lastOkAt: "01.06.2026" },
   chain: { checkedAt: "01.06.2026", valid: true },
   schedulerOn: true,

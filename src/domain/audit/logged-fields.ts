@@ -288,6 +288,14 @@ export const AUDIT_TABLES = {
     changed: ["secretsEnc"],
     skip: [...BASE, "testedAt", "tokenEnc", "syncedUntil", "productsAt", "lastRunAt", "lastRunOk", "lastRunError", "createdBy"],
   },
+  EXTERNAL_ARCHIVE: {
+    model: "externalArchive",
+    entity: "EXTERNAL_ARCHIVE",
+    name: named("bucket"),
+    value: ["provider", "endpoint", "region", "bucket", "folder", "lockMode", "status"],
+    changed: ["secretsEnc"],
+    skip: [...BASE, "testedAt", "plannedAt", "logDay", "lastRunAt", "lastSuccessAt", "lastError", "createdBy"],
+  },
   SHOP_ORDER: {
     model: "shopOrder",
     entity: "SHOP_ORDER",

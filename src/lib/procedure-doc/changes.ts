@@ -23,6 +23,7 @@ export function snapshotOf(f: ProcedureFacts): FactSnapshot {
   put("oss", "One-Stop-Shop", f.accounting.oss ? `ab ${f.accounting.oss}` : "wird nicht genutzt");
   put("database", "Datenbank", f.storage.database);
   put("archiveDir", "Ablageort des Belegarchivs", f.storage.archiveDir);
+  put("secondArchive", "Zweites Archiv", f.storage.secondArchive ?? "wird nicht genutzt");
   for (const s of f.systems) put(`system:${s.key}`, s.label, yesNo(s.used) + (s.used && s.detail ? ` (${s.detail})` : ""));
   for (const a of f.automations) put(`auto:${a.key}`, `Automatik „${a.label}“`, a.used ? "eingeschaltet" : "ausgeschaltet");
 

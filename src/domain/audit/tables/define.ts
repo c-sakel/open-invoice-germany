@@ -118,3 +118,13 @@ export async function* paged<R extends { id: string }>(load: (page: PageArgs) =>
     last = page[page.length - 1].id;
   }
 }
+
+/** Wie `paged`, fuer Tabellen mit fortlaufender Nummer als Id. */
+export async function* pagedByNumber<R extends { id: number }>(load: (after: number, take: number) => Promise<R[]>, take: number = TABLE_PAGE): AsyncGenerator<R[]> {
+  for (let after = 0; ; ) {
+    const page = await load(after, take);
+    if (page.length > 0) yield page;
+    if (page.length < take) return;
+    after = page[page.length - 1].id;
+  }
+}

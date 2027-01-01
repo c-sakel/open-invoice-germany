@@ -112,6 +112,10 @@ const LABELS: Readonly<Record<string, string>> = {
   fiscalYear: "Geschäftsjahr",
   fiscalYearStartMonth: "Beginn des Geschäftsjahrs (Monat)",
   folder: "Ordner",
+  endpoint: "Adresse",
+  region: "Region",
+  bucket: "Bucket",
+  lockMode: "Löschschutz",
   format: "Format",
   fromDocument: "Aus Beleg",
   fromPlace: "Von",
@@ -262,7 +266,7 @@ export const docTypeText = (v: string): string => DOC_TYPES[v] ?? v;
 const STATES: Readonly<Record<string, string>> = {
   MATCHED: "Zugeordnet", PARTIAL: "Teilweise zugeordnet", IGNORED: "Ignoriert", RETURN: "Rückbuchung", RETURN_DONE: "Rückbuchung gebucht",
   NEW: "Neu", IN_REVIEW: "In Prüfung", REVIEW: "In Prüfung", APPROVED: "Freigegeben", INBOX: "Zu prüfen", DUPLICATE: "Doppelt", SKIPPED: "Übersprungen",
-  CONFIRMED: "Bestätigt", SETUP: "Wird eingerichtet", REMOVED: "Getrennt", DONE: "Erledigt", FAILED: "Fehlgeschlagen", PENDING: "Wartet", PREPARED: "Vorbereitet", REVERTED: "Zurückgenommen",
+  CONFIRMED: "Bestätigt", SETUP: "Wird eingerichtet", REMOVED: "Getrennt", DONE: "Erledigt", FAILED: "Fehlgeschlagen", PENDING: "Wartet", PREPARED: "Vorbereitet", REVERTED: "Zurückgenommen", REPLACED: "Ersetzt oder getrennt",
 };
 
 /** Feste Werte je Feld. Was hier fehlt, erscheint unverändert. */
@@ -295,6 +299,7 @@ const VALUES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   invoiceAction: { DRAFT: "als Entwurf", FINAL: "sofort ausstellen" },
   incomeGrouping: { SINGLE: "einzeln", DAILY: "je Tag" },
   trigger: { PAID_FULL: "vollständig bezahlt", PAID_PARTIAL: "teilweise bezahlt" },
+  lockMode: { COMPLIANCE: "streng", GOVERNANCE: "mit Ausnahme", NONE: "ohne" },
   language: { de: "Deutsch", en: "Englisch" },
   access: { READ: "Ansehen", WRITE: "Bearbeiten" },
   decision: { OSS: "Steuer des Käuferlands", DOMESTIC: "Deutsche Steuer", ACCEPTED: "Angenommen", REJECTED: "Abgelehnt", CONFIRMED: "Bestätigt", REVOKED: "Zurückgezogen" },

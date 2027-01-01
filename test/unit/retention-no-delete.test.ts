@@ -14,7 +14,7 @@ const KEPT = [
   "bankTransaction", "bankStatementImport", "bankStatementBalance", "bankAssignment", "bankMatch",
   "journalEntry", "journalLine", "journalExportItem", "postingTask", "accountingPeriod", "accountingSettings", "ledgerAccount",
   "cashBook", "cashEntry", "cashCount", "changeLog", "chainVerification",
-  "controlReport", "controlReportAck", "numberGapExplanation", "retentionHold", "restoreTestEntry",
+  "controlReport", "controlReportAck", "numberGapExplanation", "retentionHold", "restoreTestEntry", "externalArchive", "externalArchiveCopy",
 ] as const;
 /** Erlaubt und warum: nur Entwuerfe ohne Nummer. */
 const ALLOWED: Readonly<Record<string, string>> = { "domain/time/bill.ts:invoice": 'status: "DRAFT", number: null' };
