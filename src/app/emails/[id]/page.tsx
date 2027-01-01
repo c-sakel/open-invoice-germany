@@ -50,7 +50,7 @@ export default async function EmailDetailPage({ params }: { params: Promise<{ id
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-col items-start gap-0.5">
         {back && (
           <Link href={back} className="text-sm text-ink-muted hover:text-ink">
             ← Zurück zum Beleg

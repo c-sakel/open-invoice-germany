@@ -1,3 +1,4 @@
+import { buttonClass } from "@/components/ui/Button";
 import Link from "next/link";
 import { LIST_SEARCH_MAX } from "@/schemas/list-search";
 
@@ -34,7 +35,7 @@ export function ListSearch({
         placeholder={placeholder}
         className="w-full max-w-sm min-w-0 flex-1 rounded-md border border-rule-strong px-3 py-2 text-sm focus:border-pen sm:w-80 sm:flex-none"
       />
-      <button type="submit" className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
+      <button type="submit" className={buttonClass("secondary")}>
         Suchen
       </button>
       {q && (

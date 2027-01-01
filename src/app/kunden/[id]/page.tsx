@@ -1,3 +1,4 @@
+import { buttonClass } from "@/components/ui/Button";
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -101,16 +102,18 @@ export default async function KundeDetailPage({ params }: { params: Promise<{ id
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <div className="basis-full">
           <Link href="/kunden" className="text-sm text-ink-muted hover:text-ink">
             ← Kunden
           </Link>
+          </div>
           <h1 className="min-w-0 break-words text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">{customer.name}</h1>
           {customer.customerNumber && <span className="text-sm text-ink-muted">{customer.customerNumber}</span>}
           <span className="rounded bg-well px-1.5 py-0.5 text-xs font-medium text-ink-soft">{CONTACT_ROLE_LABEL[roleOf(id)]}</span>
           {customer.isArchived && <StatusBadge status="ARCHIVED" />}
         </div>
         <IfAllowed>
-          <Link href={`/kunden/${id}/bearbeiten`} className="rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
+          <Link href={`/kunden/${id}/bearbeiten`} className={buttonClass("secondary")}>
             Bearbeiten
           </Link>
         </IfAllowed>
