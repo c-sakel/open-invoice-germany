@@ -18,7 +18,7 @@ export default async function ApiKeysPage() {
     <div className="space-y-5">
       <ApiHead active="schluessel" />
       <KeysBoard
-        keys={rows.map(({ replacesId: _, ...k }) => ({
+        keys={rows.map((k) => ({
           ...k,
           lastUsedAt: k.lastUsedAt?.toISOString() ?? null,
           expiresAt: k.expiresAt?.toISOString() ?? null,

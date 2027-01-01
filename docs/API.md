@@ -404,7 +404,8 @@ Support/Debugging.
 
 `GET /api/v1/ApiRequestLog` (Filter: `apiKeyId`, `method`,
 `status` als Zahl oder Klasse wie `4xx`, `errorsOnly`, `path`, `requestId` (auch nur der
-Anfang), `minMs`, `source` (`REST` oder `MCP`), `connectionId`, `from`/`to`,
+Anfang), `minMs`, `source` (`REST` oder `MCP`), `connectionId`, `callerId` (Schlüssel oder
+Assistent), `from`/`to`,
 `limit`/`offset`) und `GET /api/v1/ApiRequestLog/{id}` — Scope `read`,
 **ausschließlich lesend**: kein `POST`/`PATCH`/`DELETE` über die API, Löschen
 ("Protokoll leeren") und die Einstellungen (`logRequests`/`logBodies`/
@@ -421,6 +422,8 @@ sowie `email` — werden vor dem Speichern geschwärzt; scheitert die Schwärzun
 ausnahmsweise, wird der Pfad **ohne** Query gespeichert), Status, Dauer,
 `apiKeyId`, Request-ID sowie **IP-Adresse und User-Agent** des Aufrufers. Nur
 Request-/Response-Bodies hängen zusätzlich am separaten Schalter `logBodies`.
+
+**KI-Assistenten:** Aufrufe über `/api/mcp` stehen immer im Protokoll, auch wenn es für die REST-API aus ist, mit Werkzeugname statt Pfad. Bodies nur mit `logBodies`. Siehe [MCP.md](MCP.md).
 
 **Was NICHT protokolliert wird:**
 - Anfragen, die die Authentifizierung nicht passieren — ein `401` mit

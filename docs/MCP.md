@@ -1,12 +1,14 @@
 # Rechnungen per Sprache erstellen — mit einem KI-Assistenten (MCP)
 
-OpenInvoice Germany bringt einen **MCP-Server** mit. Damit verbindest du deine lokale Instanz mit einem **MCP-fähigen KI-Assistenten** und erstellst rechtssichere Rechnungen, indem du einfach **sagst, was du willst**.
+OpenInvoice Germany bringt einen **MCP-Server** mit. Damit verbindest du deine Instanz mit einem **MCP-fähigen KI-Assistenten** und erstellst rechtssichere Rechnungen, indem du einfach **sagst, was du willst**.
 
 > Die Tools setzen auf den GoBD-/EN-16931-gehärteten Kern auf: Das Festschreiben **erzwingt** die § 14-Pflichtangaben, festgeschriebene Rechnungen sind unveränderbar. Die KI kann also keine *nicht*-konforme Rechnung erzeugen.
 
 ## 🔒 Datenschutz (DSGVO) — bevor du echte Kundendaten nutzt
 
-Der **Rechnungs-Kern von OpenInvoice läuft zu 100 % lokal** (deine Datenbank, dein Rechner). Das MCP-Feature ist **optional**.
+Der **Rechnungs-Kern von OpenInvoice läuft zu 100 % lokal** (deine Datenbank, dein Rechner). Das MCP-Feature ist **optional**, der Zugang über die Adresse ist ab Werk **aus**.
+
+**Verbindest du Claude oder ChatGPT über die Adresse, holt sich der Anbieter die Daten selbst:** Jede Antwort eines Tools (Kundennamen, Adressen, Beträge, Bankumsätze, Belege) geht an ihn, auch bei „nur lesen“. Prüfe vorher, ob dein Tarif einen Vertrag zur Auftragsverarbeitung und einen Ausschluss des Trainings mit deinen Daten enthält.
 
 Sobald du eine Rechnung von einem **Cloud-LLM** erstellen lässt, werden die Inhalte, die du beschreibst — Kundenname, Adresse, Leistungen, Beträge = **personenbezogene Daten** — an den LLM-Anbieter **übermittelt** und dort in deinem Auftrag verarbeitet (**Auftragsverarbeitung, Art. 28 DSGVO**). Der „lokal"-Charakter gilt also für die App, **nicht** automatisch für den KI-Pfad.
 
@@ -21,7 +23,58 @@ Für den geschäftlichen Einsatz mit echten Personendaten gibt es zwei saubere W
 
 Nimm den genutzten LLM-Anbieter in dein **Verzeichnis von Verarbeitungstätigkeiten** und deine **Datenschutzerklärung** auf. Dies ist **keine Rechtsberatung**; rechtliche Grundlagen in [COMPLIANCE.md](../COMPLIANCE.md).
 
-## 1. Einrichten
+## 1. Verbinden
+
+Es gibt zwei Wege:
+
+| | **Über die Adresse** (empfohlen) | **Lokal** |
+|---|---|---|
+| Für | Claude, ChatGPT, Claude Code und andere, auch am Handy | einen MCP-Client auf dem Rechner, auf dem OpenInvoice liegt |
+| Anmeldung | du stimmst im Browser zu, oder API-Schlüssel | keine |
+| Rechte | nur lesen, lesen und schreiben, auf Wunsch auch festschreiben und verschicken | alles |
+| Protokoll | jeder Aufruf steht unter „API & Verbindungen → Protokoll“ | nur das Änderungsprotokoll |
+
+### Über die Adresse, in drei Schritten
+
+Ab Werk ist dieser Zugang **aus**. Nur der Inhaber kann ihn einschalten und Assistenten verbinden.
+
+1. **Einstellungen → API & Verbindungen → KI-Assistent → Einschalten.**
+2. Die angezeigte Adresse (`https://deine-adresse/api/mcp`) im Assistenten eintragen:
+   - **Claude:** [claude.ai/customize/connectors](https://claude.ai/customize/connectors) → „Add“ → „Add custom connector“ → Adresse einfügen → „Connect“. In Team- und Enterprise-Konten legt der Inhaber des Claude-Kontos den Connector an.
+   - **ChatGPT:** [chatgpt.com/plugins](https://chatgpt.com/plugins) → Plus → „Add custom MCP server“ → Adresse einfügen, Anmeldung „OAuth“. Ob das geht, hängt von deinem ChatGPT-Tarif ab.
+   - **Claude Code:** `claude mcp add --transport http openinvoice https://deine-adresse/api/mcp`
+3. Du landest wieder in OpenInvoice und wählst, was der Assistent darf. Fertig.
+
+Auf derselben Seite siehst du alle verbundenen Assistenten, was sie gemacht haben, und kannst jeden mit einem Klick **trennen**. Das wirkt sofort. Ebenso endet der Zugang, wenn die Person, die zugestimmt hat, gesperrt wird oder nicht mehr Inhaber ist.
+
+**Voraussetzung:** Die Betreiberin oder der Betreiber hat `APP_BASE_URL` auf die öffentliche https-Adresse gesetzt, und Claude bzw. ChatGPT erreichen sie aus dem Internet (Port 443). Sperrt ein Zugangsschutz vor der Anwendung (z. B. Cloudflare Access) fremde Anfragen, müssen `/api/mcp`, `/api/mcp/token`, `/api/mcp/revoke` und `/.well-known/oauth-*` davon ausgenommen sein.
+
+**Was der Assistent darf:**
+
+| Wahl | Umfang |
+|---|---|
+| Nur lesen | alle lesenden Tools |
+| Lesen und schreiben | dazu Kunden, Produkte, Entwürfe und Belege anlegen und ändern, Zahlungen erfassen, buchen |
+| Haken „Auch festschreiben, stornieren und verschicken“ | dazu alles, was sich nicht zurücknehmen lässt oder nach außen geht: festschreiben, stornieren, gutschreiben, E-Mail und Post, Abos, Links für Kunden, Monat schließen |
+
+Nie über diesen Weg: Einstellungen, Benutzer, API-Schlüssel und Webhooks ändern (nur mit einem API-Schlüssel mit `admin`) und Tools, die Dateien auf den Server schreiben (`export_invoice`, `export_datev`, `export_datev_journal`, `export_incoming_invoices`, `create_audit_export`, `preview_layout_design`). Eine Rechnung als Datei liefert `get_document_file`.
+
+**Statt der Anmeldung ein API-Schlüssel:** Programme, die sich nicht selbst anmelden können, schicken `Authorization: Bearer oig_…` mit. Es gelten Scopes, Bereiche, erlaubte Adressen und Ablauf des Schlüssels: `read` für lesende, `write` für ändernde Tools; für das Unwiderrufliche braucht es `write` **und** `send`.
+
+<details>
+<summary>Technische Einzelheiten</summary>
+
+- Transport: Streamable HTTP ohne Sitzung, `POST /api/mcp`. Protokollversionen `2026-07-28` (Anfrage mit `_meta` und den Kopfzeilen `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`) sowie `2025-11-25` und `2025-06-18` (mit `initialize`). Keine Stapelanfragen, kein SSE, keine Benachrichtigungen vom Server.
+- Anmeldung: OAuth 2.1, Autorisierungscode mit PKCE (`S256`), öffentliche Programme ohne Geheimnis. Angaben unter `/.well-known/oauth-protected-resource/api/mcp` (RFC 9728) und `/.well-known/oauth-authorization-server` (RFC 8414), `iss` in der Antwort (RFC 9207), `resource` ist Pflicht (RFC 8707), Abmelden nach RFC 7009.
+- Programme weisen sich mit einem **Client ID Metadata Document** aus. Die ältere dynamische Registrierung (RFC 7591) ist in der Spezifikation als veraltet markiert und wird nicht angeboten.
+- Zugriffstoken gelten 30 Minuten, Erneuerungstoken 30 Tage und nur einmal. Kommt ein Code oder Erneuerungstoken ein zweites Mal, endet die ganze Verbindung. Gespeichert werden nur Prüfsummen.
+- Die Rücksprungadresse muss zeichengleich hinterlegt sein (https oder der eigene Rechner; dort ist nur der Port frei). Es gibt keine automatische Weiterleitung, auch nicht bei Fehlern.
+- Bremsen: 120 Anfragen je Minute und IP vor der Anmeldung, 300 je Verbindung, 600 je API-Schlüssel, 30 an `token` und `revoke` je IP. Anfragen mit fremdem `Origin` werden abgelehnt.
+- Jedes Tool trägt Hinweise (`readOnlyHint`, `destructiveHint`, `openWorldHint`), damit der Assistent vor heiklen Schritten nachfragt. Die Einordnung steht in `src/mcp/http/catalog.ts`.
+
+</details>
+
+### Lokal (stdio)
 
 ```bash
 git clone https://github.com/c-sakel/open-invoice-germany.git
@@ -33,7 +86,7 @@ npm run db:migrate
 
 Teste den Server kurz: `npm run mcp` (er meldet „MCP-Server bereit" auf stderr; mit Strg+C beenden).
 
-### Im MCP-Client registrieren
+#### Im MCP-Client registrieren
 
 Die meisten MCP-Clients lesen eine `.mcp.json` im Projekt (oder eine globale Konfiguration) — **absoluten Pfad** einsetzen:
 
@@ -51,7 +104,7 @@ Die meisten MCP-Clients lesen eine `.mcp.json` im Projekt (oder eine globale Kon
 
 Im Client prüfen, dass `open-invoice-germany` verbunden ist. Desktop-Clients: denselben Block in deren MCP-Konfigurationsdatei eintragen.
 
-Konto-Sicherheit (Zwei-Faktor-Anmeldung, Passwort-Reset) gibt es nur über die Sitzung der Weboberfläche; der MCP-Zugang mit API-Schlüssel bleibt davon unberührt.
+Der lokale Server hat direkten Datenbankzugriff und kennt weder Anmeldung noch Rechte. Wer ihn starten kann, darf alles. Nimm ihn nur auf dem eigenen Rechner; für alles andere gibt es den Weg oben.
 
 ## 2. So redest du mit ihm
 
@@ -172,7 +225,7 @@ Kursquelle ist standardmäßig der amtliche Monatsdurchschnitt (`fxRateSource = 
 
 Rechnungen und Mahnungen lassen sich über einen Briefdienst drucken und versenden. Zugangsdaten und die Schalter (`enabled`, `mode`, `autoDunningPost`, Monatsbudget) sind **nur in der Oberfläche** änderbar; über MCP/REST ist der Schlüssel nie lesbar (nur `hasApiKey`/`apiKeyLast4`), der wirksame Modus dagegen schon. Ablauf: erst `get_postal_quote`, dem Nutzer Anschrift, Seiten und Preis zeigen, dann nur nach ausdrücklicher Zustimmung `send_by_post` mit `confirm: true`, `expectedPriceCents` und `pdfSha256` aus dem Angebot. Bei ausgeschaltetem Postversand entsteht nur ein Trockenlauf-Protokoll; im Modus `LIVE` ist der Versand kostenpflichtig. Die Tools nutzen dieselben Zod-Schemas wie REST (`/api/v1/PostalQuote`, `/api/v1/PostalJob`, `/api/v1/Settings/postal`); Auslöser `MCP`.
 
-Die REST-Routen unterscheiden die Scopes `read` (Lesen), `write` (Angebot, Preis, Versand, Storno) und `admin` (Einstellungen, Verbindungstest, manueller Abschluss); die **MCP-Tools laufen ohne Scope-Modell** (lokaler Admin-Zugang), daher kann `resolve_postal_job` per MCP ohne `admin`-Scope aufgerufen werden — der Zugang selbst ist die Berechtigung. `send_by_post`, `cancel_postal_job` und `resolve_postal_job` verlangen `confirm: true` (REST: `send_by_post` und Storno ebenso; der manuelle Abschluss ist dort ein `admin`-Aufruf). `resolve_postal_job` mit `NOT_SENT` gibt den Neuversand frei und darf nur nach Prüfung durch den Nutzer im Kundenbereich des Briefdienstes aufgerufen werden; der Versand zählt auf dasselbe Kontingent (30 Aktionen/Minute und Organisation). Wiederholung desselben Versands ist über die Doppelversand-Sperre geschützt (`ALREADY_SENT`); `repeat: true` erlaubt einen weiteren Versand nur nach abgeschlossenem Brief, nie solange ein Auftrag des Belegs `PENDING`, `SUBMITTING` oder `UNKNOWN` ist (dann `ALREADY_SENT`, erst manuell abschließen); der `Idempotency-Key` gilt nur für REST.
+Die REST-Routen unterscheiden die Scopes `read` (Lesen), `write` (Angebot, Preis, Versand, Storno) und `admin` (Einstellungen, Verbindungstest, manueller Abschluss); der **lokale MCP-Server kennt keine Scopes**, dort läuft `resolve_postal_job` also ohne `admin`. Über `/api/mcp` verlangt es einen API-Schlüssel mit `admin`. `send_by_post`, `cancel_postal_job` und `resolve_postal_job` verlangen `confirm: true` (REST: `send_by_post` und Storno ebenso; der manuelle Abschluss ist dort ein `admin`-Aufruf). `resolve_postal_job` mit `NOT_SENT` gibt den Neuversand frei und darf nur nach Prüfung durch den Nutzer im Kundenbereich des Briefdienstes aufgerufen werden; der Versand zählt auf dasselbe Kontingent (30 Aktionen/Minute und Organisation). Wiederholung desselben Versands ist über die Doppelversand-Sperre geschützt (`ALREADY_SENT`); `repeat: true` erlaubt einen weiteren Versand nur nach abgeschlossenem Brief, nie solange ein Auftrag des Belegs `PENDING`, `SUBMITTING` oder `UNKNOWN` ist (dann `ALREADY_SENT`, erst manuell abschließen); der `Idempotency-Key` gilt nur für REST.
 
 | Tool | Zweck | Beispiel |
 |---|---|---|
@@ -551,6 +604,8 @@ Eine E-Mail-Vorlage vom Typ Zahlungsbestätigung lässt sich nur in der Oberflä
 
 ## 4. Was die KI **nicht** kaputt machen kann
 
+- **Ohne deinen Haken nichts Endgültiges** (Weg über die Adresse): Festschreiben, Stornieren und Verschicken sind gesperrt, auch `create_invoice` mit `finalize: true`.
+- **Fremde Texte können Anweisungen enthalten.** Ein Beleg oder eine Mail kann Sätze tragen, die den Assistenten zu etwas verleiten sollen. Verbinde deshalb im Zweifel „nur lesen“ und lass dir Entwürfe zeigen, bevor etwas rausgeht.
 - **Festschreiben blockt** bei fehlenden Pflichtangaben (z. B. Leistungsdatum, Steuernummer) und liefert die genaue Liste zurück — der Assistent ergänzt und versucht es erneut.
 - **Festgeschriebene Rechnungen sind unveränderbar** (GoBD) — Korrektur nur per Storno/Gutschrift/Korrekturrechnung.
 - **Steuerschema** (Kleinunternehmer, Reverse Charge …) ergänzt automatisch den Pflichthinweis und weist keine USt aus. Ohne Angabe gilt das Schema des Unternehmens. Beim Kleinunternehmer ist der Produktpreis der Endpreis (`priceIncludesTax`) und steht unverändert im Beleg, ebenso `unitPriceEuro`. Bei Regelbesteuerung wird die USt aus einem solchen Endpreis herausgerechnet.
@@ -558,7 +613,7 @@ Eine E-Mail-Vorlage vom Typ Zahlungsbestätigung lässt sich nur in der Oberflä
 
 ## 5. Grenzen
 
-Jede exportierte XRechnung besteht die **offiziellen Schematron-Regeln** (EN-16931 + XRechnung-CIUS/BR-DE) — in CI hart geprüft (KoSIT-Validator), lokal ohne Java mit `npm run validate:erechnung`. Siehe [LIMITATIONEN.md](LIMITATIONEN.md) — u. a. Single-User-Anmeldung (Admin-Konto; Multi-User/Rollen Roadmap), XRechnung statt ZUGFeRD-Hybrid. Keine Steuerberatung — [COMPLIANCE.md](../COMPLIANCE.md).
+Jede exportierte XRechnung besteht die **offiziellen Schematron-Regeln** (EN-16931 + XRechnung-CIUS/BR-DE) — in CI hart geprüft (KoSIT-Validator), lokal ohne Java mit `npm run validate:erechnung`. Siehe [LIMITATIONEN.md](LIMITATIONEN.md) — Keine Steuerberatung — [COMPLIANCE.md](../COMPLIANCE.md).
 
 ## Entfernt
 

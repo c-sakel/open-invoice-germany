@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
-import { PROJECT_ROOT } from "../bootstrap";
+import { projectRoot } from "../project-root";
 import { InvalidOperationError, NotFoundError, ValidationError } from "@/domain/errors";
 import { listLayoutDesigns } from "@/domain/layout-design/list";
 import { saveLayoutDesign, updateLayoutDesign, layoutDesignSaveSchema } from "@/domain/layout-design/save";
@@ -81,7 +81,7 @@ export function registerLayoutDesignTools(server: McpServer, ctx: McpToolsContex
       try {
         const org = await ctx.requireOrg();
         const pdf = await renderLayoutPreview(org.id, id ?? null, preview);
-        const dir = outputDir ? path.resolve(outputDir) : path.join(PROJECT_ROOT, "exports");
+        const dir = outputDir ? path.resolve(outputDir) : path.join(projectRoot(), "exports");
         mkdirSync(dir, { recursive: true });
         const base = (id ?? "neu").replace(/[^A-Za-z0-9._-]/g, "_");
         const file = path.join(dir, `layout-vorschau-${base}.pdf`);

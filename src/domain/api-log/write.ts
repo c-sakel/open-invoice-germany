@@ -10,7 +10,7 @@
  * Body nur bei Fehlern" bereits selbst ein, hier zusaetzlich erzwungen, falls ein
  * kuenftiger Aufrufer das vergisst). Protokollieren darf eine Anfrage nie zum Scheitern
  * bringen — die Funktion wirft nie, ein Fehlschlag landet stattdessen einmalig auf
- * `console.error`.
+ * `console.error`. Aufrufe von KI-Assistenten (`source: "MCP"`) stehen immer im Protokoll, auch ohne `logRequests`.
  */
 import { dbInternal } from "@/lib/db";
 import type { ApiSettingsInput } from "@/schemas/api-log";
@@ -30,11 +30,15 @@ export interface ApiLogInput {
   userAgent: string | null;
   requestBody: string | null; // roher Text, noch ungekuerzt
   responseBody: string | null; // nur vom Aufrufer gesetzt, wenn status >= 400
+  source?: "REST" | "MCP";
+  /** Nur MCP: Name des Werkzeugs und verbundener Assistent. */
+  tool?: string | null;
+  connectionId?: string | null;
 }
 
 export async function logApiRequest(input: ApiLogInput, settings: ApiSettingsInput): Promise<void> {
   try {
-    if (!settings.logRequests) return;
+    if (!settings.logRequests && input.source !== "MCP") return;
     if (!shouldLogPath(input.path)) return;
 
     let requestBody: string | null = null;
@@ -67,6 +71,9 @@ export async function logApiRequest(input: ApiLogInput, settings: ApiSettingsInp
         requestBody,
         responseBody,
         bodyTruncated,
+        source: input.source ?? "REST",
+        tool: input.tool ?? null,
+        connectionId: input.connectionId ?? null,
       },
       select: { id: true },
     });

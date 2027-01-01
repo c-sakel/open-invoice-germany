@@ -4,7 +4,7 @@
  */
 import { mkdirSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
-import { PROJECT_ROOT } from "../bootstrap";
+import { projectRoot } from "../project-root";
 
 export class OutputDirError extends Error {
   constructor(message: string) {
@@ -15,7 +15,7 @@ export class OutputDirError extends Error {
 
 export function resolveOutputDir(outputDir: string | undefined): string {
   if (!outputDir) {
-    const dir = path.join(PROJECT_ROOT, "exports");
+    const dir = path.join(projectRoot(), "exports");
     mkdirSync(dir, { recursive: true });
     return realpathSync(dir);
   }

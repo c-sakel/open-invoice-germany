@@ -11,7 +11,7 @@ export const LOG_STATUSES = { "2xx": "Erfolgreich", "4xx": "Abgelehnt", "5xx": "
 export interface LogQuery {
   /** Teil der Adresse oder Kennung der Anfrage. */
   q: string;
-  /** Kennung eines Schluessels oder `mcp` fuer alle Aufrufe des KI-Assistenten. */
+  /** Kennung eines Schluessels oder verbundenen Assistenten, oder `mcp` fuer alle Aufrufe des KI-Assistenten. */
   key: string;
   method: string;
   status: string;
@@ -57,7 +57,7 @@ export function toLogFilter(q: LogQuery): Record<string, unknown> {
   };
   return {
     ...(q.q ? (REQUEST_ID.test(q.q) ? { requestId: q.q.toLowerCase() } : { path: q.q }) : {}),
-    ...(q.key === "mcp" ? { source: "MCP" } : q.key ? { apiKeyId: q.key } : {}),
+    ...(q.key === "mcp" ? { source: "MCP" } : q.key ? { callerId: q.key } : {}),
     ...(q.method ? { method: q.method } : {}),
     ...(q.status ? { status: q.status } : {}),
     ...(q.from ? { from: midnight(q.from) } : {}),

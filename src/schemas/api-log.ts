@@ -37,6 +37,8 @@ export const apiRequestLogFilterSchema = z.object({
   /** REST = API, MCP = KI-Assistent. */
   source: z.enum(["REST", "MCP"]).optional(),
   connectionId: z.string().min(1).max(64).optional(),
+  /** Schluessel oder verbundener Assistent, ohne dass der Aufrufer den Unterschied kennen muss. */
+  callerId: z.string().min(1).max(64).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),

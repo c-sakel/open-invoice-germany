@@ -90,7 +90,7 @@ export type ApiRouteContext<TParams> = { params: Promise<TParams> };
 
 export type ApiHandler<TParams = Record<string, string>> = (req: Request, ctx: ApiContext<TParams>) => Promise<NextResponse>;
 
-function bearerToken(req: Request): string | undefined {
+export function bearerToken(req: Request): string | undefined {
   const header = req.headers.get("authorization");
   if (!header?.startsWith("Bearer ")) return undefined;
   const token = header.slice("Bearer ".length).trim();
@@ -103,7 +103,7 @@ function invalidIdempotencyKeyError(): z.ZodError {
 
 /** Body als UTF-8-Text lesen: der Stream wird mit Byte-Zaehler gelesen und beim Ueberschreiten der
  *  Grenze sofort abgebrochen (auch chunked bzw. ohne oder mit falschem Content-Length). */
-async function readBodyTextLimited(req: Request, maxBytes: number): Promise<string> {
+export async function readBodyTextLimited(req: Request, maxBytes: number): Promise<string> {
   if (!req.body) return "";
   const tooLarge = () => new PayloadTooLargeError(`Request-Body überschreitet das Limit von ${maxBytes} Bytes.`);
   const reader = req.body.getReader();

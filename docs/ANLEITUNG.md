@@ -785,6 +785,10 @@ Alle Adressen mit Suche, Feldern, Beispiel und fertigem curl-Befehl. „Ausprobi
 
 Ein Webhook meldet einem anderen Programm sofort, wenn etwas passiert. Zieladresse eintragen, Ereignisse wählen, anlegen, Geheimnis kopieren. Ein Klick auf den Webhook zeigt jede Zustellung mit dem gesendeten Inhalt und der Antwort. „Noch einmal senden“ schickt dieselbe Nachricht erneut. Technische Einzelheiten stehen in [WEBHOOKS.md](WEBHOOKS.md).
 
+### KI-Assistent
+
+Claude, ChatGPT oder ein anderes Programm mit deinen Daten verbinden, siehe [Abschnitt 7](#7-per-sprache-mit-einem-ki-assistenten-mcp). Seine Aufrufe stehen immer im Protokoll.
+
 ---
 
 ## 6e. Belegvorlagen & Tags
@@ -1363,7 +1367,13 @@ Für alles Geld, dessen Rechnung nicht in diesem Programm entstanden ist. Geht a
 
 ## 7. Per Sprache mit einem KI-Assistenten (MCP)
 
-Statt Formulare auszufüllen, kannst du OpenInvoice auch **per Sprache** über einen mitgelieferten **MCP-Server** bedienen — mit jedem MCP-fähigen KI-Assistenten. Einrichtung, Datenschutz-Hinweise (DSGVO/Art. 28) und die vollständige Tool-Liste stehen in **[docs/MCP.md](MCP.md)**; lies das dort zuerst, bevor du echte Kundendaten per Cloud-LLM verarbeiten lässt.
+Statt Formulare auszufüllen, kannst du OpenInvoice auch **per Sprache** bedienen, zum Beispiel mit Claude oder ChatGPT. In drei Schritten:
+
+1. **Einstellungen → API & Verbindungen → KI-Assistent → Einschalten.** Nur der Inhaber kann das.
+2. Die Adresse kopieren und im Assistenten eintragen. Die Seite zeigt für Claude, ChatGPT und andere Programme, wo.
+3. Du landest wieder hier und wählst „Nur lesen“ oder „Lesen und schreiben“. Festschreiben, stornieren und verschicken darf der Assistent nur, wenn du das zusätzlich ankreuzt.
+
+Unter „Verbunden“ siehst du jeden Assistenten und was er gemacht hat. „Trennen“ wirkt sofort. Alternativ gibt es einen lokalen **MCP-Server** ohne Anmeldung für Programme auf demselben Rechner. Einrichtung, Datenschutz-Hinweise (DSGVO/Art. 28) und die vollständige Tool-Liste stehen in **[docs/MCP.md](MCP.md)**; lies das dort zuerst, bevor du echte Kundendaten per Cloud-LLM verarbeiten lässt.
 
 Alle wichtigen Funktionen aus dieser Anleitung sind auch als MCP-Tool erreichbar — der Assistent ruft dieselben, gleich validierten Funktionen auf wie UI und API (keine Bypass-Pfade). Beispielsätze:
 

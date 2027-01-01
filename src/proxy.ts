@@ -7,6 +7,7 @@ import { settingsHome } from "@/lib/auth/access-routes";
 import { portalSecurityHeaders } from "@/domain/portal/http";
 import { isSameOriginHeaders } from "@/lib/http/same-origin";
 import { applyCsp } from "@/lib/http/csp";
+import { CONNECT_PATH } from "@/domain/mcp/urls";
 
 // Herkunftspruefung: Jede aendernde Anfrage (nicht GET/HEAD/OPTIONS) an eine interne
 // Cookie-API-Route (/api/*) muss same-origin sein. SameSite=Lax allein genuegt nicht: Es
@@ -14,7 +15,7 @@ import { applyCsp } from "@/lib/http/csp";
 // aber cross-origin) — eine fremde Subdomain koennte sonst mit `credentials: "include"`
 // Festschreibungen oder Stornos ausloesen. Ausgenommen sind Pfade mit eigener Authentifizierung
 // ohne Cookie (Bearer-API, Webhooks, Cron, Statuspfade).
-const ORIGIN_CHECK_EXEMPT = ["/api/v1/", "/api/public/", "/api/cron", "/api/health", "/api/live"];
+const ORIGIN_CHECK_EXEMPT = ["/api/v1/", "/api/public/", "/api/cron", "/api/health", "/api/live", "/api/mcp"];
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export function requiresOriginCheck(method: string, pathname: string): boolean {
@@ -29,7 +30,21 @@ export function requiresOriginCheck(method: string, pathname: string): boolean {
 // "/api/live" (Liveness ohne Datenbank) ebenfalls exakt.
 // Oeffentlicher Schluessel zur Registrierung der Belegquelle Tesla (nur der oeffentliche Teil, sonst 404): exakt dieser Pfad.
 // Web-App-Manifest: Der Browser holt es ohne Cookie; es nennt nur Name und Symbol der Instanz (wie die Anmeldeseite).
-const PUBLIC_EXACT = new Set(["/", "/manifest.webmanifest", "/api/health", "/api/live", "/.well-known/appspecific/com.tesla.3p.public-key.pem"]);
+// /api/mcp und die Angaben darunter: KI-Zugang mit eigener Anmeldung (Token oder API-Schluessel, src/mcp/http/endpoint.ts), nie per Cookie;
+// einzeln aufgefuehrt, damit unter /api/mcp nichts Neues von selbst oeffentlich wird.
+const PUBLIC_EXACT = new Set([
+  "/",
+  "/manifest.webmanifest",
+  "/api/health",
+  "/api/live",
+  "/.well-known/appspecific/com.tesla.3p.public-key.pem",
+  "/api/mcp",
+  "/api/mcp/token",
+  "/api/mcp/revoke",
+  "/.well-known/oauth-protected-resource",
+  "/.well-known/oauth-protected-resource/api/mcp",
+  "/.well-known/oauth-authorization-server",
+]);
 // /api/cron ist nicht sessiongeschützt, sondern via CRON_SECRET in der Route.
 // /angebot/ (öffentliche Angebotsseite) und /api/public/ (öffentliche PDF-/Entscheidungs-
 // Aktionen, Phase 3b) sind bewusst die einzigen ohne-Login-Präfixe für Kundenzugriff —
@@ -229,7 +244,10 @@ async function proxyInner(req: NextRequest) {
   url.pathname = "/login";
   // Kurzbefehl „Beleg scannen“: Der Scanner soll auch nach der Anmeldung noch aufgehen.
   const scan = pathname === "/eingang" && req.nextUrl.searchParams.get("scan") === "1";
-  url.searchParams.set("from", scan ? "/eingang?scan=1" : pathname);
+  // KI-Assistent verbinden: Die Anfrage des Assistenten steht in der Adresse und muss die Anmeldung ueberstehen.
+  const connect = pathname === CONNECT_PATH;
+  if (connect) url.search = "";
+  url.searchParams.set("from", scan ? "/eingang?scan=1" : connect ? pathname + req.nextUrl.search : pathname);
   return NextResponse.redirect(url);
 }
 

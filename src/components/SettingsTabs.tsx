@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useGrant } from "@/components/auth/RoleProvider";
+import { useActiveTab } from "@/components/ui/use-active-tab";
 import { canAccess } from "@/lib/auth/access-routes";
 import { SETTINGS_ITEMS, type SettingsKey } from "@/lib/nav";
 
@@ -14,8 +15,9 @@ export type SettingsTabKey = SettingsKey;
 
 export function SettingsTabs({ active }: { active: SettingsTabKey }) {
   const grant = useGrant();
+  const ref = useActiveTab(active);
   return (
-    <nav aria-label="Einstellungen" className="flex gap-4 overflow-x-auto whitespace-nowrap border-b border-rule text-sm lg:hidden">
+    <nav ref={ref} aria-label="Einstellungen" className="flex gap-4 overflow-x-auto whitespace-nowrap border-b border-rule text-sm lg:hidden">
       {SETTINGS_ITEMS.filter((t) => canAccess(grant, t.href)).map((t) => (
         <Link
           key={t.key}

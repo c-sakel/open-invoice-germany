@@ -46,6 +46,7 @@ export function apiLogWhere(orgId: string, filter: z.output<typeof apiRequestLog
     ...(filter.minMs ? { durationMs: { gte: filter.minMs } } : {}),
     ...(filter.source ? { source: filter.source } : {}),
     ...(filter.connectionId ? { connectionId: filter.connectionId } : {}),
+    ...(filter.callerId ? { OR: [{ apiKeyId: filter.callerId }, { connectionId: filter.callerId }] } : {}),
     ...(filter.path ? { path: ciContains(filter.path) } : {}),
     ...(filter.from || filter.to
       ? {

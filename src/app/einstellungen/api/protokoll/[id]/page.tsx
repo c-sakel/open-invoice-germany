@@ -7,6 +7,7 @@ import { dateTime } from "@/components/users/user-ui";
 import { apiCallerNames } from "@/domain/api-log/callers";
 import { findApiRequestLog } from "@/domain/api-log/list";
 import { getActiveOrg } from "@/lib/org";
+import { toolTitle } from "@/mcp/http/tools";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,8 @@ export default async function ApiLogEntryPage({ params }: { params: Promise<{ id
   if (!row) notFound();
   const facts: [string, string | null][] = [
     ["Zeit", dateTime(row.createdAt.toISOString())],
-    ["Schlüssel", names.get(row.connectionId ?? row.apiKeyId ?? "") ?? "Gelöschter Schlüssel"],
+    [row.connectionId ? "Assistent" : "Schlüssel", names.get(row.connectionId ?? row.apiKeyId ?? "") ?? "Gelöscht"],
+    ["Werkzeug", row.tool],
     ["Dauer", `${row.durationMs.toLocaleString("de-DE")} ms`],
     ["Filter in der Adresse", row.query],
     ["Fehler", row.errorCode],
@@ -45,7 +47,7 @@ export default async function ApiLogEntryPage({ params }: { params: Promise<{ id
         <Link href="/einstellungen/api/protokoll" className="text-sm text-ink-muted hover:text-ink">
           ← Protokoll
         </Link>
-        <h1 className="break-all font-mono text-xl font-bold leading-tight">{row.tool ? `KI ${row.tool}` : `${row.method} ${row.path}`}</h1>
+        <h1 className={`text-xl font-bold leading-tight ${row.tool ? "" : "break-all font-mono"}`}>{row.tool ? `KI: ${toolTitle(row.tool)}` : `${row.method} ${row.path}`}</h1>
         <StatusChip status={row.status} />
       </div>
       <Card>

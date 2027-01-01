@@ -17,6 +17,7 @@ import { loadApiSettings } from "@/domain/api-log/settings";
 import { apiLogStats } from "@/domain/api-log/stats";
 import { LOG_METHODS, LOG_PAGE_SIZE, LOG_STATUSES, SLOW_MS, logQueryString, parseLogQuery, toLogFilter } from "@/lib/api-log-query";
 import { getActiveOrg } from "@/lib/org";
+import { toolTitle } from "@/mcp/http/tools";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,7 @@ export default async function ApiLogPage({ searchParams }: { searchParams: Promi
   const days = Math.min(30, Math.max(7, settings.retentionDays));
   const [{ rows, total }, stats, names] = await Promise.all([listApiRequestLogs(org.id, toLogFilter(query)), apiLogStats(org.id, days), apiCallerNames(org.id)]);
   const filtered = logQueryString(query) !== "";
-  const nameOf = (r: { apiKeyId: string | null; connectionId: string | null }) => names.get(r.connectionId ?? r.apiKeyId ?? "") ?? "Gelöschter Schlüssel";
+  const nameOf = (r: { apiKeyId: string | null; connectionId: string | null }) => names.get(r.connectionId ?? r.apiKeyId ?? "") ?? "Gelöscht";
   const pages = Math.ceil(total / LOG_PAGE_SIZE);
   const callers = [...names].sort((a, b) => a[1].localeCompare(b[1], "de"));
   const toggle = (label: string, active: boolean, change: Parameters<typeof logQueryString>[1]) => (
@@ -101,10 +102,10 @@ export default async function ApiLogPage({ searchParams }: { searchParams: Promi
                   <input type="date" name="to" defaultValue={query.to} className={inputCls} />
                 </label>
                 <label className="flex flex-col gap-1 text-sm">
-                  <span className="font-medium text-ink-soft">Schlüssel</span>
+                  <span className="font-medium text-ink-soft">Wer</span>
                   <select name="key" defaultValue={query.key} className={inputCls}>
                     <option value="">Alle</option>
-                    <option value="mcp">KI-Assistent</option>
+                    <option value="mcp">Alle KI-Assistenten</option>
                     {callers.map(([id, name]) => (
                       <option key={id} value={id}>
                         {name}
@@ -156,10 +157,10 @@ export default async function ApiLogPage({ searchParams }: { searchParams: Promi
             rowHref={(r) => `${PATH}/${r.id}`}
             empty={{ text: filtered ? "Keine Anfrage passt zu diesem Filter." : settings.logRequests ? "Noch keine Anfragen." : "Das Protokoll ist aus. Schalte es oben ein, dann siehst du hier jede Anfrage." }}
             columns={[
-              { key: "what", header: "Anfrage", mobile: "title", cell: (r) => <span className="font-mono text-[0.8125rem] [overflow-wrap:anywhere]">{r.tool ? `KI ${r.tool}` : `${r.method} ${shortPath(r.path)}`}</span> },
+              { key: "what", header: "Anfrage", mobile: "title", cell: (r) => <span className={`[overflow-wrap:anywhere] ${r.tool ? "" : "font-mono text-[0.8125rem]"}`}>{r.tool ? `KI: ${toolTitle(r.tool)}` : `${r.method} ${shortPath(r.path)}`}</span> },
               { key: "status", header: "Ergebnis", mobile: "amount", align: "left", cell: (r) => <StatusChip status={r.status} /> },
               { key: "ms", header: "Dauer", align: "right", mobile: "meta", cell: (r) => <span className={r.durationMs >= SLOW_MS ? "font-semibold text-seal" : ""}>{nf.format(r.durationMs)} ms</span> },
-              { key: "who", header: "Schlüssel", mobile: "meta", cell: (r) => <span className={nameCellCls}>{nameOf(r)}</span> },
+              { key: "who", header: "Von", mobile: "meta", cell: (r) => <span className={nameCellCls}>{nameOf(r)}</span> },
               { key: "at", header: "Zeit", mobile: "meta", cell: (r) => <span className="whitespace-nowrap text-ink-soft">{dateTime(r.createdAt.toISOString())}</span> },
             ]}
           />

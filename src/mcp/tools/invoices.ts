@@ -8,7 +8,7 @@ import path from "node:path";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
-import { PROJECT_ROOT } from "../bootstrap";
+import { projectRoot } from "../project-root";
 import { dbInternal } from "@/lib/db";
 import type { Invoice } from "@/generated/prisma/client";
 import { effectiveTaxScheme } from "@/lib/small-business";
@@ -610,7 +610,7 @@ export function registerInvoiceTools(server: McpServer, ctx: McpToolsContext): v
         if (!loaded) return ctx.fail("Nicht gefunden.");
         const inv = loaded.invoice;
         const data = loaded.data;
-        const dir = outputDir ? path.resolve(outputDir) : path.join(PROJECT_ROOT, "exports");
+        const dir = outputDir ? path.resolve(outputDir) : path.join(projectRoot(), "exports");
         mkdirSync(dir, { recursive: true });
         const base = (inv.number ?? `entwurf-${inv.id.slice(0, 8)}`).replace(/[^A-Za-z0-9._-]/g, "_");
         const written: string[] = [];
