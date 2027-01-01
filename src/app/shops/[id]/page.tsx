@@ -28,7 +28,7 @@ const first = (v: string | string[] | undefined): string | undefined => (Array.i
 
 /** Was aus der Bestellung geworden ist, mit Link zum Beleg. */
 function Result({ order }: { order: ShopOrderItem }) {
-  const link = "font-medium text-pen hover:underline";
+  const link = "inline-flex min-h-8 items-center font-medium text-pen hover:underline";
   const credits = order.refunds.filter((r) => r.creditInvoice !== null);
   if (order.invoice) {
     return (
@@ -103,17 +103,19 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
         backHref="/shops"
         backLabel="Onlineshops"
         actions={
-          <IfAllowed href={`${base}/einstellungen`}>
-            <Link href={`${base}/einstellungen`} className={buttonClass("secondary")}>
-              Einstellungen
-            </Link>
-          </IfAllowed>
+          <>
+            <ShopFetch id={shop.id} fetchable={!amazon && shop.status === "ACTIVE"} review={counts.review} />
+            <IfAllowed href={`${base}/einstellungen`}>
+              <Link href={`${base}/einstellungen`} className={buttonClass("secondary")}>
+                Einstellungen
+              </Link>
+            </IfAllowed>
+          </>
         }
       />
       {shop.status === "PAUSED" ? <p className="rounded-md bg-seal-tint/12 p-3 text-sm text-ink">Pausiert. Es kommen gerade keine neuen Bestellungen dazu.</p> : null}
       {shop.lastRunOk === false && shop.lastRunError ? <p role="alert" className="rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">Der letzte Abruf hat nicht geklappt. {shop.lastRunError}</p> : null}
       {amazon && shop.status === "ACTIVE" ? <AmazonUpload id={shop.id} /> : null}
-      <ShopFetch id={shop.id} fetchable={!amazon && shop.status === "ACTIVE"} review={counts.review} />
       <StatusTabs basePath={base} searchParams={keep} tabs={SHOP_ORDER_FILTERS.map((value) => ({ value, label: SHOP_TAB_LABEL[value], count: value === "review" ? counts.review : value === "open" ? counts.open : null }))} active={query.status} />
       <ListSearch basePath={base} q={query.q} placeholder="Bestellnummer, Käufer oder Betrag" keep={{ ...keep, q: undefined }} />
       {query.status === "review" && list.rows.length > 0 ? (

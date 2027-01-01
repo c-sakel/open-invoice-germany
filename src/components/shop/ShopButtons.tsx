@@ -13,7 +13,7 @@ import { useAction } from "@/components/ui/use-action";
 export function ShopFetch({ id, fetchable, review }: { id: string; fetchable: boolean; review: number }) {
   const mayEdit = useMayEdit();
   const { run, pending, note } = useAction();
-  if (!mayEdit || (!fetchable && review === 0)) return null;
+  if (!mayEdit || (!fetchable && review < 2)) return null;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
@@ -49,7 +49,7 @@ export function ShopPower({ id, name, paused, fresh = false }: { id: string; nam
           </Button>
         )}
         <Button variant="danger-quiet" disabled={pending} onClick={() => dialog.current?.open()}>
-          Shop trennen
+          {fresh ? "Doch nicht verbinden" : "Shop trennen"}
         </Button>
       </div>
       <ActionNote note={note} />

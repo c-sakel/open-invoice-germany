@@ -76,6 +76,12 @@ function Preview({ promise, settings }: { promise: Promise<ShopPreview>; setting
   );
 }
 
+/** Den Bericht von Amazon gibt es erst nach Monatsende, deshalb beginnt der Vorschlag mit dem Vormonat. */
+function firstOfLastMonth(today: string): string {
+  const [year, month] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
+  return month === 1 ? `${year - 1}-12-01` : `${year}-${String(month - 1).padStart(2, "0")}-01`;
+}
+
 export function ShopSettingsForm({ shop, today, accounting, preview }: { shop: ShopView; today: string; accounting: boolean; preview: Promise<ShopPreview> | null }) {
   const router = useRouter();
   const { run, pending, note } = useAction();
@@ -83,7 +89,7 @@ export function ShopSettingsForm({ shop, today, accounting, preview }: { shop: S
   const fresh = shop.status === "SETUP";
   const [v, setV] = useState({
     name: shop.name, mode: amazon ? ("INCOME" as const) : shop.mode, invoiceAction: shop.invoiceAction, sendMail: shop.sendMail, incomeGrouping: shop.incomeGrouping, autoBook: shop.autoBook, recordPayments: shop.recordPayments, goodsKind: shop.goodsKind,
-    syncProducts: shop.syncProducts, deductStock: shop.deductStock, importFrom: shop.importFrom ?? (amazon ? `${today.slice(0, 4)}-01-01` : today),
+    syncProducts: shop.syncProducts, deductStock: shop.deductStock, importFrom: shop.importFrom ?? (amazon ? firstOfLastMonth(today) : today),
   });
   const set = (patch: Partial<typeof v>) => setV((cur) => ({ ...cur, ...patch }));
 

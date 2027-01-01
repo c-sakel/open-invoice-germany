@@ -32,16 +32,20 @@ export default async function ShopEinstellungenPage({ params }: { params: Promis
       <PageHeader title={fresh ? `${shop.name} einrichten` : `${shop.name}: Einstellungen`} backHref={fresh ? "/shops" : `/shops/${shop.id}`} backLabel={fresh ? "Onlineshops" : shop.name} />
       {fresh && shop.provider !== "AMAZON" ? <ShopSteps from={3} to={3} /> : null}
       <ShopSettingsForm shop={shop} today={berlinDateKey(new Date())} accounting={accounting} preview={preview} />
-      {shop.provider === "AMAZON" ? null : (
+      {fresh || shop.provider === "AMAZON" ? null : (
         <details className="card p-4 sm:p-5.5">
           <summary className="min-h-8 cursor-pointer font-semibold text-ink">Neue Schlüssel eintragen</summary>
           <p className="mt-2 mb-4 text-sm text-ink-soft">Nur nötig, wenn der Shop die alten nicht mehr annimmt. Der Shop bleibt derselbe: {shop.host}</p>
           <ShopConnectForm provider={shop.provider} existing={{ id: shop.id, name: shop.name, host: shop.host }} />
         </details>
       )}
-      <Card title={fresh ? "Doch nicht?" : "Pause oder Ende"}>
-        <ShopPower id={shop.id} name={shop.name} paused={shop.status === "PAUSED"} fresh={fresh} />
-      </Card>
+      {fresh ? (
+        <ShopPower id={shop.id} name={shop.name} paused={false} fresh />
+      ) : (
+        <Card title="Pause oder Ende">
+          <ShopPower id={shop.id} name={shop.name} paused={shop.status === "PAUSED"} />
+        </Card>
+      )}
     </div>
   );
 }
