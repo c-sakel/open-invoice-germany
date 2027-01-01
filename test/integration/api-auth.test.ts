@@ -102,7 +102,7 @@ describe("withApi — Bearer-Auth", () => {
     expect(revoked.error.reason).toBe("REVOKED");
     expect(revoked.error.keyPrefix).toBe(row.prefix);
     expect(revoked.error.revokedAt).toBe(revokedAt.toISOString());
-    expect(revoked.error.message).toBe("API-Schluessel wurde widerrufen.");
+    expect(revoked.error.message).toBe("API-Schlüssel wurde widerrufen.");
     expect(JSON.stringify(revoked)).not.toContain(row.keyHash);
     expect(JSON.stringify(revoked)).not.toContain(revKey.token);
 
@@ -113,7 +113,7 @@ describe("withApi — Bearer-Auth", () => {
     expect(expired.error.reason).toBe("EXPIRED");
     expect(expired.error.keyPrefix).toBe(expRow.prefix);
     expect(expired.error.expiredAt).toBe(expRow.expiresAt!.toISOString());
-    expect(expired.error.message).toBe("API-Schluessel ist abgelaufen.");
+    expect(expired.error.message).toBe("API-Schlüssel ist abgelaufen.");
   });
 
   it("T4: X-Api-Key-Expires-At nur bei Schluessel mit Ablaufdatum", async () => {

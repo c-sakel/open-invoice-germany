@@ -35,7 +35,7 @@ let tmpAtt = "";
 let tmpArch = "";
 
 async function stageOne(name: string, n: number): Promise<{ orgId: string; id: string; sha256: string }> {
-  const orgId = (await dbInternal.organization.create({ data: { legalName: `Bestaetigung ${name} GmbH`, addressLine1: "Weg 1", postalCode: "12345", city: "Teststadt" }, select: { id: true } })).id;
+  const orgId = (await dbInternal.organization.create({ data: { legalName: `Bestätigung ${name} GmbH`, addressLine1: "Weg 1", postalCode: "12345", city: "Teststadt" }, select: { id: true } })).id;
   await saveMailboxSettings(orgId, { host: "imap.example.org", port: 993, security: "TLS", username: "rechnungen@example.org", password: "Geheim-2248", folder: "INBOX", fetchSince: "2248-02-20" }, "tester", NOW);
   await dbInternal.inboundMailboxSettings.update({ where: { orgId }, data: { enabled: true, lastTestOk: true, lastTestAt: NOW }, select: { id: true } });
   const mails = [{ uid: "1", raw: buildMail({ messageId: `<c-${n}@lieferant.example.org>`, attachments: [{ name: "r.xml", type: "application/xml", data: ubl(n) }] }) }];

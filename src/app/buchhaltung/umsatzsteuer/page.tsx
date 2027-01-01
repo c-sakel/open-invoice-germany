@@ -10,6 +10,7 @@ import { periodRange, vatReturnDue } from "@/domain/accounting/report/deadlines"
 import { ustvaForms } from "@/domain/accounting/report/forms";
 import type { SnapshotBlockReason } from "@/domain/accounting/report/snapshot";
 import { listVatElsewhere } from "@/domain/accounting/report/vat/elsewhere";
+import { loadOssConfig } from "@/domain/oss/config";
 import { openVatReturns } from "@/domain/accounting/report/vat/open-returns";
 import { vatPreparation, type VatPreparation } from "@/domain/accounting/report/vat/prepare";
 import { getVatReturn, type VatReturnReport } from "@/domain/accounting/report/vat/report";
@@ -34,7 +35,7 @@ const BIG = "min-h-11 w-full sm:w-auto";
 function Notice({ children }: { children: ReactNode }) {
   return (
     <div className="space-y-6">
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Umsatzsteuer vorbereiten</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Umsatzsteuer vorbereiten</h1>
       <Card>
         <div className="space-y-3 text-sm">{children}</div>
       </Card>
@@ -46,7 +47,7 @@ function Notice({ children }: { children: ReactNode }) {
 function Check({ count, open, done }: { count: number; open: string; done: string }) {
   return count > 0 ? (
     <p className="flex items-center gap-3">
-      <span className="tabular grid h-10 min-w-10 place-items-center rounded-full bg-stamp px-2 text-lg font-semibold text-on-accent">{count}</span>
+      <span className="tabular grid h-10 min-w-10 place-items-center rounded-full bg-stamp-fill px-2 text-lg font-semibold text-on-accent">{count}</span>
       <span className="font-medium">{open}</span>
     </p>
   ) : (
@@ -78,7 +79,7 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
   }
 
   // Ohne Angabe: die Voranmeldung mit der ältesten offenen Frist.
-  const [openReturns, elsewhere] = await Promise.all([openVatReturns(org.id, ctx.now), listVatElsewhere(org.id)]);
+  const [openReturns, elsewhere, oss] = await Promise.all([openVatReturns(org.id, ctx.now), listVatElsewhere(org.id), loadOssConfig(org.id)]);
   const next = firstParam(sp, "year") === undefined ? openReturns.find((r) => r.kind === "USTVA") : undefined;
   const year = next?.year ?? ctx.year;
   let vat: Awaited<ReturnType<typeof getFiscalYearVat>>;
@@ -133,7 +134,7 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <header className="space-y-1">
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Umsatzsteuer vorbereiten</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Umsatzsteuer vorbereiten</h1>
         <p className="text-ink-soft">
           <span className="font-medium text-ink">{title}</span> · {doneElsewhere ? <span className="font-medium text-ledger">Schon woanders abgegeben</span> : !submitted && due < berlinDateKey(ctx.now) ? <span className="font-medium text-stamp">Frist war am {dayLabel(due)}</span> : `Abgabe bis ${dayLabel(due)}`}
         </p>
@@ -205,6 +206,15 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
           )}
         </div>
       </Card>
+
+      {oss.since !== null && (
+        <Card title="Privatkunden in der EU">
+          <p className="text-sm text-ink-soft">Die Steuer anderer EU-Länder gehört nicht in diese Voranmeldung. Du meldest sie mit der OSS-Meldung, einmal je Quartal.</p>
+          <Link href="/buchhaltung/oss" className={`${buttonClass("secondary", "sm")} mt-3`}>
+            Zur OSS-Meldung
+          </Link>
+        </Card>
+      )}
 
       <VatElsewhereCard open={openReturns} elsewhere={elsewhere} />
 

@@ -61,7 +61,7 @@ export function DeliveryNoteLines({
     }
   }
   return (
-    <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
+    <div className="card p-2 sm:p-3">
       <DataTable caption="Positionen" rows={lines} rowKey={(l) => l.id} empty={{ text: "Keine Positionen." }} columns={columns} />
     </div>
   );

@@ -161,11 +161,11 @@ export function LineRow({
   }
 
   const reduced = line.lineType !== "ITEM";
-  const fieldCls = `${inputDenseCls} w-full min-w-0`;
+  const fieldCls = `${inputDenseCls} min-h-10 w-full min-w-0`;
   // Unter 56rem Containerbreite ist jede Zeile eine Karte, die Zellen tragen ihre Beschriftung per `data-label`: am Handy
   // drei Felder nebeneinander, ab 28rem alle in einer Reihe (nicht im Abo, dort steht die Abrechnung mit in der Menge).
   // Ab `@4xl` klassische Tabellenzeile (table-fixed).
-  const cell = "@4xl:table-cell @4xl:py-1.5 @4xl:pr-2 before:mb-0.5 before:block before:text-[11px] before:text-ink-muted before:content-[attr(data-label)] @4xl:before:hidden";
+  const cell = "@4xl:table-cell @4xl:py-1.5 @4xl:pr-2 before:mb-0.5 before:block before:text-[0.6875rem] before:text-ink-muted before:content-[attr(data-label)] @4xl:before:hidden";
   const inRow = !recurring;
   const span = (withTax: string, withoutTax: string) => (inRow ? (hideTax ? withoutTax : withTax) : "");
   // Beschreibung bis Betrag.
@@ -233,7 +233,7 @@ export function LineRow({
                     fitHeight(el);
                   }}
                   rows={1}
-                  className={`${fieldCls} block resize-none overflow-hidden`}
+                  className={`${fieldCls} block resize-none overflow-hidden py-2.5`}
                   placeholder="Beschreibung"
                   aria-label="Beschreibung"
                   value={line.description}
@@ -264,7 +264,7 @@ export function LineRow({
             </td>
             <td data-label="Menge" className={`order-4 col-span-2 ${span("@md:col-span-4", "@md:col-span-5")} ${cell}`}>
               {recurring && (
-                <label className="mb-1 block text-[11px] text-ink-muted">
+                <label className="mb-1 block text-[0.6875rem] text-ink-muted">
                   Abrechnung
                   <select
                     className={`${fieldCls} mt-0.5`}
@@ -305,8 +305,8 @@ export function LineRow({
                 onChange={(e) => patch({ price: e.target.value })}
                 onKeyDown={onNumberKeyDown}
               />
-              {priceError && <div role="alert" className="mt-0.5 text-[11px] text-stamp">{priceError}</div>}
-              {grossHint && <div className="tabular mt-0.5 text-[11px] text-ink-muted">{grossHint}</div>}
+              {priceError && <div role="alert" className="mt-0.5 text-[0.6875rem] text-stamp">{priceError}</div>}
+              {grossHint && <div className="tabular mt-0.5 text-[0.6875rem] text-ink-muted">{grossHint}</div>}
             </td>
             {!hideTax && (
               <td data-label="USt." className={`order-4 col-span-2 ${inRow ? "@md:col-span-4" : ""} ${cell}`}>
@@ -331,7 +331,7 @@ export function LineRow({
               </td>
             )}
             <td data-label="Betrag" className={`order-4 text-right text-sm ${hideTax ? "col-span-6" : "col-span-4"} ${span("@md:col-span-6", "@md:col-span-7")} ${cell}`}>
-              <span className="tabular inline-block py-1.5 font-medium">{amountLabel}</span>
+              <span className="tabular inline-block py-2.5 font-medium">{amountLabel}</span>
             </td>
           </>
         )}

@@ -104,7 +104,7 @@ describe("Einstellungen", () => {
   });
 
   it("leeres Geheimnis behaelt den Wert; geaenderte Zugangsdaten trennen die Anmeldung", async () => {
-    const { orgId } = await ready("Aendern");
+    const { orgId } = await ready("Ändern");
     const keep = { ...INPUT, values: { ...INPUT.values, clientSecret: "", vin: "5YJ3E1EA7KF000001" } };
     expect(await savePluginSettings(orgId, ID, keep, "tester", NOW)).toMatchObject({ connected: true, enabled: true, storedSecrets: ["clientSecret"] });
     expect(await savePluginSettings(orgId, ID, { ...keep, values: { ...keep.values, region: "NA" } }, "tester", NOW)).toMatchObject({ connected: false, enabled: false, registered: false });
@@ -210,7 +210,7 @@ describe("Abruf", () => {
   });
 
   it("grosser Rueckstand wird auf mehrere Laeufe verteilt, nichts fehlt", async () => {
-    const { orgId, tesla } = await ready("Rueckstand");
+    const { orgId, tesla } = await ready("Rückstand");
     tesla.invoices = Array.from({ length: 53 }, (_, i) => ({ id: `r${i}`, pdf: pdf(`r${i}`) }));
     let total = 0;
     for (let i = 0; i < 3; i += 1) {

@@ -3,6 +3,7 @@
 
 import { useRef, type ReactNode } from "react";
 import { useDetailsDismiss } from "./use-details-dismiss";
+import { buttonClass } from "@/components/ui/Button";
 
 /** "Mehr"-Menue: <details> mit absolut positionierter Liste. Ohne JS bleibt es voll bedienbar
  *  (natives Auf-/Zuklappen); mit JS schliesst es bei Klick ausserhalb und Escape. Kinder sind
@@ -12,10 +13,10 @@ export function ActionMenu({ label = "Mehr", children }: { label?: string; child
   useDetailsDismiss(ref, { outsideClick: true });
   return (
     <details ref={ref} className="relative">
-      <summary className="cursor-pointer list-none rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper [&::-webkit-details-marker]:hidden">
+      <summary className={`${buttonClass("secondary", "sm")} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
         {label} ▾
       </summary>
-      <ul className="absolute right-0 z-30 mt-1 min-w-56 rounded-md border border-rule bg-sheet py-1 text-sm shadow-lg">{children}</ul>
+      <ul className="absolute right-0 z-30 mt-1 min-w-56 rounded-md bg-sheet-raised py-1 text-sm shadow-float ring-1 ring-rule">{children}</ul>
     </details>
   );
 }

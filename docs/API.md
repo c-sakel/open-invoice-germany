@@ -501,7 +501,11 @@ Jede Rechnungsantwort trägt `smallAmount` (Kleinbetragsrechnung, § 33 UStDV, n
 
 ### OSS-Schwelle (`GET /api/v1/Report/oss`)
 
-`GET /api/v1/Report/oss` (Scope `read`) wertet die Bagatellgrenze des § 3c Abs. 4 UStG aus (gleicher Kern wie das MCP-Tool `get_oss_threshold`). Query: `year` (optional, Standard aktuelles Jahr in Berliner Zeit). Antwort `{ data }` mit `thresholdCents` (1.000.000), `warnPercent`, `mode` (`ALL_EU_B2C` | `BY_PRODUCT`), `level` (`OK` | `WARN` | `EXCEEDED`), `previousYearExceeded`, `current` und `previous` (je `year`, `netEurCents`, `percent`, `documentCount`, `skippedWithoutEur`, `byCountry`) sowie `notice` (Orientierungshinweis, keine Steuerberatung). Alle Beträge Integer-Cent.
+`GET /api/v1/Report/oss` (Scope `read`) wertet die Bagatellgrenze des § 3c Abs. 4 UStG aus (gleicher Kern wie das MCP-Tool `get_oss_threshold`). Query: `year` (optional, Standard aktuelles Jahr in Berliner Zeit). Antwort `{ data }` mit `thresholdCents` (1.000.000), `warnPercent`, `mode` (`ALL_EU_B2C` | `BY_PRODUCT`), `level` (`OK` | `WARN` | `EXCEEDED`), `previousYearExceeded`, `current` und `previous` (je `year`, `netEurCents`, `percent`, `documentCount`, `skippedWithoutEur`, `byCountry`) sowie `notice` (Orientierungshinweis, keine Steuerberatung) und `ossSince` (erster Tag im One-Stop-Shop als `YYYY-MM-DD`, sobald er erreicht ist, sonst `null`; dann ist `level` nur noch Information). Alle Beträge Integer-Cent.
+
+### OSS-Meldung (`GET /api/v1/Report/ossReturn`)
+
+`GET /api/v1/Report/ossReturn?year=2027&quarter=1` (Scope `read`) liefert die Werte der OSS-Meldung eines Quartals (EU-Regelung, § 18j UStG) aus den Rechnungen, auch ohne eingeschaltete Buchhaltung (gleicher Kern wie das MCP-Tool `get_oss_return`). Antwort `{ data }` mit `dueOn`, `ended`, `nil` (Nullmeldung), `rows` (je `countryCode`, `kind` `SERVICE` | `GOODS`, `rateBasisPoints`, `rateType`: `netCents`, `taxCents`), `corrections` (je früherem `year`/`quarter` und Land: `beforeTaxCents`, `afterTaxCents`, `diffTaxCents`), `balances` je Land, `netCents`, `taxCents`, `correctionCents`, `payableCents` (Guthaben einzelner Länder mindern die Zahlung nicht), `undecided` (Rechnungen mit offener Rückfrage, nicht in den Summen), `notices` (`code`, `text`), `valuesSha256` und `submission` (`at`, `by`, `changed` oder `null`). Griechenland steht hier als `GR`, in der Importdatei des Portals als `EL`. `404`, wenn kein One-Stop-Shop eingestellt ist oder das Quartal vor dem Beginn liegt. Einstellen und Markieren gehen nur in der Oberfläche.
 
 ### Umsatzgrenzen der Kleinunternehmerregelung (`GET /api/v1/Report/smallBusiness`)
 
@@ -564,6 +568,14 @@ API akzeptiert bei `DELETE` grundsätzlich keinen Request-Body): `POST
 → `{created}`) und `POST /api/v1/Tag/{id}/unassign` (derselbe Body → `{removed}`)
 — **beide `assign` und `unassign` sind `POST`**, kein `DELETE`; ein erneuter
 Aufruf mit derselben Zuordnung ist kein Fehler.
+
+`CostCenter` — Kostenstellen, nur lesend: `GET /api/v1/CostCenter` (Scope `read`) liefert
+`id`, `number`, `name` und `archived`. Gesetzt wird `costCenterId` am Beleg (`null` nimmt sie
+weg): in `POST`/`PATCH /api/v1/Invoice`, `PATCH /api/v1/IncomingInvoice/{id}` (jeder Status) und
+`POST`/`PUT /api/v1/Income`. Ein `PATCH /api/v1/Invoice/{id}` nur mit `costCenterId` geht auch
+nach dem Festschreiben, weil die Angabe rein intern ist; jede Änderung steht im Protokoll.
+Unbekannt ergibt `404`, archiviert `409`. Filter: `costCenterId` bei `Invoice` und `Income`
+(`none` = ohne Kostenstelle).
 
 `DocumentTemplate` — wiederverwendbare Belegvorlage (Positionen +
 Kopf-Metadaten, ohne Belegnummer/Datum/Snapshots/interne Notizen, §48).

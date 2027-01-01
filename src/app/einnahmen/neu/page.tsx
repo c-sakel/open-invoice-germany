@@ -21,13 +21,14 @@ export default async function NeueEinnahmePage({ searchParams }: { searchParams:
         id={null}
         initial={{
           kind, number: "", issueDate: base.today, deliveryDate: "", deliveryEnd: "", dueDate: "", customerId: original?.customerId ?? null, customerName: original?.customerName ?? null, buyerName: "", buyerVatId: "",
-          taxScheme: original ? (original.taxScheme as IncomeTaxScheme) : defaultScheme(kind, base.smallBusiness), lines: [], description: "", note: "", correctsId: original?.id ?? null,
+          taxScheme: original ? (original.taxScheme as IncomeTaxScheme) : defaultScheme(kind, base.smallBusiness), lines: [], description: "", note: "", correctsId: original?.id ?? null, costCenterId: null,
         }}
         smallBusiness={base.smallBusiness}
         accounting={base.accounting}
         hasFile={false}
         remaining={0}
         corrections={base.corrections}
+        costCenters={base.costCenters}
         conflicts={[]}
         today={base.today}
       />

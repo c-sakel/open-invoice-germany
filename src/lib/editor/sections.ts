@@ -20,6 +20,7 @@ export type EditorSectionId =
   | "reference"
   | "legal"
   | "display"
+  | "costCenter"
   | "internal"
   | "print"
   | "attachments";
@@ -49,6 +50,8 @@ export interface SectionContext {
   /** Texte, die der Editor aus den Vorlagen eingesetzt hat: unveraendert gelten sie nicht als abweichend. */
   templateTexts?: Partial<Record<TemplateTextField, string>>;
   attachmentCount?: number;
+  /** Name der gewaehlten Kostenstelle. */
+  costCenterLabel?: string | null;
 }
 
 export type TemplateTextField = "headerText" | "footerText" | "deliveryTerms" | "paymentTerms";
@@ -201,6 +204,8 @@ export function sectionInfo(id: EditorSectionId, d: DraftState, c: SectionContex
     }
     case "display":
       return displayInfo(d);
+    case "costCenter":
+      return { title: "Kostenstelle", value: c.costCenterLabel || "keine", changed: has(d.costCenterId) };
     case "internal":
       return { title: "Interne Notiz", value: has(d.internalNotes) ? "vorhanden, nur für dich sichtbar" : "keine", changed: has(d.internalNotes) };
     case "print":
@@ -247,6 +252,7 @@ const FIELD_SECTION: Record<string, EditorSectionId | "customer" | "lines"> = {
   fxOverrideRate: "tax",
   orderNumber: "reference",
   internalReference: "reference",
+  costCenterId: "costCenter",
   buyerReference: "reference",
   customerReference: "reference",
   consumerRetentionHint: "legal",

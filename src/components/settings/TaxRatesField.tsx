@@ -54,13 +54,13 @@ export function TaxRatesField({ initial }: { initial: number[] }) {
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
         {rates.map((r) => (
-          <span key={r} className="inline-flex items-center gap-1 rounded-full border border-rule-strong bg-paper px-3 py-1 text-sm text-ink-soft">
+          <span key={r} className="inline-flex items-center gap-1 rounded-full bg-well px-3 py-0.5 text-sm text-ink-soft">
             {formatTaxPercent(r)}
             <button
               type="button"
               onClick={() => removeRate(r)}
               disabled={rates.length <= MIN_RATES}
-              className="text-ink-muted hover:text-stamp disabled:cursor-not-allowed disabled:opacity-40"
+              className="-mr-2 inline-flex size-7 items-center justify-center rounded-full text-ink-muted hover:bg-sheet hover:text-stamp disabled:cursor-not-allowed disabled:opacity-40"
               aria-label={`${formatTaxPercent(r)} entfernen`}
             >
               ×

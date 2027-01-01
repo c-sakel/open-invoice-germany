@@ -19,7 +19,7 @@ export function UpdateBadge({ notice, collapsed }: { notice: UpdateNotice; colla
     >
       {collapsed ? (
         <>
-          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-pen" />
+          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-pen-fill" />
           <span className="sr-only">{long}</span>
         </>
       ) : (

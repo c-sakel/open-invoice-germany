@@ -123,10 +123,10 @@ export async function reversePaymentWithinTx(
 
   if (payment.kind !== "PAYMENT") throw new PaymentError("Eine Gegenbuchung kann nicht erneut gegengebucht werden.");
   if (payment.method === "CREDIT_NOTE") {
-    throw new PaymentError("Die Verrechnung mit einer Gutschrift wird nicht ueber eine Gegenbuchung zurueckgenommen.");
+    throw new PaymentError("Die Verrechnung mit einer Gutschrift wird nicht über eine Gegenbuchung zurückgenommen.");
   }
   if (payment.skontoForPaymentId) {
-    throw new PaymentError("Eine Skontobuchung wird ueber die zugehoerige Zahlung gegengebucht.");
+    throw new PaymentError("Eine Skontobuchung wird über die zugehörige Zahlung gegengebucht.");
   }
 
   // Serialisierung paralleler Gegenbuchungen: no-op-Schreibzugriff sperrt die Rechnungszeile
@@ -137,10 +137,10 @@ export async function reversePaymentWithinTx(
 
   const reversed = await alreadyReversedCents(tx, payment.id);
   const restCents = payment.amountCents - reversed;
-  if (restCents <= 0) throw new PaymentError("Die Zahlung ist bereits vollstaendig gegengebucht.");
+  if (restCents <= 0) throw new PaymentError("Die Zahlung ist bereits vollständig gegengebucht.");
   const amountCents = input.amountCents ?? restCents;
   if (amountCents > restCents) {
-    throw new PaymentError(`Gegenbuchung (${amountCents} Cent) uebersteigt den noch nicht gegengebuchten Betrag (${restCents} Cent).`);
+    throw new PaymentError(`Gegenbuchung (${amountCents} Cent) übersteigt den noch nicht gegengebuchten Betrag (${restCents} Cent).`);
   }
 
   const reversal = await createReversalRow(tx, inv.id, payment, amountCents, input.reason, reversedAt, createdBy, { orgId: inv.orgId, actor: opts.actor });
@@ -171,7 +171,7 @@ export async function reversePaymentWithinTx(
   await skipOpenRunsForPayment(tx, inv.orgId, payment.id, "Zahlung gegengebucht");
 
   const newPaid = await decrementPaidAmount(tx, inv.id, totalDelta);
-  if (newPaid === null) throw new PaymentError("Die Gegenbuchung uebersteigt den gebuchten Zahlbetrag der Rechnung.");
+  if (newPaid === null) throw new PaymentError("Die Gegenbuchung übersteigt den gebuchten Zahlbetrag der Rechnung.");
 
   // Phase 16d: ein echter Postversand (TEST zaehlt nicht) gilt wie ein versendeter E-Mail-Beleg als ausgegeben.
   const hasOutput =
@@ -214,7 +214,7 @@ export async function reversePaymentWithinTx(
         where: { id: bankMatch.transactionId, orgId: opts.orgId, allocatedCents: bankTx.allocatedCents },
         data: { allocatedCents: allocated, status: nextStatus },
       });
-      if (upd.count === 0) throw new PaymentError("Der Bankumsatz wurde parallel geaendert; bitte erneut versuchen.");
+      if (upd.count === 0) throw new PaymentError("Der Bankumsatz wurde parallel geändert; bitte erneut versuchen.");
       await tx.bankMatch.create({
         data: {
           orgId: opts.orgId,
@@ -280,7 +280,7 @@ export async function reversePayment(
     });
   } catch (e) {
     // Die Gegenbuchung ist bereits festgeschrieben; ein Protokollfehler darf sie nicht melden als gescheitert.
-    console.error("reversePayment: Aktivitaetsprotokoll fehlgeschlagen", e);
+    console.error("reversePayment: Aktivitätsprotokoll fehlgeschlagen", e);
   }
 
   return {

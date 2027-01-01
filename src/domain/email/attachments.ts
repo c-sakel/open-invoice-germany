@@ -175,7 +175,7 @@ export class StandardAttachmentSelectionError extends Error {
   readonly available: string[];
   constructor(unknown: string[], available: string[]) {
     super(
-      `Unbekannte Standardanhaenge: ${unknown.join(", ")}. Verfuegbar: ${available.length ? available.join(", ") : "(keine)"}; Kuerzel: pdf, xml.`,
+      `Unbekannte Standardanhänge: ${unknown.join(", ")}. Verfügbar: ${available.length ? available.join(", ") : "(keine)"}; Kürzel: pdf, xml.`,
     );
     this.name = "StandardAttachmentSelectionError";
     this.available = available;

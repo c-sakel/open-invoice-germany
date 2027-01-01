@@ -37,7 +37,7 @@ function postalFail(ctx: McpToolsContext, e: unknown): Result {
   return ctx.failUnknown(e);
 }
 
-const resolveConfirmSchema = z.literal(true, { error: "Der manuelle Abschluss muss bestaetigt werden (confirm: true)." });
+const resolveConfirmSchema = z.literal(true, { error: "Der manuelle Abschluss muss bestätigt werden (confirm: true)." });
 
 export function registerPostalTools(server: McpServer, ctx: McpToolsContext): void {
   // ── get_postal_settings ──────────────────────────────────────────────────────
@@ -65,7 +65,7 @@ export function registerPostalTools(server: McpServer, ctx: McpToolsContext): vo
     {
       title: "Druckoptionen des Postversands setzen",
       description:
-        "Setzt nur Druckoptionen: color (\"1\" s/w, \"4\" farbig), duplex, shipping (auto|national|international), registeredDefault (r1|r2|null; Einschreiben nur national). Zugangsdaten, Schalter (enabled, mode, autoDunningPost) und Budget lassen sich NICHT per MCP aendern (nur in der Oberflaeche); solche Felder werden abgelehnt.",
+        "Setzt nur Druckoptionen: color (\"1\" s/w, \"4\" farbig), duplex, shipping (auto|national|international), registeredDefault (r1|r2|null; Einschreiben nur national). Zugangsdaten, Schalter (enabled, mode, autoDunningPost) und Budget lassen sich NICHT per MCP ändern (nur in der Oberfläche); solche Felder werden abgelehnt.",
       inputSchema: postalPrintOptionsSchema,
     },
     async (args): Promise<Result> => {
@@ -83,7 +83,7 @@ export function registerPostalTools(server: McpServer, ctx: McpToolsContext): vo
   server.registerTool(
     "test_postal_connection",
     {
-      title: "Verbindung zum Briefdienst pruefen",
+      title: "Verbindung zum Briefdienst prüfen",
       description: "Fragt nur das Guthaben beim Briefdienst ab (versendet nichts). Ergebnis { ok, balanceCents | error }.",
       inputSchema: {},
     },
@@ -121,7 +121,7 @@ export function registerPostalTools(server: McpServer, ctx: McpToolsContext): vo
   server.registerTool(
     "get_postal_quote",
     {
-      title: "Angebot fuer den Postversand",
+      title: "Angebot für den Postversand",
       description:
         "Liefert je Beleg (docType INVOICE|DUNNING, docId) Anschrift, Seitenzahl, Preis (priceCents, null solange der Postversand aus ist), pdfSha256, alreadySent und Probleme. Versendet nichts. IMMER zuerst aufrufen; send_by_post braucht expectedPriceCents und pdfSha256 aus diesem Angebot.",
       inputSchema: postalQuoteInputSchema,
@@ -143,7 +143,7 @@ export function registerPostalTools(server: McpServer, ctx: McpToolsContext): vo
     {
       title: "Belege per Post senden",
       description:
-        "KOSTENPFLICHTIG im Modus LIVE (druckt und versendet echte Briefe; im Modus TEST landet der Brief in der Postbox des Briefdienstes). Erst get_postal_quote aufrufen und dem Nutzer Anschrift, Seitenzahl und Preis zeigen; dann nur nach seiner ausdruecklichen Zustimmung senden mit confirm: true, expectedPriceCents und pdfSha256 aus dem Angebot (je Beleg; weicht Preis oder Pruefsumme ab, wird abgelehnt). Ist der Postversand aus, entsteht nur ein Trockenlauf-Protokoll. Ergebnis je Beleg: status (z. B. QUEUED, DRY_RUN) oder REJECTED mit code (z. B. ALREADY_SENT, PRICE_CHANGED, BUDGET); repeat: true erlaubt bewusst einen erneuten Versand nach abgeschlossenem Brief; bei laufender oder unklarer Uebertragung (PENDING, SUBMITTING, UNKNOWN) wird auch mit repeat mit ALREADY_SENT abgelehnt.",
+        "KOSTENPFLICHTIG im Modus LIVE (druckt und versendet echte Briefe; im Modus TEST landet der Brief in der Postbox des Briefdienstes). Erst get_postal_quote aufrufen und dem Nutzer Anschrift, Seitenzahl und Preis zeigen; dann nur nach seiner ausdrücklichen Zustimmung senden mit confirm: true, expectedPriceCents und pdfSha256 aus dem Angebot (je Beleg; weicht Preis oder Prüfsumme ab, wird abgelehnt). Ist der Postversand aus, entsteht nur ein Trockenlauf-Protokoll. Ergebnis je Beleg: status (z. B. QUEUED, DRY_RUN) oder REJECTED mit code (z. B. ALREADY_SENT, PRICE_CHANGED, BUDGET); repeat: true erlaubt bewusst einen erneuten Versand nach abgeschlossenem Brief; bei laufender oder unklarer Übertragung (PENDING, SUBMITTING, UNKNOWN) wird auch mit repeat mit ALREADY_SENT abgelehnt.",
       inputSchema: postalSendInputSchema,
     },
     async (args): Promise<Result> => {
@@ -162,8 +162,8 @@ export function registerPostalTools(server: McpServer, ctx: McpToolsContext): vo
   server.registerTool(
     "list_postal_jobs",
     {
-      title: "Postauftraege auflisten",
-      description: "Listet Postauftraege (neueste zuerst). Filter: status, docType, docId, mode; limit (max. 200), offset.",
+      title: "Postaufträge auflisten",
+      description: "Listet Postaufträge (neueste zuerst). Filter: status, docType, docId, mode; limit (max. 200), offset.",
       inputSchema: postalJobListFilterSchema,
     },
     async (args): Promise<Result> => {
@@ -201,7 +201,7 @@ export function registerPostalTools(server: McpServer, ctx: McpToolsContext): vo
     "cancel_postal_job",
     {
       title: "Postauftrag stornieren",
-      description: "Storniert einen Postauftrag beim Briefdienst. Nur binnen 15 Minuten nach der Uebertragung und nur in QUEUED, HOLD oder DRAFT; sonst Fehler NOT_CANCELLABLE. `confirm: true` ist Pflicht.",
+      description: "Storniert einen Postauftrag beim Briefdienst. Nur binnen 15 Minuten nach der Übertragung und nur in QUEUED, HOLD oder DRAFT; sonst Fehler NOT_CANCELLABLE. `confirm: true` ist Pflicht.",
       inputSchema: { id: z.string().trim().min(1).max(100), ...postalCancelConfirmSchema.shape },
     },
     async (args): Promise<Result> => {
@@ -222,7 +222,7 @@ export function registerPostalTools(server: McpServer, ctx: McpToolsContext): vo
     {
       title: "Postauftrag mit unklarem Ausgang abschliessen",
       description:
-        "Schliesst einen Auftrag im Status UNKNOWN manuell ab, nachdem beim Briefdienst geprueft wurde: outcome SENT (Brief wurde versendet -> DONE) oder NOT_SENT (nichts versendet -> FAILED, erneuter Versand moeglich); note = Begruendung (3-500 Zeichen). NOT_SENT gibt den Neuversand frei und kann zu einem Doppelbrief fuehren: nur nach Pruefung durch den Nutzer im Kundenbereich des Briefdienstes aufrufen; `confirm: true` ist Pflicht. Ein Testauftrag (TEST) mit abgelaufenem Stornofenster darf ebenfalls mit NOT_SENT abgeschlossen werden. Wird protokolliert.",
+        "Schliesst einen Auftrag im Status UNKNOWN manuell ab, nachdem beim Briefdienst geprüft wurde: outcome SENT (Brief wurde versendet -> DONE) oder NOT_SENT (nichts versendet -> FAILED, erneuter Versand möglich); note = Begründung (3-500 Zeichen). NOT_SENT gibt den Neuversand frei und kann zu einem Doppelbrief führen: nur nach Prüfung durch den Nutzer im Kundenbereich des Briefdienstes aufrufen; `confirm: true` ist Pflicht. Ein Testauftrag (TEST) mit abgelaufenem Stornofenster darf ebenfalls mit NOT_SENT abgeschlossen werden. Wird protokolliert.",
       inputSchema: { id: z.string().trim().min(1).max(100), ...postalResolveInputSchema.shape, confirm: resolveConfirmSchema },
     },
     async (args): Promise<Result> => {

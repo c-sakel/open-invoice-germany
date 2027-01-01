@@ -34,7 +34,9 @@ import { tagsForDocuments } from "@/domain/tag/list";
 import { SaveTemplateDialog } from "@/components/templates/SaveTemplateDialog";
 import type { EmailDocType } from "@/schemas/email";
 import { DocumentStatusCard } from "./_parts/DocumentStatusCard";
+import { ConvertToInvoiceButton } from "@/components/ConvertToInvoiceButton";
 import { DocumentMoreMenu } from "./_parts/DocumentMoreMenu";
+import { buttonClass } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
 
@@ -137,7 +139,7 @@ export default async function DokumentDetail({
             {billing && <BillingStateBadge state={billing.state} billedPermille={billing.billedPermille} />}
             {archived && <span className="inline-block rounded bg-rule-strong px-2 py-0.5 text-xs font-medium text-ink-soft">Archiviert</span>}
             {q.snapshotSource === "MIGRATION" && (
-              <span className="inline-block rounded bg-seal/10 px-2 py-0.5 text-xs font-medium text-seal">
+              <span className="inline-block rounded bg-seal-tint/12 px-2 py-0.5 text-xs font-medium text-seal">
                 Adressstand per Migration eingefroren
               </span>
             )}
@@ -153,21 +155,20 @@ export default async function DokumentDetail({
             <a
               href={`/api/documents/${q.id}/pdf`}
               target="_blank"
-              className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
+              className={buttonClass("secondary", "sm")}
             >
               PDF
             </a>
             <SendEmailDialog docType={q.kind as EmailDocType} docId={q.id} />
             <IfAllowed>
-              {/* S5 (Fix-Welle 1, Spec C "Primäraktion je Status"): "Neue Rechnung" steht auf
-                  JEDER Belegseite zusaetzlich als sekundaerer Link zur Verfuegung — bisher nur
-                  auf der Rechnungsseite selbst umgesetzt. */}
-              <Link
-                href={`/rechnungen/neu?customerId=${q.customer.id}`}
-                className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
-              >
-                Neue Rechnung
-              </Link>
+              {/* Der naechste Schritt am Angebot: Rechnung mit allen Positionen, sonst der Weg zur schon erstellten. */}
+              {convert.invoice ? (
+                <ConvertToInvoiceButton quoteId={q.id} />
+              ) : q.convertedToInvoiceId !== null ? (
+                <Link href={`/rechnungen/${q.convertedToInvoiceId}`} className={buttonClass("secondary", "sm")}>
+                  Zur Rechnung
+                </Link>
+              ) : null}
             </IfAllowed>
           </>
         }
@@ -204,11 +205,11 @@ export default async function DokumentDetail({
         }
         notice={
           q.kind === "PROFORMA" ? (
-            <div className="rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-seal">
+            <div className="rounded-md bg-seal-tint/12 p-3 text-sm text-seal">
               Proforma-Rechnung — keine Rechnung im Sinne des § 14 UStG, berechtigt nicht zum Vorsteuerabzug.
             </div>
           ) : billing && billing.viaChain.length > 0 ? (
-            <div className="rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-seal">
+            <div className="rounded-md bg-seal-tint/12 p-3 text-sm text-seal">
               {billing.viaChain.map((d) => (
                 <p key={d.id}>
                   Ganz oder teilweise berechnet über {KIND_TITLE[d.kind] ?? "Beleg"}{" "}

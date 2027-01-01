@@ -296,7 +296,7 @@ describe("Von Hand buchen", () => {
     const p = await pay(o, inv.id, inv.grossCents, d("03-07"));
     // Zahlung in Fremdwährung ist nicht automatisch buchbar: Aufgabe wie im Lauf blockieren, die Rechnung ist gebucht.
     const pt = await task(o, "PAYMENT", p.recorded.id);
-    await blockAs(pt.id, "MANUAL_REQUIRED", "Zahlung in Fremdwaehrung");
+    await blockAs(pt.id, "MANUAL_REQUIRED", "Zahlung in Fremdwährung");
     const [invEntry] = await entriesFor(o.orgId, "INVOICE", inv.id);
     const receivable = invEntry.lines.find((l) => l.side === "D")!;
     const money = await accountNo(o.orgId, { kind: "MONEY" });
@@ -333,7 +333,7 @@ describe("Von Hand buchen", () => {
     const inv = await mkPostingInvoice(o, d("03-04"));
     const p = await pay(o, inv.id, inv.grossCents, d("03-07"));
     const it = await task(o, "INVOICE", inv.id);
-    await blockAs(it.id, "MANUAL_REQUIRED", "Fremdwaehrung");
+    await blockAs(it.id, "MANUAL_REQUIRED", "Fremdwährung");
     await run(o.orgId);
     const pt = await task(o, "PAYMENT", p.recorded.id);
     expect(pt).toMatchObject({ status: "BLOCKED", reasonCode: "DEPENDENCY" });

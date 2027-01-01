@@ -20,10 +20,10 @@ export default async function MailSettingsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="email" />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">E-Mail-Versand</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">E-Mail-Versand</h1>
 
       {authSecretMissing && (
-        <div className="rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-seal">
+        <div className="rounded-md bg-seal-tint/12 p-3 text-sm text-seal">
           AUTH_SECRET ist nicht gesetzt — das SMTP-Passwort kann nicht verschlüsselt gespeichert werden.
         </div>
       )}

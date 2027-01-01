@@ -69,9 +69,9 @@ export type ArchiveTamperReason = "missing" | "hash-mismatch" | "record-missing"
 
 const TAMPER_MESSAGES: Record<ArchiveTamperReason, (kind: string) => string> = {
   missing: (kind) => `Archivierte Belegdatei (${kind}) fehlt — Beleg wird nicht neu erzeugt.`,
-  "hash-mismatch": (kind) => `Archivierte Belegdatei (${kind}) wurde veraendert (SHA-256 weicht ab) — Beleg wird nicht neu erzeugt.`,
-  "record-missing": (kind) => `Archiveintrag (${kind}) fehlt, obwohl der Beleg laut Aenderungsprotokoll archiviert wurde — Beleg wird nicht neu erzeugt.`,
-  incomplete: (kind) => `Archivsatz ist unvollstaendig (fehlt: ${kind}) — Beleg wird nicht neu erzeugt.`,
+  "hash-mismatch": (kind) => `Archivierte Belegdatei (${kind}) wurde verändert (SHA-256 weicht ab) — Beleg wird nicht neu erzeugt.`,
+  "record-missing": (kind) => `Archiveintrag (${kind}) fehlt, obwohl der Beleg laut Änderungsprotokoll archiviert wurde — Beleg wird nicht neu erzeugt.`,
+  incomplete: (kind) => `Archivsatz ist unvollständig (fehlt: ${kind}) — Beleg wird nicht neu erzeugt.`,
 };
 
 /** Dateiarten einer Eingangsrechnung (Original, ausgelesene Rechnungs-XML). */

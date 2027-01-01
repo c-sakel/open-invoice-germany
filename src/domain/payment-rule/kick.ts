@@ -30,7 +30,7 @@ async function drain(s: KickState): Promise<void> {
         try {
           await processPaymentRuleRuns({ orgId, limit: 20 });
         } catch (e) {
-          console.error("Regel-Ausfuehrung nach Zahlung fehlgeschlagen", describeError(e));
+          console.error("Regel-Ausführung nach Zahlung fehlgeschlagen", describeError(e));
         }
       }
     }

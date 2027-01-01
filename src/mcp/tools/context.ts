@@ -423,7 +423,7 @@ export const editorLineSchema = z.object({
   taxRatePercent: TaxRate.optional(),
   discountPercent: z.number().min(0).max(100).optional(),
   discountAmount: z.number().min(0).optional(),
-  ossCategory: OssCategorySchema.optional().describe("OSS-Kategorie der Position (nur Zaehlmodus BY_PRODUCT); ohne Angabe aus dem Produkt"),
+  ossCategory: OssCategorySchema.optional().describe("OSS-Kategorie der Position (nur Zählmodus BY_PRODUCT); ohne Angabe aus dem Produkt"),
 });
 
 /** Positionen von update_invoice_draft: zusaetzlich alles, was get_invoice je Position liefert (unveraendert zuruecksendbar). */
@@ -483,7 +483,7 @@ export const docLineSchema = z.object({
   taxRatePercent: TaxRate.optional(),
   discountPercent: z.number().min(0).max(100).optional().describe("Positionsrabatt in Prozent"),
   discountAmount: z.number().min(0).optional().describe("Zusätzlicher Festbetragsrabatt je Position in Euro"),
-  ossCategory: OssCategorySchema.optional().describe("OSS-Kategorie der Position (nur Zaehlmodus BY_PRODUCT); ohne Angabe aus dem Produkt"),
+  ossCategory: OssCategorySchema.optional().describe("OSS-Kategorie der Position (nur Zählmodus BY_PRODUCT); ohne Angabe aus dem Produkt"),
 });
 
 /**

@@ -1,9 +1,7 @@
 import Link from "next/link";
-import { ResponsiveBarChart } from "@/components/dashboard/ResponsiveBarChart";
 import { StackedBar } from "@/components/charts/StackedBar";
 import { openBandSegments, openTotalCents } from "@/components/dashboard/chart-data";
 import { periodLabel } from "@/components/accounting/report/report-ui";
-import { monthName } from "@/components/finance/finance-ui";
 import { Card } from "@/components/ui/Card";
 import { Kpi } from "@/components/ui/Kpi";
 import type { DashboardSummary } from "@/domain/dashboard/summary";
@@ -21,7 +19,7 @@ export function OpenInvoicesCard({ summary, currency }: { summary: DashboardSumm
     <Card>
       <Kpi label="Offene Rechnungen" value={formatCents(total, currency)} hint={count === 1 ? "1 Rechnung" : `${count} Rechnungen`} />
       {overdue.count > 0 && (
-        <Link href="/rechnungen?status=overdue" className="mt-2 flex items-baseline justify-between gap-3 rounded-md bg-stamp/10 px-3 py-2 text-sm text-stamp hover:underline">
+        <Link href="/rechnungen?status=overdue" className="mt-2 flex items-baseline justify-between gap-3 rounded-md bg-stamp-tint/12 px-3 py-2 text-sm text-stamp hover:underline">
           <span>davon {overdue.count} überfällig</span>
           <span className="tabular font-semibold">{formatCents(overdue.cents, currency)}</span>
         </Link>
@@ -70,37 +68,6 @@ export function VatCard({ finance }: { finance: FinanceOverview }) {
   );
 }
 
-export function IncomeExpenseCard({ finance }: { finance: FinanceOverview }) {
-  const t = finance.totals;
-  const hasValues = finance.months.some((m) => m.incomeNetCents !== 0 || m.expenseNetCents !== 0);
-  const series = (pick: (m: FinanceOverview["months"][number]) => number) => finance.months.map((m) => ({ label: monthName(m.month).slice(0, 3), value: pick(m), valueLabel: formatCents(pick(m)) }));
-  return (
-    <Card
-      title={`Einnahmen und Ausgaben ${finance.year}`}
-      action={
-        <Link href="/buchhaltung/uebersicht" className="text-sm text-pen hover:underline">
-          Finanzübersicht
-        </Link>
-      }
-    >
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Kpi label="Einnahmen" value={formatCents(t.incomeNetCents)} />
-        <Kpi label="Ausgaben" value={formatCents(t.expenseNetCents)} />
-        <Kpi label="Bleibt übrig (geschätzt)" value={formatCents(t.resultCents)} tone={t.resultCents < 0 ? "stamp" : "ledger"} />
-      </div>
-      <ResponsiveBarChart
-        title={`Einnahmen und Ausgaben je Monat ${finance.year}`}
-        data={hasValues ? series((m) => m.incomeNetCents) : []}
-        compare={series((m) => m.expenseNetCents)}
-        compareLabel="Ausgaben"
-        seriesLabel="Einnahmen"
-        hideTitle
-        emptyMessage="Noch keine Zahlungen oder Belege in diesem Jahr."
-      />
-    </Card>
-  );
-}
-
 /** Die naechsten eigenen Aufgaben; ohne Aufgaben erscheint nichts. */
 export function StartTasks({ tasks, limit = 4 }: { tasks: readonly OpenTask[]; limit?: number }) {
   if (tasks.length === 0) return null;
@@ -119,7 +86,7 @@ export function StartTasks({ tasks, limit = 4 }: { tasks: readonly OpenTask[]; l
             <Link href={t.link?.href ?? "/aufgaben"} className="min-w-0 flex-1 break-words hover:underline">
               {t.title}
             </Link>
-            {t.dueOn && <span className={`shrink-0 text-[13px] ${t.due === "OVERDUE" ? "text-stamp" : "text-ink-muted"}`}>{t.due === "TODAY" ? "heute" : formatIsoDayDe(t.dueOn)}</span>}
+            {t.dueOn && <span className={`shrink-0 text-[0.8125rem] ${t.due === "OVERDUE" ? "text-stamp" : "text-ink-muted"}`}>{t.due === "TODAY" ? "heute" : formatIsoDayDe(t.dueOn)}</span>}
           </li>
         ))}
       </ul>

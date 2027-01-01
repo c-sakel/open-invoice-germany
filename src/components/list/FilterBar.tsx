@@ -217,7 +217,7 @@ export function FilterBar({
   }
 
   return (
-    <form method="get" action={basePath} className="space-y-2 rounded-[var(--radius-card)] border border-rule bg-sheet p-2">
+    <form method="get" action={basePath} className="space-y-2">
       {/* Task 4: Werte ohne sichtbares Filterfeld (z. B. `type`, `archiviert`) bleiben beim
          JS-freien Absenden ueber ein verstecktes Feld erhalten (`navigate` deckt den JS-Pfad ab).
          `offset` NICHT uebernehmen — eine neue Filterung beginnt wieder bei Seite 1. */}
@@ -236,7 +236,7 @@ export function FilterBar({
             aria-expanded={panelOpen}
             aria-haspopup="dialog"
             onClick={() => setPanelOpen((v) => !v)}
-            className="min-h-10 rounded-md border border-rule-strong bg-sheet px-3 text-sm font-medium text-ink-soft hover:bg-well focus-visible:outline focus-visible:outline-2 focus-visible:outline-pen lg:hidden"
+            className="min-h-10 rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 text-sm font-medium text-ink-soft hover:bg-well focus-visible:outline focus-visible:outline-2 focus-visible:outline-pen lg:hidden"
           >
             {`Filter (${count})`}
           </button>
@@ -295,7 +295,7 @@ export function FilterBar({
             panelAnchor.current?.focus();
           }
         }}
-        className="w-[min(22rem,calc(100vw-1rem))] space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-4 shadow-lg lg:hidden"
+        className="w-[min(22rem,calc(100vw-1rem))] space-y-3 card p-4 shadow-float lg:hidden"
       >
         {otherFields.map((f) => renderField(f))}
       </FloatingPanel>

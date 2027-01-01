@@ -119,7 +119,7 @@ describe("POST /api/attachments: Content-Length-Pruefung", () => {
     const res = await POST(req);
     expect(res.status).toBe(413);
     const json = await res.json();
-    expect(json.error).toBe("Anfrage zu gross");
+    expect(json.error).toBe("Anfrage zu groß");
     expect(req.bodyUsed).toBe(false);
   });
 
@@ -176,7 +176,7 @@ describe("POST /api/attachments", () => {
     const res = await POST(req);
     const json = await res.json();
     expect(res.status).toBe(400);
-    expect(json.error).toContain("unzulaessige Zeichen");
+    expect(json.error).toContain("unzulässige Zeichen");
   });
 
   it("G6: lehnt einen Dateinamen mit Steuerzeichen (CR/LF, Header-Injection) ab", async () => {
@@ -184,7 +184,7 @@ describe("POST /api/attachments", () => {
     const res = await POST(req);
     const json = await res.json();
     expect(res.status).toBe(400);
-    expect(json.error).toContain("unzulaessige Zeichen");
+    expect(json.error).toContain("unzulässige Zeichen");
   });
 
   it("G4: gleichzeitige Uploads desselben Inhalts fuer denselben Beleg liefern idempotent nur EINEN Anhang", async () => {
@@ -250,7 +250,7 @@ describe("GET /api/attachments/[id]", () => {
 describe("DELETE /api/attachments/[id]", () => {
   it("loescht einen Anhang", async () => {
     const uploadRes = await POST(
-      multipartRequest({ docType: "INVOICE", docId: invoiceId }, [{ field: "files", filename: "loeschen.pdf", bytes: pdfBytes("loeschen"), mime: "application/pdf" }]),
+      multipartRequest({ docType: "INVOICE", docId: invoiceId }, [{ field: "files", filename: "loeschen.pdf", bytes: pdfBytes("löschen"), mime: "application/pdf" }]),
     );
     const uploaded = (await uploadRes.json()).saved[0] as { id: string };
 

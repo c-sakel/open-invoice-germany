@@ -7,7 +7,7 @@ export function IncomingQueueBar({ queue, booked }: { queue: BookingQueueDto; bo
   const { pos, total, next } = queue;
   const done = booked ? pos : pos - 1;
   return (
-    <section aria-label="Belege der Reihe nach buchen" className="space-y-2 rounded-[var(--radius-card)] border border-pen/30 bg-pen-wash px-4 py-3 text-sm">
+    <section aria-label="Belege der Reihe nach buchen" className="space-y-2 rounded-[var(--radius-card)] bg-pen-wash px-4 py-3 text-sm">
       <div className="flex items-center justify-between gap-2">
         <p className="font-medium whitespace-nowrap text-ink">
           Beleg {pos} von {total}
@@ -24,7 +24,7 @@ export function IncomingQueueBar({ queue, booked }: { queue: BookingQueueDto; bo
         </div>
       </div>
       <div role="progressbar" aria-label="Fortschritt" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} className="h-1.5 overflow-hidden rounded-full bg-sheet">
-        <div className="h-full rounded-full bg-pen" style={{ width: `${Math.round((done / total) * 100)}%` }} />
+        <div className="h-full rounded-full bg-pen-fill" style={{ width: `${Math.round((done / total) * 100)}%` }} />
       </div>
       {next ? null : (
         <p className="text-ink-soft">

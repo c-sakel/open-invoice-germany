@@ -52,11 +52,11 @@ export function toFormatError(e: unknown): unknown {
   if (e.code === "TOO_DEEP") return new IncomingFormatError("Die XML-Struktur ist zu tief verschachtelt.", "TOO_DEEP");
   if (e.code === "FORBIDDEN_MARKUP") {
     return new IncomingFormatError(
-      `Die Datei enthaelt nicht erlaubtes Markup (${e.detail ?? "DTD/Entities"}).`,
+      `Die Datei enthält nicht erlaubtes Markup (${e.detail ?? "DTD/Entities"}).`,
       "FORBIDDEN_MARKUP",
     );
   }
-  return new IncomingFormatError("Die Datei ist kein gueltiges XML.", "MALFORMED");
+  return new IncomingFormatError("Die Datei ist kein gültiges XML.", "MALFORMED");
 }
 
 export type IncomingWorkflowCode =
@@ -114,7 +114,7 @@ export class IncomingWorkflowError extends Error {
 /** Das Ausleseprotokoll (`IncomingExtraction`) ist append-only; nur `create` ist erlaubt. */
 export class IncomingExtractionImmutableError extends Error {
   constructor() {
-    super("Ausleseprotokoll ist unveraenderlich.");
+    super("Ausleseprotokoll ist unveränderlich.");
     this.name = "IncomingExtractionImmutableError";
   }
 }
@@ -139,15 +139,15 @@ const EXTRACTION_TEXT: Record<ExtractionErrorCode, string> = {
   LIMIT_REACHED: "Das Tageslimit der KI-Auslesung ist erreicht.",
   E_INVOICE_AUTHORITATIVE: "Bei einer E-Rechnung gelten die Daten der Datei.",
   STATUS_LOCKED: "Der Beleg ist nicht mehr in Bearbeitung und wird nicht ausgelesen.",
-  NO_CONTENT: "Der Beleg enthaelt nichts Auslesbares.",
+  NO_CONTENT: "Der Beleg enthält nichts Auslesbares.",
   NETWORK_BLOCKED: "Die Verbindung zum Auslesedienst ist nicht erlaubt.",
   HOST_NOT_ALLOWED: "Der Server des Auslesedienstes ist nicht freigegeben.",
   TIMEOUT: "Der Auslesedienst hat nicht rechtzeitig geantwortet.",
   AUTH: "Der Auslesedienst hat den Zugang abgelehnt.",
-  RATE_LIMITED: "Der Auslesedienst ist ausgelastet. Bitte spaeter erneut versuchen.",
+  RATE_LIMITED: "Der Auslesedienst ist ausgelastet. Bitte später erneut versuchen.",
   SERVER: "Der Auslesedienst meldet einen Fehler.",
   INVALID_RESPONSE: "Die Antwort des Auslesedienstes ist nicht verwendbar.",
-  TOO_LARGE: "Der Beleg ist fuer die Auslesung zu gross.",
+  TOO_LARGE: "Der Beleg ist für die Auslesung zu groß.",
 };
 
 /** Fehler der Auslesung; Text fest, nie mit Eingabe- oder Antwortinhalt. */
@@ -161,11 +161,11 @@ export class ExtractionError extends Error {
 export type CaptureErrorCode = "NOT_JPEG" | "TOO_MANY_PAGES" | "PAGE_TOO_LARGE" | "DIMENSION" | "UNSUPPORTED_COLOR";
 
 const CAPTURE_TEXT: Record<CaptureErrorCode, string> = {
-  NOT_JPEG: "Die Seite ist kein gueltiges JPEG-Bild.",
-  TOO_MANY_PAGES: "Zu viele Seiten fuer einen Beleg.",
-  PAGE_TOO_LARGE: "Eine Seite ist zu gross.",
-  DIMENSION: "Die Bildabmessungen sind nicht zulaessig.",
-  UNSUPPORTED_COLOR: "Der Farbraum des Bildes wird nicht unterstuetzt.",
+  NOT_JPEG: "Die Seite ist kein gültiges JPEG-Bild.",
+  TOO_MANY_PAGES: "Zu viele Seiten für einen Beleg.",
+  PAGE_TOO_LARGE: "Eine Seite ist zu groß.",
+  DIMENSION: "Die Bildabmessungen sind nicht zulässig.",
+  UNSUPPORTED_COLOR: "Der Farbraum des Bildes wird nicht unterstützt.",
 };
 
 /** Fehler der Seitenaufnahme (Kamera/Scan); Text fest, ohne Eingabeinhalt. */

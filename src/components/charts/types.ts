@@ -23,6 +23,7 @@ export const CHAR_WIDTH_FACTOR = 0.6;
 export const CHART_COLORS = {
   primary: "var(--color-pen)",
   second: "var(--color-ink-muted)",
+  compare: "color-mix(in srgb, var(--color-pen) 28%, var(--color-sheet))", // Vergleichsreihe (Vorjahr)
   due: "var(--color-seal)",
   overdue: "var(--color-stamp)",
   grid: "var(--color-rule)", // Rasterlinien (dekorativ, keine Text-Kontrastpflicht)

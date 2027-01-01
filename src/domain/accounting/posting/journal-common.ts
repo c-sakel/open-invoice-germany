@@ -85,9 +85,9 @@ export function skontoKey(rateBasisPoints: number): SystemKey | null {
   return s === null ? null : s === "19" ? "SKONTO_GRANTED_19" : "SKONTO_GRANTED_7";
 }
 
-/** Steuerkonten der Ausgangsseite (fällig und nicht fällig), soweit belegt. */
+/** Steuerkonten der Ausgangsseite (fällig, nicht fällig und One-Stop-Shop), soweit belegt. */
 export function outputTaxAccounts(accounts: SystemAccounts): Set<number> {
-  const keys: SystemKey[] = ["VAT_OUT_19", "VAT_OUT_7", "VAT_OUT_NOT_DUE_19", "VAT_OUT_NOT_DUE_7"];
+  const keys: SystemKey[] = ["VAT_OUT_19", "VAT_OUT_7", "VAT_OUT_NOT_DUE_19", "VAT_OUT_NOT_DUE_7", "OSS_TAX_GOODS", "OSS_TAX_SERVICE"];
   const out = new Set<number>();
   for (const k of keys) {
     const n = account(accounts, k);

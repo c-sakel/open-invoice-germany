@@ -87,7 +87,7 @@ function splitName(name: string, ns: NsMap): { uri: string; local: string } {
   const prefix = idx === -1 ? "" : name.slice(0, idx);
   const local = idx === -1 ? name : name.slice(idx + 1);
   const uri = ns[prefix];
-  if (uri === undefined) throw new Error(`Unbekanntes Praefix ${prefix}`);
+  if (uri === undefined) throw new Error(`Unbekanntes Präfix ${prefix}`);
   return { uri, local };
 }
 

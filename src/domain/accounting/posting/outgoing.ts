@@ -10,7 +10,24 @@ import { normalizeVatId, vatIdFormatProblem } from "@/lib/vat-id";
 import { toEurCents } from "@/domain/fx/convert";
 import { startsWithFormula } from "@/lib/formula-guard";
 import type { DatevMappingKind } from "@/schemas/datev";
+import type { OssKind, OssPart } from "@/domain/oss/classify";
 import { isMoneyIssue, isMoneyManual, moneyAccount } from "./money";
+
+/**
+ * One-Stop-Shop-Anteile eines Belegs (nur Journal, aus `posting/oss.ts`): Teile einer Steuergruppe nach Lieferung und sonstiger
+ * Leistung oder null, wenn die Gruppe keine ausländische Steuer trägt.
+ */
+export interface DocOss {
+  parts(taxCategory: string, taxRate: number, netCents: number, taxCents: number): OssPart[] | null;
+  /** Dasselbe für die Abschlagsrechnungen, die eine Schlussrechnung abzieht. */
+  deductions: ReadonlyMap<string, DocOss>;
+}
+
+/** Konten des One-Stop-Shops (Systemkonten, keine Zuordnung durch den Nutzer). */
+export interface OssAccounts {
+  revenue: Readonly<Record<OssKind, number>>;
+  downpayment: number;
+}
 
 export interface DocInput {
   id: string;
@@ -42,6 +59,10 @@ export interface DocInput {
   breakdownUnreadable?: boolean;
   /** Rundungsbetrag BT-114 (Belegwaehrung); fehlt/0 = keiner. */
   roundingCents?: number;
+  /** Nur Journal: Anteile im One-Stop-Shop; fehlt bei allen anderen Belegen und im DATEV-Export ohne Journal. */
+  oss?: DocOss | null;
+  /** Kostenstelle fuer das DATEV-Feld KOST1 (nur DATEV-Export; das Journal traegt keine). */
+  kost1?: string | null;
 }
 
 export interface PaymentInput {
@@ -66,6 +87,8 @@ export interface PaymentInput {
   bankIban?: string | null;
   /** Mehrere Bankumsaetze mit verschiedenen IBANs tragen diese Zahlung: Geldkonto nicht eindeutig. */
   bankIbanAmbiguous?: boolean;
+  /** Kostenstelle der Rechnung fuer das DATEV-Feld KOST1 (nur DATEV-Export, nur bei Skonto). */
+  kost1?: string | null;
 }
 
 export interface MappingLookup {
@@ -90,6 +113,8 @@ export interface PostingContext {
   bankByIban?: ReadonlyMap<string, number> | null;
   /** IBANs archivierter Geldkonten: Buchung darauf ist MISSING_BANK_LINK (nie auf ein anderes Konto ausweichen). */
   bankArchivedIbans?: ReadonlySet<string> | null;
+  /** Konten des One-Stop-Shops; `null`/fehlend, solange eines davon im Kontenplan fehlt. */
+  oss?: OssAccounts | null;
 }
 
 export type PostingIssueCode = "MISSING_MAPPING" | "MISSING_TRANSIT" | "MISSING_BANK" | "MISSING_BANK_LINK" | "MISSING_DEBTOR";
@@ -118,6 +143,8 @@ export interface OutgoingGroup {
   taxEur: number;
   /** Brutto in Belegwaehrung. */
   grossDoc: number;
+  /** One-Stop-Shop: Lieferung oder sonstige Leistung (Steuer des Kundenlands); fehlt bei deutschen Umsaetzen. */
+  oss?: OssKind;
 }
 
 export interface OutgoingDeduction {
@@ -131,6 +158,8 @@ export interface OutgoingDeduction {
   taxEur: number | null;
   /** Abgezogene Abschlagsrechnung (nur Journal; fehlt, wenn die Eingabe keinen Verweis liefert). */
   downpaymentInvoiceId?: string;
+  /** One-Stop-Shop: Lieferung oder sonstige Leistung. */
+  oss?: OssKind;
 }
 
 export interface OutgoingManual {
@@ -222,7 +251,7 @@ function docLabel(doc: DocInput): string {
   }
 }
 
-interface EurGroup {
+export interface EurGroup {
   taxCategory: string;
   taxRate: number;
   grossEur: number;
@@ -235,7 +264,7 @@ interface EurGroup {
  * Gruppen in EUR; Fremdwaehrung ueber den eingefrorenen Kurs, Rundungsdifferenz getrennt fuer Netto und Steuer
  * auf die betragsgroesste Gruppe (Summen = eingefrorene EUR-Belegwerte).
  */
-function groupsInEur(doc: DocInput): EurGroup[] | string {
+export function groupsInEur(doc: DocInput): EurGroup[] | string {
   if (doc.currency === "EUR") {
     return doc.breakdown.map((b) => ({
       taxCategory: b.taxCategory,
@@ -247,7 +276,7 @@ function groupsInEur(doc: DocInput): EurGroup[] | string {
     }));
   }
   if (doc.fxRateMicros === null || doc.netTotalEurCents === null || doc.taxTotalEurCents === null) {
-    return "Fremdwaehrungsbeleg ohne EUR-Werte";
+    return "Fremdwährungsbeleg ohne EUR-Werte";
   }
   const rate = doc.fxRateMicros;
   const parts = doc.breakdown.map((b) => ({ net: toEurCents(b.netCents, rate), tax: toEurCents(b.taxCents, rate) }));
@@ -285,7 +314,7 @@ export function planOutgoingDocument(doc: DocInput, ctx: PostingContext): Outgoi
   const grossSum = doc.breakdown.reduce((sum, b) => sum + b.netCents + b.taxCents, 0);
 
   if (doc.breakdownUnreadable) {
-    return manual("Steueraufschluesselung nicht lesbar, von Hand buchen", doc.grossTotalCents ?? grossSum, doc.currency);
+    return manual("Steueraufschlüsselung nicht lesbar, von Hand buchen", doc.grossTotalCents ?? grossSum, doc.currency);
   }
   if (doc.type === "CORRECTION") {
     return manual("Korrekturrechnung von Hand buchen", grossSum, doc.currency);
@@ -299,7 +328,7 @@ export function planOutgoingDocument(doc: DocInput, ctx: PostingContext): Outgoi
     return manual("Storno/Gutschrift einer Schlussrechnung von Hand buchen", grossSum, doc.currency);
   }
   if (doc.currency !== "EUR" && hasDeductions) {
-    return manual("Fremdwaehrungsbeleg mit Abzuegen von Abschlagsrechnungen von Hand buchen", grossSum, doc.currency);
+    return manual("Fremdwährungsbeleg mit Abzügen von Abschlagsrechnungen von Hand buchen", grossSum, doc.currency);
   }
   const groups = groupsInEur(doc);
   if (typeof groups === "string") {
@@ -334,14 +363,24 @@ export function planOutgoingDocument(doc: DocInput, ctx: PostingContext): Outgoi
   const debtor = ctx.debtorOf(doc.customerId);
   const issues: PostingIssue[] = [];
   if (debtor === null) {
-    issues.push({ code: "MISSING_DEBTOR", message: `Keine Debitorennummer fuer den Kunden von ${doc.number}`, documents: [doc.number] });
+    issues.push({ code: "MISSING_DEBTOR", message: `Keine Debitorennummer für den Kunden von ${doc.number}`, documents: [doc.number] });
   }
   const planned: OutgoingGroup[] = [];
   for (const g of active) {
+    const ossParts = ctx.oss ? (doc.oss?.parts(g.taxCategory, g.taxRate, g.netEur, g.taxEur) ?? null) : null;
+    if (ctx.oss && ossParts !== null) {
+      for (const p of ossParts) {
+        const grossEur = p.netCents + p.taxCents;
+        if (grossEur === 0) continue;
+        const account = revenueKind === "DOWNPAYMENT" ? ctx.oss.downpayment : ctx.oss.revenue[p.kind];
+        planned.push({ taxCategory: g.taxCategory, taxRate: g.taxRate, revenueKind, account, buKey: null, grossEur, netEur: p.netCents, taxEur: p.taxCents, grossDoc: grossEur, oss: p.kind });
+      }
+      continue;
+    }
     const mk = rateKey(doc.taxScheme, g.taxCategory, g.taxRate);
     const row = ctx.mapping.get(revenueKind, mk);
     if (!row) {
-      issues.push({ code: "MISSING_MAPPING", message: `Kein Konto fuer ${revenueKind} ${mk} (${doc.number})`, key: `${revenueKind} ${mk}`, documents: [doc.number] });
+      issues.push({ code: "MISSING_MAPPING", message: `Kein Konto für ${revenueKind} ${mk} (${doc.number})`, key: `${revenueKind} ${mk}`, documents: [doc.number] });
     } else {
       planned.push({ taxCategory: g.taxCategory, taxRate: g.taxRate, revenueKind, account: row.account, buKey: row.buKey, grossEur: g.grossEur, netEur: g.netEur, taxEur: g.taxEur, grossDoc: g.grossDoc });
     }
@@ -349,10 +388,22 @@ export function planOutgoingDocument(doc: DocInput, ctx: PostingContext): Outgoi
   const deductions: OutgoingDeduction[] = [];
   for (const d of doc.deductions) {
     if (d.grossCents === 0) continue;
+    const split = deductionSplit(d);
+    const dpOss = ctx.oss && d.downpaymentInvoiceId !== undefined ? doc.oss?.deductions.get(d.downpaymentInvoiceId) : undefined;
+    const dpParts = split.netEur !== null && split.taxEur !== null ? (dpOss?.parts(d.taxCategory, d.taxRate, split.netEur, split.taxEur) ?? null) : null;
+    if (ctx.oss && dpParts !== null) {
+      for (const p of dpParts) {
+        deductions.push({
+          taxCategory: d.taxCategory, taxRate: d.taxRate, account: ctx.oss.downpayment, buKey: null, grossEur: p.netCents + p.taxCents,
+          netEur: p.netCents, taxEur: p.taxCents, downpaymentInvoiceId: d.downpaymentInvoiceId, oss: p.kind,
+        });
+      }
+      continue;
+    }
     const mk = rateKey(doc.taxScheme, d.taxCategory, d.taxRate);
     const row = ctx.mapping.get("DOWNPAYMENT", mk);
     if (!row) {
-      issues.push({ code: "MISSING_MAPPING", message: `Kein Konto fuer DOWNPAYMENT ${mk} (${doc.number})`, key: `DOWNPAYMENT ${mk}`, documents: [doc.number] });
+      issues.push({ code: "MISSING_MAPPING", message: `Kein Konto für DOWNPAYMENT ${mk} (${doc.number})`, key: `DOWNPAYMENT ${mk}`, documents: [doc.number] });
     } else {
       deductions.push({
         taxCategory: d.taxCategory,
@@ -360,7 +411,7 @@ export function planOutgoingDocument(doc: DocInput, ctx: PostingContext): Outgoi
         account: row.account,
         buKey: row.buKey,
         grossEur: d.grossCents,
-        ...deductionSplit(d),
+        ...split,
         ...(d.downpaymentInvoiceId !== undefined ? { downpaymentInvoiceId: d.downpaymentInvoiceId } : {}),
       });
     }
@@ -455,7 +506,7 @@ export function planOutgoingPayments(payments: readonly PaymentInput[], ctx: Pos
   for (const p of payments) {
     const key = paymentItemKey(p.id);
     if (orphanReversal(p)) {
-      out.push(paymentManual(p, "Gegenbuchung ohne zugehoerige Originalzahlung von Hand buchen"));
+      out.push(paymentManual(p, "Gegenbuchung ohne zugehörige Originalzahlung von Hand buchen"));
       continue;
     }
     const src = originalOf(p);
@@ -468,7 +519,7 @@ export function planOutgoingPayments(payments: readonly PaymentInput[], ctx: Pos
       continue;
     }
     if (p.invoiceCurrency !== "EUR") {
-      out.push(paymentManual(p, "Zahlung in Fremdwaehrung: EUR-Betrag der Bank von Hand buchen"));
+      out.push(paymentManual(p, "Zahlung in Fremdwährung: EUR-Betrag der Bank von Hand buchen"));
       continue;
     }
     const reversal = p.kind === "REVERSAL";
@@ -497,7 +548,7 @@ export function planOutgoingPayments(payments: readonly PaymentInput[], ctx: Pos
       continue;
     }
     const issues: PostingIssue[] = [];
-    if (debtor === null) issues.push({ code: "MISSING_DEBTOR", message: `Keine Debitorennummer fuer den Kunden von ${p.invoiceNumber}`, documents: [p.invoiceNumber] });
+    if (debtor === null) issues.push({ code: "MISSING_DEBTOR", message: `Keine Debitorennummer für den Kunden von ${p.invoiceNumber}`, documents: [p.invoiceNumber] });
     if (isMoneyIssue(money)) issues.push(money);
     if (issues.length > 0 || debtor === null || isMoneyIssue(money)) {
       out.push({ kind: "ISSUES", key, issues });

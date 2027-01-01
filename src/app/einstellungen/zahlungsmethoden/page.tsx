@@ -3,6 +3,7 @@ import { getActiveOrg } from "@/lib/org";
 import { SettingsTabs } from "@/components/SettingsTabs";
 import { listPaymentMethods } from "@/domain/payment-method/manage";
 import { PaymentMethodRowActions } from "@/components/forms/PaymentMethodRowActions";
+import { buttonClass } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
 
@@ -14,13 +15,13 @@ export default async function PaymentMethodsPage() {
     <div className="space-y-6">
       <SettingsTabs active="zahlungsmethoden" />
       <div className="flex items-center justify-between">
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Zahlungsmethoden</h1>
-        <Link href="/einstellungen/zahlungsmethoden/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Zahlungsmethoden</h1>
+        <Link href="/einstellungen/zahlungsmethoden/neu" className={buttonClass("primary")}>
           Neue Zahlungsmethode
         </Link>
       </div>
 
-      <div className="overflow-x-auto rounded-[var(--radius-card)] border border-rule bg-sheet">
+      <div className="overflow-x-auto card">
         <table className="w-full text-sm">
           <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
             <tr>
@@ -44,7 +45,7 @@ export default async function PaymentMethodsPage() {
                 <td className="px-4 py-2 text-ink-soft">{m.paymentTermsDays != null ? `${m.paymentTermsDays} Tage` : "—"}</td>
                 <td className="px-4 py-2">
                   {m.isActive ? (
-                    <span className="rounded bg-ledger/10 px-1.5 py-0.5 text-xs font-medium text-ledger">Aktiv</span>
+                    <span className="rounded bg-ledger-tint/12 px-1.5 py-0.5 text-xs font-medium text-ledger">Aktiv</span>
                   ) : (
                     <span className="rounded bg-well px-1.5 py-0.5 text-xs font-medium text-ink-soft">Inaktiv</span>
                   )}

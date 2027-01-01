@@ -35,7 +35,7 @@ interface Props {
   header?: BookingHeader | null;
 }
 
-const NOTE = "rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-ink";
+const NOTE = "rounded-md bg-seal-tint/12 px-3 py-2 text-ink";
 
 /**
  * Buchung eines Belegs (nur bei eingeschalteter Buchhaltung): vorausgefuelltes Formular mit einem Knopf. Danach geht es zum
@@ -96,7 +96,7 @@ export function IncomingBookingPanel({ id, dto, taxes = [], eInvoice = false, ne
   const catName = (key: string) => dto.categories.find((c) => c.key === key)?.name ?? key;
 
   return (
-    <section aria-label="Kontierung und Buchung" className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
+    <section aria-label="Kontierung und Buchung" className="space-y-4 card p-4 text-sm">
       <h2 className="text-base font-medium text-ink">{booked || header === null || !mayEdit ? "Buchung" : "Prüfen und buchen"}</h2>
       {payments?.wanted && !done && !showForm ? <WantedPaymentNote wanted={payments.wanted} /> : null}
 

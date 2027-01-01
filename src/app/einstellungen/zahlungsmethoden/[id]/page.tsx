@@ -17,11 +17,11 @@ export default async function PaymentMethodEditPage({ params }: { params: Promis
   return (
     <div className="space-y-6">
       <SettingsTabs active="zahlungsmethoden" />
-      <div className="flex items-center gap-3">
+      <div className="flex flex-col items-start gap-0.5">
         <Link href="/einstellungen/zahlungsmethoden" className="text-sm text-ink-muted hover:text-ink">
           ← Zahlungsmethoden
         </Link>
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{method ? "Zahlungsmethode bearbeiten" : "Neue Zahlungsmethode"}</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">{method ? "Zahlungsmethode bearbeiten" : "Neue Zahlungsmethode"}</h1>
       </div>
 
       <PaymentMethodForm method={method} />

@@ -22,7 +22,7 @@ function toSummary(row: { id: string; name: string; prefix: string; scopesJson: 
 
 export const GET = withApi<{ id: string }>(async (_req, ctx) => {
   const row = await dbInternal.apiKey.findFirst({ where: { id: ctx.params.id, orgId: ctx.orgId } });
-  if (!row) throw new NotFoundError("API-Schluessel nicht gefunden.");
+  if (!row) throw new NotFoundError("API-Schlüssel nicht gefunden.");
   return apiData(serializeApiKey(toSummary(row)));
 }, { scope: "admin" });
 
@@ -39,7 +39,7 @@ export const spec = {
   get: {
     path: "/api/v1/ApiKey/{id}",
     method: "GET",
-    summary: "API-Schluessel abrufen (nie Token/Hash)",
+    summary: "API-Schlüssel abrufen (nie Token/Hash)",
     scope: "admin",
     response: apiDataResponseSchema(z.unknown()),
     errors: [401, 403, 404, 429],
@@ -47,7 +47,7 @@ export const spec = {
   update: {
     path: "/api/v1/ApiKey/{id}",
     method: "PATCH",
-    summary: "API-Schluessel widerrufen ({revoked:true})",
+    summary: "API-Schlüssel widerrufen ({revoked:true})",
     scope: "admin",
     request: { body: patchBodySchema },
     response: apiDataResponseSchema(z.unknown()),

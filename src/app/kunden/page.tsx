@@ -1,5 +1,7 @@
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
+import { buttonClass } from "@/components/ui/Button";
+import { chipClass } from "@/components/ui/chip";
 import { PageHeader } from "@/components/PageHeader";
 import { CsvLink } from "@/components/ui/CsvLink";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -10,6 +12,7 @@ import { ArchiveCustomerButton } from "./ArchiveCustomerButton";
 import { Pagination } from "@/components/list/Pagination";
 import { CUSTOMER_LIST_PAGE_SIZE, listCustomersPage } from "@/domain/customer/list";
 import { customerListPageSchema } from "@/schemas/customer-list";
+import { Avatar } from "@/components/ui/Avatar";
 import { DataTable, nameCellCls } from "@/components/ui/DataTable";
 import { ListSearch } from "@/components/list/ListSearch";
 import { CONTACT_ROLE_LABEL } from "@/domain/customer/roles";
@@ -57,12 +60,12 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
           <>
             <CsvLink href={listHref("/api/exports/kunden.csv", filters)} what="Kunden" />
             <IfAllowed href="/kunden/import">
-              <Link href="/kunden/import" className="text-sm text-ink-soft underline-offset-2 hover:underline">
+              <Link href="/kunden/import" className={buttonClass("quiet", "sm")}>
                 Importieren
               </Link>
             </IfAllowed>
             <IfAllowed href="/kunden/neu">
-              <Link href="/kunden/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
+              <Link href="/kunden/neu" className={buttonClass("primary")}>
                 Neuer Kunde
               </Link>
             </IfAllowed>
@@ -85,7 +88,7 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
             key={t.label}
             href={listHref("/kunden", { ...filters, rolle: t.value })}
             aria-current={t.value === input.rolle ? "page" : undefined}
-            className={`rounded-md border px-3 py-1 ${t.value === input.rolle ? "border-pen bg-pen/10 font-medium text-ink" : "border-rule text-ink-soft hover:bg-paper"}`}
+            className={chipClass(t.value === input.rolle)}
           >
             {t.label}
           </Link>
@@ -94,7 +97,7 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
 
       <ListSearch basePath="/kunden" q={query} placeholder="Suche nach Name, Nr., E-Mail, Ort, USt-IdNr.…" keep={{ archiviert: input.archiviert, rolle: input.rolle }} />
 
-      <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
+      <div className="card p-2 sm:p-3">
         <DataTable
           caption="Kunden und Lieferanten"
           rows={customers}
@@ -105,27 +108,31 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
               : { text: "Noch keine Kunden. Lege deinen ersten Kunden an.", action: { label: "Neu anlegen", href: "/kunden/neu" } }
           }
           columns={[
-            { key: "nr", header: "Nr.", mobile: "meta", cell: (c) => <span className="text-ink-muted">{c.customerNumber ?? "—"}</span> },
+            { key: "nr", header: "Nr.", mobile: "meta", cell: (c) => <span className="whitespace-nowrap text-ink-muted">{c.customerNumber ?? "—"}</span> },
             {
               key: "name",
               header: "Name",
               mobile: "title",
               cell: (c) => (
-                <span className="inline-flex flex-wrap items-center gap-2">
-                  <Link prefetch={false} href={`/kunden/${c.id}`} className={`${nameCellCls} font-medium text-pen hover:underline`}>
-                    {c.name}
-                  </Link>
-                  {c.isArchived && <StatusBadge status="ARCHIVED" />}
+                <span className="flex items-center gap-3">
+                  <Avatar name={c.name} />
+                  <span className="min-w-0">
+                    <Link prefetch={false} href={`/kunden/${c.id}`} className={`${nameCellCls} font-medium text-pen hover:underline`}>
+                      {c.name}
+                    </Link>
+                    {c.isArchived && <span className="ml-2 inline-block"><StatusBadge status="ARCHIVED" /></span>}
+                  </span>
                 </span>
               ),
             },
             { key: "city", header: "Ort", mobile: "meta", cell: (c) => <span className="text-ink-soft">{c.city}</span> },
             { key: "role", header: "Rolle", mobile: "meta", cell: (c) => <span className="text-ink-soft">{CONTACT_ROLE_LABEL[c.role]}</span> },
-            { key: "type", header: "Typ", mobile: "meta", cell: (c) => <span className="text-ink-soft">{c.type === "BUSINESS" ? "B2B" : "B2C"}</span> },
+            { key: "type", header: "Typ", mobile: "hidden", wideOnly: true, cell: (c) => <span className="text-ink-soft">{c.type === "BUSINESS" ? "B2B" : "B2C"}</span> },
             {
               key: "contact",
               header: "Standardkontakt",
               mobile: "hidden",
+              wideOnly: true,
               cell: (c) => <span className="text-ink-soft">{c.contacts[0] ? `${c.contacts[0].firstName} ${c.contacts[0].lastName}` : "—"}</span>,
             },
             { key: "vat", header: "USt-IdNr.", mobile: "hidden", cell: (c) => <span className="text-ink-muted">{c.vatId ?? "—"}</span> },
@@ -133,7 +140,7 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
               key: "action",
               header: "Aktion",
               align: "right",
-              mobile: "meta",
+              mobile: "action",
               // Einen Weg zurueck aus dem Archiv gibt es nicht: archivierte Kunden zeigen nur das Kennzeichen am Namen.
               cell: (c) => (c.isArchived ? <span className="text-xs text-ink-muted">—</span> : <ArchiveCustomerButton id={c.id} name={c.name} />),
             },

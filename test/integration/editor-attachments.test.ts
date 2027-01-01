@@ -98,7 +98,7 @@ describe("Editor: Anhaenge im neuen Entwurf (kein Parallelpfad)", () => {
     expect(res.status).toBe(201);
     const { id } = (await res.json()) as { id: string };
 
-    const up = await POST_attachments(formDataWith({ docType: "INVOICE", docId: id, file: pdfBytes("gueltig") }));
+    const up = await POST_attachments(formDataWith({ docType: "INVOICE", docId: id, file: pdfBytes("gültig") }));
     expect(up.status).toBe(201);
 
     expect(await dbInternal.invoice.count({ where: { orgId } })).toBe(before + 1);

@@ -14,7 +14,7 @@ function getSecret(): string {
   // Das feste Dev-Secret steht im Quellcode: in Produktion koennte jeder damit Sitzungen
   // faelschen. Deshalb dort kein Fallback, sondern harter Abbruch mit klarer Anweisung.
   if (process.env.NODE_ENV === "production") {
-    throw new Error("AUTH_SECRET fehlt oder ist kuerzer als 16 Zeichen. Setzen (z. B. `openssl rand -base64 32`) und neu starten.");
+    throw new Error("AUTH_SECRET fehlt oder ist kürzer als 16 Zeichen. Setzen (z. B. `openssl rand -base64 32`) und neu starten.");
   }
   return "dev-insecure-secret-bitte-AUTH_SECRET-setzen";
 }

@@ -62,7 +62,7 @@ export function registerDunningTools(server: McpServer, ctx: McpToolsContext): v
       description: "Versendet eine bereits erstellte Mahnung per E-Mail an den Kunden (Vorlage der zugehörigen Mahnstufe).",
       inputSchema: {
         dunning: z.string().describe("Mahnungs-ID oder -Nummer"),
-        to: z.email().optional().describe("Empfänger ueberschreiben (sonst Kundenstamm/Snapshot)"),
+        to: z.email().optional().describe("Empfänger überschreiben (sonst Kundenstamm/Snapshot)"),
       },
     },
     async ({ dunning, to }): Promise<Result> => {
@@ -174,7 +174,7 @@ export function registerDunningTools(server: McpServer, ctx: McpToolsContext): v
     {
       title: "Mahnstufe aktualisieren",
       description:
-        "Aktualisiert eine bestehende Mahnstufe (Name/Fristen/Mahnkosten/Zinsen/Pauschale/Auto-Versand/aktiv). Mahnkosten sind erst ab der 3. Stufe zulaessig (order >= 2, COMPLIANCE §12). Nicht angegebene Felder bleiben unveraendert (Merge mit dem aktuellen Stand). Nachtrag Phase 7/§55.",
+        "Aktualisiert eine bestehende Mahnstufe (Name/Fristen/Mahnkosten/Zinsen/Pauschale/Auto-Versand/aktiv). Mahnkosten sind erst ab der 3. Stufe zulässig (order >= 2, COMPLIANCE §12). Nicht angegebene Felder bleiben unverändert (Merge mit dem aktuellen Stand). Nachtrag Phase 7/§55.",
       inputSchema: {
         id: z.string().describe("Mahnstufen-ID"),
         ...partialInputShape(dunningStageFieldsSchema),

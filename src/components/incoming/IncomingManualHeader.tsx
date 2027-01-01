@@ -66,7 +66,7 @@ export function IncomingManualHeader({ id, manual, editable, docType = "INVOICE"
   }
 
   return (
-    <section aria-label="Angaben zum Beleg" className="space-y-3 rounded-md border border-rule bg-paper p-4 text-sm">
+    <section aria-label="Angaben zum Beleg" className="space-y-3 card p-5 text-sm">
       <h2 className="text-base font-medium text-ink">Angaben zum Beleg</h2>
       <p className="text-xs text-ink-muted">Diese Angaben stehen nicht lesbar in der Datei. Sie werden als von Hand eingetragen gekennzeichnet, die Originaldatei bleibt unverändert.</p>
       {!editable ? (
@@ -90,7 +90,7 @@ export function IncomingManualHeader({ id, manual, editable, docType = "INVOICE"
           }}
         >
           {Object.keys(initial.origins).length > 0 ? (
-            <p role="note" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-ink sm:col-span-2">
+            <p role="note" className="rounded-md bg-seal-tint/12 px-3 py-2 text-ink sm:col-span-2">
               Die markierten Felder sind Vorschläge aus dem Auslesen und noch nicht übernommen. Bitte mit dem Beleg abgleichen.
             </p>
           ) : null}

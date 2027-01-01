@@ -37,7 +37,7 @@ export const spec = {
   get: {
     path: "/api/v1/Quote/{id}/print-options",
     method: "GET",
-    summary: "Effektive Druckoptionen des Angebots (globale Einstellungen verschmolzen mit einer etwaigen Beleg-Ueberschreibung)",
+    summary: "Effektive Druckoptionen des Angebots (globale Einstellungen verschmolzen mit einer etwaigen Beleg-Überschreibung)",
     scope: "read",
     response: apiDataResponseSchema(effectivePrintOptionsSchema),
     errors: [401, 403, 404, 429],
@@ -45,7 +45,7 @@ export const spec = {
   update: {
     path: "/api/v1/Quote/{id}/print-options",
     method: "PATCH",
-    summary: "Beleg-individuelle Druckoptionen setzen (ersetzt die Ueberschreibung als Ganzes, kein Merge) — nur solange das Angebot im Entwurf (DRAFT) ist",
+    summary: "Beleg-individuelle Druckoptionen setzen (ersetzt die Überschreibung als Ganzes, kein Merge) — nur solange das Angebot im Entwurf (DRAFT) ist",
     scope: "write",
     request: { body: printOptionsOverrideSchema },
     response: apiDataResponseSchema(printOptionsOverrideSchema),

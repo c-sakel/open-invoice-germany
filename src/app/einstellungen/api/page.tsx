@@ -14,11 +14,10 @@ export default async function ApiSettingsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="api" />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">API</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">API</h1>
       <p className="text-sm text-ink-soft">
-        API-Schlüssel für den Zugriff auf <code className="rounded bg-well px-1">/api/v1</code>. Jeder Schlüssel trägt eigene Scopes
-        (read/write/send/admin) und kann jederzeit widerrufen werden. Das Token wird nur beim Erzeugen einmalig angezeigt — danach ist es nicht
-        mehr abrufbar.
+        API-Schlüssel für den Zugriff auf <code className="rounded bg-well px-1">/api/v1</code>. Für jeden Schlüssel legst du fest, was er darf, und
+        du kannst ihn jederzeit widerrufen. Den Schlüssel selbst siehst du nur einmal, direkt nach dem Anlegen.
       </p>
 
       <section className="space-y-3">

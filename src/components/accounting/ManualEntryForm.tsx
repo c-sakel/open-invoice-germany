@@ -47,7 +47,7 @@ function isMoney(a: ManualAccountOption): boolean {
 /** Im Kontenpaar gesperrt: Steuerkonten und Sammelkonten für offene Posten (laufen nur über Belege und Zahlungen). */
 function isPairBlocked(a: ManualAccountOption): boolean {
   const k = a.systemKey ?? "";
-  return k.startsWith("VAT_") || k.startsWith("INPUT_VAT_") || k === "RECEIVABLES" || k === "PAYABLES";
+  return k.startsWith("VAT_") || k.startsWith("INPUT_VAT_") || k.startsWith("OSS_TAX_") || k === "RECEIVABLES" || k === "PAYABLES";
 }
 
 function defaultFlow(c: ManualCategoryOption | undefined, current: Flow): Flow {
@@ -129,7 +129,7 @@ export function ManualEntryForm({ categories, accounts, today, initialKey, enabl
   const off = busy || !enabled;
 
   return (
-    <form onSubmit={submit} className="max-w-3xl space-y-4 rounded-[var(--radius-card)] bg-sheet p-4 border border-rule sm:p-5" aria-label="Handbuchung">
+    <form onSubmit={submit} className="max-w-3xl space-y-4 card p-4 sm:p-5" aria-label="Handbuchung">
       <p className="text-sm text-ink-soft">{ACCOUNTING_DISCLAIMER}</p>
       <input type="hidden" name="idempotencyKey" value={key} />
       {!enabled && <p className="rounded-md bg-well px-3 py-2 text-sm">Die Buchhaltung ist nicht eingeschaltet.</p>}

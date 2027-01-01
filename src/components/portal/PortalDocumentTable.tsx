@@ -1,14 +1,15 @@
 import type { PortalDocument, PortalPublicStatus } from "@/domain/portal/view";
 import { docStrings, formatDocDate, formatDocMoney, type DocLanguage } from "@/lib/i18n/doc";
+import { buttonClass } from "@/components/ui/Button";
 
 const TONE: Record<PortalPublicStatus, string> = {
   OPEN: "text-pen ring-pen/30",
-  PARTIALLY_PAID: "text-seal ring-seal/30",
-  PAID: "text-ledger ring-ledger/30",
-  OVERDUE: "text-stamp ring-stamp/30",
-  CANCELLED: "text-stamp ring-stamp/30",
+  PARTIALLY_PAID: "text-seal ring-seal-tint/30",
+  PAID: "text-ledger ring-ledger-tint/30",
+  OVERDUE: "text-stamp ring-stamp-tint/30",
+  CANCELLED: "text-stamp ring-stamp-tint/30",
   CREDIT: "text-ink-soft ring-rule-strong",
-  DUNNING: "text-stamp ring-stamp/30",
+  DUNNING: "text-stamp ring-stamp-tint/30",
 };
 
 /** Belegtabelle des Kundenportals (reine Server-Komponente, Download-Links relativ, kein Client-JS). */
@@ -21,7 +22,7 @@ export function PortalDocumentTable({ documents, token, lang }: { documents: Por
         key="pay"
         href={d.payUrl}
         rel="noreferrer"
-        className="whitespace-nowrap rounded-md bg-pen px-2 py-1 text-xs font-medium text-on-accent hover:bg-pen-strong"
+        className={buttonClass("primary", "sm")}
       >
         {t.payNow}
       </a>
@@ -33,7 +34,7 @@ export function PortalDocumentTable({ documents, token, lang }: { documents: Por
         href={`${base}/${d.docType}/${d.id}/${f}`}
         title={f === "PDF" ? t.downloadPdf : t.downloadXml}
         aria-label={f === "PDF" ? t.downloadPdf : t.downloadXml}
-        className="whitespace-nowrap rounded-md border border-rule-strong bg-sheet px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper"
+        className={buttonClass("secondary", "sm")}
       >
         {f === "PDF" ? "PDF" : "XML"}
       </a>
@@ -42,7 +43,7 @@ export function PortalDocumentTable({ documents, token, lang }: { documents: Por
     <>
     <ul className="space-y-3 md:hidden">
       {documents.map((d) => (
-        <li key={`${d.docType}-${d.id}`} className="space-y-2 rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
+        <li key={`${d.docType}-${d.id}`} className="space-y-2 card p-4 text-sm">
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="whitespace-nowrap font-medium text-ink">{d.number}</div>
@@ -78,7 +79,7 @@ export function PortalDocumentTable({ documents, token, lang }: { documents: Por
         </li>
       ))}
     </ul>
-    <div className="hidden overflow-x-auto rounded-[var(--radius-card)] border border-rule bg-sheet md:block">
+    <div className="hidden overflow-x-auto card md:block">
       <table className="w-full text-left text-sm">
         <thead className="border-b border-rule text-ink-muted">
           <tr>

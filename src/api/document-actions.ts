@@ -48,7 +48,7 @@ function kindFor(resource: QuoteResourceName): QuoteKind {
 }
 
 function labelFor(resource: QuoteResourceName): string {
-  return resource === "Quote" ? "Angebot" : "Auftragsbestaetigung";
+  return resource === "Quote" ? "Angebot" : "Auftragsbestätigung";
 }
 
 async function requireOwnedQuote(orgId: string, resource: QuoteResourceName, id: string): Promise<{ id: string }> {
@@ -124,7 +124,7 @@ export function makeStatusAction(resource: QuoteResourceName) {
     if (input.action === "ARCHIVE" || input.action === "UNARCHIVE") {
       await setArchived(ctx.orgId, "QUOTE", doc.id, input.action === "ARCHIVE", ctx.actor);
     } else if (input.action === "MARK_DELIVERED" || input.action === "MARK_CREATED") {
-      throw new InvalidOperationError(`${input.action} ist fuer ${resource} nicht gueltig.`);
+      throw new InvalidOperationError(`${input.action} ist für ${resource} nicht gültig.`);
     } else {
       const target = QUOTE_STATUS_TARGET[input.action];
       await setQuoteStatus(ctx.orgId, doc.id, target, { actor: ctx.actor, note: input.note });
@@ -201,7 +201,7 @@ export function makeShareLinkAction(resource: QuoteResourceName) {
     create: {
       path: `/api/v1/${resource}/{id}/share-link`,
       method: "POST",
-      summary: `Annahme-Link fuer ein ${labelFor(resource)} erzeugen (nur kind=ANGEBOT)`,
+      summary: `Annahme-Link für ein ${labelFor(resource)} erzeugen (nur kind=ANGEBOT)`,
       scope: "write" as ApiScope,
       request: { body: createShareLinkInputSchema },
       response: apiDataResponseSchema(shareLinkActionResponseSchema),

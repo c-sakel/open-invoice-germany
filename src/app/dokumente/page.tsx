@@ -1,3 +1,4 @@
+import { Avatar } from "@/components/ui/Avatar";
 import type { ComponentProps } from "react";
 import { cookies } from "next/headers";
 import { IfAllowed } from "@/components/auth/RoleProvider";
@@ -23,7 +24,6 @@ import { DocumentSplit, type DocumentPreviewItem } from "@/components/list/Docum
 import { RowActionsMenu } from "@/components/list/RowActionsMenu";
 import { StatusTabs, type StatusTab } from "@/components/list/StatusTabs";
 import { DataTable, nameCellCls, type DataColumn } from "@/components/ui/DataTable";
-import { ListHeadline, type HeadlineItem } from "@/components/list/ListHeadline";
 import { parseListQuery, runListFilter } from "@/lib/list-query";
 import { buildListeParam } from "@/domain/document/neighbors";
 import { previewOpen, PREVIEW_COOKIE } from "@/lib/view-prefs";
@@ -62,6 +62,9 @@ function withoutStatus(filter: Record<string, unknown>): Record<string, unknown>
   delete rest.status;
   return rest;
 }
+
+/** Ueberschrift wie der Menuepunkt, der hierher fuehrt; ohne Art stehen alle da. */
+const LIST_TITLE: Record<string, string> = { ANGEBOT: "Angebote", AUFTRAGSBESTAETIGUNG: "Auftragsbestätigungen", PROFORMA: "Proforma-Rechnungen" };
 
 type SP = Record<string, string | string[] | undefined>;
 
@@ -134,15 +137,6 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
 
   const statusTabValues = ["all", ...QuoteStatus.options, "billed", "partially-billed"] as const;
   const statusTabs: StatusTab[] = statusTabValues.map((value) => ({ value, label: STATUS_TAB_LABEL[value] ?? value, count: tabCounts[value] ?? null }));
-
-  const headlineItems: HeadlineItem[] = [
-    { label: "Belege", value: String(headline.count) },
-    {
-      label: isSmallBusiness ? "Betrag gesamt" : "Brutto gesamt",
-      value: formatCents(headline.grossCents, headline.currency),
-      hint: headline.mixedCurrency ? "gemischte Währungen" : undefined,
-    },
-  ];
 
   const fields: FilterField[] = [
     { type: "text", name: "q", label: "Suche", placeholder: "Nummer, Kunde…" },
@@ -223,7 +217,12 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
       },
     },
     { key: "kind", header: "Art", mobile: "meta", wideOnly: "split", cell: (d) => <span className="text-ink-soft">{KIND_LABEL[d.kind] ?? d.kind}</span> },
-    { key: "customer", header: "Kunde", mobile: "meta", cell: (d) => <span className={`${nameCellCls} text-ink-soft`}>{d.customerName}</span> },
+    { key: "customer", header: "Kunde", mobile: "meta", cell: (d) => (
+        <span className="inline-flex items-center gap-3">
+          <Avatar name={d.customerName} className="size-8 max-md:hidden" />
+          <span className={`${nameCellCls} text-ink`}>{d.customerName}</span>
+        </span>
+      ) },
     {
       key: "status",
       header: "Status",
@@ -245,7 +244,7 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
       header: "Aktionen",
       headerSrOnly: true,
       align: "right",
-      mobile: "meta",
+      mobile: "action",
       cell: (d) => <RowActionsMenu {...menuOf(d)} />,
     },
   ];
@@ -254,8 +253,8 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
     <PageContainer width="wide">
     <div className="space-y-6">
       <PageHeader
-        title="Dokumente"
-        subtitle={`${result.total} Belege`}
+        title={LIST_TITLE[values.kind ?? ""] ?? "Angebote & Aufträge"}
+        subtitle={`${result.total} ${result.total === 1 ? "Beleg" : "Belege"}`}
         actions={
           <>
             <CsvLink href={"/api/exports/dokumente.csv" + (liste ? "?" + liste : "")} what="Dokumente" />
@@ -267,7 +266,7 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
           </>
         }
       />
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-ink-muted">Angebote, Auftragsbestätigungen und Proforma-Rechnungen — keine Steuerbelege; jederzeit in eine Rechnung umwandelbar.</p>
         <Link href={showArchived ? "/dokumente" : "/dokumente?archiviert=1"} className="text-sm font-medium text-pen hover:underline">
           {showArchived ? "Archivierte ausblenden" : "Archivierte anzeigen"}
@@ -278,10 +277,8 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
 
       <FilterBar basePath="/dokumente" fields={fields} values={values} />
 
-      <ListHeadline items={headlineItems} />
-
       <DocumentSplit items={previews} initialOpen={previewOpen((await cookies()).get(PREVIEW_COOKIE)?.value)}>
-      <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
+      <div className="card p-2 sm:p-3">
         <DataTable
           split
           caption="Dokumente"
@@ -294,6 +291,12 @@ export default async function DokumentePage({ searchParams }: { searchParams: Pr
           }
           columns={columns}
         />
+        {result.total > 0 && (
+          <p className="border-t border-rule px-2 py-3 text-sm text-ink-muted">
+            {headline.count} {headline.count === 1 ? "Beleg" : "Belege"}, zusammen <span className="tabular font-medium text-ink">{formatCents(headline.grossCents, headline.currency)}</span>
+            {headline.mixedCurrency ? " (gemischte Währungen)" : ""}
+          </p>
+        )}
         <Pagination basePath="/dokumente" searchParams={values} total={result.total} limit={result.limit} offset={result.offset} />
       </div>
       </DocumentSplit>

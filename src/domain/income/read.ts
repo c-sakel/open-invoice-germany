@@ -6,6 +6,9 @@ import { berlinDayStart } from "@/lib/berlin-time";
 import { NotFoundError } from "@/domain/errors";
 import { incomeSuggestionsForPage } from "@/domain/bank/suggest";
 import { parseDecimalInput } from "@/lib/money";
+import { addIsoDays, isIsoDay } from "@/lib/iso-day";
+import { berlinDayOfIso } from "@/domain/accounting/incoming/read";
+import { costCenterFilterSchema, costCenterWhere } from "@/schemas/cost-center";
 import { INCOME_LIST_FILTERS, INCOME_PAGE_SIZE, type IncomeListFilter } from "@/schemas/income";
 import { findIncomeConflicts, type IncomeConflict } from "./duplicates";
 import { parseIncomeSuggestion } from "./extract";
@@ -50,11 +53,16 @@ function itemOf(r: ListRow, today: Date): IncomeListItem {
   };
 }
 
+const isoDay = z.string().refine(isIsoDay, "Kein gültiges Datum");
+
 export const incomeListQuerySchema = z
   .object({
     status: z.enum(INCOME_LIST_FILTERS, "Status: ungültig.").default("all"),
     q: z.string().trim().max(100).default(""),
     customerId: z.string().max(64).optional(),
+    costCenterId: costCenterFilterSchema.optional(),
+    from: isoDay.optional().describe("Belegdatum ab, JJJJ-MM-TT"),
+    to: isoDay.optional().describe("Belegdatum bis, JJJJ-MM-TT"),
     limit: z.coerce.number().int().min(1).max(100).default(INCOME_PAGE_SIZE),
     offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
   })
@@ -83,7 +91,8 @@ export async function listIncomes(orgId: string, raw: IncomeListQuery = {}, now:
   const today = berlinDayStart(now, 0);
   const states = STATES[f.status];
   const status = f.status === "draft" ? "DRAFT" : f.status === "discarded" ? "DISCARDED" : states !== undefined ? "CONFIRMED" : { not: "DISCARDED" };
-  const where: Prisma.ExternalIncomeWhereInput = { orgId, status, ...(f.customerId !== undefined ? { customerId: f.customerId } : {}), AND: [searchWhere(f.q)] };
+  const issueDate = f.from === undefined && f.to === undefined ? null : { ...(f.from !== undefined ? { gte: berlinDayOfIso(f.from) } : {}), ...(f.to !== undefined ? { lt: berlinDayOfIso(addIsoDays(f.to, 1)) } : {}) };
+  const where: Prisma.ExternalIncomeWhereInput = { orgId, status, ...(f.customerId !== undefined ? { customerId: f.customerId } : {}), ...(f.costCenterId !== undefined ? costCenterWhere(f.costCenterId) : {}), ...(issueDate ? { issueDate } : {}), AND: [searchWhere(f.q)] };
   if (states === undefined) {
     const [total, rows] = await Promise.all([
       dbInternal.externalIncome.count({ where }),
@@ -124,7 +133,7 @@ export async function incomeSummary(orgId: string, now: Date = new Date()): Prom
 
 const DETAIL_SELECT = {
   id: true, kind: true, status: true, number: true, issueDate: true, deliveryDate: true, deliveryEnd: true, dueDate: true, customerId: true, buyerName: true, buyerVatId: true,
-  taxScheme: true, netCents: true, taxCents: true, grossCents: true, description: true, note: true, correctsId: true, channel: true, originalFileName: true, originalMime: true, originalSize: true,
+  taxScheme: true, netCents: true, taxCents: true, grossCents: true, description: true, note: true, costCenterId: true, correctsId: true, channel: true, originalFileName: true, originalMime: true, originalSize: true,
   originalSha256: true, suggestionJson: true, confirmedAt: true, confirmedBy: true, createdAt: true, createdBy: true, updatedAt: true,
   customer: { select: { id: true, name: true, city: true, vatId: true } },
   corrects: { select: { id: true, number: true } },

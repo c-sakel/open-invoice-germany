@@ -22,7 +22,7 @@ export function registerPaymentTools(server: McpServer, ctx: McpToolsContext): v
       title: "Zahlung erfassen",
       description:
         "Erfasst einen Zahlungseingang auf eine festgeschriebene Rechnung und aktualisiert offenen Betrag + Status (bezahlt/teilbezahlt). " +
-        "Faellt die Zahlung in eine Skontofrist der Rechnung, wird ein Vorschlag zurueckgegeben; mit applySkonto=true wird der verbleibende " +
+        "Fällt die Zahlung in eine Skontofrist der Rechnung, wird ein Vorschlag zurückgegeben; mit applySkonto=true wird der verbleibende " +
         "Rest sofort als zweite Zahlung (Skontoabzug) gebucht.",
       inputSchema: {
         invoice: z.string().describe("Rechnungs-ID oder -Nummer"),
@@ -53,9 +53,9 @@ export function registerPaymentTools(server: McpServer, ctx: McpToolsContext): v
         const updated = result.payment;
         const open = payableBaseCents(updated) - updated.paidAmountCents;
         const skontoNote = result.skontoPayment
-          ? ` Skontoabzug ${formatCents(result.skontoPayment.amountCents)} automatisch gebucht — Rechnung vollstaendig bezahlt.`
+          ? ` Skontoabzug ${formatCents(result.skontoPayment.amountCents)} automatisch gebucht — Rechnung vollständig bezahlt.`
           : result.skontoSuggestion
-            ? ` Skonto moeglich bis ${result.skontoSuggestion.dueDate.toISOString().slice(0, 10)} (${formatCents(result.skontoSuggestion.restCents)}) — mit applySkonto=true buchen.`
+            ? ` Skonto möglich bis ${result.skontoSuggestion.dueDate.toISOString().slice(0, 10)} (${formatCents(result.skontoSuggestion.restCents)}) — mit applySkonto=true buchen.`
             : "";
         const skontoId = result.skontoPayment ? ` (Skonto-ID ${result.skontoPayment.id})` : "";
         return ctx.ok(
@@ -77,11 +77,11 @@ export function registerPaymentTools(server: McpServer, ctx: McpToolsContext): v
       title: "Zahlung per Gegenbuchung korrigieren",
       description:
         "Korrigiert eine erfasste Zahlung per Gegenbuchung (GoBD: die Zahlung bleibt sichtbar, es entsteht eine negative Zahlungszeile). " +
-        "Ohne amountCents wird der noch nicht gegengebuchte Rest zurueckgebucht. Der Grund ist Pflicht (mind. 3 Zeichen).",
+        "Ohne amountCents wird der noch nicht gegengebuchte Rest zurückgebucht. Der Grund ist Pflicht (mind. 3 Zeichen).",
       inputSchema: {
         paymentId: z.string().describe("ID der zu korrigierenden Zahlung"),
         amountCents: z.number().int().positive().optional().describe("Betrag der Gegenbuchung in Cent (positiv); Default: noch nicht gegengebuchter Rest"),
-        reason: z.string().describe("Begruendung der Korrektur (Pflicht)"),
+        reason: z.string().describe("Begründung der Korrektur (Pflicht)"),
       },
     },
     async (args): Promise<Result> => {
@@ -109,7 +109,7 @@ export function registerPaymentTools(server: McpServer, ctx: McpToolsContext): v
     "list_payment_methods",
     {
       title: "Zahlungsmethoden auflisten",
-      description: "Listet die Zahlungsmethoden der Organisation (Code, Name, Zahlungsziel, aktiv/System) — nuetzlich, um Codes fuer create_invoice/record_payment nachzuschlagen.",
+      description: "Listet die Zahlungsmethoden der Organisation (Code, Name, Zahlungsziel, aktiv/System) — nützlich, um Codes für create_invoice/record_payment nachzuschlagen.",
       inputSchema: {},
     },
     async (): Promise<Result> => {

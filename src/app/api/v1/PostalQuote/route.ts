@@ -23,7 +23,7 @@ export const spec = {
   quote: {
     path: "/api/v1/PostalQuote",
     method: "POST",
-    summary: "Angebot fuer den Postversand (Preis, Pruefsumme, Probleme je Beleg)",
+    summary: "Angebot für den Postversand (Preis, Prüfsumme, Probleme je Beleg)",
     scope: "write",
     request: { body: postalQuoteInputSchema },
     response: postalQuoteResponseSchema,

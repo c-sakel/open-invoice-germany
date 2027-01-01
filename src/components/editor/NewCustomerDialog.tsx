@@ -6,6 +6,7 @@
  * (dieselbe Domain/Zod wie CustomerForm/saveCustomer) und uebergibt ihn an den Aufrufer,
  * statt zu redirecten.
  */
+import { buttonClass } from "@/components/ui/Button";
 import { useRef, useState } from "react";
 import { createCustomerInline, type CreateCustomerInlineResult } from "@/app/actions/masterdata";
 import { inputCls } from "@/components/forms/fields";
@@ -115,7 +116,7 @@ export function NewCustomerDialog({ onCreated, initial }: { onCreated: (c: Inlin
 
   return (
     <>
-      <button type="button" onClick={open} className="text-xs font-medium text-pen hover:underline">
+      <button type="button" onClick={open} className={`${buttonClass("tonal", "sm")} min-h-11`}>
         + Neuen Kunden anlegen
       </button>
       {/* M5 (Abschluss-Review): `DocumentEditor` rendert seit Task 6 gar kein `<form>`
@@ -127,7 +128,7 @@ export function NewCustomerDialog({ onCreated, initial }: { onCreated: (c: Inlin
           bewusst ueber einen normalen Button-Klick. */}
       <dialog
         ref={dialogRef}
-        className="w-full max-w-md rounded-lg border border-rule p-0 backdrop:bg-ink/40"
+        className="w-full max-w-md p-0"
         onKeyDown={(e) => {
           // M12 (Abschluss-Review): vorher fing der Dialog JEDES Enter ab, auch mit Fokus
           // auf „Abbrechen"/„✕" — `preventDefault()` unterdrueckte dort die native
@@ -146,7 +147,7 @@ export function NewCustomerDialog({ onCreated, initial }: { onCreated: (c: Inlin
               ✕
             </button>
           </div>
-          {error && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-2 text-sm text-stamp">{error}</div>}
+          {error && <div className="rounded-md bg-stamp-tint/12 p-2 text-sm text-stamp">{error}</div>}
           <div className="grid grid-cols-2 gap-2">
             <label className="flex flex-col gap-1 text-sm">
               <span className="font-medium text-ink-soft">Typ</span>
@@ -194,10 +195,10 @@ export function NewCustomerDialog({ onCreated, initial }: { onCreated: (c: Inlin
             <input className={inputCls} type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </label>
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={close} className="text-sm text-ink-muted hover:text-ink">
+            <button type="button" onClick={close} className={buttonClass("quiet")}>
               Abbrechen
             </button>
-            <button type="button" onClick={() => void submit()} disabled={busy} className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+            <button type="button" onClick={() => void submit()} disabled={busy} className={buttonClass("primary")}>
               {busy ? "Speichern…" : "Anlegen und übernehmen"}
             </button>
           </div>

@@ -43,7 +43,7 @@ describe("renderMailHtml", () => {
     expect(h).toContain('href="https://example.org/x"');
     expect(h).toContain("</a>.");
   });
-  it("Zeilenumbrueche", () => {
+  it("Zeilenumbrüche", () => {
     const h = renderMailHtml("a\r\nb\r\n\r\nc");
     expect(h).toContain("a<br>b</p>");
     expect(h.match(/<p /g)).toHaveLength(2);

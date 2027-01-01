@@ -14,9 +14,9 @@ export default async function BelegSettingsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="belege" />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Belege</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Belege</h1>
       <p className="text-sm text-ink-soft">
-        Org-weite Vorgaben für neue Angebote, Rechnungen, Lieferscheine und wiederkehrende Rechnungen sowie die Online-Annahme von Angeboten.
+        Vorgaben für neue Angebote, Rechnungen, Lieferscheine und wiederkehrende Rechnungen sowie die Online-Annahme von Angeboten.
       </p>
 
       <DocumentSettingsForm settings={settings} paymentMethods={paymentMethods} />

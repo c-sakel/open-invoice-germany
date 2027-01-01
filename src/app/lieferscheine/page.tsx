@@ -27,6 +27,7 @@ import { originsFor } from "@/domain/document/origin";
 import { parseListQuery, runListFilter } from "@/lib/list-query";
 import { buildListeParam } from "@/domain/document/neighbors";
 import { DeliveryNoteStatus } from "@/schemas";
+import { buttonClass } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
 
@@ -203,7 +204,7 @@ export default async function LieferscheinePage({ searchParams }: { searchParams
           <>
             <CsvLink href={"/api/exports/lieferscheine.csv" + (liste ? "?" + liste : "")} what="Lieferscheine" />
             <IfAllowed href="/lieferscheine/neu">
-              <Link href="/lieferscheine/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
+              <Link href="/lieferscheine/neu" className={buttonClass("primary")}>
                 Neuer Lieferschein
               </Link>
             </IfAllowed>
@@ -223,7 +224,7 @@ export default async function LieferscheinePage({ searchParams }: { searchParams
 
       <ListHeadline items={headlineItems} />
 
-      <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
+      <div className="card p-2 sm:p-3">
         <DataTable
           caption="Lieferscheine"
           rows={result.rows}

@@ -135,13 +135,13 @@ async function assertReferences(tx: Prisma.TransactionClient, orgId: string, inp
   for (const a of input.actions) {
     if (a.type !== "SEND_PAYMENT_CONFIRMATION" || a.templateId === null) continue;
     const tpl = await tx.emailTemplate.findFirst({ where: { id: a.templateId, orgId, docType: PAYMENT_CONFIRMATION_DOC_TYPE }, select: { id: true } });
-    if (!tpl) throw new PaymentRuleError("Mailvorlage nicht gefunden oder nicht vom Typ Zahlungsbestaetigung.");
+    if (!tpl) throw new PaymentRuleError("Mailvorlage nicht gefunden oder nicht vom Typ Zahlungsbestätigung.");
   }
 }
 
 async function assertLimit(tx: Prisma.TransactionClient, orgId: string): Promise<void> {
   const n = await tx.paymentRule.count({ where: { orgId, archivedAt: null } });
-  if (n >= MAX_RULES_PER_ORG) throw new PaymentRuleError(`Hoechstens ${MAX_RULES_PER_ORG} Regeln je Organisation.`);
+  if (n >= MAX_RULES_PER_ORG) throw new PaymentRuleError(`Höchstens ${MAX_RULES_PER_ORG} Regeln je Organisation.`);
 }
 
 export async function createPaymentRule(orgId: string, raw: unknown, actor: string): Promise<PaymentRuleView> {
@@ -175,12 +175,12 @@ export async function updatePaymentRule(orgId: string, id: string, raw: unknown,
     await lockOrganization(tx, orgId);
     const current = await tx.paymentRule.findFirst({ where: { id, orgId }, select: RULE_SELECT });
     if (!current) throw new NotFoundError("Zahlungsregel nicht gefunden.");
-    if (current.archivedAt !== null) throw new PaymentRuleError("Archivierte Regeln koennen nicht geaendert werden.");
+    if (current.archivedAt !== null) throw new PaymentRuleError("Archivierte Regeln können nicht geändert werden.");
     const cur = toView(current, new Set());
     if (Object.keys(patch).length === 0) return cur;
     // Nicht lesbare Teile nie stillschweigend durch Leerwerte ersetzen: Aktionen und Quellen gemeinsam neu setzen (oder archivieren).
     if (cur.broken && (patch.actions === undefined || patch.sources === undefined)) {
-      throw new PaymentRuleError("Die gespeicherte Regel ist defekt. Aktionen und Quellen muessen gemeinsam neu gesetzt werden.");
+      throw new PaymentRuleError("Die gespeicherte Regel ist defekt. Aktionen und Quellen müssen gemeinsam neu gesetzt werden.");
     }
     const next: PaymentRuleInput = {
       name: patch.name ?? cur.name,

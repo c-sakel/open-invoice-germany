@@ -31,7 +31,7 @@ export class AlreadyDecidedError extends Error {
 
 export class InvalidShareLinkError extends Error {
   constructor() {
-    super("Der Link ist ungueltig, abgelaufen oder widerrufen.");
+    super("Der Link ist ungültig, abgelaufen oder widerrufen.");
     this.name = "InvalidShareLinkError";
   }
 }
@@ -171,7 +171,7 @@ export async function sendInternalNotification(
 ): Promise<void> {
   const settings = await loadMailSettings(orgId);
   if (!settings) {
-    console.warn(`sendInternalNotification: keine Mail-Einstellungen fuer Organisation ${orgId} — Benachrichtigung uebersprungen.`);
+    console.warn(`sendInternalNotification: keine Mail-Einstellungen für Organisation ${orgId} — Benachrichtigung übersprungen.`);
     return;
   }
 

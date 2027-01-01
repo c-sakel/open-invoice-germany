@@ -53,7 +53,7 @@ export function BankBulkResult({ results }: { results: readonly BulkResult[] }) 
   const booked = results.filter((r) => r.error === null).length;
   const failed = results.length - booked;
   return (
-    <div role="status" className="space-y-2 rounded-md border border-rule bg-paper p-3 text-sm">
+    <div role="status" className="space-y-2 card p-5 text-sm">
       <p className="font-medium text-ink">
         {booked} von {results.length} Zahlungen gebucht.{failed > 0 ? ` ${failed} nicht gebucht:` : ""}
       </p>
@@ -238,7 +238,7 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
       <div ref={resultRef} tabIndex={-1} className="space-y-2 outline-none empty:hidden">
         {bulk && <BankBulkResult results={bulk} />}
         {bulkError && (
-          <p role="alert" className="rounded-md border border-stamp/30 bg-stamp/10 px-3 py-2 text-sm text-stamp">
+          <p role="alert" className="rounded-md bg-stamp-tint/12 px-3 py-2 text-sm text-stamp">
             {bulkError}
           </p>
         )}
@@ -301,7 +301,7 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
           ) : null}
         </div>
       ) : (
-        <ul className="divide-y divide-rule rounded-[var(--radius-card)] border border-rule bg-sheet">
+        <ul className="space-y-3">
           {rows.map((r) => (
             <BankTransactionRow key={r.id} row={r} exec={exec} onAccept={accept} catalog={accounting?.catalog ?? null} />
           ))}

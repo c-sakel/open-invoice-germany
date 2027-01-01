@@ -8,7 +8,9 @@ import { loadDocumentSettings } from "@/domain/document/settings";
 import { buyerSnapshotSchema } from "@/schemas";
 import { OSS_NOTICE, type OssCountMode } from "@/schemas/oss";
 import { aggregateOssYear, ossLevel, OSS_THRESHOLD_CENTS, type OssDoc, type OssLevel, type OssYearSum } from "./oss-calc";
-import { berlinYearStart } from "@/lib/berlin-time";
+import { berlinDateKey, berlinYearStart } from "@/lib/berlin-time";
+import { isOssActiveOn } from "@/domain/oss/classify";
+import { loadOssConfig } from "@/domain/oss/config";
 
 export type OssThreshold = {
   thresholdCents: number;
@@ -19,6 +21,8 @@ export type OssThreshold = {
   current: OssYearSum;
   previous: OssYearSum;
   notice: string;
+  /** Erster Tag im One-Stop-Shop (`JJJJ-MM-TT`), sobald er erreicht ist: Die Schwelle spielt dann keine Rolle mehr. */
+  ossSince: string | null;
 };
 
 function docSelect(withLines: boolean) {
@@ -93,8 +97,8 @@ function referencedIds(docs: Iterable<OssDoc>): Set<string> {
   return ids;
 }
 
-export async function ossThreshold(orgId: string, year: number): Promise<OssThreshold> {
-  const settings = await loadDocumentSettings(orgId);
+export async function ossThreshold(orgId: string, year: number, now: Date = new Date()): Promise<OssThreshold> {
+  const [settings, config] = await Promise.all([loadDocumentSettings(orgId), loadOssConfig(orgId)]);
   const mode = settings.ossCountMode;
   const withLines = mode === "BY_PRODUCT";
   const start = berlinYearStart(year - 1);
@@ -130,5 +134,6 @@ export async function ossThreshold(orgId: string, year: number): Promise<OssThre
     current,
     previous,
     notice: OSS_NOTICE,
+    ossSince: config.since !== null && isOssActiveOn(config, now) ? berlinDateKey(config.since) : null,
   };
 }

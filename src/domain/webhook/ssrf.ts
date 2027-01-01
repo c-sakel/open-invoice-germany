@@ -96,7 +96,7 @@ export async function assertPublicHttpsUrl(
   try {
     url = new URL(urlStr);
   } catch {
-    throw new SsrfBlockedError("Ungueltige URL.");
+    throw new SsrfBlockedError("Ungültige URL.");
   }
   if (url.protocol !== "https:") {
     throw new SsrfBlockedError("Nur https:// ist als Webhook-Ziel erlaubt.");
@@ -107,7 +107,7 @@ export async function assertPublicHttpsUrl(
   try {
     addresses = await lookup(url.hostname, { all: true });
   } catch {
-    throw new SsrfBlockedError(`Hostname "${url.hostname}" konnte nicht aufgeloest werden.`);
+    throw new SsrfBlockedError(`Hostname "${url.hostname}" konnte nicht aufgelöst werden.`);
   }
 
   for (const a of addresses) {

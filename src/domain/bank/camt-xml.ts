@@ -12,10 +12,10 @@ export { MAX_XML_DEPTH };
 /** Prueft Groesse, ZIP-Kennung und striktes UTF-8; entfernt eine fuehrende BOM. */
 export function decodeCamtBytes(bytes: Uint8Array): string {
   if (bytes.length > MAX_CAMT_BYTES) {
-    throw new CamtFormatError("Die Datei ist zu gross (maximal 10 MB).", "TOO_LARGE");
+    throw new CamtFormatError("Die Datei ist zu groß (maximal 10 MB).", "TOO_LARGE");
   }
   if (bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04) {
-    throw new CamtFormatError("ZIP-Archive werden nicht unterstuetzt, bitte die XML-Datei entpacken.", "ZIP_NOT_SUPPORTED");
+    throw new CamtFormatError("ZIP-Archive werden nicht unterstützt, bitte die XML-Datei entpacken.", "ZIP_NOT_SUPPORTED");
   }
   let text: string;
   try {
@@ -37,19 +37,19 @@ export function assertSafeXml(xml: string): void {
     if (!(e instanceof XmlSafetyError)) throw e;
     if (e.code === "TOO_DEEP") throw new CamtFormatError("Die XML-Struktur ist zu tief verschachtelt.", "TOO_DEEP");
     if (e.code === "FORBIDDEN_MARKUP") {
-      throw new CamtFormatError(`Die Datei enthaelt nicht erlaubtes Markup (${e.detail ?? "DTD/Entities"}).`, "FORBIDDEN_MARKUP");
+      throw new CamtFormatError(`Die Datei enthält nicht erlaubtes Markup (${e.detail ?? "DTD/Entities"}).`, "FORBIDDEN_MARKUP");
     }
-    throw new CamtFormatError("Die Datei ist kein gueltiges XML.", "MALFORMED");
+    throw new CamtFormatError("Die Datei ist kein gültiges XML.", "MALFORMED");
   }
 }
 
 /** Parser-Aufruf (einzige Stelle, die das XML tatsaechlich einliest); nur nach `assertSafeXml` aufrufen. */
 export function parseXmlTree(xml: string): unknown {
   // xmlbuilder2 erkennt das Format am Inhalt (XML/JSON/YAML); hier ist nur XML zulaessig.
-  if (!xml.trimStart().startsWith("<")) throw new CamtFormatError("Die Datei ist kein gueltiges XML.", "MALFORMED");
+  if (!xml.trimStart().startsWith("<")) throw new CamtFormatError("Die Datei ist kein gültiges XML.", "MALFORMED");
   try {
     return create(xml).end({ format: "object" });
   } catch {
-    throw new CamtFormatError("Die Datei ist kein gueltiges XML.", "MALFORMED");
+    throw new CamtFormatError("Die Datei ist kein gültiges XML.", "MALFORMED");
   }
 }

@@ -138,7 +138,7 @@ afterAll(async () => {
   rmSync(workDir, { recursive: true, force: true });
 });
 
-describe.skipIf(!hasUnzip)("Pruefer-Export", () => {
+describe.skipIf(!hasUnzip)("Prüfer-Export", () => {
   it("REST liefert ein gueltiges ZIP mit allen festen Dateien, ohne interne Notizen", async () => {
     const res = await ExportV1(v1(adminToken, "?from=2013-01-01&to=2013-12-31"), ctx());
     expect(res.status).toBe(200);

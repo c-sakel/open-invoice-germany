@@ -19,6 +19,7 @@ export interface IncomeDoc {
   issueDate: Date;
   customerId: string | null;
   customerName: string | null;
+  costCenterId: string | null;
   /** Korrekturen negativ. */
   netCents: number;
   taxCents: number;
@@ -29,12 +30,12 @@ export interface IncomeDoc {
 export async function incomeDocs(orgId: string, issueDate: IncomeRange, opts: { customerId?: string; revenueOnly?: boolean } = {}): Promise<IncomeDoc[]> {
   const rows = await dbInternal.externalIncome.findMany({
     where: { orgId, status: "CONFIRMED", issueDate, ...(opts.customerId ? { customerId: opts.customerId } : {}) },
-    select: { id: true, kind: true, taxScheme: true, issueDate: true, customerId: true, customer: { select: { name: true } }, netCents: true, taxCents: true, grossCents: true },
+    select: { id: true, kind: true, taxScheme: true, issueDate: true, customerId: true, costCenterId: true, customer: { select: { name: true } }, netCents: true, taxCents: true, grossCents: true },
   });
   return rows.flatMap((r): IncomeDoc[] => {
     if (r.issueDate === null || r.taxScheme === null || (opts.revenueOnly && !countsAsRevenue(r.taxScheme))) return [];
     const s = incomeSign(r.kind);
-    return [{ id: r.id, type: s < 0 ? "CREDIT_NOTE" : "INVOICE", taxScheme: r.taxScheme, issueDate: r.issueDate, customerId: r.customerId, customerName: r.customer?.name ?? null, netCents: s * r.netCents, taxCents: s * r.taxCents, grossCents: s * r.grossCents }];
+    return [{ id: r.id, type: s < 0 ? "CREDIT_NOTE" : "INVOICE", taxScheme: r.taxScheme, issueDate: r.issueDate, customerId: r.customerId, customerName: r.customer?.name ?? null, costCenterId: r.costCenterId, netCents: s * r.netCents, taxCents: s * r.taxCents, grossCents: s * r.grossCents }];
   });
 }
 

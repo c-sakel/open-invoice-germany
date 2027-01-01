@@ -122,7 +122,7 @@ describe("Faelligkeit bei der Annahme", () => {
 
 describe("Benachrichtigungstyp und Migration", () => {
   it("INCOMING_DUE vorhanden und kein Pflichttyp", () => {
-    expect(NOTIFICATION_TYPES.INCOMING_DUE).toBe("Eingangsrechnung faellig");
+    expect(NOTIFICATION_TYPES.INCOMING_DUE).toBe("Eingangsrechnung fällig");
     expect(ALL_NOTIFICATION_TYPES).toContain("INCOMING_DUE");
     expect(isMandatoryNotificationType("INCOMING_DUE")).toBe(false);
   });

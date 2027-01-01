@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { buttonClass } from "@/components/ui/Button";
 
 /** Kettenpruefung sofort starten (POST /api/settings/audit/chain), danach Seite neu laden. */
 export function AuditChainPanel() {
@@ -36,7 +37,7 @@ export function AuditChainPanel() {
         type="button"
         onClick={run}
         disabled={busy}
-        className="rounded-md bg-pen px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-50"
+        className={buttonClass("primary", "sm")}
       >
         {busy ? "Prüfe …" : "Jetzt prüfen"}
       </button>

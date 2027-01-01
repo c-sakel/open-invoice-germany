@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MAX_JOURNAL_CENTS } from "@/domain/accounting/constants";
 import { isIsoDay } from "@/lib/iso-day";
+import { costCenterIdSchema } from "./cost-center";
 
 export const EXPENSE_INTERVALS = ["MONTHLY", "QUARTERLY", "YEARLY"] as const;
 export type ExpenseInterval = (typeof EXPENSE_INTERVALS)[number];
@@ -25,6 +26,8 @@ export const expenseInputSchema = z
     receiptExpected: z.boolean().default(true),
     cancelNote: z.string().trim().max(500, "Notiz: höchstens 500 Zeichen").default(""),
     remindOn: day.nullable().default(null),
+    /** Vorschlag fuer die zugehoerigen Belege; ohne Angabe unveraendert. */
+    costCenterId: costCenterIdSchema.optional(),
   })
   .strict();
 export type ExpenseInput = z.input<typeof expenseInputSchema>;

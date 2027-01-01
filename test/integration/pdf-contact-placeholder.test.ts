@@ -61,7 +61,7 @@ describe("PDF-Kopf-/Fusstext: {{contact.*}} rendert aus dem Ansprechpartner-Snap
     expect(parsed.text).toContain("Kontaktperson");
   });
 
-  it("Geschaeftsdokument (Angebot): {{contact.lastName}} im Kopftext erscheint im gerenderten PDF-Text", async () => {
+  it("Geschäftsdokument (Angebot): {{contact.lastName}} im Kopftext erscheint im gerenderten PDF-Text", async () => {
     const org = await dbInternal.organization.create({
       data: { legalName: "PDF-Kontakt Quote Test GmbH", addressLine1: "Testweg 2", postalCode: "13400", city: "Berlin", vatId: "DE777888999" },
     });

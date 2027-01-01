@@ -5,6 +5,7 @@ import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { berlinTodayIso, parseUsageQuantity } from "@/lib/recurring-usage-format";
+import { buttonClass } from "@/components/ui/Button";
 
 export interface UsageFormLine {
   id: string;
@@ -67,7 +68,7 @@ export function UsageForm({ recurringId, lines }: { recurringId: string; lines: 
 
   if (!mayEdit) return null;
   return (
-    <form onSubmit={submit} className="grid gap-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm sm:grid-cols-2" noValidate>
+    <form onSubmit={submit} className="grid gap-3 card p-4 text-sm sm:grid-cols-2" noValidate>
       <label className="flex flex-col gap-1">
         <span className="font-medium text-ink-soft">Position</span>
         <select className={input} value={lineId} onChange={(e) => setLineId(e.target.value)} aria-invalid={errors.recurringLineId ? true : undefined}>
@@ -107,7 +108,7 @@ export function UsageForm({ recurringId, lines }: { recurringId: string; lines: 
         {err("note")}
       </label>
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-        <button type="submit" disabled={busy} className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+        <button type="submit" disabled={busy} className={buttonClass("primary")}>
           {busy ? "Speichere…" : "Verbrauch erfassen"}
         </button>
         <div aria-live="polite" className="text-sm">

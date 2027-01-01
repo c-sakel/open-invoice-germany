@@ -12,8 +12,8 @@
  *
  * Speichern, Hauptaktion und "Vorschau" stehen in der Leiste unten (`EditorActionBar`); hier haengt nur noch Strg+S.
  *
- * `-mx-4 px-4` (ab `sm` 6) laesst die Leiste ueber die volle Breite des umschliessenden Containers
- * "ausbluten" — abgestimmt auf `AppShell`s `<main className="... px-4 sm:px-6">` (Task 6
+ * `-mx-4 px-4` (ab `sm` 7, ab `2xl` 10) laesst die Leiste ueber die volle Breite des umschliessenden Containers
+ * "ausbluten" — abgestimmt auf `AppShell`s `<main className="... px-4 sm:px-7 2xl:px-10">` (Task 6
  * bindet den Editor dort ein); bei einem abweichenden Seiten-Container muesste Task 6
  * diesen Wert anpassen.
  *
@@ -93,7 +93,7 @@ export function EditorHeader({
   }, [dirty]);
 
   return (
-    <div className="sticky top-0 z-20 -mx-4 mb-6 border-b border-rule bg-sheet/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+    <div className="sticky top-0 z-20 -mx-4 mb-4 bg-paper/90 px-4 py-3 backdrop-blur-xl sm:-mx-7 sm:px-7 2xl:-mx-10 2xl:px-10">
       <div className="flex min-w-0 items-center gap-3">
         {dirty ? (
           <button
@@ -102,18 +102,18 @@ export function EditorHeader({
               setPendingHref(null);
               dialogRef.current?.open();
             }}
-            className="shrink-0 text-sm text-ink-muted hover:text-ink"
+            className="inline-flex min-h-9 shrink-0 items-center text-sm text-ink-muted hover:text-ink"
           >
             ← Zurück
           </button>
         ) : (
-          <Link href={backHref} className="shrink-0 text-sm text-ink-muted hover:text-ink">
+          <Link href={backHref} className="inline-flex min-h-9 shrink-0 items-center text-sm text-ink-muted hover:text-ink">
             ← Zurück
           </Link>
         )}
-        <h1 className="truncate text-lg font-bold tracking-tight text-ink sm:text-xl">{title}</h1>
-        <span className="shrink-0 rounded bg-well px-2 py-0.5 text-xs font-medium text-ink-soft">Entwurf</span>
-        {dirty && <span className="shrink-0 rounded bg-seal/10 px-2 py-0.5 text-xs font-medium text-seal">ungespeichert</span>}
+        <h1 className="truncate text-xl font-bold tracking-[-0.02em] text-ink sm:text-[1.75rem] sm:leading-tight">{title}</h1>
+        <span className="shrink-0 rounded-full bg-well px-2.5 py-1 text-xs font-semibold text-ink-soft">Entwurf</span>
+        {dirty && <span className="shrink-0 rounded-full bg-seal-tint/12 px-2.5 py-1 text-xs font-semibold text-seal">ungespeichert</span>}
       </div>
 
       <ConfirmDialog

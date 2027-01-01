@@ -14,7 +14,7 @@ export default async function TagsSettingsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="tags" />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Tags</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Tags</h1>
       <p className="text-sm text-ink-soft">
         Ordnungsmerkmal über Rechnungen, Angeboten/Auftragsbestätigungen und Lieferscheinen — reine Metadaten, kein Belegbestandteil.
       </p>

@@ -11,6 +11,7 @@ import { countMissingReceipts } from "@/domain/accounting/bank/receipts";
 import { listCashBooks } from "@/domain/accounting/cash/read";
 import { CASH_ACTIVE_DAYS, CASH_CURRENT_DAYS } from "@/domain/accounting/constants";
 import { openVatReturns, type OpenVatReturn } from "@/domain/accounting/report/vat/open-returns";
+import { openOssReturns, type OpenOssReturn } from "@/domain/oss/report";
 import { invoiceStatusWhere } from "@/domain/invoice/list";
 import { expenseTodos, listExpenses } from "@/domain/expense/overview";
 
@@ -29,7 +30,8 @@ export type TodoKey =
   | "INCOMES_CHECK"
   | "INCOMES_OVERDUE"
   | "CASH"
-  | "VAT_RETURN";
+  | "VAT_RETURN"
+  | "OSS_RETURN";
 
 export interface TodoCashBook {
   id: string;
@@ -44,12 +46,14 @@ export interface TodoItem {
   count: number;
   /** Nur VAT_RETURN: die Meldung mit der aeltesten Frist. */
   vat?: OpenVatReturn;
+  /** Nur OSS_RETURN: die Meldung mit der aeltesten Frist. */
+  oss?: OpenOssReturn;
   /** Nur CASH: das erste betroffene Kassenbuch. */
   cash?: TodoCashBook;
 }
 
 const DAY_MS = 86_400_000;
-/** So viele Tage vor der Frist steht die Umsatzsteuer oben, vorher am Ende der Liste. */
+/** So viele Tage vor der Frist steht eine Steuermeldung oben, vorher am Ende der Liste. */
 export const VAT_URGENT_DAYS = 14;
 
 /**
@@ -108,7 +112,7 @@ export async function dashboardTodo(orgId: string, now: Date = new Date()): Prom
   const scope = await accountingScope(orgId);
   const accounting = scope.on;
 
-  const [toBook, toCheck, mailbox, payments, returns, missing, clarify, overdue, drafts, cash, vat, expenses, incomes] = await Promise.all([
+  const [toBook, toCheck, mailbox, payments, returns, missing, clarify, overdue, drafts, cash, vat, expenses, incomes, oss] = await Promise.all([
     accounting ? dbInternal.incomingInvoice.count({ where: receiptsToBookWhere(orgId, scope.start) }) : 0,
     accounting ? 0 : dbInternal.incomingInvoice.count({ where: receiptsToCheckWhere(orgId) }),
     dbInternal.inboundMailAttachment.count({ where: { orgId, status: "INBOX" } }),
@@ -122,10 +126,15 @@ export async function dashboardTodo(orgId: string, now: Date = new Date()): Prom
     accounting ? openVatReturns(orgId, now) : [],
     listExpenses(orgId, now).then(expenseTodos),
     incomeSummary(orgId, now),
+    openOssReturns(orgId, now),
   ]);
 
-  const vatItem: TodoItem = { key: "VAT_RETURN", count: vat.length, vat: vat[0] };
-  const vatFirst = vat[0] !== undefined && Date.parse(vat[0].due) - Date.parse(berlinDateKey(now)) <= VAT_URGENT_DAYS * DAY_MS;
+  const urgent = (due: string | undefined): boolean => due !== undefined && Date.parse(due) - Date.parse(berlinDateKey(now)) <= VAT_URGENT_DAYS * DAY_MS;
+  // Steuermeldungen: kurz vor der Frist ganz oben, vorher am Ende der Liste.
+  const taxes: { item: TodoItem; first: boolean }[] = [
+    { item: { key: "VAT_RETURN", count: vat.length, vat: vat[0] }, first: urgent(vat[0]?.due) },
+    { item: { key: "OSS_RETURN", count: oss.length, oss: oss[0] }, first: urgent(oss[0]?.due) },
+  ];
   const rest: TodoItem[] = [
     { key: "RECEIPTS_BOOK", count: toBook },
     { key: "RECEIPTS_CHECK", count: toCheck },
@@ -142,5 +151,6 @@ export async function dashboardTodo(orgId: string, now: Date = new Date()): Prom
     { key: "INCOMES_CHECK", count: incomes.drafts },
     { key: "CASH", count: cash.length, cash: cash[0] },
   ];
-  return (vatFirst ? [vatItem, ...rest] : [...rest, vatItem]).filter((i) => i.count > 0);
+  const taxItems = (first: boolean): TodoItem[] => taxes.filter((t) => t.first === first).map((t) => t.item);
+  return [...taxItems(true), ...rest, ...taxItems(false)].filter((i) => i.count > 0);
 }

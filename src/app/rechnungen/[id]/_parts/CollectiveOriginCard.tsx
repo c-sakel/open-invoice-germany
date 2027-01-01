@@ -10,7 +10,7 @@ export interface CollectiveOriginBlock {
 /** Karte "Herkunft je Block" einer Sammelrechnung: welche Positionen aus welchem Abo stammen (nur in der App, nicht im Beleg). */
 export function CollectiveOriginCard({ blocks }: { blocks: CollectiveOriginBlock[] }) {
   return (
-    <div className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
+    <div className="card p-4 text-sm">
       <h2 className="mb-2 font-semibold text-ink">Herkunft je Block</h2>
       <ul className="space-y-1">
         {blocks.map((b) => (

@@ -52,7 +52,7 @@ export function BankRowMenu({ label, items }: { label: string; items: readonly R
         role="menu"
         aria-label={label}
         onKeyDown={onKeyDown}
-        className="rounded-[var(--radius-card)] border border-rule bg-sheet-raised p-1.5 shadow-lg max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+        className="rounded-[var(--radius-card)] bg-sheet-raised p-1.5 shadow-float max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       >
         {items.map((item, i) =>
           "href" in item ? (

@@ -56,7 +56,7 @@ export function AssetDisposeDialog({ assetId, today, initialKey, enabled }: Prop
   }
 
   return (
-    <details className="rounded-[var(--radius-card)] bg-sheet p-4 border border-rule">
+    <details className="card p-4">
       <summary className="cursor-pointer text-sm font-semibold">Abgang erfassen</summary>
       <form onSubmit={ask} className="mt-3 space-y-3" aria-label="Abgang">
         <input type="hidden" name="idempotencyKey" value={key} />
@@ -139,7 +139,7 @@ export function AssetCancelButton({ assetId, initialKey, enabled }: { assetId: s
   }
 
   return (
-    <details className="rounded-[var(--radius-card)] bg-sheet p-4 border border-rule">
+    <details className="card p-4">
       <summary className="cursor-pointer text-sm font-semibold">Anlagegut stornieren</summary>
       <form onSubmit={ask} className="mt-3 space-y-3" aria-label="Storno">
         <input type="hidden" name="idempotencyKey" value={key} />

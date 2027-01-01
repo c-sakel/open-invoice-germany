@@ -7,6 +7,7 @@ import { TextTemplateRowActions } from "@/components/forms/TextTemplateRowAction
 import { LanguageFilter } from "@/components/forms/LanguageFilter";
 import { DOC_LANGUAGES, DOC_LANGUAGE_LABEL, type DocLanguage } from "@/lib/i18n/doc";
 import type { EmailDocType } from "@/schemas/email";
+import { buttonClass } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
 
@@ -37,8 +38,8 @@ export default async function TextTemplatesPage({ searchParams }: { searchParams
     <div className="space-y-6">
       <SettingsTabs active="textvorlagen" />
       <div className="flex items-center justify-between">
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Dokumenttexte</h1>
-        <Link href="/einstellungen/textvorlagen/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Dokumenttexte</h1>
+        <Link href="/einstellungen/textvorlagen/neu" className={buttonClass("primary")}>
           Neue Vorlage
         </Link>
       </div>
@@ -53,7 +54,7 @@ export default async function TextTemplatesPage({ searchParams }: { searchParams
         const positions = Object.keys(POSITION_LABEL).filter((p) => (byCombo.get(`${docType}|${p}`) ?? []).length > 0);
         if (positions.length === 0) return null;
         return (
-          <section key={docType} className="space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+          <section key={docType} className="space-y-3 card p-5">
             <h2 className="font-semibold text-ink">{DOC_TYPE_LABEL[docType]}</h2>
             {positions.map((position) => {
               const items = byCombo.get(`${docType}|${position}`) ?? [];
@@ -66,7 +67,7 @@ export default async function TextTemplatesPage({ searchParams }: { searchParams
                         <div className="flex items-center gap-2">
                           <span className="font-medium text-ink">{t.name}</span>
                           <span className="rounded bg-well px-1.5 py-0.5 text-xs font-medium text-ink-soft">{DOC_LANGUAGE_LABEL[(t.language === "en" ? "en" : "de") as DocLanguage]}</span>
-                          {t.isDefault && <span className="rounded bg-ledger/10 px-1.5 py-0.5 text-xs font-medium text-ledger">Standard</span>}
+                          {t.isDefault && <span className="rounded bg-ledger-tint/12 px-1.5 py-0.5 text-xs font-medium text-ledger">Standard</span>}
                         </div>
                         <div className="flex items-center gap-3">
                           <Link href={`/einstellungen/textvorlagen/${t.id}`} className="text-pen hover:underline">

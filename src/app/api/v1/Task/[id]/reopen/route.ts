@@ -17,7 +17,7 @@ export const spec = {
   reopen: {
     path: "/api/v1/Task/{id}/reopen",
     method: "POST",
-    summary: "Erledigte Aufgabe wieder oeffnen (die unveraenderte naechste einer Wiederholung entfaellt)",
+    summary: "Erledigte Aufgabe wieder öffnen (die unveränderte nächste einer Wiederholung entfällt)",
     scope: "write",
     response: apiDataResponseSchema(taskSchema),
     errors: [401, 403, 404, 429],

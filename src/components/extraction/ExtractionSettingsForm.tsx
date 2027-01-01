@@ -109,17 +109,17 @@ export function ExtractionSettingsForm({ initial }: { initial: ExtractionClientV
 
   return (
     <div className="space-y-6">
-      <p role="note" className="max-w-3xl rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-ink">
+      <p role="note" className="max-w-3xl rounded-md bg-seal-tint/12 p-3 text-sm text-ink">
         Datenschutz: Zum Auslesen werden Belege (Text oder Seitenbilder) an den eingetragenen Endpunkt übertragen. Das ist nur mit geklärter Auftragsverarbeitung zulässig. Der Verbindungstest sendet nur einen erfundenen Musterbeleg.
       </p>
 
       {view.hostNotAllowed ? (
-        <p role="alert" className="max-w-3xl rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">
+        <p role="alert" className="max-w-3xl rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">
           {HOST_NOT_ALLOWED_NOTICE}
         </p>
       ) : null}
 
-      <section aria-label="Status" className="max-w-3xl rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+      <section aria-label="Status" className="max-w-3xl card p-5 text-sm">
         <h2 className="font-semibold text-ink">Status</h2>
         <dl className="mt-2 grid gap-1 sm:grid-cols-[14rem_1fr]">
           <dt className="text-ink-muted">Auslesung</dt>
@@ -141,7 +141,7 @@ export function ExtractionSettingsForm({ initial }: { initial: ExtractionClientV
       {info ? <p className="text-sm text-ledger">{info}</p> : null}
 
       <form onSubmit={submit} className="space-y-6">
-        <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+        <section className="space-y-4 card p-5">
           <h2 className="font-semibold text-ink">Auslesedienst</h2>
           <label className="flex min-w-0 flex-col gap-1 text-sm">
             <span className="font-medium text-ink-soft">Endpunkt (URL)</span>
@@ -191,7 +191,7 @@ export function ExtractionSettingsForm({ initial }: { initial: ExtractionClientV
         </section>
       </form>
 
-      <section className="max-w-3xl space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+      <section className="max-w-3xl space-y-3 card p-5 text-sm">
         <h2 className="font-semibold text-ink">Verbindung und Einschalten</h2>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" disabled={pending || view.endpointUrl === ""} onClick={test}>

@@ -9,7 +9,7 @@ export function LoadingSkeleton({ rows = 6, label = "Lädt…" }: { rows?: numbe
       <div aria-hidden="true" className="h-8 w-48 animate-pulse rounded bg-rule" />
       <div aria-hidden="true" className="space-y-2">
         {Array.from({ length: rows }, (_, i) => (
-          <div key={i} className="h-10 animate-pulse rounded bg-rule/60" />
+          <div key={i} className="h-12 animate-pulse rounded-md bg-rule/60" />
         ))}
       </div>
     </div>

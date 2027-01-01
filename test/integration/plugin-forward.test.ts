@@ -100,7 +100,7 @@ describe("Weiterleitung", () => {
     ["CHECKED", ["CHECKED", "APPROVED", "PAID"]],
     ["ANY", ["NEW", "CHECKED", "APPROVED", "PAID"]],
   ])("Ausloeser %s", async (trigger, sent) => {
-    const orgId = await mkOrg(`Ausloeser ${trigger}`, { trigger });
+    const orgId = await mkOrg(`Auslöser ${trigger}`, { trigger });
     for (const s of ["NEW", "CHECKED", "APPROVED", "PAID", "REJECTED"]) await receipt(orgId, { status: s });
     expect(await forwardForOrg(orgId, datevMailPlugin, NOW, createMemoryProvider())).toMatchObject({ received: sent.length });
     const docs = await dbInternal.pluginDocument.findMany({ where: { orgId }, select: { incomingInvoice: { select: { status: true } } } });

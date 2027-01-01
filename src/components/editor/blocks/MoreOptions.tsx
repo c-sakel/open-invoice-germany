@@ -21,6 +21,8 @@ import { EditorField } from "../EditorField";
 import { inputCls } from "@/components/forms/fields";
 import { TextTemplatePicker } from "../TextTemplatePicker";
 import { PrintOptionsPanel } from "@/components/PrintOptionsPanel";
+import { CostCenterSelect } from "@/components/cost-center/CostCenterSelect";
+import type { CostCenterOption } from "@/domain/cost-center/manage";
 import { EditorSection, sectionGridCls } from "./EditorSection";
 import { HeadTextBlock } from "./HeadTextBlock";
 import { FootTextBlock } from "./FootTextBlock";
@@ -72,6 +74,7 @@ export function MoreOptions({
   effectivePrintOptions,
   printOverride,
   layouts,
+  costCenters = [],
 }: {
   mode: EditorMode;
   isEdit: boolean;
@@ -80,6 +83,7 @@ export function MoreOptions({
   effectivePrintOptions?: EffectivePrintOptions;
   printOverride?: PrintOptionsOverride;
   layouts: { id: LayoutId; name: string }[];
+  costCenters?: readonly CostCenterOption[];
 }) {
   const printApiKind = mode === "INVOICE" ? "invoices" : "documents";
   const showPrintOptions = mode !== "DELIVERY_NOTE";
@@ -231,10 +235,18 @@ export function MoreOptions({
         </EditorSection>
       )}
 
+      {mode === "INVOICE" && costCenters.length > 0 && (
+        <EditorSection id="costCenter" draft={draft}>
+          <EditorField label="Kostenstelle" hint="Nur für dich. Steht nicht auf der Rechnung.">
+            {(id) => <CostCenterSelect id={id} value={draft.costCenterId} onChange={(v) => set(dispatch, "costCenterId", v)} options={costCenters} />}
+          </EditorField>
+        </EditorSection>
+      )}
+
       <EditorSection id="internal" draft={draft}>
         <EditorField
           label="Interne Notiz"
-          hint={<span className="rounded bg-seal/10 px-1.5 py-0.5 text-xs font-normal text-seal">nur intern sichtbar, nie in PDF, XRechnung, ZUGFeRD oder Mails</span>}
+          hint={<span className="rounded bg-seal-tint/12 px-1.5 py-0.5 text-xs font-normal text-seal">nur intern sichtbar, nie in PDF, XRechnung, ZUGFeRD oder Mails</span>}
         >
           {(id) => <textarea id={id} className={inputCls} rows={2} value={draft.internalNotes} onChange={(e) => set(dispatch, "internalNotes", e.target.value)} />}
         </EditorField>

@@ -27,7 +27,7 @@ export function DocumentSettingsForm({ settings, paymentMethods = [] }: { settin
       <ErrorBanner message={state.error} />
       {state.ok && <p className="text-sm text-ledger">Einstellungen gespeichert.</p>}
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Angebote</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <SelectField
@@ -35,7 +35,7 @@ export function DocumentSettingsForm({ settings, paymentMethods = [] }: { settin
             name="onQuoteAccept"
             defaultValue={settings.onQuoteAccept}
             options={[
-              { value: "NONE", label: "Keine — nur Status auf ACCEPTED setzen" },
+              { value: "NONE", label: "Keine, nur als angenommen markieren" },
               { value: "ORDER_CONFIRMATION", label: "Auftragsbestätigung automatisch erzeugen" },
               { value: "INVOICE", label: "Rechnungsentwurf automatisch erzeugen" },
             ]}
@@ -52,7 +52,7 @@ export function DocumentSettingsForm({ settings, paymentMethods = [] }: { settin
           label="IP-Adresse des Entscheiders speichern"
           name="storeAcceptIp"
           defaultChecked={settings.storeAcceptIp}
-          hint="Datenschutzhinweis: Die IP-Adresse wird nur bei aktivierter Option zusammen mit Name/E-Mail/Kommentar der Online-Entscheidung gespeichert und erscheint nie im Audit-Verlauf (ChangeLog)."
+          hint="Datenschutz: Die IP-Adresse wird nur bei aktivierter Option zusammen mit Name/E-Mail/Kommentar der Online-Entscheidung gespeichert und erscheint nie im Änderungsprotokoll."
         />
         <CheckboxField
           label="Neue Angebote bekommen standardmäßig einen Annahme-Link"
@@ -67,7 +67,7 @@ export function DocumentSettingsForm({ settings, paymentMethods = [] }: { settin
         />
       </section>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Rechnungen</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Standard-Zahlungsziel (Tage)" name="invoiceDueDays" defaultValue={String(settings.invoiceDueDays)} />
@@ -117,12 +117,12 @@ export function DocumentSettingsForm({ settings, paymentMethods = [] }: { settin
         <CheckboxField label="Neue Rechnungen standardmäßig als E-Rechnung markieren" name="eInvoiceDefault" defaultChecked={settings.eInvoiceDefault} />
       </section>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Steuersätze</h2>
         <TaxRatesField initial={settings.taxRates} />
       </section>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Lieferscheine</h2>
         <CheckboxField label="Preise standardmäßig anzeigen" name="dnShowPrices" defaultChecked={settings.dnShowPrices} />
         <CheckboxField label="Artikelnummern standardmäßig anzeigen" name="dnShowArticleNumber" defaultChecked={settings.dnShowArticleNumber} />
@@ -133,7 +133,7 @@ export function DocumentSettingsForm({ settings, paymentMethods = [] }: { settin
         />
       </section>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Wiederkehrende Rechnungen</h2>
         <CheckboxField
           label="Leistungszeitraum-Kopftext automatisch einfügen"
@@ -148,7 +148,7 @@ export function DocumentSettingsForm({ settings, paymentMethods = [] }: { settin
         <CheckboxField label="Neue Abos standardmäßig automatisch versenden" name="recurringAutoSendDefault" defaultChecked={settings.recurringAutoSendDefault} />
       </section>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">EU-Fernverkäufe (OSS-Schwelle)</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <SelectField
@@ -171,7 +171,7 @@ export function DocumentSettingsForm({ settings, paymentMethods = [] }: { settin
         <p className="text-xs text-ink-muted">{OSS_NOTICE}</p>
       </section>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Kleinunternehmerregelung (§ 19 UStG)</h2>
         <p className="text-sm text-ink-soft">
           Die Auswertung der Umsatzgrenzen erscheint im Dashboard, sobald die Kleinunternehmerregelung angewendet wird. Das Steuerschema wird nie automatisch umgestellt.
@@ -192,7 +192,7 @@ export function DocumentSettingsForm({ settings, paymentMethods = [] }: { settin
         <p className="text-xs text-ink-muted">{KU_NOTICE}</p>
       </section>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Rechnungen an Verbraucher</h2>
         <input type="hidden" name="consumerSettingsSent" value="1" />
         <CheckboxField
@@ -204,7 +204,7 @@ export function DocumentSettingsForm({ settings, paymentMethods = [] }: { settin
         <p className="rounded-md bg-well p-3 text-sm text-ink-soft">{de.notes.consumerDefaultNotice}</p>
       </section>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">USt-IdNr.-Prüfung (VIES)</h2>
         <p className="text-sm text-ink-soft">
           Bei einer Prüfung werden die USt-IdNr. des Kunden und Ihre eigene USt-IdNr. an das VIES-System der EU-Kommission übermittelt. Dort entsteht die Konsultationsnummer, die Sie als Nachweis für die Steuerfreiheit innergemeinschaftlicher Lieferungen aufbewahren. Weitere Daten werden nicht übermittelt.

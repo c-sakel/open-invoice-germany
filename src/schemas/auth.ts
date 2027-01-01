@@ -22,7 +22,7 @@ export const newPasswordFields = {
   newPassword: z.string().min(10),
   newPasswordRepeat: z.string().min(1),
 };
-const PASSWORD_REPEAT_MESSAGE = "Die Wiederholung stimmt nicht mit dem neuen Passwort ueberein.";
+const PASSWORD_REPEAT_MESSAGE = "Die Wiederholung stimmt nicht mit dem neuen Passwort überein.";
 
 export const changePasswordSchema = z
   .object({

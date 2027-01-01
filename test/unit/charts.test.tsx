@@ -18,7 +18,7 @@ import { DonutChart } from "@/components/charts/DonutChart";
 import { StackedBar } from "@/components/charts/StackedBar";
 import { Sparkline } from "@/components/charts/Sparkline";
 import { ResponsiveChart } from "@/components/charts/ResponsiveChart";
-import type { ChartDatum } from "@/components/charts/types";
+import { CHART_COLORS, type ChartDatum } from "@/components/charts/types";
 
 const DATA: ChartDatum[] = [
   { label: "Jan 26", value: 100000, valueLabel: "1.000,00 €" },
@@ -397,7 +397,9 @@ describe("Phase 16f: Baukasten", () => {
       expect(html).toContain("<title>Vorjahr Jan 25: 900,00 €</title>");
       expect(html).toContain("Vorjahr</th>");
       expect(html).toContain("<td>900,00 €</td>");
-      expect(html).toContain("<pattern");
+      // Vergleichsreihe: eigener, hellerer Ton als die Hauptreihe (statt Schraffur).
+      expect(html).toContain(CHART_COLORS.compare);
+      expect(CHART_COLORS.compare).not.toBe(CHART_COLORS.primary);
       expectNoNaN(html);
     }
   });

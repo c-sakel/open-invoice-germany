@@ -43,7 +43,7 @@ export function ZeroRateQuestions({ questions }: { questions: readonly OpenZeroR
     setInfo(null);
     start(async () => {
       const r = await answerZeroRateQuestionAction({ category, choice });
-      if (r.ok) setInfo(`Gespeichert (Konto ${r.data.account}). Die Rechnungen werden jetzt nach und nach gebucht.`);
+      if (r.ok) setInfo(`Gespeichert (Konto ${r.data.account}). Wartende Rechnungen werden jetzt gebucht, ältere mit „Bestand aufbauen“ in den Einstellungen der Buchhaltung.`);
       else setError(r.error);
       router.refresh();
     });

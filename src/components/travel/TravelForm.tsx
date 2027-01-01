@@ -101,8 +101,8 @@ export function TravelForm({ initial, run, pending, onClose }: { initial: Travel
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-well p-4">
-      <h2 className="text-[15px] font-semibold text-ink">{d.id ? "Ändern" : d.kind === "DRIVE" ? "Neue Fahrt" : "Neue Reise"}</h2>
+    <form onSubmit={submit} className="space-y-4 card p-5">
+      <h2 className="text-[0.9375rem] font-semibold text-ink">{d.id ? "Ändern" : d.kind === "DRIVE" ? "Neue Fahrt" : "Neue Reise"}</h2>
       {d.kind === "DRIVE" ? (
         <>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -139,7 +139,7 @@ export function TravelForm({ initial, run, pending, onClose }: { initial: Travel
             </Labeled>
           </div>
           {d.vehicle === "COMPANY" && (
-            <p role="status" className="rounded-md bg-sheet p-3 text-sm text-ink">
+            <p role="status" className="rounded-md bg-well p-3 text-sm text-ink">
               Für den Firmenwagen gibt es kein Kilometergeld. Tanken, Versicherung und Werkstatt buchst du als normale Belege.
             </p>
           )}
@@ -217,7 +217,7 @@ export function TravelForm({ initial, run, pending, onClose }: { initial: Travel
 
       {!rates && Number.isInteger(year) && year > 1999 && <p className="text-sm text-stamp">Für {year} sind noch keine Pauschalen hinterlegt.</p>}
       {result && (
-        <div className="rounded-md bg-sheet p-3" aria-live="polite">
+        <div className="rounded-md bg-well p-3" aria-live="polite">
           <p className="text-xl font-semibold text-ink tabular-nums">{formatCents(result.cents)}</p>
           <p className="text-sm text-ink-muted">{result.cents === 0 && result.steps.length === 0 ? "Unter 8 Stunden gibt es keine Verpflegungspauschale." : result.steps.join(" + ").replace(/ \+ −/g, " −")}</p>
         </div>

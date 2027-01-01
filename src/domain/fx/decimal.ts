@@ -9,12 +9,12 @@
 export const MAX_RATE_MICROS = 2_000_000_000;
 
 const UNSUPPORTED_MESSAGE =
-  "Kurs nicht unterstuetzt: hoechstens 2000 Einheiten der Fremdwaehrung je EUR moeglich (Waehrungen wie IDR sind nicht abbildbar).";
+  "Kurs nicht unterstützt: höchstens 2000 Einheiten der Fremdwährung je EUR möglich (Währungen wie IDR sind nicht abbildbar).";
 
 /** Wirft RangeError mit deutscher Meldung, wenn der Kurs nicht in 1..MAX_RATE_MICROS liegt. */
 export function assertSupportedRate(rateMicros: number): void {
   if (!Number.isInteger(rateMicros) || rateMicros < 1) {
-    throw new RangeError("Kurs ungueltig: muss eine positive ganze Micro-Zahl sein.");
+    throw new RangeError("Kurs ungültig: muss eine positive ganze Micro-Zahl sein.");
   }
   if (rateMicros > MAX_RATE_MICROS) {
     throw new RangeError(UNSUPPORTED_MESSAGE);
@@ -24,7 +24,7 @@ export function assertSupportedRate(rateMicros: number): void {
 /** "1,1214" / "1.1214" -> 1121400. Hoechstens 6 Nachkommastellen, Bereich 1..MAX_RATE_MICROS. */
 export function parseRateMicros(s: string): number {
   const m = /^(\d+)(?:[.,](\d{1,6}))?$/.exec(s.trim());
-  if (!m) throw new RangeError("Kurs ungueltig: Zahl mit hoechstens 6 Nachkommastellen erwartet.");
+  if (!m) throw new RangeError("Kurs ungültig: Zahl mit höchstens 6 Nachkommastellen erwartet.");
   const whole = BigInt(m[1]);
   const frac = BigInt((m[2] ?? "").padEnd(6, "0"));
   const micros = whole * BigInt(1_000_000) + frac;

@@ -316,9 +316,9 @@ describe("Handbuchungen und Lagerorte", () => {
   it("Bewegungen sind ueber den geschuetzten Client unveraenderlich", async () => {
     const p = await tracked();
     const [m] = await movements(p.id);
-    await expect(prisma.stockMovement.update({ where: { id: m.id }, data: { quantityMilli: 1 } })).rejects.toThrow(/unveraenderlich/);
-    await expect(prisma.stockMovement.delete({ where: { id: m.id } })).rejects.toThrow(/unveraenderlich/);
-    await expect(prisma.stockMovement.deleteMany({ where: { orgId } })).rejects.toThrow(/unveraenderlich/);
+    await expect(prisma.stockMovement.update({ where: { id: m.id }, data: { quantityMilli: 1 } })).rejects.toThrow(/unveränderlich/);
+    await expect(prisma.stockMovement.delete({ where: { id: m.id } })).rejects.toThrow(/unveränderlich/);
+    await expect(prisma.stockMovement.deleteMany({ where: { orgId } })).rejects.toThrow(/unveränderlich/);
   });
 
   it("bald leer: Mindestbestand erreicht oder leer; Lager in Benutzung je Firma", async () => {

@@ -2,6 +2,7 @@ import { IfAllowed, IfReadOnly } from "@/components/auth/RoleProvider";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
+import { CostCenterPicker } from "@/components/cost-center/CostCenterPicker";
 import { StatusBadge } from "@/components/StatusBadge";
 import { IncomeForm } from "@/components/income/IncomeForm";
 import { IncomePayments } from "@/components/income/IncomePayments";
@@ -41,7 +42,7 @@ async function documentOf(orgId: string, i: IncomeDetail) {
     } catch (e) {
       if (!(e instanceof ArchiveTamperedError)) throw e;
       return (
-        <p role="alert" className="rounded-md border border-stamp/30 bg-stamp/10 px-3 py-2 text-sm text-stamp">
+        <p role="alert" className="rounded-md bg-stamp-tint/12 px-3 py-2 text-sm text-stamp">
           Die gespeicherte Datei stimmt nicht mit ihrer Prüfsumme überein. Sie wird nicht angezeigt.
         </p>
       );
@@ -108,7 +109,7 @@ function PostingNote({ income, accounting }: { income: IncomeDetail; accounting:
   const p = income.posting;
   if (p?.status === "BLOCKED") {
     return (
-      <p role="alert" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-sm text-ink">
+      <p role="alert" className="rounded-md bg-seal-tint/12 px-3 py-2 text-sm text-ink">
         Diese Einnahme ließ sich nicht automatisch buchen.{" "}
         <Link href="/buchhaltung/klaeren" className="font-medium text-pen hover:underline">
           Buchungen klären
@@ -133,7 +134,7 @@ export default async function EinnahmePage({ params, searchParams }: { params: P
   }
   const doneId = one(sp.fertig);
   const [base, file, next, done] = await Promise.all([
-    loadIncomeFormBase(org),
+    loadIncomeFormBase(org, income.costCenterId),
     documentOf(org.id, income),
     nextIncomeDraft(org.id, income.id),
     doneId ? getIncome(org.id, doneId).catch(() => null) : null,
@@ -164,7 +165,7 @@ export default async function EinnahmePage({ params, searchParams }: { params: P
       <>
         <IfAllowed>
           {next.remaining > 0 ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-card)] border border-pen/30 bg-pen-wash px-4 py-2 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-card)] bg-pen-wash px-4 py-2 text-sm">
               <span className="font-medium text-ink">{next.remaining === 1 ? "Danach noch 1 Einnahme zu prüfen" : `Danach noch ${next.remaining} Einnahmen zu prüfen`}</span>
               <Link href={`/einnahmen/${next.id}`} className={`${buttonClass("secondary")} min-h-11`}>
                 Überspringen
@@ -175,7 +176,7 @@ export default async function EinnahmePage({ params, searchParams }: { params: P
         {s && s.hints.length > 0 ? (
           <ul className="space-y-2 text-sm">
             {s.hints.map((h) => (
-              <li key={h} className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-ink">
+              <li key={h} className="rounded-md bg-seal-tint/12 px-3 py-2 text-ink">
                 {INCOME_HINT_TEXT[h]}{" "}
                 {h === "OWN_IS_BUYER" ? (
                   <Link href="/eingang" className="font-medium text-pen hover:underline">
@@ -199,13 +200,14 @@ export default async function EinnahmePage({ params, searchParams }: { params: P
               customerId: income.customerId ?? matched?.id ?? null, customerName: income.customer?.name ?? matched?.name ?? null, buyerName: income.buyerName ?? "", buyerVatId: income.buyerVatId ?? "",
               // Nicht erkannt: bei der Kleinunternehmerregelung ist der Fall klar, sonst waehlt der Bediener.
               taxScheme: (income.taxScheme as IncomeTaxScheme | null) ?? (base.smallBusiness ? defaultScheme(kind, true) : null),
-              lines: income.lines, description: income.description ?? "", note: income.note ?? "", correctsId: income.correctsId,
+              lines: income.lines, description: income.description ?? "", note: income.note ?? "", correctsId: income.correctsId, costCenterId: income.costCenterId,
             }}
             smallBusiness={base.smallBusiness}
             accounting={base.accounting}
             hasFile={income.originalSha256 !== null}
             remaining={next.remaining}
             corrections={base.corrections.filter((c) => c.id !== income.id)}
+            costCenters={base.costCenters}
             newCustomer={s ? { name: s.buyer.name, addressLine1: s.buyer.street, postalCode: s.buyer.postalCode, city: s.buyer.city, countryCode: s.buyer.countryCode, email: s.buyer.email, vatId: s.buyer.vatId } : undefined}
             conflicts={conflicts}
             today={base.today}
@@ -228,12 +230,13 @@ export default async function EinnahmePage({ params, searchParams }: { params: P
     main = (
       <>
         {one(sp.zahlung) === "offen" && income.openCents > 0 ? (
-          <p role="alert" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-sm text-ink">
+          <p role="alert" className="rounded-md bg-seal-tint/12 px-3 py-2 text-sm text-ink">
             Die Einnahme ist gespeichert, die Zahlung aber noch nicht. Trage sie unten ein.
           </p>
         ) : null}
         <PostingNote income={income} accounting={base.accounting} />
         <Facts income={income} />
+        <CostCenterPicker kind="INCOME" docId={income.id} current={income.costCenterId} options={base.costCenters} />
         {income.kind !== "CREDIT_NOTE" ? (
           <IncomePayments
             id={income.id}

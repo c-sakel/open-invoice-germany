@@ -98,7 +98,7 @@ describe("Phase 6 — runDunningJob (dunning/auto.ts)", () => {
     expect(r2.created).not.toContain(inv.id);
   });
 
-  it("PAUSED (Frist in der Zukunft) wird uebersprungen", async () => {
+  it("PAUSED (Frist in der Zukunft) wird übersprungen", async () => {
     const customerId = await makeCustomer();
     const inv = await makeFinalizedInvoice(customerId, new Date("2051-06-01"));
     await setDunningState(orgId, inv.id, { state: "PAUSED", pausedUntil: "2051-12-31" }, "test");

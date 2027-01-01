@@ -103,7 +103,7 @@ export function DepreciationPreview({ preview, initialKey, enabled, booked, reop
           {`Es gibt ${preview.credits.length} Gutschrift(en) auf Anlagekonten, zusammen ${formatCents(preview.credits.reduce((s, c) => s + c.amountCents, 0))}. Sie mindern die Anschaffungskosten eines Anlageguts nicht von selbst: Anlagegut stornieren und von Hand mit dem geminderten Betrag neu anlegen.`}
         </p>
       )}
-      <div className="overflow-x-auto rounded-[var(--radius-card)] bg-sheet border border-rule">
+      <div className="overflow-x-auto card" tabIndex={0}>
         <table className="w-full min-w-[48rem] text-left text-sm">
           <caption className="sr-only">{`AfA-Vorschau ${preview.year}`}</caption>
           <thead className="border-b border-rule text-xs text-ink-muted">
@@ -121,7 +121,7 @@ export function DepreciationPreview({ preview, initialKey, enabled, booked, reop
               const skipped = i.reason !== null;
               const action = i.reason !== null && SKIP_NEEDS_ACTION.has(i.reason);
               return (
-                <tr key={i.assetId} data-skipped={skipped ? "true" : "false"} className={action ? "bg-stamp/10" : skipped ? "bg-well text-ink-muted" : undefined}>
+                <tr key={i.assetId} data-skipped={skipped ? "true" : "false"} className={action ? "bg-stamp-tint/12" : skipped ? "bg-well text-ink-muted" : undefined}>
                   <td className="px-4 py-2 tabular-nums">{i.number}</td>
                   <td className="px-4 py-2">
                     <Link href={`/buchhaltung/anlagen/${encodeURIComponent(i.assetId)}`} className="font-medium text-pen hover:underline">
@@ -163,12 +163,12 @@ export function DepreciationPreview({ preview, initialKey, enabled, booked, reop
       </form>
 
       <section className="space-y-2" aria-label="Gebuchte AfA">
-        <h2 className="text-[15px] font-semibold">Gebuchte AfA</h2>
+        <h2 className="text-[0.9375rem] font-semibold">Gebuchte AfA</h2>
         <p className="text-xs text-ink-muted">{`Ein Storno ist nur möglich, solange der Dezember des Jahres offen ist (sonst: ${reopenHint}).`}</p>
         {booked.length === 0 ? (
           <p className="text-sm text-ink-muted">Für dieses Jahr ist noch keine AfA gebucht.</p>
         ) : (
-          <ul className="divide-y divide-rule rounded-[var(--radius-card)] bg-sheet border border-rule">
+          <ul className="divide-y divide-rule card">
             {booked.map((b) => (
               <BookedRow key={b.eventId} item={b} year={preview.year} enabled={enabled} />
             ))}

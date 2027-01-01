@@ -16,8 +16,9 @@ describe("Steuerschlüssel", () => {
     }
   });
 
-  it("Kennzahlen sind je Code eindeutig und kein Code teilt Basis-Kennzahl mit einem anderen", () => {
-    const bases = TAX_CODE_LIST.flatMap((t) => (t.vatKzBase === null ? [] : [t.vatKzBase]));
+  it("Kennzahlen sind je Code eindeutig; die Basis-Kennzahl teilen sich nur die OSS-Codes mit „nicht steuerbar“", () => {
+    for (const c of ["OSS_LIEFERUNG", "OSS_LEISTUNG"]) expect(taxCodeByValue(c)).toMatchObject({ vatKzBase: 45, vatKzTax: null, vatKzInput: null, rateBasisPoints: 0 });
+    const bases = TAX_CODE_LIST.flatMap((t) => (t.vatKzBase === null || t.code.startsWith("OSS_") ? [] : [t.vatKzBase]));
     expect(new Set(bases).size).toBe(bases.length);
     for (const t of TAX_CODE_LIST) {
       const own = [t.vatKzBase, t.vatKzTax, t.vatKzInput].filter((v): v is number => v !== null);
@@ -80,9 +81,9 @@ describe("Steuerschlüssel", () => {
     expect(taxCodeByValue("IGE7")).toMatchObject({ taxAccountKey: "INPUT_VAT_IGE_7", counterAccountKey: "VAT_OUT_IGE_7" });
   });
 
-  it("EUST: Betrag aus dem Zollbescheid, kein Satz", () => {
+  it("EUST und OSS: Steuerbetrag aus dem Beleg, kein Satz", () => {
     expect(taxCodeByValue("EUST")).toMatchObject({ rateBasisPoints: 0, directAmount: true, taxAccountKey: "INPUT_VAT_EUST", counterAccountKey: null });
-    expect(TAX_CODE_LIST.filter((t) => t.directAmount).map((t) => t.code)).toEqual(["EUST"]);
+    expect(TAX_CODE_LIST.filter((t) => t.directAmount).map((t) => t.code).sort()).toEqual(["EUST", "OSS_LEISTUNG", "OSS_LIEFERUNG"]);
   });
 
   it("Seite und Satz", () => {

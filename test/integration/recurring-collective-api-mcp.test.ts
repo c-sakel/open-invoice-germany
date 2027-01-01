@@ -143,7 +143,7 @@ describe("REST: Felder am Abo", () => {
     const created = (await json<{ data: RecData }>(await restCreate({ ...base(), title: "SAMMEL-API-PATCH", customerId: customers.patch.id }))).data;
     const res = await restPatch(created.id, { collectiveBilling: true });
     expect(res.status).toBe(409);
-    expect((await json<{ error: { message: string } }>(res)).error.message).toMatch(/Blockueberschrift/);
+    expect((await json<{ error: { message: string } }>(res)).error.message).toMatch(/Blocküberschrift/);
     expect((await json<{ data: RecData }>(await restGet(created.id))).data.collectiveBilling).toBe(false);
     const ok = await restPatch(created.id, { collectiveBilling: true, invoiceHeading: "Pflege" });
     expect(ok.status).toBe(200);
@@ -198,7 +198,7 @@ describe("MCP", () => {
   it("create_recurring mit Schalter und Ueberschrift; ohne Ueberschrift Fehler", async () => {
     const bad = await callTool("create_recurring", { customer: customers.mcp1.name, title: "SAMMEL-API-MCP-bad", lines: [{ description: "X", quantity: 1, unitPriceEuro: 10, taxRatePercent: 19 }], startDate: "heute", collectiveBilling: true });
     expect(bad.isError).toBe(true);
-    expect(text(bad)).toMatch(/invoiceHeading|Überschrift|Blockueberschrift/i);
+    expect(text(bad)).toMatch(/invoiceHeading|Überschrift|Blocküberschrift/i);
     expect(await dbInternal.recurringInvoice.count({ where: { orgId, title: "SAMMEL-API-MCP-bad" } })).toBe(0);
 
     const ok = await callTool("create_recurring", { customer: customers.mcp1.name, title: "SAMMEL-API-MCP-1", lines: [{ description: "X", quantity: 1, unitPriceEuro: 10, taxRatePercent: 19 }], startDate: "heute", collectiveBilling: true, invoiceHeading: "Mandat 1" });
@@ -213,7 +213,7 @@ describe("MCP", () => {
     const rec = await createRecurring(orgId, createRecurringSchema.parse({ customerId: customers.mcp2.id, title: "SAMMEL-API-MCP-upd", startDate: yesterday, lines: [item("U", 100)] }));
     const bad = await callTool("update_recurring_invoice", { recurring: rec.id, collectiveBilling: true });
     expect(bad.isError).toBe(true);
-    expect(text(bad)).toMatch(/Blockueberschrift/);
+    expect(text(bad)).toMatch(/Blocküberschrift/);
     const ok = await callTool("update_recurring_invoice", { recurring: rec.id, collectiveBilling: true, invoiceHeading: "Update" });
     expect(ok.isError).toBeFalsy();
     expect((await dbInternal.recurringInvoice.findUniqueOrThrow({ where: { id: rec.id }, select: { invoiceHeading: true } })).invoiceHeading).toBe("Update");

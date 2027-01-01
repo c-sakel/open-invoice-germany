@@ -1,9 +1,10 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
+import { buttonClass } from "@/components/ui/Button";
 
 export const inputCls =
-  "rounded-md border border-rule-strong px-3.5 py-2.5 text-[15px] focus:border-pen disabled:bg-well";
+  "rounded-md border border-rule-strong px-3.5 py-2.5 text-[0.9375rem] focus:border-pen disabled:bg-well";
 /** Dichte Variante NUR fuer die Positionstabelle des Editors (Phase 13b): dort stehen bis zu
  *  acht Eingaben nebeneinander in einer `min-w-[880px]`-Tabelle — mit `inputCls` bricht die
  *  Zeile um bzw. erzwingt waagerechtes Scrollen. Bewusst dieselbe Rahmen-/Fokusdefinition,
@@ -131,7 +132,7 @@ export function SubmitButton({ children }: { children: React.ReactNode }) {
     <button
       type="submit"
       disabled={pending}
-      className="rounded-md bg-pen px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60"
+      className={buttonClass("primary")}
     >
       {pending ? "Speichern…" : children}
     </button>
@@ -140,5 +141,5 @@ export function SubmitButton({ children }: { children: React.ReactNode }) {
 
 export function ErrorBanner({ message }: { message?: string }) {
   if (!message) return null;
-  return <div className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm whitespace-pre-line text-stamp">{message}</div>;
+  return <div className="rounded-md bg-stamp-tint/12 p-3 text-sm whitespace-pre-line text-stamp">{message}</div>;
 }

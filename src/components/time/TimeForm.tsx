@@ -61,8 +61,8 @@ export function TimeForm({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-well p-4">
-      <h2 className="text-[15px] font-semibold text-ink">{d.id ? "Zeit ändern" : "Zeit eintragen"}</h2>
+    <form onSubmit={submit} className="space-y-4 card p-5">
+      <h2 className="text-[0.9375rem] font-semibold text-ink">{d.id ? "Zeit ändern" : "Zeit eintragen"}</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <CustomerSelect value={d.customerId} onChange={(customerId) => set({ customerId, ...(rateTouched ? {} : { rate: rateFor(customerId) }) })} />
         <Labeled label="Was hast du gemacht?">

@@ -66,7 +66,7 @@ export default async function FinanceOverviewPage({ searchParams }: { searchPara
     <div className="space-y-6">
       <header className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Finanzübersicht {year}</h1>
+          <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Finanzübersicht {year}</h1>
           <div className="flex gap-2 print:hidden">
             <a href={`${BASE}/csv?year=${year}&basis=${o.basis}`} className={buttonClass("secondary", "sm")}>
               CSV herunterladen
@@ -103,9 +103,11 @@ export default async function FinanceOverviewPage({ searchParams }: { searchPara
           hideTitle
           emptyMessage="Noch keine Zahlungen oder Belege in diesem Jahr."
         />
-        <div className="mt-4">
-          <DataTable rows={hasValues ? o.months : []} columns={MONTH_COLUMNS} rowKey={(m) => String(m.month)} empty={{ text: "Keine Werte." }} caption={`Einnahmen und Ausgaben je Monat ${year}`} />
-        </div>
+        {hasValues ? (
+          <div className="mt-4">
+            <DataTable rows={o.months} columns={MONTH_COLUMNS} rowKey={(m) => String(m.month)} empty={{ text: "Keine Werte." }} caption={`Einnahmen und Ausgaben je Monat ${year}`} />
+          </div>
+        ) : null}
       </Card>
 
       {o.vat.length > 0 && (

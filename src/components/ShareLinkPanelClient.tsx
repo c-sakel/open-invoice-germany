@@ -3,6 +3,7 @@
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { buttonClass } from "@/components/ui/Button";
 
 export interface ShareLinkRow {
   id: string;
@@ -105,7 +106,7 @@ export function ShareLinkPanelClient({ documentId, initialLinks }: { documentId:
   }
 
   return (
-    <div className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm">
+    <div className="card p-4 text-sm">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="font-semibold text-ink">Annahme-Link</h2>
         <IfAllowed>
@@ -113,14 +114,14 @@ export function ShareLinkPanelClient({ documentId, initialLinks }: { documentId:
             type="button"
             onClick={createLink}
             disabled={creating}
-            className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60"
+            className={buttonClass("secondary", "sm")}
           >
             {creating ? "Erzeuge…" : "Link erzeugen"}
           </button>
         </IfAllowed>
       </div>
 
-      {error && <div className="mb-3 rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{error}</div>}
+      {error && <div className="mb-3 rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">{error}</div>}
 
       {initialLinks.length === 0 ? (
         <p className="text-ink-muted">Noch kein Link erzeugt.</p>
@@ -171,7 +172,7 @@ export function ShareLinkPanelClient({ documentId, initialLinks }: { documentId:
         </div>
       )}
 
-      <dialog ref={dialogRef} className="w-full max-w-lg rounded-lg border border-rule p-5 backdrop:bg-ink/40">
+      <dialog ref={dialogRef} className="w-full max-w-lg p-5">
         <h3 className="mb-2 font-semibold text-ink">Annahme-Link</h3>
         <p className="mb-3 text-sm text-ink-soft">
           Solange der Link gültig ist, kann er hier jederzeit erneut angezeigt werden (Klartext-Token verschlüsselt gespeichert).
@@ -184,11 +185,11 @@ export function ShareLinkPanelClient({ documentId, initialLinks }: { documentId:
             className="w-full rounded-md border border-rule-strong px-3 py-2 text-sm"
             onFocus={(e) => e.currentTarget.select()}
           />
-          <button type="button" onClick={copy} className="whitespace-nowrap rounded-md border border-rule-strong bg-sheet px-3 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
+          <button type="button" onClick={copy} className={buttonClass("secondary", "sm")}>
             {copied ? "Kopiert" : "Kopieren"}
           </button>
         </div>
-        <button type="button" onClick={() => dialogRef.current?.close()} className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
+        <button type="button" onClick={() => dialogRef.current?.close()} className={buttonClass("primary")}>
           Schließen
         </button>
       </dialog>

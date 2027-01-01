@@ -182,7 +182,7 @@ describe("MCP-Tools: update_invoice_draft, add_attachment, list_attachments, rem
       expect(removed.isError).toBeFalsy();
 
       const listedAfter = await callTool("list_attachments", { docType: "INVOICE", docId: invoice.id });
-      expect(text(listedAfter)).toBe("Keine Anhaenge.");
+      expect(text(listedAfter)).toBe("Keine Anhänge.");
     });
 
     it("meldet einen Fehler bei ungueltigem Dateiinhalt (Magic-Bytes)", async () => {

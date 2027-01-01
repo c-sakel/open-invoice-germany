@@ -40,7 +40,7 @@ export type ConfirmationOutcome =
   | { kind: "FAILED"; error: string; retryable: boolean; notSent: boolean };
 
 export const NO_MAIL_SETTINGS_NOTE = "Keine Mail-Einstellungen hinterlegt";
-export const SEND_UNCLEAR_NOTE = "Versand unklar – E-Mail-Protokoll pruefen";
+export const SEND_UNCLEAR_NOTE = "Versand unklar – E-Mail-Protokoll prüfen";
 
 export interface ConfirmationRun {
   id: string;
@@ -96,7 +96,7 @@ async function priorOutcome(orgId: string, paymentId: string, client: Pick<typeo
   });
   const done = logs.find((l) => l.status !== "FAILED" && l.status !== "QUEUED");
   if (done) return { kind: "ALREADY", logId: done.id };
-  if (logs.some((l) => l.status === "QUEUED")) return { kind: "SKIPPED", note: "Versandergebnis unbekannt — E-Mail-Protokoll pruefen" };
+  if (logs.some((l) => l.status === "QUEUED")) return { kind: "SKIPPED", note: "Versandergebnis unbekannt — E-Mail-Protokoll prüfen" };
   return null;
 }
 
@@ -157,7 +157,7 @@ export async function buildPaymentConfirmation(
   const rawTo = built.customerEmail?.trim() ?? "";
   if (rawTo === "") return { ok: false, note: "Kunde ohne E-Mail-Adresse" };
   const parsedTo = recipientSchema.safeParse(rawTo);
-  if (!parsedTo.success) return { ok: false, note: "Empfaengeradresse ungueltig" };
+  if (!parsedTo.success) return { ok: false, note: "Empfängeradresse ungültig" };
 
   const method = paymentMethodCode ? await dbInternal.paymentMethod.findFirst({ where: { orgId, code: paymentMethodCode }, select: { name: true } }) : null;
   const ctx: TemplateContext = {
@@ -264,10 +264,10 @@ export async function sendPaymentConfirmation(
         data: { paymentId: run.paymentId, logId: claimed.logId, subject: maskPortalLinks(subject), to: [to] },
       });
     } catch (e) {
-      console.error("Zahlungsbestaetigung: Aktivitaetsprotokoll fehlgeschlagen", describeError(e));
+      console.error("Zahlungsbestätigung: Aktivitätsprotokoll fehlgeschlagen", describeError(e));
     }
   } catch (e) {
-    console.error("Zahlungsbestaetigung: Verbuchung nach dem Versandversuch fehlgeschlagen", describeError(e));
+    console.error("Zahlungsbestätigung: Verbuchung nach dem Versandversuch fehlgeschlagen", describeError(e));
     return { kind: "FAILED", error: SEND_UNCLEAR_NOTE, retryable: false, notSent: false };
   }
   return { kind: "SENT", logId: claimed.logId };

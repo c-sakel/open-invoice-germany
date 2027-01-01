@@ -97,7 +97,7 @@ export function IncomingAccountingPayments({ id, dto }: { id: string; dto: Incom
 
   const paidMode = view.booking.mode === "PAID";
   return (
-    <section aria-label="Zahlungen zur Buchung" className="space-y-3 rounded-md border border-rule bg-paper p-4 text-sm">
+    <section aria-label="Zahlungen zur Buchung" className="space-y-3 card p-5 text-sm">
       <div className="space-y-1">
         <h2 className="text-base font-medium text-ink">Zahlungen</h2>
         <p className="text-xs text-ink-muted">{INCOMING_DISCLAIMER}</p>
@@ -111,7 +111,7 @@ export function IncomingAccountingPayments({ id, dto }: { id: string; dto: Incom
             Offen: <span className="font-medium tabular-nums">{formatCents(open)}</span> {receivable ? "(Forderung an den Lieferanten, Erstattung)" : "(Verbindlichkeit)"}
           </p>
           {suggestion && mayEdit ? (
-            <div role="note" className="flex flex-wrap items-center gap-3 rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-xs text-ink">
+            <div role="note" className="flex flex-wrap items-center gap-3 rounded-md bg-seal-tint/12 px-3 py-2 text-xs text-ink">
               <span>
                 Skonto bis {dayLabel(suggestion.until)}: {(suggestion.percentBp / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 })} % = {formatCents(suggestion.discountCents)}, zu zahlen {formatCents(suggestion.payCents)}.
               </span>

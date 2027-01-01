@@ -85,7 +85,7 @@ export function UsageSection({
       {rows.length === 0 ? (
         <p className="text-sm text-ink-muted">Noch kein Verbrauch erfasst.</p>
       ) : (
-        <div className="overflow-x-auto rounded-[var(--radius-card)] border border-rule bg-sheet">
+        <div className="overflow-x-auto card">
           <table className="w-full text-sm">
             <caption className="px-4 py-2 text-left text-xs text-ink-muted">Verbrauchssätze, neueste zuerst</caption>
             <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">

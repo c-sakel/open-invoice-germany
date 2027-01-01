@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { revalidateIncomingAction } from "@/app/eingang/actions";
 import { validationLabel } from "./incoming-ui";
+import { buttonClass } from "@/components/ui/Button";
 
 /** Prüfung erneut anstoßen; das Ergebnis erscheint als neue, unveränderliche Zeile. */
 export function RevalidateButton({ id }: { id: string }) {
@@ -37,7 +38,7 @@ export function RevalidateButton({ id }: { id: string }) {
         type="button"
         disabled={busy}
         onClick={() => void run()}
-        className="rounded-md border border-rule-strong px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-50"
+        className={buttonClass("secondary")}
       >
         {busy ? "Prüfung läuft …" : "Erneut prüfen"}
       </button>

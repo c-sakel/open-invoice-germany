@@ -190,6 +190,9 @@ Alternativ per HTTP (mit Header `Authorization: Bearer $CRON_SECRET`, sofern `CR
 ### E-Mail: Entwurf senden, gesperrte Mahnungen
 Ist unter Einstellungen → Belege „Rechnungsentwurf beim Versand automatisch festschreiben" eingeschaltet, schreibt das Senden eines Rechnungsentwurfs ihn zuerst fest und verschickt das PDF der festgeschriebenen Rechnung. Betreff und Text werden mit Nummer und Datum neu aus der Vorlage gefüllt; Zeilen, die du selbst geändert hast, bleiben unverändert. Fehlt ein ausgewählter Standardanhang, bricht der Versand mit einer Meldung ab. Eine Mahnung lässt sich nicht mehr senden, wenn ihre Rechnung inzwischen bezahlt oder storniert ist.
 
+### Mehrere Rechnungen auf einmal senden
+Kreuze in der Rechnungsliste die Rechnungen an, oben erscheint die Leiste. **Senden** zeigt dir zuerst je Rechnung die Adresse und was nicht geht: Entwurf, storniert oder keine Adresse. Schon versendete Rechnungen sind nicht angehakt, du kannst sie aber anhaken. „N Rechnungen senden“ schickt jedem Kunden eine eigene E-Mail mit deiner Standardvorlage. Lass das Fenster offen, bis alles durch ist. Danach siehst du das Ergebnis je Rechnung. Höchstens 50 auf einmal. **PDF herunterladen** lädt die angekreuzten Rechnungen als ZIP.
+
 ### E-Mail: HTML-Version (`Einstellungen → E-Mail`)
 Unter „HTML-Version“ schaltest du mit **„HTML-Version mitsenden“** (Standard **aus**) einen zusätzlichen HTML-Teil für ausgehende Mails ein: Beleg-Mails, Angebots-Benachrichtigungen, Tages-Digest und die Testmail. Der Text bleibt unverändert enthalten, das Mailprogramm zeigt die HTML-Fassung nur zusätzlich an. Die **Vorschau** daneben zeigt Text- und HTML-Fassung mit einem Beispieltext. Die HTML-Fassung enthält **kein Logo, keine Bilder, keine externen Inhalte und kein Tracking**; Formatierungen aus den Vorlagen erscheinen als Text, Web- und Mailadressen als sichtbare Links in deiner Markenfarbe (sofern sie genug Kontrast hat). Die **Passwort-Reset-Mail** bleibt immer reiner Text. Nach dem Einschalten prüfst du die Darstellung am besten mit „Testmail senden“.
 
@@ -614,12 +617,16 @@ Ist unter „Einstellungen → Belege" die Option **„Letztes Dokument als Vorl
 
 ## 6b. Dashboard, Filter, Schnellaktionen, Benachrichtigungen & Abo-Bearbeiten
 
-### Als Nächstes (oben auf der Startseite)
-Mit eingeschalteter Buchhaltung zeigt eine Leiste mit zwölf Monaten, wie weit dein Buch ist: Haken = nichts mehr offen, Zahl = so viele Punkte fehlen noch. „Fertig“ heißt dort: Aus Sicht der Anwendung ist nichts mehr offen; ob alle Belege da sind, weißt nur du. Im Januar steht noch das alte Jahr da.
+### Das bleibt dir (ganz oben auf der Startseite)
+Die blaue Fläche zeigt, was von deinen Einnahmen nach den Ausgaben übrig ist, netto und für die letzten 3, 6 oder 12 Monate, dazu den Verlauf. Es sind dieselben geschätzten Zahlen wie in der Finanzübersicht. Der laufende Monat zählt mit, sobald es dort einen Betrag gibt.
 
+### Das steht an
 Darunter folgt eine kurze Liste: Anzahl, worum es geht und ein Knopf, der direkt dorthin führt. Es steht nur da, was wirklich zu tun ist, sonst „Alles erledigt“. Mit eingeschalteter Buchhaltung sind das: Belege buchen, Zahlungen zuordnen, zurückgegebene Zahlungen, fehlende Belege, Buchungen klären, überfällige Rechnungen, Rechnungsentwürfe, Anlagen aus dem Postfach, Kasse, Umsatzsteuer und regelmäßige Ausgaben, bei denen etwas fehlt. Ohne Buchhaltung: neue Belege prüfen, Zahlungseingänge zuordnen, Rechnungen und Postfach.
 
+Mit eingeschalteter Buchhaltung zeigt danach eine Leiste mit zwölf Monaten, wie weit dein Buch ist: Haken = nichts mehr offen, Zahl = so viele Punkte fehlen noch. „Fertig“ heißt dort: Aus Sicht der Anwendung ist nichts mehr offen; ob alle Belege da sind, weißt nur du. Im Januar steht noch das alte Jahr da.
+
 - **Umsatzsteuer:** jede abgelaufene Voranmeldung, die du noch nicht als übermittelt markiert hast, mit der ältesten Frist (Dauerfristverlängerung eingerechnet), dazu die Sondervorauszahlung. Ab 14 Tagen vor der Frist steht sie ganz oben, vorher am Ende.
+- **OSS-Meldung:** nur wenn du den One-Stop-Shop eingestellt hast, auch ohne Buchhaltung: jedes abgelaufene Quartal, das du noch nicht als abgegeben markiert hast.
 - **Kasse:** nur wenn du ein Kassenbuch benutzt und seit mehr als einem Tag weder etwas eingetragen noch gezählt hast, oder wenn der Bestand im Minus ist. Nach 30 Tagen ohne Eintrag gilt die Kasse als unbenutzt.
 
 ### Dashboard (Startseite nach Anmeldung)
@@ -679,7 +686,7 @@ Verkaufst du an Privatkunden in anderen EU-Ländern (Rechnung ohne USt-IdNr.), s
 - **Zählweise** (`Einstellungen → Belege`, Abschnitt „EU-Fernverkäufe (OSS-Schwelle)“): „Alle EU-Privatkunden-Umsätze“ (Standard, vorsichtig) oder „Nur Positionen mit OSS-Kategorie“. Dazu die **Warnung ab (%)** (1–99). Hinweis zu „Nur Positionen mit OSS-Kategorie“: Anteils-Teilrechnungen zählen dort nie, Abschläge erst mit der Schlussrechnung und Belege, die vor Einführung der OSS-Kategorie (November 2026) angelegt wurden, gar nicht — für das Einführungsjahr und das Vorjahr gilt die vorsichtige Standard-Zählweise.
 - **OSS-Kategorie** am Produkt (`Produkte`): Keine, Fernverkauf von Waren oder Elektronische Dienstleistung. Neue Produkte haben „Keine“; Positionen übernehmen die Kategorie beim Anlegen aus dem Produkt.
 - Gutschriften und Stornos mindern die Summe; Fremdwährungsbelege zählen mit ihrem eingefrorenen EUR-Betrag. Fehlt ein EUR-Betrag (Altbeleg), nennt die Karte die Anzahl der nicht gezählten Belege.
-- Die Karte ist eine Orientierung, keine steuerliche Beratung; eine OSS-Meldung erzeugt die Software nicht. Grenzen: [LIMITATIONEN.md](LIMITATIONEN.md), Rechtsgrundlage: COMPLIANCE.md § 10.
+- Die Karte ist eine Orientierung, keine steuerliche Beratung; bist du beim One-Stop-Shop angemeldet, warnt sie nicht mehr und führt zur [OSS-Meldung](#oss-meldung-steuern--oss-meldung). Grenzen: [LIMITATIONEN.md](LIMITATIONEN.md), Rechtsgrundlage: COMPLIANCE.md § 10.
 
 ### Umsatzgrenzen der Kleinunternehmerregelung (§ 19 UStG)
 Wendest du die Kleinunternehmerregelung an (Standard-Steuerschema „Kleinunternehmer“ oder Belege mit diesem Schema im Jahr), zeigt das **Dashboard** die Karte „Kleinunternehmerregelung (§ 19 UStG)“: vereinnahmter und berechneter Netto-Umsatz des Jahres und des Vorjahres gegen 25.000 € und 100.000 €. Maßgeblich ist der **vereinnahmte** Umsatz; der berechnete dient nur als Vorwarnung.
@@ -1043,6 +1050,8 @@ Was der Lauf nicht sicher buchen kann, steht hier mit festem Grund, Hinweis, Que
 - **Im nächsten offenen Monat buchen** (Grund „Monat geschlossen“): bucht mit dem ersten Tag des nächsten offenen Monats; das Belegdatum bleibt.
 - **Von Hand auflösen:** eigene Buchungszeilen mit Summenprüfung und Begründung (z. B. Rechnung vor dem Buchführungsbeginn, Vorkasse vor dem Beginn bei Ist-Versteuerung, Differenzbesteuerung).
 - **Gutschrift nach Steuerumbuchung** (Ist-Versteuerung): Vorschau mit Zeilen, dann Bestätigung; ändert sich die Vorschau, musst du neu bestätigen. Siehe LIMITATIONEN.
+- **One-Stop-Shop einstellen** (Steuer eines anderen EU-Landes): trage ein, seit wann du angemeldet bist, dann bucht das Programm die Rechnungen von selbst.
+- **Deutsche Steuer / Ermäßigter Satz des Landes** (19 oder 7 % für einen EU-Privatkunden, obwohl du den One-Stop-Shop nutzt): eine Antwort je Rechnung, auf der Seite OSS-Meldung auch für alle auf einmal. War der Satz falsch, storniere die Rechnung und schreibe sie neu.
 - **Erledigen** mit Begründung, wenn der Vorgang von Hand gebucht wurde.
 Ein blockierter Vorgang hindert Festschreiben und Zahlungen nie; er wartet nur im Journal. Blockierte Aufgaben werden mit wachsender Wartezeit erneut versucht und haben ein eigenes Budget je Lauf.
 
@@ -1143,6 +1152,15 @@ Diese Seite braucht **keine eingeschaltete Buchhaltung**. Sie rechnet aus Rechnu
 
 Das ist eine **Schätzung**, keine Anlage EÜR und keine Voranmeldung. Abschreibungen, private Anteile, Bankgebühren, § 13b und Zahlungen ohne Beleg fehlen. „CSV herunterladen“ gibt die Monatstabelle aus.
 
+### Kostenstellen (`Auswertungen → Kostenstellen`)
+Damit siehst du, was ein Bereich bringt und was er kostet, zum Beispiel Werkstatt und Laden.
+
+1. **Anlegen:** unter **Einstellungen → Kostenstellen** mit Name und, wenn du magst, Nummer. Vorher siehst du nirgends ein Feld dafür.
+2. **Zuordnen:** an der Rechnung (im Editor oder auf der Rechnung selbst), am Beleg, an sonstigen Einnahmen und an regelmäßigen Ausgaben. Das geht auch später noch, selbst bei festgeschriebenen Rechnungen. Kunden sehen die Kostenstelle nie. Hatte der letzte Beleg eines Lieferanten eine Kostenstelle, schlägt die Belegseite sie vor. Du übernimmst sie mit einem Klick.
+3. **Auswerten:** je Kostenstelle Einnahmen, Ausgaben und Ergebnis für Monat, Quartal, Jahr oder einen freien Zeitraum, alles netto. Was keine hat, steht unter „Ohne Kostenstelle“. Ein Klick auf die Anzahl zeigt die Belege. Die Liste gibt es auch als CSV.
+
+Brauchst du eine Kostenstelle nicht mehr, archiviere sie. Löschen geht nur, solange sie niemand benutzt. Übergibst du Buchungen an DATEV, steht dort die Nummer (ohne Nummer der Name) im Feld KOST1. Sag deiner Kanzlei, welche Nummern du benutzt.
+
 ## 6l. Anlagen, EÜR, Umsatzsteuer-Werte und ZM (Menü „Steuern“)
 
 Diese Seiten gibt es nur bei eingeschalteter Buchhaltung. **Alles hier ist eine Vorerfassung, verbindlich ist die Buchführung der Kanzlei.** Die Anwendung übermittelt nichts an das Finanzamt; sie liefert Werte, die du mit deinem Steuerberater abgleichst. Jede Ansicht trägt den Hinweis; Jahre, in denen die Buchführung nicht am 1. Januar begann, tragen zusätzlich „unvollständig, nicht zur Abgabe“. Keine Steuerberatung.
@@ -1174,6 +1192,18 @@ Die Seite führt in sechs Schritten durch die Voranmeldung und öffnet den Zeitr
 **Mitten im Jahr umgestiegen?** Hast du eine Voranmeldung schon im alten Programm oder über die Kanzlei abgegeben, klickst du unten auf der Seite beim Zeitraum auf **„Schon woanders abgegeben“**. Startseite, Checkliste und Fristhinweise erinnern dann nicht mehr daran. „Rückgängig“ holt den Zeitraum zurück.
 
 Offene Punkte halten dich nicht auf („Trotzdem weiter“). Die Zahlen sind dieselben wie unter Auswertungen → Umsatzsteuer.
+
+### OSS-Meldung (`Steuern → OSS-Meldung`)
+Für Verkäufe an Privatkunden in anderen EU-Ländern, wenn du beim One-Stop-Shop (OSS) angemeldet bist. Das geht auch ohne eingeschaltete Buchhaltung.
+
+1. **Einstellen** (`Einstellungen → Buchhaltung`, nur Inhaber): „Ich nutze den One-Stop-Shop seit“ und ob du überwiegend Dienstleistungen oder Waren verkaufst. Die Art gilt für alle Positionen ohne eigene OSS-Kategorie. Gib die Steuersätze der Länder unter `Einstellungen → Belege` frei.
+2. **Rechnungen schreiben** wie immer: Land des Kunden, keine USt-IdNr., Steuersatz des Landes. Es zählt der Tag der Leistung. Mit Buchhaltung landet die Steuer auf eigenen Konten und nicht in der deutschen Voranmeldung.
+3. **Nachfragen beantworten:** Steht auf einer Rechnung deutsche Steuer, obwohl im Land ein anderer Satz gilt, fragt das Programm nach. Solange eine Antwort fehlt, kannst du nicht abgeben.
+4. **Abgeben:** Nach dem Quartal siehst du die Zahlen je Land und Steuersatz, Berichtigungen früherer Quartale und die Frist (letzter Tag des Folgemonats, auch am Wochenende). Lade die Datei im Portal des Bundeszentralamts für Steuern hoch oder tippe die Zahlen ab. **Das Programm sendet nichts.** Auch ohne Umsatz ist eine Nullmeldung nötig.
+5. **Als abgegeben markieren.** Ändert sich danach noch etwas, zeigt die Seite das an. Gutschriften zu schon gemeldeten Quartalen stehen von selbst als Berichtigung in der nächsten Meldung.
+6. **Zahlung zuordnen:** Die Überweisung an das BZSt ordnest du im Bankabgleich der Kategorie „OSS-Zahlung an das Bundeszentralamt für Steuern“ zu.
+
+Grenzen: [LIMITATIONEN.md](LIMITATIONEN.md), Abschnitt „One-Stop-Shop“.
 
 ### Auswertungen (`Auswertungen → Berichte`)
 - **EÜR:** Jahr und Formularjahr wählen. Je Zeile der Anlage EÜR (Zeile, Kennzahl, Spalte) der Betrag in Euro und Cent, darunter die Buchungen als Aufriss mit Link ins Journal. Zahlungsbezogen: eine Rechnung zählt, wenn sie bezahlt ist, Teilzahlungen anteilig. Was sich nicht sicher zuordnen lässt, steht als **Klärposten**; solange einer offen ist, ist der Bericht „unvollständig“. Zeilen mit „ungeprüft“ sind eine eigene Einordnung. Der Vordruck 2027 ist noch nicht veröffentlicht (Stand 30.12.2026): Das Jahr 2027 rechnet die Anwendung nach dem Vordruck 2026 und sagt das im Bericht. Ohne Tabelle für das Formularjahr zeigt die Seite die Werte je EÜR-Schlüssel. Druckansicht und CSV stehen bereit.
@@ -1235,7 +1265,7 @@ Der Beleg steht danach auf „Überweisung vorbereitet“ und lässt sich nicht 
 ### Regelmäßige Ausgaben
 Am Beleg oder an einer Bankzahlung **„Kommt regelmäßig“** wählen, Rhythmus prüfen, speichern. Kommt derselbe Lieferant mehrfach mit ähnlichem Betrag vor, schlägt die Seite ihn von selbst vor.
 - Eintreffende Belege und Zahlungen ordnet das Programm dem Termin zu: gleicher Lieferant, Betrag höchstens 15 % anders, Datum nah am Termin (monatlich 15, vierteljährlich 30, jährlich 45 Tage). **Gebucht wird dabei nichts.**
-- Fehlt zehn Tage nach dem Termin etwas, steht es unter „Als Nächstes“ und in den Benachrichtigungen. Eine Zahlung gilt erst als fehlend, wenn deine Kontoauszüge weit genug reichen.
+- Fehlt zehn Tage nach dem Termin etwas, steht es unter „Das steht an“ und in den Benachrichtigungen. Eine Zahlung gilt erst als fehlend, wenn deine Kontoauszüge weit genug reichen.
 - Kommt einmal nichts, wähle am Termin **„Fällt aus“**. **Pausieren** und **Beenden** stehen oben.
 - **Kündigungsfrist merken:** eine freie Notiz mit Erinnerungsdatum. Das Programm rechnet keine Fristen aus.
 

@@ -30,7 +30,7 @@ beforeAll(async () => {
     // gerade Index: Rueckbuchung ueber E2E, ungerade: ueber Rechnungsnummer im Verwendungszweck
     const retId = await mkBankTx(org, {
       amountCents: inv.grossCents, bookingDate: BOOK, direction: "DBIT", status: "RETURN",
-      ...(i % 2 === 0 ? { endToEndId: e2e } : { remittance: `Rueckgabe ${inv.number}` }),
+      ...(i % 2 === 0 ? { endToEndId: e2e } : { remittance: `Rückgabe ${inv.number}` }),
     });
     retIds.push(retId);
     expectedByTx.set(retId, { invoiceId: inv.id, number: inv.number, amountCents: inv.grossCents, reason: i % 2 === 0 ? "SAME_E2E" : "NUMBER" });

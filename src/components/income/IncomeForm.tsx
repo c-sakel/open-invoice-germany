@@ -11,6 +11,8 @@ import { useCallback, useId, useRef, useState, useTransition, type ReactNode } f
 import { discardIncomeAction, rereadIncomeAction, saveIncomeAction } from "@/app/actions/income";
 import { NewCustomerDialog, type NewCustomerInitial } from "@/components/editor/NewCustomerDialog";
 import { inputCls } from "@/components/forms/fields";
+import { CostCenterSelect } from "@/components/cost-center/CostCenterSelect";
+import type { CostCenterOption } from "@/domain/cost-center/manage";
 import { ActionNote } from "@/components/ui/ActionNote";
 import { Button } from "@/components/ui/Button";
 import { SearchSelect } from "@/components/ui/SearchSelect";
@@ -40,6 +42,7 @@ export interface IncomeFormValues {
   description: string;
   note: string;
   correctsId: string | null;
+  costCenterId: string | null;
 }
 
 export interface CorrectionOption {
@@ -61,6 +64,8 @@ interface Props {
   /** Weitere ungepruefte Einnahmen (fuer „… und nächste“). */
   remaining: number;
   corrections: CorrectionOption[];
+  /** Leer = kein Feld. */
+  costCenters?: readonly CostCenterOption[];
   /** Ausgelesene Kundendaten fuer „Neuen Kunden anlegen“. */
   newCustomer?: NewCustomerInitial;
   conflicts: IncomeConflict[];
@@ -72,7 +77,7 @@ const MISSING: Readonly<Record<string, string>> = {
   number: "die Rechnungsnummer", issueDate: "das Datum", customerId: "der Kunde", description: "von wem oder wofür das Geld ist", taxScheme: "die Auswahl bei Umsatzsteuer",
 };
 
-const area = "space-y-4 rounded-[var(--radius-card)] bg-sheet p-4 border border-rule sm:p-5";
+const area = "space-y-4 card p-4 sm:p-5";
 const full = `${inputCls} w-full min-w-0`;
 
 function Field({ label, error, hint, children }: { label: string; error?: string | null; hint?: ReactNode; children: ReactNode }) {
@@ -85,7 +90,7 @@ function Field({ label, error, hint, children }: { label: string; error?: string
   );
 }
 
-export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, remaining, corrections, newCustomer, conflicts: initialConflicts, today }: Props) {
+export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, remaining, corrections, costCenters = [], newCustomer, conflicts: initialConflicts, today }: Props) {
   const router = useRouter();
   const uid = useId();
   const [v, setV] = useState(initial);
@@ -166,7 +171,7 @@ export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, re
           {
             kind: v.kind, number: v.number, issueDate: v.issueDate || null, deliveryDate: showDelivery ? v.deliveryDate || null : null, deliveryEnd: showDelivery ? v.deliveryEnd || null : null,
             dueDate: v.kind === "CREDIT_NOTE" ? null : v.dueDate || null, customerId: v.customerId, buyerName: v.buyerName, buyerVatId: v.buyerVatId, taxScheme: v.taxScheme, lines,
-            description: v.description, note: v.note, correctsId: v.kind === "CREDIT_NOTE" ? v.correctsId : null,
+            description: v.description, note: v.note, correctsId: v.kind === "CREDIT_NOTE" ? v.correctsId : null, ...(costCenters.length > 0 ? { costCenterId: v.costCenterId } : {}),
           },
           { book, acknowledgeDuplicate: acknowledged, paidAt: paid && v.kind !== "CREDIT_NOTE" ? paidAt : null },
         );
@@ -220,7 +225,7 @@ export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, re
       }}
     >
       {conflicts.length > 0 ? (
-        <div role="alert" className="space-y-2 rounded-[var(--radius-card)] border border-stamp/30 bg-stamp/10 p-4 text-sm text-ink">
+        <div role="alert" className="space-y-2 rounded-[var(--radius-card)] bg-stamp-tint/12 p-4 text-sm text-ink">
           <p className="font-semibold text-stamp">{blocked ? "Diese Rechnung gibt es hier schon" : "Vielleicht doppelt"}</p>
           <ul className="space-y-1">
             {conflicts.map((c) => (
@@ -336,6 +341,11 @@ export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, re
         <Field label={invoiceLike ? "Wofür? (optional)" : "Wofür?"} error={at("description") ? "Trage ein, von wem oder wofür das Geld ist." : null}>
           <input className={full} maxLength={500} value={v.description} onChange={(e) => set("description", e.target.value)} />
         </Field>
+        {costCenters.length > 0 ? (
+          <Field label="Kostenstelle (optional)" error={at("costCenterId")}>
+            <CostCenterSelect value={v.costCenterId ?? ""} onChange={(c) => set("costCenterId", c || null)} options={costCenters} />
+          </Field>
+        ) : null}
       </section>
 
       <section aria-label="Betrag" className={area}>
@@ -439,7 +449,7 @@ export function IncomeForm({ id, initial, smallBusiness, accounting, hasFile, re
       </details>
 
       {problem ? (
-        <p ref={alertRef} role="alert" className="scroll-my-24 rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">
+        <p ref={alertRef} role="alert" className="scroll-my-24 rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">
           {problem.text}
         </p>
       ) : null}

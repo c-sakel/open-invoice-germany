@@ -1,3 +1,4 @@
+import { Avatar } from "@/components/ui/Avatar";
 import type { ComponentProps } from "react";
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
@@ -12,6 +13,8 @@ import { availableActions } from "@/domain/document/actions";
 import { applyCustomerComboFilter, loadComboCustomer } from "@/domain/customer/list";
 import { listPaymentMethods } from "@/domain/payment-method/manage";
 import { listTags } from "@/domain/tag/manage";
+import { costCenterFilterOptions } from "@/domain/cost-center/manage";
+import { costCenterField } from "@/components/cost-center/cost-center-ui";
 import { tagsForDocuments } from "@/domain/tag/list";
 import { TagChips } from "@/components/tags/TagChips";
 import { resolveDefaultPaymentMethodCode } from "@/domain/payment-method/default";
@@ -29,7 +32,6 @@ import { ListSelectionProvider, SelectionCheckbox } from "@/components/list/List
 import { InvoiceSelectionBar } from "@/components/invoices/InvoiceSelectionBar";
 import { DataTable, nameCellCls, type DataColumn } from "@/components/ui/DataTable";
 import { StackedBar } from "@/components/charts/StackedBar";
-import { BelegStreckeMini } from "@/components/BelegStreckeMini";
 import { invoiceListBand } from "@/components/list/list-band";
 import { relativeDueLabel, shortDue } from "@/lib/relative-date";
 import { previewOpen, PREVIEW_COOKIE } from "@/lib/view-prefs";
@@ -115,6 +117,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
     type: firstOf(sp.type),
     customerId: firstOf(sp.customerId),
     productId: firstOf(sp.productId),
+    costCenterId: firstOf(sp.costCenterId),
     minCents: firstOf(sp.minCents),
     maxCents: firstOf(sp.maxCents),
     paymentMethodId: firstOf(sp.paymentMethodId),
@@ -143,7 +146,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
   // deshalb sequenziell statt im selben Promise.all wie unten.
   await applyCustomerComboFilter(org.id, rawFilter);
 
-  const [[result, tabCounts, headline], allPaymentMethods, docSettings, comboCustomer, tags] = await Promise.all([
+  const [[result, tabCounts, headline], allPaymentMethods, docSettings, comboCustomer, tags, costCenters] = await Promise.all([
     loadOverview(org.id, rawFilter, now),
     listPaymentMethods(org.id),
     loadDocumentSettings(org.id),
@@ -151,6 +154,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
     loadComboCustomer(org.id, rawFilter),
     // Phase 13d, Task 4: Tag-Filteroptionen (FilterBar-Feld "tag").
     listTags(org.id),
+    costCenterFilterOptions(org.id),
   ]);
   const activePaymentMethods = allPaymentMethods.filter((m) => m.isActive && m.code !== "SKONTO");
   const paymentMethodOptions = activePaymentMethods.map((m) => ({ code: m.code, name: m.name }));
@@ -215,10 +219,11 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
     { type: "date", name: "to", label: "Bis" },
     // Phase 13d, Task 4: Tag-Filter — Aufloesung in listInvoices (docIdsForTag).
     { type: "select", name: "tag", label: "Tag", options: tags.map((t) => ({ value: t.id, label: t.name })) },
+    ...costCenterField("costCenterId", costCenters),
   ];
 
-  // Sammel-Storno (18c): waehlbar sind nur Zeilen, fuer die der Einzelstorno angeboten wird.
-  const selectableIds = result.rows.filter((inv) => invoiceActions(inv).includes("CANCEL")).map((inv) => inv.id);
+  // Jede Zeile ist waehlbar; was eine Sammelaktion nicht kann, sagt ihr Dialog je Rechnung.
+  const selectableIds = result.rows.map((inv) => inv.id);
 
   const menuOf = (inv: InvoiceListRow): ComponentProps<typeof RowActionsMenu> => ({
     kind: "INVOICE",
@@ -277,7 +282,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
       key: "select",
       header: "Auswahl",
       headerSrOnly: true,
-      mobile: "meta",
+      mobile: "select",
       cell: (inv) => <SelectionCheckbox id={inv.id} label={`${inv.number ?? "Entwurf"} auswählen`} />,
     },
     {
@@ -309,7 +314,12 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
       },
     },
     { key: "type", header: "Typ", mobile: "hidden", wideOnly: true, cell: (inv) => <span className="text-ink-soft">{TYPE_LABEL[inv.type] ?? inv.type}</span> },
-    { key: "customer", header: "Kunde", mobile: "meta", cell: (inv) => <span className={`${nameCellCls} text-ink-soft`}>{inv.customerName}</span> },
+    { key: "customer", header: "Kunde", mobile: "meta", cell: (inv) => (
+        <span className="inline-flex items-center gap-3">
+          <Avatar name={inv.customerName} className="size-8 max-md:hidden" />
+          <span className={`${nameCellCls} text-ink`}>{inv.customerName}</span>
+        </span>
+      ) },
     {
       key: "due",
       header: "Fällig",
@@ -323,8 +333,8 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
             ) : (
               <>
                 {/* Schmale Liste neben der Vorschau: ohne Statusspalte steht der Status hier. */}
-                <span className="@min-[44rem]:hidden">{statusLabel(inv.effectiveStatus)}</span>
-                <span className="hidden @min-[44rem]:inline">—</span>
+                <span className="@min-[52rem]:hidden">{statusLabel(inv.effectiveStatus)}</span>
+                <span className="hidden @min-[52rem]:inline">—</span>
               </>
             )}
           </span>
@@ -332,7 +342,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
       },
       mobileCell: (inv) => {
         const due = relativeDueLabel(inv.dueDate, now, inv.status);
-        return due && inv.dueDate ? <span className={due.overdue ? "font-medium text-stamp" : undefined}>{due.text}</span> : null;
+        return due && inv.dueDate ? <span className={due.overdue ? "font-medium text-stamp" : undefined}>{shortDue(due)}</span> : null;
       },
     },
     {
@@ -340,19 +350,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
       header: "Status",
       wideOnly: "split",
       mobile: "meta",
-      // Tabelle (ab sm): Badge. Karte (mobil): Belegstrecke, bei Gutschriften ebenfalls das Badge.
       cell: (inv) => <StatusBadge status={inv.effectiveStatus} partiallyPaid={inv.partiallyPaid} />,
-      mobileCell: (inv) =>
-        inv.type === "CREDIT_NOTE" ? (
-          <StatusBadge status={inv.effectiveStatus} partiallyPaid={inv.partiallyPaid} />
-        ) : (
-          <BelegStreckeMini
-            status={inv.status}
-            sent={inv.hasEmailLog}
-            paidAmountCents={inv.paidAmountCents}
-            payableCents={inv.payableCents ?? inv.grossTotalCents}
-          />
-        ),
     },
     { key: "gross", header: isSmallBusiness ? "Betrag" : "Brutto", mobile: "amount", cell: (inv) => <span className="font-medium">{formatCents(inv.grossTotalCents, inv.currency)}</span> },
     {
@@ -370,7 +368,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
       header: "Aktionen",
       headerSrOnly: true,
       align: "right",
-      mobile: "meta",
+      mobile: "action",
       cell: (inv) => <RowActionsMenu {...menuOf(inv)} />,
     },
   ];
@@ -413,7 +411,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
 
       <DocumentSplit items={previews} initialOpen={previewOpen((await cookies()).get(PREVIEW_COOKIE)?.value)}>
         <ListSelectionProvider selectableIds={selectableIds}>
-          <div className="rounded-[var(--radius-card)] border border-rule bg-sheet px-2 pt-2 sm:px-3">
+          <div className="card px-2 pt-2 sm:px-3">
             <InvoiceSelectionBar
               pay={{
                 payable,

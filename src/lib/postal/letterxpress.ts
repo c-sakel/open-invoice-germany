@@ -94,11 +94,11 @@ const MAX_EUR = 1e9;
 /** Euro (JSON-Zahl) -> Cent ueber die Dezimalstring-Darstellung, halb-auf (vom Betrag her), nie `*100`. */
 export function eurAmountToCents(n: number): number {
   if (typeof n !== "number" || !Number.isFinite(n) || Math.abs(n) > MAX_EUR) {
-    throw new Error("Ungueltiger Betrag.");
+    throw new Error("Ungültiger Betrag.");
   }
   const s = String(n);
   const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(s);
-  if (!m) throw new Error("Ungueltiger Betrag.");
+  if (!m) throw new Error("Ungültiger Betrag.");
   const frac = m[3] ?? "";
   let cents = Number(m[2]) * 100 + Number((frac + "00").slice(0, 2));
   if (frac.length > 2 && Number(frac[2]) >= 5) cents += 1;
@@ -231,7 +231,7 @@ export function createLetterXpressClient(c: LxpCredentials, transport: LxpTransp
       const msg = z.object({ message: z.string() }).loose().safeParse(res.json);
       throw new LxpRequestError(redact(msg.success ? msg.data.message : `Anfrage abgelehnt (${res.status}).`, c), res.status);
     }
-    if (res.status !== 200) throw new LxpUnavailableError(`Briefdienst nicht verfuegbar (${res.status}).`);
+    if (res.status !== 200) throw new LxpUnavailableError(`Briefdienst nicht verfügbar (${res.status}).`);
     const env = envelope.safeParse(res.json);
     if (!env.success || env.data.status !== 200) throw new LxpUnavailableError("Unlesbare Antwort des Briefdienstes.");
     return env.data.data;

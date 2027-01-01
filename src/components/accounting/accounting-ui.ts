@@ -257,6 +257,8 @@ export const TAX_CODE_LABEL: Readonly<Record<TaxCodeValue, string>> = {
   UST0_13B: "Steuerschuld beim Empfänger (§ 13b)",
   UST0_NICHT_STEUERBAR: "Nicht steuerbar",
   UST0_KU: "Kleinunternehmer, ohne Umsatzsteuer",
+  OSS_LIEFERUNG: "One-Stop-Shop, Waren (Steuer des Kundenlands)",
+  OSS_LEISTUNG: "One-Stop-Shop, Dienstleistungen (Steuer des Kundenlands)",
   VST19: "Vorsteuer 19 %",
   VST7: "Vorsteuer 7 %",
   VST0: "Vorsteuer 0 %",
@@ -403,6 +405,8 @@ export interface ClarifyRowDto {
   ageDays: number;
   /** Berliner Tag des Wiederholungszeitpunkts (Wartezeit nach wiederholtem Fehler) oder null. */
   retryAfter: string | null;
+  /** Nur bei offener Frage zur Steuer (One-Stop-Shop): die Rechnung, für die die Antwort gilt. */
+  ossInvoiceId?: string;
   source: { kind: PostingOrigin; number: string | null; day: string; amountCents: number } | null;
 }
 
@@ -418,6 +422,7 @@ export function toClarifyRowDto(i: ClarificationItem): ClarifyRowDto {
     attempts: i.attempts,
     ageDays: i.ageDays,
     retryAfter: i.retryAfter ? berlinDateKey(i.retryAfter) : null,
+    ...(i.reasonCode === "OSS_RATE_CHECK" ? { ossInvoiceId: i.originId } : {}),
     source: i.source ? { kind: i.source.kind, number: i.source.number, day: berlinDateKey(i.source.date), amountCents: i.source.amountCents } : null,
   };
 }

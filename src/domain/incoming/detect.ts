@@ -60,11 +60,11 @@ function assertUtf8Declaration(text: string): void {
 export function detectContainer(bytes: Uint8Array): Container {
   if (bytes.length === 0) throw new IncomingFormatError("Die Datei ist leer.", "EMPTY");
   if (bytes.length > MAX_INCOMING_BYTES) {
-    throw new IncomingFormatError("Die Datei ist zu gross (maximal 15 MB).", "TOO_LARGE");
+    throw new IncomingFormatError("Die Datei ist zu groß (maximal 15 MB).", "TOO_LARGE");
   }
   if (startsWith(bytes, ZIP_MAGIC) || startsWith(bytes, ZIP_EMPTY)) {
     throw new IncomingFormatError(
-      "ZIP-Archive und Office-Dateien werden nicht unterstuetzt, bitte die Rechnung einzeln senden.",
+      "ZIP-Archive und Office-Dateien werden nicht unterstützt, bitte die Rechnung einzeln senden.",
       "ZIP_NOT_SUPPORTED",
     );
   }
@@ -79,13 +79,13 @@ export function detectContainer(bytes: Uint8Array): Container {
   if (mime === "application/pdf") return { type: "PDF" };
   if (mime === "image/png" || mime === "image/jpeg") return { type: "IMAGE", mime };
   if (mime === "image/gif" || mime === "image/webp" || mime === "ole2" || mime === "ooxml-zip") {
-    throw new IncomingFormatError("Dieser Dateityp wird nicht unterstuetzt.", "UNSUPPORTED_TYPE");
+    throw new IncomingFormatError("Dieser Dateityp wird nicht unterstützt.", "UNSUPPORTED_TYPE");
   }
   let decoded: string;
   try {
     decoded = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
-    if (head.includes(0)) throw new IncomingFormatError("Dieser Dateityp wird nicht unterstuetzt.", "UNSUPPORTED_TYPE");
+    if (head.includes(0)) throw new IncomingFormatError("Dieser Dateityp wird nicht unterstützt.", "UNSUPPORTED_TYPE");
     throw new IncomingFormatError(
       "Die Datei ist nicht UTF-8-kodiert. Bitte die Rechnung im UTF-8-Format senden.",
       "NOT_UTF8",
@@ -93,7 +93,7 @@ export function detectContainer(bytes: Uint8Array): Container {
   }
   const t = stripBom(decoded);
   if (!t.trimStart().startsWith("<")) {
-    throw new IncomingFormatError("Dieser Dateityp wird nicht unterstuetzt.", "UNSUPPORTED_TYPE");
+    throw new IncomingFormatError("Dieser Dateityp wird nicht unterstützt.", "UNSUPPORTED_TYPE");
   }
   assertUtf8Declaration(t);
   return { type: "XML", text: t };
@@ -117,9 +117,9 @@ export function loadXml(xml: string): XmlElement {
     return parseXmlDom(safe);
   } catch (e) {
     if (e instanceof XmlTooManyElementsError) {
-      throw new IncomingFormatError("Die XML-Datei enthaelt zu viele Elemente.", "TOO_MANY_ELEMENTS");
+      throw new IncomingFormatError("Die XML-Datei enthält zu viele Elemente.", "TOO_MANY_ELEMENTS");
     }
-    throw new IncomingFormatError("Die Datei ist kein gueltiges XML.", "MALFORMED");
+    throw new IncomingFormatError("Die Datei ist kein gültiges XML.", "MALFORMED");
   }
 }
 
@@ -148,7 +148,7 @@ export function classifyRoot(root: XmlElement): XmlClass {
     const id = ctx ? descendantByLocalName(ctx, "ID", 1) : null;
     return { syntax: "FERD1", root: rootName, profile: text(id), isEInvoice: false, xrechnung: false, reason: "ZUGFERD_1" };
   } else {
-    throw new IncomingFormatError("Die Datei ist keine unterstuetzte Rechnung.", "NOT_AN_INVOICE");
+    throw new IncomingFormatError("Die Datei ist keine unterstützte Rechnung.", "NOT_AN_INVOICE");
   }
   const p = profile?.toLowerCase() ?? "";
   const xrechnung = p.includes("xeinkauf.de:kosit:xrechnung");

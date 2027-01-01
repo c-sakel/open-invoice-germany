@@ -36,7 +36,7 @@ export const spec = {
   list: {
     path: "/api/v1/DatevExport",
     method: "GET",
-    summary: "Protokoll der DATEV-Exportlaeufe (neueste zuerst)",
+    summary: "Protokoll der DATEV-Exportläufe (neueste zuerst)",
     scope: "admin",
     request: { query: datevListQuerySchema },
     response: apiListResponseSchema(datevExportSchema),
@@ -52,7 +52,7 @@ export const spec = {
     errors: [400, 401, 403, 404, 409, 422, 429],
     errorNotes: {
       409: "ALREADY_EXPORTED (Monate schon exportiert, Wiederholung mit repeat=true) oder NOTHING_TO_EXPORT; fachlicher Code in error.reason.",
-      422: "NOT_CONFIRMED (Kontenzuordnung nicht in der Oberflaeche bestaetigt), INVALID_PERIOD oder fehlende Konten (MISSING_*); Liste mit code, key, documents in error.details.issues.",
+      422: "NOT_CONFIRMED (Kontenzuordnung nicht in der Oberfläche bestätigt), INVALID_PERIOD oder fehlende Konten (MISSING_*); Liste mit code, key, documents in error.details.issues.",
     },
   },
 } satisfies Record<string, RouteSpec>;

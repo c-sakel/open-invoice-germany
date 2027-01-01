@@ -25,11 +25,11 @@ export default async function TextTemplateEditPage({ params }: { params: Promise
   return (
     <div className="space-y-6">
       <SettingsTabs active="textvorlagen" />
-      <div className="flex items-center gap-3">
+      <div className="flex flex-col items-start gap-0.5">
         <Link href="/einstellungen/textvorlagen" className="text-sm text-ink-muted hover:text-ink">
           ← Dokumenttexte
         </Link>
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{template ? "Vorlage bearbeiten" : "Neue Vorlage"}</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">{template ? "Vorlage bearbeiten" : "Neue Vorlage"}</h1>
       </div>
 
       <TextTemplateForm

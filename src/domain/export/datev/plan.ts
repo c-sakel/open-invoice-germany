@@ -41,7 +41,7 @@ type Tx = Prisma.TransactionClient;
 export const DATEV_MAX_MONTHS = 12;
 export const EMPTY_SHA = createHash("sha256").update("").digest("hex");
 const NOT_CONFIRMED_MESSAGE =
-  "Kontenzuordnung nicht bestaetigt — mit dem Steuerberater abstimmen und unter Einstellungen → DATEV bestaetigen";
+  "Kontenzuordnung nicht bestätigt — mit dem Steuerberater abstimmen und unter Einstellungen → DATEV bestätigen";
 
 export interface PlannedFile {
   name: string;
@@ -135,7 +135,7 @@ export function fiscalYearStart(month: string, startMonth: number): Date {
  */
 export function padAccount(account: number, length: number): number {
   const digits = String(account).length;
-  if (digits > length) throw new DatevExportError("ACCOUNT_TOO_LONG", `Konto ${account} ist laenger als die Sachkontenlaenge ${length}.`);
+  if (digits > length) throw new DatevExportError("ACCOUNT_TOO_LONG", `Konto ${account} ist länger als die Sachkontenlänge ${length}.`);
   return length > 4 ? account * 10 ** (length - digits) : account;
 }
 
@@ -153,9 +153,9 @@ export function mergeIssues(issues: readonly DatevIssue[]): DatevIssue[] {
     if (!g) {
       const message =
         i.key && i.code === "MISSING_MAPPING"
-          ? `Kein Konto zugeordnet fuer ${i.key}`
+          ? `Kein Konto zugeordnet für ${i.key}`
           : i.key && i.code === "MISSING_TRANSIT"
-            ? `Kein Geldtransitkonto zugeordnet fuer ${i.key}`
+            ? `Kein Geldtransitkonto zugeordnet für ${i.key}`
             : i.message;
       groups.set(id, { code: i.code, message, ...(i.key ? { key: i.key } : {}), documents: [...(i.documents ?? [])] });
     } else {
@@ -193,12 +193,12 @@ interface ProtocolRow {
 
 const PROTOCOL_COLUMNS = [
   col<ProtocolRow>("Art", "text", (r) => r.art),
-  col<ProtocolRow>("Schluessel", "text", (r) => r.key),
+  col<ProtocolRow>("Schlüssel", "text", (r) => r.key),
   col<ProtocolRow>("Monat", "text", (r) => r.month),
   col<ProtocolRow>("Status", "text", (r) => r.status),
   col<ProtocolRow>("Referenz", "text", (r) => r.reference),
   col<ProtocolRow>("Betrag", "cents", (r) => r.amountCents),
-  col<ProtocolRow>("Waehrung", "text", (r) => r.currency),
+  col<ProtocolRow>("Währung", "text", (r) => r.currency),
   col<ProtocolRow>("Zeilen", "int", (r) => r.lines),
   col<ProtocolRow>("Grund/Hinweis", "text", (r) => r.note),
 ];
@@ -236,8 +236,8 @@ export async function buildDatevRun(tx: Tx, orgId: string, req: DatevExportReque
 
   if (req.from > req.to) throw new DatevExportError("INVALID_PERIOD", "Der Zeitraum beginnt nach seinem Ende.");
   const requested = monthsBetween(req.from, req.to);
-  if (requested.length > DATEV_MAX_MONTHS) throw new DatevExportError("INVALID_PERIOD", `Hoechstens ${DATEV_MAX_MONTHS} Monate je Export.`);
-  if (req.to >= berlinMonthKey(now)) throw new DatevExportError("INVALID_PERIOD", "Nur abgeschlossene Monate koennen exportiert werden.");
+  if (requested.length > DATEV_MAX_MONTHS) throw new DatevExportError("INVALID_PERIOD", `Höchstens ${DATEV_MAX_MONTHS} Monate je Export.`);
+  if (req.to >= berlinMonthKey(now)) throw new DatevExportError("INVALID_PERIOD", "Nur abgeschlossene Monate können exportiert werden.");
 
   const coverage = await exportedMonths(tx, orgId);
   const months = req.mode === "PERIOD" ? requested : requested.filter((m) => coverage.has(m));
@@ -341,14 +341,14 @@ export async function buildDatevRun(tx: Tx, orgId: string, req: DatevExportReque
   for (const m of skippedPaymentMonths) {
     protocol.push({
       art: "Hinweis", key: "", month: m, status: "HINWEIS", reference: "", amountCents: null, currency: "", lines: null,
-      note: "Zahlungen dieses Monats nicht exportiert: der fruehere Export entstand vor dem Einschalten des Zahlungsexports",
+      note: "Zahlungen dieses Monats nicht exportiert: der frühere Export entstand vor dem Einschalten des Zahlungsexports",
     });
   }
   const lastMonth = months[months.length - 1];
   if (before !== null && before.getTime() < monthStartOf(lastMonth, 1).getTime()) {
     protocol.push({
       art: "Hinweis", key: "", month: lastMonth, status: "HINWEIS", reference: "", amountCents: null, currency: "", lines: null,
-      note: `Nur Vorgaenge vor dem Buchfuehrungsbeginn am ${dayLabel(before)}; ab diesem Tag kommen sie aus dem Journal der Buchhaltung`,
+      note: `Nur Vorgänge vor dem Buchführungsbeginn am ${dayLabel(before)}; ab diesem Tag kommen sie aus dem Journal der Buchhaltung`,
     });
   }
   for (const r of results) {
@@ -377,7 +377,7 @@ export async function buildDatevRun(tx: Tx, orgId: string, req: DatevExportReque
       for (const raw of [doc?.buyerName, pay?.buyerName]) {
         if (raw) for (const ch of unmappableChars(raw)) if (!lost.includes(ch)) lost.push(ch);
       }
-      const charNote = lost.length > 0 ? `Zeichen ausserhalb Windows-1252 (${lost.join(" ")}) als ? ausgegeben` : null;
+      const charNote = lost.length > 0 ? `Zeichen außerhalb Windows-1252 (${lost.join(" ")}) als ? ausgegeben` : null;
       const warning = [r.warning, charNote].filter((x): x is string => !!x).join("; ") || null;
       rowsByMonth.set(r.month, rows);
       if (customerId) debtorCustomers.add(customerId);
@@ -402,7 +402,7 @@ export async function buildDatevRun(tx: Tx, orgId: string, req: DatevExportReque
       protocol.push({ art: pay ? "Zahlung" : "Beleg", key: r.key, month: r.month, status: "MANUAL", reference, amountCents: r.amountCents, currency: r.currency, lines: 0, note: r.reason });
     } else {
       plan.items.push({ ...base, status: "EMPTY", lineCount: 0, amountCents: 0, reason: null, warning: null });
-      protocol.push({ art: pay ? "Zahlung" : "Beleg", key: r.key, month: r.month, status: "EMPTY", reference, amountCents: 0, currency: "EUR", lines: 0, note: "Keine buchbaren Betraege" });
+      protocol.push({ art: pay ? "Zahlung" : "Beleg", key: r.key, month: r.month, status: "EMPTY", reference, amountCents: 0, currency: "EUR", lines: 0, note: "Keine buchbaren Beträge" });
     }
   }
   if (results.length === 0) return built;

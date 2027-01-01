@@ -45,7 +45,7 @@ describe("RecurringUsage-Guard (Phase 18f)", () => {
     ).rejects.toBeInstanceOf(RecurringUsageImmutabilityError);
     await expect(prisma.recurringUsage.delete({ where: { id: row.id } })).rejects.toBeInstanceOf(RecurringUsageImmutabilityError);
     await expect(prisma.recurringUsage.deleteMany({ where: { orgId } })).rejects.toBeInstanceOf(RecurringUsageImmutabilityError);
-    await expect(prisma.recurringUsage.update({ where: { id: row.id }, data: { note: "x" } })).rejects.toThrow(/unveraenderlich/);
+    await expect(prisma.recurringUsage.update({ where: { id: row.id }, data: { note: "x" } })).rejects.toThrow(/unveränderlich/);
   });
 
   it("dbInternal darf aendern (voidUsage-Pfad)", async () => {

@@ -102,14 +102,14 @@ export async function acceptInboundAttachment(
       await dbInternal.inboundMailAttachment.updateMany({ where: { id: row.id, orgId, status: "ACCEPTED", stagingPath }, data: { stagingPath: null } });
       await releaseStaging(orgId, stagingPath);
     } catch {
-      console.error("Postfach: Zwischenablage konnte nicht aufgeraeumt werden");
+      console.error("Postfach: Zwischenablage konnte nicht aufgeräumt werden");
     }
   } else {
-    console.error("Postfach: Archivdatei nicht bestaetigt, Kopie in der Zwischenablage bleibt liegen");
+    console.error("Postfach: Archivdatei nicht bestätigt, Kopie in der Zwischenablage bleibt liegen");
     await createNotification({
       orgId,
       type: "INBOUND_MAIL_ERROR",
-      title: "Postfach: Die archivierte Datei konnte nicht bestaetigt werden. Die Kopie in der Zwischenablage bleibt erhalten.",
+      title: "Postfach: Die archivierte Datei konnte nicht bestätigt werden. Die Kopie in der Zwischenablage bleibt erhalten.",
       link: "/eingang?quelle=postfach",
       entityType: "INBOUND_MAIL",
       dedupeKey: `ARCHIVE_UNCONFIRMED:${row.id}`,
@@ -117,7 +117,7 @@ export async function acceptInboundAttachment(
     }).catch(() => undefined);
   }
   // Der Beleg ist angelegt: ein Fehler im Protokoll darf die Uebernahme nicht als gescheitert melden.
-  await activity(orgId, row.id, "INBOUND_MAIL_ACCEPTED", actor, now, { incomingInvoiceId: result.id }).catch(() => console.error("Postfach: Aktivitaetsprotokoll nicht geschrieben"));
+  await activity(orgId, row.id, "INBOUND_MAIL_ACCEPTED", actor, now, { incomingInvoiceId: result.id }).catch(() => console.error("Postfach: Aktivitätsprotokoll nicht geschrieben"));
   return { incomingInvoiceId: result.id, result };
 }
 
@@ -154,7 +154,7 @@ export async function discardInboundAttachment(orgId: string, id: string, raw: u
   });
   if (upd.count !== 1) throw new InboundMailError("CONFLICT");
   // Die Entscheidung gilt bereits: ein Fehler im Protokoll darf sie nicht als gescheitert melden.
-  await activity(orgId, id, "INBOUND_MAIL_DISCARDED", actor, now, { reasonLength: reason?.length ?? 0 }).catch(() => console.error("Postfach: Aktivitaetsprotokoll nicht geschrieben"));
+  await activity(orgId, id, "INBOUND_MAIL_DISCARDED", actor, now, { reasonLength: reason?.length ?? 0 }).catch(() => console.error("Postfach: Aktivitätsprotokoll nicht geschrieben"));
   return getInboundAttachment(orgId, id);
 }
 
@@ -169,6 +169,6 @@ export async function restoreInboundAttachment(orgId: string, id: string, actor:
     data: { status: "INBOX", decidedAt: null, decidedBy: null, discardReason: null },
   });
   if (upd.count !== 1) throw new InboundMailError("CONFLICT");
-  await activity(orgId, id, "INBOUND_MAIL_RESTORED", actor, now, {}).catch(() => console.error("Postfach: Aktivitaetsprotokoll nicht geschrieben"));
+  await activity(orgId, id, "INBOUND_MAIL_RESTORED", actor, now, {}).catch(() => console.error("Postfach: Aktivitätsprotokoll nicht geschrieben"));
   return getInboundAttachment(orgId, id);
 }

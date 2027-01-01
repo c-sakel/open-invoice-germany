@@ -5,7 +5,7 @@ import { formatIsoDayDe } from "@/lib/iso-day";
 export const YEAR_END_SECTIONS: readonly { title: string; keys: readonly YearEndKey[] }[] = [
   { title: "Rechnungen", keys: ["DRAFTS", "INCOME_DRAFTS", "OVERDUE", "PRICES"] },
   { title: "Belege und Zahlungen", keys: ["RECEIPTS", "SUPPLIERS_UNPAID", "PAYMENTS", "MISSING_RECEIPTS", "CASH", "TRAVEL", "STOCK"] },
-  { title: "Steuern", keys: ["WITHDRAWAL", "DEPRECIATION", "VAT_RETURNS", "EXTENSION", "TAX_RETURNS"] },
+  { title: "Steuern", keys: ["WITHDRAWAL", "DEPRECIATION", "VAT_RETURNS", "OSS_RETURNS", "EXTENSION", "TAX_RETURNS"] },
   { title: "Neues Jahr und Archiv", keys: ["NEW_YEAR", "BACKUP", "ARCHIVE_EXPORT"] },
 ];
 
@@ -144,6 +144,18 @@ export function yearEndText(item: YearEndItem, year: number, accounting: boolean
               : `Alle Voranmeldungen für ${year} sind als gemeldet markiert.`,
         href: item.vat ? `/buchhaltung/umsatzsteuer?year=${item.vat.year}&period=${item.vat.period}` : "/buchhaltung/umsatzsteuer",
         button: "Zur Umsatzsteuer",
+      };
+    case "OSS_RETURNS":
+      return {
+        title: "OSS-Meldung abgeben",
+        text:
+          count > 0
+            ? `${n(count, "Meldung ist", "Meldungen sind")} noch offen.${item.oss ? ` ${item.oss.overdue ? "Die älteste war fällig" : "Die nächste ist fällig"} am ${formatIsoDayDe(item.oss.due)}.` : ""}`
+            : state === "LATER"
+              ? `Bisher ist alles gemeldet. Die letzte Meldung für ${year} kommt nach dem Jahresende.`
+              : `Die Meldungen für ${year} sind als abgegeben markiert.`,
+        href: item.oss ? `/buchhaltung/oss?year=${item.oss.year}&quarter=${item.oss.quarter}` : "/buchhaltung/oss",
+        button: "Zur OSS-Meldung",
       };
     case "EXTENSION": {
       const title = `Mehr Zeit für die Umsatzsteuer ${next}`;

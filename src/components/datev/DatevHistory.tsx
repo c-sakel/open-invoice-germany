@@ -10,7 +10,7 @@ function period(r: HistoryRowDto): string {
 /** `receipts`: Läufe aus dem Journal, statt der Handbuchungen mit Link auf das Belegpaket. */
 export function DatevHistory({ rows, receipts = false }: { rows: HistoryRowDto[]; receipts?: boolean }) {
   return (
-    <div className="rounded-[var(--radius-card)] bg-sheet px-2 sm:px-3">
+    <div className="card p-2 sm:p-3">
       <DataTable
         caption="DATEV-Exportprotokoll"
         rows={rows}

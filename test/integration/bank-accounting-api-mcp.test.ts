@@ -293,7 +293,7 @@ describe("Beleg fehlt, Eigenbeleg, Saldo-Abgleich, Geldkonten (REST)", () => {
     // fremde Firma: eigene Konten, nie die der Haupt-Firma
     const fm = await call(MoneyRoute.GET, "GET", {}, { key: null, token: otherToken });
     expect(fm.status).toBe(200);
-    expect((await call(BalanceRoute.GET, "GET", {}, { key: null, token: "ungueltig" })).status).toBe(401);
+    expect((await call(BalanceRoute.GET, "GET", {}, { key: null, token: "ungültig" })).status).toBe(401);
   });
 });
 
@@ -573,7 +573,7 @@ describe("MCP", () => {
     for (const [n, args] of [
       ["create_bank_rule", { name: "x", categoryKey: "BUEROBEDARF", textContains: "ab" }],
       ["add_cash_entry", { cashBookId: "x", date: day(6, 1), direction: "IN", amountCents: 1, categoryKey: "PRIVATEINLAGE", text: "x" }],
-      ["create_cash_book", { name: "ohne Schluessel" }],
+      ["create_cash_book", { name: "ohne Schlüssel" }],
       ["archive_bank_rule", { ruleId: "x" }],
       ["archive_cash_book", { cashBookId: "x" }],
       ["link_cash_receipt", { cashBookId: "x", cashEntryId: "y", incomingInvoiceId: "z" }],

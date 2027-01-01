@@ -543,20 +543,20 @@ function priceExcess(doc: ChainDoc, invoiceId: string): { names: string[]; bille
   return { names: rows.filter((r) => r.billedCents > r.agreedCents).map((r) => r.name), billedCents, agreedCents };
 }
 
-const docLabel = (d: ChainDoc): string => d.number ?? (d.kind === "AUFTRAGSBESTAETIGUNG" ? "Auftragsbestaetigung (Entwurf)" : "Angebot (Entwurf)");
+const docLabel = (d: ChainDoc): string => d.number ?? (d.kind === "AUFTRAGSBESTAETIGUNG" ? "Auftragsbestätigung (Entwurf)" : "Angebot (Entwurf)");
 const KIND_LABEL: Record<string, string> = { PARTIAL: "Teilrechnung", DOWNPAYMENT: "Abschlagsrechnung", FINAL: "Schlussrechnung" };
 const invoiceText = (i: ChainInvoice): string => `${KIND_LABEL[i.type] ?? "Rechnung"} ${invoiceLabel(i)}`;
 
 function conflictMessage(others: readonly Claim[], chain: QuoteChain): string {
   const docs = [...new Set(others.map((c) => c.doc))];
   const parts = docs.map((d) => `zu ${docLabel(d)} mit ${[...new Set(others.filter((c) => c.doc === d).flatMap((c) => c.invoices).map(invoiceText))].join(", ")}`);
-  const together = chain.length > 1 ? ` ${chain.map(docLabel).join(" und ")} gehoeren zusammen und werden nur einmal berechnet.` : "";
+  const together = chain.length > 1 ? ` ${chain.map(docLabel).join(" und ")} gehören zusammen und werden nur einmal berechnet.` : "";
   const downpayment = others.find((c) => c.kind === "DOWNPAYMENT");
   const hint = downpayment
-    ? `Bitte den Rest ueber die Schlussrechnung zu ${docLabel(downpayment.doc)} abrechnen.`
+    ? `Bitte den Rest über die Schlussrechnung zu ${docLabel(downpayment.doc)} abrechnen.`
     : others.every((c) => c.kind === "PARTIAL")
       ? "Offen ist nur noch der Rest; bitte als Teilrechnung abrechnen."
-      : "Fuer eine neue Berechnung zuerst diese Rechnung stornieren.";
+      : "Für eine neue Berechnung zuerst diese Rechnung stornieren.";
   return `Diese Leistung ist bereits berechnet: ${parts.join("; ")}.${together} ${hint}`;
 }
 
@@ -595,15 +595,15 @@ export async function assertChainNotOverbilled(
         if (mine.kind !== "PARTIAL" || others.some((c) => c.kind !== "PARTIAL")) throw toError(conflictMessage(others, [doc]));
         if ("service" in ownOverrun) {
           const { service, milli } = ownOverrun;
-          throw toError(`Position "${service.description}" aus ${docLabel(doc)} waere mit Menge ${formatQuantity(milli)} statt ${formatQuantity(service.quantityMilli)} berechnet (alle Teilrechnungen direkt und ueber Lieferscheine zusammen).`);
+          throw toError(`Position "${service.description}" aus ${docLabel(doc)} wäre mit Menge ${formatQuantity(milli)} statt ${formatQuantity(service.quantityMilli)} berechnet (alle Teilrechnungen direkt und über Lieferscheine zusammen).`);
         }
-        throw toError(`Die Teilrechnungen zu ${docLabel(doc)}, direkt und ueber Lieferscheine zusammen (${ownOverrun.text}), wuerden die Gesamtleistung (${ownOverrun.limitText}) uebersteigen.`);
+        throw toError(`Die Teilrechnungen zu ${docLabel(doc)}, direkt und über Lieferscheine zusammen (${ownOverrun.text}), würden die Gesamtleistung (${ownOverrun.limitText}) übersteigen.`);
       }
 
       const price = opts.finalizedOnly ? priceExcess(doc, invoiceId) : null;
       if (price) {
         throw toError(
-          `Fuer "${price.names.join('", "')}" aus ${docLabel(doc)} wuerde mehr berechnet als dort vereinbart (${price.billedCents} statt ${price.agreedCents} Cent netto). Eine Mehrleistung bitte als zusaetzliche Position eintragen.`,
+          `Für "${price.names.join('", "')}" aus ${docLabel(doc)} würde mehr berechnet als dort vereinbart (${price.billedCents} statt ${price.agreedCents} Cent netto). Eine Mehrleistung bitte als zusätzliche Position eintragen.`,
         );
       }
 
@@ -665,7 +665,7 @@ export async function assertWithinService(tx: Tx, orgId: string, chain: QuoteCha
     if ((mine.nets.get(key) ?? 0) <= 0 || cents <= limit + sum(all.map((e) => e.roundings))) continue;
     const others = all.filter((e) => e !== mine && (e.nets.get(key) ?? 0) > 0).map((e) => invoiceText(e.invoice));
     throw toError(
-      `Zu ${chain.map(docLabel).join(" und ")} waeren mit diesem Beleg ${cents} Cent netto zu ${rateText(key)} berechnet, vereinbart sind ${limit} Cent.${others.length > 0 ? ` Bereits berechnet: ${others.join(", ")}.` : ""} Eine Mehrleistung bitte als zusaetzliche Position eintragen, sonst zuerst eine dieser Rechnungen stornieren.`,
+      `Zu ${chain.map(docLabel).join(" und ")} wären mit diesem Beleg ${cents} Cent netto zu ${rateText(key)} berechnet, vereinbart sind ${limit} Cent.${others.length > 0 ? ` Bereits berechnet: ${others.join(", ")}.` : ""} Eine Mehrleistung bitte als zusätzliche Position eintragen, sonst zuerst eine dieser Rechnungen stornieren.`,
     );
   }
 }

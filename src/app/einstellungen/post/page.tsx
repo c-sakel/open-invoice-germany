@@ -29,13 +29,13 @@ export default async function PostalSettingsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="post" />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Postversand</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Postversand</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         Rechnungen und Mahnungen können als Brief über einen Briefdienst gedruckt und versendet werden. Die Anbindung ist standardmäßig ausgeschaltet; ohne eingeschalteten Postversand gibt es nur Trockenläufe ohne Verbindung.
       </p>
 
       {authSecretMissing && (
-        <div className="rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-seal">AUTH_SECRET ist nicht gesetzt — der API-Schlüssel kann nicht verschlüsselt gespeichert werden.</div>
+        <div className="rounded-md bg-seal-tint/12 p-3 text-sm text-seal">AUTH_SECRET ist nicht gesetzt — der API-Schlüssel kann nicht verschlüsselt gespeichert werden.</div>
       )}
 
       <PostalSettingsForm initial={dto} />
@@ -57,7 +57,7 @@ export default async function PostalSettingsPage() {
         {months.length === 0 ? (
           <p className="text-sm text-ink-muted">Noch keine Aufträge.</p>
         ) : (
-          <div className="overflow-x-auto rounded-[var(--radius-card)] border border-rule bg-sheet">
+          <div className="overflow-x-auto card">
             <table className="w-full text-sm">
               <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
                 <tr>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { PrintSettingsInput, PrintOptionsOverride, PrintBooleanKey } from "@/schemas";
 import type { LayoutId } from "@/lib/pdf/layouts/ids";
 import { parseClampedNumberInput } from "@/lib/forms/clamped-number-input";
+import { buttonClass } from "@/components/ui/Button";
 
 const LABELS: Record<PrintBooleanKey, string> = {
   showFooter: "Fußzeile",
@@ -129,14 +130,14 @@ export function PrintOptionsPanel({
   }
 
   return (
-    <div className="rounded-[var(--radius-card)] border border-rule bg-sheet">
+    <div className="card">
       <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-semibold text-ink">
         <span>Druckoptionen (nur dieser Beleg)</span>
         <span className="text-ink-muted">{open ? "▲" : "▼"}</span>
       </button>
       {open && (
         <div className="space-y-3 border-t border-rule p-4">
-          {error && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-2 text-xs text-stamp">{error}</div>}
+          {error && <div className="rounded-md bg-stamp-tint/12 p-2 text-xs text-stamp">{error}</div>}
           {saved && <p className="text-xs text-ledger">Gespeichert.</p>}
           <label className="flex max-w-xs flex-col gap-1 text-xs text-ink-soft">
             <span>Layout</span>
@@ -206,7 +207,7 @@ export function PrintOptionsPanel({
               <span className={"giroSizeMm" in overrides ? "font-medium text-ink" : "text-ink-muted"}>GiroCode-Größe (mm)</span>
             </label>
           </div>
-          <button type="button" onClick={save} disabled={saving} className="rounded-md bg-pen px-4 py-2 text-xs font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+          <button type="button" onClick={save} disabled={saving} className={buttonClass("primary", "sm")}>
             {saving ? "Speichern…" : "Druckoptionen speichern"}
           </button>
         </div>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { maskIban } from "@/lib/iban";
 import { GIROCODE_BLOCK_TEXT, PAYMENT_NOTICE, formatBp, formatIncomingMoney, formatIsoDay } from "./incoming-ui";
+import { buttonClass } from "@/components/ui/Button";
 
 export interface PaymentView {
   iban: string | null;
@@ -42,7 +43,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
     <button
       type="button"
       aria-label={`${label} kopieren`}
-      className="rounded-md border border-rule-strong px-2 py-0.5 text-xs text-ink-soft hover:bg-paper"
+      className={buttonClass("secondary", "sm")}
       onClick={() => {
         void navigator.clipboard
           ?.writeText(value)
@@ -78,9 +79,9 @@ export function IncomingPayment({ payment, images, skonto, ibanWarning }: Props)
   const hasTerms = skonto.schedule.length > 0 || skonto.terms.length > 0 || skonto.freeText !== null;
   const blockText = payment.blockedBy ? (GIROCODE_BLOCK_TEXT[payment.blockedBy] ?? "Kein GiroCode möglich.") : null;
   return (
-    <section aria-label="Zahlung" className="space-y-3 rounded-md border border-rule bg-paper p-4 text-sm">
+    <section aria-label="Zahlung" className="space-y-3 card p-5 text-sm">
       <h2 className="text-base font-medium text-ink">Zahlung</h2>
-      <p role="note" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-ink">
+      <p role="note" className="rounded-md bg-seal-tint/12 px-3 py-2 text-ink">
         {PAYMENT_NOTICE}
       </p>
 
@@ -120,7 +121,7 @@ export function IncomingPayment({ payment, images, skonto, ibanWarning }: Props)
       {payment.girocodes.length > 0 && qrGated ? (
         <div className="space-y-2">
           <p className="text-ink-soft">Der GiroCode wird erst gezeigt, wenn die neue Bankverbindung geprüft ist.</p>
-          <button type="button" className="rounded-md border border-rule px-3 py-1.5 font-medium text-ink hover:bg-surface" onClick={() => setQrConfirmed(true)}>
+          <button type="button" className={buttonClass("secondary", "sm")} onClick={() => setQrConfirmed(true)}>
             Bankverbindung beim Lieferanten bestätigt – GiroCode anzeigen
           </button>
         </div>

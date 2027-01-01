@@ -238,7 +238,7 @@ export function InvoiceStatusCard({
         status={
           <>
             <StatusBadge status={invoice.status} />
-            {isOverdue && <span className="rounded bg-stamp/10 px-1.5 py-0.5 text-xs text-stamp">überfällig</span>}
+            {isOverdue && <span className="rounded bg-stamp-tint/12 px-1.5 py-0.5 text-xs text-stamp">überfällig</span>}
           </>
         }
         rows={customerRows}
@@ -272,7 +272,7 @@ export function InvoiceStatusCard({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span>
                             {deDate(p.paidAt)} · <span className="text-stamp">{formatCents(p.amountCents, invoice.currency)}</span> · {paymentMethodLabel(p.method)}
-                            <span className="ml-2 rounded bg-stamp/10 px-1.5 py-0.5 text-xs font-medium text-stamp">Gegenbuchung</span>
+                            <span className="ml-2 rounded bg-stamp-tint/12 px-1.5 py-0.5 text-xs font-medium text-stamp">Gegenbuchung</span>
                           </span>
                         </div>
                         <p className="text-xs text-ink-muted">
@@ -290,7 +290,7 @@ export function InvoiceStatusCard({
                       <span className={restCents <= 0 ? "line-through decoration-ink-muted" : undefined}>
                         {deDate(p.paidAt)} · {formatCents(p.amountCents, invoice.currency)} · {paymentMethodLabel(p.method)}
                         {p.isSkonto && (
-                          <span className="ml-2 rounded bg-ledger/10 px-1.5 py-0.5 text-xs font-medium text-ledger">Skonto</span>
+                          <span className="ml-2 rounded bg-ledger-tint/12 px-1.5 py-0.5 text-xs font-medium text-ledger">Skonto</span>
                         )}
                         {(p.provider === "MOLLIE" || p.provider === "STRIPE") && (
                           <span className="ml-2 rounded bg-pen/10 px-1.5 py-0.5 text-xs font-medium text-pen">Online ({PROVIDER_LABEL[p.provider]})</span>

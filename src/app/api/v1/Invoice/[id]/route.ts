@@ -4,6 +4,7 @@ import { apiData } from "@/api/response";
 import { apiDataResponseSchema, type RouteSpec } from "@/api/spec";
 import { serializeInvoice } from "@/api/serializers/invoice";
 import { parseEmbed } from "@/api/serializers/common";
+import { setInvoiceCostCenter } from "@/domain/cost-center/assign";
 import { updateDraftInvoice } from "@/domain/invoice/update";
 import { prisma } from "@/lib/db";
 import { apiInvoiceUpdateBodyDocSchema, assertGrossPatchDiscount, grossResponseFields, grossTargetOf, resolvePriceInput } from "@/domain/document/price-input";
@@ -24,9 +25,18 @@ export const GET = withApi<{ id: string }>(async (req, ctx) => {
   return apiData(serializeInvoice(row, embed, await loadAutoSendView(ctx.orgId, row.id)));
 }, { scope: "read" });
 
+function onlyCostCenter(body: unknown): body is { costCenterId: unknown } {
+  return typeof body === "object" && body !== null && Object.keys(body).join() === "costCenterId";
+}
+
 export const PATCH = withApi<{ id: string }>(async (_req, ctx) => {
   const existing = await prisma.invoice.findFirst({ where: { id: ctx.params.id, orgId: ctx.orgId }, select: { id: true, documentDiscountPermille: true, documentDiscountCents: true, documentChargePermille: true, documentChargeCents: true } });
   if (!existing) throw new NotFoundError("Rechnung nicht gefunden.");
+  // Die Kostenstelle allein ist rein intern und geht deshalb auch nach dem Festschreiben.
+  if (onlyCostCenter(ctx.body)) {
+    await setInvoiceCostCenter(ctx.orgId, existing.id, ctx.body.costCenterId, ctx.actor);
+    return apiData(serializeInvoice(await prisma.invoice.findUniqueOrThrow({ where: { id: existing.id } }), new Set()));
+  }
   const priced = resolvePriceInput(ctx.body);
   assertGrossPatchDiscount(priced, existing);
   // Die Domain prueft den Rohwert selbst; zweimal geparst waere fxOverrideRate schon eine Zahl und wuerde abgelehnt.
@@ -47,7 +57,7 @@ export const spec = {
   update: {
     path: "/api/v1/Invoice/{id}",
     method: "PATCH",
-    summary: "Rechnung aktualisieren (nur Entwurf). Bruttozeilen setzen den Rundungsbetrag roundingCents (BT-114) neu, Nettozeilen heben ihn auf",
+    summary: "Rechnung aktualisieren (nur Entwurf; `costCenterId` allein geht auch nach dem Festschreiben). Bruttozeilen setzen den Rundungsbetrag roundingCents (BT-114) neu, Nettozeilen heben ihn auf",
     scope: "write",
     request: { body: apiInvoiceUpdateBodyDocSchema },
     response: apiDataResponseSchema(z.unknown()),

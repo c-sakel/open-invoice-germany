@@ -203,7 +203,7 @@ describe("quotePostal", () => {
     // PLZ leer -> dieselbe Funktion wie im Versand.
     const { addressLines } = await import("@/domain/postal/document");
     const r = addressLines({ name: "X", addressLine1: "Weg 1", addressLine2: null, postalCode: "", city: "Ort", countryCode: "DE" });
-    expect(r.problems.join(" ")).toContain("Anschrift unvollstaendig");
+    expect(r.problems.join(" ")).toContain("Anschrift unvollständig");
     expect(r.problems.join(" ")).toContain("PLZ fehlt");
     expect(snap.postalCode).toBe("12345");
   });
@@ -324,7 +324,7 @@ describe("Bestaetigung und Schalter", () => {
   });
 });
 
-describe("Uebertragung", () => {
+describe("Übertragung", () => {
   beforeEach(async () => {
     await setPostal({ enabled: true, mode: "LIVE", acknowledgeCosts: true, monthlyBudgetCents: null, autoDunningPost: false });
   });
@@ -537,7 +537,7 @@ describe("Uebertragung", () => {
     const inv = await newInvoice();
     const f = lxp({
       submit: () => {
-        throw new PostalTransportError(`Zeitueberschreitung ${KEY}`, "timeout");
+        throw new PostalTransportError(`Zeitüberschreitung ${KEY}`, "timeout");
       },
     });
     const r = await quoteSend("INVOICE", inv.id, f);
@@ -768,7 +768,7 @@ describe("Fix-Welle 16d-4", () => {
     async function unknownJob(docType: "INVOICE" | "DUNNING"): Promise<{ jobId: string; docId: string; invoiceId: string }> {
       const f = lxp({
         submit: () => {
-          throw new PostalTransportError("Zeitueberschreitung", "timeout");
+          throw new PostalTransportError("Zeitüberschreitung", "timeout");
         },
       });
       const d = docType === "DUNNING" ? await newDunning() : null;
@@ -816,7 +816,7 @@ describe("Fix-Welle 16d-7", () => {
   it("repeat erlaubt keinen Versand bei UNKNOWN: REJECTED/ALREADY_SENT, genau ein Submit; nach NOT_SENT-Abschluss wieder moeglich", async () => {
     const f = lxp({
       submit: () => {
-        throw new PostalTransportError("Zeitueberschreitung", "timeout");
+        throw new PostalTransportError("Zeitüberschreitung", "timeout");
       },
     });
     const inv = await newInvoice();
@@ -886,7 +886,7 @@ describe("Fix-Welle 16d-7", () => {
 
     // UNKNOWN gelesen, dann setzt der Abgleich zwischen Lesen und Abschluss DONE
     const inv2 = await newInvoice();
-    const g = lxp({ submit: () => { throw new PostalTransportError("Zeitueberschreitung", "timeout"); } });
+    const g = lxp({ submit: () => { throw new PostalTransportError("Zeitüberschreitung", "timeout"); } });
     const u = await quoteSend("INVOICE", inv2.id, g);
     expect(u.status).toBe("UNKNOWN");
     const orig = dbInternal.postalJob.findFirst.bind(dbInternal.postalJob);

@@ -7,6 +7,7 @@ import { confirmMatchAction, ignoreAction, reopenAction, returnAction, undoActio
 import { createRuleFromLearnedAction } from "@/app/bankabgleich/accounting-actions";
 import { Button, buttonClass } from "@/components/ui/Button";
 import type { ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
+import { Avatar } from "@/components/ui/Avatar";
 import { formatCents } from "@/lib/money";
 import { AmountText } from "./AmountText";
 import type { BankCatalogDto } from "./bank-accounting-core";
@@ -80,15 +81,15 @@ export function BankTransactionRow({ row, exec, onAccept, catalog }: Props) {
   let middle: ReactNode = null;
   if (proposal) {
     middle = (
-      <div className="rounded-md bg-well px-3 py-2">
+      <div className="rounded-[var(--radius-control)] bg-well px-4 py-3">
         <p className="font-medium text-ink [overflow-wrap:anywhere]">
           <span className="sr-only">Vorschlag: </span>
           <AmountText text={proposalText(proposal, row.currency)} />
         </p>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-soft">
-          {proposal.level === "CHECK" ? <span className={`${TAG} bg-seal/10 text-seal`}>Bitte prüfen</span> : null}
+          {proposal.level === "CHECK" ? <span className={`${TAG} bg-seal-tint/12 text-seal`}>Bitte prüfen</span> : null}
           {proposal.notes.map((n) => (
-            <span key={n} className={`${TAG} bg-seal/10 text-seal`}>
+            <span key={n} className={`${TAG} bg-seal-tint/12 text-seal`}>
               {PROPOSAL_NOTE_LABELS[n]}
             </span>
           ))}
@@ -101,11 +102,13 @@ export function BankTransactionRow({ row, exec, onAccept, catalog }: Props) {
   }
 
   return (
-    <li className="space-y-3 px-4 py-3 text-sm lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_14.5rem] lg:items-center lg:gap-x-5 lg:gap-y-2 lg:space-y-0">
-      <div className="min-w-0">
+    <li className="card space-y-3 px-4 py-4 text-sm sm:px-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_14.5rem] lg:items-center lg:gap-x-5 lg:gap-y-2 lg:space-y-0">
+      <div className="flex min-w-0 items-start gap-3.5">
+        <Avatar name={name} className="size-10" />
+        <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-3">
-          <p className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">{name}</p>
-          <p className={`tabular shrink-0 font-medium tabular-nums ${row.direction === "DBIT" ? "text-ink" : "text-ledger"}`}>
+          <p className="min-w-0 text-base font-semibold text-ink [overflow-wrap:anywhere]">{name}</p>
+          <p className={`tabular shrink-0 text-[1.0625rem] font-bold tabular-nums ${row.direction === "DBIT" ? "text-ink" : "text-ledger"}`}>
             {row.direction === "DBIT" ? "−" : "+"}
             {formatCents(row.amountCents, row.currency)}
           </p>
@@ -117,7 +120,7 @@ export function BankTransactionRow({ row, exec, onAccept, catalog }: Props) {
         {row.counterpartyIban || origin || row.status === "PARTIAL" ? (
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
             {row.status === "PARTIAL" ? (
-              <span className={`${TAG} bg-seal/10 text-seal`}>
+              <span className={`${TAG} bg-seal-tint/12 text-seal`}>
                 Noch offen: <span className="tabular">{formatCents(restCents(row), row.currency)}</span>
               </span>
             ) : null}
@@ -125,6 +128,7 @@ export function BankTransactionRow({ row, exec, onAccept, catalog }: Props) {
             {origin ? <span>{origin}</span> : null}
           </p>
         ) : null}
+        </div>
       </div>
 
       <div className="min-w-0 space-y-1 empty:hidden lg:empty:block">
@@ -132,9 +136,9 @@ export function BankTransactionRow({ row, exec, onAccept, catalog }: Props) {
         {isReturn ? (
           <p className="text-xs">
             {row.status === "RETURN" ? (
-              <span className={`${TAG} bg-stamp/10 text-stamp`}>Rückbuchung prüfen</span>
+              <span className={`${TAG} bg-stamp-tint/12 text-stamp`}>Rückbuchung prüfen</span>
             ) : (
-              <span className={`${TAG} bg-ledger/10 text-ledger`}>{row.ignoredReason ? `Rückbuchung erledigt: ${row.ignoredReason}` : "Rückbuchung gegengebucht"}</span>
+              <span className={`${TAG} bg-ledger-tint/12 text-ledger`}>{row.ignoredReason ? `Rückbuchung erledigt: ${row.ignoredReason}` : "Rückbuchung gegengebucht"}</span>
             )}
             {row.returnReason ? <span className="ml-2 text-ink-muted">Code {row.returnReason}</span> : null}
           </p>

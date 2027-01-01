@@ -76,7 +76,7 @@ describe("Empfaengerkonto", () => {
   });
 });
 
-describe("Faelligkeit (BT-9) im CII", () => {
+describe("Fälligkeit (BT-9) im CII", () => {
   it("steht auch ohne Zahlungsbedingungstext (BR-CO-25)", () => {
     const { cii } = build();
     expect(cii).toContain('<ram:SpecifiedTradePaymentTerms><ram:DueDateDateTime><udt:DateTimeString format="102">24030709</udt:DateTimeString></ram:DueDateDateTime></ram:SpecifiedTradePaymentTerms>');

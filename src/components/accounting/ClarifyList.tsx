@@ -21,8 +21,10 @@ import { CLARIFY_ACTION_LABEL, clarifyGuide, type ClarifyAction } from "@/domain
 import { POSTING_REASON } from "@/domain/accounting/constants";
 import { LEDGER_KINDS, type LedgerKind } from "@/schemas/accounting";
 import type { IstCreditPreviewResult } from "./accounting-actions-core";
+import { OssDecideButtons } from "@/components/oss/OssDecide";
 import { ManualLinesEditor, EMPTY_LINE } from "./ManualLinesEditor";
 import { ACCOUNTING_DISCLAIMER, LEDGER_KIND_LABEL, buildResolveLines, dayLabel, originLabel, systemGapsForReason, type ClarifyRowDto, type ManualLineRow } from "./accounting-ui";
+import { chipClass } from "@/components/ui/chip";
 
 interface Props {
   rows: readonly ClarifyRowDto[];
@@ -74,11 +76,11 @@ export function ClarifyList({ rows, counts, reason, accounts, systemGaps = [], e
       {!enabled && <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">Die Buchhaltung ist nicht eingeschaltet. Aktionen sind erst nach Einrichtung und Einschalten möglich.</p>}
 
       <nav aria-label="Filter nach Grund" className="flex flex-wrap gap-2 text-sm">
-        <Link href="/buchhaltung/klaeren" aria-current={reason === null ? "page" : undefined} className={`rounded-full px-3 py-1 ring-1 ring-inset ring-rule-strong ${reason === null ? "bg-pen-wash font-medium text-pen" : "hover:bg-well"}`}>
+        <Link href="/buchhaltung/klaeren" aria-current={reason === null ? "page" : undefined} className={chipClass(reason === null)}>
           {`Alle (${counts.total})`}
         </Link>
         {Object.entries(counts.byReason).map(([code, n]) => (
-          <Link key={code} href={`/buchhaltung/klaeren?reason=${encodeURIComponent(code)}`} aria-current={reason === code ? "page" : undefined} className={`rounded-full px-3 py-1 ring-1 ring-inset ring-rule-strong ${reason === code ? "bg-pen-wash font-medium text-pen" : "hover:bg-well"}`}>
+          <Link key={code} href={`/buchhaltung/klaeren?reason=${encodeURIComponent(code)}`} aria-current={reason === code ? "page" : undefined} className={chipClass(reason === code)}>
             {`${clarifyGuide(code).text} (${n})`}
           </Link>
         ))}
@@ -104,7 +106,7 @@ export function ClarifyList({ rows, counts, reason, accounts, systemGaps = [], e
       {rows.length === 0 ? (
         <EmptyState text="Nichts zu klären. Alle Buchungsaufgaben sind erledigt." />
       ) : (
-        <ul className="divide-y divide-rule rounded-[var(--radius-card)] bg-sheet border border-rule" aria-label="Zu klärende Buchungen">
+        <ul className="divide-y divide-rule card" aria-label="Zu klärende Buchungen">
           {rows.map((r) => (
             <ClarifyRow key={r.id} row={r} accounts={accounts} systemGaps={systemGaps} enabled={enabled} />
           ))}
@@ -223,6 +225,7 @@ function ClarifyRow({ row, accounts, systemGaps, enabled }: { row: ClarifyRowDto
         <p className="text-ink-soft">Wartet auf den nächsten Buchungslauf.</p>
       )}
 
+      {has("DECIDE_OSS") && row.ossInvoiceId !== undefined && <OssDecideButtons invoiceIds={[row.ossInvoiceId]} />}
       {row.actions.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {has("ADD_ACCOUNT") && row.reasonCode === "MISSING_MAPPING" && (
@@ -231,6 +234,11 @@ function ClarifyRow({ row, accounts, systemGaps, enabled }: { row: ClarifyRowDto
             </Link>
           )}
           {has("ADD_ACCOUNT") && row.reasonCode !== "MISSING_MAPPING" && <Button variant="secondary" size="sm" disabled={off} onClick={() => toggle("ADD_ACCOUNT")}>{CLARIFY_ACTION_LABEL.ADD_ACCOUNT}</Button>}
+          {has("SET_OSS") && (
+            <Link href="/einstellungen/buchhaltung#oss" className={buttonClass("primary", "sm")}>
+              {CLARIFY_ACTION_LABEL.SET_OSS}
+            </Link>
+          )}
           {has("BOOK_NEXT_OPEN_MONTH") && <Button variant="secondary" size="sm" disabled={off} onClick={nextMonth}>{CLARIFY_ACTION_LABEL.BOOK_NEXT_OPEN_MONTH}</Button>}
           {has("PREVIEW_IST_CREDIT") && <Button variant="secondary" size="sm" disabled={off} onClick={showPreview}>{CLARIFY_ACTION_LABEL.PREVIEW_IST_CREDIT}</Button>}
           {has("RESOLVE_MANUALLY") && <Button variant="secondary" size="sm" disabled={off} onClick={() => toggle("RESOLVE_MANUALLY")}>{CLARIFY_ACTION_LABEL.RESOLVE_MANUALLY}</Button>}

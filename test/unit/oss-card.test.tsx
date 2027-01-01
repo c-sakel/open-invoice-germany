@@ -15,6 +15,7 @@ function fixture(over: Partial<OssThreshold> = {}, cur: Partial<OssThreshold["cu
     current: { year: 2119, netEurCents: 850000, percent: 85, documentCount: 3, skippedWithoutEur: 0, byCountry: [{ countryCode: "AT", netEurCents: 850000 }], ...cur },
     previous: { year: 2118, netEurCents: 120000, percent: 12, documentCount: 1, skippedWithoutEur: 0, byCountry: [], ...prev },
     notice: OSS_NOTICE,
+    ossSince: null,
     ...over,
   };
 }
@@ -54,5 +55,13 @@ describe("OssCard", () => {
     const byCountry = ["AT", "FR", "IT", "ES", "NL", "BE"].map((countryCode, i) => ({ countryCode, netEurCents: 600000 - i * 1000 }));
     const html = renderToStaticMarkup(<OssCard oss={fixture({}, { byCountry })} />);
     expect(html.match(/<li/g)).toHaveLength(5);
+  });
+
+  it("warnt nicht mehr, sobald der One-Stop-Shop genutzt wird, und führt zur Meldung", () => {
+    const html = renderToStaticMarkup(<OssCard oss={fixture({ level: "EXCEEDED", previousYearExceeded: true, ossSince: "2119-01-01" })} />);
+    const t = text(html);
+    expect(t).toContain("Du nutzt den One-Stop-Shop seit dem 01.01.2119");
+    expect(t).not.toContain("überschritten");
+    expect(html).toContain('href="/buchhaltung/oss"');
   });
 });

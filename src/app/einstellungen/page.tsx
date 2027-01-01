@@ -12,10 +12,10 @@ export default async function EinstellungenPage({ searchParams }: { searchParams
   return (
     <div className="space-y-6">
       <SettingsTabs active="stammdaten" />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Stammdaten</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Stammdaten</h1>
 
       {saved && (
-        <div className="flex items-center justify-between rounded-md border border-ledger/30 bg-ledger/10 p-3 text-sm text-ledger">
+        <div className="flex items-center justify-between rounded-md bg-ledger-tint/12 p-3 text-sm text-ledger">
           <span>Gespeichert.</span>
           <Link href="/kunden/neu" className="font-medium underline">
             Weiter: ersten Kunden anlegen →
@@ -24,7 +24,7 @@ export default async function EinstellungenPage({ searchParams }: { searchParams
       )}
 
       {!org && (
-        <div className="rounded-md border border-pen/30 bg-pen-wash p-4 text-sm text-pen">
+        <div className="rounded-md bg-pen-wash p-4 text-sm text-pen">
           <strong>Willkommen!</strong> Lege zuerst dein Unternehmen an — diese Angaben erscheinen als Absender und
           Pflichtangaben auf jeder Rechnung (§ 14 UStG).
         </div>

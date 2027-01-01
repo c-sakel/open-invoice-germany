@@ -49,7 +49,7 @@ export function ZoomImage({ src, alt, onError }: { src: string; alt: string; onE
           className="mx-auto h-auto max-w-full"
         />
       </button>
-      <dialog ref={dialog} aria-label={alt} className="h-dvh max-h-none w-full max-w-none bg-sheet p-0 backdrop:bg-ink/60">
+      <dialog ref={dialog} aria-label={alt} className="h-dvh max-h-none w-full max-w-none rounded-none bg-sheet p-0">
         <div className="flex h-full flex-col">
           <div className="flex items-center gap-2 border-b border-rule p-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
             <Button variant="secondary" className="min-h-11 min-w-11" aria-label="Kleiner" disabled={zoom === 0} onClick={() => change(-1)}>

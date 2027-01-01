@@ -49,12 +49,12 @@ export function SearchTrigger({ compact = false }: { compact?: boolean }) {
     <button
       type="button"
       onClick={openSearch}
-      className="flex h-9 w-full items-center gap-2 rounded-md border border-rule bg-sheet px-2.5 text-left text-sm text-ink-muted hover:border-rule-strong"
+      className="flex h-10 w-full items-center gap-2 rounded-md bg-sheet px-3 text-left text-sm text-ink-muted shadow-card transition-colors hover:text-ink"
       aria-label="Suchen"
     >
       <NavIcon name="search" className="h-4 w-4" />
       <span className="flex-1">Suchen</span>
-      <kbd className="rounded border border-rule bg-sheet px-1 text-[10px] text-ink-muted">{isMac ? "⌘K" : "Strg K"}</kbd>
+      <kbd className="rounded bg-well px-1.5 py-0.5 text-[0.6875rem] text-ink-muted">{isMac ? "⌘K" : "Strg K"}</kbd>
     </button>
   );
 }

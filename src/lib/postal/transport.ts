@@ -110,7 +110,7 @@ export function createHttpsTransport(opts: {
             res.resume();
             finish(() => {
               r.destroy();
-              reject(new PostalTransportError("Antwort zu gross.", "too_large"));
+              reject(new PostalTransportError("Antwort zu groß.", "too_large"));
             });
             return;
           }
@@ -121,7 +121,7 @@ export function createHttpsTransport(opts: {
             if (total > maxBytes) {
               finish(() => {
                 r.destroy();
-                reject(new PostalTransportError("Antwort zu gross.", "too_large"));
+                reject(new PostalTransportError("Antwort zu groß.", "too_large"));
               });
               return;
             }
@@ -133,7 +133,7 @@ export function createHttpsTransport(opts: {
                 const text = Buffer.concat(chunks).toString("utf8");
                 resolve({ status, json: JSON.parse(text) as unknown });
               } catch {
-                reject(new PostalTransportError("Antwort ist kein gueltiges JSON.", "bad_json"));
+                reject(new PostalTransportError("Antwort ist kein gültiges JSON.", "bad_json"));
               }
             });
           });
@@ -145,13 +145,13 @@ export function createHttpsTransport(opts: {
       const timer = setTimeout(() => {
         finish(() => {
           r.destroy();
-          reject(new PostalTransportError("Zeitueberschreitung.", "timeout"));
+          reject(new PostalTransportError("Zeitüberschreitung.", "timeout"));
         });
       }, req.timeoutMs);
       r.on("timeout", () => {
         finish(() => {
           r.destroy();
-          reject(new PostalTransportError("Zeitueberschreitung.", "timeout"));
+          reject(new PostalTransportError("Zeitüberschreitung.", "timeout"));
         });
       });
       r.on("error", () => {

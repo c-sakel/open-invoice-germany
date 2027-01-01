@@ -20,6 +20,7 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
   },
   "src/app/actions/customer-notes.ts": { saveCustomerNoteAction: "work", deleteCustomerNoteAction: "work" },
   "src/app/actions/task.ts": { saveTaskAction: "work", completeTaskAction: "work", reopenTaskAction: "work", deleteTaskAction: "work" },
+  "src/app/actions/oss.ts": { saveOssSettingsAction: "owner", decideOssInvoicesAction: "owner", markOssReturnAction: "work", reopenOssReturnAction: "work" },
   "src/app/actions/year-end.ts": { setYearEndCheckAction: "work" },
   "src/app/actions/plan.ts": { savePlanAction: "work", prefillPlanAction: "work" },
   "src/app/actions/income.ts": {
@@ -32,6 +33,7 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     payIncomeFromBankAction: "work",
   },
   "src/app/actions/vat-check.ts": { checkVatIdAction: "work" },
+  "src/app/actions/cost-centers.ts": { saveCostCenterAction: "work", archiveCostCenterAction: "work", deleteCostCenterAction: "work", assignCostCenterAction: "work" },
   "src/app/actions/tags.ts": { saveTagAction: "work", deleteTagAction: "work", tagDocumentAction: "work", untagDocumentAction: "work" },
   "src/app/actions/templates.ts": { saveEmailTemplateAction: "work", deleteEmailTemplateAction: "work", setDefaultEmailTemplateAction: "work" },
   "src/app/actions/text-templates.ts": { saveTextTemplateAction: "work", deleteTextTemplateAction: "work", setDefaultTextTemplateAction: "work" },

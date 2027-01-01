@@ -5,7 +5,7 @@
  * untdidCode: UNTDID 4461 (EN 16931 BT-81).
  */
 export const SYSTEM_PAYMENT_METHODS = [
-  { code: "TRANSFER", name: "Ueberweisung", untdidCode: "58", sortOrder: 1 },
+  { code: "TRANSFER", name: "Überweisung", untdidCode: "58", sortOrder: 1 },
   { code: "CASH", name: "Barzahlung", untdidCode: "10", sortOrder: 2 },
   { code: "CARD", name: "EC-/Debitkarte", untdidCode: "48", sortOrder: 3 },
   { code: "CREDIT_CARD", name: "Kreditkarte", untdidCode: "54", sortOrder: 4 },

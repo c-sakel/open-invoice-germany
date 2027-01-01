@@ -39,7 +39,7 @@ export function IncomingLearning({ id, learning }: { id: string; learning: Suppl
   }
 
   return (
-    <section aria-label="Vorschläge für diesen Lieferanten" className="space-y-2 rounded-md border border-rule bg-paper p-4 text-sm">
+    <section aria-label="Vorschläge für diesen Lieferanten" className="space-y-2 card p-5 text-sm">
       <h2 className="text-sm font-medium text-ink">Vorschläge für diesen Lieferanten</h2>
       {kind === null ? (
         <p className="text-ink-muted">Der Lieferant ist nicht erkennbar. Mit einem zugeordneten Kontakt oder erfassten Kopfdaten lernt die App aus den Buchungen.</p>
@@ -52,7 +52,7 @@ export function IncomingLearning({ id, learning }: { id: string; learning: Suppl
           {kind === "NAME" ? <p className="text-xs text-ink-muted">Bei gleichem Namen wird nur die Kategorie vorgeschlagen, der Steuerschlüssel kommt aus dem Beleg.</p> : null}
           <div className="flex flex-wrap items-center gap-2">
             {pinnable !== null && !same ? (
-              <Button variant="secondary" size="sm" disabled={busy} onClick={() => run(() => pinSupplierAction(id), "Vorgabe gespeichert.")}>
+              <Button variant="secondary" size="sm" className="max-w-full whitespace-normal! text-left" disabled={busy} onClick={() => run(() => pinSupplierAction(id), "Vorgabe gespeichert.")}>
                 Immer so vorschlagen: {postingLabel(kind === "NAME" ? { ...pinnable, taxCode: null } : pinnable)}
               </Button>
             ) : null}

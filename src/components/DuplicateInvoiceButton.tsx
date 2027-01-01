@@ -63,7 +63,7 @@ export function DuplicateInvoiceButton({
         className={
           asMenuItem
             ? "block w-full px-3 py-1.5 text-left hover:bg-paper disabled:opacity-60"
-            : "rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60"
+            : "rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60"
         }
       >
         {busy ? "…" : "Duplizieren"}

@@ -163,7 +163,7 @@ describe("PdfTheme — GiroCode (§37)", () => {
     expect(pdf.toString("latin1")).not.toMatch(/\/Subtype\s*\/Image/);
   });
 
-  it("Fremdwaehrung (USD): kein GiroCode trotz IBAN (B2 — GiroCode ist EUR-only)", async () => {
+  it("Fremdwährung (USD): kein GiroCode trotz IBAN (B2 — GiroCode ist EUR-only)", async () => {
     const orgId = await makeOrg();
     const theme = await loadPdfTheme(orgId);
     theme.compress = false;

@@ -39,11 +39,14 @@ async function activityEntries(orgId: string, entityType: ActivityEntityType, id
     where: { orgId, entityType, entityId: id },
     orderBy: { at: "asc" },
   });
+  // `actor` ist bei angemeldeten Benutzern deren Kennung; angezeigt wird die Anmeldeadresse. Andere Werte (System, API) bleiben.
+  const users = await dbInternal.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.actor))] } }, select: { id: true, email: true } });
+  const emailOf = new Map(users.map((u) => [u.id, u.email]));
   return rows.map((r) => ({
     at: r.at,
     kind: "activity" as const,
     label: activityLabel(r.type as ActivityType),
-    actor: r.actor,
+    actor: emailOf.get(r.actor) ?? r.actor,
   }));
 }
 
@@ -141,7 +144,7 @@ async function invoiceMilestones(orgId: string, invoiceId: string, now: Date): P
         entries.push({
           at: schedule.dueAt,
           kind: "milestone" as const,
-          label: schedule.isDue ? "Mahnstufe faellig" : "Naechste Mahnstufe faellig ab",
+          label: schedule.isDue ? "Mahnstufe fällig" : "Nächste Mahnstufe fällig ab",
         });
       }
     }
@@ -158,7 +161,7 @@ async function quoteMilestones(orgId: string, quoteId: string, now: Date): Promi
     {
       at: q.validUntil,
       kind: "milestone" as const,
-      label: expired ? "Angebot abgelaufen" : "Angebot laeuft ab",
+      label: expired ? "Angebot abgelaufen" : "Angebot läuft ab",
     },
   ];
 }

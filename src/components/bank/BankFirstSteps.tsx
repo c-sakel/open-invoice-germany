@@ -19,7 +19,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 /** Noch kein einziger Umsatz: Anleitung in drei Schritten statt einer leeren Liste. */
 export function BankFirstSteps({ accountingEnabled, fetchReady }: { accountingEnabled: boolean; fetchReady: boolean }) {
   return (
-    <section aria-label="So fängst du an" className="max-w-3xl space-y-5 rounded-[var(--radius-card)] border border-rule bg-sheet p-4 text-sm sm:p-6">
+    <section aria-label="So fängst du an" className="max-w-3xl space-y-5 card p-4 text-sm sm:p-6">
       <ol className="space-y-6">
         <Step n={1} title="Hol die Datei aus dem Onlinebanking">
           <p className="text-ink-soft">Öffne bei deiner Bank die Umsätze und wähle „Exportieren“ oder „Herunterladen“. Nimm CAMT (XML), wenn es das gibt, sonst CSV.</p>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getCurrentUserId } from "@/lib/auth/server";
+import { dbInternal } from "@/lib/db";
 import { getActiveOrg } from "@/lib/org";
 import { dashboardSummary } from "@/domain/dashboard/summary";
 import { accountingScope, dashboardTodo } from "@/domain/dashboard/todo";
@@ -13,9 +14,11 @@ import { topCustomers } from "@/domain/reporting/customers";
 import { DashboardWidgets } from "@/components/dashboard/DashboardWidgets";
 import { TodoList } from "@/components/dashboard/TodoList";
 import { IfAllowed } from "@/components/auth/RoleProvider";
+import { HeroCard } from "@/components/dashboard/HeroCard";
+import { heroMonths } from "@/components/dashboard/hero-data";
 import { MonthStrip } from "@/components/dashboard/MonthStrip";
 import { monthStrip, type MonthStripData } from "@/components/dashboard/month-strip";
-import { IncomeExpenseCard, OpenInvoicesCard, StartTasks, VatCard } from "@/components/dashboard/StartCards";
+import { OpenInvoicesCard, StartTasks, VatCard } from "@/components/dashboard/StartCards";
 import { PageContainer } from "@/components/PageContainer";
 import { PageHeader } from "@/components/PageHeader";
 import { PrivacyToggle } from "@/components/shell/ViewToggles";
@@ -66,13 +69,13 @@ function MarketingPage() {
         <div className="flex flex-wrap gap-3">
           <Link
             href="/login"
-            className="rounded-md bg-pen px-5 py-2.5 font-medium text-on-accent hover:bg-pen-strong"
+            className={buttonClass("primary")}
           >
             Anmelden
           </Link>
           <a
             href={SOURCE_URL}
-            className="rounded-md border border-rule-strong bg-sheet px-5 py-2.5 font-medium text-ink-soft hover:bg-paper"
+            className={buttonClass("secondary")}
           >
             Quellcode auf GitHub
           </a>
@@ -81,14 +84,14 @@ function MarketingPage() {
 
       <section className="grid gap-4 sm:grid-cols-2">
         {FEATURES.map((f) => (
-          <div key={f.title} className="rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+          <div key={f.title} className="card p-5">
             <h3 className="font-semibold text-ink">{f.title}</h3>
             <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">{f.body}</p>
           </div>
         ))}
       </section>
 
-      <section className="rounded-lg border border-seal/30 bg-seal/10 p-5 text-sm text-seal">
+      <section className="rounded-lg bg-seal-tint/12 p-5 text-sm text-seal">
         <strong>Hinweis:</strong> Diese Software ist keine Steuer- oder Rechtsberatung. GoBD-Konformität erfordert
         zusätzlich eine Verfahrensdokumentation des Anwenders. Alle rechtlichen Grundlagen mit Quellen findest du in
         der Datei <code className="font-mono">COMPLIANCE.md</code>.
@@ -104,7 +107,12 @@ async function loadMonthStrip(orgId: string, now: Date): Promise<MonthStripData 
   const today = berlinParts(now);
   const from = start ? berlinParts(start) : null;
   const year = today.month === 1 && (!from || from.year < today.year) ? today.year - 1 : today.year;
-  return monthStrip(await listPeriods(orgId, { year }), year, today, from);
+  const [periods, undated] = await Promise.all([
+    listPeriods(orgId, { year }),
+    // Dieselbe Auswahl wie bei den ungebuchten Belegen je Monat, nur ohne Datum aus Datei oder Erfassung.
+    dbInternal.incomingInvoice.count({ where: { orgId, bookedEntryId: null, status: { not: "REJECTED" }, docType: { not: "OTHER" }, duplicateOfId: null, issueDate: null, manualJson: null } }),
+  ]);
+  return monthStrip(periods, year, today, from, undated);
 }
 
 /**
@@ -120,11 +128,12 @@ export default async function Home() {
   const year = berlinYear(now);
   const settings = await loadDocumentSettings(org.id);
   const currency = settings.defaultCurrency;
-  const [todo, tasks, strip, finance, summary, revenue24, cashIn, quotes, top, oss, smallBusiness] = await Promise.all([
+  const [todo, tasks, strip, finance, financeBefore, summary, revenue24, cashIn, quotes, top, oss, smallBusiness] = await Promise.all([
     dashboardTodo(org.id, now),
     openTasks(org.id, now),
     loadMonthStrip(org.id, now),
     financeOverview(org.id, { year }, now),
+    financeOverview(org.id, { year: year - 1 }, now),
     dashboardSummary(org.id, now, { currency }),
     monthlyRevenue(org.id, { months: 24, currency }),
     monthlyCashIn(org.id),
@@ -153,19 +162,19 @@ export default async function Home() {
           </>
         }
       />
-      <div className="space-y-4">
-        {strip && <MonthStrip data={strip} />}
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
-          <div className="space-y-4">
+      <div className="space-y-5">
+        <HeroCard months={heroMonths(financeBefore, finance, berlinParts(now).month)} />
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(17.5rem,1fr)]">
+          <div className="space-y-5">
             <TodoList items={todo} />
+            {strip && <MonthStrip data={strip} />}
             <StartTasks tasks={tasks} />
           </div>
-          <div className="space-y-4">
+          <div className="space-y-5">
             <OpenInvoicesCard summary={summary} currency={currency} />
             <VatCard finance={finance} />
           </div>
         </div>
-        <IncomeExpenseCard finance={finance} />
         <DashboardWidgets
           summary={summary}
           revenue24={revenue24}

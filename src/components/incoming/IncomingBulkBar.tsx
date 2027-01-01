@@ -62,7 +62,7 @@ export function IncomingBulkBar({ options }: { options: BulkOptions }) {
   return (
     <div className="sticky bottom-[calc(var(--bottom-nav)+0.5rem)] z-10 space-y-2">
       {items ? (
-        <section aria-label="Ergebnis" className="max-h-[45dvh] space-y-2 overflow-y-auto rounded-[var(--radius-card)] border border-rule-strong bg-sheet p-3 text-sm shadow-lg">
+        <section aria-label="Ergebnis" className="max-h-[45dvh] space-y-2 overflow-y-auto card p-3 text-sm shadow-lg">
           <div className="flex items-start justify-between gap-3">
             <p role="status" className="font-medium text-ink">
               {ok.length} von {items.length} erledigt{open.length > 0 ? `, ${open.length} übersprungen` : ""}

@@ -19,9 +19,9 @@ export { RecurringError };
 export async function createRecurring(orgId: string, input: CreateRecurringInput) {
   const customer = await dbInternal.customer.findFirst({ where: { id: input.customerId, orgId }, select: { id: true, defaultCurrency: true, defaultPaymentTermsDays: true, defaultPaymentMethodId: true, language: true, isArchived: true } });
   if (!customer) throw new RecurringError("Kunde nicht gefunden.");
-  if (customer.isArchived) throw new RecurringError("Archivierte Kunden koennen keinem neuen Abo zugeordnet werden.");
+  if (customer.isArchived) throw new RecurringError("Archivierte Kunden können keinem neuen Abo zugeordnet werden.");
   if (input.collectiveBilling === true && (input.invoiceHeading === undefined || input.invoiceHeading.trim() === "")) {
-    throw new RecurringError("Blockueberschrift ist fuer Sammelrechnungen Pflicht.");
+    throw new RecurringError("Blocküberschrift ist für Sammelrechnungen Pflicht.");
   }
   if (input.endDate && input.endDate < input.startDate) throw new RecurringError("Enddatum liegt vor dem Startdatum.");
 

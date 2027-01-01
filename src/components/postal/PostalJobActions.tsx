@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { cancelPostalJobAction, resolveUnknownPostalJobAction } from "@/app/actions/postal";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { remainingLabel } from "./format";
+import { buttonClass } from "@/components/ui/Button";
 
 /**
  * Aktionen je Postauftrag: Stornieren (nur QUEUED/HOLD/DRAFT binnen 15 Minuten) und
@@ -71,7 +72,7 @@ export function PostalJobActions({
     <div className="flex flex-col items-start gap-1">
       {cancellable && (
         <>
-          <button type="button" onClick={() => cancelRef.current?.open()} className="rounded-md border border-stamp/30 px-2 py-1 text-xs font-medium text-stamp hover:bg-stamp/10">
+          <button type="button" onClick={() => cancelRef.current?.open()} className="rounded-md border border-stamp-tint/30 px-2 py-1 text-xs font-medium text-stamp hover:bg-stamp-tint/12">
             Stornieren{remainingMs !== null ? ` (noch ${remainingLabel(remainingMs)})` : ""}
           </button>
           <ConfirmDialog
@@ -90,11 +91,11 @@ export function PostalJobActions({
           <button
             type="button"
             onClick={() => resolveRef.current?.showModal()}
-            className="rounded-md border border-rule-strong bg-sheet px-2 py-1 text-xs font-medium text-ink-soft hover:bg-paper"
+            className={buttonClass("secondary", "sm")}
           >
             {staleTest ? "Als nicht versendet abschließen" : "Manuell abschließen"}
           </button>
-          <dialog ref={resolveRef} className="w-full max-w-md rounded-lg border border-rule p-0 backdrop:bg-ink/40">
+          <dialog ref={resolveRef} className="w-full max-w-md p-0">
             <form onSubmit={resolve} className="space-y-3 p-5 text-sm">
               <h2 className="text-sm font-semibold text-ink">Postauftrag {docNumber} manuell abschließen</h2>
               <p className="text-ink-soft">
@@ -124,7 +125,7 @@ export function PostalJobActions({
                 <button
                   type="submit"
                   disabled={pending || note.trim().length < 3}
-                  className="rounded-md bg-pen px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60"
+                  className={buttonClass("primary", "sm")}
                 >
                   Abschließen
                 </button>

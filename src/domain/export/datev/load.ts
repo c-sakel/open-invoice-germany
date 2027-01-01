@@ -4,6 +4,7 @@
  */
 import type { Prisma } from "@/generated/prisma/client";
 import { berlinMidnight, berlinMonthKey } from "@/lib/berlin-time";
+import { kost1Value } from "@/domain/cost-center/label";
 import { buyerSnapshotSchema } from "@/schemas";
 import type { DocInput, PaymentInput } from "./bookings";
 
@@ -51,7 +52,7 @@ export async function listPaymentRefs(tx: Tx, orgId: string, from: Date, to: Dat
   });
 }
 
-function parseBreakdown(json: string): { items: DocInput["breakdown"]; ok: boolean } {
+export function parseBreakdown(json: string): { items: DocInput["breakdown"]; ok: boolean } {
   let raw: unknown;
   try {
     raw = JSON.parse(json);
@@ -95,6 +96,7 @@ export async function loadDocInputs(tx: Tx, orgId: string, ids: readonly string[
       buyerSnapshotJson: true, correctsInvoiceId: true, taxBreakdownJson: true, grossTotalCents: true, netTotalEurCents: true, taxTotalEurCents: true,
       fxRateMicros: true, fxRateSource: true, roundingCents: true,
       customer: { select: { name: true } },
+      costCenter: { select: { number: true, name: true } },
       finalDeductions: { select: { taxCategory: true, taxRate: true, grossCents: true, netCents: true, taxCents: true, downpaymentInvoiceId: true } },
       archivedDocuments: { where: { kind: "PDF" }, select: { sha256: true } },
     },
@@ -144,6 +146,7 @@ export async function loadDocInputs(tx: Tx, orgId: string, ids: readonly string[
         downpaymentInvoiceId: d.downpaymentInvoiceId,
       })),
       archiveSha256: r.archivedDocuments[0]?.sha256 ?? null,
+      kost1: kost1Value(r.costCenter),
     });
   }
   return out;
@@ -152,7 +155,7 @@ export async function loadDocInputs(tx: Tx, orgId: string, ids: readonly string[
 const PAYMENT_SELECT = {
   id: true, invoiceId: true, amountCents: true, paidAt: true, method: true, kind: true, provider: true, reference: true,
   providerPaymentId: true, isSkonto: true, skontoForPaymentId: true, reversesPaymentId: true,
-  invoice: { select: { number: true, currency: true, customerId: true, buyerSnapshotJson: true, customer: { select: { name: true } } } },
+  invoice: { select: { number: true, currency: true, customerId: true, buyerSnapshotJson: true, customer: { select: { name: true } }, costCenter: { select: { number: true, name: true } } } },
 } as const;
 
 type PaymentRow = Prisma.PaymentGetPayload<{ select: typeof PAYMENT_SELECT }>;
@@ -175,6 +178,7 @@ function toPaymentInput(r: PaymentRow): PaymentInput {
     isSkonto: r.isSkonto,
     skontoForPaymentId: r.skontoForPaymentId,
     reversesPaymentId: r.reversesPaymentId,
+    kost1: kost1Value(r.invoice.costCenter),
   };
 }
 

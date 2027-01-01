@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { buttonClass } from "@/components/ui/Button";
 
 export interface ContactRow {
   id: string;
@@ -120,7 +121,7 @@ export function ContactsPanel({ customerId, initialContacts }: { customerId: str
           const d = drafts[c.id];
           if (!d) return null;
           return (
-            <div key={c.id} className="space-y-2 rounded-[var(--radius-card)] border border-rule bg-sheet p-3">
+            <div key={c.id} className="space-y-2 card p-3">
               <div className="flex flex-wrap items-center gap-2">
                 {c.isDefault && <span className="rounded bg-pen-wash px-2 py-0.5 text-xs font-medium text-pen">Standard</span>}
               </div>
@@ -133,7 +134,7 @@ export function ContactsPanel({ customerId, initialContacts }: { customerId: str
                 <input className={input} placeholder="Mobil" value={d.mobile} onChange={(e) => setDraft(c.id, { mobile: e.target.value })} />
               </div>
               <div className="flex items-center gap-3">
-                <button type="button" onClick={() => save(c.id)} disabled={busyId === c.id} className="rounded-md bg-pen px-2 py-1 text-xs font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+                <button type="button" onClick={() => save(c.id)} disabled={busyId === c.id} className={buttonClass("primary", "sm")}>
                   Speichern
                 </button>
                 {!c.isDefault && (
@@ -152,7 +153,7 @@ export function ContactsPanel({ customerId, initialContacts }: { customerId: str
         {contacts.length === 0 && <p className="text-sm text-ink-muted">Noch keine Ansprechpartner.</p>}
       </div>
 
-      <div className="rounded-[var(--radius-card)] border border-rule bg-sheet p-4">
+      <div className="card p-4">
         <h3 className="mb-2 text-sm font-semibold text-ink">Neuer Ansprechpartner</h3>
         <div className="grid gap-2 sm:grid-cols-2">
           <input className={input} placeholder="Vorname" value={newFields.firstName} onChange={(e) => setNewFields((f) => ({ ...f, firstName: e.target.value }))} />
@@ -170,7 +171,7 @@ export function ContactsPanel({ customerId, initialContacts }: { customerId: str
           type="button"
           onClick={create}
           disabled={creating || !newFields.firstName.trim() || !newFields.lastName.trim()}
-          className="mt-3 rounded-md bg-pen px-3 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60"
+          className={`${buttonClass("primary", "sm")} mt-3`}
         >
           {creating ? "…" : "Ansprechpartner anlegen"}
         </button>

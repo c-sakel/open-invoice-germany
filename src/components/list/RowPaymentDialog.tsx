@@ -44,7 +44,7 @@ export function RowPaymentDialog({
     <dialog
       ref={ref}
       onClose={onClose}
-      className="w-full max-w-md rounded-lg border border-rule p-0 backdrop:bg-ink/40"
+      className="w-full max-w-md p-0"
       style={wide ? { maxWidth: "42rem" } : undefined}
     >
       <div className="p-5">

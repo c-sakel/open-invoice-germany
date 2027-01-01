@@ -31,7 +31,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     }
 
     if (input.action === "MARK_ACCEPTED" || input.action === "MARK_REJECTED") {
-      return NextResponse.json({ error: `${input.action} ist fuer Lieferscheine nicht gueltig.` }, { status: 400 });
+      return NextResponse.json({ error: `${input.action} ist für Lieferscheine nicht gültig.` }, { status: 400 });
     }
 
     const target = ACTION_TARGET[input.action];

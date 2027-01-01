@@ -61,7 +61,7 @@ export async function purgeApiRequestLogs(now: Date = new Date()): Promise<numbe
     } catch (e) {
       // Fehler-Isolation je Organisation (m4): eine defekte Organisation darf die
       // Bereinigung der uebrigen Organisationen in diesem Lauf nicht verhindern.
-      console.error(`purgeApiRequestLogs fehlgeschlagen fuer orgId=${orgId}:`, e);
+      console.error(`purgeApiRequestLogs fehlgeschlagen für orgId=${orgId}:`, e);
     }
   }
   return deleted;

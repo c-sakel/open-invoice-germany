@@ -51,7 +51,7 @@ export async function updateDraftDeliveryNote(
     const customerChanged = customerId !== note.customerId;
     // Mit Quelle bleibt der Kunde der Quelle: sonst verbraucht der Lieferschein die Restmenge eines fremden Kunden.
     if (customerChanged && note.sourceId) {
-      throw new DeliveryNoteValidationError("Der Kunde eines Lieferscheins mit Quelldokument kann nicht geaendert werden.");
+      throw new DeliveryNoteValidationError("Der Kunde eines Lieferscheins mit Quelldokument kann nicht geändert werden.");
     }
     const touchesParties = customerChanged || input.contactPersonId !== undefined || input.shippingAddressId !== undefined;
     if (touchesParties) {

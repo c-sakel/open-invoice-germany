@@ -9,6 +9,7 @@ import { DOC_TYPE_LABEL } from "@/lib/email/doc-type-labels";
 import { DOC_LANGUAGES, DOC_LANGUAGE_LABEL, type DocLanguage } from "@/lib/i18n/doc";
 import { TEMPLATE_PLACEHOLDERS } from "@/lib/template/placeholders";
 import { TextField, SelectField, CheckboxField, SubmitButton, ErrorBanner } from "./fields";
+import { buttonClass } from "@/components/ui/Button";
 
 export interface EmailTemplateFormData {
   id?: string;
@@ -55,7 +56,7 @@ export function EmailTemplateForm({
 
   return (
     <div className="grid gap-6 lg:grid-cols-3">
-      <ActionForm action={action} state={state} onReset={() => setDocType(template?.docType ?? "INVOICE")} className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 lg:col-span-2">
+      <ActionForm action={action} state={state} onReset={() => setDocType(template?.docType ?? "INVOICE")} className="space-y-4 card p-5 lg:col-span-2">
         <ErrorBanner message={state.error} />
         {state.ok && <p className="text-sm text-ledger">Vorlage gespeichert.</p>}
         {template?.id && <input type="hidden" name="id" value={template.id} />}
@@ -135,17 +136,17 @@ export function EmailTemplateForm({
 
         <div className="flex items-center gap-3">
           <SubmitButton>Vorlage speichern</SubmitButton>
-          <button type="button" onClick={loadPreview} disabled={previewBusy} className="rounded-md border border-rule-strong bg-sheet px-3 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60">
+          <button type="button" onClick={loadPreview} disabled={previewBusy} className={buttonClass("secondary", "sm")}>
             {previewBusy ? "…" : "Vorschau"}
           </button>
         </div>
 
         {preview && (
-          <div className="space-y-2 rounded-md border border-rule bg-paper p-3 text-sm">
+          <div className="space-y-2 card p-5 text-sm">
             <p className="font-medium text-ink">Betreff: {preview.subject}</p>
             <pre className="whitespace-pre-wrap font-sans text-ink-soft">{preview.body}</pre>
             {preview.warnings.length > 0 && (
-              <div className="rounded-md border border-seal/30 bg-seal/10 p-2 text-xs text-seal">
+              <div className="rounded-md bg-seal-tint/12 p-2 text-xs text-seal">
                 {preview.warnings.join(", ")}
               </div>
             )}
@@ -153,7 +154,7 @@ export function EmailTemplateForm({
         )}
       </ActionForm>
 
-      <aside className="space-y-2 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+      <aside className="space-y-2 card p-5 text-sm">
         <h3 className="font-semibold text-ink">Platzhalter</h3>
         <ul className="space-y-1">
           {[...TEMPLATE_PLACEHOLDERS, ...customFieldPlaceholders].map((p) => (

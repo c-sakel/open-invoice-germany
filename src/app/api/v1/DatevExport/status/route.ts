@@ -14,7 +14,7 @@ export const spec = {
   get: {
     path: "/api/v1/DatevExport/status",
     method: "GET",
-    summary: "DATEV-Status: Bestaetigung, exportierte Monate, Nachtraege in bereits exportierten Monaten",
+    summary: "DATEV-Status: Bestätigung, exportierte Monate, Nachträge in bereits exportierten Monaten",
     scope: "admin",
     response: apiDataResponseSchema(datevStatusSchema),
     errors: [401, 403, 429],

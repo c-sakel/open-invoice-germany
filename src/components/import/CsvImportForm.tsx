@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { buttonClass } from "@/components/ui/Button";
 
 interface RowError {
   line: number;
@@ -95,7 +96,7 @@ export function CsvImportForm({ resource, noun, listHref }: { resource: "contact
         <button
           type="submit"
           disabled={!file || busy}
-          className="rounded-md border border-rule-strong px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-50"
+          className={buttonClass("secondary")}
         >
           Vorschau prüfen
         </button>
@@ -175,7 +176,7 @@ export function CsvImportForm({ resource, noun, listHref }: { resource: "contact
               type="button"
               disabled={busy}
               onClick={() => void send("commit")}
-              className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-50"
+              className={buttonClass("primary")}
             >
               {preview.validRows} {noun} importieren
             </button>

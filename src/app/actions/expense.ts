@@ -22,6 +22,8 @@ function inputOf(fd: FormData) {
     receiptExpected: fd.get("receiptExpected") !== null,
     cancelNote: text(fd, "cancelNote"),
     remindOn: text(fd, "remindOn") || null,
+    // Ohne Kostenstellen gibt es das Feld nicht: dann bleibt alles, wie es ist.
+    ...(fd.has("costCenterId") ? { costCenterId: text(fd, "costCenterId") || null } : {}),
   };
 }
 

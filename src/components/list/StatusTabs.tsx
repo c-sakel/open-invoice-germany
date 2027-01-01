@@ -48,7 +48,7 @@ export function StatusTabs({
   }, [active]);
 
   return (
-    <nav aria-label="Status" className="flex snap-x gap-2 overflow-x-auto whitespace-nowrap py-1">
+    <nav aria-label="Status" className="flex snap-x gap-2 -mx-1 overflow-x-auto whitespace-nowrap px-1 pb-4 pt-1 mb-0">
       {tabs.map((tab) => {
         const isActive = tab.value === active;
         return (
@@ -60,7 +60,7 @@ export function StatusTabs({
             className={`snap-center ${chipClass(isActive)}`}
           >
             {tab.label}
-            {tab.count != null && <span className="ml-1.5 text-[13px] tabular-nums opacity-75">{tab.count}</span>}
+            {tab.count != null && <span className={`ml-1.5 text-[0.8125rem] tabular-nums ${isActive ? "" : "text-ink-muted"}`}>{tab.count}</span>}
           </Link>
         );
       })}

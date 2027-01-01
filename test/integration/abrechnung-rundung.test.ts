@@ -77,7 +77,7 @@ describe("letzte Teilrechnung ist der Rest", () => {
     const invoices = [];
     for (const permille of shares) invoices.push(await finalizeInvoice((await partial(q.id, { mode: "PERCENT", permille })).id, opts));
     expect(netByRate(invoices)).toEqual({ 19: a, 7: b });
-    await expect(partial(q.id, { mode: "PERCENT", permille: 1 })).rejects.toThrow(/uebersteigen|Betrag 0/);
+    await expect(partial(q.id, { mode: "PERCENT", permille: 1 })).rejects.toThrow(/übersteigen|Betrag 0/);
   });
 
   it("25,5 % und Belegrabatt", async () => {
@@ -116,8 +116,8 @@ describe("letzte Teilrechnung ist der Rest", () => {
   it("echte Ueberschreitung wird weiter abgelehnt, auch um einen Prozentpunkt", async () => {
     const q = await makeQuote([item({ unitNetPriceCents: 100_000 })]);
     await partial(q.id, { mode: "PERCENT", permille: 500 });
-    await expect(partial(q.id, { mode: "PERCENT", permille: 510 })).rejects.toThrow(/uebersteigen/);
-    await expect(partial(q.id, { mode: "NET_AMOUNT", amountCents: 50_010 })).rejects.toThrow(/uebersteigen/);
+    await expect(partial(q.id, { mode: "PERCENT", permille: 510 })).rejects.toThrow(/übersteigen/);
+    await expect(partial(q.id, { mode: "NET_AMOUNT", amountCents: 50_010 })).rejects.toThrow(/übersteigen/);
   });
 });
 
@@ -165,6 +165,6 @@ describe("Abschlaege decken die Gesamtleistung", () => {
     const third = await finalizeInvoice((await createDownpaymentInvoice(orgId, { ...a, sourceId: other.id }, opts)).id, opts);
     await dbInternal.documentRelation.create({ data: { orgId, fromType: "INVOICE", fromId: third.id, toType: "QUOTE", toId: q.id, relationType: "DOWNPAYMENT_OF" } });
     const f = await createFinalInvoice(orgId, { sourceType: "QUOTE", sourceId: q.id }, opts);
-    await expect(finalizeInvoice(f.id, opts)).rejects.toThrow(/uebersteigen/);
+    await expect(finalizeInvoice(f.id, opts)).rejects.toThrow(/übersteigen/);
   });
 });

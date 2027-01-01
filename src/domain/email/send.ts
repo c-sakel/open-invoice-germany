@@ -8,6 +8,7 @@
  * Postfach-Abruf (bounce.ts); DELIVERED gibt es nicht.
  */
 import { createHash } from "node:crypto";
+import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { buildStandardAttachments, attachmentDocTypeFor, pickStandardAttachments, type Attachment } from "@/domain/email/attachments";
 import { loadAttachmentForSend } from "@/domain/attachment/manage";
@@ -18,7 +19,7 @@ import { loadDocumentSettings } from "@/domain/document/settings";
 import { finalizeInvoice } from "@/domain/invoice/finalize";
 import { assertDunningSendable } from "@/domain/dunning/sendable";
 import { DeliveryNoteValidationError } from "@/domain/delivery-note/errors";
-import { createQueuedEmailLog, finishEmailLog } from "@/domain/email/email-log";
+import { createQueuedEmailLog, finishEmailLog, type CreateQueuedEmailLogInput } from "@/domain/email/email-log";
 import { setQuoteStatus, setDeliveryNoteStatus } from "@/domain/document/status";
 import { createSmtpProvider } from "@/lib/mail/smtp";
 import { withHtmlPart } from "@/domain/email/html-part";
@@ -39,7 +40,7 @@ export interface SendDocumentEmailResult {
 
 export class EmailAttachmentsTooLargeError extends Error {
   constructor(totalBytes: number) {
-    super(`Anhaenge ueberschreiten insgesamt ${MAX_EMAIL_ATTACHMENTS_TOTAL_BYTES / (1024 * 1024)} MB (${(totalBytes / (1024 * 1024)).toFixed(1)} MB).`);
+    super(`Anhänge überschreiten insgesamt ${MAX_EMAIL_ATTACHMENTS_TOTAL_BYTES / (1024 * 1024)} MB (${(totalBytes / (1024 * 1024)).toFixed(1)} MB).`);
     this.name = "EmailAttachmentsTooLargeError";
   }
 }
@@ -60,6 +61,8 @@ export async function sendDocumentEmail(
   provider?: MailProvider,
   /** Optional: unmittelbar vor dem QUEUED-Protokoll aufgerufen; `false` bricht ab (SendOwnershipLostError). */
   beforeQueue?: () => Promise<boolean>,
+  /** Optional: laeuft in DERSELBEN Transaktion wie das Anlegen des QUEUED-Protokolls; ein Wurf verhindert Protokoll und Versand. */
+  guardQueue?: (tx: Prisma.TransactionClient) => Promise<void>,
 ): Promise<SendDocumentEmailResult> {
   // Die Domain validiert selbst (G5, Lastenheft 55: kein Bypass ueber MCP oder eine
   // zukuenftige zweite Route). Die HTTP-Route parst zusaetzlich fuer eine fruehe 400-
@@ -170,7 +173,7 @@ export async function sendDocumentEmail(
     await releaseLock("NOT_SENT");
     throw new SendOwnershipLostError();
   }
-  const log = await createQueuedEmailLog({
+  const queued: CreateQueuedEmailLogInput = {
     orgId,
     docType: input.docType,
     docId: input.docId,
@@ -186,7 +189,14 @@ export async function sendDocumentEmail(
     attachmentsJson: JSON.stringify(attachmentsMeta),
     warningsJson: JSON.stringify(input.warnings),
     sentByUserId: actor,
-  }).catch(async (e: unknown) => {
+  };
+  const log = await (guardQueue
+    ? dbInternal.$transaction(async (tx) => {
+        await guardQueue(tx);
+        return createQueuedEmailLog(queued, tx);
+      })
+    : createQueuedEmailLog(queued)
+  ).catch(async (e: unknown) => {
     await releaseLock("NOT_SENT");
     throw e;
   });

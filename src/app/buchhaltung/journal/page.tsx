@@ -84,7 +84,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="space-y-6">
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Journal</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Journal</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         {ACCOUNTING_DISCLAIMER} Das Journal wird nie geändert; Korrekturen laufen ausschließlich über Gegenbuchungen (bei Handbuchungen und von Hand gelösten Buchungen unter „Gegenbuchen“).
       </p>

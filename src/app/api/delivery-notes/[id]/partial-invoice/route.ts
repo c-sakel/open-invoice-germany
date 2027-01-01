@@ -30,7 +30,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (e instanceof AuthRequiredError) return authRequiredResponse();
     // Nit (Fix-Welle): siehe /api/documents/[id]/partial-invoice/route.ts.
     if (e instanceof SyntaxError) {
-      return NextResponse.json({ error: "Ungueltiges JSON im Request-Body" }, { status: 400 });
+      return NextResponse.json({ error: "Ungültiges JSON im Request-Body" }, { status: 400 });
     }
     if (e instanceof z.ZodError) {
       return validationResponse(e);

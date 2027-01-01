@@ -67,7 +67,7 @@ export const mailboxStatusSchema = z.object({
   security: z.enum(["TLS", "STARTTLS"]),
   username: z.string().nullable().describe("Maskiert"),
   folder: z.string(),
-  fetchSince: z.string().nullable().describe("Kalendertag; aeltere Mails werden nicht abgerufen"),
+  fetchSince: z.string().nullable().describe("Kalendertag; ältere Mails werden nicht abgerufen"),
   allowedSenderDomains: z.array(z.string()),
   lastTestAt: z.string().nullable(),
   lastTestOk: z.boolean().nullable(),
@@ -82,7 +82,7 @@ export const mailboxStatusSchema = z.object({
 export const inboundMailSchema = z.object({
   objectName: z.literal("InboundMail"),
   id: z.string(),
-  status: z.enum(INBOUND_ATTACHMENT_STATUSES).describe("INBOX = zu sichten, ACCEPTED = uebernommen, DISCARDED = verworfen, DUPLICATE = Dublette, SKIPPED = uebersprungen"),
+  status: z.enum(INBOUND_ATTACHMENT_STATUSES).describe("INBOX = zu sichten, ACCEPTED = übernommen, DISCARDED = verworfen, DUPLICATE = Dublette, SKIPPED = übersprungen"),
   fileName: z.string(),
   mime: z.string(),
   size: z.number().int(),
@@ -91,7 +91,7 @@ export const inboundMailSchema = z.object({
   mail: z.object({
     internalDate: z.string().nullable(),
     fetchedAt: z.string().nullable(),
-    senderDomain: z.string().nullable().describe("Nur die Domain; der Absender ist nicht geprueft"),
+    senderDomain: z.string().nullable().describe("Nur die Domain; der Absender ist nicht geprüft"),
     subject: z.string().nullable(),
   }),
   incomingInvoiceId: z.string().nullable(),

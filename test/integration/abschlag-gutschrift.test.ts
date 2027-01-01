@@ -95,7 +95,7 @@ describe("Schlussrechnung nach Gutschrift auf den Abschlag", () => {
   it("nach einer Gutschrift ist der gutgeschriebene Teil wieder als Abschlag moeglich", async () => {
     const q = await makeQuote();
     const dp = await downpayment(q.id, { mode: "PERCENT", permille: 1000 });
-    await expect(draftDownpayment(q.id, { mode: "AMOUNT", amountCents: 100_000 })).rejects.toThrow(/uebersteigen/);
+    await expect(draftDownpayment(q.id, { mode: "AMOUNT", amountCents: 100_000 })).rejects.toThrow(/übersteigen/);
     await credit(dp.id, 100_000);
     await downpayment(q.id, { mode: "AMOUNT", amountCents: 100_000 });
     expect(await finalOf(q.id)).toMatchObject({ payableCents: 0, status: "PAID" });

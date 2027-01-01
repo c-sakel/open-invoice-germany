@@ -1,6 +1,5 @@
 import type { ChartDatum } from "./types";
 import { CHART_COLORS, CHART_FONT_SIZE, CHAR_WIDTH_FACTOR } from "./types";
-import { useId } from "react";
 import { ChartFrame } from "./ChartFrame";
 
 /**
@@ -28,7 +27,7 @@ import { ChartFrame } from "./ChartFrame";
  * fuer lange Kundennamen, bei voller UND reduzierter `viewBoxWidth`.
  *
  * Phase 16f: Schrift fest 12 (kein Mitskalieren; lange Beschriftungen werden gekuerzt, der
- * volle Text bleibt im <title>/der Tabelle), optionale Vergleichsreihe (schmaler, schraffierter
+ * volle Text bleibt im <title>/der Tabelle), optionale Vergleichsreihe (schmaler, heller
  * Balken links), `hideZero` blendet Nullwerte aus.
  */
 export function BarChart({
@@ -62,14 +61,13 @@ export function BarChart({
   const keep = rawData.map((d) => !hideZero || d.value !== 0);
   const data = rawData.filter((_, i) => keep[i]);
   const compare = rawCompare?.filter((_, i) => keep[i]);
-  const patternId = useId();
   const compareValues = compare?.map((c) => c.value) ?? [];
   const domainMin = Math.min(0, ...data.map((d) => d.value), ...compareValues);
   const domainMax = Math.max(0, ...data.map((d) => d.value), ...compareValues);
   const width = viewBoxWidth;
   const height = orientation === "horizontal" ? data.length * (compare ? 44 : 34) + 20 : 240;
   const extraColumns = compare ? [{ header: compareLabel, values: data.map((_, i) => compare[i]?.valueLabel ?? "") }] : undefined;
-  const geometry = { domainMin, domainMax, width, color, compare, compareLabel, patternId };
+  const geometry = { domainMin, domainMax, width, color, compare, compareLabel };
 
   return (
     <ChartFrame
@@ -86,19 +84,11 @@ export function BarChart({
         compare && orientation === "vertical"
           ? [
               { label: seriesLabel ?? "Aktuell", color: color ?? CHART_COLORS.primary },
-              { label: compareLabel, color: CHART_COLORS.second, hatched: true },
+              { label: compareLabel, color: CHART_COLORS.compare },
             ]
           : undefined
       }
     >
-      {compare && (
-        <defs>
-          <pattern id={patternId} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="4" height="4" fill={CHART_COLORS.second} fillOpacity={0.4} />
-            <line x1="0" y1="0" x2="0" y2="4" stroke={CHART_COLORS.second} strokeWidth={2} />
-          </pattern>
-        </defs>
-      )}
       {orientation === "horizontal" ? renderHorizontal(data, geometry) : renderVertical(data, { ...geometry, height })}
     </ChartFrame>
   );
@@ -111,7 +101,6 @@ interface Geometry {
   color?: string;
   compare?: ChartDatum[];
   compareLabel: string;
-  patternId: string;
 }
 
 /** Runde Tickwerte (Cent) ueber [min, max]: Schrittweite 1/2/5 x 10^n Euro, inklusive 0. */
@@ -144,26 +133,24 @@ function truncate(text: string, maxChars: number): string {
 function CompareRect({
   datum,
   compareLabel,
-  patternId,
   ...rect
 }: {
   datum: ChartDatum;
   compareLabel: string;
-  patternId: string;
   x: number;
   y: number;
   width: number;
   height: number;
 }) {
   return (
-    <rect {...rect} fill={`url(#${patternId})`} stroke={CHART_COLORS.second} strokeOpacity={0.4} opacity={0.4}>
+    <rect {...rect} rx={Math.min(5, rect.width / 2, rect.height / 2)} fill={CHART_COLORS.compare}>
       <title>{`${compareLabel} ${datum.label}: ${datum.valueLabel}`}</title>
     </rect>
   );
 }
 
 function renderVertical(data: ChartDatum[], g: Geometry & { height: number }) {
-  const { domainMin, domainMax, width, height, color, compare, compareLabel, patternId } = g;
+  const { domainMin, domainMax, width, height, color, compare, compareLabel } = g;
   const fontSize = CHART_FONT_SIZE;
   const padTop = 10;
   const padBottom = 30;
@@ -229,7 +216,6 @@ function renderVertical(data: ChartDatum[], g: Geometry & { height: number }) {
               <CompareRect
                 datum={c}
                 compareLabel={compareLabel}
-                patternId={patternId}
                 x={groupX}
                 y={scaleY(Math.max(0, c.value))}
                 width={compareWidth}
@@ -241,6 +227,7 @@ function renderVertical(data: ChartDatum[], g: Geometry & { height: number }) {
               y={barTop}
               width={mainWidth}
               height={barBottom - barTop}
+              rx={Math.min(5, mainWidth / 2, (barBottom - barTop) / 2)}
               fill={d.color ?? color ?? CHART_COLORS.primary}
               className="transition-opacity hover:opacity-80"
             >
@@ -268,7 +255,7 @@ function renderVertical(data: ChartDatum[], g: Geometry & { height: number }) {
 }
 
 function renderHorizontal(data: ChartDatum[], g: Geometry) {
-  const { domainMin, domainMax, width, color, compare, compareLabel, patternId } = g;
+  const { domainMin, domainMax, width, color, compare, compareLabel } = g;
   const fontSize = CHART_FONT_SIZE;
   const rowHeight = compare ? 44 : 34;
   const padTop = 10;
@@ -325,6 +312,7 @@ function renderHorizontal(data: ChartDatum[], g: Geometry) {
               y={barY}
               width={barEnd - barStart}
               height={barHeight}
+              rx={Math.min(6, (barEnd - barStart) / 2)}
               fill={d.color ?? color ?? CHART_COLORS.primary}
               className="transition-opacity hover:opacity-80"
             >
@@ -334,7 +322,6 @@ function renderHorizontal(data: ChartDatum[], g: Geometry) {
               <CompareRect
                 datum={c}
                 compareLabel={compareLabel}
-                patternId={patternId}
                 x={scaleX(Math.min(0, c.value))}
                 y={centerY + 1}
                 width={scaleX(Math.max(0, c.value)) - scaleX(Math.min(0, c.value))}

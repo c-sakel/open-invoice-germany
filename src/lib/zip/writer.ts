@@ -56,7 +56,7 @@ export class ZipWriter {
   private async write(chunk: Buffer): Promise<void> {
     this.assertWritable();
     this.offset += chunk.length;
-    if (this.offset > LIMIT) throw new Error("ZIP64 wird nicht unterstuetzt: Archiv waere groesser als 4 GiB.");
+    if (this.offset > LIMIT) throw new Error("ZIP64 wird nicht unterstützt: Archiv wäre größer als 4 GiB.");
     if (this.out.write(chunk)) return;
     await new Promise<void>((resolve) => {
       const done = () => {
@@ -97,7 +97,7 @@ export class ZipWriter {
   async addFile(name: string, input: Buffer | Readable): Promise<void> {
     const data = Buffer.isBuffer(input) && input.length > SYNC_DEFLATE_MAX ? Readable.from([input]) : input;
     if (this.finished) throw new Error("ZIP ist bereits abgeschlossen.");
-    if (this.entries.length >= MAX_ENTRIES) throw new Error("ZIP64 wird nicht unterstuetzt: mehr als 65535 Dateien.");
+    if (this.entries.length >= MAX_ENTRIES) throw new Error("ZIP64 wird nicht unterstützt: mehr als 65535 Dateien.");
     const nameBuf = Buffer.from(name, "utf8");
     if (nameBuf.length > 0xffff) throw new Error("Dateiname zu lang.");
     const key = name.toLowerCase();
@@ -106,7 +106,7 @@ export class ZipWriter {
     const offset = this.offset;
 
     if (Buffer.isBuffer(data)) {
-      if (data.length > LIMIT) throw new Error("ZIP64 wird nicht unterstuetzt: Datei groesser als 4 GiB.");
+      if (data.length > LIMIT) throw new Error("ZIP64 wird nicht unterstützt: Datei größer als 4 GiB.");
       const compressed = deflateRawSync(data);
       const crc = crc32(data);
       await this.write(this.localHeader(nameBuf, FLAG_UTF8, crc, compressed.length, data.length));
@@ -138,7 +138,7 @@ export class ZipWriter {
           const chunk = Buffer.isBuffer(raw) ? raw : Buffer.from(raw as string, "utf8");
           crc = crc32(chunk, crc);
           size += chunk.length;
-          if (size > LIMIT) throw new Error("ZIP64 wird nicht unterstuetzt: Datei groesser als 4 GiB.");
+          if (size > LIMIT) throw new Error("ZIP64 wird nicht unterstützt: Datei größer als 4 GiB.");
           if (deflate.destroyed) throw new Error("ZIP-Schreiben abgebrochen.");
           if (!deflate.write(chunk)) await new Promise<void>((r) => { deflate.once("drain", () => r()); deflate.once("close", () => r()); });
         }
@@ -149,7 +149,7 @@ export class ZipWriter {
       }
     })();
     await Promise.all([feed, consume]);
-    if (compressedSize > LIMIT) throw new Error("ZIP64 wird nicht unterstuetzt: Datei groesser als 4 GiB.");
+    if (compressedSize > LIMIT) throw new Error("ZIP64 wird nicht unterstützt: Datei größer als 4 GiB.");
     const dd = Buffer.alloc(16);
     dd.writeUInt32LE(0x08074b50, 0);
     dd.writeUInt32LE(crc, 4);

@@ -12,7 +12,7 @@ export function PreviewPagesView({ state, onRetry }: { state: LivePreviewState; 
   return (
     <div className="space-y-3">
       {error && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 whitespace-pre-line rounded-[var(--radius-control)] border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 whitespace-pre-line rounded-[var(--radius-control)] bg-stamp-tint/12 p-3 text-sm text-stamp">
           <span className="min-w-0">{error}</span>
           <Button variant="secondary" size="sm" onClick={onRetry} disabled={loading}>
             Neu laden
@@ -47,7 +47,7 @@ export function previewStatus(state: LivePreviewState): string {
 export function OpenPdfLink({ state }: { state: LivePreviewState }) {
   if (!state.value) return null;
   return (
-    <a href={state.value.pdf} target="_blank" rel="noopener" className="inline-flex min-h-8 items-center rounded-[var(--radius-control)] px-2 text-[13px] font-medium text-pen hover:bg-well">
+    <a href={state.value.pdf} target="_blank" rel="noopener" className="inline-flex min-h-8 items-center rounded-[var(--radius-control)] px-2 text-[0.8125rem] font-medium text-pen hover:bg-well">
       PDF öffnen
     </a>
   );

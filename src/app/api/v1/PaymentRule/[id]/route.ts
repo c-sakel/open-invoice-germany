@@ -33,7 +33,7 @@ export const spec = {
   update: {
     path: "/api/v1/PaymentRule/{id}",
     method: "PATCH",
-    summary: "Regel nach Zahlungseingang aendern (nur uebergebene Felder; archivierte Regeln nicht)",
+    summary: "Regel nach Zahlungseingang ändern (nur übergebene Felder; archivierte Regeln nicht)",
     scope: "admin",
     request: { body: paymentRuleUpdateSchema },
     response: apiDataResponseSchema(paymentRuleSchema),
@@ -42,7 +42,7 @@ export const spec = {
   archive: {
     path: "/api/v1/PaymentRule/{id}",
     method: "DELETE",
-    summary: "Regel archivieren (nie hart geloescht; bereits erzeugte Laeufe bleiben erhalten)",
+    summary: "Regel archivieren (nie hart gelöscht; bereits erzeugte Läufe bleiben erhalten)",
     scope: "admin",
     response: apiDataResponseSchema(paymentRuleSchema),
     errors: [401, 403, 404, 429],

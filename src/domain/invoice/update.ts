@@ -16,6 +16,7 @@ import { matchLines, normalizeLines } from "@/domain/document/lines";
 import { noteLinesOfSource, reattachNoteLines } from "@/domain/delivery-note/source-lines";
 import { resolveLineOssCategories } from "@/domain/product/oss-snapshot";
 import { resolveBuyerSnapshot } from "@/domain/document/snapshot-input";
+import { assertAssignable } from "@/domain/cost-center/manage";
 import { NotFoundError } from "@/domain/errors";
 import { isShareLine } from "./share-label";
 import { normalizeCardFields } from "./direct-debit";
@@ -63,7 +64,7 @@ export async function updateDraftInvoice(
     const invoice = await tx.invoice.findFirst({ where: { id, orgId }, include: { lines: { orderBy: { position: "asc" } } } });
     if (!invoice) throw new NotFoundError(`Rechnung ${id} nicht gefunden.`);
     if (invoice.status !== "DRAFT") {
-      throw new InvoiceUpdateError(`Nur Entwuerfe (DRAFT) koennen bearbeitet werden (aktueller Status "${invoice.status}").`);
+      throw new InvoiceUpdateError(`Nur Entwürfe (DRAFT) können bearbeitet werden (aktueller Status "${invoice.status}").`);
     }
 
     if (input.customerId && input.customerId !== invoice.customerId) {
@@ -117,6 +118,11 @@ export async function updateDraftInvoice(
     if (input.subject !== undefined) { data.subject = input.subject; changedFields.push("subject"); }
     if (input.orderNumber !== undefined) { data.orderNumber = input.orderNumber; changedFields.push("orderNumber"); }
     if (input.internalReference !== undefined) { data.internalReference = input.internalReference; changedFields.push("internalReference"); }
+    if (input.costCenterId !== undefined && input.costCenterId !== invoice.costCenterId) {
+      if (input.costCenterId !== null) await assertAssignable(tx, orgId, input.costCenterId);
+      data.costCenterId = input.costCenterId;
+      changedFields.push("costCenterId");
+    }
     if (input.contactPersonId !== undefined) { data.contactPersonId = input.contactPersonId; changedFields.push("contactPersonId"); }
     if (input.billingAddressId !== undefined) { data.billingAddressId = input.billingAddressId; changedFields.push("billingAddressId"); }
     if (input.shippingAddressId !== undefined) { data.shippingAddressId = input.shippingAddressId; changedFields.push("shippingAddressId"); }
@@ -170,7 +176,7 @@ export async function updateDraftInvoice(
     if (input.skonto1Permille === null || input.skonto1Days === null) input.skonto1Permille = input.skonto1Days = null;
     if (input.skonto2Permille === null || input.skonto2Days === null) input.skonto2Permille = input.skonto2Days = null;
     if (input.skonto1Days === null && (input.skonto2Days !== undefined ? input.skonto2Days : invoice.skonto2Days) !== null) {
-      throw new InvoiceUpdateError("Skonto 2 ist nur zusammen mit Skonto 1 zulaessig; bitte auch Skonto 2 leeren.");
+      throw new InvoiceUpdateError("Skonto 2 ist nur zusammen mit Skonto 1 zulässig; bitte auch Skonto 2 leeren.");
     }
     if (input.skonto1Permille !== undefined) { data.skonto1Permille = input.skonto1Permille; changedFields.push("skonto1Permille"); }
     if (input.skonto1Days !== undefined) { data.skonto1Days = input.skonto1Days; changedFields.push("skonto1Days"); }
@@ -213,7 +219,7 @@ export async function updateDraftInvoice(
       const knownOrigins = new Set(invoice.lines.map((l) => l.recurringInvoiceId));
       const origins = (input.lines ?? []).map((l) => l.recurringInvoiceId ?? null);
       if (origins.some((o) => o !== null && !knownOrigins.has(o))) {
-        throw new InvoiceUpdateError("recurringInvoiceId einer Position muss zu einer Position dieses Entwurfs gehoeren.");
+        throw new InvoiceUpdateError("recurringInvoiceId einer Position muss zu einer Position dieses Entwurfs gehören.");
       }
       // Phase 16e: OSS-Kategorie-Snapshot neu aufloesen (explizit > Produkt der Org > null).
       const ossCategories = normalizedInput ? await resolveLineOssCategories(tx, orgId, normalizedInput) : [];

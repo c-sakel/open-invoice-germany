@@ -81,10 +81,10 @@ export function IncomeDropzone() {
       >
         <p className="text-ink-soft">Rechnungen aus einem anderen Programm hochladen</p>
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-          <Button variant="primary" disabled={busy} onClick={() => input.current?.click()} className="min-h-12 sm:min-h-0">
+          <Button variant="primary" disabled={busy} onClick={() => input.current?.click()} >
             {busy ? "Wird hochgeladen…" : "Dateien auswählen"}
           </Button>
-          <Link href="/einnahmen/neu" className={`${buttonClass("secondary")} min-h-12 sm:min-h-0`}>
+          <Link href="/einnahmen/neu" className={buttonClass("secondary")}>
             Ohne Datei erfassen
           </Link>
         </div>
@@ -105,7 +105,7 @@ export function IncomeDropzone() {
         {entries.length > 0 ? (
           <ul className="space-y-1 text-sm" aria-label="Ergebnis je Datei">
             {entries.map((e, i) => (
-              <li key={`${i}-${e.name}`} className="rounded-md border border-rule bg-sheet px-3 py-2">
+              <li key={`${i}-${e.name}`} className="rounded-md bg-well px-3 py-2">
                 <span className="font-medium break-all text-ink">{e.name}</span>
                 <span className="block text-ink-soft">
                   <Outcome entry={e} />

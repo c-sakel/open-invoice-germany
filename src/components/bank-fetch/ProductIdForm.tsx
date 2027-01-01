@@ -30,9 +30,9 @@ export function ProductIdForm({ configured }: { configured: boolean }) {
   }
 
   return (
-    <section aria-label="Produkt-ID" className="space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+    <section aria-label="Produkt-ID" className="space-y-3 card p-5 text-sm">
       <h2 className="font-semibold text-ink">Produkt-ID</h2>
-      <p role="note" className="max-w-3xl rounded-md border border-rule bg-paper p-3 text-ink-soft">
+      <p role="note" className="max-w-3xl card p-5 text-ink-soft">
         {PRODUCT_ID_NOTICE}{" "}
         <a href={FINTS_ORG_URL} target="_blank" rel="noopener noreferrer" className="text-pen underline">
           fints.org

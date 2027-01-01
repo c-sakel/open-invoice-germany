@@ -8,6 +8,7 @@ import { rateLimit, RateLimitError } from "@/lib/rate-limit";
 import { clientIpFromHeaders } from "@/lib/http/client-ip";
 import { DecisionForm } from "./DecisionForm";
 import { LineItemsTable } from "@/components/LineItemsTable";
+import { buttonClass } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +43,7 @@ export default async function AngebotPage({ params }: { params: Promise<{ token:
         const de = docStrings("de").publicOffer.rateLimit;
         const en = docStrings("en").publicOffer.rateLimit;
         return (
-          <div className="rounded-lg border border-seal/30 bg-seal/10 p-6 text-center">
+          <div className="rounded-lg bg-seal-tint/12 p-6 text-center">
             <p className="text-lg font-medium text-seal">
               {de.title} / {en.title}
             </p>
@@ -71,10 +72,10 @@ export default async function AngebotPage({ params }: { params: Promise<{ token:
   if (link.decidedAt) {
     return (
       <div lang={lang} className="space-y-4">
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">
           {kindTitle} {data.number}
         </h1>
-        <div className="rounded-[var(--radius-card)] border border-rule bg-sheet p-6 text-center">
+        <div className="card p-6 text-center">
           <p className="text-lg font-medium text-ink">
             {t.thanks(formatDocDate(link.decidedAt, lang), link.decision === "ACCEPTED")}
           </p>
@@ -87,19 +88,19 @@ export default async function AngebotPage({ params }: { params: Promise<{ token:
   return (
     <div lang={lang} className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">
           {kindTitle} {data.number}
         </h1>
         <a
           href={`/api/public/angebot/${token}/pdf`}
-          className="rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
+          className={buttonClass("secondary", "sm")}
         >
           {t.downloadPdf}
         </a>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+        <div className="card p-5 text-sm">
           <h2 className="mb-2 font-semibold text-ink">{t.sender}</h2>
           <p className="text-ink-soft">{data.seller.name}</p>
           <p className="text-ink-soft">{data.seller.addressLine1}</p>
@@ -108,7 +109,7 @@ export default async function AngebotPage({ params }: { params: Promise<{ token:
           </p>
           {data.seller.email && <p className="text-ink-soft">{data.seller.email}</p>}
         </div>
-        <div className="rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+        <div className="card p-5 text-sm">
           <h2 className="mb-2 font-semibold text-ink">{t.keyData}</h2>
           <dl className="grid grid-cols-2 gap-y-1 text-ink-soft">
             <dt>{t.quoteNumber}</dt>

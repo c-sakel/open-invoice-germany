@@ -63,7 +63,7 @@ export default async function GeldvorschauPage() {
     <div className="space-y-6">
       {header}
       {lowest.endCents < 0 ? (
-        <p role="alert" className="rounded-md bg-stamp/10 px-4 py-3 text-sm text-ink">
+        <p role="alert" className="rounded-md bg-stamp-tint/12 px-4 py-3 text-sm text-ink">
           <span className="font-medium">Das Geld könnte knapp werden.</span> In der Woche ab {formatIsoDayDe(f.weeks.find((w) => w.endCents < 0)!.from)} läge der Kontostand erstmals unter null.
         </p>
       ) : null}

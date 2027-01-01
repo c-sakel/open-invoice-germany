@@ -12,9 +12,9 @@ export interface TagChipItem {
  *  "slate" zurueck statt eine kaputte Klasse zu rendern. */
 const COLOR_CLS: Record<TagColor, string> = {
   slate: "bg-well text-ink-soft",
-  rose: "bg-stamp/10 text-stamp",
-  amber: "bg-seal/10 text-seal",
-  emerald: "bg-ledger/10 text-ledger",
+  rose: "bg-stamp-tint/12 text-stamp",
+  amber: "bg-seal-tint/12 text-seal",
+  emerald: "bg-ledger-tint/12 text-ledger",
   sky: "bg-pen-wash text-pen",
   indigo: "bg-pen-wash text-pen",
   violet: "bg-pen-wash text-pen",
@@ -33,7 +33,7 @@ export function tagColorClass(color: string): string {
  */
 export function TagChips({ tags, size = "sm" }: { tags: TagChipItem[]; size?: "sm" | "xs" }) {
   if (tags.length === 0) return null;
-  const textCls = size === "xs" ? "text-[11px]" : "text-xs";
+  const textCls = size === "xs" ? "text-[0.6875rem]" : "text-xs";
   return (
     <span className="flex flex-wrap gap-1">
       {tags.map((t) => (

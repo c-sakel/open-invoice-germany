@@ -126,7 +126,7 @@ describe("Bildanlagen im Postfach", () => {
     expect((await rowsOf(orgId)).map((x) => [x.status, x.skipReason])).toEqual([["INBOX", null], ["SKIPPED", "INLINE"]]);
   });
 
-  it("Kleinstbild (2 KB) wird uebersprungen (SMALL_IMAGE), GIF bleibt TYPE", async () => {
+  it("Kleinstbild (2 KB) wird übersprungen (SMALL_IMAGE), GIF bleibt TYPE", async () => {
     const orgId = await mkOrg("Klein");
     const c = new FakeMailboxClient({
       mails: [mail("1", [

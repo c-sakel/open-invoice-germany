@@ -119,7 +119,7 @@ export function BlockOrderList({
       {reorder.indicator && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed z-40 h-0.5 bg-pen"
+          className="pointer-events-none fixed z-40 h-0.5 bg-pen-fill"
           style={{ top: reorder.indicator.top - 1, left: reorder.indicator.left, width: reorder.indicator.width }}
         />
       )}

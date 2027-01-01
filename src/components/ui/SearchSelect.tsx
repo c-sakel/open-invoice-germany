@@ -342,11 +342,10 @@ export function SearchSelect({
         open={open && !disabled}
         onClose={close}
         matchAnchorWidth
-        sheetOnMobile
         role="listbox"
         id={listboxId}
         aria-label={label}
-        className="rounded-md border border-rule bg-sheet text-sm shadow-lg"
+        className="rounded-md bg-sheet-raised text-sm shadow-float ring-1 ring-rule"
       >
         {showRecentHeading && <div className="px-3 pt-2 text-xs font-medium text-ink-muted">Zuletzt verwendet</div>}
         {loading && items.length === 0 && <div aria-hidden="true" className="px-3 py-2 text-ink-muted">Lädt…</div>}

@@ -22,7 +22,7 @@ export default async function AssetDetailPage({ params }: { params: Promise<{ id
   if (gate.state !== "ON") {
     return (
       <div className="space-y-6">
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Anlagegut</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Anlagegut</h1>
         <AssetGateNotice gate={gate} />
       </div>
     );
@@ -43,7 +43,7 @@ export default async function AssetDetailPage({ params }: { params: Promise<{ id
           Zurück zu den Anlagen
         </Link>
       </p>
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{`${asset.number} ${asset.name}`}</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">{`${asset.number} ${asset.name}`}</h1>
       <p className="max-w-3xl text-sm text-ink-soft">{ACCOUNTING_DISCLAIMER}</p>
       <Card title="Stammdaten">
         <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[14rem_1fr]">
@@ -83,7 +83,7 @@ export default async function AssetDetailPage({ params }: { params: Promise<{ id
         {asset.plan.length === 0 ? (
           <p className="text-sm text-ink-muted">Kein Plan: die Eröffnungsbuchung des Altbestands fehlt oder das Anlagegut ist storniert.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0}>
             <table className="w-full max-w-xl text-left text-sm">
               <caption className="sr-only">Abschreibungsplan</caption>
               <thead className="border-b border-rule text-xs text-ink-muted">
@@ -110,7 +110,7 @@ export default async function AssetDetailPage({ params }: { params: Promise<{ id
         {asset.events.length === 0 ? (
           <p className="text-sm text-ink-muted">Noch keine Ereignisse.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0}>
             <table className="w-full text-left text-sm">
               <caption className="sr-only">Ereignisse</caption>
               <thead className="border-b border-rule text-xs text-ink-muted">

@@ -14,6 +14,7 @@ import { getActiveOrg } from "@/lib/org";
 import { unitLabel } from "@/lib/units";
 import { searchParam } from "@/schemas/list-search";
 import { productListPageSchema } from "@/schemas/product-list";
+import { chipClass } from "@/components/ui/chip";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,7 @@ export default async function LagerPage({ searchParams }: { searchParams: Promis
   type Row = (typeof page.rows)[number];
   const total = (r: Row) => levels.get(r.id)?.totalMilli ?? 0;
   const tab = (href: string, label: string, on: boolean) => (
-    <Link href={href} aria-current={on ? "true" : undefined} className={`inline-flex min-h-9 items-center rounded-full px-3 text-sm font-medium ${on ? "bg-pen-wash text-pen" : "text-ink-soft hover:bg-well"}`}>
+    <Link href={href} aria-current={on ? "true" : undefined} className={chipClass(on)}>
       {label}
     </Link>
   );
@@ -44,7 +45,7 @@ export default async function LagerPage({ searchParams }: { searchParams: Promis
         {tab(listHref("/lager", { q: input.q }), "Alle", !low)}
         {tab(listHref("/lager", { q: input.q, bestand: "niedrig" }), "Bald leer", low)}
       </div>
-      <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
+      <div className="card p-2 sm:p-3">
         <DataTable
           caption="Artikel mit Lagerbestand"
           rows={page.rows}

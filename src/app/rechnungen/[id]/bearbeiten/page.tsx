@@ -11,6 +11,7 @@ import { listAttachments } from "@/domain/attachment/manage";
 import { loadPrintSettings, effectivePrintOptions } from "@/domain/settings/print";
 import { printOptionsOverrideSchema } from "@/schemas";
 import { listLayouts } from "@/lib/pdf/layouts/registry";
+import { costCenterOptions } from "@/domain/cost-center/manage";
 import { effectiveTaxScheme } from "@/lib/small-business";
 import { loadEditorProducts } from "@/domain/product/lookup";
 
@@ -28,13 +29,14 @@ export default async function BearbeitenPage({ params }: { params: Promise<{ id:
   // Nur Entwuerfe sind bearbeitbar (GoBD, Lastenheft 51).
   if (inv.status !== "DRAFT") redirect(`/rechnungen/${id}`);
 
-  const [bootstrap, products, paymentMethods, attachments, documentSettings] = await Promise.all([
+  const [bootstrap, products, paymentMethods, attachments, documentSettings, costCenters] = await Promise.all([
     // Nur der Kunde des Entwurfs (auch archiviert) samt Kontakten/Adressen.
     loadEditorCustomerBootstrap(org.id, inv.customerId, true),
     loadEditorProducts(org.id),
     listPaymentMethods(org.id),
     listAttachments(org.id, "INVOICE", inv.id),
     loadDocumentSettings(org.id),
+    costCenterOptions(org.id, inv.costCenterId),
   ]);
 
   const paymentMethodOptions = paymentMethods.filter((m) => m.isActive && m.code !== "SKONTO").map((m) => ({ id: m.id, name: m.name, paymentTermsDays: m.paymentTermsDays, untdidCode: m.untdidCode }));
@@ -62,6 +64,7 @@ export default async function BearbeitenPage({ params }: { params: Promise<{ id:
       contacts={contacts}
       addresses={addresses}
       layouts={listLayouts()}
+      costCenters={costCenters}
       effectivePrintOptions={effectivePrint}
       printOverride={printOverride}
       attachments={attachments.map((a) => ({ id: a.id, filename: a.filename, mime: a.mime, sizeBytes: a.sizeBytes }))}

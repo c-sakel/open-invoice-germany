@@ -12,11 +12,11 @@ function formatKb(bytes: number): string {
 }
 
 const STATUS_BADGE: Record<string, string> = {
-  SENT: "bg-ledger/10 text-ledger",
-  FAILED: "bg-stamp/10 text-stamp",
+  SENT: "bg-ledger-tint/12 text-ledger",
+  FAILED: "bg-stamp-tint/12 text-stamp",
   QUEUED: "bg-well text-ink-soft",
-  DELIVERED: "bg-ledger/10 text-ledger",
-  BOUNCED: "bg-stamp/10 text-stamp",
+  DELIVERED: "bg-ledger-tint/12 text-ledger",
+  BOUNCED: "bg-stamp-tint/12 text-stamp",
 };
 const STATUS_LABEL: Record<string, string> = {
   SENT: "Gesendet",
@@ -34,7 +34,7 @@ export async function EmailHistory({ docType, docId }: { docType: EmailDocType; 
   });
 
   return (
-    <section className="space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+    <section className="space-y-3 card p-5">
       <h2 className="font-semibold text-ink">E-Mail-Verlauf</h2>
       {logs.length === 0 ? (
         <p className="text-sm text-ink-muted">Noch keine E-Mails versendet.</p>

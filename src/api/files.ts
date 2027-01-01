@@ -68,7 +68,7 @@ async function assertXRechnungValid(orgId: string, invoiceId: string, data: EInv
  */
 export async function getDocumentFile(orgId: string, kind: DocumentFileKind, document: string, format: DocumentFileFormat = "pdf"): Promise<DocumentFile> {
   if (format !== "pdf" && kind !== "INVOICE") {
-    throw new InvalidOperationError(`${format} ist nur fuer kind=INVOICE verfuegbar.`);
+    throw new InvalidOperationError(`${format} ist nur für kind=INVOICE verfügbar.`);
   }
 
   if (kind === "INVOICE") {
@@ -87,12 +87,12 @@ export async function getDocumentFile(orgId: string, kind: DocumentFileKind, doc
       return { buffer: await getArchivedInvoiceFile(orgId, inv.id, "PDF"), mimeType: "application/pdf", filenameBase };
     }
     if (format === "xrechnung") {
-      if (inv.status === "DRAFT") throw new InvalidOperationError("XRechnung nur fuer festgeschriebene Rechnungen. Zuerst finalisieren.");
+      if (inv.status === "DRAFT") throw new InvalidOperationError("XRechnung nur für festgeschriebene Rechnungen. Zuerst finalisieren.");
       const ubl = await getArchivedInvoiceFile(orgId, inv.id, "UBL");
       await assertXRechnungValid(orgId, inv.id, data, ubl);
       return { buffer: ubl, mimeType: "application/xml", filenameBase };
     }
-    if (inv.status === "DRAFT") throw new InvalidOperationError("ZUGFeRD nur fuer festgeschriebene Rechnungen. Zuerst finalisieren.");
+    if (inv.status === "DRAFT") throw new InvalidOperationError("ZUGFeRD nur für festgeschriebene Rechnungen. Zuerst finalisieren.");
     await assertXRechnungValid(orgId, inv.id, data, await getArchivedInvoiceFile(orgId, inv.id, "UBL"));
     return { buffer: await getArchivedInvoiceFile(orgId, inv.id, "PDF"), mimeType: "application/pdf", filenameBase };
   }

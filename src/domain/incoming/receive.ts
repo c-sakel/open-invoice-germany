@@ -214,7 +214,7 @@ const clip = (v: string | null | undefined): string | null => (v ? v.slice(0, PR
  */
 export async function previewIncomingFile(bytes: Uint8Array): Promise<IncomingFilePreview> {
   if (bytes.byteLength === 0) throw new IncomingFormatError("Die Datei ist leer.", "EMPTY");
-  if (bytes.byteLength > MAX_INCOMING_BYTES) throw new IncomingFormatError("Die Datei ist zu gross (maximal 15 MB).", "TOO_LARGE");
+  if (bytes.byteLength > MAX_INCOMING_BYTES) throw new IncomingFormatError("Die Datei ist zu groß (maximal 15 MB).", "TOO_LARGE");
   const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const cls = await classifyReceipt(bytes, `preview:${sha256Hex(buf)}`);
   const p = cls.parsed;
@@ -234,7 +234,7 @@ export async function previewIncomingFile(bytes: Uint8Array): Promise<IncomingFi
 
 export async function receiveIncomingInvoice(orgId: string, bytes: Uint8Array, opts: ReceiveOptions): Promise<ReceiveResult> {
   if (bytes.byteLength === 0) throw new IncomingFormatError("Die Datei ist leer.", "EMPTY");
-  if (bytes.byteLength > MAX_INCOMING_BYTES) throw new IncomingFormatError("Die Datei ist zu gross (maximal 15 MB).", "TOO_LARGE");
+  if (bytes.byteLength > MAX_INCOMING_BYTES) throw new IncomingFormatError("Die Datei ist zu groß (maximal 15 MB).", "TOO_LARGE");
   rateLimit(`incoming-receive:${orgId}`, { limit: INCOMING_RECEIVE_PER_MINUTE, windowMs: 60_000 });
 
   const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -400,12 +400,12 @@ export async function receiveIncomingInvoice(orgId: string, bytes: Uint8Array, o
       data: { number: p?.number ?? null, supplierName: p?.seller.name ?? null },
     });
   } catch (e) {
-    console.error("Eingangsrechnung: Aktivitaetsprotokoll nicht geschrieben", e instanceof Error ? e.message : "unbekannt");
+    console.error("Eingangsrechnung: Aktivitätsprotokoll nicht geschrieben", e instanceof Error ? e.message : "unbekannt");
   }
   try {
     queueIncomingValidation(created.id);
   } catch (e) {
-    console.error("Eingangsrechnung: Pruefung konnte nicht eingereiht werden", e instanceof Error ? e.message : "unbekannt");
+    console.error("Eingangsrechnung: Prüfung konnte nicht eingereiht werden", e instanceof Error ? e.message : "unbekannt");
   }
   try {
     queueIncomingExtraction(created.id);

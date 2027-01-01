@@ -30,7 +30,7 @@ export function registerPaymentRuleTools(server: McpServer, ctx: McpToolsContext
     "list_payment_rules",
     {
       title: "Regeln nach Zahlungseingang auflisten",
-      description: "Listet die Regeln, die nach einem Zahlungseingang Aktionen ausfuehren (Name, Ausloeser, Quellen, Aktionen, Wartezeit, aktiv). Archivierte nur mit includeArchived.",
+      description: "Listet die Regeln, die nach einem Zahlungseingang Aktionen ausführen (Name, Auslöser, Quellen, Aktionen, Wartezeit, aktiv). Archivierte nur mit includeArchived.",
       inputSchema: { includeArchived: z.boolean().optional() },
     },
     async ({ includeArchived }): Promise<Result> => {
@@ -49,16 +49,16 @@ export function registerPaymentRuleTools(server: McpServer, ctx: McpToolsContext
   server.registerTool(
     "upsert_payment_rule",
     {
-      title: "Regel nach Zahlungseingang anlegen oder aendern",
+      title: "Regel nach Zahlungseingang anlegen oder ändern",
       description:
-        "Ohne id wird eine Regel angelegt (Pflicht: name, trigger PAID_FULL|PAID_PARTIAL, actions 1-5 verschiedene Arten SEND_PAYMENT_CONFIRMATION|ADD_TAG|NOTIFY|EMIT_WEBHOOK|RESUME_RECURRING; hoechstens 20 aktive Regeln). Mit id werden nur die uebergebenen Felder geaendert (archivierte Regeln nicht).",
+        "Ohne id wird eine Regel angelegt (Pflicht: name, trigger PAID_FULL|PAID_PARTIAL, actions 1-5 verschiedene Arten SEND_PAYMENT_CONFIRMATION|ADD_TAG|NOTIFY|EMIT_WEBHOOK|RESUME_RECURRING; höchstens 20 aktive Regeln). Mit id werden nur die übergebenen Felder geändert (archivierte Regeln nicht).",
       inputSchema: { id: z.string().min(1).optional(), ...paymentRuleUpdateSchema.shape },
     },
     async ({ id, ...fields }): Promise<Result> => {
       try {
         const org = await ctx.requireOrg();
         const saved = id ? await updatePaymentRule(org.id, id, fields, MCP_ACTOR) : await createPaymentRule(org.id, fields, MCP_ACTOR);
-        return ctx.ok(`Regel "${saved.name}" ${id ? "geaendert" : "angelegt"} (${saved.active ? "aktiv" : "inaktiv"}, ${saved.trigger}, Aktionen: ${saved.actions.map((a) => a.type).join(", ")}).\n\n${JSON.stringify(serializePaymentRule(saved), null, 2)}`);
+        return ctx.ok(`Regel "${saved.name}" ${id ? "geändert" : "angelegt"} (${saved.active ? "aktiv" : "inaktiv"}, ${saved.trigger}, Aktionen: ${saved.actions.map((a) => a.type).join(", ")}).\n\n${JSON.stringify(serializePaymentRule(saved), null, 2)}`);
       } catch (e) {
         return fail(ctx, e);
       }
@@ -69,7 +69,7 @@ export function registerPaymentRuleTools(server: McpServer, ctx: McpToolsContext
     "archive_payment_rule",
     {
       title: "Regel nach Zahlungseingang archivieren",
-      description: "Archiviert eine Regel (nie hart geloescht; bereits erzeugte Laeufe bleiben erhalten). Idempotent.",
+      description: "Archiviert eine Regel (nie hart gelöscht; bereits erzeugte Läufe bleiben erhalten). Idempotent.",
       inputSchema: { id: z.string().min(1) },
     },
     async ({ id }): Promise<Result> => {
@@ -86,9 +86,9 @@ export function registerPaymentRuleTools(server: McpServer, ctx: McpToolsContext
   server.registerTool(
     "test_payment_rule",
     {
-      title: "Regel nach Zahlungseingang im Trockenlauf pruefen",
+      title: "Regel nach Zahlungseingang im Trockenlauf prüfen",
       description:
-        "Prueft rein lesend, ob eine Regel (id) fuer eine Rechnung (Nummer oder Id) greift, und nennt Schritte samt Mailvorschau. Grundlage ist die juengste aktive Zahlung, ohne Zahlung eine angenommene Vollzahlung (Quelle MANUAL). Versendet und schreibt nichts.",
+        "Prüft rein lesend, ob eine Regel (id) für eine Rechnung (Nummer oder Id) greift, und nennt Schritte samt Mailvorschau. Grundlage ist die jüngste aktive Zahlung, ohne Zahlung eine angenommene Vollzahlung (Quelle MANUAL). Versendet und schreibt nichts.",
       inputSchema: { id: z.string().min(1), invoice: z.string().min(1).describe("Rechnungsnummer oder Id") },
     },
     async ({ id, invoice }): Promise<Result> => {
@@ -97,7 +97,7 @@ export function registerPaymentRuleTools(server: McpServer, ctx: McpToolsContext
         const inv = await ctx.resolveInvoice(org.id, invoice);
         const rule = await getPaymentRule(org.id, id);
         const p = await previewPaymentRule(org.id, id, inv.id);
-        const head = `Regel "${rule.name}" ${p.matches ? "greift" : "greift NICHT"} fuer ${inv.number ?? inv.id}${p.reasons.length ? ` — ${p.reasons.join(" ")}` : ""}`;
+        const head = `Regel "${rule.name}" ${p.matches ? "greift" : "greift NICHT"} für ${inv.number ?? inv.id}${p.reasons.length ? ` — ${p.reasons.join(" ")}` : ""}`;
         const steps = p.steps.map((s) => `- ${s.type}: ${s.outcome}${s.mail?.to ? `\n  Betreff: ${s.mail.subject}\n  ${s.mail.body.replace(/\n/g, "\n  ")}` : ""}`);
         return ctx.ok([head, ...steps].join("\n"));
       } catch (e) {
@@ -109,17 +109,17 @@ export function registerPaymentRuleTools(server: McpServer, ctx: McpToolsContext
   server.registerTool(
     "list_payment_rule_runs",
     {
-      title: "Laeufe der Regeln nach Zahlungseingang auflisten",
-      description: "Listet Laeufe (neueste zuerst) mit Regelname, Status und Schritten. Filter: status, ruleId, invoiceId, paymentId; limit/offset.",
+      title: "Läufe der Regeln nach Zahlungseingang auflisten",
+      description: "Listet Läufe (neueste zuerst) mit Regelname, Status und Schritten. Filter: status, ruleId, invoiceId, paymentId; limit/offset.",
       inputSchema: paymentRuleRunListFilterSchema.shape,
     },
     async (args): Promise<Result> => {
       try {
         const org = await ctx.requireOrg();
         const { rows, total } = await listPaymentRuleRuns(org.id, args);
-        if (rows.length === 0) return ctx.ok("Keine Laeufe gefunden.");
+        if (rows.length === 0) return ctx.ok("Keine Läufe gefunden.");
         const lines = rows.map((r) => `- ${r.id}: ${r.ruleName}, ${r.status}, Schritte: ${stepsText(r.steps)}${r.lastError ? `, Fehler: ${r.lastError}` : ""}`);
-        return ctx.ok(`${total} Laeufe gesamt.\n${lines.join("\n")}\n\n${JSON.stringify(rows.map(serializePaymentRuleRun), null, 2)}`);
+        return ctx.ok(`${total} Läufe gesamt.\n${lines.join("\n")}\n\n${JSON.stringify(rows.map(serializePaymentRuleRun), null, 2)}`);
       } catch (e) {
         return fail(ctx, e);
       }
@@ -130,7 +130,7 @@ export function registerPaymentRuleTools(server: McpServer, ctx: McpToolsContext
     "retry_payment_rule_run",
     {
       title: "Fehlgeschlagenen Regel-Lauf wiederholen",
-      description: "Setzt einen FAILED-Lauf wieder auf PENDING; nur der fehlgeschlagene Schritt wird erneut versucht. Bei einem Mail-Schritt (Versand unklar) ist das ein Folgeversand: die erste Mail kann bereits zugestellt sein, vorher E-Mail-Protokoll pruefen. Andere Status werden abgelehnt.",
+      description: "Setzt einen FAILED-Lauf wieder auf PENDING; nur der fehlgeschlagene Schritt wird erneut versucht. Bei einem Mail-Schritt (Versand unklar) ist das ein Folgeversand: die erste Mail kann bereits zugestellt sein, vorher E-Mail-Protokoll prüfen. Andere Status werden abgelehnt.",
       inputSchema: { id: z.string().min(1) },
     },
     async ({ id }): Promise<Result> => {

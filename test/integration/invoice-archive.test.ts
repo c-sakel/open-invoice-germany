@@ -279,7 +279,7 @@ describe("Belegarchiv P2002-Pfad", () => {
     try {
       const err = await ensureInvoiceArchive(orgId, id, "SCHEDULER").catch((e: unknown) => e);
       expect(err).toBeInstanceOf(ArchiveTamperedError);
-      expect((err as Error).message).toMatch(/unvollstaendig/);
+      expect((err as Error).message).toMatch(/unvollständig/);
     } finally {
       spy.mockRestore();
     }
@@ -301,7 +301,7 @@ describe("Belegarchiv: geloeschte Archivzeilen (Final-Fix)", () => {
     const err = await getArchivedInvoiceFile(orgId, id, "PDF").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ArchiveTamperedError);
     expect((err as ArchiveTamperedError).status).toBe(500);
-    expect((err as Error).message).toMatch(/Aenderungsprotokoll/);
+    expect((err as Error).message).toMatch(/Änderungsprotokoll/);
     expect(await rows(id)).toHaveLength(0);
     expect(await archiveLogs(id)).toHaveLength(1);
     expect(await dbInternal.notification.count({ where: { orgId, type: "ARCHIVE_TAMPERED", entityId: id } })).toBe(1);

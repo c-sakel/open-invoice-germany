@@ -17,6 +17,7 @@ import { loadDocumentSettings } from "@/domain/document/settings";
 import { recurringRunRate } from "@/domain/reporting/recurring-run-rate";
 import { formatCents } from "@/lib/money";
 import { parseListQuery, runListFilter } from "@/lib/list-query";
+import { buttonClass } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
 
@@ -99,7 +100,7 @@ export default async function AbosPage({ searchParams }: { searchParams: Promise
         subtitle={`${result.total} ${result.total === 1 ? "Abo" : "Abos"}`}
         actions={
           <IfAllowed href="/abos/neu">
-            <Link href="/abos/neu" className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong">
+            <Link href="/abos/neu" className={buttonClass("primary")}>
               Neues Abo
             </Link>
           </IfAllowed>
@@ -122,7 +123,7 @@ export default async function AbosPage({ searchParams }: { searchParams: Promise
 
       <FilterBar basePath="/abos" fields={fields} values={values} />
 
-      <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
+      <div className="card p-2 sm:p-3">
         <DataTable
           caption="Abos"
           rows={result.rows}

@@ -52,7 +52,7 @@ export const productSchema = z.object({
   ossCategory: z.string(),
   gtin: z.string().nullable(),
   trackStock: z.boolean(),
-  stockMilli: z.number().int().nullable().describe("Bestand in 1/1000 Einheit (Summe aller Bewegungen); null ohne Bestandsfuehrung"),
+  stockMilli: z.number().int().nullable().describe("Bestand in 1/1000 Einheit (Summe aller Bewegungen); null ohne Bestandsführung"),
   minStockMilli: z.number().int().nullable(),
   defaultLocationId: z.string().nullable(),
   isArchived: z.boolean(),

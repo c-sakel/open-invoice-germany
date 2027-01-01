@@ -16,14 +16,13 @@ export default async function AutomatisierungPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="automatisierung" />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Automatisierung</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Automatisierung</h1>
       <p className="text-sm text-ink-soft">
-        Der Scheduler prüft automatisch fällige Mahnungen, wiederkehrende Rechnungen und erzeugt In-App-Benachrichtigungen (Job „notifications“ — fällige/überfällige Rechnungen, Mahnstufen, ablaufende Angebote
-        usw., siehe Einstellungen → Benachrichtigungen; Standardintervall siehe Umgebungsvariablen). Hier lässt sich ein Lauf manuell anstoßen und das Protokoll der letzten Läufe einsehen.
+        Im Hintergrund prüft das Programm regelmäßig fällige Mahnungen, wiederkehrende Rechnungen, Postfach, Bank und mehr. Hier siehst du die letzten Läufe und kannst alles sofort anstoßen.
       </p>
       <p className="text-sm text-ink-soft">
-        Aktionen nach einer Zahlung (Bestätigungsmail, Tag, Benachrichtigung, Abo fortsetzen) richten Sie unter{" "}
-        <Link className="underline" href="/einstellungen/zahlungsregeln">Nach Zahlungseingang</Link> ein.
+        Aktionen nach einer Zahlung (Bestätigungsmail, Tag, Benachrichtigung, Abo fortsetzen) richtest du unter{" "}
+        <Link className="font-medium text-pen hover:underline" href="/einstellungen/zahlungsregeln">Nach Zahlungseingang</Link> ein.
       </p>
       <SchedulerRunsTable
         initialRuns={runs.map((r) => ({

@@ -272,7 +272,7 @@ export async function reconcileStaleQueuedEmails(now: Date, opts: { limit?: numb
       });
       return true;
     })).catch((e: unknown) => {
-      console.warn("[email-reconcile] Zeile uebersprungen:", row.id, e instanceof Error ? e.message : e);
+      console.warn("[email-reconcile] Zeile übersprungen:", row.id, e instanceof Error ? e.message : e);
       return false;
     });
     if (done) reconciled += 1;

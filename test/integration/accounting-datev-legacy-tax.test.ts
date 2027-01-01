@@ -372,7 +372,7 @@ describe("Buchführungsbeginn mitten im Monat (18.04.)", () => {
     expect((await planDatevExport(o.orgId, period("03", "04"), NOW)).items.map((i) => i.key)).toEqual([`doc:${inv.id}`]);
     const run = await runDatevExport(o.orgId, period("04"), "tester", NOW);
     const protocol = (await batchFiles(o.orgId, run.id)).get("protokoll.csv")?.toString("utf8") ?? "";
-    expect(protocol).toContain(`Nur Vorgaenge vor dem Buchfuehrungsbeginn am 18.04.${Y}`);
+    expect(protocol).toContain(`Nur Vorgänge vor dem Buchführungsbeginn am 18.04.${Y}`);
 
     await pay(o, inv.id, 1_000, day("04-17"));
     await pay(o, inv.id, 2_000, day("04-18"));

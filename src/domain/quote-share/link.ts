@@ -53,7 +53,7 @@ export async function createShareLink(
   const quote = await dbInternal.quote.findFirst({ where: { id: quoteId, orgId } });
   if (!quote) throw new NotFoundError(`Angebot ${quoteId} nicht gefunden.`);
   if (quote.kind !== "ANGEBOT") {
-    throw new ShareLinkError("Annahme-Links koennen nur fuer Angebote (kind=ANGEBOT) erzeugt werden.");
+    throw new ShareLinkError("Annahme-Links können nur für Angebote (kind=ANGEBOT) erzeugt werden.");
   }
 
   const eff = effectiveQuoteStatus({ status: quote.status, validUntil: quote.validUntil }, now);

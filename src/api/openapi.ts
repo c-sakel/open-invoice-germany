@@ -54,6 +54,7 @@ import { webhookSchema } from "./serializers/webhook";
 import { layoutSchema } from "./serializers/layout";
 import { apiRequestLogSchema } from "./serializers/api-request-log";
 import { tagSchema } from "./serializers/tag";
+import { costCenterSchema } from "./serializers/cost-center";
 import { taskSchema } from "./serializers/task";
 import { documentTemplateSchema } from "./serializers/document-template";
 import { baseInterestRateSchema } from "./serializers/base-interest-rate";
@@ -132,6 +133,7 @@ export const RESOURCE_SCHEMAS: Record<string, z.ZodTypeAny> = {
   Layout: layoutSchema,
   ApiRequestLog: apiRequestLogSchema,
   Tag: tagSchema,
+  CostCenter: costCenterSchema,
   Task: taskSchema,
   DocumentTemplate: documentTemplateSchema,
   BaseInterestRate: baseInterestRateSchema,
@@ -273,26 +275,26 @@ export function sampleValue(schema: z.ZodTypeAny, hint?: string): unknown {
  */
 const ERROR_INFO: Record<number, { code: string; message: string }> = {
   400: { code: "VALIDATION", message: "Validierung fehlgeschlagen." },
-  401: { code: "UNAUTHORIZED", message: "Kein gueltiger API-Schluessel im Authorization-Header." },
-  403: { code: "FORBIDDEN", message: 'API-Schluessel hat nicht den erforderlichen Scope "write".' },
+  401: { code: "UNAUTHORIZED", message: "Kein gültiger API-Schlüssel im Authorization-Header." },
+  403: { code: "FORBIDDEN", message: 'API-Schlüssel hat nicht den erforderlichen Scope "write".' },
   404: { code: "NOT_FOUND", message: "Nicht gefunden." },
   409: { code: "CONFLICT", message: "Zustandskonflikt (z. B. bereits festgeschrieben)." },
-  413: { code: "PAYLOAD_TOO_LARGE", message: "Request-Body ueberschreitet das Limit." },
+  413: { code: "PAYLOAD_TOO_LARGE", message: "Request-Body überschreitet das Limit." },
   415: { code: "UNSUPPORTED_MEDIA_TYPE", message: "Content-Type muss application/json sein." },
   422: { code: "UNPROCESSABLE", message: "Fachlich nicht verarbeitbar (z. B. fehlender Wechselkurs zum Leistungsdatum)." },
-  429: { code: "RATE_LIMITED", message: "Rate-Limit ueberschritten (600/Minute je Schluessel)." },
+  429: { code: "RATE_LIMITED", message: "Rate-Limit überschritten (600/Minute je Schlüssel)." },
 };
 
 const ERROR_DESCRIPTIONS: Record<number, string> = {
   400: "Validierungsfehler (Zod) — `error.details.issues`.",
-  401: "Kein gueltiger Bearer-Token — `error.reason` (MISSING | UNKNOWN | REVOKED | EXPIRED), bei REVOKED/EXPIRED zusaetzlich `keyPrefix` und `revokedAt`/`expiredAt`. Erfolgreiche Antworten tragen bei Schluesseln mit Ablaufdatum den Header `X-Api-Key-Expires-At` (ISO 8601).",
+  401: "Kein gültiger Bearer-Token — `error.reason` (MISSING | UNKNOWN | REVOKED | EXPIRED), bei REVOKED/EXPIRED zusätzlich `keyPrefix` und `revokedAt`/`expiredAt`. Erfolgreiche Antworten tragen bei Schlüsseln mit Ablaufdatum den Header `X-Api-Key-Expires-At` (ISO 8601).",
   403: "Token hat nicht den erforderlichen Scope.",
-  404: "Ressource nicht gefunden oder gehoert nicht zur Organisation des Schluessels.",
+  404: "Ressource nicht gefunden oder gehört nicht zur Organisation des Schlüssels.",
   409: "Zustandskonflikt (GoBD-Regel, Idempotenz-Konflikt oder EN-16931-Validierung).",
-  413: "Request-Body ueberschreitet das Groessenlimit (2 MB allgemein, 16 MB fuer /Attachment).",
+  413: "Request-Body überschreitet das Größenlimit (2 MB allgemein, 16 MB für /Attachment).",
   415: "Content-Type muss application/json sein.",
   422: "Fachlich nicht verarbeitbar (z. B. fehlender oder nicht abbildbarer Wechselkurs beim Festschreiben).",
-  429: "Rate-Limit ueberschritten — `Retry-After`-Header beachten.",
+  429: "Rate-Limit überschritten — `Retry-After`-Header beachten.",
   502: "Die Kursquelle (EZB) war nicht erreichbar oder lieferte ein unerwartetes Format.",
 };
 
@@ -343,7 +345,7 @@ export function buildOpenApiDocument(routes: DiscoveredRoute[]): Record<string, 
   registry.registerComponent("securitySchemes", "bearerAuth", {
     type: "http",
     scheme: "bearer",
-    description: 'API-Schluessel als Bearer-Token, Format "oig_<32 Byte base64url>" (Einstellungen -> API).',
+    description: 'API-Schlüssel als Bearer-Token, Format "oig_<32 Byte base64url>" (Einstellungen -> API).',
   });
 
   // Fix-Runde 1: jedes Ressourcen-Schema (+ der Fehler-Umschlag) wird EINMAL als
@@ -503,7 +505,7 @@ export function buildOpenApiDocument(routes: DiscoveredRoute[]): Record<string, 
       title: "OpenInvoice Germany API",
       version: "1.0.0",
       description:
-        "Oeffentliche, versionierte REST-API (`/api/v1`) fuer OpenInvoice Germany — dieselben Domain-Funktionen wie UI und MCP, GoBD-konform (festgeschriebene Belege nur ueber Storno/Gutschrift/Korrektur). Authentifizierung ausschliesslich per Bearer-API-Schluessel (Einstellungen -> API). Antwortformat: `{data}` bzw. `{data,total,limit,offset}`; Fehler: `{error:{code,message,details?}}`.",
+        "Öffentliche, versionierte REST-API (`/api/v1`) für OpenInvoice Germany — dieselben Domain-Funktionen wie UI und MCP, GoBD-konform (festgeschriebene Belege nur über Storno/Gutschrift/Korrektur). Authentifizierung ausschliesslich per Bearer-API-Schlüssel (Einstellungen -> API). Antwortformat: `{data}` bzw. `{data,total,limit,offset}`; Fehler: `{error:{code,message,details?}}`.",
     },
     // Kein Server-Praefix: jeder `spec.path` ist bereits absolut (z. B. "/api/v1/Invoice") —
     // ein Server-Praefix wuerde ihn verdoppeln.

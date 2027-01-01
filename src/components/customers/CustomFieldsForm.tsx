@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { buttonClass } from "@/components/ui/Button";
 
 export interface CustomFieldDefRow {
   id: string;
@@ -83,8 +84,8 @@ export function CustomFieldsForm({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-4">
-      {error && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-2 text-xs text-stamp">{error}</div>}
+    <form onSubmit={submit} className="space-y-4 card p-4">
+      {error && <div className="rounded-md bg-stamp-tint/12 p-2 text-xs text-stamp">{error}</div>}
       <div className="grid gap-4 sm:grid-cols-2">
         {definitions.map((def) => (
           <label key={def.id} className="flex flex-col gap-1 text-sm">
@@ -123,7 +124,7 @@ export function CustomFieldsForm({
         ))}
       </div>
       <div className="flex items-center gap-3">
-        <button type="submit" disabled={busy} className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+        <button type="submit" disabled={busy} className={buttonClass("primary")}>
           {busy ? "Speichern…" : "Kundenfelder speichern"}
         </button>
         {saved && <span className="text-xs text-ledger">Gespeichert.</span>}

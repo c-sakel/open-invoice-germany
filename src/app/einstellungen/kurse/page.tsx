@@ -23,7 +23,7 @@ export default async function KursePage({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-6">
       <SettingsTabs active="kurse" />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Wechselkurse</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Wechselkurse</h1>
       <p className="text-sm text-ink-soft">
         Kurse für Rechnungen in Fremdwährung (Einheiten der Fremdwährung je 1 EUR). Beim Festschreiben wird der Kurs am Beleg eingefroren; spätere Änderungen
         der Tabelle ändern festgeschriebene Belege nicht. Aktuelle Kursquelle der Organisation: <strong>{sourceLabel}</strong> (änderbar unter Einstellungen → Belege).

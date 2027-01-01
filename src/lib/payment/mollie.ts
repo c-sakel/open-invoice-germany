@@ -42,7 +42,7 @@ function fail(status: number): never {
   if (status === 401 || status === 403) throw new PaymentProviderError("auth", `Zahlungsanbieter lehnt den Zugang ab (HTTP ${status}).`, status);
   if (status === 404) throw new PaymentProviderError("not_found", "Zahlungsanbieter: Objekt nicht gefunden (HTTP 404).", 404);
   if (status >= 400 && status < 500) throw new PaymentProviderError("invalid", `Zahlungsanbieter lehnt die Anfrage ab (HTTP ${status}).`, status);
-  throw new PaymentProviderError("transient", `Zahlungsanbieter nicht erreichbar oder gestoert (HTTP ${status}).`, status);
+  throw new PaymentProviderError("transient", `Zahlungsanbieter nicht erreichbar oder gestört (HTTP ${status}).`, status);
 }
 
 async function call(
@@ -153,13 +153,13 @@ export const mollieAdapter: PaymentProviderAdapter = {
 
   async createCheckout(key, req: CheckoutRequest, t) {
     if (!Number.isSafeInteger(req.amountCents) || req.amountCents <= 0) {
-      throw new PaymentProviderError("invalid", "Ungueltiger Betrag fuer die Online-Zahlung.");
+      throw new PaymentProviderError("invalid", "Ungültiger Betrag für die Online-Zahlung.");
     }
     if (!mollieAdapter.supportsCurrency(req.currency)) {
-      throw new PaymentProviderError("invalid", "Waehrung wird vom Zahlungsanbieter nicht unterstuetzt.");
+      throw new PaymentProviderError("invalid", "Währung wird vom Zahlungsanbieter nicht unterstützt.");
     }
     if (req.methods?.some((m) => !METHOD_ID.test(m))) {
-      throw new PaymentProviderError("invalid", "Ungueltige Zahlungsmethode.");
+      throw new PaymentProviderError("invalid", "Ungültige Zahlungsmethode.");
     }
     const body: Record<string, unknown> = {
       amount: { currency: req.currency, value: centsToDecimal(req.amountCents) },
@@ -186,25 +186,25 @@ export const mollieAdapter: PaymentProviderAdapter = {
     }
     const href = p._links?.checkout?.href;
     if (!href) throw new PaymentProviderError("invalid", "Antwort des Zahlungsanbieters ohne Bezahladresse.");
-    if (!isTrustedCheckoutUrl(href, mollieAdapter.checkoutHosts)) throw new PaymentProviderError("invalid", "Antwort des Zahlungsanbieters mit ungueltiger Bezahladresse.");
+    if (!isTrustedCheckoutUrl(href, mollieAdapter.checkoutHosts)) throw new PaymentProviderError("invalid", "Antwort des Zahlungsanbieters mit ungültiger Bezahladresse.");
     return { objectId: p.id, checkoutUrl: href, expiresAt: parseDate(p.expiresAt) };
   },
 
   async fetchPayment(key, objectId, t) {
-    if (!OBJECT_ID.test(objectId)) throw new PaymentProviderError("invalid", "Ungueltige Objekt-Id.");
+    if (!OBJECT_ID.test(objectId)) throw new PaymentProviderError("invalid", "Ungültige Objekt-Id.");
     const res = await call(t, key, "GET", `/payments/${objectId}`);
     if (res.status === 404) return null;
     if (res.status !== 200) fail(res.status);
     const state = toState(parseJson(molliePaymentSchema, res.text));
     const expectedMode = mollieAdapter.modeFromKey(key);
     if (expectedMode === null || state.testMode !== (expectedMode === "TEST")) {
-      throw new PaymentProviderError("invalid", "Modus der Antwort passt nicht zum Schluessel.");
+      throw new PaymentProviderError("invalid", "Modus der Antwort passt nicht zum Schlüssel.");
     }
     return state;
   },
 
   async cancelCheckout(key, objectId, t) {
-    if (!OBJECT_ID.test(objectId)) throw new PaymentProviderError("invalid", "Ungueltige Objekt-Id.");
+    if (!OBJECT_ID.test(objectId)) throw new PaymentProviderError("invalid", "Ungültige Objekt-Id.");
     const res = await call(t, key, "DELETE", `/payments/${objectId}`);
     if (res.status === 200) return true;
     if (res.status === 422 || res.status === 404) return false;

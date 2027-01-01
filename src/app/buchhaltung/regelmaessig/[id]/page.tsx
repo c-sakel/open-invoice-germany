@@ -12,6 +12,7 @@ import { formatIsoDayDe } from "@/lib/iso-day";
 import { formatCents } from "@/lib/money";
 import { getActiveOrg } from "@/lib/org";
 import { EXPENSE_INTERVAL_LABELS } from "@/schemas/expense";
+import { costCenterOptions } from "@/domain/cost-center/manage";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ export default async function RegelmaessigeAusgabePage({ params }: { params: Pro
     <div className="space-y-6">
       <PageHeader title={e.name} subtitle={`${formatCents(e.amountCents)} ${EXPENSE_INTERVAL_LABELS[e.interval]}, ${statusText(e)}`} backHref="/buchhaltung/regelmaessig" backLabel="Regelmäßige Ausgaben" actions={<StatusButtons id={e.id} status={e.status} />} />
       {e.reminderDue ? (
-        <div role="note" className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-seal/10 px-4 py-3 text-sm">
+        <div role="note" className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-seal-tint/12 px-4 py-3 text-sm">
           <p className="min-w-0 [overflow-wrap:anywhere]"><span className="font-medium">Kündigungsfrist prüfen.</span> {e.cancelNote}</p>
           <ReminderDoneButton id={e.id} name={e.name} />
         </div>
@@ -59,7 +60,7 @@ export default async function RegelmaessigeAusgabePage({ params }: { params: Pro
       </Card>
       {e.status !== "ACTIVE" ? null : (
         <Card title="Angaben ändern">
-          <ExpenseForm id={e.id} values={{ name: e.name, interval: e.interval, amountCents: e.amountCents, nextDue: e.nextDue ?? berlinDateKey(new Date()), receiptExpected: e.receiptExpected, cancelNote: e.cancelNote, remindOn: e.remindOn }} />
+          <ExpenseForm id={e.id} costCenters={await costCenterOptions(org.id, e.costCenterId)} values={{ costCenterId: e.costCenterId, name: e.name, interval: e.interval, amountCents: e.amountCents, nextDue: e.nextDue ?? berlinDateKey(new Date()), receiptExpected: e.receiptExpected, cancelNote: e.cancelNote, remindOn: e.remindOn }} />
         </Card>
       )}
     </div>

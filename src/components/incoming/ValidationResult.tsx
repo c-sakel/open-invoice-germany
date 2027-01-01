@@ -14,7 +14,7 @@ function Group({ title, items, tone }: { title: string; items: Finding[]; tone: 
       </h4>
       <ul className="space-y-1">
         {items.map((f, i) => (
-          <li key={`${f.ruleId}-${i}`} className={`rounded-md border px-3 py-2 text-sm ${tone === "error" ? "border-red-300 bg-red-50 text-red-900" : "border-seal/30 bg-seal/10 text-ink"}`}>
+          <li key={`${f.ruleId}-${i}`} className={`rounded-md border px-3 py-2 text-sm ${tone === "error" ? "border-red-300 bg-red-50 text-red-900" : "border-seal-tint/30 bg-seal-tint/12 text-ink"}`}>
             <p className="font-mono text-xs break-all">{f.ruleId}</p>
             <p className="break-words">{f.text}</p>
             {f.location ? <p className="font-mono text-xs break-all text-ink-muted">{f.location}</p> : null}
@@ -31,7 +31,7 @@ function Group({ title, items, tone }: { title: string; items: Finding[]; tone: 
  */
 export function ValidationResult({ status, validation }: { status: string; validation: ValidationView | null }) {
   return (
-    <section aria-label="Prüfergebnis" className="space-y-3 rounded-md border border-rule bg-paper p-4 text-sm">
+    <section aria-label="Prüfergebnis" className="space-y-3 card p-5 text-sm">
       <p className="font-medium text-ink">Prüfung: {validationLabel(status)}</p>
       {validation ? (
         <>

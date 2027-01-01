@@ -55,8 +55,8 @@ export const datevSettingsSchema = z.object({
   useGeneralReversal: z.boolean(),
   lockBatch: z.boolean(),
   dictationCode: z.string().nullable(),
-  confirmed: z.boolean().describe("Die Kontenzuordnung ist bestaetigt und die Konfiguration seitdem unveraendert. Bestaetigt wird nur in der Oberflaeche."),
-  confirmationStale: z.boolean().describe("Es gab eine Bestaetigung, die Konfiguration wurde danach geaendert."),
+  confirmed: z.boolean().describe("Die Kontenzuordnung ist bestätigt und die Konfiguration seitdem unverändert. Bestätigt wird nur in der Oberfläche."),
+  confirmationStale: z.boolean().describe("Es gab eine Bestätigung, die Konfiguration wurde danach geändert."),
   confirmedAt: z.string().nullable(),
   confirmedNote: z.string().nullable(),
 });
@@ -95,7 +95,7 @@ const repeatSchema = z.object({
   exportId: z.string(),
   createdAt: z.string().nullable(),
   contentSha256: z.string(),
-  identical: z.boolean().nullable().describe("Neuer Inhalt gleich dem frueheren Stapel des Monats."),
+  identical: z.boolean().nullable().describe("Neuer Inhalt gleich dem früheren Stapel des Monats."),
 });
 const issueSchema = z.object({ code: z.string(), message: z.string(), key: z.string().optional(), documents: z.array(z.string()).optional() });
 
@@ -133,9 +133,9 @@ export const datevExportSchema = z.object({
   itemCount: z.number().int(),
   manualCount: z.number().int(),
   debtorCount: z.number().int(),
-  sha256: z.string().describe("SHA-256 der ZIP-Datei; stimmt mit der Archivdatei ueberein."),
+  sha256: z.string().describe("SHA-256 der ZIP-Datei; stimmt mit der Archivdatei überein."),
   files: z.array(fileSchema),
-  manual: z.array(manualSchema).describe("Posten, die von Hand gebucht werden muessen."),
+  manual: z.array(manualSchema).describe("Posten, die von Hand gebucht werden müssen."),
   repeats: z.array(repeatSchema),
   createdBy: z.string(),
   createdAt: z.string().nullable(),
@@ -215,10 +215,10 @@ export function serializeDatevStatus(s: DatevStatus) {
 export const datevStatusSchema = z.object({
   objectName: z.literal("DatevStatus"),
   confirmed: z.boolean(),
-  replacedByJournal: z.boolean().describe("Mit eingeschalteter Buchhaltung kommt der Stapel aus dem Journal (Accounting/DatevBatch); dieser Export gilt dann nur noch fuer Vorgaenge vor dem Buchfuehrungsbeginn (replacedFrom)."),
-  replacedFrom: z.string().nullable().describe("Buchfuehrungsbeginn (Berliner Tag, JJJJ-MM-TT), ab dem dieser Export gesperrt ist; null, wenn er nicht abgeloest ist."),
+  replacedByJournal: z.boolean().describe("Mit eingeschalteter Buchhaltung kommt der Stapel aus dem Journal (Accounting/DatevBatch); dieser Export gilt dann nur noch für Vorgänge vor dem Buchführungsbeginn (replacedFrom)."),
+  replacedFrom: z.string().nullable().describe("Buchführungsbeginn (Berliner Tag, JJJJ-MM-TT), ab dem dieser Export gesperrt ist; null, wenn er nicht abgelöst ist."),
   exportedMonths: z.array(z.object({ month: z.string(), exportId: z.string(), createdAt: z.string().nullable() })),
-  pendingLate: z.array(z.object({ month: z.string(), count: z.number().int(), amountCents: z.number().int() })).describe("Nachtraege in bereits exportierten Monaten."),
+  pendingLate: z.array(z.object({ month: z.string(), count: z.number().int(), amountCents: z.number().int() })).describe("Nachträge in bereits exportierten Monaten."),
 });
 
 // ── Stapel aus dem Journal (Buchhaltung eingeschaltet) ──────────────────────────────────────
@@ -270,4 +270,4 @@ export const creditorSettingsSchema = z.object({
 });
 
 /** Aenderungen an den Einstellungen, die nur die Oberflaeche setzt: 400 mit festem Text. */
-export const DATEV_UI_ONLY_MESSAGE = "Die Bestaetigung der Kontenzuordnung ist nur in der Oberflaeche moeglich.";
+export const DATEV_UI_ONLY_MESSAGE = "Die Bestätigung der Kontenzuordnung ist nur in der Oberfläche möglich.";

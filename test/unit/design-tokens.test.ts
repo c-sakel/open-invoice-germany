@@ -38,26 +38,26 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-const TEXT = ["ink", "ink-soft", "ink-muted", "pen", "stamp", "seal", "ledger"];
+const TEXT = ["ink", "ink-soft", "ink-muted", "pen", "stamp", "seal", "ledger", "vio", "teal"];
 const GRAPHIC = ["pen", "seal", "stamp", "ledger", "ink-muted"];
 
 describe("Design-Tokens", () => {
   it("Text-Token hell ≥ 4,5 gegen sheet/paper", () => {
-    for (const bg of ["#ffffff", "#fbfaf7"]) {
+    for (const bg of [light.sheet, light.paper, light.well, light["pen-wash"]]) {
       for (const t of TEXT) expect(contrast(light[t], bg), `${t} auf ${bg}`).toBeGreaterThanOrEqual(4.5);
     }
   });
 
   it("Text-Token dunkel ≥ 4,5 gegen sheet/paper/sheet-raised", () => {
-    for (const bg of ["#1b1f27", "#14171d", "#222733"]) {
+    for (const bg of [dark.sheet, dark.paper, dark["sheet-raised"], dark.well]) {
       for (const t of TEXT) expect(contrast(dark[t], bg), `${t} auf ${bg}`).toBeGreaterThanOrEqual(4.5);
     }
   });
 
   it("Diagramm-Token ≥ 3 gegen sheet", () => {
     for (const t of GRAPHIC) {
-      expect(contrast(light[t], "#ffffff"), `${t} hell`).toBeGreaterThanOrEqual(3);
-      expect(contrast(dark[t], "#1b1f27"), `${t} dunkel`).toBeGreaterThanOrEqual(3);
+      expect(contrast(light[t], light.sheet), `${t} hell`).toBeGreaterThanOrEqual(3);
+      expect(contrast(dark[t], dark.sheet), `${t} dunkel`).toBeGreaterThanOrEqual(3);
     }
   });
 

@@ -7,7 +7,7 @@
  * DATEV-Kontenrahmen 2020 (dornbach.de); wo dort nur Blöcke stehen (3110 bis 3146, 3420 bis 3440, 3730 bis 3798), folgt die
  * Aufteilung den gleich nummerierten SKR04-Konten. In beiden stehen u. a. 8801, 8820, 8910, 8915, 8921, 8922, 8925, 8932 bzw. 4620,
  * 4645, 4646, 4650, 4660, 4845, 6885 als AM; 8195 bzw. 4185 (Kleinunternehmer) sowie 8924/8929 bzw. 4639/4659 (ohne USt) tragen
- * keine Automatik. Individuelle Kontofunktionen der Kanzlei kennt das Programm nicht.
+ * keine Automatik. 8320 bis 8329, 8331 bzw. 4320 bis 4329, 4331 (One-Stop-Shop) ebenfalls nicht (DATEV-Kontenrahmen 2026). Individuelle Kontofunktionen der Kanzlei kennt das Programm nicht.
  */
 import type { AccountingChart } from "@/schemas/accounting";
 import type { TaxCodeValue } from "../tax-code/codes";
@@ -45,7 +45,7 @@ const SKR04: readonly Range[] = [
   [1181, 1181, "VST7"], [1184, 1185, null], [1186, 1186, "VST19"],
   [3260, 3260, "UST7"], [3270, 3271, null], [3272, 3272, "UST19"],
   [4100, 4110, null], [4120, 4120, "UST0_AUSFUHR"], [4125, 4125, "UST0_IGL"], [4130, 4160, null], [4186, 4186, "UST19"],
-  [4300, 4309, "UST7"], [4310, 4330, null], [4336, 4336, "UST0_IG_LEISTUNG"], [4337, 4337, "UST0_13B"], [4338, 4338, "UST0_NICHT_STEUERBAR"],
+  [4300, 4309, "UST7"], [4310, 4319, null], [4330, 4330, null], [4336, 4336, "UST0_IG_LEISTUNG"], [4337, 4337, "UST0_13B"], [4338, 4338, "UST0_NICHT_STEUERBAR"],
   [4339, 4349, null], [4400, 4410, "UST19"],
   [4564, 4565, null], [4566, 4566, "UST7"], [4569, 4569, "UST19"], [4574, 4575, null], [4576, 4576, "UST7"], [4579, 4579, "UST19"],
   [4610, 4616, "UST7"], [4620, 4626, "UST19"], [4630, 4636, "UST7"], [4640, 4646, "UST19"], [4650, 4656, "UST7"], [4660, 4666, "UST19"],

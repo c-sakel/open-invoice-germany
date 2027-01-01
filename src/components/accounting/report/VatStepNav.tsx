@@ -22,7 +22,7 @@ export function VatStepNav({ current, states, hrefFor }: { current: number; stat
                 <span className="flex items-center justify-center gap-1 sm:justify-start">
                   <span aria-hidden="true">{st.state === "done" ? "✓" : n}</span>
                   <span className="hidden truncate sm:inline">{s.short}</span>
-                  {st.state === "open" && <span className="tabular rounded-full bg-stamp px-1.5 text-[10px] font-semibold text-on-accent">{st.count > 99 ? "99+" : st.count}</span>}
+                  {st.state === "open" && <span className="tabular rounded-full bg-stamp-fill px-1.5 text-[0.625rem] font-semibold text-on-accent">{st.count > 99 ? "99+" : st.count}</span>}
                 </span>
               </Link>
             </li>

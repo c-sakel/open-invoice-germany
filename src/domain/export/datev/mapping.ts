@@ -133,7 +133,7 @@ export async function applyDatevTemplateWithinTx(
   }
   if (patch.chartOfAccounts !== undefined && patch.chartOfAccounts !== cfg?.chartOfAccounts) await assertChartNotLocked(tx, orgId);
   for (const v of [patch.bankAccount, patch.cashAccount]) {
-    if (typeof v === "number" && v > sachMax) throw new DatevError("ACCOUNT_OUT_OF_RANGE", "Vorlage passt nicht zur Sachkontenlaenge.");
+    if (typeof v === "number" && v > sachMax) throw new DatevError("ACCOUNT_OUT_OF_RANGE", "Vorlage passt nicht zur Sachkontenlänge.");
   }
   if (Object.keys(patch).length > 0) {
     await tx.datevSettings.upsert({ where: { orgId }, create: { orgId, ...patch }, update: patch, select: { id: true } });

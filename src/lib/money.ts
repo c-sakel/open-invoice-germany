@@ -116,7 +116,7 @@ export function mulDivRoundHalfUp(a: number, b: number, divisor: number): number
   const q = (abs * BigInt(2) + d) / (BigInt(2) * d);
   const result = negative ? -q : q;
   if (result > BigInt(Number.MAX_SAFE_INTEGER) || result < -BigInt(Number.MAX_SAFE_INTEGER)) {
-    throw new RangeError(`mulDivRoundHalfUp: Ergebnis ausserhalb des sicheren Ganzzahlbereichs (${a} * ${b} / ${divisor})`);
+    throw new RangeError(`mulDivRoundHalfUp: Ergebnis außerhalb des sicheren Ganzzahlbereichs (${a} * ${b} / ${divisor})`);
   }
   return Number(result);
 }

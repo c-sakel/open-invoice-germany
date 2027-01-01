@@ -23,11 +23,11 @@ export default async function ProduktBearbeitenPage({ params }: { params: Promis
   return (
     <PageContainer width="form">
       <div className="space-y-6">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col items-start gap-0.5">
           <Link href="/produkte" className="text-sm text-ink-muted hover:text-ink">
             ← Produkte
           </Link>
-          <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Produkt bearbeiten</h1>
+          <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Produkt bearbeiten</h1>
         </div>
         {stock && (
           <Card

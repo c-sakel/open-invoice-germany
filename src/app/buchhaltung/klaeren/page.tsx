@@ -9,8 +9,9 @@ import { getTimeliness } from "@/domain/accounting/timeliness";
 import { ClarifyList } from "@/components/accounting/ClarifyList";
 import { ZeroRateQuestions } from "@/components/accounting/ZeroRateQuestions";
 import { openZeroRateQuestions } from "@/domain/accounting/zero-rate";
+import { missingOssAccounts } from "@/domain/oss/settings";
 import { TimelinessCard } from "@/components/accounting/TimelinessCard";
-import { ACCOUNTING_DISCLAIMER, toClarifyRowDto } from "@/components/accounting/accounting-ui";
+import { toClarifyRowDto } from "@/components/accounting/accounting-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -25,14 +26,15 @@ export default async function ClarifyPage({ searchParams }: { searchParams: Prom
   const setUp = settings.setupCompletedAt !== null;
   const enabled = setUp && settings.enabled;
 
-  const [list, accounts, timeliness, status, zeroRate] = await Promise.all([
+  const [list, accounts, timeliness, status, zeroRate, ossGaps] = await Promise.all([
     listClarifications(org.id, { limit: 200, ...(reason !== null ? { reason } : {}) }),
     prisma.ledgerAccount.findMany({ where: { orgId: org.id, archived: false }, select: { number: true, name: true, systemKey: true, kind: true }, orderBy: { number: "asc" }, take: 5000 }),
     getTimeliness(org.id, { now: new Date() }),
     getAccountingStatus(org.id),
     openZeroRateQuestions(org.id),
+    missingOssAccounts(org.id),
   ]);
-  const systemGaps = [...status.missingAccounts.system, ...status.missingAccounts.optional].map((g) => ({ systemKey: g.systemKey, name: g.name, kind: g.kind }));
+  const systemGaps = [...status.missingAccounts.system, ...status.missingAccounts.optional, ...ossGaps].map((g) => ({ systemKey: g.systemKey, name: g.name, kind: g.kind }));
 
   // Zahlungsaufgaben: Buchungen der zugehörigen Rechnung, deren offenen Posten eine Zeile ausgleichen kann.
   const paymentIds = list.items.filter((i) => i.origin === "PAYMENT").map((i) => i.originId);
@@ -63,9 +65,9 @@ export default async function ClarifyPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="space-y-6">
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Buchungen klären</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Buchungen klären</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
-        {ACCOUNTING_DISCLAIMER} Hier stehen Vorgänge, die nicht automatisch gebucht werden konnten oder noch auf den Buchungslauf warten.
+        Hier stehen Vorgänge, die nicht automatisch gebucht werden konnten oder noch auf den Buchungslauf warten.
       </p>
       {!setUp && (
         <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">

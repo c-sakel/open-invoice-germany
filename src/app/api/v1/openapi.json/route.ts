@@ -24,7 +24,7 @@ const OPENAPI_FILE = path.join(process.cwd(), "openapi", "openapi.json");
 
 export async function GET(req: Request): Promise<NextResponse> {
   if (!(await requireSessionOrApiKey(req))) {
-    return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Session oder API-Schluessel erforderlich." } }, { status: 401 });
+    return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Session oder API-Schlüssel erforderlich." } }, { status: 401 });
   }
   const json = readFileSync(OPENAPI_FILE, "utf8");
   return new NextResponse(json, { headers: { "content-type": "application/json; charset=utf-8" } });
@@ -37,7 +37,7 @@ export const spec = {
   get: {
     path: "/api/v1/openapi.json",
     method: "GET",
-    summary: "OpenAPI-3.1-Dokument abrufen (Session oder API-Schluessel, kein Scope-Zwang)",
+    summary: "OpenAPI-3.1-Dokument abrufen (Session oder API-Schlüssel, kein Scope-Zwang)",
     scope: "read",
     response: z.unknown(),
     errors: [401],

@@ -98,7 +98,7 @@ function fail(status: number): never {
   if (status === 401 || status === 403) throw new PaymentProviderError("auth", `Zahlungsanbieter lehnt den Zugang ab (HTTP ${status}).`, status);
   if (status === 404) throw new PaymentProviderError("not_found", "Zahlungsanbieter: Objekt nicht gefunden (HTTP 404).", 404);
   if (status === 400 || status === 402) throw new PaymentProviderError("invalid", `Zahlungsanbieter lehnt die Anfrage ab (HTTP ${status}).`, status);
-  throw new PaymentProviderError("transient", `Zahlungsanbieter nicht erreichbar oder gestoert (HTTP ${status}).`, status);
+  throw new PaymentProviderError("transient", `Zahlungsanbieter nicht erreichbar oder gestört (HTTP ${status}).`, status);
 }
 
 async function call(
@@ -161,13 +161,13 @@ function paymentIntentOf(s: z.infer<typeof stripeSessionSchema>): { id: string |
   if (typeof pi === "string") {
     if (!PAYMENT_INTENT_ID.test(pi)) throw new PaymentProviderError("invalid", "Unerwartete Antwort des Zahlungsanbieters.");
     // Nicht expandiert: Erstattungsstand unbekannt, bei bezahlter Sitzung nie als 0 annehmen.
-    if (s.payment_status === "paid") throw new PaymentProviderError("invalid", "Unvollstaendige Antwort des Zahlungsanbieters.");
+    if (s.payment_status === "paid") throw new PaymentProviderError("invalid", "Unvollständige Antwort des Zahlungsanbieters.");
     return { id: pi, charge: null };
   }
   const c = pi.latest_charge;
   // Ohne expandierte Charge ist der Erstattungsstand unbekannt: nie als 0 annehmen.
   if (typeof c === "string" || (c === undefined && s.payment_status === "paid")) {
-    throw new PaymentProviderError("invalid", "Unvollstaendige Antwort des Zahlungsanbieters.");
+    throw new PaymentProviderError("invalid", "Unvollständige Antwort des Zahlungsanbieters.");
   }
   return { id: pi.id, charge: c !== null && c !== undefined && typeof c === "object" ? c : null };
 }
@@ -208,12 +208,12 @@ function toState(s: z.infer<typeof stripeSessionSchema>, chargedBackCents: numbe
 function assertMode(state: ProviderPaymentState, key: string): void {
   const expected = modeFromKey(key);
   if (expected === null || state.testMode !== (expected === "TEST")) {
-    throw new PaymentProviderError("invalid", "Modus der Antwort passt nicht zum Schluessel.");
+    throw new PaymentProviderError("invalid", "Modus der Antwort passt nicht zum Schlüssel.");
   }
 }
 
 function assertSessionId(id: string): void {
-  if (!SESSION_ID.test(id)) throw new PaymentProviderError("invalid", "Ungueltige Objekt-Id.");
+  if (!SESSION_ID.test(id)) throw new PaymentProviderError("invalid", "Ungültige Objekt-Id.");
 }
 
 export const stripeAdapter: PaymentProviderAdapter = {
@@ -233,16 +233,16 @@ export const stripeAdapter: PaymentProviderAdapter = {
 
   async createCheckout(key, req: CheckoutRequest, t) {
     if (!Number.isSafeInteger(req.amountCents) || req.amountCents <= 0) {
-      throw new PaymentProviderError("invalid", "Ungueltiger Betrag fuer die Online-Zahlung.");
+      throw new PaymentProviderError("invalid", "Ungültiger Betrag für die Online-Zahlung.");
     }
     if (!stripeAdapter.supportsCurrency(req.currency)) {
-      throw new PaymentProviderError("invalid", "Waehrung wird vom Zahlungsanbieter nicht unterstuetzt.");
+      throw new PaymentProviderError("invalid", "Währung wird vom Zahlungsanbieter nicht unterstützt.");
     }
     if (req.methods?.some((m) => !(STRIPE_KNOWN_METHODS as readonly string[]).includes(m))) {
-      throw new PaymentProviderError("invalid", "Ungueltige Zahlungsmethode.");
+      throw new PaymentProviderError("invalid", "Ungültige Zahlungsmethode.");
     }
     const expectedMode = modeFromKey(key);
-    if (expectedMode === null) throw new PaymentProviderError("invalid", "Ungueltiger API-Schluessel.");
+    if (expectedMode === null) throw new PaymentProviderError("invalid", "Ungültiger API-Schlüssel.");
     const name = [...req.description].slice(0, 250).join("");
     const form: Record<string, unknown> = {
       mode: "payment",
@@ -278,7 +278,7 @@ export const stripeAdapter: PaymentProviderAdapter = {
     }
     if (!s.url) throw new PaymentProviderError("invalid", "Antwort des Zahlungsanbieters ohne Bezahladresse.");
     if (!isTrustedCheckoutUrl(s.url, stripeAdapter.checkoutHosts)) {
-      throw new PaymentProviderError("invalid", "Antwort des Zahlungsanbieters mit ungueltiger Bezahladresse.");
+      throw new PaymentProviderError("invalid", "Antwort des Zahlungsanbieters mit ungültiger Bezahladresse.");
     }
     return { objectId: s.id, checkoutUrl: s.url, expiresAt: secondsToDate(s.expires_at) };
   },
@@ -297,7 +297,7 @@ export const stripeAdapter: PaymentProviderAdapter = {
       if (dres.status !== 200) fail(dres.status);
       const disputes = parseJson(stripeDisputeListSchema, dres.text);
       // Unvollstaendige Liste nie als vollstaendig werten: lieber unbrauchbar melden als zu wenig gegenbuchen.
-      if (disputes.has_more) throw new PaymentProviderError("invalid", "Unvollstaendige Antwort des Zahlungsanbieters.");
+      if (disputes.has_more) throw new PaymentProviderError("invalid", "Unvollständige Antwort des Zahlungsanbieters.");
       chargedBack = chargedBackOf(disputes);
     }
     const state = toState(s, chargedBack);

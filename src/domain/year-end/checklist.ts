@@ -17,6 +17,8 @@ import { listVatElsewhere } from "@/domain/accounting/report/vat/elsewhere";
 import { openVatReturns, type OpenVatReturn } from "@/domain/accounting/report/vat/open-returns";
 import { accountingScope, paymentsToAssignWhere, receiptsToBookWhere, receiptsToCheckWhere } from "@/domain/dashboard/todo";
 import { invoiceStatusWhere } from "@/domain/invoice/list";
+import { loadOssConfig } from "@/domain/oss/config";
+import { openOssReturns, type OpenOssReturn } from "@/domain/oss/report";
 import { stockInUse } from "@/domain/stock/levels";
 import { readBackupStatus } from "@/domain/system/health";
 import { WATCHDOG_BACKUP_MAX_AGE_MS } from "@/domain/system/watchdog";
@@ -38,6 +40,7 @@ export const YEAR_END_KEYS = [
   "WITHDRAWAL",
   "DEPRECIATION",
   "VAT_RETURNS",
+  "OSS_RETURNS",
   "EXTENSION",
   "TAX_RETURNS",
   "NEW_YEAR",
@@ -60,6 +63,8 @@ export interface YearEndItem {
   checkedOn: string | null;
   /** Nur VAT_RETURNS: die Meldung mit der aeltesten Frist. */
   vat?: OpenVatReturn;
+  /** Nur OSS_RETURNS: die Meldung mit der aeltesten Frist. */
+  oss?: OpenOssReturn;
   /** Genauer Grund, den die Oberflaeche ausschreibt. */
   detail?: "ASSET_CANDIDATES" | "EXTENSION_OFF" | "NEXT_YEAR_MISSING" | "PREPAYMENT";
   /** Tag zum Punkt: Frist (EXTENSION) bzw. letzte Sicherung (BACKUP), JJJJ-MM-TT. */
@@ -94,9 +99,11 @@ const open = (key: YearEndKey, count: number): Auto => ({ key, count, state: cou
 async function openReceipts(where: ReturnType<typeof receiptsToBookWhere>, end: Date): Promise<number> {
   const [dated, late] = await Promise.all([
     dbInternal.incomingInvoice.count({ where: { AND: [where, { OR: [{ issueDate: { lt: end } }, { issueDate: null, receivedAt: { lt: end } }] }] } }),
-    dbInternal.incomingInvoice.findMany({ where: { AND: [where, { issueDate: null, receivedAt: { gte: end }, manualJson: { not: null } }] }, select: INCOMING_DOC_SELECT }),
+    dbInternal.incomingInvoice.findMany({ where: { AND: [where, { issueDate: null, receivedAt: { gte: end } }] }, select: { ...INCOMING_DOC_SELECT, receivedAt: true } }),
   ]);
-  return dated + late.filter((r) => (effectiveHeader(r).issueDate ?? end) < end).length;
+  // Im Januar hochgeladen und noch ohne Datum: kann ins alte Jahr gehoeren, also nicht "alles erledigt" melden.
+  const unclearUntil = new Date(end.getTime() + 31 * 86_400_000);
+  return dated + late.filter((r) => { const day = effectiveHeader(r).issueDate; return day ? day < end : r.receivedAt < unclearUntil; }).length;
 }
 
 /** Einnahmen, die noch Entwurf sind (hochgeladen oder angefangen); ohne Rechnungsdatum zaehlt der Tag, an dem sie dazukamen. Null = die Firma nutzt das nicht. */
@@ -158,6 +165,15 @@ async function vatReturns(orgId: string, year: number, yearOver: boolean, now: D
   return { key: "VAT_RETURNS", count: 0, state: yearOver ? "DONE" : "LATER" };
 }
 
+/** OSS-Meldungen des Jahres; null ohne One-Stop-Shop in diesem Jahr. Braucht keine Buchhaltung. */
+async function ossReturns(orgId: string, year: number, yearOver: boolean, now: Date): Promise<Auto | null> {
+  const { since } = await loadOssConfig(orgId);
+  if (since === null || since >= berlinYearStart(year + 1)) return null;
+  const rows = (await openOssReturns(orgId, now)).filter((r) => r.year === year);
+  if (rows.length > 0) return { ...open("OSS_RETURNS", rows.length), oss: rows[0] };
+  return { key: "OSS_RETURNS", count: 0, state: yearOver ? "DONE" : "LATER" };
+}
+
 /** Sicherung: nur pruefbar, wenn der Server sie meldet (BACKUP_STATUS_FILE), sonst von Hand. */
 async function backup(now: Date): Promise<Auto & { manual: boolean }> {
   if (!process.env.BACKUP_STATUS_FILE) return { key: "BACKUP", count: 0, state: "OPEN", manual: true };
@@ -182,15 +198,17 @@ export async function yearEndChecklist(orgId: string, year: number, now: Date = 
   const manual = (key: YearEndKey): Auto & { manual: true } => ({ key, count: 0, state: "OPEN", manual: true });
   const found: (Auto & { manual?: boolean })[] = [];
 
-  const [drafts, overdue, stock, unpaid, incomes] = await Promise.all([
+  const [drafts, overdue, stock, unpaid, incomes, oss] = await Promise.all([
     dbInternal.invoice.count({ where: { orgId, status: "DRAFT", issueDate: { lt: end } } }),
     dbInternal.invoice.count({ where: { AND: [{ orgId, issueDate: { lt: end } }, invoiceStatusWhere("overdue", now) ?? {}] } }),
     stockInUse(orgId),
     openSupplierInvoices(orgId),
     incomeDrafts(orgId, end),
+    ossReturns(orgId, year, yearOver, now),
   ]);
   found.push(open("DRAFTS", drafts), open("OVERDUE", overdue), manual("PRICES"), manual("TAX_RETURNS"), manual("ARCHIVE_EXPORT"), await backup(now));
   if (stock) found.push(manual("STOCK"));
+  if (oss) found.push(oss);
   if (incomes !== null) found.push(open("INCOME_DRAFTS", incomes));
 
   if (!beforeStart) {

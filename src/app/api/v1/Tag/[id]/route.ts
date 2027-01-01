@@ -72,7 +72,7 @@ export const spec = {
   remove: {
     path: "/api/v1/Tag/{id}",
     method: "DELETE",
-    summary: "Tag loeschen (entfernt alle seine Zuordnungen)",
+    summary: "Tag löschen (entfernt alle seine Zuordnungen)",
     scope: "write",
     response: apiDataResponseSchema(z.object({ deleted: z.boolean() })),
     errors: [401, 403, 404, 429],

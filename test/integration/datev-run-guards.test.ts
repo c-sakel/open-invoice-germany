@@ -76,8 +76,8 @@ describe.skipIf(!have("unzip", "-v"))("Exportlauf-Schutz", () => {
       const debtors = z.read("EXTF_Debitoren.csv").toString("latin1");
       expect(debtors).toContain("Lukasz Kowalski sp. z o.o.");
       const protocol = z.read("protokoll.csv").toString("utf8");
-      expect(protocol).toContain("ausserhalb Windows-1252");
-      const hints = protocol.split("\r\n").filter((l) => l.includes("ausserhalb Windows-1252"));
+      expect(protocol).toContain("außerhalb Windows-1252");
+      const hints = protocol.split("\r\n").filter((l) => l.includes("außerhalb Windows-1252"));
       expect(hints.some((l) => l.startsWith("Debitor"))).toBe(true);
       expect(hints.some((l) => l.startsWith("Beleg"))).toBe(true);
       expect(protocol).not.toContain("Lukasz Kowalski");

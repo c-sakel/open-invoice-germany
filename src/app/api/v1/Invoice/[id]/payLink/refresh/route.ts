@@ -19,7 +19,7 @@ export const spec = {
   refresh: {
     path: "/api/v1/Invoice/{id}/payLink/refresh",
     method: "POST",
-    summary: "Offene Bezahlvorgaenge der Rechnung abgleichen (bis zu 5 juengste)",
+    summary: "Offene Bezahlvorgänge der Rechnung abgleichen (bis zu 5 jüngste)",
     scope: "write",
     response: apiDataResponseSchema(payLinkRefreshSchema),
     errors: [401, 403, 404, 429],

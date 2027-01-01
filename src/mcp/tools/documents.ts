@@ -48,12 +48,12 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
         lines: z.array(docLineSchema).min(1),
         validUntil: z.string().optional().describe("Gültig bis YYYY-MM-DD (für Angebote)"),
         taxScheme: TaxScheme.optional().describe("Steuerschema; ohne Angabe das Schema des Unternehmens (Kleinunternehmer: Endpreise ohne Umsatzsteuer, Pflichthinweis automatisch)"),
-        currency: currencyCodeSchema.optional().describe("ISO-4217-Code (3 Grossbuchstaben, z. B. USD); ohne Angabe: Kunde > Einstellung > EUR"),
+        currency: currencyCodeSchema.optional().describe("ISO-4217-Code (3 Großbuchstaben, z. B. USD); ohne Angabe: Kunde > Einstellung > EUR"),
         notes: z.string().optional(),
-        documentDiscountPercent: z.number().min(0).max(100).optional().describe("Belegrabatt in Prozent (auf alle Steuersaetze proportional verteilt); ohne jede Rabattangabe gilt der Standardrabatt des Kunden, 0 schaltet ihn ab"),
-        documentDiscountEuro: z.number().min(0).optional().describe("Zusaetzlicher Belegrabatt als Festbetrag in Euro"),
+        documentDiscountPercent: z.number().min(0).max(100).optional().describe("Belegrabatt in Prozent (auf alle Steuersätze proportional verteilt); ohne jede Rabattangabe gilt der Standardrabatt des Kunden, 0 schaltet ihn ab"),
+        documentDiscountEuro: z.number().min(0).optional().describe("Zusätzlicher Belegrabatt als Festbetrag in Euro"),
         documentChargePercent: z.number().min(0).max(100).optional().describe("Belegaufschlag in Prozent (nach Rabatt berechnet)"),
-        documentChargeEuro: z.number().min(0).optional().describe("Zusaetzlicher Belegaufschlag als Festbetrag in Euro"),
+        documentChargeEuro: z.number().min(0).optional().describe("Zusätzlicher Belegaufschlag als Festbetrag in Euro"),
         documentChargeReason: z.string().max(500).optional(),
         language: DocLanguageSchema.optional().describe("Belegsprache de|en (Snapshot am Beleg); ohne Angabe die Sprache des Kunden, sonst de."),
       },
@@ -153,7 +153,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
     "get_quote",
     {
       title: "Angebot/AB/Proforma anzeigen",
-      description: "Zeigt Details eines Angebots/einer Auftragsbestaetigung/Proforma (Status, Nummer, Positionen, Summen). lines enthält je Position die id (für create_partial_invoice), Preis, Rabatte, Steuersatz und -kategorie, Artikelnummer und Langtext.",
+      description: "Zeigt Details eines Angebots/einer Auftragsbestätigung/Proforma (Status, Nummer, Positionen, Summen). lines enthält je Position die id (für create_partial_invoice), Preis, Rabatte, Steuersatz und -kategorie, Artikelnummer und Langtext.",
       inputSchema: { document: z.string().describe("Dokument-Nummer oder -ID") },
     },
     async ({ document }): Promise<Result> => {
@@ -256,7 +256,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Beleg als Datei abrufen (Base64)",
       description:
-        "Liefert einen Beleg (Rechnung/Angebot-AB-Proforma/Lieferschein/Mahnung) als Base64-kodierte Datei — PDF fuer alle vier Belegarten, XRechnung/ZUGFeRD nur fuer festgeschriebene Rechnungen (kind=INVOICE). Antworten ueber 10 MB werden abgelehnt.",
+        "Liefert einen Beleg (Rechnung/Angebot-AB-Proforma/Lieferschein/Mahnung) als Base64-kodierte Datei — PDF für alle vier Belegarten, XRechnung/ZUGFeRD nur für festgeschriebene Rechnungen (kind=INVOICE). Antworten über 10 MB werden abgelehnt.",
       inputSchema: {
         kind: z.enum(["INVOICE", "QUOTE", "DELIVERY_NOTE", "DUNNING"]),
         document: z.string().describe("Beleg-Nummer oder -ID"),
@@ -273,7 +273,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
 
         const base64 = buffer.toString("base64");
         if (Buffer.byteLength(base64, "utf8") > MAX_FILE_BASE64_BYTES) {
-          return ctx.fail(`Datei zu gross fuer eine MCP-Antwort (> 10 MB). Fuer Rechnungen alternativ export_invoice (schreibt auf die Platte).`);
+          return ctx.fail(`Datei zu groß für eine MCP-Antwort (> 10 MB). Für Rechnungen alternativ export_invoice (schreibt auf die Platte).`);
         }
         const ext = format === "xrechnung" ? "xml" : "pdf";
         return ctx.ok(
@@ -326,18 +326,18 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Dokument umwandeln (generisch)",
       description:
-        "Wandelt ein Angebot in eine Auftragsbestaetigung um, ein Angebot/AB/Proforma in eine Rechnung, oder ein Angebot/AB/Rechnung in einen Lieferschein (mit optionalen Teilmengen). Fuer Rechnung -> Lieferschein 'fromType' auf INVOICE setzen.",
+        "Wandelt ein Angebot in eine Auftragsbestätigung um, ein Angebot/AB/Proforma in eine Rechnung, oder ein Angebot/AB/Rechnung in einen Lieferschein (mit optionalen Teilmengen). Für Rechnung -> Lieferschein 'fromType' auf INVOICE setzen.",
       inputSchema: {
-        fromType: z.enum(["QUOTE", "INVOICE"]).default("QUOTE").describe("QUOTE fuer Angebot/AB/Proforma, INVOICE fuer eine Rechnung"),
+        fromType: z.enum(["QUOTE", "INVOICE"]).default("QUOTE").describe("QUOTE für Angebot/AB/Proforma, INVOICE für eine Rechnung"),
         document: z.string().describe("Dokument- oder Rechnungs-Nummer bzw. -ID der Quelle"),
         // toKind/quantities wiederverwenden aus dem Routen-Schema (Fix-Runde 1, Befund 2) —
         // deliveryDate bleibt ein eigener String-Typ, da hier natuerlichsprachliche Eingaben
         // (z. B. "heute") ueber parseDateInput geparst werden, nicht Zod-coerce.
         toKind: convertDocumentBodySchema.shape.toKind,
         quantities: convertDocumentBodySchema.shape.quantities.describe(
-          "Nur fuer DELIVERY_NOTE: Mengen je Quellposition (in Milliunits). Ohne Angabe = volle Restmenge.",
+          "Nur für DELIVERY_NOTE: Mengen je Quellposition (in Milliunits). Ohne Angabe = volle Restmenge.",
         ),
-        deliveryDate: z.string().optional().describe("Nur fuer DELIVERY_NOTE, YYYY-MM-DD"),
+        deliveryDate: z.string().optional().describe("Nur für DELIVERY_NOTE, YYYY-MM-DD"),
       },
     },
     async ({ fromType, document, toKind, quantities, deliveryDate }): Promise<Result> => {
@@ -366,7 +366,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Lieferschein anlegen (manuell)",
       description:
-        "Legt einen Lieferschein ohne Quelldokument an, z. B. fuer eine Direktlieferung ohne vorheriges Angebot. Mit draft=true entsteht ein Entwurf ohne Nummer, den update_delivery_note bearbeitet und set_document_status (MARK_CREATED) erstellt.",
+        "Legt einen Lieferschein ohne Quelldokument an, z. B. für eine Direktlieferung ohne vorheriges Angebot. Mit draft=true entsteht ein Entwurf ohne Nummer, den update_delivery_note bearbeitet und set_document_status (MARK_CREATED) erstellt.",
       inputSchema: {
         customer: z.string().describe("Kundenname oder -ID"),
         lines: z.array(docLineSchema).min(1),
@@ -414,12 +414,12 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Lieferschein-Entwurf bearbeiten",
       description:
-        "Aendert einen Lieferschein im Status DRAFT (Kunde, Positionen, Lieferdatum, Versanddatum, Notizen, Sprache). Positionen werden ersetzt. Erstellte Lieferscheine sind nicht bearbeitbar.",
+        "Ändert einen Lieferschein im Status DRAFT (Kunde, Positionen, Lieferdatum, Versanddatum, Notizen, Sprache). Positionen werden ersetzt. Erstellte Lieferscheine sind nicht bearbeitbar.",
       inputSchema: {
         id: z.string().describe("Lieferschein-ID oder -Nummer"),
         customer: z.string().optional().describe("Kundenname oder -ID (Kundenwechsel)"),
         lines: z
-          .array(docLineSchema.extend({ articleNumber: z.string().optional().describe("Artikelnummer; ohne Angabe die des Artikels aus productName"), sourceLineId: z.string().optional().describe("Quellposition (Angebot/Rechnung) der Zeile; ohne Angabe bleibt der Bezug einer unveraenderten Zeile an gleicher Stelle erhalten") }))
+          .array(docLineSchema.extend({ articleNumber: z.string().optional().describe("Artikelnummer; ohne Angabe die des Artikels aus productName"), sourceLineId: z.string().optional().describe("Quellposition (Angebot/Rechnung) der Zeile; ohne Angabe bleibt der Bezug einer unveränderten Zeile an gleicher Stelle erhalten") }))
           .min(1)
           .optional(),
         deliveryDate: z.string().optional().describe("YYYY-MM-DD"),
@@ -485,7 +485,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Dokument-/Lieferscheinstatus setzen",
       description:
-        "Setzt den Status eines Angebots/einer Auftragsbestaetigung (QUOTE) oder eines Lieferscheins (DELIVERY_NOTE): MARK_SENT, MARK_ACCEPTED, MARK_REJECTED (nur QUOTE), MARK_CREATED, MARK_DELIVERED (nur DELIVERY_NOTE), CANCEL, ARCHIVE, UNARCHIVE. MARK_CREATED vergibt bei einem DRAFT-Lieferschein (z. B. einem Duplikat) die Belegnummer.",
+        "Setzt den Status eines Angebots/einer Auftragsbestätigung (QUOTE) oder eines Lieferscheins (DELIVERY_NOTE): MARK_SENT, MARK_ACCEPTED, MARK_REJECTED (nur QUOTE), MARK_CREATED, MARK_DELIVERED (nur DELIVERY_NOTE), CANCEL, ARCHIVE, UNARCHIVE. MARK_CREATED vergibt bei einem DRAFT-Lieferschein (z. B. einem Duplikat) die Belegnummer.",
       inputSchema: {
         type: z.enum(["QUOTE", "DELIVERY_NOTE"]),
         document: z.string().describe("Nummer oder ID des Angebots/Lieferscheins"),
@@ -505,7 +505,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
 
         if (type === "QUOTE") {
           if (action !== "MARK_SENT" && action !== "MARK_ACCEPTED" && action !== "MARK_REJECTED" && action !== "CANCEL") {
-            return ctx.fail(`${action} ist fuer QUOTE nicht gueltig.`);
+            return ctx.fail(`${action} ist für QUOTE nicht gültig.`);
           }
           const target = { MARK_SENT: "SENT", MARK_ACCEPTED: "ACCEPTED", MARK_REJECTED: "REJECTED", CANCEL: "CANCELLED" } as const;
           const updated = await setQuoteStatus(org.id, doc.id, target[action], { actor: MCP_ACTOR, note });
@@ -513,7 +513,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
         }
 
         if (action !== "MARK_CREATED" && action !== "MARK_SENT" && action !== "MARK_DELIVERED" && action !== "CANCEL") {
-          return ctx.fail(`${action} ist fuer DELIVERY_NOTE nicht gueltig.`);
+          return ctx.fail(`${action} ist für DELIVERY_NOTE nicht gültig.`);
         }
         const target = { MARK_CREATED: "CREATED", MARK_SENT: "SENT", MARK_DELIVERED: "DELIVERED", CANCEL: "CANCELLED" } as const;
         const updated = await setDeliveryNoteStatus(org.id, doc.id, target[action], { actor: MCP_ACTOR, note });
@@ -562,7 +562,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Angebots-Annahmelink erzeugen",
       description:
-        "Erzeugt einen oeffentlichen Annahme-Link (ohne Login) fuer ein Angebot (kind=ANGEBOT, Status DRAFT/SENT/EXPIRED). Der Kunde kann darueber das Angebot ansehen, als PDF herunterladen und annehmen/ablehnen. expiresInDays ueberschreibt die Standard-Gueltigkeitsdauer aus den Dokument-Einstellungen.",
+        "Erzeugt einen öffentlichen Annahme-Link (ohne Login) für ein Angebot (kind=ANGEBOT, Status DRAFT/SENT/EXPIRED). Der Kunde kann darüber das Angebot ansehen, als PDF herunterladen und annehmen/ablehnen. expiresInDays überschreibt die Standard-Gültigkeitsdauer aus den Dokument-Einstellungen.",
       inputSchema: {
         documentId: z.string().describe("Nummer oder ID des Angebots"),
         expiresInDays: z.number().int().min(1).max(365).optional(),
@@ -575,7 +575,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
         const { link, token } = await createShareLink(org.id, doc.id, { expiresInDays }, { actor: MCP_ACTOR });
         const baseUrl = appBaseUrlFromEnv();
         const url = baseUrl ? `${baseUrl}/angebot/${token}` : `(APP_BASE_URL nicht gesetzt) /angebot/${token}`;
-        return ctx.ok(`Annahme-Link erzeugt fuer ${doc.number ?? doc.id} · gueltig bis ${berlinDateKey(link.expiresAt)} · ${url}`);
+        return ctx.ok(`Annahme-Link erzeugt für ${doc.number ?? doc.id} · gültig bis ${berlinDateKey(link.expiresAt)} · ${url}`);
       } catch (e) {
         if (e instanceof ShareLinkError) return ctx.fail(e.message);
         if (e instanceof SecretsUnavailableError) return ctx.fail(e.message);
@@ -590,7 +590,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
     "revoke_share_link",
     {
       title: "Angebots-Annahmelink widerrufen",
-      description: "Widerruft einen Angebots-Annahmelink (linkId). Der Link liefert danach 404, eine Entscheidung ist nicht mehr moeglich.",
+      description: "Widerruft einen Angebots-Annahmelink (linkId). Der Link liefert danach 404, eine Entscheidung ist nicht mehr möglich.",
       inputSchema: {
         linkId: z.string(),
       },
@@ -614,7 +614,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Angebots-Annahmelinks auflisten",
       description:
-        "Listet alle Annahme-Links eines Angebots mit Status/Aufrufen/Entscheidung — NIE den Klartext-Token (der ist ueber diesen Weg nicht abrufbar; siehe Betreiber-UI fuer 'Link anzeigen').",
+        "Listet alle Annahme-Links eines Angebots mit Status/Aufrufen/Entscheidung — NIE den Klartext-Token (der ist über diesen Weg nicht abrufbar; siehe Betreiber-UI für 'Link anzeigen').",
       inputSchema: {
         documentId: z.string().describe("Nummer oder ID des Angebots"),
       },
@@ -624,7 +624,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
         const org = await ctx.requireOrg();
         const doc = await ctx.resolveDocument(org.id, documentId);
         const links = await listShareLinks(org.id, doc.id);
-        if (links.length === 0) return ctx.ok(`Keine Annahme-Links fuer ${doc.number ?? doc.id}.`);
+        if (links.length === 0) return ctx.ok(`Keine Annahme-Links für ${doc.number ?? doc.id}.`);
         const lines = links.map((l) => {
           const status = l.revokedAt
             ? "widerrufen"
@@ -633,7 +633,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
               : l.expiresAt.getTime() < Date.now()
                 ? "abgelaufen"
                 : "aktiv";
-          return `• ${l.id} · ${status} · erzeugt ${berlinDateKey(l.createdAt)} · laeuft ab ${berlinDateKey(l.expiresAt)} · ${l.viewCount} Aufruf(e)`;
+          return `• ${l.id} · ${status} · erzeugt ${berlinDateKey(l.createdAt)} · läuft ab ${berlinDateKey(l.expiresAt)} · ${l.viewCount} Aufruf(e)`;
         });
         return ctx.ok(lines.join("\n"));
       } catch (e) {
@@ -647,16 +647,16 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
   server.registerTool(
     "take_over_last_document",
     {
-      title: "Letztes Dokument uebernehmen",
+      title: "Letztes Dokument übernehmen",
       description:
-        "Findet den letzten festgeschriebenen/versendeten Beleg eines Kunden (INVOICE/QUOTE/ORDER_CONFIRMATION, Entwuerfe ignoriert) und liefert ein rein lesendes Vorbelegungs-Objekt (§32) — legt selbst NICHTS an. internalNotes wird nie uebernommen.",
+        "Findet den letzten festgeschriebenen/versendeten Beleg eines Kunden (INVOICE/QUOTE/ORDER_CONFIRMATION, Entwürfe ignoriert) und liefert ein rein lesendes Vorbelegungs-Objekt (§32) — legt selbst NICHTS an. internalNotes wird nie übernommen.",
       inputSchema: {
         customer: z.string().describe("Kundenname oder -ID"),
         kind: z.enum(["INVOICE", "QUOTE", "ORDER_CONFIRMATION"]).describe("Belegart des zu suchenden letzten Belegs"),
-        lines: z.boolean().default(true).describe("Positionen uebernehmen"),
-        texts: z.boolean().default(true).describe("Kopf-/Fusstext uebernehmen"),
-        terms: z.boolean().default(true).describe("Zahlungs-/Lieferbedingungen uebernehmen"),
-        prices: z.boolean().default(true).describe("Preise/Rabatte uebernehmen (nur zusammen mit Positionen sinnvoll)"),
+        lines: z.boolean().default(true).describe("Positionen übernehmen"),
+        texts: z.boolean().default(true).describe("Kopf-/Fusstext übernehmen"),
+        terms: z.boolean().default(true).describe("Zahlungs-/Lieferbedingungen übernehmen"),
+        prices: z.boolean().default(true).describe("Preise/Rabatte übernehmen (nur zusammen mit Positionen sinnvoll)"),
       },
     },
     async ({ customer, kind, lines, texts, terms, prices }): Promise<Result> => {
@@ -664,7 +664,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
         const org = await ctx.requireOrg();
         const c = await ctx.resolveCustomer(org.id, customer);
         const last = await findLastDocumentForCustomer(org.id, c.id, kind as TakeOverDocumentKind);
-        if (!last) return ctx.ok(`Kein festgeschriebener/versendeter Beleg des Typs ${kind} fuer "${c.name}" gefunden.`);
+        if (!last) return ctx.ok(`Kein festgeschriebener/versendeter Beleg des Typs ${kind} für "${c.name}" gefunden.`);
         const prefill = await buildTakeOverPrefill(org.id, last.id, {
           lines: lines ?? true,
           texts: texts ?? true,

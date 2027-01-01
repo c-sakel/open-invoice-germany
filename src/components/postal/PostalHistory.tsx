@@ -15,7 +15,7 @@ export async function PostalHistory({ invoiceId }: { invoiceId: string }) {
   if (rows.length === 0 && !settings.enabled) return null;
   const now = new Date();
   return (
-    <section className="space-y-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+    <section className="space-y-3 card p-5">
       <h2 className="font-semibold text-ink">Postversand</h2>
       {rows.length === 0 ? (
         <p className="text-sm text-ink-muted">Noch nichts per Post versendet.</p>

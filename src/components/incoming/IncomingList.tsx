@@ -1,3 +1,6 @@
+import { Avatar } from "@/components/ui/Avatar";
+import { costCenterField } from "@/components/cost-center/cost-center-ui";
+import type { CostCenterOption } from "@/domain/cost-center/manage";
 import Link from "next/link";
 import type { serializeIncomingHeader } from "@/api/serializers/incoming";
 import { IfAllowed } from "@/components/auth/RoleProvider";
@@ -15,7 +18,8 @@ import { IncomingSplit } from "./IncomingSplit";
 import type { CategorySuggestions, ListRowExtras } from "./incoming-list-core";
 import { RowCategorySuggestion, SuggestedChip } from "./RowCategory";
 import {
-  INCOMING_TABS,
+  bookingTabCounts,
+  visibleTabs,
   TAB_LABELS,
   VALIDATION_FILTERS,
   DOC_TYPE_OPTIONS,
@@ -26,7 +30,6 @@ import {
   formatReceivedAt,
   nextStep,
   statusLabel,
-  tabCount,
   validationLabel,
   type DocTypeValue,
   type IncomingTab,
@@ -42,6 +45,8 @@ interface Props {
   /** Anzahl je Bearbeitungsstatus plus DUE_SOON. */
   counts: Record<string, number>;
   /** Anzahl je Prüfstatus (für die Auswahl). */
+  /** Nur mit Buchhaltung: dieselbe Zaehlung, aber nur die gebuchten Belege. */
+  bookedCounts?: Record<string, number> | null;
   validationCounts: Record<string, number>;
   pruefung: ValidationFilter | null;
   /** Filter nach Belegtyp. */
@@ -58,6 +63,8 @@ interface Props {
   contact?: { id: string; name: string } | null;
   /** Kategorie und Zeitraum aus einer Auswertung: `params` bleiben in allen Links, `label` sagt, was gefiltert ist. */
   report?: { params: Record<string, string>; label: string } | null;
+  /** Auswahl des Filters nach Kostenstelle; leer = kein Filter. */
+  costCenters?: readonly CostCenterOption[];
   /** Auswahllisten fuer Mehrfachauswahl und „Als bezahlt“; ohne sie gibt es beides nicht. */
   bulk?: BulkOptions;
   /** Kategorievorschlaege, die nach der Liste ankommen. */
@@ -135,7 +142,7 @@ function columnsOf(bulk: BulkOptions | undefined, suggestions: Promise<CategoryS
       key: "select",
       header: "Auswahl",
       headerSrOnly: true,
-      mobile: "meta",
+      mobile: "select",
       cell: (v) => (
         <label className="inline-flex cursor-pointer p-1 align-middle empty:hidden">
           <SelectionCheckbox id={v.r.id} label={`${v.name} auswählen`} />
@@ -147,18 +154,21 @@ function columnsOf(bulk: BulkOptions | undefined, suggestions: Promise<CategoryS
       header: "Lieferant",
       mobile: "title",
       cell: (v) => (
-        <span className="block min-w-24">
+        <span className="flex min-w-40 items-center gap-3">
+          <Avatar name={v.name} className="size-9 max-md:hidden" />
+          <span className="block min-w-0">
           <Link prefetch={false} href={`/eingang/${v.r.id}`} className="font-medium text-pen hover:underline [overflow-wrap:anywhere]">
             {v.name}
           </Link>
           {v.manual ? <span className="ml-2 text-xs font-normal text-ink-muted">(von Hand)</span> : v.suggested ? <SuggestedChip /> : null}
           {/* Ohne Nummer hilft der Dateiname beim Wiedererkennen. */}
-          <span className="block text-[13px] font-normal text-ink-muted [overflow-wrap:anywhere]">{v.number !== null ? `Nummer: ${v.number}` : v.r.originalFileName}</span>
+          <span className="block text-[0.8125rem] font-normal text-ink-muted [overflow-wrap:anywhere]">{v.number !== null ? `Nummer: ${v.number}` : v.r.originalFileName}</span>
           {v.r.duplicateOfId ? (
-            <Link prefetch={false} href={`/eingang/${v.r.duplicateOfId}`} className="block text-[13px] font-normal text-seal underline">
+            <Link prefetch={false} href={`/eingang/${v.r.duplicateOfId}`} className="block text-[0.8125rem] font-normal text-seal underline">
               Mögliche Dublette
             </Link>
           ) : null}
+          </span>
         </span>
       ),
     },
@@ -185,10 +195,10 @@ function columnsOf(bulk: BulkOptions | undefined, suggestions: Promise<CategoryS
               {shortDue(v.due)}
             </span>
           ) : (
-            <span className="hidden text-ink-soft @min-[62rem]:inline">—</span>
+            <span className="hidden text-ink-soft @min-[66rem]:inline">—</span>
           )}
           {/* Schmale Liste ohne Statusspalte: der Status steht hier. */}
-          <span className="block text-[13px] text-ink-muted @min-[62rem]:hidden">{v.state}</span>
+          <span className="block text-[0.8125rem] text-ink-muted @min-[66rem]:hidden">{v.state}</span>
         </>
       ),
       mobileCell: (v) => (v.due ? <span className={v.due.overdue ? "font-medium text-stamp" : undefined}>{v.due.text}</span> : null),
@@ -201,7 +211,7 @@ function columnsOf(bulk: BulkOptions | undefined, suggestions: Promise<CategoryS
       cell: (v) => (
         <>
           <span className={v.amount === "Betrag fehlt" ? "text-ink-muted" : "font-medium text-ink"}>{v.amount}</span>
-          {v.open !== null && v.open !== v.amount ? <span className="block text-[13px] font-normal text-ink-muted">offen {v.open}</span> : null}
+          {v.open !== null && v.open !== v.amount ? <span className="block text-[0.8125rem] font-normal text-ink-muted">offen {v.open}</span> : null}
         </>
       ),
     },
@@ -210,7 +220,7 @@ function columnsOf(bulk: BulkOptions | undefined, suggestions: Promise<CategoryS
       header: "Nächster Schritt",
       headerSrOnly: true,
       align: "right",
-      mobile: "meta",
+      mobile: "action",
       cell: (v) => (
         <IfAllowed>
           {v.step !== null ? (
@@ -227,7 +237,7 @@ function columnsOf(bulk: BulkOptions | undefined, suggestions: Promise<CategoryS
 }
 
 /** Liste der Belege mit Reitern nach Bearbeitungsstatus, Filtern und Vorschau. Texte aus Dateien erscheinen nur als Text. */
-export function IncomingList({ rows, tab, counts, validationCounts, pruefung, belegtyp = null, page, pageCount, today, contactNames, q = "", contact = null, report = null, bulk, suggestions, preview = true }: Props) {
+export function IncomingList({ rows, tab, counts, bookedCounts = null, validationCounts, pruefung, belegtyp = null, page, pageCount, today, contactNames, q = "", contact = null, report = null, costCenters = [], bulk, suggestions, preview = true }: Props) {
   const values: Record<string, string | undefined> = {
     tab: tab === "ALL" ? undefined : tab,
     kontakt: contact?.id,
@@ -235,6 +245,7 @@ export function IncomingList({ rows, tab, counts, validationCounts, pruefung, be
     belegtyp: belegtyp ?? undefined,
     pruefung: pruefung ?? undefined,
     kategorie: report?.params.kategorie,
+    kostenstelle: report?.params.kostenstelle,
     von: report?.params.von,
     bis: report?.params.bis,
   };
@@ -250,12 +261,13 @@ export function IncomingList({ rows, tab, counts, validationCounts, pruefung, be
     ...(categories.length > 0
       ? [{ type: "select" as const, name: "kategorie", label: "Kategorie", options: [...categories.map((c) => ({ value: c.key, label: c.name })), { value: WITHOUT_CATEGORY, label: "ohne Kategorie" }] }, validationField]
       : [validationField]),
+    ...costCenterField("kostenstelle", costCenters),
     { type: "date", name: "von", label: "Belegdatum von" },
     { type: "date", name: "bis", label: "Belegdatum bis" },
   ];
   return (
     <div className="space-y-4">
-      <StatusTabs basePath="/eingang" searchParams={values} param="tab" allValue="ALL" active={tab} tabs={INCOMING_TABS.map((t) => ({ value: t, label: TAB_LABELS[t], count: tabCount(t, counts) }))} />
+      <StatusTabs basePath="/eingang" searchParams={values} param="tab" allValue="ALL" active={tab} tabs={visibleTabs(bookedCounts !== null).map((t) => ({ value: t, label: TAB_LABELS[t], count: bookingTabCounts(t, counts, bookedCounts) }))} />
 
       {/* Neu aufbauen, wenn die Kategorie ueber die Summenzeile gewaehlt wurde: Die Leiste merkt sich ihre Felder. */}
       <FilterBar key={values.kategorie ?? ""} basePath="/eingang" fields={fields} values={values} />
@@ -299,7 +311,7 @@ export function IncomingList({ rows, tab, counts, validationCounts, pruefung, be
             fileName: v.r.originalFileName,
           }))}
         >
-          <div className="rounded-[var(--radius-card)] border border-rule bg-sheet px-2 sm:px-3">
+          <div className="card p-2 sm:p-3">
             <DataTable
               split
               caption="Belege"

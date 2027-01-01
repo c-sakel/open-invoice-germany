@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { BrandingSettingsInput, PrintSettingsInput } from "@/schemas";
 import { parseClampedNumberInput } from "@/lib/forms/clamped-number-input";
+import { buttonClass } from "@/components/ui/Button";
 
 type PrintLines = Pick<PrintSettingsInput, "showSenderLine" | "showFooter">;
 
@@ -129,16 +130,17 @@ export function BrandingForm({
 
   return (
     <div className="space-y-6">
-      {error && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{error}</div>}
+      {error && <div className="rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">{error}</div>}
       {saved && <p className="text-sm text-ledger">Einstellungen gespeichert.</p>}
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Logo &amp; Hintergrund</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium text-ink-soft">Logo (PNG/JPEG, max. 2 MB)</span>
             <input
               ref={logoInputRef}
+              aria-label="Logo auswählen"
               type="file"
               accept="image/png,image/jpeg"
               onChange={(e) => {
@@ -156,7 +158,7 @@ export function BrandingForm({
               </div>
             )}
             {cmykWarning?.logo && (
-              <p className="rounded-md border border-seal/30 bg-seal/10 p-2 text-xs text-seal">
+              <p className="rounded-md bg-seal-tint/12 p-2 text-xs text-seal">
                 Dieses Logo ist ein CMYK-JPEG — es wird weiterhin gedruckt, verhindert aber die PDF/A-3b-Konformität
                 (ISO 19005) aller Belege mit diesem Logo. Bitte durch ein RGB-JPEG oder PNG ersetzen.
               </p>
@@ -202,6 +204,7 @@ export function BrandingForm({
             <span className="text-sm font-medium text-ink-soft">Hintergrundbild (PNG/JPEG, max. 5 MB)</span>
             <input
               ref={bgInputRef}
+              aria-label="Hintergrundbild auswählen"
               type="file"
               accept="image/png,image/jpeg"
               onChange={(e) => {
@@ -219,7 +222,7 @@ export function BrandingForm({
               </div>
             )}
             {cmykWarning?.background && (
-              <p className="rounded-md border border-seal/30 bg-seal/10 p-2 text-xs text-seal">
+              <p className="rounded-md bg-seal-tint/12 p-2 text-xs text-seal">
                 Dieses Hintergrundbild ist ein CMYK-JPEG — es wird weiterhin gedruckt, verhindert aber die
                 PDF/A-3b-Konformität (ISO 19005) aller Belege mit diesem Hintergrund. Bitte durch ein RGB-JPEG oder
                 PNG ersetzen.
@@ -234,7 +237,7 @@ export function BrandingForm({
         </div>
       </section>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Farbe &amp; Schrift</h2>
         <div className="grid gap-4 sm:grid-cols-3">
           <label className="flex flex-col gap-1 text-sm">
@@ -248,7 +251,7 @@ export function BrandingForm({
         </div>
       </section>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Ränder (mm)</h2>
         <div className="grid gap-4 sm:grid-cols-4">
           {(["marginTopMm", "marginRightMm", "marginBottomMm", "marginLeftMm"] as const).map((k) => (
@@ -260,7 +263,7 @@ export function BrandingForm({
         </div>
       </section>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Absenderzeile &amp; Fußzeile</h2>
         <p className="text-xs text-ink-muted">Steht beides schon auf dem Hintergrundbild, hier abschalten.</p>
         <label className="flex items-center gap-2 text-sm">
@@ -324,13 +327,13 @@ export function BrandingForm({
       </section>
 
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={save} disabled={saving} className="rounded-md bg-pen px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+        <button type="button" onClick={save} disabled={saving} className={buttonClass("primary")}>
           {saving ? "Speichern…" : "Einstellungen speichern"}
         </button>
 
         <Link
           href="/einstellungen/briefpapier?tab=layouts"
-          className="rounded-md border border-rule-strong px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper"
+          className={buttonClass("secondary")}
         >
           Layout &amp; Live-Vorschau →
         </Link>

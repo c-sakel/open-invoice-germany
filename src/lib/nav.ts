@@ -54,6 +54,7 @@ export const SETTINGS_KEYS = [
   "mahnwesen",
   "kundenfelder",
   "tags",
+  "kostenstellen",
   "benachrichtigungen",
   "automatisierung",
   "zahlungsregeln",
@@ -169,6 +170,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     href: "/buchhaltung/umsatzsteuer",
     items: [
       { href: "/buchhaltung/umsatzsteuer", label: "Umsatzsteuer", icon: "check", keywords: "voranmeldung ustva mehrwertsteuer elster finanzamt vorbereiten" },
+      { href: "/buchhaltung/oss", label: "OSS-Meldung", icon: "check", keywords: "one-stop-shop eu privatkunden ausland bzst mehrwertsteuer quartal" },
       { href: "/buchhaltung/auswertungen/euer", label: "Gewinn (EÜR)", icon: "chart", keywords: "eür euer einnahmenüberschussrechnung gewinnermittlung anlage" },
       { href: "/buchhaltung/anlagen", label: "Anlagen", icon: "order", keywords: "abschreibung afa anlagevermögen" },
       { href: "/buchhaltung/wertabgabe", label: "Wertabgabe", icon: "order", keywords: "privatnutzung eigenverbrauch privatanteil entnahme" },
@@ -185,6 +187,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { href: "/buchhaltung/uebersicht", label: "Finanzübersicht", icon: "chart", keywords: "einnahmen ausgaben gewinn übersicht" },
       { href: "/buchhaltung/offene-posten", label: "Offene Posten", icon: "bell", keywords: "op-liste schulden außenstände überfällig forderungen verbindlichkeiten" },
       { href: "/buchhaltung/umsaetze", label: "Umsätze und Ausgaben", icon: "chart", keywords: "umsatz je kunde artikel produkt lieferant kategorie vorjahr vergleich statistik" },
+      { href: "/buchhaltung/kostenstellen", label: "Kostenstellen", icon: "chart", keywords: "ergebnis je bereich projekt abteilung kost" },
       { href: "/buchhaltung/planung", label: "Planung", icon: "chart", keywords: "plan ist budget jahresplan abweichung vergleich" },
       { href: "/buchhaltung/auswertungen", label: "Berichte", icon: "chart", keywords: "eür euer bwa kurzauswertung summen salden zm zusammenfassende meldung voranmeldung zehn-tage-regel auswertungen" },
       { href: "/buchhaltung/klaeren", label: "Buchungen klären", icon: "bell", badge: "clarify", keywords: "buchungsaufgaben blockiert" },
@@ -241,6 +244,7 @@ export const SETTINGS_ITEMS: readonly SettingsNavItem[] = [
   { href: "/einstellungen/mahnwesen", label: "Mahnwesen", key: "mahnwesen" },
   { href: "/einstellungen/kundenfelder", label: "Kundenfelder", key: "kundenfelder" },
   { href: "/einstellungen/tags", label: "Tags", key: "tags" },
+  { href: "/einstellungen/kostenstellen", label: "Kostenstellen", key: "kostenstellen", keywords: "kost1 bereich projekt abteilung" },
   { href: "/einstellungen/benachrichtigungen", label: "Benachrichtigungen", key: "benachrichtigungen" },
   { href: "/einstellungen/automatisierung", label: "Automatisierung", key: "automatisierung" },
   { href: "/einstellungen/zahlungsregeln", label: "Nach Zahlungseingang", key: "zahlungsregeln" },
@@ -267,7 +271,7 @@ export const SETTINGS_ITEMS: readonly SettingsNavItem[] = [
  */
 export const SETTINGS_GROUPS: readonly { label: string; keys: readonly SettingsKey[] }[] = [
   { label: "Firma", keys: ["stammdaten", "marke", "briefpapier", "zahlungsmethoden", "online-zahlung"] },
-  { label: "Belege", keys: ["belege", "nummernkreise", "kurse", "vorlagen", "textvorlagen", "mahnwesen", "kundenfelder", "tags"] },
+  { label: "Belege", keys: ["belege", "nummernkreise", "kurse", "vorlagen", "textvorlagen", "mahnwesen", "kundenfelder", "tags", "kostenstellen"] },
   { label: "Kommunikation", keys: ["email", "post", "postfach", "kundenportal", "benachrichtigungen"] },
   { label: "System", keys: ["automatisierung", "zahlungsregeln", "api", "webhooks", "pruefung", "datev", "buchhaltung", "geldkonten", "bankregeln", "kontoabruf", "auslesen", "plugins", "benutzer", "konto"] },
 ];

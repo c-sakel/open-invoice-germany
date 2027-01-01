@@ -25,6 +25,7 @@ import {
   type BillingTiming,
   type RecurInterval,
 } from "@/lib/recurring";
+import { buttonClass } from "@/components/ui/Button";
 
 const TAX_SCHEME_OPTIONS: readonly { value: string; label: string }[] = [
   { value: "REGULAR", label: "Regelbesteuerung" },
@@ -462,8 +463,9 @@ export function NewRecurringForm({
       }}
       className="space-y-6"
     >
-      {error && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{error}</div>}
+      {error && <div className="rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">{error}</div>}
 
+      <div className="space-y-4 card p-5">
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium text-ink-soft">Bezeichnung</span>
@@ -529,7 +531,7 @@ export function NewRecurringForm({
           </select>
         </label>
         <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium text-ink-soft">alle N Intervalle</span>
+          <span className="font-medium text-ink-soft">Alle … Zeiträume</span>
           <input className={input} type="number" min={1} max={48} value={intervalCount} onChange={(e) => setIntervalCount(e.target.value)} />
         </label>
         <label className="flex flex-col gap-1 text-sm">
@@ -541,8 +543,9 @@ export function NewRecurringForm({
           <input className={input} type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
         </label>
       </div>
+      </div>
 
-      <fieldset className="space-y-2 rounded-md border border-rule bg-sheet p-4 text-sm">
+      <fieldset className="space-y-2 card p-5 text-sm">
         <legend className="px-1 font-medium text-ink-soft">Abrechnungsart</legend>
         <label className="flex cursor-pointer items-start gap-2">
           <input
@@ -590,6 +593,7 @@ export function NewRecurringForm({
         )}
       </fieldset>
 
+      <div className="space-y-4 card p-5">
       <div className="grid gap-4 sm:grid-cols-3">
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium text-ink-soft">Steuerschema</span>
@@ -627,23 +631,23 @@ export function NewRecurringForm({
             placeholder="unbegrenzt"
           />
         </label>
-        <label className="flex cursor-pointer items-center gap-2 self-end rounded-md border border-rule bg-sheet px-3 py-2 text-sm">
+        <label className="flex cursor-pointer items-start gap-2 text-sm">
           <input type="checkbox" checked={showPeriodText} onChange={(e) => setShowPeriodText(e.target.checked)} />
-          <span className="text-ink-soft">Leistungszeitraum zusätzlich als Text im Kopftext einfügen (der Zeitraum steht ohnehin im Rechnungskopf)</span>
+          <span className="text-ink-soft">Leistungszeitraum zusätzlich im Kopftext nennen</span>
         </label>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="flex cursor-pointer items-center gap-2 self-end rounded-md border border-rule bg-sheet px-3 py-2 text-sm">
+        <label className="flex cursor-pointer items-start gap-2 text-sm">
           <input
             type="checkbox"
             checked={autoFinalize}
             disabled={autoSend}
             onChange={(e) => setAutoFinalize(e.target.checked)}
           />
-          <span className="text-ink-soft">Rechnungen automatisch festschreiben (sofort GoBD-konform &amp; nummeriert)</span>
+          <span className="text-ink-soft">Rechnungen automatisch fertigstellen (mit Nummer, danach fest)</span>
         </label>
-        <label className="flex cursor-pointer items-center gap-2 self-end rounded-md border border-rule bg-sheet px-3 py-2 text-sm">
+        <label className="flex cursor-pointer items-start gap-2 text-sm">
           <input
             type="checkbox"
             checked={autoSend}
@@ -661,7 +665,7 @@ export function NewRecurringForm({
           </span>
         </label>
         {autoSend && customerEmail !== undefined && !(customerEmail ?? "").trim() && (
-          <p role="status" className="rounded-md border border-seal/40 bg-seal/10 p-2 text-sm text-seal sm:col-span-2">
+          <p role="status" className="rounded-md bg-seal-tint/12 p-2 text-sm text-seal sm:col-span-2">
             Dieser Kunde hat keine E-Mail-Adresse. Die Rechnung wird erzeugt, aber nicht versendet; sie wartet bis zu 7 Tage auf eine Adresse und meldet sich dann in der Glocke.
           </p>
         )}
@@ -679,8 +683,9 @@ export function NewRecurringForm({
           </label>
         )}
       </div>
+      </div>
 
-      <div className="space-y-3 rounded-md border border-rule bg-sheet p-4">
+      <div className="space-y-3 card p-5">
         <label className="flex cursor-pointer items-center gap-2 text-sm">
           <input type="checkbox" checked={collectiveBilling} onChange={(e) => setCollectiveBilling(e.target.checked)} />
           <span className="font-medium text-ink-soft">Sammelrechnung</span>
@@ -716,8 +721,8 @@ export function NewRecurringForm({
         <LineItemsEditor draft={draft} dispatch={dispatch} products={productList} onProductCreated={(p) => setProductList((list) => [...list, p])} taxRates={taxRates} mode="INVOICE" totals={totals} recurring />
       </EditorCurrencyContext.Provider>
 
-      <label className="flex flex-col gap-1 text-sm">
-        <span className="font-medium text-ink-soft">Hinweis / Notiz (erscheint auf jeder Rechnung)</span>
+      <label className="flex flex-col gap-1 card p-5 text-sm">
+        <span className="font-medium text-ink-soft">Hinweis (erscheint auf jeder Rechnung)</span>
         <textarea className={input} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </label>
 
@@ -725,7 +730,7 @@ export function NewRecurringForm({
         <span className="text-sm text-ink-muted">
           {taxScheme === "KLEINUNTERNEHMER" ? "Summe" : "Nettosumme"} je Rechnung: <span className="tabular font-medium text-ink">{formatCents(totals.netCents, currency)}</span>
         </span>
-        <button type="submit" disabled={busy} className="rounded-md bg-pen px-5 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+        <button type="submit" disabled={busy} className={buttonClass("primary")}>
           {busy ? "Speichert…" : mode === "edit" ? "Änderungen speichern" : "Abo anlegen"}
         </button>
       </div>

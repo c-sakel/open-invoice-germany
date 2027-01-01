@@ -95,7 +95,7 @@ async function assertSourceNotSettled(
   await lockQuoteChains(tx, orgId, quoteIds);
   if (type === "DOWNPAYMENT" && sourceId) {
     const final = finalizedFinal(await activeQuoteInvoices(tx, orgId, sourceId));
-    if (final) throw new FinalizeError(`Zu dieser Quelle besteht bereits die Schlussrechnung ${invoiceLabel(final)} — der Abschlag waere dort nicht abgezogen.`);
+    if (final) throw new FinalizeError(`Zu dieser Quelle besteht bereits die Schlussrechnung ${invoiceLabel(final)} — der Abschlag wäre dort nicht abgezogen.`);
     const quote = await tx.quote.findFirst({ where: { id: sourceId, orgId }, include: { lines: true } });
     if (quote) {
       const earlier = await effectiveDownpayments(tx, orgId, sourceId);
@@ -337,7 +337,7 @@ export async function finalizeWithinTx(
     const overCredited = downpayments.find((d) => d.rows.some((r) => r.netCents < 0 || r.taxCents < 0));
     if (overCredited) {
       throw new FinalizeError(
-        `Die Gutschriften ${overCredited.creditNumbers.join(", ")} uebersteigen den Abschlag ${overCredited.number} in mindestens einem Steuersatz — der Abzug kann nicht ermittelt werden.`,
+        `Die Gutschriften ${overCredited.creditNumbers.join(", ")} übersteigen den Abschlag ${overCredited.number} in mindestens einem Steuersatz — der Abzug kann nicht ermittelt werden.`,
       );
     }
     creditedDownpayments = downpayments.filter((d) => d.creditNumbers.length > 0).map((d) => ({ number: d.number, creditNotes: d.creditNumbers }));
@@ -368,13 +368,13 @@ export async function finalizeWithinTx(
       const summary = deductionsFor(finalBuckets, deductionInputs);
       prepaidCents = summary.totalDeductedGrossCents;
     } catch (e) {
-      if (e instanceof PricingError) throw new FinalizeError(`Abschlaege uebersteigen die Gesamtleistung: ${e.message}`);
+      if (e instanceof PricingError) throw new FinalizeError(`Abschläge übersteigen die Gesamtleistung: ${e.message}`);
       throw e;
     }
 
     payableCents = payableAmountCents(totals.grossTotalCents, prepaidCents, invoice.roundingCents);
     if (payableCents < 0) {
-      throw new FinalizeError("Abschlaege uebersteigen die Gesamtleistung der Schlussrechnung.");
+      throw new FinalizeError("Abschläge übersteigen die Gesamtleistung der Schlussrechnung.");
     }
 
     finalDeductionRows = deductionInputs.map((d) => ({
@@ -394,10 +394,10 @@ export async function finalizeWithinTx(
   // Ausgangsrechnungen; ein Storno uebernimmt den Betrag des Originals unveraendert mit Gegenvorzeichen.
   if (invoice.roundingCents !== 0) {
     if (invoice.correctsInvoiceId == null && !roundingAllowedFor(invoice.type)) {
-      throw new FinalizeError("Ein Rundungsbetrag ist nur bei einer Rechnung zulaessig; Positionen neu speichern.");
+      throw new FinalizeError("Ein Rundungsbetrag ist nur bei einer Rechnung zulässig; Positionen neu speichern.");
     }
     if (invoice.correctsInvoiceId == null && !roundingWithinLimit(invoice.roundingCents, totals.breakdown.length)) {
-      throw new FinalizeError("Rundungsbetrag ist groesser als 1 Cent je Steuersatz; Positionen neu speichern.");
+      throw new FinalizeError("Rundungsbetrag ist größer als 1 Cent je Steuersatz; Positionen neu speichern.");
     }
     if (invoice.type !== "FINAL") payableCents = payableAmountCents(totals.grossTotalCents, 0, invoice.roundingCents);
   }

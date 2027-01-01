@@ -3,6 +3,7 @@ import Link from "next/link";
 import { CancelInvoiceDialog } from "@/components/invoices/CancelInvoiceDialog";
 import { DuplicateInvoiceButton } from "@/components/DuplicateInvoiceButton";
 import { TYPE_TITLE } from "./invoice-view-model";
+import { buttonClass } from "@/components/ui/Button";
 
 /**
  * Korrektur- & Vervielfaeltigungs-Erklaerblock (Phase 11d, Task 3) — unveraendert aus der
@@ -23,7 +24,7 @@ export function CorrectionSection({
   canDuplicate: boolean;
 }) {
   return (
-    <div className="space-y-3 rounded-[var(--radius-card)] bg-sheet p-5 text-sm border border-rule">
+    <div className="space-y-3 card p-5 text-sm">
       <h3 className="font-semibold text-ink">Korrektur &amp; Vervielfältigung (§14c, §17 UStG)</h3>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1">
@@ -35,7 +36,7 @@ export function CorrectionSection({
           {canCancelOrCredit ? (
             <CancelInvoiceDialog
               invoiceId={invoiceId}
-              className="rounded-md border border-stamp/30 bg-sheet px-3 py-1.5 text-sm font-medium text-stamp hover:bg-stamp/10"
+              className="rounded-md border border-stamp-tint/30 bg-sheet px-3 py-1.5 text-sm font-medium text-stamp hover:bg-stamp-tint/12"
             >
               Stornieren
             </CancelInvoiceDialog>
@@ -53,7 +54,7 @@ export function CorrectionSection({
           {canCancelOrCredit ? (
             <Link
               href={`/rechnungen/${invoiceId}/teilgutschrift`}
-              className="inline-block rounded-md border border-rule-strong bg-sheet px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper"
+              className={buttonClass("secondary", "sm")}
             >
               Teilgutschrift
             </Link>

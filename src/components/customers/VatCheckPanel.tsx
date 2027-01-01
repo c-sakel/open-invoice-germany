@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { checkVatIdAction } from "@/app/actions/vat-check";
+import { buttonClass } from "@/components/ui/Button";
 
 export interface VatCheckPanelRow {
   id: string;
@@ -71,7 +72,7 @@ export function VatCheckPanel({
           type="button"
           onClick={run}
           disabled={pending}
-          className="rounded-md border border-rule-strong bg-sheet px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60"
+          className={buttonClass("secondary")}
         >
           {pending ? "Prüfe …" : "USt-IdNr. prüfen"}
         </button>

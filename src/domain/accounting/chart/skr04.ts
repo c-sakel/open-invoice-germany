@@ -119,4 +119,11 @@ export const SKR04_ROWS: readonly ChartRow[] = [
   // Kursdifferenzen bezahlter Eingangsbelege in Fremdwährung (`incoming/fx.ts` sucht die Konten über diese Nummern).
   { number: 4840, name: "Erträge aus der Währungsumrechnung", kind: "REVENUE", euerKey: "BE_SONSTIGE" },
   { number: 6880, name: "Aufwendungen aus der Währungsumrechnung", kind: "EXPENSE", euerKey: "BA_SONSTIGE" },
+  // One-Stop-Shop (§ 18j UStG), Nummern und Bezeichnungen aus dem DATEV-Kontenrahmen 2026 (Quellen in COMPLIANCE.md § 10).
+  { number: 4320, name: "Erlöse aus im anderen EU-Land steuerpflichtigen Lieferungen", kind: "REVENUE", systemKey: "OSS_REVENUE_GOODS", euerKey: "BE_UMSATZ_STFREI", defaultTaxCode: "OSS_LIEFERUNG" },
+  { number: 4331, name: "Erlöse aus im anderen EU-Land steuerpflichtigen elektronischen Dienstleistungen", kind: "REVENUE", systemKey: "OSS_REVENUE_SERVICE", euerKey: "BE_UMSATZ_STFREI", defaultTaxCode: "OSS_LEISTUNG" },
+  { number: 3817, name: "Umsatzsteuer aus im anderen EU-Land steuerpflichtigen Lieferungen", kind: "TAX", systemKey: "OSS_TAX_GOODS", euerKey: "BE_UST_VEREINNAHMT" },
+  { number: 3798, name: "Umsatzsteuer aus im anderen EU-Land steuerpflichtigen elektronischen Dienstleistungen", kind: "TAX", systemKey: "OSS_TAX_SERVICE", euerKey: "BE_UST_VEREINNAHMT" },
+  { number: 3799, name: "Steuerzahlungen aus im anderen EU-Land steuerpflichtigen Leistungen", kind: "TAX", systemKey: "OSS_PAYMENT", euerKey: "BA_UST_ZAHLUNG" },
+  { number: 3250, name: "Erhaltene Anzahlungen auf Bestellungen", kind: "LIABILITY", systemKey: "OSS_DOWNPAYMENT" },
 ];

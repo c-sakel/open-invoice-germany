@@ -124,7 +124,7 @@ export function assertNoOverDelivery(
     if (!r) throw new OverDeliveryError(`Quellposition ${req.sourceLineId} unbekannt.`);
     if (req.quantityMilli > r.remainingMilli) {
       throw new OverDeliveryError(
-        `Menge ${req.quantityMilli} ueberschreitet die Restmenge ${r.remainingMilli} fuer Position "${r.description}".`,
+        `Menge ${req.quantityMilli} überschreitet die Restmenge ${r.remainingMilli} für Position "${r.description}".`,
       );
     }
   }

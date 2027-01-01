@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { buttonClass } from "@/components/ui/Button";
 
 /** Passwort-Reset anfordern: immer dieselbe Antwort, unabhaengig davon, ob das Konto existiert. */
 export function PasswordResetRequestForm() {
@@ -32,20 +33,20 @@ export function PasswordResetRequestForm() {
   return (
     <div className="mx-auto max-w-sm">
       <div className="mb-6 text-center">
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Passwort vergessen</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Passwort vergessen</h1>
         <p className="mt-1 text-sm text-ink-muted">Wir schicken dir einen Link zum Zurücksetzen per E-Mail.</p>
       </div>
-      <form onSubmit={submit} className="space-y-4 rounded-[var(--radius-card)] bg-sheet p-6 border border-rule">
-        {error && <div role="alert" className="rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-stamp">{error}</div>}
+      <form onSubmit={submit} className="space-y-4 card p-6">
+        {error && <div role="alert" className="rounded-md bg-stamp-tint/12 p-3 text-sm text-stamp">{error}</div>}
         {message ? (
-          <div role="status" className="rounded-md border border-rule-strong p-3 text-sm">{message}</div>
+          <div role="status" className="rounded-md bg-well p-3 text-sm">{message}</div>
         ) : (
           <>
             <label className="flex flex-col gap-1 text-sm">
               <span className="font-medium text-ink-soft">E-Mail</span>
               <input className={input} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
             </label>
-            <button type="submit" disabled={busy} className="w-full rounded-md bg-pen px-4 py-2.5 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+            <button type="submit" disabled={busy} className={`${buttonClass("primary")} w-full`}>
               {busy ? "…" : "Link anfordern"}
             </button>
           </>

@@ -360,3 +360,15 @@ describe("buildTimeline — Reihenfolge + Meilensteine", () => {
     expect(timeline.some((e) => e.label === "Angebot abgelaufen")).toBe(true);
   });
 });
+
+describe("Handelnder im Zeitstrahl", () => {
+  it("zeigt bei Benutzern die Anmeldeadresse statt der Kennung, andere Werte bleiben", async () => {
+    const user = await dbInternal.user.create({ data: { email: "zeitstrahl@example.org", passwordHash: "x" } });
+    const inv = await createDraftInvoice(orgId, invoiceInput());
+    for (const actor of [user.id, "SYSTEM"]) await dbInternal.activityLog.create({ data: { orgId, entityType: "INVOICE", entityId: inv.id, type: "UPDATED", actor } });
+    const actors = (await buildTimeline(orgId, { kind: "INVOICE", id: inv.id })).map((e) => e.actor);
+    expect(actors).toContain("zeitstrahl@example.org");
+    expect(actors).toContain("SYSTEM");
+    expect(actors).not.toContain(user.id);
+  });
+});

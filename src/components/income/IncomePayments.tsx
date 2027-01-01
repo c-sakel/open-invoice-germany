@@ -123,7 +123,7 @@ export function IncomePayments({ id, openCents, payments, hits, skonto, today }:
             <p className="font-medium text-ink">Passt dazu vom Bankkonto</p>
             <ul className="space-y-2">
               {hits.map((h) => (
-                <li key={h.transactionId} className="flex flex-col gap-2 rounded-md border border-rule bg-paper p-3 sm:flex-row sm:items-center sm:justify-between">
+                <li key={h.transactionId} className="flex flex-col gap-2 card p-5 sm:flex-row sm:items-center sm:justify-between">
                   <span className="min-w-0">
                     <span className="block font-medium [overflow-wrap:anywhere] text-ink">
                       {formatCents(h.amountCents)} am {h.day}
@@ -141,7 +141,7 @@ export function IncomePayments({ id, openCents, payments, hits, skonto, today }:
         ) : null}
 
         {mayEdit && openCents > 0 ? (
-          <details open={hits.length === 0 && payments.length === 0} className="rounded-md border border-rule p-3">
+          <details open={hits.length === 0 && payments.length === 0} className="rounded-[var(--radius-control)] bg-well/60 p-4">
             <summary className="cursor-pointer font-medium text-ink">Zahlung selbst eintragen</summary>
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="flex min-w-0 flex-col gap-1">

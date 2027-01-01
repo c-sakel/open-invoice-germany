@@ -13,9 +13,10 @@ import { canEnableProvider, MODE_LABEL, PROVIDER_LABEL, STRIPE_WEBHOOK_EVENTS } 
 import { TWO_DECIMAL_CURRENCIES } from "@/lib/payment/amount";
 import { inputCls, ErrorBanner } from "@/components/forms/fields";
 import { deDateTimeValue } from "./format";
+import { buttonClass } from "@/components/ui/Button";
 
-const btnPrimary = "rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60";
-const btnSecondary = "rounded-md border border-rule-strong bg-sheet px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60";
+const btnPrimary = buttonClass("primary");
+const btnSecondary = buttonClass("secondary");
 
 /** Zugang eines Zahlungsanbieters: Schluessel, Signaturschluessel, Webhook-Adresse, Verbindungstest, Einschalten, Methoden. Keine Logik. */
 export function ProviderAccountSection({
@@ -179,21 +180,21 @@ export function ProviderAccountSection({
     : "Einschalten erst nach erfolgreicher Prüfung des aktuell hinterlegten Schlüssels (und gesetzter APP_BASE_URL).";
 
   return (
-    <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5" data-testid={`provider-${provider}`}>
+    <section className="space-y-4 card p-5" data-testid={`provider-${provider}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold text-ink">{label}</h2>
-        <span className={`rounded px-2 py-0.5 text-xs font-medium ${account.enabled ? "bg-ledger/10 text-ledger" : "bg-well text-ink-soft"}`}>
+        <span className={`rounded px-2 py-0.5 text-xs font-medium ${account.enabled ? "bg-ledger-tint/12 text-ledger" : "bg-well text-ink-soft"}`}>
           {account.enabled ? "eingeschaltet" : "ausgeschaltet"}
         </span>
       </div>
 
       {isTest && (
-        <div role="status" className="rounded-md border border-seal/40 bg-seal/10 p-3 text-sm font-medium text-seal">
+        <div role="status" className="rounded-md bg-seal-tint/12 p-3 text-sm font-medium text-seal">
           TESTMODUS ({label}): Zahlungen im Testmodus werden nicht gebucht. Es erscheint nur eine Anzeige und ein Eintrag im Protokoll.
         </div>
       )}
       <ErrorBanner message={error ?? undefined} />
-      {notice && <p role="status" className="rounded-md border border-ledger/30 bg-ledger/10 p-3 text-sm text-ledger">{notice}</p>}
+      {notice && <p role="status" className="rounded-md bg-ledger-tint/12 p-3 text-sm text-ledger">{notice}</p>}
 
       <p className="text-sm text-ink-soft" data-testid="key-state">
         {account.hasApiKey ? (
@@ -229,7 +230,7 @@ export function ProviderAccountSection({
         <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={pending} className={btnPrimary}>Schlüssel speichern</button>
           {account.hasApiKey && (
-            <button type="button" onClick={removeKey} disabled={pending} className="rounded-md border border-rule-strong bg-sheet px-4 py-2 text-sm font-medium text-stamp hover:bg-paper disabled:opacity-60">
+            <button type="button" onClick={removeKey} disabled={pending} className={`${buttonClass("secondary")} text-stamp`}>
               Entfernen
             </button>
           )}
@@ -283,7 +284,7 @@ export function ProviderAccountSection({
             <div className="flex flex-wrap gap-2">
               <button type="submit" disabled={pending} className={btnPrimary}>Signaturschlüssel speichern</button>
               {account.hasWebhookSecret && (
-                <button type="button" onClick={removeSecret} disabled={pending} className="rounded-md border border-rule-strong bg-sheet px-4 py-2 text-sm font-medium text-stamp hover:bg-paper disabled:opacity-60">
+                <button type="button" onClick={removeSecret} disabled={pending} className={`${buttonClass("secondary")} text-stamp`}>
                   Entfernen
                 </button>
               )}

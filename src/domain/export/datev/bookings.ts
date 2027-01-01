@@ -86,6 +86,8 @@ function buildCells(c: {
   skontoCents?: number;
   bookingText: string;
   info: [string, string][];
+  /** Feld 37 (KOST1); leer = ohne Kostenstelle. */
+  kost1?: string | null;
   euVatId?: string;
   extra?: [string, string];
   lockBatch: boolean;
@@ -108,6 +110,7 @@ function buildCells(c: {
     m.set(21 + i * 2, text(art, 20));
     m.set(22 + i * 2, text(inhalt, 210));
   });
+  if (c.kost1) m.set(37, c.kost1);
   if (c.euVatId) m.set(40, c.euVatId);
   if (c.extra) {
     m.set(48, text(c.extra[0], 20));
@@ -130,7 +133,7 @@ function manualItem(m: OutgoingManual): ItemResult {
 const outOfRange = (cents: number): boolean => Math.abs(cents) > MAX_CENTS;
 
 function amountIssue(number: string): DatevIssue {
-  return { code: "AMOUNT_OUT_OF_RANGE", message: `Betrag ueberschreitet den DATEV-Bereich (${number})`, documents: [number] };
+  return { code: "AMOUNT_OUT_OF_RANGE", message: `Betrag überschreitet den DATEV-Bereich (${number})`, documents: [number] };
 }
 
 export function bookDocument(doc: DocInput, ctx: BookingContext): ItemResult | DatevIssue[] {
@@ -157,10 +160,10 @@ export function bookDocument(doc: DocInput, ctx: BookingContext): ItemResult | D
   let warning: string | undefined;
   let euVatId: string | undefined;
   if (plan.ig) {
-    if (plan.ig.vatId === null) warning = "Keine USt-IdNr. des Kaeufers fuer die innergemeinschaftliche Buchung";
+    if (plan.ig.vatId === null) warning = "Keine USt-IdNr. des Käufers für die innergemeinschaftliche Buchung";
     else {
-      if (plan.ig.problem) return manual(`USt-IdNr. des Kaeufers nicht uebernehmbar (${plan.ig.problem}) — von Hand buchen`);
-      if (plan.ig.vatId.length > 15) return manual("USt-IdNr. des Kaeufers laenger als 15 Zeichen (DATEV-Feld 40) — von Hand buchen");
+      if (plan.ig.problem) return manual(`USt-IdNr. des Käufers nicht übernehmbar (${plan.ig.problem}) — von Hand buchen`);
+      if (plan.ig.vatId.length > 15) return manual("USt-IdNr. des Käufers länger als 15 Zeichen (DATEV-Feld 40) — von Hand buchen");
       euVatId = plan.ig.vatId;
     }
   }
@@ -196,6 +199,7 @@ export function bookDocument(doc: DocInput, ctx: BookingContext): ItemResult | D
         belegfeld2,
         bookingText: plan.bookingText,
         info,
+        kost1: doc.kost1,
         euVatId,
         extra,
         lockBatch: ctx.settings.lockBatch,
@@ -224,6 +228,7 @@ export function bookDocument(doc: DocInput, ctx: BookingContext): ItemResult | D
         belegfeld1: belegfeld(doc.number),
         bookingText: text(`Abzug Anzahlung ${doc.number} ${doc.buyerName}`, 60),
         info,
+        kost1: doc.kost1,
         lockBatch: ctx.settings.lockBatch,
         dueDate: doc.dueDate,
         reversal: false,
@@ -247,7 +252,7 @@ export function bookPayments(payments: PaymentInput[], ctx: BookingContext): (It
   const out: (ItemResult | DatevIssue[])[] = [];
   // Der Kern liefert genau einen Plan je Zahlung in Eingabereihenfolge (Zuordnung ueber den Index).
   const plans = planOutgoingPayments(payments, postingContext(ctx));
-  if (plans.length !== payments.length) throw new Error("Buchungskern: Anzahl der Zahlungsplaene passt nicht zu den Zahlungen");
+  if (plans.length !== payments.length) throw new Error("Buchungskern: Anzahl der Zahlungspläne passt nicht zu den Zahlungen");
   plans.forEach((plan, i) => {
     const p = payments[i];
     switch (plan.kind) {
@@ -301,6 +306,8 @@ export function bookPayments(payments: PaymentInput[], ctx: BookingContext): (It
         skontoCents,
         bookingText: `${reversal ? "Gegenbuchung Zahlung" : "Zahlung"} ${p.invoiceNumber} ${p.buyerName}`,
         info,
+        // Nur der Skonto wird auf ein Erloeskonto gebucht; die Zahlung selbst gehoert zu keiner Kostenstelle.
+        kost1: skontoCents === undefined ? null : p.kost1,
         lockBatch: ctx.settings.lockBatch,
         reversal: useGu,
       }),

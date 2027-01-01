@@ -15,11 +15,13 @@ import { isValidCreditorId, isValidMandateReference, normalizeCreditorId } from 
 import { CARD_NETWORK_PATTERN, truncatePanInput } from "@/lib/payment-card";
 import { parseRateMicros } from "@/domain/fx/decimal";
 import { DOC_LANGUAGES } from "@/lib/i18n/doc";
+import { BULK_CANCEL_MAX } from "./bulk-limits";
 import { productStockFields } from "./stock";
 import { OssCategorySchema } from "./oss";
 import { taxRateSchema } from "./tax-rate";
 import { EAS_CODES, validateEndpoint } from "@/lib/einvoice/eas";
 import { MAX_UNIT_PRICE_MILLI_CENTS, milliCentsToCents } from "@/lib/money";
+import { costCenterFilterSchema, costCenterIdSchema } from "./cost-center";
 
 /** Belegsprache (Phase 16b): de | en. */
 export const DocLanguageSchema = z.enum(DOC_LANGUAGES);
@@ -387,7 +389,7 @@ export const productSchema = z.object({
   taxCategory: TaxCategory.default("S"),
   differential: z.boolean().default(false),
   // Phase 16e: OSS-Kategorie; ohne Angabe DB-Default NONE (Create) bzw. unveraendert (Update).
-  ossCategory: OssCategorySchema.optional().describe("OSS-Kategorie (NONE | GOODS_DISTANCE | ELECTRONIC_SERVICE); wird beim Anlegen einer Position als Snapshot uebernommen"),
+  ossCategory: OssCategorySchema.optional().describe("OSS-Kategorie (NONE | GOODS_DISTANCE | ELECTRONIC_SERVICE); wird beim Anlegen einer Position als Snapshot übernommen"),
   ...productStockFields,
 });
 export type ProductInput = z.infer<typeof productSchema>;
@@ -590,16 +592,16 @@ function refineSkontoTargets<T extends SkontoTargets>(raw: T, ctx: z.RefinementC
   const hasSkonto2 = input.skonto2Permille !== undefined || input.skonto2Days !== undefined;
 
   if (hasSkonto1 && (input.skonto1Permille === undefined || input.skonto1Days === undefined)) {
-    ctx.addIssue({ code: "custom", message: "Skonto 1 benoetigt Prozentsatz UND Tage.", path: ["skonto1Days"] });
+    ctx.addIssue({ code: "custom", message: "Skonto 1 benötigt Prozentsatz UND Tage.", path: ["skonto1Days"] });
   }
   if (hasSkonto2) {
     if (input.skonto2Permille === undefined || input.skonto2Days === undefined) {
-      ctx.addIssue({ code: "custom", message: "Skonto 2 benoetigt Prozentsatz UND Tage.", path: ["skonto2Days"] });
+      ctx.addIssue({ code: "custom", message: "Skonto 2 benötigt Prozentsatz UND Tage.", path: ["skonto2Days"] });
     }
     if (!hasSkonto1 || input.skonto1Days === undefined) {
-      ctx.addIssue({ code: "custom", message: "Skonto 2 ist nur zusammen mit Skonto 1 zulaessig.", path: ["skonto2Days"] });
+      ctx.addIssue({ code: "custom", message: "Skonto 2 ist nur zusammen mit Skonto 1 zulässig.", path: ["skonto2Days"] });
     } else if (input.skonto2Days !== undefined && input.skonto2Days <= input.skonto1Days) {
-      ctx.addIssue({ code: "custom", message: "Die Frist von Skonto 2 muss laenger sein als die von Skonto 1.", path: ["skonto2Days"] });
+      ctx.addIssue({ code: "custom", message: "Die Frist von Skonto 2 muss länger sein als die von Skonto 1.", path: ["skonto2Days"] });
     }
     // G-Refine: Skonto 2 ist das SPAETERE, GUENSTIGERE Ziel — laengere Frist bei
     // niedrigerem Satz. Ohne diese Regel liesse sich ein Ziel 2 eintragen, das einen
@@ -639,6 +641,8 @@ export const invoiceHeaderFields = {
   subject: z.string().max(200).optional(),
   orderNumber: z.string().max(100).optional(),
   internalReference: z.string().max(100).optional(),
+  // Rein intern, nie auf dem Beleg; die einzige Angabe, die auch nach dem Festschreiben aenderbar bleibt.
+  costCenterId: costCenterIdSchema.optional(),
   // Fix-Welle (K2): explizit als null sendbar — der Client sendet null, wenn das Feld
   // im Editor geleert wurde, damit der Server die Referenz aktiv entfernt statt sie
   // unveraendert zu lassen (Zod-Boundary, Domain siehe invoice/update.ts).
@@ -703,7 +707,7 @@ export const invoiceUpdateLineExtra = {
     .string()
     .nullable()
     .optional()
-    .describe("Herkunft der Position (Id des Abos) unveraendert zuruecksenden; nur Werte, die der Entwurf schon traegt. Ohne Angabe geht die Herkunft verloren"),
+    .describe("Herkunft der Position (Id des Abos) unverändert zurücksenden; nur Werte, die der Entwurf schon trägt. Ohne Angabe geht die Herkunft verloren"),
 };
 const invoiceUpdateLineSchema = z
   .object({ ...invoiceLineBaseShape, ...invoiceUpdateLineExtra, taxCategory: TaxCategory.optional() })
@@ -917,10 +921,20 @@ export const cancelInvoiceSchema = z.object({
 export type CancelInvoiceInput = z.infer<typeof cancelInvoiceSchema>;
 
 // Phase 18c: Sammel-Storno (je Beleg ein eigener Storno, siehe src/domain/invoice/bulk-cancel.ts).
-export const BULK_CANCEL_MAX = 50;
+export { BULK_CANCEL_MAX };
 const bulkIds = z.array(z.string().trim().min(1).max(64)).min(1).max(BULK_CANCEL_MAX);
 export const bulkCancelSchema = z.object({ ids: bulkIds, reason: z.string().trim().min(1, "Bitte einen Grund angeben.").max(500) });
 export const bulkCancelPreviewSchema = z.object({ ids: bulkIds });
+
+/** Sammelversand und Sammel-PDF der Rechnungsliste (hoechstens 50, wie beim Sammel-Storno). */
+export const bulkSendPreviewSchema = z.object({ ids: bulkIds });
+/** `to` und `logCount` stammen aus der Vorschau: Weicht der Stand ab, wird diese Rechnung nicht gesendet. */
+export const bulkSendSchema = z.object({
+  items: z
+    .array(z.object({ id: z.string().trim().min(1).max(64), to: z.string().trim().min(1).max(320), logCount: z.number().int().min(0) }))
+    .min(1)
+    .max(BULK_CANCEL_MAX),
+});
 /** Mehrere Rechnungen als bezahlt markieren (Liste): je Rechnung der volle offene Betrag, siehe src/domain/invoice/bulk-payment.ts. */
 export const bulkPaymentSchema = z.object({ ids: bulkIds, paidOn: z.iso.date("Bitte ein gültiges Datum angeben."), method: PaymentMethod });
 export type BulkPaymentInput = z.infer<typeof bulkPaymentSchema>;
@@ -1007,6 +1021,7 @@ export const invoiceListFilterSchema = z.object({
   customerId: z.string().min(1).optional(),
   // Rechnungen mit mindestens einer Position dieses Artikels.
   productId: z.string().min(1).optional(),
+  costCenterId: costCenterFilterSchema.optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   minCents: z.coerce.number().int().optional(),
@@ -1039,7 +1054,7 @@ export type RecurInterval = z.infer<typeof RecurInterval>;
 const recurringLinesRule = (lines: ReadonlyArray<{ lineType: z.infer<typeof LineType> }>): boolean => lines.some((l) => l.lineType === "ITEM");
 const RECURRING_LINES_MESSAGE = "Mindestens eine Position (kein reiner Text) erforderlich.";
 
-const COLLECTIVE_HEADING_MESSAGE = "Blockueberschrift ist fuer Sammelrechnungen Pflicht.";
+const COLLECTIVE_HEADING_MESSAGE = "Blocküberschrift ist für Sammelrechnungen Pflicht.";
 // Pruefung per refine statt regex: ein regex mit u-Flag landet in der OpenAPI-Datei als
 // ungueltiges "pattern" (Flag im Musterstring), refine wird nicht exportiert.
 const FORBIDDEN_HEADING_CHARS = /[\p{Cc}\p{Cf}]/u;
@@ -1441,7 +1456,7 @@ export const attachmentUploadSchema = z.object({
     .min(1)
     .max(255)
     .refine((v) => !FORBIDDEN_FILENAME_CHARS.test(v), {
-      message: "Dateiname enthaelt unzulaessige Zeichen (Steuerzeichen, '/', '\\' oder '..').",
+      message: "Dateiname enthält unzulässige Zeichen (Steuerzeichen, '/', '\\' oder '..').",
     }),
   mime: z.enum(ATTACHMENT_MIME_WHITELIST),
   sizeBytes: z.number().int().positive().max(MAX_ATTACHMENT_SIZE_BYTES),

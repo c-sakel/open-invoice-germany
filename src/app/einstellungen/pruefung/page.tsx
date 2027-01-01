@@ -11,6 +11,7 @@ import { berlinDateKey, berlinYear } from "@/lib/berlin-time";
 import { readBackupStatus } from "@/domain/system/health";
 import { diskAdvice, diskLabel, formatBytes, isDiskLow, ownUsageText } from "@/domain/system/disk";
 import { loadDisks, WATCHDOG_BACKUP_MAX_AGE_MS } from "@/domain/system/watchdog";
+import { buttonClass } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export default async function PruefungSettingsPage({ searchParams }: { searchPar
   return (
     <div className="space-y-6">
       <SettingsTabs active="pruefung" />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Prüfung</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Prüfung</h1>
 
       <Card title="Hash-Kette des Änderungsprotokolls">
         <div className="space-y-3">
@@ -43,7 +44,7 @@ export default async function PruefungSettingsPage({ searchParams }: { searchPar
           Das Änderungsprotokoll ist hash-verkettet (GoBD). Die Prüfung wird wöchentlich automatisch ausgeführt und kann hier sofort gestartet werden.
         </p>
         <AuditChainPanel />
-        <div className="rounded-[var(--radius-card)] bg-sheet px-2 border border-rule sm:px-3">
+        <div className="card p-2 sm:p-3">
           <DataTable
             caption="Letzte Prüfungen der Hash-Kette"
             rows={verifications}
@@ -112,7 +113,7 @@ export default async function PruefungSettingsPage({ searchParams }: { searchPar
           Belegarchiv: {archived} archiviert · {total - archived} ausstehend
         </p>
         {total - archived > AUDIT_EXPORT_MAX_PENDING && (
-          <p className="rounded-md bg-seal/10 px-3 py-2 text-sm text-seal" data-testid="archive-pending-hint">
+          <p className="rounded-md bg-seal-tint/12 px-3 py-2 text-sm text-seal" data-testid="archive-pending-hint">
             Der Archiv-Nachlauf ist noch nicht abgeschlossen. Ein Export wird abgelehnt, solange im Zeitraum mehr als {AUDIT_EXPORT_MAX_PENDING} Belege
             ausstehen — bitte nach Abschluss des nächtlichen Nachlaufs exportieren oder den Zeitraum verkleinern.
           </p>
@@ -126,7 +127,7 @@ export default async function PruefungSettingsPage({ searchParams }: { searchPar
             <span className="font-medium text-ink-soft">Bis</span>
             <input type="date" name="to" required defaultValue={yearEnd} className="rounded-md border border-rule-strong px-2 py-1.5" />
           </label>
-          <button type="submit" className="rounded-md bg-pen px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-strong">
+          <button type="submit" className={buttonClass("primary", "sm")}>
             Export herunterladen
           </button>
         </form>

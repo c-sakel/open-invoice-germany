@@ -46,9 +46,9 @@ export async function assertDeliverySourcesOpen(tx: Tx, orgId: string, noteId: s
     if (!quote) continue;
     const linked = await activeQuoteInvoices(tx, orgId, quoteId);
     const full = linked.converted[0] ?? finalizedFinal(linked);
-    if (full) throw toError(`Die Leistung ist ueber ${quote.number} bereits mit der Rechnung ${invoiceLabel(full)} voll berechnet.`);
+    if (full) throw toError(`Die Leistung ist über ${quote.number} bereits mit der Rechnung ${invoiceLabel(full)} voll berechnet.`);
     if (linked.downpayments[0]) {
-      throw toError(`Zu ${quote.number} besteht die Abschlagsrechnung ${invoiceLabel(linked.downpayments[0])} — bitte ueber die Schlussrechnung abrechnen.`);
+      throw toError(`Zu ${quote.number} besteht die Abschlagsrechnung ${invoiceLabel(linked.downpayments[0])} — bitte über die Schlussrechnung abrechnen.`);
     }
   }
 }
@@ -69,6 +69,6 @@ export async function assertNotBilledViaDeliveryNotes(tx: Tx, orgId: string, inv
   for (const p of partials) {
     const billedIds = p.lines.map((l) => l.sourceLineId).filter((id) => id !== p.sourceId);
     const hit = noteLines.find((l) => l.deliveryNoteId === p.sourceId && (billedIds.length === 0 || billedIds.includes(l.id)));
-    if (hit) throw toError(`Position "${hit.description}" ist ueber den Lieferschein bereits mit der Teilrechnung ${p.number} berechnet.`);
+    if (hit) throw toError(`Position "${hit.description}" ist über den Lieferschein bereits mit der Teilrechnung ${p.number} berechnet.`);
   }
 }

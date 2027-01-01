@@ -70,6 +70,7 @@ export function serializeInvoice(inv: InvoiceWithOptionalRelations, embed: Set<s
     buyerReference: inv.buyerReference,
     subject: inv.subject,
     orderNumber: inv.orderNumber,
+    costCenterId: inv.costCenterId ?? null,
     notes: inv.notes,
     paymentTerms: inv.paymentTerms,
     headerText: inv.headerText,
@@ -162,6 +163,7 @@ export const invoiceSchema = z.object({
   buyerReference: z.string().nullable(),
   subject: z.string().nullable(),
   orderNumber: z.string().nullable(),
+  costCenterId: z.string().nullable().describe("Kostenstelle (rein intern, nie auf dem Beleg); Ids unter /api/v1/CostCenter."),
   notes: z.string().nullable(),
   paymentTerms: z.string().nullable(),
   headerText: z.string().nullable(),
@@ -189,12 +191,12 @@ export const invoiceSchema = z.object({
   fxRate: z
     .string()
     .nullable()
-    .describe("Eingefrorener Wechselkurs (Einheiten der Belegwaehrung je 1 EUR, Dezimalpunkt), ab Festschreibung; null bei EUR."),
+    .describe("Eingefrorener Wechselkurs (Einheiten der Belegwährung je 1 EUR, Dezimalpunkt), ab Festschreibung; null bei EUR."),
   fxRateDate: z.string().nullable().describe("Datum des Kurses (Monatserster bei BMF_MONTHLY)."),
   fxRateSource: z.string().nullable().describe("BMF_MONTHLY | ECB_DAILY | MANUAL; null bei EUR."),
-  smallAmount: z.boolean().describe("Kleinbetragsrechnung (§ 33 UStDV, bis 250,00 EUR brutto); nur Kennzeichnung, die Pflichtangaben bleiben unveraendert."),
+  smallAmount: z.boolean().describe("Kleinbetragsrechnung (§ 33 UStDV, bis 250,00 EUR brutto); nur Kennzeichnung, die Pflichtangaben bleiben unverändert."),
   issueDeadline: z.string().nullable().describe("Letzter Tag der Rechnungsausstellung bei ig. Lieferung/Leistung (§ 14a UStG), YYYY-MM-DD; sonst null."),
-  consumerDefaultNotice: z.boolean().nullable().describe("Verzugshinweis fuer Verbraucher (§ 286 Abs. 3 BGB). Festgeschrieben: eingefrorener Wert; Entwurf: Vorgabe, null = automatisch."),
+  consumerDefaultNotice: z.boolean().nullable().describe("Verzugshinweis für Verbraucher (§ 286 Abs. 3 BGB). Festgeschrieben: eingefrorener Wert; Entwurf: Vorgabe, null = automatisch."),
   fxOverrideRate: z.string().nullable().describe("Manuell gesetzter Kurs am Entwurf (Quelle MANUAL beim Festschreiben)."),
   taxTotalEurCents: z.number().int().nullable().describe("Umsatzsteuer in EUR-Cent (§ 16 Abs. 6 UStG, Summe je Steuersatz), ab Festschreibung."),
   netTotalEurCents: z.number().int().nullable().describe("Nettobetrag in EUR-Cent, ab Festschreibung."),
@@ -204,15 +206,15 @@ export const invoiceSchema = z.object({
     .number()
     .int()
     .nullable()
-    .describe("Abweichender Zahlbetrag in Cent, gesetzt bei Schlussrechnungen (abzueglich Abschlaege) und bei Rechnungen mit Rundungsbetrag (roundingCents). null = kein abweichender Zahlbetrag, dann gilt grossTotalCents. Fuer einen immer gesetzten Wert payableTotalCents nutzen."),
+    .describe("Abweichender Zahlbetrag in Cent, gesetzt bei Schlussrechnungen (abzüglich Abschläge) und bei Rechnungen mit Rundungsbetrag (roundingCents). null = kein abweichender Zahlbetrag, dann gilt grossTotalCents. Für einen immer gesetzten Wert payableTotalCents nutzen."),
   roundingCents: z
     .number()
     .int()
-    .describe("Rundungsbetrag in Cent (EN 16931 BT-114, mit Vorzeichen; Lesefeld): gleicht bei Bruttopreisen die Abweichung von hoechstens 1 Cent je Steuersatz aus, sodass payableTotalCents dem Bruttozielbetrag entspricht (BT-115 = grossTotalCents - Abschlaege + roundingCents). 0 = kein Rundungsbetrag; ein Storno traegt ihn mit umgekehrtem Vorzeichen. Storno und Teilgutschrift tragen ihn auch, wenn sich der Rest der Rechnung sonst nicht auf den Cent zuruecknehmen laesst."),
+    .describe("Rundungsbetrag in Cent (EN 16931 BT-114, mit Vorzeichen; Lesefeld): gleicht bei Bruttopreisen die Abweichung von höchstens 1 Cent je Steuersatz aus, sodass payableTotalCents dem Bruttozielbetrag entspricht (BT-115 = grossTotalCents - Abschläge + roundingCents). 0 = kein Rundungsbetrag; ein Storno trägt ihn mit umgekehrtem Vorzeichen. Storno und Teilgutschrift tragen ihn auch, wenn sich der Rest der Rechnung sonst nicht auf den Cent zurücknehmen lässt."),
   payableTotalCents: z
     .number()
     .int()
-    .describe("Immer gesetzter Zahlbetrag in Cent (Lesefeld, BT-115): payableCents, falls gesetzt, sonst grossTotalCents; enthaelt einen Rundungsbetrag (roundingCents)."),
+    .describe("Immer gesetzter Zahlbetrag in Cent (Lesefeld, BT-115): payableCents, falls gesetzt, sonst grossTotalCents; enthält einen Rundungsbetrag (roundingCents)."),
   skontoBaseCents: z
     .number()
     .int()

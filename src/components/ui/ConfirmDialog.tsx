@@ -44,8 +44,8 @@ type ConfirmDialogProps = {
 } & ({ onConfirm: () => void; confirmHref?: never } | { confirmHref: string; onConfirm?: never });
 
 const TONE_CLS: Record<"default" | "danger", string> = {
-  default: "bg-pen hover:bg-pen-strong",
-  danger: "bg-stamp hover:bg-stamp",
+  default: "bg-pen-fill hover:bg-pen-fill-hover",
+  danger: "bg-stamp-fill hover:brightness-110",
 };
 
 export const ConfirmDialog = forwardRef<ConfirmDialogHandle, ConfirmDialogProps>(function ConfirmDialog(
@@ -82,7 +82,7 @@ export const ConfirmDialog = forwardRef<ConfirmDialogHandle, ConfirmDialogProps>
       aria-describedby={messageId}
       data-size={size}
       onClose={onClose}
-      className="m-auto! w-full max-w-sm rounded-lg border border-rule p-0 backdrop:bg-ink/40 data-[size=md]:max-w-md"
+      className="m-auto! w-full max-w-sm p-0 data-[size=md]:max-w-md"
     >
       <div className="space-y-3 p-5">
         {title && (

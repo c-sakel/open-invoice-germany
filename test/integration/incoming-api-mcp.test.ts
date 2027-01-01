@@ -287,7 +287,7 @@ describe("MCP", () => {
     expect(dup.content[0]!.text).toContain(`ALREADY_RECEIVED, incomingInvoiceId ${ublId}`);
     const big = await call("receive_incoming_invoice", { contentBase64: b64(Buffer.alloc(2 * 1024 * 1024 + 16, 65)), fileName: "gross.xml" });
     expect(big.isError).toBe(true);
-    expect(big.content[0]!.text).toMatch(/zu gross/);
+    expect(big.content[0]!.text).toMatch(/zu groß/);
     expect(big.content[0]!.text).toContain("REST");
     const zip = await call("receive_incoming_invoice", { contentBase64: b64(Buffer.from([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4])), fileName: "a.zip" });
     expect(zip.content[0]!.text).toContain("ZIP_NOT_SUPPORTED");
@@ -396,7 +396,7 @@ describe("Grenzen und manipuliertes Archiv", () => {
     resetRateLimits();
     const tooBig = await call("receive_incoming_invoice", { contentBase64: "A".repeat(Math.ceil((2 * 1024 * 1024 * 4) / 3) + 17), fileName: "gross.xml" });
     expect(tooBig.isError).toBe(true);
-    expect(tooBig.content[0]!.text).toMatch(/zu gross/);
+    expect(tooBig.content[0]!.text).toMatch(/zu groß/);
     expect(tooBig.content[0]!.text).toContain("REST");
   });
 

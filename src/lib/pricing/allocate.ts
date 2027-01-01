@@ -167,7 +167,7 @@ export function applyDocumentAdjustments(
     const hasNegative = buckets.some((b) => b.netCents < 0);
 
     if (hasPositive && hasNegative) {
-      throw new PricingError("Beleganpassungen sind bei gemischten Vorzeichen nicht zulaessig");
+      throw new PricingError("Beleganpassungen sind bei gemischten Vorzeichen nicht zulässig");
     }
 
     if (hasNegative) {
@@ -183,7 +183,7 @@ export function applyDocumentAdjustments(
         );
       } catch (err) {
         if (err instanceof PricingError) {
-          throw new PricingError(`Beleganpassung auf Storno/Gutschrift nicht moeglich: ${err.message}`);
+          throw new PricingError(`Beleganpassung auf Storno/Gutschrift nicht möglich: ${err.message}`);
         }
         throw err;
       }

@@ -325,7 +325,7 @@ async function resolveStale(now: Date): Promise<void> {
       // claimedAt im WHERE: hat der Lauf inzwischen erneuert (stillOwned) und sendet, gilt er nicht mehr als haengend.
       await transition({ id: row.id, claimToken: row.claimToken, claimedAt: row.claimedAt }, data, now);
     } catch (e) {
-      console.error("auto-send: haengende Zeile nicht aufgeloest", e instanceof Error ? e.name : "unknown");
+      console.error("auto-send: hängende Zeile nicht aufgelöst", e instanceof Error ? e.name : "unknown");
     }
   }
 }
@@ -355,7 +355,7 @@ async function resolveStaleManual(now: Date): Promise<void> {
         if (upd.count > 0) await reportWithinTx(tx, row.id, status, status === "UNCLEAR" ? "UNCLEAR_OUTCOME" : null, now);
       });
     } catch (e) {
-      console.error("auto-send: haengende manuelle Sperre nicht aufgeloest", e instanceof Error ? e.name : "unknown");
+      console.error("auto-send: hängende manuelle Sperre nicht aufgelöst", e instanceof Error ? e.name : "unknown");
     }
   }
 }

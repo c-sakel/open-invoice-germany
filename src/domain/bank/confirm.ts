@@ -29,7 +29,7 @@ const UNAMBIGUOUS_MAX = 200;
 /** Dauerhafte Abweichung (kein paralleler Zugriff): erneutes Versuchen hilft nicht. */
 export { INVARIANT_TEXT } from "./errors";
 /** Fester Text: Ignorieren bei eingeschalteter Buchhaltung ohne Grund-Code. */
-export const IGNORE_REASON_REQUIRED_TEXT = "Bei eingeschalteter Buchhaltung ist ein Grund (Auswahl) und eine Begruendung erforderlich.";
+export const IGNORE_REASON_REQUIRED_TEXT = "Bei eingeschalteter Buchhaltung ist ein Grund (Auswahl) und eine Begründung erforderlich.";
 /** Fester Text: Gegenumsatz einer aktiven Umbuchung (R-E3). */
 export const COUNTERPART_RESERVED_TEXT = "Der Umsatz ist Gegenumsatz einer Umbuchung und kann nur als deren Gegenseite zugeordnet werden.";
 const BANK_TRANSACTION_ENTITY = "BANK_TRANSACTION";
@@ -107,9 +107,9 @@ async function confirmBankMatchInTx(orgId: string, txId: string, raw: unknown, o
       });
       if (!bankTx) throw new NotFoundError("Bankumsatz nicht gefunden.");
       if (bankTx.allocatedCents !== input.expectedAllocatedCents) throw new BankConflictError();
-      if (bankTx.direction !== "CRDT") throw new BankAllocationError("Nur Gutschriften koennen Rechnungen zugeordnet werden.");
+      if (bankTx.direction !== "CRDT") throw new BankAllocationError("Nur Gutschriften können Rechnungen zugeordnet werden.");
       // Rueckgabe einer eigenen Zahlung ist keine Kundenzahlung (Zuordnung nur als Umbuchung).
-      if (bankTx.kind !== "REGULAR") throw new BankAllocationError("Die Rueckgabe einer eigenen Zahlung kann keiner Rechnung zugeordnet werden.");
+      if (bankTx.kind !== "REGULAR") throw new BankAllocationError("Die Rückgabe einer eigenen Zahlung kann keiner Rechnung zugeordnet werden.");
       if (bankTx.status !== "OPEN" && bankTx.status !== "PARTIAL") {
         throw new BankAllocationError("Dieser Umsatz kann nicht zugeordnet werden (Status " + bankTx.status + ").");
       }
@@ -120,12 +120,12 @@ async function confirmBankMatchInTx(orgId: string, txId: string, raw: unknown, o
       if (invoices.length !== invoiceIds.length) throw new NotFoundError("Rechnung nicht gefunden.");
       const byId = new Map(invoices.map((i) => [i.id, i]));
       for (const i of invoices) {
-        if (i.currency !== bankTx.currency) throw new BankAllocationError("Waehrung von Umsatz und Rechnung stimmen nicht ueberein.");
+        if (i.currency !== bankTx.currency) throw new BankAllocationError("Währung von Umsatz und Rechnung stimmen nicht überein.");
       }
 
       const sum = input.allocations.reduce((s, a) => s + a.amountCents, 0);
       const rest = bankTx.amountCents - bankTx.allocatedCents;
-      if (sum > rest) throw new BankAllocationError(`Die Zuordnung (${sum} Cent) uebersteigt den freien Betrag des Umsatzes (${rest} Cent).`);
+      if (sum > rest) throw new BankAllocationError(`Die Zuordnung (${sum} Cent) übersteigt den freien Betrag des Umsatzes (${rest} Cent).`);
 
       let n = await tx.bankMatch.count({ where: { orgId, transactionId: txId, kind: "PAYMENT" } });
       const reference = bankTx.remittance.trim().slice(0, REFERENCE_MAX) || undefined;
@@ -231,7 +231,7 @@ export async function confirmUnambiguous(
       continue;
     }
     if (pick.allocations.some((a) => a.applySkonto)) {
-      skipped.push({ transactionId: row.id, reason: "Skonto-Abzug nur einzeln mit Sicht bestaetigen." });
+      skipped.push({ transactionId: row.id, reason: "Skonto-Abzug nur einzeln mit Sicht bestätigen." });
       continue;
     }
     try {
@@ -276,7 +276,7 @@ export async function ignoreBankTransaction(orgId: string, txId: string, raw: un
       await lockRow(tx, "BankTransaction", txId, orgId);
       const bankTx = await loadView(tx, orgId, txId);
       if (bankTx.status !== "OPEN" && bankTx.status !== "PARTIAL" && bankTx.status !== "RETURN") {
-        throw new BankAllocationError("Nur offene, teilweise zugeordnete oder Rueckbuchungs-Umsaetze koennen ignoriert bzw. erledigt werden.");
+        throw new BankAllocationError("Nur offene, teilweise zugeordnete oder Rückbuchungs-Umsätze können ignoriert bzw. erledigt werden.");
       }
       const accounting = await isAccountingEnabled(tx, orgId);
       const status = bankTx.status === "RETURN" ? "RETURN_DONE" : "IGNORED";
@@ -323,9 +323,9 @@ export async function reopenBankTransaction(orgId: string, txId: string, opts: B
       const bankTx = await loadView(tx, orgId, txId);
       const dismissedReturn = bankTx.status === "RETURN_DONE" && bankTx.ignoredReason !== null;
       if (bankTx.status !== "IGNORED" && !dismissedReturn) {
-        throw new BankAllocationError("Nur ignorierte oder als erledigt markierte Rueckbuchungen koennen wieder geoeffnet werden.");
+        throw new BankAllocationError("Nur ignorierte oder als erledigt markierte Rückbuchungen können wieder geöffnet werden.");
       }
-      if (bankTx.allocatedCents !== 0) throw new BankAllocationError("Der Umsatz ist teilweise zugeordnet; zuerst die Zuordnung zuruecknehmen.");
+      if (bankTx.allocatedCents !== 0) throw new BankAllocationError("Der Umsatz ist teilweise zugeordnet; zuerst die Zuordnung zurücknehmen.");
       const upd = await tx.bankTransaction.updateMany({
         where: { id: txId, orgId, status: bankTx.status, allocatedCents: 0 },
         data: { status: dismissedReturn ? "RETURN" : "OPEN", ignoredReason: null, ignoredBy: null, ignoredAt: null },
@@ -375,12 +375,12 @@ export async function undoBankMatch(orgId: string, txId: string, raw: unknown, o
       });
       if (!match || !match.paymentId) throw new NotFoundError("Zuordnung nicht gefunden.");
       if (bankTx.direction !== "CRDT" || !["OPEN", "PARTIAL", "MATCHED", "IGNORED"].includes(bankTx.status)) {
-        throw new BankAllocationError("Die Zuordnung dieses Umsatzes kann nicht zurueckgenommen werden.");
+        throw new BankAllocationError("Die Zuordnung dieses Umsatzes kann nicht zurückgenommen werden.");
       }
       // Rest der Zahlung (nach manuellen Teil-Gegenbuchungen): ist er 0, wurde die Zuordnung schon zurueckgenommen.
       const payment = await tx.payment.findUnique({ where: { id: match.paymentId }, select: { amountCents: true, paidAt: true } });
       const reversedAgg = await tx.payment.aggregate({ where: { reversesPaymentId: match.paymentId, kind: "REVERSAL" }, _sum: { amountCents: true } });
-      if (!payment || payment.amountCents + (reversedAgg._sum.amountCents ?? 0) <= 0) throw new BankConflictError("Diese Zuordnung wurde bereits zurueckgenommen.");
+      if (!payment || payment.amountCents + (reversedAgg._sum.amountCents ?? 0) <= 0) throw new BankConflictError("Diese Zuordnung wurde bereits zurückgenommen.");
 
       // reversePaymentWithinTx schreibt Umsatz (allocatedCents/Status) und UNDO-Eintrag fort. Eine Fehlzuordnung wird im
       // Zeitraum der urspruenglichen Zahlung neutralisiert (Datum der Zahlung), nicht im Monat der Korrektur.
@@ -409,7 +409,7 @@ export async function undoBankMatch(orgId: string, txId: string, raw: unknown, o
       data: { paymentId: done.paymentId, amountCents: done.reversed.totalDelta, reason: input.reason, status: done.reversed.invoiceStatus },
     });
   } catch (e) {
-    console.error("undoBankMatch: Aktivitaetsprotokoll fehlgeschlagen", e);
+    console.error("undoBankMatch: Aktivitätsprotokoll fehlgeschlagen", e);
   }
   // Nach dem Commit: Umsatzgrenzen neu auswerten (die Rueckbuchung zaehlt im Jahr der Ursprungszahlung; reversedAt = paidAt).
   await onPaymentChangedKu(orgId, opts.now);

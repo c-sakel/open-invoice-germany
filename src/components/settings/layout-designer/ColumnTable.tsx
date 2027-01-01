@@ -60,7 +60,7 @@ export function ColumnTable({
                 disabled={index === 0}
                 onClick={() => onChange(moveColumn(columns, col.key, "up"))}
                 aria-label={`${label} nach oben`}
-                className="rounded px-1.5 text-ink-muted hover:bg-sheet disabled:opacity-30"
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-ink-muted hover:bg-sheet disabled:opacity-30"
               >
                 ↑
               </button>
@@ -69,7 +69,7 @@ export function ColumnTable({
                 disabled={index === columns.length - 1}
                 onClick={() => onChange(moveColumn(columns, col.key, "down"))}
                 aria-label={`${label} nach unten`}
-                className="rounded px-1.5 text-ink-muted hover:bg-sheet disabled:opacity-30"
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-ink-muted hover:bg-sheet disabled:opacity-30"
               >
                 ↓
               </button>

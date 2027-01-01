@@ -122,7 +122,7 @@ export function queueIncomingValidation(incomingInvoiceId: string): void {
     const row = await dbInternal.incomingInvoice.findUnique({ where: { id: incomingInvoiceId }, select: { orgId: true } });
     if (row) await validateIncomingInvoice(row.orgId, incomingInvoiceId);
   })().catch((e: unknown) => {
-    console.error("Eingangsrechnung: Pruefung fehlgeschlagen", incomingInvoiceId, e instanceof Error ? e.name : "unbekannt");
+    console.error("Eingangsrechnung: Prüfung fehlgeschlagen", incomingInvoiceId, e instanceof Error ? e.name : "unbekannt");
   });
 }
 
@@ -194,7 +194,7 @@ export async function runIncomingValidationBacklog(now: Date, opts: { max?: numb
       validated++;
     } catch (e) {
       failed++;
-      console.error("Eingangsrechnung: Nachpruefung fehlgeschlagen", r.id, e instanceof Error ? e.name : "unbekannt");
+      console.error("Eingangsrechnung: Nachprüfung fehlgeschlagen", r.id, e instanceof Error ? e.name : "unbekannt");
       // Manipulierte Datei: sofort dauerhaft (der Pflicht-Alarm kommt aus dem Zugriff auf die Datei). Sonst erst nach mehreren Versuchen.
       const tampered = e instanceof ArchiveTamperedError;
       if (tampered || countFailure(r.id) >= MAX_BACKLOG_ATTEMPTS) {

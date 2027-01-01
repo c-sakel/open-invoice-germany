@@ -172,7 +172,7 @@ describe("buildXRechnungUBL — BG-3 mehrfach + BT-22 Abzugsaufstellung (Phase 5
     expect(cii).toContain("Abzüge: AR-2040-0001 vom 01.02.2040");
   });
 
-  it("ohne precedingInvoices bleibt das Einzelverhalten (Storno/Korrektur) unveraendert", () => {
+  it("ohne precedingInvoices bleibt das Einzelverhalten (Storno/Korrektur) unverändert", () => {
     const credit = { ...data, type: "CREDIT_NOTE", deductions: undefined, precedingInvoices: undefined, precedingInvoiceNumber: "RE-2040-0003", precedingInvoiceDate: new Date("2040-04-01") };
     const ubl = buildXRechnungUBL(credit);
     expect((ubl.match(/<cac:BillingReference>/g) ?? []).length).toBe(1);

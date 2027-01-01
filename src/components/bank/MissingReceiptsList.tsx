@@ -72,15 +72,15 @@ export function MissingReceiptsList({ rows, nextCursor }: Props) {
   }
 
   if (rows.length === 0) {
-    return <p className="rounded-md border border-rule bg-paper px-3 py-6 text-center text-sm text-ink-muted">Zu allen Buchungen mit Belegpflicht liegt ein Beleg vor.</p>;
+    return <p className="card px-3 py-6 text-center text-sm text-ink-muted">Zu allen Buchungen mit Belegpflicht liegt ein Beleg vor.</p>;
   }
 
   return (
     <div className="space-y-3">
       <div aria-live="polite" className="space-y-2">
-        {notice && <p className="rounded-md border border-rule bg-paper px-3 py-2 text-sm text-ink">{notice}</p>}
+        {notice && <p className="rounded-md bg-well px-3 py-2 text-sm text-ink">{notice}</p>}
         {error && (
-          <p role="alert" className="rounded-md border border-stamp/30 bg-stamp/10 px-3 py-2 text-sm text-stamp">
+          <p role="alert" className="rounded-md bg-stamp-tint/12 px-3 py-2 text-sm text-stamp">
             {error}
           </p>
         )}
@@ -89,7 +89,7 @@ export function MissingReceiptsList({ rows, nextCursor }: Props) {
         {rows.map((r) => {
           const k = rowKey(r);
           return (
-            <li key={k} className="space-y-2 rounded-md border border-rule bg-surface p-3 text-sm">
+            <li key={k} className="space-y-2 card p-5 text-sm">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="font-medium text-ink">
                   {fmtDay(r.day)} · {r.counterparty ?? "Unbekannt"} · {r.categoryName}
@@ -127,7 +127,7 @@ export function MissingReceiptsList({ rows, nextCursor }: Props) {
                 <p className="text-xs text-ink-muted">Kein passender Beleg mit gleichem Betrag gefunden.</p>
               )}
               {pending?.row === k ? (
-                <div role="alert" className="space-y-1 rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-ink">
+                <div role="alert" className="space-y-1 rounded-md bg-seal-tint/12 px-3 py-2 text-ink">
                   <p>Der Beleg ist gespeichert, aber noch nicht verknüpft. {pending.reason}</p>
                   <p>
                     <Link href={`/eingang/${encodeURIComponent(pending.id)}`} className="font-medium text-pen underline">

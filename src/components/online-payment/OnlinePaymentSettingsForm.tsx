@@ -8,6 +8,7 @@ import { PROVIDER_LABEL } from "@/domain/online-payment/ui";
 import { ONLINE_PROVIDERS, type OnlineProvider } from "@/lib/payment/types";
 import { inputCls, ErrorBanner } from "@/components/forms/fields";
 import { ProviderAccountSection } from "./ProviderAccountSection";
+import { buttonClass } from "@/components/ui/Button";
 
 export function OnlinePaymentSettingsForm({
   initial,
@@ -59,17 +60,17 @@ export function OnlinePaymentSettingsForm({
   return (
     <div className="space-y-6">
       {!baseUrlSet && (
-        <div role="alert" className="rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-seal">
+        <div role="alert" className="rounded-md bg-seal-tint/12 p-3 text-sm text-seal">
           APP_BASE_URL ist nicht gesetzt. Ohne öffentliche Adresse kann der Zahlungsanbieter den Zahlungsstatus nicht zurückmelden; die Anbindung lässt sich nicht einschalten.
         </div>
       )}
       {authSecretMissing && (
-        <div role="alert" className="rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-seal">
+        <div role="alert" className="rounded-md bg-seal-tint/12 p-3 text-sm text-seal">
           AUTH_SECRET ist nicht gesetzt — der API-Schlüssel kann nicht verschlüsselt gespeichert werden.
         </div>
       )}
       <ErrorBanner message={error ?? undefined} />
-      {notice && <p role="status" className="rounded-md border border-ledger/30 bg-ledger/10 p-3 text-sm text-ledger">{notice}</p>}
+      {notice && <p role="status" className="rounded-md bg-ledger-tint/12 p-3 text-sm text-ledger">{notice}</p>}
 
       {settings.accounts.map((account) => (
         <ProviderAccountSection
@@ -82,7 +83,7 @@ export function OnlinePaymentSettingsForm({
         />
       ))}
 
-      <form onSubmit={saveGeneral} className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <form onSubmit={saveGeneral} className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Vorgaben</h2>
         <label className="flex flex-col gap-1 text-sm sm:max-w-xs">
           <span className="font-medium text-ink-soft">Standardanbieter</span>
@@ -109,9 +110,9 @@ export function OnlinePaymentSettingsForm({
         </fieldset>
         <p className="text-xs text-ink-muted">
           In E-Mails erscheint der Link nur, wenn die Vorlage den Platzhalter <code>{"{{invoice.paymentLink}}"}</code> enthält. Vorlagen pflegen Sie unter{" "}
-          <Link href="/einstellungen/vorlagen" className="text-pen hover:underline">Textvorlagen</Link>.
+          <Link href="/einstellungen/vorlagen" className="text-pen underline underline-offset-2">Textvorlagen</Link>.
         </p>
-        <button type="submit" disabled={pending} className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+        <button type="submit" disabled={pending} className={buttonClass("primary")}>
           Vorgaben speichern
         </button>
       </form>

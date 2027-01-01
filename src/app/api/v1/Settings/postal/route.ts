@@ -37,7 +37,7 @@ export const spec = {
   update: {
     path: "/api/v1/Settings/postal",
     method: "PUT",
-    summary: "Druckoptionen des Postversands setzen (Zugangsdaten und Schalter nur in der Oberflaeche)",
+    summary: "Druckoptionen des Postversands setzen (Zugangsdaten und Schalter nur in der Oberfläche)",
     scope: "admin",
     request: { body: postalPrintOptionsSchema },
     response: apiDataResponseSchema(postalSettingsSchema),

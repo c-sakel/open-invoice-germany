@@ -42,11 +42,11 @@ export function PaymentSection({
   if (!showProcess && dunnings.length === 0) return null;
 
   return (
-    <div className="space-y-3 rounded-[var(--radius-card)] bg-sheet p-5 text-sm border border-rule">
+    <div className="space-y-3 card p-5 text-sm">
       <h3 className="font-semibold text-ink">Mahnwesen</h3>
 
       {showProcess && dunningSchedule && (
-        <div className="space-y-2 rounded-md border border-rule bg-paper p-3">
+        <div className="space-y-2 card p-5">
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span className="font-medium text-ink">
               Mahnprozess:{" "}

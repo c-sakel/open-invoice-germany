@@ -8,7 +8,7 @@ import { CSV_BOM } from "@/domain/export/csv-writer";
 const SAFE_FILENAME = /^[A-Za-z0-9._-]+$/;
 
 export function csvResponse(csv: string, filename: string): NextResponse {
-  if (!SAFE_FILENAME.test(filename)) throw new Error("Ungueltiger Dateiname");
+  if (!SAFE_FILENAME.test(filename)) throw new Error("Ungültiger Dateiname");
   return new NextResponse(CSV_BOM + csv, {
     status: 200,
     headers: {

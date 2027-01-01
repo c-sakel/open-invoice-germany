@@ -78,7 +78,7 @@ export async function deleteBaseRate(orgId: string, id: string): Promise<void> {
   const count = await dbInternal.baseInterestRate.count({ where: { orgId } });
   if (count <= 1) {
     throw new ValidationError(
-      "Der letzte verbleibende Basiszinssatz kann nicht geloescht werden — fuer die Verzugszinsberechnung ist mindestens ein Eintrag erforderlich.",
+      "Der letzte verbleibende Basiszinssatz kann nicht gelöscht werden — für die Verzugszinsberechnung ist mindestens ein Eintrag erforderlich.",
     );
   }
   await dbInternal.baseInterestRate.delete({ where: { id } });
@@ -128,7 +128,7 @@ export async function loadBaseRates(db: Db, orgId: string): Promise<BaseRateEntr
  */
 export function rateForDate<T extends BaseRateEntry>(rates: readonly T[], date: Date): T {
   if (rates.length === 0) {
-    throw new ValidationError("Keine Basiszinssaetze vorhanden — Verzugszins kann nicht berechnet werden.");
+    throw new ValidationError("Keine Basiszinssätze vorhanden — Verzugszins kann nicht berechnet werden.");
   }
   const sorted = [...rates].sort((a, b) => a.validFrom.getTime() - b.validFrom.getTime());
   let candidate = sorted[0];

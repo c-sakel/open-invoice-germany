@@ -42,12 +42,12 @@ export function parseEcbXmlDetailed(xml: string): { rows: FxRow[]; skipped: Skip
   for (const day of parsed.data.Cube.Cube) {
     const rateDate = new Date(`${day["@time"]}T00:00:00.000Z`);
     if (Number.isNaN(rateDate.getTime()) || rateDate.toISOString().slice(0, 10) !== day["@time"]) {
-      throw new Error(`EZB-XML: ungueltiges Datum ${day["@time"]}.`);
+      throw new Error(`EZB-XML: ungültiges Datum ${day["@time"]}.`);
     }
     for (const c of day.Cube) {
       const currency = c["@currency"];
       if (!/^[A-Z]{3}$/.test(currency)) {
-        skipped.push({ currency, rateDate, reason: "Waehrungscode ungueltig" });
+        skipped.push({ currency, rateDate, reason: "Währungscode ungültig" });
         continue;
       }
       try {

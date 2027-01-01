@@ -26,8 +26,8 @@ describe("Button", () => {
 });
 
 describe("Kpi", () => {
-  it("Hero-Größe nutzt 40 px, Standard 22 px", () => {
-    expect(renderToStaticMarkup(<Kpi label="Offen" value="1 €" size="hero" />)).toContain("text-[40px]");
-    expect(renderToStaticMarkup(<Kpi label="Offen" value="1 €" />)).toContain("text-[22px]");
+  it("Hero-Größe ist deutlich größer als der Standard", () => {
+    expect(renderToStaticMarkup(<Kpi label="Offen" value="1 €" size="hero" />)).toContain("text-[2.75rem]");
+    expect(renderToStaticMarkup(<Kpi label="Offen" value="1 €" />)).toContain("text-2xl");
   });
 });

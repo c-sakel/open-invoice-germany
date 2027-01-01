@@ -1,5 +1,6 @@
 "use client";
 
+import { buttonClass } from "@/components/ui/Button";
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import { upsertBaseRateAction, deleteBaseRateAction } from "@/app/actions/base-interest-rate";
@@ -24,7 +25,7 @@ function CompactSubmitButton({ children, tone = "primary" }: { children: React.R
   const cls =
     tone === "danger"
       ? "text-stamp hover:underline disabled:opacity-60"
-      : "rounded-md bg-pen px-3 py-1.5 text-xs font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60";
+      : buttonClass("primary", "sm");
   return (
     <button type="submit" disabled={pending} className={cls}>
       {pending ? "…" : children}
@@ -125,7 +126,7 @@ export function BaseRateTable({ initial }: { initial: BaseRateRow[] }) {
       <p className="text-xs text-ink-muted">
         Der für einen Tag gültige Satz ist der Eintrag mit dem größten „gültig ab“ ≤ diesem Tag; vor dem ersten Eintrag gilt der älteste (keine Zinslücke).
       </p>
-      <div className="overflow-x-auto rounded-[var(--radius-card)] border border-rule bg-sheet">
+      <div className="overflow-x-auto card">
         <table className="w-full text-sm">
           <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
             <tr>

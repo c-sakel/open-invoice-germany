@@ -6,7 +6,7 @@ function channel(value: number): number {
 
 function luminance(hex: string): number {
   const m = /^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$/.exec(hex);
-  if (!m) throw new Error(`Ungueltige Farbe: ${hex}`);
+  if (!m) throw new Error(`Ungültige Farbe: ${hex}`);
   const [r, g, b] = [m[1], m[2], m[3]].map((h) => channel(parseInt(h, 16)));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }

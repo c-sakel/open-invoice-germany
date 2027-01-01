@@ -11,16 +11,16 @@ export default async function PluginsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="plugins" />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Plugins</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Plugins</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         Plugins holen Rechnungen direkt bei Anbietern ab oder leiten Belege weiter. Jedes Plugin ist standardmäßig ausgeschaltet. Gebucht oder bezahlt wird dabei nichts.
       </p>
       <ul className="grid max-w-4xl gap-4 sm:grid-cols-2">
         {plugins.map((p) => (
-          <li key={p.id} className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+          <li key={p.id} className="flex flex-col gap-3 card p-5 text-sm">
             <div className="flex items-start justify-between gap-3">
               <h2 className="font-semibold text-ink">{p.name}</h2>
-              <span className={`rounded px-2 py-0.5 text-xs font-medium ${p.enabled ? "bg-ledger/10 text-ledger" : "bg-paper text-ink-muted"}`}>{p.enabled ? "Eingeschaltet" : "Ausgeschaltet"}</span>
+              <span className={`rounded px-2 py-0.5 text-xs font-medium ${p.enabled ? "bg-ledger-tint/12 text-ledger" : "bg-paper text-ink-muted"}`}>{p.enabled ? "Eingeschaltet" : "Ausgeschaltet"}</span>
             </div>
             <p className="flex-1 text-ink-soft">{p.summary}</p>
             {p.enabled && p.lastRunOk === false ? <p className="text-xs text-red-900">Der letzte Lauf ist fehlgeschlagen.</p> : null}

@@ -70,7 +70,7 @@ export function BankFetchRunTable({ runs }: { runs: BankFetchRunView[] }) {
 /** Ergebnis eines Abrufs je Konto, mit Hinweis auf eine Lücke im Zeitraum und Link zum Bankabgleich. */
 export function FetchRunSummaryList({ runs }: { runs: RunSummary[] }) {
   return (
-    <section aria-label="Ergebnis des Abrufs" className="space-y-2 rounded-md border border-rule bg-paper p-3 text-sm">
+    <section aria-label="Ergebnis des Abrufs" className="space-y-2 card p-5 text-sm">
       <ul className="space-y-1">
         {runs.map((r) => {
           const gap = gapWarning(r);
@@ -80,7 +80,7 @@ export function FetchRunSummaryList({ runs }: { runs: RunSummary[] }) {
               <span className={r.result === "OK" ? "text-ledger" : "text-seal"}>{bankFetchErrorText(r.result)}</span>
               {r.result === "OK" ? ` — ${r.importedCount} neu, ${r.duplicateCount} Dubletten` : null}
               <DoubtfulList items={r.doubtful} total={r.doubtfulCount} />
-              {gap ? <span className="block rounded-md border border-seal/30 bg-seal/10 px-2 py-1 text-seal">{gap}</span> : null}
+              {gap ? <span className="block rounded-md bg-seal-tint/12 px-2 py-1 text-seal">{gap}</span> : null}
             </li>
           );
         })}

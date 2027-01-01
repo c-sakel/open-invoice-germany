@@ -29,7 +29,7 @@ export const spec = {
   update: {
     path: "/api/v1/Settings/datev/mapping",
     method: "PUT",
-    summary: "DATEV-Kontenzuordnung ersetzen (gesamter Satz, atomar); macht eine bestehende Bestaetigung hinfaellig",
+    summary: "DATEV-Kontenzuordnung ersetzen (gesamter Satz, atomar); macht eine bestehende Bestätigung hinfällig",
     scope: "admin",
     request: { body: datevMappingPutSchema },
     response: apiDataResponseSchema(z.array(datevMappingRowOutSchema)),

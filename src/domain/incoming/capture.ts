@@ -28,7 +28,7 @@ function buildCapturePdf(pages: Buffer[]): Buffer {
     if (page.length > MAX_CAPTURE_PAGE_BYTES) throw new CaptureError("PAGE_TOO_LARGE");
     total += page.length;
   }
-  if (total > MAX_INCOMING_BYTES) throw new IncomingFormatError("Die Datei ist zu gross (maximal 15 MB).", "TOO_LARGE");
+  if (total > MAX_INCOMING_BYTES) throw new IncomingFormatError("Die Datei ist zu groß (maximal 15 MB).", "TOO_LARGE");
   for (const page of pages) {
     const container = detectContainer(page);
     if (container.type !== "IMAGE" || container.mime !== "image/jpeg") throw new CaptureError("NOT_JPEG");
@@ -39,7 +39,7 @@ function buildCapturePdf(pages: Buffer[]): Buffer {
     }
   }
   const pdf = jpegsToPdf(pages);
-  if (pdf.length > MAX_INCOMING_BYTES) throw new IncomingFormatError("Die Datei ist zu gross (maximal 15 MB).", "TOO_LARGE");
+  if (pdf.length > MAX_INCOMING_BYTES) throw new IncomingFormatError("Die Datei ist zu groß (maximal 15 MB).", "TOO_LARGE");
   return pdf;
 }
 

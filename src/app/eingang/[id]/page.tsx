@@ -13,6 +13,9 @@ import { IncomingInvoiceView, IncomingNotices } from "@/components/incoming/Inco
 import { IncomingDocument } from "@/components/incoming/IncomingDocument";
 import { IncomingFacts } from "@/components/incoming/IncomingFacts";
 import { IncomingFold } from "@/components/incoming/IncomingFold";
+import { CostCenterPicker } from "@/components/cost-center/CostCenterPicker";
+import { costCenterOptions } from "@/domain/cost-center/manage";
+import { suggestCostCenter } from "@/domain/cost-center/suggest";
 import { bookingQueue, incomingNeighbors, nextOpenIncoming, nextUnrecorded, queueNextOpen } from "@/components/incoming/incoming-nav";
 import { IncomingQueueBar } from "@/components/incoming/IncomingQueueBar";
 import { ValidationResult } from "@/components/incoming/ValidationResult";
@@ -45,6 +48,7 @@ import { loadBookedNotice } from "@/components/incoming/incoming-book-core";
 import { assumedManual } from "@/components/incoming/assumed-manual";
 import { numberRequired } from "@/domain/incoming/number-rule";
 import { EDITABLE_STATUSES, manualAllowed } from "@/domain/incoming/update";
+import { buttonClass } from "@/components/ui/Button";
 
 export const dynamic = "force-dynamic";
 
@@ -92,6 +96,8 @@ export default async function EingangDetailPage({ params, searchParams }: { para
   const moneyLinks = await loadMoneyLinks(org.id, id);
   const tasks = await openTasksFor(org.id, { type: "RECEIPT", id });
   const isBooked = accounting?.view.booking != null;
+  const costCenters = await costCenterOptions(org.id, detail.costCenterId);
+  const costCenterHint = costCenters.length > 0 && detail.costCenterId === null ? await suggestCostCenter(org.id, id) : null;
   const position = { id: detail.id, receivedAt: new Date(detail.receivedAt ?? 0) };
   const [neighbors, anyOpen, queue, unrecorded, bookedNotice] = await Promise.all([
     incomingNeighbors(org.id, position),
@@ -170,7 +176,7 @@ export default async function EingangDetailPage({ params, searchParams }: { para
           title={supplier ?? "Beleg"}
           subtitle={<span className="[overflow-wrap:anywhere]">{`${detail.view.docTypeLabel} · Eingang ${formatReceivedAt(detail.receivedAt)} · ${formatLabel(detail)}`}</span>}
           actions={
-            <Link href={`/eingang/${detail.id}/druck`} className="rounded-md border border-rule-strong px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper">
+            <Link href={`/eingang/${detail.id}/druck`} className={buttonClass("secondary")}>
               Druckansicht
             </Link>
           }
@@ -195,7 +201,7 @@ export default async function EingangDetailPage({ params, searchParams }: { para
 
           {/* Was geprueft werden muss, bleibt immer sichtbar und steht nie in einem eingeklappten Block. */}
           {detail.duplicateOfId ? (
-            <p role="note" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-sm text-ink">
+            <p role="note" className="rounded-md bg-seal-tint/12 px-3 py-2 text-sm text-ink">
               Mögliche Dublette: gleiche Rechnungsnummer vom selben Lieferanten.{" "}
               <Link href={`/eingang/${detail.duplicateOfId}`} className="underline">
                 Zum früheren Beleg
@@ -210,14 +216,14 @@ export default async function EingangDetailPage({ params, searchParams }: { para
           ) : null}
           {/* Ist der Pruefer abgeschaltet, waere der Hinweis an jeder E-Rechnung nur Rauschen; der Stand steht unten. */}
           {detail.validationStatus === "NOT_CHECKED" && detail.validation?.reason !== "ENGINE_OFF" ? (
-            <p role="note" className="rounded-md border border-seal/30 bg-seal/10 px-3 py-2 text-sm text-ink">
+            <p role="note" className="rounded-md bg-seal-tint/12 px-3 py-2 text-sm text-ink">
               Die E-Rechnung ist noch nicht geprüft.{detail.validation?.reasonText ? ` ${detail.validation.reasonText}` : ""}
             </p>
           ) : null}
           <IncomingNotices view={detail.view} />
 
           {reading ? (
-            <p role="status" className="rounded-md border border-rule bg-sheet px-3 py-2 text-sm text-ink-soft">
+            <p role="status" className="rounded-md bg-well px-3 py-2 text-sm text-ink-soft">
               Der Beleg wird gerade gelesen. Die Angaben erscheinen gleich hier.
             </p>
           ) : null}
@@ -227,6 +233,7 @@ export default async function EingangDetailPage({ params, searchParams }: { para
             </p>
           ) : null}
           {needsHeader && !reading ? <IfAllowed>{header}</IfAllowed> : null}
+          <CostCenterPicker kind="RECEIPT" docId={detail.id} current={detail.costCenterId} options={costCenters} suggestion={costCenterHint} />
           {accounting ? (
             <>
               <IncomingBookingPanel key={`${detail.id}|${runs[0]?.id ?? ""}`} id={detail.id} dto={accounting} header={inForm ? { manual, merged: extractions.merged, prefill: plain } : null} taxes={taxLinesInEur(receiptTaxes, accounting.view.fx ?? null)} eInvoice={eTaxes.length > 0} nextOpen={nextOpen} payments={payments} fromBank={fromBank} />

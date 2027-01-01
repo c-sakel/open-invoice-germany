@@ -22,7 +22,7 @@ export interface RunRow {
 }
 
 const STATUS_CLS: Record<string, string> = {
-  DONE: "bg-ledger/10 text-ledger", FAILED: "bg-stamp/10 text-stamp", PENDING: "bg-pen-wash text-pen", RUNNING: "bg-pen-wash text-pen", SKIPPED: "bg-well text-ink-soft",
+  DONE: "bg-ledger-tint/12 text-ledger", FAILED: "bg-stamp-tint/12 text-stamp", PENDING: "bg-pen-wash text-pen", RUNNING: "bg-pen-wash text-pen", SKIPPED: "bg-well text-ink-soft",
 };
 
 function deDateTime(iso: string): string {
@@ -61,7 +61,7 @@ function RetryControl({ run }: { run: RunRow }) {
     <div className="space-y-2">
       <ErrorBanner message={error ?? undefined} />
       {asking ? (
-        <div role="alertdialog" className="space-y-2 rounded-md border border-stamp/30 bg-stamp/10 p-3 text-sm text-ink">
+        <div role="alertdialog" className="space-y-2 rounded-md bg-stamp-tint/12 p-3 text-sm text-ink">
           <p>
             Folgeversand: Die erste Zahlungsbestätigung kann dem Empfänger bereits zugestellt worden sein. Beim erneuten Versuch wird
             die Mail ein weiteres Mal gesendet. Bitte vorher das E-Mail-Protokoll prüfen.
@@ -85,7 +85,7 @@ export function PaymentRuleRunsTable({ runs }: { runs: RunRow[] }) {
   return (
     <ul className="space-y-2">
       {runs.map((r) => (
-        <li key={r.id} className="space-y-2 rounded-[var(--radius-card)] border border-rule bg-sheet p-3 text-sm">
+        <li key={r.id} className="space-y-2 card p-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-ink-soft">
               {deDateTime(r.createdAt)} · <Link className="underline" href={`/rechnungen/${r.invoiceId}`}>{r.invoiceNumber ?? "Rechnung"}</Link> · {r.ruleName}

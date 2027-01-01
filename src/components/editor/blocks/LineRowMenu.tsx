@@ -117,7 +117,7 @@ export function LineRowMenu({
         role="menu"
         aria-label="Zeilenaktionen"
         onKeyDown={onMenuKeyDown}
-        className="rounded-md border border-rule bg-sheet py-1 text-xs shadow-lg"
+        className="rounded-md bg-sheet-raised py-1 text-xs shadow-float ring-1 ring-rule"
       >
         <div ref={panelRef}>
           <button type="button" role="menuitem" className={itemCls} onClick={() => pick(onDuplicate)}>
@@ -138,7 +138,7 @@ export function LineRowMenu({
             ))}
           {currentType && onChangeType && (
             <>
-              <div className="mt-1 border-t border-rule px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Typ ändern</div>
+              <div className="mt-1 border-t border-rule px-3 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-ink-muted">Typ ändern</div>
               {TYPE_ORDER.map((t) => (
                 <button
                   key={t}
@@ -157,7 +157,7 @@ export function LineRowMenu({
             type="button"
             role="menuitem"
             disabled={!canRemove}
-            className="block w-full px-3 py-1.5 text-left text-stamp hover:bg-stamp/10 focus:bg-stamp/10 disabled:cursor-not-allowed disabled:opacity-40"
+            className="block w-full px-3 py-1.5 text-left text-stamp hover:bg-stamp-tint/12 focus:bg-stamp-tint/12 disabled:cursor-not-allowed disabled:opacity-40"
             onClick={() => pick(onRemove)}
           >
             Entfernen

@@ -13,7 +13,7 @@ import { formatIsoDayDe } from "@/lib/iso-day";
 import { YEAR_END_SECTIONS, yearEndText } from "./year-end-text";
 
 const MARK = {
-  DONE: { sign: "✓", label: "Erledigt", cls: "bg-ledger/10 text-ledger" },
+  DONE: { sign: "✓", label: "Erledigt", cls: "bg-ledger-tint/12 text-ledger" },
   OPEN: { sign: "", label: "Offen", cls: "ring-1 ring-inset ring-rule-strong" },
   LATER: { sign: "…", label: "Kommt noch", cls: "bg-well text-ink-muted" },
 } as const;

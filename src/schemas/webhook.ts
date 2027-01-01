@@ -29,14 +29,14 @@ export const webhookEventSchema = z.enum(WEBHOOK_EVENTS);
 export type WebhookEvent = z.infer<typeof webhookEventSchema>;
 
 export const createWebhookEndpointInputSchema = z.object({
-  url: z.string().url("Ungueltige URL."),
+  url: z.string().url("Ungültige URL."),
   events: z.array(webhookEventSchema).min(1, "Mindestens ein Ereignis erforderlich."),
   active: z.boolean().optional(),
 });
 export type CreateWebhookEndpointInput = z.infer<typeof createWebhookEndpointInputSchema>;
 
 export const updateWebhookEndpointInputSchema = z.object({
-  url: z.string().url("Ungueltige URL.").optional(),
+  url: z.string().url("Ungültige URL.").optional(),
   events: z.array(webhookEventSchema).min(1, "Mindestens ein Ereignis erforderlich.").optional(),
   active: z.boolean().optional(),
   /** Erzeugt ein neues Secret; das alte wird ungueltig. Klartext nur in der Antwort dieses Aufrufs. */

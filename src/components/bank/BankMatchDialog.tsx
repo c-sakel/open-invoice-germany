@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type RefObject } from "react";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
 import { AmountText } from "./AmountText";
 import { formatCents, parseDecimalInput } from "@/lib/money";
@@ -116,7 +116,7 @@ export function BankMatchDialog({ row, onConfirm, initialLines, triggerLabel = "
                     key={i}
                     type="button"
                     onClick={() => setLines(linesFromSuggestion(row, i))}
-                    className="block w-full rounded-md border border-rule px-2 py-1 text-left text-xs hover:bg-paper"
+                    className="block w-full rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-2 py-1 text-left text-xs hover:bg-paper"
                   >
                     {s.allocations.map((a) => a.number).join(", ")} · {s.reasons.map(reasonLabel).join(", ")}
                   </button>
@@ -169,7 +169,7 @@ export function BankMatchDialog({ row, onConfirm, initialLines, triggerLabel = "
                   onChange={(e) => setQuery(e.target.value)}
                   className="min-w-0 flex-1 rounded-md border border-rule-strong bg-paper px-2 py-1 text-sm"
                 />
-                <button type="submit" className="rounded-md border border-rule-strong px-3 py-1 text-sm hover:bg-paper">
+                <button type="submit" className={buttonClass("secondary", "sm")}>
                   Suchen
                 </button>
               </form>

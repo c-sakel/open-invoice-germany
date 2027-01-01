@@ -77,17 +77,20 @@ export function FloatingPanel({
       if (!anchor || !panel) return;
       const a = anchor.getBoundingClientRect();
       const vw = window.innerWidth;
-      const vh = window.innerHeight;
+      // Handy: die Bildschirmtastatur verkleinert nur den sichtbaren Ausschnitt, nicht `innerHeight`.
+      const view = window.visualViewport;
+      const viewTop = view?.offsetTop ?? 0;
+      const vh = viewTop + (view?.height ?? window.innerHeight);
       if (sheetOnMobile && vw < 640) {
         const sheetMax = Math.round(vh * 0.6);
         const sheetH = Math.min(panel.scrollHeight, sheetMax);
         setPos({ top: vh - sheetH, left: 0, width: vw, maxHeight: sheetMax });
         return;
       }
-      const w = matchAnchorWidth ? a.width : (width ?? panel.offsetWidth);
+      const w = matchAnchorWidth ? (vw < 640 ? vw - 2 * MARGIN : a.width) : (width ?? panel.offsetWidth);
       const naturalH = panel.scrollHeight;
       const below = vh - a.bottom - GAP - MARGIN;
-      const above = a.top - GAP - MARGIN;
+      const above = a.top - viewTop - GAP - MARGIN;
       const openUp = naturalH > below && above > below;
       const maxHeight = Math.max(96, openUp ? above : below);
       const h = Math.min(naturalH, maxHeight);
@@ -101,9 +104,13 @@ export function FloatingPanel({
     place();
     window.addEventListener("scroll", place, true);
     window.addEventListener("resize", place);
+    window.visualViewport?.addEventListener("resize", place);
+    window.visualViewport?.addEventListener("scroll", place);
     return () => {
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("scroll", place);
     };
   }, [open, host, anchorRef, align, matchAnchorWidth, sheetOnMobile, width, children]);
 
@@ -137,7 +144,7 @@ export function FloatingPanel({
         maxHeight: pos?.maxHeight,
         visibility: pos ? "visible" : "hidden",
       }}
-      className={`z-50 overflow-y-auto ${className ?? ""}`}
+      className={`z-50 overflow-y-auto pop-in ${className ?? ""}`}
     >
       {children}
     </div>,

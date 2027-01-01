@@ -19,7 +19,7 @@ export default async function CashBooksPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Kasse</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Kasse</h1>
       <p className="max-w-3xl text-sm text-ink-soft">
         {ACCOUNTING_DISCLAIMER} Das Kassenbuch zeichnet Bareinnahmen und -ausgaben mit laufender Nummer auf. Einträge werden nie geändert; Korrekturen laufen über einen Storno-Eintrag.
       </p>

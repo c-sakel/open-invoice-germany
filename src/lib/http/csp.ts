@@ -15,7 +15,7 @@ export function cspModeFromEnv(raw: string | undefined = process.env.SECURITY_CS
   if (parsed.success) return parsed.data;
   if (!warned) {
     warned = true;
-    console.warn("SECURITY_CSP hat einen ungueltigen Wert, es gilt enforce (erlaubt: enforce, report-only, off).");
+    console.warn("SECURITY_CSP hat einen ungültigen Wert, es gilt enforce (erlaubt: enforce, report-only, off).");
   }
   return "enforce";
 }

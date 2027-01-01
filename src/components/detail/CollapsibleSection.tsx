@@ -19,7 +19,7 @@ export function CollapsibleSection({
   // Inhaltsblock, kein Overlay: nur Escape schliesst, Klick ausserhalb bewusst nicht.
   useDetailsDismiss(ref, { outsideClick: false });
   return (
-    <details ref={ref} open={defaultOpen} className="rounded-[var(--radius-card)] border border-rule bg-sheet">
+    <details ref={ref} open={defaultOpen} className="card">
       <summary className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-ink">
         <span>{title}</span>
         {summary && <span className="font-normal text-ink-muted">{summary}</span>}

@@ -5,10 +5,10 @@ export type StatusTone = "neutral" | "pen" | "seal" | "stamp" | "ledger";
 
 const TONE_CLASS: Record<StatusTone, { badge: string; dot: string }> = {
   neutral: { badge: "bg-well text-ink-soft", dot: "bg-ink-muted" },
-  pen: { badge: "bg-pen-wash text-pen", dot: "bg-pen" },
-  seal: { badge: "bg-seal/12 text-seal", dot: "bg-seal" },
-  stamp: { badge: "bg-stamp/12 text-stamp", dot: "bg-stamp" },
-  ledger: { badge: "bg-ledger/12 text-ledger", dot: "bg-ledger" },
+  pen: { badge: "bg-pen-wash text-pen", dot: "bg-pen-fill" },
+  seal: { badge: "bg-seal-tint/12 text-seal", dot: "bg-seal" },
+  stamp: { badge: "bg-stamp-tint/12 text-stamp", dot: "bg-stamp" },
+  ledger: { badge: "bg-ledger-tint/12 text-ledger", dot: "bg-ledger" },
 };
 
 const TONE: Record<string, StatusTone> = {
@@ -48,7 +48,7 @@ export function statusTone(status: string): StatusTone {
 function Pill({ tone, children }: { tone: StatusTone; children: ReactNode }) {
   const t = TONE_CLASS[tone];
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium ${t.badge}`}>
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[0.8125rem] font-semibold ${t.badge}`}>
       <span aria-hidden="true" className={`size-1.5 rounded-full ${t.dot}`} />
       {children}
     </span>

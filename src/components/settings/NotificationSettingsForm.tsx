@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { buttonClass } from "@/components/ui/Button";
 
 interface Props {
   allTypes: [string, string][]; // [key, label]
@@ -50,8 +51,8 @@ export function NotificationSettingsForm({ allTypes, mandatoryTypes, initial }: 
   }
 
   return (
-    <div className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
-      <div className="space-y-2">
+    <div className="space-y-4 card p-5">
+      <div className="grid gap-x-6 gap-y-2.5 lg:grid-cols-2">
         {allTypes.map(([key, label]) => {
           const mandatory = mandatoryTypes.includes(key);
           const disabled = mandatory;
@@ -65,8 +66,8 @@ export function NotificationSettingsForm({ allTypes, mandatoryTypes, initial }: 
                 className="h-4 w-4 rounded border-rule-strong"
               />
               {label}
-              {mandatory && <span className="text-xs italic text-ink-muted">(immer aktiv — GoBD-Pflicht-Alarm)</span>}
-              {key === "EMAIL_BOUNCED" && <span className="text-xs italic text-ink-muted">(erkannt, wenn Rückläufer im abgerufenen Postfach ankommen)</span>}
+              {mandatory && <span className="text-xs text-ink-muted">(immer an)</span>}
+              {key === "EMAIL_BOUNCED" && <span className="text-xs text-ink-muted">(wenn die Fehlermeldung im abgerufenen Postfach ankommt)</span>}
             </label>
           );
         })}
@@ -81,7 +82,7 @@ export function NotificationSettingsForm({ allTypes, mandatoryTypes, initial }: 
           }}
           className="h-4 w-4 rounded border-rule-strong"
         />
-        Täglichen E-Mail-Digest versenden
+        Einmal am Tag eine Zusammenfassung per E-Mail
       </label>
       <div className="space-y-1">
         <label className="flex items-center gap-2 text-sm text-ink-soft">
@@ -99,7 +100,7 @@ export function NotificationSettingsForm({ allTypes, mandatoryTypes, initial }: 
         <p className="pl-6 text-xs text-ink-muted">Empfänger ist die E-Mail-Adresse der Firma (sonst die Absenderadresse). Höchstens eine Mail pro Stunde.</p>
       </div>
       <div className="flex items-center gap-3">
-        <button type="button" onClick={() => void save()} disabled={busy} className="rounded-md bg-pen px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-strong disabled:opacity-60">
+        <button type="button" onClick={() => void save()} disabled={busy} className={buttonClass("primary")}>
           {busy ? "Speichert…" : "Speichern"}
         </button>
         {saved && <span className="text-xs text-ledger">Gespeichert.</span>}

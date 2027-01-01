@@ -141,11 +141,11 @@ export async function recordPaymentWithinTx(
   // einzelne Zahlung darf den noch offenen Rest nicht uebersteigen — es entsteht kein
   // Ueberzahlungs-Datensatz.
   if (openBeforeCents <= 0) {
-    throw new PaymentError("Rechnung ist bereits vollstaendig bezahlt");
+    throw new PaymentError("Rechnung ist bereits vollständig bezahlt");
   }
   if (input.amountCents > openBeforeCents) {
     throw new PaymentError(
-      `Zahlung (${input.amountCents} Cent) uebersteigt den offenen Betrag (${openBeforeCents} Cent).`,
+      `Zahlung (${input.amountCents} Cent) übersteigt den offenen Betrag (${openBeforeCents} Cent).`,
     );
   }
 

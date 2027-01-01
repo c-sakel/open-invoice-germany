@@ -40,7 +40,7 @@ export const apiLinePriceFields = {
     .max(MAX_UNIT_PRICE_MILLI_CENTS)
     .nullable()
     .optional()
-    .describe("Nettoeinzelpreis in tausendstel Cent (0,002 EUR = 200); fuehrend, unitNetPriceCents ist dessen Rundung"),
+    .describe("Nettoeinzelpreis in tausendstel Cent (0,002 EUR = 200); führend, unitNetPriceCents ist dessen Rundung"),
   unitGrossPriceCents: z.number().int().min(0).optional().describe("Bruttoeinzelpreis in Cent; wird je Steuersatz in Netto umgerechnet (nicht mit Rabatten)"),
   lineGrossCents: z.number().int().min(0).optional().describe("Bruttozeilenbetrag in Cent; hat Vorrang vor Menge x Bruttoeinzelpreis (nicht mit Rabatten)"),
 };
@@ -241,7 +241,7 @@ export function resolvePriceInput(raw: unknown): PriceInputResult {
         }
       }
       if (typeof l.quantityMilli !== "number" || !Number.isInteger(l.quantityMilli) || l.quantityMilli <= 0) {
-        add(["lines", i, "quantityMilli"], "Bei Bruttopreisen muss die Menge groesser als 0 sein.");
+        add(["lines", i, "quantityMilli"], "Bei Bruttopreisen muss die Menge größer als 0 sein.");
         valid = false;
       }
       if (typeof l.taxRate !== "number") {
@@ -263,7 +263,7 @@ export function resolvePriceInput(raw: unknown): PriceInputResult {
       const tooLarge = res.groups.find((g) => Math.abs(g.deviationCents) > 1);
       if (tooLarge) {
         throw new GrossDeviationError(
-          `Die Umrechnung der Bruttopreise ist bei dieser Menge nicht exakt (Abweichung ${tooLarge.deviationCents} Cent bei ${formatTaxRate(tooLarge.taxRate)} % Steuer, erlaubt ist hoechstens 1 Cent je Steuersatz). Nettopreis oder Preis in tausendstel Cent verwenden.`,
+          `Die Umrechnung der Bruttopreise ist bei dieser Menge nicht exakt (Abweichung ${tooLarge.deviationCents} Cent bei ${formatTaxRate(tooLarge.taxRate)} % Steuer, erlaubt ist höchstens 1 Cent je Steuersatz). Nettopreis oder Preis in tausendstel Cent verwenden.`,
           "GROSS_DEVIATION_TOO_LARGE",
         );
       }
@@ -312,7 +312,7 @@ export function grossRoundingCents(targetGrossCents: number, totals: { grossTota
   const rounding = targetGrossCents - totals.grossTotalCents;
   if (!roundingWithinLimit(rounding, totals.breakdown.length)) {
     throw new GrossDeviationError(
-      `Die Umrechnung der Bruttopreise weicht um ${-rounding} Cent vom Bruttozielbetrag ${formatCents(targetGrossCents)} ab; als Rundungsbetrag ist hoechstens 1 Cent je Steuersatz zulaessig. Nettopreis oder Preis in tausendstel Cent verwenden.`,
+      `Die Umrechnung der Bruttopreise weicht um ${-rounding} Cent vom Bruttozielbetrag ${formatCents(targetGrossCents)} ab; als Rundungsbetrag ist höchstens 1 Cent je Steuersatz zulässig. Nettopreis oder Preis in tausendstel Cent verwenden.`,
       "GROSS_DEVIATION_TOO_LARGE",
     );
   }
@@ -338,7 +338,7 @@ export function assertGrossPayment(priced: PriceInputResult, paymentAmountCents:
   if (!roundingAllowedFor(invoiceType)) {
     if (paymentAmountCents !== target + deviation) {
       throw new GrossDeviationError(
-        `Der Gesamtbetrag betraegt ${formatCents(target + deviation)} (Bruttoziel ${formatCents(target)}, ohne Rundungsbetrag bei diesem Belegtyp); ` +
+        `Der Gesamtbetrag beträgt ${formatCents(target + deviation)} (Bruttoziel ${formatCents(target)}, ohne Rundungsbetrag bei diesem Belegtyp); ` +
           `die Zahlung ${formatCents(paymentAmountCents)} passt nicht. Zahlung weglassen (voller Betrag) oder ${formatCents(target + deviation)} angeben.`,
       );
     }
@@ -346,7 +346,7 @@ export function assertGrossPayment(priced: PriceInputResult, paymentAmountCents:
   }
   if (paymentAmountCents !== target) {
     throw new GrossDeviationError(
-      `Der Zahlbetrag der Rechnung betraegt ${formatCents(target)} (Gesamtbetrag ${formatCents(target + deviation)} zuzueglich Rundungsbetrag ${formatCents(-deviation)}); ` +
+      `Der Zahlbetrag der Rechnung beträgt ${formatCents(target)} (Gesamtbetrag ${formatCents(target + deviation)} zuzüglich Rundungsbetrag ${formatCents(-deviation)}); ` +
         `die Zahlung ${formatCents(paymentAmountCents)} passt nicht. Zahlung weglassen (voller Betrag) oder ${formatCents(target)} angeben.`,
     );
   }

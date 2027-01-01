@@ -56,7 +56,7 @@ describe("mapApiError — explizite Domain-Fehler-Registry (task-2-facts.md)", (
   });
 
   it("DeliveryNoteValidationError (erweitert DeliveryNoteError) -> 400 VALIDATION, NICHT 409", () => {
-    const { status, body } = mapApiError(new DeliveryNoteValidationError("ungueltig"));
+    const { status, body } = mapApiError(new DeliveryNoteValidationError("ungültig"));
     expect(status).toBe(400);
     expect(body.error.code).toBe("VALIDATION");
   });

@@ -42,7 +42,7 @@ export function OrganizationForm({ org }: { org?: OrgFormData | null }) {
     <ActionForm action={action} state={state} className="space-y-6">
       <ErrorBanner message={state.error} />
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Unternehmen</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Firmenname" name="legalName" defaultValue={org?.legalName} required className="sm:col-span-2" />
@@ -58,7 +58,7 @@ export function OrganizationForm({ org }: { org?: OrgFormData | null }) {
         </div>
       </section>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Steuer</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Steuernummer" name="taxNumber" defaultValue={org?.taxNumber} hint="Steuernummer ODER USt-IdNr. ist Pflicht (§ 14 Abs. 4 Nr. 2)" />
@@ -86,7 +86,7 @@ export function OrganizationForm({ org }: { org?: OrgFormData | null }) {
         </div>
       </section>
 
-      <section className="space-y-4 rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <section className="space-y-4 card p-5">
         <h2 className="font-semibold text-ink">Bank & E-Rechnung</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Kontoinhaber/-in" name="accountHolder" defaultValue={org?.accountHolder} hint="leer = Firmenname" />
@@ -94,7 +94,7 @@ export function OrganizationForm({ org }: { org?: OrgFormData | null }) {
           <TextField label="BIC" name="bic" defaultValue={org?.bic} />
           <TextField label="Bankname" name="bankName" defaultValue={org?.bankName} />
           <TextField label="Gläubiger-ID (SEPA)" name="sepaCreditorId" defaultValue={org?.sepaCreditorId} placeholder="DE98ZZZ09999999999" hint="Nur für Lastschriften nötig." />
-          <TextField label="E-Rechnung-Adresse (Peppol)" name="electronicAddress" defaultValue={org?.electronicAddress} hint="Optional — Endpoint für E-Rechnung-Versand." />
+          <TextField label="E-Rechnung-Adresse (Peppol)" name="electronicAddress" defaultValue={org?.electronicAddress} hint="Optional, für den Versand von E-Rechnungen." />
           <EasSchemeField label="Schema der E-Rechnung-Adresse" name="electronicAddressScheme" defaultValue={org?.electronicAddressScheme} />
         </div>
       </section>

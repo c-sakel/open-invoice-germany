@@ -217,7 +217,7 @@ export function CommandPalette() {
       }}
     >
       <button type="button" aria-label="Schließen" onClick={close} className="absolute inset-0 cursor-default" />
-      <div ref={panelRef} className="relative w-full max-w-xl overflow-hidden rounded-[var(--radius-card)] bg-sheet shadow-2xl">
+      <div ref={panelRef} className="relative w-full max-w-xl overflow-hidden rounded-[var(--radius-card)] bg-sheet shadow-float">
         <div className="flex items-center gap-2 border-b border-rule px-3">
           <NavIcon name="search" className="h-4 w-4 text-ink-muted" />
           <input
@@ -263,7 +263,7 @@ export function CommandPalette() {
 function Section({ label, hits, offset, cursor, onPick }: { label: string; hits: Hit[]; offset: number; cursor: number; onPick: (h: Hit) => void }) {
   return (
     <div>
-      <div className="px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{label}</div>
+      <div className="px-4 pb-1 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-ink-muted">{label}</div>
       {hits.map((h, i) => {
         const idx = offset + i;
         return (

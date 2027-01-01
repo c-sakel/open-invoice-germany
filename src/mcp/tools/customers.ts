@@ -203,7 +203,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Kunde bearbeiten (per ID/Name)",
       description:
-        "Aktualisiert einen bestehenden Kunden gezielt per ID oder Name (anders als upsert_customer KEIN Anlegen). Nicht angegebene Felder bleiben unveraendert.",
+        "Aktualisiert einen bestehenden Kunden gezielt per ID oder Name (anders als upsert_customer KEIN Anlegen). Nicht angegebene Felder bleiben unverändert.",
       inputSchema: {
         customer: z.string().describe("Kunden-ID oder -Name"),
         ...partialInputShape(customerFieldsSchema.omit({ defaultPaymentMethodId: true })),
@@ -262,7 +262,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
   server.registerTool(
     "get_customer_overview",
     {
-      title: "Kunden-Uebersicht abrufen",
+      title: "Kunden-Übersicht abrufen",
       description: "Liefert KPIs (offen/ueberfaellig/Nettoumsatz) und die letzten Belege eines Kunden je Belegart (Rechnungen, Angebote, Lieferscheine, Abos).",
       inputSchema: { customer: z.string().describe("Kundenname oder -ID") },
     },
@@ -308,10 +308,10 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Kunden-Zusatzadresse anlegen/aktualisieren",
       description:
-        "Legt eine Zusatzadresse eines Kunden an (ohne id) oder aendert eine bestehende (mit id, §29: nicht angegebene Felder bleiben unveraendert, null leert). Pflicht bei der Anlage: type, addressLine1, postalCode, city. isDefault: true verdraengt den bisherigen Default desselben Typs.",
+        "Legt eine Zusatzadresse eines Kunden an (ohne id) oder ändert eine bestehende (mit id, §29: nicht angegebene Felder bleiben unverändert, null leert). Pflicht bei der Anlage: type, addressLine1, postalCode, city. isDefault: true verdrängt den bisherigen Default desselben Typs.",
       inputSchema: {
         customer: z.string().describe("Kundenname oder -ID"),
-        id: z.string().optional().describe("Adress-ID fuer ein Update; ohne id wird eine neue Adresse angelegt"),
+        id: z.string().optional().describe("Adress-ID für ein Update; ohne id wird eine neue Adresse angelegt"),
         ...patchShape(customerAddressInputSchema),
       },
     },
@@ -335,8 +335,8 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
   server.registerTool(
     "delete_customer_address",
     {
-      title: "Kunden-Zusatzadresse loeschen",
-      description: "Loescht eine Zusatzadresse eines Kunden (§29). Kein Snapshot-Effekt — Belege behalten ihre Adresse als Snapshot.",
+      title: "Kunden-Zusatzadresse löschen",
+      description: "Löscht eine Zusatzadresse eines Kunden (§29). Kein Snapshot-Effekt — Belege behalten ihre Adresse als Snapshot.",
       inputSchema: { customer: z.string().describe("Kundenname oder -ID"), id: z.string().describe("Adress-ID") },
     },
     async ({ customer, id }): Promise<Result> => {
@@ -344,7 +344,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
         const org = await ctx.requireOrg();
         const c = await ctx.resolveCustomer(org.id, customer);
         await deleteAddress(org.id, c.id, id);
-        return ctx.ok(`Adresse ${id} geloescht.`);
+        return ctx.ok(`Adresse ${id} gelöscht.`);
       } catch (e) {
         if (e instanceof NotFoundError) return ctx.fail(e.message);
         if (e instanceof ToolError) return ctx.fail(e.message);
@@ -361,7 +361,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
     "set_default_address",
     {
       title: "Kunden-Zusatzadresse als Default setzen",
-      description: "Setzt eine Zusatzadresse als Default ihres Typs (§29); verdraengt den bisherigen Default desselben Typs.",
+      description: "Setzt eine Zusatzadresse als Default ihres Typs (§29); verdrängt den bisherigen Default desselben Typs.",
       inputSchema: { customer: z.string().describe("Kundenname oder -ID"), id: z.string().describe("Adress-ID") },
     },
     async ({ customer, id }): Promise<Result> => {
@@ -406,10 +406,10 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Ansprechpartner anlegen/aktualisieren",
       description:
-        "Legt einen Ansprechpartner eines Kunden an (ohne id) oder aendert einen bestehenden (mit id, §30: nicht angegebene Felder bleiben unveraendert, null leert). Pflicht bei der Anlage: firstName, lastName. isDefault: true verdraengt den bisherigen kundenweiten Default.",
+        "Legt einen Ansprechpartner eines Kunden an (ohne id) oder ändert einen bestehenden (mit id, §30: nicht angegebene Felder bleiben unverändert, null leert). Pflicht bei der Anlage: firstName, lastName. isDefault: true verdrängt den bisherigen kundenweiten Default.",
       inputSchema: {
         customer: z.string().describe("Kundenname oder -ID"),
-        id: z.string().optional().describe("Ansprechpartner-ID fuer ein Update; ohne id wird ein neuer angelegt"),
+        id: z.string().optional().describe("Ansprechpartner-ID für ein Update; ohne id wird ein neuer angelegt"),
         ...patchShape(contactPersonInputSchema),
       },
     },
@@ -433,8 +433,8 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
   server.registerTool(
     "delete_contact_person",
     {
-      title: "Ansprechpartner loeschen",
-      description: "Loescht einen Ansprechpartner eines Kunden (§30). Kein Snapshot-Effekt — Belege behalten ihn als Snapshot.",
+      title: "Ansprechpartner löschen",
+      description: "Löscht einen Ansprechpartner eines Kunden (§30). Kein Snapshot-Effekt — Belege behalten ihn als Snapshot.",
       inputSchema: { customer: z.string().describe("Kundenname oder -ID"), id: z.string().describe("Ansprechpartner-ID") },
     },
     async ({ customer, id }): Promise<Result> => {
@@ -442,7 +442,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
         const org = await ctx.requireOrg();
         const c = await ctx.resolveCustomer(org.id, customer);
         await deleteContact(org.id, c.id, id);
-        return ctx.ok(`Ansprechpartner ${id} geloescht.`);
+        return ctx.ok(`Ansprechpartner ${id} gelöscht.`);
       } catch (e) {
         if (e instanceof NotFoundError) return ctx.fail(e.message);
         if (e instanceof ToolError) return ctx.fail(e.message);
@@ -457,7 +457,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
     "set_default_contact",
     {
       title: "Ansprechpartner als Default setzen",
-      description: "Setzt einen Ansprechpartner als kundenweiten Default (§30); verdraengt den bisherigen Default.",
+      description: "Setzt einen Ansprechpartner als kundenweiten Default (§30); verdrängt den bisherigen Default.",
       inputSchema: { customer: z.string().describe("Kundenname oder -ID"), id: z.string().describe("Ansprechpartner-ID") },
     },
     async ({ customer, id }): Promise<Result> => {
@@ -480,7 +480,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Kundenvorgaben aktualisieren",
       description:
-        "Ersetzt die Kundenvorgaben eines Kunden vollstaendig (§28: Waehrung, Rabatt, E-Mail-Ziele, E-Rechnung-Vorliebe, Bestellreferenz, Konditionstexte, Sprache). Kein Merge — weggelassene optionale Felder werden zurueckgesetzt (NULL).",
+        "Ersetzt die Kundenvorgaben eines Kunden vollständig (§28: Währung, Rabatt, E-Mail-Ziele, E-Rechnung-Vorliebe, Bestellreferenz, Konditionstexte, Sprache). Kein Merge — weggelassene optionale Felder werden zurückgesetzt (NULL).",
       inputSchema: { customer: z.string().describe("Kundenname oder -ID"), ...customerDefaultsInputSchema.shape },
     },
     async ({ customer, ...args }): Promise<Result> => {
@@ -525,9 +525,9 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Kundenfeld-Definition anlegen/aktualisieren",
       description:
-        "Legt eine Kundenfeld-Definition an (ohne id) oder aendert eine bestehende (mit id, §31: nicht angegebene Felder bleiben unveraendert). Pflicht bei der Anlage: key, label, type. key ist je Organisation eindeutig; options nur bei type SELECT.",
+        "Legt eine Kundenfeld-Definition an (ohne id) oder ändert eine bestehende (mit id, §31: nicht angegebene Felder bleiben unverändert). Pflicht bei der Anlage: key, label, type. key ist je Organisation eindeutig; options nur bei type SELECT.",
       inputSchema: {
-        id: z.string().optional().describe("Definitions-ID fuer ein Update; ohne id wird eine neue Definition angelegt"),
+        id: z.string().optional().describe("Definitions-ID für ein Update; ohne id wird eine neue Definition angelegt"),
         ...patchShape(customFieldDefinitionInputSchema),
       },
     },
@@ -551,16 +551,16 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
   server.registerTool(
     "delete_custom_field",
     {
-      title: "Kundenfeld-Definition loeschen",
+      title: "Kundenfeld-Definition löschen",
       description:
-        "Loescht eine Kundenfeld-Definition der Organisation (§31). Bereits gespeicherte Werte bleiben im JSON der betroffenen Kunden stehen (kein Cleanup), werden aber beim Lesen still ignoriert.",
+        "Löscht eine Kundenfeld-Definition der Organisation (§31). Bereits gespeicherte Werte bleiben im JSON der betroffenen Kunden stehen (kein Cleanup), werden aber beim Lesen still ignoriert.",
       inputSchema: { id: z.string().describe("Definitions-ID") },
     },
     async ({ id }): Promise<Result> => {
       try {
         const org = await ctx.requireOrg();
         await deleteCustomFieldDefinition(org.id, id);
-        return ctx.ok(`Kundenfeld ${id} geloescht.`);
+        return ctx.ok(`Kundenfeld ${id} gelöscht.`);
       } catch (e) {
         if (e instanceof NotFoundError) return ctx.fail(e.message);
         if (e instanceof ToolError) return ctx.fail(e.message);
@@ -603,7 +603,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
         "Setzt die Kundenfeld-Werte eines Kunden (§31). Strikte Validierung gegen die aktiven Definitionen der Organisation: unbekannte Keys/Tippfehler werden abgelehnt. NUMBER-Werte als Dezimal-String (max. 4 Nachkommastellen, kein Float), DATE als YYYY-MM-DD.",
       inputSchema: {
         customer: z.string().describe("Kundenname oder -ID"),
-        values: z.record(z.string(), z.unknown()).describe("Kundenfeld-Werte als { key: value }, gemaess den aktiven Definitionen"),
+        values: z.record(z.string(), z.unknown()).describe("Kundenfeld-Werte als { key: value }, gemäß den aktiven Definitionen"),
       },
     },
     async ({ customer, values }): Promise<Result> => {
@@ -627,9 +627,9 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
   server.registerTool(
     "check_vat_id",
     {
-      title: "USt-IdNr. pruefen (VIES)",
+      title: "USt-IdNr. prüfen (VIES)",
       description:
-        "Prueft die USt-IdNr. eines Kunden qualifiziert ueber VIES (EU-Kommission) und protokolliert das Ergebnis samt Konsultationsnummer. Es werden die Kunden-USt-IdNr. und die eigene USt-IdNr. uebermittelt. Dienstfehler liefern Status ERROR statt eines Fehlers. In den Einstellungen abschaltbar (viesCheckEnabled).",
+        "Prüft die USt-IdNr. eines Kunden qualifiziert über VIES (EU-Kommission) und protokolliert das Ergebnis samt Konsultationsnummer. Es werden die Kunden-USt-IdNr. und die eigene USt-IdNr. übermittelt. Dienstfehler liefern Status ERROR statt eines Fehlers. In den Einstellungen abschaltbar (viesCheckEnabled).",
       inputSchema: vatCheckInput,
     },
     async ({ customerId }): Promise<Result> => {
@@ -651,7 +651,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
     "list_vat_id_checks",
     {
       title: "USt-IdNr.-Pruefprotokoll",
-      description: "Listet das Pruefprotokoll der USt-IdNr. eines Kunden (neueste zuerst, maximal 50).",
+      description: "Listet das Prüfprotokoll der USt-IdNr. eines Kunden (neueste zuerst, maximal 50).",
       inputSchema: vatCheckInput,
     },
     async ({ customerId }): Promise<Result> => {

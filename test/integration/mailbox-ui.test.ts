@@ -35,7 +35,7 @@ let tmpArch = "";
 const prev: Record<string, string | undefined> = {};
 
 async function mkOrg(name: string): Promise<string> {
-  return (await dbInternal.organization.create({ data: { legalName: `Oberflaeche ${name} GmbH`, addressLine1: "Weg 1", postalCode: "12345", city: "Teststadt" }, select: { id: true } })).id;
+  return (await dbInternal.organization.create({ data: { legalName: `Oberfläche ${name} GmbH`, addressLine1: "Weg 1", postalCode: "12345", city: "Teststadt" }, select: { id: true } })).id;
 }
 
 async function stage(orgId: string, n: number): Promise<string[]> {

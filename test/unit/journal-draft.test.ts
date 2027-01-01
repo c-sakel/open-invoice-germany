@@ -67,7 +67,7 @@ describe("validateEntryDraft", () => {
     expect(codeOf(() => validateEntryDraft(draft({ originId: undefined })))).toBe("ORIGIN_MISSING");
     expect(codeOf(() => validateEntryDraft(draft({ originId: "  " })))).toBe("ORIGIN_MISSING");
     expect(codeOf(() => validateEntryDraft(draft({ origin: "MANUAL", originId: undefined })))).toBe("ORIGIN_MISSING");
-    expect(codeOf(() => validateEntryDraft(draft({ origin: "PAYMENT", originId: undefined, reason: "Begruendung" })))).toBe("ORIGIN_MISSING");
+    expect(codeOf(() => validateEntryDraft(draft({ origin: "PAYMENT", originId: undefined, reason: "Begründung" })))).toBe("ORIGIN_MISSING");
     expect(codeOf(() => validateEntryDraft(draft({ origin: "MANUAL", originId: undefined, reason: "Umbuchung Fehlbuchung" })))).toBeNull();
     expect(codeOf(() => validateEntryDraft(draft({ origin: "IMPORT", originId: undefined, reason: "Eröffnung" })))).toBeNull();
   });

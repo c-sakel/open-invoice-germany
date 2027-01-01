@@ -114,7 +114,7 @@ export function ApiRequestLogDrawer({ id, onClose }: { id: string | null; onClos
       role="dialog"
       aria-modal="true"
       aria-label="Anfrage-Details"
-      className="fixed inset-y-0 right-0 z-40 w-full max-w-md overflow-y-auto border-l border-rule bg-sheet p-4 shadow-xl"
+      className="fixed inset-y-0 right-0 z-40 w-full max-w-md overflow-y-auto border-l border-rule bg-sheet p-4 shadow-float"
     >
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold text-ink">Anfrage-Details</h3>

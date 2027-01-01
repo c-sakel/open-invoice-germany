@@ -121,7 +121,7 @@ export function AttachmentPanel({
         onCountChange?.(items.filter((a) => a.id !== id).length);
       } else {
         const j = await res.json().catch(() => ({}));
-        setError(j.error ?? "Loeschen fehlgeschlagen.");
+        setError(j.error ?? "Löschen fehlgeschlagen.");
       }
     } finally {
       setDeleting(false);
@@ -161,7 +161,7 @@ export function AttachmentPanel({
         )}
       </div>
 
-      {error && <div className="rounded-md border border-stamp/30 bg-stamp/10 p-2 text-sm text-stamp">{error}</div>}
+      {error && <div className="rounded-md bg-stamp-tint/12 p-2 text-sm text-stamp">{error}</div>}
 
       {items.length === 0 ? (
         <p className="text-sm text-ink-muted">{docType === "CUSTOMER" ? "Noch keine Dateien." : "Keine Anhänge."}</p>

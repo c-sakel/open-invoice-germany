@@ -54,26 +54,26 @@ export async function POST(req: Request) {
   const contentLengthHeader = req.headers.get("content-length");
   const contentLength = contentLengthHeader === null ? NaN : Number(contentLengthHeader);
   if (!Number.isFinite(contentLength) || contentLength > limitBytes + CONTENT_LENGTH_TOLERANCE_BYTES) {
-    return NextResponse.json({ error: `Datei ueberschreitet die Groesse von ${limitBytes / (1024 * 1024)} MB.` }, { status: 413 });
+    return NextResponse.json({ error: `Datei überschreitet die Größe von ${limitBytes / (1024 * 1024)} MB.` }, { status: 413 });
   }
 
   let formData: FormData;
   try {
     formData = await req.formData();
   } catch {
-    return NextResponse.json({ error: "Ungueltige multipart-Anfrage." }, { status: 400 });
+    return NextResponse.json({ error: "Ungültige multipart-Anfrage." }, { status: 400 });
   }
 
   const file = formData.get("file");
   if (!(file instanceof File)) {
-    return NextResponse.json({ error: "Keine Datei uebergeben (Feld 'file')." }, { status: 400 });
+    return NextResponse.json({ error: "Keine Datei übergeben (Feld 'file')." }, { status: 400 });
   }
   if (file.size > limitBytes) {
-    return NextResponse.json({ error: `Datei ueberschreitet die Groesse von ${limitBytes / (1024 * 1024)} MB.` }, { status: 413 });
+    return NextResponse.json({ error: `Datei überschreitet die Größe von ${limitBytes / (1024 * 1024)} MB.` }, { status: 413 });
   }
   const mime = file.type || "application/octet-stream";
   if (mime !== "image/png" && mime !== "image/jpeg") {
-    return NextResponse.json({ error: "Nur PNG oder JPEG sind fuer Logo/Hintergrund erlaubt." }, { status: 400 });
+    return NextResponse.json({ error: "Nur PNG oder JPEG sind für Logo/Hintergrund erlaubt." }, { status: 400 });
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());

@@ -23,9 +23,9 @@ export default async function AccountSettingsPage() {
   return (
     <div className="space-y-6">
       <SettingsTabs active="konto" />
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Konto</h1>
+      <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Konto</h1>
       {viewer?.mustSetupTotp && (
-        <p role="alert" className="rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-ink">
+        <p role="alert" className="rounded-md bg-seal-tint/12 p-3 text-sm text-ink">
           Für dein Konto ist die Zwei-Faktor-Anmeldung Pflicht. Richte sie hier unten ein, danach geht es weiter.
         </p>
       )}

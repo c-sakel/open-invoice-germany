@@ -11,10 +11,10 @@ export function decodeBase64Strict(input: string, maxDecodedBytes: number): Uint
   const fail = (message: string): never => {
     throw new z.ZodError([{ code: "custom", path: ["contentBase64"], message }]);
   };
-  if (clean.length === 0 || clean.length % 4 !== 0 || !BASE64.test(clean)) fail("contentBase64 ist kein gueltiges Base64.");
+  if (clean.length === 0 || clean.length % 4 !== 0 || !BASE64.test(clean)) fail("contentBase64 ist kein gültiges Base64.");
   // Dekodierte Laenge vor dem Dekodieren abschaetzen (kein grosser Speicher fuer zu grosse Eingaben).
   const padding = clean.endsWith("==") ? 2 : clean.endsWith("=") ? 1 : 0;
   const decodedLength = (clean.length / 4) * 3 - padding;
-  if (decodedLength > maxDecodedBytes) fail(`Die Datei ist zu gross (maximal ${Math.floor(maxDecodedBytes / (1024 * 1024))} MB).`);
+  if (decodedLength > maxDecodedBytes) fail(`Die Datei ist zu groß (maximal ${Math.floor(maxDecodedBytes / (1024 * 1024))} MB).`);
   return new Uint8Array(Buffer.from(clean, "base64"));
 }

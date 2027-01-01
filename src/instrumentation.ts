@@ -41,7 +41,7 @@ export async function register() {
   if (process.env.NEXT_MANUAL_SIG_HANDLE === "true") {
     const shutdown = (signal: string): void => {
       void (async () => {
-        console.log(`${signal}: laufende Anfragen und Hintergrundaufgaben werden zu Ende gefuehrt.`);
+        console.log(`${signal}: laufende Anfragen und Hintergrundaufgaben werden zu Ende geführt.`);
         const drain = new Promise<void>((resolve) => setTimeout(resolve, shutdownDrainMs()));
         const [outcome] = await Promise.all([stopScheduler ? stopScheduler(SCHEDULER_STOP_TIMEOUT_MS) : Promise.resolve("aus"), drain]);
         console.log(`Scheduler beendet (${outcome}).`);

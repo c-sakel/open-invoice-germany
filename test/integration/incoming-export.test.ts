@@ -193,7 +193,7 @@ describe("Uebergabe-ZIP", () => {
   });
 });
 
-describe("Pruefer-Export", () => {
+describe("Prüfer-Export", () => {
   const range = { from: new Date("2242-03-10T00:00:00.000Z"), to: new Date("2242-03-10T23:59:59.999Z") };
 
   it("enthaelt eingangsrechnungen.csv, die Originale im Ordner eingang/ und kennt die Tabelle in index.xml", async () => {

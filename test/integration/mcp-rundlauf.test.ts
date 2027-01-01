@@ -180,13 +180,13 @@ describe("Belegrabatt 0 schaltet den Kundenrabatt ab", () => {
 
 describe("Positionen in get_quote, get_delivery_note und list_recurring", () => {
   it("get_quote nennt je Position Id, Preis, Rabatt, Satz, Kategorie, Artikelnummer und Langtext", async () => {
-    await ok("create_document", { kind: "ANGEBOT", customer: customerId, documentDiscountPercent: 5, lines: [{ description: "Zaehler", quantity: 2, unitPriceEuro: 0.002, taxRatePercent: 7, discountPercent: 10 }] });
+    await ok("create_document", { kind: "ANGEBOT", customer: customerId, documentDiscountPercent: 5, lines: [{ description: "Zähler", quantity: 2, unitPriceEuro: 0.002, taxRatePercent: 7, discountPercent: 10 }] });
     const q = await dbInternal.quote.findFirstOrThrow({ where: { orgId }, orderBy: { createdAt: "desc" }, include: { lines: true } });
     await dbInternal.quoteLine.update({ where: { id: q.lines[0]!.id }, data: { articleNumber: "Z-1", descriptionLong: "Lang" } });
     const shown = JSON.parse(await ok("get_quote", { document: q.id }));
     expect(shown).toMatchObject({ taxScheme: "REGULAR", currency: "EUR", documentDiscountPercent: 5 });
     expect(shown.lines).toEqual([
-      expect.objectContaining({ id: q.lines[0]!.id, lineType: "ITEM", description: "Zaehler", descriptionLong: "Lang", articleNumber: "Z-1", quantity: 2, qty: 2, unitPriceEuro: 0.002, taxRatePercent: 7, taxCategory: "S", discountPercent: 10 }),
+      expect.objectContaining({ id: q.lines[0]!.id, lineType: "ITEM", description: "Zähler", descriptionLong: "Lang", articleNumber: "Z-1", quantity: 2, qty: 2, unitPriceEuro: 0.002, taxRatePercent: 7, taxCategory: "S", discountPercent: 10 }),
     ]);
   });
 

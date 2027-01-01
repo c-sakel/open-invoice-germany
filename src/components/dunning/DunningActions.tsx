@@ -4,6 +4,7 @@ import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { PauseDialog } from "@/components/dunning/PauseDialog";
+import { buttonClass } from "@/components/ui/Button";
 
 /**
  * Mahn-Aktionen einer Rechnung — wiederverwendet auf /mahnwesen (je Zeile) und der
@@ -84,7 +85,7 @@ export function DunningActions({
           type="button"
           onClick={() => createNext(false)}
           disabled={busy === "create"}
-          className={menu ? `${item} text-seal` : `${outline} border-seal/30 text-seal hover:bg-seal/10`}
+          className={menu ? `${item} text-seal` : `${outline} border-seal-tint/30 text-seal hover:bg-seal-tint/12`}
         >
           {busy === "create" ? "…" : "Nächste Mahnstufe"}
         </button>
@@ -94,7 +95,7 @@ export function DunningActions({
           type="button"
           onClick={() => setState("ACTIVE")}
           disabled={busy === "ACTIVE"}
-          className={menu ? `${item} text-ledger` : `${outline} border-ledger/30 text-ledger hover:bg-ledger/10`}
+          className={menu ? `${item} text-ledger` : `${outline} border-ledger-tint/30 text-ledger hover:bg-ledger-tint/12`}
         >
           Fortsetzen
         </button>
@@ -105,7 +106,7 @@ export function DunningActions({
           type="button"
           onClick={() => setState("STOPPED")}
           disabled={busy === "STOPPED"}
-          className={menu ? `${item} text-stamp` : `${outline} border-stamp/30 text-stamp hover:bg-stamp/10`}
+          className={menu ? `${item} text-stamp` : `${outline} border-stamp-tint/30 text-stamp hover:bg-stamp-tint/12`}
         >
           Beenden
         </button>
@@ -119,10 +120,10 @@ export function DunningActions({
 
   return (
     <details className="relative inline-block text-left">
-      <summary className="flex min-h-10 min-w-10 cursor-pointer list-none items-center justify-center rounded-md border border-rule-strong bg-sheet px-3 text-sm font-medium text-ink-soft hover:bg-well [&::-webkit-details-marker]:hidden">
+      <summary className={`${buttonClass("secondary", "sm")} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
         Aktionen
       </summary>
-      <div className="absolute right-0 z-20 mt-1 flex w-56 flex-col rounded-md border border-rule bg-sheet p-1.5 shadow-lg">
+      <div className="absolute right-0 z-20 mt-1 flex w-56 flex-col rounded-md bg-sheet-raised p-1.5 shadow-float ring-1 ring-rule">
         {extra}
         {buttons}
       </div>

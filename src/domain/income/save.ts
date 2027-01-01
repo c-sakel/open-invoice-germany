@@ -14,6 +14,7 @@ import { taxOf } from "@/lib/tax-rate";
 import { normalizeVatId, vatIdFormatProblem } from "@/lib/vat-id";
 import { appendChangeLog } from "@/domain/audit";
 import { NotFoundError } from "@/domain/errors";
+import { assertAssignable } from "@/domain/cost-center/manage";
 import { berlinDayOfIso } from "@/domain/accounting/incoming/read";
 import { TAX_TOLERANCE_CENTS } from "@/domain/accounting/constants";
 import { incomeConfirmSchema, incomeReasonSchema, incomeSaveSchema, type IncomeSaveData } from "@/schemas/income";
@@ -34,7 +35,11 @@ export interface IncomeWriteOptions {
 const toDay = (v: string | null): Date | null => (v === null ? null : berlinDayOfIso(v));
 
 /** Angaben der Maske als Spalten; prueft nur, was auch fuer einen Entwurf nie falsch sein darf. */
-async function columnsOf(orgId: string, v: IncomeSaveData) {
+async function columnsOf(orgId: string, v: IncomeSaveData, id: string | null = null) {
+  if (v.costCenterId) {
+    const same = id !== null && (await dbInternal.externalIncome.findFirst({ where: { id, orgId, costCenterId: v.costCenterId }, select: { id: true } }));
+    if (!same) await assertAssignable(dbInternal, orgId, v.costCenterId);
+  }
   if (v.customerId !== null && !(await dbInternal.customer.findFirst({ where: { id: v.customerId, orgId }, select: { id: true } }))) throw new IncomeError("CUSTOMER_NOT_FOUND", "customerId");
   if (v.correctsId !== null && !(await dbInternal.externalIncome.findFirst({ where: { id: v.correctsId, orgId }, select: { id: true } }))) throw new IncomeError("CORRECTION_TARGET", "correctsId");
   const scheme: IncomeTaxScheme | null = v.kind === "INTEREST" ? "NONE" : v.taxScheme;
@@ -65,6 +70,7 @@ async function columnsOf(orgId: string, v: IncomeSaveData) {
       description: v.description,
       note: v.note,
       correctsId: v.kind === "CREDIT_NOTE" ? v.correctsId : null,
+      ...(v.costCenterId !== undefined ? { costCenterId: v.costCenterId } : {}),
     },
     lines,
   };
@@ -110,7 +116,7 @@ async function lockedStatus(tx: Tx, orgId: string, id: string): Promise<string> 
 
 export async function updateIncome(orgId: string, id: string, raw: unknown, actor: string, opts: IncomeWriteOptions = {}): Promise<void> {
   const v = incomeSaveSchema.parse(raw);
-  const c = await columnsOf(orgId, v);
+  const c = await columnsOf(orgId, v, id);
   if (c.data.correctsId === id) throw new IncomeError("CORRECTION_TARGET", "correctsId");
   const now = opts.now ?? new Date();
   await withChangeLogRetry(() =>

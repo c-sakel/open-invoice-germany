@@ -19,7 +19,7 @@ export function PrepaymentCard({ view }: { view: SpecialPrepaymentView }) {
       <h2 id="svz" className="text-base font-semibold">
         {`Sondervorauszahlung ${view.year}`}
       </h2>
-      <dl className="grid max-w-xl grid-cols-[1fr_auto] gap-x-6 gap-y-1 rounded-[var(--radius-card)] bg-sheet px-4 py-3 text-sm border border-rule">
+      <dl className="grid max-w-xl grid-cols-[1fr_auto] gap-x-6 gap-y-1 card px-4 py-3 text-sm">
         <dt>Festgesetzt (Kz 38)</dt>
         <dd className="text-right tabular-nums" data-svz="stored">
           {view.storedCents === null ? "nicht erfasst" : eur(view.storedCents)}

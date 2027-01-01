@@ -81,7 +81,7 @@ export default async function AboBearbeitenPage({ params }: { params: Promise<{ 
         <Link href={`/abos/${id}`} className="text-sm text-ink-muted [overflow-wrap:anywhere] hover:text-ink">
           ←&nbsp;{rec.title}
         </Link>
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Abo bearbeiten</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Abo bearbeiten</h1>
       </div>
       <NewRecurringForm
         mode="edit"

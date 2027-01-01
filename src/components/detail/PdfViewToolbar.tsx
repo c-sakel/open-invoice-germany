@@ -1,4 +1,4 @@
-export const previewLinkCls = "rounded-md border border-rule-strong bg-sheet px-2.5 py-1 text-xs font-medium text-ink-soft hover:bg-paper";
+export const previewLinkCls = "rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-2.5 py-1 text-xs font-medium text-ink-soft hover:bg-paper";
 
 /**
  * Phase 13c (Ruling "Kein PDF.js"): Seitenzahl, Blaettern, Zoom, Suche und Drucken liefert

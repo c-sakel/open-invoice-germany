@@ -285,7 +285,7 @@ describe("externalFetch", () => {
     await expect(externalFetch("https://example.test/x", { fetchImpl: async () => new Response("", { status: 404 }) })).rejects.toBeInstanceOf(ExternalHttpError);
     const redirect: typeof fetch = async () => new Response(null, { status: 302, headers: { location: "https://evil.test/y" } });
     await expect(externalFetch("https://example.test/x", { fetchImpl: redirect })).rejects.toThrow(/anderen Host/);
-    await expect(externalFetch("https://example.test/x", { fetchImpl: ok("x".repeat(100)), maxBytes: 10 })).rejects.toThrow(/zu gross/);
+    await expect(externalFetch("https://example.test/x", { fetchImpl: ok("x".repeat(100)), maxBytes: 10 })).rejects.toThrow(/zu groß/);
     await expect(externalFetch("http://example.test/x", { fetchImpl: ok("a") })).rejects.toThrow(/HTTPS/);
   });
   it("folgt einer Weiterleitung auf demselben Host", async () => {

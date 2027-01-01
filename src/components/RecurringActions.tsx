@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MAX_INVOICES_PER_RUN, MAX_SKIP_STEPS } from "@/domain/payment-rule/resume-plan";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
+import { buttonClass } from "@/components/ui/Button";
 
 type MissedChoice = "SKIP" | "BILL";
 
@@ -106,29 +107,27 @@ export function RecurringActions({
     router.refresh();
   }
 
-  const btn = "rounded-md border px-3 py-1.5 text-sm font-medium disabled:opacity-60";
-
   if (!mayEdit) return null;
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
         {status === "ACTIVE" && (
-          <button onClick={() => runDialog.current?.open()} disabled={busy !== null} className={`${btn} border-pen/30 bg-pen text-on-accent hover:bg-pen-strong`}>
+          <button onClick={() => runDialog.current?.open()} disabled={busy !== null} className={buttonClass("primary", "sm")}>
             {busy === "run" ? "Erzeuge…" : "Jetzt Rechnung erzeugen"}
           </button>
         )}
         {status === "ACTIVE" && (
-          <button onClick={() => setStatus("PAUSED")} disabled={busy !== null} className={`${btn} border-seal/30 bg-sheet text-seal hover:bg-seal/10`}>
+          <button onClick={() => setStatus("PAUSED")} disabled={busy !== null} className={buttonClass("secondary", "sm")}>
             Pausieren
           </button>
         )}
         {status === "PAUSED" && (
-          <button onClick={resume} disabled={busy !== null} className={`${btn} border-ledger/30 bg-sheet text-ledger hover:bg-ledger/10`}>
+          <button onClick={resume} disabled={busy !== null} className={buttonClass("secondary", "sm")}>
             Fortsetzen
           </button>
         )}
         {status !== "ENDED" && (
-          <button onClick={() => setStatus("ENDED")} disabled={busy !== null} className={`${btn} border-rule-strong bg-sheet text-ink-soft hover:bg-paper`}>
+          <button onClick={() => setStatus("ENDED")} disabled={busy !== null} className={buttonClass("secondary", "sm")}>
             Beenden
           </button>
         )}
@@ -167,7 +166,7 @@ export function RecurringActions({
               <span>Versäumte Zeiträume nachträglich abrechnen (je Zeitraum eine Rechnung beim nächsten Lauf)</span>
             </label>
             {choice === "BILL" && (
-              <div className="space-y-1 rounded-md border border-seal/30 bg-seal/10 p-2 text-sm text-seal" role="alert">
+              <div className="space-y-1 rounded-md bg-seal-tint/12 p-2 text-sm text-seal" role="alert">
                 <p>
                   Je Lauf werden höchstens {MAX_INVOICES_PER_RUN} Rechnungen erzeugt; bei {missed >= MAX_SKIP_STEPS ? `mindestens ${MAX_SKIP_STEPS}` : missed} versäumten
                   Zeiträumen verteilt sich die Abrechnung auf mehrere Läufe.

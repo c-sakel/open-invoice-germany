@@ -39,7 +39,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
         "Liest die Einstellungen eines Bereichs: documents (Beleg-Defaults, §33), print (globale Druckoptionen, §36), branding (Briefpapier, §35 — ohne Dateiinhalte), numberRanges (Nummernkreise, §34, optional 'year'), dunning (Mahnwesen-Einstellungen, §26).",
       inputSchema: {
         area: z.enum(["documents", "print", "branding", "numberRanges", "dunning"]),
-        year: z.number().int().optional().describe("Nur fuer area=numberRanges — Geschaeftsjahr (Default: laufendes Jahr)"),
+        year: z.number().int().optional().describe("Nur für area=numberRanges — Geschäftsjahr (Default: laufendes Jahr)"),
       },
     },
     async ({ area, year }): Promise<Result> => {
@@ -70,7 +70,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Beleg-Einstellungen aktualisieren",
       description:
-        "Aktualisiert die org-weiten Beleg-Einstellungen (§33: Angebote/Rechnungen/Lieferscheine/wiederkehrende Rechnungen), freigegebene Steuersaetze (taxRates, Prozentwerte 0-100 mit hoechstens 2 Nachkommastellen, 1-30 Eintraege) und Kursquelle fuer Fremdwaehrungsbelege (fxRateSource: BMF_MONTHLY = amtlicher Monatsdurchschnitt, Standard; ECB_DAILY = EZB-Tageskurs, NUR mit Gestattung des Finanzamts setzen, § 16 Abs. 6 UStG). OSS-Schwelle (§ 3c Abs. 4 UStG): ossCountMode (ALL_EU_B2C = alle EU-B2C-Umsaetze, Standard; BY_PRODUCT = nur Positionen mit OSS-Kategorie) und ossWarnPercent (1-99, Standard 80). USt-IdNr.-Pruefung ueber VIES: viesCheckEnabled (Standard an) und viesCheckOnFinalize (automatische Pruefung beim Festschreiben, Standard aus). Kleinunternehmer-Umsatzgrenzen (§ 19 UStG): kuWarnPercent (1-99, Standard 80), kuBusinessStartYear (Jahr der Taetigkeitsaufnahme oder null), kuExternalRevenue (Umsatz ausserhalb des Programms je Jahr in Cent, z. B. 2025 -> 1234500, hoechstens 10 Jahre). consumerDefaultNotice: Verzugshinweis fuer Verbraucher auf Rechnungen (§ 286 Abs. 3 BGB, Standard aus). Nicht angegebene Felder bleiben unveraendert (Merge mit dem aktuellen Stand).",
+        "Aktualisiert die org-weiten Beleg-Einstellungen (§33: Angebote/Rechnungen/Lieferscheine/wiederkehrende Rechnungen), freigegebene Steuersätze (taxRates, Prozentwerte 0-100 mit höchstens 2 Nachkommastellen, 1-30 Einträge) und Kursquelle für Fremdwährungsbelege (fxRateSource: BMF_MONTHLY = amtlicher Monatsdurchschnitt, Standard; ECB_DAILY = EZB-Tageskurs, NUR mit Gestattung des Finanzamts setzen, § 16 Abs. 6 UStG). OSS-Schwelle (§ 3c Abs. 4 UStG): ossCountMode (ALL_EU_B2C = alle EU-B2C-Umsätze, Standard; BY_PRODUCT = nur Positionen mit OSS-Kategorie) und ossWarnPercent (1-99, Standard 80). USt-IdNr.-Prüfung über VIES: viesCheckEnabled (Standard an) und viesCheckOnFinalize (automatische Prüfung beim Festschreiben, Standard aus). Kleinunternehmer-Umsatzgrenzen (§ 19 UStG): kuWarnPercent (1-99, Standard 80), kuBusinessStartYear (Jahr der Tätigkeitsaufnahme oder null), kuExternalRevenue (Umsatz außerhalb des Programms je Jahr in Cent, z. B. 2025 -> 1234500, höchstens 10 Jahre). consumerDefaultNotice: Verzugshinweis für Verbraucher auf Rechnungen (§ 286 Abs. 3 BGB, Standard aus). Nicht angegebene Felder bleiben unverändert (Merge mit dem aktuellen Stand).",
       inputSchema: partialInputShape(documentSettingsInputSchema),
     },
     async (args): Promise<Result> => {
@@ -93,7 +93,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Globale Druckoptionen aktualisieren",
       description:
-        "Aktualisiert die globalen Druckoptionen (§36): zehn Schalter plus die GiroCode-Groesse giroSizeMm (15-40 mm). Nicht angegebene Felder bleiben unveraendert (Merge mit dem aktuellen Stand).",
+        "Aktualisiert die globalen Druckoptionen (§36): zehn Schalter plus die GiroCode-Größe giroSizeMm (15-40 mm). Nicht angegebene Felder bleiben unverändert (Merge mit dem aktuellen Stand).",
       inputSchema: partialInputShape(printSettingsInputSchema),
     },
     async (args): Promise<Result> => {
@@ -116,7 +116,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Briefpapier-Einstellungen aktualisieren",
       description:
-        "Aktualisiert Farbe/Raender/Schriftgroesse/Fusszeilen/Absenderzeile des Briefpapiers (§35) sowie das PDF-Layout: `layoutId` (Organisationsstandard), `layoutByType` (je Belegtyp INVOICE/CREDIT_NOTE/QUOTE/ORDER_CONFIRMATION/PROFORMA/DELIVERY_NOTE/DUNNING), `footerMode` (AUTO = Stammdaten-Fusszeile, CUSTOM = footerLeft/-Center/-Right). Waehlbare Layout-Ids ueber list_pdf_layouts; `layoutId`/`layoutByType`-Werte duerfen auch ein eigenes Design referenzieren (`design:<id>`, siehe list_layout_designs). OHNE Dateien — Logo-/Hintergrund-Upload nur ueber die UI-Route (Magic-Byte-Pruefung). Nicht angegebene Felder bleiben unveraendert — Ausnahme: wird `layoutByType` mitgeschickt, ersetzt es die gesamte bisherige Zuordnung (nicht nur die genannten Belegtypen); um einen einzelnen Belegtyp zu aendern, vorher den aktuellen Stand per get_settings lesen und zusammenfuehren.",
+        "Aktualisiert Farbe/Raender/Schriftgroesse/Fusszeilen/Absenderzeile des Briefpapiers (§35) sowie das PDF-Layout: `layoutId` (Organisationsstandard), `layoutByType` (je Belegtyp INVOICE/CREDIT_NOTE/QUOTE/ORDER_CONFIRMATION/PROFORMA/DELIVERY_NOTE/DUNNING), `footerMode` (AUTO = Stammdaten-Fusszeile, CUSTOM = footerLeft/-Center/-Right). Wählbare Layout-Ids über list_pdf_layouts; `layoutId`/`layoutByType`-Werte dürfen auch ein eigenes Design referenzieren (`design:<id>`, siehe list_layout_designs). OHNE Dateien — Logo-/Hintergrund-Upload nur über die UI-Route (Magic-Byte-Prüfung). Nicht angegebene Felder bleiben unverändert — Ausnahme: wird `layoutByType` mitgeschickt, ersetzt es die gesamte bisherige Zuordnung (nicht nur die genannten Belegtypen); um einen einzelnen Belegtyp zu ändern, vorher den aktuellen Stand per get_settings lesen und zusammenführen.",
       inputSchema: partialInputShape(
         brandingSettingsInputSchema.omit({ logoPath: true, backgroundPath: true, faviconPath: true, appLogoPath: true }),
       ),
@@ -167,7 +167,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Nummernkreis aktualisieren",
       description:
-        "Aktualisiert Muster/Praefix/Polsterung/jaehrlichen Reset/naechste Nummer eines Nummernkreises (§34, u.a. CUSTOMER/PRODUCT/INVOICE/ANGEBOT/...). Nummern koennen nie zurueckgedreht werden (GoBD). Nicht angegebene Felder bleiben unveraendert (Merge mit dem aktuellen Stand des laufenden Jahres).",
+        "Aktualisiert Muster/Praefix/Polsterung/jaehrlichen Reset/naechste Nummer eines Nummernkreises (§34, u.a. CUSTOMER/PRODUCT/INVOICE/ANGEBOT/...). Nummern können nie zurückgedreht werden (GoBD). Nicht angegebene Felder bleiben unverändert (Merge mit dem aktuellen Stand des laufenden Jahres).",
       inputSchema: {
         docType: NumberRangeDocType,
         pattern: z.string().optional(),
@@ -211,7 +211,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Beleg-individuelle Druckoptionen setzen",
       description:
-        "Setzt die Beleg-individuelle Ueberschreibung der globalen Druckoptionen (§36) UND optional des PDF-Layouts (layoutId, Phase 11b) fuer eine Rechnung/Gutschrift (kind=INVOICE), ein Angebot/eine Auftragsbestaetigung (kind=QUOTE) oder einen Lieferschein (kind=DELIVERY_NOTE). Nur erlaubt, solange der Beleg im Entwurf (DRAFT) ist. Nur die uebergebenen Felder werden gesetzt (Ersatz der bisherigen Ueberschreibung, kein Merge). Waehlbare Layout-Ids ueber list_pdf_layouts.",
+        "Setzt die Beleg-individuelle Überschreibung der globalen Druckoptionen (§36) UND optional des PDF-Layouts (layoutId, Phase 11b) für eine Rechnung/Gutschrift (kind=INVOICE), ein Angebot/eine Auftragsbestätigung (kind=QUOTE) oder einen Lieferschein (kind=DELIVERY_NOTE). Nur erlaubt, solange der Beleg im Entwurf (DRAFT) ist. Nur die übergebenen Felder werden gesetzt (Ersatz der bisherigen Überschreibung, kein Merge). Wählbare Layout-Ids über list_pdf_layouts.",
       inputSchema: {
         kind: z.enum(["INVOICE", "QUOTE", "DELIVERY_NOTE"]),
         id: z.string().min(1),
@@ -222,7 +222,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
       try {
         const org = await ctx.requireOrg();
         const saved = await setPrintOptions(org.id, { kind, id }, options);
-        return ctx.ok(`Druckoptionen fuer ${kind} "${id}" gespeichert: ${JSON.stringify(saved)}`);
+        return ctx.ok(`Druckoptionen für ${kind} "${id}" gespeichert: ${JSON.stringify(saved)}`);
       } catch (e) {
         if (e instanceof z.ZodError) return ctx.fail(`Validierung fehlgeschlagen: ${e.issues.map((i) => i.message).join("; ")}`);
         if (e instanceof NotFoundError) return ctx.fail(e.message);
@@ -241,7 +241,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "PDF-Layouts auflisten",
       description:
-        "Liste der sieben festen PDF-Layouts (id, name, description); eigene Designs ueber list_layout_designs/save_layout_design (Referenz `design:<id>`). Auswahl je Belegtyp ueber update_branding_settings {layoutId, layoutByType}, je Beleg ueber set_print_options {options: {layoutId}}.",
+        "Liste der sieben festen PDF-Layouts (id, name, description); eigene Designs über list_layout_designs/save_layout_design (Referenz `design:<id>`). Auswahl je Belegtyp über update_branding_settings {layoutId, layoutByType}, je Beleg über set_print_options {options: {layoutId}}.",
       inputSchema: {},
     },
     async (): Promise<Result> => ctx.ok(JSON.stringify(listLayouts(), null, 2)),
@@ -253,7 +253,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Mahnwesen-Einstellungen aktualisieren",
       description:
-        "Aktualisiert die org-weiten Mahnwesen-Einstellungen (§26, Nachtrag Phase 7/§55: autoCreate, autoSend, Basiszinssatz, Karenztage). Nicht angegebene Felder bleiben unveraendert.",
+        "Aktualisiert die org-weiten Mahnwesen-Einstellungen (§26, Nachtrag Phase 7/§55: autoCreate, autoSend, Basiszinssatz, Karenztage). Nicht angegebene Felder bleiben unverändert.",
       inputSchema: partialInputShape(dunningSettingsInputSchema),
     },
     async (args): Promise<Result> => {
@@ -285,7 +285,7 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
     {
       title: "Basiszinssatz-Historie auflisten",
       description:
-        "Listet die Basiszinssatz-Historie der Organisation (§ 288 Abs. 1 Satz 2 BGB, Bekanntgabe der Deutschen Bundesbank zum 01.01./01.07.), aufsteigend nach 'gueltig ab', als JSON-Array im ersten Text-Block; fehlt fuer das laufende Halbjahr ein Satz, folgt ein zweiter Text-Block mit einer Warnung (bis zur Eingabe wird mit dem letzten Satz gerechnet). Der fuer einen Tag gueltige Satz ist der Eintrag mit dem groessten 'gueltig ab' <= diesem Tag.",
+        "Listet die Basiszinssatz-Historie der Organisation (§ 288 Abs. 1 Satz 2 BGB, Bekanntgabe der Deutschen Bundesbank zum 01.01./01.07.), aufsteigend nach 'gültig ab', als JSON-Array im ersten Text-Block; fehlt für das laufende Halbjahr ein Satz, folgt ein zweiter Text-Block mit einer Warnung (bis zur Eingabe wird mit dem letzten Satz gerechnet). Der für einen Tag gültige Satz ist der Eintrag mit dem größten 'gültig ab' <= diesem Tag.",
       inputSchema: {},
     },
     async (): Promise<Result> => {
@@ -312,9 +312,9 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
   server.registerTool(
     "set_base_interest_rate",
     {
-      title: "Basiszinssatz anlegen oder ueberschreiben",
+      title: "Basiszinssatz anlegen oder überschreiben",
       description:
-        "Legt einen Basiszinssatz zu einem Stichtag an oder ueberschreibt den bestehenden Eintrag zu genau diesem Stichtag (Upsert auf 'gueltig ab', § 288 Abs. 1 Satz 2 BGB). rateBp in Basispunkten (127 = 1,27 %, 0-2000). Wirkt erst auf Mahnungen, die NACH dem Speichern erstellt werden — festgeschriebene Mahnungen behalten ihren Snapshot.",
+        "Legt einen Basiszinssatz zu einem Stichtag an oder überschreibt den bestehenden Eintrag zu genau diesem Stichtag (Upsert auf 'gültig ab', § 288 Abs. 1 Satz 2 BGB). rateBp in Basispunkten (127 = 1,27 %, 0-2000). Wirkt erst auf Mahnungen, die NACH dem Speichern erstellt werden — festgeschriebene Mahnungen behalten ihren Snapshot.",
       inputSchema: baseInterestRateInputSchema.shape,
     },
     async (args): Promise<Result> => {
@@ -334,16 +334,16 @@ export function registerSettingsTools(server: McpServer, ctx: McpToolsContext): 
   server.registerTool(
     "delete_base_interest_rate",
     {
-      title: "Basiszinssatz loeschen",
+      title: "Basiszinssatz löschen",
       description:
-        "Loescht einen Basiszinssatz-Eintrag der Organisation. Der letzte verbleibende Eintrag kann nicht geloescht werden — die Verzugszinsberechnung braucht mindestens einen Satz.",
+        "Löscht einen Basiszinssatz-Eintrag der Organisation. Der letzte verbleibende Eintrag kann nicht gelöscht werden — die Verzugszinsberechnung braucht mindestens einen Satz.",
       inputSchema: { id: z.string().min(1) },
     },
     async ({ id }): Promise<Result> => {
       try {
         const org = await ctx.requireOrg();
         await deleteBaseRate(org.id, id);
-        return ctx.ok(`Basiszinssatz "${id}" geloescht.`);
+        return ctx.ok(`Basiszinssatz "${id}" gelöscht.`);
       } catch (e) {
         if (e instanceof NotFoundError) return ctx.fail(e.message);
         if (e instanceof ValidationError) return ctx.fail(e.message);

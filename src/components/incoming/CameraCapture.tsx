@@ -358,7 +358,7 @@ export function CameraCapture({ booking = false, autoOpen = false, docType: fixe
       <dialog
         ref={dialog}
         aria-labelledby={`${uid}-titel`}
-        className="m-0 h-dvh max-h-none w-full max-w-none bg-paper p-0 text-left text-ink sm:m-auto sm:h-[min(56rem,calc(100dvh-2rem))] sm:max-w-3xl sm:rounded-[var(--radius-dialog)]"
+        className="m-0 h-dvh max-h-none w-full max-w-none rounded-none bg-paper p-0 text-left text-ink sm:m-auto sm:h-[min(56rem,calc(100dvh-2rem))] sm:max-w-3xl sm:rounded-[var(--radius-dialog)]"
         onCancel={onCancel}
       >
         {/* Im Dialog, damit sie auch bei geoeffnetem Dialog nicht gesperrt (inert) sind. */}
@@ -411,7 +411,7 @@ export function CameraCapture({ booking = false, autoOpen = false, docType: fixe
                   {FILTERS.map((f) => (
                     <label
                       key={f.value}
-                      className={`flex min-h-10 flex-1 cursor-pointer items-center justify-center rounded px-1 text-center text-[13px] leading-tight has-focus-visible:outline-2 has-focus-visible:outline-focus ${page.filter === f.value ? "bg-sheet font-medium text-ink shadow-[var(--shadow-card)]" : "text-ink-soft"}`}
+                      className={`flex min-h-10 flex-1 cursor-pointer items-center justify-center rounded px-1 text-center text-[0.8125rem] leading-tight has-focus-visible:outline-2 has-focus-visible:outline-focus ${page.filter === f.value ? "bg-sheet font-medium text-ink shadow-[var(--shadow-card)]" : "text-ink-soft"}`}
                     >
                       <input type="radio" name={`${uid}-filter`} className="sr-only" checked={page.filter === f.value} onChange={() => void change({ filter: f.value })} />
                       {f.label}
@@ -543,7 +543,7 @@ function Actions({ children }: { children: ReactNode }) {
 function Done({ outcome }: { outcome: UploadOutcome }) {
   return (
     <div className="mx-auto max-w-sm space-y-4 px-4 py-10 text-center">
-      <p aria-hidden="true" className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-ledger/15 text-3xl text-ledger">
+      <p aria-hidden="true" className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-ledger-tint/18 text-3xl text-ledger">
         ✓
       </p>
       <p role="status" className="text-ink">

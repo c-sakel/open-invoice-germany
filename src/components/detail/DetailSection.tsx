@@ -5,7 +5,7 @@ export function DetailSection({ id, title, children }: { id: string; title: stri
   const headingId = `sec-${id}`;
   return (
     <section aria-labelledby={headingId} className="space-y-3">
-      <h2 id={headingId} className="text-[15px] font-semibold text-ink">
+      <h2 id={headingId} className="text-[0.9375rem] font-semibold text-ink">
         {title}
       </h2>
       {children}

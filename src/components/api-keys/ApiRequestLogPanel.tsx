@@ -14,6 +14,7 @@ import { parseClampedNumberInput } from "@/lib/forms/clamped-number-input";
 import { inputCls } from "@/components/forms/fields";
 import { ApiRequestLogTable, type KeyOption } from "./ApiRequestLogTable";
 import { ApiRequestLogDrawer } from "./ApiRequestLogDrawer";
+import { buttonClass } from "@/components/ui/Button";
 
 interface ApiSettings {
   logRequests: boolean;
@@ -23,7 +24,7 @@ interface ApiSettings {
 }
 
 const PRIVACY_NOTE =
-  'Standardmäßig aus. Schon im Kopfdaten-Modus werden Pfad (inkl. Query-String), IP-Adresse und User-Agent gespeichert — Query-Parameter mit Namen wie token, secret, password, apiKey, iban, bic oder email werden dabei geschwärzt. "Bodies mitschreiben" kürzt zusätzlich auf 2 KB; in Bodies werden Felder mit Namen wie token, secret, password, apiKey, iban oder bic geschwärzt (E-Mail-Adressen in Bodies bleiben lesbar). Antwort-Bodies werden nur bei Fehlern (Status ≥ 400) gespeichert. Der Authorization-Header wird nie gespeichert.';
+  'Standardmäßig aus. Schon im Kopfdaten-Modus werden Pfad (inkl. Query-String), IP-Adresse und User-Agent gespeichert — Query-Parameter mit Namen wie token, secret, password, apiKey, iban, bic oder email werden dabei geschwärzt. "Inhalte mitschreiben" kürzt zusätzlich auf 2 KB; in Bodies werden Felder mit Namen wie token, secret, password, apiKey, iban oder bic geschwärzt (E-Mail-Adressen in Bodies bleiben lesbar). Antwort-Bodies werden nur bei Fehlern (Status ≥ 400) gespeichert. Der Authorization-Header wird nie gespeichert.';
 
 interface NumberFieldProps {
   label: string;
@@ -97,7 +98,7 @@ export function ApiRequestLogPanel({ initialSettings, initialKeys }: { initialSe
 
   return (
     <div className="space-y-4">
-      <div className="space-y-3 rounded border border-rule p-3">
+      <div className="space-y-3 card p-5">
         <div className="flex flex-wrap gap-4 text-sm">
           <label className="flex items-center gap-2">
             {/* m13: logBodies geht mit logRequests=false immer auf false (vorher blieb es
@@ -110,17 +111,17 @@ export function ApiRequestLogPanel({ initialSettings, initialKeys }: { initialSe
             Anfragen protokollieren
           </label>
           <label className="flex items-center gap-2">
-            <input type="checkbox" checked={settings.logBodies} disabled={!settings.logRequests} onChange={(e) => setSettings((s) => ({ ...s, logBodies: e.target.checked }))} className="disabled:opacity-50" /> Bodies mitschreiben
+            <input type="checkbox" checked={settings.logBodies} disabled={!settings.logRequests} onChange={(e) => setSettings((s) => ({ ...s, logBodies: e.target.checked }))} className="disabled:opacity-50" /> Inhalte mitschreiben
           </label>
         </div>
         <p className="text-xs text-ink-muted">{PRIVACY_NOTE}</p>
         <div className="flex flex-wrap items-end gap-4 text-sm">
           <NumberField label="Aufbewahrung (Tage)" draft={retentionDraft} setDraft={setRetentionDraft} committed={settings.retentionDays} commit={(n) => setSettings((s) => ({ ...s, retentionDays: n }))} min={1} max={90} />
-          <NumberField label="Maximale Zeilen je Organisation" draft={maxRowsDraft} setDraft={setMaxRowsDraft} committed={settings.maxRows} commit={(n) => setSettings((s) => ({ ...s, maxRows: n }))} min={100} max={20000} />
-          <button type="button" onClick={save} disabled={saving} className="rounded-[var(--radius-control)] bg-pen px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50">
+          <NumberField label="Höchstens so viele Zeilen" draft={maxRowsDraft} setDraft={setMaxRowsDraft} committed={settings.maxRows} commit={(n) => setSettings((s) => ({ ...s, maxRows: n }))} min={100} max={20000} />
+          <button type="button" onClick={save} disabled={saving} className={buttonClass("primary", "sm")}>
             {saving ? "Speichern…" : "Speichern"}
           </button>
-          <button type="button" onClick={() => clearDialogRef.current?.open()} className="rounded-[var(--radius-control)] border border-stamp/30 px-3 py-1.5 text-sm font-medium text-stamp">
+          <button type="button" onClick={() => clearDialogRef.current?.open()} className={buttonClass("danger-quiet", "sm")}>
             Protokoll leeren
           </button>
         </div>

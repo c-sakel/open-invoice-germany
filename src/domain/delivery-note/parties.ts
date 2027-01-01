@@ -37,7 +37,7 @@ export async function resolveDeliveryParties(
     const address = await tx.customerAddress.findFirst({ where: { id: shippingAddressId, orgId, customerId }, select: { id: true, type: true } });
     if (!address) throw new DeliveryNoteError("Lieferadresse nicht gefunden.");
     // Nit (Fix-Welle): eine Lieferadresse ist SHIPPING oder OTHER, keine BILLING-Adresse.
-    if (address.type === "BILLING") throw new DeliveryNoteValidationError("Als Lieferadresse ist keine Rechnungsadresse (BILLING) zulaessig.");
+    if (address.type === "BILLING") throw new DeliveryNoteValidationError("Als Lieferadresse ist keine Rechnungsadresse (BILLING) zulässig.");
   } else if (shippingAddressId === undefined) {
     const defaultAddress = await tx.customerAddress.findFirst({ where: { orgId, customerId, type: "SHIPPING", isDefault: true }, select: { id: true } });
     shippingAddressId = defaultAddress?.id ?? null;
@@ -147,7 +147,7 @@ export function assertLineSourcesMatchHead(
   lines: { sourceType?: string | null; sourceId?: string | null; sourceLineId?: string | null }[],
 ): void {
   if (Boolean(head.sourceType) !== Boolean(head.sourceId)) {
-    throw new DeliveryNoteValidationError("sourceType und sourceId muessen gemeinsam angegeben werden.");
+    throw new DeliveryNoteValidationError("sourceType und sourceId müssen gemeinsam angegeben werden.");
   }
   for (const [i, l] of lines.entries()) {
     if (!l.sourceType && !l.sourceId && !l.sourceLineId) continue;

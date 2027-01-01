@@ -37,7 +37,7 @@ export { QUOTE_TRANSITIONS, DELIVERY_TRANSITIONS };
 /** Prueft anhand einer Uebergangstabelle, ob von `from` nach `to` gewechselt werden darf. */
 export function assertTransition<S extends string>(table: Record<S, readonly S[]>, from: S, to: S): void {
   if (!table[from].includes(to)) {
-    throw new StatusTransitionError(`Uebergang von "${from}" nach "${to}" ist nicht erlaubt.`);
+    throw new StatusTransitionError(`Übergang von "${from}" nach "${to}" ist nicht erlaubt.`);
   }
 }
 

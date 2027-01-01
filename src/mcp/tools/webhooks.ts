@@ -32,15 +32,15 @@ export function registerWebhookTools(server: McpServer, ctx: McpToolsContext): v
   server.registerTool(
     "upsert_webhook",
     {
-      title: "Webhook anlegen oder aendern",
+      title: "Webhook anlegen oder ändern",
       description:
-        "Legt einen Webhook-Endpunkt an oder aendert einen bestehenden. Mit 'id' wird genau dieser Endpunkt geaendert; ohne 'id' wird ein bestehender Endpunkt mit exakt derselben URL geaendert, sonst ein neuer angelegt. Das Klartext-Secret wird NUR bei Neuanlage oder rotateSecret:true in dieser Antwort angezeigt.",
+        "Legt einen Webhook-Endpunkt an oder ändert einen bestehenden. Mit 'id' wird genau dieser Endpunkt geändert; ohne 'id' wird ein bestehender Endpunkt mit exakt derselben URL geändert, sonst ein neuer angelegt. Das Klartext-Secret wird NUR bei Neuanlage oder rotateSecret:true in dieser Antwort angezeigt.",
       inputSchema: {
         id: z.string().min(1).optional(),
         url: z.string().url(),
         events: z.array(webhookEventSchema).min(1).describe("Abonnierte Ereignisse, z. B. invoice.finalized, payment.recorded"),
         active: z.boolean().optional(),
-        rotateSecret: z.boolean().optional().describe("Nur bei Aenderung eines bestehenden Endpunkts wirksam — erzeugt ein neues Secret."),
+        rotateSecret: z.boolean().optional().describe("Nur bei Änderung eines bestehenden Endpunkts wirksam — erzeugt ein neues Secret."),
       },
     },
     async ({ id, url, events, active, rotateSecret }): Promise<Result> => {
@@ -91,7 +91,7 @@ export function registerWebhookTools(server: McpServer, ctx: McpToolsContext): v
     "replay_webhook_delivery",
     {
       title: "Webhook-Zustellung wiederholen",
-      description: "Erzeugt eine NEUE Zustellung mit demselben Ereignis/derselben Nutzlast wie die angegebene (deliveryId) und versucht sie sofort erneut zuzustellen. Die urspruengliche Zustellung bleibt unveraendert.",
+      description: "Erzeugt eine NEUE Zustellung mit demselben Ereignis/derselben Nutzlast wie die angegebene (deliveryId) und versucht sie sofort erneut zuzustellen. Die ursprüngliche Zustellung bleibt unverändert.",
       inputSchema: { deliveryId: z.string().min(1) },
     },
     async ({ deliveryId }): Promise<Result> => {

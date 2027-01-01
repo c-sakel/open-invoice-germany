@@ -34,7 +34,7 @@ export const datevSettingsInputSchema = z
     cashAccount: accountNumber.nullable(),
     dictationCode: z
       .string()
-      .refine((s) => /^([A-Z]{2}){0,2}$/.test(s), "Diktatkuerzel: 2 oder 4 Grossbuchstaben")
+      .refine((s) => /^([A-Z]{2}){0,2}$/.test(s), "Diktatkürzel: 2 oder 4 Großbuchstaben")
       .transform((s) => (s === "" ? null : s))
       .nullable(),
     exportPayments: z.boolean(),
@@ -65,11 +65,11 @@ export const datevMappingRowSchema = z
     account: accountNumber,
     buKey: z
       .string()
-      .refine((s) => /^\d{4}$/.test(s), "BU-Schluessel: genau 4 Ziffern")
+      .refine((s) => /^\d{4}$/.test(s), "BU-Schlüssel: genau 4 Ziffern")
       .nullable(),
   })
   .strict()
-  .refine((r) => isValidMappingKey(r.kind, r.key), { message: "Schluessel passt nicht zur Art", path: ["key"] });
+  .refine((r) => isValidMappingKey(r.kind, r.key), { message: "Schlüssel passt nicht zur Art", path: ["key"] });
 
 export type DatevMappingRow = z.infer<typeof datevMappingRowSchema>;
 

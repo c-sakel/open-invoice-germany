@@ -67,7 +67,7 @@ export type BankStatementRow = Prisma.BankStatementImportGetPayload<{ select: ty
 export type BankTransactionRow = Prisma.BankTransactionGetPayload<{ select: typeof BANK_TRANSACTION_SELECT }>;
 export type BankMatchRow = Prisma.BankMatchGetPayload<{ select: typeof BANK_MATCH_SELECT }>;
 
-const cursorError = () => new z.ZodError([{ code: "custom", path: ["cursor"], message: "Ungueltiger Cursor." }]);
+const cursorError = () => new z.ZodError([{ code: "custom", path: ["cursor"], message: "Ungültiger Cursor." }]);
 
 export const bankStatementListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),

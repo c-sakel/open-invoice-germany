@@ -50,17 +50,17 @@ export default async function EmailDetailPage({ params }: { params: Promise<{ id
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-col items-start gap-0.5">
         {back && (
           <Link href={back} className="text-sm text-ink-muted hover:text-ink">
             ← Zurück zum Beleg
           </Link>
         )}
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">E-Mail-Details</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">E-Mail-Details</h1>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+        <div className="card p-5 text-sm">
           <h2 className="mb-2 font-semibold text-ink">Kopfdaten</h2>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-ink-soft">
             <dt>Status</dt>
@@ -79,7 +79,7 @@ export default async function EmailDetailPage({ params }: { params: Promise<{ id
             <dd>{log.subject}</dd>
           </dl>
         </div>
-        <div className="rounded-[var(--radius-card)] border border-rule bg-sheet p-5 text-sm">
+        <div className="card p-5 text-sm">
           <h2 className="mb-2 font-semibold text-ink">Anhänge</h2>
           {attachments.length === 0 ? (
             <p className="text-ink-muted">Keine Anhänge.</p>
@@ -94,16 +94,16 @@ export default async function EmailDetailPage({ params }: { params: Promise<{ id
             </ul>
           )}
           {log.status === "FAILED" && log.error && (
-            <p className="mt-3 rounded-md border border-stamp/30 bg-stamp/10 p-2 text-xs text-stamp">Fehler: {log.error}</p>
+            <p className="mt-3 rounded-md bg-stamp-tint/12 p-2 text-xs text-stamp">Fehler: {log.error}</p>
           )}
         </div>
       </div>
 
       {warnings.length > 0 && (
-        <div className="rounded-md border border-seal/30 bg-seal/10 p-3 text-sm text-seal">{warnings.join(", ")}</div>
+        <div className="rounded-md bg-seal-tint/12 p-3 text-sm text-seal">{warnings.join(", ")}</div>
       )}
 
-      <div className="rounded-[var(--radius-card)] border border-rule bg-sheet p-5">
+      <div className="card p-5">
         <h2 className="mb-2 font-semibold text-ink">Nachricht</h2>
         <pre className="whitespace-pre-wrap text-sm text-ink-soft">{log.bodySnapshot}</pre>
       </div>

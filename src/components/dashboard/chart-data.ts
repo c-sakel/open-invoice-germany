@@ -98,15 +98,15 @@ export function agingChartData(buckets: AgingBucket[]): ChartDatum[] {
 }
 
 /**
- * Farben der fuenf Alters-Buckets: seal -> stamp, je Stufe dunkler (Deckkraft), damit
+ * Farben der fuenf Alters-Buckets: orange -> rot, je Stufe dunkler, damit
  * benachbarte Segmente auch ohne Tooltip unterscheidbar sind (WCAG 1.4.1).
  */
 const AGING_COLORS = [
-  "color-mix(in srgb, var(--color-seal) 55%, transparent)",
-  CHART_COLORS.due,
-  "color-mix(in srgb, var(--color-stamp) 55%, transparent)",
-  "color-mix(in srgb, var(--color-stamp) 80%, transparent)",
-  CHART_COLORS.overdue,
+  "#ffc26e",
+  "#f58a1f",
+  "#ff8a9a",
+  "#ee4a62",
+  "#b81f38",
 ];
 
 /** Gesamtbetrag der offenen Forderungen (offen + heute faellig + ueberfaellig). */

@@ -14,13 +14,13 @@ export function registerApiKeyTools(server: McpServer, ctx: McpToolsContext): vo
   server.registerTool(
     "create_api_key",
     {
-      title: "API-Schluessel erzeugen",
+      title: "API-Schlüssel erzeugen",
       description:
-        "Erzeugt einen neuen API-Schluessel fuer /api/v1 (Phase 10). Das Klartext-Token wird NUR in dieser Antwort angezeigt — danach ist es nicht mehr abrufbar, nur der Praefix bleibt sichtbar (list_api_keys).",
+        "Erzeugt einen neuen API-Schlüssel für /api/v1 (Phase 10). Das Klartext-Token wird NUR in dieser Antwort angezeigt — danach ist es nicht mehr abrufbar, nur der Präfix bleibt sichtbar (list_api_keys).",
       inputSchema: {
         name: z.string().min(1).max(80),
         scopes: z.array(apiKeyScopeSchema).min(1).describe("read/write/send/admin — mindestens einer"),
-        expiresAt: z.string().datetime().optional().describe("ISO-8601, optional — ohne Angabe laeuft der Schluessel nie ab"),
+        expiresAt: z.string().datetime().optional().describe("ISO-8601, optional — ohne Angabe läuft der Schlüssel nie ab"),
       },
     },
     async ({ name, scopes, expiresAt }): Promise<Result> => {
@@ -28,7 +28,7 @@ export function registerApiKeyTools(server: McpServer, ctx: McpToolsContext): vo
         const org = await ctx.requireOrg();
         const key = await createApiKey(org.id, { name, scopes, expiresAt: expiresAt ?? null }, MCP_ACTOR);
         return ctx.ok(
-          `API-Schluessel "${key.name}" erzeugt (Scopes: ${key.scopes.join(", ")}). Token (nur jetzt sichtbar): ${key.token}`,
+          `API-Schlüssel "${key.name}" erzeugt (Scopes: ${key.scopes.join(", ")}). Token (nur jetzt sichtbar): ${key.token}`,
         );
       } catch (e) {
         if (e instanceof z.ZodError) return ctx.fail(`Validierung fehlgeschlagen: ${e.issues.map((i) => i.message).join("; ")}`);
@@ -40,15 +40,15 @@ export function registerApiKeyTools(server: McpServer, ctx: McpToolsContext): vo
   server.registerTool(
     "revoke_api_key",
     {
-      title: "API-Schluessel widerrufen",
-      description: "Widerruft einen API-Schluessel unwiderruflich (id aus list_api_keys). Bereits widerrufene Schluessel bleiben unveraendert (idempotent).",
+      title: "API-Schlüssel widerrufen",
+      description: "Widerruft einen API-Schlüssel unwiderruflich (id aus list_api_keys). Bereits widerrufene Schlüssel bleiben unverändert (idempotent).",
       inputSchema: { id: z.string().min(1) },
     },
     async ({ id }): Promise<Result> => {
       try {
         const org = await ctx.requireOrg();
         await revokeApiKey(org.id, id, MCP_ACTOR);
-        return ctx.ok(`API-Schluessel "${id}" widerrufen.`);
+        return ctx.ok(`API-Schlüssel "${id}" widerrufen.`);
       } catch (e) {
         if (e instanceof NotFoundError) return ctx.fail(e.message);
         return ctx.failUnknown(e);
@@ -59,8 +59,8 @@ export function registerApiKeyTools(server: McpServer, ctx: McpToolsContext): vo
   server.registerTool(
     "list_api_keys",
     {
-      title: "API-Schluessel auflisten",
-      description: "Listet alle API-Schluessel der Organisation (Name, Praefix, Scopes, zuletzt genutzt, Ablauf, Widerruf) — NIE das Klartext-Token.",
+      title: "API-Schlüssel auflisten",
+      description: "Listet alle API-Schlüssel der Organisation (Name, Präfix, Scopes, zuletzt genutzt, Ablauf, Widerruf) — NIE das Klartext-Token.",
       inputSchema: {},
     },
     async (): Promise<Result> => {

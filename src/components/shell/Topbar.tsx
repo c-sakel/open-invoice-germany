@@ -92,7 +92,7 @@ export function Topbar({ orgName, unreadCount, appVersion, update, brand, showSt
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-rule bg-paper px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] print:hidden lg:hidden">
+      <header className="sticky top-0 z-30 flex items-center gap-3 bg-paper/85 backdrop-blur-xl px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] print:hidden lg:hidden">
         <Link href="/" className="flex min-w-0 items-center font-semibold tracking-tight">
           {/* Betreiber-Ruling (2026-09-09): mit hinterlegtem Logo NUR das Bild, kein
               zusaetzlicher Name daneben — der Name bleibt fuer Screenreader am `alt`
@@ -110,8 +110,8 @@ export function Topbar({ orgName, unreadCount, appVersion, update, brand, showSt
       </header>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
-          <button type="button" aria-label="Menü schließen" onClick={close} className="absolute inset-0 bg-ink/40" />
-          <div ref={panelRef} className="absolute inset-y-0 left-0 shadow-xl">
+          <button type="button" aria-label="Menü schließen" onClick={close} className="absolute inset-0 animate-[fade-in_0.2s_ease-out] bg-[rgb(13_18_33/0.4)]" />
+          <div ref={panelRef} className="absolute inset-y-0 left-0 animate-[slide-in-left_0.28s_var(--ease-smooth)] overflow-hidden rounded-r-[var(--radius-card)] shadow-float">
             <Sidebar orgName={orgName} unreadCount={unreadCount} appVersion={appVersion} update={update} brand={brand} showStock={showStock} drawer onClose={close} />
           </div>
         </div>

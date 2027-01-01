@@ -24,7 +24,7 @@ const senderDomainSchema = z
   .string()
   .max(300)
   .transform((v) => normalizeSenderDomain(v))
-  .refine((v) => v.length > 0, "Ungueltige Domain");
+  .refine((v) => v.length > 0, "Ungültige Domain");
 
 const hostSchema = z
   .string()
@@ -41,17 +41,17 @@ export const mailboxSettingsInputSchema = z
     host: hostSchema,
     port: z.union([z.literal(993), z.literal(143)]),
     security: z.enum(["TLS", "STARTTLS"]),
-    username: z.string().min(1).max(254).refine(printable, "Ungueltige Zeichen"),
+    username: z.string().min(1).max(254).refine(printable, "Ungültige Zeichen"),
     /** Weggelassen = unveraendert, null = entfernen. */
     password: z.string().min(1).max(512).nullable().optional(),
-    folder: z.string().min(1).max(200).refine(printable, "Ungueltige Zeichen"),
+    folder: z.string().min(1).max(200).refine(printable, "Ungültige Zeichen"),
     fetchSince: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/)
       .refine((v) => {
         const d = new Date(`${v}T00:00:00.000Z`);
         return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === v;
-      }, "Ungueltiges Datum")
+      }, "Ungültiges Datum")
       .nullable()
       .optional(),
     allowedSenderDomains: z
@@ -64,7 +64,7 @@ export const mailboxSettingsInputSchema = z
   .strict()
   .superRefine((v, ctx) => {
     if ((v.port === 993) !== (v.security === "TLS")) {
-      ctx.addIssue({ code: "custom", path: ["security"], message: "Port 993 gehoert zu TLS, Port 143 zu STARTTLS" });
+      ctx.addIssue({ code: "custom", path: ["security"], message: "Port 993 gehört zu TLS, Port 143 zu STARTTLS" });
     }
   });
 

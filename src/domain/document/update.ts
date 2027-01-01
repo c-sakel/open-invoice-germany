@@ -31,7 +31,7 @@ export async function updateDraftDocument(orgId: string, id: string, rawInput: u
     const quote = await tx.quote.findFirst({ where: { id, orgId }, include: { lines: { orderBy: { position: "asc" } } } });
     if (!quote) throw new NotFoundError(`Dokument ${id} nicht gefunden.`);
     if (quote.status !== "DRAFT") {
-      throw new StatusTransitionError(`Nur Entwuerfe (DRAFT) koennen bearbeitet werden (aktueller Status "${quote.status}").`);
+      throw new StatusTransitionError(`Nur Entwürfe (DRAFT) können bearbeitet werden (aktueller Status "${quote.status}").`);
     }
 
     if (input.customerId && input.customerId !== quote.customerId) {

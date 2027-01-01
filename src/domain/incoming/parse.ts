@@ -71,6 +71,6 @@ export function parseIncomingXml(xml: string): ParsedIncomingInvoice {
     ...body,
     hints: ctx.hints,
   });
-  if (!parsed.success) throw new IncomingFormatError("Die Rechnungsdaten sind unvollstaendig oder ungueltig.", "MALFORMED");
+  if (!parsed.success) throw new IncomingFormatError("Die Rechnungsdaten sind unvollständig oder ungültig.", "MALFORMED");
   return parsed.data;
 }

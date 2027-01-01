@@ -38,7 +38,7 @@ export default async function CashBookPage({ params, searchParams }: { params: P
   if (settings.setupCompletedAt === null) {
     return (
       <div className="space-y-6">
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Kassenbuch</h1>
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">Kassenbuch</h1>
         <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">
           Die Buchhaltung ist noch nicht eingerichtet.{" "}
           <Link href="/buchhaltung/kasse" className="font-medium text-pen hover:underline">
@@ -99,7 +99,7 @@ export default async function CashBookPage({ params, searchParams }: { params: P
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">
+        <h1 className="text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">
           {`Kassenbuch ${view.cashBook.name}`}
           {view.cashBook.archived && <span className="ml-2 rounded bg-well px-1.5 py-0.5 text-xs font-medium">archiviert</span>}
         </h1>
@@ -114,7 +114,7 @@ export default async function CashBookPage({ params, searchParams }: { params: P
       )}
       <p className="max-w-3xl text-sm text-ink-soft">{`${ACCOUNTING_DISCLAIMER} Konto ${view.cashBook.accountNumber}. ${view.notice}`}</p>
       {view.negativeDays.length > 0 && (
-        <p role="alert" className="max-w-3xl rounded-[var(--radius-card)] bg-stamp/10 px-4 py-3 text-sm text-stamp">
+        <p role="alert" className="max-w-3xl rounded-[var(--radius-card)] bg-stamp-tint/12 px-4 py-3 text-sm text-stamp">
           {`In diesem Monat war der Tagesendbestand an ${view.negativeDays.length} ${view.negativeDays.length === 1 ? "Tag" : "Tagen"} negativ. Bitte die Einträge prüfen.`}
         </p>
       )}

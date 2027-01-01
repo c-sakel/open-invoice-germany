@@ -11,11 +11,11 @@ import path from "node:path";
 const SRC = path.resolve(__dirname, "../../src");
 
 describe("Seitenbreite (Phase 13a, Task 1)", () => {
-  it("AppShell: höchstens 1600px, Listen (data-wide) ohne Obergrenze, kein max-w-6xl", () => {
+  it("AppShell: Breite wächst mit der Schrift (rem), Listen (data-wide) dürfen breiter sein, kein max-w-6xl", () => {
     const code = readFileSync(path.join(SRC, "components/shell/AppShell.tsx"), "utf8");
     expect(code).not.toMatch(/max-w-6xl/);
-    expect(code.match(/max-w-\[1600px\]/g) ?? []).toHaveLength(1);
-    expect(code).toContain("has-[[data-wide]]:max-w-none");
+    expect(code).toContain(" max-w-[86rem] ");
+    expect(code).toContain("has-[[data-wide]]:max-w-[104rem]");
     expect(readFileSync(path.join(SRC, "components/PageContainer.tsx"), "utf8")).toContain("data-wide");
   });
 

@@ -21,7 +21,7 @@ export const spec = {
   create: {
     path: "/api/v1/Product/{id}/stock",
     method: "POST",
-    summary: "Lagerbestand buchen (RECEIPT Zugang, ISSUE Abgang, COUNT gezaehlter Bestand, TRANSFER Umlagerung)",
+    summary: "Lagerbestand buchen (RECEIPT Zugang, ISSUE Abgang, COUNT gezählter Bestand, TRANSFER Umlagerung)",
     scope: "write",
     request: { body: stockBookingSchema },
     response: apiDataResponseSchema(

@@ -94,7 +94,7 @@ export function serializeRecurring(r: RecurringInvoice & { lines?: RecurringInvo
 
 
 const recurringLineSchema = z.object({
-  id: z.string().describe("Zeilen-Id; beim Aendern mitsenden, damit Verbrauch der Zeile erhalten bleibt."),
+  id: z.string().describe("Zeilen-Id; beim Ändern mitsenden, damit Verbrauch der Zeile erhalten bleibt."),
   position: z.number().int(),
   lineType: z.string().describe("ITEM | HEADING | TEXT | SUBTOTAL"),
   productId: z.string().nullable(),
@@ -124,10 +124,10 @@ export const recurringSchema = z.object({
   interval: z.string(),
   intervalCount: z.number().int(),
   anchorDay: z.number().int().nullable(),
-  billingTiming: z.enum(["ADVANCE", "ARREARS"]).describe("ADVANCE = im Voraus (Zeitraum ab Stichtag), ARREARS = nachtraeglich (Zeitraum bis Stichtag)."),
+  billingTiming: z.enum(["ADVANCE", "ARREARS"]).describe("ADVANCE = im Voraus (Zeitraum ab Stichtag), ARREARS = nachträglich (Zeitraum bis Stichtag)."),
   nextPeriods: z
     .array(z.object({ runDate: z.string(), start: z.string(), end: z.string(), clippedByEndDate: z.boolean() }))
-    .describe("Die naechsten bis zu drei Leistungszeitraeume mit Stichtag des Laufs (runDate; YYYY-MM-DD, Berliner Kalendertag, Beginn/Ende inklusive); leer bei pausierten/beendeten Abos."),
+    .describe("Die nächsten bis zu drei Leistungszeiträume mit Stichtag des Laufs (runDate; YYYY-MM-DD, Berliner Kalendertag, Beginn/Ende inklusive); leer bei pausierten/beendeten Abos."),
   startDate: z.string().nullable(),
   nextRunDate: z.string().nullable(),
   endDate: z.string().nullable(),
@@ -141,11 +141,11 @@ export const recurringSchema = z.object({
   autoSend: z.boolean(),
   emailTemplateId: z.string().nullable(),
   showPeriodText: z.boolean(),
-  collectiveBilling: z.boolean().describe("Mit anderen faelligen Abos desselben Kunden in einer Sammelrechnung abrechnen."),
-  invoiceHeading: z.string().nullable().describe("Oeffentliche Blockueberschrift auf der Sammelrechnung (Pflicht bei collectiveBilling)."),
+  collectiveBilling: z.boolean().describe("Mit anderen fälligen Abos desselben Kunden in einer Sammelrechnung abrechnen."),
+  invoiceHeading: z.string().nullable().describe("Öffentliche Blocküberschrift auf der Sammelrechnung (Pflicht bei collectiveBilling)."),
   lastRunAt: z.string().nullable(),
   issuedCount: z.number().int(),
   createdAt: z.string().nullable(),
   updatedAt: z.string().nullable(),
-  lines: z.array(recurringLineSchema).optional().describe("Positionen (nur im Einzelabruf und nach Aenderung)."),
+  lines: z.array(recurringLineSchema).optional().describe("Positionen (nur im Einzelabruf und nach Änderung)."),
 });
