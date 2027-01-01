@@ -17,8 +17,8 @@ import type { ControlOverview } from "./types";
 export const CONTROL_INTERVAL_MS = 6 * 60 * 60 * 1000;
 export const AUDIT_OVERVIEW_PATH = "/einstellungen/pruefung";
 
-const OWN_ALARM = new Set(CONTROLS.filter((c) => c.ownAlarm).map((c) => c.key));
-const ON_START_PAGE = new Set(CONTROLS.filter((c) => c.onStartPage).map((c) => c.key));
+// Erst beim Aufruf gelesen: die Kontrollen haengen ueber Umwege selbst am Hintergrundlauf (Ringbezug beim Laden).
+const keysWith = (flag: "ownAlarm" | "onStartPage"): Set<string> => new Set(CONTROLS.filter((c) => c[flag]).map((c) => c.key));
 
 function keysOf(json: string | undefined): string[] {
   try {
@@ -31,7 +31,8 @@ function keysOf(json: string | undefined): string[] {
 
 /** Meldet neue rote Punkte; liefert die Liste, die damit als gemeldet gilt. */
 async function notifyNewActions(orgId: string, overview: ControlOverview, notified: readonly string[], now: Date): Promise<string[]> {
-  const red = overview.rows.filter((r) => r.state === "ACTION" && !OWN_ALARM.has(r.key));
+  const ownAlarm = keysWith("ownAlarm");
+  const red = overview.rows.filter((r) => r.state === "ACTION" && !ownAlarm.has(r.key));
   const keys = red.map((r) => r.key);
   const unread = await dbInternal.notification.findFirst({ where: { orgId, type: "AUDIT_CONTROL", readAt: null }, orderBy: { createdAt: "desc" }, select: { id: true } });
   if (red.length === 0) {
@@ -104,6 +105,7 @@ export async function openAuditActions(orgId: string, now: Date = new Date()): P
   } catch {
     return 0;
   }
-  const red = rows.filter((r) => r.state === "ACTION" && !ON_START_PAGE.has(r.key)).map((r) => r.key);
+  const onStartPage = keysWith("onStartPage");
+  const red = rows.filter((r) => r.state === "ACTION" && !onStartPage.has(r.key)).map((r) => r.key);
   return red.length === 0 ? 0 : (await runControls(orgId, { now, only: red })).action;
 }

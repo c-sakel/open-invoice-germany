@@ -22,3 +22,38 @@ export const reportAckSchema = z.object({ reportId: id, note: z.string().trim().
 export const retentionHoldSchema = z.object({ year: z.number().int().min(1990).max(2200), active: z.boolean(), reason }).strict();
 
 export const controlReportListSchema = z.object({ limit: z.coerce.number().int().min(1).max(100).default(12) }).strict();
+
+/** MCP get_audit_controls: Zahl der Berichte, die mitkommen. */
+export const auditControlsInputSchema = z.object({ reports: z.number().int().min(1).max(24).default(3).describe("Anzahl der letzten Kontrollberichte (Standard 3)") }).strict();
+
+/** Antworten der Schnittstellen. */
+const count = z.number().int();
+export const controlStateResponseSchema = z.object({
+  checkedAt: z.iso.datetime(),
+  action: count.describe("Kontrollen mit Handlungsbedarf"),
+  hint: count.describe("Kontrollen mit Hinweis"),
+  unknown: count.describe("Kontrollen, die das Programm nicht selbst prüfen kann"),
+  controls: z.array(
+    z.object({
+      key: z.string(),
+      group: z.string(),
+      title: z.string(),
+      state: z.enum(["OK", "HINT", "ACTION", "UNKNOWN"]),
+      count,
+      text: z.string(),
+      basis: z.string().describe("Fundstelle, z. B. GoBD mit Randziffer"),
+      details: z.array(z.string()),
+    }),
+  ),
+});
+export const controlReportResponseSchema = z.object({
+  id: z.string(),
+  kind: z.enum(["MONTHLY", "MANUAL"]),
+  period: z.string().nullable().describe("Monat JJJJ-MM beim Monatsbericht"),
+  createdAt: z.iso.datetime(),
+  controls: count,
+  action: count,
+  hint: count,
+  sha256: z.string().describe("Prüfsumme des Inhalts, auch im Änderungsprotokoll"),
+  acknowledgedAt: z.iso.datetime().nullable(),
+});
