@@ -140,7 +140,7 @@ function columnsOf(bulk: BulkOptions | undefined, suggestions: Promise<CategoryS
       key: "select",
       header: "Auswahl",
       headerSrOnly: true,
-      mobile: "meta",
+      mobile: "select",
       cell: (v) => (
         <label className="inline-flex cursor-pointer p-1 align-middle empty:hidden">
           <SelectionCheckbox id={v.r.id} label={`${v.name} auswählen`} />
@@ -153,7 +153,7 @@ function columnsOf(bulk: BulkOptions | undefined, suggestions: Promise<CategoryS
       mobile: "title",
       cell: (v) => (
         <span className="flex min-w-40 items-center gap-3">
-          <Avatar name={v.name} />
+          <Avatar name={v.name} className="size-9 max-md:hidden" />
           <span className="block min-w-0">
           <Link prefetch={false} href={`/eingang/${v.r.id}`} className="font-medium text-pen hover:underline [overflow-wrap:anywhere]">
             {v.name}
@@ -218,7 +218,7 @@ function columnsOf(bulk: BulkOptions | undefined, suggestions: Promise<CategoryS
       header: "Nächster Schritt",
       headerSrOnly: true,
       align: "right",
-      mobile: "meta",
+      mobile: "action",
       cell: (v) => (
         <IfAllowed>
           {v.step !== null ? (

@@ -1,5 +1,6 @@
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import Link from "next/link";
+import { buttonClass } from "@/components/ui/Button";
 import { chipClass } from "@/components/ui/chip";
 import { PageHeader } from "@/components/PageHeader";
 import { CsvLink } from "@/components/ui/CsvLink";
@@ -59,12 +60,12 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
           <>
             <CsvLink href={listHref("/api/exports/kunden.csv", filters)} what="Kunden" />
             <IfAllowed href="/kunden/import">
-              <Link href="/kunden/import" className="text-sm text-ink-soft underline-offset-2 hover:underline">
+              <Link href="/kunden/import" className={buttonClass("quiet", "sm")}>
                 Importieren
               </Link>
             </IfAllowed>
             <IfAllowed href="/kunden/neu">
-              <Link href="/kunden/neu" className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover">
+              <Link href="/kunden/neu" className={buttonClass("primary")}>
                 Neuer Kunde
               </Link>
             </IfAllowed>
@@ -107,28 +108,31 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
               : { text: "Noch keine Kunden. Lege deinen ersten Kunden an.", action: { label: "Neu anlegen", href: "/kunden/neu" } }
           }
           columns={[
-            { key: "nr", header: "Nr.", mobile: "meta", cell: (c) => <span className="text-ink-muted">{c.customerNumber ?? "—"}</span> },
+            { key: "nr", header: "Nr.", mobile: "meta", cell: (c) => <span className="whitespace-nowrap text-ink-muted">{c.customerNumber ?? "—"}</span> },
             {
               key: "name",
               header: "Name",
               mobile: "title",
               cell: (c) => (
-                <span className="inline-flex flex-wrap items-center gap-3">
+                <span className="flex items-center gap-3">
                   <Avatar name={c.name} />
-                  <Link prefetch={false} href={`/kunden/${c.id}`} className={`${nameCellCls} font-medium text-pen hover:underline`}>
-                    {c.name}
-                  </Link>
-                  {c.isArchived && <StatusBadge status="ARCHIVED" />}
+                  <span className="min-w-0">
+                    <Link prefetch={false} href={`/kunden/${c.id}`} className={`${nameCellCls} font-medium text-pen hover:underline`}>
+                      {c.name}
+                    </Link>
+                    {c.isArchived && <span className="ml-2 inline-block"><StatusBadge status="ARCHIVED" /></span>}
+                  </span>
                 </span>
               ),
             },
             { key: "city", header: "Ort", mobile: "meta", cell: (c) => <span className="text-ink-soft">{c.city}</span> },
             { key: "role", header: "Rolle", mobile: "meta", cell: (c) => <span className="text-ink-soft">{CONTACT_ROLE_LABEL[c.role]}</span> },
-            { key: "type", header: "Typ", mobile: "meta", cell: (c) => <span className="text-ink-soft">{c.type === "BUSINESS" ? "B2B" : "B2C"}</span> },
+            { key: "type", header: "Typ", mobile: "hidden", wideOnly: true, cell: (c) => <span className="text-ink-soft">{c.type === "BUSINESS" ? "B2B" : "B2C"}</span> },
             {
               key: "contact",
               header: "Standardkontakt",
               mobile: "hidden",
+              wideOnly: true,
               cell: (c) => <span className="text-ink-soft">{c.contacts[0] ? `${c.contacts[0].firstName} ${c.contacts[0].lastName}` : "—"}</span>,
             },
             { key: "vat", header: "USt-IdNr.", mobile: "hidden", cell: (c) => <span className="text-ink-muted">{c.vatId ?? "—"}</span> },
@@ -136,7 +140,7 @@ export default async function KundenPage({ searchParams }: { searchParams: Promi
               key: "action",
               header: "Aktion",
               align: "right",
-              mobile: "meta",
+              mobile: "action",
               // Einen Weg zurueck aus dem Archiv gibt es nicht: archivierte Kunden zeigen nur das Kennzeichen am Namen.
               cell: (c) => (c.isArchived ? <span className="text-xs text-ink-muted">—</span> : <ArchiveCustomerButton id={c.id} name={c.name} />),
             },

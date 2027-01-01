@@ -161,7 +161,7 @@ export function LineRow({
   }
 
   const reduced = line.lineType !== "ITEM";
-  const fieldCls = `${inputDenseCls} w-full min-w-0`;
+  const fieldCls = `${inputDenseCls} min-h-10 w-full min-w-0`;
   // Unter 56rem Containerbreite ist jede Zeile eine Karte, die Zellen tragen ihre Beschriftung per `data-label`: am Handy
   // drei Felder nebeneinander, ab 28rem alle in einer Reihe (nicht im Abo, dort steht die Abrechnung mit in der Menge).
   // Ab `@4xl` klassische Tabellenzeile (table-fixed).
@@ -233,7 +233,7 @@ export function LineRow({
                     fitHeight(el);
                   }}
                   rows={1}
-                  className={`${fieldCls} block resize-none overflow-hidden`}
+                  className={`${fieldCls} block resize-none overflow-hidden py-2.5`}
                   placeholder="Beschreibung"
                   aria-label="Beschreibung"
                   value={line.description}
@@ -331,7 +331,7 @@ export function LineRow({
               </td>
             )}
             <td data-label="Betrag" className={`order-4 text-right text-sm ${hideTax ? "col-span-6" : "col-span-4"} ${span("@md:col-span-6", "@md:col-span-7")} ${cell}`}>
-              <span className="tabular inline-block py-1.5 font-medium">{amountLabel}</span>
+              <span className="tabular inline-block py-2.5 font-medium">{amountLabel}</span>
             </td>
           </>
         )}

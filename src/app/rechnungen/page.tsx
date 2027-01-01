@@ -32,7 +32,6 @@ import { ListSelectionProvider, SelectionCheckbox } from "@/components/list/List
 import { InvoiceSelectionBar } from "@/components/invoices/InvoiceSelectionBar";
 import { DataTable, nameCellCls, type DataColumn } from "@/components/ui/DataTable";
 import { StackedBar } from "@/components/charts/StackedBar";
-import { BelegStreckeMini } from "@/components/BelegStreckeMini";
 import { invoiceListBand } from "@/components/list/list-band";
 import { relativeDueLabel, shortDue } from "@/lib/relative-date";
 import { previewOpen, PREVIEW_COOKIE } from "@/lib/view-prefs";
@@ -283,7 +282,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
       key: "select",
       header: "Auswahl",
       headerSrOnly: true,
-      mobile: "meta",
+      mobile: "select",
       cell: (inv) => <SelectionCheckbox id={inv.id} label={`${inv.number ?? "Entwurf"} auswählen`} />,
     },
     {
@@ -343,7 +342,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
       },
       mobileCell: (inv) => {
         const due = relativeDueLabel(inv.dueDate, now, inv.status);
-        return due && inv.dueDate ? <span className={due.overdue ? "font-medium text-stamp" : undefined}>{due.text}</span> : null;
+        return due && inv.dueDate ? <span className={due.overdue ? "font-medium text-stamp" : undefined}>{shortDue(due)}</span> : null;
       },
     },
     {
@@ -351,19 +350,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
       header: "Status",
       wideOnly: "split",
       mobile: "meta",
-      // Tabelle (ab sm): Badge. Karte (mobil): Belegstrecke, bei Gutschriften ebenfalls das Badge.
       cell: (inv) => <StatusBadge status={inv.effectiveStatus} partiallyPaid={inv.partiallyPaid} />,
-      mobileCell: (inv) =>
-        inv.type === "CREDIT_NOTE" ? (
-          <StatusBadge status={inv.effectiveStatus} partiallyPaid={inv.partiallyPaid} />
-        ) : (
-          <BelegStreckeMini
-            status={inv.status}
-            sent={inv.hasEmailLog}
-            paidAmountCents={inv.paidAmountCents}
-            payableCents={inv.payableCents ?? inv.grossTotalCents}
-          />
-        ),
     },
     { key: "gross", header: isSmallBusiness ? "Betrag" : "Brutto", mobile: "amount", cell: (inv) => <span className="font-medium">{formatCents(inv.grossTotalCents, inv.currency)}</span> },
     {
@@ -381,7 +368,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
       header: "Aktionen",
       headerSrOnly: true,
       align: "right",
-      mobile: "meta",
+      mobile: "action",
       cell: (inv) => <RowActionsMenu {...menuOf(inv)} />,
     },
   ];

@@ -60,7 +60,7 @@ function IncomingPreview({ item, bulk, suggestions }: { item: IncomingPreviewIte
           { label: "Status", value: item.state },
           ...(item.open ? [{ label: "Noch offen", value: <span className="tabular font-medium">{item.open}</span> }] : []),
           ...(item.due ? [{ label: "Fällig", value: <span className={item.due.overdue ? "font-medium text-stamp" : undefined}>{`${item.due.text} (${item.due.date})`}</span> }] : []),
-          ...(item.category ? [{ label: "Kategorie", value: item.category }] : item.suggest && suggestions ? [{ label: "Kategorie", value: <RowCategorySuggestion id={item.id} suggestions={suggestions} /> }] : []),
+          ...(item.category ? [{ label: "Kategorie", value: item.category }] : item.suggest && suggestions ? [{ label: "Kategorie", value: <RowCategorySuggestion id={item.id} suggestions={suggestions} none="noch offen" /> }] : []),
           { label: "Datum", value: item.date },
         ]}
       />

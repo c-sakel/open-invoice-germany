@@ -24,6 +24,9 @@ interface PaymentMethodOption {
   name: string;
 }
 
+/** Vorbelegung des Betragsfelds in deutscher Schreibweise; `parseDecimalInput` liest sie zurueck. */
+const centsInput = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
+
 export function PaymentForm({
   invoiceId,
   openCents,
@@ -46,7 +49,7 @@ export function PaymentForm({
   onDone?: () => void;
 }) {
   const router = useRouter();
-  const [amount, setAmount] = useState((openCents / 100).toFixed(2));
+  const [amount, setAmount] = useState(centsInput(openCents));
   const [paidAt, setPaidAt] = useState(todayIso());
   const [method, setMethod] = useState(defaultMethod);
   // Phase 8b (§42): Referenz/Notiz zur Zahlung (recordPaymentSchema.reference/note, Task 1).
@@ -127,7 +130,7 @@ export function PaymentForm({
                 falls der Nutzer vorher einen anderen Wert eingetragen hatte. */}
             <button
               type="button"
-              onClick={() => setAmount((openCents / 100).toFixed(2))}
+              onClick={() => setAmount(centsInput(openCents))}
               className={buttonClass("secondary", "sm")}
               title="Restbetrag übernehmen"
             >

@@ -41,7 +41,7 @@ export function EditorActionBar({
   return (
     <div
       data-editor-actions
-      className="sticky bottom-[var(--bottom-nav)] z-20 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-rule bg-sheet px-4 py-2 sm:-mx-6 sm:px-6 sm:py-3"
+      className="sticky bottom-[calc(var(--bottom-nav)+0.5rem)] z-20 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[var(--radius-card)] bg-sheet-raised/95 px-4 py-2.5 shadow-float ring-1 ring-rule backdrop-blur-xl max-sm:-mx-2 max-sm:px-3 sm:bottom-[calc(var(--bottom-nav)+1rem)] sm:px-5 sm:py-3"
     >
       <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-4 text-sm">
         {totals && !totals.error && (

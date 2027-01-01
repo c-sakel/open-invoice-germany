@@ -6,6 +6,7 @@
  * (dieselbe Domain/Zod wie CustomerForm/saveCustomer) und uebergibt ihn an den Aufrufer,
  * statt zu redirecten.
  */
+import { buttonClass } from "@/components/ui/Button";
 import { useRef, useState } from "react";
 import { createCustomerInline, type CreateCustomerInlineResult } from "@/app/actions/masterdata";
 import { inputCls } from "@/components/forms/fields";
@@ -115,7 +116,7 @@ export function NewCustomerDialog({ onCreated, initial }: { onCreated: (c: Inlin
 
   return (
     <>
-      <button type="button" onClick={open} className="text-xs font-medium text-pen hover:underline">
+      <button type="button" onClick={open} className={`${buttonClass("tonal", "sm")} min-h-11`}>
         + Neuen Kunden anlegen
       </button>
       {/* M5 (Abschluss-Review): `DocumentEditor` rendert seit Task 6 gar kein `<form>`
@@ -194,10 +195,10 @@ export function NewCustomerDialog({ onCreated, initial }: { onCreated: (c: Inlin
             <input className={inputCls} type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </label>
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={close} className="text-sm text-ink-muted hover:text-ink">
+            <button type="button" onClick={close} className={buttonClass("quiet")}>
               Abbrechen
             </button>
-            <button type="button" onClick={() => void submit()} disabled={busy} className="rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60">
+            <button type="button" onClick={() => void submit()} disabled={busy} className={buttonClass("primary")}>
               {busy ? "Speichern…" : "Anlegen und übernehmen"}
             </button>
           </div>

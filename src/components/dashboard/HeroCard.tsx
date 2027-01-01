@@ -40,6 +40,9 @@ export function HeroCard({ months }: { months: HeroMonth[] }) {
   const [span, setSpan] = useState<number>(12);
   const shown = lastMonths(months, span);
   const total = sumMonths(shown);
+  // Reicht der Bestand nicht so weit zurück, zeigt ein längerer Zeitraum dasselbe: nur anbieten, was mehr zeigt.
+  const spans = SPANS.filter((s, i) => i === 0 || lastMonths(months, s.months).length > lastMonths(months, SPANS[i - 1]!.months).length);
+  const active = spans.findLast((s) => s.months <= span) ?? spans[0]!;
   const big = useCountUp(total.resultCents);
   return (
     <section
@@ -64,19 +67,21 @@ export function HeroCard({ months }: { months: HeroMonth[] }) {
           </dl>
         </div>
         <div className="flex items-center gap-3 max-sm:w-full max-sm:flex-wrap max-sm:justify-between sm:flex-col sm:items-end sm:gap-2">
+          {spans.length > 1 && (
           <div role="group" aria-label="Zeitraum" className="inline-flex gap-0.5 rounded-md bg-[#0b2a8a]/25 p-1">
-            {SPANS.map((s) => (
+            {spans.map((s) => (
               <button
                 key={s.months}
                 type="button"
-                aria-pressed={s.months === span}
+                aria-pressed={s === active}
                 onClick={() => setSpan(s.months)}
-                className={`min-h-9 rounded-[0.625rem] px-2.5 sm:px-3 text-sm font-semibold transition-colors duration-200 focus-visible:outline-white ${s.months === span ? "bg-white text-[#1747d8]" : "text-white hover:bg-white/10"}`}
+                className={`min-h-9 rounded-[0.625rem] px-2.5 sm:px-3 text-sm font-semibold transition-colors duration-200 focus-visible:outline-white ${s === active ? "bg-white text-[#1747d8]" : "text-white hover:bg-white/10"}`}
               >
                 {s.label}
               </button>
             ))}
           </div>
+          )}
           <Link href="/buchhaltung/uebersicht" className="rounded px-1 text-sm font-medium text-white/90 hover:text-white hover:underline focus-visible:outline-white">
             Finanzübersicht
           </Link>

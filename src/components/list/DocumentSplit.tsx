@@ -118,7 +118,7 @@ function DocumentPreview({ item }: { item: DocumentPreviewItem }) {
           { label: "Datum", value: item.date },
         ]}
       />
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-1.5 [&>a]:px-2.5 [&>button]:px-2.5">
         <IfAllowed>
           {draftInvoice ? (
             <FinalizeButton id={menu.id} title={`${item.title}, ${item.customerName}, ${item.amount}`} />

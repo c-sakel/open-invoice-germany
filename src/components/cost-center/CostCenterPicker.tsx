@@ -54,12 +54,14 @@ export function CostCenterPicker({ kind, docId, current, options, suggestion = n
     ) : null;
   }
   return (
-    <section aria-label="Kostenstelle" className="space-y-2 card p-4 text-sm">
-      <div className="flex flex-col gap-1">
+    <section aria-label="Kostenstelle" className="space-y-2 card px-5 py-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <label htmlFor={id} className="font-medium text-ink-soft">
           Kostenstelle
         </label>
-        <CostCenterSelect id={id} value={value} onChange={choose} options={options} disabled={pending} />
+        <div className="min-w-48 flex-1 sm:max-w-72">
+          <CostCenterSelect id={id} value={value} onChange={choose} options={options} disabled={pending} />
+        </div>
       </div>
       {proposed ? (
         <p className="flex flex-wrap items-center gap-2 text-ink-soft">

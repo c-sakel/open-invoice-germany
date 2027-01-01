@@ -27,6 +27,11 @@ describe("monthStrip", () => {
     expect(monthStrip(year(), 2026, { year: 2026, month: 9 }, { year: 2026, month: 9 }).headline).toBe("Dein Buch 2026");
     expect(monthStrip(year(), 2025, { year: 2026, month: 1 }, null).headline).toBe("Dein Buch 2025 ist fertig");
   });
+  it("Belege ohne Datum: nichts heisst fertig, der Hinweis nennt die Anzahl", () => {
+    const d = monthStrip(year(), 2025, { year: 2026, month: 1 }, null, 5);
+    expect(d.headline).toBe("Dein Buch 2025");
+    expect(renderToStaticMarkup(<MonthStrip data={d} />)).toContain("5 Belege haben noch kein Datum und fehlen hier.");
+  });
   it("jeder Monat trägt seinen Stand auch als Text", () => {
     const html = renderToStaticMarkup(<MonthStrip data={monthStrip(year({ 1: { unbookedDocuments: 4 } }), 2026, { year: 2026, month: 2 }, null)} />);
     expect(html).toContain("Januar: 4 offen");
