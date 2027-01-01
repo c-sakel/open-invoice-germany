@@ -23,7 +23,7 @@ export function AccountSelect({ accounts, account, year, period }: { accounts: r
       <select
         value={account.number}
         onChange={(e) => router.push(`${REPORTS_BASE}/kontenblatt?${reportQuery({ account: e.target.value, year, period })}`, { scroll: false })}
-        className="min-h-11 w-full min-w-0 rounded-md border border-rule-strong bg-sheet px-3 text-sm focus:border-pen"
+        className="min-h-9 w-full min-w-0 rounded-md border border-rule-strong bg-sheet px-3 text-sm focus:border-pen"
       >
         {list.map((a) => <option key={a.number} value={a.number}>{a.number} {a.name}</option>)}
       </select>

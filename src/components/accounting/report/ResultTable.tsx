@@ -56,20 +56,23 @@ export function ResultTable({ caption, columns, groups, rows, year, period }: Pr
   // Beginn der Blöcke für die senkrechte Linie.
   const starts = new Set<number>();
   (groups ?? []).reduce((at, g) => (starts.add(at), at + g.span), 0);
+  const ends = new Set([...starts].map((i) => i - 1).concat(columns.length - 1));
   starts.delete(0);
+  /** Rand einer Zelle: am Handy steht nur die erste Spalte, sonst hat jeder Block rechts Luft. */
+  const edge = (i: number): string => `${i === 0 ? "pr-3 md:pr-0" : "hidden md:table-cell"} ${ends.has(i) ? "md:pr-3" : ""} ${starts.has(i) ? "border-l border-rule" : ""}`;
 
   const values = (cells: readonly string[]) =>
     cells.map((c, i) => (
-      <td key={columns[i]! + i} className={`tabular whitespace-nowrap py-2 pl-3 text-right align-top ${i === 0 ? "pr-3 md:pr-0" : "hidden font-normal text-ink-soft md:table-cell"} ${i === cells.length - 1 ? "md:pr-3" : ""} ${starts.has(i) ? "border-l border-rule" : ""}`}>
+      <td key={columns[i]! + i} className={`tabular whitespace-nowrap py-1 pl-3 text-right align-top leading-8 ${i === 0 ? "" : "font-normal text-ink-soft"} ${edge(i)}`}>
         {c}
       </td>
     ));
   const button = (key: string, label: React.ReactNode, meta: string, help?: string) => (
-    <button type="button" aria-expanded={open.has(key)} onClick={() => toggle(key)} title={help} className="group flex min-h-8 w-full items-start gap-1.5 text-left">
+    <button type="button" aria-expanded={open.has(key)} onClick={() => toggle(key)} title={help} className="group flex min-h-8 w-full items-start gap-1.5 py-1.5 text-left leading-5">
       <NavIcon name="chevron-right" className={`mt-0.5 h-4 w-4 shrink-0 text-ink-muted transition-transform ${open.has(key) ? "rotate-90" : ""}`} />
       <span className="min-w-0">
         <span className="group-hover:underline [overflow-wrap:anywhere]">{label}</span>
-        {meta === "" ? null : <span className="block text-[0.8125rem] font-normal text-ink-muted md:hidden">{meta}</span>}
+        {meta === "" ? null : <span className="block text-[0.8125rem] whitespace-pre-line font-normal text-ink-muted md:hidden">{meta}</span>}
       </span>
     </button>
   );
@@ -90,7 +93,7 @@ export function ResultTable({ caption, columns, groups, rows, year, period }: Pr
           <tr className="border-b border-rule-strong">
             <th scope="col" className="py-2 pl-3 font-medium">Posten</th>
             {columns.map((c, i) => (
-              <th key={c + i} scope="col" className={`py-2 pl-3 text-right font-medium ${i === 0 ? "pr-3 md:pr-0" : "hidden md:table-cell"} ${i === columns.length - 1 ? "md:pr-3" : ""} ${starts.has(i) ? "border-l border-rule" : ""}`}>{c}</th>
+              <th key={c + i} scope="col" className={`py-2 pl-3 text-right font-medium ${edge(i)}`}>{c}</th>
             ))}
           </tr>
         </thead>
@@ -100,11 +103,11 @@ export function ResultTable({ caption, columns, groups, rows, year, period }: Pr
             return (
               <Fragment key={r.key}>
                 <tr data-row={r.key} className={`border-t border-rule ${KIND_CLS[r.kind]}`}>
-                  <th scope="row" className={`py-2 font-[inherit] ${r.level === 1 ? "pl-7" : "pl-3"}`}>
+                  <th scope="row" className={`py-1 align-top ${r.kind === "line" ? "font-normal" : "font-semibold"} ${r.level === 1 ? "pl-7" : "pl-3"}`}>
                     {r.accounts.length > 0 ? button(r.key, label, r.meta, r.help) : (
-                      <span className={`block ${r.kind === "line" ? "pl-5.5" : ""}`} title={r.help}>
+                      <span className={`block py-1.5 leading-5 ${r.kind === "line" ? "pl-5.5" : ""}`} title={r.help}>
                         <span className="[overflow-wrap:anywhere]">{label}</span>
-                        {r.meta === "" ? null : <span className="block text-[0.8125rem] font-normal text-ink-muted md:hidden">{r.meta}</span>}
+                        {r.meta === "" ? null : <span className="block text-[0.8125rem] whitespace-pre-line font-normal text-ink-muted md:hidden">{r.meta}</span>}
                       </span>
                     )}
                   </th>
@@ -118,7 +121,7 @@ export function ResultTable({ caption, columns, groups, rows, year, period }: Pr
                   return (
                     <Fragment key={key}>
                       <tr data-account={a.number} className="text-ink-soft">
-                        <th scope="row" className="py-1 pl-7 font-normal">{button(key, `${a.number} ${a.name}`, a.meta)}</th>
+                        <th scope="row" className="py-1 pl-7 align-top font-normal">{button(key, `${a.number} ${a.name}`, a.meta)}</th>
                         {values(a.cells)}
                       </tr>
                       {open.has(key) ? (

@@ -5,6 +5,7 @@
  * markieren, USt-Jahreseinstellungen, ZM-Zeitraum und Kontenplan gibt es nur in der Oberfläche und hier bewusst nicht.
  */
 import { z } from "zod";
+import { RESULT_PERIOD_PATTERN } from "@/domain/accounting/report/bwa/period";
 import {
   ASSET_GROUPS,
   ASSET_METHODS,
@@ -35,6 +36,16 @@ export { reportYearQuerySchema };
 
 /** Sondervorauszahlung, Kurzauswertung, Anlagenspiegel: Jahr und optional Formularjahr. */
 export const reportYearOnlyQuerySchema = reportYearQuerySchema;
+
+/** BWA und GuV: Jahr und Zeitraum (`MM`, `Q1`..`Q4` oder `YEAR`, Standard ganzes Jahr). */
+export const resultQuerySchema = z.object({ year: reportYearQuerySchema.shape.year, period: z.string().regex(RESULT_PERIOD_PATTERN, "Zeitraum: 01 bis 12, Q1 bis Q4 oder YEAR").default("YEAR") });
+
+/** Kontenblatt: Konto, Jahr, Zeitraum und Seite. */
+export const accountSheetQuerySchema = resultQuerySchema.extend({
+  account: z.coerce.number("Konto: ganze Zahl").int("Konto: ganze Zahl").min(1).max(99_999_999),
+  offset: z.coerce.number().int().min(0).max(10_000_000).default(0),
+  limit: z.coerce.number().int().min(1).max(1000).default(200),
+});
 
 /** ZM: Jahr und Zeitraum (`MM` oder `Q1`..`Q4`); ein Formularjahr gibt es nicht (CSV-Version des Portals). */
 export const zmQuerySchema = z.object({ year: reportYearQuerySchema.shape.year, period: reportPeriodKeySchema });

@@ -14,6 +14,9 @@ import { disposeFixedAsset } from "@/domain/accounting/asset/dispose";
 import { getAsset, listAssetCandidates, listAssets } from "@/domain/accounting/asset/read";
 import { assetRegister } from "@/domain/accounting/asset/register";
 import { bookWithdrawal } from "@/domain/accounting/withdrawal";
+import { getAccountSheet } from "@/domain/accounting/report/account-sheet";
+import { getBwa } from "@/domain/accounting/report/bwa/bwa";
+import { getGuv } from "@/domain/accounting/report/bwa/guv";
 import { getEuerReport } from "@/domain/accounting/report/euer/report";
 import { decideTenDay, listTenDayCandidates } from "@/domain/accounting/report/euer/ten-day";
 import { getReportDeviation, listSnapshots } from "@/domain/accounting/report/snapshot";
@@ -36,13 +39,15 @@ import {
   vatPeriodQuerySchema,
   withdrawalSchema,
 } from "@/schemas/accounting-report";
-import { depreciationPreviewQuerySchema, reportApiIdSchema, tenDayQuerySchema, zmQuerySchema } from "@/schemas/accounting-report-api";
+import { accountSheetQuerySchema, depreciationPreviewQuerySchema, reportApiIdSchema, resultQuerySchema, tenDayQuerySchema, zmQuerySchema } from "@/schemas/accounting-report-api";
 import {
+  serializeAccountSheet,
   serializeAssetCandidate,
   serializeAssetDetail,
   serializeAssetListItem,
   serializeAssetRegister,
   serializeAssetWrite,
+  serializeBwa,
   serializeCancel,
   serializeDepreciationPreview,
   serializeDepreciationReverse,
@@ -50,6 +55,7 @@ import {
   serializeDeviation,
   serializeDispose,
   serializeEuerReport,
+  serializeGuv,
   serializeSnapshot,
   serializeSpecialPrepayment,
   serializeSummary,
@@ -108,6 +114,18 @@ export async function readZmCsv(orgId: string, raw: unknown): Promise<{ bytes: U
 export async function readSummary(orgId: string, raw: unknown) {
   const q = reportYearQuerySchema.strict().parse(raw);
   return serializeSummary(await getSummary(orgId, { ...q, now: clock() }));
+}
+
+export async function readBwa(orgId: string, raw: unknown) {
+  return serializeBwa(await getBwa(orgId, { ...resultQuerySchema.strict().parse(raw), now: clock() }));
+}
+
+export async function readGuv(orgId: string, raw: unknown) {
+  return serializeGuv(await getGuv(orgId, { ...resultQuerySchema.strict().parse(raw), now: clock() }));
+}
+
+export async function readAccountSheet(orgId: string, raw: unknown) {
+  return serializeAccountSheet(await getAccountSheet(orgId, accountSheetQuerySchema.strict().parse(raw)));
 }
 
 export async function readSnapshots(orgId: string, raw: unknown) {

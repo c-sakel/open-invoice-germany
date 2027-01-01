@@ -92,7 +92,7 @@ export function AdvisorSettingsForm({ initial }: { initial: AdvisorSettingsView 
       {error === null ? null : <ErrorBanner message={error} />}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" variant="primary" disabled={busy}>{busy ? "Speichert …" : "Speichern"}</Button>
-        {saved && !busy ? <span role="status" className="text-sm text-seal">Gespeichert.</span> : null}
+        {saved && !busy ? <span role="status" className="text-sm text-ledger">Gespeichert.</span> : null}
       </div>
     </form>
   );

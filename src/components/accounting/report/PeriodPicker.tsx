@@ -7,7 +7,7 @@ import { NavIcon } from "@/components/shell/NavIcons";
 import { MONTH_NAMES } from "./report-ui";
 import { neighbourPeriod, reportQuery } from "./result-ui";
 
-const selectCls = "min-h-11 min-w-0 rounded-md border border-rule-strong bg-sheet px-3 text-sm focus:border-pen";
+const selectCls = "min-h-9 min-w-0 rounded-md border border-rule-strong bg-sheet px-3 text-sm focus:border-pen";
 
 interface Props {
   base: string;
@@ -26,7 +26,7 @@ export function PeriodPicker({ base, years, year, period, extra }: Props) {
   const arrow = (step: -1 | 1, label: string) => {
     const to = neighbourPeriod(year, period, step, years);
     const icon = <NavIcon name={step < 0 ? "chevron-left" : "chevron-right"} className="h-4 w-4" />;
-    const cls = `${buttonClass("secondary")} w-11 shrink-0 px-0`;
+    const cls = `${buttonClass("secondary", "sm")} w-9 shrink-0 px-0`;
     return to === null ? (
       <span aria-hidden="true" className={`${cls} opacity-40`}>{icon}</span>
     ) : (

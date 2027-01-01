@@ -13,6 +13,8 @@ export interface ResultTableData {
 }
 
 const join = (...parts: (string | false)[]): string => parts.filter((p) => p !== false && p !== "").join(", ");
+/** Zweite Zeile der Kurzangabe am Handy. */
+const since = (text: string, cents: number | null): string => (cents === null ? text : `${text}${text === "" ? "" : "\n"}seit Januar ${formatCents(cents)}`);
 /** Das Ergebnis ist die Hauptsache und bekommt die stärkste Zeile. */
 const TOTAL_KEYS: ReadonlySet<string> = new Set(["ergebnis", "17"]);
 
@@ -40,13 +42,13 @@ export function bwaTable(r: Pick<BwaReport, "period" | "year" | "periodLabel" | 
       level: 0,
       kind: TOTAL_KEYS.has(x.key) ? "total" : x.type === "SUM" ? "sum" : "line",
       cells: [...figures(x.period, prevPeriod), ...(showCumulative ? figures(x.cumulative, prevCumulative) : [])],
-      meta: join(percentText(x.period.shareTenths), x.period.previousCents !== null && `Vorjahr ${formatCents(x.period.previousCents)}`, showCumulative && `seit Januar ${formatCents(x.cumulative.cents)}`),
+      meta: since(join(percentText(x.period.shareTenths), x.period.previousCents !== null && `Vorjahr ${formatCents(x.period.previousCents)}`), showCumulative ? x.cumulative.cents : null),
       sign: x.cost ? -1 : 1,
       accounts: x.accounts.map((a) => ({
         number: a.accountNumber,
         name: a.name,
         cells: account(a),
-        meta: join(a.previousCents !== null && `Vorjahr ${formatCents(a.previousCents)}`, showCumulative && `seit Januar ${formatCents(a.cumulativeCents)}`),
+        meta: since(join(a.previousCents !== null && `Vorjahr ${formatCents(a.previousCents)}`), showCumulative ? a.cumulativeCents : null),
       })),
     })),
   };
@@ -61,7 +63,8 @@ export function guvTable(r: Pick<GuvReport, "previousResultCents">, visible: rea
     rows: visible.map((x) => ({
       key: x.key,
       mark: x.mark,
-      label: x.label,
+      // Am Handy darf „Jahresüberschuss/Jahresfehlbetrag“ nach dem Schrägstrich umbrechen.
+      label: x.label.replace("/", "/\u200b"),
       level: x.level,
       kind: TOTAL_KEYS.has(x.key) ? "total" : x.type === "SUM" ? "sum" : "line",
       cells: cells(x.cents, x.previousCents),

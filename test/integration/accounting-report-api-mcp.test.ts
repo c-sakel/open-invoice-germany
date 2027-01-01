@@ -26,6 +26,9 @@ import * as PrepayRoute from "@/app/api/v1/Accounting/Report/SpecialPrepayment/r
 import * as ZmRoute from "@/app/api/v1/Accounting/Report/Zm/route";
 import * as ZmCsvRoute from "@/app/api/v1/Accounting/Report/Zm/csv/route";
 import * as SummaryRoute from "@/app/api/v1/Accounting/Report/Summary/route";
+import * as BwaRoute from "@/app/api/v1/Accounting/Report/Bwa/route";
+import * as GuvRoute from "@/app/api/v1/Accounting/Report/Guv/route";
+import * as AccountSheetRoute from "@/app/api/v1/Accounting/Report/AccountSheet/route";
 import * as SnapshotRoute from "@/app/api/v1/Accounting/Report/Snapshot/route";
 import * as DeviationRoute from "@/app/api/v1/Accounting/Report/Deviation/route";
 import * as TenDayRoute from "@/app/api/v1/Accounting/Report/TenDay/route";
@@ -169,6 +172,30 @@ describe("Berichte lesen: REST und MCP liefern dasselbe", () => {
     expect(await same(PrepayRoute, "get_special_prepayment", { year: YEAR })).toMatchObject({ objectName: "SpecialPrepayment", disclaimer: REPORT_DISCLAIMER, required: false });
     expect(await same(SummaryRoute, "get_report_summary", { year: YEAR, formYear: FORM })).toMatchObject({ objectName: "ReportSummary", disclaimer: REPORT_DISCLAIMER });
     expect(await same(RegisterRoute, "get_asset_register", { year: YEAR, formYear: FORM })).toMatchObject({ objectName: "AssetRegister", disclaimer: REPORT_DISCLAIMER, year: YEAR });
+  });
+
+  it("BWA, GuV und Kontenblatt: gleiche Zahlen, ohne Adressen und Sätze der Oberfläche", async () => {
+    const bwa = await same(BwaRoute, "get_bwa", { year: YEAR, period: "YEAR" });
+    expect(bwa).toMatchObject({ objectName: "Bwa", disclaimer: REPORT_DISCLAIMER, year: YEAR, period: "YEAR" });
+    expect(bwa).not.toHaveProperty("sentences");
+    expect(JSON.stringify(bwa)).not.toContain("/buchhaltung/");
+    const guv = await same(GuvRoute, "get_guv", { year: YEAR, period: "YEAR" });
+    expect(guv).toMatchObject({ objectName: "Guv", disclaimer: REPORT_DISCLAIMER });
+    // Erlös 1.000,00 netto, Bürobedarf 100,00 netto.
+    expect((bwa.totals as { resultCents: number }).resultCents).toBe(90_000);
+    expect(guv.resultCents).toBe(90_000);
+
+    const revenue = (bwa.rows as { key: string; accounts: { accountNumber: number }[] }[]).find((r) => r.key === "umsatz")!.accounts[0]!.accountNumber;
+    const sheet = await same(AccountSheetRoute, "get_account_sheet", { account: revenue, year: YEAR });
+    expect(sheet).toMatchObject({ objectName: "AccountSheet", account: { number: revenue }, openingCents: 0, creditCents: 100_000, closingCents: -100_000, total: 1 });
+    expect(JSON.stringify(sheet)).not.toContain("/buchhaltung/");
+
+    // Ohne Zeitraum gilt das ganze Jahr.
+    expect((await get(BwaRoute, { year: YEAR })).body.data).toMatchObject({ period: "YEAR" });
+    for (const q of [{ year: YEAR, period: "13" }, { year: YEAR, foo: "1" }, { period: "01" }] as Record<string, string | number>[]) expect((await get(BwaRoute, q)).status).toBe(400);
+    expect((await get(AccountSheetRoute, { year: YEAR })).status).toBe(400);
+    const unknown = await get(AccountSheetRoute, { year: YEAR, account: 77_777_777 });
+    expect(unknown.body.error?.reason).toBe("ACCOUNT_UNKNOWN");
   });
 
   it("ZM: Bericht und Portal-Datei (Content-Type, Dateiname, ohne BOM)", async () => {

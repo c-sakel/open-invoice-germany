@@ -109,7 +109,7 @@ export function AdvisorSendForm({ company, to, year, period, files, missing, pre
         <textarea value={text} onChange={(e) => setOwnText(e.target.value)} maxLength={5000} rows={12} className={inputCls} />
       </label>
       {error === null ? null : <ErrorBanner message={error} />}
-      {done === null ? null : <p role="status" className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm font-medium text-seal">{done}</p>}
+      {done === null ? null : <p role="status" className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm font-medium text-ledger">{done}</p>}
       <Button variant="primary" onClick={send} disabled={busy || !ready || chosen.length === 0}>
         {busy ? "Sendet …" : chosen.length === 0 ? "Wähle mindestens eine Auswertung" : `Jetzt senden (${count} ${count === 1 ? "Datei" : "Dateien"})`}
       </Button>
