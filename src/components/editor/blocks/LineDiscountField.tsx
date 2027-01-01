@@ -39,7 +39,7 @@ export function LineDiscountField({ line, dispatch }: { line: DraftLine; dispatc
     <div>
       <div className="flex items-center gap-1">
         <input
-          className={`${inputDenseCls} w-full min-w-0 flex-1`}
+          className={`${inputDenseCls} min-h-10 w-full min-w-0 flex-1`}
           value={value}
           aria-label={mode === "percent" ? "Rabatt in Prozent" : `Rabatt in ${sym}`}
           onChange={(e) =>
@@ -54,7 +54,7 @@ export function LineDiscountField({ line, dispatch }: { line: DraftLine; dispatc
           type="button"
           onClick={() => setMode((m) => (m === "percent" ? "amount" : "percent"))}
           title={`Rabatt-Art wechseln (% / ${sym})`}
-          className="shrink-0 rounded bg-sheet shadow-card ring-1 ring-inset ring-rule px-1.5 py-1 text-xs text-ink-muted hover:bg-paper"
+          className="min-h-10 shrink-0 rounded bg-sheet shadow-card ring-1 ring-inset ring-rule px-1.5 py-1 text-xs text-ink-muted hover:bg-paper"
         >
           {mode === "percent" ? "%" : sym}
         </button>

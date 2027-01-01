@@ -104,7 +104,7 @@ export function DataTable<T>({ rows, columns, rowKey, rowHref, empty, caption, s
         {rows.map((row) => {
           const titleContent = titles.map((c) => <span key={c.key}>{(c.mobileCell ?? c.cell)(row)}</span>);
           return (
-            <Row key={rowKey(row)} as="li" id={rowKey(row)} split={split} className={`px-1 py-3.5${selects.length > 0 ? " flex items-start gap-3" : ""}`}>
+            <Row key={rowKey(row)} as="li" id={rowKey(row)} split={split} className={selects.length > 0 ? "flex items-start gap-3 px-1 py-3.5" : "px-1 py-3.5"}>
               {selects.length > 0 && <div className="empty:hidden">{selects.map((c) => mobileOf(c, row))}</div>}
               <div className="min-w-0 flex-1">
               <div className="flex items-baseline justify-between gap-3">
