@@ -8,6 +8,7 @@ import { berlinDateKey } from "@/lib/berlin-time";
 import { getActiveOrg } from "@/lib/org";
 import { searchParam } from "@/schemas/list-search";
 import type { ExpenseSource } from "@/schemas/expense";
+import { costCenterOptions } from "@/domain/cost-center/manage";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +40,7 @@ export default async function NeueAusgabePage({ searchParams }: { searchParams: 
           <Card>
             <ExpenseForm
               source={prefill?.source}
+              costCenters={await costCenterOptions(org.id)}
               values={{ name: prefill?.name ?? "", interval: prefill?.interval ?? "MONTHLY", amountCents: prefill?.amountCents ?? null, nextDue: prefill?.nextDue ?? berlinDateKey(now), receiptExpected: true, cancelNote: null, remindOn: null }}
             />
           </Card>

@@ -61,6 +61,8 @@ export interface DocInput {
   roundingCents?: number;
   /** Nur Journal: Anteile im One-Stop-Shop; fehlt bei allen anderen Belegen und im DATEV-Export ohne Journal. */
   oss?: DocOss | null;
+  /** Kostenstelle fuer das DATEV-Feld KOST1 (nur DATEV-Export; das Journal traegt keine). */
+  kost1?: string | null;
 }
 
 export interface PaymentInput {
@@ -85,6 +87,8 @@ export interface PaymentInput {
   bankIban?: string | null;
   /** Mehrere Bankumsaetze mit verschiedenen IBANs tragen diese Zahlung: Geldkonto nicht eindeutig. */
   bankIbanAmbiguous?: boolean;
+  /** Kostenstelle der Rechnung fuer das DATEV-Feld KOST1 (nur DATEV-Export, nur bei Skonto). */
+  kost1?: string | null;
 }
 
 export interface MappingLookup {

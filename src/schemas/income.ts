@@ -7,6 +7,7 @@ import { MAX_JOURNAL_CENTS } from "@/domain/accounting/constants";
 import { INCOME_KINDS, INCOME_PAYMENT_METHODS, INCOME_TAX_SCHEMES } from "@/domain/income/types";
 import { MAX_INCOMING_REST_BODY_BYTES } from "@/domain/incoming/limits";
 import { isValidIsoDay } from "@/schemas/incoming";
+import { costCenterIdSchema } from "./cost-center";
 
 const AMOUNT = "Betrag: von 0,00 bis 21.474.836,47 EUR";
 const cents = z.number(AMOUNT).int(AMOUNT).min(0, AMOUNT).max(MAX_JOURNAL_CENTS, AMOUNT);
@@ -42,6 +43,8 @@ export const incomeSaveSchema = z
     note: text(2_000).nullable().default(null),
     /** Nur bei Korrektur: die gebuchte Einnahme, die korrigiert wird. */
     correctsId: id.nullable().default(null),
+    /** Ohne Angabe bleibt die Kostenstelle, wie sie ist. */
+    costCenterId: costCenterIdSchema.optional(),
   })
   .strict();
 export type IncomeSaveInput = z.input<typeof incomeSaveSchema>;

@@ -12,6 +12,8 @@ import { availableActions } from "@/domain/document/actions";
 import { applyCustomerComboFilter, loadComboCustomer } from "@/domain/customer/list";
 import { listPaymentMethods } from "@/domain/payment-method/manage";
 import { listTags } from "@/domain/tag/manage";
+import { costCenterFilterOptions } from "@/domain/cost-center/manage";
+import { costCenterField } from "@/components/cost-center/cost-center-ui";
 import { tagsForDocuments } from "@/domain/tag/list";
 import { TagChips } from "@/components/tags/TagChips";
 import { resolveDefaultPaymentMethodCode } from "@/domain/payment-method/default";
@@ -115,6 +117,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
     type: firstOf(sp.type),
     customerId: firstOf(sp.customerId),
     productId: firstOf(sp.productId),
+    costCenterId: firstOf(sp.costCenterId),
     minCents: firstOf(sp.minCents),
     maxCents: firstOf(sp.maxCents),
     paymentMethodId: firstOf(sp.paymentMethodId),
@@ -143,7 +146,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
   // deshalb sequenziell statt im selben Promise.all wie unten.
   await applyCustomerComboFilter(org.id, rawFilter);
 
-  const [[result, tabCounts, headline], allPaymentMethods, docSettings, comboCustomer, tags] = await Promise.all([
+  const [[result, tabCounts, headline], allPaymentMethods, docSettings, comboCustomer, tags, costCenters] = await Promise.all([
     loadOverview(org.id, rawFilter, now),
     listPaymentMethods(org.id),
     loadDocumentSettings(org.id),
@@ -151,6 +154,7 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
     loadComboCustomer(org.id, rawFilter),
     // Phase 13d, Task 4: Tag-Filteroptionen (FilterBar-Feld "tag").
     listTags(org.id),
+    costCenterFilterOptions(org.id),
   ]);
   const activePaymentMethods = allPaymentMethods.filter((m) => m.isActive && m.code !== "SKONTO");
   const paymentMethodOptions = activePaymentMethods.map((m) => ({ code: m.code, name: m.name }));
@@ -215,10 +219,11 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
     { type: "date", name: "to", label: "Bis" },
     // Phase 13d, Task 4: Tag-Filter — Aufloesung in listInvoices (docIdsForTag).
     { type: "select", name: "tag", label: "Tag", options: tags.map((t) => ({ value: t.id, label: t.name })) },
+    ...costCenterField("costCenterId", costCenters),
   ];
 
-  // Sammel-Storno (18c): waehlbar sind nur Zeilen, fuer die der Einzelstorno angeboten wird.
-  const selectableIds = result.rows.filter((inv) => invoiceActions(inv).includes("CANCEL")).map((inv) => inv.id);
+  // Jede Zeile ist waehlbar; was eine Sammelaktion nicht kann, sagt ihr Dialog je Rechnung.
+  const selectableIds = result.rows.map((inv) => inv.id);
 
   const menuOf = (inv: InvoiceListRow): ComponentProps<typeof RowActionsMenu> => ({
     kind: "INVOICE",

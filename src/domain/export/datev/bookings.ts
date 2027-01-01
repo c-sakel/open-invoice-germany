@@ -86,6 +86,8 @@ function buildCells(c: {
   skontoCents?: number;
   bookingText: string;
   info: [string, string][];
+  /** Feld 37 (KOST1); leer = ohne Kostenstelle. */
+  kost1?: string | null;
   euVatId?: string;
   extra?: [string, string];
   lockBatch: boolean;
@@ -108,6 +110,7 @@ function buildCells(c: {
     m.set(21 + i * 2, text(art, 20));
     m.set(22 + i * 2, text(inhalt, 210));
   });
+  if (c.kost1) m.set(37, c.kost1);
   if (c.euVatId) m.set(40, c.euVatId);
   if (c.extra) {
     m.set(48, text(c.extra[0], 20));
@@ -196,6 +199,7 @@ export function bookDocument(doc: DocInput, ctx: BookingContext): ItemResult | D
         belegfeld2,
         bookingText: plan.bookingText,
         info,
+        kost1: doc.kost1,
         euVatId,
         extra,
         lockBatch: ctx.settings.lockBatch,
@@ -224,6 +228,7 @@ export function bookDocument(doc: DocInput, ctx: BookingContext): ItemResult | D
         belegfeld1: belegfeld(doc.number),
         bookingText: text(`Abzug Anzahlung ${doc.number} ${doc.buyerName}`, 60),
         info,
+        kost1: doc.kost1,
         lockBatch: ctx.settings.lockBatch,
         dueDate: doc.dueDate,
         reversal: false,
@@ -301,6 +306,8 @@ export function bookPayments(payments: PaymentInput[], ctx: BookingContext): (It
         skontoCents,
         bookingText: `${reversal ? "Gegenbuchung Zahlung" : "Zahlung"} ${p.invoiceNumber} ${p.buyerName}`,
         info,
+        // Nur der Skonto wird auf ein Erloeskonto gebucht; die Zahlung selbst gehoert zu keiner Kostenstelle.
+        kost1: skontoCents === undefined ? null : p.kost1,
         lockBatch: ctx.settings.lockBatch,
         reversal: useGu,
       }),

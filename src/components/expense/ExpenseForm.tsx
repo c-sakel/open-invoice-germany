@@ -6,6 +6,8 @@ import { saveExpenseAction } from "@/app/actions/expense";
 import type { ActionResult } from "@/app/actions/result";
 import { ActionForm } from "@/components/forms/ActionForm";
 import { CheckboxField, ErrorBanner, SelectField, SubmitButton, TextAreaField, TextField } from "@/components/forms/fields";
+import { optionText } from "@/components/cost-center/cost-center-ui";
+import type { CostCenterOption } from "@/domain/cost-center/manage";
 import { fromCents } from "@/lib/editor/parse";
 import { EXPENSE_INTERVAL_LABELS, EXPENSE_INTERVALS, type ExpenseInterval, type ExpenseSource } from "@/schemas/expense";
 
@@ -19,9 +21,10 @@ export interface ExpenseFormValues {
   receiptExpected: boolean;
   cancelNote: string | null;
   remindOn: string | null;
+  costCenterId?: string | null;
 }
 
-export function ExpenseForm({ id, source, values }: { id?: string; source?: ExpenseSource; values: ExpenseFormValues }) {
+export function ExpenseForm({ id, source, values, costCenters = [] }: { id?: string; source?: ExpenseSource; values: ExpenseFormValues; costCenters?: readonly CostCenterOption[] }) {
   const [state, action] = useActionState(saveExpenseAction, START);
   return (
     <ActionForm action={action} state={state} className="space-y-4">
@@ -41,6 +44,12 @@ export function ExpenseForm({ id, source, values }: { id?: string; source?: Expe
         <TextField label="Nächster Termin" name="nextDue" type="date" required defaultValue={values.nextDue} />
       </div>
       <CheckboxField label="Dazu kommt jedes Mal ein Beleg" name="receiptExpected" defaultChecked={values.receiptExpected} hint="Ausschalten, wenn nur abgebucht wird, zum Beispiel bei der Miete." />
+      {costCenters.length > 0 ? (
+        <SelectField
+          label="Kostenstelle" name="costCenterId" defaultValue={values.costCenterId ?? ""} hint="Wird bei den Belegen dazu vorgeschlagen."
+          options={[{ value: "", label: "Keine" }, ...costCenters.map((c) => ({ value: c.id, label: optionText(c) }))]}
+        />
+      ) : null}
       <details open={values.cancelNote !== null || values.remindOn !== null}>
         <summary className="cursor-pointer text-sm font-medium text-ink">Kündigungsfrist merken</summary>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">

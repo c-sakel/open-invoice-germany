@@ -15,11 +15,13 @@ import { isValidCreditorId, isValidMandateReference, normalizeCreditorId } from 
 import { CARD_NETWORK_PATTERN, truncatePanInput } from "@/lib/payment-card";
 import { parseRateMicros } from "@/domain/fx/decimal";
 import { DOC_LANGUAGES } from "@/lib/i18n/doc";
+import { BULK_CANCEL_MAX } from "./bulk-limits";
 import { productStockFields } from "./stock";
 import { OssCategorySchema } from "./oss";
 import { taxRateSchema } from "./tax-rate";
 import { EAS_CODES, validateEndpoint } from "@/lib/einvoice/eas";
 import { MAX_UNIT_PRICE_MILLI_CENTS, milliCentsToCents } from "@/lib/money";
+import { costCenterFilterSchema, costCenterIdSchema } from "./cost-center";
 
 /** Belegsprache (Phase 16b): de | en. */
 export const DocLanguageSchema = z.enum(DOC_LANGUAGES);
@@ -639,6 +641,8 @@ export const invoiceHeaderFields = {
   subject: z.string().max(200).optional(),
   orderNumber: z.string().max(100).optional(),
   internalReference: z.string().max(100).optional(),
+  // Rein intern, nie auf dem Beleg; die einzige Angabe, die auch nach dem Festschreiben aenderbar bleibt.
+  costCenterId: costCenterIdSchema.optional(),
   // Fix-Welle (K2): explizit als null sendbar — der Client sendet null, wenn das Feld
   // im Editor geleert wurde, damit der Server die Referenz aktiv entfernt statt sie
   // unveraendert zu lassen (Zod-Boundary, Domain siehe invoice/update.ts).
@@ -917,10 +921,20 @@ export const cancelInvoiceSchema = z.object({
 export type CancelInvoiceInput = z.infer<typeof cancelInvoiceSchema>;
 
 // Phase 18c: Sammel-Storno (je Beleg ein eigener Storno, siehe src/domain/invoice/bulk-cancel.ts).
-export const BULK_CANCEL_MAX = 50;
+export { BULK_CANCEL_MAX };
 const bulkIds = z.array(z.string().trim().min(1).max(64)).min(1).max(BULK_CANCEL_MAX);
 export const bulkCancelSchema = z.object({ ids: bulkIds, reason: z.string().trim().min(1, "Bitte einen Grund angeben.").max(500) });
 export const bulkCancelPreviewSchema = z.object({ ids: bulkIds });
+
+/** Sammelversand und Sammel-PDF der Rechnungsliste (hoechstens 50, wie beim Sammel-Storno). */
+export const bulkSendPreviewSchema = z.object({ ids: bulkIds });
+/** `to` und `logCount` stammen aus der Vorschau: Weicht der Stand ab, wird diese Rechnung nicht gesendet. */
+export const bulkSendSchema = z.object({
+  items: z
+    .array(z.object({ id: z.string().trim().min(1).max(64), to: z.string().trim().min(1).max(320), logCount: z.number().int().min(0) }))
+    .min(1)
+    .max(BULK_CANCEL_MAX),
+});
 /** Mehrere Rechnungen als bezahlt markieren (Liste): je Rechnung der volle offene Betrag, siehe src/domain/invoice/bulk-payment.ts. */
 export const bulkPaymentSchema = z.object({ ids: bulkIds, paidOn: z.iso.date("Bitte ein gültiges Datum angeben."), method: PaymentMethod });
 export type BulkPaymentInput = z.infer<typeof bulkPaymentSchema>;
@@ -1007,6 +1021,7 @@ export const invoiceListFilterSchema = z.object({
   customerId: z.string().min(1).optional(),
   // Rechnungen mit mindestens einer Position dieses Artikels.
   productId: z.string().min(1).optional(),
+  costCenterId: costCenterFilterSchema.optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   minCents: z.coerce.number().int().optional(),

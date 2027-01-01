@@ -10,6 +10,7 @@
  *
  * Interne Angaben (Begründung, interne Notizen) stehen weder im Stapel noch im Protokoll.
  */
+import { kost1ByEntry } from "@/domain/cost-center/journal";
 import { incomeRefs } from "@/domain/income/refs";
 import type { Prisma } from "@/generated/prisma/client";
 import { berlinDateKey, berlinMonthKey } from "@/lib/berlin-time";
@@ -317,6 +318,9 @@ export async function buildJournalBatch(tx: Tx, orgId: string, req: JournalBatch
     return account;
   };
   const invoices = await invoiceRefs(tx, orgId, entries);
+  // Kostenstelle nur auf Zeilen mit einem Erlös- oder Aufwandskonto; Geld-, Steuer- und Personenkonten tragen keine.
+  const kost1 = await kost1ByEntry(tx, orgId, entries);
+  const resultAccounts = new Set(ledger.filter((a) => a.kind === "REVENUE" || a.kind === "EXPENSE").map((a) => a.number));
   // Einnahmen mit abgelegter Datei bekommen einen Beleglink.
   const withFile = new Set<string>();
   for (const ids of chunkIds(entries.flatMap((e) => (e.origin === "INCOME" && e.originId !== null ? [e.originId] : [])))) {
@@ -380,6 +384,8 @@ export async function buildJournalBatch(tx: Tx, orgId: string, req: JournalBatch
       if (x.buKey !== null) m.set(9, x.buKey);
       if (links && receipt !== null) m.set(20, `BEDI "${receipt}"`);
       info.forEach(([art, inhalt], i) => m.set(21 + i * 2, text(art, 20)).set(22 + i * 2, text(inhalt, 210)));
+      const kost = kost1.get(e.id);
+      if (kost !== undefined && ((!x.accountIsPerson && resultAccounts.has(x.account)) || (!x.counterIsPerson && resultAccounts.has(x.counterAccount)))) m.set(37, kost);
       if (eu.value !== null) m.set(40, eu.value);
       return m;
     });

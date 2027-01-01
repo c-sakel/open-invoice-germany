@@ -48,6 +48,7 @@ export interface ExpenseView {
   amountCents: number;
   receiptExpected: boolean;
   cancelNote: string | null;
+  costCenterId: string | null;
   remindOn: string | null;
   /** Erinnerungstag erreicht und noch nicht erledigt. */
   reminderDue: boolean;
@@ -238,6 +239,7 @@ async function compute(orgId: string, now: Date, until?: string): Promise<Comput
       amountCents: e.amountCents,
       receiptExpected: e.receiptExpected,
       cancelNote: e.cancelNote,
+      costCenterId: e.costCenterId,
       remindOn,
       reminderDue: remindOn !== null && remindOn <= today && e.reminderDoneAt === null && e.status !== "ENDED",
       nextDue: e.status === "ACTIVE" ? nextDueDay(terms, today) : null,

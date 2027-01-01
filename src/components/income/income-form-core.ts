@@ -4,12 +4,13 @@ import { formatCents } from "@/lib/money";
 import { effectiveTaxScheme } from "@/lib/small-business";
 import { accountingScope } from "@/components/incoming/incoming-nav";
 import { formatIsoDay } from "@/components/incoming/incoming-ui";
+import { costCenterOptions, type CostCenterOption } from "@/domain/cost-center/manage";
 import { correctableIncomes } from "@/domain/income/read";
 import type { getActiveOrg } from "@/lib/org";
 import type { CorrectionOption } from "./IncomeForm";
 
-export async function loadIncomeFormBase(org: Awaited<ReturnType<typeof getActiveOrg>>): Promise<{ smallBusiness: boolean; accounting: boolean; corrections: CorrectionOption[]; today: string }> {
-  const [scope, corrections] = await Promise.all([accountingScope(org.id), correctableIncomes(org.id)]);
+export async function loadIncomeFormBase(org: Awaited<ReturnType<typeof getActiveOrg>>, costCenterId: string | null = null): Promise<{ smallBusiness: boolean; accounting: boolean; corrections: CorrectionOption[]; costCenters: CostCenterOption[]; today: string }> {
+  const [scope, corrections, costCenters] = await Promise.all([accountingScope(org.id), correctableIncomes(org.id), costCenterOptions(org.id, costCenterId)]);
   return {
     smallBusiness: effectiveTaxScheme(org) === "KLEINUNTERNEHMER",
     accounting: scope !== null,
@@ -20,6 +21,7 @@ export async function loadIncomeFormBase(org: Awaited<ReturnType<typeof getActiv
       customerId: c.customerId,
       customerName: c.partner,
     })),
+    costCenters,
     today: berlinDateKey(new Date()),
   };
 }

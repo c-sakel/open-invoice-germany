@@ -110,7 +110,7 @@ export async function loadExpenses(orgId: string, range: ReceiptRange): Promise<
 }
 
 /** Rechnungsbetrag in Euro mit dem festgeschriebenen Kurs; ohne Kurs in der Rechnungswährung. */
-function inEuro(cents: number, inv: { currency: string; fxRateMicros: number | null; fxOverrideMicros: number | null }): { cents: number; currency: string } {
+export function inEuro(cents: number, inv: { currency: string; fxRateMicros: number | null; fxOverrideMicros: number | null }): { cents: number; currency: string } {
   const rate = inv.fxOverrideMicros ?? inv.fxRateMicros;
   if (inv.currency === "EUR" || rate === null || rate <= 0) return { cents, currency: inv.currency };
   return { cents: Math.sign(cents) * mulDivRoundHalfUp(Math.abs(cents), 1_000_000, rate), currency: "EUR" };

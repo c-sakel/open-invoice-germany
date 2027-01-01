@@ -9,7 +9,7 @@ import { quoteListFilterSchema, deliveryNoteListFilterSchema } from "@/domain/do
 // Phase 13d, Task 4: `tag` kehrt zurueck (Fix-Welle M3 hatte es entfernt, solange es in
 // keiner *FilterConditions-Funktion aufloeste) — jetzt eine Tag-Id, siehe
 // test/integration/tag-filter.test.ts fuer die eigentliche Filterwirkung.
-const KEYS = ["q", "status", "type", "customerId", "minCents", "maxCents", "from", "to", "paymentMethodId", "eInvoice", "tag"];
+const KEYS = ["q", "status", "type", "customerId", "minCents", "maxCents", "from", "to", "paymentMethodId", "eInvoice", "tag", "costCenterId"];
 
 describe("Listen-Filterschluessel ueberleben die Detailseite", () => {
   it("alle Rechnungsfilter ueberleben Detailseite -> Zurueck zur Liste", () => {

@@ -52,6 +52,7 @@ export function invoiceInitial(inv: InvoiceRow): InvoiceInitialLike {
     subject: inv.subject ?? "",
     orderNumber: inv.orderNumber ?? "",
     internalReference: inv.internalReference ?? "",
+    costCenterId: inv.costCenterId ?? "",
     buyerReference: inv.buyerReference ?? "",
     contactPersonId: inv.contactPersonId ?? "",
     billingAddressId: inv.billingAddressId ?? "",

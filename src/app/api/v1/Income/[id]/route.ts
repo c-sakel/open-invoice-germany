@@ -31,7 +31,7 @@ export const spec = {
   put: {
     path: "/api/v1/Income/{id}",
     method: "PUT",
-    summary: "Entwurf ersetzen (alle Angaben; fehlende Felder werden geleert). Gebuchte Einnahmen erst mit reopen öffnen",
+    summary: "Entwurf ersetzen (alle Angaben; fehlende Felder werden geleert, nur `costCenterId` bleibt ohne Angabe unverändert). Gebuchte Einnahmen erst mit reopen öffnen",
     scope: "write",
     request: { body: incomeSaveSchema },
     response: apiDataResponseSchema(incomeDetailSchema),

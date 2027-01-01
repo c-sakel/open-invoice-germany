@@ -35,7 +35,7 @@ export const spec = {
   patch: {
     path: "/api/v1/IncomingInvoice/{id}",
     method: "PATCH",
-    summary: "Eingangsrechnung bearbeiten: Kontakt zuordnen, interne Notiz, Belegtyp (`docType`), Kopfdaten von Hand (nur wenn die Datei keine liefert), optional mit `extractionId` des übernommenen Ausleseergebnisses",
+    summary: "Eingangsrechnung bearbeiten: Kontakt zuordnen, interne Notiz, Kostenstelle (`costCenterId`, in jedem Status), Belegtyp (`docType`), Kopfdaten von Hand (nur wenn die Datei keine liefert), optional mit `extractionId` des übernommenen Ausleseergebnisses",
     scope: "write",
     request: { body: incomingPatchSchema },
     response: apiDataResponseSchema(incomingDetailSchema),

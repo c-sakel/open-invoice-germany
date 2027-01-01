@@ -14,7 +14,7 @@ import { toEurCents } from "@/domain/fx/convert";
 export const RECEIPT_SELECT = {
   id: true, status: true, originalFileName: true, docType: true, typeCode: true, duplicateOfId: true, receivedAt: true, issueDate: true, currency: true,
   netCents: true, taxCents: true, grossCents: true, supplierName: true, manualJson: true, bookedEntryId: true,
-  supplierContactId: true, fxCurrency: true, fxRateMicros: true, fxRateDate: true, fxRateSource: true,
+  supplierContactId: true, costCenterId: true, fxCurrency: true, fxRateMicros: true, fxRateDate: true, fxRateSource: true,
 } as const;
 
 export interface ReceiptRow {
@@ -34,6 +34,7 @@ export interface ReceiptRow {
   manualJson: string | null;
   bookedEntryId: string | null;
   supplierContactId: string | null;
+  costCenterId: string | null;
   fxCurrency: string | null;
   fxRateMicros: number | null;
   fxRateDate: Date | null;

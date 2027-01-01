@@ -190,6 +190,9 @@ Alternativ per HTTP (mit Header `Authorization: Bearer $CRON_SECRET`, sofern `CR
 ### E-Mail: Entwurf senden, gesperrte Mahnungen
 Ist unter Einstellungen → Belege „Rechnungsentwurf beim Versand automatisch festschreiben" eingeschaltet, schreibt das Senden eines Rechnungsentwurfs ihn zuerst fest und verschickt das PDF der festgeschriebenen Rechnung. Betreff und Text werden mit Nummer und Datum neu aus der Vorlage gefüllt; Zeilen, die du selbst geändert hast, bleiben unverändert. Fehlt ein ausgewählter Standardanhang, bricht der Versand mit einer Meldung ab. Eine Mahnung lässt sich nicht mehr senden, wenn ihre Rechnung inzwischen bezahlt oder storniert ist.
 
+### Mehrere Rechnungen auf einmal senden
+Kreuze in der Rechnungsliste die Rechnungen an, oben erscheint die Leiste. **Senden** zeigt dir zuerst je Rechnung die Adresse und was nicht geht: Entwurf, storniert oder keine Adresse. Schon versendete Rechnungen sind nicht angehakt, du kannst sie aber anhaken. „N Rechnungen senden“ schickt jedem Kunden eine eigene E-Mail mit deiner Standardvorlage. Lass das Fenster offen, bis alles durch ist. Danach siehst du das Ergebnis je Rechnung. Höchstens 50 auf einmal. **PDF herunterladen** lädt die angekreuzten Rechnungen als ZIP.
+
 ### E-Mail: HTML-Version (`Einstellungen → E-Mail`)
 Unter „HTML-Version“ schaltest du mit **„HTML-Version mitsenden“** (Standard **aus**) einen zusätzlichen HTML-Teil für ausgehende Mails ein: Beleg-Mails, Angebots-Benachrichtigungen, Tages-Digest und die Testmail. Der Text bleibt unverändert enthalten, das Mailprogramm zeigt die HTML-Fassung nur zusätzlich an. Die **Vorschau** daneben zeigt Text- und HTML-Fassung mit einem Beispieltext. Die HTML-Fassung enthält **kein Logo, keine Bilder, keine externen Inhalte und kein Tracking**; Formatierungen aus den Vorlagen erscheinen als Text, Web- und Mailadressen als sichtbare Links in deiner Markenfarbe (sofern sie genug Kontrast hat). Die **Passwort-Reset-Mail** bleibt immer reiner Text. Nach dem Einschalten prüfst du die Darstellung am besten mit „Testmail senden“.
 
@@ -1145,6 +1148,15 @@ Diese Seite braucht **keine eingeschaltete Buchhaltung**. Sie rechnet aus Rechnu
 - **Größte Lieferanten** des Jahres.
 
 Das ist eine **Schätzung**, keine Anlage EÜR und keine Voranmeldung. Abschreibungen, private Anteile, Bankgebühren, § 13b und Zahlungen ohne Beleg fehlen. „CSV herunterladen“ gibt die Monatstabelle aus.
+
+### Kostenstellen (`Auswertungen → Kostenstellen`)
+Damit siehst du, was ein Bereich bringt und was er kostet, zum Beispiel Werkstatt und Laden.
+
+1. **Anlegen:** unter **Einstellungen → Kostenstellen** mit Name und, wenn du magst, Nummer. Vorher siehst du nirgends ein Feld dafür.
+2. **Zuordnen:** an der Rechnung (im Editor oder auf der Rechnung selbst), am Beleg, an sonstigen Einnahmen und an regelmäßigen Ausgaben. Das geht auch später noch, selbst bei festgeschriebenen Rechnungen. Kunden sehen die Kostenstelle nie. Hatte der letzte Beleg eines Lieferanten eine Kostenstelle, schlägt die Belegseite sie vor. Du übernimmst sie mit einem Klick.
+3. **Auswerten:** je Kostenstelle Einnahmen, Ausgaben und Ergebnis für Monat, Quartal, Jahr oder einen freien Zeitraum, alles netto. Was keine hat, steht unter „Ohne Kostenstelle“. Ein Klick auf die Anzahl zeigt die Belege. Die Liste gibt es auch als CSV.
+
+Brauchst du eine Kostenstelle nicht mehr, archiviere sie. Löschen geht nur, solange sie niemand benutzt. Übergibst du Buchungen an DATEV, steht dort die Nummer (ohne Nummer der Name) im Feld KOST1. Sag deiner Kanzlei, welche Nummern du benutzt.
 
 ## 6l. Anlagen, EÜR, Umsatzsteuer-Werte und ZM (Menü „Steuern“)
 
