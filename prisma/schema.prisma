@@ -157,6 +157,7 @@ model Organization {
   users                   User[]
   userInvitations         UserInvitation[]
   userAccess              UserAccess[]
+  auditPackages           AuditExportPackage[]
 }
 
 /// Kunde / Leistungsempfänger.
@@ -1291,11 +1292,13 @@ model User {
   // Benutzer und Rechte. Der Standard ist die Rolle mit den wenigsten Rechten; das Konto der Einrichtung setzt INHABER.
   orgId           String? // null = Konto entstand vor dem Unternehmen (Einrichtung), wird beim Anlegen zugeordnet
   org             Organization? @relation(fields: [orgId], references: [id], onDelete: Restrict)
-  role            String        @default("STEUERBUERO") // INHABER | MITARBEIT | STEUERBUERO | ZEITEN | INDIVIDUELL
+  role            String        @default("STEUERBUERO") // INHABER | MITARBEIT | STEUERBUERO | ZEITEN | INDIVIDUELL | PRUEFUNG
   blockedAt       DateTime? // gesperrt: keine Anmeldung, keine Sitzung
   accessExpiresAt DateTime? // Zugang endet zu diesem Zeitpunkt (nie bei INHABER)
   totpRequired    Boolean       @default(false) // ohne 2FA nur die Seite Konto
   sessionVersion  Int           @default(0) // hochgezaehlt = alle Sitzungen enden
+  auditFromYear   Int? // nur PRUEFUNG (Betriebspruefung): erstes und letztes Jahr, das das Konto sehen darf
+  auditToYear     Int?
 
   @@index([orgId, role])
 }
@@ -1351,6 +1354,8 @@ model UserInvitation {
   role            String // wie User.role
   totpRequired    Boolean      @default(false)
   accessExpiresAt DateTime?
+  auditFromYear   Int? // wie User.auditFromYear
+  auditToYear     Int?
   tokenHash       String       @unique
   expiresAt       DateTime
   usedAt          DateTime? // angenommen
@@ -1907,7 +1912,7 @@ model ApiKey {
   allowedIpsJson String?
   lastUsedIp     String?
   /// Bei einem erneuerten Schluessel: der Vorgaenger, der in der Uebergangszeit weiter gilt (ohne FK).
-  replacesId     String? @unique
+  replacesId     String?   @unique
 
   @@index([orgId])
 }
@@ -4060,4 +4065,32 @@ model ShopRun {
   failed       Int            @default(0)
 
   @@index([connectionId, startedAt])
+}
+
+/// Paket fuer die Betriebspruefung (Datenueberlassung): ein Auftrag je Zeile, gebaut im Hintergrund. Die Datei wird nach einer
+/// Frist entfernt, die Zeile mit der Pruefsumme bleibt als Nachweis, was wann uebergeben werden konnte.
+model AuditExportPackage {
+  id          String       @id @default(cuid())
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id])
+  fromDay     String // JJJJ-MM-TT
+  toDay       String // JJJJ-MM-TT
+  status      String       @default("QUEUED") // QUEUED | RUNNING | READY | FAILED
+  step        String? // woran gerade gearbeitet wird (Anzeigetext)
+  doneCount   Int          @default(0)
+  totalCount  Int          @default(0)
+  invoices    Int?
+  sizeKb      Int?
+  sha256      String?
+  filePath    String? // relativ zu ATTACHMENTS_DIR; NULL = noch nicht fertig oder schon entfernt
+  error       String? // Meldung fuer den Nutzer
+  createdBy   String
+  createdAt   DateTime     @default(now())
+  heartbeatAt DateTime? // letztes Lebenszeichen des Laufs
+  finishedAt  DateTime?
+  expiresAt   DateTime? // ab dann wird die Datei entfernt
+  removedAt   DateTime?
+
+  @@index([orgId, createdAt])
+  @@index([status])
 }
