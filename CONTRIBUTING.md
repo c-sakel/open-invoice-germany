@@ -8,9 +8,11 @@ Danke, dass du beitragen willst! Ziel des Projekts: rechtssichere Rechnungsstell
 npm install
 cp .env.example .env
 npm run db:migrate
-npm run db:seed
+npm run db:demo      # Musterfirma mit einem Jahr Daten; kleiner: npm run db:seed
 npm run dev
 ```
+
+`db:demo` braucht eine leere Datenbank und legt alles über die echten Domain-Services an. So siehst du deine Änderung sofort mit gefüllten Seiten. Mit `DEMO_TODAY=JJJJ-MM-TT` bestimmst du, an welchem Tag das Musterjahr endet.
 
 Schemaänderungen betreffen **beide** Schemadateien. `prisma/schema.postgres.prisma`
 unterscheidet sich von `prisma/schema.prisma` nur in der Provider-Zeile und wird
@@ -84,6 +86,18 @@ npm run build       # Production-Build muss durchlaufen
 - Domain-Logik in `src/domain/` bleibt **rein und testbar**; alles mit DB-/Framework-Bezug klar getrennt.
 - **Rechte einstufen**: neue Server Actions in `src/lib/auth/access-actions.ts`, neue Seiten und Routen in `src/lib/auth/access-routes.ts` eintragen (`read`, `work`, `owner` …). Ohne Eintrag darf nur der Inhaber, und `test/unit/access-coverage.test.ts` schlägt fehl.
 - Dateien kebab-case, Komponenten PascalCase, Konstanten UPPER_SNAKE_CASE.
+
+## Oberfläche
+
+- Farben, Radien, Schatten und Schriften sind Design-Tokens im `@theme`-Block von `src/app/globals.css` (`paper`, `sheet`, `ink`, `pen`, `stamp`, `seal`, `ledger` …). Komponenten nutzen die Token-Klassen (`bg-sheet`, `text-ink-soft` …), keine festen Farben.
+- Jede Seite muss hell, dunkel und bei 390 px Breite funktionieren. Listen werden am Handy zu Karten, der Tastaturfokus bleibt sichtbar.
+- Schriften (Figtree, IBM Plex Mono) liegen über `@fontsource` bei. Es geht keine Anfrage an fremde Dienste.
+- Texte in einfachem Deutsch und in der Du-Form, Fachwörter nur, wenn es sie auf dem Formular auch gibt.
+
+## Dokumentation und Bilder
+
+- Neue Funktionen kommen in [docs/FUNKTIONEN.md](docs/FUNKTIONEN.md) **und** [docs/FEATURES.md](docs/FEATURES.md), Einschränkungen in [docs/LIMITATIONEN.md](docs/LIMITATIONEN.md). Die READMEs bleiben kurz.
+- Die Bilder in `docs/screenshots/` zeigen die Musterfirma aus `npm run db:demo` bei 1440 × 900. Nimm nie echte Daten auf.
 
 ## Rechtliche Änderungen
 

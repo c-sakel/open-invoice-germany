@@ -122,7 +122,7 @@ export default async function ProjektPage({ params }: { params: Promise<{ id: st
               {receipts && <Card title="Belege" action={docs.receipts.length > 0 ? <MoreLink href={`/eingang?projekt=${id}`}>In der Liste öffnen</MoreLink> : undefined}>
                 <div className="space-y-3">
                   {docs.receipts.length === 0 && <Empty text="Noch keine Kosten zugeordnet, zum Beispiel Material." />}
-                  <Rows rows={docs.receipts.map((r) => ({ id: r.id, day: r.day ?? "", href: `/eingang/${r.id}`, title: r.supplier ?? r.fileName, note: receiptStatusLabel(r.status), amount: r.netCents === null ? "" : formatCents(r.netCents, r.currency ?? "EUR") }))} />
+                  <Rows rows={docs.receipts.map((r) => ({ id: r.id, day: r.day ?? "", href: `/eingang/${r.id}`, title: r.supplier ?? r.fileName, note: r.booked ? "Gebucht" : receiptStatusLabel(r.status), amount: r.netCents === null ? "" : formatCents(r.netCents, r.currency ?? "EUR") }))} />
                   {active && <AssignDocs projectId={id} label="Beleg zuordnen" searchLabel="Lieferant, Datei oder Betrag suchen" groups={[{ kind: "RECEIPT", docs: assignable.RECEIPT }]} />}
                 </div>
               </Card>}

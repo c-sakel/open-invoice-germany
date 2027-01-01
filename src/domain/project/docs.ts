@@ -33,6 +33,7 @@ export interface ProjectReceipt {
   netCents: number | null;
   currency: string | null;
   status: string;
+  booked: boolean;
 }
 export interface ProjectDocs {
   invoices: ProjectInvoice[];
@@ -64,7 +65,7 @@ export async function projectDocs(orgId: string, projectId: string): Promise<Pro
     quotes: quotes.map((q) => ({ id: q.id, kind: q.kind, number: q.number, status: q.status, day: berlinDateKey(q.issueDate), netCents: q.netTotalCents, currency: q.currency })),
     receipts: receipts.map((row) => {
       const r = readReceipt(row);
-      return { id: row.id, supplier: r.supplier, fileName: row.originalFileName, day: r.dayKey, netCents: r.grossCents === null ? null : receiptNetCents(r, org?.smallBusiness ?? false), currency: r.currency, status: row.status };
+      return { id: row.id, supplier: r.supplier, fileName: row.originalFileName, day: r.dayKey, netCents: r.grossCents === null ? null : receiptNetCents(r, org?.smallBusiness ?? false), currency: r.currency, status: row.status, booked: row.bookedEntryId !== null };
     }),
     trips: trips.map(toTravelRow),
   };

@@ -8,6 +8,7 @@
  *
  * `rund` steckt in `npm run db:migrate` und `npm run db:push`: Prisma baut dabei SQLite-Tabellen neu auf.
  */
+import "dotenv/config";
 import { spawnSync } from "node:child_process";
 import { migrationHeader } from "../src/lib/db-guards/sql";
 import { GUARDED_TABLES } from "../src/lib/db-guards/spec";
