@@ -51,7 +51,7 @@ export function SelectionCheckbox({ id, label }: { id: string; label: string }) 
       aria-label={label}
       checked={selected.includes(id)}
       onChange={() => dispatch({ type: "toggle", id })}
-      className="h-4 w-4 align-middle"
+      className="h-5 w-5 align-middle sm:h-4 sm:w-4"
     />
   );
 }

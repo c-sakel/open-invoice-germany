@@ -217,8 +217,8 @@ export default async function RechnungenPage({ searchParams }: { searchParams: P
     { type: "select", name: "tag", label: "Tag", options: tags.map((t) => ({ value: t.id, label: t.name })) },
   ];
 
-  // Sammel-Storno (18c): waehlbar sind nur Zeilen, fuer die der Einzelstorno angeboten wird.
-  const selectableIds = result.rows.filter((inv) => invoiceActions(inv).includes("CANCEL")).map((inv) => inv.id);
+  // Jede Zeile ist waehlbar; was eine Sammelaktion nicht kann, sagt ihr Dialog je Rechnung.
+  const selectableIds = result.rows.map((inv) => inv.id);
 
   const menuOf = (inv: InvoiceListRow): ComponentProps<typeof RowActionsMenu> => ({
     kind: "INVOICE",

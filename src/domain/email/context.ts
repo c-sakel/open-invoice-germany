@@ -96,7 +96,7 @@ function contactCtx(contact: ContactSnapshot | null, buyer: BuyerSnapshot) {
  * Funktion — der Aufrufer (buildTemplateContext) uebergibt bereits die passende
  * Kundenvorgabe fuer den jeweiligen Belegtyp.
  */
-function resolveRecipientEmail(contact: ContactSnapshot | null, docTypeOverride: string | null, customerEmail: string | null): string | null {
+export function resolveRecipientEmail(contact: ContactSnapshot | null, docTypeOverride: string | null, customerEmail: string | null): string | null {
   if (contact?.email) return contact.email;
   if (docTypeOverride) return docTypeOverride;
   return customerEmail;
