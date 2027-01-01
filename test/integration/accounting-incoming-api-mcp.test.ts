@@ -48,6 +48,7 @@ const LINES = [{ categoryKey: "BUEROBEDARF", netCents: 10000, taxCode: "VST19", 
 let orgId = "";
 let otherOrgId = "";
 let token = "";
+let adminToken = "";
 let otherToken = "";
 let readToken = "";
 let bank = 0;
@@ -102,6 +103,7 @@ beforeAll(async () => {
   orgStore.id = orgId;
   bank = await systemAccount(orgId, "BANK");
   token = (await createApiKey(orgId, { name: "Acc-Write", scopes: ["read", "write"] })).token;
+  adminToken = (await createApiKey(orgId, { name: "Acc-Admin", scopes: ["read", "write", "admin"] })).token;
   readToken = (await createApiKey(orgId, { name: "Acc-Read2", scopes: ["read"] })).token;
   otherToken = (await createApiKey(otherOrgId, { name: "Acc-Fremd-W", scopes: ["read", "write"] })).token;
 });
@@ -324,10 +326,12 @@ describe("Perioden und Klaerung (REST)", () => {
     expect(retry.body.data).toMatchObject({ objectName: "PostingRetry" });
 
     // Aufgabe wieder blockieren und verwerfen, dann schliessen
-    const gap = await call(AccountGapRoute.POST, "POST", {}, { body: { number: 99001, name: "Nachgetragenes Konto", kind: "EXPENSE" } });
+    const account = { number: 99001, name: "Nachgetragenes Konto", kind: "EXPENSE" };
+    expect((await call(AccountGapRoute.POST, "POST", {}, { body: account })).status).toBe(403);
+    const gap = await call(AccountGapRoute.POST, "POST", {}, { body: account, token: adminToken });
     expect(gap.status).toBe(200);
     expect(gap.body.data).toMatchObject({ objectName: "AccountGap", number: 99001 });
-    expect((await call(AccountGapRoute.POST, "POST", {}, { body: { number: 0, name: "" } })).status).toBe(400);
+    expect((await call(AccountGapRoute.POST, "POST", {}, { body: { number: 0, name: "" }, token: adminToken })).status).toBe(400);
     await dbInternal.postingTask.update({ where: { id: taskId }, data: { status: "BLOCKED", reasonCode: "MANUAL_REQUIRED", reasonText: "Manuelle Klaerung" } });
     const dis = await call(DismissRoute.POST, "POST", id(taskId), { body: { reason: REASON } });
     expect(dis.status, JSON.stringify(dis.body)).toBe(200);

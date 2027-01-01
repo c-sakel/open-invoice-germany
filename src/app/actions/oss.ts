@@ -48,11 +48,12 @@ export async function markOssReturnAction(input: OssQuarterInput & { valuesSha25
   }
 }
 
+/** Nimmt die festgehaltenen Zahlen einer abgegebenen Meldung zurück, wie ein Monat, der wieder geöffnet wird: nur der Inhaber. */
 export async function reopenOssReturnAction(input: OssQuarterInput): Promise<ActionResult> {
   try {
-    const org = await requireActionOrg();
+    const org = await requireActionOrg("owner");
     const v = ossQuarterSchema.parse(input);
-    await reopenOssReturn(org.id, { year: v.year, quarter: v.quarter }, await requireSessionActor());
+    await reopenOssReturn(org.id, { year: v.year, quarter: v.quarter }, await requireSessionActor("owner"));
     revalidatePath("/", "layout");
     return { ok: true, message: "Die Meldung ist wieder offen." };
   } catch (e) {

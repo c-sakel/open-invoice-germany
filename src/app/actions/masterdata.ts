@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { dbInternal } from "@/lib/db";
-import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
+import { requireActionOrg, requireEditScope, requireSessionActor } from "@/lib/auth/require-session";
 import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
 import { organizationSchema, customerSchema, productSchema, type CustomerInput } from "@/schemas";
 import { toMilli } from "@/lib/editor/parse";
@@ -34,6 +34,8 @@ function str(fd: FormData, key: string): string | undefined {
 // ── Organisation ─────────────────────────────────────────────────────────
 export async function saveOrganization(_prev: ActionResult, fd: FormData): Promise<ActionResult> {
   const actor = await requireSessionActor();
+  // Hier steht die Bankverbindung: der Bereich wird auch in der Aktion selbst geprueft.
+  await requireEditScope("EINSTELLUNGEN");
   const parsed = organizationSchema.safeParse({
     legalName: str(fd, "legalName"),
     ownerName: str(fd, "ownerName"),

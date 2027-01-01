@@ -1091,7 +1091,7 @@ Für alles ohne Beleg im System: **Kategorie** (Betrag brutto, Richtung, Steuers
 ### Buchungen klären (`Auswertungen → Buchungen klären`)
 Was der Lauf nicht sicher buchen kann, steht hier mit festem Grund, Hinweis, Quelle, Alter und Aktionen; die Zahl der blockierten Aufgaben erscheint am Menüpunkt. Aktionen je nach Grund:
 - **Erneut versuchen** (einzeln, nach Grund oder „Alle erneut versuchen“).
-- **Konto nachtragen:** fehlende Kontonummer mit Name und Art; wartende Aufgaben werden freigegeben.
+- **Konto nachtragen** (nur Inhaber): fehlende Kontonummer mit Name und Art; wartende Aufgaben werden freigegeben.
 - **Im nächsten offenen Monat buchen** (Grund „Monat geschlossen“): bucht mit dem ersten Tag des nächsten offenen Monats; das Belegdatum bleibt.
 - **Von Hand auflösen:** eigene Buchungszeilen mit Summenprüfung und Begründung (z. B. Rechnung vor dem Buchführungsbeginn, Vorkasse vor dem Beginn bei Ist-Versteuerung, Differenzbesteuerung).
 - **Gutschrift nach Steuerumbuchung** (Ist-Versteuerung): Vorschau mit Zeilen, dann Bestätigung; ändert sich die Vorschau, musst du neu bestätigen. Siehe LIMITATIONEN.

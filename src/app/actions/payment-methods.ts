@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
+import { requireActionOrg, requireEditScope, requireSessionActor } from "@/lib/auth/require-session";
 import {
   savePaymentMethod,
   deletePaymentMethod,
@@ -43,6 +43,7 @@ export async function savePaymentMethodAction(_prev: ActionResult, fd: FormData)
 
   try {
     const org = await requireActionOrg();
+    await requireEditScope("EINSTELLUNGEN");
     await savePaymentMethod(org.id, id, raw, { actor: await requireSessionActor() });
   } catch (e) {
     if (e instanceof PaymentMethodNotFoundError) return { ok: false, error: "Zahlungsmethode nicht gefunden." };

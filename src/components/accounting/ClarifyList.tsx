@@ -14,6 +14,7 @@ import {
   runPostingNowAction,
 } from "@/app/actions/accounting";
 import { formatCents } from "@/lib/money";
+import { useRole } from "@/components/auth/RoleProvider";
 import { ErrorBanner, inputCls } from "@/components/forms/fields";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -160,6 +161,8 @@ function ClarifyRow({ row, accounts, systemGaps, enabled }: { row: ClarifyRowDto
     return row.actions.includes(a);
   }
   const off = busy || !enabled;
+  // Kontenrahmen, Zuordnung und One-Stop-Shop stellt nur der Inhaber ein.
+  const owner = useRole() === "INHABER";
   const taskId = row.id;
 
   const retry = () => run(async () => {
@@ -228,13 +231,13 @@ function ClarifyRow({ row, accounts, systemGaps, enabled }: { row: ClarifyRowDto
       {has("DECIDE_OSS") && row.ossInvoiceId !== undefined && <OssDecideButtons invoiceIds={[row.ossInvoiceId]} />}
       {row.actions.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          {has("ADD_ACCOUNT") && row.reasonCode === "MISSING_MAPPING" && (
+          {owner && has("ADD_ACCOUNT") && row.reasonCode === "MISSING_MAPPING" && (
             <Link href="/einstellungen/datev" className={buttonClass("secondary", "sm")}>
               Kontenzuordnung öffnen
             </Link>
           )}
-          {has("ADD_ACCOUNT") && row.reasonCode !== "MISSING_MAPPING" && <Button variant="secondary" size="sm" disabled={off} onClick={() => toggle("ADD_ACCOUNT")}>{CLARIFY_ACTION_LABEL.ADD_ACCOUNT}</Button>}
-          {has("SET_OSS") && (
+          {owner && has("ADD_ACCOUNT") && row.reasonCode !== "MISSING_MAPPING" && <Button variant="secondary" size="sm" disabled={off} onClick={() => toggle("ADD_ACCOUNT")}>{CLARIFY_ACTION_LABEL.ADD_ACCOUNT}</Button>}
+          {owner && has("SET_OSS") && (
             <Link href="/einstellungen/buchhaltung#oss" className={buttonClass("primary", "sm")}>
               {CLARIFY_ACTION_LABEL.SET_OSS}
             </Link>
@@ -246,6 +249,8 @@ function ClarifyRow({ row, accounts, systemGaps, enabled }: { row: ClarifyRowDto
           {has("RETRY") && <Button variant="quiet" size="sm" disabled={off} onClick={retry}>{CLARIFY_ACTION_LABEL.RETRY}</Button>}
         </div>
       )}
+
+      {!owner && (has("ADD_ACCOUNT") || has("SET_OSS")) && <p className="text-ink-muted">Das richtet der Inhaber ein. Danach läuft die Buchung weiter.</p>}
 
       {mode === "ADD_ACCOUNT" && (
         <div className="max-w-3xl space-y-2 rounded-md bg-well p-3">

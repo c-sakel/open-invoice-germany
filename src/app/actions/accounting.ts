@@ -143,8 +143,9 @@ export async function retryClarifyAction(input: unknown): Promise<UiResult<Retry
   return r;
 }
 
+/** Ergänzt den Kontenrahmen, auch um Steuerkonten: dieselbe Stufe wie `extendChartAction`. */
 export async function addMissingAccountAction(input: unknown): Promise<UiResult<AddedAccountDto>> {
-  const g = await guard();
+  const g = await guard("owner");
   if (!g) return { ok: false, error: FORBIDDEN };
   const r = await addAccountCore(g.orgId, g.actor, input);
   if (r.ok) refresh();

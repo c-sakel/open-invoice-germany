@@ -12,7 +12,10 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth/action-names", async (orig) => ({ ...(await orig<typeof import("@/lib/auth/action-names")>()), resolveActionName: () => req.action }));
 
 import { dbInternal } from "@/lib/db";
+import { addMissingAccountAction } from "@/app/actions/accounting";
 import { archiveProduct, saveOrganization } from "@/app/actions/masterdata";
+import { reopenOssReturnAction } from "@/app/actions/oss";
+import { FORBIDDEN_MESSAGE } from "@/lib/auth/gate";
 import { requireActionOrg, requireSessionActor } from "@/lib/auth/require-session";
 import { sessionTokenFor } from "../helpers/session";
 
@@ -53,6 +56,14 @@ describe("Stufe der laufenden Aktion", () => {
     req.action = { file: "src/app/actions/accounting.ts", name: "loadClarifyCountAction" };
     await expect(requireSessionActor("read")).resolves.toBeTruthy();
     await expect(requireSessionActor()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("Kontenrahmen ergaenzen und eine abgegebene OSS-Meldung wieder oeffnen macht nur der Inhaber", async () => {
+    req.token = tokens.MITARBEIT!;
+    req.action = { file: "src/app/actions/accounting.ts", name: "addMissingAccountAction" };
+    await expect(addMissingAccountAction({ number: 4711, name: "Test", kind: "EXPENSE" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    req.action = { file: "src/app/actions/oss.ts", name: "reopenOssReturnAction" };
+    expect(await reopenOssReturnAction({ year: 2026, quarter: 1 })).toEqual({ ok: false, error: FORBIDDEN_MESSAGE });
   });
 
   it("Inhaber aendert die Bankverbindung; das Aenderungsprotokoll nennt alt, neu und die Person", async () => {
