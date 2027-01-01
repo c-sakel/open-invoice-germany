@@ -4,6 +4,7 @@ import { ChangeLogCsvTooLargeError, changeLogCsv } from "@/domain/changelog-view
 import { berlinDateKey } from "@/lib/berlin-time";
 import { parseChangeLogQuery, toChangeLogFilter } from "@/lib/changelog-query";
 import { csvResponse } from "@/lib/http/csv-response";
+import { pageRights } from "@/lib/auth/viewer-access";
 import { getActiveOrg } from "@/lib/org";
 import { describeError } from "@/lib/safe-error";
 
@@ -14,7 +15,7 @@ export async function GET(req: Request) {
   try {
     const org = await getActiveOrg();
     const filter = toChangeLogFilter(parseChangeLogQuery(Object.fromEntries(new URL(req.url).searchParams)));
-    return csvResponse(await changeLogCsv(org.id, filter), `aenderungsprotokoll-${berlinDateKey(new Date())}.csv`);
+    return csvResponse(await changeLogCsv(org.id, filter, await pageRights()), `aenderungsprotokoll-${berlinDateKey(new Date())}.csv`);
   } catch (e) {
     if (e instanceof ChangeLogCsvTooLargeError) return NextResponse.json({ error: e.message }, { status: 413 });
     console.error("GET /api/settings/audit/log:", describeError(e));

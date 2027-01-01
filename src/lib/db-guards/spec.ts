@@ -203,6 +203,23 @@ export const ROW_GUARDS: readonly RowGuardSpec[] = [
     free: ["stepsJson", "status", "attempts", "nextAttemptAt", "lockedUntil", "lastError", "skipReason", "mailSentAt", "finishedAt"],
   }),
 
+  // ── Kontrollen und Verfahrensdokumentation ───────────────────────────────────
+  appendOnly("ProcedureDocVersion", "Freigegebene Verfahrensdokumentation"),
+  noDelete("ProcedureDocDraft", "Arbeitsstand der Verfahrensdokumentation"),
+  appendOnly("ControlReport", "Kontrollbericht"),
+  appendOnly("ControlReportAck", "Bestätigung eines Kontrollberichts"),
+  appendOnly("NumberGapExplanation", "Erklärung einer Nummernlücke"),
+  appendOnly("RetentionHold", "Verlängerung der Aufbewahrung"),
+  appendOnly("RestoreTestEntry", "Probe der Rücksicherung"),
+  // Die Datei wird nach der Frist entfernt; Zeitraum, Ersteller und Pruefsumme des fertigen Pakets bleiben.
+  {
+    table: "AuditExportPackage",
+    lockedWhen: [{ column: "sha256", filled: true }],
+    update: { free: ["status", "step", "doneCount", "totalCount", "error", "heartbeatAt", "filePath", "expiresAt", "removedAt"], once: ["finishedAt", "sizeKb", "invoices"] },
+    delete: "never",
+    label: "Paket für die Prüfung",
+  },
+
   // ── Weitere Nachweise ────────────────────────────────────────────────────────
   appendOnly("StockMovement", "Lagerbewegung"),
   appendOnly("VatIdCheck", "Prüfung einer USt-IdNr."),

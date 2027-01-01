@@ -9,7 +9,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { AUDIT_TABLES } from "@/domain/audit/tables";
+import { AUDIT_TABLES } from "@/domain/audit/logged-fields";
 
 const ROOT = path.resolve(__dirname, "../..");
 
@@ -24,6 +24,7 @@ const LOGGED = new Set(
    cashBook cashEntry cashCount cashForecastSettings financePlanLine
    accountingSettings advisorReportSettings fiscalYear ledgerAccount bookingCategory journalEntry journalLine postingTask accountingPeriod costCenter fixedAsset assetEvent taxReportSnapshot euerYearDecision yearEndCheck
    datevSettings datevAccountMapping datevExport datevExportItem
+   procedureDocVersion controlReport controlReportAck numberGapExplanation retentionHold restoreTestEntry auditExportPackage
    travelEntry timeEntry project shopConnection shopOrder shopRefund
    user userInvitation userAccess apiKey apiSettings mcpConnection pluginConnection webhookEndpoint`.split(/\s+/),
 );
@@ -34,6 +35,7 @@ const OWN_RECORD: Record<string, string> = {
   activityLog: "Aktivitäten, nur anfügen",
   chainVerification: "Ergebnis jeder Kettenprüfung",
   vatIdCheck: "Ergebnis jeder USt-IdNr.-Prüfung",
+  archiveCheckRun: "Ergebnis jeder Archivprüfung",
   incomingInvoiceValidation: "Ergebnis jeder Prüfung einer E-Rechnung",
   stockMovement: "Lagerbuchungen, Korrektur nur als neue Bewegung",
   bankRuleHit: "welche Bankregel gegriffen hat; die Buchung steht im Protokoll",
@@ -72,6 +74,8 @@ const NOT_RELEVANT: Record<string, string> = {
 
 /** Betrieb: Sperren, Warteschlangen, Anmeldungen, Zwischenstände. */
 const TECHNICAL: Record<string, string> = {
+  procedureDocDraft: "Arbeitsstand des Fragebogens; verbindlich ist erst die Freigabe",
+  controlState: "Zwischenspeicher der Kontrollen",
   systemMarker: "Merker der Installation",
   schedulerRun: "Läufe der Automatik",
   schedulerLock: "Sperre der Automatik",

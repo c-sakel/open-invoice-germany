@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { CHANGE_LOG_CSV_MAX, changeLogActors, listChangeLog } from "@/domain/changelog-view/list";
 import { CHANGE_AREAS, CHANGE_KINDS } from "@/domain/changelog-view/labels";
 import { CHANGE_LOG_PAGE_SIZE, changeLogQueryString, parseChangeLogQuery, toChangeLogFilter } from "@/lib/changelog-query";
+import { pageRights } from "@/lib/auth/viewer-access";
 import { getActiveOrg } from "@/lib/org";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +41,7 @@ const options = (o: Readonly<Record<string, string>>) =>
 export default async function ChangeLogPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = parseChangeLogQuery(await searchParams);
   const org = await getActiveOrg();
-  const [{ rows, total }, people] = await Promise.all([listChangeLog(org.id, toChangeLogFilter(query)), changeLogActors(org.id)]);
+  const [{ rows, total }, people] = await Promise.all([listChangeLog(org.id, toChangeLogFilter(query), await pageRights()), changeLogActors(org.id)]);
   const filtered = changeLogQueryString(query) !== "";
   const pages = Math.ceil(total / CHANGE_LOG_PAGE_SIZE);
   const link = (seite: number, label: string) => (

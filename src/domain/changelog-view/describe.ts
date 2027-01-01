@@ -7,7 +7,7 @@
  *  - einfache Angaben, z. B. Nummer und Betrag beim Festschreiben
  */
 import { CHANGE_ACTIONS, STATUS_PREFIX } from "./labels";
-import { AUDIT_TABLES, type AuditTable } from "@/domain/audit/tables";
+import { AUDIT_TABLES, type AuditTable } from "@/domain/audit/logged-fields";
 import { AREA_LABELS } from "@/lib/auth/areas";
 import { changeFieldLabel, changeValue, docTypeText, isBareCode, type ValueContext } from "./fields";
 import { statusLabel } from "@/lib/status-label";

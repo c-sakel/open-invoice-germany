@@ -11,7 +11,7 @@ import { withChangeLogRetry } from "@/lib/chain-retry";
 import { dbInternal } from "@/lib/db";
 import { lockOrganization } from "@/lib/db-lock";
 import { appendChangeLogs, type ChangeLogInput } from "@/domain/audit";
-import { AUDIT_TABLES, type AuditRow, type AuditTable, type AuditTableKey } from "./tables";
+import { AUDIT_TABLES, type AuditRow, type AuditTable, type AuditTableKey } from "./logged-fields";
 
 type Tx = Prisma.TransactionClient;
 

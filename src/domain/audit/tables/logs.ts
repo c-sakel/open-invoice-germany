@@ -183,11 +183,12 @@ export const LOG_TABLES: readonly ExportTable[] = [
   exportTable({
     file: "kettenpruefungen.csv",
     name: "Kettenpruefungen",
-    description: "Pruefungen der Hash-Kette des Aenderungsprotokolls mit Datum im Zeitraum (taeglich automatisch, bei jedem Export und von Hand)",
+    description: "Pruefungen der Hash-Kette des Aenderungsprotokolls mit Datum im Zeitraum (woechentlich automatisch, bei jedem Export und von Hand); grund nennt die Art einer Abweichung",
     key: 1,
     source: (ctx) => paged((p) => dbInternal.chainVerification.findMany({ where: { orgId: ctx.orgId, checkedAt: ctx.window }, orderBy: { id: "asc" }, ...p })),
     cols: [
       ["pruefung_id", "text", "id"], ["geprueft_am", "datetime", "checkedAt"], ["gueltig", "bool", "valid"], ["eintraege", "int", "entries"], ["erster_fehler", "int", "brokenEntryId"], ["letzter_hash", "text", "lastHash"], ["ausloeser", "text", "trigger"],
+      ["grund", "text", "reason"],
     ],
   }),
 ];

@@ -1,11 +1,6 @@
-/**
- * Programmversionen im Einsatz. Einzige Stelle, an der die Verfahrensdokumentation danach fragt: Fuehrt das Programm ein eigenes
- * Versionsprotokoll (`listProgramVersions` in src/domain/system/version-log.ts), wird nur der Inhalt von `programVersions` ersetzt.
- *
- * Bis dahin stammen die Angaben aus den freigegebenen Fassungen und sind entsprechend vorsichtig benannt.
- */
+/** Programmversionen im Einsatz, aus dem Versionsprotokoll des Programms (ein Eintrag je Umstellung, Teil des Aenderungsprotokolls). */
 import pkg from "@/../package.json";
-import { dbInternal } from "@/lib/db";
+import { listProgramVersions } from "@/domain/system/version-log";
 
 export interface ProgramVersion {
   version: string;
@@ -15,10 +10,7 @@ export interface ProgramVersion {
 }
 
 export async function programVersions(orgId: string, now: Date = new Date()): Promise<ProgramVersion[]> {
-  const rows = await dbInternal.procedureDocVersion.findMany({ where: { orgId }, orderBy: { version: "asc" }, select: { programVersion: true, approvedAt: true } });
-  const out: ProgramVersion[] = [];
-  for (const r of [...rows, { programVersion: pkg.version, approvedAt: now }]) {
-    if (out.at(-1)?.version !== r.programVersion) out.push({ version: r.programVersion, since: r.approvedAt, exact: false });
-  }
-  return out;
+  const out = (await listProgramVersions(orgId)).map((v) => ({ ...v, exact: true }));
+  // Vor dem ersten Hintergrundlauf nach einer Umstellung fehlt der Eintrag noch.
+  return out.at(-1)?.version === pkg.version ? out : [...out, { version: pkg.version, since: now, exact: false }];
 }

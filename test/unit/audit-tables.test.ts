@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { AUDIT_TABLES, type AuditTable } from "@/domain/audit/tables";
+import { AUDIT_TABLES, type AuditTable } from "@/domain/audit/logged-fields";
 import { changesOf } from "@/domain/audit/record";
 import { changeFieldLabel } from "@/domain/changelog-view/fields";
 import { CHANGE_TARGETS } from "@/domain/changelog-view/labels";
@@ -24,7 +24,7 @@ describe.each(Object.entries(AUDIT_TABLES) as [string, AuditTable][])("%s", (_ke
 
   it("jedes Feld steht in genau einer Liste", () => {
     const fields = scalarFields(t.model);
-    expect(fields.filter((f) => !lists.includes(f)), "Neues Feld: bitte in src/domain/audit/tables.ts einstufen").toEqual([]);
+    expect(fields.filter((f) => !lists.includes(f)), "Neues Feld: bitte in src/domain/audit/logged-fields.ts einstufen").toEqual([]);
     expect(lists.filter((f) => !fields.includes(f)), "Dieses Feld gibt es nicht mehr").toEqual([]);
     expect(lists.filter((f, i) => lists.indexOf(f) !== i)).toEqual([]);
   });

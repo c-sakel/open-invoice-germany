@@ -4,6 +4,7 @@
  */
 import type { Prisma } from "@/generated/prisma/client";
 import { col, csvTable } from "@/domain/export/csv-writer";
+import { redactDiff } from "@/domain/audit/redact";
 import { dbInternal } from "@/lib/db";
 import { changeLogFilterSchema, type ChangeLogFilter } from "@/schemas/changelog";
 import { actionLabel, describeChange, nameFromId, type ChangeFact, type ChangeLine } from "./describe";
@@ -89,8 +90,14 @@ function referencesIn(v: unknown, field: string | null, out: ChangeRef[]): void 
 
 const FIELD_OF_ACTION: Readonly<Record<string, string>> = { COST_CENTER: "costCenterId", PROJECT: "projectId" };
 
-async function toViews(orgId: string, rows: readonly Row[]): Promise<ChangeLogView[]> {
-  const diffs = rows.map((r) => parsed(r.diffJson));
+/** `internal: false` = ohne interne Notizen (Prüfzugang). */
+export interface ChangeLogReader {
+  internal: boolean;
+}
+const EVERYTHING: ChangeLogReader = { internal: true };
+
+async function toViews(orgId: string, rows: readonly Row[], reader: ChangeLogReader): Promise<ChangeLogView[]> {
+  const diffs = rows.map((r) => parsed(reader.internal ? r.diffJson : redactDiff(r.diffJson).json));
   const refs: ChangeRef[] = rows.map((r) => ({ entity: r.entity, id: r.entityId }));
   for (const [i, d] of diffs.entries()) referencesIn(d, FIELD_OF_ACTION[rows[i]!.action] ?? null, refs);
   const [names, actors] = await Promise.all([targetNames(orgId, refs), actorNames(orgId, rows.map((r) => r.actor))]);
@@ -123,11 +130,11 @@ async function toViews(orgId: string, rows: readonly Row[]): Promise<ChangeLogVi
 }
 
 /** Neueste zuerst; die laufende Nummer ist zugleich die Reihenfolge der Kette. */
-export async function listChangeLog(orgId: string, rawFilter: unknown): Promise<ChangeLogPage> {
+export async function listChangeLog(orgId: string, rawFilter: unknown, reader: ChangeLogReader = EVERYTHING): Promise<ChangeLogPage> {
   const f = changeLogFilterSchema.parse(rawFilter);
   const where = await changeLogWhere(orgId, f);
   const [rows, total] = await Promise.all([dbInternal.changeLog.findMany({ where, orderBy: { id: "desc" }, take: f.limit, skip: f.offset, select: SELECT }), dbInternal.changeLog.count({ where })]);
-  return { rows: await toViews(orgId, rows), total, limit: f.limit, offset: f.offset };
+  return { rows: await toViews(orgId, rows, reader), total, limit: f.limit, offset: f.offset };
 }
 
 /** Alle, die im Protokoll vorkommen, für den Filter „Wer“. */
@@ -151,14 +158,14 @@ export class ChangeLogCsvTooLargeError extends Error {
 const changeText = (c: ChangeLine, side: "from" | "to"): string => `${c.label}: ${c.hidden ? "nicht festgehalten" : c[side].replaceAll("\n", "; ")}`;
 
 /** Dieselbe Auswahl als Tabelle. Nie stillschweigend gekürzt: eine zu große Auswahl wird abgelehnt. */
-export async function changeLogCsv(orgId: string, rawFilter: unknown): Promise<string> {
+export async function changeLogCsv(orgId: string, rawFilter: unknown, reader: ChangeLogReader = EVERYTHING): Promise<string> {
   const f = changeLogFilterSchema.parse(rawFilter);
   const where = await changeLogWhere(orgId, f);
   if ((await dbInternal.changeLog.count({ where })) > CHANGE_LOG_CSV_MAX) throw new ChangeLogCsvTooLargeError();
   const views: ChangeLogView[] = [];
   for (let before: number | null = null; ; ) {
     const rows: Row[] = await dbInternal.changeLog.findMany({ where: before === null ? where : { AND: [where, { id: { lt: before } }] }, orderBy: { id: "desc" }, take: CSV_BATCH, select: SELECT });
-    views.push(...(await toViews(orgId, rows)));
+    views.push(...(await toViews(orgId, rows, reader)));
     if (rows.length < CSV_BATCH) break;
     before = rows.at(-1)!.id;
   }

@@ -18,7 +18,7 @@ const may = (method: string, path: string) => allows("PRUEFUNG", routeNeed(metho
 const open = (a: string) => a === "public" || a === "self";
 
 /** Seiten anderer Teile der Pruefung, die auf der Liste stehen, sobald es sie gibt. */
-const LATER = ["/einstellungen/pruefung/protokoll", "/api/settings/audit/log", "/api/settings/procedure-doc/[version]"];
+const LATER: readonly string[] = [];
 
 describe("Prüfzugang", () => {
   it("keine einzige Server-Aktion ist erlaubt, außer denen ohne Anmeldung", () => {

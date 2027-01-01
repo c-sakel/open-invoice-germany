@@ -388,8 +388,11 @@ export function buildDocument(input: DocumentInput): ProcedureDoc {
         blocks: [
           ul(
             "Festgeschriebene Rechnungen, Zahlungen, Buchungen, Kassenbewegungen, Kontoumsätze und Eingangsbelege sind gegen Ändern und Löschen gesperrt. Fortgeschrieben werden nur Bearbeitungsstände wie „bezahlt“.",
+            "Die Sperren gelten doppelt: im Programm und zusätzlich in der Datenbank selbst. Das Programm prüft sie im Hintergrund, ergänzt fehlende und vermerkt das im Änderungsprotokoll.",
             "Korrekturen sind immer eigene Vorgänge (Storno, Gegenbuchung, Gegeneintrag) mit Verweis auf das Original.",
             "Ausgegebene Rechnungen und angenommene Belege liegen als Datei im Belegarchiv. Vor jeder Ausgabe wird die Prüfsumme verglichen. Passt sie nicht, wird der Beleg nicht ausgegeben und ein Alarm gemeldet.",
+            "Jede Woche vergleicht das Programm alle Dateien im Belegarchiv mit ihren Prüfsummen und hält das Ergebnis fest.",
+            "Anhänge an ausgestellten Belegen lassen sich ausblenden, aber nicht löschen. Die Datei bleibt aufbewahrt.",
             "Auch jede freigegebene Fassung dieser Verfahrensdokumentation liegt im Belegarchiv, ihre Prüfsumme steht im Änderungsprotokoll.",
           ),
         ],
@@ -399,6 +402,8 @@ export function buildDocument(input: DocumentInput): ProcedureDoc {
         blocks: [
           p("Das Programm schreibt mit, wer wann was geändert hat. Jeder Eintrag enthält die Prüfsumme seines Vorgängers. Wird ein Eintrag nachträglich verändert oder entfernt, passt die Kette ab dieser Stelle nicht mehr (Hash-Kette)."),
           p("Das Programm prüft die Kette jede Woche, dazu Journal und abgelegte Belege. Ein Bruch löst einen Alarm aus, der sich nicht abschalten lässt."),
+          p("Jede gültige Prüfung legt einen Prüfstand mit Anzahl, Prüfsumme und Zeitpunkt im Belegarchiv ab, also außerhalb der Datenbank. Die nächste Prüfung vergleicht damit. So fällt auch auf, wenn die Datenbank durch einen älteren Stand ersetzt wurde. Eine Rücksicherung bestätigt der Inhaber mit Begründung."),
+          p("Erfasst sind auch Einstellungen, Stammdaten, Benutzer und Rechte, mit altem und neuem Wert, sowie jede neue Programmversion. Passwörter und Zugangsdaten stehen nie im Protokoll, nur dass sie geändert wurden."),
           kv(["Letzte Prüfung", f.chain ? `${dayOf(f.chain.checkedAt)}, Ergebnis: ${f.chain.valid ? "in Ordnung" : "Bruch gefunden"}` : "noch keine Prüfung gelaufen"]),
         ],
       },

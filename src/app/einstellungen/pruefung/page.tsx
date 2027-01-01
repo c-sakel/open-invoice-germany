@@ -88,7 +88,7 @@ export default async function PruefungSettingsPage({ searchParams }: { searchPar
                       key: "result",
                       header: "Ergebnis",
                       mobile: "meta",
-                      cell: (v) => <span className={`font-medium ${v.valid ? "text-ledger" : "text-stamp"}`}>{v.valid ? "unverändert" : `Abweichung bei Eintrag ${v.brokenEntryId ?? "?"}`}</span>,
+                      cell: (v) => <span className={`font-medium ${v.valid ? "text-ledger" : "text-stamp"}`}>{v.valid ? "unverändert" : v.reason === "DATABASE_OLDER" ? "älter als der letzte Prüfstand" : v.brokenEntryId === null ? "Abweichung" : `Abweichung bei Eintrag ${v.brokenEntryId}`}</span>,
                     },
                     { key: "entries", header: "Einträge", align: "right", mobile: "amount", cell: (v) => v.entries.toLocaleString("de-DE") },
                     { key: "trigger", header: "Gestartet", mobile: "meta", cell: (v) => TRIGGER[v.trigger] ?? v.trigger },

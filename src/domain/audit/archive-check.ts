@@ -20,7 +20,7 @@ const MAX_FINDINGS = 200;
 /** Einzelmeldungen je Durchgang; darueber hinaus fasst eine Meldung zusammen. */
 const MAX_ALARMS = 20;
 
-export const ARCHIVE_SOURCES = ["INVOICE", "DUNNING", "INCOMING", "INCOME", "BANK", "DATEV"] as const;
+export const ARCHIVE_SOURCES = ["INVOICE", "DUNNING", "INCOMING", "INCOME", "BANK", "DATEV", "PROCEDURE_DOC"] as const;
 export type ArchiveSource = (typeof ARCHIVE_SOURCES)[number];
 
 export type ArchiveProblem = "MISSING" | "CHANGED" | "UNREADABLE";
@@ -91,6 +91,11 @@ const READ: Readonly<Record<ArchiveSource, (orgId: string, after: string) => Pro
       await dbInternal.datevExport.findMany({ where: { orgId, id: { gt: after } }, orderBy: { id: "asc" }, take: BLOCK, select: { id: true, archivePath: true, sha256: true } }),
       (r) => [{ id: r.id, kind: "DATEV-ZIP", path: r.archivePath, sha256: r.sha256 }],
     ),
+  PROCEDURE_DOC: async (orgId, after) =>
+    page(
+      await dbInternal.procedureDocVersion.findMany({ where: { orgId, id: { gt: after } }, orderBy: { id: "asc" }, take: BLOCK, select: { id: true, path: true, sha256: true } }),
+      (r) => [{ id: r.id, kind: "VERFAHRENSDOKUMENTATION", path: r.path, sha256: r.sha256 }],
+    ),
 };
 
 async function checkFile(f: ArchiveFile): Promise<ArchiveProblem | null> {
@@ -107,7 +112,7 @@ async function alarm(orgId: string, f: ArchiveFinding, at: Date): Promise<void> 
   if (f.source === "INVOICE" || f.source === "DUNNING") await onArchiveTampered(orgId, { invoiceId: f.id, kind: f.kind, at });
   else if (f.source === "INCOMING") await onIncomingArchiveTampered(orgId, { incomingInvoiceId: f.id, kind: f.kind, at });
   else if (f.source === "INCOME") await onIncomeArchiveTampered(orgId, { incomeId: f.id, at });
-  // Kontoauszuege und DATEV-Uebergaben nennt die Zusammenfassung am Ende.
+  // Kontoauszuege, DATEV-Uebergaben und Verfahrensdokumentation nennt die Zusammenfassung am Ende.
 }
 
 function parseFindings(json: string): ArchiveFinding[] {

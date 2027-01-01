@@ -6,10 +6,13 @@
  * - `archiveCheck`: Pruefung der Archivdateien (`archiveCheckStatus(orgId)` aus src/domain/audit/archive-check.ts)
  * - `procedureDoc`: Verfahrensdokumentation (`procedureDocStatus(orgId)` aus src/domain/procedure-doc/status.ts)
  */
+import { archiveCheckStatus } from "@/domain/audit/archive-check";
+import { procedureDocStatus } from "@/domain/procedure-doc/status";
+import { dbGuardStatus } from "@/lib/db-guards/status";
 import type { ControlProviders } from "./types";
 
 export const controlProviders: ControlProviders = {
-  dbGuard: () => Promise.resolve(null),
-  archiveCheck: () => Promise.resolve(null),
-  procedureDoc: () => Promise.resolve(null),
+  dbGuard: () => dbGuardStatus(),
+  archiveCheck: (orgId) => archiveCheckStatus(orgId),
+  procedureDoc: (orgId) => procedureDocStatus(orgId),
 };
