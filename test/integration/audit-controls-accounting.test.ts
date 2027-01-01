@@ -8,7 +8,7 @@ import { getAutoClose, runAutoCloseJob, setAutoClose } from "@/domain/accounting
 import { closePeriod, reopenPeriod } from "@/domain/accounting/period";
 import { runPostingTasks } from "@/domain/accounting/posting/runner";
 import type { AccountBalanceCheck } from "@/domain/accounting/bank/balance-check";
-import { atOf, bookSale19, cashBookOf, cashEntry, dayOf, invoiceBooked, invoicePaid, mkReportOrg, type ReportTestOrg } from "../helpers/accounting-report";
+import { atOf, bookSale19, cashBookOf, cashEntry, invoiceBooked, invoicePaid, mkReportOrg, type ReportTestOrg } from "../helpers/accounting-report";
 import { mkAccountingTx } from "../helpers/bank-accounting";
 import { mkPostingInvoice } from "../helpers/posting-fixtures";
 
