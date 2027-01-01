@@ -58,6 +58,7 @@ import { registerDatevJournalTools } from "./tools/datev-journal";
 import { registerAccountingTools } from "./tools/accounting";
 import { registerAccountingWriteTools } from "./tools/accounting-write";
 import { registerBankAccountingTools } from "./tools/bank-accounting";
+import { registerShopTools } from "./tools/shop";
 import { registerAccountingReportTools } from "./tools/accounting-report";
 
 // Exportiert fuer Integrationstests (test/integration/mcp-*.test.ts): erlaubt,
@@ -109,6 +110,7 @@ registerAccountingTools(server, mcpContext);
 registerAccountingWriteTools(server, mcpContext);
 registerBankAccountingTools(server, mcpContext);
 registerAccountingReportTools(server, mcpContext);
+registerShopTools(server, mcpContext);
 
 // ── Start ─────────────────────────────────────────────────────────────────────
 async function main() {
