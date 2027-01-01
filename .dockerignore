@@ -8,6 +8,7 @@
 !package-lock.json
 !next.config.ts
 !tsconfig.json
+!tsconfig.build.json
 !postcss.config.mjs
 !prisma.postgres.config.ts
 

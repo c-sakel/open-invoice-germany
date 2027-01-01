@@ -2775,6 +2775,8 @@ const modelGuarded = base.$extends({
 /**
  * Allgemeine Schicht (src/lib/db-nested-guard.ts): nur anfuegbare Modelle und verschachteltes Schreiben in jeder Tiefe. Die Guards
  * je Modell oben laufen zuerst und behalten ihre Fehlerarten.
+ *
+ * Typ der Schicht darunter: eine Abfrage-Erweiterung aendert ihn nicht, ein eigener Typ kostet beim Bauen nur Arbeitsspeicher.
  */
 export const prisma = modelGuarded.$extends({
   query: {
@@ -2785,4 +2787,4 @@ export const prisma = modelGuarded.$extends({
       },
     },
   },
-});
+}) as unknown as typeof modelGuarded;

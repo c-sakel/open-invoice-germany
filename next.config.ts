@@ -1,7 +1,15 @@
 import type { NextConfig } from "next";
 
+// Die Typpruefung beim Bauen braucht rund 3 GB, Node gibt ihr auf Rechnern mit wenig Speicher nur 2 GB. Der Bau startet sie als
+// eigenen Prozess, der NODE_OPTIONS erbt; eine eigene Vorgabe bleibt.
+if (process.argv.includes("build") && !process.env.NODE_OPTIONS?.includes("max-old-space-size")) {
+  process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ""} --max-old-space-size=6144`.trim();
+}
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Der Bau prueft nur src/; Tests und Skripte prueft `npm run typecheck`. Spart beim Bauen rund 1,5 GB Arbeitsspeicher.
+  typescript: { tsconfigPath: "tsconfig.build.json" },
   // Der Entwicklungsserver schreibt sonst die Angaben jeder Server-Aktion ins Protokoll, auch ein Passwort zur Bestaetigung.
   logging: { serverFunctions: false },
   // Nur im Container-Build (Dockerfile setzt NEXT_OUTPUT_STANDALONE=1): .next/standalone
