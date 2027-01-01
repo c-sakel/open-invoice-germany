@@ -1,6 +1,9 @@
+import Link from "next/link";
 import type { OssThreshold } from "@/domain/reporting/oss";
 import { countryName } from "@/lib/countries";
 import { formatCents } from "@/lib/money";
+import { formatIsoDayDe } from "@/lib/iso-day";
+import { buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 
@@ -13,6 +16,19 @@ const LEVEL_TONE: Record<OssThreshold["level"], string> = {
 /** Karte „EU-Fernverkäufe / OSS-Schwelle“ (Phase 16e): Stand des Jahres, Vorjahr, Länder, Hinweistext. */
 export function OssCard({ oss }: { oss: OssThreshold }) {
   const { current, previous } = oss;
+  if (oss.ossSince !== null) {
+    return (
+      <Card title="Verkauf an Privatkunden in der EU">
+        <p className="text-sm text-ink-soft">Du nutzt den One-Stop-Shop seit dem {formatIsoDayDe(oss.ossSince)}. Die Grenze von 10.000 Euro spielt für dich keine Rolle mehr.</p>
+        <p className="mt-2 text-sm">
+          Umsatz dieses Jahr: <span className="tabular font-semibold">{formatCents(current.netEurCents, "EUR")}</span>
+        </p>
+        <Link href="/buchhaltung/oss" className={`${buttonClass("secondary", "sm")} mt-3`}>
+          Zur OSS-Meldung
+        </Link>
+      </Card>
+    );
+  }
   const skipped = current.skippedWithoutEur + previous.skippedWithoutEur;
   return (
     <Card title="EU-Fernverkäufe / OSS-Schwelle">

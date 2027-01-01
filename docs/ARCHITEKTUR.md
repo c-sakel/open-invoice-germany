@@ -1148,7 +1148,7 @@ Datenfluss: festgeschriebene Belege und Zahlungen -> Buchungen (`bookings.ts`, r
 
 Diese Punkte sind bewusst oder bisher nicht umgesetzt (Details: `docs/LIMITATIONEN.md`, Umsetzungsmatrix in `COMPLIANCE.md` § 15):
 
-- Keine OSS-Meldung nach § 18j UStG; der OSS-Schwellenrechner dient nur der Orientierung.
+- Keine Übermittlung der OSS-Meldung nach § 18j UStG: `src/domain/oss/` rechnet sie je Quartal aus den Rechnungen (`report.ts`, Kern `report-calc.ts`), gebucht wird über `src/domain/accounting/posting/oss.ts`. Der OSS-Schwellenrechner dient nur der Orientierung.
 - Keine Übermittlung der Zusammenfassenden Meldung (§ 18a UStG), der Umsatzsteuer-Voranmeldung und der EÜR; die Werte und die ZM-Importdatei rechnet der Buchhaltungskern (Abschnitt „Buchhaltungskern“).
 - Kein ZUGFeRD-EXTENDED-Profil; ausgegeben werden XRechnung (UBL, CII) und ZUGFeRD EN 16931.
 - Keine OZG-RE-Anbindung und kein Peppol-Versand.

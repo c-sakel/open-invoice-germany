@@ -9,6 +9,8 @@
  * - Abschlagsrechnung: auch bei Soll wie Ist (Steuer „nicht fällig“, Kennzahl erst mit der Umbuchung je Zahlungseingang),
  *   weil die Steuer auf Anzahlungen erst mit der Vereinnahmung entsteht (§ 13 Abs. 1 Nr. 1 lit. a Satz 4 UStG).
  * - Steuerfreie Gruppen: keine Steuerzeile, Kennzahl an der Erlöszeile (beide Versteuerungsarten).
+ * - One-Stop-Shop (`group.oss`, § 18j UStG): Steuer des Kundenlands auf `OSS_TAX_<art>`, unabhängig von Soll und Ist (§ 13 Abs. 1
+ *   Nr. 1 Buchst. g UStG: Entstehung mit der Leistung), nie mit Kennzahl; das Netto steht in Kennzahl 45 an der Erlöszeile.
  * - Gutschrift/Storno (negative Gruppen): Seiten getauscht, Bemessungsgrundlage negativ. Mit korrigierter Rechnung folgt
  *   die Gutschrift deren Steuerkonten (fällig oder nicht fällig, unabhängig von der Versteuerungsart ihres eigenen Jahres)
  *   und gleicht die Rechnungsbuchung aus (`settlesEntryId`), damit Skonto und Umbuchung nur den verbleibenden Teil erfassen.
@@ -22,7 +24,8 @@ import type { DocInput, OutgoingDocPlan } from "./outgoing";
 import { mulDivRoundHalfUp } from "@/lib/money";
 import { formatTaxRate } from "@/lib/tax-rate";
 import { outgoingTaxCode } from "@/domain/accounting/tax-code/outgoing";
-import type { TaxCode } from "@/domain/accounting/tax-code/codes";
+import { taxCodeByValue, type TaxCode } from "@/domain/accounting/tax-code/codes";
+import type { OssKind } from "@/domain/oss/classify";
 import type { JournalEntryDraft, JournalLineDraft } from "@/domain/accounting/journal/draft";
 import {
   account,
@@ -96,6 +99,14 @@ function resolveTax(scheme: string, category: string, rate: number, taxEur: numb
     );
   }
   return { code, taxAccount: n };
+}
+
+/** One-Stop-Shop: eigener Schlüssel und eigenes Steuerkonto je Art, ohne Unterschied zwischen Soll und Ist. */
+function resolveOssTax(kind: OssKind, taxEur: number, accounts: SystemAccounts): ResolvedTax | PostingBlocked {
+  const code = taxCodeByValue(kind === "GOODS" ? "OSS_LIEFERUNG" : "OSS_LEISTUNG")!;
+  if (taxEur === 0) return { code, taxAccount: null };
+  const n = code.taxAccountKey === null ? null : account(accounts, code.taxAccountKey);
+  return n === null ? blocked("MISSING_TAX_ACCOUNT", "Ein Konto für den One-Stop-Shop fehlt im Kontenplan") : { code, taxAccount: n };
 }
 
 function isResolved(v: ResolvedTax | PostingBlocked): v is ResolvedTax {
@@ -175,11 +186,11 @@ export function journalInvoiceEntry(input: InvoiceJournalInput): JournalEntryDra
 
   const lines: (JournalLineDraft | null)[] = [];
   for (const g of plan.groups) {
-    const r = resolveTax(plan.taxScheme, g.taxCategory, g.taxRate, g.taxEur, mode, accounts, input.accountTaxCodes?.get(g.account) ?? null);
+    const r = g.oss ? resolveOssTax(g.oss, g.taxEur, accounts) : resolveTax(plan.taxScheme, g.taxCategory, g.taxRate, g.taxEur, mode, accounts, input.accountTaxCodes?.get(g.account) ?? null);
     if (!isResolved(r)) return r;
     const kz = baseKz(r.code);
     const netKz = kzOnNet(r.code, g.taxEur) ? kz : null;
-    const taxKz = mode === "SOLL" ? kz : null;
+    const taxKz = mode === "SOLL" && !g.oss ? kz : null;
     lines.push(signedLine(g.grossEur, false, { accountNumber: plan.debtor, customerId: doc.customerId, settlesEntryId: settles }));
     lines.push(
       signedLine(g.netEur, true, {
@@ -207,11 +218,11 @@ export function journalInvoiceEntry(input: InvoiceJournalInput): JournalEntryDra
     if (d.netEur === null || d.taxEur === null) {
       return blocked("MANUAL_REQUIRED", "Abzug einer Abschlagsrechnung ohne Aufteilung in Netto und Steuer, von Hand buchen");
     }
-    const r = resolveTax(plan.taxScheme, d.taxCategory, d.taxRate, d.taxEur, mode, accounts, input.accountTaxCodes?.get(d.account) ?? null);
+    const r = d.oss ? resolveOssTax(d.oss, d.taxEur, accounts) : resolveTax(plan.taxScheme, d.taxCategory, d.taxRate, d.taxEur, mode, accounts, input.accountTaxCodes?.get(d.account) ?? null);
     if (!isResolved(r)) return r;
     const kz = baseKz(r.code);
     const netKz = kzOnNet(r.code, d.taxEur) ? kz : null;
-    const taxKz = mode === "SOLL" ? kz : null;
+    const taxKz = mode === "SOLL" && !d.oss ? kz : null;
     lines.push(
       signedLine(d.netEur, false, {
         accountNumber: d.account,
@@ -260,7 +271,8 @@ function deductionTransfer(input: InvoiceJournalInput, plan: BookPlan, day: Date
   const taxAccounts = outputTaxAccounts(accounts);
   const lines: JournalLineDraft[] = [];
   for (const d of plan.deductions) {
-    if (d.taxEur === null || d.taxEur <= 0) continue;
+    // Steuer des Kundenlands stand nie auf „nicht fällig“.
+    if (d.taxEur === null || d.taxEur <= 0 || d.oss) continue;
     const code = outgoingTaxCode(plan.taxScheme, d.taxCategory, d.taxRate);
     if (code === null || code.rateBasisPoints === 0) continue;
     if (d.downpaymentInvoiceId === undefined) return blocked("MANUAL_REQUIRED", "Abzug ohne Verweis auf die Abschlagsrechnung, von Hand buchen");

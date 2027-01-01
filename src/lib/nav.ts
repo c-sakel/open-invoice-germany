@@ -169,6 +169,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     href: "/buchhaltung/umsatzsteuer",
     items: [
       { href: "/buchhaltung/umsatzsteuer", label: "Umsatzsteuer", icon: "check", keywords: "voranmeldung ustva mehrwertsteuer elster finanzamt vorbereiten" },
+      { href: "/buchhaltung/oss", label: "OSS-Meldung", icon: "check", keywords: "one-stop-shop eu privatkunden ausland bzst mehrwertsteuer quartal" },
       { href: "/buchhaltung/auswertungen/euer", label: "Gewinn (EÜR)", icon: "chart", keywords: "eür euer einnahmenüberschussrechnung gewinnermittlung anlage" },
       { href: "/buchhaltung/anlagen", label: "Anlagen", icon: "order", keywords: "abschreibung afa anlagevermögen" },
       { href: "/buchhaltung/wertabgabe", label: "Wertabgabe", icon: "order", keywords: "privatnutzung eigenverbrauch privatanteil entnahme" },

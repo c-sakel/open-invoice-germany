@@ -620,6 +620,7 @@ Mit eingeschalteter Buchhaltung zeigt eine Leiste mit zwölf Monaten, wie weit d
 Darunter folgt eine kurze Liste: Anzahl, worum es geht und ein Knopf, der direkt dorthin führt. Es steht nur da, was wirklich zu tun ist, sonst „Alles erledigt“. Mit eingeschalteter Buchhaltung sind das: Belege buchen, Zahlungen zuordnen, zurückgegebene Zahlungen, fehlende Belege, Buchungen klären, überfällige Rechnungen, Rechnungsentwürfe, Anlagen aus dem Postfach, Kasse, Umsatzsteuer und regelmäßige Ausgaben, bei denen etwas fehlt. Ohne Buchhaltung: neue Belege prüfen, Zahlungseingänge zuordnen, Rechnungen und Postfach.
 
 - **Umsatzsteuer:** jede abgelaufene Voranmeldung, die du noch nicht als übermittelt markiert hast, mit der ältesten Frist (Dauerfristverlängerung eingerechnet), dazu die Sondervorauszahlung. Ab 14 Tagen vor der Frist steht sie ganz oben, vorher am Ende.
+- **OSS-Meldung:** nur wenn du den One-Stop-Shop eingestellt hast, auch ohne Buchhaltung: jedes abgelaufene Quartal, das du noch nicht als abgegeben markiert hast.
 - **Kasse:** nur wenn du ein Kassenbuch benutzt und seit mehr als einem Tag weder etwas eingetragen noch gezählt hast, oder wenn der Bestand im Minus ist. Nach 30 Tagen ohne Eintrag gilt die Kasse als unbenutzt.
 
 ### Dashboard (Startseite nach Anmeldung)
@@ -679,7 +680,7 @@ Verkaufst du an Privatkunden in anderen EU-Ländern (Rechnung ohne USt-IdNr.), s
 - **Zählweise** (`Einstellungen → Belege`, Abschnitt „EU-Fernverkäufe (OSS-Schwelle)“): „Alle EU-Privatkunden-Umsätze“ (Standard, vorsichtig) oder „Nur Positionen mit OSS-Kategorie“. Dazu die **Warnung ab (%)** (1–99). Hinweis zu „Nur Positionen mit OSS-Kategorie“: Anteils-Teilrechnungen zählen dort nie, Abschläge erst mit der Schlussrechnung und Belege, die vor Einführung der OSS-Kategorie (November 2026) angelegt wurden, gar nicht — für das Einführungsjahr und das Vorjahr gilt die vorsichtige Standard-Zählweise.
 - **OSS-Kategorie** am Produkt (`Produkte`): Keine, Fernverkauf von Waren oder Elektronische Dienstleistung. Neue Produkte haben „Keine“; Positionen übernehmen die Kategorie beim Anlegen aus dem Produkt.
 - Gutschriften und Stornos mindern die Summe; Fremdwährungsbelege zählen mit ihrem eingefrorenen EUR-Betrag. Fehlt ein EUR-Betrag (Altbeleg), nennt die Karte die Anzahl der nicht gezählten Belege.
-- Die Karte ist eine Orientierung, keine steuerliche Beratung; eine OSS-Meldung erzeugt die Software nicht. Grenzen: [LIMITATIONEN.md](LIMITATIONEN.md), Rechtsgrundlage: COMPLIANCE.md § 10.
+- Die Karte ist eine Orientierung, keine steuerliche Beratung; bist du beim One-Stop-Shop angemeldet, warnt sie nicht mehr und führt zur [OSS-Meldung](#oss-meldung-steuern--oss-meldung). Grenzen: [LIMITATIONEN.md](LIMITATIONEN.md), Rechtsgrundlage: COMPLIANCE.md § 10.
 
 ### Umsatzgrenzen der Kleinunternehmerregelung (§ 19 UStG)
 Wendest du die Kleinunternehmerregelung an (Standard-Steuerschema „Kleinunternehmer“ oder Belege mit diesem Schema im Jahr), zeigt das **Dashboard** die Karte „Kleinunternehmerregelung (§ 19 UStG)“: vereinnahmter und berechneter Netto-Umsatz des Jahres und des Vorjahres gegen 25.000 € und 100.000 €. Maßgeblich ist der **vereinnahmte** Umsatz; der berechnete dient nur als Vorwarnung.
@@ -1043,6 +1044,8 @@ Was der Lauf nicht sicher buchen kann, steht hier mit festem Grund, Hinweis, Que
 - **Im nächsten offenen Monat buchen** (Grund „Monat geschlossen“): bucht mit dem ersten Tag des nächsten offenen Monats; das Belegdatum bleibt.
 - **Von Hand auflösen:** eigene Buchungszeilen mit Summenprüfung und Begründung (z. B. Rechnung vor dem Buchführungsbeginn, Vorkasse vor dem Beginn bei Ist-Versteuerung, Differenzbesteuerung).
 - **Gutschrift nach Steuerumbuchung** (Ist-Versteuerung): Vorschau mit Zeilen, dann Bestätigung; ändert sich die Vorschau, musst du neu bestätigen. Siehe LIMITATIONEN.
+- **One-Stop-Shop einstellen** (Steuer eines anderen EU-Landes): trage ein, seit wann du angemeldet bist, dann bucht das Programm die Rechnungen von selbst.
+- **Deutsche Steuer / Ermäßigter Satz des Landes** (19 oder 7 % für einen EU-Privatkunden, obwohl du den One-Stop-Shop nutzt): eine Antwort je Rechnung, auf der Seite OSS-Meldung auch für alle auf einmal. War der Satz falsch, storniere die Rechnung und schreibe sie neu.
 - **Erledigen** mit Begründung, wenn der Vorgang von Hand gebucht wurde.
 Ein blockierter Vorgang hindert Festschreiben und Zahlungen nie; er wartet nur im Journal. Blockierte Aufgaben werden mit wachsender Wartezeit erneut versucht und haben ein eigenes Budget je Lauf.
 
@@ -1174,6 +1177,18 @@ Die Seite führt in sechs Schritten durch die Voranmeldung und öffnet den Zeitr
 **Mitten im Jahr umgestiegen?** Hast du eine Voranmeldung schon im alten Programm oder über die Kanzlei abgegeben, klickst du unten auf der Seite beim Zeitraum auf **„Schon woanders abgegeben“**. Startseite, Checkliste und Fristhinweise erinnern dann nicht mehr daran. „Rückgängig“ holt den Zeitraum zurück.
 
 Offene Punkte halten dich nicht auf („Trotzdem weiter“). Die Zahlen sind dieselben wie unter Auswertungen → Umsatzsteuer.
+
+### OSS-Meldung (`Steuern → OSS-Meldung`)
+Für Verkäufe an Privatkunden in anderen EU-Ländern, wenn du beim One-Stop-Shop (OSS) angemeldet bist. Das geht auch ohne eingeschaltete Buchhaltung.
+
+1. **Einstellen** (`Einstellungen → Buchhaltung`, nur Inhaber): „Ich nutze den One-Stop-Shop seit“ und ob du überwiegend Dienstleistungen oder Waren verkaufst. Die Art gilt für alle Positionen ohne eigene OSS-Kategorie. Gib die Steuersätze der Länder unter `Einstellungen → Belege` frei.
+2. **Rechnungen schreiben** wie immer: Land des Kunden, keine USt-IdNr., Steuersatz des Landes. Es zählt der Tag der Leistung. Mit Buchhaltung landet die Steuer auf eigenen Konten und nicht in der deutschen Voranmeldung.
+3. **Nachfragen beantworten:** Steht auf einer Rechnung deutsche Steuer, obwohl im Land ein anderer Satz gilt, fragt das Programm nach. Solange eine Antwort fehlt, kannst du nicht abgeben.
+4. **Abgeben:** Nach dem Quartal siehst du die Zahlen je Land und Steuersatz, Berichtigungen früherer Quartale und die Frist (letzter Tag des Folgemonats, auch am Wochenende). Lade die Datei im Portal des Bundeszentralamts für Steuern hoch oder tippe die Zahlen ab. **Das Programm sendet nichts.** Auch ohne Umsatz ist eine Nullmeldung nötig.
+5. **Als abgegeben markieren.** Ändert sich danach noch etwas, zeigt die Seite das an. Gutschriften zu schon gemeldeten Quartalen stehen von selbst als Berichtigung in der nächsten Meldung.
+6. **Zahlung zuordnen:** Die Überweisung an das BZSt ordnest du im Bankabgleich der Kategorie „OSS-Zahlung an das Bundeszentralamt für Steuern“ zu.
+
+Grenzen: [LIMITATIONEN.md](LIMITATIONEN.md), Abschnitt „One-Stop-Shop“.
 
 ### Auswertungen (`Auswertungen → Berichte`)
 - **EÜR:** Jahr und Formularjahr wählen. Je Zeile der Anlage EÜR (Zeile, Kennzahl, Spalte) der Betrag in Euro und Cent, darunter die Buchungen als Aufriss mit Link ins Journal. Zahlungsbezogen: eine Rechnung zählt, wenn sie bezahlt ist, Teilzahlungen anteilig. Was sich nicht sicher zuordnen lässt, steht als **Klärposten**; solange einer offen ist, ist der Bericht „unvollständig“. Zeilen mit „ungeprüft“ sind eine eigene Einordnung. Der Vordruck 2027 ist noch nicht veröffentlicht (Stand 30.12.2026): Das Jahr 2027 rechnet die Anwendung nach dem Vordruck 2026 und sagt das im Bericht. Ohne Tabelle für das Formularjahr zeigt die Seite die Werte je EÜR-Schlüssel. Druckansicht und CSV stehen bereit.

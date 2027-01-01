@@ -43,6 +43,7 @@ import {
   type Taxation,
 } from "./journal-common";
 import type { PostingOrigin } from "./enqueue";
+import { attachOss, ossAccountsOf } from "./oss";
 import { journalInvoiceEntries } from "./journal-invoice";
 import { journalPaymentEntries } from "./tax-transfer";
 
@@ -108,6 +109,7 @@ export async function loadPostingEnvironment(tx: Tx, orgId: string): Promise<Pos
       debtorOf: () => receivables,
       bankByIban,
       bankArchivedIbans,
+      oss: ossAccountsOf(accounts),
     },
   };
 }
@@ -241,7 +243,6 @@ export async function planInvoiceTask(tx: Tx, orgId: string, invoiceId: string, 
   const fy = await tx.fiscalYear.findUnique({ where: { orgId_year: { orgId, year } }, select: { taxation: true } });
   if (!fy) return blocked("FISCAL_YEAR_MISSING", `Für ${year} ist kein Geschäftsjahr angelegt`);
   const taxation: Taxation = fy.taxation === "IST" ? "IST" : "SOLL";
-  const plan = planOutgoingDocument(doc, env.context);
 
   const ledgerRef = async (id: string): Promise<{ ledger: InvoiceLedger | null; beforeStart: boolean } | null> => {
     const row = await tx.invoice.findFirst({ where: { id, orgId }, select: { id: true, issueDate: true } });
@@ -254,6 +255,11 @@ export async function planInvoiceTask(tx: Tx, orgId: string, invoiceId: string, 
     const row = await tx.invoice.findFirst({ where: { id: invoiceId, orgId }, select: { correctsInvoiceId: true } });
     if (row?.correctsInvoiceId) corrected = await ledgerRef(row.correctsInvoiceId);
   }
+  // One-Stop-Shop: einordnen, bevor die Kontenzuordnung geprüft wird (Nutzer sollen nie nach Konten für fremde Steuersätze suchen).
+  const ossBlocked = await attachOss(tx, orgId, doc, env.accounts, corrected?.ledger ?? null);
+  const plan = planOutgoingDocument(doc, env.context);
+  if (ossBlocked && (plan.kind === "BOOK" || plan.kind === "ISSUES")) return ossBlocked;
+
   const downpayments = new Map<string, { ledger: InvoiceLedger | null; beforeStart: boolean }>();
   for (const d of doc.deductions) {
     if (d.downpaymentInvoiceId === undefined || downpayments.has(d.downpaymentInvoiceId)) continue;

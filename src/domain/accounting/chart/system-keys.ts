@@ -25,9 +25,19 @@ export const SYSTEM_KEYS = [
   "SKONTO_GRANTED_7",
   // Allgemeines Skontokonto für 0-%-Umsätze: die Kennzahl-Minderung (41/21/43/60) kommt aus dem Steuerschlüssel der Ursprungsrechnung.
   "SKONTO_GRANTED_0",
+  // One-Stop-Shop (§ 18j UStG): Steuer anderer EU-Länder, nie Teil der deutschen Umsatzsteuer (daher ohne Präfix VAT_OUT_).
+  "OSS_REVENUE_GOODS",
+  "OSS_REVENUE_SERVICE",
+  "OSS_TAX_GOODS",
+  "OSS_TAX_SERVICE",
+  "OSS_PAYMENT",
+  "OSS_DOWNPAYMENT",
   "PRIVATE_WITHDRAWAL",
   "PRIVATE_DEPOSIT",
 ] as const;
+
+/** Konten, die es nur für den One-Stop-Shop gibt; sie entstehen beim Einschalten von selbst. */
+export const OSS_SYSTEM_KEYS: readonly string[] = ["OSS_REVENUE_GOODS", "OSS_REVENUE_SERVICE", "OSS_TAX_GOODS", "OSS_TAX_SERVICE", "OSS_PAYMENT", "OSS_DOWNPAYMENT"];
 
 export type SystemKey = (typeof SYSTEM_KEYS)[number];
 

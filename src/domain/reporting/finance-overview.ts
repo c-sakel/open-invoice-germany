@@ -13,6 +13,7 @@
  *   Dubletten; Lieferantengutschriften mindern. Belege ohne Betrag, Datum oder in Fremdwährung zählen nicht mit, sondern
  *   stehen in der Vorbereitungsliste. Ohne Steuerangabe zählt das Brutto (keine Vorsteuer, nie geraten).
  * - Umsatzsteuer: Ist (nach Zahltag) oder Soll (nach Rechnungsdatum); Vorsteuer nach Belegdatum.
+ *   Steuer anderer EU-Länder (One-Stop-Shop) zählt nicht mit.
  * - Kleinunternehmer: Ausgaben brutto, keine Vorsteuer, keine Umsatzsteuertabelle.
  * - Fremdwährung der Ausgangsseite: mit dem festgeschriebenen Kurs, ohne Kurs nicht gezählt.
  */
@@ -24,6 +25,7 @@ import { mulDivRoundHalfUp } from "@/lib/money";
 import { getAccountingSettings } from "@/domain/accounting/settings";
 import { periodMonths, vatReturnDue } from "@/domain/accounting/report/deadlines";
 import { RECEIPT_SELECT, readReceipt, type Receipt } from "./receipts";
+import { loadOssTaxCents } from "@/domain/oss/foreign-tax";
 import { netShareCents } from "./revenue";
 
 export const FINANCE_NOTE =
@@ -157,7 +159,7 @@ export async function financeOverview(orgId: string, raw: { year: number; basis?
   const { year, basis: wantedBasis } = financeQuerySchema.parse(raw);
   const from = berlinMidnight(year, 1, 1);
   const to = berlinMidnight(year + 1, 1, 1);
-  const invoiceSelect = { currency: true, fxRateMicros: true, fxOverrideMicros: true, netTotalCents: true, taxTotalCents: true, grossTotalCents: true, payableCents: true, roundingCents: true } as const;
+  const invoiceSelect = { id: true, currency: true, fxRateMicros: true, fxOverrideMicros: true, netTotalCents: true, taxTotalCents: true, grossTotalCents: true, payableCents: true, roundingCents: true } as const;
 
   const [org, settings, fiscalYear, payments, invoices, receiptRows, drafts, openInvoices, openTasks, incomes, incomePaid, incomeOpen, incomeDrafts] = await Promise.all([
     dbInternal.organization.findUnique({ where: { id: orgId }, select: { smallBusiness: true } }),
@@ -194,6 +196,10 @@ export async function financeOverview(orgId: string, raw: { year: number; basis?
   const basis: FinanceBasis = wantedBasis ?? (fiscalYear?.taxation === "IST" ? "IST" : "SOLL");
   const months: FinanceMonth[] = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, incomeNetCents: 0, expenseNetCents: 0, resultCents: 0, outputVatCents: 0, inputVatCents: 0, receiptCount: 0 }));
 
+  // One-Stop-Shop: Steuer anderer EU-Länder gehört nie in die deutsche Umsatzsteuer.
+  const ossTax = await loadOssTaxCents(orgId, [...payments.map((p) => p.invoice.id), ...invoices.map((i) => i.id)]);
+  const germanPart = (tax: number, inv: { id: string; taxTotalCents: number }): number => tax - shareOf(tax, ossTax.get(inv.id) ?? 0, inv.taxTotalCents);
+
   let paymentsWithoutRate = 0;
   for (const p of payments) {
     const eur = toEur(p.amountCents, p.invoice);
@@ -204,14 +210,15 @@ export async function financeOverview(orgId: string, raw: { year: number; basis?
     const tax = shareOf(eur, p.invoice.taxTotalCents, p.invoice.grossTotalCents);
     const m = months[berlinParts(p.paidAt).month - 1];
     m.incomeNetCents += eur - tax;
-    if (basis === "IST") m.outputVatCents += tax;
+    if (basis === "IST") m.outputVatCents += germanPart(tax, p.invoice);
   }
   if (basis === "SOLL") {
     for (const inv of invoices) {
       // Schlussrechnung: nur der Anteil, der nicht schon auf den Abschlägen steht (gleiche Regel wie der Umsatz).
       const share = netShareCents(inv);
-      const tax = toEur(shareOf(share, inv.taxTotalCents, inv.netTotalCents), inv);
-      if (tax === null) continue;
+      const all = toEur(shareOf(share, inv.taxTotalCents, inv.netTotalCents), inv);
+      if (all === null) continue;
+      const tax = germanPart(all, inv);
       months[berlinParts(inv.issueDate).month - 1].outputVatCents += inv.type === "CREDIT_NOTE" ? (tax === 0 ? 0 : -Math.abs(tax)) : tax;
     }
   }

@@ -51,7 +51,7 @@ export async function listPaymentRefs(tx: Tx, orgId: string, from: Date, to: Dat
   });
 }
 
-function parseBreakdown(json: string): { items: DocInput["breakdown"]; ok: boolean } {
+export function parseBreakdown(json: string): { items: DocInput["breakdown"]; ok: boolean } {
   let raw: unknown;
   try {
     raw = JSON.parse(json);

@@ -10,7 +10,24 @@ import { normalizeVatId, vatIdFormatProblem } from "@/lib/vat-id";
 import { toEurCents } from "@/domain/fx/convert";
 import { startsWithFormula } from "@/lib/formula-guard";
 import type { DatevMappingKind } from "@/schemas/datev";
+import type { OssKind, OssPart } from "@/domain/oss/classify";
 import { isMoneyIssue, isMoneyManual, moneyAccount } from "./money";
+
+/**
+ * One-Stop-Shop-Anteile eines Belegs (nur Journal, aus `posting/oss.ts`): Teile einer Steuergruppe nach Lieferung und sonstiger
+ * Leistung oder null, wenn die Gruppe keine ausländische Steuer trägt.
+ */
+export interface DocOss {
+  parts(taxCategory: string, taxRate: number, netCents: number, taxCents: number): OssPart[] | null;
+  /** Dasselbe für die Abschlagsrechnungen, die eine Schlussrechnung abzieht. */
+  deductions: ReadonlyMap<string, DocOss>;
+}
+
+/** Konten des One-Stop-Shops (Systemkonten, keine Zuordnung durch den Nutzer). */
+export interface OssAccounts {
+  revenue: Readonly<Record<OssKind, number>>;
+  downpayment: number;
+}
 
 export interface DocInput {
   id: string;
@@ -42,6 +59,8 @@ export interface DocInput {
   breakdownUnreadable?: boolean;
   /** Rundungsbetrag BT-114 (Belegwaehrung); fehlt/0 = keiner. */
   roundingCents?: number;
+  /** Nur Journal: Anteile im One-Stop-Shop; fehlt bei allen anderen Belegen und im DATEV-Export ohne Journal. */
+  oss?: DocOss | null;
 }
 
 export interface PaymentInput {
@@ -90,6 +109,8 @@ export interface PostingContext {
   bankByIban?: ReadonlyMap<string, number> | null;
   /** IBANs archivierter Geldkonten: Buchung darauf ist MISSING_BANK_LINK (nie auf ein anderes Konto ausweichen). */
   bankArchivedIbans?: ReadonlySet<string> | null;
+  /** Konten des One-Stop-Shops; `null`/fehlend, solange eines davon im Kontenplan fehlt. */
+  oss?: OssAccounts | null;
 }
 
 export type PostingIssueCode = "MISSING_MAPPING" | "MISSING_TRANSIT" | "MISSING_BANK" | "MISSING_BANK_LINK" | "MISSING_DEBTOR";
@@ -118,6 +139,8 @@ export interface OutgoingGroup {
   taxEur: number;
   /** Brutto in Belegwaehrung. */
   grossDoc: number;
+  /** One-Stop-Shop: Lieferung oder sonstige Leistung (Steuer des Kundenlands); fehlt bei deutschen Umsaetzen. */
+  oss?: OssKind;
 }
 
 export interface OutgoingDeduction {
@@ -131,6 +154,8 @@ export interface OutgoingDeduction {
   taxEur: number | null;
   /** Abgezogene Abschlagsrechnung (nur Journal; fehlt, wenn die Eingabe keinen Verweis liefert). */
   downpaymentInvoiceId?: string;
+  /** One-Stop-Shop: Lieferung oder sonstige Leistung. */
+  oss?: OssKind;
 }
 
 export interface OutgoingManual {
@@ -222,7 +247,7 @@ function docLabel(doc: DocInput): string {
   }
 }
 
-interface EurGroup {
+export interface EurGroup {
   taxCategory: string;
   taxRate: number;
   grossEur: number;
@@ -235,7 +260,7 @@ interface EurGroup {
  * Gruppen in EUR; Fremdwaehrung ueber den eingefrorenen Kurs, Rundungsdifferenz getrennt fuer Netto und Steuer
  * auf die betragsgroesste Gruppe (Summen = eingefrorene EUR-Belegwerte).
  */
-function groupsInEur(doc: DocInput): EurGroup[] | string {
+export function groupsInEur(doc: DocInput): EurGroup[] | string {
   if (doc.currency === "EUR") {
     return doc.breakdown.map((b) => ({
       taxCategory: b.taxCategory,
@@ -338,6 +363,16 @@ export function planOutgoingDocument(doc: DocInput, ctx: PostingContext): Outgoi
   }
   const planned: OutgoingGroup[] = [];
   for (const g of active) {
+    const ossParts = ctx.oss ? (doc.oss?.parts(g.taxCategory, g.taxRate, g.netEur, g.taxEur) ?? null) : null;
+    if (ctx.oss && ossParts !== null) {
+      for (const p of ossParts) {
+        const grossEur = p.netCents + p.taxCents;
+        if (grossEur === 0) continue;
+        const account = revenueKind === "DOWNPAYMENT" ? ctx.oss.downpayment : ctx.oss.revenue[p.kind];
+        planned.push({ taxCategory: g.taxCategory, taxRate: g.taxRate, revenueKind, account, buKey: null, grossEur, netEur: p.netCents, taxEur: p.taxCents, grossDoc: grossEur, oss: p.kind });
+      }
+      continue;
+    }
     const mk = rateKey(doc.taxScheme, g.taxCategory, g.taxRate);
     const row = ctx.mapping.get(revenueKind, mk);
     if (!row) {
@@ -349,6 +384,18 @@ export function planOutgoingDocument(doc: DocInput, ctx: PostingContext): Outgoi
   const deductions: OutgoingDeduction[] = [];
   for (const d of doc.deductions) {
     if (d.grossCents === 0) continue;
+    const split = deductionSplit(d);
+    const dpOss = ctx.oss && d.downpaymentInvoiceId !== undefined ? doc.oss?.deductions.get(d.downpaymentInvoiceId) : undefined;
+    const dpParts = split.netEur !== null && split.taxEur !== null ? (dpOss?.parts(d.taxCategory, d.taxRate, split.netEur, split.taxEur) ?? null) : null;
+    if (ctx.oss && dpParts !== null) {
+      for (const p of dpParts) {
+        deductions.push({
+          taxCategory: d.taxCategory, taxRate: d.taxRate, account: ctx.oss.downpayment, buKey: null, grossEur: p.netCents + p.taxCents,
+          netEur: p.netCents, taxEur: p.taxCents, downpaymentInvoiceId: d.downpaymentInvoiceId, oss: p.kind,
+        });
+      }
+      continue;
+    }
     const mk = rateKey(doc.taxScheme, d.taxCategory, d.taxRate);
     const row = ctx.mapping.get("DOWNPAYMENT", mk);
     if (!row) {
@@ -360,7 +407,7 @@ export function planOutgoingDocument(doc: DocInput, ctx: PostingContext): Outgoi
         account: row.account,
         buKey: row.buKey,
         grossEur: d.grossCents,
-        ...deductionSplit(d),
+        ...split,
         ...(d.downpaymentInvoiceId !== undefined ? { downpaymentInvoiceId: d.downpaymentInvoiceId } : {}),
       });
     }

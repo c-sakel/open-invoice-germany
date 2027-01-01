@@ -16,7 +16,7 @@ interface TodoText {
   alert?: boolean;
 }
 
-const TEXT: Readonly<Record<Exclude<TodoKey, "VAT_RETURN" | "CASH">, (n: number) => TodoText>> = {
+const TEXT: Readonly<Record<Exclude<TodoKey, "VAT_RETURN" | "OSS_RETURN" | "CASH">, (n: number) => TodoText>> = {
   RECEIPTS_BOOK: (n) => ({ title: n === 1 ? "Beleg buchen" : "Belege buchen", action: "Buchen", href: "/eingang" }),
   RECEIPTS_CHECK: (n) => ({ title: n === 1 ? "Neuen Beleg prüfen" : "Neue Belege prüfen", action: "Prüfen", href: "/eingang?tab=NEW" }),
   MAILBOX: (n) => ({ title: n === 1 ? "Anlage aus dem Postfach ansehen" : "Anlagen aus dem Postfach ansehen", hint: "Übernehmen, was ein Beleg ist", action: "Ansehen", href: "/eingang/postfach" }),
@@ -42,6 +42,18 @@ export function todoText(item: TodoItem): TodoText {
     return v.kind === "SVZ"
       ? { title: `Sondervorauszahlung ${v.year}`, hint, action: "Ansehen", href: `/buchhaltung/auswertungen/umsatzsteuer?year=${v.year}`, alert: v.overdue }
       : { title: `Umsatzsteuer ${periodLabel(v.period)} ${v.year}`, hint, action: "Vorbereiten", href: `/buchhaltung/umsatzsteuer?year=${v.year}&period=${v.period}`, alert: v.overdue };
+  }
+  if (item.key === "OSS_RETURN") {
+    const r = item.oss;
+    if (!r) return { title: "OSS-Meldung", action: "Ansehen", href: "/buchhaltung/oss" };
+    const more = item.count > 1 ? `, dazu ${item.count - 1} weitere` : "";
+    return {
+      title: `OSS-Meldung ${r.quarter}. Quartal ${r.year}`,
+      hint: `${r.overdue ? `Frist war am ${dayLabel(r.due)}` : `Abgabe bis ${dayLabel(r.due)}`}${more}`,
+      action: "Vorbereiten",
+      href: `/buchhaltung/oss?year=${r.year}&quarter=${r.quarter}`,
+      alert: r.overdue,
+    };
   }
   if (item.key === "CASH") {
     const c = item.cash;
@@ -76,7 +88,7 @@ export function TodoList({ items }: { items: readonly TodoItem[] }) {
                 <span className={`min-w-7 shrink-0 text-[22px] font-semibold tabular-nums leading-none ${t.alert ? "text-stamp" : "text-ink"}`}>{item.count}</span>
                 <div className="min-w-0 flex-1">
                   <p className="font-medium leading-snug">{t.title}</p>
-                  {t.hint && <p className={`text-sm leading-snug ${t.alert && item.key === "VAT_RETURN" ? "text-stamp" : "text-ink-muted"}`}>{t.hint}</p>}
+                  {t.hint && <p className={`text-sm leading-snug ${t.alert && (item.key === "VAT_RETURN" || item.key === "OSS_RETURN") ? "text-stamp" : "text-ink-muted"}`}>{t.hint}</p>}
                 </div>
                 <Link href={t.href} aria-label={`${t.title}: ${t.action}`} className={`${buttonClass(i === 0 ? "primary" : "secondary")} min-h-11 min-w-24 shrink-0 sm:min-h-10`}>
                   {t.action}

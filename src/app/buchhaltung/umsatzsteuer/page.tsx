@@ -10,6 +10,7 @@ import { periodRange, vatReturnDue } from "@/domain/accounting/report/deadlines"
 import { ustvaForms } from "@/domain/accounting/report/forms";
 import type { SnapshotBlockReason } from "@/domain/accounting/report/snapshot";
 import { listVatElsewhere } from "@/domain/accounting/report/vat/elsewhere";
+import { loadOssConfig } from "@/domain/oss/config";
 import { openVatReturns } from "@/domain/accounting/report/vat/open-returns";
 import { vatPreparation, type VatPreparation } from "@/domain/accounting/report/vat/prepare";
 import { getVatReturn, type VatReturnReport } from "@/domain/accounting/report/vat/report";
@@ -78,7 +79,7 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
   }
 
   // Ohne Angabe: die Voranmeldung mit der ältesten offenen Frist.
-  const [openReturns, elsewhere] = await Promise.all([openVatReturns(org.id, ctx.now), listVatElsewhere(org.id)]);
+  const [openReturns, elsewhere, oss] = await Promise.all([openVatReturns(org.id, ctx.now), listVatElsewhere(org.id), loadOssConfig(org.id)]);
   const next = firstParam(sp, "year") === undefined ? openReturns.find((r) => r.kind === "USTVA") : undefined;
   const year = next?.year ?? ctx.year;
   let vat: Awaited<ReturnType<typeof getFiscalYearVat>>;
@@ -205,6 +206,15 @@ export default async function VatPreparePage({ searchParams }: { searchParams: P
           )}
         </div>
       </Card>
+
+      {oss.since !== null && (
+        <Card title="Privatkunden in der EU">
+          <p className="text-sm text-ink-soft">Die Steuer anderer EU-Länder gehört nicht in diese Voranmeldung. Du meldest sie mit der OSS-Meldung, einmal je Quartal.</p>
+          <Link href="/buchhaltung/oss" className={`${buttonClass("secondary", "sm")} mt-3`}>
+            Zur OSS-Meldung
+          </Link>
+        </Card>
+      )}
 
       <VatElsewhereCard open={openReturns} elsewhere={elsewhere} />
 
