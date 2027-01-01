@@ -1,7 +1,7 @@
 /**
  * Beleganhaenge (Task 3): addAttachment/removeAttachment/listAttachments/
  * loadAttachmentForSend — org-/belegzugehoerigkeits-geprueft, Whitelist+Magic-Bytes,
- * 50-MB-Limit je Beleg, Dedup, ChangeLog ATTACHMENT ADD/REMOVE.
+ * 50-MB-Limit je Beleg, Dedup, ChangeLog ATTACHMENT ADD/REMOVE/DELETE/RESTORE.
  *
  * ATTACHMENTS_DIR je Testlauf auf ein fs.mkdtemp-Verzeichnis gesetzt. Testjahr 2035.
  */
@@ -13,7 +13,8 @@ import { dbInternal } from "@/lib/db";
 import { ensureOrgMasterdata } from "@/domain/masterdata/ensure";
 import { createDraftInvoice } from "@/domain/invoice/create";
 import { createInvoiceSchema } from "@/schemas";
-import { addAttachment, removeAttachment, listAttachments, loadAttachmentForSend } from "@/domain/attachment/manage";
+import { finalizeInvoice } from "@/domain/invoice/finalize";
+import { addAttachment, attachmentPanelData, removeAttachment, listAttachments, loadAttachmentForSend } from "@/domain/attachment/manage";
 import { AttachmentValidationError } from "@/lib/attachments/storage";
 import { verifyChain, type ChainEntry } from "@/domain/changelog";
 
@@ -146,7 +147,7 @@ describe("addAttachment", () => {
 });
 
 describe("listAttachments / removeAttachment", () => {
-  it("listet nur Anhaenge des eigenen Belegs, entfernt mit ChangeLog REMOVE und loescht die Datei ohne weitere Referenz", async () => {
+  it("listet nur Anhaenge des eigenen Belegs, loescht am Entwurf mit ChangeLog DELETE und entfernt die Datei ohne weitere Referenz", async () => {
     const invoice4 = await createDraftInvoice(
       orgId,
       createInvoiceSchema.parse({ customerId, lines: [{ description: "Beratung", quantityMilli: 1000, unitNetPriceCents: 5000, taxRate: 19 }] }),
@@ -164,8 +165,8 @@ describe("listAttachments / removeAttachment", () => {
     const afterRemove = await listAttachments(orgId, "INVOICE", invoice4.id);
     expect(afterRemove).toHaveLength(0);
 
-    const log = await dbInternal.changeLog.findFirst({ where: { orgId, entity: "ATTACHMENT", entityId: row.id, action: "REMOVE" } });
-    expect(log).not.toBeNull();
+    const log = await dbInternal.changeLog.findFirst({ where: { orgId, entity: "ATTACHMENT", entityId: row.id, action: "DELETE" } });
+    expect(JSON.parse(log!.diffJson)).toMatchObject({ filename: "a.pdf", docType: "INVOICE", docId: invoice4.id, sha256: row.sha256 });
 
     const abs = path.join(tmpDir, ...row.storagePath.split("/"));
     await expect(fs.access(abs)).rejects.toThrow();
@@ -239,5 +240,35 @@ describe("ChangeLog-Kette bleibt gueltig", () => {
       (e): ChainEntry => ({ prevHash: e.prevHash, hash: e.hash, payload: { entity: e.entity, entityId: e.entityId, action: e.action, actor: e.actor, at: e.at.toISOString(), diff: JSON.parse(e.diffJson) } }),
     );
     expect(verifyChain(entries).valid).toBe(true);
+  });
+});
+
+describe("Anhang an einem festgeschriebenen Beleg", () => {
+  const draft = () =>
+    createDraftInvoice(orgId, createInvoiceSchema.parse({ customerId, lines: [{ description: "Beratung", quantityMilli: 1000, unitNetPriceCents: 5000, taxRate: 19 }] }), { now: FIX_DATE });
+
+  it("Entfernen kennzeichnet nur: Datei bleibt, Inhaber sieht sie, E-Mail-Versand nicht, erneutes Hochladen holt sie zurueck", async () => {
+    const invoice = await draft();
+    const buffer = Buffer.concat([PDF_BYTES, Buffer.from("-aufbewahrt")]);
+    const row = await addAttachment(orgId, "INVOICE", invoice.id, { filename: "stunden.pdf", mime: "application/pdf", buffer }, "tester");
+    await finalizeInvoice(invoice.id, { now: FIX_DATE });
+
+    expect(await removeAttachment(orgId, "INVOICE", invoice.id, row.id, "tester")).toEqual({ kept: true });
+    await expect(fs.access(path.join(tmpDir, ...row.storagePath.split("/")))).resolves.toBeUndefined();
+    expect(await listAttachments(orgId, "INVOICE", invoice.id)).toHaveLength(0);
+    await expect(loadAttachmentForSend(orgId, "INVOICE", invoice.id, [row.id])).rejects.toThrow();
+
+    const owner = await attachmentPanelData(orgId, "INVOICE", invoice.id, true);
+    expect(owner.keepsFiles).toBe(true);
+    expect(owner.removed.map((a) => a.id)).toEqual([row.id]);
+    expect((await attachmentPanelData(orgId, "INVOICE", invoice.id, false)).removed).toEqual([]);
+
+    await expect(removeAttachment(orgId, "INVOICE", invoice.id, row.id, "tester")).rejects.toThrow();
+    const again = await addAttachment(orgId, "INVOICE", invoice.id, { filename: "stunden.pdf", mime: "application/pdf", buffer }, "tester");
+    expect(again.id).toBe(row.id);
+    expect((await listAttachments(orgId, "INVOICE", invoice.id)).map((a) => a.id)).toEqual([row.id]);
+
+    const actions = await dbInternal.changeLog.findMany({ where: { orgId, entity: "ATTACHMENT", entityId: row.id }, orderBy: { id: "asc" }, select: { action: true } });
+    expect(actions.map((a) => a.action)).toEqual(["ADD", "REMOVE", "RESTORE"]);
   });
 });

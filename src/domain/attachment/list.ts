@@ -23,7 +23,7 @@ export interface AttachmentListResult {
 
 export async function listAttachmentsApi(orgId: string, rawFilter: unknown): Promise<AttachmentListResult> {
   const filter = attachmentListFilterSchema.parse(rawFilter);
-  const where = { orgId, docType: filter.docType ?? { in: DocRefType.options }, ...(filter.docId ? { docId: filter.docId } : {}) };
+  const where = { orgId, removedAt: null, docType: filter.docType ?? { in: DocRefType.options }, ...(filter.docId ? { docId: filter.docId } : {}) };
   const [total, rows] = await Promise.all([
     prisma.documentAttachment.count({ where }),
     prisma.documentAttachment.findMany({ where, orderBy: { createdAt: "desc" }, skip: filter.offset, take: filter.limit }),
@@ -32,5 +32,5 @@ export async function listAttachmentsApi(orgId: string, rawFilter: unknown): Pro
 }
 
 export async function findAttachmentApi(orgId: string, id: string): Promise<DocumentAttachment | null> {
-  return prisma.documentAttachment.findFirst({ where: { id, orgId, docType: { in: DocRefType.options } } });
+  return prisma.documentAttachment.findFirst({ where: { id, orgId, removedAt: null, docType: { in: DocRefType.options } } });
 }

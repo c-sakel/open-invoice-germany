@@ -2,18 +2,30 @@
 
 /**
  * Anhaenge-Panel (Phase 4b, §38): Upload (multipart, Fortschritt via Busy-Status),
- * Liste, Download (GET /api/attachments/[id]), Loeschen ueber ein <dialog>-Confirm.
+ * Liste, Download (GET /api/attachments/[id]), Loeschen ueber ein <dialog>-Confirm. An einem festgeschriebenen Beleg
+ * (`keepsFiles`) heisst es „Entfernen“: die Datei bleibt aufbewahrt, der Inhaber sieht sie unter „Entfernte Anhänge“.
  * Verwendbar auf Rechnung/Dokument/Lieferschein — docType kommt aus DocRefType.
  */
 import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useRef, useState } from "react";
 import { ConfirmDialog, type ConfirmDialogHandle } from "@/components/ui/ConfirmDialog";
+import { useRouter } from "next/navigation";
+
+const REMOVED_DAY = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Berlin" });
 
 export interface AttachmentItem {
   id: string;
   filename: string;
   mime: string;
   sizeBytes: number;
+}
+
+/** Entfernt, aber aufbewahrt; nur fuer den Inhaber gefuellt. */
+export interface RemovedAttachmentItem {
+  id: string;
+  filename: string;
+  sizeBytes: number;
+  removedAt: string;
 }
 
 function formatSize(bytes: number): string {
@@ -29,6 +41,8 @@ export function AttachmentPanel({
   initial,
   ensureDocId,
   onCountChange,
+  keepsFiles = false,
+  removed = [],
 }: {
   docType: "QUOTE" | "INVOICE" | "RECURRING" | "DELIVERY_NOTE" | "DUNNING" | "CUSTOMER";
   /** Ueberschrift, Standard „Anhänge“. */
@@ -43,8 +57,12 @@ export function AttachmentPanel({
   ensureDocId?: () => Promise<string | null>;
   /** Neue Anzahl nach Hochladen oder Löschen, z. B. fuer den Titel eines zugeklappten Abschnitts. */
   onCountChange?: (count: number) => void;
+  /** Festgeschriebener Beleg: Entfernen blendet nur aus. */
+  keepsFiles?: boolean;
+  removed?: readonly RemovedAttachmentItem[];
 }) {
   const mayEdit = useMayEdit();
+  const router = useRouter();
   const [items, setItems] = useState<AttachmentItem[]>(initial);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -119,9 +137,11 @@ export function AttachmentPanel({
       if (res.ok) {
         setItems((prev) => prev.filter((a) => a.id !== id));
         onCountChange?.(items.filter((a) => a.id !== id).length);
+        // Die entfernte Datei steht danach unter „Entfernte Anhänge“.
+        if (keepsFiles) router.refresh();
       } else {
         const j = await res.json().catch(() => ({}));
-        setError(j.error ?? "Löschen fehlgeschlagen.");
+        setError(j.error ?? "Das hat nicht geklappt. Bitte versuch es noch einmal.");
       }
     } finally {
       setDeleting(false);
@@ -175,8 +195,8 @@ export function AttachmentPanel({
               <div className="flex shrink-0 items-center gap-3">
                 <span className="text-xs text-ink-muted">{formatSize(a.sizeBytes)}</span>
                 {mayEdit && (
-                  <button type="button" onClick={() => askDelete(a)} className="text-xs font-medium text-stamp hover:underline">
-                    Löschen
+                  <button type="button" onClick={() => askDelete(a)} className="inline-flex min-h-8 items-center px-1 text-xs font-medium text-stamp hover:underline">
+                    {keepsFiles ? "Entfernen" : "Löschen"}
                   </button>
                 )}
               </div>
@@ -185,14 +205,37 @@ export function AttachmentPanel({
         </ul>
       )}
 
+      {removed.length > 0 && (
+        <details className="border-t border-rule pt-2 text-sm">
+          <summary className="flex min-h-8 cursor-pointer items-center text-ink-muted">Entfernte Anhänge ({removed.length})</summary>
+          <p className="text-xs text-ink-muted">Diese Dateien gehören zu einem fertigen Beleg und bleiben deshalb aufbewahrt. Nur du als Inhaber siehst sie.</p>
+          <ul className="divide-y divide-rule">
+            {removed.map((a) => (
+              <li key={a.id} className="flex items-center justify-between gap-3 py-2">
+                <a href={`/api/attachments/${a.id}`} className="min-w-0 truncate text-pen hover:underline" download>
+                  {a.filename}
+                </a>
+                <span className="shrink-0 text-xs text-ink-muted">entfernt am {REMOVED_DAY.format(new Date(a.removedAt))}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
       <ConfirmDialog
         ref={dialogRef}
         message={
-          <>
-            Anhang <span className="font-medium">{pendingDelete?.filename}</span> wirklich löschen?
-          </>
+          keepsFiles ? (
+            <>
+              <span className="font-medium">{pendingDelete?.filename}</span> vom Beleg entfernen? Der Beleg ist schon fertig, deshalb bleibt die Datei aufbewahrt. Der Inhaber kann sie weiter ansehen.
+            </>
+          ) : (
+            <>
+              Anhang <span className="font-medium">{pendingDelete?.filename}</span> wirklich löschen?
+            </>
+          )
         }
-        confirmLabel="Löschen"
+        confirmLabel={keepsFiles ? "Entfernen" : "Löschen"}
         tone="danger"
         busy={deleting}
         onConfirm={() => void confirmDelete()}
