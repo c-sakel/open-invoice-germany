@@ -52,7 +52,7 @@ export async function bookStockAction(raw: BookingForm): Promise<ActionResult> {
 export async function startTrackingAction(productId: string): Promise<ActionResult> {
   try {
     const org = await requireActionOrg();
-    await updateProduct(org.id, z.string().parse(productId), { trackStock: true });
+    await updateProduct(org.id, z.string().parse(productId), { trackStock: true }, await requireSessionActor());
     refresh();
     return { ok: true };
   } catch (e) {

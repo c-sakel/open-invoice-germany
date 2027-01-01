@@ -58,7 +58,7 @@ export async function runJournalBatch(orgId: string, raw: unknown, actor: string
           await removeArchiveFile(written);
           written = null;
         }
-        const { plan, entryIds, zip, stored, settingsJson } = await buildJournalBatch(tx, orgId, req, now);
+        const { plan, entryIds, zip, stored, settingsJson } = await buildJournalBatch(tx, orgId, req, now, actor);
         assertBatchReady(plan);
         if (zip === null) throw new DatevExportError("NOTHING_TO_EXPORT", "Keine Buchungen im Stapel.");
         const exportId = randomUUID();

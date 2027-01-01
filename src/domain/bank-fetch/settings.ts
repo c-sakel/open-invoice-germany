@@ -7,6 +7,7 @@ import { bankFetchSettingsInputSchema } from "@/schemas/bank-fetch";
 import { BankFetchError } from "./errors";
 import { FETCH_FIRST_DAYS_DEFAULT } from "./limits";
 import { nextAutoAtFromToday } from "./window";
+import { recordedChange } from "@/domain/audit/record";
 
 export interface BankFetchSettingsView {
   productIdConfigured: boolean;
@@ -52,7 +53,9 @@ export async function saveBankFetchSettings(orgId: string, raw: unknown, actor: 
     ...(input.autoHour !== undefined ? { autoHour: input.autoHour } : {}),
     ...(input.firstFetchDays !== undefined ? { firstFetchDays: input.firstFetchDays } : {}),
   };
-  const row = await dbInternal.bankFetchSettings.upsert({ where: { orgId }, create: { orgId, ...data }, update: data, select: { id: true } });
+  const row = await recordedChange({ orgId, actor }, { table: "BANK_FETCH_SETTINGS", where: { orgId } }, (tx) =>
+    tx.bankFetchSettings.upsert({ where: { orgId }, create: { orgId, ...data }, update: data, select: { id: true } }),
+  );
   if (changed.length > 0) {
     await logActivity(dbInternal, { orgId, entityType: "BANK_CONNECTION", entityId: row.id, type: "BANK_CONNECTION_UPDATED", actor, data: { scope: "settings", changed } });
   }

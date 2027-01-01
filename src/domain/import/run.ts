@@ -21,6 +21,7 @@ import { CsvFormatError, CsvLimitError, MAX_IMPORT_BYTES, parseCsv, sha256Hex } 
 import { takenNumbers, validateContactRows, type ValidatedRows } from "./contacts-import";
 import { validateProductRows } from "./products-import";
 import { clipHeaderName, sanitizeFileName, type ColumnIndex, type ImportRowError, type ParsedRow } from "./types";
+import { recordCreated } from "@/domain/audit/record";
 
 export type { ImportRowError } from "./types";
 export type ImportResource = "contacts" | "products";
@@ -93,18 +94,20 @@ export async function createContactsWithinTx(
   tx: Prisma.TransactionClient,
   orgId: string,
   valid: readonly { ref: number; value: CustomerInput }[],
+  actor: string,
 ): Promise<{ customers: Customer[]; collisions: number[] }> {
   const taken = await takenNumbers(tx, orgId, valid.map((v) => v.value));
   const customers: Customer[] = [];
   const collisions: number[] = [];
   for (const row of valid) {
-    const c = await createCustomerWithinTx(tx, orgId, row.value);
+    const c = await createCustomerWithinTx(tx, orgId, row.value, null);
     if (!row.value.customerNumber) {
       if (c.customerNumber && taken.has(c.customerNumber)) collisions.push(row.ref);
       if (c.customerNumber) taken.add(c.customerNumber);
     }
     customers.push(c);
   }
+  if (collisions.length === 0) await recordCreated(tx, { orgId, actor }, "CUSTOMER", customers.map((c) => c.id));
   return { customers, collisions };
 }
 
@@ -183,19 +186,22 @@ export async function runCsvImport(
     let count = 0;
     if (resource === "contacts") {
       const contacts = res.valid as { line: number; value: CustomerInput }[];
-      const made = await createContactsWithinTx(tx, orgId, contacts.map((r) => ({ ref: r.line, value: r.value })));
+      const made = await createContactsWithinTx(tx, orgId, contacts.map((r) => ({ ref: r.line, value: r.value })), ctx.actor);
       for (const ref of made.collisions) collisions.push({ line: ref, column: "Kundennummer", message: COLLISION_MESSAGE });
       count = made.customers.length;
     } else {
       const taken = res.taken;
+      const ids: string[] = [];
       for (const row of res.valid) {
-        const p = await createProductWithinTx(tx, orgId, row.value as Parameters<typeof createProductWithinTx>[2]);
+        const p = await createProductWithinTx(tx, orgId, row.value as Parameters<typeof createProductWithinTx>[2], null);
+        ids.push(p.id);
         if (!(row.value as { articleNumber?: string }).articleNumber) {
           if (p.articleNumber && taken.has(p.articleNumber)) collisions.push({ line: row.line, column: "Artikelnummer", message: COLLISION_MESSAGE });
           if (p.articleNumber) taken.add(p.articleNumber);
         }
         count += 1;
       }
+      if (collisions.length === 0) await recordCreated(tx, { orgId, actor: ctx.actor }, "PRODUCT", ids);
     }
     if (collisions.length > 0) throw new ImportRejectedError(preview(collisions, res.valid.length - collisions.length));
     // Protokoll in derselben Transaktion: Daten existieren nie ohne Audit-Eintrag.

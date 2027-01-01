@@ -12,6 +12,7 @@ import { NotFoundError } from "@/domain/errors";
 import { loadDocumentSettings } from "@/domain/document/settings";
 import { CustomerValidationError } from "@/domain/customer/save";
 import { viesResponseSchema, type VatIdCheckRow } from "@/schemas/vat-check";
+import { recordChanges, recordedTx } from "@/domain/audit/record";
 
 export const VIES_URL = "https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number";
 export type VatCheckStatus = "VALID" | "INVALID" | "ERROR";
@@ -77,7 +78,7 @@ const emptyOutcome: Outcome = {
 export async function checkVatId(
   orgId: string,
   customerId: string,
-  opts: { trigger?: "MANUAL" | "FINALIZE"; invoiceId?: string; fetchImpl?: typeof fetch; timeoutMs?: number; now?: Date } = {},
+  opts: { trigger?: "MANUAL" | "FINALIZE"; invoiceId?: string; actor?: string; fetchImpl?: typeof fetch; timeoutMs?: number; now?: Date } = {},
 ): Promise<VatIdCheckRow> {
   const customer = await dbInternal.customer.findFirst({ where: { id: customerId, orgId }, select: { id: true, vatId: true } });
   if (!customer) throw new NotFoundError("Kunde nicht gefunden.");
@@ -114,7 +115,7 @@ export async function checkVatId(
     outcome = await callVies(body, opts);
   }
 
-  const created = await dbInternal.$transaction(async (tx) => {
+  const created = await recordedTx(orgId, async (tx) => {
     const row = await tx.vatIdCheck.create({
       data: {
         orgId,
@@ -130,10 +131,10 @@ export async function checkVatId(
     });
     if (outcome.status === "VALID") {
       // Nur, wenn die geprueft USt-IdNr. noch unveraendert am Kunden steht (Race mit Stammdaten-Aenderung).
-      await tx.customer.updateMany({
+      await recordChanges(tx, { orgId, actor: opts.actor ?? "system", action: "VAT_CHECK", extra: { checkId: row.id } }, { table: "CUSTOMER", where: { id: customerId, orgId } }, () => tx.customer.updateMany({
         where: { id: customerId, orgId, vatId: customer.vatId },
         data: { vatIdValidatedAt: outcome.requestDate ?? opts.now ?? new Date() },
-      });
+      }));
     }
     return row;
   });

@@ -11,6 +11,7 @@ import { logActivity } from "@/domain/activity/log";
 import { NotFoundError } from "@/domain/errors";
 import { projectIdSchema } from "@/schemas/project";
 import { assertProjectAssignable } from "./manage";
+import { recordedChange } from "@/domain/audit/record";
 
 export async function setInvoiceProject(orgId: string, invoiceId: string, raw: unknown, actor: string, now: Date = new Date()): Promise<void> {
   const next = projectIdSchema.parse(raw);
@@ -48,9 +49,9 @@ export async function setQuoteProject(orgId: string, quoteId: string, raw: unkno
 }
 
 /** Fahrt oder Reise; auch eine schon gebuchte, denn der Eigenbeleg bleibt gleich. */
-export async function setTravelProject(orgId: string, entryId: string, raw: unknown): Promise<void> {
+export async function setTravelProject(orgId: string, entryId: string, raw: unknown, actor: string = "system"): Promise<void> {
   const next = projectIdSchema.parse(raw);
-  await dbInternal.$transaction(async (tx) => {
+  await recordedChange({ orgId, actor, action: "PROJECT" }, { table: "TRAVEL_ENTRY", where: { id: entryId, orgId } }, async (tx) => {
     const row = await tx.travelEntry.findFirst({ where: { id: entryId, orgId }, select: { projectId: true } });
     if (!row) throw new NotFoundError("Eintrag nicht gefunden.");
     if (row.projectId === next) return;

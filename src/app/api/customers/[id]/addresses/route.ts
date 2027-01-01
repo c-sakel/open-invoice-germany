@@ -5,6 +5,7 @@ import { listAddresses, createAddress } from "@/domain/customer/addresses";
 import { NotFoundError, InvalidOperationError } from "@/domain/errors";
 import { describeError } from "@/lib/safe-error";
 import { validationResponse } from "@/lib/http/validation-response";
+import { requireSessionActor } from "@/lib/auth/require-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,7 +40,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   try {
     const org = await getActiveOrg();
     const body = await req.json();
-    const address = await createAddress(org.id, id, body);
+    const address = await createAddress(org.id, id, body, await requireSessionActor());
     return NextResponse.json({ address }, { status: 201 });
   } catch (e) {
     return mapError(e, "POST /api/customers/[id]/addresses:");

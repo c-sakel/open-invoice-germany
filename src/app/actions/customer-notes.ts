@@ -24,7 +24,7 @@ export async function saveCustomerNoteAction(customerId: string, input: Customer
 export async function deleteCustomerNoteAction(customerId: string, noteId: string): Promise<ActionResult> {
   try {
     const org = await requireActionOrg();
-    await deleteCustomerNote(org.id, id.parse(customerId), id.parse(noteId));
+    await deleteCustomerNote(org.id, id.parse(customerId), id.parse(noteId), await requireSessionActor());
     revalidatePath(`/kunden/${customerId}`);
     return { ok: true };
   } catch (e) {

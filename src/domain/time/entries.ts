@@ -12,6 +12,7 @@ import { projectWhere } from "@/schemas/project";
 import { timeEntrySchema, timerStartSchema, type TimeFilter } from "@/schemas/time";
 import { addMinutes, elapsedMinutes, MAX_ENTRY_MINUTES, minutesBetween, timeCents } from "./calc";
 import { assertPerson, personNames } from "./people";
+import { recordCreated, recordedChange, recordedTx } from "@/domain/audit/record";
 
 const BILLED_TEXT = "Diese Zeit steht schon auf einer Rechnung und kann nicht mehr geändert werden.";
 
@@ -49,8 +50,16 @@ export async function saveTimeEntry(orgId: string, raw: unknown, actor: string, 
   if (id !== undefined && old === null) throw new NotFoundError("Eintrag nicht gefunden.");
   const data = { ...(await resolveTarget(orgId, target, old)), day, activity, startTime, endTime, minutes: minutes ?? minutesBetween(startTime!, endTime!) };
   const createdBy = person === undefined || person === actor ? undefined : await assertPerson(orgId, person);
-  if (id === undefined) return (await dbInternal.timeEntry.create({ data: { ...data, orgId, createdBy: createdBy ?? actor }, select: { id: true } })).id;
-  const res = await dbInternal.timeEntry.updateMany({ where: { id, orgId, invoiceId: null }, data: { ...data, ...(person === undefined ? {} : { createdBy: createdBy ?? actor }) } });
+  if (id === undefined) {
+    return recordedTx(orgId, async (tx) => {
+      const created = await tx.timeEntry.create({ data: { ...data, orgId, createdBy: createdBy ?? actor }, select: { id: true } });
+      await recordCreated(tx, { orgId, actor }, "TIME_ENTRY", created.id);
+      return created.id;
+    });
+  }
+  const res = await recordedChange({ orgId, actor }, { table: "TIME_ENTRY", where: { id, orgId } }, (tx) =>
+    tx.timeEntry.updateMany({ where: { id, orgId, invoiceId: null }, data: { ...data, ...(person === undefined ? {} : { createdBy: createdBy ?? actor }) } }),
+  );
   if (res.count !== 1) await failClaimed(orgId, id);
   return id;
 }
@@ -71,8 +80,9 @@ export async function patchTimeEntry(orgId: string, id: string, patch: Record<st
   return saveTimeEntry(orgId, merged, actor, id);
 }
 
-export async function deleteTimeEntry(orgId: string, id: string): Promise<void> {
-  const res = await dbInternal.timeEntry.deleteMany({ where: { id, orgId, invoiceId: null } });
+/** Loescht eine noch nicht berechnete Zeit; was drinstand, bleibt im Aenderungsprotokoll. */
+export async function deleteTimeEntry(orgId: string, id: string, actor: string = "system"): Promise<void> {
+  const res = await recordedChange({ orgId, actor }, { table: "TIME_ENTRY", where: { id, orgId } }, (tx) => tx.timeEntry.deleteMany({ where: { id, orgId, invoiceId: null } }));
   if (res.count !== 1) await failClaimed(orgId, id);
 }
 
@@ -116,7 +126,7 @@ const berlinClock = (d: Date): string => new Intl.DateTimeFormat("de-DE", { hour
 
 /** Haelt die Uhr an und traegt die Zeit am Tag des Starts ein. Loeschen und Eintragen in einer Transaktion: ein Klick, ein Eintrag. */
 export async function stopTimer(orgId: string, actor: string, now: Date = new Date()): Promise<{ id: string; minutes: number }> {
-  return dbInternal.$transaction(async (tx) => {
+  return recordedTx(orgId, async (tx) => {
     const t = await tx.timeTimer.findUnique({ where: { orgId_startedBy: { orgId, startedBy: actor } } });
     if (!t) throw new ValidationError("Gerade läuft keine Uhr.");
     const minutes = elapsedMinutes(t.startedAt, now);
@@ -128,6 +138,7 @@ export async function stopTimer(orgId: string, actor: string, now: Date = new Da
       data: { orgId, customerId: t.customerId, projectId: t.projectId, day: berlinDateKey(t.startedAt), minutes, startTime, endTime: addMinutes(startTime, minutes), activity: t.activity, rateCents: t.rateCents, billable: t.rateCents > 0, createdBy: actor },
       select: { id: true },
     });
+    await recordCreated(tx, { orgId, actor, at: now }, "TIME_ENTRY", row.id);
     return { id: row.id, minutes };
   });
 }

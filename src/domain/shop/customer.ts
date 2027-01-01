@@ -5,6 +5,7 @@ import { customerSchema } from "@/schemas";
 import type { ShopAddress, ShopOrderData } from "@/lib/shop/types";
 import { ShopStop, type Tx } from "./context";
 import { addressProblem } from "./classify";
+import { recordCreated } from "@/domain/audit/record";
 
 const norm = (v: string | null | undefined): string => (v ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 const sameAddress = (a: { addressLine1: string; postalCode: string; city: string; countryCode: string }, b: ShopAddress): boolean =>
@@ -19,12 +20,13 @@ export interface ShopBuyer {
   language: string | null;
 }
 
-async function addressId(tx: Tx, orgId: string, customerId: string, type: "BILLING" | "SHIPPING", a: ShopAddress): Promise<string> {
+async function addressId(tx: Tx, orgId: string, customerId: string, type: "BILLING" | "SHIPPING", a: ShopAddress, actor: string): Promise<string> {
   const rows = await tx.customerAddress.findMany({ where: { orgId, customerId, type }, select: { id: true, addressLine1: true, postalCode: true, city: true, countryCode: true } });
   const hit = rows.find((r) => sameAddress(r, a));
   if (hit) return hit.id;
   const label = type === "SHIPPING" ? [a.company, a.name].filter(Boolean).join(", ").slice(0, 100) : null;
   const row = await tx.customerAddress.create({ data: { orgId, customerId, type, label: label || null, addressLine1: a.line1 ?? "", addressLine2: a.line2, postalCode: a.postalCode ?? "", city: a.city ?? "", countryCode: a.country ?? "DE" }, select: { id: true } });
+  await recordCreated(tx, { orgId, actor }, "CUSTOMER_ADDRESS", row.id);
   return row.id;
 }
 
@@ -32,7 +34,7 @@ async function addressId(tx: Tx, orgId: string, customerId: string, type: "BILLI
  * Reihenfolge: gleiche USt-IdNr., dann gleiche E-Mail und gleicher Name, dann gleicher Name und gleiche Anschrift. Weicht die USt-IdNr.
  * ab, ist es ein anderer Kunde: Sie entscheidet im EU-Ausland ueber die Steuer.
  */
-export async function shopBuyer(tx: Tx, orgId: string, o: ShopOrderData): Promise<ShopBuyer> {
+export async function shopBuyer(tx: Tx, orgId: string, o: ShopOrderData, actor: string): Promise<ShopBuyer> {
   const b = o.buyer.billing;
   if (addressProblem(b)) throw new ShopStop("ADDRESS_MISSING");
   const name = b.company ?? b.name ?? "";
@@ -55,13 +57,14 @@ export async function shopBuyer(tx: Tx, orgId: string, o: ShopOrderData): Promis
         type: b.company !== null || vatId !== null ? "BUSINESS" : "CONSUMER", name, ...(b.company !== null && b.name !== null ? { contactName: b.name } : {}), addressLine1: b.line1, ...(b.line2 ? { addressLine2: b.line2 } : {}),
         postalCode: b.postalCode, city: b.city, countryCode: b.country, ...(email ? { email: o.buyer.email } : {}), ...(vatId ? { vatId } : {}),
       }),
+      actor,
     ));
   const s = o.buyer.shipping;
   const ships = s !== null && !addressProblem(s) && !(norm(s.line1) === norm(b.line1) && norm(s.postalCode) === norm(b.postalCode) && norm(s.city) === norm(b.city) && s.country === b.country);
   return {
     customerId: customer.id,
-    billingAddressId: sameAddress(customer, b) ? null : await addressId(tx, orgId, customer.id, "BILLING", b),
-    shippingAddressId: ships ? await addressId(tx, orgId, customer.id, "SHIPPING", s) : null,
+    billingAddressId: sameAddress(customer, b) ? null : await addressId(tx, orgId, customer.id, "BILLING", b, actor),
+    shippingAddressId: ships ? await addressId(tx, orgId, customer.id, "SHIPPING", s, actor) : null,
     hasEmail: (customer.email ?? "") !== "", language: customer.language ?? null,
   };
 }

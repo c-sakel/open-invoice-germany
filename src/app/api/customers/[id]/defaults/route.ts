@@ -5,6 +5,7 @@ import { saveCustomerDefaults, customerDefaultsFor } from "@/domain/customer/def
 import { NotFoundError, InvalidOperationError } from "@/domain/errors";
 import { describeError } from "@/lib/safe-error";
 import { validationResponse } from "@/lib/http/validation-response";
+import { requireSessionActor } from "@/lib/auth/require-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,7 +40,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
   try {
     const org = await getActiveOrg();
     const body = await req.json();
-    await saveCustomerDefaults(org.id, id, body);
+    await saveCustomerDefaults(org.id, id, body, await requireSessionActor());
     const defaults = await customerDefaultsFor(org.id, id);
     return NextResponse.json({ defaults });
   } catch (e) {

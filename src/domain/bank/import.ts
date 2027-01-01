@@ -10,9 +10,11 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
+import { isChangeLogChainConflict } from "@/lib/chain-retry";
 import { lockOrganization } from "@/lib/db-lock";
 import { maskIban, normalizeIban } from "@/lib/iban";
 import { rateLimit } from "@/lib/rate-limit";
+import { appendChangeLog } from "@/domain/audit";
 import { logActivity } from "@/domain/activity/log";
 import { sanitizeFileName } from "@/domain/import/types";
 import { decodeCamtBytes } from "./camt-xml";
@@ -710,6 +712,27 @@ async function importParsedFiles(
         });
       }
 
+      await appendChangeLog(tx, {
+        orgId,
+        entity: "BANK_IMPORT",
+        entityId: created.id,
+        action: "IMPORT",
+        actor: opts.actor,
+        at: opts.now ?? new Date(),
+        diff: {
+          name: sanitizeFileName(opts.fileName),
+          sha256: importHash,
+          format: result.format,
+          accountIban: result.accountIban,
+          periodFrom: periodFrom ?? null,
+          periodTo: periodTo ?? null,
+          importedCount: result.importedCount,
+          duplicateCount,
+          skippedCount: result.skippedCount,
+          source: opts.source,
+          ...(supplementMode ? { mode: "SUPPLEMENT" } : {}),
+        },
+      });
       await logActivity(tx, {
         orgId,
         entityType: "BANK_IMPORT",
@@ -742,6 +765,8 @@ async function importParsedFiles(
       return await run();
     } catch (e) {
       if (!(e instanceof Prisma.PrismaClientKnownRequestError) || e.code !== "P2002") throw e;
+      // Nur das Protokoll ist zusammengestossen, nicht die Datei: noch einmal.
+      if (isChangeLogChainConflict(e) && attempt < 7) continue;
       if (!supplementMode) {
         const prior = await existingImport(dbInternal);
         if (prior) throw duplicateError(prior);

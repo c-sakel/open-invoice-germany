@@ -17,6 +17,7 @@ import { InboundMailError, StagingTamperedError } from "./errors";
 import { getInboundAttachment, type InboundAttachmentRow } from "./list";
 import { readStagingFile, removeStagingFile } from "./staging";
 import { inboxUsage } from "./settings";
+import { recordChanges, recordedChange } from "@/domain/audit/record";
 
 export { InboundMailError } from "./errors";
 
@@ -68,10 +69,12 @@ export async function acceptInboundAttachment(
       ...(input.docType !== undefined ? { docType: input.docType } : {}),
       source: { inboundAttachmentId: row.id, mailInternalDate: row.message.internalDate, fetchedAt: row.message.fetchedAt, senderDomain: row.message.senderDomain },
       withinTx: async (tx, incomingInvoiceId) => {
-        const upd = await tx.inboundMailAttachment.updateMany({
-          where: { id: row.id, orgId, status: "INBOX" },
-          data: { status: "ACCEPTED", incomingInvoiceId, decidedAt: now, decidedBy: actor },
-        });
+        const upd = await recordChanges(tx, { orgId, actor, at: now, action: "ACCEPT" }, { table: "INBOUND_MAIL", where: { id: row.id, orgId } }, () =>
+          tx.inboundMailAttachment.updateMany({
+            where: { id: row.id, orgId, status: "INBOX" },
+            data: { status: "ACCEPTED", incomingInvoiceId, decidedAt: now, decidedBy: actor },
+          }),
+        );
         if (upd.count !== 1) throw new InboundMailError("CONFLICT");
       },
     });
@@ -148,10 +151,12 @@ export async function discardInboundAttachment(orgId: string, id: string, raw: u
   const current = await getInboundAttachment(orgId, id);
   if (current.status !== "INBOX") throw new InboundMailError("NOT_INBOX");
   const reason = input.reason && input.reason.length > 0 ? input.reason : null;
-  const upd = await dbInternal.inboundMailAttachment.updateMany({
-    where: { id, orgId, status: "INBOX" },
-    data: { status: "DISCARDED", decidedAt: now, decidedBy: actor, discardReason: reason },
-  });
+  const upd = await recordedChange({ orgId, actor, at: now, action: "DISCARD" }, { table: "INBOUND_MAIL", where: { id, orgId } }, (tx) =>
+    tx.inboundMailAttachment.updateMany({
+      where: { id, orgId, status: "INBOX" },
+      data: { status: "DISCARDED", decidedAt: now, decidedBy: actor, discardReason: reason },
+    }),
+  );
   if (upd.count !== 1) throw new InboundMailError("CONFLICT");
   // Die Entscheidung gilt bereits: ein Fehler im Protokoll darf sie nicht als gescheitert melden.
   await activity(orgId, id, "INBOUND_MAIL_DISCARDED", actor, now, { reasonLength: reason?.length ?? 0 }).catch(() => console.error("Postfach: Aktivitätsprotokoll nicht geschrieben"));
@@ -164,10 +169,12 @@ export async function restoreInboundAttachment(orgId: string, id: string, actor:
   if (current.purgedAt !== null) throw new InboundMailError("PURGED");
   // Wiederherstellen legt die Anlage wieder in die Sichtung: auch hier gilt das Kontingent.
   if ((await inboxUsage(orgId)).quotaReached) throw new InboundMailError("QUOTA_FULL");
-  const upd = await dbInternal.inboundMailAttachment.updateMany({
-    where: { id, orgId, status: "DISCARDED", purgedAt: null },
-    data: { status: "INBOX", decidedAt: null, decidedBy: null, discardReason: null },
-  });
+  const upd = await recordedChange({ orgId, actor, at: now, action: "RESTORE" }, { table: "INBOUND_MAIL", where: { id, orgId } }, (tx) =>
+    tx.inboundMailAttachment.updateMany({
+      where: { id, orgId, status: "DISCARDED", purgedAt: null },
+      data: { status: "INBOX", decidedAt: null, decidedBy: null, discardReason: null },
+    }),
+  );
   if (upd.count !== 1) throw new InboundMailError("CONFLICT");
   await activity(orgId, id, "INBOUND_MAIL_RESTORED", actor, now, {}).catch(() => console.error("Postfach: Aktivitätsprotokoll nicht geschrieben"));
   return getInboundAttachment(orgId, id);

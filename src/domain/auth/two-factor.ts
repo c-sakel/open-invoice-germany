@@ -36,6 +36,7 @@ import { IP_RATE_LIMIT, IP_RATE_WINDOW_MS, clearAttempts, failAttempt, logAccoun
 import { instanceOrgId } from "@/domain/auth/instance";
 import { endAllSessions } from "@/domain/auth/sessions";
 import { confirmAccountSchema, secondFactorSchema, totpConfirmSchema, totpEnableSchema } from "@/schemas/auth";
+import { recordedAccountChange } from "@/domain/auth/recorded-account";
 
 export const TOTP_SECRET_PURPOSE = "oig-totp-v1";
 
@@ -128,7 +129,7 @@ export async function enableTotp(
   if (step === null) return { status: "invalid_code" };
 
   const recoveryCodes = generateRecoveryCodes();
-  const activated = await dbInternal.$transaction(async (tx) => {
+  const activated = await recordedAccountChange(userId, "TOTP_ON", now, async (tx) => {
     // Bedingt gegen Doppel-Aktivierung und gegen ein zwischenzeitlich ersetztes Geheimnis.
     const res = await tx.user.updateMany({
       where: { id: userId, totpEnabledAt: null, totpSecretEnc: user.totpSecretEnc },
@@ -341,7 +342,7 @@ export async function disableTotp(userId: string, raw: unknown, ctx: Ctx = {}): 
   const now = ctx.now ?? new Date();
   const res = await confirmPasswordAndCode(userId, raw, ctx, now);
   if (res.status !== "ok") return res;
-  await dbInternal.$transaction(async (tx) => {
+  await recordedAccountChange(userId, "TOTP_OFF", now, async (tx) => {
     await tx.user.update({ where: { id: userId }, data: { totpSecretEnc: null, totpEnabledAt: null, totpLastStep: null, passwordChangedAt: now }, select: { id: true } });
     await voidResetTokens(tx, userId, now);
     await endAllSessions(tx, userId);

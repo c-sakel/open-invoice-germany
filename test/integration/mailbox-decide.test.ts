@@ -184,13 +184,16 @@ describe("Uebernehmen", () => {
 });
 
 describe("Verwerfen und Wiederherstellen", () => {
-  it("verwerfen: kein Beleg, kein Aenderungsprotokoll, nicht in der Uebergabe; wiederherstellen und danach uebernehmen", async () => {
+  it("verwerfen: kein Beleg, aber im Aenderungsprotokoll, nicht in der Uebergabe; wiederherstellen und danach uebernehmen", async () => {
     const orgId = await mkOrg("Verwerfen");
     const [a, b] = await stage(orgId, [ubl(10), ubl(11)]);
     const chain = await dbInternal.changeLog.count({ where: { orgId } });
     const d = await discardInboundAttachment(orgId, a.id, { reason: "Werbung" }, "tester", NOW);
     expect(d).toMatchObject({ status: "DISCARDED", discardReason: "Werbung", decidedBy: "tester" });
-    expect(await dbInternal.changeLog.count({ where: { orgId } })).toBe(chain);
+    expect(await dbInternal.changeLog.count({ where: { orgId } })).toBe(chain + 1);
+    const logged = await dbInternal.changeLog.findFirstOrThrow({ where: { orgId, entity: "INBOUND_MAIL", entityId: a.id } });
+    expect(logged).toMatchObject({ action: "DISCARD", actor: "tester" });
+    expect(JSON.parse(logged.diffJson).changes).toMatchObject({ status: { from: "INBOX", to: "DISCARDED" } });
     expect(await dbInternal.incomingInvoice.count({ where: { orgId } })).toBe(0);
     await acceptInboundAttachment(orgId, b.id, "tester", NOW);
     expect((await planIncomingHandover(orgId, { from: "2247-01-01", to: "2247-12-31" })).count).toBe(1);

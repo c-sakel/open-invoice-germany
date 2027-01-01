@@ -29,7 +29,7 @@ export const GET = withApi(async (_req, ctx) => {
 }, { scope: "admin" });
 
 export const POST = withApi(async (_req, ctx) => {
-  const created = await upsertBaseRate(ctx.orgId, ctx.body);
+  const created = await upsertBaseRate(ctx.orgId, ctx.body, ctx.actor);
   return apiData(serializeBaseInterestRate(created), 201);
 }, { scope: "admin" });
 

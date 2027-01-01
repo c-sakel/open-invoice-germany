@@ -69,7 +69,7 @@ export async function assignProjectAction(kind: ProjectDocKind, docId: string, p
         await updateIncomingInvoice(orgId, id, { projectId }, actor);
         break;
       case "TRAVEL":
-        await setTravelProject(orgId, id, projectId);
+        await setTravelProject(orgId, id, projectId, actor);
         break;
     }
     return { ok: true, message: projectId === null ? "Das Projekt ist nicht mehr eingetragen." : "Dem Projekt zugeordnet." };

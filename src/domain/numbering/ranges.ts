@@ -13,6 +13,7 @@ import { appendChangeLog } from "@/domain/audit";
 import { InvalidOperationError } from "@/domain/errors";
 import { defaultPattern, formatDocumentNumber } from "@/domain/numbering";
 import { NUMBER_RANGE_DOC_TYPES, NumberRangeDocType, numberRangeInputSchema, type NumberRangeInput } from "@/schemas/settings";
+import { recordedChange, recordedTx } from "@/domain/audit/record";
 
 export { NUMBER_RANGE_DOC_TYPES };
 export type { NumberRangeDocType };
@@ -125,7 +126,7 @@ export async function updateNumberRange(
   const year = berlinYear(now);
   const targetYear = input.yearlyReset ? year : 0;
 
-  return dbInternal.$transaction(async (tx) => {
+  return recordedTx(orgId, async (tx) => {
     const before = await loadActiveRange(tx, orgId, docType, year);
     const target = await tx.numberRange.findUnique({ where: { orgId_docType_year: { orgId, docType, year: targetYear } } });
 
@@ -235,7 +236,7 @@ export async function ensureCustomerNumbers(orgId: string, now: Date = new Date(
     orderBy: { createdAt: "asc" },
   });
   if (missing.length === 0) return;
-  await dbInternal.$transaction(async (tx) => {
+  await recordedChange({ orgId, actor: "system", at: now }, { table: "CUSTOMER", where: { orgId, id: { in: missing.map((c) => c.id) } } }, async (tx) => {
     for (const c of missing) {
       const customerNumber = await assignCustomerNumber(tx, orgId, now);
       await tx.customer.update({ where: { id: c.id }, data: { customerNumber } });
@@ -256,7 +257,7 @@ export async function ensureArticleNumbers(orgId: string, now: Date = new Date()
     orderBy: { createdAt: "asc" },
   });
   if (missing.length === 0) return;
-  await dbInternal.$transaction(async (tx) => {
+  await recordedChange({ orgId, actor: "system", at: now }, { table: "PRODUCT", where: { orgId, id: { in: missing.map((p) => p.id) } } }, async (tx) => {
     for (const p of missing) {
       const articleNumber = await assignArticleNumber(tx, orgId, now);
       await tx.product.update({ where: { id: p.id }, data: { articleNumber } });

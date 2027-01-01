@@ -4,6 +4,7 @@ import { getActiveOrg } from "@/lib/org";
 import { loadDocumentSettings, saveDocumentSettings } from "@/domain/document/settings";
 import { describeError } from "@/lib/safe-error";
 import { validationResponse } from "@/lib/http/validation-response";
+import { requireSessionActor } from "@/lib/auth/require-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,7 +30,7 @@ export async function PUT(req: Request) {
       kuBusinessStartYear: "kuBusinessStartYear" in sent ? sent.kuBusinessStartYear : current.kuBusinessStartYear,
       kuExternalRevenue: "kuExternalRevenue" in sent ? sent.kuExternalRevenue : current.kuExternalRevenue,
       consumerDefaultNotice: "consumerDefaultNotice" in sent ? sent.consumerDefaultNotice : current.consumerDefaultNotice,
-    });
+    }, await requireSessionActor());
     return NextResponse.json({ settings });
   } catch (e) {
     if (e instanceof z.ZodError) {

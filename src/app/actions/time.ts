@@ -56,7 +56,7 @@ export async function saveTimeAction(input: TimeEntryInput, entryId?: string): P
 
 export async function deleteTimeAction(entryId: string): Promise<ActionResult> {
   return act("deleteTimeAction", "Löschen fehlgeschlagen.", async (orgId) => {
-    await deleteTimeEntry(orgId, id.parse(entryId));
+    await deleteTimeEntry(orgId, id.parse(entryId), await requireSessionActor());
     return { ok: true, message: "Gelöscht." };
   });
 }
@@ -85,7 +85,7 @@ export async function discardTimeDraftAction(invoiceId: string): Promise<ActionR
 
 export async function releaseTimesAction(invoiceId: string): Promise<ActionResult> {
   return act("releaseTimesAction", "Freigeben fehlgeschlagen.", async (orgId) => {
-    await releaseCancelledTimes(orgId, id.parse(invoiceId));
+    await releaseCancelledTimes(orgId, id.parse(invoiceId), await requireSessionActor());
     return { ok: true, message: "Die Zeiten sind wieder offen." };
   });
 }

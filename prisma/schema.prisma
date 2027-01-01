@@ -1438,6 +1438,9 @@ model ChangeLog {
   @@index([orgId])
   @@index([entity, entityId])
   @@index([orgId, actor, at])
+  // Seite „Änderungsprotokoll“: nach Bereich bzw. Zeitraum, neueste zuerst.
+  @@index([orgId, entity, id])
+  @@index([orgId, at])
 }
 
 /// Angebotsannahme-Link (Phase 3b). orgId wie EmailLog als reines Feld ohne Relation
@@ -1624,6 +1627,9 @@ model DocumentAttachment {
   storagePath String
   uploadedBy  String
   createdAt   DateTime     @default(now())
+  /// Anhang an einem festgeschriebenen Beleg: „entfernt“ statt geloescht. Die Datei bleibt und ist fuer den Inhaber lesbar.
+  removedAt   DateTime?
+  removedBy   String?
 
   @@unique([orgId, sha256, docType, docId])
   @@index([orgId, docType, docId])

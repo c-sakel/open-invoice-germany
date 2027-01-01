@@ -670,7 +670,7 @@ export function registerDocumentTools(server: McpServer, ctx: McpToolsContext): 
           texts: texts ?? true,
           terms: terms ?? true,
           prices: prices ?? true,
-        });
+        }, MCP_ACTOR);
         return ctx.ok(JSON.stringify({ source: last, prefill }, null, 2));
       } catch (e) {
         if (e instanceof NotFoundError) return ctx.fail(e.message);

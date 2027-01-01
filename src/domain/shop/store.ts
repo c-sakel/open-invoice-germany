@@ -10,6 +10,7 @@ import { shopAdapter } from "@/lib/shop/registry";
 import { createShopTransport, parseShopAddress, parseShopifyAddress } from "@/lib/shop/transport";
 import { isShopProvider, ShopError, type ShopAccess, type ShopOrderData, type ShopProviderId, type ShopTransport } from "@/lib/shop/types";
 import { shopConnectSchema, shopSettingsSchema, type ShopConnectInput } from "@/schemas/shop";
+import { recordCreated, recordedChange, recordedTx } from "@/domain/audit/record";
 
 export type ShopRow = ShopConnection;
 
@@ -96,10 +97,14 @@ export async function connectShop(orgId: string, raw: unknown, actor: string, op
   }
   const stored = { ...data, tokenEnc: token === null ? null : encryptSecret(JSON.stringify(token), SHOP_SECRET_PURPOSE) };
   if (existing) {
-    await dbInternal.shopConnection.update({ where: { id: existing.id }, data: { ...stored, lastRunOk: null, lastRunError: null } });
+    await recordedChange({ orgId, actor, at: now }, { table: "SHOP", where: { id: existing.id, orgId } }, (tx) => tx.shopConnection.update({ where: { id: existing.id }, data: { ...stored, lastRunOk: null, lastRunError: null } }));
     return { id: existing.id };
   }
-  return dbInternal.shopConnection.create({ data: { ...stored, orgId, provider: v.provider, createdBy: actor }, select: { id: true } });
+  return recordedTx(orgId, async (tx) => {
+    const created = await tx.shopConnection.create({ data: { ...stored, orgId, provider: v.provider, createdBy: actor }, select: { id: true } });
+    await recordCreated(tx, { orgId, actor, at: now }, "SHOP", created.id);
+    return created;
+  });
 }
 
 /** Die letzten Bestellungen ansehen, ohne etwas zu speichern. */
@@ -110,7 +115,7 @@ export async function previewOrders(orgId: string, id: string, count = 5, opts: 
 }
 
 /** Einstellungen speichern; `activate` schaltet den Abruf ein. */
-export async function saveShopSettings(orgId: string, id: string, raw: unknown, opts: { activate?: boolean; now?: Date } = {}): Promise<void> {
+export async function saveShopSettings(orgId: string, id: string, raw: unknown, opts: { activate?: boolean; now?: Date; actor?: string } = {}): Promise<void> {
   const v = shopSettingsSchema.parse(raw);
   const now = opts.now ?? new Date();
   const row = await findShop(orgId, id);
@@ -121,22 +126,24 @@ export async function saveShopSettings(orgId: string, id: string, raw: unknown, 
   if (v.mode === "INVOICE" && row.provider === "AMAZON") throw new ValidationError("Bei Amazon gibt es nur die Übernahme als Einnahme. Die Rechnung schreibt Amazon oder du dort.");
   // Frueherer Beginn: noch einmal von dort lesen. Schon uebernommene Bestellungen bleiben, wie sie sind.
   const earlier = row.importFrom !== null && from.getTime() < row.importFrom.getTime();
-  await dbInternal.shopConnection.update({
-    where: { id: row.id },
-    data: { ...v, importFrom: from, ...(earlier ? { syncedUntil: null } : {}), ...(opts.activate ? { status: "ACTIVE" } : {}) },
-  });
+  await recordedChange({ orgId, actor: opts.actor ?? "system", at: now }, { table: "SHOP", where: { id: row.id, orgId } }, (tx) =>
+    tx.shopConnection.update({
+      where: { id: row.id },
+      data: { ...v, importFrom: from, ...(earlier ? { syncedUntil: null } : {}), ...(opts.activate ? { status: "ACTIVE" } : {}) },
+    }),
+  );
 }
 
-export async function setShopPaused(orgId: string, id: string, paused: boolean): Promise<void> {
+export async function setShopPaused(orgId: string, id: string, paused: boolean, actor: string = "system"): Promise<void> {
   const row = await findShop(orgId, id);
   if (row.mode === null) throw new ValidationError("Stelle zuerst ein, was aus einer Bestellung werden soll.");
-  await dbInternal.shopConnection.update({ where: { id: row.id }, data: { status: paused ? "PAUSED" : "ACTIVE" } });
+  await recordedChange({ orgId, actor }, { table: "SHOP", where: { id: row.id, orgId } }, (tx) => tx.shopConnection.update({ where: { id: row.id }, data: { status: paused ? "PAUSED" : "ACTIVE" } }));
 }
 
 /** Trennen: Zugangsdaten werden geloescht, uebernommene Bestellungen und Belege bleiben. */
-export async function removeShop(orgId: string, id: string): Promise<void> {
+export async function removeShop(orgId: string, id: string, actor: string = "system"): Promise<void> {
   const row = await findShop(orgId, id);
-  await dbInternal.shopConnection.update({ where: { id: row.id }, data: { status: "REMOVED", secretsEnc: null, tokenEnc: null } });
+  await recordedChange({ orgId, actor, action: "DISCONNECT" }, { table: "SHOP", where: { id: row.id, orgId } }, (tx) => tx.shopConnection.update({ where: { id: row.id }, data: { status: "REMOVED", secretsEnc: null, tokenEnc: null } }));
 }
 
 export const providerOf = (row: Pick<ShopRow, "provider">): ShopProviderId => (isShopProvider(row.provider) ? row.provider : "WOOCOMMERCE");

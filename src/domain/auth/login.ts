@@ -44,6 +44,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { loginSchema, changePasswordSchema } from "@/schemas/auth";
 import { IP_RATE_LIMIT, IP_RATE_WINDOW_MS, UNKNOWN_ACCOUNT_ID, clearAttempts, failAttempt, logAccountEvent, releaseAttempt, reserveAttempt, voidResetTokens } from "@/domain/auth/attempts";
 import { endAllSessions } from "@/domain/auth/sessions";
+import { recordedAccountChange } from "@/domain/auth/recorded-account";
 
 // Einmal beim Laden des Moduls berechnet (scrypt ist bewusst langsam) — derselbe Hash
 // wird fuer JEDE unbekannte E-Mail-Adresse verglichen, damit `verifyPassword` fuer
@@ -156,7 +157,7 @@ export async function changePassword(userId: string, rawInput: unknown, ctx: { i
   }
 
   const passwordHash = hashPassword(input.newPassword);
-  await dbInternal.$transaction(async (tx) => {
+  await recordedAccountChange(user.id, "PASSWORD", now, async (tx) => {
     await tx.user.update({
       where: { id: user.id },
       data: { passwordHash, passwordChangedAt: now, failedLoginCount: 0, lockedUntil: null },

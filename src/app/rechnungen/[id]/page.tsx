@@ -18,7 +18,7 @@ import { TasksCard } from "@/components/task/TasksCard";
 import { openTasksFor } from "@/domain/task/tasks";
 import { taskWhere } from "@/domain/user-access/visible";
 import { berlinDateKey } from "@/lib/berlin-time";
-import { listAttachments } from "@/domain/attachment/manage";
+import { attachmentPanelData, maySeeRemovedAttachments } from "@/domain/attachment/manage";
 import { LineItemsTable } from "@/components/LineItemsTable";
 import { BelegStrecke } from "@/components/BelegStrecke";
 import { belegStrecke } from "@/domain/timeline/belegstrecke";
@@ -46,7 +46,7 @@ import { CorrectionSection } from "./_parts/CorrectionSection";
 import { PaymentSection } from "./_parts/PaymentSection";
 import { PayLinkSection } from "@/components/online-payment/PayLinkSection";
 import { loadInvoicePayLink } from "@/domain/online-payment/views";
-import { pageRights } from "@/lib/auth/viewer-access";
+import { getAccessViewer, pageRights } from "@/lib/auth/viewer-access";
 import { loadOnlinePaymentSettings } from "@/domain/online-payment/settings";
 import { finalizeWarningMessage, parseWarningCodes } from "@/domain/invoice/finalize-warnings";
 import { normalizeVatId } from "@/lib/vat-id";
@@ -151,7 +151,7 @@ export default async function InvoiceDetail({
     : [];
   const defaultPaymentMethodCode = invoice.customer.defaultPaymentMethod?.code ?? invoice.paymentMethod?.code ?? "TRANSFER";
 
-  const attachments = await listAttachments(org.id, "INVOICE", invoice.id);
+  const attachments = await attachmentPanelData(org.id, "INVOICE", invoice.id, maySeeRemovedAttachments((await getAccessViewer())?.role));
   const tasks = await openTasksFor(org.id, { type: "INVOICE", id: invoice.id }, taskWhere(may));
 
   // Sammelrechnung: Herkunft je Positionsblock (Abo-Titel nur hier in der App, nie im Beleg).
@@ -346,7 +346,7 @@ export default async function InvoiceDetail({
           <AttachmentPanel
             docType="INVOICE"
             docId={invoice.id}
-            initial={attachments.map((a) => ({ id: a.id, filename: a.filename, mime: a.mime, sizeBytes: a.sizeBytes }))}
+            {...attachments}
           />
           <TasksCard link={{ type: "INVOICE", id: invoice.id }} tasks={tasks} today={berlinDateKey(new Date())} />
           {originBlocks.length >= 2 && <CollectiveOriginCard blocks={originBlocks} />}

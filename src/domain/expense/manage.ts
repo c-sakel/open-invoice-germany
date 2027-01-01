@@ -18,6 +18,7 @@ import { expenseInputSchema, expenseSourceSchema, type ExpenseInterval, type Exp
 import { syncExpenses } from "./overview";
 import { dueDays, nextDueDay } from "./schedule";
 import { prefillExpense } from "./suggest";
+import { changesOf, recordedTx } from "@/domain/audit/record";
 
 const ENTITY = "RECURRING_EXPENSE";
 const NOT_FOUND = "Regelmäßige Ausgabe nicht gefunden.";
@@ -92,7 +93,9 @@ export async function updateExpense(orgId: string, id: string, raw: unknown, act
         data: { ...columns, ...(sameDates ? {} : { firstDue: isoDayDate(input.nextDue), anchorDay: anchorDayOf(input.nextDue) }), ...(remindChanged ? { reminderDoneAt: null } : {}), updatedBy: actor },
         select: { id: true },
       });
-      await log(tx, orgId, id, "UPDATE", actor, now, diffOf(input));
+      const before = { name: row.name, interval: row.interval, amountCents: row.amountCents, nextDue: nextDueDay(termsOf(row), berlinDateKey(now)), receiptExpected: row.receiptExpected, remindOn: row.remindOn === null ? null : isoDayOf(row.remindOn), cancelNote: row.cancelNote !== null, ...(input.costCenterId !== undefined ? { costCenterId: row.costCenterId } : {}) };
+      const changes = changesOf({ values: before, hidden: { cancelNoteText: row.cancelNote } }, { values: diffOf(input), hidden: { cancelNoteText: columns.cancelNote } });
+      await log(tx, orgId, id, "UPDATE", actor, now, { name: input.name, changes });
     }),
   );
   await syncExpenses(orgId, now);
@@ -146,5 +149,8 @@ export async function dismissSuggestion(orgId: string, rawSource: unknown, actor
   if (!found) throw new NotFoundError("Vorschlag nicht gefunden.");
   const supplier = await supplierColumnsOf(orgId, source, found.name);
   const nextDue = { anchorDay: anchorDayOf(found.nextDue), firstDue: isoDayDate(found.nextDue) };
-  await dbInternal.recurringExpense.create({ data: { orgId, name: found.name.slice(0, 120), interval: found.interval, amountCents: found.amountCents, ...nextDue, ...supplier, status: "DISMISSED", createdBy: actor, updatedBy: actor }, select: { id: true } });
+  await recordedTx(orgId, async (tx) => {
+    const row = await tx.recurringExpense.create({ data: { orgId, name: found.name.slice(0, 120), interval: found.interval, amountCents: found.amountCents, ...nextDue, ...supplier, status: "DISMISSED", createdBy: actor, updatedBy: actor }, select: { id: true, name: true } });
+    await log(tx, orgId, row.id, "DISMISS_SUGGESTION", actor, now, { name: row.name, amountCents: found.amountCents });
+  });
 }

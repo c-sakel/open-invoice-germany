@@ -17,9 +17,11 @@ import { readKeyFile } from "@/domain/bank-feed/open-banking-io";
 import { FeedError, type OnlineFeedKind, type RemoteAccount } from "@/domain/bank-feed/provider";
 import { getOnlineFeed, isOnlineFeedKind } from "@/domain/bank-feed/registry";
 import { onlineConnectSchema, payPalConnectSchema, selectAccountsInputSchema } from "@/schemas/bank-fetch";
+import { connectionWatch } from "./connections";
 import { BankFetchError } from "./errors";
 import { MAX_FETCH_ACCOUNTS } from "./limits";
 import { loadBankFetchSettings, nextAutoRunAt } from "./settings";
+import { recordedChange } from "@/domain/audit/record";
 
 const LABELS: Record<OnlineFeedKind, string> = { ONLINE: "Online-Verbindung", PAYPAL: "PayPal" };
 
@@ -63,8 +65,8 @@ function secretFrom(kind: OnlineFeedKind, raw: unknown): string {
  * Konten des Dienstes uebernehmen: neue anlegen (gleich ausgewaehlt, solange die Grenze nicht erreicht ist), bekannte
  * fortschreiben. Ein Konto, das der Dienst nicht mehr nennt, bleibt mit seinem Verlauf stehen (der Abruf meldet es als abgelaufen).
  */
-export async function storeRemoteAccounts(orgId: string, connectionId: string, remote: readonly RemoteAccount[], now: Date): Promise<void> {
-  await dbInternal.$transaction(async (tx) => {
+export async function storeRemoteAccounts(orgId: string, connectionId: string, remote: readonly RemoteAccount[], now: Date, actor: string = "system"): Promise<void> {
+  await recordedChange({ orgId, actor, at: now }, { table: "BANK_CONNECTION_ACCOUNT", where: { connectionId, orgId } }, async (tx) => {
     const known = await tx.bankConnectionAccount.findMany({ where: { orgId, connectionId }, select: { id: true, iban: true, consentUntil: true } });
     const others = await tx.bankConnectionAccount.findMany({ where: { orgId, selected: true, connection: { archivedAt: null } }, select: { iban: true, connectionId: true } });
     let selected = others.length;
@@ -126,7 +128,7 @@ export async function connectFeed(orgId: string, kind: OnlineFeedKind, raw: unkn
     lastErrorCode: null,
     credentialsChangedAt: now,
   } satisfies Prisma.BankConnectionUpdateManyMutationInput;
-  const { id, created } = await dbInternal.$transaction(async (tx) => {
+  const { id, created } = await recordedChange({ orgId, actor, at: now }, { table: "BANK_CONNECTION", where: { orgId, kind, archivedAt: null } }, async (tx) => {
     const existing = await tx.bankConnection.findFirst({ where: { orgId, kind, archivedAt: null }, select: { id: true } });
     if (existing) {
       await tx.bankConnection.updateMany({ where: { id: existing.id, orgId }, data });
@@ -135,7 +137,7 @@ export async function connectFeed(orgId: string, kind: OnlineFeedKind, raw: unkn
     const row = await tx.bankConnection.create({ data: { orgId, kind, label: LABELS[kind], bankCode: "", url: "", userId: "", ...data }, select: { id: true } });
     return { id: row.id, created: true };
   });
-  await storeRemoteAccounts(orgId, id, remote, now);
+  await storeRemoteAccounts(orgId, id, remote, now, actor);
   await prepareAccounting(orgId, kind, remote, actor, now);
   await logActivity(dbInternal, {
     orgId,
@@ -152,7 +154,7 @@ export async function connectFeed(orgId: string, kind: OnlineFeedKind, raw: unkn
 /** Trennen: archivieren und die Zugangsdaten loeschen. Umsaetze, Konten und Protokoll bleiben. */
 export async function disconnectFeed(orgId: string, id: string, actor: string, now: Date = new Date()): Promise<void> {
   const row = await loadFeedConnection(orgId, id);
-  await dbInternal.$transaction(async (tx) => {
+  await recordedChange({ orgId, actor, at: now, action: "ARCHIVE" }, connectionWatch(orgId, id), async (tx) => {
     const res = await tx.bankConnection.updateMany({
       where: { id: row.id, orgId, archivedAt: null, OR: [{ leaseUntil: null }, { leaseUntil: { lt: now } }] },
       data: { state: "ARCHIVED", archivedAt: now, secretEnc: null, autoEnabled: false, nextAutoAt: null, leaseUntil: null },
@@ -170,7 +172,7 @@ export async function selectFeedAccounts(orgId: string, id: string, raw: unknown
   for (const w of wanted) if (!accounts.some((a) => a.id === w)) throw new NotFoundError("Konto nicht gefunden.");
   const others = await dbInternal.bankConnectionAccount.count({ where: { orgId, selected: true, connectionId: { not: id }, connection: { archivedAt: null } } });
   if (others + wanted.size > MAX_FETCH_ACCOUNTS) throw new BankFetchError("LIMIT_ACCOUNTS");
-  await dbInternal.$transaction(async (tx) => {
+  await recordedChange({ orgId, actor, at: now }, connectionWatch(orgId, id), async (tx) => {
     await tx.bankConnectionAccount.updateMany({ where: { orgId, connectionId: id, id: { in: [...wanted] } }, data: { selected: true } });
     await tx.bankConnectionAccount.updateMany({ where: { orgId, connectionId: id, id: { notIn: [...wanted] } }, data: { selected: false } });
   });

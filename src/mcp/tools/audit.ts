@@ -12,6 +12,9 @@ import { z } from "zod";
 import { RateLimitError } from "@/lib/rate-limit";
 import { OutputDirError, resolveOutputDir } from "./output-dir";
 import type { McpToolsContext, Result } from "./context";
+import { serializeChangeLog } from "@/api/serializers/change-log";
+import { listChangeLog } from "@/domain/changelog-view/list";
+import { changeLogFilterSchema } from "@/schemas/changelog";
 
 export function registerAuditTools(server: McpServer, ctx: McpToolsContext): void {
   server.registerTool(
@@ -27,6 +30,25 @@ export function registerAuditTools(server: McpServer, ctx: McpToolsContext): voi
         auditChainVerifyInputSchema.parse(args ?? {});
         const org = await ctx.requireOrg();
         return ctx.ok(JSON.stringify(await verifyOrgChain(org.id, "MCP"), null, 2));
+      } catch (e) {
+        return ctx.failUnknown(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_change_log",
+    {
+      title: "Änderungsprotokoll lesen",
+      description:
+        "Zeigt, wer wann was geändert hat, mit altem und neuem Wert, neueste zuerst. Filter: q (Belegnummer oder Name), area (Bereich), kind (Art der Änderung), entity/entityId, actor, from/to, limit, offset. Nur lesend.",
+      inputSchema: changeLogFilterSchema.shape,
+    },
+    async (args): Promise<Result> => {
+      try {
+        const org = await ctx.requireOrg();
+        const page = await listChangeLog(org.id, args ?? {});
+        return ctx.ok(JSON.stringify({ total: page.total, limit: page.limit, offset: page.offset, entries: page.rows.map(serializeChangeLog) }, null, 2));
       } catch (e) {
         return ctx.failUnknown(e);
       }

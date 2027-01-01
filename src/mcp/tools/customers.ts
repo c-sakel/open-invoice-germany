@@ -134,7 +134,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
         const existing = (await dbInternal.customer.findMany({ where: { orgId: org.id, isArchived: false } })).find(
           (c) => c.name.toLowerCase() === (rest.name ?? "").toLowerCase(),
         );
-        const customer = existing ? await updateCustomer(org.id, existing.id, payload) : await createCustomer(org.id, payload);
+        const customer = existing ? await updateCustomer(org.id, existing.id, payload, MCP_ACTOR) : await createCustomer(org.id, payload, MCP_ACTOR);
         return ctx.ok(`Kunde ${existing ? "aktualisiert" : "angelegt"}: ${customer.name} (${customer.id}).`);
       } catch (e) {
         if (e instanceof z.ZodError) return ctx.fail(`Validierung fehlgeschlagen: ${e.issues.map((i) => i.message).join("; ")}`);
@@ -319,7 +319,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
       try {
         const org = await ctx.requireOrg();
         const c = await ctx.resolveCustomer(org.id, customer);
-        const address = id ? await updateAddress(org.id, c.id, id, args) : await createAddress(org.id, c.id, args);
+        const address = id ? await updateAddress(org.id, c.id, id, args, MCP_ACTOR) : await createAddress(org.id, c.id, args, MCP_ACTOR);
         return ctx.ok(`Adresse gespeichert: ${JSON.stringify(address)}`);
       } catch (e) {
         if (e instanceof z.ZodError) return ctx.fail(`Validierung fehlgeschlagen: ${e.issues.map((i) => i.message).join("; ")}`);
@@ -343,7 +343,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
       try {
         const org = await ctx.requireOrg();
         const c = await ctx.resolveCustomer(org.id, customer);
-        await deleteAddress(org.id, c.id, id);
+        await deleteAddress(org.id, c.id, id, MCP_ACTOR);
         return ctx.ok(`Adresse ${id} gelöscht.`);
       } catch (e) {
         if (e instanceof NotFoundError) return ctx.fail(e.message);
@@ -368,7 +368,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
       try {
         const org = await ctx.requireOrg();
         const c = await ctx.resolveCustomer(org.id, customer);
-        const address = await setDefaultAddress(org.id, c.id, id);
+        const address = await setDefaultAddress(org.id, c.id, id, MCP_ACTOR);
         return ctx.ok(`Default gesetzt: ${JSON.stringify(address)}`);
       } catch (e) {
         if (e instanceof NotFoundError) return ctx.fail(e.message);
@@ -487,7 +487,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
       try {
         const org = await ctx.requireOrg();
         const c = await ctx.resolveCustomer(org.id, customer);
-        await saveCustomerDefaults(org.id, c.id, args);
+        await saveCustomerDefaults(org.id, c.id, args, MCP_ACTOR);
         const view = await customerDefaultsFor(org.id, c.id);
         return ctx.ok(`Kundenvorgaben gespeichert: ${JSON.stringify(view)}`);
       } catch (e) {
@@ -610,7 +610,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpToolsContext): 
       try {
         const org = await ctx.requireOrg();
         const c = await ctx.resolveCustomer(org.id, customer);
-        const saved = await setCustomerCustomFields(org.id, c.id, values);
+        const saved = await setCustomerCustomFields(org.id, c.id, values, MCP_ACTOR);
         const view = await parseCustomerCustomFields(org.id, saved.customFieldsJson);
         return ctx.ok(`Kundenfelder gespeichert: ${JSON.stringify(view)}`);
       } catch (e) {

@@ -25,6 +25,7 @@ import { germanDay } from "./calc";
 import { toTravelRow, TRAVEL_SELECT } from "./entries";
 import { renderTravelPdf } from "./pdf";
 import { travelRates } from "./rates";
+import { recordChanges, recordedTx } from "@/domain/audit/record";
 
 export const DRIVE_CATEGORY = "KFZ_PRIVATFAHRZEUG";
 export const MEAL_CATEGORY = "VERPFLEGUNGSMEHRAUFWAND";
@@ -108,10 +109,12 @@ export async function bookTravelEntries(orgId: string, raw: unknown, actor: stri
       withinTx: async (tx, receiptId) => {
         await tx.incomingInvoice.update({ where: { id: receiptId }, data: { manualJson: JSON.stringify(manual) }, select: { id: true } });
         // Stand beim Lesen = Stand auf dem PDF, sonst Abbruch: nichts wird mit veralteten Angaben gebucht.
-        for (const r of found) {
-          const claimed = await tx.travelEntry.updateMany({ where: { id: r.id, orgId, receiptId: null, updatedAt: r.updatedAt }, data: { receiptId } });
-          if (claimed.count !== 1) throw new ValidationError(CHANGED_TEXT);
-        }
+        await recordChanges(tx, { orgId, actor: who, at: now, action: "BOOK" }, { table: "TRAVEL_ENTRY", where: { id: { in: found.map((r) => r.id) }, orgId } }, async () => {
+          for (const r of found) {
+            const claimed = await tx.travelEntry.updateMany({ where: { id: r.id, orgId, receiptId: null, updatedAt: r.updatedAt }, data: { receiptId } });
+            if (claimed.count !== 1) throw new ValidationError(CHANGED_TEXT);
+          }
+        });
         await appendChangeLog(tx, {
           orgId, entity: INCOMING_ENTITY, entityId: receiptId, action: "OWN_RECEIPT", actor: who, at: now,
           diff: { date: lastDay, grossCents: totalCents, travelEntryIds: found.map((r) => r.id), reference },
@@ -145,6 +148,11 @@ export async function releaseTravelReceipt(orgId: string, receiptId: string, act
   const now = resolveNow(options);
   if (receipt.status !== "REJECTED") await changeIncomingStatus(orgId, receiptId, { action: "REJECT", reason: `Fahrten und Reisen am ${germanDay(berlinDateKey(now))} wieder freigegeben` }, actor, now);
   // Nur solange der Beleg ungebucht und abgelehnt ist; ein abgelehnter Beleg laesst sich nicht buchen.
-  const res = await dbInternal.travelEntry.updateMany({ where: { orgId, receiptId, receipt: { is: { bookedEntryId: null, status: "REJECTED" } } }, data: { receiptId: null } });
+  const res = await recordedTx(orgId, async (tx) => {
+    const ids = (await tx.travelEntry.findMany({ where: { orgId, receiptId }, select: { id: true } })).map((r) => r.id);
+    return recordChanges(tx, { orgId, actor, at: now, action: "RELEASE" }, { table: "TRAVEL_ENTRY", where: { id: { in: ids }, orgId } }, () =>
+      tx.travelEntry.updateMany({ where: { orgId, receiptId, receipt: { is: { bookedEntryId: null, status: "REJECTED" } } }, data: { receiptId: null } }),
+    );
+  });
   return res.count;
 }

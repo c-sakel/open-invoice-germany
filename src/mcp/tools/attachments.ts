@@ -87,7 +87,7 @@ export function registerAttachmentTools(server: McpServer, ctx: McpToolsContext)
     "remove_attachment",
     {
       title: "Beleganhang entfernen",
-      description: "Entfernt einen Anhang von einem Beleg (kein GoBD-Beleg — die Datei ist löschbar, die Aktion geht ins ChangeLog).",
+      description: "Entfernt einen Anhang von einem Beleg. An einem Entwurf wird die Datei gelöscht. An einem festgeschriebenen oder verschickten Beleg wird sie nur ausgeblendet, bleibt aufbewahrt und für den Inhaber lesbar. Beides steht im Änderungsprotokoll.",
       inputSchema: {
         docType: DocRefType,
         docId: z.string().describe("Belegnummer oder ID"),
@@ -98,8 +98,8 @@ export function registerAttachmentTools(server: McpServer, ctx: McpToolsContext)
       try {
         const org = await ctx.requireOrg();
         const doc = await ctx.resolveDocForAttachment(org.id, args.docType, args.docId);
-        await removeAttachment(org.id, args.docType, doc.id, args.attachmentId, MCP_ACTOR);
-        return ctx.ok(`Anhang ${args.attachmentId} entfernt.`);
+        const { kept } = await removeAttachment(org.id, args.docType, doc.id, args.attachmentId, MCP_ACTOR);
+        return ctx.ok(kept ? `Anhang ${args.attachmentId} entfernt. Die Datei bleibt aufbewahrt, weil der Beleg festgeschrieben ist.` : `Anhang ${args.attachmentId} gelöscht.`);
       } catch (e) {
         if (e instanceof NotFoundError) return ctx.fail(e.message);
         if (e instanceof ToolError) return ctx.fail(e.message);

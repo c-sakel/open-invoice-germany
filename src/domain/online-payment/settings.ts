@@ -11,7 +11,6 @@
 import { dbInternal } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { decryptSecret, encryptSecret, PAYMENT_PROVIDER_KEY_PURPOSE, PAYMENT_WEBHOOK_SECRET_PURPOSE } from "@/lib/crypto/secrets";
-import { lockOrganization } from "@/lib/db-lock";
 import { appBaseUrlFromEnv } from "@/lib/http/base-url";
 import { adapterFor } from "@/lib/payment/registry";
 import { defaultPaymentTransport } from "@/lib/payment/transport";
@@ -26,6 +25,7 @@ import {
   providerOptionsInputSchema,
 } from "@/schemas/online-payment";
 import { OnlinePaymentError } from "./errors";
+import { recordedChange } from "@/domain/audit/record";
 
 type Db = Prisma.TransactionClient | typeof dbInternal;
 
@@ -164,8 +164,7 @@ export async function loadOnlinePaymentSettings(orgId: string, db: Db = dbIntern
 
 export async function saveOnlinePaymentSettings(orgId: string, raw: unknown, actor: string): Promise<OnlinePaymentSettingsView> {
   const input = onlinePaymentSettingsInputSchema.parse(raw);
-  await dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
+  await recordedChange({ orgId, actor }, { table: "PAYMENT_PROVIDER_SETTINGS", where: { orgId } }, async (tx) => {
     const data = {
       ...(input.defaultProvider !== undefined ? { defaultProvider: input.defaultProvider } : {}),
       ...(input.showOnPdf !== undefined ? { showOnPdf: input.showOnPdf } : {}),
@@ -224,8 +223,7 @@ export async function setProviderApiKey(orgId: string, providerRaw: unknown, raw
     // Verschluesseln VOR der Transaktion: ohne AUTH_SECRET wird nichts gespeichert.
     keyEnc = encryptSecret(key, PAYMENT_PROVIDER_KEY_PURPOSE);
   }
-  await dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
+  await recordedChange({ orgId, actor }, { table: "PAYMENT_PROVIDER", where: { orgId, provider } }, async (tx) => {
     const acc = await ensureAccount(tx, orgId, provider);
     await tx.paymentProviderAccount.update({
       where: { id: acc.id },
@@ -247,8 +245,7 @@ export async function setProviderApiKey(orgId: string, providerRaw: unknown, raw
 /** Nur Oberflaeche. Einschalten verlangt Schluessel, APP_BASE_URL und einen erfolgreichen Verbindungstest. */
 export async function setProviderEnabled(orgId: string, providerRaw: unknown, enabled: boolean, actor: string): Promise<OnlinePaymentSettingsView> {
   const provider = onlineProviderSchema.parse(providerRaw);
-  await dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
+  await recordedChange({ orgId, actor }, { table: "PAYMENT_PROVIDER", where: { orgId, provider } }, async (tx) => {
     const acc = await ensureAccount(tx, orgId, provider);
     if (enabled) {
       if (!acc.apiKeyEnc) throw new OnlinePaymentError("Zum Einschalten fehlt der API-Schlüssel.", "NO_KEY");
@@ -295,8 +292,7 @@ export async function setProviderWebhookSecret(orgId: string, providerRaw: unkno
     // Verschluesseln VOR der Transaktion: ohne AUTH_SECRET wird nichts gespeichert.
     enc = encryptSecret(parsed.data, PAYMENT_WEBHOOK_SECRET_PURPOSE);
   }
-  await dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
+  await recordedChange({ orgId, actor }, { table: "PAYMENT_PROVIDER", where: { orgId, provider } }, async (tx) => {
     const acc = await ensureAccount(tx, orgId, provider);
     await tx.paymentProviderAccount.update({ where: { id: acc.id }, data: { webhookSecretEnc: enc, enabled: false } });
     await logProvider(tx, orgId, acc.id, actor, { provider, changed: [enc === null ? "webhookSecretRemoved" : "webhookSecret"], mode: asMode(acc.mode) });
@@ -335,8 +331,7 @@ export async function saveProviderOptions(orgId: string, providerRaw: unknown, r
   if (input.currencies && input.currencies.some((c) => !adapter.supportsCurrency(c))) {
     throw new OnlinePaymentError("Währung wird vom Zahlungsanbieter nicht unterstützt.", "CURRENCY");
   }
-  await dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
+  await recordedChange({ orgId, actor }, { table: "PAYMENT_PROVIDER", where: { orgId, provider } }, async (tx) => {
     const acc = await ensureAccount(tx, orgId, provider);
     const data = {
       ...(input.allowedMethods !== undefined
@@ -419,8 +414,7 @@ export async function testProviderConnection(
   } catch (e) {
     error = e instanceof PaymentProviderError ? e.message : "Verbindung zum Zahlungsanbieter nicht möglich.";
   }
-  await dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
+  await recordedChange({ orgId, actor }, { table: "PAYMENT_PROVIDER", where: { orgId, provider } }, async (tx) => {
     const acc = await ensureAccount(tx, orgId, provider);
     // Schluessel zwischenzeitlich gewechselt: Ergebnis gehoert zum alten Schluessel, verwerfen.
     const current = await tx.paymentProviderAccount.findUnique({ where: { id: acc.id }, select: { apiKeyEnc: true } });

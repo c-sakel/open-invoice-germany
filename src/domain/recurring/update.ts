@@ -2,8 +2,8 @@
  * Aendert ein bestehendes Abo (Phase 8b, Task 4, §43) — Task 1/2 kannten nur
  * `createRecurring` (Anlage) und `updateRecurringStatusSchema` (reiner Statuswechsel).
  * Teil-Update: nur uebergebene Felder werden geaendert. Die Vorlage selbst ist KEIN
- * GoBD-Beleg (kein Hash-Chain-Eintrag noetig) — nur die daraus erzeugten Rechnungen sind
- * festgeschrieben und bleiben von dieser Aenderung unberuehrt.
+ * Beleg, die daraus erzeugten Rechnungen bleiben von dieser Aenderung unberuehrt. Alter und
+ * neuer Stand stehen im Aenderungsprotokoll.
  */
 import { resolveLineOssCategories } from "@/domain/product/oss-snapshot";
 import { berlinDayStart } from "@/lib/berlin-time";
@@ -24,11 +24,12 @@ import { RecurringError } from "@/domain/recurring/create";
 import { formatDocDate } from "@/lib/i18n/doc";
 import { logActivity } from "@/domain/activity/log";
 import { assertAllowedTaxRates, ratesOfLines } from "@/domain/settings/tax-rates";
+import { recordedChange } from "@/domain/audit/record";
 
 export async function updateRecurringInvoice(orgId: string, id: string, raw: unknown, actor = "system", opts: { now?: Date } = {}) {
   const input: UpdateRecurringInput = updateRecurringSchema.parse(raw);
 
-  return dbInternal.$transaction(async (tx) => {
+  return recordedChange({ orgId, actor }, { table: "RECURRING", where: { id, orgId } }, async (tx) => {
     // Phase 16e: OSS-Kategorie-Snapshot (explizit > Produkt der Org > null) fuer den Abo-Lauf.
     // Phase 18f: Sperre vor dem Lesen der Zeilen/Verbraeuche (serialisiert gegen Erfassung und Lauf).
     await lockRow(tx, "RecurringInvoice", id, orgId);

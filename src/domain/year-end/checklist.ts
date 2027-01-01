@@ -23,6 +23,7 @@ import { stockInUse } from "@/domain/stock/levels";
 import { readBackupStatus } from "@/domain/system/health";
 import { WATCHDOG_BACKUP_MAX_AGE_MS } from "@/domain/system/watchdog";
 import { openSupplierInvoices } from "@/domain/transfer/payables";
+import { recordedChange } from "@/domain/audit/record";
 
 /** Reihenfolge = Reihenfolge der Liste. */
 export const YEAR_END_KEYS = [
@@ -251,6 +252,8 @@ export async function yearEndChecklist(orgId: string, year: number, now: Date = 
 /** Haken von Hand setzen oder entfernen. */
 export async function setYearEndCheck(orgId: string, year: number, key: YearEndKey, done: boolean, actor: string, now: Date = new Date()): Promise<void> {
   const id = { orgId, year, key };
-  if (done) await dbInternal.yearEndCheck.upsert({ where: { orgId_year_key: id }, create: { ...id, doneBy: actor, doneAt: now }, update: {} });
-  else await dbInternal.yearEndCheck.deleteMany({ where: id });
+  await recordedChange({ orgId, actor, at: now }, { table: "YEAR_END_CHECK", where: id }, async (tx) => {
+    if (done) await tx.yearEndCheck.upsert({ where: { orgId_year_key: id }, create: { ...id, doneBy: actor, doneAt: now }, update: {} });
+    else await tx.yearEndCheck.deleteMany({ where: id });
+  });
 }

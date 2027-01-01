@@ -11,6 +11,7 @@ import { ClientError, loadClient, matchesRedirect, type ClientDeps, type McpClie
 import { connectionScope } from "./access";
 import { hashToken } from "./tokens";
 import { isLoopbackHost, mcpUrls, type McpUrls } from "./urls";
+import { recordCreated, recordedTx } from "@/domain/audit/record";
 
 export const CODE_TTL_MS = 60_000;
 
@@ -108,7 +109,7 @@ export async function decideAuthorizeRequest(orgId: string, userId: string, raw:
 
   const grant = { access: decision.access, irreversible: decision.access === "WRITE" && decision.irreversible };
   const code = randomBytes(32).toString("base64url");
-  const connection = await dbInternal.$transaction(async (tx) => {
+  const connection = await recordedTx(orgId, async (tx) => {
     const row = await tx.mcpConnection.create({ data: { orgId, userId, clientId: req.client.clientId, clientName: req.client.name, ...grant, createdAt: now } });
     await tx.mcpAuthCode.create({
       data: {
@@ -116,6 +117,7 @@ export async function decideAuthorizeRequest(orgId: string, userId: string, raw:
         resource: req.urls.resource, expiresAt: new Date(now.getTime() + CODE_TTL_MS),
       },
     });
+    await recordCreated(tx, { orgId, actor: userId, at: now, extra: { host: req.client.host } }, "MCP_CONNECTION", row.id);
     return row;
   });
   await logActivity(dbInternal, { orgId, entityType: "MCP_CONNECTION", entityId: connection.id, type: "CREATED", actor: userId, data: { name: req.client.name, host: req.client.host, scope: connectionScope(grant) } });

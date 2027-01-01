@@ -5,6 +5,7 @@ import { updateAddress, deleteAddress } from "@/domain/customer/addresses";
 import { NotFoundError, InvalidOperationError } from "@/domain/errors";
 import { describeError } from "@/lib/safe-error";
 import { validationResponse } from "@/lib/http/validation-response";
+import { requireSessionActor } from "@/lib/auth/require-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,7 +29,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string; a
   try {
     const org = await getActiveOrg();
     const body = await req.json();
-    const address = await updateAddress(org.id, id, addressId, body);
+    const address = await updateAddress(org.id, id, addressId, body, await requireSessionActor());
     return NextResponse.json({ address });
   } catch (e) {
     return mapError(e, "PATCH /api/customers/[id]/addresses/[addressId]:");
@@ -39,7 +40,7 @@ export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string;
   const { id, addressId } = await ctx.params;
   try {
     const org = await getActiveOrg();
-    await deleteAddress(org.id, id, addressId);
+    await deleteAddress(org.id, id, addressId, await requireSessionActor());
     return NextResponse.json({ ok: true });
   } catch (e) {
     return mapError(e, "DELETE /api/customers/[id]/addresses/[addressId]:");

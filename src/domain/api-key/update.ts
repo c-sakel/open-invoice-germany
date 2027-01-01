@@ -1,10 +1,11 @@
-/** Aendern und Erneuern eines API-Schluessels: org-gescoped, mit Eintrag im Aktivitaetsprotokoll, nie mit Token oder Hash. */
+/** Aendern und Erneuern eines API-Schluessels: org-gescoped, mit Eintrag im Aenderungsprotokoll und im Verlauf, nie mit Token oder Hash. */
 import { dbInternal } from "@/lib/db";
 import { logActivity } from "@/domain/activity/log";
 import { InvalidOperationError, NotFoundError, ValidationError } from "@/domain/errors";
 import { ADMIN_NEEDS_ALL, rotateApiKeyInputSchema, updateApiKeyInputSchema, type RotateApiKeyInput, type UpdateApiKeyInput } from "@/schemas";
 import { allowedIpsWithin, generateApiToken, type CreatedApiKey } from "./create";
 import { toApiKeySummary, type ApiKeySummary } from "./list";
+import { recordChanges, recordCreated, recordedChange, recordedTx } from "@/domain/audit/record";
 
 const HOUR_MS = 3_600_000;
 
@@ -30,16 +31,14 @@ export async function updateApiKey(orgId: string, id: string, raw: UpdateApiKeyI
   if (rights && scopes.includes("admin")) throw new ValidationError(ADMIN_NEEDS_ALL);
   const allowedIps = allowedIpsWithin(input.allowedIps === undefined ? before.allowedIps : input.allowedIps, issuerIps);
 
-  const updated = await dbInternal.apiKey.update({
-    where: { id: row.id },
-    data: {
-      name: input.name ?? row.name,
-      scopesJson: scopes.join(","),
-      rightsJson: rights ? JSON.stringify(rights) : null,
-      allowedIpsJson: allowedIps ? JSON.stringify(allowedIps) : null,
-      ...(input.expiresAt !== undefined ? { expiresAt: input.expiresAt ? new Date(input.expiresAt) : null } : {}),
-    },
-  });
+  const data = {
+    name: input.name ?? row.name,
+    scopesJson: scopes.join(","),
+    rightsJson: rights ? JSON.stringify(rights) : null,
+    allowedIpsJson: allowedIps ? JSON.stringify(allowedIps) : null,
+    ...(input.expiresAt !== undefined ? { expiresAt: input.expiresAt ? new Date(input.expiresAt) : null } : {}),
+  };
+  const updated = await recordedChange({ orgId, actor }, { table: "API_KEY", where: { id: row.id } }, (tx) => tx.apiKey.update({ where: { id: row.id }, data }));
   await logActivity(dbInternal, {
     orgId,
     entityType: "API_KEY",
@@ -70,7 +69,7 @@ export async function rotateApiKey(orgId: string, id: string, raw: RotateApiKeyI
   // Die Uebergangszeit verlaengert nie einen Schluessel, der vorher ablaeuft.
   const oldValidUntil = graceHours === 0 ? null : old.expiresAt && old.expiresAt < graceEnd ? old.expiresAt : graceEnd;
 
-  const row = await dbInternal.$transaction(async (tx) => {
+  const row = await recordedTx(orgId, async (tx) => {
     if (await tx.apiKey.findUnique({ where: { replacesId: old.id }, select: { id: true } })) {
       throw new InvalidOperationError("Dieser Schlüssel wurde schon erneuert. Nimm den neuen Schlüssel.");
     }
@@ -89,7 +88,10 @@ export async function rotateApiKey(orgId: string, id: string, raw: RotateApiKeyI
         replacesId: old.id,
       },
     });
-    await tx.apiKey.update({ where: { id: old.id }, data: oldValidUntil ? { expiresAt: oldValidUntil } : { revokedAt: now } });
+    await recordCreated(tx, { orgId, actor, at: now }, "API_KEY", created.id);
+    await recordChanges(tx, { orgId, actor, at: now, action: "REPLACE", extra: { replacedBy: created.prefix } }, { table: "API_KEY", where: { id: old.id } }, () =>
+      tx.apiKey.update({ where: { id: old.id }, data: oldValidUntil ? { expiresAt: oldValidUntil } : { revokedAt: now } }),
+    );
     await logActivity(tx, {
       orgId,
       entityType: "API_KEY",

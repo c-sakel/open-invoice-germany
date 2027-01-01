@@ -138,7 +138,7 @@ export function registerRecurringTools(server: McpServer, ctx: McpToolsContext):
           invoiceHeading: args.invoiceHeading,
           lines,
         });
-        const rec = await createRecurring(org.id, input);
+        const rec = await createRecurring(org.id, input, MCP_ACTOR);
         return ctx.ok(
           `Abo angelegt: "${rec.title}" für ${customer.name} · ${intervalLabel(rec.interval, rec.intervalCount)} · ` +
             `erste Rechnung ab ${rec.nextRunDate.toISOString().slice(0, 10)}${rec.autoFinalize ? " (auto-festschreiben)" : ""}.\n` +

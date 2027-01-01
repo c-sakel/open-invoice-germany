@@ -6,7 +6,8 @@
  */
 import { Prisma } from "@/generated/prisma/client";
 import type { TextTemplate } from "@/generated/prisma/client";
-import { dbInternal } from "@/lib/db";
+import { isChangeLogChainConflict } from "@/lib/chain-retry";
+import { recordedChange } from "@/domain/audit/record";
 import { textTemplateInputSchema } from "@/schemas";
 import { parsePatch } from "@/schemas/partial-input";
 import { DEFAULT_TEXT_TEMPLATES } from "./defaults";
@@ -30,11 +31,11 @@ function isSystemTemplate(t: { name: string; docType: string; position: string }
 /** Legt eine Vorlage an oder aktualisiert sie (mit `id`: Teil-Update). Wird `isDefault` gesetzt, werden alle
  *  anderen Vorlagen derselben (docType, position)-Kombination in derselben Transaktion
  *  auf `false` gesetzt. */
-export async function saveTextTemplate(orgId: string, rawInput: unknown): Promise<TextTemplate> {
+export async function saveTextTemplate(orgId: string, rawInput: unknown, actor: string = "system"): Promise<TextTemplate> {
   const id = (rawInput as { id?: string } | null)?.id;
 
   try {
-    return await dbInternal.$transaction(async (tx) => {
+    return await recordedChange({ orgId, actor }, { table: "TEXT_TEMPLATE", where: { orgId } }, async (tx) => {
       const existing = id ? await tx.textTemplate.findFirst({ where: { id, orgId } }) : null;
       if (id && !existing) throw new TemplateNotFoundError("Vorlage nicht gefunden.");
       const input = parsePatch(textTemplateInputSchema, existing, rawInput);
@@ -51,7 +52,7 @@ export async function saveTextTemplate(orgId: string, rawInput: unknown): Promis
         : tx.textTemplate.create({ data: { orgId, docType, position, language, ...data } });
     });
   } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002" && !isChangeLogChainConflict(e)) {
       throw new TemplateNameConflictError("Es gibt bereits eine Vorlage dieses Namens für Dokumenttyp und Position.");
     }
     throw e;
@@ -62,8 +63,8 @@ export async function saveTextTemplate(orgId: string, rawInput: unknown): Promis
  *  wenn fuer dieselbe (docType, position)-Kombination bereits eine ANDERE Vorlage als
  *  Standard markiert ist. War die geloeschte Vorlage Standard, wird in derselben
  *  Transaktion eine verbleibende Vorlage zum neuen Standard (aelteste zuerst). */
-export async function deleteTextTemplate(orgId: string, id: string): Promise<void> {
-  await dbInternal.$transaction(async (tx) => {
+export async function deleteTextTemplate(orgId: string, id: string, actor: string = "system"): Promise<void> {
+  await recordedChange({ orgId, actor }, { table: "TEXT_TEMPLATE", where: { orgId } }, async (tx) => {
     const tpl = await tx.textTemplate.findFirst({ where: { id, orgId } });
     if (!tpl) throw new TemplateNotFoundError("Vorlage nicht gefunden.");
 
@@ -95,8 +96,8 @@ export async function deleteTextTemplate(orgId: string, id: string): Promise<voi
 /** Setzt eine Vorlage als Standard fuer ihre (docType, position)-Kombination; alle
  *  anderen Vorlagen derselben Kombination werden in derselben Transaktion auf
  *  `isDefault = false` gesetzt. */
-export async function setDefaultTextTemplate(orgId: string, id: string): Promise<void> {
-  await dbInternal.$transaction(async (tx) => {
+export async function setDefaultTextTemplate(orgId: string, id: string, actor: string = "system"): Promise<void> {
+  await recordedChange({ orgId, actor }, { table: "TEXT_TEMPLATE", where: { orgId } }, async (tx) => {
     const tpl = await tx.textTemplate.findFirst({ where: { id, orgId } });
     if (!tpl) throw new TemplateNotFoundError("Vorlage nicht gefunden.");
     await tx.textTemplate.updateMany({ where: { orgId, docType: tpl.docType, position: tpl.position, language: tpl.language }, data: { isDefault: false } });

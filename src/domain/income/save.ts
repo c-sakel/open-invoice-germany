@@ -12,6 +12,7 @@ import { berlinDayStart } from "@/lib/berlin-time";
 import { EU_COUNTRY_CODES, EU_VAT_PREFIXES } from "@/lib/tax";
 import { taxOf } from "@/lib/tax-rate";
 import { normalizeVatId, vatIdFormatProblem } from "@/lib/vat-id";
+import { changesOf } from "@/domain/audit/record";
 import { appendChangeLog } from "@/domain/audit";
 import { NotFoundError } from "@/domain/errors";
 import { assertAssignable } from "@/domain/cost-center/manage";
@@ -98,6 +99,17 @@ function diffOf(c: Awaited<ReturnType<typeof columnsOf>>): Record<string, unknow
   };
 }
 
+/** Gespeicherter Stand für das Protokoll, dieselben Angaben wie `diffOf`; Freitexte nur zum Vergleich. */
+async function loggedState(tx: Tx, orgId: string, id: string): Promise<{ values: Record<string, unknown>; hidden: Record<string, unknown> }> {
+  const { note, description, buyerName, lines, ...row } = await tx.externalIncome.findFirstOrThrow({ where: { id, orgId }, include: { lines: { orderBy: { position: "asc" } } } });
+  const skip = new Set(["id", "orgId", "createdAt", "updatedAt", "createdBy", "channel", "status", "numberKey", "suggestionJson", "originalPath"]);
+  const values = Object.fromEntries(Object.entries(row).filter(([k]) => !skip.has(k)).map(([k, v]) => [k, v instanceof Date ? v.toISOString() : v]));
+  return {
+    values: { ...values, lines: lines.map((l) => ({ taxCategory: l.taxCategory, taxRateBp: Math.round(l.taxRate * 100), netCents: l.netCents, taxCents: l.taxCents })) },
+    hidden: { note, description, buyerName },
+  };
+}
+
 /** Einnahme ohne Datei erfassen (Entwurf). */
 export async function createIncome(orgId: string, raw: unknown, actor: string, opts: IncomeWriteOptions & { channel?: IncomeChannel } = {}): Promise<{ id: string }> {
   const c = await columnsOf(orgId, incomeSaveSchema.parse(raw));
@@ -130,10 +142,11 @@ export async function updateIncome(orgId: string, id: string, raw: unknown, acto
     dbInternal.$transaction(async (tx) => {
       const status = await lockedStatus(tx, orgId, id);
       if (status !== "DRAFT") throw new IncomeError("STATUS_LOCKED");
+      const before = await loggedState(tx, orgId, id);
       await tx.externalIncome.update({ where: { id }, data: c.data, select: { id: true } });
       await tx.externalIncomeLine.deleteMany({ where: { orgId, incomeId: id } });
       if (c.lines.length > 0) await tx.externalIncomeLine.createMany({ data: c.lines.map((l) => ({ ...l, orgId, incomeId: id })) });
-      await appendChangeLog(tx, { orgId, entity: INCOME_ENTITY, entityId: id, action: "UPDATE", actor, at: now, diff: diffOf(c) });
+      await appendChangeLog(tx, { orgId, entity: INCOME_ENTITY, entityId: id, action: "UPDATE", actor, at: now, diff: { ...diffOf(c), changes: changesOf(before, await loggedState(tx, orgId, id)) } });
       await opts.withinTx?.(tx, id);
     }),
   );

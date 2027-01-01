@@ -488,7 +488,7 @@ describe("Abgang", () => {
 });
 
 describe("Stammtext, Lesen, Kasse, Schutz", () => {
-  it("Stammtext ändern: nur Bezeichnung, Inventarnummer, Notiz; ChangeLog ohne Texte; Replay; Beträge -> VALIDATION", async () => {
+  it("Stammtext ändern: nur Bezeichnung, Inventarnummer, Notiz; ChangeLog mit altem und neuem Namen, Notiz nur als geändert; Replay; Beträge -> VALIDATION", async () => {
     const a = await createFixedAsset(o.orgId, await manual(o, { name: "Vorher" }), "tester", opts);
     const patch = { name: "Nachher", inventoryNo: "INV-0001", note: "Im Lager", idempotencyKey: key() };
     const u = await updateFixedAssetText(o.orgId, a.asset.id, patch, "tester", opts);
@@ -500,7 +500,7 @@ describe("Stammtext, Lesen, Kasse, Schutz", () => {
     expect(await code(updateFixedAssetText(o.orgId, a.asset.id, { acquisitionDate: "2477-01-01", idempotencyKey: key() }, "tester", opts))).toBe("VALIDATION");
     const log = await dbInternal.changeLog.findFirstOrThrow({ where: { orgId: o.orgId, entity: "FIXED_ASSET", entityId: a.asset.id, action: "UPDATE" }, select: { diffJson: true } });
     expect(JSON.parse(log.diffJson)).toMatchObject({ changed: ["name", "inventoryNo", "note"] });
-    expect(log.diffJson).not.toContain("Nachher");
+    expect(JSON.parse(log.diffJson).changes).toMatchObject({ name: { from: "Vorher", to: "Nachher" }, note: { changed: true } });
     expect(log.diffJson).not.toContain("Im Lager");
   });
 

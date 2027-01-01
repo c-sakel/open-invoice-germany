@@ -30,7 +30,7 @@ export async function saveTravelAction(input: TravelEntryInput, entryId?: string
 export async function deleteTravelAction(entryId: string): Promise<ActionResult> {
   try {
     const org = await requireActionOrg();
-    await deleteTravelEntry(org.id, id.parse(entryId));
+    await deleteTravelEntry(org.id, id.parse(entryId), await requireSessionActor());
     revalidatePath(PATH);
     return { ok: true, message: "Gelöscht." };
   } catch (e) {

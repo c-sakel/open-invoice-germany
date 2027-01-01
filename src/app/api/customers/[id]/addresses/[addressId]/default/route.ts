@@ -5,6 +5,7 @@ import { setDefaultAddress } from "@/domain/customer/addresses";
 import { NotFoundError, InvalidOperationError } from "@/domain/errors";
 import { describeError } from "@/lib/safe-error";
 import { validationResponse } from "@/lib/http/validation-response";
+import { requireSessionActor } from "@/lib/auth/require-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,7 +28,7 @@ export async function POST(_req: Request, ctx: { params: Promise<{ id: string; a
   const { id, addressId } = await ctx.params;
   try {
     const org = await getActiveOrg();
-    const address = await setDefaultAddress(org.id, id, addressId);
+    const address = await setDefaultAddress(org.id, id, addressId, await requireSessionActor());
     return NextResponse.json({ address });
   } catch (e) {
     return mapError(e, "POST /api/customers/[id]/addresses/[addressId]/default:");

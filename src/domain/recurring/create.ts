@@ -1,7 +1,7 @@
 /**
  * Legt ein Abo / eine wiederkehrende Rechnung an. Die Vorlage selbst ist KEIN
- * Beleg (frei editierbar, kein Hash-Chain-Eintrag) — erst die daraus erzeugten
- * Rechnungen sind GoBD-relevant. `nextRunDate` ist der erste Stichtag (im Voraus = Startdatum).
+ * Beleg (frei editierbar), Anlage und Änderungen stehen aber im Änderungsprotokoll: sie bestimmt,
+ * was die daraus erzeugten Rechnungen enthalten. `nextRunDate` ist der erste Stichtag (im Voraus = Startdatum).
  */
 import { resolveLineOssCategories } from "@/domain/product/oss-snapshot";
 import { dbInternal } from "@/lib/db";
@@ -13,10 +13,11 @@ import { resolveDocLanguage } from "@/lib/i18n/doc";
 import { assertAllowedTaxRates, ratesOfLines } from "@/domain/settings/tax-rates";
 import type { CreateRecurringInput } from "@/schemas";
 import { RecurringError } from "@/domain/recurring/errors";
+import { recordCreated, recordedTx } from "@/domain/audit/record";
 
 export { RecurringError };
 
-export async function createRecurring(orgId: string, input: CreateRecurringInput) {
+export async function createRecurring(orgId: string, input: CreateRecurringInput, actor: string = "system") {
   const customer = await dbInternal.customer.findFirst({ where: { id: input.customerId, orgId }, select: { id: true, defaultCurrency: true, defaultPaymentTermsDays: true, defaultPaymentMethodId: true, language: true, isArchived: true } });
   if (!customer) throw new RecurringError("Kunde nicht gefunden.");
   if (customer.isArchived) throw new RecurringError("Archivierte Kunden können keinem neuen Abo zugeordnet werden.");
@@ -62,7 +63,8 @@ export async function createRecurring(orgId: string, input: CreateRecurringInput
   const paymentTermsDays =
     input.paymentTermsDays ?? customer.defaultPaymentTermsDays ?? method?.paymentTermsDays ?? docSettings.invoiceDueDays ?? 14;
 
-  return dbInternal.recurringInvoice.create({
+  return recordedTx(orgId, async (tx) => {
+    const created = await tx.recurringInvoice.create({
     data: {
       orgId,
       customerId: input.customerId,
@@ -91,5 +93,8 @@ export async function createRecurring(orgId: string, input: CreateRecurringInput
       lines: { create: lines },
     },
     include: { lines: { orderBy: { position: "asc" } } },
+    });
+    await recordCreated(tx, { orgId, actor }, "RECURRING", created.id);
+    return created;
   });
 }

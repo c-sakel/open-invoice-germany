@@ -22,7 +22,7 @@ export const PATCH = withApi<{ id: string }>(async (_req, ctx) => {
   const existing = await dbInternal.textTemplate.findFirst({ where: { id: ctx.params.id, orgId: ctx.orgId } });
   if (!existing) throw new NotFoundError("Vorlage nicht gefunden.");
   try {
-    const updated = await saveTextTemplate(ctx.orgId, { ...(ctx.body as object), id: ctx.params.id });
+    const updated = await saveTextTemplate(ctx.orgId, { ...(ctx.body as object), id: ctx.params.id }, ctx.actor);
     return apiData(serializeTextTemplate(updated));
   } catch (e) {
     if (e instanceof TemplateNotFoundError) throw new NotFoundError("Vorlage nicht gefunden.");

@@ -15,6 +15,7 @@ import { runScheduledJobs } from "./runner";
 import { describeError } from "@/lib/safe-error";
 import { inflightJobs } from "./inflight";
 import { checkForUpdate } from "@/domain/system/update-check";
+import { recordProgramVersion } from "@/domain/system/version-log";
 
 interface SchedulerLoopState {
   started: boolean;
@@ -51,6 +52,8 @@ export function startScheduler(minutes: number): void {
     state.running = true;
     // Hoechstens einmal taeglich und ohne darauf zu warten; wirft nie.
     void checkForUpdate();
+    // Auch fuer Firmen, die erst nach dem Start angelegt wurden; schreibt nur bei einem neuen Stand.
+    void recordProgramVersion();
     const run = (async (): Promise<void> => {
       try {
         await runScheduledJobs({ trigger: "SCHEDULER" });
@@ -65,6 +68,8 @@ export function startScheduler(minutes: number): void {
     await run;
   };
 
+  // Gleich beim Start, nicht erst nach 60 s: ab jetzt arbeitet diese Version. Wirft nie.
+  void recordProgramVersion();
   state.startTimer = setTimeout(() => {
     state.startTimer = null;
     if (state.stopping) return;

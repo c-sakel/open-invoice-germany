@@ -12,6 +12,7 @@ import { MailboxError, type MailboxClient } from "@/lib/mailbox/client";
 import { mailboxSettingsInputSchema } from "@/schemas/mailbox";
 import { MailboxSettingsError } from "./errors";
 import { MAILBOX_TEST_COOLDOWN_MS, MAX_FETCH_SINCE_DAYS, MAX_INBOX_ATTACHMENTS, MAX_INBOX_BYTES } from "./limits";
+import { recordedChange } from "@/domain/audit/record";
 
 export interface MailboxSettingsView {
   enabled: boolean;
@@ -162,12 +163,9 @@ export async function saveMailboxSettings(orgId: string, raw: unknown, actor: st
     ...(fetchSince !== undefined ? { fetchSince } : {}),
     ...(credentialsChanged ? { enabled: false, lastTestOk: null, credentialsChangedAt: now } : {}),
   };
-  const row = await dbInternal.inboundMailboxSettings.upsert({
-    where: { orgId },
-    create: { orgId, ...data },
-    update: data,
-    select: { id: true },
-  });
+  const row = await recordedChange({ orgId, actor, at: now }, { table: "INBOUND_MAIL_SETTINGS", where: { orgId } }, (tx) =>
+    tx.inboundMailboxSettings.upsert({ where: { orgId }, create: { orgId, ...data }, update: data, select: { id: true } }),
+  );
   if (changed.length > 0) {
     await logActivity(dbInternal, { orgId, entityType: "INBOUND_MAIL", entityId: row.id, type: "UPDATED", actor, at: now, data: { changed: [...new Set(changed)] } });
   }
@@ -234,11 +232,13 @@ export async function setMailboxEnabled(orgId: string, enabled: boolean, actor: 
       (row.credentialsChangedAt == null || row.lastTestAt.getTime() >= row.credentialsChangedAt.getTime());
     if (!fresh) throw new MailboxSettingsError("TEST_REQUIRED");
   }
-  await dbInternal.inboundMailboxSettings.update({
-    where: { orgId },
-    data: { enabled, ...(enabled && row.fetchSince == null ? { fetchSince: berlinCalendarDay(now) } : {}) },
-    select: { id: true },
-  });
+  await recordedChange({ orgId, actor, at: now }, { table: "INBOUND_MAIL_SETTINGS", where: { orgId } }, (tx) =>
+    tx.inboundMailboxSettings.update({
+      where: { orgId },
+      data: { enabled, ...(enabled && row.fetchSince == null ? { fetchSince: berlinCalendarDay(now) } : {}) },
+      select: { id: true },
+    }),
+  );
   await logActivity(dbInternal, { orgId, entityType: "INBOUND_MAIL", entityId: row.id, type: "STATUS_CHANGED", actor, at: now, data: { enabled } });
   return loadMailboxSettings(orgId);
 }

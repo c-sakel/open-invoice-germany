@@ -16,6 +16,7 @@
  */
 import { dbInternal } from "@/lib/db";
 import { apiSettingsInputSchema, type ApiSettingsInput } from "@/schemas/api-log";
+import { recordedChange } from "@/domain/audit/record";
 
 export const DEFAULT_API_SETTINGS: ApiSettingsInput = apiSettingsInputSchema.parse({});
 
@@ -38,14 +39,11 @@ export async function loadApiSettings(orgId: string): Promise<ApiSettingsInput> 
 }
 
 /** Speichert die API-Protokoll-Einstellungen (Upsert, da anfangs keine Zeile existiert). */
-export async function saveApiSettings(orgId: string, raw: unknown): Promise<ApiSettingsInput> {
+export async function saveApiSettings(orgId: string, raw: unknown, actor: string = "system"): Promise<ApiSettingsInput> {
   const input = apiSettingsInputSchema.parse(raw);
-  await dbInternal.apiSettings.upsert({
-    where: { orgId },
-    create: { orgId, ...input },
-    update: { ...input },
-    select: { id: true },
-  });
+  await recordedChange({ orgId, actor }, { table: "API_SETTINGS", where: { orgId } }, (tx) =>
+    tx.apiSettings.upsert({ where: { orgId }, create: { orgId, ...input }, update: { ...input }, select: { id: true } }),
+  );
   cache.delete(orgId);
   return input;
 }

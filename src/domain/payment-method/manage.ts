@@ -10,6 +10,8 @@ import { dbInternal } from "@/lib/db";
 import { paymentMethodSchema } from "@/schemas";
 import { parsePatch } from "@/schemas/partial-input";
 import { logBankChange } from "@/domain/masterdata/bank-change";
+import { recordChanges, recordCreated, recordedTx } from "@/domain/audit/record";
+import { isChangeLogChainConflict } from "@/lib/chain-retry";
 
 const bankFields = (m: PaymentMethod) => ({ bankIban: m.bankIban, bankBic: m.bankBic, bankName: m.bankName });
 
@@ -36,7 +38,7 @@ export async function listPaymentMethods(orgId: string): Promise<PaymentMethod[]
  */
 export async function savePaymentMethod(orgId: string, id: string | null, rawInput: unknown, ctx: { actor: string } = { actor: "system" }): Promise<PaymentMethod> {
   try {
-    return await dbInternal.$transaction(async (tx) => {
+    return await recordedTx(orgId, async (tx) => {
       if (id) {
         const existing = await tx.paymentMethod.findFirst({ where: { id, orgId } });
         if (!existing) throw new PaymentMethodNotFoundError("Zahlungsmethode nicht gefunden.");
@@ -60,7 +62,7 @@ export async function savePaymentMethod(orgId: string, id: string | null, rawInp
           data.untdidCode = input.untdidCode;
           data.sortOrder = input.sortOrder;
         }
-        const updated = await tx.paymentMethod.update({ where: { id: existing.id }, data });
+        const updated = await recordChanges(tx, { orgId, actor: ctx.actor }, { table: "PAYMENT_METHOD", where: { id: existing.id } }, () => tx.paymentMethod.update({ where: { id: existing.id }, data }));
         await logBankChange(tx, { orgId, entityId: updated.id, target: "PAYMENT_METHOD", actor: ctx.actor, before: bankFields(existing), after: bankFields(updated) });
         return updated;
       }
@@ -85,11 +87,12 @@ export async function savePaymentMethod(orgId: string, id: string | null, rawInp
           onlineProvider: input.onlineProvider,
         },
       });
+      await recordCreated(tx, { orgId, actor: ctx.actor }, "PAYMENT_METHOD", created.id);
       await logBankChange(tx, { orgId, entityId: created.id, target: "PAYMENT_METHOD", actor: ctx.actor, before: null, after: bankFields(created) });
       return created;
     });
   } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002" && !isChangeLogChainConflict(e)) {
       throw new PaymentMethodCodeConflictError("Es gibt bereits eine Zahlungsmethode mit diesem Code.");
     }
     throw e;
@@ -104,8 +107,8 @@ export async function savePaymentMethod(orgId: string, id: string | null, rawInp
  * fachlich unerwuenscht: die laufende Referenz soll erst durch Aendern der Rechnung
  * geloest werden, nicht implizit durchs Loeschen der Methode).
  */
-export async function deletePaymentMethod(orgId: string, id: string): Promise<void> {
-  await dbInternal.$transaction(async (tx) => {
+export async function deletePaymentMethod(orgId: string, id: string, actor: string = "system"): Promise<void> {
+  await recordedTx(orgId, async (tx) => {
     const method = await tx.paymentMethod.findFirst({ where: { id, orgId } });
     if (!method) throw new PaymentMethodNotFoundError("Zahlungsmethode nicht gefunden.");
     if (method.isSystem) {
@@ -120,6 +123,7 @@ export async function deletePaymentMethod(orgId: string, id: string): Promise<vo
       throw new PaymentMethodInUseError("Zahlungsmethode wird noch von Rechnungen oder Kunden referenziert.");
     }
 
-    await tx.paymentMethod.delete({ where: { id: method.id } });
+    await recordChanges(tx, { orgId, actor }, { table: "PAYMENT_METHOD", where: { id: method.id } }, () => tx.paymentMethod.delete({ where: { id: method.id } }));
+    await logBankChange(tx, { orgId, entityId: method.id, target: "PAYMENT_METHOD", actor, before: bankFields(method), after: { bankIban: null, bankBic: null, bankName: null } });
   });
 }

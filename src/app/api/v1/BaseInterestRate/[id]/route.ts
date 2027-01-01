@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 
 export const DELETE = withApi<{ id: string }>(async (_req, ctx) => {
   try {
-    await deleteBaseRate(ctx.orgId, ctx.params.id);
+    await deleteBaseRate(ctx.orgId, ctx.params.id, ctx.actor);
   } catch (e) {
     if (e instanceof ValidationError) throw new z.ZodError([{ code: "custom", path: ["id"], message: e.message }]);
     throw e;

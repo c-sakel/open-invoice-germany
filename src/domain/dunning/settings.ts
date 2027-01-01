@@ -9,7 +9,8 @@ import { berlinDateKey } from "@/lib/berlin-time";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { dunningSettingsInputSchema, type DunningSettingsInput } from "@/schemas";
-import { upsertBaseRate } from "./base-rate";
+import { upsertBaseRateWithinTx } from "./base-rate";
+import { recordChanges, recordedTx } from "@/domain/audit/record";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -108,7 +109,7 @@ function mergeSentFields<T extends Record<string, unknown>>(current: T, raw: Rec
  * auf das bereits gemergte `input`) ist zwingend: nur so ist ein tatsaechlicher
  * Schreibvorgang von einem lediglich unveraendert mitgefuehrten Altwert unterscheidbar.
  */
-export async function saveDunningSettings(orgId: string, rawInput: unknown): Promise<DunningSettingsInput> {
+export async function saveDunningSettings(orgId: string, rawInput: unknown, actor: string = "system"): Promise<DunningSettingsInput> {
   const current = await loadDunningSettings(orgId);
   const raw = (rawInput && typeof rawInput === "object" ? (rawInput as Record<string, unknown>) : {}) as Record<string, unknown>;
   const parsed = dunningSettingsInputSchema.partial().parse(raw);
@@ -120,24 +121,25 @@ export async function saveDunningSettings(orgId: string, rawInput: unknown): Pro
   // bisher zwei unabhaengige Schreibvorgaenge — bricht der zweite ab, bliebe ein
   // `BaseInterestRate`-Eintrag zurueck, der nie gewollt war. Beide jetzt in EINER
   // Transaktion (Muster src/domain/invoice/*.ts).
-  const row = await dbInternal.$transaction(async (tx) => {
+  const row = await recordedTx(orgId, async (tx) => {
     if (writesBaseRate) {
-      await upsertBaseRate(
+      await upsertBaseRateWithinTx(
+        tx,
         orgId,
         {
           validFrom: input.baseRateValidFrom ?? berlinDateKey(new Date()),
           rateBp: input.baseInterestRateBp,
           source: "Altschreibweg (Mahnwesen-Einstellungen)",
         },
-        tx,
+        actor,
       );
     }
 
-    return tx.dunningSettings.upsert({
+    return recordChanges(tx, { orgId, actor }, { table: "DUNNING_SETTINGS", where: { orgId } }, () => tx.dunningSettings.upsert({
       where: { orgId },
       create: { orgId, ...input, baseRateValidFrom: input.baseRateValidFrom ? new Date(input.baseRateValidFrom) : null },
       update: { ...input, baseRateValidFrom: input.baseRateValidFrom ? new Date(input.baseRateValidFrom) : null },
-    });
+    }));
   });
   return toInput(row);
 }

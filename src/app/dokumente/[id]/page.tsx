@@ -19,9 +19,9 @@ import { projectOptions } from "@/domain/project/manage";
 import { TasksCard } from "@/components/task/TasksCard";
 import { openTasksFor } from "@/domain/task/tasks";
 import { taskWhere } from "@/domain/user-access/visible";
-import { pageRights } from "@/lib/auth/viewer-access";
+import { getAccessViewer, pageRights } from "@/lib/auth/viewer-access";
 import { berlinDateKey } from "@/lib/berlin-time";
-import { listAttachments } from "@/domain/attachment/manage";
+import { attachmentPanelData, maySeeRemovedAttachments } from "@/domain/attachment/manage";
 import { LineItemsTable } from "@/components/LineItemsTable";
 import { DocumentChain } from "@/components/DocumentChain";
 import { DocumentTimeline } from "@/components/DocumentTimeline";
@@ -107,7 +107,7 @@ export default async function DokumentDetail({
   const hasPartialInvoices = billing != null && billing.state === "PARTIAL" && billing.downpaymentGrossCents === 0;
   const hasDownpayments = billing != null && billing.downpaymentGrossCents > 0;
   const archived = q.archivedAt !== null;
-  const attachments = await listAttachments(org.id, "QUOTE", q.id);
+  const attachments = await attachmentPanelData(org.id, "QUOTE", q.id, maySeeRemovedAttachments((await getAccessViewer())?.role));
   const tasks = await openTasksFor(org.id, { type: "QUOTE", id: q.id }, taskWhere(await pageRights()));
 
   // Phase 13d, Task 4: TEMPLATE_SAVE ist unabhaengig vom Status verfuegbar (siehe
@@ -240,7 +240,7 @@ export default async function DokumentDetail({
             <AttachmentPanel
               docType="QUOTE"
               docId={q.id}
-              initial={attachments.map((a) => ({ id: a.id, filename: a.filename, mime: a.mime, sizeBytes: a.sizeBytes }))}
+              {...attachments}
             />
             <ProjectPicker kind="QUOTE" docId={q.id} current={q.projectId} options={await projectOptions(org.id, q.projectId)} customerId={q.customerId} />
             <TasksCard link={{ type: "QUOTE", id: q.id }} tasks={tasks} today={berlinDateKey(new Date())} />

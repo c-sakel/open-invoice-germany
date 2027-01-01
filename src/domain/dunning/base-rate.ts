@@ -6,8 +6,7 @@
  * Destruktives), werden aber von keiner Berechnung mehr gelesen.
  *
  * `listBaseRates`/`upsertBaseRate`/`deleteBaseRate` sind die CRUD-Operationen fuer die
- * spaetere Verwaltung (REST/MCP/UI, Task 4) — Stammdaten, kein Beleg, daher kein
- * ChangeLog (nur Belegereignisse gehen in die Hash-Kette, Ruling Audit K5).
+ * Verwaltung (REST/MCP/UI, Task 4); jede Aenderung steht im Aenderungsprotokoll.
  *
  * `loadBaseRates` ist der Lesepfad fuer die Zinsberechnung selbst: er heilt fehlende
  * Historien selbst (eine Organisation ohne einen einzigen Eintrag bekaeme sonst nie
@@ -24,6 +23,7 @@ import { baseInterestRateInputSchema, type BaseInterestRateInput } from "@/schem
 import { NotFoundError, ValidationError } from "@/domain/errors";
 import { DEFAULT_DUNNING_SETTINGS } from "@/domain/dunning/settings";
 import { berlinParts } from "@/lib/berlin-time";
+import { recordChanges, recordedChange, recordedTx } from "@/domain/audit/record";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -51,20 +51,23 @@ export async function listBaseRates(orgId: string) {
  * gleichen Stichtag waere fachlich unsinnig (welcher Satz gilt dann?) und wuerde sonst
  * den Unique-Constraint verletzen statt die Korrektur eines Tippfehlers zu erlauben.
  *
- * `db` optional (Default `dbInternal`, Muster `loadBaseRates`) — Aufrufer mit einem
- * zweiten, davon abhaengigen Schreibvorgang (`saveDunningSettings`, Fix-Welle 4, should 3)
- * reichen hier ihren `Prisma.TransactionClient` durch, damit beide Schreibvorgaenge
- * atomar sind.
+ * Aufrufer mit einem zweiten, davon abhaengigen Schreibvorgang (`saveDunningSettings`)
+ * nehmen `upsertBaseRateWithinTx`, damit beide atomar sind.
  */
-export async function upsertBaseRate(orgId: string, rawInput: unknown, db: Db = dbInternal) {
+export function upsertBaseRate(orgId: string, rawInput: unknown, actor: string = "system") {
+  return recordedTx(orgId, (tx) => upsertBaseRateWithinTx(tx, orgId, rawInput, actor));
+}
+
+/** Wie `upsertBaseRate`, in der Transaktion des Aufrufers. */
+export async function upsertBaseRateWithinTx(tx: Prisma.TransactionClient, orgId: string, rawInput: unknown, actor: string) {
   const input: BaseInterestRateInput = baseInterestRateInputSchema.parse(rawInput);
   const validFrom = new Date(input.validFrom);
-  return db.baseInterestRate.upsert({
+  return recordChanges(tx, { orgId, actor }, { table: "BASE_INTEREST_RATE", where: { orgId, validFrom } }, () => tx.baseInterestRate.upsert({
     where: { orgId_validFrom: { orgId, validFrom } },
     create: { orgId, validFrom, rateBp: input.rateBp, source: input.source ?? null },
     update: { rateBp: input.rateBp, source: input.source ?? null },
     select: { id: true, validFrom: true, rateBp: true, source: true, createdAt: true, updatedAt: true },
-  });
+  }));
 }
 
 /**
@@ -72,7 +75,7 @@ export async function upsertBaseRate(orgId: string, rawInput: unknown, db: Db = 
  * Organisation ist (ValidationError, 400): die Verzugszinsberechnung darf nie ohne
  * Satz dastehen (rateForDate erwartet mindestens einen Eintrag).
  */
-export async function deleteBaseRate(orgId: string, id: string): Promise<void> {
+export async function deleteBaseRate(orgId: string, id: string, actor: string = "system"): Promise<void> {
   const existing = await dbInternal.baseInterestRate.findFirst({ where: { id, orgId }, select: { id: true } });
   if (!existing) throw new NotFoundError("Basiszinssatz nicht gefunden.");
   const count = await dbInternal.baseInterestRate.count({ where: { orgId } });
@@ -81,7 +84,7 @@ export async function deleteBaseRate(orgId: string, id: string): Promise<void> {
       "Der letzte verbleibende Basiszinssatz kann nicht gelöscht werden — für die Verzugszinsberechnung ist mindestens ein Eintrag erforderlich.",
     );
   }
-  await dbInternal.baseInterestRate.delete({ where: { id } });
+  await recordedChange({ orgId, actor }, { table: "BASE_INTEREST_RATE", where: { id, orgId } }, (tx) => tx.baseInterestRate.delete({ where: { id } }));
 }
 
 /**

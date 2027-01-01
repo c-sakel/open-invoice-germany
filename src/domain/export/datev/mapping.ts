@@ -13,6 +13,7 @@ import {
   TEMPLATE_CASH_ACCOUNT,
   TEMPLATE_DEBTOR_RANGE_START,
 } from "./templates";
+import { recordChanges, recordedTx } from "@/domain/audit/record";
 
 export type DatevMappingView = DatevMappingRow;
 
@@ -39,8 +40,7 @@ export async function saveDatevMapping(orgId: string, rawRows: unknown, actor: s
     if (seen.has(id)) throw new DatevError("VALIDATION", `Zuordnung doppelt: ${r.kind} ${r.key}.`);
     seen.add(id);
   }
-  return dbInternal.$transaction(async (tx) => {
-    await lockOrganization(tx, orgId);
+  return recordedTx(orgId, async (tx) => {
     const settings = await tx.datevSettings.findUnique({ where: { orgId }, select: { accountLength: true } });
     const { sachMax } = accountRules(settings?.accountLength ?? TEMPLATE_ACCOUNT_LENGTH);
     for (const r of rows) {
@@ -48,8 +48,10 @@ export async function saveDatevMapping(orgId: string, rawRows: unknown, actor: s
         throw new DatevError("ACCOUNT_OUT_OF_RANGE", `${r.kind} ${r.key}: Sachkonto muss zwischen ${SACH_MIN} und ${sachMax} liegen.`);
       }
     }
-    await tx.datevAccountMapping.deleteMany({ where: { orgId } });
-    if (rows.length > 0) await tx.datevAccountMapping.createMany({ data: rows.map((r) => ({ orgId, kind: r.kind, key: r.key, account: r.account, buKey: r.buKey })) });
+    await recordChanges(tx, { orgId, actor }, { table: "DATEV_MAPPING", where: { orgId } }, async () => {
+      await tx.datevAccountMapping.deleteMany({ where: { orgId } });
+      if (rows.length > 0) await tx.datevAccountMapping.createMany({ data: rows.map((r) => ({ orgId, kind: r.kind, key: r.key, account: r.account, buKey: r.buKey })) });
+    });
     await logActivity(tx, { orgId, entityType: "DATEV", entityId: orgId, type: "DATEV_MAPPING_SAVED", actor, data: { rows: rows.length } });
     const after = await tx.datevAccountMapping.findMany({ where: { orgId }, select: SELECT, orderBy: [{ kind: "asc" }, { key: "asc" }] });
     return after.map(narrow);
@@ -82,7 +84,7 @@ export async function applyDatevTemplate(
   actor: string,
   options: { overwriteEdited?: boolean } = {},
 ): Promise<DatevTemplateResult> {
-  return dbInternal.$transaction((tx) => applyDatevTemplateWithinTx(tx, orgId, chart, actor, options));
+  return recordedTx(orgId, (tx) => applyDatevTemplateWithinTx(tx, orgId, chart, actor, options));
 }
 
 /** Wie `applyDatevTemplate`, aber in der Transaktion des Aufrufers (Einrichtungsassistent Buchhaltung). */
@@ -93,9 +95,19 @@ export async function applyDatevTemplateWithinTx(
   actor: string,
   options: { overwriteEdited?: boolean } = {},
 ): Promise<DatevTemplateResult> {
+  await lockOrganization(tx, orgId);
+  return recordChanges(tx, { orgId, actor, extra: { via: `TEMPLATE_${chart}` } }, [{ table: "DATEV_SETTINGS", where: { orgId } }, { table: "DATEV_MAPPING", where: { orgId } }], () => applyTemplate(tx, orgId, chart, actor, options));
+}
+
+async function applyTemplate(
+  tx: Prisma.TransactionClient,
+  orgId: string,
+  chart: DatevChart,
+  actor: string,
+  options: { overwriteEdited?: boolean },
+): Promise<DatevTemplateResult> {
   if (chart !== "SKR03" && chart !== "SKR04") throw new DatevError("VALIDATION", "Kontenrahmen: SKR03 oder SKR04.");
   const overwrite = options.overwriteEdited === true;
-  await lockOrganization(tx, orgId);
   const existingSettings = await tx.datevSettings.findUnique({ where: { orgId }, select: SETTINGS_SELECT });
   const cfg = existingSettings ? toConfig(existingSettings) : null;
   const { sachMax } = accountRules(cfg?.accountLength ?? TEMPLATE_ACCOUNT_LENGTH);

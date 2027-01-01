@@ -13,6 +13,7 @@ import { assertSupportedRate } from "./decimal";
 import { ECB_DAILY_URL, ECB_HIST90_URL, fetchEcbXml, parseEcbXmlDetailed } from "./fetch-ecb";
 import { monthlyAverageMicros } from "./monthly-average";
 import type { FxRow } from "./pick-rate";
+import { recordedChange } from "@/domain/audit/record";
 
 const DAY_MS = 86_400_000;
 
@@ -212,13 +213,16 @@ export async function upsertManualRate(
   // anderer Tag im Monat landet sonst in einer Zeile, die die Kurswahl nie findet.
   const rateDate = data.source === "MONTHLY" ? monthStart(data.rateDate) : data.rateDate;
   const where = { source_currency_rateDate: { source: data.source, currency: data.currency, rateDate } };
-  const row = await dbInternal.exchangeRate.upsert({
+  const logOrgId = orgId ?? (await dbInternal.organization.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true } }))?.id;
+  const write = (db: Prisma.TransactionClient) => db.exchangeRate.upsert({
     where,
     create: { source: data.source, currency: data.currency, rateDate, rateMicros: data.rate, origin: "MANUAL", note, fetchedAt: now },
     update: { rateMicros: data.rate, origin: "MANUAL", note, fetchedAt: now },
     select: rateSelect,
   });
-  const logOrgId = orgId ?? (await dbInternal.organization.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true } }))?.id;
+  const row = logOrgId
+    ? await recordedChange({ orgId: logOrgId, actor, at: now }, { table: "EXCHANGE_RATE", where: { source: data.source, currency: data.currency, rateDate } }, write)
+    : await write(dbInternal);
   if (logOrgId) {
     await logActivity(dbInternal, {
       orgId: logOrgId,
