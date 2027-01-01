@@ -17,7 +17,7 @@ export const VALIDATION_LABELS: Record<string, string> = {
 };
 
 /** Reiter der Liste nach Bearbeitungsstatus; DUE = offen und fällig bis heute + 7 Tage (inkl. überfällig). */
-export const INCOMING_TABS = ["ALL", "NEW", "CHECKED", "APPROVED", "DUE", "PAID", "REJECTED"] as const;
+export const INCOMING_TABS = ["ALL", "NEW", "CHECKED", "APPROVED", "BOOKED", "DUE", "PAID", "REJECTED"] as const;
 export type IncomingTab = (typeof INCOMING_TABS)[number];
 
 export const TAB_LABELS: Record<IncomingTab, string> = {
@@ -25,6 +25,7 @@ export const TAB_LABELS: Record<IncomingTab, string> = {
   NEW: "Neu",
   CHECKED: "Geprüft",
   APPROVED: "Freigegeben",
+  BOOKED: "Gebucht",
   DUE: "Fällig (7 Tage)",
   PAID: "Bezahlt",
   REJECTED: "Abgelehnt",
@@ -53,9 +54,28 @@ export function tabCount(tab: IncomingTab, counts: Record<string, number>): numb
   return counts[tab] ?? 0;
 }
 
+/** Mit Buchhaltung: gebucht ist weder neu noch nur geprüft, sondern steht im Reiter „Gebucht“. Ohne Buchhaltung gibt es ihn nicht. */
+const UNBOOKED_TABS: ReadonlySet<IncomingTab> = new Set<IncomingTab>(["NEW", "CHECKED"]);
+
+export const visibleTabs = (accounting: boolean): IncomingTab[] => INCOMING_TABS.filter((t) => accounting || t !== "BOOKED");
+
+/** Zusatzbedingung zum Buchungsstand eines Reiters. */
+export function tabBooking(tab: IncomingTab, accounting: boolean): { bookedEntryId: null | { not: null } } | null {
+  if (!accounting) return null;
+  if (tab === "BOOKED") return { bookedEntryId: { not: null } };
+  return UNBOOKED_TABS.has(tab) ? { bookedEntryId: null } : null;
+}
+
+/** Anzahl je Reiter mit Buchhaltung: `booked` zaehlt dieselbe Auswahl, aber nur die gebuchten Belege. */
+export function bookingTabCounts(tab: IncomingTab, counts: Record<string, number>, booked: Record<string, number> | null): number {
+  if (!booked) return tabCount(tab, counts);
+  if (tab === "BOOKED") return tabCount("ALL", booked);
+  return tabCount(tab, counts) - (UNBOOKED_TABS.has(tab) ? tabCount(tab, booked) : 0);
+}
+
 /** Listenfilter zum Reiter. */
 export function tabFilter(tab: IncomingTab): { status?: string; due?: "DUE_SOON" } {
-  if (tab === "ALL") return {};
+  if (tab === "ALL" || tab === "BOOKED") return {};
   if (tab === "DUE") return { due: "DUE_SOON" };
   return { status: tab };
 }
