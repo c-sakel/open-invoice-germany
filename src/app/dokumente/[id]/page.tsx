@@ -34,6 +34,7 @@ import { tagsForDocuments } from "@/domain/tag/list";
 import { SaveTemplateDialog } from "@/components/templates/SaveTemplateDialog";
 import type { EmailDocType } from "@/schemas/email";
 import { DocumentStatusCard } from "./_parts/DocumentStatusCard";
+import { ConvertToInvoiceButton } from "@/components/ConvertToInvoiceButton";
 import { DocumentMoreMenu } from "./_parts/DocumentMoreMenu";
 import { buttonClass } from "@/components/ui/Button";
 
@@ -160,15 +161,14 @@ export default async function DokumentDetail({
             </a>
             <SendEmailDialog docType={q.kind as EmailDocType} docId={q.id} />
             <IfAllowed>
-              {/* S5 (Fix-Welle 1, Spec C "Primäraktion je Status"): "Neue Rechnung" steht auf
-                  JEDER Belegseite zusaetzlich als sekundaerer Link zur Verfuegung — bisher nur
-                  auf der Rechnungsseite selbst umgesetzt. */}
-              <Link
-                href={`/rechnungen/neu?customerId=${q.customer.id}`}
-                className={buttonClass("secondary", "sm")}
-              >
-                Neue Rechnung
-              </Link>
+              {/* Der naechste Schritt am Angebot: Rechnung mit allen Positionen, sonst der Weg zur schon erstellten. */}
+              {convert.invoice ? (
+                <ConvertToInvoiceButton quoteId={q.id} />
+              ) : q.convertedToInvoiceId !== null ? (
+                <Link href={`/rechnungen/${q.convertedToInvoiceId}`} className={buttonClass("secondary", "sm")}>
+                  Zur Rechnung
+                </Link>
+              ) : null}
             </IfAllowed>
           </>
         }

@@ -1,5 +1,6 @@
 "use client";
 
+import { buttonClass } from "@/components/ui/Button";
 import { IfAllowed } from "@/components/auth/RoleProvider";
 import { useState, useTransition } from "react";
 import { disablePayLinkAction, ensurePayLinkAction, refreshPayLinkAction, type PayLinkActionResult } from "@/app/rechnungen/[id]/pay-link-actions";
@@ -9,7 +10,7 @@ import { formatCents } from "@/lib/money";
 import { ErrorBanner } from "@/components/forms/fields";
 import { deDateTimeValue } from "./format";
 
-const btn = "rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60";
+const btn = buttonClass("secondary", "sm");
 
 /** Bezahllink einer Rechnung: Status, Adresse, Vorgaenge und Aktionen. Interne Ansicht, nie im Beleg. */
 export function PayLinkSection({

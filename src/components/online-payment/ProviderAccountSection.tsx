@@ -15,8 +15,8 @@ import { inputCls, ErrorBanner } from "@/components/forms/fields";
 import { deDateTimeValue } from "./format";
 import { buttonClass } from "@/components/ui/Button";
 
-const btnPrimary = "rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60";
-const btnSecondary = "rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-4 py-2 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60";
+const btnPrimary = buttonClass("primary");
+const btnSecondary = buttonClass("secondary");
 
 /** Zugang eines Zahlungsanbieters: Schluessel, Signaturschluessel, Webhook-Adresse, Verbindungstest, Einschalten, Methoden. Keine Logik. */
 export function ProviderAccountSection({

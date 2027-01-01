@@ -98,7 +98,7 @@ export function LineItemsTable({
   const totalColumns = (showArticleNumber ? 6 : 5) - (hideTax ? 1 : 0);
 
   return (
-    <div className="overflow-x-auto card">
+    <div className="overflow-x-auto card" tabIndex={0}>
       <table className="w-full text-sm">
         <thead className="bg-paper text-left text-xs uppercase tracking-wide text-ink-muted">
           <tr>

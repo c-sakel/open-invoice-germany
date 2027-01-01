@@ -170,7 +170,7 @@ export function PaymentForm({
             placeholder="z. B. per Scheck"
           />
         </label>
-        <button type="submit" disabled={busy} className="rounded-md bg-ledger-fill px-3 py-2 text-sm font-medium text-on-accent hover:brightness-110 disabled:opacity-60">
+        <button type="submit" disabled={busy} className={buttonClass("primary")}>
           {busy ? "…" : "Buchen"}
         </button>
         {error && <span className="text-xs text-stamp">{error}</span>}

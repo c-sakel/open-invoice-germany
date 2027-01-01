@@ -1,5 +1,6 @@
 "use client";
 
+import { buttonClass } from "@/components/ui/Button";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -13,7 +14,7 @@ async function post<T>(url: string, body?: unknown): Promise<{ ok: true; data: T
 }
 
 const input = "rounded-md border border-rule-strong px-3 py-2 text-sm";
-const primary = "rounded-md bg-pen-fill px-4 py-2 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60";
+const primary = buttonClass("primary");
 const card = "max-w-md space-y-3 card p-5";
 
 function groupFour(s: string): string {

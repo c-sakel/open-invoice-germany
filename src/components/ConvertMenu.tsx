@@ -1,5 +1,6 @@
 "use client";
 
+import { buttonClass } from "@/components/ui/Button";
 import { useMayEdit } from "@/components/auth/RoleProvider";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -27,8 +28,8 @@ interface BilledLine {
 type PartialMode = "PERCENT" | "NET_AMOUNT" | "GROSS_AMOUNT" | "POSITIONS" | "QUANTITIES";
 type DownpaymentMode = "PERCENT" | "AMOUNT";
 
-const btnCls = "rounded-md bg-pen-fill px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60";
-const btnOutlineCls = "rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60";
+const btnCls = buttonClass("primary", "sm");
+const btnOutlineCls = buttonClass("secondary", "sm");
 
 function parseEuroToCents(v: string): number {
   return parseDecimalInput(v, 2) ?? 0;

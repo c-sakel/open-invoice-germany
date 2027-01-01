@@ -1,5 +1,6 @@
 "use client";
 
+import { buttonClass } from "@/components/ui/Button";
 import { useActionState } from "react";
 import { decideOfferAction } from "./actions";
 import type { ActionResult } from "@/app/actions/result";
@@ -42,7 +43,7 @@ export function DecisionForm({ token, lang, strings }: { token: string; lang: Do
           name="decision"
           value="ACCEPTED"
           disabled={pending}
-          className="rounded-md bg-ledger-fill px-4 py-2 text-sm font-medium text-on-accent hover:brightness-110 disabled:opacity-60"
+          className={buttonClass("primary")}
         >
           {pending ? strings.saving : strings.accept}
         </button>
@@ -51,7 +52,7 @@ export function DecisionForm({ token, lang, strings }: { token: string; lang: Do
           name="decision"
           value="REJECTED"
           disabled={pending}
-          className="rounded-md border border-stamp-tint/30 bg-sheet px-4 py-2 text-sm font-medium text-stamp hover:bg-stamp-tint/12 disabled:opacity-60"
+          className={buttonClass("danger")}
         >
           {pending ? strings.saving : strings.reject}
         </button>

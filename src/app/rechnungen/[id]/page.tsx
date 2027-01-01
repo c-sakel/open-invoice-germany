@@ -57,7 +57,7 @@ export const dynamic = "force-dynamic";
 
 // Phase 13c, Task 4: Klassen der Primaer-/Sekundaeraktion in der Kopfzeile — dieselben
 // Farben wie die bisherigen Einzelknoepfe (PDF/Bearbeiten sekundaer, Festschreiben primaer).
-const primaryBtnCls = "rounded-md bg-pen-fill px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-pen-fill-hover";
+const primaryBtnCls = buttonClass("primary", "sm");
 const secondaryBtnCls = "rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper";
 
 export default async function InvoiceDetail({

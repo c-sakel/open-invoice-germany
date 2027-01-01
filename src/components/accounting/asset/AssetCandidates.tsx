@@ -8,7 +8,7 @@ import { dayLabel, entryNumber, originLabel } from "../accounting-ui";
 export function AssetCandidates({ candidates }: { candidates: readonly AssetCandidate[] }) {
   if (candidates.length === 0) return <p className="rounded-[var(--radius-card)] bg-well px-4 py-3 text-sm">Keine Buchungszeilen auf Anlagekonten ohne Anlagegut.</p>;
   return (
-    <div className="overflow-x-auto card">
+    <div className="overflow-x-auto card" tabIndex={0}>
       <table className="w-full min-w-[40rem] text-left text-sm">
         <caption className="sr-only">Kandidaten für Anlagegüter</caption>
         <thead className="border-b border-rule text-xs text-ink-muted">

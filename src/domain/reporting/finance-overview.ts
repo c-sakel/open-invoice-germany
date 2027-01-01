@@ -251,7 +251,7 @@ export async function financeOverview(orgId: string, raw: { year: number; basis?
       continue;
     }
     if (r.row.docType === "OTHER") continue;
-    if (r.row.status === "NEW") add("RECEIPTS_UNCHECKED", 1, null, r);
+    if (r.row.status === "NEW" && r.row.bookedEntryId === null) add("RECEIPTS_UNCHECKED", 1, null, r);
     if (r.day === null || r.grossCents === null || r.currency === null) {
       add("RECEIPTS_WITHOUT_DATA", 1, null, r);
       continue;

@@ -225,7 +225,7 @@ describe("bookDocument", () => {
     expect(r.lines).toHaveLength(2);
     expect(sumDelta(r.lines)).toBe(netTotal + taxTotal);
     expect(r.amountCents).toBe(netTotal + taxTotal);
-    expect(cell(r.lines[0], 48)).toBe("Fremdwährung");
+    expect(cell(r.lines[0], 48)).toBe("Fremdwaehrung");
     expect(cell(r.lines[0], 49)).toBe("USD 1.190,01; Kurs 1,083400; EZB 2096-04-30");
   });
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { buttonClass } from "@/components/ui/Button";
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import { upsertBaseRateAction, deleteBaseRateAction } from "@/app/actions/base-interest-rate";
@@ -24,7 +25,7 @@ function CompactSubmitButton({ children, tone = "primary" }: { children: React.R
   const cls =
     tone === "danger"
       ? "text-stamp hover:underline disabled:opacity-60"
-      : "rounded-md bg-pen-fill px-3 py-1.5 text-xs font-medium text-on-accent hover:bg-pen-fill-hover disabled:opacity-60";
+      : buttonClass("primary", "sm");
   return (
     <button type="submit" disabled={pending} className={cls}>
       {pending ? "…" : children}

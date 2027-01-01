@@ -342,7 +342,6 @@ export function SearchSelect({
         open={open && !disabled}
         onClose={close}
         matchAnchorWidth
-        sheetOnMobile
         role="listbox"
         id={listboxId}
         aria-label={label}

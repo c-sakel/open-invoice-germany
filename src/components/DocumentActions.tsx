@@ -40,7 +40,7 @@ export const ACTION_LABEL: Record<Action, string> = {
   UNARCHIVE: "Aus Archiv holen",
 };
 
-const btnCls = "rounded-md bg-sheet shadow-card ring-1 ring-inset ring-rule px-3 py-1.5 text-sm font-medium text-ink-soft hover:bg-paper disabled:opacity-60";
+const btnCls = buttonClass("secondary", "sm");
 /** Menuezeile, optisch deckungsgleich mit `ActionMenuItem` (`src/components/detail/ActionMenu.tsx`) — auch von `DocumentActionsMenu.tsx` genutzt. */
 export const documentActionItemCls = "block w-full px-3 py-1.5 text-left hover:bg-paper disabled:opacity-60";
 
