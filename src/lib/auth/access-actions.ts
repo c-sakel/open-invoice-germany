@@ -103,6 +103,13 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
     createRuleFromLearnedAction: "work",
   },
   "src/app/bankabgleich/fetch-actions.ts": { startBankFetchAction: "work", continueBankFetchAction: "work", cancelBankFetchAction: "work" },
+  "src/app/bankabgleich/verbinden/actions.ts": {
+    searchBanksAction: "work",
+    connectFeedAction: "owner",
+    fetchFeedsAction: "work",
+    disconnectFeedAction: "owner",
+    selectFeedAccountsAction: "owner",
+  },
   "src/app/kunden/[id]/portal-actions.ts": { createPortalLinkAction: "work", revokePortalLinkAction: "work", revealPortalUrlAction: "work", sendPortalLinkAction: "work" },
   "src/app/rechnungen/[id]/auto-send-actions.ts": { retryAutoSendAction: "work" },
   "src/app/rechnungen/[id]/pay-link-actions.ts": { ensurePayLinkAction: "work", disablePayLinkAction: "work", refreshPayLinkAction: "work" },
@@ -159,6 +166,8 @@ export const ACTION_ACCESS: Readonly<Record<string, Readonly<Record<string, Acce
   "src/app/actions/accounting-cash.ts": {
     loadMissingReceiptsCountAction: "read",
     createCashBookAction: "work",
+    startCashAction: "work",
+    loadCashReceiptAction: "work",
     archiveCashBookAction: "work",
     addCashEntryAction: "work",
     reverseCashEntryAction: "work",

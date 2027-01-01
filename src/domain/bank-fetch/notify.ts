@@ -12,6 +12,7 @@ import { loadNotificationSettings } from "@/domain/notifications/settings";
 import type { RunSummary } from "./run-types";
 
 const LINK = "/einstellungen/kontoabruf";
+const CONNECT_LINK = "/bankabgleich/verbinden";
 
 export type FetchActionKind = "SCA" | "PIN" | "SCA_RENEW";
 
@@ -101,6 +102,35 @@ export async function notifyFetchDoubtful(orgId: string, connectionId: string, d
     if (more > 0) {
       await createNotification({ ...base, title: `Kontoabruf: ${more} weitere zweifelhafte Umsätze. Bitte im Bankabgleich prüfen.`, dedupeKey: `BANK_FETCH_ACTION:DOUBTFUL_MORE:${connectionId}:${more}:${berlinDateKey(now)}` });
     }
+  } catch (e) {
+    console.error("Kontoabruf: Meldung nicht angelegt", e instanceof Error ? e.name : "unbekannt");
+  }
+}
+
+/**
+ * Verbindung ueber einen Dienst: Freigabe laeuft bald ab (einmal je Konto und Ablauftag), ist abgelaufen (einmal je Konto
+ * und Ablauftag) oder die Zugangsdaten gelten nicht mehr (einmal je Zugang und Tag).
+ */
+export async function notifyFeedAction(orgId: string, connectionId: string, kind: "RENEW_SOON" | "EXPIRED" | "CREDENTIALS", now: Date, account?: { id: string; until: Date }): Promise<void> {
+  try {
+    if (!(await enabled(orgId, "BANK_FETCH_ACTION"))) return;
+    const day = account ? berlinDateKey(account.until) : berlinDateKey(now);
+    const title =
+      kind === "CREDENTIALS"
+        ? "Die Zugangsdaten für den automatischen Kontoabruf gelten nicht mehr. Bitte das Konto neu verbinden."
+        : kind === "EXPIRED"
+          ? "Die Freigabe deiner Bank ist abgelaufen. Es kommen keine neuen Umsätze mehr. Bitte erneut freigeben."
+          : `Die Freigabe deiner Bank läuft am ${day.split("-").reverse().join(".")} ab. Bitte rechtzeitig erneut freigeben.`;
+    await createNotification({
+      orgId,
+      type: "BANK_FETCH_ACTION",
+      title,
+      link: CONNECT_LINK,
+      entityType: "BANK_CONNECTION",
+      entityId: connectionId,
+      dedupeKey: `BANK_FETCH_ACTION:FEED_${kind}:${account?.id ?? connectionId}:${day}`,
+      at: now,
+    });
   } catch (e) {
     console.error("Kontoabruf: Meldung nicht angelegt", e instanceof Error ? e.name : "unbekannt");
   }

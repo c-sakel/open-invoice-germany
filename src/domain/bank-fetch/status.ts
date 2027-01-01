@@ -6,6 +6,8 @@ import { dbInternal } from "@/lib/db";
 import { maskIban } from "@/lib/iban";
 import type { Prisma } from "@/generated/prisma/client";
 import { encodeSyncCursor, resolveSyncWindow, type SyncWindow } from "@/domain/sync/updated-since";
+import type { BankFeedKind } from "@/domain/bank-feed/provider";
+import { isOnlineFeedKind } from "@/domain/bank-feed/registry";
 import { bankFetchRunListQuerySchema } from "@/schemas/bank-fetch";
 import { loadBankFetchSettings } from "./settings";
 import { scaRenewBy } from "./window";
@@ -24,10 +26,16 @@ export interface BankFetchStatusAccount {
   selected: boolean;
   camtSupported: boolean;
   lastFetchedTo: Date | null;
+  /** Nur Verbindungen ueber einen Dienst: Bank, Ende der Freigabe und gemeldeter Stand. */
+  bankName: string | null;
+  consentUntil: Date | null;
+  balanceCents: number | null;
+  balanceAt: Date | null;
 }
 
 export interface BankFetchStatusConnection {
   id: string;
+  kind: BankFeedKind;
   label: string;
   bankCode: string;
   state: string;
@@ -49,6 +57,7 @@ export interface BankFetchStatus {
 
 const CONNECTION_STATUS_SELECT = {
   id: true,
+  kind: true,
   label: true,
   bankCode: true,
   userId: true,
@@ -61,7 +70,7 @@ const CONNECTION_STATUS_SELECT = {
   lastErrorCode: true,
   accounts: {
     orderBy: { iban: "asc" },
-    select: { id: true, iban: true, currency: true, selected: true, camtSupported: true, lastFetchedTo: true },
+    select: { id: true, iban: true, currency: true, selected: true, camtSupported: true, lastFetchedTo: true, bankName: true, consentUntil: true, balanceCents: true, balanceAt: true },
   },
 } as const satisfies Prisma.BankConnectionSelect;
 
@@ -79,12 +88,13 @@ export async function loadBankFetchStatus(orgId: string): Promise<BankFetchStatu
     autoHour: settings.autoHour,
     connections: connections.map((c) => ({
       id: c.id,
+      kind: isOnlineFeedKind(c.kind) ? c.kind : "FINTS",
       label: c.label,
       bankCode: c.bankCode,
       state: c.state,
       pinMode: c.pinMode === "STORED" ? "STORED" : "PER_FETCH",
       autoEnabled: c.autoEnabled,
-      userIdMasked: maskUserId(c.userId),
+      userIdMasked: c.userId === "" ? "" : maskUserId(c.userId),
       lastAttemptAt: c.lastAttemptAt,
       lastSuccessAt: c.lastSuccessAt,
       lastErrorCode: c.lastErrorCode,
@@ -96,6 +106,10 @@ export async function loadBankFetchStatus(orgId: string): Promise<BankFetchStatu
         selected: a.selected,
         camtSupported: a.camtSupported,
         lastFetchedTo: a.lastFetchedTo,
+        bankName: a.bankName,
+        consentUntil: a.consentUntil,
+        balanceCents: a.balanceCents,
+        balanceAt: a.balanceAt,
       })),
     })),
   };

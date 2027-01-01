@@ -24,7 +24,9 @@ vi.mock("@/app/actions/accounting-bank-settings", () => ({
 
 const { CashBookTable } = await import("@/components/accounting/cash/CashBookTable");
 const { CashEntryForm } = await import("@/components/accounting/cash/CashEntryForm");
-const { CashCountDialog } = await import("@/components/accounting/cash/CashCountDialog");
+const { CashCountForm } = await import("@/components/accounting/cash/CashCountForm");
+const { CashDesk } = await import("@/components/accounting/cash/CashDesk");
+const { StartCashCard } = await import("@/components/accounting/cash/StartCashCard");
 const { MoneyAccountTable } = await import("@/components/accounting/bank/MoneyAccountTable");
 const { BankRuleForm } = await import("@/components/accounting/bank/BankRuleForm");
 const { BankRuleHits } = await import("@/components/accounting/bank/BankRuleHits");
@@ -44,7 +46,7 @@ describe("Texte und Auswahl", () => {
   it("Fehlertexte der Kasse", () => {
     expect(bankCashErrorMessage("CASH_NOT_EMPTY")).toMatch(/Bestand 0,00 EUR/);
     expect(bankCashErrorMessage("CASH_ACCOUNT_MISMATCH")).toMatch(/DATEV/);
-    expect(bankCashErrorMessage("CASH_NEGATIVE", ["DAY:2473-03-02"])).toBe("Der Kassenbestand würde am 02.03.2473 negativ.");
+    expect(bankCashErrorMessage("CASH_NEGATIVE", ["DAY:2473-03-02"])).toBe("So viel Geld war am 02.03.2473 laut Kassenbuch nicht in der Kasse. Prüf den Betrag und ob vorher eine Einnahme fehlt.");
     expect(bankCashErrorMessage("CASH_NEGATIVE")).toBe("Der Kassenbestand würde negativ.");
     expect(bankCashErrorMessage("VALIDATION", ["NAME_IN_USE"])).toBe("Der Name ist schon vergeben.");
   });
@@ -96,39 +98,51 @@ describe("Kassenbuch-Komponenten", () => {
     expect(html).toContain("15,00");
     expect(html).toContain("85,00");
     expect(html).toContain("01.03.2473");
-    expect((html.match(/stornieren\?<\/h2>/g) ?? []).length).toBe(1);
+    // Nur Eintrag 1 laesst sich stornieren: je ein Knopf in der Tabelle und in der Handyansicht.
+    expect(html.match(/aria-label="Eintrag \d+ stornieren"/g)).toEqual(['aria-label="Eintrag 1 stornieren"', 'aria-label="Eintrag 1 stornieren"']);
     expect(html).toContain("storniert");
     const disabled = renderToStaticMarkup(<CashBookTable cashBookId="b1" rows={rows} openingCents={0} closingCents={0} enabled={false} />);
-    expect(disabled).toMatch(/<button[^>]*disabled[^>]*>Stornieren/);
-    expect(disabled).not.toContain("stornieren?</h2>");
+    expect(disabled).toMatch(/<button[^>]*disabled=""[^>]*>Stornieren/);
   });
 
-  it("Eintragsformular: Kategorien nach Richtung (Anlagenkauf nur hinaus), Steuerauswahl; Idempotenz-Id im versteckten Feld; fester Hinweis", () => {
-    const html = renderToStaticMarkup(<CashEntryForm cashBookId="b1" categories={categories} today="2473-06-01" initialKey="11111111-2222-4333-8444-555555555555" enabled />);
-    expect(html).toContain('value="11111111-2222-4333-8444-555555555555"');
-    expect(html).toContain("Kein Kassensystem");
-    expect(html).toContain('value="Bürobedarf"');
-    expect(categoriesForFlow(categories, "OUT").map((c) => c.name)).toEqual(expect.arrayContaining(["Bürobedarf", "Anlage"]));
-    expect(categoriesForFlow(categories, "OUT").map((c) => c.name)).not.toContain("Umbuchung");
+  const key = "11111111-2222-4333-8444-555555555555";
+  const shared = { cashBookId: "b1", categories, today: "2473-06-01", enabled: true } as const;
+
+  it("Aufteilung steht unter dem Eintrag", () => {
+    const html = renderToStaticMarkup(<CashBookTable cashBookId="b1" rows={[row({ parts: [{ category: "Bürobedarf", amountCents: 1_000 }, { category: "Anlage", amountCents: 500 }] })]} openingCents={0} closingCents={0} enabled />);
+    expect(html).toContain("Bürobedarf: 10,00");
+    expect(html).toContain("Anlage: 5,00");
   });
 
-  it("Beleg-Auswahl erscheint mit Belegen (nur passende Richtung), fehlt ohne Belege", () => {
-    const receipts = [
-      { id: "r1", label: "Q-1, Muster GmbH (42,00 €)", grossCents: 4_200, direction: "OUT" as const },
-      { id: "r2", label: "G-1, Muster GmbH (9,00 €)", grossCents: 900, direction: "IN" as const },
-    ];
-    const withReceipts = renderToStaticMarkup(<CashEntryForm cashBookId="b1" categories={categories} today="2473-06-01" initialKey="11111111-2222-4333-8444-555555555555" enabled receipts={receipts} />);
-    expect(withReceipts).toContain("Ohne Beleg");
-    expect(withReceipts).toContain("Beleg (optional");
-    const without = renderToStaticMarkup(<CashEntryForm cashBookId="b1" categories={categories} today="2473-06-01" initialKey="11111111-2222-4333-8444-555555555555" enabled />);
-    expect(without).not.toContain("Ohne Beleg");
+  it("Kopf: Bestand und die zwei großen Knöpfe; ohne Buchhaltung nur der Bestand", () => {
+    const html = renderToStaticMarkup(<CashDesk {...shared} balanceCents={12_345} countText="Noch nie gezählt" receipts={[]} />);
+    expect(html).toContain("123,45");
+    for (const t of ["Einnahme", "Ausgabe", "Geld zur Bank bringen", "Geld von der Bank holen", "Kasse zählen"]) expect(html).toContain(t);
+    const off = renderToStaticMarkup(<CashDesk {...shared} enabled={false} balanceCents={12_345} countText="" receipts={[]} />);
+    expect(off).toContain("123,45");
+    expect(off).not.toContain("<button");
   });
 
-  it("Zählung: Kategorie für die Differenz, kein Steuerschlüssel", () => {
-    const html = renderToStaticMarkup(<CashCountDialog cashBookId="b1" categories={categories} today="2473-06-01" initialKey="11111111-2222-4333-8444-555555555555" bookBalanceCents={12_300} enabled />);
-    expect(html).toContain("Kassensturz");
-    expect(html).toContain("ohne Steuer");
-    expect(html).not.toContain("Steuerschlüssel");
+  it("Eintragsformular: Kategorien nach Richtung, Steuersatz in Alltagssprache, Idempotenz-Id im versteckten Feld, Aufteilen", () => {
+    const html = renderToStaticMarkup(<CashEntryForm {...shared} flow="OUT" initialKey={key} />);
+    expect(html).toContain(`value="${key}"`);
+    expect(html).toContain(">19 %</option>");
+    expect(html).toContain("Auf mehrere Kategorien aufteilen");
+    expect(html).toContain("Wofür hast du das Geld ausgegeben?");
+    expect(renderToStaticMarkup(<CashEntryForm {...shared} flow="IN" initialKey={key} />)).toContain("Wofür hast du das Geld bekommen?");
+  });
+
+  it("Zählung: Betrag, einzeln zählen, kein Steuersatz", () => {
+    const html = renderToStaticMarkup(<CashCountForm {...shared} initialKey={key} bookBalanceCents={12_300} onDone={() => undefined} onCancel={() => undefined} />);
+    expect(html).toContain("So viel Geld liegt in der Kasse");
+    expect(html).toContain("Scheine und Münzen einzeln zählen");
+    expect(html).not.toMatch(/Steuer/);
+  });
+
+  it("Einrichtung in einem Schritt: ein Betrag, ein Knopf", () => {
+    const html = renderToStaticMarkup(<StartCashCard initialKey={key} enabled />);
+    expect(html).toContain("So viel Geld liegt jetzt in der Kasse");
+    expect((html.match(/<button/g) ?? []).length).toBe(1);
   });
 });
 

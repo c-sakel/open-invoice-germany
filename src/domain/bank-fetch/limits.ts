@@ -63,3 +63,6 @@ export const FETCH_MAX_DAYS_AUTO = 89;
 export const FETCH_MAX_DAYS_MANUAL = 365;
 export const FETCH_OVERLAP_DAYS = 7;
 export const FETCH_FIRST_DAYS_DEFAULT = 30;
+
+/** Verbindung ueber einen Dienst: so viele Tage vor dem Ende der Freigabe wird erinnert. */
+export const CONSENT_WARN_DAYS = 14;

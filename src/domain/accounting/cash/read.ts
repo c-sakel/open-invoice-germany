@@ -4,6 +4,7 @@
  * negativ wird (§ 146 AO, `CASH_NEGATIVE` mit Tag). `listCashBook` zeigt alle Journalzeilen des Kassenkontos je Monat mit
  * laufendem Bestand. Nur lesend (außer den Prüfhelfern, die in der Transaktion des Schreibpfads laufen).
  */
+import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { dbInternal } from "@/lib/db";
 import { berlinDateKey, berlinMidnight } from "@/lib/berlin-time";
@@ -86,6 +87,22 @@ export async function listCashBooks(orgId: string): Promise<CashBookSummary[]> {
   return out;
 }
 
+export interface CashRowPart {
+  categoryKey: string;
+  categoryName: string;
+  taxCode: string | null;
+  amountCents: number;
+}
+
+const splitSchema = z.array(z.object({ categoryKey: z.string(), taxCode: z.string().nullable(), amountCents: z.number().int() }));
+
+/** Teile eines Eintrags: aus der gespeicherten Aufteilung, sonst die eine Kategorie. */
+function partsOf(e: { categoryKey: string | null; taxCode: string | null; splitJson: string | null; amountCents: number }, names: ReadonlyMap<string, string>): CashRowPart[] {
+  const stored = e.splitJson === null ? null : splitSchema.safeParse(JSON.parse(e.splitJson));
+  const parts = stored?.success ? stored.data : e.categoryKey === null ? [] : [{ categoryKey: e.categoryKey, taxCode: e.taxCode, amountCents: e.amountCents }];
+  return parts.map((p) => ({ ...p, categoryName: names.get(p.categoryKey) ?? p.categoryKey }));
+}
+
 export interface CashBookRowView {
   /** Berliner Buchungstag (ISO). */
   day: string;
@@ -103,6 +120,13 @@ export interface CashBookRowView {
   /** Bestand nach dieser Zeile. */
   balanceCents: number;
   receipt: { id: string; number: string | null } | null;
+  /** Kategorien des Eintrags (bei einer Aufteilung mehrere), mit Steuerschlüssel und Betrag; leer ohne Kassenbucheintrag. */
+  parts: CashRowPart[];
+  /** Erfasst von und am (nur Kassenbucheinträge). */
+  createdBy: string | null;
+  createdAt: Date | null;
+  /** Nummer des Eintrags, den dieser Eintrag storniert. */
+  reversesNumber: number | null;
   /** Der Tagesendbestand dieses Tages ist negativ (Hinweis, § 146 AO). */
   negativeDay: boolean;
 }
@@ -146,12 +170,13 @@ export async function listCashBook(orgId: string, cashBookId: string, period: { 
           bookingDate: true,
           text: true,
           origin: true,
-          cashEntry: { select: { seq: true, kind: true } },
+          cashEntry: { select: { seq: true, kind: true, categoryKey: true, taxCode: true, splitJson: true, amountCents: true, createdBy: true, createdAt: true, reversesCashEntry: { select: { seq: true } } } },
           incomingBooked: { select: { id: true, number: true } },
         },
       },
     },
   });
+  const names = new Map((await dbInternal.bookingCategory.findMany({ where: { orgId }, select: { key: true, name: true } })).map((c) => [c.key, c.name] as const));
   lines.sort((a, b) => a.entry.bookingDate.getTime() - b.entry.bookingDate.getTime() || a.entry.fiscalYear - b.entry.fiscalYear || a.entry.seq - b.entry.seq || a.lineNo - b.lineNo);
   let balance = openingCents;
   const rows: CashBookRowView[] = lines.map((l) => {
@@ -168,6 +193,10 @@ export async function listCashBook(orgId: string, cashBookId: string, period: { 
       outCents: l.side === "C" ? l.amountCents : 0,
       balanceCents: balance,
       receipt: l.entry.incomingBooked ? { id: l.entry.incomingBooked.id, number: l.entry.incomingBooked.number } : null,
+      parts: l.entry.cashEntry === null ? [] : partsOf(l.entry.cashEntry, names),
+      createdBy: l.entry.cashEntry?.createdBy ?? null,
+      createdAt: l.entry.cashEntry?.createdAt ?? null,
+      reversesNumber: l.entry.cashEntry?.reversesCashEntry?.seq ?? null,
       negativeDay: false,
     };
   });

@@ -153,9 +153,9 @@ function tabWhere(tab: BankTab, reviewIds: readonly string[]): Prisma.BankTransa
   return tab === "DONE" ? { status: { in: DONE_STATUSES } } : {};
 }
 
-/** Filter der Umsatzliste (Richtung und Suche). */
-export function bankFilterWhere(direction: BankDirectionFilter, q: string): Prisma.BankTransactionWhereInput {
-  return { ...(direction === "ALL" ? {} : { direction }), ...bankSearchWhere(q) };
+/** Filter der Umsatzliste (Richtung, Suche und Konto). */
+export function bankFilterWhere(direction: BankDirectionFilter, q: string, accountIban?: string): Prisma.BankTransactionWhereInput {
+  return { ...(accountIban === undefined ? {} : { accountIban }), ...(direction === "ALL" ? {} : { direction }), ...bankSearchWhere(q) };
 }
 
 export interface BankPage {
@@ -185,8 +185,8 @@ function bankSearchWhere(q: string): Prisma.BankTransactionWhereInput {
 }
 
 /** Eine Seite Umsaetze fuer die Oberflaeche (50 je Seite) samt Zuordnungen und Zaehlern je Reiter (Zaehler mit Suche und Richtung). */
-export async function listBankPage(orgId: string, tab: BankTab, page: number, direction: BankDirectionFilter = "ALL", q = "", reviewIds: readonly string[] = []): Promise<BankPage> {
-  const filter = bankFilterWhere(direction, q);
+export async function listBankPage(orgId: string, tab: BankTab, page: number, direction: BankDirectionFilter = "ALL", q = "", reviewIds: readonly string[] = [], accountIban?: string): Promise<BankPage> {
+  const filter = bankFilterWhere(direction, q, accountIban);
   const [grouped, review] = await Promise.all([
     dbInternal.bankTransaction.groupBy({ by: ["status"], where: { orgId, ...filter }, _count: { _all: true } }),
     reviewIds.length === 0 ? 0 : dbInternal.bankTransaction.count({ where: { orgId, AND: [filter, tabWhere("REVIEW", reviewIds)] } }),

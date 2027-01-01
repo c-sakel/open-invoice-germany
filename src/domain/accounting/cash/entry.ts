@@ -9,6 +9,7 @@
  * (`bookedEntryId`, `bookingMode CASH`, Brutto = Betrag). Idempotenz: die Id des Eintrags ist SHA-256 über
  * `<Firma>:<Schlüssel>`; gleicher Inhalt -> `replayed`, abweichend -> `IDEMPOTENCY_CONFLICT`. Anlagenkauf (Kategorie ASSET,
  * nur Ausgabe, Plan 24d D8): das Ergebnis trägt den Hinweis „Anlagegut anlegen“ mit den Buchungszeilen ohne Anlagegut.
+ * Aufgeteilter Eintrag (`parts`): ein Eintrag, eine Nummer, eine Buchung mit mehreren Kategorien; `splitJson` hält die Teile fest.
  *
  * `reverseCashEntry`: Gegeneintrag `REVERSAL` mit neuer Nummer, Journal-Storno nach Spec 3.7, Bestandsprüfung (am Tag des
  * ursprünglichen Eintrags; ein später verschobenes Storno ist nie strenger), Beleg wird gelöst. Einträge aus der Bank
@@ -25,7 +26,7 @@ import { berlinDateKey, berlinParts } from "@/lib/berlin-time";
 import { mulDivRoundHalfUp } from "@/lib/money";
 import { appendChangeLog } from "@/domain/audit";
 import { NotFoundError } from "@/domain/errors";
-import { cashEntrySchema, cashReverseSchema } from "@/schemas/bank-accounting";
+import { cashEntrySchema, cashReverseSchema, type CashPart } from "@/schemas/bank-accounting";
 import { AccountingError } from "../errors";
 import { TAX_TOLERANCE_CENTS } from "../constants";
 import { deductsInputTax, taxCodeByValue } from "../tax-code/codes";
@@ -36,12 +37,13 @@ import { allocationBlockers, effectiveHeader, INCOMING_DOC_SELECT, INCOMING_ENTI
 import { cleanActor, parseOrValidation, resolveNow, type WriteOptions } from "../incoming/allocation";
 import { planDay } from "../posting/bank";
 import { planCashEntry } from "../posting/cash";
+import type { ManualCategory } from "../posting/manual";
 import { effectiveTaxCode, loadCategoryContext, sameTaxCode } from "../bank/targets/category";
 import { assertAccountingEnabledWithinTx, loadCashBookWithinTx, type CashBookRef } from "./book";
 import { assetHintForEntryWithinTx } from "../asset/read";
 import type { AssetHint } from "../posting/asset";
 import { assertCashReversalWithinTx, assertCashRunningWithinTx } from "./read";
-import { CASH_ENTRY_NOT_FOUND, CASH_RECEIPT_NOT_FOUND, cashReversalText } from "./texts";
+import { CASH_DETAIL, CASH_ENTRY_NOT_FOUND, CASH_RECEIPT_NOT_FOUND, cashReversalText } from "./texts";
 
 type Tx = Prisma.TransactionClient;
 
@@ -116,6 +118,8 @@ export interface BookCashEntryParams {
   amountCents: number;
   categoryKey: string;
   taxCode?: string | undefined;
+  /** Aufgeteilter Eintrag; `categoryKey` ist dann nur die Leitkategorie. */
+  parts?: readonly CashPart[] | undefined;
   text: string;
   actor: string;
   now: Date;
@@ -126,6 +130,22 @@ export interface BookedCashEntry {
   seq: number;
   journalEntryId: string;
   taxCode: string | null;
+}
+
+/** Teile, wie sie gespeichert werden: mit dem tatsächlich gebuchten Steuerschlüssel. */
+function storedParts(categories: readonly ManualCategory[], parts: readonly CashPart[]): { categoryKey: string; taxCode: string | null; amountCents: number }[] {
+  return parts.map((x) => ({ categoryKey: x.categoryKey, taxCode: effectiveTaxCode(categories.find((c) => c.key === x.categoryKey), x.taxCode), amountCents: x.amountCents }));
+}
+
+/**
+ * Leitkategorie eines aufgeteilten Eintrags: der größte Teil mit Belegpflicht (damit ein fehlender Beleg auffällt), sonst der
+ * größte Teil.
+ */
+function leadCategory(categories: readonly { key: string; receiptRequired: boolean }[], parts: readonly CashPart[]): string {
+  const needsReceipt = new Set(categories.filter((c) => c.receiptRequired).map((c) => c.key));
+  const best = [...parts].sort((a, b) => Number(needsReceipt.has(b.categoryKey)) - Number(needsReceipt.has(a.categoryKey)) || b.amountCents - a.amountCents)[0];
+  if (best === undefined) throw new AccountingError("VALIDATION");
+  return best.categoryKey;
 }
 
 /** Bucht einen Kategorie-/Differenz-Eintrag: Plan, Bestandsprüfung, Journal, Nummer, Eintrag, ChangeLog. */
@@ -140,6 +160,9 @@ export async function bookCashEntryWithinTx(tx: Tx, p: BookCashEntryParams): Pro
     day: p.day,
     category,
     ...(p.taxCode !== undefined && p.kind !== "COUNT_DIFF" ? { taxCode: p.taxCode } : {}),
+    ...(p.parts !== undefined
+      ? { parts: p.parts.map((x) => ({ category: categories.find((c) => c.key === x.categoryKey), amountCents: x.amountCents, ...(x.taxCode !== undefined ? { taxCode: x.taxCode } : {}) })) }
+      : {}),
     cashAccount: p.book.accountNumber,
     accounts,
     smallBusiness,
@@ -149,7 +172,8 @@ export async function bookCashEntryWithinTx(tx: Tx, p: BookCashEntryParams): Pro
   await assertCashRunningWithinTx(tx, p.orgId, p.book.ledgerAccountId, p.day, signedDelta(p.direction, p.amountCents));
   const journal = await writeJournalEntryWithinTx(tx, p.orgId, draft, { actor: p.actor, now: p.now });
   const seq = await nextCashSeqWithinTx(tx, p.book.id);
-  const taxCode = p.kind === "COUNT_DIFF" ? null : effectiveTaxCode(category, p.taxCode);
+  const taxCode = p.kind === "COUNT_DIFF" || p.parts !== undefined ? null : effectiveTaxCode(category, p.taxCode);
+  const splitJson = p.parts === undefined ? null : JSON.stringify(storedParts(categories, p.parts));
   await tx.cashEntry.create({
     data: {
       id: p.id,
@@ -162,6 +186,7 @@ export async function bookCashEntryWithinTx(tx: Tx, p: BookCashEntryParams): Pro
       kind: p.kind,
       categoryKey: p.categoryKey,
       taxCode,
+      splitJson,
       text: p.text,
       journalEntryId: journal.id,
       createdBy: p.actor,
@@ -175,7 +200,7 @@ export async function bookCashEntryWithinTx(tx: Tx, p: BookCashEntryParams): Pro
     action: "CREATE",
     actor: p.actor,
     at: p.now,
-    diff: { cashBookId: p.book.id, seq, kind: p.kind, direction: p.direction, amountCents: p.amountCents, categoryKey: p.categoryKey, taxCode, date: p.day, journalEntryId: journal.id },
+    diff: { cashBookId: p.book.id, seq, kind: p.kind, direction: p.direction, amountCents: p.amountCents, categoryKey: p.categoryKey, taxCode, ...(splitJson === null ? {} : { split: splitJson }), date: p.day, journalEntryId: journal.id },
   });
   return { id: p.id, seq, journalEntryId: journal.id, taxCode };
 }
@@ -186,6 +211,8 @@ const RECEIPT_ENTITY_ACTION = "LINK";
 export interface ReceiptBookingTax {
   /** Steuerschlüssel der noch zu schreibenden Buchung (Kasseneintrag). */
   taxCode?: string | null;
+  /** Aufgeteilter Kasseneintrag: Steuerschlüssel je Teil. */
+  parts?: readonly { taxCode: string | null; amountCents: number }[];
   /** Bestehende Geldbuchung (Bankzuordnung, Kasseneintrag): ihre Zeilen werden geprüft. */
   journalEntryId?: string;
 }
@@ -196,8 +223,10 @@ async function bookedInvoiceTaxWithinTx(tx: Tx, orgId: string, booking: ReceiptB
     const lines = await tx.journalLine.findMany({ where: { orgId, entryId: booking.journalEntryId, side: "D", taxCode: { not: null }, vatKz: { not: null } }, select: { taxCode: true, amountCents: true } });
     return lines.filter((l) => isInvoiceInputTax(l.taxCode)).reduce((s, l) => s + l.amountCents, 0);
   }
-  const code = booking.taxCode != null && isInvoiceInputTax(booking.taxCode) ? taxCodeByValue(booking.taxCode) : null;
-  return code === null ? 0 : mulDivRoundHalfUp(grossCents, code.rateBasisPoints, 10000 + code.rateBasisPoints);
+  return (booking.parts ?? [{ taxCode: booking.taxCode ?? null, amountCents: grossCents }]).reduce((sum, p) => {
+    const code = p.taxCode !== null && isInvoiceInputTax(p.taxCode) ? taxCodeByValue(p.taxCode) : null;
+    return code === null ? sum : sum + mulDivRoundHalfUp(p.amountCents, code.rateBasisPoints, 10000 + code.rateBasisPoints);
+  }, 0);
 }
 
 /** Enthält die Buchung abziehbare Vorsteuer (eine Zeile mit Vorsteuer-Schlüssel)? */
@@ -223,7 +252,7 @@ export async function assertReceiptLinkableWithinTx(tx: Tx, orgId: string, recei
   // Ausgabe = Rechnung/Quittung/Eigenbeleg, Einnahme = Gutschrift des Lieferanten.
   if ((row.docType === "CREDIT_NOTE") !== (direction === "IN")) throw new AccountingError("VALIDATION");
   if (row.docType === "OWN_RECEIPT") {
-    if (deductsInputTax(booking.taxCode)) throw new AccountingError("OWN_RECEIPT_INPUT_TAX");
+    if (deductsInputTax(booking.taxCode) || booking.parts?.some((p) => deductsInputTax(p.taxCode))) throw new AccountingError("OWN_RECEIPT_INPUT_TAX");
     if (booking.journalEntryId !== undefined && (await journalHasInputTaxWithinTx(tx, orgId, booking.journalEntryId))) throw new AccountingError("OWN_RECEIPT_INPUT_TAX");
   } else if (direction === "OUT" && header.taxCents !== null) {
     if ((await bookedInvoiceTaxWithinTx(tx, orgId, booking, amountCents)) > header.taxCents + TAX_TOLERANCE_CENTS) throw new AccountingError("RECEIPT_TAX_MISMATCH");
@@ -284,6 +313,7 @@ const ENTRY_SELECT = {
   kind: true,
   categoryKey: true,
   taxCode: true,
+  splitJson: true,
   text: true,
   journalEntryId: true,
   reversesCashEntryId: true,
@@ -297,6 +327,9 @@ export async function addCashEntry(orgId: string, raw: unknown, actor: string, o
   const id = cashIdFor(orgId, "entry", input.idempotencyKey);
   // Prüfung des Tages ohne Datenbank (Format, Kalender): ungültiges Datum -> VALIDATION.
   planDay(input.date);
+  const { parts, categoryKey } = input;
+  if ((parts === undefined) === (categoryKey === undefined) || (parts !== undefined && input.taxCode !== undefined)) throw new AccountingError("VALIDATION");
+  if (parts !== undefined && parts.reduce((sum, p) => sum + p.amountCents, 0) !== input.amountCents) throw new AccountingError("VALIDATION", [CASH_DETAIL.PARTS_SUM]);
 
   return withChangeLogRetry(() =>
     dbInternal.$transaction(async (tx) => {
@@ -316,9 +349,10 @@ export async function addCashEntry(orgId: string, raw: unknown, actor: string, o
           berlinDateKey(existing.entryDate) === input.date &&
           existing.direction === input.direction &&
           existing.amountCents === input.amountCents &&
-          existing.categoryKey === input.categoryKey &&
           existing.text === input.text &&
-          sameTaxCode(context, input.categoryKey, input.taxCode, existing.taxCode) &&
+          (parts !== undefined
+            ? existing.splitJson === JSON.stringify(storedParts(context.categories, parts))
+            : existing.splitJson === null && categoryKey !== undefined && existing.categoryKey === categoryKey && sameTaxCode(context, categoryKey, input.taxCode, existing.taxCode)) &&
           (existing.journalEntry.incomingBooked?.id ?? null) === (input.receiptId ?? null);
         if (!same) throw new AccountingError("IDEMPOTENCY_CONFLICT");
         return withAssetHint(tx, orgId, toResult(existing, existing.journalEntry.incomingBooked?.id ?? null, true));
@@ -326,11 +360,13 @@ export async function addCashEntry(orgId: string, raw: unknown, actor: string, o
 
       if (book.archived) throw new AccountingError("CASH_BOOK_ARCHIVED");
       assertNotFuture(input.date, now);
+      const { categories } = await loadCategoryContext(tx, orgId, planDay(input.date));
+      const lead = parts !== undefined ? leadCategory(categories, parts) : categoryKey;
+      if (lead === undefined) throw new AccountingError("VALIDATION");
       if (input.receiptId !== undefined) {
         // Steuerschlüssel, mit dem der Eintrag gebucht würde (Eingabe oder Standard der Kategorie): Eigenbeleg nie mit Vorsteuer.
-        const { categories } = await loadCategoryContext(tx, orgId, planDay(input.date));
-        const taxCode = effectiveTaxCode(categories.find((c) => c.key === input.categoryKey), input.taxCode);
-        await assertReceiptLinkableWithinTx(tx, orgId, input.receiptId, input.direction, input.amountCents, { taxCode });
+        const booking = parts !== undefined ? { parts: storedParts(categories, parts) } : { taxCode: effectiveTaxCode(categories.find((c) => c.key === lead), input.taxCode) };
+        await assertReceiptLinkableWithinTx(tx, orgId, input.receiptId, input.direction, input.amountCents, booking);
       }
 
       const booked = await bookCashEntryWithinTx(tx, {
@@ -341,8 +377,9 @@ export async function addCashEntry(orgId: string, raw: unknown, actor: string, o
         day: input.date,
         direction: input.direction,
         amountCents: input.amountCents,
-        categoryKey: input.categoryKey,
+        categoryKey: lead,
         taxCode: input.taxCode,
+        parts,
         text: input.text,
         actor: who,
         now,
@@ -358,7 +395,7 @@ export async function addCashEntry(orgId: string, raw: unknown, actor: string, o
         direction: input.direction,
         amountCents: input.amountCents,
         kind: "CATEGORY",
-        categoryKey: input.categoryKey,
+        categoryKey: lead,
         journalEntryId: booked.journalEntryId,
         receiptId: input.receiptId ?? null,
         replayed: false,
@@ -396,7 +433,7 @@ export async function reverseCashEntry(orgId: string, raw: unknown, actor: strin
 
       const orig = await tx.cashEntry.findFirst({
         where: { id: input.cashEntryId, orgId },
-        select: { id: true, seq: true, direction: true, amountCents: true, kind: true, categoryKey: true, taxCode: true, journalEntryId: true, journalEntry: { select: { bookingDate: true } }, reversedBy: { select: { id: true } } },
+        select: { id: true, seq: true, direction: true, amountCents: true, kind: true, categoryKey: true, taxCode: true, splitJson: true, journalEntryId: true, journalEntry: { select: { bookingDate: true } }, reversedBy: { select: { id: true } } },
       });
       if (!orig) throw new NotFoundError(CASH_ENTRY_NOT_FOUND);
       if (orig.kind === "REVERSAL") throw new AccountingError("REVERSAL_OF_REVERSAL");
@@ -421,6 +458,7 @@ export async function reverseCashEntry(orgId: string, raw: unknown, actor: strin
           kind: "REVERSAL",
           categoryKey: orig.categoryKey,
           taxCode: orig.taxCode,
+          splitJson: orig.splitJson,
           text: cashReversalText(orig.seq),
           journalEntryId: reversal.id,
           reversesCashEntryId: orig.id,

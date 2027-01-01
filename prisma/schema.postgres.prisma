@@ -2935,11 +2935,15 @@ model BankFetchSettings {
   updatedAt      DateTime     @updatedAt
 }
 
-/// Bankzugang (FinTS PIN/TAN, nur lesend). Wird nie geloescht, nur archiviert; PIN nur verschluesselt in pinEnc.
+/// Bankzugang (nur lesend). Wird nie geloescht, nur archiviert; PIN nur verschluesselt in pinEnc.
+/// kind FINTS = FinTS mit PIN/TAN; ONLINE = Kontoinformationsdienst; PAYPAL = PayPal-Konto (Zugangsdaten beider nur verschluesselt in secretEnc,
+/// bankCode, url und userId sind dort leer).
 model BankConnection {
   id                     String                  @id @default(cuid())
   orgId                  String
   org                    Organization            @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  kind                   String                  @default("FINTS") // FINTS | ONLINE | PAYPAL
+  secretEnc              String?
   label                  String
   bankCode               String
   url                    String
@@ -2986,6 +2990,13 @@ model BankConnectionAccount {
   camtSupported Boolean        @default(false)
   selected      Boolean        @default(false)
   lastFetchedTo DateTime?
+  /// Nur ONLINE und PAYPAL: Kennung beim Dienst, Name der Bank und Ende der Freigabe laut Bank.
+  externalId    String?
+  bankName      String?
+  consentUntil  DateTime?
+  /// Letzter von der Quelle gemeldeter Stand (nur Anzeige, nie Grundlage einer Buchung).
+  balanceCents  Int?
+  balanceAt     DateTime?
   runs          BankFetchRun[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
@@ -3582,6 +3593,8 @@ model CashEntry {
   kind                String // CATEGORY | BANK | COUNT_DIFF | REVERSAL
   categoryKey         String?
   taxCode             String?
+  /// Aufgeteilter Eintrag: Teile mit Kategorie, Steuerschluessel und Betrag als JSON; categoryKey nennt dann den groessten Teil.
+  splitJson           String?
   text                String
   journalEntryId      String          @unique
   journalEntry        JournalEntry    @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)

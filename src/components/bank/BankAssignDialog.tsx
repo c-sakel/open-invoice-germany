@@ -21,6 +21,7 @@ import {
   assignKindForDirection,
   assignKindsFor,
   categoryDirectionsFor,
+  counterpartyLabel,
   draftToLine,
   fxGapCents,
   restAfter,
@@ -439,7 +440,7 @@ export function BankAssignDialog({ row, catalog, triggerLabel = "Ändern", onMat
             <input type="hidden" name="idempotencyKey" value={idempotencyKey} readOnly />
             <div>
               <p className="flex justify-between gap-3 font-medium text-ink">
-                <span className="min-w-0 [overflow-wrap:anywhere]">{row.counterpartyName ?? "Unbekannt"}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{counterpartyLabel(row)}</span>
                 <span className="tabular shrink-0 tabular-nums">{formatCents(row.amountCents, row.currency)}</span>
               </p>
               {row.allocatedCents > 0 ? <p className="tabular">Davon noch offen: {formatCents(rest, row.currency)}</p> : null}

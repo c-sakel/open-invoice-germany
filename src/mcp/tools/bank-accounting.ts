@@ -242,7 +242,7 @@ export function registerBankAccountingTools(server: McpServer, ctx: McpToolsCont
     "add_cash_entry",
     ...def(
       "Kasseneintrag buchen",
-      "Bucht einen Kasseneintrag: date (JJJJ-MM-TT, nicht in der Zukunft), direction IN oder OUT, amountCents (brutto), categoryKey, optional taxCode und receiptId, text. Der Bestand darf nicht negativ werden (CASH_NEGATIVE). idempotencyKey ist Pflicht.",
+      "Bucht einen Kasseneintrag: date (JJJJ-MM-TT, nicht in der Zukunft), direction IN oder OUT, amountCents (brutto), categoryKey mit optionalem taxCode oder statt dessen parts (2 bis 10 Teile mit categoryKey, amountCents und optionalem taxCode, zusammen genau amountCents), optional receiptId, text. Der Bestand darf nicht negativ werden (CASH_NEGATIVE). idempotencyKey ist Pflicht.",
       { ...cashShape, ...cashEntrySchema.omit({ cashBookId: true }).shape },
       (orgId, { cashBookId, ...body }) => addEntry(orgId, cashBookId, body, body.idempotencyKey, MCP_ACTOR),
     ),

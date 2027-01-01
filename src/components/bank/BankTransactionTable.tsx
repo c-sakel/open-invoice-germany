@@ -13,7 +13,7 @@ import { AmountText } from "./AmountText";
 import { BankToast, type BankToastState } from "./BankToast";
 import { BankTransactionRow, type Exec } from "./BankTransactionRow";
 import type { AcceptRowDto, BankCatalogDto } from "./bank-accounting-core";
-import { preselected, proposalText, selectable, type BankRowView } from "./bank-view";
+import { counterpartyLabel, preselected, proposalText, selectable, type BankRowView } from "./bank-view";
 
 export const BANK_TAB_LABELS = { REVIEW: "Vorschlag prüfen", OPEN: "Offen", DONE: "Erledigt", ALL: "Alle" } as const;
 export type BankTabKey = keyof typeof BANK_TAB_LABELS;
@@ -27,8 +27,9 @@ export interface BankAccountingUi {
   direction: BankDirectionKey;
 }
 
-function hrefFor(tab: string, direction: BankDirectionKey, search: string, page?: number): string {
+function hrefFor(tab: string, direction: BankDirectionKey, search: string, account: string | undefined, page?: number): string {
   const q = new URLSearchParams({ tab });
+  if (account) q.set("konto", account);
   if (direction !== "ALL") q.set("dir", direction);
   if (search) q.set("q", search);
   if (page !== undefined && page > 1) q.set("page", String(page));
@@ -80,6 +81,8 @@ interface Props {
   accounting?: BankAccountingUi | null;
   /** Suchtext der Seite ("" = keine Suche), bleibt in den Reiter- und Seitenlinks. */
   q?: string;
+  /** Gewaehltes Konto der Kontenleiste (Schluessel), bleibt ebenso in den Links. */
+  account?: string;
   /** Suchfeld der Seite; steht mit der Richtung in einer Zeile. */
   search?: ReactNode;
   /** Nur die neuesten offenen Umsaetze wurden auf Vorschlaege geprueft. */
@@ -93,7 +96,7 @@ type UndoItem = { transactionId: string } & NonNullable<AcceptRowDto["undo"]>;
 const undoItems = (rows: readonly AcceptRowDto[]): UndoItem[] => rows.flatMap((r) => (r.ok && r.undo ? [{ transactionId: r.transactionId, ...r.undo }] : []));
 
 /** Umsatzliste mit Reitern, Sammeluebernahme der sicheren Vorschlaege und Einzelaktionen. */
-export function BankTransactionTable({ rows, tab, counts, page, pageCount, accounting = null, q = "", search, reviewTruncated = false }: Props) {
+export function BankTransactionTable({ rows, tab, counts, page, pageCount, accounting = null, q = "", account, search, reviewTruncated = false }: Props) {
   const direction: BankDirectionKey = accounting?.direction ?? "ALL";
   const router = useRouter();
   const bulkRef = useRef<ConfirmDialogHandle>(null);
@@ -146,7 +149,7 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
     if (!r.ok) return r.error;
     if (!r.data[0]?.ok) return r.data[0]?.error ?? "Die Zahlung wurde nicht gebucht.";
     setBulk(null);
-    booked(`Gebucht: ${row.counterpartyName ?? "Unbekannt"}, ${proposalText(proposal, row.currency)}.${proposal.notes.includes("RECEIPT_MISSING") ? " Der Beleg fehlt noch." : ""}`, r.data);
+    booked(`Gebucht: ${counterpartyLabel(row)}, ${proposalText(proposal, row.currency)}.${proposal.notes.includes("RECEIPT_MISSING") ? " Der Beleg fehlt noch." : ""}`, r.data);
     router.refresh();
     return null;
   }
@@ -171,7 +174,7 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
           const x = byId.get(c.id);
           return {
             id: c.id,
-            label: `${c.counterpartyName ?? "Unbekannt"}, ${formatCents(c.amountCents, c.currency)}, ${proposalText(c.proposal!, c.currency)}`,
+            label: `${counterpartyLabel(c)}, ${formatCents(c.amountCents, c.currency)}, ${proposalText(c.proposal!, c.currency)}`,
             error: x === undefined ? "keine Rückmeldung" : x.ok ? null : (x.error ?? "nicht gebucht"),
           };
         });
@@ -195,7 +198,7 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav aria-label="Umsatzstatus" className="flex flex-wrap gap-2">
           {(Object.keys(BANK_TAB_LABELS) as BankTabKey[]).map((t) => (
-            <Link key={t} href={hrefFor(t, direction, q)} aria-current={t === tab ? "page" : undefined} className={chipClass(t === tab)}>
+            <Link key={t} href={hrefFor(t, direction, q, account)} aria-current={t === tab ? "page" : undefined} className={chipClass(t === tab)}>
               {BANK_TAB_LABELS[t]} ({counts[t]})
             </Link>
           ))}
@@ -220,7 +223,7 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
           {accounting ? (
             <nav aria-label="Richtung" className="flex flex-wrap gap-2">
               {(Object.keys(BANK_DIRECTION_LABELS) as BankDirectionKey[]).map((d) => (
-                <Link key={d} href={hrefFor(tab, d, q)} aria-current={d === direction ? "page" : undefined} className={chipClass(d === direction)}>
+                <Link key={d} href={hrefFor(tab, d, q, account)} aria-current={d === direction ? "page" : undefined} className={chipClass(d === direction)}>
                   {BANK_DIRECTION_LABELS[d]}
                 </Link>
               ))}
@@ -270,7 +273,7 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
                     />
                     <span className="min-w-0 flex-1">
                       <span className="flex justify-between gap-3 text-ink">
-                        <span className="min-w-0 [overflow-wrap:anywhere]">{r.counterpartyName ?? "Unbekannt"}</span>
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{counterpartyLabel(r)}</span>
                         <span className="tabular shrink-0 tabular-nums">
                           {r.direction === "DBIT" ? "−" : "+"}
                           {formatCents(r.amountCents, r.currency)}
@@ -295,7 +298,7 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
         <div className="flex flex-col items-center gap-3 rounded-[var(--radius-card)] bg-well px-4 py-10 text-center text-sm text-ink-soft">
           <p>{q || direction !== "ALL" ? "Keine Umsätze in dieser Ansicht." : EMPTY_TEXT[tab]}</p>
           {tab === "REVIEW" && counts.OPEN > 0 ? (
-            <Link href={hrefFor("OPEN", direction, q)} className={buttonClass("secondary", "sm")}>
+            <Link href={hrefFor("OPEN", direction, q, account)} className={buttonClass("secondary", "sm")}>
               Offene Umsätze ansehen
             </Link>
           ) : null}
@@ -310,11 +313,11 @@ export function BankTransactionTable({ rows, tab, counts, page, pageCount, accou
 
       {pageCount > 1 && (
         <nav aria-label="Seiten" className="flex items-center justify-between text-sm">
-          {page > 1 ? <Link href={hrefFor(tab, direction, q, page - 1)} className="underline">← Vorherige</Link> : <span />}
+          {page > 1 ? <Link href={hrefFor(tab, direction, q, account, page - 1)} className="underline">← Vorherige</Link> : <span />}
           <span className="text-ink-muted">
             Seite {page} von {pageCount}
           </span>
-          {page < pageCount ? <Link href={hrefFor(tab, direction, q, page + 1)} className="underline">Nächste →</Link> : <span />}
+          {page < pageCount ? <Link href={hrefFor(tab, direction, q, account, page + 1)} className="underline">Nächste →</Link> : <span />}
         </nav>
       )}
       <BankToast toast={toast} busy={undoBusy} onClose={() => setToast(null)} />
