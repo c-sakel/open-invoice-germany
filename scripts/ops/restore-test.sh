@@ -7,20 +7,37 @@
 #   PG_IMAGE                Image des Restore-Containers (Default postgres:16 = Serverversion;
 #                           muss zur pg_dump-Version der Sicherung passen)
 #   RESTORE_READY_TIMEOUT   Sekunden bis die Datenbank stabil bereit ist (Default 60)
+#   RESTORE_STATUS_FILE     optional: Statusdatei, je Lauf eine Zeile "OK <ISO>" bzw. "FEHLER <ISO> <grund>";
+#                           die Anwendung zeigt daraus unter Einstellungen -> Pruefung die letzte Probe
 #
 # Pruefungen: Migrationsstand (prisma migrate status), Zeilenzahlen gegen manifest.txt,
 # Hash-Kette (scripts/verify-chain.ts), 5 zufaellige Archivdateien per sha256sum gegen die Datenbank.
 # Letzte Ausgabezeile: "OK <datei>" bzw. "FEHLER <grund>" (Exit 0 / 1). Aus dem Projektverzeichnis starten.
 set -euo pipefail
 
+STATUS_FILE="${RESTORE_STATUS_FILE:-}"
 WORK=""
 CONTAINER=""
+
+write_status() {
+  [ -n "$STATUS_FILE" ] || return 0
+  { echo "$1"; } >> "$STATUS_FILE" 2>/dev/null || return 0
+  # Datei klein halten: nur die letzten 200 Zeilen. Inhalt ersetzen statt Datei tauschen: Rechte und Einbindung bleiben.
+  local last
+  last="$(tail -n 200 "$STATUS_FILE" 2>/dev/null)" && printf '%s\n' "$last" > "$STATUS_FILE" 2>/dev/null || true
+}
+now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
 cleanup() {
   [ -z "$CONTAINER" ] || docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
   [ -z "$WORK" ] || rm -rf "$WORK"
 }
 trap cleanup EXIT
-fail() { echo "FEHLER $*"; exit 1; }
+fail() {
+  echo "FEHLER $*"
+  write_status "FEHLER $(now_iso) $*"
+  exit 1
+}
 trap 'fail "unerwarteter Abbruch in Zeile $LINENO"' ERR
 
 file_mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
@@ -95,4 +112,5 @@ while IFS='|' read -r path sha; do
 done < <(psql_q 'SELECT path || chr(124) || sha256 FROM "ArchivedDocument" ORDER BY random() LIMIT 5')
 
 trap - ERR
+write_status "OK $(now_iso)"
 echo "OK $BACKUP"

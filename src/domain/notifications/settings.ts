@@ -55,6 +55,8 @@ export const NOTIFICATION_TYPES = {
   CUSTOMER_REMINDER: "Erinnerung aus einer Kundennotiz",
   TASK_DUE: "Eigene Aufgabe ist fällig",
   ADVISOR_REPORT_FAILED: "Auswertungen nicht an die Steuerberatung gesendet",
+  AUDIT_CONTROL: "Prüfung: ein Punkt braucht dich",
+  PERIOD_AUTO_CLOSE: "Vergangener Monat wird von selbst abgeschlossen",
 } as const;
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES;

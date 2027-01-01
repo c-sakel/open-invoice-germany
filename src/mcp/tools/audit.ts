@@ -6,9 +6,11 @@ import { copyFile } from "node:fs/promises";
 import path from "node:path";
 
 import { AuditExportPendingError, AuditExportTooLargeError, buildAuditExportFile, removeAuditExportFile } from "@/domain/audit/export";
+import { publicControlReports, publicControls } from "@/domain/audit/controls/public";
 import { verifyOrgChain } from "@/domain/audit/verify-chain";
 import { procedureDocOverview } from "@/domain/procedure-doc/status";
 import { auditChainVerifyInputSchema, auditExportQuerySchema, auditExportRange } from "@/schemas/audit";
+import { auditControlsInputSchema } from "@/schemas/audit-controls";
 import { z } from "zod";
 import { RateLimitError } from "@/lib/rate-limit";
 import { MCP_ACTOR } from "../actor";
@@ -69,6 +71,25 @@ export function registerAuditTools(server: McpServer, ctx: McpToolsContext): voi
       try {
         const org = await ctx.requireOrg();
         return ctx.ok(JSON.stringify(await procedureDocOverview(org.id), null, 2));
+      } catch (e) {
+        return ctx.failUnknown(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_audit_controls",
+    {
+      title: "Stand der Kontrollen der Buchführung abrufen",
+      description:
+        "Prüft, ob die Bücher ordentlich geführt sind (GoBD): Lücken und Doppelte bei Nummern, rechtzeitige Erfassung, Abstimmung mit Bank und Kasse, fehlende Belege, Änderungsprotokoll, Archiv, Sicherung, Verfahrensdokumentation. Je Kontrolle state OK, HINT (ansehen), ACTION (handeln) oder UNKNOWN (kann das Programm nicht prüfen) mit Ergebnis in einem Satz. Dazu die letzten Kontrollberichte. Nur lesend, kein Testat.",
+      inputSchema: auditControlsInputSchema.shape,
+    },
+    async (args): Promise<Result> => {
+      try {
+        const { reports } = auditControlsInputSchema.parse(args ?? {});
+        const org = await ctx.requireOrg();
+        return ctx.ok(JSON.stringify({ ...(await publicControls(org.id)), reports: await publicControlReports(org.id, reports) }, null, 2));
       } catch (e) {
         return ctx.failUnknown(e);
       }

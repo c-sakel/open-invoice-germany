@@ -762,6 +762,88 @@ model ArchiveCheckRun {
   @@index([orgId, startedAt])
 }
 
+/// Kontrollbericht (internes Kontrollsystem): Ergebnis aller Kontrollen zu einem Zeitpunkt. Nur anlegen, nie aendern; der
+/// Inhalt ist ueber `contentSha256` im Aenderungsprotokoll gesichert. `periodKey` je Firma einmalig (JJJJ-MM beim Monatsbericht).
+model ControlReport {
+  id            String   @id @default(cuid())
+  orgId         String
+  kind          String // MONTHLY | MANUAL
+  periodKey     String // MONTHLY: JJJJ-MM; MANUAL: Zeitpunkt (ISO)
+  createdAt     DateTime
+  actor         String
+  controls      Int // gepruefte Kontrollen
+  actionCount   Int // Kontrollen mit Handlungsbedarf
+  hintCount     Int
+  contentJson   String
+  contentSha256 String
+
+  @@unique([orgId, periodKey])
+  @@index([orgId, createdAt])
+}
+
+/// „Gesehen“ zu einem Kontrollbericht, mit Bemerkung. Nur anlegen.
+model ControlReportAck {
+  id        String   @id @default(cuid())
+  orgId     String
+  reportId  String
+  note      String?
+  actor     String
+  createdAt DateTime
+
+  @@index([orgId, reportId])
+}
+
+/// Erklaerung einer Luecke im Nummernkreis durch den Inhaber. Nur anlegen; eine spaetere Erklaerung ergaenzt die fruehere.
+model NumberGapExplanation {
+  id         String   @id @default(cuid())
+  orgId      String
+  docType    String
+  seriesKey  String // Kreis: Muster samt Jahr bzw. fortlaufend
+  fromSeq    Int
+  toSeq      Int
+  fromNumber String
+  toNumber   String
+  reason     String
+  actor      String
+  createdAt  DateTime
+
+  @@index([orgId, docType, seriesKey])
+}
+
+/// Ablaufhemmung der Aufbewahrung je Jahr (laufende Pruefung, Einspruch). Nur anlegen; die juengste Zeile je Jahr gilt.
+model RetentionHold {
+  id        String   @id @default(cuid())
+  orgId     String
+  year      Int
+  active    Boolean
+  reason    String
+  actor     String
+  createdAt DateTime
+
+  @@index([orgId, year, createdAt])
+}
+
+/// Von Hand eingetragene Probe der Ruecksicherung. Nur anlegen.
+model RestoreTestEntry {
+  id        String   @id @default(cuid())
+  orgId     String
+  testedOn  String // Berliner Tag JJJJ-MM-TT
+  ok        Boolean
+  note      String?
+  actor     String
+  createdAt DateTime
+
+  @@index([orgId, testedOn])
+}
+
+/// Letzter Stand der Kontrollen (Zwischenspeicher, jederzeit neu berechenbar) und die schon gemeldeten Punkte.
+model ControlState {
+  orgId        String   @id
+  checkedAt    DateTime
+  resultJson   String
+  notifiedJson String   @default("[]")
+}
+
 /// Phase 16a: Systemmarken (z. B. archive-epoch = Grenze fuer BACKFILL-Altbelege).
 model SystemMarker {
   key String   @id
@@ -3094,6 +3176,9 @@ model AccountingSettings {
   setupBy                   String?
   enabledAt                 DateTime?
   enabledBy                 String?
+  autoCloseMonths           Boolean      @default(false) // vergangene Monate von selbst abschliessen (zum Ende des Folgemonats)
+  autoCloseWarnedMonth      String? // juengster Monat JJJJ-MM, dessen Abschluss angekuendigt ist
+  autoCloseWarnedAt         DateTime?
   createdAt                 DateTime     @default(now())
   updatedAt                 DateTime     @updatedAt
 }

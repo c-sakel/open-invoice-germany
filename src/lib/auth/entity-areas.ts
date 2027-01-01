@@ -55,6 +55,7 @@ export const TODO_SCOPE: Readonly<Record<TodoKey, Scope>> = {
   PAYMENT_RETURNS: ["BANK"],
   CASH: ["BANK"],
   CLARIFY: ["STEUERN"],
+  AUDIT: ["STEUERN"],
   VAT_RETURN: ["STEUERN"],
   OSS_RETURN: ["STEUERN"],
   INVOICES_OVERDUE: ["RECHNUNGEN"],
@@ -102,6 +103,8 @@ export const NOTIFICATION_SCOPE: Readonly<Record<NotificationType, Scope>> = {
   BASE_RATE_MISSING: ["STEUERN"],
   FX_FETCH_FAILED: ["STEUERN"],
   // Betrieb und Unversehrtheit der Buecher
+  AUDIT_CONTROL: ["STEUERN"],
+  PERIOD_AUTO_CLOSE: ["STEUERN"],
   ARCHIVE_TAMPERED: ["STEUERN"],
   ARCHIVE_FAILED: ["STEUERN"],
   CHAIN_BROKEN: ["STEUERN"],

@@ -25,7 +25,7 @@ const CATALOG: readonly { scope: Scope; tools: Partial<Record<ToolKind, string>>
   {
     scope: EVERYTHING,
     tools: {
-      read: "get_status get_dashboard get_timeline list_notifications verify_audit_chain get_procedure_documentation list_tags",
+      read: "get_status get_dashboard get_timeline list_notifications verify_audit_chain get_procedure_documentation get_audit_controls list_tags",
       write: "mark_notifications_read create_tag delete_tag tag_document untag_document",
       final: "run_scheduler_job",
       admin: "list_change_log list_api_requests create_api_key update_api_key rotate_api_key revoke_api_key list_api_keys list_webhooks upsert_webhook test_webhook replay_webhook_delivery",

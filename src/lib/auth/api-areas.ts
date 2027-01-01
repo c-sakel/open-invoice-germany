@@ -87,6 +87,7 @@ const V1_SCOPE: Readonly<Record<string, Scope>> = {
   "ApiRequestLog": EVERYTHING,
   "AuditChain": EVERYTHING,
   "ChangeLog": EVERYTHING,
+  "AuditControl": EVERYTHING,
   "AuditExport": EVERYTHING,
   "ProcedureDocumentation": EVERYTHING,
   "Webhook": EVERYTHING,

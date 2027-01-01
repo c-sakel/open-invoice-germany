@@ -7,7 +7,8 @@ import { AreaLinks } from "@/components/dashboard/AreaLinks";
 import { dbInternal } from "@/lib/db";
 import { getActiveOrg } from "@/lib/org";
 import { dashboardSummary } from "@/domain/dashboard/summary";
-import { accountingScope, dashboardTodo } from "@/domain/dashboard/todo";
+import { openAuditActions } from "@/domain/audit/controls/job";
+import { accountingScope, dashboardTodo, type TodoItem } from "@/domain/dashboard/todo";
 import { monthlyRevenue } from "@/domain/reporting/revenue";
 import { monthlyCashIn } from "@/domain/reporting/cash-in";
 import { quoteOutcome } from "@/domain/reporting/quote-outcome";
@@ -137,8 +138,10 @@ export default async function Home() {
   const widgets = may.read("RECHNUNGEN", "AUSWERTUNGEN");
   const ifWidgets = <T,>(load: () => Promise<T>): Promise<T | null> => (widgets ? load() : Promise.resolve(null));
   const currency = settings.defaultCurrency;
-  const [todo, tasks, strip, finance, financeBefore, summary, revenue24, cashIn, quotes, top, oss, smallBusiness] = await Promise.all([
+  const [openTodo, audit, tasks, strip, finance, financeBefore, summary, revenue24, cashIn, quotes, top, oss, smallBusiness] = await Promise.all([
     dashboardTodo(org.id, now).then((items) => items.filter((i) => may.read(...TODO_SCOPE[i.key]))),
+    // Nur der Inhaber kommt auf die Seite Prüfung; der Punkt erscheint nur, wenn dort etwas zu tun ist.
+    may.owner ? openAuditActions(org.id, now) : 0,
     openTasks(org.id, now, undefined, taskWhere(may)),
     may.ifRead("STEUERN", () => loadMonthStrip(org.id, now)),
     loadFinance(year),
@@ -151,6 +154,8 @@ export default async function Home() {
     ifWidgets(() => ossThreshold(org.id, year)),
     ifWidgets(() => kuThreshold(org.id, year, { quickIfNotApplicable: true })),
   ]);
+
+  const todo: TodoItem[] = audit > 0 ? [{ key: "AUDIT", count: audit }, ...openTodo] : openTodo;
 
   return (
     <PageContainer width="wide">

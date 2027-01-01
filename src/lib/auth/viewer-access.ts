@@ -26,6 +26,8 @@ export interface PageRights {
   write: (...scope: Scope) => boolean;
   /** Interne Notizen und Aufgaben; beim Pruefzugang nicht. */
   internal: boolean;
+  /** Inhaber: Seiten und Hinweise, die nur ihn angehen. */
+  owner: boolean;
   /** Erst fragen, dann laden: gesperrte Daten werden gar nicht erst gelesen. */
   ifRead: <T>(area: Area, load: () => Promise<T>) => Promise<T | null>;
 }
@@ -36,7 +38,7 @@ export interface PageRights {
  */
 export function rightsFor(viewer: Role | Grant | null): PageRights {
   const read = (...scope: Scope): boolean => viewer !== null && canRead(viewer, ...scope);
-  return { read, internal: viewer !== null && toGrant(viewer).role !== "PRUEFUNG", write: (...scope) => viewer !== null && canWrite(viewer, ...scope), ifRead: async (area, load) => (read(area) ? load() : null) };
+  return { read, internal: viewer !== null && toGrant(viewer).role !== "PRUEFUNG", owner: viewer !== null && toGrant(viewer).role === "INHABER", write: (...scope) => viewer !== null && canWrite(viewer, ...scope), ifRead: async (area, load) => (read(area) ? load() : null) };
 }
 
 /** Beleg fuer die Anzeige ohne seine internen Notizen, wenn das Konto sie nicht sehen darf. Vor jeder Weitergabe an die Oberflaeche. */
