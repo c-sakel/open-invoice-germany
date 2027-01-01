@@ -35,6 +35,9 @@ describe("Kontrollen der Buchhaltung", () => {
     const b = await mkPostingInvoice(o, atOf("2044-02-10"), { netCents: 5000 });
     await dbInternal.postingTask.deleteMany({ where: { orgId: o.orgId, originId: b.id } });
     expect(await control("INVOICES_BOOKED")).toMatchObject({ state: "ACTION", count: 1, text: "1 Rechnung fehlt in der Buchhaltung.", details: [{ href: `/rechnungen/${b.id}` }] });
+    // Dieselbe Rechnung darf nicht gleichzeitig als „alles gebucht“ gelten, sobald ihr Folgemonat vorbei ist.
+    expect(await control("BOOKINGS_LATE", atOf("2044-03-20"))).toMatchObject({ state: "OK" });
+    expect(await control("BOOKINGS_LATE")).toMatchObject({ state: "ACTION", count: 1, details: [{ text: "1 Rechnung fehlt in der Buchhaltung", href: "/einstellungen/buchhaltung" }] });
     const entry = await dbInternal.journalEntry.findFirstOrThrow({ where: { orgId: o.orgId, originId: a.id } });
     const copy = { ...entry, id: `doppelt-${entry.id}`, seq: entry.seq + 5000, originKey: `INVOICE:${a.id}:doppelt` };
     await dbInternal.journalEntry.create({ data: copy });
